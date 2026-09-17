@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/GraphicsPanelController.cs
+// 그래픽 탭 오케스트레이션(순수 C# 클래스) — 프리셋/커스텀 위젯 ↔ SettingsService.Active.graphics ↔ GraphicsApplier.
+// SettingController.GraphicsPanel이 지연 생성하고, 위젯 이벤트는 DropdownManager(프리셋)·SideBarManager(슬라이더·커스텀)가 여기로 넘긴다.
+// EN: Graphics-tab orchestrator (plain C# class): syncs preset/custom widgets with Active.graphics and applies them
+//     through GraphicsApplier. Lazily created by SettingController.GraphicsPanel; widget managers forward events here.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -20,6 +27,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         readonly List<GameObject> _antiPanels;   // DropdownManager.antiList
         // 리뷰 I4: 생성 시점의 Camera.main을 붙들면 카메라 교체·씬 재로드 후 죽은 참조가 된다 — 지연 재해결.
         Camera _cam;
+        /// <summary>적용 대상 카메라 — 죽은 참조면 Camera.main으로 다시 잡는다.</summary>
         Camera Cam { get { if (_cam == null) _cam = Camera.main; return _cam; } }
         readonly PostProcessLayer _ppl;
 
@@ -30,6 +38,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// </summary>
         public System.Action ValueLabelsChanged;
 
+        /// <summary>씬 매니저의 위젯 리스트를 그대로 받는다(복사하지 않으므로 인덱스는 UISettingEnums와 일치해야 한다).</summary>
         public GraphicsPanelController(
             List<TMP_Dropdown> dropdowns, List<Toggle> toggles, List<Scrollbar> scrollbars,
             List<GameObject> antiPanels, Camera cam, PostProcessLayer ppl)
@@ -42,8 +51,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             _ppl = ppl;
         }
 
+        /// <summary>enum 인덱스로 드롭다운을 찾는다.</summary>
         TMP_Dropdown Dd(UISettingEnums.DropDownEnum e) => _dropdowns[(int)e];
+        /// <summary>enum 인덱스로 토글을 찾는다.</summary>
         Toggle Tg(UISettingEnums.TogglesEnum e) => _toggles[(int)e];
+        /// <summary>enum 인덱스로 스크롤바를 찾는다.</summary>
         Scrollbar Sb(UISettingEnums.ScrollbarEnum e) => _scrollbars[(int)e];
 
         /// <summary>리뷰 M9: 15개 스텁 진입점이 각자 EnsureInitialized를 부르지 않아도 되도록
@@ -90,6 +102,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             ApplyPreview();
         }
 
+        /// <summary>현재 상태(프리셋 또는 커스텀)를 엔진에 적용하고 종속 UI(AA 패널·프레임 제한 행)를 맞춘다. 미리보기라 Draft 편집 중에도 즉시 반영된다.</summary>
         public void ApplyPreview()
         {
             var cfg = Resolve();
@@ -109,6 +122,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             ValueLabelsChanged?.Invoke();
         }
 
+        /// <summary>config → 커스텀 세부 위젯 표시(조용히 — onValueChanged를 띄우지 않는다).</summary>
         void PushConfigToWidgets(GraphicsConfig c)
         {
             Dd(UISettingEnums.DropDownEnum.VSync).SetValueWithoutNotify(c.vsync);
@@ -127,6 +141,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             Sb(UISettingEnums.ScrollbarEnum.SharpnessScrollbar).SetValueWithoutNotify(c.taaSharpness);
         }
 
+        /// <summary>커스텀 세부 위젯 → config(사용자 조작 반영, OnCustomWidgetChanged 전용).</summary>
         void ReadWidgetsIntoConfig(GraphicsConfig c)
         {
             c.vsync = Dd(UISettingEnums.DropDownEnum.VSync).value;
@@ -145,6 +160,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             c.taaSharpness = Sb(UISettingEnums.ScrollbarEnum.SharpnessScrollbar).value;
         }
 
+        /// <summary>커스텀 프리셋일 때만 세부 위젯을 조작 가능하게 한다(에셋 프리셋은 읽기 전용 표시).</summary>
         void SetCustomInteractable(bool on)
         {
             Dd(UISettingEnums.DropDownEnum.VSync).interactable = on;

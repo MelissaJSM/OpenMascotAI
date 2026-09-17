@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/JarvisTabController.cs
+// 설정창 '자비스' 탭 컨트롤러 — 템플릿 행을 복제해 예시·마스터·도구 허용·한 번 더 묻기·한도·기록·파일 색인·별칭·고급 행을 쌓고 BindingSet에 등록한다.
+// UiRuntimeBootstrap.Jarvis가 페이지에 AddComponent 후 Bind를 부르고, 트레이 토글은 RefreshMaster로 마스터 한 줄만 되읽는다.
+// EN: Settings 'Jarvis' tab: clones baked row templates into the mode/tool-permission/confirm/limit/history rows and
+//     registers them in the BindingSet. Attached and bound by UiRuntimeBootstrap.Jarvis; the tray calls RefreshMaster.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -26,8 +33,10 @@ namespace OpenMascotAI.GUI.SettingsUi
     /// </summary>
     public sealed class JarvisTabController : MonoBehaviour
     {
+        /// <summary>바인딩 대상 설정(Draft 편집 중엔 Draft). 마스터만 예외로 S.Current에 직접 쓴다.</summary>
         static AppSettings A => S.Active;
 
+        // 순환 버튼 후보값: 확인 대기 초·한 턴 도구 호출 수·도구 타임아웃 초
         static readonly int[] WaitOptions = { 15, 30, 60, 120 };
         static readonly int[] MaxCallOptions = { 1, 2, 4, 6, 8 };
         static readonly int[] TimeoutOptions = { 15, 30, 60, 120, 300 };
@@ -35,16 +44,20 @@ namespace OpenMascotAI.GUI.SettingsUi
         Transform _card;
         RectTransform _rowTemplate, _toggleTemplate;
         BindingSet _bindings;
+        // 최근 실행 기록(JarvisHost.ExecutionLog)
         JarvisExecutionLog _log;
+        // "다시 묻지 않기"로 기억한 허용 목록
         JarvisConfirmAllow _allow;
         TMP_Text _allowNote;
         Action _onMasterChanged;
         PageVisibilityRelay _relay;
         TMP_Text _history;
         Binding<bool> _masterBinding;
+        // '한 번 더 묻기' 마스터에 종속된 하위 토글과 라벨 — 마스터 OFF면 잠그고 회색으로
         readonly List<Toggle> _confirmChildren = new List<Toggle>();
         readonly List<TMP_Text> _confirmChildLabels = new List<TMP_Text>();
 
+        /// <summary>카드·템플릿을 찾아 모든 행을 조립하고 가시성·실행 기록 변경을 구독한다(1회).</summary>
         /// <param name="page">SettingPanel/ContentArea/Jarvis</param>
         /// <param name="bindings">설정창 공용 BindingSet (SettingsBindingInstaller.Bindings) — 확인/취소·LoadAll을 함께 탄다.</param>
         /// <param name="log">JarvisHost.ExecutionLog (최근 20건)</param>
@@ -70,6 +83,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             PaintHistory();
         }
 
+        /// <summary>가시성·실행 기록 구독 해제.</summary>
         void OnDestroy()
         {
             if (_relay != null) _relay.VisibilityChanged -= OnVisibility;
@@ -83,7 +97,9 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// </summary>
         public void RefreshMaster() => _masterBinding?.LoadFromSource();
 
+        /// <summary>탭이 보이면 기록·허용 목록을 다시 칠한다.</summary>
         void OnVisibility(bool visible) { if (visible) PaintHistory(); }
+        /// <summary>실행 기록 변경 — 탭이 보일 때만 다시 칠한다.</summary>
         void OnLogChanged() { if (_relay == null || _relay.IsVisible) PaintHistory(); }
 
         // ── 행 구성 ──────────────────────────────────────────────────────────
@@ -262,6 +278,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             NoteText(Loc.T("재학습(도구 샘플 포함) LoRA면 켠 채로 두세요 — 도구 데이터 없이 학습한 구 LoRA일 때만 끕니다(그쪽은 도구 호출을 억누름: 실측 Gemma4 0/20 · Qwen3.8 2/20)"));
         }
 
+        /// <summary>마스터 종속 토글 행 — 토글과 라벨을 목록에 넣어 SetConfirmChildrenEnabled가 함께 잠근다.</summary>
         void AddConfirmChild(string label, Func<bool> get, Action<bool> set)
         {
             var t = ToggleRow(label, get, set);
@@ -281,6 +298,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         // ── 행 헬퍼 ──────────────────────────────────────────────────────────
+        /// <summary>템플릿을 카드 아래에 복제·활성화한다.</summary>
         RectTransform CloneRow(RectTransform template, string name)
         {
             var go = Instantiate(template.gameObject, _card);
@@ -297,6 +315,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             Destroy(t.gameObject);
         }
 
+        /// <summary>행의 "Label" TMP.</summary>
         static TMP_Text LabelOf(Transform row) => row.Find(JarvisTabNames.Label)?.GetComponent<TMP_Text>();
 
         /// <summary>구역 제목 — 버튼 없는 40px 행, 액센트 볼드.</summary>
@@ -327,6 +346,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             tmp.fontSize = UiTheme.FontBody;
         }
 
+        /// <summary>라벨+스위치 행 — ToggleWidget으로 BindingSet에 등록한다(확인/취소를 따른다). 만든 Toggle을 돌려준다(템플릿 결손이면 null).</summary>
         /// <param name="onBound">등록된 Binding을 받아 둘 곳(선택) — 나중에 그 줄만 다시 읽고 싶을 때.</param>
         Toggle ToggleRow(string label, Func<bool> get, Action<bool> set, Action<bool> onChanged = null,
                          Action<Binding<bool>> onBound = null)
@@ -341,6 +361,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             return toggle;
         }
 
+        /// <summary>라벨+순환 버튼 행 — CycleButtonWidget으로 BindingSet에 등록(누를 때마다 다음 후보값).</summary>
         void Cycle(string label, int[] options, string suffix, Func<int> get, Action<int> set)
         {
             var row = CloneRow(_rowTemplate, "Cycle_" + label);
@@ -353,6 +374,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _bindings.Add(new CycleButtonWidget(btn, btnLabel, options, suffix), get, set);
         }
 
+        /// <summary>라벨+동작 버튼 행(바인딩 없음) — 지우기·파일 편집 같은 즉시 동작.</summary>
         void Row(string label, string buttonText, Action onClick)
         {
             var row = CloneRow(_rowTemplate, "Row_" + label);
@@ -412,6 +434,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _allowNote.text = sb.ToString();
         }
 
+        /// <summary>최근 실행 기록을 한 줄씩 표시(허용 목록도 함께 갱신). 비면 "—".</summary>
         void PaintHistory()
         {
             PaintAllow();
@@ -431,9 +454,13 @@ namespace OpenMascotAI.GUI.SettingsUi
     /// <summary>JarvisTabBaker가 구운 오브젝트 이름 — 베이커(에디터 전용 어셈블리)와 런타임의 경로 계약.</summary>
     static class JarvisTabNames
     {
+        /// <summary>라벨+버튼 행 템플릿.</summary>
         public const string RowTemplate = "RowTemplate";
+        /// <summary>라벨+스위치 행 템플릿.</summary>
         public const string ToggleTemplate = "ToggleTemplate";
+        /// <summary>행 라벨 오브젝트 이름.</summary>
         public const string Label = "Label";
+        /// <summary>행 버튼 오브젝트 이름.</summary>
         public const string Button = "ResetButton";
     }
 }

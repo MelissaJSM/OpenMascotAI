@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/SoundTabController.cs
+// 설정창 '사운드' 탭 컨트롤러 — 출력 장치 드롭다운·볼륨 슬라이더·소리 테스트·오류 안내 행을 템플릿에서 조립하고 BindingSet에 등록한다.
+// UiRuntimeBootstrap.Tabs가 페이지에 AddComponent 후 Bind(page, installer)를 부른다(false면 걷어 간다). 적용은 SoundOutputApplier.
+// EN: Settings 'Sound' tab: builds output-device/volume/test rows from baked templates, registers them in the
+//     BindingSet and previews changes through SoundOutputApplier. Attached and bound by UiRuntimeBootstrap.Tabs.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using System.Linq;
 using OpenMascotAI.Audio;
@@ -23,7 +30,9 @@ namespace OpenMascotAI.GUI.SettingsUi
     /// </summary>
     public sealed class SoundTabController : MonoBehaviour
     {
+        /// <summary>바인딩 대상 설정(Draft 편집 중엔 Draft).</summary>
         static AppSettings A => S.Active;
+        // 테스트음 재생 뒤 세션 진단 로그까지 대기(초) — 세션이 잡히는 시간
         const float SessionLogDelaySec = 0.3f;
 
         Transform _card;
@@ -33,12 +42,15 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         TMP_Dropdown _deviceDropdown;
         TMP_Text _volumeValue, _error;
+        // 소리 테스트 전용 AudioSource/클립 — GameManager.AudioSource와 분리
         AudioSource _testSource;
         AudioClip _testClip;
+        // 드롭다운 인덱스 ↔ 장치 id/이름 대응(RefreshOptions가 갱신)
         OutputDeviceModel.Options _options = OutputDeviceModel.Build(null, "", "");
         System.Collections.Generic.List<OutputDeviceModel.Device> _devices;   // null이면 ApplyDevice가 직접 열거
         bool _devicesFresh;   // true면 _devices가 방금 RefreshOptions가 열거한 최신 목록 — 사용자가 다시 고를 때는 재열거한다
 
+        /// <summary>카드·템플릿을 찾아 행을 조립하고 옵션 갱신·가시성 이벤트를 구독한다(1회).</summary>
         /// <param name="page">SettingPanel/ContentArea/Sound</param>
         /// <returns>배선 성공 여부. false면 호출자가 컴포넌트를 걷어 간다.</returns>
         public bool Bind(Transform page, SettingsBindingInstaller installer)
@@ -75,6 +87,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             return true;
         }
 
+        /// <summary>구독 해제 + 테스트 클립 파기.</summary>
         void OnDestroy()
         {
             if (_installer != null) _installer.OptionsRefreshing -= RefreshOptions;
@@ -82,11 +95,13 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_testClip != null) { Destroy(_testClip); _testClip = null; }
         }
 
+        /// <summary>탭이 보일 때 오류 안내를 다시 칠한다(다른 탭에서 적용 실패가 났을 수 있다).</summary>
         void OnVisibility(bool visible)
         {
             if (visible) PaintError();
         }
 
+        /// <summary>출력 장치·볼륨·소리 테스트·안내 행을 만들고 앞 둘을 BindingSet에 등록한다.</summary>
         /// <returns>출력 장치 드롭다운과 볼륨 슬라이더 바를 둘 다 찾아 배선했는지 — 하나라도 없으면 Bind가 이 탭을 걷어간다
         /// (배선 실패 폴백, 코드 리뷰 2026-09-14).</returns>
         bool BuildRows()
@@ -145,6 +160,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _devicesFresh = true;
         }
 
+        /// <summary>SoundOutputApplier.LastError에 따라 오류 안내 행을 보이거나 숨긴다(미지원/적용 실패 문구 구분).</summary>
         void PaintError()
         {
             if (_error == null) return;
@@ -152,6 +168,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _error.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(SoundOutputApplier.LastError));
         }
 
+        /// <summary>[재생] — 현재 출력 샘플레이트로 짧은 신호음을 만들어 전용 소스로 재생하고 세션 진단을 건다.</summary>
         void OnTestClicked()
         {
             if (_testSource == null) return;
@@ -189,9 +206,13 @@ namespace OpenMascotAI.GUI.SettingsUi
     /// <summary>SoundTabBaker가 구운 오브젝트 이름 — 베이커(에디터 전용)와 런타임의 경로 계약.</summary>
     static class SoundCardNames
     {
+        /// <summary>출력 카드 오브젝트 이름.</summary>
         public const string OutputCard = "OutputCard";
+        /// <summary>라벨+버튼 행 템플릿.</summary>
         public const string RowTemplate = "RowTemplate";
+        /// <summary>라벨+스크롤바+값 행 템플릿.</summary>
         public const string SliderTemplate = "SliderTemplate";
+        /// <summary>라벨+드롭다운 행 템플릿.</summary>
         public const string DropdownTemplate = "DropdownTemplate";
     }
 }

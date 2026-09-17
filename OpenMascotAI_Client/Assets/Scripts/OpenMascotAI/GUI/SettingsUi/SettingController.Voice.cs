@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/SettingController.Voice.cs — SettingController의 음성·리얼톡 조각(partial)
+// 설정/로그/잠금 창 개폐에 따른 마이크 녹음 일시정지·재개(WindowVoiceGate로 판정)와 리얼톡 토글(OnClickRealTalk).
+// 호출처: OnSettings/OnSettingsApply/OnSettingsCancel(본체)·LogController·LockController, 리얼톡은 트레이·자비스·서버 패킷.
+// EN: SettingController partial for voice — pauses/resumes microphone recording while settings/log/lock windows are
+//     open (arbitrated by WindowVoiceGate) and toggles RealTalk mode from tray, Jarvis and server packets.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine.UI;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Settings;
@@ -17,6 +24,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         // 창마다 그대로 부르면 어긋난다 — 판정은 WindowVoiceGate에 맡기고 여기서는
         // 남은 창이 있는지만 알려준다.
 
+        // 여러 창의 열림/닫힘을 세어 "처음 열릴 때 멈춤·마지막 닫힐 때 재개"만 통과시키는 순수 판정기
         readonly WindowVoiceGate _voiceGate = new WindowVoiceGate();
 
         /// <summary>
@@ -45,6 +53,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_voiceGate.OnWindowClosed(AnyWindowOpen())) VoiceRecordChecking(false);
         }
 
+        /// <summary>실제 정지/재개 — isOpening=true면 녹음 중일 때만 멈추고 기억, false면 기억해 둔 경우에만 재개한다(StreamingSampleMic 버튼 토글 경로).
+        /// 직접 부르지 말고 PauseVoiceForWindow/ResumeVoiceIfNoWindowLeft를 쓴다.</summary>
         public void VoiceRecordChecking(bool isOpening)
         {
             if (isOpening)
@@ -75,6 +85,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         #region RealTalk (리얼톡)
 
+        /// <summary>리얼톡(화면 관찰 발화) 모드 토글 — RuntimeState.IsRealTalk을 뒤집고 구 버튼 스프라이트가 있으면 갈아 끼운다. 트레이·자비스·서버 패킷이 부른다.</summary>
         public void OnClickRealTalk()
         {
             RuntimeState.IsRealTalk = !RuntimeState.IsRealTalk;

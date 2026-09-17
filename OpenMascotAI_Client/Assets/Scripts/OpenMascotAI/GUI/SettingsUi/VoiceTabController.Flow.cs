@@ -1,3 +1,9 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/VoiceTabController.Flow.cs — VoiceTabController의 등록·보정·삭제 흐름 조각(partial)
+// 버튼 클릭 → UtteranceSampler 녹음 → 서버 왕복(RequestSpeakerEnroll/Calibrate/Delete) → EndBusy. 흐름 세대 토큰(_flow)으로 늦은 콜백을 버린다.
+// EN: VoiceTabController partial for the enroll/calibrate/delete flows — records via UtteranceSampler, round-trips
+//     the server, and discards stale callbacks using the _flow generation token.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Linq;
 using OpenMascotAI.Audio;
@@ -19,6 +25,7 @@ namespace OpenMascotAI.GUI.SettingsUi
     public sealed partial class VoiceTabController
     {
         // ── 등록 흐름 ────────────────────────────────────────────────────────
+        /// <summary>[등록]/[취소] — 진행 중이면 취소, 아니면 5문장 세션을 시작해 첫 문장을 녹음한다.</summary>
         void OnEnrollClicked()
         {
             if (_busy) { CancelFlow(); return; }
@@ -30,9 +37,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             Record(OnEnrollSample);
         }
 
+        /// <summary>현재 문장 안내 문구(진행도 포함) — prefix는 "조금 더 길게" 같은 앞말.</summary>
         void PromptSentence(string prefix = "")
             => SetStatus(prefix + Loc.F("녹음 중 {0} — 다음 문장을 읽어 주세요:\n“{1}”", _session.Progress, _session.CurrentSentence));
 
+        /// <summary>문장 하나 녹음 완료 콜백 — 짧으면 재녹음, 다음 문장이 있으면 계속, 다 모이면 WAV로 인코딩해 서버에 등록 요청.</summary>
         void OnEnrollSample(float[] audio)
         {
             if (_session == null || !_busy) return;
@@ -55,6 +64,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
         }
 
+        /// <summary>등록 응답 — 성공이면 추천 엄격도 적용, inconsistent/too_short는 해당 문장만 재녹음(문장당 MaxRetriesPerSentence까지), 그 외는 실패 문구로 종료.</summary>
         void OnEnrollResponse(SpeakerEnrollResponse r)
         {
             if (_session == null || !_busy) return;
@@ -87,6 +97,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         // ── 보정 흐름 ────────────────────────────────────────────────────────
+        /// <summary>[보정]/[취소] — 진행 중이면 취소, 아니면 고정 문장 한 개 녹음을 시작한다.</summary>
         void OnCalibrateClicked()
         {
             if (_busy) { CancelFlow(); return; }
@@ -96,6 +107,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             Record(OnCalibrateSample);
         }
 
+        /// <summary>보정 녹음 완료 콜백 — 길이 검사 후 서버에 유사도 측정을 요청하고 추천 엄격도를 적용한다.</summary>
         void OnCalibrateSample(float[] audio)
         {
             if (!_busy || !_calibrating) return;
@@ -119,6 +131,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         // ── 삭제 ─────────────────────────────────────────────────────────────
+        /// <summary>[삭제] — 서버 등록을 지우고 RuntimeState·판정 표시·상태 문구를 즉시 갱신한다.</summary>
         void OnDeleteClicked()
         {
             if (_busy) return;
@@ -145,6 +158,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 err => { if (flow == _flow) EndBusy(err); });
         }
 
+        /// <summary>흐름 시작 공통 — 세대 증가·파형 표시·버튼 잠금, 시작한 버튼만 "취소"로 남긴다.</summary>
         void BeginBusy()
         {
             _flow++;
@@ -155,6 +169,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (active != null) { active.interactable = true; SetButtonLabel(active, Loc.T("취소")); }
         }
 
+        /// <summary>흐름 종료 공통 — 세대 증가·상태 초기화·녹음 취소·문구 표시 후 /asr/status를 다시 읽어 버튼을 정한다. 취소·실패·완료 모두 이 경로.</summary>
         void EndBusy(string statusText)
         {
             _flow++;

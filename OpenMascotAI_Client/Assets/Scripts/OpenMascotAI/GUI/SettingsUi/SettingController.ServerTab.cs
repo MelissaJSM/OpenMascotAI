@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/SettingController.ServerTab.cs — SettingController의 서버 탭 조각(partial)
+// 서버 상태 5초 폴링 시작/종료, 공인 IP 조회(api.ipify.org), '서버 적용'(Draft→Current 승격·저장·재접속), LLM 재시작 요청.
+// 진입점: 탭 전환(.Tabs.cs)·씬 버튼 onClick·SaveController.LoadSettings(ServerSettingApply(false)).
+// EN: SettingController partial for the Server tab — status polling start/stop, public-IP lookup, and the
+//     'apply server settings' path (promote draft → current, save, reconnect). Entered from tab switches and scene buttons.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using TMPro;
 using UnityEngine.Networking;
@@ -12,6 +19,7 @@ namespace OpenMascotAI.GUI.SettingsUi
     {
         #region Server Status Polling (서버 상태 폴링)
 
+        /// <summary>InvokeRepeating 대상 — 서버에 모니터링(GPU 상태) 요청 1회를 보낸다. 응답은 SaveController.OnMonitoringGuiServer가 그린다.</summary>
         public void SendMonitoringRequest()
         {
             _serverClient.SendMonitoringToServer();
@@ -26,6 +34,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             InvokeRepeating(nameof(SendMonitoringRequest), 0f, 5f);
         }
 
+        /// <summary>상태 폴링 종료(멱등) — 다른 탭으로 전환·창 닫기·OnDestroy에서 부른다.</summary>
         public void OnStopServerStatus()
         {
             if (_monitoringScheduled)
@@ -40,11 +49,13 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         #region Public IP Lookup (공인 IP 조회)
 
+        /// <summary>[내 IP] 버튼 — 공인 IP를 조회해 서버(true)/SQL(false) 입력창에 넣는다.</summary>
         public void OnClickMyIP(bool isServer)
         {
             StartCoroutine(CoFetchPublicIp(isServer));
         }
 
+        /// <summary>공인 IP 조회 코루틴(5초 타임아웃). 성공하면 onEndEdit을 흘려 바인딩이 Draft를 갱신하게 한다(아래 주석).</summary>
         private IEnumerator CoFetchPublicIp(bool isServer)
         {
             TMP_InputField inputIP = isServer
@@ -77,12 +88,14 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         #region Server Settings Apply (서버 설정 적용)
 
+        /// <summary>구 MySQL 설정 적용 — 지금은 no-op(씬 onClick 참조 유지용).</summary>
         public void MySqlApplySettings(bool isApply)
         {
             // MySQL 직접 접근 제거(2026-08-07)로 5필드 배선 제거 —
             // 씬(버튼 onClick)에서 참조 중이므로 메서드 자체는 no-op으로 유지 (씬 정리는 사용자가 추후 에디터에서)
         }
         
+        /// <summary>isApply=false: 저장값을 서버 입력창에 표시(LoadSettings 경로). true: '서버 적용' 버튼(씬 onClick) — Draft를 Current로 승격·저장하고 즉시 재접속한다.</summary>
         public void ServerSettingApply(bool isApply)
         {
             _inputHandler.SetserverIP(isApply);
@@ -106,6 +119,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
         }
 
+        /// <summary>서버에 LLM 재시작 요청을 보낸다(서버 탭 버튼).</summary>
         public void ServerLlmSettingApply()
         {
             _serverClient.SendRestartingToServer();

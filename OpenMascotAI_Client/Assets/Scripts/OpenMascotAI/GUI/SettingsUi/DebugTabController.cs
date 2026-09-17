@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/DebugTabController.cs
+// 설정창 '디버그' 탭 컨트롤러 — 성능/캐릭터/창·입력 값과 로그 링 버퍼를 탭이 보이는 동안 0.25초 틱으로 갱신하고,
+// 60초 유휴 측정 모드(PerfProbe)를 돌려 결과 블록을 만든다. UiRuntimeBootstrap.Tabs가 페이지에 AddComponent 후 Bind를 부른다.
+// EN: Settings 'Debug' tab: refreshes perf/character/window values and the log buffer on a 0.25s tick while visible,
+//     and runs the 60-second idle measurement mode that fills PerfProbe. Attached and bound by UiRuntimeBootstrap.Tabs.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using System.Diagnostics;
 using System.Text;
@@ -23,6 +30,7 @@ namespace OpenMascotAI.GUI.SettingsUi
     /// 탭 가시성과 무관하게 누적하고(설정창을 닫고 유휴 상태를 만들 수 있게), 정지 시 기동·캐릭터 로드·캡처 분해와 함께 결과 블록을 만든다.</summary>
     public sealed class DebugTabController : MonoBehaviour
     {
+        // 값·로그 갱신 주기(초)
         const float TickSeconds = 0.25f;
         const float MeasureSeconds = 60f;          // 측정 모드 자동 정지
         const string MeasureStartLabel = "측정 시작", MeasureStopLabel = "측정 정지";   // loc-key
@@ -34,25 +42,34 @@ namespace OpenMascotAI.GUI.SettingsUi
         CharacterScaleController _scale;
         TransparentApp _app;
 
+        // 값 라벨(베이커가 구운 각 행의 Value)·로그 본문·측정 결과
         TMP_Text _fps, _memory, _char, _posScale, _boundsText, _focus, _mouse, _hitPart, _logText, _measureText;
+        // 로그 필터 4종·복사·지우기·측정 시작/정지·결과 복사 버튼
         Button _fVerbose, _fLog, _fWarning, _fError, _copy, _clear, _measureToggle, _measureCopy;
         ScrollRect _logScroll;
         PageVisibilityRelay _relay;
 
+        // 로그 필터(레벨 비트마스크, 세션 한정)
         DebugLogLevel _mask = DebugLogLevel.All;
+        // 마지막으로 그린 로그 버퍼 버전(같으면 재렌더 생략)
         long _renderedVersion = -1;
+        // 프레임 시간 지수 평활값(FPS 표시용)
         float _smoothedDelta;
         bool _visible;
+        // 갱신 코루틴 핸들(탭이 보일 때만 산다)
         Coroutine _tick;
 
         // 측정 모드 상태 — 코루틴은 탭 가시성과 무관(호스트 GO가 살아 있는 한), 60초 자동 정지 또는 수동 정지
         Coroutine _measure;
         readonly PerfProbe.IdleWindow _idle = new PerfProbe.IdleWindow();
         string _measureResult = "";              // 마지막 결과 블록(복사 대상)
+        // 측정 누적: 프로세스 CPU ms·벽시계 ms·경과 초·할당 측정 방식 문구·시작 시각
         double _mCpuMs, _mWallMs, _mSeconds; string _mAllocMethod; System.DateTime _mStartedAt;
         Process _mProc;   // 측정 중인 Process 핸들(수동 정지 시 Dispose)
+        // 결과 블록의 관찰 상태 줄용(지연 탐색)
         DesktopObserver _observer;
 
+        /// <summary>베이커가 구운 행에서 라벨·버튼을 찾아 배선한다(1회). 하나라도 없으면 로그 후 생략.</summary>
         /// <param name="page">SettingPanel/ContentArea/Debug</param>
         public void Bind(Transform page, CharacterHost host, CharacterScreenBoundsProvider bounds, CharacterHitService hit,
                          CharacterScaleController scale, TransparentApp app)
@@ -97,19 +114,23 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_relay.IsVisible) OnVisibility(true);
         }
 
+        /// <summary>행 경로의 "Value" TMP를 찾는다.</summary>
         static TMP_Text Value(Transform content, string row) => content.Find(row + "/Value")?.GetComponent<TMP_Text>();
+        /// <summary>경로의 Button을 찾는다.</summary>
         static Button Btn(Transform content, string path) => content.Find(path)?.GetComponent<Button>();
 
         /// <summary>호스트 재활성화 시 보이는 페이지면 틱 재개 — OnDisable 리셋과 대칭.</summary>
         void OnEnable() { if (_relay != null && _relay.IsVisible) OnVisibility(true); }
         /// <summary>호스트 비활성화로 코루틴이 죽으면 다음 표시 때 다시 시작할 수 있게 핸들을 비운다.</summary>
         void OnDisable() { _tick = null; _visible = false; _measure = null; _mProc?.Dispose(); _mProc = null; PaintMeasure(); }   // 호스트 비활성화로 측정 코루틴이 죽으면 버튼 상태만 맞춘다(정지는 60초 자동/수동만)
+        /// <summary>가시성·PerfProbe 구독 해제.</summary>
         void OnDestroy()
         {
             if (_relay != null) _relay.VisibilityChanged -= OnVisibility;
             PerfProbe.Logged -= OnProbeLogged;
         }
 
+        /// <summary>보이면 EMA 시드·틱 코루틴 시작·측정 표시 갱신, 숨으면 틱 정지(측정 코루틴은 계속 돈다).</summary>
         void OnVisibility(bool visible)
         {
             _visible = visible;
@@ -122,6 +143,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             else if (_tick != null) { StopCoroutine(_tick); _tick = null; }
         }
 
+        /// <summary>탭이 보일 때만 프레임 시간을 지수 평활한다.</summary>
         void Update()
         {
             if (!_visible) return;
@@ -129,6 +151,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _smoothedDelta += (Time.unscaledDeltaTime - _smoothedDelta) * 0.1f;
         }
 
+        /// <summary>0.25초마다 값과 로그를 갱신하는 코루틴(실시간 대기라 timeScale 무관).</summary>
         IEnumerator Tick()
         {
             var wait = new WaitForSecondsRealtime(TickSeconds);
@@ -140,6 +163,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
         }
 
+        /// <summary>FPS·메모리·캐릭터·위치/스케일·화면 바운즈·창 집중·마우스·히트 파츠 라벨을 한 번 채운다.</summary>
         void RefreshValues()
         {
             _fps.text = DebugTabModel.FormatFps(_smoothedDelta);
@@ -167,6 +191,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _hitPart.text = DebugTabModel.FormatHitPart(part);
         }
 
+        /// <summary>로그 버퍼가 바뀌었을 때만(또는 force) 리치 텍스트를 다시 그리고, 맨 아래에 붙어 있었으면 다음 프레임에 다시 붙인다.</summary>
         void RenderLog(bool force)
         {
             long v = DebugLog.Buffer.Version;
@@ -177,12 +202,14 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (pinned) StartCoroutine(ScrollToBottomNextFrame());
         }
 
+        /// <summary>레이아웃 반영 뒤 스크롤을 맨 아래로(탭이 아직 보일 때만).</summary>
         IEnumerator ScrollToBottomNextFrame()
         {
             yield return null;   // ContentSizeFitter 반영 후
             if (_visible && _logScroll != null) _logScroll.verticalNormalizedPosition = 0f;   // 막 숨겨진 ScrollRect에 캔버스 재빌드를 강제하지 않는다
         }
 
+        /// <summary>필터 버튼 — 레벨 비트를 뒤집고 버튼 색·로그를 다시 그린다.</summary>
         void ToggleLevel(DebugLogLevel l)
         {
             _mask ^= l;
@@ -190,17 +217,20 @@ namespace OpenMascotAI.GUI.SettingsUi
             RenderLog(force: true);
         }
 
+        /// <summary>네 필터 버튼 색을 마스크에 맞춘다.</summary>
         void PaintFilters()
         {
             Paint(_fVerbose, DebugLogLevel.Verbose); Paint(_fLog, DebugLogLevel.Log);
             Paint(_fWarning, DebugLogLevel.Warning); Paint(_fError, DebugLogLevel.Error);
         }
+        /// <summary>필터 버튼 하나 — 켜짐=Accent, 꺼짐=TextSecondary.</summary>
         void Paint(Button b, DebugLogLevel l)
         {
             var label = b.GetComponentInChildren<TMP_Text>(true);
             if (label != null) label.color = (_mask & l) != 0 ? UiTheme.Accent : UiTheme.TextSecondary;
         }
 
+        /// <summary>[복사] — 현재 필터의 로그를 평문으로 클립보드에 넣는다.</summary>
         void OnCopy()
         {
             try { GUIUtility.systemCopyBuffer = DebugTabModel.RenderPlainText(DebugLog.Buffer.Snapshot(_mask)); }
@@ -209,8 +239,10 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         // ── 측정 모드 ───────────────────────────────────────────────────────────
         // 측정 중일 때만 흘린다 — 측정을 켜지 않은 상시 운용에서 관찰 주기마다 문자열을 만들어 로그 버퍼를 채우지 않게.
+        /// <summary>PerfProbe 계측 한 줄을 로그 버퍼로 넘긴다(측정 중에만).</summary>
         void OnProbeLogged(string line) { if (_measure != null) DebugLog.Verbose("[Perf] " + line); }
 
+        /// <summary>[측정 시작/정지] — 진행 중이면 수동 정지(코루틴 중단·Process 해제·결과 생성), 아니면 측정 코루틴 시작.</summary>
         void OnMeasureToggle()
         {
             if (_measure != null) { StopCoroutine(_measure); _measure = null; _mProc?.Dispose(); _mProc = null; FinishMeasure(stoppedManually: true); return; }
@@ -218,6 +250,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             PaintMeasure();
         }
 
+        /// <summary>[결과 복사] — 마지막 결과 블록을 클립보드에 넣는다.</summary>
         void OnMeasureCopy()
         {
             try { GUIUtility.systemCopyBuffer = _measureResult; }
@@ -294,9 +327,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             FinishMeasure(stoppedManually: false);
         }
 
+        /// <summary>할당 누적 바이트 읽기 — 스레드 GC 카운터 또는 Mono 힙 크기(폴백).</summary>
         static long ReadAlloc(bool gcThread)
             => gcThread ? System.GC.GetAllocatedBytesForCurrentThread() : UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
 
+        /// <summary>측정 구간의 평균 CPU 사용률(%) — 논리 코어 수로 정규화.</summary>
         double CurrentCpuPercent() => PerfProbe.CpuPercent(_mCpuMs, _mWallMs, System.Environment.ProcessorCount);
 
         /// <summary>결과 블록 = 유휴 요약 + 기동 타임라인 + 마지막 캐릭터 로드 + 마지막 캡처 분해 + 관찰 상태 + 측정 시각. 텍스트 표시·복사용 보관·DebugLog.Verbose.</summary>
@@ -315,6 +350,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             PaintMeasure();
         }
 
+        /// <summary>결과 블록용 리얼톡 관찰 상태 한 줄(on/off·전송 간격·해상도).</summary>
         string ObserveStatusLine()
         {
             if (_observer == null) _observer = FindFirstObjectByType<DesktopObserver>();

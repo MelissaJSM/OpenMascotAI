@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/GraphicsApplier.cs
+// GraphicsConfig를 엔진(QualitySettings·카메라·PostProcessLayer·프레임 제한)에 반영하는 유일한 경로.
+// GraphicsPanelController.ApplyPreview가 프리셋 변경·슬라이더 드래그·로드 때마다 부른다.
+// EN: The single place that pushes a GraphicsConfig into the engine (QualitySettings, camera, PostProcessLayer,
+//     frame cap). Called by GraphicsPanelController.ApplyPreview on every preset change, slider drag and load.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 using UnityEngine.Rendering.PostProcessing;
 using OpenMascotAI.Settings;
@@ -10,6 +17,7 @@ namespace OpenMascotAI.GUI.SettingsUi
     /// </summary>
     public static class GraphicsApplier
     {
+        /// <summary>설정값을 엔진에 적용한다. cam/ppl이 null이면 그 부분만 건너뛴다. frameLimit01은 0~1 슬라이더 값(GraphicsRules.TargetFps가 fps로 환산). 메인 스레드 전용.</summary>
         public static void Apply(GraphicsConfig c, float frameLimit01, Camera cam, PostProcessLayer ppl)
         {
             if (c == null) return;

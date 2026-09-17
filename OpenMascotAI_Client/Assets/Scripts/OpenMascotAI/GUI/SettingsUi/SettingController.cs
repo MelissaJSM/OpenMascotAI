@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/SettingController.cs — SettingController 본체(partial 원 파일: 직렬화 필드·수명·창 열기/확인/취소)
+// 설정창 열기(OnSettings, Draft 시작)·확인(OnSettingsApply, CommitDraft + 부수효과)·취소(OnSettingsCancel, CancelDraft + 복원)·
+// 닫기 애니메이션(CloseSettingPanel). 탭 전환은 .Tabs.cs, 음성·리얼톡은 .Voice.cs, 서버 탭은 .ServerTab.cs.
+// 진입점: 씬 버튼 onClick(확인/취소)·트레이·WindowChrome ✕·LockController.
+// EN: Main part of SettingController (serialized fields, lifecycle, open/apply/cancel of the settings window with the
+//     Draft → Current commit model). Tab switching, voice gating and the server tab live in the sibling partial files.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -31,50 +39,69 @@ namespace OpenMascotAI.GUI.SettingsUi
         // 구 guiCanvas(+GuiCanvas)는 5차 T10에서 제거 — 소비자 0건.
         // 캔버스가 필요한 곳은 PanelManager.CanvasRect를 쓴다.
 
+        /// <summary>그래픽 탭 미리보기 대상 PostProcessLayer — GraphicsPanelController 생성에만 쓴다.</summary>
         [Tooltip("포스트 프로세싱 레이어")]
         [SerializeField] private PostProcessLayer postProcessLayer;   // GraphicsPanelController 생성에만 사용(외부 공개 불필요)
 
+        /// <summary>서버 GPU 카드 행 프리팹(Vram.prefab) — SaveController.OnMonitoringGuiServer가 풀링해 복제한다.</summary>
         [Tooltip("VRAM 상태 표시 UI 프리팹")]
         [SerializeField] private GameObject vramStatus;
+        /// <summary>GPU 행 프리팹(읽기 전용).</summary>
         public GameObject VramStatus => vramStatus;
 
+        /// <summary>GPU 행이 쌓이는 부모(서버 카드 안 GpuList).</summary>
         [Tooltip("GPU 정보 UI가 생성될 부모 Transform")]
         [SerializeField] private Transform gpuInfoParent;
+        /// <summary>GPU 행 부모(읽기 전용).</summary>
         public Transform GpuInfoParent => gpuInfoParent;
 
+        /// <summary>GPU 카드 안내 줄 — 자동 선택 역할 표시 또는 "서버 연결 후 표시됩니다".</summary>
         [Tooltip("서버 그래픽카드 카드의 안내 줄(자동 선택 역할 / 서버 연결 대기) — ServerGpuCardBaker가 배선")]
         [SerializeField] private TMPro.TMP_Text gpuAutoNote;
+        /// <summary>GPU 카드 안내 줄(읽기 전용).</summary>
         public TMPro.TMP_Text GpuAutoNote => gpuAutoNote;
 
         // RAG 관련 UI 오브젝트 삭제됨
         
         [Header("Buttons")]
+        /// <summary>확인 버튼(씬 onClick=OnSettingsApply) — 서버 탭에서는 잠긴다(OkButton).</summary>
         [Tooltip("설정 적용(확인) 버튼")]
         [SerializeField] private Button rightButton;
+        /// <summary>확인 버튼(읽기 전용).</summary>
         public Button RightButton => rightButton;
 
+        /// <summary>취소 버튼(씬 onClick=OnSettingsCancel).</summary>
         [Tooltip("설정 취소 버튼")]
         [SerializeField] private Button cancelButton;
+        /// <summary>취소 버튼(읽기 전용).</summary>
         public Button CancelButton => cancelButton;
 
+        /// <summary>프로그램 종료 버튼.</summary>
         [Tooltip("시스템 종료 버튼")]
         [SerializeField] private Button shutdownButton;
+        /// <summary>종료 버튼(읽기 전용).</summary>
         public Button ShutDownButton => shutdownButton;
 
+        /// <summary>추론(생각) 버튼 — 외부에서 교체할 수 있게 setter를 연다.</summary>
         [Tooltip("추론 버튼")]
         [SerializeField] private Button instructionButton;
+        /// <summary>추론 버튼(읽기/쓰기).</summary>
         public Button InstructionButton
         {
             get => instructionButton;
             set => instructionButton = value;
         }
 
+        /// <summary>잠금 버튼.</summary>
         [Tooltip("잠금 버튼")]
         [SerializeField] private Button lockButton;
+        /// <summary>잠금 버튼(읽기 전용).</summary>
         public Button  LockButton => lockButton;
 
+        /// <summary>구 OptionPanel 액션 아이콘 리스트 — 트레이로 퇴역해 슬롯이 비어 있을 수 있다(MainUiButton으로 안전 접근).</summary>
         [Tooltip("메인 UI 버튼 리스트")]
         [SerializeField] private List<Button> mainUiButtons;
+        /// <summary>메인 UI 버튼 리스트(읽기 전용, 슬롯이 null일 수 있다).</summary>
         public List<Button> MainUiButtons => mainUiButtons;
 
         /// <summary>
@@ -97,8 +124,10 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (button != null) button.interactable = value;
         }
 
+        /// <summary>탭 버튼 리스트 — NavRail 생성 버튼으로 ReplaceTabButtons가 교체한다. 잠금·다운로드 잠금·TabInteractable이 이 리스트를 본다.</summary>
         [Tooltip("설정 탭 버튼 리스트")]
         [SerializeField] private List<Button> tabButtons;
+        /// <summary>탭 버튼 리스트(읽기 전용).</summary>
         public List<Button> TabButtons => tabButtons;
 
         /// <summary>
@@ -111,12 +140,15 @@ namespace OpenMascotAI.GUI.SettingsUi
             tabButtons = buttons;
         }
 
+        /// <summary>설정창을 열 때 CheckDimmer가 꺼 주는 오브젝트들.</summary>
         [Tooltip("Dimmer 처리할 UI 오브젝트 리스트")]
         [SerializeField] private List<GameObject> dimmables;
 
         [Header("State")]
+        /// <summary>설정창 열림 플래그 — activeSelf가 아니라 이 값이 기준(닫기 애니메이션 중에도 false).</summary>
         [Tooltip("설정창 열림 상태")]
         [SerializeField] private bool settingsOpen;
+        /// <summary>설정창이 열려 있는지(읽기 전용).</summary>
         public bool SettingsOpen => settingsOpen;
 
         /// <summary>설정창 수명 알림 — 설정창 안에서 편집되지만 Draft를 거치지 않는 값이
@@ -131,31 +163,39 @@ namespace OpenMascotAI.GUI.SettingsUi
         public event System.Action SettingsClosing;
 
         [Header("RealTalk UI")]
+        /// <summary>구 리얼톡 버튼 — 베이크 후 참조가 비어 있을 수 있다(OnClickRealTalk가 null 허용).</summary>
         [Tooltip("RealTalk 모드 버튼")]
         [SerializeField] private Button realTalkButton;
         
+        /// <summary>구 리얼톡 버튼 이미지 — 현재 코드에서는 쓰지 않는다(직렬화 참조 보존).</summary>
         [SerializeField] private Image realTalkImage;
         
         // RAG 관련 필드 삭제됨
 
+        /// <summary>리얼톡 OFF/ON 스프라이트(인덱스 0/1) — 기본 상태.</summary>
         [Tooltip("RealTalk 버튼 스프라이트 리스트 (Normal)")]
         [SerializeField] private List<Sprite> realTalkImageList;
+        /// <summary>리얼톡 OFF/ON 스프라이트(인덱스 0/1) — 마우스 오버.</summary>
         [Tooltip("RealTalk 버튼 스프라이트 리스트 (Highlighted)")]
         [SerializeField] private List<Sprite> realTalkImageFocusList;
+        /// <summary>리얼톡 OFF/ON 스프라이트(인덱스 0/1) — 눌림.</summary>
         [Tooltip("RealTalk 버튼 스프라이트 리스트 (Pressed)")]
         [SerializeField] private List<Sprite> realTalkImageClickList;
 
         // RAG 관련 스프라이트 리스트 삭제됨
         
         [Header("Other UI")]
+        /// <summary>말풍선 폰트 크기 조절 행 — 말풍선 드롭다운이 '없음'이면 숨긴다(SettingsBindingInstaller).</summary>
         [Tooltip("폰트 크기 조절 UI 오브젝트")]
         [SerializeField] private GameObject fontSizeObject;
+        /// <summary>폰트 크기 조절 행(읽기 전용).</summary>
         public GameObject FontSizeObject => fontSizeObject;
 
         #endregion
 
         #region Public Properties & Enums (공개 속성 및 열거형)
 
+        /// <summary>현재 탭이 서버 탭인지(확인 버튼 잠금 판정용) — OnTab*가 갱신하고 OkButton(!cycleStatus)로 반영한다.</summary>
         public bool cycleStatus;
 
         /// <summary>
@@ -171,7 +211,9 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         #region Private Fields (비공개 필드)
 
+        // 창을 열 때 녹음 중이었는지 — 닫을 때 재개 판정(VoiceRecordChecking)
         private bool _isRecordingMemory;
+        // 서버 상태 InvokeRepeating이 걸려 있는지(중복 예약 방지)
         private bool _monitoringScheduled;
 
         // 매니저 참조
@@ -196,6 +238,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         // 설정 재구축(Stage 2): 그래픽 탭 오케스트레이션 — OnGraphic switch 대체
         private GraphicsPanelController _graphicsPanel;
+        /// <summary>그래픽 탭 컨트롤러(지연 생성) — 위젯 매니저 리스트·메인 카메라·PostProcessLayer를 묶고 값 라벨 갱신 훅을 SideBarManager에 잇는다.</summary>
         public GraphicsPanelController GraphicsPanel
         {
             get
@@ -218,6 +261,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>GameManager에서 협력 매니저 참조를 모아 둔다(GameManager.Instance가 먼저 준비돼 있어야 한다).</summary>
         private void Awake()
         {
             // 매니저 참조 가져오기
@@ -237,6 +281,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _gameManager = GameManager.Instance;
         }
 
+        /// <summary>부팅 시 다운로드 중 UI 잠금 초기 판정 1회.</summary>
         private void Start()
         {
             // 다운로드 중 UI 잠금 — 구 Update의 매 프레임 폴링(DataDownLoadLock은 내부에서 상태 불변이면 return)을
@@ -247,6 +292,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         // 구독은 OnEnable/OnDisable 대칭 — 호스트가 비활성→재활성되어도 전이 이벤트가 끊기지 않게(-= 후 += 로 멱등).
+        /// <summary>다운로드 busy 전이 구독(멱등).</summary>
         private void OnEnable()
         {
             if (_audioModelDownloader == null) return;
@@ -254,14 +300,17 @@ namespace OpenMascotAI.GUI.SettingsUi
             _audioModelDownloader.DownloadBusyChanged += OnDownloadBusyChanged;
         }
 
+        /// <summary>다운로드 busy 전이 → PanelManager가 잠금 상태를 재판정한다.</summary>
         private void OnDownloadBusyChanged(bool busy) => _panelManager?.DataDownLoadLock(true);
 
         // 종료 시퀀스(OnDisable → OnDestroy)에서 PanelManager가 먼저 파괴된 뒤 busy 전이가 오면 MissingReference — OnDisable에서도 끊는다(중복 해제는 무해).
+        /// <summary>busy 전이 구독 해제.</summary>
         private void OnDisable()
         {
             if (_audioModelDownloader != null) _audioModelDownloader.DownloadBusyChanged -= OnDownloadBusyChanged;
         }
 
+        /// <summary>구독 해제 + 서버 폴링 정지.</summary>
         private void OnDestroy()
         {
             if (_audioModelDownloader != null) _audioModelDownloader.DownloadBusyChanged -= OnDownloadBusyChanged;
@@ -493,6 +542,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         #region Helper Methods (보조 메서드)
 
+        /// <summary>확인 버튼 활성/비활성(서버 탭에서는 잠근다).</summary>
         private void OkButton(bool result)
         {
             // 3차 공사(W2): Ok 버튼이 BottomBar로 재부모화되어 경로 Find("Ok")가 깨짐 —
@@ -535,6 +585,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_actionManager != null) _actionManager.IdleCharacterAction();
         }
 
+        /// <summary>구 SQL 비밀번호 표시 토글 — 지금은 no-op(씬 onClick 참조 유지용).</summary>
         public void OnClickViewPassword()
         {
             // MySQL 직접 접근 제거(2026-08-07)로 SQL 비밀번호 표시 토글 배선 제거 —
@@ -543,6 +594,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         // OnClickRAG 메서드 삭제됨
 
+        /// <summary>설정창을 열 때 dimmables에 등록된 오브젝트를 끈다(LogController도 로그창 열기 때 부른다).</summary>
         public void CheckDimmer()
         {
             if (dimmables == null) return;
@@ -555,6 +607,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
         }
 
+        /// <summary>잠금 진입/해제(LockController)에 따라 메인 UI 버튼 전체를 잠그거나 푼다.</summary>
         public void CheckMainUiButton(bool isLocked)
         {
             // 액션 아이콘 퇴역(5차) — 참조가 비어도 정상 동작 (잠금 진입/해제 경로)

@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/UpdateTabController.cs
+// 설정창 '업데이트' 탭 컨트롤러 — 버전 표시·GitHub 최신 확인·[지금 업데이트](pendingTag 저장 후 재시작).
+// UiRuntimeBootstrap.Tabs가 페이지에 AddComponent 후 Bind를 부른다. 문구·판정은 UpdateTabModel(순수), 조회는 UpdateChecker.
+// EN: Settings 'Update' tab: shows current/latest version, checks GitHub releases, and stages an update by saving
+//     pendingTag then restarting. Attached and bound by UiRuntimeBootstrap.Tabs; logic lives in UpdateTabModel/UpdateChecker.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using OpenMascotAI.Intro;
@@ -16,9 +23,12 @@ namespace OpenMascotAI.GUI.SettingsUi
         TMP_Text _current, _latest;
         Button _check, _updateNow;
         Action _restart;
+        // 마지막 확인 결과 — 없으면 [지금 업데이트]가 무시된다
         ReleaseInfo _info;
+        // 진행 중인 조회 코루틴(중복 클릭 가드)
         Coroutine _fetch;
 
+        /// <summary>탭 위젯을 찾아 버튼을 배선한다(1회). 위젯이 하나라도 없으면 로그 후 배선을 생략한다.</summary>
         /// <param name="page">SettingPanel/ContentArea/Update</param>
         /// <param name="restart">기존 재시작 액션(TrayMenuActions.Restart — 이중 실행 가드·에디터 분기 포함)</param>
         public void Bind(Transform page, Action restart)
@@ -51,12 +61,14 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (label != null) label.color = on ? OpenMascotAI.Layout.UiTheme.Accent : OpenMascotAI.Layout.UiTheme.TextSecondary;
         }
 
+        /// <summary>[최신 버전 확인] 클릭 — 조회 중이면 무시.</summary>
         void OnCheck()
         {
             if (_fetch != null) return;
             _fetch = StartCoroutine(Fetch());
         }
 
+        /// <summary>GitHub 릴리즈 조회 코루틴 — 버튼 잠금 → UpdateChecker.FetchLatest → UpdateTabModel.Evaluate로 문구·활성 결정.</summary>
         IEnumerator Fetch()
         {
             _check.interactable = false;
@@ -74,6 +86,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _fetch = null;
         }
 
+        /// <summary>[지금 업데이트] — pendingTag를 저장해 인트로가 묻지 않고 내려받게 한 뒤 재시작한다.</summary>
         void OnUpdateNow()
         {
             if (_info == null) return;

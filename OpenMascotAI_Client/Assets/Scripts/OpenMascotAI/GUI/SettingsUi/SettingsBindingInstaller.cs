@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/SettingsBindingInstaller.cs
+// 씬 위젯(드롭다운·토글·스크롤바·입력창) ↔ settings.json 필드의 선언적 바인딩 등록부(순수 C# 클래스, 앱 수명당 1인스턴스).
+// UiRuntimeBootstrap.Install 끝에서 Install(gm)을 1회 부르고, 설정창 열기/취소/커밋 후처리가 LoadAll(gm)으로 전체를 재동기화한다.
+// 탭 컨트롤러(Jarvis/Sound/Voice)는 Bindings에 자기 행을 더 등록한다.
+// EN: Declarative registry that binds scene widgets to settings fields (one line per setting) with preview hooks;
+//     Install(gm) runs once from UiRuntimeBootstrap, LoadAll(gm) resyncs every widget from the active settings.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using TMPro;
@@ -23,13 +31,17 @@ namespace OpenMascotAI.GUI.SettingsUi
     /// </summary>
     public sealed class SettingsBindingInstaller
     {
+        /// <summary>모든 바인딩 묶음 — 탭 컨트롤러도 여기에 Add한다. LoadAll 한 번으로 전체 동기화.</summary>
         public BindingSet Bindings { get; } = new BindingSet();
+        /// <summary>대기 모션 랜덤 간격의 min&lt;max 제약·초 환산 모델(슬라이더 두 개가 공유).</summary>
         public IdleIntervalModel IdleModel { get; } = new IdleIntervalModel();
 
+        /// <summary>바인딩 대상 설정 — Draft 편집 중엔 Draft, 아니면 Current.</summary>
         static AppSettings S => SettingsService.Active;
 
         // 미리보기 훅에서 매 프레임 탐색하지 않도록 1회 해석 후 캐시(파괴 시 재탐색).
         DesktopObserver _observer;
+        /// <summary>DesktopObserver 지연 해석(파괴되면 재탐색).</summary>
         DesktopObserver Observer
             => _observer != null ? _observer : (_observer = UnityEngine.Object.FindFirstObjectByType<DesktopObserver>());
 
@@ -45,11 +57,17 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>Install() 단계 사이에 넘기는 위젯 리스트 묶음 — 인자 5개를 한 값으로(2026-09-17 T8).</summary>
         struct BindingCtx
         {
+            /// <summary>매니저 허브.</summary>
             public GameManager Gm;
+            /// <summary>DropdownManager.Dropdowns(인덱스 = DropDownEnum).</summary>
             public List<TMP_Dropdown> Dd;
+            /// <summary>ToggleManager.Toggles(인덱스 = TogglesEnum).</summary>
             public List<Toggle> Tg;
+            /// <summary>SideBarManager.Scrollbars(인덱스 = ScrollbarEnum).</summary>
             public List<Scrollbar> Sb;
+            /// <summary>InputHandler.Inputs(인덱스 = InputEnum).</summary>
             public List<TMP_InputField> Inputs;
+            /// <summary>폰트 크기 행 표시 같은 미리보기 훅이 참조.</summary>
             public SettingController SettingController;
         }
 
@@ -329,6 +347,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         // 씬 리스트가 드리프트해 슬롯이 비어도 Install 전체가 예외로 죽지 않게 한다
         // (해당 항목만 경고 후 생략 — 나머지 설정은 정상 동작).
 
+        /// <summary>씬 리스트에서 index의 위젯을 꺼낸다. 슬롯이 비었거나 범위 밖이면 경고 후 null(호출자는 그 항목만 생략).</summary>
         static T Pick<T>(IList<T> list, int index, string label) where T : Component
         {
             if (list == null || index < 0 || index >= list.Count || list[index] == null)
@@ -339,31 +358,37 @@ namespace OpenMascotAI.GUI.SettingsUi
             return list[index];
         }
 
+        /// <summary>위젯이 있으면 ToggleWidget으로 감싸 등록(없으면 생략).</summary>
         void AddToggle(Toggle w, Func<bool> get, Action<bool> set, Action<bool> onChanged = null)
         {
             if (w != null) Bindings.Add(new ToggleWidget(w), get, set, onChanged);
         }
 
+        /// <summary>위젯이 있으면 ScrollbarWidget으로 감싸 등록(없으면 생략).</summary>
         void AddScrollbar(Scrollbar w, Func<float> get, Action<float> set, Action<float> onChanged = null)
         {
             if (w != null) Bindings.Add(new ScrollbarWidget(w), get, set, onChanged);
         }
 
+        /// <summary>위젯이 있으면 인덱스 어댑터(DropdownWidget)로 등록(없으면 생략).</summary>
         void AddDropdown(TMP_Dropdown w, Func<int> get, Action<int> set, Action<int> onChanged = null)
         {
             if (w != null) Bindings.Add(new DropdownWidget(w), get, set, onChanged);
         }
 
+        /// <summary>위젯이 있으면 문자열 어댑터(DropdownTextWidget)로 등록 — 저장값이 인덱스가 아니라 라벨/원문인 드롭다운용.</summary>
         void AddDropdownText(TMP_Dropdown w, Func<string> get, Action<string> set, Action<string> onChanged = null)
         {
             if (w != null) Bindings.Add(new DropdownTextWidget(w), get, set, onChanged);
         }
 
+        /// <summary>위젯이 있으면 InputWidget(onEndEdit 확정)으로 등록(없으면 생략).</summary>
         void AddInput(TMP_InputField w, Func<string> get, Action<string> set, Action<string> onChanged = null)
         {
             if (w != null) Bindings.Add(new InputWidget(w), get, set, onChanged);
         }
 
+        /// <summary>TextManager.Texts[which]에 값 표시 문자열을 쓴다(슬롯 결손이면 무시).</summary>
         static void SetText(GameManager gm, UISettingEnums.TextsEnum which, string value)
         {
             var list = gm.TextManager != null ? gm.TextManager.Texts : null;

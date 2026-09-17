@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/VoiceTabController.cs — VoiceTabController 본체(필드·상수·Bind·Update·행 구성)
+// 음성 탭 "내 목소리만 듣기" 카드: 등록·삭제·엄격도·자동 보정·최근 판정. 흐름은 .Flow.cs, 상태·버튼은 .Status.cs, 파형은 .Waveform.cs.
+// UiRuntimeBootstrap.Voice가 페이지에 AddComponent 후 Bind를 부르고 SettingController.SettingsClosing에 CancelFlow를 잇는다.
+// EN: Main part of the speaker-verification card on the Voice tab (fields, constants, Bind, Update, row layout);
+//     the enroll/calibrate flow, status painting and waveform live in the sibling partial files.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Linq;
 using OpenMascotAI.Audio;
@@ -30,6 +37,7 @@ namespace OpenMascotAI.GUI.SettingsUi
     /// </summary>
     public sealed partial class VoiceTabController : MonoBehaviour
     {
+        /// <summary>바인딩 대상 설정(Draft 편집 중엔 Draft).</summary>
         static AppSettings A => S.Active;
 
         // 스펙 부록 A — 고정 문장. 각 4~6초. 영어 UI에서도 한국어 그대로 읽는다(서버가 한국어가 아닌 발화를 non_korean으로 거부 — 스펙 2026-09-15 ui-i18n §9).
@@ -42,7 +50,9 @@ namespace OpenMascotAI.GUI.SettingsUi
             "요즘 들어 밤에 잠이 잘 안 와서 조금 피곤한 것 같아.",   // loc-ignore
         };
         const string CalibrateSentence = "지금 이 방에서 내 목소리가 잘 들리는지 확인하는 중이야.";   // loc-ignore
+        // 문장 하나로 인정하는 최소 길이(초) — 짧으면 다시 읽게 한다
         const float MinSampleSeconds = 2.0f;
+        // 서버 화자 모델 입력 샘플레이트(Hz) — WAV 인코딩과 길이 판정에 공통
         const int SampleRate = 16000;
         /// <summary>같은 문장을 서버가 되돌려 보낼 때 다시 받아 주는 횟수 상한 — 무한 왕복 방지.</summary>
         const int MaxRetriesPerSentence = 2;
@@ -54,6 +64,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         const float LevelWidth = 90f;     // 레벨 텍스트("-18 dB") 열 폭
         const float RowInset = 16f;       // 행 좌우 여백 — 다른 행 라벨과 같은 시작점
         const float LevelGap = 8f;        // 파형과 레벨 텍스트 사이 간격
+        // 파형 행 높이(px)
         const float WaveRowHeight = 56f;
 
         Transform _card;
@@ -64,7 +75,9 @@ namespace OpenMascotAI.GUI.SettingsUi
         SettingController _settings;
         PageVisibilityRelay _relay;
 
+        // 상태 문구·최근 판정·엄격도 값 라벨
         TMP_Text _status, _verdict, _sliderValue;
+        // 등록/삭제/보정 버튼 — 활성 상태는 SetButtonsFrom이 서버 상태로 정한다
         Button _enrollBtn, _deleteBtn, _calibrateBtn;
 
         // 파형 — 등록·보정 녹음 중에만 보인다. 마이크가 죽었으면 평평한 선 + −60 dB("무음")에 붙는다.
@@ -74,15 +87,20 @@ namespace OpenMascotAI.GUI.SettingsUi
         Texture2D _waveTex;
         Color32[] _wavePixels;   // 프레임마다 재사용 — SetPixels32 입력 버퍼(GC 0)
 
+        // 엄격도 바인딩 — 서버 추천값 적용 뒤 LoadFromSource로 손잡이를 되감는다
         Binding<float> _sliderBinding;
+        // 등록 진행 상태(문장 진행·샘플 모음) — 등록 중이 아니면 null
         SampleSession _session;
         int[] _retries;      // 문장별 재녹음 횟수
         bool _busy;          // 등록 또는 보정 진행 중
+        // 보정 흐름 중(등록과 구분)
         bool _calibrating;
+        // 마지막으로 그린 판정 버전 — RuntimeState.SpeakerVerdictVersion과 다르면 다시 칠한다
         int _paintedVerdictVersion = -1;
         /// <summary>흐름 세대 — 취소·재시작 뒤 도착한 지난 흐름의 녹음/응답 콜백을 버리는 토큰.</summary>
         int _flow;
 
+        /// <summary>카드·템플릿을 찾아 행을 조립하고 레벨/가시성 이벤트를 구독한다(1회).</summary>
         /// <param name="page">SettingPanel/ContentArea/Voice</param>
         /// <param name="settings">닫기 직전 알림(SettingsClosing) 구독 해제용 — 구독은 부트스트랩이 건다.</param>
         /// <returns>배선 성공 여부. false면 호출자가 이 컴포넌트와 녹음기를 도로 걷어 간다.</returns>
@@ -110,6 +128,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             return true;
         }
 
+        /// <summary>구독 해제·녹음 취소·파형 텍스처 파기.</summary>
         void OnDestroy()
         {
             if (_relay != null) _relay.VisibilityChanged -= OnVisibility;
@@ -120,6 +139,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_waveTex != null) { Destroy(_waveTex); _waveTex = null; }
         }
 
+        /// <summary>탭이 보일 때만 — 판정 버전 폴링과 녹음 중 파형 그리기.</summary>
         void Update()
         {
             if (_relay == null || !_relay.IsVisible) return;
@@ -127,6 +147,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_busy && _waveRow != null && _waveRow.gameObject.activeSelf) DrawWave();
         }
 
+        /// <summary>탭이 보이면 서버 상태 재조회, 숨으면 진행 중 흐름 취소.</summary>
         void OnVisibility(bool visible)
         {
             if (visible) RefreshStatus();
@@ -134,6 +155,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         // ── 행 ───────────────────────────────────────────────────────────────
+        /// <summary>상태 → 파형 → 등록 → 삭제 → 엄격도 슬라이더(BindingSet 등록) → 보정 → 최근 판정 → 안내 순으로 행을 만든다.</summary>
         void BuildRows()
         {
             // 카드 제목은 CardHeader("내 목소리만 듣기")가 이미 달고 있다 — Header 행은 두지 않는다.
@@ -159,8 +181,11 @@ namespace OpenMascotAI.GUI.SettingsUi
     /// <summary>VoiceTabBaker가 구운 오브젝트 이름 — 베이커(에디터 전용)와 런타임의 경로 계약.</summary>
     static class VoiceCardNames
     {
+        /// <summary>카드 오브젝트 이름.</summary>
         public const string Card = "SpeakerCard";
+        /// <summary>라벨+버튼 행 템플릿.</summary>
         public const string RowTemplate = "RowTemplate";
+        /// <summary>라벨+스크롤바+값 행 템플릿.</summary>
         public const string SliderTemplate = "SliderTemplate";
     }
 }

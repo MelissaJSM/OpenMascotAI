@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/SaveController.cs
+// settings.json 저장·로드 보증과 "바인딩 밖" 적용 항목(캐릭터 스케일·서버 입력창·잠금 라벨·다운로드 동의)·서버 GPU 카드 갱신·
+// 캐릭터 위치 저장/복원을 맡는 MonoBehaviour. SettingController(열기/취소/확인)·ServerClient(gpu 응답)·드래그/스케일 컨트롤러·
+// IntroFlowController(EnsureSettingsLoaded)·ProgramRebooter(ResetSettings)가 부른다.
+// EN: Save/load facade over settings.json plus the few settings applied outside the binding system, the server GPU
+//     card, and character position persistence. Called by SettingController, ServerClient, drag/scale controllers and the intro flow.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.GUI;
@@ -43,6 +51,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>GameManager에서 협력 매니저 참조와 메인 카메라를 캐시한다.</summary>
         private void Awake()
         {
             // 매니저 참조 가져오기
@@ -172,6 +181,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
         }
 
+        /// <summary>구 SQL 모니터링 표시 — 지금은 no-op(호환용).</summary>
         public void OnMonitoringGuiSql(int memory, bool memoryTime)
         {
             // SQL 모니터링 UI 업데이트 (현재 미사용)

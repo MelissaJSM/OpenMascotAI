@@ -1,3 +1,9 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/VoiceTabController.Waveform.cs — VoiceTabController의 파형 행 조각(partial)
+// 녹음 중 레벨(WaveformStrip 링)을 256×40 텍스처에 막대로 그려 RawImage로 보여 주고 dB 레벨 텍스트를 갱신한다. 본체 Update가 DrawWave를 부른다.
+// EN: VoiceTabController partial for the waveform row — renders the WaveformStrip ring into a 256x40 texture each
+//     frame while recording and updates the dB label.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Linq;
 using OpenMascotAI.Audio;
@@ -73,6 +79,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>샘플러가 오디오 블록마다 부른다(메인 스레드).</summary>
         void OnLevel(float rms, bool speaking) => _strip.Push(rms, speaking);
 
+        /// <summary>텍스처를 배경색으로 비운다(행 구성 시·표시 시작 시).</summary>
         void ClearWave()
         {
             if (_wavePixels == null || _waveTex == null) return;

@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/TemplateRowFactory.cs
+// 베이커가 카드 안에 구운 비활성 템플릿(RowTemplate·SliderTemplate 등)을 복제해 행(제목·버튼 행·안내문·빈 행·슬라이더)을 만드는 정적 헬퍼.
+// SoundTabController·VoiceTabController가 쓴다(JarvisTabController는 같은 규칙의 자체 헬퍼를 유지).
+// EN: Static helpers that clone baked inactive row templates into header/button/note/blank/slider rows at runtime;
+//     used by SoundTabController and VoiceTabController.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using OpenMascotAI.Layout;
 using TMPro;
@@ -13,9 +20,12 @@ namespace OpenMascotAI.GUI.SettingsUi
     /// </summary>
     public static class TemplateRowFactory
     {
+        /// <summary>템플릿 안 버튼 오브젝트 이름(자비스 템플릿과 공유).</summary>
         public const string ButtonName = "ResetButton";
+        /// <summary>슬라이더 템플릿의 값 텍스트 오브젝트 이름.</summary>
         public const string ValueName = "Value";
 
+        /// <summary>템플릿을 card 아래에 복제해 활성화하고 이름을 붙인다.</summary>
         public static RectTransform Clone(RectTransform template, Transform card, string name)
         {
             var go = UnityEngine.Object.Instantiate(template.gameObject, card);
@@ -24,6 +34,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             return (RectTransform)go.transform;
         }
 
+        /// <summary>행의 라벨 TMP — 자비스 템플릿("Label")과 슬라이더 템플릿("Text (TMP)") 두 이름을 모두 받는다.</summary>
         public static TMP_Text LabelOf(Transform row)
             => (row.Find("Label") ?? row.Find("Text (TMP)"))?.GetComponent<TMP_Text>();
 
@@ -35,6 +46,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             UnityEngine.Object.Destroy(t.gameObject);
         }
 
+        /// <summary>구역 제목 행 — 버튼 없는 40px, 액센트 볼드(JarvisTabController.Header와 동일 규칙).</summary>
         public static void Header(RectTransform rowTemplate, Transform card, string text)
         {
             var row = Clone(rowTemplate, card, "Header_" + text);

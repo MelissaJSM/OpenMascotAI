@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/SettingController.Tabs.cs — SettingController의 탭 전환 조각(partial)
+// OnTab*(고유 부수효과가 있는 5탭)·OnTabSimple(그 외)·OpenTab(단일 진입점)·OpenAtTab(창 열고 이동)·TabInteractable(버튼 잠금+TabSelected 발화).
+// 호출처: NavRail 버튼(UiRuntimeBootstrap.Tabs)·트레이 메뉴(UiRuntimeBootstrap.Tray)·자비스 open_tab(JarvisHost.Tools).
+// EN: SettingController partial for tab switching — per-tab handlers with side effects (polling, voice list),
+//     OpenTab as the single entry point, OpenAtTab for tray/Jarvis, and TabInteractable which locks the active button.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.GUI;
 using OpenMascotAI.Settings;
 using OpenMascotAI.Diagnostics;
@@ -9,6 +16,7 @@ namespace OpenMascotAI.GUI.SettingsUi
     {
         #region Tab Control (탭 제어)
 
+        /// <summary>캐릭터 탭 — 서버 폴링을 멈추고 페이지 전환·확인 버튼 활성·탭 버튼 잠금.</summary>
         public void OnTabLive2D()
         {
             OnStopServerStatus();
@@ -18,6 +26,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             TabInteractable((int)UISettingEnums.TabsEnum.Live2D);
         }
 
+        /// <summary>그래픽 탭 — 서버 폴링을 멈추고 페이지 전환.</summary>
         public void OnTabGrapic()
         {
             OnStopServerStatus();
@@ -27,6 +36,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             TabInteractable((int)UISettingEnums.TabsEnum.Graphic);
         }
 
+        /// <summary>서버 탭 — 페이지 전환 후 5초 상태 폴링 시작. cycleStatus=true라 확인 버튼이 잠긴다(서버 탭은 '서버 적용' 버튼이 확정 경로).</summary>
         public void OnTabServer()
         {
             _panelManager.TabUpdate((int)UISettingEnums.TabsEnum.Server);
@@ -37,6 +47,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             TabInteractable((int)UISettingEnums.TabsEnum.Server);
         }
 
+        /// <summary>음성 탭 — 서버 폴링을 멈추고 VAD 모델 유무에 따라 다운로드 화면/상태를 고른 뒤 페이지 전환.</summary>
         public void OnTabVoice()
         {
             OnStopServerStatus();
@@ -53,6 +64,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             TabInteractable((int)UISettingEnums.TabsEnum.Voice);
         }
 
+        /// <summary>기타 탭 — 서버 폴링을 멈추고 페이지 전환.</summary>
         public void OnTabEtc()
         {
             OnStopServerStatus();
@@ -110,6 +122,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             OpenTab(tabIndex);
         }
 
+        /// <summary>선택된 탭 버튼만 비활성(눌린 표시)으로 두고 TabSelected를 발화한다 — 모든 탭 전환과 OnSettings 초기화가 지나는 공통 경유점.</summary>
         private void TabInteractable(int value)
         {
             DebugLog.Verbose($"탭 밸류값 : {value}");
