@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/AlphaDilation.cs
+// 런타임 로드 PNG의 투명 텍셀 RGB를 이웃 불투명색으로 채우는 알파 팽창(깊이 제한 BFS, 병렬).
+// 에디터 임포터의 alphaIsTransparency를 대신해 Cubism 셰이더의 흰 테두리를 막는다.
+// CharacterTextureLoader.DilateAlpha가 텍스처 1장당 로드 시 1회 부른다. 순수 배열 연산이라 EditMode 테스트 대상.
+// EN: Alpha dilation for runtime-loaded PNGs — fills RGB of transparent texels from solid neighbours
+//     (depth-limited BFS, parallel per level) so Cubism's premultiplied sampling shows no white fringe.
+//     Called once per texture from CharacterTextureLoader.DilateAlpha.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -141,6 +150,7 @@ namespace OpenMascotAI.Characters
             return filled;
         }
 
+        /// <summary>초기 프런티어 판정 — (x,y)의 상하좌우 4이웃 중 Solid가 하나라도 있는가.</summary>
         static bool HasSolid4Neighbour(byte[] visited, int w, int h, int x, int y)
         {
             if (x > 0 && visited[y * w + x - 1] == Solid) return true;
@@ -150,6 +160,7 @@ namespace OpenMascotAI.Characters
             return false;
         }
 
+        /// <summary>(x,y)가 범위 안이고 아직 미방문 투명 텍셀이면 Queued로 표시하고 다음 레벨 프런티어에 넣는다.</summary>
         static void TryEnqueue(byte[] visited, List<int> next, int w, int h, int x, int y)
         {
             if (x < 0 || y < 0 || x >= w || y >= h) return;

@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/CharacterManifest.cs
+// 캐릭터 폴더의 매핑 원본 lucia.character.json 스키마(JsonUtility 직렬화)와 그 로드·검증·정규화·원자적 저장.
+// 표정/감정 이미지 슬롯·모션 목록·파츠 그룹·시선/입/호흡 파라미터 지정을 담고, 자동 그룹 보장(EnsureAutoGroups)과 스키마 버전 판정도 여기.
+// CharacterLibrary.Load가 TryLoad→Validate로 읽고, 로더·매핑 창·자동 매퍼가 필드를 읽고 Save로 쓴다. 보조 enum/값 타입(EmotionSlots·PartGroup 등)도 이 파일.
+// EN: Schema of lucia.character.json (the per-character mapping file, JsonUtility-serialized) plus load with
+//     retry/status, validation (drops missing references), normalization, auto-group guarantee and atomic save.
+//     Read by CharacterLibrary.Load and consumed/written by the loader, mapping window and auto-mapper.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -8,13 +17,19 @@ namespace OpenMascotAI.Characters
     /// <summary>앱 감정 슬롯 — EmotialController.EmotionMap의 값 집합과 1:1.</summary>
     public static class EmotionSlots
     {
+        /// <summary>기쁨 표정 슬롯.</summary>
         public const string Happy = "Happy";
+        /// <summary>슬픔 표정 슬롯.</summary>
         public const string Sad = "Sad";
+        /// <summary>화남 표정 슬롯.</summary>
         public const string Angry = "Angry";
+        /// <summary>생각 중(LLM 응답 대기) 표정 슬롯.</summary>
         public const string Loading = "Loading";
+        /// <summary>정규 4슬롯 — 매니페스트 expressions 기본 순서이자 자동 매핑의 선점 순서.</summary>
         public static readonly string[] All = { Happy, Sad, Angry, Loading };
     }
 
+    /// <summary>모델 텍스처 품질 정책(설정 텍스처 옵션) — 원본 / BC3(DXT5) 압축 / 최대 4096·2048 축소. CharacterTextureLoader가 적용.</summary>
     public enum TextureQuality { Original, CompressedBC3, Down4096, Down2048 }
 
     /// <summary>캐릭터 종류(스펙 2026-08-17 §3.2). 매니페스트 `type` 문자열 ↔ enum.</summary>
@@ -24,27 +39,36 @@ namespace OpenMascotAI.Characters
     /// Author = 원작자 우선(현행: 원작자 목록 있으면 그것, 없으면 내장 폴백), Builtin = 내장만, Mixed = 합산.</summary>
     public enum MotionSourcePolicy { Author, Builtin, Mixed }
 
+    /// <summary>표정 슬롯 1항목 — slot(EmotionSlots 이름) → file(캐릭터 폴더 기준 .exp3.json 경로; VRM은 표정 키). 빈 file = 표정 없음.</summary>
     [Serializable] public class ExpressionSlot { public string slot = ""; public string file = ""; }
 
     /// <summary>감정 이미지 슬롯(스펙 2026-08-16 §3.2) — ExpressionSlot과 같은 꼴, 혼용 방지를 위해 별도 타입.</summary>
     [Serializable] public class EmotionImageSlot { public string slot = ""; public string file = ""; }
 
+    /// <summary>터치 파츠 그룹 — 어느 드로어블/본을 만지면 어떤 모션을 재생할지. 2D는 드로어블 id 접두사, 3D는 본 그룹 토큰으로 영역을 정한다.</summary>
     [Serializable]
     public class PartGroup
     {
+        /// <summary>그룹 이름 — HitArea 이름 또는 자동 그룹 토큰(Head/Body/Chest/LowerBody). 토큰 매칭에 쓰이므로 대소문자 그대로 비교.</summary>
         public string name = "";
+        /// <summary>2D 영역 지정 — 이 접두사(Ordinal StartsWith)로 시작하는 드로어블이 그룹에 속한다. 비어 있으면 자동 영역(2D 자동 그룹) 또는 판정 없음.</summary>
         public string[] drawableIdPrefixes = new string[0];
         /// <summary>터치 그룹 토큰(VrmBoneGroups). 3D = 본 그룹, 2D = 자동 영역 토큰(Head/Body/Chest/LowerBody, EnsureAutoGroups가 채움). 매핑 UI는 3D에서만 편집.</summary>
         public string[] bones = new string[0];
+        /// <summary>이 그룹을 만졌을 때 재생할 모션 파일(캐릭터 폴더 기준 상대 경로). 비어 있으면 전신 터치 목록/절차 반응 폴백.</summary>
         public string[] motions = new string[0];
     }
 
+    /// <summary>시선 파라미터 지정 1건 — id(모델 파라미터)·axis("X"/"Y"/"Z", 그 외는 X)·factor(시선 오프셋 배율). hasLookParameters=true일 때만 쓴다.</summary>
     [Serializable]
     public class LookParameterSpec { public string id = ""; public string axis = "X"; public float factor = 1f; }
 
+    /// <summary>Validate 결과 — Fatal(주 파일 부재 → 캐릭터로 못 씀)과 사용자에게 보일 경고 목록.</summary>
     public sealed class ManifestValidation
     {
+        /// <summary>model3/vrm 주 파일이 없어 로드 불가. CharacterLibrary.Load가 재매핑을 시도한다.</summary>
         public bool Fatal;
+        /// <summary>제거된 누락 참조 등 경고(CharacterEntry.Warnings로 전달).</summary>
         public readonly List<string> Warnings = new List<string>();
     }
 
@@ -66,15 +90,20 @@ namespace OpenMascotAI.Characters
     [Serializable]
     public class CharacterManifest
     {
+        /// <summary>캐릭터 폴더 안 매니페스트 파일명(역사적 이름 유지 — 바꾸면 기존 캐릭터가 전부 재생성된다).</summary>
         public const string FileName = "lucia.character.json";
+        /// <summary>현재 스키마 버전. 파일의 schemaVersion이 이보다 낮으면 로더가 변환(NeedsChecklistMigration)한다.</summary>
         public const int CurrentSchemaVersion = 3;
 
         // 일시적 IO 실패(백신·인덱서·탐색기류의 순간 잠금) 재시도 정책 — 읽기·쓰기 공통(2026-08-29 쓰기도 합류).
         const int IoRetries = 3;
         const int IoRetryDelayMs = 20;
 
+        /// <summary>파일의 스키마 버전. JSON에 키가 없으면(손으로 쓴 파일) FromJson이 1로 본다.</summary>
         public int schemaVersion = CurrentSchemaVersion;
+        /// <summary>UI에 보이는 이름. 비어 있으면 폴더 id(CharacterEntry.DisplayName).</summary>
         public string displayName = "";
+        /// <summary>Live2D 주 파일 — 캐릭터 폴더 기준 .model3.json 상대 경로. VRM은 비움.</summary>
         public string model3 = "";
         /// <summary>"Live2D" | "Vrm". 비어 있으면 Live2D(schema 1 파일 호환). 코드는 Kind로 읽는다.</summary>
         public string type = "";
@@ -83,9 +112,13 @@ namespace OpenMascotAI.Characters
         public string motionSource = "";
         /// <summary>VRM 전용 — 캐릭터 폴더 기준 .vrm 파일명. Live2D는 비움. VRM에서는 expressions[].file이 파일이 아니라 VRM 표정 키(happy/sad/…/커스텀 이름)다.</summary>
         public string vrm = "";
+        /// <summary>텍스처 품질 정책 문자열(TextureQuality enum 이름, 대소문자 무관). 코드는 TextureQuality 프로퍼티로 읽는다.</summary>
         public string textureQuality = "Original";
+        /// <summary>표정 슬롯 4개(EmotionSlots.All 순서). Normalize가 비어 있으면 기본 4슬롯으로 채운다.</summary>
         public ExpressionSlot[] expressions = DefaultSlots();
+        /// <summary>대기(유휴) 모션 — 캐릭터 폴더 기준 상대 경로. 체크된 것만 담긴다(모션 체크리스트).</summary>
         public string[] idleMotions = new string[0];
+        /// <summary>전신 터치 모션 — 파츠 그룹에 안 걸린 터치의 폴백 목록.</summary>
         public string[] touchMotions = new string[0];
         /// <summary>감정 전환 반응 모션(2026-08-29 추가) — 캐릭터 폴더 기준 상대 경로. 파일명에 "react_"+mood가 들어간
         /// 항목을 EmotialController가 감정 전환 순간 골라 재생한다(Live2DAutoSet.PickReactFile).</summary>
@@ -93,18 +126,26 @@ namespace OpenMascotAI.Characters
         /// <summary>3D 내장 세트(CharacterPacks/DefaultVrma) 중 <b>끈</b> 클립의 키(폴더 기준 상대 경로, '/' 구분) — 스펙 2026-09-09 모션 체크리스트 §3.
         /// 비어 있으면 전부 켜짐. 새 내장 클립은 자동으로 켜진다. 2D는 항상 빈 배열.</summary>
         public string[] builtinDisabled = new string[0];
+        /// <summary>터치 파츠 그룹 — 자동 그룹(2D 4개 / 3D 민감 2개)은 EnsureAutoGroups가 항상 보장한다.</summary>
         public PartGroup[] partGroups = new PartGroup[0];
         /// <summary>감정 이미지(말풍선·채팅 프로필) 5슬롯 — 캐릭터 폴더 기준 상대 경로, 빈 값 = 내장 폴백.</summary>
         public EmotionImageSlot[] emotionImages = DefaultEmotionImageSlots();
 
         // 선택 필드(존재하면 — 빈 배열 포함 — 자동 배선을 대체, 스펙 §3.1/§4.3)
+        /// <summary>true면 lookParameters가 시선 배선을 통째로 대체한다(빈 배열 = 시선 없음). false면 Live2DOwnedParameters.AutoLook 기본.</summary>
         public bool hasLookParameters;
+        /// <summary>시선 파라미터 지정 목록(hasLookParameters=true일 때만 유효).</summary>
         public LookParameterSpec[] lookParameters = new LookParameterSpec[0];
+        /// <summary>true면 mouthParameters가 립싱크 파라미터를 대체한다. false면 model3 LipSync 그룹 → ParamMouthOpenY.</summary>
         public bool hasMouthParameters;
+        /// <summary>립싱크 파라미터 id 목록(hasMouthParameters=true일 때만 유효).</summary>
         public string[] mouthParameters = new string[0];
+        /// <summary>true면 harmonicParameters가 호흡 파라미터를 대체한다. false면 ParamBreath.</summary>
         public bool hasHarmonicParameters;
+        /// <summary>호흡(하모닉 모션) 파라미터 id 목록(hasHarmonicParameters=true일 때만 유효).</summary>
         public string[] harmonicParameters = new string[0];
 
+        /// <summary>표정 슬롯 기본값 — EmotionSlots.All 순서로 빈 file 4개.</summary>
         public static ExpressionSlot[] DefaultSlots()
         {
             var arr = new ExpressionSlot[EmotionSlots.All.Length];
@@ -112,6 +153,7 @@ namespace OpenMascotAI.Characters
             return arr;
         }
 
+        /// <summary>감정 이미지 슬롯 기본값 — EmotionImageSlots.All 순서로 빈 file 5개(정규 순서 불변식의 출처).</summary>
         public static EmotionImageSlot[] DefaultEmotionImageSlots()
         {
             var arr = new EmotionImageSlot[EmotionImageSlots.All.Length];
@@ -119,6 +161,7 @@ namespace OpenMascotAI.Characters
             return arr;
         }
 
+        /// <summary>textureQuality 문자열의 enum 뷰 — 알 수 없는 값은 Original. set은 enum 이름을 그대로 쓴다.</summary>
         public TextureQuality TextureQuality
         {
             get => Enum.TryParse(textureQuality, true, out TextureQuality q) && Enum.IsDefined(typeof(TextureQuality), q)
@@ -126,12 +169,14 @@ namespace OpenMascotAI.Characters
             set => textureQuality = value.ToString();
         }
 
+        /// <summary>type 문자열의 enum 뷰 — "Vrm"(대소문자 무관)만 Vrm, 그 외(빈 값 포함)는 Live2D.</summary>
         public CharacterKind Kind
         {
             get => string.Equals(type, "Vrm", StringComparison.OrdinalIgnoreCase) ? CharacterKind.Vrm : CharacterKind.Live2D;
             set => type = value == CharacterKind.Vrm ? "Vrm" : "Live2D";
         }
 
+        /// <summary>motionSource 문자열의 enum 뷰 — builtin/mixed 외에는 Author. schema 3부터는 MotionChecklistMigration의 입력으로만 읽는다.</summary>
         public MotionSourcePolicy MotionSource
         {
             get => string.Equals(motionSource, "builtin", StringComparison.OrdinalIgnoreCase) ? MotionSourcePolicy.Builtin
@@ -143,12 +188,14 @@ namespace OpenMascotAI.Characters
         /// <summary>옛 모션 출처 정책을 체크 상태로 옮겨야 하는가(schema &lt; 3). 변환은 로더가 MotionChecklistMigration으로 한다.</summary>
         public bool NeedsChecklistMigration => schemaVersion < 3;
 
+        /// <summary>슬롯의 표정 파일(VRM은 표정 키). 슬롯이 없거나 비어 있으면 "".</summary>
         public string ExpressionFor(string slot)
         {
             foreach (var e in expressions) if (e.slot == slot) return e.file ?? "";
             return "";
         }
 
+        /// <summary>슬롯의 표정 파일을 바꾼다. 없는 슬롯이면 항목을 덧붙인다(null은 빈 값으로).</summary>
         public void SetExpression(string slot, string file)
         {
             foreach (var e in expressions) if (e.slot == slot) { e.file = file ?? ""; return; }
@@ -156,6 +203,7 @@ namespace OpenMascotAI.Characters
             expressions = list.ToArray();
         }
 
+        /// <summary>슬롯의 감정 이미지 상대 경로. 없거나 비어 있으면 ""(= 내장 폴백).</summary>
         public string EmotionImageFor(string slot)
         {
             if (emotionImages == null) return "";
@@ -248,6 +296,7 @@ namespace OpenMascotAI.Characters
             return r;
         }
 
+        /// <summary>Validate 헬퍼 — 존재하는 파일만 남기고, 빠진 파일은 label을 붙여 경고에 적는다. null 목록은 빈 배열.</summary>
         static string[] Filter(string[] files, Func<string, bool> exists, ManifestValidation r, string label)
         {
             if (files == null) return new string[0];
@@ -260,6 +309,7 @@ namespace OpenMascotAI.Characters
             return kept.ToArray();
         }
 
+        /// <summary>들여쓰기된 JSON 직렬화(JsonUtility) — Save가 쓴다.</summary>
         public string ToJson() => JsonUtility.ToJson(this, true);
 
         /// <summary>
@@ -281,6 +331,7 @@ namespace OpenMascotAI.Characters
             return m;
         }
 
+        /// <summary>JSON 본문에 "key"가 등장하는가 — 평면 스키마 전제의 부분 문자열 검사(파서 없이 has* 추론용).</summary>
         static bool HasKey(string json, string key) => json != null && json.Contains("\"" + key + "\"");
 
         /// <summary>표정 4슬롯·감정 이미지 5슬롯·null 배열 불변식을 한 곳에서 강제. FromJson 말미에서 호출 — TryLoad도 이를 통해 물려받는다.</summary>
@@ -330,7 +381,9 @@ namespace OpenMascotAI.Characters
             }
         }
 
+        /// <summary>2D에서 항상 존재해야 하는 자동 그룹 토큰 — 머리·몸(자동 영역)과 가슴·아래(민감 부위).</summary>
         static readonly string[] Live2DAutoGroupTokens = { Vrm.VrmBoneGroups.Head, Vrm.VrmBoneGroups.Body, Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody };
+        /// <summary>3D에서 보충하는 자동 그룹 토큰 — 민감 부위 2개(나머지 본 그룹은 자동 매핑이 만든다).</summary>
         static readonly string[] VrmAutoGroupTokens = { Vrm.VrmBoneGroups.Chest, Vrm.VrmBoneGroups.LowerBody };
 
         /// <summary>
@@ -436,6 +489,7 @@ namespace OpenMascotAI.Characters
             }
         }
 
+        /// <summary>일시적 IOException을 IoRetries회까지 IoRetryDelayMs 간격으로 재시도하는 읽기. 마지막 시도의 예외는 그대로 던진다.</summary>
         static string ReadAllTextWithRetry(string path)
         {
             for (int attempt = 1; ; attempt++)

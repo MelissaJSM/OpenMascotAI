@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/EmotionImageSlots.cs
+// 감정 이미지 슬롯 5종(Idle/Happy/Sad/Angry/Loading)의 이름·순서·라벨과 감정 문자열→슬롯 대응표.
+// 매니페스트(emotionImages)·저장소·로더·말풍선(EmotialController)·채팅 로그(LogController)가 같은 표를 쓴다.
+// EN: The five emotion-image slots (names, canonical order, labels) and the emotion-string → slot mapping shared by
+//     the manifest, the image store/loader, the speech balloon and the chat log.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using OpenMascotAI.Localization;
 
@@ -9,6 +16,7 @@ namespace OpenMascotAI.Characters
     /// </summary>
     public static class EmotionImageSlots
     {
+        /// <summary>슬롯 이름 5종 — 매니페스트 emotionImages[].slot과 파일명(emotion/&lt;slot&gt;.png)에 그대로 쓰인다.</summary>
         public const string Idle = "Idle", Happy = "Happy", Sad = "Sad", Angry = "Angry", Loading = "Loading";
         /// <summary>순서 = 내장 폴백 리스트(LogController.emotionSprite, 씬 직렬화 5장) 인덱스.</summary>
         public static readonly string[] All = { Idle, Happy, Sad, Angry, Loading };
@@ -16,7 +24,9 @@ namespace OpenMascotAI.Characters
 
         /// <summary>내장 스프라이트 리스트 인덱스(All 순서). 정규형만 인정(대소문자 구분), 미지정 -1.</summary>
         public static int BuiltInIndex(string slot) => string.IsNullOrEmpty(slot) ? -1 : Array.IndexOf(All, slot);
+        /// <summary>정규 슬롯 이름인가(All에 있는가).</summary>
         public static bool IsValid(string slot) => BuiltInIndex(slot) >= 0;
+        /// <summary>UI 표시용 번역 라벨. 정규 슬롯이 아니면 이름 그대로.</summary>
         public static string Label(string slot) { int i = BuiltInIndex(slot); return i < 0 ? (slot ?? "") : Loc.T(Labels[i]); }
         /// <summary>번역 전 한국어 라벨 — 베이커 전용(영어 Play 뒤 도메인 리로드 없이 베이크해도 원문을 굽는다).</summary>
         public static string RawLabel(string slot) { int i = BuiltInIndex(slot); return i < 0 ? (slot ?? "") : Labels[i]; }

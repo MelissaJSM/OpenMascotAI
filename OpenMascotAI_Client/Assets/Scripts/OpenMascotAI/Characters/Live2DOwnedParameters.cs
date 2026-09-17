@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/Live2DOwnedParameters.cs
+// 시선·립싱크·눈깜빡임·호흡이 매 프레임 건드리는 Live2D 파라미터 ID의 결정 규칙(매니페스트 지정 > model3 그룹 > 기본값).
+// CharacterLoader.Wire(컴포넌트 부착)와 AutoGen 생성기(금지 목록)·ResolveRoleMap이 같은 답을 얻도록 한 곳에 모았다. 순수 함수.
+// EN: Decides which Live2D parameter IDs the runtime systems (look-at, lip-sync, eye-blink, breathing) own —
+//     manifest override > model3 group > default — so CharacterLoader.Wire and the AutoGen generators' forbidden
+//     lists agree. Pure functions.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using System.Linq;
 using Live2D.Cubism.Framework.LookAt;
@@ -10,6 +18,7 @@ namespace OpenMascotAI.Characters
     /// </summary>
     public static class Live2DOwnedParameters
     {
+        /// <summary>매니페스트에 시선 지정이 없을 때의 기본 시선 배선 7종(파라미터 id·축·배율) — Cubism 표준 ID 기준. Wire.WireLook이 그대로 붙인다.</summary>
         internal static readonly (string id, CubismLookAxis axis, float factor)[] AutoLook =
         {
             ("ParamAngleX", CubismLookAxis.X, 30f), ("ParamAngleY", CubismLookAxis.Y, 30f),

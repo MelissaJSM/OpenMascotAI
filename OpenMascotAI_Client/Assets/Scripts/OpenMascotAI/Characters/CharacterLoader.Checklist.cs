@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/CharacterLoader.Checklist.cs — CharacterLoader의 모션 체크리스트 변환 조각(partial).
+// schema < 3 매니페스트의 옛 모션 출처 정책을 MotionChecklistMigration으로 체크 상태에 옮기고 저장한다.
+// 2D는 CharacterLoader.LoadSteps, 3D는 VrmCharacterLoader가 로드 초입에 부른다.
+// EN: CharacterLoader partial that runs the one-time motion-checklist migration (old motionSource policy →
+//     checked lists) via MotionChecklistMigration and saves the manifest. Called early in both the Live2D
+//     and VRM load paths.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 
 namespace OpenMascotAI.Characters

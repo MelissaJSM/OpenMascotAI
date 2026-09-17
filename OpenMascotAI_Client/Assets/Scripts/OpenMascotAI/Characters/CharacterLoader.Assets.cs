@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/CharacterLoader.Assets.cs — CharacterLoader의 파일 읽기 조각(partial).
+// SDK CubismModel3Json 로더 콜백(LoadAsset)·워커 프리패치(FilePrefetchQueue 래핑)·moc3 형식 검사·안전한 전체 경로.
+// CharacterLoader.LoadSteps만 부른다.
+// EN: CharacterLoader partial for file access — the asset callback handed to CubismModel3Json, the worker-thread
+//     prefetch wrappers around FilePrefetchQueue, moc3 consistency check and safe full-path helper.
+//     Used only from CharacterLoader.LoadSteps.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -9,6 +17,10 @@ namespace OpenMascotAI.Characters
     /// <summary>CharacterLoader의 파일 읽기·moc3 검사·경로 정규화 부분(partial).</summary>
     public static partial class CharacterLoader
     {
+        /// <summary>
+        /// CubismModel3Json.LoadAtPath/ToModel에 넘기는 에셋 콜백 — SDK가 요청하는 타입별로 문자열(json 텍스트)·byte[](moc3, 이미 읽은 바이트 재사용)·
+        /// Texture2D(LoadSteps가 미리 디코드한 사전)를 돌려준다. 그 외 타입·없는 파일은 null.
+        /// </summary>
         static object LoadAsset(Type type, string path, Dictionary<string, Texture2D> textures, string mocFull, byte[] mocBytes)
         {
             var full = SafeFullPath(path);

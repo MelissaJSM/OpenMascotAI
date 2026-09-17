@@ -1,3 +1,16 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/CharacterLoader.cs — CharacterLoader의 본체(partial의 중심 조각).
+// Live2D 캐릭터 로드 파이프라인: model3 해석 → moc3/텍스처 프리패치·검사 → 텍스처 디코드(코루틴은 1장/프레임) → CubismModel 생성 →
+// 배선(Wire) → 표정/체크리스트 변환/역할 맵/클립 보충/모션/민감 영역 → 정규화·ParameterStore 재바인드 → 감정 이미지.
+// 진입점: CharacterHost가 TryLoadSync(기동)·LoadAsync(교체 코루틴)를 부르고, VRM은 LoadAsync가 VrmCharacterLoader로 위임한다.
+// 매핑 창은 RebuildExpressions/RebuildMotions/LoadMotionForPreview로 재로드 없이 부분 재구성한다. 메인 스레드 전용.
+// 다른 조각: .Assets(파일 읽기) .Wire(씬 배선) .Emotion(감정 이미지) .Sensitive(민감 부위) .Checklist(체크리스트 변환).
+// EN: Core of the Live2D character load pipeline — parse model3, prefetch/validate moc3 and textures, decode
+//     textures (one per frame on the coroutine path), build the CubismModel, wire components, build expressions/
+//     motions, estimate sensitive regions, normalize scale and rebind the ParameterStore, then load emotion images.
+//     Entered from CharacterHost via TryLoadSync (boot) / LoadAsync (switch); VRM is delegated to VrmCharacterLoader.
+//     The mapping window uses Rebuild* to partially rebuild without a reload. Main thread only.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -47,6 +60,8 @@ namespace OpenMascotAI.Characters
         public static IEnumerable<string> RuntimeOwnedParameterIds(CharacterManifest m, Model3Info info)
             => Live2DOwnedParameters.RuntimeOwnedParameterIds(m, info);
 
+        /// <summary>동기 로드(기동·테스트·에디터) — LoadSteps를 프레임 양보 없이 끝까지 돌린다(파일 읽기는 프리패치 블로킹 대기).
+        /// VRM은 비동기 전용이라 거절한다. 실패 시 result=null + error. 메인 스레드 전용.</summary>
         public static bool TryLoadSync(CharacterEntry entry, LoaderContext ctx, out LoadedCharacter result, out string error)
         {
             if (entry?.Manifest != null && entry.Manifest.Kind == CharacterKind.Vrm) { result = null; error = Loc.T("VRM 캐릭터는 비동기 로드만 지원합니다."); return false; }
@@ -207,6 +222,7 @@ namespace OpenMascotAI.Characters
             FillSensitiveGroup(m, Vrm.VrmBoneGroups.LowerBody, lower, "아래", diag);   // loc-ignore
         }
 
+        /// <summary>token 이름의 파츠 그룹에 사용자 지정 접두사가 없을 때만 휴리스틱 결과(found)를 메모리상 drawableIdPrefixes로 넣고 진단 1줄.</summary>
         static void FillSensitiveGroup(CharacterManifest m, string token, string[] found, string label, List<string> diag)
         {
             if (found.Length == 0) return;
@@ -345,6 +361,7 @@ namespace OpenMascotAI.Characters
             return MotionClipData.FromMotion3Json(File.ReadAllText(path), relFile);
         }
 
+        /// <summary>세계 단위 정규화 — 캔버스 높이(CanvasHeight/PixelsPerUnit)를 ReferenceCanvasHeightUnits에 맞추는 BaseScale을 구해 루트 스케일에 적용한다(스펙 2026-08-17 §2).</summary>
         static void Normalize(LoadedCharacter c)
         {
             var ci = c.Model.CanvasInformation;

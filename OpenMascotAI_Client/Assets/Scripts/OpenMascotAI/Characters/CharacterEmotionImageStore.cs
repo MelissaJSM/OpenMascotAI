@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/CharacterEmotionImageStore.cs
+// 캐릭터 폴더 emotion/<slot>.<ext>에 감정 이미지 파일을 복사(지정)·삭제(초기화)하는 순수 파일 IO.
+// 설정창 감정 이미지 카드(EmotionImageCardController)가 부르고, 결과 relPath는 CharacterManifest.SetEmotionImage에 기록된다.
+// EN: File store for per-character emotion images under emotion/<slot>.<ext> — copy on assign, delete on reset.
+//     Pure IO with bool+error results; driven by the settings window's emotion-image card.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.IO;
 using UnityEngine;
@@ -11,9 +18,12 @@ namespace OpenMascotAI.Characters
     /// </summary>
     public static class CharacterEmotionImageStore
     {
+        /// <summary>캐릭터 폴더 아래 감정 이미지 하위 폴더 이름.</summary>
         public const string DirName = "emotion";
+        /// <summary>지정 가능한 확장자(소문자) — Reset도 이 목록의 파일만 지운다.</summary>
         public static readonly string[] AllowedExtensions = { ".png", ".jpg", ".jpeg" };
 
+        /// <summary>경로의 확장자가 AllowedExtensions에 있는가(대소문자 무관).</summary>
         public static bool IsAllowedExtension(string path)
         {
             if (string.IsNullOrEmpty(path)) return false;

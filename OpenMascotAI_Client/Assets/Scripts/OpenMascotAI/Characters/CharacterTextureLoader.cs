@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/CharacterTextureLoader.cs
+// 모델 텍스처 PNG 바이트 → Texture2D. 알파 팽창(AlphaDilation) → 품질 정책(원본/BC3 압축/4096·2048 축소) → 샘플러 설정 → 밉맵·CPU 사본 해제.
+// CharacterLoader.LoadSteps가 텍스처마다 부른다(메인 스레드, GPU Blit 사용). 진단 문자열은 CharacterHost 요약에 실린다.
+// EN: Decodes a model texture PNG into a Texture2D: alpha dilation first, then the quality policy (original /
+//     BC3 / downscale), sampler settings, mipmaps and CPU-copy release. Called per texture from
+//     CharacterLoader.LoadSteps on the main thread (uses a GPU Blit for downscaling).
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 using OpenMascotAI.Localization;
 
@@ -6,6 +14,11 @@ namespace OpenMascotAI.Characters
     /// <summary>PNG 바이트 → Texture2D(스펙 §4.1-2). Original/BC3/축소 정책, Clamp·Trilinear·aniso 4.</summary>
     public static class CharacterTextureLoader
     {
+        /// <summary>
+        /// PNG 바이트를 디코드해 품질 정책을 적용한 최종 텍스처를 돌려준다(실패 시 null + diagnostics).
+        /// 순서: LoadImage → 알파 팽창 → (축소) → (BC3 압축) → Clamp/Trilinear/aniso 4 → Apply(밉맵, CPU 사본 해제 = 이후 읽기 불가).
+        /// diagnostics는 크기·포맷·추정 VRAM·팽창 텍셀 수를 담은 진단 1줄. 메인 스레드 전용.
+        /// </summary>
         public static Texture2D Load(byte[] png, TextureQuality quality, out string diagnostics)
         {
             diagnostics = "";
@@ -65,6 +78,7 @@ namespace OpenMascotAI.Characters
             return n;
         }
 
+        /// <summary>긴 변이 maxSize가 되도록 비율을 지켜 GPU Blit으로 축소한 새 RGBA32 텍스처(밉 있음). 원본은 파괴하지 않는다(호출자 몫).</summary>
         static Texture2D Downscale(Texture2D src, int maxSize)
         {
             float k = Mathf.Min((float)maxSize / src.width, (float)maxSize / src.height);

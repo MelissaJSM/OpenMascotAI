@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/CharacterLibrary.cs
+// 캐릭터 폴더 관리 — Characters/(런타임)·CharacterPacks/(동봉 원본) 스캔·조회·기본 캐릭터 복원·가져오기(검증→복사→마무리)·삭제.
+// 매니페스트가 없거나 손상되면 CharacterAutoMapper로 재생성한다. CharacterEntry/ImportResult/ImportPlan 값 타입도 여기.
+// CharacterHost가 소유하고(Initialize에서 생성) 설정창 캐릭터 탭이 Scan/Delete/RestoreDefault를 부른다. 파일 IO만, Unity 오브젝트 무관.
+// EN: Manages the character folders (runtime Characters/ and bundled CharacterPacks/): scan, lookup, default
+//     restore, validated import (validate → copy → finish) and delete. Regenerates missing/corrupt manifests
+//     via CharacterAutoMapper. Owned by CharacterHost; the settings character tab calls Scan/Delete/RestoreDefault.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -7,21 +16,33 @@ using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Characters
 {
+    /// <summary>스캔·조회 결과 1건 — 캐릭터 폴더 id·경로·검증을 거친 매니페스트·로드 중 모인 경고.</summary>
     public sealed class CharacterEntry
     {
+        /// <summary>캐릭터 ID = Characters/ 아래 폴더명.</summary>
         public string Id = "";
+        /// <summary>캐릭터 폴더 절대 경로.</summary>
         public string Dir = "";
+        /// <summary>Validate를 거친 매니페스트(누락 참조는 이미 제거됨).</summary>
         public CharacterManifest Manifest;
+        /// <summary>매니페스트 재생성·누락 참조 제거 등 사용자에게 알릴 경고 — CharacterHost.LogAdopt가 항상 콘솔에 남긴다.</summary>
         public readonly List<string> Warnings = new List<string>();
+        /// <summary>표시 이름 — 매니페스트 displayName, 비어 있으면 Id.</summary>
         public string DisplayName => string.IsNullOrEmpty(Manifest?.displayName) ? Id : Manifest.displayName;
+        /// <summary>동봉 기본 캐릭터(CharacterPaths.DefaultId)인가 — 삭제 금지·목록 맨 앞 정렬에 쓴다.</summary>
         public bool IsDefault => string.Equals(Id, CharacterPaths.DefaultId, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>가져오기 결과 — 성공이면 Entry(새 캐릭터), 실패면 Error(사용자에게 보일 사유).</summary>
     public sealed class ImportResult
     {
+        /// <summary>가져오기 성공 여부.</summary>
         public bool Success;
+        /// <summary>실패 사유(성공이면 빈 문자열).</summary>
         public string Error = "";
+        /// <summary>성공 시 새로 만들어진 캐릭터 항목.</summary>
         public CharacterEntry Entry;
+        /// <summary>실패 결과 생성 헬퍼.</summary>
         public static ImportResult Fail(string e) => new ImportResult { Success = false, Error = e };
     }
 
@@ -31,11 +52,15 @@ namespace OpenMascotAI.Characters
     /// </summary>
     public sealed class ImportPlan
     {
+        /// <summary>Live2D(폴더 통째 복사) / Vrm(Files만 복사) — 복사 방식과 마무리 자동 매핑이 갈린다.</summary>
         public CharacterKind Kind = CharacterKind.Live2D;
         /// <summary>주 파일 경로 — Live2D면 .model3.json, VRM이면 .vrm 경로(주 파일 경로로 재사용, 필드명은 호출부 최소 변경을 위해 유지).</summary>
         public string Model3Path = "";
+        /// <summary>원본 폴더(주 파일이 있는 폴더) 절대 경로.</summary>
         public string SourceDir = "";
+        /// <summary>새 캐릭터 ID(폴더명 안전화 + 충돌 시 _2, _3 …).</summary>
         public string Id = "";
+        /// <summary>복사 대상 폴더 = RuntimeRoot/Id. 실패 시 통째로 지운다.</summary>
         public string DestinationDir = "";
         /// <summary>Live2D 전용 — model3 해석 결과. VRM이면 null.</summary>
         public Model3Info Info;
@@ -49,24 +74,30 @@ namespace OpenMascotAI.Characters
     /// </summary>
     public sealed class CharacterLibrary
     {
+        /// <summary>런타임 캐릭터 루트(Characters/) 절대 경로 — 모든 파일 조작의 울타리.</summary>
         public string RuntimeRoot { get; }
+        /// <summary>동봉 원본 루트(CharacterPacks/) 절대 경로 — 기본 캐릭터 복원의 출처.</summary>
         public string PackRoot { get; }
 
+        /// <summary>두 루트를 전체 경로로 정규화해 보관한다(폴더 생성은 하지 않는다).</summary>
         public CharacterLibrary(string runtimeRoot, string packRoot)
         {
             RuntimeRoot = Path.GetFullPath(runtimeRoot);
             PackRoot = Path.GetFullPath(packRoot);
         }
 
+        /// <summary>CharacterPaths의 포터블 규칙으로 루트를 정한 라이브러리(에디터 도구·테스트용; 앱은 CharacterHost.Initialize가 만든다).</summary>
         public static CharacterLibrary CreateDefault()
         {
             var portable = CharacterPaths.PortableRoot();
             return new CharacterLibrary(CharacterPaths.RuntimeRoot(portable), CharacterPaths.PackRootDefault());
         }
 
+        /// <summary>id의 캐릭터 폴더 경로(존재·탈출 검사는 하지 않는다 — Get/Delete가 IsInside로 확인).</summary>
         public string DirOf(string id) => Path.Combine(RuntimeRoot, id);
 
         // ── 기본 캐릭터 ─────────────────────────────────────────────────────
+        /// <summary>기본 캐릭터 폴더가 없으면 동봉 원본에서 복사한다(있으면 손대지 않음). 기동 시 CharacterHost.Initialize가 부른다.</summary>
         public bool EnsureDefault(out string error)
         {
             error = "";
@@ -75,6 +106,7 @@ namespace OpenMascotAI.Characters
             return CopyPack(dst, out error);
         }
 
+        /// <summary>기본 캐릭터를 동봉 원본으로 되돌린다 — 런타임 사본을 지우고 다시 복사(설정창 "기본 캐릭터 복원").</summary>
         public bool RestoreDefault(out string error)
         {
             error = "";
@@ -87,6 +119,7 @@ namespace OpenMascotAI.Characters
             return CopyPack(dst, out error);
         }
 
+        /// <summary>PackRoot/DefaultId 폴더를 dst로 통째 복사 — EnsureDefault·RestoreDefault 공용.</summary>
         bool CopyPack(string dst, out string error)
         {
             error = "";
@@ -97,6 +130,8 @@ namespace OpenMascotAI.Characters
         }
 
         // ── 조회 ────────────────────────────────────────────────────────────
+        /// <summary>RuntimeRoot의 모든 캐릭터 폴더를 읽어 목록으로(서수 정렬, 기본 캐릭터 맨 앞). 캐릭터가 아닌 폴더·일시 IO 실패는 건너뛴다.
+        /// 매니페스트가 없거나 손상된 폴더는 여기서 자동 매핑으로 재생성·저장된다(Load).</summary>
         public List<CharacterEntry> Scan()
         {
             var list = new List<CharacterEntry>();
@@ -112,6 +147,7 @@ namespace OpenMascotAI.Characters
             return list;
         }
 
+        /// <summary>id 하나를 읽어 항목으로. 폴더가 없거나 RuntimeRoot 밖(".." 등)이면 null. 매번 디스크에서 다시 읽는다(캐시 없음).</summary>
         public CharacterEntry Get(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
@@ -154,6 +190,7 @@ namespace OpenMascotAI.Characters
             return entry;
         }
 
+        /// <summary>폴더 전체(하위 포함)에서 첫 *.model3.json(정렬 순)의 폴더 기준 상대 경로. 없으면 null.</summary>
         static string FindModel3(string dir)
         {
             var files = Directory.GetFiles(dir, "*.model3.json", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal).ToArray();
@@ -179,6 +216,7 @@ namespace OpenMascotAI.Characters
             return files.Length == 0 ? null : CharacterPaths.NormalizeRelative(Path.GetFileName(files[0]));
         }
 
+        /// <summary>종류에 맞는 자동 매핑 — VRM은 VrmInfo + BuildVrm, Live2D는 AutoMap. 매니페스트 재생성(Load)이 쓴다.</summary>
         static CharacterManifest AutoMapAny(string dir, CharacterKind kind, string mainRel)
         {
             if (kind == CharacterKind.Vrm)
@@ -189,6 +227,7 @@ namespace OpenMascotAI.Characters
             return AutoMap(dir, mainRel);
         }
 
+        /// <summary>Live2D 자동 매핑 — model3 해석 + 폴더 스캔을 CharacterAutoMapper.Build에 넘긴다. displayName은 model3 파일 줄기.</summary>
         static CharacterManifest AutoMap(string dir, string model3Rel)
         {
             var info = Model3Reader.FromFile(Path.Combine(dir, model3Rel));
@@ -207,6 +246,7 @@ namespace OpenMascotAI.Characters
             return model3FileName ?? "";
         }
 
+        /// <summary>폴더 아래 모든 파일(하위 포함)의 폴더 기준 상대 경로('/' 구분) — 자동 매핑의 폴더 스캔 입력.</summary>
         public static IEnumerable<string> RelativeFiles(string dir)
         {
             var full = Path.GetFullPath(dir);
@@ -346,6 +386,7 @@ namespace OpenMascotAI.Characters
             return CharacterPaths.IsInside(srcDir, Path.Combine(srcDir, relPath));
         }
 
+        /// <summary>캐릭터 폴더 삭제. 기본 캐릭터·RuntimeRoot 밖·RuntimeRoot 자신은 거부한다. 현재 표시 중인 캐릭터의 교체는 호출자 몫.</summary>
         public bool Delete(string id, out string error)
         {
             error = "";
@@ -376,6 +417,7 @@ namespace OpenMascotAI.Characters
             if (total == 0) progress(0, 0);
         }
 
+        /// <summary>재귀 폴더 복사(덮어쓰기). 파일 하나를 옮길 때마다 onFileCopied(있으면)를 부른다.</summary>
         static void CopyTree(string src, string dst, Action onFileCopied)
         {
             Directory.CreateDirectory(dst);

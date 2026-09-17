@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/CharacterLoader.Emotion.cs — CharacterLoader의 감정 이미지 슬롯 조각(partial).
+// 매니페스트 emotionImages 슬롯을 Sprite로 실어 LoadedCharacter.EmotionImages에 넣는다 — "새 것 성공 후 교체".
+// 로드 말미(LoadSteps)가 5슬롯을 돌고, 설정 카드가 ReloadEmotionImage로 한 슬롯만 다시 읽는다.
+// EN: CharacterLoader partial for emotion-image slots (balloon/chat profile): loads each manifest slot into
+//     LoadedCharacter.EmotionImages with replace-only-on-success semantics. Run for all slots at the end of
+//     LoadSteps; ReloadEmotionImage refreshes a single slot from the settings card.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using System.IO;
 using OpenMascotAI.Localization;

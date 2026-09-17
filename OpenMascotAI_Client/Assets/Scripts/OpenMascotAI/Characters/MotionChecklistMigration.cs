@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/MotionChecklistMigration.cs
+// schema < 3 매니페스트의 옛 모션 출처 정책(author/builtin/mixed)을 체크리스트 상태(목록 축소 + 3D 내장 끔 builtinDisabled)로 한 번 변환한다.
+// 변환 전후 재생 집합이 같아야 한다는 것이 원칙. CharacterLoader.MigrateMotionChecklist(로드)와 CharacterUiModel(매핑 창)이 부른다. 순수 함수.
+// EN: One-shot migration of pre-schema-3 manifests: turns the old motionSource policy into checklist state
+//     (narrowed lists plus builtinDisabled for VRM) while preserving the set of clips that would play.
+//     Called from CharacterLoader.MigrateMotionChecklist and the mapping-window model. Pure.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;

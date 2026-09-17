@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/CharacterLoader.Sensitive.cs — CharacterLoader의 2D 민감 부위·자동 파츠 그룹 조각(partial).
+// 역할 맵 구성(ResolveRoleMap, 매핑 창 "만들기"와 공용) · 로드 시 비어 있는 자동 그룹에 반응 클립 보충(TopUpAutoGroupClips) ·
+// 눈/입 파라미터를 흔들어 얼굴 앵커를 찾고 자동 영역을 추정(EstimateSensitiveRegions). LoadSteps가 정해진 순서로 부른다.
+// EN: CharacterLoader partial for Live2D sensitive/auto part groups: builds the parameter role map (shared with
+//     the mapping window), tops up empty auto groups with generated reaction clips at load, and probes eye/mouth
+//     parameters to estimate head/body/chest/lower regions. Called from LoadSteps in a fixed order.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -169,6 +177,7 @@ namespace OpenMascotAI.Characters
             }
         }
 
+        /// <summary>드로어블 정점(모델 로컬)의 AABB. 정점이 없으면 null.</summary>
         static Rect? BoundsOf(CubismDrawable d)
         {
             var v = d != null ? d.VertexPositions : null;   // 로드 1회 — 할당 getter여도 된다
@@ -178,6 +187,7 @@ namespace OpenMascotAI.Characters
             return Rect.MinMaxRect(xMin, yMin, xMax, yMax);
         }
 
+        /// <summary>두 사각형을 덮는 최소 사각형.</summary>
         static Rect Union(Rect a, Rect b)
             => Rect.MinMaxRect(Mathf.Min(a.xMin, b.xMin), Mathf.Min(a.yMin, b.yMin), Mathf.Max(a.xMax, b.xMax), Mathf.Max(a.yMax, b.yMax));
     }

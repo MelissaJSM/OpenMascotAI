@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/LoadedCharacter.cs
+// 로드된 캐릭터 1개의 런타임 핸들(Live2D·VRM 공용): 루트 GO·모델·드라이버·표정/모션 사전·감정 이미지·진단·소유 오브젝트 목록과 Dispose.
+// LoaderContext(로더가 씬에서 받는 참조)도 여기. CharacterLoader/VrmCharacterLoader가 만들고 CharacterHost.Current로 소비자에게 전달된다.
+// EN: Runtime handle for one loaded character (Live2D or VRM): root object, model, drivers, expression/motion
+//     tables, emotion images, diagnostics, owned assets and Dispose. Also holds LoaderContext (scene refs the
+//     loader needs). Built by the loaders and published via CharacterHost.Current / CharacterChanged.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using Live2D.Cubism.Core;
@@ -21,25 +29,38 @@ namespace OpenMascotAI.Characters
     /// <summary>로드된 캐릭터 1개 — 파괴 책임 포함.</summary>
     public sealed class LoadedCharacter
     {
+        /// <summary>캐릭터 ID(= 폴더명). settings currentId에 저장되는 값.</summary>
         public string Id = "";
+        /// <summary>로드에 쓴 라이브러리 항목 — 폴더 경로·매니페스트·경고의 출처.</summary>
         public CharacterEntry Entry;
+        /// <summary>씬 루트 GameObject(Live2D는 CubismModel GO, VRM은 Vrm10Instance 부모). Dispose가 파괴한다.</summary>
         public GameObject Root;
+        /// <summary>Live2D 모델(VRM은 null).</summary>
         public CubismModel Model;
+        /// <summary>Live2D 모션 드라이버(재생·터치 반응). VRM은 null.</summary>
         public CubismMotionDriver Driver;
+        /// <summary>Live2D 표정 컨트롤러 — 슬롯 인덱스(SlotToIndex)로 표정을 켠다.</summary>
         public CubismExpressionController Expression;
+        /// <summary>표정 SO 목록(Owned) — RebuildExpressions가 통째로 갈아 끼운다.</summary>
         public CubismExpressionList ExpressionList;
+        /// <summary>표정 슬롯 이름 → ExpressionList 인덱스. 파일 없는 슬롯은 항목이 없다("표정 없음" = -1).</summary>
         public readonly Dictionary<string, int> SlotToIndex = new Dictionary<string, int>();
+        /// <summary>모션 파일 상대 경로 → 파싱된 클립(Live2D). 매니페스트 AllMotionFiles 기준으로 BuildMotions가 채운다.</summary>
         public readonly Dictionary<string, MotionClipData> Motions = new Dictionary<string, MotionClipData>(StringComparer.Ordinal);
         /// <summary>감정 이미지(말풍선·채팅 프로필) — 슬롯 이름(EmotionImageSlots) 키. 없는 슬롯 = 내장 폴백.</summary>
         public readonly Dictionary<string, Sprite> EmotionImages = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+        /// <summary>Live2D / Vrm — 소비자가 어느 드라이버·필드를 볼지 가른다.</summary>
         public CharacterKind Kind = CharacterKind.Live2D;
         // ── VRM 전용(스펙 2026-08-17 §3.3) — Live2D는 null ──
+        /// <summary>VRM 인스턴스(UniVRM). 표정·본 접근의 진입점.</summary>
         public UniVRM10.Vrm10Instance Vrm;
         public OpenMascotAI.Characters.Vrm.VrmDriver VrmDriver;   // 필드 `Vrm`과 네임스페이스 `Vrm`이 겹치므로 식(expression) 문맥에선 항상 전체 이름을 쓴다
         public OpenMascotAI.Characters.Vrm.Motion.VrmMotionSet VrmMotions;   // VRM 전용 — 매니페스트 .vrma + 기본 세트(소유)
         /// <summary>Root/TiltPivot/[Vrm10Instance] — 시야각 기울기 축(바운즈 중심).</summary>
         public Transform TiltPivot;
+        /// <summary>VRM 전용 씬 조명 GO(VrmSceneLight 참조 카운트). Dispose에서 Release + 파괴.</summary>
         public GameObject Light;
+        /// <summary>정규화 배율 — 기준 캔버스 높이에 맞춘 루트 스케일(Live2D는 Normalize, VRM은 키 기준). 사용자 배율은 이 위에 곱한다.</summary>
         public float BaseScale = 1f;
         /// <summary>배치 기준점(화면 중앙에 맞출 점)의 루트 로컬 오프셋. Live2D는 zero(루트≈중심), VRM은 (0, 키/2, 0)(피벗이 발바닥). 배율은 TransformVector로 반영.</summary>
         public Vector3 PlacementOffsetLocal = Vector3.zero;
@@ -55,6 +76,7 @@ namespace OpenMascotAI.Characters
         public AutoGen.Live2DSensitiveRegions SensitiveRegions;
         internal readonly List<Object> Owned = new List<Object>();   // 텍스처·마스크·SO·moc
 
+        /// <summary>Entry의 매니페스트 바로가기(Entry가 없으면 null).</summary>
         public CharacterManifest Manifest => Entry?.Manifest;
 
         /// <summary>
@@ -78,6 +100,8 @@ namespace OpenMascotAI.Characters
             if (gltf != null) gltf.ShowMeshes();
         }
 
+        /// <summary>캐릭터를 통째로 파괴 — 드라이버 언바인드 → VRM 모션 세트·조명 해제 → Root·소유 오브젝트 파괴 → 참조 비움.
+        /// 로드 도중 실패한 반제품에도 안전(null 필드는 건너뜀). 메인 스레드 전용, 재호출 무해.</summary>
         public void Dispose()
         {
             // 파괴 전에 모션/드라이버를 먼저 멈춘다 — 사라진 파라미터를 만지지 않도록.
@@ -96,6 +120,7 @@ namespace OpenMascotAI.Characters
             Vrm = null; VrmDriver = null; TiltPivot = null; Light = null;
         }
 
+        /// <summary>플레이 중이면 Destroy, 에디터(EditMode 테스트)면 DestroyImmediate — 로더·카드가 공유하는 파괴 헬퍼.</summary>
         internal static void SafeDestroy(Object o)
         {
             if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o);

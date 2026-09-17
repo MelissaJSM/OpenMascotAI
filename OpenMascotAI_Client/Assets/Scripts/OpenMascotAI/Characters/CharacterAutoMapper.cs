@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/CharacterAutoMapper.cs
+// model3/VRM 해석 결과 + 폴더 파일 목록에서 초기 매니페스트(표정 슬롯·대기/터치 모션·파츠 그룹)를 키워드 휴리스틱으로 만든다.
+// CharacterLibrary(가져오기·매니페스트 손상 복구)와 매핑 창 "자동 매핑"(CharacterMappingController.AutoGenerate)이 부른다.
+// 순수·결정적 함수라 EditMode 테스트 대상.
+// EN: Builds the initial character manifest from a parsed model3/VRM plus a folder listing using
+//     filename/group keyword heuristics. Called by CharacterLibrary (import, corrupt-manifest recovery)
+//     and the mapping window's auto-map action. Pure and deterministic.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,6 +21,7 @@ namespace OpenMascotAI.Characters
     /// </summary>
     public static class CharacterAutoMapper
     {
+        /// <summary>표정 슬롯별 파일 줄기/표정 이름 키워드(소문자 부분 일치) — EmotionSlots.All 순서로 선점 매칭한다.</summary>
         static readonly Dictionary<string, string[]> SlotKeywords = new Dictionary<string, string[]>
         {
             { EmotionSlots.Happy,   new[] { "happy", "smile", "joy", "love", "heart", "기쁨", "웃음", "하트", "행복" } },
@@ -19,10 +29,19 @@ namespace OpenMascotAI.Characters
             { EmotionSlots.Angry,   new[] { "angry", "anger", "mad", "rage", "화", "분노", "빠직" } },
             { EmotionSlots.Loading, new[] { "loading", "think", "wait", "busy", "hack", "생각", "로딩", "해킹", "대기" } },
         };
+        /// <summary>model3에 Idle 그룹이 없을 때 파일 줄기로 대기 모션을 고르는 키워드.</summary>
         static readonly string[] IdleFileKeywords = { "idle", "wait", "breath", "대기", "기본" };
+        /// <summary>터치 그룹이 없을 때 파일 줄기로 터치 모션을 고르는 키워드.</summary>
         static readonly string[] TouchFileKeywords = { "tap", "touch", "click", "터치", "반응" };
+        /// <summary>이 접두사로 시작하는 model3 모션 그룹은 터치 모션으로 본다(Tap@Head·TouchBody 등).</summary>
         static readonly string[] TouchGroupPrefixes = { "tap", "touch", "flick", "pinch" };
 
+        /// <summary>
+        /// Live2D 자동 매핑 — model3 해석 결과와 폴더 파일 목록으로 매니페스트를 만든다.
+        /// 순서: 후보 수집(model3 기재 ∪ 폴더 스캔) → 표정 슬롯 키워드 선점 → 대기(Idle 그룹 > 키워드 > 전부) → 터치(그룹 접두사 > 키워드 > 대기와 동일)
+        /// → HitArea별 파츠 그룹 → EnsureAutoGroups. 단계 토큰(_sN_) 클립은 전신 목록에서 뺀다.
+        /// model3RelativePath는 캐릭터 폴더 기준, folderFilesRelative도 캐릭터 폴더 기준(CharacterLibrary.RelativeFiles).
+        /// </summary>
         public static CharacterManifest Build(Model3Info info, string model3RelativePath, IEnumerable<string> folderFilesRelative, string displayName)
         {
             info = info ?? new Model3Info();
@@ -128,6 +147,7 @@ namespace OpenMascotAI.Characters
         {
             { EmotionSlots.Happy, "happy" }, { EmotionSlots.Sad, "sad" }, { EmotionSlots.Angry, "angry" },
         };
+        /// <summary>.vrma 파일명에 이 키워드가 있으면 터치 모션, 없으면 대기 모션으로 분류한다.</summary>
         static readonly string[] VrmaTouchKeywords = { "tap", "touch", "터치" };
 
         /// <summary>
@@ -163,6 +183,7 @@ namespace OpenMascotAI.Characters
             return m;
         }
 
+        /// <summary>상대 경로에서 파일명만 떼고 .exp3.json/.motion3.json 접미사를 뗀 줄기 — 키워드 매칭 대상.</summary>
         static string Stem(string relPath)
         {
             var name = relPath;
@@ -176,6 +197,7 @@ namespace OpenMascotAI.Characters
         /// <summary>단계 토큰(sN_ 접두사 또는 _sN_ 토큰)이 있는 클립인가 — 민감 부위 단계 전용(스펙 2026-09-09 §4-1).</summary>
         static bool IsStageScoped(string relPath) => Vrm.Motion.DefaultVrmaScan.StageOfName(relPath) >= 0;
 
+        /// <summary>파일 줄기(소문자)에 키워드 중 하나라도 부분 일치하는가.</summary>
         static bool HasKeyword(string relPath, string[] keywords)
         {
             var key = Stem(relPath).ToLowerInvariant();

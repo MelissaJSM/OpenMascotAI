@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/CharacterLoader.Wire.cs — CharacterLoader의 씬 배선 조각(partial).
+// 런타임 생성된 CubismModel에 구 씬과 같은 컴포넌트를 붙인다: 렌더·마스크·레이캐스트 → 눈깜빡임·립싱크 → 시선 → 호흡 → 표정 컨트롤러·모션 드라이버.
+// 블렌드 모드(립싱크 Additive·호흡 Override·시선 Additive)는 실측으로 정한 값이라 각 단계 주석에 근거를 남긴다. LoadSteps가 Wire()를 부른다.
+// EN: CharacterLoader partial that attaches the same components the old scene had to a runtime-built CubismModel:
+//     render/mask/raycast, eye-blink and lip-sync, look-at, breathing, expression controller and motion driver.
+//     Blend modes are empirically chosen (see per-step comments). Entered via Wire() from LoadSteps.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using Live2D.Cubism.Core;
@@ -22,17 +30,25 @@ namespace OpenMascotAI.Characters
         /// <summary>Wire() 단계 사이에 넘기는 값 묶음 — 인자 5개를 하나로(2026-09-17 T8).</summary>
         readonly struct WireArgs
         {
+            /// <summary>배선 대상 캐릭터(Root·Model·Diagnostics를 쓴다).</summary>
             public readonly LoadedCharacter C;
+            /// <summary>model3 요약 — LipSync/EyeBlink 그룹 폴백 출처.</summary>
             public readonly Model3Info Info;
+            /// <summary>매니페스트 — look/mouth/harmonic 파라미터 지정 출처.</summary>
             public readonly CharacterManifest M;
+            /// <summary>씬 참조(립싱크 AudioSource·시선 타깃·정렬 순서).</summary>
             public readonly LoaderContext Ctx;
+            /// <summary>파라미터 id → CubismParameter(WireRenderMaskRaycast가 구축, 중복 id는 첫 것).</summary>
             public readonly Dictionary<string, CubismParameter> ParamById;
+            /// <summary>값 묶음 생성.</summary>
             public WireArgs(LoadedCharacter c, Model3Info info, CharacterManifest m, LoaderContext ctx, Dictionary<string, CubismParameter> paramById)
             {
                 C = c; Info = info; M = m; Ctx = ctx; ParamById = paramById;
             }
         }
 
+        /// <summary>씬 배선 진입점 — 렌더/마스크/레이캐스트 → 눈깜빡임·립싱크 → 시선 → 호흡 → 표정·모션 드라이버 순으로 컴포넌트를 붙인다.
+        /// LoadSteps가 모델 생성 직후 부른다. 예외는 LoadSteps가 "배선 실패"로 바꾸고 캐릭터를 버린다.</summary>
         static void Wire(LoadedCharacter c, Model3Info info, CharacterManifest m, LoaderContext ctx)
         {
             var paramById = WireRenderMaskRaycast(c, ctx);

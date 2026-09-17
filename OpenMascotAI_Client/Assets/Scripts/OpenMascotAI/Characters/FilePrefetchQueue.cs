@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/FilePrefetchQueue.cs
+// 파일 바이트를 워커(Task.Run)에서 미리 읽어 두는 슬라이딩 윈도 큐 — 동시 발주 Window(3)개로 힙 피크를 묶는다.
+// CharacterLoader.Assets(BeginPrefetch/IsPrefetchReady/TryTakePrefetched)가 moc3·텍스처 PNG에 쓴다. 읽기 함수 주입으로 EditMode 테스트.
+// EN: Sliding-window prefetch queue that reads file bytes on worker tasks with at most Window(3) in flight,
+//     bounding the managed-heap peak. Wrapped by CharacterLoader.Assets for moc3/texture reads; the read
+//     function is injected so tests run without files.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -16,11 +24,16 @@ namespace OpenMascotAI.Characters
         /// <summary>동시 발주 상한(읽기 중 + 읽어 둔 채 아직 take되지 않은 파일 수).</summary>
         public const int Window = 3;
 
+        /// <summary>주입된 읽기 함수(실전은 File.ReadAllBytes) — 워커 스레드에서 호출된다.</summary>
         readonly Func<string, byte[]> _read;
+        /// <summary>발주된 경로 → 읽기 Task(완료·실패 포함, take되면 제거).</summary>
         readonly Dictionary<string, Task<byte[]>> _inFlight = new Dictionary<string, Task<byte[]>>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>아직 발주 전인 경로의 순서.</summary>
         readonly Queue<string> _waiting = new Queue<string>();
+        /// <summary>_waiting의 집합 뷰(O(1) 포함 검사·중복 제거).</summary>
         readonly HashSet<string> _waitingSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>경로 목록을 순서대로 대기열에 넣고(중복·빈 값 제외) 첫 Window개를 즉시 발주한다.</summary>
         public FilePrefetchQueue(IEnumerable<string> paths, Func<string, byte[]> read)
         {
             _read = read ?? throw new ArgumentNullException(nameof(read));
@@ -80,6 +93,7 @@ namespace OpenMascotAI.Characters
             Start(path);
         }
 
+        /// <summary>발주 수가 Window 미만이면 대기열 앞에서부터 채운다(생성 직후·take 직후).</summary>
         void Fill()
         {
             while (_inFlight.Count < Window && _waiting.Count > 0)
@@ -90,6 +104,7 @@ namespace OpenMascotAI.Characters
             }
         }
 
+        /// <summary>경로 하나를 워커 Task로 발주한다. 읽기 예외는 Task에 담겨 TryTake에서 error로 나온다.</summary>
         void Start(string path)
         {
             var read = _read;

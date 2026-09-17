@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Characters/CharacterHost.cs
+// 현재 캐릭터(LoadedCharacter)의 소유자 MonoBehaviour — 기동 로드·교체(동기/코루틴)·가져오기(워커 복사)·파괴·CharacterChanged 발행.
+// GameManager가 Awake에서 Initialize(ctx)로 띄우고, 설정창·자비스가 SwitchTo/ImportAsync/ReloadCurrent를 부른다.
+// 메인 스레드 전용. 교체 중(IsLoading)에는 다른 교체·가져오기를 거절한다.
+// EN: MonoBehaviour that owns the live character: boot load, sync/async switch, background-copy import,
+//     disposal, and the CharacterChanged event consumers rebind on. Initialized by GameManager;
+//     driven by the settings window and Jarvis. Main-thread only; rejects re-entrant switches while loading.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using System.Threading.Tasks;
@@ -14,9 +23,13 @@ namespace OpenMascotAI.Characters
     /// </summary>
     public sealed class CharacterHost : MonoBehaviour
     {
+        /// <summary>캐릭터 폴더 관리자 — Initialize에서 생성. 설정창 캐릭터 탭이 Scan/Delete/RestoreDefault에 쓴다.</summary>
         public CharacterLibrary Library { get; private set; }
+        /// <summary>지금 화면에 있는 캐릭터. 로드 전·실패 시 null. 교체되면 이전 인스턴스는 이미 Dispose된 상태.</summary>
         public LoadedCharacter Current { get; private set; }
+        /// <summary>로더에 넘기는 씬 참조(부모 Transform·립싱크 AudioSource·시선 타깃).</summary>
         public LoaderContext Context { get; private set; }
+        /// <summary>교체·가져오기 진행 중 — true면 SwitchTo/SwitchToSync/ImportAsync가 "이미 로드 중"으로 거절한다.</summary>
         public bool IsLoading { get; private set; }
 
         /// <summary>
@@ -126,6 +139,7 @@ namespace OpenMascotAI.Characters
             SwitchTo(Current.Id, done);
         }
 
+        /// <summary>SwitchTo의 코루틴 본체 — 로드가 끝날 때까지 IsLoading을 세우고, 성공했을 때만 Adopt로 교체한다.</summary>
         IEnumerator SwitchRoutine(CharacterEntry entry, Action<bool, string> done)
         {
             IsLoading = true;
@@ -164,6 +178,8 @@ namespace OpenMascotAI.Characters
             }
         }
 
+        /// <summary>ImportAsync의 코루틴 본체 — 복사는 Task.Run(워커), 진행률은 volatile 필드를 프레임마다 폴링해 메인에서 알린다.
+        /// 복사 실패면 대상 폴더를 지우고 실패 통지, 성공이면 FinishImport(자동 매핑·저장·로드)까지 메인에서 마친다.</summary>
         IEnumerator ImportRoutine(ImportPlan plan, Action<int, int> progress, Action<ImportResult> done)
         {
             // IsLoading은 코루틴이 실제로 돌기 시작한 뒤(첫 줄)에 세운다 — ImportAsync에서 미리 세우면
@@ -197,6 +213,8 @@ namespace OpenMascotAI.Characters
             done?.Invoke(r);
         }
 
+        /// <summary>로드에 성공한 next를 현재 캐릭터로 채택 — 이전 캐릭터 파괴·미사용 에셋 회수 → currentId 저장(바뀌었을 때만) → 진단 로그 → 메시 표시 → CharacterChanged 발행.
+        /// 동기·코루틴 교체 양쪽의 합류점이라 순서 계약(ShowMeshes가 발행보다 앞)을 여기서 지킨다.</summary>
         void Adopt(LoadedCharacter next)
         {
             var prev = Current;
@@ -278,6 +296,7 @@ namespace OpenMascotAI.Characters
         // 코루틴이 비활성화로 중단되면 finally 없이 멈추므로 잠금을 여기서 푼다(재활성 후 교체 가능).
         void OnDisable() => IsLoading = false;
 
+        /// <summary>GameManager GO 파괴(앱 종료) 시 현재 캐릭터까지 함께 정리한다.</summary>
         void OnDestroy() => Shutdown();
     }
 }
