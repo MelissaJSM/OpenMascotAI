@@ -2,6 +2,10 @@
 # Core/manager/routes/llm_api.py
 # LLM API 모드 보조 라우트(스펙 2026-09-10 §3-2·§7-2): 프리셋 목록, API 키 저장/삭제(재시작 없음),
 # 연결 테스트(GET /models → 모델 목록). 키는 절대 응답에 싣지 않는다 — 힌트(뒤 4자)만.
+# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 LLM 탭 API 모드 카드(tabs/llm/api_view.js).
+# 키 저장소는 Core/runtime/secrets.py, 프리셋 표는 Core/llm/providers/presets.py.
+# EN: /api/llm/presets, PUT/DELETE /api/llm/api-key, POST /api/llm/test — API-mode helpers for the web
+#     LLM tab. Keys go through secrets.py and never appear in responses (masked hint only).
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 
@@ -16,14 +20,20 @@ from Core.runtime.ui_text import exc_text, ui_fields, ui_msgs, ui_str, ui_value
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
+    """LLM API 모드 보조 라우터를 만든다. ctx는 시그니처 통일용 — 이 모듈은 쓰지 않는다."""
     router = APIRouter()
 
     @router.get("/api/llm/presets")
     async def llm_presets():
+        """프리셋 표(이름·기본 base_url·kind 등)를 UI 드롭다운용으로 돌려준다."""
         return {"presets": presets.listing()}
 
     @router.put("/api/llm/api-key")
     async def put_api_key(data: dict):
+        """프리셋의 API 키를 저장한다(재시작 없음). body {"preset", "key"}.
+
+        모르는 프리셋·빈 키는 400. 응답 hint는 마스킹된 뒤 4자 — 키 원문은 싣지 않는다.
+        """
         preset = str((data or {}).get("preset") or "").strip().lower()
         key = str((data or {}).get("key") or "").strip()
         if preset not in server_config.API_PRESETS:
@@ -39,6 +49,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 
     @router.delete("/api/llm/api-key")
     async def delete_api_key(preset: str):
+        """프리셋의 저장된 API 키를 지운다(쿼리 ?preset=). 키를 공유하는 프리셋(key_preset)이 같이 영향받는다."""
         preset = str(preset or "").strip().lower()
         if preset not in server_config.API_PRESETS:
             return _bad_preset(preset)

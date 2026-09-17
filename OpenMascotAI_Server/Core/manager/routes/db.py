@@ -1,6 +1,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/routes/db.py
 # DB 상태·로그 초기화·설정 초기화·브라우저·백업/복원 (Core/manager/app.py에서 분리).
+# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 SQL 탭(sql.js). 규칙은 전부 db_service,
+# 라우트는 스레드 배선·재시작 예약·실행 상태 검사만 한다.
+# EN: /api/db/* — DB status, log clearing, settings reset, structured table browser, and snapshot
+#     export/import. Thin wrappers over db_service; mounted by app.py through ALL_BUILDERS.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import os
@@ -15,15 +19,18 @@ from Core.runtime.ui_text import ui_str
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
+    """DB 관리 라우터를 만든다. ctx.supervisor(실행 상태·재시작)와 ctx.fire(백그라운드 재시작)를 쓴다."""
     router = APIRouter()
 
     # ── DB 상태·로그 초기화 (SQL 탭) ────────────────────────────
     @router.get("/api/db/status")
     async def db_status():
+        """DB 파일 열기(=스키마 자동 보장) 성공 여부와 경로(db_service.status) — SQL 탭 상태 표시."""
         return await asyncio.to_thread(db_service.status)
 
     @router.post("/api/db/clear-logs")
     async def db_clear_logs():
+        """대화 로그 전체 삭제 + memoryState 리셋(db_service.clear_logs). 실패는 ok=False 리포트."""
         return await asyncio.to_thread(db_service.clear_logs)
 
     @router.post("/api/db/reset-settings")
@@ -42,26 +49,31 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     # db_service.browse_*가 수행한다 — 라우트는 배선만.
     @router.get("/api/db/browse/tables")
     async def db_browse_tables():
+        """사용자 테이블 목록 + 행 수 — 브라우저 드롭다운 재료."""
         return await asyncio.to_thread(db_service.browse_tables)
 
     @router.get("/api/db/browse/rows")
     async def db_browse_rows(table: str = "", limit: int = 50, offset: int = 0):
+        """한 테이블의 페이지 조회(PK DESC) — 컬럼 메타·행·전체 수. 범위 밖 offset은 빈 페이지."""
         return await asyncio.to_thread(db_service.browse_rows, table, limit, offset)
 
     @router.post("/api/db/browse/update")
     async def db_browse_update(body: dict):
+        """셀 인라인 편집 저장 — body {"table","pk","column","value"}로 PK 기준 단일 컬럼 UPDATE."""
         return await asyncio.to_thread(
             db_service.browse_update, body.get("table", ""), body.get("pk"),
             body.get("column", ""), body.get("value"))
 
     @router.post("/api/db/browse/delete-row")
     async def db_browse_delete_row(body: dict):
+        """행 1개 삭제 — body {"table","pk"}. 허용 테이블 화이트리스트는 db_service가 판정."""
         return await asyncio.to_thread(
             db_service.browse_delete_row, body.get("table", ""), body.get("pk"))
 
     # ── DB 백업(내보내기)·복원(가져오기) (SQL 탭) ────────────────
     @router.get("/api/db/export")
     async def db_export():
+        """DB 스냅샷 파일을 내려보낸다(백업). 성공이면 FileResponse, 실패면 JSON {"ok": False, "error"}."""
         # 스냅샷(backup API)이라 메인 서버 실행 중에도 안전 — 상태 검사 없음
         out = await asyncio.to_thread(db_service.export_snapshot)
         if not out["ok"]:
@@ -74,6 +86,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 
     @router.post("/api/db/import")
     async def db_import(file: UploadFile):
+        """업로드한 DB 파일로 교체(복원). 서버가 완전히 멈춘 상태(overall == "stopped")에서만 허용."""
         # 실행 중 프로세스가 열고 있는 DB는 교체 금지 (스펙 1단계 — 라우트 담당)
         if ctx.supervisor.snapshot()["overall"] != "stopped":
             return {"ok": False,

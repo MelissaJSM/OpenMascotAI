@@ -1,6 +1,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/routes/config.py
 # 설정 조회·저장, TTS 참조 음성 기본값, RAG 진단 (Core/manager/app.py에서 분리).
+# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 설정 적용 흐름(main.js가 각 탭의 collectConfig를 모아 PUT)·
+# 참조 음성 탭·SQL 탭 RAG 진단 버튼. 검증·저장 규칙은 config_service·db_service, 라우트는 배선과 응답 형태만.
+# EN: GET/PUT /api/config (validate → merge → apply → save → restart main server), TTS reference-audio
+#     defaults, and a one-shot ddgs search probe. Mounted by app.py through ALL_BUILDERS.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 
@@ -16,6 +20,7 @@ from Core.runtime.ui_text import exc_text, ui_fields, ui_msgs, ui_value
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
+    """설정 관련 라우터를 만든다. ctx.supervisor(재시작·status 발행)와 ctx.fire(백그라운드 재시작)를 쓴다."""
     router = APIRouter()
 
     # ── 설정 ─────────────────────────────────────────────────────
@@ -23,6 +28,11 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     # (PUT/이관 훅이 _apply+save_command로 보장)이므로 GET은 전역 스냅샷을 쓴다.
     @router.get("/api/config")
     async def get_config():
+        """현재 설정 스냅샷 + API 키 유무/힌트 + GPU 설정 유효성을 돌려준다.
+
+        반환: {"config": 스냅샷(API_KEY_SET·API_KEY_HINT 포함), "gpu_valid": bool}.
+        GPU 열거는 디스크·드라이버를 만지므로 스레드로 뺀다.
+        """
         from Core.runtime import secrets
         data = server_config.snapshot()
         # API 키는 스냅샷에 없다(secrets.py) — 유무·힌트만 얹는다(스펙 §3-2). PUT은 이 두 키를 무시한다.
@@ -37,6 +47,13 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 
     @router.put("/api/config")
     async def put_config(data: dict):
+        """설정을 검증·머지·적용·DB 저장하고, 메인 서버가 떠 있으면 백그라운드로 재시작한다.
+
+        순서: 참조 음성 검증(400) → API_KEY_* 제거 → 현 스냅샷 위 얕은 머지 → API 모드 검증(400)
+        → server_config._apply → db_service.save_command → 재시작 또는 status 재발행.
+        거부(400)는 전역·DB를 건드리지 않는다. 응답 restarted는 재시작을 "예약"했다는 뜻이며 완료를 기다리지 않는다.
+        반환: {"ok", "restarted", "db_saved", "warnings"(문자열), "warnings_i18n"(같은 순서의 템플릿)}.
+        """
         # 참조 음성 덮어쓰기는 저장 전에 검증한다 — 원본(data) 기준으로 검사해야
         # parse가 조용히 버리는 미지 감정 키도 거부할 수 있다. 거부면 전역·DB 불변.
         warnings: list[dict] = []
@@ -95,6 +112,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         얹지 않는다 (기동 지연 로딩 원칙). 실패는 500이 아니라 ok=False.
         """
         def probe():
+            """워커 스레드에서 ddgs 검색 1회 — (문서 목록, 소요 ms)를 돌려준다. 예외는 호출부가 ok=False로 바꾼다."""
             import time as _time
             from Core.llm import rag_search
             t0 = _time.perf_counter()

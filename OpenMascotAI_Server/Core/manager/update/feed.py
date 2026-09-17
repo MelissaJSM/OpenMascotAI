@@ -1,3 +1,10 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/manager/update/feed.py
+# 최신 릴리스 피드 조회 — URL 결정(환경변수 오버라이드)·스킴 허용 판정·GitHub latest JSON에서 서버 zip/sha256 자산 추출.
+# UpdateService.check와 start_apply가 부른다(네트워크 호출은 fetch_latest 하나, 호출자가 스레드에서 돌린다).
+# EN: Resolves the release feed URL (env override for dev/E2E), enforces https unless overridden, and
+#     parses the GitHub "latest release" JSON into ReleaseInfo. Called by UpdateService.
+# ──────────────────────────────────────────────────────────────────────────────
 """GitHub latest 릴리스 조회 — 서버 자산(OpenMascotAI-server-vX.Y.Z.zip, .sha256)만 고른다.
 Core/LlamaCpp/releases.py와 같은 방식(urllib, UA 필수, 5초). 피드 URL은 환경변수로 바꿀 수 있다(개발/E2E —
 file:// 로컬 JSON). 오버라이드가 없을 때는 https만 허용한다(스펙 §1)."""
@@ -9,14 +16,18 @@ from dataclasses import dataclass
 
 from Core.runtime.ui_text import ui_text
 
+# 기본 피드 — GitHub REST "latest release"(프리릴리스·드래프트 제외).
 LATEST_API_URL = "https://api.github.com/repos/MelissaJSM/OpenMascotAI/releases/latest"
+# 이 환경변수가 있으면 피드 URL을 통째로 바꾼다(file:// 허용) — 개발·E2E 전용.
 FEED_ENV = "OPENMASCOTAI_UPDATE_FEED"
+# 자산 이름 판별 — 서버 zip과 그 sha256 사이드카. 클라이언트 zip 등 다른 자산은 무시한다.
 _ZIP_RE = re.compile(r"^OpenMascotAI-server-v.*\.zip$", re.IGNORECASE)
 _SHA_RE = re.compile(r"^OpenMascotAI-server-v.*\.zip\.sha256$", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
 class ReleaseInfo:
+    """latest 응답에서 뽑은 서버 자산 정보 — tag(릴리스 태그), zip_url/zip_name/zip_size, sha_url(사이드카)."""
     tag: str
     zip_url: str
     zip_name: str
@@ -32,12 +43,18 @@ def feed_url(env=None) -> tuple[str, bool]:
 
 
 def url_allowed(url: str, override_active: bool) -> bool:
+    """피드·자산 URL 허용 여부 — 오버라이드 중이면 무엇이든(file:// 포함), 아니면 https만. 빈 URL은 거부."""
     if not url:
         return False
     return True if override_active else url.lower().startswith("https://")
 
 
 def fetch_latest(url: str, timeout: float = 5.0) -> ReleaseInfo:
+    """latest JSON을 받아 ReleaseInfo로 만든다(블로킹 — 호출자가 스레드에서 돌린다).
+
+    zip·sha256는 각각 첫 번째로 매칭된 자산만 쓴다. 태그가 없거나 서버 zip이 없으면 RuntimeError(ui_text).
+    네트워크·JSON 오류는 그대로 올린다(UpdateService.check가 status.error로 바꾼다).
+    """
     req = urllib.request.Request(url, headers={
         "Accept": "application/vnd.github+json",
         "User-Agent": "OpenMascotAI",

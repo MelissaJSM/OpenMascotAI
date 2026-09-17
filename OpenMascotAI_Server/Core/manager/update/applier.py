@@ -1,3 +1,12 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/manager/update/applier.py
+# 서버 자체 업데이트 적용기 — 관리 패널이 종료된 뒤 stage의 파일을 설치본에 옮기고 재기동한다.
+# 진입점: scripts/apply_update.py(별도 프로세스, stage 안의 새 버전 모듈을 import)가 Applier.run_all을 부른다.
+# lock_pid·pid_alive는 UpdateService가 "적용기가 아직 도는가" 판정에 재사용한다.
+# EN: Stdlib-only applier run as a detached process by scripts/apply_update.py after the manager exits:
+#     waits for the old pid, backs up, overwrites/deletes per the manifest plan, runs pip if requirements
+#     changed, and relaunches — rolling back from the backup on any failure.
+# ──────────────────────────────────────────────────────────────────────────────
 """적용기 — stage(새 버전)를 root(설치본)에 적용한다. 표준 라이브러리만.
 
 클라이언트 UpdateApplier와 같은 원칙: 구 프로세스 종료 대기 → 백업 → 교체·삭제 → (pip) → 검증 → 재기동,
@@ -12,9 +21,13 @@ import time
 
 from Core.manager.update import manifest as mf
 
+# run_all 종료 코드 — 0 성공·재기동 OK, 1 적용 실패(롤백·구 버전 재기동 시도), 2 적용은 됐으나 재기동 실패.
 EXIT_OK, EXIT_FAILED, EXIT_RELAUNCH_FAILED = 0, 1, 2
+# <root>/_update/backup — 덮어쓰기·삭제 전 원본 보관(성공 시 삭제).
 BACKUP_DIR = "backup"
+# <root>/_update/apply.lock — 적용기 pid(동시 실행 방지·서비스의 "실행 중" 판정).
 LOCK_NAME = "apply.lock"
+# 적용 전후 sha 비교로 pip 재설치 필요 여부를 정한다.
 REQ_REL = "requirements.txt"
 
 
@@ -90,8 +103,16 @@ def lock_pid(root: str):
 
 
 class Applier:
+    """한 번의 업데이트 적용을 수행하는 객체 — run_all이 유일한 진입점이고 인스턴스는 재사용하지 않는다.
+
+    _written/_deleted에 적용 순서를 기록해 두었다가 실패 시 _rollback이 역순으로 되돌린다.
+    """
     def __init__(self, root: str, stage: str, log, *, run=run_streaming, spawn=spawn_detached,
                  pid_alive=pid_alive, sleep=time.sleep, exit_timeout: float = 120.0):
+        """root: 설치본, stage: 검증된 새 버전 폴더, log: 한 줄 문자열 콜백.
+
+        run/spawn/pid_alive/sleep은 테스트 주입점. exit_timeout: 구 관리 패널 종료를 기다리는 최대 초.
+        """
         self.root, self.stage, self.log = root, stage, log
         self._run, self._spawn, self._alive, self._sleep = run, spawn, pid_alive, sleep
         self.exit_timeout = exit_timeout
@@ -103,6 +124,12 @@ class Applier:
 
     # ── 진입점 ──────────────────────────────────────────────────────────────
     def run_all(self, old_pid: int, python_exe: str) -> int:
+        """전체 절차를 실행하고 EXIT_* 코드를 돌려준다(예외를 밖으로 내지 않는다).
+
+        old_pid: 종료를 기다릴 구 관리 패널 pid. python_exe: pip·재기동에 쓸 인터프리터.
+        사전 검사(다른 적용기·stage/root 구성·구 프로세스 종료)에서 걸리면 파일을 하나도 건드리지 않고 EXIT_FAILED.
+        _apply 실패 시 롤백 → (requirements가 바뀌었으면) 구 requirements 재설치 → 구 버전 재기동.
+        """
         exe = os.path.join(self.root, "openmascotai.py")
         self.log(f"apply start root={self.root} stage={self.stage} pid={old_pid}")
         other = self._other_applier_pid()
@@ -150,11 +177,13 @@ class Applier:
         return None
 
     def _acquire_lock(self):
+        """apply.lock에 자기 pid를 쓴다(_other_applier_pid 검사 뒤에만 부른다 — 원자적 획득은 아니다)."""
         os.makedirs(os.path.dirname(self._lock_path), exist_ok=True)
         with open(self._lock_path, "w", encoding="utf-8") as f:
             f.write(str(os.getpid()))
 
     def _release_lock(self):
+        """apply.lock 삭제 — 이미 없어도 무시(run_all의 finally에서 항상 부른다)."""
         try:
             os.remove(self._lock_path)
         except OSError:
@@ -173,6 +202,7 @@ class Applier:
 
     # ── 단계 ────────────────────────────────────────────────────────────────
     def _wait_exit(self, pid: int) -> bool:
+        """pid가 사라질 때까지 0.2초 간격으로 기다린다. exit_timeout 안에 안 죽으면 False."""
         deadline = time.monotonic() + self.exit_timeout
         while self._alive(pid):
             if time.monotonic() >= deadline:
@@ -181,6 +211,11 @@ class Applier:
         return True
 
     def _apply(self, new_m: dict, python_exe: str):
+        """실제 교체 단계 — 어느 지점에서든 예외가 나면 run_all이 _rollback을 부른다.
+
+        stage 검증 → 계획(plan) → 백업 폴더 초기화 → 1) 덮어쓰기 2) 삭제 3) 매니페스트 교체 4) __pycache__ 정리
+        5) requirements 변경 시 pip. 끝까지 성공하면 백업 폴더를 지운다.
+        """
         self._req_changed = False
         errors = mf.verify_stage(self.stage, new_m)
         if errors:
@@ -247,14 +282,20 @@ class Applier:
 
     # ── 유틸 ────────────────────────────────────────────────────────────────
     def _abs(self, rel: str) -> str:
+        """매니페스트 상대경로("a/b/c") → root 아래 절대경로(OS 구분자로)."""
         return os.path.join(self.root, *rel.split("/"))
 
     def _backup_file(self, rel: str, src: str):
+        """src를 백업 폴더의 같은 상대경로에 복사(메타데이터 포함)."""
         b = os.path.join(self._backup, *rel.split("/"))
         os.makedirs(os.path.dirname(b), exist_ok=True)
         shutil.copy2(src, b)
 
     def _write_file(self, rel: str, src: str):
+        """src(stage 파일)를 root/rel에 놓는다 — 기존 파일은 먼저 백업, 임시 파일(.updtmp)에 복사한 뒤 os.replace로 교체.
+
+        교체 실패 시 임시 파일을 지우고 예외를 다시 올린다(반쯤 쓰인 파일은 _written 기록으로 롤백된다).
+        """
         dst = self._abs(rel)
         had = os.path.isfile(dst)
         if had:
@@ -274,4 +315,5 @@ class Applier:
 
     @staticmethod
     def _sha_if_exists(path: str):
+        """파일이 있으면 sha256, 없으면 None — requirements 변경 감지용."""
         return mf.sha256_file(path) if os.path.isfile(path) else None

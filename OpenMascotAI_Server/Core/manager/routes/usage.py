@@ -4,6 +4,10 @@
 # 관리 프로세스는 Core.llm.handler를 절대 import하지 않는다 — 원장 테이블을 sqlite3로 직접(읽기 전용) 읽고,
 # 가드 상태는 메인 서버 /hb/state에서 가져온다(꺼져 있거나 실패하면 null).
 # DB 파일이 없거나(첫 기동 전) 구 DB라 apiUsage 테이블이 없으면 빈 결과 — 파일을 만들지 않는다.
+# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 모니터링 탭 사용량 카드(monitoring.js).
+# 원장을 쓰는 쪽은 메인 서버 Core/llm/usage_ledger(프로바이더 호출마다 upsert) — 여기서는 집계만 한다.
+# EN: GET /api/usage — read-only aggregation of the apiUsage ledger (per preset/model/purpose) with
+#     price-based cost estimates, plus the main server's observe-guard state fetched from /hb/state.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import os
@@ -21,6 +25,7 @@ from Core.runtime.process_utils import probe_host
 from Core.runtime.ui_text import ui_str
 
 Prices = Tuple[float, float, float]        # (입력, 출력, 캐시 읽기) — 100만 토큰당 USD
+# 합산 대상 열 — apiUsage의 SUM 열 이름이자 응답 rows/totals의 키(정수로 강제 변환).
 _KEYS = ("prompt_tokens", "completion_tokens", "cache_read_tokens", "calls")
 
 
@@ -39,6 +44,7 @@ def _cost_for(prompt: int, completion: int, cache: int, prices: Prices) -> Optio
 
 
 def _empty(prices: Prices) -> dict:
+    """빈 집계 응답 — DB 파일·테이블이 없을 때. 단가는 그대로 실어 UI가 열 제목을 그릴 수 있게 한다."""
     return {"rows": [], "totals": {k: 0 for k in _KEYS},
             "cost": {"input_per_m": prices[0], "output_per_m": prices[1], "cache_per_m": prices[2],
                      "estimated_usd": None}}
@@ -90,10 +96,15 @@ async def _fetch_json(url: str) -> Optional[dict]:
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
+    """사용량 라우터를 만든다. ctx.supervisor로 메인 서버 생존 여부를 보고 가드 상태 조회를 건너뛴다."""
     router = APIRouter()
 
     @router.get("/api/usage")
     async def get_usage(range_: str = Query("today", alias="range")):
+        """?range=today|month 집계 + 추정 금액 + observe_guard(메인 서버가 떠 있을 때만, 실패면 null).
+
+        반환: {"range", "rows", "totals", "cost", "observe_guard"}. sqlite 오류만 500(사유를 detail에).
+        """
         if range_ not in ("today", "month"):
             raise HTTPException(400, ui_str("range는 today 또는 month"))
         today = _today()

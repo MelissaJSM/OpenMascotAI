@@ -6,6 +6,9 @@
 # GPU 목록은 관리 서버 GPU 루프의 스냅샷(ctx.latest_gpus)만 쓴다 — gpu_info는 프로세스당 단일 스레드 계약이라
 # 라우트가 직접 열거하면 1초 루프와 겹친다. 스냅샷은 기동 시 1회 열거로 늘 채워지고(비면 GPU 0개),
 # 조회 실패 틱에는 이전 값이 유지된다(app._update_gpu_snapshot).
+# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 LLM 탭의 예상 VRAM 표시(tabs/llm.js·tabs/llm/gpu.js, 폼 변경마다).
+# EN: POST /api/llm/vram-estimate — per-GPU VRAM estimate for the form's config, computed off-thread by
+#     Core/hardware/vram_estimate using the manager's cached GPU snapshot. Never 500s on estimate failure.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 
@@ -17,14 +20,17 @@ from Core.runtime.ui_text import ui_str, ui_text
 
 
 def _compute(ctx: ManagerContext, cfg: dict) -> dict:
+    """워커 스레드에서 추정 실행 — GPU 목록은 ctx.latest_gpus() 스냅샷(직접 열거 금지, 헤더 참조). 테스트가 바꿔 끼운다."""
     return vram_estimate.estimate_per_gpu(cfg, ctx.latest_gpus())
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
+    """VRAM 추정 라우터를 만든다. ctx.latest_gpus(GPU 스냅샷)를 쓴다."""
     router = APIRouter()
 
     @router.post("/api/llm/vram-estimate")
     async def vram_estimate_route(request: Request):
+        """폼 config(JSON 객체)를 받아 {"gpus", "llm", "notes"}를 돌려준다. 객체가 아니면 400, 추정 실패는 notes에."""
         try:
             body = await request.json()
         except Exception:      # noqa: BLE001 — 깨진 JSON도 400

@@ -1,6 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/routes/system.py
 # 상태 조회·서버 제어·파일 선택기·LLM 모델 목록·종료 (Core/manager/app.py에서 분리).
+# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. /api/state는 웹 첫 로드·재연결 시 한 번 읽는 전체 스냅샷
+# (이후 갱신은 WS status/download_progress/update_status로), start/stop/restart는 헤더 버튼, shutdown은 기동 스크립트가
+# ctx.shutdown_event로 앱을 닫게 하는 유일한 경로.
+# EN: /api/state (full snapshot for the web UI), main-server start/stop/restart, the reference-audio file
+#     browser, LLM model folder listing/opening, and /api/shutdown which sets ctx.shutdown_event.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -23,12 +28,17 @@ logger = logging.getLogger("system")
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
+    """시스템 라우터를 만든다. ctx의 supervisor·downloads·update_service·gpu_payload·shutdown_event를 쓴다."""
     router = APIRouter()
     supervisor, downloads, update_service = ctx.supervisor, ctx.downloads, ctx.update_service
 
     # ── 상태 / 서버 제어 ─────────────────────────────────────────
     @router.get("/api/state")
     async def get_state():
+        """웹 UI가 초기 렌더에 쓰는 전체 스냅샷 — 프로세스 상태·다운로드·GPU·llama 빌드·CUDA·버전·업데이트·LoRA.
+
+        GPU 열거와 빌드 검사는 디스크·드라이버를 만지므로 스레드로 뺀다. 각 키의 소비처는 아래 주석 참조.
+        """
         infos = await asyncio.to_thread(gpu_info.get_all_vram_info)
         builds = await asyncio.to_thread(downloads.llama_installed_builds)
         avail = nvidia_driver.cuda_availability(infos)
@@ -57,6 +67,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     # status/log 이벤트로 흐르고, 중복 호출은 Supervisor의 락이 직렬화한다.
     @router.post("/api/server/start")
     async def server_start():
+        """메인 서버 기동을 백그라운드로 예약한다. 컨셉 생성(임시 llama-server)이 도는 중이면 409."""
         if concept_gen.is_running():
             raise HTTPException(409, ui_str("컨셉 생성이 진행 중입니다 — 끝난 뒤 서버를 시작하세요"))
         ctx.fire(supervisor.start(), "서버 시작")   # loc-ignore — 백그라운드 작업 이름(로그)
@@ -64,17 +75,24 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 
     @router.post("/api/server/stop")
     async def server_stop():
+        """메인 서버를 멈추고 완료까지 기다린다(start/restart와 달리 동기 — 정지는 짧다)."""
         await supervisor.stop()
         return {"ok": True}
 
     @router.post("/api/server/restart")
     async def server_restart():
+        """메인 서버 재시작을 백그라운드로 예약한다."""
         ctx.fire(supervisor.restart(), "서버 재시작")   # loc-ignore — 백그라운드 작업 이름(로그)
         return {"ok": True}
 
     # ── 파일 선택기(참조 음성 탭) ──────────────────────────────────
     @router.get("/api/browse")
     async def api_browse(dir: str | None = None, exts: str | None = None):
+        """참조 음성 파일 선택기용 디렉터리 나열.
+
+        dir 없음: 루트(드라이브) 목록만. dir 있음: 그 폴더의 dirs/files(+roots).
+        exts: 쉼표로 이은 확장자 필터(예 "wav,mp3"). 없는 폴더·접근 불가는 404.
+        """
         roots = await asyncio.to_thread(browse.list_roots)
         if not dir:
             return {"roots": roots, "path": "", "parent": "",
@@ -97,6 +115,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         LOCATION이 죽은 네트워크 경로면 이벤트 루프가 멎는다. 루트·LOCATION도 같은 스레드에서 읽어
         PUT /api/config와 겹쳐도 한 스냅샷으로 판정한다."""
         def scan():
+            """워커 스레드에서 폴더 스캔 + 외부 모델 판정 — {"root", "models", "external"}."""
             # 다운로드 저장 레이아웃(download_jobs.HfRepoJob: <save_dir>/LLM/<키>)과 같은 루트
             root = os.path.join(server_config.DOWNLOAD_DIR, "LLM")
             models = list_model_folders(root)
@@ -117,6 +136,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         folder = str((body or {}).get("folder") or "").strip() or root
 
         def same(a, b):
+            """두 경로가 같은 실제 폴더인가 — realpath로 심볼릭 링크·상대 경로를, normcase로 대소문자를 흡수."""
             return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
         location = str(server_config.LLM.LOCATION or "").strip()
@@ -133,6 +153,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     # ── 종료 ────────────────────────────────────────────────────
     @router.post("/api/shutdown")
     async def api_shutdown():
+        """관리 패널 종료 — 다운로드 취소·메인 서버 정지 뒤 ctx.shutdown_event를 세운다(기동 스크립트가 이를 기다린다).
+
+        업데이트 적용 경로(app.py _finish_update_apply)는 이 라우트를 거치지 않고 같은 이벤트를 직접 세운다.
+        """
         logger.info("종료 요청 수신")
         # 정리 중 무엇이 터지든 종료 이벤트는 반드시 세운다 — 여기서 새면
         # 기동 스크립트가 앱을 영영 못 닫는다 (원본 graceful_shutdown과 같은 취지).

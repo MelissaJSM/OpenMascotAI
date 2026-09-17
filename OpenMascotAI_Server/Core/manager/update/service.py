@@ -1,3 +1,12 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/manager/update/service.py
+# 서버 자체 업데이트 상태기계(UpdateService) — phase: idle → downloading → staged → applying / failed.
+# 진입점: app.py가 생성해 cleanup_leftovers·on_staged를 배선하고 ctx.update_service로 routes/update.py·system.py에 준다.
+# 다운로드는 ArchiveJob(키 ServerUpdate)을 downloads.jobs에 끼워 기존 진행률·취소 경로를 재사용한다.
+# EN: UpdateService — checks the feed, drives the download/stage job (an ArchiveJob registered under
+#     key "ServerUpdate"), verifies the staged tree, then hands off to the applier via on_staged.
+#     Created and wired by Core/manager/app.py; exposed to routes through ctx.update_service.
+# ──────────────────────────────────────────────────────────────────────────────
 """서버 자체 업데이트 오케스트레이션(스펙 §2·§3).
 
 check(): latest 조회 → SemVer 비교 → status 갱신·update_status 발행.
@@ -26,12 +35,24 @@ from Core.manager.update.semver import SemVer
 from Core.runtime.ui_text import UiText, exc_text, ui_fields, ui_of, ui_text
 
 logger = logging.getLogger("system.manager.update")
+# downloads.jobs 키 — 웹 라이브러리 탭 진행률 카드·/api/downloads/{key}/cancel이 이 이름으로 잡을 찾는다.
 KEY = "ServerUpdate"
+# <root>/_update/ 작업 폴더, 그 안의 stage/ 해제 폴더와 apply.log; update-last.log는 root에 남기는 직전 적용 로그.
 UPDATE_DIR, STAGE_DIR, APPLY_LOG, LAST_LOG = "_update", "stage", "apply.log", "update-last.log"
 
 
 class UpdateService:
+    """업데이트 확인·다운로드·스테이징 상태를 쥔 단일 인스턴스(관리 프로세스당 하나).
+
+    status dict가 진실이며 바뀔 때마다 bus에 update_status로 발행한다. check/start_apply/run_job은 스레드에서,
+    _on_downloaded는 잡 스레드에서, launch_applier·cleanup_leftovers는 루프 스레드에서 불린다 — 상태 전이는
+    start_apply만 _lock으로 보호하고 나머지는 phase 검사로 순서를 지킨다.
+    """
     def __init__(self, bus, root: str, downloads, current_version: str, env=None, on_staged=None):
+        """bus: 이벤트 버스(update_status 발행), root: 서버 설치 폴더, downloads: 잡 레지스트리(여기에 ArchiveJob 등록).
+
+        env: 피드 URL 오버라이드 조회용(테스트 주입). on_staged: stage 준비 완료 콜백(잡 스레드에서 호출, app.py가 나중에 배선).
+        """
         self.bus, self.root, self.downloads = bus, root, downloads
         self.current = current_version
         self.env = os.environ if env is None else env
@@ -46,8 +67,10 @@ class UpdateService:
         downloads.jobs[KEY] = self.job                # /api/state.downloads·download_progress·cancel 경로 공유
 
     # ── 경로 ────────────────────────────────────────────────────────────────
+    # <root>/_update — 다운로드 zip·stage·apply.log·apply.lock이 모이는 작업 폴더.
     @property
     def update_dir(self): return os.path.join(self.root, UPDATE_DIR)
+    # <root>/_update/stage — zip을 풀어 검증한 새 버전 트리(적용기가 여기서 root로 복사).
     @property
     def stage_dir(self): return os.path.join(self.update_dir, STAGE_DIR)
 
@@ -81,6 +104,11 @@ class UpdateService:
 
     # ── 적용 ────────────────────────────────────────────────────────────────
     def start_apply(self) -> tuple[bool, str]:
+        """적용 시작 준비 — (성공 여부, 거부 사유). 성공이면 phase=downloading이고 호출자가 run_job을 스레드로 돌린다.
+
+        거부: 이미 진행 중(phase·잡 실행 중), 적용기 실행 중, 새 버전 없음(필요하면 check를 한 번 더 한다),
+        자산 URL 스킴 불허. 성공 시 _update/를 비우고 _pending에 릴리스 정보를 고정한다.
+        """
         with self._lock:
             if self.status["phase"] in ("downloading", "staged", "applying") or self.job.running:
                 return False, ui_text("이미 진행 중")
@@ -193,6 +221,10 @@ class UpdateService:
 
     # ── 잔재 정리 / 로그 ────────────────────────────────────────────────────
     def cleanup_leftovers(self):
+        """부팅 시 app.py가 부른다 — 직전 적용의 apply.log를 update-last.log로 옮기고 _update/를 지운다.
+
+        적용기가 아직 살아 있으면(apply.lock pid 생존) 아무것도 지우지 않는다. 삭제 실패는 다음 부팅에 재시도.
+        """
         if not os.path.isdir(self.update_dir):
             return
         if self.applier_running():
@@ -209,6 +241,7 @@ class UpdateService:
             logger.info(f"[업데이트] 잔재 정리 보류(다음 부팅에 재시도): {e}")
 
     def read_last_log(self) -> str:
+        """update-last.log의 마지막 20,000자 — 없거나 못 읽으면 ""(웹 업데이트 카드·last_result 요약용)."""
         p = os.path.join(self.root, LAST_LOG)
         try:
             with open(p, encoding="utf-8") as f:
@@ -217,6 +250,7 @@ class UpdateService:
             return ""
 
     def _last_summary(self):
+        """직전 적용 결과 요약 {"ok", "line"} — 로그에 "apply ok"가 있으면 성공, 마지막 줄을 함께. 로그 없으면 None."""
         text = self.read_last_log()
         if not text:
             return None
@@ -225,9 +259,11 @@ class UpdateService:
 
     # ── 유틸 ────────────────────────────────────────────────────────────────
     def snapshot(self) -> dict:
+        """status의 얕은 복사 — /api/state.update와 /api/update/check 응답."""
         return dict(self.status)
 
     def _set(self, **fields):
+        """status를 갱신하고 update_status를 발행한다. error는 UiText면 평문+error_i18n으로 나눠 저장."""
         if "error" in fields:     # error_i18n — 웹 update.js tMsg(ui_text면 템플릿, 평문·None이면 None)
             err = fields["error"]
             fields["error_i18n"] = dict(err.i18n) if isinstance(err, UiText) else None
@@ -238,17 +274,20 @@ class UpdateService:
 
     @staticmethod
     def _first_token(text: str):
+        """sha256 \uc0ac\uc774\ub4dc\uce74("<\ud574\uc2dc>  <\ud30c\uc77c\uba85>" \uaf34)\uc5d0\uc11c \uccab \ud1a0\ud070\uc744 \uc18c\ubb38\uc790\ub85c \u2014 BOM \uc81c\uac70, \ube44\uba74 None."""
         t = (text or "").lstrip("\ufeff").split()
         return t[0].lower() if t else None
 
     @staticmethod
     def _fetch_text(url: str, timeout: float = 15.0) -> str:
+        """\uc0ac\uc774\ub4dc\uce74 \ud14d\uc2a4\ud2b8\ub97c \ubc1b\ub294\ub2e4(\ucd5c\ub300 4KiB, \ube14\ub85c\ud0b9 \u2014 \uc7a1 \uc2a4\ub808\ub4dc\uc5d0\uc11c\ub9cc). \uc2e4\ud328\ub294 \uc608\uc678 \uadf8\ub300\ub85c."""
         req = urllib.request.Request(url, headers={"User-Agent": "OpenMascotAI"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read(4096).decode("utf-8", errors="replace")   # 사이드카는 한 줄 — 상한을 둔다
 
     @staticmethod
     def _extract(zip_path: str, stage_dir: str):
+        """zip을 stage_dir에 푼다(기존 stage는 비운다). 경로 탈출('..'·절대경로·드라이브·realpath 밖)은 RuntimeError."""
         shutil.rmtree(stage_dir, ignore_errors=True)
         os.makedirs(stage_dir, exist_ok=True)
         root = os.path.abspath(stage_dir) + os.sep
