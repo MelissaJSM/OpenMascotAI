@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/PlayerBuild.cs
+// Win64 플레이어 빌드 도구. 메뉴 Tools/OpenMascotAI/Build Player (Win64) 또는 배치
+// -executeMethod OpenMascotAI.EditorTools.PlayerBuild.Win64 [-buildDir <dir>]로 실행한다.
+// 빌드 전에 투명 창 전제(TransparentWindowRules: D3D11 단독·DXGI 플립 OFF)를 검사해 어긋나면 중단한다.
+// 씬을 바꾸지 않으므로 몇 번을 돌려도 결과는 같다(출력 exe만 덮어쓴다).
+// EN: Win64 player build entry (menu or -executeMethod). Verifies the transparent-window build
+//     prerequisites via Settings/TransparentWindowRules before calling BuildPipeline.BuildPlayer;
+//     exits 1 in batch mode on violation or build failure.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
@@ -9,6 +19,10 @@ namespace OpenMascotAI.EditorTools
     /// (기본 출력 Builds/OpenMascotAI.exe — 에디터 메뉴에서도 같은 동작).</summary>
     public static class PlayerBuild
     {
+        /// <summary>
+        /// 활성 씬 목록으로 StandaloneWindows64 플레이어를 빌드한다. 출력 폴더는 -buildDir 인자(기본 Builds).
+        /// 투명 창 전제 검사에 실패하거나 빌드 결과가 Succeeded가 아니면 배치 모드에서는 종료 코드 1로 나간다.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Build Player (Win64)")]
         public static void Win64()
         {

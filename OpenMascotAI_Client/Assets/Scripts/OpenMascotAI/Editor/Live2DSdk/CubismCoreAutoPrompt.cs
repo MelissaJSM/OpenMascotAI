@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/Live2DSdk/CubismCoreAutoPrompt.cs
+// 에디터 기동·도메인 리로드 때([InitializeOnLoad]) Cubism Core 바이너리 유무를 CubismCoreStatus.Probe로 판정해
+// 없으면 CubismCoreSetupWindow를 자동으로 여는 안내기. 세션당 1회, 배치 모드에서는 동작하지 않는다. 파일을 바꾸지 않으므로 멱등.
+// EN: InitializeOnLoad hook that probes the Cubism Core install state once per editor session and opens
+//     the setup window when the Core dll is missing (warns only when the hash is unverified). Skipped in batch mode.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEditor;
 using UnityEngine;
 
@@ -13,8 +20,10 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
     {
         const string PromptedKey = "OpenMascotAI.CubismCore.Prompted";
 
+        /// <summary>정적 생성자 — 에셋 DB가 준비된 다음 프레임(delayCall)에 Check를 예약한다.</summary>
         static CubismCoreAutoPrompt() => EditorApplication.delayCall += Check;
 
+        /// <summary>상태를 판정해 Missing이면 설치 창을 열고 Unverified면 경고만 남긴다. SessionState로 세션당 1회로 제한.</summary>
         static void Check()
         {
             if (Application.isBatchMode) return;

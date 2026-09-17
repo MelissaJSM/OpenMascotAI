@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/Live2DSdk/CubismCoreSetupWindow.cs
+// Cubism Core 설치 안내 EditorWindow — 라이선스 링크·동의 체크박스·다운로드 설치/받아둔 파일 설치 버튼·현재 상태 표시.
+// 메뉴 OpenMascotAI/Live2D Cubism Core 설치… (Install Cubism Core) 또는 CubismCoreAutoPrompt가 연다. 실제 설치는 CubismCoreInstaller.
+// EN: Editor window for installing the Cubism Core binaries: shows licenses, requires consent, then
+//     delegates to CubismCoreInstaller (official download or a local .unitypackage) and displays the result.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEditor;
 using UnityEngine;
 
@@ -9,11 +16,12 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
     /// </summary>
     public sealed class CubismCoreSetupWindow : EditorWindow
     {
-        bool _agreed;
-        string _lastMessage = "";
-        CubismCoreState _state;
+        bool _agreed;               // 라이선스 동의 체크 — 켜져야 설치 버튼 활성
+        string _lastMessage = "";   // 마지막 설치 결과 메시지(HelpBox)
+        CubismCoreState _state;     // 마지막 Probe 결과
         Vector2 _scroll;
 
+        /// <summary>유틸리티 창으로 열고(최소 560×460) 상태를 새로 판정한다.</summary>
         [MenuItem("OpenMascotAI/Live2D Cubism Core 설치… (Install Cubism Core)")]
         public static void Open()
         {
@@ -23,10 +31,14 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
             w.Show();
         }
 
+        /// <summary>창이 켜질 때 상태 재판정.</summary>
         void OnEnable() => Refresh();
+        /// <summary>창이 포커스를 받을 때 상태 재판정(밖에서 파일을 바꿨을 수 있다).</summary>
         void OnFocus() => Refresh();
+        /// <summary>CubismCoreStatus.Probe로 _state 갱신.</summary>
         void Refresh() => _state = CubismCoreStatus.Probe();
 
+        /// <summary>IMGUI 본문 — 안내·라이선스 링크·동의·설치 버튼·상태·결과 메시지를 스크롤 뷰 안에 그린다.</summary>
         void OnGUI()
         {
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
@@ -86,8 +98,9 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
             EditorGUILayout.EndScrollView();
         }
 
-        bool _lastOk;
+        bool _lastOk;   // 마지막 설치 결과 성공 여부(HelpBox 종류)
 
+        /// <summary>설치 결과를 창 상태에 반영하고 다시 그린다.</summary>
         void Apply(InstallResult r)
         {
             _lastOk = r.Ok;
@@ -96,6 +109,7 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
             Repaint();
         }
 
+        /// <summary>상태 열거값 → 한·영 병기 표시 문구.</summary>
         static string Describe(CubismCoreState s)
         {
             switch (s)

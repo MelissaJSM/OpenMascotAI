@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/SettingRowLayoutBaker.cs
+// MainScene·IntroScene의 설정 행에 있는 TMP_Dropdown·Scrollbar 배치를 정규화하는 베이커
+// (드롭다운 가로 스트레치, 캡션·항목 NoWrap/Ellipsis, 스크롤바 라벨 열 폭 통일).
+// 메뉴 Tools/OpenMascotAI/Bake Setting Row Layout 또는 -executeMethod ...SettingRowLayoutBaker.Bake. 멱등(이미 맞으면 저장하지 않는다).
+// Normalize(dd)는 다른 베이커가 새 드롭다운을 만든 직후 호출하는 공개 진입점.
+// EN: Scene baker that normalizes settings rows: stretches dropdowns from the label to the row's right edge,
+//     forces single-line ellipsis text, and widens scrollbar label columns. Idempotent across both scenes;
+//     Normalize() is reused by other bakers right after they create a dropdown.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,6 +53,10 @@ namespace OpenMascotAI.EditorTools
         /// 이 값을 넘는 라벨이 생기면 SelfCheck 가 베이크를 세운다.</summary>
         const float ScrollbarLabelWidth = 216f;
 
+        /// <summary>
+        /// 두 씬을 차례로 열어 모든 드롭다운·스크롤바를 정규화하고 SelfCheck 뒤 바뀐 것이 있을 때만 저장한다.
+        /// 씬이 없으면 건너뛰고, 결과 건수를 씬별로 로그에 남긴다.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Setting Row Layout")]
         public static void Bake()
         {
@@ -123,6 +137,7 @@ namespace OpenMascotAI.EditorTools
             }
         }
 
+        /// <summary>로그용 계층 경로("루트/자식/…").</summary>
         static string Path(Transform t)
         {
             var s = t.name;
@@ -188,6 +203,7 @@ namespace OpenMascotAI.EditorTools
             TryStretch(dd);
         }
 
+        /// <summary>TryStretch 결과 — 적용함 / 의도된 배치라 건드리지 않음 / 이미 규칙대로라 변경 없음.</summary>
         enum StretchResult { Applied, Skipped, AlreadyDone }
 
         /// <summary>캡션·항목 텍스트가 절대 줄바꿈하지 않고 넘치면 말줄임표로 잘리게 한다.</summary>

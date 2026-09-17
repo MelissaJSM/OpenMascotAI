@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/ResetTabBaker.cs
+// MainScene 설정창 초기화 탭에 인라인 확인 카드(ConfirmCard: Notice + 초기화/취소 버튼)를 굽는 베이커.
+// 메뉴 Tools/OpenMascotAI/Bake Reset Tab 또는 -executeMethod ...ResetTabBaker.Bake. 멱등(이미 있으면 재사용해 문구만 맞춘다).
+// 카드는 잠금 탭 ConfirmCard의 씬 인스턴스를 복제하고, 버튼 배선은 UiRuntimeBootstrap.WireResetTab(런타임)이 맡는다.
+// EN: Scene baker for the Reset tab's inline confirm card. Clones the Lock tab's ConfirmCard instance
+//     (keeps the skinned look), relabels it, strips persistent onClick calls, and self-checks before saving.
+//     Idempotent: reuses an existing card so the scene fileIDs stay stable.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using TMPro;
 using UnityEditor;
@@ -32,13 +41,20 @@ namespace OpenMascotAI.EditorTools
         const string LockCardPath = "ContentArea/Lock/Viewport/Content/ConfirmCard";
         const string ResetContentPath = "ContentArea/Reset/Viewport/Content";
 
+        /// <summary>확인 카드 오브젝트 이름(초기화 탭 Content 마지막 자식). 런타임 배선이 이 이름으로 찾는다.</summary>
         public const string CardName = "ConfirmCard";
+        /// <summary>카드 안 안내 문구(TMP) 오브젝트 이름.</summary>
         public const string NoticeName = "Notice";
+        /// <summary>확인(초기화 실행)·취소 버튼 오브젝트 이름.</summary>
         public const string OkName = "ConfirmOk", CancelName = "ConfirmCancel";
 
         const string NoticeText = "설정을 처음 상태로 되돌립니다. 되돌린 뒤 자동으로 재시작됩니다.";
         const string OkLabel = "초기화", CancelLabel = "취소";
 
+        /// <summary>
+        /// MainScene을 열어 잠금 탭 ConfirmCard를 초기화 탭 Content 끝에 복제(또는 기존 카드 재사용)하고
+        /// 비활성·영속 콜 제거·문구 교체 뒤 SelfCheck를 거쳐 저장한다. 원본·대상 경로가 없으면 예외로 중단.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Reset Tab")]
         public static void Bake()
         {
@@ -73,6 +89,10 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 검증 ────────────────────────────────────────────────────────────────
+        /// <summary>
+        /// 저장 전 자가 검증 — 카드 위치(마지막 자식·비활성), 문구·버튼 존재, 영속 onClick 부재,
+        /// 잠금 탭 카드와 같은 외관(스프라이트·색), 초기화 탭 본체(Card/ResetRow) 보존을 확인하고 어긋나면 예외.
+        /// </summary>
         static void SelfCheck(Transform panel, Transform lockCard, Transform content, Transform card)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
@@ -111,6 +131,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 유틸 ────────────────────────────────────────────────────────────────
+        /// <summary>카드 안 buttonName 버튼의 라벨(TMP) 트랜스폼. 버튼이나 라벨이 없으면 null.</summary>
         static Transform FindLabel(Transform card, string buttonName)
         {
             var btn = FindByName(card, buttonName);
@@ -118,12 +139,14 @@ namespace OpenMascotAI.EditorTools
             return tmp != null ? tmp.transform : null;
         }
 
+        /// <summary>t의 TMP 텍스트. t나 TMP가 없으면 null.</summary>
         static string TextOf(Transform t)
         {
             var tmp = t != null ? t.GetComponent<TMP_Text>() : null;
             return tmp != null ? tmp.text : null;
         }
 
+        /// <summary>t의 TMP 텍스트를 text로 바꾸고 dirty 표시. TMP가 없으면 예외, 이미 같은 값이면 건드리지 않는다(멱등).</summary>
         static void SetText(Transform t, string text)
         {
             var tmp = t != null ? t.GetComponent<TMP_Text>() : null;
@@ -133,6 +156,7 @@ namespace OpenMascotAI.EditorTools
             MarkChanged(tmp);
         }
 
+        /// <summary>root 서브트리(비활성 포함)에서 이름이 name인 첫 트랜스폼. 없으면 null.</summary>
         static Transform FindByName(Transform root, string name)
         {
             foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;
@@ -150,12 +174,14 @@ namespace OpenMascotAI.EditorTools
             }
         }
 
+        /// <summary>복제본이 프리팹 인스턴스 루트면 완전히 언팩한다 — 프리팹 링크가 남으면 이름·문구 변경이 오버라이드로만 기록된다.</summary>
         static void UnpackIfInstance(GameObject go)
         {
             if (PrefabUtility.IsAnyPrefabInstanceRoot(go))
                 PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
         }
 
+        /// <summary>"루트이름/자식/경로" 형식의 경로를 씬 루트부터 따라가 찾는다. 없으면 null.</summary>
         static Transform FindInScene(Scene scene, string path)
         {
             int slash = path.IndexOf('/');
@@ -168,6 +194,7 @@ namespace OpenMascotAI.EditorTools
             return null;
         }
 
+        /// <summary>변경을 dirty로 표시하고, 프리팹 인스턴스 안이면 오버라이드로 기록한다(안 하면 씬 저장에서 사라진다).</summary>
         static void MarkChanged(Component c)
         {
             EditorUtility.SetDirty(c);

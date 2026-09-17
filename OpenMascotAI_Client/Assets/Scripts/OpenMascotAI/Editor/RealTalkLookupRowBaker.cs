@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/RealTalkLookupRowBaker.cs
+// MainScene 설정창 기타 탭에 '리얼톡 검색' 토글 카드(RealTalkLookupCard/IsRealTalkLookup)를 굽는 베이커.
+// 메뉴 Tools/OpenMascotAI/Bake RealTalk Lookup Row 또는 -executeMethod ...RealTalkLookupRowBaker.Bake.
+// 멱등: 기존 카드를 지우고 아래 형제를 되밀어 올린 뒤 다시 삽입하므로 재실행해도 배치가 같다.
+// 좌표 유틸(TopOf/ShiftDown/RefitContent)은 SpeakLevelRowBaker, 텍스트·목록 유틸은 TargetMonitorRowBaker 것을 빌려 쓴다.
+// EN: Scene baker that clones the IsCaptureVisible toggle card, relabels it as the RealTalk lookup
+//     toggle, inserts it right below SpeakLevelCard in the Etc tab and registers it as ToggleManager.toggles[15].
+//     Idempotent (removes and re-inserts); runtime wiring lives in SettingsBindingInstaller.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -24,7 +34,9 @@ namespace OpenMascotAI.EditorTools
     public static class RealTalkLookupRowBaker
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
+        /// <summary>구워지는 카드 오브젝트 이름(기타 탭 Content 아래).</summary>
         public const string CardName = "RealTalkLookupCard";
+        /// <summary>카드 안 토글 행 오브젝트 이름 — 런타임 배선·테스트가 이 이름으로 찾는다.</summary>
         public const string ToggleName = "IsRealTalkLookup";
         const string HeaderText = "리얼톡 검색";
         const string RowLabelText = "모르는 건 검색해서 알아보기";
@@ -36,6 +48,10 @@ namespace OpenMascotAI.EditorTools
         /// <summary>배치 판정 여유(px) — 부동소수 오차·수동 편집 미세 오차 흡수.</summary>
         const float Eps = 0.5f;
 
+        /// <summary>
+        /// MainScene을 열어 카드를 (재)삽입하고 toggles[15]에 등록한 뒤 SelfCheck를 거쳐 저장한다.
+        /// 원본 카드·앵커 카드(SpeakLevelCard)가 없으면 예외로 중단하며, 그때는 씬을 저장하지 않는다.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake RealTalk Lookup Row")]
         public static void Bake()
         {
@@ -121,6 +137,7 @@ namespace OpenMascotAI.EditorTools
             foreach (var b in root.GetComponentsInChildren<Button>(true)) Clear(b, "m_OnClick");
         }
 
+        /// <summary>컴포넌트 c의 UnityEvent 필드(eventField)에 직렬화된 영속 콜 목록을 비운다. 없거나 이미 비어 있으면 아무것도 안 한다.</summary>
         static void Clear(Component c, string eventField)
         {
             var so = new SerializedObject(c);
@@ -129,6 +146,10 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 검증 ────────────────────────────────────────────────────────────────
+        /// <summary>
+        /// 저장 전 자가 검증 — toggles 목록 등록, 원본 카드 무결성, 문구, ToggleSwitchVisual 참조 재매핑,
+        /// 영속 이벤트 부재, 앵커 바로 아래 배치·카드 겹침 없음·콘텐츠 높이를 확인하고 하나라도 어긋나면 예외를 던진다.
+        /// </summary>
         static void SelfCheck(ToggleManager tm, RectTransform content, RectTransform anchorCard,
             RectTransform card, RectTransform row, Toggle toggle)
         {

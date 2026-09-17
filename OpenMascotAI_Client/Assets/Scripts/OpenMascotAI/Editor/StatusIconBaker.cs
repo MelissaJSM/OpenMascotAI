@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/StatusIconBaker.cs
+// 상태등 아이콘 5종(status_realtalk/vad/think/server/jarvis)을 코드로 그려 Assets/UI/Baked/Status/*.png(128px, 흰색+알파)로 굽고
+// Sprite 임포트 설정을 맞추는 베이커. 메뉴 Tools/OpenMascotAI/Bake Status Icons 또는 -executeMethod ...StatusIconBaker.Bake.
+// 멱등(바이트가 같으면 다시 쓰지 않는다). 이 PNG를 씬에 배선하는 쪽은 StatusLightsBaker, 색은 런타임 StatusLightPalette.
+// EN: Editor tool that rasterizes the five status-light glyphs from signed-shape functions with 3x3
+//     coverage anti-aliasing, writes them as white-alpha PNG sprites and pins the importer settings.
+//     Idempotent; StatusLightsBaker wires the sprites into the scene.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -38,6 +47,10 @@ namespace OpenMascotAI.EditorTools
             ("status_jarvis",   Jarvis),
         };
 
+        /// <summary>
+        /// Shapes를 전부 렌더해 PNG로 쓰고(내용이 같으면 건너뜀), 임포트 설정을 Sprite/Single로 맞춘 뒤 SelfCheck한다.
+        /// 임포트 반영을 위해 AssetDatabase.Refresh를 두 번 부른다.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Status Icons")]
         public static void Bake()
         {
@@ -123,8 +136,10 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 원시 도형 ────────────────────────────────────────────────────────────
+        /// <summary>채운 원 — 중심 c, 반지름 r.</summary>
         static bool Disc(Vector2 p, Vector2 c, float r) => (p - c).sqrMagnitude <= r * r;
 
+        /// <summary>고리 — 중심 c, 반지름 r, 선 두께 t(r을 가운데 두고 안팎 t/2).</summary>
         static bool Ring(Vector2 p, Vector2 c, float r, float t)
         {
             float d = (p - c).magnitude;
@@ -139,6 +154,7 @@ namespace OpenMascotAI.EditorTools
         static bool BarH(Vector2 p, float y, float x0, float len, float half)
             => Capsule(p, new Vector2(x0, y), new Vector2(x0 + len, y), half);
 
+        /// <summary>캡슐 — 선분 a→b에서 거리 r 이내(둥근 끝 막대). 선분에 사영한 점까지의 거리로 판정한다.</summary>
         static bool Capsule(Vector2 p, Vector2 a, Vector2 b, float r)
         {
             var ab = b - a; var ap = p - a;
@@ -181,6 +197,7 @@ namespace OpenMascotAI.EditorTools
             return png;
         }
 
+        /// <summary>PNG 임포터를 Sprite/Single·알파 투명·밉맵 없음·Bilinear로 맞춘다. 이미 맞으면 재임포트하지 않는다(멱등).</summary>
         static void ApplyImportSettings(string path)
         {
             var imp = AssetImporter.GetAtPath(path) as TextureImporter;
@@ -207,6 +224,7 @@ namespace OpenMascotAI.EditorTools
             imp.SaveAndReimport();
         }
 
+        /// <summary>바이트 배열 완전 일치 비교(멱등 판정용).</summary>
         static bool BytesEqual(byte[] a, byte[] b)
         {
             if (a == null || b == null || a.Length != b.Length) return false;
@@ -215,6 +233,10 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 검증 ────────────────────────────────────────────────────────────────
+        /// <summary>
+        /// 굽고 난 뒤 자가 검증 — 각 아이콘이 Sprite로 로드되는지, 32×32 표본 채움 비율이 4%~60% 안인지(빈 아이콘·꽉 찬 사각형 배제),
+        /// 도형이 가장자리 1% 띠에 닿지 않는지. 어긋나면 예외.
+        /// </summary>
         static void SelfCheck()
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }

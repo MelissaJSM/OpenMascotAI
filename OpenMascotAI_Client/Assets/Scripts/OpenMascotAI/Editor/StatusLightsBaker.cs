@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/StatusLightsBaker.cs
+// MainScene StatusPanel의 표시등 5개(리얼톡·VAD·생각·서버·자비스)에 StatusIconBaker가 구운 스프라이트를 배선하고
+// 자비스 표시등을 신설·정렬한 뒤 StatusLights 컴포넌트에 Image 참조를 채우는 베이커.
+// 메뉴 Tools/OpenMascotAI/Bake Status Lights 또는 -executeMethod ...StatusLightsBaker.Bake. 멱등(있으면 재사용, 같으면 안 바꿈).
+// 선행 = StatusIconBaker(아이콘 PNG). 런타임 색 구동은 StatusLights, 화면 배치는 StatusDock.
+// EN: Scene baker that assigns the baked status glyphs to the five status-light Images (creating the
+//     Jarvis light by cloning WSDetector), resets their start color to Off, widens StatusPanel and
+//     wires StatusLights. Idempotent; requires StatusIconBaker output.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -26,6 +36,7 @@ namespace OpenMascotAI.EditorTools
         const string ScenePath = "Assets/Scenes/MainScene.unity";
         const string PanelName = "StatusPanel";
         const string IconDir = "Assets/UI/Baked/Status";
+        /// <summary>자비스 표시등 오브젝트 이름(StatusPanel 마지막 자식).</summary>
         public const string JarvisLightName = "JarvisDetector";
 
         /// <summary>표시등 이름 → 아이콘 파일. 순서가 곧 화면 왼쪽→오른쪽 순서다.</summary>
@@ -38,6 +49,10 @@ namespace OpenMascotAI.EditorTools
             (JarvisLightName, "status_jarvis"),
         };
 
+        /// <summary>
+        /// MainScene을 열어 자비스 표시등 확보 → 표시등 순서·스프라이트·꺼짐 색 → StatusLights 배선 → 패널 폭 → SelfCheck → 저장.
+        /// 아이콘 PNG가 없으면 예외로 중단(StatusIconBaker 먼저).
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Status Lights")]
         public static void Bake()
         {
@@ -94,6 +109,10 @@ namespace OpenMascotAI.EditorTools
             Debug.Log($"[StatusLightsBaker] OK — 표시등 {Lights.Length}개 (자비스 포함), 색 구동은 StatusLights");
         }
 
+        /// <summary>
+        /// 저장 전 자가 검증 — 자식 수·순서·아이콘 이름·시작 색, StatusDock 전제(pivot/anchor 0,0), StatusLights 5필드 배선,
+        /// 아이콘 5개가 서로 다른지. 어긋나면 예외.
+        /// </summary>
         static void SelfCheck(Transform panel, StatusLights host)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
@@ -134,6 +153,7 @@ namespace OpenMascotAI.EditorTools
                     $"{Lights[i].Light}와 {Lights[j].Light}가 같은 아이콘을 쓴다");
         }
 
+        /// <summary>씬 전체(비활성 포함)에서 이름이 name인 첫 트랜스폼. 없으면 null.</summary>
         static Transform FindInScene(Scene scene, string name)
         {
             foreach (var root in scene.GetRootGameObjects())
@@ -142,6 +162,7 @@ namespace OpenMascotAI.EditorTools
             return null;
         }
 
+        /// <summary>변경을 dirty로 표시하고, 프리팹 인스턴스 안의 컴포넌트면 오버라이드로 기록한다.</summary>
         static void MarkChanged(Object o)
         {
             EditorUtility.SetDirty(o);

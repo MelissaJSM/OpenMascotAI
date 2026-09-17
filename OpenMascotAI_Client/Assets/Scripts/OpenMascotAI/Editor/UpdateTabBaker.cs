@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/UpdateTabBaker.cs
+// MainScene 설정창에 '업데이트' 탭(Nav_업데이트 + ContentArea/Update: 현재/최신 버전·최신 확인·시작 시 확인 토글·지금 업데이트 행)을 굽고
+// PanelManager.tabs / SettingController.tabButtons / NavRailSelection.Markers / ToggleManager.toggles[13]에 등록하는 베이커.
+// 메뉴 Tools/OpenMascotAI/Bake Update Tab 또는 -executeMethod ...UpdateTabBaker.Bake. 멱등(기존 나브·페이지 삭제 후 재생성).
+// 최종 탭 순서는 SettingTabOrderBaker.Apply가, 버튼·토글 배선은 런타임 UiRuntimeBootstrap이 맡는다.
+// EN: Scene baker for the Update settings tab. Clones the Reset nav/page shells, rebuilds the card rows
+//     (version labels, check button, startup toggle, update-now button), registers the serialized slots
+//     and defers ordering to SettingTabOrderBaker. Idempotent; wiring is runtime-only.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,14 +37,23 @@ namespace OpenMascotAI.EditorTools
     public static class UpdateTabBaker
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
+        /// <summary>NavButtons 아래 나브 버튼 오브젝트 이름(SettingTabOrderBaker.Order와 일치해야 한다).</summary>
         public const string NavName = "Nav_업데이트";
+        /// <summary>ContentArea 아래 페이지 오브젝트 이름.</summary>
         public const string PageName = "Update";
+        /// <summary>시작 시 업데이트 확인 토글 행 이름(toggles[13]).</summary>
         public const string ToggleName = "IsUpdateCheckOnStartup";
+        /// <summary>카드 안 행 오브젝트 이름 — 런타임(UiRuntimeBootstrap)이 이 경로로 찾아 배선한다.</summary>
         public const string CurrentRow = "CurrentVersionRow", LatestRow = "LatestVersionRow", CheckRow = "CheckRow", UpdateNowRow = "UpdateNowRow";
+        /// <summary>행 안 버튼·값 라벨 오브젝트 이름.</summary>
         public const string CheckButtonName = "CheckButton", UpdateNowButtonName = "UpdateNowButton", ValueName = "Value";
         const int TabIndex = 9;      // UISettingEnums.TabsEnum.Update
         const int ToggleIndex = 13;   // UISettingEnums.TogglesEnum.IsUpdateCheckOnStartup
 
+        /// <summary>
+        /// MainScene을 열어 나브·페이지·행 5개를 만들고 직렬화 슬롯에 등록한 뒤 SettingTabOrderBaker.Apply → SelfCheck → 저장.
+        /// 복제 원본(Nav_초기화·Reset 페이지·IsCaptureVisible 행)이 없으면 예외로 중단.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Update Tab")]
         public static void Bake()
         {
@@ -106,6 +125,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 조립 ────────────────────────────────────────────────────────────────
+        /// <summary>버전 값 라벨의 초기 자리표시 문자열.</summary>
         static string UpdateTabModelIdle() => "—";   // UpdateTabModel.IdleText와 같은 값(에디터 asmdef에서 Intro 참조를 늘리지 않기 위해 리터럴)
 
         /// <summary>ResetRow(라벨 좌 + 버튼 우) 복제. 라벨 교체, 서브트리 영속 콜 제거, 행 높이 50.</summary>
@@ -167,6 +187,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 유틸 ────────────────────────────────────────────────────────────────
+        /// <summary>"루트이름/자식/경로"를 씬 루트부터 따라가 찾는다. 없으면 null.</summary>
         static Transform FindInScene(Scene scene, string path)
         {
             int slash = path.IndexOf('/');
@@ -178,22 +199,27 @@ namespace OpenMascotAI.EditorTools
             }
             return null;
         }
+        /// <summary>root 서브트리(비활성 포함)에서 이름이 name인 첫 트랜스폼. 없으면 null.</summary>
         static Transform FindByName(Transform root, string name)
         {
             foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;
             return null;
         }
+        /// <summary>씬에서 T 컴포넌트 하나(비활성 포함)를 찾는다. 없으면 label을 담은 예외.</summary>
         static T FindComponent<T>(string label) where T : Component =>
             Object.FindFirstObjectByType<T>(FindObjectsInactive.Include) ?? throw new Exception(label + " 없음");
+        /// <summary>parent 직속 자식 name이 있으면 즉시 파괴한다(멱등 재실행용).</summary>
         static void DestroyIfExists(Transform parent, string name)
         {
             var t = parent.Find(name); if (t != null) Object.DestroyImmediate(t.gameObject);
         }
+        /// <summary>복제본이 프리팹 인스턴스 루트면 완전히 언팩한다.</summary>
         static void UnpackIfInstance(GameObject go)
         {
             if (PrefabUtility.IsAnyPrefabInstanceRoot(go))
                 PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
         }
+        /// <summary>t의 TMP 텍스트를 text로 바꾼다. TMP가 없으면 예외.</summary>
         static void SetText(Transform t, string text)
         {
             var tmp = t != null ? t.GetComponent<TMP_Text>() : null;
@@ -206,12 +232,14 @@ namespace OpenMascotAI.EditorTools
             foreach (var b in root.GetComponentsInChildren<Button>(true)) ClearCalls(b, "m_OnClick");
             foreach (var t in root.GetComponentsInChildren<Toggle>(true)) ClearCalls(t, "onValueChanged");
         }
+        /// <summary>컴포넌트 c의 UnityEvent 필드(eventField)에 직렬화된 영속 콜 목록을 비운다.</summary>
         static void ClearCalls(Component c, string eventField)
         {
             var so = new SerializedObject(c);
             var calls = so.FindProperty(eventField + ".m_PersistentCalls.m_Calls");
             if (calls != null && calls.arraySize > 0) { calls.arraySize = 0; so.ApplyModifiedPropertiesWithoutUndo(); }
         }
+        /// <summary>직렬화 배열/리스트 필드의 index 자리에 value를 쓴다(짧으면 늘린다). 필드가 없으면 예외.</summary>
         static void SetListElement(Component target, string listField, int index, Object value)
         {
             var so = new SerializedObject(target);
@@ -220,10 +248,16 @@ namespace OpenMascotAI.EditorTools
             list.GetArrayElementAtIndex(index).objectReferenceValue = value;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
+        /// <summary>직렬화 배열 필드의 길이.</summary>
         static int ListSize(Component target, string listField) => new SerializedObject(target).FindProperty(listField).arraySize;
+        /// <summary>로그·예외 메시지용 계층 경로("루트/자식/…").</summary>
         static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
 
         // ── 검증 ────────────────────────────────────────────────────────────────
+        /// <summary>
+        /// 저장 전 자가 검증 — 탭 인덱스·나브 스킨/라벨, 페이지 비활성·ScrollRect 참조, 행 5개 존재·템플릿 제거, 버튼/값 라벨,
+        /// ToggleSwitchVisual 참조 재매핑, 영속 이벤트 부재, Markers/tabs/tabButtons/toggles 등록, 원본 Reset 페이지 보존, 토글 라벨 서식. 어긋나면 예외.
+        /// </summary>
         static void SelfCheck(Transform navButtons, Transform contentArea, GameObject nav, GameObject page, RectTransform toggleRow,
             NavRailSelection selection, PanelManager pm, SettingController sc, ToggleManager tm)
         {

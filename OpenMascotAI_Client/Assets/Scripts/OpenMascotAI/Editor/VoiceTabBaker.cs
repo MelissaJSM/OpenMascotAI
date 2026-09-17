@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/VoiceTabBaker.cs
+// MainScene 설정창 음성 탭에 "내 목소리만 듣기" 카드(SpeakerCard: 자비스 카드 복제 + 슬라이더 템플릿)를 굽는 베이커.
+// 메뉴 Tools/OpenMascotAI/Bake Voice Speaker Card 또는 -executeMethod ...VoiceTabBaker.Bake. 멱등(기존 카드 삭제 후 재생성).
+// 선행 = JarvisTabBaker(RowTemplate·ToggleTemplate 원본). 행 조립·배선은 런타임 VoiceTabController; SoundTabBaker가 이 카드의 템플릿을 다시 복제한다.
+// EN: Scene baker for the Voice tab's speaker-verification card. Clones the Jarvis card (keeping only the
+//     inactive row/toggle templates) and derives a SliderTemplate from the Etc tab's min-send-interval
+//     scrollbar row with standardized child names. Idempotent; rows are assembled at runtime.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,8 +36,11 @@ namespace OpenMascotAI.EditorTools
     public static class VoiceTabBaker
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
+        /// <summary>카드 오브젝트 이름 — VoiceTabController·SoundTabBaker가 이 이름으로 찾는다.</summary>
         public const string CardName = "SpeakerCard";
+        /// <summary>카드 안 슬라이더(스크롤바) 행 템플릿 이름(비활성).</summary>
         public const string SliderTemplateName = "SliderTemplate";
+        /// <summary>슬라이더 행의 값 표시 TMP 이름(런타임 경로 계약).</summary>
         public const string ValueName = "Value";
         const string LabelName = "Text (TMP)";       // 스크롤바 행 라벨의 표준 이름(SettingRowLayoutBaker 계약)
         const string ScrollbarName = "Scrollbar";
@@ -36,6 +48,10 @@ namespace OpenMascotAI.EditorTools
         /// <summary>값 표시("0.55 · 보통")가 들어갈 오른쪽 열 폭(px). 원본(최소 전송 간격 "1초")은 43px라 좁다.</summary>
         const float ValueWidth = 120f;
 
+        /// <summary>
+        /// MainScene을 열어 SpeakerCard를 (재)생성하고 슬라이더 템플릿을 만든 뒤 SelfCheck를 거쳐 저장한다.
+        /// 자비스 탭 Card나 MinSendInterval 스크롤바가 없으면 예외로 중단.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Voice Speaker Card")]
         public static void Bake()
         {
@@ -129,6 +145,10 @@ namespace OpenMascotAI.EditorTools
                 srt.offsetMax = new Vector2(srt.offsetMax.x - delta, srt.offsetMax.y);
         }
 
+        /// <summary>
+        /// 저장 전 자가 검증 — 템플릿 3종 존재·비활성, SliderTemplate의 Scrollbar/Value/Text (TMP), RowTemplate의 Label/버튼,
+        /// 카드 헤더 문구, 영속 onClick/onValueChanged 부재. 어긋나면 예외.
+        /// </summary>
         static void SelfCheck(Transform card)
         {
             foreach (var n in new[] { JarvisTabBaker.RowTemplateName, JarvisTabBaker.ToggleTemplateName, SliderTemplateName })
@@ -162,9 +182,11 @@ namespace OpenMascotAI.EditorTools
             return card.name + "/{" + string.Join(", ", parts) + "}";
         }
 
+        /// <summary>직속 자식 이름 나열(로그·예외 메시지용).</summary>
         static IEnumerable<string> ChildNames(Transform t) => t.Cast<Transform>().Select(c => c.name);
 
         // ── 유틸 (JarvisTabBaker와 동일 — private static이라 참조할 수 없어 복사) ────────
+        /// <summary>"루트이름/자식/경로"를 씬 루트부터 따라가 찾는다. 없으면 null.</summary>
         static Transform FindInScene(Scene scene, string path)
         {
             int slash = path.IndexOf('/');
@@ -176,15 +198,18 @@ namespace OpenMascotAI.EditorTools
             }
             return null;
         }
+        /// <summary>parent 직속 자식 name이 있으면 즉시 파괴한다(멱등 재실행용).</summary>
         static void DestroyIfExists(Transform parent, string name)
         {
             var t = parent.Find(name); if (t != null) Object.DestroyImmediate(t.gameObject);
         }
+        /// <summary>복제본이 프리팹 인스턴스 루트면 완전히 언팩한다.</summary>
         static void UnpackIfInstance(GameObject go)
         {
             if (PrefabUtility.IsAnyPrefabInstanceRoot(go))
                 PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
         }
+        /// <summary>t의 TMP 텍스트를 text로 바꾼다. TMP가 없으면 예외.</summary>
         static void SetText(Transform t, string text)
         {
             var tmp = t != null ? t.GetComponent<TMP_Text>() : null;
@@ -198,12 +223,14 @@ namespace OpenMascotAI.EditorTools
             foreach (var t in root.GetComponentsInChildren<Toggle>(true)) ClearCalls(t, "onValueChanged");
             foreach (var s in root.GetComponentsInChildren<Scrollbar>(true)) ClearCalls(s, "m_OnValueChanged");
         }
+        /// <summary>컴포넌트 c의 UnityEvent 필드(eventField)에 직렬화된 영속 콜 목록을 비운다.</summary>
         static void ClearCalls(Component c, string eventField)
         {
             var so = new SerializedObject(c);
             var calls = so.FindProperty(eventField + ".m_PersistentCalls.m_Calls");
             if (calls != null && calls.arraySize > 0) { calls.arraySize = 0; so.ApplyModifiedPropertiesWithoutUndo(); }
         }
+        /// <summary>로그·예외 메시지용 계층 경로("루트/자식/…").</summary>
         static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
     }
 }

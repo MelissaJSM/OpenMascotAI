@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/TargetMonitorRowBaker.cs
+// MainScene 설정창 그래픽 탭 맨 아래에 '표시 모니터' 드롭다운 카드(TargetMonitorCard)를 굽고 DropdownManager.dropdowns[17]에 등록하는 베이커.
+// 메뉴 Tools/OpenMascotAI/Bake Target Monitor Row 또는 -executeMethod ...TargetMonitorRowBaker.Bake. 멱등(원본·목적지 양쪽에서 기존 카드 제거 후 재생성).
+// internal 유틸(RowLabelOf·CardChildOf·LowestChildBottom·SetText·ClearPersistentCalls·SetListElement·UnpackIfInstance·MarkChanged·PathOf)은
+// SpeakLevelRowBaker·RealTalkLookupRowBaker·SoundTabBaker 등 다른 베이커가 공용으로 쓴다.
+// EN: Scene baker that clones the Etc tab's RealtimePixel dropdown card into the Graphics tab as the
+//     "target monitor" selector and registers dropdowns[17]. Idempotent. Also the home of the shared
+//     internal baker helpers (row label lookup, persistent-call stripping, serialized list writes).
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Linq;
 using OpenMascotAI.GUI;
@@ -21,6 +31,7 @@ namespace OpenMascotAI.EditorTools
     public static class TargetMonitorRowBaker
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
+        /// <summary>구워지는 카드 오브젝트 이름(그래픽 탭 Content 아래).</summary>
         public const string CardName = "TargetMonitorCard";
         const string HeaderText = "표시 모니터";
         const string RowLabelText = "모니터 선택";
@@ -30,6 +41,10 @@ namespace OpenMascotAI.EditorTools
         const float CardGap = 16f;
         const float BottomPad = 16f;
 
+        /// <summary>
+        /// MainScene을 열어 기타 탭 RealtimePixel 카드를 그래픽 탭 콘텐츠 맨 아래로 복제·정리하고 dropdowns[17]에 등록한 뒤
+        /// SelfCheck를 거쳐 저장한다. 원본·목적지 카드 구조가 어긋나면 예외로 중단.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Target Monitor Row")]
         public static void Bake()
         {
@@ -171,6 +186,7 @@ namespace OpenMascotAI.EditorTools
             return lowest;
         }
 
+        /// <summary>t의 TMP 텍스트를 text로 바꾼다. TMP가 없으면 예외.</summary>
         internal static void SetText(Transform t, string text)
         {
             var tmp = t != null ? t.GetComponent<TMP_Text>() : null;
@@ -186,6 +202,7 @@ namespace OpenMascotAI.EditorTools
             foreach (var b in root.GetComponentsInChildren<Button>(true)) Clear(b, "m_OnClick");
         }
 
+        /// <summary>컴포넌트 c의 UnityEvent 필드(eventField)에 직렬화된 영속 콜 목록을 비운다.</summary>
         static void Clear(Component c, string eventField)
         {
             var so = new SerializedObject(c);
@@ -193,6 +210,7 @@ namespace OpenMascotAI.EditorTools
             if (calls != null && calls.arraySize > 0) { calls.arraySize = 0; so.ApplyModifiedPropertiesWithoutUndo(); }
         }
 
+        /// <summary>직렬화 배열/리스트 필드의 index 자리에 value를 쓴다(짧으면 늘린다). 필드가 없으면 예외.</summary>
         internal static void SetListElement(Component target, string listField, int index, Object value)
         {
             var so = new SerializedObject(target);
@@ -202,12 +220,14 @@ namespace OpenMascotAI.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        /// <summary>복제본이 프리팹 인스턴스 루트면 완전히 언팩한다(이름·문구 변경이 오버라이드로만 남지 않도록).</summary>
         internal static void UnpackIfInstance(GameObject go)
         {
             if (PrefabUtility.IsAnyPrefabInstanceRoot(go))
                 PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
         }
 
+        /// <summary>변경을 dirty로 표시하고, 프리팹 인스턴스 안이면 오버라이드로 기록한다(안 하면 씬 저장에서 사라진다).</summary>
         internal static void MarkChanged(Component c)
         {
             EditorUtility.SetDirty(c);
@@ -215,9 +235,14 @@ namespace OpenMascotAI.EditorTools
                 PrefabUtility.RecordPrefabInstancePropertyModifications(c);
         }
 
+        /// <summary>로그·예외 메시지용 계층 경로("루트/자식/…").</summary>
         internal static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
 
         // ── 검증 ────────────────────────────────────────────────────────────────
+        /// <summary>
+        /// 저장 전 자가 검증 — dropdowns 등록·원본/기준 드롭다운 보존, 카드가 그래픽 탭에만 있는지, 헤더/라벨 문구,
+        /// 행 밖 스크롤바 제거, 카드 높이, 영속 이벤트 부재, 원본 카드 무결성, 콘텐츠 높이, 자리표시 옵션. 어긋나면 예외.
+        /// </summary>
         static void SelfCheck(DropdownManager dm, RectTransform srcContent, RectTransform destContent,
             RectTransform card, TMP_Dropdown dd)
         {

@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/Live2DSdk/CubismCoreInstaller.cs
+// Cubism Core 바이너리 설치기 — 공식 URL(또는 사용자가 받아둔 .unitypackage)에서 패키지를 읽어(UnityPackageReader)
+// 플랫폼 폴더만 골라(CubismCorePlan) Assets/Live2D/Cubism/Plugins/ 아래에 쓰고 재판정한다.
+// CubismCoreSetupWindow 버튼과 배치 -executeMethod OpenMascotAI.EditorTools.Live2DSdk.CubismCoreInstaller.InstallHeadless가 부른다.
+// 같은 패키지를 다시 설치하면 같은 파일을 덮어쓰므로 멱등. 메인 스레드 전용(진행률 창·AssetDatabase).
+// EN: Cubism Core installer — downloads (or opens) the SDK .unitypackage, extracts only the platform
+//     binary folders into Plugins/, refreshes the AssetDatabase and re-probes. Returns InstallResult
+//     instead of throwing. Entry points: setup window buttons and InstallHeadless for batch mode.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -8,10 +18,14 @@ using UnityEngine.Networking;
 
 namespace OpenMascotAI.EditorTools.Live2DSdk
 {
+    /// <summary>설치 시도 결과 — 성공 여부, 사용자에게 보여줄 한·영 메시지, 설치 뒤 재판정한 상태.</summary>
     public struct InstallResult
     {
+        /// <summary>설치가 끝나고 dll이 존재하면 true(해시 미검증이어도 true).</summary>
         public bool Ok;
+        /// <summary>설치 창 HelpBox·헤드리스 로그에 그대로 쓰는 메시지.</summary>
         public string Message;
+        /// <summary>설치 뒤 CubismCoreStatus.Probe 결과.</summary>
         public CubismCoreState State;
     }
 
@@ -23,6 +37,7 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
     {
         const string Tag = "[Live2D Core]";
 
+        /// <summary>CubismSdkSpec.DownloadUrl에서 임시 파일로 받아 InstallFromFile에 넘긴다. 임시 파일은 성공·실패와 무관하게 지운다.</summary>
         public static InstallResult InstallFromOfficialUrl()
         {
             var temp = Path.Combine(Path.GetTempPath(), "CubismSdk-" + Path.GetRandomFileName() + ".unitypackage");
@@ -36,6 +51,11 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
             finally { try { if (File.Exists(temp)) File.Delete(temp); } catch { /* 임시 파일 정리 실패는 무시 */ } }
         }
 
+        /// <summary>
+        /// .unitypackage 하나를 읽어 버전 검사 → 플랫폼 폴더 파일만 프로젝트에 쓰기 → Refresh → 재판정.
+        /// 쓰기 직전에 각 경로가 Plugins/ 아래로 정규화되는지 다시 확인한다(신뢰할 수 없는 패키지 대비).
+        /// 실패 사유는 InstallResult.Message에 담고 예외는 던지지 않는다.
+        /// </summary>
         public static InstallResult InstallFromFile(string packagePath)
         {
             List<UnityPackageEntry> entries;
@@ -104,6 +124,7 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
             }
         }
 
+        /// <summary>CubismCorePlan 실패 사유를 한·영 병기 안내문으로 바꾼다.</summary>
         static string Describe(CubismCorePlanResult plan)
         {
             switch (plan.Error)
@@ -119,6 +140,7 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
             }
         }
 
+        /// <summary>실패 결과 생성 — 에러 로그를 남기고 현재 상태를 다시 판정해 담는다.</summary>
         static InstallResult Fail(string message)
         {
             Debug.LogError($"{Tag} {message}");

@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/SettingTabOrderBaker.cs
+// MainScene 설정창 탭 순서의 정본(Order 표). NavButtons·ContentArea 페이지를 그 순서로 정렬하고 그룹 경계 구분선·버튼 높이를 맞춘 뒤
+// PanelManager.tabs / NavRailSelection.Markers / SettingController.tabButtons 를 같은 순서로 다시 쓴다.
+// 메뉴 Tools/OpenMascotAI/Bake Setting Tab Order 또는 -executeMethod ...SettingTabOrderBaker.Bake. 멱등(구분선은 재사용).
+// 개별 탭 베이커(SoundTabBaker·UpdateTabBaker·VoiceTabBaker 등)는 탭을 만든 뒤 Apply(panel)를 불러 배치를 맡긴다.
+// EN: Single source of truth for the settings-window tab order. Sorts nav buttons and content pages,
+//     inserts group dividers, normalizes button height and rewrites the three index-bound serialized arrays.
+//     Idempotent; other tab bakers call Apply() after creating their tab.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -107,6 +117,7 @@ namespace OpenMascotAI.EditorTools
             return -1;
         }
 
+        /// <summary>MainScene을 열어 SettingPanel에 Apply를 적용하고 저장한다(SelfCheck는 Apply 안에서 돈다).</summary>
         [MenuItem("Tools/OpenMascotAI/Bake Setting Tab Order")]
         public static void Bake()
         {
@@ -230,6 +241,7 @@ namespace OpenMascotAI.EditorTools
             return Order.Length * ButtonHeight + dividers * DividerHeight + (children - 1) * Spacing;
         }
 
+        /// <summary>Order에서 그룹이 바뀌는 경계 수 = 구분선 개수.</summary>
         static int DividerCount()
         {
             int n = 0;
@@ -239,6 +251,10 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 검증 ────────────────────────────────────────────────────────────────
+        /// <summary>
+        /// Apply 뒤 자가 검증 — Order와 TabsEnum의 개수·값 일치, 버튼/페이지 순서·높이, 그룹 경계마다 구분선 하나,
+        /// 잔재 없음, Markers/tabs/tabButtons 배열 정합, 최소 창 크기에서 레일 세로 예산 초과 여부. 어긋나면 예외.
+        /// </summary>
         static void SelfCheck(Transform settingPanel, Transform navRail, Transform navButtons,
             Transform contentArea, NavRailSelection selection, PanelManager pm, SettingController sc)
         {
@@ -298,6 +314,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 유틸 ────────────────────────────────────────────────────────────────
+        /// <summary>"루트이름/자식/경로"를 씬 루트부터 따라가 찾는다. 없으면 null.</summary>
         static Transform FindInScene(Scene scene, string path)
         {
             int slash = path.IndexOf('/');
@@ -310,6 +327,7 @@ namespace OpenMascotAI.EditorTools
             return null;
         }
 
+        /// <summary>직렬화 배열/리스트 필드를 values로 통째로 다시 쓴다(길이 포함). 필드가 없으면 예외.</summary>
         static void WriteList(Component target, string listField, Object[] values)
         {
             var so = new SerializedObject(target);
@@ -320,8 +338,10 @@ namespace OpenMascotAI.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        /// <summary>직렬화 배열 필드의 길이.</summary>
         static int ListSize(Component target, string listField) => new SerializedObject(target).FindProperty(listField).arraySize;
 
+        /// <summary>직렬화 배열 필드의 index번째 오브젝트 참조.</summary>
         static Object ListRef(Component target, string listField, int index)
             => new SerializedObject(target).FindProperty(listField).GetArrayElementAtIndex(index).objectReferenceValue;
 

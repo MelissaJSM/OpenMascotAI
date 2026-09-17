@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/ServerGpuCardBaker.cs
+// MainScene 설정창 서버 탭에 "서버 그래픽카드" 카드(GpuCard/GpuList/AutoNote)를 굽고 Vram.prefab 행 프리팹을 다시 만들어
+// SettingController(vramStatus/gpuInfoParent/gpuAutoNote)에 배선하는 베이커.
+// 메뉴 Tools/OpenMascotAI/Bake Server GPU Card 또는 -executeMethod ...ServerGpuCardBaker.Bake. 멱등(기존 카드 삭제 후 재생성, 프리팹 덮어쓰기).
+// 런타임에 행을 채우는 쪽은 SettingController(GPU 카드 갱신)·GpuVramItemUI, 문구는 GpuCardFormat.
+// EN: Scene baker for the Server tab's GPU card. Clones the "server status" card as a height-controlled
+//     container, rebuilds Assets/Prefabs/Vram.prefab as a two-line row wired to GpuVramItemUI, and wires
+//     SettingController's serialized references. Idempotent; runtime fills rows from gpu_info.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -29,6 +39,7 @@ namespace OpenMascotAI.EditorTools
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
         const string VramPrefabPath = "Assets/Prefabs/Vram.prefab";
+        /// <summary>카드·행 목록 컨테이너·안내 줄 오브젝트 이름. 테스트와 런타임이 이 이름으로 찾는다.</summary>
         public const string CardName = "GpuCard", ListName = "GpuList", NoteName = "AutoNote";
         const string HeaderText = "서버 그래픽카드";
         const string StatusCardHeader = "서버 상태 확인";
@@ -38,8 +49,13 @@ namespace OpenMascotAI.EditorTools
         /// 말줄임(Ellipsis) 모드가 "세로로 안 들어간다"고 보고 글 전체를 지웠다(visibleChars 0/24). Overflow 모드인 Usage만 보였다.</summary>
         static float LineH(TMP_FontAsset font, float fontSize)
             => Mathf.Ceil(fontSize * font.faceInfo.lineHeight / font.faceInfo.pointSize) + 2f;
+        /// <summary>행 프리팹 전체 높이 — 상하 패딩 + 본문 줄(FontBody) + 줄 간격 + 작은 줄(FontSmall).</summary>
         static float RowH(TMP_FontAsset font) => RowPadV * 2 + LineH(font, UiTheme.FontBody) + RowSpacing + LineH(font, UiTheme.FontSmall);
 
+        /// <summary>
+        /// MainScene을 열어 카드·목록·안내 줄을 만들고 Vram.prefab을 다시 구운 뒤 SettingController에 배선하고 SelfCheck 후 저장한다.
+        /// "서버 상태 확인" 카드(헤더 텍스트로 찾음)가 없으면 예외로 중단.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Server GPU Card")]
         public static void Bake()
         {
@@ -122,6 +138,10 @@ namespace OpenMascotAI.EditorTools
             if (!ok) throw new Exception("프리팹 저장 실패: " + VramPrefabPath);
         }
 
+        /// <summary>
+        /// 저장 전 자가 검증 — 카드 위치·높이 제어형, 목록/안내 존재, SettingController 배선, 프리팹 루트 LayoutElement·행 높이,
+        /// 각 줄 높이가 폰트 줄 높이 이상(말줄임이 글을 지우지 않게), GpuVramItemUI 배선, 배경 Image 없음, 옛 Vram 잔재 없음. 어긋나면 예외.
+        /// </summary>
         static void SelfCheck(Transform content, Transform statusCard, Transform card, SettingController sc, GameObject prefab)
         {
             if (card.GetSiblingIndex() != statusCard.GetSiblingIndex() + 1) throw new Exception("SelfCheck: GpuCard가 서버 상태 확인 카드 바로 아래가 아님");
@@ -154,6 +174,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 헬퍼 ──
+        /// <summary>"루트이름/자식/경로"를 활성 씬 루트부터 따라가 찾는다. 없으면 null.</summary>
         static Transform FindInScene(string path)
         {
             var slash = path.IndexOf('/');
@@ -162,6 +183,7 @@ namespace OpenMascotAI.EditorTools
                 if (root.name == rootName) return slash < 0 ? root.transform : root.transform.Find(path.Substring(slash + 1));
             return null;
         }
+        /// <summary>직계 자식 열거(지연 평가 — 순회 중 삭제하려면 ToList로 먼저 고정한다).</summary>
         static IEnumerable<Transform> Children(Transform t) { for (int i = 0; i < t.childCount; i++) yield return t.GetChild(i); }
         /// <summary>ContentArea/*/Viewport/Content/* 중 CardHeader 텍스트가 일치하는 첫 카드.</summary>
         static Transform FindCardByHeader(Transform contentArea, string header)
@@ -174,6 +196,7 @@ namespace OpenMascotAI.EditorTools
             }
             return null;
         }
+        /// <summary>가운데 앵커·피벗의 빈 RectTransform 오브젝트를 parent 아래(레이어 상속, parent가 없으면 UI 레이어 5)에 만든다.</summary>
         static RectTransform NewUi(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));
@@ -183,6 +206,7 @@ namespace OpenMascotAI.EditorTools
             go.layer = parent != null ? parent.gameObject.layer : 5;
             return rt;
         }
+        /// <summary>한 줄(NoWrap/Overflow)·클릭 무시 TextMeshProUGUI를 만든다. 말줄임이 필요하면 호출자가 overflowMode를 바꾼다.</summary>
         static TMP_Text NewText(string name, Transform parent, string text, TMP_FontAsset font, float size, Color color)
         {
             var t = NewUi(name, parent).gameObject.AddComponent<TextMeshProUGUI>();
@@ -190,8 +214,10 @@ namespace OpenMascotAI.EditorTools
             t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow;
             return t;
         }
+        /// <summary>부모 전체에 스트레치 앵커로 붙이고 오프셋을 지정한다.</summary>
         static void Stretch(RectTransform rt, Vector2 offsetMin, Vector2 offsetMax)
         { rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = offsetMin; rt.offsetMax = offsetMax; }
+        /// <summary>직렬화 필드 이름 → 참조 사전을 SerializedObject로 써 넣는다(private 필드도 가능). 필드가 없으면 예외.</summary>
         static void WireSerialized(Component target, Dictionary<string, Object> fields)
         {
             var so = new SerializedObject(target);

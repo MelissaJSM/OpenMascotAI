@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/SpeakLevelRowBaker.cs
+// MainScene 설정창 기타 탭에 '발화 적극성' 드롭다운 카드(SpeakLevelCard)를 굽고 DropdownManager.dropdowns[18]에 등록하는 베이커.
+// 메뉴 Tools/OpenMascotAI/Bake Speak Level Row 또는 -executeMethod ...SpeakLevelRowBaker.Bake. 멱등(기존 카드 제거·되밀기 후 재삽입).
+// 기타 탭 콘텐츠는 절대 배치라 여기의 TopOf/BottomOf/ShiftDown/RefitContent 좌표 유틸을 RealTalkLookupRowBaker도 빌려 쓴다.
+// EN: Scene baker for the Etc tab's "speak level" dropdown card: clones the RealtimePixel card, drops its
+//     scrollbar row, inserts it right below the source card (pushing later siblings down) and registers
+//     dropdowns[18]. Idempotent; also hosts the absolute-layout helpers shared with RealTalkLookupRowBaker.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Linq;
 using System.Text;
@@ -24,6 +33,7 @@ namespace OpenMascotAI.EditorTools
     public static class SpeakLevelRowBaker
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
+        /// <summary>구워지는 카드 오브젝트 이름 — RealTalkLookupRowBaker가 이 카드를 앵커로 쓴다.</summary>
         public const string CardName = "SpeakLevelCard";
         const string HeaderText = "발화 적극성";
         const string RowLabelText = "말 거는 정도";
@@ -36,6 +46,10 @@ namespace OpenMascotAI.EditorTools
         /// <summary>배치 판정 여유(px) — 부동소수 오차·수동 편집 미세 오차 흡수.</summary>
         const float Eps = 0.5f;
 
+        /// <summary>
+        /// MainScene을 열어 카드를 (재)삽입하고 옵션을 굽고 dropdowns[18]에 등록한 뒤 SelfCheck를 거쳐 저장한다.
+        /// 원본 dropdowns[11](RealtimePixel) 카드가 없으면 예외로 중단.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Speak Level Row")]
         public static void Bake()
         {
@@ -121,17 +135,21 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 배치 유틸 (콘텐츠 상단 기준 양수 px, 아래로 갈수록 커진다) ──────────────
+        /// <summary>자식 r의 아래 변 위치(콘텐츠 상단 기준 양수 px). Unity 앵커 y는 위가 양수라 부호를 뒤집는다.</summary>
         internal static float BottomOf(RectTransform r) => -(r.anchoredPosition.y - r.sizeDelta.y * r.pivot.y);
+        /// <summary>자식 r의 위 변 위치(콘텐츠 상단 기준 양수 px).</summary>
         internal static float TopOf(RectTransform r) => BottomOf(r) - r.sizeDelta.y;
         /// <summary>콘텐츠 직속 자식 중 카드(설정 항목 상자) — 섹션 라벨(*Title)과 구분.</summary>
         internal static bool IsCard(RectTransform r) => r.Find("CardHeader") != null;
 
+        /// <summary>r을 delta px만큼 아래로 옮긴다(음수면 위로). 프리팹 인스턴스면 오버라이드로 기록.</summary>
         internal static void ShiftDown(RectTransform r, float delta)
         {
             r.anchoredPosition = new Vector2(r.anchoredPosition.x, r.anchoredPosition.y - delta);
             TargetMonitorRowBaker.MarkChanged(r);
         }
 
+        /// <summary>r의 위 변이 콘텐츠 상단에서 top px 아래에 오도록 anchoredPosition을 놓는다(피벗 보정 포함).</summary>
         internal static void SetTop(RectTransform r, float x, float top)
             => r.anchoredPosition = new Vector2(x, -(top + r.sizeDelta.y * (1f - r.pivot.y)));
 
@@ -150,6 +168,7 @@ namespace OpenMascotAI.EditorTools
             }
         }
 
+        /// <summary>로그용 — 콘텐츠 자식을 위에서 아래 순으로 [top ~ bottom 이름 [헤더]] 형식으로 나열한다.</summary>
         internal static string DumpOrder(RectTransform content)
         {
             var sb = new StringBuilder();
@@ -164,6 +183,10 @@ namespace OpenMascotAI.EditorTools
             return sb.ToString();
         }
 
+        /// <summary>
+        /// 저장 전 자가 검증 — dropdowns 등록·원본 보존, 헤더/라벨 문구, 스크롤바 행 제거, 카드 높이, 영속 이벤트 부재,
+        /// 옵션 4개, 원본 바로 아래 배치·카드 겹침 없음·콘텐츠 높이. 어긋나면 예외.
+        /// </summary>
         static void SelfCheck(DropdownManager dm, RectTransform content, RectTransform srcCard,
             RectTransform card, TMP_Dropdown dd)
         {

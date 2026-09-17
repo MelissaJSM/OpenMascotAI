@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/Live2DSdk/UnityPackageReader.cs
+// .unitypackage(gzip으로 싼 tar)를 외부 라이브러리 없이 직접 풀어 guid별 {pathname, asset, asset.meta} 엔트리 목록으로 만드는 순수 파서.
+// CubismCoreInstaller가 스트림을 넘겨 부르고, 결과는 CubismCorePlan이 받는다. EditMode 테스트 대상.
+// EN: Minimal gzip+ustar reader for .unitypackage files: collects each guid's pathname, asset bytes and
+//     .meta text into UnityPackageEntry records sorted by pathname. Pure (stream in, list out).
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -9,9 +16,13 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
     /// <summary>unitypackage 안의 자산 하나. Asset이 null이면 폴더(패키지에 asset 파일이 없다).</summary>
     public sealed class UnityPackageEntry
     {
+        /// <summary>tar 안 폴더 이름이자 Unity 에셋 GUID(32자 hex).</summary>
         public string Guid;
+        /// <summary>프로젝트 상대 경로(pathname 파일의 첫 줄).</summary>
         public string Pathname;
+        /// <summary>에셋 본문 바이트. null이면 폴더 엔트리.</summary>
         public byte[] Asset;
+        /// <summary>asset.meta 내용(없으면 null).</summary>
         public string Meta;
     }
 
@@ -22,6 +33,10 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
     /// </summary>
     public static class UnityPackageReader
     {
+        /// <summary>
+        /// gzip 스트림을 끝까지 읽어 pathname이 있는 엔트리만 경로 순으로 돌려준다.
+        /// 스트림이 엔트리 중간에서 끊기면 InvalidDataException(GZip CRC 오류도 여기서 난다).
+        /// </summary>
         public static List<UnityPackageEntry> Read(Stream gzipStream)
         {
             var byGuid = new Dictionary<string, UnityPackageEntry>(StringComparer.Ordinal);
@@ -80,6 +95,7 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
                 && h[262] == 0 && h[263] == (byte)'0' && h[264] == (byte)'0';
         }
 
+        /// <summary>정확히 count바이트를 채운다. 첫 바이트부터 EOF면 false(정상 종료), 중간에 끊기면 InvalidDataException.</summary>
         // false = 스트림 끝(정상 종료), 예외 = 엔트리 중간에서 잘림(손상)
         static bool ReadExactly(Stream s, byte[] buf, int count)
         {
@@ -93,8 +109,10 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
             return true;
         }
 
+        /// <summary>512바이트 블록이 전부 0인지(tar 끝 표식).</summary>
         static bool IsZeroBlock(byte[] b) { for (int i = 0; i < b.Length; i++) if (b[i] != 0) return false; return true; }
 
+        /// <summary>헤더의 NUL 종료 ASCII 필드를 읽는다.</summary>
         static string ReadString(byte[] b, int off, int len)
         {
             int end = off;
@@ -102,6 +120,7 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
             return Encoding.ASCII.GetString(b, off, end - off);
         }
 
+        /// <summary>헤더의 8진 숫자 필드(크기 등)를 읽는다. 선행 공백·NUL은 건너뛰고 숫자 뒤 첫 공백·NUL에서 멈춘다.</summary>
         static long ReadOctal(byte[] b, int off, int len)
         {
             long v = 0; bool started = false;
@@ -116,6 +135,7 @@ namespace OpenMascotAI.EditorTools.Live2DSdk
             return v;
         }
 
+        /// <summary>pathname 파일의 첫 줄(UTF-8, 양끝 공백 제거). data가 null이면 null.</summary>
         static string FirstLine(byte[] data)
         {
             if (data == null) return null;

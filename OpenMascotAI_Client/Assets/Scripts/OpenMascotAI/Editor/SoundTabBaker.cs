@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/SoundTabBaker.cs
+// MainScene 설정창에 '사운드' 탭(Nav_사운드 + ContentArea/Sound = OutputCard 템플릿 3종 + 음성 탭에서 옮겨 온 MicCard)을 굽는 베이커.
+// 메뉴 Tools/OpenMascotAI/Bake Sound Tab 또는 -executeMethod ...SoundTabBaker.Bake. 멱등(기존 나브·페이지 삭제 후 재생성, 마이크 카드는 먼저 대피).
+// 선행 베이커 = JarvisTabBaker·VoiceTabBaker(템플릿 원본). 최종 탭 순서는 SettingTabOrderBaker.Apply, 행 조립·배선은 런타임 SoundTabController.
+// EN: Scene baker for the Sound settings tab. Clones nav/page shells, copies row/slider/dropdown templates
+//     into OutputCard, moves (not clones) the microphone card from the Voice tab to keep its serialized
+//     references, registers the tab and hands ordering to SettingTabOrderBaker. Idempotent.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Linq;
 using OpenMascotAI.AudioBridge;
@@ -32,16 +41,25 @@ namespace OpenMascotAI.EditorTools
     public static class SoundTabBaker
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
+        /// <summary>NavButtons 아래 나브 버튼 오브젝트 이름(SettingTabOrderBaker.Order와 일치해야 한다).</summary>
         public const string NavName = "Nav_사운드";
+        /// <summary>ContentArea 아래 페이지 오브젝트 이름.</summary>
         public const string PageName = "Sound";
+        /// <summary>스피커(출력 장치) 카드 이름 — 런타임 SoundTabController가 템플릿을 여기서 찾는다.</summary>
         public const string OutputCardName = "OutputCard";
+        /// <summary>음성 탭에서 옮겨 온 마이크 카드 이름.</summary>
         public const string MicCardName = "MicCard";
+        /// <summary>OutputCard 안 드롭다운 행 템플릿 이름(비활성).</summary>
         public const string DropdownTemplateName = "DropdownTemplate";
         const string OutputHeader = "스피커", MicHeader = "마이크", NavLabel = "사운드";
         const int TabIndex = 4;          // UISettingEnums.TabsEnum.Sound
         const int MicDropdownIndex = 9;  // UISettingEnums.DropDownEnum.MicDevice
         const float RowHeight = 50f;     // JarvisTabBaker.RowTemplate·VoiceTabBaker.SliderTemplate과 동일
 
+        /// <summary>
+        /// MainScene을 열어 사운드 탭(나브·페이지·템플릿·마이크 카드 이동·직렬화 등록)을 만들고
+        /// SettingTabOrderBaker.Apply → SelfCheck 뒤 저장한다. 음성 탭 SpeakerCard가 없으면 예외로 중단.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Sound Tab")]
         public static void Bake()
         {
@@ -144,6 +162,7 @@ namespace OpenMascotAI.EditorTools
                       + " {" + string.Join(", ", pageContent.Cast<Transform>().Select(c => c.name + "/[" + string.Join(", ", c.Cast<Transform>().Select(g => g.name)) + "]")) + "}");
         }
 
+        /// <summary>fromCard/name 템플릿을 toCard 아래에 같은 이름·비활성으로 복제한다. 원본이 없으면 예외.</summary>
         static void CopyTemplate(Transform fromCard, Transform toCard, string name)
         {
             var src = fromCard.Find(name) ?? throw new Exception($"{fromCard.name}/{name} 없음");
@@ -152,6 +171,10 @@ namespace OpenMascotAI.EditorTools
             go.SetActive(false);
         }
 
+        /// <summary>
+        /// 저장 전 자가 검증 — 탭 인덱스·나브 라벨/스킨, 페이지 비활성·ScrollRect 참조, 카드 구성 [OutputCard, MicCard],
+        /// 템플릿 3종의 비활성·행 높이, OutputCard 영속 이벤트 부재, 마이크 드롭다운·MicrophoneRecord 참조 보존, 음성 탭 SpeakerCard 보존. 어긋나면 예외.
+        /// </summary>
         static void SelfCheck(Transform navButtons, Transform contentArea, GameObject nav, GameObject page,
             Transform voicePage, DropdownManager dm, TMP_Dropdown micDd)
         {
@@ -201,6 +224,7 @@ namespace OpenMascotAI.EditorTools
             Must(voicePage.Find("Viewport/Content/" + VoiceTabBaker.CardName) != null, "음성 탭 SpeakerCard 훼손");
         }
 
+        /// <summary>"루트이름/자식/경로"를 씬 루트부터 따라가 찾는다. 없으면 null.</summary>
         static Transform FindInScene(Scene scene, string path)
         {
             int slash = path.IndexOf('/');
@@ -213,6 +237,7 @@ namespace OpenMascotAI.EditorTools
             return null;
         }
 
+        /// <summary>parent 직속 자식 name이 있으면 즉시 파괴한다(멱등 재실행용).</summary>
         static void DestroyIfExists(Transform parent, string name)
         {
             var t = parent.Find(name);

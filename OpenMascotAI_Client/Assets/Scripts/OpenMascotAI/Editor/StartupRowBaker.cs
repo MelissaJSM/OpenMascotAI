@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/StartupRowBaker.cs
+// MainScene 설정창 기타 탭에 '윈도우 시작' 토글 카드(StartupCard/IsLaunchOnStartup)를 굽고 ToggleManager.toggles[14]에 등록하는 베이커.
+// 메뉴 Tools/OpenMascotAI/Bake Startup Row 또는 -executeMethod ...StartupRowBaker.Bake. 멱등(기존 카드 제거·콘텐츠 높이 되감기 후 재생성).
+// 유틸은 TargetMonitorRowBaker와 같은 규약의 사본을 자체 보유한다. 런타임 배선은 SettingsBindingInstaller.
+// EN: Scene baker that clones the IsCaptureVisible toggle card, relabels it as the "launch on startup"
+//     toggle, places it at the bottom of the Etc tab content and registers ToggleManager.toggles[14].
+//     Idempotent; wiring is runtime-only.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using OpenMascotAI.GUI;
 using TMPro;
@@ -21,7 +30,9 @@ namespace OpenMascotAI.EditorTools
     public static class StartupRowBaker
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
+        /// <summary>구워지는 카드 오브젝트 이름(기타 탭 Content 아래).</summary>
         public const string CardName = "StartupCard";
+        /// <summary>카드 안 토글 행 오브젝트 이름 — 런타임 배선·테스트가 이 이름으로 찾는다.</summary>
         public const string ToggleName = "IsLaunchOnStartup";
         const string HeaderText = "윈도우 시작";
         const string RowLabelText = "시작 시 자동 실행";
@@ -30,6 +41,10 @@ namespace OpenMascotAI.EditorTools
         const float CardGap = 16f;
         const float BottomPad = 16f;
 
+        /// <summary>
+        /// MainScene을 열어 카드를 (재)생성해 콘텐츠 맨 아래에 놓고 toggles[14]에 등록한 뒤 SelfCheck를 거쳐 저장한다.
+        /// 원본 toggles[12](IsCaptureVisible) 카드가 기타 탭에 없으면 예외로 중단.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Startup Row")]
         public static void Bake()
         {
@@ -108,6 +123,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         // ── 유틸 (TargetMonitorRowBaker와 동일 규약) ────────────────────────────
+        /// <summary>t의 TMP 텍스트를 text로 바꾼다. TMP가 없으면 예외.</summary>
         static void SetText(Transform t, string text)
         {
             var tmp = t != null ? t.GetComponent<TMP_Text>() : null;
@@ -123,6 +139,7 @@ namespace OpenMascotAI.EditorTools
             foreach (var b in root.GetComponentsInChildren<Button>(true)) Clear(b, "m_OnClick");
         }
 
+        /// <summary>컴포넌트 c의 UnityEvent 필드(eventField)에 직렬화된 영속 콜 목록을 비운다.</summary>
         static void Clear(Component c, string eventField)
         {
             var so = new SerializedObject(c);
@@ -130,6 +147,7 @@ namespace OpenMascotAI.EditorTools
             if (calls != null && calls.arraySize > 0) { calls.arraySize = 0; so.ApplyModifiedPropertiesWithoutUndo(); }
         }
 
+        /// <summary>직렬화 배열/리스트 필드의 index 자리에 value를 쓴다(짧으면 늘린다). 필드가 없으면 예외.</summary>
         static void SetListElement(Component target, string listField, int index, Object value)
         {
             var so = new SerializedObject(target);
@@ -139,12 +157,14 @@ namespace OpenMascotAI.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        /// <summary>복제본이 프리팹 인스턴스 루트면 완전히 언팩한다(이름·문구 변경이 오버라이드로만 남지 않도록).</summary>
         static void UnpackIfInstance(GameObject go)
         {
             if (PrefabUtility.IsAnyPrefabInstanceRoot(go))
                 PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
         }
 
+        /// <summary>변경을 dirty로 표시하고, 프리팹 인스턴스 안이면 오버라이드로 기록한다.</summary>
         static void MarkChanged(Component c)
         {
             EditorUtility.SetDirty(c);
@@ -152,9 +172,14 @@ namespace OpenMascotAI.EditorTools
                 PrefabUtility.RecordPrefabInstancePropertyModifications(c);
         }
 
+        /// <summary>로그용 계층 경로("루트/자식/…").</summary>
         static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
 
         // ── 검증 ────────────────────────────────────────────────────────────────
+        /// <summary>
+        /// 저장 전 자가 검증 — toggles 길이·등록, 원본 토글/카드 보존, 문구, ToggleSwitchVisual 참조 재매핑,
+        /// 영속 onValueChanged 부재, 콘텐츠 높이가 새 카드를 담는지. 어긋나면 예외.
+        /// </summary>
         static void SelfCheck(ToggleManager tm, RectTransform content, RectTransform card,
             RectTransform row, Toggle toggle)
         {

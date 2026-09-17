@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Editor/WindowChromeResidueFix.cs
+// MainScene의 설정·로그·매핑 창에서 구 라이트 스킨 잔재(루트 흰 Image 알파, 흰 Outline)를 끄고,
+// 고스트 버튼의 Selected 색을 normal과 맞추는 일회성 정리 도구.
+// 메뉴 Tools/OpenMascotAI/Fix Window Chrome Residue 또는 -executeMethod ...WindowChromeResidueFix.Apply. 멱등(바꿀 게 없으면 저장하지 않는다).
+// EN: One-shot scene fix for leftover light-skin visuals under the window chrome (root Image alpha to 0,
+//     Outline disabled) plus ghost-button selected-color normalization. Idempotent; saves only when changed.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -17,6 +25,10 @@ namespace OpenMascotAI.EditorTools
         const string ScenePath = "Assets/Scenes/MainScene.unity";
         static readonly string[] Windows = { "SettingPanel", "LogPanel", "CharacterMappingPanel" };
 
+        /// <summary>
+        /// MainScene을 열어 Windows 목록의 창마다 루트 Image 알파 0·Outline 비활성을 적용하고 고스트 버튼 색을 맞춘 뒤,
+        /// 변경이 있을 때만 씬을 저장한다. TotalCanvas가 없으면 배치 모드에서는 종료 코드 1.
+        /// </summary>
         [MenuItem("Tools/OpenMascotAI/Fix Window Chrome Residue (white root/Outline)")]
         public static void Apply()
         {
@@ -72,6 +84,7 @@ namespace OpenMascotAI.EditorTools
             return n;
         }
 
+        /// <summary>로그용 계층 경로("루트/자식/…").</summary>
         static string Path(Transform t) { var s = t.name; while (t.parent != null) { t = t.parent; s = t.name + "/" + s; } return s; }
     }
 }
