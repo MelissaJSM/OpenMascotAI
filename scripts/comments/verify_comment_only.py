@@ -4,7 +4,7 @@
 # 주석 보강 작업이 코드를 한 글자도 바꾸지 않았는지 검증하는 게이트.
 # 기준 커밋(기본 main)과 작업 트리를 파일마다 비교한다 —
 #   .py : docstring을 벗긴 AST 덤프가 같아야 한다(주석은 AST에 없다).
-#   .cs/.js/.css : 주석을 벗기고 공백을 정규화한 토큰 열이 같아야 한다.
+#   .cs/.js/.css/.html : 주석을 벗기고 공백을 정규화한 토큰 열이 같아야 한다.
 # 새 파일·삭제 파일·.meta 변경도 위반으로 본다(주석 작업은 기존 파일만 만진다).
 # EN: Gate that proves a comment-only pass changed no code: compares the working tree against a base
 #     commit using docstring-stripped ASTs (Python) or comment-stripped token streams (C#/JS/CSS).
@@ -25,7 +25,7 @@ DEFAULT_PATHS = (
     "OpenMascotAI_Server/Ui/web",
     "OpenMascotAI_Client/Assets/Scripts/OpenMascotAI",
 )
-CODE_EXTS = (".py", ".cs", ".js", ".css")
+CODE_EXTS = (".py", ".cs", ".js", ".css", ".html")
 
 
 def _git(*args: str) -> str:
@@ -124,6 +124,9 @@ def signature(rel: str, src: str) -> str:
         return strip_comments_c_like(src, "js")
     if ext == ".css":
         return strip_comments_c_like(src, "css")
+    if ext == ".html":
+        # <!-- --> 주석만 지운다. 인라인 <script>는 이 저장소에 없다(모두 js/ 파일).
+        return re.sub(r"\s+", " ", re.sub(r"<!--.*?-->", " ", src, flags=re.S)).strip()
     raise ValueError(ext)
 
 
