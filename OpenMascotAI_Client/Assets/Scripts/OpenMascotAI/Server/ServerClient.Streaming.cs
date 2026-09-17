@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/ServerClient.Streaming.cs
+// ServerClient의 문장 단위 스트리밍 조각 — chat_segment(문장+TTS 파일명)·chat_end(종결·전문 감정) 수신, 세그먼트 오디오
+// prefetch(GET {httpAudioBase}{audio_filename}), StreamPlaybackLoop의 seq 순 재생, chat_cancel 송신(ResetStreamingState).
+// 턴 귀속·승격·stale 판정은 순수 ChatTurnLedger(_ledger)가 맡고 여기서는 MonoBehaviour 배선만 한다.
+// 채팅 턴과 선톡(source=observe|notification) 턴이 같은 경로를 탄다. 모든 메서드는 메인 스레드(Update 큐·코루틴).
+// EN: Sentence-streaming partial: receives chat_segment/chat_end, prefetches each segment's WAV, plays them in
+//     seq order in StreamPlaybackLoop and sends chat_cancel on reset. Turn accounting lives in ChatTurnLedger;
+//     everything here runs on the main thread.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -12,20 +22,24 @@ namespace OpenMascotAI.Server
     /// 스펙: docs/superpowers/specs/2026-08-31-chat-streaming-pipeline-design.md §6.</summary>
     public partial class ServerClient
     {
+        /// <summary>수신한 문장 세그먼트 1건의 로컬 상태 — 다운로드 결과(clip)와 재생 가능 여부(ready)를 들고 있다.</summary>
         private class StreamSegment
         {
+            /// <summary>턴 안 순번(0부터) — 재생 순서 키.</summary>
             public int seq;
+            /// <summary>자막에 붙일 문장.</summary>
             public string text;
+            /// <summary>서버 TTS 결과 파일명(빈 값 = 오디오 없음).</summary>
             public string audioFilename;
             public bool ttsEnabled;     // 서버 TTS 활성 여부 (꺼짐이면 audioFilename 없이도 폴백 대기하지 않는다)
             public AudioClip clip;      // 다운로드 성공 시에만 채워짐
             public bool ready;          // 재생 가능(다운로드 완료 — 실패 포함, 실패면 읽기 시간 폴백)
         }
 
-        private readonly Dictionary<int, StreamSegment> _streamSegments = new();
-        private readonly List<Coroutine> _streamDownloadCos = new();
-        private Coroutine _streamPlayCo;
-        private bool _streamEndReceived;
+        private readonly Dictionary<int, StreamSegment> _streamSegments = new();   // seq → 세그먼트 (현재 턴 것만; 턴 정리 때 클립 파괴)
+        private readonly List<Coroutine> _streamDownloadCos = new();                // 진행 중 prefetch 코루틴 — 턴 정리 때 전부 중단
+        private Coroutine _streamPlayCo;                                            // 현재 턴의 StreamPlaybackLoop (null = 재생 루프 없음)
+        private bool _streamEndReceived;                                            // 현재 턴의 chat_end 도착 여부
         private int _streamTotal = -1;                                  // chat_end.segments (-1 = 미수신)
         private const float SegmentWaitTimeoutSec = 30f;                // 다음 세그먼트 대기 안전 상한
 
@@ -37,6 +51,8 @@ namespace OpenMascotAI.Server
         // 채팅 대기 회계·턴 식별(스펙 2026-09-02 §5-1) — req_id 등록/해소, seg0 승격/stale 판정은 순수 로직(EditMode 테스트)에.
         private readonly ChatTurnLedger _ledger = new ChatTurnLedger();
 
+        /// <summary>chat_segment 수신 — _ledger.Judge로 Accept/Promote/Stale을 가른 뒤(Promote면 BeginStreamTurn) 세그먼트를 등록하고
+        /// 오디오가 있으면 prefetch를 시작한다. 재생 루프가 없으면 여기서 띄운다. 메인 스레드.</summary>
         private void OnChatSegment(ChatSegment seg)
         {
             if (IsIntroScene()) return;
@@ -71,6 +87,8 @@ namespace OpenMascotAI.Server
             _streamPlayCo ??= StartCoroutine(StreamPlaybackLoop());
         }
 
+        /// <summary>새 턴 승격 직후의 시작 처리 — 이전 재생(선톡 등)을 서버에 chat_cancel 없이 로컬만 정리하고, 말풍선을 비운 뒤
+        /// 첫 문장 감정으로 표정을 잡고 _hasActiveAnswer를 올린다.</summary>
         private void BeginStreamTurn(ChatSegment first)
         {
             // 이전 재생(관찰 선톡 등) 로컬 정리 — ForceStopResponse는 쓰지 않는다:
@@ -92,6 +110,8 @@ namespace OpenMascotAI.Server
             _emotialController.UpdateLive2DExpression(string.IsNullOrEmpty(first.emotion) ? "Neutral" : first.emotion);
         }
 
+        /// <summary>chat_end 수신 — 선톡 종결이면 관찰 잠금부터 풀고, 내 재생 턴이면 총 세그먼트 수·전문 감정을 반영해 재생 루프가 끝을 알게 한다.
+        /// 다른 턴의 종결(선점·취소·세그먼트 0건)은 해당 req_id의 대기 자격만 지우고 필요하면 말풍선을 닫는다. 메인 스레드.</summary>
         private void OnChatEnd(ChatEnd end)
         {
             if (IsIntroScene()) return;
@@ -132,6 +152,7 @@ namespace OpenMascotAI.Server
                 _emotialController.UpdateLive2DExpression(end.emotion);
         }
 
+        /// <summary>세그먼트 WAV prefetch(15초 타임아웃) — 성공하면 seg.clip, 실패해도 ready=true로 두어 재생 루프가 읽기 시간 폴백으로 넘어가게 한다.</summary>
         private IEnumerator DownloadSegmentAudio(StreamSegment seg)
         {
             var url = httpAudioBase + seg.audioFilename;
@@ -147,6 +168,9 @@ namespace OpenMascotAI.Server
             seg.ready = true;
         }
 
+        /// <summary>턴 재생 루프 — seq 순으로 다음 세그먼트가 ready될 때까지 기다렸다가 자막을 붙이고 오디오를 재생(없으면 읽기 시간 대기)한다.
+        /// chat_end로 총 개수를 알면 마지막 문장 뒤 여유(2초 또는 전문 읽기 시간)를 두고 턴을 닫는다. 세그먼트 대기가 30초(도구 실행 중엔 연장)를
+        /// 넘기면 턴을 강제 종료한다. 첫 세그먼트 승격 직후 시작되어 턴당 하나만 돈다.</summary>
         private IEnumerator StreamPlaybackLoop()
         {
             var myTurn = _ledger.CurrentTurnId;       // 이 루프가 재생하는 턴 (첫 세그먼트 승격 직후 시작된다)

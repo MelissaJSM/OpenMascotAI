@@ -1,3 +1,14 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/Downloads/FileDownloadService.cs
+// UI를 모르는 코루틴 파일 다운로드 코어 — Range 프로브로 리다이렉트를 1회 해석한 뒤 UnityWebRequest GET을 DownloadHandlerFile로
+// 받고(5xx는 백오프 재시도), SHA1(또는 호출부 위임)을 검증한다. 호스트가 StartCoroutine으로 돌리고 진행은 콜백, 결과는 Handle로.
+// 호출자: IntroFlowController(VAD 자동 다운로드)·AudioModelDownloader(수동)·UpdateChecker(릴리스 zip, SHA-256 사이드카는 호출부 검증).
+// 계약: Handle.Done은 정상·취소·예외·StopCoroutine 어느 경로로든 반드시 true가 된다. 메인 스레드 코루틴.
+// EN: UI-agnostic coroutine downloader: resolves one redirect via a Range probe, streams the GET to a file with
+//     backoff retries on 5xx, then verifies SHA1 (or leaves it to the caller). Progress via callbacks, result via
+//     Handle whose Done flag is guaranteed on every exit path. Used by the intro flow, the manual VAD downloader and
+//     the release updater.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using System.IO;
@@ -17,16 +28,22 @@ namespace OpenMascotAI.Server.Downloads
     /// 메인 씬 수동 다운로드(AudioModelDownloader)가 공유한다.</summary>
     public static class FileDownloadService
     {
+        /// <summary>onPhase로 알리는 단계 — 준비(리다이렉트 해석) → 다운로드 → 검증(SHA1).</summary>
         public enum Phase { Preparing, Downloading, Verifying }
 
         /// <summary>진행 중 요청 노출(취소용)과 최종 결과를 담는 핸들.
         /// Done은 정상/취소/오류 어느 경로로든 코루틴 종료 시 반드시 세팅된다.</summary>
         public sealed class Handle
         {
+            /// <summary>지금 진행 중인 GET(없으면 null). Cancel이 Abort하고, Dispose는 Download 코루틴만 한다.</summary>
             public UnityWebRequest ActiveRequest;
+            /// <summary>코루틴이 끝났는가 — 호스트가 이 값으로 busy 판정(AudioModelDownloader.IsDownloadBusy).</summary>
             public bool Done;
+            /// <summary>파일이 받아지고(검증까지) 성공했는가.</summary>
             public bool Success;
+            /// <summary>실패 사유(로그·"SHA1" 포함 여부 매칭용, 화면 문구 아님). 성공이면 null.</summary>
             public string Error;
+            /// <summary>Cancel이 불렸는가 — 코루틴이 다음 확인 지점에서 "취소됨"으로 끝낸다.</summary>
             public bool Cancelled { get; private set; }
 
             /// <summary>외부 취소 — Abort만 한다. Dispose는 소유자(Download 코루틴)의 몫.</summary>
@@ -161,6 +178,7 @@ namespace OpenMascotAI.Server.Downloads
             }
         }
 
+        /// <summary>핸들에 최종 결과를 쓰고 Done을 올린다 — Download의 모든 종료 경로가 이걸 거친다.</summary>
         static void Finish(Handle handle, bool success, string error)
         {
             handle.Success = success;
@@ -247,6 +265,7 @@ namespace OpenMascotAI.Server.Downloads
             }
         }
 
+        /// <summary>없으면 디렉터리를 만든다(빈 경로는 무시).</summary>
         public static void EnsureDirectory(string path)
         {
             if (!string.IsNullOrEmpty(path) && !Directory.Exists(path)) Directory.CreateDirectory(path);

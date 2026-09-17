@@ -1,4 +1,14 @@
-﻿using System;
+﻿// ──────────────────────────────────────────────────────────────────────────────
+// Server/ServerClient.Media.cs
+// ServerClient의 HTTP 미디어 조각 — POST /asr(발화 WAV 판정)·GET /asr/status(마이크 게이트)·POST /asr/speaker/enroll·
+// POST /asr/speaker/calibrate·DELETE /asr/speaker(화자 등록), 그리고 레거시(비스트리밍) 답변의 오디오 재생
+// (GET {httpAudioBase}{audio_filename} → AudioSource) 또는 텍스트 읽기 시간 대기. StreamingSampleMic·음성 탭·
+// OnObserveResult/OnChatResult가 부른다. 전부 코루틴이라 메인 스레드에서 시작하고 콜백도 메인 스레드에서 정확히 한 번.
+// EN: HTTP media partial: /asr, /asr/status and the /asr/speaker enroll/calibrate/delete endpoints, plus legacy
+//     (non-streaming) reply playback — download the WAV and play it, or wait a reading time when there is none.
+//     Coroutine-based; start on the main thread, callbacks fire once on the main thread.
+// ──────────────────────────────────────────────────────────────────────────────
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -20,6 +30,7 @@ namespace OpenMascotAI.Server
             StartCoroutine(CoRequestAsr(wavBytes, speakerThreshold, onDone));
         }
 
+        /// <summary>RequestAsr의 코루틴 본체 — multipart(file[, speaker_threshold])로 POST /asr, 20초 타임아웃. 응답 해석 실패도 null 콜백.</summary>
         private IEnumerator CoRequestAsr(byte[] wavBytes, float? speakerThreshold, Action<AsrResponse> onDone)
         {
             WWWForm form = new WWWForm();
@@ -49,6 +60,7 @@ namespace OpenMascotAI.Server
             StartCoroutine(CoRequestAsrStatus(onDone));
         }
 
+        /// <summary>RequestAsrStatus의 코루틴 본체 — GET /asr/status, 5초 타임아웃.</summary>
         private IEnumerator CoRequestAsrStatus(Action<AsrStatusResponse> onDone)
         {
             using UnityWebRequest www = UnityWebRequest.Get(asrStatusUrl);
@@ -75,6 +87,7 @@ namespace OpenMascotAI.Server
         public void RequestSpeakerEnroll(IList<byte[]> wavs, Action<SpeakerEnrollResponse> onDone)
             => StartCoroutine(CoRequestSpeakerEnroll(wavs, onDone));
 
+        /// <summary>RequestSpeakerEnroll의 코루틴 본체 — 샘플들을 "files" 필드로 POST /asr/speaker/enroll(30초). 빈 목록이면 요청 없이 null 콜백.</summary>
         private IEnumerator CoRequestSpeakerEnroll(IList<byte[]> wavs, Action<SpeakerEnrollResponse> onDone)
         {
             if (wavs == null || wavs.Count == 0)
@@ -116,6 +129,7 @@ namespace OpenMascotAI.Server
         public void RequestSpeakerCalibrate(byte[] wav, Action<SpeakerCalibrateResponse> onDone)
             => StartCoroutine(CoRequestSpeakerCalibrate(wav, onDone));
 
+        /// <summary>RequestSpeakerCalibrate의 코루틴 본체 — POST /asr/speaker/calibrate(20초).</summary>
         private IEnumerator CoRequestSpeakerCalibrate(byte[] wav, Action<SpeakerCalibrateResponse> onDone)
         {
             SpeakerCalibrateResponse res = null;
@@ -146,6 +160,7 @@ namespace OpenMascotAI.Server
         /// <summary>등록 삭제. 콜백 인자 = 성공 여부.</summary>
         public void RequestSpeakerDelete(Action<bool> onDone) => StartCoroutine(CoRequestSpeakerDelete(onDone));
 
+        /// <summary>RequestSpeakerDelete의 코루틴 본체 — DELETE /asr/speaker(10초), 응답 {"ok":…}의 ok를 콜백.</summary>
         private IEnumerator CoRequestSpeakerDelete(Action<bool> onDone)
         {
             bool ok = false;
@@ -231,6 +246,8 @@ namespace OpenMascotAI.Server
             _audioWaitCo = null;
         }
 
+        /// <summary>레거시 재생 경로 — WAV를 통째로 받아(15초 타임아웃) AudioSource로 재생하고 WaitForAudioEndRoutine에 마무리를 맡긴다.
+        /// 다운로드 실패·클립 없음이면 텍스트 읽기 시간 대기로 폴백. 이전 _legacyClip은 여기서 파괴한다(스트리밍 클립은 손대지 않음).</summary>
         private IEnumerator DownloadAndPlayAudio(string audioUrl, string textContent)
         {
             using var req = new UnityWebRequest(audioUrl, UnityWebRequest.kHttpVerbGET);
@@ -286,6 +303,8 @@ namespace OpenMascotAI.Server
             yield return _audioWaitCo;
         }
 
+        /// <summary>레거시 재생이 끝날 때까지(클립 길이+5초 상한) 기다린 뒤 2초 여유를 두고 말풍선을 닫고 표정·_hasActiveAnswer를 되돌린다.
+        /// 시작 당시 소유했던 클립만 파괴한다.</summary>
         private IEnumerator WaitForAudioEndRoutine(AudioSource audioSource)
         {
             // 이 루틴이 시작될 때 소유하던 레거시 클립을 붙잡아 둔다 — 대기 중 재생이 교체됐으면(_legacyClip이 바뀌었으면)

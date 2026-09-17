@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/ServerClient.Jarvis.cs
+// ServerClient의 자비스 모드 조각 — 수신 op tool_request(도구 실행 요청)·status(stage=tool_running 하트비트)를 받아
+// JarvisHost에 넘기고, 결과를 op tool_result로 돌려보낸다. 도구 capture_screen용 POST /upload/image도 여기(UploadImage).
+// Protocol 조각의 HandleIncoming이 _main 큐로 OnToolRequest/OnToolRunning을 부른다 — 메인 스레드.
+// 도구가 도는 동안 스트리밍 세그먼트 대기·대기 회계 TTL을 연장하는 것도 이 조각의 몫.
+// EN: Jarvis partial: receives tool_request / status(tool_running), hands tool calls to JarvisHost and sends
+//     tool_result back; also uploads capture_screen JPEGs to /upload/image. Handlers run on the main thread and
+//     extend the streaming wait / pending TTL while tools execute.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using OpenMascotAI.Diagnostics;
@@ -18,6 +28,8 @@ namespace OpenMascotAI.Server
         /// <summary>웹소켓이 열려 있는가 — mascot_status가 서버 연결 상태를 알릴 때 쓴다(IsOpen은 private).</summary>
         public bool IsConnected => IsOpen;
 
+        /// <summary>tool_request 수신 — 대기 연장 뒤 JarvisHost.HandleToolRequest에 넘긴다(결과는 SendToolResult 콜백). 호스트가 없으면
+        /// client_not_ready 실패를 즉시 돌려보내 서버 턴이 매달리지 않게 한다. say가 있으면 말풍선에 먼저 띄운다. 메인 스레드.</summary>
         private void OnToolRequest(ToolRequestMsg req)
         {
             if (req == null || string.IsNullOrEmpty(req.call_id)) return;
@@ -34,6 +46,7 @@ namespace OpenMascotAI.Server
             host.HandleToolRequest(req, SendToolResult);
         }
 
+        /// <summary>status(stage=tool_running) 하트비트 — 서버가 도구를 실행 중이라는 신호. 대기 연장 + 자막이 없을 때만 "…작업 중" 임시 표시. 메인 스레드.</summary>
         private void OnToolRunning()
         {
             _streamWaitEpoch = Time.realtimeSinceStartup;   // 도구 실행 중 — 세그먼트 대기 연장 (게이트 스펙 §4)
@@ -58,6 +71,7 @@ namespace OpenMascotAI.Server
             StartCoroutine(UploadImageRoutine(jpeg, done));
         }
 
+        /// <summary>UploadImage의 코루틴 본체 — POST /upload/image 뒤 image_id(실패면 null)를 finally에서 정확히 한 번 콜백한다.</summary>
         private IEnumerator UploadImageRoutine(byte[] jpeg, Action<string> done)
         {
             string imageId = null;
@@ -89,6 +103,7 @@ namespace OpenMascotAI.Server
             }
         }
 
+        /// <summary>업로드 콜백을 한 번 부른다 — why가 있으면 생략 사유를 로그로 남기고, 콜백이 던져도 삼킨다(Media 조각의 제네릭 Finish와 같은 역할).</summary>
         private static void Finish(Action<string> done, string imageId, string why)
         {
             if (why != null) DebugLog.Verbose("[JARVIS] 화면 업로드 생략: " + why);
@@ -96,6 +111,7 @@ namespace OpenMascotAI.Server
             catch (Exception e) { DebugLog.Verbose("[JARVIS] 업로드 콜백 실패: " + e.Message); }
         }
 
+        /// <summary>도구 실행 결과를 op tool_result로 서버에 돌려보낸다 — JarvisHost가 완료 콜백으로 부른다(어느 스레드든 SendJson이 큐잉).</summary>
         private void SendToolResult(ToolResultPayload result)
         {
             if (result == null) return;

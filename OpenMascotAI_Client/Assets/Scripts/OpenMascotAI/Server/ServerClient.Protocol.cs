@@ -1,3 +1,15 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/ServerClient.Protocol.cs
+// ServerClient의 수신 op 분기 조각 — ReceiveLoop가 프레임마다 HandleIncoming을 부른다. 다루는 op:
+//   server_ping(→client_pong 즉답) · observe_result/notification_result · chat_result(레거시 단일 프레임) ·
+//   chat_segment/chat_end(Streaming 조각으로) · log_query_result/log_delete_result/log_delete_all_result(LogRpc 조각으로) ·
+//   log_added · tool_request/status(Jarvis 조각으로) · monitoring · error.
+// 스레드: HandleIncoming은 수신 루프에서 돈다 — WsOpParser로 op만 보고 JsonUtility로 파싱한 뒤 _main 큐에 넣는다.
+// OnObserveResult·OnChatResult·OnMonitoring 등 핸들러는 메인 스레드(Update)에서 실행된다.
+// EN: Incoming-op dispatch partial. HandleIncoming runs on the receive loop, parses the frame and enqueues the
+//     handler onto the main-thread queue; the On* handlers below run in Update. Streaming/log/Jarvis ops are routed
+//     to their sibling partials.
+// ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.Server.Protocol;
@@ -10,6 +22,8 @@ namespace OpenMascotAI.Server
     {
         #region Incoming Handling (프로토콜 처리)
 
+        /// <summary>수신 프레임 1건의 op 분기. 수신 루프에서 호출되므로 여기서는 파싱과 _main 큐 적재만 하고 상태를 만지지 않는다
+        /// (예외: server_ping 시각 기록·client_pong 송신은 스레드 안전한 경로라 즉시 처리). 모르는 op는 조용히 버린다.</summary>
         private void HandleIncoming(string json)
         {
             var op = WsOpParser.QuickOp(json);
@@ -112,6 +126,8 @@ namespace OpenMascotAI.Server
             _isObservingBusy = false;
         }
 
+        /// <summary>observe_result/notification_result(비스트리밍 선톡) 처리 — 관찰 잠금을 풀고, should_speak이면 채팅 대기·발화 중이 아닐 때만
+        /// 표정·말풍선·오디오(HandleResponseCompletion)를 시작한다. 리얼톡을 끈 뒤 도착한 관찰 발화는 버린다. 메인 스레드.</summary>
         private void OnObserveResult(ObserveResult res, string source)
         {
             // 서버 응답 도달 시 타임아웃 코루틴 해제 및 락 동기화
@@ -150,6 +166,7 @@ namespace OpenMascotAI.Server
             }
         }
 
+        /// <summary>chat_result(레거시 단일 프레임 답변, 서버 STREAM_CHAT=False) 처리 — 가장 오래된 대기 1건을 소모하고 전문을 한 번에 표시·재생한다. 메인 스레드.</summary>
         private void OnChatResult(ChatResult res)
         {
             if (IsIntroScene()) return;
@@ -165,6 +182,7 @@ namespace OpenMascotAI.Server
             HandleResponseCompletion(res.llm_response, res.audio_filename);
         }
 
+        /// <summary>monitoring 응답 처리 — 상태 줄을 "정상"으로 다시 칠하고 GPU 카드(SaveController)를 갱신한다. SendMonitoringToServer 폴링의 짝. 메인 스레드.</summary>
         private void OnMonitoring(MonitoringPacket res) {
             if (IsIntroScene()) return;
             SetLive2DIdle();

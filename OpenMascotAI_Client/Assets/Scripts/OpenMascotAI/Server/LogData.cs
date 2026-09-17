@@ -1,3 +1,9 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/LogData.cs
+// 대화 로그 1행 DTO — 서버 SQLite 로그 테이블과 1:1(log_query_result.logs[]·log_added.log). LogRpcClient/ServerClient.LogRpc가
+// 받아 로그창(LogController)이 그린다. user가 "System:BackgroundEvent"면 선톡 턴(ChatLogFilter).
+// EN: One conversation-log row as sent by the server (log_query_result.logs / log_added.log); rendered by the log window.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 // ReSharper disable InconsistentNaming
 

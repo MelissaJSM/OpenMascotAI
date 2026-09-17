@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/Protocol/ChatTurnLedger.cs
+// 채팅 대기 회계·턴 식별의 순수 로직 — chat 송신마다 req_id를 발급(Register)하고, chat_segment(Judge)·chat_end/error(Resolve)가
+// 에코한 req_id로 승격/종결을 귀속시킨다. 선톡(source=observe|notification) 승격 조건과 리얼톡 OFF 뒤 늦은 발화 폐기도 여기.
+// ServerClient.Streaming/Protocol 조각이 메인 스레드에서 부른다(스레드 안전 아님). Server.Protocol asmdef — EditMode 테스트 대상.
+// EN: Pure turn ledger: issues a req_id per outgoing chat, promotes/accepts/rejects incoming segments by turn_id and
+//     req_id, resolves pending entries on chat_end/error, and expires them by TTL. Driven by ServerClient on the
+//     main thread; not thread-safe. Unit-tested in EditMode.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 
@@ -24,10 +33,11 @@ namespace OpenMascotAI.Server.Protocol
     {
         // 서버가 종결 프레임을 못 보낸 chat의 만료. 자비스 도구 턴은 첫 세그먼트까지 수 분이 걸릴 수 있으므로
         // 도구 활동 신호(tool_request·tool_running 하트비트 10초)마다 Touch로 갱신한다 — TTL은 '신호 없는 침묵'의 상한.
+        /// <summary>종결 프레임 없는 chat이 대기 자격을 유지하는 최대 시간(초). Touch로 연장된다.</summary>
         public const float PendingTtlSec = 300f;
 
-        readonly List<(string id, float at)> _pending = new List<(string, float)>();
-        readonly Func<string> _newId;
+        readonly List<(string id, float at)> _pending = new List<(string, float)>();   // 종결 미수신 chat: (req_id, 마지막 활동 시각) — 오래된 순
+        readonly Func<string> _newId;                                                   // req_id 생성기(테스트 주입)
 
         /// <summary>idFactory는 테스트용 주입 지점 — 기본은 GUID(N 형식).</summary>
         public ChatTurnLedger(Func<string> idFactory = null)

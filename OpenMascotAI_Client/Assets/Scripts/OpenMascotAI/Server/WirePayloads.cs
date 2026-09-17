@@ -1,4 +1,13 @@
-﻿using System;
+﻿// ──────────────────────────────────────────────────────────────────────────────
+// Server/WirePayloads.cs
+// 클라↔서버 와이어 DTO 모음(JsonUtility 직렬화). HTTP 응답(/health·/upload/image·/asr·/asr/status·/asr/speaker/*·monitoring GPU),
+// WS 수신 프레임(observe_result·chat_result·chat_segment·chat_end·monitoring·log_*_result·log_added), WS 송신 페이로드
+// (Packet<T> 봉투 + chat·chat_cancel·observe·notification·client_pong·log_query/log_delete/log_delete_all).
+// 필드명은 서버 JSON 키와 1:1이라 바꾸면 양쪽을 같이 고쳐야 한다. 소비자는 ServerClient 조각들과 로그창.
+// EN: Wire DTOs shared with the server (JsonUtility): HTTP responses, incoming WS frames and outgoing WS payloads
+//     wrapped in Packet<T>. Field names mirror the server's JSON keys; change both sides together.
+// ──────────────────────────────────────────────────────────────────────────────
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 // ReSharper disable InconsistentNaming
@@ -36,7 +45,7 @@ namespace OpenMascotAI.Server
     }
 
     /// <summary>
-    /// 이미지 업로드 결과 응답을 담는 클래스입니다.
+    /// 이미지 업로드 결과 응답을 담는 클래스입니다. (POST /upload/image — ok면 image_id를 chat/observe/notification에 실어 보낸다)
     /// </summary>
     [Serializable] public class UploadImageResponse { public bool ok; public string image_id; }
 
@@ -139,9 +148,11 @@ namespace OpenMascotAI.Server
     }
 
     // [DTO Definition]
+    /// <summary>op observe(클라→서버) 페이로드 — 업로드한 화면 캡처와 활성 창 메타, 발화 적극성·검색 허용을 함께 보낸다(ProcessObserveRoutine).</summary>
     [Serializable]
     public class ObservePayload
     {
+        /// <summary>/upload/image가 돌려준 캡처 id.</summary>
         public string image_id;
         public string process;   // 활성 창 프로세스명 (스펙 2026-09-02 §4-2, 비면 서버가 '메타 없음')
         public string title;     // 활성 창 제목 (클라에서 200자 절단)
@@ -150,22 +161,31 @@ namespace OpenMascotAI.Server
     }
         
     // 알림 전송용 페이로드
+    /// <summary>op notification(클라→서버) 페이로드 — 알림을 띄운 앱 이름·본문·(있으면) 업로드한 캡처 id(NotificationRoutine).</summary>
     [Serializable]
     public class NotificationPayload
     {
         public string app_name; public string content; public string image_id;
     }
 
-    [Serializable] public class ObserveResult 
-    { 
-        public string op; 
-        public bool should_speak; 
-        public string llm_response; 
+    /// <summary>observe_result/notification_result(서버→클라, 비스트리밍 선톡) — should_speak이 false면 나머지는 reason만 의미 있다.</summary>
+    [Serializable] public class ObserveResult
+    {
+        /// <summary>프레임 op 에코.</summary>
+        public string op;
+        /// <summary>캐릭터가 말을 걸지 여부(서버 게이트 판정).</summary>
+        public bool should_speak;
+        /// <summary>발화 문장(should_speak일 때).</summary>
+        public string llm_response;
+        /// <summary>판정 사유 — 디버그 로그용.</summary>
         public string reason;
-        public string emotion;        
-        public string audio_filename; 
+        /// <summary>발화 감정(빈 값이면 Neutral).</summary>
+        public string emotion;
+        /// <summary>TTS 결과 파일명(없으면 읽기 시간 폴백).</summary>
+        public string audio_filename;
     }
-        
+
+    /// <summary>chat_result(서버→클라, 레거시 단일 프레임 답변 — 서버 STREAM_CHAT=False일 때만). 필드는 ObserveResult와 같은 뜻.</summary>
     [Serializable] public class ChatResult { public string op; public string llm_response; public string emotion; public string audio_filename; }
 
     /// <summary>스트리밍 채팅 문장 세그먼트(서버→클라, flat) — 스펙 2026-08-31 §4. req_id = 클라가 보낸 chat의 식별자 에코(2026-09-02 §3).
@@ -293,8 +313,11 @@ namespace OpenMascotAI.Server
     [Serializable]
     public class HealthResponse
     {
+        /// <summary>서버 상태 문자열(현재 클라는 읽지 않는다).</summary>
         public string status;
+        /// <summary>로드된 LLM 이름 — gemma-3 1b/270m 판정(멀티모달 버튼 잠금)에 쓴다.</summary>
         public string model_name;
+        /// <summary>서버 캐릭터 이름 — 호출명(voice.callName)으로 저장된다.</summary>
         public string character_name;
 
         [Tooltip("서버 버전(X.Y.Z) — 구버전 서버는 키가 없어 null (JsonUtility). 클라이언트 버전 호환 안내 근거")]

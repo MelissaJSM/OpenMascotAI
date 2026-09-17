@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/Protocol/ChatLogFilter.cs
+// 로그창 "대화만 보기" 필터의 순수 판정 — LogData.user가 서버 센티널 "System:BackgroundEvent"(선톡 턴)인지로 가른다.
+// LogController(Rows/Live)가 행을 그릴 때 ShouldShow를 부른다. 순수 C#(Server.Protocol asmdef, EditMode 테스트 대상).
+// EN: Pure predicate for the log window's "conversation only" filter: a row is a background (proactive) turn when
+//     its user field equals the server sentinel. Used by LogController when rendering rows.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 
 namespace OpenMascotAI.Server.Protocol

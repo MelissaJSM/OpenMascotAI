@@ -1,3 +1,15 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/ServerClient.Transport.cs
+// ServerClient의 통신 조각 — ws://…/ws 연결(ConnectLoop → ConnectOnce, 지수 백오프 재접속), 수신(ReceiveLoop →
+// HandleIncoming), server_ping 감시(WatchdogLoop), 종료(Close, owner 가드), GET /health 폴링(CheckHealthAndLog),
+// JSON 송신 큐·단일 펌프(SendJson → SendPump). Start가 ConnectLoop를 띄우고, 설정 변경은 ApplyServerSettingsAndReconnect.
+// 스레드: ConnectLoop·ReceiveLoop·WatchdogLoop·SendPump는 async Task — await 재개 지점을 메인 스레드로 가정하지 않고,
+// UI·코루틴·대기 회계는 전부 _main 큐를 거친다. 각 루프는 시작 시점의 소켓(ws)·토큰(cts)을 붙잡아 재접속 뒤 옛 루프가
+// 새 연결을 건드리지 않는다.
+// EN: Transport partial of ServerClient: connect loop with exponential backoff, receive loop feeding HandleIncoming,
+//     server_ping watchdog, owner-guarded Close, /health polling and a queued single-pump JSON sender.
+//     Loops are async Tasks that never assume the main thread; everything UI-facing goes through the _main queue.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using System.Net.WebSockets;
@@ -23,6 +35,7 @@ namespace OpenMascotAI.Server
         // 접속 성공마다 새로 시작되는 헬스체크 코루틴 핸들 — 재접속(서버 깜빡임 등)마다 중복 시작되지 않게 이전 것을 멈춘다(누수 #4).
         private Coroutine _healthCheckCo;
 
+        /// <summary>현재 소켓·토큰을 버리고 송신 큐를 비운다 — 연결 시작 전(ConnectOnce)·끊김 후(Close·연결 실패) 공통. 옛 루프는 취소된 토큰으로 스스로 끝난다.</summary>
         private void ResetTransport()
         {
             while (_sendQueue.TryDequeue(out _)) { }   // 끊긴 소켓용 프레임 폐기
@@ -35,6 +48,8 @@ namespace OpenMascotAI.Server
             _lastServerPingAt = -999f;
         }
 
+        /// <summary>접속 성공마다 시작되는 GET /health 폴링 코루틴 — 성공할 때까지 1초 간격으로 돈다. 성공하면 캐릭터 호출명 저장,
+        /// 서버 버전 호환 판정·상태 줄 꼬리, 로그창 재조회, 모델 크기에 따른 리얼톡/사고 버튼 활성화를 하고 끝난다(1회성).</summary>
         private IEnumerator CheckHealthAndLog()
         {
             // 실패 로그 스로틀: 1초 간격 재시도라 매번 기록하면 디버그 버퍼를 도배한다 —
@@ -160,6 +175,8 @@ namespace OpenMascotAI.Server
             }
         }
 
+        /// <summary>앱 수명 동안 도는 연결 유지 루프 — 끊겨 있으면 ConnectOnce로 붙고, 성공 시 수신·감시 루프와 헬스체크를 띄운다.
+        /// 실패하면 백오프(초기값→2배→상한) 뒤 재시도하며 그동안 마이크·리얼톡·사고 버튼을 내린다. autoReconnect=false면 첫 실패에서 끝.</summary>
         private async Task ConnectLoop()
         {
             float backoff = reconnectInitialDelay;
@@ -213,6 +230,7 @@ namespace OpenMascotAI.Server
             }
         }
 
+        /// <summary>새 ClientWebSocket으로 wsUrl에 1회 접속(connectTimeout 상한). 실패는 예외로 호출자(ConnectLoop)에 넘긴다. 성공하면 상태 줄을 "정상"으로.</summary>
         private async Task ConnectOnce()
         {
             ResetTransport();
@@ -232,6 +250,8 @@ namespace OpenMascotAI.Server
         // 수신·감시 루프는 시작 시점의 소켓을 붙잡고 그 소켓에 대해서만 돈다. 예전에는 루프 조건이 필드(_ws)를 읽어
         // 재접속 뒤 옛 루프가 새 소켓을 따라가거나(감시 루프 중복), 옛 소켓의 늦은 수신 예외가 이미 붙은 새 연결을
         // Close로 끊을 수 있었다(2026-09-14 조사 — SendPump의 ReferenceEquals 가드와 같은 이유).
+        /// <summary>수신 루프 — 텍스트 프레임을 UTF-8로 풀어 HandleIncoming(op 분기)에 넘긴다. 서버 Close 프레임·예외·Open 이탈 모두
+        /// owner 가드 Close로 끊김 처리한다. 메인 스레드를 가정하지 않으므로 HandleIncoming 안에서는 파싱·큐 적재만 한다.</summary>
         private async Task ReceiveLoop()
         {
             var ws = _ws;
@@ -278,6 +298,7 @@ namespace OpenMascotAI.Server
             finally { ms?.Dispose(); }
         }
 
+        /// <summary>server_ping 감시 — 마지막 핑이 heartbeatGrace(초)보다 오래되면 죽은 연결로 보고 끊는다(250ms 주기). 첫 핑 전에는 판정하지 않는다.</summary>
         private async Task WatchdogLoop()
         {
             var ws = _ws;
@@ -296,8 +317,12 @@ namespace OpenMascotAI.Server
             }
         }
 
+        /// <summary>현재 소켓이 Open 상태인가 — 송신·관찰·알림의 선행 조건. 외부에는 IsConnected로 노출.</summary>
         private bool IsOpen => _ws is { State: WebSocketState.Open };
 
+        /// <summary>연결 종료 — hard=false면 2초 안에 정상 Close 핸드셰이크, 아니면 Abort. 끊김 뒤에는 로그 RPC 대기 실패 처리,
+        /// 헬스체크 정지, 대기 회계·업로드·자비스 확인 패널 정리, GPU 카드 비움, 상태 줄 "연결 끊김"을 메인 스레드에서 수행한다.
+        /// _closing으로 재진입을 막는다.</summary>
         /// <param name="owner">닫기를 요청한 루프의 소켓. 지정했는데 현재 소켓(_ws)이 아니면 이미 재접속이 진행된 뒤의
         /// 늦은 요청이라 아무것도 하지 않는다 — 새 연결·새 대기 회계·상태 줄을 건드리지 않는다. null이면 현재 연결을 닫는다.</param>
         private async Task Close(string reason, bool hard = false, ClientWebSocket owner = null)
@@ -367,6 +392,8 @@ namespace OpenMascotAI.Server
             }
         }
 
+        /// <summary>패킷을 JSON으로 직렬화해 송신 큐에 넣고 펌프가 안 돌고 있으면 띄운다 — 모든 클라→서버 op의 단일 출구. 미연결이면 버린다.
+        /// 어느 스레드에서든 부를 수 있다(큐 + Interlocked).</summary>
         private void SendJson<T>(Packet<T> pkt)
         {
             if (!IsOpen) { DebugLog.Verbose("WS not connected"); return; }

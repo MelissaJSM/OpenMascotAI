@@ -1,3 +1,18 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/ServerClient.cs
+// 클라이언트↔서버 통신 허브(MonoBehaviour)의 본체 조각 — 인스펙터 엔드포인트 필드·매니저 참조·상태 플래그,
+// chat 송신(SendMessageToServer → 캡처 첨부면 /upload/image 업로드 → SendChatPacket), 사용자 중단(ForceStopResponse),
+// 상태 줄 갱신. GameManager가 들고 있고 PanelManager(입력창)·ActionManager·설정창·JarvisHost가 부른다.
+// 다른 조각: Transport(ws 연결·수신·송신 펌프·/health) · Protocol(수신 op 분기) · Streaming(chat_segment/chat_end) ·
+// LogRpc(log_query/log_delete/log_delete_all) · Media(/asr·/asr/speaker·오디오 재생) · Observe(observe/notification) ·
+// Jarvis(tool_request/tool_result).
+// 스레드: WS 프레임은 ReceiveLoop(async 루프 — await 재개 지점을 메인 스레드로 가정하지 않는다)에서 HandleIncoming으로
+// op만 가르고, 상태를 바꾸는 처리는 전부 _main 큐에 넣어 Update(메인 스레드)에서 실행한다. 공개 메서드는 메인 스레드 전용.
+// EN: Core partial of the client's server hub: endpoint fields, manager refs, chat send (with capture upload),
+//     ForceStopResponse and status-line updates. Other partials own transport, op dispatch, streaming, log RPC,
+//     media, observe/notification and Jarvis tool round-trips. WS frames are received on an async loop and
+//     marshalled to the main thread through the _main queue drained in Update; public APIs are main-thread only.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using System.Collections.Concurrent;
@@ -40,58 +55,79 @@ namespace OpenMascotAI.Server
     {
         #region Inspector Fields (인스펙터 설정)
 
+        // 아래 Endpoints 그룹은 인스펙터 값이 아니라 BuildUrlsFromSettings가 ServerUrls.Build 결과로 매번 덮어쓴다(인스펙터는 확인용).
+        /// <summary>WebSocket 주소(ws://ip:port/ws?client_id=…). ConnectOnce가 쓴다.</summary>
         [Header("Endpoints (자동 설정됨)")]
         [Tooltip("웹소켓 연결 URL")]
         [SerializeField] private string wsUrl;
+        /// <summary>TTS 결과 WAV를 받는 기본 URL(포트+1의 /audio/). 뒤에 audio_filename을 이어 붙인다.</summary>
         [Tooltip("오디오 파일 다운로드 기본 URL")]
         [SerializeField] private string httpAudioBase;
+        /// <summary>POST /restart — SendRestartingToServer가 쓴다.</summary>
         [Tooltip("서버 재시작 요청 URL")]
         [SerializeField] private string httpRestartUrl;
+        /// <summary>GET /health — 접속 직후 CheckHealthAndLog가 모델·캐릭터·버전을 읽는다.</summary>
         [Tooltip("서버 상태 확인(Health Check) URL")]
         [SerializeField] private string healthUrl;
+        /// <summary>POST /upload/image — 채팅 첨부·관찰 캡처·알림 이미지·자비스 capture_screen이 공용으로 쓴다.</summary>
         [Tooltip("이미지 업로드 URL")]
         [SerializeField] private string uploadImageUrl;
+        /// <summary>POST /asr — 발화 WAV 판정(Media 조각).</summary>
         [Tooltip("발화 오디오 ASR 업로드 URL")]
         [SerializeField] private string asrUrl;
+        /// <summary>GET /asr/status — 마이크 시작 게이트·음성 탭 카드(Media 조각).</summary>
         [Tooltip("ASR 설정/준비 상태 조회 URL")]
         [SerializeField] private string asrStatusUrl;
+        /// <summary>POST /asr/speaker/enroll(Media 조각).</summary>
         [Tooltip("화자 등록(샘플 5개 업로드) URL")]
         [SerializeField] private string speakerEnrollUrl;
+        /// <summary>POST /asr/speaker/calibrate(Media 조각).</summary>
         [Tooltip("화자 보정(샘플 1개 업로드) URL")]
         [SerializeField] private string speakerCalibrateUrl;
+        /// <summary>DELETE /asr/speaker(Media 조각).</summary>
         [Tooltip("화자 등록 삭제 URL")]
         [SerializeField] private string speakerDeleteUrl;
 
+        /// <summary>ConnectAsync 상한(초) — 넘기면 ConnectLoop가 백오프 뒤 재시도한다.</summary>
         [Header("WebSocket Configuration")]
         [Tooltip("연결 타임아웃 (초)")]
         [SerializeField] private int connectTimeout = 120;
+        /// <summary>server_ping이 이 시간(초) 이상 끊기면 WatchdogLoop가 연결을 끊고 재접속을 유도한다.</summary>
         [Tooltip("하트비트(Ping) 응답 대기 시간 (초)")]
         [SerializeField] private float heartbeatGrace = 60f;
+        /// <summary>false면 첫 연결 실패에서 ConnectLoop가 멈춘다(재시도 없음).</summary>
         [Tooltip("자동 재연결 활성화 여부")]
         [SerializeField] private bool autoReconnect = true;
+        /// <summary>재연결 백오프 시작값(초) — 실패마다 2배, 성공하면 이 값으로 복귀.</summary>
         [Tooltip("재연결 시도 초기 지연 시간 (초)")]
         [SerializeField] private float reconnectInitialDelay = 1f;
+        /// <summary>재연결 백오프 상한(초).</summary>
         [Tooltip("재연결 시도 최대 지연 시간 (초)")]
         [SerializeField] private float reconnectMaxDelay = 20f;
 
+        /// <summary>이미지 업로드류 UnityWebRequest의 timeout(초). 오디오 다운로드·헬스체크는 각자 짧은 값을 쓴다.</summary>
         [Header("HTTP Configuration")]
         [Tooltip("HTTP 요청 타임아웃 (초)")]
         [SerializeField] private int requestTimeout = 600;
 
+        /// <summary>연결 상태등 이미지(씬 배선 보존용 — 실제 색칠은 StatusLights가 IsConnected로 한다).</summary>
         [Header("UI References")]
         [Tooltip("웹소켓 연결 상태를 표시할 이미지")]
         [SerializeField] private Image wsDetect;
 
         // 구 wsLoading은 5차 T10에서 제거 — 소비자 0건("연결 중" 상태 표시가 없어졌다).
         // 형제 wsDetect/wsConnect/wsError는 실사용 중이라 유지.
+        /// <summary>연결 성공 스프라이트(씬 배선 보존).</summary>
         [Tooltip("연결 성공 상태 스프라이트")]
         [SerializeField] private Sprite wsConnect;
+        /// <summary>연결 실패 스프라이트(씬 배선 보존).</summary>
         [Tooltip("연결 실패/에러 상태 스프라이트")]
         [SerializeField] private Sprite wsError;
 
+        /// <summary>화면 캡처 감시자 — OnScreenChanged를 구독해 관찰 업로드를 시작하고, isChatting(IsUserTyping)을 공유한다.</summary>
         [Header("Observer Integration")]
         [Tooltip("화면 관찰 기능을 담당하는 DesktopObserver 참조")]
-        public DesktopObserver desktopObserver; 
+        public DesktopObserver desktopObserver;
 
         #endregion
 
@@ -110,19 +146,20 @@ namespace OpenMascotAI.Server
         #region Private Fields (비공개 필드)
 
         // 웹소켓 및 통신 관련
-        private ClientWebSocket _ws;
-        private CancellationTokenSource _cts;
+        private ClientWebSocket _ws;                    // 현재 연결(ConnectOnce가 만들고 ResetTransport가 버린다). 루프들은 시작 시점의 참조를 붙잡는다.
+        private CancellationTokenSource _cts;           // 현재 연결의 취소 토큰 — ResetTransport가 취소해 옛 수신/송신 루프를 끝낸다.
+        // 수신 루프·async 콜백 → 메인 스레드 마샬링 큐. Update가 매 프레임 비운다. 상태(플래그·UI·코루틴)를 만지는 일은 전부 여기로.
         private readonly ConcurrentQueue<Action> _main = new();
         // 송신 직렬화(스펙 2026-09-02 C8) — ClientWebSocket은 SendAsync 동시 호출을 허용하지 않는 구현이 있고,
         // chat_cancel → chat 순서가 뒤집히면 안 된다. 큐 + 단일 펌프로 순서·단일성을 보장한다.
         private readonly ConcurrentQueue<byte[]> _sendQueue = new();
         private int _sendPumpRunning;       // 0/1 (Interlocked)
-        private string _clientId;
-        private float _lastServerPingAt = -999f;
-        private bool _connecting;
-        private bool _closing;
-        private bool _run = true;
-        private Coroutine _audioWaitCo;
+        private string _clientId;                       // ws URL의 client_id — deviceUniqueIdentifier(없으면 랜덤). 서버가 연결별 상태를 구분하는 키.
+        private float _lastServerPingAt = -999f;        // 마지막 server_ping 수신 시각(realtimeSinceStartup). -999 = 아직 없음(WatchdogLoop가 판정 보류).
+        private bool _connecting;                       // ConnectOnce 진행 중 — ConnectLoop 재진입 방지.
+        private bool _closing;                          // Close 진행 중 — 수신·감시·송신 루프의 동시 Close 요청 무시.
+        private bool _run = true;                       // false면 ConnectLoop·헬스체크 루프가 종료된다(OnApplicationQuit/OnDestroy).
+        private Coroutine _audioWaitCo;                 // 레거시(비스트리밍) 재생 대기 코루틴 — WaitForAudioEndRoutine/WaitForTextReadRoutine.
 
         // 서버 버전 호환(스펙 서버 업데이트 §4) — /health.version으로 판정, 상태 줄 꼬리·로그로만 안내(부팅은 막지 않음).
         // _healthChecked: 헬스체크가 한 번이라도 성공했는지. false면 연결 직후 Unknown 꼬리가 잠깐 붙는 것을 막는다.
@@ -130,15 +167,15 @@ namespace OpenMascotAI.Server
         private bool _healthChecked;
         
         // 🔥 추가: 진행 중인 다운로드를 추적하기 위한 변수
-        private Coroutine _downloadAudioCo;
-        private UnityWebRequest _activeAudioReq;
+        private Coroutine _downloadAudioCo;             // 레거시 경로의 DownloadAndPlayAudio 코루틴 — ForceStopResponse가 멈춘다.
+        private UnityWebRequest _activeAudioReq;        // 레거시 경로에서 진행 중인 오디오 GET — 중단 시 Abort.
         // 레거시(비스트리밍) 재생 경로가 _audioSource.clip에 할당한 클립 — 이 필드가 가리키는 클립만 이 경로가 파괴한다.
         // 스트리밍 경로(_streamSegments)도 같은 _audioSource.clip을 쓰므로, 소유권 구분 없이 "clip이 있으면 파괴"하면
         // 스트리밍이 방금 재생 중인 클립을 레거시 코드가 파괴해버릴 수 있었다(리뷰 I2).
         private AudioClip _legacyClip;
 
         // UI 및 상태 제어
-        private bool _hasActiveAnswer;
+        private bool _hasActiveAnswer;                  // 캐릭터가 말하는 중(자막·오디오 재생) — 관찰·알림·선톡 승격을 막는 1순위 잠금.
 
         // 락(Lock) 제어 변수들
         // [1순위] 유저 채팅 결과를 기다리는 중인지 — 종결 프레임을 못 받은 chat(req_id)이 있거나 캡처 업로드가 진행 중
@@ -150,6 +187,8 @@ namespace OpenMascotAI.Server
         private Coroutine _observeTimeoutCo;  // 관찰/알림 타임아웃 코루틴 참조 (안전 해제용)
 
         // 외부 입력(InputField 등) 감지용 프로퍼티
+        /// <summary>사용자가 채팅을 입력·전송 중인가 — DesktopObserver.isChatting을 그대로 비춘다(관찰 캡처 억제와 같은 플래그).
+        /// SendMessageToServer가 true로, 패킷이 나가면 false로 되돌린다.</summary>
         private bool IsUserTyping
         {
             get => desktopObserver != null && desktopObserver.isChatting;
@@ -157,14 +196,16 @@ namespace OpenMascotAI.Server
         }
 
         // 로그용
+        /// <summary>사용자 입력 시각 문자열 — SendMessageToServer가 찍고 ChatPayload.user_time으로 실어 보낸 뒤 null로 되돌린다(서버 로그의 userTime).</summary>
         [HideInInspector] public string userDateTime;
+        /// <summary>서버 로그와 같은 "yyyy-MM-dd HH:mm:ss" 형식의 현재 시각.</summary>
         private string NowString() => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
 
         // 로그 RPC 요청-응답 상관: request_id → 성공(raw json) / 타임아웃 콜백
         // 수신 스레드(ReceiveLoop)와 메인 스레드 양쪽에서 접근하므로 반드시 lock(_pendingLogOps)으로 보호합니다.
         private readonly Dictionary<string, Action<string>> _pendingLogOps = new();
         private readonly Dictionary<string, Action> _pendingLogTimeouts = new();
-        private const float LogOpTimeoutSec = 10f;
+        private const float LogOpTimeoutSec = 10f;      // 로그 RPC 응답 대기 상한(초) — 넘기면 빈 목록/false로 실패 처리.
 
         // 매니저 참조
         private TextManager _textManager;
@@ -185,6 +226,7 @@ namespace OpenMascotAI.Server
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>GameManager에서 매니저 참조를 모은다. IntroScene에는 GameManager가 없어 예외를 삼킨다(그 씬에서는 헬스체크·업로드만 쓴다).</summary>
         private void Awake()
         {
             try
@@ -203,6 +245,7 @@ namespace OpenMascotAI.Server
             catch { /* IntroScene 방어 */ }
         }
 
+        /// <summary>URL 조립·DesktopObserver 구독 뒤 메인 씬에서만 ConnectLoop를 띄운다(인트로 씬은 연결하지 않는다).</summary>
         private void Start()
         {
             BuildUrlsFromSettings();
@@ -216,6 +259,7 @@ namespace OpenMascotAI.Server
             _ = ConnectLoop();
         }
 
+        /// <summary>메인 스레드 펌프 — _main 큐에 쌓인 수신 처리·콜백을 전부 실행하고(하나가 던져도 나머지는 계속) 대기 회계 TTL을 돌린다.</summary>
         private void Update()
         {
             while (_main.TryDequeue(out var a)) { try { a?.Invoke(); } catch (Exception e) { DebugLog.Verbose(e.ToString()); } }
@@ -236,8 +280,10 @@ namespace OpenMascotAI.Server
             });
         }
 
+        /// <summary>종료 — 루프 정지 플래그를 내리고 소켓을 즉시 끊는다.</summary>
         private async void OnApplicationQuit() { _run = false; await Close("quit", hard: true); }
 
+        /// <summary>파괴 — 이벤트 구독 해제·취소 토큰·진행 중 응답 정리 뒤 소켓을 끊는다.</summary>
         private async void OnDestroy()
         {
             _run = false;
@@ -383,6 +429,7 @@ namespace OpenMascotAI.Server
             DestroyUploadTextures();
         }
 
+        /// <summary>채팅 첨부용으로 갤러리에서 넘겨받은 스냅샷 텍스처를 파괴한다 — 업로드 완료·취소 양쪽에서 한 번.</summary>
         private void DestroyUploadTextures()
         {
             if (_uploadTextures == null) return;
@@ -394,6 +441,8 @@ namespace OpenMascotAI.Server
 
         #region Private Helpers (내부 헬퍼)
 
+        /// <summary>캡처 첨부 채팅 — 스냅샷을 JPG로 /upload/image에 차례로 올려 image_id를 모은 뒤 chat 패킷을 보낸다.
+        /// 업로드 실패한 장은 조용히 빠진다. StopChatUpload가 중간에 끊을 수 있다(그때 chat은 나가지 않는다).</summary>
         private IEnumerator UploadImagesAndSendChat(string message, List<Texture2D> images, bool useThink)
         {
             var uploadedIds = new List<string>();
@@ -421,6 +470,7 @@ namespace OpenMascotAI.Server
             SendChatPacket(message, uploadedIds, useThink);
         }
 
+        /// <summary>chat 프레임 조립·송신 — req_id를 대기 회계(_ledger)에 등록하고 감정 옵션·think·user_time·자비스 설정을 함께 싣는다.</summary>
         private void SendChatPacket(string message, List<string> imageIds, bool useThink)
         {
             // 실제 송신 시점에 등록한다 — 업로드 중 취소된 chat은 대기 자격을 남기지 않는다 (스펙 2026-09-02 §5-1)
@@ -453,6 +503,7 @@ namespace OpenMascotAI.Server
 
         #region Utils (유틸리티)
 
+        /// <summary>POST /restart — 성공하면 상태 줄을 "재시작중"으로, 실패하면 응답 코드로 오류 표정을 띄운다.</summary>
         private IEnumerator PostRestart()
         {
             using var req = new UnityWebRequest(httpRestartUrl, UnityWebRequest.kHttpVerbPOST);
@@ -471,8 +522,10 @@ namespace OpenMascotAI.Server
             }
         }
 
+        /// <summary>인트로 씬인가 — 그 씬에는 캐릭터·말풍선·매니저가 없어 수신 처리 대부분을 건너뛴다.</summary>
         private bool IsIntroScene() => SceneManager.GetActiveScene().name == "IntroScene";
-        
+
+        /// <summary>발화가 끝났을 때 표정을 기본으로 되돌린다.</summary>
         private void SetLive2DIdle()
         {
             // 캐릭터 교체 시스템(3단계): 모델 컴포넌트 직접 접근 대신 파사드로 위임 —
@@ -480,6 +533,7 @@ namespace OpenMascotAI.Server
             GameManager.Instance?.EmotialController?.ClearExpression();
         }
         
+        /// <summary>설정창 "서버 상태" 줄의 문구·색을 바꾼다(TextManager가 없는 인트로 씬에서는 무시).</summary>
         private void SetServerStatusText(string text, Color color)
         {
             if (_textManager == null) return;

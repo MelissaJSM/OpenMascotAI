@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/Protocol/WsOpParser.cs
+// WS 수신 프레임에서 최상위 "op"·"request_id"·"req_id" 문자열만 IndexOf로 빠르게 뽑는 헬퍼 — ServerClient의 HandleIncoming(op 분기)·
+// ResolvePending(로그 RPC 상관)·error 처리가 수신 루프에서 JsonUtility 전체 파싱 전에 부른다. 상태 없음·스레드 안전. 순수 C#.
+// EN: Cheap IndexOf-based extraction of the top-level op / request_id / req_id strings from an incoming WS frame,
+//     used on the receive loop before full JsonUtility parsing. Stateless, thread-safe, unit-tested.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 
 namespace OpenMascotAI.Server.Protocol
@@ -19,6 +26,7 @@ namespace OpenMascotAI.Server.Protocol
         /// <summary>최상위 "req_id" 문자열 값(채팅 대기 회계 에코, 스펙 2026-09-02 §3). 없으면 null.</summary>
         public static string QuickReqId(string json) => QuickString(json, "\"req_id\"");
 
+        /// <summary>key(따옴표 포함)가 처음 나오는 곳 뒤의 ':' 다음 첫 "…" 문자열을 돌려준다. 이스케이프·비문자열 값은 고려하지 않는다.</summary>
         private static string QuickString(string json, string key)
         {
             int i = json.IndexOf(key, StringComparison.Ordinal);

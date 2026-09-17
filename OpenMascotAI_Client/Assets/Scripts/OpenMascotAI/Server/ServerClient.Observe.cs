@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/ServerClient.Observe.cs
+// ServerClient의 리얼톡·알림 송신 조각 — 화면 캡처(DesktopObserver.OnScreenChanged → HandleScreenChanged)를 POST /upload/image로
+// 올린 뒤 op observe(image_id·process·title·speak_level·lookup)를, 윈도우 알림(NotificationManager → SendNotificationAlert)은
+// 이미지 업로드 뒤 op notification을 보낸다. 둘은 _isObservingBusy 잠금을 공유하고 90초 안전 타임아웃으로 스스로 푼다;
+// 정상 해제는 Protocol 조각의 ReleaseObserveBusy(결과 프레임·선톡 chat_end). 코루틴이라 메인 스레드.
+// EN: Observe/notification sender partial: uploads the screen capture (or notification image) to /upload/image, then
+//     sends the observe / notification op. Both share the _isObservingBusy lock with a 90 s safety release; the normal
+//     release happens when the result frame arrives (Protocol partial). Main-thread coroutines.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using System.IO;
 using UnityEngine;
@@ -117,6 +127,8 @@ namespace OpenMascotAI.Server
             StartCoroutine(NotificationRoutine(appName, content, imagePath));
         }
 
+        /// <summary>알림 전송 코루틴 — 캡처 파일이 있으면 읽고 지운 뒤 /upload/image에 올리고, 그동안 사용자가 채팅을 시작하지 않았으면
+        /// op notification을 보낸다. 관찰과 같은 잠금·90초 타임아웃을 쓴다.</summary>
         private IEnumerator NotificationRoutine(string appName, string content, string imagePath)
         {
             _isObservingBusy = true; // 관찰과 락을 공유 (중복 실행 방지)
@@ -177,6 +189,7 @@ namespace OpenMascotAI.Server
             _observeTimeoutCo = StartCoroutine(ReleaseBusyFlagAfterDelay(90.0f));
         }
 
+        /// <summary>관찰/알림 응답이 끝내 안 올 때의 안전장치 — delay 초 뒤 잠금이 아직 걸려 있으면 강제로 푼다.</summary>
         private IEnumerator ReleaseBusyFlagAfterDelay(float delay)
         {
             yield return new WaitForSeconds(delay);

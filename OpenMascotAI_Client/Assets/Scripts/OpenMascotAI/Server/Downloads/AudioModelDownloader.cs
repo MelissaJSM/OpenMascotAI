@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/Downloads/AudioModelDownloader.cs
+// 메인 씬의 VAD 모델(silero_vad.onnx) 수동 다운로드 MonoBehaviour — 씬 버튼이 OnDownloadButtonClicked로 시작/중지하고,
+// FileDownloadService.Download(HTTP GET + SHA1 검증)를 돌리며 진행 UI(슬라이더·퍼센트·남은 시간)를 갱신한다.
+// 완료하면 MicrophoneRecord.CheckVadModel로 마이크 쪽에 알리고, DownloadBusyChanged로 SettingController가 UI를 잠근다.
+// GameManager가 참조를 들고 있다. 서버와는 무관한 외부(Hugging Face) 다운로드. 메인 스레드 코루틴.
+// EN: Manual VAD-model downloader for the main scene: scene button starts/cancels, runs FileDownloadService with
+//     SHA1 verification, paints progress UI, then notifies MicrophoneRecord and raises DownloadBusyChanged so the
+//     settings UI can lock. Downloads from Hugging Face, not from the app server. Main-thread coroutines.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -21,27 +31,34 @@ namespace OpenMascotAI.Server.Downloads
     {
         #region Constants & Fields (상수 및 필드)
 
-        private const string VadFolder = "Vad";
+        private const string VadFolder = "Vad";   // StreamingAssets 아래 저장 폴더 — MicrophoneRecord가 같은 경로에서 읽는다
 
+        /// <summary>다운로드 화면 패널(버튼·진행 UI의 루트). 완료 시 비활성화.</summary>
         [Header("UI References (UI 참조)")]
         [Tooltip("VAD 모델 다운로드 화면 패널")]
         [SerializeField] private GameObject vadDownloadScreen;
+        /// <summary>다운로드 화면 패널 — PanelManager가 표시 여부를 판단할 때 읽는다.</summary>
         public GameObject VadDownloadScreen => vadDownloadScreen;
 
+        /// <summary>진행 표시 UI 루트(씬 배선 보존 — 실제 조작은 _vadUI.StatusRoot로 한다).</summary>
         [Tooltip("VAD 다운로드 상태 표시 UI")]
         [SerializeField] private GameObject vadDownloadStatus;
+        /// <summary>진행 표시 UI 루트.</summary>
         public GameObject VadDownloadStatus => vadDownloadStatus;
 
+        /// <summary>음성 모델 목록 UI(씬 배선 보존).</summary>
         [Tooltip("음성 모델 리스트 UI")]
         [SerializeField] private GameObject voiceList;
+        /// <summary>음성 모델 목록 UI.</summary>
         public GameObject VoiceList => voiceList;
 
+        /// <summary>저장 파일명 — StreamingAssets/Vad/ 아래. MicrophoneRecord의 기대 파일명과 같아야 한다.</summary>
         [Header("File Names (파일명)")]
         [Tooltip("VAD 모델 파일명")]
         public string vadFileName = "silero_vad.onnx";
 
         // 코루틴 핸들
-        private Coroutine _vadCoroutine;
+        private Coroutine _vadCoroutine;   // DownloadVadSetRoutine — null이면 다운로드 중 아님(버튼이 시작/중지 토글 판정에 쓴다)
 
         // 실행 중인 다운로드 서비스 핸들 (취소용 — Abort만, Dispose는 서비스 코루틴 소유)
         private FileDownloadService.Handle _handle;
@@ -64,27 +81,34 @@ namespace OpenMascotAI.Server.Downloads
         }
 
         // 다운로드 중인 파일명
-        private string _currentVadFileName;
+        private string _currentVadFileName;   // 취소 시 지울 부분 파일의 이름
 
         // UI 구조체
+        /// <summary>진행 UI 컴포넌트 묶음 — Awake가 vadDownloadScreen 아래 경로로 찾아 채운다. 각 항목은 null일 수 있어 Safe* 헬퍼로만 만진다.</summary>
         private struct DownloadUI
         {
+            /// <summary>0~1 진행 슬라이더.</summary>
             public Slider ProgressBar;
+            /// <summary>"12.3% (1/1)" 퍼센트·단계 텍스트.</summary>
             public TMP_Text PercentText;
+            /// <summary>남은 시간·상태 문구("준비 중…", "무결성 검사 중…").</summary>
             public TMP_Text TimeRemainingText;
+            /// <summary>시작/중지 버튼 라벨.</summary>
             public TMP_Text ButtonText;
+            /// <summary>진행 UI 루트(다운로드 시작 시 활성화).</summary>
             public Transform StatusRoot;
         }
 
         private DownloadUI _vadUI;
 
         // 매니저 참조
-        private MicrophoneRecord _microphoneRecord;
+        private MicrophoneRecord _microphoneRecord;   // 완료 후 CheckVadModel로 모델 재탐색을 시킨다
 
         #endregion
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>MicrophoneRecord 참조를 얻고 진행 UI 컴포넌트를 씬 경로(DownLoadStatus/…)로 찾아 둔다.</summary>
         private void Awake()
         {
             // 매니저 참조 가져오기
@@ -99,11 +123,13 @@ namespace OpenMascotAI.Server.Downloads
             _vadUI.ButtonText = vs.Find("DownLoadButton/DownLoadButtonText").GetComponent<TMP_Text>();
         }
 
+        /// <summary>비활성화 시 진행 중 다운로드를 중단한다(요청 Abort + 코루틴 정지).</summary>
         private void OnDisable()
         {
             CleanupAll();
         }
 
+        /// <summary>파괴 시 진행 중 다운로드를 중단한다.</summary>
         private void OnDestroy()
         {
             CleanupAll();
@@ -154,6 +180,8 @@ namespace OpenMascotAI.Server.Downloads
 
         #region Download Routines (다운로드 루틴)
 
+        /// <summary>파일 목록을 차례로 FileDownloadService.Download로 받으며 진행 UI를 갱신한다. 하나라도 실패하면 오류를 표시하고 멈춘다;
+        /// 전부 성공하면 MicrophoneRecord에 알리고 다운로드 화면을 닫는다. 어느 경로든 끝에서 _handle을 비우고 NotifyBusy.</summary>
         private IEnumerator DownloadVadSetRoutine(List<(string fileName, string url, string sha1)> files)
         {
             for (int i = 0; i < files.Count; i++)
@@ -214,6 +242,7 @@ namespace OpenMascotAI.Server.Downloads
 
         #region Helper Methods (보조 메서드)
 
+        /// <summary>사용자 중지 — 요청 Abort·코루틴 정지 뒤 부분 파일을 지우고 UI를 "취소됨"으로 되돌린다.</summary>
         private void CancelVadDownload()
         {
             // Abort만 한다 — Dispose는 서비스 코루틴(FileDownloadService.Download) 소유.
@@ -232,6 +261,7 @@ namespace OpenMascotAI.Server.Downloads
             CancelAndReset(VadFolder, _currentVadFileName, _vadUI);
         }
 
+        /// <summary>취소 후 정리 — StreamingAssets/{folder}/{file}의 부분 파일 삭제 + 진행 UI를 초기 상태로.</summary>
         private void CancelAndReset(string folderName, string fileName, DownloadUI ui)
         {
             string folder = Path.Combine(Application.streamingAssetsPath, folderName);
@@ -242,6 +272,7 @@ namespace OpenMascotAI.Server.Downloads
             SafeSetUIButton(ui, Loc.T("다운로드"));
         }
 
+        /// <summary>OnDisable/OnDestroy 공용 정리 — 요청 Abort·코루틴 정지만 하고 파일·UI는 건드리지 않는다.</summary>
         private void CleanupAll()
         {
             // CancelVadDownload와 동일한 이유로 Abort만 — Dispose 금지 (소유권은 서비스 코루틴).
@@ -260,17 +291,22 @@ namespace OpenMascotAI.Server.Downloads
 
         #region UI Helper Methods (UI 보조 메서드)
 
+        // 아래 Safe* 헬퍼는 씬에서 해당 UI가 빠져 있어도(참조 null) 다운로드 로직이 죽지 않게 하는 null 방어 래퍼다.
+
+        /// <summary>대상이 있으면 활성/비활성.</summary>
         private static void SafeActivate(Transform t, bool active)
         {
             if (t == null) return;
             if (t.gameObject != null) t.gameObject.SetActive(active);
         }
 
+        /// <summary>버튼 라벨("다운로드"/"중지") 갱신.</summary>
         private static void SafeSetUIButton(DownloadUI ui, string text)
         {
             if (ui.ButtonText != null) ui.ButtonText.text = text;
         }
 
+        /// <summary>슬라이더·퍼센트·시간 문구를 한 번에 갱신(progress는 0~1로 클램프).</summary>
         private static void SafeSetProgress(DownloadUI ui, float progress, string percent, string timeText)
         {
             if (ui.ProgressBar != null) ui.ProgressBar.value = Mathf.Clamp01(progress);
@@ -278,12 +314,14 @@ namespace OpenMascotAI.Server.Downloads
             if (ui.TimeRemainingText != null) ui.TimeRemainingText.text = timeText;
         }
 
+        /// <summary>실패 표시 — 퍼센트 자리에 "실패", 시간 자리에 사유.</summary>
         private static void SafeSetUIError(DownloadUI ui, string percentLabel, string timeLabel)
         {
             if (ui.PercentText != null) ui.PercentText.text = percentLabel;
             if (ui.TimeRemainingText != null) ui.TimeRemainingText.text = timeLabel;
         }
 
+        /// <summary>시간/상태 문구만 갱신(무결성 검사 중 등).</summary>
         private static void SafeSetTime(DownloadUI ui, string timeText)
         {
             if (ui.TimeRemainingText != null) ui.TimeRemainingText.text = timeText;

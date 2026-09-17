@@ -1,3 +1,14 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/ServerClient.LogRpc.cs
+// ServerClient의 로그 RPC 조각 — 요청 op log_query/log_delete/log_delete_all을 request_id와 함께 보내고, 응답 op
+// log_query_result/log_delete_result/log_delete_all_result를 request_id로 짝지어 콜백한다(10초 타임아웃, 끊김 시 일괄 실패).
+// LogRpcClient(로그창)가 Request* 공개 메서드를 메인 스레드에서 부른다.
+// 스레드: ResolvePending은 수신 루프에서 불려 lock(_pendingLogOps)으로 표를 만지고 실행은 _main 큐로 넘긴다.
+// 콜백은 항상 메인 스레드에서 정확히 한 번(성공·타임아웃·끊김 중 하나) 실행된다.
+// EN: Log RPC partial: sends log_query/log_delete/log_delete_all with a request_id and correlates the *_result
+//     replies back to callbacks with a 10 s timeout. ResolvePending runs on the receive loop under a lock;
+//     callbacks always fire exactly once on the main thread.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using System.Collections.Generic;

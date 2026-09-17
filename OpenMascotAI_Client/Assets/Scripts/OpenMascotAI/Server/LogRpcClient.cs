@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/LogRpcClient.cs
+// 로그창(LogController)이 쓰는 얇은 파사드 MonoBehaviour — ServerClient.LogRpc의 log_query/log_delete/log_delete_all에
+// 위임하고, ServerClient가 없으면(GameManager 미초기화) 실패값을 즉시 콜백한다. GameManager가 참조를 들고 있다. 메인 스레드.
+// EN: Thin facade the log window calls; forwards to ServerClient's log RPC (log_query / log_delete / log_delete_all)
+//     and answers with failure values immediately when no ServerClient is available. Main thread.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using OpenMascotAI.GUI;
@@ -13,12 +20,13 @@ namespace OpenMascotAI.Server
     {
         #region Private Fields (비공개 필드)
 
-        private ServerClient _serverClient;
+        private ServerClient _serverClient;   // 실제 RPC를 수행하는 통신 허브 — null이면 모든 요청이 즉시 실패값 콜백
 
         #endregion
 
         #region Unity Lifecycle (유니티 생명주기)
 
+        /// <summary>GameManager에서 ServerClient 참조를 얻는다. 없으면 로그만 남기고 null로 둔다.</summary>
         private void Awake()
         {
             try

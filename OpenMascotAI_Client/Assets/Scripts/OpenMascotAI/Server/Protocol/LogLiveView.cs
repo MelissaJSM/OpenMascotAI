@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/Protocol/LogLiveView.cs
+// 로그창 실시간 갱신의 순수 판정 — 빈 화면 안내 문구 선택(EmptyHint)과 log_added 푸시 행의 중복 제거(ShouldAppend).
+// LogController(Live/Rows/Deletion)가 부른다. Server.Protocol asmdef — EditMode 테스트 대상.
+// EN: Pure helpers for the live-updating log window: which empty-state hint to show, and whether a pushed
+//     log_added row should be appended (valid id, not already drawn). Used by LogController.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using OpenMascotAI.Localization;
 

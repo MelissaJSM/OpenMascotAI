@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Server/Protocol/SpeakerVerdict.cs
+// /asr 응답 similarity의 "판정 없음" 센티널(-2)과 판정 여부 헬퍼. AsrResponse.similarity의 기본값, StreamingSampleMic(내 목소리 게이트),
+// VoiceTabController(최근 판정 카드)가 쓴다. RuntimeState는 Protocol을 참조하지 않아 같은 값을 리터럴로 둔다. 순수 C#.
+// EN: Sentinel (-2, outside the cosine range) meaning "no speaker verdict was made" plus IsJudged; used by the mic
+//     pipeline and the voice tab. RuntimeState mirrors the literal because it cannot reference this assembly.
+// ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.Server.Protocol
 {
     /// <summary>
