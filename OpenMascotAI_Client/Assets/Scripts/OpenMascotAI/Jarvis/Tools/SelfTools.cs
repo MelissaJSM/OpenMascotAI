@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/SelfTools.cs
+// 자비스 도구 — 마스코트 자기 제어(mascot·mascot_status). 둘 다 메인스레드 도구(Unity UI를 만진다).
+// mascot은 action별로 확인 그룹이 달라진다(종료·재시작·모드 전환은 확인, 표는 JarvisMascotActions). JarvisToolSet이 Create()를 모은다.
+// EN: Jarvis "self" tools — mascot (window/toggle/character actions, confirm group per action) and mascot_status.
+//     Both run on the main thread; the real work is delegated to IJarvisHost.MascotCommand / MascotStatus.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using OpenMascotAI.Settings;
@@ -11,6 +18,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class SelfTools
     {
+        /// <summary>mascot(mainThread, 위험 그룹은 action별)·mascot_status(mainThread, 확인 없음) 두 도구를 만든다.</summary>
         public static IEnumerable<IJarvisTool> Create()
         {
             yield return new LambdaTool("mascot", JarvisCategories.Self, (a, h, ct) =>

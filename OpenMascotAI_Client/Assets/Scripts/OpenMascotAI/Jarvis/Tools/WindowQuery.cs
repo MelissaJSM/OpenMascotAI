@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/WindowQuery.cs
+// 창 목록·검색·배치 좌표 계산 — WindowTools(창 도구)와 JarvisHost.Tools(캡처 대상 창 찾기)가 쓴다. 도구가 아니라 헬퍼(확인창·스레드 조건 없음).
+// 프로세스 이름은 BCL Process 대신 Win32Process(Toolhelp 스냅샷)로 얻는다 — IL2CPP에서 32비트 앱 이름 누락 방지.
+// EN: Window enumeration, title/process matching and tiling-rectangle math for the window tools and JarvisHost capture.
+//     Excludes the mascot's own windows and reads process names from a Toolhelp snapshot instead of BCL Process (IL2CPP).
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -36,6 +43,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return null;
         }
 
+        /// <summary>list_windows 출력 — "N. 제목 [프로세스] monM (min)" 한 줄씩. 비어 있으면 "(no windows)".</summary>
         public static string Format(List<Win32.WindowInfo> list)
         {
             var sb = new StringBuilder();

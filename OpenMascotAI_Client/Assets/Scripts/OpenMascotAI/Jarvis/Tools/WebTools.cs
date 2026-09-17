@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/WebTools.cs
+// 자비스 도구 — 웹(open_url·web_search_open·open_site·register_alias)과 URL 정규화·사이트 별칭표·DNS 존재 확인 헬퍼.
+// 확인: register_alias만(alias_register 그룹). 메인스레드 불필요 — 열기는 ShellLaunch.OpenUrl(ShellExecuteW)이라 셸 게이트도 없다.
+// open_url은 http/https만 받고 DNS 조회로 지어낸 도메인을 거른다; open_site는 사용자 별칭 → 내장표 → 구글 검색 폴백.
+// EN: Jarvis web tools — open_url (http/https only, DNS-checked), web_search_open, open_site (user alias, then the
+//     built-in site table, else a Google search) and register_alias (confirmed by the dispatcher). Also hosts
+//     NormalizeUrl/HostResolvesAsync used by UserAliases and the browser tools.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
@@ -170,6 +179,7 @@ namespace OpenMascotAI.Jarvis.Tools
             ["마이크로소프트"] = "https://www.microsoft.com/", ["microsoft"] = "https://www.microsoft.com/",
         };
 
+        /// <summary>별칭 → URL. 사용자 별칭(URL로 정규화되는 것만) 우선, 다음 내장 Sites 표. 없으면 null.</summary>
         public static string SiteUrl(string alias)
         {
             if (string.IsNullOrWhiteSpace(alias)) return null;
@@ -199,6 +209,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return SearchUrl("google", alias.Trim());
         }
 
+        /// <summary>검색 엔진별 결과 페이지 URL(naver/youtube/bing/duckduckgo, 그 외·null은 google). query는 URL 인코딩.</summary>
         public static string SearchUrl(string engine, string query)
         {
             string q = Uri.EscapeDataString(query ?? "");
@@ -261,6 +272,7 @@ namespace OpenMascotAI.Jarvis.Tools
             catch { return false; }   // SocketException = 미등록 도메인
         }
 
+        /// <summary>웹 도구 4종을 만든다 — open_url·web_search_open·open_site는 확인 없음, register_alias만 alias_register 확인.</summary>
         public static IEnumerable<IJarvisTool> Create()
         {
             yield return new LambdaTool("open_url", JarvisCategories.Web, async (a, h, ct) =>
@@ -296,6 +308,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 risk: a => OpenMascotAI.Settings.JarvisRiskGroups.AliasRegister);
         }
 
+        /// <summary>기본 브라우저로 열기 — ShellLaunch.OpenUrl(셸 게이트 없음, 성공 문구 "opened …").</summary>
         static ToolOutcome Open(string url) => ShellLaunch.OpenUrl(url, "opened " + url);
     }
 }

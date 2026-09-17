@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/UndoTools.cs
+// 자비스 도구 — 되돌리기(undo_last·list_undo). 확인 없음·스레드풀 실행. 저널(JarvisUndoJournal)은 호스트가 들고
+// 디스패처가 각 도구의 WithUndo 결과를 쌓는다 — 여기서는 한 건씩 꺼내 Revert를 실행하고 결과를 문장으로 모은다.
+// EN: Jarvis undo tools — undo_last (pops up to 5 journal entries one at a time and runs their Revert) and list_undo.
+//     Safe/no-confirm; the journal itself is filled by JarvisDispatcher from ToolOutcome.WithUndo.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -13,6 +20,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class UndoTools
     {
+        /// <summary>undo_last(steps 1~5)·list_undo를 만든다. journal은 지연 getter — 호스트가 저널을 나중에 만들어도 도구 등록은 먼저 할 수 있다.</summary>
         public static IEnumerable<IJarvisTool> Create(Func<JarvisUndoJournal> journal)
         {
             yield return new LambdaTool("undo_last", JarvisCategories.Self, async (a, h, ct) =>
@@ -60,6 +68,7 @@ namespace OpenMascotAI.Jarvis.Tools
             });
         }
 
+        /// <summary>저널 getter를 안전하게 호출 — 없거나 예외면 null(도구가 not_ready로 답한다).</summary>
         static JarvisUndoJournal Get(Func<JarvisUndoJournal> getter)
         {
             try { return getter?.Invoke(); } catch (Exception) { return null; }

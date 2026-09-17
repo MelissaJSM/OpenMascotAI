@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/UserAliases.cs
+// 사용자 별칭 파일(aliases.txt, "이름 = 대상") 읽기·등록·편집 열기. 도구가 아니라 정적 저장소 —
+// JarvisHost.Bind가 Initialize, WebTools.SiteUrl·AppAliases가 Lookup, register_alias 도구(WebTools)가 RegisterAsync,
+// 설정 자비스 탭 버튼이 OpenForEdit를 부른다. 저장 시각 변화로 자동 재로드, 조회는 정적 락으로 스레드 안전.
+// EN: User alias file (aliases.txt, "name = target") — takes precedence over the built-in site/app tables and Start-menu
+//     search. Initialized by JarvisHost, queried by WebTools/AppAliases, appended by the register_alias tool (which the
+//     dispatcher confirms). Auto-reloads when the file's mtime changes; lookups are lock-protected.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,12 +22,13 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class UserAliases
     {
+        /// <summary>자비스 데이터 폴더 안의 별칭 파일 이름.</summary>
         public const string FileName = "aliases.txt";
 
-        static readonly object Lock = new object();
-        static string _path;
-        static Dictionary<string, string> _map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        static DateTime _stamp;
+        static readonly object Lock = new object();   // _path·_map·_stamp와 파일 추가 쓰기를 보호
+        static string _path;                          // 별칭 파일 전체 경로(null = 미초기화)
+        static Dictionary<string, string> _map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // 마지막으로 읽은 표
+        static DateTime _stamp;                       // _map을 읽었을 때의 파일 저장 시각(UTC) — 바뀌면 재로드
 
         /// <summary>
         /// 기동 시(JarvisHost.Bind, 메인스레드) 데이터 폴더로 초기화 — 템플릿이 없으면 만든다.
@@ -35,6 +45,7 @@ namespace OpenMascotAI.Jarvis.Tools
             try { EnsureTemplate(); } catch (Exception) { }   // 템플릿은 편의 — 실패해도 조회는 동작
         }
 
+        /// <summary>별칭 파일 전체 경로(미초기화면 null) — 설정 탭 안내 표시용.</summary>
         public static string FilePath { get { lock (Lock) return _path; } }
 
         /// <summary>등록된 이름 목록 — sites=true면 URL 대상, false면 앱 경로 대상(설명 주입·유사 매칭 후보용). 미초기화면 빈 목록.</summary>
@@ -64,6 +75,7 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>파일이 바뀌었을 때만 표를 다시 읽는다 — 파일이 사라지면 빈 표, IO 오류면 이전 표 유지.</summary>
         // Lock 안에서만 부른다. 파일 저장 시각이 그대로면 아무 것도 안 한다(조회당 stat 1회).
         static void Reload()
         {
@@ -174,6 +186,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return ShellLaunch.OpenDocument(path, null, "사용자 별칭 파일을 열었어요");
         }
 
+        /// <summary>파일이 없으면 안내 주석 템플릿을 만든다(있으면 아무 것도 안 함). IO 예외는 호출자가 처리.</summary>
         static void EnsureTemplate()
         {
             string path;
@@ -183,6 +196,7 @@ namespace OpenMascotAI.Jarvis.Tools
             File.WriteAllText(path, Template, new System.Text.UTF8Encoding(true));
         }
 
+        /// <summary>새 별칭 파일의 초기 내용 — 형식 설명과 주석 처리된 예시(테스트가 파서와 대조한다).</summary>
         internal const string Template =
             "# 자비스 사용자 별칭 — 한 줄에 하나, \"이름 = 대상\" 형식\n" +
             "# 대상이 http(s):// 주소면 사이트로, 실행 파일 경로면 앱으로 동작합니다.\n" +

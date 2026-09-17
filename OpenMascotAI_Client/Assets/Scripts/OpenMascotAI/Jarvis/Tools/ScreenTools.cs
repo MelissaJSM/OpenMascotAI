@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/ScreenTools.cs
+// 자비스 도구 — 화면(capture_screen·save_screenshot·ocr_active_window). 도구 자체는 스레드풀에서 돌고,
+// 캡처(GDI+Texture2D)는 호스트가 메인스레드로 되돌려 수행한다. save_screenshot은 기존 파일이 있을 때만 확인(file_overwrite).
+// EN: Jarvis screen tools — capture_screen (returns a server image_id), save_screenshot (JPEG to disk, confirm on
+//     overwrite) and ocr_active_window (NotSupported stub). Capture itself is done by IJarvisHost on the main thread.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,6 +19,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class ScreenTools
     {
+        /// <summary>세 도구를 만든다. paths는 저장 경로 정규화·보호 폴더 판정·기본 저장 위치(사진 폴더)에 쓴다.</summary>
         public static IEnumerable<IJarvisTool> Create(JarvisPaths paths)
         {
             yield return new LambdaTool("capture_screen", JarvisCategories.Screen, async (a, h, ct) =>
@@ -49,8 +57,10 @@ namespace OpenMascotAI.Jarvis.Tools
                     ToolOutcome.NotSupported("OCR은 아직 지원하지 않아요 — capture_screen으로 화면을 보고 설명할 수 있어요")));
         }
 
+        /// <summary>기본 파일 이름 — 현재 시각 기반이라 같은 초에 두 번 저장하면 덮어쓴다(덮어쓰기 확인은 TargetExists가 잡는다).</summary>
         public static string DefaultName() => $"screenshot_{DateTime.Now:yyyyMMdd_HHmmss}.jpg";
 
+        /// <summary>경로 인자가 없을 때의 저장 위치 — 사진 폴더(없으면 바탕화면) 아래 Screenshots\기본 이름.</summary>
         public static string DefaultPath(JarvisPaths paths)
             => Path.Combine(paths.KnownFolder("pictures") ?? paths.Desktop, "Screenshots", DefaultName());
 

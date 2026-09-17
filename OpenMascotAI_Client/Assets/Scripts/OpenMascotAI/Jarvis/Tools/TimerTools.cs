@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/TimerTools.cs
+// 자비스 도구 — 타이머(set_timer·set_alarm·add_reminder·start_pomodoro·list_timers·cancel_timer·notify·get_datetime)와
+// 만료 감시 서비스(TimerTools.Service). 확인 없음. notify만 메인스레드(토스트 UI), 나머지는 스레드풀에서 TimerStore를 락으로 건드린다.
+// JarvisHost.Bind가 Service를 하나 만들어 Update마다 Tick하고, 만료 시 토스트 + 캐릭터 통보(AnnounceTimer)를 낸다.
+// EN: Jarvis timer tools plus the Service that JarvisHost ticks every frame on the main thread to fire due entries
+//     (toast + character announcement). No confirm; only notify needs the main thread. Storage is TimerStore.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -21,9 +29,11 @@ namespace OpenMascotAI.Jarvis.Tools
             /// <summary>만료 검사 주기(초) — 매 프레임 파일 시각을 비교할 이유가 없다.</summary>
             const float TickSeconds = 1f;
 
+            /// <summary>예약 저장소(timers.json) — 도구는 스레드풀에서, Tick은 메인스레드에서 같은 인스턴스를 쓴다(저장소가 락으로 보호).</summary>
             public TimerStore Store { get; }
-            float _acc;
+            float _acc;   // Tick 누적 시간(초) — TickSeconds마다 0으로
 
+            /// <summary>dataDir(자비스 데이터 폴더) 아래 timers.json으로 저장소를 연다.</summary>
             public Service(string dataDir)
             {
                 Store = new TimerStore(Path.Combine(dataDir ?? "", "timers.json"));
@@ -72,6 +82,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return Loc.F("{0} 시간이에요", e.Label);
         }
 
+        /// <summary>타이머 도구 8종을 만든다. svc는 지연 getter — 서비스가 아직 없으면 각 도구가 not_ready로 답한다(StoreTool.With).</summary>
         public static IEnumerable<IJarvisTool> Create(Func<Service> svc)
         {
             yield return new LambdaTool("set_timer", JarvisCategories.Timer, (a, h, ct) => With(svc, s =>
@@ -131,6 +142,7 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>날짜 표시는 한국어 요일로 — 배치/서버 환경에서 문화권을 못 찾으면 불변 문화로 떨어진다.</summary>
         static readonly CultureInfo Korean = MakeKorean();
 
+        /// <summary>ko-KR 문화권을 얻되 실패하면 불변 문화권(요일이 영어 약자로 나온다).</summary>
         static CultureInfo MakeKorean()
         {
             // ICU가 빠진 빌드에서는 CultureNotFoundException이 아니라 다른 예외(플랫폼별)가 날 수 있다 —
@@ -139,8 +151,10 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception) { return CultureInfo.InvariantCulture; }
         }
 
+        /// <summary>정수 범위 고정(포모도로 인자 상한용).</summary>
         static int Clamp(int v, int lo, int hi) => v < lo ? lo : v > hi ? hi : v;
 
+        /// <summary>서비스가 없으면 not_ready, ArgumentException(시각 형식 등)은 bad_arg, 그 외 예외는 timer_failed로 감싸는 공용 껍데기.</summary>
         static Task<ToolOutcome> With(Func<Service> svc, Func<Service, ToolOutcome> body)
             => StoreTool.With(svc, body, "타이머 저장소가 아직 준비되지 않았어요", "timer_failed");   // loc-ignore
     }

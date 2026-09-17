@@ -1,3 +1,13 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/ShellLaunch.cs
+// "열기" 실행의 단일 창구 — 앱·문서·URL을 ShellExecute로 띄우면서 셸 게이트(allowShell 꺼짐이면 스크립트·셸 호스트 거부)를 한 곳에서 건다.
+// AppTools(launch_app·open_with)·FileTools(open_path)·MediaTools(play_file)·WebTools·SystemTools(ms-settings:)·UserAliases가 부른다.
+// IL2CPP: Process.Start(UseShellExecute=true)가 플레이어에 없어 shell32 ShellExecuteW를 직접 호출한다(에디터는 BCL 경로).
+// 확인창은 여기서 띄우지 않는다 — 위험 판정(IsShellRisky)은 도구의 RiskGroup이 읽고 디스패처가 묻는다.
+// EN: Single choke point for ShellExecute-style launches (apps, documents, URIs) so the "shell category off" gate cannot
+//     be bypassed by any one tool. In IL2CPP players it P/Invokes ShellExecuteW because the BCL UseShellExecute=true
+//     path is missing; the editor keeps the Process.Start path.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Diagnostics;
 using OpenMascotAI.Settings;
@@ -16,6 +26,7 @@ namespace OpenMascotAI.Jarvis.Tools
     {
         /// <summary>셸 카테고리가 꺼져 있을 때 돌려주는 오류 코드(서버가 사용자에게 안내한다).</summary>
         public const string ShellDisabled = "shell_disabled";
+        /// <summary>셸 게이트에 걸렸을 때 모델·사용자에게 보이는 안내 문구.</summary>
         const string ShellDisabledText = "셸·스크립트 실행은 설정에서 '셸' 카테고리를 켠 뒤에 할 수 있어요";
 
         // ── 게이트(막을 것)와 위험(확인받을 것)은 일부러 다르다 ────────────────────────
@@ -86,6 +97,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return Start(uri, null, okMessage ?? ("opened " + uri), failCode);
         }
 
+        /// <summary>셸 게이트를 거친 뒤 Start — allowShell이 꺼져 있고 대상(해석된 경로 또는 원문 이름)이 게이트 대상이면 shell_disabled로 거부한다.</summary>
         static ToolOutcome Guarded(string target, string rawName, string args, JarvisSettings settings, string okMessage, string failCode)
         {
             // settings가 null인 경로는 디스패처가 이미 category_disabled로 막는다(도구 단위 테스트만 null로 부른다).
@@ -94,6 +106,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return Start(target, args, okMessage, failCode);
         }
 
+        /// <summary>실제 ShellExecute — 에디터는 BCL Process.Start(UseShellExecute=true), 플레이어(IL2CPP)는 ShellExecuteW P/Invoke. 예외·오류 코드는 failCode 실패로 돌려준다.</summary>
         static ToolOutcome Start(string target, string args, string okMessage, string failCode)
         {
 #if UNITY_EDITOR
@@ -125,6 +138,7 @@ namespace OpenMascotAI.Jarvis.Tools
 #if !UNITY_EDITOR
         const int ShowNormal = 1; // SW_SHOWNORMAL
 
+        /// <summary>shell32 ShellExecuteW — 반환값이 32보다 크면 성공(HINSTANCE 관례), 그 이하는 오류 코드.</summary>
         [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern IntPtr ShellExecuteW(IntPtr hwnd, string operation, string file,
             string parameters, string directory, int showCmd);

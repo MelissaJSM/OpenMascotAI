@@ -1,3 +1,14 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/PsRunner.cs
+// 자비스 내부용 PowerShell/cmd 동기 실행기 — 숨김 창·UTF-8·타임아웃·취소 시 프로세스 트리 종료.
+// ShellTools(run_powershell·run_command)뿐 아니라 SystemTools(테마·shutdown /a)·DisplayTools(밝기)·MediaTools·NetworkTools·BrowserTools가 쓴다.
+// 도구가 아니라 헬퍼라 확인창·카테고리 검사는 없다(그건 부르는 도구와 디스패처 몫). 호출 스레드를 막으므로 스레드풀에서 부른다.
+// IL2CPP: BCL Process는 UseShellExecute=false + 표준 출력 리다이렉트 경로만 동작한다(UseShellExecute=true는 ShellLaunch가 ShellExecuteW로 우회).
+// Process.Kill(entireProcessTree) 오버로드가 없어 taskkill /T로 자식까지 정리한다.
+// EN: Synchronous hidden-window PowerShell/cmd runner shared by the shell, system, display, media, network and
+//     browser tools. Blocks the calling thread (use from the thread pool); kills the whole process tree on
+//     timeout/cancel via taskkill because Unity's .NET profile lacks Process.Kill(entireProcessTree).
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Diagnostics;
 using System.Text;
@@ -6,6 +17,7 @@ using System.Threading.Tasks;
 
 namespace OpenMascotAI.Jarvis.Tools
 {
+    /// <summary>실행 결과. ExitCode -1 = 타임아웃/취소로 죽임, -2 = 시작 자체 실패(Stderr에 예외 메시지). Combined = stdout + stderr(빈 쪽 생략, Trim).</summary>
     public sealed class PsResult { public int ExitCode; public string Stdout = ""; public string Stderr = ""; public bool TimedOut; public bool Canceled; public string Combined => (Stdout + (Stderr.Length > 0 ? "\n" + Stderr : "")).Trim(); }
 
     /// <summary>내부용 PowerShell/cmd 실행기(숨김 창, 타임아웃, UTF-8). 사용자용 run_powershell 도구도 이걸 쓰지만 확인은 디스패처가 한다.</summary>
@@ -16,8 +28,10 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>프로세스가 끝난 뒤 출력 스트림이 닫히길 기다리는 최대 시간.</summary>
         const int DrainMs = 2000;
 
+        /// <summary>PowerShell 단일따옴표 문자열 안에 넣을 값 이스케이프(' → '') — 스크립트를 조립하는 도구가 경로·이름에 쓴다.</summary>
         public static string Q(string s) => (s ?? "").Replace("'", "''");   // PowerShell 단일따옴표 이스케이프
 
+        /// <summary>PowerShell 스크립트 실행(동기). 출력은 UTF-8, 진행 표시줄 억제, -EncodedCommand로 전달. timeoutSec 초과·ct 취소면 프로세스 트리를 죽이고 TimedOut/Canceled로 돌려준다.</summary>
         public static PsResult Run(string script, int timeoutSec, CancellationToken ct = default)
         {
             // UTF-8 출력 강제 + 스크립트는 Base64(-EncodedCommand)로 넘겨 따옴표 문제를 없앤다
@@ -26,9 +40,14 @@ namespace OpenMascotAI.Jarvis.Tools
             return Exec("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {enc}", timeoutSec, ct);
         }
 
+        /// <summary>cmd.exe 한 줄 실행(동기). 코드 페이지를 65001(UTF-8)로 바꾼 뒤 명령을 붙이고, /d로 AutoRun 레지스트리 스크립트를 건너뛴다.</summary>
         public static PsResult RunCmd(string cmd, int timeoutSec, CancellationToken ct = default)
             => Exec("cmd.exe", "/d /c chcp 65001>nul & " + cmd, timeoutSec, ct);
 
+        /// <summary>
+        /// 공통 실행 본체 — 숨김 창으로 띄우고 stdout/stderr를 비동기로 읽으며 종료를 기다린다.
+        /// 시작 실패는 예외를 삼켜 ExitCode -2로, 시간 초과·취소는 KillTree 뒤 -1로 돌려준다(예외를 밖으로 내지 않는다).
+        /// </summary>
         static PsResult Exec(string file, string args, int timeoutSec, CancellationToken ct)
         {
             var r = new PsResult();

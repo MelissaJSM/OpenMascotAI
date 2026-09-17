@@ -1,3 +1,14 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/SystemTools.cs
+// 자비스 도구 — 시스템(set_volume·get_volume·set_mute·set_app_volume·set_audio_output·power·cancel_shutdown·get_system_info·
+// get_battery·empty_recycle_bin·open_settings_page·toggle_dark_mode·set_wallpaper) + 장치 이름 매칭 헬퍼(AudioDeviceMatch).
+// 확인: power(잠금 포함 전 동작)·empty_recycle_bin만. 메인스레드: get_system_info만(UnityEngine.SystemInfo). 나머지는 스레드풀.
+// 볼륨·출력 장치는 CoreAudio COM, 전원은 Win32/shutdown.exe, 테마는 PsRunner로 레지스트리, 배경은 SystemParametersInfo.
+// 볼륨·음소거·출력 장치·테마·배경은 이전 값을 잡아 WithUndo로 되돌리기를 등록한다(값이 그대로면 등록 안 함).
+// EN: Jarvis system tools — volume/mute/per-app volume/output device (Core Audio COM), power (Win32 + shutdown.exe,
+//     always confirmed), system info (main thread, UnityEngine.SystemInfo), battery, recycle bin (confirmed),
+//     ms-settings pages, dark mode (registry via PowerShell) and wallpaper. Reversible ones register undo entries.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -13,6 +24,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// <summary>장치 이름 매칭(순수) — 완전 일치 → 부분 일치가 하나일 때. 여럿이면 -1 + 후보, 없으면 -1 + 빈 목록.</summary>
     public static class AudioDeviceMatch
     {
+        /// <summary>names에서 query에 맞는 인덱스. 반환 -1이면 candidates로 구분한다 — 여럿이면 후보 목록, 없으면 빈 목록.</summary>
         public static int Pick(System.Collections.Generic.IList<string> names, string query, out System.Collections.Generic.List<string> candidates)
         {
             candidates = new System.Collections.Generic.List<string>();
@@ -34,6 +46,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class SystemTools
     {
+        /// <summary>시스템 도구 13종을 만든다. paths는 set_wallpaper의 경로 정규화에만 쓴다.</summary>
         public static IEnumerable<IJarvisTool> Create(JarvisPaths paths)
         {
             yield return new LambdaTool("set_volume", JarvisCategories.System, (a, h, ct) => Task.FromResult(Audio(() =>
@@ -207,6 +220,7 @@ namespace OpenMascotAI.Jarvis.Tools
             });
         }
 
+        /// <summary>다크 모드 값이 있는 레지스트리 키(PowerShell 드라이브 표기) — AppsUseLightTheme·SystemUsesLightTheme 두 DWORD.</summary>
         const string ThemeKey = @"HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
         /// <summary>앱·시스템 테마 값을 각각 쓴다(0=어두움, 1=밝음). PowerShell은 Set-ItemProperty가 실패해도(권한·키 없음)
@@ -220,6 +234,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return ToolOutcome.Success($"테마를 되돌렸어요 (앱 {(appsLight == 0 ? "어두움" : "밝음")}, 시스템 {(systemLight == 0 ? "어두움" : "밝음")})");
         }
 
+        /// <summary>SystemParametersInfo(SPI_SETDESKWALLPAPER)로 배경을 바꾸고 레지스트리에 기록·브로드캐스트한다. 되돌리기도 같은 경로.</summary>
         static ToolOutcome ApplyWallpaper(string path)
         {
             try
@@ -251,6 +266,7 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>배경화면으로 허용하는 확장자 — 윈도우가 바탕화면 배경으로 받아주는 형식.</summary>
         static readonly string[] WallpaperExt = { ".jpg", ".jpeg", ".png", ".bmp" };
 
+        /// <summary>현재 라우팅 상태(ProcessRenderRouted)를 넣어 DescribeOutputs를 부르는 편의 오버로드.</summary>
         static string DescribeOutputs(System.Collections.Generic.List<CoreAudio.RenderDevice> devices)
             => DescribeOutputs(devices, CoreAudio.ProcessRenderRouted);
 
@@ -272,6 +288,7 @@ namespace OpenMascotAI.Jarvis.Tools
         static string RoutedNote() => CoreAudio.ProcessRenderRouted ? " (캐릭터 출력 장치 기준)" : "";
 
         // ── 설정 페이지 별칭 ──────────────────────────────────────────────
+        /// <summary>open_settings_page의 page 별칭(영문·한글) → ms-settings: 뒤에 붙는 URI 꼬리. "home"은 빈 꼬리(설정 홈).</summary>
         static readonly Dictionary<string, string> SettingsPages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["display"] = "display", ["디스플레이"] = "display", ["화면"] = "display",
@@ -317,6 +334,10 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>
+        /// power 도구 본체 — lock/sleep/hibernate는 Win32 직접 호출(즉시), shutdown/restart/sign_out은 shutdown.exe(delay_sec 지연, cancel_shutdown으로 취소 가능).
+        /// shutdown.exe는 UseShellExecute=false 경로라 IL2CPP에서도 동작한다. 모르는 action은 unknown_action.
+        /// </summary>
         public static ToolOutcome Power(string action, int delaySec)
         {
             var act = (action ?? "").Trim().ToLowerInvariant();
@@ -354,6 +375,7 @@ namespace OpenMascotAI.Jarvis.Tools
         public static string Gb(long bytes)
             => (bytes / 1073741824.0).ToString("0.#", CultureInfo.InvariantCulture) + " GB";
 
+        /// <summary>get_system_info 본문 — OS/CPU/RAM/GPU(UnityEngine.SystemInfo, 메인스레드 필요)·고정 디스크 여유·가동 시간·배터리. 각 구역은 실패해도 나머지를 채운다.</summary>
         static string SystemInfoText()
         {
             var sb = new StringBuilder();
@@ -388,6 +410,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return sb.ToString().TrimEnd();
         }
 
+        /// <summary>get_battery 본문 — GetSystemPowerStatus로 잔량·충전 여부·남은 시간. 배터리가 없으면 "none (desktop)".</summary>
         static string BatteryText()
         {
             try

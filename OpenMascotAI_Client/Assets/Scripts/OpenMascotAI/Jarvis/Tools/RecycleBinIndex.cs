@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/RecycleBinIndex.cs
+// 휴지통 $I 메타 파일 파서와 복원기 — 도구가 아니라 FileTools의 휴지통 삭제(recycle)가 등록하는 되돌리기(WithUndo)에서 부른다.
+// Shell COM 동사 대신 $I/$R 파일 쌍을 직접 옮기고, 현재 사용자 SID 조회(WindowsIdentity)를 피해 순수 어셈블리에 머문다.
+// EN: Parses Explorer's $I recycle-bin metadata (original path + delete time) and restores the matching $R item.
+//     Used by FileTools' undo for "recycle" operations; scans every readable SID folder instead of resolving the SID.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.IO;
 using System.Text;
@@ -13,8 +20,10 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class RecycleBinIndex
     {
+        /// <summary>$I 파일 바이트에서 원래 경로만 꺼낸다(삭제 시각 불필요한 호출·테스트용).</summary>
         public static bool TryParse(byte[] data, out string originalPath) => TryParse(data, out originalPath, out _);
 
+        /// <summary>$I 파일 바이트를 버전 1·2 형식(클래스 요약 참고)으로 해석한다. 길이가 모자라거나 모르는 버전·빈 경로면 false.</summary>
         /// <param name="deletedAt">삭제 시각(FILETIME 원값) — 같은 경로로 여러 번 지웠을 때 가장 최근 것을 고르는 기준.</param>
         public static bool TryParse(byte[] data, out string originalPath, out long deletedAt)
         {

@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/WindowTools.cs
+// 자비스 도구 — 창 조작(list_windows·get_active_window·focus_window·arrange_window·close_window·set_always_on_top·show_desktop·snap_layout).
+// 전부 확인 없음·스레드풀 실행(Win32 창 API는 어느 스레드에서든 된다). 창 찾기·좌표는 WindowQuery, 실제 호출은 Native.Win32.
+// close_window는 WM_CLOSE를 보낸 뒤 최대 3초 실제로 닫혔는지 확인하고, 브라우저 탭 이름으로 잡힌 창은 통째로 닫지 않는다.
+// EN: Jarvis window tools — list/focus/arrange/close/pin/show-desktop/snap. No confirm, thread-pool; matching and
+//     rectangle math live in WindowQuery, Win32 calls in Native.Win32. close_window posts WM_CLOSE and verifies the
+//     window is really gone (a save dialog keeps it alive) and refuses to close a browser window matched by tab title.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -9,8 +18,9 @@ namespace OpenMascotAI.Jarvis.Tools
     /// <summary>창 도구(list_windows·get_active_window·focus_window·arrange_window·close_window·set_always_on_top·show_desktop·snap_layout).</summary>
     public static class WindowTools
     {
-        const byte VK_LWIN = 0x5B, VK_D = 0x44;
+        const byte VK_LWIN = 0x5B, VK_D = 0x44;   // show_desktop이 keybd_event로 누르는 Win+D 가상 키 코드
 
+        /// <summary>창 도구 8종을 만든다 — 모두 확인 없음·스레드풀. 창 지정은 title 인자(제목 부분일치 → 별칭 → 프로세스명, WindowQuery.Match).</summary>
         public static IEnumerable<IJarvisTool> Create()
         {
             yield return new LambdaTool("list_windows", JarvisCategories.Window,
@@ -95,7 +105,6 @@ namespace OpenMascotAI.Jarvis.Tools
             });
         }
 
-        /// <summary>창 프로세스가 브라우저인데 질의가 브라우저 이름(별칭·프로세스 이름 포함)이 아니면 탭을 뜻한 것이다(순수 — 테스트 대상).</summary>
         /// <summary>창이 아직 떠 있는가 — 핸들 값은 재사용되므로 같은 프로세스의 창인지까지 본다.</summary>
         static bool StillShowing(Win32.WindowInfo w)
         {
@@ -104,12 +113,14 @@ namespace OpenMascotAI.Jarvis.Tools
             return pid == w.Pid;
         }
 
+        /// <summary>창 프로세스가 브라우저인데 질의가 브라우저 이름(별칭·프로세스 이름 포함)이 아니면 탭을 뜻한 것이다(순수 — 테스트 대상).</summary>
         public static bool IsBrowserTabQuery(string windowProcess, string title)
         {
             if (!BrowserTools.IsBrowserProcess(windowProcess) || string.IsNullOrWhiteSpace(title)) return false;
             return !BrowserTools.NamesBrowser(title.Trim(), windowProcess);
         }
 
+        /// <summary>title로 창을 찾아 act를 실행하는 공용 껍데기 — 못 찾으면 window_not_found, 예외는 window_op_failed.</summary>
         static ToolOutcome With(string title, Func<Win32.WindowInfo, string> act)
         {
             var w = WindowQuery.Match(WindowQuery.Live(), title);

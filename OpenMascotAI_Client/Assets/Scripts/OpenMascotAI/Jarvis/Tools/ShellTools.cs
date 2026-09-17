@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/ShellTools.cs
+// 자비스 도구 — 셸 실행(run_powershell·run_command). 항상 확인(powershell 그룹, 스크립트 전문은 디스패처가 패널에 붙인다),
+// 스레드풀에서 PsRunner로 돌린다. 카테고리(shell)가 꺼져 있으면 디스패처가 도구 진입 전에 막는다.
+// EN: Jarvis shell tools — run_powershell / run_command. Always confirmed (risk group "powershell"), executed on the
+//     thread pool through PsRunner with the shorter of the model's timeout and the toolTimeoutSec setting.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -8,6 +15,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// <summary>셸 도구(run_powershell·run_command) — 둘 다 위험 그룹 powershell(항상 확인).</summary>
     public static class ShellTools
     {
+        /// <summary>run_powershell(script, timeout)·run_command(cmd) — 둘 다 Task.Run으로 스레드풀에서 PsRunner를 부른다.</summary>
         public static IEnumerable<IJarvisTool> Create()
         {
             yield return new LambdaTool("run_powershell", JarvisCategories.Shell, (a, h, ct) => Task.Run(() =>
@@ -38,6 +46,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return Math.Min(want, cap);
         }
 
+        /// <summary>PsResult → ToolOutcome. 취소·타임아웃·0이 아닌 종료 코드는 실패(코드 "canceled"/"timeout"/"exit N"), 빈 출력은 "(no output)".</summary>
         static ToolOutcome FromResult(PsResult r)
         {
             if (r.Canceled) return ToolOutcome.Failure("canceled", r.Stdout);

@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/TimerStore.cs
+// 타이머·알람·리마인더·포모도로의 모델(TimerEntry)과 JSON 영속 저장소(timers.json). TimerTools.Service가 하나 만들어 들고,
+// 추가·취소·조회는 타이머 도구(스레드풀)가, 만료 검사(PopDue)는 JarvisHost의 메인스레드 Tick이 부른다 — 공개 멤버 전부 락.
+// 시각 파싱·반복 재예약·포모도로 단계 전환·통보 문구(DueAnnouncement)까지 순수 로직으로 여기 있어 EditMode 테스트 대상.
+// EN: Model + JSON store for timers, alarms, reminders and the pomodoro session. Tools add/cancel/list from the thread
+//     pool while the host's main-thread Tick pops due entries, so every public member takes one lock. Also holds the
+//     time parsing, repeat rescheduling and the Korean announcement strings sent to the LLM.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -9,21 +18,27 @@ namespace OpenMascotAI.Jarvis.Tools
     /// <summary>예약 하나 — 타이머(상대 시간)·알람(시각)·리마인더(날짜+시각)를 같은 구조로 다룬다.</summary>
     public sealed class TimerEntry
     {
+        /// <summary>저장소가 매기는 증가 번호(문자열) — cancel_timer의 id_or_label이 먼저 이걸로 맞춘다.</summary>
         public string Id;
         /// <summary>timer | alarm | reminder | pomodoro</summary>
         public string Kind;
+        /// <summary>사용자 라벨(없으면 종류 기본 이름 "타이머"/"알람"/"알림").</summary>
         public string Label;
+        /// <summary>다음 만료 시각(로컬). 반복·포모도로는 만료 뒤 앞으로 밀린다.</summary>
         public DateTime Due;
         /// <summary>예약한 시각 — 타이머 길이(Due - Created) 계산용. 구 저장 파일에는 없어서 MinValue일 수 있다.</summary>
         public DateTime Created;
         /// <summary>none | daily | weekdays | weekly — 알람·리마인더만. 구 저장 파일은 none.</summary>
         public string Repeat = TimerStore.RepeatNone;
+        /// <summary>반복 예약인가(Repeat가 none이 아님) — 만료 뒤 목록에 남는다.</summary>
         public bool IsRepeating => !string.IsNullOrEmpty(Repeat) && Repeat != TimerStore.RepeatNone;
         // ── 포모도로 전용 ──
+        /// <summary>집중 분·휴식 분·총 사이클·남은 사이클(휴식이 끝날 때마다 1 감소).</summary>
         public int WorkMin, BreakMin, Cycles, CyclesLeft;
         /// <summary>true = 지금 휴식 단계(다음 만료가 "휴식 끝"). PopDue가 돌려주는 복사본에서는 "방금 끝난 단계"가 휴식인지.</summary>
         public bool InBreak;
 
+        /// <summary>얕은 복사 — 반복·포모도로 만료 시 "그 회차" 값을 호출자에게 넘기고 원본은 다음 시각으로 옮기기 위해.</summary>
         public TimerEntry Clone() => (TimerEntry)MemberwiseClone();
     }
 
@@ -37,16 +52,20 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public sealed class TimerStore
     {
+        /// <summary>TimerEntry.Kind 값(저장 파일에도 이 문자열로 남는다).</summary>
         public const string KindTimer = "timer", KindAlarm = "alarm", KindReminder = "reminder", KindPomodoro = "pomodoro";
+        /// <summary>TimerEntry.Repeat 값 — 모델의 repeat 인자와 같은 철자.</summary>
         public const string RepeatNone = "none", RepeatDaily = "daily", RepeatWeekdays = "weekdays", RepeatWeekly = "weekly";
+        /// <summary>포모도로 항목의 고정 라벨(취소 시 "포모도로"로 찾는다).</summary>
         public const string PomodoroLabel = "포모도로";
-        static readonly string[] KoreanWeekdays = { "일", "월", "화", "수", "목", "금", "토" };
+        static readonly string[] KoreanWeekdays = { "일", "월", "화", "수", "목", "금", "토" };   // DayOfWeek 순서(일=0)
 
-        readonly string _file;
-        readonly object _gate = new object();
-        readonly List<TimerEntry> _entries = new List<TimerEntry>();
-        int _nextId = 1;
+        readonly string _file;                                        // timers.json 경로(null/빈 문자열이면 메모리 전용)
+        readonly object _gate = new object();                         // 목록·_nextId·파일 쓰기를 함께 보호하는 단일 락
+        readonly List<TimerEntry> _entries = new List<TimerEntry>();  // 항상 Due 오름차순 유지(Sort)
+        int _nextId = 1;                                              // 다음에 매길 Id(로드 시 최대값+1)
 
+        /// <summary>file(timers.json)을 읽어 시작한다 — 없거나 손상되면 빈 목록.</summary>
         public TimerStore(string file) { _file = file; lock (_gate) Load(); }
 
         /// <summary>만료 시각 오름차순 스냅샷 — 훑는 동안 다른 스레드가 목록을 바꿔도 안전하다.</summary>
@@ -60,6 +79,7 @@ namespace OpenMascotAI.Jarvis.Tools
             lock (_gate) return Add(KindTimer, Label(label, "타이머"), now.AddSeconds(seconds), now);
         }
 
+        /// <summary>반복 없는 알람(구 호출·테스트용 오버로드).</summary>
         public TimerEntry AddAlarm(string time, string label, DateTime now) => AddAlarm(time, label, null, now);
 
         /// <summary>"HH:mm"·"H:mm"·"HHmm" 시각. 오늘 그 시각이 이미 지났으면 내일로. repeat(daily/weekdays/weekly)는 만료 뒤 재예약된다.</summary>
@@ -73,6 +93,7 @@ namespace OpenMascotAI.Jarvis.Tools
             lock (_gate) return Add(KindAlarm, Label(label, "알람"), due, now, rep);
         }
 
+        /// <summary>반복 없는 리마인더(구 호출·테스트용 오버로드).</summary>
         public TimerEntry AddReminder(string when, string text, DateTime now) => AddReminder(when, text, null, now);
 
         /// <summary>"yyyy-MM-dd HH:mm"(T 구분자·초 포함 허용) 또는 연도 없는 "MM-dd HH:mm"(지났으면 내년). repeat는 AddAlarm과 같다.</summary>
@@ -146,6 +167,7 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>라벨 정리 — 비었으면 종류 기본 이름(fallback), 아니면 Trim.</summary>
         static string Label(string raw, string fallback) => string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
 
         /// <summary>락을 잡은 채로만 부른다.</summary>
@@ -243,6 +265,7 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── 표시 ────────────────────────────────────────────────────────────
+        /// <summary>list_timers 출력 — "[id] 종류 라벨 — MM-dd HH:mm (남은 시간) (반복)" 한 줄씩, 포모도로는 단계·사이클 표기. 비었으면 안내 문구.</summary>
         public string Format(DateTime now)
         {
             lock (_gate)
@@ -315,6 +338,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return $"{ts.Seconds}초";
         }
 
+        /// <summary>Kind 문자열 → 한국어 종류 이름(모르는 값은 "타이머").</summary>
         public static string KindName(string kind)
         {
             switch (kind)
@@ -337,6 +361,7 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── 파싱 ────────────────────────────────────────────────────────────
+        /// <summary>"HH:mm"·"H:mm"·"HHmm"(4자리)·"H"(1~2자리, 정각)를 시·분으로. 형식·범위 오류는 ArgumentException.</summary>
         static void ParseHourMinute(string raw, out int hour, out int minute)
         {
             var t = (raw ?? "").Trim();
@@ -355,22 +380,27 @@ namespace OpenMascotAI.Jarvis.Tools
                 throw new ArgumentException("시각 범위를 벗어났어요: " + t);
         }
 
+        /// <summary>불변 문화권 정수 파싱(앞뒤 공백 허용).</summary>
         static bool TryNum(string s, out int v)
             => int.TryParse((s ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out v);
 
+        /// <summary>ASCII 숫자만으로 된 문자열인가(빈 문자열은 true) — 시각 형식 판별·Cancel의 숫자 질의 판정.</summary>
         static bool AllDigits(string s)
         {
             foreach (char ch in s) if (ch < '0' || ch > '9') return false;
             return true;
         }
 
+        /// <summary>연도가 있는 리마인더 시각 형식(구분자 공백/T, '-'/'/', 초 선택).</summary>
         static readonly string[] FullFormats =
         {
             "yyyy-MM-dd HH:mm", "yyyy-MM-dd H:mm", "yyyy-MM-ddTHH:mm", "yyyy-MM-ddTH:mm",
             "yyyy-MM-dd HH:mm:ss", "yyyy-MM-ddTHH:mm:ss", "yyyy/MM/dd HH:mm", "yyyy/MM/dd H:mm",
         };
+        /// <summary>연도 없는 형식 — 올해로 보고, 이미 지났으면 내년으로 민다.</summary>
         static readonly string[] MonthDayFormats = { "MM-dd HH:mm", "M-d H:mm", "M-d HH:mm", "MM/dd HH:mm", "M/d H:mm" };
 
+        /// <summary>리마인더 when 인자 → 만료 시각. FullFormats 먼저, 다음 MonthDayFormats. 둘 다 아니면 ArgumentException.</summary>
         static DateTime ParseDateTime(string raw, DateTime now)
         {
             var t = (raw ?? "").Trim();
@@ -388,6 +418,7 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── 영속 ────────────────────────────────────────────────────────────
+        /// <summary>Due 오름차순 정렬 — 락을 잡은 채로만 부른다.</summary>
         void Sort() => _entries.Sort((x, y) => x.Due.CompareTo(y.Due));
 
         /// <summary>생성자 전용 — 락을 잡은 채로 부른다.</summary>
@@ -432,7 +463,9 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>JSON 객체의 문자열 필드(없거나 문자열이 아니면 null).</summary>
         static string Str(Dictionary<string, object> o, string key) => o.TryGetValue(key, out var v) ? v as string : null;
+        /// <summary>JSON 객체의 숫자 필드 — JarvisJson은 숫자를 double로 읽으므로 int로 내린다(없으면 0).</summary>
         static int Num(Dictionary<string, object> o, string key) => o.TryGetValue(key, out var v) && v is double d ? (int)d : 0;
 
         /// <summary>락을 잡은 채로만 부른다 — 두 스레드가 같은 파일을 동시에 쓰면 반쯤 쓰인 JSON이 남는다.</summary>

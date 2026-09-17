@@ -1,3 +1,12 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/RoutineTools.cs
+// 자비스 도구 — 루틴 `routine(action=save|run|list|delete)`. self 카테고리, 스레드풀 실행.
+// 확인: save/delete는 alias_register 그룹(디스패처가 묻고 save는 단계 목록을 상세로), run은 도구 안에서 위험 단계를 모아 한 번만 묻는다(ConfirmsInside).
+// run의 각 단계는 JarvisDispatcher.RunStepAsync로 되돌려 보내 카테고리 검사·타임아웃·undo 저널을 그대로 태운다. 저장소는 RoutineStore.
+// EN: The `routine` tool — save (from explicit steps or the last N calls), run, list, delete. save/delete confirm via
+//     the dispatcher; run pre-scans its steps and shows a single confirm panel itself, then executes each step through
+//     JarvisDispatcher.RunStepAsync so category checks, timeouts and the undo journal apply per step.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -16,6 +25,10 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class RoutineTools
     {
+        /// <summary>
+        /// routine 도구 하나를 만든다. 네 인자는 전부 지연 getter — 호스트가 저장소·디스패처를 나중에 만들어도 등록은 먼저 할 수 있고,
+        /// 디스패처↔도구의 순환 참조를 피한다. 위험 그룹·타임아웃 배수·확인 상세·내부 확인 여부는 action에 따라 달라진다.
+        /// </summary>
         public static IEnumerable<IJarvisTool> Create(Func<RoutineStore> store, Func<JarvisRecentCalls> recent,
                                                       Func<JarvisDispatcher> dispatcher, Func<JarvisToolRegistry> registry)
         {
@@ -29,13 +42,16 @@ namespace OpenMascotAI.Jarvis.Tools
                 confirmsInside: a => ActionOf(a) == "run");
         }
 
+        /// <summary>지연 getter를 안전하게 호출 — 없거나 예외면 null(도구가 not_ready로 답한다).</summary>
         static T Get<T>(Func<T> f) where T : class
         {
             try { return f?.Invoke(); } catch (Exception) { return null; }
         }
 
+        /// <summary>action 인자 정규화(소문자·Trim, 없으면 빈 문자열).</summary>
         static string ActionOf(ToolArgs a) => (a.GetString("action") ?? "").Trim().ToLowerInvariant();
 
+        /// <summary>action별 분기 진입점 — 저장소가 없으면 not_ready, 모르는 action은 bad_arg.</summary>
         static async Task<ToolOutcome> RunAsync(ToolArgs a, IJarvisHost h, CancellationToken ct, RoutineStore store,
                                                JarvisRecentCalls recent, JarvisDispatcher dispatcher, JarvisToolRegistry registry)
         {
@@ -53,6 +69,7 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── save ────────────────────────────────────────────────────────────
+        /// <summary>단계를 정하고(steps 또는 last_n) 금지 도구를 걸러 저장 — 검증 실패는 전부 bad_arg(사용자 실수).</summary>
         static ToolOutcome Save(ToolArgs a, RoutineStore store, JarvisRecentCalls recent, JarvisToolRegistry registry)
         {
             if (!TryResolveSteps(a, recent, out var steps, out var err)) return ToolOutcome.Failure("bad_arg", err);
@@ -136,6 +153,10 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── run ─────────────────────────────────────────────────────────────
+        /// <summary>
+        /// 루틴 실행 — ① 단계마다 확인 필요 여부를 미리 판정해 하나라도 있으면 패널 한 번(거부·시간 초과면 아무 것도 안 함),
+        /// ② 단계를 순서대로 dispatcher.RunStepAsync로 실행(실패해도 계속, ct 취소만 중단), ③ 성공 수를 요약. 하나도 성공 못 하면 routine_failed.
+        /// </summary>
         static async Task<ToolOutcome> Run(ToolArgs a, IJarvisHost h, CancellationToken ct, RoutineStore store,
                                           JarvisDispatcher dispatcher, JarvisToolRegistry registry)
         {
@@ -220,6 +241,7 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── list / delete ───────────────────────────────────────────────────
+        /// <summary>저장된 루틴을 "- 이름 (N단계): 요약" 줄로 나열.</summary>
         static ToolOutcome List(RoutineStore store)
         {
             var all = store.All;
@@ -233,6 +255,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return ToolOutcome.Success(sb.ToString());
         }
 
+        /// <summary>name으로 하나를 찾아 지운다 — 모호하면 후보를 되묻는다(NotFound).</summary>
         static ToolOutcome Delete(ToolArgs a, RoutineStore store)
         {
             var q = a.GetString("name");
@@ -241,6 +264,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return store.Delete(r.Name) ? ToolOutcome.Success($"'{r.Name}' 루틴을 지웠어요") : ToolOutcome.Failure("not_found", $"'{q}' 루틴이 없어요");   // loc-ignore
         }
 
+        /// <summary>찾기 실패 응답 — 부분 일치 후보가 둘 이상이면 ambiguous(후보 나열), 아니면 not_found.</summary>
         static ToolOutcome NotFound(string q, RoutineStore store)
         {
             var cands = store.Candidates(q);
@@ -257,6 +281,7 @@ namespace OpenMascotAI.Jarvis.Tools
             return string.Join(", ", parts);
         }
 
+        /// <summary>단계의 첫 문자열 인자를 "(값)"으로, 20자 넘으면 말줄임. 문자열 인자가 없으면 빈 문자열.</summary>
         static string ArgHint(RoutineStep s)
         {
             if (s.Args == null) return "";

@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/Tools/RoutineStore.cs
+// 사용자 정의 루틴(도구 호출 묶음)의 모델(RoutineStep·Routine)과 JSON 영속 저장소. JarvisHost.Bind가 routines.json으로 하나 만들고
+// RoutineTools(routine 도구)가 save/find/delete를 부른다. 도구가 아니라 저장소 — 확인창·금지 도구 검사는 RoutineTools 쪽.
+// 스레드: 공개 멤버 전부 락(_gate) — 도구는 스레드풀에서 부른다.
+// EN: Model + JSON store for user-defined routines (named lists of tool calls). Created by JarvisHost, driven by
+//     RoutineTools; every public member is lock-protected because tools run on the thread pool. Persists on each change.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -9,14 +17,20 @@ namespace OpenMascotAI.Jarvis.Tools
     /// <summary>루틴 단계 1개 = 도구 호출 1건(이름 + 원본 인자).</summary>
     public sealed class RoutineStep
     {
+        /// <summary>도구 이름(레지스트리 키).</summary>
         public string Tool;
+        /// <summary>그 호출의 인자 원본(JSON 값 그대로 — 실행 시 ToolArgs로 감싼다).</summary>
         public Dictionary<string, object> Args = new Dictionary<string, object>();
     }
 
+    /// <summary>저장된 루틴 하나 — 이름·저장 시각·단계 목록(순서대로 실행).</summary>
     public sealed class Routine
     {
+        /// <summary>사용자가 부르는 이름(대소문자 무시 유일).</summary>
         public string Name;
+        /// <summary>저장 시각(같은 이름으로 덮어쓰면 갱신).</summary>
         public DateTime Created;
+        /// <summary>실행 순서대로의 단계(1~MaxSteps).</summary>
         public List<RoutineStep> Steps = new List<RoutineStep>();
     }
 
@@ -27,17 +41,21 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public sealed class RoutineStore
     {
+        /// <summary>저장 가능한 루틴 개수 상한 — 넘으면 Save가 ArgumentException.</summary>
         public const int MaxRoutines = 30;
         /// <summary>서버 jarvis_tools.ROUTINE_MAX_STEPS와 같아야 한다.</summary>
         public const int MaxSteps = 10;
 
-        readonly string _file;
-        readonly object _gate = new object();
+        readonly string _file;                                     // routines.json 경로(null/빈 문자열이면 메모리 전용)
+        readonly object _gate = new object();                      // 목록·파일 쓰기를 함께 보호하는 단일 락
         readonly List<Routine> _routines = new List<Routine>();
 
+        /// <summary>file(routines.json)을 읽어 시작한다 — 없거나 손상되면 빈 목록.</summary>
         public RoutineStore(string file) { _file = file; lock (_gate) Load(); }
 
+        /// <summary>전체 루틴 스냅샷(배열 복사 — 훑는 동안 변경돼도 안전).</summary>
         public IReadOnlyList<Routine> All { get { lock (_gate) return _routines.ToArray(); } }
+        /// <summary>저장된 루틴 수.</summary>
         public int Count { get { lock (_gate) return _routines.Count; } }
 
         /// <summary>저장(같은 이름은 교체). 이름·단계 수·개수 상한 위반은 ArgumentException(도구가 bad_arg로 돌려준다).</summary>
@@ -90,6 +108,7 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>Find 규칙으로 하나를 골라 지운다 — 없거나 모호하면 false(파일도 그대로).</summary>
         public bool Delete(string query)
         {
             var r = Find(query);
@@ -102,6 +121,7 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>이름 검증·정리 — 비었거나 '='·줄바꿈 포함·60자 초과면 ArgumentException('='는 별칭 파일 형식과 충돌). Trim한 이름을 돌려준다.</summary>
         public static string ValidateName(string name)
         {
             var n = (name ?? "").Trim();
