@@ -1,3 +1,12 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/LlamaCpp/binaries.py
+# Lib/LlamaCpp/ 스캔 → 아카이브 해제(원자적) → 구버전 정리 → llama-server 경로(ServerBinary).
+# 호출처: backend_select.decide가 resolve_server_binary를 주입받아 기동 경로에서 부르고,
+# manager/downloads.py가 다운로드 직후 install_from_archive·표시용 find_installed_exe를 부른다.
+# EN: Finds, extracts and cleans up the prebuilt llama.cpp builds under Lib/LlamaCpp/ and returns the
+#     llama-server path plus launch env. Extraction is atomic (tmp dir → rename); old builds are removed only
+#     after a valid newer one exists. Used by backend_select.decide (launch) and the manager's download flow.
+# ──────────────────────────────────────────────────────────────────────────────
 """OS·백엔드별 프리빌드 llama.cpp(Vulkan/CUDA) 아카이브를 해제하고 llama-server 경로를 제공한다.
 
 빌드 버전은 고정 핀이 아니라 Lib/LlamaCpp/ 스캔으로 정한다 — 아카이브
@@ -37,6 +46,7 @@ _EXE_NAMES = {"Windows": "llama-server.exe", "Linux": "llama-server"}
 
 
 def _require_supported(backend: Backend, system: str) -> None:
+    """OS가 Windows/Linux가 아니거나 그 OS에 이 백엔드 프리빌드가 없으면 RuntimeError(ui_text)."""
     if system not in _EXE_NAMES:
         raise RuntimeError(ui_text("지원하지 않는 OS: {0} (Windows/Linux만 지원합니다)", system))
     if not backend.supported(system):
@@ -55,6 +65,7 @@ def bin_dir_name(build: str, system: str, backend: Backend = backends.VULKAN) ->
 
 @dataclass(frozen=True)
 class InstalledBuild:
+    """스캔이 찾은 최고 빌드 — 아카이브와 완전 해제본 중 있는 쪽의 경로를 담는다(find_installed/find_installed_exe)."""
     build: str         # 예: "b10245"
     archive_path: str  # 아카이브 절대경로 ("" = 없음)
     exe_path: str      # 스캔 결과 기록용 ("" = 미해제 또는 동반 마커(cudart DLL) 없음)
@@ -191,6 +202,7 @@ def archive_readable(path: str) -> bool:
 
 
 def _remove_quietly(path: str, action: str = "구버전 정리") -> None:   # loc-ignore — 로그 문구
+    """파일 또는 폴더를 지우고 info 로그를 남긴다. 실패(잠김 등)는 경고만 남기고 예외를 내지 않는다."""
     try:
         if os.path.isdir(path):
             shutil.rmtree(path)
@@ -203,6 +215,8 @@ def _remove_quietly(path: str, action: str = "구버전 정리") -> None:   # lo
 
 @dataclass
 class ServerBinary:
+    """기동에 필요한 llama-server 위치와 환경 — resolve_server_binary/install_from_archive의 결과.
+    supervisor_launch가 exe_path로 실행하고 env는 apply_backend_env가 기동 env 앞에 붙인다."""
     exe_path: str   # llama-server 실행 파일 절대경로
     bin_dir: str    # 해제된 바이너리 폴더 (리눅스에서는 작업 디렉터리 겸 LD_LIBRARY_PATH)
     env: Dict[str, str] = field(default_factory=dict)  # 기동 시 추가할 환경변수
@@ -252,6 +266,7 @@ def install_from_archive(base_dir: str, archive_path: str,
         try:
             if system == "Windows":
                 def _extract_all(tmp_dir: str) -> None:
+                    """본체 zip을 풀고, 있으면 cudart zip을 같은 임시 폴더에 덧풀어 합친다."""
                     _extract_zip(archive_path, tmp_dir)
                     if companion_path:
                         failing["path"] = companion_path
@@ -259,6 +274,7 @@ def install_from_archive(base_dir: str, archive_path: str,
                 _atomic_extract(bin_dir, _extract_all)
             else:
                 def _extract_and_chmod(tmp_dir: str) -> None:
+                    """tar.gz를 최상위 폴더 없이 풀고 실행 비트를 준다(리눅스)."""
                     _extract_tar_stripped(archive_path, tmp_dir)
                     _make_executable(tmp_dir)
                 _atomic_extract(bin_dir, _extract_and_chmod)
@@ -354,6 +370,7 @@ def resolve_server_binary(base_dir: str, system: Optional[str] = None, *,
 
 
 def _require_archive(archive: str) -> None:
+    """아카이브 경로가 비었거나 파일이 없으면 FileNotFoundError(ui_text — 재다운로드 안내)."""
     if not archive or not os.path.isfile(archive):
         raise FileNotFoundError(ui_text(
             "llama.cpp 프리빌드 아카이브가 없습니다: {0}\n"

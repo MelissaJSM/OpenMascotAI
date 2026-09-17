@@ -5,6 +5,9 @@
 # 검색 여부·검색어는 모델이 도구 호출로 결정한다. 여기서는 받은 category·query로
 # ddgs를 돌려 표준 doc 목록을 돌려줄 뿐이다. 관리 UI의 RAG 진단(/api/rag/test)도 이 함수를 쓴다.
 # 비용 상한: 검색 결과 본문 추가 fetch 없음(스니펫만), ddgs 개별 요청 타임아웃.
+# 호출처: web_tools.search/read_page(도구 예산 안에서 워커 스레드로 실행)·Core/manager/routes/config.py의 RAG 진단.
+# EN: ddgs-backed search executor behind the web_search/read_webpage server tools — returns a normalized doc
+#     list (index/title/snippet/url/source/full_content). Also used by the admin RAG diagnostic route.
 # ──────────────────────────────────────────────────────────────────────────────
 import re
 import sys
@@ -24,8 +27,10 @@ if not logger.handlers:
     console_handler.setFormatter(logging.Formatter("[%(asctime)s] %(levelname)s: %(message)s"))
     logger.addHandler(console_handler)
 
+# run_ddgs_search가 받는 category 값. extract만 검색이 아니라 '질의 속 URL 본문 추출'이고, 그 외는 ddgs 엔드포인트 이름.
 VALID_CATEGORIES = ("text", "news", "images", "videos", "books", "extract")
 
+# extract 카테고리에서 질의 문자열 안의 첫 http(s) URL을 찾는다
 _URL_RE = re.compile(r"https?://[^\s<>\"']+")
 
 # 비용 상한 (실측 2026-08-21: DDGS 1.9~2.0s)
@@ -34,6 +39,9 @@ RAG_SEARCH_TIMEOUT_SEC = 6.0  # 검색 1회 전체 상한 — web_tools가 도�
 
 
 def fetch_full_content(url: str) -> str:
+    """URL 본문을 ddgs extract로 마크다운 텍스트로 가져온다. 실패하면 예외 없이 빈 문자열 —
+    호출자(web_tools.read_page·extract 카테고리)는 빈 문자열을 추출 실패로 취급한다.
+    타임아웃은 여기 없다 — web_tools가 _run_with_budget으로 바깥에서 자른다."""
     try:
         logger.info(f"📄 [Extract] 본문 추출 중: {url}")
         result = DDGS().extract(url, fmt="text_markdown")

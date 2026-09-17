@@ -1,3 +1,12 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/LlamaCpp/releases.py
+# GitHub 릴리즈 목록에서 최신 나이틀리(bNNNNN) 빌드와 OS·백엔드별 아카이브 URL을 고른다.
+# 호출처: manager/startup_checks.py(기동 시 최신 빌드 확인 스레드)·manager/downloads.py(필수 파일 다운로드).
+# binaries.build_number는 여기 것을 스캔 정렬에 쓴다.
+# EN: Looks up the newest llama.cpp nightly build on GitHub and its Vulkan/CUDA/cudart asset URLs, matching
+#     assets by suffix so upstream prefix changes are harmless. Called from the manager's startup check and
+#     download flow; build_number() is also used by binaries.py for scan ordering.
+# ──────────────────────────────────────────────────────────────────────────────
 """GitHub llama.cpp 최신 빌드 조회 — tag_name(빌드)과 Vulkan·CUDA 아카이브 자산 URL.
 
 2026-08-25부터 업스트림이 시맨틱 버전 정식판(v0.3.0)을 내면서 나이틀리
@@ -35,6 +44,7 @@ _BUILD_RE = re.compile(r"^b(\d+)$")
 
 @dataclass(frozen=True)
 class LatestRelease:
+    """fetch_latest_release 결과 — 빌드 태그와 자산 URL. 없는 자산은 빈 문자열/빈 dict이며 url_for가 예외로 바꾼다."""
     build: str      # 릴리즈 태그 (예: "b10245")
     win_url: str    # Windows Vulkan zip 다운로드 URL
     linux_url: str  # Ubuntu Vulkan tar.gz 다운로드 URL
@@ -62,6 +72,7 @@ class LatestRelease:
         return url
 
     def cudart_url_for(self, cuda_version: str) -> str:
+        """CUDA 런타임 DLL 아카이브(cudart zip) URL. 이번 릴리즈에 없으면 RuntimeError(ui_text)."""
         url = self.cudart_urls.get(cuda_version, "")
         if not url:
             raise RuntimeError(ui_text("이번 릴리즈({0})에 CUDA {1} cudart 자산이 없습니다", self.build, cuda_version))

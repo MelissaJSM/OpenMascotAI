@@ -1,6 +1,12 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/llm/prompts.py
 # LLM 프롬프트 조립 — 채팅(페르소나·기억 요약)·관찰·lookup(JSON 스키마 2벌)·발화(GBNF 문법)·알림 메시지 빌더·자비스/웹 검색 지시문.
+# 호출처: handler.generate_llm_response(_build_* 빌더)·Core/jarvis/turn.py(build_web_chat_messages·build_jarvis_chat_messages)·
+#         Core/observe/*(SPEAK_PASS·is_speak_pass·SPEAK_GRAMMAR·SPEAK_LEVELS). 페르소나 원문은 server_config.LLM.LLM_CHAT_FORMAT.
+# 원칙: 턴마다 바뀌는 값(시간·감정)은 system이 아니라 마지막 user 메시지에 둔다 — llama-server KV 프리픽스 캐시 유지.
+# EN: Prompt builders and constants — chat (persona + memory block + history, KV-prefix friendly), observe / lookup
+#     JSON schemas, the speak GBNF grammar and speak-level lines, notification, and the Jarvis / web-search system
+#     addenda that must stay byte-identical to the training data.
 # ──────────────────────────────────────────────────────────────────────────────
 from datetime import datetime
 
@@ -127,6 +133,7 @@ def is_speak_pass(text) -> bool:
     s = str(text or "").lstrip(PASS_LSTRIP_CHARS)
     return not s.strip() or s.startswith(SPEAK_PASS)
 
+# 관찰 호출 system 지시문 — 페르소나 없는 중립 분석기. 필드 설명(규칙 5)은 OBSERVE_JSON_SCHEMA와 같은 enum을 문자열로 나열한다.
 _OBSERVE_SYSTEM = (
     "[화면 분석기]\n"
     "당신은 사용자의 컴퓨터 화면을 분석하는 도구입니다. 캐릭터가 아니며 말투는 필요 없습니다.\n"
@@ -268,6 +275,8 @@ def _build_observe_speak_messages(user_input, history_log=None, level="normal", 
 
 # 🔔 새로 추가된 알림 전용 메시지 빌더 (RAG 스킵)
 def _build_notification_messages(user_input, emotion):
+    """알림 반응 프롬프트 — 인적 정보 + 페르소나만 system에 두고 user_input(알림 본문)을 그대로 user로 넣는다.
+    히스토리·시간·기억 블록은 넣지 않는다. emotion은 호출 계약 유지용으로 현재 프롬프트에 쓰이지 않는다."""
     user_info_str = _user_info_block()
 
     # RAG 검색 결과를 넣지 않고 페르소나만 깔끔하게 넣습니다. 컨셉은 순수 텍스트 그대로.

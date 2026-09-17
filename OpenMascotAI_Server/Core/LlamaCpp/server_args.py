@@ -1,3 +1,12 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/LlamaCpp/server_args.py
+# llama-server argv 조립(build_server_args)과 기동 전 모델 파일 확정(resolve_model_files), 슬롯 수 계약(LLM_N_SLOTS).
+# 호출처: manager/supervisor_launch.py(LLM 기동)·manager/concept_gen.py(컨셉 생성용 임시 서버).
+# hardware/vram_estimate는 LLM_N_SLOTS·llm_total_context로 같은 -c 규칙을 재현한다.
+# EN: Assembles the llama-server command line and validates the model/mmproj/LoRA/MTP files before launch.
+#     Owns the slot-count contract (LLM_N_SLOTS, --no-kv-unified, -c = slots × CONTEXT). Called from the
+#     manager's LLM launcher and concept generator; vram_estimate reuses the -c rule.
+# ──────────────────────────────────────────────────────────────────────────────
 """llama-server 기동 인자 조립과 모델 파일(mmproj/LoRA/MTP) 확정·검증 — 순수 함수."""
 import os
 from typing import Any, Dict, List, Optional, Tuple

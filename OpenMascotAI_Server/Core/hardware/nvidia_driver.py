@@ -8,13 +8,20 @@
 # minor까지 고정돼 있어(528.02/528.24 등 major만 528대인 구버전이 실재) major
 # 단독 비교로는 오탐(불가한 드라이버를 가능으로 오판)이 생긴다 — (major, minor)
 # 튜플 비교로 판정한다.
+# 호출처: manager/registry.py(라이브러리 탭 CUDA 행 활성 여부)·manager/routes/system.py(/api/state의
+# cuda_availability)가 cuda_availability를, LlamaCpp/backend_select.py가 is_nvidia를 쓴다.
+# EN: Decodes the NVIDIA-encoded Vulkan driverVersion and decides which CUDA prebuild (12.4 / 13.3)
+#     this driver can run, comparing (major, minor) tuples. Pure functions; used by the manager's
+#     library/state endpoints and by LlamaCpp/backend_select.py.
 # ──────────────────────────────────────────────────────────────────────────────
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
 from Core.runtime.ui_text import ui_text
 
+# PCI 벤더 ID — Vulkan vendorID(gpu_info의 gpu_vendor_id)와 비교한다.
 NVIDIA_VENDOR_ID = 0x10DE
+# CUDA 프리빌드별 최소 NVIDIA 드라이버 (major, minor) — 상단 주석의 판정 기준.
 CUDA_13_MIN_DRIVER = (580, 88)
 CUDA_12_MIN_DRIVER = (528, 33)
 
@@ -25,6 +32,8 @@ def decode_nvidia_driver(raw: int) -> Tuple[int, int]:
 
 
 def pick_cuda_version(major: int, minor: int = 0) -> Optional[str]:
+    """드라이버 (major, minor)로 받을 수 있는 CUDA 프리빌드 버전 문자열("13.3"/"12.4")을 고른다.
+    기준 미달이면 None(CUDA 불가)."""
     ver = (major, minor)
     if ver >= CUDA_13_MIN_DRIVER:
         return "13.3"
@@ -34,11 +43,13 @@ def pick_cuda_version(major: int, minor: int = 0) -> Optional[str]:
 
 
 def is_nvidia(gpu: dict) -> bool:
+    """gpu_info dict의 gpu_vendor_id가 NVIDIA인지. 키가 없으면 False."""
     return int(gpu.get("gpu_vendor_id") or 0) == NVIDIA_VENDOR_ID
 
 
 @dataclass(frozen=True)
 class CudaAvailability:
+    """cuda_availability의 결과 — 이 PC가 받을 CUDA 프리빌드 버전과 불가 사유·판정에 쓴 드라이버 버전."""
     version: Optional[str]   # "12.4" | "13.3" | None(불가)
     reason: str              # 불가 사유 (가능하면 빈 문자열) — ui_text(UiText)라 페이로드에 ui_value로 싣는다
     driver_major: int = 0    # 판정에 쓴 드라이버 major (NVIDIA 없으면 0)

@@ -5,6 +5,11 @@
 # 장치를 묻지 않는다: 지정 인덱스(0 이상)는 그 GPU, 자동(-1)은 GPU가 1장일 때만
 # 그 GPU에 확정하고 2장 이상이면 auto 목록으로 따로 낸다(틀린 GPU에 붙이지 않는다).
 # 태그 문자열은 클라이언트가 가공 없이 그대로 잇는다.
+# 호출처: Core/server/gpu_report.py(requests_from_config → assign_roles, 클라 GPU 카드용)와
+# Core/hardware/vram_estimate.py(role_requests → assign_roles, 예상 VRAM 배정).
+# EN: Pure mapping from config values to "which GPU hosts which role" (LLM/TTS/emotion/ASR).
+#     Explicit indices bind to that GPU; auto (-1) binds only when there is a single GPU, otherwise
+#     it is reported separately. Used by server/gpu_report.py and hardware/vram_estimate.py.
 # ──────────────────────────────────────────────────────────────────────────────
 from typing import Any, Dict, List, Optional, Tuple
 

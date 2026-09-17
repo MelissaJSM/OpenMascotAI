@@ -1,3 +1,12 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/LlamaCpp/gpu_config.py
+# llama-server 인자로 넘기기 전 설정값 정규화 — 컨텍스트 256 배수 올림, 활성 GPU만 고른 tensor-split,
+# 캐시 타입·백엔드·분할 모드 검증과 row→layer 강등. 순수 함수.
+# 호출처: manager/supervisor_launch.py(LLM 기동 인자 조립), backend_select.py(normalize_backend).
+# EN: Pure normalizers for llama-server launch settings: context alignment, tensor-split selection for the
+#     active GPUs, cache-type/backend/split-mode validation and the row→layer downgrade rule.
+#     Called from manager/supervisor_launch.py and LlamaCpp/backend_select.py.
+# ──────────────────────────────────────────────────────────────────────────────
 """llama.cpp 실행 인자 구성을 위한 순수 함수 모음."""
 from typing import Optional
 
@@ -30,6 +39,7 @@ def select_active_tensor_split(gpu_index_csv: str, gpu_split_csv: str) -> str:
     return ",".join(selected)
 
 
+# 웹 LLM 탭 CACHE_QUANT 드롭다운이 내는 값 — llama-server --cache-type-k/v에 그대로 들어간다.
 _VALID_CACHE_TYPES = {"f16", "q8_0", "q4_0"}
 
 
@@ -39,6 +49,7 @@ def normalize_cache_type(value: Optional[str]) -> str:
     return normalized if normalized in _VALID_CACHE_TYPES else "f16"
 
 
+# LLM.BACKEND / LLM.SPLIT_MODE 허용값(스펙 2026-09-07 CUDA 백엔드 옵션). 그 외는 각각 auto/layer로 폴백.
 _VALID_BACKENDS = {"auto", "vulkan", "cuda"}
 _VALID_SPLIT_MODES = {"layer", "row"}
 

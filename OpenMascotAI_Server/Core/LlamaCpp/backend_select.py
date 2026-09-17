@@ -1,3 +1,12 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/LlamaCpp/backend_select.py
+# 기동 시 어떤 llama.cpp 백엔드(Vulkan/CUDA)를 쓸지 정하고(decide → select_backend), 자식 프로세스의
+# GPU 가시성 env(GGML_VK_VISIBLE_DEVICES / CUDA_VISIBLE_DEVICES)를 조립한다(apply_backend_env).
+# 호출처: manager/supervisor_launch.py(LLM·ASR 기동, CUDA 실패 시 fallback_to_vulkan)·manager/concept_gen.py.
+# EN: Chooses the launch backend from the setting (auto/vulkan/cuda), the selected GPUs and what is installed,
+#     and builds the GPU-visibility environment for the child process. Pure decision (select_backend) plus a
+#     resolve-injected wrapper (decide). Used by the manager's LLM/ASR launcher and concept generator.
+# ──────────────────────────────────────────────────────────────────────────────
 """llama-server 기동 백엔드 결정 — 설정(auto/vulkan/cuda)·선택 GPU·설치 상태 → BackendDecision.
 
 결정 자체는 순수 함수다(파일시스템 접근은 decide()가 주입받은 resolve로만).
@@ -17,11 +26,14 @@ from Core.runtime.ui_text import exc_text, ui_text
 # 호출자가 두 키를 모두 지운 뒤 새 결정의 visibility_env()를 적용한다.
 VISIBILITY_KEYS: Tuple[str, ...] = ("GGML_VK_VISIBLE_DEVICES", "CUDA_VISIBLE_DEVICES")
 
+# 준비 실패 사유를 상태 라벨에 실을 때의 글자 상한(_brief) — 라벨 한 줄에 들어갈 길이.
 _BRIEF_LIMIT = 120
 
 
 @dataclass(frozen=True)
 class BackendDecision:
+    """기동 백엔드 결정 결과. error가 비어 있지 않으면 기동하지 말아야 하고, fallback_allowed면 CUDA 기동
+    실패 시 fallback_to_vulkan으로 한 번 더 시도한다. reason은 상태 표시용(ui_text)."""
     backend: Backend
     binary: Optional[ServerBinary]          # 기동에 쓸 바이너리 (error가 있으면 None일 수 있다)
     reason: str                             # "자동" | "설정" | "CUDA 미설치" | "비NVIDIA GPU 포함" | "GPU UUID 없음" | "선택 GPU 없음" | "이 OS는 Vulkan만 지원" | "CUDA 실패로 폴백: ..." (ui_text — 페이로드에 reason_i18n)
@@ -32,6 +44,7 @@ class BackendDecision:
 
     @property
     def label(self) -> str:
+        """표시용 백엔드 이름("Vulkan"/"CUDA 13.3")."""
         return self.backend.label
 
 
@@ -73,7 +86,9 @@ def selected_gpus(gpu_index_csv: str, all_gpus: List[dict]) -> List[dict]:
 
 def select_backend(setting: str, gpus: List[dict], installed: Dict[str, Optional[ServerBinary]],
                    system: str, errors: Optional[Dict[str, str]] = None) -> BackendDecision:
-    """결정 규칙(스펙 §4-1). gpus는 선택된 GPU만, installed는 {"vulkan": bin|None, "cuda": bin|None}.
+    """설정이 vulkan이면 Vulkan, cuda면 CUDA(미설치·비NVIDIA·UUID 없음은 error로 기동 불가), auto면
+    CUDA 설치·선택 GPU 전부 NVIDIA·UUID 보유일 때만 CUDA(Vulkan 폴백 허용) 아니면 사유를 남기고 Vulkan.
+    결정 규칙(스펙 §4-1). gpus는 선택된 GPU만, installed는 {"vulkan": bin|None, "cuda": bin|None}.
 
     errors는 decide()가 모은 백엔드별 준비 실패 사유 — Vulkan 오류는 error에,
     CUDA 오류는 "CUDA 미설치" 사유에만 덧붙인다(그 외 경로에서는 사유를 어지럽히지 않는다).
@@ -88,6 +103,7 @@ def select_backend(setting: str, gpus: List[dict], installed: Dict[str, Optional
     no_uuid = [g for g in gpus if not g.get("gpu_uuid")]
 
     def _vulkan(reason: str) -> BackendDecision:
+        """Vulkan 결정을 만든다. Vulkan 바이너리가 없으면 준비 실패 사유(또는 다운로드 안내)를 error에 싣는다."""
         error = ""
         if vulkan_bin is None:
             error = ui_text("Vulkan 바이너리 준비 실패 — {0}", errors.get("vulkan") or ui_text(
@@ -97,6 +113,7 @@ def select_backend(setting: str, gpus: List[dict], installed: Dict[str, Optional
 
     def _cuda(backend: Backend, binary: Optional[ServerBinary], reason: str,
               fallback_allowed: bool = False, error: str = "") -> BackendDecision:
+        """CUDA 결정을 만든다. 폴백용 Vulkan 바이너리와 선택 GPU를 함께 실어 재시도 때 재해석하지 않게 한다."""
         return BackendDecision(backend, binary, reason, fallback_allowed, error, vulkan_bin,
                                selected)
 

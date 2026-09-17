@@ -1,5 +1,12 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/llm/client.py — llama-server/API HTTP 호출·SSE 스트림·재시도·취소
+# 로컬 llama-server와 OpenAI 호환 API를 같은 함수로 부른다 — 활성 프로바이더(providers/registry.active())가 URL·헤더·
+# 재시도 페이로드·전송 방식(own_transport)을 정하고, 여기서는 POST·SSE 파싱·429/5xx 재시도·취소(소켓 detach)·usage 로그를 맡는다.
+# 호출처: handler.py(_execute_llm_request·스트리밍 제너레이터)·payload.py(워밍업)·context_guard.py(URL·헤더).
+# 계약: 호출자는 _execution_lock()(로컬이면 model_lock)을 잡은 채로 부른다 — 단일 GPU 직렬화. 이 파일은 잠그지 않는다.
+# EN: HTTP/SSE transport for LLM calls — posts to the active provider's chat endpoint, reassembles SSE deltas and
+#     tool_calls, retries 429/5xx in API mode, and wakes a blocked read on cancel by detaching the socket (Windows).
+#     Callers hold model_lock; entered from handler.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import time
@@ -11,9 +18,12 @@ import contextlib
 
 import Core.runtime.server_config as server_config
 
+# 로컬 llama-server 주소·모델 별칭 — supervisor가 기동 시 환경변수로 넘긴다(없으면 기본 포트 3982).
+# 로컬 전용 엔드포인트(/health·/lora-adapters·/apply-template·/tokenize)는 이 URL을 직접 쓴다.
 LLAMA_SERVER_URL = os.environ.get("LLAMA_SERVER_URL", "http://127.0.0.1:3982")
 LLAMA_SERVER_MODEL = os.environ.get("LLAMA_SERVER_MODEL", "lucia_gemma-4_31b_8_0")
 
+# 로컬 LLM 호출 직렬화 락 — 단일 GPU에 채팅·관찰·기억 추출이 겹치지 않게. 스트리밍 제너레이터는 소진/close까지 보유한다.
 model_lock = threading.Lock()
 
 
@@ -32,10 +42,12 @@ def _provider():
 
 
 def _chat_url() -> str:
+    """활성 프로바이더의 chat/completions URL(테스트·재수출 호환용 얇은 래퍼)."""
     return _provider().chat_url()
 
 
 def _request_headers() -> dict:
+    """활성 프로바이더의 요청 헤더(Authorization 등 — 테스트·재수출 호환용 얇은 래퍼)."""
     return _provider().headers()
 
 
@@ -63,8 +75,9 @@ def _log_usage(obj: dict, purpose: str = "chat") -> None:
                 print(f"⚠️ 사용량 기록 실패: {e}")
 
 
+# 429·5xx·연결 오류 재시도 전 대기(초) — 항목 수 + 1이 총 시도 횟수(API 모드만, 로컬은 1회).
 _RETRY_DELAYS = (1.0, 3.0)
-_PROVIDER_RETRY_MAX = 3          # 프로바이더가 페이로드를 고쳐 주는 재시도 상한(요청당)       # 429·5xx·연결 오류 재시도 간격(API 모드만)
+_PROVIDER_RETRY_MAX = 3          # 프로바이더가 페이로드를 고쳐 주는 재시도 상한(요청당)
 
 
 def _close_response(resp) -> None:
@@ -147,6 +160,8 @@ def _post_checked(payload: dict, stream: bool, cancel=None):
 
 
 def _call_llama_server(payload: dict) -> dict:
+    """비스트리밍 chat/completions 1회 — OpenAI 모양 응답 dict를 돌려준다. 취소 불가(cancel이 있으면
+    _call_llama_server_cancellable을 쓴다). HTTP 오류는 requests.HTTPError로 올라가 호출자의 재시도 훅이 받는다."""
     p = _provider()
     if p.capabilities.own_transport:
         # 프로바이더가 전송을 맡는다(Anthropic·OpenAI Responses, 스펙 2차 §2) — 내부 페이로드에 실린 _purpose를
@@ -171,9 +186,11 @@ class _ToolCallAssembler:
     id/type/name은 최초 델타에서 오고(name은 분할 대비 이어붙임), arguments는 문자열 누적."""
 
     def __init__(self):
+        """index → 조립 중인 tool_call 슬롯. 스트림 하나당 인스턴스 하나(단일 스레드)."""
         self._by_index = {}
 
     def feed(self, deltas: list) -> None:
+        """delta.tool_calls 목록을 받아 index별 슬롯에 id/type/name/arguments를 누적한다. dict가 아닌 항목은 무시."""
         for d in deltas or []:
             if not isinstance(d, dict):
                 continue
@@ -196,6 +213,7 @@ class _ToolCallAssembler:
                     slot["function"]["arguments"] += str(fn["arguments"])
 
     def result(self) -> list:
+        """index 순으로 정렬한 message.tool_calls 리스트(없으면 빈 리스트)."""
         return [self._by_index[i] for i in sorted(self._by_index)]
 
 
@@ -312,6 +330,7 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
         watch_done = threading.Event()
         if cancel is not None:
             def _watch_cancel():
+                """취소 워처 스레드 본체 — cancel이 세트되면 소켓을 끊어 iter_content의 블로킹 read를 깨운다."""
                 # watch_done을 기다리며 0.1초마다 cancel.is_set()만 본다 — cancel은 is_set()만 있는 덕타입도 허용,
                 # 스트림이 끝나면(watch_done) 다음 틱을 기다리지 않고 즉시 나간다.
                 try:

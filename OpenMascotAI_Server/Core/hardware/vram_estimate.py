@@ -15,6 +15,11 @@
 # 보조 모델은 실측 상수(2026-09-10, 메모 aux-model-vram): TTS GPU 1.94GB·감정 0.58GB·ASR 0.6b 1.9GB(-c 2048 -np 1)·
 # 1.7b 3.2GB·화자 0. CUDA 컨텍스트 고정비 ≈ 250MB(Vulkan 대비).
 # 근사치다 — 드라이버·데스크톱·다른 프로그램 사용분은 포함하지 않는다(UI 안내 문구).
+# 진입점: estimate_per_gpu(cfg, gpus) — manager/routes/vram.py(POST /api/vram/estimate, 웹 LLM 탭의
+# "예상 VRAM" 카드)가 폼 config와 최신 GPU 목록으로 부른다.
+# EN: Pre-launch VRAM estimate per GPU: GGUF header parse (layers/KV heads/SWA pattern) → weights + KV cache
+#     + fixed compute overhead for the LLM, plus measured constants for TTS/emotion/ASR, assigned to GPUs
+#     with gpu_roles. Pure functions (stat + header read only); entry point is estimate_per_gpu via routes/vram.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import struct
@@ -26,23 +31,27 @@ from Core.LlamaCpp.mmproj import find_mmproj_file
 from Core.LlamaCpp.server_args import LLM_N_SLOTS, llm_total_context
 from Core.runtime.ui_text import UiText, ui_join, ui_text
 
+# 보조 모델 실측 상수(MB, 2026-09-10 — 상단 주석). ASR은 모델 크기별, 화자 검증은 CPU라 0.
 TTS_GPU_MB = 1950
 EMOTION_GPU_MB = 600
 ASR_MB = {"0.6b": 1900, "1.7b": 3200}
 SPEAKER_MB = 0
-CUDA_CONTEXT_MB = 250
+CUDA_CONTEXT_MB = 250          # CUDA 백엔드일 때 프로세스당 컨텍스트 고정비(Vulkan 대비 추가분)
 COMPUTE_OVERHEAD_MB = 512      # ≈ n_ubatch × (n_embd + n_vocab) × 4B (상단 주석)
 MMPROJ_COMPUTE_MB = 1024       # clip 컴퓨트 버퍼(mmproj 로드 시) — 상단 주석
 SWA_UBATCH = 512               # llama-server 기본 n_ubatch — iswa 캐시 크기 항
+# 예상 사용량/총량 비율의 단계 경계 — 0.9 이상 "warn", 1.0 이상 "over"(_level). 웹이 색으로 표시한다.
 WARN_RATIO = 0.9
 OVER_RATIO = 1.0
 
 # KV 캐시 타입별 토큰당 원소 바이트(블록 스케일 포함). 빈 값·미지 값은 f16.
 _KV_BYTES = {"f16": 2.0, "bf16": 2.0, "q8_0": 1.0625, "q4_0": 0.5625, "q4_1": 0.625, "q5_0": 0.6875, "q5_1": 0.75}
 
+# GGUF 파일 선두 4바이트 매직 — 아니면 GGUF가 아니라 보고 None.
 _GGUF_MAGIC = b"GGUF"
 # GGUF 값 타입 → struct 포맷(스칼라). 8=string, 9=array는 별도 처리.
 _SCALAR = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i", 6: "<f", 7: "<?", 10: "<Q", 11: "<q", 12: "<d"}
+# 스칼라가 아닌 두 값 타입 코드(GGUF 스펙): 문자열·배열.
 _T_STRING, _T_ARRAY = 8, 9
 _MAX_STRING = 1 << 20          # 메타데이터 문자열 상한(토크나이저 어휘가 배열로 오지만 개별 문자열은 작다)
 _MAX_ARRAY = 1 << 24           # 건너뛰기(seek) 경로의 배열 길이 상한 — 토크나이저 어휘·merges가 여기 온다
@@ -56,6 +65,7 @@ _WANTED_SUFFIXES = ("block_count", "attention.head_count", "attention.head_count
 
 @dataclass(frozen=True)
 class GgufMeta:
+    """KV 캐시 계산에 필요한 GGUF 헤더 값만 추린 구조(read_gguf_meta 결과). 텐서·어휘는 담지 않는다."""
     arch: str
     block_count: int
     head_count: int
@@ -72,27 +82,35 @@ class GgufMeta:
     value_length_swa: int = 0    # 0 = value_length
 
 
+# 헤더 파싱 결과 캐시 — 키 (절대경로, 파일 크기, mtime). 파싱 실패(None)도 캐시해 매 폴링 재파싱을 막는다.
 _cache: Dict[Tuple[str, int, float], Optional[GgufMeta]] = {}
 
 
 def reset_cache_for_tests() -> None:
+    """테스트 격리용 — 헤더 캐시를 비운다."""
     _cache.clear()
 
 
 class _Reader:
+    """GGUF 헤더용 최소 바이너리 리더 — 리틀엔디안 스칼라·문자열·배열을 읽거나(seek로) 건너뛴다.
+    길이 상한(_MAX_*)을 넘는 값은 ValueError로 끊어 손상 파일에서 메모리를 태우지 않는다."""
     def __init__(self, f):
+        """f: "rb"로 연 파일 객체(위치는 매직 직전)."""
         self.f = f
 
     def raw(self, n: int) -> bytes:
+        """정확히 n바이트를 읽는다. 모자라면 EOFError(잘린 파일)."""
         b = self.f.read(n)
         if len(b) != n:
             raise EOFError
         return b
 
     def scalar(self, fmt: str):
+        """struct 포맷 하나(예: "<Q")를 읽어 파이썬 값으로."""
         return struct.unpack(fmt, self.raw(struct.calcsize(fmt)))[0]
 
     def string(self) -> str:
+        """GGUF 문자열(u64 길이 + UTF-8 바이트). _MAX_STRING 초과는 ValueError."""
         n = self.scalar("<Q")
         if n > _MAX_STRING:
             raise ValueError("string too long")
@@ -141,6 +159,7 @@ class _Reader:
         raise ValueError(f"unsupported value type {vtype}")
 
     def _skip_strings(self, n: int) -> None:
+        """문자열 배열 n개를 읽지 않고 건너뛴다(토크나이저 어휘·merges가 여기 온다)."""
         if n > _MAX_ARRAY:
             raise ValueError("array too long")
         for _ in range(n):
@@ -161,6 +180,8 @@ def _num(v, default: int = 0) -> int:
 
 
 def _parse_gguf(path: str) -> Optional[GgufMeta]:
+    """GGUF v2/v3 헤더의 KV 메타데이터를 한 번 훑어 GgufMeta로 만든다(캐시 없음 — read_gguf_meta가 감싼다).
+    매직·버전 불일치, 필수 키(block_count·head_count·head_dim) 누락, I/O·파싱 예외는 모두 None."""
     try:
         with open(path, "rb") as f:
             r = _Reader(f)
@@ -284,6 +305,7 @@ def kv_total_bytes(meta: GgufMeta, cache_type: str, n_ctx_total: int, swa_full: 
 
 
 def _file_mb(path: str) -> float:
+    """파일 크기(MB). 빈 경로·없는 파일은 0.0(가중치 항에서 그냥 빠진다)."""
     try:
         return os.path.getsize(path) / 1024 ** 2 if path else 0.0
     except OSError:
@@ -322,6 +344,7 @@ def estimate_llm_mb(*, model_path: str, mmproj_path: str, mtp_path: str, lora_pa
 
 
 def _split_ratios(split: str, n: int) -> List[float]:
+    """GPU_SPLIT CSV → 합이 1인 비율 n개. 개수가 안 맞거나 합이 0·파싱 실패면 균등 분할."""
     try:
         parts = [max(float(x), 0.0) for x in str(split or "").split(",") if x.strip()]
     except ValueError:
@@ -333,6 +356,7 @@ def _split_ratios(split: str, n: int) -> List[float]:
 
 
 def _level(ratio: float) -> str:
+    """예상/총량 비율 → "ok" | "warn"(WARN_RATIO 이상) | "over"(OVER_RATIO 이상). 웹 카드의 색 단계."""
     if ratio >= OVER_RATIO:
         return "over"
     if ratio >= WARN_RATIO:

@@ -11,6 +11,10 @@
 #      web_search   : "1. {title} — {url}\n   {snippet}\n2. ..."
 #      read_webpage : "title: {title}\nurl: {url}\n---\n{text}"
 #      error        : "timeout" | "no_results" | "fetch_failed"
+# 호출처: Core/jarvis/turn.py(서버 실행 도구 분기 — search/read_page)·Core/observe/lookup.py(관찰 lookup 검색)·
+#         Core/server/handlers/chat.py(chat_web_tools_enabled로 일반 채팅에 도구를 실을지 결정).
+# EN: Server-executed Jarvis tools web_search / read_webpage — wraps rag_search's ddgs calls in a time budget
+#     and emits the dataset-locked output format and error codes (timeout | no_results | fetch_failed).
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -38,9 +42,9 @@ MAX_RESULTS_RANGE = (1, 8)  # 카탈로그 스키마의 minimum/maximum과 같�
 SEARCH_TIMEOUT_SEC = RAG_SEARCH_TIMEOUT_SEC
 EXTRACT_TIMEOUT_SEC = RAG_SEARCH_TIMEOUT_SEC
 
-_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]*://")
-_WS_RE = re.compile(r"\s+")
-_MD_HEADING_RE = re.compile(r"^#{1,6}\s+(.*\S)\s*$")
+_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]*://")   # URL에 스킴이 있는지(없으면 https:// 보충)
+_WS_RE = re.compile(r"\s+")                                  # 연속 공백을 한 칸으로(제목·스니펫·캐시 키 정규화)
+_MD_HEADING_RE = re.compile(r"^#{1,6}\s+(.*\S)\s*$")         # ddgs extract 마크다운의 첫 헤딩 → 페이지 제목
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -78,6 +82,7 @@ def _run_with_budget(fn, args: tuple, budget: float):
 
 
 def _clamp_max_results(value: Any) -> int:
+    """모델이 넘긴 max_results를 MAX_RESULTS_RANGE 안으로 자른다. 정수로 못 읽으면 DEFAULT_MAX_RESULTS."""
     low, high = MAX_RESULTS_RANGE
     try:
         n = int(value)
@@ -87,6 +92,7 @@ def _clamp_max_results(value: Any) -> int:
 
 
 def _cap(text: str) -> str:
+    """도구 출력을 자비스 공통 상한(MAX_OUTPUT_CHARS)으로 자른다 — 프롬프트 예산 보호."""
     return text[:MAX_OUTPUT_CHARS]
 
 
@@ -143,6 +149,7 @@ def search(query: str, max_results: int = DEFAULT_MAX_RESULTS, *,
 # ──────────────────────────────────────────────────────────────────────────────
 
 def _normalize_url(url: str) -> str:
+    """모델이 넘긴 URL 인자를 정리한다 — 앞뒤 공백·따옴표 제거, 스킴이 없으면 https://를 붙인다. 빈 입력은 빈 문자열."""
     u = str(url or "").strip().strip('"').strip("'")
     if u and not _SCHEME_RE.match(u):
         u = "https://" + u
@@ -162,6 +169,7 @@ def _derive_title(text: str, url: str) -> str:
 
 
 def format_page_output(title: str, url: str, text: str) -> str:
+    """read_webpage 출력 포맷("title: …\\nurl: …\\n---\\n본문") — 데이터셋과 글자 단위로 같아야 한다. 상한으로 자른다."""
     return _cap(f"title: {title}\nurl: {url}\n---\n{text}")
 
 

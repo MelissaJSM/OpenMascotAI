@@ -21,6 +21,13 @@
 # 세션 패턴: PDH·NVML 둘 다 "핸들/쿼리는 최초 1회만 열고, 실패 시에만 닫아
 # 다음 호출에서 재초기화"한다(2026-07-18 재구조화에서 매 호출 nvmlInit/Shutdown
 # 반복이 성능 문제로 지적되어 고쳐진 이력을 반복하지 않는다).
+#
+# 진입점: get_metrics(keys) — gpu_info._get_all_vram_info_locked가 장치별 매칭 키(uuid/luid/pci)를
+# 넘겨 부른다(gpu_info의 _LOCK 안, 즉 한 번에 한 스레드). 직접 부르는 다른 호출자는 없다.
+# EN: System-wide VRAM usage and GPU load per device, from OS sources instead of Vulkan budgets:
+#     Windows PDH counters (matched by LUID; one PdhCollectQueryData shared by memory and load),
+#     Linux NVML (UUID) or amdgpu sysfs (PCI address). Never raises — unknown values are None.
+#     Called only from gpu_info.get_all_vram_info under its lock.
 # ──────────────────────────────────────────────────────────────────────────────
 import ctypes
 import glob
@@ -40,6 +47,7 @@ _LAST_LOG: Dict[str, str] = {}
 
 
 def _warn_once(key: str, msg: str):
+    """카테고리(key)별로 같은 메시지는 한 번만 경고 로그를 남긴다. 회복 시 _clear_log로 풀어 준다."""
     if _LAST_LOG.get(key) != msg:
         logger.warning(msg)
         _LAST_LOG[key] = msg
@@ -76,8 +84,8 @@ def get_usage_mb(devices: List[Dict[str, Any]]) -> List[Optional[int]]:
 
 
 # ── Windows: PDH "GPU Adapter Memory / Dedicated Usage" ──────────────────────
-_PDH_FMT_LARGE = 0x00000400
-_PDH_MORE_DATA = 0x800007D2
+_PDH_FMT_LARGE = 0x00000400    # PdhGetFormattedCounterArrayW 포맷 플래그 — 64비트 정수(largeValue)로 받는다
+_PDH_MORE_DATA = 0x800007D2    # 크기 조회(버퍼 NULL) 호출의 정상 반환 코드 — 필요한 버퍼 크기가 채워진다
 # PDH_CSTATUS_VALID_DATA / PDH_CSTATUS_NEW_DATA — 이 두 상태만 값을 신뢰할 수
 # 있다(PDH_CSTATUS_NO_INSTANCE 등 그 외 상태는 값이 0으로 채워져 있어도 무효).
 _PDH_CSTATUS_VALID_DATA = 0
@@ -116,17 +124,20 @@ def _parse_pdh_load(items: List[Tuple[str, int]]) -> Dict[Tuple[int, int], int]:
 
 
 class _PDH_FMT_COUNTERVALUE(ctypes.Structure):
+    """PDH_FMT_COUNTERVALUE(PDH_FMT_LARGE 전용 레이아웃) — CStatus + 64비트 값. 유니온의 다른 멤버는 안 쓴다."""
     _fields_ = [("CStatus", ctypes.c_ulong), ("largeValue", ctypes.c_longlong)]
 
 
 class _PDH_FMT_COUNTERVALUE_ITEM_W(ctypes.Structure):
+    """PDH_FMT_COUNTERVALUE_ITEM_W — 인스턴스 이름(luid_…)과 값. 배열 조회 결과의 원소."""
     _fields_ = [("szName", ctypes.c_wchar_p), ("FmtValue", _PDH_FMT_COUNTERVALUE)]
 
 
-_pdh = None
-_PDH_QUERY = None
-_PDH_COUNTER = None
-_PDH_LOAD_COUNTER = None
+# PDH 세션 상태 — _ensure_pdh가 채우고 _reset_pdh가 닫는다(상단 "세션 패턴").
+_pdh = None                 # ctypes.WinDLL("pdh") 핸들
+_PDH_QUERY = None           # PdhOpenQueryW 쿼리 핸들(None = 미초기화)
+_PDH_COUNTER = None         # GPU Adapter Memory / Dedicated Usage 카운터
+_PDH_LOAD_COUNTER = None    # GPU Engine / Utilization Percentage 카운터(못 달면 None)
 # 부하 카운터(GPU Engine)만 못 다는 환경이면 부하만 포기하고 메모리는 계속 쓴다.
 _PDH_LOAD_UNAVAILABLE = False
 # PdhOpenQueryW/PdhAddEnglishCounterW가 rc!=0으로 실패하면(카운터셋 부재 등
@@ -171,6 +182,8 @@ def _load_pdh():
 
 
 def _ensure_pdh() -> bool:
+    """PDH 쿼리·카운터를 최초 1회 연다. 이미 열려 있으면 True, 환경 결함(_PDH_UNAVAILABLE)이면 재시도 없이 False.
+    메모리 카운터는 필수, 부하 카운터는 선택(실패해도 메모리만으로 True)."""
     global _pdh, _PDH_QUERY, _PDH_COUNTER, _PDH_UNAVAILABLE, _PDH_LOAD_COUNTER, _PDH_LOAD_UNAVAILABLE
     if _PDH_QUERY is not None:
         return True
@@ -286,6 +299,7 @@ def _collect_pdh_load_values() -> Optional[List[Tuple[str, int]]]:
 
 
 def _usage_windows(devices: List[Dict[str, Any]]) -> List[Optional[int]]:
+    """Windows 사용량 provider: PDH 수집 1회 → luid로 장치를 매칭해 MB 목록. luid가 없거나 못 찾으면 None."""
     values = _collect_pdh_values()
     if values is None:
         return [None] * len(devices)
@@ -299,6 +313,7 @@ def _usage_windows(devices: List[Dict[str, Any]]) -> List[Optional[int]]:
 
 
 def _load_windows(devices: List[Dict[str, Any]]) -> List[Optional[int]]:
+    """Windows 부하 provider: _usage_windows가 방금 한 수집을 그대로 읽어 luid별 % 목록(get_metrics의 순서 계약)."""
     values = _collect_pdh_load_values()
     if values is None:
         return [None] * len(devices)
@@ -333,8 +348,9 @@ def _import_pynvml():
     return pynvml
 
 
-_nvml = None
-_NVML_READY = False
+# NVML 세션 상태 — _ensure_nvml이 채우고 _reset_nvml이 닫는다(PDH와 같은 세션 패턴).
+_nvml = None            # pynvml 모듈(초기화 성공 뒤)
+_NVML_READY = False     # nvmlInit 완료·핸들 매핑 구축 여부
 # deviceUUID → nvml 핸들. 매핑 자체는 세션 동안 불변이므로 init 시 1회만
 # 구축하고, 매 폴링에는 nvmlDeviceGetMemoryInfo만 호출한다.
 _NVML_UUID_TO_HANDLE: Dict[bytes, Any] = {}
@@ -346,6 +362,8 @@ _NVML_UNAVAILABLE = False
 
 
 def _ensure_nvml() -> bool:
+    """NVML을 최초 1회 초기화하고 deviceUUID→핸들 매핑을 만든다. pynvml 부재는 세션 동안 재시도하지 않고,
+    nvmlInit/열거 실패는 일시적으로 보아 다음 호출에서 다시 시도한다."""
     global _nvml, _NVML_READY, _NVML_UUID_TO_HANDLE, _NVML_UNAVAILABLE
     if _NVML_READY:
         return True
@@ -462,6 +480,7 @@ def _amdgpu_load_by_pci() -> Dict[str, int]:
 
 
 def _load_linux(devices: List[Dict[str, Any]]) -> List[Optional[int]]:
+    """Linux 부하 provider: NVIDIA는 uuid로 NVML, AMD는 pci로 sysfs. 둘 다 못 맞추면 None."""
     nvml_by_uuid = _nvml_load_by_uuid()
     amd_by_pci = _amdgpu_load_by_pci()
     out: List[Optional[int]] = []
@@ -477,6 +496,7 @@ def _load_linux(devices: List[Dict[str, Any]]) -> List[Optional[int]]:
 
 
 def _usage_linux(devices: List[Dict[str, Any]]) -> List[Optional[int]]:
+    """Linux 사용량 provider: NVIDIA는 uuid로 NVML, AMD는 pci로 sysfs(바이트 → MB). 못 맞추면 None."""
     nvml_by_uuid = _nvml_usage_by_uuid()
     amd_by_pci = _amdgpu_usage_by_pci()
     out: List[Optional[int]] = []

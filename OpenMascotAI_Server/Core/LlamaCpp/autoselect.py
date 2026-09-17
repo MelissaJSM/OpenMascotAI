@@ -1,3 +1,10 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/LlamaCpp/autoselect.py
+# 모델 폴더 스캔 — 파일명 규칙으로 코어/mmproj/LoRA/MTP GGUF를 배정하고 드롭다운 항목을 만든다.
+# 호출처: manager/routes/system.py(GET /api/models/llm: list_model_folders·describe_model_folder·is_under).
+# EN: Scans a model folder and assigns core / mmproj / LoRA / MTP GGUFs by filename convention; builds the
+#     entries for the web LLM-model dropdown. Called from manager/routes/system.py (/api/models/llm).
+# ──────────────────────────────────────────────────────────────────────────────
 """모델 폴더 스캔: 폴더 안의 코어 모델/mmproj/LoRA/MTP GGUF를 파일명 규칙으로 배정한다.
 관리 UI의 모델 드롭다운(GET /api/models/llm)이 이 규칙으로 Models/LLM/ 하위 폴더를 나열한다
 (2026-09-02 이전의 '자동 선택' 버튼도 같은 규칙을 썼다).
@@ -20,14 +27,17 @@ from Core.runtime.ui_text import ui_str
 
 
 def _is_lora_name(name: str) -> bool:
+    """파일명(경로 아님)에 'lora'가 들어가면 LoRA 후보 — 대소문자 무시."""
     return "lora" in name.lower()
 
 
 def _is_mtp_name(name: str) -> bool:
+    """파일명에 'mtp'가 들어가면 MTP draft 후보 — 대소문자 무시."""
     return "mtp" in name.lower()
 
 
 def _is_mmproj_name(name: str) -> bool:
+    """파일명에 'mmproj'가 들어가면 비전 프로젝터 후보 — 대소문자 무시."""
     return "mmproj" in name.lower()
 
 

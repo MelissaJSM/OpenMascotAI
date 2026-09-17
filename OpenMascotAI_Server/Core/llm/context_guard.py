@@ -1,3 +1,10 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/llm/context_guard.py
+# 컨텍스트 가드 — 조립된 프롬프트를 llama-server로 실측해 n_ctx에 맞추고, 넘치면 오래된 히스토리 쌍부터 떨군다.
+# Core/jarvis/turn.py의 자비스 턴이 fit_messages_to_context를 부른다(로컬 모드 전용 — API 모드는 측정이 None이라 무변경).
+# EN: Context guard — measures the rendered prompt via llama-server /apply-template + /tokenize and drops the
+#     oldest history pairs until prompt + reserve fits n_ctx. Called from Core/jarvis/turn.py (local mode only).
+# ──────────────────────────────────────────────────────────────────────────────
 """컨텍스트 가드 — 조립된 프롬프트를 llama-server로 실측해 슬롯 컨텍스트에 맞춘다(스펙 2026-09-07 §2-2~7).
 
 배경: 히스토리 예산은 글자 수 휴리스틱(2.5자≈1토큰)으로 잡히는데 Qwen 한국어 실측은 그보다 1.27배
@@ -21,8 +28,10 @@ RESPONSE_RESERVE_TOKENS = 512      # 도구 호출(say + 호출 1~2건) 또는 �
 IMAGE_MARGIN_TOKENS = 2048         # llm_handler._prepare_llm_payload의 이미지 여유와 동일
 MAX_FIT_ROUNDS = 4                 # 드롭→재측정 반복 상한
 OVERFLOW_DROP_FACTOR = 1.3         # 휴리스틱 과소를 감안해 초과분보다 넉넉히 뺀다
+# /apply-template·/tokenize 각각의 HTTP 타임아웃(초) — 측정은 채팅 턴 앞에 끼므로 오래 기다리지 않는다
 MEASURE_TIMEOUT_SEC = 3.0
 
+# 마지막으로 경고한 측정 실패 사유 — 같은 사유가 매 턴 반복되면 로그를 한 번만 남기기 위한 상태(_warn_once)
 _last_warned_reason = None
 
 
@@ -33,6 +42,7 @@ def reset_measure_warning() -> None:
 
 
 def _warn_once(reason: str) -> None:
+    """측정 실패를 사유별로 한 번만 경고한다 — 서버 미기동 같은 사유는 매 턴 반복되므로 로그 폭주를 막는다."""
     global _last_warned_reason
     if reason == _last_warned_reason:
         return
@@ -88,6 +98,8 @@ def fit_messages_to_context(messages, history_pairs, *, tools, use_think, contex
                             n_images=0, tokenizer=None, measure=None):
     """(맞춘 messages, 남은 history_pairs, 측정 토큰 또는 None).
 
+    자비스 턴 직전에 프롬프트가 슬롯 컨텍스트에 들어가는지 실측하고, 넘치면 히스토리를 줄여 돌려준다.
+    measure는 테스트 주입용(기본 measure_prompt_tokens), tokenizer는 드롭 쌍 수 추정에 쓰는 선택 토크나이저.
     messages = [system, *history(2·history_pairs), 현재 user, *도구 왕복…]. 원본은 바꾸지 않는다.
     prompt + RESPONSE_RESERVE + IMAGE_MARGIN·n_images ≤ context_tokens가 될 때까지 오래된 쌍부터
     떨구고 재측정한다(최대 MAX_FIT_ROUNDS). 측정 실패(None)면 무변경·None. 히스토리가 0쌍인데도

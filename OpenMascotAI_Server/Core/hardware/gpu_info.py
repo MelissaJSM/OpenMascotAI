@@ -15,6 +15,13 @@
 # 공유한다 — 메인 서버는 이벤트 루프(monitoring·/hb/state)와 워밍업 스레드(onnx_device),
 # 관리 서버는 asyncio.to_thread 워커 여럿이 동시에 부른다. 그래서 get_all_vram_info
 # 전체를 _LOCK으로 직렬화한다(한 번 조회는 수 ms라 대기 비용이 무시할 만하다).
+#
+# 진입점: get_all_vram_info() — manager/app.py(기동·gpu_info 폴링)·routes/system.py(/api/state)·
+# routes/config.py·supervisor_launch.py·concept_gen.py·emotion/onnx_device.py·server/gpu_report.py가
+# 부른다. get_gpu_status()는 실패 사유 표시용.
+# EN: Vulkan-based GPU enumeration and total VRAM via ctypes (vendor-neutral, Windows/Linux).
+#     gpu_id follows vkEnumeratePhysicalDevices order (same as GGML_VK_VISIBLE_DEVICES); live usage/load
+#     comes from vram_usage. get_all_vram_info() is the single entry point, serialized by _LOCK.
 # ──────────────────────────────────────────────────────────────────────────────
 import ctypes
 import logging
@@ -52,6 +59,7 @@ _PCI_BUS_INFO_EXT = b"VK_EXT_pci_bus_info"
 
 # ── Vulkan ABI 구조체 ────────────────────────────────────────────────────────
 class _VkApplicationInfo(ctypes.Structure):
+    """VkApplicationInfo — vkCreateInstance에 앱 이름과 요청 API 버전(1.1→1.0 재시도)을 전달한다."""
     _fields_ = [
         ("sType", ctypes.c_int),
         ("pNext", ctypes.c_void_p),
@@ -64,6 +72,7 @@ class _VkApplicationInfo(ctypes.Structure):
 
 
 class _VkInstanceCreateInfo(ctypes.Structure):
+    """VkInstanceCreateInfo — 레이어·확장 없이 pApplicationInfo만 채워 인스턴스를 만든다."""
     _fields_ = [
         ("sType", ctypes.c_int),
         ("pNext", ctypes.c_void_p),
@@ -77,6 +86,7 @@ class _VkInstanceCreateInfo(ctypes.Structure):
 
 
 class _VkPhysicalDeviceProperties(ctypes.Structure):
+    """VkPhysicalDeviceProperties — 장치명·벤더/장치 ID·driverVersion·deviceType을 읽는다."""
     # limits/sparseProperties(실제 524B)는 읽지 않으므로 넉넉한 8바이트 정렬
     # 패딩으로 대체한다. 드라이버는 실제 구조체 크기만큼만 쓰므로 과할당은 안전.
     _fields_ = [
@@ -92,6 +102,7 @@ class _VkPhysicalDeviceProperties(ctypes.Structure):
 
 
 class _VkPhysicalDeviceProperties2(ctypes.Structure):
+    """VkPhysicalDeviceProperties2 — pNext 체인(ID/PCI 확장 구조체)을 달아 매칭 키를 함께 조회한다."""
     _fields_ = [
         ("sType", ctypes.c_int),
         ("pNext", ctypes.c_void_p),
@@ -100,6 +111,7 @@ class _VkPhysicalDeviceProperties2(ctypes.Structure):
 
 
 class _VkPhysicalDeviceIDProperties(ctypes.Structure):
+    """VkPhysicalDeviceIDProperties — deviceUUID(NVML/CUDA 매칭)·deviceLUID(Windows PDH 매칭)."""
     _fields_ = [
         ("sType", ctypes.c_int),
         ("pNext", ctypes.c_void_p),
@@ -112,6 +124,7 @@ class _VkPhysicalDeviceIDProperties(ctypes.Structure):
 
 
 class _VkPhysicalDevicePCIBusInfoPropertiesEXT(ctypes.Structure):
+    """VkPhysicalDevicePCIBusInfoPropertiesEXT — 리눅스 sysfs(amdgpu) 매칭용 PCI 주소. 확장 지원 시에만 체인에 단다."""
     _fields_ = [
         ("sType", ctypes.c_int),
         ("pNext", ctypes.c_void_p),
@@ -123,14 +136,17 @@ class _VkPhysicalDevicePCIBusInfoPropertiesEXT(ctypes.Structure):
 
 
 class _VkMemoryType(ctypes.Structure):
+    """VkMemoryType — 메모리 속성 배열 원소(여기서는 크기 맞춤용, 값은 쓰지 않는다)."""
     _fields_ = [("propertyFlags", ctypes.c_uint32), ("heapIndex", ctypes.c_uint32)]
 
 
 class _VkMemoryHeap(ctypes.Structure):
+    """VkMemoryHeap — 힙 크기와 DEVICE_LOCAL 플래그. 총 VRAM은 최대 DEVICE_LOCAL 힙으로 잡는다."""
     _fields_ = [("size", ctypes.c_uint64), ("flags", ctypes.c_uint32)]
 
 
 class _VkPhysicalDeviceMemoryProperties(ctypes.Structure):
+    """VkPhysicalDeviceMemoryProperties — 고정 상한(32 타입·16 힙) 배열을 그대로 둔 ABI 레이아웃."""
     _fields_ = [
         ("memoryTypeCount", ctypes.c_uint32),
         ("memoryTypes", _VkMemoryType * _VK_MAX_MEMORY_TYPES),
@@ -140,11 +156,14 @@ class _VkPhysicalDeviceMemoryProperties(ctypes.Structure):
 
 
 class _VkExtensionProperties(ctypes.Structure):
+    """VkExtensionProperties — 장치 확장 열거 결과(VK_EXT_pci_bus_info 지원 여부 판정용)."""
     _fields_ = [("extensionName", ctypes.c_char * 256), ("specVersion", ctypes.c_uint32)]
 
 
 # ── 런타임 로드 (그래픽 드라이버가 설치돼 있으면 존재한다) ───────────────────
 def _load_vulkan():
+    """Vulkan 로더(vulkan-1.dll / libvulkan.so.1)를 ctypes로 연다. 없으면 OSError — 모듈 임포트 시
+    한 번만 시도하고 실패는 _HAS_VULKAN=False로 남겨 이후 조회가 빈 목록을 돌려주게 한다."""
     if _IS_WINDOWS:
         return ctypes.WinDLL("vulkan-1")
     last_err = None
@@ -192,6 +211,7 @@ def get_gpu_status() -> str | None:
 
 
 def _set_gpu_error(msg: str):
+    """마지막 실패 사유를 기록한다. 같은 사유가 반복되면 로그는 한 번만 남긴다(1초 폴링 dedup)."""
     global _LAST_GPU_ERROR
     if msg != _LAST_GPU_ERROR:
         logger.warning(f"GPU 목록 조회 실패: {msg}")
@@ -237,6 +257,7 @@ def _load_props2_fn(instance):
 
 
 def _destroy_instance():
+    """현재 Vulkan 인스턴스를 파괴한다(핸들 변수는 지우지 않는다 — _reset_instance가 정리)."""
     if _INSTANCE is not None and _vk is not None:
         try:
             _vk.vkDestroyInstance(_INSTANCE, None)
@@ -245,6 +266,8 @@ def _destroy_instance():
 
 
 def _ensure_instance() -> bool:
+    """세션 인스턴스가 없으면 만든다(최초 1회·실패 후 재시도). 실패 사유는 _set_gpu_error에 남기고 False.
+    _LOCK 안에서만 부른다."""
     global _INSTANCE, _PROPS2_FN
     if _INSTANCE is not None:
         return True
@@ -276,6 +299,8 @@ def _reset_instance():
 
 
 def _enumerate_devices() -> List[ctypes.c_void_p]:
+    """물리 장치 핸들을 열거 순서 그대로 돌려준다(이 순서가 gpu_id). 2단 호출(개수 → 배열)이며
+    VK_INCOMPLETE는 정상으로 본다. 실패는 RuntimeError."""
     count = ctypes.c_uint32(0)
     res = _vk.vkEnumeratePhysicalDevices(_INSTANCE, ctypes.byref(count), None)
     if res != _VK_SUCCESS:
@@ -383,11 +408,18 @@ def _build_info(index: int, raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 def get_all_vram_info() -> List[Dict[str, Any]]:
+    """모든 GPU의 정보 dict 목록(_build_info 형식 + gpu_used/gpu_load)을 돌려준다 — 이 모듈의 유일한 진입점.
+
+    예외를 밖으로 내지 않는다: 실패하면 빈 목록이고 사유는 get_gpu_status()로 본다.
+    스레드: 어느 스레드에서 불러도 되며 _LOCK으로 한 번에 하나만 실행된다(상단 스레드 계약).
+    """
     with _LOCK:
         return _get_all_vram_info_locked()
 
 
 def _get_all_vram_info_locked() -> List[Dict[str, Any]]:
+    """get_all_vram_info의 본체(_LOCK 보유 상태). 장치별 조회 실패는 그 장치만 빼고 계속하며,
+    열거 자체가 실패하면 인스턴스를 닫아 다음 호출에서 재초기화한다."""
     global _LAST_GPU_ERROR
     infos: List[Dict[str, Any]] = []
     if not _HAS_VULKAN:

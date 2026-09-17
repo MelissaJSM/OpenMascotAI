@@ -3,8 +3,13 @@
 # LLM 토큰 스트림을 문장 단위로 자르는 증분 분리기 (순수 로직 — I/O 없음).
 # 채팅 스트리밍 파이프라인(스펙 2026-08-31 §3-1)용: 델타 조각을 feed()로 넣으면
 # 완성된 문장 목록을 돌려주고, 스트림이 끝나면 flush()로 잔여 버퍼를 회수한다.
+# 호출처: Core/server/handlers/chat.py·segment_stream.py(채팅·선톡 문장별 TTS)·Core/jarvis/turn.py(자비스 스트리밍 턴).
+# Core/observe/support.py는 SENTENCE_ENDERS만 가져다 <pass> 센티널 판정에 쓴다.
+# EN: Incremental sentence splitter for LLM token streams (pure logic, no I/O): feed() returns completed
+#     sentences, flush() the remainder. Used by the chat/segment streaming handlers and the Jarvis streaming turn.
 # ──────────────────────────────────────────────────────────────────────────────
 
+# 문장 경계로 보는 종결 부호(한·영·전각 포함). 줄바꿈은 _find_boundary에서 별도로 항상 경계 취급.
 SENTENCE_ENDERS = ".!?…。！？"
 # 경계 부호 뒤에 붙어 문장에 함께 딸려가는 닫힘 문자(따옴표·괄호)
 TRAILING_CLOSERS = "\"'”’」』)]}"
@@ -13,12 +18,18 @@ MIN_SENTENCE_CHARS = 5
 
 
 class SentenceSplitter:
-    """feed(델타)→[완성 문장...], flush()→잔여 문장 or None."""
+    """feed(델타)→[완성 문장...], flush()→잔여 문장 or None.
+
+    스트림 하나당 인스턴스 하나. 단일 스레드(제너레이터를 소비하는 쪽)에서만 쓴다 — 락 없음.
+    """
 
     def __init__(self):
+        """빈 누적 버퍼로 시작한다."""
         self._buf = ""
 
     def feed(self, piece: str) -> list:
+        """델타 조각을 버퍼에 붙이고, 확정 가능한 문장을 앞에서부터 모두 잘라 돌려준다(없으면 빈 리스트).
+        경계가 버퍼 끝에 걸린 문장은 다음 feed까지 보류된다."""
         self._buf += piece
         out = []
         while True:
@@ -32,6 +43,7 @@ class SentenceSplitter:
         return out
 
     def flush(self):
+        """스트림 종료 시 남은 버퍼를 문장으로 내보내고 비운다. 공백뿐이면 None."""
         tail = self._buf.strip()
         self._buf = ""
         return tail or None

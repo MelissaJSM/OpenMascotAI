@@ -1,3 +1,10 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Core/LlamaCpp/mmproj.py
+# 모델 폴더에서 mmproj GGUF를 찾는 한 함수. server_args.resolve_model_files(기동 검증)·autoselect(드롭다운)·
+# hardware/vram_estimate(예상 VRAM)가 같은 폴백 규칙을 공유하려고 여기로 뺐다.
+# EN: Single helper that finds the vision-projector (*mmproj*.gguf) in a model folder. Shared by
+#     server_args.resolve_model_files, autoselect and vram_estimate so all three fall back identically.
+# ──────────────────────────────────────────────────────────────────────────────
 """모델 폴더에서 vision projector(mmproj) GGUF 파일을 자동 탐색한다."""
 import glob
 import os

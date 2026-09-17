@@ -3,6 +3,12 @@
 # LLM 호출 게이트웨이 — 프로바이더(로컬 llama-server/OpenAI 호환 API) 경유. 토크나이저·토큰 예산·이미지 첨부·KV 슬롯 고정·사실 기억 추출 호출. 프롬프트 조립은 llm_prompts.py.
 # HTTP·SSE·재시도·취소는 client.py, payload 조립·이미지·LoRA·토크나이저·워밍업은 payload.py — 이 파일은
 # 공개 API(호출부가 쓰는 이름)만 남긴다. 다른 모듈이 llm_handler.X로 읽는 이름은 아래에서 재수출한다.
+# 호출처: Core/server/handlers/chat.py(채팅 비스트리밍·스트리밍)·Core/observe/*(관찰·발화·lookup·알림)·
+#         Core/memory/worker.py(run_memory_request)·Core/jarvis/turn.py(run_jarvis_turn·stream_jarvis_turn)·
+#         Core/server/app.py(기동 시 init_tokenizer·warmup_llm·check_llm_backend_status).
+# EN: Public LLM gateway — generate_llm_response (non-streaming, dispatched by InputTypeValue), the chat / plain /
+#     Jarvis streaming generators and memory extraction. Re-exports client.py and payload.py names so callers and
+#     tests can keep using llm_handler.X.
 # ──────────────────────────────────────────────────────────────────────────────
 import requests
 from typing import List, Optional
@@ -106,6 +112,13 @@ __all__ = [
 
 
 def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_think: bool = False, json_schema: Optional[dict] = None, temperature: Optional[float] = None, id_slot: int = SLOT_CHAT, tools: Optional[list] = None, raw_message: bool = False, extra_prompt_tokens: int = 0, jarvis_turn: bool = False, use_lora: bool = False, lora_off: bool = False, max_response_tokens: Optional[int] = None, cancel=None, measured_prompt_tokens: Optional[int] = None, grammar: Optional[str] = None, purpose: str = "chat"):
+    """비스트리밍 LLM 호출 1회의 공통 경로 — payload 조립 → 실행 락 → (취소 가능) 호출 → 프로바이더 재시도 → 응답 정리.
+
+    모든 비스트리밍 진입점(generate_llm_response·run_memory_request·run_jarvis_turn)이 이 함수로 모인다.
+    raw_message=True면 content를 정리한 message dict(tool_calls 포함)를, 아니면 정리된 content 문자열을 돌려준다.
+    cancel(threading.Event 호환)이 있으면 락 대기 중·스트림 중 취소 시 LLMCancelled — 결과 없이 조용히 끝내는 계약.
+    reasoning 태그는 _strip_reasoning_tags로 벗긴다. 응답 모양이 예상과 다르면(KeyError 등) 로그 뒤 그대로 올린다.
+    """
     req_payload = payload._prepare_llm_payload(messages, image_paths, use_think=use_think,
                                    json_schema=json_schema, temperature=temperature,
                                    id_slot=id_slot, tools=tools,
@@ -124,6 +137,7 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
                 raise LLMCancelled()          # 락 대기 중 취소됨 — 요청을 보내지 않는다
 
             def _send(p):
+                """cancel이 있으면 취소 가능한 스트림 조립 경로, 없으면 단순 POST로 보낸다."""
                 return (client._call_llama_server_cancellable(p, cancel) if cancel is not None
                         else client._call_llama_server(p))
 
@@ -175,6 +189,11 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
 
 
 def generate_llm_response(user_input, recent_conversation, inputType, emotion, image_paths: Optional[List[str]] = None, use_think: bool = False, memory_block: str = "", cancel=None, speak_level: str = "normal", activity_block: str = "", lookup_query: str = "", lookup_context: str = "", continued: bool = False):
+    """inputType(InputTypeValue)별로 프롬프트를 조립해 비스트리밍 호출 1회를 수행하는 공개 진입점.
+
+    OBSERVE/OBSERVE_LOOKUP은 JSON 문자열, OBSERVE_SPEAK/CHAT/NOTIFICATION은 평문을 돌려준다. 알 수 없는 inputType은 None.
+    관찰·알림 계열은 cancel로 사용자 chat에 양보한다(LLMCancelled). 아래 주석의 인자별 전용 규칙을 따른다.
+    """
     # speak_level(quiet|normal|active|silent)은 OBSERVE_SPEAK 전용이다 — 다른 inputType에서는 쓰이지 않는다.
     # continued(이어지는 구간 발화, 스펙 2026-09-12)도 OBSERVE_SPEAK 전용이다.
     # activity_block(quiet-observe §3-2)은 CHAT 전용이다 — 다른 inputType에서는 쓰이지 않는다.

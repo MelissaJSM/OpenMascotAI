@@ -1,5 +1,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/llm/payload.py — LLM 요청 payload 조립·이미지 첨부·LoRA 해제·토크나이저·워밍업
+# handler.py의 _execute_llm_request·스트리밍 제너레이터가 _prepare_llm_payload를 부르고, Core/server/app.py가
+# 기동 시 init_tokenizer·warmup_llm을 부른다. client.py(전송)와 짝 — 이 파일은 와이어에 실을 dict를 만들 뿐이다.
+# EN: Builds the chat/completions request dict — response-token budget, image inlining, stop tokens, KV slot pin,
+#     json_schema/grammar/tools and the per-request LoRA scale-0 override — then hands it to the provider's
+#     transform_payload. Also owns the optional tokenizer and the startup warmup. Called from handler.py / app.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import time
@@ -49,6 +54,8 @@ SLOT_MISC = 1      # 알림(드물고 짧음) — 관찰과 공유
 
 
 class InputTypeValue(IntEnum):
+    """generate_llm_response의 호출 종류 — 프롬프트 빌더·슬롯·LoRA·스키마 선택을 가른다.
+    값은 클라이언트 프로토콜과 공유하는 wire 값이라 바꾸지 않는다(비어 있는 번호도 재사용하지 않는다)."""
     CHAT = 0
     OBSERVE = 4
     NOTIFICATION = 5  # 🔔 알림 반응 모드 (웹 검색/RAG 강제 스킵용) 추가!
@@ -56,6 +63,8 @@ class InputTypeValue(IntEnum):
     OBSERVE_LOOKUP = 7  # 관찰 lookup 요약(스펙 2026-09-08 observe-lookup §3-2)
 
 
+# init_tokenizer가 채우는 transformers 토크나이저(없으면 None → 문자 수 휴리스틱). 반드시 Core.llm.payload.GLOBAL_TOKENIZER로
+# 읽는다 — from-import로 복사하면 기동 시점 None에 고정된다(handler.py 재수출 주석 참고).
 GLOBAL_TOKENIZER = None
 
 
@@ -72,6 +81,8 @@ def _auto_tokenizer_cls():
 
 
 def init_tokenizer():
+    """기동 시 1회(Core/server/app.py) — GGUF 내장 토크나이저를 GLOBAL_TOKENIZER에 올린다.
+    transformers 미설치·아키텍처 미지원·torch 없음이면 None으로 남기고 로그만 남긴다(휴리스틱 폴백). 재호출은 무시."""
     global GLOBAL_TOKENIZER
     if GLOBAL_TOKENIZER is None:
         try:
@@ -128,8 +139,10 @@ def _lora_off_adapters() -> list:
     return _lora_off_override
 
 
+# Gemma 계열 think 모드의 사고 블록(<|channel>thought … <channel|>) — 내용째 제거 대상
 _REASONING_BLOCK_PATTERN = re.compile(r"<\|channel>thought.*?<channel\|>", re.DOTALL)
 
+# 블록 밖에 홀로 새어 나온 스페셜 토큰 — 응답 텍스트에서 그냥 지운다
 _STANDALONE_TAGS = [
     "<|channel|>", "<|think|>", "</|think|>", "<bos>", "<eos>",
     "<end_of_turn>", "<turn|>", "<|turn>"
@@ -151,10 +164,12 @@ class _ThinkFilter:
     feed()는 방출 가능 문자열 또는 None, flush()는 스트림 종료 시 잔여(또는 None)."""
 
     def __init__(self, enabled: bool):
+        """enabled=False면 무동작 필터(조각을 그대로 통과). 스트림 하나당 인스턴스 하나."""
         self._thinking = bool(enabled)
         self._held = ""
 
     def feed(self, piece: str):
+        """조각을 넣고 방출 가능한 문자열을 돌려준다 — 사고 블록이 닫히기 전에는 None(보류), 닫힌 뒤에는 그대로 통과."""
         if not self._thinking:
             return piece
         self._held += piece
@@ -168,6 +183,7 @@ class _ThinkFilter:
         return None
 
     def flush(self):
+        """스트림 종료 — 끝내 닫히지 않은 사고 블록을 _strip_reasoning_tags로 벗겨 잔여를 돌려준다(없으면 None)."""
         if self._thinking and self._held:
             return _strip_reasoning_tags(self._held) or None
         return None
