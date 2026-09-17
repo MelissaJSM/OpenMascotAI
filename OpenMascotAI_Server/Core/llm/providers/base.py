@@ -3,10 +3,16 @@
 # 프로바이더 인터페이스(스펙 2026-09-10 llm-api-mode §4-1). llm_handler는 전송·SSE 리더를 갖고,
 # 프로바이더는 "어디로·어떤 헤더로·어떤 모델명으로·페이로드를 어떻게 바꿔·실패하면 어떻게 재시도하고·
 # 살아 있는지"만 답한다. 기본 구현은 전부 무변환(로컬이 이 기본을 그대로 쓴다).
+# 구현: llama_local·openai_compat·openai_responses·anthropic_native. 인스턴스는 registry.active()가 만든다.
+# EN: Provider interface and shared purpose/exception/Capabilities types. Core/llm/client.py owns transport and
+#     SSE parsing; a provider only answers URL/headers/model/payload transform/retry/health. Implemented by
+#     llama_local, openai_compat, openai_responses and anthropic_native; instantiated by registry.active().
 # ──────────────────────────────────────────────────────────────────────────────
 from dataclasses import dataclass
 from typing import Optional
 
+# 요청 용도(purpose) 식별자 — transform_payload가 용도별 max_tokens 상한·스키마 이름·effort를 고르고,
+# 사용량 원장(usage)이 용도별로 집계한다. payload.py의 _prepare_llm_payload가 호출 문맥에 맞춰 넘긴다.
 PURPOSE_CHAT = "chat"
 PURPOSE_JARVIS = "jarvis"
 PURPOSE_OBSERVE = "observe"
@@ -33,6 +39,8 @@ class LLMSwitchTransport(Exception):
 
 @dataclass(frozen=True)
 class Capabilities:
+    """프로바이더가 지원하는 기능 표(불변). llm 클라이언트·WS 게이트·context_guard가 이 플래그로 로컬 전용 경로
+    (grammar·슬롯·LoRA·토큰 실측·직렬화·워밍업)를 켜고 끈다. 각 어댑터 모듈이 CAPS 상수로 하나씩 정의한다."""
     grammar: bool          # GBNF grammar 필드
     id_slot: bool          # KV 슬롯 고정
     lora_toggle: bool      # 요청 단위 lora 스케일 + /lora-adapters
@@ -48,13 +56,19 @@ class Capabilities:
 
 
 class LlmProvider:
+    """프로바이더 기본 클래스. 하위 클래스는 chat_url/model_name/context_tokens/health를 반드시 구현하고,
+    own_transport=True인 어댑터는 complete/stream까지 구현한다. 인스턴스는 registry가 캐시해 여러 스레드
+    (채팅·관찰·기억 워커)가 공유하므로 요청 단위 상태를 인스턴스에 두면 안 된다(사다리 플래그처럼 "이후 요청도
+    동일"한 상태만 허용)."""
     name: str = "base"
     capabilities: Capabilities
 
     def chat_url(self) -> str:
+        """HTTP 경로(own_transport가 아닐 때)에서 llm 클라이언트가 POST할 chat/completions 절대 URL."""
         raise NotImplementedError
 
     def headers(self) -> dict:
+        """요청에 붙일 HTTP 헤더(인증 포함). 키가 없으면 빈 dict — requires_key()와 짝을 이룬다."""
         return {}
 
     def requires_key(self) -> bool:
@@ -63,9 +77,11 @@ class LlmProvider:
         return False
 
     def model_name(self) -> str:
+        """와이어에 실을 모델 이름(payload["model"]·사용량 원장 표기)."""
         raise NotImplementedError
 
     def context_tokens(self) -> int:
+        """이 모델의 컨텍스트 창 크기(토큰) — 히스토리 예산 계산(context_guard·payload)의 기준값."""
         raise NotImplementedError
 
     def transform_payload(self, payload: dict, purpose: str) -> dict:

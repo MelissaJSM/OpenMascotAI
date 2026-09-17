@@ -7,6 +7,11 @@
 # GPU 사용 여부는 필터 탭 공통 설정(server_config.FILTER.FILTER_USE_GPU)을 따르며,
 # WebGPU EP 실패 시 CPU로 자동 폴백한다 (Core/emotion/onnx_classifier.py 공용 로직).
 # 지정 GPU는 FILTER_GPU_INDEX(Vulkan gpu_id) — onnx_device가 세션을 고정한다.
+# 진입점: server/app.py(기동 워밍업)·handlers/chat·chat_support·segment_stream·observe/handler·notification·
+# jarvis/turn이 analyze_emotion을 부른다. 로드 실패·추론 실패는 항상 "neutral"로 폴백해 파이프라인을 세우지 않는다.
+# EN: KoELECTRA ONNX emotion analyzer (7 classes → neutral/happy/sad/angry/surprise). Lazily loads one
+#     process-wide classifier under a lock; analyze_emotion is called by chat, segment-stream, observe,
+#     notification and Jarvis handlers and always falls back to "neutral" instead of raising.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import os
@@ -22,8 +27,8 @@ logger = logging.getLogger("system.emotion_analyzer")
 # ──────────────────────────────────────────────────────────────────────────────
 # 전역 상태
 # ──────────────────────────────────────────────────────────────────────────────
-_classifier: "OnnxTextClassifier | None" = None
-model_lock = threading.Lock()
+_classifier: "OnnxTextClassifier | None" = None      # 프로세스당 하나 — load_emotion_model이 채운다
+model_lock = threading.Lock()                          # 로드 직렬화(동시 첫 호출이 모델을 두 번 올리지 않게)
 # 이 프로세스에서 로드가 한 번 실패하면 True — 매 호출마다 디스크를 두드리지
 # 않도록 즉시 폴백한다. 설정 저장 시 서버가 재시작되므로 재시도는 그때 일어난다.
 _load_failed = False
@@ -48,7 +53,11 @@ EMOTION_MAP_KO_EN = {
 
 
 def load_emotion_model():
-    """고정 경로의 감정 분석 ONNX 모델을 로드한다 (프로세스당 1회, 락 보호)."""
+    """고정 경로의 감정 분석 ONNX 모델을 로드한다 (프로세스당 1회, 락 보호).
+
+    스레드: 어디서든 호출 가능. 이미 로드됐거나 이전에 실패했으면 즉시 반환(재시도는 서버 재시작 때).
+    경로 없음·로드 예외는 _load_failed만 세우고 예외를 내지 않는다 — analyze_emotion이 neutral로 폴백한다.
+    """
     global _classifier, _load_failed
 
     if _classifier is not None:
@@ -86,6 +95,9 @@ def analyze_emotion(
     top_k: int = None,
 ) -> Union[str, List[Dict]]:
     """입력 텍스트의 감정을 분석한다. 판정은 순수 argmax.
+
+    첫 호출이면 모델을 지연 로드한다. 모델이 없거나 추론이 실패해도 예외 없이 폴백한다
+    (기본 모드는 "neutral", 점수 모드는 빈 리스트). 스레드: 어디서든 호출 가능(ORT 세션은 동시 run 허용).
 
     Returns:
         - 기본: 최고 확률 감정의 영어 라벨 (str)

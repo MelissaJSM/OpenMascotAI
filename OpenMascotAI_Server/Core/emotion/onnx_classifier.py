@@ -5,6 +5,10 @@
 # 감정분석(emotion_analyzer)이 사용한다 (검색분류 라우터도 썼으나 2026-09-02 퇴역).
 # GPU는 WebGPU EP(전 벤더 호환)를 시도하고 실패하면 CPU로 자동 폴백한다.
 # 특정 GPU 지정은 onnx_device가 만든 SessionOptions(pinned_so)로 받는다.
+# 진입점: Core/emotion/analyzer.py load_emotion_model()이 OnnxTextClassifier를 만들고, runtime/essential_check가
+# REQUIRED_FILES로 모델 폴더를 검사한다.
+# EN: Generic ONNX sequence-classifier (model.onnx + tokenizer.json + config.json) with WebGPU-then-CPU
+#     session fallback. Instantiated by Core/emotion/analyzer.py; REQUIRED_FILES is also used by essential_check.
 # ──────────────────────────────────────────────────────────────────────────────
 import json
 import logging
@@ -15,6 +19,7 @@ from tokenizers import Tokenizer
 
 logger = logging.getLogger("system.onnx_classifier")
 
+# 모델 폴더에 반드시 있어야 하는 파일 — 생성자와 essential_check가 같은 목록으로 검사한다
 REQUIRED_FILES = ("model.onnx", "tokenizer.json", "config.json")
 
 
@@ -60,6 +65,13 @@ class OnnxTextClassifier:
 
     def __init__(self, model_dir: str, use_gpu: bool = False, max_length: int = 128,
                  pinned_so=None):
+        """모델 폴더를 검사하고 config(id2label)·토크나이저·ORT 세션을 한 번에 올린다.
+
+        model_dir: model.onnx/tokenizer.json/config.json이 있는 폴더. 빠진 파일이 있으면 FileNotFoundError.
+        max_length: 토크나이저 절단 길이(토큰) — 모델 학습 길이와 맞춘다.
+        pinned_so: onnx_device가 만든 GPU 고정 SessionOptions(없으면 기본 WebGPU→CPU 폴백).
+        세션 생성 실패는 create_session이 CPU까지 폴백하므로 여기서는 잡지 않는다.
+        """
         missing = [f for f in REQUIRED_FILES
                    if not os.path.isfile(os.path.join(model_dir, f))]
         if missing:

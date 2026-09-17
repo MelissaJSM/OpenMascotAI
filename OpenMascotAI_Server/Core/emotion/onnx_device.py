@@ -1,27 +1,35 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/emotion/onnx_device.py
-# ONNX Runtime 세션을 특정 GPU에 고정하는 공용 헬퍼 (TTS·감정분석).
+# ONNX Runtime 세션을 특정 GPU에 고정하는 공용 헬퍼 (현재 호출처는 감정분석 analyzer뿐 — TTS는 별도 프로세스).
 #
 # onnxruntime 1.27+의 EP Devices API(get_ep_devices/add_provider_for_devices)를
 # 쓴다. 매칭 키 우선순위: LUID(Windows — Vulkan deviceLUID와 동일 값임을 실측
 # 확인) → PCI vendor/device ID + 이름(리눅스 폴백) → 이름. 어떤 실패도 None을
 # 돌려주며(기본 어댑터 폴백), 예외를 밖으로 내지 않는다.
+# 진입점: Core/emotion/analyzer.py load_emotion_model()이 pinned_options_for_gpu_index(FILTER_GPU_INDEX)를 부른다.
+# GPU 목록은 Core/hardware/gpu_info.get_all_vram_info()(gpu_luid·vendor/device id·이름)에서 받는다.
+# EN: Pins an ONNX Runtime session to one GPU via the EP Devices API (LUID → PCI ids+name → name matching).
+#     Every failure returns None so callers fall back to the default adapter; never raises.
+#     Called from analyzer.load_emotion_model with the Vulkan gpu_id chosen in the filter tab.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("system.onnx_device")
 
+# 사유별(key) 마지막 경고 문구 — 같은 문구가 반복 로드마다 로그를 채우지 않게 한다
 _LAST_LOG: Dict[str, str] = {}
 
 
 def _warn_once(key: str, msg: str):
+    """key에 대해 직전과 같은 msg면 로그를 건너뛰고, 문구가 바뀌면 다시 경고한다."""
     if _LAST_LOG.get(key) != msg:
         logger.warning(msg)
     _LAST_LOG[key] = msg
 
 
 def _clear_log(key: str):
+    """key의 억제 상태를 지운다 — 성공한 뒤 다시 실패하면 경고가 다시 나가도록."""
     _LAST_LOG.pop(key, None)
 
 

@@ -17,6 +17,11 @@
 #     finish_reason=length라도 tool_calls는 그대로 전달). 오류는 response.failed / error. event: 헤더가 없으면
 #     data.type으로 판별(실측은 둘이 항상 같다). 짧은 도구 호출엔 reasoning 항목이 없을 수도 있다 — 왕복 표는
 #     output 전체를 그대로 기억하므로 있고 없음에 무관하다.
+# 진입점: registry.active()가 kind=responses 프리셋에서 만들거나, OpenAICompatProvider._switch_to_responses가 전환용으로
+# 만든다. Core/llm/client.py가 own_transport로 complete/stream을 부른다.
+# EN: OpenAI Responses API adapter with own transport (gpt-6 family refuses tools on chat/completions). Inherits
+#     auth/health/model listing from OpenAICompatProvider, converts internal chat-shaped payloads to Responses
+#     input items (replaying reasoning items via ReplayStore) and maps SSE events back to OpenAI-style deltas.
 # ──────────────────────────────────────────────────────────────────────────────
 import dataclasses
 import json
@@ -31,9 +36,9 @@ from Core.llm.providers.openai_compat import (API_MAX_TOKENS, CAPS as CHAT_CAPS,
 from Core.llm.providers.replay_store import ReplayStore
 from Core.runtime.ui_text import ui_text
 
-CAPS = dataclasses.replace(CHAT_CAPS, own_transport=True)
-_TIMEOUT = (10, 60)
-_RETRY_DELAYS = (1.0, 3.0)
+CAPS = dataclasses.replace(CHAT_CAPS, own_transport=True)   # chat 어댑터와 같되 전송은 이 클래스가 맡는다
+_TIMEOUT = (10, 60)          # requests (connect, read) 타임아웃(초) — oneshot은 complete(timeout=)로 덮어쓴다
+_RETRY_DELAYS = (1.0, 3.0)   # 429/5xx·연결 오류 재시도 간격(초) — 길이가 곧 최대 재시도 횟수(2회)
 
 
 def _backoff(delay: float, cancel) -> bool:
@@ -57,6 +62,7 @@ def _is_text_format_error(info: dict) -> bool:
 
 
 def _data_url_from_part(part: dict) -> str:
+    """OpenAI 모양 image_url 파트에서 URL 문자열(data: URL)만 꺼낸다. 없으면 빈 문자열."""
     return str((part.get("image_url") or {}).get("url") or "")
 
 
@@ -135,6 +141,8 @@ def _output_to_message(output: list) -> Tuple[str, list]:
 
 
 def _finish_reason(resp: dict, has_tools: bool) -> str:
+    """Responses 응답 객체 → OpenAI finish_reason. status=incomplete면 incomplete_details.reason으로 length/content_filter를
+    가르고, 완료면 도구 호출 유무로 tool_calls/stop."""
     if resp.get("status") == "incomplete":
         reason = str((resp.get("incomplete_details") or {}).get("reason") or "")
         if "max_output_tokens" in reason:
@@ -146,6 +154,7 @@ def _finish_reason(resp: dict, has_tools: bool) -> str:
 
 
 def _usage(resp: dict) -> Optional[dict]:
+    """Responses usage(input_tokens/output_tokens) → OpenAI 모양 {"prompt_tokens","completion_tokens"}. 없으면 None."""
     u = resp.get("usage") or {}
     if not u:
         return None
@@ -179,9 +188,12 @@ def _requested_max_tokens(payload: dict) -> Optional[int]:
 
 
 class OpenAIResponsesProvider(OpenAICompatProvider):
+    """OpenAI Responses API 어댑터(own_transport). transform_payload는 부모 것을 그대로 쓰되(chat 모양으로 변환된
+    페이로드도 _schema_of/_requested_max_tokens가 읽는다) 전송·응답 변환은 여기서 한다."""
     name = "openai_responses"
 
     def __init__(self, preset: str, base_url: str, model: str, context_tokens: int):
+        """registry.active() 또는 OpenAICompatProvider._switch_to_responses가 만든다. 부모 초기화 뒤 CAPS를 own_transport로 바꾼다."""
         super().__init__(preset=preset, base_url=base_url, model=model, context_tokens=context_tokens)
         self.capabilities = CAPS
         self._replay = ReplayStore()
@@ -189,6 +201,7 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
         self._format_unsupported = False
 
     def responses_url(self) -> str:
+        """base_url(…/v1) + /responses — _post가 POST한다."""
         return self.base_url + "/responses"
 
     def retry_payload(self, err: Exception, payload: dict) -> Optional[dict]:
@@ -198,6 +211,8 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
 
     # ── 요청 ────────────────────────────────────────────────────────────────
     def _build_request(self, payload: dict, purpose: str) -> dict:
+        """내부/변환된 페이로드 → POST /responses 본문. store:false + include reasoning.encrypted_content로 reasoning을
+        받아 되돌릴 수 있게 하고, 구조화 출력은 _format_unsupported에 따라 text.format 또는 instructions 지시로."""
         instructions, items = to_input_items(payload.get("messages") or [], self._replay)
         schema = _schema_of(payload)
         if schema and self._format_unsupported:
@@ -264,6 +279,8 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
         raise last or RuntimeError("unreachable")
 
     def _send_with_format_fallback(self, payload: dict, purpose: str, stream: bool, cancel=None, timeout=None):
+        """_build_request → _post. text.format을 문제 삼는 400이면 _format_unsupported를 켜고 지시문 방식으로 1회 재전송.
+        다른 HTTPError는 그대로 전파. 반환은 requests.Response(stream=True면 아직 본문을 읽지 않은 상태)."""
         body = self._build_request(payload, purpose)
         try:
             return self._post(body, stream, cancel, timeout)
@@ -277,6 +294,8 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
 
     # ── own_transport ────────────────────────────────────────────────────────
     def complete(self, payload: dict, purpose: str, cancel=None, timeout=None) -> dict:
+        """비스트리밍 1회(base.complete 계약). status=failed/error는 RuntimeError. 도구 호출이 있으면 output 전체를
+        ReplayStore에 기억한다."""
         body_payload = dict(payload); body_payload["stream"] = False
         resp = self._send_with_format_fallback(body_payload, purpose, stream=False, cancel=cancel, timeout=timeout)
         data = resp.json()
@@ -299,6 +318,9 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
         return out
 
     def stream(self, payload: dict, purpose: str, cancel=None) -> Iterator[dict]:
+        """스트리밍(base.stream 계약) — SSE를 직접 파싱해 OpenAI 모양 델타를 yield한다. 이벤트 이름은 event: 줄 또는
+        data.type. response.completed/incomplete의 response 객체로 마지막 finish_reason·usage를 만들고, 그 없이 끊기면
+        RuntimeError. cancel.is_set()이면 조용히 끝낸다(with resp가 연결을 닫는다)."""
         body_payload = dict(payload); body_payload["stream"] = True
         resp = self._send_with_format_fallback(body_payload, purpose, stream=True, cancel=cancel)
         index_by_item: dict = {}      # output_index → tool_calls index

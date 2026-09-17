@@ -11,6 +11,11 @@
 #     Extra inputs are not permitted"처럼 부모 필드명만 온다). 인스턴스에 기억 — registry가 프리셋/모델 변경 때 새
 #     인스턴스를 주므로 자연히 초기화. effort를 거부하는 것으로 아는 모델(Haiku 4.5·Sonnet 4.5)은 처음부터 빼 둔다.
 #   · messages.stream()은 컨텍스트 진입(__enter__) 때 HTTP 요청을 보낸다 — 사다리가 그 400도 잡도록 _call 안에서 진입한다.
+# 진입점: registry.active()가 프리셋 kind=anthropic일 때 인스턴스를 만들고, Core/llm/client.py가 own_transport로
+# complete/stream을, 관리 서버가 health/list_models를 부른다.
+# EN: Native Anthropic (Claude) adapter with own transport — converts internal OpenAI-shaped payloads to the
+#     Messages API (and back), keeps thinking blocks via ReplayStore, applies prompt caching, and absorbs 400s
+#     for effort/format with a per-instance "ladder". SDK is imported lazily; health/list_models use requests only.
 # ──────────────────────────────────────────────────────────────────────────────
 import json
 import time
@@ -27,20 +32,21 @@ from Core.runtime.ui_text import ui_fields, ui_text
 CAPS = Capabilities(grammar=False, id_slot=False, lora_toggle=False, special_stop=False, count_tokens=False,
                     serialize=False, warmup=False, gate_on_health=False, requires_done=False,
                     local_tokenizer=False, http_retry=False, own_transport=True)
-ANTHROPIC_VERSION = "2023-06-01"
-HEALTH_TIMEOUT = 5.0
-REQUEST_TIMEOUT = 60.0
+ANTHROPIC_VERSION = "2023-06-01"     # anthropic-version 헤더(requests 경로) — SDK는 자체 값을 붙인다
+HEALTH_TIMEOUT = 5.0                 # health/list_models의 GET /v1/models 타임아웃(초) — 관리 서버 폴링이 오래 막히지 않게
+REQUEST_TIMEOUT = 60.0               # SDK 클라이언트 기본 요청 타임아웃(초); oneshot은 complete(timeout=)로 덮어쓴다
 EFFORT_BY_PURPOSE = {PURPOSE_JARVIS: "medium"}     # 그 외 전부 low
 DEFAULT_EFFORT = "low"
 REFUSAL_TEXT = "(안전 정책으로 이 요청에는 답할 수 없어요)"   # loc-ignore — 캐릭터 대답 본문으로 대화에 들어간다(스펙 §2 대화 범위 밖)
-_CACHE = {"type": "ephemeral"}
-_LOCAL_ONLY_KEYS = ("chat_template_kwargs", "stop", "id_slot", "lora", "grammar")
+_CACHE = {"type": "ephemeral"}       # cache_control 값 — system 끝·마지막 도구에 복사해 붙인다
+_LOCAL_ONLY_KEYS = ("chat_template_kwargs", "stop", "id_slot", "lora", "grammar")   # llama-server 전용 키 — 와이어에서 뺀다
 _LADDER_RUNGS = 2          # effort · format — 최대 2번 빼고 재시도
 _EFFORT_UNSUPPORTED_PREFIXES = ("claude-haiku-4-5", "claude-sonnet-4-5")     # output_config.effort 거부(첫 요청 낭비 방지)
 _FORMAT_REJECT_WORDS = ("output_config.format", "json_schema")   # 맨몸 "format"은 안 본다 — "unsupported image format" 오탐
 
 
 def _data_url_to_image_block(url: str) -> Optional[dict]:
+    """OpenAI 모양 image_url의 data: URL → Anthropic base64 image 블록. data: URL이 아니면(원격 URL 등) None으로 버린다."""
     if not url.startswith("data:"):
         return None
     head, _, data = url.partition(",")
@@ -56,6 +62,7 @@ def to_anthropic_messages(messages: list, replay: Optional[ReplayStore]) -> Tupl
     pending_results: list = []      # tool_result 블록 — 다음 user 메시지에 앞세운다
 
     def flush_user(extra_blocks: list):
+        """쌓인 tool_result 블록 뒤에 extra_blocks를 이어 user 메시지 하나로 내보낸다(둘 다 비면 아무것도 안 함)."""
         blocks = pending_results + extra_blocks
         pending_results.clear()
         if blocks:
@@ -119,6 +126,8 @@ def to_anthropic_tools(tools: Optional[list]) -> list:
 
 
 def _stop_to_finish(stop_reason: Optional[str], has_tools: bool) -> str:
+    """Anthropic stop_reason → OpenAI finish_reason. end_turn이라도 tool_use 블록이 있으면 tool_calls로 본다
+    (자비스 루프가 finish_reason으로 도구 왕복 여부를 가른다). 모르는 값은 stop."""
     return {"end_turn": "tool_calls" if has_tools else "stop", "tool_use": "tool_calls", "max_tokens": "length",
             "stop_sequence": "stop", "refusal": "refusal"}.get(stop_reason or "", "stop")
 
@@ -146,6 +155,7 @@ def _blocks_to_message(content_blocks) -> Tuple[str, list, list]:
 
 
 def _usage_dict(usage) -> Optional[dict]:
+    """SDK usage 객체 → OpenAI 모양 {"prompt_tokens","completion_tokens"(,"cache_read_input_tokens")}. 사용량 원장이 읽는다."""
     if usage is None:
         return None
     out = {"prompt_tokens": getattr(usage, "input_tokens", None), "completion_tokens": getattr(usage, "output_tokens", None)}
@@ -165,10 +175,13 @@ def _error_message(err) -> str:
 
 
 class AnthropicProvider(LlmProvider):
+    """Anthropic Messages API 어댑터(own_transport). 사다리 상태(_effort_unsupported·_format_unsupported)와
+    ReplayStore는 인스턴스 수명 — registry가 프리셋/모델 변경 때 새 인스턴스를 만들어 초기화한다."""
     name = "anthropic"
     capabilities = CAPS
 
     def __init__(self, preset: str, base_url: str, model: str, context_tokens: int):
+        """registry.active()가 server_config.API 값으로 만든다. base_url이 비면 프리셋 기본 주소."""
         self.preset = preset
         base = presets.base_url_for(preset, base_url) or "https://api.anthropic.com"
         # 사용자가 ".../v1"까지 적어도 "/v1/v1/…"이 되지 않게 끝의 /v1은 떼어 낸다(경로는 이 어댑터가 붙인다)
@@ -184,10 +197,12 @@ class AnthropicProvider(LlmProvider):
 
     # ── 공통 ────────────────────────────────────────────────────────────────
     def _key(self) -> Optional[str]:
+        """저장된 API 키(secrets) — 매 호출 조회하므로 재시작 없이 키 교정이 반영된다."""
         from Core.runtime import secrets
         return secrets.get_api_key(presets.key_preset_for(self.preset))
 
     def requires_key(self) -> bool:
+        """외부 API — 키 없는 요청은 HTTP 없이 LLMUnauthorized로 막는다."""
         return True
 
     def chat_url(self) -> str:
@@ -195,13 +210,16 @@ class AnthropicProvider(LlmProvider):
         return self.base_url + "/v1/messages"
 
     def headers(self) -> dict:
+        """requests 경로(health/list_models)용 헤더. 키가 없으면 빈 dict."""
         key = self._key()
         return {"x-api-key": key, "anthropic-version": ANTHROPIC_VERSION} if key else {}
 
     def model_name(self) -> str:
+        """설정된 Claude 모델 id."""
         return self.model
 
     def context_tokens(self) -> int:
+        """설정값(server_config.API.CONTEXT_TOKENS) 그대로."""
         return self._context_tokens
 
     def transform_payload(self, payload: dict, purpose: str) -> dict:
@@ -224,6 +242,8 @@ class AnthropicProvider(LlmProvider):
 
     # ── 요청 ────────────────────────────────────────────────────────────────
     def _build_kwargs(self, payload: dict, purpose: str) -> dict:
+        """내부 페이로드 → messages.create/stream 키워드 인자. 사다리 상태를 반영해 effort/format을 넣거나 뺀다
+        (format을 뺀 상태면 스키마 지시를 system 끝에 붙인다). 매 시도마다 다시 만든다."""
         system, messages = to_anthropic_messages(payload.get("messages") or [], self._replay)
         schema = payload.get("json_schema")
         if schema and self._format_unsupported:
@@ -263,6 +283,7 @@ class AnthropicProvider(LlmProvider):
         return False
 
     def _drop_format(self) -> bool:
+        """사다리 format 칸을 내린다 — 이후 요청은 json_schema 대신 프롬프트 지시. 항상 True(재시도 신호)."""
         self._format_unsupported = True
         print(f"⚠️ {self.model}이(가) output_config.format(json_schema)을 거부 — 프롬프트 지시로 재시도(이후 요청도 동일)")
         return True
@@ -304,6 +325,8 @@ class AnthropicProvider(LlmProvider):
 
     # ── own_transport ────────────────────────────────────────────────────────
     def complete(self, payload: dict, purpose: str, cancel=None, timeout=None) -> dict:
+        """비스트리밍 1회 — messages.create를 사다리 안에서 부르고 OpenAI 모양 응답 dict로 바꾼다. 도구 호출이 있으면
+        원본 블록(thinking 포함)을 ReplayStore에 기억한다. cancel은 이 경로에서 쓰지 않는다(SDK 동기 호출)."""
         client = self._client()
         if timeout is not None:
             # 명시 타임아웃 = 1회성 긴 생성(oneshot): SDK 기본 60s·max_retries=2면 60s 초과 시 최대 3회 재전송돼
@@ -327,6 +350,8 @@ class AnthropicProvider(LlmProvider):
         return out
 
     def stream(self, payload: dict, purpose: str, cancel=None) -> Iterator[dict]:
+        """스트리밍 — SDK 이벤트를 OpenAI 모양 델타로 바꿔 yield한다(base.stream 계약). 스트림 진입은 _call의 사다리
+        안에서 일어나고, 컨텍스트 매니저는 finally에서 닫는다. cancel.is_set()이면 델타 없이 조용히 끝낸다."""
         cm, stream = self._call(self._open_stream, payload, purpose)
         import anthropic
         index_map: dict = {}         # content_block index → tool_calls index
@@ -388,9 +413,12 @@ class AnthropicProvider(LlmProvider):
 
     # ── 도달성·모델 목록(관리 프로세스 — SDK 없이) ───────────────────────────
     def models_url(self) -> str:
+        """GET /v1/models 절대 URL — health와 list_models가 도달성 확인에 쓴다."""
         return self.base_url + "/v1/models"
 
     def health(self) -> dict:
+        """도달성 판정(base.health 계약) — 키 없음은 unauthorized, 연결 실패는 down, 그 외 비200은 error.
+        SDK 없이 requests로만 GET하므로 관리 프로세스에서 안전하다."""
         if not self._key():
             return {"status": "unauthorized", **ui_fields("detail", "API 키 미설정 — LLM 탭에서 입력하세요")}
         start = time.time()
@@ -406,6 +434,8 @@ class AnthropicProvider(LlmProvider):
         return {"status": "ok", "latency_ms": latency}
 
     def list_models(self) -> List[str]:
+        """GET /v1/models → 모델 id 정렬 목록(LLM 탭 드롭다운). 401/403은 PermissionError, 그 외 실패는 RuntimeError로
+        전파해 연결 테스트 라우트가 사유를 보여준다."""
         r = requests.get(self.models_url(), headers=self.headers(), timeout=HEALTH_TIMEOUT)
         if r.status_code in (401, 403):
             raise PermissionError(ui_text("API 키 거부(HTTP {0})", r.status_code))

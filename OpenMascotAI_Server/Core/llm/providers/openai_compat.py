@@ -15,6 +15,12 @@
 #   · 사다리·프로필은 인스턴스 상태 — registry가 프리셋/모델 변경 때 새 인스턴스를 주므로 자연히 초기화.
 #   · 자동 전송 전환(2차 §3): chat/completions가 도구 호출을 끝내 거부하면(reasoning_effort none마저 unsupported_value)
 #     이 인스턴스는 own_transport로 바뀌어 complete/stream을 OpenAIResponsesProvider에 위임한다.
+# 진입점: registry.active()가 kind=chat 프리셋에서 인스턴스를 만들고, Core/llm/client.py가 transform_payload/
+# retry_payload/chat_url/headers를, 관리 서버가 health/list_models를 부른다. openai_responses가 이 클래스를 상속한다.
+# EN: OpenAI-compatible chat/completions provider (OpenAI, Gemini, xAI, OpenRouter, custom). Strips local-only
+#     keys, caps max_tokens per purpose, walks a response_format ladder and per-instance "profiles" (reasoning
+#     models, no stream_options, unknown fields, Gemini thought_signature) on 400s, and can switch itself to the
+#     Responses transport. Base class of OpenAIResponsesProvider; created by registry.active().
 # ──────────────────────────────────────────────────────────────────────────────
 import json
 import re
@@ -29,24 +35,28 @@ from Core.llm.providers.base import (Capabilities, LlmProvider, PURPOSE_CHAT, PU
                                     PURPOSE_MEMORY, PURPOSE_NOTIFICATION, PURPOSE_OBSERVE,
                                     PURPOSE_OBSERVE_LOOKUP, PURPOSE_OBSERVE_SPEAK)
 
+# 외부 API는 로컬 전용 기능을 전부 끄고 http_retry만 켠다(429/5xx·타임아웃은 llm 클라이언트가 재시도).
 CAPS = Capabilities(grammar=False, id_slot=False, lora_toggle=False, special_stop=False,
                     count_tokens=False, serialize=False, warmup=False, gate_on_health=False,
                     requires_done=False, local_tokenizer=False, http_retry=True)
 
+# 용도별 max_tokens 상한(토큰) — 로컬의 동적 산정값(수천)을 그대로 보내면 과금 사고라 여기서 자른다.
+# anthropic_native·openai_responses도 같은 표를 쓴다.
 API_MAX_TOKENS = {PURPOSE_CHAT: 1024, PURPOSE_JARVIS: 1024, PURPOSE_OBSERVE: 512,
                   PURPOSE_OBSERVE_SPEAK: 256, PURPOSE_OBSERVE_LOOKUP: 128,
                   PURPOSE_NOTIFICATION: 512, PURPOSE_MEMORY: 1024,
                   # 컨셉 생성 2048: gpt-5.x는 reasoning 토큰이 max_completion_tokens 안에서 차감돼 1024면 본문이 비거나 잘린다
                   PURPOSE_CONCEPT: 2048}
-_LOCAL_ONLY_KEYS = ("chat_template_kwargs", "stop", "id_slot", "lora", "grammar", "json_schema")
-_SAMPLING_KEYS = ("temperature", "top_p", "presence_penalty", "frequency_penalty")
-_REASONING_PARAMS = frozenset(("max_tokens",) + _SAMPLING_KEYS)
-_SCHEMA_NAMES = {PURPOSE_OBSERVE: "observe", PURPOSE_OBSERVE_LOOKUP: "lookup", PURPOSE_MEMORY: "memory"}
-_SCHEMA_ERROR_WORDS = ("response_format", "json_schema", "schema")
-HEALTH_TIMEOUT = 5.0
+_LOCAL_ONLY_KEYS = ("chat_template_kwargs", "stop", "id_slot", "lora", "grammar", "json_schema")   # 와이어에서 빼는 내부 키(json_schema는 response_format으로 변환)
+_SAMPLING_KEYS = ("temperature", "top_p", "presence_penalty", "frequency_penalty")   # 항상 명시하는 샘플링 키(추론 프로필이면 생략)
+_REASONING_PARAMS = frozenset(("max_tokens",) + _SAMPLING_KEYS)   # unsupported_parameter로 거부되면 추론 프로필을 켜는 키
+_SCHEMA_NAMES = {PURPOSE_OBSERVE: "observe", PURPOSE_OBSERVE_LOOKUP: "lookup", PURPOSE_MEMORY: "memory"}   # response_format.json_schema.name
+_SCHEMA_ERROR_WORDS = ("response_format", "json_schema", "schema")   # param 없는 400 message에서 구조화 출력 거부를 알아보는 낱말
+HEALTH_TIMEOUT = 5.0      # health/list_models의 GET /models 타임아웃(초)
 
 
 def _schema_instruction(schema: dict) -> str:
+    """구조화 출력을 서버 기능 없이 프롬프트로 강제하는 지시문(사다리 1·2단계). 스키마의 최상위 키 이름만 나열한다."""
     keys = ", ".join((schema or {}).get("properties", {}).keys()) or "(스키마 참조)"   # loc-ignore — LLM 지시
     return f"응답은 다른 말 없이 JSON 객체만 출력한다. 키: {keys}"   # loc-ignore — LLM 지시
 
@@ -64,6 +74,7 @@ def _append_system_instruction(messages: list, text: str) -> list:
 
 
 def _float_setting(value, default: float) -> float:
+    """server_config 샘플링 값(문자열일 수 있음)을 float로 — 비정상이면 default."""
     try:
         return float(value)
     except (TypeError, ValueError):
@@ -98,7 +109,7 @@ _DROPPABLE_KEYS = frozenset(_SAMPLING_KEYS + ("stream_options", "reasoning_effor
 _UNKNOWN_FIELD_RE = re.compile(r"(?:unknown name|unrecognized request argument supplied|unknown parameter|"
                                r"unknown field|extra inputs are not permitted|does not support parameter|"
                                r"not supported on this model)[^\"'\w]*[\"']?([A-Za-z_][A-Za-z0-9_.]*)", re.I)
-_CAMEL_RE = re.compile(r"(?<!^)(?=[A-Z])")
+_CAMEL_RE = re.compile(r"(?<!^)(?=[A-Z])")   # camelCase 경계(대문자 앞) — _snake가 _를 끼워 넣는 자리
 
 
 def _snake(name: str) -> str:
@@ -157,6 +168,8 @@ def _param_root(info: dict) -> str:
 
 
 def _is_schema_error(info: dict) -> bool:
+    """400이 response_format(구조화 출력)을 문제 삼는가 — param이 response_format이거나 message에 스키마 낱말이 있을 때.
+    True면 retry_payload가 사다리를 한 단계 내린다."""
     if _param_root(info) == "response_format":
         return True
     msg = info["message"].lower()
@@ -187,10 +200,13 @@ def _unsupported_param(info: dict) -> str:
 
 
 class OpenAICompatProvider(LlmProvider):
+    """OpenAI 호환 chat/completions 어댑터. 사다리·프로필 플래그는 인스턴스 수명("이후 요청도 동일")이며 여러
+    스레드가 같은 인스턴스를 공유한다 — 플래그는 단조(한 번 켜지면 안 꺼짐)라 경합해도 결과가 같다."""
     name = "openai_compat"
     capabilities = CAPS
 
     def __init__(self, preset: str, base_url: str, model: str, context_tokens: int):
+        """registry.active()가 server_config.API 값으로 만든다. base_url이 비면 프리셋 기본 주소(custom은 빈 문자열)."""
         # 인스턴스 속성 — 자동 전송 전환(2차 §3)이 이 인스턴스의 capabilities만 바꾼다(클래스 속성은 불변).
         self.capabilities = CAPS
         self.preset = preset
@@ -220,27 +236,34 @@ class OpenAICompatProvider(LlmProvider):
 
     # ── 주소·인증 ────────────────────────────────────────────────────────────
     def chat_url(self) -> str:
+        """base_url(…/v1) + /chat/completions — HTTP 경로에서 llm 클라이언트가 POST한다."""
         return self.base_url + "/chat/completions"
 
     def models_url(self) -> str:
+        """base_url + /models — health와 list_models가 GET한다."""
         return self.base_url + "/models"
 
     def _key(self) -> Optional[str]:
+        """저장된 API 키(secrets) — 매 호출 조회하므로 재시작 없이 키 교정이 반영된다."""
         from Core.runtime import secrets
         # 키 저장 위치는 표의 key_preset(openai_responses → openai 키 공유, 스펙 2차 §2-2)
         return secrets.get_api_key(presets.key_preset_for(self.preset))
 
     def headers(self) -> dict:
+        """Bearer 인증 헤더. 키가 없으면 빈 dict(requires_key와 짝)."""
         key = self._key()
         return {"Authorization": f"Bearer {key}"} if key else {}
 
     def requires_key(self) -> bool:
+        """외부 API — 키 없는 요청은 HTTP 없이 LLMUnauthorized로 막는다."""
         return True
 
     def model_name(self) -> str:
+        """설정된 모델 id(payload["model"]로 실린다)."""
         return self.model
 
     def context_tokens(self) -> int:
+        """설정값(server_config.API.CONTEXT_TOKENS) 그대로."""
         return self._context_tokens
 
     # ── 페이로드 ─────────────────────────────────────────────────────────────
@@ -261,6 +284,8 @@ class OpenAICompatProvider(LlmProvider):
         return out
 
     def transform_payload(self, payload: dict, purpose: str) -> dict:
+        """내부(로컬 모양) 페이로드 → chat/completions 와이어 페이로드(새 dict). 로컬 전용 키 제거·모델명 대입·
+        용도별 max_tokens 상한·샘플링 명시·stream_options·json_schema→response_format 사다리·프로필 반영 순."""
         import Core.runtime.server_config as server_config
         out = {k: v for k, v in payload.items() if k not in _LOCAL_ONLY_KEYS}
         out["model"] = self.model
@@ -374,13 +399,17 @@ class OpenAICompatProvider(LlmProvider):
         raise LLMSwitchTransport()
 
     def complete(self, payload, purpose, cancel=None, timeout=None):
+        """own_transport 경로 — 전송 전환(_switch_to_responses) 뒤에만 불린다. Responses 어댑터에 그대로 위임."""
         return self._responses.complete(payload, purpose, cancel, timeout)
 
     def stream(self, payload, purpose, cancel=None):
+        """own_transport 경로 — 전송 전환 뒤에만 불린다. Responses 어댑터의 스트림 제너레이터를 그대로 돌려준다."""
         return self._responses.stream(payload, purpose, cancel)
 
     # ── 도달성·모델 목록 ─────────────────────────────────────────────────────
     def health(self) -> dict:
+        """도달성 판정(base.health 계약) — base_url 없음/비200은 error, 키 없음·401/403은 unauthorized, 연결 실패는 down.
+        관리 서버(supervisor_health)가 주기적으로 부른다."""
         if not self.base_url:
             return {"status": "error", **ui_fields("detail", "base_url 없음 — 사용자 정의 프리셋은 주소가 필요합니다")}
         if not self._key():

@@ -6,6 +6,10 @@
 # 원 페이로드로 own_transport(complete)로 넘어간다 — llm_handler의 비스트리밍 루프와 같은 규칙.
 # API 모드 전용(server_config.is_api_mode()): 로컬(LlamaLocalProvider)은 chat_url()/headers()가 llm_handler를 지연
 # import하므로 registry.active()보다 먼저 막는다.
+# 진입점: Core/manager/concept_gen.py가 complete_once()를 부른다(관리 프로세스).
+# EN: One-shot, non-streaming completion through the active provider for the manager process (concept
+#     auto-generation). Never imports Core.llm.handler; mirrors its retry/transport-switch rules in miniature.
+#     API mode only — called from Core/manager/concept_gen.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import re
 from typing import List, Optional
@@ -23,6 +27,8 @@ _THINK_RE = re.compile(r"<think>.*?(</think>\s*|$)", re.S)
 
 
 def _content(data: dict) -> str:
+    """OpenAI 모양 응답 dict → assistant 본문(추론 <think> 블록 제거·양끝 공백 제거). 모양이 어긋나면 빈 문자열.
+    finish_reason=length면 경고만 남긴다(잘린 본문도 그대로 돌려준다)."""
     try:
         choice = data["choices"][0]
         text = (choice["message"].get("content") or "")
@@ -34,6 +40,9 @@ def _content(data: dict) -> str:
 
 
 def _post(p, payload: dict, headers: dict, timeout) -> dict:
+    """HTTP 경로(own_transport가 아닌 프로바이더)로 chat/completions 1회 POST. 내부 표식 _purpose는 와이어에서 뺀다.
+    401/403 → LLMUnauthorized, 그 외 비2xx → requests.HTTPError(호출자가 retry_payload 사다리로 잇는다),
+    JSON이 아닌 응답 → RuntimeError."""
     body = {k: v for k, v in payload.items() if k != "_purpose"}
     resp = requests.post(p.chat_url(), json=body, headers=headers, timeout=timeout)
     code = getattr(resp, "status_code", 200)
