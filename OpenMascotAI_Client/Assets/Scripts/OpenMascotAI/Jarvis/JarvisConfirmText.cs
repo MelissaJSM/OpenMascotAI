@@ -1,3 +1,8 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/JarvisConfirmText.cs
+// 확인 패널 본문(스크립트 전문 등)의 길이 상한 처리 — 순수 로직. JarvisConfirmPanel.Show가 부른다.
+// EN: Pure helper that clamps the confirm-panel detail text to a TMP-safe length; called by JarvisConfirmPanel.Show.
+// ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Jarvis
@@ -11,8 +16,10 @@ namespace OpenMascotAI.Jarvis
     {
         /// <summary>TMP 한 덩어리에 넣을 수 있는 현실적인 상한 — 이보다 긴 스크립트는 뒤를 자르고 알린다.</summary>
         public const int MaxDetailChars = 20000;
+        /// <summary>잘랐을 때 뒤에 붙이는 표식(번역 대상).</summary>
         public static string EllipsisMark => Loc.T("…(이하 생략)");
 
+        /// <summary>MaxDetailChars를 넘는 본문만 자르고 표식을 붙인다. null·짧은 본문은 그대로.</summary>
         public static string ClampDetail(string detail)
         {
             if (string.IsNullOrEmpty(detail) || detail.Length <= MaxDetailChars) return detail;

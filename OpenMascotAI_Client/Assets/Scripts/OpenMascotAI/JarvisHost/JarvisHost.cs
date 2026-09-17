@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// JarvisHost/JarvisHost.cs — JarvisHost(MonoBehaviour, IJarvisHost)의 본체 조각: 상태 필드·Bind(협력자 생성·도구 등록·파일 색인)·
+// Update(메인스레드 큐 소화 + 타이머/확인 마이크/알림/종료 펌프)·OnDestroy. 다른 조각: .Confirm / .Pump / .Tools.
+// UiRuntimeBootstrap.Jarvis가 AddComponent 뒤 Bind(ServerClient, Dimmers)를 부르고, 설정 탭은 ExecutionLog·ConfirmAllow를 바인딩한다.
+// EN: Main partial of the Unity-side Jarvis host: owns registry/log/undo/recent/allow-list, builds the dispatcher and
+//     confirm panel in Bind, pumps the main-thread queue and periodic services in Update. Created by UiRuntimeBootstrap.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -31,7 +38,9 @@ namespace OpenMascotAI.JarvisHost
     /// </summary>
     public sealed partial class JarvisHost : MonoBehaviour, IJarvisHost
     {
+        /// <summary>이름 → 도구 조회표. Bind에서 JarvisToolSet.CreateAll 결과로 채운다.</summary>
         public JarvisToolRegistry Registry { get; } = new JarvisToolRegistry();
+        /// <summary>최근 20건 실행 기록 — 설정 자비스 탭이 바인딩한다(메인스레드 전용).</summary>
         public JarvisExecutionLog ExecutionLog { get; } = new JarvisExecutionLog(20);
         /// <summary>세션 되돌리기 저널(스펙 2026-09-11 §3) — 디스패처가 채우고 undo_last가 꺼낸다. 재시작하면 비어 있다.</summary>
         public JarvisUndoJournal UndoJournal { get; } = new JarvisUndoJournal(20);
@@ -39,6 +48,7 @@ namespace OpenMascotAI.JarvisHost
         public JarvisRecentCalls RecentCalls { get; } = new JarvisRecentCalls(20);
         /// <summary>"다시 묻지 않기"로 기억한 허용(DataDir/confirm_allow.json) — 디스패처가 확인 생략·추가에 쓰고, 설정 탭이 건수·지우기를 보인다.</summary>
         public JarvisConfirmAllow ConfirmAllow { get; private set; }
+        /// <summary>저장된 루틴(DataDir/routines.json) — 루틴 도구가 게터로 집어 가고 RoutineNames가 이름을 뽑는다.</summary>
         OpenMascotAI.Jarvis.Tools.RoutineStore _routines;
         /// <summary>사용자 별칭 이름(chat 페이로드용) — sites=true면 URL 별칭, false면 앱 별칭.</summary>
         public string[] AliasNames(bool sites)
@@ -63,6 +73,7 @@ namespace OpenMascotAI.JarvisHost
                 catch (Exception) { return new string[0]; }
             }
         }
+        /// <summary>Bind에서 만드는 협력자 — 디스패처(null이면 아직 미준비), 확인 패널, 서버 클라(업로드·알림·바쁨 판정).</summary>
         JarvisDispatcher _dispatcher;
         JarvisConfirmPanel _confirm;
         ServerClient _server;
@@ -70,19 +81,26 @@ namespace OpenMascotAI.JarvisHost
         readonly ConcurrentQueue<(Action run, Action cancel)> _main = new ConcurrentQueue<(Action, Action)>();
         /// <summary>Update 예외를 종류당 한 번만 남기기 위한 집합(매 프레임 같은 줄로 로그를 채우지 않는다).</summary>
         readonly HashSet<string> _loggedUpdateErrors = new HashSet<string>();
+        /// <summary>아직 시작하지 않은 tool_request(턴당 순차 — 메인스레드에서만 만진다).</summary>
         readonly Queue<(ToolRequestMsg req, Action<ToolResultPayload> done)> _pending = new Queue<(ToolRequestMsg, Action<ToolResultPayload>)>();
+        /// <summary>진행 중인 요청의 취소 소스(인터럽트가 Cancel)와 진행 중 플래그.</summary>
         CancellationTokenSource _currentCts; bool _busy;
+        /// <summary>타이머 통보 재시도 큐 — (문구, 포기 시각). 서버가 한가할 때 PumpAnnounce가 하나씩 보낸다.</summary>
         readonly Queue<(string label, float until)> _announce = new Queue<(string, float)>();
+        /// <summary>settings.json 옆 Jarvis/ 폴더(타이머·메모·루틴·확인 기억 영속).</summary>
         string _dataDir;
         /// <summary>타이머·메모 영속 저장소 — Bind에서 만들고 도구들이 게터로 집어 간다(Update가 타이머 만료를 본다).</summary>
         OpenMascotAI.Jarvis.Tools.TimerTools.Service _timers;
         OpenMascotAI.Jarvis.Tools.NotesStore _notes;
+        /// <summary>Bind를 부른 스레드 id — RunOnMainAsync가 "이미 메인스레드인가"를 판정하는 기준.</summary>
         int _mainThreadId;
+        /// <summary>확인 패널 Build 성공 여부 — false면 위험 작업은 전부 거부된다.</summary>
         bool _confirmAvailable;
         /// <summary>confirm 패널이 떴지만 한마디 오디오가 아직 재생 중 — 재생이 끝난 뒤 마이크를 되살린다(자기 목소리 에코 방지, 스펙 2026-09-02 §5-5).</summary>
         bool _confirmMicPending;
         /// <summary>confirm 대기 중 현재 마이크를 열어 둔 상태 — 다음 문장이 재생되면(StreamPlaybackLoop이 Suppress) 다시 닫힌 것으로 보고, 끝나면 또 연다.</summary>
         bool _confirmMicOpen;
+        /// <summary>OnDestroy 이후 — 새 메인스레드 작업·확인을 받지 않고 취소로 답한다.</summary>
         bool _shutdown;
         /// <summary>`mascot quit`/`restart` 예약 — 도구는 예약만 하고 곧바로 결과를 돌려준다(앱이 죽으면 보고할 수단이 없다).</summary>
         readonly JarvisShutdownSchedule _exit = new JarvisShutdownSchedule();
@@ -98,11 +116,20 @@ namespace OpenMascotAI.JarvisHost
         /// <summary>트레이 배선이 설치 시 1회 등록한다. 씬 재로드(재부팅)로 다시 불려도 최신 델리게이트로 덮어쓴다.</summary>
         public static void SetShutdownHooks(Action restart, Action quit) { s_restartHook = restart; s_quitHook = quit; }
 
+        /// <summary>IJarvisHost — 현재 자비스 설정(설정 미로드면 null).</summary>
         public JarvisSettings Settings => S.Current != null ? S.Current.jarvis : null;
+        /// <summary>IJarvisHost — 영속 데이터 폴더(Bind 전에는 null).</summary>
         public string DataDir => _dataDir;
+        /// <summary>확인 패널이 떠 있는가 — 알림·종료 펌프와 ServerClient가 본다.</summary>
         public bool HasPendingConfirm => _confirm != null && _confirm.IsOpen;
+        /// <summary>도구 요청을 처리하는 중인가.</summary>
         public bool IsBusy => _busy;
 
+        /// <summary>
+        /// 1회 초기화(메인스레드, UiRuntimeBootstrap.Jarvis): 데이터 폴더 → 확인 기억 → 디스패처 → 확인 패널 복제 →
+        /// 별칭·타이머·메모·루틴 저장소 → 도구 등록 → 파일 색인. 순서는 "첫 tool_request가 와도 not_ready가 없도록" 정한 것.
+        /// 두 번 부르면 경고만 하고 무시한다.
+        /// </summary>
         public void Bind(ServerClient server, Transform dimmers)
         {
             if (_dispatcher != null) { Debug.LogWarning("[JarvisHost] Bind 중복 호출 무시"); return; }
@@ -162,6 +189,7 @@ namespace OpenMascotAI.JarvisHost
             OpenMascotAI.Jarvis.Tools.FileIndex.Start(_dataDir, roots, Debug.Log, watch: j.fileIndexWatch);
         }
 
+        /// <summary>종료 정리 — 색인 중지·예약 종료 취소·대기 요청 전부 shutdown 실패로 응답·메인스레드 큐의 대기자 해제.</summary>
         void OnDestroy()
         {
             OpenMascotAI.Jarvis.Tools.FileIndex.Stop();   // 감시 해제 + 미저장 색인 캐시 저장
@@ -178,6 +206,7 @@ namespace OpenMascotAI.JarvisHost
         /// <summary>메인스레드 큐에 넣기 — cancel은 종료 때 run 대신 불린다(대기 중인 TCS 해제용).</summary>
         void Post(Action run, Action cancel = null) => _main.Enqueue((run, cancel));
 
+        /// <summary>매 프레임: 메인스레드 큐를 비운 뒤 타이머 만료·확인 중 마이크·타이머 통보·예약 종료 펌프를 각각 격리해 돌린다.</summary>
         void Update()
         {
             while (_main.TryDequeue(out var item)) { try { item.run(); } catch (Exception e) { DebugLog.Verbose("[JarvisHost] " + e); } }
@@ -189,6 +218,7 @@ namespace OpenMascotAI.JarvisHost
             try { PumpShutdown(); } catch (Exception e) { LogUpdateError("shutdown", e); }
         }
 
+        /// <summary>Update 펌프 예외를 (구역, 예외 타입)당 한 번만 기록한다.</summary>
         void LogUpdateError(string where, Exception e)
         {
             var key = where + ":" + e.GetType().FullName;

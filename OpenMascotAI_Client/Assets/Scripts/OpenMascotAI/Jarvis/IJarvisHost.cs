@@ -1,3 +1,11 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/IJarvisHost.cs
+// 순수 어셈블리(OpenMascotAI.Jarvis)가 Unity 세계에 기대는 기능의 인터페이스 + 확인 요청 DTO(ConfirmRequest).
+// 구현은 JarvisHost(MonoBehaviour, JarvisHost/ 폴더의 partial 4개). 디스패처·도구(Tools/)가 host 인자로 받아 쓰고,
+// EditMode 테스트는 페이크로 대체한다.
+// EN: Host interface that the pure Jarvis assembly uses to reach Unity (confirm UI, main-thread hop, clipboard,
+//     capture, toasts, mascot self-control). Implemented by JarvisHost; faked in EditMode tests.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,6 +16,7 @@ namespace OpenMascotAI.Jarvis
     /// <summary>확인 UI 요청 — 패널 문구·스크립트 전문(shell)·대기 시간.</summary>
     public sealed class ConfirmRequest
     {
+        /// <summary>도구 이름·패널 제목·첫 줄 질문·본문 상세(셸 스크립트 전문 등, 없으면 null)·자동 닫힘까지의 초.</summary>
         public string ToolName; public string Title; public string Message; public string Detail; public int WaitSec;
         /// <summary>
         /// 호스트가 채운다 — 사용자가 "아니오"를 누른 게 아니라 대기 시간이 끝나 저절로 닫혔을 때 true.
@@ -27,6 +36,7 @@ namespace OpenMascotAI.Jarvis
     /// </summary>
     public interface IJarvisHost
     {
+        /// <summary>현재 자비스 설정(SettingsService.Current.jarvis). 설정이 아직 없으면 null — 디스패처는 null을 "꺼짐"으로 본다.</summary>
         JarvisSettings Settings { get; }
         /// <summary>데이터 폴더(타이머·메모·할일 영속) — settings.json 옆 Jarvis/.</summary>
         string DataDir { get; }
@@ -60,6 +70,7 @@ namespace OpenMascotAI.Jarvis
         void ClipboardSet(string text);
         /// <summary>마스코트 자체 제어(self 카테고리). 처리했으면 결과 문자열, 미지원이면 null.</summary>
         string MascotCommand(string action, string value);
+        /// <summary>마스코트 현재 상태 한 줄(관찰·생각 모드, 캐릭터, 서버 연결, 도구 수) — mascot status 도구 결과로 모델에 간다.</summary>
         string MascotStatus();
     }
 }

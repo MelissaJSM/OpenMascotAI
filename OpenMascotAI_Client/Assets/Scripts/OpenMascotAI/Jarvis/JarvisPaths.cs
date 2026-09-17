@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/JarvisPaths.cs
+// 파일 도구의 경로 인자 정규화·보호 폴더 판정. JarvisHost.Bind가 Default()로 만들어 JarvisToolSet.CreateAll에 넘기고,
+// Tools/의 파일·앱 도구들이 Normalize/IsProtected를 부른다. 테스트는 home·desktop·env를 주입한다.
+// EN: Resolves tool path arguments (~, %ENV%, Korean folder aliases, desktop-relative) and decides whether a
+//     path lies under a protected system root. Built once in JarvisHost.Bind and shared by the file tools.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,8 +19,10 @@ namespace OpenMascotAI.Jarvis
         readonly string _home, _desktop;
         readonly Func<string, string> _env;
         readonly string[] _protectedRoots;
+        /// <summary>%NAME% 꼴 환경 변수 참조.</summary>
         static readonly Regex EnvVar = new Regex("%([A-Za-z_][A-Za-z0-9_]*)%");
 
+        /// <summary>홈·바탕화면 경로와 환경 변수 조회 함수를 주입한다(테스트는 가짜 값을 넣는다).</summary>
         /// <param name="protectedRoots">쓰기·삭제를 막을 시스템 폴더. null이면 env로 기본값(%WINDIR%·Program Files·ProgramData\Microsoft)을 만든다.</param>
         public JarvisPaths(string home, string desktop, Func<string, string> env, IEnumerable<string> protectedRoots = null)
         {
@@ -21,14 +30,18 @@ namespace OpenMascotAI.Jarvis
             _protectedRoots = Prepare(protectedRoots ?? DefaultProtectedRoots(env));
         }
 
+        /// <summary>실제 사용자 프로필·바탕화면·프로세스 환경 변수로 만든 인스턴스(런타임용).</summary>
         public static JarvisPaths Default()
             => new JarvisPaths(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                                Environment.GetEnvironmentVariable);
 
+        /// <summary>사용자 프로필 폴더(~).</summary>
         public string Home => _home;
+        /// <summary>바탕화면 폴더 — 상대 경로의 기준.</summary>
         public string Desktop => _desktop;
 
+        /// <summary>기본 보호 루트 — WINDIR/SystemRoot/Program Files(x86)/ProgramData\Microsoft. env 조회가 던져도 건너뛴다.</summary>
         static IEnumerable<string> DefaultProtectedRoots(Func<string, string> env)
         {
             if (env == null) yield break;
@@ -77,6 +90,7 @@ namespace OpenMascotAI.Jarvis
             return false;
         }
 
+        /// <summary>한글/영문 폴더 별칭("바탕화면", "documents", "~" 등) → 실제 경로. 모르는 별칭은 null.</summary>
         public string KnownFolder(string alias)
         {
             switch ((alias ?? "").Trim().ToLowerInvariant())
@@ -92,6 +106,10 @@ namespace OpenMascotAI.Jarvis
             }
         }
 
+        /// <summary>
+        /// 모델이 준 경로를 절대 경로로: 따옴표 제거 → %ENV% 치환 → 슬래시 통일 → ~ 확장 → 첫 세그먼트 별칭 치환 →
+        /// 상대 경로는 바탕화면 기준 → GetFullPath. 빈 입력은 null. 존재 여부는 확인하지 않는다.
+        /// </summary>
         public string Normalize(string raw)
         {
             if (string.IsNullOrWhiteSpace(raw)) return null;

@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// JarvisHost/JarvisHost.Tools.cs — JarvisHost의 도구 지원 조각(IJarvisHost의 캡처·클립보드·self 구현).
+// screen 도구 → CaptureScreen*Async(창 전면화 → GDI 캡처 → 축소 → JPEG → /upload/image), clipboard 도구 → ClipboardGet/Set,
+// self(mascot) 도구 → MascotCommand/MascotStatus(설정·로그 창, 관찰/생각 토글, 숨김/표시, 캐릭터 전환, 종료 예약).
+// EN: JarvisHost partial implementing the Unity-side host services for tools: screen capture + upload,
+//     clipboard access (main thread), and mascot self-control commands including deferred quit/restart.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -26,8 +33,10 @@ namespace OpenMascotAI.JarvisHost
     {
         /// <summary>캡처 이미지 긴 변 상한 — 서버 비전 모델이 보기에 충분하고, 업로드·인코딩도 가볍다.</summary>
         const int CaptureMaxSide = 1280;
+        /// <summary>JPEG 품질(0~100) — 텍스트가 읽히는 선에서 업로드 크기를 줄인다.</summary>
         const int CaptureJpegQuality = 80;
 
+        /// <summary>IJarvisHost — 캡처 JPEG를 서버 /upload/image에 올려 image_id를 돌려준다. 캡처 실패·서버 없음·종료 중·ct 취소는 null.</summary>
         public async Task<string> CaptureScreenToImageIdAsync(int monitor, string windowTitle, CancellationToken ct)
         {
             var jpeg = await CaptureScreenJpegAsync(monitor, windowTitle, ct).ConfigureAwait(false);
@@ -48,6 +57,10 @@ namespace OpenMascotAI.JarvisHost
         /// <summary>창을 앞으로 꺼낸 뒤 복원 애니메이션·리페인트가 끝나길 기다리는 시간(ms).</summary>
         const int WindowSettleMs = 300;
 
+        /// <summary>
+        /// IJarvisHost — 창(제목 일치)·모니터(2 이상)·주 화면을 JPEG 바이트로. 어느 스레드에서 불러도 되며 실제 캡처는 메인스레드로 넘긴다.
+        /// 창 캡처는 먼저 그 창을 앞으로 꺼냈다가 찍은 뒤 원래 앞창을 되돌린다. 실패는 null.
+        /// </summary>
         public async Task<byte[]> CaptureScreenJpegAsync(int monitor, string windowTitle, CancellationToken ct)
         {
             IntPtr previousFront = IntPtr.Zero;
@@ -65,6 +78,7 @@ namespace OpenMascotAI.JarvisHost
             return jpeg;
         }
 
+        /// <summary>현재 앞창 핸들(Win32 실패 시 IntPtr.Zero) — 캡처 뒤 되돌릴 대상.</summary>
         static IntPtr SafeForegroundWindow()
         {
             try { return Win32.GetForegroundWindow(); } catch (Exception) { return IntPtr.Zero; }
@@ -166,12 +180,14 @@ namespace OpenMascotAI.JarvisHost
         }
 
         // Unity의 클립보드 API는 메인스레드 전용이다 — 클립보드 도구가 NeedsMainThread=true라 그대로 부를 수 있다.
+        /// <summary>IJarvisHost — 시스템 클립보드 텍스트(메인스레드 전용). 실패·비어 있음은 빈 문자열.</summary>
         public string ClipboardGet()
         {
             try { return GUIUtility.systemCopyBuffer ?? ""; }
             catch (Exception e) { DebugLog.Verbose("[JarvisHost] 클립보드 읽기 실패: " + e.Message); return ""; }
         }
 
+        /// <summary>IJarvisHost — 시스템 클립보드에 텍스트를 쓴다(메인스레드 전용, null은 빈 문자열). 실패는 로그만.</summary>
         public void ClipboardSet(string text)
         {
             try { GUIUtility.systemCopyBuffer = text ?? ""; }
@@ -267,6 +283,7 @@ namespace OpenMascotAI.JarvisHost
             return JarvisShutdownSchedule.ReplyFor(kind);
         }
 
+        /// <summary>IJarvisHost — 관찰/생각 모드·현재 캐릭터·서버 연결·도구 수를 한 줄로(모델이 읽는 도구 결과).</summary>
         public string MascotStatus()
         {
             var gm = GameManager.Instance;
@@ -289,6 +306,7 @@ namespace OpenMascotAI.JarvisHost
             return !current;
         }
 
+        /// <summary>open_tab의 value를 설정 탭 enum으로(이름 대소문자 무시). 빈 값·미정의 값은 false.</summary>
         static bool TryParseTab(string value, out UISettingEnums.TabsEnum tab)
         {
             tab = default;

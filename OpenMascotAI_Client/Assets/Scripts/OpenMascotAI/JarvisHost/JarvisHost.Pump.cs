@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// JarvisHost/JarvisHost.Pump.cs — JarvisHost의 요청 큐·펌프 조각.
+// ServerClient.Jarvis → HandleToolRequest로 들어온 tool_request를 한 번에 하나씩 디스패처에 돌리고(PumpPending/RunOne),
+// 새 채팅 인터럽트(CancelPending), IJarvisHost.Log/ShowToast/AnnounceTimer, Update에서 도는 타이머 알림·예약 종료 펌프.
+// EN: JarvisHost partial: the per-turn tool_request queue and its cancellation, log/toast/timer-announce host
+//     services, and the Update-driven pumps for deferred announcements and scheduled quit/restart.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -25,6 +32,10 @@ namespace OpenMascotAI.JarvisHost
     public sealed partial class JarvisHost
     {
         // ── tool_request 처리 ────────────────────────────────────────────────
+        /// <summary>
+        /// 서버 tool_request 진입점(메인스레드, ServerClient.Jarvis가 부른다). 큐에 넣고 비어 있으면 곧바로 돌린다.
+        /// done은 반드시 한 번 메인스레드에서 불린다 — 호스트 미준비·자비스 OFF면 즉시 실패 결과로.
+        /// </summary>
         public void HandleToolRequest(ToolRequestMsg req, Action<ToolResultPayload> done)
         {
             if (_dispatcher == null) { done(ToolResultPayload.Failure(req.call_id, "client_not_ready")); return; }
@@ -35,6 +46,7 @@ namespace OpenMascotAI.JarvisHost
             PumpPending();
         }
 
+        /// <summary>진행 중인 요청이 없으면 큐에서 하나 꺼내 시작한다(메인스레드). 요청마다 새 CTS를 만들어 인터럽트가 그 건만 취소하게 한다.</summary>
         void PumpPending()
         {
             if (_busy || _pending.Count == 0) return;
@@ -45,6 +57,7 @@ namespace OpenMascotAI.JarvisHost
             _ = RunOne(req, done, cts);
         }
 
+        /// <summary>요청 1건을 디스패처에 돌리고, 결과 콜백·busy 해제·다음 건 펌프를 메인스레드로 되돌려 처리한다. 종료 중이면 CTS만 정리.</summary>
         async Task RunOne(ToolRequestMsg req, Action<ToolResultPayload> done, CancellationTokenSource cts)
         {
             ToolResultPayload result;
@@ -75,6 +88,7 @@ namespace OpenMascotAI.JarvisHost
             }
         }
 
+        /// <summary>IJarvisHost.Log — 설정 showInLog가 켜져 있을 때만 로그창에 남긴다(메인스레드 전용).</summary>
         public void Log(string line)
         {
             var s = Settings;
@@ -82,6 +96,7 @@ namespace OpenMascotAI.JarvisHost
             if (s == null || s.showInLog) DebugLog.Verbose(line);
         }
 
+        /// <summary>IJarvisHost.ShowToast — 트레이 풍선으로 띄운다(트레이가 없는 에디터에서는 로그로 대신). 실패해도 던지지 않는다.</summary>
         public void ShowToast(string title, string text)
         {
             try
@@ -95,11 +110,13 @@ namespace OpenMascotAI.JarvisHost
             catch (Exception e) { DebugLog.Verbose("[JarvisHost] 알림 실패: " + e.Message); }
         }
 
+        /// <summary>IJarvisHost.AnnounceTimer — 완성된 통보 문구를 재시도 큐에 넣는다(어느 스레드든). 5분 안에 서버가 한가해지지 않으면 버린다.</summary>
         public void AnnounceTimer(string text)
         {
             Post(() => _announce.Enqueue((text, Time.unscaledTime + 300f)));
         }
 
+        /// <summary>Update마다 큐 머리를 본다 — 만료면 버리고, 서버·확인·도구가 모두 한가할 때만 하나를 notification 경로로 보낸다.</summary>
         void PumpAnnounce()
         {
             if (_announce.Count == 0 || _server == null) return;

@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/JarvisDispatcher.cs
+// 자비스 도구 디스패처 — 서버 tool_request 1건을 허용 검사·위험 판정·확인·실행·기록으로 처리해 tool_result를 만든다.
+// JarvisHost.RunOne(큐에서 하나씩)이 HandleAsync를, 루틴 러너(Tools/RoutineTools)가 RunStepAsync/StepNeedsConfirm을 부른다.
+// EN: Executes one server tool_request end to end (category gate → risk group → confirm → run with timeout →
+//     truncate → tool_result) and records undo/recent-call entries. Driven by JarvisHost's per-turn queue.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Diagnostics;
 using System.Text;
@@ -26,10 +33,16 @@ namespace OpenMascotAI.Jarvis
         /// <summary>테스트용 — 설정의 toolTimeoutSec 대신 쓸 ms(0이면 설정값).</summary>
         public int TimeoutOverrideMs;
 
+        /// <summary>협력자를 주입한다. undo·recent·allow는 선택(테스트에서는 생략) — null이면 해당 기능을 건너뛴다.</summary>
         public JarvisDispatcher(JarvisToolRegistry registry, IJarvisHost host, JarvisExecutionLog log, JarvisUndoJournal undo = null,
                                 JarvisRecentCalls recent = null, JarvisConfirmAllow allow = null)
         { _registry = registry; _host = host; _log = log; _undo = undo; _recent = recent; _allow = allow; }
 
+        /// <summary>
+        /// tool_request 1건의 진입점. 어떤 예외도 밖으로 내지 않고 tool_result로 바꾼다 —
+        /// ct 취소는 "superseded", 그 밖의 예외는 "exception: …". 끝나면 실행 로그·로그창 한 줄을 메인스레드에서 남긴다.
+        /// 어느 스레드에서 불러도 되며, 결과 컨티뉴에이션은 원 컨텍스트로 돌아오지 않는다(ConfigureAwait(false)).
+        /// </summary>
         public async Task<ToolResultPayload> HandleAsync(ToolRequestMsg req, CancellationToken ct)
         {
             var sw = Stopwatch.StartNew();
@@ -86,6 +99,10 @@ namespace OpenMascotAI.Jarvis
             return result;
         }
 
+        /// <summary>
+        /// 처리 본체(예외는 HandleAsync가 받는다): 도구 조회 → 자비스 ON·카테고리 허용 → RiskGroup(실패는 "unknown"=확인)
+        /// → 확인 필요 시 기억한 허용 검사 또는 확인 패널 → ExecuteAsync → tool_result 변환.
+        /// </summary>
         async Task<ToolResultPayload> HandleCore(ToolRequestMsg req, ToolArgs args, CancellationToken ct)
         {
             var settings = _host.Settings;
@@ -279,8 +296,10 @@ namespace OpenMascotAI.Jarvis
             return Loc.F("'{0}'을(를) 실행할까요? ({1})", tool, Summarize(args));
         }
 
+        /// <summary>n자 초과분을 "…"로 접는다(로그·확인 문구용).</summary>
         static string Trim(string s, int n) => string.IsNullOrEmpty(s) ? "" : (s.Length <= n ? s : s.Substring(0, n) + "…");
 
+        /// <summary>인자를 "k=v, k=v" 한 줄(≤120자)로 — 실행 로그·기본 확인 문장에 쓴다. 키·값은 각 40자에서 접는다.</summary>
         public static string Summarize(ToolArgs args)
         {
             var sb = new StringBuilder();

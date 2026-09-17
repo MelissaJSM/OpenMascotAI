@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/JarvisJson.cs
+// 의존성 없는 소형 JSON 리더/라이터 — 서버 tool_request.args_json(자유 형식)과 도구 출력·영속 파일(confirm_allow.json,
+// routines.json 등)에 쓴다. ToolRequestMsg.ParseArgs·ToolArgs.GetString·JarvisRecentCalls.DeepCopy 등이 부른다.
+// EN: Dependency-free JSON reader/writer used wherever JsonUtility cannot help (free-form dictionaries/lists):
+//     tool arguments from the server, tool outputs and Jarvis persistence files. Depth-limited both ways.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -10,6 +17,7 @@ namespace OpenMascotAI.Jarvis
     /// </summary>
     public sealed class JarvisJsonException : Exception
     {
+        /// <summary>오류 위치·원인을 담은 메시지로 만든다.</summary>
         public JarvisJsonException(string message) : base(message) { }
     }
 
@@ -67,6 +75,7 @@ namespace OpenMascotAI.Jarvis
         }
 
         // ── Writer ──────────────────────────────────────────────────────────
+        /// <summary>값 하나를 재귀 직렬화. 모르는 타입은 ToString()을 문자열로 쓴다(예외 대신 정보 보존).</summary>
         static void WriteValue(StringBuilder sb, object v, int depth)
         {
             if (depth > MaxDepth) throw new JarvisJsonException("nesting too deep");
@@ -96,6 +105,7 @@ namespace OpenMascotAI.Jarvis
         }
 
         // -0.0 → "0"으로 부호가 사라지는 것은 의도된 동작이다(도구 인자·응답에서 음수 0을 구분할 필요가 없음).
+        /// <summary>float 직렬화 — NaN/무한대는 null, 정수값은 소수점 없이, 그 외는 왕복 가능한 "R" 표기.</summary>
         static void WriteFloat(StringBuilder sb, float f)
         {
             if (float.IsNaN(f) || float.IsInfinity(f)) { sb.Append("null"); return; }
@@ -103,6 +113,7 @@ namespace OpenMascotAI.Jarvis
             else sb.Append(f.ToString("R", CultureInfo.InvariantCulture));
         }
 
+        /// <summary>double 직렬화 — WriteFloat와 같은 규칙(NaN/무한대 null, 정수값은 소수점 없이).</summary>
         static void WriteNumber(StringBuilder sb, double d)
         {
             if (double.IsNaN(d) || double.IsInfinity(d)) { sb.Append("null"); return; }
@@ -110,6 +121,7 @@ namespace OpenMascotAI.Jarvis
             else sb.Append(d.ToString("R", CultureInfo.InvariantCulture));
         }
 
+        /// <summary>따옴표로 감싸고 JSON 필수 이스케이프(", \, 제어 문자)만 적용한다. 비ASCII는 그대로 둔다(UTF-8 파일).</summary>
         static void WriteString(StringBuilder sb, string s)
         {
             sb.Append('"');
@@ -134,16 +146,24 @@ namespace OpenMascotAI.Jarvis
         }
 
         // ── Reader ──────────────────────────────────────────────────────────
+        /// <summary>재귀 하강 파서 — 문자열 위 커서(Pos) 하나로 진행한다. 오류는 위치를 담은 JarvisJsonException.</summary>
         sealed class Reader
         {
+            /// <summary>입력 전체와 현재 커서 위치(오류 메시지에도 쓴다).</summary>
             readonly string _s; public int Pos;
+            /// <summary>현재 컨테이너 중첩 깊이 — MaxDepth를 넘으면 던진다(스택 오버플로 방지).</summary>
             int _depth;
+            /// <summary>입력 문자열을 받아 커서를 0에 둔다.</summary>
             public Reader(string s) { _s = s; }
+            /// <summary>커서가 끝에 닿았는가.</summary>
             public bool End => Pos >= _s.Length;
+            /// <summary>커서 위치의 문자(End면 예외 — 호출 전에 End를 확인한다).</summary>
             char Cur => _s[Pos];
 
+            /// <summary>JSON 공백 4종(스페이스·탭·개행·CR)을 건너뛴다.</summary>
             public void SkipWs() { while (!End && (Cur == ' ' || Cur == '\t' || Cur == '\n' || Cur == '\r')) Pos++; }
 
+            /// <summary>첫 글자로 값 종류를 정해 해당 리더로 위임한다.</summary>
             public object ReadValue()
             {
                 if (End) throw new JarvisJsonException("unexpected end");
@@ -158,12 +178,14 @@ namespace OpenMascotAI.Jarvis
                 throw new JarvisJsonException($"unexpected '{c}' at {Pos}");
             }
 
+            /// <summary>리터럴(true/false/null)이 커서 위치에 정확히 있어야 통과, 아니면 던진다.</summary>
             void Expect(string word)
             {
                 if (Pos + word.Length > _s.Length || string.CompareOrdinal(_s, Pos, word, 0, word.Length) != 0) throw new JarvisJsonException($"bad literal at {Pos}");
                 Pos += word.Length;
             }
 
+            /// <summary>'{' 위치에서 객체를 읽는다. 중복 키는 뒤의 값이 이긴다. 깊이는 finally에서 되돌린다.</summary>
             Dictionary<string, object> ReadObject()
             {
                 if (++_depth > MaxDepth) throw new JarvisJsonException("nesting too deep");
@@ -191,6 +213,7 @@ namespace OpenMascotAI.Jarvis
                 finally { _depth--; }
             }
 
+            /// <summary>'[' 위치에서 배열을 읽는다. 깊이는 finally에서 되돌린다.</summary>
             List<object> ReadArray()
             {
                 if (++_depth > MaxDepth) throw new JarvisJsonException("nesting too deep");
@@ -213,6 +236,7 @@ namespace OpenMascotAI.Jarvis
                 finally { _depth--; }
             }
 
+            /// <summary>'"' 위치에서 문자열을 읽는다. 표준 이스케이프와 \uXXXX(서로게이트 쌍은 두 개의 \u로 그대로 이어 붙는다)를 푼다.</summary>
             string ReadString()
             {
                 Pos++; // opening quote
@@ -251,6 +275,7 @@ namespace OpenMascotAI.Jarvis
                 }
             }
 
+            /// <summary>숫자 문자 집합(0-9 . e E + -)을 끝까지 모아 double.TryParse — 모든 숫자는 double로 온다(정수 구분 없음).</summary>
             double ReadNumber()
             {
                 int start = Pos;

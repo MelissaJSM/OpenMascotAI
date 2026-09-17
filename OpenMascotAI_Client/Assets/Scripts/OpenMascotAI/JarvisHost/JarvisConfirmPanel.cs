@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// JarvisHost/JarvisConfirmPanel.cs
+// 자비스 "정말 할까요?" 확인 패널(MonoBehaviour) — 씬의 CharacterAlert 팝업을 런타임 복제해 네/아니오/다시 묻지 않기 + 카운트다운으로 쓴다.
+// JarvisHost.Bind가 AddComponent·Build하고, JarvisHost.ConfirmAsync가 Show, 인터럽트·음성 답이 Answer를 부른다.
+// EN: Runtime-built confirm dialog for risky Jarvis tools (cloned from the baked CharacterAlert popup, enlarged,
+//     scrollable detail, countdown). Owned by JarvisHost; Show/Answer/AnswerTimeout are main-thread only.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
 using OpenMascotAI.Jarvis;
@@ -16,18 +23,24 @@ namespace OpenMascotAI.JarvisHost
     /// </summary>
     public sealed class JarvisConfirmPanel : MonoBehaviour
     {
+        /// <summary>복제본 GameObject 이름(씬 원본 CharacterAlert와 구분).</summary>
         const string CloneName = "JarvisConfirm";
         // 원본(캐릭터 알림)은 300×200 소형 카드 + 고정 크기 디머다. 도구 확인은 인자·스크립트
         // 전문이 실려 그 크기로는 잘리고, 바탕화면 위에 반투명 상자가 어중간하게 떠 구버전
         // 팝업처럼 보인다(2026-08-28 스크린샷 제보). 복제본만 키운다 — 씬 원본·다른 팝업은 소형 유지.
         const float CardWidth = 560f, CardHeight = 380f, HeadHeight = 40f, BottomHeight = 50f;
+        /// <summary>복제본 루트와 그 안의 제목·본문 텍스트, 네/아니오/✕ 버튼(Build에서 찾는다).</summary>
         Transform _popup; TMP_Text _head, _main; Button _yes, _no, _close;
         /// <summary>"네, 다시 묻지 않기" — ConfirmRequest.CanRemember일 때만 보인다(3차 스펙 §2.2).</summary>
         Button _remember;
+        /// <summary>원본 ok 버튼의 x·폭 — LayoutButtons가 이를 중심으로 2/3버튼을 가운데 정렬한다.</summary>
         float _okBaseX, _okWidth;
+        /// <summary>본문 스크롤 박스(BuildScroll 실패 시 null).</summary>
         ScrollRect _scroll;
+        /// <summary>현재 확인의 콜백·카운트다운 코루틴·열림 상태·요청(Answer가 전부 비운다).</summary>
         Action<bool> _onAnswer; Coroutine _countdown; bool _open; ConfirmRequest _req;
 
+        /// <summary>확인 패널이 떠 있는가(JarvisHost.HasPendingConfirm·알림/종료 펌프가 본다).</summary>
         public bool IsOpen => _open;
 
         /// <summary>Dimmers 아래 CharacterAlert를 복제해 준비한다. 실패(원본 없음)하면 false — 호출자는 확인을 '거부'로 처리.</summary>
@@ -83,6 +96,10 @@ namespace OpenMascotAI.JarvisHost
             return true;
         }
 
+        /// <summary>
+        /// 확인을 띄운다(메인스레드). 패널이 없으면 즉시 false 콜백. 이미 열려 있으면 이전 건을 '아니오'로 닫고 새 건을 보인다.
+        /// onAnswer는 정확히 한 번, Answer/AnswerTimeout 때 불린다.
+        /// </summary>
         public void Show(ConfirmRequest req, Action<bool> onAnswer)
         {
             if (_popup == null) { onAnswer?.Invoke(false); return; }
@@ -239,6 +256,7 @@ namespace OpenMascotAI.JarvisHost
             }
         }
 
+        /// <summary>제목에 남은 초를 "(n)"으로 갱신하다가 0이 되면 AnswerTimeout. 실시간 기준(일시정지·배속 무관).</summary>
         IEnumerator Countdown(string title, int sec)
         {
             float end = Time.unscaledTime + sec;

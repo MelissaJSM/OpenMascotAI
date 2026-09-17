@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// JarvisHost/JarvisHost.Confirm.cs — JarvisHost의 확인·메인스레드 진입 조각.
+// IJarvisHost.RunOnMainAsync/ConfirmAsync 구현, 입력창/음성 "응/아니" 소비(InputHandler → TryAnswerPendingConfirm),
+// 확인 워치독, 숨김 창 복구, 확인 중 마이크 되살리기(Update → PumpConfirmMic).
+// EN: JarvisHost partial: main-thread hop (RunOnMainAsync), confirm request bridging to JarvisConfirmPanel with a
+//     watchdog, text/voice yes-no answers, and mic re-enable while a confirm is pending.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -35,6 +42,10 @@ namespace OpenMascotAI.JarvisHost
         }
 
         // ── IJarvisHost ──────────────────────────────────────────────────────
+        /// <summary>
+        /// fn을 메인스레드에서 실행한 결과 Task. 이미 메인스레드면 동기 실행(교착 방지), 아니면 Update 큐에 넣는다.
+        /// 호스트가 종료 중이면 취소된 Task — 호출자는 OperationCanceledException을 각오해야 한다.
+        /// </summary>
         public Task<T> RunOnMainAsync<T>(Func<T> fn)
         {
             if (_shutdown) return Task.FromCanceled<T>(new CancellationToken(true));
@@ -50,6 +61,10 @@ namespace OpenMascotAI.JarvisHost
             return tcs.Task;
         }
 
+        /// <summary>
+        /// 확인 패널을 띄우고 답을 기다린다(어느 스레드에서 불러도 됨 — 패널 조작은 Post로 메인스레드에). 패널이 없거나 종료 중이면 false.
+        /// 사용자 거부·시간 초과는 false(초과는 req.TimedOut), ct 취소(새 채팅)는 OperationCanceledException.
+        /// </summary>
         public Task<bool> ConfirmAsync(ConfirmRequest req, CancellationToken ct)
         {
             if (_shutdown) return Task.FromResult(false);

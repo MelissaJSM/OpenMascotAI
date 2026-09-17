@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/JarvisRecentCalls.cs
+// 세션 최근 실행 기록 — JarvisDispatcher.ExecuteAsync가 성공한 직접 호출을 Record하고,
+// 루틴 도구(Tools/RoutineTools, `routine save last_n`)가 Last(n)으로 꺼내 단계로 만든다. JarvisHost.RecentCalls가 소유.
+// EN: In-memory ring of recent successful tool calls (tool + deep-copied args). Filled by JarvisDispatcher,
+//     consumed by the routine tool to turn "what I just did" into saved routine steps. Owned by JarvisHost.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 
@@ -6,8 +13,11 @@ namespace OpenMascotAI.Jarvis
     /// <summary>성공한 도구 호출 1건 — 루틴으로 저장할 때 그대로 단계가 된다.</summary>
     public sealed class RecentCall
     {
+        /// <summary>실행 시각(로컬).</summary>
         public DateTime At;
+        /// <summary>도구 이름.</summary>
         public string Tool;
+        /// <summary>인자의 깊은 복사본(원본과 공유하지 않는다).</summary>
         public Dictionary<string, object> Args;
     }
 
@@ -22,10 +32,13 @@ namespace OpenMascotAI.Jarvis
         readonly object _gate = new object();
         readonly List<RecentCall> _entries = new List<RecentCall>();
 
+        /// <summary>보관 상한(최소 1)을 정한다.</summary>
         public JarvisRecentCalls(int capacity) { _cap = Math.Max(1, capacity); }
 
+        /// <summary>보관 중인 건수.</summary>
         public int Count { get { lock (_gate) return _entries.Count; } }
 
+        /// <summary>성공한 호출을 맨 앞에 기록한다(인자는 깊은 복사). 어느 스레드에서 불러도 된다.</summary>
         public void Record(string tool, Dictionary<string, object> args)
         {
             if (string.IsNullOrEmpty(tool)) return;
@@ -50,8 +63,10 @@ namespace OpenMascotAI.Jarvis
             }
         }
 
+        /// <summary>전부 비운다.</summary>
         public void Clear() { lock (_gate) _entries.Clear(); }
 
+        /// <summary>JSON 왕복으로 깊은 복사. 직렬화가 실패하면(순환 등) 얕은 복사로 물러선다. null·빈 인자는 새 빈 딕셔너리.</summary>
         public static Dictionary<string, object> DeepCopy(Dictionary<string, object> args)
         {
             if (args == null || args.Count == 0) return new Dictionary<string, object>();

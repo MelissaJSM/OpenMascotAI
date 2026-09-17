@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Notifications/SelfToastFilter.cs
+// 우리가 띄운 트레이 풍선이 윈도우 토스트 리스너로 되돌아오는 되먹임 차단(순수 로직).
+// TrayIconService.SelfToasts가 소유 — ShowBalloon 직후 Remember, NotificationManager의 토스트 폴링에서 ShouldSuppress.
+// EN: Pure content-based filter that drops our own tray balloons when Windows echoes them back through the toast
+//     listener. Owned by TrayIconService (Remember after ShowBalloon); NotificationManager calls ShouldSuppress per toast.
+// ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using System.Text;
 
@@ -34,11 +41,15 @@ namespace OpenMascotAI.Notifications
         /// <summary>본문만으로 우리 것이라 단정하기에 충분한 길이 — 이보다 짧으면 제목까지 맞아야 한다.</summary>
         const int MinBodyLength = 4;
 
+        /// <summary>아직 되돌아오지 않은 풍선 기록(오래된 순).</summary>
         readonly List<Entry> _pending = new List<Entry>();
+        /// <summary>기억 유지 시간(초).</summary>
         readonly float _window;
 
+        /// <summary>풍선 1건의 대조 키 — 정규화·절단한 제목/본문과 만료 시각.</summary>
         struct Entry { public string Title; public string Body; public float Until; }
 
+        /// <summary>기억 유지 시간을 정한다(0 이하면 기본값).</summary>
         public SelfToastFilter(float windowSeconds = DefaultWindowSeconds)
         {
             _window = windowSeconds > 0f ? windowSeconds : DefaultWindowSeconds;

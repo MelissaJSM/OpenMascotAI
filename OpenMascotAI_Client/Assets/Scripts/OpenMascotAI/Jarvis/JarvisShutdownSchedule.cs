@@ -1,10 +1,20 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/JarvisShutdownSchedule.cs
+// `mascot quit/restart`의 지연 종료 예약(순수 로직). JarvisHost.MascotCommand → ScheduleShutdown이 Schedule을,
+// JarvisHost.Update → PumpShutdown이 ShouldFire/Take를 부른다. 디스패처 확인 문구와 SelfTools 위험 판정도 Parse를 공유.
+// EN: Pure state for deferred app quit/restart requested by the `mascot` tool: schedule now, fire later from
+//     JarvisHost.Update once the farewell has started (or after a hard cap). Parse() is shared for risk/wording.
+// ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.Jarvis
 {
     /// <summary>예약된 앱 종료의 종류.</summary>
     public enum JarvisShutdownKind
     {
+        /// <summary>예약 없음.</summary>
         None = 0,
+        /// <summary>앱 종료(트레이 종료 경로).</summary>
         Quit,
+        /// <summary>새 프로세스 기동 뒤 종료(트레이 재시작 경로).</summary>
         Restart,
     }
 
@@ -28,11 +38,16 @@ namespace OpenMascotAI.Jarvis
 
         /// <summary>도구 결과 문장 — 모델이 이 말을 받아 작별 인사를 만든다.</summary>
         public const string QuitReply = "곧 종료할게요";   // loc-ignore
+        /// <summary>재시작 예약 시 도구 결과 문장.</summary>
         public const string RestartReply = "곧 다시 시작할게요";   // loc-ignore
+        /// <summary>이미 예약된 상태에서 다시 부를 때의 결과 문장(재예약하지 않는다).</summary>
         public const string AlreadyReply = "이미 종료 준비 중이에요";   // loc-ignore
 
+        /// <summary>현재 예약된 종류(None이면 없음).</summary>
         public JarvisShutdownKind Pending { get; private set; }
+        /// <summary>예약이 걸려 있는가.</summary>
         public bool IsPending => Pending != JarvisShutdownKind.None;
+        /// <summary>예약 시각(호출자가 넘긴 now — 호스트는 Time.unscaledTime).</summary>
         float _at;
 
         /// <summary>action 문자열 → 종류(모르는 값은 None). 도구의 위험 그룹 판정과 호스트가 같은 표를 본다.</summary>
@@ -53,6 +68,7 @@ namespace OpenMascotAI.Jarvis
             return true;
         }
 
+        /// <summary>예약 취소 — 호스트 파괴(OnDestroy) 때 뒤늦게 터지지 않게 한다.</summary>
         public void Cancel() { Pending = JarvisShutdownKind.None; }
 
         /// <summary>지금 실행해야 하는가.</summary>
@@ -76,6 +92,7 @@ namespace OpenMascotAI.Jarvis
             return k;
         }
 
+        /// <summary>종류별 도구 결과 문장(None은 null).</summary>
         public static string ReplyFor(JarvisShutdownKind kind)
             => kind == JarvisShutdownKind.Restart ? RestartReply : kind == JarvisShutdownKind.Quit ? QuitReply : null;
     }

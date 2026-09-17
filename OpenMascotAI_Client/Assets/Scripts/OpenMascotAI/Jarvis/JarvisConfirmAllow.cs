@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Jarvis/JarvisConfirmAllow.cs
+// "네, 다시 묻지 않기" 기억 목록 — (도구, 대상) 단위 허용을 DataDir/confirm_allow.json에 영속한다.
+// JarvisHost.Bind가 만들어 JarvisDispatcher(확인 생략·추가)와 설정 자비스 탭(건수·지우기)에 넘긴다.
+// EN: Persisted "don't ask again" allow-list keyed by (tool, target). Created in JarvisHost.Bind,
+//     consulted by JarvisDispatcher before showing a confirm panel, listed/cleared from the settings tab.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -11,9 +18,13 @@ namespace OpenMascotAI.Jarvis
     /// <summary>"다시 묻지 않기"로 기억한 허용 1건 — (도구, 대상) 쌍.</summary>
     public sealed class ConfirmAllowEntry
     {
+        /// <summary>도구 이름(서버 카탈로그 이름).</summary>
         public string Tool;
+        /// <summary>TargetOf가 만든 대상 키(경로·앱 이름·스크립트 해시 등, "*"는 도구 전체).</summary>
         public string Target;
+        /// <summary>기억 당시의 위험 그룹(표시용 — 판정에는 쓰지 않는다).</summary>
         public string Group;
+        /// <summary>기억한 시각(로컬).</summary>
         public DateTime Added;
     }
 
@@ -24,16 +35,21 @@ namespace OpenMascotAI.Jarvis
     /// </summary>
     public sealed class JarvisConfirmAllow
     {
+        /// <summary>기억 상한 — 넘치면 가장 오래된 것부터 버린다.</summary>
         public const int Max = 200;
+        /// <summary>대상 키 "도구 전체" — 대상 인자가 없는 도구(empty_recycle_bin 등)에 쓴다.</summary>
         public const string Any = "*";
 
         readonly string _file;
         readonly object _gate = new object();
         readonly List<ConfirmAllowEntry> _entries = new List<ConfirmAllowEntry>();
 
+        /// <summary>파일 경로를 받아 즉시 읽어 들인다(없거나 깨졌으면 빈 목록). file이 null이면 메모리 전용.</summary>
         public JarvisConfirmAllow(string file) { _file = file; lock (_gate) Load(); }
 
+        /// <summary>기억한 건수(설정 탭 표시).</summary>
         public int Count { get { lock (_gate) return _entries.Count; } }
+        /// <summary>오래된 순 스냅샷(복사본).</summary>
         public IReadOnlyList<ConfirmAllowEntry> All { get { lock (_gate) return _entries.ToArray(); } }
 
         /// <summary>기억할 수 있는 위험 그룹인가 — app_exit(되돌릴 수 없음)·unknown(판정 실패)·없음은 불가.</summary>
@@ -93,8 +109,10 @@ namespace OpenMascotAI.Jarvis
             }
         }
 
+        /// <summary>입력 도구의 창 부분 키 — window 인자가 없으면 "*"(활성 창).</summary>
         static string WindowKey(ToolArgs a) => string.IsNullOrWhiteSpace(a.GetString("window")) ? Any : Norm(a.GetString("window"));
 
+        /// <summary>이 (도구, 인자의 대상)이 기억돼 있는가 — 디스패처가 확인 패널을 띄우기 전에 본다. 대소문자 무시.</summary>
         public bool IsAllowed(string tool, ToolArgs args)
         {
             if (string.IsNullOrEmpty(tool)) return false;
@@ -120,6 +138,7 @@ namespace OpenMascotAI.Jarvis
             return e;
         }
 
+        /// <summary>전부 잊고 파일도 비운다(설정 탭 "지우기").</summary>
         public void Clear() { lock (_gate) { _entries.Clear(); Save(); } }
 
         /// <summary>탭·로그 표시용 — "launch_app(chrome)", "run_powershell(sha1:3f2a…)".</summary>
@@ -131,6 +150,7 @@ namespace OpenMascotAI.Jarvis
             return e.Tool + "(" + t + ")";
         }
 
+        /// <summary>null 방어 + 앞뒤 공백 제거(대상 키의 기본 정규화).</summary>
         static string Norm(string s) => (s ?? "").Trim();
 
         /// <summary>연속 공백을 한 칸으로, 앞뒤 공백 제거 — 들여쓰기·줄 끝 공백 차이로 다시 묻지 않게.</summary>
@@ -147,6 +167,7 @@ namespace OpenMascotAI.Jarvis
             return sb.ToString();
         }
 
+        /// <summary>스크립트·명령의 식별 해시 — NormalizeScript 뒤 SHA-1 앞 8바이트(16 hex). 보안용이 아니라 "같은 내용인가" 대조용.</summary>
         public static string Hash(string script)
         {
             var bytes = Encoding.UTF8.GetBytes(NormalizeScript(script));
@@ -160,6 +181,7 @@ namespace OpenMascotAI.Jarvis
         }
 
         // ── 영속 ────────────────────────────────────────────────────────────
+        /// <summary>파일에서 읽는다(락을 잡은 채로만 부른다). 항목 하나가 이상하면 그 항목만 건너뛰고, 파일 전체가 깨졌으면 빈 목록으로 시작한다.</summary>
         void Load()
         {
             _entries.Clear();

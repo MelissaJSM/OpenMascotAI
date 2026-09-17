@@ -1,3 +1,10 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Notifications/PopupPresenceTracker.cs
+// 창 핸들 집합의 "새로 나타남" 감지(순수 로직). Windows/Watchers/KakaoPopupWatcher가 스캔 스레드마다 새 인스턴스를 만들어
+// 매 스캔 Update를 부르고, 반환된 새 창만 알림으로 다룬다.
+// EN: Pure diff of window-handle sets across scans — reports only handles that were absent last time, treating the
+//     first scan as a silent baseline. One instance per KakaoPopupWatcher scan loop.
+// ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 
@@ -10,7 +17,9 @@ namespace OpenMascotAI.Notifications
     /// </summary>
     public class PopupPresenceTracker
     {
+        /// <summary>직전 스캔에서 본 창 핸들.</summary>
         private readonly HashSet<IntPtr> _present = new HashSet<IntPtr>();
+        /// <summary>첫 스캔(기준선)을 지났는가 — false인 동안은 아무것도 보고하지 않는다.</summary>
         private bool _baselined;
 
         /// <summary>
