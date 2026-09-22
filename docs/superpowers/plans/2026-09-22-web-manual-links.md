@@ -260,9 +260,9 @@ import 묶음의 `import * as dirty from "./dirty.js";` 아래에:
 ```js
 import * as docs from "./docs.js";
 ```
-`boot()` 끝, `updateApplyButton();` 다음 `connect();` 앞에:
+`boot()` 맨 앞, `await loadI18n();` 바로 다음(설정 조회보다 먼저 — 조회가 실패해도 링크는 산다):
 ```js
-  docs.install();              // 탭별 설명서 링크 — 탭 DOM·언어가 준비된 뒤 한 번
+  docs.install();              // 탭별 설명서 링크 — 언어만 있으면 되므로 설정 조회보다 먼저(조회 실패에도 링크는 산다)
 ```
 
 - [ ] **Step 5: 테스트 전체 실행**

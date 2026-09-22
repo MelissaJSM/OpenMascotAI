@@ -230,6 +230,7 @@ document.getElementById("exit-btn").addEventListener("click", async () => {
  */
 async function boot() {
   await loadI18n();            // 탭 DOM이 그려지기 전에 표를 올린다(스펙 §5-3)
+  docs.install();              // 탭별 설명서 링크 — 언어만 있으면 되므로 설정 조회보다 먼저(조회 실패에도 링크는 산다)
   const state = await api.get("/api/state");
   const config = (await api.get("/api/config")).config;
   for (const mod of Object.values(tabs)) {
@@ -249,7 +250,6 @@ async function boot() {
   llm.setConfigCollector(collectAll);
   dirty.rebase();
   updateApplyButton();
-  docs.install();              // 탭별 설명서 링크 — 탭 DOM·언어가 준비된 뒤 한 번
   connect();
 }
 boot();

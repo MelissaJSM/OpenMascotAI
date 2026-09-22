@@ -42,7 +42,7 @@ function applyTab(tab) {
   if (!a) return;
   const url = pageUrl(tab, language());
   a.classList.toggle("hidden", !url);
-  if (url) a.href = url;
+  a.href = url || siteUrl(language());   // 숨긴 상태에서도 href를 정합하게(이전 탭 주소 잔류 방지)
 }
 
 /** 지금 활성인 사이드바 탭 이름(부팅 직후는 index.html의 .active 버튼). */

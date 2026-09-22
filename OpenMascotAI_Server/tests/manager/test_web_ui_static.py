@@ -638,7 +638,7 @@ def _docs_pages():
     src = _read("docs.js")
     m = re.search(r"export const PAGES = \{([\s\S]*?)\n\};", src)
     assert m, "docs.js에 PAGES 상수가 없다"
-    pages = dict(re.findall(r'\b([a-z]+):\s*"([a-z/-]+)"', m.group(1)))
+    pages = dict(re.findall(r'\b([a-z0-9_]+):\s*"([a-z0-9/_-]+)"', m.group(1)))
     assert pages, "PAGES에서 항목을 읽지 못했다"
     return pages
 
@@ -646,7 +646,7 @@ def _docs_pages():
 def test_docs_pages_cover_every_sidebar_tab_except_about():
     """사이드바 data-tab 집합 − {about} == PAGES 키 집합 — 탭이 늘면 매핑을 강제한다."""
     html = open(os.path.join(WEB, "..", "index.html"), encoding="utf-8").read()
-    tabs = set(re.findall(r'class="nav-btn[^"]*" data-tab="([a-z]+)"', html))
+    tabs = set(re.findall(r'class="nav-btn[^"]*" data-tab="([a-z0-9_]+)"', html))
     assert "about" in tabs
     assert set(_docs_pages()) == tabs - {"about"}
 
@@ -666,10 +666,11 @@ def test_docs_link_wiring():
                    "export function siteUrl", "export function pageUrl", "export function install",
                    '"oma:tab-shown"', '"docs-link"', '"about-manual-link"'):
         assert needle in src, f"{needle} 누락"
-    assert "t(" not in re.sub(r"//[^\n]*", "", src), "docs.js는 문구를 만들지 않는다(t() 금지)"
+    stripped = re.sub(r"/\*.*?\*/", "", re.sub(r"//[^\n]*", "", src), flags=re.S)
+    assert not re.search(r"\bt\(", stripped), "docs.js는 문구를 만들지 않는다(t() 금지)"
     html = open(os.path.join(WEB, "..", "index.html"), encoding="utf-8").read()
-    for needle in ('id="docs-link"', 'id="about-manual-link"', 'target="_blank" rel="noopener"'):
-        assert needle in html, f"{needle} 누락"
+    assert re.search(r'<a id="docs-link"[^>]*target="_blank"[^>]*rel="noopener"', html, flags=re.S), "#docs-link 앵커 속성 누락"
+    assert 'id="about-manual-link"' in html, 'id="about-manual-link" 누락'
     main = _read("main.js")
     assert 'from "./docs.js"' in main and "docs.install()" in main
     with open(CLIENT_GUIDE_SOURCE, encoding="utf-8") as f:

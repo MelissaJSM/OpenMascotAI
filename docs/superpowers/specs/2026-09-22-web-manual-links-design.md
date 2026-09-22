@@ -37,7 +37,7 @@
 `docs.js` 내보내기:
 - `siteUrl(lang)` — 사이트 + (`en`이면 `/en`).
 - `pageUrl(tab, lang)` — 매핑이 있으면 `siteUrl(lang) + "/" + page`, 없으면 `null`.
-- `install()` — `#docs-link`의 href/표시를 현재 활성 탭으로 맞추고, `oma:tab-shown` 이벤트를 구독해 갱신한다. About 탭의 `#about-manual-link` href도 `siteUrl(language())`로 채운다.
+- `install()` — `#docs-link`의 href/표시를 현재 활성 탭으로 맞추고, `oma:tab-shown` 이벤트를 구독해 갱신한다. About 탭의 `#about-manual-link` href도 `siteUrl(language())`로 채운다. main.js는 부팅에서 i18n 표를 올린 직후에 부른다(설정 조회보다 먼저 — 조회가 실패해도 링크는 산다).
 - `PAGES` — 테스트가 읽는 매핑 상수(모듈 최상위, `t()` 호출 없음).
 
 ## 4. 링크 위치와 모양
