@@ -42,7 +42,7 @@
 
 ## 4. 링크 위치와 모양
 
-- **사이드바**, 탭 버튼들과 언어 토글 사이(`.nav-spacer` 바로 위)에 `<a id="docs-link" class="docs-link" target="_blank" rel="noopener">이 탭 설명서 ↗</a>` 하나.
+- **사이드바 하단 전역 컨트롤 묶음의 맨 위**(`.nav-spacer` 아래, 언어 토글 바로 위)에 `<a id="docs-link" class="docs-link" target="_blank" rel="noopener">이 탭 설명서 ↗</a>` 하나. 처음 구현은 About 버튼 바로 아래(탭 목록 끝)였으나 탭 항목처럼 보여 사용자 요청(2026-09-22)으로 언어 토글 위로 옮겼다.
 - 처음 설계는 콘텐츠 우상단 고정이었으나, 각 탭 섹션이 `height:100vh; overflow-y:auto`로 스스로 스크롤하고 첫 카드 머리에 오른쪽 정렬 버튼이 있는 탭이 있어 겹친다. 사이드바는 항상 보이고 언어 토글·설정 적용과 같은 "전역 컨트롤" 자리라 여기에 둔다.
 - 스타일은 `.lang-toggle`과 같은 톤(작은 글씨, `--muted`, hover 시 `--text`)의 링크. 새 폰트·아이콘 파일 없음(화살표는 문자 `↗`).
 - 매핑이 없는 탭(About)에서는 `hidden` 클래스로 숨긴다.

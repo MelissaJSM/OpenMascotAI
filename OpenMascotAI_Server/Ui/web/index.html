@@ -37,10 +37,11 @@
     <button class="nav-btn" data-tab="sql">DB</button>
     <button class="nav-btn" data-tab="update">업데이트</button>
     <button class="nav-btn" data-tab="about">About Me</button>
-    <!-- 탭별 설명서 링크 — href는 js/docs.js가 활성 탭·언어에 맞춰 채운다(About 탭에서는 숨김) -->
+    <div class="nav-spacer"></div>
+    <!-- 탭별 설명서 링크 — href는 js/docs.js가 활성 탭·언어에 맞춰 채운다(About 탭에서는 숨김).
+         하단 전역 컨트롤 묶음의 맨 위(언어 토글 바로 위)에 둔다 — 탭 목록과 섞이지 않게(사용자 결정 2026-09-22). -->
     <a id="docs-link" class="docs-link hidden" href="https://melissa-industry.gitbook.io/openmascotai"
        target="_blank" rel="noopener" title="현재 탭의 설명서를 새 창에서 엽니다">이 탭 설명서 ↗</a>
-    <div class="nav-spacer"></div>
     <button id="lang-btn" class="lang-toggle" title="Language / 언어"><span data-lang="ko">한국어</span> / <span data-lang="en">English</span></button>
     <button id="apply-btn" class="accent">설정 적용</button>
     <button id="exit-btn" class="danger">프로그램 종료</button>
