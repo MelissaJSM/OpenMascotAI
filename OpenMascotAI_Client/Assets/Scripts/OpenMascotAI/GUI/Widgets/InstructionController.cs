@@ -69,11 +69,12 @@ namespace OpenMascotAI.GUI.Widgets
         #region External Links (외부 링크)
 
         /// <summary>
-        /// 온라인 설명서(GitBook)를 기본 브라우저로 엽니다.
+        /// 온라인 설명서(GitBook)를 기본 브라우저로 엽니다. 주소는 GuideSource가 한 곳에서 들고 있고,
+        /// 현재 UI 언어(Loc.Language)에 맞는 판(ko/en)을 연다 — 옛 projectlucia_client 주소 잔재를 정리(2026-09-22).
         /// </summary>
         public void OnInstructionWebSite()
         {
-            Application.OpenURL("https://melissa-industry.gitbook.io/projectlucia_client");
+            Application.OpenURL(OpenMascotAI.Layout.GuideSource.SiteUrlFor(OpenMascotAI.Localization.Loc.Language));
         }
 
         #endregion
