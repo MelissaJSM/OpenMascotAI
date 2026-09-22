@@ -11,6 +11,7 @@
 import { api } from "./api.js";
 import { connect, on } from "./ws.js";
 import * as dirty from "./dirty.js";
+import * as docs from "./docs.js";
 import * as monitoring from "./tabs/monitoring.js";
 import * as llm from "./tabs/llm.js";
 import * as ttsfilter from "./tabs/ttsfilter.js";
@@ -248,6 +249,7 @@ async function boot() {
   llm.setConfigCollector(collectAll);
   dirty.rebase();
   updateApplyButton();
+  docs.install();              // 탭별 설명서 링크 — 탭 DOM·언어가 준비된 뒤 한 번
   connect();
 }
 boot();

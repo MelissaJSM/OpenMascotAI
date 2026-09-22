@@ -84,6 +84,19 @@ a { color: var(--accent); }
 
 .nav-spacer { flex: 1 1 auto; min-height: 12px; }
 
+/* 탭별 설명서 링크(사이드바) — 언어 토글과 같은 톤의 작은 링크. hidden은 About 탭. */
+.docs-link {
+  display: block;
+  margin-bottom: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: none;
+}
+.docs-link:hover { background: var(--panel-hi); color: var(--text); }
+
 .lang-toggle {
   width: 100%;
   margin-bottom: 8px;
