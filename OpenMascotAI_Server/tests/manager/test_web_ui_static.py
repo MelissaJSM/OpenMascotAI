@@ -140,7 +140,7 @@ def test_character_tab_has_no_legacy_variable_hint():
 
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
-    for rel in ("api.js", "dirty.js", "main.js", "tabs/character.js", "tabs/library.js", "tabs/llm.js",
+    for rel in ("api.js", "dirty.js", "docs.js", "main.js", "tabs/character.js", "tabs/library.js", "tabs/llm.js",
                 "tabs/llm/api_view.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
                 "tabs/memory.js", "tabs/monitoring.js",
                 "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
@@ -625,3 +625,54 @@ def test_lang_toggle_is_fixed_bilingual_label():
 def test_api_error_carries_detail_i18n():
     """검증 오류 응답의 detail_i18n을 에러 객체에 싣는다 — tErr가 조각별로 번역(계획 Task 12 ui_msgs)."""
     assert "err.detailI18n" in _read("api.js")
+
+
+# ── 탭별 설명서 링크 (스펙 2026-09-22 web-manual-links) ──────────────────────
+MANUAL = os.path.join(os.path.dirname(__file__), "..", "..", "..", "docs", "manual")
+CLIENT_GUIDE_SOURCE = os.path.join(os.path.dirname(__file__), "..", "..", "..", "OpenMascotAI_Client",
+                                   "Assets", "Scripts", "OpenMascotAI", "Layout", "GuideSource.cs")
+
+
+def _docs_pages():
+    """docs.js의 PAGES 상수 → {data-tab: 'server/…'}."""
+    src = _read("docs.js")
+    m = re.search(r"export const PAGES = \{([\s\S]*?)\n\};", src)
+    assert m, "docs.js에 PAGES 상수가 없다"
+    pages = dict(re.findall(r'\b([a-z]+):\s*"([a-z/-]+)"', m.group(1)))
+    assert pages, "PAGES에서 항목을 읽지 못했다"
+    return pages
+
+
+def test_docs_pages_cover_every_sidebar_tab_except_about():
+    """사이드바 data-tab 집합 − {about} == PAGES 키 집합 — 탭이 늘면 매핑을 강제한다."""
+    html = open(os.path.join(WEB, "..", "index.html"), encoding="utf-8").read()
+    tabs = set(re.findall(r'class="nav-btn[^"]*" data-tab="([a-z]+)"', html))
+    assert "about" in tabs
+    assert set(_docs_pages()) == tabs - {"about"}
+
+
+def test_docs_pages_point_to_existing_manual_files():
+    """매핑 값은 docs/manual/{ko,en}/<page>.md 로 실제 존재해야 한다(깃북 경로 = 파일 경로)."""
+    for tab, page in _docs_pages().items():
+        for lang in ("ko", "en"):
+            path = os.path.join(MANUAL, lang, *page.split("/")) + ".md"
+            assert os.path.isfile(path), f"{tab}: {lang}/{page}.md 없음"
+
+
+def test_docs_link_wiring():
+    """index.html 링크 요소·main.js 배선·사이트 주소가 클라이언트 GuideSource와 같은지."""
+    src = _read("docs.js")
+    for needle in ('const SITE = "https://melissa-industry.gitbook.io/openmascotai"',
+                   "export function siteUrl", "export function pageUrl", "export function install",
+                   '"oma:tab-shown"', '"docs-link"', '"about-manual-link"'):
+        assert needle in src, f"{needle} 누락"
+    assert "t(" not in re.sub(r"//[^\n]*", "", src), "docs.js는 문구를 만들지 않는다(t() 금지)"
+    html = open(os.path.join(WEB, "..", "index.html"), encoding="utf-8").read()
+    for needle in ('id="docs-link"', 'id="about-manual-link"', 'target="_blank" rel="noopener"'):
+        assert needle in html, f"{needle} 누락"
+    main = _read("main.js")
+    assert 'from "./docs.js"' in main and "docs.install()" in main
+    with open(CLIENT_GUIDE_SOURCE, encoding="utf-8") as f:
+        cs = f.read()
+    m = re.search(r'SiteBase = "([^"]+)"', cs)
+    assert m and m.group(1) == "https://melissa-industry.gitbook.io/openmascotai"
