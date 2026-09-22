@@ -52818,7 +52818,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5716965230591245662, guid: ab2c28a67a957e5408cd367ceeeb6e28, type: 3}
       propertyPath: m_text
-      value: "\uC54C\uB78C \uAC10\uC9C0 \uC124\uC815"
+      value: "\uC54C\uB9BC \uAC10\uC9C0 \uC124\uC815"
       objectReference: {fileID: 0}
     - target: {fileID: 5716965230591245662, guid: ab2c28a67a957e5408cd367ceeeb6e28, type: 3}
       propertyPath: m_fontColor.b
@@ -109485,7 +109485,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uC54C\uB78C \uAC10\uC9C0 \uC124\uC815"
+  m_text: "\uC54C\uB9BC \uAC10\uC9C0 \uC124\uC815"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 5fc019e1d52e9c9409a8a597228a08ec, type: 2}
   m_sharedMaterial: {fileID: 3685197862125888278, guid: 5fc019e1d52e9c9409a8a597228a08ec, type: 2}

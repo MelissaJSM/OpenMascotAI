@@ -9,6 +9,6 @@ namespace OpenMascotAI.Settings
     public static class AppInfo
     {
         /// <summary>트레이 툴팁·풍선 알림 제목에 쓰는 이름.</summary>
-        public const string DisplayName = "Lucia";
+        public const string DisplayName = "OpenMascotAI";
     }
 }
