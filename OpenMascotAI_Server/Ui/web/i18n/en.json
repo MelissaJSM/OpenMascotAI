@@ -2731,6 +2731,11 @@
       "ctx": ""
     },
     {
+      "ko": "이 탭 설명서 ↗",
+      "en": "Open manual for this tab ↗",
+      "ctx": ""
+    },
+    {
       "ko": "이 테이블의 행은 삭제할 수 없습니다 — {0}",
       "en": "Rows in this table can't be deleted - {0}",
       "ctx": ""
@@ -3548,6 +3553,11 @@
     {
       "ko": "현재 버전",
       "en": "Current version",
+      "ctx": ""
+    },
+    {
+      "ko": "현재 탭의 설명서를 새 창에서 엽니다",
+      "en": "Opens the manual page for the current tab in a new window",
       "ctx": ""
     },
     {
