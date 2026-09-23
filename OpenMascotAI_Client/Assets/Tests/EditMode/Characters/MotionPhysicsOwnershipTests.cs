@@ -188,6 +188,38 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void Motion4_EndHold_ThenPlayMotion6DuringDecay_NoFrameJump()
+        {
+            // Held 감쇠 × 새 클립 페이드인 여집합 곱이 동시에 걸리는 실제 경로: 프릴 −15(motion4 끝값) → motion6 커브로 블렌드(리뷰 2026-09-24 2차 I-3).
+            var a = _c.Motions["motion4.motion3.json"]; var b = _c.Motions["motion6.motion3.json"];
+            var keyed = KeyedRange(b, "Param13");
+            float tol = (keyed.max - keyed.min) * 0.05f;
+            float now = 100f;
+            _c.Driver.Player.Play(a, MotionPriority.Force, false, 1f, now);
+            for (int f = 0; f < Mathf.CeilToInt(a.Length / Dt) + 24; f++) { now += Dt; FrameAt(now, Dt); }
+            // 전이 구간(페이드인 1s + 0.2s)만 잰다 — motion6 프릴 커브는 1.37→1.65s에 30→−24로 자체 기울기가 프레임당 4.7이라 그 뒤는 커브 속도지 전이 튐이 아니다.
+            float d = MaxFrameDelta(ref now, 72, f => { if (f == 0) _c.Driver.Player.Play(b, MotionPriority.Force, false, 1f, now); });
+            TestContext.WriteLine($"motion4→motion6 during decay max|Δ|={d:F3} tol={tol:F2}");
+            Assert.LessOrEqual(d, tol);
+        }
+
+        [Test]
+        public void Motion7_LoneStart_NoFrameJump()
+        {
+            // 빈 큐에서의 첫 재생: motion7 프릴흔들림 0프레임 = 23 — 물리(≈0)에서 한 프레임에 뛰지 않고 FadeInTime 동안 램프(리뷰 2026-09-24 2차 C-1).
+            var clip = _c.Motions["motion7.motion3.json"];
+            var keyed = KeyedRange(clip, "Param13");
+            float tol = (keyed.max - keyed.min) * 0.05f;
+            Assert.Greater(clip.Curves[clip.IndexOfParameter("Param13")].Evaluate(0f), 20f, "전제: 0프레임 값이 크다");
+            float now = 100f;
+            for (int f = 0; f < 30; f++) { now += Dt; FrameAt(now, Dt); }   // 빈 큐 — 물리가 화면값
+            float d = MaxFrameDelta(ref now, 90, f => { if (f == 0) _c.Driver.Player.Play(clip, MotionPriority.Force, false, 1f, now); });
+            TestContext.WriteLine($"lone start max|Δ|={d:F3} tol={tol:F2} Param13={P("Param13").Value:F2}");
+            Assert.LessOrEqual(d, tol);
+            Assert.AreEqual(0f, RigWeight("Param13"), 1e-3f, "램프가 끝나면 모션 소유");
+        }
+
+        [Test]
         public void Motion6_KeyedOutputsWeightZeroWhilePlaying_UnkeyedStay100_RestoredAfterEnd()
         {
             var clip = _c.Motions["motion6.motion3.json"];
@@ -253,7 +285,7 @@ namespace OpenMascotAI.Characters.Tests
             var clip = _c.Motions["motion6.motion3.json"];
             float now = 100f;
             _c.Driver.Player.Play(clip, MotionPriority.Force, false, 1f, now);
-            for (int f = 0; f < 30; f++) { now += Dt; FrameAt(now, Dt); }
+            for (int f = 0; f < 90; f++) { now += Dt; FrameAt(now, Dt); }   // 첫 재생 램프(1s) 뒤
             Assert.AreEqual(0f, RigWeight("Param16"), 1e-3f);
             _c.Driver.Unbind();
             Assert.AreEqual(100f, RigWeight("Param16"), 1e-3f, "언바인드가 원래 Weight를 되돌려야 한다");

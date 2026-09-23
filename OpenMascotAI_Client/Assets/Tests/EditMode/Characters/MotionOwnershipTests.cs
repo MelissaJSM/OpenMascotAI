@@ -135,9 +135,45 @@ namespace OpenMascotAI.Characters.Tests
             var p = new MotionPlayer(); var t = new FakeTarget();
             p.Play(Clip("a", 4f), MotionPriority.Force, false, 1f, 0f);
             Assert.AreEqual(0, Owners(p).Count, "Update 전엔 아직 아무것도 쓰지 않았다");
-            p.Update(1f, t);
+            p.Update(1.5f, t);
             Assert.AreEqual(1, Owners(p).Count);
             Assert.AreEqual(1f, OwnerWeight(p, "a"), 1e-5f);
+        }
+
+        [Test]
+        public void Ownership_LoneStart_RampsOverFadeIn_ValueStillRaw()
+        {
+            // 빈 큐에서의 첫 재생(설정창 닫은 뒤 첫 대기·앱 기동 첫 모션): 값은 SDK대로 원값, 소유는 FadeInTime 동안 램프(리뷰 2026-09-24 2차 C-1).
+            var p = new MotionPlayer(); var t = new FakeTarget();
+            p.Play(Clip("a", 4f), MotionPriority.Force, false, 1f, 0f);
+            p.Update(0.5f, t);
+            Assert.AreEqual(0.5f, OwnerWeight(p, "a"), 1e-4f, "EasingSine(0.5)");
+            Assert.AreEqual(0.125f, t.Params["P"], 1e-4f, "값 기록은 원값(선형 0.5/4)");
+            p.Update(1.5f, t);
+            Assert.AreEqual(1f, OwnerWeight(p, "a"), 1e-5f);
+            // FadeInTime 0이면 즉시 1
+            var q = new MotionPlayer();
+            q.Play(Clip("z", 4f, fadeIn: 0f), MotionPriority.Force, false, 1f, 0f);
+            q.Update(0.01f, t);
+            Assert.AreEqual(1f, OwnerWeight(q, "z"), 1e-5f);
+        }
+
+        [Test]
+        public void Ownership_FadeOutAll_LatestZeroFadeOut_HeldStillDecaysOverItsOwnFadeOut()
+        {
+            // 값 복귀는 최신 클립 FadeOutTime(0)으로 즉시 끝나지만, 소유 감쇠는 큐 클립들의 FadeOutTime 최대값(1s)으로 이어진다(리뷰 2026-09-24 2차 I-2).
+            var p = new MotionPlayer(); var t = new FakeTarget();
+            p.Play(Clip("a", 2f, fadeOut: 1f), MotionPriority.Force, false, 1f, 0f);
+            p.Update(2.4f, t);
+            p.Play(Clip("b", 4f, fadeOut: 0f), MotionPriority.Force, false, 1f, 2.4f);
+            p.Update(2.5f, t);
+            Assert.AreEqual(0.5f, OwnerWeight(p, "a"), 1e-4f, "전제: a 감쇠 0.5");
+            p.FadeOutAll(2.5f);
+            p.Update(2.6f, t);   // 값 복귀 즉시 완료
+            Assert.AreEqual(0, p.Queue.Count);
+            Assert.AreEqual(0.5f * (1f - 0.0245f), OwnerWeight(p, "a"), 1e-3f, "0.5 × (1 − EasingSine(0.1))");
+            p.Update(3.6f, t);
+            Assert.AreEqual(0, Owners(p).Count);
         }
 
         [Test]
@@ -306,7 +342,7 @@ namespace OpenMascotAI.Characters.Tests
             p.Play(Clip("b", 4f, fadeIn: 0.2f), MotionPriority.Force, false, 1f, 2.4f);
             p.Update(2.7f, t);   // b 비페이드(0.3 > 0.2) — a는 감쇠 0.7s 지점
             Assert.AreEqual(2, p.Queue.Count, "감쇠 중인 Held 항목은 남는다");
-            Assert.AreEqual(1f - Live2D.Cubism.Framework.MotionFade.CubismFadeMath.GetEasingSine(0.7f), OwnerWeight(p, "a"), 1e-4f);
+            Assert.AreEqual(0.2061f, OwnerWeight(p, "a"), 1e-3f, "1 − EasingSine(0.7)");
             Assert.AreEqual(0.075f, t.Params["P"], 1e-4f, "값 기록은 최신(b)의 원값(선형 0.3/4) — Held 항목은 값을 쓰지 않는다");
             p.Update(3.1f, t);   // 감쇠 완료 → 제거
             Assert.AreEqual(1, p.Queue.Count);
