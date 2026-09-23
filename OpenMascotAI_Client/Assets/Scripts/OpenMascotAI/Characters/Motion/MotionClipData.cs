@@ -43,7 +43,8 @@ namespace OpenMascotAI.Characters.Motion
         /// <summary>"키했다"고 볼 상수 차이 하한 — 이보다 작은 기본값 차이는 내보내기 부동소수 잡음으로 본다.</summary>
         public const float KeyedEpsilon = 1e-3f;
 
-        bool[] _animated;                      // 커브별 "움직이는가" — IsKeyed 지연 캐시(Curves 길이가 바뀌면 다시 만든다)
+        // 아래 캐시는 "커브 배열은 만들어진 뒤 바뀌지 않는다"를 전제한다(FromMotion3Json·테스트 픽스처 모두 초기화 뒤 불변) — 배열을 갈아 끼우면 새 인스턴스를 만들 것.
+        bool[] _animated;                      // 커브별 "움직이는가" — IsKeyed 지연 캐시
         float[] _constant;                     // 상수 커브의 값(_animated=false일 때만 의미)
         Dictionary<string, int> _paramIndex;   // Parameter 커브 id → 인덱스(중복 id는 첫 것)
 
@@ -51,7 +52,7 @@ namespace OpenMascotAI.Characters.Motion
         public int IndexOfParameter(string id)
         {
             if (string.IsNullOrEmpty(id)) return -1;
-            if (_paramIndex == null || _paramIndex.Count > CurveCount)
+            if (_paramIndex == null)
             {
                 _paramIndex = new Dictionary<string, int>(CurveCount, System.StringComparer.Ordinal);
                 for (int i = 0; i < CurveCount; i++)
@@ -82,8 +83,9 @@ namespace OpenMascotAI.Characters.Motion
                 _animated[i] = IsAnimated(Curves != null && i < Curves.Length ? Curves[i] : null, out _constant[i]);
         }
 
-        /// <summary>커브가 상수가 아닌가. 키가 없으면 상수 0. 어떤 키 값이 첫 키와 다르거나 어떤 키의 접선이 0이 아니면 움직인다
-        /// (같은 끝값 사이가 베지어로 불룩한 세그먼트는 접선으로만 드러난다). constant = 상수일 때의 값(움직이면 첫 키 값).</summary>
+        /// <summary>커브가 상수가 아닌가. 키가 없으면 상수 0. 어떤 키 값이 첫 키와 다르거나 어떤 키의 유한한 접선이 0이 아니면 움직인다
+        /// (같은 끝값 사이가 베지어로 불룩한 세그먼트는 접선으로만 드러난다). 스텝 세그먼트는 SDK 변환이 접선을 ±∞로 두므로 값 비교에만 맡긴다.
+        /// constant = 상수일 때의 값(움직이면 첫 키 값).</summary>
         public static bool IsAnimated(AnimationCurve curve, out float constant)
         {
             constant = 0f;
@@ -94,10 +96,13 @@ namespace OpenMascotAI.Characters.Motion
             {
                 var key = curve[k];
                 if (Mathf.Abs(key.value - constant) > KeyedEpsilon) return true;
-                if (Mathf.Abs(key.inTangent) > KeyedEpsilon || Mathf.Abs(key.outTangent) > KeyedEpsilon) return true;
+                if (IsFiniteNonZero(key.inTangent) || IsFiniteNonZero(key.outTangent)) return true;
             }
             return false;
         }
+
+        /// <summary>유한하고 0이 아닌 접선인가(스텝 세그먼트의 ±∞ 접선은 값 변화가 아니다).</summary>
+        static bool IsFiniteNonZero(float tangent) => !float.IsInfinity(tangent) && !float.IsNaN(tangent) && Mathf.Abs(tangent) > KeyedEpsilon;
 
         /// <summary>motion3.json 본문을 파싱한다. 손상된 JSON·길이 0·세그먼트 변환 실패는 예외 대신 null — 호출자는 그 클립을 건너뛴다.</summary>
         public static MotionClipData FromMotion3Json(string json, string name)

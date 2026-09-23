@@ -116,12 +116,75 @@ namespace OpenMascotAI.Characters.Tests
             }
             foreach (var id in ids) TestContext.WriteLine($"runtime {id}: [{lo[id]:F2} .. {hi[id]:F2}]");
 
-            // 원작자가 키한 극값의 90% 이상은 화면에 나와야 한다(물리가 덮어쓰면 팔은 ±5 안팎, 머리카락은 ±0.1에 머문다).
+            // 원작자가 키한 극값에 (키한 범위의 10% 이내로) 닿아야 한다 — 물리가 덮어쓰면 팔은 ±5 안팎, 머리카락은 ±0.1에 머문다. 부호와 무관한 판정.
             foreach (var id in ids)
             {
-                Assert.GreaterOrEqual(hi[id], keyed[id].max * 0.9f, id + " 키한 최대값에 못 미침 — 물리가 모션을 덮어씀");
-                Assert.LessOrEqual(lo[id], keyed[id].min * 0.9f, id + " 키한 최소값에 못 미침 — 물리가 모션을 덮어씀");
+                float tol = (keyed[id].max - keyed[id].min) * 0.1f;
+                Assert.GreaterOrEqual(hi[id], keyed[id].max - tol, id + " 키한 최대값에 못 미침 — 물리가 모션을 덮어씀");
+                Assert.LessOrEqual(lo[id], keyed[id].min + tol, id + " 키한 최소값에 못 미침 — 물리가 모션을 덮어씀");
             }
+        }
+
+        // ── 전이 연속성(리뷰 2026-09-24 C-1·I-2): motion4는 프릴흔들림(Param13)이 −15로 끝난다(안식 자세 아님) ──
+
+        /// <summary>프레임을 진행시키며 Param13의 프레임당 최대 변화량을 잰다.</summary>
+        float MaxFrameDelta(ref float now, int frames, System.Action<int> at = null)
+        {
+            float prev = P("Param13").Value, worst = 0f;
+            for (int f = 0; f < frames; f++)
+            {
+                at?.Invoke(f);
+                now += Dt; FrameAt(now, Dt);
+                float v = P("Param13").Value;
+                worst = Mathf.Max(worst, Mathf.Abs(v - prev)); prev = v;
+            }
+            return worst;
+        }
+
+        [Test]
+        public void Motion4_EndHold_ThenFadeOutAll_NoFrameJump()
+        {
+            var clip = _c.Motions["motion4.motion3.json"];
+            var keyed = KeyedRange(clip, "Param13");
+            float tol = (keyed.max - keyed.min) * 0.05f;   // 키한 범위의 5%/프레임
+            float now = 100f;
+            _c.Driver.Player.Play(clip, MotionPriority.Force, false, 1f, now);
+            for (int f = 0; f < Mathf.CeilToInt(clip.Length / Dt); f++) { now += Dt; FrameAt(now, Dt); }
+            TestContext.WriteLine($"clip end Param13={P("Param13").Value:F2} (keyed end {clip.Curves[clip.IndexOfParameter("Param13")].Evaluate(clip.Length):F2})");
+            // 종료 뒤 감쇠(1s) + 유지(1s): 물리로 부드럽게 넘어가야 한다
+            float d1 = MaxFrameDelta(ref now, 120);
+            TestContext.WriteLine($"end→+2s max|Δ|={d1:F3} tol={tol:F2} Param13={P("Param13").Value:F2}");
+            Assert.LessOrEqual(d1, tol, "종료 감쇠 중 튐");
+            // 설정창 열기(FadeOutAll) + 복귀 2s: 소유가 되살아나 물리값→끝값으로 뛰면 안 된다
+            _c.Driver.Player.FadeOutAll(now);
+            float d2 = MaxFrameDelta(ref now, 120);
+            TestContext.WriteLine($"FadeOutAll→+2s max|Δ|={d2:F3} Param13={P("Param13").Value:F2}");
+            Assert.LessOrEqual(d2, tol, "정지 순간 튐(리뷰 C-1)");
+            Assert.AreEqual(100f, RigWeight("Param13"), 1e-3f);
+        }
+
+        [Test]
+        public void Motion4_EndHold_ThenPlayDuringDecay_NoFrameJump()
+        {
+            var clip = _c.Motions["motion4.motion3.json"];
+            var keyed = KeyedRange(clip, "Param13");
+            float tol = (keyed.max - keyed.min) * 0.05f;
+            // 새 클립은 머리 각도만(프릴 물리 입력인 몸 각도는 건드리지 않는다) — Param13은 이전 항목의 감쇠만 겪어야 한다
+            var head = new MotionClipData
+            {
+                Name = "head", Length = 3f, Loop = false, FadeInTime = 1f, FadeOutTime = 1f,
+                Ids = new[] { "ParamAngleX" }, Kinds = new[] { MotionCurveKind.Parameter },
+                Curves = new[] { AnimationCurve.EaseInOut(0f, 0f, 3f, 15f) }, FadeIns = new[] { -1f }, FadeOuts = new[] { -1f },
+            };
+            float now = 100f;
+            _c.Driver.Player.Play(clip, MotionPriority.Force, false, 1f, now);
+            for (int f = 0; f < Mathf.CeilToInt(clip.Length / Dt) + 24; f++) { now += Dt; FrameAt(now, Dt); }   // 종료 + 0.4s(감쇠 중)
+            float w0 = RigWeight("Param13");
+            Assert.Greater(w0, 5f); Assert.Less(w0, 95f);
+            float d = MaxFrameDelta(ref now, 180, f => { if (f == 0) _c.Driver.Player.Play(head, MotionPriority.Force, false, 1f, now); });
+            TestContext.WriteLine($"play-during-decay max|Δ|={d:F3} tol={tol:F2} Param13={P("Param13").Value:F2}");
+            Assert.LessOrEqual(d, tol, "감쇠 중 새 재생에서 튐(리뷰 I-2)");
+            Assert.AreEqual(100f, RigWeight("Param13"), 1e-3f, "감쇠가 끝나면 물리 복귀");
         }
 
         [Test]

@@ -1,6 +1,6 @@
 # Live2D 모션이 키한 물리 출력 파라미터의 소유권 — 진단·설계 (2026-09-24)
 
-- 상태: 구현 완료(2026-09-24). 사용자 실측 대기(§6).
+- 상태: 구현 완료 + 리뷰 반영(2026-09-24, §3-2 전이 연속성·§3-3 합성식). 사용자 실측 대기(§6).
 - 대상: Unity 클라이언트 `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Characters`(Motion·Loader)
 - 발단: 사용자 제보 — "루시아 캐릭터의 애니메이션 모션이 이상하게 **덜 동작**한다."
 
@@ -31,6 +31,8 @@
 
 4. 갱신 체인(실측): `CubismMotionDriver@100 > ParameterStore@150 > Pose@200 > Expression@300 > EyeBlink@400 > Mouth@500 > Harmonic@600 > Look@700 > Physics@800 > Render`.
    SDK `CubismPhysicsSubRig.UpdateOutputParameterValue`: `weight = Output.Weight/100; weight ≥ 1 → parameterValue = value` — 완전 덮어쓰기.
+5. 끝값이 안식 자세가 아닌 원작 클립이 있다(리뷰에서 확인): motion1 프릴흔들림 −13.9·프릴y −8.9, motion4 프릴흔들림 −15·프릴y −20·치마x3 −4.
+   앱은 대기·터치 모션을 전부 비루프로 재생하므로 "끝나서 끝값을 유지 중"이 평상시 상태다 — 전이 규칙(§3-2)은 이 상태를 기준으로 연속이어야 한다.
 
 ## 2. 왜 지금까지 안 보였나
 
@@ -58,14 +60,22 @@
 | 비페이드 최신 항목 | 원값 | 1 |
 | 교차 페이드 중 항목 | 현재값 + (커브 − 현재값)×fadeIn×fadeOut | fadeIn×fadeOut |
 | 비루프 종료 뒤 끝값 유지 | 끝값 | FadeOutTime 동안 1 → 0 (물리가 서서히 돌아온다) |
-| `FadeOutAll` 복귀 중 | 현재값 → 끝값 EasingSine | 복귀 진행에 따라 1 → 0 |
+| 종료 감쇠 중 새 재생이 온 이전 항목(`Held`) | 안 씀(fadeOut 0) | **감쇠를 그대로 이어 간다**, 감쇠가 끝날 때까지 큐에 남는다 |
+| `FadeOutAll` 복귀 중 | 현재값 → 끝값 EasingSine | **정지 순간의 소유 강도** × (1 − 복귀 진행) — 이미 0이면 0 |
 | 정지·큐 비움 | — | 없음 |
 
-종료 뒤 감쇠를 두는 이유: 원작 루프 클립의 끝값은 안식 자세라 물리로 넘겨도 튀지 않고, 다음 대기 모션까지(5~10초) 머리카락·치마가 시선 추종에 반응해야 한다.
+**연속성 원칙(리뷰 반영)**: 값 기록 규칙은 SDK와 같아 모션 공간의 값이 연속인데, 소유 강도가 한 프레임에 뛰면 화면값(모션↔물리 블렌드)이 튄다.
+그래서 (a) `FadeOutAll`은 소유를 1로 되살리지 않고 정지 순간 값에서 줄이고(끝나서 물리가 이기던 상태에서 설정창을 열어도 튀지 않는다),
+(b) 종료 감쇠 중 새 재생이 오면 이전 항목의 페이드아웃(즉시 0)이 아니라 감쇠 곡선을 이어 간다.
+종료 뒤 감쇠를 두는 이유: 다음 대기 모션까지(분 단위) 머리카락·치마가 시선 추종에 반응해야 한다. 끝값이 안식 자세가 아닌 클립(§1-5)도 감쇠가
+1초에 걸쳐 물리로 넘겨 주므로 튀지 않는다.
+**알려진 한계**: 큐가 빈 상태에서의 첫 재생은 SDK 규약대로 페이드 없이 원값을 쓰므로(모든 파라미터가 프레임 0으로 뛴다) 키한 물리 출력도 같이 뛴다 —
+기존 동작과 같은 부류라 별도 처리하지 않는다.
 
 ### 3-3. 적용 — `CubismMotionDriver.ApplyPhysicsOwnership`
 
-드라이버(100)가 모션을 쓴 직후, 물리 출력마다 `own = max(소유 강도 × IsKeyed)`를 구해 `Output[j].Weight = 원래 Weight × (1 − own)`.
+드라이버(100)가 모션을 쓴 직후, 물리 출력마다 그 파라미터를 키한 클립들의 소유 강도를 `own = 1 − Π(1 − w_k)`로 합쳐(플레이어의 순차 블렌드에서
+커브가 정한 비율과 같은 식 — 같은 출력을 키한 두 클립의 교차 페이드 중간(0.5·0.5)에 물리가 50%가 아니라 25%만 남는다) `Output[j].Weight = 원래 Weight × (1 − own)`.
 SDK 수식 `parameterValue = parameterValue×(1−w) + value×w`가 곧 "모션 값과 물리 값의 선형 블렌드"가 된다. 물리 시뮬레이션 자체는 계속 돌아
 (입력은 그대로 읽는다) 소유가 풀리는 순간 자연스러운 상태에서 이어받는다.
 
@@ -89,8 +99,12 @@ SDK `CubismPhysicsController.Rig`는 private이다. `CharacterLoader.Wire.WirePh
 
 ## 5. 검증
 
-- `MotionOwnershipTests`(순수): IsKeyed 판정 4경우, 소유 강도 5경우(단일·교차 페이드·종료 감쇠·FadeOutAll·StopAll).
-- `MotionPhysicsOwnershipTests`(실제 Lucia): motion6 재생 중 팔·프릴·머리카락이 키한 범위의 90% 이상 도달 / 재생 중 해당 출력 가중치 0 / 종료+1.2초 뒤 100 복귀 / 물리 출력을 키하지 않은 클립은 내내 100 / Unbind가 원래 가중치 복원.
+- `MotionOwnershipTests`(순수): IsKeyed 판정(상수=기본값·상수≠기본값·변화·접선·스텝 ∞접선·Ignored·JSON), 소유 강도(단일·루프·종료 감쇠·감쇠 0·교차 페이드·
+  FadeOutAll·FadeOutAll 뒤 Play·StopAll) + 전이 연속성(감쇠 완료 뒤 FadeOutAll = 소유 없음 · 감쇠 중 FadeOutAll = 현재값에서 감소 · 교차 페이드 중 FadeOutAll 클립별 스냅샷 ·
+  감쇠 중 Play = 감쇠 이어감 · 짧은 페이드인이어도 감쇠 끝까지 잔류).
+- `MotionPhysicsOwnershipTests`(실제 Lucia + SDK 갱신 체인 + 물리 Evaluate): motion6 재생 중 팔·프릴·머리카락이 키한 극값에 도달 / 재생 중 해당 출력 가중치 0·키 안 한 출력 100 /
+  종료+0.5s 50·+1.5s 100 복귀 / 물리 출력을 키하지 않은 클립은 내내 원래 가중치(머리카락 물리는 살아 있음) / Unbind 복원 /
+  **motion4(끝값 −15) 종료 → 감쇠 → FadeOutAll, 종료 감쇠 중 새 재생: 프레임당 |Δ| ≤ 키한 범위의 5%**.
 - EditMode 전체·배치 빌드.
 
 ## 6. 사용자 실측(대기)

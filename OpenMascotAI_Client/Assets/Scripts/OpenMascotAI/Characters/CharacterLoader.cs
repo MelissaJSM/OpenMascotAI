@@ -144,8 +144,9 @@ namespace OpenMascotAI.Characters
                 if (json == null) throw new IOException("model3 파싱 실패");
                 model = json.ToModel(CubismBuiltinPickers.MaterialPicker, CubismBuiltinPickers.TexturePicker, true);
                 if (model == null) throw new IOException("ToModel 실패(moc 손상?)");
-                physics3Json = json.Physics3Json;
                 root = model.gameObject;
+                // SDK의 Physics3Json 게터는 참조 파일을 다시 읽는다(작은 동기 IO 1회). 실패해도 모델은 이미 섰으므로 "물리 없음"으로만 떨어뜨린다.
+                try { physics3Json = json.Physics3Json; } catch (Exception) { physics3Json = null; }
             }
             catch (Exception ex) { loaded.Dispose(); done(null, Loc.F("모델 생성 실패: {0}", ex.Message)); yield break; }
             PerfProbe.MarkCharacterLoad("model");

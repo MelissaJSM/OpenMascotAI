@@ -127,7 +127,8 @@ namespace OpenMascotAI.Characters.Motion
             _physicsOutputs = list.Count > 0 ? list : null;
         }
 
-        /// <summary>파라미터 id를 대상으로 하는 (첫) 물리 출력의 현재 Weight(0..100). 물리 미결선·해당 출력 없음이면 -1. 테스트·진단용.</summary>
+        /// <summary>파라미터 id를 대상으로 하는 (첫) 물리 출력의 현재 Weight(0..100). 물리 미결선·해당 출력 없음이면 -1. 테스트·진단용 —
+        /// 같은 파라미터를 서브릭 여럿이 겨누면(루시아 Param/Param2) 첫 것만 돌려주지만 ApplyPhysicsOwnership은 전부 조정한다.</summary>
         public float PhysicsOutputWeight(string paramId)
         {
             if (_physicsOutputs == null || string.IsNullOrEmpty(paramId)) return -1f;
@@ -192,11 +193,11 @@ namespace OpenMascotAI.Characters.Motion
         }
 
         /// <summary>
-        /// 물리 출력마다 "재생 중인 클립이 그 파라미터를 실제로 키했는가 × 클립 소유 강도"의 최댓값(own)을 구해
-        /// Weight = 원래 Weight × (1 − own)으로 쓴다. SDK CubismPhysicsSubRig.UpdateOutputParameterValue의
-        /// <c>value = param×(1−w) + physics×w</c>가 곧 모션 값과 물리 값의 선형 블렌드가 된다 — 페이드인·교차 페이드·종료 감쇠·
-        /// FadeOutAll 복귀에서 값이 튀지 않는다. 물리 시뮬레이션 자체는 계속 돌아 소유가 풀리는 순간 자연스러운 상태에서 이어받는다.
-        /// 키하지 않은 출력(생성 세트·물리 출력을 안 건드린 원작 모션)은 own=0 → 종전대로 물리가 움직인다.
+        /// 물리 출력마다 "그 파라미터를 실제로 키한 클립들의 소유 강도"를 합쳐(own = 1 − Π(1 − w_k): 플레이어의 순차 블렌드에서 커브가 정한 비율과
+        /// 같은 식 — 같은 출력을 키한 두 클립의 교차 페이드 중간에 물리가 끼어들지 않는다) Weight = 원래 Weight × (1 − own)으로 쓴다.
+        /// SDK CubismPhysicsSubRig.UpdateOutputParameterValue의 <c>value = param×(1−w) + physics×w</c>가 곧 모션 값과 물리 값의 선형 블렌드가
+        /// 된다 — 페이드인·교차 페이드·종료 감쇠·FadeOutAll 복귀에서 값이 튀지 않는다. 물리 시뮬레이션 자체는 계속 돌아 소유가 풀리는 순간
+        /// 자연스러운 상태에서 이어받는다. 키하지 않은 출력(생성 세트·물리 출력을 안 건드린 원작 모션)은 own=0 → 종전대로 물리가 움직인다.
         /// </summary>
         void ApplyPhysicsOwnership()
         {
@@ -205,15 +206,14 @@ namespace OpenMascotAI.Characters.Motion
             for (int i = 0; i < _physicsOutputs.Count; i++)
             {
                 var o = _physicsOutputs[i];
-                float own = 0f;
-                for (int k = 0; k < _owners.Count; k++)
+                float free = 1f;   // 아무 클립도 정하지 않은 비율 = Π(1 − w_k)
+                for (int k = 0; k < _owners.Count && free > 0f; k++)
                 {
                     var owner = _owners[k];
-                    if (owner.Weight <= own) continue;   // 더 큰 값만 결과를 바꾼다
                     int ci = owner.Clip.IndexOfParameter(o.Param.Id);
-                    if (ci >= 0 && owner.Clip.IsKeyed(ci, o.Param.DefaultValue)) own = owner.Weight;
+                    if (ci >= 0 && owner.Clip.IsKeyed(ci, o.Param.DefaultValue)) free *= 1f - Mathf.Clamp01(owner.Weight);
                 }
-                o.SubRig.Output[o.Index].Weight = o.OriginalWeight * (1f - Mathf.Clamp01(own));
+                o.SubRig.Output[o.Index].Weight = o.OriginalWeight * free;
             }
         }
 

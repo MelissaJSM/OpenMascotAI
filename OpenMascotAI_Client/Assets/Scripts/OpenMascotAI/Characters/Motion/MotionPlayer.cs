@@ -66,6 +66,9 @@ namespace OpenMascotAI.Characters.Motion
             /// 비페이드 최신 항목 1 · 페이드 중 fadeIn×fadeOut · 비루프 종료 뒤 FadeOutTime 동안 1→0(끝값을 유지하는 동안 물리가 서서히 돌아온다) ·
             /// 값을 쓰지 않는 이전 항목 0. 물리 출력 양보(스펙 2026-09-24 §3-2)가 CollectOwners로 읽는다.</summary>
             public float Ownership;
+            /// <summary>새 Play가 왔을 때 이미 끝나 끝값을 유지 중이던 항목(자연 종료). 페이드아웃이 아니라 종료 감쇠(HoldOwnership)를 그대로 이어 가고,
+            /// 감쇠가 끝날 때까지 큐에 남는다 — 소유 강도가 한 프레임에 0으로 떨어져 물리가 튀지 않게(리뷰 2026-09-24 I-2).</summary>
+            public bool Held;
         }
 
         /// <summary>재생 큐 — 마지막 항목이 "최신"(현재 구동 클립), 앞 항목들은 페이드아웃 중.</summary>
@@ -81,10 +84,11 @@ namespace OpenMascotAI.Characters.Motion
         float _returnStart, _returnDuration;
         /// <summary>복귀 시작값을 대상에서 읽어 뒀는가 — FadeOutAll 시점엔 target이 없어 첫 Update로 미룬다.</summary>
         bool _returnStartCaptured;
-        /// <summary>FadeOutAll 시점에 큐에 있던 클립들(중복 제거) — 복귀 중에도 "그 클립이 쓴 값"이 남아 있으므로 소유 강도(1→0)를 이어 준다.</summary>
-        List<MotionClipData> _returnClips;
-        /// <summary>복귀 중 소유 강도(1 − 복귀 진행). 복귀가 끝나면 0.</summary>
-        float _returnOwnership;
+        /// <summary>FadeOutAll 시점에 큐에 있던 클립들과 <b>그 순간의</b> 소유 강도(같은 클립이 여럿이면 최대) — 복귀 중 소유 강도는 여기서 (1 − 복귀 진행)만큼 줄어든다.
+        /// 이미 끝나 감쇠가 0이던 클립은 0에서 시작해 정지 순간 물리가 튀지 않는다(리뷰 2026-09-24 C-1).</summary>
+        List<MotionOwner> _returnOwners;
+        /// <summary>복귀 진행(0..1, EasingSine). 복귀가 끝나면 1.</summary>
+        float _returnProgress;
 
         /// <summary>현재 큐(읽기 전용) — 테스트·진단용.</summary>
         public IReadOnlyList<Playing> Queue => _queue;
@@ -112,7 +116,8 @@ namespace OpenMascotAI.Characters.Motion
                 // SDK CubismMotionLayer.PlayAnimation: 직전 항목의 종료를 페이드아웃 길이만큼으로 당긴다
                 var prev = _queue[_queue.Count - 1];
                 float newEnd = now + prev.Clip.FadeOutTime;
-                if (prev.EndTime < 0f || newEnd < prev.EndTime) prev.EndTime = newEnd;
+                if (!prev.Loop && prev.EndTime >= 0f && now > prev.EndTime) prev.Held = true;   // 이미 끝나 끝값 유지 중 → 종료 감쇠를 이어 간다(EndTime은 그대로)
+                else if (prev.EndTime < 0f || newEnd < prev.EndTime) prev.EndTime = newEnd;
                 if (prev.Loop && prev.Clip.Length > 0f && prev.Speed > 0f)
                 {
                     // 커브 시각은 elapsed×Speed다 → 실시간 1주기는 Length/Speed. 이 보폭으로 현재 주기까지 당긴다.
@@ -128,7 +133,7 @@ namespace OpenMascotAI.Characters.Motion
             });
             CurrentPriority = p;
             _finished = false;
-            _return = null; _returnClips = null;   // 복귀 도중 새 모션 → 새 클립의 페이드인이 현재값(복귀 중간값)에서 이어받는다
+            _return = null; _returnOwners = null;   // 복귀 도중 새 모션 → 새 클립의 페이드인이 현재값(복귀 중간값)에서 이어받는다
             return true;
         }
 
@@ -142,7 +147,7 @@ namespace OpenMascotAI.Characters.Motion
             _queue.Clear();
             CurrentPriority = 0;
             _finished = false;
-            _return = null; _returnClips = null;
+            _return = null; _returnOwners = null;
         }
 
         /// <summary>
@@ -152,15 +157,19 @@ namespace OpenMascotAI.Characters.Motion
         /// </summary>
         public void FadeOutAll(float now)
         {
-            if (_queue.Count == 0) { _return = null; _returnClips = null; CurrentPriority = 0; _finished = false; return; }
+            if (_queue.Count == 0) { _return = null; _returnOwners = null; CurrentPriority = 0; _finished = false; return; }
             var byId = new Dictionary<(MotionCurveKind, string), ReturnEntry>();
             var order = new List<ReturnEntry>();
-            _returnClips = new List<MotionClipData>(_queue.Count);
-            _returnOwnership = 1f;
+            // 정지 순간의 소유 강도를 클립별 최대로 스냅샷 — 복귀 중엔 여기서 (1 − 진행)만큼만 줄어든다(이미 0이면 물리가 계속 이긴다).
+            _returnOwners = new List<MotionOwner>(_queue.Count);
+            _returnProgress = 0f;
             foreach (var e in _queue)
             {
                 var c = e.Clip;
-                if (!_returnClips.Contains(c)) _returnClips.Add(c);
+                int k = -1;
+                for (int i = 0; i < _returnOwners.Count; i++) if (ReferenceEquals(_returnOwners[i].Clip, c)) { k = i; break; }
+                if (k < 0) _returnOwners.Add(new MotionOwner(c, e.Ownership));
+                else if (e.Ownership > _returnOwners[k].Weight) _returnOwners[k] = new MotionOwner(c, e.Ownership);
                 for (int i = 0; i < c.CurveCount; i++)
                 {
                     if (c.Kinds[i] == MotionCurveKind.Ignored) continue;
@@ -190,13 +199,13 @@ namespace OpenMascotAI.Characters.Motion
             float w = _returnDuration <= 0f ? 1f : CubismFadeMath.GetEasingSine((now - _returnStart) / _returnDuration);
             bool done = w >= 1f;
             foreach (var r in _return) Write(target, r.Kind, r.Id, done ? r.End : r.Start + (r.End - r.Start) * w);
-            _returnOwnership = done ? 0f : 1f - w;
-            if (done) { _return = null; _returnClips = null; }
+            _returnProgress = done ? 1f : w;
+            if (done) { _return = null; _returnOwners = null; }
         }
 
         /// <summary>
         /// 지금 파라미터에 값을 쓰고 있는 클립과 소유 강도(0..1)를 into에 채운다(기존 내용은 비운다) — 큐 항목(Ownership&gt;0) +
-        /// FadeOutAll 복귀 중인 클립(복귀 진행에 따라 1→0). 물리 출력 양보(CubismMotionDriver.ApplyPhysicsOwnership)가 Update 직후 매 프레임 부른다.
+        /// FadeOutAll 복귀 중인 클립(정지 순간 소유 강도 × (1 − 복귀 진행)). 물리 출력 양보(CubismMotionDriver.ApplyPhysicsOwnership)가 Update 직후 매 프레임 부른다.
         /// 할당 없음. Update가 아직 안 돌았으면 비어 있다.
         /// </summary>
         public void CollectOwners(List<MotionOwner> into)
@@ -204,11 +213,16 @@ namespace OpenMascotAI.Characters.Motion
             into.Clear();
             for (int i = 0; i < _queue.Count; i++)
                 if (_queue[i].Ownership > 0f) into.Add(new MotionOwner(_queue[i].Clip, _queue[i].Ownership));
-            if (_return != null && _returnClips != null && _returnOwnership > 0f)
-                for (int i = 0; i < _returnClips.Count; i++) into.Add(new MotionOwner(_returnClips[i], _returnOwnership));
+            if (_return != null && _returnOwners != null && _returnProgress < 1f)
+                for (int i = 0; i < _returnOwners.Count; i++)
+                {
+                    float w = _returnOwners[i].Weight * (1f - _returnProgress);
+                    if (w > 0f) into.Add(new MotionOwner(_returnOwners[i].Clip, w));
+                }
         }
 
-        /// <summary>비페이드 최신 항목의 소유 강도 — 루프·재생 중이면 1, 비루프가 끝나 끝값을 유지 중이면 FadeOutTime 동안 1→0(FadeOutTime 0이면 즉시 0).</summary>
+        /// <summary>끝값을 유지 중인 항목의 소유 강도 — 루프·재생 중이면 1, 비루프가 끝나 끝값을 유지 중이면 FadeOutTime 동안 1→0(FadeOutTime 0이면 즉시 0).
+        /// 최신 항목과 Held(새 재생에 밀렸지만 이미 끝나 있던) 항목이 쓴다.</summary>
         static float HoldOwnership(Playing e, float now)
         {
             if (e.Loop || now <= e.EndTime) return 1f;
@@ -232,9 +246,10 @@ namespace OpenMascotAI.Characters.Motion
             if (!fading)
             {
                 // SDK CubismFadeController: 비페이드 시 종료된 이전 항목 제거 → Animator(여기선 원값 기록)가 최신만 구동
+                // Held(자연 종료 뒤 밀린) 항목은 값을 쓰지 않지만 종료 감쇠가 끝날 때까지 남긴다 — 소유 강도가 한 프레임에 0이 되면 물리가 튄다.
                 for (int j = _queue.Count - 2; j >= 0; j--)
-                    if (now > _queue[j].EndTime) _queue.RemoveAt(j);
-                for (int j = 0; j < _queue.Count - 1; j++) _queue[j].Ownership = 0f;   // 아직 남은 이전 항목은 값을 쓰지 않으니 소유도 없다
+                    if (now > _queue[j].EndTime && !(_queue[j].Held && HoldOwnership(_queue[j], now) > 0f)) _queue.RemoveAt(j);
+                for (int j = 0; j < _queue.Count - 1; j++) _queue[j].Ownership = _queue[j].Held ? HoldOwnership(_queue[j], now) : 0f;   // 그 밖의 이전 항목은 값을 쓰지 않으니 소유도 없다
                 latest.Ownership = HoldOwnership(latest, now);
                 WriteRaw(latest, latestElapsed, target);
                 if (!latest.Loop && !_finished && now > latest.EndTime)
@@ -257,7 +272,8 @@ namespace OpenMascotAI.Characters.Motion
                 // SDK가 커브별 페이드아웃에 넘기는 값. 루프 항목(EndTime<0)은 SDK가 매 프레임 EndTime을 다시 찍어
                 // 사실상 가중치 1을 받는다 — 여기서 음수를 넘기면 EasingSine이 0이 되어 페이드인 중 기여가 사라진다.
                 float endTime = e.EndTime < 0f ? float.MaxValue : e.EndTime - elapsed;
-                e.Ownership = Mathf.Clamp01(fadeIn * fadeOut);
+                // Held 항목의 fadeOut은 0(값을 바꾸지 않는다)이지만 소유 강도는 종료 감쇠를 그대로 이어 간다(리뷰 2026-09-24 I-2).
+                e.Ownership = e.Held ? HoldOwnership(e, now) : Mathf.Clamp01(fadeIn * fadeOut);
                 WriteBlended(e, elapsed, endTime, fadeIn, fadeOut, fadeIn * fadeOut, target);
             }
         }
