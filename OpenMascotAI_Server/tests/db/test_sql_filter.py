@@ -248,10 +248,23 @@ def test_insert_log_returns_rowid_and_defaults(db):
     log_id = db.insert_log("안녕", "반가워요", "joy")
     assert log_id == 1
     rows = db.fetch_logs_after(0)
-    assert rows == [{"id": 1, "user": "안녕", "assistant": "반가워요"}]
+    assert rows == [{"id": 1, "user": "안녕", "assistant": "반가워요", "toolTurn": None}]
     row = db.query_logs()[0]
     assert row["user"] == "안녕" and row["assistant"] == "반가워요"
     assert row["userTime"] and row["assistantTime"]  # None이면 now()로 채운다
+
+
+def test_insert_log_stores_tool_turn_and_fetch_logs_after_returns_it(db):
+    """자비스 턴의 도구 왕복 JSON은 로그 행에 함께 남고 히스토리 조회에 실려 온다(스펙 2026-09-24 §3).
+    로그 창 계약(get_log·query_logs의 6키)은 그대로다."""
+    turn = '{"v": 1, "messages": [], "final": "켰어요"}'
+    log_id = db.insert_log("메모장 켜줘", "켰어요!\n[도구] launch_app(name_or_path=notepad) ok", "joy",
+                           tool_turn=turn)
+    assert db.fetch_logs_after(0) == [{"id": log_id, "user": "메모장 켜줘",
+                                       "assistant": "켰어요!\n[도구] launch_app(name_or_path=notepad) ok",
+                                       "toolTurn": turn}]
+    assert set(db.get_log(log_id)) == {"id", "user", "assistant", "emotion", "userTime", "assistantTime"}
+    assert set(db.query_logs()[0]) == {"id", "user", "assistant", "emotion", "userTime", "assistantTime"}
 
 
 def test_insert_log_uses_explicit_times_when_given(db):

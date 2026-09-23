@@ -66,10 +66,13 @@ def env(monkeypatch):
                                          {"role": "user", "content": a[0]}])
     logged = []
     logged_ws = []
+    tool_turns = []
 
-    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None):
+    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None,
+                              tool_turn=None):
         logged.append((user, assistant, emotion))
         logged_ws.append(ws)
+        tool_turns.append(tool_turn)
 
     monkeypatch.setattr(chat.jarvis_turn.common, "record_log", fake_record_log)
 
@@ -102,7 +105,7 @@ def env(monkeypatch):
 
     monkeypatch.setattr(chat.llm_handler, "stream_jarvis_turn", fake_stream_jarvis_turn)
     return SimpleNamespace(turns=turns, logged=logged, logged_ws=logged_ws, seen=seen, measured=measured,
-                           memory_worker_calls=memory_worker_calls)
+                           memory_worker_calls=memory_worker_calls, tool_turns=tool_turns)
 
 
 def _run(ws, data, conn_key="c1", during=None):
@@ -501,3 +504,50 @@ def test_jarvis_stream_marks_cancelled_reply_in_llm_log(env, capsys):
     _run(ws, {"text": "hi", "jarvis": _jarvis()}, during=cancel_midway)
     out = capsys.readouterr().out
     assert "🔹 LLM 응답[중단됨]: 첫 문장이에요." in out
+
+
+# ── 도구 왕복 저장(스펙 2026-09-24 jarvis-history-replay §3) — 스트리밍판 ───────────────────
+
+def test_stream_records_tool_turn_with_model_final_only(env):
+    """로그 원문은 종전대로 '서버 한마디 + 본문 + [도구] 줄'이지만, toolTurn의 final은 마지막 LLM 호출이 낸
+    본문만이다 — 서버가 대신 낸 한마디를 모델 발화로 되살리면 그 형식을 흉내 낸다(실측 §2)."""
+    import Core.memory.tool_turn as tt
+    env.turns.append([("message", _msg("", [("launch_app", {"name_or_path": "notepad"})]))])   # 한마디 없음 → 서버 보충
+    env.turns.append([("content", "메모장 켰어요! "), ("message", _msg("메모장 켰어요! "))])
+    ws = FakeWebSocket()
+
+    async def resolve_tool():
+        req = await ws.next_request()
+        assert req.get("say")                      # 서버 default_say가 tool_request에 실린다
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "done"})
+
+    _run(ws, {"text": "메모장 켜줘", "jarvis": _jarvis()}, during=resolve_tool)
+    logged = env.logged[0][1]
+    assert "메모장 켰어요!" in logged and "[도구]" in logged
+    data = tt.deserialize_tool_turn(env.tool_turns[0])
+    assert [m["role"] for m in data["messages"]] == ["assistant", "tool"]
+    assert data["messages"][0]["content"] == ""                # 모델이 낸 한마디만(없으면 빈 문자열)
+    assert data["final"] == "메모장 켰어요!"
+
+
+def test_stream_records_model_say_as_call_content_and_final_separately(env):
+    import Core.memory.tool_turn as tt
+    env.turns.append([("content", "메모장을 열게요. "),
+                      ("message", _msg("메모장을 열게요. ", [("launch_app", {"name_or_path": "메모장"})]))])
+    env.turns.append([("content", "메모장을 열었어요! "), ("message", _msg("메모장을 열었어요! "))])
+    ws = FakeWebSocket()
+
+    async def resolve_tool():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "메모장 열어줘", "jarvis": _jarvis()}, during=resolve_tool)
+    data = tt.deserialize_tool_turn(env.tool_turns[0])
+    assert data["messages"][0]["content"] == "메모장을 열게요."
+    assert data["final"] == "메모장을 열었어요!"
+
+
+def test_stream_without_tools_records_no_tool_turn(env):
+    env.turns.append([("content", "안녕!"), ("message", _msg("안녕!"))])
+    _run(FakeWebSocket(), {"text": "안녕", "jarvis": _jarvis()})
+    assert env.tool_turns == [None]

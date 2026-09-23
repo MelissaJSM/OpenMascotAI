@@ -996,3 +996,105 @@ def test_lead_in_only_from_background_row_and_strips_cancel_marker(extract_env):
     assert body.count("먼저 건넨 말") == 1                    # 첫 쌍 앞(없음)·셋째 쌍 앞(배경)만
     assert "assistant(먼저 건넨 말): 잘린 발화\nuser: 대답" in body
     assert memory.CANCELLED_MARKER_PREFIX not in body
+
+
+# ── 도구 왕복 복원 뷰(스펙 2026-09-24 jarvis-history-replay §4) ─────────────────
+# 자비스 턴은 tool_calls·도구 결과를 toolTurn 컬럼에 남기고, 자비스 프롬프트 히스토리는 그것을
+# 학습 데이터와 같은 user → assistant(tool_calls) → tool → assistant 구조로 되살린다. 기본 뷰(일반 채팅)는 종전 그대로.
+
+def _turn_json(final="켰어요!"):
+    import Core.memory.tool_turn as tt
+    msgs = [{"role": "assistant", "content": "", "tool_calls": [
+                {"id": "t1", "type": "function",
+                 "function": {"name": "launch_app", "arguments": '{"name_or_path": "notepad"}'}}]},
+            {"role": "tool", "tool_call_id": "t1", "content": '{"ok": true, "output": "done"}'}]
+    return tt.serialize_tool_turn(msgs, final)
+
+
+def test_pairs_to_messages_replays_tool_turn_when_asked():
+    pairs = [{"id": 1, "user": "메모장 켜줘", "assistant": "앱 켤게요 켰어요!\n" + MARKER,
+              "toolTurn": _turn_json("켰어요!")}]
+    msgs = memory.pairs_to_messages(pairs, replay_tools=True)
+    assert [m["role"] for m in msgs] == ["user", "assistant", "tool", "assistant"]
+    assert msgs[0] == {"role": "user", "content": "메모장 켜줘"}
+    assert msgs[1]["tool_calls"][0]["function"]["name"] == "launch_app"
+    assert msgs[2]["tool_call_id"] == "t1"
+    assert msgs[3] == {"role": "assistant", "content": "켰어요!"}     # 서버 한마디가 붙은 로그 원문이 아니라 모델 본문
+
+
+def test_pairs_to_messages_default_view_ignores_tool_turn():
+    """일반 채팅 뷰는 종전과 같다 — 클라 실행 도구가 프롬프트에 없는 턴에 tool_calls를 보여 주지 않는다."""
+    pairs = [{"id": 1, "user": "메모장 켜줘", "assistant": "앱 켤게요 켰어요!\n" + MARKER, "toolTurn": _turn_json()}]
+    assert memory.pairs_to_messages(pairs) == [{"role": "user", "content": "메모장 켜줘"},
+                                               {"role": "assistant", "content": "앱 켤게요 켰어요!"}]
+
+
+def test_pairs_to_messages_replay_falls_back_to_plain_pair_when_tool_turn_missing_or_broken():
+    pairs = [{"id": 1, "user": "u1", "assistant": "a1", "toolTurn": None},
+             {"id": 2, "user": "u2", "assistant": "a2", "toolTurn": "garbage"},
+             {"id": 3, "user": "u3", "assistant": "a3"}]
+    msgs = memory.pairs_to_messages(pairs, replay_tools=True)
+    assert [m["role"] for m in msgs] == ["user", "assistant"] * 3
+    assert [m["content"] for m in msgs] == ["u1", "a1", "u2", "a2", "u3", "a3"]
+
+
+def test_pairs_to_messages_replay_keeps_background_event_note():
+    pairs = [{"id": 1, "user": memory.BACKGROUND_EVENT_USER, "assistant": "새벽이에요, 주무세요!", "toolTurn": None}]
+    assert memory.pairs_to_messages(pairs, replay_tools=True)[0]["content"] == memory.BACKGROUND_EVENT_NOTE
+
+
+def test_history_block_sizes_follow_user_boundaries():
+    pairs = [{"id": 1, "user": "u1", "assistant": "a1", "toolTurn": _turn_json()},
+             {"id": 2, "user": "u2", "assistant": "a2", "toolTurn": None},
+             {"id": 3, "user": "u3", "assistant": "a3", "toolTurn": _turn_json()}]
+    msgs = memory.pairs_to_messages(pairs, replay_tools=True)
+    assert memory.history_block_sizes(msgs) == [4, 2, 4]
+    assert memory.history_block_sizes(memory.pairs_to_messages(pairs)) == [2, 2, 2]
+    assert memory.history_block_sizes([]) == []
+
+
+def test_pair_tokens_count_replay_only_when_replaying():
+    tok = FakeTokenizer()
+    pair = {"id": 1, "user": "aaaa", "assistant": "bbbb\n" + MARKER, "toolTurn": _turn_json("bbbb")}
+    plain = memory._pair_tokens(pair, tok)
+    assert plain == 8
+    assert memory._pair_tokens(pair, tok, replay_tools=True) > plain + len("launch_app")
+
+
+def test_trim_window_ignores_replay_size():
+    """DB 경계는 모드와 무관하게 평문 크기로만 움직인다(스펙 2026-09-07 §2-8) — 복원 뷰가 커도 경계는 그대로."""
+    tok = FakeTokenizer()
+    pairs = [{"id": i, "user": "aaaa", "assistant": "aaaa", "toolTurn": _turn_json("aaaa")} for i in range(1, 4)]
+    kept, new_start = memory.trim_window(pairs, budget_tokens=24, tokenizer=tok)
+    assert len(kept) == 3 and new_start is None
+
+
+def test_fetch_chat_context_replay_returns_tool_messages_and_trims_view_by_replay_size(db, monkeypatch):
+    """복원 뷰는 tool 메시지를 포함하고, 뷰 축소는 복원 크기로 센다 — DB 경계는 그대로."""
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
+    for _ in range(10):            # 평문 8토큰/쌍 → 80 < 예산 100 → DB 트리밍 없음
+        db.insert_log("aaaa", "aaaa", "neutral", tool_turn=_turn_json("aaaa"))
+    plain, _ = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200)
+    assert len(plain) == 20 and not any(m["role"] == "tool" for m in plain)
+
+    replay, _ = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200, replay_tools=True)
+    assert any(m["role"] == "tool" for m in replay)
+    blocks = memory.history_block_sizes(replay)
+    assert 1 <= len(blocks) < 10 and all(b == 4 for b in blocks)     # 복원 크기(≈100토큰/쌍)로 뷰가 줄었다
+    assert replay[0]["role"] == "user" and replay[-1]["role"] == "assistant"
+    assert db.fetch_memory_state()["window_start_log_id"] == 0
+
+
+def test_fetch_chat_context_replay_view_trim_reveals_facts_of_dropped_pairs(db, monkeypatch):
+    """복원 뷰에서 밀려난 쌍의 사실은 그 턴에 노출된다(스펙 2026-09-07 §2-9와 같은 규칙)."""
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    for _ in range(10):
+        db.insert_log("aaaa", "aaaa", "neutral", tool_turn=_turn_json("aaaa"))
+    db.apply_fact_patch({"add": [{"content": "첫 쌍의 사실", "category": "event"}], "update": [], "delete": []},
+                        source_log_ids=[1], watermark=1)
+    _, block_plain = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=400)
+    assert "첫 쌍의 사실" not in block_plain                       # 평문 뷰엔 원문이 창 안 → 숨김
+    _, block_replay = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=400, replay_tools=True)
+    assert "첫 쌍의 사실" in block_replay                          # 복원 뷰에서 밀려남 → 노출

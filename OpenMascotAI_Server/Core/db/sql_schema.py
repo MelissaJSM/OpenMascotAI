@@ -25,6 +25,10 @@ EXPECTED_SCHEMA = {
             "emotion": "TEXT",
             "userTime": "TEXT",
             "assistantTime": "TEXT",
+            # 자비스 턴의 도구 왕복(assistant tool_calls·tool 결과·마무리 본문) JSON — 다음 자비스 턴 히스토리에
+            # 학습 데이터와 같은 구조로 되살린다(Core/memory/tool_turn.py, 스펙 2026-09-24 jarvis-history-replay).
+            # 도구를 부르지 않은 턴·관찰·알림 행은 NULL. 로그 창 계약(get_log·query_logs)에는 싣지 않는다.
+            "toolTurn": "TEXT",
         },
     },
     "memoryState": {

@@ -185,3 +185,59 @@ def test_measure_warns_once_per_reason(monkeypatch, caplog):
         guard.measure_prompt_tokens([{"role": "user", "content": "hi"}], None, False)
         guard.measure_prompt_tokens([{"role": "user", "content": "hi"}], None, False)
     assert sum("측정 실패" in r.getMessage() for r in caplog.records) == 1
+
+
+# ── 블록 단위 히스토리(도구 왕복 복원, 스펙 2026-09-24 jarvis-history-replay §4) ─────────────
+
+def _block_messages(blocks, tail=None):
+    """blocks = 블록별 메시지 수. 4짜리 블록은 user → assistant(tool_calls) → tool → assistant, 2짜리는 user/assistant."""
+    msgs = [{"role": "system", "content": "sys"}]
+    for i, size in enumerate(blocks):
+        msgs.append({"role": "user", "content": f"u{i}" * 100})
+        if size == 4:
+            msgs.append({"role": "assistant", "content": "", "tool_calls": [
+                {"id": f"t{i}", "type": "function", "function": {"name": "set_volume", "arguments": '{"level": 30}'}}]})
+            msgs.append({"role": "tool", "tool_call_id": f"t{i}", "content": '{"ok": true}'})
+        msgs.append({"role": "assistant", "content": f"a{i}" * 100})
+    msgs.append({"role": "user", "content": "now"})
+    msgs.extend(tail or [])
+    return msgs
+
+
+def test_block_history_drops_whole_oldest_block_and_returns_remaining_sizes():
+    """도구 왕복이 복원된 블록(4메시지)은 통째로 빠져야 한다 — assistant(tool_calls) 뒤의 tool 메시지가
+    고아로 남으면 채팅 템플릿이 깨진다."""
+    msgs = _block_messages([4, 2, 4])
+    measure = _measure_seq([3700, 3300])
+    out, remaining, measured = guard.fit_messages_to_context(
+        msgs, [4, 2, 4], tools=None, use_think=False, context_tokens=4096, measure=measure)
+    assert remaining == [2, 4] and measured == 3300
+    assert out[1]["content"].startswith("u1")
+    assert not any(m.get("tool_call_id") == "t0" for m in out)
+    assert out[-1]["content"] == "now"
+
+
+def test_block_history_within_budget_returns_sizes_unchanged():
+    msgs = _block_messages([4, 2])
+    out, remaining, _ = guard.fit_messages_to_context(
+        msgs, [4, 2], tools=None, use_think=False, context_tokens=4096, measure=_measure_seq([1000]))
+    assert out == msgs and remaining == [4, 2]
+
+
+def test_block_history_drop_count_uses_block_tokens():
+    """초과분이 크면 여러 블록을 한 번에 뺀다 — 블록 크기가 달라도 경계를 지킨다."""
+    msgs = _block_messages([4, 4, 2, 2, 4])
+    measure = _measure_seq([8000, 3000])
+    out, remaining, _ = guard.fit_messages_to_context(
+        msgs, [4, 4, 2, 2, 4], tools=None, use_think=False, context_tokens=4096, measure=measure)
+    assert len(remaining) < 5 and sum(remaining) == len(out) - 2       # system + now 제외
+    assert out[1]["role"] == "user"
+
+
+def test_block_history_empty_list_behaves_like_zero_pairs(caplog):
+    msgs = _block_messages([])
+    with caplog.at_level("WARNING"):
+        out, remaining, _ = guard.fit_messages_to_context(
+            msgs, [], tools=None, use_think=False, context_tokens=4096, measure=_measure_seq([5000]))
+    assert out == msgs and remaining == []
+    assert any("컨텍스트 가드" in r.getMessage() for r in caplog.records)

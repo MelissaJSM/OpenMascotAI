@@ -67,10 +67,13 @@ def env(monkeypatch):
                         lambda *a, **k: [{"role": "system", "content": "sys"}, {"role": "user", "content": a[0]}])
     logged = []
     logged_ws = []
+    tool_turns = []
 
-    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None):
+    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None,
+                              tool_turn=None):
         logged.append((user, assistant, emotion))
         logged_ws.append(ws)
+        tool_turns.append(tool_turn)
 
     monkeypatch.setattr(chat.common, "record_log", fake_record_log)
 
@@ -98,7 +101,7 @@ def env(monkeypatch):
     monkeypatch.setattr(chat, "generate_llm_response", lambda **kw: legacy.append(kw) or "legacy reply")
     return SimpleNamespace(replies=replies, seen=seen_messages, paths=seen_paths,
                            use_lora=seen_use_lora, logged=logged, logged_ws=logged_ws, legacy=legacy,
-                           measured=seen_measured)
+                           measured=seen_measured, tool_turns=tool_turns)
 
 
 def _run(ws, data, conn_key="c1", resolver=None):
@@ -961,3 +964,81 @@ def test_legacy_jarvis_prints_final_reply_line_for_llm_log(env, capsys):
     _run(ws, {"text": "볼륨 알려줘", "jarvis": _jarvis()}, resolver=resolver)
     out = capsys.readouterr().out
     assert "🔹 LLM 응답: 볼륨은 30이에요." in out
+
+
+# ── 도구 왕복 저장·복원(스펙 2026-09-24 jarvis-history-replay) ──────────────────────────
+# 자비스 턴의 tool_calls·도구 결과·마무리 본문을 로그 행(toolTurn)에 남기고, 다음 자비스 턴의 히스토리는
+# 학습 데이터와 같은 구조로 되살린다 — 평문 "명령 → 했어요" 쌍만 쌓이면 모델이 도구 없이 완료를 지어낸다(실측 §2).
+
+def test_jarvis_turn_records_tool_turn_json_with_calls_results_and_final(env):
+    import Core.memory.tool_turn as tt
+    env.replies.append(_msg("", [("launch_app", {"name_or_path": "notepad"})]))
+    env.replies.append(_msg("메모장 켰어요!"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, output="done")
+
+    _run(ws, {"text": "메모장 켜줘", "jarvis": _jarvis()}, resolver=resolver)
+    assert env.logged[0][1].startswith("메모장 켰어요!") and "[도구]" in env.logged[0][1]   # 로그 원문은 종전 그대로
+    data = tt.deserialize_tool_turn(env.tool_turns[0])
+    assert [m["role"] for m in data["messages"]] == ["assistant", "tool"]
+    call = data["messages"][0]["tool_calls"][0]["function"]
+    assert call["name"] == "launch_app" and json.loads(call["arguments"]) == {"name_or_path": "notepad"}
+    assert json.loads(data["messages"][1]["content"]) == {"ok": True, "output": "done"}
+    assert data["final"] == "메모장 켰어요!"
+
+
+def test_jarvis_turn_without_tools_records_no_tool_turn(env):
+    env.replies.append(_msg("그냥 대화예요."))
+    ws = FakeWebSocket()
+    _run(ws, {"text": "안녕", "jarvis": _jarvis()})
+    assert env.tool_turns == [None]
+
+
+def test_jarvis_turn_asks_for_tool_replay_but_web_only_turn_does_not(env, monkeypatch):
+    seen = []
+
+    def fake_fetch(db, tok, ctx, **kw):
+        seen.append(kw.get("replay_tools"))
+        return [], ""
+
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", fake_fetch)
+    env.replies.append(_msg("안녕!"))
+    _run(FakeWebSocket(), {"text": "안녕", "jarvis": _jarvis()})
+    monkeypatch.setattr(server_config.LLM, "CHAT_WEB_TOOLS", True)
+    env.replies.append(_msg("안녕!"))
+    _run(FakeWebSocket(), {"text": "안녕"})
+    assert seen == [True, False]
+
+
+def test_guard_drops_replayed_history_as_whole_blocks(env, monkeypatch):
+    """복원된 히스토리(user → assistant(tool_calls) → tool → assistant)는 블록째 빠져야 한다 —
+    2메시지 단위로 자르면 assistant(tool_calls) 없는 tool 메시지가 남아 템플릿이 깨진다."""
+    hist = [{"role": "user", "content": "옛날 질문" * 25},
+            {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "old", "type": "function", "function": {"name": "set_volume", "arguments": '{"level": 30}'}}]},
+            {"role": "tool", "tool_call_id": "old", "content": '{"ok": true}'},
+            {"role": "assistant", "content": "옛날 답" * 25},
+            {"role": "user", "content": "최근 질문" * 25}, {"role": "assistant", "content": "최근 답" * 25}]
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: (list(hist), ""))
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_jarvis_chat_messages",
+                        lambda text, logs, *a, **k: [{"role": "system", "content": "sys"}, *logs,
+                                                     {"role": "user", "content": text}])
+    measurements = iter([1000, 7690, 1000])   # 2차: 한도 8192-512=7680 초과 10 → 첫 블록(4메시지) 드롭
+    monkeypatch.setattr(chat.jarvis_turn.context_guard, "measure_prompt_tokens",
+                        lambda msgs, tools, think: next(measurements))
+    env.replies.append(_msg("", [("get_volume", {})]))
+    env.replies.append(_msg("볼륨은 30이에요."))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, output="30")
+
+    _run(ws, {"text": "볼륨 알려줘", "jarvis": _jarvis()}, resolver=resolver)
+    first, second = env.seen[0][0], env.seen[1][0]
+    assert any(m.get("tool_call_id") == "old" for m in first)
+    assert not any(m.get("tool_call_id") == "old" for m in second)
+    assert not any(str(m.get("content", "")).startswith("옛날") for m in second)
+    assert any(str(m.get("content", "")).startswith("최근 질문") for m in second)
+    assert ws.sent[-1]["op"] == "chat_result" and ws.sent[-1]["llm_response"] == "볼륨은 30이에요."

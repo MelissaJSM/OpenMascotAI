@@ -194,13 +194,14 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
     # 로그(logs) 조회 메서드
     # ─────────────────────────────────────────────────────────────
     def fetch_logs_after(self, log_id: int):
-        """id > log_id 인 대화 쌍을 오래된 순으로 가져온다. 응답 없는 행은 제외."""
+        """id > log_id 인 대화 쌍(id·user·assistant·toolTurn)을 오래된 순으로 가져온다. 응답 없는 행은 제외.
+        toolTurn은 자비스 턴의 도구 왕복 JSON(없으면 None) — memory.pairs_to_messages(replay_tools=True)가 되살린다."""
         cur = self._cursor()
         if cur is None:
             return []
         try:
             cur.execute(
-                "SELECT id, user, assistant FROM logs "
+                "SELECT id, user, assistant, toolTurn FROM logs "
                 "WHERE id > ? AND assistant IS NOT NULL AND assistant != '' "
                 "ORDER BY id ASC",
                 (int(log_id),),
@@ -218,8 +219,9 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
     # 로그(logs) 기록/삭제 메서드 — 서버 직접 기록 + 클라이언트 WS op용
     # ─────────────────────────────────────────────────────────────
     def insert_log(self, user, assistant, emotion,
-                   user_time=None, assistant_time=None):
+                   user_time=None, assistant_time=None, tool_turn=None):
         """대화 로그 1행을 기록한다. 시각 미지정 시 현재 로컬 시간으로 채운다.
+        tool_turn은 자비스 턴의 도구 왕복 JSON(memory/tool_turn.serialize_tool_turn) — 없으면 NULL.
 
         Returns:
             int | None: 생성된 로그 id (실패 시 None)
@@ -230,9 +232,9 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
         try:
             now = _now_str()
             cur.execute(
-                "INSERT INTO logs (user, assistant, emotion, userTime, assistantTime) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (user, assistant, emotion, user_time or now, assistant_time or now),
+                "INSERT INTO logs (user, assistant, emotion, userTime, assistantTime, toolTurn) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (user, assistant, emotion, user_time or now, assistant_time or now, tool_turn),
             )
             self.connection.commit()
             log_id = cur.lastrowid

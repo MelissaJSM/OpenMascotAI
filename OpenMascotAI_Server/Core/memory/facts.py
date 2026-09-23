@@ -7,13 +7,17 @@
 # 대체할 수 있다.
 # 진입점: 채팅 턴(handlers/chat.py·jarvis/turn.py)의 fetch_chat_context, 리얼톡 발화(handlers/observe.py)의
 # fetch_background_memory_block, 관리 API(memory/service.py)의 select_visible_facts. 쓰기 쪽은 extract.py.
+# 자비스 턴(replay_tools=True)은 로그 행의 toolTurn(memory/tool_turn.py)을 되살려 이전 명령을 학습 데이터와 같은
+# user → assistant(tool_calls) → tool → assistant 구조로 보여 준다(스펙 2026-09-24 jarvis-history-replay §4).
 # EN: Read side of fact memory — chunked history trimming that keeps the llama.cpp KV-cache prefix
 #     stable, the "[기억하고 있는 사실]" prompt block with visibility rules, and the prompt-only view
-#     that strips tool-summary/cancel marker lines. All DB/tokenizer dependencies are injected.
+#     that strips tool-summary/cancel marker lines (and, for Jarvis turns, replays stored tool round-trips).
+#     All DB/tokenizer dependencies are injected.
 # ──────────────────────────────────────────────────────────────────────────────
 
 from datetime import datetime
 import Core.runtime.server_config as server_config
+import Core.memory.tool_turn as tool_turn
 from Core.jarvis import TOOL_SUMMARY_PREFIX
 
 # 토크나이저 미로드 시 근사치 (한국어 기준 대략 2.5글자 = 1토큰, 보수적으로 잡음)
@@ -201,12 +205,20 @@ def _user_view(text):
     return BACKGROUND_EVENT_NOTE if text == BACKGROUND_EVENT_USER else (text or "")
 
 
-def _pair_tokens(pair, tokenizer=None) -> int:
-    """대화 쌍 1건(user+assistant)이 프롬프트에서 차지할 토큰 수 — trim_window/trim_view의 예산 계산 단위."""
+def _pair_tokens(pair, tokenizer=None, replay_tools=False) -> int:
+    """대화 쌍 1건이 프롬프트에서 차지할 토큰 수 — trim_window/trim_view의 예산 계산 단위.
+
+    replay_tools=True(자비스 뷰)면 toolTurn을 되살린 크기(한마디·툴콜·결과·본문)로 센다 — 뷰 축소가 실제로
+    보내는 내용과 어긋나지 않게. 되살릴 toolTurn이 없으면 평문 쌍과 같다."""
     # 프롬프트에 실제로 들어가는 형태(user 치환·assistant 도구 요약 줄 제거 후)로 센다 —
     # 예산 계산과 전송 내용이 어긋나지 않게.
-    return (estimate_tokens(_user_view(pair.get("user")), tokenizer)
-            + estimate_tokens(strip_tool_summary(pair.get("assistant") or ""), tokenizer))
+    user_tokens = estimate_tokens(_user_view(pair.get("user")), tokenizer)
+    body = strip_tool_summary(pair.get("assistant") or "")
+    if replay_tools:
+        replay = tool_turn.replay_tokens(pair.get("toolTurn"), tokenizer, fallback_final=body)
+        if replay:
+            return user_tokens + replay
+    return user_tokens + estimate_tokens(body, tokenizer)
 
 
 def trim_window(pairs, budget_tokens, tokenizer=None):
@@ -240,42 +252,65 @@ def trim_window(pairs, budget_tokens, tokenizer=None):
     return kept, last_dropped_id
 
 
-def trim_view(pairs, budget_tokens, tokenizer=None):
+def trim_view(pairs, budget_tokens, tokenizer=None, replay_tools=False):
     """프롬프트 뷰 전용 축소 — 예산 이하가 될 때까지 오래된 쌍부터 뺀다(절반 규칙 없음).
 
     자비스 턴처럼 tools 정의만큼 히스토리를 더 줄여야 할 때 쓴다. DB 경계(window_start)는
     건드리지 않는다 — 그 몫은 trim_window. 최소 1쌍은 남긴다(스펙 2026-09-07 §2-8).
+    replay_tools=True면 쌍 크기를 도구 왕복을 되살린 뷰 기준으로 센다(_pair_tokens 참고).
 
     Returns:
         (남길 pairs, 마지막으로 뺀 쌍의 id 또는 None(변경 없음))
     """
     if not pairs:
         return [], None
-    total = sum(_pair_tokens(p, tokenizer) for p in pairs)
+    total = sum(_pair_tokens(p, tokenizer, replay_tools) for p in pairs)
     kept = list(pairs)
     last_dropped_id = None
     while len(kept) > 1 and total > budget_tokens:
         dropped = kept.pop(0)
         last_dropped_id = dropped["id"]
-        total -= _pair_tokens(dropped, tokenizer)
+        total -= _pair_tokens(dropped, tokenizer, replay_tools)
     return kept, last_dropped_id
 
 
-def pairs_to_messages(pairs):
+def pairs_to_messages(pairs, replay_tools=False):
     """로그 쌍 목록을 role이 분리된 메시지 배열로 변환한다.
 
     user가 BACKGROUND_EVENT_USER면 BACKGROUND_EVENT_NOTE로 바꾸고, assistant에서는 도구 요약 줄을
     걷어낸다(strip_tool_summary 참고). DB 원문은 그대로 두고 **프롬프트로 나가는 뷰만** 거른다.
     요약 줄이 내용의 전부였던 턴도 빈 content로 메시지를 남겨 user/assistant 교대를 깨지 않는다.
+
+    replay_tools=True(자비스 턴 전용, 스펙 2026-09-24 §4): 쌍에 toolTurn이 있으면 assistant 한 건 대신
+    assistant(tool_calls) → tool → … → assistant(본문)으로 되살린다 — 학습 데이터의 멀티턴 구조와 같다.
+    toolTurn이 없거나 손상됐으면 평문 쌍 그대로다. 일반 채팅(web_only·순수 대화)은 False — 클라 실행
+    도구가 프롬프트에 없는 턴에 그 툴콜을 보여 주지 않는다.
     """
     messages = []
     for p in pairs:
         messages.append({"role": "user", "content": _user_view(p["user"])})
-        messages.append({"role": "assistant", "content": strip_tool_summary(p["assistant"])})
+        body = strip_tool_summary(p["assistant"])
+        tail = tool_turn.replay_messages(p.get("toolTurn"), body) if replay_tools else None
+        if tail is None:
+            messages.append({"role": "assistant", "content": body})
+        else:
+            messages.extend(tail)
     return messages
 
 
-def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0):
+def history_block_sizes(messages) -> list:
+    """히스토리 메시지 배열을 '대화 블록'(user로 시작해 다음 user 직전까지)별 메시지 수로. 평문 쌍은 2,
+    도구 왕복을 되살린 쌍은 2 + 툴콜/결과 메시지 수. 컨텍스트 가드가 블록째 떨구는 단위(스펙 2026-09-24 §4)."""
+    sizes = []
+    for m in messages:
+        if m.get("role") == "user" or not sizes:
+            sizes.append(1)
+        else:
+            sizes[-1] += 1
+    return sizes
+
+
+def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, replay_tools=False):
     """채팅에 넣을 (히스토리 메시지, 기억 블록)을 반환한다.
 
     예산 초과 시 청크 트리밍하고 새 경계를 DB에 저장한다. 기억 블록은 사용자 메모 블록(user_note) 뒤에
@@ -291,12 +326,16 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0):
     뷰 예산이 DB 예산보다 작으면 **프롬프트 뷰만** 추가 축소한다(trim_view). DB 경계는 모드와 무관하게
     DB 예산으로만 움직인다(스펙 §2-8). 뷰에서 빠진 쌍의 사실은 유효 경계 기준으로 노출한다(§2-9).
 
+    replay_tools(자비스 턴, 스펙 2026-09-24 §4): 히스토리를 도구 왕복 복원 뷰(pairs_to_messages(replay_tools=True))로
+    만들고, 뷰 축소도 그 크기로 센다 — DB 트리밍(trim_window)은 여전히 평문 크기 기준이라 경계는 모드와 무관하다.
+
     Args:
         db: DatabaseManager (fetch_memory_state/fetch_logs_after/update_memory_window_start/fetch_facts/
             fetch_user_note 제공)
         tokenizer: transformers 토크나이저 또는 None
         context_tokens: 모델 컨텍스트 길이
         view_reserve_tokens: 프롬프트에서 tools 정의 등이 미리 차지하는 토큰(뷰 예산 계산에만 반영)
+        replay_tools: 자비스 턴 — 로그 행의 toolTurn을 되살린 뷰를 돌려준다
     """
     state = db.fetch_memory_state()
     pairs = db.fetch_logs_after(state["window_start_log_id"])
@@ -324,10 +363,11 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0):
         print(f"✂️ [기억 트리밍] 윈도우 경계 → log id {new_start} (남은 {len(kept)}쌍)")
 
     effective_start = window_start
-    if view_reserve_tokens > 0:
+    if view_reserve_tokens > 0 or replay_tools:
         view_budget = _budget(max(0, context_tokens - view_reserve_tokens))
-        if view_budget < budget:
-            kept, view_dropped = trim_view(kept, view_budget, tokenizer)
+        # 복원 뷰는 평문보다 크므로 뷰 예산이 DB 예산과 같아도 다시 잰다
+        if replay_tools or view_budget < budget:
+            kept, view_dropped = trim_view(kept, view_budget, tokenizer, replay_tools=replay_tools)
             if view_dropped is not None:
                 effective_start = view_dropped
 
@@ -338,7 +378,7 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0):
         blocks = (note_block,
                   format_memory_block(visible, tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS))
         memory_block = "\n\n".join(b for b in blocks if b)
-    return pairs_to_messages(kept), memory_block
+    return pairs_to_messages(kept, replay_tools=replay_tools), memory_block
 
 
 def fetch_background_memory_block(db, tokenizer) -> str:

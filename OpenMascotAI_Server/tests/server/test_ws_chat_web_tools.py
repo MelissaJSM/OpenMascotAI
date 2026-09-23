@@ -66,7 +66,8 @@ def env(monkeypatch):
                                          {"role": "user", "content": a[0]}])
     logged = []
 
-    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None):
+    async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None,
+                              tool_turn=None):
         logged.append((user, assistant, emotion))
 
     monkeypatch.setattr(chat.common, "record_log", fake_record_log)     # chat·chat_support·turn 공용(소유 모듈 1곳)

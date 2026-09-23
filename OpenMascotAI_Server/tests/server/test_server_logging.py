@@ -179,3 +179,14 @@ def test_notification_writes_background_event(db_env, monkeypatch):
     assert rows[0]["user"] == "System:BackgroundEvent"
     assert rows[0]["assistant"] == "새 메시지가 왔네요!"
     assert rows[0]["emotion"] == "Surprise"
+
+
+# ── record_log: 자비스 턴의 도구 왕복 JSON(스펙 2026-09-24 jarvis-history-replay §3) ────────
+
+def test_record_log_stores_tool_turn_column(db_env):
+    from Core.server.handlers import common
+    turn = '{"v": 1, "messages": [], "final": "켰어요"}'
+    asyncio.run(common.record_log("메모장 켜줘", "켰어요!", "joy", tool_turn=turn))
+    asyncio.run(common.record_log("안녕", "반가워요", "joy"))
+    rows = _fetch_logs()
+    assert [r["toolTurn"] for r in rows] == [turn, None]

@@ -4,10 +4,12 @@
 # 일반 채팅(자비스 OFF)도 web_only 턴으로 같은 루프를 탄다(스펙 2026-09-02 §2-1).
 # chat.py의 handle_chat → _handle_chat_body가 _run_jarvis_chat[_streaming]을 부른다.
 # 짝 파일: jarvis/tool_waiter.py(클라 왕복 대기)·llm/handler.py(run/stream_jarvis_turn)·
-# server/handlers/segment_stream.py(SegmentEmitter)·llm/web_tools.py(서버 실행 도구 본체).
+# server/handlers/segment_stream.py(SegmentEmitter)·llm/web_tools.py(서버 실행 도구 본체)·
+# memory/tool_turn.py(턴의 도구 왕복을 로그 행 toolTurn으로 저장 — 다음 자비스 턴 히스토리 복원, 스펙 2026-09-24).
 # EN: Jarvis-mode tool loop — batches tool calls, round-trips client-executed tools, runs server tools,
 #     and drives both streaming and non-streaming turns. Entered from handlers/chat.py; plain chat
-#     (Jarvis OFF) reuses the same loop in web_only mode with only web_search/read_webpage.
+#     (Jarvis OFF) reuses the same loop in web_only mode with only web_search/read_webpage. Each turn's
+#     tool round-trip is persisted (memory/tool_turn) so later Jarvis prompts replay it in training shape.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import functools
@@ -27,6 +29,7 @@ import Core.llm.handler as llm_handler
 import Core.llm.payload as llm_payload
 import Core.llm.prompts as llm_prompts
 import Core.memory.facts as memory
+import Core.memory.tool_turn as tool_turn_codec
 import Core.llm.web_tools as web_tools
 from Core.emotion import analyzer
 from Core.llm.sentence_splitter import SentenceSplitter
@@ -418,9 +421,11 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
     try:
         # DB 트리밍 예산은 모드와 무관하게 CONTEXT 기준. tools 정의가 먹는 몫은 뷰 예약으로만 넘겨
         # 프롬프트 뷰에서 더 잘라낸다 — 자비스 턴이 DB 경계를 옮기던 부수 효과 제거(스펙 2026-09-07 §2-8).
+        # 자비스 턴(replay_tools)은 이전 턴의 도구 왕복을 되살린 히스토리를 받는다 — 평문 "명령 → 했어요" 쌍만
+        # 보면 모델이 도구 없이 완료를 지어낸다(스펙 2026-09-24 jarvis-history-replay §2 실측). web_only는 평문 그대로.
         recent_logs, memory_block = await asyncio.to_thread(
             memory.fetch_chat_context, db, llm_payload.GLOBAL_TOKENIZER, cs._context_tokens(),
-            view_reserve_tokens=tools_tokens,
+            view_reserve_tokens=tools_tokens, replay_tools=not web_only,
         )
     finally:
         db.close()
@@ -446,17 +451,19 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
                            confirm_wait=confirm_wait, use_lora=use_lora,
                            tools=tools, tools_tokens=tools_tokens,
                            valid_paths=valid_paths, messages=messages,
-                           history_pairs=len(recent_logs) // 2,   # 컨텍스트 가드가 떨굴 수 있는 쌍 수
+                           # 컨텍스트 가드가 떨굴 수 있는 히스토리 블록(user로 시작하는 묶음)별 메시지 수 —
+                           # 복원된 턴은 2가 아니라 2 + 툴콜/결과 수라 블록째 떨궈야 템플릿이 안 깨진다
+                           history_blocks=memory.history_block_sizes(recent_logs),
                            turn_cache=turn_cache, web_only=web_only)
 
 
 async def _guard_context(ctx, use_tools, use_think, image_paths):
     """도구 루프의 매 LLM 호출 직전 — 실측으로 프롬프트를 슬롯 컨텍스트에 맞춘다(스펙 2026-09-07 §2-5).
-    ctx.messages·ctx.history_pairs를 갱신하고 측정 토큰(또는 None)을 돌려준다. 첫 호출뿐 아니라 도구
+    ctx.messages·ctx.history_blocks를 갱신하고 측정 토큰(또는 None)을 돌려준다. 첫 호출뿐 아니라 도구
     결과로 자란 뒤의 호출도 같은 코드로 잡는다. 측정(HTTP 2회)은 별도 스레드에서."""
-    ctx.messages, ctx.history_pairs, measured = await asyncio.to_thread(
+    ctx.messages, ctx.history_blocks, measured = await asyncio.to_thread(
         functools.partial(
-            context_guard.fit_messages_to_context, ctx.messages, ctx.history_pairs,
+            context_guard.fit_messages_to_context, ctx.messages, ctx.history_blocks,
             tools=use_tools or None, use_think=use_think, context_tokens=cs._context_tokens(),
             n_images=len(image_paths or []), tokenizer=llm_payload.GLOBAL_TOKENIZER))
     return measured
@@ -488,6 +495,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
 
     extra_image_paths = []          # capture_screen 결과 — 다음 턴에만 붙이고 바로 지운다
     executed = []                   # [(name, args, ok, error)] — 대화 로그 한 줄 요약용
+    turn_msgs = []                  # 이 턴의 도구 왕복 메시지(assistant tool_calls·tool 결과) — toolTurn 저장용
 
     try:
         final_text = ""
@@ -513,12 +521,16 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
                 final_text = (msg.get("content") or "").strip()
                 break
 
-            ctx.messages.append(_assistant_tool_calls_message(msg, calls))
-            ctx.messages.extend(await _dispatch_tool_batch(
+            call_msg = _assistant_tool_calls_message(msg, calls)
+            ctx.messages.append(call_msg)
+            batch_msgs = await _dispatch_tool_batch(
                 websocket, conn_key, calls, jarvis,
                 (msg.get("content") or "").strip()[:60] or None,
                 tool_timeout, confirm_wait, max_calls - calls_used,
-                executed, extra_image_paths, turn_cache, server_only=ctx.web_only))
+                executed, extra_image_paths, turn_cache, server_only=ctx.web_only)
+            ctx.messages.extend(batch_msgs)
+            turn_msgs.append(call_msg)
+            turn_msgs.extend(batch_msgs)
             calls_used += len(calls)
 
         if not final_text and executed:
@@ -526,9 +538,11 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
             final_text = _EMPTY_FINAL_FALLBACK_WEB if ctx.web_only else _EMPTY_FINAL_FALLBACK
 
         cs._log_llm_reply(final_text)
-        # 실제로 무엇을 했는지 한 줄로 붙여 로그에 남긴다 — 다음 턴 컨텍스트에서도 보인다.
+        # 실제로 무엇을 했는지 한 줄로 붙여 로그에 남긴다(로그 창용) — 프롬프트 히스토리는 그 줄 대신
+        # toolTurn(도구 왕복 원형)을 되살린다(스펙 2026-09-24 §3).
         await cs._finalize_chat(websocket, data, text, final_text,
-                             extra_log_line=jarvis_tools.summarize_calls(executed))
+                             extra_log_line=jarvis_tools.summarize_calls(executed),
+                             tool_turn=tool_turn_codec.serialize_tool_turn(turn_msgs, final_text))
 
     except ToolTurnPreempted:
         # 같은 연결에서 새 chat이 들어와 이 턴은 버려진다 — 응답도 로그도 남기지 않는다.
@@ -609,9 +623,11 @@ class _StreamTurnState:
     emitter: object
     extra_image_paths: list = field(default_factory=list)
     executed: list = field(default_factory=list)
+    turn_msgs: list = field(default_factory=list)   # 도구 왕복 메시지(assistant tool_calls·tool 결과) — toolTurn 저장용
     stream_err: object = None
     preempted: bool = False
     final_emitted: bool = False       # 루프를 끝낸 '마지막' LLM 호출이 문장을 하나라도 냈는가
+    final_seq_start: int = 0          # 마지막 LLM 호출이 시작될 때의 emitter.seq — 그 뒤 세그먼트가 마무리 본문
 
 
 async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
@@ -629,6 +645,7 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                 keep_images = calls_used == 0 or ctx.web_only
                 image_paths = (ctx.valid_paths if keep_images else []) + state.extra_image_paths
                 seq_before = emitter.seq
+                state.final_seq_start = seq_before      # 이 호출이 마지막이면 여기부터가 마무리 본문
                 measured = await _guard_context(ctx, use_tools, use_think, image_paths)
                 msg, turn_err = await _consume_jarvis_stream(
                     ctx.messages, use_tools, use_think, image_paths or None,
@@ -650,12 +667,16 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                 # 한마디가 이미 음성으로 나간 배치는 say를 명시적으로 비운다(빈 문자열 —
                 # None과 구분해 _dispatch_tool_batch의 default_say 보충을 막는다. 게이트 스펙 §2).
                 say = "" if emitter.seq > seq_before else ((msg.get("content") or "").strip()[:60] or None)
-                ctx.messages.append(_assistant_tool_calls_message(msg, calls))
-                ctx.messages.extend(await _dispatch_tool_batch(
+                call_msg = _assistant_tool_calls_message(msg, calls)
+                ctx.messages.append(call_msg)
+                batch_msgs = await _dispatch_tool_batch(
                     state.websocket, state.conn_key, calls, state.jarvis, say,
                     ctx.tool_timeout, ctx.confirm_wait, ctx.max_calls - calls_used,
                     state.executed, state.extra_image_paths, ctx.turn_cache, cancel_ev=cancel_ev,
-                    say_emit=emitter.emit, server_only=ctx.web_only))
+                    say_emit=emitter.emit, server_only=ctx.web_only)
+                ctx.messages.extend(batch_msgs)
+                state.turn_msgs.append(call_msg)
+                state.turn_msgs.extend(batch_msgs)
                 calls_used += len(calls)
                 if cancel_ev.is_set():
                     break       # 도구 배치 중 취소/선점 — 다음 LLM 호출(model_lock)을 태우지 않는다
@@ -716,8 +737,12 @@ async def _stream_finalize(state: _StreamTurnState) -> None:
         logged_text = f"{full_text}\n{summary_line}" if summary_line else full_text
         if was_cancelled:
             logged_text = f"{logged_text}\n{CANCELLED_LOG_MARKER}"   # 일반 경로와 동일한 중단 표식
+        # toolTurn의 마무리 본문은 마지막 LLM 호출이 낸 세그먼트만 — 로그 원문(full_text)에는 서버가 대신 낸
+        # 한마디(TOOL_SAY·default_say)가 섞여 있어 그대로 되살리면 모델이 그 형식을 흉내 낸다(스펙 2026-09-24 §3).
+        final_text = " ".join(emitter.emitted[state.final_seq_start:])
         await common.record_log(state.text, logged_text, final_emo,
-                         user_time=state.data.get("user_time"), ws=state.websocket)
+                         user_time=state.data.get("user_time"), ws=state.websocket,
+                         tool_turn=tool_turn_codec.serialize_tool_turn(state.turn_msgs, final_text))
         cs._start_memory_worker()
 
 

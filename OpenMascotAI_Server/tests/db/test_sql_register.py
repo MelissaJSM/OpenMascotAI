@@ -194,8 +194,9 @@ def test_expected_schema_covers_all_code_columns():
     assert not (removed & expected), f"제거 대상 컬럼이 스키마에 남아있음: {removed & expected}"
 
     # logs: 서버가 읽고 쓰는 컬럼 전부 (피드백 컬럼 4종은 기능 제거로 소멸)
+    #       + toolTurn(자비스 턴의 도구 왕복 JSON, 스펙 2026-09-24 jarvis-history-replay §3)
     assert _full_columns("logs") == {
-        "id", "user", "assistant", "emotion", "userTime", "assistantTime",
+        "id", "user", "assistant", "emotion", "userTime", "assistantTime", "toolTurn",
     }
 
     # memoryState: 윈도우 경계 + 사실 추출 워터마크(2026-09-03, 롤링 요약 컬럼은 소멸)

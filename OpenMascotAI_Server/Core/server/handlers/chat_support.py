@@ -55,10 +55,11 @@ def _start_memory_worker():
 
 
 async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text: str,
-                         extra_log_line: str = ""):
+                         extra_log_line: str = "", tool_turn: str = None):
     """응답 한 문장을 마무리한다 — 감정 분석·TTS(스레드) → chat_result 전송 → 대화 로그 기록
     → 기억 추출 워커. 일반 경로와 자비스 경로가 같은 순서·같은 포맷을 쓰도록 한곳에 모았다.
-    extra_log_line은 로그에만 덧붙는다(TTS·화면 표시용 llm_response에는 넣지 않는다)."""
+    extra_log_line은 로그에만 덧붙는다(TTS·화면 표시용 llm_response에는 넣지 않는다).
+    tool_turn(자비스 턴의 도구 왕복 JSON)은 로그 행 toolTurn 컬럼으로만 간다(스펙 2026-09-24 §3)."""
 
     def synthesize():
         """스레드에서 감정 분석 + (TTS 켜짐이면) 합성 — (감정, wav_bytes|None). BMP 밖 문자(이모지)는 TTS 입력에서 뺀다."""
@@ -98,7 +99,8 @@ async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text
     # 추출 대상 범위(워터마크 이후)에 포함된다. userTime은 클라이언트가 보낸
     # 시각이 있으면 그대로, 없으면 수신(기록) 시각.
     logged_text = f"{reply_text}\n{extra_log_line}" if extra_log_line else reply_text
-    await common.record_log(text, logged_text, emo_res, user_time=data.get("user_time"), ws=websocket)
+    await common.record_log(text, logged_text, emo_res, user_time=data.get("user_time"), ws=websocket,
+                            tool_turn=tool_turn)
 
     # 워터마크 이후 새 대화가 쌓였으면 백그라운드에서 사실 기억 추출
     _start_memory_worker()

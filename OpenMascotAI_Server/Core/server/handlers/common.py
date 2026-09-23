@@ -48,22 +48,25 @@ async def send_bg_superseded(ws: WebSocket, op: str):
         pass
 
 
-def _insert_and_fetch_log(user, assistant, emotion, user_time, assistant_time):
+def _insert_and_fetch_log(user, assistant, emotion, user_time, assistant_time, tool_turn=None):
     """스레드에서 insert → 저장된 행 재조회(서버가 채운 시각 포함). 실패 시 None."""
     db = DatabaseManager()
-    log_id = db.insert_log(user, assistant, emotion, user_time, assistant_time)
+    log_id = db.insert_log(user, assistant, emotion, user_time, assistant_time, tool_turn=tool_turn)
     if log_id is None:
         return None
     return db.get_log(log_id)
 
 
 async def record_log(user: str, assistant: str, emotion: str,
-                     user_time=None, assistant_time=None, ws: WebSocket = None):
+                     user_time=None, assistant_time=None, ws: WebSocket = None, tool_turn: str = None):
     """대화 로그 1행을 DB에 기록한다 (기존 Unity 클라이언트의 INSERT 이관).
 
     ws가 있으면 저장된 행 그대로를 {op:"log_added", log:{...}}로 그 연결에 밀어
     클라 로그창이 열려 있을 때 즉시 붙이게 한다(2026-09-11). log는 log_query_result의
     logs[] 원소와 같은 모양(LogData).
+
+    tool_turn은 자비스 턴의 도구 왕복 JSON(Core/memory/tool_turn.serialize_tool_turn) — 로그 창에는 보이지 않고
+    다음 자비스 턴 히스토리 복원에만 쓰인다(스펙 2026-09-24 jarvis-history-replay §3). 없으면 NULL.
 
     기록·푸시 실패는 응답 전송을 막지 않아야 하므로 예외를 여기서 전부 삼키고
     경고만 남긴다. DB 호출은 스레드로 — 이벤트 루프를 블로킹하지 않는다.
@@ -71,7 +74,7 @@ async def record_log(user: str, assistant: str, emotion: str,
     row = None
     try:
         row = await asyncio.to_thread(
-            _insert_and_fetch_log, user, assistant, emotion, user_time, assistant_time)
+            _insert_and_fetch_log, user, assistant, emotion, user_time, assistant_time, tool_turn)
     except Exception as e:
         logger.warning(f"⚠️ 대화 로그 기록 실패 (응답 전송에는 영향 없음): {e}")
     if ws is None or row is None:
