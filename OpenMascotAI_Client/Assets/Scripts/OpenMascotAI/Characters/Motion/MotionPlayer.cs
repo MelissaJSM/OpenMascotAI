@@ -32,6 +32,18 @@ namespace OpenMascotAI.Characters.Motion
     /// <summary>SDK CubismMotionPriority와 동일 값(None 0 / Idle 1 / Normal 2 / Force 3).</summary>
     public enum MotionPriority { None = 0, Idle = 1, Normal = 2, Force = 3 }
 
+    /// <summary>지금 파라미터에 값을 쓰고 있는 클립과 그 소유 강도(0..1). <see cref="MotionPlayer.CollectOwners"/>가 채우고,
+    /// 물리 출력 양보(CubismMotionDriver.ApplyPhysicsOwnership, 스펙 2026-09-24 §3-2)가 읽는다.</summary>
+    public readonly struct MotionOwner
+    {
+        /// <summary>값을 쓰고 있는 클립.</summary>
+        public readonly MotionClipData Clip;
+        /// <summary>소유 강도(0..1) — 페이드 가중치와 같이 움직인다.</summary>
+        public readonly float Weight;
+        /// <summary>클립·강도 쌍.</summary>
+        public MotionOwner(MotionClipData clip, float weight) { Clip = clip; Weight = weight; }
+    }
+
     /// <summary>
     /// SDK CubismMotionLayer(큐·EndTime·우선순위) + CubismFadeController.UpdateFade(가중 블렌딩)를
     /// Playables 없이 재현한 순수 상태 기계(스펙 §5.2). 시각(now)은 호출자가 주입 — 단위 테스트 가능.
@@ -50,6 +62,10 @@ namespace OpenMascotAI.Characters.Motion
             public float Speed = 1f;
             /// <summary>루프 재생인가 — 커브 시각을 Length로 나눈 나머지로 돈다.</summary>
             public bool Loop;
+            /// <summary>이 항목이 지금 커브 값으로 파라미터를 "얼마나 소유하는가"(0..1) — Update가 매 프레임 갱신, 값 기록 규칙에는 영향 없음.
+            /// 비페이드 최신 항목 1 · 페이드 중 fadeIn×fadeOut · 비루프 종료 뒤 FadeOutTime 동안 1→0(끝값을 유지하는 동안 물리가 서서히 돌아온다) ·
+            /// 값을 쓰지 않는 이전 항목 0. 물리 출력 양보(스펙 2026-09-24 §3-2)가 CollectOwners로 읽는다.</summary>
+            public float Ownership;
         }
 
         /// <summary>재생 큐 — 마지막 항목이 "최신"(현재 구동 클립), 앞 항목들은 페이드아웃 중.</summary>
@@ -65,6 +81,10 @@ namespace OpenMascotAI.Characters.Motion
         float _returnStart, _returnDuration;
         /// <summary>복귀 시작값을 대상에서 읽어 뒀는가 — FadeOutAll 시점엔 target이 없어 첫 Update로 미룬다.</summary>
         bool _returnStartCaptured;
+        /// <summary>FadeOutAll 시점에 큐에 있던 클립들(중복 제거) — 복귀 중에도 "그 클립이 쓴 값"이 남아 있으므로 소유 강도(1→0)를 이어 준다.</summary>
+        List<MotionClipData> _returnClips;
+        /// <summary>복귀 중 소유 강도(1 − 복귀 진행). 복귀가 끝나면 0.</summary>
+        float _returnOwnership;
 
         /// <summary>현재 큐(읽기 전용) — 테스트·진단용.</summary>
         public IReadOnlyList<Playing> Queue => _queue;
@@ -108,7 +128,7 @@ namespace OpenMascotAI.Characters.Motion
             });
             CurrentPriority = p;
             _finished = false;
-            _return = null;   // 복귀 도중 새 모션 → 새 클립의 페이드인이 현재값(복귀 중간값)에서 이어받는다
+            _return = null; _returnClips = null;   // 복귀 도중 새 모션 → 새 클립의 페이드인이 현재값(복귀 중간값)에서 이어받는다
             return true;
         }
 
@@ -122,7 +142,7 @@ namespace OpenMascotAI.Characters.Motion
             _queue.Clear();
             CurrentPriority = 0;
             _finished = false;
-            _return = null;
+            _return = null; _returnClips = null;
         }
 
         /// <summary>
@@ -132,12 +152,15 @@ namespace OpenMascotAI.Characters.Motion
         /// </summary>
         public void FadeOutAll(float now)
         {
-            if (_queue.Count == 0) { _return = null; CurrentPriority = 0; _finished = false; return; }
+            if (_queue.Count == 0) { _return = null; _returnClips = null; CurrentPriority = 0; _finished = false; return; }
             var byId = new Dictionary<(MotionCurveKind, string), ReturnEntry>();
             var order = new List<ReturnEntry>();
+            _returnClips = new List<MotionClipData>(_queue.Count);
+            _returnOwnership = 1f;
             foreach (var e in _queue)
             {
                 var c = e.Clip;
+                if (!_returnClips.Contains(c)) _returnClips.Add(c);
                 for (int i = 0; i < c.CurveCount; i++)
                 {
                     if (c.Kinds[i] == MotionCurveKind.Ignored) continue;
@@ -167,7 +190,30 @@ namespace OpenMascotAI.Characters.Motion
             float w = _returnDuration <= 0f ? 1f : CubismFadeMath.GetEasingSine((now - _returnStart) / _returnDuration);
             bool done = w >= 1f;
             foreach (var r in _return) Write(target, r.Kind, r.Id, done ? r.End : r.Start + (r.End - r.Start) * w);
-            if (done) _return = null;
+            _returnOwnership = done ? 0f : 1f - w;
+            if (done) { _return = null; _returnClips = null; }
+        }
+
+        /// <summary>
+        /// 지금 파라미터에 값을 쓰고 있는 클립과 소유 강도(0..1)를 into에 채운다(기존 내용은 비운다) — 큐 항목(Ownership&gt;0) +
+        /// FadeOutAll 복귀 중인 클립(복귀 진행에 따라 1→0). 물리 출력 양보(CubismMotionDriver.ApplyPhysicsOwnership)가 Update 직후 매 프레임 부른다.
+        /// 할당 없음. Update가 아직 안 돌았으면 비어 있다.
+        /// </summary>
+        public void CollectOwners(List<MotionOwner> into)
+        {
+            into.Clear();
+            for (int i = 0; i < _queue.Count; i++)
+                if (_queue[i].Ownership > 0f) into.Add(new MotionOwner(_queue[i].Clip, _queue[i].Ownership));
+            if (_return != null && _returnClips != null && _returnOwnership > 0f)
+                for (int i = 0; i < _returnClips.Count; i++) into.Add(new MotionOwner(_returnClips[i], _returnOwnership));
+        }
+
+        /// <summary>비페이드 최신 항목의 소유 강도 — 루프·재생 중이면 1, 비루프가 끝나 끝값을 유지 중이면 FadeOutTime 동안 1→0(FadeOutTime 0이면 즉시 0).</summary>
+        static float HoldOwnership(Playing e, float now)
+        {
+            if (e.Loop || now <= e.EndTime) return 1f;
+            if (e.Clip.FadeOutTime <= 0f) return 0f;
+            return 1f - CubismFadeMath.GetEasingSine((now - e.EndTime) / e.Clip.FadeOutTime);
         }
 
         /// <summary>
@@ -188,6 +234,8 @@ namespace OpenMascotAI.Characters.Motion
                 // SDK CubismFadeController: 비페이드 시 종료된 이전 항목 제거 → Animator(여기선 원값 기록)가 최신만 구동
                 for (int j = _queue.Count - 2; j >= 0; j--)
                     if (now > _queue[j].EndTime) _queue.RemoveAt(j);
+                for (int j = 0; j < _queue.Count - 1; j++) _queue[j].Ownership = 0f;   // 아직 남은 이전 항목은 값을 쓰지 않으니 소유도 없다
+                latest.Ownership = HoldOwnership(latest, now);
                 WriteRaw(latest, latestElapsed, target);
                 if (!latest.Loop && !_finished && now > latest.EndTime)
                 {
@@ -209,6 +257,7 @@ namespace OpenMascotAI.Characters.Motion
                 // SDK가 커브별 페이드아웃에 넘기는 값. 루프 항목(EndTime<0)은 SDK가 매 프레임 EndTime을 다시 찍어
                 // 사실상 가중치 1을 받는다 — 여기서 음수를 넘기면 EasingSine이 0이 되어 페이드인 중 기여가 사라진다.
                 float endTime = e.EndTime < 0f ? float.MaxValue : e.EndTime - elapsed;
+                e.Ownership = Mathf.Clamp01(fadeIn * fadeOut);
                 WriteBlended(e, elapsed, endTime, fadeIn, fadeOut, fadeIn * fadeOut, target);
             }
         }

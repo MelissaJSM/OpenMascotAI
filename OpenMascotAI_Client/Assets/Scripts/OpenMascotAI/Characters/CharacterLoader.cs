@@ -137,12 +137,14 @@ namespace OpenMascotAI.Characters
             // 2) 모델
             GameObject root;
             CubismModel model;
+            string physics3Json = null;   // Wire가 물리 릭을 직접 만들어 소유한다(스펙 2026-09-24 §3-4)
             try
             {
                 var json = CubismModel3Json.LoadAtPath(model3Path, (type, path) => LoadAsset(type, path, textures, mocFull, mocBytes));
                 if (json == null) throw new IOException("model3 파싱 실패");
                 model = json.ToModel(CubismBuiltinPickers.MaterialPicker, CubismBuiltinPickers.TexturePicker, true);
                 if (model == null) throw new IOException("ToModel 실패(moc 손상?)");
+                physics3Json = json.Physics3Json;
                 root = model.gameObject;
             }
             catch (Exception ex) { loaded.Dispose(); done(null, Loc.F("모델 생성 실패: {0}", ex.Message)); yield break; }
@@ -160,7 +162,7 @@ namespace OpenMascotAI.Characters
 
             try
             {
-                Wire(loaded, info, manifest, ctx);
+                Wire(loaded, info, manifest, ctx, physics3Json);
                 PerfProbe.MarkCharacterLoad("wire");
                 BuildExpressions(loaded, dir, manifest, loaded.Diagnostics);
                 PerfProbe.MarkCharacterLoad("expressions");

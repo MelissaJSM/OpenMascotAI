@@ -1,10 +1,10 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Characters/CharacterLoader.Wire.cs — CharacterLoader의 씬 배선 조각(partial).
-// 런타임 생성된 CubismModel에 구 씬과 같은 컴포넌트를 붙인다: 렌더·마스크·레이캐스트 → 눈깜빡임·립싱크 → 시선 → 호흡 → 표정 컨트롤러·모션 드라이버.
+// 런타임 생성된 CubismModel에 구 씬과 같은 컴포넌트를 붙인다: 렌더·마스크·레이캐스트 → 눈깜빡임·립싱크 → 시선 → 호흡 → 물리 릭 소유 → 표정 컨트롤러·모션 드라이버.
 // 블렌드 모드(립싱크 Additive·호흡 Override·시선 Additive)는 실측으로 정한 값이라 각 단계 주석에 근거를 남긴다. LoadSteps가 Wire()를 부른다.
 // EN: CharacterLoader partial that attaches the same components the old scene had to a runtime-built CubismModel:
-//     render/mask/raycast, eye-blink and lip-sync, look-at, breathing, expression controller and motion driver.
-//     Blend modes are empirically chosen (see per-step comments). Entered via Wire() from LoadSteps.
+//     render/mask/raycast, eye-blink and lip-sync, look-at, breathing, loader-owned physics rig, expression controller and
+//     motion driver. Blend modes are empirically chosen (see per-step comments). Entered via Wire() from LoadSteps.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -12,9 +12,11 @@ using Live2D.Cubism.Core;
 using Live2D.Cubism.Framework;
 using Live2D.Cubism.Framework.Expression;
 using Live2D.Cubism.Framework.HarmonicMotion;
+using Live2D.Cubism.Framework.Json;
 using Live2D.Cubism.Framework.LookAt;
 using Live2D.Cubism.Framework.MotionFade;
 using Live2D.Cubism.Framework.MouthMovement;
+using Live2D.Cubism.Framework.Physics;
 using Live2D.Cubism.Framework.Raycasting;
 using Live2D.Cubism.Rendering;
 using Live2D.Cubism.Rendering.Masking;
@@ -40,22 +42,25 @@ namespace OpenMascotAI.Characters
             public readonly LoaderContext Ctx;
             /// <summary>파라미터 id → CubismParameter(WireRenderMaskRaycast가 구축, 중복 id는 첫 것).</summary>
             public readonly Dictionary<string, CubismParameter> ParamById;
+            /// <summary>model3가 가리키는 physics3 JSON 본문(ToModel이 이미 읽은 것). 없으면 null/빈 문자열 — 물리 없는 모델.</summary>
+            public readonly string Physics3Json;
             /// <summary>값 묶음 생성.</summary>
-            public WireArgs(LoadedCharacter c, Model3Info info, CharacterManifest m, LoaderContext ctx, Dictionary<string, CubismParameter> paramById)
+            public WireArgs(LoadedCharacter c, Model3Info info, CharacterManifest m, LoaderContext ctx, Dictionary<string, CubismParameter> paramById, string physics3Json)
             {
-                C = c; Info = info; M = m; Ctx = ctx; ParamById = paramById;
+                C = c; Info = info; M = m; Ctx = ctx; ParamById = paramById; Physics3Json = physics3Json;
             }
         }
 
-        /// <summary>씬 배선 진입점 — 렌더/마스크/레이캐스트 → 눈깜빡임·립싱크 → 시선 → 호흡 → 표정·모션 드라이버 순으로 컴포넌트를 붙인다.
-        /// LoadSteps가 모델 생성 직후 부른다. 예외는 LoadSteps가 "배선 실패"로 바꾸고 캐릭터를 버린다.</summary>
-        static void Wire(LoadedCharacter c, Model3Info info, CharacterManifest m, LoaderContext ctx)
+        /// <summary>씬 배선 진입점 — 렌더/마스크/레이캐스트 → 눈깜빡임·립싱크 → 시선 → 호흡 → 물리 릭 → 표정·모션 드라이버 순으로 컴포넌트를 붙인다.
+        /// LoadSteps가 모델 생성 직후 부른다. 예외는 LoadSteps가 "배선 실패"로 바꾸고 캐릭터를 버린다. physics3Json = ToModel이 읽은 physics3 본문(없으면 null).</summary>
+        static void Wire(LoadedCharacter c, Model3Info info, CharacterManifest m, LoaderContext ctx, string physics3Json)
         {
             var paramById = WireRenderMaskRaycast(c, ctx);
-            var args = new WireArgs(c, info, m, ctx, paramById);
+            var args = new WireArgs(c, info, m, ctx, paramById, physics3Json);
             WireBlinkAndMouth(args);
             WireLook(args);
             WireBreath(args);
+            WirePhysics(args);
             WireExpressionAndMotion(c);
         }
 
@@ -201,7 +206,29 @@ namespace OpenMascotAI.Characters
             c.Diagnostics.Add("호흡 파라미터 " + breathCount + "개");
         }
 
-        /// <summary>표정 컨트롤러(ToModel OW=true) + 모션 드라이버 부착·바인딩.</summary>
+        /// <summary>
+        /// 물리 릭을 로더가 직접 만들어 소유한다(스펙 2026-09-24 §3-4). ToModel이 붙인 CubismPhysicsController의 Rig는 private이라
+        /// 같은 physics3 JSON으로 릭을 다시 만들어 공개 API Initialize(rig)로 갈아 끼우고 LoadedCharacter.PhysicsRig에 둔다 —
+        /// 드라이버가 "모션이 키한 물리 출력"의 Weight를 매 프레임 조정하려면 출력 배열에 손이 닿아야 한다(리플렉션·SDK 수정 없이).
+        /// 물리가 없는 모델(컨트롤러 없음·JSON 없음)이나 파싱 실패는 진단 1줄 + 종전 동작(물리가 늘 이긴다).
+        /// </summary>
+        static void WirePhysics(in WireArgs a)
+        {
+            var c = a.C; var root = c.Root;
+            var physics = root.GetComponent<CubismPhysicsController>();
+            if (physics == null || string.IsNullOrEmpty(a.Physics3Json)) { c.Diagnostics.Add("물리 없음"); return; }   // loc-ignore
+            CubismPhysicsRig rig;
+            try { rig = CubismPhysics3Json.LoadFrom(a.Physics3Json)?.ToRig(); }
+            catch (Exception e) { c.Diagnostics.Add("물리 릭 재구성 실패: " + e.Message); return; }   // loc-ignore
+            if (rig == null || rig.SubRigs == null) { c.Diagnostics.Add("물리 릭 재구성 실패: 빈 릭"); return; }   // loc-ignore
+            physics.Initialize(rig);   // Awake() 재실행 — Controller·Parameters·서브릭 입자를 새 릭 기준으로 초기화(ToModel이 만든 릭은 버려진다)
+            c.PhysicsRig = rig;
+            int outputs = 0;
+            foreach (var s in rig.SubRigs) if (s?.Output != null) outputs += s.Output.Length;
+            c.Diagnostics.Add("물리 출력 " + outputs + "개");   // loc-ignore
+        }
+
+        /// <summary>표정 컨트롤러(ToModel OW=true) + 모션 드라이버 부착·바인딩(물리 릭이 있으면 소유권 결선까지).</summary>
         static void WireExpressionAndMotion(LoadedCharacter c)
         {
             var root = c.Root; var model = c.Model;
@@ -214,6 +241,7 @@ namespace OpenMascotAI.Characters
             // 모션 드라이버
             c.Driver = root.AddComponent<CubismMotionDriver>();
             c.Driver.Bind(model);
+            if (c.PhysicsRig != null) c.Driver.BindPhysics(c.PhysicsRig);   // 모션이 키한 물리 출력은 모션이 소유(스펙 2026-09-24)
         }
     }
 }

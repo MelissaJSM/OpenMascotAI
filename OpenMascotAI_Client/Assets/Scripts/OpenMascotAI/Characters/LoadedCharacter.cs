@@ -39,6 +39,9 @@ namespace OpenMascotAI.Characters
         public CubismModel Model;
         /// <summary>Live2D 모션 드라이버(재생·터치 반응). VRM은 null.</summary>
         public CubismMotionDriver Driver;
+        /// <summary>Live2D 물리 릭 — 로더가 physics3로 직접 만들어 컨트롤러에 넣은 것(모션이 키한 출력 양보에 드라이버가 쓴다, 스펙 2026-09-24 §3-4).
+        /// 물리 없는 모델·VRM은 null.</summary>
+        public Live2D.Cubism.Framework.Physics.CubismPhysicsRig PhysicsRig;
         /// <summary>Live2D 표정 컨트롤러 — 슬롯 인덱스(SlotToIndex)로 표정을 켠다.</summary>
         public CubismExpressionController Expression;
         /// <summary>표정 SO 목록(Owned) — RebuildExpressions가 통째로 갈아 끼운다.</summary>
@@ -116,7 +119,7 @@ namespace OpenMascotAI.Characters
             foreach (var o in Owned) if (o != null) SafeDestroy(o);
             Owned.Clear();
             EmotionImages.Clear();
-            Root = null; Model = null; Driver = null; Expression = null; ExpressionList = null;
+            Root = null; Model = null; Driver = null; PhysicsRig = null; Expression = null; ExpressionList = null;
             Vrm = null; VrmDriver = null; TiltPivot = null; Light = null;
         }
 

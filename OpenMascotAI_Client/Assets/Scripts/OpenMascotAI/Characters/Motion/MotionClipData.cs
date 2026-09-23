@@ -6,6 +6,7 @@
 //     segment parser so values match the importer. Built by CharacterLoader (character folder clips) and by Live2DAutoSet's
 //     pre-write self-check; consumed by MotionPlayer.
 // ──────────────────────────────────────────────────────────────────────────────
+using System.Collections.Generic;
 using Live2D.Cubism.Framework.Json;
 using UnityEngine;
 
@@ -38,6 +39,65 @@ namespace OpenMascotAI.Characters.Motion
 
         /// <summary>커브 개수(Ids.Length).</summary>
         public int CurveCount => Ids.Length;
+
+        /// <summary>"키했다"고 볼 상수 차이 하한 — 이보다 작은 기본값 차이는 내보내기 부동소수 잡음으로 본다.</summary>
+        public const float KeyedEpsilon = 1e-3f;
+
+        bool[] _animated;                      // 커브별 "움직이는가" — IsKeyed 지연 캐시(Curves 길이가 바뀌면 다시 만든다)
+        float[] _constant;                     // 상수 커브의 값(_animated=false일 때만 의미)
+        Dictionary<string, int> _paramIndex;   // Parameter 커브 id → 인덱스(중복 id는 첫 것)
+
+        /// <summary>Parameter 커브 중 id의 인덱스(없으면 -1). PartOpacity/Model 커브는 대상이 아니다. 첫 호출에 사전을 만든다.</summary>
+        public int IndexOfParameter(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return -1;
+            if (_paramIndex == null || _paramIndex.Count > CurveCount)
+            {
+                _paramIndex = new Dictionary<string, int>(CurveCount, System.StringComparer.Ordinal);
+                for (int i = 0; i < CurveCount; i++)
+                    if (i < Kinds.Length && Kinds[i] == MotionCurveKind.Parameter && !_paramIndex.ContainsKey(Ids[i])) _paramIndex[Ids[i]] = i;
+            }
+            return _paramIndex.TryGetValue(id, out var idx) ? idx : -1;
+        }
+
+        /// <summary>
+        /// 커브 i가 그 파라미터를 <b>실제로 정하는가</b> — 값이 변하거나(키 값이 다름·접선 있음), 상수라도 모델 기본값과 다르면 true.
+        /// Cubism Animator 내보내기는 모델의 모든 파라미터에 상수 커브(대개 기본값)를 넣으므로 "커브가 있다"만으로는 의도를 알 수 없다.
+        /// 물리 출력 소유권(CubismMotionDriver.ApplyPhysicsOwnership, 스펙 2026-09-24 §3-1)이 이 기준을 쓴다. Ignored·범위 밖은 false.
+        /// </summary>
+        public bool IsKeyed(int i, float defaultValue)
+        {
+            if (i < 0 || i >= CurveCount || i >= Kinds.Length || Kinds[i] == MotionCurveKind.Ignored) return false;
+            EnsureKeyedCache();
+            return _animated[i] || Mathf.Abs(_constant[i] - defaultValue) > KeyedEpsilon;
+        }
+
+        /// <summary>커브별 움직임 여부·상수값 캐시를 만든다(첫 IsKeyed에서 1회, 커브 배열 길이가 바뀌면 다시).</summary>
+        void EnsureKeyedCache()
+        {
+            int n = CurveCount;
+            if (_animated != null && _animated.Length == n) return;
+            _animated = new bool[n]; _constant = new float[n];
+            for (int i = 0; i < n; i++)
+                _animated[i] = IsAnimated(Curves != null && i < Curves.Length ? Curves[i] : null, out _constant[i]);
+        }
+
+        /// <summary>커브가 상수가 아닌가. 키가 없으면 상수 0. 어떤 키 값이 첫 키와 다르거나 어떤 키의 접선이 0이 아니면 움직인다
+        /// (같은 끝값 사이가 베지어로 불룩한 세그먼트는 접선으로만 드러난다). constant = 상수일 때의 값(움직이면 첫 키 값).</summary>
+        public static bool IsAnimated(AnimationCurve curve, out float constant)
+        {
+            constant = 0f;
+            if (curve == null || curve.length == 0) return false;
+            var first = curve[0];
+            constant = first.value;
+            for (int k = 0; k < curve.length; k++)
+            {
+                var key = curve[k];
+                if (Mathf.Abs(key.value - constant) > KeyedEpsilon) return true;
+                if (Mathf.Abs(key.inTangent) > KeyedEpsilon || Mathf.Abs(key.outTangent) > KeyedEpsilon) return true;
+            }
+            return false;
+        }
 
         /// <summary>motion3.json 본문을 파싱한다. 손상된 JSON·길이 0·세그먼트 변환 실패는 예외 대신 null — 호출자는 그 클립을 건너뛴다.</summary>
         public static MotionClipData FromMotion3Json(string json, string name)

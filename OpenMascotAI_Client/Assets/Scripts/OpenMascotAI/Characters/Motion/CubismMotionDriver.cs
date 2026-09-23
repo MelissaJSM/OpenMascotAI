@@ -2,14 +2,17 @@
 // Characters/Motion/CubismMotionDriver.cs
 // Live2D 모델에 붙는 MonoBehaviour — 순수 MotionPlayer를 Cubism 갱신 파이프라인(ICubismUpdatable, FadeController 자리)에 얹어
 // 매 프레임 파라미터·파츠 불투명도·모델 불투명도에 값을 기록하고, 클립이 없을 때의 절차 터치 반응(ProceduralTouchReaction)을 같은 자리에서 더한다.
-// CharacterLoader.Wire가 AddComponent·Bind로 만들고 EmotialController가 Player를 통해 재생을 지시한다.
+// 모션이 키한 물리 출력 파라미터는 물리 출력 Weight를 낮춰 모션이 소유하게 한다(스펙 2026-09-24).
+// CharacterLoader.Wire가 AddComponent·Bind(+BindPhysics)로 만들고 EmotialController가 Player를 통해 재생을 지시한다.
 // EN: MonoBehaviour that drives the pure MotionPlayer inside Cubism's update order (in place of CubismFadeController), writing
 //     parameter/part/model values each frame, and layers the procedural sensitive-touch reaction on top with per-frame revert.
+//     Physics outputs that the playing clip actually keys are handed to the clip by lowering their physics output weight.
 //     Created and bound by CharacterLoader.Wire; playback requests come from EmotialController via Player.
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using Live2D.Cubism.Core;
 using Live2D.Cubism.Framework;
+using Live2D.Cubism.Framework.Physics;
 using Live2D.Cubism.Rendering;
 using OpenMascotAI.Characters.AutoGen;
 using UnityEngine;
@@ -21,6 +24,9 @@ namespace OpenMascotAI.Characters.Motion
     /// 기록한다(스펙 §5.3). 기준선 복원은 CubismModel이 매 프레임 이미 하므로 여기서는 값 기록만.
     /// 민감 부위 절차 터치 반응(StartTouchReaction — 스펙 2026-08-28 §6, 2026-09-09 §6)도 같은 파이프라인 위에 얹어
     /// 구동한다 — 정규화 오프셋을 BindTouchRoles로 받은 역할 맵으로 각 파라미터 범위에 환산해 기록한다.
+    /// 물리 출력 소유권(스펙 2026-09-24): 원작자 모션이 손으로 키한 물리 출력(팔·치마·머리카락 물리 파라미터)은
+    /// CubismPhysicsController(800)가 매 프레임 덮어써 화면에 나오지 않았다 → 재생 중인 클립이 <b>실제로 키한</b> 출력은
+    /// 그 출력의 Weight를 모션 소유 강도만큼 낮춰 모션 값이 남게 한다(ApplyPhysicsOwnership).
     /// </summary>
     public sealed class CubismMotionDriver : MonoBehaviour, ICubismUpdatable, IMotionTarget
     {
@@ -38,6 +44,14 @@ namespace OpenMascotAI.Characters.Motion
         readonly ProceduralTouchReaction _touch = new ProceduralTouchReaction();
         /// <summary>절차 반응이 쓰는 역할 → 파라미터(스펙 2026-09-09 §6) — 로더가 ResolveRoleMap 결과를 넘긴다. null이면 반응 생략.</summary>
         Dictionary<Live2DRole, Live2DParamDescriptor> _touchRoles;
+
+        // ── 물리 출력 소유권(스펙 2026-09-24 §3-3) ──
+        /// <summary>물리 출력 1개 참조 — 서브릭·출력 인덱스·원래 Weight·대상 파라미터(기본값·ID를 여기서 읽는다).</summary>
+        sealed class PhysicsOutputRef { public CubismPhysicsSubRig SubRig; public int Index; public float OriginalWeight; public CubismParameter Param; }
+        /// <summary>결선된 물리 출력들(대상 파라미터가 모델에 있는 것만). null = 물리 없음/미결선 → 소유권 단계 생략.</summary>
+        List<PhysicsOutputRef> _physicsOutputs;
+        /// <summary>프레임마다 재사용하는 소유자 목록(Player.CollectOwners 출력).</summary>
+        readonly List<MotionOwner> _owners = new List<MotionOwner>();
 
         /// <summary>절차 터치 반응이 쓸 역할 맵을 받는다(로더가 ResolveRoleMap 뒤 호출). null이면 반응은 아무 파라미터도 움직이지 않는다.</summary>
         public void BindTouchRoles(Live2DRoleMap map) { _touchRoles = map?.Roles; }
@@ -73,9 +87,12 @@ namespace OpenMascotAI.Characters.Motion
         /// <summary>Bind가 끝나 파라미터 결선이 살아 있는가(Unbind 뒤 false).</summary>
         public bool IsBound => _params != null;
 
-        /// <summary>모델의 파라미터·파츠·렌더 컨트롤러를 ID 사전으로 결선한다(로더가 모델 생성 직후 호출). model이 null이면 빈 결선 — 재생은 아무것도 쓰지 않는다.</summary>
+        /// <summary>모델의 파라미터·파츠·렌더 컨트롤러를 ID 사전으로 결선한다(로더가 모델 생성 직후 호출). model이 null이면 빈 결선 — 재생은 아무것도 쓰지 않는다.
+        /// 물리 결선은 따로 <see cref="BindPhysics"/>(Bind 뒤에).</summary>
         public void Bind(CubismModel model)
         {
+            RestorePhysicsWeights();
+            _physicsOutputs = null;
             _params = new Dictionary<string, CubismParameter>();
             _parts = new Dictionary<string, CubismPart>();
             if (model != null)
@@ -87,7 +104,46 @@ namespace OpenMascotAI.Characters.Motion
             HasUpdateController = GetComponent<CubismUpdateController>() != null;
         }
 
-        /// <summary>캐릭터 언바인드/교체 시 호출 — 모션을 즉시 정지하고 결선을 해제한다(스펙 §6.3).</summary>
+        /// <summary>
+        /// 물리 릭을 결선한다(로더가 Bind 뒤 호출, 스펙 2026-09-24 §3-4). 대상 파라미터가 모델에 있는 출력만 기억하고 원래 Weight를 보관한다 —
+        /// 매 프레임 <see cref="ApplyPhysicsOwnership"/>이 "재생 중인 클립이 키한 출력"의 Weight를 낮춘다. null·빈 릭·Bind 전이면 결선 없음(종전 동작).
+        /// </summary>
+        public void BindPhysics(CubismPhysicsRig rig)
+        {
+            RestorePhysicsWeights();
+            _physicsOutputs = null;
+            if (rig == null || rig.SubRigs == null || _params == null) return;
+            var list = new List<PhysicsOutputRef>();
+            foreach (var sub in rig.SubRigs)
+            {
+                if (sub?.Output == null) continue;
+                for (int j = 0; j < sub.Output.Length; j++)
+                {
+                    var id = sub.Output[j].DestinationId;
+                    if (string.IsNullOrEmpty(id) || !_params.TryGetValue(id, out var p)) continue;
+                    list.Add(new PhysicsOutputRef { SubRig = sub, Index = j, OriginalWeight = sub.Output[j].Weight, Param = p });
+                }
+            }
+            _physicsOutputs = list.Count > 0 ? list : null;
+        }
+
+        /// <summary>파라미터 id를 대상으로 하는 (첫) 물리 출력의 현재 Weight(0..100). 물리 미결선·해당 출력 없음이면 -1. 테스트·진단용.</summary>
+        public float PhysicsOutputWeight(string paramId)
+        {
+            if (_physicsOutputs == null || string.IsNullOrEmpty(paramId)) return -1f;
+            for (int i = 0; i < _physicsOutputs.Count; i++)
+                if (_physicsOutputs[i].Param.Id == paramId) return _physicsOutputs[i].SubRig.Output[_physicsOutputs[i].Index].Weight;
+            return -1f;
+        }
+
+        /// <summary>결선된 물리 출력 Weight를 원래 값으로 되돌린다(Unbind·재결선 시).</summary>
+        void RestorePhysicsWeights()
+        {
+            if (_physicsOutputs == null) return;
+            foreach (var o in _physicsOutputs) o.SubRig.Output[o.Index].Weight = o.OriginalWeight;
+        }
+
+        /// <summary>캐릭터 언바인드/교체 시 호출 — 모션을 즉시 정지하고 결선(물리 Weight 복원 포함)을 해제한다(스펙 §6.3).</summary>
         public void Unbind()
         {
             Player.StopAll();
@@ -95,22 +151,29 @@ namespace OpenMascotAI.Characters.Motion
             _appliedTouch.Clear();
             _cheekWritten = false;
             _touchRoles = null;
+            RestorePhysicsWeights();
+            _physicsOutputs = null;
             _params = null;
             _parts = null;
             _render = null;
         }
 
-        /// <summary>프레임당 1회(Cubism 갱신 순서 100): 직전 터치 델타 되돌리기 → 모션 기록 → 절차 터치 반응 델타 덧셈·홍조 덮어쓰기. 미결선이면 아무것도 하지 않는다.</summary>
-        public void OnLateUpdate()
+        /// <summary>프레임당 1회(Cubism 갱신 순서 100) — <see cref="Tick"/>(Time.time).</summary>
+        public void OnLateUpdate() => Tick(Time.time);
+
+        /// <summary>1프레임 구동(시각 주입 — EditMode 테스트는 Time.time이 멈춰 있어 직접 준다): 직전 터치 델타 되돌리기 → 모션 기록 →
+        /// 물리 출력 소유권 반영 → 절차 터치 반응 델타 덧셈·홍조 덮어쓰기. 미결선이면 아무것도 하지 않는다.</summary>
+        public void Tick(float now)
         {
             if (_params == null) return;
             RevertAppliedTouch();     // 직전 프레임 오프셋을 먼저 지운다 — 뒤따르는 클립 기록이 깨끗한 기준 위에 얹힌다
-            Player.Update(Time.time, this);
+            Player.Update(now, this);
+            ApplyPhysicsOwnership();
 
-            bool touchActive = _touch.IsActive(Time.time) && _touchRoles != null;
+            bool touchActive = _touch.IsActive(now) && _touchRoles != null;
             if (touchActive)
             {
-                var o = _touch.Sample(Time.time);
+                var o = _touch.Sample(now);
                 AddRole(Live2DRole.BodyX, o.BodyX); AddRole(Live2DRole.BodyZ, o.BodyZ);
                 AddRole(Live2DRole.HeadX, o.HeadX); AddRole(Live2DRole.HeadZ, o.HeadZ);
                 AddRole(Live2DRole.BrowLForm, o.Brow); AddRole(Live2DRole.BrowRForm, o.Brow);
@@ -125,6 +188,32 @@ namespace OpenMascotAI.Characters.Motion
                 // 덮어쓴 홍조는 되돌리기 대상이 아니라 스냅샷에 그대로 남는다 — 반응이 끝난 첫 프레임에 한 번만 기본값으로
                 SetRole(Live2DRole.Cheek, 0f);
                 _cheekWritten = false;
+            }
+        }
+
+        /// <summary>
+        /// 물리 출력마다 "재생 중인 클립이 그 파라미터를 실제로 키했는가 × 클립 소유 강도"의 최댓값(own)을 구해
+        /// Weight = 원래 Weight × (1 − own)으로 쓴다. SDK CubismPhysicsSubRig.UpdateOutputParameterValue의
+        /// <c>value = param×(1−w) + physics×w</c>가 곧 모션 값과 물리 값의 선형 블렌드가 된다 — 페이드인·교차 페이드·종료 감쇠·
+        /// FadeOutAll 복귀에서 값이 튀지 않는다. 물리 시뮬레이션 자체는 계속 돌아 소유가 풀리는 순간 자연스러운 상태에서 이어받는다.
+        /// 키하지 않은 출력(생성 세트·물리 출력을 안 건드린 원작 모션)은 own=0 → 종전대로 물리가 움직인다.
+        /// </summary>
+        void ApplyPhysicsOwnership()
+        {
+            if (_physicsOutputs == null) return;
+            Player.CollectOwners(_owners);
+            for (int i = 0; i < _physicsOutputs.Count; i++)
+            {
+                var o = _physicsOutputs[i];
+                float own = 0f;
+                for (int k = 0; k < _owners.Count; k++)
+                {
+                    var owner = _owners[k];
+                    if (owner.Weight <= own) continue;   // 더 큰 값만 결과를 바꾼다
+                    int ci = owner.Clip.IndexOfParameter(o.Param.Id);
+                    if (ci >= 0 && owner.Clip.IsKeyed(ci, o.Param.DefaultValue)) own = owner.Weight;
+                }
+                o.SubRig.Output[o.Index].Weight = o.OriginalWeight * (1f - Mathf.Clamp01(own));
             }
         }
 
