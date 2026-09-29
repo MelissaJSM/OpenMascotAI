@@ -18,8 +18,8 @@ namespace OpenMascotAI.Intro
     /// <summary>교체 계획의 순수 규칙 — 경로 이름·분류·zip 안전성·디스크 여유. 실제 파일 작업은 UpdateApplier.
     ///
     /// 분류 원칙(스펙 §3): `OpenMascotAI_Data/`는 통째 스왑, 그 밖의 stage 파일은 파일 단위 덮어쓰기,
-    /// 사용자 데이터(`Characters/`·`settings.json`)와 작업 폴더(`_update/`)는 zip에 들어 있어도 쓰지 않는다.
-    /// 앱 폴더에 있지만 stage에 없는 것은 건드리지 않는다(불가침) — 그래서 Characters/·settings.json이 보존된다.</summary>
+    /// 사용자 데이터(`Characters/`·`Jarvis/`·`settings.json`)와 작업 폴더(`_update/`)는 zip에 들어 있어도 쓰지 않는다.
+    /// 앱 폴더에 있지만 stage에 없는 것은 건드리지 않는다(불가침) — 그래서 Characters/·Jarvis/·settings.json이 보존된다.</summary>
     public static class UpdatePlan
     {
         /// <summary>실행 파일 이름 — 덮어쓰기 순서의 맨 마지막, 적용기 기동 대상.</summary>
@@ -47,9 +47,13 @@ namespace OpenMascotAI.Intro
         /// 지금은 VAD 모델(StreamingAssets/Vad/silero_vad.onnx — 인트로 VadEnsure·AudioModelDownloader가 기록)뿐. '/' 구분 상대경로.</summary>
         public static readonly string[] PreservedDataDirs = { "StreamingAssets/Vad" };
 
+        /// <summary>자비스 데이터 폴더(메모·별칭·타이머·루틴·확인 기억·파일 색인) — 설정 파일 옆에 산다(JarvisHost.Bind).</summary>
+        public const string JarvisDirName = "Jarvis";
+
         // 예약 폴더(_Data.new/·_Data.old/)는 적용 중 스왑·롤백이 쓰는 이름 — zip에 들어 있어도 쓰지 않는다.
+        // Jarvis/는 사용자 데이터 — zip에 섞여 들어가도(개발 빌드 폴더를 통째로 묶은 경우) 사용자의 메모·별칭·타이머를 덮지 않는다(R5).
         static readonly string[] ForbiddenPrefixes =
-            { "Characters/", UpdateDirName + "/", DataDirName + DataNewSuffix + "/", DataDirName + DataOldSuffix + "/" };
+            { "Characters/", JarvisDirName + "/", UpdateDirName + "/", DataDirName + DataNewSuffix + "/", DataDirName + DataOldSuffix + "/" };
         static readonly string[] ForbiddenFiles = { "settings.json" };   // 앱 폴더 루트의 사용자 설정 — zip에 있어도 쓰지 않는다
 
         /// <summary>stage 상대경로('/' 또는 '\' 구분) → 앱 폴더에 어떻게 들어가는가.</summary>

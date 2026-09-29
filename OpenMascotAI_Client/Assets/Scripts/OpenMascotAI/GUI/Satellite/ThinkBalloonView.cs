@@ -150,18 +150,25 @@ namespace OpenMascotAI.GUI.Satellite
             if (sprite != null && _image != null) _image.sprite = sprite;
         }
 
-        /// <summary>페이드 아웃 후 ThinkPanel을 비활성으로 — 레이아웃 엔진이 자리를 비우도록.</summary>
+        /// <summary>페이드 아웃 후 ThinkPanel을 비활성으로 — 레이아웃 엔진이 자리를 비우도록.
+        /// 콜백은 Card의 비활성화가 끝난 뒤 불린다(WindowAnimator, D33) — 그래서 여기서 부모(ThinkPanel)를 꺼도 안전하다.
+        /// Card가 비활성화되는 도중 부모 SetActive(false)를 부르면 "GameObject is already being activated or deactivated." 오류였다.</summary>
         public void Hide()
         {
             if (!gameObject.activeSelf) return;
             EnsureBuilt();
             if (_anim == null) { gameObject.SetActive(false); return; }
             _hiding = true;
-            _anim.Hide(() =>
+            var anim = _anim;
+            anim.Hide(() =>
             {
                 if (this == null) return;
                 _hiding = false;
-                gameObject.SetActive(false);
+                // 퇴장 도중 ThinkPanel이나 그 조상이 먼저 꺼져 OnDisable이 부른 경우 — 비활성화가 아직 진행 중이라
+                // 여기서 SetActive를 부르면 같은 오류가 난다. ThinkPanel 자신이 꺼지는 중이면 이미 꺼지고 있고,
+                // 조상이 꺼진 경우엔 다음 Show가 카드를 다시 띄우므로 건너뛰어도 된다.
+                if (anim != null && anim.FlushingOnDisable) return;
+                if (gameObject.activeSelf) gameObject.SetActive(false);
             });
         }
 

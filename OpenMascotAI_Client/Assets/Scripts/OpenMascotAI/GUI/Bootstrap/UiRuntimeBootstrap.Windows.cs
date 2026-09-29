@@ -79,8 +79,13 @@ namespace OpenMascotAI.GUI.Bootstrap
                     if (ctx.LogCtrl.LogsOpen) ctx.LogCtrl.OnLogs();
                 });
             // 캐릭터 매핑 창 — ✕는 패널 비활성화(전용 컨트롤러 없이 창 자체가 상태를 갖지 않는다).
+            // 이미 꺼졌으면(퇴장 애니메이션이 끝낸 경우·잠금 등 외부 경로가 먼저 닫은 경우) 다시 부르지 않는다.
             ctx.MappingRt = AttachWindow(ctx.PanelManager, (int)UISettingEnums.PanelsEnum.CharacterMappingPanel, "캐릭터 매핑",   // loc-ignore — 로그용 창 이름
-                () => PanelGo(ctx.PanelManager, (int)UISettingEnums.PanelsEnum.CharacterMappingPanel)?.SetActive(false));
+                () =>
+                {
+                    var mapping = PanelGo(ctx.PanelManager, (int)UISettingEnums.PanelsEnum.CharacterMappingPanel);
+                    if (mapping != null && mapping.activeSelf) mapping.SetActive(false);
+                });
 
             // 창 올리기 상한 경계 — static 필드라 직렬화 대상이 아니다(코드 배선 필수).
             // Dimmers는 T6에서 TotalCanvas 직계로 독립했고, LockPanel은 그보다 뒤(위)라

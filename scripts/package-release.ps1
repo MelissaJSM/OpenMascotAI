@@ -1,9 +1,15 @@
 ﻿<#
 .SYNOPSIS
-  Builds/ 포터블 빌드 → GitHub Release 첨부용 zip + .sha256 (스펙 2026-08-21 §1).
+  Builds/ 포터블 빌드 → GitHub Release 첨부용 zip + .sha256 (스펙 2026-08-21 §1, 허용 목록 2026-09-29 R5).
 .DESCRIPTION
-  zip 루트에 OpenMascotAI.exe 가 오도록 빌드 폴더를 그대로 담되, dev 전용 폴더·옛 산출물·
-  사용자 데이터·업데이트 작업 폴더·로그는 뺀다. 엔트리 이름은 UTF-8(한글 캐릭터 파일명 보존).
+  클라 zip은 허용 목록만 담는다 — exe·런타임 DLL·크래시 핸들러·version.txt·D3D12/·OpenMascotAI_Data/(ARM64 플러그인·
+  키워드 모델 제외)·CharacterPacks/, 그리고 저장소 루트에 있으면 THIRD_PARTY_NOTICES.md·LICENSE. 빌드 폴더에 쌓이는
+  개발자 개인 데이터(Jarvis/·settings*.json·Characters/)·옛 빌드(stream_check/·LuciaProject*)·디버그 배치 파일은
+  목록에 없으므로 자동으로 빠진다(제외 목록 방식은 새로 생긴 폴더를 놓쳤다).
+  빌드 신선도: exe 옆 version.txt(Editor/PlayerBuild가 빌드 뒤 기록)가 없거나 릴리스 버전과 다르면 멈춘다.
+  서버 zip은 git이 추적하는 서버 파일에서 tests/·devtools/·docs/·CLAUDE.md를 뺀다(G8 — 업데이트 때 기존 설치본에서
+  그 파일들이 지워지는 것이 의도). 엔트리 이름은 UTF-8(한글 캐릭터 파일명 보존), 구분자는 '/'.
+  도트 소싱(. .\scripts\package-release.ps1)하면 함수·목록만 싣고 끝난다 — 허용 목록 판정을 가짜 폴더로 시험할 때 쓴다.
 .EXAMPLE
   .\scripts\package-release.ps1                     # 버전 = ProjectSettings.asset 의 bundleVersion
   .\scripts\package-release.ps1 -Version 1.2.6      # 버전 지정
@@ -13,6 +19,112 @@ param(
   [string]$OutDir   = (Join-Path $PSScriptRoot "..\dist"),
   [string]$Version  = ""
 )
+
+# ── 허용 목록 (R5) ───────────────────────────────────────────────────────────────
+# 빌드 폴더 루트에서 담는 파일 — Unity IL2CPP 플레이어 런타임 + 버전 표식(Intro/Model/ReleaseLayout.VersionFileName).
+$ClientRootFiles = @('OpenMascotAI.exe', 'UnityPlayer.dll', 'GameAssembly.dll', 'baselib.dll', 'UnityCrashHandler64.exe', 'version.txt')
+# 빌드 폴더 루트에서 통째로 담는 폴더.
+$ClientRootDirs = @('D3D12', 'OpenMascotAI_Data', 'CharacterPacks')
+# 위 폴더 안에서도 빼는 곳 — ReleaseLayout.PrunedBuildDirs와 같다(PlayerBuild가 빌드 뒤 지우지만, 옛 빌드 폴더를 대비해 한 번 더).
+$ClientExcludedDirs = @('OpenMascotAI_Data/Plugins/ARM64', 'OpenMascotAI_Data/StreamingAssets/Keyword')
+# 저장소 루트에서 복사해 zip 루트에 넣는 고지 파일(없으면 건너뜀).
+$RepoNoticeFiles = @('THIRD_PARTY_NOTICES.md', 'LICENSE')
+# 서버 zip에서 빼는 추적 파일(G8) — 폴더 접두어와 루트 파일.
+$ServerExcludedPrefixes = @('tests/', 'devtools/', 'docs/')
+$ServerExcludedFiles = @('CLAUDE.md')
+# exe 옆 버전 표식 파일 이름(Intro/Model/ReleaseLayout.VersionFileName).
+$VersionFileName = 'version.txt'
+
+function Test-ClientExcludedPath {
+  <# .SYNOPSIS 빌드 폴더 기준 '/' 상대경로가 제외 폴더(ARM64·Keyword) 안인가. #>
+  param([Parameter(Mandatory)][string]$Rel)
+  foreach ($x in $ClientExcludedDirs) {
+    if ($Rel -ieq $x -or $Rel.StartsWith("$x/", [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+  }
+  return $false
+}
+
+function Add-ClientDirEntries {
+  <# .SYNOPSIS 폴더를 재귀로 훑어 파일과 빈 폴더를 엔트리 목록에 더한다(상대경로는 이름을 이어 붙여 만든다 — 8.3 짧은 경로와 섞여도 안전). #>
+  param([string]$DirPath, [string]$Rel, [System.Collections.Generic.List[object]]$Into)
+  $children = @(Get-ChildItem -LiteralPath $DirPath -Force)
+  if ($children.Count -eq 0) {
+    $Into.Add([pscustomobject]@{ Source = $DirPath; Entry = "$Rel/"; IsDir = $true })
+    return
+  }
+  foreach ($c in $children) {
+    $childRel = "$Rel/$($c.Name)"
+    if (Test-ClientExcludedPath $childRel) { continue }
+    if ($c.PSIsContainer) { Add-ClientDirEntries -DirPath $c.FullName -Rel $childRel -Into $Into }
+    else { $Into.Add([pscustomobject]@{ Source = $c.FullName; Entry = $childRel; IsDir = $false }) }
+  }
+}
+
+function Get-ClientReleaseEntries {
+  <# .SYNOPSIS 클라 zip에 담을 엔트리(Source 전체 경로·Entry '/' 상대경로·IsDir) — 허용 목록만, 빌드 폴더의 나머지는 모두 뺀다. #>
+  param([Parameter(Mandatory)][string]$BuildDir, [string]$RepoRoot = "")
+  $list = New-Object 'System.Collections.Generic.List[object]'
+  foreach ($f in $ClientRootFiles) {
+    $p = Join-Path $BuildDir $f
+    if (Test-Path -LiteralPath $p -PathType Leaf) { $list.Add([pscustomobject]@{ Source = $p; Entry = $f; IsDir = $false }) }
+  }
+  foreach ($d in $ClientRootDirs) {
+    $p = Join-Path $BuildDir $d
+    if (Test-Path -LiteralPath $p -PathType Container) { Add-ClientDirEntries -DirPath $p -Rel $d -Into $list }
+  }
+  if ($RepoRoot) {
+    foreach ($n in $RepoNoticeFiles) {
+      $p = Join-Path $RepoRoot $n
+      if (Test-Path -LiteralPath $p -PathType Leaf) { $list.Add([pscustomobject]@{ Source = $p; Entry = $n; IsDir = $false }) }
+    }
+  }
+  return ,$list
+}
+
+function Get-ClientSkippedTopLevel {
+  <# .SYNOPSIS 빌드 폴더 루트에서 허용 목록 밖이라 빠지는 이름들(패키징 로그용). #>
+  param([Parameter(Mandatory)][string]$BuildDir)
+  $allowed = @($ClientRootFiles + $ClientRootDirs)
+  return @(Get-ChildItem -LiteralPath $BuildDir -Force | Where-Object { $allowed -notcontains $_.Name } | ForEach-Object { $_.Name })
+}
+
+function Test-ServerReleasePath {
+  <# .SYNOPSIS git ls-files 상대경로('/')가 서버 zip에 들어가는가 — tests/·devtools/·docs/·루트 CLAUDE.md는 뺀다(G8). #>
+  param([Parameter(Mandatory)][string]$Rel)
+  foreach ($p in $ServerExcludedPrefixes) {
+    if ($Rel.StartsWith($p, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+  }
+  foreach ($f in $ServerExcludedFiles) { if ($Rel -ieq $f) { return $false } }
+  return $true
+}
+
+function Read-BuildVersion {
+  <# .SYNOPSIS exe 옆 version.txt의 버전(첫 비어 있지 않은 줄) — 파일이 없으면 $null. #>
+  param([Parameter(Mandatory)][string]$BuildDir)
+  $p = Join-Path $BuildDir $VersionFileName
+  if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { return $null }
+  foreach ($line in [System.IO.File]::ReadAllLines($p)) {
+    $v = $line.Trim().Trim([char]0xFEFF).Trim()
+    if ($v) { return $v }
+  }
+  return ""
+}
+
+function Assert-BuildVersion {
+  <# .SYNOPSIS 빌드 신선도 — version.txt가 없거나 릴리스 버전과 다르면 "다시 빌드하라"로 멈춘다. #>
+  param([Parameter(Mandatory)][string]$BuildDir, [Parameter(Mandatory)][string]$Version)
+  $built = Read-BuildVersion -BuildDir $BuildDir
+  if ($null -eq $built) {
+    throw "$VersionFileName 없음: $BuildDir — 옛 빌드일 수 있다. Unity에서 PlayerBuild.Win64(메뉴 Tools/OpenMascotAI/Build Player (Win64))로 다시 빌드한 뒤 실행"
+  }
+  if ($built -ne $Version) {
+    throw "빌드 버전 불일치: $VersionFileName=$built, 릴리스=$Version — PlayerBuild.Win64로 다시 빌드한 뒤 실행"
+  }
+}
+
+# 도트 소싱이면 함수·목록만 싣고 끝낸다(시험용).
+if ($MyInvocation.InvocationName -eq '.') { return }
+
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -AssemblyName System.IO.Compression
@@ -34,78 +146,61 @@ if ($serverVersion -ne $Version) { throw "버전 불일치: 클라 bundleVersion
 
 $BuildDir = (Resolve-Path $BuildDir).Path
 if (-not (Test-Path (Join-Path $BuildDir "OpenMascotAI.exe"))) { throw "OpenMascotAI.exe 없음: $BuildDir" }
-
-# 제외 — 이름 기준(robocopy /XD /XF). dev 전용·옛 산출물·사용자 데이터·업데이트 작업 폴더·로그.
-# 사용자 데이터 폴더는 루트 기준 절대경로로(이름 매칭이 트리 어디서든 걸리지 않게), dev 전용·옛 산출물은 이름 패턴으로.
-$excludeDirs  = @('*_BackUpThisFolder_ButDontShipItWithYourGame','*_BurstDebugInformation_DoNotShip','LuciaProject*') + @('Characters','_update','Captures','dist' | ForEach-Object { Join-Path $BuildDir $_ })
-# settings_old.json = 설정 마이그레이션 백업(사용자 데이터). error.png 등 루트에 떨어진 잡파일은 개별 지정(*.png는 CharacterPacks 텍스처까지 막으므로 금지).
-$excludeFiles = @('LuciaProject*','settings.json','settings_old.json','error.png','*.log')
+Assert-BuildVersion -BuildDir $BuildDir -Version $Version
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $OutDir  = (Resolve-Path $OutDir).Path
 $zipName = "OpenMascotAI-v$Version-win64.zip"
 $zipPath = Join-Path $OutDir $zipName
-$staging = Join-Path $env:TEMP ("om-release-" + [guid]::NewGuid().ToString("N"))
-New-Item -ItemType Directory $staging | Out-Null
-# $env:TEMP는 8.3(짧은) 경로일 수 있는데(예: RPIO_D~1) Get-ChildItem의 .FullName은 항상 긴 경로를 반환한다.
-# 아래 substring이 두 형태를 섞어 자르면 엔트리 이름이 깨지므로, 실제 경로로 정규화해 둔다.
-$staging = (Get-Item -LiteralPath $staging).FullName
+
+# 1) 허용 목록 엔트리 — 빌드 폴더의 나머지(개인 데이터·옛 빌드·디버그 파일)는 담지 않는다.
+$entries = Get-ClientReleaseEntries -BuildDir $BuildDir -RepoRoot $repoRoot
+if (-not ($entries | Where-Object { $_.Entry -eq 'OpenMascotAI.exe' })) { throw "허용 목록에 exe가 없음 — 목록 확인" }
+$skipped = Get-ClientSkippedTopLevel -BuildDir $BuildDir
+if ($skipped.Count -gt 0) { Write-Host "    제외(허용 목록 밖): $($skipped -join ', ')" }
+
+# 2) zip — exe가 zip 루트. UTF-8 엔트리명.
+# NOTE: Windows PowerShell 5.1(.NET Framework)의 ZipFile.CreateFromDirectory는 엔트리 이름 구분자로
+# '\'(백슬래시)를 그대로 남긴다(.NET Framework 버그 — .NET Core/5+에서는 '/'). ZIP 스펙(APPNOTE)은
+# 항상 '/'를 요구하며, 클라이언트/타 플랫폼 압축 해제기가 백슬래시를 디렉터리 구분자로 인식하지
+# 못할 수 있다. 그래서 파일 단위로 엔트리를 만들며 구분자를 '/'로 강제한다(엔트리 이름은 목록이 이미 '/').
+if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+$zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create, [System.Text.Encoding]::UTF8)
 try {
-  # 1) 필터 복사 (빈 폴더 포함). robocopy 종료 코드 8 이상만 실패.
-  & robocopy $BuildDir $staging /E /NFL /NDL /NJH /NJS /NP /XD @excludeDirs /XF @excludeFiles | Out-Null
-  if ($LASTEXITCODE -ge 8) { throw "robocopy 실패 (코드 $LASTEXITCODE)" }
-  if (-not (Test-Path (Join-Path $staging "OpenMascotAI.exe"))) { throw "스테이징에 exe가 없음 — 제외 규칙 확인" }
-
-  # 2) zip — exe가 zip 루트. UTF-8 엔트리명.
-  # NOTE: Windows PowerShell 5.1(.NET Framework)의 ZipFile.CreateFromDirectory는 엔트리 이름 구분자로
-  # '\'(백슬래시)를 그대로 남긴다(.NET Framework 버그 — .NET Core/5+에서는 '/'). ZIP 스펙(APPNOTE)은
-  # 항상 '/'를 요구하며, 클라이언트/타 플랫폼 압축 해제기가 백슬래시를 디렉터리 구분자로 인식하지
-  # 못할 수 있다. 그래서 CreateFromDirectory 대신 파일 단위로 엔트리를 만들며 구분자를 '/'로 강제한다.
-  if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
-  $zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create, [System.Text.Encoding]::UTF8)
-  try {
-    Get-ChildItem -LiteralPath $staging -Recurse -File | ForEach-Object {
-      $rel = $_.FullName.Substring($staging.Length + 1) -replace '\\', '/'
-      [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
-    }
-    # 빈 폴더도 담는다(robocopy /E가 스테이징에 남겨둔 것과 동일하게).
-    Get-ChildItem -LiteralPath $staging -Recurse -Directory | ForEach-Object {
-      if (-not (Get-ChildItem -LiteralPath $_.FullName -Force | Select-Object -First 1)) {
-        $rel = ($_.FullName.Substring($staging.Length + 1) -replace '\\', '/') + '/'
-        $zip.CreateEntry($rel) | Out-Null
-      }
-    }
+  foreach ($e in $entries) {
+    if ($e.IsDir) { $zip.CreateEntry($e.Entry) | Out-Null }   # 빈 폴더도 담는다
+    else { [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $e.Source, $e.Entry, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null }
   }
-  finally {
-    $zip.Dispose()
-  }
-
-  # 3) sha256 — sha256sum 형식 "<hex>  <파일명>" (클라이언트는 첫 토큰만 읽는다)
-  $hash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-  [System.IO.File]::WriteAllText("$zipPath.sha256", "$hash  $zipName`n", (New-Object System.Text.UTF8Encoding($false)))
 }
 finally {
-  Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
+  $zip.Dispose()
 }
 
-# ── 서버 zip: git이 추적하는 서버 파일 + release-manifest.json (스펙 §1) ─────────────────
+# 3) sha256 — sha256sum 형식 "<hex>  <파일명>" (클라이언트는 첫 토큰만 읽는다)
+$hash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+[System.IO.File]::WriteAllText("$zipPath.sha256", "$hash  $zipName`n", (New-Object System.Text.UTF8Encoding($false)))
+
+# ── 서버 zip: git이 추적하는 서버 파일(tests/·devtools/·docs/·CLAUDE.md 제외) + release-manifest.json (스펙 §1, G8) ──
 $serverRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\OpenMascotAI_Server")).Path
 $serverZipName = "OpenMascotAI-server-v$Version.zip"
 $serverZipPath = Join-Path $OutDir $serverZipName
 $files = & git -C $serverRoot ls-files
 if ($LASTEXITCODE -ne 0 -or -not $files) { throw "git ls-files 실패 — 서버 파일 목록을 얻지 못함" }
-$entries = @()
+$serverFiles = @($files | Where-Object { Test-ServerReleasePath $_ } | Sort-Object)
+Write-Host "    서버: 추적 $(@($files).Count)개 중 $($serverFiles.Count)개 (tests/·devtools/·docs/·CLAUDE.md 제외)"
+$manifestEntries = @()
 if (Test-Path $serverZipPath) { Remove-Item $serverZipPath -Force }
 $szip = [System.IO.Compression.ZipFile]::Open($serverZipPath, [System.IO.Compression.ZipArchiveMode]::Create, [System.Text.Encoding]::UTF8)
 try {
-  foreach ($rel in ($files | Sort-Object)) {
+  foreach ($rel in $serverFiles) {
     $full = Join-Path $serverRoot $rel
     if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { continue }   # 추적되지만 작업 트리에 없는 파일은 건너뜀
     $h = (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant()
-    $entries += [ordered]@{ path = $rel; sha256 = $h; size = (Get-Item -LiteralPath $full).Length }
+    $manifestEntries += [ordered]@{ path = $rel; sha256 = $h; size = (Get-Item -LiteralPath $full).Length }
     [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($szip, $full, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
   }
-  $manifest = [ordered]@{ version = $Version; files = @($entries) } | ConvertTo-Json -Depth 4 -Compress
+  $manifest = [ordered]@{ version = $Version; files = @($manifestEntries) } | ConvertTo-Json -Depth 4 -Compress
   $entry = $szip.CreateEntry("release-manifest.json")
   $w = New-Object System.IO.StreamWriter($entry.Open(), (New-Object System.Text.UTF8Encoding($false)))
   try { $w.Write($manifest) } finally { $w.Dispose() }
@@ -113,11 +208,11 @@ try {
 finally { $szip.Dispose() }
 $shash = (Get-FileHash $serverZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 [System.IO.File]::WriteAllText("$serverZipPath.sha256", "$shash  $serverZipName`n", (New-Object System.Text.UTF8Encoding($false)))
-Write-Host "OK  $serverZipPath  ($([math]::Round((Get-Item $serverZipPath).Length / 1MB, 1))MB, $($entries.Count) files)"
+Write-Host "OK  $serverZipPath  ($([math]::Round((Get-Item $serverZipPath).Length / 1MB, 1))MB, $($manifestEntries.Count) files)"
 Write-Host "    $serverZipPath.sha256  $shash"
 
 $size = [math]::Round((Get-Item $zipPath).Length / 1MB)
-Write-Host "OK  $zipPath  (${size}MB)"
+Write-Host "OK  $zipPath  (${size}MB, $($entries.Count) entries)"
 Write-Host "    $zipPath.sha256  $hash"
-$global:LASTEXITCODE = 0   # robocopy 종료 코드(1=복사함)가 세션에 남지 않게
+$global:LASTEXITCODE = 0   # git 등 네이티브 명령의 종료 코드가 세션에 남지 않게
 Write-Host "다음: GitHub Release 'v$Version' 을 만들고 네 파일(클라 zip/sha256 + 서버 zip/sha256)을 첨부한다 (테스트는 프리릴리스로 — latest 에 안 잡힌다)."

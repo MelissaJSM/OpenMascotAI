@@ -17,12 +17,17 @@ namespace OpenMascotAI.Intro.Tests
         [TestCase("_update/stage/x", UpdateAction.Forbidden)]
         [TestCase("OpenMascotAI_Data.new/x", UpdateAction.Forbidden)]
         [TestCase("OpenMascotAI_Data.old/x", UpdateAction.Forbidden)]
+        // 자비스 데이터(메모·별칭·타이머·확인 기억·파일 색인)는 설정 파일 옆 Jarvis/ — zip에 섞여도 덮어쓰지 않는다(R5).
+        [TestCase("Jarvis/Notes/memo.md", UpdateAction.Forbidden)]
+        [TestCase("Jarvis/timers.json", UpdateAction.Forbidden)]
+        [TestCase("jarvis\\aliases.txt", UpdateAction.Forbidden)]
+        [TestCase("JarvisReadme.txt", UpdateAction.Overwrite)]
         public void Classify(string rel, UpdateAction expected) => Assert.AreEqual(expected, UpdatePlan.Classify(rel));
 
         [Test] public void OrderForCopy_ExeLast_DataAndForbiddenExcluded_CaseInsensitiveSort()
         {
             var order = UpdatePlan.OrderForCopy(new[]
-                { "OpenMascotAI.exe", "z.dll", "OpenMascotAI_Data/a", "settings.json", "A.dll", "Characters/x", "b\\c.txt" });
+                { "OpenMascotAI.exe", "z.dll", "OpenMascotAI_Data/a", "settings.json", "A.dll", "Characters/x", "b\\c.txt", "Jarvis/timers.json" });
             CollectionAssert.AreEqual(new[] { "A.dll", "b/c.txt", "z.dll", "OpenMascotAI.exe" }, order);
         }
 

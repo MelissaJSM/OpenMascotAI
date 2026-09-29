@@ -130,6 +130,7 @@ namespace OpenMascotAI.EditorTools
             tdd.value = 0;
             tdd.RefreshShownValue();
             SettingRowLayoutBaker.Normalize(tdd);
+            FitDropdownToRow(tdd, RowHeight);
             ddTemplate.gameObject.SetActive(false);
 
             // 3) 마이크 카드 이동
@@ -162,6 +163,32 @@ namespace OpenMascotAI.EditorTools
                       + " {" + string.Join(", ", pageContent.Cast<Transform>().Select(c => c.name + "/[" + string.Join(", ", c.Cast<Transform>().Select(g => g.name)) + "]")) + "}");
         }
 
+        /// <summary>
+        /// 드롭다운을 행 높이에 맞춘다(D34) — 세로 가운데 고정·높이 = 행 높이. 가로(라벨 오른쪽~행 끝)는 SettingRowLayoutBaker.Normalize가 정한 대로 둔다.
+        /// 마이크 행을 복제해 오면 드롭다운이 위쪽 고정·높이 100 그대로라, 행만 50으로 줄이면 아래 볼륨 줄을 덮었다.
+        /// 다른 탭의 드롭다운 행(대상 모니터·언어·캡처 모니터)과 같은 배치다.
+        /// </summary>
+        static void FitDropdownToRow(TMP_Dropdown dd, float rowHeight)
+        {
+            var rt = (RectTransform)dd.transform;
+            rt.anchorMin = new Vector2(rt.anchorMin.x, 0.5f);
+            rt.anchorMax = new Vector2(rt.anchorMax.x, 0.5f);
+            rt.pivot = new Vector2(rt.pivot.x, 0.5f);
+            rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, 0f);
+            rt.sizeDelta = new Vector2(rt.sizeDelta.x, rowHeight);
+            TargetMonitorRowBaker.MarkChanged(rt);
+        }
+
+        /// <summary>자식 rect가 행 rect 안에 세로로 들어가는가(행 로컬 좌표, 0.5px 허용) — 넘치면 아래 행을 덮는다.</summary>
+        static bool FitsVertically(RectTransform row, RectTransform child)
+        {
+            var corners = new Vector3[4];
+            child.GetWorldCorners(corners);
+            float bottom = row.InverseTransformPoint(corners[0]).y, top = row.InverseTransformPoint(corners[1]).y;
+            var r = row.rect;
+            return bottom >= r.yMin - 0.5f && top <= r.yMax + 0.5f;
+        }
+
         /// <summary>fromCard/name 템플릿을 toCard 아래에 같은 이름·비활성으로 복제한다. 원본이 없으면 예외.</summary>
         static void CopyTemplate(Transform fromCard, Transform toCard, string name)
         {
@@ -173,7 +200,8 @@ namespace OpenMascotAI.EditorTools
 
         /// <summary>
         /// 저장 전 자가 검증 — 탭 인덱스·나브 라벨/스킨, 페이지 비활성·ScrollRect 참조, 카드 구성 [OutputCard, MicCard],
-        /// 템플릿 3종의 비활성·행 높이, OutputCard 영속 이벤트 부재, 마이크 드롭다운·MicrophoneRecord 참조 보존, 음성 탭 SpeakerCard 보존. 어긋나면 예외.
+        /// 템플릿 3종의 비활성·행 높이, 출력 장치 드롭다운이 행 높이 안(D34), OutputCard 영속 이벤트 부재, 마이크 드롭다운·MicrophoneRecord 참조 보존,
+        /// 음성 탭 SpeakerCard 보존. 어긋나면 예외.
         /// </summary>
         static void SelfCheck(Transform navButtons, Transform contentArea, GameObject nav, GameObject page,
             Transform voicePage, DropdownManager dm, TMP_Dropdown micDd)
@@ -204,6 +232,9 @@ namespace OpenMascotAI.EditorTools
             var tdd = template.GetComponentInChildren<TMP_Dropdown>(true);
             Must(tdd != null && tdd != micDd, "DropdownTemplate 드롭다운");
             Must(template.Find(JarvisTabBaker.LabelName)?.GetComponent<TMP_Text>() != null, "DropdownTemplate/Label");
+            // 드롭다운이 행 높이를 넘으면 바로 아래 볼륨 줄을 덮는다(D34 — 행만 50으로 줄이고 드롭다운은 위쪽 고정 100이었다).
+            Must(FitsVertically((RectTransform)template, (RectTransform)tdd.transform),
+                "DropdownTemplate 드롭다운이 행 높이(" + RowHeight + "px)를 넘는다 — 아래 행을 덮음");
 
             // OutputCard(복제 템플릿) 밑에는 영속 이벤트가 전혀 없어야 한다 — 배선은 전부 런타임(SoundTabController).
             // MicCard는 대상에서 제외한다 — 이동해 온 마이크 드롭다운이 씬 영속 콜(DropdownManager.SetMicDevice)을

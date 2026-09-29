@@ -13,8 +13,8 @@ namespace OpenMascotAI.GUI.Window
     /// 구조(ChromeShadow/ChromeBg/ChromeTitleBar/Title/Close)는 5차 T6에서 씬에 베이크됐고
     /// 생성 코드 Build()는 T9에서 제거됐다 — 이제 이 컴포넌트는 직렬화된 CloseButton에
     /// 리스너를 걸 뿐이다. Title은 씬에 저장된 직렬화 값이라 유지(감사가 참조).
-    /// ✕ 닫기는 WindowAnimator.Hide 완료 후 CloseAction 실행 — 크롬이 이미 SetActive(false)를
-    /// 끝낸 뒤라, CloseAction의 기존 닫기 메서드가 SetActive(false)를 또 불러도 무해(이미 비활성).</summary>
+    /// ✕ 닫기는 WindowAnimator.Hide 완료 후 CloseAction 실행 — 애니메이터가 SetActive(false)를 **끝낸 뒤** 콜백을 부르므로(D33),
+    /// CloseAction의 기존 닫기 메서드가 SetActive(false)를 또 불러도 무해(이미 비활성).</summary>
     public class WindowChrome : MonoBehaviour
     {
         /// <summary>창 제목(씬 직렬화 값) — 런타임에서 그리지 않고 베이커 감사만 참조한다.</summary>

@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/InputHandler.cs
 // TMP_InputField 묶음(UISettingEnums.InputEnum 인덱스)의 입력 처리 — 채팅 전송(엔터 원시 폴링 + onEndEdit),
-// 비밀번호/서버 설정 그룹의 Tab 이동, 잠금 입력창의 한글·공백 차단, IME 잠금(LateUpdate).
+// 비밀번호/서버 설정 그룹의 Tab 이동·Enter 제출(묶음 판정은 Layout/FieldGroupKeys), 잠금 입력창의 한글·공백 차단, IME 잠금(LateUpdate).
 // 씬 UnityEvent(OnClickSendButton·LockOfKorean·IMEController)와 GameManager.InputHandler로 진입한다.
 // 서버 IP/포트 표시 갱신(SetserverIP/SetserverPort)은 SaveController 로드 경로가 부른다.
 // EN: Handles the scene's TMP_InputFields — chat submit (raw Enter polling + onEndEdit), Tab focus
@@ -11,6 +11,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using System.Text.RegularExpressions;
+using OpenMascotAI.Layout;
 using OpenMascotAI.Live2D;
 using TMPro;
 using OpenMascotAI.Server;
@@ -67,11 +68,11 @@ namespace OpenMascotAI.GUI
         private static readonly Regex KoreanRegex = new Regex(@"[가-힣ㄱ-ㅎㅏ-ㅣ]", RegexOptions.Compiled);   // loc-ignore — 한글 입력 감지 정규식
         private static readonly Regex SpaceRegex = new Regex(@"\s");
         
-        // Enum 범위 캐싱 (탭 이동 로직용)
+        // 입력칸 묶음의 두 끝 인덱스(둘 다 묶음 안) — Tab 이동·Enter 제출 판정(FieldGroupKeys)용
         private readonly int _pStart = (int)UISettingEnums.InputEnum.OldPassword;
-        private readonly int _pEnd   = (int)UISettingEnums.InputEnum.NewPasswordCheck; 
+        private readonly int _pEnd   = (int)UISettingEnums.InputEnum.NewPasswordCheck;
         private readonly int _sStart = (int)UISettingEnums.InputEnum.ServerIP;
-        private readonly int _sEnd   = (int)UISettingEnums.InputEnum.SqlPort;          
+        private readonly int _sEnd   = (int)UISettingEnums.InputEnum.SqlPort;
 
         // 매니저 참조 (Awake에서 GameManager.Instance로 취득 — _inputHandler는 씬에 배선된 자기 자신)
         private InputHandler _inputHandler;
@@ -142,8 +143,8 @@ namespace OpenMascotAI.GUI
                 if (inputField == null) return;
                 int index = inputs.IndexOf(inputField);
                 
-                // 비밀번호 입력 그룹 또는 서버 설정 그룹 내에서 탭 이동
-                if (InRangeTab(index, _pStart, _pEnd) || InRangeTab(index, _sStart, _sEnd))
+                // 비밀번호 입력 그룹 또는 서버 설정 그룹 내에서 탭 이동(각 묶음의 마지막 칸에서는 멈춘다)
+                if (FieldGroupKeys.TabMovesNext(index, _pStart, _pEnd) || FieldGroupKeys.TabMovesNext(index, _sStart, _sEnd))
                 {
                     int next = index + 1;
                     if (next >= _inputHandler.inputs.Count) return; 
@@ -259,8 +260,9 @@ namespace OpenMascotAI.GUI
                     GameManager.Instance.StreamingSampleMic?.SuppressListening(); // 음성 인식 일시 중지
                     ProcessInput(inputValue);       // 채팅 메시지 전송
                 }
-                else if (InRangeEnter(index, UISettingEnums.InputEnum.OldPassword, UISettingEnums.InputEnum.NewPasswordCheck))
+                else if (FieldGroupKeys.EnterSubmits(index, _pStart, _pEnd))
                 {
+                    // 마지막 칸("새 비밀번호 확인") 포함 — Tab 판정과 같은 "끝 제외" 범위를 쓰던 때는 그 칸의 Enter가 죽어 있었다(D35).
                     _lockController.LockPasswordChanger(); // 비밀번호 변경 시도
                 }
             }
@@ -451,17 +453,6 @@ namespace OpenMascotAI.GUI
 
         #endregion
 
-        #region Helper Methods (보조 메서드)
-
-        /// <summary>인덱스가 [start, endExclusive) 안인지 — Tab 이동 그룹 판정용(마지막 필드에서는 다음으로 넘어가지 않는다).</summary>
-        private bool InRangeTab(int i, int start, int endExclusive) => i >= start && i < endExclusive;
-        
-        /// <summary>인덱스가 enum 범위 [start, endExclusive) 안인지 — 엔터 처리 그룹 판정용.</summary>
-        private bool InRangeEnter(int value, UISettingEnums.InputEnum start, UISettingEnums.InputEnum endExclusive)
-        {
-            return value >= (int)start && value < (int)endExclusive;
-        }
-
-        #endregion
+        // 묶음 범위 판정(Tab: 마지막 칸 제외 · Enter: 마지막 칸 포함)은 Layout/FieldGroupKeys(순수, EditMode 테스트)로 옮겼다.
     }
 }

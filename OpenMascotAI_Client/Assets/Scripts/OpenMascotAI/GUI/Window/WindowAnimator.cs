@@ -4,8 +4,9 @@
 // 경로와 호환되고, Hide(onHidden)는 WindowChrome ✕·잠금 해제(LockController)·설정창 닫기(SettingController)가 부른다.
 // UiRuntimeBootstrap이 설정/로그 창과 잠금 패널에, ThinkBalloonView가 생각 말풍선 카드에 붙인다.
 // 투명 창(DWM)에서 알파 0 프레임이 흰색으로 번쩍이는 실측 때문에 MinRenderedAlpha 하한과 프레임 진행 상한(WindowAnimMath)을 둔다.
-// EN: Show/hide animator (fade + 0.96→1 pop) for windows and panels. Auto-plays on OnEnable; Hide() animates out
-//     and flushes the completion callback through OnDisable so external SetActive(false) never loses it.
+// 퇴장 완료 콜백은 비활성화가 끝난 뒤에 부른다(Layout/HideCallbackSlot) — 비활성화 도중 부르면 콜백 안의 SetActive가 오류를 낸다(D33).
+// EN: Show/hide animator (fade + 0.96→1 pop) for windows and panels. Auto-plays on OnEnable; Hide() animates out and
+//     runs the completion callback after SetActive(false) returns; an external SetActive(false) still flushes it via OnDisable.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
@@ -63,7 +64,15 @@ namespace OpenMascotAI.GUI.Window
 
         CanvasGroup _cg;
         Coroutine _running;    // 진행 중인 CoPlay(등장이든 퇴장이든 하나) — null이면 애니메이션 없음
-        Action _pendingHidden; // Hide 완료 콜백 — 코루틴이 외부 SetActive(false)로 죽어도 OnDisable이 flush
+        // Hide 완료 콜백 — 정상 퇴장은 비활성화가 끝난 뒤 CoPlay가, 외부 SetActive(false)로 코루틴이 죽으면 OnDisable이 정확히 1회 부른다
+        readonly HideCallbackSlot _hidden = new HideCallbackSlot();
+
+        /// <summary>
+        /// OnDisable이 보류 콜백을 부르는 중인가 — 외부 SetActive(false)(자신·조상)로 닫혀 **비활성화가 아직 진행 중**이라는 뜻.
+        /// 이때 콜백이 부모 등 다른 오브젝트의 SetActive를 부르면 "GameObject is already being activated or deactivated." 오류가
+        /// 난다(2026-09-29 실측: 자식 비활성화 도중 부모 SetActive(false)). 콜백은 이 값을 보고 SetActive를 건너뛴다(ThinkBalloonView).
+        /// </summary>
+        public bool FlushingOnDisable { get; private set; }
 
         /// <summary>CanvasGroup 확보.</summary>
         void Awake() => EnsureGroup();
@@ -78,7 +87,7 @@ namespace OpenMascotAI.GUI.Window
         public void Show()
         {
             EnsureGroup();
-            _pendingHidden = null;
+            _hidden.Cancel();
             _cg.blocksRaycasts = true; // Hide가 꺼둔 값 원복
             if (!gameObject.activeInHierarchy)
             {
@@ -92,7 +101,8 @@ namespace OpenMascotAI.GUI.Window
             _running = StartCoroutine(CoPlay(show: true, from, null));
         }
 
-        /// <summary>퇴장 재생 뒤 SetActive(false). onHidden은 OnDisable에서 정확히 1회 실행된다(이미 비활성이면 즉시 호출).
+        /// <summary>퇴장 재생 뒤 SetActive(false). onHidden은 정확히 1회 — 정상 퇴장이면 SetActive(false)가 **끝난 뒤**,
+        /// 외부 SetActive(false)로 먼저 닫히면 OnDisable에서(이미 비활성이면 즉시 호출).
         /// 퇴장 중엔 blocksRaycasts를 꺼 유령 클릭을 막고, 진행 중 Show가 오면 현재 알파에서 이어 등장하며 콜백은 폐기된다.</summary>
         public void Hide(Action onHidden = null)
         {
@@ -103,15 +113,14 @@ namespace OpenMascotAI.GUI.Window
             }
             EnsureGroup();
             if (_running != null) StopCoroutine(_running);
-            _pendingHidden = onHidden;
+            _hidden.Arm(onHidden);
             _cg.blocksRaycasts = false; // 퇴장 중 유령 클릭 방지 (Show/OnDisable에서 원복)
             // 현재 알파에서 이어서 퇴장 — Show 진행 중 Hide여도 스냅 없음 (평시엔 1).
-            _running = StartCoroutine(CoPlay(show: false, _cg.alpha, () =>
-            {
-                // 콜백은 직접 부르지 않는다 — SetActive(false)→OnDisable의 flush 단일 경로로
-                // 통일해 외부 SetActive(false)로 코루틴이 죽는 경우와 중복/유실 없이 동작.
-                gameObject.SetActive(false);
-            }));
+            // 끝 프레임: 콜백을 먼저 꺼내 두고 SetActive(false) → 비활성화가 다 끝난 다음 콜백(D33).
+            // 전에는 SetActive(false) 안에서 불리는 OnDisable이 콜백을 실행해, 감정 카드(Card의 콜백이 부모 ThinkPanel을 끈다)가
+            // "GameObject is already being activated or deactivated." 오류를 냈다. SetActive(false)로 이 코루틴이 멈춰도
+            // 지금 실행 중인 단계는 끝까지 돌므로 콜백은 빠지지 않는다.
+            _running = StartCoroutine(CoPlay(show: false, _cg.alpha, () => _hidden.Complete(() => gameObject.SetActive(false))));
         }
 
         /// <summary>등장/퇴장 공용 코루틴 — from에서 목표 알파(1 또는 0)까지 진행하며 ApplyFrame을 부른다.
@@ -161,19 +170,22 @@ namespace OpenMascotAI.GUI.Window
             transform.localScale = new Vector3(s, s, 1f);
         }
 
-        /// <summary>꺼질 때 상태 원복(알파 1·raycast·스케일)과 보류 중인 Hide 콜백 flush — 정상 퇴장·외부 SetActive(false) 모두 이 한 경로로 수렴.</summary>
+        /// <summary>꺼질 때 상태 원복(알파 1·raycast·스케일). 퇴장 도중 외부 SetActive(false)(자신·조상)로 먼저 닫혔으면
+        /// 보류 중인 Hide 콜백을 여기서 정확히 1회 부른다 — 정상 퇴장 완료는 콜백을 미리 꺼내 가므로 여기서는 비어 있다.</summary>
         void OnDisable()
         {
-            // 외부 SetActive(false)로 즉시 닫힌 경우 상태 원복 (다음 열기 대비)
+            // 외부 SetActive(false)로 즉시 닫힌 경우 상태 원복 (다음 열기 대비) — 비활성 상태라 알파 1이 그려지지 않는다
             _cg.alpha = 1f;
             _cg.blocksRaycasts = true;
             transform.localScale = Vector3.one;
             _running = null;
-            // Hide 진행 중 코루틴이 죽어도 닫힘 콜백은 유실 없이 여기서 flush
-            // (Hide 정상 완료 경로도 SetActive(false)→여기로 수렴 — 정확히 1회 실행)
-            var pending = _pendingHidden;
-            _pendingHidden = null;
-            pending?.Invoke();
+            // Hide 진행 중 코루틴이 외부 비활성화로 죽어도 닫힘 콜백은 유실 없이 여기서 부른다.
+            // 이때는 비활성화가 아직 진행 중이다 — 콜백은 FlushingOnDisable을 보고 SetActive를 건너뛴다.
+            var pending = _hidden.TakeOnDisable();
+            if (pending == null) return;
+            FlushingOnDisable = true;
+            try { pending(); }
+            finally { FlushingOnDisable = false; }
         }
 
         /// <summary>CanvasGroup을 찾고 없으면 추가한다(멱등).</summary>

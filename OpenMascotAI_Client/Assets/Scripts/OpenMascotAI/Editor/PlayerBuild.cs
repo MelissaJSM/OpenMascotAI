@@ -3,12 +3,18 @@
 // Win64 플레이어 빌드 도구. 메뉴 Tools/OpenMascotAI/Build Player (Win64) 또는 배치
 // -executeMethod OpenMascotAI.EditorTools.PlayerBuild.Win64 [-buildDir <dir>]로 실행한다.
 // 빌드 전에 투명 창 전제(TransparentWindowRules: D3D11 단독·DXGI 플립 OFF)를 검사해 어긋나면 중단한다.
-// 씬을 바꾸지 않으므로 몇 번을 돌려도 결과는 같다(출력 exe만 덮어쓴다).
+// 빌드가 성공하면 exe 옆에 version.txt(bundleVersion)를 쓰고, 산출물에서 ARM64 플러그인·안 쓰는 키워드 모델 폴더를 지운다
+// (Intro/Model/ReleaseLayout — 원본 에셋은 그대로, scripts/package-release.ps1이 version.txt로 빌드 신선도를 대조한다).
+// 씬을 바꾸지 않으므로 몇 번을 돌려도 결과는 같다.
 // EN: Win64 player build entry (menu or -executeMethod). Verifies the transparent-window build
-//     prerequisites via Settings/TransparentWindowRules before calling BuildPipeline.BuildPlayer;
-//     exits 1 in batch mode on violation or build failure.
+//     prerequisites via Settings/TransparentWindowRules before calling BuildPipeline.BuildPlayer; on success
+//     stamps version.txt next to the exe and prunes ReleaseLayout.PrunedBuildDirs from the output.
+//     Exits 1 in batch mode on violation or build failure.
 // ──────────────────────────────────────────────────────────────────────────────
+using System.IO;
 using System.Linq;
+using System.Text;
+using OpenMascotAI.Intro;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
@@ -21,7 +27,8 @@ namespace OpenMascotAI.EditorTools
     {
         /// <summary>
         /// 활성 씬 목록으로 StandaloneWindows64 플레이어를 빌드한다. 출력 폴더는 -buildDir 인자(기본 Builds).
-        /// 투명 창 전제 검사에 실패하거나 빌드 결과가 Succeeded가 아니면 배치 모드에서는 종료 코드 1로 나간다.
+        /// 성공하면 산출물 후처리(<see cref="PostProcessOutput"/>)를 한다. 투명 창 전제 검사·빌드·후처리 중 하나라도 실패하면
+        /// 배치 모드에서는 종료 코드 1로 나간다.
         /// </summary>
         [MenuItem("Tools/OpenMascotAI/Build Player (Win64)")]
         public static void Win64()
@@ -35,7 +42,35 @@ namespace OpenMascotAI.EditorTools
                                                    BuildTarget.StandaloneWindows64, BuildOptions.None);
             var s = report.summary;
             Debug.Log($"[PlayerBuild] {s.result} errors={s.totalErrors} warnings={s.totalWarnings} size={s.totalSize} time={s.totalTime}");
-            if (s.result != BuildResult.Succeeded && Application.isBatchMode) EditorApplication.Exit(1);
+            if (s.result != BuildResult.Succeeded) { if (Application.isBatchMode) EditorApplication.Exit(1); return; }
+            if (!PostProcessOutput(dir) && Application.isBatchMode) EditorApplication.Exit(1);
+        }
+
+        /// <summary>
+        /// 빌드 산출물 후처리(스펙 2026-09-29 R5·G13) — ① ReleaseLayout.PrunedBuildDirs(x64에 딸려 오는 ARM64 플러그인·코드가 쓰지 않는
+        /// 키워드 모델)를 **출력 폴더에서만** 지운다(원본 Assets/StreamingAssets/Keyword는 그대로). ② exe 옆에 version.txt(bundleVersion 한 줄)를
+        /// 쓴다 — exe에는 앱 버전이 실리지 않아 패키징 스크립트가 이 파일로 "새로 빌드했는가"를 대조한다. 실패하면 오류를 남기고 false.
+        /// </summary>
+        static bool PostProcessOutput(string dir)
+        {
+            try
+            {
+                foreach (var target in ReleaseLayout.PruneTargets(dir))
+                {
+                    if (!Directory.Exists(target)) continue;
+                    Directory.Delete(target, true);
+                    Debug.Log("[PlayerBuild] 산출물에서 제외: " + target);
+                }
+                var versionPath = Path.Combine(dir, ReleaseLayout.VersionFileName);
+                File.WriteAllText(versionPath, ReleaseLayout.FormatVersionFile(PlayerSettings.bundleVersion), new UTF8Encoding(false));
+                Debug.Log($"[PlayerBuild] {ReleaseLayout.VersionFileName} = {PlayerSettings.bundleVersion} → {versionPath}");
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[PlayerBuild] 산출물 후처리 실패(version.txt·가지치기): " + e.Message);
+                return false;
+            }
         }
 
         /// <summary>

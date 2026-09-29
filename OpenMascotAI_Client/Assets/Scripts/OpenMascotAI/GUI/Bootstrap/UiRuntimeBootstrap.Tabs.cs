@@ -1,13 +1,16 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Bootstrap/UiRuntimeBootstrap.Tabs.cs
 // UiRuntimeBootstrap의 설정창 탭 조각 — NavRail 버튼 14개(TabsEnum) onClick 배선과 탭별 위젯 배선
-// (가이드 본문·초기화 확인 카드·업데이트·사운드·디버그·잠금·비밀번호·캡처 토글·설명서 버튼). Install()이 부른다.
+// (가이드 본문·초기화 확인 카드·업데이트·사운드·디버그·잠금(기본 비밀번호 안내)·비밀번호·서버 재부팅 확인 카드·캡처 토글·
+// 설명서 버튼). Install()이 부른다.
 // EN: Settings-tab slice — wires the 14 NavRail buttons (TabsEnum) and the per-tab widgets (guide body,
-//     reset/lock confirm cards, update/sound/debug tab controllers, password, capture toggle). Called from Install().
+//     reset/lock confirm cards, update/sound/debug tab controllers, password, server-reboot confirm card,
+//     capture toggle). Called from Install().
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using OpenMascotAI.Characters;
 using OpenMascotAI.Live2D;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Server;
 using OpenMascotAI.Windows;
 using UnityEngine;
@@ -237,6 +240,10 @@ namespace OpenMascotAI.GUI.Bootstrap
             if (lockBtn == null || okBtn == null || cancelBtn == null)
             { Debug.LogError("[UiBootstrap] 잠금 탭 버튼 컴포넌트 결손"); return; }
 
+            // 기본 비밀번호 안내(R8) — 비밀번호를 바꾼 적 없는 사용자는 잠근 뒤 풀 비밀번호를 모른다
+            // (기본값은 비밀번호 탭 입력칸의 안내 문구에만 있었다).
+            AddDefaultPasswordHint(confirm);
+
             lockBtn.onClick.AddListener(() => confirmGo.SetActive(true));
             cancelBtn.onClick.AddListener(() => confirmGo.SetActive(false));
             okBtn.onClick.AddListener(() =>
@@ -246,6 +253,70 @@ namespace OpenMascotAI.GUI.Bootstrap
                 if (lockCtrl != null) lockCtrl.LockManagement(true);
             });
             Debug.Log("[UiBootstrap] 잠금 탭 — 인라인 확인 배선 완료");
+        }
+
+        /// <summary>잠금 확인 카드에 새로 붙이는 기본 비밀번호 안내 줄의 오브젝트 이름.</summary>
+        const string DefaultPasswordHintName = "DefaultPasswordHint";
+
+        /// <summary>
+        /// 잠금 확인 카드의 안내(Notice) 바로 아래에 "비밀번호를 바꾼 적이 없다면 3545입니다." 한 줄을 붙인다(R8, 멱등).
+        /// Notice를 복제해 같은 폭·높이 규칙을 따르고(카드는 VerticalLayoutGroup이라 줄이 늘면 카드도 자란다), 보조 안내라
+        /// 글자는 한 단계 작게·흐리게 한다. 비밀번호 값은 LockPasswordHasher.DefaultPassword 한 곳에서 가져온다.
+        /// </summary>
+        static void AddDefaultPasswordHint(Transform confirmCard)
+        {
+            if (confirmCard.Find(DefaultPasswordHintName) != null) return;
+            var notice = confirmCard.Find("Notice");
+            if (notice == null)
+            { Debug.LogWarning("[UiBootstrap] 잠금 확인 카드 Notice 미발견 — 기본 비밀번호 안내 생략"); return; }
+            var hint = Object.Instantiate(notice.gameObject, notice.parent, false);
+            hint.name = DefaultPasswordHintName;
+            hint.transform.SetSiblingIndex(notice.GetSiblingIndex() + 1);
+            var tmp = hint.GetComponent<TMPro.TMP_Text>();
+            if (tmp == null) return;
+            tmp.text = Loc.F("비밀번호를 바꾼 적이 없다면 {0}입니다.", OpenMascotAI.Settings.LockPasswordHasher.DefaultPassword);
+            tmp.fontSize = OpenMascotAI.Layout.UiTheme.FontSmall;
+            tmp.color = OpenMascotAI.Layout.UiTheme.TextSecondary;
+        }
+
+        /// <summary>서버 탭 '서버 재부팅' 확인 카드의 오브젝트 이름(런타임 생성).</summary>
+        const string RebootConfirmName = "RebootConfirmCard";
+
+        /// <summary>
+        /// 서버 탭 '서버 재부팅' 버튼 배선(R6). 버튼은 같은 페이지의 확인 카드를 펼치기만 하고, 카드의 [다시 시작]에서만
+        /// 서버에 재시작을 요청한다 — 진행 중인 대화가 끊기므로 한 번 더 묻는다.
+        /// 씬에 남아 있던 영속 호출(SendRestartingToServer)은 Editor/ScenePersistentCallFix가 지웠다: 영속 호출은
+        /// 런타임 AddListener로 막을 수 없어서, 남아 있으면 확인 카드와 상관없이 누르는 즉시 재시작이 나간다.
+        /// 확인 카드는 초기화 탭의 베이크된 ConfirmCard를 복제해 같은 외관을 쓰고(InlineConfirmCard), 버튼이 든 카드 바로 아래에 둔다.
+        /// 카드를 못 만들면 확인 없이 재시작하는 배선은 만들지 않고 버튼을 끈다(초기화 탭과 같은 원칙).
+        /// </summary>
+        static void WireServerRebootButton(RectTransform settingRt, ServerClient server)
+        {
+            var page = settingRt != null ? settingRt.Find("ContentArea/Monitoring") : null;
+            var btnTr = page != null ? FindByName(page, "ForceResetButton") : null;
+            var btn = btnTr != null ? btnTr.GetComponent<Button>() : null;
+            if (btn == null)
+            { Debug.LogError("[UiBootstrap] 서버 탭 '서버 재부팅' 버튼(ForceResetButton) 미발견 — 배선 생략"); return; }
+            if (server == null)
+            { Debug.LogError("[UiBootstrap] ServerClient 미발견 — 서버 재부팅 버튼 배선 생략"); btn.interactable = false; return; }
+
+            // ForceResetButton → ForceReset(행) → Card(서버 연결 설정) → 스크롤 목록
+            var card = btnTr.parent != null ? btnTr.parent.parent : null;
+            var list = card != null ? card.parent : null;
+            var source = settingRt.Find("ContentArea/Reset/Viewport/Content/ConfirmCard");
+            var confirm = list != null
+                ? InlineConfirmCard.Create(source, list, card.GetSiblingIndex() + 1, RebootConfirmName,
+                    Loc.T("서버를 다시 시작할까요? 진행 중인 대화가 끊깁니다."), Loc.T("다시 시작"), Loc.T("취소"),
+                    server.SendRestartingToServer, null)
+                : null;
+            if (confirm == null)
+            {
+                Debug.LogError("[UiBootstrap] 서버 재부팅 확인 카드 구성 실패(초기화 탭 ConfirmCard 결손 — ResetTabBaker 재실행) — 버튼을 끈다");
+                btn.interactable = false;
+                return;
+            }
+            btn.onClick.AddListener(() => InlineConfirmCard.Show(confirm));
+            Debug.Log("[UiBootstrap] 서버 탭 '서버 재부팅' — 확인 카드 배선 완료");
         }
 
         /// <summary>

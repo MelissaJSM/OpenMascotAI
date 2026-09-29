@@ -1,11 +1,13 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Lock/LockController.cs
-// 화면 잠금 컨트롤러 본체 조각 — 잠금 켜기/끄기(LockManagement)·부팅 잠금 토글·비밀번호 변경/검증·구 PlayerPrefs 키 재이관.
+// 화면 잠금 컨트롤러 본체 조각 — 잠금 켜기/끄기(LockManagement, 잠글 때 설정·로그·매핑 창 닫기)·부팅 잠금 토글·
+// 비밀번호 변경/검증(성공 문구 포함)·구 PlayerPrefs 키 재이관.
 // 씬 MonoBehaviour(GameManager.LockController). GameManager.Awake가 저장된 잠금/부팅 잠금 상태로 LockManagement를 부르고,
 // 트레이 '잠금'(UiRuntimeBootstrap.Tabs)과 잠금 패널의 UnityEvent가 나머지 진입점이다. 해시 계산은 Settings/LockPasswordHasher.
-// 짝 파일: LockController.Panels(디머/팝업 표시·입력칸 헬퍼).
-// EN: Main partial of the screen-lock controller — lock/unlock with voice-gate coordination, boot-lock toggle,
-//     salted-hash password change/verify, and one-time migration of legacy PlayerPrefs keys.
+// 짝 파일: LockController.Panels(디머/팝업 표시·입력칸 헬퍼), LockController.Recovery(잠금 화면 [비밀번호를 잊었나요?]).
+// EN: Main partial of the screen-lock controller — lock/unlock with voice-gate coordination (locking also closes the
+//     log and mapping windows), boot-lock toggle, salted-hash password change/verify with a success notice, and
+//     one-time migration of legacy PlayerPrefs keys.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using OpenMascotAI.Localization;
@@ -122,6 +124,10 @@ namespace OpenMascotAI.GUI.Lock
         // 캐싱된 텍스트 컴포넌트
         private TMP_Text _passwordCheckLabel;
         private TMP_Text _unlockAnnounceLabel;
+        // 비밀번호 탭 결과 문구의 씬 색(오류 = 빨강) — 성공 문구는 강조색으로 바꿨다가 오류 때 이 색으로 되돌린다
+        private Color _passwordMsgErrorColor = Color.red;
+        // 성공 문구를 잠시 뒤 숨기는 코루틴(새 문구가 나오면 취소)
+        private Coroutine _passwordMsgHide;
 
         // 매니저 참조
         private SettingController _settingController;
@@ -143,6 +149,7 @@ namespace OpenMascotAI.GUI.Lock
             // 텍스트 컴포넌트 캐싱 (Null 체크 포함)
             _passwordCheckLabel  = passwordCheckAnnouncement ? passwordCheckAnnouncement.GetComponent<TMP_Text>() : null;
             _unlockAnnounceLabel = unlockAnnouncementObject ? unlockAnnouncementObject.GetComponent<TMP_Text>() : null;
+            if (_passwordCheckLabel) _passwordMsgErrorColor = _passwordCheckLabel.color;
 
             // 비밀번호 저장소 초기화 (해시·솔트가 비어 있으면 기본값 생성)
             EnsurePasswordInitialized();
@@ -177,8 +184,12 @@ namespace OpenMascotAI.GUI.Lock
                 // Hide 페이드아웃 중 재잠금이면 SetActive(true)가 no-op — Show()가 경합을 닫는다 (현재 알파에서 이어 등장)
                 _panelManager.Panels[(int)UISettingEnums.PanelsEnum.LockPanel].gameObject
                     .GetComponent<WindowAnimator>()?.Show();
+                ShowLockView();   // 지난 잠금에서 열어 둔 초기화 확인 보기가 남아 있지 않게(Recovery 조각)
                 OffLockAlertDimmer();
                 _settingController.OnSettingsCancel();
+                // 로그창·캐릭터 매핑 창도 닫는다(R8) — 설정창만 닫던 때는 대화 기록이 잠금 딤(70%) 뒤에 비쳐 보였다.
+                // 잠금 플래그를 이미 올렸으므로 로그창 닫기 안의 녹음 재개 판정(ResumeVoiceIfNoWindowLeft)이 잠금을 '열린 창'으로 본다.
+                CloseSideWindowsForLock();
                 // 잠금은 '열린 창'으로 취급해 음성 녹음을 멈춘다(WindowVoiceGate) — 잠긴 채로
                 // 마이크가 돌면 남의 말이 STT로 흘러 들어간다(전송은 ProcessInput이 막지만
                 // 녹음 자체가 잠금 의도에 어긋난다). 설정창 때문에 이미 멈춰 있으면 no-op.
@@ -201,6 +212,19 @@ namespace OpenMascotAI.GUI.Lock
 
             if (changed) SettingsService.Save();
             _settingController.CheckMainUiButton(isLocked);
+        }
+
+        /// <summary>
+        /// 잠글 때 설정창 말고 남은 창(로그창·캐릭터 매핑 창)을 닫는다(R8). 로그창 닫기는 토글(OnLogs)이라 열려 있을 때만 부른다 —
+        /// 닫힌 채 부르면 도리어 열린다. 호출부(LockManagement)는 잠금 플래그를 먼저 올린 뒤 부른다(녹음 재개 판정 순서).
+        /// 매핑 창은 상태 없는 패널이라 끄기만 한다(OnDisable이 고르기 대기·미리보기를 정리).
+        /// </summary>
+        void CloseSideWindowsForLock()
+        {
+            var log = GameManager.Instance != null ? GameManager.Instance.LogController : null;
+            if (log != null && log.LogsOpen) log.OnLogs();
+            var mapping = _panelManager.Panels[(int)UISettingEnums.PanelsEnum.CharacterMappingPanel];
+            if (mapping != null && mapping.activeSelf) mapping.SetActive(false);
         }
 
         /// <summary>
@@ -281,6 +305,8 @@ namespace OpenMascotAI.GUI.Lock
             // 새 비밀번호 저장 (해시 및 솔트 재생성)
             SavePassword(newPw.Trim());
             OffLockPasswordChange();
+            // 성공도 알린다(R8) — 전에는 입력칸만 비워 바뀌었는지 알 수 없었다. 잠시 보였다가 사라진다.
+            ShowPasswordCheckMsg(Loc.T("비밀번호를 변경했습니다."), success: true);
         }
 
         /// <summary>

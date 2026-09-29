@@ -1,10 +1,12 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Lock/LockController.Panels.cs
 // LockController의 패널/UI 헬퍼 조각 — 잠금 메뉴 디머·비밀번호 변경 팝업·알림 디머의 표시/숨김(씬 UnityEvent와 트레이 팝업
-// ✕가 부른다)과 InputHandler.Inputs 기반 입력칸 헬퍼(포커스·읽기·비우기).
-// EN: Panel/UI helper partial of LockController — show/hide for the lock dimmers and password-change popup, plus
-//     small input-field helpers over InputHandler.Inputs.
+// ✕가 부른다), 비밀번호 변경 결과 문구(오류는 남기고 성공은 잠시 뒤 숨김), InputHandler.Inputs 기반 입력칸 헬퍼(포커스·읽기·비우기).
+// EN: Panel/UI helper partial of LockController — show/hide for the lock dimmers and password-change popup, the
+//     password result notice (errors stay, success fades after a moment), plus small input-field helpers.
 // ──────────────────────────────────────────────────────────────────────────────
+using System.Collections;
+using OpenMascotAI.Layout;
 using UnityEngine;
 
 namespace OpenMascotAI.GUI.Lock
@@ -87,11 +89,29 @@ namespace OpenMascotAI.GUI.Lock
             if (go && go.activeSelf != active) go.SetActive(active);
         }
 
-        /// <summary>비밀번호 변경 팝업의 결과 문구를 바꾸고 보이게 한다.</summary>
-        private void ShowPasswordCheckMsg(string msg)
+        /// <summary>성공 문구가 보이는 시간(초) — 오류 문구는 다음 동작까지 남는다.</summary>
+        private const float PasswordSuccessSeconds = 3f;
+
+        /// <summary>비밀번호 변경 결과 문구를 바꾸고 보이게 한다. 오류는 씬 색(빨강) 그대로 남기고,
+        /// 성공(<paramref name="success"/>)은 강조색으로 보였다가 <see cref="PasswordSuccessSeconds"/>초 뒤 숨긴다.</summary>
+        private void ShowPasswordCheckMsg(string msg, bool success = false)
         {
-            if (_passwordCheckLabel) _passwordCheckLabel.text = msg;
+            if (_passwordCheckLabel)
+            {
+                _passwordCheckLabel.text = msg;
+                _passwordCheckLabel.color = success ? UiTheme.Accent : _passwordMsgErrorColor;
+            }
             SetActiveSafe(passwordCheckAnnouncement, true);
+            if (_passwordMsgHide != null) { StopCoroutine(_passwordMsgHide); _passwordMsgHide = null; }
+            if (success && isActiveAndEnabled) _passwordMsgHide = StartCoroutine(HidePasswordMsgLater());
+        }
+
+        /// <summary>성공 문구를 잠시 보여 준 뒤 숨긴다(실시간 기준).</summary>
+        private IEnumerator HidePasswordMsgLater()
+        {
+            yield return new WaitForSecondsRealtime(PasswordSuccessSeconds);
+            _passwordMsgHide = null;
+            SetActiveSafe(passwordCheckAnnouncement, false);
         }
 
         /// <summary>입력칸 선택 + 활성화(커서·IME 입력 시작).</summary>
