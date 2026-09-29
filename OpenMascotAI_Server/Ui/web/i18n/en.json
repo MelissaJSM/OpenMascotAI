@@ -1066,6 +1066,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0} 칸에는 숫자만 저장할 수 있습니다",
+      "en": "Only numbers can be saved in the {0} column",
+      "ctx": ""
+    },
+    {
       "ko": "{0}: {1}건 삭제",
       "en": "{0}: {1} deleted",
       "ctx": ""

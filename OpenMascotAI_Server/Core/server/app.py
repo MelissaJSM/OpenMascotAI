@@ -256,7 +256,8 @@ async def hb_state(gpu: int = 0):
 
 @app.post("/restart")
 async def restart(request: Request, bg: BackgroundTasks):
-    """응답을 먼저 돌려준 뒤 백그라운드에서 restart_auto(자기 프로세스 재기동)를 실행한다."""
+    """응답을 먼저 돌려준 뒤 백그라운드에서 restart_auto를 실행한다 — 관리 패널 감독자 아래면 RESTART_EXIT_CODE로
+    끝나 감독자가 전체를 다시 띄우고, 단독 실행이면 자기 프로세스를 execv로 교체한다(runtime_control)."""
     bg.add_task(restart_auto)
     return JSONResponse({"ok": True})
 

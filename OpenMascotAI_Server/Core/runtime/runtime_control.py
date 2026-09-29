@@ -3,10 +3,12 @@
 # 서버 프로세스의 재시작을 제어하는 모듈입니다.
 # 실행 환경(Supervisor, Docker, 단독 실행 등)에 따라 적절한 재시작 방식을 선택합니다.
 # 부르는 곳: Core/server/app.py의 재시작 엔드포인트가 응답을 보낸 뒤 BackgroundTask로 restart_auto()를 부른다.
-# 관리 패널의 supervisor가 메인 서버를 `-m uvicorn`으로 띄우므로 실제로는 reexec_self() 경로가 주로 쓰인다.
-# EN: Restart control for the main server process — under a supervisor (gunicorn/systemd env hints)
-#     it SIGTERMs itself so the parent respawns; standalone it execv()s the same command line,
-#     restoring the `-m module` form so sys.path is not hijacked. Called from Core/server/app.py.
+# 관리 패널의 supervisor(Core/manager/supervisor.py)는 메인 env에 RUN_UNDER_SUPERVISOR=1을 넣어 띄운다 — 그 아래에서는
+# RESTART_EXIT_CODE로 끝나고 감독자가 전체(LLM·TTS·ASR·메인)를 다시 띄운다(보고서 R6). execv는 단독 실행 전용이다.
+# EN: Restart control for the main server process — under the management panel's supervisor
+#     (RUN_UNDER_SUPERVISOR=1) it exits with RESTART_EXIT_CODE so the supervisor restarts every service;
+#     under other managers (gunicorn env hints) it SIGTERMs itself so the parent respawns; standalone it
+#     execv()s the same command line, restoring the `-m module` form so sys.path is not hijacked.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import sys
@@ -16,6 +18,12 @@ import logging
 
 # 로거 설정
 logger = logging.getLogger("system.runtime_control")
+
+# 관리 패널 감독자가 메인 서버 env에 넣는 표시(Core/manager/supervisor_launch._start_main).
+SUPERVISOR_ENV = "RUN_UNDER_SUPERVISOR"
+# 감독자 아래 /restart의 종료 코드 — 75는 sysexits의 EX_TEMPFAIL("잠시 뒤 다시")이다. 감독자는 이 코드를
+# 비정상 종료가 아니라 재시작 요청으로 읽고 전체를 다시 띄운다(Core/manager/supervisor._on_finished).
+RESTART_EXIT_CODE = 75
 
 def under_supervisor() -> bool:
     """
@@ -29,8 +37,30 @@ def under_supervisor() -> bool:
     return (
             "GUNICORN_CMD_ARGS" in os.environ or
             "GUNICORN_WORKER_TMP_DIR" in os.environ or
-            os.environ.get("RUN_UNDER_SUPERVISOR") == "1"
+            under_manager_supervisor()
     )
+
+
+def under_manager_supervisor() -> bool:
+    """관리 패널 감독자(Core/manager/supervisor.py)가 띄운 메인 서버인지 — 감독자가 env에 SUPERVISOR_ENV=1을 넣는다."""
+    return os.environ.get(SUPERVISOR_ENV) == "1"
+
+
+def exit_for_supervisor_restart():
+    """관리 패널 감독자 아래의 재시작 — RESTART_EXIT_CODE로 프로세스를 끝내 감독자가 전체를 다시 띄우게 한다.
+
+    execv로 자신을 바꿔 띄우면 감독자는 원래 프로세스의 종료만 보고 "정지"로 표시하는데, 부모 없는 새 메인
+    서버가 3545에서 계속 돈다(보고서 R6 실측). 이 함수는 BackgroundTask의 워커 스레드에서 불리므로 sys.exit
+    (그 스레드만 끝난다) 대신 os._exit을 쓴다 — 그 전에 표준 출력 버퍼를 비워 마지막 줄이 파이프에 남게 한다.
+    """
+    logger.info(f"🔄 관리 패널 감독자 감지: 종료 코드 {RESTART_EXIT_CODE}로 끝내 전체 재시작을 요청합니다.")   # loc-ignore — 로그
+    time.sleep(0.5)  # 응답 전송 및 로그 플러시를 위한 여유 시간
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except Exception:
+            pass     # 닫힌 파이프 등 — 종료를 막지 않는다
+    os._exit(RESTART_EXIT_CODE)
 
 def restart_worker():
     """
@@ -92,10 +122,13 @@ def reexec_self():
 def restart_auto():
     """
     실행 환경을 자동으로 감지하여 최적의 재시작 방식을 수행합니다.
-    - Supervisor/Gunicorn 환경: 워커 종료 -> 자동 재생성 유도
+    - 관리 패널 감독자(RUN_UNDER_SUPERVISOR=1): RESTART_EXIT_CODE로 종료 -> 감독자가 전체 재기동
+    - 외부 관리자(Gunicorn 등): 워커 종료(SIGTERM) -> 자동 재생성 유도
     - 단독 실행 환경: os.execv로 프로세스 교체
     """
-    if under_supervisor():
+    if under_manager_supervisor():
+        exit_for_supervisor_restart()
+    elif under_supervisor():
         restart_worker()
     else:
         reexec_self()

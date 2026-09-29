@@ -18,6 +18,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import json
+import logging
 import math
 import sqlite3
 
@@ -26,6 +27,8 @@ import sqlite3
 from Core.LlamaCpp import gpu_config as _gpu_config
 # 프리셋 목록은 providers/presets.py 표에서 파생(단일 출처). presets는 의존이 없어 순환이 생기지 않는다.
 from Core.llm.providers.presets import ORDER as API_PRESETS
+
+logger = logging.getLogger("system.server_config")
 
 # (deprecated) 구버전 설정 파일 경로 — 설정은 더 이상 config.json에서 읽지 않는다.
 # 기존 사용자 1회 이관 훅(관리 서버 기동 시, Core/manager/app.py)만 참조한다.
@@ -361,11 +364,42 @@ DB_TO_APPLY = {
 }
 
 
+def _as_int(value, default: int, key: str) -> int:
+    """정수 설정 변환 — None(값 없음)은 조용히 기본값, 정수로 못 읽는 값('', 'abc', inf 등)은 기본값 + 경고.
+
+    설정 한 칸이 깨져도 import 시의 reload()가 예외로 죽어 관리 패널·메인 서버가 둘 다 못 뜨는 일이 없게 한다
+    (보고서 D5). 숫자 값은 int()와 같게 바꾼다(4.7 → 4).
+    """
+    if value is None:
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        logger.warning(f"설정 {key} 값 {value!r}을(를) 정수로 읽을 수 없어 기본값 {default}을(를) 씁니다")   # loc-ignore — 로그
+        return default
+
+
+def _as_float(value, default: float, key: str) -> float:
+    """실수 설정 변환 — None(값 없음)은 조용히 기본값, 실수로 못 읽는 값·NaN·inf는 기본값 + 경고(_as_int와 같은 이유).
+    inf·NaN은 snapshot의 JSON 직렬화(GET /api/config)를 깨뜨리므로 함께 거른다."""
+    if value is None:
+        return default
+    try:
+        v = float(value)
+    except (TypeError, ValueError, OverflowError):
+        v = math.nan
+    if math.isfinite(v):
+        return v
+    logger.warning(f"설정 {key} 값 {value!r}을(를) 실수로 읽을 수 없어 기본값 {default}을(를) 씁니다")   # loc-ignore — 로그
+    return default
+
+
 def _positive_int(value, default: int) -> int:
-    """양의 정수 설정 정규화 — None·비정수·0 이하는 기본값."""
+    """양의 정수 설정 정규화 — None·비정수·0 이하·inf는 기본값. SQLite는 숫자 칸의 '1e999'를 REAL inf로
+    담고 int(inf)는 OverflowError라, 형제 _non_negative_int처럼 함께 잡는다(보고서 D5 — 한 칸이 전체 적용을 깨지 않게)."""
     try:
         v = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
     return v if v > 0 else default
 
@@ -409,13 +443,13 @@ def _as_flag(value, default: bool) -> bool:
 def _apply_ports(data: dict):
     """설정 dict 적용 — PORTS 섹션."""
     PORTS.LLAMA_HOST = data.get("LLAMA_HOST", "127.0.0.1")
-    PORTS.LLAMA_PORT = int(data.get("LLAMA_PORT", 3982))
+    PORTS.LLAMA_PORT = _as_int(data.get("LLAMA_PORT"), 3982, "LLAMA_PORT")
     PORTS.TTS_HOST = data.get("TTS_HOST", "127.0.0.1")
-    PORTS.TTS_PORT = int(data.get("TTS_PORT", 4595))
+    PORTS.TTS_PORT = _as_int(data.get("TTS_PORT"), 4595, "TTS_PORT")
     PORTS.AUDIO_SERVER_HOST = data.get("AUDIO_SERVER_HOST", "0.0.0.0")
-    PORTS.AUDIO_SERVER_PORT = int(data.get("AUDIO_SERVER_PORT", 3546))
+    PORTS.AUDIO_SERVER_PORT = _as_int(data.get("AUDIO_SERVER_PORT"), 3546, "AUDIO_SERVER_PORT")
     PORTS.MAIN_SERVER_HOST = data.get("MAIN_SERVER_HOST", "0.0.0.0")
-    PORTS.MAIN_SERVER_PORT = int(data.get("MAIN_SERVER_PORT", 3545))
+    PORTS.MAIN_SERVER_PORT = _as_int(data.get("MAIN_SERVER_PORT"), 3545, "MAIN_SERVER_PORT")
 
 
 def _apply_llm_core(data: dict):
@@ -431,7 +465,7 @@ def _apply_llm_core(data: dict):
     LLM.CACHE_QUANT = data.get("CACHE_QUANT", "")
     LLM.GPU_INDEX = data.get("GPU_INDEX", "0")
     LLM.GPU_SPLIT = data.get("GPU_SPLIT", "")
-    LLM.GPU_LAYERS = int(data.get("GPU_LAYERS", -1))
+    LLM.GPU_LAYERS = _as_int(data.get("GPU_LAYERS"), -1, "GPU_LAYERS")
     LLM.BACKEND = _gpu_config.normalize_backend(data.get("BACKEND", "auto"))
     LLM.SPLIT_MODE = _gpu_config.normalize_split_mode(data.get("SPLIT_MODE", "layer"))
 
@@ -456,7 +490,7 @@ def _apply_llm_sampling(data: dict):
     LLM.PRESENCE_PENALTY = data.get("LLM_PRESENCE_PENALTY", "0.0")
     LLM.FREQUENCY_PENALTY = data.get("LLM_FREQUENCY_PENALTY", "0.0")
 
-    LLM.CPU_THREADS = int(data.get("CPU_THREADS", 1))
+    LLM.CPU_THREADS = _as_int(data.get("CPU_THREADS"), 1, "CPU_THREADS")
     LLM.CONTEXT = data.get("CONTEXT", 13312)
 
 
@@ -505,8 +539,8 @@ def _apply_observe(data: dict):
     """설정 dict 적용 — 관찰(observe) 섹션(시간당 호출 상한·해시·온도·쿨다운)."""
     # 관찰 상한은 0이 "무제한"이라 비정상 입력을 0으로 떨어뜨리면 가드가 열린다 — 기본값 20으로 되돌린다.
     LLM.OBSERVE_API_CALLS_PER_HOUR = _non_negative_int(data.get("OBSERVE_API_CALLS_PER_HOUR"), 20)
-    LLM.OBSERVE_HASH_THRESHOLD = int(data.get("OBSERVE_HASH_THRESHOLD", 10))
-    LLM.OBSERVE_TEMPERATURE = float(data.get("OBSERVE_TEMPERATURE", 0.3))
+    LLM.OBSERVE_HASH_THRESHOLD = _as_int(data.get("OBSERVE_HASH_THRESHOLD"), 10, "OBSERVE_HASH_THRESHOLD")
+    LLM.OBSERVE_TEMPERATURE = _as_float(data.get("OBSERVE_TEMPERATURE"), 0.3, "OBSERVE_TEMPERATURE")
     LLM.OBSERVE_SPEAK_COOLDOWN_SEC = _positive_int(data.get("OBSERVE_SPEAK_COOLDOWN_SEC"), 180)
     LLM.OBSERVE_SPEAK_MAX_PER_HOUR = _positive_int(data.get("OBSERVE_SPEAK_MAX_PER_HOUR"), 8)
     LLM.OBSERVE_DYNAMIC_PASS_COUNT = _positive_int(data.get("OBSERVE_DYNAMIC_PASS_COUNT"), 3)
@@ -516,18 +550,18 @@ def _apply_observe(data: dict):
 def _apply_filter(data: dict):
     """설정 dict 적용 — FILTER 섹션(감정분석 GPU on/off — 경로는 고정)."""
     FILTER.FILTER_USE_GPU = bool(data.get("FILTER_USE_GPU", False))
-    FILTER.FILTER_GPU_INDEX = int(data.get("FILTER_GPU_INDEX", -1))
+    FILTER.FILTER_GPU_INDEX = _as_int(data.get("FILTER_GPU_INDEX"), -1, "FILTER_GPU_INDEX")
 
 
 def _apply_tts(data: dict):
     """설정 dict 적용 — TTS 섹션. TTS_MODE(0=끄기/1=GPU/2=CPU). 구버전 TTS_ENABLE(bool)은 1/0으로 해석."""
     TTS.TTS_LANGUAGE = data.get("TTS_LANGUAGE", "ko")
     if "TTS_MODE" in data:
-        mode = int(data.get("TTS_MODE", 0))
+        mode = _as_int(data.get("TTS_MODE"), 0, "TTS_MODE")
         TTS.TTS_MODE = mode if mode in (0, 1, 2) else 0
     else:
         TTS.TTS_MODE = 1 if data.get("TTS_ENABLE", False) else 0
-    TTS.TTS_GPU_INDEX = int(data.get("TTS_GPU_INDEX", -1))
+    TTS.TTS_GPU_INDEX = _as_int(data.get("TTS_GPU_INDEX"), -1, "TTS_GPU_INDEX")
     TTS.REF_AUDIO_OVERRIDES = parse_ref_audio_overrides(data.get("TTS_REF_AUDIO_OVERRIDES", {}))
 
 
@@ -535,19 +569,20 @@ def _apply_asr(data: dict):
     """설정 dict 적용 — ASR(음성인식) 섹션."""
     # bool(str)은 "0"도 참으로 취급하므로(빈 문자열만 거짓) SQLite에서 문자열로
     # 올 수 있는 값을 int로 먼저 정규화한다 — bool(int(x or 0))는 "0"/0/None 모두 거짓으로 처리.
-    ASR.ASR_ENABLED = bool(int(data.get("ASR_ENABLED", 0) or 0))
+    ASR.ASR_ENABLED = bool(_as_int(data.get("ASR_ENABLED", 0) or 0, 0, "ASR_ENABLED"))
     model = str(data.get("ASR_MODEL", "0.6b")).lower()
     ASR.ASR_MODEL = model if model in ("0.6b", "1.7b") else "0.6b"
-    ASR.ASR_GPU_INDEX = int(data.get("ASR_GPU_INDEX", -1))
-    PORTS.ASR_PORT = int(data.get("ASR_PORT", 3983))
+    ASR.ASR_GPU_INDEX = _as_int(data.get("ASR_GPU_INDEX"), -1, "ASR_GPU_INDEX")
+    PORTS.ASR_PORT = _as_int(data.get("ASR_PORT"), 3983, "ASR_PORT")
 
 
 def _apply(data: dict):
     """딕셔너리 데이터를 각 설정 클래스에 적용합니다.
 
     섹션별 _apply_<section> 헬퍼를 원래 대입 순서 그대로 호출한다(순서·키 이름·
-    기본값·형변환은 분할 전과 동일 — 뒤 섹션이 앞 섹션 결과를 읽지는 않지만
-    호출 순서는 원본 대입 순서를 유지한다).
+    기본값은 분할 전과 동일 — 뒤 섹션이 앞 섹션 결과를 읽지는 않지만
+    호출 순서는 원본 대입 순서를 유지한다). 숫자로 못 읽는 값은 예외 대신 그 키의
+    코드 기본값 + 경고다(_as_int/_as_float, 보고서 D5).
     """
     _apply_ports(data)
     _apply_llm_core(data)
@@ -678,12 +713,30 @@ def reload(path: str | None = None):
     Returns:
         bool: DB에서 행을 읽어 반영했으면 True. DB/행 부재·오류면 False이며
             이때 기존 전역값은 그대로 유지된다 (첫 import라면 코드 기본값).
+
+    어떤 경우에도 예외를 올리지 않는다 — 이 함수는 모듈 import 때 실행되므로 예외가 새면 관리 패널과
+    메인 서버가 둘 다 뜨지 못한다(보고서 D5). 숫자 칸의 깨진 값은 _apply가 기본값으로 바꾸고, 그 밖의
+    예상 밖 예외는 적용 전 전역으로 되돌린 뒤 False다(반쯤 적용된 설정을 남기지 않는다).
     """
     data = _load_from_db()
     if data is None:
         return False
-    _apply(data)
-    return True
+    try:
+        before = snapshot()
+    except Exception:
+        logger.exception("설정 스냅샷 실패 — 되돌릴 기준 없이 적용합니다")   # loc-ignore — 로그
+        before = None
+    try:
+        _apply(data)
+        return True
+    except Exception:
+        logger.exception("설정 적용 중 예상 밖 오류 — 기존 설정을 유지합니다")   # loc-ignore — 로그
+    if before is not None:
+        try:
+            _apply(before)
+        except Exception:
+            logger.exception("설정 되돌리기 실패 — 일부 설정이 기본값일 수 있습니다")   # loc-ignore — 로그
+    return False
 
 
 # 모듈 임포트 시 자동으로 설정 로드 (실패해도 예외 없이 코드 기본값으로 기동)

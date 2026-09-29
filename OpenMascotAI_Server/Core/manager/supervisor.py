@@ -8,10 +8,12 @@
 #   - 기동 준비/실행은 Core/manager/supervisor_launch.py (믹스인)으로 나뉜다.
 # 진입점: Core/manager/app.py의 create_app이 인스턴스를 만들어 app.state.supervisor에 두고,
 #   routes/system.py(start/stop/restart)·routes/config.py·routes/db.py·lifespan 종료·업데이트 적용이
-#   start()/stop()/restart()를 부른다.
+#   start()/stop()/restart()를 부른다. 메인이 RESTART_EXIT_CODE(메인의 /restart 요청)로 끝나면 감시자가
+#   restart()와 같은 경로의 전체 재시작을 예약한다(_schedule_restart_request).
 # EN: Supervisor core — owns the four ManagedProcess wrappers (main/llm/tts/asr), the status snapshot
 #     published on the event bus, start/stop/restart serialized by one asyncio.Lock, exit watchers with
 #     generation/attempt guards, and error teardown. Created in app.create_app; driven by routes/system.py.
+#     A main exit with RESTART_EXIT_CODE (the main server's /restart) schedules a full restart.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -23,6 +25,7 @@ from Core.manager.managed_process import ManagedProcess
 from Core.manager.supervisor_health import SupervisorHealthMixin
 from Core.manager.supervisor_launch import SupervisorLaunchMixin
 from Core.runtime.process_utils import force_free_port
+from Core.runtime.runtime_control import RESTART_EXIT_CODE
 from Core.runtime.ui_text import ui_fields, ui_str, ui_text, ui_value
 
 logger = logging.getLogger("system.server_control")
@@ -65,6 +68,8 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         self._intentional_stop = False
         self._waiters: list[asyncio.Task] = []
         self._poll_task: asyncio.Task | None = None   # 상태 폴링 (_poll_health_ready)
+        # 메인이 /restart 요청으로 RESTART_EXIT_CODE로 끝났을 때 예약한 전체 재시작 (_schedule_restart_request)
+        self._restart_task: asyncio.Task | None = None
         # 세션 세대 — 기동할 때마다 +1 한다. 감시 태스크는 생성 시점의 세대를
         # 캡처하고, 세대가 어긋난 종료 이벤트는 무시한다. Main만 크래시해 남은
         # 고아 감시자가 뒤늦게 발화해 새 세션을 teardown하는 사고를 막는다.
@@ -300,6 +305,10 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
                 self._set_service("asr", "error")
                 await self._handle_unexpected_exit(generation)
             elif name == "main":
+                if code == RESTART_EXIT_CODE:
+                    # 메인의 /restart가 감독자 아래에서 스스로 끝낸 것이다(runtime_control) — 오류가 아니다(보고서 R6).
+                    self._schedule_restart_request(generation)
+                    return
                 # QProcess.CrashExit 개념이 asyncio에는 없다 — 비정상 종료는 비-0 코드로 나타난다
                 if code != 0:
                     logger.error(f"❌ Main 서버 비정상 종료 (exit code={code})")
@@ -321,6 +330,41 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
                 self._set_service("tts", "stopped")
             elif name == "asr":
                 self._set_service("asr", "stopped")
+
+    def _schedule_restart_request(self, generation: int | None):
+        """메인이 /restart 요청으로 RESTART_EXIT_CODE로 끝났다 — 오류 표시 없이 전체 재시작을 예약한다.
+
+        감시 태스크 안에서 불리므로 여기서 기다리지 않고 별도 태스크로 띄운다(강참조 보관, 예외는 로그).
+        폴러는 지금 끊는다 — 두면 main 부재를 보고 "stopped"를 칠한다(_on_poll_main_gone).
+        """
+        logger.info("[Main] 재시작 요청으로 종료 — 전체 재시작을 예약합니다")
+        if self._poll_task:
+            self._poll_task.cancel()
+        self._set_overall("restarting")
+        task = asyncio.create_task(self._restart_on_request(generation))
+        self._restart_task = task
+
+        def _done(t: asyncio.Task):
+            """완료 콜백 — 강참조를 풀고, 취소가 아닌 예외는 system 로거로 남긴다."""
+            if self._restart_task is t:
+                self._restart_task = None
+            if not t.cancelled() and t.exception() is not None:
+                logger.error(f"재시작 요청 처리 실패: {t.exception()!r}")
+
+        task.add_done_callback(_done)
+
+    async def _restart_on_request(self, generation: int | None):
+        """예약된 재시작 본문 — 락을 잡은 뒤에도 요청이 유효할 때만 restart()와 같은 경로(_restart_locked)를 탄다.
+
+        락을 기다리는 사이 [정지]가 먼저 돌았거나(_intentional_stop) 새 세션이 떴으면(세대 불일치) 그쪽을 존중해
+        아무것도 하지 않는다 — 구세대 이벤트가 새 세션을 무너뜨리지 않게 하는 세대 토큰 규칙(_handle_unexpected_exit와 같다).
+        """
+        async with self._lock:
+            if self._intentional_stop or (generation is not None and generation != self._generation):
+                logger.info(f"재시작 요청 취소 — 그 사이 정지되었거나 새 세션이 시작됨 "
+                            f"(gen={generation}, 현재={self._generation})")
+                return
+            await self._restart_locked()
 
     async def _handle_unexpected_exit(self, generation: int | None = None):
         """서브 프로세스 비정상 종료 시 전체 중단 (감시 태스크에서 온다 — 락을 잡는다)"""
@@ -436,11 +480,19 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         못하게 하기 위함이다.
 
         원본의 _pending_restart 잠복 버그(수동 재시작 후 첫 Main 크래시가 조용히
-        무단 자동 재시작되는 동작)는 의도적으로 이식하지 않았다.
+        무단 자동 재시작되는 동작)는 의도적으로 이식하지 않았다 — 자동 재시작은 메인이
+        RESTART_EXIT_CODE(/restart 요청)로 끝났을 때만 한다(_schedule_restart_request).
         """
         async with self._lock:
-            logger.info("서버 재시작 요청됨.")
-            self._set_overall("restarting")
-            await self._stop_locked()
-            await asyncio.sleep(delay)
-            await self._start_locked()
+            await self._restart_locked(delay)
+
+    async def _restart_locked(self, delay: float = 0.4):
+        """재시작 본문(락 보유 상태에서 호출) — restarting 표시 → 전체 정지 → delay초 쉼 → 기동.
+
+        restart()(설정 적용·패널 버튼)와 메인의 /restart 요청(_restart_on_request)이 같은 경로를 쓴다.
+        """
+        logger.info("서버 재시작 요청됨.")
+        self._set_overall("restarting")
+        await self._stop_locked()
+        await asyncio.sleep(delay)
+        await self._start_locked()

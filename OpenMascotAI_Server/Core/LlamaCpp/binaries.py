@@ -37,6 +37,7 @@ from typing import Dict, Optional
 
 from Core.LlamaCpp import backends, releases
 from Core.LlamaCpp.backends import Backend
+from Core.runtime import fs_retry
 from Core.runtime.ui_text import ui_text
 
 logger = logging.getLogger("system.llamacpp")
@@ -383,14 +384,15 @@ def _atomic_extract(bin_dir: str, extract_fn) -> None:
 
     해제 도중 죽더라도 tmp 폴더만 지저분해질 뿐 bin_dir은 손대지 않으므로,
     "llama-server 실행 파일 존재 = 완전한 설치"가 항상 보장된다.
+    폴더 정리·교체는 방금 푼 exe를 백신이 잠깐 잡아도 되게 fs_retry로 재시도한다(보고서 D3).
     """
     tmp_dir = bin_dir + ".tmp"
     if os.path.isdir(tmp_dir):
-        shutil.rmtree(tmp_dir)
+        fs_retry.rmtree(tmp_dir)
     if os.path.isdir(bin_dir):
-        shutil.rmtree(bin_dir)  # 실행 파일 없는 부분 해제 잔재 제거
+        fs_retry.rmtree(bin_dir)  # 실행 파일 없는 부분 해제 잔재 제거
     extract_fn(tmp_dir)
-    os.rename(tmp_dir, bin_dir)
+    fs_retry.rename(tmp_dir, bin_dir)
 
 
 def _extract_zip(archive: str, dest: str) -> None:

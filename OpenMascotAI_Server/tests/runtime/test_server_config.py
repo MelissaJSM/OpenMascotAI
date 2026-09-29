@@ -6,9 +6,13 @@
 # 재독한다. 테스트는 반드시 DB_PATH를 tmp로 monkeypatch한 뒤 reload()를 불러
 # 실제 사용자 DB(data/lucia.db)를 건드리지 않는다.
 # ──────────────────────────────────────────────────────────────────────────────
+import contextlib
 import json
+import logging
 import os
 import sqlite3
+
+import pytest
 
 import Core.runtime.server_config as server_config
 from Core.db.sql_schema import ensure_schema
@@ -642,3 +646,101 @@ def test_observe_budget_settings_reject_non_positive(restore_config_after):
     assert server_config.LLM.OBSERVE_SPEAK_MAX_PER_HOUR == 8
     assert server_config.LLM.OBSERVE_DYNAMIC_PASS_COUNT == 3
     assert server_config.LLM.OBSERVE_DYNAMIC_COOLDOWN_SEC == 120
+
+
+# ── 설정 한 칸이 깨져도 기동은 계속된다 (보고서 D5) ────────────────────────────
+# reload()는 이 모듈 import 때 실행된다 — 적용 단계의 int('')가 ValueError를 올리면 import 자체가 실패해
+# 관리 패널과 메인 서버가 둘 다 뜨지 않았다. 숫자로 못 읽는 값은 코드 기본값 + 경고로 바뀐다.
+
+# _apply가 숫자로 읽는 키 전부(형변환 헬퍼 _as_int/_as_float + 정규화 헬퍼 _positive_int 등) —
+# _apply({})의 값이 코드 기본값이다. CONTEXT는 변환 없이 그대로 담으므로 여기 없다.
+_NUMERIC_KEYS = (
+    "LLAMA_PORT", "TTS_PORT", "AUDIO_SERVER_PORT", "MAIN_SERVER_PORT", "GPU_LAYERS", "CPU_THREADS",
+    "OBSERVE_HASH_THRESHOLD", "OBSERVE_TEMPERATURE", "FILTER_GPU_INDEX", "TTS_MODE", "TTS_GPU_INDEX",
+    "ASR_ENABLED", "ASR_GPU_INDEX", "ASR_PORT",
+    "API_CONTEXT_TOKENS", "API_PRICE_INPUT", "API_PRICE_OUTPUT", "API_PRICE_CACHE",
+    "API_DAILY_TOKEN_BUDGET", "OBSERVE_API_CALLS_PER_HOUR", "OBSERVE_SPEAK_COOLDOWN_SEC",
+    "OBSERVE_SPEAK_MAX_PER_HOUR", "OBSERVE_DYNAMIC_PASS_COUNT", "OBSERVE_DYNAMIC_COOLDOWN_SEC",
+)
+
+
+@contextlib.contextmanager
+def _config_warnings():
+    """system.server_config 로거에 핸들러를 직접 붙여 경고 메시지를 모은다(다른 테스트의 로거 설정과 무관하게)."""
+    lg = logging.getLogger("system.server_config")
+    records: list[logging.LogRecord] = []
+
+    class _Catch(logging.Handler):
+        def emit(self, record):
+            records.append(record)
+
+    handler = _Catch(level=logging.WARNING)
+    lg.addHandler(handler)
+    try:
+        yield records
+    finally:
+        lg.removeHandler(handler)
+
+
+@pytest.mark.parametrize("bad", ["", "abc", None])
+def test_apply_unreadable_cpu_threads_falls_back_to_code_default(bad, restore_config_after):
+    """실측 재현값 — _apply_llm_sampling({'CPU_THREADS': ''})가 ValueError를 올렸다. 이제 예외 없이 기본값 1."""
+    server_config._apply({"CPU_THREADS": 7})
+    server_config._apply({"CPU_THREADS": bad})
+    assert server_config.LLM.CPU_THREADS == 1
+
+
+@pytest.mark.parametrize("bad", ["", "abc"])
+def test_apply_warns_about_the_unreadable_key(bad, restore_config_after):
+    """값이 있는데 숫자로 못 읽으면 어떤 키·값을 기본값으로 바꿨는지 경고로 남긴다(None은 값 없음 — 조용히 기본값)."""
+    with _config_warnings() as records:
+        server_config._apply({"CPU_THREADS": bad})
+    msgs = [r.getMessage() for r in records]
+    assert any("CPU_THREADS" in m and repr(bad) in m for m in msgs), msgs
+
+    with _config_warnings() as records:
+        server_config._apply({"CPU_THREADS": None})
+    assert records == []
+
+
+def test_apply_survives_garbage_in_every_numeric_key(restore_config_after):
+    """숫자 키 전부에 숫자가 아닌 값(문자열·리스트·inf·NaN)이 와도 예외 없이 각자 코드 기본값을 쓴다.
+    inf는 실제로 들어올 수 있다 — SQLite는 숫자 칸의 '1e999'를 REAL inf로 담는다."""
+    server_config._apply({})
+    defaults = server_config.snapshot()
+    for garbage in ("", "abc", [1], float("inf"), float("nan")):
+        server_config._apply({key: garbage for key in _NUMERIC_KEYS})
+        snap = server_config.snapshot()
+        for key in _NUMERIC_KEYS:
+            assert snap[key] == defaults[key], f"{key}={garbage!r} → {snap[key]!r}"
+
+
+@pytest.mark.parametrize("bad", ["", "abc", None])
+def test_reload_survives_non_numeric_cells_and_keeps_good_ones(tmp_path, monkeypatch,
+                                                              restore_config_after, bad):
+    """DB 한 칸이 깨져도 reload()는 True — 그 칸만 코드 기본값, 멀쩡한 칸은 DB 값 그대로."""
+    _seed_db(tmp_path, monkeypatch, cpu_threads=bad, llm_gpu_layers=20, tts_port=bad,
+             observe_temperature=bad, context_length=8192)
+    assert server_config.reload() is True
+    assert server_config.LLM.CPU_THREADS == 1
+    assert server_config.PORTS.TTS_PORT == 4595
+    assert server_config.LLM.OBSERVE_TEMPERATURE == 0.3
+    assert server_config.LLM.GPU_LAYERS == 20
+    assert server_config.LLM.CONTEXT == 8192
+
+
+def test_reload_never_raises_and_keeps_previous_globals_on_unexpected_error(tmp_path, monkeypatch,
+                                                                           restore_config_after):
+    """적용 중 예상 밖 예외도 reload() 밖으로 새지 않는다 — False를 돌려주고, 반쯤 적용된 값을 남기지 않는다."""
+    server_config._apply({"CPU_THREADS": 3, "GPU_LAYERS": 5})
+    before = server_config.snapshot()
+    _seed_db(tmp_path, monkeypatch, cpu_threads=9, llm_gpu_layers=20)
+
+    def boom(data):
+        raise RuntimeError("예상 밖 오류")
+
+    # restore_config_after(실DB 재적용)가 대역을 보지 않게 대역은 이 블록 안에서만 건다
+    with monkeypatch.context() as m:
+        m.setattr(server_config, "_apply_tts", boom)
+        assert server_config.reload() is False
+    assert server_config.snapshot() == before

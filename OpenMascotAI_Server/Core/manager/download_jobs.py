@@ -24,6 +24,7 @@ import zipfile
 
 import Core.runtime.server_config as server_config
 from Core.LlamaCpp import binaries
+from Core.runtime import fs_retry
 from Core.runtime.ui_text import exc_text, ui_fields, ui_str, ui_text
 # HTTP 헬퍼는 download_http.py에 있지만 여기 모듈 전역으로 다시 바인딩한다 — 잡 클래스가
 # bare 이름으로 호출하고, 테스트가 이 모듈의 이름(jobs.http_get_stream 등)을 monkeypatch한다.
@@ -533,12 +534,13 @@ class ArchiveJob(BaseJob):
         """binaries.py의 원자적 해제 패턴: tmp에 전부 푼 뒤에만 교체하고 zip을 지운다.
 
         해제 도중 실패하면 tmp만 남고 기존 extract_dir은 건드리지 않는다 —
-        리포 추적 파일이 있는 폴더(GptSoVits)도 해제 성공 전엔 보존된다.
+        이미 설치된 폴더(GptSoVits 등)도 해제 성공 전엔 보존된다.
         (zipfile.extract는 절대경로/..(상위 이동) 성분을 자체 정규화한다.)
+        교체(rmtree·rename)는 방금 푼 파일을 백신이 잠깐 잡아도 되게 fs_retry로 재시도한다(보고서 D3).
         """
         tmp_dir = self.extract_dir + ".tmp"
         if os.path.isdir(tmp_dir):
-            shutil.rmtree(tmp_dir)
+            fs_retry.rmtree(tmp_dir)
 
         os.makedirs(tmp_dir, exist_ok=True)
         with zipfile.ZipFile(self.archive_path) as zf:
@@ -549,8 +551,8 @@ class ArchiveJob(BaseJob):
                     self.report(**ui_fields("status_text", "상태: 해제 중... ({0}/{1})", i + 1, len(members)))
 
         if os.path.isdir(self.extract_dir):
-            shutil.rmtree(self.extract_dir)
-        os.rename(tmp_dir, self.extract_dir)
+            fs_retry.rmtree(self.extract_dir)
+        fs_retry.rename(tmp_dir, self.extract_dir)
         os.remove(self.archive_path)
 
 

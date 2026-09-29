@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import subprocess
 import sys
 import time
 
@@ -34,6 +35,19 @@ def _set_tts_mode(monkeypatch, mode: int):
 
 
 SLEEPER = ["-c", "import time; time.sleep(60)"]
+
+
+@pytest.fixture
+def llm_port_closed(monkeypatch):
+    """LLM 포트가 닫힌 것으로 고정한다 — 실제 LLAMA_PORT(실DB에서 import 시 읽음)를 보지 않게.
+
+    개발 PC에서 메인 서버가 떠 있으면 llama-server가 그 포트를 열고 있어, _llm_exited_early가
+    첫 바퀴에 "포트 열림 = 백엔드 초기화 통과"로 판정을 끝내 버린다(보고서 D13).
+    자식이 죽는 것을 봐야 하는 테스트만 이 픽스처를 쓴다 — 포트 열림 경로를 보는 테스트는 인스턴스 패치를 쓴다.
+    """
+    async def closed(self):
+        return False
+    monkeypatch.setattr(Supervisor, "_llm_port_open", closed)
 
 
 def test_managed_process_captures_output_and_exit():
@@ -973,7 +987,7 @@ def test_llm_exited_early_ends_early_when_port_opens(monkeypatch):
     asyncio.run(run())
 
 
-def test_llm_exited_early_returns_cause_when_it_dies(monkeypatch):
+def test_llm_exited_early_returns_cause_when_it_dies(monkeypatch, llm_port_closed):
     """유예 시간 안에 죽으면 원인 한 줄(마지막 출력 또는 종료 코드)을 돌려준다."""
     async def run():
         _no_port_cleanup(monkeypatch)
@@ -989,7 +1003,7 @@ def test_llm_exited_early_returns_cause_when_it_dies(monkeypatch):
     asyncio.run(run())
 
 
-def test_fallback_survives_watcher_of_instantly_dead_cuda_process(monkeypatch):
+def test_fallback_survives_watcher_of_instantly_dead_cuda_process(monkeypatch, llm_port_closed):
     """CUDA 자식이 로더 단계에서 즉사해도 Vulkan 재시도가 살아남는다 (시도 토큰 계약).
 
     회귀 재현: 즉사하면 _llm_exited_early의 첫 검사에서 이미 죽어 있어 감시 태스크가
@@ -1157,4 +1171,217 @@ def test_asr_warns_when_selected_gpu_missing_from_list(monkeypatch, tmp_path):
             assert await sup._start_asr({}) is True
         assert "CUDA_VISIBLE_DEVICES" not in calls[0]["env"]
         assert any("목록에 없어 기본 GPU로" in m for m in _messages(records))
+    asyncio.run(run())
+
+
+# ── 자식 프로세스 UTF-8 출력 (보고서 R1) ───────────────────────────────────────
+# 개발 PC만 사용자 환경 변수 PYTHONUTF8=1이 있어 가려져 있었다. 변수가 없는 PC에서 자식 stdout이 파이프면
+# 시스템 코드 페이지(한국어 윈도우 = cp949)가 되어 요청 경로의 이모지 print가 UnicodeEncodeError를 던진다.
+
+def _drop_utf8_env(monkeypatch):
+    """부모(테스트 프로세스) env에서 UTF-8 변수를 뺀다 — 변수가 없는 사용자 PC를 흉내 낸다."""
+    monkeypatch.delenv("PYTHONUTF8", raising=False)
+    monkeypatch.delenv("PYTHONIOENCODING", raising=False)
+
+
+def test_prepare_environment_overrides_parent_encoding_vars(monkeypatch):
+    """부모에 다른 값이 있어도 자식 env는 UTF-8 출력으로 덮는다."""
+    monkeypatch.setenv("PYTHONUTF8", "0")
+    monkeypatch.setenv("PYTHONIOENCODING", "cp949")
+
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        env = sup._prepare_environment()
+        assert env["PYTHONUTF8"] == "1"
+        assert env["PYTHONIOENCODING"] == "utf-8"
+    asyncio.run(run())
+
+
+def _spawn_envs_of_full_start(monkeypatch, tmp_path) -> dict:
+    """실제 _start_locked으로 네 자식(LLM·TTS·ASR·메인)을 모두 "띄우고"(spawn 대역) 이름 → 기동 env를 돌려준다.
+
+    바이너리·모델·포트·폴링은 대역이고 env 조립 경로(_prepare_environment → 사본 → 시도 env)는 실제 코드다."""
+    async def run():
+        _stub_both_backends(monkeypatch)
+        monkeypatch.setattr(server_config.LLM, "BACKEND", "vulkan", raising=False)
+        _set_tts_mode(monkeypatch, 1)
+        monkeypatch.setattr(server_config.TTS, "TTS_GPU_INDEX", -1, raising=False)
+        _asr_ready(monkeypatch, tmp_path)
+        monkeypatch.setattr(server_config.ASR, "ASR_GPU_INDEX", -1)
+        monkeypatch.setattr("Core.manager.supervisor_launch.init_server_settings", lambda: None)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        monkeypatch.setattr(sup, "_check_and_free_startup_ports", lambda: True)
+        monkeypatch.setattr(sup, "_poll_health_ready", lambda interval=1.0: None)
+        calls = _capture_spawn(sup, monkeypatch)
+        await asyncio.wait_for(sup._start_locked(), timeout=30)
+        return {c["name"]: c["env"] for c in calls}
+    return asyncio.run(run())
+
+
+def test_every_spawned_child_env_carries_utf8_output(monkeypatch, tmp_path):
+    """_start_locked이 띄우는 자식 전부(LLM 시도·TTS·ASR·메인)의 env에 두 변수가 있다 —
+    LLAMA_API_KEY를 넣기 전에 뜬 사본(env_llm/env_tts/env_asr)과 그 위에 가시성 키를 얹은 시도 env까지."""
+    _drop_utf8_env(monkeypatch)
+    envs = _spawn_envs_of_full_start(monkeypatch, tmp_path)
+
+    assert set(envs) == {"llm", "tts", "asr", "main"}
+    for name, env in envs.items():
+        assert env.get("PYTHONUTF8") == "1", f"{name} env에 PYTHONUTF8=1이 없다"
+        assert env.get("PYTHONIOENCODING") == "utf-8", f"{name} env에 PYTHONIOENCODING=utf-8이 없다"
+
+
+def test_python_child_prints_emoji_through_pipe_with_prepared_env(monkeypatch):
+    """부모에 두 변수가 없어도 준비된 env로 띄운 파이썬 자식은 stdout 파이프로 이모지를 print하고 0으로 끝난다."""
+    _drop_utf8_env(monkeypatch)
+
+    async def prepare():
+        return Supervisor(_bus_with_loop(), workdir=".")._prepare_environment()
+    env = asyncio.run(prepare())
+
+    out = subprocess.run([sys.executable, "-c", "print('\\U0001F916 준비 완료')"], env=env,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+    assert out.returncode == 0, out.stderr.decode("utf-8", "replace")
+    assert "🤖 준비 완료" in out.stdout.decode("utf-8")
+
+
+# ── 메인 서버 /restart를 감독자 아래에서 처리 (보고서 R6) ──────────────────────
+# 메인은 감독자 표시(RUN_UNDER_SUPERVISOR=1)가 있으면 /restart에서 RESTART_EXIT_CODE로 끝난다(runtime_control).
+# 감독자는 그 코드를 오류가 아닌 재시작 요청으로 읽고 restart()와 같은 경로로 전체를 다시 띄운다.
+from Core.runtime.runtime_control import RESTART_EXIT_CODE, SUPERVISOR_ENV
+
+
+def _record_restart_cycle(sup, monkeypatch) -> list:
+    """재시작 경로의 정지·기동 순서를 기록한다 — 정지는 실제 _stop_locked(띄운 프로세스 없음), 기동만 대역이다."""
+    order: list[str] = []
+    real_stop = sup._stop_locked
+
+    async def stop_locked(*args, **kwargs):
+        order.append("stop")
+        await real_stop(*args, **kwargs)
+
+    async def start_locked():
+        order.append("start")
+
+    monkeypatch.setattr(sup, "_stop_locked", stop_locked)
+    monkeypatch.setattr(sup, "_start_locked", start_locked)
+    return order
+
+
+def test_only_main_env_is_marked_supervised(monkeypatch, tmp_path):
+    """RUN_UNDER_SUPERVISOR=1은 메인 env에만 실린다 — 메인의 /restart가 execv로 감독 밖에 새 서버를 띄우지 않게."""
+    monkeypatch.delenv(SUPERVISOR_ENV, raising=False)
+    envs = _spawn_envs_of_full_start(monkeypatch, tmp_path)
+
+    assert envs["main"].get(SUPERVISOR_ENV) == "1"
+    for name in ("llm", "tts", "asr"):
+        assert SUPERVISOR_ENV not in envs[name], f"{name} env에 감독자 표시가 샜다"
+
+
+def test_main_restart_exit_code_schedules_full_restart_without_error(monkeypatch):
+    """메인이 75로 끝나면 비정상 종료로 기록하지 않고(오류 표시·[진단] 없음) restart()와 같은 경로(정지 → 기동)로
+    전체를 다시 띄운다 — /restart 뒤 패널은 "정지"인데 부모 없는 새 서버가 돌던 결함."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        order = _record_restart_cycle(sup, monkeypatch)
+        sup._set_overall("running(process)")
+
+        with _capture_system_log() as records:
+            await sup._on_finished("main", RESTART_EXIT_CODE, sup._generation, attempt=-1)
+            task = sup._restart_task
+            assert task is not None, "재시작이 예약되지 않았다"
+            assert sup.snapshot()["overall"] == "restarting"
+            await asyncio.wait_for(task, timeout=15)
+
+        assert order == ["stop", "start"]
+        snap = sup.snapshot()
+        assert snap["error_hint"] is False
+        assert snap["overall"] != "오류 발생"
+        msgs = _messages(records)
+        assert not any("비정상 종료" in m or "[진단]" in m for m in msgs)
+        assert any("서버 재시작 요청됨" in m for m in msgs)     # restart()와 같은 본문을 탔다
+    asyncio.run(run())
+
+
+def test_main_abnormal_exit_code_keeps_existing_handling(monkeypatch):
+    """75가 아닌 비-0 코드는 기존 그대로 — 비정상 종료 로그·[진단]·정지 표시, 재시작 예약 없음."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        order = _record_restart_cycle(sup, monkeypatch)
+        sup._set_overall("running(process)")
+
+        with _capture_system_log() as records:
+            await sup._on_finished("main", 1, sup._generation, attempt=-1)
+
+        assert sup._restart_task is None and order == []
+        assert sup.snapshot()["overall"] == "stopped"
+        msgs = _messages(records)
+        assert any("Main 서버 비정상 종료 (exit code=1)" in m for m in msgs)
+        assert any("[진단] 원인:" in m for m in msgs)
+    asyncio.run(run())
+
+
+def test_main_restart_exit_is_ignored_during_intentional_stop(monkeypatch):
+    """의도적 정지 중에 75가 와도 다시 띄우지 않는다 — 정상 종료 처리(정지 표시)만 한다."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        order = _record_restart_cycle(sup, monkeypatch)
+        sup._intentional_stop = True
+
+        await sup._on_finished("main", RESTART_EXIT_CODE, sup._generation, attempt=-1)
+
+        assert sup._restart_task is None and order == []
+        assert sup.snapshot()["overall"] == "stopped"
+    asyncio.run(run())
+
+
+def test_restart_request_is_dropped_when_stopped_before_it_runs(monkeypatch):
+    """예약된 재시작이 락을 기다리는 사이 [정지]가 먼저 돌면 다시 띄우지 않는다(사용자 결정 존중)."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        order = _record_restart_cycle(sup, monkeypatch)
+        sup._set_overall("running(process)")
+
+        await sup._on_finished("main", RESTART_EXIT_CODE, sup._generation, attempt=-1)
+        task = sup._restart_task
+        await asyncio.wait_for(sup.stop(), timeout=15)
+        await asyncio.wait_for(task, timeout=15)
+
+        assert "start" not in order
+        assert sup.snapshot()["overall"] == "stopped"
+    asyncio.run(run())
+
+
+def test_restart_request_does_not_tear_down_a_newer_session(monkeypatch):
+    """예약 뒤 새 세션이 먼저 떴다면(세대 변경) 구세대 요청은 아무것도 하지 않는다 — 세대 토큰 규칙."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        order = _record_restart_cycle(sup, monkeypatch)
+
+        await sup._on_finished("main", RESTART_EXIT_CODE, sup._generation, attempt=-1)
+        task = sup._restart_task
+        sup._generation += 1          # 예약이 락을 잡기 전에 새 세션이 떴다
+        await asyncio.wait_for(task, timeout=15)
+
+        assert order == []
+    asyncio.run(run())
+
+
+def test_stale_generation_restart_exit_is_ignored(monkeypatch):
+    """구세대 메인의 75 종료 이벤트는 재시작을 예약하지 않는다(_on_finished 세대 가드)."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        order = _record_restart_cycle(sup, monkeypatch)
+        sup._generation = 5
+        sup._set_overall("running(process)")
+
+        await sup._on_finished("main", RESTART_EXIT_CODE, 4, attempt=-1)
+
+        assert sup._restart_task is None and order == []
+        assert sup.snapshot()["overall"] == "running(process)"
     asyncio.run(run())

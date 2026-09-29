@@ -54,6 +54,30 @@ def test_windows_extracts_flat_zip_and_returns_exe(tmp_path):
     assert result.env == {}
 
 
+def test_atomic_extract_retries_locked_rename(tmp_path, monkeypatch):
+    """tmp → bin_dir 이름 바꾸기가 잠깐 잠겨도(WinError 5 — 방금 푼 exe를 백신이 검사 중) 재시도로 설치를 끝낸다(보고서 D3)."""
+    from Core.runtime import fs_retry
+    base = str(tmp_path)
+    _make_fake_win_zip(base)
+    real_rename = os.rename
+    locked = []
+
+    def rename_locked_once(src, dst):
+        if not locked:
+            locked.append(src)
+            raise PermissionError(13, "액세스가 거부되었습니다", src)
+        real_rename(src, dst)
+
+    monkeypatch.setattr(os, "rename", rename_locked_once)
+    monkeypatch.setattr(fs_retry.time, "sleep", lambda s: None)
+
+    result = binaries.resolve_server_binary(base, system="Windows", backend=VULKAN)
+
+    assert locked, "교체 이름 바꾸기가 불리지 않았다"
+    assert os.path.isfile(result.exe_path)
+    assert not os.path.exists(result.bin_dir + ".tmp")
+
+
 def test_linux_strips_top_folder_and_sets_ld_library_path(tmp_path):
     """tar.gz의 최상위 llama-b10173/ 폴더를 벗겨내고 bin_dir 바로 아래에 풀어야 하며,
     .so 로딩을 위해 LD_LIBRARY_PATH를 bin_dir로 지정해야 한다."""

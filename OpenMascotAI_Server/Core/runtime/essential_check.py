@@ -56,8 +56,9 @@ class CheckResult:
 def gptsovits_installed(extract_dir: str) -> bool:
     """GptSoVits 설치 완료 판정 — downloads.py가 재사용한다.
 
-    api_v2.py 등 일부 파일은 리포에 추적되어 신규 클론에도 존재하므로,
-    다운로드 zip에서만 오는 산출물(GPT_SoVITS/text/)까지 있어야 설치로 본다.
+    Lib/는 git 추적 밖이라 새 클론에는 이 폴더가 없고, GptSoVits.zip이 코드(api_v2.py 등)까지 전부 공급한다.
+    키 파일(api_v2.py)만으로는 설치로 보지 않고 zip 해제본의 GPT_SoVITS/text/까지 있어야 설치로 본다 —
+    파일 몇 개만 남은 폴더(수동 복사 등)를 설치로 오판하지 않게.
     """
     return (os.path.isfile(os.path.join(extract_dir, _GPTSOVITS_KEY_FILE))
             and os.path.isdir(os.path.join(extract_dir, *_GPTSOVITS_ZIP_MARKER)))
@@ -176,7 +177,7 @@ def _check_extracted_dir(item, label: str, key_file: str) -> CheckResult:
 
 
 def _check_gptsovits(item, label: str) -> CheckResult:
-    """GptSoVits: 추적 파일만으로는 설치로 보지 않는다 (gptsovits_installed 참고)."""
+    """GptSoVits: 키 파일만으로는 설치로 보지 않는다 — zip 해제본의 GPT_SoVITS/text/까지 본다 (gptsovits_installed 참고)."""
     part = os.path.join(item.save_dir, item.source.rsplit("/", 1)[-1] + ".part")
     residue = _residue_note(part_path=part, tmp_dir=item.extract_dir + ".tmp")
 

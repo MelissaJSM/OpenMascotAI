@@ -7,10 +7,15 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import pathlib
 
+import pytest
 from packaging.requirements import Requirement
 
 REQ = (pathlib.Path(__file__).resolve().parents[2]
        / "Lib" / "GptSoVits" / "requirements_onnx.txt")
+
+# Lib/는 git 추적 밖이다 — 새 클론에는 없고 GptSoVits.zip이 이 파일까지 공급한다. 없으면 모듈 전체를 건너뛴다(보고서 R11).
+pytestmark = pytest.mark.skipif(not REQ.is_file(),
+                                reason="Lib/GptSoVits/requirements_onnx.txt 없음 — git 추적 밖(GptSoVits.zip이 공급)")
 
 
 def _requirements():

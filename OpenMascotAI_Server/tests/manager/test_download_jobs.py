@@ -281,6 +281,34 @@ def test_archive_job_downloads_and_extracts(tmp_path, monkeypatch):
     assert closed                                      # 연결 반환 — httpx 스트림 누수 방지
 
 
+def test_archive_job_retries_locked_rename_after_extract(tmp_path, monkeypatch):
+    """해제 뒤 extract_dir 교체가 잠깐 잠겨도(WinError 5 — 방금 푼 파일을 백신이 검사 중) 재시도로 끝까지 설치한다(보고서 D3)."""
+    from Core.runtime import fs_retry
+    payload = _zip_bytes({"inner/file.txt": "hello"})
+    monkeypatch.setattr(dl, "http_get_stream", lambda url: _Resp(payload))
+    real_rename = os.rename
+    locked = []
+
+    def rename_locked_once(src, dst):
+        if not locked:
+            locked.append(src)
+            raise PermissionError(13, "액세스가 거부되었습니다", src)
+        real_rename(src, dst)
+
+    monkeypatch.setattr(os, "rename", rename_locked_once)
+    monkeypatch.setattr(fs_retry.time, "sleep", lambda s: None)
+
+    bus = FakeBus()
+    job = ArchiveJob(bus=bus, key="GptSoVits", url="http://x/pkg.zip",
+                     save_dir=str(tmp_path), extract_dir=str(tmp_path / "out"))
+    job.run()
+
+    assert locked, "교체 이름 바꾸기가 불리지 않았다"
+    assert (tmp_path / "out" / "inner" / "file.txt").read_text() == "hello"
+    assert not (tmp_path / "out.tmp").exists()
+    assert bus.events[-1][1]["done"] is True
+
+
 def test_archive_job_closes_response_on_cancel(tmp_path, monkeypatch):
     """청크 수신 중 취소돼도 응답은 닫힌다 (아카이브는 대용량 — 누수 영향이 크다)."""
     closed = []

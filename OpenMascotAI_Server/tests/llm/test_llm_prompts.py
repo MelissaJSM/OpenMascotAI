@@ -3,6 +3,7 @@
 # 프롬프트 빌더(Core/llm/prompts) — 페르소나·인적 정보 주입 규칙, 검색 문맥 비주입(라우터 퇴역).
 # ──────────────────────────────────────────────────────────────────────────────
 import importlib.util
+from datetime import datetime, timedelta, timezone
 
 import Core.llm.prompts as llm_prompts
 import Core.llm.rag_search as rag_search
@@ -25,6 +26,28 @@ def test_chat_prompt_never_injects_search_context(monkeypatch):
     assert "[검색 관련 지시사항]" not in user
     assert user.endswith("[사용자 메시지]\n오늘 날씨")
     assert "현재 시간은" in user
+
+
+class _LocalClock(datetime):
+    """now()가 고정 시각을 돌려주는 datetime — 시스템 현지 시각은 2026-03-01 21:07:05(UTC-5 흉내).
+    시간대를 넘기면 그 시간대로 바꾼 값을 준다 — Asia/Seoul 고정이면 다음 날 11:07:05가 나와 드러난다."""
+
+    @classmethod
+    def now(cls, tz=None):
+        instant = datetime(2026, 3, 1, 21, 7, 5, tzinfo=timezone(timedelta(hours=-5)))
+        return instant.astimezone(tz) if tz is not None else cls(2026, 3, 1, 21, 7, 5)
+
+
+def test_chat_prompt_uses_system_local_time_in_the_same_format(monkeypatch):
+    """현재 시각은 시스템 현지 시각이다 — 관찰·DB·자비스 시각 도구가 현지 시각이라 서울 고정이면 서버 안에서도 어긋났다
+    (보고서 D14). 형식(YYYY-MM-DD HH:MM:SS)과 문장은 그대로 — 학습 데이터·KV 캐시 규칙이 이 모양에 기대고 있다."""
+    _set_persona(monkeypatch)
+    monkeypatch.setattr(llm_prompts, "datetime", _LocalClock)
+
+    user = llm_prompts._build_chat_messages("안녕", [], "")[-1]["content"]
+
+    assert "현재 시간은 2026-03-01 21:07:05 입니다." in user
+    assert not hasattr(llm_prompts, "pytz")
 
 
 def test_router_and_auto_rag_are_removed():

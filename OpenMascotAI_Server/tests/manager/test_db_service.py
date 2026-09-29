@@ -414,6 +414,49 @@ def test_browse_update_serversettings_reloads_and_hints(browse_db, monkeypatch):
         raw.close()
 
 
+def _settings_cell(column: str):
+    """serverSettings(id=1)의 한 칸을 원시 sqlite3로 읽는다 — (값, SQLite 저장 형)."""
+    raw = sqlite3.connect(server_config.DB_PATH)
+    try:
+        return raw.execute(f"SELECT {column}, typeof({column}) FROM serverSettings "
+                           "WHERE id = 1").fetchone()
+    finally:
+        raw.close()
+
+
+@pytest.mark.parametrize("column,bad", [
+    ("cpu_threads", ""), ("cpu_threads", "abc"), ("tts_port", "12abc"),
+    ("llm_temperature", "warm"), ("observe_temperature", "1e999"),
+])
+def test_browse_update_rejects_non_number_in_numeric_settings_cell(browse_db, monkeypatch, column, bad):
+    """숫자 칸에 숫자로 해석되지 않는 값은 커밋 전에 거부·롤백한다 — DB 값이 그대로이고 reload도 부르지 않는다
+    (보고서 D5: 커밋 뒤에 검증하던 탓에 깨진 값이 DB에 남아 다음 기동의 설정 적용을 깨뜨렸다)."""
+    reloads = []
+    monkeypatch.setattr(server_config, "reload", lambda *a, **kw: reloads.append(1) or True)
+    before = _settings_cell(column)
+
+    out = db_service.browse_update("serverSettings", 1, column, bad)
+
+    assert out["ok"] is False and out["hint"] is None
+    assert out["error_i18n"] == {"tpl": "{0} 칸에는 숫자만 저장할 수 있습니다", "args": [column]}
+    assert column in out["error"]
+    assert _settings_cell(column) == before          # 롤백 — 커밋되지 않았다
+    assert reloads == []
+
+
+def test_browse_update_accepts_numeric_text_in_numeric_settings_cell(browse_db, monkeypatch):
+    """웹 그리드는 값을 문자열로 보낸다 — 숫자 문자열은 SQLite가 숫자로 담으므로 통과하고 성공 뒤에 reload한다."""
+    reloads = []
+    monkeypatch.setattr(server_config, "reload", lambda *a, **kw: reloads.append(1) or True)
+
+    assert db_service.browse_update("serverSettings", 1, "cpu_threads", "6")["ok"] is True
+    assert db_service.browse_update("serverSettings", 1, "llm_temperature", "0.65")["ok"] is True
+
+    assert _settings_cell("cpu_threads") == (6, "integer")
+    assert _settings_cell("llm_temperature") == (0.65, "real")
+    assert reloads == [1, 1]
+
+
 def test_browse_update_non_serversettings_skips_reload(browse_db, monkeypatch):
     reloads = []
     monkeypatch.setattr(server_config, "reload",

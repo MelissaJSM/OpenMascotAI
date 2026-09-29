@@ -198,3 +198,23 @@ def test_mixed_case_warning_after_llm_line_returns_to_system_logger():
     assert _msgs(llm_h) == ["🔹 LLM 응답: 한 줄"]
     assert [m.split("] ", 1)[1] for m in _msgs(sys_h)] == [
         "Warning: some third-party notice", "Error: another notice"]
+
+
+def test_line_timestamp_is_system_local_time(monkeypatch):
+    """로그 줄 머리의 시각은 시스템 현지 시각이다 — Asia/Seoul 고정이면 관리 패널 자신의 로그(현지 시각)와
+    어긋났다(보고서 D14). 형식 "[YYYY-MM-DD HH:MM:SS] "는 그대로."""
+    from datetime import datetime, timedelta, timezone
+    import Core.manager.output_pipeline as op
+
+    class _LocalClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            instant = datetime(2026, 3, 1, 21, 7, 5, tzinfo=timezone(timedelta(hours=-5)))
+            return instant.astimezone(tz) if tz is not None else cls(2026, 3, 1, 21, 7, 5)
+
+    monkeypatch.setattr(op, "datetime", _LocalClock)
+    p, sys_h, llm_h = make_pipeline()
+    p.feed(b"server line\n")
+    p.feed("🔸 LLM 줄\n".encode("utf-8"))
+    assert [r.getMessage() for r in sys_h.records] == ["[2026-03-01 21:07:05] [llm-proc] server line"]
+    assert [r.getMessage() for r in llm_h.records] == ["[2026-03-01 21:07:05] 🔸 LLM 줄"]

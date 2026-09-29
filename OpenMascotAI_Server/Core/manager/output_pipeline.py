@@ -12,8 +12,6 @@ import logging
 from collections import deque
 from datetime import datetime
 
-import pytz
-
 from Core.runtime.failure_diagnosis import classify_line
 from Core.runtime.process_utils import sanitize_process_output
 
@@ -33,20 +31,6 @@ NOISY_KEYWORDS = (
     "artificially reduced",            # Dawn(onnxruntime WebGPU EP)의 한도 클램프 안내 — 실패가 아님
 )
 # ※ 진단 제외 목록(Core/runtime/failure_diagnosis._BENIGN_LINE_RE)과 취지를 같이한다 — 수정 시 함께 검토
-
-# pytz.timezone은 tz 데이터 파일을 읽어 모듈 import를 ~40ms 늦춘다 — 첫 사용
-# 시점(자식 프로세스 출력 도착)에 만들어 캐시한다. pytz 자체가 결과를 캐시하므로
-# 드물게 경합해도 같은 객체를 받는다.
-_TZ = None
-
-
-def _tz():
-    """Asia/Seoul 타임존 객체 — 첫 호출에 만들어 캐시한다(로그 줄 타임스탬프용)."""
-    global _TZ
-    if _TZ is None:
-        _TZ = pytz.timezone("Asia/Seoul")
-    return _TZ
-
 
 PENDING_MAX = 65536  # 줄 경계 없이 이 크기를 넘으면 병리적 출력으로 보고 통째로 밀어낸다
 
@@ -150,7 +134,8 @@ class OutputPipeline:
             if any(k in line for k in NOISY_KEYWORDS):
                 continue
 
-            now = datetime.now(_tz()).strftime("[%Y-%m-%d %H:%M:%S] ")
+            # 시스템 현지 시각 — 관리 패널 자신의 로그·DB 기록과 같은 기준(서울 고정 제거, 보고서 D14)
+            now = datetime.now().astimezone().strftime("[%Y-%m-%d %H:%M:%S] ")
 
             # 오류성 줄은 ERROR/WARNING으로 남겨 로그창에서 색으로 강조된다
             level = classify_line(line) or logging.INFO

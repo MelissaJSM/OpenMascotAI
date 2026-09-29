@@ -6,12 +6,22 @@
 # 그래서 GPU 모드에서도 stage_decoder만 CPU EP로 두고 나머지는 WebGPU를 유지한다.
 # onnxruntime 경계는 loader/pipeline 모듈 네임스페이스 monkeypatch로 대체한다.
 # ──────────────────────────────────────────────────────────────────────────────
+import os
 import sys
 from types import SimpleNamespace
 
-sys.path.insert(0, "Lib/GptSoVits")  # loader/pipeline의 자체 상대 import 경로
-sys.path.insert(0, "Lib/GptSoVits/GPT_SoVITS")  # frontend의 `text` 패키지 경로
-import GPT_SoVITS.onnx_infer.loader as loader
+import pytest
+
+# Lib/는 git 추적 밖이다 — 새 클론에는 없고 라이브러리 탭 "필수 파일"의 GptSoVits.zip이 코드까지 공급한다.
+# 없으면 모듈 전체를 건너뛴다(보고서 R11). 경로는 작업 폴더가 아니라 이 파일 기준으로 잡는다.
+_GPTSOVITS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "Lib", "GptSoVits"))
+_ONNX_INFER = os.path.join(_GPTSOVITS, "GPT_SoVITS", "onnx_infer")
+if not all(os.path.isfile(os.path.join(_ONNX_INFER, f)) for f in ("loader.py", "pipeline.py")):
+    pytest.skip("Lib/GptSoVits 없음 — git 추적 밖(GptSoVits.zip이 공급)", allow_module_level=True)
+
+sys.path.insert(0, _GPTSOVITS)  # loader/pipeline의 자체 상대 import 경로
+sys.path.insert(0, os.path.join(_GPTSOVITS, "GPT_SoVITS"))  # frontend의 `text` 패키지 경로
+import GPT_SoVITS.onnx_infer.loader as loader  # noqa: E402 — 위 존재 검사 뒤에만 가져온다
 
 
 class _FakeSO:

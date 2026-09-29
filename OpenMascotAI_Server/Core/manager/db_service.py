@@ -13,6 +13,7 @@
 #     and settings/log resets. Always run via asyncio.to_thread from routes/db.py and routes/config.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
+import math
 
 import Core.runtime.server_config as server_config
 from Core.runtime.ui_text import ui_fields, ui_str, ui_text
@@ -102,6 +103,42 @@ def _browse_columns(cur, table: str) -> list[dict]:
     return [{"name": r[1], "pk": r[5]} for r in cur.fetchall()]
 
 
+def _numeric_affinity(decl_type: str) -> bool:
+    """SQLite 선언 형의 친화도가 숫자(INTEGER·REAL·NUMERIC)인지 — SQLite 친화도 규칙(INT → CHAR/CLOB/TEXT →
+    BLOB·형 없음 → 나머지 숫자)을 그 순서대로 따른다."""
+    t = (decl_type or "").upper()
+    if "INT" in t:
+        return True
+    if not t or any(k in t for k in ("CHAR", "CLOB", "TEXT", "BLOB")):
+        return False
+    return True
+
+
+def _numeric_columns(cur, table: str) -> set[str]:
+    """선언 형의 친화도가 숫자인 컬럼 이름 집합(PRAGMA table_info) — table은 실존 검증을 마친 이름."""
+    cur.execute(f"PRAGMA table_info({_quote_ident(table)})")
+    return {r[1] for r in cur.fetchall() if _numeric_affinity(r[2])}
+
+
+def _settings_cell_problem(cur, column: str, pk_col: str, pk):
+    """serverSettings 셀 편집을 커밋 전에 검사한다(보고서 D5) — 문제없으면 None, 있으면 ui_fields("error", …).
+
+    숫자 칸(친화도 INTEGER·REAL)에 숫자로 해석되지 않는 값을 쓰면 SQLite는 그 값을 TEXT로 그대로 담는다.
+    다음 설정 적용이 그 칸을 코드 기본값으로 떨어뜨리므로(server_config._as_int) 저장을 거부한다. 판정은 같은
+    트랜잭션에서 방금 쓴 값을 다시 읽어 SQLite가 실제로 담은 형태로 한다 — 숫자 문자열("6")은 숫자로 바뀌어
+    통과하고, 문자열·BLOB·inf/NaN은 거부한다. NULL은 "값 없음"(적용 시 기본값)이라 통과한다.
+    """
+    if column not in _numeric_columns(cur, "serverSettings"):
+        return None
+    cur.execute(f"SELECT {_quote_ident(column)} FROM serverSettings "
+                f"WHERE {_quote_ident(pk_col)} = ?", (pk,))
+    row = cur.fetchone()
+    stored = row[0] if row is not None else None
+    if isinstance(stored, (str, bytes)) or (isinstance(stored, float) and not math.isfinite(stored)):
+        return ui_fields("error", "{0} 칸에는 숫자만 저장할 수 있습니다", column)
+    return None
+
+
 def _jsonable(value):
     """SQLite 값 → JSON 직렬화 가능 값. BLOB만 표시용 문자열로 바꾼다."""
     if isinstance(value, (bytes, bytearray, memoryview)):
@@ -180,8 +217,8 @@ def browse_rows(table: str, limit: int = 50, offset: int = 0) -> dict:
 def browse_update(table: str, pk, column: str, value) -> dict:
     """PK 기준 단일 컬럼 UPDATE — 셀 인라인 편집의 저장 경로.
 
-    serverSettings 편집 성공 시 관리 서버 전역을 reload하고, 메인 서버는
-    재시작해야 반영됨을 hint로 알린다.
+    serverSettings 편집은 커밋 전에 _settings_cell_problem으로 검사해 숫자 칸의 비숫자 값을 롤백·거부하고,
+    성공(커밋)한 뒤에만 관리 서버 전역을 reload한다. 메인 서버는 재시작해야 반영됨을 hint로 알린다.
 
     Returns:
         dict: {ok, error, hint}
@@ -211,10 +248,16 @@ def browse_update(table: str, pk, column: str, value) -> dict:
         cur.execute(f"UPDATE {_quote_ident(table)} "
                     f"SET {_quote_ident(column)} = ? "
                     f"WHERE {_quote_ident(pk_cols[0])} = ?", (value, pk))
-        db.connection.commit()
         if cur.rowcount == 0:
+            db.connection.rollback()
             return {"ok": False, "hint": None,
                     **ui_fields("error", "해당 행이 없습니다 (pk={0})", pk)}
+        if table == "serverSettings":
+            problem = _settings_cell_problem(cur, column, pk_cols[0], pk)
+            if problem is not None:
+                db.connection.rollback()      # 깨진 값을 DB에 남기지 않는다 — 다음 기동의 설정 적용 보호
+                return {"ok": False, "hint": None, **problem}
+        db.connection.commit()
 
         hint = None
         if table in ("serverSettings", "speakerProfile"):

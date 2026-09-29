@@ -32,12 +32,19 @@ from Core.manager.managed_process import init_server_settings
 from Core.runtime.ui_text import ui_str, ui_text
 from Core.runtime.process_utils import (force_free_port, is_port_free,
                                         probe_host)
+from Core.runtime.runtime_control import SUPERVISOR_ENV
 
 logger = logging.getLogger("system.server_control.launch")
 
 # CUDA 자동 모드: 기동 후 이 시간 안에 프로세스가 죽으면 초기화 실패(DLL·드라이버·혼합)로 보고
 # Vulkan으로 1회 재시도한다. 모델 로드는 이보다 오래 걸려도 프로세스는 살아 있으므로 영향 없다.
 CUDA_FALLBACK_GRACE_S = 10.0
+
+# 자식 파이썬(메인·TTS)의 표준 입출력을 UTF-8로 고정한다(보고서 R1). 이 변수가 없는 PC(대부분의 사용자)에서는
+# 파이프로 받는 stdout이 시스템 코드 페이지(한국어 윈도우 = cp949)가 되어 요청 경로의 이모지 print가
+# UnicodeEncodeError로 죽는다 — 개발 PC만 사용자 환경 변수 PYTHONUTF8=1이 있어 가려져 있었다.
+# 부모에 다른 값이 있어도 덮어쓴다. 관리 패널은 자식 출력을 UTF-8로 읽는다(process_utils.sanitize_process_output).
+CHILD_UTF8_ENV = {"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
 
 
 # ASR 컨텍스트·슬롯 — -c를 안 주면 llama-server가 모델 학습 컨텍스트(65536)로 KV를
@@ -483,7 +490,12 @@ class SupervisorLaunchMixin:
         return env_asr
 
     async def _start_main(self, env: dict, pyexe: str) -> bool:
-        """메인 서버 기동 (FastAPI) + DB에서 서버 설정 로드."""
+        """메인 서버 기동 (FastAPI) + DB에서 서버 설정 로드.
+
+        메인 env에만 감독자 표시(SUPERVISOR_ENV=1)를 얹는다(보고서 R6) — 메인의 /restart가 execv로 감독 밖에
+        새 서버를 띄우는 대신 RESTART_EXIT_CODE로 끝나 이 감독자가 전체를 다시 띄우게 한다(runtime_control.restart_auto).
+        """
+        env = {**env, SUPERVISOR_ENV: "1"}
         program, args = self._best_server_cmd_program_args(pyexe)
         logger.info(f"Main 시작: {program} {' '.join(args)}")
         self._set_overall("running(process)")
@@ -495,8 +507,13 @@ class SupervisorLaunchMixin:
 
     # ── 환경/유틸 (Ui/server_control 줄 436~468, 798~834 이식) ──
     def _prepare_environment(self) -> dict:
-        """공통 환경 변수를 설정합니다."""
+        """공통 환경 변수를 설정합니다.
+
+        _start_locked이 이 env에서 LLM·TTS·ASR 사본을 뜨고 원본은 메인 서버가 쓰므로, 여기서 넣은 값은
+        모든 자식에 실린다(자식 출력 UTF-8 고정 CHILD_UTF8_ENV 포함).
+        """
         env = dict(os.environ)
+        env.update(CHILD_UTF8_ENV)
 
         # Python 경로 보정
         pyexe = self._pick_python_exe()

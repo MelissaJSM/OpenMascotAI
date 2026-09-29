@@ -10,8 +10,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 from datetime import datetime
 
-import pytz
-
 import Core.runtime.server_config as server_config
 
 
@@ -50,8 +48,8 @@ def _build_chat_messages(user_input, history_log, emotion, has_image=False, memo
     activity_block(조용히 보고 기억하기, 스펙 2026-09-08 quiet-observe §3-2)은 옆에서 관찰한 최근 화면
     활동 요약 — 있으면 마지막 user 메시지의 [참고 정보]와 [사용자 메시지] 사이에 [최근 화면 활동]으로 낀다.
     """
-    tz = pytz.timezone("Asia/Seoul")
-    now = datetime.now(tz).strftime("%Y-%m-%d %H:%M:%S")
+    # 시스템 현지 시각 — 관찰·DB 기록·자비스 시각 도구와 같은 기준(서울 고정 제거, 보고서 D14). 형식은 그대로.
+    now = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
 
     if emotion and emotion.strip():
         emotion_prompt = f" 현재 대화하는 사람의 감정 상태는 {emotion} 입니다. 이를 고려하여 반응하세요."

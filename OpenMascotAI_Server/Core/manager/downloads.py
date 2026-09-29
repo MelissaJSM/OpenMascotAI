@@ -36,8 +36,10 @@ logger = logging.getLogger("system.manager.downloads")
 def _archive_installed_check(item):
     """해제형(direct_archive) 항목의 설치 완료 판정을 돌려준다 (없으면 None).
 
-    폴더가 비어있지 않다는 것만으로는 설치로 보지 않는다 — GptSoVits는 리포
-    추적 파일(api_v2.py 등) 때문에 신규 클론에서도 폴더가 차 있다.
+    폴더가 비어 있지 않다는 것만으로는 설치로 보지 않는다 — 해제본에만 있는 표지까지 본다
+    (GptSoVits는 GPT_SoVITS/text/, essential_check.gptsovits_installed). Lib/는 git 추적 밖이라
+    새 클론에는 폴더 자체가 없고 zip이 코드까지 공급하므로, 파일 몇 개만 남은 폴더(수동 복사 등)를
+    설치로 오판하지 않기 위한 판정이다.
     """
     if item.key == "GptSoVits":
         return lambda: essential_check.gptsovits_installed(item.extract_dir)
