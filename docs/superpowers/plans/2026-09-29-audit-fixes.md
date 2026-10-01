@@ -350,10 +350,10 @@ S4·S7·S8의 새 설정·동작에 화면을 붙인다: 진단 로그 파일 �
 - [x] **F14** 알림 필터: 앱 허용·차단 목록, 앱별 최소 간격, 바쁠 때 큐(최대 10건) → 한가해지면 "놓친 알림 n건" 모아 한 번(카톡 이미지는 마지막 한 장).
 - [x] **F15** 자비스 탭에 타이머·알람·할 일·메모·루틴 목록(런타임 행, 항목당 삭제 버튼).
 
-### K10. 창 UI 배율 — ✅ (검토 2회, 명세 1·주의 3·사소 반영 뒤 승인; S9 클라 몫(memory 토글·view_file 첨부(png·jpg)·routine_defs needs_confirm·예약 루틴 실행(G20·G21)·뺀 도구 정리 92개) 포함; 125·150% 화면 캡처는 최종 검증)
+### K10. 창 UI 배율 — ✅ 72608375(검토 2회, 명세 1·주의 3·사소 반영 뒤 승인; S9 클라 몫(memory 토글·view_file 첨부(png·jpg)·routine_defs needs_confirm·예약 루틴 실행(G20·G21)·뺀 도구 정리 92개) 포함; 125·150% 화면 캡처는 최종 검증)
 - [x] **C15** 기타 탭 "창 배율 100/125/150%": 설정·로그·매핑 창과 컨텍스트 메뉴의 루트 스케일에만 적용. "배율 1 전제" 지점(`WindowResizeGrip`, `ContextMenu`, 저장 크기 클램프, 창 등장 애니메이션)을 전부 확인. 화면 캡처로 125·150% 확인.
 
-### D1. 설명서·최종 — ✅ (검토 2회, 막는 4·사소·점검표 누락 반영 뒤 승인; 라이선스 미확인 11건·Live2D 확장형 앱 여부는 사용자 문의; 최종 검증 항목은 별도)
+### D1. 설명서·최종 — ✅ d8045ab7(검토 2회, 막는 4·사소·점검표 누락 반영 뒤 승인; 라이선스 미확인 11건·Live2D 확장형 앱 여부는 사용자 문의; 최종 검증 항목은 별도)
 - [x] **R2** 설치 문서 순서: requirements.txt만 → 패널 → 라이브러리에서 GptSoVits 받기 → `pip install -r Lib/GptSoVits/requirements_onnx.txt`(C++ Build Tools 필요 안내). `install-server.md`, 서버 README, `requirements.txt` 주석, 영문판.
 - [x] **R10** 루트 `THIRD_PARTY_NOTICES.md`(Live2D Cubism SDK, UniVRM, onnxruntime, TextMeshPro, 폰트, GPT-SoVITS, FFmpeg GPL v3 — 서버가 받는 자산 포함, 확인한 라이선스만). Live2D 확장형 앱 해당 여부는 사용자 문의 사항으로 문서에 명시.
 - [x] **R11** 루트 `LICENSE`(하위 LICENSE와 같은 MIT 본문 확인 뒤), README의 기본 캐릭터 팩·폰트 안내 정정.

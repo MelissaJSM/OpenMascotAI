@@ -182,7 +182,7 @@ When you leave other devices allowed, use an **access token** as well. With a to
 | Turn it off | Press **Turn off** and confirm |
 | Where it goes | The access token field in the Server tab of the client used on the other device |
 
-From your own programs, add an `Authorization: Bearer <token>` header to HTTP requests, and add `token=<token>` to WebSocket and voice file addresses. Turning the token on or off does not need a restart. Turning it on or changing it does not drop devices that are already connected; the token is checked when they connect again.
+From your own programs, add an `Authorization: Bearer <token>` header to HTTP requests, and add `token=<token>` to WebSocket and voice file addresses. Without the token, or with a wrong one, HTTP requests and voice files are refused with 401 and WebSocket connections with 403. After 10 wrong attempts from the same address within a minute, even the right token is refused for a while, and HTTP requests and voice files get 429 during that time. Turning the token on or off does not need a restart. Turning it on or changing it does not drop devices that are already connected; the token is checked when they connect again.
 
 ## Letting other programs make the character speak
 

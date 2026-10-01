@@ -251,8 +251,8 @@ class AccessTokenMiddleware:
     """HTTP 요청과 WebSocket 핸드셰이크에 접속 토큰 규칙을 적용하는 ASGI 미들웨어(가장 바깥에 단다).
 
     쿼리의 token=은 판정 전에 scope에서 지운다(앱·접근 로그가 보지 않게). HTTP는 Authorization: Bearer만, WebSocket은 그
-    헤더나 쿼리 token=을 받는다. 거부: HTTP는 401·429 JSON, WebSocket은 서버가 지원하면 같은 HTTP 응답으로, 아니면 수락 전에
-    닫는다(1008). lifespan 등 다른 scope는 그대로 통과한다."""
+    헤더나 쿼리 token=을 받는다. 거부: HTTP는 401·429 JSON, WebSocket은 수락 전에 닫는다(1008 — uvicorn은 HTTP 403으로
+    거절한다, Origin 가드와 같다). lifespan 등 다른 scope는 그대로 통과한다."""
 
     def __init__(self, app):
         """app: 감쌀 ASGI 앱."""
@@ -276,12 +276,13 @@ class AccessTokenMiddleware:
         if verdict == OK:
             await self.app(scope, receive, send)
             return
-        response = deny_response(verdict, retry)
         if kind == "http":
-            await response(scope, receive, send)
+            await deny_response(verdict, retry)(scope, receive, send)
             return
-        await receive()                                    # websocket.connect — 수락하지 않는다
-        if "websocket.http.response" in (scope.get("extensions") or {}):
-            await response(scope, receive, send)           # Starlette가 websocket.http.response.*로 바꿔 보낸다
-        else:
-            await send({"type": "websocket.close", "code": 1008})
+        # WebSocket은 수락하지 않고 닫는다 — uvicorn이 HTTP 403으로 거절하고 핸드셰이크를 끝난 것으로 본다. 401·429를
+        # websocket.http.response.*로 보내면 uvicorn 0.52.4(websockets-sansio)가 핸드셰이크 완료를 세우지 않아 다른 기기의
+        # 시도마다 "ASGI callable returned without completing handshake." ERROR 줄이 관리 패널 로그에 남았다. 수락한 뒤
+        # 1008로 닫아도 그 줄은 없지만, 토큰 없는 소켓이 한 번 열리고(접근 로그 "[accepted]") 클라이언트는 잠깐 붙었다
+        # 끊긴 것으로 본다. 클라이언트는 접속 실패 뒤 /health(401·429)로 거부 이유를 가른다.
+        await receive()                                    # websocket.connect
+        await send({"type": "websocket.close", "code": 1008})

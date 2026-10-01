@@ -480,7 +480,7 @@ The **first greeting of the day** happens once a day. After a greeting the date 
 
 The display language only changes the client's screens. The language the character speaks follows the character settings on the server, and the control panel's language is set in the control panel itself.
 
-**Window scale** makes the windows larger when their text looks small on a high-resolution screen. When you press Confirm, an open log or mapping window grows in place, and the settings window and right-click menus open at the new size next time. The character, speech bubbles, status lights and the input box stay as they are. If a scaled window would be larger than the screen, it grows only as far as it fits and is moved back onto the screen. Window sizes you set by dragging are remembered at 100%, so going back to 100% restores them.
+**Window scale** makes the windows larger when their text looks small on a high-resolution screen. When you press Confirm, an open log or mapping window grows in place, and the settings window and right-click menus open at the new size next time. The character, speech bubbles, status lights and the input box stay as they are. If a scaled window would be larger than the screen, it grows only as far as it fits and is moved back onto the screen. Right-click menus grow only as far as they fit above or below the spot where you open them, so the character's right-click menu, which has many items, may stay almost the same size unless the screen is very large. Window sizes you set by dragging are remembered at 100%, so going back to 100% restores them.
 
 ## The log window
 

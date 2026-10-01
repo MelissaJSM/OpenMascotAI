@@ -1,16 +1,23 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/runtime/test_access_guard.py
 # 선택형 접속 토큰(보안 S2 2단계) — 루프백 판정, 토큰 꺼냄(헤더·쿼리)과 쿼리에서 지우기, 주소별 실패 횟수 제한,
-# 상수 시간 비교, 거부 로그(주소·횟수만), ASGI 미들웨어(HTTP 401·429, WebSocket 거부, 루프백 면제).
+# 상수 시간 비교, 거부 로그(주소·횟수만), ASGI 미들웨어(HTTP 401·429, WebSocket 수락 전 1008 닫기, 루프백 면제),
+# 실제 uvicorn에서의 WebSocket 거부(403 거절, ERROR 줄 없음).
 # 토큰은 tests/conftest.py가 tmp로 돌린 secrets.json에만 저장한다.
 # ──────────────────────────────────────────────────────────────────────────────
+import contextlib
 import logging
+import socket
+import threading
+import time
 
 import pytest
+import uvicorn
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.testclient import TestClient
-from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
+from websockets.exceptions import InvalidStatus
+from websockets.sync.client import connect as ws_connect
 
 from Core.runtime import access_guard as guard
 from Core.runtime import secrets
@@ -224,13 +231,14 @@ def test_ws_query_token_is_accepted_and_hidden_from_the_app():
 
 
 def test_ws_without_or_with_wrong_token_is_refused_before_accept():
+    """수락하기 전에 1008로 닫는다 — TestClient에는 닫힘으로 보이고, 실제 uvicorn은 HTTP 403으로 거절한다(아래 실서버 테스트)."""
     secrets.set_access_token(TOKEN)
     c = TestClient(_app(), client=REMOTE)
-    with pytest.raises((WebSocketDenialResponse, WebSocketDisconnect)) as exc:
-        with c.websocket_connect("/ws?client_id=c1&token=wrong-wrong-wrong-1"):
-            pass
-    if isinstance(exc.value, WebSocketDenialResponse):
-        assert exc.value.status_code == 401
+    for path in ("/ws?client_id=c1", "/ws?client_id=c1&token=wrong-wrong-wrong-1"):
+        with pytest.raises(WebSocketDisconnect) as exc:
+            with c.websocket_connect(path):
+                pass
+        assert exc.value.code == 1008
 
 
 def test_ws_bearer_header_is_accepted_too():
@@ -245,3 +253,72 @@ def test_token_off_strips_query_token_but_lets_remote_in():
     c = TestClient(_app(), client=REMOTE)
     r = c.get("/echo?token=leftover-value&b=2")
     assert r.status_code == 200 and r.json() == {"query": "b=2"}
+
+
+# ── 실제 uvicorn 핸드셰이크 ─────────────────────────────────────────────────
+
+@contextlib.contextmanager
+def _log_lines(name: str):
+    """로거 name에 직접 붙여 (레벨, 문구)를 모은다 — 루트 전파·caplog 설정과 무관하게 본다. 끝나면 레벨·핸들러를 되돌린다."""
+    lines = []
+
+    class _Collect(logging.Handler):
+        def emit(self, record):
+            lines.append((record.levelno, record.getMessage()))
+
+    log, handler = logging.getLogger(name), _Collect()
+    old_level, old_disabled = log.level, log.disabled
+    log.addHandler(handler)
+    log.setLevel(logging.INFO)
+    log.disabled = False
+    try:
+        yield lines
+    finally:
+        log.removeHandler(handler)
+        log.setLevel(old_level)
+        log.disabled = old_disabled
+
+
+@contextlib.contextmanager
+def _real_uvicorn(app):
+    """app을 실제 uvicorn으로 127.0.0.1 임시 포트에 띄우고 포트를 준다. ws는 메인 서버처럼 기본값(websockets-sansio),
+    프록시 머리글은 메인 서버처럼 끈다. 로그 설정은 건드리지 않는다(log_config=None). 나올 때 서버를 내리고 스레드가 끝날
+    때까지 기다린다 — 요청을 처리하던 태스크가 모두 끝난 뒤라 그 태스크가 남기는 줄까지 모인다."""
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(app, lifespan="off", log_config=None, proxy_headers=False))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 10
+        while not server.started:
+            assert thread.is_alive() and time.monotonic() < deadline, "uvicorn이 뜨지 않았다"
+            time.sleep(0.02)
+        yield sock.getsockname()[1]
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+        sock.close()
+
+
+def test_ws_refusal_on_real_uvicorn_is_403_without_handshake_error(monkeypatch):
+    """실제 uvicorn(websockets-sansio) 핸드셰이크 — 토큰이 없거나 틀린 WebSocket은 HTTP 403으로 거절되고, 401을
+    websocket.http.response로 보내던 때처럼 "ASGI callable returned without completing handshake." ERROR 줄을 남기지 않는다.
+    거부 로그(주소·횟수)와 실패 횟수는 그대로 타고, 토큰 값은 어느 로그에도 없다."""
+    secrets.set_access_token(TOKEN)
+    monkeypatch.setattr(guard, "is_loopback", lambda host: False)    # 127.0.0.1에서 와도 다른 기기로 본다
+    statuses = []
+    with _log_lines("uvicorn.error") as uv_lines, _log_lines("server.access") as guard_lines:
+        with _real_uvicorn(_app()) as port:
+            for query in ("client_id=c1", "client_id=c1&token=wrong-wrong-wrong-1"):
+                with pytest.raises(InvalidStatus) as refused:
+                    with ws_connect(f"ws://127.0.0.1:{port}/ws?{query}", open_timeout=5, proxy=None):
+                        pass
+                statuses.append(refused.value.response.status_code)
+    assert statuses == [403, 403]
+    assert [m for level, m in uv_lines if level >= logging.ERROR] == []
+    # 줄은 실제로 모였다(위 '없음'이 헛통과가 아니다) — 접근 줄에는 지운 쿼리만 남는다
+    assert sum('"WebSocket /ws?client_id=c1" 403' in m for _, m in uv_lines) == 2
+    refusals = [m for _, m in guard_lines if "127.0.0.1" in m]
+    assert len(refusals) == 2 and refusals[-1].endswith("2회")
+    assert not any("wrong-wrong-wrong-1" in m for _, m in uv_lines + guard_lines)
