@@ -33,8 +33,8 @@ You can also set each one yourself without the buttons.
 
 | Where | What to change |
 |---|---|
-| TTS/Filter/RAG tab | Use TTS to `CPU mode` or `No` |
-| TTS/Filter/RAG tab | Emotion analysis to `CPU mode` |
+| Voice/Emotion/Search tab | Use TTS to `CPU mode` or `No` |
+| Voice/Emotion/Search tab | Emotion analysis to `CPU mode` |
 | Speech recognition tab | Use speech recognition to `No` |
 | LLM tab | Reduce the context and set cache quantization to `q8_0` |
 
@@ -57,6 +57,17 @@ You can also set each one yourself without the buttons.
 With speech synthesis on the CPU, a laptop with few cores answers noticeably late. In that case you are better off turning TTS off and chatting in text.
 
 You can also load only some of the chat model's layers onto the GPU and run the rest on the CPU (GPU layers in the LLM tab), but generation slows down so much that it is not recommended for conversation.
+
+## Lightening the character side
+
+The client that draws the character uses the graphics card and CPU too. Trim it in the **Graphics** tab of the settings window.
+
+| Item | Worth knowing |
+|---|---|
+| Frame limit | 60fps on a fresh install. If a laptop battery drains fast, lower this first |
+| Preset | `VeryLow` through `Ultra` all turn VSync off. Choosing `VeryLow`, `Low` or `Medium` sets the frame limit to 30, 45 or 60fps. `Custom` starts with VSync on, so the frame limit field is hidden |
+| Anti-aliasing | The default `High` and below use none; only `VeryHigh` and `Ultra` use MSAA 8x. If a VRM (3D) character's edges look jagged, choose `VeryHigh` |
+| Dynamic resolution | Shown only when anti-aliasing is MSAA. It has no effect with the graphics API in use (D3D11), and the field says so as well |
 
 ## If that is still not enough
 

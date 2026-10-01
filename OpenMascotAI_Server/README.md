@@ -15,9 +15,10 @@ pywebview 네이티브 창으로 뜨는 웹 관리 패널에서 제어합니다.
 | 항목 | 값 |
 |---|---|
 | OS | Windows 10/11 (Linux 동작 가능, 관리 UI는 Windows 최적화) |
-| Python | 3.11 ~ 3.13 (3.13 권장) |
+| Python | 3.12 이상 (3.13 권장) — `Core/observe/handler.py` 가 3.12부터 되는 f-string 문법을 씁니다 |
 | GPU | Vulkan 지원 GPU. CUDA는 Windows + NVIDIA 선택 사항 |
 | DB | SQLite 내장 (`data/lucia.db` 첫 실행 시 자동 생성) |
+| 빌드 도구 | TTS 의존성 일부(`eunjeon`·`jieba_fast`)가 설치할 때 컴파일됩니다. Windows는 Microsoft C++ Build Tools("C++를 사용한 데스크톱 개발") |
 
 ```bash
 git clone https://github.com/MelissaJSM/OpenMascotAI.git
@@ -25,12 +26,21 @@ cd OpenMascotAI/OpenMascotAI_Server
 
 conda create -n openmascotai python=3.13
 conda activate openmascotai
-python -m pip install -r requirements.txt -r Lib/GptSoVits/requirements_onnx.txt
+python -m pip install -r requirements.txt
+
+python openmascotai.py   # 관리 패널 → 라이브러리 탭 → 필수 파일 → 전부 다운로드 (GptSoVits 포함)
+
+# GptSoVits를 받은 뒤, TTS를 쓸 때 (관리 패널이 떠 있어도 됨, TTS를 켜기 전에)
+python -m pip install -r Lib/GptSoVits/requirements_onnx.txt
+python -m nltk.downloader averaged_perceptron_tagger_eng averaged_perceptron_tagger cmudict
 ```
+
+`Lib/` 는 git 추적 밖이라(서버 릴리스 zip에도 없음) `Lib/GptSoVits/requirements_onnx.txt` 는 라이브러리 탭에서 GptSoVits를 받은 뒤에야 생깁니다. pip은 `-r` 파일 하나를 열지 못하면 아무것도 설치하지 않으므로 두 파일을 한 명령으로 묶지 않습니다. NLTK 자료는 영어가 섞인 문장을 TTS가 읽을 때 쓰입니다(`Lib/GptSoVits/README.md`).
 
 `requirements.txt`의 버전은 검증된 조합으로 고정돼 있습니다(2026-09-11 기준).
 우분투는 TTS 의존성 컴파일에 `build-essential`·`python3-dev`, 실행에 `ffmpeg`가 추가로 필요하고,
 네이티브 창을 쓰려면 `python3-gi gir1.2-webkit2-4.1`이 필요합니다(없으면 기본 브라우저로 폴백).
+Windows에서 WebView2 런타임이 없어 pywebview가 옛 렌더러로 떨어지면 관리 패널은 창 대신 기본 브라우저로 열립니다.
 
 **venv·setup 스크립트는 쓰지 않습니다.** conda 환경 하나로 통일했습니다.
 
@@ -59,21 +69,25 @@ UI 문구는 번역을 전제로 씁니다 — 자세한 규칙은 [`CLAUDE.md`]
 
 ```
 openmascotai.py  (관리 패널, 127.0.0.1:3990~4009 중 빈 포트)
- └─ 메인 서버      FastAPI WebSocket/REST     0.0.0.0:3545   클라이언트 접속
-     ├─ 오디오 서버  TTS wav 배포               0.0.0.0:3546
-     ├─ llama-server LLM (Vulkan/CUDA)          127.0.0.1:3982  매 기동 랜덤 api-key
-     ├─ llama-server ASR (Qwen3-ASR, -c 2048)   127.0.0.1:3983
-     └─ GPT-SoVITS   TTS (ONNX)                 127.0.0.1:4595
+ └─ 메인 서버      FastAPI WebSocket/REST     127.0.0.1:3545  클라이언트 접속 (접속 허용 시 0.0.0.0)
+     ├─ 오디오 서버  TTS wav 배포               127.0.0.1:3546  (접속 허용 시 0.0.0.0)
+     ├─ llama-server LLM (Vulkan/CUDA)          127.0.0.1:3982  매 기동 랜덤 --api-key
+     ├─ llama-server ASR (Qwen3-ASR, -c 2048)   127.0.0.1:3983  매 기동 랜덤 --api-key
+     └─ GPT-SoVITS   TTS (ONNX, tts_launcher)   127.0.0.1:4595  매 기동 랜덤 TTS_API_KEY
 ```
 
 | 포트 | 용도 | 바인딩 |
 |---|---|---|
-| 3545 | 메인 서버 (클라이언트 WebSocket · 이미지 업로드 · ASR REST) | 0.0.0.0 |
-| 3546 | 오디오 파일 서버 | 0.0.0.0 |
+| 3545 | 메인 서버 (클라이언트 WebSocket · 이미지 업로드 · ASR REST · `/notify`) | 새 DB 127.0.0.1, "다른 기기에서 접속 허용"을 켜면 0.0.0.0. 이전 버전 DB의 0.0.0.0은 그대로 |
+| 3546 | 오디오 파일 서버 (`uuid.wav`만) | 3545와 같음 |
 | 3982 | LLM (llama-server) | 127.0.0.1 |
 | 3983 | ASR (llama-server, 상시) | 127.0.0.1 |
-| 4595 | TTS (GPT-SoVITS) | 127.0.0.1 |
-| 3990~4009 | 관리 패널 (3990부터 빈 포트) | 127.0.0.1 + Origin 검사 |
+| 4595 | TTS (GPT-SoVITS, 제어 경로 제거) | 127.0.0.1 |
+| 3990~4009 | 관리 패널 (3990부터 빈 포트) | 127.0.0.1 + Host·Origin 검사 |
+
+- **접속 토큰(선택, 기본 끔)**: 켜면 루프백이 아닌 요청은 `Authorization: Bearer <토큰>`(WS·음성 URL은 `token=`)이 맞아야 합니다. 루프백은 면제, 주소별 60초 안에 10번 틀리면 잠시 429. 토큰은 `data/secrets.json`(DPAPI)에 있고 관리 패널 모니터링 탭에서 만들고 끕니다(`Core/runtime/access_guard.py`).
+- **교차 출처 차단**: 메인 서버는 Origin이 붙은 쓰기 요청·WS 핸드셰이크를 관리 패널 출처만 받습니다. Origin이 없는 요청(Unity 클라이언트·글래스 앱)은 그대로 받습니다(`Core/runtime/origin_guard.py`).
+- **포트 변경**: 화면 칸은 없고 DB의 `serverSettings` 의 `main_server_port`·`audio_server_port`·`llama_port`·`asr_port`·`tts_port` 입니다. 클라이언트는 오디오 포트를 메인 포트 + 1로 가정합니다(`Server/Protocol/ServerUrls.cs`). 메인 포트는 관리 패널이 뜰 때 감독자가 한 번 읽고(`Core/manager/supervisor.py`), 오디오 포트는 메인 서버가 뜰 때마다 읽습니다(`Core/speech/audio_store.py`). 그래서 바꾼 뒤에는 관리 패널을 **프로그램 종료** 로 끄고 다시 켜야 두 값이 함께 바뀝니다.
 
 API 모드에서는 LLM용 llama-server를 띄우지 않고 `Core/llm/providers/`의 어댑터가 외부 서비스를 부릅니다.
 서버가 인터넷으로 무엇을 보내는지는 사용설명서의 [개인정보와 네트워크](../docs/manual/ko/privacy.md)에 정리돼 있습니다.
@@ -102,13 +116,14 @@ OpenMascotAI_Server/
 │   ├── observe/               # 리얼톡 관찰 파이프라인 — handler·gate·guard·lookup·timeline·notification
 │   ├── memory/                # 대화 기억 추출·관리 — extract·facts·service·worker
 │   └── __version__.py       # 서버 버전 원천 (클라 bundleVersion과 일치해야 함)
-├── Lib/                   # 런타임 코어파일 (대용량 — 커밋 금지)
+├── Lib/                   # 런타임 코어파일 (대용량 — git·서버 zip 밖, 라이브러리 탭이 받는다)
 │   ├── LlamaCpp/            # 프리빌드 llama.cpp 아카이브 + 해제된 바이너리
-│   ├── GptSoVits/           # TTS 백엔드 (ONNX, 리포 미포함)
+│   ├── GptSoVits/           # TTS 백엔드 (ONNX, requirements_onnx.txt 포함)
 │   ├── Emotion/             # 감정 분석 ONNX 모델
+│   ├── Speaker/             # 화자 인식 ONNX 모델
 │   └── ffmpeg/              # 윈도우용 FFmpeg (PATH 주입용)
-├── Models/LLM/            # 다운로드된 GGUF 모델 (폴더 하나 = 모델 하나)
-├── data/                  # SQLite DB·비밀키 (커밋 금지)
+├── Models/                # 다운로드된 모델 — LLM/(폴더 하나 = 모델 하나)·Asr/
+├── data/                  # SQLite DB·비밀키·자동 백업·진단 로그 (커밋 금지)
 ├── Ui/web/                # 관리 UI 정적 자원 (제어 로직은 Core/manager/)
 ├── devtools/              # 데이터셋·노트북 도구
 ├── scripts/               # 보조 도구 (repackage_gptsovits.py, apply_update.py)
@@ -121,9 +136,10 @@ OpenMascotAI_Server/
 - **API 키는 `data/secrets.json`에 Windows DPAPI로 암호화**되어 저장되며 DB·설정 백업에 들어가지 않습니다.
 - **llama.cpp 빌드는 고정 핀이 아닙니다.** `Lib/LlamaCpp/` 를 스캔해 가장 높은 빌드를 씁니다. CUDA는 드라이버 버전으로 12 / 13 줄을 고르고(`Core/hardware/nvidia_driver.py`), 그 줄의 소수 버전은 릴리스 자산에서 가장 높은 것을 받습니다(`Core/LlamaCpp/releases.py`). 설치본은 소수 버전과 무관하게 줄 단위로 찾습니다.
 - **다중 GPU**: Vulkan의 열거 순서는 CUDA(PCI_BUS_ID) 순서와 다를 수 있습니다. CUDA 경로는 UUID로 지정합니다.
-- **로그 파일이 없습니다.** 로그는 이벤트 버스를 거쳐 관리 패널 로그 창(2000줄)에만 남습니다. 예외는 업데이트 적용 로그 `_update/update-last.log`.
-- **`audio_files/`는 30분 뒤 자동 삭제**, `temp_images/`는 턴이 끝나면 정리됩니다.
-- **자비스 도구 카탈로그**(`Core/jarvis/catalog.py`)는 96개이고, 그중 `web_search`·`read_webpage`만 서버가 실행합니다. 나머지는 클라이언트 디스패처가 맡습니다.
+- **로그 파일은 기본으로 쓰지 않습니다.** 로그는 이벤트 버스를 거쳐 관리 패널 로그 창(2000줄)에 남습니다. 관리 패널의 진단 로그 파일(기본 꺼짐, `data/ui_prefs.json` 의 `diag_log_enabled`)을 켜면 System 채널을 `data/logs/server.log`(1MB, 이전 파일 3개)에도 씁니다. llm 채널(대화)은 빼지만 TTS가 찍는 문장 같은 대화 조각은 섞일 수 있습니다(`Core/manager/diag_log.py`). 업데이트 적용 로그는 다음 기동 때 서버 폴더의 `update-last.log` 로 옮겨집니다.
+- **DB 자동 백업**: 관리 패널 기동 때 하루 1회, 그리고 대화 전체 삭제(관리 패널·클라이언트 로그 창 모두)·서버 설정 초기화 직전에 `data/backups/lucia-auto-YYYYMMDD-HHMMSS[-이유].db`. 최근 7개(1~60, `data/ui_prefs.json`). DB 복원 직전 사본은 `data/lucia-pre-restore-*.db` 로 늘 만들고 회전하지 않습니다(`Core/db/auto_backup.py`, `Core/manager/db_backup.py`).
+- **`audio_files/`는 30분 뒤 자동 삭제**, `temp_images/`는 턴이 끝나면 정리되고 기동 때 남은 것도 지웁니다.
+- **자비스 도구 카탈로그**(`Core/jarvis/catalog.py`)는 96개입니다. `web_search`·`read_webpage`·`remember_fact`·`forget_fact` 는 서버가 실행하고, `view_file` 의 PDF·DOCX 읽기도 서버가 가로채 처리합니다(같은 PC에서 접속한 클라이언트일 때만). 나머지는 클라이언트 디스패처가 맡습니다.
 
 ## 외부 라이브러리 / 라이선스
 
@@ -131,15 +147,16 @@ OpenMascotAI_Server/
 
 | 구성요소 | 용도 | 라이선스 |
 | :--- | :--- | :--- |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | LLM · ASR 추론 | MIT |
-| [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) | 감정별 음성합성 (ONNX 포팅본) | MIT |
-| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | KoELECTRA · GPT-SoVITS 추론 | MIT |
-| [FFmpeg](https://ffmpeg.org) | TTS 오디오 변환 (Windows 동봉) | LGPL/GPL |
-| [FastAPI](https://fastapi.tiangolo.com) · Starlette · Uvicorn | REST / WebSocket 서버 | MIT · BSD-3 |
-| [pywebview](https://pywebview.flowrl.com) | 관리 UI 네이티브 창 | BSD-3 |
-| Google Gemma 4 · Qwen3-ASR · KoELECTRA | 모델 | 각 이용약관 / Apache-2.0 |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | LLM · ASR 추론 (라이브러리 탭이 GitHub 릴리스에서 받음) | MIT |
+| [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) | 감정별 음성합성 (ONNX 포팅본 `GptSoVits.zip`) | 확인 필요 — zip 안에 라이선스 파일 없음 |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) (`onnxruntime-webgpu`) | KoELECTRA · GPT-SoVITS 추론 | MIT |
+| [FFmpeg](https://ffmpeg.org) | TTS 오디오 처리 — 말 속도 후처리 등 (Windows, `ffmpeg.zip`) | GPL v3 이상 (`--enable-gpl --enable-version3` 빌드) |
+| [FastAPI](https://fastapi.tiangolo.com) · Starlette · Uvicorn | REST / WebSocket 서버 | MIT · BSD-3-Clause · BSD-3-Clause |
+| [pywebview](https://pywebview.flowrl.com) | 관리 UI 네이티브 창 | BSD-3-Clause |
+| [pypdf](https://github.com/py-pdf/pypdf) | 자비스 파일 보기의 PDF 글 추출 | BSD-3-Clause |
+| KoELECTRA 감정 분석 ONNX · Qwen3-ASR · 화자 인식 · Gemma 4 | 모델 | 감정 모델은 모델 카드 기준 Apache-2.0, 나머지는 각 저장소·이용 약관 |
 
-전체 목록은 관리 패널의 **About Me** 탭에 있습니다.
+패키지별 버전·라이선스와 확인이 더 필요한 항목은 `THIRD_PARTY_NOTICES.md` 에 모았습니다. 저장소에서는 이 폴더의 상위 폴더(저장소 루트)에, 서버 릴리스 zip 안에서는 이 README와 같은 폴더에 있습니다(`scripts/package-release.ps1`). 관리 패널의 **About Me** 탭에도 주요 구성요소 목록이 있습니다.
 
 ---
 *Developed by 멜리사J (MelissaJSM) — jsm930602@gmail.com*

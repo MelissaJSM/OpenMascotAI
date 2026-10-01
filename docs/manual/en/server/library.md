@@ -20,7 +20,27 @@ Things the server cannot run without. **Download all** fetches them in one go.
 | Speech recognition model | Turns microphone audio into text (Qwen3-ASR 0.6B) |
 | Speaker recognition model | Listens to your voice only |
 
-Each item shows progress, speed and time remaining. If it is already installed, the installed build number appears beside the title.
+Each item shows progress, speed and time remaining. An item already downloaded gets `Installed` and its size beside the title, and its button becomes **Download again**. For llama.cpp, the installed build number appears in the title.
+
+What **Download again** does depends on the item.
+
+| Item | Download again |
+|---|---|
+| Emotion analysis model, chat models | Skips files whose size and hash check out and fetches only missing or damaged ones |
+| Speech recognition and speaker recognition models, LoRA | If every file is there it stops at `Status: already installed`. To replace a damaged file, delete that file first |
+| GptSoVits, FFmpeg | Not downloaded while they are found installed; it stops at `Status: already installed` |
+| llama.cpp (Vulkan, CUDA) | Not downloaded if the latest build of the day is already there |
+
+While downloading, it handles these on its own.
+
+| Situation | What it does |
+|---|---|
+| The connection drops | Retries up to twice. The status reads `connection lost, retrying... (1/2)` |
+| Not enough space | Checks before starting; if space is short it does not start and shows `not enough disk space - ... needed, ... free` |
+| The downloaded file is wrong | GptSoVits, FFmpeg and Hugging Face model files are checked against their hashes after downloading; a mismatch is not used and shows `the downloaded file failed verification` |
+| It fails | The row turns red and the button becomes **Try again**. If the connection was the problem, the partial file (`.part`) is kept, so pressing it continues from where it stopped |
+
+When **Download all** finishes, one line in the Monitoring tab's System log lists what failed and why. llama.cpp is the newest release on the day, so it has no fixed hash; it is checked by whether the downloaded archive opens.
 
 **llama.cpp always downloads the latest release.** Downloading again replaces it with the new version. For CUDA, the CUDA 12.x or 13.x build (the newest one in the release) is chosen automatically by your driver version, and the installed version is shown in the title. If the driver is too old or there is no NVIDIA card, the reason is shown in the title and it cannot be downloaded.
 
@@ -32,7 +52,7 @@ Where the files come from is written up in [Privacy and network](../privacy.md).
 
 ![Gemma4_QAT sub-tab](../images/server/library-qat.png)
 
-Where you download the model for conversation. There are five sizes, so pick the one that fits your graphics memory. A rough guide:
+Where you download the model for conversation. There are five sizes, so pick the one that fits your graphics memory. Rows marked `Coming soon` beside the title have not been uploaded yet and cannot be downloaded. Until then, put a model you obtained yourself into a `Models/LLM/<name>/` folder ([Installing the server](../getting-started/install-server.md)). A rough guide:
 
 | Model | For which computer |
 |---|---|
@@ -53,7 +73,7 @@ If it exceeds capacity, step down one size. Forcing a big model in until memory 
 
 Files that give the character its manner of speech. Two characters (Lucia and Hiyori) times five model sizes makes ten. Once downloaded, each is stored inside the matching model folder and appears in the **LoRA** dropdown of the LLM tab.
 
-A LoRA must match its model. **Download the chat model you intend to use first,** then the LoRA for that size. Hover over a row to see the location and file naming rule.
+A LoRA must match its model. **Download the chat model you intend to use first,** then the LoRA for that size. Hover over a row to see the location and file naming rule. As with the models, rows marked `Coming soon` cannot be downloaded yet.
 
 A LoRA changes only the manner of speech. The character's name, personality and relationship are set in the [Character tab](character.md).
 
@@ -72,7 +92,8 @@ It means a new llama.cpp build is out (the installed build is in parentheses) an
 
 | Symptom | Where to look |
 |---|---|
-| The download stalls | **Cancel**, then **Download** again. A half-finished `.part` file is resumed or fetched again automatically |
+| The download stalls | When the connection drops it retries twice on its own. If it still fails, **Try again** resumes. **Cancel** deletes the part downloaded this time, so the next download starts over. A download cut off by closing the control panel keeps its part and resumes |
+| A `[필수 파일]` startup log line mentions `중단된 흔적` (an interrupted download) | A partial file (`.part`) or a half-extracted temporary folder (`.tmp`) is left over. Download that item again and it continues or extracts afresh |
 | The required files check says `손상 의심` (suspected damage) | Download that item again and it is repaired |
 | The CUDA item says `Requires NVIDIA driver ... or later` | Update the NVIDIA driver, or just use Vulkan |
 | Downloaded but not showing in the LLM tab | **Refresh** in the LLM tab |

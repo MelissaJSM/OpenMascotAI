@@ -58,7 +58,9 @@ The default is **No**. Turning it on with a generous context saturated memory an
 | Cache quantization | How much the cache is compressed: `f16` / `q8_0` / `q4_0` | f16 |
 | GPU layers | How many layers go on the graphics card. `-1` for all | -1 |
 
-**Context affects memory the most.** Reduce it first when memory is short. If you use Jarvis, though, 16k or above is recommended; tools stop working reliably below that. If the context cannot even hold the Jarvis tool descriptions plus 3,000 tokens of chat history, a yellow warning under the field tells you the minimum it needs. 70% of the context is the chat history budget; the rest goes to the character setup, memory and tool descriptions.
+**Context affects memory the most.** Reduce it first when memory is short. If you use Jarvis, though, do not cut it too far. The default 13312 is sized so that the Jarvis tool list enabled by default still leaves more than 3,000 tokens for chat history. Go below "Jarvis tool descriptions + 3,000 tokens" and a yellow warning under the field tells you that value.
+
+The chat history budget is 70% of the context in normal chat, and in Jarvis mode 70% of what is left after the tool descriptions. The remainder goes to the character setup and memory. So at exactly the warning value, Jarvis gets at most 2,100 tokens of chat history, less with a lot of memory. To keep long conversations going while using tools, give it more than the warning value.
 
 Number fields have allowed ranges: context 2048 to 262144 tokens, GPU layers -1 to 999. Enter a value outside the range and the reason appears next to the field, and **Apply settings** will not save. If a value you saved earlier is out of range, you only get a warning and it is kept as long as you leave it unchanged. An empty field uses the default.
 
@@ -126,12 +128,12 @@ In Jarvis mode the server sends the chat model a list of tools it may use. Most 
 | Tool | What it does |
 |---|---|
 | Memory management | Adds to or deletes from the memory list when you say "remember that" or "forget that". The rules are in [Memory](memory.md) |
-| File viewing | Shows the character a picture (jpg, png, webp) or reads the text of a PDF or DOCX document |
+| File viewing | Shows the character a picture (png, jpg) or reads the text of a PDF or DOCX document |
 | Scheduled routine | Runs a saved routine together with an alarm or reminder when it goes off |
 
 **Documents are read by the server itself.** So they are read only when the client is on the same computer as the server; a client connecting from another device can only show pictures. Text is read 1,800 characters at a time; for a long document, ask the character to read on. Only the first 20,000 characters of a document are read, and only the first 300 pages of a PDF. PDFs need `pypdf` installed on the server; without it, the character says it cannot read PDFs. A PDF made of scanned images has no text and cannot be read.
 
-**Pictures are uploaded by the client to the server.** This is the same path as pictures attached to a chat, so the limit is 20MB. An older client without this feature answers that it does not support attaching files.
+**Pictures are uploaded by the client to the server.** This is the same path as pictures attached to a chat, so the limit is 20MB. An older client without this feature answers that it does not support attaching files. Even a picture attached to a chat cannot be seen if it is not PNG or JPG (webp and so on); the character asks you to send it again as PNG or JPG.
 
 **A routine containing a step that asks for confirmation is not scheduled.** A scheduled routine may run when nobody is there. The server and the client each look at the routine, and if either one finds a step that needs confirmation, scheduling is refused with the reason.
 
@@ -151,4 +153,4 @@ Viewing clipboard history, reading text on screen (OCR) and turning on Night lig
 | Startup fails with `mmproj GGUF not found` | Put an mmproj file in the model folder, or use a model downloaded from the Library tab |
 | `LoRA file not found` | The file was moved. Set LoRA to `(None)` and download it again |
 | The first answer is unusually slow | That is the model being loaded into memory for the first time. It is faster from the second answer on |
-| Jarvis does not use tools | If the context is under 16k, raise it |
+| Jarvis does not use tools | If there is a Jarvis warning under the Context field, raise it well above that value |

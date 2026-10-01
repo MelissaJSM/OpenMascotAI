@@ -18,7 +18,7 @@
 * [모니터링](server/monitoring.md)
 * [LLM - 로컬 모델](server/llm.md)
 * [LLM - API 모드](server/api-mode.md)
-* [TTS / 필터 / RAG](server/tts-filter-rag.md)
+* [음성·감정·검색](server/tts-filter-rag.md)
 * [음성인식](server/asr.md)
 * [라이브러리](server/library.md)
 * [캐릭터](server/character.md)

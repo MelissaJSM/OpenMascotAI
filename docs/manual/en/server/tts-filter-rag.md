@@ -1,8 +1,8 @@
-# TTS / Filter / RAG
+# Voice/Emotion/Search
 
-Three things share one screen: speech synthesis that makes the voice, emotion analysis that reads the feeling in the words, and web search.
+Three things share one screen: speech synthesis (TTS) that makes the voice, emotion analysis that reads the feeling in the words, and web search. The menu used to be called `TTS/Filter/RAG`.
 
-![TTS/Filter/RAG tab](../images/server/ttsfilter.png)
+![Voice/Emotion/Search tab](../images/server/ttsfilter.png)
 
 ## Speech synthesis (TTS)
 
@@ -44,6 +44,8 @@ The file requirements are these.
 Leave a slot empty and the built-in default voice is used. **The default voice is a Japanese recording,** so Korean sentences may sound slightly foreign in intonation. A Korean reference voice makes it noticeably more natural. The **Reset all** button puts everything back at once.
 
 Files of the same person speaking in all five emotions work best. If you only have one, put it in **Normal** and leave the rest empty.
+
+Emotion analysis reads seven feelings (joy, sadness, hurt, anger, anxiety, embarrassment, neutral), but there are five reference voice rows. Hurt is read with the **Sad** voice, embarrassment with **Surprised**, and anxiety and neutral with **Normal**, because there is no matching reference voice for anxiety. Anger, hurt, sadness and embarrassment fall back to Normal when the model is less than half sure.
 
 ### Preview
 
@@ -92,6 +94,8 @@ Turn on **Quiet mode** in the client's tray menu and the server stops making voi
 
 The setting is per client and does not change Use TTS above. Notifications sent by other programs (see the external programs section in [Monitoring](monitoring.md)) follow the last setting that client sent.
 
+Connected to an older server that does not know quiet mode, the server still makes the voice and the client simply does not play it. In that case the synthesis time and graphics card load do not go away.
+
 ## Emotion analysis
 
 Reads the emotion in the character's words to decide expression, motion and tone of voice. Without it the character always speaks with the same face. It is always on; you only choose where it runs.
@@ -114,7 +118,7 @@ Whether the character looks things up on its own when it does not know. The defa
 
 **Jarvis mode always uses search, regardless of this setting.** It has to, in order to take instructions like "search for this".
 
-Searches go out through **DuckDuckGo**. The search terms and the addresses of the pages the model decides to read are all that leaves the machine. The conversation itself does not go out, but a search term may contain part of it. Turn it off if that bothers you. What goes out is listed in [Privacy and network](../privacy.md).
+Searches go out to several search engines picked by the search library (ddgs). A text search always asks Wikipedia and Grokipedia first, and if the results fall short, asks Brave, DuckDuckGo, Google, Mojeek, Startpage and Yahoo in random order until it has enough. The search terms going to the engines, and requests for the pages the model decides to read going to those sites, are all that leaves the machine. The conversation itself does not go out, but a search term may contain part of it. Turn it off if that bothers you. What goes out is listed in [Privacy and network](../privacy.md).
 
 Press **Test RAG** to run one search and see the number of results and the time it took. Use it to check whether search is blocked, as on a company network.
 

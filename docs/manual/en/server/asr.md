@@ -8,7 +8,7 @@ The part that turns your voice from the microphone into text. When you turn the 
 
 **Use speech recognition** must be `Yes` for you to talk by voice. **On a fresh install it is `No`.** If you only chat by text, leaving it off is kinder to graphics memory.
 
-The current state (`stopped`, `running` and so on) is shown in small text beside the title. If it says `stopped` even though it is on, restart the server.
+The current state (`running`, `off` and so on) is shown in small text beside the title, in the same words as the Monitoring tab lights. If it says `off` even though it is on, restart the server.
 
 ## Choosing a model
 
@@ -28,6 +28,8 @@ With several graphics cards, choose which one handles it. Leave it unset and it 
 ## How recognition works
 
 When you stop speaking, the client cuts out just that stretch and sends it. There is no button to hold down. Very long sentences are recognised more accurately if you break them up.
+
+**Only Korean is accepted.** Speech in another language is rejected by the server and the client moves on without any reaction. To chat in English, type in the input box.
 
 If you register your voice in the client's **Voice** tab, other people's voices are filtered out before they get this far. That decision is made by the server, not the client, but the setting lives on the client side.
 

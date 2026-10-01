@@ -32,11 +32,13 @@ The reply takes a few seconds. A small face appears above the speech bubble show
 
 The very first reply can be unusually slow because the model is being loaded into memory. It speeds up from the second one.
 
+On the day's first connection to the server, the character greets you first in a sentence or two, and mentions today's plans if they are in its memory. If you would rather it did not, turn off **First greeting of the day** in the settings window's **Other** tab.
+
 ## Turn on the voice
 
-**There is no voice at first.** Speech synthesis is off when installed. To turn it on, check two places.
+**There is no voice at first.** Speech synthesis is off when installed. First make sure you installed the [voice engine packages](install-server.md#install-the-voice-engine-packages) from the server installation. Then check two places.
 
-1. In the control panel's **TTS/Filter/RAG** tab, set **Use TTS** to `GPU mode` and press **Apply settings**. The server restarts
+1. In the control panel's **Voice/Emotion/Search** tab, set **Use TTS** to `GPU mode` and press **Apply settings**. The server restarts
 2. In the client's **Sound** tab, check that the output device is right and press **Sound test**
 
 If graphics memory is tight, `CPU mode` works instead of `GPU mode`. It is slower but uses no graphics memory.
@@ -59,6 +61,8 @@ Four are worth knowing on day one.
 | Bring to center | Recovers the character when it goes off-screen |
 
 You do not have to turn RealTalk and Jarvis on right away. Get used to plain conversation first, then add them one at a time.
+
+The menu also has **New conversation** for changing the subject, **Quiet mode** for turning just the voice off, **Screen capture** for attaching a shot of the whole screen, and **Quiet for 30 min** / **Quiet for 1 hour** for a short break from the character speaking first. The [Client manual](../client/guide.md) covers them all.
 
 ## What to read next
 

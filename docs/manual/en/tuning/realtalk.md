@@ -53,19 +53,25 @@ Whether captures include the character and its windows. With this off, the chara
 
 When it reads an unfamiliar name on screen, such as a game or video title, it searches the web once and uses what it finds. It searches at most once per segment, and skips the search when Talk frequency is `Quiet`.
 
-**The search term is the name read off your screen, and it goes to DuckDuckGo.** Common program names such as Chrome, YouTube and Notepad are not searched. Turn it off if screen content leaving your machine bothers you.
+**The search term is the name read off your screen, and it goes to the same search engines as web search.** The search library (ddgs) always asks Wikipedia and Grokipedia first, and if the results fall short, asks Brave, DuckDuckGo, Google, Mojeek, Startpage and Yahoo in random order until it has enough. Common program names such as Chrome, YouTube and Notepad are not searched. Turn it off if screen content leaving your machine bothers you.
 
 ## Server-side limits
 
 The server limits RealTalk so it cannot run without pause. There is no screen for these; they work at their defaults.
 
-| Limit | Default |
+| Limit | Default behaviour |
 |---|---|
-| After speaking, until the next utterance | 180 seconds |
-| Utterances per hour | 8 |
-| Same-screen check | A screen that has barely changed does not call the model |
+| Same-screen check | A screen that has barely changed is not sent to the model. Switching to another program is looked at right away |
+| Windows that keep changing | Once the same window comes through changed three times in a row (a video, a game), that window is looked at only once every 120 seconds |
+| Whether to speak | There is no fixed count; the character decides each time. It stays quiet at the `Silent` level or when it could not read the screen |
+
+The "180 seconds after speaking" and "8 per hour" limits from earlier versions of this manual are no longer used.
 
 In API mode the [RealTalk cost guard](../server/api-mode.md) is added on top. When a limit is hit **only observation stops.** Chat and Jarvis keep working.
+
+## Do not disturb
+
+You can keep RealTalk from capturing or sending your screen during set hours or while particular programs are in front. Set it on the **Do not disturb** card in the settings window's **Other** tab; for a short break, use **Quiet for 30 min** or **Quiet for 1 hour** in the tray. Speaking about alerts pauses too, while your own messages, the first greeting of the day, Jarvis timers and alarms, and messages sent by other programs (`POST /notify`) carry on. The [Client manual](../client/guide.md) has the details.
 
 ## Turning it off
 
@@ -75,7 +81,7 @@ In API mode the [RealTalk cost guard](../server/api-mode.md) is added on top. Wh
 
 | Symptom | Where to look |
 |---|---|
-| Says nothing at all | Is Talk frequency set to `Silent`. Are you inside the 180-second cooldown |
+| Says nothing at all | Is Talk frequency set to `Silent`? Is do not disturb or Quiet for 30 min active (hover over the RealTalk status light to see why)? |
 | Misreads what is on screen | Set Analysis resolution to High |
 | Speaks too often | Set Talk frequency to `Quiet` and lengthen the Send interval |
 | Watches the wrong monitor | Capture display |

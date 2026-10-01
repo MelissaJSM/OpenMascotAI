@@ -24,10 +24,10 @@ Measured figures. They vary a little by card and configuration.
 
 | Auxiliary model | Roughly | How to reduce it |
 |---|---|---|
-| Speech synthesis (TTS) | About 1.9GB | CPU mode or No, in the TTS/Filter/RAG tab |
+| Speech synthesis (TTS) | About 1.9GB | CPU mode or No, in the Voice/Emotion/Search tab |
 | Emotion analysis | About 0.6GB | CPU mode, in the same tab |
 | Speech recognition (ASR) 0.6B | About 1.9GB | Off, in the Speech recognition tab |
-| Speech recognition (ASR) 1.7B | About 4GB | Go back to 0.6B |
+| Speech recognition (ASR) 1.7B | About 3.2GB | Go back to 0.6B |
 | Speaker recognition | 0 | Always runs on the CPU |
 
 Moving all three to the CPU or turning them off **recovers about 4.4GB** for the chat model.
@@ -50,7 +50,7 @@ Actual usage is shown under **GPU usage** in the Monitoring tab once the server 
 
 Most effective first. Work down the list.
 
-1. **Reduce the context** — `Context` in the LLM tab. The fastest win. But do not go below 16k if you use Jarvis
+1. **Reduce the context** — `Context` in the LLM tab. The fastest win. But if you use Jarvis, stop before the Jarvis warning appears under the field (the default is 13312)
 2. **Lower the cache quantization** — from `f16` to `q8_0`. The cache halves and answer quality barely changes
 3. **Move auxiliary models to the CPU** — see the table above. A slightly slower voice buys you several GB
 4. **Use a smaller chat model** — take one size down in the Library tab

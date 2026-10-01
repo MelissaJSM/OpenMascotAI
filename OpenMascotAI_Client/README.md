@@ -23,21 +23,32 @@ Unity 6 기반이며, 모든 AI 추론은 함께 배포되는 [서버](../OpenMa
 ### Live2D Cubism SDK — 복제 후 첫 실행
 
 저장소에는 Cubism SDK for Unity **5-r.4.2 (BiRP)** 의 Framework(Live2D Open Software License)가 들어 있습니다.
-Core 네이티브 바이너리(Live2D Proprietary Software License)는 재배포할 수 없어 저장소에 없습니다.
+Core 네이티브 바이너리(Live2D Proprietary Software License)는 저장소에 넣어 배포할 수 없어 빠져 있습니다. 플레이어 빌드에는 들어갑니다(`Plugins/RedistributableFiles.txt` 의 재배포 가능 파일).
 
 1. 저장소를 복제하고 Unity 6000.3.5f2로 `OpenMascotAI_Client`를 엽니다.
 2. Core가 없으면 **Live2D Cubism Core 설치** 창이 자동으로 뜹니다(메뉴 `OpenMascotAI > Live2D Cubism Core 설치… (Install Cubism Core)`로도 열 수 있습니다).
 3. 라이선스 링크를 읽고 동의 체크 → **다운로드·설치**. Live2D 서버에서 BiRP 5-r.4.2를 직접 받아 `Assets/Live2D/Cubism/Plugins/` 플랫폼 폴더만 채웁니다.
    직접 받아둔 `.unitypackage`가 있으면 **받아둔 .unitypackage 선택**으로 같은 설치를 할 수 있습니다(URP판·다른 버전은 거부됩니다).
 
-Core가 없으면 플레이어 빌드가 명확한 메시지로 실패합니다. 연 매출 1,000만 엔 이상 사업자가 앱을 배포하려면 [Cubism SDK Release License](https://www.live2d.com/en/download/cubism-sdk/release-license/)가 따로 필요합니다.
+Core가 없으면 플레이어 빌드가 명확한 메시지로 실패합니다. 직전 회계연도 매출 1,000만 엔 이상 사업자가 앱을 배포하려면 [Cubism SDK Release License](https://www.live2d.com/en/download/cubism-sdk/release-license/)가 따로 필요합니다(`Assets/Live2D/Cubism/LICENSE.md`). 사용자가 임의의 모델을 가져오는 이 앱이 Live2D의 확장형 앱(Expandable Application)에 해당하는지는 Live2D에 확인해야 합니다 — 루트 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) 4절.
 
 ```bash
 git clone https://github.com/MelissaJSM/OpenMascotAI.git
 ```
 
 Unity Hub에서 `OpenMascotAI_Client` 를 엽니다. 패키지(UniVRM, ONNX Runtime Unity 등)는
-`Packages/manifest.json` 의 scoped registry·git URL로 자동 복원됩니다.
+`Packages/manifest.json` 의 scoped registry·git URL로 자동 복원됩니다. ONNX Runtime 세 패키지는 개발 PC에서 `Packages/` 아래 내장 패키지로 쓰지만 git에서 빠져 있어, 새 클론에서는 npm 레지스트리 판(0.4.2)으로 받아집니다.
+
+### 저장소에 없는 것
+
+릴리스 빌드에는 들어 있지만 git에서 뺀 것들입니다. 복제한 저장소로 빌드하면 아래가 빠집니다.
+
+| 빠지는 것 | 경로 | 빠지면 |
+|---|---|---|
+| 화면 글꼴(DNF Bit Bit v2, Galmuri11 Bold, GalmuriMono9) | `Assets/Fonts/` (`.meta` 포함 git 제외) | 씬과 프리팹이 가리키는 글꼴 에셋이 없어 화면 글꼴이 달라지고 한글이 제대로 나오지 않을 수 있습니다. 글꼴 조건은 `THIRD_PARTY_NOTICES.md` 1절 |
+| 기본 캐릭터 팩(`Lucia`, `DefaultVrma`) | `CharacterPacks/` | 빌드 후처리(`Editor/CharacterPackPostBuild.cs`)가 이 두 폴더만 exe 옆에 복사합니다. 없으면 캐릭터 없이 뜨고 캐릭터 목록에 `(캐릭터 없음)` 이 나옵니다 |
+| 음성 구간 감지 모델 | `Assets/StreamingAssets/Vad/silero_vad.onnx` | 앱이 시작할 때 없거나 손상됐으면 Hugging Face 커밋 고정 주소에서 받습니다(`Server/Downloads/DownloadInfo.cs`) |
+| Live2D Cubism Core | `Assets/Live2D/Cubism/Plugins/` | 위 설치 창으로 받습니다 |
 
 씬은 `Assets/Scenes/MainScene.unity`(메인)와 인트로 씬으로 구성되며,
 **설정창 탭 같은 UI는 씬에 직접 그려져 있지 않고 `Assets/Scripts/OpenMascotAI/Editor/*Baker.cs` 가 베이크합니다.**
@@ -85,8 +96,8 @@ Assets/Scripts/OpenMascotAI/
  ├─ Settings             설정 서비스 · 그래픽 프리셋 · 마이그레이션(asmdef)
  ├─ Windows              트레이 · 투명 창 · 프로세스/디스플레이 감시(Tray·Process·Display·Watchers·Audio·Shell)
  └─ Editor               씬 베이커(설정 탭·스킨·캐릭터 UI 등)
-CharacterPacks/          기본 캐릭터 팩
-Assets/StreamingAssets/  silero_vad.onnx 등 런타임 자산
+CharacterPacks/          기본 캐릭터 팩 (git 제외 — 위 "저장소에 없는 것")
+Assets/StreamingAssets/  silero_vad.onnx 등 런타임 자산 (git 제외)
 NativePlugins/           네이티브 플러그인
 ```
 
@@ -100,7 +111,7 @@ MonoBehaviour 쪽(GUI·Server·Windows·Capture·Live2D·AudioBridge)은 `Assemb
 
 | 데이터 | 위치 |
 |---|---|
-| 설정 | `settings.json` (잠금 비밀번호는 SHA256+salt 해시) |
+| 설정 | `settings.json` (잠금 비밀번호는 SHA256+salt 해시, 서버 접속 토큰 `server.accessToken` 은 평문) |
 | 캐릭터 작업본 | `Characters\<id>\` · 동봉 원본은 `CharacterPacks\` |
 | 자비스 | 설정 파일 옆 `Jarvis\` (메모·타이머·루틴·별칭·확인 기억·파일 색인) |
 | 가이드 캐시 · 카톡 알림 캡처 | `LocalLow` 쪽 `guide_cache_*.md`, `Captures\` |
@@ -115,8 +126,8 @@ MonoBehaviour 쪽(GUI·Server·Windows·Capture·Live2D·AudioBridge)은 `Assemb
 - **IL2CPP에는 `Process.UseShellExecute` 가 없습니다.** 새 실행 코드는 BCL `Process` 대신 Win32 인터롭을 씁니다.
 - **CanvasGroup 알파 0 프레임을 렌더하지 마세요.** 투명 창에서 흰 번쩍임이 납니다.
 - **클라이언트 측 DB가 없습니다.** 대화 로그·설정은 서버 SQLite에 있고 WebSocket RPC로 조회합니다.
-- **자비스 도구 94개는 클라이언트가 실행합니다**(`Jarvis/Tools/*.cs`). 위험 판정·확인 패널은 `Jarvis/JarvisRiskPolicy.cs`·`JarvisHost/JarvisConfirmPanel.cs`, 되돌리기는 `Jarvis/JarvisUndoJournal.cs`.
-- **전역 핫키**: Pause = 영역 캡처, Shift+Pause = 전체 캡처(`Capture/GlobalHotkey.cs`).
+- **자비스 도구는 서버가 실행하는 것(웹 검색·페이지 읽기·기억 관리, 문서 읽기)을 빼고 클라이언트가 실행합니다**(`Jarvis/Tools/*.cs`, 등록 수는 `Tests/EditMode/Jarvis/JarvisToolSetTests.cs` 가 고정). 위험 판정·확인 패널은 `Jarvis/JarvisRiskPolicy.cs`·`JarvisHost/JarvisConfirmPanel.cs`, 되돌리기는 `Jarvis/JarvisUndoJournal.cs`.
+- **전역 단축키**: 기본은 Pause = 영역 캡처, Shift+Pause = 화면 캡처. 마이크 켜기·끄기, 말 멈추기, 입력창 열기도 기타 탭 **단축키** 카드에서 정합니다(`Capture/GlobalHotkey.cs`, 키 규칙 `Settings/HotkeyRules.cs`).
 
 ## 외부 라이브러리 / 라이선스
 
@@ -124,13 +135,14 @@ MonoBehaviour 쪽(GUI·Server·Windows·Capture·Live2D·AudioBridge)은 `Assemb
 
 | 구성요소 | 용도 | 라이선스 |
 | :--- | :--- | :--- |
-| [Live2D Cubism SDK for Unity](https://www.live2d.com/en/sdk/download/unity) | Live2D 캐릭터 | Live2D Proprietary / Open Software License |
-| [UniVRM](https://github.com/vrm-c/UniVRM) | VRM 1.0 · VRMA | MIT |
-| [ONNX Runtime Unity (asus4)](https://github.com/asus4/onnxruntime-unity) | VAD 추론 | MIT |
-| [Silero VAD](https://github.com/snakers4/silero-vad) | 발화 구간 검출 모델 | MIT |
+| [Live2D Cubism SDK for Unity](https://www.live2d.com/en/sdk/download/unity) 5-r.4.2 | Live2D 캐릭터 | Framework: Live2D Open Software License · Core: Live2D Proprietary Software License |
+| [UniVRM](https://github.com/vrm-c/UniVRM) 0.131.2 | VRM 1.0 · VRMA | UniGLTF 패키지 MIT · VRM-1.0 패키지는 라이선스 파일이 없어 확인 필요 |
+| [ONNX Runtime Unity (asus4)](https://github.com/asus4/onnxruntime-unity) 0.4.2 | VAD 추론 | MIT (ONNX Runtime 본체도 MIT) |
+| Emoji Search API for TextMeshPro 1.1.5 | TextMesh Pro 이모지 표시 | MIT 허가문 |
+| Silero VAD 모델 (`deepghs/silero-vad-onnx`) | 발화 구간 검출 모델 | 확인 필요 — 저장소에 라이선스 파일 없음 |
 | Unity TextMesh Pro · Input System · uGUI | UI | Unity Companion License |
 
-서버 측 모델·라이브러리는 [서버 README](../OpenMascotAI_Server/README.md)와 관리 패널의 **About Me** 탭을 참고하세요.
+글꼴·이모지 그림·Unity 패키지까지 넣은 전체 목록과 확인이 더 필요한 항목은 루트 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)에 있습니다. 이 파일과 `LICENSE` 는 릴리스 zip에도 들어갑니다.
 
 ---
 *Developed by 멜리사J (MelissaJSM) — jsm930602@gmail.com*

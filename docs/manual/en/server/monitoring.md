@@ -10,7 +10,7 @@ On first use a **Getting started** card sits at the top. It lists what to do bef
 
 | Step | What to do |
 |---|---|
-| ① Required files | Shows how many are downloaded. Get the missing ones in the Library tab |
+| ① Required files | Shows how many are downloaded. Get the missing ones in the Library tab. In API mode it counts only the emotion analysis model and the files of the features you turned on (TTS, speech recognition) |
 | ② Chat model | Pick the model you downloaded in the LLM tab, then **Apply settings** |
 | ③ Character | Set a name and concept in the Character tab, then **Apply settings** |
 | ④ Start | Press **Start** once everything is ready |
@@ -43,7 +43,7 @@ Two boxes under the buttons let the server and the control panel come up on thei
 
 | Box | What it does |
 |---|---|
-| Start the server with the control panel | Brings the server up whenever the control panel opens. If the required files or the chat model are not ready, it does not start and leaves the reason in the System log |
+| Start the server with the control panel | Brings the server up whenever the control panel opens. If the required files or the chat model are not ready, it does not start and leaves the reason in the System log. In API mode it checks only the files that mode needs, like the Getting started card |
 | Open the control panel when I sign in to Windows | Registers the control panel as a Windows startup program. Turning it off removes the entry |
 
 With both on, signing in to the computer is all it takes to bring the server up.
@@ -133,8 +133,10 @@ Lines you will often see right after startup. The server writes these in Korean 
 
 | Line | Meaning |
 |---|---|
-| `[필수 파일] 점검: 7/7 정상` | Required files check: all 7 are present |
+| `[필수 파일] 점검: 6/6 정상` | Required files check: all present. On a PC that has llama.cpp (CUDA) it reads 7/7 |
+| `[필수 파일] 점검: N/N 정상 (API 모드 기준)` | In API mode it counts only the emotion analysis model and the files of the features you turned on. Missing items that mode does not use appear only as an information line, `... 누락 — API 모드에서 지금은 쓰지 않습니다` (missing, not used in API mode for now); download them when you turn that feature on |
 | `[필수 파일] ...: 누락` | That file is missing. Download it in the Library tab |
+| A `[필수 파일]` line with `중단된 흔적` | A partial download (`.part`) or a half-extracted folder (`.tmp`) is left over. Download that item again in the Library tab and it continues or extracts afresh |
 | `[업데이트] llama.cpp ... 새 버전 ... 출시` | A new llama.cpp version is out. Download it in the Library tab. Not urgent |
 | `서버 업데이트 확인 실패 — 아직 받을 수 있는 서버 릴리스가 없습니다` | Server update check: no release published yet. Not an error |
 | `서버 업데이트 확인 실패 — GitHub에 연결하지 못했습니다` | Server update check: no internet. Ignore it if you run offline |
@@ -197,7 +199,7 @@ Send a POST request to `http://127.0.0.1:3545/notify` with a UTF-8 JSON body.
 | `text` | What to tell the character. Required, up to 2000 characters |
 | `app` | Name of the sending program. If left out, it is treated as an external notification |
 
-The character reacts in a sentence or two, as it does to a notification, and what it says is kept in the chat history. A notification that arrives while the character is still playing an answer may be held back or dropped by the client, and if you talk to the character the notification gives way. A client in quiet mode gets it without voice. With several clients connected, each one makes and speaks its own reaction, and each is kept in the chat history.
+The character reacts in a sentence or two, as it does to a notification, and what it says is kept in the chat history. A notification that arrives while the character is still playing an answer may be held back or dropped by the client, and if you talk to the character the notification gives way. A client in quiet mode gets it without voice. The client's do not disturb (set hours, programs, Quiet for 30 min / 1 hour) does not hold these notifications back, so pause the sending program when you do not want to be disturbed. With several clients connected, each one makes and speaks its own reaction, and each is kept in the chat history.
 
 | Response | Meaning |
 |---|---|

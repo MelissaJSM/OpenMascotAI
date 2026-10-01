@@ -52,6 +52,8 @@ Press **Generate concept** and a character setup text is written from the items 
 
 In local mode with the server running, the button cannot be pressed and it says `Can't generate while the server is running - stop the server first`. Press **Stop** in the Monitoring tab and come back. While generating, starting the server is refused.
 
+If **Character concept** below already has text, it asks before replacing it with the newly generated text. After replacing, **Restore previous text** brings the old text back once.
+
 ## Character concept
 
 **This text is what is actually used in conversation.** The items above are only ingredients for it.

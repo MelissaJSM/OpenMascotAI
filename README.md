@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6" alt="Windows">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">
   <img src="https://img.shields.io/badge/Unity-6-black" alt="Unity 6">
-  <img src="https://img.shields.io/badge/Python-3.11–3.13-3776AB" alt="Python">
+  <img src="https://img.shields.io/badge/Python-3.12%2B-3776AB" alt="Python 3.12+">
   <img src="https://img.shields.io/badge/llama.cpp-Vulkan%20%2F%20CUDA-orange" alt="llama.cpp">
 </p>
 
@@ -45,7 +45,7 @@
 |---|---|---|
 | <img src="docs/manual/ko/images/client/chat.png" width="280"> | <img src="docs/manual/ko/images/client/settings-character.png" width="280"> | <img src="docs/manual/ko/images/client/settings-jarvis.png" width="280"> |
 
-| 서버 관리 패널 — 모니터링 | LLM | TTS / 감정 / 검색 |
+| 서버 관리 패널 — 모니터링 | LLM | 음성·감정·검색 |
 |---|---|---|
 | <img src="docs/manual/ko/images/server/monitoring.png" width="280"> | <img src="docs/manual/ko/images/server/llm.png" width="280"> | <img src="docs/manual/ko/images/server/ttsfilter.png" width="280"> |
 
@@ -88,8 +88,10 @@ flowchart LR
 캐릭터(클라이언트)와 서버를 **둘 다** 설치해야 합니다. 서버를 먼저 준비하는 순서입니다.
 
 1. [Releases](https://github.com/MelissaJSM/OpenMascotAI/releases)에서 서버와 클라이언트를 내려받습니다
-2. 서버를 실행해 관리 패널의 **라이브러리** 탭에서 필수 파일과 대화 모델을 받고, **모니터링** 탭에서 시작합니다
-3. 클라이언트를 실행하면 바탕화면에 캐릭터가 나타납니다
+2. 서버 폴더에서 `python -m pip install -r requirements.txt` 로 꾸러미를 설치하고 `python openmascotai.py` 로 관리 패널을 엽니다
+3. 관리 패널의 **라이브러리** 탭에서 필수 파일을 받습니다. 목소리를 쓰려면 받은 뒤 `python -m pip install -r Lib/GptSoVits/requirements_onnx.txt` 를 한 번 더 실행합니다
+4. **LLM** 탭에서 대화 모델을 고르고(또는 외부 서비스를 쓰는 API 모드), **모니터링** 탭에서 시작합니다
+5. 클라이언트를 실행하면 바탕화면에 캐릭터가 나타납니다
 
 자세한 절차와 첫 대화까지는 **[사용설명서 › 시작하기](https://melissa-industry.gitbook.io/openmascotai/getting-started/install-server)** 를 보세요. 처음에는 목소리와 음성인식이 꺼져 있으니 [첫 실행](https://melissa-industry.gitbook.io/openmascotai/getting-started/first-run) 안내대로 켜면 됩니다.
 
@@ -97,7 +99,8 @@ flowchart LR
 |---|---|
 | 운영체제 | Windows 10 / 11 (64비트) |
 | 그래픽카드 | Vulkan 지원(제조사 무관), 메모리 8GB 이상 권장. 없으면 API 모드 |
-| 그 밖에 | 서버 실행에 Python 3.11~3.13, 설치 시 인터넷 |
+| 서버 실행 | Python 3.12 이상(3.13 권장). 목소리 엔진 꾸러미 일부는 설치할 때 컴파일하므로 Microsoft C++ Build Tools |
+| 그 밖에 | 설치할 때 인터넷 |
 
 ## 설명서 한눈에
 
@@ -114,11 +117,22 @@ flowchart LR
 
 | 구성 | 경로 | 내용 |
 |---|---|---|
-| 클라이언트 | [`OpenMascotAI_Client/`](OpenMascotAI_Client/) | Unity 프로젝트, 기본 캐릭터 팩, 네이티브 플러그인 |
+| 클라이언트 | [`OpenMascotAI_Client/`](OpenMascotAI_Client/) | Unity 프로젝트, 네이티브 플러그인 |
 | 서버 | [`OpenMascotAI_Server/`](OpenMascotAI_Server/) | 관리 패널 · 메인 서버 · 추론 어댑터 · 테스트 |
 | 사용설명서 원본 | [`docs/manual/`](docs/manual/) | 마크다운 (깃북 Git Sync, 한국어·영어) |
+| 릴리스 점검표 | [`docs/release-checklist.md`](docs/release-checklist.md) | 실제 서버·빌드에서만 확인할 수 있는 항목 |
 | 브랜드 자산 | [`docs/brand/`](docs/brand/) | 아이콘·히어로 이미지와 생성 스크립트 |
 | 도구 | [`scripts/`](scripts/) | 릴리스 패키징, 설명서 검사·촬영, 번역 게이트 |
+
+**저장소에 들어 있지 않은 것**이 있습니다. git에서 뺀 것들이라 저장소를 복제해 빌드하면 아래가 빠집니다.
+
+| 빠지는 것 | 경로 | 릴리스에서는 |
+|---|---|---|
+| 기본 캐릭터 팩(Lucia·기본 VRM 모션) | `OpenMascotAI_Client/CharacterPacks/` | 빌드할 때 이 폴더의 `Lucia`·`DefaultVrma` 만 exe 옆에 복사됩니다 |
+| 화면 글꼴 | `OpenMascotAI_Client/Assets/Fonts/` | 빌드에 들어갑니다. 글꼴 파일과 그 라이선스는 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 1절 |
+| Live2D Cubism Core | `OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/` | 빌드에 들어갑니다. 저장소에 넣어 배포할 수 없어 편집기의 설치 창이 Live2D에서 받아 채웁니다([클라이언트 개발 문서](OpenMascotAI_Client/README.md)) |
+| 음성 구간 감지 모델 | `OpenMascotAI_Client/Assets/StreamingAssets/` | 빌드에 없으면 클라이언트가 실행할 때 받습니다 |
+| 서버 엔진·모델 | `OpenMascotAI_Server/Lib/` · `Models/` | 관리 패널 **라이브러리** 탭이 받습니다 |
 
 ## 개발
 
@@ -151,8 +165,8 @@ flowchart LR
 
 ## 라이선스
 
-**MIT 라이선스.** 함께 쓰이는 외부 구성요소(llama.cpp, GPT-SoVITS, Live2D Cubism SDK, UniVRM, ONNX Runtime, Gemma 등)는 각자의 라이선스를 따르며,
-목록은 각 하위 README와 서버 관리 패널의 **About Me** 탭에 있습니다. Live2D Cubism SDK는 Live2D의 배포 조건을, Gemma 모델은 Google의 이용약관을 따릅니다.
+**MIT 라이선스**([`LICENSE`](LICENSE)). 함께 쓰이는 외부 구성요소(llama.cpp, GPT-SoVITS, FFmpeg, Live2D Cubism SDK, UniVRM, ONNX Runtime, 글꼴, 모델 등)는 각자의 라이선스를 따릅니다.
+구성요소별 버전·라이선스와 확인이 더 필요한 항목은 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)에 모았습니다. 서버가 받는 FFmpeg는 GPL v3 빌드이고, Live2D Cubism SDK는 Live2D의 배포 조건을 따릅니다(사용자가 모델을 가져오는 이 앱이 Live2D의 확장형 앱에 해당하는지는 Live2D에 확인이 필요합니다).
 
 ---
 <p align="center"><i>Developed by 멜리사J (MelissaJSM) — jsm930602@gmail.com</i></p>

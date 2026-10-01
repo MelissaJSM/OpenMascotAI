@@ -7,8 +7,8 @@ With Jarvis Mode on, the character operates your computer for you. This page lis
 There are no fixed commands. Speak the way you normally would and the character picks the right tool. A few habits cut down on failures.
 
 - **Name the target.** "Close the Chrome window" works better than "Close the window". If you do not know the name, ask "What windows are open?" first.
-- **One or two things at a time.** One request can chain up to 4 actions by default. "Open Notepad, set the volume to 30 and start a ten minute timer" is fine.
-- **Being asked back is normal.** Risky actions bring up a confirmation. Answer "yes" or "no".
+- **One or two things at a time.** One request can chain up to 4 actions by default (choose 1, 2, 4, 6 or 8 with **Max tool calls per turn** in the Jarvis tab). "Open Notepad, set the volume to 30 and start a ten minute timer" is fine.
+- **Being asked back is normal.** Risky actions bring up a confirmation. Press a button, or answer "yes" or "no" by typing or speaking. A "yes" counts only when it is short and clear; mixed with hesitation, as in "yes, but wait", it counts as a no.
 - **It reports back.** It tells you what it did and what it could not, so listen to the end.
 
 You do not need to say the character's name. With Jarvis Mode on, everything you say is read both as a request and as conversation. Plain chat still works.
@@ -40,6 +40,7 @@ You do not need to say the character's name. With Jarvis Mode on, everything you
 | "What is in here?" | Lists a folder |
 | "How big is this file?" | Size, date and type |
 | "Read me this text file" | Reads a text file (first 4000 characters) |
+| "Show me this photo" / "Read this PDF" | Shows a picture file (jpg, jpeg, png, webp, up to 20MB) to the character, or reads the text of a PDF or DOCX document. Pictures are uploaded without a confirmation; files in network locations and files that are pictures in name only are not shown. Documents are read only when the server is on the same computer |
 | "Write this down in memo.txt" | Writes or appends to a file. Overwriting is confirmed |
 | "Make a new folder" / "Rename" / "Copy" / "Move" | Creates folders, renames, copies, moves |
 | "Delete this" | Sends it to the Recycle Bin (confirmed). It never deletes permanently |
@@ -57,8 +58,8 @@ If you do not give a path, it looks in the usual places first: Desktop, Document
 | "Search Google for Python" | Opens a search results page. Google, Naver, YouTube, Bing, DuckDuckGo |
 | "What is the address of this page?" | The active browser's URL and title |
 | "Summarise this page" | Reads the page body and summarises it. The server fetches the body |
-| "What is the weather today?" | Answers from a web search. The server searches DuckDuckGo |
-| "Work mail is mail.example.com, remember that" | Registers a personal alias (confirmed). "Open work mail" works from then on |
+| "What is the weather today?" | Answers from a web search. The server searches several engines (ddgs) |
+| "Work mail is mail.example.com, remember that" | Registers a custom alias (confirmed). "Open work mail" works from then on |
 
 You can also edit aliases by hand with **Custom aliases > Edit file** in the Jarvis tab of the settings window.
 
@@ -79,7 +80,7 @@ You can also edit aliases by hand with **Custom aliases > Edit file** in the Jar
 
 | Say this | What it does |
 |---|---|
-| "Lock the computer" / "Sleep" / "Shut down" / "Restart" / "Log out" | Power actions. Always confirmed |
+| "Lock the computer" / "Sleep" / "Shut down" / "Restart" / "Log out" | Power actions (confirmed) |
 | "Cancel the shutdown" | Cancels a scheduled shutdown or restart |
 | "How is the computer doing?" | A summary of CPU, memory, graphics card, disk and battery |
 | "How much battery is left?" | Remaining charge and estimated time |
@@ -89,7 +90,7 @@ You can also edit aliases by hand with **Custom aliases > Edit file** in the Jar
 | "Open Bluetooth settings" | Opens a particular page of Windows Settings |
 | "Screen brightness 50" | Brightness (laptops and supported monitors) |
 | "Turn off the screen" | Turns the screen off. Moving the mouse wakes it |
-| "Turn on night light" | Night light |
+| "Open night light settings" | Opens the night light page of Windows Settings. You flip the switch yourself |
 | "How many monitors do I have?" | Monitor list and resolutions |
 
 ## Network
@@ -109,7 +110,7 @@ You can also edit aliases by hand with **Custom aliases > Edit file** in the Jar
 | "What is on my screen right now?" | Takes a screenshot and describes it. You can name "the second monitor" or a window |
 | "Save a screenshot" | Saves to `Screenshots` in your Pictures folder |
 
-There is no OCR yet for pulling text off the screen verbatim. It looks at the screen and describes it instead.
+There is no OCR for pulling text off the screen verbatim. It looks at the screen and describes it instead.
 
 ## Timers and reminders
 
@@ -122,6 +123,11 @@ There is no OCR yet for pulling text off the screen verbatim. It looks at the sc
 | "What timers are running?" / "Cancel the alarm" | List and cancel |
 | "Show a notification in 5 minutes" | A Windows notification |
 | "What time is it?" | The current date, time and weekday |
+| "Set an alarm for 7 tomorrow and run work mode when it rings" | Attaches a saved routine to an alarm or reminder and runs it when it goes off |
+
+**A routine with a step that asks for confirmation is not scheduled.** A scheduled routine may run while nobody is there. When it refuses, it tells you why. The exact conditions are in the Jarvis tools section of [LLM - local model](../server/llm.md).
+
+When the alarm goes off, the routine does not run if a step now needs confirmation (the settings changed after it was scheduled), the routine was deleted, or Jarvis mode is off; a speech bubble tells you instead. It also tells you when the routine ran but no step succeeded. The alarm itself still goes off. An alarm or reminder with a routine shows it at the end of its line under **Reminders & notes** in the Jarvis tab, as in `Routine 'work mode'`.
 
 ## Memos and to-dos
 
@@ -133,9 +139,19 @@ There is no OCR yet for pulling text off the screen verbatim. It looks at the sc
 | "Add the report to my to-do list" | Adds a to-do |
 | "What is left on my to-do list?" / "The report is done" | Lists and marks done |
 | "What is on the clipboard?" / "Copy this to the clipboard" | Reads and writes the clipboard |
-| "Show me what I copied earlier" | Recent clipboard history (Win+V) |
 
-Memos and to-dos are stored as files on the client, separately from the server's memory. For the facts the character picks up from conversation on its own, see the [Memory](../server/memory.md) page.
+It cannot see the clipboard history (Win+V); it reads only what is on the clipboard now.
+
+Memos and to-dos are stored as files on the client, separately from the server's memory. Under **Reminders & notes** in the Jarvis tab of the settings window you can also see timers, alarms, reminders, to-dos, memos and routines and delete them one by one. For the facts the character picks up from conversation on its own, see the [Memory](../server/memory.md) page.
+
+## Memory
+
+| Say this | What it does |
+|---|---|
+| "My birthday is March 2nd, remember that" | Writes it into the server's memory list |
+| "Forget that birthday" | Deletes the matching memory. If several match or it is unclear, it asks back instead of deleting |
+
+If it read a web search, a web page, a document or picture file, file contents, the clipboard, the screen or the browser address earlier in the same reply, it does not follow "remember that" and asks you to say it again. Memories you added or edited yourself cannot be deleted by voice; delete them in the control panel's Memory tab. The rules are in [Memory](../server/memory.md). To stop memories being changed by voice, turn off **Memory - remember or forget things when you ask** under **Allowed tools** in the Jarvis tab.
 
 ## The character itself
 
@@ -143,11 +159,11 @@ Memos and to-dos are stored as files on the client, separately from the server's
 |---|---|
 | "Open the settings window" / "Open the log" | Opens a window |
 | "Hide" / "Come out" | Hides or shows the character |
-| "Go to the bottom right" | Moves the character |
+| "Go to the bottom right" / "Go to the middle" | Moves to a corner of the screen, the middle of an edge ("go left") or the centre |
 | "Switch the character to Lucia" | Swaps the character (confirmed) |
 | "Turn on RealTalk" / "Turn off Thinking mode" | Switches a mode (confirmed) |
-| "How are you doing?" | RealTalk, Thinking mode, TTS and server connection status |
-| "Quit" / "Restart yourself" | Quits or restarts the program. Always confirmed |
+| "How are you doing?" | RealTalk, Thinking mode, voice (TTS), character and server connection status |
+| "Quit" / "Restart yourself" | Quits or restarts the program (confirmed) |
 
 ## Undo and routines
 
@@ -164,7 +180,7 @@ These are the things it can undo.
 
 The undo history is cleared when the program closes. Launching and closing apps, window actions and power actions are not undone.
 
-**Routines.** Things you often ask for together can be saved under a name. Say "Save what you just did as my work mode" and the actions you just took become one set; from then on "Run work mode" does them all at once. "What routines do I have?" and "Delete work mode" also work. A routine holds up to 10 steps. Saving and deleting are confirmed.
+**Routines.** Things you often ask for together can be saved under a name. Say "Save what you just did as my work mode" and the actions you just took become one set; from then on "Run work mode" does them all at once. "What routines do I have?" and "Delete work mode" also work. A routine holds up to 10 steps. Saving and deleting always ask, whatever the **Ask again** settings (except targets remembered with **Yes, don't ask again**).
 
 ## Things that ask for confirmation
 
@@ -174,29 +190,37 @@ Anything hard to undo brings up a confirmation before it runs. You can turn thes
 
 | Kind | What it covers |
 |---|---|
-| Power and network | Shut down, restart, sleep, lock, log out, turning off Wi-Fi |
+| Power and network | Shut down, restart, sleep, lock, log out, turning Wi-Fi on or off |
 | Recycle Bin | Sending to the Recycle Bin, emptying it, deleting memos |
 | Force-closing | Force-quitting a process |
 | Overwriting files | Writing, copying, moving or zipping over a file that already exists |
 | Keyboard input assist | Typing and pressing shortcuts for you |
 | Changing character or mode | Swapping the character, switching RealTalk or Thinking mode |
 
-The two below **always** ask, regardless of that setting.
+The two below ask even when **Ask again** is off. They are on at first and can only be turned off with their own boxes under **Set separately from the above** in the Jarvis tab.
 
-- Running PowerShell or Command Prompt (the shell tool itself is off by default)
-- Quitting or restarting the character program
+- **PowerShell, commands, and writing executable files (incl. protected locations)** — besides running the shell (the shell tool itself is off by default), this covers launching apps with arguments, opening files that are not documents or media, creating or renaming executable or script files, and writing to the Startup or app data folders
+- **Quitting/restarting the app** — quitting or restarting the character program
 
-Pressing **Yes, don't ask again** in the confirmation stops it asking next time for that target only (the same app, the same path, the same script). The remembered list can be cleared under **Remembered permissions** in the Jarvis tab.
+Registering a custom alias and saving or deleting a routine always ask, whatever the settings above. Only targets remembered with **Yes, don't ask again** are not asked again.
+
+The confirmation describes the action in plain words and has **Yes**, **No** and **Yes, don't ask again** buttons. Esc means No. **Yes, don't ask again** stops it asking next time for that target only (the same app, the same path, the same script); as the line under the button says, it remembers only this action. The button does not appear for power actions, turning Wi-Fi on or off, force-quitting, or quitting and restarting the character program. Clear the remembered list with **Clear all** under **Remembered permissions (don't ask again)** in the Jarvis tab. Under **Confirmation method** you can hide the button altogether; hidden, remembered permissions are not used either.
+
+For risky actions such as PowerShell, power and force-quitting, a spoken "yes" is accepted only if you enrolled your voice in the Voice tab. Without enrollment `Please answer this with a button or by typing` appears, so press a button or type the answer.
+
+If the server is on another computer, it asks once whether that device may operate this PC. If you turn Jarvis on in the settings window's Jarvis tab, it asks then; if you turned it on from the tray menu, or restarted the program with it left on, it asks the first time that server tries to use a tool. The permission lasts until the program closes.
 
 ## Shell commands
 
-Turn on **Shell** in the Jarvis tab of the settings window and requests like "Count the files in this folder with PowerShell" run as a script. The full script is shown in the confirmation before it runs, and up to 2000 characters of output come back. Read what it is about to run before you approve it. It is off by default precisely because it is that powerful.
+Turn on **Shell** in the Jarvis tab of the settings window and requests like "Count the files in this folder with PowerShell" run as a script. The full script is shown in the confirmation before it runs (unless you turned the PowerShell confirmation above off), and up to 2000 characters of output come back. Read what it is about to run before you approve it. It is off by default precisely because it is that powerful.
 
 ## When it does not work
 
 | Symptom | Look here |
 |---|---|
-| It only replies and does nothing | Is Jarvis Mode on in the tray menu. Is the server context 16k or more |
+| It only replies and does nothing | Is Jarvis Mode on in the tray menu. Is there no Jarvis warning under the Context field in the control panel's LLM tab |
+| It does only part of a request | The number of tool calls per request (4 by default) ran out. Split the request, or raise it in the Jarvis tab |
+| Saying "yes" to a risky action does nothing | Without an enrolled voice, such actions can only be answered with a button or by typing |
 | Only one kind of thing fails | Is that group turned on under **Allowed tools** in the Jarvis tab |
 | The confirmation appears and vanishes | You must answer within the timeout (30 seconds by default). Raise it in the Jarvis tab |
 | It cannot find an app | Use the name from the Start menu, or register the path as an alias |

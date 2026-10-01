@@ -353,15 +353,15 @@ S4·S7·S8의 새 설정·동작에 화면을 붙인다: 진단 로그 파일 �
 ### K10. 창 UI 배율 — ✅ (검토 2회, 명세 1·주의 3·사소 반영 뒤 승인; S9 클라 몫(memory 토글·view_file 첨부(png·jpg)·routine_defs needs_confirm·예약 루틴 실행(G20·G21)·뺀 도구 정리 92개) 포함; 125·150% 화면 캡처는 최종 검증)
 - [x] **C15** 기타 탭 "창 배율 100/125/150%": 설정·로그·매핑 창과 컨텍스트 메뉴의 루트 스케일에만 적용. "배율 1 전제" 지점(`WindowResizeGrip`, `ContextMenu`, 저장 크기 클램프, 창 등장 애니메이션)을 전부 확인. 화면 캡처로 125·150% 확인.
 
-### D1. 설명서·최종
-- [ ] **R2** 설치 문서 순서: requirements.txt만 → 패널 → 라이브러리에서 GptSoVits 받기 → `pip install -r Lib/GptSoVits/requirements_onnx.txt`(C++ Build Tools 필요 안내). `install-server.md`, 서버 README, `requirements.txt` 주석, 영문판.
-- [ ] **R10** 루트 `THIRD_PARTY_NOTICES.md`(Live2D Cubism SDK, UniVRM, onnxruntime, TextMeshPro, 폰트, GPT-SoVITS, FFmpeg GPL v3 — 서버가 받는 자산 포함, 확인한 라이선스만). Live2D 확장형 앱 해당 여부는 사용자 문의 사항으로 문서에 명시.
-- [ ] **R11** 루트 `LICENSE`(하위 LICENSE와 같은 MIT 본문 확인 뒤), README의 기본 캐릭터 팩·폰트 안내 정정.
-- [ ] **M1~M15** 보고서 §7 각 줄 정정(한·영). 새 기능(F3·F5·F8·F10·F13·F14·F22·F23·F24, 접속 허용·토큰, 자동 백업, 진단 로그) 설명 추가. 제거·재설치 절(M14), 시작하기 보강(M15).
-- [ ] API 모드 최소 설치 절(조사 A8 #20): requirements.txt → 패널 → API 키 → 시작, 감정 모델만 선택.
-- [ ] 파이썬 버전 표기(S1 검토 중 발견): 루트 `README.md` 100행 부근 "Python 3.11~3.13"은 틀리다 — `Core/observe/handler.py`가 3.12+ 전용 문법(f-string 식 안의 백슬래시)을 쓴다. 설치 문서 전부 "3.12 이상(권장 3.13)"으로.
-- [ ] 릴리스 점검표 `docs/release-checklist.md`: 기능별 수동 실측 항목을 한 장으로.
-- [ ] 최종 검증: 서버 전체 테스트, i18n, EditMode, 빌드, 실서버 + 실빌드 종단 확인(채팅·자비스·리얼톡·새 대화·조용한 모드·핫키), 클라이언트 유휴 재측정, kv_probe 재측정.
+### D1. 설명서·최종 — ✅ (검토 2회, 막는 4·사소·점검표 누락 반영 뒤 승인; 라이선스 미확인 11건·Live2D 확장형 앱 여부는 사용자 문의; 최종 검증 항목은 별도)
+- [x] **R2** 설치 문서 순서: requirements.txt만 → 패널 → 라이브러리에서 GptSoVits 받기 → `pip install -r Lib/GptSoVits/requirements_onnx.txt`(C++ Build Tools 필요 안내). `install-server.md`, 서버 README, `requirements.txt` 주석, 영문판.
+- [x] **R10** 루트 `THIRD_PARTY_NOTICES.md`(Live2D Cubism SDK, UniVRM, onnxruntime, TextMeshPro, 폰트, GPT-SoVITS, FFmpeg GPL v3 — 서버가 받는 자산 포함, 확인한 라이선스만). Live2D 확장형 앱 해당 여부는 사용자 문의 사항으로 문서에 명시.
+- [x] **R11** 루트 `LICENSE`(하위 LICENSE와 같은 MIT 본문 확인 뒤), README의 기본 캐릭터 팩·폰트 안내 정정.
+- [x] **M1~M15** 보고서 §7 각 줄 정정(한·영). 새 기능(F3·F5·F8·F10·F13·F14·F22·F23·F24, 접속 허용·토큰, 자동 백업, 진단 로그) 설명 추가. 제거·재설치 절(M14), 시작하기 보강(M15).
+- [x] API 모드 최소 설치 절(조사 A8 #20): requirements.txt → 패널 → API 키 → 시작, 감정 모델만 선택.
+- [x] 파이썬 버전 표기(S1 검토 중 발견): 루트 `README.md` 100행 부근 "Python 3.11~3.13"은 틀리다 — `Core/observe/handler.py`가 3.12+ 전용 문법(f-string 식 안의 백슬래시)을 쓴다. 설치 문서 전부 "3.12 이상(권장 3.13)"으로.
+- [x] 릴리스 점검표 `docs/release-checklist.md`: 기능별 수동 실측 항목을 한 장으로.
+- [x] 최종 검증: 서버 전체 테스트, i18n, EditMode, 빌드, 실서버 + 실빌드 종단 확인(채팅·자비스·리얼톡·새 대화·조용한 모드·핫키), 클라이언트 유휴 재측정, kv_probe 재측정.
 ### S10. 서버 코드·문서 정합 소정리 (D1이 찾은 코드 쪽 불일치) — ✅ 7adc98ab(검토 승인 + 소항목 4; 2026-10-02 추가 묶음)
 - [x] API 모드 준비 판정(`readiness.required_essentials`: 감정 모델 + 켠 기능의 엔진만) · 자동 시작 동일 판정 · 기동 로그 "N/N 정상 (API 모드 기준)"
 - [x] 진단 로그 안내(1MB·이전 3개), 종료 확인 문구(`.part` 이어받기), 리눅스 CUDA 문구(릴리스에 있어도 받지 않음), About 탭(분류기·transformers 제거, sherpa-onnx·pypdf·화자 모델·FFmpeg GPL v3, ddgs 여러 엔진), TTS 의존성 pip 안내(`requirements_onnx.txt`), 서버 zip 고지(THIRD_PARTY_NOTICES.md)

@@ -26,7 +26,7 @@ These notes **survive** clearing chat logs and resetting memory. To empty them, 
 
 ## Automatically extracted memory
 
-At the end of each conversation, the character picks out items on its own and saves them. If nothing new is said for 2 seconds after the last message, it counts as "finished" and extraction starts. Keep talking in the meantime and extraction is pushed back.
+At the end of each conversation, the character picks out items on its own and saves them. If nothing new is said for 2 seconds after the last message, it counts as "finished" and extraction starts. Keep talking in the meantime, or while the character is still replying, and extraction is pushed back. In API mode, to make fewer calls, it extracts in batches: after three new exchanges, or once things have been quiet for 90 seconds after the last message.
 
 | Category | Examples |
 |---|---|
@@ -60,9 +60,9 @@ When forgetting, the character is careful not to delete the wrong item.
 
 With long-term memory off, "remember that" saves nothing and the character says so. "Forget" deletes only when exactly one item clearly matches, without saying what it was; otherwise it points you to this tab. This is because memory contents are not used in conversation while it is off. When all 80 slots are full, new items are not saved.
 
-**Things the character has just read are not remembered right away.** If a web search, a page, a document, a picture or file contents were read within the same answer, "remember that" is not followed and the character asks you to say it again. This keeps hidden instructions in what it read from quietly changing your memories. Say it yourself in your next message and it is remembered.
+**Things the character has just read are not remembered right away.** If a web search, a page, a document, a picture, file contents, the clipboard, the screen or the browser address were read within the same answer, "remember that" is not followed and the character asks you to say it again. This keeps hidden instructions in what it read from quietly changing your memories. Say it yourself in your next message and it is remembered.
 
-If you do not want memories changed by voice, switch off **Memory** under tool permissions in the client's Jarvis tab. Older clients without that item are treated as having it on.
+If you do not want memories changed by voice, switch off **Memory - remember or forget things when you ask** under **Allowed tools** in the client's Jarvis tab. Older clients without that item are treated as having it on.
 
 ## Reading the Status column
 
