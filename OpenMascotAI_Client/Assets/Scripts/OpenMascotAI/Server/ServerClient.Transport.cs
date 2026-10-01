@@ -293,7 +293,7 @@ namespace OpenMascotAI.Server
                     if (stale) backoff = reconnectInitialDelay;
                     else
                     {
-                        // 접속 토큰 거부인가 — ClientWebSocket 예외에는 핸드셰이크 응답 코드(401·429)가 남지 않아 /health로 가른다(Access 조각).
+                        // 접속 토큰 거부인가 — 웹소켓 거부는 이유와 상관없이 핸드셰이크 403(서버가 수락 전에 닫는다)이라 토큰 거부(401)·실패 많음(429)을 /health로 가른다(Access 조각).
                         // 확인하는 사이 서버 설정이 바뀌었으면(세대) 옛 판정을 버리고 기다리지 않는다.
                         var probe = await ProbeAccessAsync();
                         if (gen == _accessGen)

@@ -21,7 +21,8 @@ namespace OpenMascotAI.Settings
         /// <summary>
         /// 사용자가 이 프리셋을 고를 때 프레임 제한 슬라이더를 옮길 fps — 0이면 건드리지 않는다(결정 G2, P22).
         /// 저사양 프리셋은 수직 동기를 끄고 이 값으로 프레임을 묶는다 — 수직 동기 1·2는 144Hz 모니터에서 144·72fps가 되어 High보다 더 많이 그렸다.
-        /// 로드(저장값 복원)에는 적용하지 않는다(GraphicsPanelController.OnPresetChanged만).
+        /// 로드(저장값 복원)에는 적용하지 않는다(GraphicsPanelController.OnPresetChanged만) — 예외는 업데이트 전 저사양 프리셋에 남은 구 기본 111fps의
+        /// 일회 이관(FrameLimitMigrationRules, K11)으로, 고를 때와 같은 이 값으로 옮긴다.
         /// </summary>
         [Tooltip("프리셋을 고를 때 프레임 제한 슬라이더를 이 fps로 옮긴다. 0 = 그대로 둔다")]
         public int suggestedFps;

@@ -49,7 +49,8 @@ namespace OpenMascotAI.Settings
         /// <summary>프레임 제한 슬라이더 1이 뜻하는 fps.</summary>
         public const float MaxFps = 300f;
         /// <summary>새 설치의 프레임 제한(fps) — 결정 G1(2026-09-29). 구 기본 0.3(=111fps)보다 유휴 CPU 38%→25%(코어 1개, 보고서 §4.2).
-        /// 자동으로 낮추는 기능이 아니라 기본값이다 — 기존 settings.json 값은 그대로 읽힌다(마이그레이션 없음).</summary>
+        /// 자동으로 낮추는 기능이 아니라 기본값이다 — 기존 settings.json 값은 그대로 읽힌다. 예외는 업데이트 전 저사양 프리셋(VeryLow·Low·Medium)에
+        /// 남은 구 기본 0.3을 그 프리셋 값으로 한 번 옮기는 이관뿐이다(FrameLimitMigrationRules, K11 — K4가 그 프리셋의 수직 동기를 꺼서 111fps가 실제 상한이 됐다).</summary>
         public const int DefaultFps = 60;
         /// <summary>DefaultFps의 슬라이더 값((60−30)/270 ≈ 0.111) — AppSettings 기본값·NaN 폴백·레거시 이관 기본값의 단일 출처.</summary>
         public const float DefaultFrameLimit01 = (DefaultFps - MinFps) / (MaxFps - MinFps);

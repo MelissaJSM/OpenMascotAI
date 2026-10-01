@@ -89,7 +89,13 @@ namespace OpenMascotAI.Settings
         public const int CustomPresetId = 6;   // 구 PresetListEnum.Custom
         public int presetId = 3;               // 0~5 프리셋 에셋, 6 = Custom
         public GraphicsConfig custom = new GraphicsConfig();
-        public float frameLimit = GraphicsRules.DefaultFrameLimit01;   // 0~1 → 30~300fps (VSync 없음일 때만). 새 설치 60fps(G1) — 기존 파일 값은 그대로
+        public float frameLimit = GraphicsRules.DefaultFrameLimit01;   // 0~1 → 30~300fps (VSync 없음일 때만). 새 설치 60fps(G1) — 기존 파일 값은 그대로(예외: frameLimitMigrated)
+        /// <summary>
+        /// 저장 프레임 제한 일회 이관을 마쳤는가(G18 사용자 확인, K11) — 업데이트 전 VeryLow·Low·Medium + 옛 기본 111fps(0.3)를 프리셋 값(30·45·60fps)으로
+        /// 한 번 옮기는 판정(FrameLimitMigrationRules)의 표식. 사용자 설정이 아니라 상태 기록이다 — 부팅 이음매가 세우고 자동 저장(SaveAuto)한다
+        /// (SettingsService.MigrateLegacyFrameLimit, CarryOverExternalFields가 이월). 키가 없는 예전 파일은 false로 읽혀 첫 기동에 한 번 판정한다.
+        /// </summary>
+        public bool frameLimitMigrated = false;
         /// <summary>커스텀 프리셋을 쓰는 중인가.</summary>
         public bool IsCustom => presetId == CustomPresetId;
     }

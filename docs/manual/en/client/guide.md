@@ -220,6 +220,8 @@ How smoothly the character moves and which monitor it appears on. Settings windo
 
 The **Frame limit** row only shows while VSync is `Off`. Every preset from `VeryLow` to `Ultra` has VSync off, so you can change it with any preset. `Custom` starts with VSync `On`, so the row is hidden at first and appears once you set VSync to `Off`. On a laptop, lowering it is the single most effective way to save battery.
 
+If you were on the `VeryLow`, `Low` or `Medium` preset before updating, the frame limit is set once to that preset's value (30, 45 or 60fps) the first time the new version starts. A frame limit you changed yourself stays as it was.
+
 When you switch monitors the character moves itself into the new screen. If it still does not appear, use **Bring to center** in the tray menu.
 
 ## Talking

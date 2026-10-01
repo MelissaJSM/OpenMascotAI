@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/SaveController.cs
-// settings.json 저장·로드 보증과 "바인딩 밖" 적용 항목(캐릭터 스케일·서버 입력창·잠금 라벨·다운로드 동의)·서버 GPU 카드 갱신·
+// settings.json 저장·로드 보증(+부팅 때 저장 프레임 제한 일회 이관, K11)과 "바인딩 밖" 적용 항목(캐릭터 스케일·서버 입력창·잠금 라벨·다운로드 동의)·서버 GPU 카드 갱신·
 // 캐릭터 위치 저장/복원을 맡는 MonoBehaviour. SettingController(열기/취소/확인)·ServerClient(gpu 응답)·드래그/스케일 컨트롤러·
 // IntroFlowController(EnsureSettingsLoaded)·ProgramRebooter(ResetSettings)가 부른다.
 // EN: Save/load facade over settings.json plus the few settings applied outside the binding system, the server GPU
@@ -109,6 +109,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>
         /// 부팅 경로의 설정 초기화 지점 — settings.json 로드(+최초 1회 마이그레이션)를 보장한다(멱등).
         /// 인트로 씬(IntroFlowController의 LoadSettings 단계)과 LoadSettings가 이 이음매를 쓴다.
+        /// 업데이트 전 저사양 프리셋의 저장 프레임 제한 일회 이관(K11)도 여기서 한다 — 인트로 프레임 상한(IntroFlowController.ApplyFrameCap)과
+        /// 메인 씬 그래픽 탭 로드(GameManager.Start → UiRuntimeBootstrap.Install → GraphicsPanelController.LoadFromActive)가 프레임 제한을 읽기 전이다.
         /// (구 이름 GetPlayerPref — 2026-08-15 개명, 읽기 원본은 settings.json 하나뿐)
         /// </summary>
         public static void EnsureSettingsLoaded()
@@ -116,6 +118,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             OpenMascotAI.Settings.SettingsService.EnsureInitialized();
             // UI 언어를 설정과 같은 이음매에서 맞춘다 — 인트로·메인 씬(에디터 직접 실행 포함) 모두 이 경로를 탄다(스펙 2026-09-15 ui-i18n §4-3)
             OpenMascotAI.GUI.Localize.LocBootstrap.Sync();
+            // 프리셋 권장 fps는 프리셋을 고를 때와 같은 출처(GraphicsPresetAsset.suggestedFps). 판정은 설정 로드 뒤 첫 호출 한 번뿐이고(설정창을 열 때 다시 지나도 무해),
+            // 표식이 서 있으면 아무것도 바꾸지 않는다.
+            var presets = OpenMascotAI.Settings.GraphicsPresetLibrary.LoadDefault();
+            OpenMascotAI.Settings.SettingsService.MigrateLegacyFrameLimit(
+                presets != null ? new System.Func<int, int>(presets.SuggestedFpsOf) : null);
         }
 
         /// <summary>

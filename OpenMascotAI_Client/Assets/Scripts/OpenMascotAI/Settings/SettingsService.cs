@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Settings/SettingsService.cs
 // 설정의 런타임 보관소(정적) — Current(확정)/Draft(설정창 편집 사본), 부팅 로드·마이그레이션, 커밋·취소·초기화,
-// 미저장 변경 판정(HasUnsavedChanges, 설정창 밖 기록 필드 제외)·첫 실행 세션 표식(CreatedThisSession).
+// 미저장 변경 판정(HasUnsavedChanges, 설정창 밖 기록 필드 제외)·첫 실행 세션 표식(CreatedThisSession)·저장 프레임 제한 일회 이관(MigrateLegacyFrameLimit).
 // 앱 전역(AudioBridge·GUI·Characters·Windows 등)이 Current를 읽고, SettingController/SaveController가 Draft 수명을 관리한다. 메인스레드 전용.
 // EN: Static runtime store for settings — Current (committed) vs Draft (settings-window copy), boot load with
 //     migration, commit/cancel/reset. Read app-wide; Draft lifecycle driven by the settings window. Main thread only.
@@ -58,6 +58,7 @@ namespace OpenMascotAI.Settings
             LoadedFromFallback = status == LoadStatus.Unreadable;
             CreatedThisSession = false;
             s_unreadableCopyMade = false;   // 새로 읽었다 — 앞서 뜬 사본은 이번 원본의 사본이 아니다
+            s_frameLimitMigrationChecked = false;   // 새로 읽은 설정은 아직 프레임 제한 이관 판정 전
             if (status == LoadStatus.Unreadable)
             {
                 // 정상일 수 있는 파일을 못 읽은 것뿐 — 기본값으로 덮어쓰거나 레거시를 재마이그레이션하면
@@ -199,6 +200,25 @@ namespace OpenMascotAI.Settings
         }
 
         /// <summary>
+        /// 업데이트 전 저사양 프리셋 사용자의 저장 프레임 제한 일회 이관(G18 사용자 확인, K11) — 판정은 FrameLimitMigrationRules,
+        /// suggestedFpsOf는 presetId → 프리셋 권장 fps(GraphicsPresetLibrary.SuggestedFpsOf, 모르면 null). 판정이 무언가를 바꾸면(값 이동 또는 표식)
+        /// 자동 저장(SaveAuto — 사용자 조작이 아닌 이관 기록). 부팅 이음매(SaveController.EnsureSettingsLoaded)가 그래픽 적용(인트로 프레임 상한·그래픽 탭
+        /// 로드) 전에 부른다. 판정은 Init 뒤 첫 호출 한 번뿐이다 — 이음매는 설정창을 열 때도 지나는데, Draft가 있을 때 Current의 값만 옮기면 확인이
+        /// Draft로 덮어 값은 되돌고 표식만 남는다. 못 읽은 세션(폴백)은 Current가 실제 설정이 아니라 건드리지 않는다(다음 기동에 판정). 저장했으면 true.
+        /// </summary>
+        public static bool MigrateLegacyFrameLimit(System.Func<int, int> suggestedFpsOf)
+        {
+            if (Current == null || s_frameLimitMigrationChecked) return false;
+            s_frameLimitMigrationChecked = true;
+            if (LoadedFromFallback) return false;
+            if (!FrameLimitMigrationRules.Apply(Current.graphics, CreatedThisSession, suggestedFpsOf)) return false;
+            return SaveAuto();
+        }
+
+        // 이번 Init 뒤 저장 프레임 제한 이관을 이미 판정했는가 — MigrateLegacyFrameLimit는 세션의 첫 부팅 이음매에서만 판정한다.
+        static bool s_frameLimitMigrationChecked;
+
+        /// <summary>
         /// 폴백 세션의 명시적 저장 직전 — 원본을 한 번 더 읽어 본 뒤(그 사이 잠금이 풀렸을 수 있다) 덮어도 되는지 정한다.
         /// 없어졌거나(Missing) 손상돼 Load가 이미 .bak으로 치웠으면(Corrupt) 남길 것이 없다. 읽혔든 여전히 못 읽든 원본은
         /// 이 세션이 반영하지 못한 실제 설정이므로 사본을 남기고, 사본조차 못 뜨면 false(쓰지 않는다).
@@ -280,6 +300,8 @@ namespace OpenMascotAI.Settings
             draft.misc.firstRunHintShown = cur.misc.firstRunHintShown;   // 첫 실행 안내를 띄운 기록 — 안내 말풍선 러너 (UiRuntimeBootstrap.Core, C14)
             draft.misc.quietMode = cur.misc.quietMode;                   // 조용한 모드 — 트레이·캐릭터 메뉴 토글 (UiRuntimeBootstrap.Tray, F10)
             draft.misc.lastGreetingDate = cur.misc.lastGreetingDate;     // 하루 첫 인사를 마친 날짜 — greeting_result (ServerClient, F22)
+            // 저장 프레임 제한 일회 이관 표식 — 부팅 이음매가 Current에 세운다(MigrateLegacyFrameLimit, K11). 프리셋·프레임 제한 값 자체는 Draft 편집.
+            draft.graphics.frameLimitMigrated = cur.graphics.frameLimitMigrated;
             // 트레이 "30분·1시간 조용히"(일시 방해 금지, F13) — 트레이·캐릭터 메뉴 토글이 Current에 직접 기록한다. 시간대·프로그램 목록은 Draft 편집.
             if (cur.doNotDisturb != null && draft.doNotDisturb != null)
             {
@@ -320,6 +342,7 @@ namespace OpenMascotAI.Settings
             CreatedThisSession = false;
             s_autoSaveSkipWarned = false;
             s_unreadableCopyMade = false;
+            s_frameLimitMigrationChecked = false;
         }
     }
 }

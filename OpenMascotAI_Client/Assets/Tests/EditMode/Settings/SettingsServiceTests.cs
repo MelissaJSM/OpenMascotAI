@@ -319,11 +319,134 @@ namespace OpenMascotAI.Settings.Tests
         public void ExistingFile_KeepsSavedFrameLimit_NoMigration()
         {
             // 기본값을 60fps로 바꿔도 이미 저장된 값(구 기본 0.3 = 111fps 포함)은 그대로다 — 기본값 변경은 새 설치에만(결정 G1).
+            // 로드(Init) 자체는 값을 옮기지 않는다 — 저사양 프리셋의 일회 이관은 부팅 이음매의 MigrateLegacyFrameLimit 몫이고 High는 대상도 아니다(K11).
             File.WriteAllText(_path, "{\"version\":5,\"graphics\":{\"presetId\":3,\"frameLimit\":0.3}}");
             SettingsService.Init(_path, null);
             Assert.AreEqual(0.3f, SettingsService.Current.graphics.frameLimit, 1e-6f);
             Assert.AreEqual(111, GraphicsRules.TargetFps(SettingsService.Current.graphics.frameLimit));
             StringAssert.Contains("\"frameLimit\":0.3", File.ReadAllText(_path).Replace(" ", ""), "로드가 파일 값을 바꿔 쓰지 않는다");
+        }
+
+        // ── K11: 업데이트 전 저사양 프리셋의 저장 프레임 제한 일회 이관(G18 사용자 확인) ──
+
+        /// <summary>출하 프리셋의 권장 fps(VeryLow 30·Low 45·Medium 60) — 부팅 이음매는 GraphicsPresetLibrary.SuggestedFpsOf를 넘긴다.</summary>
+        static int PresetFps(int presetId) => presetId == 0 ? 30 : presetId == 1 ? 45 : presetId == 2 ? 60 : 0;
+
+        [Test]
+        public void MigrateLegacyFrameLimit_LowPresetWithOldDefault_SavesPresetFpsAndMarker_Once()
+        {
+            File.WriteAllText(_path, "{\"version\":5,\"graphics\":{\"presetId\":1,\"frameLimit\":0.3},\"misc\":{\"uiLanguage\":\"ko\"}}");
+            SettingsService.Init(_path, null);
+            Assert.IsTrue(SettingsService.MigrateLegacyFrameLimit(PresetFps), "옮기고 자동 저장");
+            Assert.AreEqual(45, GraphicsRules.TargetFps(SettingsService.Current.graphics.frameLimit), "Low → 45fps(고를 때와 같은 값)");
+            var onDisk = SettingsStore.Load(_path);
+            Assert.AreEqual(45, GraphicsRules.TargetFps(onDisk.graphics.frameLimit), "파일에도 반영");
+            Assert.IsTrue(onDisk.graphics.frameLimitMigrated, "표식 저장");
+
+            // 다음 기동 — 표식이 있어 다시 판정하지 않는다(사용자가 그 뒤 111fps로 되돌려도 그대로다).
+            onDisk.graphics.frameLimit = 0.3f;
+            SettingsStore.Save(_path, onDisk);
+            SettingsService.Init(_path, null);
+            Assert.IsFalse(SettingsService.MigrateLegacyFrameLimit(PresetFps), "할 일 없음 — 저장도 하지 않는다");
+            Assert.AreEqual(111, GraphicsRules.TargetFps(SettingsService.Current.graphics.frameLimit));
+        }
+
+        [Test]
+        public void MigrateLegacyFrameLimit_HighPreset_KeepsSavedValue_ButStoresMarker()
+        {
+            File.WriteAllText(_path, "{\"version\":5,\"graphics\":{\"presetId\":3,\"frameLimit\":0.3},\"misc\":{\"uiLanguage\":\"ko\"}}");
+            SettingsService.Init(_path, null);
+            Assert.IsTrue(SettingsService.MigrateLegacyFrameLimit(PresetFps), "표식만 세우고 저장");
+            var onDisk = SettingsStore.Load(_path);
+            Assert.AreEqual(111, GraphicsRules.TargetFps(onDisk.graphics.frameLimit), "High는 K4 전에도 111fps — 그대로");
+            Assert.IsTrue(onDisk.graphics.frameLimitMigrated);
+        }
+
+        [Test]
+        public void MigrateLegacyFrameLimit_NewInstall_KeepsTheDefault_AndMarks()
+        {
+            SettingsService.Init(_path, null);
+            Assert.IsTrue(SettingsService.CreatedThisSession, "전제: 새 설치의 첫 실행");
+            Assert.IsTrue(SettingsService.MigrateLegacyFrameLimit(PresetFps));
+            Assert.AreEqual(60, GraphicsRules.TargetFps(SettingsService.Current.graphics.frameLimit), "새 설치 기본 60fps 그대로");
+            Assert.IsTrue(SettingsStore.Load(_path).graphics.frameLimitMigrated, "새 설치는 판정할 것이 없다 — 표식만");
+        }
+
+        [Test]
+        public void MigrateLegacyFrameLimit_FallbackSession_TouchesNeitherMemoryNorFile()
+        {
+            // 못 읽은 세션의 Current는 기본값이라 실제 설정이 아니다 — 판정하지 않고, 파일도 그대로 둔다(다음 정상 기동에 판정).
+            var pre = new AppSettings();
+            pre.graphics.presetId = 0;
+            pre.graphics.frameLimit = 0.3f;
+            SettingsStore.Save(_path, pre);
+            using (new FileStream(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                SettingsService.Init(_path, null);
+            Assert.IsTrue(SettingsService.LoadedFromFallback, "전제: 폴백 세션");
+            Assert.IsFalse(SettingsService.MigrateLegacyFrameLimit(PresetFps));
+            Assert.IsFalse(SettingsService.Current.graphics.frameLimitMigrated, "메모리 기본값에 표식을 세우지 않는다");
+            var onDisk = SettingsStore.Load(_path);
+            Assert.AreEqual(0, onDisk.graphics.presetId);
+            Assert.AreEqual(0.3f, onDisk.graphics.frameLimit, 1e-6f, "파일 불변");
+            Assert.IsFalse(onDisk.graphics.frameLimitMigrated);
+
+            SettingsService.Init(_path, null);   // 잠금이 풀린 다음 기동
+            Assert.IsTrue(SettingsService.MigrateLegacyFrameLimit(PresetFps));
+            Assert.AreEqual(30, GraphicsRules.TargetFps(SettingsStore.Load(_path).graphics.frameLimit), "VeryLow → 30fps");
+        }
+
+        [Test]
+        public void MigrateLegacyFrameLimit_UnknownPresetFps_DefersWithoutWriting()
+        {
+            File.WriteAllText(_path, "{\"version\":5,\"graphics\":{\"presetId\":2,\"frameLimit\":0.3},\"misc\":{\"uiLanguage\":\"ko\"}}");
+            SettingsService.Init(_path, null);
+            Assert.IsFalse(SettingsService.MigrateLegacyFrameLimit(null), "프리셋 라이브러리 없음 — 미룬다");
+            StringAssert.DoesNotContain("frameLimitMigrated", File.ReadAllText(_path), "파일을 다시 쓰지 않았다");
+            Assert.AreEqual(0.3f, SettingsService.Current.graphics.frameLimit, 1e-6f);
+        }
+
+        [Test]
+        public void MigrateLegacyFrameLimit_JudgesOnlyOnFirstCallAfterLoad()
+        {
+            // 부팅 이음매는 설정창을 열 때도 지난다 — 그때 Current의 값만 옮기면 확인이 Draft로 덮어 값은 되돌고 표식만 남는다. 판정은 로드 뒤 첫 호출뿐.
+            File.WriteAllText(_path, "{\"version\":5,\"graphics\":{\"presetId\":0,\"frameLimit\":0.3},\"misc\":{\"uiLanguage\":\"ko\"}}");
+            SettingsService.Init(_path, null);
+            Assert.IsFalse(SettingsService.MigrateLegacyFrameLimit(null), "첫 호출 — 권장 fps를 몰라 미뤘다");
+            SettingsService.BeginDraft();
+            Assert.IsFalse(SettingsService.MigrateLegacyFrameLimit(PresetFps), "같은 세션의 다음 호출(설정창 열기)은 판정하지 않는다");
+            Assert.AreEqual(0.3f, SettingsService.Current.graphics.frameLimit, 1e-6f);
+            Assert.IsFalse(SettingsService.Current.graphics.frameLimitMigrated);
+            SettingsService.CancelDraft();
+
+            SettingsService.Init(_path, null);   // 다음 기동
+            Assert.IsTrue(SettingsService.MigrateLegacyFrameLimit(PresetFps));
+            Assert.AreEqual(30, GraphicsRules.TargetFps(SettingsService.Current.graphics.frameLimit));
+        }
+
+        [Test]
+        public void CarryOverExternalFields_KeepsFrameLimitMarker_ButFrameLimitIsDraftEdited()
+        {
+            // 표식은 부팅 이음매가 Current에 세운다 — 설정창 확인이 되돌리면 다음 기동에 다시 판정한다. 프레임 제한 값은 그래픽 탭이 Draft를 편집한다.
+            var cur = new AppSettings();
+            var draft = SettingsService.Clone(cur);
+            cur.graphics.frameLimitMigrated = true;
+            draft.graphics.frameLimit = 0.5f;
+
+            SettingsService.CarryOverExternalFields(cur, draft);
+
+            Assert.IsTrue(draft.graphics.frameLimitMigrated);
+            Assert.AreEqual(0.5f, draft.graphics.frameLimit, 1e-6f, "슬라이더 편집은 Draft 값 유지");
+        }
+
+        [Test]
+        public void HasUnsavedChanges_IgnoresFrameLimitMarker()
+        {
+            var cur = new AppSettings();
+            var draft = SettingsService.Clone(cur);
+            cur.graphics.frameLimitMigrated = true;   // 설정창을 연 뒤 세워졌다(이미 저장됨)
+            Assert.IsFalse(SettingsService.HasUnsavedChanges(cur, draft), "이관 표식은 미저장 변경이 아니다");
+            draft.graphics.frameLimit = 0.5f;
+            Assert.IsTrue(SettingsService.HasUnsavedChanges(cur, draft), "프레임 제한 슬라이더는 미저장 변경");
         }
 
         [Test]
@@ -706,6 +829,7 @@ namespace OpenMascotAI.Settings.Tests
             cur.characters.currentId = "Other";
             cur.update.skippedVersion = "v9.9.9"; cur.update.pendingTag = "v9.9.9"; cur.update.feedUrlOverride = "file:///x.json";
             cur.jarvis.enabled = true;
+            cur.graphics.frameLimitMigrated = true;   // 저장 프레임 제한 일회 이관 표식(K11)
 
             Assert.IsFalse(SettingsService.HasUnsavedChanges(cur, draft));
         }
