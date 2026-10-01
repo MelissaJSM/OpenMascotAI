@@ -136,10 +136,10 @@ MonoBehaviour 쪽(GUI·Server·Windows·Capture·Live2D·AudioBridge)은 `Assemb
 | 구성요소 | 용도 | 라이선스 |
 | :--- | :--- | :--- |
 | [Live2D Cubism SDK for Unity](https://www.live2d.com/en/sdk/download/unity) 5-r.4.2 | Live2D 캐릭터 | Framework: Live2D Open Software License · Core: Live2D Proprietary Software License |
-| [UniVRM](https://github.com/vrm-c/UniVRM) 0.131.2 | VRM 1.0 · VRMA | UniGLTF 패키지 MIT · VRM-1.0 패키지는 라이선스 파일이 없어 확인 필요 |
+| [UniVRM](https://github.com/vrm-c/UniVRM) 0.131.2 | VRM 1.0 · VRMA | MIT (UniGLTF는 패키지 안 `LICENSE.md`, VRM-1.0은 저장소 루트 `LICENSE.txt`) |
 | [ONNX Runtime Unity (asus4)](https://github.com/asus4/onnxruntime-unity) 0.4.2 | VAD 추론 | MIT (ONNX Runtime 본체도 MIT) |
 | Emoji Search API for TextMeshPro 1.1.5 | TextMesh Pro 이모지 표시 | MIT 허가문 |
-| Silero VAD 모델 (`deepghs/silero-vad-onnx`) | 발화 구간 검출 모델 | 확인 필요 — 저장소에 라이선스 파일 없음 |
+| Silero VAD 모델 (`deepghs/silero-vad-onnx`) | 발화 구간 검출 모델 | MIT (원본 [snakers4/silero-vad](https://github.com/snakers4/silero-vad) `LICENSE`, 받는 저장소의 모델 카드도 MIT) |
 | Unity TextMesh Pro · Input System · uGUI | UI | Unity Companion License |
 
 글꼴·이모지 그림·Unity 패키지까지 넣은 전체 목록과 확인이 더 필요한 항목은 루트 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)에 있습니다. 이 파일과 `LICENSE` 는 릴리스 zip에도 들어갑니다.

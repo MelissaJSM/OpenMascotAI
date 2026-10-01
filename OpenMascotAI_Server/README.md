@@ -148,13 +148,13 @@ OpenMascotAI_Server/
 | 구성요소 | 용도 | 라이선스 |
 | :--- | :--- | :--- |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | LLM · ASR 추론 (라이브러리 탭이 GitHub 릴리스에서 받음) | MIT |
-| [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) | 감정별 음성합성 (ONNX 포팅본 `GptSoVits.zip`) | 확인 필요 — zip 안에 라이선스 파일 없음 |
+| [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) | 감정별 음성합성 (ONNX 포팅본 `GptSoVits.zip`) | 원본 코드 MIT. zip에 함께 든 모델·참조 음성은 구성별로 다르고 일부는 확인 필요 — `THIRD_PARTY_NOTICES.md` 2절 |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) (`onnxruntime-webgpu`) | KoELECTRA · GPT-SoVITS 추론 | MIT |
 | [FFmpeg](https://ffmpeg.org) | TTS 오디오 처리 — 말 속도 후처리 등 (Windows, `ffmpeg.zip`) | GPL v3 이상 (`--enable-gpl --enable-version3` 빌드) |
 | [FastAPI](https://fastapi.tiangolo.com) · Starlette · Uvicorn | REST / WebSocket 서버 | MIT · BSD-3-Clause · BSD-3-Clause |
 | [pywebview](https://pywebview.flowrl.com) | 관리 UI 네이티브 창 | BSD-3-Clause |
 | [pypdf](https://github.com/py-pdf/pypdf) | 자비스 파일 보기의 PDF 글 추출 | BSD-3-Clause |
-| KoELECTRA 감정 분석 ONNX · Qwen3-ASR · 화자 인식 · Gemma 4 | 모델 | 감정 모델은 모델 카드 기준 Apache-2.0, 나머지는 각 저장소·이용 약관 |
+| KoELECTRA 감정 분석 ONNX · Qwen3-ASR · 화자 인식 · Gemma 4 | 모델 | 모두 Apache-2.0 — 감정 모델은 받는 모델 카드, Qwen3-ASR·화자 인식·Gemma 4는 원본 모델의 표기 기준 |
 
 패키지별 버전·라이선스와 확인이 더 필요한 항목은 `THIRD_PARTY_NOTICES.md` 에 모았습니다. 저장소에서는 이 폴더의 상위 폴더(저장소 루트)에, 서버 릴리스 zip 안에서는 이 README와 같은 폴더에 있습니다(`scripts/package-release.ps1`). 관리 패널의 **About Me** 탭에도 주요 구성요소 목록이 있습니다.
 
