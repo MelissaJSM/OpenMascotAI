@@ -8,11 +8,16 @@
 # memory/tool_turn.py(턴의 도구 왕복을 로그 행 toolTurn으로 저장 — 다음 자비스 턴 히스토리 복원, 스펙 2026-09-24).
 # tool_request는 턴을 연 클라 req_id(있을 때만)와 턴 안 순번 seq를, status(tool_running)는 같은 req_id를 싣는다(보안 S14,
 # _TurnTag) — 클라 ChatTurnLedger가 대기·재생 중인 chat 턴과 대조한다. 조용한 모드(tts:false)는 방출기가 합성만 건너뛴다.
+# 서버 실행: 웹 도구·기억 도구(memory/fact_tools, 보고서 F19)·문서 보기(view_file PDF·DOCX — jarvis/file_view, F21, 같은 PC
+# 접속만). view_file 이미지는 클라에 첨부를 요청해 capture_screen처럼 다음 호출에 붙이고, 구 클라는 사람 말로 안내한다.
+# 알람·리마인더의 routine 인자는 내보내기 전에 jarvis/routine_schedule이 판정한다(F20 — 확인 단계·판정 불가면 거부).
 # EN: Jarvis-mode tool loop — batches tool calls, round-trips client-executed tools, runs server tools,
 #     and drives both streaming and non-streaming turns. Entered from handlers/chat.py; plain chat
 #     (Jarvis OFF) reuses the same loop in web_only mode with only web_search/read_webpage. Each turn's
 #     tool round-trip is persisted (memory/tool_turn) so later Jarvis prompts replay it in training shape.
 #     tool_request frames carry the client's req_id (when present) and a per-turn seq for the client's turn check.
+#     Memory tools and view_file documents run on the server; view_file images are attached by the client; routine
+#     arguments on alarms/reminders pass the routine_schedule gate before reaching the client.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import functools
@@ -31,11 +36,14 @@ import Core.llm.handler as llm_handler
 import Core.llm.payload as llm_payload
 import Core.llm.prompts as llm_prompts
 import Core.memory.facts as memory
+import Core.memory.fact_tools as fact_tools
 import Core.memory.tool_turn as tool_turn_codec
 import Core.llm.web_tools as web_tools
 from Core.emotion import analyzer
+from Core.jarvis import file_view, routine_schedule
 from Core.llm.sentence_splitter import SentenceSplitter
 from Core.db.sql import DatabaseManager
+from Core.runtime import access_guard
 import Core.speech.audio_store as audio_store
 from Core.server.handlers import chat_support as cs
 from Core.server.handlers import common
@@ -82,13 +90,16 @@ _WEB_CHAT_MAX_CALLS = 3
 class _TurnTag:
     """한 턴의 도구 신호 표식(보안 S14) — 턴을 연 클라 요청 ID(chat의 req_id, 서버 turn_id가 아니다)와 tool_request 순번
     (seq, 0부터 턴 전체에서 이어진다). 클라 ChatTurnLedger.AcceptsToolSignal이 req_id를 대기·재생 중인 턴과 대조한다.
-    req_id가 비면(구 클라·선톡 턴) 프레임에 싣지 않는다 — 클라는 구 서버처럼 대기 턴 유무만 본다."""
-    __slots__ = ("req_id", "_next_seq")
+    req_id가 비면(구 클라·선톡 턴) 프레임에 싣지 않는다 — 클라는 구 서버처럼 대기 턴 유무만 본다.
+    external_read는 이 턴에 바깥 글·그림을 읽었는가(웹·문서·화면·파일 본문 — _EXTERNAL_READ_TOOLS)다. 세워지면 같은 턴의
+    remember_fact를 거부한다(읽은 글이 기억을 심지 못하게, 클라 K5 부록 S13 읽기 표식과 같은 취지). 턴마다 새 표식이라 다음 턴은 맑다."""
+    __slots__ = ("req_id", "_next_seq", "external_read")
 
     def __init__(self, req_id=""):
         """req_id: 클라가 chat에 실어 보낸 요청 ID(없으면 빈 문자열)."""
         self.req_id = str(req_id or "")
         self._next_seq = 0
+        self.external_read = False
 
     def take_seq(self) -> int:
         """이번 tool_request의 순번을 받고 다음 순번으로 넘긴다."""
@@ -179,21 +190,73 @@ def _captured_image_path(result: dict) -> str:
 _CATEGORY_DISABLED = "category_disabled"
 
 
-def _execute_server_tool(name: str, args: dict, turn_cache: dict) -> tuple:
-    """서버가 직접 실행하는 도구(web_search·read_webpage)의 동기 본체 — 워커 스레드에서 돈다."""
+def _execute_server_tool(name: str, args: dict, turn_cache: dict):
+    """서버가 직접 실행하는 도구의 동기 본체 — 워커 스레드에서 돈다.
+    웹 도구(web_search·read_webpage)는 (ok, 출력|오류 코드)를, 기억 도구(remember_fact·forget_fact, 보고서 F19)는
+    결과 dict({ok, output[, error]} — 실패에도 모델이 읽을 사람 말이 실린다)를 돌려준다."""
     if name == "web_search":
         return web_tools.search(str(args.get("query") or ""),
                                 args.get("max_results", web_tools.DEFAULT_MAX_RESULTS),
                                 cache=turn_cache)
     if name == "read_webpage":
         return web_tools.read_page(str(args.get("url") or ""))
+    if name == "remember_fact":
+        return fact_tools.remember(args)
+    if name == "forget_fact":
+        return fact_tools.forget(args)
     return False, f"unknown_tool: {name}"
+
+
+def _peer_is_local(websocket) -> bool:
+    """이 연결의 클라가 서버와 같은 PC(루프백 접속)인가 — 서버가 읽는 문서(view_file)가 곧 사용자 PC의 파일일 때만 읽는다.
+    접속 주소를 모르면(테스트 대역·이름) 아니라고 본다."""
+    return access_guard.is_loopback(getattr(getattr(websocket, "client", None), "host", None))
+
+
+def _is_document_call(call) -> bool:
+    """서버가 가로채 읽는 view_file 호출(PDF·DOCX)인가 — 이미지는 클라에 첨부를 요청한다(보고서 F21)."""
+    return call.name == "view_file" and file_view.kind_of((call.args or {}).get("path")) == "document"
+
+
+def _runs_on_server(call) -> bool:
+    """클라 왕복 없이 서버가 실행하는 호출인가 — 서버 실행 도구 전부와 문서 보기."""
+    return call.name in jarvis_tools.SERVER_TOOLS or _is_document_call(call)
+
+
+def _server_job(websocket, call, turn_cache: dict):
+    """서버 실행 호출 1건을 워커 스레드에서 돌릴 인자 없는 함수로 — 문서 보기는 접속이 같은 PC인지를 함께 넘긴다."""
+    if _is_document_call(call):
+        local = _peer_is_local(websocket)
+        return lambda: file_view.read_document(call.args, local=local)
+    return lambda: _execute_server_tool(call.name, call.args, turn_cache)
+
+
+# 바깥 글·그림을 이 턴에 들여오는 읽기 — 성공하면 턴 표식(_TurnTag.external_read)을 세운다. 서버 실행 웹 도구·문서와 첨부
+# 그림(view_file·capture_screen), 그리고 클라 K5 부록 S13 읽기 표식과 같은 클라 본문 읽기(파일·내용 검색·클립보드·브라우저 주소).
+_EXTERNAL_READ_TOOLS = frozenset({
+    "web_search", "read_webpage", "view_file", "capture_screen",
+    "read_text_file", "search_in_files", "get_clipboard_text", "get_browser_url",
+})
+# 읽은 뒤의 remember_fact 거부 — 사용자가 직접 말한 사실만 저장한다(읽은 글이 기억을 심는 통로를 막는다, S9 검토).
+_READ_THEN_REMEMBER = {"ok": False, "error": "needs_user_confirm",
+                       "output": "읽은 내용은 바로 기억하지 않아요 — 사용자가 다시 말해 주면 기억해요"}  # loc-ignore
+
+
+def _precheck(call, ctx):
+    """인자 검증을 통과한 호출을 내보내기 전에 보는 도구별 관문 — 거부면 결과 dict(클라 왕복 없음), 통과면 None.
+    view_file은 이미지·PDF·DOCX만(보고서 F21), 같은 턴에 바깥 글을 읽은 뒤의 remember_fact는 거부(S9 검토),
+    set_alarm·add_reminder의 routine은 루틴 정의로 판정한다(보고서 F20 — 통과하면 call.args의 routine이 저장된 이름으로 바뀐다)."""
+    if call.name == "view_file" and file_view.kind_of((call.args or {}).get("path")) is None:
+        return file_view.unsupported_type((call.args or {}).get("path"))
+    if call.name == "remember_fact" and ctx.tag is not None and ctx.tag.external_read:
+        return dict(_READ_THEN_REMEMBER)
+    return routine_schedule.check(call.name, call.args, ctx.jarvis)
 
 
 async def _run_server_tool(websocket: WebSocket, call, jarvis: dict, tool_timeout: float,
                            turn_cache: dict, cancel_ev=None, tag=None) -> dict:
-    """서버 실행 도구 1건. 클라이언트로 tool_request를 보내지 않는다(확인 팝업도 없다 —
-    둘 다 읽기 전용이라 위험 그룹이 없다). 결과 모양은 클라 tool_result와 같다.
+    """서버 실행 호출 1건(서버 실행 도구·문서 보기). 클라이언트로 tool_request를 보내지 않는다(확인 팝업도 없다 —
+    읽기 전용이거나 기억 장부만 바꿔 위험 그룹이 없다). 결과 모양은 클라 tool_result와 같다.
     cancel_ev가 세트되면(선점·취소) 폴링 주기 안에 cancelled로 돌아온다 — 워커 스레드는
     자체 HTTP 타임아웃으로 소멸하고 결과는 버린다(스펙 2026-09-02 S5). tag(_TurnTag)는 진행 신호에 req_id를 싣는다."""
     if not jarvis_tools.category_allowed(call.name, jarvis):
@@ -201,8 +264,7 @@ async def _run_server_tool(websocket: WebSocket, call, jarvis: dict, tool_timeou
 
     # 실행 중 표시는 클라 도구와 똑같이 흘려준다(사용자에겐 같은 '도구 실행 중').
     await websocket.send_json((tag or _TurnTag()).stamp({"op": "status", "stage": "tool_running"}))
-    task = asyncio.ensure_future(
-        asyncio.to_thread(_execute_server_tool, call.name, call.args, turn_cache))
+    task = asyncio.ensure_future(asyncio.to_thread(_server_job(websocket, call, turn_cache)))
     # 결과를 버리고 떠날 때 "exception was never retrieved" 경고가 남지 않게 미리 회수한다
     task.add_done_callback(lambda t: (not t.cancelled()) and t.exception())
     loop = asyncio.get_running_loop()
@@ -211,7 +273,10 @@ async def _run_server_tool(websocket: WebSocket, call, jarvis: dict, tool_timeou
         while True:
             done, _ = await asyncio.wait({task}, timeout=_SERVER_TOOL_POLL_SEC)
             if done:
-                ok, output = task.result()
+                result = task.result()
+                if isinstance(result, dict):
+                    return result
+                ok, output = result
                 return {"ok": True, "output": output} if ok else {"ok": False, "error": output}
             if cancel_ev is not None and cancel_ev.is_set():
                 return {"ok": False, "error": "cancelled"}
@@ -308,21 +373,46 @@ class _BatchState:
     tool_msgs: list = field(default_factory=list)
     say_pending: bool = True    # 실행 전 한마디는 이번 배치의 **첫 클라 요청**에만 붙인다
     captured: int = 0
+    viewed: int = 0             # view_file로 붙인 이미지 수(보고서 F21) — 배치 끝 안내 문구에 함께 싣는다
+
+
+def _attach_result_image(call, result: dict, state: _BatchState) -> bool:
+    """capture_screen·view_file(이미지)의 성공 결과는 텍스트가 아니라 이미지다 — 클라가 올린 image_id를 임시 폴더 파일로 바꿔
+    다음 LLM 호출에 붙이고 tool 메시지를 남긴다. 처리했으면 True(호출자는 일반 결과 메시지를 붙이지 않는다)."""
+    if call.name not in ("capture_screen", "view_file") or not result.get("ok"):
+        return False
+    path = _captured_image_path(result)
+    if call.name == "capture_screen":
+        ok_text, missing = "captured; image attached below", "captured image not found"
+    else:
+        ok_text, missing = "image attached below", "attached image not found"
+    if path:
+        state.extra_image_paths.append(path)
+        if call.name == "capture_screen":
+            state.captured += 1
+        else:
+            state.viewed += 1
+        state.tool_msgs.append(_tool_message(call.id, {"ok": True, "output": ok_text}))
+    else:
+        state.tool_msgs.append(_tool_message(call.id, {"ok": False, "error": missing}))
+    return True
 
 
 async def _dispatch_one_call(index: int, call, ctx: _BatchCtx, state: _BatchState) -> None:
-    """배치 안의 툴콜 1건 — 단락(취소·예산·검증 실패)/서버 실행/클라 왕복 세 갈래를 처리해
+    """배치 안의 툴콜 1건 — 단락(취소·예산·검증 실패·도구별 관문)/서버 실행/클라 왕복 세 갈래를 처리해
     `state.tool_msgs`·`state.executed`·`state.extra_image_paths`·`state.say_pending`·
-    `state.captured`를 그 자리에서 갱신한다. `_dispatch_tool_batch`의 for 루프 몸통을
-    그대로 옮긴 것 — 분기·주석·순서는 손대지 않았다."""
+    `state.captured`·`state.viewed`를 그 자리에서 갱신한다. `_dispatch_tool_batch`의 for 루프 몸통이다.
+    서버 실행은 서버 실행 도구와 문서 보기(view_file PDF·DOCX)이고, 도구별 관문(_precheck — view_file 형식,
+    알람·리마인더 routine 판정)에 걸리면 클라 왕복 없이 그 사유를 모델에게 되돌린다."""
     if ctx.cancel_ev is not None and ctx.cancel_ev.is_set():
         # 취소/선점 후 잔여 호출 — 클라 왕복 없이 단락 (tool_call_id 1:1 규칙은 유지)
         state.executed.append((call.name, call.args, False, "cancelled"))
         state.tool_msgs.append(_tool_message(call.id, {"ok": False, "error": "cancelled"}))
         return
 
-    if ctx.server_only and call.name not in jarvis_tools.SERVER_TOOLS:
-        err = _TOOL_NOT_AVAILABLE       # web_only 턴이 지어낸 클라 도구 — 왕복 자체를 막는다
+    if ctx.server_only and call.name not in jarvis_tools.WEB_TOOL_NAMES:
+        # web_only 턴에 프롬프트에 없던 도구(클라 도구·기억 도구) — 왕복·실행 자체를 막는다
+        err = _TOOL_NOT_AVAILABLE
     elif index >= ctx.budget:
         err = _BUDGET_ERROR
     else:
@@ -332,8 +422,13 @@ async def _dispatch_one_call(index: int, call, ctx: _BatchCtx, state: _BatchStat
         state.executed.append((call.name, call.args, False, err))
         state.tool_msgs.append(_tool_message(call.id, {"ok": False, "error": err}))
         return
+    refused = _precheck(call, ctx)
+    if refused:
+        state.executed.append((call.name, call.args, False, refused.get("error")))
+        state.tool_msgs.append(_tool_message(call.id, refused))
+        return
 
-    if call.name in jarvis_tools.SERVER_TOOLS:
+    if _runs_on_server(call):
         # 서버 실행 — tool_request가 없으니 한마디는 세그먼트로 직접 내보낸다(스트리밍만).
         # 실제로 방출한 경우에만 say를 소비한다 — 레거시(say_emit=None)는 현행 유지라
         # 모델이 준 한마디가 뒤따르는 클라 도구로 그대로 넘어간다(스펙 §3-1).
@@ -358,25 +453,20 @@ async def _dispatch_one_call(index: int, call, ctx: _BatchCtx, state: _BatchStat
         result = await _request_tool_result(ctx.websocket, ctx.conn_key, call, risk, req_say,
                                             ctx.tool_timeout, ctx.confirm_wait, tag=ctx.tag)
         state.say_pending = False   # 실행 전 한마디("메모장 켤게요")는 이번 배치의 첫 요청에만
+        if call.name == "view_file":
+            # 구 클라(K10 전)는 view_file을 몰라 not_implemented로 답한다 — 모델이 사용자에게 그대로 전할 사람 말로 바꾼다
+            result = file_view.attach_unsupported(result) or result
 
     ok = bool(result.get("ok"))
     error = result.get("error")
     arg_s = jarvis_tools.format_args(call.args)
     logger.info(f"[JARVIS] {call.name}({arg_s}) → ok={ok} err={error}")
     state.executed.append((call.name, call.args, ok, error))
+    if ok and call.name in _EXTERNAL_READ_TOOLS and ctx.tag is not None:
+        ctx.tag.external_read = True    # 이 턴의 남은 호출에서 remember_fact를 막는다(_precheck)
 
-    if call.name == "capture_screen" and ok:
-        # 결과는 텍스트가 아니라 이미지다 — 파일을 다음 턴 입력으로 붙인다.
-        path = _captured_image_path(result)
-        if path:
-            state.extra_image_paths.append(path)
-            state.captured += 1
-            state.tool_msgs.append(_tool_message(call.id, {"ok": True,
-                                                     "output": "captured; image attached below"}))
-        else:
-            state.tool_msgs.append(_tool_message(call.id, {"ok": False,
-                                                     "error": "captured image not found"}))
-        return
+    if not _runs_on_server(call) and _attach_result_image(call, result, state):
+        return      # 결과가 이미지 — 파일을 다음 호출 입력으로 붙였다
 
     state.tool_msgs.append(_tool_message(call.id, _tool_result_payload(result, call.name, call.args)))
 
@@ -389,12 +479,12 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
     """툴콜 배치 하나를 처리해 모델에게 되먹일 메시지를 순서대로 만든다.
 
     - tool 메시지는 assistant(tool_calls) 바로 뒤에 **연속으로** 와야 하므로(채팅 템플릿 제약)
-      capture_screen 안내용 user 메시지는 모아 두었다가 맨 뒤에 한 번만 붙인다.
+      capture_screen·view_file(이미지) 안내용 user 메시지는 모아 두었다가 맨 뒤에 한 번만 붙인다.
     - 남은 실행 예산(budget)을 넘는 호출은 클라 왕복 없이 call_budget_exceeded로 되돌린다 —
       tool_call_id마다 tool 메시지 1건이라는 규칙을 깨지 않기 위해서다.
     - executed/extra_image_paths는 호출자의 리스트에 그대로 덧붙인다(로그 요약·이미지 첨부용).
-    - SERVER_TOOLS(web_search·read_webpage)는 클라 왕복 없이 서버가 직접 실행한다 —
-      turn_cache로 같은 턴의 재검색 중복을 막는다.
+    - SERVER_TOOLS(web_search·read_webpage·remember_fact·forget_fact)와 문서 보기(view_file PDF·DOCX)는
+      클라 왕복 없이 서버가 직접 실행한다 — turn_cache로 같은 턴의 재검색 중복을 막는다.
     - say(실행 전 한마디)가 비어 있으면 첫 클라 요청에 한해 jarvis_tools.default_say로
       채운다 — 모델이 준 한마디가 있으면 그대로 쓴다.
     - say_emit(async callable, 스트리밍 전용): 서버 실행 도구 앞의 한마디를 문장 세그먼트로 내보낸다.
@@ -415,8 +505,13 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
     for index, call in enumerate(calls):
         await _dispatch_one_call(index, call, ctx, state)
 
+    notes = []
     if state.captured:
-        state.tool_msgs.append({"role": "user", "content": cs._capture_followup(state.captured)})
+        notes.append(cs._capture_followup(state.captured))
+    if state.viewed:
+        notes.append(cs._file_image_followup(state.viewed))
+    if notes:
+        state.tool_msgs.append({"role": "user", "content": " ".join(notes)})
     return state.tool_msgs
 
 

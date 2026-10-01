@@ -26,7 +26,7 @@ Once you switch to API mode, conversations are sent to the service you chose. Pr
 - The character settings (concept) and user info (name, gender, date of birth)
 - Recent conversation history, memory items and any notes you wrote yourself
 - Screen images, while RealTalk is on
-- Tool results such as window titles and file names, while Jarvis is on
+- Tool results such as window titles and file names, and pictures and document text opened with file viewing, while Jarvis is on
 
 How each service handles this data is governed by that service's terms. Switch back to local and nothing goes out again.
 
@@ -62,6 +62,8 @@ The client and server talk over the network even on the same machine. If the fir
 | `temp_images/` | Images attached to a conversation. Deleted when the conversation ends |
 
 Screens captured by RealTalk are **not stored** on the server. The model looks and they are discarded. What the character said about the screen stays in the conversation history.
+
+A memory you leave by telling Jarvis "remember that" is stored in `data/lucia.db` as the same kind of item as automatically extracted memory. You can edit or delete it in the Memory tab.
 
 No log files are written by default. The log window in the control panel exists only on screen and is gone once closed. Turn the diagnostic log file on and the System log is kept in `data/logs` above; the chat model log is left out, but pieces of conversation such as sentences sent to speech synthesis can still appear.
 
@@ -105,7 +107,7 @@ The user-folder name in paths becomes `<사용자>`, and text that looks like a 
 |---|---|
 | One line of conversation | Right-click in the client log window, or Delete selected row in the DB tab |
 | All conversations | Reset chat logs in the DB tab. Extracted memories are deleted with them |
-| Memories | The two reset buttons in the Memory tab |
+| Memories | The two reset buttons in the Memory tab. For one item, Delete in the list, or ask Jarvis to forget it |
 | API keys | Delete on the LLM tab's API screen |
 | Character profiles | Delete in the profile list on the Character tab |
 | Jarvis memos and to-dos | Ask Jarvis to delete them, or delete the files in the `Jarvis` folder yourself |

@@ -119,6 +119,30 @@ It adds up not just the chat model but the shares taken by speech synthesis, emo
 
 For ways to bring it down, see [Fitting into VRAM](../tuning/vram.md).
 
+## Jarvis tools
+
+In Jarvis mode the server sends the chat model a list of tools it may use. Most of them, such as launching apps or arranging windows, run on the client; web search, memory management and document reading are done by the server itself. Tool kinds you switch off in the client's Jarvis tab are left out of the list, which leaves that much more room for chat history.
+
+| Tool | What it does |
+|---|---|
+| Memory management | Adds to or deletes from the memory list when you say "remember that" or "forget that". The rules are in [Memory](memory.md) |
+| File viewing | Shows the character a picture (jpg, png, webp) or reads the text of a PDF or DOCX document |
+| Scheduled routine | Runs a saved routine together with an alarm or reminder when it goes off |
+
+**Documents are read by the server itself.** So they are read only when the client is on the same computer as the server; a client connecting from another device can only show pictures. Text is read 1,800 characters at a time; for a long document, ask the character to read on. Only the first 20,000 characters of a document are read, and only the first 300 pages of a PDF. PDFs need `pypdf` installed on the server; without it, the character says it cannot read PDFs. A PDF made of scanned images has no text and cannot be read.
+
+**Pictures are uploaded by the client to the server.** This is the same path as pictures attached to a chat, so the limit is 20MB. An older client without this feature answers that it does not support attaching files.
+
+**A routine containing a step that asks for confirmation is not scheduled.** A scheduled routine may run when nobody is there. The server and the client each look at the routine, and if either one finds a step that needs confirmation, scheduling is refused with the reason.
+
+- A step set to ask for confirmation, such as emptying the Recycle Bin
+- An alias registration step. It always asks, whatever the confirmation settings
+- A step that opens an app by an alias or Start menu name when the client does not send its own verdict. The server cannot tell what that name really opens. Apps and documents written as a full path are judged by the server itself
+
+Older clients that do not tell the server what a routine contains cannot schedule routines. A scheduled routine is run by the client when the alarm goes off.
+
+Viewing clipboard history, reading text on screen (OCR) and turning on Night light always failed on Windows, so those tools were removed from the list. For Night light, ask the character to open its settings page.
+
 ## Common problems
 
 | Symptom | Where to look |

@@ -230,13 +230,16 @@ def test_chat_web_tools_default_is_on_and_ignores_env(monkeypatch):
 # ── 카탈로그 계약 ────────────────────────────────────────────────
 
 def test_server_tools_set_and_catalog_entries():
-    assert jt.SERVER_TOOLS == {"web_search", "read_webpage"}
+    # S9: 기억 도구 2개(remember_fact·forget_fact)가 서버 실행 도구로 더해졌다 — 웹 도구 2개는 그대로 web 카테고리.
+    assert jt.SERVER_TOOLS == {"web_search", "read_webpage", "remember_fact", "forget_fact"}
     assert len(jt.CATALOG) == 96
-    assert len([s for s in jt.CATALOG if not s.server_side]) == 94, "클라이언트 구현 도구 수"
+    assert len([s for s in jt.CATALOG if not s.server_side]) == 92, "클라이언트 구현 도구 수"
     for name in jt.SERVER_TOOLS:
         spec = jt.get_tool(name)
-        assert spec.category == "web" and spec.server_side is True
+        assert spec.server_side is True
         assert spec.risk_group is None and spec.dynamic_risk is None
+    for name in jt.WEB_TOOL_NAMES:
+        assert jt.get_tool(name).category == "web"
 
 
 def test_server_tool_descriptions_match_training_data():

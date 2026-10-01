@@ -247,7 +247,10 @@ def test_full_catalog_token_budget_heuristic():
     (약 70개·≤12단어) 대비 커진 상태를 반영한 값이다(2026-08-22 측정 7274 → 2026-08-24
     search_in_files 추가로 7547 → 2026-08-25 web_search·read_webpage 추가로 7786 →
     2026-08-28 register_alias 추가로 7947 → 2026-09-11 repeat 인자·start_pomodoro·undo_last·list_undo 추가로
-    8366 → 2026-09-11 routine 추가로 8573 → 같은 날 get_browser_url·set_audio_output 추가로 8750 + 여유분).
+    8366 → 2026-09-11 routine 추가로 8573 → 같은 날 get_browser_url·set_audio_output 추가로 8750 + 여유분 →
+    2026-10-02 S9: 상한은 그대로 두고 미지원 도구 3개 제거·enum/범위와 겹친 설명·창 제목 설명 줄임으로 자리를 만들어
+    remember_fact·forget_fact·view_file·알람/리마인더 routine 인자를 얹어 8896 — 배터리 전후 도구 정답 동일 →
+    같은 날 검토 반영(remember_fact content "absolute dates", 새 도구 설명 줄임)으로 8899).
     슬롯 컨텍스트 12288(2026-08-27 상향, 이전 10240) 중 도구 선언이 차지하는 몫이라, 더 늘릴 때는
     실측(부록 A: gemma-4 실제 4,630 토큰으로 휴리스틱이 1.53배 과대추정 / 부록 C: Qwen3.8 실제
     6,533 토큰으로 1.16배)과 오호출률을 함께 확인할 것."""
@@ -402,3 +405,74 @@ def test_parse_tool_calls_keeps_extra_content():
         {"id": "c2", "type": "function", "function": {"name": "set_volume", "arguments": "{}"}}]}
     calls = jt.parse_tool_calls(msg)
     assert calls[0].extra == {"google": {"thought_signature": "SIG"}} and calls[1].extra is None
+
+
+# ── 자비스 새 도구(보고서 F19 기억 관리·F20 예약 루틴·F21 파일 보기) ────────────────────
+
+def test_memory_category_defaults_on_for_old_clients_and_follows_an_explicit_flag():
+    """구 클라(allow_memory 키 없음)는 켬, 명시적으로 false를 보낸 클라만 끔 — 서버 기본값이 구 클라 호환 규칙이다."""
+    assert "memory" in jt.CATEGORIES and jt.DEFAULT_ALLOW["memory"] is True
+    assert {"remember_fact", "forget_fact"} <= set(_names(jt.build_tools({})))
+    assert not ({"remember_fact", "forget_fact"} & set(_names(jt.build_tools({"allow_memory": False}))))
+    assert jt.category_allowed("remember_fact", {}) is True
+    assert jt.category_allowed("forget_fact", {"allow_memory": False}) is False
+
+
+def test_memory_tools_run_on_the_server_and_use_the_fact_categories():
+    from Core.memory.facts import FACT_CATEGORIES
+    for name in ("remember_fact", "forget_fact"):
+        spec = jt.get_tool(name)
+        assert spec.category == "memory" and spec.server_side is True
+        assert spec.risk_group is None and spec.dynamic_risk is None
+        assert name in jt.SERVER_TOOLS
+    remember = jt.get_tool("remember_fact")
+    assert remember.required == ("content",)
+    assert tuple(remember.parameters["category"]["enum"]) == FACT_CATEGORIES, "기억 분류와 글자 단위로 같아야 한다"
+    assert jt.get_tool("forget_fact").required == ("query",)
+
+
+def test_memory_tool_phrases_do_not_promise_the_result():
+    """기억 저장·삭제는 거부될 수 있다(꺼짐·상한·읽은 뒤·후보 여럿) — 미리 하는 한마디가 결과를 단정하지 않는다(S9 검토)."""
+    for line in jt.TOOL_SAY["remember_fact"] + jt.TOOL_SAY["forget_fact"]:
+        for banned in ("기억해 둘", "기억할게", "지울게", "잊을게", "적어 둘"):
+            assert banned not in line, line
+
+
+def test_remember_fact_asks_for_absolute_dates():
+    """상대 날짜("내일")로 저장하면 다음 날 뜻이 바뀐다 — 추출기 규칙 3처럼 절대 날짜로 적게 한다."""
+    assert "absolute" in jt.get_tool("remember_fact").parameters["content"]["description"]
+
+
+def test_view_file_is_a_safe_file_tool_dispatched_to_the_client_by_name():
+    """이미지는 클라가 첨부(tool_request), PDF·DOCX는 서버가 가로채 읽는다 — 카탈로그상으로는 클라 디스패치 도구."""
+    spec = jt.get_tool("view_file")
+    assert spec.category == "file" and spec.server_side is False and "view_file" not in jt.SERVER_TOOLS
+    assert spec.required == ("path",)
+    assert jt.risk_for("view_file", {"path": "a.pdf"}, {}) == "safe"
+    assert jt.validate_args("view_file", {"path": "a.pdf", "start": 1800}) is None
+    assert "minimum" in jt.validate_args("view_file", {"path": "a.pdf", "start": -1})
+
+
+def test_alarm_and_reminder_take_an_optional_routine_name():
+    for name in ("set_alarm", "add_reminder"):
+        spec = jt.get_tool(name)
+        assert spec.parameters["routine"]["type"] == "string"
+        assert "routine" not in spec.required
+        assert "routine" in spec.description, "모델이 인자의 뜻을 설명에서 읽는다"
+
+
+def test_unused_stub_tools_are_not_in_the_catalog():
+    """클라가 늘 미지원으로 답하던 도구 3개는 프롬프트에서 뺐다 — 새 도구 몫의 토큰(배터리 전후 동일 확인, S9)."""
+    for name in ("clipboard_history", "ocr_active_window", "set_night_light"):
+        assert jt.get_tool(name) is None
+
+
+def test_enum_and_range_schemas_carry_no_duplicate_description():
+    """enum·minimum/maximum이 이미 말하는 값을 description에 한 번 더 적지 않는다(토큰 예산, S9)."""
+    for spec in jt.CATALOG:
+        for key, schema in spec.parameters.items():
+            desc = schema.get("description", "")
+            if "enum" in schema:
+                assert desc != "|".join(schema["enum"]), (spec.name, key)
+            if "minimum" in schema and "maximum" in schema:
+                assert desc != f"{schema['minimum']}-{schema['maximum']}", (spec.name, key)

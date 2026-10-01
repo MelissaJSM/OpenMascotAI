@@ -117,6 +117,12 @@ def _capture_followup(count: int) -> str:
             "이 이미지를 보고 이어서 답하세요.")
 
 
+def _file_image_followup(count: int) -> str:
+    """view_file로 연 이미지 파일을 다음 호출에 붙일 때 모델에게 주는 안내 문구(보고서 F21)."""
+    return (f"(자동 첨부) 방금 view_file로 연 이미지 파일 {count}장입니다. "
+            "이 이미지를 보고 이어서 답하세요.")
+
+
 def _clamp_int(value, low: int, high: int, default: int) -> int:
     """클라이언트가 보낸 정수 설정(자비스 max_calls 등)을 int로 읽고 [low, high]로 클램프한다. 변환 실패면 default."""
     try:

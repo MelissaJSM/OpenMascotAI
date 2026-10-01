@@ -70,6 +70,9 @@ ddgs==9.16.0
 primp==2.0.0
 # 관리 UI 네이티브 창 (openmascotai.py) — 실패 시 기본 브라우저로 폴백
 pywebview==6.2.1
+# 자비스 파일 보기(view_file)의 PDF 텍스트 추출(Core/jarvis/file_view.py, 2026-10-02) — 순수 파이썬, 처음 PDF를 읽을 때만
+# 지연 import. 없으면 PDF만 "문서 보기 사용 불가"로 답하고 서버·DOCX(표준 zipfile)는 그대로 동작한다.
+pypdf==6.19.0
 
 # 테스트
 pytest==9.1.1

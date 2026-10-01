@@ -9,7 +9,8 @@
 #   replay_on  = 현행 코드(자비스 턴이 로그 toolTurn을 복원한 히스토리를 본다)
 #   replay_off = fetch_chat_context의 replay_tools만 False로 강제(수정 전 평문 뷰 — 회귀 대조군)
 # 결과: devtools/eval/results/<날짜>_history-replay_<lora|nolora>.json + .md
-# 실 DB는 임시 폴더로 복사한 뒤 로그를 비우고 쓴다(격리). 클라 실행 도구는 FakeWS가 즉시 {"ok": true, "output": "done"}.
+# 실 DB는 임시 폴더로 복사한 뒤 로그를 비우고 쓴다(격리, devtools/eval/isolation — 로그 초기화 직전 자동 백업까지 끝나면 폴더째
+# 지운다). 클라 실행 도구는 FakeWS가 즉시 {"ok": true, "output": "done"}.
 # EN: History-aware Jarvis probe — seeds real turns (with DB logging) and measures tool-call rate as history grows,
 #     comparing the replayed-tool-turn view (current code) against the plain view (pre-fix control).
 # ──────────────────────────────────────────────────────────────────────────────
@@ -18,13 +19,12 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
-import shutil
-import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
+
+from devtools.eval import isolation
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
@@ -87,13 +87,8 @@ class _FakeWS:
 
 
 def _isolate_db() -> str:
-    import Core.runtime.server_config as server_config
-    tmp = tempfile.mkdtemp(prefix="history-probe-")
-    dst = os.path.join(tmp, os.path.basename(server_config.DB_PATH))
-    shutil.copy2(server_config.DB_PATH, dst)
-    server_config.DB_PATH = dst
-    server_config.reload()
-    return dst
+    """실 DB를 임시 사본으로 바꿔 끼운다 — 사본 폴더는 프로세스가 끝날 때 지워진다(isolation.isolated_db)."""
+    return isolation.isolated_db("history-probe-")
 
 
 def main() -> int:

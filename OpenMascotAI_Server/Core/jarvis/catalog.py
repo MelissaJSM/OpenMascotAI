@@ -26,9 +26,10 @@ from Core.jarvis.risk import (
 )
 
 # 설정 탭의 '도구 허용' 토글 단위. 꺼진 카테고리의 도구는 프롬프트에서 빠진다.
+# memory(기억 관리, 보고서 F19)는 서버 실행 도구만 있다 — 클라 허용 목록에 allow_memory 키가 없으면(구 클라) 기본값(켬)을 쓴다.
 CATEGORIES = [
     "app", "window", "system", "display", "file", "web", "shell", "media",
-    "input", "timer", "clipboard", "notes", "screen", "self", "network",
+    "input", "timer", "clipboard", "notes", "screen", "self", "network", "memory",
 ]
 # 기본 허용값 — shell만 OFF.
 DEFAULT_ALLOW = {c: (c != "shell") for c in CATEGORIES}
@@ -92,10 +93,17 @@ def _arr_s(desc: str = "") -> dict:
 
 
 # 여러 도구가 공유하는 인자 스키마 조각 — 같은 dict 객체를 나눠 쓰므로 schema._to_openai가 깊은 복사로 끊는다.
-LEVEL = _i("0-100", 0, 100)
-REPEAT = _s("none|daily|weekdays|weekly", enum=["none", "daily", "weekdays", "weekly"])
+# enum·minimum/maximum이 이미 말하는 값은 description에 다시 적지 않는다(도구 토큰 상한, S9 — 예전 "0-100"·"none|daily|…").
+LEVEL = _i("", 0, 100)
+REPEAT = _s(enum=["none", "daily", "weekdays", "weekly"])
 PATH = _s("file or folder path; ~, %ENV%, desktop-relative allowed")
-TITLE = _s("window title substring (case-insensitive)")
+TITLE = _s("window title substring")
+# set_alarm·add_reminder의 선택 인자 — 그 시각에 돌릴 저장 루틴 이름(보고서 F20). 서버가 루틴 정의(jarvis.routine_defs)로
+# 확인이 필요한 단계가 없는지 먼저 본다(jarvis/routine_schedule).
+ROUTINE = _s()
+# remember_fact의 분류 — Core.memory.facts.FACT_CATEGORIES와 글자 단위로 같다(테스트가 지킨다). 여기서 그 모듈을 부르면
+# memory.facts → Core.jarvis → catalog 순환이 생겨 값을 옮겨 적는다.
+FACT_CATEGORY_ENUM = ["profile", "preference", "relationship", "plan", "event", "other"]
 
 CATALOG: List[ToolSpec] = [
     # ── 4.1 app ───────────────────────────────────────────────────────────────
@@ -155,7 +163,7 @@ CATALOG: List[ToolSpec] = [
     # ── 4.4 display ───────────────────────────────────────────────────────────
     ToolSpec("set_brightness", "display", "Set screen brightness (laptops/supported monitors)", {"level": LEVEL}, ("level",)),
     ToolSpec("turn_off_display", "display", "Turn the display off (any input wakes it)"),
-    ToolSpec("set_night_light", "display", "Turn Night light on/off", {"on": _b()}, ("on",)),
+    # set_night_light는 뺐다(S9) — 공개 API가 없어 클라가 늘 설정 페이지만 열고 미지원으로 답했다(open_settings_page night_light로 대신).
     ToolSpec("list_monitors", "display", "List monitors with resolution and primary flag"),
     # ── 4.5 file ──────────────────────────────────────────────────────────────
     ToolSpec("open_path", "file", "Open a file/folder with its default app or Explorer", {"path": PATH}, ("path",),
@@ -190,6 +198,11 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("zip", "file", "Zip files/folders into an archive", {"paths": _arr_s(), "dst": PATH}, ("paths", "dst")),
     ToolSpec("unzip", "file", "Extract a zip archive", {"src": PATH, "dst": PATH}, ("src",)),
     ToolSpec("recent_files", "file", "Recently used files", {"max": _i("default 20", 1, 50)}),
+    # 파일 보기(보고서 F21) — 이미지는 클라가 기존 업로드 경로로 올려 image_id를 돌려주고(tool_request), PDF·DOCX는 서버가
+    # 가로채 텍스트를 뽑는다(jarvis/file_view). start는 문서의 이어 읽기 위치(글자) — 잘림 표시가 다음 값을 알려 준다.
+    # path는 PATH 설명을 싣지 않는다(토큰 상한) — 경로 규칙(~·%ENV%·바탕화면 기준)은 다른 파일 도구와 같고 모델은 그쪽에서 읽는다.
+    ToolSpec("view_file", "file", "View an image or read a PDF/DOCX text",
+             {"path": _s(), "start": _i("", 0)}, ("path",)),
     # ── 4.6 web ───────────────────────────────────────────────────────────────
     ToolSpec("open_url", "web", "Open a URL in the default browser", {"url": _s()}, ("url",)),
     ToolSpec("web_search_open", "web", "Open a search results page in the browser",
@@ -235,10 +248,12 @@ CATALOG: List[ToolSpec] = [
     # ── 4.10 timer ────────────────────────────────────────────────────────────
     ToolSpec("set_timer", "timer", "Start a countdown; the character announces when it ends",
              {"seconds": _i("", 1, 86400), "label": _s()}, ("seconds",)),
-    ToolSpec("set_alarm", "timer", "Set an alarm at HH:MM today/tomorrow; repeat for recurring",
-             {"time": _s("HH:MM"), "label": _s(), "repeat": REPEAT}, ("time",)),
-    ToolSpec("add_reminder", "timer", "Remind at a date-time (persists across restarts); repeat for recurring",
-             {"datetime": _s("YYYY-MM-DD HH:MM"), "text": _s(), "repeat": REPEAT}, ("datetime", "text")),
+    ToolSpec("set_alarm", "timer", "Set an alarm at HH:MM today/tomorrow; repeat for recurring; routine runs a saved one then",
+             {"time": _s("HH:MM"), "label": _s(), "repeat": REPEAT, "routine": ROUTINE}, ("time",)),
+    ToolSpec("add_reminder", "timer",
+             "Remind at a date-time (persists across restarts); repeat for recurring; routine runs a saved one then",
+             {"datetime": _s("YYYY-MM-DD HH:MM"), "text": _s(), "repeat": REPEAT, "routine": ROUTINE},
+             ("datetime", "text")),
     ToolSpec("start_pomodoro", "timer",
              "Start a pomodoro (focus/break cycles, each switch announced); cancel via cancel_timer('포모도로')",
              {"work_min": _i("default 25", 1, 180), "break_min": _i("default 5", 1, 60), "cycles": _i("default 4", 1, 12)}),
@@ -249,7 +264,7 @@ CATALOG: List[ToolSpec] = [
     # ── 4.11 clipboard ────────────────────────────────────────────────────────
     ToolSpec("get_clipboard_text", "clipboard", "Read clipboard text"),
     ToolSpec("set_clipboard_text", "clipboard", "Put text on the clipboard", {"text": _s()}, ("text",)),
-    ToolSpec("clipboard_history", "clipboard", "Recent clipboard history (Win+V)", {"max": _i("", 1, 25)}),
+    # clipboard_history는 뺐다(S9) — Win+V 기록은 데스크톱 앱에서 못 읽어 클라가 늘 미지원으로 답했다.
     # ── 4.12 notes ────────────────────────────────────────────────────────────
     ToolSpec("take_note", "notes", "Save a note", {"text": _s(), "title": _s()}, ("text",)),
     ToolSpec("read_notes", "notes", "Search/read saved notes", {"query": _s(), "max": _i("", 1, 20)}),
@@ -263,7 +278,7 @@ CATALOG: List[ToolSpec] = [
              "Take a screenshot so you can SEE the screen: what is on screen, read/describe UI or text (image is attached next)",
              {"monitor": _i("", 1, 8), "window": TITLE}),
     ToolSpec("save_screenshot", "screen", "Save a screenshot to a file", {"path": PATH}),
-    ToolSpec("ocr_active_window", "screen", "Extract text from the active window (OCR, max 2000 chars)"),
+    # ocr_active_window는 뺐다(S9) — OCR 엔진을 싣지 않아 클라가 늘 미지원으로 답했다(capture_screen으로 모델이 직접 읽는다).
     # ── 4.14 self (the mascot itself) ─────────────────────────────────────────
     ToolSpec("mascot", "self", "Control the mascot app itself (quit/restart close or relaunch the app)",
              {"action": _s(enum=["open_settings", "open_tab", "toggle_observe", "toggle_think",
@@ -289,13 +304,22 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("toggle_bluetooth", "network", "Open Bluetooth settings to turn it on/off (no direct toggle)", {"on": _b()}, ("on",)),
     ToolSpec("ping", "network", "Ping a host 4 times", {"host": _s()}, ("host",)),
     ToolSpec("speed_test_open", "network", "Open fast.com speed test"),
+    # ── 4.16 memory (보고서 F19 — 서버 실행, 기억 서비스 Core/memory/fact_tools) ─────────────
+    # 모델이 쓴 사실은 extracted 출처로 저장한다(추출기가 고칠 수 있게). forget_fact는 후보가 여럿이면 지우지 않고 되돌려
+    # 모델이 되묻게 하고, 사용자가 직접 적은 기억은 지우지 않는다(관리 패널 안내). 데이터셋에 없는 도구라 글자 계약이 없다.
+    # content의 "absolute dates" — 추출기 규칙 3처럼 "내일"을 절대 날짜로 적게 한다(토큰 상한 때문에 설명은 짧게).
+    ToolSpec("remember_fact", "memory", "Save a user fact when asked to remember it",
+             {"content": _s("absolute dates"), "category": _s(enum=FACT_CATEGORY_ENUM)}, ("content",), server_side=True),
+    ToolSpec("forget_fact", "memory", "Forget a saved fact; returns candidates if several match",
+             {"query": _s()}, ("query",), server_side=True),
 ]
 
 # 이름 → ToolSpec 색인. get_tool과 schema.build_web_tools가 쓴다(카탈로그 안에 같은 이름은 없다고 전제).
 _BY_NAME: Dict[str, ToolSpec] = {s.name: s for s in CATALOG}
 
-# 서버가 직접 실행하는 도구 — 나머지(94개)는 클라이언트가 구현·실행한다.
-# 카탈로그는 96개지만 클라이언트 디스패처가 아는 이름은 94개다(이 둘은 클라로 내려가지 않는다).
+# 서버가 직접 실행하는 도구 — 웹 2개(web_search·read_webpage)와 기억 2개(remember_fact·forget_fact). 나머지(92개)는
+# 클라이언트가 구현·실행한다. 카탈로그는 96개, 클라이언트 디스패처가 아는 이름은 92개다(view_file은 K10 클라부터 —
+# 구 클라는 not_implemented로 답하고 서버가 "첨부를 지원하지 않는 클라" 안내로 바꾼다).
 SERVER_TOOLS = {s.name for s in CATALOG if s.server_side}
 
 # 일반 채팅(자비스 OFF) 턴에 싣는 도구 — 서버 실행 도구 2개, 이 순서 고정(스펙 2026-09-02 §2-1).

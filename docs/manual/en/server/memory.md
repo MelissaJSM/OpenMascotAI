@@ -39,6 +39,31 @@ At the end of each conversation, the character picks out items on its own and sa
 
 One item is up to 120 characters. Nothing is extracted from stretches where only RealTalk screen comments or notifications occurred.
 
+## Remembering and forgetting by voice
+
+In Jarvis mode you can tell the character to keep or drop a memory.
+
+```
+My birthday is March 2, remember that
+Forget that birthday from earlier
+```
+
+**A memory left by voice is stored as the same kind of item as automatically extracted memory.** If a later conversation changes it, the character updates it on its own, and **Reset extracted memories** deletes it too. No source conversation is recorded for it, so the list shows it as `In prompt` from the start, and deleting a single chat line does not delete it.
+
+When forgetting, the character is careful not to delete the wrong item.
+
+| Situation | What the character does |
+|---|---|
+| Exactly one item matches | Deletes it and says so |
+| Several items match, or the match is unclear | Deletes nothing and asks which one |
+| An item you added or edited by hand | Deletes nothing and points you to this tab |
+
+With long-term memory off, "remember that" saves nothing and the character says so. "Forget" deletes only when exactly one item clearly matches, without saying what it was; otherwise it points you to this tab. This is because memory contents are not used in conversation while it is off. When all 80 slots are full, new items are not saved.
+
+**Things the character has just read are not remembered right away.** If a web search, a page, a document, a picture or file contents were read within the same answer, "remember that" is not followed and the character asks you to say it again. This keeps hidden instructions in what it read from quietly changing your memories. Say it yourself in your next message and it is remembered.
+
+If you do not want memories changed by voice, switch off **Memory** under tool permissions in the client's Jarvis tab. Older clients without that item are treated as having it on.
+
 ## Reading the Status column
 
 The **Status** column in the list tells you how that memory is being used right now.
@@ -99,3 +124,4 @@ The first time you start the client on a given day, the character greets you wit
 | A wrong fact got in | **Edit** or **Delete**. Once fixed, it is not changed again |
 | The character does not know the notes | Did you press Save notes? If long-term memory is off, the notes are not passed either |
 | All 80 slots are full | **Delete** items you do not need to free space. New facts only come in after that |
+| I said "forget" but it is still there | It is a manual item, or several items matched. **Delete** it from the list |

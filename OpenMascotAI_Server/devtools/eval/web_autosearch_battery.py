@@ -12,27 +12,23 @@
 #     ↑ 2026-09-11 보강 도구(반복 알림·포모도로·undo·루틴·브라우저 URL·출력 장치) — 발화마다 기대 도구·인자를 판정
 # 결과: devtools/eval/results/<날짜>_<mode>_<character>.json + 같은 이름 .md (스펙 부록에 붙일 표)
 #
-# 실 DB는 임시 폴더로 복사해 쓴다(격리). 대화 히스토리·로그 기록은 끊어 발화 간 독립성을 확보한다.
-# 클라 실행 도구(자비스 모드)는 FakeWS가 즉시 {"ok": true, "output": "done"}으로 응답한다.
+# 실 DB는 임시 폴더로 복사해 쓴다(격리, devtools/eval/isolation — 끝나면 폴더째 지운다). 대화 히스토리·로그 기록은 끊어
+# 발화 간 독립성을 확보한다. 클라 실행 도구(자비스 모드)는 FakeWS가 즉시 {"ok": true, "output": "done"}으로 응답한다.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
 import argparse
 import asyncio
 import json
-import os
-import shutil
 import statistics
-import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 import Core.jarvis as jt
-import Core.runtime.server_config as server_config
 
-from devtools.eval import prompts_web
+from devtools.eval import isolation, prompts_web
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 _SERVER_PHRASES = {p for variants in jt.TOOL_SAY.values() for p in variants}
@@ -148,12 +144,8 @@ class _FakeWS:
 
 
 def _isolate_db() -> str:
-    tmp = tempfile.mkdtemp(prefix="battery-")
-    dst = os.path.join(tmp, os.path.basename(server_config.DB_PATH))
-    shutil.copy2(server_config.DB_PATH, dst)
-    server_config.DB_PATH = dst
-    server_config.reload()
-    return dst
+    """실 DB를 임시 사본으로 바꿔 끼운다 — 사본 폴더는 프로세스가 끝날 때 지워진다(isolation.isolated_db)."""
+    return isolation.isolated_db("battery-")
 
 
 async def _run_one(text: str, *, jarvis: dict | None, executed: list) -> dict:

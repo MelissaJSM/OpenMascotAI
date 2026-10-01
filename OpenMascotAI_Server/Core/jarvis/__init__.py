@@ -4,6 +4,8 @@
 # 호출부는 `import Core.jarvis as jt` 또는 `from Core.jarvis import build_tools` 형태로 쓴다.
 # 의존 방향: risk(아무것도 import 안 함) ← catalog(risk의 동적 위험 함수를 import) ←
 # schema(catalog을 import) / say(catalog의 get_tool을 import). parse는 독립적이다.
+# 도구별 서버 몫은 turn.py가 직접 부르는 하위 모듈로 둔다(이 파사드에서 다시 내보내지 않는다): file_view(view_file 문서
+# 추출·첨부 안내, 보고서 F21)·routine_schedule(알람·리마인더 routine 판정, F20). 기억 도구 본체는 Core/memory/fact_tools.
 # 진입점: handlers/chat.py·jarvis/turn.py(도구 루프)·llm/prompts.py(도구 정의)·memory/facts.py(TOOL_SUMMARY_PREFIX).
 # EN: Package facade for Jarvis-mode tooling — re-exports the tool catalog, risk grading, schema/validation,
 #     tool-call parsing, pre-execution "say" phrases and the round-trip waiter. Consumers import this
