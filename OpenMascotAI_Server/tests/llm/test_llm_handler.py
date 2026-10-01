@@ -487,7 +487,8 @@ def test_images_inlined_as_base64_data_uri(monkeypatch, tmp_path):
     monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
 
     img = tmp_path / "shot.jpg"
-    img.write_bytes(b"fake-jpeg-bytes")
+    jpeg = b"\xff\xd8\xff" + b"fake-jpeg-bytes"      # MIME은 바이트 머리로 판별한다(payload.image_mime) — JPEG 머리를 붙인다
+    img.write_bytes(jpeg)
 
     captured = {}
 
@@ -509,7 +510,7 @@ def test_images_inlined_as_base64_data_uri(monkeypatch, tmp_path):
     assert last_user["role"] == "user"
     parts = last_user["content"]
     assert isinstance(parts, list)
-    expected_b64 = base64.b64encode(b"fake-jpeg-bytes").decode("utf-8")
+    expected_b64 = base64.b64encode(jpeg).decode("utf-8")
     assert parts[0]["type"] == "image_url"
     assert parts[0]["image_url"]["url"] == f"data:image/jpeg;base64,{expected_b64}"
     assert parts[-1]["type"] == "text"

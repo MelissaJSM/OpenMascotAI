@@ -65,17 +65,20 @@ def local_pdf(tmp_path):
 
 @pytest.mark.parametrize("path,kind", [
     ("a.pdf", "document"), ("C:\\x\\B.DOCX", "document"), ('"a b.pdf"', "document"),
-    ("a.jpg", "image"), ("a.JPEG", "image"), ("a.png", "image"), ("a.webp", "image"),
+    ("a.jpg", "image"), ("a.JPEG", "image"), ("a.png", "image"), ("a.webp", None),
     ("a.txt", None), ("a.hwp", None), ("a.doc", None), ("a.gif", None), ("", None), (None, None),
 ])
 def test_kind_of_follows_extension(path, kind):
     assert file_view.kind_of(path) == kind
 
 
-def test_image_extensions_are_the_upload_endpoint_allowlist():
-    """이미지는 기존 업로드 경로(/upload/image)로 올라간다 — 그 엔드포인트가 받는 확장자와 같아야 한다."""
+def test_image_extensions_are_png_and_jpg_within_the_upload_allowlist():
+    """이미지는 기존 업로드 경로(/upload/image)로 올라간다. 모델에 붙일 수 있는 형식은 JPEG·PNG뿐이라(payload.image_mime)
+    view_file은 WebP를 받지 않는다(조정자 결정 G22) — 업로드 엔드포인트는 지금처럼 WebP도 받는다."""
     from Core.server import upload_limits
-    assert file_view.IMAGE_EXTENSIONS == upload_limits.IMAGE_EXTENSIONS
+    assert file_view.IMAGE_EXTENSIONS == (".jpg", ".jpeg", ".png")
+    assert set(file_view.IMAGE_EXTENSIONS) <= set(upload_limits.IMAGE_EXTENSIONS)
+    assert ".webp" in upload_limits.IMAGE_EXTENSIONS
 
 
 # ── 경로 정규화(클라 JarvisPaths.Normalize와 같은 규칙) ─────────────────
@@ -365,6 +368,7 @@ def test_pypdf_is_pinned_in_requirements_and_imported_lazily():
 def test_unsupported_type_message_points_to_the_supported_kinds():
     out = file_view.unsupported_type("메모.txt")
     assert out["ok"] is False and out["error"] == "unsupported_type"
+    assert "png·jpg" in out["output"] and "webp" not in out["output"]
     assert "PDF" in out["output"] and "read_text_file" in out["output"]
 
 

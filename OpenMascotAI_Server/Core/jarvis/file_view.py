@@ -1,8 +1,9 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/jarvis/file_view.py
 # 자비스 파일 보기(view_file, 보고서 F21)의 서버 몫 — 종류 판정·문서(PDF·DOCX) 텍스트 추출·구 클라 안내.
-# 이미지(jpg·jpeg·png·webp)는 클라가 기존 업로드 경로(/upload/image, 업로드 상한 그대로)로 올리고 image_id를 tool_result로
-# 돌려준다(Core/jarvis/turn이 capture_screen처럼 다음 호출에 붙인다). 문서는 서버가 tool_request 없이 직접 읽는다 — 그래서
+# 이미지(jpg·jpeg·png)는 클라가 기존 업로드 경로(/upload/image, 업로드 상한 그대로)로 올리고 image_id를 tool_result로
+# 돌려준다(Core/jarvis/turn이 capture_screen처럼 다음 호출에 붙인다). WebP는 받지 않는다(조정자 결정 G22 — 모델에는 JPEG·PNG만
+# 붙인다, Core/llm/payload.image_mime). 업로드 엔드포인트 자체는 지금처럼 WebP도 받는다. 문서는 서버가 tool_request 없이 직접 읽는다 — 그래서
 # 클라와 같은 PC(루프백 접속)일 때만 읽고, 경로 규칙은 클라 JarvisPaths.Normalize와 같다(따옴표·%ENV%·~·폴더 별칭·바탕화면 기준).
 # 읽기는 기존 파일 도구처럼 폴더를 가리지 않는다(시스템 폴더 보호는 쓰기 쪽 규칙). 네트워크(UNC)·장치 경로는 파일 시스템을
 # 건드리기 전에 글자로 거른다(S8 tts_preview.check_ref_path 선례) — 실제 경로를 풀면 그 순간 네트워크 접속이 일어난다.
@@ -21,8 +22,8 @@ import re
 import zipfile
 import xml.etree.ElementTree as ElementTree
 
-from Core.server.upload_limits import IMAGE_EXTENSIONS
-
+# view_file이 클라에 첨부를 요청하는 이미지 — 업로드 허용 목록(upload_limits.IMAGE_EXTENSIONS)에서 WebP를 뺀 것(G22).
+IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png")
 DOCUMENT_EXTENSIONS = (".pdf", ".docx")
 # 문서 한 개에서 뽑는 글자 상한 — 이 뒤는 읽지 않는다(시간·메모리 상한). 모델은 창 단위로 이어 읽는다.
 DOC_EXTRACT_MAX_CHARS = 20000
@@ -90,7 +91,7 @@ def kind_of(path) -> str | None:
 
 def unsupported_type(path) -> dict:
     """지원하지 않는 형식 — 클라 왕복 없이 되돌리는 결과."""
-    return _fail("unsupported_type", "이미지(jpg·jpeg·png·webp)와 PDF·DOCX 문서만 볼 수 있어요. "  # loc-ignore
+    return _fail("unsupported_type", "이미지(png·jpg)와 PDF·DOCX 문서만 볼 수 있어요. "  # loc-ignore
                                      "텍스트 파일은 read_text_file로 읽으세요.")  # loc-ignore
 
 

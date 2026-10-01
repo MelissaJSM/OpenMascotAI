@@ -189,16 +189,46 @@ class _ThinkFilter:
         return None
 
 
-def _jpeg_image_part(data: bytes) -> dict:
-    """JPEG 바이트를 OpenAI content part(base64 data URI)로 변환한다 — 실제 첨부·워밍업 공용."""
+# 모델에 붙일 수 있는 이미지 형식 — 바이트 머리(매직 넘버) → MIME. 이름·확장자가 아니라 실제 내용으로 고른다(.jpg 이름의 PNG도
+# PNG로 보낸다 — Anthropic은 media_type과 실제 형식이 다르면 요청을 거부한다). GIF·WebP 등 그 밖은 붙이지 않는다(보고서 S9 후속).
+_IMAGE_MAGIC = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG", "image/png"))
+# 붙이지 못한 이미지가 있을 때 마지막 user 메시지 끝에 싣는 안내 — 모델이 사용자에게 다시 보내 달라고 전한다(LLM 전용).
+UNSUPPORTED_IMAGE_NOTE = ("(첨부 안내: 그림 {count}장은 PNG·JPG가 아니라서 볼 수 없었어요. "  # loc-ignore
+                          "사용자에게 PNG나 JPG로 다시 보내 달라고 알려 주세요.)")  # loc-ignore
+
+
+class UnsupportedImage(ValueError):
+    """모델에 붙일 수 없는 이미지 형식(JPEG·PNG가 아님)."""
+
+
+def image_mime(data: bytes):
+    """이미지 바이트의 실제 형식 → "image/jpeg"·"image/png", 그 밖(GIF·WebP·알 수 없음·빈 값)은 None."""
+    for magic, mime in _IMAGE_MAGIC:
+        if data.startswith(magic):
+            return mime
+    return None
+
+
+def _image_part(data: bytes, mime: str) -> dict:
+    """이미지 바이트를 OpenAI content part(base64 data URI)로 변환한다."""
     b64 = base64.b64encode(data).decode("utf-8")
-    return {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
+    return {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}
+
+
+def _jpeg_image_part(data: bytes) -> dict:
+    """JPEG 바이트를 OpenAI content part로 — 워밍업 이미지처럼 형식을 아는 바이트 전용."""
+    return _image_part(data, "image/jpeg")
 
 
 def _encode_image_part(path: str) -> dict:
-    """이미지 파일을 OpenAI content part(base64 data URI)로 변환한다."""
+    """이미지 파일을 OpenAI content part(base64 data URI)로 변환한다 — MIME은 바이트 머리로 판별(image_mime).
+    JPEG·PNG가 아니면 UnsupportedImage."""
     with open(path, "rb") as f:
-        return _jpeg_image_part(f.read())
+        data = f.read()
+    mime = image_mime(data)
+    if mime is None:
+        raise UnsupportedImage(path)
+    return _image_part(data, mime)
 
 
 def _message_text(m: dict) -> str:
@@ -228,6 +258,8 @@ def _attach_images(messages: list, image_paths: List[str]) -> list:
 
     구 FastAPI 서버가 하던 multipart→content parts 변환을 클라이언트로 이관한 것.
     유효한 이미지가 하나도 없으면 메시지를 그대로 돌려준다(텍스트 전용 요청).
+    JPEG·PNG가 아닌 이미지(WebP·GIF 등 — 채팅 업로드는 받는다)는 붙이지 않고, 그 수를 UNSUPPORTED_IMAGE_NOTE로
+    메시지 끝에 알려 모델이 사용자에게 다시 보내 달라고 하게 한다.
 
     호출자의 리스트는 절대 건드리지 않는다(항상 사본 반환) — 자비스 루프는 같은
     messages 리스트를 턴마다 재사용하므로, 여기서 제자리 치환하면 한 번 붙인 이미지가
@@ -235,6 +267,7 @@ def _attach_images(messages: list, image_paths: List[str]) -> list:
     """
     messages = list(messages)
     parts = []
+    refused = 0
     for path in image_paths:
         if not os.path.exists(path):
             print(f"⚠️ 이미지 파일 없음: {path}")
@@ -242,14 +275,23 @@ def _attach_images(messages: list, image_paths: List[str]) -> list:
         try:
             parts.append(_encode_image_part(path))
             print(f"📷 [이미지 첨부] {path}")
+        except UnsupportedImage:
+            refused += 1
+            print(f"⚠️ 이미지 형식이 JPEG·PNG가 아니라 붙이지 않음: {path}")
         except Exception as e:
             print(f"⚠️ 이미지 파일 열기 실패 ({path}): {e}")
-    if not parts:
+    if not parts and not refused:
         return messages
+    note = UNSUPPORTED_IMAGE_NOTE.format(count=refused) if refused else ""
     for i in range(len(messages) - 1, -1, -1):
         if messages[i]["role"] == "user":
             messages[i] = dict(messages[i])
-            messages[i]["content"] = parts + [{"type": "text", "text": messages[i]["content"]}]
+            text = messages[i]["content"]
+            if parts:
+                tail = [{"type": "text", "text": note}] if note else []
+                messages[i]["content"] = parts + [{"type": "text", "text": text}] + tail
+            else:
+                messages[i]["content"] = f"{text}\n\n{note}" if text else note
             break
     return messages
 
