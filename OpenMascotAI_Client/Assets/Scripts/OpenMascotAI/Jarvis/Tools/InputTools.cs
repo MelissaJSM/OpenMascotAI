@@ -69,7 +69,9 @@ namespace OpenMascotAI.Jarvis.Tools
                 if (!io.TypeText(text))
                     return ToolOutcome.Failure("input_blocked", "입력이 들어가지 않았어요 — 대상 창이 관리자 권한으로 실행 중이면 입력을 받지 않아요");
                 return ToolOutcome.Success("typed " + text.Length + " chars");
-            }, ct), risk: _ => JarvisRiskGroups.Input);
+            }, ct), risk: _ => JarvisRiskGroups.Input,
+            // C17 — 60자 넘는 입력 내용은 확인 패널 첫 줄에 다 안 보이므로 상세 영역(스크롤 박스)에 전문을 싣는다.
+            confirmDetail: a => { var t = a.GetString("text"); return !string.IsNullOrEmpty(t) && t.Length > 60 ? t : null; });
 
             yield return new LambdaTool("send_hotkey", JarvisCategories.Input, (a, h, ct) => Task.Run(() =>
             {

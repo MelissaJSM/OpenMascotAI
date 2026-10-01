@@ -65,7 +65,8 @@ namespace OpenMascotAI.Jarvis.Tools
                 var p = paths.Normalize(a.GetString("path"));
                 if (p == null || !File.Exists(p)) return Task.FromResult(ToolOutcome.Failure("not_found", p));
                 return Task.FromResult(ShellLaunch.OpenDocument(p, h?.Settings, "playing " + p, "play_failed"));
-            }, risk: a => AppAliases.IsExecutableFile(a.GetString("path")) ? JarvisRiskGroups.Powershell : null);
+                // 실행·스크립트가 아니라 '문서·미디어·폴더 허용 목록 밖'이면 확인(open_path와 같은 규칙, 부록 S4 ③). 정규화 경로로 판정한다.
+            }, risk: a => { string np; try { np = paths.Normalize(a.GetString("path")) ?? a.GetString("path"); } catch (Exception) { np = a.GetString("path"); } return AppAliases.OpenNeedsConfirm(np) ? JarvisRiskGroups.Powershell : null; });
 
             yield return new LambdaTool("open_camera", JarvisCategories.Media,
                 (a, h, ct) => Task.FromResult(ShellLaunch.OpenUrl("microsoft.windows.camera:", "camera opened")));

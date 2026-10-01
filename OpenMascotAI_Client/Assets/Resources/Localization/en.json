@@ -66,6 +66,16 @@
       "ctx": ""
     },
     {
+      "ko": "'{0}' 창에 단축키 '{1}'를 보낼까요?",
+      "en": "Send the shortcut '{1}' to the '{0}' window?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 창에 텍스트를 입력할까요? \"{1}\"",
+      "en": "Type into the \"{0}\" window? \"{1}\"",
+      "ctx": ""
+    },
+    {
       "ko": "'{0}' 캐릭터를 삭제할까요? 폴더가 통째로 지워집니다.",
       "en": "Delete the '{0}' character? Its entire folder will be removed.",
       "ctx": ""
@@ -76,13 +86,48 @@
       "ctx": ""
     },
     {
+      "ko": "'{0}' 폴더에 이미 파일이 있어요. 덮어쓰며 압축을 풀까요?",
+      "en": "The '{0}' folder already has files. Extract and overwrite them?",
+      "ctx": ""
+    },
+    {
       "ko": "'{0}' 프로세스를 강제 종료할까요?",
       "en": "Force-quit the process '{0}'?",
       "ctx": ""
     },
     {
+      "ko": "'{0}'에 쓸까요?",
+      "en": "Write to '{0}'?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}'에 압축을 풀까요?",
+      "en": "Extract to '{0}'?",
+      "ctx": ""
+    },
+    {
       "ko": "'{0}'에 이미 파일이 있어요. 덮어쓸까요?",
       "en": "A file already exists at '{0}'. Overwrite it?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}'은(는) 시작프로그램·앱 데이터 같은 보호 위치예요. 여기로 복사할까요?",
+      "en": "'{0}' is a protected location such as Startup or app data. Copy here?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}'은(는) 시작프로그램·앱 데이터 같은 보호 위치예요. 여기로 옮길까요?",
+      "en": "'{0}' is a protected location such as Startup or app data. Move here?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}'은(는) 시작프로그램·앱 데이터 같은 보호 위치예요. 여기에 쓸까요?",
+      "en": "'{0}' is a protected location such as Startup or app data. Write here?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}'은(는) 시작프로그램·앱 데이터 같은 보호 위치예요. 여기에 압축을 풀까요?",
+      "en": "'{0}' is a protected location such as Startup or app data. Extract here?",
       "ctx": ""
     },
     {
@@ -98,6 +143,16 @@
     {
       "ko": "'{0}'을(를) 휴지통으로 보낼까요?",
       "en": "Move '{0}' to the Recycle Bin?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}'의 이름을 '{1}'(으)로 바꿀까요?",
+      "en": "Rename '{0}' to '{1}'?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}'의 이름을 실행·스크립트 파일 '{1}'(으)로 바꿀까요? 이런 파일은 열면 실행될 수 있어요.",
+      "en": "Rename '{0}' to the executable/script file '{1}'? Files like this can run when opened.",
       "ctx": ""
     },
     {
@@ -241,8 +296,8 @@
       "ctx": ""
     },
     {
-      "ko": "PowerShell·명령 실행",
-      "en": "Running PowerShell/commands",
+      "ko": "PowerShell·명령 실행·실행 파일 쓰기(파일 보호 포함)",
+      "en": "PowerShell, commands, and writing executable files (incl. protected locations)",
       "ctx": ""
     },
     {
@@ -821,6 +876,11 @@
       "ctx": ""
     },
     {
+      "ko": "끄면 PowerShell·명령뿐 아니라 인자를 붙인 앱 실행, 문서·미디어가 아닌 파일 열기, 실행·스크립트 파일 만들기·이름 바꾸기, 시작프로그램·앱 데이터 폴더에 쓰기도 묻지 않고 실행합니다.",
+      "en": "Turning this off also skips asking for launching apps with arguments, opening files that are not documents or media, creating or renaming executable/script files, and writing to the Startup or app data folders - not just PowerShell and commands.",
+      "ctx": ""
+    },
+    {
       "ko": "끄면 캐릭터가 그 종류의 일을 시도하지 않아요.",
       "en": "When off, the character won't attempt that kind of task.",
       "ctx": ""
@@ -1131,6 +1191,11 @@
       "ctx": ""
     },
     {
+      "ko": "로그아웃할까요?",
+      "en": "Sign out?",
+      "ctx": ""
+    },
+    {
       "ko": "로드 중 캐릭터가 폐기되었습니다.",
       "en": "The character was discarded while loading.",
       "ctx": ""
@@ -1181,8 +1246,8 @@
       "ctx": ""
     },
     {
-      "ko": "마스코트 자신 — 표정·크기·위치 바꾸기",
-      "en": "Mascot itself - change expression, size, position",
+      "ko": "마스코트 자신 — 창 보이기·숨기기, 모드 전환, 위치 옮기기, 캐릭터 바꾸기, 종료·재시작",
+      "en": "The mascot itself - show/hide the window, switch modes, move it, change character, quit/restart",
       "ctx": ""
     },
     {
@@ -1516,6 +1581,11 @@
       "ctx": ""
     },
     {
+      "ko": "방금 읽은 내용이 밖으로 나갈 수 있어요. ",
+      "en": "What was just read could leave this PC. ",
+      "ctx": ""
+    },
+    {
       "ko": "배선 실패: {0}",
       "en": "Setup failed: {0}",
       "ctx": ""
@@ -1568,6 +1638,11 @@
     {
       "ko": "보통",
       "en": "Normal",
+      "ctx": ""
+    },
+    {
+      "ko": "보호 위치(시작프로그램·앱 데이터)에 있는 '{0}'의 이름을 '{1}'(으)로 바꿀까요?",
+      "en": "Rename '{0}', which is in a protected location (Startup or app data), to '{1}'?",
       "ctx": ""
     },
     {
@@ -1788,6 +1863,11 @@
     {
       "ko": "새 비밀번호 확인",
       "en": "Confirm new password",
+      "ctx": ""
+    },
+    {
+      "ko": "새 파일 '{0}'을(를) 만들까요?",
+      "en": "Create the new file '{0}'?",
       "ctx": ""
     },
     {
@@ -2111,6 +2191,16 @@
       "ctx": ""
     },
     {
+      "ko": "실행·스크립트 파일 '{0}'을(를) 만들거나 고칠까요? 이런 파일은 열면 실행될 수 있어요.",
+      "en": "Create or edit the executable/script file '{0}'? Files like this can run when opened.",
+      "ctx": ""
+    },
+    {
+      "ko": "실행·스크립트 파일 '{0}'을(를) 만들까요? 이런 파일은 열면 실행될 수 있어요.",
+      "en": "Create the executable/script file '{0}'? Files like this can run when opened.",
+      "ctx": ""
+    },
+    {
       "ko": "아니오",
       "en": "No",
       "ctx": ""
@@ -2331,6 +2421,11 @@
       "ctx": ""
     },
     {
+      "ko": "원격",
+      "en": "remote",
+      "ctx": ""
+    },
+    {
       "ko": "원본",
       "en": "Original",
       "ctx": ""
@@ -2421,6 +2516,11 @@
       "ctx": ""
     },
     {
+      "ko": "이 동작만 기억합니다",
+      "en": "Remembers only this action",
+      "ctx": ""
+    },
+    {
       "ko": "이 모델에서 표준 ID/cdi3 이름 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다.",
       "en": "Couldn't find usable parameters in this model by standard ID or cdi3 name.",
       "ctx": ""
@@ -2433,6 +2533,11 @@
     {
       "ko": "이 업데이트 파일은 무결성을 확인할 수 없습니다. 그래도 설치할까요?",
       "en": "This update file can't be verified. Install it anyway?",
+      "ctx": ""
+    },
+    {
+      "ko": "이 작업은 버튼이나 입력으로 답해 주세요",
+      "en": "Please answer this with a button or by typing",
       "ctx": ""
     },
     {
@@ -2558,6 +2663,16 @@
     {
       "ko": "자비스 모드 켜기 (대화 + Windows 작업 제어)",
       "en": "Turn on Jarvis Mode (chat + Windows task control)",
+      "ctx": ""
+    },
+    {
+      "ko": "자비스 서버가 다른 기기({0})에 있어요. 그 서버의 요청으로 이 PC에서 도구를 실행해도 될까요? 허용하면 앱을 끌 때까지 이 서버에는 다시 묻지 않아요.",
+      "en": "The Jarvis server is on another device ({0}). Allow that server to run tools on this PC? If you allow it, you won't be asked again for this server until the app closes.",
+      "ctx": ""
+    },
+    {
+      "ko": "자비스 서버가 다른 기기({0})에 있어요. 켜면 그 기기가 이 PC의 앱·파일·전원을 조종할 수 있어요. 켤까요?",
+      "en": "The Jarvis server is on another device ({0}). Turning it on lets that device control this PC's apps, files, and power. Turn it on?",
       "ctx": ""
     },
     {
@@ -2696,8 +2811,8 @@
       "ctx": ""
     },
     {
-      "ko": "전원 동작 '{0}'을(를) 실행할까요?",
-      "en": "Run the power action '{0}'?",
+      "ko": "전원 동작을 실행할까요?",
+      "en": "Run this power action?",
       "ctx": ""
     },
     {
@@ -2808,6 +2923,11 @@
     {
       "ko": "좌우 회전 (3D)",
       "en": "Horizontal rotation (3D)",
+      "ctx": ""
+    },
+    {
+      "ko": "주의 — 자비스 서버가 다른 기기({0})에 있어요. 켜면 그 기기가 이 PC의 앱·파일·전원을 조종할 수 있어요.",
+      "en": "Note - the Jarvis server is on another device ({0}). Turning it on lets that device control this PC's apps, files, and power.",
       "ctx": ""
     },
     {
@@ -3123,6 +3243,31 @@
     {
       "ko": "캡처 디스플레이",
       "en": "Capture display",
+      "ctx": ""
+    },
+    {
+      "ko": "컴퓨터를 끌까요?",
+      "en": "Shut down the computer?",
+      "ctx": ""
+    },
+    {
+      "ko": "컴퓨터를 다시 시작할까요?",
+      "en": "Restart the computer?",
+      "ctx": ""
+    },
+    {
+      "ko": "컴퓨터를 잠글까요?",
+      "en": "Lock the computer?",
+      "ctx": ""
+    },
+    {
+      "ko": "컴퓨터를 절전 모드로 바꿀까요?",
+      "en": "Put the computer to sleep?",
+      "ctx": ""
+    },
+    {
+      "ko": "컴퓨터를 최대 절전 모드로 바꿀까요?",
+      "en": "Hibernate the computer?",
       "ctx": ""
     },
     {
@@ -3488,6 +3633,11 @@
     {
       "ko": "확인중..",
       "en": "Checking...",
+      "ctx": ""
+    },
+    {
+      "ko": "확인할 수 없어 켜지 않았습니다",
+      "en": "Could not ask for confirmation, so it was not turned on",
       "ctx": ""
     },
     {

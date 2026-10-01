@@ -322,6 +322,9 @@ namespace OpenMascotAI.Server
 
         [Tooltip("서버 버전(X.Y.Z) — 구버전 서버는 키가 없어 null (JsonUtility). 클라이언트 버전 호환 안내 근거")]
         public string version;
+
+        [Tooltip("서버 TTS(목소리) 켜짐 여부 — 구버전 서버는 키가 없어 false로 보이므로, 키 존재는 원문 문자열로 따로 판정한다(mascot_status)")]
+        public bool tts_enabled;
     }
 
     #endregion

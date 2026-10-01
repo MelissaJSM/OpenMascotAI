@@ -36,7 +36,7 @@ namespace OpenMascotAI.Jarvis.Tools
             {
                 var p = Need(P, a, "path"); if (!File.Exists(p) && !Directory.Exists(p)) return ToolOutcome.Failure("not_found", p);
                 return ShellLaunch.OpenDocument(p, h?.Settings, "opened " + p);
-            }), risk: a => AppAliases.IsExecutableFile(a.GetString("path")) ? JarvisRiskGroups.Powershell : null);
+            }), risk: a => OpenRisk(P, a.GetString("path")));
             yield return new LambdaTool("open_with", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 // app은 launch_app의 name_or_path와 똑같이 해석·검증한다(별칭 → 실제 경로 → 시작 메뉴) —
@@ -104,6 +104,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 byte[] prev = existed && !append && prevLen <= 1_000_000 ? File.ReadAllBytes(p) : null;
                 var text = a.GetString("text", "");
                 Directory.CreateDirectory(Path.GetDirectoryName(p) ?? P.Desktop);
+                // (위험 판정은 risk 델리게이트가, 실행 전 확인은 디스패처가 이미 끝냈다 — 여기서는 쓰기만 한다.)
                 if (append) File.AppendAllText(p, text); else File.WriteAllText(p, text);
                 var ok = ToolOutcome.Success("written " + p);
                 if (!existed) return ok.WithUndo($"파일 작성: {p}", () => Recycle(p, "파일"));
@@ -128,7 +129,7 @@ namespace OpenMascotAI.Jarvis.Tools
                     return ToolOutcome.Success($"이전 내용으로 되돌렸어요: {p}");
                 }));
                 return ok;   // 1MB 초과 덮어쓰기는 되돌리지 않는다(메모리에 안 담는다)
-            }), risk: a => !a.GetBool("append") && Exists(P, a.GetString("path")) ? JarvisRiskGroups.FileOverwrite : null);
+            }), risk: a => WriteRisk(P, a.GetString("path"), a.GetBool("append")));
             yield return new LambdaTool("create_folder", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var p = Need(P, a, "path");
@@ -155,7 +156,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 if (File.Exists(p)) File.Move(p, dst); else if (Directory.Exists(p)) Directory.Move(p, dst); else return ToolOutcome.Failure("not_found", p);
                 return ToolOutcome.Success($"renamed to {dst}")
                     .WithUndo($"이름 변경: {Path.GetFileName(p)} → {name.Trim()}", () => UndoDo(() => MoveBack(P, dst, p)));
-            }));
+            }), risk: a => RenameRisk(P, a.GetString("path"), a.GetString("new_name")));
             yield return new LambdaTool("copy", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var s = Need(P, a, "src"); var d = Need(P, a, "dst");
@@ -165,7 +166,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 else if (Directory.Exists(s)) CopyDir(s, d); else return ToolOutcome.Failure("not_found", s);
                 var ok = ToolOutcome.Success($"copied to {d}");
                 return existed ? ok : ok.WithUndo($"복사: {d}", () => Recycle(d, "복사본"));
-            }), risk: a => Exists(P, a.GetString("dst")) ? JarvisRiskGroups.FileOverwrite : null);
+            }), risk: a => DestWriteRisk(P, a.GetString("dst")));
             yield return new LambdaTool("move", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var s = Need(P, a, "src"); var d = Need(P, a, "dst");
@@ -175,7 +176,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 else if (Directory.Exists(s)) Directory.Move(s, d); else return ToolOutcome.Failure("not_found", s);
                 return ToolOutcome.Success($"moved to {d}")
                     .WithUndo($"이동: {s} → {d}" + (overwrote ? " (덮어쓴 파일은 복구 불가)" : ""), () => UndoDo(() => MoveBack(P, d, s)));
-            }), risk: a => Exists(P, a.GetString("dst")) ? JarvisRiskGroups.FileOverwrite : null);
+            }), risk: a => DestWriteRisk(P, a.GetString("dst")));
             yield return new LambdaTool("move_to_recycle_bin", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var p = Need(P, a, "path"); var g = Guard(P, p); if (g != null) return g;
@@ -210,7 +211,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 ZipFile.ExtractToDirectory(src, dst, true);
                 var ok = ToolOutcome.Success("extracted to " + dst);
                 return existed ? ok : ok.WithUndo($"압축 풀기: {dst}", () => Recycle(dst, "풀린 폴더"));
-            }), risk: a => UnzipTargetNotEmpty(P, a) ? JarvisRiskGroups.FileOverwrite : null);
+            }), risk: a => UnzipRisk(P, a));
             yield return new LambdaTool("recent_files", JarvisCategories.File, (a, h, ct) => Do(() =>
             {
                 var recent = Environment.GetFolderPath(Environment.SpecialFolder.Recent);
@@ -306,9 +307,75 @@ namespace OpenMascotAI.Jarvis.Tools
             if (AppAliases.IsShellHost(app) || AppAliases.IsShellHost(raw) || AppAliases.IsScriptFile(app)
                 || AppAliases.IsShortcut(app) || AppAliases.IsShortcut(raw))
                 return JarvisRiskGroups.Powershell;
-            // 어떤 앱으로 열든 대상이 실행 파일이면 코드가 돈다(open_path·play_file과 같은 규칙).
-            // 탐색기도 여기에 걸린다 — open_with의 인자가 곧 path라 "탐색기로 evil.exe 열기"는 실행과 같다.
-            if (AppAliases.IsExecutableFile(a.GetString("path"))) return JarvisRiskGroups.Powershell;
+            // 어떤 앱으로 열든 대상이 문서·미디어 허용 목록 밖이면 확인(open_path와 같은 규칙, 부록 S4 ③) —
+            // "탐색기로 evil.exe 열기"처럼 open_with의 인자가 곧 실행이 되는 경우를 거부 목록 대신 허용 목록으로 막는다.
+            return OpenRisk(P, a.GetString("path"));
+        }
+
+        /// <summary>
+        /// 열기 계열(open_path·open_with·play_file) 위험 판정 — 정규화한 경로가 문서·미디어·폴더가 아니면 확인(부록 S4 ③).
+        /// 정규화 전 원문이 아니라 실행과 같은 정규화 경로를 본다(검증 새-1). 정규화 실패는 원문 확장자로 판정한다.
+        /// </summary>
+        static string OpenRisk(JarvisPaths P, string rawPath)
+        {
+            string p;
+            try { p = P.Normalize(rawPath) ?? rawPath; } catch (Exception) { p = rawPath; }
+            return AppAliases.OpenNeedsConfirm(p) ? JarvisRiskGroups.Powershell : null;
+        }
+
+        /// <summary>
+        /// write_text_file 위험 판정(부록 S4 ②) — 실행·스크립트 파일을 만들거나 덧붙이면(append 무관) 확인,
+        /// 민감 위치(시작프로그램·앱 데이터·설정 파일)에 쓰면 확인, 그 밖에는 기존 규칙(새 파일 아님 + 이미 있음 = 덮어쓰기).
+        /// </summary>
+        static string WriteRisk(JarvisPaths P, string rawPath, bool append)
+        {
+            var sc = SensitiveOrCode(P, rawPath);
+            if (sc != null) return sc;
+            return !append && Exists(P, rawPath) ? JarvisRiskGroups.FileOverwrite : null;
+        }
+
+        /// <summary>rename 위험 판정 — 새 이름이 실행·스크립트 확장자이거나 대상이 민감 위치면 확인(부록 S4 ②). 그 밖은 확인 없음(기존).</summary>
+        static string RenameRisk(JarvisPaths P, string rawPath, string newName)
+        {
+            // 새 이름을 현재 폴더에 붙여 대상 경로를 만든 뒤 판정한다(실행이 만들 실제 경로와 같게).
+            string dst = null;
+            try { var src = P.Normalize(rawPath); if (src != null && !string.IsNullOrWhiteSpace(newName)) dst = Path.Combine(Path.GetDirectoryName(src) ?? P.Desktop, newName.Trim()); }
+            catch (Exception) { dst = newName; }
+            return SensitiveOrCode(P, dst ?? newName);
+        }
+
+        /// <summary>copy·move의 dst 위험 판정 — 실행·스크립트 파일을 만들거나 민감 위치로 옮기면 확인, 그 밖은 기존 덮어쓰기 규칙(부록 S4 ②).</summary>
+        static string DestWriteRisk(JarvisPaths P, string rawDst)
+        {
+            var sc = SensitiveOrCode(P, rawDst);
+            if (sc != null) return sc;
+            return Exists(P, rawDst) ? JarvisRiskGroups.FileOverwrite : null;
+        }
+
+        /// <summary>unzip 위험 판정 — 푸는 폴더가 민감 위치면 확인(압축 안에 실행 파일이 섞여 있을 수 있다), 아니면 기존 덮어쓰기 규칙(부록 S4 ②).</summary>
+        static string UnzipRisk(JarvisPaths P, ToolArgs a)
+        {
+            try
+            {
+                var src = P.Normalize(a.GetString("src"));
+                if (src != null)
+                {
+                    var dst = UnzipTarget(P, a, src);
+                    if (dst != null && P.IsSensitiveWriteTarget(dst)) return JarvisRiskGroups.Powershell;
+                }
+            }
+            catch (Exception) { return JarvisRiskGroups.Powershell; }   // 판정 실패는 한 번 더 묻는 쪽
+            return UnzipTargetNotEmpty(P, a) ? JarvisRiskGroups.FileOverwrite : null;
+        }
+
+        /// <summary>대상이 실행·스크립트 확장자이거나 민감 위치면 powershell 그룹(항상 확인), 아니면 null. 정규화 실패는 원문으로 본다(부록 S4).</summary>
+        static string SensitiveOrCode(JarvisPaths P, string rawPath)
+        {
+            if (string.IsNullOrWhiteSpace(rawPath)) return null;
+            string p;
+            try { p = P.Normalize(rawPath) ?? rawPath; } catch (Exception) { p = rawPath; }
+            if (AppAliases.IsCodeOrExecFile(p)) return JarvisRiskGroups.Powershell;
+            try { if (P.IsSensitiveWriteTarget(p)) return JarvisRiskGroups.Powershell; } catch (Exception) { return JarvisRiskGroups.Powershell; }
             return null;
         }
 

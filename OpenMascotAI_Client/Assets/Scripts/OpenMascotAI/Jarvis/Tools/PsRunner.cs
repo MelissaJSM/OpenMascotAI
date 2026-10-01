@@ -10,6 +10,7 @@
 //     timeout/cancel via taskkill because Unity's .NET profile lacks Process.Kill(entireProcessTree).
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
 using System.Threading;
@@ -28,16 +29,16 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>프로세스가 끝난 뒤 출력 스트림이 닫히길 기다리는 최대 시간.</summary>
         const int DrainMs = 2000;
 
-        /// <summary>PowerShell 단일따옴표 문자열 안에 넣을 값 이스케이프(' → '') — 스크립트를 조립하는 도구가 경로·이름에 쓴다.</summary>
-        public static string Q(string s) => (s ?? "").Replace("'", "''");   // PowerShell 단일따옴표 이스케이프
-
-        /// <summary>PowerShell 스크립트 실행(동기). 출력은 UTF-8, 진행 표시줄 억제, -EncodedCommand로 전달. timeoutSec 초과·ct 취소면 프로세스 트리를 죽이고 TimedOut/Canceled로 돌려준다.</summary>
-        public static PsResult Run(string script, int timeoutSec, CancellationToken ct = default)
+        /// <summary>
+        /// PowerShell 스크립트 실행(동기). 출력은 UTF-8, 진행 표시줄 억제, -EncodedCommand로 전달. timeoutSec 초과·ct 취소면 프로세스 트리를 죽이고 TimedOut/Canceled로 돌려준다.
+        /// env를 주면 자식 프로세스 환경 변수로 넣는다 — 모델이 준 값(탭 제목 등)을 스크립트 문자열에 끼우지 않고 `$env:NAME`으로 읽게 해 스크립트 조립 틈을 없앤다(부록 S5).
+        /// </summary>
+        public static PsResult Run(string script, int timeoutSec, CancellationToken ct = default, IReadOnlyDictionary<string, string> env = null)
         {
             // UTF-8 출력 강제 + 스크립트는 Base64(-EncodedCommand)로 넘겨 따옴표 문제를 없앤다
             string pre = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; ";
             string enc = Convert.ToBase64String(Encoding.Unicode.GetBytes(pre + script));
-            return Exec("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {enc}", timeoutSec, ct);
+            return Exec("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {enc}", timeoutSec, ct, env);
         }
 
         /// <summary>cmd.exe 한 줄 실행(동기). 코드 페이지를 65001(UTF-8)로 바꾼 뒤 명령을 붙이고, /d로 AutoRun 레지스트리 스크립트를 건너뛴다.</summary>
@@ -48,7 +49,7 @@ namespace OpenMascotAI.Jarvis.Tools
         /// 공통 실행 본체 — 숨김 창으로 띄우고 stdout/stderr를 비동기로 읽으며 종료를 기다린다.
         /// 시작 실패는 예외를 삼켜 ExitCode -2로, 시간 초과·취소는 KillTree 뒤 -1로 돌려준다(예외를 밖으로 내지 않는다).
         /// </summary>
-        static PsResult Exec(string file, string args, int timeoutSec, CancellationToken ct)
+        static PsResult Exec(string file, string args, int timeoutSec, CancellationToken ct, IReadOnlyDictionary<string, string> env = null)
         {
             var r = new PsResult();
             try
@@ -58,6 +59,8 @@ namespace OpenMascotAI.Jarvis.Tools
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
                     StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
                 };
+                // 자식 환경 변수 주입(부록 S5) — 모델이 준 값을 스크립트에 끼우지 않고 $env:로 읽게 한다. UseShellExecute=false라야 유효하다.
+                if (env != null) foreach (var kv in env) psi.EnvironmentVariables[kv.Key] = kv.Value ?? "";
                 using var p = Process.Start(psi);
                 var so = p.StandardOutput.ReadToEndAsync(); var se = p.StandardError.ReadToEndAsync();
                 int timeoutMs = Math.Max(1, timeoutSec) * 1000;

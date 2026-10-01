@@ -125,14 +125,20 @@ namespace OpenMascotAI.Live2D
 
         /// <summary>위치 기본값(화면 중앙) 복원 + 저장 — Task 14 우클릭 메뉴에서 호출 예정.
         /// 화면 중앙은 "루트"가 아니라 캐릭터 배치 기준점(RootPositionFor)이 오도록 보정한다.</summary>
-        public void ResetPlacement()
+        public void ResetPlacement() => PlaceAtScreenAnchor(0.5f, 0.5f);
+
+        /// <summary>
+        /// 자비스 move_to — 캐릭터를 현재 표시 모니터(앱 창이 덮은 화면) 기준 앵커(ax·ay, 0~1; x 왼→오, y 아래→위)로 옮기고 저장한다.
+        /// "가운데로 불러오기"(ResetPlacement)와 같은 경로를 쓴다 — 화면 좌표를 월드로 바꿔 배치 기준점(RootPositionFor)이 그 점에 오게 한다.
+        /// </summary>
+        public void PlaceAtScreenAnchor(float ax, float ay)
         {
             if (Model == null || Cam == null) return;
-            var center = Cam.ScreenToWorldPoint(
-                new Vector3(Screen.width / 2f, Screen.height / 2f,
+            var target = Cam.ScreenToWorldPoint(
+                new Vector3(Screen.width * Mathf.Clamp01(ax), Screen.height * Mathf.Clamp01(ay),
                     Cam.WorldToScreenPoint(Model.position).z));
             var current = GUI.GameManager.Instance != null && GUI.GameManager.Instance.CharacterHost != null ? GUI.GameManager.Instance.CharacterHost.Current : null;
-            Model.position = current != null ? current.RootPositionFor(center) : center;
+            Model.position = current != null ? current.RootPositionFor(target) : target;
             if (current != null && current.Kind == Characters.CharacterKind.Vrm)
             {
                 // 3D: 순간이동 뒤 스프링본 초기화 + 위성 UI 고정 바운즈 재캡처(긴 머리 튕김 캡처 방지, 2026-08-18)

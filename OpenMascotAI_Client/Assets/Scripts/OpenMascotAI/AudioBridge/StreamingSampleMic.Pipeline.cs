@@ -138,7 +138,8 @@ namespace OpenMascotAI.AudioBridge
 
                 // 응답 대기/재생 동안 완전 무시 — 전송 직전에 억제
                 SuppressListening();
-                _inputHandler?.ProcessInput(textToSend);
+                // fromVoice=true — 자비스 고위험 확인은 화자 등록이 없으면 음성 답을 받지 않는다(부록 S6).
+                _inputHandler?.ProcessInput(textToSend, true);
             }
             catch (Exception e)
             {

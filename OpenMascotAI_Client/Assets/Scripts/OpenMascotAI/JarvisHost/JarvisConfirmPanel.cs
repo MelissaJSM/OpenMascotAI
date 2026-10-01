@@ -33,8 +33,14 @@ namespace OpenMascotAI.JarvisHost
         Transform _popup; TMP_Text _head, _main; Button _yes, _no, _close;
         /// <summary>"네, 다시 묻지 않기" — ConfirmRequest.CanRemember일 때만 보인다(3차 스펙 §2.2).</summary>
         Button _remember;
-        /// <summary>원본 ok 버튼의 x·폭 — LayoutButtons가 이를 중심으로 2/3버튼을 가운데 정렬한다.</summary>
-        float _okBaseX, _okWidth;
+        /// <summary>"다시 묻지 않기" 버튼 아래 범위 안내("이 동작만 기억합니다") — 기억 버튼이 보일 때만 켠다(C8).</summary>
+        TMP_Text _rememberNote;
+        /// <summary>기억 버튼을 보일 때 버튼줄을 이만큼 올려 아래에 안내 한 줄이 들어갈 자리를 만든다.</summary>
+        const float RememberLift = 16f;
+        /// <summary>확인이 떠 있는 동안 입력창(TextInput)을 딤 위로 올려 둔 원래 형제 순서 — 닫을 때 되돌린다(C8: 패널 중에도 입력창 클릭 가능).</summary>
+        RectTransform _raisedInput; int _raisedInputIndex = -1;
+        /// <summary>원본 ok 버튼의 x·y·폭 — LayoutButtons가 이를 중심으로 2/3버튼을 가운데 정렬한다(기억 버튼일 때 y는 RememberLift만큼 올린다).</summary>
+        float _okBaseX, _okBaseY, _okWidth;
         /// <summary>본문 스크롤 박스(BuildScroll 실패 시 null).</summary>
         ScrollRect _scroll;
         /// <summary>현재 확인의 콜백·카운트다운 코루틴·열림 상태·요청(Answer가 전부 비운다).</summary>
@@ -42,6 +48,9 @@ namespace OpenMascotAI.JarvisHost
 
         /// <summary>확인 패널이 떠 있는가(JarvisHost.HasPendingConfirm·알림/종료 펌프가 본다).</summary>
         public bool IsOpen => _open;
+
+        /// <summary>지금 떠 있는 확인의 위험 그룹(없으면 null) — 고위험 그룹의 음성 답 제한(부록 S6)을 JarvisHost가 판정하는 데 쓴다.</summary>
+        public string PendingGroup => _req?.Group;
 
         /// <summary>Dimmers 아래 CharacterAlert를 복제해 준비한다. 실패(원본 없음)하면 false — 호출자는 확인을 '거부'로 처리.</summary>
         public bool Build(Transform dimmers)
@@ -71,11 +80,33 @@ namespace OpenMascotAI.JarvisHost
             _no = noGo.GetComponent<Button>();
             var noLabel = noGo.GetComponentInChildren<TMP_Text>(true); if (noLabel != null) noLabel.text = Loc.T("아니오");
             var okRt = (RectTransform)ok;
-            _okBaseX = okRt.anchoredPosition.x; _okWidth = okRt.sizeDelta.x;
+            _okBaseX = okRt.anchoredPosition.x; _okBaseY = okRt.anchoredPosition.y; _okWidth = okRt.sizeDelta.x;
             var remGo = Object.Instantiate(ok.gameObject, ok.parent); remGo.name = "remember";
             _remember = remGo.GetComponent<Button>();
             var remLabel = remGo.GetComponentInChildren<TMP_Text>(true); if (remLabel != null) remLabel.text = Loc.T("네, 다시 묻지 않기");
             ((RectTransform)remGo.transform).sizeDelta = new Vector2(_okWidth * 1.4f, okRt.sizeDelta.y);
+
+            // "이 동작만 기억합니다" — 기억 버튼 아래 작은 안내(C8). 버튼 라벨을 복제해 폰트를 그대로 쓰고 버튼성은 떼어 낸다.
+            if (noLabel != null)
+            {
+                var noteGo = Object.Instantiate(noLabel.gameObject, ok.parent);
+                noteGo.name = "rememberNote";
+                _rememberNote = noteGo.GetComponent<TMP_Text>();
+            }
+            if (_rememberNote != null)
+            {
+                _rememberNote.text = Loc.T("이 동작만 기억합니다");
+                _rememberNote.fontSize = Mathf.Max(10f, _rememberNote.fontSize * 0.72f);
+                _rememberNote.alignment = TextAlignmentOptions.Center;
+                _rememberNote.raycastTarget = false;
+                _rememberNote.color = new Color(_rememberNote.color.r, _rememberNote.color.g, _rememberNote.color.b, 0.75f);
+                var nrt = _rememberNote.rectTransform;
+                nrt.anchorMin = nrt.anchorMax = new Vector2(0.5f, 0f);
+                nrt.pivot = new Vector2(0.5f, 0f);
+                nrt.sizeDelta = new Vector2(CardWidth - 40f, 18f);
+                nrt.anchoredPosition = new Vector2(0f, 4f);
+            }
+
             LayoutButtons(false);
             _yes.onClick.RemoveAllListeners(); _no.onClick.RemoveAllListeners(); _remember.onClick.RemoveAllListeners();
             _yes.onClick.AddListener(() => Answer(true));
@@ -112,8 +143,40 @@ namespace OpenMascotAI.JarvisHost
             if (_scroll != null) _scroll.verticalNormalizedPosition = 1f;
             _popup.gameObject.SetActive(true);
             _popup.SetAsLastSibling();
+            RaiseInputField();   // 패널 딤이 떠 있어도 입력창을 누를 수 있게 딤 위로 올린다(C8)
             if (_countdown != null) StopCoroutine(_countdown);
             _countdown = StartCoroutine(Countdown(req.Title, Mathf.Max(1, req.WaitSec)));
+        }
+
+        /// <summary>
+        /// 입력창(TextInput)을 딤보다 위 형제로 올린다 — 둘 다 TotalCanvas의 직계 자식이라 형제 순서가 곧 그리기·레이캐스트 순서다.
+        /// 입력창이 딤 아래 있으면 패널이 떠 있는 동안 입력창 자리의 클릭이 딤에 먹혀 확인 중에 메시지를 칠 수 없다. 닫을 때 원래 순서로 되돌린다.
+        /// </summary>
+        void RaiseInputField()
+        {
+            if (_raisedInput != null) return;
+            var canvas = OpenMascotAI.GUI.GameManager.Instance != null && OpenMascotAI.GUI.GameManager.Instance.PanelManager != null
+                ? OpenMascotAI.GUI.GameManager.Instance.PanelManager.CanvasRect : null;
+            var input = canvas != null ? canvas.Find("TextInput") as RectTransform : null;
+            if (input == null) return;
+            _raisedInput = input;
+            _raisedInputIndex = input.GetSiblingIndex();
+            input.SetAsLastSibling();
+        }
+
+        /// <summary>입력창을 원래 형제 순서로 되돌린다(패널을 닫을 때). 그 사이 자식 수가 바뀌었으면 끝으로 둔다(안전).</summary>
+        void RestoreInputField()
+        {
+            if (_raisedInput == null) return;
+            if (_raisedInput.parent != null && _raisedInputIndex >= 0 && _raisedInputIndex < _raisedInput.parent.childCount)
+                _raisedInput.SetSiblingIndex(_raisedInputIndex);
+            _raisedInput = null; _raisedInputIndex = -1;
+        }
+
+        /// <summary>Esc = 아니오(C8) — 패널이 떠 있을 때만. 투명 창 호환을 위해 레거시 Input을 쓴다(CharacterDragController와 같은 선례).</summary>
+        void Update()
+        {
+            if (_open && Input.GetKeyDown(KeyCode.Escape)) Answer(false);
         }
 
         /// <summary>
@@ -124,8 +187,10 @@ namespace OpenMascotAI.JarvisHost
         {
             if (_yes == null || _no == null) return;
             var yesRt = (RectTransform)_yes.transform; var noRt = (RectTransform)_no.transform;
-            float gap = 24f, w = _okWidth, y = yesRt.anchoredPosition.y;
+            // 기억 버튼을 보일 때만 버튼줄을 살짝 올려(RememberLift) 아래에 안내 한 줄이 들어갈 자리를 둔다.
+            float gap = 24f, w = _okWidth, y = _okBaseY + (withRemember ? RememberLift : 0f);
             if (_remember != null) _remember.gameObject.SetActive(withRemember);
+            if (_rememberNote != null) _rememberNote.gameObject.SetActive(withRemember);
             if (!withRemember || _remember == null)
             {
                 float half = w * 0.5f + gap * 0.5f;
@@ -147,6 +212,7 @@ namespace OpenMascotAI.JarvisHost
         {
             if (!_open) return;
             _open = false;
+            RestoreInputField();   // 올려 둔 입력창을 원래 순서로 되돌린다
             if (_countdown != null) { StopCoroutine(_countdown); _countdown = null; }
             if (_popup != null) _popup.gameObject.SetActive(false);
             _req = null;

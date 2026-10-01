@@ -170,6 +170,7 @@ namespace OpenMascotAI.Jarvis.Tools
             var stepArgs = new List<ToolArgs>(r.Steps.Count);
             var lines = new List<string>(r.Steps.Count);
             var scripts = new List<string>();
+            var riskyGroups = new List<string>();   // 확인 대상 단계들의 위험 그룹 — 가장 엄한 것을 확인 Group에 싣는다(검토 최종 4)
             int risky = 0;
             var settings = h?.Settings;
             for (int i = 0; i < r.Steps.Count; i++)
@@ -181,7 +182,13 @@ namespace OpenMascotAI.Jarvis.Tools
                 bool runnable = tool != null && Forbidden(s.Tool, registry) == null
                                 && (settings == null || settings.IsCategoryAllowed(tool.Category));
                 bool needs = runnable && dispatcher.StepNeedsConfirm(tool, args);
-                if (needs) risky++;
+                if (needs)
+                {
+                    risky++;
+                    string g;
+                    try { g = tool.RiskGroup(args); } catch (Exception) { g = "unknown"; }
+                    riskyGroups.Add(g);
+                }
                 lines.Add($"{(needs ? "⚠ " : "")}{i + 1}. {s.Tool}({JarvisDispatcher.Summarize(args)}){(tool != null && !runnable ? " " + Loc.T("(꺼짐)") : "")}");
                 // 셸 단계는 요약 40자로는 무엇을 실행하는지 알 수 없다 — 직접 호출과 같이 스크립트 전문을 아래에 붙인다(리뷰 #3).
                 if (needs && tool.Category == JarvisCategories.Shell)
@@ -199,6 +206,8 @@ namespace OpenMascotAI.Jarvis.Tools
                     ToolName = "routine", Title = Loc.T("정말 할까요?"),
                     Message = Loc.F("'{0}' 루틴 {1}단계 중 {2}단계가 확인이 필요해요. 전부 실행할까요?", r.Name, r.Steps.Count, risky),
                     Detail = string.Join("\n", lines),
+                    // 단계 중 가장 엄한 그룹 — PowerShell·전원·강제 종료 단계가 있으면 화자 등록 없이 음성 승인되지 않는다(직접 호출과 같은 제한).
+                    Group = JarvisRiskPolicy.MostSevereGroup(riskyGroups),
                     WaitSec = h.Settings?.confirmWaitSec ?? 30,
                 };
                 bool yes = await h.ConfirmAsync(creq, ct).ConfigureAwait(false);

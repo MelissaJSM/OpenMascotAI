@@ -215,6 +215,125 @@ namespace OpenMascotAI.Jarvis.Tests
             finally { if (System.IO.File.Exists(file)) System.IO.File.Delete(file); }
         }
 
+        /// <summary>부록 S13 — 같은 턴에서 읽기(클립보드·파일·화면·브라우저 주소) 뒤에 오는 반출(주소 열기·네트워크)은 확인을 거친다.</summary>
+        [Test]
+        public void ReadThenExport_ForcesConfirm_AndResetsOnCancel()
+        {
+            _reg.Register(new FakeTool { Name = "get_clipboard_text", Category = "clipboard" });
+            _reg.Register(new FakeTool { Name = "open_url", Category = "web" });
+
+            // 1) 읽기 없이 open_url 단독 — 확인 없음
+            Assert.IsTrue(Run(() => _d.HandleAsync(Req("open_url", "{\"url\":\"https://a.com\"}"), CancellationToken.None)).ok);
+            Assert.AreEqual(0, _host.Confirms.Count, "읽기가 없으면 반출은 확인 없이");
+
+            // 2) 읽기 뒤 open_url — 확인
+            Run(() => _d.HandleAsync(Req("get_clipboard_text"), CancellationToken.None));
+            Run(() => _d.HandleAsync(Req("open_url", "{\"url\":\"https://a.com\"}"), CancellationToken.None));
+            Assert.AreEqual(1, _host.Confirms.Count, "읽기 뒤 반출은 확인");
+            Assert.IsFalse(_host.Confirms[0].CanRemember, "반출 확인은 기억 대상 아님");
+
+            // 3) 취소(새 채팅)로 표식 초기화 — 다시 반출해도 확인 없음
+            _d.ResetTurnGuards();
+            Run(() => _d.HandleAsync(Req("open_url", "{\"url\":\"https://a.com\"}"), CancellationToken.None));
+            Assert.AreEqual(1, _host.Confirms.Count, "초기화 뒤에는 확인 없음");
+        }
+
+        [Test]
+        public void ReadThenExport_DeniedByUser_IsReported()
+        {
+            _reg.Register(new FakeTool { Name = "read_text_file", Category = "file" });
+            _reg.Register(new FakeTool { Name = "ping", Category = "network" });
+            _host.ConfirmAnswer = false;
+            Run(() => _d.HandleAsync(Req("read_text_file", "{\"path\":\"a.txt\"}"), CancellationToken.None));
+            var r = Run(() => _d.HandleAsync(Req("ping", "{\"host\":\"a.com\"}"), CancellationToken.None));
+            Assert.IsFalse(r.ok); Assert.AreEqual("denied_by_user", r.error);
+        }
+
+        // ── 검토 3: 다른 기기 서버 + 세션 동의 없음이면 도구 실행 전에 동의를 한 번 받는다 ──
+
+        [Test]
+        public void RemoteConsent_AskedOnce_ThenRemembered_ForSession()
+        {
+            int ran = 0;
+            _reg.Register(new FakeTool { Name = "t", Run = a => { ran++; return ToolOutcome.Success("x"); } });
+            string consented = null;
+            _d.RemoteConsentHost = () => consented == null ? "192.168.0.5" : null;
+            _d.RemoteConsentGranted = h => consented = h;
+
+            Assert.IsTrue(Run(() => _d.HandleAsync(Req("t"), CancellationToken.None)).ok);
+            Assert.AreEqual(1, _host.Confirms.Count, "처음엔 동의를 묻는다");
+            Assert.AreEqual(JarvisRiskPolicy.RemoteConsentGroup, _host.Confirms[0].Group, "동의 확인은 고위험(음성 승인 제한)");
+            Assert.IsFalse(_host.Confirms[0].CanRemember, "동의는 '다시 묻지 않기' 대상이 아니다");
+            StringAssert.Contains("192.168.0.5", _host.Confirms[0].Message);
+            Assert.AreEqual("192.168.0.5", consented, "승인하면 세션 동의를 기록");
+            Assert.AreEqual(1, ran);
+
+            Assert.IsTrue(Run(() => _d.HandleAsync(Req("t"), CancellationToken.None)).ok);
+            Assert.AreEqual(1, _host.Confirms.Count, "동의 뒤에는 다시 묻지 않는다");
+            Assert.AreEqual(2, ran);
+        }
+
+        [Test]
+        public void RemoteConsent_Denied_RefusesTool_AndDoesNotReaskInSameTurn()
+        {
+            int ran = 0;
+            _reg.Register(new FakeTool { Name = "t", Run = a => { ran++; return ToolOutcome.Success("x"); } });
+            _d.RemoteConsentHost = () => "192.168.0.5";
+            _host.ConfirmAnswer = false;
+
+            var r1 = Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
+            Assert.IsFalse(r1.ok); Assert.AreEqual("denied_by_user", r1.error);
+            Assert.AreEqual(0, ran, "거부하면 도구를 실행하지 않는다");
+            Assert.AreEqual(1, _host.Confirms.Count);
+
+            var r2 = Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
+            Assert.AreEqual("denied_by_user", r2.error);
+            Assert.AreEqual(1, _host.Confirms.Count, "같은 턴에서는 다시 묻지 않고 거부");
+
+            _d.ResetTurnGuards();   // 새 채팅·취소
+            Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
+            Assert.AreEqual(2, _host.Confirms.Count, "다음 턴에는 다시 묻는다");
+            Assert.AreEqual(0, ran);
+        }
+
+        [Test]
+        public void RemoteConsent_PredicateFailure_FailsClosed_AndRoutineStepIsBlocked()
+        {
+            int ran = 0;
+            _reg.Register(new FakeTool { Name = "t", Run = a => { ran++; return ToolOutcome.Success("x"); } });
+            _d.RemoteConsentHost = () => throw new InvalidOperationException("boom");
+            _host.ConfirmAnswer = false;
+            Run(() => _d.HandleAsync(Req("t"), CancellationToken.None));
+            Assert.AreEqual(1, _host.Confirms.Count, "판정이 죽으면 묻는 쪽으로");
+            Assert.AreEqual(0, ran);
+
+            // 루틴 단계는 모달 없이 막는다(루틴 실행 호출 자체가 HandleCore에서 동의를 거친다).
+            _d.RemoteConsentHost = () => "192.168.0.5";
+            var step = Run(() => _d.RunStepAsync("t", new ToolArgs(null), CancellationToken.None));
+            Assert.IsFalse(step.Ok); Assert.AreEqual("denied_by_user", step.Error);
+            Assert.AreEqual(0, ran);
+        }
+
+        [Test]
+        public void RemoteConsent_NotWired_KeepsExistingBehavior()
+        {
+            _reg.Register(new FakeTool { Name = "t" });
+            Assert.IsTrue(Run(() => _d.HandleAsync(Req("t"), CancellationToken.None)).ok);
+            Assert.AreEqual(0, _host.Confirms.Count, "루프백(동의 불필요)이면 묻지 않는다");
+        }
+
+        [Test]
+        public void ReadExportClassification_Table()
+        {
+            Assert.IsTrue(JarvisDispatcher.IsReadTool("get_clipboard_text"));
+            Assert.IsTrue(JarvisDispatcher.IsReadTool("read_text_file"));
+            Assert.IsTrue(JarvisDispatcher.IsReadTool("capture_screen"));
+            Assert.IsFalse(JarvisDispatcher.IsReadTool("list_dir"), "이름/메타 조회는 본문 읽기가 아니다");
+            Assert.IsTrue(JarvisDispatcher.IsExportTool("open_url"));
+            Assert.IsTrue(JarvisDispatcher.IsExportTool("ping"));
+            Assert.IsFalse(JarvisDispatcher.IsExportTool("get_network_status"), "로컬 상태 조회는 반출이 아니다");
+        }
+
         [Test]
         public void NoJournal_StillWorks()
         {

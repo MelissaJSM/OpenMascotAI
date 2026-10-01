@@ -33,6 +33,49 @@ namespace OpenMascotAI.Jarvis
         /// <summary>테스트용 — 설정의 toolTimeoutSec 대신 쓸 ms(0이면 설정값).</summary>
         public int TimeoutOverrideMs;
 
+        /// <summary>이번 턴에 읽기 계열(클립보드·파일·화면·브라우저 주소)이 실행됐는가 — 뒤따르는 반출 계열에 확인을 강제한다(부록 S13).</summary>
+        bool _readThisTurn;
+
+        /// <summary>
+        /// 내용을 읽어 들이는 도구(반출 표식을 세운다) — 클립보드·파일 본문·화면·브라우저 주소. list_dir·find_files 같은
+        /// 이름/메타 조회는 제외(본문이 아니다). 서버 실행 도구(read_webpage)는 범위 밖(S3가 대상 주소를 막았다).
+        /// </summary>
+        static readonly System.Collections.Generic.HashSet<string> ReadTools = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal)
+        { "get_clipboard_text", "clipboard_history", "read_text_file", "search_in_files", "capture_screen", "ocr_active_window", "get_browser_url" };
+
+        /// <summary>
+        /// 읽은 것을 밖으로 내보낼 수 있는 도구(반출) — 외부 주소 열기·브라우저로 URL 열기·네트워크 요청.
+        /// 같은 턴에 읽기가 먼저 있었으면 확인을 거친다(부록 S13). 로컬 상태 조회(get_network_status)는 반출이 아니다.
+        /// </summary>
+        static readonly System.Collections.Generic.HashSet<string> ExportTools = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal)
+        { "open_url", "web_search_open", "open_site", "ping", "speed_test_open" };
+
+        /// <summary>도구가 읽기 계열인가(반출 표식 설정 대상).</summary>
+        public static bool IsReadTool(string name) => name != null && ReadTools.Contains(name);
+        /// <summary>도구가 반출 계열인가(읽기 뒤 확인 대상).</summary>
+        public static bool IsExportTool(string name) => name != null && ExportTools.Contains(name);
+
+        /// <summary>새 채팅·취소 때 턴 단위 표식을 초기화한다(부록 S13·검토 3) — JarvisHost.CancelPending이 부른다.</summary>
+        public void ResetTurnGuards() { _readThisTurn = false; _remoteDeniedThisTurn = false; }
+
+        /// <summary>
+        /// 다른 기기 서버 동의가 필요하면 그 서버 주소(표시용)를, 필요 없으면 null을 돌려준다(검토 3) — JarvisHost가 주입한다
+        /// (서버 주소가 비루프백 + 이 세션에 같은 주소 동의 없음). null이면(주입 안 함·루프백) 확인 없이 기존대로 진행한다.
+        /// 판정이 예외를 던지면 묻는 쪽으로 기운다(fail-closed).
+        /// </summary>
+        public Func<string> RemoteConsentHost;
+        /// <summary>원격 서버 동의를 받았을 때 호출 — JarvisHost가 세션 동의(저장 안 함)를 기록한다.</summary>
+        public Action<string> RemoteConsentGranted;
+        /// <summary>이번 턴에 원격 서버 동의를 거부했는가 — 같은 턴의 다음 도구는 다시 묻지 않고 거부한다(새 채팅·취소 때 초기화).</summary>
+        bool _remoteDeniedThisTurn;
+
+        /// <summary>동의가 필요한 원격 서버 주소(필요 없으면 null). 판정 예외는 "?"(묻는 쪽)로.</summary>
+        string RemoteConsentNeeded()
+        {
+            try { return RemoteConsentHost?.Invoke(); }
+            catch (Exception) { return "?"; }
+        }
+
         /// <summary>협력자를 주입한다. undo·recent·allow는 선택(테스트에서는 생략) — null이면 해당 기능을 건너뛴다.</summary>
         public JarvisDispatcher(JarvisToolRegistry registry, IJarvisHost host, JarvisExecutionLog log, JarvisUndoJournal undo = null,
                                 JarvisRecentCalls recent = null, JarvisConfirmAllow allow = null)
@@ -112,6 +155,35 @@ namespace OpenMascotAI.Jarvis
             if (settings == null || !settings.enabled) return ToolResultPayload.Failure(req.call_id, "jarvis_disabled", "자비스 모드가 꺼져 있어요");   // loc-ignore
             if (!settings.IsCategoryAllowed(tool.Category)) return ToolResultPayload.Failure(req.call_id, "category_disabled");
 
+            // 검토 3 — 서버가 다른 기기에 있고 이 세션에 그 주소 동의가 없으면, 도구를 실행하기 전에 한 번 동의를 받는다.
+            // 켤 때(설정 탭)만 묻던 것을 보강: 켜 둔 채 재시작했거나 켠 채 서버 주소를 원격으로 바꾼 경우도 여기서 막힌다.
+            var remoteHost = RemoteConsentNeeded();
+            if (remoteHost != null)
+            {
+                if (_remoteDeniedThisTurn)
+                    return ToolResultPayload.Failure(req.call_id, "denied_by_user", "다른 기기 서버의 도구 실행을 이번에 허용하지 않았어요");   // loc-ignore 도구 결과(LLM 전용)
+                var consent = new ConfirmRequest
+                {
+                    ToolName = tool.Name,
+                    Title = Loc.T("정말 할까요?"),
+                    Message = Loc.F("자비스 서버가 다른 기기({0})에 있어요. 그 서버의 요청으로 이 PC에서 도구를 실행해도 될까요? 허용하면 앱을 끌 때까지 이 서버에는 다시 묻지 않아요.", remoteHost),
+                    Group = JarvisRiskPolicy.RemoteConsentGroup,   // 고위험 — 화자 등록 없으면 음성 승인 불가
+                    WaitSec = settings.confirmWaitSec,
+                    CanRemember = false,
+                };
+                bool allowed = await _host.ConfirmAsync(consent, ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                if (!allowed)
+                {
+                    _remoteDeniedThisTurn = true;   // 같은 턴에서 되묻지 않는다
+                    await LogOnMainAsync($"[JARVIS] 다른 기기 서버({remoteHost}) 도구 실행 거부: {tool.Name}").ConfigureAwait(false);   // loc-ignore
+                    return ToolResultPayload.Failure(req.call_id, consent.TimedOut ? "confirm_timeout" : "denied_by_user",
+                                                     "다른 기기 서버의 도구 실행을 허용하지 않아 실행하지 않았어요");   // loc-ignore 도구 결과(LLM 전용)
+                }
+                try { RemoteConsentGranted?.Invoke(remoteHost); } catch (Exception) { }
+                await LogOnMainAsync($"[JARVIS] 다른 기기 서버({remoteHost}) 도구 실행 동의 — 이번 실행 동안 유지").ConfigureAwait(false);   // loc-ignore
+            }
+
             string group;
             try { group = tool.RiskGroup(args); }
             catch (Exception e)
@@ -120,11 +192,15 @@ namespace OpenMascotAI.Jarvis
                 group = "unknown";
                 _host?.Log($"[JARVIS] {req.name} RiskGroup 실패 — 확인으로 처리: {e.Message}");   // loc-ignore
             }
-            if (JarvisRiskPolicy.ShouldConfirm(req.risk, group, settings))
+            // 부록 S13 — 같은 턴에서 읽기(클립보드·파일·화면·브라우저 주소)가 먼저 있었다면 반출 도구는 그룹과 무관하게 확인을 받는다.
+            bool exportAfterRead = IsExportTool(tool.Name) && _readThisTurn;
+            bool normalConfirm = JarvisRiskPolicy.ShouldConfirm(req.risk, group, settings);
+            if (normalConfirm || exportAfterRead)
             {
                 // "다시 묻지 않기"로 기억한 (도구, 대상) — 그룹 토글과 달리 이 대상만 건너뛴다(3차 스펙 §2.3).
                 // 설정이 꺼져 있으면 기억도 적용하지 않고, 기억할 수 없는 그룹(app_exit·unknown)은 애초에 보지 않는다(fail-closed).
-                if (_allow != null && settings.confirmRemember && JarvisConfirmAllow.CanRememberGroup(group) && _allow.IsAllowed(tool.Name, args))
+                // 읽기 뒤 반출(exportAfterRead)은 기억한 허용으로도 건너뛰지 않는다 — 읽은 내용이 샐 수 있어 매번 묻는다.
+                if (!exportAfterRead && _allow != null && settings.confirmRemember && JarvisConfirmAllow.CanRememberGroup(group) && _allow.IsAllowed(tool.Name, args))
                 {
                     await LogOnMainAsync($"[JARVIS] 기억한 허용으로 확인 생략: {tool.Name}({JarvisConfirmAllow.TargetOf(tool.Name, args)})").ConfigureAwait(false);   // loc-ignore
                 }
@@ -132,14 +208,20 @@ namespace OpenMascotAI.Jarvis
                 {
                     string detail = tool.Category == JarvisCategories.Shell ? (args.GetString("script") ?? args.GetString("cmd") ?? "") : null;
                     if (detail == null) { try { detail = (tool as Tools.ToolBase)?.ConfirmDetail(args); } catch (Exception) { detail = null; } }
+                    // 반출 전용 확인(원래 그룹 확인이 아님)이면 "방금 읽은 내용이 나갈 수 있다"를 문장 앞에 알린다.
+                    var message = (exportAfterRead && !normalConfirm)
+                        ? Loc.T("방금 읽은 내용이 밖으로 나갈 수 있어요. ") + BuildConfirmMessage(tool.Name, args, group)
+                        : BuildConfirmMessage(tool.Name, args, group);
                     var creq = new ConfirmRequest
                     {
                         ToolName = tool.Name,
                         Title = Loc.T("정말 할까요?"),
-                        Message = BuildConfirmMessage(tool.Name, args),
+                        Message = message,
                         Detail = detail,
+                        Group = group,
                         WaitSec = settings.confirmWaitSec,
-                        CanRemember = _allow != null && settings.confirmRemember && JarvisConfirmAllow.CanRememberGroup(group),
+                        // 반출 전용 확인은 기억 대상이 아니다(그룹이 없다) — 기존 그룹 확인일 때만 기억 버튼을 보인다.
+                        CanRemember = !exportAfterRead && _allow != null && settings.confirmRemember && JarvisConfirmAllow.CanRememberGroup(group),
                     };
                     bool yes = await _host.ConfirmAsync(creq, ct).ConfigureAwait(false);
                     ct.ThrowIfCancellationRequested();
@@ -170,12 +252,17 @@ namespace OpenMascotAI.Jarvis
             var settings = _host?.Settings;
             if (settings == null || !settings.enabled) return ToolOutcome.Failure("jarvis_disabled", "자비스 모드가 꺼져 있어요");   // loc-ignore
             if (!settings.IsCategoryAllowed(tool.Category)) return ToolOutcome.Failure("category_disabled", $"'{tool.Category}' 종류는 설정에서 꺼져 있어요");   // loc-ignore
+            // 검토 3 — 원격 서버 동의 전에는 루틴 단계를 실행하지 않는다(루틴 실행 호출 자체가 HandleCore에서 동의를 거치므로 보통은 통과한다).
+            if (RemoteConsentNeeded() != null)
+                return ToolOutcome.Failure("denied_by_user", "다른 기기 서버 동의 전에는 루틴 단계를 실행하지 않아요");   // loc-ignore 도구 결과(LLM 전용)
             return await ExecuteAsync(tool, args, ct, record: false).ConfigureAwait(false);
         }
 
         /// <summary>루틴 단계가 확인 대상인지 — 클라 RiskGroup(판정 실패는 "unknown"=확인)·설정·기억한 허용을 본다.</summary>
         public bool StepNeedsConfirm(IJarvisTool tool, ToolArgs args)
         {
+            // 부록 S13 — 같은 턴(루틴 포함)에 읽기가 있었으면 반출 단계는 기억한 허용으로도 건너뛰지 않고 확인한다.
+            if (IsExportTool(tool.Name) && _readThisTurn) return true;
             string group;
             try { group = tool.RiskGroup(args); } catch (Exception) { group = "unknown"; }
             var settings = _host?.Settings;
@@ -227,6 +314,8 @@ namespace OpenMascotAI.Jarvis
                         if (outcome.Undo != null)
                             _undo?.Push(new UndoEntry { Tool = tool.Name, Description = outcome.UndoDescription ?? tool.Name, Revert = outcome.Undo });
                         if (record && IsRecordable(tool)) _recent?.Record(tool.Name, args.ToDictionary());
+                        // 읽기가 성공했으면 이번 턴의 반출 표식을 세운다(부록 S13) — 직접 호출·루틴 단계 모두 같은 표식을 탄다.
+                        if (IsReadTool(tool.Name)) _readThisTurn = true;
                     }
                     return outcome ?? ToolOutcome.Failure("exception: null outcome");
                 }
@@ -249,21 +338,39 @@ namespace OpenMascotAI.Jarvis
             => tool.Category != JarvisCategories.Self && tool.Category != JarvisCategories.Screen;
 
         /// <summary>확인 패널 첫 줄 — 도구별로 사람이 읽을 문장을 만든다(테스트가 문구 분기를 지킨다).</summary>
-        public static string BuildConfirmMessage(string tool, ToolArgs args)
+        /// <param name="group">이 확인의 위험 그룹(디스패처가 넘긴다) — 쓰기 계열은 그룹으로 확인 사유(새 실행 파일·보호 위치·덮어쓰기·새 파일)를 가른다.</param>
+        public static string BuildConfirmMessage(string tool, ToolArgs args, string group = null)
         {
             switch (tool)
             {
-                case "power": return Loc.F("전원 동작 '{0}'을(를) 실행할까요?", args.GetString("action"));
+                case "power": return PowerConfirmMessage(args.GetString("action"));
                 case "move_to_recycle_bin": return Loc.F("'{0}'을(를) 휴지통으로 보낼까요?", args.GetString("path"));
                 case "empty_recycle_bin": return Loc.T("휴지통을 비울까요?");
                 case "kill_process": return Loc.F("'{0}' 프로세스를 강제 종료할까요?", args.GetString("name_or_pid"));
                 case "close_app": return Loc.F("'{0}'을(를) 강제 종료할까요?", args.GetString("name"));
-                case "write_text_file": return Loc.F("'{0}' 파일을 덮어쓸까요?", args.GetString("path"));
-                case "copy": case "move": return Loc.F("'{0}'에 이미 파일이 있어요. 덮어쓸까요?", args.GetString("dst"));
+                // 쓰기 계열(검토 최종 2) — 왜 묻는지(새 실행 파일 / 보호 위치 / 기존 파일 덮어쓰기 / 새 파일)를 문장에 싣는다.
+                case "write_text_file": return WriteConfirmMessage(args.GetString("path"), group);
+                case "copy": case "move": return DestConfirmMessage(tool == "copy", args.GetString("dst"), group);
+                case "rename": return RenameConfirmMessage(args.GetString("path"), args.GetString("new_name"), group);
+                case "unzip": return UnzipConfirmMessage(args.GetString("dst") ?? args.GetString("src"), group);
                 case "run_powershell": return Loc.T("아래 PowerShell 스크립트를 실행할까요?");
                 case "run_command": return Loc.T("아래 명령을 실행할까요?");
-                case "type_text": return Loc.F("활성 창에 텍스트를 입력할까요? \"{0}\"", Trim(args.GetString("text"), 60));
-                case "send_hotkey": return Loc.F("단축키 '{0}'를 보낼까요?", args.GetString("keys"));
+                case "type_text":
+                {
+                    // C17 — window 인자가 있으면 "활성 창"이 아니라 대상 창 이름을 보이고, 60자 넘는 내용은 상세 영역(전문)으로 간다.
+                    var win = args.GetString("window");
+                    return string.IsNullOrWhiteSpace(win)
+                        ? Loc.F("활성 창에 텍스트를 입력할까요? \"{0}\"", Trim(args.GetString("text"), 60))
+                        : Loc.F("'{0}' 창에 텍스트를 입력할까요? \"{1}\"", win, Trim(args.GetString("text"), 60));
+                }
+                case "send_hotkey":
+                {
+                    // C17(검토 최종 5) — window 인자가 있으면 어느 창에 보내는지 함께 보인다.
+                    var win = args.GetString("window");
+                    return string.IsNullOrWhiteSpace(win)
+                        ? Loc.F("단축키 '{0}'를 보낼까요?", args.GetString("keys"))
+                        : Loc.F("'{0}' 창에 단축키 '{1}'를 보낼까요?", win, args.GetString("keys"));
+                }
                 case "press_key": return Loc.F("키 '{0}'를 누를까요?", args.GetString("key"));
                 case "toggle_wifi": return args.GetBool("on") ? Loc.T("Wi-Fi를 켤까요?") : Loc.T("Wi-Fi를 끌까요?");
                 case "toggle_bluetooth": return args.GetBool("on") ? Loc.T("블루투스를 켤까요?") : Loc.T("블루투스를 끌까요?");
@@ -294,6 +401,73 @@ namespace OpenMascotAI.Jarvis
                 }
             }
             return Loc.F("'{0}'을(를) 실행할까요? ({1})", tool, Summarize(args));
+        }
+
+        /// <summary>
+        /// 전원 동작을 사람 말 문장으로(C8·결정 G5) — 확인 패널에 원시 값('sleep')이 그대로 노출되지 않게 한다.
+        /// 서버 power enum(lock/sleep/hibernate/shutdown/restart/sign_out)과 1:1. 모르는 값은 뜻을 단정하지 않는 기본 문장.
+        /// </summary>
+        static string PowerConfirmMessage(string action)
+        {
+            switch ((action ?? "").Trim().ToLowerInvariant())
+            {
+                case "sleep": return Loc.T("컴퓨터를 절전 모드로 바꿀까요?");
+                case "hibernate": return Loc.T("컴퓨터를 최대 절전 모드로 바꿀까요?");
+                case "shutdown": return Loc.T("컴퓨터를 끌까요?");
+                case "restart": return Loc.T("컴퓨터를 다시 시작할까요?");
+                case "lock": return Loc.T("컴퓨터를 잠글까요?");
+                case "sign_out": return Loc.T("로그아웃할까요?");
+                default: return Loc.T("전원 동작을 실행할까요?");
+            }
+        }
+
+        /// <summary>
+        /// 쓰기 계열이 powershell 그룹으로 확인을 받을 때 그 사유가 "실행·스크립트 파일"인가(아니면 보호 위치) — 위험 판정(FileTools.SensitiveOrCode)과
+        /// 같은 확장자 목록을 본다. 끝의 점·공백은 정규화 경로와 같게 떼고 본다.
+        /// </summary>
+        static bool IsCodeTarget(string path) => Tools.AppAliases.IsCodeOrExecFile((path ?? "").TrimEnd('.', ' '));
+
+        /// <summary>write_text_file 확인 문장 — 사유별: 실행·스크립트 파일 / 보호 위치 / 기존 파일 덮어쓰기 / 새 파일(서버만 확인을 요청한 경우).</summary>
+        static string WriteConfirmMessage(string path, string group)
+        {
+            if (group == JarvisRiskGroups.Powershell)
+                return IsCodeTarget(path)
+                    ? Loc.F("실행·스크립트 파일 '{0}'을(를) 만들거나 고칠까요? 이런 파일은 열면 실행될 수 있어요.", path)
+                    : Loc.F("'{0}'은(는) 시작프로그램·앱 데이터 같은 보호 위치예요. 여기에 쓸까요?", path);
+            if (group == JarvisRiskGroups.FileOverwrite) return Loc.F("'{0}' 파일을 덮어쓸까요?", path);
+            if (string.IsNullOrEmpty(group)) return Loc.F("새 파일 '{0}'을(를) 만들까요?", path);
+            return Loc.F("'{0}'에 쓸까요?", path);
+        }
+
+        /// <summary>copy·move 확인 문장 — 사유별: 실행·스크립트 파일 생성 / 보호 위치로 복사·이동 / 기존 파일 덮어쓰기.</summary>
+        static string DestConfirmMessage(bool isCopy, string dst, string group)
+        {
+            if (group == JarvisRiskGroups.Powershell)
+            {
+                if (IsCodeTarget(dst)) return Loc.F("실행·스크립트 파일 '{0}'을(를) 만들까요? 이런 파일은 열면 실행될 수 있어요.", dst);
+                return isCopy
+                    ? Loc.F("'{0}'은(는) 시작프로그램·앱 데이터 같은 보호 위치예요. 여기로 복사할까요?", dst)
+                    : Loc.F("'{0}'은(는) 시작프로그램·앱 데이터 같은 보호 위치예요. 여기로 옮길까요?", dst);
+            }
+            return Loc.F("'{0}'에 이미 파일이 있어요. 덮어쓸까요?", dst);
+        }
+
+        /// <summary>rename 확인 문장 — 사유별: 실행·스크립트 파일 이름으로 바꾸기 / 보호 위치의 파일 이름 바꾸기.</summary>
+        static string RenameConfirmMessage(string path, string newName, string group)
+        {
+            if (group == JarvisRiskGroups.Powershell)
+                return IsCodeTarget(newName)
+                    ? Loc.F("'{0}'의 이름을 실행·스크립트 파일 '{1}'(으)로 바꿀까요? 이런 파일은 열면 실행될 수 있어요.", path, newName)
+                    : Loc.F("보호 위치(시작프로그램·앱 데이터)에 있는 '{0}'의 이름을 '{1}'(으)로 바꿀까요?", path, newName);
+            return Loc.F("'{0}'의 이름을 '{1}'(으)로 바꿀까요?", path, newName);
+        }
+
+        /// <summary>unzip 확인 문장 — 사유별: 보호 위치에 풀기 / 이미 파일이 있는 폴더에 덮어쓰며 풀기.</summary>
+        static string UnzipConfirmMessage(string dst, string group)
+        {
+            if (group == JarvisRiskGroups.Powershell) return Loc.F("'{0}'은(는) 시작프로그램·앱 데이터 같은 보호 위치예요. 여기에 압축을 풀까요?", dst);
+            if (group == JarvisRiskGroups.FileOverwrite) return Loc.F("'{0}' 폴더에 이미 파일이 있어요. 덮어쓰며 압축을 풀까요?", dst);
+            return Loc.F("'{0}'에 압축을 풀까요?", dst);
         }
 
         /// <summary>n자 초과분을 "…"로 접는다(로그·확인 문구용).</summary>

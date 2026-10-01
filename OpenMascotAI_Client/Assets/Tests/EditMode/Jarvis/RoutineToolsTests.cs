@@ -142,6 +142,25 @@ namespace OpenMascotAI.Jarvis.Tests
             CollectionAssert.AreEqual(new[] { "open:a", "danger", "open:b" }, _ran);
         }
 
+        /// <summary>
+        /// 검토(최종) 4 — 루틴 확인은 단계 중 가장 엄한 위험 그룹을 Group에 싣는다. 전원·강제 종료·PowerShell 단계가 든 루틴은
+        /// 화자 등록 없이 음성 "응"으로 승인되지 않는다(직접 호출과 같은 제한).
+        /// </summary>
+        [Test]
+        public void Run_RiskyRoutine_ConfirmCarriesMostSevereGroup()
+        {
+            _reg.Register(new FakeTool { Name = "bin", Category = "app", Group = JarvisRiskGroups.Recycle });
+            SaveDirect("섞임", ("bin", null), ("danger", null));
+            Run(Args("action", "run", "name", "섞임"));
+            Assert.AreEqual(1, _host.Confirms.Count);
+            Assert.AreEqual(JarvisRiskGroups.Power, _host.Confirms[0].Group);
+            Assert.IsFalse(JarvisRiskPolicy.VoiceAnswerAllowed(_host.Confirms[0].Group, false), "전원 단계가 든 루틴은 화자 등록 없으면 음성 승인 불가");
+
+            SaveDirect("가벼움", ("bin", null));
+            Run(Args("action", "run", "name", "가벼움"));
+            Assert.AreEqual(JarvisRiskGroups.Recycle, _host.Confirms[1].Group, "고위험 단계가 없으면 그 단계의 그룹");
+        }
+
         [Test]
         public void Run_Denied_RunsNothing_TimeoutIsDistinct()
         {

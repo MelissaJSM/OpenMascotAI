@@ -53,9 +53,14 @@ namespace OpenMascotAI.Jarvis
         /// <summary>오래된 순 스냅샷(복사본).</summary>
         public IReadOnlyList<ConfirmAllowEntry> All { get { lock (_gate) return _entries.ToArray(); } }
 
-        /// <summary>기억할 수 있는 위험 그룹인가 — app_exit(되돌릴 수 없음)·unknown(판정 실패)·없음은 불가.</summary>
+        /// <summary>
+        /// 기억할 수 있는 위험 그룹인가 — app_exit(되돌릴 수 없음)·unknown(판정 실패)·없음은 불가.
+        /// 전원·강제 종료(power·force_kill)도 기억 대상에서 뺀다(결정 G5): 끄기·절전·프로세스 강제 종료는 한 번
+        /// "다시 묻지 않기"로 넘기면 이후 같은 동작이 말없이 실행돼 되돌릴 수 없으므로, 매번 확인한다.
+        /// </summary>
         public static bool CanRememberGroup(string group)
-            => !string.IsNullOrEmpty(group) && group != JarvisRiskGroups.AppExit && group != "unknown";
+            => !string.IsNullOrEmpty(group) && group != JarvisRiskGroups.AppExit && group != "unknown"
+               && group != JarvisRiskGroups.Power && group != JarvisRiskGroups.ForceKill;
 
         /// <summary>
         /// 도구별 "대상" — 같은 대상이면 같은 확인이라고 볼 수 있는 인자. 표에 없는 도구는 "*"(도구 전체).
@@ -88,6 +93,8 @@ namespace OpenMascotAI.Jarvis
                 case "write_text_file": case "set_wallpaper": case "save_screenshot":
                     return Norm(a.GetString("path"));
                 case "copy": case "move": case "zip": return Norm(a.GetString("dst"));
+                // rename은 부록 S4로 확인 대상이 됐다 — 원래 경로와 새 이름이 함께 위험을 정한다(같은 파일이라도 다른 새 이름이면 다시 묻는다).
+                case "rename": return Norm(a.GetString("path")) + "|" + Norm(a.GetString("new_name"));
                 case "unzip": return Norm(a.GetString("dst") ?? a.GetString("src"));
                 case "close_app": return Norm(a.GetString("name"));
                 case "kill_process": return Norm(a.GetString("name_or_pid"));

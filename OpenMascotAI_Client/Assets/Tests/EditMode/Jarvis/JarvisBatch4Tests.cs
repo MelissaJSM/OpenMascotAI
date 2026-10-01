@@ -121,13 +121,15 @@ namespace OpenMascotAI.Jarvis.Tests
 
         // ── BrowserTools 탭 스크립트 ──
         [Test]
-        public void TabScript_Shape_AndQuoteEscape()
+        public void TabScript_Shape_AndReadsTitleFromEnv()
         {
-            var s = BrowserTools.TabScript(4242, "it's 치지직");
+            // 부록 S5 — 탭 제목은 스크립트에 끼우지 않고 $env:OMA_TAB_TITLE로 읽는다(따옴표·특수문자 조립 틈 제거).
+            var s = BrowserTools.TabScript(4242);
             StringAssert.Contains("FromHandle([IntPtr]4242)", s);
             StringAssert.Contains("$ct::Tab)", s); StringAssert.Contains("$ct::TabItem)", s);
             StringAssert.Contains("SelectionItemPattern", s); StringAssert.Contains("InvokePattern", s);
-            StringAssert.Contains("$needle = 'it''s 치지직'", s);
+            StringAssert.Contains("$needle = [string]$env:OMA_TAB_TITLE", s);
+            StringAssert.DoesNotContain("$needle = '", s, "제목 값을 스크립트에 끼우지 않는다");
             StringAssert.Contains("[string]$t.Current.Name", s, "이름이 null인 탭에서 죽지 않게");
             StringAssert.Contains("exit 4", s); StringAssert.Contains("exit 5", s);
             Assert.Less(s.IndexOf("$ct::Tab)", StringComparison.Ordinal), s.IndexOf("TreeScope]::Children", StringComparison.Ordinal), "탭 스트립을 먼저 찾고 자식만 훑는다");

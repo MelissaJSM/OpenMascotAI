@@ -122,6 +122,12 @@ namespace OpenMascotAI.JarvisHost
         public string DataDir => _dataDir;
         /// <summary>확인 패널이 떠 있는가 — 알림·종료 펌프와 ServerClient가 본다.</summary>
         public bool HasPendingConfirm => _confirm != null && _confirm.IsOpen;
+        /// <summary>확인 패널을 띄울 수 있는가(패널 복제 성공·종료 중 아님) — 설정 탭의 원격 동의가 fail-closed 판정에 쓴다(검토 1).</summary>
+        public bool CanConfirm => _confirmAvailable && !_shutdown && _confirm != null;
+
+        /// <summary>지금 연결 대상 서버 주소 — ServerClient가 URL을 만든 주소(없으면 설정값). 원격 동의 판정 기준(검토 3).</summary>
+        string CurrentServerHost()
+            => _server != null ? (_server.ConnectedHost ?? "") : (S.Current != null && S.Current.server != null ? S.Current.server.ip ?? "" : "");
         /// <summary>도구 요청을 처리하는 중인가.</summary>
         public bool IsBusy => _busy;
 
@@ -135,13 +141,22 @@ namespace OpenMascotAI.JarvisHost
             if (_dispatcher != null) { Debug.LogWarning("[JarvisHost] Bind 중복 호출 무시"); return; }
             _server = server;
             _mainThreadId = Thread.CurrentThread.ManagedThreadId;
-            var root = Path.GetDirectoryName(S.FilePath ?? SettingsPaths.ResolveDefault()) ?? Application.persistentDataPath;
+            var settingsFile = S.FilePath ?? SettingsPaths.ResolveDefault();
+            var root = Path.GetDirectoryName(settingsFile) ?? Application.persistentDataPath;
             _dataDir = Path.Combine(root, "Jarvis");
             try { Directory.CreateDirectory(_dataDir); } catch (Exception e) { Debug.LogWarning("[JarvisHost] 데이터 폴더 생성 실패: " + e.Message); }
             // 확인 기억 목록은 디스패처 생성자 인자라 데이터 폴더 다음, 디스패처 전에 만든다.
             try { ConfirmAllow = new JarvisConfirmAllow(Path.Combine(_dataDir, "confirm_allow.json")); }
             catch (Exception e) { Debug.LogWarning("[JarvisHost] 확인 기억 목록 준비 실패: " + e.Message); ConfirmAllow = null; }
             _dispatcher = new JarvisDispatcher(Registry, this, ExecutionLog, UndoJournal, RecentCalls, ConfirmAllow);
+            // 검토 3 — 서버가 다른 기기이고 이 세션에 그 주소 동의가 없으면 도구 실행 전에 한 번 묻는다(동의는 RuntimeState, 저장 안 함).
+            _dispatcher.RemoteConsentHost = () =>
+            {
+                var ip = CurrentServerHost();
+                return OpenMascotAI.Server.Protocol.RemoteJarvisConsent.NeedsConsent(ip, RuntimeState.JarvisRemoteConsentHost)
+                    ? OpenMascotAI.Server.Protocol.RemoteJarvisConsent.NormalizeHost(ip) : null;
+            };
+            _dispatcher.RemoteConsentGranted = h => RuntimeState.JarvisRemoteConsentHost = h;
             _confirm = gameObject.AddComponent<JarvisConfirmPanel>();
             _confirmAvailable = _confirm.Build(dimmers);
             // 사용자 별칭(aliases.txt) — 도구 등록 전에 초기화해야 첫 tool_request부터 반영된다
@@ -156,7 +171,9 @@ namespace OpenMascotAI.JarvisHost
             }
             catch (Exception e) { Debug.LogWarning("[JarvisHost] 타이머·메모 저장소 준비 실패: " + e.Message); }
 
-            Registry.RegisterAll(OpenMascotAI.Jarvis.Tools.JarvisToolSet.CreateAll(JarvisPaths.Default(), () => _timers, () => _notes, () => UndoJournal,
+            // 민감 쓰기 위치(부록 S4) — Jarvis 데이터 폴더·settings.json·persistentDataPath는 쓰기·이름변경 시 확인을 받는다(시작프로그램 폴더는 Default가 넣는다).
+            var sensitive = new[] { _dataDir, settingsFile, Application.persistentDataPath };
+            Registry.RegisterAll(OpenMascotAI.Jarvis.Tools.JarvisToolSet.CreateAll(JarvisPaths.Default(sensitive), () => _timers, () => _notes, () => UndoJournal,
                                                                                     () => _routines, () => RecentCalls, () => _dispatcher, () => Registry));
             Debug.Log($"[JarvisHost] 도구 {Registry.Count}개 등록");
 

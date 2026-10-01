@@ -90,16 +90,17 @@ namespace OpenMascotAI.Jarvis.Tools
         /// title이 비면 "tab: 이름" 줄만 출력(종료 0). 제목에 title이 든 첫 탭을 선택(SelectionItemPattern)한 뒤 자식 닫기 Button을
         /// Invoke → "closed: 이름". 탭 스트립 없음=3, 맞는 탭 없음=4(목록 출력), 닫기 버튼 없음=5(선택은 된 상태).
         /// </summary>
-        public static string TabScript(long hwnd, string title)
+        public static string TabScript(long hwnd)
         {
-            var needle = (title ?? "").Trim().Replace("'", "''");
+            // 탭 제목(needle)은 스크립트에 끼우지 않고 자식 환경 변수 $env:OMA_TAB_TITLE로 읽는다(부록 S5) —
+            // 제목에 어떤 따옴표·특수 문자가 있어도 스크립트가 중간에서 닫히지 않는다.
             return "Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; "
                  + "$ae = [System.Windows.Automation.AutomationElement]; $ct = [System.Windows.Automation.ControlType]; "
                  + "$el = $ae::FromHandle([IntPtr]" + hwnd.ToString(CultureInfo.InvariantCulture) + "); "
                  + "$strip = $el.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition($ae::ControlTypeProperty, $ct::Tab))); "
                  + "if ($strip -eq $null) { exit 3 }; "
                  + "$tabs = $strip.FindAll([System.Windows.Automation.TreeScope]::Children, (New-Object System.Windows.Automation.PropertyCondition($ae::ControlTypeProperty, $ct::TabItem))); "
-                 + "$needle = '" + needle + "'; $pick = $null; "
+                 + "$needle = [string]$env:OMA_TAB_TITLE; $pick = $null; "
                  + "foreach ($t in $tabs) { $n = [string]$t.Current.Name; if ($needle.Length -gt 0 -and $pick -eq $null -and $n.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $pick = $t }; Write-Output ('tab: ' + $n) }; "
                  + "if ($needle.Length -eq 0) { exit 0 }; if ($pick -eq $null) { exit 4 }; "
                  + "$pick.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep -Milliseconds 150; "
@@ -170,7 +171,9 @@ namespace OpenMascotAI.Jarvis.Tools
             try { win = PickBrowserWindow(WindowQuery.Live(), Win32.GetForegroundWindow()); }
             catch (Exception e) { return ToolOutcome.Failure("window_query_failed", e.Message); }
             if (win == null) return ToolOutcome.Failure("not_found", "열려 있는 브라우저 창이 없어요");
-            var r = PsRunner.Run(TabScript(win.Handle.ToInt64(), title), 15, ct);
+            // 탭 제목은 환경 변수로 넘긴다(부록 S5) — 스크립트 문자열 조립을 쓰지 않는다.
+            var env = new System.Collections.Generic.Dictionary<string, string> { ["OMA_TAB_TITLE"] = (title ?? "").Trim() };   // loc-ignore 환경 변수 이름
+            var r = PsRunner.Run(TabScript(win.Handle.ToInt64()), 15, ct, env);
             if (r.Canceled) return ToolOutcome.Failure("cancelled");
             ParseTabOutput(r.Stdout, out var tabs, out var closed);
             var list = tabs.Count == 0 ? "(없음)" : string.Join("\n", tabs.ConvertAll(t => "- " + t));

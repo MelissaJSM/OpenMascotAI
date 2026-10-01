@@ -59,5 +59,78 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsTrue(JarvisRiskPolicy.IsNegative("취소해"));
             Assert.IsFalse(JarvisRiskPolicy.IsAffirmative("취소해"));
         }
+
+        /// <summary>
+        /// 부록 S6 — 긍정어 하나가 섞였다고 승인하지 않는다. 모든 낱말이 긍정일 때만 '예'이고,
+        /// 머뭇거림 낱말("잠깐"·"안"·"좀"·"기다려"·"말고")은 거부 쪽으로 센다.
+        /// </summary>
+        [TestCase("어 잠깐만")]
+        [TestCase("확인 좀 해볼게")]
+        [TestCase("어 안 할래")]
+        [TestCase("잠깐만")]
+        [TestCase("기다려")]
+        [TestCase("좀 있다 해")]
+        [TestCase("이따 할게")]
+        public void HesitationAndMixed_AreNotApproved(string text)
+        {
+            Assert.IsFalse(JarvisRiskPolicy.IsAffirmative(text), text + " 는 승인되면 안 된다");
+        }
+
+        [TestCase("어 잠깐만")]
+        [TestCase("어 안 할래")]
+        [TestCase("잠깐")]
+        [TestCase("기다려")]
+        [TestCase("이거 말고")]
+        public void Hesitation_CountsAsNegative(string text)
+        {
+            Assert.IsTrue(JarvisRiskPolicy.IsNegative(text), text + " 는 거부로 봐야 한다");
+        }
+
+        [Test]
+        public void KeptApprovals_StillPass()
+        {
+            foreach (var yes in new[] { "응", "네", "해 줘", "응 해줘", "네, 해주세요", "오케이 진행해", "그래", "좋아" })
+                Assert.IsTrue(JarvisRiskPolicy.IsAffirmative(yes), yes);
+        }
+
+        /// <summary>
+        /// 부록 S6 — 고위험 그룹(powershell·power·force_kill)의 확인은 화자 등록이 없으면 음성 답을 받지 않는다.
+        /// 저위험 그룹과 화자 등록이 된 경우는 음성 답을 그대로 받고, 타이핑 답은 이 제한과 무관하다(호출부가 가른다).
+        /// </summary>
+        [TestCase("powershell", false, false)]
+        [TestCase("power", false, false)]
+        [TestCase("force_kill", false, false)]
+        [TestCase("powershell", true, true)]
+        [TestCase("power", true, true)]
+        [TestCase("recycle", false, true)]
+        [TestCase("file_overwrite", false, true)]
+        [TestCase("input", false, true)]
+        [TestCase(null, false, true)]
+        public void VoiceAnswerAllowed_HighRiskNeedsEnrollment(string group, bool enrolled, bool expected)
+        {
+            Assert.AreEqual(expected, JarvisRiskPolicy.VoiceAnswerAllowed(group, enrolled));
+        }
+
+        /// <summary>검토(최종) 4 — 여러 단계를 한 번에 묻는 루틴 확인은 가장 엄한 그룹(PowerShell > 전원 > 강제 종료 > 그 밖의 첫 그룹)을 쓴다.</summary>
+        [Test]
+        public void MostSevereGroup_PrefersHighRisk()
+        {
+            Assert.AreEqual(JarvisRiskGroups.Power, JarvisRiskPolicy.MostSevereGroup(new[] { "recycle", "power" }));
+            Assert.AreEqual(JarvisRiskGroups.Powershell, JarvisRiskPolicy.MostSevereGroup(new[] { "input", "power", "powershell" }));
+            Assert.AreEqual(JarvisRiskGroups.ForceKill, JarvisRiskPolicy.MostSevereGroup(new[] { "file_overwrite", "force_kill" }));
+            Assert.AreEqual(JarvisRiskGroups.Recycle, JarvisRiskPolicy.MostSevereGroup(new[] { "recycle", "input" }), "고위험이 없으면 첫 그룹");
+            Assert.IsNull(JarvisRiskPolicy.MostSevereGroup(new string[0]));
+            Assert.IsNull(JarvisRiskPolicy.MostSevereGroup(new[] { null, "" }));
+            Assert.IsNull(JarvisRiskPolicy.MostSevereGroup(null));
+        }
+
+        /// <summary>검토 3 — 다른 기기 서버 동의 확인도 고위험: 화자 등록이 없으면 음성 "응"으로 승인하지 않는다(버튼·입력만).</summary>
+        [Test]
+        public void VoiceAnswerAllowed_RemoteConsentIsHighRisk()
+        {
+            Assert.IsFalse(JarvisRiskPolicy.VoiceAnswerAllowed(JarvisRiskPolicy.RemoteConsentGroup, false));
+            Assert.IsTrue(JarvisRiskPolicy.VoiceAnswerAllowed(JarvisRiskPolicy.RemoteConsentGroup, true));
+            CollectionAssert.DoesNotContain(JarvisRiskGroups.All, JarvisRiskPolicy.RemoteConsentGroup, "서버 RISK_GROUPS 파리티 목록에는 넣지 않는다(클라 전용 확인)");
+        }
     }
 }

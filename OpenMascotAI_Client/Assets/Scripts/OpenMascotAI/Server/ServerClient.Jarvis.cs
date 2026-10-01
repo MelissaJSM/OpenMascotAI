@@ -33,8 +33,14 @@ namespace OpenMascotAI.Server
         private void OnToolRequest(ToolRequestMsg req)
         {
             if (req == null || string.IsNullOrEmpty(req.call_id)) return;
-            _streamWaitEpoch = Time.realtimeSinceStartup;   // 도구 실행 중 — 세그먼트 대기 연장 (게이트 스펙 §4)
-            _ledger.Touch(Time.realtimeSinceStartup);        // 대기 회계 TTL도 미룬다 — 도구 턴은 첫 세그먼트까지 수 분이 걸릴 수 있다
+            // 부록 S14 ① — 대기 중이거나 재생 중인 chat 턴이 있을 때만 도구 요청을 받는다(req_id가 있으면 그 턴에 대조, 없으면 구 서버로 보고
+            // 대기/재생 중 턴 유무만 본다). 사용자가 말하지 않았는데(턴이 없는데) 서버 결함·다른 PC 서버가 도구를 돌리는 것을 막는다.
+            if (!_ledger.AcceptsToolSignal(req.req_id))
+            {
+                DebugLog.Verbose("[JARVIS] 대기 중인 대화 턴이 없어 도구 요청을 거부: " + req.name);   // loc-ignore 진단 로그
+                SendToolResult(ToolResultPayload.Failure(req.call_id, "no_pending_turn"));
+                return;
+            }
             var host = GameManager.Instance != null ? GameManager.Instance.JarvisHost : null;
             if (host == null)
             {
@@ -42,15 +48,28 @@ namespace OpenMascotAI.Server
                 SendToolResult(ToolResultPayload.Failure(req.call_id, "client_not_ready"));
                 return;
             }
-            if (!string.IsNullOrEmpty(req.say) && _panelManager != null) _panelManager.ResponseTextProcess(req.say, true);
+            // 부록 S14 ② — 턴당 실행 수를 클라에서도 센다. 설정 한도(jarvis.maxCalls)를 넘으면 거부(서버만 세던 것을 이중 방어).
+            var js = host.Settings;
+            int max = js != null ? Mathf.Max(1, js.maxCalls) : 4;
+            if (_ledger.CountToolCall(req.req_id) > max)
+            {
+                DebugLog.Verbose($"[JARVIS] 한 턴 도구 호출 한도({max}) 초과 — 거부: " + req.name);   // loc-ignore 진단 로그
+                SendToolResult(ToolResultPayload.Failure(req.call_id, "too_many_calls"));
+                return;
+            }
+            _streamWaitEpoch = Time.realtimeSinceStartup;   // 도구 실행 중 — 세그먼트 대기 연장 (게이트 스펙 §4)
+            _ledger.Touch(req.req_id, Time.realtimeSinceStartup);   // 대기 회계 TTL을 해당 턴만, 상한 안에서 미룬다(부록 S14 ③)
+            // say 말풍선은 자비스 허용(OFF 검사) 뒤에만 띄운다(검증 새-4) — 클라에서 자비스를 꺼 두었는데 서버가 보낸 한마디가
+            // 말풍선에 뜨면 안 된다. HandleToolRequest가 OFF면 즉시 jarvis_disabled로 돌려보내므로, 여기서 설정을 먼저 본다.
+            if (js != null && js.enabled && !string.IsNullOrEmpty(req.say) && _panelManager != null) _panelManager.ResponseTextProcess(req.say, true);
             host.HandleToolRequest(req, SendToolResult);
         }
 
         /// <summary>status(stage=tool_running) 하트비트 — 서버가 도구를 실행 중이라는 신호. 대기 연장 + 자막이 없을 때만 "…작업 중" 임시 표시. 메인 스레드.</summary>
-        private void OnToolRunning()
+        private void OnToolRunning(string reqId = null)
         {
             _streamWaitEpoch = Time.realtimeSinceStartup;   // 도구 실행 중 — 세그먼트 대기 연장 (게이트 스펙 §4)
-            _ledger.Touch(Time.realtimeSinceStartup);        // 대기 회계 TTL도 미룬다(10초 하트비트마다)
+            _ledger.Touch(reqId, Time.realtimeSinceStartup);   // 대기 회계 TTL을 해당 턴만, 상한 안에서 미룬다(부록 S14 ③)
             // 로딩 표정은 채팅 전송 시 이미 LoadingCharacterAction(3545)로 시작됨.
             // 세그먼트 자막이 이미 떠 있으면 유지한다(게이트 스펙 §5 "말풍선 유지") — 덮어쓰면 앞 문장이 사라진다.
             // 자막이 없을 때만 일시 상태로 표시 — 다음 문장이 오면 누적되지 않고 교체된다 (스펙 2026-09-02 §5-4, C2).

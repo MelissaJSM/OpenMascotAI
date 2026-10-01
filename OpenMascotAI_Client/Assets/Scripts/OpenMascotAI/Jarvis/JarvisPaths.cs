@@ -23,6 +23,8 @@ namespace OpenMascotAI.Jarvis
         readonly Func<string, string> _env;
         readonly Func<string, string> _knownFolder;
         readonly string[] _protectedRoots;
+        /// <summary>쓰기·이름변경 때 "막지는 않되 확인을 받는" 민감 위치(시작프로그램·앱 데이터·설정 파일 폴더, 부록 S4). IsProtected(차단)와 다르다.</summary>
+        readonly string[] _sensitiveRoots;
         /// <summary>%NAME% 꼴 환경 변수 참조.</summary>
         static readonly Regex EnvVar = new Regex("%([A-Za-z_][A-Za-z0-9_]*)%");
 
@@ -30,17 +32,27 @@ namespace OpenMascotAI.Jarvis
         /// <param name="protectedRoots">쓰기·삭제를 막을 시스템 폴더. null이면 env로 기본값(%WINDIR%·Program Files·ProgramData\Microsoft)을 만든다.</param>
         /// <param name="knownFolder">알려진 폴더 조회(키 → 실제 경로, 모르면 null). null이거나 답이 없으면 홈 아래 고정 이름(Documents 등)으로 폴백한다.</param>
         public JarvisPaths(string home, string desktop, Func<string, string> env, IEnumerable<string> protectedRoots = null,
-                           Func<string, string> knownFolder = null)
+                           Func<string, string> knownFolder = null, IEnumerable<string> sensitiveRoots = null)
         {
             _home = home; _desktop = desktop; _env = env; _knownFolder = knownFolder;
             _protectedRoots = Prepare(protectedRoots ?? DefaultProtectedRoots(env));
+            _sensitiveRoots = Prepare(sensitiveRoots ?? new string[0]);
         }
 
-        /// <summary>실제 사용자 프로필·바탕화면·프로세스 환경 변수·셸 알려진 폴더(SHGetKnownFolderPath)로 만든 인스턴스(런타임용).</summary>
-        public static JarvisPaths Default()
-            => new JarvisPaths(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                               Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                               Environment.GetEnvironmentVariable, null, ShellKnownFolder);
+        /// <summary>
+        /// 실제 사용자 프로필·바탕화면·프로세스 환경 변수·셸 알려진 폴더(SHGetKnownFolderPath)로 만든 인스턴스(런타임용).
+        /// extraSensitive는 앱이 아는 민감 위치(설정 파일 폴더·persistentDataPath 등)를 더한다 — 시작프로그램 폴더는 여기서 자동으로 넣는다(부록 S4).
+        /// </summary>
+        public static JarvisPaths Default(IEnumerable<string> extraSensitive = null)
+        {
+            var sensitive = new List<string>();
+            try { var sp = OpenMascotAI.Native.Win32.KnownFolderPath(OpenMascotAI.Native.Win32.FolderStartup); if (!string.IsNullOrWhiteSpace(sp)) sensitive.Add(sp); }
+            catch (Exception) { }
+            if (extraSensitive != null) sensitive.AddRange(extraSensitive);
+            return new JarvisPaths(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                                   Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                                   Environment.GetEnvironmentVariable, null, ShellKnownFolder, sensitive);
+        }
 
         /// <summary>조회 키 → SHGetKnownFolderPath. 모르는 키·실패는 null(폴백).</summary>
         static string ShellKnownFolder(string key)
@@ -100,7 +112,27 @@ namespace OpenMascotAI.Jarvis
             string p;
             try { p = Path.GetFullPath(fullPath.Trim().Trim('"')); } catch (Exception) { return true; }
             p = p.TrimEnd('\\', '/');
-            foreach (var root in _protectedRoots)
+            return UnderAny(p, _protectedRoots);
+        }
+
+        /// <summary>
+        /// 쓰기·이름변경·복사·이동의 대상이 민감 위치(시작프로그램 폴더·앱 데이터·설정 파일 폴더) 안인가 — 막지는 않되 확인을 받는다(부록 S4).
+        /// 여기에 쓰면 다음 로그인 때 자동 실행되거나 자비스 자신의 설정·허용 목록이 바뀔 수 있어서다. 판정 실패(이상한 경로)는 안전 쪽인 "민감함"으로.
+        /// </summary>
+        public bool IsSensitiveWriteTarget(string fullPath)
+        {
+            if (_sensitiveRoots.Length == 0) return false;
+            if (string.IsNullOrWhiteSpace(fullPath)) return false;
+            string p;
+            try { p = Path.GetFullPath(fullPath.Trim().Trim('"')); } catch (Exception) { return true; }
+            p = p.TrimEnd('\\', '/');
+            return UnderAny(p, _sensitiveRoots);
+        }
+
+        /// <summary>정규화된 경로 p가 roots 중 하나와 같거나 그 하위(폴더 경계)인가.</summary>
+        static bool UnderAny(string p, string[] roots)
+        {
+            foreach (var root in roots)
             {
                 if (string.Equals(p, root, StringComparison.OrdinalIgnoreCase)) return true;
                 if (p.Length > root.Length &&

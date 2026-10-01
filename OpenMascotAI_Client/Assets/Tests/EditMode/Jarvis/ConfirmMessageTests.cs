@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using OpenMascotAI.Jarvis;
+using OpenMascotAI.Settings;
 
 namespace OpenMascotAI.Jarvis.Tests
 {
@@ -38,8 +39,22 @@ namespace OpenMascotAI.Jarvis.Tests
         {
             StringAssert.Contains("휴지통", JarvisDispatcher.BuildConfirmMessage("move_to_recycle_bin", A("path", "a.txt")));
             StringAssert.Contains("휴지통", JarvisDispatcher.BuildConfirmMessage("empty_recycle_bin", A()));
-            StringAssert.Contains("shutdown", JarvisDispatcher.BuildConfirmMessage("power", A("action", "shutdown")));
             StringAssert.Contains("강제 종료", JarvisDispatcher.BuildConfirmMessage("kill_process", A("name_or_pid", "notepad")));
+        }
+
+        /// <summary>C8·결정 G5 — 전원 동작은 원시 값('sleep'·'shutdown')이 아니라 사람 말로 물어본다.</summary>
+        [Test]
+        public void Power_UsesHumanWording_NotRawAction()
+        {
+            StringAssert.Contains("끌까요", JarvisDispatcher.BuildConfirmMessage("power", A("action", "shutdown")));
+            StringAssert.Contains("절전", JarvisDispatcher.BuildConfirmMessage("power", A("action", "sleep")));
+            StringAssert.Contains("최대 절전", JarvisDispatcher.BuildConfirmMessage("power", A("action", "hibernate")));
+            StringAssert.Contains("다시 시작", JarvisDispatcher.BuildConfirmMessage("power", A("action", "restart")));
+            StringAssert.Contains("잠", JarvisDispatcher.BuildConfirmMessage("power", A("action", "lock")));
+            StringAssert.Contains("로그아웃", JarvisDispatcher.BuildConfirmMessage("power", A("action", "sign_out")));
+            // 원시 값이 그대로 새어 나오지 않는다.
+            StringAssert.DoesNotContain("sleep", JarvisDispatcher.BuildConfirmMessage("power", A("action", "sleep")));
+            StringAssert.DoesNotContain("shutdown", JarvisDispatcher.BuildConfirmMessage("power", A("action", "shutdown")));
         }
 
         [Test]
@@ -49,6 +64,54 @@ namespace OpenMascotAI.Jarvis.Tests
             StringAssert.Contains("…", msg);           // 60자에서 끊는다
             Assert.Less(msg.Length, 200);
             StringAssert.Contains("ctrl+s", JarvisDispatcher.BuildConfirmMessage("send_hotkey", A("keys", "ctrl+s")));
+        }
+
+        /// <summary>
+        /// 검토(최종) 2 — 쓰기·복사·이동 확인은 왜 묻는지 말한다: 새 실행·스크립트 파일 / 보호 위치 / 기존 파일 덮어쓰기 / 새 파일.
+        /// 새 파일인데 "덮어쓸까요"라고 묻던 것을 고친다(서버만 확인을 요청한 경우 클라 그룹은 없다).
+        /// </summary>
+        [Test]
+        public void WriteCopyMove_SayWhyTheyAsk()
+        {
+            var ps = JarvisRiskGroups.Powershell; var ow = JarvisRiskGroups.FileOverwrite;
+            var w1 = JarvisDispatcher.BuildConfirmMessage("write_text_file", A("path", "run.bat"), ps);
+            StringAssert.Contains("run.bat", w1); StringAssert.Contains("실행", w1); StringAssert.DoesNotContain("덮어", w1);
+            var w2 = JarvisDispatcher.BuildConfirmMessage("write_text_file", A("path", @"C:\Startup\note.txt"), ps);
+            StringAssert.Contains("보호 위치", w2); StringAssert.DoesNotContain("덮어", w2);
+            StringAssert.Contains("덮어쓸까요", JarvisDispatcher.BuildConfirmMessage("write_text_file", A("path", "a.txt"), ow));
+            var w4 = JarvisDispatcher.BuildConfirmMessage("write_text_file", A("path", "new.txt"));
+            StringAssert.Contains("새 파일", w4); StringAssert.DoesNotContain("덮어", w4);
+
+            StringAssert.Contains("실행", JarvisDispatcher.BuildConfirmMessage("copy", A("src", "a", "dst", "x.exe"), ps));
+            StringAssert.Contains("보호 위치", JarvisDispatcher.BuildConfirmMessage("move", A("src", "a", "dst", @"C:\Startup\x.txt"), ps));
+            StringAssert.Contains("덮어쓸까요", JarvisDispatcher.BuildConfirmMessage("copy", A("src", "a", "dst", "b.txt"), ow));
+
+            // rename·unzip도 도구 이름(기본 문장) 대신 사유를 말한다
+            var r = JarvisDispatcher.BuildConfirmMessage("rename", A("path", "a.txt", "new_name", "run.bat"), ps);
+            StringAssert.Contains("run.bat", r); StringAssert.DoesNotContain("'rename'", r);
+            StringAssert.Contains("보호 위치", JarvisDispatcher.BuildConfirmMessage("rename", A("path", @"C:\Startup\a.txt", "new_name", "b.txt"), ps));
+            StringAssert.Contains("보호 위치", JarvisDispatcher.BuildConfirmMessage("unzip", A("src", "a.zip", "dst", @"C:\Startup\x"), ps));
+            StringAssert.Contains("덮어", JarvisDispatcher.BuildConfirmMessage("unzip", A("src", "a.zip", "dst", "out"), ow));
+        }
+
+        /// <summary>검토(최종) 5 — send_hotkey도 window 인자가 있으면 대상 창 이름을 보여 준다(C17).</summary>
+        [Test]
+        public void SendHotkey_NamesTargetWindow_WhenGiven()
+        {
+            var m = JarvisDispatcher.BuildConfirmMessage("send_hotkey", A("keys", "ctrl+s", "window", "메모장"));
+            StringAssert.Contains("메모장", m); StringAssert.Contains("ctrl+s", m);
+            StringAssert.DoesNotContain("메모장", JarvisDispatcher.BuildConfirmMessage("send_hotkey", A("keys", "ctrl+s")));
+        }
+
+        /// <summary>C17 — window 인자가 있으면 "활성 창"이 아니라 대상 창 이름을 보여 준다.</summary>
+        [Test]
+        public void Input_NamesTargetWindow_WhenGiven()
+        {
+            var withWindow = JarvisDispatcher.BuildConfirmMessage("type_text", A("text", "안녕", "window", "메모장"));
+            StringAssert.Contains("메모장", withWindow);
+            StringAssert.DoesNotContain("활성 창", withWindow);
+            var active = JarvisDispatcher.BuildConfirmMessage("type_text", A("text", "안녕"));
+            StringAssert.Contains("활성 창", active);
         }
 
         /// <summary>app_exit — 종료와 재시작은 되돌림 비용이 달라 문장이 갈라져야 한다.

@@ -179,6 +179,63 @@ namespace OpenMascotAI.Jarvis.Tools
             try { return (Path.GetExtension(target.Trim().Trim('"')) ?? "").ToLowerInvariant(); } catch { return ""; }
         }
 
+        // ── 열기·쓰기 확인 판정의 확장자 목록(부록 S4). 서버 Core/jarvis/risk.py의 같은 이름 집합과 글자 단위로 맞춘다(파리티). ──
+        /// <summary>
+        /// "열기"가 뷰어·편집기를 띄울 뿐 코드가 돌지 않는 문서·미디어 확장자 — 열기(open_path·play_file·open_with)·
+        /// 인자 붙은 실행의 **허용 목록**이다. 이 밖은 확인을 받는다(거부 목록 방식의 구멍을 뒤집음).
+        /// .svg는 스크립트를 품을 수 있고 기본 앱이 브라우저일 수 있어 뺐다 — 열 때 확인을 받는다(검토 2).
+        /// </summary>
+        static readonly HashSet<string> DocMediaExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".txt", ".md", ".rtf", ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".csv", ".tsv",
+            ".hwp", ".hwpx", ".odt", ".ods", ".odp", ".json", ".xml", ".log", ".ini", ".cfg", ".yaml", ".yml",
+            ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".ico", ".tif", ".tiff", ".heic",
+            ".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".wma", ".opus",
+            ".mp4", ".mkv", ".avi", ".mov", ".webm", ".wmv", ".flv", ".m4v", ".mpg", ".mpeg",
+        };
+
+        /// <summary>
+        /// 만들거나 "열면" 코드가 돌 수 있는 실행·스크립트 확장자 — 쓰기·이름변경·복사·이동의 대상이 이 형식이면 확인한다(부록 S4).
+        /// 열기 판정은 허용 목록(DocMediaExts) 뒤집기로 하므로 완전할 필요가 없고, 여기 목록은 "쓰기로 새 코드 파일을 만드는" 경우 전용이다.
+        /// </summary>
+        static readonly HashSet<string> CodeExecExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".bat", ".cmd", ".ps1", ".psm1", ".psc1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta",
+            ".exe", ".com", ".msi", ".scr", ".lnk", ".pif", ".cpl", ".msc", ".reg", ".inf", ".scf", ".url",
+            ".jar", ".sh", ".py", ".pyw", ".gadget", ".application",
+        };
+
+        /// <summary>대상이 문서·미디어 확장자인가(열기·인자 허용 목록).</summary>
+        public static bool IsDocOrMedia(string path) { var e = Ext(path); return e.Length > 0 && DocMediaExts.Contains(e); }
+
+        /// <summary>대상이 실행·스크립트(코드) 확장자인가 — 쓰기·이름변경으로 새 코드 파일을 만들면 확인 대상(부록 S4).</summary>
+        public static bool IsCodeOrExecFile(string path) { var e = Ext(path); return e.Length > 0 && CodeExecExts.Contains(e); }
+
+        /// <summary>
+        /// 열기 계열(open_path·play_file·open_with)이 확인을 받아야 하는가 — 폴더·확장자 없음·문서·미디어는 통과, 그 밖은 확인(부록 S4 ③).
+        /// 인자는 호출부가 **정규화한 경로**여야 한다(판정과 실행이 같은 경로를 보도록, 검증 새-1).
+        /// </summary>
+        public static bool OpenNeedsConfirm(string normalizedPath)
+        {
+            var e = Ext(normalizedPath);
+            if (e.Length == 0) return false;        // 폴더·확장자 없는 대상 — 기본 앱/탐색기로 열 뿐
+            return !DocMediaExts.Contains(e);       // 문서·미디어가 아니면 확인
+        }
+
+        /// <summary>
+        /// launch_app에 붙은 인자를 확인 없이 둬도 되는가(부록 S4 ①) — 인자가 '문서·미디어 파일 경로 하나'뿐일 때만 허용.
+        /// 플래그(-, /)·여러 인자(공백)·비문서 파일은 확인 대상. 감싼 따옴표는 벗기고 본다.
+        /// </summary>
+        public static bool LaunchArgsAllowed(string args)
+        {
+            var a = (args ?? "").Trim();
+            if (a.Length == 0) return true;
+            if (a.Length >= 2 && a[0] == '"' && a[a.Length - 1] == '"') a = a.Substring(1, a.Length - 2);
+            if (a.IndexOf(' ') >= 0 || a.IndexOf('\t') >= 0) return false;   // 인자 여럿 또는 따옴표 밖 공백
+            if (a.StartsWith("-", StringComparison.Ordinal) || a.StartsWith("/", StringComparison.Ordinal)) return false;   // 플래그
+            return IsDocOrMedia(a);
+        }
+
         /// <summary>
         /// launch_app이 실제로 실행할 대상 — 별칭 → 정규화된 실제 경로 → 시작 메뉴 바로가기 → 원문.
         /// 위험 판정(RiskGroup)과 실행(Launch)이 반드시 같은 결론을 보도록 한 곳에 모은다.

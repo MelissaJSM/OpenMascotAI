@@ -53,6 +53,25 @@ namespace OpenMascotAI.Server.Protocol
         /// <summary>port가 비었을 때의 폴백 — 서버 기본 포트(인트로 HealthUrl과 동일 규칙).</summary>
         public const string DefaultPort = "3545";
 
+        /// <summary>
+        /// 서버 주소(ip/host)가 이 PC인가 — localhost·127.0.0.0/8·::1·IPv4-mapped 루프백(::ffff:127.0.0.1)·이 PC를 뜻하는
+        /// 미지정 주소(0.0.0.0·::)·빈 값(기본 localhost 폴백). 그 밖(다른 IP·호스트 이름)은 다른 기기로 본다(부록 S14 ④, 검토 5).
+        /// 자비스는 다른 기기 서버가 이 PC의 앱·파일·전원을 조종할 수 있어 비루프백이면 경고·동의를 받는다.
+        /// </summary>
+        public static bool IsLoopbackHost(string ip)
+        {
+            var h = (ip ?? "").Trim();
+            if (h.Length == 0) return true;                 // 빈 값 = 기본 localhost 폴백(Build와 같은 규칙)
+            // [::1]·대괄호 IPv6 표기 정리
+            if (h.Length >= 2 && h[0] == '[' && h[h.Length - 1] == ']') h = h.Substring(1, h.Length - 2);
+            if (string.Equals(h, "localhost", StringComparison.OrdinalIgnoreCase)) return true;
+            if (!System.Net.IPAddress.TryParse(h, out var addr)) return false;   // 그 밖의 호스트 이름은 다른 기기
+            if (addr.IsIPv4MappedToIPv6) addr = addr.MapToIPv4();               // ::ffff:127.0.0.1 → 127.0.0.1
+            if (System.Net.IPAddress.IsLoopback(addr)) return true;             // 127.0.0.0/8, ::1
+            // 0.0.0.0·:: — 연결 대상으로 쓰이면 이 PC를 가리킨다(서버 기본 바인드 값을 그대로 적은 경우).
+            return addr.Equals(System.Net.IPAddress.Any) || addr.Equals(System.Net.IPAddress.IPv6Any);
+        }
+
         /// <summary>ip/port/clientId로 URL 묶음을 만든다. 빈 ip/port는 기본값으로, 앞뒤 공백은 잘라낸다. 예외를 던지지 않는다.</summary>
         public static ServerUrls Build(string ip, string port, string clientId)
         {

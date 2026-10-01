@@ -47,7 +47,8 @@ namespace OpenMascotAI.Jarvis.Tools
                                             if (AppAliases.IsShellHost(t) || AppAliases.IsShellHost(raw)
                                                 || AppAliases.IsShortcut(t) || AppAliases.IsShortcut(raw))
                                                 return JarvisRiskGroups.Powershell;
-                                            return null;
+                                            // 일반 앱이라도 인자가 '문서·미디어 파일 하나'가 아니면(플래그·여러 인자·비문서) 임의 실행에 가까워 확인을 받는다(부록 S4 ①).
+                                            return AppAliases.LaunchArgsAllowed(args) ? null : JarvisRiskGroups.Powershell;
                                         });
             yield return new LambdaTool("close_app", JarvisCategories.App, (a, h, ct) => Task.FromResult(Close(a.GetString("name"), a.GetBool("force"), ct)),
                                         risk: a => a.GetBool("force") ? JarvisRiskGroups.ForceKill : null);

@@ -53,6 +53,10 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("run:출근 모드", JarvisConfirmAllow.TargetOf("routine", Args("action", "run", "name", "출근 모드")));
             Assert.AreEqual("*", JarvisConfirmAllow.TargetOf("empty_recycle_bin", Args()));
             Assert.AreEqual("*", JarvisConfirmAllow.TargetOf("delete_note", null));
+            // 검토(최종) 1 — rename은 경로+새 이름으로 기억한다("이 동작만 기억합니다"와 맞게, 도구 전체가 아니다).
+            Assert.AreEqual(@"C:\a.txt|run.bat", JarvisConfirmAllow.TargetOf("rename", Args("path", @" C:\a.txt ", "new_name", " run.bat ")));
+            Assert.AreNotEqual(JarvisConfirmAllow.TargetOf("rename", Args("path", "a.txt", "new_name", "b.bat")),
+                               JarvisConfirmAllow.TargetOf("rename", Args("path", "a.txt", "new_name", "c.bat")));
         }
 
         /// <summary>확인이 붙는 도구는 전부 대상 키가 "*"보다 좁아야 한다 — 도구 전체를 기억하는 것은 명시된 넷뿐(리뷰 I4).</summary>
@@ -71,6 +75,7 @@ namespace OpenMascotAI.Jarvis.Tests
                 ["send_hotkey"] = Args("keys", "ctrl+s"), ["press_key"] = Args("key", "enter"), ["delete_note"] = Args("id", "1"),
                 ["save_screenshot"] = Args("path", "a.png"), ["mascot"] = Args("action", "set_character", "value", "x"),
                 ["register_alias"] = Args("name", "a", "target", "b"), ["routine"] = Args("action", "save", "name", "x"),
+                ["rename"] = Args("path", "a.txt", "new_name", "b.bat"),   // 부록 S4로 확인 대상이 됐다
             };
             foreach (var kv in samples)
             {
@@ -98,7 +103,11 @@ namespace OpenMascotAI.Jarvis.Tests
         {
             Assert.IsTrue(JarvisConfirmAllow.CanRememberGroup(JarvisRiskGroups.Powershell));
             Assert.IsTrue(JarvisConfirmAllow.CanRememberGroup(JarvisRiskGroups.Recycle));
+            Assert.IsTrue(JarvisConfirmAllow.CanRememberGroup(JarvisRiskGroups.FileOverwrite));
+            Assert.IsTrue(JarvisConfirmAllow.CanRememberGroup(JarvisRiskGroups.Input));
             Assert.IsFalse(JarvisConfirmAllow.CanRememberGroup(JarvisRiskGroups.AppExit), "앱 종료는 되돌릴 수 없다");
+            Assert.IsFalse(JarvisConfirmAllow.CanRememberGroup(JarvisRiskGroups.Power), "전원은 기억 대상에서 제외(G5)");
+            Assert.IsFalse(JarvisConfirmAllow.CanRememberGroup(JarvisRiskGroups.ForceKill), "강제 종료는 기억 대상에서 제외(G5)");
             Assert.IsFalse(JarvisConfirmAllow.CanRememberGroup("unknown"));
             Assert.IsFalse(JarvisConfirmAllow.CanRememberGroup(null));
             Assert.IsFalse(JarvisConfirmAllow.CanRememberGroup(""));

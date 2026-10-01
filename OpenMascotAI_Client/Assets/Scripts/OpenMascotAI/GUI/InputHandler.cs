@@ -272,7 +272,10 @@ namespace OpenMascotAI.GUI
         /// 채팅 입력값을 처리하여 서버로 전송합니다.
         /// RAG 기능이 서버 내부 로직으로 통합되어, 이제는 단순히 메시지만 전송합니다.
         /// </summary>
-        public void ProcessInput(string input)
+        public void ProcessInput(string input) => ProcessInput(input, false);
+
+        /// <summary>fromVoice=true면 음성 인식으로 들어온 발화 — 자비스 고위험 확인의 음성 답 제한(부록 S6)에 쓰인다.</summary>
+        public void ProcessInput(string input, bool fromVoice)
         {
             // 안전성 체크
             if (this == null || gameObject == null) return;
@@ -288,7 +291,7 @@ namespace OpenMascotAI.GUI
 
                 // 자비스 확인 대기 중 "응/아니" 같은 짧은 답은 채팅이 아니라 확인 응답으로 소비한다(스펙 §5).
                 var jarvis = GameManager.Instance != null ? GameManager.Instance.JarvisHost : null;
-                if (jarvis != null && jarvis.TryAnswerPendingConfirm(input)) { ClearInputField(); return; }
+                if (jarvis != null && jarvis.TryAnswerPendingConfirm(input, fromVoice)) { ClearInputField(); return; }
 
                 if (!string.IsNullOrEmpty(input))
                 {

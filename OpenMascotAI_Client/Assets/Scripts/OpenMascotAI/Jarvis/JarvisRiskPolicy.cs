@@ -38,15 +38,65 @@ namespace OpenMascotAI.Jarvis
         /// <summary>부정 어휘 — 한 글자 항목은 완전 일치, 두 글자 이상은 접두 일치까지 본다(MatchesList).</summary>
         static readonly string[] No = { "아니", "아뇨", "아니요", "아니오", "하지마", "하지 마", "취소", "no", "nope", "ㄴㄴ", "안돼", "안 돼", "됐어", "그만", "거부", "멈춰", "중단" };   // loc-ignore
 
+        // 머뭇거림·보류 낱말 — "지금 바로 해도 된다"가 아니라 "잠깐/확인해 보겠다"는 뜻이라 거부 쪽으로 센다
+        // (부록 S6: "어 잠깐만"·"어 안 할래"가 긍정으로 새던 것을 막는다). 두 글자 이상은 접두 일치("잠깐"→"잠깐만"),
+        // 한 글자("안")는 토큰 완전 일치만(그래서 "안녕"·"안내"에는 걸리지 않는다). MatchesList로 No와 함께 본다.
+        static readonly string[] Hesitation = { "잠깐", "기다려", "말고", "이따", "나중", "안", "좀" };   // loc-ignore
+
         /// <summary>긍정으로 인정하는 최대 토큰 수 — 긴 문장 속에 "ok"가 섞였다고 확인을 통과시키지 않는다.</summary>
         const int MaxAffirmativeTokens = 3;
 
-        /// <summary>짧은 문장(정규화 후 20자 이하)이 "아니오"인가. 긴 문장은 답으로 보지 않는다.</summary>
+        /// <summary>
+        /// 고위험 그룹(임의 명령 실행·전원·강제 종료)의 확인은 음성 답을 그대로 믿지 않는다(부록 S6):
+        /// 화자 등록(내 목소리만 인식)이 돼 있을 때만 음성 "응/아니"를 받고, 아니면 버튼·입력으로만 답한다.
+        /// 등록이 없으면 스피커 소리·옆 사람 목소리로도 승인될 수 있기 때문이다. 입력창 타이핑은 이 제한을 받지 않는다.
+        /// </summary>
+        static bool IsHighRiskGroup(string group)
+            => group == JarvisRiskGroups.Powershell || group == JarvisRiskGroups.Power || group == JarvisRiskGroups.ForceKill
+               || group == RemoteConsentGroup;
+
+        /// <summary>
+        /// 다른 기기 서버 동의 확인(검토 3)이 ConfirmRequest.Group에 싣는 값 — 서버 RISK_GROUPS 파리티 목록에는 없는 클라 전용 표식이다.
+        /// 고위험으로 다뤄 화자 등록이 없으면 음성 "응"으로 승인하지 않는다(스피커 소리로 승인되는 것을 막는다).
+        /// </summary>
+        public const string RemoteConsentGroup = "remote_consent";
+
+        /// <summary>
+        /// 여러 위험 그룹 중 가장 엄한 것 — 여러 단계를 한 번에 묻는 루틴 확인(RoutineTools)이 Group에 싣는다(검토 최종 4).
+        /// PowerShell > 전원 > 강제 종료 순으로 고위험을 먼저 고르고, 없으면 처음 나온 그룹, 하나도 없으면 null.
+        /// </summary>
+        public static string MostSevereGroup(System.Collections.Generic.IEnumerable<string> groups)
+        {
+            if (groups == null) return null;
+            string first = null;
+            bool ps = false, power = false, kill = false;
+            foreach (var g in groups)
+            {
+                if (string.IsNullOrEmpty(g)) continue;
+                if (first == null) first = g;
+                if (g == JarvisRiskGroups.Powershell) ps = true;
+                else if (g == JarvisRiskGroups.Power) power = true;
+                else if (g == JarvisRiskGroups.ForceKill) kill = true;
+            }
+            if (ps) return JarvisRiskGroups.Powershell;
+            if (power) return JarvisRiskGroups.Power;
+            if (kill) return JarvisRiskGroups.ForceKill;
+            return first;
+        }
+
+        /// <summary>
+        /// 음성으로 온 확인 답을 받아들여도 되는가 — 고위험 그룹이면서 화자 등록이 없으면 거부(버튼·입력으로만).
+        /// 저위험 그룹·화자 등록이 있는 경우는 음성 답을 그대로 받는다. 타이핑 답에는 쓰지 않는다(호출부가 fromVoice로 가른다).
+        /// </summary>
+        public static bool VoiceAnswerAllowed(string group, bool speakerEnrolled)
+            => !IsHighRiskGroup(group) || speakerEnrolled;
+
+        /// <summary>짧은 문장(정규화 후 20자 이하)이 "아니오"이거나 머뭇거림(보류)인가. 긴 문장은 답으로 보지 않는다.</summary>
         public static bool IsNegative(string text)
         {
             var t = Norm(text);
             if (t.Length == 0 || t.Length > 20) return false;
-            return MatchesList(No, t);
+            return MatchesList(No, t) || MatchesList(Hesitation, t);
         }
 
         /// <summary>짧은 문장이 "네"인가. 부정이 섞여 있으면("아니 해줘") 부정이 이긴다 — 실행 쪽으로 기울지 않는다.</summary>
@@ -85,28 +135,32 @@ namespace OpenMascotAI.Jarvis
         }
 
         /// <summary>
-        /// 긍정 전용 매칭(엄격) — 토큰 수가 3개 이하이고, 목록의 항목이 토큰 **완전 일치**(여러 단어 항목은
-        /// 연속 토큰열 일치)로 들어 있을 때만 참. 접두 일치를 쓰지 않으므로 "진행상황 알려줘"·"확인해 주세요"·
-        /// "그래프 보여줘"는 긍정이 아니다. 여러 단어 항목도 부분 문자열이 아니라 토큰열로 본다
-        /// ("해 주세요"가 "확인해 주세요" 안에 부분 문자열로 걸리는 것을 막는다).
+        /// 긍정 전용 매칭(엄격) — 토큰 수가 3개 이하이고, **모든 토큰**이 긍정 목록 항목으로 설명될 때만 참(부록 S6).
+        /// 전에는 긍정어 하나만 섞여도 통과해 "어 잠깐만"·"확인 좀 해볼게"가 '예'로 샜다. 이제는 토큰열 전체를
+        /// 긍정 항목(여러 단어 항목은 연속 토큰을 덮는다)으로 빠짐없이 덮을 수 있어야 한다 — 한 토큰이라도 긍정이
+        /// 아니면 거부. 접두 일치는 쓰지 않는다("진행상황"은 "진행"이 아니다).
         /// </summary>
         static bool MatchesAffirmative(string norm)
         {
             var tokens = Tokens(norm);
             if (tokens.Length == 0 || tokens.Length > MaxAffirmativeTokens) return false;
-            foreach (var entry in Yes)
+            // covered[i] = 토큰 0..i-1을 긍정 항목들로 빈틈없이 덮을 수 있는가(토큰열 분할 커버).
+            var covered = new bool[tokens.Length + 1];
+            covered[0] = true;
+            for (int i = 0; i < tokens.Length; i++)
             {
-                var et = Tokens(Norm(entry));
-                if (et.Length == 0 || et.Length > tokens.Length) continue;
-                for (int i = 0; i + et.Length <= tokens.Length; i++)
+                if (!covered[i]) continue;
+                foreach (var entry in Yes)
                 {
+                    var et = Tokens(Norm(entry));
+                    if (et.Length == 0 || i + et.Length > tokens.Length) continue;
                     bool all = true;
                     for (int j = 0; j < et.Length; j++)
                         if (!string.Equals(tokens[i + j], et[j], StringComparison.Ordinal)) { all = false; break; }
-                    if (all) return true;
+                    if (all) covered[i + et.Length] = true;
                 }
             }
-            return false;
+            return covered[tokens.Length];
         }
 
         /// <summary>공백 기준 토큰 분리(빈 토큰 제거).</summary>

@@ -48,5 +48,31 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.That(ServerUrls.Build("h", "1", "a b&c").Ws, Is.EqualTo("ws://h:1/ws?client_id=a%20b%26c"));
             Assert.That(ServerUrls.Build("h", "1", null).Ws, Is.EqualTo("ws://h:1/ws?client_id="));
         }
+
+        // 부록 S14 ④ — 서버 주소가 이 PC(루프백)인지 판정(다른 기기면 자비스 켤 때 동의)
+        [TestCase("", true)]
+        [TestCase(null, true)]
+        [TestCase("localhost", true)]
+        [TestCase("127.0.0.1", true)]
+        [TestCase("127.5.5.5", true)]
+        [TestCase(" 127.0.0.1 ", true)]
+        [TestCase("::1", true)]
+        [TestCase("[::1]", true)]
+        [TestCase("LocalHost", true)]
+        // 검토 5 — IPv4-mapped IPv6 루프백·이 PC를 뜻하는 미지정 주소
+        [TestCase("::ffff:127.0.0.1", true)]
+        [TestCase("[::ffff:127.0.0.1]", true)]
+        [TestCase("::ffff:7f00:1", true)]
+        [TestCase("0.0.0.0", true)]
+        [TestCase("::", true)]
+        [TestCase("::ffff:192.168.0.5", false)]
+        [TestCase("192.168.0.5", false)]
+        [TestCase("10.0.0.2", false)]
+        [TestCase("example.com", false)]
+        [TestCase("128.0.0.1", false)]
+        [TestCase("127.example", false)]        // 검토(최종) 6 — "127."로 시작해도 호스트 이름이면 다른 기기
+        [TestCase("127.0.0.1.example.test", false)]
+        public void IsLoopbackHost_Table(string ip, bool expected)
+            => Assert.That(ServerUrls.IsLoopbackHost(ip), Is.EqualTo(expected));
     }
 }

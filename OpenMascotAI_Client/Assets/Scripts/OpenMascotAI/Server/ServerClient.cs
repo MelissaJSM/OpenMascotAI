@@ -324,11 +324,18 @@ namespace OpenMascotAI.Server
         #region Initialization (초기화)
 
         /// <summary>
+        /// 지금 URL 묶음이 가리키는 서버 주소(설정 server.ip, 빈 값이면 기본 localhost) — 연결 대상이 바뀌면(서버 설정 적용) 함께 바뀐다.
+        /// 자비스가 "다른 기기 서버 + 세션 동의 없음"을 판정할 때 쓴다(부록 S14 ④·검토 3). 아직 만들기 전이면 빈 문자열.
+        /// </summary>
+        public string ConnectedHost { get; private set; } = "";
+
+        /// <summary>
         /// 저장 설정(server.ip/port)을 바탕으로 서버 URL들을 구성합니다.
         /// </summary>
         public void BuildUrlsFromSettings()
         {
             _clientId = SystemInfo.deviceUniqueIdentifier ?? ("client-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            ConnectedHost = (S.Current.server.ip ?? "").Trim();   // 이 URL 묶음이 가리키는 서버 주소 — 자비스 원격 동의 판정 기준(검토 3)
             var u = ServerUrls.Build(S.Current.server.ip, S.Current.server.port, _clientId);
             wsUrl = u.Ws;
             httpAudioBase = u.AudioBase;

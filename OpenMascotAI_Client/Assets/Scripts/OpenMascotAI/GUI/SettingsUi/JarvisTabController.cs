@@ -8,9 +8,11 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 using OpenMascotAI.Jarvis;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Localization;
+using OpenMascotAI.Server.Protocol;
 using OpenMascotAI.Settings;
 using TMPro;
 using UnityEngine;
@@ -53,6 +55,10 @@ namespace OpenMascotAI.GUI.SettingsUi
         PageVisibilityRelay _relay;
         TMP_Text _history;
         Binding<bool> _masterBinding;
+        Toggle _masterToggle;         // 마스터 토글 자체 — 비루프백 동의 확인에서 켬/끔을 직접 되돌린다(부록 S14 ④)
+        // 원격 서버 동의는 세션 전용(저장 안 함) — 도구 실행 경로(디스패처)와 같은 값을 보도록 RuntimeState.JarvisRemoteConsentHost에 둔다(검토 3).
+        TMP_Text _remoteWarn;         // "다른 기기 서버" 경고 한 줄 — 서버 주소가 바뀌면 탭이 다시 보일 때 갱신(검토 3)
+        GameObject _remoteWarnRow;    // 위 경고의 행(루프백이면 숨긴다)
         // '한 번 더 묻기' 마스터에 종속된 하위 토글과 라벨 — 마스터 OFF면 잠그고 회색으로
         readonly List<Toggle> _confirmChildren = new List<Toggle>();
         readonly List<TMP_Text> _confirmChildLabels = new List<TMP_Text>();
@@ -98,7 +104,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         public void RefreshMaster() => _masterBinding?.LoadFromSource();
 
         /// <summary>탭이 보이면 기록·허용 목록을 다시 칠한다.</summary>
-        void OnVisibility(bool visible) { if (visible) PaintHistory(); }
+        void OnVisibility(bool visible) { if (visible) { PaintHistory(); RefreshRemoteWarning(); } }
         /// <summary>실행 기록 변경 — 탭이 보일 때만 다시 칠한다.</summary>
         void OnLogChanged() { if (_relay == null || _relay.IsVisible) PaintHistory(); }
 
@@ -128,18 +134,118 @@ namespace OpenMascotAI.GUI.SettingsUi
 
             // 1) 모드 — 마스터 한 줄
             Header(Loc.T("모드"));
-            ToggleRow(Loc.T("자비스 모드 켜기 (대화 + Windows 작업 제어)"),
+            _masterToggle = ToggleRow(Loc.T("자비스 모드 켜기 (대화 + Windows 작업 제어)"),
                 () => S.Current != null && S.Current.jarvis.enabled,
                 v =>
                 {
-                    S.EnsureInitialized();
-                    S.Current.jarvis.enabled = v;
-                    if (A != S.Current) A.jarvis.enabled = v;   // 설정창 편집 중이면 Draft에도 — 확인 때 되돌아가지 않게
-                    S.Save();
-                    _onMasterChanged?.Invoke();
+                    // 부록 S14 ④·검토 1 — 서버가 다른 기기이고 이 세션에 그 주소 동의가 없으면 켤 때 동의를 받는다. 받기 전에는 켜지 않는다.
+                    if (v && RemoteJarvisConsent.NeedsConsent(CurrentServerHost(), RuntimeState.JarvisRemoteConsentHost))
+                    {
+                        if (_masterToggle != null) _masterToggle.SetIsOnWithoutNotify(false);
+                        RequestRemoteConsentThenEnable();
+                        return;
+                    }
+                    SetMaster(v);
                 },
                 onBound: b => _masterBinding = b);   // 트레이 토글이 이 한 줄만 다시 읽는다(RefreshMaster)
             NoteText(Loc.T("설정 저장 없이 즉시 적용됩니다. 트레이/우클릭 메뉴에서도 켜고 끌 수 있어요. 서버 컨텍스트 16k 이상 권장."));
+            // "다른 기기 서버" 경고 한 줄(부록 S14 ④) — 항상 만들어 두고 루프백이면 숨긴다. 서버 주소가 바뀌면 탭이 다시 보일 때 갱신(검토 3).
+            _remoteWarn = NoteText("—");
+            if (_remoteWarn != null) { _remoteWarn.color = UiTheme.Accent; _remoteWarnRow = RowOf(_remoteWarn); }
+            RefreshRemoteWarning();
+        }
+
+        /// <summary>
+        /// 지금 연결 대상 서버 주소 — ServerClient가 URL을 만든 주소(없으면 설정값). 디스패처의 "도구 실행 전 동의"와 같은 기준을 쓴다(검토 3).
+        /// 설정창에서 서버 주소를 편집 중이어도 적용 전에는 기존 연결 대상이 기준이다.
+        /// </summary>
+        static string CurrentServerHost()
+        {
+            var sc = OpenMascotAI.GUI.GameManager.Instance != null ? OpenMascotAI.GUI.GameManager.Instance.ServerClient : null;
+            if (sc != null) return sc.ConnectedHost ?? "";
+            return S.Current != null && S.Current.server != null ? S.Current.server.ip ?? "" : "";
+        }
+
+        /// <summary>마스터 토글 값을 저장하고 즉시 반영한다(설정창 편집 중이면 Draft에도 — 확인 때 되돌아가지 않게).</summary>
+        void SetMaster(bool v)
+        {
+            S.EnsureInitialized();
+            S.Current.jarvis.enabled = v;
+            if (A != S.Current) A.jarvis.enabled = v;
+            S.Save();
+            _onMasterChanged?.Invoke();
+        }
+
+        /// <summary>NoteText가 만든 라벨의 행(카드의 직계 자식) — 숨기고 보일 때 쓴다. 못 찾으면 null.</summary>
+        GameObject RowOf(TMP_Text label)
+        {
+            var t = label != null ? label.transform : null;
+            while (t != null && t.parent != null && t.parent != _card) t = t.parent;
+            return t != null && t.parent == _card ? t.gameObject : null;
+        }
+
+        /// <summary>경고 한 줄 갱신 — 연결 대상이 다른 기기면 주소와 함께 보이고, 루프백이면 숨긴다(검토 3).</summary>
+        void RefreshRemoteWarning()
+        {
+            if (_remoteWarn == null) return;
+            var ip = CurrentServerHost();
+            bool remote = !ServerUrls.IsLoopbackHost(ip);
+            if (_remoteWarnRow != null) _remoteWarnRow.SetActive(remote);
+            if (remote) _remoteWarn.text = Loc.F("주의 — 자비스 서버가 다른 기기({0})에 있어요. 켜면 그 기기가 이 PC의 앱·파일·전원을 조종할 수 있어요.", ip.Trim());
+        }
+
+        /// <summary>동의 실패 안내를 경고 줄에 띄운다(설정창 안에서 바로 보이게) — 다음에 탭이 다시 보이면 원래 경고로 돌아간다.</summary>
+        void ShowRemoteNotice(string text)
+        {
+            if (_remoteWarn != null)
+            {
+                _remoteWarn.text = text;
+                if (_remoteWarnRow != null) _remoteWarnRow.SetActive(true);
+            }
+            Debug.Log("[JarvisTab] " + text);
+        }
+
+        /// <summary>
+        /// 다른 기기 서버에 자비스를 켜기 전 동의를 받는다(부록 S14 ④). 승인하면 그제서야 켜고 세션 동의를 기록한다(저장 안 함).
+        /// fail-closed(검토 1) — 확인 패널을 띄울 수 없거나(호스트 없음·패널 결손) 예외로 답을 못 받으면 켜지 않고 토글을 되돌린 뒤 안내한다.
+        /// 판정 규칙은 RemoteJarvisConsent.Decide(테스트 대상) 하나에 모은다.
+        /// </summary>
+        async void RequestRemoteConsentThenEnable()
+        {
+            var ip = CurrentServerHost();
+            var host = OpenMascotAI.GUI.GameManager.Instance != null ? OpenMascotAI.GUI.GameManager.Instance.JarvisHost : null;
+            bool canAsk = host != null && host.CanConfirm;
+            bool? answer = null;
+            if (canAsk)
+            {
+                var creq = new ConfirmRequest
+                {
+                    ToolName = "jarvis_enable_remote",   // loc-ignore 내부 식별자
+                    Title = Loc.T("정말 할까요?"),
+                    Message = Loc.F("자비스 서버가 다른 기기({0})에 있어요. 켜면 그 기기가 이 PC의 앱·파일·전원을 조종할 수 있어요. 켤까요?", string.IsNullOrWhiteSpace(ip) ? Loc.T("원격") : ip.Trim()),
+                    Group = JarvisRiskPolicy.RemoteConsentGroup,   // 고위험 — 화자 등록 없으면 음성 승인 불가
+                    WaitSec = 30,
+                    CanRemember = false,
+                };
+                try { answer = await host.ConfirmAsync(creq, CancellationToken.None); }
+                catch (Exception e) { Debug.LogWarning("[JarvisTab] 원격 동의 확인 실패 — 켜지 않음: " + e.Message); answer = null; }
+            }
+            switch (RemoteJarvisConsent.Decide(canAsk, answer))
+            {
+                case RemoteConsentOutcome.Granted:
+                    RuntimeState.JarvisRemoteConsentHost = RemoteJarvisConsent.NormalizeHost(ip);   // 세션 전용 — 도구 실행 경로도 같은 값을 본다
+                    SetMaster(true);
+                    if (_masterToggle != null) _masterToggle.SetIsOnWithoutNotify(true);
+                    RefreshRemoteWarning();
+                    break;
+                case RemoteConsentOutcome.Declined:
+                    if (_masterToggle != null) _masterToggle.SetIsOnWithoutNotify(false);
+                    break;
+                default:   // CannotAsk — 물어볼 수 없으면 켜지 않는다
+                    if (_masterToggle != null) _masterToggle.SetIsOnWithoutNotify(false);
+                    ShowRemoteNotice(Loc.T("확인할 수 없어 켜지 않았습니다"));
+                    break;
+            }
         }
 
         /// <summary>2) 도구 허용 — 성격별 4묶음(일상 6 · 확인 4 · 메모 3 · 위험 2 = 15종).</summary>
@@ -158,7 +264,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.allowWeb, v => A.jarvis.allowWeb = v);
             ToggleRow(Loc.T("미디어 — 재생·일시정지·다음 곡"),
                 () => A.jarvis.allowMedia, v => A.jarvis.allowMedia = v);
-            ToggleRow(Loc.T("마스코트 자신 — 표정·크기·위치 바꾸기"),
+            ToggleRow(Loc.T("마스코트 자신 — 창 보이기·숨기기, 모드 전환, 위치 옮기기, 캐릭터 바꾸기, 종료·재시작"),
                 () => A.jarvis.allowSelf, v => A.jarvis.allowSelf = v);
 
             SubHeader(Loc.T("상태 확인·조절"));
@@ -211,8 +317,11 @@ namespace OpenMascotAI.GUI.SettingsUi
 
             // 마스터와 독립 — AddConfirmChild가 아니라 일반 행이라 '한 번 더 묻기'를 꺼도 조작 가능하고 회색이 되지 않는다.
             SubHeader(Loc.T("위 설정과 무관하게 항상 묻기"));
-            ToggleRow(Loc.T("PowerShell·명령 실행"),
+            // 검토 4 — 이 토글은 PowerShell만이 아니라 부록 S4의 실행·쓰기 확인 전부를 함께 켜고 끈다. 실제 범위를 라벨·부제로 알린다
+            // (분리 토글 재설계는 후속).
+            ToggleRow(Loc.T("PowerShell·명령 실행·실행 파일 쓰기(파일 보호 포함)"),
                 () => A.jarvis.confirmPowershell, v => A.jarvis.confirmPowershell = v);
+            NoteText(Loc.T("끄면 PowerShell·명령뿐 아니라 인자를 붙인 앱 실행, 문서·미디어가 아닌 파일 열기, 실행·스크립트 파일 만들기·이름 바꾸기, 시작프로그램·앱 데이터 폴더에 쓰기도 묻지 않고 실행합니다."));
             ToggleRow(Loc.T("앱 종료·재시작"),
                 () => A.jarvis.confirmAppExit, v => A.jarvis.confirmAppExit = v);
             NoteText(Loc.T("되돌릴 수 없어서 '한 번 더 묻기'를 꺼도 항상 물어봅니다"));

@@ -334,6 +334,151 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.That(m.Judge("B2", 1, "", 2f, "observe", busy: off), Is.EqualTo(SegmentVerdict.Accept));
         }
 
+        // ── 부록 S14: 도구 신호를 턴에 묶기 ──────────────────────────────────
+
+        [Test]
+        public void AcceptsToolSignal_OnlyWithPendingOrCurrentTurn()
+        {
+            // 클라가 발급한 요청 ID("req-1")와 서버가 붙이는 턴 ID("turn-A")는 다른 종류다 — 도구 신호는 요청 ID로 대조한다.
+            var l = NewLedger("req-1");
+            Assert.That(l.AcceptsToolSignal(""), Is.False, "대기·재생 중 턴이 없으면 거부");
+            Assert.That(l.AcceptsToolSignal("req-1"), Is.False);
+            l.Register(0f);
+            Assert.That(l.AcceptsToolSignal(""), Is.True, "구 서버: 대기 중인 chat이 있으면 받는다");
+            Assert.That(l.AcceptsToolSignal("req-1"), Is.True, "새 서버: req_id가 대기 중이면 받는다");
+            Assert.That(l.AcceptsToolSignal("ghost"), Is.False, "대기에 없는 req_id는 거부");
+        }
+
+        [Test]
+        public void AcceptsToolSignal_MidTurnAfterFirstSegment_MatchesRequestIdNotTurnId()
+        {
+            // 서버는 문장(세그먼트)을 먼저 내고 그 뒤에 도구를 부를 수 있다 — 첫 세그먼트로 승격된 뒤에도 같은 요청의 도구는 받는다.
+            var l = NewLedger("req-1");
+            l.Register(0f);
+            Assert.That(l.Judge("turn-A", 0, "req-1", 1f), Is.EqualTo(SegmentVerdict.Promote));
+            Assert.That(l.CurrentReqId, Is.EqualTo("req-1"));
+            Assert.That(l.AcceptsToolSignal("req-1"), Is.True, "재생 중인 chat 턴을 연 요청 ID");
+            Assert.That(l.AcceptsToolSignal("turn-A"), Is.False, "서버 턴 ID는 요청 ID가 아니다");
+            Assert.That(l.AcceptsToolSignal(""), Is.True, "구 서버: 재생 중인 chat 턴이 있으면 받는다");
+            l.EndTurn("turn-A");
+            Assert.That(l.AcceptsToolSignal("req-1"), Is.False, "턴이 끝나면 거부");
+            Assert.That(l.AcceptsToolSignal(""), Is.False);
+        }
+
+        [Test]
+        public void AcceptsToolSignal_OldServerPromote_RemembersConsumedRequest()
+        {
+            // 구 서버는 세그먼트에 req_id를 싣지 않는다 — 승격 때 소모한 대기 요청이 현재 턴의 요청이다.
+            var l = NewLedger("req-1");
+            l.Register(0f);
+            Assert.That(l.Judge("turn-A", 0, "", 1f), Is.EqualTo(SegmentVerdict.Promote));
+            Assert.That(l.CurrentReqId, Is.EqualTo("req-1"));
+            Assert.That(l.AcceptsToolSignal("req-1"), Is.True);
+        }
+
+        [Test]
+        public void AcceptsToolSignal_BackgroundTurn_IsNotAToolTurn()
+        {
+            // 서버가 시작한 선톡(관찰·알림) 턴은 사용자가 말한 턴이 아니다 — 도구 신호를 받지 않는다.
+            var m = NewLedger();
+            Assert.That(m.Judge("bg-1", 0, "", 1f, "observe", false), Is.EqualTo(SegmentVerdict.Promote));
+            Assert.That(m.CurrentReqId, Is.Null);
+            Assert.That(m.AcceptsToolSignal(""), Is.False, "선톡 턴 재생 중이어도 대기 chat이 없으면 거부");
+            Assert.That(m.AcceptsToolSignal("bg-1"), Is.False, "선톡 턴 ID로도 받지 않는다");
+        }
+
+        [Test]
+        public void CountToolCall_PersistsAcrossFirstSegment_ClearedAtTurnEnd()
+        {
+            var l = NewLedger("req-1");
+            l.Register(0f);
+            Assert.That(l.CountToolCall("req-1"), Is.EqualTo(1));
+            l.Judge("turn-A", 0, "req-1", 1f);   // 첫 세그먼트 — 턴 중간
+            Assert.That(l.CountToolCall("req-1"), Is.EqualTo(2), "첫 세그먼트가 와도 같은 턴의 호출 수를 이어 센다");
+            l.EndTurn("turn-A");
+            Assert.That(l.CountToolCall("req-1"), Is.EqualTo(1), "턴이 끝나면 회계를 지운다");
+        }
+
+        [Test]
+        public void CountToolCall_ClearedOnCancelAndHardReset()
+        {
+            var l = NewLedger("req-1", "req-2");
+            l.Register(0f);
+            l.CountToolCall("req-1");
+            l.Judge("turn-A", 0, "req-1", 1f);
+            l.CountToolCall("req-1");
+            l.CancelCurrentTurn();
+            Assert.That(l.CurrentReqId, Is.Null);
+            Assert.That(l.CountToolCall("req-1"), Is.EqualTo(1), "사용자 중단으로 턴이 끝나면 회계를 지운다");
+            l.Register(0f);
+            l.CountToolCall("req-2");
+            l.HardReset();
+            Assert.That(l.CountToolCall("req-2"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void CountToolCall_PerTurnAndLegacyKey()
+        {
+            var l = NewLedger();
+            Assert.That(l.CountToolCall("a"), Is.EqualTo(1));
+            Assert.That(l.CountToolCall("a"), Is.EqualTo(2));
+            Assert.That(l.CountToolCall("b"), Is.EqualTo(1), "다른 턴은 따로 센다");
+            Assert.That(l.CountToolCall(""), Is.EqualTo(1), "구 서버 공용 카운터");
+            Assert.That(l.CountToolCall(null), Is.EqualTo(2), "null은 빈 키와 같다");
+        }
+
+        [Test]
+        public void CountToolCall_ResetsWhenTurnRegisteredOrResolved()
+        {
+            var l = NewLedger("a", "a");
+            l.Register(0f);
+            Assert.That(l.CountToolCall("a"), Is.EqualTo(1));
+            Assert.That(l.CountToolCall("a"), Is.EqualTo(2));
+            l.Resolve("a");
+            l.Register(0f);   // 같은 id 재사용 — 호출 수는 새로 센다
+            Assert.That(l.CountToolCall("a"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Touch_Targeted_ExtendsOnlyThatTurn()
+        {
+            var l = NewLedger("a", "b");
+            l.Register(0f);     // a
+            l.Register(0f);     // b
+            Assert.That(l.Touch("a", 200f), Is.True);
+            // b는 연장되지 않았으므로 TTL을 넘기면 b만 만료된다.
+            Assert.That(l.Expire(ChatTurnLedger.PendingTtlSec + 1f), Is.EqualTo(1));
+            Assert.That(l.AcceptsToolSignal("a"), Is.True, "연장된 a는 남아 있다");
+            Assert.That(l.AcceptsToolSignal("b"), Is.False, "연장 안 된 b는 만료");
+        }
+
+        [Test]
+        public void Touch_UnknownReqId_DoesNotExtend()
+        {
+            var l = NewLedger("a");
+            l.Register(0f);
+            Assert.That(l.Touch("ghost", 200f), Is.False);
+        }
+
+        [Test]
+        public void Touch_StopsExtending_PastTotalWindow()
+        {
+            var l = NewLedger("a");
+            l.Register(0f);
+            Assert.That(l.Touch("a", ChatTurnLedger.MaxExtendWindowSec - 10f), Is.True, "창 안이면 연장");
+            Assert.That(l.Touch("a", ChatTurnLedger.MaxExtendWindowSec + 10f), Is.False, "최초 등록 뒤 총 창을 넘으면 연장하지 않는다");
+        }
+
+        [Test]
+        public void Touch_StopsExtending_PastCountCap()
+        {
+            var l = NewLedger("a");
+            l.Register(0f);
+            for (int i = 0; i < ChatTurnLedger.MaxTouchExtensions; i++)
+                Assert.That(l.Touch("a", 1f), Is.True, $"연장 {i}");
+            Assert.That(l.Touch("a", 1f), Is.False, "연장 횟수 상한을 넘으면 더는 미루지 않는다");
+        }
+
         [Test]
         public void IsBackground_ClassifiesSource()
         {

@@ -18,6 +18,8 @@ namespace OpenMascotAI.Jarvis
     {
         /// <summary>도구 이름·패널 제목·첫 줄 질문·본문 상세(셸 스크립트 전문 등, 없으면 null)·자동 닫힘까지의 초.</summary>
         public string ToolName; public string Title; public string Message; public string Detail; public int WaitSec;
+        /// <summary>이 확인의 위험 그룹(JarvisRiskGroups, null=안전) — 호스트가 고위험 그룹의 음성 답 제한(부록 S6)에 쓴다.</summary>
+        public string Group;
         /// <summary>
         /// 호스트가 채운다 — 사용자가 "아니오"를 누른 게 아니라 대기 시간이 끝나 저절로 닫혔을 때 true.
         /// ConfirmAsync는 둘 다 false를 돌려주므로(계약 유지), 디스패처가 이 플래그로 오류 코드를

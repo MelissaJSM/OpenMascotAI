@@ -102,6 +102,33 @@ def test_build_tools_every_category_has_at_least_one_tool():
     ("open_with", {"path": "C:\\x\\evil.exe", "app": "explorer"}, {}, "confirm"),
     ("launch_app", {"name_or_path": "탐색기", "args": "C:\\Users\\me\\Desktop"}, {}, "safe"),
     ("launch_app", {"name_or_path": "explorer", "args": "C:\\x\\evil.exe"}, {}, "confirm"),
+    # 부록 S4 ① — 일반 앱이라도 인자가 문서·미디어 파일 하나가 아니면 확인(플래그·여러 인자·비문서 파일)
+    ("launch_app", {"name_or_path": "notepad", "args": "--new-window"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "notepad", "args": "a.iso"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "chrome", "args": "a.txt b.txt"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "code", "args": '"C:\\docs\\report.docx"'}, {}, "safe"),
+    ("launch_app", {"name_or_path": "mpv", "args": "clip.mp4"}, {}, "safe"),
+    ("launch_app", {"name_or_path": "notepad", "args": "--new"}, {"confirm_master": False}, "confirm"),
+    # 부록 S4 ③ — 열기 계열은 문서·미디어 허용 목록 밖이면 확인(폴더·확장자 없음은 안전)
+    ("open_path", {"path": "disk.iso"}, {}, "confirm"),
+    ("open_path", {"path": "C:\\Users\\me\\Documents"}, {}, "safe"),
+    ("open_path", {"path": "song.mp3"}, {}, "safe"),
+    ("open_with", {"path": "disk.iso", "app": "notepad"}, {}, "confirm"),
+    ("play_file", {"path": "weird.xyz"}, {}, "confirm"),
+    # SVG는 스크립트를 품을 수 있고 기본 앱이 브라우저일 수 있어 열기 허용 목록에서 뺐다(검토 2) — 클라 AppAliases와 파리티
+    ("open_path", {"path": "logo.svg"}, {}, "confirm"),
+    ("open_with", {"path": "logo.svg", "app": "notepad"}, {}, "confirm"),
+    ("launch_app", {"name_or_path": "notepad", "args": "logo.svg"}, {}, "confirm"),
+    # 부록 S4 ② — 실행·스크립트 파일을 만들거나(append 포함) 이름을 그것으로 바꾸거나 그 대상으로 복사·이동하면 확인
+    ("write_text_file", {"path": "run.bat", "text": "x"}, {}, "confirm"),
+    ("write_text_file", {"path": "run.bat", "text": "x", "append": True}, {}, "confirm"),
+    ("write_text_file", {"path": "hook.py", "text": "x", "append": True}, {}, "confirm"),
+    ("rename", {"path": "a.txt", "new_name": "evil.bat"}, {}, "confirm"),
+    ("rename", {"path": "a.txt", "new_name": "ok.txt"}, {}, "safe"),
+    ("copy", {"src": "a", "dst": "x.exe"}, {}, "confirm"),
+    ("copy", {"src": "a", "dst": "x.txt"}, {}, "safe"),
+    ("move", {"src": "a", "dst": "x.ps1"}, {}, "confirm"),
+    ("move", {"src": "a", "dst": "x.txt"}, {}, "safe"),
     # mascot quit/restart: 되돌릴 수 없어 confirm_master 와 무관하게 app_exit 토글만 본다
     ("mascot", {"action": "quit"}, {}, "confirm"),
     ("mascot", {"action": "restart"}, {}, "confirm"),

@@ -27,6 +27,8 @@ namespace OpenMascotAI.Jarvis
         public string risk;     // "safe" | "confirm"
         /// <summary>실행 전에 캐릭터가 말할 한마디(선택) — ServerClient.Jarvis가 PanelManager.ResponseTextProcess로 내보낸다.</summary>
         public string say;      // 선택 — 실행 전 캐릭터 한마디
+        /// <summary>이 도구 요청이 속한 chat 턴의 식별자(서버 S7 묶음이 싣는다) — 클라가 대기 중인 턴에 대조한다(부록 S14). 구 서버는 빈 값.</summary>
+        public string req_id;
 
         /// <summary>args_json을 ToolArgs로. 비었거나 객체가 아니면 빈 인자(예외 없음).</summary>
         public ToolArgs ParseArgs()
@@ -36,9 +38,9 @@ namespace OpenMascotAI.Jarvis
         }
     }
 
-    /// <summary>서버 → 클라 `status` (stage == "tool_running" 등).</summary>
+    /// <summary>서버 → 클라 `status` (stage == "tool_running" 등). req_id는 어느 턴의 진행 신호인지(서버 S7, 부록 S14) — 구 서버는 빈 값.</summary>
     [Serializable]
-    public class StatusMsg { public string op; public string stage; }
+    public class StatusMsg { public string op; public string stage; public string req_id; }
 
     /// <summary>클라 → 서버 `tool_result` data(Packet&lt;T&gt;.data로 감싸 보낸다).</summary>
     [Serializable]

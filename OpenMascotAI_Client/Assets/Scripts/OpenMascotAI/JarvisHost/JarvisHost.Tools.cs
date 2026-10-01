@@ -229,6 +229,16 @@ namespace OpenMascotAI.JarvisHost
                     case "set_character":
                         return SwitchCharacter(gm, value);
 
+                    case "move_to":
+                    {
+                        // 현재 표시 모니터 기준 모서리·가운데로 옮긴다(M2) — "가운데로 불러오기"와 같은 배치·저장 경로 재사용.
+                        if (!MascotCorner.TryParse(value, out var ax, out var ay)) return null;   // 모르는 위치 — NotSupported로
+                        var drag = gm.GetComponent<OpenMascotAI.Live2D.CharacterDragController>();
+                        if (drag == null) return null;
+                        drag.PlaceAtScreenAnchor(ax, ay);
+                        return "캐릭터를 옮겼어요";   // loc-ignore 도구 결과(LLM 전용)
+                    }
+
                     default:
                         return null;
                 }
@@ -261,8 +271,11 @@ namespace OpenMascotAI.JarvisHost
             string character = gm != null && gm.CharacterHost != null && gm.CharacterHost.Current != null
                 ? gm.CharacterHost.Current.Id : "(없음)";   // loc-ignore 도구 결과(LLM 전용)
             bool connected = _server != null && _server.IsConnected;
+            // TTS(목소리)는 서버 /health.tts_enabled에서 온다 — 구버전 서버라 값이 없으면 "알 수 없음"(M13).
+            string tts = RuntimeState.ServerTtsEnabled == 1 ? "켜짐" : RuntimeState.ServerTtsEnabled == 0 ? "꺼짐" : "알 수 없음";   // loc-ignore 도구 결과(LLM 전용)
             return $"리얼톡(관찰): {(RuntimeState.IsRealTalk ? "켜짐" : "꺼짐")}, " +   // loc-ignore 도구 결과(LLM 전용)
                    $"생각 모드: {(RuntimeState.IsThink ? "켜짐" : "꺼짐")}, " +   // loc-ignore 도구 결과(LLM 전용)
+                   $"목소리(TTS): {tts}, " +   // loc-ignore 도구 결과(LLM 전용)
                    $"캐릭터: {character}, 서버: {(connected ? "연결됨" : "끊김")}, " +   // loc-ignore 도구 결과(LLM 전용)
                    $"도구: {Registry.Count}개";   // loc-ignore 도구 결과(LLM 전용)
         }

@@ -27,10 +27,14 @@ namespace OpenMascotAI.Jarvis.Tests
             StringAssert.Contains("hi", r.Stdout);
         }
 
+        /// <summary>부록 S5 — 모델이 준 값을 스크립트에 끼우지 않고 자식 환경 변수로 넘겨 $env:로 읽는다. 따옴표가 섞여도 스크립트가 깨지지 않는다.</summary>
         [Test]
-        public void Escape_SingleQuotes()
+        public void Run_PassesEnvToChild_SurvivesQuotes()
         {
-            Assert.AreEqual("it''s", PsRunner.Q("it's"));
+            var env = new System.Collections.Generic.Dictionary<string, string> { ["OMA_TAB_TITLE"] = "it's 치지직 \"x\"" };
+            var r = PsRunner.Run("Write-Output $env:OMA_TAB_TITLE", 20, default, env);
+            Assert.AreEqual(0, r.ExitCode, r.Stderr);
+            StringAssert.Contains("it's 치지직", r.Stdout);
         }
 
         [Test]

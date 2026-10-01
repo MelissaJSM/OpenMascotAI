@@ -88,7 +88,7 @@ namespace OpenMascotAI.Server
                 case "status":
                     {
                         var st = JsonUtility.FromJson<OpenMascotAI.Jarvis.StatusMsg>(json);
-                        if (st != null && st.stage == "tool_running") _main.Enqueue(OnToolRunning);
+                        if (st != null && st.stage == "tool_running") { var rid = st.req_id; _main.Enqueue(() => OnToolRunning(rid)); }
                         break;
                     }
 

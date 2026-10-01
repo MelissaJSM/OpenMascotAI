@@ -55,5 +55,40 @@ namespace OpenMascotAI.Jarvis.Tests
         [TestCase("아무거나")]
         public void TryParseOnOff_RefusesToGuess(string value)
             => Assert.IsFalse(JarvisMascotActions.TryParseOnOff(value, out _));
+
+        // ── M2: move_to 위치 값 파서(MascotCorner) ──────────────────────────
+        const float M = MascotCorner.Margin;
+
+        [TestCase("가운데", 0.5f, 0.5f)]
+        [TestCase("center", 0.5f, 0.5f)]
+        [TestCase("중앙", 0.5f, 0.5f)]
+        [TestCase("왼쪽 아래", M, M)]
+        [TestCase("bottom-left", M, M)]
+        [TestCase("좌하단", M, M)]
+        [TestCase("오른쪽 아래", 1f - M, M)]
+        [TestCase("bottom right", 1f - M, M)]
+        [TestCase("우하단", 1f - M, M)]
+        [TestCase("왼쪽 위", M, 1f - M)]
+        [TestCase("top-left", M, 1f - M)]
+        [TestCase("좌상단", M, 1f - M)]
+        [TestCase("오른쪽 위", 1f - M, 1f - M)]
+        [TestCase("우상단", 1f - M, 1f - M)]
+        [TestCase("왼쪽", M, 0.5f)]
+        [TestCase("right", 1f - M, 0.5f)]
+        [TestCase("위", 0.5f, 1f - M)]
+        [TestCase("아래", 0.5f, M)]
+        public void MascotCorner_Parses(string value, float ax, float ay)
+        {
+            Assert.IsTrue(MascotCorner.TryParse(value, out var gotX, out var gotY), value);
+            Assert.AreEqual(ax, gotX, 0.001f, value + " x");
+            Assert.AreEqual(ay, gotY, 0.001f, value + " y");
+        }
+
+        [TestCase("")]
+        [TestCase(null)]
+        [TestCase("아무데나")]
+        [TestCase("저쪽")]
+        public void MascotCorner_UnknownIsRejected(string value)
+            => Assert.IsFalse(MascotCorner.TryParse(value, out _, out _));
     }
 }

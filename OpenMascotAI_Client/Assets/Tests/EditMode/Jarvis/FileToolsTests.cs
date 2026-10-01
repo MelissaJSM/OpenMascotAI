@@ -115,14 +115,43 @@ namespace OpenMascotAI.Jarvis.Tests
         }
 
         [Test]
-        public void OpenPath_ExecutableOrScript_IsPowershellRisk()
+        public void OpenPath_OutsideDocMediaAllowlist_IsPowershellRisk()
         {
             var op = _tools["open_path"];
             Assert.AreEqual("powershell", op.RiskGroup(A("path", "x.bat")));
             Assert.AreEqual("powershell", op.RiskGroup(A("path", @"C:\tools\setup.exe")));
             Assert.AreEqual("powershell", op.RiskGroup(A("path", "a.lnk")));
+            Assert.AreEqual("powershell", op.RiskGroup(A("path", "disk.iso")));   // 허용 목록 밖 = 확인(부록 S4 ③)
             Assert.IsNull(op.RiskGroup(A("path", "x.txt")));
+            Assert.IsNull(op.RiskGroup(A("path", "song.mp3")));
             Assert.IsNull(op.RiskGroup(A()));
+        }
+
+        /// <summary>부록 S4 ② — 실행·스크립트 파일을 만들거나(append 포함) 이름을 그것으로 바꾸거나 그 대상으로 복사·이동하면 확인.</summary>
+        [Test]
+        public void WriteRenameCopyMove_CodeExtension_IsPowershellRisk()
+        {
+            Assert.AreEqual("powershell", _tools["write_text_file"].RiskGroup(A("path", "run.bat", "text", "x")));
+            Assert.AreEqual("powershell", _tools["write_text_file"].RiskGroup(A("path", "run.bat", "text", "x", "append", true)));
+            Assert.AreEqual("powershell", _tools["write_text_file"].RiskGroup(A("path", "hook.py", "text", "x", "append", true)));
+            Assert.IsNull(_tools["write_text_file"].RiskGroup(A("path", "memo.txt", "text", "x", "append", true)));   // 문서 추가 = 안전
+            Assert.AreEqual("powershell", _tools["rename"].RiskGroup(A("path", "a.txt", "new_name", "evil.bat")));
+            Assert.IsNull(_tools["rename"].RiskGroup(A("path", "a.txt", "new_name", "ok.txt")));
+            Assert.AreEqual("powershell", _tools["copy"].RiskGroup(A("src", "a", "dst", "x.exe")));
+            Assert.AreEqual("powershell", _tools["move"].RiskGroup(A("src", "a", "dst", "x.ps1")));
+        }
+
+        /// <summary>부록 S4 ② — 시작프로그램·앱 데이터 같은 민감 위치에 쓰면 확인한다(막지는 않되).</summary>
+        [Test]
+        public void Write_ToSensitiveLocation_IsPowershellRisk()
+        {
+            var startup = Path.Combine(_dir, "Startup"); Directory.CreateDirectory(startup);
+            var paths = new JarvisPaths(_dir, _dir, _ => null, null, null, new[] { startup });
+            var tools = new Dictionary<string, IJarvisTool>();
+            foreach (var t in FileTools.Create(paths)) tools[t.Name] = t;
+            Assert.AreEqual("powershell", tools["write_text_file"].RiskGroup(A("path", Path.Combine(startup, "note.txt"), "text", "x")));
+            Assert.AreEqual("powershell", tools["copy"].RiskGroup(A("src", "a", "dst", Path.Combine(startup, "sub", "x.txt"))));
+            Assert.IsNull(tools["write_text_file"].RiskGroup(A("path", Path.Combine(_dir, "plain.txt"), "text", "x")));   // 민감 위치 밖 새 문서 = 안전
         }
 
         [Test]

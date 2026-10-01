@@ -35,8 +35,15 @@ namespace OpenMascotAI.Server.Protocol
         // 도구 활동 신호(tool_request·tool_running 하트비트 10초)마다 Touch로 갱신한다 — TTL은 '신호 없는 침묵'의 상한.
         /// <summary>종결 프레임 없는 chat이 대기 자격을 유지하는 최대 시간(초). Touch로 연장된다.</summary>
         public const float PendingTtlSec = 300f;
+        /// <summary>한 턴의 만료를 Touch로 미룰 수 있는 최대 횟수(부록 S14 ③) — 10초 하트비트 기준 넉넉히 ~30분. 넘으면 더 연장하지 않아 TTL이 작동한다.</summary>
+        public const int MaxTouchExtensions = 180;
+        /// <summary>최초 등록 뒤 Touch로 미룰 수 있는 총 시간(초) — 이 창을 넘으면 도구 신호가 와도 연장하지 않는다(부록 S14 ③: 신호만 계속 와도 영원히 매달리지 않게).</summary>
+        public const float MaxExtendWindowSec = 1800f;
 
         readonly List<(string id, float at)> _pending = new List<(string, float)>();   // 종결 미수신 chat: (req_id, 마지막 활동 시각) — 오래된 순
+        readonly Dictionary<string, float> _firstAt = new Dictionary<string, float>(); // req_id별 최초 등록 시각(Touch 총 연장 창 기준)
+        readonly Dictionary<string, int> _touches = new Dictionary<string, int>();     // req_id별 Touch 연장 횟수(상한 MaxTouchExtensions)
+        readonly Dictionary<string, int> _calls = new Dictionary<string, int>();       // 턴(req_id)별 클라가 센 도구 실행 수(부록 S14 ②) — "" = 구 서버(식별자 없음)
         readonly Func<string> _newId;                                                   // req_id 생성기(테스트 주입)
         bool _expiredSinceTake;                                                         // TTL로 지운 pending이 있었는가 — TakeExpired가 가져간다(D26)
 
@@ -48,6 +55,13 @@ namespace OpenMascotAI.Server.Protocol
 
         /// <summary>재생 중(자막·오디오) 턴의 turn_id. null이면 없음.</summary>
         public string CurrentTurnId { get; private set; }
+        /// <summary>
+        /// 재생 중인 턴을 연 **클라 요청 ID**(Register가 발급한 req_id) — 서버가 시작한 선톡 턴이면 null.
+        /// 서버 턴 ID(CurrentTurnId)와는 종류가 다르다. 첫 세그먼트로 승격된 뒤 같은 턴에 오는 도구 신호를 대조하는 데 쓴다(부록 S14).
+        /// </summary>
+        public string CurrentReqId { get; private set; }
+        /// <summary>재생 중인 턴이 사용자 chat 턴인가(선톡이 아니라) — 구 서버(req_id 없음) 도구 신호 판정에 쓴다.</summary>
+        bool _currentIsChat;
         /// <summary>종결 프레임을 아직 못 받은 chat 수.</summary>
         public int PendingCount => _pending.Count;
         /// <summary>종결 프레임을 못 받은 chat이 남아 있는가 — 관찰·알림 게이트가 본다.</summary>
@@ -59,22 +73,74 @@ namespace OpenMascotAI.Server.Protocol
             Expire(now);
             var id = _newId();
             _pending.Add((id, now));
+            _firstAt[id] = now;
+            _touches[id] = 0;
+            _calls.Remove(id);        // 같은 id가 재사용돼도(테스트) 호출 수는 새로 센다
+            _calls.Remove("");        // 구 서버(req_id 없음) 공용 카운터는 새 대화마다 초기화 — 턴 사이에 누적돼 영구 거부되는 것을 막는다
             return id;
         }
 
-        /// <summary>종결·오류 프레임 — 해당 req_id의 자격을 지운다. 빈 값이면(구 서버) 가장 오래된 1건.</summary>
+        /// <summary>
+        /// _pending[i]를 지운다 — 최초 시각·연장 회계는 함께 지우고, 호출 수(_calls)는 clearCalls일 때만 지운다.
+        /// 첫 세그먼트 승격은 턴이 이어지는 것이라 호출 수를 남기고(턴 중간부터 다시 세지 않게), 종결·만료는 지운다.
+        /// </summary>
+        void RemovePendingAt(int i, bool clearCalls)
+        {
+            var id = _pending[i].id;
+            _pending.RemoveAt(i);
+            if (string.IsNullOrEmpty(id)) return;
+            _firstAt.Remove(id); _touches.Remove(id);
+            if (clearCalls) _calls.Remove(id);
+        }
+
+        /// <summary>종결·오류 프레임 — 해당 req_id의 자격을 지운다(턴이 끝났으니 호출 수 회계도). 빈 값이면(구 서버) 가장 오래된 1건.</summary>
         public bool Resolve(string reqId)
         {
             if (string.IsNullOrEmpty(reqId))
             {
                 if (_pending.Count == 0) return false;
-                _pending.RemoveAt(0);
+                RemovePendingAt(0, clearCalls: true);
                 return true;
             }
             int i = _pending.FindIndex(p => p.id == reqId);
             if (i < 0) return false;
-            _pending.RemoveAt(i);
+            RemovePendingAt(i, clearCalls: true);
             return true;
+        }
+
+        /// <summary>
+        /// 이 도구 신호(tool_request·tool_running)를 받아도 되는가(부록 S14 ①) — 사용자 chat 턴이 대기 중이거나 재생 중일 때만.
+        /// req_id(새 서버가 싣는 **클라 요청 ID**)가 있으면 대기 중인 요청이거나 재생 중인 chat 턴을 연 요청(CurrentReqId)인지 대조한다 —
+        /// 서버 턴 ID와는 비교하지 않는다. 없으면(구 서버) 대기 chat이 있거나 재생 중인 턴이 chat 턴일 때만 받는다.
+        /// 서버가 시작한 선톡(관찰·알림) 턴은 도구 수락 대상이 아니다.
+        /// </summary>
+        public bool AcceptsToolSignal(string reqId)
+        {
+            if (string.IsNullOrEmpty(reqId)) return _pending.Count > 0 || (CurrentTurnId != null && _currentIsChat);
+            return _pending.Exists(p => p.id == reqId) || (_currentIsChat && reqId == CurrentReqId);
+        }
+
+        /// <summary>재생 턴을 바꾼다 — 이전 턴이 다른 요청이었으면 그 턴의 호출 수 회계를 지운다(그 턴은 끝났다).</summary>
+        void SetCurrent(string turnId, string reqId, bool isChat)
+        {
+            if (CurrentReqId != null && CurrentReqId != reqId) _calls.Remove(CurrentReqId);
+            CurrentTurnId = turnId; CurrentReqId = reqId; _currentIsChat = isChat;
+        }
+
+        /// <summary>재생 턴이 끝났다 — 그 턴의 호출 수 회계를 지우고 현재 턴 표식을 비운다.</summary>
+        void EndCurrent()
+        {
+            if (CurrentReqId != null) _calls.Remove(CurrentReqId);
+            CurrentTurnId = null; CurrentReqId = null; _currentIsChat = false;
+        }
+
+        /// <summary>이 턴(req_id, 빈 값은 구 서버 공용 카운터)의 도구 실행 수를 1 늘려 돌려준다(부록 S14 ② — 클라에서도 한도를 센다).</summary>
+        public int CountToolCall(string reqId)
+        {
+            var key = reqId ?? "";
+            int n = (_calls.TryGetValue(key, out var c) ? c : 0) + 1;
+            _calls[key] = n;
+            return n;
         }
 
         /// <summary>source가 선톡(관찰·알림)인가 — 빈 값(구 서버)·"chat"은 채팅 턴.</summary>
@@ -102,38 +168,47 @@ namespace OpenMascotAI.Server.Protocol
             if (IsBackground(source))
             {
                 if (_pending.Count > 0 || busy) return SegmentVerdict.Stale;
-                CurrentTurnId = turnId;
+                SetCurrent(turnId, null, isChat: false);   // 선톡 턴 — 요청 ID가 없고 도구 수락 대상이 아니다
                 return SegmentVerdict.Promote;
             }
+            string consumed;
             if (string.IsNullOrEmpty(reqId))
             {
                 if (_pending.Count == 0) return SegmentVerdict.Stale;   // 자격 0 — 취소된 턴의 늦은 첫 프레임
-                _pending.RemoveAt(0);
+                consumed = _pending[0].id;                              // 구 서버: 가장 오래된 대기 요청이 이 턴의 요청
+                RemovePendingAt(0, clearCalls: false);
             }
             else
             {
                 int i = _pending.FindIndex(p => p.id == reqId);
                 if (i < 0) return SegmentVerdict.Stale;
-                _pending.RemoveAt(i);
+                consumed = reqId;
+                RemovePendingAt(i, clearCalls: false);
             }
-            CurrentTurnId = turnId;
+            // 승격은 턴이 이어지는 것 — 호출 수는 남기고, 같은 요청의 뒤따르는 도구 신호를 받을 수 있게 요청 ID를 기억한다.
+            SetCurrent(turnId, consumed, isChat: true);
             return SegmentVerdict.Promote;
         }
 
-        /// <summary>재생 종료 — 자기 턴일 때만 지운다(그 사이 승격된 새 턴 보호).</summary>
+        /// <summary>재생 종료 — 자기 턴일 때만 지운다(그 사이 승격된 새 턴 보호). 그 턴의 호출 수 회계도 지운다.</summary>
         public void EndTurn(string turnId)
         {
-            if (turnId != null && turnId == CurrentTurnId) CurrentTurnId = null;
+            if (turnId != null && turnId == CurrentTurnId) EndCurrent();
         }
 
-        /// <summary>사용자 중단·새 메시지 — 재생 턴만 지우고 pending은 남긴다(서버 종결 프레임이 지운다).</summary>
-        public void CancelCurrentTurn() => CurrentTurnId = null;
+        /// <summary>사용자 중단·새 메시지 — 재생 턴만 지우고 pending은 남긴다(서버 종결 프레임이 지운다). 재생 턴의 호출 수 회계는 지운다.</summary>
+        public void CancelCurrentTurn() => EndCurrent();
 
         /// <summary>연결 끊김·종료 — 종결 프레임이 영원히 오지 않으므로 전부 초기화(만료 알림도 버린다 — 끊김 정리가 따로 한다).</summary>
         public void HardReset()
         {
             _pending.Clear();
+            _firstAt.Clear();
+            _touches.Clear();
+            _calls.Clear();
             CurrentTurnId = null;
+            CurrentReqId = null;
+            _currentIsChat = false;
             _expiredSinceTake = false;
         }
 
@@ -146,7 +221,7 @@ namespace OpenMascotAI.Server.Protocol
             int removed = 0;
             for (int i = _pending.Count - 1; i >= 0; i--)
             {
-                if (now - _pending[i].at > PendingTtlSec) { _pending.RemoveAt(i); removed++; }
+                if (now - _pending[i].at > PendingTtlSec) { RemovePendingAt(i, clearCalls: true); removed++; }
             }
             if (removed > 0) _expiredSinceTake = true;
             return removed;
@@ -178,10 +253,39 @@ namespace OpenMascotAI.Server.Protocol
         public bool ShouldReleaseMic(bool suppressed, bool playing, bool uploading)
             => suppressed && IdleForMic(playing, uploading);
 
-        /// <summary>서버가 살아서 이 턴을 처리 중이라는 신호(tool_request·tool_running) — 모든 pending의 만료 시각을 지금으로 미룬다.</summary>
-        public void Touch(float now)
+        /// <summary>
+        /// 서버가 살아서 처리 중이라는 신호(구 서버 — req_id 없음). 모든 pending의 만료를 미루되, 각 턴의 연장 횟수·총 시간 상한
+        /// 안에서만(부록 S14 ③) — 신호만 계속 와도 영원히 매달리지 않게 한다. 하나라도 연장했으면 true.
+        /// </summary>
+        public bool Touch(float now)
         {
-            for (int i = 0; i < _pending.Count; i++) _pending[i] = (_pending[i].id, now);
+            bool any = false;
+            for (int i = 0; i < _pending.Count; i++)
+                if (TryExtendAt(i, now)) any = true;
+            return any;
+        }
+
+        /// <summary>
+        /// 특정 턴(req_id)의 신호(새 서버) — 그 턴 하나만 상한 안에서 연장한다(부록 S14 ③). 대상이 없거나 상한을 넘었으면 false.
+        /// req_id가 비면 구 서버로 보고 전체 연장(Touch(now))으로 떨어진다.
+        /// </summary>
+        public bool Touch(string reqId, float now)
+        {
+            if (string.IsNullOrEmpty(reqId)) return Touch(now);
+            int i = _pending.FindIndex(p => p.id == reqId);
+            return i >= 0 && TryExtendAt(i, now);
+        }
+
+        /// <summary>pending[i]의 만료 시각을 now로 미룬다 — 연장 횟수(MaxTouchExtensions)·총 창(MaxExtendWindowSec) 안일 때만. 미뤘으면 true.</summary>
+        bool TryExtendAt(int i, float now)
+        {
+            var id = _pending[i].id;
+            float first = _firstAt.TryGetValue(id, out var f) ? f : _pending[i].at;
+            int touched = _touches.TryGetValue(id, out var t) ? t : 0;
+            if (touched >= MaxTouchExtensions || now - first > MaxExtendWindowSec) return false;   // 상한 초과 — 더는 미루지 않아 TTL이 작동한다
+            _pending[i] = (id, now);
+            _touches[id] = touched + 1;
+            return true;
         }
     }
 }

@@ -78,6 +78,7 @@ namespace OpenMascotAI.JarvisHost
         {
             _confirmMicPending = false;
             _confirmMicOpen = false;
+            _dispatcher?.ResetTurnGuards();   // 새 채팅·취소 — 읽기→반출 턴 표식 초기화(부록 S13)
             // _currentCts를 먼저 취소해야 진행 중 작업의 결과가 "superseded"로 결정적으로 끝난다(ConfirmAsync 콜백보다 먼저).
             try { _currentCts?.Cancel(); } catch { }
             if (_confirm != null && _confirm.IsOpen) _confirm.Answer(false);

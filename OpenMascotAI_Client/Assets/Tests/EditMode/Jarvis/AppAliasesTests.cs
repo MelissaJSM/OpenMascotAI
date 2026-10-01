@@ -137,9 +137,61 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "cmd", "args", "/c dir")));
             Assert.IsNull(launch.RiskGroup(Args("name_or_path", "cmd")));                       // 콘솔만 열기 = 안전
             Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "x.bat")));
-            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "notepad", "args", "a.txt")));
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "notepad", "args", "a.txt")));   // 문서 인자 하나 = 안전
             Assert.IsNull(launch.RiskGroup(Args()));
         }
+
+        /// <summary>부록 S4 ① — 일반 앱이라도 인자가 '문서·미디어 파일 하나'가 아니면(플래그·여러 인자·비문서) 확인을 받는다.</summary>
+        [Test]
+        public void LaunchApp_GeneralAppWithNonDocArgs_IsPowershellRisk()
+        {
+            var launch = LaunchTool();
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "notepad", "args", "--new-window")));
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "notepad", "args", "a.iso")));
+            Assert.AreEqual("powershell", launch.RiskGroup(Args("name_or_path", "chrome", "args", "a.txt b.txt")));
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "code", "args", "\"C:\\docs\\report.docx\"")));
+            Assert.IsNull(launch.RiskGroup(Args("name_or_path", "mpv", "args", "clip.mp4")));
+        }
+
+        [TestCase("a.txt", true)]
+        [TestCase("song.mp3", true)]
+        [TestCase("video.MP4", true)]
+        [TestCase("a.exe", false)]
+        [TestCase("x.iso", false)]
+        [TestCase("logo.svg", false)]   // 스크립트를 품을 수 있어 허용 목록 밖(검토 2)
+        [TestCase("", false)]
+        public void IsDocOrMedia_Table(string path, bool expected) => Assert.AreEqual(expected, AppAliases.IsDocOrMedia(path));
+
+        [TestCase("x.bat", true)]
+        [TestCase("x.exe", true)]
+        [TestCase("x.reg", true)]
+        [TestCase("x.py", true)]
+        [TestCase("a.txt", false)]
+        [TestCase("song.mp3", false)]
+        [TestCase("", false)]
+        public void IsCodeOrExecFile_Table(string path, bool expected) => Assert.AreEqual(expected, AppAliases.IsCodeOrExecFile(path));
+
+        /// <summary>부록 S4 ③ — 열기 확인은 허용 목록(문서·미디어·폴더) 뒤집기: 그 밖은 확인.</summary>
+        [TestCase("a.txt", false)]
+        [TestCase("song.mp3", false)]
+        [TestCase(@"C:\Users\me\Documents", false)]   // 폴더(확장자 없음) = 안전
+        [TestCase("disk.iso", true)]
+        [TestCase("x.exe", true)]
+        [TestCase("x.reg", true)]
+        [TestCase("logo.svg", true)]   // 검토 2 — SVG 열기는 확인
+        [TestCase("LOGO.SVG", true)]
+        public void OpenNeedsConfirm_AllowlistFlip(string path, bool expected) => Assert.AreEqual(expected, AppAliases.OpenNeedsConfirm(path));
+
+        [TestCase("", true)]
+        [TestCase("a.txt", true)]
+        [TestCase("\"C:\\docs\\report.docx\"", true)]
+        [TestCase("clip.mp4", true)]
+        [TestCase("--flag", false)]
+        [TestCase("/c", false)]
+        [TestCase("a.txt b.txt", false)]
+        [TestCase("a.exe", false)]
+        [TestCase("logo.svg", false)]   // 검토 2
+        public void LaunchArgsAllowed_Table(string args, bool expected) => Assert.AreEqual(expected, AppAliases.LaunchArgsAllowed(args));
 
         /// <summary>
         /// 바로가기(.lnk)는 대상이 무엇인지 알 수 없고, 시작 메뉴 이름("Windows PowerShell")도 셸을 가리킬 수 있다 —

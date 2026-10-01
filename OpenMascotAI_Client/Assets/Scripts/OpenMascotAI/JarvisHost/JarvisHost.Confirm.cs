@@ -15,6 +15,7 @@ using OpenMascotAI.Capture;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Jarvis;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Server;
 using OpenMascotAI.Settings;
 using UnityEngine;
@@ -31,11 +32,21 @@ namespace OpenMascotAI.JarvisHost
     /// <summary>JarvisHost의 확인 패널·대기 부분(partial, 2026-09-17 T6) — 입력창/음성 답 소비, IJarvisHost 확인 요청(ConfirmAsync)·워치독·창 복구·확인 중 마이크 펌프.</summary>
     public sealed partial class JarvisHost
     {
-        /// <summary>입력창/음성 텍스트가 대기 중 확인의 답이면 소비하고 true.</summary>
-        public bool TryAnswerPendingConfirm(string text)
+        /// <summary>
+        /// 입력창/음성 텍스트가 대기 중 확인의 답이면 소비하고 true. fromVoice면 고위험 그룹(powershell·전원·강제 종료)의
+        /// 확인은 화자 등록이 없을 때 음성 답을 받지 않고(부록 S6) 버튼·입력으로 답하라고 안내만 한다 — 스피커 소리·옆
+        /// 사람 목소리로 승인되는 것을 막는다. 타이핑 답(fromVoice=false)은 이 제한을 받지 않는다.
+        /// </summary>
+        public bool TryAnswerPendingConfirm(string text, bool fromVoice = false)
         {
             if (_confirm == null || !_confirm.IsOpen) return false;
             var s = Settings; if (s == null || !s.textConfirm) return false;
+            if (fromVoice && !JarvisRiskPolicy.VoiceAnswerAllowed(_confirm.PendingGroup, RuntimeState.SpeakerEnrolled))
+            {
+                // 고위험 확인 + 화자 미등록 — 음성 답을 삼키되 실행하지 않는다(패널은 그대로 열려 있다).
+                GameManager.Instance?.PanelManager?.ShowTransientStatus(Loc.T("이 작업은 버튼이나 입력으로 답해 주세요"));
+                return true;
+            }
             if (JarvisRiskPolicy.IsNegative(text)) { _confirm.Answer(false); return true; }
             if (JarvisRiskPolicy.IsAffirmative(text)) { _confirm.Answer(true); return true; }
             return false;

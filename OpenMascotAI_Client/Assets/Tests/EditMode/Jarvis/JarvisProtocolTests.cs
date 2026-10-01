@@ -150,6 +150,19 @@ namespace OpenMascotAI.Jarvis.Tests
         {
             var m = JsonUtility.FromJson<StatusMsg>("{\"op\":\"status\",\"stage\":\"tool_running\"}");
             Assert.AreEqual("tool_running", m.stage);
+            Assert.IsTrue(string.IsNullOrEmpty(m.req_id), "구 서버는 req_id 없음");
+            var m2 = JsonUtility.FromJson<StatusMsg>("{\"op\":\"status\",\"stage\":\"tool_running\",\"req_id\":\"abc\"}");
+            Assert.AreEqual("abc", m2.req_id);
+        }
+
+        /// <summary>부록 S14 — tool_request의 req_id(턴 식별자)를 읽는다. 구 서버는 키가 없어 빈 값.</summary>
+        [Test]
+        public void ToolRequestMsg_ParsesReqId_AndOldServerIsEmpty()
+        {
+            var m = JsonUtility.FromJson<ToolRequestMsg>("{\"op\":\"tool_request\",\"call_id\":\"c1\",\"name\":\"open_url\",\"req_id\":\"turn-7\"}");
+            Assert.AreEqual("turn-7", m.req_id);
+            var old = JsonUtility.FromJson<ToolRequestMsg>("{\"op\":\"tool_request\",\"call_id\":\"c1\",\"name\":\"open_url\"}");
+            Assert.IsTrue(string.IsNullOrEmpty(old.req_id));
         }
     }
 }

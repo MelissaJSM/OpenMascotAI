@@ -265,6 +265,8 @@ namespace OpenMascotAI.Native
         public static readonly Guid FolderMusic = new Guid("4BD8D571-6D19-48D3-BE97-422220080E43");
         /// <summary>FOLDERID_Videos — 동영상.</summary>
         public static readonly Guid FolderVideos = new Guid("18989B1D-99B5-455B-841C-AB7C74E4DDFC");
+        /// <summary>FOLDERID_Startup — 사용자 로그온 시 자동 실행 폴더(여기에 쓰면 다음 로그인부터 실행되므로 자비스 쓰기는 확인을 받는다, 부록 S4).</summary>
+        public static readonly Guid FolderStartup = new Guid("B97D20BB-F46A-4C97-BA10-5E3608430854");
 
         /// <summary>
         /// 알려진 폴더의 실제 경로(SHGetKnownFolderPath). OneDrive 폴더 백업이나 사용자가 폴더 위치를 옮긴 PC에서도 맞는 곳을 준다 —

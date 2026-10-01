@@ -24,6 +24,10 @@ namespace OpenMascotAI.Settings
         public static bool AppDirReadOnly;     // 인트로가 확인한 앱 폴더 쓰기 불가(Program Files 등, A8 #17) — 메인 씬이 기동 뒤 한 번 알린다
         public static string VadModelPath;     // VAD 모델 경로
         public static string ServerVersion = "";   // /health.version (없으면 "") — 클라이언트 버전 호환 안내 근거
+        public static int ServerTtsEnabled = -1;    // /health.tts_enabled — -1 알 수 없음(구 서버), 0 꺼짐, 1 켜짐 (mascot_status M13)
+        // 이 세션에서 자비스 사용을 동의받은 다른 기기 서버 주소(정규화) — 저장하지 않는다(앱을 다시 켜면 다시 묻는다, 부록 S14 ④·검토 3).
+        // 설정 자비스 탭(켤 때)과 디스패처의 도구 실행 전 확인이 함께 쓴다. null·빈 값 = 동의 없음.
+        public static string JarvisRemoteConsentHost;
 
         // ── 화자 검증(내 목소리만 듣기, 2026-09-02) — 서버 /asr/status·/asr 응답의 세션 캐시 ──
         public static bool SpeakerEnrolled;        // 등록 있음(현재 모델) → /asr에 임계값을 실어 보낸다

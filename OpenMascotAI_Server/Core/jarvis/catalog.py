@@ -15,10 +15,12 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from Core.jarvis.risk import (
     _close_app_risk,
+    _dst_code_risk,
     _launch_risk,
     _mascot_risk,
     _open_risk,
     _open_with_risk,
+    _rename_risk,
     _routine_risk,
     _write_risk,
 )
@@ -175,12 +177,14 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("write_text_file", "file", "Write or append text to a file (overwrite asks confirmation)",
              {"path": PATH, "text": _s(), "append": _b()}, ("path", "text"), dynamic_risk=_write_risk),
     ToolSpec("create_folder", "file", "Create a folder", {"path": PATH}, ("path",)),
-    ToolSpec("rename", "file", "Rename a file or folder", {"path": PATH, "new_name": _s()}, ("path", "new_name")),
-    # 덮어쓰기 확인은 대상 존재 여부를 아는 클라이언트가 판정 — 서버는 risk_group 없음
+    # 새 이름이 실행·스크립트 확장자면 확인(부록 S4) — 그 밖은 확인 없음
+    ToolSpec("rename", "file", "Rename a file or folder", {"path": PATH, "new_name": _s()}, ("path", "new_name"),
+             dynamic_risk=_rename_risk),
+    # 덮어쓰기 확인은 대상 존재 여부를 아는 클라이언트가 판정 — 서버는 대상이 실행·스크립트 확장자일 때만 확인(부록 S4)
     ToolSpec("copy", "file", "Copy a file/folder (overwrite asks confirmation)",
-             {"src": PATH, "dst": PATH}, ("src", "dst"), risk_group=None),
+             {"src": PATH, "dst": PATH}, ("src", "dst"), dynamic_risk=_dst_code_risk),
     ToolSpec("move", "file", "Move a file/folder (overwrite asks confirmation)",
-             {"src": PATH, "dst": PATH}, ("src", "dst"), risk_group=None),
+             {"src": PATH, "dst": PATH}, ("src", "dst"), dynamic_risk=_dst_code_risk),
     ToolSpec("move_to_recycle_bin", "file", "Send a file/folder to the recycle bin (no permanent delete)",
              {"path": PATH}, ("path",), risk_group="recycle"),
     ToolSpec("zip", "file", "Zip files/folders into an archive", {"paths": _arr_s(), "dst": PATH}, ("paths", "dst")),

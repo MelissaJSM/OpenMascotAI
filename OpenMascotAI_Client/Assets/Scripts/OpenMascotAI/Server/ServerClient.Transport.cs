@@ -107,6 +107,10 @@ namespace OpenMascotAI.Server
                         // 서버 버전 호환 안내(스펙 서버 업데이트 §4) — 부팅을 막지 않고 상태 줄·로그로만.
                         // 구버전 서버는 version 키가 없어 null → "" → Unknown("서버 버전 확인 불가").
                         RuntimeState.ServerVersion = healthData.version ?? "";
+                        // /health.tts_enabled — 구버전 서버는 키가 없다(JsonUtility는 bool을 false로 채워 구분 불가) → 원문에 키가 있을 때만 믿고,
+                        // 없으면 "알 수 없음"(-1)으로 둔다. mascot_status가 이 값을 사람 말로 싣는다(M13).
+                        RuntimeState.ServerTtsEnabled = !string.IsNullOrEmpty(jsonResponse) && jsonResponse.Contains("\"tts_enabled\"")
+                            ? (healthData.tts_enabled ? 1 : 0) : -1;
                         var compat = OpenMascotAI.Intro.VersionCompat.Judge(Application.version, RuntimeState.ServerVersion);
                         bool newlyMismatched = compat == OpenMascotAI.Intro.VersionCompatLevel.Mismatch && _serverCompat != compat;
                         _serverCompat = compat;
