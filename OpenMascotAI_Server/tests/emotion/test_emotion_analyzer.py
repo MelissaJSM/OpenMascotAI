@@ -36,6 +36,36 @@ def test_analyze_emotion_uses_pure_argmax(loaded_fake_classifier):
     assert ea.analyze_emotion("오늘 합격했어!") == "happy"
 
 
+def test_anxiety_label_maps_to_neutral(loaded_fake_classifier):
+    """보고서 D16: 설명 문장이 '불안'으로 읽히면 화난 목소리(angry)로 턴 전체가 합성됐다(실측: 라면 끓이는 법 첫 문장 불안 0.896).
+    모델은 그대로 두고 불안의 목적지를 neutral로 — 56문장 프로브 52 → 55(v2 8문장 유지, 결정 G12)."""
+    loaded_fake_classifier([{"label": "불안", "score": 0.896}, {"label": "기쁨", "score": 0.079}])
+    assert ea.analyze_emotion("냄비에 물을 딱 맞게 붓고 센 불로 빠르게 끓여요!") == "neutral"
+    assert ea.EMOTION_MAP_KO_EN["불안"] == "neutral"
+
+
+@pytest.mark.parametrize("label,score,expected", [
+    ("당황", 0.468, "neutral"),     # "저녁에는 기온이 20도까지 내려간다고 해요." — 실측
+    ("당황", 0.508, "surprise"),    # "깜짝이야, 갑자기 그러시면 놀라요!" — 실측, 절반은 넘는다
+    ("분노", 0.49, "neutral"),
+    ("분노", 0.696, "angry"),       # v2 프로브 "지민아, 정말 화가 난다!" — 실측, 그대로 angry
+    ("상처", 0.415, "neutral"),
+    ("슬픔", 0.885, "sad"),
+])
+def test_low_confidence_negative_label_falls_back_to_neutral(loaded_fake_classifier, label, score, expected):
+    """부정 라벨(분노·상처·슬픔·당황 — 불안은 매핑부터 중립)의 최고 확률이 0.5 미만이면 모델이 헷갈린 것으로 보고 중립으로 — 확신 없는
+    감정이 턴 전체 목소리 톤을 정하지 않게(보고서 D16)."""
+    loaded_fake_classifier([{"label": label, "score": score}, {"label": "중립", "score": 1 - score}])
+    assert ea.analyze_emotion("문장") == expected
+
+
+def test_low_confidence_rule_leaves_joy_and_neutral_alone(loaded_fake_classifier):
+    loaded_fake_classifier([{"label": "기쁨", "score": 0.31}, {"label": "중립", "score": 0.30}])
+    assert ea.analyze_emotion("문장") == "happy"
+    loaded_fake_classifier([{"label": "중립", "score": 0.34}, {"label": "분노", "score": 0.33}])
+    assert ea.analyze_emotion("문장") == "neutral"
+
+
 def test_analyze_emotion_maps_neutral_label(loaded_fake_classifier):
     loaded_fake_classifier([{"label": "중립", "score": 0.9}])
     assert ea.analyze_emotion("안녕하세요") == "neutral"

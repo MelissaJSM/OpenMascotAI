@@ -173,6 +173,26 @@ def test_run_all_aborts_when_other_applier_alive(world):
     assert any("다른 적용기가 실행 중" in l for l in log)
 
 
+def test_run_all_ignores_a_lock_whose_pid_was_reused(world, monkeypatch):
+    """복구가 실패해 _update/apply.lock이 남은 채 재부팅되면 그 pid를 다른 프로그램이 받을 수 있다 — 살아 있어도 잠금
+    파일보다 늦게 시작한 프로세스면 적용기가 아니다(서비스·진입점과 같은 공용 헬퍼 pid_started_after). 적용을 거부하지 않는다."""
+    import Core.runtime.process_utils as process_utils
+    root, stage = world
+    lock_path = os.path.join(root, "_update", LOCK_NAME)
+    os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+    with open(lock_path, "w", encoding="utf-8") as f:
+        f.write("12345")
+    os.utime(lock_path, (1_000_000, 1_000_000))
+    asked = []
+    monkeypatch.setattr(process_utils, "pid_started_after",
+                        lambda pid, since: asked.append((pid, since)) or pid == 12345)
+    a, log, calls = _applier(root, stage, pid_alive=lambda pid: pid == 12345)
+    assert a.run_all(4242, "PY") == 0
+    assert asked == [(12345, 1_000_000)]
+    assert _r(root, "openmascotai.py") == "new-main"
+    assert not any("다른 적용기가 실행 중" in l for l in log)
+
+
 def test_lock_pid_helper(world):
     root, stage = world
     assert lock_pid(root) is None

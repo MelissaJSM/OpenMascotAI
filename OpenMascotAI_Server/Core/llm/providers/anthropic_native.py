@@ -4,7 +4,8 @@
 # 관리 프로세스는 헬스·모델 목록만 쓰므로 requests로 GET /v1/models를 친다. 내부(OpenAI chat 모양) 페이로드를
 # Messages API로, 응답/스트림 이벤트를 OpenAI 모양으로 바꾼다. thinking 블록은 ReplayStore로 되돌린다.
 # 깊이: 자비스 medium·나머지 low(사용자 결정 A안). 구조화 출력은 output_config.format(json_schema).
-# 프롬프트 캐싱: system 끝·마지막 도구에 cache_control(자비스 카탈로그 89개가 매 요청 캐시 히트).
+# 프롬프트 캐싱: system 끝·마지막 도구에 cache_control(자비스 카탈로그 89개가 매 요청 캐시 히트). 마지막 히스토리 블록에도 —
+#   같은 용도의 직전 호출이 5분 안이거나 같은 턴의 도구 루프 안일 때만(쓰기 1.25배, 보고서 P7).
 #   · temperature/top_p/top_k는 보내지 않는다 — Opus 4.7+·Sonnet 5는 400(SDK 1.x도 키워드에서 뺐다). 관찰 환각 억제는
 #     effort low + json_schema + 프롬프트로.
 #   · 사다리(effort → format)는 400의 오류 message 텍스트로 판단한다(Anthropic 본문엔 param이 없다 — "output_config:
@@ -38,7 +39,13 @@ REQUEST_TIMEOUT = 60.0               # SDK 클라이언트 기본 요청 타임�
 EFFORT_BY_PURPOSE = {PURPOSE_JARVIS: "medium"}     # 그 외 전부 low
 DEFAULT_EFFORT = "low"
 REFUSAL_TEXT = "(안전 정책으로 이 요청에는 답할 수 없어요)"   # loc-ignore — 캐릭터 대답 본문으로 대화에 들어간다(스펙 §2 대화 범위 밖)
-_CACHE = {"type": "ephemeral"}       # cache_control 값 — system 끝·마지막 도구에 복사해 붙인다
+_CACHE = {"type": "ephemeral"}       # cache_control 값 — system 끝·마지막 도구·마지막 히스토리 블록에 복사해 붙인다
+# 히스토리 중단점(보고서 P7) — 쓰기가 1.25배라 같은 용도의 직전 호출이 이 시간(5분 TTL) 안이었거나 같은 턴의 도구 루프
+# 안일 때만 붙인다. 대상은 히스토리가 있는 채팅·자비스 턴뿐이다.
+HISTORY_CACHE_WINDOW_S = 300.0
+_HISTORY_CACHE_PURPOSES = (PURPOSE_CHAT, PURPOSE_JARVIS)
+_MAX_BREAKPOINTS = 4                 # 요청당 cache_control 상한(API 규칙)
+_UNCACHEABLE_BLOCKS = ("thinking", "redacted_thinking")   # 중단점을 둘 수 없는 블록 — 그 앞 블록에 둔다
 _LOCAL_ONLY_KEYS = ("chat_template_kwargs", "stop", "id_slot", "lora", "grammar")   # llama-server 전용 키 — 와이어에서 뺀다
 _LADDER_RUNGS = 2          # effort · format — 최대 2번 빼고 재시도
 _EFFORT_UNSUPPORTED_PREFIXES = ("claude-haiku-4-5", "claude-sonnet-4-5")     # output_config.effort 거부(첫 요청 낭비 방지)
@@ -55,8 +62,8 @@ def _data_url_to_image_block(url: str) -> Optional[dict]:
 
 
 def to_anthropic_messages(messages: list, replay: Optional[ReplayStore]) -> Tuple[str, list]:
-    """내부 messages → (system 문자열, Anthropic messages). system은 합치고, role:tool 연속은 다음 user와 한 메시지로.
-    빈 text 블록은 API가 거부하므로 버린다."""
+    """내부 messages → (system 문자열, Anthropic messages). system은 합치고, role:tool 연속은 다음 user와 한 메시지로
+    (다음이 내용 있는 assistant면 그 앞에 결과만 담은 user로 — 되살린 자비스 히스토리). 빈 text 블록은 API가 거부하므로 버린다."""
     systems: List[str] = []
     out: list = []
     pending_results: list = []      # tool_result 블록 — 다음 user 메시지에 앞세운다
@@ -90,6 +97,7 @@ def to_anthropic_messages(messages: list, replay: Optional[ReplayStore]) -> Tupl
             tool_calls = m.get("tool_calls") or []
             original = replay.lookup([tc.get("id") for tc in tool_calls]) if (replay is not None and tool_calls) else None
             if original:
+                flush_user([])                                                 # 앞 도구 결과는 이 assistant 앞 user로
                 out.append({"role": "assistant", "content": original})     # 왕복 표 원본은 참조 공유 — 수정하지 않는다
                 continue
             blocks = []
@@ -104,6 +112,10 @@ def to_anthropic_messages(messages: list, replay: Optional[ReplayStore]) -> Tupl
                     inp = {}
                 blocks.append({"type": "tool_use", "id": str(tc.get("id") or ""), "name": fn.get("name", ""), "input": inp})
             if blocks:
+                # 되살린 자비스 히스토리(assistant tool_calls → tool → assistant 본문)는 결과가 tool_use 바로 다음 user에
+                # 와야 한다 — 다음 사용자 발화까지 미루면 assistant가 두 번 이어져 API가 거부한다. 빈 assistant(본문 없음)는
+                # 변환에서 빠지므로 결과는 다음 user와 합친다.
+                flush_user([])
                 out.append({"role": "assistant", "content": blocks})
         elif role == "tool":
             pending_results.append({"type": "tool_result", "tool_use_id": str(m.get("tool_call_id") or ""),
@@ -123,6 +135,42 @@ def to_anthropic_tools(tools: Optional[list]) -> list:
     if out:
         out[-1] = {**out[-1], "cache_control": dict(_CACHE)}
     return out
+
+
+def _current_user_index(messages: list) -> Optional[int]:
+    """내부 messages에서 이번 턴 사용자 메시지의 번호 — system이나 assistant 바로 뒤에 오는 마지막 user.
+    도구 루프의 캡처 안내 user는 tool 바로 뒤라 빠진다. 되살린 히스토리의 도구 왕복은 언제나 assistant(본문, 빈 문자열이어도)로
+    끝나므로(memory/tool_turn.replay_messages) 이번 턴 user 앞은 assistant다. 못 찾으면 None."""
+    for i in range(len(messages) - 1, -1, -1):
+        if messages[i].get("role") == "user" and (i == 0 or messages[i - 1].get("role") in ("system", "assistant")):
+            return i
+    return None
+
+
+def _mark_history_end(internal: list, out: list, replay: Optional[ReplayStore], used: int) -> bool:
+    """out(변환된 Anthropic messages)의 마지막 히스토리 블록에 cache_control을 붙인다 — 붙였으면 True(보고서 P7).
+
+    히스토리 = 이번 턴 사용자 메시지 앞(system 제외). 그 앞부분만 따로 변환해 개수를 맞추고, 마지막 히스토리 메시지의 블록
+    가운데 thinking이 아닌 마지막 블록에 둔다 — 히스토리가 도구 결과로 끝나면 그 결과는 이번 발화와 한 user 메시지로 합쳐지므로
+    결과 블록에만 붙인다(이번 발화는 매 턴 시각이 달라 중단점 뒤에 있어야 한다). 왕복 표 원본 블록은 참조 공유라 목록과 블록을
+    복사해 표시한다. 이미 쓴 중단점(used)이 상한이면 붙이지 않는다.
+    """
+    if used >= _MAX_BREAKPOINTS:
+        return False
+    cur = _current_user_index(internal)
+    if cur is None:
+        return False
+    _, head = to_anthropic_messages(internal[:cur], replay)
+    if not head or len(head) > len(out):
+        return False
+    target = out[len(head) - 1]
+    blocks = list(target["content"])
+    for j in range(min(len(head[-1]["content"]), len(blocks)) - 1, -1, -1):
+        if blocks[j].get("type") not in _UNCACHEABLE_BLOCKS:
+            blocks[j] = {**blocks[j], "cache_control": dict(_CACHE)}
+            out[len(head) - 1] = {**target, "content": blocks}
+            return True
+    return False
 
 
 def _stop_to_finish(stop_reason: Optional[str], has_tools: bool) -> str:
@@ -199,6 +247,8 @@ class AnthropicProvider(LlmProvider):
         self._format_unsupported = False
         self._client_obj = None
         self._client_key: Optional[str] = None      # 클라이언트를 만들 때 쓴 키 — 바뀌면 재생성(재시작 없이 키 교정 반영)
+        self._clock = time.monotonic                # 히스토리 중단점의 "직전 호출" 판정 시계(테스트 대역)
+        self._last_call_at: dict = {}               # 용도별 마지막 요청 시각(_history_cache_due)
 
     # ── 공통 ────────────────────────────────────────────────────────────────
     def _key(self) -> Optional[str]:
@@ -251,10 +301,30 @@ class AnthropicProvider(LlmProvider):
         import anthropic  # noqa: F401 — 적재만 한다
 
     # ── 요청 ────────────────────────────────────────────────────────────────
-    def _build_kwargs(self, payload: dict, purpose: str) -> dict:
+    def _history_cache_due(self, payload: dict, purpose: str) -> bool:
+        """이번 요청에 히스토리 중단점을 둘까(보고서 P7) — 채팅·자비스 용도이고, 같은 용도의 직전 호출이
+        HISTORY_CACHE_WINDOW_S 안이었거나 같은 턴의 도구 루프 안(이번 발화 뒤에 도구 왕복이 붙었다)일 때. 쓰기는 1.25배라
+        오래 쉬었다 온 첫 호출에는 붙이지 않는다. 요청 시각은 여기서 기록한다(요청마다 한 번 — 사다리 재시도와 무관)."""
+        if purpose not in _HISTORY_CACHE_PURPOSES:
+            return False
+        now = self._clock()
+        last = self._last_call_at.get(purpose)
+        self._last_call_at[purpose] = now
+        messages = payload.get("messages") or []
+        cur = _current_user_index(messages)
+        if cur is None:
+            return False
+        return cur < len(messages) - 1 or (last is not None and now - last < HISTORY_CACHE_WINDOW_S)
+
+    def _build_kwargs(self, payload: dict, purpose: str, cache_history: bool = False) -> dict:
         """내부 페이로드 → messages.create/stream 키워드 인자. 사다리 상태를 반영해 effort/format을 넣거나 뺀다
-        (format을 뺀 상태면 스키마 지시를 system 끝에 붙인다). 매 시도마다 다시 만든다."""
-        system, messages = to_anthropic_messages(payload.get("messages") or [], self._replay)
+        (format을 뺀 상태면 스키마 지시를 system 끝에 붙인다). 매 시도마다 다시 만든다.
+        cache_history면 마지막 히스토리 블록에도 중단점을 둔다(_mark_history_end, 보고서 P7)."""
+        internal = payload.get("messages") or []
+        system, messages = to_anthropic_messages(internal, self._replay)
+        if cache_history:
+            _mark_history_end(internal, messages, self._replay,
+                              used=(1 if system else 0) + (1 if payload.get("tools") else 0))
         schema = payload.get("json_schema")
         if schema and self._format_unsupported:
             system = (system + "\n\n" if system else "") + _schema_instruction(schema)
@@ -298,16 +368,16 @@ class AnthropicProvider(LlmProvider):
         print(f"⚠️ {self.model}이(가) output_config.format(json_schema)을 거부 — 프롬프트 지시로 재시도(이후 요청도 동일)")
         return True
 
-    def _call(self, fn, payload: dict, purpose: str):
+    def _call(self, fn, payload: dict, purpose: str, cache_history: bool = False):
         """SDK 호출 + 사다리(effort → format). 401/403은 LLMUnauthorized, 시간 초과는 builtin TimeoutError(HTTP 경로의
         requests.Timeout과 같은 문구로 매핑되도록 — concept_gen), 흡수 못 한 400·그 외 상태 오류·연결 실패는
-        RuntimeError(429/5xx 재시도는 SDK max_retries=2가 먼저 한다)."""
+        RuntimeError(429/5xx 재시도는 SDK max_retries=2가 먼저 한다). cache_history는 _build_kwargs로 넘긴다."""
         if not self._key():
             raise LLMUnauthorized(ui_text("API 키 미설정 — LLM 탭에서 입력하세요"))
         import anthropic
         schema_present = bool(payload.get("json_schema"))
         for _ in range(_LADDER_RUNGS + 1):
-            kw = self._build_kwargs(payload, purpose)
+            kw = self._build_kwargs(payload, purpose, cache_history)
             try:
                 return fn(**kw)
             except anthropic.AuthenticationError as e:
@@ -342,7 +412,7 @@ class AnthropicProvider(LlmProvider):
             # 명시 타임아웃 = 1회성 긴 생성(oneshot): SDK 기본 60s·max_retries=2면 60s 초과 시 최대 3회 재전송돼
             # 서버측은 이미 생성·과금된 요청이 중복될 수 있다 → 그 값으로 재시도 없이 1회만.
             client = client.with_options(timeout=float(timeout), max_retries=0)
-        resp = self._call(client.messages.create, payload, purpose)
+        resp = self._call(client.messages.create, payload, purpose, self._history_cache_due(payload, purpose))
         content, tool_calls, raw = _blocks_to_message(resp.content)
         finish = _stop_to_finish(getattr(resp, "stop_reason", None), bool(tool_calls))
         if finish == "refusal":
@@ -362,7 +432,7 @@ class AnthropicProvider(LlmProvider):
     def stream(self, payload: dict, purpose: str, cancel=None) -> Iterator[dict]:
         """스트리밍 — SDK 이벤트를 OpenAI 모양 델타로 바꿔 yield한다(base.stream 계약). 스트림 진입은 _call의 사다리
         안에서 일어나고, 컨텍스트 매니저는 finally에서 닫는다. cancel.is_set()이면 델타 없이 조용히 끝낸다."""
-        cm, stream = self._call(self._open_stream, payload, purpose)
+        cm, stream = self._call(self._open_stream, payload, purpose, self._history_cache_due(payload, purpose))
         import anthropic
         index_map: dict = {}         # content_block index → tool_calls index
         stop_reason = None

@@ -43,6 +43,7 @@ from Core.jarvis.schema import (
     category_allowed,
     risk_for,
     saved_routine_names,
+    tools_signature,
     validate_args,
 )
 
@@ -76,5 +77,6 @@ __all__ = [
     "risk_for",
     "saved_routine_names",
     "summarize_calls",
+    "tools_signature",
     "validate_args",
 ]

@@ -546,6 +546,11 @@
       "ctx": ""
     },
     {
+      "ko": "LLM 포트 {0}를 다른 프로그램이 쓰고 있습니다 — {1}을(를) 닫은 뒤 다시 시도하세요",
+      "en": "LLM port {0} is used by another program - close {1} and try again",
+      "ctx": ""
+    },
+    {
       "ko": "LLM 포트 {0}를 확보할 수 없습니다",
       "en": "Couldn't free LLM port {0}",
       "ctx": ""

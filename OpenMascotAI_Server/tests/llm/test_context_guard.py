@@ -5,6 +5,7 @@
 import pytest
 
 import Core.llm.context_guard as guard
+import Core.memory.facts as memory
 
 
 def _messages(history_pairs, tail=None):
@@ -53,13 +54,157 @@ def test_over_budget_drops_oldest_pairs_and_remeasures():
 
 
 def test_drop_count_scales_with_overflow():
-    """초과분×1.3을 휴리스틱 토큰으로 환산한 만큼 한 번에 여러 쌍을 뺀다(최소 1쌍)."""
+    """초과분이 크면 실측 기준 블록 크기로 환산한 만큼 한 번에 여러 쌍을 뺀다(최소 1쌍)."""
     msgs = _messages(20)
     measure = _measure_seq([8000, 3000])        # 8000+512-4096 = 4416 초과
     out, pairs, _ = guard.fit_messages_to_context(
         msgs, 20, tools=None, use_think=False, context_tokens=4096, measure=measure)
     assert pairs <= 20 - 2                       # 쌍당 ≈ 162토큰(휴리스틱) → 여러 쌍
     assert len(measure.calls) == 2
+
+
+def _uniform_history(pairs, chars=100):
+    """한글 chars자 user/assistant 쌍 — 휴리스틱으로 메시지당 chars/2.5+1토큰."""
+    msgs = [{"role": "system", "content": "s" * 2500}]
+    for _ in range(pairs):
+        msgs.append({"role": "user", "content": "가" * chars})
+        msgs.append({"role": "assistant", "content": "나" * chars})
+    msgs.append({"role": "user", "content": "now"})
+    return msgs
+
+
+def test_drop_amount_tracks_real_overflow_without_tokenizer():
+    """보고서 P3: 휴리스틱이 실제 토큰을 덜 세는 만큼(×1.3) 블록 크기를 보정해, 초과 1,000이면 실제로 1,000~1,300만 뺀다.
+    예전에는 초과×1.3을 휴리스틱 크기로 채워 실제로는 2배 가까이 떨궜다(스펙 2026-09-07 부록: 초과 1,194에 2,700 제거)."""
+    msgs = _uniform_history(40)
+
+    def actual(messages):          # 실제 토큰 = 휴리스틱 × 1.3 (한국어 실측 1.27~1.6의 하단)
+        return int(sum(memory.estimate_tokens(m["content"]) for m in messages) * 1.3)
+
+    initial = actual(msgs)
+    context = initial + guard.RESPONSE_RESERVE_TOKENS - 1000          # 초과 1,000
+    _, pairs, measured = guard.fit_messages_to_context(
+        msgs, 40, tools=None, use_think=False, context_tokens=context, measure=lambda m, t, u: actual(m))
+    assert 1000 <= initial - measured <= 1300
+    assert pairs < 40
+
+
+def test_drop_amount_uses_tokenizer_count_when_available():
+    """토크나이저가 있으면 보정 없이 그 수로 센다 — 실제와 같으므로 초과 1,000에 1,000~1,300."""
+    class CharTokenizer:
+        def encode(self, text):
+            return list(text)
+
+    msgs = _uniform_history(40)
+
+    def actual(messages):
+        return sum(len(m["content"]) for m in messages)
+
+    initial = actual(msgs)
+    context = initial + guard.RESPONSE_RESERVE_TOKENS - 1000
+    _, _, measured = guard.fit_messages_to_context(
+        msgs, 40, tools=None, use_think=False, context_tokens=context, tokenizer=CharTokenizer(),
+        measure=lambda m, t, u: actual(m))
+    assert 1000 <= initial - measured <= 1300
+
+
+def test_view_info_reflects_drop_into_pin_and_drops_the_chunk_now(monkeypatch):
+    """보고서 P1: 가드가 떨군 결과를 뷰 시작점에 반영한다 — memory.note_guard_drop이 돌려준 블록 수만큼 지금 프롬프트에서도
+    더 빼고 다시 잰다. 다음 턴이 이번 프롬프트와 같은 자리에서 시작해야 KV 프리픽스가 이어진다."""
+    seen = []
+
+    def fake_note(info, dropped):
+        seen.append((info, dropped))
+        return 3
+
+    monkeypatch.setattr(guard.memory, "note_guard_drop", fake_note)
+    msgs = _messages(10)
+    info = {"key": "k"}
+    measure = _measure_seq([3700, 3300, 2900])       # 초과 → 1쌍 → 반영으로 3쌍 더 → 재측정
+    out, pairs, measured = guard.fit_messages_to_context(
+        msgs, 10, tools=None, use_think=False, context_tokens=4096, measure=measure, view_info=info)
+    assert seen == [(info, 1)]
+    assert pairs == 6 and measured == 2900 and len(measure.calls) == 3
+    assert out[1]["content"].startswith("u4") and out[-1]["content"] == "now"
+
+
+def test_view_info_refreshes_the_system_in_the_same_turn(monkeypatch):
+    """시작점을 옮겨 사실 노출이 바뀌면(view_info["memory_block"]) 같은 턴의 system을 같은 빌더(rebuild_system)로 다시
+    만들고 다시 잰다 — 다음 턴에 system이 바뀌어 도구 정의까지 재평가하는 일이 없게(검토 재현, S6)."""
+    def fake_note(info, dropped):
+        info["memory_block"] = "NEW"
+        return 0
+
+    monkeypatch.setattr(guard.memory, "note_guard_drop", fake_note)
+    msgs = _messages(5)
+    msgs[0] = {"role": "system", "content": "sys+OLD"}
+    info = {"key": "k", "memory_block": "OLD", "rebuild_system": lambda block: "sys+" + block}
+    measure = _measure_seq([3700, 3300, 3350])
+    out, pairs, measured = guard.fit_messages_to_context(
+        msgs, 5, tools=None, use_think=False, context_tokens=4096, measure=measure, view_info=info)
+    assert out[0] == {"role": "system", "content": "sys+NEW"} and msgs[0]["content"] == "sys+OLD"
+    assert pairs == 4 and measured == 3350 and len(measure.calls) == 3
+
+
+def test_refreshed_system_that_no_longer_fits_drops_more_history(monkeypatch):
+    """새로 드러난 사실로 system이 커져 다시 넘치면 히스토리를 더 뺀다 — 한도를 넘긴 채 보내지 않는다."""
+    monkeypatch.setattr(guard.memory, "note_guard_drop",
+                        lambda info, dropped, chunk=True: info.update(memory_block="BIG") or 0)
+    msgs = _messages(6)
+    msgs[0] = {"role": "system", "content": "sys"}
+    info = {"key": "k", "memory_block": "", "rebuild_system": lambda block: "sys" + block}
+    measure = _measure_seq([3700, 3300, 3700, 3000])
+    out, pairs, measured = guard.fit_messages_to_context(
+        msgs, 6, tools=None, use_think=False, context_tokens=4096, measure=measure, view_info=info)
+    assert out[0]["content"] == "sysBIG" and measured == 3000 and pairs < 5
+
+
+def test_second_drop_after_refresh_also_moves_the_view_start(monkeypatch):
+    """S6 재검토: 고친 system이 다시 넘쳐 더 떨군 몫도 시작점에 반영한다 — 60% 추가 축소 없이(chunk=False) 떨군 블록
+    수만큼만. 첫 반영은 종전대로 축소를 곁들인다."""
+    calls = []
+
+    def fake_note(info, dropped, chunk=True):
+        calls.append((dropped, chunk))
+        if chunk:
+            info["memory_block"] = "BIG"
+        return 0
+
+    monkeypatch.setattr(guard.memory, "note_guard_drop", fake_note)
+    msgs = _messages(6)
+    msgs[0] = {"role": "system", "content": "sys"}
+    info = {"key": "k", "memory_block": "", "rebuild_system": lambda block: "sys" + block}
+    measure = _measure_seq([3700, 3300, 3700, 3000])
+    _, pairs, measured = guard.fit_messages_to_context(
+        msgs, 6, tools=None, use_think=False, context_tokens=4096, measure=measure, view_info=info)
+    assert calls == [(1, True), (1, False)] and pairs == 4 and measured == 3000
+
+
+def test_view_info_is_left_alone_when_nothing_was_dropped(monkeypatch):
+    monkeypatch.setattr(guard.memory, "note_guard_drop", lambda *a: pytest.fail("드롭이 없으면 반영도 없다"))
+    msgs = _messages(3)
+    out, pairs, _ = guard.fit_messages_to_context(
+        msgs, 3, tools=None, use_think=False, context_tokens=4096, measure=_measure_seq([1000]), view_info={"key": "k"})
+    assert out == msgs and pairs == 3
+
+
+def test_view_info_extra_drop_keeps_block_boundaries():
+    """반영으로 더 빼는 몫도 블록째 — 도구 왕복 블록(4메시지)이 반쪽만 남지 않는다(실제 note_guard_drop과 함께)."""
+    import Core.memory.facts as facts
+    facts.reset_view_anchors()
+    msgs = _block_messages([4, 2, 4, 2, 4])
+    # 실제 고정점을 만들어 둔다 — 뷰 ids 1..5, 블록별 크기 같게
+    key = "replay:1:t"
+    facts._view_anchors[key] = facts._ViewAnchor("db", 0, 0, (1, 2, 3, 4, 5))
+    info = {"key": key, "ids": [1, 2, 3, 4, 5], "sizes": [10, 10, 10, 10, 10]}
+    measure = _measure_seq([3700, 3300, 3000])
+    out, remaining, measured = guard.fit_messages_to_context(
+        msgs, [4, 2, 4, 2, 4], tools=None, use_think=False, context_tokens=4096, measure=measure, view_info=info)
+    # 1블록 떨굼 → 남은 4블록(40) 60%(24) 이하로 2블록 더 → [2, 4]
+    assert remaining == [2, 4] and measured == 3000
+    assert out[1]["role"] == "user" and sum(remaining) == len(out) - 2
+    assert facts._view_anchors[key].boundary == 3 and info["ids"] == [4, 5]
+    facts.reset_view_anchors()
 
 
 def test_stops_after_max_rounds_and_warns(caplog):

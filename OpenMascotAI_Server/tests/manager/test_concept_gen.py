@@ -207,6 +207,65 @@ def test_spawn_llama_uses_full_context_and_api_key(monkeypatch, tmp_path):
     assert args[args.index("--api-key") + 1] == "test-key"
 
 
+def _spawn_env(monkeypatch, tmp_path):
+    """_spawn_llama가 포트 확보 단계까지 가도록 바이너리·모델·GPU 조회를 대역으로 바꾼다."""
+    import Core.LlamaCpp.binaries as binaries
+    import Core.LlamaCpp.server_args as server_args
+    import Core.hardware.gpu_info as gpu_info
+    import Core.runtime.server_config as sc
+    from Core.LlamaCpp.backends import VULKAN
+
+    monkeypatch.setattr(sc.LLM, "LOCATION", str(tmp_path))
+    monkeypatch.setattr(sc.LLM, "LOCATION_MODEL", "model.gguf")
+    monkeypatch.setattr(binaries, "resolve_server_binary",
+                        lambda base, system=None, *, backend: SimpleNamespace(
+                            exe_path="llama-server.exe", bin_dir=str(tmp_path), env={}, backend=VULKAN))
+    monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: [])
+    monkeypatch.setattr(server_args, "resolve_model_files", lambda *a, **kw: ("mmproj.gguf", "", ""))
+
+    async def fake_exec(exe, *args, **kw):
+        return SimpleNamespace(returncode=None)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+
+
+def test_spawn_llama_frees_the_port_off_the_event_loop(monkeypatch, tmp_path):
+    """포트 정리(force_free_port — 프로세스 조회·종료 대기로 수 초)는 이벤트 루프를 막지 않게 스레드에서 돈다."""
+    import threading
+    import Core.runtime.process_utils as process_utils
+    _spawn_env(monkeypatch, tmp_path)
+    seen = []
+    monkeypatch.setattr(process_utils, "is_port_free", lambda host, port: False)
+    monkeypatch.setattr(process_utils, "force_free_port",
+                        lambda port, retries=2: seen.append(threading.current_thread() is threading.main_thread()) or True)
+    proc, _ = asyncio.run(concept_gen._spawn_llama("k"))
+    assert proc is not None and seen == [False]
+
+
+def test_spawn_llama_names_the_program_holding_the_port(monkeypatch, tmp_path):
+    """남의 프로그램이 포트를 쥐고 있으면(우리 것만 끈다, S4 D1) 그 이름·PID를 실패 문구에 싣는다 — 무엇을 끄면 되는지 보이게."""
+    import Core.runtime.process_utils as process_utils
+    from Core.runtime.process_utils import PortHolder
+    _spawn_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(process_utils, "is_port_free", lambda host, port: False)
+    monkeypatch.setattr(process_utils, "force_free_port", lambda port, retries=2: False)
+    monkeypatch.setattr(process_utils, "port_conflict", lambda port: [PortHolder(4321, "other.exe", False)])
+    with pytest.raises(concept_gen.ConceptGenError) as e:
+        asyncio.run(concept_gen._spawn_llama("k"))
+    msg = str(e.value)
+    assert "other.exe(PID 4321)" in msg and "3982" in msg
+    assert e.value.args[0].i18n["tpl"] == "LLM 포트 {0}를 다른 프로그램이 쓰고 있습니다 — {1}을(를) 닫은 뒤 다시 시도하세요"
+
+
+def test_spawn_llama_port_failure_without_known_holder_keeps_old_message(monkeypatch, tmp_path):
+    import Core.runtime.process_utils as process_utils
+    _spawn_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(process_utils, "is_port_free", lambda host, port: False)
+    monkeypatch.setattr(process_utils, "force_free_port", lambda port, retries=2: False)
+    monkeypatch.setattr(process_utils, "port_conflict", lambda port: [])
+    with pytest.raises(concept_gen.ConceptGenError, match="확보할 수 없습니다"):
+        asyncio.run(concept_gen._spawn_llama("k"))
+
+
 # ── 라우트: /api/character/generate, /api/server/start 상호배제 가드 ─────────
 def test_generate_route_maps_errors(monkeypatch):
     from types import SimpleNamespace

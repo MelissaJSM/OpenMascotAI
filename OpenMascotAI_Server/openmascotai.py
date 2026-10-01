@@ -323,21 +323,31 @@ def webview2_available() -> bool:
 def update_applier_running(root: str) -> bool:
     """<root>/_update/apply.lock의 pid가 살아 있으면 True — 적용기가 아직 파일을 쓰는 중이라 복원하지 않는다.
 
-    UpdateService.applier_running과 같은 규칙(파일 없음·손상·죽은 pid는 False). 관리 앱 쪽 모듈 없이 psutil로만 본다 —
-    판정 자체가 실패하면 적용기를 방해하지 않도록 살아 있는 것으로 본다.
+    UpdateService.applier_running과 같은 규칙(파일 없음·손상·죽은 pid는 False, 잠금 파일보다 늦게 시작한 프로세스는 재부팅 뒤
+    pid를 물려받은 남이라 False — process_utils.pid_started_after). 관리 앱 쪽 모듈 없이 psutil로만 본다 — 판정 자체가
+    실패하면 적용기를 방해하지 않도록 살아 있는 것으로 본다. 헬퍼는 함수 안에서 불러온다 — 이 진입 파일이 먼저 덮이고 끊긴
+    설치본의 옛 process_utils에는 없을 수 있다(그때는 예전처럼 생존만 본다).
     """
+    lock = os.path.join(root, UPDATE_DIR_NAME, APPLY_LOCK_NAME)
     try:
-        with open(os.path.join(root, UPDATE_DIR_NAME, APPLY_LOCK_NAME), encoding="utf-8") as f:
+        with open(lock, encoding="utf-8") as f:
             pid = int(f.read().strip())
+        since = os.path.getmtime(lock)
     except (OSError, ValueError):
         return False
     if pid <= 0 or pid == os.getpid():
         return False
     try:
         import psutil
-        return bool(psutil.pid_exists(pid))
+        if not psutil.pid_exists(pid):
+            return False
     except Exception:
         return True
+    try:
+        from Core.runtime.process_utils import pid_started_after
+    except Exception:
+        return True
+    return not pid_started_after(pid, since)
 
 
 def _module_from_file(name: str, path: str):

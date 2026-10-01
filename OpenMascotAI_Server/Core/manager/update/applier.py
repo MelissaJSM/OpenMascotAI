@@ -75,6 +75,17 @@ def pid_alive(pid: int) -> bool:
         return True
 
 
+def _pid_reused(pid: int, since: float) -> bool:
+    """잠금의 pid를 since(잠금 파일 수정 시각) 뒤에 시작한 다른 프로세스가 물려받았는가 — 공용 헬퍼
+    Core.runtime.process_utils.pid_started_after(psutil 시작 시각). 적용기는 표준 라이브러리만으로도 돌아야 하므로 헬퍼를
+    불러오지 못하면(옛 설치본 등) 판단하지 않고 False — 예전처럼 생존만 본다."""
+    try:
+        from Core.runtime.process_utils import pid_started_after
+    except Exception:
+        return False
+    return pid_started_after(pid, since)
+
+
 def spawn_detached(cmd, cwd) -> bool:
     """재기동용 — 새 콘솔(Windows)/새 세션(POSIX)으로 띄우고 핸들을 끊는다."""
     try:
@@ -177,15 +188,21 @@ class Applier:
     # ── 잠금(apply.lock) ────────────────────────────────────────────────────
     def _other_applier_pid(self):
         """이미 다른 적용기가 실행 중이면 그 pid를, 아니면 None을 돌려준다
-        (잠금 파일이 없거나 pid를 못 읽거나 그 프로세스가 죽어 있으면 무시하고 진행)."""
+        (잠금 파일이 없거나 pid를 못 읽거나 그 프로세스가 죽어 있으면 무시하고 진행). 살아 있어도 그 프로세스가 잠금
+        파일보다 늦게 시작했으면 재부팅 뒤 같은 번호를 받은 다른 프로그램이라 잔재로 본다 — 복구가 실패해 잠금이 남은 드문
+        경우에 적용을 영영 거부하지 않게(서비스·진입점과 같은 헬퍼, _pid_reused)."""
         try:
             with open(self._lock_path, encoding="utf-8") as f:
                 pid = int(f.read().strip())
+            since = os.path.getmtime(self._lock_path)
         except (OSError, ValueError):
             return None
-        if pid != os.getpid() and self._alive(pid):
-            return pid
-        return None
+        if pid == os.getpid() or not self._alive(pid):
+            return None
+        if _pid_reused(pid, since):
+            self.log(f"apply.lock pid {pid}: 잠금보다 늦게 시작한 다른 프로세스 — 잔재로 보고 진행")   # loc-ignore — 로그
+            return None
+        return pid
 
     def _acquire_lock(self):
         """apply.lock에 자기 pid를 쓴다(_other_applier_pid 검사 뒤에만 부른다 — 원자적 획득은 아니다)."""

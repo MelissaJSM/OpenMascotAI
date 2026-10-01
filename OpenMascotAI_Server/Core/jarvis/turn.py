@@ -386,14 +386,15 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
     return state.tool_msgs
 
 
-async def _prepare_tool_context(websocket: WebSocket, text: str,
-                                is_emotion: bool, img_ids: list, jarvis: dict, *,
-                                web_only: bool = False, activity_block: str = ""):
-    """도구 루프 공통 준비 — 레거시 루프와 스트리밍 루프, 자비스 턴과 일반 채팅 턴이 공유한다.
+def tool_turn_settings(jarvis: dict, *, web_only: bool = False) -> SimpleNamespace:
+    """도구 루프 한 턴의 모드별 설정 — 실행 예산·대기 시간·LoRA·tools·프롬프트 빌더·tools 추정 토큰·뷰 서명.
 
     web_only=True(자비스 OFF 일반 채팅): 도구는 web_search·read_webpage 2개 고정, 예산 3회,
     확인 등급 없음, 페르소나 LoRA 유지(use_lora=True), 프롬프트는 [웹 검색] 지시문만(스펙 2026-09-02 §2-1).
+    순수 함수 — 실제 턴(_prepare_tool_context)과 기동 프리픽스 워밍업(server/prefix_warmup, 보고서 P2)이 같은 값을 쓴다
+    (도구 구성·LoRA가 실제 턴과 같아야 KV 프리픽스가 맞는다).
     """
+    jarvis = jarvis or {}
     if web_only:
         max_calls = _WEB_CHAT_MAX_CALLS
         tool_timeout = 30.0
@@ -409,7 +410,34 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
         use_lora = bool(jarvis.get("use_lora", False))
         tools = jarvis_tools.build_tools(jarvis)
         builder = llm_prompts.build_jarvis_chat_messages
-    tools_tokens = jarvis_tools.estimate_tools_tokens(tools, llm_payload.GLOBAL_TOKENIZER)
+    return SimpleNamespace(max_calls=max_calls, tool_timeout=tool_timeout, confirm_wait=confirm_wait,
+                           use_lora=use_lora, tools=tools, builder=builder,
+                           tools_tokens=jarvis_tools.estimate_tools_tokens(tools, llm_payload.GLOBAL_TOKENIZER),
+                           view_key=jarvis_tools.tools_signature(tools))
+
+
+def system_rebuilder(builder, emotion: str, has_image: bool, activity_block: str):
+    """기억 블록만 바꿔 system 내용을 다시 만드는 함수 — 실제 호출과 같은 빌더·인자로 부른다(히스토리·발화는 system에 안
+    들어가므로 빈 값). 컨텍스트 가드가 뷰 시작점을 옮겨 사실 노출이 바뀌면 같은 턴의 system을 이것으로 고친다(view_info,
+    S6 검토 — 다음 턴에야 system이 바뀌어 도구 정의까지 다시 평가하던 문제)."""
+    def rebuild(memory_block: str) -> str:
+        """memory_block으로 만든 system 메시지 내용."""
+        return builder("", [], emotion, has_image=has_image, memory_block=memory_block,
+                       activity_block=activity_block)[0]["content"]
+    return rebuild
+
+
+async def _prepare_tool_context(websocket: WebSocket, text: str,
+                                is_emotion: bool, img_ids: list, jarvis: dict, *,
+                                web_only: bool = False, activity_block: str = ""):
+    """도구 루프 공통 준비 — 레거시 루프와 스트리밍 루프, 자비스 턴과 일반 채팅 턴이 공유한다.
+    모드별 설정은 tool_turn_settings, 히스토리는 fetch_chat_context(뷰 시작점 고정, 보고서 P1)."""
+    mode = tool_turn_settings(jarvis, web_only=web_only)
+    max_calls, tool_timeout, confirm_wait, use_lora = (
+        mode.max_calls, mode.tool_timeout, mode.confirm_wait, mode.use_lora)
+    tools, builder, tools_tokens = mode.tools, mode.builder, mode.tools_tokens
+    # 이번 뷰의 시작점 정보 — 첫 LLM 호출의 컨텍스트 가드가 더 떨구면 그 결과를 시작점에 반영한다(_guard_context)
+    view_info = {}
 
     await websocket.send_json({"op": "status", "stage": "fetch_context"})
     db = DatabaseManager()
@@ -418,9 +446,11 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
         # 프롬프트 뷰에서 더 잘라낸다 — 자비스 턴이 DB 경계를 옮기던 부수 효과 제거(스펙 2026-09-07 §2-8).
         # 자비스 턴(replay_tools)은 이전 턴의 도구 왕복을 되살린 히스토리를 받는다 — 평문 "명령 → 했어요" 쌍만
         # 보면 모델이 도구 없이 완료를 지어낸다(스펙 2026-09-24 jarvis-history-replay §2 실측). web_only는 평문 그대로.
+        # 뷰 시작점은 도구 구성(view_key)별로 고정해 이어 쓴다 — 매 턴 밀려 KV 프리픽스가 깨지던 문제(보고서 P1).
         recent_logs, memory_block = await asyncio.to_thread(
             memory.fetch_chat_context, db, llm_payload.GLOBAL_TOKENIZER, cs._context_tokens(),
             view_reserve_tokens=tools_tokens, replay_tools=not web_only,
+            view_key=mode.view_key, view_info=view_info,
         )
     finally:
         db.close()
@@ -441,6 +471,9 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
         ),
         text, recent_logs, "Neutral" if is_emotion else "",
     )
+    # 가드가 시작점을 옮겨 기억 블록이 바뀌면 같은 턴의 system을 같은 빌더로 고칠 수 있게(context_guard._refresh_system)
+    view_info["rebuild_system"] = system_rebuilder(builder, "Neutral" if is_emotion else "", bool(valid_paths),
+                                                   activity_block)
 
     return SimpleNamespace(max_calls=max_calls, tool_timeout=tool_timeout,
                            confirm_wait=confirm_wait, use_lora=use_lora,
@@ -449,18 +482,21 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
                            # 컨텍스트 가드가 떨굴 수 있는 히스토리 블록(user로 시작하는 묶음)별 메시지 수 —
                            # 복원된 턴은 2가 아니라 2 + 툴콜/결과 수라 블록째 떨궈야 템플릿이 안 깨진다
                            history_blocks=memory.history_block_sizes(recent_logs),
-                           turn_cache=turn_cache, web_only=web_only)
+                           turn_cache=turn_cache, web_only=web_only, view_info=view_info)
 
 
 async def _guard_context(ctx, use_tools, use_think, image_paths):
     """도구 루프의 매 LLM 호출 직전 — 실측으로 프롬프트를 슬롯 컨텍스트에 맞춘다(스펙 2026-09-07 §2-5).
     ctx.messages·ctx.history_blocks를 갱신하고 측정 토큰(또는 None)을 돌려준다. 첫 호출뿐 아니라 도구
-    결과로 자란 뒤의 호출도 같은 코드로 잡는다. 측정(HTTP 2회)은 별도 스레드에서."""
+    결과로 자란 뒤의 호출도 같은 코드로 잡는다. 측정(HTTP 2회)은 별도 스레드에서.
+    턴의 첫 호출만 ctx.view_info를 넘겨 떨군 몫을 뷰 시작점에 반영한다(보고서 P1) — 도구 결과가 붙은 뒤의 드롭은 이번
+    턴에만 생기는 일이라 다음 턴 시작점을 옮기지 않는다."""
+    view_info, ctx.view_info = getattr(ctx, "view_info", None), None
     ctx.messages, ctx.history_blocks, measured = await asyncio.to_thread(
         functools.partial(
             context_guard.fit_messages_to_context, ctx.messages, ctx.history_blocks,
             tools=use_tools or None, use_think=use_think, context_tokens=cs._context_tokens(),
-            n_images=len(image_paths or []), tokenizer=llm_payload.GLOBAL_TOKENIZER))
+            n_images=len(image_paths or []), tokenizer=llm_payload.GLOBAL_TOKENIZER, view_info=view_info))
     return measured
 
 

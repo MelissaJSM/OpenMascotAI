@@ -10,6 +10,9 @@ logging.py가 표준 라이브러리를 가려 `logging.Formatter`에서 죽었�
 RESTART_EXIT_CODE로 끝나 감독자가 전체를 다시 띄운다. 감독자가 이 변수를 넣지 않던 시절에는 항상 execv라
 패널은 "정지"로 표시되는데 부모 없는 새 메인 서버가 포트를 계속 잡았다.
 """
+import os
+import types
+
 import pytest
 
 import Core.runtime.runtime_control as runtime_control
@@ -92,6 +95,7 @@ def _trap_process_exits(monkeypatch) -> list:
     monkeypatch.setattr(runtime_control.os, "execv", lambda *a: calls.append(("execv", a)))
     monkeypatch.setattr(runtime_control.os, "kill", lambda *a: calls.append(("kill", a)))
     monkeypatch.setattr(runtime_control.time, "sleep", lambda s: calls.append(("sleep", s)))
+    monkeypatch.setattr(runtime_control.subprocess, "Popen", lambda cmd, **kw: calls.append(("popen", list(cmd))))
     return calls
 
 
@@ -124,12 +128,39 @@ def test_restart_auto_under_manager_supervisor_exits_with_restart_code(monkeypat
 
 
 def test_restart_auto_standalone_still_reexecs(monkeypatch):
-    """감독자 밖(단독 실행)은 지금처럼 execv로 자신을 교체한다."""
+    """감독자 밖(단독 실행)은 자신을 다시 띄운다 — Windows는 새 프로세스 + 종료, 다른 OS는 execv 교체."""
     _standalone_env(monkeypatch)
     calls = _trap_process_exits(monkeypatch)
 
-    runtime_control.restart_auto()
+    try:
+        runtime_control.restart_auto()
+    except _Exited:
+        pass
 
+    expected = ["popen", "_exit"] if os.name == "nt" else ["execv"]
+    assert [name for name, _ in calls if name != "sleep"] == expected
+
+
+def test_reexec_self_on_windows_spawns_a_new_process_then_exits(monkeypatch):
+    """Windows의 os.execv는 인자를 따옴표 없이 이어 붙여 공백이 든 경로(사용자 폴더 등)가 갈라진다 — 진입점 재기동(S4a)과
+    같이 새 프로세스를 띄우고(인자 목록 그대로) 이 프로세스를 끝낸다. 워커 스레드에서 불리므로 sys.exit 대신 os._exit."""
+    calls = _trap_process_exits(monkeypatch)
+    monkeypatch.setattr(runtime_control.sys, "argv", ["C:/Program Files/OpenMascotAI/server.py", "--port", "3545"])
+    monkeypatch.setattr(runtime_control.sys, "executable", "C:/Users/My Name/python.exe")
+    monkeypatch.setitem(runtime_control.sys.modules, "__main__", types.SimpleNamespace(__spec__=None))
+
+    with pytest.raises(_Exited):
+        runtime_control.reexec_self(windows=True)
+
+    names = [c for c in calls if c[0] != "sleep"]
+    assert names == [("popen", ["C:/Users/My Name/python.exe", "C:/Program Files/OpenMascotAI/server.py",
+                                "--port", "3545"]), ("_exit", 0)]
+
+
+def test_reexec_self_elsewhere_replaces_the_process_with_execv(monkeypatch):
+    calls = _trap_process_exits(monkeypatch)
+    monkeypatch.setitem(runtime_control.sys.modules, "__main__", types.SimpleNamespace(__spec__=None))
+    runtime_control.reexec_self(windows=False)
     assert [name for name, _ in calls if name != "sleep"] == ["execv"]
 
 

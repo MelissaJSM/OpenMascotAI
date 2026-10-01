@@ -5,16 +5,24 @@
 # DB 커넥션(DatabaseManager), 토크나이저, LLM 호출 함수는 전부 인자로 주입받는다.
 # Core.llm.handler를 임포트하지 않으므로 순환 참조가 없고, 테스트에서 fake로
 # 대체할 수 있다.
-# 진입점: 채팅 턴(handlers/chat.py·jarvis/turn.py)의 fetch_chat_context, 리얼톡 발화(handlers/observe.py)의
+# 진입점: 채팅 턴(handlers/chat.py·jarvis/turn.py)과 기동 프리픽스 워밍업(server/prefix_warmup.py, 읽기 전용)의
+# fetch_chat_context, 리얼톡 발화(handlers/observe.py)의
 # fetch_background_memory_block, 관리 API(memory/service.py)의 select_visible_facts. 쓰기 쪽은 extract.py.
 # 자비스 턴(replay_tools=True)은 로그 행의 toolTurn(memory/tool_turn.py)을 되살려 이전 명령을 학습 데이터와 같은
 # user → assistant(tool_calls) → tool → assistant 구조로 보여 준다(스펙 2026-09-24 jarvis-history-replay §4).
+# 도구 정의만큼 줄인 프롬프트 뷰는 모드(도구 구성)별 시작점을 프로세스 메모리에 고정해 이어 쓴다(보고서 P1) — 매 턴 시작점이
+# 밀려 KV 프리픽스가 깨지던 문제. 컨텍스트 가드(llm/context_guard)가 더 떨군 몫은 note_guard_drop으로 반영된다.
 # EN: Read side of fact memory — chunked history trimming that keeps the llama.cpp KV-cache prefix
 #     stable, the "[기억하고 있는 사실]" prompt block with visibility rules, and the prompt-only view
 #     that strips tool-summary/cancel marker lines (and, for Jarvis turns, replays stored tool round-trips).
-#     All DB/tokenizer dependencies are injected.
+#     The reduced prompt view keeps a per-mode pinned start in process memory and only jumps (to 60% of
+#     its budget) on overflow or when the context guard drops more. All DB/tokenizer dependencies are injected.
 # ──────────────────────────────────────────────────────────────────────────────
 
+import os
+import threading
+from collections import OrderedDict
+from dataclasses import dataclass, replace
 from datetime import datetime
 import Core.runtime.server_config as server_config
 import Core.memory.tool_turn as tool_turn
@@ -253,11 +261,12 @@ def trim_window(pairs, budget_tokens, tokenizer=None):
 
 
 def trim_view(pairs, budget_tokens, tokenizer=None, replay_tools=False):
-    """프롬프트 뷰 전용 축소 — 예산 이하가 될 때까지 오래된 쌍부터 뺀다(절반 규칙 없음).
+    """프롬프트 뷰 전용 축소 한 번 — budget_tokens 이하가 될 때까지 오래된 쌍부터 뺀다.
 
     자비스 턴처럼 tools 정의만큼 히스토리를 더 줄여야 할 때 쓴다. DB 경계(window_start)는
     건드리지 않는다 — 그 몫은 trim_window. 최소 1쌍은 남긴다(스펙 2026-09-07 §2-8).
-    replay_tools=True면 쌍 크기를 도구 왕복을 되살린 뷰 기준으로 센다(_pair_tokens 참고).
+    얼마까지 줄일지는 호출자가 정한다 — fetch_chat_context는 뷰가 예산을 넘을 때만 예산의 VIEW_CHUNK_RATIO를 넘긴다
+    (시작점 고정, 보고서 P1). replay_tools=True면 쌍 크기를 도구 왕복을 되살린 뷰 기준으로 센다(_pair_tokens 참고).
 
     Returns:
         (남길 pairs, 마지막으로 뺀 쌍의 id 또는 None(변경 없음))
@@ -298,6 +307,110 @@ def pairs_to_messages(pairs, replay_tools=False):
     return messages
 
 
+# ──────────────────────────────────────────────────────────────────────────────
+# 프롬프트 뷰 시작점 고정(보고서 P1)
+# ──────────────────────────────────────────────────────────────────────────────
+# 자비스 뷰는 매 턴 "예산 안에 드는 가장 긴 꼬리"를 새로 구해 첫 메시지가 턴마다 바뀌었다 — llama-server KV 프리픽스가
+# 깨져 히스토리 90쌍에서 매 턴 약 3,200토큰을 다시 평가했다(4.2~4.4초). 모드(도구 구성)별 시작점을 기억해 이어 쓰다가,
+# 뷰가 예산을 넘을 때만 예산의 이 비율까지 한 번에 줄여 옮긴다(trim_window의 절반 규칙과 같은 취지).
+VIEW_CHUNK_RATIO = 0.6
+# 평문 뷰(일반 채팅 웹 도구 2개)는 DB 예산과 뷰 예산의 차가 DB 예산의 이 비율보다 작으면 줄이지 않는다 — 그 좁은
+# 띠(약 186토큰) 때문에 시작점이 밀리던 턴(시뮬레이션 4%)을 없앤다. 실제로 넘치면 컨텍스트 가드가 잡는다.
+VIEW_SKIP_BAND_RATIO = 0.05
+VIEW_ANCHOR_SLOTS = 8          # 기억할 모드(도구 구성) 수 — 넘치면 가장 오래 안 쓴 것부터 버린다
+
+
+@dataclass(frozen=True)
+class _ViewAnchor:
+    """한 모드의 뷰 시작점 — 뷰 = DB 창 안에서 id > boundary인 쌍."""
+    db_path: str           # 어느 DB의 시작점인지(실측 사본·테스트 DB와 섞이지 않게)
+    window_start: int      # 고정할 때의 DB 경계 — 뒤로 가면(복원·초기화) 무효
+    boundary: int          # 뷰가 시작하는 경계(이 id 다음 쌍부터)
+    ids: tuple             # 마지막으로 만든 뷰의 쌍 id — 이번 뷰 앞부분과 다르면(로그 삭제) 무효, 가드 반영의 기준
+
+
+_view_anchors: "OrderedDict[str, _ViewAnchor]" = OrderedDict()
+_view_lock = threading.Lock()      # 채팅 턴 스레드들(연결이 여럿일 수 있다)과 기동 워밍업이 함께 읽고 쓴다
+
+
+def reset_view_anchors() -> None:
+    """기억한 뷰 시작점을 모두 지운다(테스트·진단용) — 다음 턴은 처음 기동한 것처럼 계산한다."""
+    with _view_lock:
+        _view_anchors.clear()
+
+
+def _anchor_valid(anchor, db_path, kept, window_start) -> bool:
+    """시작점을 이번 턴에도 그대로 써도 되는가.
+
+    무효: 다른 DB, DB 경계가 뒤로 감(복원·초기화), DB 경계가 시작점을 지나 앞으로 감(뷰가 창 밖을 가리킨다),
+    시작점 뒤의 로그가 사라짐(지난 뷰의 id가 이번 뷰의 앞부분이 아니다). 경계가 시작점 앞에서만 움직였으면 뷰는 그대로라
+    유지한다 — DB 트리밍 턴에도 프리픽스가 깨지지 않는다.
+    """
+    if anchor.db_path != db_path or window_start < anchor.window_start or window_start > anchor.boundary:
+        return False
+    ids = tuple(p["id"] for p in kept if p["id"] > anchor.boundary)
+    return ids[:len(anchor.ids)] == anchor.ids
+
+
+def _pinned_view(key, db_path, kept, window_start, limit, tokenizer, replay_tools):
+    """고정된 시작점으로 뷰를 만든다 → (뷰 쌍, 시작 경계 id, 쌍별 토큰).
+
+    시작점이 없거나 무효면 DB 경계에서 시작한다. 뷰가 limit을 넘을 때만 limit×VIEW_CHUNK_RATIO까지 한 번에 줄여 시작점을
+    옮긴다. limit이 None이면(평문 뷰의 좁은 띠) 줄이지 않고 가드가 옮겨 둔 시작점만 따른다. 결과를 key로 기억한다.
+    """
+    with _view_lock:
+        anchor = _view_anchors.get(key)
+        if anchor is not None and not _anchor_valid(anchor, db_path, kept, window_start):
+            anchor = None
+        boundary = anchor.boundary if anchor is not None else window_start
+        view = [p for p in kept if p["id"] > boundary]
+        sizes = [_pair_tokens(p, tokenizer, replay_tools) for p in view]
+        if limit is not None and sum(sizes) > limit:
+            trimmed, dropped = trim_view(view, int(limit * VIEW_CHUNK_RATIO), tokenizer, replay_tools=replay_tools)
+            if dropped is not None:
+                sizes = sizes[len(view) - len(trimmed):]
+                view, boundary = trimmed, dropped
+        _view_anchors[key] = _ViewAnchor(db_path, window_start, boundary, tuple(p["id"] for p in view))
+        _view_anchors.move_to_end(key)
+        while len(_view_anchors) > VIEW_ANCHOR_SLOTS:
+            _view_anchors.popitem(last=False)
+    return view, boundary, sizes
+
+
+def note_guard_drop(view_info, dropped, chunk=True) -> int:
+    """컨텍스트 가드가 뷰 앞쪽 dropped블록(블록 = 쌍 하나)을 떨궜을 때 부른다 — 지금 프롬프트에서 더 뺄 블록 수를 돌려준다.
+
+    시작점을 떨군 자리 뒤로 옮기면서 남은 뷰를 VIEW_CHUNK_RATIO까지 한 번 더 줄인다 — 가드가 매 턴 조금씩 떨궈 시작점이
+    매 턴 밀리던 것을 막고(보고서 P1·P3), 다음 턴은 이번 프롬프트와 같은 자리에서 시작한다. chunk=False면 더 줄이지 않고
+    떨군 블록 수만큼만 옮긴다(이미 줄인 뒤 system이 커져 가드가 한 번 더 떨군 몫 — 그때는 0을 돌려준다).
+    view_info는 fetch_chat_context가 채운 것(key·ids·sizes·memory_block_for). 비었거나(스텁 경로) 그사이 다른 턴이 같은
+    모드의 뷰를 새로 만들었으면(ids 불일치) 아무것도 하지 않고 0. 반영하면 view_info도 남은 뷰로 바꾸고, 옮긴 시작점 기준
+    기억 블록을 view_info["memory_block"]에 넣는다 — 가드가 같은 턴의 system을 그 블록으로 고쳐 다음 턴과 같게 한다.
+    """
+    info = view_info or {}
+    key, ids, sizes = info.get("key"), list(info.get("ids") or []), list(info.get("sizes") or [])
+    if not key or dropped <= 0 or dropped > len(ids) or len(sizes) != len(ids):
+        return 0
+    rest = sizes[dropped:]
+    extra = 0
+    if chunk:
+        total, target = sum(rest), int(sum(rest) * VIEW_CHUNK_RATIO)
+        while extra < len(rest) - 1 and total > target:
+            total -= rest[extra]
+            extra += 1
+    cut = dropped + extra
+    with _view_lock:
+        anchor = _view_anchors.get(key)
+        if anchor is None or anchor.ids != tuple(ids):
+            return 0
+        _view_anchors[key] = replace(anchor, boundary=ids[cut - 1], ids=tuple(ids[cut:]))
+    view_info.update(ids=ids[cut:], sizes=sizes[cut:], boundary=ids[cut - 1])
+    make_block = info.get("memory_block_for")
+    if callable(make_block):
+        view_info["memory_block"] = make_block(ids[cut - 1])
+    return extra
+
+
 def history_block_sizes(messages) -> list:
     """히스토리 메시지 배열을 '대화 블록'(user로 시작해 다음 user 직전까지)별 메시지 수로. 평문 쌍은 2,
     도구 왕복을 되살린 쌍은 2 + 툴콜/결과 메시지 수. 컨텍스트 가드가 블록째 떨구는 단위(스펙 2026-09-24 §4)."""
@@ -310,7 +423,8 @@ def history_block_sizes(messages) -> list:
     return sizes
 
 
-def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, replay_tools=False):
+def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, replay_tools=False,
+                       view_key="", persist=True, view_info=None):
     """채팅에 넣을 (히스토리 메시지, 기억 블록)을 반환한다.
 
     예산 초과 시 청크 트리밍하고 새 경계를 DB에 저장한다. 기억 블록은 사용자 메모 블록(user_note) 뒤에
@@ -322,9 +436,11 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, 
     (스펙 2026-09-07 §2-1 — 재조립로 늘어난 몫은 컨텍스트 가드가 흡수). 메모는 저장 시에만, 사실은
     추출·편집 시에만 바뀌므로 트리밍 경계 안정성(KV 캐시 프리픽스)에는 영향이 없다.
 
-    view_reserve_tokens(자비스 tools 추정 토큰): 같은 예산식을 `context_tokens - reserve`로 다시 계산한
-    뷰 예산이 DB 예산보다 작으면 **프롬프트 뷰만** 추가 축소한다(trim_view). DB 경계는 모드와 무관하게
-    DB 예산으로만 움직인다(스펙 §2-8). 뷰에서 빠진 쌍의 사실은 유효 경계 기준으로 노출한다(§2-9).
+    view_reserve_tokens(자비스 tools 추정 토큰): 같은 예산식을 `context_tokens - reserve`로 다시 계산한 뷰 예산으로
+    **프롬프트 뷰만** 추가 축소한다. DB 경계는 모드와 무관하게 DB 예산으로만 움직인다(스펙 §2-8). 뷰는 모드별로 시작점을
+    기억해 이어 쓰고, 예산을 넘을 때만 예산의 VIEW_CHUNK_RATIO까지 한 번에 줄여 옮긴다(보고서 P1, _pinned_view). 평문 뷰는
+    두 예산 차가 좁으면(VIEW_SKIP_BAND_RATIO 미만) 줄이지 않는다. 사실 노출 기준(유효 경계)은 고정된 시작점이다(§2-9) —
+    시작점이 그대로인 턴에는 기억 블록도 같다.
 
     replay_tools(자비스 턴, 스펙 2026-09-24 §4): 히스토리를 도구 왕복 복원 뷰(pairs_to_messages(replay_tools=True))로
     만들고, 뷰 축소도 그 크기로 센다 — DB 트리밍(trim_window)은 여전히 평문 크기 기준이라 경계는 모드와 무관하다.
@@ -336,6 +452,9 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, 
         context_tokens: 모델 컨텍스트 길이
         view_reserve_tokens: 프롬프트에서 tools 정의 등이 미리 차지하는 토큰(뷰 예산 계산에만 반영)
         replay_tools: 자비스 턴 — 로그 행의 toolTurn을 되살린 뷰를 돌려준다
+        view_key: 뷰 시작점을 따로 기억할 모드 구분(도구 구성 서명) — 예약 토큰·replay와 함께 키가 된다
+        persist: False면 DB 경계를 옮기지 않는다(기동 프리픽스 워밍업의 읽기 전용 경로, 보고서 P2) — 계산 결과는 같다
+        view_info: dict를 주면 이번 뷰의 key·ids·sizes·boundary를 채운다 — 컨텍스트 가드가 더 떨구면 note_guard_drop에 넘긴다
     """
     state = db.fetch_memory_state()
     pairs = db.fetch_logs_after(state["window_start_log_id"])
@@ -358,27 +477,40 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, 
     kept, new_start = trim_window(pairs, budget, tokenizer)
     window_start = state["window_start_log_id"]
     if new_start is not None:
-        db.update_memory_window_start(new_start)
         window_start = new_start
-        print(f"✂️ [기억 트리밍] 윈도우 경계 → log id {new_start} (남은 {len(kept)}쌍)")
+        if persist:
+            db.update_memory_window_start(new_start)
+            print(f"✂️ [기억 트리밍] 윈도우 경계 → log id {new_start} (남은 {len(kept)}쌍)")
 
     effective_start = window_start
     if view_reserve_tokens > 0 or replay_tools:
         view_budget = _budget(max(0, context_tokens - view_reserve_tokens))
-        # 복원 뷰는 평문보다 크므로 뷰 예산이 DB 예산과 같아도 다시 잰다
-        if replay_tools or view_budget < budget:
-            kept, view_dropped = trim_view(kept, view_budget, tokenizer, replay_tools=replay_tools)
-            if view_dropped is not None:
-                effective_start = view_dropped
+        # 복원 뷰는 평문보다 크므로 뷰 예산이 DB 예산과 같아도 다시 잰다. 평문 뷰는 두 예산 차가 좁으면 줄이지 않는다.
+        wide_band = budget - view_budget >= budget * VIEW_SKIP_BAND_RATIO
+        limit = view_budget if (replay_tools or wide_band) else None
+        key = f"{'replay' if replay_tools else 'plain'}:{int(view_reserve_tokens)}:{view_key}"
+        kept, effective_start, sizes = _pinned_view(key, os.path.abspath(server_config.DB_PATH), kept,
+                                                    window_start, limit, tokenizer, replay_tools)
+        if view_info is not None:
+            view_info.update(key=key, ids=[p["id"] for p in kept], sizes=sizes, boundary=effective_start)
 
-    memory_block = ""
-    if server_config.LLM.MEMORY_ENABLE:
-        # 사용자 메모 블록이 앞, 사실 블록이 뒤 — 빈 블록은 뺀다(둘 다 비면 "")
-        visible = select_visible_facts(facts, effective_start)
-        blocks = (note_block,
-                  format_memory_block(visible, tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS))
-        memory_block = "\n\n".join(b for b in blocks if b)
+    memory_block = _assemble_memory_block(note_block, facts, effective_start, tokenizer)
+    if view_info is not None and "key" in view_info:
+        # 컨텍스트 가드가 시작점을 옮기면(note_guard_drop) 그 기준 블록으로 같은 턴의 system을 고친다 — 다음 턴에야 사실
+        # 노출이 바뀌어 system부터(자비스는 도구 정의까지) 다시 평가하는 일이 없게(S6 검토).
+        view_info["memory_block"] = memory_block
+        view_info["memory_block_for"] = lambda start: _assemble_memory_block(note_block, facts, start, tokenizer)
     return pairs_to_messages(kept, replay_tools=replay_tools), memory_block
+
+
+def _assemble_memory_block(note_block, facts, start, tokenizer) -> str:
+    """기억 블록 — 사용자 메모 블록이 앞, start 기준 노출 사실 블록이 뒤(빈 블록은 뺀다, 둘 다 비면 ""). 장기기억이 꺼져
+    있으면 "". fetch_chat_context와 note_guard_drop(시작점을 옮긴 같은 턴)이 같은 함수로 만들어 바이트 단위로 같다."""
+    if not server_config.LLM.MEMORY_ENABLE:
+        return ""
+    visible = select_visible_facts(facts, start)
+    blocks = (note_block, format_memory_block(visible, tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS))
+    return "\n\n".join(b for b in blocks if b)
 
 
 def fetch_background_memory_block(db, tokenizer) -> str:

@@ -373,6 +373,15 @@ def test_build_web_tools_ignores_category_toggles():
     assert len(jt.build_web_tools()) == 2
 
 
+def test_tools_signature_follows_the_tool_set():
+    """뷰 시작점을 도구 구성별로 기억하는 키(보고서 P1) — 같은 설정이면 같고, 카테고리·루틴 이름이 바뀌면 다르다."""
+    base = jt.tools_signature(jt.build_tools({}))
+    assert base and base == jt.tools_signature(jt.build_tools({}))
+    assert base != jt.tools_signature(jt.build_tools({"allow_media": False}))
+    assert base != jt.tools_signature(jt.build_tools({"routines": ["작업 세트"]}))
+    assert jt.tools_signature([]) == "" and jt.tools_signature(None) == ""
+
+
 def test_web_tool_names_are_server_tools():
     assert set(jt.WEB_TOOL_NAMES) <= jt.SERVER_TOOLS
     assert set(jt.TOOL_SAY) == set(jt.SERVER_TOOLS)

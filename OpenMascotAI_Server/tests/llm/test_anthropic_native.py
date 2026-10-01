@@ -445,3 +445,115 @@ def test_complete_with_timeout_uses_with_options_no_retries():
     plain = _FakeMessages([_msg([{"type": "text", "text": "기본"}], stop_reason="end_turn")])
     r = _p(NS(messages=plain)).complete({"messages": [{"role": "user", "content": "hi"}], "max_tokens": 100}, "chat")
     assert r["choices"][0]["message"]["content"] == "기본" and seen == {}
+
+
+# ── 히스토리 캐시 중단점(보고서 P7) ─────────────────────────────────────────────
+# system 끝·마지막 도구에만 중단점이 있어 히스토리는 매 요청 정가였다. 마지막 히스토리 블록에도 둔다 — 쓰기가 1.25배라
+# 같은 용도의 직전 호출이 5분 안이었거나 같은 턴의 도구 루프 안일 때만. 왕복 표 원본 블록은 복사한 뒤 표시한다.
+HIST = [{"role": "system", "content": "S"},
+        {"role": "user", "content": "어제 질문"}, {"role": "assistant", "content": "어제 답"},
+        {"role": "user", "content": "볼륨"},
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": "old", "type": "function", "function": {"name": "set_volume", "arguments": '{"level":30}'}}]},
+        {"role": "tool", "tool_call_id": "old", "content": "ok"},
+        {"role": "assistant", "content": "맞췄어요"}]
+NOW = {"role": "user", "content": "[참고 정보]\n현재 시간은 지금\n\n[사용자 메시지]\n안녕"}
+
+
+def _marks(kw):
+    """요청 본문의 중단점 위치 목록 — ("system"|"tools"|"messages", 메시지 번호, 블록 번호)."""
+    out = [("system", 0, i) for i, b in enumerate(kw.get("system") or []) if "cache_control" in b]
+    out += [("tools", 0, i) for i, t in enumerate(kw.get("tools") or []) if "cache_control" in t]
+    for mi, m in enumerate(kw["messages"]):
+        content = m["content"] if isinstance(m["content"], list) else []
+        out += [("messages", mi, bi) for bi, b in enumerate(content) if "cache_control" in b]
+    return out
+
+
+def test_replayed_tool_round_trip_keeps_tool_results_right_after_tool_use():
+    """되살린 자비스 히스토리(assistant tool_calls → tool → assistant)는 tool_result가 tool_use 바로 다음 user 메시지에
+    와야 한다 — 예전 변환은 결과를 다음 사용자 발화까지 미뤄 assistant가 두 번 이어졌다(API가 400으로 거부)."""
+    _, out = to_anthropic_messages(HIST + [NOW], replay=None)
+    assert [m["role"] for m in out] == ["user", "assistant", "user", "assistant", "user", "assistant", "user"]
+    assert out[4]["content"] == [{"type": "tool_result", "tool_use_id": "old", "content": "ok"}]
+    assert out[5]["content"] == [{"type": "text", "text": "맞췄어요"}]
+    assert out[6]["content"] == [{"type": "text", "text": NOW["content"]}]
+
+
+def test_history_breakpoint_only_after_a_recent_call_of_the_same_purpose():
+    clock = [1000.0]
+    msgs = _FakeMessages([_msg([{"type": "text", "text": "네"}]) for _ in range(4)])
+    p = _p(NS(messages=msgs))
+    p._clock = lambda: clock[0]
+    p.complete({"messages": HIST + [NOW], "tools": TOOLS}, "jarvis")
+    assert _marks(msgs.calls[0]) == [("system", 0, 0), ("tools", 0, 0)]     # 첫 호출 — 쓰기 1.25배를 아낀다
+    clock[0] += 120
+    p.complete({"messages": HIST + [NOW], "tools": TOOLS}, "jarvis")
+    second = msgs.calls[1]
+    assert ("messages", 5, 0) in _marks(second) and len(_marks(second)) == 3
+    assert second["messages"][5]["content"][-1] == {"type": "text", "text": "맞췄어요", "cache_control": {"type": "ephemeral"}}
+    assert "cache_control" not in second["messages"][-1]["content"][-1]        # 이번 사용자 발화(시각 포함)는 뒤에
+    clock[0] += 301
+    p.complete({"messages": HIST + [NOW], "tools": TOOLS}, "jarvis")
+    assert len(_marks(msgs.calls[2])) == 2                                       # 5분 넘게 쉬었다 — 다시 붙이지 않는다
+    p.complete({"messages": HIST + [NOW]}, "observe")
+    assert not any(k == "messages" for k, _, _ in _marks(msgs.calls[3]))         # 히스토리 없는 용도·다른 용도는 대상 아님
+
+
+def test_history_breakpoint_inside_the_tool_loop_of_the_same_turn():
+    """같은 턴의 도구 루프(현재 발화 뒤에 tool_calls·결과가 붙은 호출)는 첫 호출이라도 붙인다 — 다음 호출이 곧 읽는다."""
+    msgs = _FakeMessages([_msg([{"type": "text", "text": "네"}])])
+    p = _p(NS(messages=msgs))
+    loop = HIST + [NOW, {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "t1", "type": "function", "function": {"name": "set_volume", "arguments": '{"level":40}'}}]},
+        {"role": "tool", "tool_call_id": "t1", "content": "ok"}]
+    p.complete({"messages": loop, "tools": TOOLS}, "jarvis")
+    kw = msgs.calls[0]
+    assert ("messages", 5, 0) in _marks(kw)
+    assert all(mi <= 5 for k, mi, _ in _marks(kw) if k == "messages")
+
+
+def test_history_breakpoint_lands_on_tool_result_merged_with_the_current_message():
+    """히스토리가 도구 결과로 끝나면 그 결과는 현재 발화와 한 user 메시지로 합쳐진다 — 결과 블록에만 표시하고 현재 발화
+    text(시각 포함)에는 두지 않는다. 왕복 표 원본 블록은 건드리지 않는다."""
+    msgs = _FakeMessages([_msg([{"type": "text", "text": "네"}])])
+    p = _p(NS(messages=msgs))
+    original = [{"type": "thinking", "thinking": "", "signature": "sig"}, {"type": "text", "text": "볼륨 맞출게"},
+                {"type": "tool_use", "id": "old", "name": "set_volume", "input": {"level": 30}}]
+    p._replay.remember(["old"], original)
+    # 되살린 왕복의 마무리 본문이 비었다(replay_messages는 빈 assistant로 끝낸다 — 변환에서 빠진다)
+    loop = HIST[:6] + [{"role": "assistant", "content": ""}, NOW, {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "t1", "type": "function", "function": {"name": "set_volume", "arguments": '{"level":40}'}}]},
+        {"role": "tool", "tool_call_id": "t1", "content": "ok"}]
+    p.complete({"messages": loop, "tools": TOOLS}, "jarvis")
+    kw = msgs.calls[0]
+    merged = kw["messages"][4]["content"]
+    assert merged[0] == {"type": "tool_result", "tool_use_id": "old", "content": "ok", "cache_control": {"type": "ephemeral"}}
+    assert "cache_control" not in merged[1]
+    assert kw["messages"][3]["content"] == original and all("cache_control" not in b for b in original)
+
+
+def test_history_breakpoint_skips_thinking_and_copies_replay_blocks():
+    """thinking 블록에는 중단점을 둘 수 없다 — 그 앞의 블록에 둔다. 왕복 표 원본은 참조 공유라 복사한 뒤 표시한다."""
+    from Core.llm.providers.anthropic_native import _mark_history_end
+    from Core.llm.providers.replay_store import ReplayStore
+    replay = ReplayStore()
+    original = [{"type": "text", "text": "볼륨 맞출게"},
+                {"type": "tool_use", "id": "old", "name": "set_volume", "input": {"level": 30}},
+                {"type": "thinking", "thinking": "", "signature": "sig"}]
+    replay.remember(["old"], original)
+    internal = HIST[:5] + [NOW]                           # (인위적) 히스토리가 왕복 표 원본 assistant로 끝난다
+    _, out = to_anthropic_messages(internal, replay)
+    assert _mark_history_end(internal, out, replay, used=2) is True
+    marked = out[3]["content"]
+    assert marked[1].get("cache_control") == {"type": "ephemeral"} and "cache_control" not in marked[2]
+    assert marked is not original and all("cache_control" not in b for b in original)
+
+
+def test_history_breakpoint_respects_the_four_breakpoint_cap():
+    from Core.llm.providers.anthropic_native import _mark_history_end
+    internal = HIST + [NOW]
+    _, out = to_anthropic_messages(internal, replay=None)
+    assert _mark_history_end(internal, out, None, used=4) is False
+    assert not any("cache_control" in b for m in out for b in m["content"])
+    assert _mark_history_end(internal, out, None, used=2) is True

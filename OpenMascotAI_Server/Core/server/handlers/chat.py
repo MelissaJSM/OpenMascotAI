@@ -29,6 +29,7 @@ from Core.server.handlers import chat_support as cs
 from Core.server.handlers import common
 from Core.jarvis import turn as jarvis_turn
 from Core.observe.timeline import timeline_store
+from Core.server import prefix_warmup
 from Core.server.stream_session import stream_sessions
 from Core.server.handlers.segment_stream import SegmentEmitter, CANCELLED_LOG_MARKER
 
@@ -100,6 +101,8 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
     # (스펙 2026-09-02 §2-1). '웹 검색 사용' 설정(DB chat_web_tools)이 꺼져 있으면 예전 순수 대화 경로.
     jarvis = data.get("jarvis")
     jarvis_on = isinstance(jarvis, dict) and bool(jarvis.get("enabled"))
+    # 다음 기동의 프리픽스 워밍업 입력 — 이번 턴의 모드와 자비스 설정(바뀔 때만 파일에 쓴다, 보고서 P2)
+    await asyncio.to_thread(prefix_warmup.remember_turn, jarvis if jarvis_on else None)
     if jarvis_on or web_tools.chat_web_tools_enabled():
         settings = jarvis if jarvis_on else {}
         web_only = not jarvis_on

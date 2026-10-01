@@ -1,9 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/llm/context_guard.py
 # 컨텍스트 가드 — 조립된 프롬프트를 llama-server로 실측해 n_ctx에 맞추고, 넘치면 오래된 히스토리 쌍부터 떨군다.
-# Core/jarvis/turn.py의 자비스 턴이 fit_messages_to_context를 부른다(로컬 모드 전용 — API 모드는 측정이 None이라 무변경).
+# Core/jarvis/turn.py의 자비스 턴과 기동 프리픽스 워밍업(Core/server/prefix_warmup)이 fit_messages_to_context를 부른다
+# (로컬 모드 전용 — API 모드는 측정이 None이라 무변경).
 # EN: Context guard — measures the rendered prompt via llama-server /apply-template + /tokenize and drops the
-#     oldest history pairs until prompt + reserve fits n_ctx. Called from Core/jarvis/turn.py (local mode only).
+#     oldest history pairs until prompt + reserve fits n_ctx. Called from Core/jarvis/turn.py and the startup prefix
+#     warm-up (Core/server/prefix_warmup), local mode only.
 # ──────────────────────────────────────────────────────────────────────────────
 """컨텍스트 가드 — 조립된 프롬프트를 llama-server로 실측해 슬롯 컨텍스트에 맞춘다(스펙 2026-09-07 §2-2~7).
 
@@ -27,7 +29,11 @@ logger = logging.getLogger(__name__)
 RESPONSE_RESERVE_TOKENS = 512      # 도구 호출(say + 호출 1~2건) 또는 마무리 답변 한 턴 분량
 IMAGE_MARGIN_TOKENS = 2048         # llm_handler._prepare_llm_payload의 이미지 여유와 동일
 MAX_FIT_ROUNDS = 4                 # 드롭→재측정 반복 상한
-OVERFLOW_DROP_FACTOR = 1.3         # 휴리스틱 과소를 감안해 초과분보다 넉넉히 뺀다
+# 초과분(실측)보다 조금만 더 뺀다 — 블록 경계·메시지 템플릿 몫 오차로 재측정이 한 번 더 도는 일을 줄이는 여유(보고서 P3).
+OVERFLOW_DROP_FACTOR = 1.1
+# 토크나이저가 없을 때 블록 크기 보정 — 휴리스틱(2.5자≈1토큰)은 실제 토큰을 덜 센다(한국어 실측 1.27~1.6, 스펙 2026-09-07).
+# 초과분은 실측인데 블록을 휴리스틱으로 세면 의도의 2배 가까이 떨궜다(초과 1,194에 2,700 제거 — 보고서 P3).
+HEURISTIC_UNDERCOUNT = 1.3
 # /apply-template·/tokenize 각각의 HTTP 타임아웃(초) — 측정은 채팅 턴 앞에 끼므로 오래 기다리지 않는다
 MEASURE_TIMEOUT_SEC = 3.0
 
@@ -81,12 +87,14 @@ def measure_prompt_tokens(messages, tools, use_think) -> Optional[int]:
 
 
 def _block_tokens(block_msgs, tokenizer) -> int:
-    """블록 1개의 휴리스틱 토큰 — 평문 content에 assistant tool_calls의 이름·인자까지 더한다(_message_text)."""
-    return sum(memory.estimate_tokens(llm_handler._message_text(m), tokenizer) for m in block_msgs)
+    """블록 1개를 실측 토큰에 가깝게 센다 — 평문 content에 assistant tool_calls의 이름·인자까지 더한다(_message_text).
+    토크나이저가 있으면 그 수, 없으면 휴리스틱 × HEURISTIC_UNDERCOUNT(초과분이 실측이라 같은 기준으로 맞춘다)."""
+    raw = sum(memory.estimate_tokens(llm_handler._message_text(m), tokenizer) for m in block_msgs)
+    return raw if tokenizer is not None else int(raw * HEURISTIC_UNDERCOUNT)
 
 
 def _blocks_to_drop(overflow_tokens, history_msgs, blocks, tokenizer) -> int:
-    """초과분×계수를 오래된 블록부터 휴리스틱으로 누적해 몇 블록을 뺄지 정한다(최소 1블록)."""
+    """초과분×계수를 오래된 블록부터 실측 기준 크기(_block_tokens)로 누적해 몇 블록을 뺄지 정한다(최소 1블록)."""
     need = overflow_tokens * OVERFLOW_DROP_FACTOR
     acc = 0
     n = 0
@@ -101,7 +109,7 @@ def _blocks_to_drop(overflow_tokens, history_msgs, blocks, tokenizer) -> int:
 
 
 def fit_messages_to_context(messages, history, *, tools, use_think, context_tokens,
-                            n_images=0, tokenizer=None, measure=None):
+                            n_images=0, tokenizer=None, measure=None, view_info=None):
     """(맞춘 messages, 남은 history, 측정 토큰 또는 None).
 
     자비스 턴 직전에 프롬프트가 슬롯 컨텍스트에 들어가는지 실측하고, 넘치면 히스토리를 줄여 돌려준다.
@@ -114,8 +122,15 @@ def fit_messages_to_context(messages, history, *, tools, use_think, context_toke
     assistant(tool_calls) 없이 tool 메시지가 남아 채팅 템플릿이 깨진다. 반환값의 두 번째 항목은 받은 형태 그대로.
 
     prompt + RESPONSE_RESERVE + IMAGE_MARGIN·n_images ≤ context_tokens가 될 때까지 오래된 블록부터
-    떨구고 재측정한다(최대 MAX_FIT_ROUNDS). 측정 실패(None)면 무변경·None. 히스토리가 0블록인데도
-    초과면 경고만 남기고 그대로 돌려준다(llama-server 오류가 오늘처럼 표면화된다).
+    떨구고 재측정한다(최대 MAX_FIT_ROUNDS). 떨굴 양은 초과분 × OVERFLOW_DROP_FACTOR를 실측 기준 블록 크기로 채운다(보고서 P3).
+    측정 실패(None)면 무변경·None. 히스토리가 0블록인데도 초과면 경고만 남기고 그대로 돌려준다(llama-server 오류가
+    오늘처럼 표면화된다).
+
+    view_info(턴의 첫 LLM 호출만, memory.fetch_chat_context가 채운 것): 블록을 떨궜으면 memory.note_guard_drop으로 뷰
+    시작점을 그 뒤로 옮기고, 그 함수가 돌려준 만큼(남은 뷰의 VIEW_CHUNK_RATIO까지) 지금도 더 빼고 다시 잰다(보고서 P1) —
+    다음 턴이 이번 프롬프트와 같은 자리에서 시작해 KV 프리픽스가 이어진다. 옮긴 시작점에서 기억 블록(사실 노출)이 달라졌으면
+    같은 턴의 system도 view_info["rebuild_system"](실제 턴과 같은 빌더)으로 고친다(_refresh_system) — 바뀌는 턴이 한 번뿐이게.
+    고친 system이 커져 다시 넘쳐 더 떨군 몫도 시작점에 반영한다(note_guard_drop chunk=False — 추가 축소 없이 그 블록 수만큼).
     """
     measure = measure or measure_prompt_tokens
     msgs = list(messages)
@@ -134,21 +149,75 @@ def fit_messages_to_context(messages, history, *, tools, use_think, context_toke
         return msgs, remaining(), None
     initial = measured
     rounds = 0
-    while measured > limit and blocks and rounds < MAX_FIT_ROUNDS:
-        history_msgs = msgs[1:1 + sum(blocks)]
-        n = min(len(blocks), _blocks_to_drop(measured - limit, history_msgs, blocks, tokenizer))
-        del msgs[1:1 + sum(blocks[:n])]
-        blocks = blocks[n:]
-        rounds += 1
-        measured = measure(msgs, tools, use_think)
-        if measured is None:
-            return msgs, remaining(), None
+
+    def drop_until_fit() -> bool:
+        """한도 안이 될 때까지 오래된 블록부터 떨구고 다시 잰다(최대 MAX_FIT_ROUNDS) — 측정이 실패하면 False."""
+        nonlocal measured, blocks, rounds
+        while measured > limit and blocks and rounds < MAX_FIT_ROUNDS:
+            history_msgs = msgs[1:1 + sum(blocks)]
+            n = min(len(blocks), _blocks_to_drop(measured - limit, history_msgs, blocks, tokenizer))
+            del msgs[1:1 + sum(blocks[:n])]
+            blocks = blocks[n:]
+            rounds += 1
+            measured = measure(msgs, tools, use_think)
+            if measured is None:
+                return False
+        return True
+
+    if not drop_until_fit():
+        return msgs, remaining(), None
+    extra, refreshed = 0, False
+    if rounds and view_info is not None:
+        # 떨군 결과를 뷰 시작점에 반영 — 남은 뷰를 한 번 더 줄일 몫(extra)만큼 지금 프롬프트에서도 빼고, 옮긴 시작점 기준
+        # 기억 블록이 달라졌으면 system도 이번 턴에 고친 뒤 다시 잰다(다음 턴과 같은 프롬프트 — 재평가 한 번)
+        extra = min(len(blocks), memory.note_guard_drop(view_info, total_blocks - len(blocks)))
+        if extra:
+            del msgs[1:1 + sum(blocks[:extra])]
+            blocks = blocks[extra:]
+        refreshed = _refresh_system(msgs, view_info)
+        if extra or refreshed:
+            measured = measure(msgs, tools, use_think)
+            if measured is None:
+                return msgs, remaining(), None
+        # 새로 드러난 사실로 system이 커져 다시 넘치면 더 뺀다(한도를 넘긴 채 보내지 않는다). 더 뺀 몫도 시작점에 반영하되
+        # 60% 추가 축소 없이 그 블록 수만큼만 — 다음 턴이 이번에 보낸 히스토리와 같은 자리에서 시작하게(S6 재검토).
+        # 옮긴 자리에서 기억 블록이 또 달라지면 system도 다시 고치고 다시 잰다(드롭 상한 MAX_FIT_ROUNDS 안에서 끝난다).
+        while measured > limit and blocks and rounds < MAX_FIT_ROUNDS:
+            before = len(blocks)
+            if not drop_until_fit():
+                return msgs, remaining(), None
+            memory.note_guard_drop(view_info, before - len(blocks), chunk=False)
+            if _refresh_system(msgs, view_info):
+                refreshed = True
+                measured = measure(msgs, tools, use_think)
+                if measured is None:
+                    return msgs, remaining(), None
     if measured > limit:
         logger.warning(
             f"⚠️ [컨텍스트 가드] 히스토리를 {'모두 ' if not blocks else ''}제외해도 초과 "
             f"(측정 {measured} + 예약 {reserve} > n_ctx {context_tokens}) — "
             f"CONTEXT를 늘리거나 도구 카테고리를 줄이세요")
     elif rounds:
-        logger.info(f"[컨텍스트 가드] 히스토리 {total_blocks - len(blocks)}블록 제외 "
+        pinned = f", 시작점 고정 몫 {extra}블록 포함" if extra else ""   # loc-ignore — 로그
+        system_note = ", 기억 블록 갱신" if refreshed else ""   # loc-ignore — 로그
+        logger.info(f"[컨텍스트 가드] 히스토리 {total_blocks - len(blocks)}블록 제외{pinned}{system_note} "
                     f"(측정 {initial} → {measured} / n_ctx {context_tokens}, 예약 {reserve})")
     return msgs, remaining(), measured
+
+
+def _refresh_system(msgs: list, view_info: dict) -> bool:
+    """시작점을 옮겨 기억 블록이 달라졌으면(view_info["memory_block"]) 실제 턴과 같은 빌더(view_info["rebuild_system"])로
+    system을 다시 만들어 msgs[0]을 바꾼다 — 바꿨으면 True. 예전엔 다음 턴에야 사실 노출이 바뀌어 system부터(자비스는 도구
+    정의까지) 다시 평가했다(S6 검토). 훅이 없거나(스텁 경로) 실패하면 그대로 둔다 — 다음 턴에 한 번 더 평가할 뿐이다."""
+    rebuild, block = view_info.get("rebuild_system"), view_info.get("memory_block")
+    if not callable(rebuild) or block is None or not msgs or msgs[0].get("role") != "system":
+        return False
+    try:
+        content = rebuild(block)
+    except Exception as e:      # noqa: BLE001 — system을 못 고쳐도 이번 호출은 그대로 간다
+        logger.warning(f"⚠️ [컨텍스트 가드] 기억 블록으로 system을 다시 만들지 못했습니다(다음 턴에 고쳐집니다): {e}")
+        return False
+    if not isinstance(content, str) or content == msgs[0].get("content"):
+        return False
+    msgs[0] = {**msgs[0], "content": content}
+    return True

@@ -44,8 +44,9 @@ from Core.manager.download_http import DownloadError
 from Core.manager.download_http import error_code_of as download_error_code_of
 from Core.manager.download_jobs import ArchiveJob
 from Core.manager.update import feed, journal, manifest as mf
-from Core.manager.update.applier import lock_pid, pid_alive
+from Core.manager.update.applier import LOCK_NAME, lock_pid, pid_alive
 from Core.manager.update.semver import SemVer
+from Core.runtime.process_utils import pid_started_after
 from Core.runtime.ui_text import UiText, exc_text, ui_fields, ui_of, ui_text
 
 logger = logging.getLogger("system.manager.update")
@@ -194,14 +195,18 @@ class UpdateService:
 
     def applier_running(self) -> bool:
         """_update/apply.lock의 pid가 살아 있으면 True — 적용기가 root를 만지는 중이다.
-        파일이 없거나 손상됐거나 pid가 죽었으면 False(잔재로 취급)."""
+        파일이 없거나 손상됐거나 pid가 죽었으면 False(잔재로 취급). pid가 살아 있어도 그 프로세스가 잠금 파일보다 늦게
+        시작했으면(재부팅 뒤 같은 번호를 다른 프로그램이 받음) 적용기가 아니다 — 진입점과 같은 헬퍼(pid_started_after)."""
         pid = lock_pid(self.root)
         if pid is None:
             return False
         try:
-            return pid_alive(pid)
+            if not pid_alive(pid):
+                return False
+            since = os.path.getmtime(os.path.join(self.update_dir, LOCK_NAME))
         except Exception:
             return False
+        return not pid_started_after(pid, since)
 
     # ── 확인 ────────────────────────────────────────────────────────────────
     def check(self) -> dict:

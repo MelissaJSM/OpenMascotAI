@@ -692,6 +692,90 @@ def test_hf_verified_installed_file_is_not_fetched(tmp_path, monkeypatch):
     assert "이미 설치됨" in job.last["status_text"]
 
 
+# ── 설치된 파일의 해시 확인 기억(31B GGUF를 버튼마다 수십 초 다시 해시하던 문제) ─────────────────────
+def _never(url, headers=None):
+    raise AssertionError("해시까지 맞으면 받지 않는다")
+
+
+def _count_hashing(monkeypatch):
+    """BaseJob._file_digest 호출(실제 해시 계산) 경로 목록."""
+    from Core.manager.download_jobs import BaseJob
+    hashed = []
+    real = BaseJob._file_digest
+    monkeypatch.setattr(BaseJob, "_file_digest", lambda self, p, d, s: hashed.append(os.path.basename(p)) or real(self, p, d, s))
+    return hashed
+
+
+def test_installed_hash_is_not_recomputed_while_size_and_mtime_hold(tmp_path, monkeypatch):
+    from Core.manager import verify_cache
+    verify_cache.reset_for_tests()
+    good = b"g" * 4096
+    folder = tmp_path / "Custom"
+    folder.mkdir()
+    (folder / "m.onnx").write_bytes(good)
+    _fake_hf_meta(monkeypatch, {"m.onnx": (len(good), _sha256(good), "ptr")}, _never)
+    hashed = _count_hashing(monkeypatch)
+    for _ in range(2):
+        job = HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path))
+        job.run()
+        assert "이미 설치됨" in job.last["status_text"]
+    assert hashed == ["m.onnx"]                         # 두 번째 확인은 기억한 결과로(크기·수정 시각 그대로)
+    verify_cache.reset_for_tests()                      # 패널을 다시 띄워도 — 모델 옆 작은 파일에서 읽는다
+    HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path)).run()
+    assert hashed == ["m.onnx"]
+    assert (folder / verify_cache.CACHE_NAME).is_file()
+    assert not os.path.exists(os.path.join(os.path.dirname(dl.server_config.DB_PATH), verify_cache.CACHE_NAME))
+
+
+def test_changed_file_is_hashed_again_and_corruption_still_caught(tmp_path, monkeypatch):
+    """크기가 같아도 내용이 바뀌면(수정 시각이 다르면) 다시 계산한다 — 손상본은 여전히 다시 받는다(보안 S12 유지)."""
+    from Core.manager import verify_cache
+    verify_cache.reset_for_tests()
+    good = b"g" * 4096
+    folder = tmp_path / "Custom"
+    folder.mkdir()
+    target = folder / "m.onnx"
+    target.write_bytes(good)
+    server = _RangeServer({"m.onnx": good})
+    _fake_hf_meta(monkeypatch, {"m.onnx": (len(good), _sha256(good), "ptr")}, server)
+    HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path)).run()
+    target.write_bytes(b"c" * 4096)                     # 같은 크기 손상
+    st = target.stat()
+    os.utime(target, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+    job = HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path))
+    job.run()
+    assert server.calls == [("m.onnx", None)] and target.read_bytes() == good
+
+
+def test_downloaded_and_verified_file_is_remembered(tmp_path, monkeypatch):
+    """받으면서 검증을 마친 파일은 그 결과를 기억한다 — 바로 다음 [다운로드]가 다시 해시하지 않는다."""
+    from Core.manager import verify_cache
+    verify_cache.reset_for_tests()
+    good = b"model-bytes" * 100
+    _fake_hf_meta(monkeypatch, {"m.onnx": (len(good), _sha256(good), "ptr")}, _RangeServer({"m.onnx": good}))
+    HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path)).run()
+    hashed = _count_hashing(monkeypatch)
+    _fake_hf_meta(monkeypatch, {"m.onnx": (len(good), _sha256(good), "ptr")}, _never)
+    job = HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path))
+    job.run()
+    assert hashed == [] and "이미 설치됨" in job.last["status_text"]
+
+
+def test_pinned_archive_already_received_is_not_rehashed(tmp_path, monkeypatch):
+    """고정 등록부 아카이브(sha256)가 받아 둔 채 남아 있으면 해시로 확인하는데, 그 결과도 기억한다."""
+    from Core.manager import verify_cache
+    verify_cache.reset_for_tests()
+    data = _zip_bytes({"a.txt": "x"})
+    (tmp_path / "pkg.zip").write_bytes(data)
+    monkeypatch.setattr(dl, "http_get_stream", _never)
+    hashed = _count_hashing(monkeypatch)
+    for _ in range(2):
+        job = ArchiveJob(FakeBus(), "G", str(tmp_path), url="http://x/pkg.zip", sha256=_sha256(data), size=len(data))
+        job.run()
+        assert job.last["done"] is True
+    assert hashed == ["pkg.zip"]
+
+
 def test_stale_part_failing_verification_restarts_once(tmp_path, monkeypatch):
     """이어받은 조각이 다른 내용이라 검증이 실패하면 조각을 버리고 같은 실행 안에서 처음부터 한 번 더 받는다."""
     data = b"N" * 5000

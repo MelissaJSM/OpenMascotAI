@@ -4,17 +4,20 @@
 # 실행 환경(Supervisor, Docker, 단독 실행 등)에 따라 적절한 재시작 방식을 선택합니다.
 # 부르는 곳: Core/server/app.py의 재시작 엔드포인트가 응답을 보낸 뒤 BackgroundTask로 restart_auto()를 부른다.
 # 관리 패널의 supervisor(Core/manager/supervisor.py)는 메인 env에 RUN_UNDER_SUPERVISOR=1을 넣어 띄운다 — 그 아래에서는
-# RESTART_EXIT_CODE로 끝나고 감독자가 전체(LLM·TTS·ASR·메인)를 다시 띄운다(보고서 R6). execv는 단독 실행 전용이다.
+# RESTART_EXIT_CODE로 끝나고 감독자가 전체(LLM·TTS·ASR·메인)를 다시 띄운다(보고서 R6). 자기 재실행은 단독 실행 전용이다 —
+# Windows는 새 프로세스를 띄우고 끝내며(execv는 공백 경로 인자를 가른다), 다른 OS는 execv.
 # EN: Restart control for the main server process — under the management panel's supervisor
 #     (RUN_UNDER_SUPERVISOR=1) it exits with RESTART_EXIT_CODE so the supervisor restarts every service;
 #     under other managers (gunicorn env hints) it SIGTERMs itself so the parent respawns; standalone it
-#     execv()s the same command line, restoring the `-m module` form so sys.path is not hijacked.
+#     relaunches the same command line (Windows: spawn + exit, since execv splits paths with spaces; elsewhere
+#     execv), restoring the `-m module` form so sys.path is not hijacked.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import sys
 import time
 import signal
 import logging
+import subprocess
 
 # 로거 설정
 logger = logging.getLogger("system.runtime_control")
@@ -105,18 +108,30 @@ def reexec_command(executable: str, argv: list, main_spec_name):
     return [executable, "-m", name] + list(argv[1:])
 
 
-def reexec_self():
+def reexec_self(windows=None):
     """
-    단독 실행 환경(python main.py, uvicorn 직행 등)에서 자기 자신을 재실행(execv)합니다.
-    현재 프로세스를 새로운 프로세스로 교체합니다.
+    단독 실행 환경(python main.py, uvicorn 직행 등)에서 자기 자신을 같은 명령줄로 다시 띄웁니다.
+
+    Windows의 os.execv는 인자를 따옴표 없이 이어 붙여 공백이 든 경로(사용자 폴더·Program Files)가 갈라진다 —
+    관리 패널 진입점의 재기동(openmascotai._launch_again, S4a)과 같이 Windows는 인자 목록 그대로 새 프로세스를 띄우고
+    이 프로세스를 끝낸다. BackgroundTask의 워커 스레드에서 불리므로 sys.exit(그 스레드만 끝난다) 대신 os._exit.
+    다른 OS는 지금처럼 os.execv로 그 자리에서 바꾼다. windows는 테스트 대역용(기본은 지금 OS).
     """
-    logger.info("🔄 단독 실행 환경 감지: os.execv를 사용하여 프로세스를 재실행합니다.")
+    logger.info("🔄 단독 실행 환경 감지: 같은 명령줄로 프로세스를 다시 띄웁니다.")
     time.sleep(0.5) # 로그 플러시 대기
 
     main = sys.modules.get("__main__")
     spec = getattr(main, "__spec__", None)
     cmd = reexec_command(sys.executable, sys.argv, getattr(spec, "name", None))
     logger.info("재실행 명령: " + " ".join(cmd))
+    if (os.name == "nt") if windows is None else windows:
+        for stream in (sys.stdout, sys.stderr):
+            try:
+                stream.flush()
+            except Exception:
+                pass     # 닫힌 파이프 등 — 재시작을 막지 않는다
+        subprocess.Popen(cmd)
+        os._exit(0)
     os.execv(cmd[0], cmd)
 
 def restart_auto():
@@ -124,7 +139,7 @@ def restart_auto():
     실행 환경을 자동으로 감지하여 최적의 재시작 방식을 수행합니다.
     - 관리 패널 감독자(RUN_UNDER_SUPERVISOR=1): RESTART_EXIT_CODE로 종료 -> 감독자가 전체 재기동
     - 외부 관리자(Gunicorn 등): 워커 종료(SIGTERM) -> 자동 재생성 유도
-    - 단독 실행 환경: os.execv로 프로세스 교체
+    - 단독 실행 환경: 같은 명령줄로 다시 띄움(Windows는 새 프로세스 + 종료, 다른 OS는 os.execv 교체)
     """
     if under_manager_supervisor():
         exit_for_supervisor_restart()

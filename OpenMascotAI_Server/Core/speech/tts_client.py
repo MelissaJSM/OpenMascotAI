@@ -61,7 +61,7 @@ DEFAULT_REF_AUDIO = {
         "text": "今回は残念でしたね。",
         "lang": "ja"
     },
-    # 4. 분노/불안 (Angry)
+    # 4. 분노 (Angry) — 불안은 맞는 참조 음성이 없어 neutral로 보낸다(emotion/analyzer, 보고서 D16)
     "angry": {
         "path": "Lib/GptSoVits/Emotions/angry.wav",
         "text": "言ったじゃないですか",

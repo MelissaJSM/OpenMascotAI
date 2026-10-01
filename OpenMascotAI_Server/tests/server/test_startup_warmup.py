@@ -15,6 +15,7 @@ import Core.server.app as app_mod
 def _quiet_core_warmup(monkeypatch):
     monkeypatch.setattr(app_mod, "SERVER_IS_READY", False)
     monkeypatch.setattr(app_mod, "TTS_WARMUP_THREAD", None)
+    monkeypatch.setattr(app_mod, "PREFIX_WARMUP_THREAD", None)
 
     async def _ready(timeout=120):
         return True
@@ -23,7 +24,51 @@ def _quiet_core_warmup(monkeypatch):
     monkeypatch.setattr(app_mod, "init_tokenizer", lambda: None)
     monkeypatch.setattr(app_mod, "analyze_emotion", lambda _t: "neutral")
     monkeypatch.setattr(app_mod, "warmup_llm", lambda: None)
+    monkeypatch.setattr(app_mod.prefix_warmup, "run", lambda stop=None: [])   # 실제 LLM에 붙지 않게
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+
+
+def test_prefix_warmup_runs_in_background_after_ready(monkeypatch):
+    """보고서 P2: 준비 완료 뒤 백그라운드에서 실제 첫 턴의 프롬프트 앞부분을 데운다 — 준비 판정은 기다리지 않는다."""
+    release = threading.Event()
+    calls = []
+
+    def _slow_prefix(stop=None):
+        calls.append(app_mod.SERVER_IS_READY)
+        assert release.wait(timeout=5)
+        return ["chat"]
+
+    monkeypatch.setattr(app_mod.prefix_warmup, "run", _slow_prefix)
+    monkeypatch.setattr(app_mod, "text_to_speech", lambda *a: b"WAV")
+    asyncio.run(app_mod.run_startup_warmup())
+    t = app_mod.PREFIX_WARMUP_THREAD
+    assert app_mod.SERVER_IS_READY is True and t is not None and t.is_alive()
+    release.set()
+    t.join(timeout=5)
+    _join_tts_thread()
+    assert calls == [True]                    # 준비 완료로 올린 뒤에 시작했다
+
+
+def test_prefix_warmup_not_started_when_core_warmup_fails(monkeypatch):
+    monkeypatch.setattr(app_mod, "warmup_llm", lambda: (_ for _ in ()).throw(RuntimeError("llm")))
+    calls = []
+    monkeypatch.setattr(app_mod.prefix_warmup, "run", lambda stop=None: calls.append(1) or [])
+    monkeypatch.setattr(app_mod, "text_to_speech", lambda *a: b"WAV")
+    asyncio.run(app_mod.run_startup_warmup())
+    assert app_mod.PREFIX_WARMUP_THREAD is None and calls == []
+
+
+def test_prefix_warmup_errors_never_escape_the_thread(monkeypatch, caplog):
+    def _boom(stop=None):
+        raise RuntimeError("registry broken")
+
+    monkeypatch.setattr(app_mod.prefix_warmup, "run", _boom)
+    monkeypatch.setattr(app_mod, "text_to_speech", lambda *a: b"WAV")
+    with caplog.at_level("WARNING", logger="server.app"):
+        asyncio.run(app_mod.run_startup_warmup())
+        app_mod.PREFIX_WARMUP_THREAD.join(timeout=5)
+        _join_tts_thread()
+    assert any("프리픽스 워밍업" in r.getMessage() for r in caplog.records)
 
 
 def _join_tts_thread():

@@ -333,9 +333,9 @@ def test_fetch_chat_context_view_reserve_shrinks_view_but_not_db_boundary(db, mo
     calls = []
     real = db.update_memory_window_start
     monkeypatch.setattr(db, "update_memory_window_start", lambda v: calls.append(v) or real(v))
-    # 뷰 예산 = (200-120)×0.5 = 40 → 5쌍만
+    # 뷰 예산 = (200-120)×0.5 = 40 → 넘치므로 예산의 60%(24)까지 한 번에 줄여 3쌍(보고서 P1 청크 규칙)
     messages, _ = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200, view_reserve_tokens=120)
-    assert len(messages) == 10 and calls == []
+    assert len(messages) == 6 and calls == []
     assert db.fetch_memory_state()["window_start_log_id"] == 0
 
 
@@ -360,8 +360,8 @@ def test_fetch_chat_context_view_trim_reveals_facts_of_dropped_pairs(db, monkeyp
                         source_log_ids=[9], watermark=9)
     # 선차감 시점(경계 0)에는 두 사실 모두 창 안이라 블록이 비어 차감 0 → DB 예산 200 ≥ 80(트리밍 없음)
     messages, block = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=400, view_reserve_tokens=320)
-    # 뷰 예산 = (400-320)×0.5 = 40 → 5쌍(id 6..10) → 유효 경계 5 → 출처 3 사실만 노출
-    assert len(messages) == 10
+    # 뷰 예산 = (400-320)×0.5 = 40 → 60%(24)까지 3쌍(id 8..10) → 유효 경계 7 → 출처 3 사실만 노출
+    assert len(messages) == 6
     assert "뷰에서 밀린 사실" in block and "아직 뷰 안" not in block
     assert db.fetch_memory_state()["window_start_log_id"] == 0
 
@@ -1142,3 +1142,215 @@ def test_fetch_chat_context_replay_view_trim_reveals_facts_of_dropped_pairs(db, 
     assert "첫 쌍의 사실" not in block_plain                       # 평문 뷰엔 원문이 창 안 → 숨김
     _, block_replay = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=400, replay_tools=True)
     assert "첫 쌍의 사실" in block_replay                          # 복원 뷰에서 밀려남 → 노출
+
+
+# ── 프롬프트 뷰 시작점 고정(보고서 P1) ─────────────────────────────────────────
+# 자비스 뷰는 매 턴 "예산 안에 드는 가장 긴 꼬리"를 새로 구해 히스토리 첫 메시지가 턴마다 바뀌었다 — llama-server KV
+# 프리픽스가 깨져 매 턴 약 3,200토큰을 다시 평가했다. 이제 모드(도구 구성)별 시작점을 기억해 두고, 뷰가 예산을 넘을
+# 때만 예산의 60%까지 한 번에 줄여 옮긴다. DB 경계가 시작점을 지나거나 그 뒤 로그가 사라지면 다시 계산한다.
+
+def _seed_numbered(db, start, end):
+    """id 순서대로 u001/a001… 4글자 쌍(쌍당 8토큰)을 넣는다 — 뷰 첫 메시지로 시작점을 알아본다(새 DB는 id가 1부터)."""
+    for i in range(start, end + 1):
+        db.insert_log(f"u{i:03d}", f"a{i:03d}", "neutral")
+
+
+def _view(db, **kw):
+    """뷰 예산 (400-320)×0.5 = 40 · DB 예산 200 — 쌍 8토큰이라 뷰 5쌍, DB 25쌍."""
+    kw.setdefault("view_reserve_tokens", 320)
+    return memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=400, **kw)
+
+
+@pytest.fixture
+def view_env(db, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "HISTORY_BUDGET_RATIO", 0.5)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
+    return db
+
+
+def test_view_start_is_pinned_across_turns_and_jumps_only_on_overflow(view_env):
+    db = view_env
+    _seed_numbered(db, 1, 10)                  # 80토큰 — 뷰 예산 40을 넘는다
+    firsts = []
+    for turn in range(11, 16):
+        messages, _ = _view(db)
+        firsts.append(messages[0]["content"])
+        _seed_numbered(db, turn, turn)           # 턴이 끝나 로그 한 쌍이 붙는다
+    # 첫 턴: 60%(24)까지 → 8..10. 다음 두 턴은 같은 시작점(32·40 ≤ 40), 넘친 턴에 한 번에 11..13으로 옮긴다
+    # (예전 규칙은 매 턴 5쌍 꼬리라 u006 → u007 → u008 → u009 → u010으로 밀렸다)
+    assert firsts == ["u008", "u008", "u008", "u011", "u011"]
+    assert db.fetch_memory_state()["window_start_log_id"] == 0
+
+
+def test_view_pin_survives_db_boundary_behind_it_and_resets_past_it(view_env):
+    db = view_env
+    _seed_numbered(db, 1, 10)
+    assert _view(db)[0][0]["content"] == "u008"
+    db.update_memory_window_start(5)         # DB 경계가 시작점 앞에서 전진 — 뷰는 그대로
+    assert _view(db)[0][0]["content"] == "u008"
+    db.update_memory_window_start(9)         # 시작점을 지나 전진 — 고정점을 버리고 다시 잰다
+    assert _view(db)[0][0]["content"] == "u010"
+
+
+def test_view_pin_resets_when_logs_after_it_disappear(view_env):
+    db = view_env
+    _seed_numbered(db, 1, 10)
+    assert _view(db)[0][0]["content"] == "u008"
+    for log_id in (6, 7, 8, 9, 10):           # 시작점 뒤의 로그가 사라졌다(삭제·옛 DB 복원)
+        assert db.delete_log(log_id)
+    messages, _ = _view(db)
+    # 낡은 시작점(7)을 그대로 쓰면 뷰가 텅 빈다 — 남은 1..5(40토큰)로 다시 만든다
+    assert [m["content"] for m in messages[::2]] == ["u001", "u002", "u003", "u004", "u005"]
+
+
+def test_view_pin_is_kept_per_tool_configuration(view_env):
+    db = view_env
+    _seed_numbered(db, 1, 10)
+    info = {}
+    assert _view(db, view_key="tools-A", view_info=info)[0][0]["content"] == "u008"
+    memory.note_guard_drop(info, 1)                                         # A의 시작점만 옮긴다
+    assert _view(db, view_key="tools-B")[0][0]["content"] == "u008"          # 도구 구성이 다르면 따로 계산
+    assert _view(db, view_key="tools-A")[0][0]["content"] == "u010"          # A는 옮긴 자리 그대로
+
+
+def test_plain_view_skips_trim_inside_small_budget_band(view_env):
+    """일반 채팅(웹 도구 2개, replay 없음): DB 예산과 뷰 예산 차가 5% 미만이면 뷰를 줄이지 않는다 — 그 좁은 띠 때문에
+    시작점이 밀리던 턴(시뮬레이션 4%)이 없어진다. 띠가 넓으면 그대로 줄인다."""
+    db = view_env
+    _seed_numbered(db, 1, 62)                 # 496토큰 — 뷰 예산 490 초과, DB 예산 500 이하
+    tok = FakeTokenizer()
+    narrow, _ = memory.fetch_chat_context(db, tok, context_tokens=1000, view_reserve_tokens=20)
+    assert len(narrow) == 124
+    wide, _ = memory.fetch_chat_context(db, tok, context_tokens=1000, view_reserve_tokens=100)
+    assert len(wide) < 124
+
+
+def test_guard_drop_moves_pin_and_chunks_once(view_env):
+    """가드가 앞 블록을 떨구면 시작점을 그 뒤로 옮기면서 남은 뷰를 60%까지 한 번 더 줄인다 — 다음 턴은 그 자리에서
+    시작하고, 매 턴 조금씩 떨궈 시작점이 밀리지 않는다. 지금 프롬프트에서 더 뺄 블록 수를 돌려준다."""
+    db = view_env
+    _seed_numbered(db, 1, 10)
+    info = {}
+    # 띠가 좁은 평문 뷰(예약 10) — 뷰 = DB 창 전체
+    messages, _ = _view(db, view_reserve_tokens=10, view_info=info)
+    assert messages[0]["content"] == "u001" and info["ids"] == list(range(1, 11))
+    extra = memory.note_guard_drop(info, 2)                 # 남은 8쌍(64) → 60%(38) 이하가 되게 4쌍 더
+    assert extra == 4 and info["ids"] == [7, 8, 9, 10]
+    _seed_numbered(db, 11, 11)
+    assert _view(db, view_reserve_tokens=10)[0][0]["content"] == "u007"
+
+
+def test_guard_drop_is_ignored_when_view_changed_meanwhile(view_env):
+    db = view_env
+    _seed_numbered(db, 1, 10)
+    stale = {}
+    _view(db, view_reserve_tokens=10, view_info=stale)
+    _seed_numbered(db, 11, 11)
+    _view(db, view_reserve_tokens=10)                        # 다른 턴이 뷰를 새로 만들었다
+    assert memory.note_guard_drop(stale, 2) == 0
+    assert memory.note_guard_drop({}, 2) == 0                # 스텁(뷰 정보 없음)도 무시
+    assert _view(db, view_reserve_tokens=10)[0][0]["content"] == "u001"
+
+
+def test_read_only_fetch_pins_view_without_moving_db_boundary(view_env):
+    """기동 워밍업(보고서 P2)은 persist=False — DB 경계를 옮기지 않고 같은 뷰를 만든다. 다음 실제 턴은 같은 뷰다."""
+    db = view_env
+    _seed_numbered(db, 1, 10)                 # DB 예산 (120×0.5)=60 < 80 → 3쌍만 남기는 트리밍 대상
+    tok = FakeTokenizer()
+    warm, _ = memory.fetch_chat_context(db, tok, context_tokens=120, view_reserve_tokens=40, persist=False)
+    assert db.fetch_memory_state()["window_start_log_id"] == 0
+    real, _ = memory.fetch_chat_context(db, tok, context_tokens=120, view_reserve_tokens=40)
+    assert db.fetch_memory_state()["window_start_log_id"] == 7
+    assert warm == real and real[0]["content"] == "u008"
+
+
+def test_fact_block_stays_the_same_while_view_start_is_pinned(view_env, monkeypatch):
+    """사실 노출 기준도 고정된 시작점 — 시작점이 그대로인 턴에는 기억 블록(system)도 바이트 단위로 같다."""
+    db = view_env
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    _seed_numbered(db, 1, 10)
+    db.apply_fact_patch({"add": [{"content": "뷰 앞쪽 사실", "category": "event"}], "update": [], "delete": []},
+                        source_log_ids=[7], watermark=7)
+    _, first = _view(db)
+    _seed_numbered(db, 11, 11)
+    _, second = _view(db)
+    assert "뷰 앞쪽 사실" in first and second == first
+
+
+def test_guard_drop_hands_the_moved_memory_block_to_the_same_turn(view_env, monkeypatch):
+    """검토 재현(S6): 가드가 앞 2블록을 떨궈 시작점을 옮기면 그 사이 쌍에서 나온 사실이 노출되는데, 예전엔 다음 턴에야
+    기억 블록(system)이 바뀌어 자비스는 도구 정의까지 다시 평가했다. 옮긴 시작점 기준 블록을 그 턴에 넘겨(view_info) 가드가
+    같은 턴의 system을 고치게 한다 — 다음 턴 기억 블록과 바이트 단위로 같아야 한다."""
+    db = view_env
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    _seed_numbered(db, 1, 10)
+    db.apply_fact_patch({"add": [{"content": "앞쪽 쌍에서 나온 사실", "category": "event"}], "update": [], "delete": []},
+                        source_log_ids=[4], watermark=4)
+    info = {}
+    _, block_now = _view(db, view_reserve_tokens=10, view_info=info)
+    assert "앞쪽 쌍에서 나온 사실" not in block_now and info["memory_block"] == block_now
+    memory.note_guard_drop(info, 2)                          # 시작점 6 — 출처 4가 뷰 밖으로
+    assert "앞쪽 쌍에서 나온 사실" in info["memory_block"]
+    _seed_numbered(db, 11, 11)
+    _, block_next = _view(db, view_reserve_tokens=10)
+    assert block_next == info["memory_block"]
+
+
+def test_guard_turn_system_equals_the_next_turn_system_end_to_end(view_env, monkeypatch):
+    """검토 재현의 종단판 — 실제 빌더·컨텍스트 가드로: 가드가 시작점을 옮긴 턴에 보낸 system이 다음 턴 system과 같다
+    (예전엔 다음 턴에 사실 노출이 바뀌어 system부터 다시 평가했다)."""
+    import Core.llm.context_guard as guard
+    import Core.llm.prompts as prompts
+    from Core.jarvis.turn import system_rebuilder
+    db = view_env
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
+    _seed_numbered(db, 1, 10)
+    db.apply_fact_patch({"add": [{"content": "앞쪽 쌍에서 나온 사실", "category": "event"}], "update": [], "delete": []},
+                        source_log_ids=[4], watermark=4)
+    builder = prompts.build_web_chat_messages
+    info = {}
+    history, block = _view(db, view_reserve_tokens=10, view_info=info)
+    info["rebuild_system"] = system_rebuilder(builder, "", False, "")
+    first = iter([3593])                                   # 한도 3584를 9 넘는다 → 휴리스틱으로 2블록
+    measure = lambda msgs, tools, think: next(first, 3000)
+    sent, _, _ = guard.fit_messages_to_context(builder("지금", history, "", memory_block=block), 10, tools=None,
+                                               use_think=False, context_tokens=4096, measure=measure, view_info=info)
+    assert "앞쪽 쌍에서 나온 사실" in sent[0]["content"]       # 같은 턴에 system을 고쳤다
+
+    _seed_numbered(db, 11, 11)
+    history_next, block_next = _view(db, view_reserve_tokens=10)
+    nxt = builder("다음", history_next, "", memory_block=block_next)
+    assert nxt[0] == sent[0]                              # system 그대로 — 재평가는 가드 턴 한 번뿐
+    assert nxt[1:len(sent) - 1] == sent[1:-1]              # 히스토리도 가드가 자른 자리에서 이어진다
+
+
+def test_second_guard_drop_after_system_refresh_keeps_the_next_turn_aligned(view_env, monkeypatch):
+    """S6 재검토 재현(guard_refit_edge): 시작점을 옮겨 드러난 사실로 system이 커져 다시 넘치면 가드가 히스토리를 한 번 더
+    떨군다 — 그 몫도 시작점에 반영돼야(60% 추가 축소 없이) 다음 턴 히스토리가 이번에 보낸 자리(u015)에서 이어진다.
+    예전엔 다음 턴이 u011부터 시작해 한 턴을 다시 평가했다."""
+    import Core.llm.context_guard as guard
+    import Core.llm.prompts as prompts
+    from Core.jarvis.turn import system_rebuilder
+    db = view_env
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
+    _seed_numbered(db, 1, 20)
+    db.apply_fact_patch({"add": [{"content": "앞쪽 사실", "category": "event"}], "update": [], "delete": []},
+                        source_log_ids=[4], watermark=4)
+    builder = prompts.build_jarvis_chat_messages
+    info = {}
+    history, block = memory.fetch_chat_context(db, None, 4096, view_reserve_tokens=10, replay_tools=True,
+                                               view_info=info)
+    info["rebuild_system"] = system_rebuilder(builder, "", False, "")
+    seq = iter([3593, 3000, 3600, 3000])           # 첫 드롭 뒤 맞음 → 반영·system 고침 뒤 다시 넘침 → 더 떨굼
+    sent, _, _ = guard.fit_messages_to_context(builder("지금", history, "", memory_block=block),
+                                               memory.history_block_sizes(history), tools=None, use_think=False,
+                                               context_tokens=4096, measure=lambda m, t, u: next(seq, 3000),
+                                               view_info=info)
+    assert sent[1]["content"] == "u015" and "앞쪽 사실" in sent[0]["content"]
+
+    _seed_numbered(db, 21, 21)
+    history_next, block_next = memory.fetch_chat_context(db, None, 4096, view_reserve_tokens=10, replay_tools=True)
+    nxt = builder("다음", history_next, "", memory_block=block_next)
+    assert nxt[0] == sent[0] and nxt[1:len(sent) - 1] == sent[1:-1]

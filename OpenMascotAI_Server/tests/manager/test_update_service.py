@@ -186,6 +186,22 @@ def test_cleanup_and_apply_respect_live_applier_lock(tmp_path, monkeypatch):
     assert not os.path.isdir(upd)
 
 
+def test_applier_running_ignores_a_pid_reused_after_reboot(tmp_path, monkeypatch):
+    """재부팅 뒤 잠금 파일의 pid를 다른 프로세스가 받으면 '살아 있음'만으로는 적용기로 오판한다 — 그 프로세스가 잠금 파일보다
+    늦게 시작했으면 주인이 아니다(시작 시각 vs 잠금 파일 수정 시각)."""
+    import psutil
+    svc, _, _, _ = _service(tmp_path, monkeypatch)
+    upd = os.path.join(str(tmp_path), "_update"); os.makedirs(os.path.join(upd, "stage"))
+    lock = os.path.join(upd, "apply.lock")
+    with open(lock, "w", encoding="utf-8") as f: f.write(f"{os.getpid()}\n")
+    assert svc.applier_running() is True                       # 방금 쓴 잠금 — 이 프로세스가 먼저 떠 있었다
+    started = psutil.Process().create_time()
+    os.utime(lock, (started - 3600, started - 3600))           # 잠금이 이 프로세스보다 한 시간 먼저(재부팅 전) 쓰였다
+    assert svc.applier_running() is False
+    svc.cleanup_leftovers()
+    assert not os.path.isdir(upd)
+
+
 # ── 적용 중단 복구(보고서 D10): 결과 표식 없는 저널은 백업에서 되돌린 뒤 정리한다 ──────────
 def _interrupted_world(tmp_path):
     """적용기가 Core/a.py를 새 버전으로 덮어쓰고 Core/new.py를 만든 뒤 끊긴 설치본."""

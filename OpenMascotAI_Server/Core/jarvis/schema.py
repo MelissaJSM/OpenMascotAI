@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 from typing import Any, Dict, List, Optional
 
 from Core.jarvis.catalog import CATALOG, CATEGORIES, DEFAULT_ALLOW, WEB_TOOL_NAMES, ToolSpec, _BY_NAME, get_tool
@@ -104,6 +106,15 @@ def build_web_tools() -> List[dict]:
     """일반 채팅용 OpenAI tools 배열 — web_search·read_webpage만. 자비스 카테고리 토글과 무관하다.
     정의 JSON은 build_tools와 같은 _to_openai를 거치므로 데이터셋의 도구 정의와 바이트 단위로 같다."""
     return [_to_openai(_BY_NAME[name]) for name in WEB_TOOL_NAMES]
+
+
+def tools_signature(tools: Optional[List[dict]]) -> str:
+    """tools 배열의 짧은 서명(sha1 앞 16자) — 도구 구성이 같으면 같다. 프롬프트 뷰 시작점을 도구 구성별로 따로 기억하는
+    키로 쓴다(memory.fetch_chat_context view_key, 보고서 P1). 빈 목록이면 빈 문자열."""
+    if not tools:
+        return ""
+    text = json.dumps(tools, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
 
 
 def risk_for(name: str, args: Optional[dict], settings: Optional[dict]) -> str:

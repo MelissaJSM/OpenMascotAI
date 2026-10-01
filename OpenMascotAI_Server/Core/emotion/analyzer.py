@@ -41,9 +41,18 @@ EMOTION_MAP_KO_EN = {
     "슬픔": "sad",
     "상처": "sad",
     "분노": "angry",
-    "불안": "angry",
+    # 불안은 맞는 참조 음성이 없다 — 예전엔 angry로 보내 설명 문장("센 불로 빠르게 끓여요!" 불안 0.896)이 화난 목소리로
+    # 턴 전체에 퍼졌다. 중립이 가장 덜 어긋난다(보고서 D16, 56문장 프로브 비교 — 결정 G12: 모델 재학습 없음).
+    "불안": "neutral",
     "당황": "surprise",
 }
+
+# 낮은 신뢰도 규칙(보고서 D16) — 부정 라벨의 최고 확률이 이 값 미만이면 모델이 헷갈린 것으로 보고 neutral로 낸다.
+# 첫 문장 감정이 턴 전체의 목소리 톤을 정하므로 확신 없는 부정 감정은 내지 않는다(실측 당황 0.46·0.47 → 설명·위로 문장).
+# 0.7 이상으로 올리면 v2 프로브의 분노 문장(0.696~0.79)까지 중립이 된다 — 0.5는 "절반도 확신하지 못함"이다.
+# 불안은 목록에 없다 — 매핑이 이미 neutral이라 신뢰도와 관계없이 중립이다(EMOTION_MAP_KO_EN).
+LOW_CONFIDENCE_LABELS = ("분노", "상처", "슬픔", "당황")
+LOW_CONFIDENCE_THRESHOLD = 0.5
 
 
 # 구 이름 스트립 완화(2026-08-27, 반나절 수명)는 모델 v2 배포로 제거 — v1은 호명이
@@ -94,13 +103,14 @@ def analyze_emotion(
     return_all_scores: bool = False,
     top_k: int = None,
 ) -> Union[str, List[Dict]]:
-    """입력 텍스트의 감정을 분석한다. 판정은 순수 argmax.
+    """입력 텍스트의 감정을 분석한다. 판정은 argmax — 단, 부정 라벨의 최고 확률이 LOW_CONFIDENCE_THRESHOLD 미만이면
+    neutral(보고서 D16). 점수 모드(return_all_scores·top_k)는 분류기 결과를 그대로 돌려준다.
 
     첫 호출이면 모델을 지연 로드한다. 모델이 없거나 추론이 실패해도 예외 없이 폴백한다
     (기본 모드는 "neutral", 점수 모드는 빈 리스트). 스레드: 어디서든 호출 가능(ORT 세션은 동시 run 허용).
 
     Returns:
-        - 기본: 최고 확률 감정의 영어 라벨 (str)
+        - 기본: 판정 감정의 영어 라벨 (str)
         - return_all_scores: 전체 감정 점수 내림차순 리스트
         - top_k: 상위 k개 점수 리스트
     """
@@ -125,6 +135,8 @@ def analyze_emotion(
 
     top = scores[0]
     logger.info(f"입력: '{text}' -> 예측: {top['label']} (신뢰도: {top['score']:.4f})")
+    if top["label"] in LOW_CONFIDENCE_LABELS and top["score"] < LOW_CONFIDENCE_THRESHOLD:
+        return "neutral"
     return EMOTION_MAP_KO_EN.get(top["label"], "neutral")
 
 

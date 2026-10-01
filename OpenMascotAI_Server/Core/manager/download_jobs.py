@@ -10,6 +10,8 @@
 #   · 허깅페이스 파일은 메타데이터 해시(LFS sha256 / git blob sha1), 고정 URL 자산은 등록부 sha256과 대조한다(보안 S12).
 #   · 사용자 [취소]는 이번 실행이 만들거나 이어받던 .part만 지우고, 오류·패널 종료로 끊긴 것은 남겨 이어받는다.
 #   · 크기 일치(+해시) 스킵, 손상본 삭제, tmp 원자 해제, BadZipFile 삭제는 예전 그대로.
+#   · 이미 있는 파일의 해시 확인 결과는 크기·수정 시각과 함께 기억한다(verify_cache — 저장 폴더 옆 작은 파일) — 수십 GB
+#     모델을 [다운로드]마다 처음부터 다시 해시하지 않는다. 내용이 바뀌면(수정 시각) 다시 잰다.
 # 진입점: downloads.py의 DownloadManager가 항목별 잡을 만들어 run()을 워커 스레드에서 돌리고,
 # update/service.py(서버 자체 업데이트)가 ArchiveJob을 직접 끼워 넣는다.
 # EN: Download job classes (HF repo / HF file list / direct-URL archive / llama.cpp CUDA pair).
@@ -32,6 +34,7 @@ from dataclasses import dataclass
 
 import Core.runtime.server_config as server_config
 from Core.LlamaCpp import binaries
+from Core.manager import verify_cache
 from Core.runtime import essential_check, fs_retry
 from Core.runtime.ui_text import exc_text, ui_fields, ui_str, ui_text
 # HTTP 헬퍼는 download_http.py에 있지만 여기 모듈 전역으로 다시 바인딩한다 — 잡 클래스가
@@ -511,6 +514,25 @@ class BaseJob:
         self._hash_into(hasher, path)
         return hasher.hexdigest()
 
+    def _verify_folder(self, path: str) -> str:
+        """해시 확인 기억을 둘 폴더 — 잡의 저장 폴더(없으면 파일이 있는 폴더). data/ 밖, 모델 옆."""
+        return getattr(self, "save_dir", "") or os.path.dirname(path)
+
+    def _cached_digest(self, path: str, digest, size, status: dict | None = None) -> str | None:
+        """이미 있는 파일의 해시 — 크기·수정 시각이 그대로면 기억한 값(verify_cache)을 쓰고, 아니면 계산해 기억한다.
+        수십 GB 모델을 [다운로드]마다 처음부터 다시 해시하던 문제(31B GGUF 수십 초 "확인 중"). status는 실제로 계산할 때만
+        띄울 상태 줄. digest 종류를 모르면 None."""
+        folder = self._verify_folder(path)
+        got = verify_cache.lookup(folder, path, digest[0])
+        if got is not None:
+            return got
+        if status:
+            self.report(**status)
+        got = self._file_digest(path, digest, size)
+        if got is not None:
+            verify_cache.remember(folder, path, digest[0], got)
+        return got
+
     def _ensure_space(self, path: str, need) -> None:
         """need 바이트를 path가 놓일 드라이브에 쓸 수 있는지 본다 — 모자라면 받기 전에 disk_full로 멈춘다(D17 ③).
 
@@ -548,9 +570,9 @@ class BaseJob:
                 continue
             digest = hf_digest(info)
             if digest is not None:
-                self.report(**ui_fields("status_text", "상태: [{0}/{1}] 확인 중 — {2}",
-                                        i + 1, len(entries), os.path.basename(local_path)))
-                if self._file_digest(local_path, digest, size) != digest[1]:
+                checking = ui_fields("status_text", "상태: [{0}/{1}] 확인 중 — {2}",
+                                     i + 1, len(entries), os.path.basename(local_path))
+                if self._cached_digest(local_path, digest, size, status=checking) != digest[1]:
                     logger.warning(f"[다운로드] '{self.key}' {os.path.basename(local_path)}: "
                                    f"크기는 같지만 내용이 달라 다시 받습니다")
                     continue
@@ -579,10 +601,13 @@ class BaseJob:
                                                  i + 1, len(entries), os.path.basename(local_path)))
             self._makedirs(os.path.dirname(local_path))
             part_path = local_path + ".part"
+            digest = hf_digest(info)
             got = self._fetch(hf_hub_url(repo_id=repo_id, filename=info.rfilename), part_path,
-                              size=size, digest=hf_digest(info), base=received, total=total).size
+                              size=size, digest=digest, base=received, total=total).size
             fs_retry.replace(part_path, local_path)
             self._parts.discard(part_path)
+            if digest is not None:          # 받으며 검증을 마쳤다 — 다음 확인은 다시 해시하지 않는다
+                verify_cache.remember(self._verify_folder(local_path), local_path, digest[0], digest[1])
             received += got
             fetched += 1
         return received, fetched
@@ -856,7 +881,7 @@ class ArchiveJob(BaseJob):
         if digest is not None and size and os.path.isfile(archive_path):
             self.report(**ui_fields("status_text", "상태: 받은 파일 확인 중..."))
             if (_file_size(archive_path) == size and binaries.archive_readable(archive_path)
-                    and self._file_digest(archive_path, digest, size) == sha256):
+                    and self._cached_digest(archive_path, digest, size) == sha256):
                 self.report(pct=100, received=size, total=size, speed_bps=None, eta_s=None)
                 return True, size
             logger.warning(f"[다운로드] '{self.key}' 받아 둔 {os.path.basename(archive_path)}이(가) "
@@ -883,6 +908,8 @@ class ArchiveJob(BaseJob):
         fs_retry.replace(part_path, archive_path)
         self._parts.discard(part_path)
         self._made_files.add(archive_path)
+        if digest is not None:              # 받으며 검증을 마쳤다 — 해제가 실패해 다시 돌아도 해시를 다시 재지 않는다
+            verify_cache.remember(self._verify_folder(archive_path), archive_path, digest[0], digest[1])
         return False, fetched.size
 
     def _on_error(self, exc: BaseException):

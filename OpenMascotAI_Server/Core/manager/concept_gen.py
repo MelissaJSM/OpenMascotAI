@@ -210,8 +210,7 @@ async def _spawn_llama(api_key: str):
     import Core.hardware.gpu_info as gpu_info
     from Core.LlamaCpp import backend_select, binaries
     from Core.LlamaCpp.server_args import build_server_args, llm_total_context, resolve_model_files
-    from Core.runtime import job_object
-    from Core.runtime.process_utils import force_free_port, is_port_free
+    from Core.runtime import job_object, process_utils
 
     workdir = os.getcwd()
     # 백엔드 결정은 수퍼바이저(LLM·ASR)와 같은 규칙을 쓴다 — resolve는 호출 시점의
@@ -238,7 +237,14 @@ async def _spawn_llama(api_key: str):
 
     host = server_config.PORTS.LLAMA_HOST
     port = int(server_config.PORTS.LLAMA_PORT)
-    if not is_port_free(host, port) and not force_free_port(port, retries=3):
+    # 포트 정리(프로세스 조회·종료 대기로 수 초)는 이벤트 루프를 막지 않게 스레드에서. 남의 프로그램은 끄지 않으므로(S4 D1)
+    # 그 이름·PID를 문구에 실어 무엇을 닫으면 되는지 보이게 한다.
+    if not process_utils.is_port_free(host, port) and not await asyncio.to_thread(
+            process_utils.force_free_port, port, 3):
+        holders = process_utils.port_conflict(port)
+        if holders:
+            raise ConceptGenError(ui_text("LLM 포트 {0}를 다른 프로그램이 쓰고 있습니다 — {1}을(를) 닫은 뒤 다시 시도하세요",
+                                          port, process_utils.describe_holders(holders)))
         raise ConceptGenError(ui_text("LLM 포트 {0}를 확보할 수 없습니다", port))
 
     args = build_server_args(

@@ -195,6 +195,26 @@ def port_holders(port: int, server_dir: str | None = None) -> List[PortHolder]:
     return [h for h in holders if h is not None]
 
 
+# 잠금 파일 pid 재사용 판정의 시각 여유(초) — 파일 시스템 시각 해상도·쓰기 지연 때문에 잠금을 쓴 주인이 파일 시각보다
+# 아주 조금 늦게 시작한 것처럼 보일 수 있다.
+PID_REUSE_SLACK_S = 2.0
+
+
+def pid_started_after(pid: int, since: float, slack: float = PID_REUSE_SLACK_S) -> bool:
+    """pid의 지금 프로세스가 since(에포크 초 — 보통 잠금 파일 수정 시각)보다 늦게 시작했는가.
+
+    그렇다면 since에 그 pid를 적은 프로세스는 이미 끝났고 번호만 다른 프로그램이 물려받은 것이다(재부팅 뒤 pid 재사용) —
+    업데이트 적용기 잠금(apply.lock)을 "실행 중"으로 오판하지 않게 진입점(openmascotai.update_applier_running)과
+    업데이트 서비스(applier_running)가 함께 쓴다. 확인할 수 없으면(psutil 없음·권한 거부·사라짐) False — 기존 판정을 그대로 둔다.
+    """
+    if not psutil:
+        return False
+    try:
+        return psutil.Process(pid).create_time() > since + slack
+    except (psutil.Error, OSError, ValueError, OverflowError):
+        return False
+
+
 def describe_holders(holders: Iterable[PortHolder]) -> str:
     """포트를 쥔 프로세스 목록 → "foo.exe(PID 1234), bar.exe(PID 99)" (로그·[진단]용)."""
     return ", ".join(f"{h.name}(PID {h.pid})" for h in holders)

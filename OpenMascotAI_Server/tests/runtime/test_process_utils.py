@@ -342,3 +342,22 @@ def test_port_conflicts_copy_survives_concurrent_updates(monkeypatch):
         stop.set()
         worker.join()
         sys.setswitchinterval(old_interval)
+
+
+# ── 잠금 파일 pid 재사용 판정(적용기 잠금 — 업데이트 서비스·진입점 공용 헬퍼) ─────────────────────────────
+
+def test_pid_started_after_compares_process_start_with_a_timestamp():
+    """재부팅 뒤 잠금 파일의 pid를 다른 프로세스가 받았는지 — 그 프로세스가 잠금보다 늦게 시작했으면 True."""
+    import psutil
+    started = psutil.Process().create_time()
+    assert process_utils.pid_started_after(os.getpid(), started - 3600) is True
+    assert process_utils.pid_started_after(os.getpid(), started + 3600) is False
+    # 파일 시각 해상도·쓰기 지연 여유 — 시작 직후(여유 안)에 쓴 잠금은 주인의 것으로 본다
+    assert process_utils.pid_started_after(os.getpid(), started - process_utils.PID_REUSE_SLACK_S / 2) is False
+
+
+def test_pid_started_after_is_false_when_unknown(monkeypatch):
+    """확인할 수 없으면(사라짐·권한 거부·psutil 없음) False — 기존 판정(살아 있음)을 그대로 둔다."""
+    assert process_utils.pid_started_after(2 ** 30, 0) is False
+    monkeypatch.setattr(process_utils, "psutil", None)
+    assert process_utils.pid_started_after(os.getpid(), 0) is False

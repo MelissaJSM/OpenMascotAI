@@ -464,6 +464,70 @@ def test_guard_runs_before_every_llm_call_and_drops_history(env, monkeypatch):
     assert env.measured == [1000, 1000]
 
 
+def test_first_guard_call_reflects_into_view_pin_and_view_key_follows_tools(env, monkeypatch):
+    """보고서 P1: 턴의 첫 LLM 호출 가드만 fetch_chat_context가 채운 view_info를 받는다(떨군 몫을 뷰 시작점에 반영).
+    도구 결과가 붙은 뒤의 호출은 반영하지 않는다. view_key는 도구 구성 서명 — 같은 설정이면 같고 카테고리가 바뀌면 다르다."""
+    fetched, guarded = [], []
+
+    def fake_fetch(db, tok, ctx, **kw):
+        fetched.append(kw)
+        kw["view_info"].update(key="k", ids=[1], sizes=[5])
+        return [], ""
+
+    def spy_fit(messages, history, **kw):
+        guarded.append(kw.get("view_info"))
+        return list(messages), history, None
+
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", fake_fetch)
+    monkeypatch.setattr(chat.jarvis_turn.context_guard, "fit_messages_to_context", spy_fit)
+    env.turns.append([("message", _msg("", [("launch_app", {"name_or_path": "메모장"})]))])
+    env.turns.append([("content", "열었어요!"), ("message", _msg("열었어요!"))])
+    ws = FakeWebSocket()
+
+    async def resolve_tool():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "메모장 열어줘", "jarvis": _jarvis()}, during=resolve_tool)
+    first = guarded[0]
+    assert {k: first[k] for k in ("key", "ids", "sizes")} == {"key": "k", "ids": [1], "sizes": [5]}
+    assert callable(first["rebuild_system"]) and guarded[1:] == [None]
+
+    env.turns.append([("content", "네."), ("message", _msg("네."))])
+    _run(FakeWebSocket(), {"text": "안녕", "jarvis": _jarvis()})
+    env.turns.append([("content", "네."), ("message", _msg("네."))])
+    _run(FakeWebSocket(), {"text": "안녕", "jarvis": _jarvis(allow_media=False)})
+    keys = [kw["view_key"] for kw in fetched]
+    assert keys[0] and keys[0] == keys[1] != keys[2]
+
+
+def test_view_info_can_rebuild_the_system_with_the_same_builder(env, monkeypatch):
+    """가드가 시작점을 옮겨 기억 블록이 바뀌면 같은 턴 system을 다시 만들 수 있게, view_info에 같은 빌더로 system만 다시
+    만드는 함수(rebuild_system)를 싣는다 — 다음 턴 프롬프트의 system과 바이트 단위로 같아야 한다."""
+    seen = {}
+
+    def fake_fetch(db, tok, ctx, **kw):
+        kw["view_info"].update(key="k", ids=[1], sizes=[5], memory_block="OLD")
+        return [], "OLD"
+
+    def spy_fit(messages, history, **kw):
+        info = kw.get("view_info")
+        if info is not None:
+            seen["now"] = messages[0]["content"]
+            seen["rebuilt"] = info["rebuild_system"]("NEW")
+        return list(messages), history, None
+
+    def builder(text, logs, emotion, has_image=False, memory_block="", activity_block=""):
+        return [{"role": "system", "content": "sys|" + memory_block}, *logs, {"role": "user", "content": text}]
+
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", fake_fetch)
+    monkeypatch.setattr(chat.jarvis_turn.context_guard, "fit_messages_to_context", spy_fit)
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_jarvis_chat_messages", builder)
+    env.turns.append([("content", "네."), ("message", _msg("네."))])
+    _run(FakeWebSocket(), {"text": "안녕", "jarvis": _jarvis()})
+    assert seen == {"now": "sys|OLD", "rebuilt": "sys|NEW"}
+
+
 def test_guard_passes_view_reserve_to_fetch_chat_context(env, monkeypatch):
     """_prepare_tool_context는 CONTEXT 원값 + view_reserve_tokens(tools 추정)를 넘긴다(스펙 §3-3)."""
     seen = {}

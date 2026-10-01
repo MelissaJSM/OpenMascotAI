@@ -563,6 +563,24 @@ def test_recover_leaves_files_alone_while_the_applier_runs(tmp_path):
     assert (tmp_path / "Core" / "x.py").read_text(encoding="utf-8") == "NEW"
 
 
+def test_recover_ignores_a_lock_whose_pid_was_reused(tmp_path):
+    """재부팅 뒤 같은 pid를 다른 프로그램이 쓰면 '적용 중'으로 오판해 복원을 영영 못 했다 — 그 프로세스가 잠금 파일보다
+    늦게 시작했으면 적용기가 아니다(시작 시각 vs 잠금 파일 수정 시각, 업데이트 서비스와 같은 헬퍼)."""
+    import psutil
+    update = _interrupted_update(tmp_path)
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        lock = update / "apply.lock"
+        lock.write_text(str(other.pid), encoding="utf-8")
+        started = psutil.Process(other.pid).create_time()
+        os.utime(lock, (started - 3600, started - 3600))       # 잠금은 재부팅 전에 쓰였다
+        status, _ = openmascotai.recover_interrupted_update(str(tmp_path))
+    finally:
+        other.kill()
+        other.wait(timeout=10)
+    assert status == "restored"
+
+
 def test_recover_ignores_a_stale_lock_of_a_dead_applier(tmp_path):
     update = _interrupted_update(tmp_path)
     gone = subprocess.Popen([sys.executable, "-c", "pass"])

@@ -195,10 +195,15 @@ def cleanup_old_builds(base_dir: str, keep_build: str, backend: Backend) -> None
     keep보다 낮은 소수 버전 cudart만 지운다(_older_companion).
     삭제 실패(구버전 llama-server가 아직 떠 있는 등)는 항목 단위로 건너뛰고
     경고만 남긴다 — 다음 resolve_server_binary()가 재시도한다.
+    단, 다음 다운로드가 이어받을 받다 만 .part는 남긴다 — 남길 빌드보다 새 빌드(정확한 CUDA 백엔드면 목표와 같거나 높은
+    소수 버전), 또는 같은 빌드의 더 높은 소수 버전. 기동 때마다 이 정리가 도는데, 받는 도중 끊긴 새 빌드 조각을 지우면 다음
+    다운로드가 처음부터 받는다(보고서 D17, S5 후속). 목표보다 낮은 소수 버전 조각은 다운로더가 받지 않으므로(줄의 최고 소수
+    버전만 받는다) 새 빌드라도 지운다.
     keep_build가 빌드 태그 형식이 아니면(빈 문자열 등) 전체 삭제 사고를 막기 위해
     아무것도 지우지 않고 반환한다.
     """
-    if releases.build_number(keep_build) is None:
+    keep_number = releases.build_number(keep_build)
+    if keep_number is None:
         logger.warning(f"[llama.cpp] 구버전 정리 생략 — 빌드 태그 형식이 아님: {keep_build!r}")
         return
 
@@ -207,10 +212,25 @@ def cleanup_old_builds(base_dir: str, keep_build: str, backend: Backend) -> None
         build, version = variant
         return build != keep_build or bool(backend.cuda_version and version != backend.cuda_version)
 
+    def _newer_partial(name: str, variant: Tuple[str, str]) -> bool:
+        """name이 다음 다운로드가 이어받을 받다 만 .part인가 — 남길 빌드보다 새 빌드(정확한 CUDA 백엔드면 목표와 같거나
+        높은 소수 버전), 또는 같은 빌드의 더 높은 소수 버전. Vulkan·줄 대표(소수 버전 미정)는 빌드만 본다."""
+        if not name.endswith(".part"):
+            return False
+        number = releases.build_number(variant[0])
+        if number is None or number < keep_number:
+            return False
+        version, target = variant[1], backend.cuda_version
+        if not (version and target):
+            return number > keep_number
+        key, target_key = backends.cuda_version_key(version), backends.cuda_version_key(target)
+        return key > target_key or (number > keep_number and key == target_key)
+
     if os.path.isdir(base_dir):
         for name in os.listdir(base_dir):
             variant = backends.match_variant(backend.any_archive_re, name)
-            if (variant is not None and _stale(variant)) or _older_companion(name, backend):
+            stale = variant is not None and _stale(variant) and not _newer_partial(name, variant)
+            if stale or _older_companion(name, backend):
                 _remove_quietly(os.path.join(base_dir, name))
     bin_root = os.path.join(base_dir, "bin")
     if os.path.isdir(bin_root):

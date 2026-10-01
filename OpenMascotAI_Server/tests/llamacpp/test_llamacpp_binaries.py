@@ -1020,6 +1020,55 @@ def test_cleanup_line_keeps_other_line_and_newer_cudart(tmp_path):
     assert os.path.isfile(keep_rt) and os.path.isfile(newer_rt)
 
 
+def _touch(path, text="partial"):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    return path
+
+
+def test_cleanup_keeps_partial_download_of_a_newer_build(tmp_path):
+    """기동 때 정리가 남길 빌드 외의 .part를 모두 지우면 받다 만 새 빌드를 이어받지 못한다(S4 D17 무력화) — 남길 빌드보다
+    새 빌드의 조각은 남기고, 옛 빌드 조각과 새 빌드의 완성 아카이브가 아닌 잔재만 지운다."""
+    base = str(tmp_path)
+    keep = _make_win_zip_for(base, "b10245")
+    newer_part = _touch(os.path.join(base, "llama-b10300-bin-win-vulkan-x64.zip.part"))
+    older_part = _touch(os.path.join(base, "llama-b10100-bin-win-vulkan-x64.zip.part"))
+    binaries.cleanup_old_builds(base, "b10245", VULKAN)
+    assert os.path.exists(keep) and os.path.exists(newer_part)
+    assert not os.path.exists(older_part)
+
+
+def test_cleanup_cuda_keeps_partial_of_a_newer_build_or_higher_minor(tmp_path):
+    """S5에서 정리 범위가 같은 줄의 다른 소수 버전까지 넓어졌다 — 받는 중인 더 높은 소수 버전(같은 빌드)·새 빌드 조각은 남긴다."""
+    base = str(tmp_path)
+    _make_complete_cuda_install(base, "b10903", version="13.3")
+    higher_minor = _touch(os.path.join(base, "llama-b10903-bin-win-cuda-13.4-x64.zip.part"))
+    newer_build = _touch(os.path.join(base, "llama-b10950-bin-win-cuda-13.4-x64.zip.part"))
+    lower_minor = _touch(os.path.join(base, "llama-b10903-bin-win-cuda-13.2-x64.zip.part"))
+    older_build = _touch(os.path.join(base, "llama-b10800-bin-win-cuda-13.3-x64.zip.part"))
+    binaries.cleanup_old_builds(base, "b10903", cuda("13.3"))
+    assert os.path.exists(higher_minor) and os.path.exists(newer_build)
+    assert not os.path.exists(lower_minor) and not os.path.exists(older_build)
+
+
+def test_cleanup_cuda_drops_newer_build_partial_of_a_lower_minor(tmp_path):
+    """다운로더는 줄 안에서 가장 높은 소수 버전만 받는다 — 목표(13.4)보다 낮은 소수 버전의 조각은 새 빌드라도 이어받을 일이
+    없으니 지운다. 새 빌드의 같은·높은 소수 버전, 같은 빌드의 높은 소수 버전 조각만 남긴다."""
+    base = str(tmp_path)
+    _make_complete_cuda_install(base, "b10903", version="13.4")
+    keep = [_touch(os.path.join(base, n)) for n in (
+        "llama-b10950-bin-win-cuda-13.4-x64.zip.part",      # 새 빌드·같은 소수 버전
+        "llama-b10950-bin-win-cuda-13.5-x64.zip.part",      # 새 빌드·높은 소수 버전
+        "llama-b10903-bin-win-cuda-13.5-x64.zip.part")]     # 같은 빌드·높은 소수 버전
+    drop = [_touch(os.path.join(base, n)) for n in (
+        "llama-b10950-bin-win-cuda-13.3-x64.zip.part",      # 새 빌드지만 낮은 소수 버전
+        "llama-b10903-bin-win-cuda-13.3-x64.zip.part",      # 같은 빌드·낮은 소수 버전
+        "llama-b10800-bin-win-cuda-13.4-x64.zip.part")]     # 옛 빌드
+    binaries.cleanup_old_builds(base, "b10903", cuda("13.4"))
+    assert all(os.path.exists(p) for p in keep)
+    assert not any(os.path.exists(p) for p in drop)
+
+
 def test_install_rejects_archive_of_other_line(tmp_path):
     base = str(tmp_path)
     body = _make_cuda_zip_for(base, "b11312", "12.4")

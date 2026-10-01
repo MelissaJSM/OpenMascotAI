@@ -45,7 +45,7 @@ from Core.observe import handler as observe_handler
 from Core.speech.tts_client import text_to_speech
 from Core.runtime import origin_guard
 from Core.runtime.runtime_control import restart_auto
-from Core.server import turn_activity
+from Core.server import prefix_warmup, turn_activity
 from Core.server.gpu_report import gpu_report
 from Core.runtime.process_utils import probe_host
 
@@ -75,6 +75,7 @@ logger = logging.getLogger("server.app")
 # 준비 게이트 — run_startup_warmup이 코어 워밍업을 마치면 True. /health·/hb/state가 503↔200을 가른다.
 SERVER_IS_READY = False
 TTS_WARMUP_THREAD: Optional[threading.Thread] = None  # 백그라운드 TTS 워밍업(진단·테스트용 핸들)
+PREFIX_WARMUP_THREAD: Optional[threading.Thread] = None  # 백그라운드 프리픽스 워밍업(보고서 P2, 진단·테스트용 핸들)
 
 # 화자 등록에 요구하는 낭독 샘플 수 — 클라 등록 카드의 문장 수와 같아야 한다(다르면 code=count로 거부).
 # 업로드 본문 상한(등록은 이 수만큼의 음성 몫)에도 쓰여 여기 둔다.
@@ -234,10 +235,26 @@ def _start_tts_warmup_thread() -> Optional[threading.Thread]:
     return t
 
 
+def _warmup_prefix() -> None:
+    """프리픽스 워밍업 스레드 본체 — 어떤 예외도 스레드 밖으로 내보내지 않는다(경고만)."""
+    try:
+        prefix_warmup.run()
+    except Exception as e:      # noqa: BLE001 — 워밍업 실패가 서버를 흔들면 안 된다
+        logger.warning(f"⚠️ 프리픽스 워밍업 실패: {e}")
+
+
+def _start_prefix_warmup_thread() -> threading.Thread:
+    """실제 첫 턴의 프롬프트 앞부분(system·도구 정의·히스토리)을 슬롯 0에 데우는 스레드를 띄운다(보고서 P2).
+    로컬 모드가 아니면 prefix_warmup.run이 바로 돌아온다. 사용자 chat이 오면 스스로 그만둔다(turn_activity)."""
+    t = threading.Thread(target=_warmup_prefix, name="prefix-warmup", daemon=True)
+    t.start()
+    return t
+
+
 async def run_startup_warmup() -> None:
     """기동 워밍업. 코어(토크나이저·감정·LLM)가 끝나면 즉시 준비 완료로 올리고,
-    TTS 워밍업은 백그라운드로 넘긴다. 코어가 실패하면 TTS 워밍업은 시도하지 않는다."""
-    global SERVER_IS_READY, TTS_WARMUP_THREAD
+    TTS 워밍업과 프리픽스 워밍업(보고서 P2)은 백그라운드로 넘긴다. 코어가 실패하면 둘 다 시도하지 않는다."""
+    global SERVER_IS_READY, TTS_WARMUP_THREAD, PREFIX_WARMUP_THREAD
     is_ready = await wait_for_services(timeout=120)
     core_ok = False
     if is_ready:
@@ -250,6 +267,7 @@ async def run_startup_warmup() -> None:
     SERVER_IS_READY = True
     if core_ok:
         TTS_WARMUP_THREAD = _start_tts_warmup_thread()
+        PREFIX_WARMUP_THREAD = _start_prefix_warmup_thread()
 
 
 @asynccontextmanager
@@ -320,7 +338,7 @@ async def hb_state(gpu: int = 0):
 @app.post("/restart")
 async def restart(request: Request, bg: BackgroundTasks):
     """응답을 먼저 돌려준 뒤 백그라운드에서 restart_auto를 실행한다 — 관리 패널 감독자 아래면 RESTART_EXIT_CODE로
-    끝나 감독자가 전체를 다시 띄우고, 단독 실행이면 자기 프로세스를 execv로 교체한다(runtime_control)."""
+    끝나 감독자가 전체를 다시 띄우고, 단독 실행이면 같은 명령줄로 자신을 다시 띄운다(runtime_control)."""
     bg.add_task(restart_auto)
     return JSONResponse({"ok": True})
 
