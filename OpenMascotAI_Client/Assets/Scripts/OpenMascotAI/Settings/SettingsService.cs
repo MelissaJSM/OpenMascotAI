@@ -280,6 +280,12 @@ namespace OpenMascotAI.Settings
             draft.misc.firstRunHintShown = cur.misc.firstRunHintShown;   // 첫 실행 안내를 띄운 기록 — 안내 말풍선 러너 (UiRuntimeBootstrap.Core, C14)
             draft.misc.quietMode = cur.misc.quietMode;                   // 조용한 모드 — 트레이·캐릭터 메뉴 토글 (UiRuntimeBootstrap.Tray, F10)
             draft.misc.lastGreetingDate = cur.misc.lastGreetingDate;     // 하루 첫 인사를 마친 날짜 — greeting_result (ServerClient, F22)
+            // 트레이 "30분·1시간 조용히"(일시 방해 금지, F13) — 트레이·캐릭터 메뉴 토글이 Current에 직접 기록한다. 시간대·프로그램 목록은 Draft 편집.
+            if (cur.doNotDisturb != null && draft.doNotDisturb != null)
+            {
+                draft.doNotDisturb.snoozeUntilUtcTicks = cur.doNotDisturb.snoozeUntilUtcTicks;
+                draft.doNotDisturb.snoozeMinutes = cur.doNotDisturb.snoozeMinutes;
+            }
             draft.voice.callName = cur.voice.callName;             // 서버 health의 캐릭터명 (ServerClient)
             draft.locking = cur.locking;   // 잠금 탭은 Current에 직접 기록 — 섹션째 (Draft는 잠금을 편집하지 않음)
             draft.windows = cur.windows;   // 창 위치·크기 (DraggableWindow) — 참조 이월로 충분

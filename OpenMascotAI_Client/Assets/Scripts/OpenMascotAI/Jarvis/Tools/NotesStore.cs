@@ -3,6 +3,7 @@
 // 메모·할 일 영속 저장소(notes.json·todos.json·notes_trash.json, JarvisJson 직렬화). JarvisHost가 데이터 폴더로 하나 만들어
 // NotesTools에 게터로 넘긴다. 도구가 스레드풀에서 부르므로 목록 접근은 전부 _gate 락 안. 삭제는 휴지통 파일로 옮긴다.
 // 파일 읽기·쓰기는 JarvisStoreFile(원자적 쓰기·깨진 파일 .corrupt 사본 격리·못 읽은 원본 보존, D25).
+// 저장할 때마다 Changed를 알리고(설정창 자비스 탭 목록, F15), 그 목록의 삭제 버튼은 번호가 정확히 같은 것만 지운다(DeleteNoteById·DeleteTodoById).
 // EN: Persistent note/todo store used by NotesTools. All list access is lock-protected (tools run on worker
 //     threads); deletes append to a trash file instead of discarding. Files go through JarvisStoreFile (atomic
 //     writes, corrupt-file quarantine); disk failures keep the in-memory state.
@@ -60,6 +61,55 @@ namespace OpenMascotAI.Jarvis.Tools
         public IReadOnlyList<Note> Notes { get { lock (_gate) return new List<Note>(_notes); } }
         /// <summary>할 일 목록 복사본(최근 것이 앞). Notes와 같은 규칙.</summary>
         public IReadOnlyList<Todo> Todos { get { lock (_gate) return new List<Todo>(_todos); } }
+
+        /// <summary>
+        /// 메모나 할 일을 바꿔 저장했다(자비스 도구든 설정창 삭제 버튼이든) — 설정창 자비스 탭 목록이 다시 그릴 표식을 남긴다(보고서 F15).
+        /// 락을 잡은 채(도구 스레드일 수 있다) 부르므로 구독자는 표식만 남기고 곧바로 돌아와야 한다.
+        /// </summary>
+        public event Action Changed;
+
+        /// <summary>
+        /// 번호(id)가 정확히 같은 메모 하나를 휴지통 파일로 옮긴다(설정창 자비스 탭의 삭제 버튼, F15) — DeleteNote와 달리 제목으로는 찾지 않는다
+        /// (그사이 자비스가 지운 번호와 제목이 같은 다른 메모를 지우지 않게). 지웠으면 true.
+        /// </summary>
+        public bool DeleteNoteById(string id)
+        {
+            var key = (id ?? "").Trim();
+            if (key.Length == 0) return false;
+            lock (_gate)
+            {
+                RetryNotesLoadBeforeFirstWrite();
+                int idx = _notes.FindIndex(n => string.Equals(n.Id, key, StringComparison.Ordinal));
+                if (idx < 0) return false;
+                var gone = _notes[idx];
+                _notes.RemoveAt(idx);
+                AppendTrash(gone);
+                SaveNotes();
+                return true;
+            }
+        }
+
+        /// <summary>번호(id)가 정확히 같은 할 일 하나를 지운다(설정창 자비스 탭의 삭제 버튼, F15). 같은 저장 경로(todos.json)에 쓴다. 지웠으면 true.</summary>
+        public bool DeleteTodoById(string id)
+        {
+            var key = (id ?? "").Trim();
+            if (key.Length == 0) return false;
+            lock (_gate)
+            {
+                RetryTodosLoadBeforeFirstWrite();
+                int idx = _todos.FindIndex(t => string.Equals(t.Id, key, StringComparison.Ordinal));
+                if (idx < 0) return false;
+                _todos.RemoveAt(idx);
+                SaveTodos();
+                return true;
+            }
+        }
+
+        /// <summary>저장 뒤 변경 알림 — 구독자가 던져도 저장·도구 결과는 그대로 간다. _gate 안에서 부른다.</summary>
+        void NotifyChanged()
+        {
+            try { Changed?.Invoke(); } catch (Exception) { }
+        }
 
         /// <summary>메모 파일 경로.</summary>
         string NotesFile => Path.Combine(_dir ?? "", "notes.json");
@@ -322,6 +372,7 @@ namespace OpenMascotAI.Jarvis.Tools
             var list = new List<object>();
             foreach (var n in _notes) list.Add(NoteToMap(n));
             _notesFile.WriteList(list);
+            NotifyChanged();   // 자비스 탭 목록 갱신 표식(F15)
         }
 
         /// <summary>할 일 전체를 todos.json에 원자적으로 쓴다. _gate 안에서 부른다.</summary>
@@ -335,6 +386,7 @@ namespace OpenMascotAI.Jarvis.Tools
                     ["created"] = t.Created.ToString("o", CultureInfo.InvariantCulture),
                 });
             _todosFile.WriteList(list);
+            NotifyChanged();   // 자비스 탭 목록 갱신 표식(F15)
         }
     }
 }

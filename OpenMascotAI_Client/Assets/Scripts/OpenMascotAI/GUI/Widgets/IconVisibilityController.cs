@@ -3,6 +3,7 @@
 // 입력창(TextInput) 근접 표시 컨트롤러. 매 프레임 마우스가 캐릭터 바운드+마진이나 입력창 위에 있는지 보고
 // (판정은 Layout/IconVisibilityJudge, 순수) FadeControllerUser로 페이드 인/아웃한다.
 // 설정 "키보드 입력"(chat.keyboardInput)이 꺼져 있으면 입력창을 통째로 끈다(C4) — 부팅·설정 확인 직후 다음 프레임에 반영, 켜면 되살린다.
+// 입력창 열기 핫키(F8/C9)는 ShowForInput으로 근접과 무관하게 잠깐 띄운다(포커스가 들어가면 입력 중 판정이 이어 받는다).
 // UiRuntimeBootstrap.Tray(13)가 Host에 붙이고 BoundsProvider·Fade·InputGroup을 배선한다.
 // EN: Proximity-based show/hide for the chat input field. Reads mouse vs. character bounds each frame,
 //     delegates the hysteresis decision to IconVisibilityJudge and fades via FadeControllerUser. Turns the input off
@@ -46,6 +47,20 @@ namespace OpenMascotAI.GUI.Widgets
         bool _lastInputTarget;        // 직전 프레임에 적용한 표시 목표 — 바뀐 프레임에만 페이드를 건다
         int _lastMode;
         bool _initialized;
+        float _holdUntil = float.NegativeInfinity;   // 이 시각까지는 근접과 무관하게 띄운다(입력창 열기 핫키, F8/C9)
+
+        /// <summary>
+        /// 입력창 열기 핫키(보고서 F8/C9) — 마우스가 멀어 숨어 있던 입력창을 지금 띄우고 holdSec 동안 근접 판정과 무관하게 유지한다.
+        /// 그사이 입력창에 포커스가 들어가면 그다음은 입력 중 판정(HoldInput)이 이어 받는다. 키보드 입력을 껐으면(입력창 꺼짐) 아무것도 하지 않는다.
+        /// </summary>
+        public void ShowForInput(float holdSec)
+        {
+            if (InputGroup == null || !InputGroup.gameObject.activeSelf) return;
+            _holdUntil = Time.unscaledTime + Mathf.Max(0f, holdSec);
+            if (_lastInputTarget) return;   // 이미 보이는 중 — 유지 시각만 늘린다
+            SetVisible(InputGroup, true);
+            _lastInputTarget = true;
+        }
 
         /// <summary>매 프레임 근접 판정 → 표시 목표 계산 → 목표가 바뀐 프레임(또는 모드 변경·첫 프레임)에만 페이드를 건다.
         /// 그 전에 "키보드 입력" 설정을 본다 — 꺼져 있으면 입력창을 끄고 근접 판정을 하지 않는다.</summary>
@@ -63,7 +78,7 @@ namespace OpenMascotAI.GUI.Widgets
             bool near = prox.Contains(mouse) || RectContains(InputGroup, mouse);
             bool visible = _judge.Update(near, Time.unscaledTime);
 
-            bool inputTarget = mode == 0 || visible || HoldInput();
+            bool inputTarget = mode == 0 || visible || HoldInput() || Time.unscaledTime < _holdUntil;
 
             // 상태 변화 시에만 페이드 트리거. 모드가 바뀐 프레임엔 강제 재적용.
             bool force = !_initialized || mode != _lastMode;

@@ -3,6 +3,7 @@
 // 타이머·알람·리마인더·포모도로의 모델(TimerEntry)과 JSON 영속 저장소(timers.json). TimerTools.Service가 하나 만들어 들고,
 // 추가·취소·조회는 타이머 도구(스레드풀)가, 만료 검사(PopDue)는 JarvisHost의 메인스레드 Tick이 부른다 — 공개 멤버 전부 락.
 // 시각 파싱·반복 재예약·포모도로 단계 전환·통보 문구(DueAnnouncement)까지 순수 로직으로 여기 있어 EditMode 테스트 대상.
+// 저장할 때마다 Changed를 알리고(설정창 자비스 탭 목록, F15), 그 목록의 삭제 버튼은 번호가 정확히 같은 것만 지운다(RemoveById).
 // EN: Model + JSON store for timers, alarms, reminders and the pomodoro session. Tools add/cancel/list from the thread
 //     pool while the host's main-thread Tick pops due entries, so every public member takes one lock. Also holds the
 //     time parsing, repeat rescheduling and the Korean announcement strings sent to the LLM.
@@ -71,6 +72,31 @@ namespace OpenMascotAI.Jarvis.Tools
 
         /// <summary>만료 시각 오름차순 스냅샷 — 훑는 동안 다른 스레드가 목록을 바꿔도 안전하다.</summary>
         public IReadOnlyList<TimerEntry> Entries { get { lock (_gate) return _entries.ToArray(); } }
+
+        /// <summary>
+        /// 목록이 바뀌어 저장했다(추가·취소·만료·삭제 — 자비스 도구든 설정창 삭제 버튼이든) — 설정창 자비스 탭 목록이 다시 그릴 표식을 남긴다(보고서 F15).
+        /// 도구 스레드에서 락을 잡은 채 부르므로 구독자는 표식만 남기고 곧바로 돌아와야 한다(저장소를 다시 읽는 일은 메인 스레드에서).
+        /// </summary>
+        public event Action Changed;
+
+        /// <summary>
+        /// 번호(id)가 정확히 같은 예약 하나를 지운다(설정창 자비스 탭의 삭제 버튼, F15) — Cancel과 달리 라벨로는 찾지 않는다: 그사이 자비스가 지워
+        /// 번호가 없어졌을 때 라벨이 그 번호와 같은 다른 예약을 지우면 안 된다. 같은 저장 경로(timers.json)에 쓴다. 지웠으면 true.
+        /// </summary>
+        public bool RemoveById(string id)
+        {
+            var key = (id ?? "").Trim();
+            if (key.Length == 0) return false;
+            lock (_gate)
+            {
+                RetryLoadBeforeFirstWrite();
+                int idx = _entries.FindIndex(e => string.Equals(e.Id, key, StringComparison.Ordinal));
+                if (idx < 0) return false;
+                _entries.RemoveAt(idx);
+                Save();
+                return true;
+            }
+        }
 
         // ── 추가 ────────────────────────────────────────────────────────────
         /// <summary>지금부터 <paramref name="seconds"/>초 뒤.</summary>
@@ -499,6 +525,8 @@ namespace OpenMascotAI.Jarvis.Tools
                     ["in_break"] = e.InBreak,
                 });
             _store.WriteList(list);
+            // 자비스 탭 목록 갱신 표식(F15) — 락 안이라 구독자는 표식만 남긴다. 구독자가 던져도 저장·도구 결과는 그대로 간다.
+            try { Changed?.Invoke(); } catch (Exception) { }
         }
     }
 }

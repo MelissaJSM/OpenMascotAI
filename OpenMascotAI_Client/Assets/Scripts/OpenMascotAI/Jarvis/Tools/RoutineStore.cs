@@ -2,7 +2,8 @@
 // Jarvis/Tools/RoutineStore.cs
 // 사용자 정의 루틴(도구 호출 묶음)의 모델(RoutineStep·Routine)과 JSON 영속 저장소. JarvisHost.Bind가 routines.json으로 하나 만들고
 // RoutineTools(routine 도구)가 save/find/delete를 부른다. 도구가 아니라 저장소 — 확인창·금지 도구 검사는 RoutineTools 쪽.
-// 스레드: 공개 멤버 전부 락(_gate) — 도구는 스레드풀에서 부른다.
+// 스레드: 공개 멤버 전부 락(_gate) — 도구는 스레드풀에서 부른다. 저장할 때마다 Changed를 알리고(설정창 자비스 탭 목록, F15),
+// 그 목록의 삭제 버튼은 이름이 통째로 같은 것만 지운다(RemoveByName).
 // EN: Model + JSON store for user-defined routines (named lists of tool calls). Created by JarvisHost, driven by
 //     RoutineTools; every public member is lock-protected because tools run on the thread pool. Persists on each change.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -58,6 +59,29 @@ namespace OpenMascotAI.Jarvis.Tools
         public IReadOnlyList<Routine> All { get { lock (_gate) return _routines.ToArray(); } }
         /// <summary>저장된 루틴 수.</summary>
         public int Count { get { lock (_gate) return _routines.Count; } }
+
+        /// <summary>
+        /// 루틴을 바꿔 저장했다(자비스 도구든 설정창 삭제 버튼이든) — 설정창 자비스 탭 목록이 다시 그릴 표식을 남긴다(보고서 F15).
+        /// 락을 잡은 채(도구 스레드일 수 있다) 부르므로 구독자는 표식만 남기고 곧바로 돌아와야 한다.
+        /// </summary>
+        public event Action Changed;
+
+        /// <summary>
+        /// 이름이 통째로 같은(대소문자 무시) 루틴 하나를 지운다(설정창 자비스 탭의 삭제 버튼, F15) — Delete와 달리 부분 일치로는 찾지 않는다
+        /// ("출근"을 지우려다 "출근 모드"를 지우지 않게). 같은 저장 경로(routines.json)에 쓴다. 지웠으면 true.
+        /// </summary>
+        public bool RemoveByName(string name)
+        {
+            var key = (name ?? "").Trim();
+            if (key.Length == 0) return false;
+            lock (_gate)
+            {
+                RetryLoadBeforeFirstWrite();
+                int n = _routines.RemoveAll(x => string.Equals(x.Name, key, StringComparison.OrdinalIgnoreCase));
+                if (n > 0) Save();
+                return n > 0;
+            }
+        }
 
         /// <summary>저장(같은 이름은 교체). 이름·단계 수·개수 상한 위반은 ArgumentException(도구가 bad_arg로 돌려준다).</summary>
         public Routine Save(string name, IList<RoutineStep> steps, DateTime now)
@@ -187,6 +211,8 @@ namespace OpenMascotAI.Jarvis.Tools
                 });
             }
             _store.WriteList(list);
+            // 자비스 탭 목록 갱신 표식(F15) — 락 안이라 구독자는 표식만 남긴다. 구독자가 던져도 저장·도구 결과는 그대로 간다.
+            try { Changed?.Invoke(); } catch (Exception) { }
         }
     }
 }

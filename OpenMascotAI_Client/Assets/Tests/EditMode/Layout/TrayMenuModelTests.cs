@@ -15,6 +15,8 @@ namespace OpenMascotAI.Layout.Tests
                 ResetPlacement = () => { },
                 StartNewConversation = () => { },
                 ToggleQuiet = () => { }, QuietOn = () => false,
+                CaptureScreen = () => { },
+                ToggleSnooze = _ => { }, SnoozeRemaining = _ => 0,
                 ToggleMic = () => { }, ToggleRealTalk = () => { }, ToggleThink = () => { },
                 ToggleJarvis = () => { },
                 ToggleDockLeft = () => { },
@@ -36,8 +38,8 @@ namespace OpenMascotAI.Layout.Tests
             var labels = items.Select(i => i.Kind == TrayItemKind.Separator ? "---" : i.Label).ToArray();
             Assert.That(labels, Is.EqualTo(new[]
             {
-                "설정", "로그", "새 대화 시작", "마스코트 표시", "가운데로 불러오기", "위치·크기 초기화", "---",
-                "마이크", "조용한 모드", "리얼톡", "생각 모드", "자비스 모드", "상태등 왼쪽에 표시", "---",
+                "설정", "로그", "새 대화 시작", "화면 캡처", "마스코트 표시", "가운데로 불러오기", "위치·크기 초기화", "---",
+                "마이크", "조용한 모드", "리얼톡", "30분 조용히", "1시간 조용히", "생각 모드", "자비스 모드", "상태등 왼쪽에 표시", "---",
                 "잠금", "가이드", "About me", "비밀번호 관리", "설정 초기화", "업데이트", "---",
                 "재시작", "종료",
             }));
@@ -281,6 +283,118 @@ namespace OpenMascotAI.Layout.Tests
             a.QuietOn = null;
             var ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(a));
             Assert.That(ex.Message, Does.Contain("조용한 모드"));
+        }
+
+        // ── 화면 캡처(F8/C9) ─────────────────────────────────────────────────────
+        // Pause 키가 없는 키보드의 진입점 — 전역 핫키 '화면 캡처'와 같은 경로. 잠긴 채 찍는 우회 통로가 되면 안 된다.
+
+        [Test]
+        public void CaptureScreen_IsLockGatedActionAfterNewConversation()
+        {
+            bool called = false;
+            var a = DummyActions();
+            a.CaptureScreen = () => called = true;
+            a.Locked = () => true;
+            var items = TrayMenuModel.Build(a);
+            int newConv = items.FindIndex(i => i.Label == "새 대화 시작");
+            var item = items[newConv + 1];
+            Assert.That(item.Label, Is.EqualTo("화면 캡처"));
+            Assert.That(item.Kind, Is.EqualTo(TrayItemKind.Action));
+            Assert.That(item.IsEnabled(), Is.False, "잠금 중에는 막는다");
+            item.Execute();
+            Assert.That(called, Is.True);
+        }
+
+        [Test]
+        public void Build_Throws_WhenCaptureScreenMissing()
+        {
+            var a = DummyActions();
+            a.CaptureScreen = null;
+            var ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(a));
+            Assert.That(ex.Message, Does.Contain("화면 캡처"));
+        }
+
+        // ── 30분·1시간 조용히(F13) ───────────────────────────────────────────────
+
+        [Test]
+        public void Snooze_IsCheckedToggle_WithRemainingMinutesInTheLabel()
+        {
+            int remaining30 = 0, toggled = 0;
+            var a = DummyActions();
+            a.SnoozeRemaining = m => m == 30 ? remaining30 : 0;
+            a.ToggleSnooze = m => toggled = m;
+            a.Locked = () => false;
+            var items = TrayMenuModel.Build(a);
+            int realTalk = items.FindIndex(i => i.Label == "리얼톡");
+            var s30 = items[realTalk + 1];
+            var s60 = items[realTalk + 2];
+            Assert.That(s30.Label, Is.EqualTo("30분 조용히"));
+            Assert.That(s60.Label, Is.EqualTo("1시간 조용히"));
+            Assert.That(s30.Kind, Is.EqualTo(TrayItemKind.Toggle));
+            Assert.That(s30.IsChecked(), Is.False);
+            Assert.That(s30.DisplayLabel, Is.EqualTo("30분 조용히"), "꺼져 있으면 남은 시간이 없다");
+
+            remaining30 = 12;
+            Assert.That(s30.IsChecked(), Is.True, "체크는 그릴 때마다 현재 상태를 묻는다");
+            Assert.That(s30.DisplayLabel, Is.EqualTo("30분 조용히 (12분 남음)"));
+            Assert.That(s60.IsChecked(), Is.False, "다른 길이로 켠 상태는 체크하지 않는다");
+            Assert.That(s60.DisplayLabel, Is.EqualTo("1시간 조용히"));
+
+            s60.Execute();
+            Assert.That(toggled, Is.EqualTo(60));
+            s30.Execute();
+            Assert.That(toggled, Is.EqualTo(30));
+        }
+
+        [Test]
+        public void Snooze_IsLockGated()
+        {
+            var a = DummyActions();
+            a.Locked = () => true;
+            var items = TrayMenuModel.Build(a);
+            Assert.That(items.First(i => i.Label == "30분 조용히").IsEnabled(), Is.False, "설정 파일에 기록하므로 잠금 중에는 막는다");
+            Assert.That(items.First(i => i.Label == "1시간 조용히").IsEnabled(), Is.False);
+        }
+
+        [Test]
+        public void Build_Throws_WhenSnoozeWiringMissing()
+        {
+            var a = DummyActions();
+            a.ToggleSnooze = null;
+            var ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(a));
+            Assert.That(ex.Message, Does.Contain("조용히"));
+            var b = DummyActions();
+            b.SnoozeRemaining = null;
+            ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(b));
+            Assert.That(ex.Message, Does.Contain("조용히"));
+        }
+
+        [Test]
+        public void SnoozeLabel_Texts()
+        {
+            Assert.That(TrayMenuModel.SnoozeLabel(30, 0), Is.EqualTo("30분 조용히"));
+            Assert.That(TrayMenuModel.SnoozeLabel(60, 0), Is.EqualTo("1시간 조용히"));
+            Assert.That(TrayMenuModel.SnoozeLabel(60, 41), Is.EqualTo("1시간 조용히 (41분 남음)"));
+            CollectionAssert.AreEqual(new[] { 30, 60 }, TrayMenuModel.SnoozeOptions);
+            StringAssert.Contains("30분", TrayMenuModel.SnoozeNotice(30, true));
+            StringAssert.Contains("1시간", TrayMenuModel.SnoozeNotice(60, true));
+            StringAssert.Contains("리얼톡", TrayMenuModel.SnoozeNotice(30, true), "무엇을 쉬는지 — 목소리를 끄는 조용한 모드와 다르다");
+            StringAssert.Contains("다시", TrayMenuModel.SnoozeNotice(60, false));
+            foreach (var s in new[] { TrayMenuModel.SnoozeNotice(30, true), TrayMenuModel.SnoozeNotice(60, false) })
+            {
+                StringAssert.DoesNotContain("루시아", s);
+                StringAssert.DoesNotContain("멜리사", s);
+            }
+        }
+
+        [Test]
+        public void ContextMenu_UsesTheLiveLabel()
+        {
+            int remaining = 5;
+            var a = DummyActions();
+            a.SnoozeRemaining = m => m == 60 ? remaining : 0;
+            var menu = ContextMenuModel.FromTray(TrayMenuModel.Build(a));
+            Assert.That(menu.Any(i => i.Label == "1시간 조용히 (5분 남음)" && i.Checked == true), Is.True, "캐릭터 우클릭 메뉴도 남은 시간을 보인다");
         }
     }
 }

@@ -188,6 +188,16 @@ namespace OpenMascotAI.Windows.Display
             DebugLog.Verbose($"[TransparentApp] 마스코트 표시 = {visible}");
         }
 
+        /// <summary>
+        /// 창을 앞으로 가져와 키보드 입력을 받게 한다(입력창 열기 핫키, 보고서 F8/C9) — 클릭 투과 여부와 무관하게 키 입력은 포그라운드 창으로 간다.
+        /// 핫키를 받은 프로세스라 포그라운드 전환이 허용된다. 숨겨 둔 창(마스코트 표시 끔)은 드러내지 않는다. 핸들이 없으면 아무것도 하지 않는다.
+        /// </summary>
+        public void FocusForKeyboard()
+        {
+            if (_hWnd == IntPtr.Zero || !MascotVisible) return;
+            OpenMascotAI.Native.Win32.SetForegroundWindow(_hWnd);
+        }
+
         /// <summary>기동 자가 점검 결과(TransparentWindowRules.SelfCheck) — 에디터에선 null. 디버그 탭·로그용.</summary>
         public static string SelfCheckReport { get; private set; }
         public static bool SelfCheckOk { get; private set; }

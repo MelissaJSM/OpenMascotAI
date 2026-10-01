@@ -25,10 +25,10 @@ namespace OpenMascotAI.Notifications
         public const string FileExtension = ".png";
 
         /// <summary>
-        /// 캡처를 PNG로 만들어 보낼지. 서버 클라이언트가 없거나, 잠금 화면 중이거나, 서버가 바쁨·미연결이면(전송이 버려진다) false —
-        /// 호출부는 픽셀을 인코딩·저장하지 않고 버린다.
+        /// 캡처를 PNG로 만들지 — 서버 클라이언트가 있고 알림 경로(NotificationRouting.Decide)가 버림이 아닐 때만. 바로 보내거나, 바쁠 때(잠금·방해 금지 포함)
+        /// 놓친 알림으로 모을 때(마지막 한 장만 남긴다 — MissedNotificationQueue) 인코딩한다. 버려질 캡처는 인코딩·저장하지 않는다(D24: 파일만 쌓였다).
         /// </summary>
-        public static bool ShouldEncode(bool hasServer, bool locked, bool busyOrOffline) => hasServer && !locked && !busyOrOffline;
+        public static bool ShouldEncode(bool hasServer, NotificationRoute route) => hasServer && route != NotificationRoute.Drop;
 
         /// <summary>캡처 파일 이름 — "Kakao_yyyyMMdd_HHmmss_fff.png"(같은 초에 여러 장이어도 겹치지 않게 밀리초까지).</summary>
         public static string FileNameFor(DateTime now)

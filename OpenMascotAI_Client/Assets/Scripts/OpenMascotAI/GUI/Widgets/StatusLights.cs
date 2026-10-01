@@ -4,7 +4,8 @@
 // 읽어 칠하는 단일 주인. 배치는 StatusDock, 색 표는 Layout/StatusLightPalette, VAD 판정은 Layout/VadLightRule(순수).
 // 서버 등은 연결 중(주황)·연결됨·끊김(빨강)을 Layout/ServerLightRule로 가른다(C6). 마우스를 등 위에 잠깐 올리면 "서버: 연결 끊김" 같은
 // 라벨(Layout/StatusLightLabels, 지연은 Layout/HoverDelay)을 등 바로 위에 띄운다 — 커서 위치만 읽고(새 레이캐스트 대상 없음) SetActive로만 켜고 끈다.
-// 서버 등 라벨에는 조용한 모드(F10)·외부 전송(F5) 줄이 붙고, 서버가 API 모드면 등 줄 옆에 작은 "외부 전송" 표시를 같은 규칙(레이캐스트 없음)으로 띄운다.
+// 서버 등 라벨에는 조용한 모드(F10)·외부 전송(F5)·단축키 등록 실패(F8/C9) 줄이, 리얼톡 등 라벨에는 방해 금지 줄(F13)이 붙고,
+// 서버가 API 모드면 등 줄 옆에 작은 "외부 전송" 표시를 같은 규칙(레이캐스트 없음)으로 띄운다.
 // Image 참조 5개는 StatusLightsBaker가 씬에 굽는다.
 // EN: Sole writer of the five status-light colors; polls state sources in LateUpdate and repaints only lights whose color
 //     changed. The server light tells connecting/connected/disconnected apart (C6) and a hover label names each light's state.
@@ -127,10 +128,11 @@ namespace OpenMascotAI.GUI.Widgets
             UpdateTooltip();
         }
 
-        /// <summary>등 번호(배치 순서)의 호버 라벨 — 이번 프레임 상태로 만든다. 서버 등은 조용한 모드·외부 전송 줄을 덧붙인다(F10·F5).</summary>
+        /// <summary>등 번호(배치 순서)의 호버 라벨 — 이번 프레임 상태로 만든다. 리얼톡 등은 방해 금지 줄(F13), 서버 등은 조용한 모드·외부 전송·단축키 실패 줄을
+        /// 덧붙인다(F10·F5·F8/C9).</summary>
         string LabelFor(int index) => index switch
         {
-            0 => StatusLightLabels.RealTalk(_realOn),
+            0 => RealTalkLabel(),
             1 => StatusLightLabels.Vad(_vadReason),
             2 => StatusLightLabels.Think(_thinkOn),
             3 => ServerLabel(),
@@ -138,17 +140,44 @@ namespace OpenMascotAI.GUI.Widgets
             _ => _outboundLine,
         };
 
-        /// <summary>서버 등 라벨 — 연결 상태(잠시 막힘이면 남은 초) + 조용한 모드·외부 전송 줄(StatusLightLabels.ServerDetail). 입력이 같으면 지난 문자열을 그대로 쓴다.</summary>
+        // 리얼톡 등 라벨 캐시 — 커서가 머무는 동안 방해 금지 판정(1초 묶음)·남은 분이 같으면 지난 문자열을 그대로 쓴다.
+        string _realLabel;
+        bool _realLabelOn;
+        OpenMascotAI.Notifications.DndReason _realLabelDnd;
+        int _realLabelSnooze = -1;
+
+        /// <summary>리얼톡 등 라벨 — 켜짐/꺼짐 + 먼저 말 걸기를 쉬는 까닭(방해 금지, F13 — 판정은 Windows.Watchers.DoNotDisturbGate.Cached). 커서가 등 위에 있을 때만 불린다.</summary>
+        string RealTalkLabel()
+        {
+            var dnd = OpenMascotAI.Windows.Watchers.DoNotDisturbGate.Cached();
+            int snooze = dnd == OpenMascotAI.Notifications.DndReason.Snoozed ? OpenMascotAI.Windows.Watchers.DoNotDisturbGate.SnoozeRemainingMinutes() : 0;
+            if (_realLabel == null || _realLabelOn != _realOn || _realLabelDnd != dnd || _realLabelSnooze != snooze)
+            {
+                _realLabelOn = _realOn;
+                _realLabelDnd = dnd;
+                _realLabelSnooze = snooze;
+                _realLabel = StatusLightLabels.RealTalkDetail(_realOn, StatusLightLabels.DndLine(
+                    dnd == OpenMascotAI.Notifications.DndReason.Snoozed, snooze,
+                    dnd == OpenMascotAI.Notifications.DndReason.QuietHours, dnd == OpenMascotAI.Notifications.DndReason.BusyApp));
+            }
+            return _realLabel;
+        }
+
+        int _serverLabelHotkeyFails = -1;   // 서버 등 라벨을 만든 때의 단축키 등록 실패 수
+
+        /// <summary>서버 등 라벨 — 연결 상태(잠시 막힘이면 남은 초) + 조용한 모드·외부 전송·단축키 실패 줄(StatusLightLabels.ServerDetail). 입력이 같으면 지난 문자열을 그대로 쓴다.</summary>
         string ServerLabel()
         {
+            int hotkeyFails = OpenMascotAI.Capture.GlobalHotkey.FailedCount;
             if (_serverLabel == null || _serverLabelLink != _serverLink || _serverLabelQuiet != _quietOn
-                || !ReferenceEquals(_serverLabelLine, _outboundLine) || _serverLabelRetry != _retryIn)
+                || !ReferenceEquals(_serverLabelLine, _outboundLine) || _serverLabelRetry != _retryIn || _serverLabelHotkeyFails != hotkeyFails)
             {
                 _serverLabelLink = _serverLink;
                 _serverLabelQuiet = _quietOn;
                 _serverLabelLine = _outboundLine;
                 _serverLabelRetry = _retryIn;
-                _serverLabel = StatusLightLabels.ServerDetail(_serverLink, _quietOn, _outboundLine, _retryIn);
+                _serverLabelHotkeyFails = hotkeyFails;
+                _serverLabel = StatusLightLabels.ServerDetail(_serverLink, _quietOn, _outboundLine, _retryIn, StatusLightLabels.HotkeyFailLine(hotkeyFails));
             }
             return _serverLabel;
         }

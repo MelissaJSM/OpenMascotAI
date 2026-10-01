@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Settings/AppSettings.cs
-// settings.json의 유일한 원본 스키마 — 섹션 클래스(character·chat·graphics·server·voice·sound·desktop·locking·windows·misc·characters·update·jarvis)와
+// settings.json의 유일한 원본 스키마 — 섹션 클래스(character·chat·graphics·server·voice·sound·desktop·locking·windows·misc·characters·update·jarvis·
+// hotkeys·doNotDisturb·notificationFilter)와
 // 스키마 승격(UpgradeSchema)·손상값 정화(Normalize). JsonUtility 직렬화라 public 필드만 쓴다.
 // SettingsStore가 읽고 쓰며 SettingsService가 Current/Draft로 들고 있다. 기본값은 구 SaveController.GetPlayerPref와 1:1.
 // EN: Schema of settings.json — one class per section plus schema upgrade and post-load normalisation.
@@ -316,6 +317,129 @@ namespace OpenMascotAI.Settings
         }
     }
 
+    /// <summary>
+    /// 전역 핫키(보고서 F8/C9) — 동작별 수식키+키(HotkeyCombo). 기본값은 예전 고정 키 그대로(영역 캡처 Pause · 화면 캡처 Shift+Pause)이고,
+    /// 예전에 없던 동작(마이크·말 멈추기·입력창 열기)은 비어 있다(끔). 설정창 기타 탭 '단축키' 카드가 Draft를 편집하고, 확인(Save) 뒤
+    /// Capture/GlobalHotkey가 다시 등록한다. 규칙(정화·충돌·표시)은 HotkeyRules.
+    /// </summary>
+    [Serializable]
+    public class HotkeySettings
+    {
+        /// <summary>화면 전체 캡처 — 기본 Shift+Pause.</summary>
+        public HotkeyCombo screenCapture = new HotkeyCombo(HotkeyRules.ModShift, HotkeyRules.VkPause);
+        /// <summary>영역 캡처 — 기본 Pause.</summary>
+        public HotkeyCombo regionCapture = new HotkeyCombo(0, HotkeyRules.VkPause);
+        /// <summary>마이크 켜기·끄기 — 기본 없음.</summary>
+        public HotkeyCombo micToggle;
+        /// <summary>말 멈추기 — 기본 없음.</summary>
+        public HotkeyCombo stopSpeaking;
+        /// <summary>입력창 열기 — 기본 없음.</summary>
+        public HotkeyCombo openInput;
+
+        /// <summary>동작의 조합.</summary>
+        public HotkeyCombo Get(HotkeyAction a)
+        {
+            switch (a)
+            {
+                case HotkeyAction.ScreenCapture: return screenCapture;
+                case HotkeyAction.RegionCapture: return regionCapture;
+                case HotkeyAction.MicToggle: return micToggle;
+                case HotkeyAction.StopSpeaking: return stopSpeaking;
+                case HotkeyAction.OpenInput: return openInput;
+                default: return default;
+            }
+        }
+
+        /// <summary>동작의 조합을 바꾼다.</summary>
+        public void Set(HotkeyAction a, HotkeyCombo c)
+        {
+            switch (a)
+            {
+                case HotkeyAction.ScreenCapture: screenCapture = c; break;
+                case HotkeyAction.RegionCapture: regionCapture = c; break;
+                case HotkeyAction.MicToggle: micToggle = c; break;
+                case HotkeyAction.StopSpeaking: stopSpeaking = c; break;
+                case HotkeyAction.OpenInput: openInput = c; break;
+            }
+        }
+
+        /// <summary>로드 직후 정화 — 조합마다 HotkeyRules.Sanitize, 같은 조합이 둘 이상이면 앞(설정 화면 순서) 동작만 남기고 뒤를 비운다(손으로 고친 파일).</summary>
+        public void Normalize()
+        {
+            var seen = new List<HotkeyCombo>();
+            foreach (var a in HotkeyRules.Actions)
+            {
+                var c = HotkeyRules.Sanitize(Get(a));
+                if (!c.IsEmpty)
+                {
+                    if (seen.Contains(c)) c = default;
+                    else seen.Add(c);
+                }
+                Set(a, c);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 방해 금지(보고서 F13) — 리얼톡 캡처와 알림 발화를 쉬는 조건. 정해 둔 시간대(현지 시각, 자정을 넘겨도 된다)와 앞에 있는 창의
+    /// 프로그램 목록(쉼표 구분 exe 이름)은 설정창 기타 탭이 Draft를 편집하고, 트레이 "30분·1시간 조용히"(일시 방해 금지)는 Current에 직접 쓰고
+    /// 바로 저장한다(CarryOverExternalFields 이월). 판정은 Notifications.DoNotDisturbRules. 사용자가 직접 보낸 채팅과 하루 첫 인사는 막지 않는다.
+    /// </summary>
+    [Serializable]
+    public class DoNotDisturbSettings
+    {
+        /// <summary>정해 둔 시간대에 조용히 — 기본 꺼짐.</summary>
+        public bool scheduleOn = false;
+        /// <summary>시작 시각(자정부터 분, 0~1439) — 기본 23:00.</summary>
+        public int startMinute = 23 * 60;
+        /// <summary>끝 시각(자정부터 분, 0~1439, 이 시각부터는 다시 말한다) — 기본 07:00. 시작보다 이르면 자정을 넘긴다.</summary>
+        public int endMinute = 7 * 60;
+        /// <summary>이 프로그램이 앞에 있으면 조용히 — 쉼표로 구분한 exe 이름(".exe"는 붙여도 안 붙여도 된다, 대소문자 무시). 비면 없음.</summary>
+        public string apps = "";
+        /// <summary>일시 방해 금지 끝 시각(UTC ticks, 0 = 없음) — 트레이 "30분·1시간 조용히"가 Current에 직접 기록한다.</summary>
+        public long snoozeUntilUtcTicks = 0;
+        /// <summary>그 일시 방해 금지의 길이(분, 30·60) — 트레이 체크 표시가 어느 항목인지 가른다. 0 = 없음.</summary>
+        public int snoozeMinutes = 0;
+
+        /// <summary>로드 직후 정화 — 시각은 0~1439, 목록 null → "", 일시 방해 금지 값은 음수 → 0·길이는 0~1440.</summary>
+        public void Normalize()
+        {
+            startMinute = Mathf.Clamp(startMinute, 0, 24 * 60 - 1);
+            endMinute = Mathf.Clamp(endMinute, 0, 24 * 60 - 1);
+            if (apps == null) apps = "";
+            if (snoozeUntilUtcTicks < 0) snoozeUntilUtcTicks = 0;
+            snoozeMinutes = Mathf.Clamp(snoozeMinutes, 0, 24 * 60);
+        }
+    }
+
+    /// <summary>
+    /// 알림 필터(보고서 F14) — 앱 허용·차단 목록(쉼표 구분: exe 이름이나 앱 이름·알림 제목에 든 낱말, 차단이 허용보다 먼저), 같은 앱 알림 사이
+    /// 최소 간격(초), 바쁠 때(답변 재생 중·방해 금지·잠금) 온 알림을 모았다가 한가해지면 "놓친 알림 n건"으로 한 번에 전하기.
+    /// 설정창 기타 탭이 Draft를 편집한다. 판정은 Notifications.NotificationFilter·NotificationRouting, 모으기는 Server.Protocol.MissedNotificationQueue.
+    /// </summary>
+    [Serializable]
+    public class NotificationFilterSettings
+    {
+        /// <summary>최소 간격의 상한(초) — 한 시간.</summary>
+        public const int MaxIntervalSec = 3600;
+        /// <summary>이 앱 알림만 듣기 — 비면 전부 허용.</summary>
+        public string allowApps = "";
+        /// <summary>이 앱 알림은 듣지 않기.</summary>
+        public string blockApps = "";
+        /// <summary>같은 앱 알림 사이 최소 간격(초) — 0 = 제한 없음(기본, 예전과 같다).</summary>
+        public int minIntervalSec = 0;
+        /// <summary>바쁠 때 온 알림을 모았다가 한 번에 전하기(최대 10건) — 기본 켬. 끄면 예전처럼 바쁠 때 온 알림은 버린다.</summary>
+        public bool collectWhenBusy = true;
+
+        /// <summary>로드 직후 정화 — 목록 null → "", 간격은 0~MaxIntervalSec.</summary>
+        public void Normalize()
+        {
+            if (allowApps == null) allowApps = "";
+            if (blockApps == null) blockApps = "";
+            minIntervalSec = Mathf.Clamp(minIntervalSec, 0, MaxIntervalSec);
+        }
+    }
+
     /// <summary>루트 객체 — 섹션 필드 + 창/캐릭터 상태 조회·스키마 승격·정화. version은 스키마 버전(CurrentVersion).</summary>
     [Serializable]
     public class AppSettings
@@ -339,6 +463,12 @@ namespace OpenMascotAI.Settings
         public CharactersSettings characters = new CharactersSettings();
         public UpdateSettings update = new UpdateSettings();
         public JarvisSettings jarvis = new JarvisSettings();
+        /// <summary>전역 핫키(보고서 F8/C9) — 없는 구 파일은 기본값(예전 고정 키)으로 읽힌다.</summary>
+        public HotkeySettings hotkeys = new HotkeySettings();
+        /// <summary>방해 금지(보고서 F13).</summary>
+        public DoNotDisturbSettings doNotDisturb = new DoNotDisturbSettings();
+        /// <summary>알림 필터·놓친 알림 모으기(보고서 F14).</summary>
+        public NotificationFilterSettings notificationFilter = new NotificationFilterSettings();
         // 구 profile(이름·생일·성별)은 유저 프로필 서버 이관(2026-08-27)으로 삭제 —
         // 기존 settings.json에 남은 "profile" 객체는 JsonUtility가 조용히 무시하고
         // 다음 Save에서 자연 소멸한다 (버전 승격 불필요).
@@ -497,6 +627,12 @@ namespace OpenMascotAI.Settings
             }
             if (jarvis == null) jarvis = new JarvisSettings();
             jarvis.Normalize();
+            if (hotkeys == null) hotkeys = new HotkeySettings();
+            hotkeys.Normalize();
+            if (doNotDisturb == null) doNotDisturb = new DoNotDisturbSettings();
+            doNotDisturb.Normalize();
+            if (notificationFilter == null) notificationFilter = new NotificationFilterSettings();
+            notificationFilter.Normalize();
         }
     }
 }

@@ -3,7 +3,7 @@
 // Esc 키로 맨 위의 것을 닫는다(C13) — 위에 그려지는 순서대로 가이드 뷰어(✕와 같은 GuideViewer.Hide) → 팝업(Dimmers 아래 맨 위 팝업의 ✕
 // = 취소 쪽, 부트스트랩 WirePopupCloses 배선) → 맨 위 창(설정·로그·캐릭터 매핑, 크롬 ✕와 같은 WindowChrome.RequestClose라 설정창의 미저장
 // 확인 카드도 지나고, 카드가 떠 있으면 Esc는 카드를 접는다) → 말풍선(✕와 같은 ServerClient.ForceStopResponse).
-// 컨텍스트 메뉴·자비스 확인 패널·잠금 화면·캡처 영역 선택·펼친 드롭다운처럼 Esc를 스스로 처리하는 것이 떠 있으면 손대지 않는다
+// 컨텍스트 메뉴·자비스 확인 패널·잠금 화면·캡처 영역 선택·펼친 드롭다운·설정창 단축키 행의 키 입력받기(F8/C9)처럼 Esc를 스스로 처리하는 것이 떠 있으면 손대지 않는다
 // (판정은 Layout/EscapeCloseRule). 그들보다 먼저 돌아(실행 순서 -50) 같은 Esc를 보고 닫히기 전 상태로 판정한다. 입력창의 글은 지우지 않는다.
 // UiRuntimeBootstrap.Windows(InstallEscapeRouter)가 GameManager GO에 붙여 Bind한다.
 // EN: Routes the Esc key to the topmost thing, in drawing order: the guide viewer (same as its ✕), a Dimmers popup (its ✕ = cancel),
@@ -75,6 +75,8 @@ namespace OpenMascotAI.GUI.Widgets
             if (jarvis != null && jarvis.HasPendingConfirm) return true;
             var snipping = _gm != null ? _gm.SnippingOverlay : null;
             if (snipping != null && snipping.IsSelecting) return true;
+            // 설정창 단축키 행이 키를 입력받는 중(F8/C9) — 그때의 Esc는 입력받기 취소다(그 행이 처리한다). 취소 직후 Esc를 아직 누르고 있는 동안도 포함한다.
+            if (OpenMascotAI.GUI.SettingsUi.HotkeyRowsController.OwnsEscape) return true;
             // 드롭다운 목록은 이벤트 시스템(실행 순서 0)이 이번 프레임에 Esc로 접는다 — 여기서는 펼쳐져 있는지만 본다(Esc를 누른 프레임에만 찾는다).
             foreach (var dd in Object.FindObjectsByType<TMPro.TMP_Dropdown>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                 if (dd.IsExpanded) return true;

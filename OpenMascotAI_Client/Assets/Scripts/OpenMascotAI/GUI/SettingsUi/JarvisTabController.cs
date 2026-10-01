@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/JarvisTabController.cs
-// 설정창 '자비스' 탭 컨트롤러 — 템플릿 행을 복제해 예시·마스터·도구 허용·한 번 더 묻기·한도·기록·파일 색인·별칭·고급 행을 쌓고 BindingSet에 등록한다.
+// 설정창 '자비스' 탭 컨트롤러 — 템플릿 행을 복제해 예시·마스터·도구 허용·한 번 더 묻기·한도·기록·예약·메모 목록(F15, .Lists 조각)·파일 색인·별칭·고급 행을 쌓고
+// BindingSet에 등록한다.
 // UiRuntimeBootstrap.Jarvis가 페이지에 AddComponent 후 Bind를 부르고, 트레이 토글은 RefreshMaster로 마스터 한 줄만 되읽는다.
 // EN: Settings 'Jarvis' tab: clones baked row templates into the mode/tool-permission/confirm/limit/history rows and
 //     registers them in the BindingSet. Attached and bound by UiRuntimeBootstrap.Jarvis; the tray calls RefreshMaster.
@@ -33,7 +34,7 @@ namespace OpenMascotAI.GUI.SettingsUi
     /// (트레이 토글과 같은 필드 — CarryOverExternalFields가 확인 시 이월). 나머지는 다른 설정과 같은
     /// Draft 편집(SettingsService.Active) + BindingSet 등록이라 확인/취소를 따라간다.
     /// </summary>
-    public sealed class JarvisTabController : MonoBehaviour
+    public sealed partial class JarvisTabController : MonoBehaviour
     {
         /// <summary>바인딩 대상 설정(Draft 편집 중엔 Draft). 마스터만 예외로 S.Current에 직접 쓴다.</summary>
         static AppSettings A => S.Active;
@@ -89,11 +90,12 @@ namespace OpenMascotAI.GUI.SettingsUi
             PaintHistory();
         }
 
-        /// <summary>가시성·실행 기록 구독 해제.</summary>
+        /// <summary>가시성·실행 기록·저장소 변경 구독 해제.</summary>
         void OnDestroy()
         {
             if (_relay != null) _relay.VisibilityChanged -= OnVisibility;
             if (_log != null) _log.Changed -= OnLogChanged;
+            UnbindLists();
         }
 
         /// <summary>
@@ -103,8 +105,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// </summary>
         public void RefreshMaster() => _masterBinding?.LoadFromSource();
 
-        /// <summary>탭이 보이면 기록·허용 목록을 다시 칠한다.</summary>
-        void OnVisibility(bool visible) { if (visible) { PaintHistory(); RefreshRemoteWarning(); } }
+        /// <summary>탭이 보이면 기록·허용 목록·예약·메모 목록을 다시 칠한다.</summary>
+        void OnVisibility(bool visible) { if (visible) { PaintHistory(); RefreshRemoteWarning(); PaintLists(); } }
         /// <summary>실행 기록 변경 — 탭이 보일 때만 다시 칠한다.</summary>
         void OnLogChanged() { if (_relay == null || _relay.IsVisible) PaintHistory(); }
 
@@ -121,6 +123,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             BuildToolPermissionRows();
             BuildConfirmRows();
             BuildLimitsAndHistoryRows();
+            BuildListRows();   // 예약·메모 목록(F15, JarvisTabController.Lists) — 내용은 BindLists 뒤에 채운다
             BuildFileIndexAndAliasRows();
             BuildAdvancedRows();
         }

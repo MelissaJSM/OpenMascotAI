@@ -3,7 +3,7 @@
 // UI 런타임 부트스트랩의 진입 조각 — GameManager.Start가 부르는 Install(gm)이 partial 조각들의 설치/배선 구간을
 // 정해진 순서로 호출한다(뒤 구간이 앞 구간의 InstallContext 필드를 읽는다). 조각 파일:
 // Core(준비·캐릭터 컨트롤러·클릭스루·드래그/스케일·설정 바인딩·카드) / Windows(창·팝업·그립) / Tabs(NavRail·탭별 위젯) /
-// Tray(트레이·컨텍스트 메뉴) / Jarvis / Voice / Utils(탐색 헬퍼).
+// Tray(트레이·컨텍스트 메뉴) / Jarvis / Voice / QuietHotkeys(전역 핫키 라우터·기타 탭 방해 금지·알림 필터·단축키 카드, K9) / Utils(탐색 헬퍼).
 // EN: Entry slice of the runtime UI bootstrap. GameManager.Start calls Install(gm), which runs the partial
 //     install/wiring stages in a fixed order (later stages read InstallContext fields set by earlier ones).
 // ──────────────────────────────────────────────────────────────────────────────
@@ -126,6 +126,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             WireDebugTab(ctx.SettingRt, ctx.Host, ctx.CharHost, ctx.Bounds, ctx.Hit, ctx.ScaleCtrl, ctx.App);
 
             InstallCharacterContextMenu(ctx);
+            // ── 14-4) 전역 핫키 라우터(K9 F8/C9) — 트레이 '마이크' 액션을 같은 경로로 쓰므로 트레이 설치 뒤 ──
+            InstallHotkeyRouter(gm, ctx);
 
             InstallSettingsBindings(gm, ctx);
             InstallCharacterCard(gm, ctx);

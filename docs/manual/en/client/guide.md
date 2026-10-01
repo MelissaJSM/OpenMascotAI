@@ -58,6 +58,7 @@ Click the icon in the notification area at the right of the taskbar. Either mous
 | Settings | Opens the settings window. If it is already open, brings it to the front |
 | Log | Shows past conversations |
 | New conversation | After a confirmation, starts the conversation the character carries on with afresh. The log is kept |
+| Screen capture | Captures the whole screen to attach to your next message. Same as the **Screen capture** shortcut |
 | Show mascot | Uncheck to hide the character, check to show it again |
 | Bring to center | Moves the character back to the middle of the screen. Size is unchanged |
 | Reset position and size | Returns the character's position and size to the defaults |
@@ -69,6 +70,7 @@ Click the icon in the notification area at the right of the taskbar. Either mous
 | Microphone | Talk out loud |
 | Quiet mode | Answers come as text and expressions only, without voice |
 | RealTalk | The character watches your screen and speaks up first |
+| Quiet for 30 min / Quiet for 1 hour | For that long, the character does not speak up first from RealTalk or alerts. While on, the time left is shown; press the same item again to stop |
 | Thinking mode | Think longer before answering |
 | Jarvis Mode | Ask it to set reminders, launch apps and so on |
 | Show status lights on left | Moves the status lights to the bottom left |
@@ -104,7 +106,7 @@ On the **Server** tab the Confirm button is locked and the reason is shown next 
 | Voice | Respond to my voice only, the voice detection model |
 | Sound | Output device, volume, microphone |
 | Server | Server address, access token, connection status, server GPU |
-| Other | RealTalk, alert detection, run on startup, first greeting of the day, display language |
+| Other | RealTalk, alert detection, do not disturb, alert filter, shortcuts, run on startup, first greeting of the day, display language |
 | Lock / Password | Screen lock and changing the password |
 | Update / Reset | Checking for a new version, resetting settings |
 | Debug / Guide / About me | Diagnostics, this manual, developer information |
@@ -256,16 +258,36 @@ If the server could not make a reply, a bubble shows the reason for a few second
 
 You can clip part of your screen and attach it to the conversation. Use it for questions like "What is this?".
 
-| Key | What it does |
+| Key (default) | What it does |
 |---|---|
-| Pause | The screen dims and you drag out an area. Esc cancels |
-| Shift + Pause | The whole screen at once |
+| Pause | Region capture. The screen dims and you drag out an area. Esc cancels |
+| Shift + Pause | Screen capture. The whole screen at once |
+
+You can change these keys under [Shortcuts](#shortcuts) below. If your keyboard has no Pause key, change the keys or use **Screen capture** in the tray menu (it captures after the menu has closed).
 
 ![Capture thumbnail strip](../images/client/capture-gallery.png)
 
 Clipped pictures stack up in a **thumbnail strip** beside the character. Click a thumbnail to see it large, or the `X` to drop it. **Every picture in the strip is sent along with your next message**, and the strip is then emptied. The pictures are not saved as files.
 
 These keys do nothing while the program is locked. Jarvis's "What is on my screen right now?" is separate: there, Jarvis takes its own screenshot.
+
+## Shortcuts
+
+Set the global shortcuts in the **Shortcuts** card of the **Other** tab in the settings window. They work even when this program is not in front.
+
+| Action | Default key | What it does |
+|---|---|---|
+| Screen capture | Shift + Pause | Captures the whole screen |
+| Region capture | Pause | Captures an area you drag out |
+| Microphone on/off | None | Same as **Microphone** in the tray |
+| Stop speaking | None | Stops the answer being spoken. Same as the speech bubble's `X` |
+| Open input box | None | Brings the character window to the front so you can type in the input box right away |
+
+Click a row's button and it changes to `Press keys…`. Press the combination you want to use; Esc cancels, and Backspace or Delete clears it (turns that shortcut off). Keys you normally type, such as letters and digits, must be pressed with two or more of Ctrl, Alt and Shift, or with Win, so they do not steal typing and other programs' shortcuts. Pause, ScrollLock and F13 to F24 work on their own. F12 and Win+L are used by Windows and cannot be chosen, and a combination already used by another action is refused. The reason appears in the hint line under the card.
+
+Changed keys apply when you press **Confirm** at the bottom. If Windows or another program (a screen capture tool, say) already uses the combination, that row shows `Windows or another app is using this combination`, and hovering over the server status light shows how many shortcuts could not be registered. If some keys cannot be registered when the program starts, it tells you once.
+
+While locked, the capture, microphone and open input box shortcuts do nothing. With keyboard input turned off, open input box only tells you so.
 
 ## Talking out loud
 
@@ -370,6 +392,8 @@ The confirmation shows **Yes / No / Yes, don't ask again**, with the remaining t
 | File index | Scans file names ahead of time so "Find the report" is fast |
 | Custom aliases | Opens the file that links your words like "work mail" to a particular address or app |
 
+**Reminders & notes** lists the timers, alarms and reminders, to-dos, memos and routines made with Jarvis, by kind. An empty list says so, and a long one scrolls inside its section. Each item has **Delete**; press it and it changes to `Delete?`, then press it again within 3 seconds to remove the item. Memos are not gone at once: they move to the trash file (`Notes/notes_trash.json` in the `Jarvis` folder next to the settings file). When you add or remove things by talking to Jarvis, the list follows right away.
+
 ## RealTalk
 
 RealTalk looks at your screen periodically and speaks up **first** when something fits the moment. Turn it on with **RealTalk** in the tray menu; the details are in the **Other** tab of the settings window. What each setting means, and how to tune it, is covered in [Tuning RealTalk](../tuning/realtalk.md).
@@ -391,6 +415,8 @@ RealTalk looks at your screen periodically and speaks up **first** when somethin
 
 With **Look up unfamiliar things** on, unfamiliar names read off your screen are sent to an external search engine. Turn it off if you would rather keep your screen contents private.
 
+During [do not disturb](#do-not-disturb) hours, while a do-not-disturb program is in front, and during **Quiet for 30 min** or **Quiet for 1 hour** from the tray, it neither captures your screen nor sends anything to the server.
+
 ## Alert detection
 
 When a Windows notification or messenger popup appears, the character sees it and speaks up. Choose the mode under **Alert detection** in the **Other** tab of the settings window.
@@ -401,9 +427,34 @@ When a Windows notification or messenger popup appears, the character sees it an
 | Windows | The app name and body of notifications in the Windows notification center |
 | KakaoTalk+Windows | The above, plus KakaoTalk popups captured as images and read |
 
-Notifications that arrive while locked are not passed to the character. Notifications that Jarvis raised itself are ignored so they do not feed back.
+Notifications that Jarvis raised itself are ignored so they do not feed back.
 
-Notifications that another program sent to the server (the external programs section of [Monitoring](../server/monitoring.md)) and the first greeting of the day are not dropped when they arrive while the character is answering; they play after that answer ends. Up to two wait their turn; beyond that the oldest is dropped, and anything older than five minutes is dropped too. Ones you cut off by talking in the meantime are not played.
+Choose which alerts to hear in the **Alert filter** card of the same tab.
+
+| Item | What it does |
+|---|---|
+| Only hear alerts from | Hears alerts only from the apps listed. Empty means all apps |
+| Never hear alerts from | Never hears alerts from the apps listed. Checked before the list above |
+| Minimum gap between alerts from one app (s) | An alert from the same app within this many seconds is not heard. 0 means no limit (the default) |
+| Collect alerts that arrive while busy and hear them at once | Alerts that arrive while the character is answering, during do not disturb or while locked are kept, and once things are idle the character tells you about them in one go as "n missed alerts". On by default |
+
+In the lists, enter app names (the name shown in the notification, such as KakaoTalk or Slack, or the exe name) or words from the alert title, separated by commas. Case does not matter. Up to 10 alerts are kept (beyond that the oldest are dropped, but they are still counted), and ones older than two hours are dropped. KakaoTalk popups have no title, so they are filtered by app name only, and only the last popup image is sent along. With collecting off, alerts that arrive while busy or locked are dropped as before. Alerts that arrive while not connected to the server are not collected, and the collected alerts are dropped when the connection is lost. Jarvis timer and alarm announcements skip the alert filter and do not disturb.
+
+Notifications that another program sent to the server (the external programs section of [Monitoring](../server/monitoring.md)) and the first greeting of the day are not dropped when they arrive while the character is answering; they play after that answer ends. Up to two wait their turn; beyond that the oldest is dropped, and anything older than five minutes is dropped too. Ones you cut off by talking in the meantime are not played. The missed alerts summary is sent after these waiting messages have finished.
+
+## Do not disturb
+
+In the **Do not disturb** card of the **Other** tab in the settings window, set when the character should not speak up first. It applies to both RealTalk screen watching and speaking about alerts; messages you send yourself and the first greeting of the day still work. Notifications that another program sent to the server (`POST /notify`, the external programs section of [Monitoring](../server/monitoring.md)) are not blocked by do not disturb.
+
+| Item | What it does |
+|---|---|
+| Don't start talking during set hours | When on, the character stays quiet during the hours below. Off by default |
+| Time | Start and end times (for example 23:00 ~ 07:00). The range may cross midnight, and the character speaks again from the end time. An invalid entry goes back to the previous value |
+| While these programs are in front | Stays quiet while a window of a listed program is in front. Enter exe names separated by commas (for example game.exe, obs64). Case and `.exe` do not matter |
+
+**Quiet for 30 min** and **Quiet for 1 hour** in the tray pause right away for that long. While on, the menu shows the time left; press the same item again to stop, or the other one to start over with that length. The remaining time carries over if you restart the program. Hover over the RealTalk status light to see whether the character is pausing now and why.
+
+Alerts that arrive during the pause are kept if collecting is on in the [alert filter](#alert-detection), and the character tells you about them in one go afterwards.
 
 ## Other settings
 

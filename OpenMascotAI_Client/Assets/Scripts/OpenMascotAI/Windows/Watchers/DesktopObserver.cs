@@ -2,6 +2,7 @@
 // Windows/Watchers/DesktopObserver.cs
 // 리얼톡(관찰) 화면 캡처 루프 — 리얼톡 ON일 때 주기적으로 캡처 모니터를 GDI로 떠서 저해상 JPG로 줄이고 활성 창 메타와 함께
 // OnScreenChanged로 넘긴다. 구독자는 ServerClient(관찰 업로드). 캡처 게이트 판정은 ObserveSendPolicy(순수), 유휴 초는 ForegroundProbe.
+// 방해 금지(F13, DoNotDisturbGate) 중에는 찍지도 보내지도 않는다.
 // EN: Real-talk screen capture loop. While real-talk is on, grabs the capture monitor via GDI on a worker,
 //     downsamples to a small JPG and raises OnScreenChanged (consumed by ServerClient). Gating lives in
 //     ObserveSendPolicy; idle seconds and foreground-window meta come from ForegroundProbe.
@@ -167,6 +168,14 @@ namespace OpenMascotAI.Windows.Watchers
                     Time.time - _lastSentTime, minSendInterval,
                     s_idleProvider, idleStopSeconds, Time.time))
                 return;
+
+            // 방해 금지(F13) — 시간대·앞 창 프로그램·트레이 "30분·1시간 조용히" 중이면 찍지도 보내지도 않는다(선톡이 막힌 동안 observe 없음).
+            // 판정은 싼 게이트를 다 지난 이 자리에서만 하고(앞 창 조회는 목록이 있을 때만), 막혔으면 전송 간격만큼 쉬었다 다시 본다.
+            if (DoNotDisturbGate.Now() != OpenMascotAI.Notifications.DndReason.None)
+            {
+                _lastSentTime = Time.time;
+                return;
+            }
 
             CaptureAndSend();
         }

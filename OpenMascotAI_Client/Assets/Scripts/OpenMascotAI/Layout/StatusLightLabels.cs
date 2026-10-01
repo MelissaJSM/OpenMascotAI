@@ -17,6 +17,26 @@ namespace OpenMascotAI.Layout
         /// <summary>리얼톡 등.</summary>
         public static string RealTalk(bool on) => on ? Loc.T("리얼톡: 켜짐") : Loc.T("리얼톡: 꺼짐");
 
+        /// <summary>리얼톡 등 호버 라벨 — 상태 줄 아래에 방해 금지 줄(DndLine, 막혀 있을 때만)을 덧붙인다(보고서 F13: 왜 말을 안 거는지 보이게).</summary>
+        public static string RealTalkDetail(bool on, string dndLine)
+            => string.IsNullOrEmpty(dndLine) ? RealTalk(on) : RealTalk(on) + "\n" + dndLine;
+
+        /// <summary>
+        /// 방해 금지 줄(보고서 F13) — 리얼톡 캡처·알림 발화를 쉬는 까닭. snoozed면 트레이 "30분·1시간 조용히"의 남은 분, quietHours면 정해 둔 시간대,
+        /// busyApp이면 목록의 프로그램이 앞에 있다. 막히지 않았으면 "". 앞의 것이 먼저다(판정 순서와 같다).
+        /// </summary>
+        public static string DndLine(bool snoozed, int snoozeRemainingMinutes, bool quietHours, bool busyApp)
+        {
+            if (snoozed) return Loc.F("먼저 말 걸기: 쉬는 중 ({0}분 남음)", snoozeRemainingMinutes);
+            if (quietHours) return Loc.T("먼저 말 걸기: 방해 금지 시간");
+            if (busyApp) return Loc.T("먼저 말 걸기: 방해 금지 프로그램 사용 중");
+            return "";
+        }
+
+        /// <summary>단축키 등록 실패 줄(보고서 F8/C9) — 등록하지 못한 전역 핫키 개수. 0이면 "".</summary>
+        public static string HotkeyFailLine(int failedCount)
+            => failedCount > 0 ? Loc.F("단축키 {0}개를 등록하지 못했어요(기타 탭에서 바꿀 수 있어요)", failedCount) : "";
+
         /// <summary>생각 모드 등.</summary>
         public static string Think(bool on) => on ? Loc.T("생각 모드: 켜짐") : Loc.T("생각 모드: 꺼짐");
 
@@ -44,13 +64,15 @@ namespace OpenMascotAI.Layout
 
         /// <summary>
         /// 서버 등 호버 라벨 — 연결 상태 줄 아래에 조용한 모드 줄(켰을 때만)과 외부 전송 줄(연결됐고 서버가 알려 줬을 때만,
-        /// Server.Protocol.OutboundStatus.LightLine)을 덧붙인다. 줄마다 통째로 번역된 문장이다. retryInSec은 잠시 막힘(429)일 때 남은 초.
+        /// Server.Protocol.OutboundStatus.LightLine), 단축키 등록 실패 줄(HotkeyFailLine, 실패가 있을 때만 — 앱 상태를 모아 보이는 곳이 이 라벨이다)을
+        /// 덧붙인다. 줄마다 통째로 번역된 문장이다. retryInSec은 잠시 막힘(429)일 때 남은 초.
         /// </summary>
-        public static string ServerDetail(ServerLink link, bool quietMode, string outboundLine, int retryInSec = 0)
+        public static string ServerDetail(ServerLink link, bool quietMode, string outboundLine, int retryInSec = 0, string hotkeyLine = null)
         {
             var text = link == ServerLink.AccessThrottled ? Throttled(retryInSec) : Server(link);
             if (quietMode) text += "\n" + QuietLine;
             if (link == ServerLink.Connected && !string.IsNullOrEmpty(outboundLine)) text += "\n" + outboundLine;
+            if (!string.IsNullOrEmpty(hotkeyLine)) text += "\n" + hotkeyLine;
             return text;
         }
 

@@ -9,12 +9,15 @@ namespace OpenMascotAI.Notifications.Tests
     public class CaptureRetentionTests
     {
         [Test]
-        public void ShouldEncode_OnlyWhenServerReadyAndNotLocked()
+        public void ShouldEncode_OnlyWhenTheCaptureWillBeSentOrCollected()
         {
-            Assert.IsTrue(CaptureRetention.ShouldEncode(hasServer: true, locked: false, busyOrOffline: false));
-            Assert.IsFalse(CaptureRetention.ShouldEncode(false, false, false), "서버 클라이언트 없음");
-            Assert.IsFalse(CaptureRetention.ShouldEncode(true, true, false), "잠금 중");
-            Assert.IsFalse(CaptureRetention.ShouldEncode(true, false, true), "바쁨·미연결 — 저장해도 전송이 버려져 파일만 남는다");
+            Assert.IsTrue(CaptureRetention.ShouldEncode(hasServer: true, NotificationRoute.SendNow));
+            Assert.IsTrue(CaptureRetention.ShouldEncode(true, NotificationRoute.Collect), "바쁠 때 모으는 알림은 마지막 한 장을 남긴다(F14)");
+            Assert.IsFalse(CaptureRetention.ShouldEncode(false, NotificationRoute.SendNow), "서버 클라이언트 없음");
+            Assert.IsFalse(CaptureRetention.ShouldEncode(true, NotificationRoute.Drop), "버려질 알림(미연결·모으기 끔) — 저장해도 파일만 남는다");
+            // 경로 쪽에서 본 옛 규칙: 잠금·바쁨이고 모으기를 끄면 버림, 미연결은 항상 버림.
+            Assert.IsFalse(CaptureRetention.ShouldEncode(true, NotificationRouting.Decide(true, locked: true, dnd: false, busy: false, collect: false)));
+            Assert.IsFalse(CaptureRetention.ShouldEncode(true, NotificationRouting.Decide(false, false, false, false, collect: true)));
         }
 
         [Test]

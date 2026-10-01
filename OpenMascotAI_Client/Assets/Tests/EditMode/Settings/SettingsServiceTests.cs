@@ -792,5 +792,88 @@ namespace OpenMascotAI.Settings.Tests
             SettingsService.CarryOverExternalFields(cur, draft);
             Assert.IsTrue(draft.misc.firstRunHintShown);
         }
+
+        // ── K9: 핫키·방해 금지·알림 필터 ─────────────────────────────────────
+
+        [Test]
+        public void K9Sections_Defaults_AndOldFilesKeepEverythingElse()
+        {
+            var d = new AppSettings();
+            Assert.IsFalse(d.doNotDisturb.scheduleOn, "방해 금지 시간대는 기본 꺼짐");
+            Assert.AreEqual(23 * 60, d.doNotDisturb.startMinute);
+            Assert.AreEqual(7 * 60, d.doNotDisturb.endMinute);
+            Assert.AreEqual("", d.doNotDisturb.apps);
+            Assert.AreEqual(0L, d.doNotDisturb.snoozeUntilUtcTicks);
+            Assert.AreEqual("", d.notificationFilter.allowApps);
+            Assert.AreEqual("", d.notificationFilter.blockApps);
+            Assert.AreEqual(0, d.notificationFilter.minIntervalSec, "간격 제한 없음 = 예전 동작");
+            Assert.IsTrue(d.notificationFilter.collectWhenBusy);
+            // 새 섹션이 없는 기존 파일 — 기본값으로 읽히고 다른 값은 그대로다.
+            File.WriteAllText(_path, "{\"version\":5,\"server\":{\"ip\":\"10.0.0.9\",\"port\":\"3545\"},\"misc\":{\"uiLanguage\":\"ko\",\"alertNotification\":2}}");
+            SettingsService.Init(_path, null);
+            var c = SettingsService.Current;
+            Assert.AreEqual("10.0.0.9", c.server.ip);
+            Assert.AreEqual(2, c.misc.alertNotification);
+            Assert.AreEqual(new HotkeyCombo(HotkeyRules.ModShift, HotkeyRules.VkPause), c.hotkeys.screenCapture);
+            Assert.AreEqual(new HotkeyCombo(0, HotkeyRules.VkPause), c.hotkeys.regionCapture);
+            Assert.IsFalse(c.doNotDisturb.scheduleOn);
+            Assert.IsTrue(c.notificationFilter.collectWhenBusy);
+        }
+
+        [Test]
+        public void K9Sections_Normalize_ClampsBrokenValues()
+        {
+            var s = new AppSettings();
+            s.doNotDisturb.startMinute = -5;
+            s.doNotDisturb.endMinute = 99999;
+            s.doNotDisturb.apps = null;
+            s.doNotDisturb.snoozeUntilUtcTicks = -1;
+            s.notificationFilter.minIntervalSec = -3;
+            s.notificationFilter.allowApps = null;
+            s.Normalize();
+            Assert.AreEqual(0, s.doNotDisturb.startMinute);
+            Assert.AreEqual(24 * 60 - 1, s.doNotDisturb.endMinute);
+            Assert.AreEqual("", s.doNotDisturb.apps);
+            Assert.AreEqual(0L, s.doNotDisturb.snoozeUntilUtcTicks);
+            Assert.AreEqual(0, s.notificationFilter.minIntervalSec);
+            Assert.AreEqual("", s.notificationFilter.allowApps);
+            s.notificationFilter.minIntervalSec = 99999;
+            s.Normalize();
+            Assert.AreEqual(NotificationFilterSettings.MaxIntervalSec, s.notificationFilter.minIntervalSec);
+        }
+
+        [Test]
+        public void Snooze_IsCarriedOver_ButScheduleAndHotkeysAreDraftEdited()
+        {
+            // "30분·1시간 조용히"는 트레이 토글이 Current에 직접 기록 — 설정창 확인이 되돌리면 안 된다. 시간대·핫키는 설정창이 Draft를 편집한다.
+            var cur = new AppSettings();
+            var draft = SettingsService.Clone(cur);
+            cur.doNotDisturb.snoozeUntilUtcTicks = 638_000_000_000_000_000L;
+            cur.doNotDisturb.snoozeMinutes = 30;
+            draft.doNotDisturb.scheduleOn = true;
+            draft.hotkeys.Set(HotkeyAction.MicToggle, new HotkeyCombo(HotkeyRules.ModCtrl | HotkeyRules.ModAlt, 0x4D));
+
+            SettingsService.CarryOverExternalFields(cur, draft);
+
+            Assert.AreEqual(638_000_000_000_000_000L, draft.doNotDisturb.snoozeUntilUtcTicks);
+            Assert.AreEqual(30, draft.doNotDisturb.snoozeMinutes);
+            Assert.IsTrue(draft.doNotDisturb.scheduleOn, "시간대 토글은 Draft 값 유지");
+            Assert.AreEqual(new HotkeyCombo(HotkeyRules.ModCtrl | HotkeyRules.ModAlt, 0x4D), draft.hotkeys.micToggle, "핫키는 Draft 값 유지");
+        }
+
+        [Test]
+        public void HasUnsavedChanges_IgnoresSnooze_ButSeesHotkeyAndFilterEdits()
+        {
+            var cur = new AppSettings();
+            var draft = SettingsService.Clone(cur);
+            cur.doNotDisturb.snoozeUntilUtcTicks = 1234;   // 트레이에서 켰다(이미 저장됨)
+            cur.doNotDisturb.snoozeMinutes = 60;
+            Assert.IsFalse(SettingsService.HasUnsavedChanges(cur, draft), "트레이 일시 방해 금지는 미저장 변경이 아니다");
+            draft.hotkeys.Set(HotkeyAction.OpenInput, new HotkeyCombo(HotkeyRules.ModCtrl | HotkeyRules.ModShift, 0x49));
+            Assert.IsTrue(SettingsService.HasUnsavedChanges(cur, draft), "단축키를 바꾸면 미저장 변경");
+            var draft2 = SettingsService.Clone(cur);
+            draft2.notificationFilter.blockApps = "Slack";
+            Assert.IsTrue(SettingsService.HasUnsavedChanges(cur, draft2), "알림 필터를 바꾸면 미저장 변경");
+        }
     }
 }

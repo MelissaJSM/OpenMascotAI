@@ -28,6 +28,12 @@ namespace OpenMascotAI.Layout
         /// <summary>지금 실행 가능한가 — null이면 항상 가능. 잠금(LockPanel) 중 회색 처리용.
         /// 렌더러(트레이 MF_GRAYED·컨텍스트 메뉴 Run=null)가 그릴 때마다 평가한다.</summary>
         public Func<bool> IsEnabled;
+        /// <summary>그릴 때마다 묻는 표시 문구(선택) — "30분 조용히 (12분 남음)"처럼 상태에 따라 바뀌는 항목(F13). null이면 Label 그대로.
+        /// 트레이 메뉴는 설치 때 한 번 만든 표를 계속 쓰므로 바뀌는 문구는 여기로만 전한다. Unity API를 부르지 않는다(트레이 WndProc 문맥).</summary>
+        public Func<string> LabelSource;
+
+        /// <summary>지금 그릴 문구 — LabelSource가 있으면 그 값(null이면 Label), 없으면 Label.</summary>
+        public string DisplayLabel => LabelSource != null ? (LabelSource() ?? Label) : Label;
     }
 
     /// <summary>트레이 메뉴 실행/상태 델리게이트 묶음 — 설치기가 기존 기능 경로로 채운다.</summary>
@@ -52,6 +58,14 @@ namespace OpenMascotAI.Layout
         public Action ToggleQuiet;
         /// <summary>조용한 모드 체크 상태 소스(그릴 때마다 평가).</summary>
         public Func<bool> QuietOn;
+        /// <summary>화면 캡처(보고서 F8/C9) — 전역 핫키 '화면 캡처'와 같은 경로(Capture/GlobalHotkey 눌림 → SnippingOverlay 판정·캡처)로 화면 전체를 찍는다.
+        /// Pause 키가 없는 키보드의 진입점. 잠긴 채 화면을 찍는 우회 통로가 되면 안 되므로 잠금 중에는 막는다.</summary>
+        public Action CaptureScreen;
+        /// <summary>일시 방해 금지(보고서 F13) — minutes(30·60)분 동안 리얼톡 캡처·알림 발화를 쉰다. 같은 길이로 켜 둔 상태면 푼다.
+        /// 설정 파일에 기록하므로 잠금 중에는 막는다. 체크·남은 시간은 SnoozeRemaining.</summary>
+        public Action<int> ToggleSnooze;
+        /// <summary>그 길이(30·60)로 켜 둔 일시 방해 금지의 남은 분(올림) — 0이면 꺼짐. 체크 표시와 "(n분 남음)" 문구의 소스(그릴 때마다 평가).</summary>
+        public Func<int, int> SnoozeRemaining;
         /// <summary>마이크·리얼톡·생각 모드·상태등 도킹 토글 — 현재 상태는 MicOn/RealTalkOn/ThinkOn/DockLeft가 준다.</summary>
         public Action ToggleMic, ToggleRealTalk, ToggleThink, ToggleDockLeft;
         /// <summary>자비스 모드(대화 + Windows 작업 제어) 마스터 토글 — 설정 탭과 같은 값(jarvis.enabled)을 즉시 저장한다.</summary>
@@ -91,6 +105,15 @@ namespace OpenMascotAI.Layout
             TrayMenuItem AlwaysTog(string label, Action run, Func<bool> chk) =>
                 new() { Kind = TrayItemKind.Toggle, CommandId = ++id, Label = label, Execute = run, IsChecked = chk };
             TrayMenuItem Sep() => new() { Kind = TrayItemKind.Separator };
+            // 일시 방해 금지(F13) — 체크 토글이고, 켜져 있으면 문구에 남은 분을 붙인다(그릴 때마다 묻는다). 배선이 빠지면 Execute·IsChecked가 null이라 아래 검증이 잡는다.
+            TrayMenuItem Snooze(int minutes) => new()
+            {
+                Kind = TrayItemKind.Toggle, CommandId = ++id, Label = SnoozeLabel(minutes, 0),
+                Execute = a.ToggleSnooze == null ? null : () => a.ToggleSnooze(minutes),
+                IsChecked = a.SnoozeRemaining == null ? null : () => a.SnoozeRemaining(minutes) > 0,
+                LabelSource = a.SnoozeRemaining == null ? null : () => SnoozeLabel(minutes, a.SnoozeRemaining(minutes)),
+                IsEnabled = lockedGate,
+            };
 
             var items = new List<TrayMenuItem>
             {
@@ -98,6 +121,9 @@ namespace OpenMascotAI.Layout
                 Act(Loc.T("로그"), a.OpenLogs),
                 // 새 대화 시작(F3) — 확인 카드 뒤 서버의 대화 경계를 옮긴다. 대화 기록 쪽 동작이라 로그 바로 아래. 잠금 중에는 막는다.
                 Act(Loc.T("새 대화 시작"), a.StartNewConversation),
+                // 화면 캡처(F8/C9) — 다음 메시지에 붙일 그림을 찍는다(대화 쪽 동작이라 새 대화 시작 바로 아래). 전역 핫키와 같은 경로·같은 판정이다.
+                // 잠긴 채 화면을 찍어 채팅 첨부로 넘기는 우회 통로가 되면 안 되므로 잠금 중에는 막는다.
+                Act(Loc.T("화면 캡처"), a.CaptureScreen),
                 // 체크 표시 토글(C10) — 숨김 ↔ 표시. 잠금 중에도 살려 둔다: 창이 숨겨진 채 잠기면 트레이가 유일한
                 // 복구 경로다. 창을 다시 보이게 해도 보이는 건 잠금 패널이므로 우회가 아니다.
                 AlwaysTog(Loc.T("마스코트 표시"), a.ToggleMascot, a.MascotVisible),
@@ -112,6 +138,12 @@ namespace OpenMascotAI.Layout
                 // 조용한 모드(F10) — 목소리만 끈다(듣기·말하기 짝이라 마이크 바로 아래). 이름은 서버 설명서(tts-filter-rag.md) 그대로.
                 Tog(Loc.T("조용한 모드"), a.ToggleQuiet, a.QuietOn),
                 Tog(Loc.T("리얼톡"), a.ToggleRealTalk, a.RealTalkOn),
+            };
+            // 일시 방해 금지(F13) — 리얼톡 캡처와 알림 발화를 잠시 쉰다(먼저 말 걸기 쪽이라 리얼톡 바로 아래, SnoozeOptions 순서). 조용한 모드(목소리만 끔)와는 다른 기능이다.
+            // 항목은 만드는 순서대로 CommandId를 받으므로 화면 순서대로 만든다(앞 묶음 → 조용히 → 뒤 묶음).
+            foreach (int minutes in SnoozeOptions) items.Add(Snooze(minutes));
+            items.AddRange(new[]
+            {
                 Tog(Loc.T("생각 모드"), a.ToggleThink, a.ThinkOn),
                 Tog(Loc.T("자비스 모드"), a.ToggleJarvis, a.JarvisOn),
                 Tog(Loc.T("상태등 왼쪽에 표시"), a.ToggleDockLeft, a.DockLeft),
@@ -130,7 +162,7 @@ namespace OpenMascotAI.Layout
                 Sep(),
                 Always(Loc.T("재시작"), a.Restart),
                 Always(Loc.T("종료"), a.Quit),
-            };
+            });
 
             // 불변식 검증 — 트레이가 유일 진입점이 되므로(P6에서 씬 아이콘 퇴역)
             // 배선이 빠진 죽은 항목은 설치 시점에 즉사시켜야 발견된다.
@@ -148,6 +180,26 @@ namespace OpenMascotAI.Layout
                         $"[TrayMenu] '{it.Label}' 액션에 IsChecked가 설정됨 — Toggle 종류여야 함");
             }
             return items;
+        }
+
+        /// <summary>일시 방해 금지 길이(분) — Build가 이 순서대로 트레이 항목을 만든다(30분·1시간). 문구(SnoozeLabel·SnoozeNotice)는 길이마다 통째 문장이라 길이를 더하면 문구도 더한다.</summary>
+        public static readonly int[] SnoozeOptions = { 30, 60 };
+
+        /// <summary>
+        /// 일시 방해 금지 항목 문구(번역) — 30분·1시간 두 길이만. remainingMinutes &gt; 0이면 "(n분 남음)"을 붙인 문장 통째로(조각을 잇지 않는다).
+        /// </summary>
+        public static string SnoozeLabel(int minutes, int remainingMinutes)
+        {
+            if (minutes >= 60)
+                return remainingMinutes > 0 ? Loc.F("1시간 조용히 ({0}분 남음)", remainingMinutes) : Loc.T("1시간 조용히");
+            return remainingMinutes > 0 ? Loc.F("30분 조용히 ({0}분 남음)", remainingMinutes) : Loc.T("30분 조용히");
+        }
+
+        /// <summary>일시 방해 금지를 켜거나 끈 뒤의 짧은 안내(번역) — 무엇을 쉬는지(리얼톡·알림 먼저 말 걸기) 적는다. 조용한 모드(목소리)와 헷갈리지 않게.</summary>
+        public static string SnoozeNotice(int minutes, bool on)
+        {
+            if (!on) return Loc.T("다시 리얼톡·알림으로 먼저 말을 걸어요");
+            return minutes >= 60 ? Loc.T("1시간 동안 리얼톡·알림으로 먼저 말을 걸지 않아요") : Loc.T("30분 동안 리얼톡·알림으로 먼저 말을 걸지 않아요");
         }
     }
 }

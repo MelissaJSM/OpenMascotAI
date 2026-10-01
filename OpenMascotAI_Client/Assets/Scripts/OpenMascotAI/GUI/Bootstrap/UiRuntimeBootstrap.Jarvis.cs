@@ -42,6 +42,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             var ctrl = host.AddComponent<SettingsUi.JarvisTabController>();
             // 마스터 토글은 커밋 없이 즉시 저장이라 SettingsCommitted가 오지 않는다 — 켜고 끌 때 색인도 바로 따라가게(P25: 꺼지면 색인 정지).
             ctrl.Bind(page, bindings.Bindings, jarvis.ExecutionLog, onMasterChanged: jarvis.ApplyFileIndexSettings, allow: jarvis.ConfirmAllow);
+            // 예약·메모 목록(F15) — 자비스 도구와 같은 저장소를 읽고 지운다(변경 알림으로 다시 그린다).
+            ctrl.BindLists(jarvis.Timers, jarvis.Notes, jarvis.Routines);
             gm.JarvisTab = ctrl;   // 트레이/우클릭 토글이 마스터 한 줄만 다시 읽으려고 쓴다(RefreshMaster)
             Debug.Log("[UiBootstrap] 자비스 배선 완료 — 호스트 설치 + 설정 탭 조립");
         }

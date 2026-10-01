@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Bootstrap/UiRuntimeBootstrap.Tray.cs
 // UiRuntimeBootstrap의 트레이 조각 — TrayMenuActions 델리게이트 묶음(잠금 가드·토글 상태 소스·종료/재시작·마스코트 표시 토글·
-// 새 대화 시작 확인 카드·조용한 모드, K8)을
+// 새 대화 시작 확인 카드·조용한 모드, K8 · 화면 캡처(전역 핫키와 같은 경로)·30분/1시간 조용히(일시 방해 금지), K9)을
 // 만들어 TrayIconService를 설치하고(아이콘 툴팁 = 앱 이름 + 서버 연결 상태, C6), 같은 액션을 캐릭터 우클릭 메뉴·자비스 mascot quit/restart와 공유한다.
 // 입력창 표시 정책 정규화·IconVisibilityController 설치도 여기. Install()이 부른다.
 // EN: Tray slice — builds the TrayMenuActions delegate set (lock guard, toggle state sources, quit/restart, the
@@ -27,6 +27,7 @@ using OpenMascotAI.GUI.Lock;
 using OpenMascotAI.Windows.Tray;
 using OpenMascotAI.Windows.Process;
 using OpenMascotAI.Windows.Display;
+using OpenMascotAI.Notifications;
 namespace OpenMascotAI.GUI.Bootstrap
 {
     /// <summary>UiRuntimeBootstrap의 시스템 트레이 배선 — 메뉴 액션 묶음(TrayMenuActions)·종료/재시작·입력창 표시 정책 정규화·아이콘 표시 정책(<c>InstallIconVisibility</c>)·캐릭터 컨텍스트 메뉴(<c>InstallCharacterContextMenu</c>) 부분(partial).</summary>
@@ -48,6 +49,8 @@ namespace OpenMascotAI.GUI.Bootstrap
         /// - 위치·크기 초기화: 로그창 말풍선 우클릭과 같은 델리게이트(배율 1 + 중앙, C12)
         /// - 새 대화 시작: 확인 카드(NewConversationPrompt) → ServerClient.RequestNewConversation(F3)
         /// - 조용한 모드: settings misc.quietMode 직접 기록 + 저장, 상태 = 같은 값(F10)
+        /// - 화면 캡처: Capture.GlobalHotkey.RequestAfter(ScreenCapture) — 전역 핫키 '화면 캡처'와 같은 경로(F8/C9)
+        /// - 30분·1시간 조용히: settings doNotDisturb.snoozeUntilUtcTicks·snoozeMinutes 직접 기록 + 저장, 체크·남은 시간 = 같은 값(F13)
         /// - 종료: ProgramShutdown.QuitGame(true) 즉시 종료 — 트레이 관례 유지
         /// - 재시작: 새 프로세스 기동(Process.Start) 성공 시에만 기존 종료 경로 호출
         /// </summary>
@@ -121,6 +124,36 @@ namespace OpenMascotAI.GUI.Bootstrap
                     S.Save();
                 },
                 QuietOn = () => S.Current != null && S.Current.misc.quietMode,
+                // 화면 캡처(F8/C9) — 전역 핫키 '화면 캡처'와 같은 경로(GlobalHotkey 눌림 → HotkeyActionRouter → SnippingOverlay 판정·캡처).
+                // 메뉴(트레이·캐릭터 우클릭)가 화면에서 사라진 뒤에 찍도록 잠깐 늦춘다. 잠긴 채 찍는 우회 통로가 되면 안 되므로 잠금 중엔 막는다.
+                CaptureScreen = () =>
+                {
+                    if (!unlocked()) return;
+                    OpenMascotAI.Capture.GlobalHotkey.RequestAfter(HotkeyAction.ScreenCapture, TrayCaptureDelaySec);
+                },
+                // 30분·1시간 조용히(F13) — 같은 길이로 켜 둔 상태면 풀고, 아니면 지금부터 그 길이만큼 리얼톡·알림 선톡을 쉰다. 설정창 밖 기록이라 Current에 쓰고
+                // 바로 저장한다(SettingsService.CarryOverExternalFields가 이월). 편집 중인 Draft에도 같이 반영해야 확인 때 되돌아가지 않는다(조용한 모드와 같은 규칙).
+                ToggleSnooze = minutes =>
+                {
+                    if (!unlocked()) return;   // 잠금 중 설정 파일 기록 금지 (메뉴는 회색이지만 심층 방어)
+                    S.EnsureInitialized();
+                    var d = S.Current.doNotDisturb;
+                    bool on = DoNotDisturbRules.ToggleSnooze(ref d.snoozeUntilUtcTicks, ref d.snoozeMinutes, minutes, System.DateTime.UtcNow.Ticks);
+                    if (S.Draft != null)
+                    {
+                        S.Draft.doNotDisturb.snoozeUntilUtcTicks = d.snoozeUntilUtcTicks;
+                        S.Draft.doNotDisturb.snoozeMinutes = d.snoozeMinutes;
+                    }
+                    S.Save();
+                    OpenMascotAI.Windows.Watchers.DoNotDisturbGate.Invalidate();
+                    gm.ActionManager?.AnnounceText(TrayMenuModel.SnoozeNotice(minutes, on));
+                },
+                // 그 길이로 켜 둔 일시 방해 금지의 남은 분 — 트레이 WndProc 문맥에서도 불리므로 Unity API를 쓰지 않는다(UTC 시계·설정 값만).
+                SnoozeRemaining = minutes =>
+                {
+                    var d = S.Current != null ? S.Current.doNotDisturb : null;
+                    return d == null ? 0 : DoNotDisturbRules.SnoozeRemainingFor(d.snoozeUntilUtcTicks, d.snoozeMinutes, minutes, System.DateTime.UtcNow.Ticks);
+                },
                 ToggleMic = () =>
                 {
                     if (!unlocked() || mic == null) return;
@@ -219,6 +252,9 @@ namespace OpenMascotAI.GUI.Bootstrap
                 server != null ? server.Link : ServerLink.Connecting);
             return tray;
         }
+
+        /// <summary>트레이 '화면 캡처'가 찍기까지 기다리는 시간(초) — 윈도우 메뉴의 사라지는 효과(선택 항목 페이드)가 캡처에 남지 않게.</summary>
+        const float TrayCaptureDelaySec = 0.4f;
 
         /// <summary>
         /// 새 대화 시작(F3) — 미연결이면 바로 안내하고, 응답을 기다리는 요청이 있으면 그렇다고 알린 뒤, 확인 카드("지금까지의 대화는 기록에 남지만…")를

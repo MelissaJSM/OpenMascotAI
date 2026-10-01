@@ -67,7 +67,7 @@ namespace OpenMascotAI.Layout
         }
 
         /// <summary>
-        /// 토글의 체크 상태는 <b>이 호출 시점에</b> 평가한다. 결과를 캐시하지 말고
+        /// 토글의 체크 상태와 바뀌는 문구(LabelSource)는 <b>이 호출 시점에</b> 평가한다. 결과를 캐시하지 말고
         /// 메뉴를 열 때마다 다시 만들어야 체크 표시가 현재 상태를 따른다.
         /// </summary>
         public static ContextMenuItem[] FromTray(IReadOnlyList<TrayMenuItem> items)
@@ -92,7 +92,8 @@ namespace OpenMascotAI.Layout
                     : (bool?)null;
                 // 잠금 중 비활성 — Execute를 떼어 렌더러가 회색으로 그리게 한다(Run==null 계약).
                 bool enabled = it.IsEnabled == null || it.IsEnabled();
-                result[i] = new ContextMenuItem(it.Label, enabled ? it.Execute : null, isChecked);
+                // 문구도 지금 상태로("30분 조용히 (12분 남음)", F13) — LabelSource가 없으면 Label 그대로.
+                result[i] = new ContextMenuItem(it.DisplayLabel, enabled ? it.Execute : null, isChecked);
             }
             return result;
         }

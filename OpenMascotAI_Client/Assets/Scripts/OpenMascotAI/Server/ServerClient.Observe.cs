@@ -5,10 +5,13 @@
 // 이미지 업로드 뒤 op notification을 보낸다. 둘은 _isObservingBusy 잠금을 공유하고, 거는 순간부터 도는 90초 안전 타임아웃으로 스스로 푼다
 // (업로드 timeout은 최대 30초, 보내지 못하고 끝나는 경로는 예외까지 finally가 푼다 — D26). 알림용 캡처 파일은 어느 경로로 끝나든 지운다(D24).
 // 정상 해제는 Protocol 조각의 ReleaseObserveBusy(결과 프레임·선톡 chat_end). 코루틴이라 메인 스레드.
+// 방해 금지(F13) 중에는 관찰을 보내지 않는다. 앱 알림의 거르기·모으기(F14)는 앞단의 NotificationManager가 하고, 여기서는 그 알림·놓친 알림 요약만
+// 보내기 직전에 방해 금지를 다시 본다(honorDoNotDisturb). 자비스 타이머 통보는 그대로 보낸다(사용자가 예약한 알림은 방해 금지와 무관).
 // EN: Observe/notification sender partial: uploads the screen capture (or notification image) to /upload/image, then
 //     sends the observe / notification op. Both share the _isObservingBusy lock with a 90 s safety release started the
 //     moment the lock is taken (finally-guarded on every early exit); the normal release happens when the result frame
-//     arrives (Protocol partial). Notification capture files are always deleted. Main-thread coroutines.
+//     arrives (Protocol partial). Notification capture files are always deleted. Main-thread coroutines. Do-not-disturb blocks
+//     observe, and app notifications are checked against it once more right before sending (Jarvis timer notices are not).
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using System.IO;
@@ -26,6 +29,9 @@ namespace OpenMascotAI.Server
     public partial class ServerClient
     {
         #region Observer & Notification Logic (관찰 및 알림 로직)
+
+        /// <summary>방해 금지(F13) 중인가 — 리얼톡 관찰을 보내지 않고, 앱 알림은 보내기 직전에 한 번 더 막는다(거르기·모으기는 NotificationManager; 자비스 타이머 통보는 그대로 보낸다).</summary>
+        private static bool DndBlocksBackground => OpenMascotAI.Windows.Watchers.DoNotDisturbGate.Now() != OpenMascotAI.Notifications.DndReason.None;
 
         /// <summary>관찰/알림 응답을 기다리는 안전 타임아웃(초) — 관찰 30 + 검색 6 + 요약 8 + 발화 15 + TTS 여유(스펙 2026-09-08 observe-lookup §4).
         /// 잠그는 순간에도 같은 길이로 시작한다(업로드는 UploadTimeoutSec ≤ 30초라 그 안에 끝나고, 보낸 뒤 다시 시작한다).</summary>
@@ -68,7 +74,8 @@ namespace OpenMascotAI.Server
         private IEnumerator ProcessObserveRoutine(byte[] imageBytes, ScreenMeta meta)
         {
             // 방어 코드: 유저가 타이핑 중이거나, AI가 답변 중이거나, 채팅 응답 대기 중이거나, 이미 이미지 처리 중이면 스킵 (2순위)
-            if (IsUserTyping || _hasActiveAnswer || _isObservingBusy || _isWaitingForChatResult)
+            // 방해 금지(F13) 중에도 보내지 않는다 — 캡처는 DesktopObserver가 이미 막지만, 찍은 직후 트레이에서 "조용히"를 켠 경우까지.
+            if (IsUserTyping || _hasActiveAnswer || _isObservingBusy || _isWaitingForChatResult || DndBlocksBackground)
             {
                 yield break;
             }
@@ -111,7 +118,8 @@ namespace OpenMascotAI.Server
 
                 // 2. WS 패킷 전송 (업로드 성공 시)
                 // 업로드 하는 동안 상태가 변했을 수 있으므로 다시 체크 — 그 사이 강제 중단 등으로 잠금이 풀렸으면(세대 변경) 보내지 않는다
-                if (lockGen == _observeLockGen && !string.IsNullOrEmpty(imageId) && !IsUserTyping && !_hasActiveAnswer && !_isWaitingForChatResult)
+                if (lockGen == _observeLockGen && !string.IsNullOrEmpty(imageId) && !IsUserTyping && !_hasActiveAnswer && !_isWaitingForChatResult
+                    && !DndBlocksBackground)
                 {
                     if (desktopObserver.showDebugLog) DebugLog.Verbose($"[Client] Sending Observe Packet ({imageId})");
 
@@ -155,9 +163,10 @@ namespace OpenMascotAI.Server
         /// <summary>
         /// 외부(NotificationManager 등)에서 알림이 발생했을 때 호출되는 메서드입니다.
         /// imagePath는 이 알림을 위해 만든 임시 캡처 파일이다 — 이 메서드가 넘겨받아 어떤 경로로 끝나든 지운다(D24: 바쁨·미연결로
-        /// 버리던 분기에서 파일이 Captures 폴더에 그대로 쌓였다).
+        /// 버리던 분기에서 파일이 Captures 폴더에 그대로 쌓였다). honorDoNotDisturb = 앱 알림·놓친 알림 요약(NotificationManager)이면 true —
+        /// 보내기 직전에 방해 금지(F13)를 다시 본다(그림을 올리는 동안 켜졌을 수 있다). 자비스 타이머 통보는 false(사용자가 예약한 알림은 막지 않는다).
         /// </summary>
-        public void SendNotificationAlert(string appName, string content, string imagePath)
+        public void SendNotificationAlert(string appName, string content, string imagePath, bool honorDoNotDisturb = false)
         {
             // 2순위: 현재 유저가 채팅 중이거나 응답을 기다리거나, 다른 말을 하고 있으면 알림은 무시합니다.
             if (IsBusyForNotification)
@@ -167,7 +176,7 @@ namespace OpenMascotAI.Server
                 return;
             }
 
-            StartCoroutine(NotificationRoutine(appName, content, imagePath));
+            StartCoroutine(NotificationRoutine(appName, content, imagePath, honorDoNotDisturb));
         }
 
         /// <summary>알림용 임시 캡처 파일을 지운다(없거나 실패해도 조용히 — 남은 것은 다음 기동의 정리가 치운다).</summary>
@@ -179,8 +188,8 @@ namespace OpenMascotAI.Server
 
         /// <summary>알림 전송 코루틴 — 캡처 파일이 있으면 읽고 지운 뒤 /upload/image에 올리고, 그동안 사용자가 채팅을 시작하지 않았으면
         /// op notification을 보낸다. 관찰과 같은 잠금·안전 타이머를 쓴다 — 잠그는 순간 타이머가 돌고, 보내지 못하고 끝나는 모든 경로
-        /// (파일 읽기 예외 포함)에서 finally가 잠금을 풀고 캡처 파일을 지운다(D24·D26).</summary>
-        private IEnumerator NotificationRoutine(string appName, string content, string imagePath)
+        /// (파일 읽기 예외 포함)에서 finally가 잠금을 풀고 캡처 파일을 지운다(D24·D26). honorDoNotDisturb면 보내기 직전에 방해 금지를 다시 본다(관찰과 같은 규칙).</summary>
+        private IEnumerator NotificationRoutine(string appName, string content, string imagePath, bool honorDoNotDisturb)
         {
             int lockGen = AcquireObserveBusy(); // 관찰과 락을 공유 (중복 실행 방지)
             bool sent = false;
@@ -221,6 +230,14 @@ namespace OpenMascotAI.Server
                 // 업로드 하는 동안 유저가 채팅을 쳤는지 다시 확인 — 그 사이 잠금이 풀렸으면(강제 중단·안전 타이머) 보내지 않는다
                 if (lockGen != _observeLockGen || IsUserTyping || _hasActiveAnswer || _isWaitingForChatResult)
                     yield break;
+
+                // 방해 금지(F13)도 보내기 직전에 다시 본다 — 그림을 올리는 동안 트레이 '조용히'를 켰거나 시간대·앞 창 조건이 시작됐을 수 있다(관찰과 같은 규칙, K9 검토).
+                // 앱 알림·놓친 알림 요약만 해당하고, 자비스 타이머 통보는 막지 않는다.
+                if (honorDoNotDisturb && DndBlocksBackground)
+                {
+                    DebugLog.Verbose($"[알림] 보내기 직전 방해 금지 — 보내지 않음 ({appName})");
+                    yield break;
+                }
 
                 // 알림 패킷 생성 및 전송
                 var pkt = new Packet<NotificationPayload>

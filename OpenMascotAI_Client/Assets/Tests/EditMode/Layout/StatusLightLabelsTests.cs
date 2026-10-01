@@ -53,6 +53,36 @@ namespace OpenMascotAI.Layout.Tests
         public void QuietLine_Text()
             => Assert.AreEqual("목소리: 꺼짐(조용한 모드)", StatusLightLabels.QuietLine);
 
+        // ── K9: 방해 금지 줄·단축키 실패 줄 ───────────────────────────────────
+
+        [Test]
+        public void DndLine_SaysWhyTheCharacterIsQuiet_InJudgeOrder()
+        {
+            Assert.AreEqual("먼저 말 걸기: 쉬는 중 (12분 남음)", StatusLightLabels.DndLine(true, 12, true, true), "일시 방해 금지가 먼저");
+            Assert.AreEqual("먼저 말 걸기: 방해 금지 시간", StatusLightLabels.DndLine(false, 0, true, true));
+            Assert.AreEqual("먼저 말 걸기: 방해 금지 프로그램 사용 중", StatusLightLabels.DndLine(false, 0, false, true));
+            Assert.AreEqual("", StatusLightLabels.DndLine(false, 0, false, false), "막히지 않았으면 줄이 없다");
+        }
+
+        [Test]
+        public void RealTalkDetail_AddsDndLineOnlyWhenBlocked()
+        {
+            Assert.AreEqual("리얼톡: 켜짐", StatusLightLabels.RealTalkDetail(true, ""));
+            Assert.AreEqual("리얼톡: 켜짐\n먼저 말 걸기: 방해 금지 시간", StatusLightLabels.RealTalkDetail(true, StatusLightLabels.DndLine(false, 0, true, false)));
+            Assert.AreEqual("리얼톡: 꺼짐", StatusLightLabels.RealTalkDetail(false, null));
+        }
+
+        [Test]
+        public void ServerDetail_AddsHotkeyFailureLine()
+        {
+            Assert.AreEqual("", StatusLightLabels.HotkeyFailLine(0));
+            var line = StatusLightLabels.HotkeyFailLine(2);
+            StringAssert.Contains("2개", line);
+            Assert.AreEqual("서버: 연결됨\n" + line, StatusLightLabels.ServerDetail(ServerLink.Connected, false, "", hotkeyLine: line));
+            Assert.AreEqual("서버: 연결 끊김\n" + line, StatusLightLabels.ServerDetail(ServerLink.Disconnected, false, "외부 전송: 없음", hotkeyLine: line),
+                "끊겨 있어도 단축키 줄은 보인다(서버와 무관한 앱 상태)");
+        }
+
         [Test]
         public void Vad_LabelsEveryReason()
         {

@@ -150,6 +150,13 @@ namespace OpenMascotAI.JarvisHost
         /// <summary>도구 요청을 처리하는 중인가.</summary>
         public bool IsBusy => _busy;
 
+        /// <summary>예약 저장소(timers.json) — 설정창 자비스 탭 목록(F15)이 읽고 지운다. Bind 전·준비 실패면 null.</summary>
+        public OpenMascotAI.Jarvis.Tools.TimerStore Timers => _timers?.Store;
+        /// <summary>메모·할 일 저장소(Notes/) — 설정창 자비스 탭 목록(F15). Bind 전·준비 실패면 null.</summary>
+        public OpenMascotAI.Jarvis.Tools.NotesStore Notes => _notes;
+        /// <summary>루틴 저장소(routines.json) — 설정창 자비스 탭 목록(F15). Bind 전·준비 실패면 null.</summary>
+        public OpenMascotAI.Jarvis.Tools.RoutineStore Routines => _routines;
+
         /// <summary>
         /// 1회 초기화(메인스레드, UiRuntimeBootstrap.Jarvis): 데이터 폴더 → 확인 기억 → 디스패처 → 확인 패널 복제 →
         /// 별칭·타이머·메모·루틴 저장소 → 도구 등록 → 파일 색인. 순서는 "첫 tool_request가 와도 not_ready가 없도록" 정한 것.

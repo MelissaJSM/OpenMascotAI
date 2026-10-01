@@ -6,6 +6,7 @@
 // 오래된 것을 버리고, MaxAgeSec보다 오래 기다린 것도 꺼낼 때 버린다. 종결이 "버림"이면(사용자가 말을 걸어 끊긴 턴 — 판정은 호출자,
 // ChatTurnLedger.DropsDeferredTurn) 미뤄 말하지 않는다.
 // 한가해진 뒤 IdleGraceSec이 지나면 가장 오래된 항목을 꺼내 ServerClient가 평소 수신 경로로 다시 흘린다(관찰 선톡은 대상이 아니다).
+// 상한·나이·한가 여유는 공통 기반 IdleDeferral이 맡는다 — 클라가 보낼 알림을 모으는 MissedNotificationQueue(K9 F14)와 같은 대기 모델이다.
 // 프레임 형식은 호출자가 정한다(제네릭) — Server.Protocol asmdef(엔진 비의존), EditMode 테스트 대상. 메인 스레드 전용.
 // EN: Queue that defers server-initiated speech (external notify, first greeting of the day) that arrives while an answer is
 //     playing, instead of dropping it. Collects a streamed turn's frames until chat_end (single-shot results are one-frame
@@ -16,7 +17,8 @@ using System.Collections.Generic;
 
 namespace OpenMascotAI.Server.Protocol
 {
-    /// <summary>미룬 선톡 대기열(순수, 메인 스레드). T = 호출자의 수신 프레임 형식.</summary>
+    /// <summary>미룬 선톡 대기열(순수, 메인 스레드). T = 호출자의 수신 프레임 형식. 상한·나이·한가 여유는 공통 기반 IdleDeferral(K9 놓친 알림 모으기와 같은 모델)이 맡고,
+    /// 여기서는 스트리밍 턴(turn_id로 프레임을 모으고 종결로 완결)만 얹는다.</summary>
     public sealed class DeferredSpeechQueue<T>
     {
         /// <summary>미뤄 둘 수 있는 항목 수 — 넘치면 가장 오래된 것을 버린다.</summary>
@@ -29,19 +31,16 @@ namespace OpenMascotAI.Server.Protocol
         /// <summary>미룬 항목 하나 — 스트리밍 턴(turn_id·프레임 여러 개) 또는 단발 결과(turn_id 없음·프레임 하나).</summary>
         sealed class Entry
         {
-            /// <summary>스트리밍 턴의 turn_id — 단발 결과는 null.</summary>
+            /// <summary>스트리밍 턴의 turn_id — 단발 결과·완결된 턴은 null.</summary>
             public string TurnId;
-            /// <summary>미루기 시작한 시각(나이 판정 기준).</summary>
-            public float At;
             /// <summary>도착 순서대로의 프레임.</summary>
             public readonly List<T> Frames = new List<T>();
         }
 
-        readonly List<Entry> _entries = new List<Entry>();   // 오래된 순
-        float _idleSince = -1f;                              // 한가해진 시각(-1 = 지금 한가하지 않다)
+        readonly IdleDeferral<Entry> _core = new IdleDeferral<Entry>(Capacity, MaxAgeSec, IdleGraceSec);   // 오래된 순·상한·나이·한가 여유
 
         /// <summary>미뤄 둔 항목 수.</summary>
-        public int Count => _entries.Count;
+        public int Count => _core.Count;
 
         /// <summary>이 턴(turn_id)의 프레임을 모으는 중인가. 빈 값은 false.</summary>
         public bool Owns(string turnId) => Find(turnId) != null;
@@ -51,17 +50,17 @@ namespace OpenMascotAI.Server.Protocol
         {
             var owned = Find(turnId);
             if (owned != null) { owned.Frames.Add(first); return 0; }
-            var e = new Entry { TurnId = string.IsNullOrEmpty(turnId) ? null : turnId, At = now };
+            var e = new Entry { TurnId = string.IsNullOrEmpty(turnId) ? null : turnId };
             e.Frames.Add(first);
-            return Push(e);
+            return _core.Push(e, now);
         }
 
         /// <summary>단발 결과 하나를 완결된 항목으로 미룬다. 넘쳐 버린 항목 수를 돌려준다.</summary>
         public int AddComplete(T frame, float now)
         {
-            var e = new Entry { TurnId = null, At = now };
+            var e = new Entry { TurnId = null };
             e.Frames.Add(frame);
-            return Push(e);
+            return _core.Push(e, now);
         }
 
         /// <summary>모으는 턴에 프레임을 덧붙인다 — 모으는 턴이 아니면 false.</summary>
@@ -79,56 +78,34 @@ namespace OpenMascotAI.Server.Protocol
         {
             var e = Find(turnId);
             if (e == null) return false;
-            if (failed) { _entries.Remove(e); return true; }
+            if (failed) { _core.Remove(e); return true; }
             e.Frames.Add(endFrame);
             e.TurnId = null;   // 완결 — 더는 이 턴의 프레임을 모으지 않는다(늦게 온 같은 turn_id는 평소 경로에서 낡은 것으로 걸러진다)
             return true;
         }
 
         /// <summary>미룬 말을 꺼낼 때인가 — 항목이 있고, idle이 IdleGraceSec 넘게 이어졌을 때. idle이 아니면 잰 시간을 지운다.</summary>
-        public bool ShouldFlush(bool idle, float now)
-        {
-            if (!idle) { _idleSince = -1f; return false; }
-            if (_idleSince < 0f) _idleSince = now;
-            return _entries.Count > 0 && now - _idleSince >= IdleGraceSec;
-        }
+        public bool ShouldFlush(bool idle, float now) => _core.ShouldFlush(idle, now);
 
         /// <summary>가장 오래된 항목의 프레임을 꺼낸다(대기열에서 빠진다 — 그 턴의 남은 프레임은 평소 경로로 간다). 오래된 항목은 먼저 버린다.
-        /// 꺼낼 것이 없으면 false.</summary>
+        /// 꺼낼 것이 없으면 false. 꺼내면 한가 여유를 다시 잰다(꺼낸 말이 재생되는 동안은 한가하지 않다).</summary>
         public bool TryTake(float now, out List<T> frames)
         {
-            _entries.RemoveAll(e => now - e.At > MaxAgeSec);
-            if (_entries.Count == 0) { frames = null; return false; }
-            var first = _entries[0];
-            _entries.RemoveAt(0);
-            _idleSince = -1f;   // 꺼낸 말이 재생되는 동안은 한가하지 않다 — 다음 항목은 다시 여유를 둔 뒤
-            frames = first.Frames;
+            if (!_core.TryTakeOldest(now, out var e)) { frames = null; return false; }
+            frames = e.Frames;
             return true;
         }
 
         /// <summary>전부 버린다(연결 끊김).</summary>
-        public void Clear()
-        {
-            _entries.Clear();
-            _idleSince = -1f;
-        }
+        public void Clear() => _core.Clear();
 
         /// <summary>모으는 중인 턴 항목(완결 전) — 없거나 빈 값이면 null.</summary>
         Entry Find(string turnId)
         {
             if (string.IsNullOrEmpty(turnId)) return null;
-            for (int i = 0; i < _entries.Count; i++)
-                if (_entries[i].TurnId == turnId) return _entries[i];
+            for (int i = 0; i < _core.Count; i++)
+                if (_core[i].TurnId == turnId) return _core[i];
             return null;
-        }
-
-        /// <summary>항목을 끝에 넣고, 상한을 넘으면 가장 오래된 것부터 버린다 → 버린 수.</summary>
-        int Push(Entry e)
-        {
-            _entries.Add(e);
-            int dropped = 0;
-            while (_entries.Count > Capacity) { _entries.RemoveAt(0); dropped++; }
-            return dropped;
         }
     }
 }

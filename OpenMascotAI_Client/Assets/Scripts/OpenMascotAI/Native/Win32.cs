@@ -195,6 +195,11 @@ namespace OpenMascotAI.Native
         [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, IntPtr dwExtraInfo);
         /// <summary>입력 항목 배열 주입 — TypeUnicode의 문자 단위 타이핑. cbSize는 Marshal.SizeOf(INPUT)와 같아야 한다.</summary>
         [DllImport("user32.dll")] public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+        /// <summary>
+        /// 가상 키의 지금 눌림 상태(최상위 비트 0x8000 = 눌려 있음) — 포커스·IME와 무관하게 실제 키 상태를 본다. 설정창 단축키 행의 키 입력받기
+        /// (GUI/SettingsUi/HotkeyRowsController, 보고서 F8/C9)가 새로 눌린 키를 찾을 때 쓴다(한글 입력 중에도 'A'는 0x41로 보인다).
+        /// </summary>
+        [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
         /// <summary>워크스테이션 잠금(Win+L과 같음) — 자비스 lock 도구. 잠금 요청이 받아들여지지 않으면 false(D29: 반환값으로 성공을 판정한다).</summary>
         [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool LockWorkStation();
         /// <summary>시스템 매개변수 설정(문자열 입력판) — 배경화면 설정(SPI_SETDESKWALLPAPER).</summary>

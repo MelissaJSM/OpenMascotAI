@@ -193,6 +193,9 @@ namespace OpenMascotAI.Server
 
         /// <summary>미룬 외부 트리거·하루 첫 인사(상한 2건·5분).</summary>
         private readonly DeferredSpeechQueue<DeferredFrame> _deferredSpeech = new DeferredSpeechQueue<DeferredFrame>();
+
+        /// <summary>미뤄 둔 선톡이 남아 있는가 — 놓친 알림 요약(K9 F14, NotificationManager)은 이것이 다 재생된 뒤에 보낸다(같은 대기 모델의 순서: 이미 받은 말이 먼저).</summary>
+        public bool HasDeferredSpeech => _deferredSpeech.Count > 0;
         /// <summary>미룬 프레임을 다시 흘리는 중 — 수신 처리기가 그 프레임을 또 미루지 않게 한다.</summary>
         private bool _replayingDeferred;
 

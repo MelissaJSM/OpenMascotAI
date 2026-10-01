@@ -201,6 +201,11 @@
       "ctx": ""
     },
     {
+      "ko": "(제목 없음)",
+      "en": "(untitled)",
+      "ctx": ""
+    },
+    {
       "ko": "(진단 없음)",
       "en": "(No diagnostics)",
       "ctx": ""
@@ -251,13 +256,48 @@
       "ctx": ""
     },
     {
+      "ko": "0 = 제한 없음",
+      "en": "0 = no limit",
+      "ctx": ""
+    },
+    {
       "ko": "0.55 · 보통",
       "en": "0.55 · Normal",
       "ctx": ""
     },
     {
+      "ko": "1시간 동안 리얼톡·알림으로 먼저 말을 걸지 않아요",
+      "en": "Won't start talking from RealTalk or alerts for 1 hour",
+      "ctx": ""
+    },
+    {
+      "ko": "1시간 조용히",
+      "en": "Quiet for 1 hour",
+      "ctx": ""
+    },
+    {
+      "ko": "1시간 조용히 ({0}분 남음)",
+      "en": "Quiet for 1 hour ({0} min left)",
+      "ctx": ""
+    },
+    {
       "ko": "1초",
       "en": "1s",
+      "ctx": ""
+    },
+    {
+      "ko": "30분 동안 리얼톡·알림으로 먼저 말을 걸지 않아요",
+      "en": "Won't start talking from RealTalk or alerts for 30 minutes",
+      "ctx": ""
+    },
+    {
+      "ko": "30분 조용히",
+      "en": "Quiet for 30 min",
+      "ctx": ""
+    },
+    {
+      "ko": "30분 조용히 ({0}분 남음)",
+      "en": "Quiet for 30 min ({0} min left)",
       "ctx": ""
     },
     {
@@ -551,6 +591,16 @@
       "ctx": ""
     },
     {
+      "ko": "{0} · {1}단계",
+      "en": "{0} · {1} steps",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} · 완료",
+      "en": "{0} · done",
+      "ctx": ""
+    },
+    {
       "ko": "{0} 빌드를 내려받고 있습니다…",
       "en": "Downloading build {0}...",
       "ctx": ""
@@ -578,6 +628,11 @@
     {
       "ko": "{0} 이미지를 바꿨습니다. ({1})",
       "en": "Changed the {0} image. ({1})",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 키를 단축키로 등록하지 못했어요 (오류 {1}) — 설정의 기타 탭 '단축키'에서 바꿀 수 있어요",
+      "en": "Could not register {0} as a shortcut (error {1}) — change it under Settings, Other tab, 'Shortcuts'",
       "ctx": ""
     },
     {
@@ -741,6 +796,11 @@
       "ctx": ""
     },
     {
+      "ko": "같은 앱 알림 사이 최소 간격(초)",
+      "en": "Minimum gap between alerts from one app (s)",
+      "ctx": ""
+    },
+    {
       "ko": "계속 편집",
       "en": "Keep editing",
       "ctx": ""
@@ -808,6 +868,11 @@
     {
       "ko": "그룹 추가",
       "en": "Add group",
+      "ctx": ""
+    },
+    {
+      "ko": "금요일",
+      "en": "Friday",
       "ctx": ""
     },
     {
@@ -1001,8 +1066,8 @@
       "ctx": ""
     },
     {
-      "ko": "다른 프로그램이 {0} 키를 쓰고 있어 화면 캡처 단축키로 등록하지 못했어요",
-      "en": "Another app is already using {0}, so it couldn't be registered as the screen capture shortcut",
+      "ko": "다시 리얼톡·알림으로 먼저 말을 걸어요",
+      "en": "Starting to talk from RealTalk and alerts again",
       "ctx": ""
     },
     {
@@ -1036,8 +1101,18 @@
       "ctx": ""
     },
     {
+      "ko": "단축키",
+      "en": "Shortcuts",
+      "ctx": ""
+    },
+    {
       "ko": "단축키 '{0}'를 보낼까요?",
       "en": "Send the shortcut '{0}'?",
+      "ctx": ""
+    },
+    {
+      "ko": "단축키 {0}개를 등록하지 못했어요(기타 탭에서 바꿀 수 있어요)",
+      "en": "{0} shortcut(s) could not be registered (change them in the Other tab)",
       "ctx": ""
     },
     {
@@ -1176,6 +1251,11 @@
       "ctx": ""
     },
     {
+      "ko": "등록하지 못했어요 (오류 {0})",
+      "en": "Could not register (error {0})",
+      "ctx": ""
+    },
+    {
       "ko": "디버그",
       "en": "Debug",
       "ctx": ""
@@ -1266,6 +1346,16 @@
       "ctx": ""
     },
     {
+      "ko": "루틴",
+      "en": "Routines",
+      "ctx": ""
+    },
+    {
+      "ko": "리마인더",
+      "en": "Reminder",
+      "ctx": ""
+    },
+    {
       "ko": "리셋 하시겠습니까?\n리셋 완료 후 자동 재시작\n됩니다.",
       "en": "Are you sure you want to reset?\nThe app will restart automatically\nafter the reset.",
       "ctx": ""
@@ -1283,6 +1373,11 @@
     {
       "ko": "리얼톡 설정",
       "en": "RealTalk settings",
+      "ctx": ""
+    },
+    {
+      "ko": "리얼톡 화면 보기와 알림 말하기를 쉬어요(직접 보낸 대화와 하루 첫 인사는 그대로). 프로그램은 쉼표로 적어요. 트레이의 '30분 조용히'·'1시간 조용히'로 잠깐 쉴 수도 있어요.",
+      "en": "Pauses RealTalk screen watching and speaking about alerts (your own messages and the first greeting of the day still work). Separate programs with commas. You can also pause briefly with 'Quiet for 30 min' or 'Quiet for 1 hour' in the tray.",
       "ctx": ""
     },
     {
@@ -1356,6 +1451,11 @@
       "ctx": ""
     },
     {
+      "ko": "마이크 켜기·끄기",
+      "en": "Microphone on/off",
+      "ctx": ""
+    },
+    {
       "ko": "마이크·리얼톡 복원",
       "en": "Restore mic & RealTalk",
       "ctx": ""
@@ -1406,6 +1506,11 @@
       "ctx": ""
     },
     {
+      "ko": "말 멈추기",
+      "en": "Stop speaking",
+      "ctx": ""
+    },
+    {
       "ko": "말 안 함",
       "en": "Silent",
       "ctx": ""
@@ -1421,8 +1526,38 @@
       "ctx": ""
     },
     {
+      "ko": "매일",
+      "en": "Daily",
+      "ctx": ""
+    },
+    {
+      "ko": "매주 {0}",
+      "en": "Every {0}",
+      "ctx": ""
+    },
+    {
       "ko": "매핑 편집",
       "en": "Edit mapping",
+      "ctx": ""
+    },
+    {
+      "ko": "먼저 말 걸기: 방해 금지 시간",
+      "en": "Talking first: quiet hours",
+      "ctx": ""
+    },
+    {
+      "ko": "먼저 말 걸기: 방해 금지 프로그램 사용 중",
+      "en": "Talking first: a do-not-disturb program is in front",
+      "ctx": ""
+    },
+    {
+      "ko": "먼저 말 걸기: 쉬는 중 ({0}분 남음)",
+      "en": "Talking first: paused ({0} min left)",
+      "ctx": ""
+    },
+    {
+      "ko": "메모",
+      "en": "Memos",
       "ctx": ""
     },
     {
@@ -1596,6 +1731,11 @@
       "ctx": ""
     },
     {
+      "ko": "목요일",
+      "en": "Thursday",
+      "ctx": ""
+    },
+    {
       "ko": "무결성 검사 중...",
       "en": "Verifying integrity...",
       "ctx": ""
@@ -1641,6 +1781,11 @@
       "ctx": ""
     },
     {
+      "ko": "바쁠 때 온 알림은 모았다가 한 번에 듣기",
+      "en": "Collect alerts that arrive while busy and hear them at once",
+      "ctx": ""
+    },
+    {
       "ko": "반응 모션",
       "en": "Reaction motion",
       "ctx": ""
@@ -1658,6 +1803,11 @@
     {
       "ko": "방금 읽은 내용이 밖으로 나갈 수 있어요. ",
       "en": "What was just read could leave this PC. ",
+      "ctx": ""
+    },
+    {
+      "ko": "방해 금지",
+      "en": "Do not disturb",
       "ctx": ""
     },
     {
@@ -1843,6 +1993,11 @@
     {
       "ko": "비밀번호를 잊었나요?",
       "en": "Forgot your password?",
+      "ctx": ""
+    },
+    {
+      "ko": "비우면 모든 앱",
+      "en": "Empty = all apps",
       "ctx": ""
     },
     {
@@ -2311,6 +2466,11 @@
       "ctx": ""
     },
     {
+      "ko": "수요일",
+      "en": "Wednesday",
+      "ctx": ""
+    },
+    {
       "ko": "숨기기",
       "en": "Hide",
       "ctx": ""
@@ -2323,6 +2483,11 @@
     {
       "ko": "슬픔",
       "en": "Sad",
+      "ctx": ""
+    },
+    {
+      "ko": "시간",
+      "en": "Time",
       "ctx": ""
     },
     {
@@ -2456,6 +2621,11 @@
       "ctx": ""
     },
     {
+      "ko": "알람",
+      "en": "Alarm",
+      "ctx": ""
+    },
+    {
       "ko": "알람 시간이에요",
       "en": "Alarm time",
       "ctx": ""
@@ -2481,6 +2651,11 @@
       "ctx": ""
     },
     {
+      "ko": "알림 필터",
+      "en": "Alert filter",
+      "ctx": ""
+    },
+    {
       "ko": "알림만",
       "en": "Notifications only",
       "ctx": ""
@@ -2493,6 +2668,11 @@
     {
       "ko": "압축(BC3)",
       "en": "Compressed (BC3)",
+      "ctx": ""
+    },
+    {
+      "ko": "앱 이름(exe 이름도 돼요)이나 알림 제목에 든 낱말을 쉼표로 적어요. 차단이 허용보다 먼저예요. 모은 알림은 최대 10건이고 두 시간이 지나면 버려요(카톡 그림은 마지막 한 장만).",
+      "en": "Enter app names (exe names work too) or words in the alert title, separated by commas. Block wins over allow. Up to 10 collected alerts are kept and dropped after two hours (only the last KakaoTalk image).",
       "ctx": ""
     },
     {
@@ -2601,8 +2781,33 @@
       "ctx": ""
     },
     {
+      "ko": "영역 캡처",
+      "en": "Region capture",
+      "ctx": ""
+    },
+    {
       "ko": "예",
       "en": "Yes",
+      "ctx": ""
+    },
+    {
+      "ko": "예: Slack, 광고",
+      "en": "e.g. Slack, Ad",
+      "ctx": ""
+    },
+    {
+      "ko": "예: game.exe, obs64",
+      "en": "e.g. game.exe, obs64",
+      "ctx": ""
+    },
+    {
+      "ko": "예약·메모 목록",
+      "en": "Reminders & notes",
+      "ctx": ""
+    },
+    {
+      "ko": "예약된 타이머·알람이 없어요",
+      "en": "No timers or alarms scheduled",
       "ctx": ""
     },
     {
@@ -2643,6 +2848,11 @@
     {
       "ko": "원본",
       "en": "Original",
+      "ctx": ""
+    },
+    {
+      "ko": "월요일",
+      "en": "Monday",
       "ctx": ""
     },
     {
@@ -2693,6 +2903,21 @@
     {
       "ko": "윈도우·입력",
       "en": "Window & Input",
+      "ctx": ""
+    },
+    {
+      "ko": "윈도우가 쓰는 키라서 쓸 수 없어요",
+      "en": "Windows uses this key, so it can't be used",
+      "ctx": ""
+    },
+    {
+      "ko": "윈도우나 다른 프로그램이 {0} 키를 쓰고 있어 단축키로 등록하지 못했어요 — 설정의 기타 탭 '단축키'에서 바꿀 수 있어요",
+      "en": "Windows or another app is using {0}, so it could not be registered as a shortcut — change it under Settings, Other tab, 'Shortcuts'",
+      "ctx": ""
+    },
+    {
+      "ko": "윈도우나 다른 프로그램이 쓰는 조합이에요",
+      "en": "Windows or another app is using this combination",
       "ctx": ""
     },
     {
@@ -2781,6 +3006,16 @@
       "ctx": ""
     },
     {
+      "ko": "이 앱 알림만 듣기",
+      "en": "Only hear alerts from",
+      "ctx": ""
+    },
+    {
+      "ko": "이 앱 알림은 듣지 않기",
+      "en": "Never hear alerts from",
+      "ctx": ""
+    },
+    {
       "ko": "이 앱({0})이 서버({1})보다 오래된 버전이에요. 설정의 업데이트 탭에서 앱을 업데이트해 주세요.",
       "en": "This app ({0}) is older than the server ({1}). Please update the app from the Update tab in Settings.",
       "ctx": ""
@@ -2796,8 +3031,23 @@
       "ctx": ""
     },
     {
+      "ko": "이 키는 Ctrl·Alt·Shift 중 두 개 이상이나 Win과 함께 눌러 주세요 (Pause·ScrollLock·F13~F24는 혼자 써도 돼요)",
+      "en": "Use this key with two or more of Ctrl/Alt/Shift, or with Win (Pause, ScrollLock and F13-F24 work alone)",
+      "ctx": ""
+    },
+    {
+      "ko": "이 프로그램을 쓰는 동안",
+      "en": "While these programs are in front",
+      "ctx": ""
+    },
+    {
       "ko": "이런 말을 할 수 있어요",
       "en": "Things you can say",
+      "ctx": ""
+    },
+    {
+      "ko": "이미 '{0}'에 쓰고 있는 조합이에요",
+      "en": "This combination is already used for '{0}'",
       "ctx": ""
     },
     {
@@ -2861,6 +3111,11 @@
       "ctx": ""
     },
     {
+      "ko": "일요일",
+      "en": "Sunday",
+      "ctx": ""
+    },
+    {
       "ko": "입력 보조 — 대신 타이핑·단축키 누르기",
       "en": "Input assist - type text and press shortcuts for you",
       "ctx": ""
@@ -2873,6 +3128,11 @@
     {
       "ko": "입력창 근접 시 표시",
       "en": "Show input box when near",
+      "ctx": ""
+    },
+    {
+      "ko": "입력창 열기",
+      "en": "Open input box",
       "ctx": ""
     },
     {
@@ -2938,6 +3198,11 @@
     {
       "ko": "자비스 서버가 다른 기기({0})에 있어요. 켜면 그 기기가 이 PC의 앱·파일·전원을 조종할 수 있어요. 켤까요?",
       "en": "The Jarvis server is on another device ({0}). Turning it on lets that device control this PC's apps, files, and power. Turn it on?",
+      "ctx": ""
+    },
+    {
+      "ko": "자비스로 만든 예약·할 일·메모·루틴이에요. 삭제를 한 번 더 누르면 지워져요(메모는 휴지통 파일로 옮겨요).",
+      "en": "Reminders, to-dos, memos and routines made with Jarvis. Press Delete twice to remove one (memos go to the trash file).",
       "ctx": ""
     },
     {
@@ -3061,6 +3326,16 @@
       "ctx": ""
     },
     {
+      "ko": "저장된 루틴이 없어요",
+      "en": "No saved routines",
+      "ctx": ""
+    },
+    {
+      "ko": "저장된 메모가 없어요",
+      "en": "No saved memos",
+      "ctx": ""
+    },
+    {
       "ko": "저장하고 닫기",
       "en": "Save & close",
       "ctx": ""
@@ -3136,6 +3411,11 @@
       "ctx": ""
     },
     {
+      "ko": "정말 삭제",
+      "en": "Delete?",
+      "ctx": ""
+    },
+    {
       "ko": "정말 삭제할까요? 폴더가 통째로 지워집니다.",
       "en": "Delete this character? Its entire folder will be removed.",
       "ctx": ""
@@ -3158,6 +3438,11 @@
     {
       "ko": "정적 블렌딩",
       "en": "Stationary blending",
+      "ctx": ""
+    },
+    {
+      "ko": "정해 둔 시간에는 먼저 말 걸지 않기",
+      "en": "Don't start talking during set hours",
       "ctx": ""
     },
     {
@@ -3251,6 +3536,11 @@
       "ctx": ""
     },
     {
+      "ko": "줄의 버튼을 누른 다음 쓸 키를 누르세요. Esc는 취소, Backspace·Delete는 지우기예요. 바꾼 키는 확인을 누르면 적용돼요.",
+      "en": "Click a row's button, then press the keys to use. Esc cancels, Backspace or Delete clears. Changes apply when you press Confirm.",
+      "ctx": ""
+    },
+    {
       "ko": "중간",
       "en": "Medium",
       "ctx": ""
@@ -3308,6 +3598,11 @@
     {
       "ko": "진단",
       "en": "Diagnostics",
+      "ctx": ""
+    },
+    {
+      "ko": "집중",
+      "en": "Focus",
       "ctx": ""
     },
     {
@@ -3631,13 +3926,33 @@
       "ctx": ""
     },
     {
+      "ko": "키를 누르세요…",
+      "en": "Press keys…",
+      "ctx": ""
+    },
+    {
       "ko": "키보드 입력",
       "en": "Keyboard input",
       "ctx": ""
     },
     {
+      "ko": "키보드 입력이 꺼져 있어서 입력창을 열 수 없어요",
+      "en": "Keyboard input is off, so the input box can't be opened",
+      "ctx": ""
+    },
+    {
+      "ko": "타이머",
+      "en": "Timer",
+      "ctx": ""
+    },
+    {
       "ko": "타이머 시간이에요",
       "en": "Timer's up",
+      "ctx": ""
+    },
+    {
+      "ko": "타이머·알람·리마인더",
+      "en": "Timers, alarms & reminders",
       "ctx": ""
     },
     {
@@ -3678,6 +3993,11 @@
     {
       "ko": "텍스처 품질",
       "en": "Texture quality",
+      "ctx": ""
+    },
+    {
+      "ko": "토요일",
+      "en": "Saturday",
       "ctx": ""
     },
     {
@@ -3728,6 +4048,16 @@
     {
       "ko": "평상",
       "en": "Neutral",
+      "ctx": ""
+    },
+    {
+      "ko": "평일",
+      "en": "Weekdays",
+      "ctx": ""
+    },
+    {
+      "ko": "포모도로 {0}/{1} · {2} 중 · {3}까지",
+      "en": "Pomodoro {0}/{1} · {2} · until {3}",
       "ctx": ""
     },
     {
@@ -3856,6 +4186,16 @@
       "ctx": ""
     },
     {
+      "ko": "할 일",
+      "en": "To-dos",
+      "ctx": ""
+    },
+    {
+      "ko": "할 일이 없어요",
+      "en": "No to-dos",
+      "ctx": ""
+    },
+    {
       "ko": "할당 {0} MB / 관리힙 {1} MB",
       "en": "Allocated {0} MB / Managed heap {1} MB",
       "ctx": ""
@@ -3936,6 +4276,11 @@
       "ctx": ""
     },
     {
+      "ko": "화면 캡처",
+      "en": "Screen capture",
+      "ctx": ""
+    },
+    {
       "ko": "화면 캡처 설정",
       "en": "Screen capture settings",
       "ctx": ""
@@ -3943,6 +4288,11 @@
     {
       "ko": "화면이나 알림을 보고 먼저 말함",
       "en": "Spoke first after seeing the screen or a notification",
+      "ctx": ""
+    },
+    {
+      "ko": "화요일",
+      "en": "Tuesday",
       "ctx": ""
     },
     {
@@ -3991,6 +4341,11 @@
       "ctx": ""
     },
     {
+      "ko": "확인을 누르면 적용돼요",
+      "en": "Applies when you press Confirm",
+      "ctx": ""
+    },
+    {
       "ko": "확인중..",
       "en": "Checking...",
       "ctx": ""
@@ -4009,6 +4364,11 @@
       "ko": "회",
       "en": "x",
       "ctx": "도구 호출"
+    },
+    {
+      "ko": "휴식",
+      "en": "Break",
+      "ctx": ""
     },
     {
       "ko": "휴지통을 비울까요?",
