@@ -4,6 +4,7 @@
 // 항목 삭제를 각 저장소의 정확 일치 삭제(TimerStore.RemoveById·NotesStore.DeleteNoteById/DeleteTodoById·RoutineStore.RemoveByName)로 보낸다
 // — 자비스 도구와 같은 저장 경로다. 저장소는 스냅샷(배열 복사)으로 읽으므로 자비스가 동시에 목록을 바꿔도 깨지지 않고, 이미 지워진 항목의 삭제는
 // false로 끝난다(화면은 저장소 변경 알림으로 다시 그린다). GUI/SettingsUi/JarvisTabController.Lists가 쓴다. EditMode 테스트 대상.
+// S9 클라 몫: 예약 루틴이 붙은 알람·리마인더 줄에 루틴 이름을, 지원 중단 도구(JarvisToolSet.RetiredTools)가 든 루틴 줄에 '지원 중단'을 붙인다.
 // EN: Pure model for the Jarvis tab's reminders/notes lists (report F15): one translated display line per timer/alarm/reminder/pomodoro,
 //     to-do, note and routine, and deletion routed to each store's exact-match delete (same persistence path as the Jarvis tools).
 //     Stores are read as snapshots, so concurrent Jarvis edits are safe; deleting an item that is already gone just returns false.
@@ -72,7 +73,7 @@ namespace OpenMascotAI.Jarvis
 
         /// <summary>
         /// 예약 줄 — 울릴 시각 순(저장소 순서). "알람 '회의' · 10-05 09:30 · 평일"처럼 종류·라벨·시각(MM-dd HH:mm)·반복, 포모도로는 "포모도로 1/4 · 집중 중 · 10:25까지".
-        /// 라벨이 종류 기본 이름이면 종류만 적는다.
+        /// 라벨이 종류 기본 이름이면 종류만 적는다. 만료 때 돌릴 루틴이 있으면 끝에 " · 루틴 '출근 모드'"(F20).
         /// </summary>
         public static List<JarvisListRow> TimerRows(IReadOnlyList<TimerEntry> entries)
         {
@@ -118,7 +119,10 @@ namespace OpenMascotAI.Jarvis
             return rows;
         }
 
-        /// <summary>루틴 줄 — "이름 · n단계". 열쇠는 이름(저장소에서 대소문자 무시 유일).</summary>
+        /// <summary>
+        /// 루틴 줄 — "이름 · n단계". 열쇠는 이름(저장소에서 대소문자 무시 유일). S9에서 뺀 도구가 든 루틴은 " · 지원 중단된 도구 포함"을 붙인다 —
+        /// 서버가 그 루틴의 예약을 거부하고, 실행하면 그 단계는 건너뛴다(다시 저장하라는 신호).
+        /// </summary>
         public static List<JarvisListRow> RoutineRows(IReadOnlyList<Routine> routines)
         {
             var rows = new List<JarvisListRow>();
@@ -126,13 +130,25 @@ namespace OpenMascotAI.Jarvis
             foreach (var r in routines)
             {
                 if (r == null) continue;
+                int steps = r.Steps != null ? r.Steps.Count : 0;
                 rows.Add(new JarvisListRow
                 {
                     Kind = JarvisListKind.Routine, Id = r.Name,
-                    Text = Loc.F("{0} · {1}단계", OneLine(r.Name), r.Steps != null ? r.Steps.Count : 0),
+                    Text = HasRetiredTool(r)
+                        ? Loc.F("{0} · {1}단계 · 지원 중단된 도구 포함", OneLine(r.Name), steps)
+                        : Loc.F("{0} · {1}단계", OneLine(r.Name), steps),
                 });
             }
             return rows;
+        }
+
+        /// <summary>루틴에 지원 중단 도구(JarvisToolSet.RetiredTools) 단계가 있는가.</summary>
+        static bool HasRetiredTool(Routine r)
+        {
+            if (r?.Steps == null) return false;
+            foreach (var s in r.Steps)
+                if (s != null && JarvisToolSet.IsRetired(s.Tool)) return true;
+            return false;
         }
 
         /// <summary>
@@ -166,7 +182,9 @@ namespace OpenMascotAI.Jarvis
                 ? kind + " · " + when
                 : kind + " '" + label + "' · " + when;
             string repeat = RepeatName(e);
-            return repeat.Length == 0 ? text : text + " · " + repeat;
+            if (repeat.Length > 0) text += " · " + repeat;
+            if (!string.IsNullOrEmpty(e.Routine)) text += " · " + Loc.F("루틴 '{0}'", OneLine(e.Routine));
+            return text;
         }
 
         /// <summary>예약 종류 이름(번역) — 리마인더는 탭 라벨과 같은 "리마인더"(TimerStore.KindName의 "알림"은 LLM용).</summary>

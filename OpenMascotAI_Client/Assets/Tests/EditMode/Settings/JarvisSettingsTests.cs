@@ -24,6 +24,26 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(30, j.toolTimeoutSec);
             Assert.IsTrue(j.showInLog);
             Assert.IsTrue(j.useLora, "도구 턴 페르소나 LoRA는 기본 켜짐(재학습 LoRA 실측)");
+            Assert.IsTrue(j.allowMemory, "기억 도구(보고서 F19, 서버 실행)는 기본 켬 — 서버가 allow_memory 없는 구 클라에 쓰는 기본값과 같다");
+        }
+
+        /// <summary>기억(memory) 카테고리(S9) — 서버 CATEGORIES의 16번째. 토글이 꺼지면 서버가 remember_fact·forget_fact를 프롬프트에서 뺀다.</summary>
+        [Test]
+        public void MemoryCategory_IsKnown_AndFollowsItsToggle()
+        {
+            CollectionAssert.Contains(JarvisCategories.All, "memory");
+            Assert.AreEqual("memory", JarvisCategories.Memory);
+            Assert.IsTrue(new JarvisSettings().IsCategoryAllowed(JarvisCategories.Memory));
+            Assert.IsFalse(new JarvisSettings { allowMemory = false }.IsCategoryAllowed("memory"));
+        }
+
+        /// <summary>카테고리 목록은 서버 catalog.CATEGORIES와 1:1(순서까지) — 한쪽만 늘면 허용 토글이 서버에 전달되지 않는다.</summary>
+        [Test]
+        public void Categories_All_MatchesServerList()
+        {
+            CollectionAssert.AreEqual(
+                new[] { "app", "window", "system", "display", "file", "web", "shell", "media", "input", "timer", "clipboard", "notes", "screen", "self", "network", "memory" },
+                JarvisCategories.All);
         }
 
         /// <summary>기본값이 ON이라는 사실 자체를 못박는 테스트 — 근거는 재학습 Qwen LoRA(scale 8.0) 실측(스펙 부록 D·E).

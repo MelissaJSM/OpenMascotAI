@@ -69,6 +69,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             InstallResetPlacementAction(gm, ctx);
             InstallWindowsAndBoundary(gm, ctx);
             InstallResizeGrips(ctx);
+            InstallWindowScale(ctx);   // 창 배율(C15) — 창 셋과 컨텍스트 메뉴, 설정 확인 때 다시 적용
 
             // ── 8) NavRail 탭 14개(= TabsEnum) ───────────────────────────────────────────────
             WireNavRail(ctx.SettingRt, ctx.SettingCtrl);

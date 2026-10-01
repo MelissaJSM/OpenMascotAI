@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Jarvis/JarvisProtocol.cs
 // 서버↔클라 자비스 와이어 DTO(JsonUtility 직렬화, 필드명 = JSON 키): tool_request/status 수신, tool_result 송신,
-// chat 요청의 jarvis 객체. ServerClient.Protocol/ServerClient.Jarvis가 읽고 쓰며, 서버 Core/jarvis와 키가 1:1이다.
+// chat 요청의 jarvis 객체(허용·확인 토글, 루틴·별칭 이름, 예약 루틴 정의 routine_defs — S9 F20). ServerClient.Protocol/ServerClient.Jarvis가
+// 읽고 쓰며, 서버 Core/jarvis와 키가 1:1이다(routine_defs는 Core/jarvis/routine_schedule이 읽는다).
 // EN: Wire DTOs for the Jarvis protocol (field names are the JSON keys): incoming tool_request/status,
 //     outgoing tool_result, and the `jarvis` block of a chat request. Used by ServerClient; mirrors Core/jarvis.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -73,6 +74,31 @@ namespace OpenMascotAI.Jarvis
         }
     }
 
+    /// <summary>예약 루틴 정의의 단계 하나 — 도구 이름과 인자 JSON 문자열(서버가 json.loads로 읽는다, 빈 글이면 인자 없음).</summary>
+    [Serializable]
+    public class RoutineStepWire
+    {
+        /// <summary>도구 이름(카탈로그 철자).</summary>
+        public string tool;
+        /// <summary>인자 객체의 JSON 텍스트(JarvisJson.Write).</summary>
+        public string args_json;
+    }
+
+    /// <summary>
+    /// 예약 루틴 정의 하나(보고서 F20) — chat 페이로드 jarvis.routine_defs의 원소. 서버 routine_schedule이 알람·리마인더의 routine 인자를
+    /// 이 정의로 판정한다(서버 risk_for OR 이 needs_confirm — 하나라도 확인이면 예약 거부). 만드는 곳은 JarvisRoutineDefs.Build.
+    /// </summary>
+    [Serializable]
+    public class RoutineDefWire
+    {
+        /// <summary>저장된 루틴 이름.</summary>
+        public string name;
+        /// <summary>실행 순서대로의 단계(상한 JarvisRoutineDefs.MaxSteps까지만 싣는다).</summary>
+        public RoutineStepWire[] steps;
+        /// <summary>클라 판정 — 단계 중 하나라도 확인이 필요한가(RoutineTools.NeedsConfirm, 실행 경로와 같은 사전 판정).</summary>
+        public bool needs_confirm;
+    }
+
     /// <summary>`chat` 요청의 `jarvis` 객체 — 서버 jarvis_tools.build_tools/risk_for가 읽는 평면 키(스펙 §3). JarvisSettings와 1:1.</summary>
     [Serializable]
     public class JarvisChatPayload
@@ -84,7 +110,7 @@ namespace OpenMascotAI.Jarvis
                     confirm_app_exit, confirm_mascot_mode;
         /// <summary>카테고리별 허용 — 꺼진 카테고리의 도구는 서버가 카탈로그에서 뺀다.</summary>
         public bool allow_app, allow_window, allow_system, allow_display, allow_file, allow_web, allow_shell, allow_media,
-                    allow_input, allow_timer, allow_clipboard, allow_notes, allow_screen, allow_self, allow_network;
+                    allow_input, allow_timer, allow_clipboard, allow_notes, allow_screen, allow_self, allow_network, allow_memory;
         /// <summary>도구 턴에도 페르소나 LoRA를 쓸지 — 기본 false면 서버가 이 요청만 LoRA scale 0으로 내린다.</summary>
         public bool use_lora;
         /// <summary>턴당 최대 도구 호출 수 · 도구 타임아웃(초) · 확인 대기(초) — 서버가 클라 대기 시간을 이에 맞춘다.</summary>
@@ -93,14 +119,24 @@ namespace OpenMascotAI.Jarvis
         public string[] routines;
         /// <summary>사용자 별칭 이름(앱 경로 대상 / URL 대상) — launch_app·open_site 설명 끝에 "Known: …"(4차 스펙 §4).</summary>
         public string[] app_aliases, site_aliases;
+        /// <summary>
+        /// 저장된 루틴 정의 전부(보고서 F20) — 서버 routine_schedule이 알람·리마인더의 routine 인자를 판정한다. 목록이 있으면(빈 목록 포함) 서버는
+        /// '정의를 보내는 클라'로 보고, 없는 이름은 routine_not_found로 답한다. 자비스가 꺼져 있으면 빈 목록(서버가 도구를 붙이지 않는다).
+        /// </summary>
+        public RoutineDefWire[] routine_defs;
 
-        /// <summary>설정 객체를 와이어 형태로 평탄화한다. 설정이 null이면 enabled=false만 담긴 페이로드. ServerClient가 chat마다 부른다.</summary>
-        public static JarvisChatPayload From(JarvisSettings s, string[] routineNames = null, string[] appAliases = null, string[] siteAliases = null)
+        /// <summary>
+        /// 설정 객체를 와이어 형태로 평탄화한다. 설정이 null이면 enabled=false만 담긴 페이로드. ServerClient가 chat마다 부른다.
+        /// routineDefs는 JarvisHost.RoutineDefs(자비스가 켜져 있을 때만 채운다) — null이면 빈 목록.
+        /// </summary>
+        public static JarvisChatPayload From(JarvisSettings s, string[] routineNames = null, string[] appAliases = null, string[] siteAliases = null,
+                                             RoutineDefWire[] routineDefs = null)
         {
             if (s == null) return new JarvisChatPayload { enabled = false };
             return new JarvisChatPayload
             {
                 routines = routineNames ?? new string[0],
+                routine_defs = routineDefs ?? new RoutineDefWire[0],
                 app_aliases = appAliases ?? new string[0], site_aliases = siteAliases ?? new string[0],
                 enabled = s.enabled,
                 confirm_master = s.confirmMaster, confirm_powershell = s.confirmPowershell, confirm_power = s.confirmPower,
@@ -109,7 +145,7 @@ namespace OpenMascotAI.Jarvis
                 allow_app = s.allowApp, allow_window = s.allowWindow, allow_system = s.allowSystem, allow_display = s.allowDisplay,
                 allow_file = s.allowFile, allow_web = s.allowWeb, allow_shell = s.allowShell, allow_media = s.allowMedia,
                 allow_input = s.allowInput, allow_timer = s.allowTimer, allow_clipboard = s.allowClipboard, allow_notes = s.allowNotes,
-                allow_screen = s.allowScreen, allow_self = s.allowSelf, allow_network = s.allowNetwork,
+                allow_screen = s.allowScreen, allow_self = s.allowSelf, allow_network = s.allowNetwork, allow_memory = s.allowMemory,
                 use_lora = s.useLora,
                 max_calls = s.maxCalls, tool_timeout = s.toolTimeoutSec, confirm_wait = s.confirmWaitSec,
             };

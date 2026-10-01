@@ -35,6 +35,7 @@ namespace OpenMascotAI.Jarvis.Tests
                                JarvisConfirmAllow.TargetOf("launch_app", Args("name_or_path", "powershell", "args", "Remove-Item x")));
             Assert.AreEqual(@"C:\a.txt|notepad", JarvisConfirmAllow.TargetOf("open_with", Args("path", @"C:\a.txt", "app", "notepad")));
             Assert.AreEqual(@"C:\shot.png", JarvisConfirmAllow.TargetOf("save_screenshot", Args("path", @"C:\shot.png")));
+            Assert.AreEqual(@"C:\cat.png", JarvisConfirmAllow.TargetOf("view_file", Args("path", @" C:\cat.png ")), "보여 주기 기억은 파일 단위(S9)");
             Assert.AreEqual("유튜브|https://youtube.com", JarvisConfirmAllow.TargetOf("register_alias", Args("name", "유튜브", "target", "https://youtube.com")));
             Assert.AreEqual("save:출근 모드", JarvisConfirmAllow.TargetOf("routine", Args("action", "Save", "name", "출근 모드")));
             Assert.AreNotEqual(JarvisConfirmAllow.TargetOf("routine", Args("action", "save", "name", "x")), JarvisConfirmAllow.TargetOf("routine", Args("action", "delete", "name", "x")));

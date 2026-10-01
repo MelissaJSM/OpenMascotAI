@@ -3,6 +3,7 @@
 // 창 우하단 리사이즈 그립(씬 베이크, 창 직계 "ResizeGrip"). 드래그로 Target.sizeDelta를 바꾸고 좌상단 모서리를 고정하며,
 // 저장은 DraggableWindow.SaveSize, 재클램프는 OnResized 훅(설치기가 ClampNowToScreen으로 배선)에 맡긴다.
 // ClickThroughController.ResizeGrips에 등록돼 드래그 중엔 그립 밖에서도 창이 인터랙티브로 유지된다.
+// 창 배율(C15): 포인터 이동(화면 px)을 창 배율로 나눠 로컬 크기에 더하고, 화면 상한도 배율로 나누며, 좌상단 고정 이동은 배율을 곱한다(WindowScaleRule).
 // EN: Bottom-right resize grip for the draggable windows — drag changes sizeDelta with the top-left corner pinned;
 //     persistence and re-clamping are delegated to DraggableWindow via SaveSize/OnResized.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -30,6 +31,7 @@ namespace OpenMascotAI.GUI.Window
         Vector2 _startSize;
         Vector2 _startPointer;
         Vector3 _startPos;
+        float _scale = 1f;   // 드래그 시작 때의 창 배율(C15, DraggableWindow.UiScale) — 드래그 도중 배율이 바뀌어도 이 드래그는 같은 배율로 계산
         bool _resizing;
 
         /// <summary>드래그 중 여부 (클릭스루 게이트는 W2에서 이 프로퍼티로 소비 예정).</summary>
@@ -46,22 +48,24 @@ namespace OpenMascotAI.GUI.Window
             _startSize = Target.sizeDelta;
             _startPointer = e.position;
             _startPos = Target.position;
+            _scale = Window != null ? Window.UiScale : 1f;
         }
 
         /// <summary>드래그 중 — 시작값 기준으로 크기를 계산·클램프하고 좌상단을 고정하도록 position을 보정한 뒤 OnResized.</summary>
         public void OnDrag(PointerEventData e)
         {
             if (!_resizing) return;
-            var size = WindowResizeMath.SizeFromDrag(_startSize, e.position - _startPointer);
-            Target.sizeDelta = WindowResizeMath.Clamp(size, MinSize,
-                new Vector2(Screen.width, Screen.height), WindowResizeMath.ScreenEdgeMargin);
+            // 창 배율(C15) — 포인터 이동(화면 px)은 배율로 나눠 로컬 크기에 더한다(배율 1.5 창을 30px 끌면 로컬 20). 화면 상한도 배율로 나눈다.
+            var size = WindowResizeMath.SizeFromDrag(_startSize, WindowScaleRule.LocalDelta(e.position - _startPointer, _scale));
+            Target.sizeDelta = WindowScaleRule.ClampLocalSize(size, MinSize,
+                new Vector2(Screen.width, Screen.height), WindowResizeMath.ScreenEdgeMargin, _scale);
             // pivot(1,1)인 설정/로그 SidePanel은 sizeDelta만 바꾸면 우측 변이 고정된 채
             // 왼쪽으로 자라 그립이 포인터에서 이탈한다 — 시작 위치 기준 절대 계산으로
-            // 좌상단 모서리를 고정(임의 pivot 대응, 드리프트 없음). 오버레이 캔버스
-            // scaleFactor 1 전제(DraggableWindow와 동일 — position 단위=스크린 픽셀).
+            // 좌상단 모서리를 고정(임의 pivot 대응, 드리프트 없음). position 단위=스크린 픽셀(오버레이 캔버스 scaleFactor 1)이라
+            // 로컬 크기 변화에 창 배율을 곱해 옮긴다(배율 1이면 예전 계산과 같다).
             var pivot = Target.pivot;
-            var pos = WindowResizeMath.PositionForFixedTopLeft(
-                (Vector2)_startPos, pivot, _startSize, Target.sizeDelta);
+            var pos = WindowScaleRule.PositionForFixedTopLeft(
+                (Vector2)_startPos, pivot, _startSize, Target.sizeDelta, _scale);
             Target.position = new Vector3(pos.x, pos.y, _startPos.z);
             // 화면 밖으로 밀려나는 것에 대한 재클램프는 OnResized 훅이 맡는다 —
             // 부트스트랩(UiRuntimeBootstrap.Windows)이 DraggableWindow.ClampNowToScreen을 배선한다.

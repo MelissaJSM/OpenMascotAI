@@ -12,8 +12,11 @@ namespace OpenMascotAI.Jarvis.Tests
     /// </summary>
     public class JarvisToolSetTests
     {
-        /// <summary>서버 카탈로그(Core/ai/jarvis_tools.py)와 맞춰 둔 도구 개수.</summary>
-        const int ExpectedToolCount = 94;
+        /// <summary>
+        /// 서버 카탈로그(Core/jarvis/catalog.py)에서 클라이언트가 실행하는 도구 개수 — 카탈로그 96개 중 서버 실행 4개(웹 2·기억 2)를 뺀 92개.
+        /// K10(S9 클라 몫): 늘 미지원으로 답하던 3개(clipboard_history·ocr_active_window·set_night_light)를 빼고(94 → 91) view_file을 더했다(→ 92).
+        /// </summary>
+        const int ExpectedToolCount = 92;
 
         static List<IJarvisTool> All()
         {
@@ -72,6 +75,35 @@ namespace OpenMascotAI.Jarvis.Tests
                 Assert.IsTrue(names.Add(t.Name), $"이름 중복: {t.Name}");
             }
             Assert.AreEqual(ExpectedToolCount, names.Count);
+        }
+
+        /// <summary>
+        /// S9에서 서버 카탈로그가 뺀 도구 3개 — 클라 등록에서도 빠져야 한다(남아 있으면 모델이 부를 수 없는 도구가 루틴·기록에 남는다).
+        /// 지원 중단 목록(JarvisToolSet.RetiredTools)은 저장 루틴 표시(지원 중단)와 러너 안내가 쓴다.
+        /// </summary>
+        [Test]
+        public void RetiredTools_AreNotRegistered_AndListedAsRetired()
+        {
+            var all = All();
+            foreach (var name in new[] { "clipboard_history", "ocr_active_window", "set_night_light" })
+            {
+                Assert.IsNull(all.Find(t => t.Name == name), name + "이(가) 아직 등록돼 있어요");
+                Assert.IsTrue(JarvisToolSet.IsRetired(name), name + "이(가) 지원 중단 목록에 없어요");
+            }
+            Assert.IsFalse(JarvisToolSet.IsRetired("get_clipboard_text"));
+            Assert.IsFalse(JarvisToolSet.IsRetired(null));
+            CollectionAssert.AreEquivalent(new[] { "clipboard_history", "ocr_active_window", "set_night_light" }, JarvisToolSet.RetiredTools);
+        }
+
+        /// <summary>view_file(보고서 F21) — 이미지 첨부는 클라 몫. file 카테고리(allow_file), 읽기 전용이라 위험 그룹이 없고, 스레드풀에서 돈다.</summary>
+        [Test]
+        public void ViewFile_IsReadOnlyFileTool()
+        {
+            var t = All().Find(x => x.Name == "view_file");
+            Assert.IsNotNull(t, "view_file 도구가 없어요");
+            Assert.AreEqual(JarvisCategories.File, t.Category);
+            Assert.IsNull(t.RiskGroup(Args("path", "사진.png")), "서버 risk safe와 같은 읽기 도구 — 확인 등급이 없어야 해요");
+            Assert.IsFalse(t.NeedsMainThread, "파일 읽기는 스레드풀에서");
         }
 
         [Test]

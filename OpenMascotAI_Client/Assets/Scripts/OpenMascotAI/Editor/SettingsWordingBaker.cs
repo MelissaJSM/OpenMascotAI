@@ -39,15 +39,15 @@ namespace OpenMascotAI.EditorTools
         /// <summary>
         /// 기타 탭에서 베이커가 만든 카드(씬에 덧붙인 오브젝트)의 순서 — 리얼톡 묶음(발화 적극성·리얼톡 검색)이 위 카드들(리얼톡 설정·화면 캡처 설정)
         /// 바로 뒤에 붙고, 이어서 먼저 말 걸기·알림·단축키(방해 금지·알림 필터·단축키 — K9 QuietHotkeyUiBaker), 그다음 시작 관련(윈도우 시작·마이크·
-        /// 리얼톡 복원·하루 첫 인사 — K8 ServerFeatureUiBaker), 마지막이 언어. 앞의 프리팹 카드 넷(알림·감정 인식·리얼톡 설정·화면 캡처)은 프리팹 순서
-        /// 그대로다(인스턴스에서 바꿀 수 없다).
+        /// 리얼톡 복원·하루 첫 인사 — K8 ServerFeatureUiBaker), 그다음 화면 표시(언어, 창 배율 — K10 WindowScaleRowBaker). 앞의 프리팹 카드 넷(알림·감정 인식·
+        /// 리얼톡 설정·화면 캡처)은 프리팹 순서 그대로다(인스턴스에서 바꿀 수 없다).
         /// </summary>
         public static readonly string[] EtcAddedOrder =
         {
             "SpeakLevelCard", "RealTalkLookupCard",
             OpenMascotAI.GUI.SettingsUi.QuietCardsBinder.DndCardName, OpenMascotAI.GUI.SettingsUi.QuietCardsBinder.FilterCardName,
             OpenMascotAI.GUI.SettingsUi.HotkeyRowsController.CardName,
-            "StartupCard", "RestoreLastStateCard", ServerFeatureUiBaker.GreetingCardName, "LanguageCard",
+            "StartupCard", "RestoreLastStateCard", ServerFeatureUiBaker.GreetingCardName, "LanguageCard", WindowScaleRowBaker.CardName,
         };
 
         /// <summary>감정 카드 토글 라벨(설명서와 같은 이름, 구 "감정 말풍선").</summary>

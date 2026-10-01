@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // JarvisHost/JarvisHost.Tools.cs — JarvisHost의 도구 지원 조각(IJarvisHost의 캡처·클립보드·self 구현).
-// screen 도구 → CaptureScreen*Async(창 전면화 → GDI 캡처 → 축소 → JPEG → /upload/image), clipboard 도구 → ClipboardGet/Set,
+// screen 도구 → CaptureScreen*Async(창 전면화 → GDI 캡처 → 축소 → JPEG → /upload/image), view_file → UploadImageAsync(그림 파일 그대로 /upload/image),
+// clipboard 도구 → ClipboardGet/Set,
 // self(mascot) 도구 → MascotCommand/MascotStatus(설정·로그 창, 관찰/생각 토글, 숨김/표시, 캐릭터 전환, 종료 예약).
 // EN: JarvisHost partial implementing the Unity-side host services for tools: screen capture + upload,
 //     clipboard access (main thread), and mascot self-control commands including deferred quit/restart.
@@ -49,6 +50,25 @@ namespace OpenMascotAI.JarvisHost
                 {
                     try { _server.UploadImage(jpeg, id => tcs.TrySetResult(id)); }
                     catch (Exception e) { DebugLog.Verbose("[JarvisHost] 화면 업로드 시작 실패: " + e.Message); tcs.TrySetResult(null); }
+                }, () => tcs.TrySetResult(null));
+                return await tcs.Task.ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>
+        /// IJarvisHost — view_file(보고서 F21)의 그림 바이트를 서버 /upload/image에 그대로 올려 image_id를 돌려준다(채팅 첨부와 같은 크기 비례 시간 상한).
+        /// 빈 데이터·서버 없음·종료 중·ct 취소는 null. 업로드는 코루틴(UnityWebRequest)이라 메인스레드에서 시작한다.
+        /// </summary>
+        public async Task<string> UploadImageAsync(byte[] data, string fileName, string contentType, CancellationToken ct)
+        {
+            if (data == null || data.Length == 0 || _server == null || _shutdown) return null;
+            var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (ct.Register(() => tcs.TrySetResult(null)))
+            {
+                Post(() =>
+                {
+                    try { _server.UploadImageFile(data, fileName, contentType, id => tcs.TrySetResult(id)); }
+                    catch (Exception e) { DebugLog.Verbose("[JarvisHost] 파일 업로드 시작 실패: " + e.Message); tcs.TrySetResult(null); }   // loc-ignore 진단 로그
                 }, () => tcs.TrySetResult(null));
                 return await tcs.Task.ConfigureAwait(false);
             }

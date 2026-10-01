@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // JarvisHost/JarvisHost.cs — JarvisHost(MonoBehaviour, IJarvisHost)의 본체 조각: 상태 필드·Bind(협력자 생성·도구 등록·파일 색인)·
-// Update(메인스레드 큐 소화 + 타이머/확인 마이크/알림/종료 펌프)·OnDestroy. 다른 조각: .Confirm / .Pump / .Tools.
+// Update(메인스레드 큐 소화 + 타이머/확인 마이크/알림/예약 루틴/종료 펌프)·OnDestroy. 다른 조각: .Confirm / .Pump / .Tools / .Routines(예약 루틴, K10).
 // UiRuntimeBootstrap.Jarvis가 AddComponent 뒤 Bind(ServerClient, Dimmers)를 부르고, 설정 탭은 ExecutionLog·ConfirmAllow를 바인딩한다.
 // EN: Main partial of the Unity-side Jarvis host: owns registry/log/undo/recent/allow-list, builds the dispatcher and
 //     confirm panel in Bind, pumps the main-thread queue and periodic services in Update. Created by UiRuntimeBootstrap.
@@ -100,8 +100,11 @@ namespace OpenMascotAI.JarvisHost
         readonly ConcurrentQueue<(Action run, Action cancel)> _main = new ConcurrentQueue<(Action, Action)>();
         /// <summary>Update 예외를 종류당 한 번만 남기기 위한 집합(매 프레임 같은 줄로 로그를 채우지 않는다).</summary>
         readonly HashSet<string> _loggedUpdateErrors = new HashSet<string>();
-        /// <summary>아직 시작하지 않은 tool_request(턴당 순차 — 메인스레드에서만 만진다).</summary>
-        readonly Queue<(ToolRequestMsg req, Action<ToolResultPayload> done)> _pending = new Queue<(ToolRequestMsg, Action<ToolResultPayload>)>();
+        /// <summary>
+        /// 아직 시작하지 않은 tool_request(턴당 순차 — 메인스레드에서만 만진다). 받은 시각을 함께 들고, 앞의 일(예약 루틴·긴 도구)이 길어져 서버가 이미
+        /// 기다리기를 그만뒀을 요청은 실행하지 않고 timeout으로 닫는다(JarvisToolRequestQueue, K10 검토 1).
+        /// </summary>
+        readonly JarvisToolRequestQueue _pending = new JarvisToolRequestQueue();
         /// <summary>진행 중인 요청의 취소 소스(인터럽트가 Cancel)와 진행 중 플래그.</summary>
         CancellationTokenSource _currentCts; bool _busy;
         /// <summary>타이머 통보 재시도 큐 — (문구, 포기 시각). 서버가 한가할 때 PumpAnnounce가 하나씩 보낸다.</summary>
@@ -192,6 +195,8 @@ namespace OpenMascotAI.JarvisHost
             try
             {
                 _timers = new OpenMascotAI.Jarvis.Tools.TimerTools.Service(_dataDir);
+                _timers.RoutineDue += OnRoutineDue;         // 예약 루틴(F20) — 만료 때 대기열에 넣고 한가할 때 돌린다(.Routines)
+                _timers.RoutineMissed += OnRoutineMissed;   // 앱이 꺼져 있던 동안 지난 알람(G21) — 루틴은 돌리지 않고 안내만(.Routines)
                 _notes = new OpenMascotAI.Jarvis.Tools.NotesStore(Path.Combine(_dataDir, "Notes"));
                 _routines = new OpenMascotAI.Jarvis.Tools.RoutineStore(Path.Combine(_dataDir, "routines.json"));
             }
@@ -240,6 +245,8 @@ namespace OpenMascotAI.JarvisHost
             OpenMascotAI.Jarvis.Tools.FileIndex.Stop();   // 감시 해제 + 미저장 색인 캐시 저장
             _shutdown = true;
             _exit.Cancel();          // 예약된 종료는 이 호스트와 함께 사라진다(씬 재로드 뒤 뒤늦게 터지지 않게)
+            try { _scheduledCts.Cancel(); } catch (Exception) { }   // 도는 예약 루틴은 다음 단계 전에 멈춘다(.Routines)
+            _scheduledRoutines.Clear();
             CancelPending("shutdown");
             // 큐에 남은 메인스레드 작업은 다시 실행될 기회가 없다 — 기다리는 쪽(TaskCompletionSource)을
             // 전부 풀어 주지 않으면 await가 영원히 매달린다.
@@ -260,6 +267,7 @@ namespace OpenMascotAI.JarvisHost
             try { _timers?.Tick(Time.unscaledDeltaTime, this); } catch (Exception e) { LogUpdateError("timer", e); }
             try { PumpConfirmMic(); } catch (Exception e) { LogUpdateError("confirm-mic", e); }
             try { PumpAnnounce(); } catch (Exception e) { LogUpdateError("announce", e); }
+            try { PumpScheduledRoutines(); } catch (Exception e) { LogUpdateError("scheduled-routine", e); }
             try { PumpShutdown(); } catch (Exception e) { LogUpdateError("shutdown", e); }
         }
 

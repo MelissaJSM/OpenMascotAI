@@ -37,11 +37,12 @@ namespace OpenMascotAI.Jarvis
         bool _readThisTurn;
 
         /// <summary>
-        /// 내용을 읽어 들이는 도구(반출 표식을 세운다) — 클립보드·파일 본문·화면·브라우저 주소. list_dir·find_files 같은
+        /// 내용을 읽어 들이는 도구(반출 표식을 세운다) — 클립보드·파일 본문·화면·그림 파일(view_file, S9)·브라우저 주소. list_dir·find_files 같은
         /// 이름/메타 조회는 제외(본문이 아니다). 서버 실행 도구(read_webpage)는 범위 밖(S3가 대상 주소를 막았다).
+        /// 서버 _EXTERNAL_READ_TOOLS(같은 턴의 remember_fact 거부)와 같은 취지 — S9에서 뺀 clipboard_history·ocr_active_window는 목록에서도 뺐다.
         /// </summary>
         static readonly System.Collections.Generic.HashSet<string> ReadTools = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal)
-        { "get_clipboard_text", "clipboard_history", "read_text_file", "search_in_files", "capture_screen", "ocr_active_window", "get_browser_url" };
+        { "get_clipboard_text", "read_text_file", "search_in_files", "capture_screen", "view_file", "get_browser_url" };
 
         /// <summary>
         /// 읽은 것을 밖으로 내보낼 수 있는 도구(반출) — 외부 주소 열기·브라우저로 URL 열기·네트워크 요청.
@@ -258,11 +259,15 @@ namespace OpenMascotAI.Jarvis
             return await ExecuteAsync(tool, args, ct, record: false).ConfigureAwait(false);
         }
 
-        /// <summary>루틴 단계가 확인 대상인지 — 클라 RiskGroup(판정 실패는 "unknown"=확인)·설정·기억한 허용을 본다.</summary>
-        public bool StepNeedsConfirm(IJarvisTool tool, ToolArgs args)
+        /// <summary>
+        /// 루틴 단계가 확인 대상인지 — 클라 RiskGroup(판정 실패는 "unknown"=확인)·설정·기억한 허용을 본다.
+        /// includeTurnRead=false는 대화 턴 밖의 판정(예약 루틴 실행, F20) — "같은 턴의 읽기 뒤 반출" 표식(부록 S13)은 그 대화 턴의 일이라
+        /// 지난 턴에 남은 표식으로 예약 실행을 막지 않는다(새 채팅 전까지 표식이 남아 있다). 그 밖의 판정은 같다.
+        /// </summary>
+        public bool StepNeedsConfirm(IJarvisTool tool, ToolArgs args, bool includeTurnRead = true)
         {
             // 부록 S13 — 같은 턴(루틴 포함)에 읽기가 있었으면 반출 단계는 기억한 허용으로도 건너뛰지 않고 확인한다.
-            if (IsExportTool(tool.Name) && _readThisTurn) return true;
+            if (includeTurnRead && IsExportTool(tool.Name) && _readThisTurn) return true;
             string group;
             try { group = tool.RiskGroup(args); } catch (Exception) { group = "unknown"; }
             var settings = _host?.Settings;
@@ -333,9 +338,15 @@ namespace OpenMascotAI.Jarvis
             return ToolOutcome.Failure("timeout");
         }
 
-        /// <summary>최근 실행 기록·루틴 단계로 쓸 수 있는 도구 — 마스코트 자신(self)과 화면 캡처(screen)는 제외.</summary>
+        /// <summary>
+        /// 최근 실행 기록·루틴 단계로 쓸 수 있는 도구 — 마스코트 자신(self)·화면 캡처(screen)와 그림 첨부(view_file)는 제외.
+        /// 그림 첨부는 결과가 다음 LLM 호출에 붙는 그림이라 되풀이할 동작이 아니다(루틴으로 돌리면 아무도 보지 않는 그림만 서버에 올라간다).
+        /// </summary>
         static bool IsRecordable(IJarvisTool tool)
-            => tool.Category != JarvisCategories.Self && tool.Category != JarvisCategories.Screen;
+            => tool.Category != JarvisCategories.Self && tool.Category != JarvisCategories.Screen && !IsAttachTool(tool.Name);
+
+        /// <summary>결과가 서버에 올린 그림(image_id)인 첨부 도구인가 — capture_screen은 screen 카테고리라 따로, view_file은 file 카테고리라 이름으로 본다.</summary>
+        public static bool IsAttachTool(string name) => name == "view_file";
 
         /// <summary>확인 패널 첫 줄 — 도구별로 사람이 읽을 문장을 만든다(테스트가 문구 분기를 지킨다).</summary>
         /// <param name="group">이 확인의 위험 그룹(디스패처가 넘긴다) — 쓰기 계열은 그룹으로 확인 사유(새 실행 파일·보호 위치·덮어쓰기·새 파일)를 가른다.</param>
@@ -345,6 +356,8 @@ namespace OpenMascotAI.Jarvis
             {
                 case "power": return PowerConfirmMessage(args.GetString("action"));
                 case "move_to_recycle_bin": return Loc.F("'{0}'을(를) 휴지통으로 보낼까요?", args.GetString("path"));
+                // view_file(S9) — 서버 risk safe라 K5 규칙(ShouldConfirm)으로는 묻지 않지만, 서버가 확인을 요청하면 무엇을 보여 주는지 말한다.
+                case "view_file": return Loc.F("'{0}'을(를) 보여 줄까요?", args.GetString("path"));
                 case "empty_recycle_bin": return Loc.T("휴지통을 비울까요?");
                 case "kill_process": return Loc.F("'{0}' 프로세스를 강제 종료할까요?", args.GetString("name_or_pid"));
                 case "close_app": return Loc.F("'{0}'을(를) 강제 종료할까요?", args.GetString("name"));

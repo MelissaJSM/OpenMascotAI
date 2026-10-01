@@ -120,6 +120,17 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>
+        /// 이름이 통째로 같은(대소문자 무시) 루틴 — 예약 실행(F20)이 쓴다. 서버가 저장된 이름으로 바꿔 보낸 이름이라 부분 일치로 찾지 않는다
+        /// (예약 뒤 그 루틴을 지우고 비슷한 이름을 새로 저장했을 때 다른 루틴이 돌지 않게). 없으면 null.
+        /// </summary>
+        public Routine FindExact(string name)
+        {
+            var q = (name ?? "").Trim();
+            if (q.Length == 0) return null;
+            lock (_gate) return _routines.Find(x => string.Equals(x.Name, q, StringComparison.OrdinalIgnoreCase));
+        }
+
         /// <summary>부분 일치하는 이름들(모호할 때 사용자에게 보여 줄 후보).</summary>
         public List<string> Candidates(string query)
         {

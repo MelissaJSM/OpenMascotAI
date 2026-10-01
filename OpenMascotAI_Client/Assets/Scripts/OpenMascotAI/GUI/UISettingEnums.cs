@@ -100,6 +100,8 @@ namespace OpenMascotAI.GUI
             CaptureMonitor = 19,
             [Tooltip("UI 언어(한국어/English)")]
             UiLanguage = 20,
+            [Tooltip("창 배율(100/125/150%) — 설정·로그·매핑 창과 컨텍스트 메뉴(C15)")]
+            WindowScale = 21,
         }
 
         /// <summary>

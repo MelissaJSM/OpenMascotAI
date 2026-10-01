@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Native/Win32.cs
-// 창·모니터·입력·전원·휴지통용 Win32 P/Invoke 묶음과 얇은 헬퍼(창 열거·포커스·유니코드 타이핑·긴 경로·휴지통).
+// 창·모니터·입력·전원·휴지통용 Win32 P/Invoke 묶음과 얇은 헬퍼(창 열거·포커스·유니코드 타이핑·긴 경로·실제 경로·휴지통).
 // 자비스 도구(Jarvis/Tools의 WindowTools·DisplayTools·InputTools·SystemTools·FileTools·WindowQuery)와
 // JarvisHost.Tools가 부른다. 프로세스 계층은 짝 파일 Win32Process.cs, 오디오는 CoreAudio.cs.
 // EN: Win32 P/Invoke bundle (user32/dwmapi/powrprof/kernel32/shell32) plus small helpers for window
@@ -304,6 +304,60 @@ namespace OpenMascotAI.Native
             if (string.IsNullOrEmpty(path)) return InvalidFileAttributes;
             try { return GetFileAttributesW(path); }
             catch (Exception) { return InvalidFileAttributes; }
+        }
+
+        // ── kernel32: 실제 경로(링크·정션을 따라간 끝) ────────────────────
+        /// <summary>파일·폴더 핸들 열기 — FinalPath 전용(접근 0 = 속성 조회만, 공유 전부 허용, 폴더도 열리게 백업 의미).</summary>
+        [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern IntPtr CreateFileW(string lpFileName, uint dwDesiredAccess, uint dwShareMode, IntPtr lpSecurityAttributes,
+                                         uint dwCreationDisposition, uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+        /// <summary>핸들이 가리키는 실제 경로(VOLUME_NAME_DOS — "\\?\C:\…" 또는 "\\?\UNC\서버\공유\…").</summary>
+        [DllImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern uint GetFinalPathNameByHandleW(IntPtr hFile, StringBuilder lpszFilePath, uint cchFilePath, uint dwFlags);
+        /// <summary>FinalPath가 연 핸들을 닫는다.</summary>
+        [DllImport("kernel32.dll", EntryPoint = "CloseHandle", SetLastError = true)]
+        static extern bool CloseFileHandle(IntPtr hObject);
+
+        const uint FileShareAll = 0x1 | 0x2 | 0x4;           // FILE_SHARE_READ | WRITE | DELETE
+        const uint OpenExistingFile = 3;                     // OPEN_EXISTING
+        const uint FileFlagBackupSemantics = 0x02000000;     // FILE_FLAG_BACKUP_SEMANTICS(폴더 핸들 허용)
+
+        /// <summary>
+        /// 경로의 실제 위치 — 심볼릭 링크·정션·네트워크 드라이브(Z: → \\서버\공유)를 따라간 끝을 DOS 경로로 돌려준다("\\?\" 접두는 뗀다:
+        /// 로컬은 "C:\…", 네트워크는 "\\서버\공유\…"). 없는 파일·조회 실패·드라이브 문자 없는 볼륨은 null.
+        /// 자비스 view_file이 "이름만 그림인 링크"나 네트워크를 가리키는 링크를 거르는 데 쓴다(서버 file_view의 realpath와 같은 몫).
+        /// 주의: 링크가 네트워크를 가리키면 핸들을 여는 순간 그 접속이 일어난다 — 그래서 호출자는 먼저 글자로 UNC·장치 경로를 거른다.
+        /// </summary>
+        public static string FinalPath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            IntPtr h = IntPtr.Zero;
+            try
+            {
+                h = CreateFileW(path, 0, FileShareAll, IntPtr.Zero, OpenExistingFile, FileFlagBackupSemantics, IntPtr.Zero);
+                if (h == IntPtr.Zero || h == new IntPtr(-1)) { h = IntPtr.Zero; return null; }
+                var sb = new StringBuilder(512);
+                uint n = GetFinalPathNameByHandleW(h, sb, (uint)sb.Capacity, 0);
+                if (n >= sb.Capacity)
+                {
+                    sb = new StringBuilder((int)n + 1);
+                    n = GetFinalPathNameByHandleW(h, sb, (uint)sb.Capacity, 0);
+                }
+                if (n == 0 || n >= sb.Capacity) return null;
+                var p = FromExtendedPath(sb.ToString(0, (int)n));
+                return Path.IsPathRooted(p) ? p : null;
+            }
+            catch (Exception) { return null; }
+            finally { if (h != IntPtr.Zero) { try { CloseFileHandle(h); } catch (Exception) { } } }
+        }
+
+        /// <summary>"\\?\UNC\서버\공유\a" → "\\서버\공유\a", "\\?\C:\a" → "C:\a", 그 밖은 그대로(순수 — 테스트 대상).</summary>
+        public static string FromExtendedPath(string p)
+        {
+            if (string.IsNullOrEmpty(p)) return p;
+            if (p.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) return @"\\" + p.Substring(8);
+            if (p.StartsWith(@"\\?\", StringComparison.Ordinal) && p.Length > 6 && p[5] == ':') return p.Substring(4);
+            return p;
         }
 
         // ── 헬퍼: 창 ─────────────────────────────────────────────────────

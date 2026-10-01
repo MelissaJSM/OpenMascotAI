@@ -198,6 +198,11 @@ namespace OpenMascotAI.Settings
         /// <summary>마지막으로 하루 첫 인사를 마친 날짜(yyyy-MM-dd, 클라 현지) — greeting_result가 spoken·already_greeted일 때만 자동 저장(SaveAuto)한다.
         /// 사용자 설정이 아니라 상태 기록이다(CarryOverExternalFields가 이월).</summary>
         public string lastGreetingDate = "";
+        /// <summary>
+        /// 창 배율(보고서 C15) — 설정·로그·매핑 창과 컨텍스트 메뉴의 크기(퍼센트 100·125·150, WindowScaleModel). 기본 100 — 키가 없는 예전 파일도 100%라
+        /// 기존 사용자는 그대로다. 설정창 기타 탭 드롭다운이 Draft를 편집하고 확인(커밋) 때 GUI/Window/WindowScaleApplier가 열린 창에 바로 적용한다.
+        /// </summary>
+        public int windowScalePercent = WindowScaleModel.DefaultPercent;
     }
 
     /// <summary>업데이트 확인 설정 — 인트로 버전 확인과 건너뛴/대기 태그.</summary>
@@ -257,6 +262,11 @@ namespace OpenMascotAI.Settings
         public bool allowApp = true, allowWindow = true, allowSystem = true, allowDisplay = true, allowFile = true,
                     allowWeb = true, allowShell = false, allowMedia = true, allowInput = true, allowTimer = true,
                     allowClipboard = true, allowNotes = true, allowScreen = true, allowSelf = true, allowNetwork = true;
+        /// <summary>
+        /// 기억 관리(memory — "이거 기억해 둬"·"그거 잊어 줘", 서버 실행 remember_fact·forget_fact, S9) 허용 — 기본 켬. 서버가 allow_memory 없는
+        /// 구 클라에 쓰는 기본값과 같다. 끄면 서버가 두 도구를 프롬프트에서 뺀다(클라에는 실행할 도구가 없다).
+        /// </summary>
+        public bool allowMemory = true;
         // 한도
         /// <summary>한 턴에 허용하는 도구 호출 수.</summary>
         public int maxCalls = 4;               // 1~8
@@ -282,6 +292,7 @@ namespace OpenMascotAI.Settings
                 case JarvisCategories.Shell: return allowShell;     case JarvisCategories.Media: return allowMedia;     case JarvisCategories.Input: return allowInput;
                 case JarvisCategories.Timer: return allowTimer;     case JarvisCategories.Clipboard: return allowClipboard; case JarvisCategories.Notes: return allowNotes;
                 case JarvisCategories.Screen: return allowScreen;   case JarvisCategories.Self: return allowSelf;       case JarvisCategories.Network: return allowNetwork;
+                case JarvisCategories.Memory: return allowMemory;
                 default: return false;
             }
         }
@@ -606,6 +617,7 @@ namespace OpenMascotAI.Settings
             misc.alertNotification = Mathf.Clamp(misc.alertNotification, 0, 2);
             if (misc.uiLanguage == null) misc.uiLanguage = "";
             if (misc.lastGreetingDate == null) misc.lastGreetingDate = "";
+            misc.windowScalePercent = WindowScaleModel.Normalize(misc.windowScalePercent);   // 손으로 고친 값은 가장 가까운 선택지(C15)
             if (server.accessToken == null) server.accessToken = "";
             if (characters == null) characters = new CharactersSettings();
             if (string.IsNullOrEmpty(characters.currentId)) characters.currentId = CharactersSettings.DefaultId;

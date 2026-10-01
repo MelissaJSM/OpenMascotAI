@@ -240,6 +240,25 @@ namespace OpenMascotAI.Jarvis.Tests
             CollectionAssert.AreEqual(new[] { "open:a" }, _ran);
         }
 
+        /// <summary>
+        /// 지원 중단 도구(S9) — 저장은 거부하고(건너뛴다는 말을 섞지 않는다), 손으로 고친 routines.json의 실행은 그 단계만 건너뛰었다고 알리며 다시 저장하라고 한다.
+        /// </summary>
+        [Test]
+        public void RetiredTool_SaveRefuses_RunSkips_WithSeparateWords()
+        {
+            var save = Run(Args("action", "save", "name", "n", "steps", new List<object> { Step("open", "x", "a"), Step("clipboard_history") }));
+            Assert.IsFalse(save.Ok);
+            StringAssert.Contains("지원이 중단된 도구라 루틴에 넣을 수 없어요", save.Output);
+            StringAssert.DoesNotContain("건너뛰", save.Output, "저장은 통째로 거부 — 건너뛴다는 말은 틀리다");
+            Assert.IsNull(_store.FindExact("n"));
+
+            SaveDirect("옛 루틴", ("open", "a"), ("clipboard_history", null));
+            var run = Run(Args("action", "run", "name", "옛 루틴"));
+            StringAssert.Contains("지원이 중단된 도구라 이 단계는 건너뛰었어요", run.Output);
+            StringAssert.Contains("다시 저장해 주세요", run.Output);
+            CollectionAssert.AreEqual(new[] { "open:a" }, _ran);
+        }
+
         /// <summary>셸 단계가 확인 대상이면 Detail에 스크립트 전문이 붙는다(리뷰 #3).</summary>
         [Test]
         public void Run_ShellStep_ShowsFullScriptInDetail()

@@ -92,6 +92,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             InstallDesktopBindings(ctx);
             InstallUpdateServerMiscBindings(ctx);
             InstallLanguageBinding(ctx);
+            InstallWindowScaleBinding(ctx);
         }
 
         /// <summary>대기 모션·표정·시선 등 Character 탭(스크롤바 포함) 바인딩.</summary>
@@ -291,6 +292,23 @@ namespace OpenMascotAI.GUI.SettingsUi
                     () => UiLanguageModel.IndexOf(S.misc.uiLanguage),
                     v => S.misc.uiLanguage = UiLanguageModel.FromIndex(v));
             }
+        }
+
+        /// <summary>
+        /// 창 배율 드롭다운(보고서 C15, 기타 탭 '창 배율' 카드 — WindowScaleRowBaker) — 옵션은 번역하지 않는 숫자 표기(100%·125%·150%).
+        /// Draft를 편집하고, 확인(커밋) 때 WindowScaleApplier.ApplyFromSettings(SettingsCommitted)가 열린 창에 바로 적용한다 — 미리보기는 없다
+        /// (고르는 동안 설정 창이 커지면 펼친 목록이 손 밑에서 움직인다).
+        /// </summary>
+        void InstallWindowScaleBinding(BindingCtx ctx)
+        {
+            var dd = Pick(ctx.Dd, (int)UISettingEnums.DropDownEnum.WindowScale, "WindowScale");
+            if (dd == null) return;
+            var options = new List<TMP_Dropdown.OptionData>();
+            foreach (var label in WindowScaleModel.Labels()) options.Add(new TMP_Dropdown.OptionData(label));
+            dd.options = options;
+            AddDropdown(dd,
+                () => WindowScaleModel.IndexOf(S.misc.windowScalePercent),
+                v => S.misc.windowScalePercent = WindowScaleModel.FromIndex(v));
         }
 
         /// <summary>구 SetMotionCheck: 대기 모션 토글 조합에 따른 슬라이더 표시.</summary>

@@ -382,11 +382,15 @@ namespace OpenMascotAI.GUI.CharacterUi
             _mappingPanel.SetActive(true);            // WindowAnimator.OnEnable → Show
             // 첫 열기: 설정창 오른쪽 옆에 붙여 둔다(씬 기본 위치는 설정창과 정확히 겹친다).
             // 두 창 모두 같은 캔버스 아래 중앙 앵커(0.5,0.5)·중앙 피벗이라 anchoredPosition 산술이 그대로 성립한다.
+            // 창 배율(C15): 화면에 그려지는 폭은 rect × 그 창의 배율이라 거리도 배율을 곱한 반폭의 합이다(WindowScaleRule.SideBySideOffset — 배율 1이면 예전 식).
             if (firstOpen && _settingsWindow != null)
             {
                 var mapRt = (RectTransform)_mappingPanel.transform;
-                mapRt.anchoredPosition = _settingsWindow.anchoredPosition
-                    + new Vector2(_settingsWindow.rect.width * 0.5f + mapRt.rect.width * 0.5f + 12f, 0f);
+                var settingsDrag = _settingsWindow.GetComponent<DraggableWindow>();
+                float gap = OpenMascotAI.Layout.WindowScaleRule.SideBySideOffset(
+                    _settingsWindow.rect.width, settingsDrag != null ? settingsDrag.UiScale : 1f,
+                    mapRt.rect.width, drag != null ? drag.UiScale : 1f, 12f);
+                mapRt.anchoredPosition = _settingsWindow.anchoredPosition + new Vector2(gap, 0f);
                 drag?.ClampNowToScreen();   // 화면이 좁으면 오른쪽으로 밀린 만큼 되돌린다
             }
         }

@@ -3,9 +3,13 @@
 // 자비스 도구 — 루틴 `routine(action=save|run|list|delete)`. self 카테고리, 스레드풀 실행.
 // 확인: save/delete는 alias_register 그룹(디스패처가 묻고 save는 단계 목록을 상세로), run은 도구 안에서 위험 단계를 모아 한 번만 묻는다(ConfirmsInside).
 // run의 각 단계는 JarvisDispatcher.RunStepAsync로 되돌려 보내 카테고리 검사·타임아웃·undo 저널을 그대로 태운다. 저장소는 RoutineStore.
+// 예약 루틴(보고서 F20 — 알람·리마인더 만료 때, 조정자 결정 G20)은 RunScheduledAsync가 같은 사전 판정·같은 실행 경로로 돌린다 — 사람이 없을 수 있어
+// 패널을 띄우지 않고, 실행 직전 다시 판정해 확인이 필요한 단계가 하나라도 있으면 하나도 돌리지 않는다. chat 페이로드의 needs_confirm(서버 예약 판정에
+// OR)도 같은 판정(NeedsConfirm)이다. S9에서 뺀 도구(지원 중단)와 그림 첨부(view_file)는 루틴 단계로 쓸 수 없다.
 // EN: The `routine` tool — save (from explicit steps or the last N calls), run, list, delete. save/delete confirm via
 //     the dispatcher; run pre-scans its steps and shows a single confirm panel itself, then executes each step through
-//     JarvisDispatcher.RunStepAsync so category checks, timeouts and the undo journal apply per step.
+//     JarvisDispatcher.RunStepAsync so category checks, timeouts and the undo journal apply per step. Scheduled runs (alarm/
+//     reminder expiry) reuse the same pre-scan and executor but never open a panel: any step that needs confirmation stops the run.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -17,6 +21,40 @@ using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Jarvis.Tools
 {
+    /// <summary>예약 루틴 실행 결과의 종류(F20) — 호스트가 이걸로 로그·안내 말풍선을 가른다.</summary>
+    public enum ScheduledRoutineKind
+    {
+        /// <summary>돌렸다(단계별 성공·실패는 Report).</summary>
+        Ran,
+        /// <summary>확인이 필요한 단계가 있어 하나도 돌리지 않았다(사람이 없을 수 있어 패널을 띄우지 않는다).</summary>
+        NeedsConfirm,
+        /// <summary>그 이름의 루틴이 없다(예약 뒤 지웠거나 이름을 바꿨다).</summary>
+        NotFound,
+        /// <summary>자비스 모드가 꺼져 있어 돌리지 않았다(클라 설정이 최종).</summary>
+        Disabled,
+        /// <summary>저장소·실행기가 아직 없다.</summary>
+        NotReady,
+        /// <summary>앱이 꺼져 있던 동안 지난 알람(만료 뒤 10분 넘음, G21)이라 돌리지 않았다.</summary>
+        Missed,
+        /// <summary>대화·다른 작업이 끝나지 않아 5분(ScheduledRoutineQueue.WaitSec)을 기다리다 돌리지 않았다.</summary>
+        Expired,
+    }
+
+    /// <summary>예약 루틴 실행 결과 — 종류, 루틴 이름(저장된 이름, 못 찾았으면 받은 이름), 보고(LLM·로그용 한국어), 성공한 단계 수.</summary>
+    public sealed class ScheduledRoutineResult
+    {
+        /// <summary>결과 종류.</summary>
+        public ScheduledRoutineKind Kind;
+        /// <summary>루틴 이름.</summary>
+        public string Name;
+        /// <summary>보고 문장(로그용).</summary>
+        public string Report;
+        /// <summary>성공한 단계 수(Ran일 때만 의미가 있다).</summary>
+        public int OkCount;
+        /// <summary>루틴의 단계 수(찾았을 때).</summary>
+        public int StepCount;
+    }
+
     /// <summary>
     /// 사용자 정의 루틴 도구 `routine(action=save|run|list|delete)` — 스펙 2026-09-11 루틴 §2·§4.
     /// save/delete는 별칭 등록과 같은 확인 그룹(디스패처가 묻는다). run은 러너가 단계별 위험을 모아
@@ -25,6 +63,73 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class RoutineTools
     {
+        /// <summary>
+        /// 예약 루틴 실행(F20) — 알람·리마인더 만료 때 호스트가 부른다. 이름이 통째로 같은 저장 루틴만 찾고(부분 일치로 다른 루틴을 돌리지 않는다),
+        /// 자비스가 꺼져 있으면 돌리지 않는다. 실행 직전 사전 판정(Run과 같은 Scan, 대화 턴의 읽기 표식은 보지 않는다)에서 확인이 필요한 단계가
+        /// 하나라도 있으면 아무것도 돌리지 않고 NeedsConfirm. 아니면 Run과 같은 실행 경로(RunStepAsync)로 단계를 차례로 돌린다(확인 패널 없음).
+        /// </summary>
+        public static async Task<ScheduledRoutineResult> RunScheduledAsync(string name, IJarvisHost h, CancellationToken ct, RoutineStore store,
+                                                                          JarvisDispatcher dispatcher, JarvisToolRegistry registry)
+        {
+            var label = (name ?? "").Trim();
+            if (store == null || dispatcher == null || registry == null)
+                return Scheduled(ScheduledRoutineKind.NotReady, label, "루틴 실행기가 아직 준비되지 않았어요");   // loc-ignore 로그 전용
+            var settings = h?.Settings;
+            if (settings == null || !settings.enabled)
+                return Scheduled(ScheduledRoutineKind.Disabled, label, "자비스 모드가 꺼져 있어 실행하지 않았어요");   // loc-ignore 로그 전용
+            var r = store.FindExact(label);
+            if (r == null) return Scheduled(ScheduledRoutineKind.NotFound, label, $"'{label}' 루틴이 없어요");   // loc-ignore 로그 전용
+
+            var scan = Scan(r, settings, dispatcher, registry, includeTurnRead: false);
+            if (scan.Risky > 0)
+            {
+                var skipped = Scheduled(ScheduledRoutineKind.NeedsConfirm, r.Name,
+                    $"'{r.Name}' 루틴 {r.Steps.Count}단계 중 {scan.Risky}단계({string.Join(", ", scan.RiskyTools)})가 확인이 필요해 자동 실행하지 않았어요");   // loc-ignore 로그 전용
+                skipped.StepCount = r.Steps.Count;
+                return skipped;
+            }
+
+            var (okCount, lines) = await ExecuteSteps(r, scan.Args, h, ct, dispatcher, registry).ConfigureAwait(false);
+            var result = Scheduled(ScheduledRoutineKind.Ran, r.Name, $"'{r.Name}' {r.Steps.Count}단계 중 {okCount} 성공" + lines);   // loc-ignore 로그 전용
+            result.OkCount = okCount;
+            result.StepCount = r.Steps.Count;
+            return result;
+        }
+
+        /// <summary>
+        /// 루틴에 확인이 필요한 단계가 있는가 — chat 페이로드 routine_defs의 needs_confirm(서버가 예약 판정에 OR한다). 실행 경로와 같은 사전 판정(Scan):
+        /// 실행 때 건너뛰는 단계(꺼진 카테고리·루틴 금지·없는 도구)는 빼고 단계마다 JarvisDispatcher.StepNeedsConfirm. 판정기가 없으면 확인 필요(묻는 쪽).
+        /// </summary>
+        public static bool NeedsConfirm(Routine r, IJarvisHost h, JarvisDispatcher dispatcher, JarvisToolRegistry registry)
+        {
+            if (r == null || dispatcher == null || registry == null) return true;
+            return Scan(r, h?.Settings, dispatcher, registry, includeTurnRead: true).Risky > 0;
+        }
+
+        /// <summary>
+        /// 예약 실행 결과 → 안내 말풍선 문구(번역, 사람 이름 없는 시스템 안내) — 돌리지 못했을 때만: 확인이 필요한 단계가 있어 건너뜀·루틴이 없음·
+        /// 자비스가 꺼져 있음·한 단계도 성공하지 못함·앱이 꺼져 있던 동안 지난 알람(Missed)·5분을 기다리다 포기(Expired).
+        /// 잘 돌았거나(루틴이 한 일이 화면에 보인다) 준비 전(부팅 중)이면 null(로그만).
+        /// </summary>
+        public static string ScheduledNotice(ScheduledRoutineResult r)
+        {
+            if (r == null) return null;
+            switch (r.Kind)
+            {
+                case ScheduledRoutineKind.NeedsConfirm: return Loc.F("'{0}' 루틴은 확인이 필요한 단계가 있어 자동 실행하지 않았어요", r.Name);
+                case ScheduledRoutineKind.NotFound: return Loc.F("'{0}' 루틴을 찾지 못해 예약 실행을 하지 못했어요", r.Name);
+                case ScheduledRoutineKind.Disabled: return Loc.F("자비스 모드가 꺼져 있어 '{0}' 루틴을 실행하지 않았어요", r.Name);
+                case ScheduledRoutineKind.Missed: return Loc.F("앱이 꺼져 있던 동안 지난 알람이라 '{0}' 루틴은 실행하지 않았어요", r.Name);
+                case ScheduledRoutineKind.Expired: return Loc.F("대화나 다른 작업이 길어져 '{0}' 루틴을 실행하지 않았어요", r.Name);
+                case ScheduledRoutineKind.Ran: return r.OkCount == 0 && r.StepCount > 0 ? Loc.F("'{0}' 루틴을 실행했지만 성공한 단계가 없어요", r.Name) : null;
+                default: return null;
+            }
+        }
+
+        /// <summary>예약 실행 결과 하나.</summary>
+        static ScheduledRoutineResult Scheduled(ScheduledRoutineKind kind, string name, string report)
+            => new ScheduledRoutineResult { Kind = kind, Name = name, Report = report };
+
         /// <summary>
         /// routine 도구 하나를 만든다. 네 인자는 전부 지연 getter — 호스트가 저장소·디스패처를 나중에 만들어도 등록은 먼저 할 수 있고,
         /// 디스패처↔도구의 순환 참조를 피한다. 위험 그룹·타임아웃 배수·확인 상세·내부 확인 여부는 action에 따라 달라진다.
@@ -75,7 +180,7 @@ namespace OpenMascotAI.Jarvis.Tools
             if (!TryResolveSteps(a, recent, out var steps, out var err)) return ToolOutcome.Failure("bad_arg", err);
             foreach (var s in steps)
             {
-                var why = Forbidden(s.Tool, registry);
+                var why = Forbidden(s.Tool, registry, atRun: false);
                 if (why != null) return ToolOutcome.Failure("bad_arg", why);
             }
             try
@@ -125,13 +230,21 @@ namespace OpenMascotAI.Jarvis.Tools
             return list;
         }
 
-        /// <summary>루틴에 넣을 수 없는 도구 — 마스코트 자신(self: routine·undo·mascot)과 화면 캡처(screen), 그리고 없는 도구.</summary>
-        static string Forbidden(string tool, JarvisToolRegistry registry)
+        /// <summary>
+        /// 루틴에 넣을 수 없는 도구 — 마스코트 자신(self: routine·undo·mascot)·화면 캡처(screen)·그림 첨부(view_file), 지원 중단 도구(S9), 그리고 없는 도구.
+        /// 저장 때(atRun=false)는 거부 사유가 되고, 손으로 고친 routines.json에 들어 있으면 실행 때(atRun=true) 그 단계만 건너뛴다.
+        /// 지원 중단 도구는 두 경우의 문구가 다르다 — 저장은 통째로 거부하므로 "건너뛴다"는 말을 섞지 않는다(K10 검토).
+        /// </summary>
+        static string Forbidden(string tool, JarvisToolRegistry registry, bool atRun = true)
         {
+            if (JarvisToolSet.IsRetired(tool))
+                return atRun
+                    ? $"'{tool}'은(는) 지원이 중단된 도구라 이 단계는 건너뛰었어요. 이 단계를 빼고 루틴을 다시 저장해 주세요"   // loc-ignore 도구 결과(LLM 전용)
+                    : $"'{tool}'은(는) 지원이 중단된 도구라 루틴에 넣을 수 없어요";   // loc-ignore 도구 결과(LLM 전용)
             var t = registry?.Find(tool);
             if (t == null) return $"'{tool}'은(는) 없는 도구예요";   // loc-ignore
-            if (t.Category == JarvisCategories.Self || t.Category == JarvisCategories.Screen)
-                return $"'{tool}'은(는) 루틴에 넣을 수 없어요 (마스코트 제어·화면 캡처)";   // loc-ignore
+            if (t.Category == JarvisCategories.Self || t.Category == JarvisCategories.Screen || JarvisDispatcher.IsAttachTool(tool))
+                return $"'{tool}'은(는) 루틴에 넣을 수 없어요 (마스코트 제어·화면 캡처·그림 보여 주기)";   // loc-ignore
             return null;
         }
 
@@ -167,47 +280,19 @@ namespace OpenMascotAI.Jarvis.Tools
 
             // 사전 위험 판정 — 단계 하나라도 확인 대상이면 패널 한 번에 전체 단계를 보여 준다(⚠ = 확인 대상).
             // 설정에서 꺼진 카테고리·금지 도구는 어차피 실행 단계에서 실패하므로 확인 대상에서 빼고 "(꺼짐)"으로 표시한다.
-            var stepArgs = new List<ToolArgs>(r.Steps.Count);
-            var lines = new List<string>(r.Steps.Count);
-            var scripts = new List<string>();
-            var riskyGroups = new List<string>();   // 확인 대상 단계들의 위험 그룹 — 가장 엄한 것을 확인 Group에 싣는다(검토 최종 4)
-            int risky = 0;
-            var settings = h?.Settings;
-            for (int i = 0; i < r.Steps.Count; i++)
-            {
-                var s = r.Steps[i];
-                var args = new ToolArgs(new Dictionary<string, object>(s.Args ?? new Dictionary<string, object>()));
-                stepArgs.Add(args);
-                var tool = registry.Find(s.Tool);
-                bool runnable = tool != null && Forbidden(s.Tool, registry) == null
-                                && (settings == null || settings.IsCategoryAllowed(tool.Category));
-                bool needs = runnable && dispatcher.StepNeedsConfirm(tool, args);
-                if (needs)
-                {
-                    risky++;
-                    string g;
-                    try { g = tool.RiskGroup(args); } catch (Exception) { g = "unknown"; }
-                    riskyGroups.Add(g);
-                }
-                lines.Add($"{(needs ? "⚠ " : "")}{i + 1}. {s.Tool}({JarvisDispatcher.Summarize(args)}){(tool != null && !runnable ? " " + Loc.T("(꺼짐)") : "")}");
-                // 셸 단계는 요약 40자로는 무엇을 실행하는지 알 수 없다 — 직접 호출과 같이 스크립트 전문을 아래에 붙인다(리뷰 #3).
-                if (needs && tool.Category == JarvisCategories.Shell)
-                {
-                    var script = args.GetString("script") ?? args.GetString("cmd");
-                    if (!string.IsNullOrEmpty(script)) scripts.Add($"--- {i + 1}. {s.Tool} ---\n{script}");
-                }
-            }
-            if (scripts.Count > 0) lines.Add(string.Join("\n", scripts));
-            if (risky > 0)
+            var scan = Scan(r, h?.Settings, dispatcher, registry, includeTurnRead: true);
+            if (scan.Risky > 0)
             {
                 if (h == null) return ToolOutcome.Failure("denied_by_user", "확인을 받을 수 없어요");   // loc-ignore
+                var lines = new List<string>(scan.Lines);
+                if (scan.Scripts.Count > 0) lines.Add(string.Join("\n", scan.Scripts));
                 var creq = new ConfirmRequest
                 {
                     ToolName = "routine", Title = Loc.T("정말 할까요?"),
-                    Message = Loc.F("'{0}' 루틴 {1}단계 중 {2}단계가 확인이 필요해요. 전부 실행할까요?", r.Name, r.Steps.Count, risky),
+                    Message = Loc.F("'{0}' 루틴 {1}단계 중 {2}단계가 확인이 필요해요. 전부 실행할까요?", r.Name, r.Steps.Count, scan.Risky),
                     Detail = string.Join("\n", lines),
                     // 단계 중 가장 엄한 그룹 — PowerShell·전원·강제 종료 단계가 있으면 화자 등록 없이 음성 승인되지 않는다(직접 호출과 같은 제한).
-                    Group = JarvisRiskPolicy.MostSevereGroup(riskyGroups),
+                    Group = JarvisRiskPolicy.MostSevereGroup(scan.RiskyGroups),
                     WaitSec = h.Settings?.confirmWaitSec ?? 30,
                 };
                 bool yes = await h.ConfirmAsync(creq, ct).ConfigureAwait(false);
@@ -215,30 +300,90 @@ namespace OpenMascotAI.Jarvis.Tools
                 if (!yes) return ToolOutcome.Failure(creq.TimedOut ? "confirm_timeout" : "denied_by_user", "루틴을 실행하지 않았어요");   // loc-ignore
             }
 
+            var (okCount, stepLines) = await ExecuteSteps(r, scan.Args, h, ct, dispatcher, registry).ConfigureAwait(false);
+            var report = $"'{r.Name}' {r.Steps.Count}단계 중 {okCount} 성공" + stepLines;   // loc-ignore
+            return okCount > 0 ? ToolOutcome.Success(report) : ToolOutcome.Failure("routine_failed", report);
+        }
+
+        /// <summary>사전 판정 결과 — 단계별 실행 인자(사본), 확인 대상 수·그룹·도구 이름, 패널에 보일 줄과 셸 스크립트 전문.</summary>
+        sealed class StepScan
+        {
+            public readonly List<ToolArgs> Args = new List<ToolArgs>();
+            public readonly List<string> Lines = new List<string>();
+            public readonly List<string> Scripts = new List<string>();
+            public readonly List<string> RiskyGroups = new List<string>();   // 확인 대상 단계들의 위험 그룹 — 가장 엄한 것을 확인 Group에 싣는다(검토 최종 4)
+            public readonly List<string> RiskyTools = new List<string>();
+            public int Risky;
+        }
+
+        /// <summary>
+        /// 루틴 사전 판정 — 직접 실행(run)·예약 실행·페이로드 판정이 모두 이것을 쓴다. 실행 때 건너뛰는 단계(없는 도구·루틴 금지·꺼진 카테고리)는
+        /// 확인 대상에서 빼고, 나머지는 JarvisDispatcher.StepNeedsConfirm(includeTurnRead — 대화 턴 밖 판정이면 false)으로 본다. settings가 null이면
+        /// 카테고리를 모두 허용으로 본다(예전 동작).
+        /// </summary>
+        static StepScan Scan(Routine r, JarvisSettings settings, JarvisDispatcher dispatcher, JarvisToolRegistry registry, bool includeTurnRead)
+        {
+            var scan = new StepScan();
+            for (int i = 0; i < r.Steps.Count; i++)
+            {
+                var s = r.Steps[i];
+                var args = new ToolArgs(new Dictionary<string, object>(s?.Args ?? new Dictionary<string, object>()));
+                scan.Args.Add(args);
+                var toolName = s?.Tool;
+                var tool = registry.Find(toolName);
+                bool runnable = tool != null && Forbidden(toolName, registry) == null
+                                && (settings == null || settings.IsCategoryAllowed(tool.Category));
+                bool needs = runnable && dispatcher.StepNeedsConfirm(tool, args, includeTurnRead);
+                if (needs)
+                {
+                    scan.Risky++;
+                    scan.RiskyTools.Add(toolName);
+                    string g;
+                    try { g = tool.RiskGroup(args); } catch (Exception) { g = "unknown"; }
+                    scan.RiskyGroups.Add(g);
+                }
+                scan.Lines.Add($"{(needs ? "⚠ " : "")}{i + 1}. {toolName}({JarvisDispatcher.Summarize(args)}){(tool != null && !runnable ? " " + Loc.T("(꺼짐)") : "")}");
+                // 셸 단계는 요약 40자로는 무엇을 실행하는지 알 수 없다 — 직접 호출과 같이 스크립트 전문을 아래에 붙인다(리뷰 #3).
+                if (needs && tool.Category == JarvisCategories.Shell)
+                {
+                    var script = args.GetString("script") ?? args.GetString("cmd");
+                    if (!string.IsNullOrEmpty(script)) scan.Scripts.Add($"--- {i + 1}. {toolName} ---\n{script}");
+                }
+            }
+            return scan;
+        }
+
+        /// <summary>
+        /// 단계를 순서대로 dispatcher.RunStepAsync로 실행한다(실패해도 계속, ct 취소만 중단) — 성공 수와 단계별 보고 줄("\n1. …")을 돌려준다.
+        /// 손으로 고친 routines.json에 금지·지원 중단 단계가 있어도 돌리지 않는다. showInLog면 단계마다 로그창에 한 줄.
+        /// </summary>
+        static async Task<(int okCount, string lines)> ExecuteSteps(Routine r, List<ToolArgs> stepArgs, IJarvisHost h, CancellationToken ct,
+                                                                    JarvisDispatcher dispatcher, JarvisToolRegistry registry)
+        {
             var sb = new StringBuilder();
             int okCount = 0;
-            bool showInLog = settings?.showInLog != false;
+            bool showInLog = h?.Settings?.showInLog != false;
             for (int i = 0; i < r.Steps.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
                 var s = r.Steps[i];
+                var toolName = s?.Tool;
                 ToolOutcome res;
                 // 손으로 고친 routines.json에 self(routine·undo·mascot)·screen 단계가 들어 있어도 돌리지 않는다 — 루틴 재귀 방지(리뷰 #4).
-                var forbidden = Forbidden(s.Tool, registry);
+                var forbidden = Forbidden(toolName, registry);
                 if (forbidden != null) res = ToolOutcome.Failure("bad_arg", forbidden);
                 else
                 {
-                    try { res = await dispatcher.RunStepAsync(s.Tool, stepArgs[i], ct).ConfigureAwait(false); }
+                    try { res = await dispatcher.RunStepAsync(toolName, stepArgs[i], ct).ConfigureAwait(false); }
                     catch (OperationCanceledException) { throw; }
                     catch (Exception e) { res = ToolOutcome.Failure("exception", e.Message); }
                 }
                 if (res != null && res.Ok) okCount++;
-                var line = $"{i + 1}. {s.Tool}({JarvisDispatcher.Summarize(stepArgs[i])}) → {(res != null && res.Ok ? "ok" : "실패: " + (res?.Output ?? res?.Error ?? "?"))}";   // loc-ignore
+                var line = $"{i + 1}. {toolName}({JarvisDispatcher.Summarize(stepArgs[i])}) → {(res != null && res.Ok ? "ok" : "실패: " + (res?.Output ?? res?.Error ?? "?"))}";   // loc-ignore
                 sb.Append('\n').Append(line);
                 if (showInLog) await LogAsync(h, "[JARVIS]   ├ " + line).ConfigureAwait(false);
             }
-            var report = $"'{r.Name}' {r.Steps.Count}단계 중 {okCount} 성공" + sb;   // loc-ignore
-            return okCount > 0 ? ToolOutcome.Success(report) : ToolOutcome.Failure("routine_failed", report);
+            return (okCount, sb.ToString());
         }
 
         /// <summary>IJarvisHost.Log는 메인스레드 전용 계약 — 러너는 스레드풀에서 돌므로 되돌려 남긴다(종료 중이면 포기).</summary>

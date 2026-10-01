@@ -162,6 +162,19 @@ namespace OpenMascotAI.Jarvis.Tests
             StringAssert.Contains("mascot", obsNoValue);
         }
 
+        /// <summary>
+        /// view_file(보고서 F21) — 서버 risk가 safe라 K5 규칙(JarvisRiskPolicy.ShouldConfirm)으로는 확인 없이 실행되지만, 서버가 확인을 요청하는 경우를 위해
+        /// 사유별 문장(K5 BuildConfirmMessage 구조)을 둔다 — 원시 도구 이름 대신 무엇을 보여 주는지 말한다.
+        /// </summary>
+        [Test]
+        public void ViewFile_AsksToShowTheFile()
+        {
+            var msg = JarvisDispatcher.BuildConfirmMessage("view_file", A("path", @"바탕화면\고양이.png"));
+            StringAssert.Contains("고양이.png", msg);
+            StringAssert.Contains("보여 줄까요", msg);
+            StringAssert.DoesNotContain("view_file", msg);
+        }
+
         [Test]
         public void UnknownTool_FallsBackToNameAndArgs()
         {

@@ -128,6 +128,30 @@ namespace OpenMascotAI.Jarvis.Tests
             foreach (var r in rows) Assert.IsFalse(string.IsNullOrEmpty(r.Id));
         }
 
+        /// <summary>예약 루틴(F20) — 루틴이 붙은 알람·리마인더 줄 끝에 루틴 이름을 붙인다(무엇이 돌지 목록에서 보인다).</summary>
+        [Test]
+        public void TimerRows_ShowTheScheduledRoutine()
+        {
+            var s = Timers();
+            s.AddAlarm("09:30", "출근", "daily", Now, "출근 모드");
+            s.AddReminder("2026-10-05 08:00", "약", null, Now);
+            var rows = JarvisListModel.TimerRows(s.Entries);
+            Assert.AreEqual("알람 '출근' · 10-03 09:30 · 매일 · 루틴 '출근 모드'", rows[0].Text, "오늘 09:30은 지났으니 내일");
+            StringAssert.DoesNotContain("루틴", rows[1].Text, "루틴이 없으면 예전 줄 그대로");
+        }
+
+        /// <summary>S9에서 뺀 도구(clipboard_history·ocr_active_window·set_night_light)가 든 저장 루틴은 '지원 중단'을 표시한다(서버가 그 루틴의 예약을 거부한다).</summary>
+        [Test]
+        public void RoutineRows_MarkRetiredTools()
+        {
+            var r = Routines();
+            r.Save("옛 루틴", new[] { new RoutineStep { Tool = "launch_app" }, new RoutineStep { Tool = "set_night_light" } }, Now);
+            r.Save("새 루틴", new[] { new RoutineStep { Tool = "launch_app" } }, Now);
+            var rows = JarvisListModel.RoutineRows(r.All);
+            Assert.AreEqual("옛 루틴 · 2단계 · 지원 중단된 도구 포함", rows[0].Text);
+            Assert.AreEqual("새 루틴 · 1단계", rows[1].Text);
+        }
+
         [Test]
         public void TimerRows_Pomodoro_ShowsPhaseAndCycle()
         {

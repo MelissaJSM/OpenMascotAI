@@ -2,7 +2,7 @@
 // GUI/Bootstrap/UiRuntimeBootstrap.Windows.cs
 // UiRuntimeBootstrap의 창 조각 — 설정/로그/캐릭터 매핑 창의 비직렬화 배선(크롬 ✕ 닫기·저장 위치 복원·리사이즈 그립),
 // 창 올리기 경계(Dimmers), 팝업 ✕ 재배선 + 클릭스루 등록, 로그창 툴바(대화만 보기·검색)/채팅 뷰, "위치·크기 초기화" 델리게이트,
-// 설정창 닫기 확인·하단 줄(SettingsSaveStatusView, C3), Esc 닫기(EscapeKeyRouter, C13), CanvasGroup 확보. Install()이 부른다.
+// 설정창 닫기 확인·하단 줄(SettingsSaveStatusView, C3), Esc 닫기(EscapeKeyRouter, C13), 창 배율(WindowScaleApplier, C15), CanvasGroup 확보. Install()이 부른다.
 // EN: Windows slice — wires the non-serialized parts of the settings/log/mapping windows (close action,
 //     saved-position restore, resize grips), the popup close buttons (+ click-through registration),
 //     the log window toolbar/chat view, and the "reset placement" delegate. Called from Install().
@@ -127,6 +127,23 @@ namespace OpenMascotAI.GUI.Bootstrap
             WireResizeGrip(ctx.SettingRt, ctx.ClickThrough, "설정");   // loc-ignore — 로그용 창 이름
             WireResizeGrip(ctx.LogRt, ctx.ClickThrough, "로그");   // loc-ignore — 로그용 창 이름
             WireResizeGrip(ctx.MappingRt, ctx.ClickThrough, "캐릭터 매핑");   // loc-ignore — 로그용 창 이름
+        }
+
+        /// <summary>
+        /// 7-1) 창 배율(보고서 C15) — 설정·로그·매핑 창을 WindowScaleApplier에 등록하고 저장된 배율(misc.windowScalePercent)을 곧바로 적용한다.
+        /// 컨텍스트 메뉴는 다음에 열 때부터 같은 배율. 설정창 확인(SettingsCommitted) 때 다시 적용해 열린 창은 그 자리에서 다시 배치된다
+        /// (확인은 설정창을 닫으며 커밋한다 — 설정창 자신은 다음에 열 때 새 배율로 열린다). 캐릭터·말풍선·상태등·팝업 딤·캡처 오버레이는 대상이 아니다.
+        /// </summary>
+        static void InstallWindowScale(InstallContext ctx)
+        {
+            foreach (var rt in new[] { ctx.SettingRt, ctx.LogRt, ctx.MappingRt })
+            {
+                var win = rt != null ? rt.GetComponent<DraggableWindow>() : null;
+                if (win != null) WindowScaleApplier.Register(win);
+            }
+            WindowScaleApplier.ApplyFromSettings();
+            if (ctx.SettingCtrl != null) ctx.SettingCtrl.SettingsCommitted += WindowScaleApplier.ApplyFromSettings;
+            else Debug.LogWarning("[UiBootstrap] SettingController 없음 — 창 배율은 다음 실행부터 바뀐다");
         }
 
         /// <summary>

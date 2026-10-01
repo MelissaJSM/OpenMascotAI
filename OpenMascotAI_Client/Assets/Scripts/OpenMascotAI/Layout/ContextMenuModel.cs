@@ -1,9 +1,9 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Layout/ContextMenuModel.cs
-// 컨텍스트 메뉴(캐릭터 우클릭·채팅 로그)의 중립 항목 모델과 트레이 항목 변환·카드 폭 계산 — 순수.
-// UiRuntimeBootstrap.Tray가 FromTray로 항목을 만들고, GUI/Widgets/ContextMenu가 그린다.
-// EN: Renderer-neutral context-menu item model, conversion from tray items and card-width math.
-//     Built by UiRuntimeBootstrap.Tray, drawn by the ContextMenu widget.
+// 컨텍스트 메뉴(캐릭터 우클릭·채팅 로그)의 중립 항목 모델과 트레이 항목 변환·카드 폭 계산·카드 위치(창 배율 C15 반영) — 순수.
+// UiRuntimeBootstrap.Tray가 FromTray로 항목을 만들고, GUI/Widgets/ContextMenu가 그린다(Place·FitScale로 카드를 화면 안에 둔다).
+// EN: Renderer-neutral context-menu item model, conversion from tray items, card-width math and card placement that accounts
+//     for the window scale (C15). Built by UiRuntimeBootstrap.Tray, drawn by the ContextMenu widget.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -46,6 +46,8 @@ namespace OpenMascotAI.Layout
         public const float MinCardWidth = 168f;
         /// <summary>카드 안쪽 패딩(항목 좌우 각각).</summary>
         public const float Pad = 6f;
+        /// <summary>뒤집기 판정의 허용 오차(캔버스 px) — 공간에 꼭 맞춘 카드가 부동소수 오차로 욱여넣기가 되지 않게.</summary>
+        const float EdgeSlack = 0.01f;
         /// <summary>체크 열이 있는 메뉴의 라벨 왼쪽 들여쓰기. 체크 없는 메뉴는 LabelIndentPlain.</summary>
         public const float LabelIndentWithCheck = 26f;
         /// <summary>체크 열이 없는 메뉴의 라벨 왼쪽 들여쓰기 — 라벨 오른쪽 여백으로도 같은 값을 쓴다.</summary>
@@ -64,6 +66,40 @@ namespace OpenMascotAI.Layout
             float indent = hasCheckColumn ? LabelIndentWithCheck : LabelIndentPlain;
             float w = maxLabelWidth + indent + LabelIndentPlain + Pad * 2f + LabelSlack;
             return Math.Max(MinCardWidth, w);
+        }
+
+        /// <summary>
+        /// 카드 좌상단(pivot(0,1)·앵커(0,0)라 anchoredPosition = 좌상단 꼭짓점, 캔버스 단위 = 화면 px) 위치 — 화면에 그려지는 크기는 로컬 크기 × scale.
+        /// 세로: 커서에서 아래로 펴고, 아래 공간이 모자라면 위로 뒤집어 커서를 카드 아래 모서리에 두고(클램프로 밀어 올리면 커서가 메뉴 한가운데 얹혀
+        /// 곧바로 누른 좌클릭이 엉뚱한 항목을 실행한다), 둘 다 안 되면 화면 안에 욱여넣는다. 가로: 화면 안으로. scale 1이면 예전 배치 그대로.
+        /// </summary>
+        public static UnityEngine.Vector2 Place(UnityEngine.Vector2 cursor, UnityEngine.Vector2 cardLocalSize, UnityEngine.Vector2 canvasSize, float scale)
+        {
+            float s = float.IsNaN(scale) || float.IsInfinity(scale) || scale <= 0f ? 1f : scale;
+            float w = cardLocalSize.x * s, h = cardLocalSize.y * s;
+            float y;
+            // EdgeSlack: FitScale이 넓은 쪽에 꼭 맞춘 카드(h == 그쪽 공간)가 부동소수 오차로 욱여넣기로 떨어지지 않게
+            if (cursor.y - h >= -EdgeSlack) y = cursor.y;                              // 아래로 펼침
+            else if (cursor.y + h <= canvasSize.y + EdgeSlack) y = cursor.y + h;       // 위로 뒤집음
+            else y = Math.Max(Math.Min(h, canvasSize.y), Math.Min(cursor.y, canvasSize.y));   // 둘 다 불가 — 화면 안에 욱여넣음(Clamp(cursor, min(h, H), H))
+            float x = Math.Max(0f, Math.Min(cursor.x, Math.Max(0f, canvasSize.x - w)));
+            return new UnityEngine.Vector2(x, y);
+        }
+
+        /// <summary>
+        /// 카드에 실제로 쓸 배율 — 요청 배율(창 배율)로 카드가 커서 위·아래 중 넓은 쪽에 안 들어가면 들어가는 만큼만 키운다(가로는 화면 폭 — Place가
+        /// 화면 안으로 민다). 화면 높이에 맞추면 긴 메뉴(캐릭터 메뉴 775px)가 125·150%에서 늘 욱여넣기가 돼 커서가 메뉴 한가운데 얹힌다(K10 검토 2).
+        /// 1 아래로는 줄이지 않는다(배율 1로도 어느 쪽에도 안 들어가면 100%와 같은 욱여넣기). 잘못된 요청(NaN·1 이하)은 1.
+        /// </summary>
+        public static float FitScale(float requested, UnityEngine.Vector2 cardLocalSize, UnityEngine.Vector2 canvasSize, UnityEngine.Vector2 cursor)
+        {
+            if (float.IsNaN(requested) || float.IsInfinity(requested) || requested <= 1f) return 1f;
+            float cy = Math.Max(0f, Math.Min(canvasSize.y, cursor.y));
+            float room = Math.Max(cy, canvasSize.y - cy);   // 커서 아래(cy)·위(H − cy) 중 넓은 쪽 — 캔버스 y는 아래에서 위로
+            float cap = requested;
+            if (cardLocalSize.x > 0f) cap = Math.Min(cap, canvasSize.x / cardLocalSize.x);
+            if (cardLocalSize.y > 0f) cap = Math.Min(cap, room / cardLocalSize.y);
+            return Math.Max(1f, cap);
         }
 
         /// <summary>

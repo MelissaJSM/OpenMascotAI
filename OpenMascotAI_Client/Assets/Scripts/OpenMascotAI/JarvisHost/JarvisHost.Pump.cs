@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // JarvisHost/JarvisHost.Pump.cs — JarvisHost의 요청 큐·펌프 조각.
-// ServerClient.Jarvis → HandleToolRequest로 들어온 tool_request를 한 번에 하나씩 디스패처에 돌리고(PumpPending/RunOne),
+// ServerClient.Jarvis → HandleToolRequest로 들어온 tool_request를 한 번에 하나씩 디스패처에 돌리고(PumpPending/RunOne — 서버 대기를 넘긴 요청은
+// 실행하지 않고 timeout으로 닫는다, JarvisToolRequestQueue),
 // 새 채팅 인터럽트(CancelPending), IJarvisHost.Log/ShowToast/AnnounceTimer, Update에서 도는 타이머 알림·예약 종료 펌프.
 // EN: JarvisHost partial: the per-turn tool_request queue and its cancellation, log/toast/timer-announce host
 //     services, and the Update-driven pumps for deferred announcements and scheduled quit/restart.
@@ -42,15 +43,20 @@ namespace OpenMascotAI.JarvisHost
             // 자비스가 꺼져 있으면 큐에 넣지도 않는다(디스패처도 한 번 더 본다 — 이중 방어).
             var s0 = Settings;
             if (s0 == null || !s0.enabled) { done(ToolResultPayload.Failure(req.call_id, "jarvis_disabled", "자비스 모드가 꺼져 있어요")); return; }   // loc-ignore 도구 결과(LLM 전용)
-            _pending.Enqueue((req, done));
+            _pending.Add(req, done, Time.unscaledTime);   // 받은 시각 — 앞의 일이 길어져 서버 대기를 넘기면 실행하지 않는다(K10 검토 1)
             PumpPending();
         }
 
-        /// <summary>진행 중인 요청이 없으면 큐에서 하나 꺼내 시작한다(메인스레드). 요청마다 새 CTS를 만들어 인터럽트가 그 건만 취소하게 한다.</summary>
+        /// <summary>
+        /// 진행 중인 요청이 없으면 큐에서 하나 꺼내 시작한다(메인스레드). 요청마다 새 CTS를 만들어 인터럽트가 그 건만 취소하게 한다.
+        /// 앞의 일(예약 루틴·긴 도구) 뒤에 쌓여 서버 대기 시간을 넘긴 요청은 실행하지 않고 timeout으로 닫는다 — 서버는 이미 "실패"로 보고 턴을 이어 갔으므로
+        /// 뒤늦게 실행하면 모델이 실패라고 말한 동작이 턴 뒤에 일어난다(부록 S14 ①, K10 검토 1).
+        /// </summary>
         void PumpPending()
         {
             if (_busy || _pending.Count == 0) return;
-            var (req, done) = _pending.Dequeue();
+            if (!_pending.TryTake(Time.unscaledTime, Settings, out var req, out var done,
+                    (r, waited) => Log($"[JARVIS] 서버가 기다리는 시간을 넘긴 요청이라 실행하지 않음: {r?.name} ({waited:0}초 대기)"))) return;   // loc-ignore 진단 로그
             _busy = true;
             _currentCts = new CancellationTokenSource();
             var cts = _currentCts;
@@ -82,11 +88,7 @@ namespace OpenMascotAI.JarvisHost
             // _currentCts를 먼저 취소해야 진행 중 작업의 결과가 "superseded"로 결정적으로 끝난다(ConfirmAsync 콜백보다 먼저).
             try { _currentCts?.Cancel(); } catch { }
             if (_confirm != null && _confirm.IsOpen) _confirm.Answer(false);
-            while (_pending.Count > 0)
-            {
-                var (req, done) = _pending.Dequeue();
-                try { done(ToolResultPayload.Failure(req.call_id, reason)); } catch { }
-            }
+            _pending.FailAll(reason);
         }
 
         /// <summary>IJarvisHost.Log — 설정 showInLog가 켜져 있을 때만 로그창에 남긴다(메인스레드 전용).</summary>

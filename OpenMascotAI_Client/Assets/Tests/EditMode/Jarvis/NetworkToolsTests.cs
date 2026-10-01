@@ -37,7 +37,7 @@ namespace OpenMascotAI.Jarvis.Tests
         public void Create_RegistersTools()
         {
             var scr = new List<IJarvisTool>(ScreenTools.Create(new JarvisPaths(@"C:\u", @"C:\u\Desktop", _ => null)));
-            CollectionAssert.AreEquivalent(new[] { "capture_screen", "save_screenshot", "ocr_active_window" }, scr.ConvertAll(t => t.Name));
+            CollectionAssert.AreEquivalent(new[] { "capture_screen", "save_screenshot" }, scr.ConvertAll(t => t.Name));
             var self = new List<IJarvisTool>(SelfTools.Create());
             CollectionAssert.AreEquivalent(new[] { "mascot", "mascot_status" }, self.ConvertAll(t => t.Name));
             var net = new List<IJarvisTool>(NetworkTools.Create());

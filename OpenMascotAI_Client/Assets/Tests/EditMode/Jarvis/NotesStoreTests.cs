@@ -46,7 +46,7 @@ namespace OpenMascotAI.Jarvis.Tests
             CollectionAssert.AreEquivalent(new[] { "set_timer", "set_alarm", "add_reminder", "start_pomodoro", "list_timers", "cancel_timer", "notify", "get_datetime" }, timer.ConvertAll(t => t.Name));
             Assert.IsTrue(timer.TrueForAll(t => t.Category == "timer"));
             var clip = new System.Collections.Generic.List<IJarvisTool>(ClipboardTools.Create());
-            CollectionAssert.AreEquivalent(new[] { "get_clipboard_text", "set_clipboard_text", "clipboard_history" }, clip.ConvertAll(t => t.Name));
+            CollectionAssert.AreEquivalent(new[] { "get_clipboard_text", "set_clipboard_text" }, clip.ConvertAll(t => t.Name));
             var notes = new System.Collections.Generic.List<IJarvisTool>(NotesTools.Create(() => null));
             CollectionAssert.AreEquivalent(new[] { "take_note", "read_notes", "list_notes", "delete_note", "add_todo", "list_todos", "complete_todo" }, notes.ConvertAll(t => t.Name));
             Assert.AreEqual("recycle", notes.Find(t => t.Name == "delete_note").RiskGroup(new ToolArgs(null)));

@@ -551,7 +551,8 @@ namespace OpenMascotAI.Server
                     think = useThink,
                     user_time = userDateTime, // 서버가 로그 기록 시 사용 (없으면 수신 시각 폴백)
                     jarvis = OpenMascotAI.Jarvis.JarvisChatPayload.From(S.Current.jarvis, GameManager.Instance?.JarvisHost?.RoutineNames,
-                                                                        GameManager.Instance?.JarvisHost?.AliasNames(false), GameManager.Instance?.JarvisHost?.AliasNames(true)),
+                                                                        GameManager.Instance?.JarvisHost?.AliasNames(false), GameManager.Instance?.JarvisHost?.AliasNames(true),
+                                                                        GameManager.Instance?.JarvisHost?.RoutineDefs),   // 예약 루틴 판정용 정의(F20)
                     req_id = reqId,
                     tts = TtsWanted   // 조용한 모드(F10)면 false — 서버가 이 턴의 목소리를 만들지 않는다
                 }

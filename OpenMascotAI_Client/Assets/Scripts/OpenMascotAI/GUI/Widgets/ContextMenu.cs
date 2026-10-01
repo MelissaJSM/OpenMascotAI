@@ -2,7 +2,9 @@
 // GUI/Widgets/ContextMenu.cs
 // 커서 위치에 뜨는 다크 컨텍스트 메뉴(정적 유틸). 항목 배열을 받아 TotalCanvas 아래 임시 레이어를 만들고
 // 항목 실행·바깥 클릭·ESC에 통째로 지운다. 채팅 로그 우클릭(LogController)과 캐릭터 우클릭 트레이 메뉴
-// (UiRuntimeBootstrap.Tray)가 Show를 부른다. 폭 계산·항목 모델은 Layout/ContextMenuModel(순수).
+// (UiRuntimeBootstrap.Tray)가 Show를 부른다. 폭 계산·항목 모델·카드 위치는 Layout/ContextMenuModel(순수).
+// 창 배율(C15): 카드 루트에 UiScale(WindowScaleApplier가 설정 확인 때 정한다)을 곱하고, 뒤집기·가로 클램프는 배율을 곱한 크기로 판정한다
+// (ContextMenuModel.Place — 카드가 배율로 커서 위·아래 중 넓은 쪽보다 커지면 FitScale로 들어가는 만큼만). 바깥 클릭 캐처는 배율과 무관하게 화면 전체.
 // EN: Cursor-anchored dark context menu. Builds a throwaway layer (fullscreen catcher + card) under
 //     TotalCanvas and destroys it on item click / outside click / ESC. Called by the chat log and the
 //     tray menu; width math lives in ContextMenuModel.
@@ -18,7 +20,8 @@ namespace OpenMascotAI.GUI.Widgets
     /// 커서 위치 다크 컨텍스트 메뉴 (4차 공사 R3). 구 중앙 팝업(RightClickAlert)
     /// 대체 — TotalCanvas 하위 임시 레이어(풀스크린 투명 캐처 + 메뉴 카드)를 만들고
     /// 항목 실행/바깥 클릭/ESC에 통째로 Destroy한다. 카드 위치는 화면 경계 클램프
-    /// (오버레이 캔버스 scaleFactor 1 — 스크린 픽셀 = 캔버스 로컬, 설치기 보장).
+    /// (오버레이 캔버스 scaleFactor 1 — 스크린 픽셀 = 캔버스 로컬, 설치기 보장). 카드에는 창 배율(UiScale, C15)을 곱하고
+    /// 배치는 배율을 곱한 크기로 판정한다(ContextMenuModel.Place·FitScale).
     /// 캐처가 떠 있는 동안 전 화면이 레이캐스트 타겟이라 클릭스루 판정은
     /// ClickThroughController의 EventSystem 폴백(IsPointerOverGameObject)이 커버
     /// (실코드 확인 — 등록 목록 밖 런타임 UI 커버 규약).
@@ -41,6 +44,12 @@ namespace OpenMascotAI.GUI.Widgets
 
         /// <summary>메뉴 표시 중 여부 — 호출측 재진입 가드(우클릭 중복 오픈 방지)용.</summary>
         public static bool IsOpen => s_layer != null;
+
+        /// <summary>
+        /// 창 배율(C15) — 다음에 여는 메뉴 카드 루트에 곱한다(1·1.25·1.5). WindowScaleApplier가 부팅·설정 확인 때 정한다. 기본 1(예전 그대로).
+        /// 카드가 이 배율로 화면보다 커지면 들어가는 만큼만 키운다(ContextMenuModel.FitScale).
+        /// </summary>
+        public static float UiScale = 1f;
 
         /// <summary>기존 호출부(채팅 로그) 호환 오버로드 — 구분선·체크가 없는 단순 목록.</summary>
         public static void Show(RectTransform canvasRoot, Vector2 screenPos,
@@ -107,22 +116,15 @@ namespace OpenMascotAI.GUI.Widgets
                 if (items[i].Checked != null) hasCheckColumn = true;
             }
             var canvasSize = canvasRoot.rect.size;
-            // 가로 위치는 폭이 확정된 뒤(항목 라벨 실측 후) 클램프한다 — 아래 참조.
-            float x = screenPos.x;
-            // 세로 배치: 기본은 커서에서 아래로 편다. 아래 공간이 모자라면 위로 뒤집어
-            // 커서를 카드 모서리에 둔다 — 클램프로 밀어 올리면 커서가 메뉴 한가운데 얹혀
-            // 곧바로 누른 좌클릭이 엉뚱한 항목을 실행한다(트레이 항목 메뉴는 455px).
-            float y;
-            if (screenPos.y - cardH >= 0f) y = screenPos.y;                        // 아래로 펼침
-            else if (screenPos.y + cardH <= canvasSize.y) y = screenPos.y + cardH; // 위로 뒤집음
-            else y = Mathf.Clamp(screenPos.y, Mathf.Min(cardH, canvasSize.y), canvasSize.y); // 둘 다 불가 — 화면 안에 욱여넣음
+            // 위치는 폭이 확정된 뒤(항목 라벨 실측 후) 한 번에 정한다 — 아래 ContextMenuModel.Place. 세로는 커서에서 아래로 펴고, 모자라면 위로 뒤집어
+            // 커서를 카드 모서리에 둔다(클램프로 밀어 올리면 커서가 메뉴 한가운데 얹혀 곧바로 누른 좌클릭이 엉뚱한 항목을 실행한다 — 트레이 항목 메뉴는 455px).
 
             var card = NewRect("Menu", layerRt);
             card.anchorMin = Vector2.zero;
             card.anchorMax = Vector2.zero;
             card.pivot = new Vector2(0f, 1f);
             card.sizeDelta = new Vector2(ContextMenuModel.MinCardWidth, cardH);
-            card.anchoredPosition = new Vector2(x, y);
+            card.anchoredPosition = screenPos;   // 임시 — 라벨 실측 뒤 Place로 확정
 
             var shadow = NewRect("Shadow", card);
             shadow.anchorMin = Vector2.zero;
@@ -160,10 +162,13 @@ namespace OpenMascotAI.GUI.Widgets
                 }
                 offsetY += items[i].IsSeparator ? SeparatorHeight : ItemHeight;
             }
-            float cardW = ContextMenuModel.CardWidth(maxLabelW, hasCheckColumn);
+            float cardW = ContextMenuModel.CardWidth(maxLabelW, hasCheckColumn);   // 라벨 실측은 로컬 단위(배율 전) — 폭도 로컬
             card.sizeDelta = new Vector2(cardW, cardH);
-            card.anchoredPosition = new Vector2(
-                Mathf.Clamp(x, 0f, Mathf.Max(0f, canvasSize.x - cardW)), y);
+            // 창 배율(C15) — 카드 루트에만 곱한다(캐처는 화면 전체 그대로). 배치는 배율을 곱한 크기로 판정해 화면 밖으로 나가지 않게.
+            var local = new Vector2(cardW, cardH);
+            float scale = ContextMenuModel.FitScale(UiScale, local, canvasSize, screenPos);   // 커서 위·아래 중 넓은 쪽에 맞춘다(K10 검토 2)
+            card.localScale = new Vector3(scale, scale, 1f);
+            card.anchoredPosition = ContextMenuModel.Place(screenPos, local, canvasSize, scale);
         }
 
         /// <summary>메뉴 닫기 — 레이어 통째 Destroy (항목 실행/캐처/ESC 공용 경로).</summary>

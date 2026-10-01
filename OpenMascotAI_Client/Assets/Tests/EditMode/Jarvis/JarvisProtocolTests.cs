@@ -66,7 +66,7 @@ namespace OpenMascotAI.Jarvis.Tests
             foreach (var key in new[] { "enabled", "confirm_master", "confirm_powershell", "confirm_power", "confirm_recycle", "confirm_force_kill",
                                         "confirm_file_overwrite", "confirm_input", "confirm_app_exit", "confirm_mascot_mode", "allow_app", "allow_window", "allow_system", "allow_display",
                                         "allow_file", "allow_web", "allow_shell", "allow_media", "allow_input", "allow_timer", "allow_clipboard",
-                                        "allow_notes", "allow_screen", "allow_self", "allow_network", "use_lora",
+                                        "allow_notes", "allow_screen", "allow_self", "allow_network", "allow_memory", "use_lora",
                                         "max_calls", "tool_timeout", "confirm_wait" })
                 StringAssert.Contains("\"" + key + "\":", json, "서버 build_tools/risk_for 키와 1:1");
         }
@@ -103,8 +103,8 @@ namespace OpenMascotAI.Jarvis.Tests
                 }
             }
 
-            // bool 필드 26개(카멜 케이스 자동 변환: enabled 1 + confirm_* 9 + allow_* 15 + useLora 1) — 페이로드에
-            // 대응 필드가 없는 textConfirm/showInLog는 자동 제외.
+            // bool 필드 27개(카멜 케이스 자동 변환: enabled 1 + confirm_* 9 + allow_* 16 + useLora 1) — 페이로드에
+            // 대응 필드가 없는 textConfirm/showInLog는 자동 제외. allow_memory(기억 도구, S9)가 16번째 allow_*.
             var boolFields = settingsType.GetFields(BindingFlags.Public | BindingFlags.Instance)
                 .Where(f => f.FieldType == typeof(bool)).ToList();
             int mappedBoolCount = 0;
@@ -118,7 +118,7 @@ namespace OpenMascotAI.Jarvis.Tests
                 sf.SetValue(s, !(bool)sf.GetValue(s));
                 AssertOnlyFieldChanged(JarvisChatPayload.From(s), pf, sf.Name);
             }
-            Assert.AreEqual(26, mappedBoolCount, "26개 bool 필드가 페이로드로 매핑되어야 한다");
+            Assert.AreEqual(27, mappedBoolCount, "27개 bool 필드가 페이로드로 매핑되어야 한다");
 
             // int 필드 3개 — 이름이 기계적으로 대응되지 않아 명시적 맵을 쓴다.
             var intMap = new (string settingsField, string payloadField)[]
@@ -137,6 +137,32 @@ namespace OpenMascotAI.Jarvis.Tests
                 sf.SetValue(s, (int)sf.GetValue(s) + 1);
                 AssertOnlyFieldChanged(JarvisChatPayload.From(s), pf, settingsField);
             }
+        }
+
+        /// <summary>
+        /// 예약 루틴 정의(보고서 F20, 서버 routine_schedule이 읽는 모양) — routine_defs = [{name, steps:[{tool, args_json}], needs_confirm}].
+        /// JsonUtility로 쓴 JSON이 서버 키와 글자 단위로 같아야 서버가 루틴 단계를 판정한다.
+        /// </summary>
+        [Test]
+        public void JarvisChatPayload_From_CarriesRoutineDefs_InServerShape()
+        {
+            var defs = new[]
+            {
+                new RoutineDefWire { name = "morning", needs_confirm = false,
+                                     steps = new[] { new RoutineStepWire { tool = "launch_app", args_json = "{\"name_or_path\":\"chrome\"}" } } },
+                new RoutineDefWire { name = "정리", needs_confirm = true,
+                                     steps = new[] { new RoutineStepWire { tool = "move_to_recycle_bin", args_json = "{\"path\":\"a.txt\"}" } } },
+            };
+            var p = JarvisChatPayload.From(new JarvisSettings { enabled = true }, new[] { "morning", "정리" }, null, null, defs);
+            var json = JsonUtility.ToJson(p);
+            StringAssert.Contains("\"routine_defs\":[{\"name\":\"morning\",\"steps\":[{\"tool\":\"launch_app\",\"args_json\":\"{\\\"name_or_path\\\":\\\"chrome\\\"}\"}],\"needs_confirm\":false}", json);
+            var back = JsonUtility.FromJson<JarvisChatPayload>(json);
+            Assert.AreEqual(2, back.routine_defs.Length);
+            Assert.AreEqual("정리", back.routine_defs[1].name, "한글 이름도 왕복한다");
+            Assert.IsTrue(back.routine_defs[1].needs_confirm);
+            Assert.AreEqual("move_to_recycle_bin", back.routine_defs[1].steps[0].tool);
+            // 정의를 안 넘기면 빈 목록 — 서버는 '이 클라는 정의를 보낸다'로 보고 없는 이름을 routine_not_found로 답한다.
+            StringAssert.Contains("\"routine_defs\":[]", JsonUtility.ToJson(JarvisChatPayload.From(new JarvisSettings { enabled = true })));
         }
 
         [Test]

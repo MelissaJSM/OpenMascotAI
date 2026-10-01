@@ -1,9 +1,10 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Jarvis/Tools/ScreenTools.cs
-// 자비스 도구 — 화면(capture_screen·save_screenshot·ocr_active_window). 도구 자체는 스레드풀에서 돌고,
+// 자비스 도구 — 화면(capture_screen·save_screenshot). 도구 자체는 스레드풀에서 돌고,
 // 캡처(GDI+Texture2D)는 호스트가 메인스레드로 되돌려 수행한다. save_screenshot은 기존 파일이 있을 때만 확인(file_overwrite).
-// EN: Jarvis screen tools — capture_screen (returns a server image_id), save_screenshot (JPEG to disk, confirm on
-//     overwrite) and ocr_active_window (NotSupported stub). Capture itself is done by IJarvisHost on the main thread.
+// ocr_active_window는 S9에서 서버 카탈로그와 함께 뺐다 — OCR 엔진을 싣지 않아 늘 미지원이었고, 모델은 capture_screen으로 직접 읽는다.
+// EN: Jarvis screen tools — capture_screen (returns a server image_id) and save_screenshot (JPEG to disk, confirm on
+//     overwrite). Capture itself is done by IJarvisHost on the main thread. ocr_active_window was retired in S9.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -13,13 +14,13 @@ using OpenMascotAI.Settings;
 namespace OpenMascotAI.Jarvis.Tools
 {
     /// <summary>
-    /// 화면 도구(capture_screen·save_screenshot·ocr_active_window).
+    /// 화면 도구(capture_screen·save_screenshot).
     /// 실제 캡처는 Unity 메인스레드(GDI + Texture2D)라 호스트가 맡는다 — 여기서는 인자 해석과 파일 저장만 한다.
     /// capture_screen의 결과는 서버 /upload/image가 준 image_id다(모델이 그 id로 화면을 본다).
     /// </summary>
     public static class ScreenTools
     {
-        /// <summary>세 도구를 만든다. paths는 저장 경로 정규화·보호 폴더 판정·기본 저장 위치(사진 폴더)에 쓴다.</summary>
+        /// <summary>두 도구를 만든다. paths는 저장 경로 정규화·보호 폴더 판정·기본 저장 위치(사진 폴더)에 쓴다.</summary>
         public static IEnumerable<IJarvisTool> Create(JarvisPaths paths)
         {
             yield return new LambdaTool("capture_screen", JarvisCategories.Screen, async (a, h, ct) =>
@@ -50,11 +51,6 @@ namespace OpenMascotAI.Jarvis.Tools
                 }
                 catch (Exception e) { return ToolOutcome.Failure("save_failed", e.Message); }
             }, risk: a => TargetExists(paths, a.GetString("path")) ? JarvisRiskGroups.FileOverwrite : null);
-
-            // OCR 엔진을 싣지 않는다(용량·라이선스) — 대신 캡처해서 모델이 직접 읽는 길을 안내한다.
-            yield return new LambdaTool("ocr_active_window", JarvisCategories.Screen,
-                (a, h, ct) => System.Threading.Tasks.Task.FromResult(
-                    ToolOutcome.NotSupported("OCR은 아직 지원하지 않아요 — capture_screen으로 화면을 보고 설명할 수 있어요")));
         }
 
         /// <summary>기본 파일 이름 — 현재 시각 기반이라 같은 초에 두 번 저장하면 덮어쓴다(덮어쓰기 확인은 TargetExists가 잡는다).</summary>

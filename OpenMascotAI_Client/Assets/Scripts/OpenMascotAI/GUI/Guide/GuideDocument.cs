@@ -313,13 +313,15 @@ namespace OpenMascotAI.GUI.Guide
         }
 
         /// <summary>
-        /// 받은 원본을 표시 높이(ImageMaxHeight × 캔버스 배율, 화면 픽셀) 안으로 GPU에서 줄인 새 텍스처로 바꾸고 원본은 파괴한다(P29).
+        /// 받은 원본을 표시 높이(ImageMaxHeight × 캔버스 배율 × 창 배율, 화면 픽셀) 안으로 GPU에서 줄인 새 텍스처로 바꾸고 원본은 파괴한다(P29).
         /// 이미 안에 들어가거나 축소에 실패하면 원본 그대로 돌려준다. 너비는 카드 폭에 맞춰 preserveAspect가 더 줄이므로 높이만 본다.
+        /// 창 배율(C15)은 받는 순간의 설정창 배율이다 — 문서를 다 그린 뒤 배율을 올리면 다음 실행까지 그 해상도로 남는다(다시 받지 않는다).
         /// </summary>
         Texture2D FitForDisplay(Texture2D tex, RectTransform holder)
         {
             var canvas = holder != null ? holder.GetComponentInParent<Canvas>() : null;
-            float scale = canvas != null ? canvas.rootCanvas.scaleFactor : 1f;
+            var window = holder != null ? holder.GetComponentInParent<OpenMascotAI.GUI.Window.DraggableWindow>() : null;
+            float scale = WindowScaleRule.ContentScale(canvas != null ? canvas.rootCanvas.scaleFactor : 1f, window != null ? window.UiScale : 1f);
             int maxHeight = ImageFit.DisplayPixels(ImageMaxHeight, scale);
             if (!ImageFit.Within(tex.width, tex.height, 0, maxHeight, out int w, out int h)) return tex;
             var small = TextureScaler.Downscale(tex, w, h, TextureFormat.RGBA32, keepReadable: false);

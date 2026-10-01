@@ -4,6 +4,7 @@
 // 추가·취소·조회는 타이머 도구(스레드풀)가, 만료 검사(PopDue)는 JarvisHost의 메인스레드 Tick이 부른다 — 공개 멤버 전부 락.
 // 시각 파싱·반복 재예약·포모도로 단계 전환·통보 문구(DueAnnouncement)까지 순수 로직으로 여기 있어 EditMode 테스트 대상.
 // 저장할 때마다 Changed를 알리고(설정창 자비스 탭 목록, F15), 그 목록의 삭제 버튼은 번호가 정확히 같은 것만 지운다(RemoveById).
+// 알람·리마인더는 만료 때 돌릴 저장 루틴 이름(Routine, 보고서 F20 — 서버가 판정해 저장된 이름으로 바꿔 보낸 routine 인자)을 함께 남긴다(timers.json "routine").
 // EN: Model + JSON store for timers, alarms, reminders and the pomodoro session. Tools add/cancel/list from the thread
 //     pool while the host's main-thread Tick pops due entries, so every public member takes one lock. Also holds the
 //     time parsing, repeat rescheduling and the Korean announcement strings sent to the LLM.
@@ -33,6 +34,11 @@ namespace OpenMascotAI.Jarvis.Tools
         public string Repeat = TimerStore.RepeatNone;
         /// <summary>반복 예약인가(Repeat가 none이 아님) — 만료 뒤 목록에 남는다.</summary>
         public bool IsRepeating => !string.IsNullOrEmpty(Repeat) && Repeat != TimerStore.RepeatNone;
+        /// <summary>
+        /// 만료 때 돌릴 저장 루틴 이름(보고서 F20) — 알람·리마인더만, 없으면 null. 서버 routine_schedule이 확인 단계가 없는 루틴만 통과시키고
+        /// 저장된 이름으로 바꿔 보낸다. 만료 때 TimerTools.Service가 RoutineDue로 알리고, JarvisHost가 RoutineTools.RunScheduledAsync로 돌린다.
+        /// </summary>
+        public string Routine;
         // ── 포모도로 전용 ──
         /// <summary>집중 분·휴식 분·총 사이클·남은 사이클(휴식이 끝날 때마다 1 감소).</summary>
         public int WorkMin, BreakMin, Cycles, CyclesLeft;
@@ -109,27 +115,30 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>반복 없는 알람(구 호출·테스트용 오버로드).</summary>
         public TimerEntry AddAlarm(string time, string label, DateTime now) => AddAlarm(time, label, null, now);
 
-        /// <summary>"HH:mm"·"H:mm"·"HHmm" 시각. 오늘 그 시각이 이미 지났으면 내일로. repeat(daily/weekdays/weekly)는 만료 뒤 재예약된다.</summary>
-        public TimerEntry AddAlarm(string time, string label, string repeat, DateTime now)
+        /// <summary>
+        /// "HH:mm"·"H:mm"·"HHmm" 시각. 오늘 그 시각이 이미 지났으면 내일로. repeat(daily/weekdays/weekly)는 만료 뒤 재예약된다.
+        /// routine은 만료 때 돌릴 저장 루틴 이름(F20, 앞뒤 공백 제거 — 비었으면 없음).
+        /// </summary>
+        public TimerEntry AddAlarm(string time, string label, string repeat, DateTime now, string routine = null)
         {
             ParseHourMinute(time, out int h, out int m);
             var rep = NormalizeRepeat(repeat);
             var due = new DateTime(now.Year, now.Month, now.Day, h, m, 0, now.Kind);
             if (due <= now) due = due.AddDays(1);
             due = FirstOccurrence(due, rep);
-            lock (_gate) return Add(KindAlarm, Label(label, "알람"), due, now, rep);
+            lock (_gate) return Add(KindAlarm, Label(label, "알람"), due, now, rep, routine);
         }
 
         /// <summary>반복 없는 리마인더(구 호출·테스트용 오버로드).</summary>
         public TimerEntry AddReminder(string when, string text, DateTime now) => AddReminder(when, text, null, now);
 
-        /// <summary>"yyyy-MM-dd HH:mm"(T 구분자·초 포함 허용) 또는 연도 없는 "MM-dd HH:mm"(지났으면 내년). repeat는 AddAlarm과 같다.</summary>
-        public TimerEntry AddReminder(string when, string text, string repeat, DateTime now)
+        /// <summary>"yyyy-MM-dd HH:mm"(T 구분자·초 포함 허용) 또는 연도 없는 "MM-dd HH:mm"(지났으면 내년). repeat·routine은 AddAlarm과 같다.</summary>
+        public TimerEntry AddReminder(string when, string text, string repeat, DateTime now, string routine = null)
         {
             var due = ParseDateTime(when, now);   // 파싱 예외는 락 밖에서 던진다
             var rep = NormalizeRepeat(repeat);
             due = FirstOccurrence(due, rep);
-            lock (_gate) return Add(KindReminder, Label(text, "알림"), due, now, rep);
+            lock (_gate) return Add(KindReminder, Label(text, "알림"), due, now, rep, routine);
         }
 
         /// <summary>포모도로 시작 — 한 번에 하나만(기존 것은 지운다). 첫 만료 = 집중 끝.</summary>
@@ -198,11 +207,14 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>라벨 정리 — 비었으면 종류 기본 이름(fallback), 아니면 Trim.</summary>
         static string Label(string raw, string fallback) => string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
 
+        /// <summary>루틴 이름 정리 — 비었으면 null(루틴 없음), 아니면 Trim(F20).</summary>
+        static string RoutineName(string raw) => string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+
         /// <summary>락을 잡은 채로만 부른다.</summary>
-        TimerEntry Add(string kind, string label, DateTime due, DateTime now, string repeat = RepeatNone)
+        TimerEntry Add(string kind, string label, DateTime due, DateTime now, string repeat = RepeatNone, string routine = null)
         {
             RetryLoadBeforeFirstWrite();
-            return Insert(new TimerEntry { Kind = kind, Label = label, Due = due, Created = now, Repeat = repeat ?? RepeatNone });
+            return Insert(new TimerEntry { Kind = kind, Label = label, Due = due, Created = now, Repeat = repeat ?? RepeatNone, Routine = RoutineName(routine) });
         }
 
         /// <summary>기동 때 timers.json을 못 읽었으면(잠김) 첫 변경 직전에 한 번 다시 읽는다 — 성공하면 옛 예약 위에 더한다(검토 사소 5).
@@ -304,7 +316,7 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── 표시 ────────────────────────────────────────────────────────────
-        /// <summary>list_timers 출력 — "[id] 종류 라벨 — MM-dd HH:mm (남은 시간) (반복)" 한 줄씩, 포모도로는 단계·사이클 표기. 비었으면 안내 문구.</summary>
+        /// <summary>list_timers 출력 — "[id] 종류 라벨 — MM-dd HH:mm (남은 시간) (반복) (루틴 '이름')" 한 줄씩, 포모도로는 단계·사이클 표기. 비었으면 안내 문구.</summary>
         public string Format(DateTime now)
         {
             lock (_gate)
@@ -325,11 +337,25 @@ namespace OpenMascotAI.Jarvis.Tools
                     }
                     sb.Append('[').Append(e.Id).Append("] ").Append(KindName(e.Kind)).Append(' ').Append(e.Label)
                       .Append(" — ").Append(e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture))
-                      .Append(" (").Append(Remaining(e.Due - now)).Append(" 남음)").Append(RepeatTag(e));
+                      .Append(" (").Append(Remaining(e.Due - now)).Append(" 남음)").Append(RepeatTag(e)).Append(RoutineTag(e));
                 }
                 return sb.ToString();
             }
         }
+
+        /// <summary>목록·성공 문구용 루틴 표식(F20, LLM 전용): " (루틴 '출근 모드')". 루틴이 없으면 빈 문자열.</summary>
+        public static string RoutineTag(TimerEntry e)
+            => e == null || string.IsNullOrEmpty(e.Routine) ? "" : " (루틴 '" + e.Routine + "')";   // loc-ignore 도구 결과(LLM 전용)
+
+        /// <summary>
+        /// 만료 뒤 이만큼 넘게 지나서야 처리된 예약은 루틴을 돌리지 않는다(조정자 결정 G21) — 앱이 꺼져 있던 동안 지난 알람은 켠 뒤 첫 만료 감시에서
+        /// 한꺼번에 나오는데, 그때 루틴까지 돌면 사용자가 예상하지 못한 시각에 동작이 일어난다. 토스트·캐릭터 통보는 그대로 한다.
+        /// </summary>
+        public static readonly TimeSpan RoutineLateLimit = TimeSpan.FromMinutes(10);
+
+        /// <summary>루틴이 붙은 예약이 만료 뒤 RoutineLateLimit(10분)을 넘겨 처리되는가 — 그러면 루틴은 돌리지 않는다(TimerTools.Service.RoutineMissed).</summary>
+        public static bool IsRoutineMissed(TimerEntry e, DateTime now)
+            => e != null && !string.IsNullOrEmpty(e.Routine) && now - e.Due > RoutineLateLimit;
 
         /// <summary>
         /// 만료 통보 문구. 서버 알림 프롬프트(notification.py)에는 이 문자열 하나만 전달되므로
@@ -486,6 +512,8 @@ namespace OpenMascotAI.Jarvis.Tools
                     e.WorkMin = Num(o, "work_min"); e.BreakMin = Num(o, "break_min");
                     e.Cycles = Num(o, "cycles"); e.CyclesLeft = Num(o, "cycles_left");
                     e.InBreak = o.TryGetValue("in_break", out var ib) && ib is bool b && b;
+                    // routine은 K10(F20)에 추가 — 없는 구 파일은 루틴 없음(null).
+                    e.Routine = RoutineName(Str(o, "routine"));
                     if (string.IsNullOrEmpty(e.Id)) noId.Add(e);
                     else if (int.TryParse(e.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) && n > max) max = n;
                     _entries.Add(e);
@@ -523,6 +551,7 @@ namespace OpenMascotAI.Jarvis.Tools
                     ["work_min"] = (double)e.WorkMin, ["break_min"] = (double)e.BreakMin,
                     ["cycles"] = (double)e.Cycles, ["cycles_left"] = (double)e.CyclesLeft,
                     ["in_break"] = e.InBreak,
+                    ["routine"] = e.Routine ?? "",
                 });
             _store.WriteList(list);
             // 자비스 탭 목록 갱신 표식(F15) — 락 안이라 구독자는 표식만 남긴다. 구독자가 던져도 저장·도구 결과는 그대로 간다.

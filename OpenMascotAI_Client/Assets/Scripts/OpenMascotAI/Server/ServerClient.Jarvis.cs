@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Server/ServerClient.Jarvis.cs
 // ServerClient의 자비스 모드 조각 — 수신 op tool_request(도구 실행 요청)·status(stage=tool_running 하트비트)를 받아
-// JarvisHost에 넘기고, 결과를 op tool_result로 돌려보낸다. 도구 capture_screen용 POST /upload/image도 여기(UploadImage).
+// JarvisHost에 넘기고, 결과를 op tool_result로 돌려보낸다. 도구 capture_screen·view_file용 POST /upload/image도 여기(UploadImage·UploadImageFile).
 // Protocol 조각의 HandleIncoming이 _main 큐로 OnToolRequest/OnToolRunning을 부른다 — 메인 스레드.
 // 도구가 도는 동안 스트리밍 세그먼트 대기·대기 회계 TTL을 연장하는 것도 이 조각의 몫.
 // EN: Jarvis partial: receives tool_request / status(tool_running), hands tool calls to JarvisHost and sends
@@ -82,26 +82,38 @@ namespace OpenMascotAI.Server
         /// 관찰(Observe) 경로와 달리 바쁨 잠금(_isObservingBusy)을 쓰지 않는다 — 도구 실행은 이미 한 번에 하나다.
         /// </summary>
         public void UploadImage(byte[] jpeg, Action<string> done)
+            => StartUpload(jpeg, "jarvis.jpg", "image/jpeg", UploadTimeoutSec, done);   // 캡처 — 상한 30초(D26)
+
+        /// <summary>
+        /// 자비스 view_file(보고서 F21)이 고른 그림 파일 바이트를 그대로 /upload/image에 올린다 — 채팅 첨부와 같은 크기 비례 시간 상한(UploadTimeouts).
+        /// fileName의 확장자(.jpg·.png·.webp)로 서버가 저장 형식을 정한다. image_id(실패·미연결이면 null)를 정확히 한 번 콜백한다.
+        /// </summary>
+        public void UploadImageFile(byte[] data, string fileName, string contentType, Action<string> done)
+            => StartUpload(data, string.IsNullOrEmpty(fileName) ? "jarvis.jpg" : fileName, string.IsNullOrEmpty(contentType) ? "image/jpeg" : contentType,
+                           AttachmentUploadTimeoutSec(data != null ? data.Length : 0), done);
+
+        /// <summary>업로드 공통 시작 — 빈 데이터·주소 없음이면 바로 null 콜백, 아니면 코루틴.</summary>
+        private void StartUpload(byte[] data, string fileName, string contentType, int timeoutSec, Action<string> done)
         {
             // 콜백을 한 번은 반드시 부른다 — 호출자(JarvisHost)가 TaskCompletionSource로 기다리고 있어서
             // 조용히 돌아가면 도구가 타임아웃까지 매달린다.
-            if (jpeg == null || jpeg.Length == 0) { Finish(done, null, "빈 이미지"); return; }   // loc-ignore 로그 전용 사유
+            if (data == null || data.Length == 0) { Finish(done, null, "빈 이미지"); return; }   // loc-ignore 로그 전용 사유
             if (string.IsNullOrEmpty(uploadImageUrl)) { Finish(done, null, "업로드 주소 미설정"); return; }   // loc-ignore 로그 전용 사유
-            StartCoroutine(UploadImageRoutine(jpeg, done));
+            StartCoroutine(UploadImageRoutine(data, fileName, contentType, timeoutSec, done));
         }
 
-        /// <summary>UploadImage의 코루틴 본체 — POST /upload/image 뒤 image_id(실패면 null)를 finally에서 정확히 한 번 콜백한다.</summary>
-        private IEnumerator UploadImageRoutine(byte[] jpeg, Action<string> done)
+        /// <summary>업로드 코루틴 본체 — POST /upload/image 뒤 image_id(실패면 null)를 finally에서 정확히 한 번 콜백한다.</summary>
+        private IEnumerator UploadImageRoutine(byte[] data, string fileName, string contentType, int timeoutSec, Action<string> done)
         {
             string imageId = null;
             try
             {
                 var form = new WWWForm();
-                form.AddBinaryData("file", jpeg, "jarvis.jpg", "image/jpeg");
+                form.AddBinaryData("file", data, fileName, contentType);
                 using (UnityWebRequest www = UnityWebRequest.Post(uploadImageUrl, form))
                 {
                     Authorize(www);   // 접속 토큰(보안 S2 2단계)
-                    www.timeout = UploadTimeoutSec;   // 상한 30초(D26) — 씬 값 600초가 그대로 쓰이지 않게
+                    www.timeout = timeoutSec;   // 캡처는 30초(D26), 파일 첨부는 크기 비례(최대 120초) — 씬 값 600초가 그대로 쓰이지 않게
                     yield return www.SendWebRequest();
                     if (www.result == UnityWebRequest.Result.Success)
                     {

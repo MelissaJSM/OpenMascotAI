@@ -35,7 +35,16 @@ namespace OpenMascotAI.Jarvis.Tests
         public void Log(string line) => Logs.Add(line);
         public Task<string> CaptureScreenToImageIdAsync(int monitor, string windowTitle, CancellationToken ct) => Task.FromResult<string>(null);
         public Task<byte[]> CaptureScreenJpegAsync(int monitor, string windowTitle, CancellationToken ct) => Task.FromResult<byte[]>(null);
-        public void ShowToast(string title, string text) { }
+        /// <summary>view_file 업로드 대역 — 받은 (파일 이름, 형식, 바이트 수)를 남기고 UploadResult를 image_id로 돌려준다(null = 업로드 실패).</summary>
+        public List<(string name, string type, int length)> Uploads = new List<(string, string, int)>();
+        public string UploadResult = "img_1";
+        public Task<string> UploadImageAsync(byte[] data, string fileName, string contentType, CancellationToken ct)
+        {
+            Uploads.Add((fileName, contentType, data != null ? data.Length : 0));
+            return Task.FromResult(UploadResult);
+        }
+        public List<string> Toasts = new List<string>();
+        public void ShowToast(string title, string text) { Toasts.Add(text); }
         public void AnnounceTimer(string label) { }
         public string Clip = "";
         public string ClipboardGet() => Clip;

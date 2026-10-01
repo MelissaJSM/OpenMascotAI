@@ -23,7 +23,7 @@ using S = OpenMascotAI.Settings.SettingsService;
 namespace OpenMascotAI.GUI.SettingsUi
 {
     /// <summary>
-    /// 설정창 '자비스' 탭 — 모드 마스터 · 도구 허용 15종 · 한 번 더 묻기(안전 등급) · 한도 · 실행 기록 · 고급 · 예시 문구.
+    /// 설정창 '자비스' 탭 — 모드 마스터 · 도구 허용 16종(기억 포함, S9) · 한 번 더 묻기(안전 등급) · 한도 · 실행 기록 · 고급 · 예시 문구.
     /// 큰 구역은 Header, 그 안의 묶음은 SubHeader 두 단계까지만 쓴다.
     ///
     /// 행은 씬에 굽지 않는다: JarvisTabBaker가 카드 안에 비활성 템플릿 두 개(RowTemplate = 라벨+버튼,
@@ -151,7 +151,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                     SetMaster(v);
                 },
                 onBound: b => _masterBinding = b);   // 트레이 토글이 이 한 줄만 다시 읽는다(RefreshMaster)
-            NoteText(Loc.T("설정 저장 없이 즉시 적용됩니다. 트레이/우클릭 메뉴에서도 켜고 끌 수 있어요. 서버 컨텍스트 16k 이상 권장."));
+            // 컨텍스트 안내(D1 확인) — 서버 기본 컨텍스트(13,312)면 도구 목록 + 대화 기록 3,000이 들어가고, 모자라면 관리 패널 LLM 탭이 컨텍스트 칸 아래에 경고한다.
+            NoteText(Loc.T("설정 저장 없이 즉시 적용됩니다. 트레이/우클릭 메뉴에서도 켜고 끌 수 있어요. 서버 컨텍스트는 기본값(13,312)이면 충분하고, 모자라면 관리 패널 LLM 탭의 컨텍스트 칸 아래에 경고가 떠요."));
             // "다른 기기 서버" 경고 한 줄(부록 S14 ④) — 항상 만들어 두고 루프백이면 숨긴다. 서버 주소가 바뀌면 탭이 다시 보일 때 갱신(검토 3).
             _remoteWarn = NoteText("—");
             if (_remoteWarn != null) { _remoteWarn.color = UiTheme.Accent; _remoteWarnRow = RowOf(_remoteWarn); }
@@ -251,7 +252,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
         }
 
-        /// <summary>2) 도구 허용 — 성격별 4묶음(일상 6 · 확인 4 · 메모 3 · 위험 2 = 15종).</summary>
+        /// <summary>2) 도구 허용 — 성격별 4묶음(일상 6 · 확인 4 · 메모 4 · 위험 2 = 16종). 기억(memory)은 서버 실행 도구만 있어 chat 페이로드 allow_memory로만 간다(S9).</summary>
         void BuildToolPermissionRows()
         {
             Header(Loc.T("도구 허용"));
@@ -273,7 +274,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             SubHeader(Loc.T("상태 확인·조절"));
             ToggleRow(Loc.T("시스템 — 볼륨·절전·잠금·배터리 확인"),
                 () => A.jarvis.allowSystem, v => A.jarvis.allowSystem = v);
-            ToggleRow(Loc.T("디스플레이 — 밝기·해상도·야간 모드"),
+            // 실제 display 도구(catalog.py): set_brightness·turn_off_display·list_monitors — 해상도 도구는 없고 야간 모드(set_night_light)는 S9에서 뺐다(D1 확인).
+            ToggleRow(Loc.T("디스플레이 — 밝기·화면 끄기·모니터 목록"),
                 () => A.jarvis.allowDisplay, v => A.jarvis.allowDisplay = v);
             ToggleRow(Loc.T("네트워크 — 연결 상태 확인·Wi-Fi 토글"),
                 () => A.jarvis.allowNetwork, v => A.jarvis.allowNetwork = v);
@@ -288,11 +290,16 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.allowNotes, v => A.jarvis.allowNotes = v);
             ToggleRow(Loc.T("클립보드 — 읽기·쓰기"),
                 () => A.jarvis.allowClipboard, v => A.jarvis.allowClipboard = v);
+            // 기억(S9 F19) — "이거 기억해 둬"·"그거 잊어 줘"를 서버가 직접 처리한다(remember_fact·forget_fact, 기본 켬 — 서버 기본과 같다).
+            ToggleRow(Loc.T("기억 — 말로 기억해 두게 하거나 잊게 하기"),
+                () => A.jarvis.allowMemory, v => A.jarvis.allowMemory = v);
 
             SubHeader(Loc.T("조심해서 쓰는 것"));
             ToggleRow(Loc.T("입력 보조 — 대신 타이핑·단축키 누르기"),
                 () => A.jarvis.allowInput, v => A.jarvis.allowInput = v);
-            ToggleRow(Loc.T("셸 — PowerShell·cmd (기본 꺼짐, 항상 확인)"),
+            // "항상 확인"은 사실이 아니다 — 실행 전 확인은 아래 'PowerShell·명령 실행' 토글을 따르고 끌 수 있다(D1 확인). 토글로 끌 수 없는 확인은
+            // alias_register 그룹(별칭 등록 register_alias, 루틴 저장·삭제 routine save/delete — AppSettings.ShouldConfirm)뿐이다.
+            ToggleRow(Loc.T("셸 — PowerShell·cmd (기본 꺼짐)"),
                 () => A.jarvis.allowShell, v => A.jarvis.allowShell = v);
         }
 
@@ -319,7 +326,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             SetConfirmChildrenEnabled(A.jarvis.confirmMaster);
 
             // 마스터와 독립 — AddConfirmChild가 아니라 일반 행이라 '한 번 더 묻기'를 꺼도 조작 가능하고 회색이 되지 않는다.
-            SubHeader(Loc.T("위 설정과 무관하게 항상 묻기"));
+            SubHeader(Loc.T("위 설정과 따로 켜고 끄기"));
             // 검토 4 — 이 토글은 PowerShell만이 아니라 부록 S4의 실행·쓰기 확인 전부를 함께 켜고 끈다. 실제 범위를 라벨·부제로 알린다
             // (분리 토글 재설계는 후속).
             ToggleRow(Loc.T("PowerShell·명령 실행·실행 파일 쓰기(파일 보호 포함)"),
@@ -327,7 +334,10 @@ namespace OpenMascotAI.GUI.SettingsUi
             NoteText(Loc.T("끄면 PowerShell·명령뿐 아니라 인자를 붙인 앱 실행, 문서·미디어가 아닌 파일 열기, 실행·스크립트 파일 만들기·이름 바꾸기, 시작프로그램·앱 데이터 폴더에 쓰기도 묻지 않고 실행합니다."));
             ToggleRow(Loc.T("앱 종료·재시작"),
                 () => A.jarvis.confirmAppExit, v => A.jarvis.confirmAppExit = v);
-            NoteText(Loc.T("되돌릴 수 없어서 '한 번 더 묻기'를 꺼도 항상 물어봅니다"));
+            NoteText(Loc.T("되돌릴 수 없어서 '한 번 더 묻기'를 꺼도 물어봅니다"));
+            // 어떤 토글로도 끌 수 없는 확인은 alias_register 그룹뿐(AppSettings.ShouldConfirm) — 별칭 등록(register_alias)과 루틴 저장·삭제(RoutineTools risk).
+            // 이 그룹은 '다시 묻지 않기'로 기억할 수 있어(JarvisConfirmAllow.CanRememberGroup) 기억한 대상만 다시 묻지 않는다. 셸 라벨의 "항상 확인"을 지운 대신 여기서 알린다(D1 확인).
+            NoteText(Loc.T("사용자 별칭 등록과 루틴 저장·삭제는 위 설정과 상관없이 늘 물어봐요('다시 묻지 않기'로 기억한 대상만 빼고)."));
 
             SubHeader(Loc.T("확인 방식"));
             Cycle(Loc.T("확인 대기 시간"), WaitOptions, Loc.T("초"),

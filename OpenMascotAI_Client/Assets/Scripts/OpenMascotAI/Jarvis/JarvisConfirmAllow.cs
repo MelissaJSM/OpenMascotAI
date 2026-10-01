@@ -91,6 +91,7 @@ namespace OpenMascotAI.Jarvis
                 case "open_with": return Norm(a.GetString("path")) + "|" + Norm(a.GetString("app"));
                 case "open_path": case "play_file": case "move_to_recycle_bin":
                 case "write_text_file": case "set_wallpaper": case "save_screenshot":
+                case "view_file":   // 그림 보여 주기(S9) — 파일 단위
                     return Norm(a.GetString("path"));
                 case "copy": case "move": case "zip": return Norm(a.GetString("dst"));
                 // rename은 부록 S4로 확인 대상이 됐다 — 원래 경로와 새 이름이 함께 위험을 정한다(같은 파일이라도 다른 새 이름이면 다시 묻는다).

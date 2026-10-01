@@ -109,7 +109,7 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("power", power.RiskGroup(new ToolArgs(new Dictionary<string, object> { ["action"] = "shutdown" })));
             Assert.AreEqual("recycle", sys.Find(t => t.Name == "empty_recycle_bin").RiskGroup(new ToolArgs(null)));
             var disp = new List<IJarvisTool>(DisplayTools.Create());
-            CollectionAssert.AreEquivalent(new[] { "set_brightness", "turn_off_display", "set_night_light", "list_monitors" }, disp.ConvertAll(t => t.Name));
+            CollectionAssert.AreEquivalent(new[] { "set_brightness", "turn_off_display", "list_monitors" }, disp.ConvertAll(t => t.Name));
             Assert.IsTrue(disp.TrueForAll(t => t.Category == "display"));
         }
 

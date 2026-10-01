@@ -1,10 +1,11 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Jarvis/Tools/DisplayTools.cs
-// 자비스 display 카테고리 도구(set_brightness·turn_off_display·set_night_light·list_monitors). JarvisToolSet.CreateAll이 등록.
+// 자비스 display 카테고리 도구(set_brightness·turn_off_display·list_monitors). JarvisToolSet.CreateAll이 등록.
 // 확인창 없음·스레드풀 실행. 밝기는 WMI를 PowerShell(PsRunner) 경유로 호출하고(클라에 WMI COM 바인딩을 두지 않으려고),
 // 화면 끄기는 Win32 SendMessageTimeout 브로드캐스트, 모니터 목록은 Native.Win32.ListMonitors.
+// set_night_light는 S9에서 서버 카탈로그와 함께 뺐다 — 공개 API가 없어 설정 페이지만 열고 미지원으로 답했다(open_settings_page night_light로 대신).
 // EN: Display tools. Brightness goes through WMI via PowerShell (laptop panels only) and registers an undo;
-//     display-off broadcasts SC_MONITORPOWER with a timeout; night light only opens the Settings page.
+//     display-off broadcasts SC_MONITORPOWER with a timeout. set_night_light was retired in S9 (open_settings_page covers it).
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -16,13 +17,12 @@ using OpenMascotAI.Native;
 namespace OpenMascotAI.Jarvis.Tools
 {
     /// <summary>
-    /// 디스플레이 도구(set_brightness·turn_off_display·set_night_light·list_monitors).
+    /// 디스플레이 도구(set_brightness·turn_off_display·list_monitors).
     /// 밝기는 WMI(WmiMonitorBrightnessMethods) — 노트북 내장 패널만 지원한다(외장 모니터는 DDC/CI라 안 먹힘).
-    /// 야간 모드는 공개 API가 없어(레지스트리 blob) 설정 페이지를 열어주는 것까지만 한다.
     /// </summary>
     public static class DisplayTools
     {
-        /// <summary>디스플레이 도구 4종을 만든다. set_brightness는 이전 밝기를 읽을 수 있었을 때만 되돌리기(undo)를 단다.</summary>
+        /// <summary>디스플레이 도구 3종을 만든다. set_brightness는 이전 밝기를 읽을 수 있었을 때만 되돌리기(undo)를 단다.</summary>
         public static IEnumerable<IJarvisTool> Create()
         {
             yield return new LambdaTool("set_brightness", JarvisCategories.Display, (a, h, ct) =>
@@ -53,14 +53,6 @@ namespace OpenMascotAI.Jarvis.Tools
                     return Task.FromResult(ToolOutcome.Success("화면을 껐어요 — 마우스나 키보드를 누르면 다시 켜져요"));
                 }
                 catch (Exception e) { return Task.FromResult(ToolOutcome.Failure("display_off_failed", e.Message)); }
-            });
-
-            yield return new LambdaTool("set_night_light", JarvisCategories.Display, (a, h, ct) =>
-            {
-                bool on = a.GetBool("on", true);
-                ShellLaunch.OpenUrl("ms-settings:nightlight");
-                return Task.FromResult(ToolOutcome.NotSupported(
-                    $"야간 모드는 윈도우가 자동 전환 API를 열어두지 않아 제가 직접 {(on ? "켤" : "끌")} 수 없어요 — 설정 창을 열어뒀으니 스위치만 눌러주세요"));
             });
 
             yield return new LambdaTool("list_monitors", JarvisCategories.Display,

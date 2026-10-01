@@ -3,6 +3,8 @@
 // 자비스 도구 — 타이머(set_timer·set_alarm·add_reminder·start_pomodoro·list_timers·cancel_timer·notify·get_datetime)와
 // 만료 감시 서비스(TimerTools.Service). 확인 없음. notify만 메인스레드(토스트 UI), 나머지는 스레드풀에서 TimerStore를 락으로 건드린다.
 // JarvisHost.Bind가 Service를 하나 만들어 Update마다 Tick하고, 만료 시 토스트 + 캐릭터 통보(AnnounceTimer)를 낸다.
+// 알람·리마인더의 routine 인자(보고서 F20 — 서버가 판정해 저장된 이름으로 바꿔 보낸다)는 예약과 함께 저장하고, 만료 때 RoutineDue로 알린다
+// (실행은 호스트가 RoutineTools.RunScheduledAsync로 — 조정자 결정 G20).
 // EN: Jarvis timer tools plus the Service that JarvisHost ticks every frame on the main thread to fire due entries
 //     (toast + character announcement). No confirm; only notify needs the main thread. Storage is TimerStore.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -32,6 +34,16 @@ namespace OpenMascotAI.Jarvis.Tools
             /// <summary>예약 저장소(timers.json) — 도구는 스레드풀에서, Tick은 메인스레드에서 같은 인스턴스를 쓴다(저장소가 락으로 보호).</summary>
             public TimerStore Store { get; }
             float _acc;   // Tick 누적 시간(초) — TickSeconds마다 0으로
+            /// <summary>
+            /// 루틴이 붙은 예약이 만료됐다(F20) — 인자는 저장 루틴 이름. Tick(메인스레드)이 토스트·통보 뒤에 부른다. 반복 예약은 회차마다 한 번.
+            /// JarvisHost가 구독해 한가할 때 RoutineTools.RunScheduledAsync로 돌린다. 구독자가 던져도 다음 예약 처리는 계속된다.
+            /// </summary>
+            public event Action<string> RoutineDue;
+            /// <summary>
+            /// 루틴이 붙은 예약이 만료 뒤 10분(TimerStore.RoutineLateLimit)을 넘겨서야 처리됐다(앱이 꺼져 있던 동안 지난 알람, 조정자 결정 G21) — 루틴은 돌리지 않는다.
+            /// 인자는 루틴 이름. JarvisHost가 구독해 안내 말풍선을 띄운다. 토스트·캐릭터 통보는 RoutineDue와 똑같이 먼저 나간다.
+            /// </summary>
+            public event Action<string> RoutineMissed;
 
             /// <summary>dataDir(자비스 데이터 폴더) 아래 timers.json으로 저장소를 연다.</summary>
             public Service(string dataDir)
@@ -46,13 +58,19 @@ namespace OpenMascotAI.Jarvis.Tools
                 if (_acc < TickSeconds) return;
                 _acc = 0f;
                 List<TimerEntry> due;
-                try { due = Store.PopDue(DateTime.Now); }
+                var now = DateTime.Now;
+                try { due = Store.PopDue(now); }
                 catch (Exception) { return; }
                 foreach (var e in due)
                 {
                     host?.ShowToast(AppInfo.DisplayName, ToastText(e));
                     // 캐릭터에게는 종류·길이까지 실어 보낸다 — 라벨만 주면 모델이 길이를 지어낸다(실측).
                     host?.AnnounceTimer(TimerStore.DueAnnouncement(e));
+                    if (string.IsNullOrEmpty(e.Routine)) continue;
+                    // 앱이 꺼져 있던 동안 지난 알람(만료 뒤 10분 넘음)의 루틴은 돌리지 않고 알리기만 한다(G21).
+                    var notify = TimerStore.IsRoutineMissed(e, now) ? RoutineMissed : RoutineDue;
+                    try { notify?.Invoke(e.Routine); }
+                    catch (Exception) { }   // 구독자 오류가 같은 회차의 다른 예약 처리를 막지 않게
                 }
             }
         }
@@ -93,16 +111,17 @@ namespace OpenMascotAI.Jarvis.Tools
                 return ToolOutcome.Success($"[{e.Id}] {e.Label} — {TimerStore.Remaining(e.Due - now)} 뒤에 알려드릴게요");   // loc-ignore
             }));
 
+            // routine(F20) — 서버가 확인 단계 없는 저장 루틴인지 판정한 뒤 저장된 이름으로 바꿔 보낸다(Core/jarvis/routine_schedule). 만료 때 Service.RoutineDue.
             yield return new LambdaTool("set_alarm", JarvisCategories.Timer, (a, h, ct) => With(svc, s =>
             {
-                var e = s.Store.AddAlarm(a.GetString("time"), a.GetString("label"), a.GetString("repeat"), DateTime.Now);
-                return ToolOutcome.Success($"[{e.Id}] {e.Label} 알람 — {e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)}{TimerStore.RepeatTag(e)}");   // loc-ignore
+                var e = s.Store.AddAlarm(a.GetString("time"), a.GetString("label"), a.GetString("repeat"), DateTime.Now, a.GetString("routine"));
+                return ToolOutcome.Success($"[{e.Id}] {e.Label} 알람 — {e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)}{TimerStore.RepeatTag(e)}{TimerStore.RoutineTag(e)}");   // loc-ignore
             }));
 
             yield return new LambdaTool("add_reminder", JarvisCategories.Timer, (a, h, ct) => With(svc, s =>
             {
-                var e = s.Store.AddReminder(a.GetString("datetime"), a.GetString("text"), a.GetString("repeat"), DateTime.Now);
-                return ToolOutcome.Success($"[{e.Id}] {e.Label} — {e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)}에 알려드릴게요{TimerStore.RepeatTag(e)}");   // loc-ignore
+                var e = s.Store.AddReminder(a.GetString("datetime"), a.GetString("text"), a.GetString("repeat"), DateTime.Now, a.GetString("routine"));
+                return ToolOutcome.Success($"[{e.Id}] {e.Label} — {e.Due.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)}에 알려드릴게요{TimerStore.RepeatTag(e)}{TimerStore.RoutineTag(e)}");   // loc-ignore
             }));
 
             // 포모도로 — 한 번에 하나. 단계 전환 통보는 Service.Tick → TimerStore.DueAnnouncement.

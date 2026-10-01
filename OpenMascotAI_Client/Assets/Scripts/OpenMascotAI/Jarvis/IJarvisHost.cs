@@ -60,6 +60,11 @@ namespace OpenMascotAI.Jarvis
         Task<string> CaptureScreenToImageIdAsync(int monitor, string windowTitle, CancellationToken ct);
         /// <summary>메인스레드에서 화면(모니터/창)을 캡처해 JPEG 바이트로 돌려준다(파일 저장용). 실패 시 null.</summary>
         Task<byte[]> CaptureScreenJpegAsync(int monitor, string windowTitle, CancellationToken ct);
+        /// <summary>
+        /// 그림 파일 바이트를 그대로 서버 /upload/image(채팅 첨부와 같은 경로·상한)에 올리고 image_id를 돌려준다 — 자비스 view_file(보고서 F21)이 쓴다.
+        /// fileName의 확장자가 서버의 저장 형식이 된다(.jpg·.png·.webp). 실패·서버 없음·종료 중·ct 취소는 null. 어느 스레드에서 불러도 된다.
+        /// </summary>
+        Task<string> UploadImageAsync(byte[] data, string fileName, string contentType, CancellationToken ct);
         /// <summary>Windows 토스트/풍선 알림.</summary>
         void ShowToast(string title, string text);
         /// <summary>타이머·알람 만료를 캐릭터가 말하게 한다(서버 notification 경로, 바쁘면 재시도 큐).

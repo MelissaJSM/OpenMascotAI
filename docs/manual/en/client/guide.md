@@ -106,7 +106,7 @@ On the **Server** tab the Confirm button is locked and the reason is shown next 
 | Voice | Respond to my voice only, the voice detection model |
 | Sound | Output device, volume, microphone |
 | Server | Server address, access token, connection status, server GPU |
-| Other | RealTalk, alert detection, do not disturb, alert filter, shortcuts, run on startup, first greeting of the day, display language |
+| Other | RealTalk, alert detection, do not disturb, alert filter, shortcuts, run on startup, first greeting of the day, display language, window scale |
 | Lock / Password | Screen lock and changing the password |
 | Update / Reset | Checking for a new version, resetting settings |
 | Debug / Guide / About me | Diagnostics, this manual, developer information |
@@ -218,7 +218,7 @@ How smoothly the character moves and which monitor it appears on. Settings windo
 | Input box | `Always show input box` or `Show input box when near` (only when the mouse is close to the character) |
 | Monitor | Which screen the character lives on |
 
-**Frame limit** can always be changed regardless of the preset. On a laptop, lowering it is the single most effective way to save battery.
+The **Frame limit** row only shows while VSync is `Off`. Every preset from `VeryLow` to `Ultra` has VSync off, so you can change it with any preset. `Custom` starts with VSync `On`, so the row is hidden at first and appears once you set VSync to `Off`. On a laptop, lowering it is the single most effective way to save battery.
 
 When you switch monitors the character moves itself into the new screen. If it still does not appear, use **Bring to center** in the tray menu.
 
@@ -362,7 +362,7 @@ Once on, it understands requests like these.
 - "What is on my screen right now?" / "Summarise this page"
 - "Undo what you just did" / "Save what you just did as my work mode"
 
-Jarvis Mode **applies immediately without saving settings.** Long conversations make tool use less reliable, so keep the server context at 16k or more.
+Jarvis Mode **applies immediately without saving settings.** The server's default context (13,312) is enough. If you lower it so far that the tool list and the conversation history no longer fit, a warning appears under the Context field on the admin panel's LLM tab.
 
 **Allowed tools** lets you switch off whole categories. A category that is off is never even attempted.
 
@@ -370,12 +370,14 @@ Jarvis Mode **applies immediately without saving settings.** Long conversations 
 |---|---|
 | Everyday controls | Apps and processes, windows, files and folders, web, media, the mascot itself |
 | Status & adjustments | System, display, network, screen view |
-| Memos & reminders | Timers, alarms and reminders, memos and to-dos, clipboard |
+| Memos & reminders | Timers, alarms and reminders, memos and to-dos, clipboard, memory |
 | Use with care | Input assist (typing and shortcuts for you), shell (PowerShell, cmd) |
 
-**Shell is off by default**, and even when on, it always asks before running anything.
+**Shell is off by default.** When it is on, it asks before running anything, and that question follows the PowerShell and commands item under **Ask again** below. Turn that item off and it runs without asking.
 
-**Ask again** shows a confirmation before anything that is hard to undo. Power and network, Recycle Bin, force-closing, overwriting files, keyboard input, and changing character or mode can each be turned off. Shell commands and quitting or restarting the app always ask, regardless of this setting.
+**Memory** lets the character write to or erase its long-term memory when you say things like "My birthday is March 2, remember that" or "Forget that". It is on by default, and because the server handles it directly, no confirmation appears. What gets erased, and how, is explained in [Remembering and forgetting by voice](../server/memory.md#remembering-and-forgetting-by-voice) in the server manual.
+
+**Ask again** shows a confirmation before anything that is hard to undo. Power and network, Recycle Bin, force-closing, overwriting files, keyboard input, and changing character or mode can each be turned off. Shell commands and quitting or restarting the app are switched on and off separately from this setting (on by default). Registering a custom alias and saving or deleting a routine always ask, whatever the settings; only items you chose **Don't ask again** for are not asked again.
 
 ![Lower half of the Jarvis tab](../images/client/settings-jarvis-2.png)
 
@@ -392,7 +394,13 @@ The confirmation shows **Yes / No / Yes, don't ask again**, with the remaining t
 | File index | Scans file names ahead of time so "Find the report" is fast |
 | Custom aliases | Opens the file that links your words like "work mail" to a particular address or app |
 
+**Showing a picture file.** Mention a picture file, as in "Look at cat.png on my desktop", and the client uploads that file to the server so the character can see it and answer. Only png and jpg (jpeg) pictures work, up to 20 MB. **Files and folders** must be allowed, and no confirmation appears. Files in network locations (`\\server\share`, mapped network drives) and files that are named like pictures but are not pictures inside are not shown. PDF and DOCX documents are read by the server itself, which only works when the client runs on the same computer as the server.
+
+**Running a routine with an alarm.** Say something like "Run my work mode at 9 tomorrow morning" and the saved routine runs when the alarm goes off. Because it may run while nobody is around, a routine that contains a step needing confirmation (Recycle Bin, power, shell and so on) is not scheduled. If, after scheduling, a setting change makes some step need confirmation, the routine has been deleted, or Jarvis Mode is off, the routine does not run at that time and a speech bubble tells you so. If you are in the middle of a conversation with the character, the routine waits until it ends; if the conversation or another task is still going after 5 minutes, the routine does not run and you are told. An alarm that came due while the app was closed and is more than 10 minutes late also does not run its routine, and you are told. In every case the alarm itself still goes off as usual.
+
 **Reminders & notes** lists the timers, alarms and reminders, to-dos, memos and routines made with Jarvis, by kind. An empty list says so, and a long one scrolls inside its section. Each item has **Delete**; press it and it changes to `Delete?`, then press it again within 3 seconds to remove the item. Memos are not gone at once: they move to the trash file (`Notes/notes_trash.json` in the `Jarvis` folder next to the settings file). When you add or remove things by talking to Jarvis, the list follows right away.
+
+An alarm or reminder with a routine attached shows the routine at the end of its line, like `Routine 'work mode'`. If a routine you saved earlier contains a tool that no longer exists (clipboard history, reading screen text with OCR, turning on night light), its line says `includes discontinued tools`. Running it skips just those steps, and such a routine cannot be attached to an alarm, so save the routine again without them. For night light, ask Jarvis to open the settings page instead.
 
 ## RealTalk
 
@@ -444,7 +452,7 @@ Notifications that another program sent to the server (the external programs sec
 
 ## Do not disturb
 
-In the **Do not disturb** card of the **Other** tab in the settings window, set when the character should not speak up first. It applies to both RealTalk screen watching and speaking about alerts; messages you send yourself and the first greeting of the day still work. Notifications that another program sent to the server (`POST /notify`, the external programs section of [Monitoring](../server/monitoring.md)) are not blocked by do not disturb.
+In the **Do not disturb** card of the **Other** tab in the settings window, set when the character should not speak up first. It applies to both RealTalk screen watching and speaking about alerts; messages you send yourself, the first greeting of the day, and Jarvis timers and alarms still work. Notifications that another program sent to the server (`POST /notify`, the external programs section of [Monitoring](../server/monitoring.md)) are not blocked by do not disturb.
 
 | Item | What it does |
 |---|---|
@@ -466,10 +474,13 @@ The **Other** tab holds a few things besides RealTalk and alerts.
 | Run on startup | Starts with Windows |
 | First greeting of the day | The first time the client connects to the server each day, the character greets you first and mentions today's plans if its memory has any. On by default |
 | Display language | The language of the program's own text (Korean / English). Changing it restarts the program |
+| Window scale | The size of the settings, log and mapping windows and the right-click menus (100% / 125% / 150%). Default 100% |
 
 The **first greeting of the day** happens once a day. After a greeting the date is remembered, so starting or reconnecting again the same day does not repeat it. If you talk right after connecting and the greeting gives way, or the connection drops mid-greeting, it greets you on the next connection that day. While locked, it waits until you unlock. An older server without this feature does not greet.
 
 The display language only changes the client's screens. The language the character speaks follows the character settings on the server, and the control panel's language is set in the control panel itself.
+
+**Window scale** makes the windows larger when their text looks small on a high-resolution screen. When you press Confirm, an open log or mapping window grows in place, and the settings window and right-click menus open at the new size next time. The character, speech bubbles, status lights and the input box stay as they are. If a scaled window would be larger than the screen, it grows only as far as it fits and is moved back onto the screen. Window sizes you set by dragging are remembered at 100%, so going back to 100% restores them.
 
 ## The log window
 

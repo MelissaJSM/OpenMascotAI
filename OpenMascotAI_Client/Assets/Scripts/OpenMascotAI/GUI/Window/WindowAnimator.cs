@@ -5,6 +5,7 @@
 // UiRuntimeBootstrap이 설정/로그 창과 잠금 패널에, ThinkBalloonView가 생각 말풍선 카드에 붙인다.
 // 투명 창(DWM)에서 알파 0 프레임이 흰색으로 번쩍이는 실측 때문에 MinRenderedAlpha 하한과 프레임 진행 상한(WindowAnimMath)을 둔다.
 // 퇴장 완료 콜백은 비활성화가 끝난 뒤에 부른다(Layout/HideCallbackSlot) — 비활성화 도중 부르면 콜백 안의 SetActive가 오류를 낸다(D33).
+// 창 배율(C15): 팝 스케일은 BaseScale(DraggableWindow가 SetBaseScale로 정한다, 기본 1)에 곱한다 — 덮어쓰면 열 때마다 100%로 튀었다가 돌아간다.
 // EN: Show/hide animator (fade + 0.96→1 pop) for windows and panels. Auto-plays on OnEnable; Hide() animates out and
 //     runs the completion callback after SetActive(false) returns; an external SetActive(false) still flushes it via OnDisable.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -64,6 +65,30 @@ namespace OpenMascotAI.GUI.Window
 
         CanvasGroup _cg;
         Coroutine _running;    // 진행 중인 CoPlay(등장이든 퇴장이든 하나) — null이면 애니메이션 없음
+        float _baseScale = 1f; // 창 배율(C15) — 팝 스케일을 여기에 곱한다. 비직렬화(창마다 런타임에 정한다)
+        bool _hiding;          // Hide가 시작돼 아직 꺼지지 않았다(퇴장 중) — Show·OnDisable이 내린다
+
+        /// <summary>퇴장 애니메이션 중인가(Hide 뒤 SetActive(false) 전) — 창 배율 적용이 닫히는 창을 다시 키우지 않게 본다(C15).</summary>
+        public bool IsHiding => _hiding;
+
+        /// <summary>
+        /// 퇴장 애니메이션 도중 다시 열렸다(OnEnable 없이 Show) — 닫히는 동안 미뤄 둔 창 배율을 DraggableWindow가 여기서 적용한다(C15).
+        /// 등장 재생을 시작한 뒤에 부른다(기준 스케일을 바꾸면 다음 프레임부터 새 배율로 이어진다).
+        /// </summary>
+        public event Action ReopenedWhileHiding;
+
+        /// <summary>창 배율(C15) — 등장·퇴장 팝 스케일과 꺼질 때 원복하는 스케일의 기준. 기본 1(예전 동작).</summary>
+        public float BaseScale => _baseScale;
+
+        /// <summary>
+        /// 창 배율을 정한다(DraggableWindow.ApplyUiScale이 부른다). 애니메이션 중이면 다음 프레임부터 새 배율로 진행하고, 아니면 곧바로 localScale을 맞춘다.
+        /// 잘못된 값(NaN·0 이하)은 1.
+        /// </summary>
+        public void SetBaseScale(float scale)
+        {
+            _baseScale = float.IsNaN(scale) || float.IsInfinity(scale) || scale <= 0f ? 1f : scale;
+            if (_running == null) transform.localScale = new Vector3(_baseScale, _baseScale, 1f);
+        }
         // Hide 완료 콜백 — 정상 퇴장은 비활성화가 끝난 뒤 CoPlay가, 외부 SetActive(false)로 코루틴이 죽으면 OnDisable이 정확히 1회 부른다
         readonly HideCallbackSlot _hidden = new HideCallbackSlot();
 
@@ -88,6 +113,8 @@ namespace OpenMascotAI.GUI.Window
         {
             EnsureGroup();
             _hidden.Cancel();
+            bool reopened = _hiding && gameObject.activeInHierarchy;   // 퇴장 도중 다시 열기 — OnEnable이 다시 오지 않는다
+            _hiding = false;
             _cg.blocksRaycasts = true; // Hide가 꺼둔 값 원복
             if (!gameObject.activeInHierarchy)
             {
@@ -99,6 +126,7 @@ namespace OpenMascotAI.GUI.Window
             float from = _running != null ? _cg.alpha : 0f;
             if (_running != null) StopCoroutine(_running);
             _running = StartCoroutine(CoPlay(show: true, from, null));
+            if (reopened) ReopenedWhileHiding?.Invoke();
         }
 
         /// <summary>퇴장 재생 뒤 SetActive(false). onHidden은 정확히 1회 — 정상 퇴장이면 SetActive(false)가 **끝난 뒤**,
@@ -113,6 +141,7 @@ namespace OpenMascotAI.GUI.Window
             }
             EnsureGroup();
             if (_running != null) StopCoroutine(_running);
+            _hiding = true;
             _hidden.Arm(onHidden);
             _cg.blocksRaycasts = false; // 퇴장 중 유령 클릭 방지 (Show/OnDisable에서 원복)
             // 현재 알파에서 이어서 퇴장 — Show 진행 중 Hide여도 스냅 없음 (평시엔 1).
@@ -161,24 +190,25 @@ namespace OpenMascotAI.GUI.Window
             onDone?.Invoke();
         }
 
-        /// <summary>진행도 k(0=숨김, 1=표시)에 맞춰 알파와 팝 스케일을 함께 적용.</summary>
+        /// <summary>진행도 k(0=숨김, 1=표시)에 맞춰 알파와 팝 스케일을 함께 적용 — 스케일은 창 배율(BaseScale)에 곱한다(C15).</summary>
         void ApplyFrame(float k)
         {
             _cg.alpha = k;
             if (!UsePopScale) return;
-            float s = Mathf.Lerp(UiTheme.WindowPopScale, 1f, k);
+            float s = WindowScaleRule.PopScale(k, UiTheme.WindowPopScale, _baseScale);
             transform.localScale = new Vector3(s, s, 1f);
         }
 
-        /// <summary>꺼질 때 상태 원복(알파 1·raycast·스케일). 퇴장 도중 외부 SetActive(false)(자신·조상)로 먼저 닫혔으면
+        /// <summary>꺼질 때 상태 원복(알파 1·raycast·스케일 = 창 배율). 퇴장 도중 외부 SetActive(false)(자신·조상)로 먼저 닫혔으면
         /// 보류 중인 Hide 콜백을 여기서 정확히 1회 부른다 — 정상 퇴장 완료는 콜백을 미리 꺼내 가므로 여기서는 비어 있다.</summary>
         void OnDisable()
         {
             // 외부 SetActive(false)로 즉시 닫힌 경우 상태 원복 (다음 열기 대비) — 비활성 상태라 알파 1이 그려지지 않는다
             _cg.alpha = 1f;
             _cg.blocksRaycasts = true;
-            transform.localScale = Vector3.one;
+            transform.localScale = new Vector3(_baseScale, _baseScale, 1f);   // 창 배율(C15) — 기본 1이면 예전과 같은 Vector3.one
             _running = null;
+            _hiding = false;
             // Hide 진행 중 코루틴이 외부 비활성화로 죽어도 닫힘 콜백은 유실 없이 여기서 부른다.
             // 이때는 비활성화가 아직 진행 중이다 — 콜백은 FlushingOnDisable을 보고 SetActive를 건너뛴다.
             var pending = _hidden.TakeOnDisable();

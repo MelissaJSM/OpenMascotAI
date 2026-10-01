@@ -51,6 +51,16 @@
       "ctx": ""
     },
     {
+      "ko": "'{0}' 루틴은 확인이 필요한 단계가 있어 자동 실행하지 않았어요",
+      "en": "The '{0}' routine has steps that need confirmation, so it was not run automatically",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 루틴을 실행했지만 성공한 단계가 없어요",
+      "en": "Ran the '{0}' routine, but none of its steps succeeded",
+      "ctx": ""
+    },
+    {
       "ko": "'{0}' 루틴을 저장할까요?",
       "en": "Save the '{0}' routine?",
       "ctx": ""
@@ -58,6 +68,11 @@
     {
       "ko": "'{0}' 루틴을 지울까요?",
       "en": "Delete the '{0}' routine?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 루틴을 찾지 못해 예약 실행을 하지 못했어요",
+      "en": "Couldn't find the '{0}' routine, so its scheduled run was skipped",
       "ctx": ""
     },
     {
@@ -133,6 +148,11 @@
     {
       "ko": "'{0}'을(를) 강제 종료할까요?",
       "en": "Force-quit '{0}'?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}'을(를) 보여 줄까요?",
+      "en": "Show '{0}'?",
       "ctx": ""
     },
     {
@@ -596,6 +616,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0} · {1}단계 · 지원 중단된 도구 포함",
+      "en": "{0} · {1} steps · includes discontinued tools",
+      "ctx": ""
+    },
+    {
       "ko": "{0} · 완료",
       "en": "{0} · done",
       "ctx": ""
@@ -931,6 +956,11 @@
       "ctx": ""
     },
     {
+      "ko": "기억 — 말로 기억해 두게 하거나 잊게 하기",
+      "en": "Memory - remember or forget things when you ask",
+      "ctx": ""
+    },
+    {
       "ko": "기억을 불러오려는데 실패했어요. 머릿속이 하얘졌어요...",
       "en": "I tried to recall my memories but failed. My mind went blank...",
       "ctx": ""
@@ -1146,6 +1176,11 @@
       "ctx": ""
     },
     {
+      "ko": "대화나 다른 작업이 길어져 '{0}' 루틴을 실행하지 않았어요",
+      "en": "The '{0}' routine was not run because a conversation or another task went on too long",
+      "ctx": ""
+    },
+    {
       "ko": "대화만 보기",
       "en": "Show chat only",
       "ctx": ""
@@ -1186,8 +1221,8 @@
       "ctx": ""
     },
     {
-      "ko": "되돌릴 수 없어서 '한 번 더 묻기'를 꺼도 항상 물어봅니다",
-      "en": "These can't be undone, so they always ask even when 'Ask again' is off",
+      "ko": "되돌릴 수 없어서 '한 번 더 묻기'를 꺼도 물어봅니다",
+      "en": "These can't be undone, so they still ask even when 'Ask again' is off",
       "ctx": ""
     },
     {
@@ -1276,8 +1311,8 @@
       "ctx": ""
     },
     {
-      "ko": "디스플레이 — 밝기·해상도·야간 모드",
-      "en": "Display - brightness, resolution, night light",
+      "ko": "디스플레이 — 밝기·화면 끄기·모니터 목록",
+      "en": "Display - brightness, screen off, monitor list",
       "ctx": ""
     },
     {
@@ -1348,6 +1383,11 @@
     {
       "ko": "루틴",
       "en": "Routines",
+      "ctx": ""
+    },
+    {
+      "ko": "루틴 '{0}'",
+      "en": "Routine '{0}'",
       "ctx": ""
     },
     {
@@ -2031,6 +2071,11 @@
       "ctx": ""
     },
     {
+      "ko": "사용자 별칭 등록과 루틴 저장·삭제는 위 설정과 상관없이 늘 물어봐요('다시 묻지 않기'로 기억한 대상만 빼고).",
+      "en": "Registering a custom alias and saving or deleting a routine always ask, whatever the settings above (except items remembered with 'Don't ask again').",
+      "ctx": ""
+    },
+    {
       "ko": "사용자 설정을 불러오고 있습니다…",
       "en": "Loading your settings...",
       "ctx": ""
@@ -2406,8 +2451,8 @@
       "ctx": ""
     },
     {
-      "ko": "설정 저장 없이 즉시 적용됩니다. 트레이/우클릭 메뉴에서도 켜고 끌 수 있어요. 서버 컨텍스트 16k 이상 권장.",
-      "en": "Takes effect immediately - no need to press Confirm. You can also turn it on or off from the tray or right-click menu. A server context of 16k or more is recommended.",
+      "ko": "설정 저장 없이 즉시 적용됩니다. 트레이/우클릭 메뉴에서도 켜고 끌 수 있어요. 서버 컨텍스트는 기본값(13,312)이면 충분하고, 모자라면 관리 패널 LLM 탭의 컨텍스트 칸 아래에 경고가 떠요.",
+      "en": "Takes effect immediately - no need to press Confirm. You can also turn it on or off from the tray or right-click menu. The server's default context (13,312) is enough; if it is too small, a warning appears under the Context field on the admin panel's LLM tab.",
       "ctx": ""
     },
     {
@@ -2423,6 +2468,11 @@
     {
       "ko": "설정 파일을 읽지 못해 기본 설정으로 시작했어요. 여기서 저장하면 원래 파일은 .bak 사본으로 남겨 둬요.",
       "en": "I couldn't read the settings file, so I started with default settings. If you save here, the original file is kept as a .bak copy.",
+      "ctx": ""
+    },
+    {
+      "ko": "설정·로그·매핑 창과 우클릭 메뉴",
+      "en": "Settings, log, mapping windows & menus",
       "ctx": ""
     },
     {
@@ -2451,8 +2501,8 @@
       "ctx": ""
     },
     {
-      "ko": "셸 — PowerShell·cmd (기본 꺼짐, 항상 확인)",
-      "en": "Shell - PowerShell, cmd (off by default, always confirms)",
+      "ko": "셸 — PowerShell·cmd (기본 꺼짐)",
+      "en": "Shell - PowerShell, cmd (off by default)",
       "ctx": ""
     },
     {
@@ -2696,6 +2746,11 @@
       "ctx": ""
     },
     {
+      "ko": "앱이 꺼져 있던 동안 지난 알람이라 '{0}' 루틴은 실행하지 않았어요",
+      "en": "The '{0}' routine was not run because its alarm came due while the app was closed",
+      "ctx": ""
+    },
+    {
       "ko": "어라? 멜리사님, 요청하신 형식이 조금 이상한 것 같아요! (400 Bad Request)",
       "en": "Huh? Melissa, the request format looks a little off! (400 Bad Request)",
       "ctx": ""
@@ -2871,8 +2926,8 @@
       "ctx": ""
     },
     {
-      "ko": "위 설정과 무관하게 항상 묻기",
-      "en": "Always ask (overrides above)",
+      "ko": "위 설정과 따로 켜고 끄기",
+      "en": "Set separately from the above",
       "ctx": ""
     },
     {
@@ -3188,6 +3243,11 @@
     {
       "ko": "자비스 모드: 켜짐",
       "en": "Jarvis Mode: on",
+      "ctx": ""
+    },
+    {
+      "ko": "자비스 모드가 꺼져 있어 '{0}' 루틴을 실행하지 않았어요",
+      "en": "Jarvis Mode is off, so the '{0}' routine was not run",
       "ctx": ""
     },
     {
@@ -3618,6 +3678,11 @@
     {
       "ko": "창 — 최소화·최대화·정렬·모니터 이동",
       "en": "Windows - min/maximize, arrange, move to monitor",
+      "ctx": ""
+    },
+    {
+      "ko": "창 배율",
+      "en": "Window scale",
       "ctx": ""
     },
     {
