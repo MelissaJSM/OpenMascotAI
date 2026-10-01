@@ -161,6 +161,10 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void ContinueLabel_서버준비_시간초과도_그래도시작()
             => Assert.AreEqual("그래도 시작", IntroFlowModel.ContinueLabel(IntroFailure.ServerNotReady));
 
+        [Test] public void WarmingUpSkipLabel_승인된_그래도시작_재사용()
+            // K3 후속: 서버 준비 대기 화면에도 [그래도 시작]을 둔다 — 새 문장 없이 실패 화면의 승인 문구를 그대로 쓴다(G14).
+            => Assert.AreEqual(IntroFlowModel.ContinueLabel(IntroFailure.ServerNotReady), IntroFlowModel.WarmingUpSkipLabel);
+
         // ── 실패 사유별 문구(A8 #17) — 기존 승인 문구는 네트워크 사유로 그대로, 새 사유만 문장을 더한다(G14) ──
 
         [Test] public void FailureText_네트워크_사유는_기존_문구()

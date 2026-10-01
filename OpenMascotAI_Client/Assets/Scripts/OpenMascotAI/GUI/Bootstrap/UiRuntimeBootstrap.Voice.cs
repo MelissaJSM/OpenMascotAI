@@ -1,9 +1,10 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Bootstrap/UiRuntimeBootstrap.Voice.cs
-// UiRuntimeBootstrap의 화자 검증 조각 — 음성 탭 SpeakerCard에 VoiceTabController를 붙이고 등록/보정 녹음용
-// UtteranceSampler(전용 자식 GO)를 만든다. InstallSettingsBindings가 WireJarvis 직후·LoadAll 직전에 부른다.
-// EN: Speaker-verification slice — binds VoiceTabController to the Voice tab's SpeakerCard and creates the
-//     one-shot UtteranceSampler recorder. Called from InstallSettingsBindings right after WireJarvis.
+// UiRuntimeBootstrap의 음성 탭 조각 — SpeakerCard에 VoiceTabController를 붙이고 등록/보정 녹음용
+// UtteranceSampler(전용 자식 GO)를 만든다(InstallSettingsBindings가 WireJarvis 직후·LoadAll 직전에 부른다).
+// "호출 활성화" 토글 아래 안내 줄(CallNameHintLine, C11)도 여기서 붙인다(Install이 부른다).
+// EN: Voice-tab slice — binds VoiceTabController to the SpeakerCard and creates the one-shot UtteranceSampler recorder
+//     (called from InstallSettingsBindings right after WireJarvis), and adds the call-activation hint line (C11).
 // ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 using OpenMascotAI.GUI.SettingsUi;
@@ -46,6 +47,24 @@ namespace OpenMascotAI.GUI.Bootstrap
             }
             if (gm.SettingController != null) gm.SettingController.SettingsClosing += ctrl.CancelFlow;
             Debug.Log("[UiBootstrap] 화자 카드 배선 완료");
+        }
+
+        /// <summary>
+        /// 음성 탭 "호출 활성화" 토글 행 아래에 안내 줄을 붙인다(C11) — 켜면 어떤 이름에 반응하는지 화면에 없어, 서버 캐릭터 이름 전체를
+        /// 불러야 하는 줄 모르고 마이크 고장으로 오해했다. 행은 씬의 Toggle 프리팹 인스턴스(베이커 없음)라 런타임 줄이다(멱등).
+        /// </summary>
+        static void AddCallNameHint(GUI.Widgets.ToggleManager toggleManager)
+        {
+            var toggles = toggleManager != null ? toggleManager.Toggles : null;
+            int index = (int)UISettingEnums.TogglesEnum.IsCallNow;
+            var toggle = toggles != null && index < toggles.Count ? toggles[index] : null;
+            if (toggle == null)
+            {
+                Debug.LogWarning("[UiBootstrap] 호출 활성화 토글(IsCallNow) 미발견 — 안내 줄 생략");
+                return;
+            }
+            if (CallNameHintLine.Attach(toggle.transform) == null)
+                Debug.LogWarning("[UiBootstrap] 호출 활성화 안내 줄을 만들지 못함(행 부모 없음)");
         }
     }
 }

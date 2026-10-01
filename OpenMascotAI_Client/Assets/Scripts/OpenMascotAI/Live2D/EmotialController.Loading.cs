@@ -32,7 +32,8 @@ namespace OpenMascotAI.Live2D
         /// 거절돼 루프가 아예 안 걸린 경우)를 한 규칙으로 덮는다 — 규칙 둘이 각자 절반씩 막는 것보다 안전하다.
         /// 터치가 루프를 밀어내는 것 자체는 의도된 동작(기다리는 동안 찔러 볼 수 있어야 한다)이고, 여기서 되돌린다.
         /// 평상시(로딩 아님) 비용은 SyncEmotionCard의 activeSelf 몇 회 + 문자열 비교 1회, 그리고 필드 문자열 비교 1회.
-        /// 폐기된 클립을 재생하지 않도록 IsReady와 Bind의 상태 초기화로 이중 방어한다.
+        /// 폐기된 클립을 재생하지 않도록 IsReady와 Bind의 상태 초기화로 이중 방어한다. 붙잡아 둔 루프 클립이 매핑 창의 증분 재빌드(P30)로
+        /// 빠져 폐기됐으면 다시 걸기 전에 세트에 있는지 확인해 새로 고른다(K4 후속) — 폐기된 클립을 걸면 감정이 바뀔 때까지 기본 자세로 굳었다.
         /// </summary>
         void TickLoadingLoop()
         {
@@ -43,6 +44,9 @@ namespace OpenMascotAI.Live2D
             if (_loadingReviveAt <= 0f) { _loadingReviveAt = Time.time + LoadingReviveDelay; return; }   // 터치 직후 딱 붙지 않게 한 박자
             if (Time.time < _loadingReviveAt) return;
             _loadingReviveAt = 0f;
+            // 증분 재빌드로 빠진(폐기된) 클립이면 버리고 새로 고른다 — 재생 큐에 있었다면 RebuildMotionSet이 이미 멈췄다(K4 후속).
+            if (_loadingLoopClip != null && (_character.VrmMotions == null || !_character.VrmMotions.Contains(_loadingLoopClip)))
+                _loadingLoopClip = null;
             var clip = _loadingLoopClip ?? PickLoadingLoop();
             if (clip == null) return;   // PickLoadingLoop이 _noLoadingClips를 세워 다음 프레임부터 위에서 걸러진다
             _loadingLoopClip = clip;

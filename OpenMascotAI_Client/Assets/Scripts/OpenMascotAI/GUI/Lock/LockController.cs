@@ -314,6 +314,17 @@ namespace OpenMascotAI.GUI.Lock
         }
 
         /// <summary>
+        /// 잠금 화면의 안내 줄(비밀번호 오류 문구 자리)에 문구를 띄운다 — 잠긴 채 보내려던 채팅의 안내(C2: "잠금을 푼 뒤에 보내 주세요").
+        /// 말풍선은 잠금 화면 아래라 보이지 않는다. 다음 비밀번호 입력(LockOfKorean)·해제가 평소처럼 지운다.
+        /// </summary>
+        public void ShowLockNotice(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            if (_unlockAnnounceLabel) _unlockAnnounceLabel.text = text;
+            SetActiveSafe(unlockAnnouncementObject, true);
+        }
+
+        /// <summary>
         /// 잠금 해제를 시도합니다.
         /// 입력된 비밀번호를 검증하고 성공 시 잠금을 해제합니다.
         /// </summary>

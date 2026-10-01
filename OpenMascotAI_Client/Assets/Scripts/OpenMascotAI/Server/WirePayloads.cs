@@ -196,6 +196,10 @@ namespace OpenMascotAI.Server
     /// source: chat|observe|notification(빈 값=chat, 구 서버) — 선톡 스트리밍(2026-09-10 §4-1).</summary>
     [Serializable] public class ChatEnd { public string op; public string turn_id; public string llm_response; public string emotion; public int segments; public string error; public string req_id; public string source; }
 
+    /// <summary>error(서버→클라, 무방출 오류 종결 — Core/server/handlers/common.ws_error). message는 서버 예외 문자열 그대로,
+    /// req_id는 어느 chat의 실패인지(구 서버·레거시 자비스 경로는 없음). 클라가 사유를 말풍선으로 보인다(C1).</summary>
+    [Serializable] public class ServerErrorFrame { public string op; public int code; public string message; public string req_id; }
+
     /// <summary>monitoring 응답. auto_roles = 자동(-1) 지정인데 GPU가 2장 이상이라 어느 장치인지 확정 못 한 기능 태그(스펙 2026-09-09 §3-2).</summary>
     [Serializable] public class MonitoringPacket { public string op; public string status; public GpuInfo[] gpus; public string[] auto_roles; }
 

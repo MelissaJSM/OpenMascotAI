@@ -81,11 +81,12 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (label != null) label.color = on ? OpenMascotAI.Layout.UiTheme.TextPrimary : OpenMascotAI.Layout.UiTheme.TextSecondary;
         }
 
-        /// <summary>[변경 내용 보기] — 마지막으로 확인한 릴리스 페이지를 기본 브라우저로 연다(https만, 기존 URL 열기 경로 Application.OpenURL).</summary>
+        /// <summary>[변경 내용 보기] — 마지막으로 확인한 릴리스 페이지를 기본 브라우저로 연다(https만). 메인 창 최상위를 먼저 내려 브라우저가
+        /// 그 아래 깔리지 않게 한다(ExternalLinks, K3 후속 — 설정창을 닫거나 포커스가 돌아오면 되돌린다).</summary>
         void OnNotes()
         {
             if (!UpdateFlowModel.IsOpenableNotesUrl(_notesUrl)) return;
-            Application.OpenURL(_notesUrl.Trim());
+            OpenMascotAI.GUI.Widgets.ExternalLinks.OpenUrl(_notesUrl);
         }
 
         /// <summary>[최신 버전 확인] 클릭 — 조회 중이면 무시.</summary>

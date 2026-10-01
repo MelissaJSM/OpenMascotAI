@@ -3,8 +3,8 @@
 // 인트로 씬의 오케스트레이터(MonoBehaviour) — Start에서 코루틴 Run 하나를 띄워 설정 로드 → 업데이트 확인 → 서버 /health
 // → VAD 확보 → MainScene 순으로 진행한다. 화면은 IntroView, 판정·문구는 IntroFlowModel/UpdateFlowModel,
 // 네트워크·파일은 UpdateChecker/FileDownloadService에 위임한다. 인트로 씬에 베이크된 유일한 로직 컴포넌트.
-// 서버가 준비 중(503 warming_up)이면 2초 간격으로 최대 180초 기다리고(그 사이 일시 실패는 연속 2회까지 참는다), 서버 실패 화면은
-// 30초 뒤 자동으로 "그래도 시작"한다(D21). 질문 화면의 [변경 내용 보기]를 누르면 답할 때까지 창 최상위를 내린다(브라우저가 위에 보이게).
+// 서버가 준비 중(503 warming_up)이면 2초 간격으로 최대 180초 기다리고(그 사이 일시 실패는 연속 2회까지 참는다 — 대기 화면의 [그래도 시작]으로
+// 건너뛸 수 있다, K3 후속), 서버 실패 화면은 30초 뒤 자동으로 "그래도 시작"한다(D21). 질문 화면의 [변경 내용 보기]를 누르면 답할 때까지 창 최상위를 내린다(브라우저가 위에 보이게).
 // 인트로 동안 버튼 밖은 클릭 투과다 — 포인터가 버튼 위일 때만 창이 클릭을 받는다(Update의 클릭 게이트).
 // 설정을 읽자마자 그래픽 설정의 프레임 상한(수직 동기·목표 fps)을 적용한다 — 메인 씬 전에는 그래픽 탭 적용이 없다(K4 검토).
 // EN: MonoBehaviour that drives the intro scene as one coroutine (settings → update check → server health → VAD → MainScene).
@@ -402,17 +402,21 @@ namespace OpenMascotAI.Intro
             var wait = new ServerWarmupWait();
             float start = Time.realtimeSinceStartup;
             wait.TakeSecondChange(0f, out _);
-            view.ShowLoading(IntroFlowModel.WarmingUpText(0));
+            // 대기 화면에 [그래도 시작] — 서버가 모델을 다 올리기를 기다리지 않고 메인 씬으로 간다(K3 후속, 메인 씬이 어차피 다시 접속한다).
+            view.ShowWaiting(IntroFlowModel.WarmingUpText(0), IntroFlowModel.WarmingUpSkipLabel);
+            _decision = Decision.None;
             while (true)
             {
                 float next = Time.realtimeSinceStartup + IntroFlowModel.HealthRetryIntervalSec;
                 while (Time.realtimeSinceStartup < next)
                 {
+                    if (_decision == Decision.Continue) { SkipWarmup(onDone); yield break; }
                     if (wait.TakeSecondChange(Time.realtimeSinceStartup - start, out int sec))
                         view.SetStatus(IntroFlowModel.WarmingUpText(sec));   // 멈춘 것이 아님을 초로 보인다
                     yield return null;
                 }
                 yield return CheckServerHealth(s => status = s);
+                if (_decision == Decision.Continue) { SkipWarmup(onDone); yield break; }   // 확인하는 사이(최대 3초) 누른 것
                 switch (wait.Observe(status, Time.realtimeSinceStartup - start))
                 {
                     case WarmupVerdict.Ready:
@@ -428,6 +432,13 @@ namespace OpenMascotAI.Intro
                         onDone(StepOutcome.Fail(IntroFailure.Server)); yield break;
                 }
             }
+        }
+
+        /// <summary>서버 준비 대기를 사용자가 건너뛰었다([그래도 시작]) — 다음 단계로 간다(실패 화면의 [그래도 시작]과 같은 결과).</summary>
+        private static void SkipWarmup(System.Action<StepOutcome> onDone)
+        {
+            DebugLog.Verbose("[Intro] 서버 준비를 기다리지 않고 시작(사용자 선택)");
+            onDone(StepOutcome.Success());
         }
 
         /// <summary>선행 결과가 있으면(또는 곧 오면) 그것을 쓰고, 없으면(이 단계 [재시도] 등) 직접 검사한다.

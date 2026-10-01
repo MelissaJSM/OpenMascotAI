@@ -35,8 +35,11 @@ namespace OpenMascotAI.Layout
     {
         /// <summary>설정창·로그창 열기.</summary>
         public Action OpenSettings, OpenLogs;
-        /// <summary>자비스 mascot hide로 창을 숨긴 뒤의 복구 경로 — 트레이가 유일한 확실한 진입점이다(창이 안 보이면 클릭할 곳이 없다).</summary>
-        public Action ShowMascot;
+        /// <summary>'마스코트 표시' 토글(C10) — 창을 숨기거나 다시 보이게 한다. 숨긴 뒤에는 트레이가 유일한 복구 경로라 잠금 중에도 막지 않는다.
+        /// 자비스 'mascot hide/show'와 같은 상태(창이 보이는가)를 쓴다 — 체크 상태는 MascotVisible이 준다.</summary>
+        public Action ToggleMascot;
+        /// <summary>마스코트 창이 지금 보이는가 — '마스코트 표시' 체크 상태 소스(그릴 때마다 평가).</summary>
+        public Func<bool> MascotVisible;
         /// <summary>화면 밖으로 사라진 캐릭터를 지금 화면 중앙으로 — 크기는 유지하고 위치는 저장한다
         /// (표시 모니터 전환 등으로 캐릭터를 잃었을 때의 복구 경로, 스펙 2026-09-14 monitor-switch-recenter §4-4).</summary>
         public Action CenterMascot;
@@ -59,7 +62,7 @@ namespace OpenMascotAI.Layout
     /// <summary>메뉴 항목 테이블 — Win32 비의존(EditMode 테스트 대상). 순서는 스펙 3-3.</summary>
     public static class TrayMenuModel
     {
-        /// <summary>항목 목록을 만든다(CommandId는 1부터 순번). 잠금 중에는 재시작·종료·마스코트 보이기만 활성.
+        /// <summary>항목 목록을 만든다(CommandId는 1부터 순번). 잠금 중에는 재시작·종료·마스코트 표시만 활성.
         /// 배선이 빠진 항목이 있으면 InvalidOperationException — 설치 시점에 즉사시켜 죽은 항목을 잡는다.</summary>
         public static List<TrayMenuItem> Build(TrayMenuActions a)
         {
@@ -75,16 +78,19 @@ namespace OpenMascotAI.Layout
             // 남으므로 재기동해도 잠긴 채 돌아온다(우회가 아니다).
             TrayMenuItem Always(string label, Action run) =>
                 new() { Kind = TrayItemKind.Action, CommandId = ++id, Label = label, Execute = run };
+            // 잠금 중에도 살아 있어야 하는 토글(마스코트 표시) — 창이 숨으면 우클릭 메뉴에 닿을 수 없어 트레이가 유일한 복구 경로다.
+            TrayMenuItem AlwaysTog(string label, Action run, Func<bool> chk) =>
+                new() { Kind = TrayItemKind.Toggle, CommandId = ++id, Label = label, Execute = run, IsChecked = chk };
             TrayMenuItem Sep() => new() { Kind = TrayItemKind.Separator };
 
             var items = new List<TrayMenuItem>
             {
                 Act(Loc.T("설정"), a.OpenSettings),
                 Act(Loc.T("로그"), a.OpenLogs),
-                // 잠금 중에도 살려 둔다 — 자비스 'mascot hide'로 창이 숨겨진 채 잠기면 트레이가 유일한
+                // 체크 표시 토글(C10) — 숨김 ↔ 표시. 잠금 중에도 살려 둔다: 창이 숨겨진 채 잠기면 트레이가 유일한
                 // 복구 경로다. 창을 다시 보이게 해도 보이는 건 잠금 패널이므로 우회가 아니다.
-                Always(Loc.T("마스코트 보이기"), a.ShowMascot),
-                // 위치를 설정 파일에 기록하므로 잠금 중에는 막는다(마스코트 보이기와 달리 복구 필수 경로가 아니다).
+                AlwaysTog(Loc.T("마스코트 표시"), a.ToggleMascot, a.MascotVisible),
+                // 위치를 설정 파일에 기록하므로 잠금 중에는 막는다(마스코트 표시와 달리 복구 필수 경로가 아니다).
                 Act(Loc.T("가운데로 불러오기"), a.CenterMascot),
                 Sep(),
                 Tog(Loc.T("마이크"), a.ToggleMic, a.MicOn),

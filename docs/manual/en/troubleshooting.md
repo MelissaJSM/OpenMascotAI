@@ -89,11 +89,11 @@ If it hears you but the character receives garbled text instead of answering, sp
 
 Use **Bring to center** in the tray menu. This happens after unplugging a monitor or changing resolution.
 
-The character is also invisible when **Show mascot** is off. Check both.
+The character is also invisible when **Show mascot** is unchecked. Check both.
 
 ## There is no tray icon
 
-If the tray registration fails, settings and log icons appear beside the character instead. Restarting usually brings it back.
+If the tray registration fails, the program stays on the taskbar. You can still open the menu by right-clicking the character, but the character cannot be hidden then, because there would be no tray menu to bring it back. Restarting usually brings the tray icon back.
 
 Windows may also have collapsed the notification area. Click the arrow on the taskbar to expand it.
 

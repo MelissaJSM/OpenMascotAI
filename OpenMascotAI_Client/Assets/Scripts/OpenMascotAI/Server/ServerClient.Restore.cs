@@ -52,7 +52,8 @@ namespace OpenMascotAI.Server
         }
 
         /// <summary>
-        /// 대기 회계 TTL 만료(서버가 종결 프레임을 끝내 안 보낸 chat) — 남은 대기·재생이 없으면 마이크 억제를 풀고 로딩 표정을 평상으로 되돌린다.
+        /// 대기 회계 TTL 만료(서버가 종결 프레임을 끝내 안 보낸 chat) — 남은 대기·재생이 없으면 마이크 억제를 풀고 로딩 표정을 평상으로 되돌리고,
+        /// 전송 때 띄운 "생각 중…" 말풍선이 그대로면 닫는다(C1).
         /// 전에는 조용히 지워 "상태등은 켜졌는데 말이 안 먹히고 로딩 표정이 남는" 상태가 다음 채팅까지 갔다.
         /// </summary>
         private void OnPendingTurnExpired()
@@ -61,6 +62,7 @@ namespace OpenMascotAI.Server
             if (!_ledger.IdleForMic(playing: _hasActiveAnswer || _audioWaitCo != null, uploading: _uploadChatCo != null)) return;
             DebugLog.Verbose("[WS] chat 대기 회계 TTL 만료 — 종결 프레임 없이 끝난 턴 정리");
             SetLive2DIdle();
+            CloseThinkingBubbleIfShown();
             ReleaseMicSuppressionIfIdle("ttl");
         }
 

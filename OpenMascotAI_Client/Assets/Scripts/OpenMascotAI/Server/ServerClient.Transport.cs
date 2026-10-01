@@ -3,6 +3,7 @@
 // ServerClient의 통신 조각 — ws://…/ws 연결(ConnectLoop → ConnectOnce, 지수 백오프 재접속), 수신(ReceiveLoop →
 // HandleIncoming), server_ping 감시(WatchdogLoop), 종료(Close, owner 가드), GET /health 폴링(CheckHealthAndLog),
 // JSON 송신 큐·단일 펌프(SendJson → SendPump). Start가 ConnectLoop를 띄우고, 설정 변경은 ApplyServerSettingsAndReconnect.
+// 연결 상태(Link: 연결 중·준비 중·연결됨·끊김)를 상태등·트레이 툴팁에 내준다(C6, 판정은 Layout/ServerLightRule).
 // 스레드: ConnectLoop·ReceiveLoop·WatchdogLoop·SendPump는 async Task — await 재개 지점을 메인 스레드로 가정하지 않고,
 // UI·코루틴·대기 회계는 전부 _main 큐를 거친다. 각 루프는 시작 시점의 소켓(ws)·토큰(cts)을 붙잡아 재접속 뒤 옛 루프가
 // 새 연결을 건드리지 않는다.
@@ -34,6 +35,16 @@ namespace OpenMascotAI.Server
 
         // 접속 성공마다 새로 시작되는 헬스체크 코루틴 핸들 — 재접속(서버 깜빡임 등)마다 중복 시작되지 않게 이전 것을 멈춘다(누수 #4).
         private Coroutine _healthCheckCo;
+
+        // 지금 접속 대상에 대한 접속 시도가 한 번이라도 끝났는가(성공·실패 무관) — 상태등이 "연결 중"(첫 결과 전)과 "끊김"을 가른다(C6).
+        // 메인 스레드에서만 쓴다(ConnectLoop는 _main 큐로 넘긴다). 서버 주소를 바꾸면 새 대상이라 false로 되돌린다.
+        private bool _linkSettled;
+
+        /// <summary>
+        /// 서버 연결 상태(C6) — 첫 시도 결과 전 = 연결 중, 붙었고 헬스 확인 전 = 준비 중, 헬스 확인까지 = 연결됨, 그 밖 = 끊김.
+        /// 상태등(StatusLights)·트레이 툴팁이 매 프레임/주기로 읽는다. 메인 스레드.
+        /// </summary>
+        public OpenMascotAI.Layout.ServerLink Link => OpenMascotAI.Layout.ServerLightRule.Decide(IsOpen, _healthOk, _linkSettled);
 
         /// <summary>현재 소켓·토큰을 버리고 송신 큐를 비운다 — 연결 시작 전(ConnectOnce)·끊김 후(Close·연결 실패) 공통. 옛 루프는 취소된 토큰으로 스스로 끝난다.</summary>
         private void ResetTransport()
@@ -216,7 +227,8 @@ namespace OpenMascotAI.Server
             
                     _main.Enqueue(() =>
                     {
-                        // 상태등 색은 StatusLights가 IsConnected로 칠한다.
+                        _linkSettled = true;   // 첫 시도 결과가 나왔다 — 이후 끊기면 "연결 중"이 아니라 "끊김"(C6)
+                        // 상태등 색은 StatusLights가 Link(ServerLightRule)로 칠한다.
                         // 재접속마다 이전 헬스체크 코루틴을 먼저 멈춘다 — 안 그러면 서버가 깜빡일 때마다
                         // CheckHealthAndLog가 누적돼(각자 while(_run) 루프 + Save()·ReloadIfOpen()) 서버가 안정된 뒤에도 N개가 남는다(누수 #4).
                         if (_healthCheckCo != null) StopCoroutine(_healthCheckCo);
@@ -225,8 +237,9 @@ namespace OpenMascotAI.Server
                 }
                 catch
                 {
-                    // 상태등 색은 StatusLights가 IsConnected로 칠한다.
+                    // 상태등 색은 StatusLights가 Link(ServerLightRule)로 칠한다 — 첫 시도가 실패하면 그때부터 "끊김"(빨강, C6).
                     ResetTransport();
+                    _main.Enqueue(() => _linkSettled = true);
                     if (!autoReconnect) break;
                     await Task.Delay(TimeSpan.FromSeconds(backoff));
                     backoff = Mathf.Min(backoff * 2f, reconnectMaxDelay);
@@ -395,6 +408,8 @@ namespace OpenMascotAI.Server
                     ReleaseObserveBusy();
                     // 답을 기다리던 턴이 끊겼다 — 재생 중이 아니면 마이크 억제만 푼다(아래 "연결 끊김" 안내 말풍선은 그대로, D26).
                     ReleaseMicSuppressionIfIdle("disconnect");
+                    // 그 턴의 "생각 중…" 말풍선도 닫는다(C1) — 잠금 중이라 아래 끊김 안내가 생략되면 영영 남는다.
+                    if (!IsIntroScene()) CloseThinkingBubbleIfShown();
 
                     // 서버 그래픽카드 카드는 monitoring 응답으로만 채워져 끊긴 뒤에도 마지막 값이 남았다 —
                     // 0개로 되돌려 행을 숨기고 "서버 연결 후 표시됩니다"로 바꾼다. 재연결 뒤 첫 폴링이 다시 채운다(2026-09-14).
@@ -419,6 +434,8 @@ namespace OpenMascotAI.Server
         {
             // 1. 새로운 IP와 포트로 URL 문자열들을 갱신합니다.
             BuildUrlsFromSettings();
+            // 새 접속 대상 — 그 대상의 첫 시도 결과가 나올 때까지 상태등은 "끊김"이 아니라 "연결 중"(C6).
+            _linkSettled = false;
 
             // 2. 기존에 연결되어 있던 웹소켓을 강제로 닫습니다.
             // 연결이 끊어지면 ConnectLoop()가 이를 감지하고 바뀐 URL로 다시 연결을 시도하게 됩니다.

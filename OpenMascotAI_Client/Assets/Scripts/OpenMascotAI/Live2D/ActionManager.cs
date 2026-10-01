@@ -1,6 +1,7 @@
 ﻿// ──────────────────────────────────────────────────────────────────────────────
 // Live2D/ActionManager.cs
-// 시스템 안내(오류·성공·안내·로딩)를 캐릭터 대사+표정으로 보여주는 매니저와 대기 모션 타이머(고정/랜덤 간격 코루틴).
+// 시스템 안내(오류·성공·안내·로딩)를 캐릭터 대사+표정으로 보여주는 매니저와 대기 모션 타이머(고정/랜덤 간격 코루틴, 단위 분).
+// 코드 표 밖의 새 안내는 AnnounceText(안내)·ErrorText(오류, 서버 error op 사유 — C1)로 이미 번역된 문구를 받는다.
 // GameManager가 씬 참조로 들고 있으며 ServerClient·StreamingSampleMic·LogController·SettingController가 *CharacterAction/IdleCharacterAction/StopIdleMotion을 부른다.
 // 말풍선은 PanelManager.ResponseTextProcess, 표정은 EmotialController.UpdateLive2DExpression에 위임한다.
 // EN: Shows system notices (error/success/announce/loading) as character lines + expressions, and runs the idle-motion timer coroutine.
@@ -245,6 +246,22 @@ namespace OpenMascotAI.Live2D
 
             ActionCoroutineCheck();
             _emotialController.UpdateLive2DExpression(ExpIdle, updateCard: false);
+            _characterActionCoroutine = StartCoroutine(AnnounceTalking(text, seconds));
+            return true;
+        }
+
+        /// <summary>
+        /// 짧은 오류 안내 — 이미 번역된 문구를 ErrorCharacterAction과 같은 규칙(잠금 중·발화/대기 중 생략, 슬픈 표정)으로 seconds 동안 띄운다.
+        /// 서버 error op의 사유(C1)처럼 코드 표에 없고 사람 이름이 들어가지 않는 새 안내용. 띄웠으면 true, 생략했으면 false.
+        /// </summary>
+        public bool ErrorText(string text, float seconds = 5f)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            if (IsLockedPanelActive()) return false;
+            if (SuppressAnnouncement("error", -1)) return false;
+
+            ActionCoroutineCheck();
+            _emotialController.UpdateLive2DExpression(ExpSad);
             _characterActionCoroutine = StartCoroutine(AnnounceTalking(text, seconds));
             return true;
         }

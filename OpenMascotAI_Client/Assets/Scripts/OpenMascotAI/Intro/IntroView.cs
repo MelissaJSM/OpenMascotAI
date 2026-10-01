@@ -2,6 +2,7 @@
 // Intro/IntroView.cs
 // 인트로 씬의 화면 조각(MonoBehaviour) — 상태 문구·진행 바(불확정 슬라이드/확정 채움)·다운로드 메타·버튼 행·페이드.
 // 업데이트 질문 화면의 [변경 내용 보기]는 [그래도 시작] 버튼을 런타임에 복제해 버튼 행 아래에 둔다(A8 #14 — 씬은 그대로).
+// 서버 준비 대기 화면은 같은 버튼 행에서 [재시도]만 숨기고 [그래도 시작]을 보인다(ShowWaiting, K3 후속).
 // IntroFlowController만 부른다. 참조는 IntroSceneBaker가 결선한다.
 // EN: Presentation-only MonoBehaviour for the intro scene (status text, indeterminate/determinate progress bar, buttons,
 //     fade, a runtime-cloned "view release notes" link). Driven solely by IntroFlowController; references are wired by IntroSceneBaker.
@@ -96,6 +97,18 @@ namespace OpenMascotAI.Intro
             downloadMeta.text = meta;
         }
 
+        /// <summary>
+        /// 서버 준비 대기(K3 후속) — 불확정 바 + 상태 문구에 [그래도 시작] 하나를 더한다. 최대 180초(+실패 화면 30초)를 기다리지 않고 건너뛸 수 있게.
+        /// 실패 화면의 버튼 행을 그대로 쓰고 [재시도]만 숨긴다(기다리는 중이라 다시 시도할 것이 없다). 라벨은 승인 문구(새 문장 없음, G14).
+        /// </summary>
+        public void ShowWaiting(string status, string skipLabel)
+        {
+            ShowLoading(status);
+            SetRetryVisible(false);
+            continueButtonLabel.text = skipLabel;
+            buttonRow.SetActive(true);
+        }
+
         /// <summary>실패 상태 — danger 바 + 에러 문구 + 버튼 행 표시.</summary>
         public void ShowFailure(string message, string continueLabel)
         {
@@ -106,6 +119,7 @@ namespace OpenMascotAI.Intro
             statusText.text = message;
             statusText.color = UiTheme.Danger;
             SetDownloadMetaVisible(false);
+            SetRetryVisible(true);   // 서버 준비 대기 화면이 숨겼을 수 있다
             SetRetryLabel(Loc.T(DefaultRetryLabel));
             continueButtonLabel.text = continueLabel;
             buttonRow.SetActive(true);
@@ -124,6 +138,7 @@ namespace OpenMascotAI.Intro
             statusText.text = message;
             statusText.color = UiTheme.TextPrimary;
             SetDownloadMetaVisible(false);
+            SetRetryVisible(true);
             SetRetryLabel(primaryLabel);
             continueButtonLabel.text = secondaryLabel;
             buttonRow.SetActive(true);
@@ -196,6 +211,12 @@ namespace OpenMascotAI.Intro
         }
 
         private const string DefaultRetryLabel = "재시도";   // loc-key
+
+        /// <summary>왼쪽 버튼(재시도/지금 업데이트)을 켜고 끈다 — 버튼 행은 가운데 정렬 가로 배치라 숨기면 남은 버튼이 가운데로 온다.</summary>
+        private void SetRetryVisible(bool visible)
+        {
+            if (retryButton != null && retryButton.gameObject.activeSelf != visible) retryButton.gameObject.SetActive(visible);
+        }
 
         /// <summary>재시도 버튼 라벨 — 베이크가 라벨 참조를 따로 결선하지 않아(IntroSceneBaker: continueButtonLabel만) 자식 TMP를 찾는다.</summary>
         private void SetRetryLabel(string label)

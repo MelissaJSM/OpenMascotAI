@@ -372,6 +372,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             Header(Loc.T("사용자 별칭"));
             Row(Loc.T("자주 쓰는 사이트·앱 직접 등록"), Loc.T("파일 편집"), () =>
             {
+                // 메모장이 최상위 전체 화면(메인 창) 아래 깔리지 않게 최상위를 먼저 내린다(ExternalLinks, K3 후속 — 설정창을 닫거나 포커스가 돌아오면 되돌린다).
+                OpenMascotAI.GUI.Widgets.ExternalLinks.BeforeExternalWindow();
                 var r = OpenMascotAI.Jarvis.Tools.UserAliases.OpenForEdit();
                 if (!r.Ok) Debug.LogWarning("[JarvisTab] 별칭 파일 열기 실패: " + r.Error + " — " + r.Output);
             });

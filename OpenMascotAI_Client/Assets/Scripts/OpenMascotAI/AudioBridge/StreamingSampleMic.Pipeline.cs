@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // AudioBridge/StreamingSampleMic.Pipeline.cs
 // StreamingSampleMic의 파이프라인 조각 — 듣기 억제/재개(Suppress/Resume), 마이크 청크 → 워커 전달, 발화 완성 시
-// WAV 인코딩 → 서버 /asr 전사 → 화자 판정·필터·호출명 처리 → InputHandler.ProcessInput 전송.
+// WAV 인코딩 → 서버 /asr 전사 → 화자 판정·필터·호출명 처리(Audio/WakeNameMatcher — 공백 무시·이름 낱말 하나로도 호출, C11) → InputHandler.ProcessInput 전송.
 // SuppressListening/ResumeListening은 ServerClient(응답 스트리밍·미디어 재생)·InputHandler·PanelManager·JarvisHost가 부른다.
 // EN: Pipeline partial of StreamingSampleMic — suppress/resume listening, hand chunks to the worker, and on each
 //     finished utterance run server ASR, speaker verdict, hallucination filter and wake-word before dispatching text.
@@ -121,19 +121,25 @@ namespace OpenMascotAI.AudioBridge
 
                 string textToSend = clean;
 
-                // 호출 웨이크업 기능 (voice.callNow)
+                // 호출 웨이크업 기능 (voice.callNow) — 판정은 WakeNameMatcher(순수, C11): 공백을 무시하고, 서버 캐릭터 이름 전체가 아니어도
+                // 이름을 이루는 2자 이상 낱말 하나("모모세 히요리" → "히요리야")면 호출로 본다. 부르는 말(문장 앞·끝의 이름+호격 조사)만 떼고
+                // 문장 속 이름은 그대로 보낸다. 전에는 이름 전체가 띄어쓰기까지 맞아야 해서 이름만 불러도 조용히 무시됐다.
                 if (S.Current.voice.callNow)
                 {
                     string callName = string.IsNullOrEmpty(S.Current.voice.callName) ? "루시아" : S.Current.voice.callName;   // loc-ignore 호출명 매칭(캐릭터 이름)
-                    if (!clean.Contains(callName))
+                    var wake = WakeNameMatcher.Match(clean, callName);
+                    if (!wake.Called)
                     {
                         DebugLog.Verbose($"[WakeUp] 호출명 '{callName}' 미포함, 무시: {clean}");
                         return;
                     }
-                    DebugLog.Verbose($"[WakeUp] 호출명 '{callName}' 감지됨!");
-
-                    textToSend = clean.Replace(callName, "").Trim();
-                    if (textToSend.Length == 0) return;
+                    if (!wake.HasMessage)
+                    {
+                        DebugLog.Verbose($"[WakeUp] 호출명 '{wake.MatchedName}'만 들려 무시(이름 뒤에 할 말이 없음): {clean}");
+                        return;
+                    }
+                    DebugLog.Verbose($"[WakeUp] 호출명 '{wake.MatchedName}' 감지됨!");
+                    textToSend = wake.Remainder;
                 }
 
                 // 응답 대기/재생 동안 완전 무시 — 전송 직전에 억제

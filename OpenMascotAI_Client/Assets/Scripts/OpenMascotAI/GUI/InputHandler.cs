@@ -1,11 +1,13 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/InputHandler.cs
-// TMP_InputField 묶음(UISettingEnums.InputEnum 인덱스)의 입력 처리 — 채팅 전송(엔터 원시 폴링 + onEndEdit),
+// TMP_InputField 묶음(UISettingEnums.InputEnum 인덱스)의 입력 처리 — 채팅 전송(엔터 원시 폴링 + onEndEdit, 판정은 Layout/ChatSendRules:
+// 보내지 못하면 글을 남기고 사유를 안내, C2), 채팅 입력창 안내 문구(placeholder) 런타임 생성,
 // 비밀번호/서버 설정 그룹의 Tab 이동·Enter 제출(묶음 판정은 Layout/FieldGroupKeys), 잠금 입력창의 한글·공백 차단, IME 잠금(LateUpdate).
 // 씬 UnityEvent(OnClickSendButton·LockOfKorean·IMEController)와 GameManager.InputHandler로 진입한다.
 // 서버 IP/포트 표시 갱신(SetserverIP/SetserverPort)은 SaveController 로드 경로가 부른다.
-// EN: Handles the scene's TMP_InputFields — chat submit (raw Enter polling + onEndEdit), Tab focus
-//     cycling within password/server groups, Korean/space blocking for password fields, and IME lock.
+// EN: Handles the scene's TMP_InputFields — chat submit (raw Enter polling + onEndEdit; refused sends keep the text and
+//     explain why), the runtime chat placeholder, Tab focus cycling within password/server groups, Korean/space blocking
+//     for password fields, and IME lock.
 //     Entered from scene UnityEvents and GameManager.InputHandler.
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
@@ -21,6 +23,7 @@ using UnityEngine.InputSystem;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.GUI.SettingsUi;
+using OpenMascotAI.Localization;
 
 using OpenMascotAI.GUI.Lock;
 namespace OpenMascotAI.GUI
@@ -63,6 +66,7 @@ namespace OpenMascotAI.GUI
         private bool _isFocused;          // 채팅 입력창 포커스 여부(onSelect/onDeselect)
         private string _currentText = ""; // 채팅 입력창 현재 텍스트(onValueChanged 미러)
         private bool _isLockIme;          // true면 LateUpdate가 IME를 Off로 강제(비밀번호 입력창)
+        private int _typedSubmitFrame = -1; // 키보드 전송을 마지막으로 처리한 프레임 — 같은 Enter가 두 경로로 들어와도 한 번만(K6 검토)
 
         // 정규식 (한글, 공백)
         private static readonly Regex KoreanRegex = new Regex(@"[가-힣ㄱ-ㅎㅏ-ㅣ]", RegexOptions.Compiled);   // loc-ignore — 한글 입력 감지 정규식
@@ -125,6 +129,7 @@ namespace OpenMascotAI.GUI
             input.onSelect.AddListener(OnFocusIn);
             input.onDeselect.AddListener(OnFocusOut);
             input.onValueChanged.AddListener(OnTextChanged);
+            EnsureChatPlaceholder(input);
 
             // RAG 버튼 초기화 (삭제됨)
             // _settingController.OnClickRAG(false);
@@ -164,19 +169,17 @@ namespace OpenMascotAI.GUI
 
             // 채팅 입력창에서 엔터키가 눌렸을 때 처리 — 메인 엔터도 원시 폴링으로 잡는다.
             // TMP의 submit(onEndEdit) 경로는 한글 IME 조합 중이면 엔터가 조합 확정에
-            // 소비되어 도달하지 않는다. 원시 키 상태는 IME와 무관하게 감지되고,
-            // TMP 경로와 같은 프레임에 겹쳐도 ProcessInput이 입력창을 비우고 포커스를
-            // 해제하므로(빈 문자열은 미전송) 이중 전송은 없다 — 숫자패드 엔터와 동일 구조.
+            // 소비되어 도달하지 않는다. 원시 키 상태는 IME와 무관하게 감지된다 — 숫자패드 엔터와 동일 구조.
+            // 같은 Enter가 TMP 경로(HandleInput)로도 같은 프레임에 들어올 수 있다. 막힌 전송은 글이 입력창에 남아
+            // 두 번째 호출이 같은 안내를 또 띄웠으므로, ProcessInput이 키보드 입력을 프레임당 한 번만 처리한다(K6 검토).
             if (Keyboard.current != null && (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame))
             {
                 var currentObj = EventSystem.current.currentSelectedGameObject;
                 var chatInput = inputs[(int)UISettingEnums.InputEnum.InputField];
 
+                // 마이크 억제는 실제로 보낼 때만 한다(ProcessInput 안) — 빈 Enter·막힌 전송이 마이크를 억제한 채 묶어 두지 않게(C2).
                 if (chatInput != null && currentObj == chatInput.gameObject)
-                {
-                    GameManager.Instance.StreamingSampleMic?.SuppressListening();
                     ProcessInput(chatInput.text);
-                }
             }
         }
         
@@ -257,8 +260,7 @@ namespace OpenMascotAI.GUI
                 }
                 else if (index == (int)UISettingEnums.InputEnum.InputField)
                 {
-                    GameManager.Instance.StreamingSampleMic?.SuppressListening(); // 음성 인식 일시 중지
-                    ProcessInput(inputValue);       // 채팅 메시지 전송
+                    ProcessInput(inputValue);       // 채팅 메시지 전송(음성 인식 억제는 실제로 보낼 때 ProcessInput이 한다)
                 }
                 else if (FieldGroupKeys.EnterSubmits(index, _pStart, _pEnd))
                 {
@@ -274,36 +276,93 @@ namespace OpenMascotAI.GUI
         /// </summary>
         public void ProcessInput(string input) => ProcessInput(input, false);
 
-        /// <summary>fromVoice=true면 음성 인식으로 들어온 발화 — 자비스 고위험 확인의 음성 답 제한(부록 S6)에 쓰인다.</summary>
+        /// <summary>
+        /// fromVoice=true면 음성 인식으로 들어온 발화 — 자비스 고위험 확인의 음성 답 제한(부록 S6)에 쓰인다.
+        /// 판정은 ChatSendRules(빈 글 &gt; 키보드 입력 끔 &gt; 잠금 &gt; 설정창 &gt; 미연결). 보내지 못하면 입력창의 글을 그대로 두고 사유를 안내한다(C2) —
+        /// 전에는 잠금·설정창·미연결이어도 입력창을 무조건 비워 쓴 글이 사라졌다. 입력창은 실제로 보냈거나 확인 답으로 쓰였을 때만 비우고,
+        /// 음성 발화(fromVoice)는 입력창에서 온 글이 아니라 입력창을 건드리지 않는다(쓰던 글이 지워지지 않게).
+        /// </summary>
         public void ProcessInput(string input, bool fromVoice)
         {
             // 안전성 체크
             if (this == null || gameObject == null) return;
             if (_settingController == null || _panelManager == null || _serverClient == null) return;
 
-            // 잠금 화면이 아니고 설정창이 닫혀있을 때만 처리
             var lockPanel = _panelManager.Panels[(int)UISettingEnums.PanelsEnum.LockPanel];
             if (lockPanel == null || lockPanel.gameObject == null) return;
 
-            if (!_settingController.SettingsOpen && !lockPanel.gameObject.activeSelf)
+            var verdict = ChatSendRules.Decide(input, fromVoice,
+                keyboardEnabled: S.Current == null || S.Current.chat.keyboardInput,
+                locked: lockPanel.gameObject.activeSelf,
+                settingsOpen: _settingController.SettingsOpen,
+                connected: _serverClient.IsConnected);
+
+            // 키보드 입력은 프레임당 한 번 — 같은 Enter가 원시 키 폴링(Update)과 TMP onEndEdit(HandleInput)로 두 번 들어온다.
+            // 보낸 경우엔 입력창이 비워져 두 번째가 빈 글로 끝났지만, 막힌 전송은 글이 남아 안내가 두 번 떴다(K6 검토).
+            // 빈 글은 아무 일도 하지 않으므로 세지 않는다(같은 프레임의 다른 경로가 글을 들고 오면 그쪽이 처리한다).
+            if (!fromVoice && verdict != ChatSendVerdict.Empty)
             {
-                DebugLog.Verbose($"처리된 값: {input}");
-
-                // 자비스 확인 대기 중 "응/아니" 같은 짧은 답은 채팅이 아니라 확인 응답으로 소비한다(스펙 §5).
-                var jarvis = GameManager.Instance != null ? GameManager.Instance.JarvisHost : null;
-                if (jarvis != null && jarvis.TryAnswerPendingConfirm(input, fromVoice)) { ClearInputField(); return; }
-
-                if (!string.IsNullOrEmpty(input))
-                {
-                    // RAG 분기 로직 제거됨 -> 무조건 일반 메시지 전송
-                    _serverClient.SendMessageToServer(input, RuntimeState.IsThink);
-                }
+                if (Time.frameCount == _typedSubmitFrame) return;
+                _typedSubmitFrame = Time.frameCount;
             }
 
-            ClearInputField();
+            // 빈 글·키보드 입력 끔·잠금·설정창 — 자비스 확인 답으로도 쓰지 않는다(기존과 같다). 글은 남긴다.
+            if (verdict == ChatSendVerdict.Empty || verdict == ChatSendVerdict.KeyboardOff
+                || verdict == ChatSendVerdict.Locked || verdict == ChatSendVerdict.SettingsOpen)
+            {
+                RefuseSend(verdict, fromVoice);
+                return;
+            }
+
+            DebugLog.Verbose($"처리된 값: {input}");
+
+            // 자비스 확인 대기 중 "응/아니" 같은 짧은 답은 채팅이 아니라 확인 응답으로 소비한다(스펙 §5) — 확인은 연결 중에만 떠 있다.
+            var jarvis = GameManager.Instance != null ? GameManager.Instance.JarvisHost : null;
+            if (jarvis != null && jarvis.TryAnswerPendingConfirm(input, fromVoice))
+            {
+                SuppressMicForTyped(fromVoice);
+                if (!fromVoice) ClearInputField();
+                return;
+            }
+
+            if (verdict == ChatSendVerdict.Offline)
+            {
+                RefuseSend(verdict, fromVoice);
+                return;
+            }
+
+            // 보낸다 — 키보드 전송은 응답을 듣지 않게 바로 앞에서 억제한다(음성 발화는 파이프라인이 이미 억제했다).
+            SuppressMicForTyped(fromVoice);
+            _serverClient.SendMessageToServer(input, RuntimeState.IsThink);
+            if (!fromVoice && ChatSendRules.ClearsInput(verdict)) ClearInputField();
         }
 
-        /// <summary>채팅 입력 필드를 비우고 포커스를 해제합니다.</summary>
+        /// <summary>키보드로 보낸 글이면 음성 인식을 억제한다 — 응답(목소리)을 다시 듣지 않게. 음성 발화는 파이프라인이 전송 직전에 이미 억제했다.</summary>
+        private static void SuppressMicForTyped(bool fromVoice)
+        {
+            if (!fromVoice) GameManager.Instance?.StreamingSampleMic?.SuppressListening();
+        }
+
+        /// <summary>
+        /// 보내지 못한 전송 — 글은 입력창에 남기고 사유를 알린다(C2). 잠금 중이면 말풍선이 잠금 화면 아래라 잠금 화면의 안내 줄에,
+        /// 그 밖은 짧은 말풍선(AnnounceText — 말하는 중이면 생략)으로. 음성 발화였으면 파이프라인이 걸어 둔 억제를 풀어 다음 말을 듣게 한다.
+        /// </summary>
+        private void RefuseSend(ChatSendVerdict verdict, bool fromVoice)
+        {
+            if (fromVoice) GameManager.Instance?.StreamingSampleMic?.ResumeListening();
+            var notice = ChatSendRules.Notice(verdict);
+            if (string.IsNullOrEmpty(notice)) return;
+            DebugLog.Verbose($"[Input] 전송 안 함({verdict}) — 글은 입력창에 남김");
+            if (verdict == ChatSendVerdict.Locked)
+            {
+                if (_lockController != null) _lockController.ShowLockNotice(notice);
+                return;
+            }
+            var am = GameManager.Instance != null ? GameManager.Instance.ActionManager : null;
+            if (am != null) am.AnnounceText(notice);
+        }
+
+        /// <summary>채팅 입력 필드를 비우고 포커스를 해제합니다 — 실제로 보냈거나 확인 답으로 쓰였을 때만 부른다.</summary>
         private void ClearInputField()
         {
             // 입력 필드 초기화
@@ -316,6 +375,49 @@ namespace OpenMascotAI.GUI
                     EventSystem.current.SetSelectedGameObject(null);
                 }
             }
+        }
+
+        /// <summary>채팅 입력창 안내 문구 오브젝트 이름(런타임 생성).</summary>
+        private const string ChatPlaceholderName = "Placeholder";
+
+        /// <summary>
+        /// 채팅 입력창 안내 문구(placeholder)를 런타임에 만든다(C2) — 씬의 입력창은 placeholder가 비어 있어(m_Placeholder 0) 처음 보는 사람에게
+        /// 빈 검은 상자였다. 입력 글자(Text)와 같은 영역(Text Area, RectMask2D 안)에 반투명 보조색 TMP를 두고 TMP_InputField.placeholder로 건다 —
+        /// 표시·숨김은 TMP가 입력 글(조합 중 글자 포함)이 비었는지로 정한다. placeholder는 TMP_InputField.text에 들어가지 않으므로
+        /// "글자가 있으면 입력창을 숨기지 않는" 판정(IconVisibilityController.HoldInput)에 끼지 않는다. 클릭을 막지 않게 raycastTarget은 끈다.
+        /// 이미 있으면(재기동·베이크) 건드리지 않는다.
+        /// </summary>
+        private static void EnsureChatPlaceholder(TMP_InputField input)
+        {
+            if (input == null || input.placeholder != null) return;
+            var text = input.textComponent;
+            if (text == null || text.rectTransform.parent == null) return;
+
+            var go = new GameObject(ChatPlaceholderName, typeof(RectTransform));
+            var rt = (RectTransform)go.transform;
+            var src = text.rectTransform;
+            rt.SetParent(src.parent, false);
+            rt.SetSiblingIndex(src.GetSiblingIndex());   // 입력 글자보다 먼저 그린다(겹쳐도 글자가 위)
+            rt.anchorMin = src.anchorMin;
+            rt.anchorMax = src.anchorMax;
+            rt.pivot = src.pivot;
+            rt.offsetMin = src.offsetMin;
+            rt.offsetMax = src.offsetMax;
+
+            var tmp = go.AddComponent<TextMeshProUGUI>();
+            tmp.font = text.font;
+            tmp.fontSharedMaterial = text.fontSharedMaterial;
+            tmp.fontSize = UiTheme.FontBody;
+            var hint = UiTheme.TextSecondary;
+            hint.a = 0.75f;
+            tmp.color = hint;
+            tmp.alignment = TextAlignmentOptions.Left;   // 입력 글자와 같은 세로 가운데·왼쪽
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            tmp.overflowMode = TextOverflowModes.Ellipsis;
+            tmp.raycastTarget = false;
+            tmp.text = Loc.T("메시지 입력 · Enter로 전송");
+            input.placeholder = tmp;
+            input.ForceLabelUpdate();   // 이미 글이 있으면 바로 숨긴다 — 표시 여부는 TMP가 입력 글로 정한다
         }
 
         #endregion

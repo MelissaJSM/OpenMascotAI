@@ -88,7 +88,7 @@ namespace OpenMascotAI.Server
         }
 
         /// <summary>새 턴 승격 직후의 시작 처리 — 이전 재생(선톡 등)을 서버에 chat_cancel 없이 로컬만 정리하고, 말풍선을 비운 뒤
-        /// 첫 문장 감정으로 표정을 잡고 _hasActiveAnswer를 올린다.</summary>
+        /// (일시 상태 "생각 중…"이면 비우지 않고 첫 문장이 덮어쓰게 둔다) 첫 문장 감정으로 표정을 잡고 _hasActiveAnswer를 올린다.</summary>
         private void BeginStreamTurn(ChatSegment first)
         {
             // 이전 재생(관찰 선톡 등) 로컬 정리 — ForceStopResponse는 쓰지 않는다:
@@ -103,8 +103,10 @@ namespace OpenMascotAI.Server
                 _panelManager.ResponseTextEnd(true);        // 이전 말풍선 정리 (곧 첫 세그먼트가 다시 연다)
             }
             ResetStreamingState(sendCancel: false);
-            // 남아 있던 시스템 안내 문구(오류·설정 안내)를 지우고 시작 — 첫 문장이 그 뒤에 이어 붙지 않게 (스펙 2026-09-02 §5-3)
-            _panelManager.ResponseTextClear();
+            // 남아 있던 시스템 안내 문구(오류·설정 안내)를 지우고 시작 — 첫 문장이 그 뒤에 이어 붙지 않게 (스펙 2026-09-02 §5-3).
+            // 일시 상태("생각 중…" 등)는 남겨 둔다 — 첫 문장은 오디오를 받은 뒤에야 붙어서, 여기서 비우면 그 사이 빈 말풍선이
+            // 보였다. 일시 상태는 첫 문장이 이어 붙지 않고 덮어쓴다(§5-4, K6 검토).
+            if (!_panelManager.ShowingTransient) _panelManager.ResponseTextClear();
             _hasActiveAnswer = true;
             // 첫 문장 감정으로 표정 시작 + 로딩 표정 해제 (chat_end에서 전문 감정으로 갱신될 수 있다)
             _emotialController.UpdateLive2DExpression(string.IsNullOrEmpty(first.emotion) ? "Neutral" : first.emotion);
@@ -170,7 +172,8 @@ namespace OpenMascotAI.Server
 
         /// <summary>턴 재생 루프 — seq 순으로 다음 세그먼트가 ready될 때까지 기다렸다가 자막을 붙이고 오디오를 재생(없으면 읽기 시간 대기)한다.
         /// chat_end로 총 개수를 알면 마지막 문장 뒤 여유(2초 또는 전문 읽기 시간)를 두고 턴을 닫는다. 세그먼트 대기가 30초(도구 실행 중엔 연장)를
-        /// 넘기면 턴을 강제 종료한다. 첫 세그먼트 승격 직후 시작되어 턴당 하나만 돈다.</summary>
+        /// 넘기면 턴을 강제 종료한다. 첫 세그먼트 승격 직후 시작되어 턴당 하나만 돈다. 자막은 PanelManager가 맨 아래로 따라가게 붙이고(위로 올려 읽는 중이면 유지),
+        /// 턴 끝에 마우스가 말풍선 위에 있으면 말풍선 닫기만 미룬다(C7).</summary>
         private IEnumerator StreamPlaybackLoop()
         {
             var myTurn = _ledger.CurrentTurnId;       // 이 루프가 재생하는 턴 (첫 세그먼트 승격 직후 시작된다)
@@ -238,7 +241,8 @@ namespace OpenMascotAI.Server
             else
                 yield return _wait2Sec;
             _ledger.EndTurn(myTurn);                 // 자기 턴일 때만 지운다 — 그 사이 승격된 새 턴 보호
-            _panelManager.ResponseTextEnd(true);
+            // 마우스가 말풍선 위에 있으면(읽는 중) 말풍선만 남기고 떠난 뒤 2초에 닫는다(C7) — 턴 자체(마이크 재개·표정)는 여기서 끝낸다.
+            _panelManager.ResponseTextEndUnlessHovered(true);
             SetLive2DIdle();
             _hasActiveAnswer = false;
             _streamPlayCo = null;                   // 자기 자신 — StopCoroutine 대신 참조만 끊는다

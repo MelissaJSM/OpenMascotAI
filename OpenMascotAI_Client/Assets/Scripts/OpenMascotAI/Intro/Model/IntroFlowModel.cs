@@ -152,6 +152,10 @@ namespace OpenMascotAI.Intro
             _                     => Loc.T("그래도 시작"),
         };
 
+        /// <summary>서버 준비 대기 화면의 건너뛰기 버튼 라벨(K3 후속) — 새 문장 없이 실패 화면의 승인 문구 [그래도 시작]을 그대로 쓴다(G14).
+        /// 최대 180초(+실패 화면 30초)를 기다리지 않고 메인 씬으로 — 메인 씬이 서버에 어차피 다시 접속한다.</summary>
+        public static string WarmingUpSkipLabel => ContinueLabel(IntroFailure.ServerNotReady);
+
         /// <summary>설정에 ip가 비어 있을 때의 /health 대상 호스트.</summary>
         public const string DefaultServerIp = "localhost";
         /// <summary>설정에 port가 비어 있을 때의 /health 대상 포트(서버 기본 3545).</summary>

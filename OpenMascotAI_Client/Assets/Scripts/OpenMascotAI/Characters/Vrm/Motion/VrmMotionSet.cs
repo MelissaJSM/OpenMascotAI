@@ -100,6 +100,19 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         public bool IsDisposed => _disposed;
 
         /// <summary>
+        /// clip이 이 세트의 살아 있는 클립인가 — 매니페스트(폴더) 클립 또는 기본 세트 클립이고, 세트가 폐기되지 않았다.
+        /// 증분 재빌드(SyncManifestClips)가 뺀 클립은 이미 폐기돼 false — 붙잡아 둔 클립(로딩 루프 등)을 다시 재생하기 전에 묻는다(K4 후속).
+        /// </summary>
+        public bool Contains(IVrmMotionClip clip)
+        {
+            if (clip == null || _disposed) return false;
+            if (DefaultKeys.ContainsKey(clip)) return true;
+            foreach (var kv in Clips)
+                if (ReferenceEquals(kv.Value, clip)) return true;
+            return false;
+        }
+
+        /// <summary>
         /// 선택 규칙(스펙 §4.6 + §3): 목록 중 로드된 것 → 없으면 기본 세트 → 없으면 null. rand(count) = 0..count-1.
         /// exclude가 후보에 있고 후보가 2개 이상이면 제외한다(직전 클립 반복 방지 — 스펙 §6).
         /// </summary>

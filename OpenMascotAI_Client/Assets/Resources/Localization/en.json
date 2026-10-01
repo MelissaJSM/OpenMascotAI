@@ -586,6 +586,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0}분",
+      "en": "{0} min",
+      "ctx": ""
+    },
+    {
       "ko": "— 최근 재빌드 —",
       "en": "- Last rebuild -",
       "ctx": ""
@@ -1016,6 +1021,16 @@
       "ctx": ""
     },
     {
+      "ko": "답을 만들지 못했어요. 관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
+      "en": "Couldn't make a reply. Check the LLM log on the Monitoring tab of the admin panel.",
+      "ctx": ""
+    },
+    {
+      "ko": "답을 만들지 못했어요: {0}\n관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
+      "en": "Couldn't make a reply: {0}\nCheck the LLM log on the Monitoring tab of the admin panel.",
+      "ctx": ""
+    },
+    {
       "ko": "대기 모션",
       "en": "Idle motion",
       "ctx": ""
@@ -1241,13 +1256,23 @@
       "ctx": ""
     },
     {
-      "ko": "마스코트 보이기",
-      "en": "Show mascot",
+      "ko": "리얼톡: 꺼짐",
+      "en": "RealTalk: off",
+      "ctx": ""
+    },
+    {
+      "ko": "리얼톡: 켜짐",
+      "en": "RealTalk: on",
       "ctx": ""
     },
     {
       "ko": "마스코트 자신 — 창 보이기·숨기기, 모드 전환, 위치 옮기기, 캐릭터 바꾸기, 종료·재시작",
       "en": "The mascot itself - show/hide the window, switch modes, move it, change character, quit/restart",
+      "ctx": ""
+    },
+    {
+      "ko": "마스코트 표시",
+      "en": "Show mascot",
       "ctx": ""
     },
     {
@@ -1383,6 +1408,11 @@
     {
       "ko": "메모장이 열리면 \"이름 = 대상\" 형식으로 한 줄씩 적고 저장하세요. 대상이 https:// 주소면 사이트, 실행 파일 경로면 앱으로 동작하고, 저장하면 바로 반영됩니다. 예: 치지직생방 = https://chzzk.naver.com/lives. 캐릭터에게 \"이 주소를 ○○로 등록해 둬\"라고 말해도 됩니다(항상 확인창을 거칩니다).",
       "en": "When Notepad opens, write one entry per line as \"name = target\" and save. An https:// target opens as a site and an executable path opens as an app; changes apply as soon as you save. Example: chzzklive = https://chzzk.naver.com/lives. You can also tell the character \"Register this address as ...\" (it always asks for confirmation).",
+      "ctx": ""
+    },
+    {
+      "ko": "메시지 입력 · Enter로 전송",
+      "en": "Type a message · Enter to send",
       "ctx": ""
     },
     {
@@ -1881,6 +1911,16 @@
       "ctx": ""
     },
     {
+      "ko": "생각 모드: 꺼짐",
+      "en": "Thinking mode: off",
+      "ctx": ""
+    },
+    {
+      "ko": "생각 모드: 켜짐",
+      "en": "Thinking mode: on",
+      "ctx": ""
+    },
+    {
       "ko": "생각 모드를 끌까요? 켜면 답이 느려지는 대신 더 오래 생각해요.",
       "en": "Turn off thinking mode? When on, replies are slower but more thought through.",
       "ctx": ""
@@ -1888,6 +1928,11 @@
     {
       "ko": "생각 모드를 켤까요? 켜면 답이 느려지는 대신 더 오래 생각해요.",
       "en": "Turn on thinking mode? When on, replies are slower but more thought through.",
+      "ctx": ""
+    },
+    {
+      "ko": "생각 중…",
+      "en": "Thinking…",
       "ctx": ""
     },
     {
@@ -2001,6 +2046,26 @@
       "ctx": ""
     },
     {
+      "ko": "서버: 연결 끊김",
+      "en": "Server: disconnected",
+      "ctx": ""
+    },
+    {
+      "ko": "서버: 연결 중",
+      "en": "Server: connecting",
+      "ctx": ""
+    },
+    {
+      "ko": "서버: 연결됨",
+      "en": "Server: connected",
+      "ctx": ""
+    },
+    {
+      "ko": "서버: 준비 중",
+      "en": "Server: getting ready",
+      "ctx": ""
+    },
+    {
       "ko": "서버가 기절했어요! 과부하인가 봐요... (502 Bad Gateway)",
       "en": "The server fainted! It must be overloaded... (502 Bad Gateway)",
       "ctx": ""
@@ -2023,6 +2088,11 @@
     {
       "ko": "서버를 다시 시작할까요? 진행 중인 대화가 끊깁니다.",
       "en": "Restart the server? The current conversation will be cut off.",
+      "ctx": ""
+    },
+    {
+      "ko": "서버에 연결된 뒤에 보낼 수 있어요",
+      "en": "You can send once the server is connected",
       "ctx": ""
     },
     {
@@ -2098,6 +2168,11 @@
     {
       "ko": "설정을 처음 상태로 되돌립니다. 되돌린 뒤 자동으로 재시작됩니다.",
       "en": "Resets settings to defaults. The app restarts automatically afterward.",
+      "ctx": ""
+    },
+    {
+      "ko": "설정창을 닫은 뒤에 보내 주세요",
+      "en": "Close the settings window to send",
       "ctx": ""
     },
     {
@@ -2496,6 +2571,36 @@
       "ctx": ""
     },
     {
+      "ko": "음성 입력: 꺼짐",
+      "en": "Voice input: off",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 입력: 듣는 중",
+      "en": "Voice input: listening",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 입력: 등록되지 않은 목소리",
+      "en": "Voice input: unregistered voice",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 입력: 마이크 연결 문제",
+      "en": "Voice input: microphone problem",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 입력: 음성 감지 모델 없음",
+      "en": "Voice input: no voice detection model",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 입력: 화자 확인 오류",
+      "en": "Voice input: speaker check error",
+      "ctx": ""
+    },
+    {
       "ko": "응답 없음",
       "en": "No response",
       "ctx": ""
@@ -2513,6 +2618,11 @@
     {
       "ko": "이 Windows에서는 출력 장치를 바꿀 수 없어요 — Windows 설정 > 소리 > 볼륨 믹서에서 바꿔 주세요",
       "en": "The output device can't be changed on this version of Windows - change it in Windows Settings > Sound > Volume mixer",
+      "ctx": ""
+    },
+    {
+      "ko": "이 대화를 삭제할까요?\n이 대화에서 추출한 기억도 함께 지워지며 되돌릴 수 없습니다.",
+      "en": "Delete this conversation?\nMemories extracted from it will be deleted too, and this cannot be undone.",
       "ctx": ""
     },
     {
@@ -2666,6 +2776,16 @@
       "ctx": ""
     },
     {
+      "ko": "자비스 모드: 꺼짐",
+      "en": "Jarvis Mode: off",
+      "ctx": ""
+    },
+    {
+      "ko": "자비스 모드: 켜짐",
+      "en": "Jarvis Mode: on",
+      "ctx": ""
+    },
+    {
       "ko": "자비스 서버가 다른 기기({0})에 있어요. 그 서버의 요청으로 이 PC에서 도구를 실행해도 될까요? 허용하면 앱을 끌 때까지 이 서버에는 다시 묻지 않아요.",
       "en": "The Jarvis server is on another device ({0}). Allow that server to run tools on this PC? If you allow it, you won't be asked again for this server until the app closes.",
       "ctx": ""
@@ -2698,6 +2818,11 @@
     {
       "ko": "잠금 활성화",
       "en": "Enable lock",
+      "ctx": ""
+    },
+    {
+      "ko": "잠금을 푼 뒤에 보내 주세요",
+      "en": "Unlock to send",
       "ctx": ""
     },
     {
@@ -3006,8 +3131,8 @@
       "ctx": ""
     },
     {
-      "ko": "채팅 기록을\n전부 삭제 하시겠습니까?",
-      "en": "Are you sure you want to\ndelete the entire chat history?",
+      "ko": "채팅 기록을 전부 삭제할까요?\n이 대화들에서 추출한 기억도 함께 지워지며 되돌릴 수 없습니다.\n(직접 적은 기억은 남습니다)",
+      "en": "Delete the whole chat history?\nMemories extracted from these conversations will be deleted too, and this cannot be undone.\n(Memories you wrote yourself are kept)",
       "ctx": ""
     },
     {
@@ -3276,6 +3401,26 @@
       "ctx": ""
     },
     {
+      "ko": "켜면 '{0}'가 들어간 말에만 반응해요",
+      "en": "When on, it responds only to speech that includes '{0}'",
+      "ctx": ""
+    },
+    {
+      "ko": "켜면 '{0}'이 들어간 말에만 반응해요",
+      "en": "When on, it responds only to speech that includes '{0}'",
+      "ctx": ""
+    },
+    {
+      "ko": "켜면 '{0}'이(가) 들어간 말에만 반응해요",
+      "en": "When on, it responds only to speech that includes '{0}'",
+      "ctx": ""
+    },
+    {
+      "ko": "켜면 캐릭터 이름이 들어간 말에만 반응해요",
+      "en": "When on, it responds only to speech that includes the character's name",
+      "ctx": ""
+    },
+    {
       "ko": "클립보드 — 읽기·쓰기",
       "en": "Clipboard - read, write",
       "ctx": ""
@@ -3338,6 +3483,11 @@
     {
       "ko": "통과",
       "en": "Accepted",
+      "ctx": ""
+    },
+    {
+      "ko": "트레이 아이콘이 없어 숨기면 다시 불러올 수 없어요. 프로그램을 다시 시작해 보세요",
+      "en": "There's no tray icon, so the mascot couldn't be brought back once hidden. Try restarting the program",
       "ctx": ""
     },
     {

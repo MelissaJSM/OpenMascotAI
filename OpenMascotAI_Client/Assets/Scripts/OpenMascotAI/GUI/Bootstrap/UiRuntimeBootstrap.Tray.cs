@@ -1,10 +1,11 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Bootstrap/UiRuntimeBootstrap.Tray.cs
-// UiRuntimeBootstrap의 트레이 조각 — TrayMenuActions 델리게이트 묶음(잠금 가드·토글 상태 소스·종료/재시작)을
-// 만들어 TrayIconService를 설치하고, 같은 액션을 캐릭터 우클릭 메뉴·자비스 mascot quit/restart와 공유한다.
+// UiRuntimeBootstrap의 트레이 조각 — TrayMenuActions 델리게이트 묶음(잠금 가드·토글 상태 소스·종료/재시작·마스코트 표시 토글)을
+// 만들어 TrayIconService를 설치하고(아이콘 툴팁 = 앱 이름 + 서버 연결 상태, C6), 같은 액션을 캐릭터 우클릭 메뉴·자비스 mascot quit/restart와 공유한다.
 // 입력창 표시 정책 정규화·IconVisibilityController 설치도 여기. Install()이 부른다.
-// EN: Tray slice — builds the TrayMenuActions delegate set (lock guard, toggle state sources, quit/restart),
-//     installs TrayIconService, and shares the same actions with the character context menu and Jarvis.
+// EN: Tray slice — builds the TrayMenuActions delegate set (lock guard, toggle state sources, quit/restart, the
+//     "Show mascot" toggle), installs TrayIconService (tooltip = app name + server link state, C6), and shares the same
+//     actions with the character context menu and Jarvis.
 // ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.AudioBridge;
 using OpenMascotAI.Layout;
@@ -15,6 +16,7 @@ using OpenMascotAI.Windows;
 using UnityEngine;
 using S = OpenMascotAI.Settings.SettingsService;
 using OpenMascotAI.Native;
+using OpenMascotAI.Localization;
 using OpenMascotAI.GUI.SettingsUi;
 
 using OpenMascotAI.GUI.Log;
@@ -70,23 +72,31 @@ namespace OpenMascotAI.GUI.Bootstrap
             // 잠금(LockPanel) 우회 통로가 되면 안 된다. 메뉴 항목은 Locked로 회색 처리되고
             // (TrayMenuModel), 액션의 unlocked() 가드는 심층 방어로 남긴다.
             System.Func<bool> unlocked = () => lockPanelGo == null || !lockPanelGo.activeSelf;
+            // 아래에서 만드는 트레이 — '마스코트 표시'가 숨기기 전에 트레이가 실제로 설치됐는지 본다(람다가 나중 대입을 잡는다).
+            TrayIconService trayRef = null;
 
             var actions = new TrayMenuActions
             {
                 Locked = () => !unlocked(),
                 OpenSettings = () => { if (unlocked() && settingCtrl != null) settingCtrl.OnSettings(); },
                 OpenLogs = () => { if (unlocked() && logCtrl != null) logCtrl.OnLogs(); },
-                // 자비스 'mascot hide'(ShowWindow SW_HIDE)로 창이 사라지면 화면에 누를 것이 없다 —
-                // 트레이가 확실한 복구 경로다. 숨김이 아닐 때 눌러도 무해(이미 보이는 창을 다시 보이게).
+                // '마스코트 표시' 토글(C10) — 숨김 ↔ 표시. 창이 숨으면 화면에 누를 것이 없어 트레이가 확실한 복구 경로다.
                 // 잠금 중에도 막지 않는다 — 창을 되살려 봐야 보이는 건 잠금 패널이라 우회가 아니고,
                 // 여기서 막으면 '숨긴 채 잠긴' 상태에서 빠져나올 길이 사라진다.
-                ShowMascot = () =>
+                // 상태는 창의 실제 표시 여부(TransparentApp.MascotVisible)라 자비스 'mascot hide/show'와 체크가 어긋나지 않는다.
+                ToggleMascot = () =>
                 {
-                    var hwnd = app != null ? app.HWnd : System.IntPtr.Zero;
-                    if (hwnd == System.IntPtr.Zero) return;
-                    OpenMascotAI.Native.Win32.ShowWindow(hwnd, OpenMascotAI.Native.Win32.SW_SHOW);
-                    OpenMascotAI.Native.Win32.SetForegroundWindow(hwnd);
+                    if (app == null) return;
+                    bool hide = app.MascotVisible;
+                    // 트레이 아이콘이 없으면(등록 실패) 숨긴 창을 되살릴 메뉴가 없다 — 캐릭터 우클릭 메뉴로 숨기는 것을 막고 알린다.
+                    if (hide && (trayRef == null || !trayRef.Installed))
+                    {
+                        gm.ActionManager?.AnnounceText(Loc.T("트레이 아이콘이 없어 숨기면 다시 불러올 수 없어요. 프로그램을 다시 시작해 보세요"), 5f);
+                        return;
+                    }
+                    app.SetMascotVisible(!hide);
                 },
+                MascotVisible = () => app == null || app.MascotVisible,
                 // 표시 모니터 전환 등으로 캐릭터가 화면 밖에 남았을 때의 복구 — 크기는 그대로 두고 위치만 중앙
                 // (로그 말풍선 '위치 초기화'는 스케일 1 복원까지 한다 — 용도가 다르다). ResetPlacement가 위치를 저장한다.
                 CenterMascot = () => { if (unlocked() && drag != null) drag.ResetPlacement(); },
@@ -180,8 +190,12 @@ namespace OpenMascotAI.GUI.Bootstrap
             OpenMascotAI.JarvisHost.JarvisHost.SetShutdownHooks(actions.Restart, actions.Quit);
 
             var tray = host.AddComponent<TrayIconService>();
+            trayRef = tray;
             tray.Install(TrayMenuModel.Build(actions), OpenMascotAI.Settings.AppInfo.DisplayName,
                 app != null ? app.HWnd : System.IntPtr.Zero);
+            // 아이콘 툴팁에 서버 연결 상태(C6) — 앱 이름 다음 줄에 "서버: 연결 끊김". 트레이가 1초마다 묻고 바뀌었을 때만 셸에 알린다.
+            tray.TooltipSource = () => StatusLightLabels.TrayTooltip(OpenMascotAI.Settings.AppInfo.DisplayName,
+                server != null ? server.Link : ServerLink.Connecting);
             return tray;
         }
 

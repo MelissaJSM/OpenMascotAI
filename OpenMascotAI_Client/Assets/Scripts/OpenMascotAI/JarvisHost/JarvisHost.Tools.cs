@@ -217,12 +217,13 @@ namespace OpenMascotAI.JarvisHost
                     case "hide":
                     case "show":
                     {
-                        var hwnd = gm.TransparentApp != null ? gm.TransparentApp.HWnd : IntPtr.Zero;
-                        if (hwnd == IntPtr.Zero) return null;
+                        // 트레이·우클릭 '마스코트 표시' 토글과 같은 경로·같은 상태(창의 실제 표시 여부) — 체크 표시가 어긋나지 않는다(C10).
+                        var app = gm.TransparentApp;
+                        if (app == null || app.HWnd == IntPtr.Zero) return null;
                         bool hide = act == "hide";
-                        Win32.ShowWindow(hwnd, hide ? Win32.SW_HIDE : Win32.SW_SHOW);
+                        app.SetMascotVisible(!hide);
                         return hide
-                            ? "잠깐 숨을게요 — '보여줘'/'나와'라고 말하거나 트레이 메뉴의 '마스코트 보이기'로 다시 부르시면 돼요"   // loc-ignore 도구 결과(LLM 전용)
+                            ? "잠깐 숨을게요 — '보여줘'/'나와'라고 말하거나 트레이 메뉴의 '마스코트 표시'를 다시 체크하면 돼요"   // loc-ignore 도구 결과(LLM 전용)
                             : "다시 나왔어요";   // loc-ignore 도구 결과(LLM 전용)
                     }
 

@@ -11,7 +11,7 @@ namespace OpenMascotAI.Layout.Tests
         {
             return new TrayMenuActions
             {
-                OpenSettings = () => { }, OpenLogs = () => { }, ShowMascot = () => { }, CenterMascot = () => { },
+                OpenSettings = () => { }, OpenLogs = () => { }, ToggleMascot = () => { }, CenterMascot = () => { },
                 ToggleMic = () => { }, ToggleRealTalk = () => { }, ToggleThink = () => { },
                 ToggleJarvis = () => { },
                 ToggleDockLeft = () => { },
@@ -20,6 +20,7 @@ namespace OpenMascotAI.Layout.Tests
                 ResetSettings = () => { }, OpenUpdate = () => { },
                 Restart = () => { }, Quit = () => { },
                 MicOn = () => true, RealTalkOn = () => false, ThinkOn = () => false,
+                MascotVisible = () => true,
                 JarvisOn = () => false,
                 DockLeft = () => false,
             };
@@ -32,7 +33,7 @@ namespace OpenMascotAI.Layout.Tests
             var labels = items.Select(i => i.Kind == TrayItemKind.Separator ? "---" : i.Label).ToArray();
             Assert.That(labels, Is.EqualTo(new[]
             {
-                "설정", "로그", "마스코트 보이기", "가운데로 불러오기", "---",
+                "설정", "로그", "마스코트 표시", "가운데로 불러오기", "---",
                 "마이크", "리얼톡", "생각 모드", "자비스 모드", "상태등 왼쪽에 표시", "---",
                 "잠금", "가이드", "About me", "비밀번호 관리", "설정 초기화", "업데이트", "---",
                 "재시작", "종료",
@@ -88,16 +89,16 @@ namespace OpenMascotAI.Layout.Tests
             => items.Where(i => i.Kind != TrayItemKind.Separator);
 
         [Test]
-        public void WhenLocked_OnlyShowMascotRestartAndQuitStayEnabled()
+        public void WhenLocked_OnlyMascotToggleRestartAndQuitStayEnabled()
         {
-            // '마스코트 보이기'는 잠금 중에도 살아 있다 — 자비스 hide로 창이 숨겨진 채 잠기면
-            // 트레이가 유일한 복구 경로이고, 창을 되살려도 보이는 건 잠금 패널이라 우회가 아니다.
+            // '마스코트 표시'는 잠금 중에도 살아 있다 — 창이 숨겨진 채 잠기면 트레이가 유일한 복구 경로이고,
+            // 창을 되살려도 보이는 건 잠금 패널이라 우회가 아니다(C10).
             var a = DummyActions();
             a.Locked = () => true;
             var enabled = NonSeparators(TrayMenuModel.Build(a))
                 .Where(i => i.IsEnabled == null || i.IsEnabled())
                 .Select(i => i.Label).ToArray();
-            Assert.That(enabled, Is.EquivalentTo(new[] { "마스코트 보이기", "재시작", "종료" }));
+            Assert.That(enabled, Is.EquivalentTo(new[] { "마스코트 표시", "재시작", "종료" }));
         }
 
         [Test]
@@ -134,7 +135,7 @@ namespace OpenMascotAI.Layout.Tests
         [Test]
         public void CenterMascot_IsActionDisabledWhileLocked()
         {
-            // 위치를 settings.json에 기록하는 동작 — 잠금 중에는 막는다(마스코트 보이기와 다르다).
+            // 위치를 settings.json에 기록하는 동작 — 잠금 중에는 막는다(마스코트 표시와 다르다).
             var a = DummyActions();
             a.Locked = () => true;
             var center = TrayMenuModel.Build(a).First(i => i.Label == "가운데로 불러오기");
@@ -149,6 +150,43 @@ namespace OpenMascotAI.Layout.Tests
             a.CenterMascot = null;
             var ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(a));
             Assert.That(ex.Message, Does.Contain("가운데로 불러오기"));
+        }
+
+        // ── 마스코트 표시 토글(C10) ─────────────────────────────────────────────
+
+        [Test]
+        public void MascotToggle_IsCheckedToggle_ReflectingVisibility()
+        {
+            bool visible = true;
+            int toggled = 0;
+            var a = DummyActions();
+            a.MascotVisible = () => visible;
+            a.ToggleMascot = () => { toggled++; visible = !visible; };
+            var item = TrayMenuModel.Build(a).First(i => i.Label == "마스코트 표시");
+            Assert.That(item.Kind, Is.EqualTo(TrayItemKind.Toggle), "보이기만 하던 실행 항목이 아니라 숨김↔표시 토글");
+            Assert.That(item.IsChecked(), Is.True);
+            item.Execute();
+            Assert.That(toggled, Is.EqualTo(1));
+            Assert.That(item.IsChecked(), Is.False, "체크는 그릴 때마다 현재 상태를 묻는다");
+        }
+
+        [Test]
+        public void MascotToggle_HasNoLockGate()
+        {
+            // 창이 숨으면 우클릭 메뉴에 닿을 수 없다 — 트레이 항목은 늘 활성이어야 한다.
+            var a = DummyActions();
+            a.Locked = () => true;
+            var item = TrayMenuModel.Build(a).First(i => i.Label == "마스코트 표시");
+            Assert.That(item.IsEnabled == null || item.IsEnabled(), Is.True);
+        }
+
+        [Test]
+        public void Build_Throws_WhenMascotVisibilitySourceMissing()
+        {
+            var a = DummyActions();
+            a.MascotVisible = null;
+            var ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(a));
+            Assert.That(ex.Message, Does.Contain("마스코트 표시"));
         }
     }
 }

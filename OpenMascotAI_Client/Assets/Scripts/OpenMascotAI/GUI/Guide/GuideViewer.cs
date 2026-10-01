@@ -22,7 +22,7 @@ namespace OpenMascotAI.GUI.Guide
     /// ContextMenu와 동일 수명 모델(씬 무수정). 콘텐츠는 정적 문자열 테이블
     /// (현 기능 기준 한국어 신규 작성) — 섹션 헤더 Accent 14px 볼드, 본문 12px
     /// TextPrimary (TMP 리치 텍스트 단일 본문 + ScrollRect). 기존 웹 문서 URL은
-    /// 하단 '웹 문서 열기' 보조 버튼으로 유지 — openWeb 델리게이트가 null이면
+    /// 하단 '웹 문서 열기' 보조 버튼(공용 SecondaryButtonStyle)으로 유지 — openWeb 델리게이트가 null이면
     /// (URL 경로 부재) 버튼 자체를 생략한다.
     /// 클릭스루는 ClickThroughController의 EventSystem 폴백(IsPointerOverGameObject)이
     /// 커버 — 등록 목록 밖 런타임 UI 규약(F4 ContextMenu와 동일 확인).
@@ -204,15 +204,8 @@ namespace OpenMascotAI.GUI.Guide
                 var webImg = webRt.gameObject.AddComponent<Image>();
                 webImg.sprite = UiSprites.RoundedControl;
                 webImg.type = Image.Type.Sliced;
-                webImg.color = Color.white; // 실색은 틴트가 담당 (보조 버튼 = Surface 톤)
                 var webBtn = webRt.gameObject.AddComponent<Button>();
                 webBtn.targetGraphic = webImg;
-                var colors = webBtn.colors;
-                colors.normalColor = UiTheme.Surface;
-                colors.highlightedColor = UiTheme.SurfaceBorder;
-                colors.pressedColor = UiTheme.TrackOff;
-                colors.fadeDuration = 0.08f;
-                webBtn.colors = colors;
                 webBtn.onClick.AddListener(() => openWeb()); // 뷰어는 열어 둔다 — 병행 열람
                 var webLabelRt = NewRect("Label", webRt);
                 Stretch(webLabelRt, 0f);
@@ -220,9 +213,10 @@ namespace OpenMascotAI.GUI.Guide
                 if (font != null) webLabel.font = font;
                 webLabel.text = OpenMascotAI.Localization.Loc.T("웹 문서 열기");
                 webLabel.fontSize = UiTheme.FontSmall;
-                webLabel.color = UiTheme.TextPrimary;
                 webLabel.alignment = TextAlignmentOptions.Center;
                 webLabel.raycastTarget = false;
+                // 보조 버튼 외관은 공용 스타일 하나로(K1 후속) — 틴트(Surface 톤)·흐린 라벨·선택 색(누른 뒤 하얗게 남지 않게)까지 같은 값.
+                SecondaryButtonStyle.Apply(webBtn, webImg, webLabel);
             }
         }
 

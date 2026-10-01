@@ -2,13 +2,17 @@
 // GUI/Widgets/StatusLights.cs
 // 상태등 5개(리얼톡·음성 감지·생각·서버·자비스)의 색을 매 프레임 상태 출처(RuntimeState·ServerClient·설정)에서
 // 읽어 칠하는 단일 주인. 배치는 StatusDock, 색 표는 Layout/StatusLightPalette, VAD 판정은 Layout/VadLightRule(순수).
+// 서버 등은 연결 중(주황)·연결됨·끊김(빨강)을 Layout/ServerLightRule로 가른다(C6). 마우스를 등 위에 잠깐 올리면 "서버: 연결 끊김" 같은
+// 라벨(Layout/StatusLightLabels, 지연은 Layout/HoverDelay)을 등 바로 위에 띄운다 — 커서 위치만 읽고(새 레이캐스트 대상 없음) SetActive로만 켜고 끈다.
 // Image 참조 5개는 StatusLightsBaker가 씬에 굽는다.
-// EN: Sole writer of the five status-light colors; polls state sources in LateUpdate and repaints only
-//     lights whose color changed. Placement is StatusDock's job; palette and VAD rule live in Layout.
+// EN: Sole writer of the five status-light colors; polls state sources in LateUpdate and repaints only lights whose color
+//     changed. The server light tells connecting/connected/disconnected apart (C6) and a hover label names each light's state.
+//     Placement is StatusDock's job; palette and rules live in Layout.
 // ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.AudioBridge;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Server;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using S = OpenMascotAI.Settings.SettingsService;
@@ -29,6 +33,10 @@ namespace OpenMascotAI.GUI.Widgets
     /// 충분하고, 모드가 늘면 필드 하나와 줄 하나를 더한다.
     ///
     /// 값이 바뀐 표시등만 다시 칠한다 — 매 프레임 Image.color를 쓰면 캔버스가 다시 그려진다.
+    ///
+    /// 호버 라벨(C6): 색만으로는 아이콘 뜻을 알 수 없었다. 등 위에 커서가 머물면 라벨 카드를 등 위에 띄운다.
+    /// 투명 창 규칙 — 라벨 그래픽은 raycastTarget을 끄고(클릭 투과가 깨지지 않게, 등 자체는 원래 클릭스루 등록 대상이라 그대로),
+    /// 알파 0 프레임을 그리지 않게 페이드 없이 SetActive로만 켜고 끈다. 판정은 커서 위치 폴링(Legacy Input — 투과 중에도 갱신)이다.
     /// </summary>
     public class StatusLights : MonoBehaviour
     {
@@ -38,6 +46,26 @@ namespace OpenMascotAI.GUI.Widgets
         StreamingSampleMic _mic;
         ServerClient _server;
         Color _lastReal, _lastVad, _lastThink, _lastServer, _lastJarvis;   // 마지막으로 칠한 색 — 같으면 대입을 건너뛴다
+
+        // ── 호버 라벨(C6) ────────────────────────────────────────────────────
+        /// <summary>라벨 카드와 등 사이 간격(px).</summary>
+        const float TooltipGap = 6f;
+        /// <summary>라벨 카드 안쪽 여백(px, 좌우·상하).</summary>
+        const float TooltipPadX = 10f, TooltipPadY = 5f;
+        /// <summary>런타임 라벨 오브젝트 이름.</summary>
+        const string TooltipName = "StatusLightTooltip";
+
+        readonly HoverDelay _hover = new HoverDelay();
+        readonly Image[] _order = new Image[5];   // 커서 판정 순서(배치 순서와 같다)
+        // 이번 프레임의 등별 상태 — 라벨 문구는 띄울 등 하나만 그때 만든다(커서가 등 위에 없으면 문구 조회 없음)
+        bool _realOn, _thinkOn, _jarvisOn;
+        VadLightReason _vadReason;
+        ServerLink _serverLink;
+        RectTransform _tipRt;                     // 라벨 카드(없으면 처음 띄울 때 만든다)
+        TMP_Text _tipText;
+        int _tipShownIndex = -1;                  // 지금 띄운 등 번호(-1 = 숨김)
+        bool _tipBuildFailed;                     // 폰트·캔버스를 못 찾아 만들 수 없었다 — 다시 시도하지 않는다
+        static readonly Vector3[] s_corners = new Vector3[4];   // GetWorldCorners 재사용 버퍼(메인 스레드 전용)
 
         /// <summary>첫 프레임 전에 상태 출처(마이크·서버 클라이언트)를 GameManager에서 찾아 둔다.</summary>
         void Start() => Rebind();
@@ -50,21 +78,38 @@ namespace OpenMascotAI.GUI.Widgets
             _server = gm != null ? gm.ServerClient : null;
         }
 
-        /// <summary>다섯 출처를 읽어 각 등의 상태를 정하고 Paint에 넘긴다 — 상태 변경 코드는 표시등을 몰라도 된다.</summary>
+        /// <summary>다섯 출처를 읽어 각 등의 상태를 정하고 Paint에 넘긴다 — 상태 변경 코드는 표시등을 몰라도 된다. 이어서 호버 라벨을 갱신한다.</summary>
         void LateUpdate()
         {
-            Paint(RealTalk, ref _lastReal, RS.IsRealTalk ? StatusLightState.On : StatusLightState.Off);
-            Paint(Vad, ref _lastVad, VadState());
-            Paint(Think, ref _lastThink, RS.IsThink ? StatusLightState.On : StatusLightState.Off);
-            Paint(Server, ref _lastServer,
-                _server != null && _server.IsConnected ? StatusLightState.On : StatusLightState.Off);
-            Paint(Jarvis, ref _lastJarvis,
-                S.Current != null && S.Current.jarvis.enabled ? StatusLightState.On : StatusLightState.Off);
+            _realOn = RS.IsRealTalk;
+            _thinkOn = RS.IsThink;
+            _jarvisOn = S.Current != null && S.Current.jarvis.enabled;
+            _vadReason = VadReason();
+            _serverLink = _server != null ? _server.Link : ServerLink.Connecting;
+
+            Paint(RealTalk, ref _lastReal, _realOn ? StatusLightState.On : StatusLightState.Off);
+            Paint(Vad, ref _lastVad, VadLightRule.Light(_vadReason));
+            Paint(Think, ref _lastThink, _thinkOn ? StatusLightState.On : StatusLightState.Off);
+            Paint(Server, ref _lastServer, ServerLightRule.Light(_serverLink));
+            Paint(Jarvis, ref _lastJarvis, _jarvisOn ? StatusLightState.On : StatusLightState.Off);
+
+            _order[0] = RealTalk; _order[1] = Vad; _order[2] = Think; _order[3] = Server; _order[4] = Jarvis;
+            UpdateTooltip();
         }
 
-        /// <summary>음성 감지 — 판정은 VadLightRule(순수)이 하고 여기는 상태 출처를 읽어 넘긴다. 마이크 장치 고장(끊김·열기 실패, D30)은 꺼져 있어도 빨강.</summary>
-        StatusLightState VadState()
-            => VadLightRule.Decide(RS.IsExistedVad, _mic != null && _mic.IsRunning, RS.MicFault, RS.SpeakerError,
+        /// <summary>등 번호(배치 순서)의 호버 라벨 — 이번 프레임 상태로 만든다.</summary>
+        string LabelFor(int index) => index switch
+        {
+            0 => StatusLightLabels.RealTalk(_realOn),
+            1 => StatusLightLabels.Vad(_vadReason),
+            2 => StatusLightLabels.Think(_thinkOn),
+            3 => StatusLightLabels.Server(_serverLink),
+            _ => StatusLightLabels.Jarvis(_jarvisOn),
+        };
+
+        /// <summary>음성 감지 사유 — 판정은 VadLightRule(순수)이 하고 여기는 상태 출처를 읽어 넘긴다. 마이크 장치 고장(끊김·열기 실패, D30)은 꺼져 있어도 빨강.</summary>
+        VadLightReason VadReason()
+            => VadLightRule.Reason(RS.IsExistedVad, _mic != null && _mic.IsRunning, RS.MicFault, RS.SpeakerError,
                                    RS.SpeakerRejectUntil, Time.realtimeSinceStartup);
 
         /// <summary>상태를 팔레트 색으로 바꿔 Image에 쓴다. 직전 색과 같으면 쓰지 않는다(캔버스 리빌드 방지).</summary>
@@ -75,6 +120,107 @@ namespace OpenMascotAI.GUI.Widgets
             if (c == last) return;   // 바뀐 것만 — 매 프레임 대입하면 캔버스가 계속 다시 그려진다
             img.color = c;
             last = c;
+        }
+
+        /// <summary>커서 아래 등을 찾아 HoverDelay에 넘기고, 띄울 등이 바뀌면 라벨 카드를 그 등 위로 옮긴다. 같은 등이면 문구만 맞춘다.</summary>
+        void UpdateTooltip()
+        {
+            int hovered = -1;
+            Vector2 mouse = Input.mousePosition;   // Legacy Input — 클릭 투과 중에도 커서 위치가 갱신된다(ClickThroughController와 같은 출처)
+            for (int i = 0; i < _order.Length; i++)
+            {
+                var img = _order[i];
+                if (img == null || !img.isActiveAndEnabled) continue;
+                if (RectTransformUtility.RectangleContainsScreenPoint(img.rectTransform, mouse, null)) { hovered = i; break; }
+            }
+            int show = _hover.Update(hovered, Time.unscaledTime);
+            if (show < 0)
+            {
+                if (_tipShownIndex >= 0 && _tipRt != null) _tipRt.gameObject.SetActive(false);
+                _tipShownIndex = -1;
+                return;
+            }
+            if (!EnsureTooltip()) return;
+            // 켜고 나서 문구·자리를 맞춘다 — TMP 실측은 켜진(초기화된) 텍스트에서 해야 맞고, 같은 LateUpdate 안이라 빈 카드가 그려지는 프레임은 없다.
+            if (!_tipRt.gameObject.activeSelf) { _tipRt.gameObject.SetActive(true); _tipShownIndex = -2; }
+            var label = LabelFor(show);
+            if (_tipText.text != label) { _tipText.text = label; _tipShownIndex = -2; }   // 문구가 바뀌면 크기·자리도 다시
+            if (_tipShownIndex != show) PlaceTooltip(_order[show].rectTransform);
+            _tipShownIndex = show;
+        }
+
+        /// <summary>라벨 카드를 등 바로 위에 둔다 — 상태등이 왼쪽에 도킹돼 있으면 등의 왼쪽 끝에, 오른쪽이면 오른쪽 끝에 맞춰 화면 밖으로 나가지 않게.
+        /// 오버레이 캔버스(배율 1)라 world 좌표 = 화면 픽셀. 카드 크기는 문구 실측 + 여백.</summary>
+        void PlaceTooltip(RectTransform light)
+        {
+            var pref = _tipText.GetPreferredValues(_tipText.text);
+            _tipRt.sizeDelta = new Vector2(Mathf.Ceil(pref.x) + TooltipPadX * 2f, Mathf.Ceil(pref.y) + TooltipPadY * 2f);
+            bool left = S.Current == null || S.Current.misc.statusDockLeft;
+            light.GetWorldCorners(s_corners);   // 0 = 왼쪽 아래, 2 = 오른쪽 위
+            _tipRt.pivot = new Vector2(left ? 0f : 1f, 0f);
+            float x = left ? s_corners[0].x : s_corners[2].x;
+            float y = s_corners[2].y + TooltipGap;
+            // 화면 가장자리 클램프 — 카드가 등보다 넓어도 화면 안에 머문다
+            float w = _tipRt.sizeDelta.x;
+            if (left) x = Mathf.Min(x, Screen.width - w);
+            else x = Mathf.Max(x, w);
+            _tipRt.position = new Vector3(x, Mathf.Min(y, Screen.height - _tipRt.sizeDelta.y), 0f);
+        }
+
+        /// <summary>
+        /// 라벨 카드를 처음 쓸 때 만든다 — 상태등 패널(StatusPanel)의 마지막 자식이라 등 위에 그리되, 패널이 캔버스 맨 앞 형제라 창·팝업·잠금보다는 아래다.
+        /// 캔버스 형제 순서를 바꾸지 않는다(다른 코드가 TotalCanvas 형제 번호를 기억했다 되돌린다). 등 배치(StatusDock)는 설치 때 잡은 등 5개만 옮긴다.
+        /// 배경은 다른 카드와 같은 라운드 스프라이트·Surface 색, 글자는 FontSmall·본문 색. 레이캐스트 대상은 하나도 없다(투명 창 클릭 통과 보존).
+        /// 한글 폰트는 캔버스 안 기존 라벨에서 빌린다(런타임 TMP 기본 폰트에는 한글이 없다). 못 만들면 false(다시 시도하지 않는다).
+        /// </summary>
+        bool EnsureTooltip()
+        {
+            if (_tipRt != null) return true;
+            if (_tipBuildFailed) return false;
+            var canvas = GetComponentInParent<Canvas>();
+            var fontRoot = canvas != null ? canvas.transform : transform.parent;
+            TMP_FontAsset font = null;
+            if (fontRoot != null)
+                foreach (var t in fontRoot.GetComponentsInChildren<TMP_Text>(true))
+                    if (t.font != null) { font = t.font; break; }
+            if (font == null) { _tipBuildFailed = true; return false; }
+
+            var go = new GameObject(TooltipName, typeof(RectTransform));
+            go.SetActive(false);   // 자리·문구를 맞춘 뒤 켠다 — 빈 카드가 한 프레임도 그려지지 않게
+            _tipRt = (RectTransform)go.transform;
+            _tipRt.SetParent(transform, false);
+            _tipRt.SetAsLastSibling();
+            _tipRt.anchorMin = _tipRt.anchorMax = Vector2.zero;
+            _tipRt.localScale = Vector3.one;
+
+            var bg = go.AddComponent<Image>();
+            bg.sprite = UiSprites.RoundedControl;
+            bg.type = Image.Type.Sliced;
+            bg.color = UiTheme.Surface;
+            bg.raycastTarget = false;
+
+            var textGo = new GameObject("Label", typeof(RectTransform));
+            var textRt = (RectTransform)textGo.transform;
+            textRt.SetParent(_tipRt, false);
+            textRt.anchorMin = Vector2.zero;
+            textRt.anchorMax = Vector2.one;
+            textRt.offsetMin = new Vector2(TooltipPadX, TooltipPadY);
+            textRt.offsetMax = new Vector2(-TooltipPadX, -TooltipPadY);
+            _tipText = textGo.AddComponent<TextMeshProUGUI>();
+            _tipText.font = font;
+            _tipText.fontSize = UiTheme.FontSmall;
+            _tipText.color = UiTheme.TextPrimary;
+            _tipText.alignment = TextAlignmentOptions.Center;
+            _tipText.textWrappingMode = TextWrappingModes.NoWrap;
+            _tipText.overflowMode = TextOverflowModes.Overflow;
+            _tipText.raycastTarget = false;
+            return true;
+        }
+
+        /// <summary>라벨 카드는 이 컴포넌트가 만든 런타임 오브젝트라 함께 치운다(씬 재로드 때 고아로 남지 않게).</summary>
+        void OnDestroy()
+        {
+            if (_tipRt != null) Destroy(_tipRt.gameObject);
         }
     }
 }

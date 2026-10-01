@@ -1,11 +1,16 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Log/LogController.Deletion.cs
-// LogController의 삭제 조각 — 우클릭 '대화 삭제'(DeletePrefabs, RightClickVariable 기준)·전체 삭제 확인(DeleteAllLogs)·
-// 생성된 행 전부 제거(DeleteAllprefabs). 실제 삭제는 LogRpcClient가 서버에 보내고, UI 제거는 ok 콜백(메인 스레드)에서 한다.
-// EN: Deletion partial of LogController — single-entry delete from the context menu, delete-all confirmation,
-//     and clearing every generated row. Server RPC first, UI removal only on the ok callback.
+// LogController의 삭제 조각 — 우클릭 '대화 삭제'(DeletePrefabs, RightClickVariable 기준)와 툴바 [전체 삭제](AlertDisplay)가 같은 확인 카드
+// (LogPanel/AllDeleteAlert)를 띄우고, 카드의 [삭제]/[취소](씬 영속 호출 DeleteAllLogs(bool))가 Layout/LogDeletePrompt 상태로 할 일을 정한다(C5).
+// 서버는 로그와 함께 그 대화에서 추출한 기억도 지우므로(직접 적은 기억은 남는다) 두 문구 모두 그 사실을 알린다. 생성된 행 전부 제거(DeleteAllprefabs).
+// 실제 삭제는 LogRpcClient가 서버에 보내고, UI 제거는 ok 콜백(메인 스레드)에서 한다.
+// EN: Deletion partial of LogController — the per-entry delete and "delete all" share one confirmation card (C5) whose answer
+//     is routed through LogDeletePrompt; both texts warn that extracted memories are deleted too. Server RPC first,
+//     UI removal only on the ok callback.
 // ──────────────────────────────────────────────────────────────────────────────
+using TMPro;
 using UnityEngine;
+using OpenMascotAI.Layout;
 using OpenMascotAI.Server.Protocol;
 
 using OpenMascotAI.GUI.Widgets;
@@ -17,24 +22,50 @@ namespace OpenMascotAI.GUI.Log
         #region Deletion (로그 삭제)
 
         /// <summary>
-        /// 선택된 로그를 삭제합니다.
+        /// 우클릭 '대화 삭제' — 바로 지우지 않고 확인 카드("이 대화에서 추출한 기억도 함께 지워지며 되돌릴 수 없습니다")를 띄운다(C5).
+        /// 예전엔 확인 없이 즉시 지워, 대화 한 줄을 지웠는데 캐릭터가 기억하던 사실까지 사라졌다. 실제 삭제는 카드의 [삭제](DeleteAllLogs(true))가 한다.
         /// </summary>
         public void DeletePrefabs()
         {
             var logID = RightClickVariable.logID;
             var target = RightClickVariable.logObject;
+            RightClickVariable.Reset();   // 메뉴 선택 상태는 바로 놓는다 — 대상은 확인 카드 상태가 들고 있다
 
-            if (logID <= 0 || target == null)
+            if (logID <= 0 || target == null || !_deletePrompt.BeginOne(logID)) return;
+            _deleteTarget = target;
+            ShowDeleteConfirm();
+        }
+
+        /// <summary>확인 카드를 현재 모드(한 건/전체)의 문구로 띄운다 — 같은 카드를 두 경로가 함께 쓴다.</summary>
+        private void ShowDeleteConfirm()
+        {
+            if (alertDisplay == null) return;
+            if (_deleteMessage == null)
             {
-                RightClickVariable.Reset();
-                return;
+                var t = alertDisplay.transform.Find("Alert/Main/Text (TMP)");
+                _deleteMessage = t != null ? t.GetComponent<TMP_Text>() : null;
             }
+            if (_deleteMessage != null) _deleteMessage.text = _deletePrompt.Message;
+            alertDisplay.SetActive(true);
+        }
 
+        /// <summary>확인 카드를 응답 없이 닫는다(로그창 닫기) — 다음에 툴바로 열면 전체 삭제 문구로 시작한다.</summary>
+        private void CancelDeleteConfirm()
+        {
+            _deletePrompt.Reset();
+            _deleteTarget = null;
+            if (alertDisplay != null && alertDisplay.activeSelf) alertDisplay.SetActive(false);
+        }
+
+        /// <summary>확인을 받은 한 건을 서버에서 지우고, 성공하면 그 행과 받아둔 목록에서 뺀다.</summary>
+        private void DeleteOneNow(int logID, GameObject target)
+        {
+            if (logID <= 0) return;
             _logRpc.DeleteLogData(logID, ok =>
             {
                 if (ok)
                 {
-                    Destroy(target);
+                    if (target != null) Destroy(target);
                     // 받아둔 목록에서도 제거 — '대화만 보기' 재그리기·log_added 중복 판정 기준이라 남겨 두면 되살아난다
                     _lastLogData?.RemoveAll(l => l.id == logID);
                     if (_lastLogData != null)
@@ -45,17 +76,24 @@ namespace OpenMascotAI.GUI.Log
                     _actionManager.ErrorCharacterAction(1003, false);
                 }
             });
-
-            // 메뉴 닫기/선택 해제는 삭제 응답과 의도적으로 분리 — 메뉴는 즉시 닫고, 실제 UI 제거는 서버 ok 콜백에서 수행
-            RightClickVariable.Reset();
         }
 
         /// <summary>
-        /// 모든 로그를 삭제합니다.
+        /// 확인 카드의 [삭제](true)/[취소](false) — 씬 버튼의 영속 호출이 부른다. 카드가 한 건 삭제로 열렸으면 그 한 건을, 툴바 [전체 삭제]로
+        /// 열렸으면 전체를 지운다(LogDeletePrompt가 판정, C5). 서버는 지운 대화에서 추출한 기억도 함께 지운다.
         /// </summary>
         public void DeleteAllLogs(bool confirm)
         {
-            if (!confirm) { alertDisplay?.SetActive(false); return; }
+            var target = _deleteTarget;
+            _deleteTarget = null;
+            var action = _deletePrompt.Answer(confirm);
+            alertDisplay?.SetActive(false);
+            if (action == LogDeleteAction.None) return;
+            if (action == LogDeleteAction.DeleteOne)
+            {
+                DeleteOneNow(_deletePrompt.LastAnsweredId, target);
+                return;
+            }
 
             OpenMascotAI.GUI.Widgets.ContextMenu.Close(); // 삭제될 행을 가리키던 컨텍스트 메뉴 정리 (스테일 대상 방지)
             // memoryState(요약 상태) 리셋은 서버가 원자적으로 처리 — 클라이언트 측 후처리 없음
@@ -72,7 +110,6 @@ namespace OpenMascotAI.GUI.Log
                     _actionManager.ErrorCharacterAction(1004, false);
                 }
             });
-            alertDisplay?.SetActive(false);
         }
 
         /// <summary>

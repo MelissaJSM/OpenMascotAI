@@ -1,8 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Server/ServerClient.cs
 // 클라이언트↔서버 통신 허브(MonoBehaviour)의 본체 조각 — 인스펙터 엔드포인트 필드·매니저 참조·상태 플래그,
-// chat 송신(SendMessageToServer → 캡처 첨부면 /upload/image 업로드 → SendChatPacket), 사용자 중단(ForceStopResponse),
-// 상태 줄 갱신. GameManager가 들고 있고 PanelManager(입력창)·ActionManager·설정창·JarvisHost가 부른다.
+// chat 송신(SendMessageToServer → 캡처 첨부면 /upload/image 업로드 → SendChatPacket, 보내자마자 "생각 중…" 말풍선 — ✕로 취소, C1),
+// 사용자 중단(ForceStopResponse), 상태 줄 갱신. GameManager가 들고 있고 PanelManager(입력창)·ActionManager·설정창·JarvisHost가 부른다.
 // 다른 조각: Transport(ws 연결·수신·송신 펌프·/health) · Protocol(수신 op 분기) · Streaming(chat_segment/chat_end) ·
 // LogRpc(log_query/log_delete/log_delete_all) · Media(/asr·/asr/speaker·오디오 재생) · Observe(observe/notification) ·
 // Jarvis(tool_request/tool_result) · Restore(끊긴 턴의 마이크 억제 해제·재접속/시작 복원).
@@ -178,6 +178,8 @@ namespace OpenMascotAI.Server
 
         // UI 및 상태 제어
         private bool _hasActiveAnswer;                  // 캐릭터가 말하는 중(자막·오디오 재생) — 관찰·알림·선톡 승격을 막는 1순위 잠금.
+        // 전송 직후 띄운 "생각 중…" 말풍선의 세대 토큰(C1) — 그 말풍선이 아직 그대로일 때만(다른 글이 인수하지 않았을 때만) 닫는다. -1 = 없음.
+        private int _thinkingBubbleGen = -1;
 
         // 락(Lock) 제어 변수들
         // [1순위] 유저 채팅 결과를 기다리는 중인지 — 종결 프레임을 못 받은 chat(req_id)이 있거나 캡처 업로드가 진행 중
@@ -382,6 +384,9 @@ namespace OpenMascotAI.Server
             DebugLog.Verbose("Sending message to server : " + message);
             userDateTime = NowString();
             _actionManager.LoadingCharacterAction(3545);
+            // 첫 문장 전에도 말풍선 ✕(ForceStopResponse)로 응답 생성을 끊을 수 있게 "생각 중…"을 띄운다(C1). 일시 상태라 첫 문장·자비스 say·
+            // "…작업 중"이 오면 누적되지 않고 교체된다. 말풍선 표시가 '제거'·'알림만'이면 어시스턴트 발화처럼 띄우지 않는다(기존 동작).
+            ShowThinkingBubble();
 
             // 캡처 갤러리 이미지 확인 — 스냅샷 직후 갤러리를 비워 연타 시 같은 이미지가 다시 붙지 않게 한다 (C5)
             var captured = _captureGalleryManager != null ? _captureGalleryManager.GetAllTextures() : null;
@@ -454,6 +459,24 @@ namespace OpenMascotAI.Server
             _hasActiveAnswer = false;
             IsUserTyping = false;
             _ledger.CancelCurrentTurn();
+        }
+
+        /// <summary>"생각 중…" 일시 말풍선을 띄우고 그 세대를 기억한다 — 설정으로 표시되지 않았으면 기억하지 않는다(-1).</summary>
+        private void ShowThinkingBubble()
+        {
+            if (_panelManager == null) { _thinkingBubbleGen = -1; return; }
+            int before = _panelManager.TextGen;
+            int gen = _panelManager.ShowTransientStatus(ChatTurnNotices.Thinking);
+            _thinkingBubbleGen = gen != before ? gen : -1;
+        }
+
+        /// <summary>"생각 중…" 말풍선이 아직 그대로 떠 있으면 닫는다 — 답 없이 끝난 턴(대기 회계 TTL 만료·끊김)에 남지 않게.
+        /// 그 사이 다른 글(답·오류 안내)이 말풍선을 인수했으면(세대 변경) 건드리지 않는다.</summary>
+        private void CloseThinkingBubbleIfShown()
+        {
+            if (_panelManager != null && _thinkingBubbleGen >= 0 && _panelManager.TextGen == _thinkingBubbleGen)
+                _panelManager.CloseBubble();
+            _thinkingBubbleGen = -1;
         }
 
         /// <summary>진행 중 캡처 업로드 코루틴 중단 + 스냅샷 텍스처 해제.</summary>

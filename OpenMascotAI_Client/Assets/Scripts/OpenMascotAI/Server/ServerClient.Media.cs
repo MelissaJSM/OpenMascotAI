@@ -240,7 +240,7 @@ namespace OpenMascotAI.Server
         private IEnumerator WaitForTextReadRoutine(float duration)
         {
             yield return new WaitForSeconds(duration);
-            _panelManager.ResponseTextEnd(true);
+            _panelManager.ResponseTextEndUnlessHovered(true);   // 읽는 중(마우스가 말풍선 위)이면 말풍선만 남긴다(C7)
             SetLive2DIdle();
             _hasActiveAnswer = false;
             _audioWaitCo = null;
@@ -335,7 +335,7 @@ namespace OpenMascotAI.Server
                 if (audioSource.clip == myClip) audioSource.clip = null;
                 _legacyClip = null;
             }
-            _panelManager.ResponseTextEnd(true);
+            _panelManager.ResponseTextEndUnlessHovered(true);   // 읽는 중(마우스가 말풍선 위)이면 말풍선만 남긴다(C7)
             SetLive2DIdle();
             _hasActiveAnswer = false;
             _audioWaitCo = null;

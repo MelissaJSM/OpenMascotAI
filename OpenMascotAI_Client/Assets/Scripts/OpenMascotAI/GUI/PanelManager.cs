@@ -1,14 +1,19 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/PanelManager.cs
 // 씬 패널(PanelsEnum)·설정 탭 페이지(TabsEnum) 참조 보관 + 말풍선 텍스트 소유권(TextGen 토큰·일시 상태 교체)
+// + 말풍선 스크롤(문장을 붙이면 맨 아래로 따라가되 위로 올려 읽는 중이면 그대로 — Layout/ScrollFollowRule, C7)
+// + 턴 끝 닫기 보류(마우스가 말풍선 위에 있으면 닫지 않고 떠난 뒤 2초 — Layout/BubbleCloseGate, C7)
 // + 잠금/다운로드 중 설정창 버튼 잠금. GameManager.PanelManager로 노출되며 ActionManager/ServerClient(말풍선),
 // SettingController(TabUpdate·DataDownLoadLock), UiRuntimeBootstrap(CanvasRect·Panels로 창 탐색)이 쓴다.
 // EN: Holds scene panel/tab references, owns the speech-bubble text (generation token + transient-status
-//     replacement), and locks settings-window buttons during lock screen / model downloads.
-//     Reached via GameManager.PanelManager.
+//     replacement), keeps the bubble scrolled to the newest sentence unless the reader scrolled up, holds the bubble
+//     open while the pointer is on it at turn end (C7), and locks settings-window buttons during lock screen / model
+//     downloads. Reached via GameManager.PanelManager.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using OpenMascotAI.Layout;
 using OpenMascotAI.Server;
 using TMPro;
 using UnityEngine;
@@ -76,6 +81,14 @@ namespace OpenMascotAI.GUI
 
         // 일시 상태 텍스트("…작업 중"·confirm 질문) 표시 중 — 다음 ResponseTextAppend가 누적하지 않고 교체한다(§5-4).
         private bool _transient;
+        /// <summary>말풍선에 일시 상태 텍스트("생각 중…"·"…작업 중"·confirm 질문)가 떠 있는지 — 다음 문장이 이어 붙지 않고 덮어쓴다.</summary>
+        public bool ShowingTransient => _transient;
+
+        // 말풍선 스크롤(C7) — 본문 Content가 위쪽 고정에 세로 자동 확장이라 약 7줄을 넘으면 지금 말하는 문장이 상자 아래로 밀렸다.
+        private UnityEngine.UI.ScrollRect _bubbleScroll;   // TalkingPanel/Scroll View — 처음 쓸 때 ResponseText에서 찾는다
+        private Coroutine _bubblePinCo;                    // 다음 프레임 한 번 더 바닥 고정(늦게 확정되는 레이아웃 대비)
+        // 턴 끝 닫기 보류(C7) — 마우스가 말풍선 위에 있으면 닫지 않는다. 다른 글이 말풍선을 인수하면(TextGen 변경) 그대로 끝난다.
+        private Coroutine _holdCloseCo;
 
         #endregion
 
@@ -157,6 +170,7 @@ namespace OpenMascotAI.GUI
                 if (_textManager != null && IsValid(_textManager.Texts, respIdx))
                     _textManager.Texts[respIdx].text = responseText;
                 _transient = false;
+                ScrollBubbleToTop();   // 새 글(안내·레거시 전문 답)은 처음부터 읽는다
                 return ++_textGen;
             }
             return _textGen;
@@ -188,10 +202,14 @@ namespace OpenMascotAI.GUI
                 int respIdx = (int)UISettingEnums.TextsEnum.ResponseText;
                 if (_textManager != null && IsValid(_textManager.Texts, respIdx))
                 {
+                    // 붙이기 직전에 맨 아래(또는 상자보다 짧은 글)를 보고 있었으면 붙인 뒤에도 맨 아래로 따라간다 —
+                    // 사용자가 위로 올려 읽는 중이면 그 자리를 지킨다(로그창 선례와 같은 규칙, C7).
+                    bool follow = BubbleAtBottom();
                     // 일시 상태("…작업 중"·confirm 질문)가 떠 있었다면 누적하지 않고 교체한다 (스펙 2026-09-02 §5-4)
                     var current = _transient ? string.Empty : _textManager.Texts[respIdx].text;
                     _textManager.Texts[respIdx].text =
                         string.IsNullOrEmpty(current) ? sentence : current + " " + sentence;
+                    if (follow) PinBubbleToBottom();
                 }
                 _transient = false;
                 return ++_textGen;
@@ -256,7 +274,29 @@ namespace OpenMascotAI.GUI
         public void ResponseTextEnd(bool isTalk)
         {
             CloseBubble();
+            EndTurnExtras(isTalk);
+        }
 
+        /// <summary>
+        /// 답을 다 읽힌 턴의 끝 — ResponseTextEnd와 같되, 마우스가 말풍선 위에 있으면 말풍선만 닫지 않고 남긴다(C7).
+        /// 마이크 재개·감정 카드 해제는 바로 한다 — 턴 자체를 붙잡으면 마우스를 말풍선 위에 둔 채로는 마이크·리얼톡이 멈춘다.
+        /// 남긴 말풍선은 마우스가 떠난 뒤 2초(BubbleCloseGate)에 닫는다. 그 사이 다른 글이 말풍선을 쓰면(새 턴·안내·✕) 손대지 않는다.
+        /// </summary>
+        public void ResponseTextEndUnlessHovered(bool isTalk)
+        {
+            if (!IsPointerOverBubble())
+            {
+                ResponseTextEnd(isTalk);
+                return;
+            }
+            EndTurnExtras(isTalk);
+            if (_holdCloseCo != null) StopCoroutine(_holdCloseCo);
+            _holdCloseCo = StartCoroutine(CloseBubbleWhenLeft(_textGen));
+        }
+
+        /// <summary>턴 끝 정리 중 말풍선 밖의 일 — (어시스턴트 발화였으면) VAD 재개 + 감정 카드 해제.</summary>
+        private void EndTurnExtras(bool isTalk)
+        {
             if (isTalk)
                 GameManager.Instance.StreamingSampleMic?.ResumeListening();
 
@@ -267,6 +307,82 @@ namespace OpenMascotAI.GUI
                 int thinkIdx = (int)UISettingEnums.PanelsEnum.ThinkPanel;   // 컨트롤러 없는 씬(인트로) 폴백 — 자기 panels를 가드하고 쓴다
                 if (IsValid(panels, thinkIdx)) ThinkBalloonView.HideOrDeactivate(panels[thinkIdx]);
             }
+        }
+
+        /// <summary>남겨 둔 말풍선을 마우스가 떠나고 2초 뒤 닫는다(다시 올라오면 처음부터). gen이 바뀌면(다른 글이 인수) 닫지 않고 끝난다.</summary>
+        private IEnumerator CloseBubbleWhenLeft(int gen)
+        {
+            var gate = new BubbleCloseGate();
+            while (_textGen == gen)
+            {
+                if (gate.CanClose(IsPointerOverBubble(), Time.unscaledTime))
+                {
+                    CloseBubble();
+                    break;
+                }
+                yield return null;
+            }
+            _holdCloseCo = null;
+        }
+
+        /// <summary>마우스가 말풍선(TalkingPanel) 위에 있는가 — 커서 위치 폴링(Legacy Input은 클릭 투과 중에도 갱신된다). 말풍선이 꺼져 있으면 false.</summary>
+        private bool IsPointerOverBubble()
+        {
+            var talkingPanelIndex = (int)UISettingEnums.PanelsEnum.TalikngPanel;
+            if (!IsValid(panels, talkingPanelIndex)) return false;
+            var panel = panels[talkingPanelIndex];
+            if (panel == null || !panel.activeInHierarchy) return false;
+            return RectTransformUtility.RectangleContainsScreenPoint((RectTransform)panel.transform, Input.mousePosition, null);
+        }
+
+        /// <summary>말풍선 본문 ScrollRect(TalkingPanel/Scroll View) — ResponseText의 부모 쪽에서 한 번 찾아 둔다. 없으면 null.</summary>
+        private UnityEngine.UI.ScrollRect BubbleScroll()
+        {
+            if (_bubbleScroll != null) return _bubbleScroll;
+            int respIdx = (int)UISettingEnums.TextsEnum.ResponseText;
+            if (_textManager == null || !IsValid(_textManager.Texts, respIdx)) return null;
+            _bubbleScroll = _textManager.Texts[respIdx].GetComponentInParent<UnityEngine.UI.ScrollRect>(true);
+            return _bubbleScroll;
+        }
+
+        /// <summary>말풍선을 맨 아래(또는 아직 짧은 글)로 보고 있는가 — 따라 내려갈지의 판정(ScrollFollowRule). 스크롤이 없거나 꺼져 있으면 true.</summary>
+        private bool BubbleAtBottom()
+        {
+            var sr = BubbleScroll();
+            if (sr == null || !sr.gameObject.activeInHierarchy) return true;
+            return ScrollFollowRule.IsAtBottom(sr.verticalNormalizedPosition);
+        }
+
+        /// <summary>레이아웃을 확정하고 맨 아래로 — 이번 프레임에 한 번, 늦게 확정되는 TMP 높이에 대비해 다음 프레임에 한 번 더(로그창 선례).</summary>
+        private void PinBubbleToBottom()
+        {
+            var sr = BubbleScroll();
+            if (sr == null || !sr.gameObject.activeInHierarchy) return;
+            Canvas.ForceUpdateCanvases();
+            sr.verticalNormalizedPosition = 0f;
+            if (_bubblePinCo != null) StopCoroutine(_bubblePinCo);
+            _bubblePinCo = StartCoroutine(PinBubbleNextFrame(_textGen + 1));   // 이 Append가 곧 올릴 세대
+        }
+
+        /// <summary>다음 프레임에 한 번 더 바닥 고정 — 그 사이 다른 글이 말풍선을 인수했거나 사용자가 위로 올렸으면 건드리지 않는다.</summary>
+        private IEnumerator PinBubbleNextFrame(int gen)
+        {
+            yield return null;
+            _bubblePinCo = null;
+            if (_textGen != gen) yield break;
+            var sr = BubbleScroll();
+            if (sr == null || !sr.gameObject.activeInHierarchy) yield break;
+            sr.verticalNormalizedPosition = 0f;
+        }
+
+        /// <summary>새 글을 처음부터 보이게 맨 위로 — 말풍선이 켜져 있을 때만.</summary>
+        private void ScrollBubbleToTop()
+        {
+            var sr = BubbleScroll();
+            if (sr == null || !sr.gameObject.activeInHierarchy) return;
+            if (_bubblePinCo != null) { StopCoroutine(_bubblePinCo); _bubblePinCo = null; }
+            Canvas.ForceUpdateCanvases();
+            sr.verticalNormalizedPosition = 1f;
         }
 
         #endregion

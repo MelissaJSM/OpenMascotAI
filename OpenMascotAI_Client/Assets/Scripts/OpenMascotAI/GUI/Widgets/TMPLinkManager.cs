@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Widgets/TMPLinkManager.cs
-// TMP 텍스트 안의 <link="url"> 태그 클릭을 브라우저 열기로 잇는 씬 컴포넌트(MainScene의 안내 텍스트에 부착).
+// TMP 텍스트 안의 <link="url"> 태그 클릭을 브라우저 열기로 잇는 씬 컴포넌트(MainScene의 안내 텍스트에 부착). 열기는 ExternalLinks(최상위를 먼저 내림).
 // EventSystem의 IPointerClickHandler로만 들어오며, 캔버스 렌더 모드에 맞는 카메라를 Awake에서 정한다.
 // EN: Opens the URL of a clicked TMP <link> tag. Driven by IPointerClickHandler; resolves the UI camera
 //     from the parent Canvas render mode once in Awake.
@@ -69,11 +69,11 @@ namespace OpenMascotAI.GUI.Widgets
             var linkInfo = _textComponent.textInfo.linkInfo[linkIndex];
             string linkId = linkInfo.GetLinkID();
 
-            // URL 열기
+            // URL 열기 — 메인 창 최상위를 먼저 내려 브라우저가 그 아래 깔리지 않게 한다(ExternalLinks, K3 후속)
             if (!string.IsNullOrEmpty(linkId))
             {
                 DebugLog.Verbose($"Opening URL: {linkId}");
-                Application.OpenURL(linkId);
+                ExternalLinks.OpenUrl(linkId);
             }
         }
 

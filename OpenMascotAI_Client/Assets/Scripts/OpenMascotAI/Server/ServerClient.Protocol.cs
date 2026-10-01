@@ -3,7 +3,7 @@
 // ServerClient의 수신 op 분기 조각 — ReceiveLoop가 프레임마다 HandleIncoming을 부른다. 다루는 op:
 //   server_ping(→client_pong 즉답) · observe_result/notification_result · chat_result(레거시 단일 프레임) ·
 //   chat_segment/chat_end(Streaming 조각으로) · log_query_result/log_delete_result/log_delete_all_result(LogRpc 조각으로) ·
-//   log_added · tool_request/status(Jarvis 조각으로) · monitoring · error.
+//   log_added · tool_request/status(Jarvis 조각으로) · monitoring · error(사유를 5~8초 말풍선으로, C1).
 // 스레드: HandleIncoming은 수신 루프에서 돈다 — WsOpParser로 op만 보고 JsonUtility로 파싱한 뒤 _main 큐에 넣는다.
 // OnObserveResult·OnChatResult·OnMonitoring 등 핸들러는 메인 스레드(Update)에서 실행된다.
 // EN: Incoming-op dispatch partial. HandleIncoming runs on the receive loop, parses the frame and enqueues the
@@ -100,18 +100,37 @@ namespace OpenMascotAI.Server
                     {
                         DebugLog.Verbose(json);
                         var reqId = WsOpParser.QuickReqId(json);       // 서버가 에코한 chat 식별자(없으면 구 서버 — 가장 오래된 1건)
-                        _main.Enqueue(() =>
-                        {
-                            // 무방출 오류 턴(chat_end 없이 error로 종료) — 해당 chat의 대기 자격만 소모 (C6)
-                            if (_ledger.Resolve(reqId) && !_ledger.IsWaiting && !_hasActiveAnswer)
-                            {
-                                _panelManager.ResponseTextEnd(true);   // 세그먼트 없이 오류로 끝난 턴 — 남은 텍스트를 닫고 마이크를 돌려준다(전송 시 Suppress됨)
-                                SetLive2DIdle();
-                            }
-                        });
+                        // 사유(message)는 이스케이프·유니코드가 섞인 서버 예외 문자열이라 IndexOf 추출 대신 JsonUtility로 읽는다.
+                        string message = null;
+                        try { message = JsonUtility.FromJson<ServerErrorFrame>(json)?.message; }
+                        catch (System.Exception e) { DebugLog.Verbose("[WS] error 프레임 해석 실패: " + e.Message); }
+                        _main.Enqueue(() => OnServerError(reqId, message));
                         break;
                     }
             }
+        }
+
+        /// <summary>
+        /// error op(무방출 오류 종결) 처리 — 해당 chat의 대기 자격만 소모하고(C6), 남은 대기·재생이 없으면 "생각 중…"을 닫고 마이크를 돌려준 뒤
+        /// 서버가 보낸 사유를 5~8초 말풍선으로 보인다(C1). 전에는 사유를 로그에만 남겨 "생각 중" 뒤 아무 말 없이 평상으로 돌아갔다.
+        /// 말풍선 표시를 '제거'로 둔 사용자에게는 안내도 뜨지 않는다(시스템 안내와 같은 표시 규칙). 메인 스레드.
+        /// </summary>
+        private void OnServerError(string reqId, string message)
+        {
+            if (!_ledger.Resolve(reqId) || _ledger.IsWaiting || _hasActiveAnswer) return;
+            if (IsIntroScene() || _panelManager == null) return;
+            _panelManager.ResponseTextEnd(true);   // 세그먼트 없이 오류로 끝난 턴 — "생각 중…"을 닫고 마이크를 돌려준다(전송 시 Suppress됨)
+            _thinkingBubbleGen = -1;
+            SetLive2DIdle();
+            // 말풍선 표시를 '제거'로 둔 사용자에게는 기존 동작 그대로(평상 표정으로만 돌아간다) — 말풍선 없이 슬픈 표정만 남지 않게.
+            if (OpenMascotAI.Settings.SettingsService.Current != null && OpenMascotAI.Settings.SettingsService.Current.chat.bubbleText == 0)
+            {
+                DebugLog.Verbose("[WS] 서버 오류(말풍선 제거 설정이라 표시 안 함): " + message);
+                return;
+            }
+            string text = ChatTurnNotices.ServerError(message);
+            if (_actionManager == null || !_actionManager.ErrorText(text, ChatTurnNotices.ErrorSeconds(text)))
+                DebugLog.Verbose("[WS] 서버 오류 안내 생략(잠금·발화 중): " + text);
         }
 
         /// <summary>관찰/알림 잠금 해제 — 결과 프레임(observe_result·notification_result) 또는

@@ -106,6 +106,10 @@ namespace OpenMascotAI.GUI.Bootstrap
             AddDynamicResolutionHint(gm.ToggleManager != null
                 ? gm.ToggleManager : Object.FindFirstObjectByType<ToggleManager>());
 
+            // ── 11-6) 음성 탭 호출 활성화 — 어떤 이름에 반응하는지 안내 줄 (C11) ──
+            AddCallNameHint(gm.ToggleManager != null
+                ? gm.ToggleManager : Object.FindFirstObjectByType<ToggleManager>());
+
             // ── 12) 입력창 표시 정책 저장값 정규화 ──────────────────────────────
             // 드롭다운 옵션·행 라벨 재작성은 T6이 씬에 구웠다. 구 3옵션 시절 저장값(2)을
             // 2옵션 체계(0/1)로 접는 정규화는 AppSettings.Normalize가 로드 시 끝내므로,
@@ -129,6 +133,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             InstallCharacterMapping(gm, ctx);
             InstallBootLoadAlert(gm, ctx);
             InstallPendingNotices(ctx);
+            InstallExternalLinkGuard(gm, ctx);
             InstallEditorHotkeys(ctx);
         }
     }

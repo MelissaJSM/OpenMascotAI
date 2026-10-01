@@ -78,6 +78,32 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void Contains_TracksLiveClips_AfterIncrementalRebuild()
+        {
+            // K4 후속: 로딩 루프가 붙잡아 둔 클립이 증분 재빌드로 빠지면(폐기) 다시 재생하지 않게 — 세트에 아직 있는지 묻는다.
+            var set = new VrmMotionSet();
+            var keep = new DisposableClip { Name = "keep.vrma" }; var drop = new DisposableClip { Name = "drop.vrma" };
+            var builtin = new FakeClip { Name = "builtin.vrma" };
+            set.Clips["keep.vrma"] = keep; set.Clips["drop.vrma"] = drop;
+            set.DefaultReactByMood["loading"] = new List<IVrmMotionClip> { builtin };
+            set.DefaultKeys[builtin] = "react/loading/builtin.vrma"; set.DefaultByKey["react/loading/builtin.vrma"] = builtin;
+            Assert.IsTrue(set.Contains(keep));
+            Assert.IsTrue(set.Contains(drop));
+            Assert.IsTrue(set.Contains(builtin), "기본 세트 클립도 살아 있는 클립");
+            Assert.IsFalse(set.Contains(null));
+            Assert.IsFalse(set.Contains(new FakeClip { Name = "stranger" }));
+
+            set.SyncManifestClips(new[] { "keep.vrma" }, rel => (null, null), new List<string>());
+            Assert.IsFalse(set.Contains(drop), "증분으로 빠진(폐기된) 클립");
+            Assert.IsTrue(set.Contains(keep));
+            Assert.IsTrue(set.Contains(builtin));
+
+            set.Dispose();
+            Assert.IsFalse(set.Contains(keep), "폐기된 세트의 클립은 하나도 살아 있지 않다");
+            Assert.IsFalse(set.Contains(builtin));
+        }
+
+        [Test]
         public void SyncManifestClips_LoadFailure_GoesToDiagnostics()
         {
             var set = new VrmMotionSet();

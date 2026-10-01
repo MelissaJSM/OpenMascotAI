@@ -36,9 +36,6 @@ namespace OpenMascotAI.GUI.Log
         /// <summary>서버 응답의 truncated — 다시 그릴 때(필터 토글 등)도 안내를 유지하기 위해 들고 있는다.</summary>
         private bool _truncated;
 
-        /// <summary>스크롤이 이 값 이하(맨 아래 근처)일 때만 새 행을 따라 내려간다 — 위로 올려 읽는 중이면 유지.</summary>
-        private const float FollowBottomThreshold = 0.05f;
-
         #region Load / Reload (목록 재조회)
 
         /// <summary>서버에서 전체 목록을 받아 다시 그린다(열기·재연결 공용).</summary>
@@ -107,7 +104,8 @@ namespace OpenMascotAI.GUI.Log
             if (!ChatLogFilter.ShouldShow(log.user, conversationOnly)) return;
 
             ShowEmptyHint(null);
-            bool followBottom = scrollRect == null || scrollRect.verticalNormalizedPosition <= FollowBottomThreshold;
+            // 맨 아래 근처를 보고 있을 때만 새 행을 따라 내려간다 — 위로 올려 읽는 중이면 유지(말풍선과 같은 규칙, Layout/ScrollFollowRule).
+            bool followBottom = scrollRect == null || OpenMascotAI.Layout.ScrollFollowRule.IsAtBottom(scrollRect.verticalNormalizedPosition);
             CreateSingleLogItem(log);
             if (followBottom) StartCoroutine(ScrollToBottomNextFrame());
         }

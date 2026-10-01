@@ -5,6 +5,7 @@
 // 창 핸들은 TransparentApp과 같은 MainWindowLocator로 찾고, 못 찾으면 몇 프레임 다시 찾아 늦게 설치한다(D20, InstalledLate).
 // 풍선(ShowBalloon)은 자비스 notify/타이머가 쓰며 SelfToasts에 기록해 NotificationManager의 되먹임 필터와 대조한다.
 // 같은 WndProc에서 WM_DISPLAYCHANGE(모니터 연결·분리·해상도 변경)를 받아 1초 디바운스 뒤 DisplayChanged로 알린다(D37).
+// 아이콘 툴팁은 TooltipSource(앱 이름 + 서버 연결 상태, C6)를 1초마다 물어 바뀌었을 때만 갱신한다.
 // EN: Win32 adapter for the tray icon, its context menu and balloon notifications. Installed by
 //     UiRuntimeBootstrap; menu items come from TrayMenuModel. Commands chosen inside the subclassed WndProc are
 //     queued and executed on the Unity frame. Balloons are remembered in SelfToasts for toast-echo suppression.
@@ -158,6 +159,16 @@ namespace OpenMascotAI.Windows.Tray
 #pragma warning restore 0067
 
         /// <summary>
+        /// 트레이 아이콘 툴팁 출처(C6) — "앱 이름 + 서버 연결 상태" 같은 문구를 돌려준다. 설치기가 채우고, Update가 TooltipPollSec마다 물어
+        /// 바뀌었을 때만 NIM_MODIFY로 갱신한다. null이면 설치 때의 고정 툴팁 그대로.
+        /// </summary>
+        public Func<string> TooltipSource;
+
+        /// <summary>툴팁 출처를 묻는 간격(초) — 연결 상태는 초 단위로만 바뀐다(매 프레임 셸 호출 금지).</summary>
+        const float TooltipPollSec = 1f;
+        float _nextTooltipPoll;           // 다음 툴팁 확인 시각(unscaledTime)
+
+        /// <summary>
         /// 디스플레이 구성이 바뀌었다(WM_DISPLAYCHANGE — 모니터 연결·분리·해상도 변경, D37). 메시지가 몰려 와도 마지막 메시지 1초 뒤에 한 번,
         /// Unity 프레임(Update)에서 발생한다. 호출부가 표시 모니터 선택을 다시 적용한다(TransparentApp.OnDisplayConfigurationChanged).
         /// </summary>
@@ -285,6 +296,31 @@ namespace OpenMascotAI.Windows.Tray
             d.szInfo = Clamp(text, 255);
             d.dwInfoFlags = NiifInfo;
             Shell_NotifyIcon(NimModify, ref d);
+        }
+
+        /// <summary>
+        /// 트레이 아이콘 툴팁을 바꾼다(C6) — 같은 문구면 아무것도 하지 않는다. 설치 전(창 핸들 재시도 중)이면 늦은 설치가 쓸 문구만 바꾼다.
+        /// 등록본(_data)을 고쳐 두므로 Explorer 재시작 재등록(TaskbarCreated)에도 최신 문구가 쓰인다. 에디터에서는 no-op.
+        /// </summary>
+        public void SetTooltip(string tooltip)
+        {
+#if !UNITY_EDITOR
+            tooltip = Clamp(tooltip, 127);
+            if (tooltip == _tooltip) return;
+            _tooltip = tooltip;
+            if (!Installed) return;
+            _data.szTip = tooltip;
+            if (!Shell_NotifyIcon(NimModify, ref _data)) DebugLog.Verbose("[Tray] 툴팁 갱신 실패");
+#endif
+        }
+
+        /// <summary>툴팁 출처를 주기적으로 묻고 바뀌었으면 갱신한다 — 출처가 던져도 트레이는 계속 돈다.</summary>
+        void PollTooltip()
+        {
+            if (TooltipSource == null || Time.unscaledTime < _nextTooltipPoll) return;
+            _nextTooltipPoll = Time.unscaledTime + TooltipPollSec;
+            try { SetTooltip(TooltipSource()); }
+            catch (Exception e) { DebugLog.Verbose("[Tray] 툴팁 출처 예외: " + e.Message); }
         }
 
         /// <summary>ByValTStr 고정 버퍼 길이에 맞춰 자른다(널 자리 하나를 뺀 max).</summary>
@@ -439,6 +475,7 @@ namespace OpenMascotAI.Windows.Tray
 #if !UNITY_EDITOR
             if (_installRetryFrames > 0 && !Installed) RetryInstall();
 #endif
+            PollTooltip();   // 연결 상태 툴팁(C6) — 아래 커맨드 루프는 큐가 비면 return하므로 그보다 먼저
             bool displayDue;
             lock (_displayChange) displayDue = _displayChange.TakeDue(s_clock.Elapsed.TotalSeconds);
             if (displayDue)

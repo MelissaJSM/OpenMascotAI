@@ -4,7 +4,8 @@
 // 캡처 제외(SetWindowDisplayAffinity)·툴 창(작업표시줄 숨김)·표시 모니터 이동을 관리한다. 실빌드 전용(#if !UNITY_EDITOR).
 // GameManager가 들고 있고 ClickThroughController(SetWindows로 투과 전환)·설정 커밋(ApplyMonitorSelection)·UI 설치기(EnableToolWindow)·
 // 파일 대화상자를 여는 카드 컨트롤러(EnableInteractionForDialog)가 부른다. 메인 창 핸들은 MainWindowLocator로 찾고, 못 찾으면 몇 프레임 다시 찾는다(D20).
-// 인트로(IntroFlowController)는 클릭 투과 게이트(SetWindows)와 [변경 내용 보기] 동안의 최상위 해제(Topmost)에 쓴다.
+// 인트로(IntroFlowController)는 클릭 투과 게이트(SetWindows)와 [변경 내용 보기] 동안의 최상위 해제(Topmost)에 쓴다. 메인 씬은 외부 링크를
+// 열 때 같은 Topmost 플래그를 내린다(ExternalLinks, K3 후속). 마스코트 표시 토글(트레이·자비스 hide/show, C10)도 여기서 창을 숨기고 보인다.
 // EN: The transparent full-screen host window. Makes the Unity window see-through via DWM frame extension +
 //     WS_EX_LAYERED, toggles click-through, topmost, capture exclusion, tool-window style and target-monitor
 //     moves. Build-only; driven by GameManager/InputHandler, settings commit and the UI installer.
@@ -168,6 +169,24 @@ namespace OpenMascotAI.Windows.Display
 
         /// <summary>디버그 탭 표시용: true면 "프로그램 집중 모드"(클릭 가능), false면 "윈도우 집중 모드"(클릭 투과).</summary>
         public bool IsProgramFocus => _toggle;
+
+        /// <summary>
+        /// 마스코트 창이 보이는가(C10) — 트레이·우클릭 '마스코트 표시' 체크와 자비스 'mascot hide/show'가 같은 상태(창의 실제 표시 여부)를 본다.
+        /// 창 핸들이 없으면(에디터·초기화 전) 보이는 것으로 친다.
+        /// </summary>
+        public bool MascotVisible => _hWnd == IntPtr.Zero || OpenMascotAI.Native.Win32.IsWindowVisible(_hWnd);
+
+        /// <summary>
+        /// 마스코트 창을 숨기거나 다시 보인다(C10). 보일 때는 앞으로 가져온다 — 숨겨 둔 사이 다른 창이 위에 올라와 있다.
+        /// 숨김은 SW_HIDE라 트레이 아이콘·WndProc·Unity 갱신은 그대로 돈다(트레이가 복구 경로). 핸들이 없으면 아무것도 하지 않는다.
+        /// </summary>
+        public void SetMascotVisible(bool visible)
+        {
+            if (_hWnd == IntPtr.Zero) return;
+            OpenMascotAI.Native.Win32.ShowWindow(_hWnd, visible ? OpenMascotAI.Native.Win32.SW_SHOW : OpenMascotAI.Native.Win32.SW_HIDE);
+            if (visible) OpenMascotAI.Native.Win32.SetForegroundWindow(_hWnd);
+            DebugLog.Verbose($"[TransparentApp] 마스코트 표시 = {visible}");
+        }
 
         /// <summary>기동 자가 점검 결과(TransparentWindowRules.SelfCheck) — 에디터에선 null. 디버그 탭·로그용.</summary>
         public static string SelfCheckReport { get; private set; }

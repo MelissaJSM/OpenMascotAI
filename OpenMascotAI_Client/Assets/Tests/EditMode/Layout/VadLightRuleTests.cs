@@ -64,6 +64,30 @@ namespace OpenMascotAI.Layout.Tests
         public void NoModel_StillBeatsMicFault()
             => Assert.AreEqual(StatusLightState.Error, VadLightRule.Decide(false, false, true, false, 0f, 10f));
 
+        // ── 사유(C6 툴팁 라벨) — Decide와 같은 우선순위, 색은 사유에서 나온다 ──
+
+        [Test]
+        public void Reason_FollowsDecidePriority()
+        {
+            Assert.AreEqual(VadLightReason.NoModel, VadLightRule.Reason(false, true, false, false, 0f, 10f));
+            Assert.AreEqual(VadLightReason.MicFault, VadLightRule.Reason(true, false, true, false, 0f, 10f));
+            Assert.AreEqual(VadLightReason.Off, VadLightRule.Reason(true, false, false, true, 0f, 10f));
+            Assert.AreEqual(VadLightReason.SpeakerError, VadLightRule.Reason(true, true, false, true, 0f, 10f));
+            Assert.AreEqual(VadLightReason.Rejected, VadLightRule.Reason(true, true, false, false, RejectFlash.UntilFrom(10f), 10.5f));
+            Assert.AreEqual(VadLightReason.Listening, VadLightRule.Reason(true, true, false, false, 0f, 10f));
+        }
+
+        [Test]
+        public void Decide_IsTheLightOfReason()
+        {
+            Assert.AreEqual(StatusLightState.Error, VadLightRule.Light(VadLightReason.NoModel));
+            Assert.AreEqual(StatusLightState.Error, VadLightRule.Light(VadLightReason.MicFault));
+            Assert.AreEqual(StatusLightState.Off, VadLightRule.Light(VadLightReason.Off));
+            Assert.AreEqual(StatusLightState.Error, VadLightRule.Light(VadLightReason.SpeakerError));
+            Assert.AreEqual(StatusLightState.Rejected, VadLightRule.Light(VadLightReason.Rejected));
+            Assert.AreEqual(StatusLightState.On, VadLightRule.Light(VadLightReason.Listening));
+        }
+
         [Test]
         public void NoFault_MatchesOldOverload()
         {

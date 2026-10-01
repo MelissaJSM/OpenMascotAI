@@ -33,7 +33,7 @@ namespace OpenMascotAI.GUI.SettingsUi
     {
         /// <summary>모든 바인딩 묶음 — 탭 컨트롤러도 여기에 Add한다. LoadAll 한 번으로 전체 동기화.</summary>
         public BindingSet Bindings { get; } = new BindingSet();
-        /// <summary>대기 모션 랜덤 간격의 min&lt;max 제약·초 환산 모델(슬라이더 두 개가 공유).</summary>
+        /// <summary>대기 모션 랜덤 간격의 min&lt;max 제약·분 환산 모델(슬라이더 두 개가 공유). 단위는 분(C4).</summary>
         public IdleIntervalModel IdleModel { get; } = new IdleIntervalModel();
 
         /// <summary>바인딩 대상 설정 — Draft 편집 중엔 Draft, 아니면 Current.</summary>
@@ -136,7 +136,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                         // 클램프 결과 표시 동기화 — SetSilently라 재발화 없음
                         maxWidget.SetSilently(IdleModel.Max01);
                     },
-                    _ => SetText(gm, UISettingEnums.TextsEnum.IdleMotionRandomMax, $"{IdleModel.MaxSec}"));
+                    _ => SetIdleLabel(gm, UISettingEnums.TextsEnum.IdleMotionRandomMax, IdleModel.MaxMinutes));
             }
             var minBar = Pick(sb, (int)UISettingEnums.ScrollbarEnum.IdleMotionRandomMin, "IdleMotionRandomMin");
             if (minBar != null)
@@ -150,12 +150,11 @@ namespace OpenMascotAI.GUI.SettingsUi
                         // 클램프 결과 표시 동기화 — SetSilently라 재발화 없음
                         minWidget.SetSilently(IdleModel.Min01);
                     },
-                    _ => SetText(gm, UISettingEnums.TextsEnum.IdleMotionRandomMin, $"{IdleModel.MinSec}"));
+                    _ => SetIdleLabel(gm, UISettingEnums.TextsEnum.IdleMotionRandomMin, IdleModel.MinMinutes));
             }
             AddScrollbar(Pick(sb, (int)UISettingEnums.ScrollbarEnum.IdleMotionFixed, "IdleMotionFixed"),
                 () => S.character.idleFixed, v => S.character.idleFixed = v,
-                v => SetText(gm, UISettingEnums.TextsEnum.IdleMotionFixed,
-                    $"{IdleIntervalModel.FixedSecFrom01(v)}"));
+                v => SetIdleLabel(gm, UISettingEnums.TextsEnum.IdleMotionFixed, IdleIntervalModel.FixedMinutesFrom01(v)));
         }
 
         /// <summary>말풍선·폰트 크기(Chat)·마이크·통화 즉시 시작(Voice) 바인딩.</summary>
@@ -398,6 +397,20 @@ namespace OpenMascotAI.GUI.SettingsUi
             int i = (int)which;
             if (list == null || i < 0 || i >= list.Count || list[i] == null) return;
             list[i].text = value;
+        }
+
+        /// <summary>
+        /// 대기 모션 간격 값 라벨 — 단위를 붙인다("10분", C4). 실제 타이머는 분인데 단위 없는 숫자라 초로 읽혔다.
+        /// 값 칸(약 43px)이 좁아 단위가 붙으면 둘째 줄로 떨어질 수 있어 줄바꿈을 끈다(오른쪽 정렬이라 왼쪽으로만 자란다).
+        /// </summary>
+        static void SetIdleLabel(GameManager gm, UISettingEnums.TextsEnum which, int minutes)
+        {
+            var list = gm.TextManager != null ? gm.TextManager.Texts : null;
+            int i = (int)which;
+            if (list == null || i < 0 || i >= list.Count || list[i] == null) return;
+            var label = list[i];
+            if (label.textWrappingMode != TextWrappingModes.NoWrap) label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.text = IdleIntervalModel.Label(minutes);
         }
     }
 }

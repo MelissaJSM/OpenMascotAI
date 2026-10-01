@@ -348,6 +348,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_host.Current == null) return;
             var dir = _host.Current.Entry.Dir;
             if (!Directory.Exists(dir)) return;
+            // 탐색기 창이 최상위 전체 화면(메인 창) 아래 깔리지 않게 최상위를 먼저 내린다(ExternalLinks, K3 후속 — 설정창을 닫거나 포커스가 돌아오면 되돌린다).
+            OpenMascotAI.GUI.Widgets.ExternalLinks.BeforeExternalWindow();
             // explorer.exe 직접 기동 — Application.OpenURL(file:///)은 기본 브라우저가 가로채
             // 폴더 대신 탭이 열리는 환경이 있다. 실패 시에만 구 경로로 폴백.
             try { System.Diagnostics.Process.Start("explorer.exe", "\"" + dir + "\""); }

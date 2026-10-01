@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Layout/StatusLightPalette.cs
-// 상태등 상태(StatusLightState) → UiTheme 색 매핑 — 순수 함수.
+// 상태등 상태(StatusLightState) → UiTheme 색 매핑 — 순수 함수. 서버 등의 "연결 중"(C6)은 주황(Warning)이고 깜빡이지 않는다.
 // GUI/Widgets/StatusLights가 매 프레임 색을 묻고, Editor/StatusIconBaker·StatusLightsBaker가 씬에 굽는다.
 // EN: Maps StatusLightState to UiTheme colours so one icon shape serves every state. Queried by the
 //     StatusLights widget and the editor bakers.
@@ -20,6 +20,8 @@ namespace OpenMascotAI.Layout
         Error = 2,
         /// <summary>거부 — 동작 중이지만 방금 입력을 걸렀다(등록되지 않은 목소리). 잠깐만 보인다.</summary>
         Rejected = 3,
+        /// <summary>연결 중 — 서버에 처음 붙는 중이거나 붙은 뒤 준비(헬스 확인)를 기다리는 중(C6). 깜빡이지 않는 주황.</summary>
+        Connecting = 4,
     }
 
     /// <summary>
@@ -40,6 +42,8 @@ namespace OpenMascotAI.Layout
                 case StatusLightState.On: return UiTheme.Accent;
                 case StatusLightState.Error: return UiTheme.Danger;
                 case StatusLightState.Rejected: return UiTheme.Warning;
+                // 연결 중은 거부와 같은 주황이지만 다른 등(서버)에만 쓰여 섞이지 않는다 — 깜빡임 없이 고정 색(C6).
+                case StatusLightState.Connecting: return UiTheme.Warning;
                 // 꺼짐은 TextSecondary가 아니라 TrackOff다 — 액센트(#7C5CFF)가 회색 글자색보다
                 // 어두워서, TextSecondary를 쓰면 "켜짐이 꺼짐보다 흐린" 거꾸로 된 표시가 된다
                 // (테스트가 잡았다). 스위치와 같은 규약(꺼짐 TrackOff → 켜짐 Accent)으로 맞춘다.

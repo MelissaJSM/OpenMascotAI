@@ -17,6 +17,7 @@ using OpenMascotAI.Server;
 using OpenMascotAI.Live2D;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.GUI.SettingsUi;
+using OpenMascotAI.Layout;
 
 using OpenMascotAI.GUI.Widgets;
 namespace OpenMascotAI.GUI.Log
@@ -34,7 +35,7 @@ namespace OpenMascotAI.GUI.Log
         [Tooltip("로그 아이템들이 생성될 부모 컨테이너 (Scroll View Content)")]
         [SerializeField] private Transform chatContainer;
 
-        /// <summary>전체 삭제 확인 팝업 — AlertDisplay가 켜고 DeleteAllLogs가 끈다.</summary>
+        /// <summary>삭제 확인 팝업 — 툴바 [전체 삭제](AlertDisplay)와 우클릭 '대화 삭제'(DeletePrefabs)가 함께 쓰고 DeleteAllLogs가 끈다(C5).</summary>
         [Header("Alerts & Popups")]
         [Tooltip("전체 로그 삭제 확인 팝업")]
         [SerializeField] private GameObject alertDisplay;
@@ -78,6 +79,11 @@ namespace OpenMascotAI.GUI.Log
         #region Private Fields (비공개 필드)
 
         private bool _logsOpen;
+
+        // 삭제 확인 카드 상태(C5) — 한 건/전체 모드와 한 건 대상 id. 카드 문구 TMP는 처음 띄울 때 찾아 둔다.
+        private readonly LogDeletePrompt _deletePrompt = new LogDeletePrompt();
+        private GameObject _deleteTarget;          // 한 건 삭제로 연 카드의 대상 행(성공 시 Destroy)
+        private TMP_Text _deleteMessage;           // AllDeleteAlert/Alert/Main/Text (TMP)
 
         // 매니저 참조
         private PanelManager _panelManager;
@@ -218,6 +224,7 @@ namespace OpenMascotAI.GUI.Log
                 _panelManager.Panels[(int)UISettingEnums.PanelsEnum.LOGPanel].SetActive(false);
 
                 OpenMascotAI.GUI.Widgets.ContextMenu.Close(); // 떠 있던 컨텍스트 메뉴 정리 (창 없는 메뉴 잔존 방지)
+                CancelDeleteConfirm();   // 떠 있던 삭제 확인 카드도 닫는다 — 다시 열었을 때 사라진 행을 가리키는 카드가 남지 않게(C5)
                 DeleteAllprefabs();
                 _lastLogData = null;
                 _truncated = false;
@@ -280,9 +287,14 @@ namespace OpenMascotAI.GUI.Log
         #region UI Helpers (UI 보조 메서드)
 
         /// <summary>
-        /// 전체 삭제 확인 팝업을 표시합니다.
+        /// 툴바 [전체 삭제] — 확인 카드를 전체 삭제 문구로 띄운다("이 대화들에서 추출한 기억도 함께 지워지며 되돌릴 수 없습니다", C5).
         /// </summary>
-        public void AlertDisplay() => alertDisplay?.SetActive(true);
+        public void AlertDisplay()
+        {
+            _deletePrompt.BeginAll();
+            _deleteTarget = null;
+            ShowDeleteConfirm();
+        }
 
         #endregion
     }

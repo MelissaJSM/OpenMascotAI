@@ -74,7 +74,8 @@ namespace OpenMascotAI.GUI.Widgets
         /// </summary>
         public void OnInstructionWebSite()
         {
-            Application.OpenURL(OpenMascotAI.Layout.GuideSource.SiteUrlFor(OpenMascotAI.Localization.Loc.Language));
+            // 메인 창 최상위를 먼저 내려 브라우저가 그 아래 깔리지 않게 한다(ExternalLinks, K3 후속).
+            ExternalLinks.OpenUrl(OpenMascotAI.Layout.GuideSource.SiteUrlFor(OpenMascotAI.Localization.Loc.Language));
         }
 
         #endregion

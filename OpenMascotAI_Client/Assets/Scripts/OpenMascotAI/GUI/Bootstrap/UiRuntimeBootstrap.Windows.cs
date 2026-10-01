@@ -104,6 +104,17 @@ namespace OpenMascotAI.GUI.Bootstrap
             WireResizeGrip(ctx.MappingRt, ctx.ClickThrough, "캐릭터 매핑");   // loc-ignore — 로그용 창 이름
         }
 
+        /// <summary>
+        /// 외부 링크 최상위 가드(K3 후속) — 메인 창은 최상위 전체 화면이라 [변경 내용 보기]·웹 문서·TMP 링크·폴더 열기로 뜬 창이 그 아래 깔렸다.
+        /// ExternalLinks가 열기 직전에 최상위를 내리고, 이 가드가 설정창이 닫히거나 포커스가 돌아오면 되돌린다(인트로 IntroTopmostRule과 같은 방식).
+        /// </summary>
+        static void InstallExternalLinkGuard(GameManager gm, InstallContext ctx)
+        {
+            var guard = ctx.Host.GetComponent<OpenMascotAI.GUI.Widgets.ExternalLinkTopmostGuard>();
+            if (guard == null) guard = ctx.Host.AddComponent<OpenMascotAI.GUI.Widgets.ExternalLinkTopmostGuard>();   // ?? 금지 — 에디터 GetComponent의 가짜 null
+            guard.Bind(gm.TransparentApp, ctx.SettingCtrl);
+        }
+
         /// <summary>10) 팝업 ✕ 재배선 + 캐릭터 메시지 팝업 확인 버튼.</summary>
         static void InstallPopupCloses(GameManager gm, InstallContext ctx)
         {

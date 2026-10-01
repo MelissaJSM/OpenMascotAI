@@ -1,9 +1,9 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Widgets/SecondaryButtonStyle.cs
-// 런타임에 만드는 보조 버튼(주 버튼보다 한 단계 약한 동작 — 취소·"비밀번호를 잊었나요?" 등)의 외관 — Surface 톤 틴트와 흐린 라벨.
-// 값은 가이드 뷰어의 '웹 문서 열기' 보조 버튼(GUI/Guide/GuideViewer)과 같다. LockController.Recovery(K1 검토 후속)가 쓴다.
-// EN: Look of runtime-built secondary buttons (cancel, "forgot password?") — Surface-tone tint and a dimmer label, the
-//     same values as the guide viewer's "open web document" secondary button.
+// 런타임에 만드는 보조 버튼(주 버튼보다 한 단계 약한 동작 — 취소·"비밀번호를 잊었나요?"·"웹 문서 열기" 등)의 외관 — Surface 톤 틴트와 흐린 라벨.
+// LockController.Recovery(K1 검토 후속)와 가이드 뷰어의 '웹 문서 열기'(GUI/Guide/GuideViewer, K1 후속 통합)가 쓴다.
+// EN: Look of runtime-built secondary buttons (cancel, "forgot password?", the guide viewer's "open web document") —
+//     Surface-tone tint and a dimmer label; the single source for every runtime secondary button.
 // ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Layout;
 using TMPro;

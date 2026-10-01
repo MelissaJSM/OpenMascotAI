@@ -1,0 +1,74 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Layout/LogDeletePrompt.cs
+// 로그창 삭제 확인 카드의 상태(C5) — 툴바 [전체 삭제]와 우클릭 '대화 삭제'가 같은 확인 카드(LogPanel/AllDeleteAlert)를 쓴다.
+// 어느 쪽으로 열렸는지(한 건이면 그 로그 id)와 카드 문구를 들고, [삭제]/[취소] 응답을 할 일로 바꾼다. 순수.
+// 서버는 로그를 지울 때 그 대화에서 추출한 기억도 지운다(직접 적은 기억은 남는다) — 두 문구 모두 그 사실을 알린다.
+// 전체 삭제 문구(AllMessage)는 씬 카드 문구의 원문이기도 하다(LogDeleteConfirmBaker가 굽고 SelfCheck로 대조).
+// EN: State of the log window's delete confirmation card (C5): one card serves both "delete all" and the per-entry
+//     "delete" item; remembers which (and the log id), provides the copy (both warn that extracted memories go too),
+//     and turns the Delete/Cancel answer into the action to run. Pure. AllMessage is also the baked scene text.
+// ──────────────────────────────────────────────────────────────────────────────
+using OpenMascotAI.Localization;
+
+namespace OpenMascotAI.Layout
+{
+    /// <summary>확인 카드 응답의 결과 — 할 일.</summary>
+    public enum LogDeleteAction
+    {
+        /// <summary>아무것도 하지 않는다(취소).</summary>
+        None,
+        /// <summary>카드를 연 한 건(LastAnsweredId)을 지운다.</summary>
+        DeleteOne,
+        /// <summary>전체를 지운다.</summary>
+        DeleteAll,
+    }
+
+    /// <summary>
+    /// 삭제 확인 카드 상태. 기본은 전체 삭제 모드 — 카드를 열 때마다 BeginAll/BeginOne이 모드를 다시 정하므로
+    /// 한 건 삭제로 열었던 카드를 툴바 [전체 삭제]로 다시 열어도 한 건 문구가 남지 않는다.
+    /// </summary>
+    public sealed class LogDeletePrompt
+    {
+        /// <summary>전체 삭제 문구(번역 키·씬 원문).</summary>
+        public const string AllMessage = "채팅 기록을 전부 삭제할까요?\n이 대화들에서 추출한 기억도 함께 지워지며 되돌릴 수 없습니다.\n(직접 적은 기억은 남습니다)";   // loc-key
+        /// <summary>한 건 삭제 문구(번역 키).</summary>
+        public const string OneMessage = "이 대화를 삭제할까요?\n이 대화에서 추출한 기억도 함께 지워지며 되돌릴 수 없습니다.";   // loc-key
+
+        int _pendingId;
+
+        /// <summary>한 건 삭제 확인으로 열려 있는가.</summary>
+        public bool IsSingle => _pendingId > 0;
+        /// <summary>한 건 삭제 대상 로그 id(전체 모드면 0).</summary>
+        public int PendingId => _pendingId;
+        /// <summary>마지막으로 [삭제]를 받은 한 건의 id — Answer가 DeleteOne을 돌려준 뒤 호출부가 읽는다.</summary>
+        public int LastAnsweredId { get; private set; }
+
+        /// <summary>지금 카드에 보일 문구(현재 언어).</summary>
+        public string Message => IsSingle ? Loc.T(OneMessage) : Loc.T(AllMessage);
+
+        /// <summary>툴바 [전체 삭제]로 연다.</summary>
+        public void BeginAll() => _pendingId = 0;
+
+        /// <summary>우클릭 '대화 삭제'로 연다. id가 유효하지 않으면(0 이하) 열지 않고 false.</summary>
+        public bool BeginOne(int logId)
+        {
+            if (logId <= 0) return false;
+            _pendingId = logId;
+            return true;
+        }
+
+        /// <summary>[삭제](true)/[취소](false) 응답 — 할 일을 돌려주고 전체 모드로 돌아간다.</summary>
+        public LogDeleteAction Answer(bool confirm)
+        {
+            int id = _pendingId;
+            _pendingId = 0;
+            if (!confirm) return LogDeleteAction.None;
+            if (id > 0) { LastAnsweredId = id; return LogDeleteAction.DeleteOne; }
+            return LogDeleteAction.DeleteAll;
+        }
+
+        /// <summary>로그창이 닫힐 때 — 응답 없이 전체 모드로 돌아간다. 카드의 ✕는 카드만 끄고 이것을 부르지 않는다
+        /// (남은 모드는 다음에 열 때 BeginAll/BeginOne이 다시 정한다).</summary>
+        public void Reset() => _pendingId = 0;
+    }
+}

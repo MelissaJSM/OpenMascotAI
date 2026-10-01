@@ -17,6 +17,8 @@ Four things.
 
 Down in the corner are the **status lights**, small icons showing whether the server is connected and whether the microphone, RealTalk and Thinking mode are on. **Show status lights on left** in the tray menu moves them to the other side.
 
+Rest the mouse on an icon for a moment and a label such as `Server: disconnected` tells you what it is and its state. The server light is purple when connected, orange while connecting or while the server is still getting ready, and red when disconnected. Hovering over the tray icon shows the server connection state too.
+
 **Clicks pass through to the desktop** wherever there is no character or window. You can still click an icon even when the character is sitting on top of it.
 
 ## Handling the character
@@ -37,7 +39,7 @@ Right-clicking the character opens the same menu as the tray icon, right where y
 
 ![Character right-click menu](../images/client/context-menu.png)
 
-To hide the character for a while, turn off **Show mascot** in the tray menu. The program keeps running.
+To hide the character for a while, uncheck **Show mascot** in the tray menu. Check it again to bring the character back. The program keeps running. While hidden you cannot click the character, so use the tray menu to bring it back.
 
 ## The system tray menu
 
@@ -51,7 +53,7 @@ Click the icon in the notification area at the right of the taskbar. Either mous
 |---|---|
 | Settings | Opens the settings window |
 | Log | Shows past conversations |
-| Show mascot | Hides or shows the character |
+| Show mascot | Uncheck to hide the character, check to show it again |
 | Bring to center | Moves the character back to the middle of the screen. Size is unchanged |
 
 **Toggles** — a check mark shows the current state.
@@ -96,7 +98,7 @@ Open it with **Settings** in the tray menu. Fourteen tabs run down the left; the
 | Update / Reset | Checking for a new version, resetting settings |
 | Debug / Guide / About me | Diagnostics, this manual, developer information |
 
-While the settings window is open, text in the input box is not sent and no emotion card appears.
+While the settings window is open, text in the input box is not sent (it stays in the box) and no emotion card appears.
 
 ## Swapping the character
 
@@ -139,7 +141,7 @@ The same **Character** tab holds the speech bubble and input box settings.
 
 | Item | What it does |
 |---|---|
-| Keyboard input | Off means nothing can be sent from the input box. For voice-only conversation |
+| Keyboard input | Off hides the input box and Enter no longer sends. For voice-only conversation |
 | Speech bubble | `All` / `Notifications only` / `Off`. Off means voice only, no bubble |
 | Font size | Text size in the speech bubble |
 | Size | Character size. Same as Ctrl+wheel |
@@ -155,7 +157,7 @@ At the very bottom of the same tab.
 | Mouse tracking | The eyes follow your cursor |
 | Idle motion | Natural movement while nothing is happening |
 | Random interval | Picks the gap between idle motions at random between min and max |
-| Min interval / Max interval / Playback interval | Gap between idle motions, in seconds. Random shows the first two, otherwise only Playback interval |
+| Min interval / Max interval / Playback interval | Gap between idle motions, in minutes (1 to 60). Random shows the first two, otherwise only Playback interval |
 | Touch motion | Whether clicking gets a reaction |
 | Emotion bubble | Whether the emotion card is shown |
 
@@ -211,19 +213,25 @@ When you switch monitors the character moves itself into the new screen. If it s
 
 Type into the box beside the character and press **Enter**, or press the **play button** on the right. There are no line breaks.
 
+An empty box shows a faint `Type a message · Enter to send`. If the server is not connected or the settings window is open, your text is not sent and stays in the box, and a bubble tells you why.
+
 ![A conversation in progress](../images/client/chat.png)
 
 Replies are spoken **sentence by sentence as each one is finished**. Even a long answer starts with its first sentence right away, so the wait feels shorter.
 
 | To do this | Do that |
 |---|---|
-| Cut a reply short | The `X` at the top right of the bubble. The voice stops too |
+| Cut a reply short | The `X` at the top right of the bubble. It also works on the `Thinking…` bubble that appears right after you send. The voice stops too |
 | Say something else without waiting | Just send it. The reply in progress is cut off |
 | Make it think harder | **Thinking mode** in the tray menu |
 
 With **Thinking mode** on, the character works things out to itself before answering. Hard questions get better answers, but the first words arrive later. The thinking itself is not shown on screen. The status lights show whether it is on, and it turns off when the program closes.
 
-The bubble closes by itself when the reply ends. The conversation is still kept in the log window.
+The bubble closes by itself when the reply ends. If the mouse is resting on the bubble it stays open, and closes 2 seconds after you move away. The conversation is still kept in the log window.
+
+When a long reply overflows the bubble, it scrolls down to follow the sentence being spoken. While you scroll up to read earlier lines, it stays where you put it.
+
+If the server could not make a reply, a bubble shows the reason for a few seconds, starting with `Couldn't make a reply: …`. Details are in the LLM log on the [Monitoring](../server/monitoring.md) tab of the admin panel.
 
 ## Asking about your screen
 
@@ -260,6 +268,8 @@ The details are in the **Voice** tab of the settings window.
 Once enrolled, another person's voice only flashes the status light orange and is then ignored. **Last result** below shows the similarity score, which helps when choosing a strictness. Press **Auto-calibrate** once after changing microphone or room.
 
 **VAD notice** further down the same tab is where you fetch the small model that detects when speech starts and stops. It downloads automatically on first run, but if it is reported missing, press **Download** here.
+
+With **Enable wake word** on, the character only responds to speech that includes its name. The name is the server's character name, and the current name is shown under the toggle. Spacing does not matter, and if the name has several words, saying any one word of two or more characters is enough. For example, a character named `Momose Hiyori` also answers to just `Hiyori`. A name used to address the character at the start or end of a sentence is removed and the rest is sent. Saying only the name, with nothing else, is ignored.
 
 ## Sound
 
@@ -395,10 +405,10 @@ Right-click an entry to open a menu right there.
 
 | Menu | What it does |
 |---|---|
-| Delete this entry | Deletes that single line |
+| Delete this entry | Deletes that single line after a confirmation. Memories extracted from that conversation are deleted too |
 | Reset position | Returns the character's position and size to the defaults |
 
-**Delete all** at the top right empties the whole log. Conversations are stored on the server, so they survive reinstalling the client. No emotion card appears while the log window is open.
+**Delete all** at the top right empties the whole log after a confirmation. Memories extracted from those conversations are deleted too, and this cannot be undone. Memories you wrote yourself are kept. Conversations are stored on the server, so they survive reinstalling the client. No emotion card appears while the log window is open.
 
 ## Lock and password
 
@@ -471,13 +481,13 @@ Move the whole program folder and the settings and characters come with it. Conv
 
 | Symptom | Look here first |
 |---|---|
-| No reply | Is the server running, is the status in the settings window's Server tab `OK` |
+| No reply | The server status light (red means disconnected), is the server running, is the status in the settings window's Server tab `OK` |
 | No sound | Output device in the Sound tab, is TTS on in the server (it is off at first) |
 | Microphone ignored | Microphone device in the Sound tab, is speech recognition on in the server, strictness |
-| Character not visible | Tray menu, Show mascot and Bring to center |
+| Character not visible | Tray menu, check **Show mascot**, then Bring to center |
 | No tray icon | Restart the program |
 | Settings are not saved | Did you press **Confirm** at the bottom of the settings window |
 
-If the tray registration fails, settings and log icons appear beside the character instead. Restarting usually brings it back.
+If the tray registration fails, the program stays on the taskbar. You can still open the menu by right-clicking the character, but the character cannot be hidden then, because there would be no tray menu to bring it back. Restarting usually brings the tray icon back.
 
 For more, see [Troubleshooting](../troubleshooting.md) and the [FAQ](../faq.md).
