@@ -178,3 +178,59 @@ def test_get_config_lists_the_panel_only_keys_for_the_web(tmp_path, monkeypatch)
         body = c.get("/api/config").json()
     assert body["panel_only_keys"] == sorted(config_service.PANEL_ONLY_KEYS)
     assert "panel_only_keys" not in body["config"]
+
+
+# ── 웹이 재시작을 묻지 않은 저장(W3) — ?defer_restart=1이면 저장만 하고 재시작은 웹이 물은 뒤로 미룬다 ────────────
+def test_deferred_put_saves_but_leaves_the_restart_to_the_panel(tmp_path, monkeypatch, running):
+    """웹은 관리 전용 값만 바뀐 것 같으면 확인 없이 저장한다 — 그래도 서버 판정(기동 시점 설정·정규화)이 재시작을 요구하면
+    멋대로 재시작하지 않고 restart_deferred로 알려, 웹이 물은 뒤 POST /api/server/restart로 재시작한다."""
+    with make_client(tmp_path, monkeypatch) as c:
+        _spy_restart(c, running)
+        c.app.state.supervisor._remember_launch_settings()
+        server_config._apply({**server_config.snapshot(), "CHARACTER_CONCEPT": "불러온 프로필의 컨셉"})   # 미뤄 둔 재시작
+        body = c.put("/api/config?defer_restart=1", json={"API_PRICE_INPUT": 4.0}).json()
+        assert body["ok"] is True and body["db_saved"] is True
+        assert body["restart_required"] is True and body["restart_keys"] == ["CHARACTER_CONCEPT"]
+        assert body["restarted"] is False and body["restart_deferred"] is True
+        assert server_config.API.PRICE_INPUT == 4.0                         # 저장은 됐다
+        c.get("/api/state")
+    assert running == []
+
+
+def test_deferred_put_with_only_panel_keys_neither_restarts_nor_defers(tmp_path, monkeypatch, running):
+    with make_client(tmp_path, monkeypatch) as c:
+        _spy_restart(c, running)
+        c.app.state.supervisor._remember_launch_settings()
+        body = c.put("/api/config?defer_restart=1", json={"API_PRICE_INPUT": 4.0}).json()
+        assert body["restart_required"] is False and body["restarted"] is False and body["restart_deferred"] is False
+        c.get("/api/state")
+    assert running == []
+
+
+def test_deferred_put_with_nothing_changed_does_not_ask_for_a_restart(tmp_path, monkeypatch, running):
+    """묻지 않은 저장에서 바뀐 키가 하나도 없으면(웹은 관리 전용 값이 바뀐 줄 알았지만 정규화하면 같다) 재시작을 맡기지 않는다 —
+    '바뀐 것이 없어도 예전처럼 재시작'은 웹이 미리 재시작을 물은 저장에만 해당한다(검토 W3 #2)."""
+    with make_client(tmp_path, monkeypatch) as c:
+        _spy_restart(c, running)
+        c.app.state.supervisor._remember_launch_settings()
+        full = c.get("/api/config").json()["config"]
+        body = c.put("/api/config?defer_restart=1", json=full).json()
+        assert body["changed_keys"] == [] and body["restart_keys"] == []
+        assert body["restart_required"] is False and body["restart_deferred"] is False and body["restarted"] is False
+        c.get("/api/state")
+    assert running == []
+
+
+def test_deferred_put_while_stopped_has_nothing_to_defer(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        body = c.put("/api/config?defer_restart=1", json={"CHARACTER_NAME": "히요리"}).json()
+        assert body["restart_required"] is True and body["restarted"] is False
+        assert body["restart_deferred"] is False                            # 꺼져 있으면 다음 시작 때 반영 — 물을 재시작이 없다
+
+
+def test_plain_put_still_restarts_and_never_defers(tmp_path, monkeypatch, running):
+    with make_client(tmp_path, monkeypatch) as c:
+        _spy_restart(c, running)
+        body = c.put("/api/config", json={"CHARACTER_CONCEPT": "새 컨셉 글"}).json()
+        assert body["restarted"] is True and body["restart_deferred"] is False
+        assert _pump(c, lambda: "restart" in running)

@@ -5,7 +5,8 @@
 // 관리 서버에 닿지도 못한 실패(fetch 자체의 거부 — 브라우저 원문 "Failed to fetch")는 사람 말 사유로 바꿔 던진다
 // (err.network = true) — tErr가 그대로 번역해 부팅 실패 카드·각 탭 로그가 원문 대신 이 문장을 보인다(W1 후속).
 // EN: Thin REST wrapper over fetch for the management server — JSON bodies, and on non-2xx
-//     an Error carrying FastAPI's `detail` / `detail_i18n` for tErr() to translate. A request that never reached the
+//     an Error carrying FastAPI's `detail` / `detail_i18n` for tErr() to translate (plus the server's machine `code`
+//     and the HTTP `status`). A request that never reached the
 //     server becomes an Error with a plain-language message (err.network) instead of the browser's "Failed to fetch".
 //     Imported by every tab module, i18n.js and filepicker.js.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -36,17 +37,21 @@ async function req(method, path, body) {
     throw err;
   }
   if (!r.ok) {
-    // FastAPI는 거부 사유를 {"detail": ...}에 담는다 — 문자열이면 메시지에 붙인다
+    // FastAPI는 거부 사유를 {"detail": ...}에 담는다 — 문자열이면 메시지에 붙인다. 서버가 붙인 기계 코드(code)도 받아 둔다
     let detail = "";
     let detailI18n = null;
+    let code = "";
     try {
       const j = await r.json();
       if (j && typeof j.detail === "string") detail = j.detail;
       if (j && Array.isArray(j.detail_i18n)) detailI18n = j.detail_i18n;
+      if (j && typeof j.code === "string") code = j.code;
     } catch (_) { /* 본문이 JSON이 아니면 상태 코드만 */ }
     const err = new Error(`${method} ${path} → ${r.status}${detail ? ` (${detail})` : ""}`);
     err.detail = detail;   // 사용자向 문구만 쓰고 싶은 소비자용 (없으면 빈 문자열)
     err.detailI18n = detailI18n;   // 검증 메시지 조각별 {tpl, args} — i18n.js tErr가 번역(없으면 null)
+    err.code = code;       // 서버 기계 코드(예: 캐릭터 프로필 409 "exists" — 덮어쓰기 확인, 보고서 F16). 없으면 빈 문자열
+    err.status = r.status;
     throw err;
   }
   return r.json();

@@ -1,12 +1,15 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/routes/maintenance.py
-# 관리 패널 유지 설정 API — DB 자동 백업(보고서 D19/F4: 켜기·보관 개수·백업 목록)과 진단 로그 파일(D18: 켜기·끄기).
+# 관리 패널 유지 설정 API — DB 자동 백업(보고서 D19/F4: 켜기·보관 개수·백업 목록), 진단 로그 파일(D18: 켜기·끄기),
+# 자동 시작(F11: 관리 패널을 켤 때 서버 자동 시작·Windows 로그인 시 관리 패널 실행).
 # 값은 data/ui_prefs.json(Core/runtime/ui_prefs)에 두고 재시작 없이 바로 반영한다(진단 로그는 핸들러를 곧바로 붙이거나 뗀다).
-# 잘못된 값은 400 + 사람 말 사유({"detail", "detail_i18n"} — 웹 api.js가 tErr로 번역한다).
-# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 화면은 웹 W3 묶음이 만든다.
-# EN: Maintenance settings API — DB auto-backup (enabled/keep + list of auto snapshots) and the optional
-#     diagnostic log file (enabled). Stored in ui_prefs.json and applied immediately; invalid input gets a 400 with
-#     translatable reasons. UI comes in a later web bundle.
+# 로그인 시 실행은 HKCU Run 값 하나가 곧 상태다(autostart). 잘못된 값은 400, 레지스트리 쓰기 실패는 500 — 둘 다
+# 사람 말 사유({"detail", "detail_i18n"} — 웹 api.js가 tErr로 번역한다).
+# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 화면은 웹 모니터링 탭(진단 로그·자동 시작)과 DB 탭(자동 백업).
+# EN: Maintenance settings API — DB auto-backup (enabled/keep + list of auto snapshots), the optional diagnostic log
+#     file (enabled) and auto start (start the main server with the panel; launch the panel at Windows sign-in via
+#     HKCU Run). Applied immediately; invalid input gets a 400 and a registry failure a 500, both with translatable
+#     reasons.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 
@@ -14,9 +17,9 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from Core.db import auto_backup
-from Core.manager import diag_log
+from Core.manager import autostart, diag_log
 from Core.runtime import ui_prefs
-from Core.runtime.ui_text import ui_fields, ui_msgs
+from Core.runtime.ui_text import exc_text, ui_fields, ui_msgs
 
 
 def _backup_payload() -> dict:
@@ -47,6 +50,27 @@ def _backup_problems(data: dict) -> list:
 def _bad_request(problems: list) -> JSONResponse:
     """400 응답 — {"detail": 사유들, "detail_i18n": 번역 템플릿들}(routes/update.py 409와 같은 모양)."""
     return JSONResponse(status_code=400, content=ui_msgs(problems))
+
+
+def _autostart_payload() -> dict:
+    """자동 시작 설정 응답 — 서버 자동 시작(ui_prefs), 로그인 시 실행 등록 여부·지원 여부·옛 경로 등록(옮긴 설치) 여부."""
+    login = autostart.login_status()
+    return {"server": ui_prefs.auto_start_server(), "login": login["registered"],
+            "login_supported": login["supported"], "login_stale": login["stale"]}
+
+
+def _autostart_problems(data: dict) -> list:
+    """자동 시작 요청의 거부 사유 목록(ui_fields("msg", …)) — 비면 통과. 준 값(None이 아닌 것)만 본다."""
+    problems = []
+    server = data.get("server")
+    if server is not None and not isinstance(server, bool):
+        problems.append(ui_fields("msg", "서버 자동 시작 값은 켬·끔(true·false)이어야 합니다"))
+    login = data.get("login")
+    if login is not None and not isinstance(login, bool):
+        problems.append(ui_fields("msg", "로그인 시 실행 값은 켬·끔(true·false)이어야 합니다"))
+    elif login is not None and not autostart.supported():
+        problems.append(ui_fields("msg", "로그인 시 관리 패널 실행은 Windows에서만 설정할 수 있습니다"))
+    return problems
 
 
 def build_router(ctx) -> APIRouter:
@@ -81,5 +105,31 @@ def build_router(ctx) -> APIRouter:
         await asyncio.to_thread(ui_prefs.set_diag_log_enabled, enabled)
         await asyncio.to_thread(diag_log.apply, enabled)
         return await asyncio.to_thread(_diag_payload)
+
+    # ── 자동 시작(보고서 F11) — 관리 패널을 켤 때 서버 자동 시작·Windows 로그인 시 관리 패널 실행 ──
+    @router.get("/api/autostart")
+    async def get_autostart():
+        """{"server", "login", "login_supported", "login_stale"} — 레지스트리를 읽으므로 스레드에서."""
+        return await asyncio.to_thread(_autostart_payload)
+
+    @router.put("/api/autostart")
+    async def put_autostart(data: dict):
+        """body {"server"?: bool, "login"?: bool} — 준 것만 바로 반영한다(재시작 없음). login 참은 지금 경로로 다시 등록한다
+        (옮긴 설치도 고친다). 잘못된 값·Windows가 아닌 OS의 login은 400, 레지스트리 쓰기 실패는 500(사람 말 사유)."""
+        data = data or {}
+        problems = _autostart_problems(data)
+        if problems:
+            return _bad_request(problems)
+        if data.get("server") is not None:
+            await asyncio.to_thread(ui_prefs.set_auto_start_server, data["server"])
+        login = data.get("login")
+        if login is not None:
+            try:
+                await asyncio.to_thread(autostart.set_login, login)
+            except OSError as e:
+                problem = (ui_fields("msg", "Windows 시작 프로그램에 등록하지 못했습니다 — {0}", exc_text(e)) if login
+                           else ui_fields("msg", "Windows 시작 프로그램에서 빼지 못했습니다 — {0}", exc_text(e)))
+                return JSONResponse(status_code=500, content=ui_msgs([problem]))
+        return await asyncio.to_thread(_autostart_payload)
 
     return router

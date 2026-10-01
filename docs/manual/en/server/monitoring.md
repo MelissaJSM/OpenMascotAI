@@ -37,6 +37,21 @@ If you changed only values that the control panel itself uses, such as API price
 | Stop | On. Press to shut it down |
 | Restarting... | Going down and coming back up. Wait |
 
+## Auto start
+
+Two boxes under the buttons let the server and the control panel come up on their own. Both are off at first and are saved as soon as you click them. You do not need to press **Apply settings**.
+
+| Box | What it does |
+|---|---|
+| Start the server with the control panel | Brings the server up whenever the control panel opens. If the required files or the chat model are not ready, it does not start and leaves the reason in the System log |
+| Open the control panel when I sign in to Windows | Registers the control panel as a Windows startup program. Turning it off removes the entry |
+
+With both on, signing in to the computer is all it takes to bring the server up.
+
+At sign-in the control panel runs through Python (python.exe), so a black console window may open along with it. Closing that window also closes the control panel, so minimize it instead.
+
+The startup entry records the folder the control panel is in now. If you move the server folder somewhere else, a note says `The registered launch path differs from this control panel`; press **Register again** next to it.
+
 ## The six status lights
 
 The small squares on the row under the buttons show the state of each part. The state is also written next to each square, and hovering over a light tells you what it shows.
@@ -101,13 +116,16 @@ If the button has `(not applied)` after it, the choice is not saved yet. Press *
 
 ## The two log panes
 
-**System log** is the server's own record and **LLM log** is what the chat model writes. Each pane keeps up to 2000 lines, then the oldest lines drop off. Nothing is saved to a file, so copy the text out before asking for help.
+**System log** is the server's own record and **LLM log** is what the chat model writes. Each pane keeps up to 2000 lines, then the oldest lines drop off. Unless the **Diagnostic log file** is on, nothing is saved to a file, so copy the text out before asking for help.
 
 | Tool | What it does |
 |---|---|
+| Diagnostic log file | Also writes the System log to `data/logs/server.log` in the server folder. Off at first, saved as soon as you click it |
 | Warnings and errors only | Hides everything in the System log except yellow warnings and red errors |
 | Copy | Copies the lines currently shown to the clipboard |
 | Clear | Empties the pane |
+
+The diagnostic log file moves on to a new file when it reaches 1 MB and keeps up to three older files. The chat model log is left out, but bits of conversation, such as sentences turned into speech, can still appear. While it is on, the diagnostics bundle includes its last 300 lines.
 
 Drag the bottom right corner of a log pane to make it taller.
 
@@ -149,14 +167,17 @@ Both need **Apply settings** to take effect. See [Running on low-spec hardware](
 
 ## Connecting from other devices
 
-On a fresh install the server accepts **only clients on this computer**. To keep the server on one computer and show the character on another computer or device, turn on **Allow other devices** and press **Apply settings**. The server restarts, and other devices on the same network can connect. Installs that already allowed other devices in an earlier version stay open as they were.
+On a fresh install the server accepts **only clients on this computer**. To keep the server on one computer and show the character on another computer or device, turn on **Allow other devices** at the bottom of the Monitoring tab and press **Apply settings**. The server restarts, and other devices on the same network can connect. Installs that already allowed other devices in an earlier version stay open as they were.
+
+When it is on, the **Main server address** and **Voice file server address** fields below hold `0.0.0.0`, which means accepting on every network of this computer. To accept on one network only, you can type this computer's IP address on that network instead. Turning it off sets both fields back to `127.0.0.1` and locks them. In the client on the other device, enter this computer's IP address and the port shown next to the field.
 
 When you leave other devices allowed, use an **access token** as well. With a token on, another device can connect only if it knows the token. Clients on this computer keep connecting without it.
 
 | To | How |
 |---|---|
-| Turn it on | Create an access token in the control panel and copy it right away. A saved token cannot be shown again; only its last four characters are visible |
-| Turn it off | Turn the access token off in the control panel |
+| Turn it on | Press **Create** under Access token. The token is shown once, right there. **Copy** it, then press **Close**. A saved token cannot be shown again; only its last four characters are visible |
+| Change it | Press **Create new**. The old token stops working right away |
+| Turn it off | Press **Turn off** and confirm |
 | Where it goes | The access token field in the Server tab of the client used on the other device |
 
 From your own programs, add an `Authorization: Bearer <token>` header to HTTP requests, and add `token=<token>` to WebSocket and voice file addresses. Turning the token on or off does not need a restart. Turning it on or changing it does not drop devices that are already connected; the token is checked when they connect again.
@@ -190,7 +211,7 @@ A malformed body gets 400. By default only requests from this computer are accep
 
 The buttons at the bottom left are visible from every tab and stay pinned to the bottom even when the window is short.
 
-- **Apply settings** — saves changes made in every tab. If something is unsaved, the button says `Pending changes` and each changed tab gets a dot (•) after its name. If the server is running and the change needs a restart, a confirmation dialog appears; confirm and it saves and restarts. Any conversation and speech in progress is cut off. If you changed only values the control panel itself uses, such as API prices or the character info fields, it saves right away without a restart. If a number field holds a value outside its allowed range, nothing is saved; you are taken to that field and the reason is shown next to it.
+- **Apply settings** — saves changes made in every tab. If something is unsaved, the button says `Pending changes` and each changed tab gets a dot (•) after its name. If the server is running and the change needs a restart, a confirmation dialog appears; confirm and it saves and restarts. Any conversation and speech in progress is cut off. If you changed only values the control panel itself uses, such as API prices or the character info fields, it saves right away without a restart. Such field groups have an `Applies now` mark next to their title. If a change that needs the server to restart is still waiting even so (for example after loading a profile and putting the restart off), it saves first and then asks whether to restart now. If a number field holds a value outside its allowed range, nothing is saved; you are taken to that field and the reason is shown next to it.
 - **Discard changes** — only shown while something is unsaved. Confirm and it goes back to the last saved settings.
 - **Quit** — closes the server and the control panel together. If the server is running, a download is in progress or something is unsaved, it lists what would be lost and asks first.
 

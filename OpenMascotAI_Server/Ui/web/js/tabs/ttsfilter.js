@@ -21,12 +21,16 @@
 //     oma:apply-vram-restore의 detail.values로 되돌린다(자기 키가 있고 현재와 다를 때만 세고 적용).
 //   · 보조 GPU 슬롯은 ttsfilter/aux_gpu.js, 참조 음성은 ttsfilter/ref_audio.js,
 //     라디오/셀렉트 소형 유틸은 ttsfilter/util.js (하위 모듈; UI·동작 불변)
-// EN: TTS/filter tab — TTS mode/language, reference voices, emotion-filter GPU, web search toggle and RAG test;
-//     aux GPU slots live in ttsfilter/aux_gpu.js. main.js calls init/applyConfig/collectConfig/onSaved.
+//   · 참조 음성 [미리 듣기](보고서 F18)와 말 속도(TTS_SPEED, F24 — 0.8~1.3 슬라이더·숫자 칸, 적용 전 검사)는 ttsfilter/preview.js.
+//     말 속도 묶음은 언어 묶음처럼 TTS가 꺼져 있으면 잠근다(값은 그대로 저장된다).
+// EN: TTS/filter tab — TTS mode/language, reference voices (with preview), speaking speed, emotion-filter GPU, web search
+//     toggle and RAG test; aux GPU slots live in ttsfilter/aux_gpu.js, preview/speed in ttsfilter/preview.js.
+//     main.js calls init/applyConfig/collectConfig/validateConfig/onSaved.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import * as auxGpu from "./ttsfilter/aux_gpu.js";
+import * as preview from "./ttsfilter/preview.js";
 import * as refAudio from "./ttsfilter/ref_audio.js";
 import { radioHtml, optionsHtml, radios, getRadio, setRadio, setSelect, truthy } from "./ttsfilter/util.js";
 import { t, tErr, tMsg } from "../i18n.js";
@@ -68,8 +72,10 @@ export function init(state) {
             <button id="tf-ref-reset-all">${t("전부 기본값")}</button>
           </div>
           <div id="tf-ref-rows"></div>
+          ${preview.sentenceHtml()}
         </fieldset>
       </div>
+      ${preview.speedHtml()}
       <div class="row">
         <fieldset id="tf-tts-gpu-group" class="grow" disabled><legend>${t("TTS GPU 선택")}</legend>
           ${auxGpu.auxSlotsHtml(auxGpu.AUX_TTS)}
@@ -110,6 +116,7 @@ export function init(state) {
   refAudio.renderRefRows();
   document.getElementById("tf-ref-reset-all").addEventListener("click", refAudio.resetAllRefRows);
   refAudio.loadRefDefaults();          // 비동기 — 도착하면 '기본' 행을 채운다
+  preview.init();                      // 미리 듣기 재생기·말 속도 슬라이더↔숫자 칸
 
   auxGpu.renderAuxSlots(auxGpu.AUX_TTS);
   auxGpu.renderAuxSlots(auxGpu.AUX_FILTER);
@@ -220,6 +227,7 @@ function updateTtsUiState() {
   const mode = currentTtsMode();
   const on = (mode === 1 || mode === 2);
   document.getElementById("tf-lang-group").disabled = !on;
+  document.getElementById("tf-speed-group").disabled = !on;     // 말 속도도 언어처럼 TTS가 켜져 있을 때만 의미가 있다
   // 참조 음성 그룹은 TTS 모드와 무관하게 열어 둔다 — 저장(PUT)이 깨진 경로를 400으로 막으므로
   // TTS가 꺼진 상태에서도 [기본값]으로 행을 되돌릴 수 있어야 한다 (리뷰 2026-08-20).
   document.getElementById("tf-tts-gpu-group").disabled = mode !== 1;
@@ -259,6 +267,7 @@ export function applyConfig(data) {
   if (has("FILTER_USE_GPU")) setRadio("tf-filter-use", truthy(data.FILTER_USE_GPU));
   if (has("FILTER_GPU_INDEX")) auxGpu.applyAuxGpu(auxGpu.AUX_FILTER, parseInt(data.FILTER_GPU_INDEX, 10));
   if (has("TTS_REF_AUDIO_OVERRIDES")) refAudio.applyRefOverrides(data.TTS_REF_AUDIO_OVERRIDES);
+  if (has("TTS_SPEED")) preview.applySpeed(data.TTS_SPEED);
 
   // 로드 값이 .ui 기본 체크와 같으면 change 이벤트가 오지 않아 종속 그룹이 어긋난다
   // — 원본이 _sync_tts_ui를 항상 부르는 것과 같은 이유로 여기서 명시 동기화한다.
@@ -266,7 +275,7 @@ export function applyConfig(data) {
   syncFilterGpuSlots();
 }
 
-/** 모듈 계약 — 이 탭의 저장 키 7개를 모은다. 순수 읽기. */
+/** 모듈 계약 — 이 탭의 저장 키 8개를 모은다. 순수 읽기. */
 export function collectConfig() {
   return {
     TTS_LANGUAGE: document.getElementById("tf-language").value,
@@ -276,7 +285,13 @@ export function collectConfig() {
     FILTER_USE_GPU: getRadio("tf-filter-use"),
     FILTER_GPU_INDEX: auxGpu.collectAuxGpu(auxGpu.AUX_FILTER),
     TTS_REF_AUDIO_OVERRIDES: refAudio.collectRefOverrides(),
+    TTS_SPEED: preview.collectSpeed(),
   };
+}
+
+/** 모듈 계약 — 적용 전 검사(보고서 U7 규칙): 바꾼 말 속도가 숫자가 아니거나 0.8~1.3 밖이면 [{message, reveal}]. */
+export function validateConfig() {
+  return preview.speedProblems();
 }
 
 // 저장 결과 훅 (main.js) — 성공이면 warnings(+warnings_i18n), 거부/실패면 error(번역됨)+error_i18n이 온다.
@@ -285,6 +300,7 @@ export function collectConfig() {
 /** 저장 결과 훅(main.js) — 참조 음성 경고·거부 사유를 행 옆에 표시한다. */
 export function onSaved(result) {
   const r = result || {};
+  if (r.ok) preview.markSpeedSaved();      // 저장한 말 속도를 새 기준으로(바꾸지 않은 저장값은 막지 않는 규칙)
   const items = [];
   (r.warnings || []).forEach((w, i) => items.push((r.warnings_i18n && r.warnings_i18n[i]) || w));
   if (Array.isArray(r.error_i18n)) items.push(...r.error_i18n);

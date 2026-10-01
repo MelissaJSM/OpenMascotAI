@@ -2,14 +2,17 @@
 // Ui/web/js/tabs/ttsfilter/ref_audio.js
 // TTS/필터 탭 — 감정별 참조 음성(원샷 클로닝) 행 렌더·기본값 수신·수집/복원·저장 경고 표시
 // (tabs/ttsfilter.js에서 분리). refKeys/refDefaults/PROMPT_LANGS는 이 모듈이 소유한다.
+// 행마다 [미리 듣기](보고서 F18) — 그 행의 지금 값(rowValues)을 preview.js playPreview에 넘긴다(저장하지 않은 값 그대로).
 // EN: Per-emotion reference voice rows (one-shot cloning) for the TTS/filter tab — renders rows, loads server
-//     defaults, collects/applies TTS_REF_AUDIO_OVERRIDES and shows save warnings. Driven by ttsfilter.js.
+//     defaults, collects/applies TTS_REF_AUDIO_OVERRIDES, shows save warnings and wires each row's Preview button
+//     (preview.js). Driven by ttsfilter.js.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { pickFile } from "../../filepicker.js";
 import { basename, dirOf } from "../llm/model_paths.js";
 import { notify } from "../../notice.js";
 import { appendLog } from "../monitoring.js";
+import * as preview from "./preview.js";
 import { optionsHtml, setSelect } from "./util.js";
 import { t, tErr, tMeta } from "../../i18n.js";
 
@@ -33,6 +36,7 @@ function refRowHtml(key) {
             <input type="text" id="tf-ref-text-${key}" class="grow" placeholder="${t("참조 음성의 대사")}">
             <select id="tf-ref-lang-${key}">${optionsHtml(PROMPT_LANGS)}</select>
             <span id="tf-ref-badge-${key}" class="muted">${t("기본")}</span>
+            <button id="tf-ref-preview-${key}" class="tf-ref-preview">${t("미리 듣기")}</button>
             <button id="tf-ref-reset-${key}" disabled>${t("기본값")}</button>
             <span id="tf-ref-warn-${key}" class="log-warning"></span>
           </div>`;
@@ -49,6 +53,10 @@ export function renderRefRows() {
     document.getElementById(`tf-ref-path-${key}`).setAttribute("aria-label", t("{0} 참조 음성 파일", label));
     document.getElementById(`tf-ref-text-${key}`).setAttribute("aria-label", t("{0} 참조 음성 대사", label));
     document.getElementById(`tf-ref-lang-${key}`).setAttribute("aria-label", t("{0} 대사 언어", label));
+    const listen = document.getElementById(`tf-ref-preview-${key}`);
+    listen.setAttribute("aria-label", t("{0} 미리 듣기", label));
+    listen.title = t("이 줄의 참조 음성으로 만든 목소리를 바로 들려줍니다(저장하지 않은 값 그대로, 아무것도 저장하지 않음)");
+    listen.addEventListener("click", () => preview.playPreview(key, rowValues(key)));
     document.getElementById(`tf-ref-browse-${key}`).addEventListener("click", () => onRefBrowse(key));
     document.getElementById(`tf-ref-reset-${key}`).addEventListener("click", () => resetRefRow(key));
     document.getElementById(`tf-ref-text-${key}`).addEventListener("input", () => markRefCustom(key));
@@ -97,6 +105,18 @@ function refRow(key) {
   return document.querySelector(`.tf-ref-row[data-key="${key}"]`);
 }
 
+/** 감정 key 행의 지금 값 {label, custom, path, text, lang} — [미리 듣기]가 저장하지 않은 값 그대로 쓴다(preview.js). */
+export function rowValues(key) {
+  const row = refRow(key);
+  return {
+    label: refLabel(key),
+    custom: Boolean(row && row.dataset.custom === "1"),
+    path: document.getElementById(`tf-ref-path-${key}`).dataset.fullPath || "",
+    text: document.getElementById(`tf-ref-text-${key}`).value,
+    lang: document.getElementById(`tf-ref-lang-${key}`).value,
+  };
+}
+
 /** 행에 경로·대사·언어를 넣고 사용자 지정/기본 상태(배지·회색·[기본값] 활성)를 맞춘다. */
 function setRefRow(key, item, custom) {
   const row = refRow(key);
@@ -138,9 +158,11 @@ export function resetAllRefRows() {
   refKeys.forEach((k) => resetRefRow(k));
 }
 
-/** [찾기] — 서버 파일 선택기(pickFile)로 .wav를 골라 행에 넣고 사용자 지정으로 표시한다. */
+/** [찾기] — 서버 파일 선택기(pickFile)로 .wav를 골라 행에 넣고 사용자 지정으로 표시한다. 사용자 지정 행은 그 파일의 폴더에서,
+ * 기본 행은 사용자 폴더에서 연다(선택기의 빈 시작점 — 미리 듣기는 사용자 폴더 안의 파일을 받는다, 보고서 F18). */
 async function onRefBrowse(key) {
-  const cur = document.getElementById(`tf-ref-path-${key}`).dataset.fullPath || "";
+  const row = refRow(key);
+  const cur = row && row.dataset.custom === "1" ? (document.getElementById(`tf-ref-path-${key}`).dataset.fullPath || "") : "";
   const picked = await pickFile({ exts: [".wav"], start: cur ? dirOf(cur) : "" });
   if (!picked) return;
   const pathEl = document.getElementById(`tf-ref-path-${key}`);

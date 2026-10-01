@@ -10,9 +10,12 @@
 # (SERVER_ACCESS_TOKEN)이 오면 400으로 거부한다. 웹 화면은 W3 몫.
 # 재시작이 필요 없는 설정(보고서 F17): PUT은 저장 전후 스냅샷을 config_service.restart_plan으로 비교해 바뀐 키가 전부 관리
 # 패널 전용이면 재시작하지 않고, 응답에 restart_required·restart_keys·changed_keys를 싣는다. GET은 panel_only_keys를 준다.
+# 웹은 관리 전용 값만 바뀐 것 같으면 재시작을 묻지 않고 ?defer_restart=1로 저장한다(W3) — 그래도 재시작이 필요하면(기동 시점
+# 설정과 다른 키·폼 표기 차이) 멋대로 재시작하지 않고 restart_deferred로 알려, 웹이 물은 뒤 POST /api/server/restart로 띄운다.
 # EN: GET/PUT /api/config (validate incl. numeric type/range → merge → apply → save → restart main server only when a
-#     restart-requiring key changed), TTS reference-audio defaults, the ALLOW_REMOTE bind toggle, PUT/DELETE
-#     /api/access-token (masked hint only), and a one-shot ddgs search probe. Mounted by app.py through ALL_BUILDERS.
+#     restart-requiring key changed, or report restart_deferred when the panel asked to confirm first), TTS
+#     reference-audio defaults, the ALLOW_REMOTE bind toggle, PUT/DELETE /api/access-token (masked hint only), and a
+#     one-shot ddgs search probe. Mounted by app.py through ALL_BUILDERS.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 
@@ -62,7 +65,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
                 "panel_only_keys": sorted(config_service.PANEL_ONLY_KEYS)}
 
     @router.put("/api/config")
-    async def put_config(data: dict):
+    async def put_config(data: dict, defer_restart: bool = False):
         """설정을 검증·머지·적용·DB 저장하고, 재시작이 필요한 키가 바뀌었고 메인 서버가 떠 있으면 백그라운드로 재시작한다.
 
         순서: 참조 음성 검증(400) → API_KEY_* 제거 → 접속 토큰 값 거부(400)·마스킹 필드 제거 → 다른 기기 접속 허용 반영(400)
@@ -76,9 +79,13 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         저장 즉시 새 값을 쓴다. 메인 서버가 떠 있으면 재시작 키는 그 서버를 띄울 때의 설정(Supervisor.launch_settings)과
         비교한다 — 프로필을 불러오고 미뤄 둔 재시작이 관리 전용 키 저장에 묻히지 않게(검토 S8 #5). 바뀐 키가 하나도 없으면
         예전처럼 재시작한다(웹 확인창이 이미 재시작을 물었다).
-        반환: {"ok", "restarted", "restart_required", "restart_keys", "changed_keys", "db_saved",
+        defer_restart(쿼리, W3): 웹이 재시작을 묻지 않고 저장한 경우(관리 전용 값만 바뀐 것 같을 때) — 재시작이 필요해도 띄우지
+        않고 restart_deferred=true로 알린다. 웹이 물은 뒤 POST /api/server/restart로 재시작한다(저장은 이미 끝났다). 이때는 바뀐
+        키가 없어도 재시작으로 보지 않는다(묻지 않은 저장에 "예전처럼 재시작"을 걸면 쓸데없는 질문이 뜬다).
+        반환: {"ok", "restarted", "restart_deferred", "restart_required", "restart_keys", "changed_keys", "db_saved",
         "warnings"(문자열), "warnings_i18n"(같은 순서의 템플릿)}. restart_required는 서버가 꺼져 있어도 "다음 시작 때 반영되는
-        변경이 있다"는 뜻으로 싣는다(restarted는 지금 재시작을 예약했는지).
+        변경이 있다"는 뜻으로 싣는다(restarted는 지금 재시작을 예약했는지, restart_deferred는 떠 있는 서버의 재시작을 웹에
+        맡겼는지).
         """
         # 참조 음성 덮어쓰기는 저장 전에 검증한다 — 원본(data) 기준으로 검사해야
         # parse가 조용히 버리는 미지 감정 키도 거부할 수 있다. 거부면 전역·DB 불변.
@@ -140,20 +147,24 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             return JSONResponse(status_code=400, content=ui_msgs(api_errors))
         server_config._apply(merged)
         # 바뀐 키가 전부 관리 패널 전용이면 재시작하지 않는다(F17) — 비교는 _apply가 정규화한 뒤의 스냅샷끼리. 메인 서버가 떠
-        # 있으면 재시작 키는 그 서버를 띄울 때의 설정과 비교한다(불러오고 미뤄 둔 재시작도 잡는다, 검토 S8 #5)
-        plan = config_service.restart_plan(before, server_config.snapshot(), restart_if_unchanged=True,
+        # 있으면 재시작 키는 그 서버를 띄울 때의 설정과 비교한다(불러오고 미뤄 둔 재시작도 잡는다, 검토 S8 #5).
+        # "바뀐 것이 없어도 예전처럼 재시작"은 웹이 미리 재시작을 물은 저장에만 — 묻지 않은 저장(defer_restart)에서 바뀐 키가
+        # 없으면 재시작을 맡기지 않는다(쓸데없는 재시작 질문, 검토 W3 #2)
+        plan = config_service.restart_plan(before, server_config.snapshot(), restart_if_unchanged=not defer_restart,
                                            running=config_service.running_settings(ctx.supervisor))
         db_saved = await asyncio.to_thread(db_service.save_command)
-        restarted = False
-        if plan["restart_required"] and ctx.supervisor.procs["main"].alive:
+        restarted = deferred = False
+        if plan["restart_required"] and ctx.supervisor.procs["main"].alive and not defer_restart:
             ctx.fire(ctx.supervisor.restart(), "설정 변경 후 재시작")   # loc-ignore — 백그라운드 작업 이름(로그)
             restarted = True
         else:
+            # 재시작을 웹이 묻지 않았다면(defer_restart) 떠 있는 서버는 그대로 두고 알리기만 한다 — 웹이 물은 뒤 재시작한다
+            deferred = plan["restart_required"] and ctx.supervisor.procs["main"].alive
             # 재시작이 없으면 status 프레임이 안 나간다 — 저장된 provider_mode·llm_backend 라벨을
             # 즉시 발행해 UI 토글(저장된 status를 따른다)이 옛 모드에 머물지 않게 한다.
             ctx.supervisor._publish()
         # warnings는 문자열 목록 그대로(기존 소비자), warnings_i18n은 같은 순서의 {tpl, args}(main.js·ttsfilter 번역)
-        return {"ok": True, "restarted": restarted, **plan, "db_saved": db_saved,
+        return {"ok": True, "restarted": restarted, "restart_deferred": deferred, **plan, "db_saved": db_saved,
                 "warnings": [w["msg"] for w in warnings],
                 "warnings_i18n": ui_msgs(warnings, out_field="warnings")["warnings_i18n"]}
 

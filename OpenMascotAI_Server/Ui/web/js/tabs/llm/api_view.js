@@ -10,6 +10,7 @@
 //     검사·사유 줄(num_field.js)을 쓴다. 생성 파라미터 카드에 [기본값으로].
 //   · 저장 거부 사유 중 "API 설정: …"(base_url 등)은 연결 카드 아래 한 줄(#api-save-note)로도 보인다 — 내부망 이름이
 //     공인 주소로도 풀려 http://가 거부되면 서버 사유에 "IP 주소로 입력" 힌트가 들어 있다(S3 후속).
+//   · 단가 카드 제목의 data-apply-keys — 관리 패널만 읽는 값이라 main.js가 "바로 적용" 배지를 단다(보고서 F17).
 // EN: API-mode view of the LLM tab — connection/key, model, prices, observe cost guards and sampling cards (with a reset
 //     button). llm.js embeds html() and calls wire/apply/collect/collectSampling/numFields/showSaveProblems.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -112,7 +113,7 @@ export function html() {
       <div class="muted">${t("도구 호출 안정성을 위해 소형 모델보다 Claude Haiku 4.5·GPT-4.1 mini급 이상을 권장합니다.")}</div>
     </div>
     <div class="card">
-      <h3>${t("단가(선택)")}</h3>
+      <h3 data-apply-keys="API_PRICE_INPUT API_PRICE_OUTPUT API_PRICE_CACHE">${t("단가(선택)")}</h3>
       <div class="row">${PRICES.map((p) => numField(p)).join("")}</div>
       <div class="muted">${t("현재 모델의 1M 토큰당 USD. 모델을 바꾸면 다시 입력하세요. 비어 있으면 사용량 카드에 토큰만 표시됩니다.")}</div>
     </div>

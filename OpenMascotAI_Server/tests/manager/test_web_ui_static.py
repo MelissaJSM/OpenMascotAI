@@ -141,12 +141,13 @@ def test_character_tab_has_no_legacy_variable_hint():
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
     for rel in ("api.js", "dirty.js", "docs.js", "main.js", "reload.js", "service_state.js", "notice.js", "num_field.js",
-                "filepicker.js", "gpu_util.js", "redact.js",
-                "tabs/asr.js", "tabs/character.js", "tabs/library.js", "tabs/llm.js",
+                "filepicker.js", "gpu_util.js", "redact.js", "download.js", "modal.js",
+                "tabs/asr.js", "tabs/character.js", "tabs/character/profiles.js", "tabs/library.js", "tabs/llm.js",
                 "tabs/llm/api_view.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
-                "tabs/memory.js", "tabs/monitoring.js", "tabs/sql/browser.js",
-                "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
-                "tabs/ttsfilter/util.js", "tabs/update.js"):
+                "tabs/memory.js", "tabs/monitoring.js", "tabs/monitoring/remote.js", "tabs/monitoring/panel_prefs.js",
+                "tabs/monitoring/diag_bundle.js", "tabs/sql.js", "tabs/sql/browser.js", "tabs/sql/chat_export.js",
+                "tabs/sql/auto_backup.js", "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
+                "tabs/ttsfilter/util.js", "tabs/ttsfilter/preview.js", "tabs/update.js"):
         src = _read(rel)
         stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
         stripped = re.sub(r"/\*.*?\*/", "", stripped, flags=re.S)    # 블록 주석
@@ -843,14 +844,14 @@ def test_failed_tab_is_left_out_of_saving():
     assert "!failedTabs.has(name)" in _fn_body(main, "function liveTabs()")
     for fn in ("function collectAll()", "function collectByTab()"):
         assert "liveTabs()" in _fn_body(main, fn), f"{fn}: 부팅 실패 탭은 빼야 한다"
-    assert _fn_body(main, "async function applyConfig()").count("liveTabs()") == 2, "onSaved(성공·실패)도 실패 탭은 부르지 않는다"
+    assert _fn_body(main, "async function applyConfig(").count("liveTabs()") == 2, "onSaved(성공·실패)도 실패 탭은 부르지 않는다"
     assert "Object.values(tabs)" not in main, "탭 순회는 liveTabs()로(실패 탭 제외) — boot의 init 순회만 전체"
     assert 't("{0} 탭 초기화 실패로 이 탭의 설정은 저장에서 제외됩니다(저장된 값은 그대로 둡니다)"' in main
     assert 't("이 탭의 설정은 저장에서 제외되고, 저장된 값은 그대로 둡니다.")' in _fn_body(main, "function showTabFailure(")
     # LLM 탭이 빠지면 그 탭 함수(폼 DOM 접근)를 부르지 않는다 — 폼 모드는 저장된 모드로 대신한다
     assert "failedTabs.has(\"llm\") ? savedMode : llm.providerMode()" in _fn_body(main, "function formProviderMode()")
     assert "llm.providerMode()" not in _fn_body(main, "function restartConfirmText()")
-    assert "llm.providerMode()" not in _fn_body(main, "async function applyConfig()")
+    assert "llm.providerMode()" not in _fn_body(main, "async function applyConfig(")
     mode = main[main.index('window.addEventListener("oma:set-provider-mode"'):]
     mode = mode[:mode.index("\n});")]
     assert mode.index('failedTabs.has("llm")') < mode.index("llm.providerMode()")
@@ -881,7 +882,7 @@ def test_rebase_sites_stay_fixed_after_reload_helper():
     종료(확인 뒤)·boot 세 곳에서만 rebase한다. 언어 전환·변경 취소·초기화·복원은 reloadPage가 한 번 잡는다."""
     main = _read("main.js")
     assert main.count("dirty.rebase()") == 3
-    save = _fn_body(main, "async function applyConfig()")
+    save = _fn_body(main, "async function applyConfig(")
     assert save.index("mod.onSaved(result)") < save.index("dirty.rebase()"), "저장 성공 rebase는 onSaved 루프 뒤"
     boot = main[main.index("async function boot()"):]
     assert boot.index("dirty.trackTabs(collectByTab)") < boot.index("dirty.rebase()"), "탭별 기준선도 boot rebase가 잡는다"
@@ -1029,7 +1030,7 @@ def test_tab_log_wrappers_notify_but_server_log_stream_does_not():
     assert 'on("log", appendLog)' in mon
     main = _read("main.js")
     assert 'from "./notice.js"' in main
-    save = _fn_body(main, "async function applyConfig()")
+    save = _fn_body(main, "async function applyConfig(")
     assert "notify(" in save and "report(" in save and "tErr(err)" in save and '"log-error"' in save
 
 
@@ -1366,3 +1367,234 @@ def test_user_path_mask_hides_names_in_real_diagnosis_lines():
     assert _mask_user_paths(masked) == masked                       # 두 번 가려도 같다
     plain = "[진단] 해결: 라이브러리 탭 → 필수 파일에서 Asr을 다운로드하세요 · D:/Games/OpenMascotAI · http://127.0.0.1:3545/health"
     assert _mask_user_paths(plain) == plain                         # 사용자 폴더가 아닌 경로·URL은 그대로
+
+
+# ── W3: S4·S7·S8 서버 기능 화면 ───────────────────────────────────────────────
+def test_w3_apply_button_tells_a_restart_from_an_immediate_apply():
+    """F17: [설정 적용] 둘째 줄 — 바뀐 키가 전부 관리 패널 전용(GET /api/config의 panel_only_keys)이면 "변경 있음 (바로 적용)",
+    아니면 실행 중일 때 "변경 있음 (재시작)". 재시작 확인창은 재시작이 필요해 보일 때만 미리 묻고(W2의 "무조건" 정정), 관리
+    전용만 바뀐 것 같으면 묻지 않고 ?defer_restart=1로 저장한 뒤 서버가 그래도 재시작을 요구하면(restart_deferred) 그때 묻는다.
+    관리 전용 값만 저장했으면 "다음 서버 시작 시 반영"이라 하지 않는다. 관리 전용 칸 묶음에는 "바로 적용" 배지."""
+    dirty_src = _read("dirty.js")
+    for needle in ("export function changedKeys()", "export function onKeysChange(", "keyBaseline"):
+        assert needle in dirty_src, f"dirty.js: {needle} 누락"
+    main = _read("main.js")
+    for needle in ("panel_only_keys", "dirty.changedKeys()", "dirty.onKeysChange(updateApplyButton)",
+                   't("변경 있음 (바로 적용)")', "defer_restart=1", "result.restart_deferred", '"/api/server/restart"',
+                   't("설정 저장됨 — 바로 적용됐습니다")'):
+        assert needle in main, f"main.js: {needle} 누락"
+    likely = _fn_body(main, "function restartLikely(")
+    assert "panelOnlyKeys.has(" in likely and "!keys.length" in likely, "바뀐 키가 없으면(서버가 예전처럼 재시작) 재시작으로 본다"
+    click = main[main.index('getElementById("apply-btn").addEventListener'):]
+    click = click[:click.index("});")]
+    assert "const restart = restartLikely();" in click
+    assert "running && restart && !window.confirm(restartConfirmText())" in click
+    assert "askBeforeRestart: running && !restart" in click
+    apply = _fn_body(main, "async function applyConfig(")
+    assert apply.index("result.restarted") < apply.index("result.restart_deferred") < apply.index("result.restart_required === false")
+    assert "다음 서버 시작 시 반영" in apply, "꺼진 서버에 재시작 키를 저장한 경우의 안내는 그대로"
+    assert apply.index("dirty.rebase()") < apply.index("await offerRestart()"), "저장이 끝난 뒤에 재시작을 묻는다"
+    offer = _fn_body(main, "async function offerRestart(")
+    assert offer.index("window.confirm(") < offer.index('"/api/server/restart"')
+    badge = _fn_body(main, "function markPanelOnlyFields(")
+    assert "[data-apply-keys]" in badge and "keys.every((k) => panelOnlyKeys.has(k))" in badge and 't("바로 적용")' in badge
+    assert 'data-apply-keys="CHARACTER_PROFILE"' in _read("tabs/character.js")
+    assert 'data-apply-keys="API_PRICE_INPUT API_PRICE_OUTPUT API_PRICE_CACHE"' in _read("tabs/llm/api_view.js")
+    assert ".apply-badge" in _read_css("style.css")
+
+
+def test_w3_remote_access_card_toggle_addresses_and_token():
+    """S2 2단계: 모니터링 탭 "다른 기기에서 접속" — 허용 토글(끄면 주소 칸 비활성화)과 두 바인드 주소는 [설정 적용]으로 저장되고,
+    접속 토큰은 [만들기](브라우저 crypto 32자 → PUT /api/access-token → 그 자리에서만 원문·복사, 닫으면 끝 4자 힌트만)·
+    [끄기](확인 → DELETE)로 바로 바뀐다. 토큰 원문은 설정 저장 본문·로그·알림·콘솔에 싣지 않는다."""
+    from Core.manager import config_service
+    remote = _read("tabs/monitoring/remote.js")
+    for needle in ('id="mon-allow-remote"', 'id: "mon-main-host"', 'id: "mon-audio-host"', 't("다른 기기에서 접속 허용")',
+                   "SERVER_ACCESS_TOKEN_SET", "SERVER_ACCESS_TOKEN_HINT", "crypto.getRandomValues",
+                   'api.put("/api/access-token"', 'api.del("/api/access-token")', 'id="mon-token-reveal"',
+                   'id="mon-token-copy"', "export function validate(", "export function applyConfig("):
+        assert needle in remote, f"remote.js: {needle} 누락"
+    assert ".disabled = !allow" in _fn_body(remote, "function syncHostFields("), "끄면 주소 칸 비활성화"
+    collect = _fn_body(remote, "export function collect(")
+    assert "ALLOW_REMOTE" in collect and "for (const h of HOSTS) out[h.key]" in collect
+    hosts = re.search(r"const HOSTS = \[([\s\S]*?)\n\];", remote).group(1)
+    assert set(re.findall(r'key: "([A-Z_]+)"', hosts)) == {"MAIN_SERVER_HOST", "AUDIO_SERVER_HOST"}
+    assert "TOKEN" not in collect, "토큰은 PUT /api/config 본문에 싣지 않는다"
+    chars = re.search(r'const TOKEN_CHARS = "([^"]+)"', remote).group(1)
+    assert config_service._ACCESS_TOKEN_RE.fullmatch(chars) and len(set(chars)) == 66
+    length = int(re.search(r"const TOKEN_LENGTH = (\d+);", remote).group(1))
+    assert length == 32 and config_service.ACCESS_TOKEN_MIN_CHARS <= length <= config_service.ACCESS_TOKEN_MAX_CHARS
+    assert "256 - (256 % TOKEN_CHARS.length)" in _fn_body(remote, "export function makeToken("), "나머지 편향 없이(거부 표본)"
+    create = _fn_body(remote, "async function createToken(")
+    # 이미 켜져 있으면 바꾸기 전에 묻는다 — 확인이 토큰을 만들기 전, 그리고 켜져 있을 때만(검토 W3 #5: 늘 참이던 단언 정정)
+    assert "if (tokenSet && !window.confirm(" in create
+    assert create.index("window.confirm(") < create.index("makeToken(") < create.index('api.put("/api/access-token"')
+    for line in create.splitlines():
+        if re.search(r"\btoken\b", line):
+            assert not re.search(r"notify\(|appendLog\(|report\(|console\.", line), f"토큰 원문을 로그·알림에: {line.strip()}"
+    assert "console." not in remote
+    assert '.value = ""' in _fn_body(remote, "function closeReveal("), "닫으면 원문을 화면에서 지운다"
+    off = _fn_body(remote, "async function turnTokenOff(")
+    assert off.index("window.confirm(") < off.index('api.del("/api/access-token")')
+    mon = _read("tabs/monitoring.js")
+    for needle in ("remote.cardHtml()", "remote.init(", "export function collectConfig()", "export function applyConfig(",
+                   "export function validateConfig()", "remote.collect()", "remote.validate()", "remote.applyConfig(data)"):
+        assert needle in mon, f"monitoring.js: {needle} 누락"
+
+
+def test_w3_remote_loopback_rule_matches_the_server():
+    """'이 컴퓨터만' 주소 판정은 서버 access_guard.bind_allows_remote와 같다(검토 W3 #3) — localhost, 127.0.0.0/8 전체(앞자리 0 금지),
+    ::1의 모든 표기와 IPv4 대응(::ffff:127.x.x.x), 대괄호·영역 표기(%n). 이름 몇 개만 보면 127.0.0.2 같은 저장값이 토글과 어긋난다.
+    실제 판정 대조는 브라우저 확인(scratch probe)이 서버 표본으로 한다."""
+    remote = _read("tabs/monitoring/remote.js")
+    body = _fn_body(remote, "export function isLoopback(")
+    for needle in ('.trim().toLowerCase()', 'v.startsWith("[") && v.endsWith("]")', '"localhost"', "isLoopbackIPv4(v)",
+                   "isLoopbackIPv6(v)"):
+        assert needle in body, f"isLoopback: {needle} 누락"
+    v4 = _fn_body(remote, "function ipv4Parts(")
+    assert "(0|[1-9]\\d{0,2})" in v4 and "<= 255" in v4, "앞자리 0·256 이상은 IP가 아니다(서버 ipaddress와 같게)"
+    assert "p[0] === 127" in _fn_body(remote, "function isLoopbackIPv4("), "127.0.0.0/8 전체"
+    v6 = _fn_body(remote, "function isLoopbackIPv6(")
+    assert "0xffff" in v6 and "=== 1" in v6 and '"%"' in v6
+    assert "LOOPBACK_NAMES" not in remote, "이름 목록 대신 서버와 같은 규칙으로"
+
+
+def test_w3_autostart_and_diagnostic_log_toggles_save_right_away():
+    """F11·D18: 모니터링 탭 — [관리 패널을 켜면 서버도 시작]·[Windows에 로그인하면 관리 패널 실행](옮긴 설치는 다시 등록 안내)과
+    System 로그 카드의 [진단 로그 파일]은 [설정 적용]을 거치지 않고 바로 저장하고, 실패하면 체크를 되돌린다."""
+    prefs = _read("tabs/monitoring/panel_prefs.js")
+    for needle in ('"/api/autostart"', 'id="mon-autostart-server"', 'id="mon-autostart-login"', 'id="mon-autostart-stale"',
+                   "login_stale", "login_supported", '"/api/diagnostics/log-file"', 'id="mon-diag-log"'):
+        assert needle in prefs, f"panel_prefs.js: {needle} 누락"
+    for fn in ("async function saveAutostart(", "async function saveDiagLog("):
+        body = _fn_body(prefs, fn)
+        assert "catch" in body and ".checked = !" in body, f"{fn}: 저장 실패하면 체크를 되돌린다"
+    mon = _read("tabs/monitoring.js")
+    for needle in ("panelPrefs.autostartRowHtml()", "panelPrefs.diagLogToggleHtml()", "panelPrefs.init("):
+        assert needle in mon, f"monitoring.js: {needle} 누락"
+
+
+def test_w3_db_auto_backup_controls_use_the_number_field_rules():
+    """D19: DB 탭 자동 백업 — 켜기·보관 개수(num_field 범위 1~keep_max, 정수)는 바로 저장, 범위 밖이면 칸 옆 사유만 보이고 저장하지 않는다."""
+    ab = _read("tabs/sql/auto_backup.js")
+    for needle in ('"/api/backup/settings"', 'id="sql-backup-enabled"', 'id="sql-backup-keep"', 'id="sql-backup-keep-reason"',
+                   "keep_max", "problemOf(", "renderReason("):
+        assert needle in ab, f"auto_backup.js: {needle} 누락"
+    keep = _fn_body(ab, "async function saveKeep(")
+    assert keep.index("problemOf(") < keep.index("api.put("), "범위 밖이면 저장하지 않는다"
+    sql = _read("tabs/sql.js")
+    assert "autoBackup.cardHtml()" in sql and "autoBackup.init({ report })" in sql
+    assert "chatExport.cardHtml()" in sql and "chatExport.init({ report })" in sql
+
+
+def test_w3_memory_tab_starts_a_new_conversation_after_asking():
+    """F3: 기억 탭 [새 대화 시작] — 확인 → POST /api/memory/new-conversation → 결과 알림(boundary_log_id) → 목록 다시 읽기."""
+    mem = _read("tabs/memory.js")
+    assert 'id="mem-new-conversation"' in mem and 't("새 대화 시작")' in mem
+    fn = _fn_body(mem, "function onNewConversation(")
+    assert fn.index("confirm(") < fn.index('"/api/memory/new-conversation"')
+    assert "boundary_log_id" in fn and "await refresh()" in fn
+
+
+def test_w3_chat_export_fetches_then_saves_a_blob():
+    """F9: DB 탭 [대화 내보내기] — 형식·기간을 골라 fetch로 받고 상태를 확인한 뒤에만 blob으로 저장한다(링크로 받으면 오류 JSON이
+    파일이 된다). 파일 문구는 지금 화면 언어(lang). 오류는 서버의 사람 말(detail_i18n)."""
+    ex = _read("tabs/sql/chat_export.js")
+    for needle in ("/api/logs/export", "fetchFile(", "saveBlob(", 'id="sql-chat-format"', 'id="sql-chat-from"',
+                   'id="sql-chat-to"', 'id="sql-chat-export"', "language()", '"md"', '"txt"', '"json"', 't("기간")'):
+        assert needle in ex, f"chat_export.js: {needle} 누락"
+    assert "location.href" not in ex and "window.open(" not in ex
+    dl = _read("download.js")
+    fetch_fn = _fn_body(dl, "export async function fetchFile(")
+    assert fetch_fn.index("if (!r.ok)") < fetch_fn.index("r.blob()"), "상태를 확인한 뒤에만 파일로"
+    assert "detail_i18n" in fetch_fn and ".code" in fetch_fn
+    assert "export function filenameFrom(" in dl and "export function saveBlob(" in dl
+    assert "filenameFrom(" in _read("tabs/sql.js") and "function parseFilename(" not in _read("tabs/sql.js")
+
+
+def test_w3_diagnostics_bundle_previews_before_saving():
+    """F12: 모니터링 탭 [진단 묶음 저장] — 먼저 /preview로 파일별 접힌 미리보기(가려진 자리 표시) 창 → [저장]이 zip을 blob으로.
+    대화 내용은 들어가지 않고 비밀값은 <설정됨> 안내. 창은 Esc로 닫힌다."""
+    from Core.manager import redact
+    bundle = _read("tabs/monitoring/diag_bundle.js")
+    for needle in ('"/api/diagnostics/bundle/preview"', '"/api/diagnostics/bundle"', "openModal(", '"details"', "saveBlob(",
+                   "fetchFile(", '"mark"'):
+        assert needle in bundle, f"diag_bundle.js: {needle} 누락"
+    masks = re.findall(r'"(<[^"]+>)"', re.search(r"const MASKS = \[([^\]]*)\]", bundle).group(1))
+    assert set(masks) == {redact.USER_PLACEHOLDER, redact.SECRET_PLACEHOLDER, redact.CONVERSATION_PLACEHOLDER,
+                          redact.SET_PLACEHOLDER}, "가린 자리 표시는 서버 redact의 자리 글자와 같아야 한다"
+    preview = _fn_body(bundle, "export async function openBundlePreview(")
+    assert preview.index('"/api/diagnostics/bundle/preview"') < preview.index("openModal(")
+    mon = _read("tabs/monitoring.js")
+    assert 'id="mon-diag-bundle"' in mon and "diagBundle.openBundlePreview" in mon and "saveBundle" not in mon
+    modal = _read("modal.js")
+    for needle in ('role="dialog"', 'aria-modal="true"', '"Escape"', 'document.addEventListener("keydown", onKey)',
+                   'document.removeEventListener("keydown", onKey)', "export function openModal("):
+        assert needle in modal, f"modal.js: {needle} 누락"
+
+
+def test_w3_character_profiles_save_load_and_delete():
+    """F16: 캐릭터 탭 맨 위 "캐릭터 프로필" — 목록(사용 중·50개 상한), [프로필로 저장](미적용 변경이 있으면 먼저 [설정 적용] 안내,
+    같은 이름이면 덮어쓰기 확인), [불러오기](확인 → 경고 → 실행 중이고 재시작이 필요하면 [지금 재시작] 확인 → 새로 읽기), [삭제](확인)."""
+    from Core.db.sql_profiles import PROFILE_FIELDS
+    pf = _read("tabs/character/profiles.js")
+    for needle in ('"/api/character-profiles"', '"/api/character-profiles/load"', "overwrite: true", 'code === "exists"',
+                   "encodeURIComponent(", "dirty.changedKeys()", "reloadPage(", '"/api/server/restart"', "p.current",
+                   "data.max", 't("프로필로 저장")', 't("불러오기")', 't("삭제")'):
+        assert needle in pf, f"profiles.js: {needle} 누락"
+    keys = set(re.findall(r'"([A-Z_]+)"', re.search(r"const PROFILE_KEYS = \[([^\]]*)\]", pf).group(1)))
+    assert keys == set(PROFILE_FIELDS.values()), "프로필에 들어가는 설정 키는 서버 sql_profiles와 같다"
+    save = _fn_body(pf, "async function saveProfile(")
+    assert save.index("dirty.changedKeys()") < save.index("api.post("), "미적용 변경이 있으면 먼저 [설정 적용]을 안내"
+    assert save.index('code === "exists"') < save.index("overwrite: true")
+    load = _fn_body(pf, "async function loadProfile(")
+    assert load.index("window.confirm(") < load.index('"/api/character-profiles/load"')
+    assert "out.restart_required && out.running" in load
+    assert load.index('"/api/server/restart"') < load.index("reloadPage(")
+    delete = _fn_body(pf, "async function deleteProfile(")
+    assert delete.index("window.confirm(") < delete.index("api.del(")
+    ch = _read("tabs/character.js")
+    assert "profiles.cardHtml()" in ch and ch.index("profiles.cardHtml()") < ch.index('t("사용자 정보")'), "탭 맨 위"
+
+
+def test_w3_tts_preview_plays_one_at_a_time_and_speaks_plainly():
+    """F18: TTS 탭 감정마다 [미리 듣기] — 저장하지 않은 파일·대사·언어·문장·말 속도로 POST /api/tts/preview, 받은 wav를 <audio>로.
+    요청·재생 중에는 다른 미리듣기를 막고, 409·503 등은 서버의 사람 말 사유를 보인다. 파일 선택기는 사용자 폴더에서 연다."""
+    pv = _read("tabs/ttsfilter/preview.js")
+    for needle in ('"/api/tts/preview"', "fetchFile(", "URL.createObjectURL", "URL.revokeObjectURL", 'id="tf-preview-sentence"',
+                   'id="tf-preview-audio"', 'addEventListener("ended"', "text_lang", "sentence", "speed",
+                   't("미리 들을 문장")'):
+        assert needle in pv, f"preview.js: {needle} 누락"
+    play = _fn_body(pv, "export async function playPreview(")
+    assert play.index("if (requesting || playing) return") < play.index("requesting = true") < play.index("fetchFile("), \
+        "요청·재생 중 중복 차단"
+    # 요청 중이라는 표시는 요청 수명에 묶인다 — 끝(성공·실패)에서만 풀리고, 재생기의 멈춤·끝은 재생 표시만 푼다(검토 W3 #4)
+    assert play.index("finally") < play.rindex("requesting = false")
+    init = _fn_body(pv, "export function init(")
+    for event in ('"play"', '"pause"', '"ended"', '"error"'):
+        handler = init[init.index(f"addEventListener({event}"):]
+        handler = handler[:handler.index("\n")]
+        assert "requesting =" not in handler and "setPlaying(" in handler, \
+            f"{event}: 재생기 이벤트는 재생 중 표시만 바꾼다 — 요청 중 표시를 풀면 요청이 겹친다"
+    assert "requesting =" not in _fn_body(pv, "function setPlaying(")
+    assert "requesting || playing" in _fn_body(pv, "function refreshButtons(")
+    assert "tErr(" in play, "409·503은 서버 사람 말 사유로"
+    ref = _read("tabs/ttsfilter/ref_audio.js")
+    assert "tf-ref-preview-" in ref and "preview.playPreview(" in ref and 't("미리 듣기")' in ref
+    assert "out.home" in _read("filepicker.js"), "선택기는 사용자 폴더에서 연다(긴 경로)"
+
+
+def test_w3_tts_speed_slider_matches_the_server_rule():
+    """F24: 말 속도 슬라이더 0.8~1.3·0.05 단계·기본 1.0 — 서버 NUMBER_RULES["TTS_SPEED"]와 같고, 숫자 칸 검사로 적용을 막는다."""
+    from Core.manager.config_service import NUMBER_RULES
+    pv = _read("tabs/ttsfilter/preview.js")
+    m = re.search(r'const SPEED = \{ key: "TTS_SPEED"[^\n]*min: ([\d.]+), max: ([\d.]+), step: ([\d.]+), def: ([\d.]+)', pv)
+    assert m, "SPEED 칸 정의를 찾을 수 없음"
+    assert (float(m.group(1)), float(m.group(2))) == (NUMBER_RULES["TTS_SPEED"].low, NUMBER_RULES["TTS_SPEED"].high)
+    assert float(m.group(3)) == 0.05 and float(m.group(4)) == 1.0
+    for needle in ('type="range"', 'id="tf-speed"', 'id: "tf-speed-value"', 'id="${SPEED.id}"', "problemOf(", "renderReason("):
+        assert needle in pv, f"preview.js: {needle} 누락"
+    tf = _read("tabs/ttsfilter.js")
+    for needle in ("TTS_SPEED: preview.collectSpeed()", 'has("TTS_SPEED")', "export function validateConfig()",
+                   "preview.speedProblems("):
+        assert needle in tf, f"ttsfilter.js: {needle} 누락"

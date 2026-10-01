@@ -15,8 +15,11 @@
 //   · 메모는 사실 편집 뒤 refresh()마다 다시 읽지만, 저장 안 한 변경(noteLoaded와 다름)이 있으면 덮어쓰지 않는다
 //   · 편집은 메인 서버 재시작 없이 다음 턴부터 반영된다(메인 서버가 매 턴 DB를 읽는다)
 //   · DB 탭이 대화 로그를 초기화하면(window 이벤트 oma:db-changed) 목록을 다시 읽는다 — 옛 행이 남지 않게(보고서 N2)
-// EN: Memory tab — long-term memory toggle, user note textarea and the per-fact table (inline edit/delete, scoped
-//     clears) over /api/memory/*. main.js calls init/applyConfig/collectConfig.
+//   · [새 대화 시작](보고서 F3, 설명서 server/memory.md "새 대화 시작") — 확인 뒤 POST /api/memory/new-conversation. 기록·기억은
+//     그대로 두고 캐릭터가 이어서 보는 최근 대화만 비운다(다음 말부터, 재시작 없음). 결과 알림에 경계(boundary_log_id)를 싣고
+//     목록을 다시 읽는다(앞 대화에서 뽑힌 기억이 "노출 중"으로 바뀐다)
+// EN: Memory tab — long-term memory toggle, user note textarea, "start a new conversation" and the per-fact table
+//     (inline edit/delete, scoped clears) over /api/memory/*. main.js calls init/applyConfig/collectConfig.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { notify } from "../notice.js";
@@ -92,6 +95,7 @@ export function init(_state) {
         </fieldset>
         <span id="mem-stats" class="muted">${t("기억 {0} / {1}건", 0, 0)}</span>
         <span class="spacer"></span>
+        <button id="mem-new-conversation" title="${t("대화 기록과 기억은 그대로 두고, 캐릭터가 이어서 보는 최근 대화만 비웁니다. 다음 말부터 새로 시작합니다.")}">${t("새 대화 시작")}</button>
         <button id="mem-refresh">${t("새로고침")}</button>
         <button id="mem-clear-extracted" class="danger">${t("추출된 기억 초기화")}</button>
         <button id="mem-clear-user" class="danger">${t("직접 작성 항목 초기화")}</button>
@@ -122,6 +126,7 @@ export function init(_state) {
       <div class="row"><div id="mem-grid" class="sqlb-grid grow"></div></div>
     </div>`;
 
+  document.getElementById("mem-new-conversation").addEventListener("click", onNewConversation);
   document.getElementById("mem-refresh").addEventListener("click", onRefresh);
   document.getElementById("mem-clear-extracted").addEventListener("click", onClearExtracted);
   document.getElementById("mem-clear-user").addEventListener("click", onClearUser);
@@ -242,6 +247,29 @@ async function saveNote() {
 /** [메모 저장] 클릭 — saveNote를 busy로 감싼다. */
 function onSaveNote() {
   return withBusy(document.getElementById("mem-note-save"), saveNote);
+}
+
+/**
+ * [새 대화 시작](보고서 F3) — 확인 뒤 POST /api/memory/new-conversation. 대화 맥락 경계만 마지막 대화 뒤로 옮긴다(기록·기억 그대로,
+ * 다음 말부터 반영 — 메인 서버가 턴마다 경계를 읽는다). 결과 알림에 경계 번호를 싣고 목록을 다시 읽는다. 편집 중이면 막는다.
+ */
+function onNewConversation() {
+  if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
+  return withBusy(document.getElementById("mem-new-conversation"), async () => {
+    if (!confirm(t("새 대화를 시작합니다.") + "\n"
+        + t("대화 기록과 기억은 그대로 두고, 캐릭터가 이어서 보는 최근 대화만 비웁니다. 다음 말부터 앞 대화에 끌려가지 않습니다.") + "\n"
+        + t("계속할까요?"))) return;
+    try {
+      const out = await api.post("/api/memory/new-conversation");
+      if (!out.ok) { log(t("새 대화 시작 실패: {0}", out.error ? tMsg(out, "error") : t("알 수 없는 오류")), "log-error"); return; }
+      const boundary = Number(out.boundary_log_id) || 0;
+      log(boundary > 0 ? t("새 대화를 시작했습니다 — {0}번 대화까지는 캐릭터가 이어서 보지 않습니다", boundary)
+                       : t("새 대화를 시작했습니다 — 아직 이어서 볼 대화가 없었습니다"), "log-success");
+      await refresh();
+    } catch (err) {
+      log(t("새 대화 시작 요청 실패: {0}", tErr(err)), "log-error");
+    }
+  });
 }
 
 // [새로고침] — 편집 중이면 입력이 날아가므로 막는다

@@ -18,24 +18,35 @@
 //     미적용 변경이 있으면 확인창에 "함께 사라진다"를 덧붙인다.
 //   · 대화 로그 초기화는 설정과 무관하므로 새로 읽지 않고 DB 브라우저 표와 기억 탭만 다시 읽는다(oma:db-changed, N2)
 //   · DB 브라우저(구조화 뷰어·셀 편집·행 삭제)는 sql/browser.js가 담당한다
-//   · 카드 순서: 데이터베이스(경로·상태+백업/복원+공용 작업 로그 — DB 파일 수준 작업)
+//   · 대화 내보내기(sql/chat_export.js — 보고서 F9)·자동 백업(sql/auto_backup.js — D19) 카드는 각 모듈이 그리고, 결과 줄은
+//     이 탭의 작업 로그·System 로그·사이드바 알림에 함께 남긴다(report). 파일 받기는 download.js(파일 이름·blob 저장 공용).
+//   · 카드 순서: 데이터베이스(경로·상태+백업/복원+공용 작업 로그 — DB 파일 수준 작업) → 자동 백업 → 대화 내보내기
 //     → DB 브라우저(행 삭제·초기화 버튼 2개 — 데이터 수준 파괴 작업).
 //     초기화 버튼의 배선은 여전히 이 파일이 담당.
-// EN: DB tab — SQLite status, export/import backup and the log/settings reset handlers; the DB browser card
-//     lives in sql/browser.js. main.js calls init(state) only.
+// EN: DB tab — SQLite status, export/import backup, automatic backup, conversation export and the log/settings reset
+//     handlers; the DB browser card lives in sql/browser.js. main.js calls init(state) only.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import * as dirty from "../dirty.js";
+import { filenameFrom, saveBlob } from "../download.js";
 import { notify } from "../notice.js";
 import { reloadPage, reloadState } from "../reload.js";
 import { appendLog } from "./monitoring.js";
+import * as autoBackup from "./sql/auto_backup.js";
 import * as browser from "./sql/browser.js";
+import * as chatExport from "./sql/chat_export.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
 /** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
   notify(message, css);
+}
+
+/** 결과 한 줄을 이 탭의 작업 로그와 System 로그·사이드바 알림 양쪽에 — 자동 백업·대화 내보내기 카드가 받는 출구. */
+function report(message, css = "log-info") {
+  tabLog(message, css);
+  log(message, css);
 }
 
 /** 미적용 변경이 있으면 확인창에 덧붙일 한 줄(끝에 줄바꿈 포함), 없으면 "" — 새로 읽기가 그 변경을 버린다. */
@@ -69,6 +80,8 @@ export function init(_state) {
       <div class="row"><div id="sql-clear-log" class="log-pane grow" style="height:96px"></div></div>
     </div>
 
+    ${autoBackup.cardHtml()}
+    ${chatExport.cardHtml()}
     ${browser.browserCardHtml()}`;
 
   document.getElementById("sql-clear-logs").addEventListener("click", onClearLogs);
@@ -79,6 +92,8 @@ export function init(_state) {
     document.getElementById("sql-import-file").click();
   });
   document.getElementById("sql-import-file").addEventListener("change", onImportFile);
+  autoBackup.init({ report });                  // 자동 백업 — 켜기·보관 개수는 바로 저장
+  chatExport.init({ report });                  // 대화 내보내기 — 형식·기간을 골라 파일로
   browser.init();                               // DB 브라우저 카드 배선 + 첫 조회
 
   // 초기화·복원·설정 셀 편집 뒤 새로 읽은 페이지 — 그 결과 줄을 탭 로그에 다시 남긴다(사이드바 알림은 main.js가 띄우고,
@@ -170,20 +185,8 @@ async function onResetSettings() {
 }
 
 // ── DB 내보내기(백업) ────────────────────────────────────────────────────────
-// Content-Disposition에서 다운로드 파일명을 꺼낸다 (없으면 null).
-// filename*=UTF-8''(RFC 5987) 우선, 그다음 filename="..." — FileResponse는
-// ASCII 파일명이라 후자로 충분하지만 양쪽 다 받아 둔다.
-/** Content-Disposition 헤더에서 다운로드 파일명을 꺼낸다(없으면 null). */
-function parseFilename(disposition) {
-  if (!disposition) return null;
-  const star = disposition.match(/filename\*=UTF-8''([^;]+)/i);
-  if (star) {
-    try { return decodeURIComponent(star[1].trim()); } catch (e) { /* 아래 폴백 */ }
-  }
-  const plain = disposition.match(/filename="?([^";]+)"?/i);
-  return plain ? plain[1].trim() : null;
-}
-
+// 파일 이름(Content-Disposition)·blob 저장은 download.js 공용(대화 내보내기·진단 묶음과 같다). 이 엔드포인트는 실패를
+// 200 + JSON {ok:false, error}로도 주므로 Content-Type으로 한 번 더 가른다.
 /** [DB 내보내기] — GET /api/db/export를 blob으로 받아 a[download]로 저장한다. JSON 응답이면 오류로 로그. */
 async function onExport() {
   const button = document.getElementById("sql-export");
@@ -200,16 +203,9 @@ async function onExport() {
       return;
     }
     const blob = await r.blob();
-    const filename = parseFilename(r.headers.get("Content-Disposition"))
+    const filename = filenameFrom(r.headers.get("Content-Disposition"))
                      || "lucia-backup.db";
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    saveBlob(blob, filename);
     tabLog(t("백업 파일을 내려받았습니다: {0}", filename), "log-success");
     log(t("[DB 내보내기] 완료: {0}", filename), "log-success");
   } catch (err) {

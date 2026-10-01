@@ -6,7 +6,8 @@
 # 대화와 겹치지 않게: 메인 서버 /hb/state의 turn_active(채팅 턴 대기·진행)·tts_busy(합성 중)가 참이면 거절한다(라우트가 409).
 # 참조 파일은 허용 폴더 안의 .wav만 — 사용자 폴더(홈), 내장 기본 음성 폴더, 지금 저장된 참조 음성들의 폴더. 서버 data 폴더
 # (DB·비밀값)는 그 안에 있어도 거부. 네트워크 경로(\\서버\공유)는 파일을 건드리기 전에 거부한다(접속 시도로 계정 정보가
-# 새지 않게). 상대 경로·..·심볼릭 링크로 빠져나가는 경로는 실제 경로(realpath)로 판정해 막는다.
+# 새지 않게 — 판정은 파일 선택기와 같은 path_guard). 상대 경로·..·심볼릭 링크로 빠져나가는 경로는 실제 경로(realpath)로 판정해
+# 막는다.
 # 부르는 곳: Core/manager/routes/tts.py(POST /api/tts/preview). 말 속도 후처리는 Core/speech/tts_speed(라우트가 적용).
 # EN: Reference-audio preview for the panel's TTS tab — validates the request (emotion, reference file/line/language,
 #     sentence, language, speed), keeps the reference file inside allowed folders (home, bundled voices, folders of
@@ -17,7 +18,7 @@ import os
 from dataclasses import dataclass
 
 import Core.runtime.server_config as server_config
-from Core.manager import config_service
+from Core.manager import config_service, path_guard
 from Core.runtime import access_guard
 from Core.runtime.process_utils import probe_host
 from Core.runtime.ui_text import ui_fields
@@ -131,21 +132,9 @@ def _inside(path: str, root: str) -> bool:
         return False
 
 
-def _backslashed(path: str) -> str:
-    """구분자를 역슬래시로 맞춘 글 — 슬래시·역슬래시를 섞어 쓴 경로도 같은 모양으로 판정한다(글자만 본다)."""
-    return str(path).replace("/", "\\")
-
-
-def _is_device(path: str) -> bool:
-    r"""장치·개체 이름 공간 경로인가 — \\?\…(긴 경로·UNC 접두어), \\.\…(장치), \??\…(NT 개체). 파일 시스템을 건드리지 않는다."""
-    p = _backslashed(path)
-    return p.startswith(("\\\\?\\", "\\\\.\\", "\\??\\"))
-
-
-def _is_network(path: str) -> bool:
-    r"""네트워크(UNC) 경로인가 — 구분자를 맞춘 뒤 \\로 시작하면 참(\\서버\공유, //서버/공유, \/서버/공유, /\서버\공유).
-    글자만 본다 — 판정 전에 실제 경로를 풀면 그 순간 네트워크 접속(계정 정보 전송)이 일어난다(검토 S8 #3)."""
-    return _backslashed(path).startswith("\\\\")
+# 장치·네트워크 경로 판정(글자만, 검토 S8 #3)은 파일 선택기(browse.py)와 같은 path_guard를 쓴다(검토 W3 #1에서 공용으로 올림)
+_is_device = path_guard.is_device_path
+_is_network = path_guard.is_network_path
 
 
 def allowed_roots(resolve: bool = True) -> list:

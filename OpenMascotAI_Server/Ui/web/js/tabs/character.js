@@ -1,18 +1,21 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/character.js
-// 캐릭터 탭 — 사용자 정보(서버 이관) + 캐릭터 특성 입력 + 컨셉 자동 생성.
+// 캐릭터 탭 — 캐릭터 프로필(맨 위, character/profiles.js — 보고서 F16) + 사용자 정보(서버 이관) + 캐릭터 특성 입력 + 컨셉 자동 생성.
 //   · 로컬 모드 생성은 서버(Supervisor) 정지 상태에서만, API 모드는 서버 실행 여부와 무관(외부 서비스 1회 호출·토큰 과금)
 //     — 버튼 활성·안내는 WS status(running·provider_mode)로 따라간다(스펙 4차 §4-3)
 //   · 생성 결과는 컨셉 textarea에 채우기만 한다(저장은 왼쪽 아래 [설정 적용] 버튼)
 //   · 컨셉 칸이 비어 있지 않으면 덮기 전에 묻고, 생성 뒤에는 [이전 글로 되돌리기]로 한 번 되돌릴 수 있다(보고서 U13)
 //   · {characterName}/{userName} 변수 체계는 폐기 — 실명이 그대로 들어간다
-// EN: Character tab — user profile fields, character name/profile inputs and the concept auto-generation button
-//     (asks before overwriting a non-empty concept, one-shot undo afterwards).
+//   · "캐릭터 정보" 칸들은 컨셉 생성 재료(CHARACTER_PROFILE)라 관리 패널만 읽는다 — 제목의 data-apply-keys로 main.js가
+//     "바로 적용" 배지를 단다(보고서 F17)
+// EN: Character tab — character profiles (top card), user profile fields, character name/profile inputs and the concept
+//     auto-generation button (asks before overwriting a non-empty concept, one-shot undo afterwards).
 //     main.js calls init/applyConfig/collectConfig; POST /api/character/generate fills the concept textarea.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import * as dirty from "../dirty.js";
 import { on } from "../ws.js";
+import * as profiles from "./character/profiles.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
 // 사용자 정보(설정 키 1:1). 라벨·성별 옵션은 원문 키(옵션 값은 저장값 그대로) — 그릴 때 t()
@@ -61,6 +64,7 @@ function rowHtml(f, idPrefix) {
 /** 탭 DOM을 조립하고 생성 버튼·ws status/concept_gen 이벤트를 배선한다. main.js가 부팅 때 한 번 부른다. */
 export function init(state) {
   document.getElementById("tab-character").innerHTML = `
+    ${profiles.cardHtml()}
     <div class="card">
       <div class="row"><h3>${t("사용자 정보")}</h3>
         <span class="spacer"></span>
@@ -75,7 +79,7 @@ export function init(state) {
       </div>
     </div>
     <div class="card">
-      <div class="row"><h3>${t("캐릭터 정보")}</h3>
+      <div class="row"><h3 data-apply-keys="CHARACTER_PROFILE">${t("캐릭터 정보")}</h3>
         <span class="spacer"></span>
         <span class="muted">${t("빈 칸은 생성에서 생략됩니다")}</span></div>
       ${PROFILE_FIELDS.map((f) => rowHtml(f, "cp-")).join("")}
@@ -166,6 +170,7 @@ export function init(state) {
     }
   });
   refreshGate();
+  profiles.init();            // 캐릭터 프로필 카드(맨 위) — 목록 첫 조회
 }
 
 /** 캐릭터 특성 입력 10칸을 CHARACTER_PROFILE JSON 객체로 모은다. */

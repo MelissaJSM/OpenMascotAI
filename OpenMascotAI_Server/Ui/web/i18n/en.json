@@ -36,6 +36,46 @@
       "ctx": ""
     },
     {
+      "ko": "'{0}' 불러오기",
+      "en": "Load '{0}'",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 삭제",
+      "en": "Delete '{0}'",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 프로필을 덮어썼습니다",
+      "en": "Overwrote the profile '{0}'",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 프로필을 불러옵니다.",
+      "en": "Loading the profile '{0}'.",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 프로필을 불러왔습니다",
+      "en": "Loaded the profile '{0}'",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 프로필을 저장했습니다",
+      "en": "Saved the profile '{0}'",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 프로필을 지울까요? 지금 설정은 그대로입니다.",
+      "en": "Delete the profile '{0}'? The current settings stay as they are.",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 프로필을 지웠습니다",
+      "en": "Deleted the profile '{0}'",
+      "ctx": ""
+    },
+    {
       "ko": "'{0}' 프로필이 없습니다",
       "en": "There is no profile named '{0}'",
       "ctx": ""
@@ -128,6 +168,16 @@
     {
       "ko": ".wav 파일만 지원합니다 — {0}",
       "en": "Only .wav files are supported - {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "0.0.0.0은 이 컴퓨터의 모든 네트워크에서 받는다는 뜻입니다. 다른 기기의 클라이언트 서버 탭에는 이 컴퓨터의 IP 주소와 포트를 넣으세요.",
+      "en": "0.0.0.0 means accepting on every network of this computer. In the Server tab of the client on the other device, enter this computer's IP address and port.",
+      "ctx": ""
+    },
+    {
+      "ko": "0.8(느리게)부터 1.3(빠르게)까지, 기본 1.0입니다. 1.0이 아니면 문장마다 FFmpeg로 빠르기만 바꿉니다(음높이는 그대로).",
+      "en": "From 0.8 (slower) to 1.3 (faster); the default is 1.0. At any other value FFmpeg changes only the speed of each sentence (the pitch stays the same).",
       "ctx": ""
     },
     {
@@ -521,6 +571,16 @@
       "ctx": ""
     },
     {
+      "ko": "IP 주소 형식이 아닙니다 — 예: 0.0.0.0, 192.168.0.10",
+      "en": "Not an IP address - e.g. 0.0.0.0, 192.168.0.10",
+      "ctx": ""
+    },
+    {
+      "ko": "IPv6 주소 형식이 아닙니다",
+      "en": "Not an IPv6 address",
+      "ctx": ""
+    },
+    {
       "ko": "LLM GPU 지정 없음/목록에 없음 — 모든 GPU 균등 분할로 가정했습니다",
       "en": "No LLM GPU selected (or not in the list) - assumed an even split across all GPUs",
       "ctx": ""
@@ -736,6 +796,11 @@
       "ctx": ""
     },
     {
+      "ko": "System 로그를 data/logs/server.log 파일에도 남깁니다(1MB씩 세 개까지). 대화 모델 로그는 빼지만 대화 조각이 섞일 수 있습니다. 바로 저장됩니다.",
+      "en": "Also writes the System log to data/logs/server.log (up to three files of 1 MB). The chat model log is left out, but bits of conversation can still appear. Saved right away.",
+      "ctx": ""
+    },
+    {
       "ko": "TTS GPU 선택",
       "en": "TTS GPU selection",
       "ctx": ""
@@ -806,8 +871,38 @@
       "ctx": ""
     },
     {
+      "ko": "Windows 시작 프로그램에 관리 패널을 등록합니다. 바로 저장됩니다.",
+      "en": "Registers the control panel as a Windows startup program. Saved right away.",
+      "ctx": ""
+    },
+    {
+      "ko": "Windows 시작 프로그램에 등록하지 못했습니다 — {0}",
+      "en": "Could not register the Windows startup program - {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "Windows 시작 프로그램에서 빼지 못했습니다 — {0}",
+      "en": "Could not remove the Windows startup program - {0}",
+      "ctx": ""
+    },
+    {
       "ko": "Windows 전용 (리눅스는 CUDA 프리빌드 없음)",
       "en": "Windows only (no prebuilt CUDA build for Linux)",
+      "ctx": ""
+    },
+    {
+      "ko": "Windows에 로그인하면 관리 패널 실행",
+      "en": "Open the control panel when I sign in to Windows",
+      "ctx": ""
+    },
+    {
+      "ko": "Windows에 로그인하면 관리 패널이 실행됩니다",
+      "en": "The control panel opens when you sign in to Windows",
+      "ctx": ""
+    },
+    {
+      "ko": "Windows에 로그인해도 관리 패널을 실행하지 않습니다",
+      "en": "The control panel no longer opens when you sign in to Windows",
       "ctx": ""
     },
     {
@@ -1186,6 +1281,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0} / {1}개",
+      "en": "{0} / {1}",
+      "ctx": ""
+    },
+    {
       "ko": "{0} — LLM 탭에서 서비스·키·모델 ID를 정하고 [설정 적용]을 누르세요",
       "en": "{0} - choose the service, key and model ID in the LLM tab, then press [Apply settings]",
       "ctx": ""
@@ -1238,6 +1338,31 @@
     {
       "ko": "{0} 런타임 아카이브(cudart)가 없습니다 — 라이브러리 탭 → 필수 파일에서 llama.cpp ({0})를 다시 다운로드하세요.",
       "en": "{0} runtime archive (cudart) is missing - download llama.cpp ({0}) again from the Library tab -> Required files.",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 목소리를 만드는 중… 처음에는 몇 초 걸릴 수 있습니다",
+      "en": "Making the {0} voice... the first time can take a few seconds",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 목소리를 만들었습니다 — 재생기의 ▶를 눌러 들어 보세요",
+      "en": "The {0} voice is ready - press ▶ on the player to listen",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 미리 듣기",
+      "en": "Preview {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 미리 듣기 — 재생 중",
+      "en": "Previewing {0} - playing",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 미리 듣기를 마쳤습니다",
+      "en": "Finished previewing {0}",
       "ctx": ""
     },
     {
@@ -1348,6 +1473,21 @@
     {
       "ko": "{0}에는 {1} 프리빌드가 없습니다",
       "en": "No prebuilt {1} build for {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}자 — {1}",
+      "en": "{0} characters - {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}줄",
+      "en": "{0} lines",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}줄 · 가린 자리 {1}곳",
+      "en": "{0} lines · {1} masked",
       "ctx": ""
     },
     {
@@ -1516,6 +1656,11 @@
       "ctx": ""
     },
     {
+      "ko": "가장 최근 {0}",
+      "en": "latest {0}",
+      "ctx": ""
+    },
+    {
       "ko": "가져오기 실패: {0}",
       "en": "Couldn't import: {0}",
       "ctx": ""
@@ -1533,6 +1678,11 @@
     {
       "ko": "감정",
       "en": "Emotion",
+      "ctx": ""
+    },
+    {
+      "ko": "감정 {0}개",
+      "en": "{0} emotions",
       "ctx": ""
     },
     {
@@ -1558,6 +1708,11 @@
     {
       "ko": "감정은 {0} 중 하나여야 합니다",
       "en": "Emotion must be one of {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "개",
+      "en": "copies",
       "ctx": ""
     },
     {
@@ -1616,6 +1771,11 @@
       "ctx": ""
     },
     {
+      "ko": "고친 내용까지 넣으려면 먼저 [설정 적용]을 누르세요.",
+      "en": "To include your edits, press [Apply settings] first.",
+      "ctx": ""
+    },
+    {
       "ko": "관계",
       "en": "Relationships",
       "ctx": ""
@@ -1648,6 +1808,31 @@
     {
       "ko": "관리 패널을 불러오지 못했습니다",
       "en": "Couldn't load the control panel",
+      "ctx": ""
+    },
+    {
+      "ko": "관리 패널을 켜면 서버도 시작",
+      "en": "Start the server with the control panel",
+      "ctx": ""
+    },
+    {
+      "ko": "관리 패널을 켤 때 서버도 시작합니다",
+      "en": "The server now starts together with the control panel",
+      "ctx": ""
+    },
+    {
+      "ko": "관리 패널을 켤 때 서버를 시작하지 않습니다",
+      "en": "The server no longer starts with the control panel",
+      "ctx": ""
+    },
+    {
+      "ko": "관리 패널을 켤 때 필수 파일과 대화 모델이 준비돼 있으면 메인 서버도 함께 시작합니다. 바로 저장됩니다.",
+      "en": "When the control panel opens, the main server starts too if the required files and the chat model are ready. Saved right away.",
+      "ctx": ""
+    },
+    {
+      "ko": "관리 패널을 켤 때 하루 한 번, 그리고 대화 로그 초기화·서버 설정 초기화 직전에 데이터베이스를 data/backups 폴더에 복사해 두고 최근 것부터 보관 개수만큼 남깁니다. 백업 파일에도 대화 기록이 들어 있습니다. 바로 저장됩니다.",
+      "en": "Once a day when the control panel opens, and right before resetting chat logs or server settings, the database is copied to the data/backups folder and the newest copies are kept up to the number set here. Backup files contain your chat history too. Saved right away.",
       "ctx": ""
     },
     {
@@ -1696,6 +1881,11 @@
       "ctx": ""
     },
     {
+      "ko": "그래도 지금 적용된 설정으로 저장할까요?",
+      "en": "Save with the settings applied now anyway?",
+      "ctx": ""
+    },
+    {
       "ko": "그래픽카드 메모리가 부족할 때 외부 LLM 서비스를 씁니다",
       "en": "Uses an external LLM service when your graphics card is low on memory",
       "ctx": ""
@@ -1716,8 +1906,18 @@
       "ctx": ""
     },
     {
+      "ko": "기간",
+      "en": "Period",
+      "ctx": ""
+    },
+    {
       "ko": "기간은 날짜(YYYY-MM-DD)나 로그 번호로 적어 주세요 — {0}",
       "en": "Enter the range as a date (YYYY-MM-DD) or a log number: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "기간의 시작 날짜가 끝 날짜보다 뒤입니다 — 날짜를 바꿔 주세요",
+      "en": "The start date is after the end date - change the dates",
       "ctx": ""
     },
     {
@@ -1733,6 +1933,11 @@
     {
       "ko": "기본",
       "en": "Default",
+      "ctx": ""
+    },
+    {
+      "ko": "기본 목소리",
+      "en": "Default voice",
       "ctx": ""
     },
     {
@@ -1856,6 +2061,21 @@
       "ctx": ""
     },
     {
+      "ko": "꺼짐 — 다른 기기도 토큰 없이 접속합니다",
+      "en": "Off - other devices connect without a token",
+      "ctx": ""
+    },
+    {
+      "ko": "끄기",
+      "en": "Turn off",
+      "ctx": ""
+    },
+    {
+      "ko": "끝",
+      "en": "End",
+      "ctx": ""
+    },
+    {
       "ko": "남성",
       "en": "Male",
       "ctx": ""
@@ -1883,6 +2103,11 @@
     {
       "ko": "내보내기는 언제든 안전합니다. 가져오기는 메인 서버를 중지한 뒤에만 되고, 기존 DB는 data/ 안에 자동 백업됩니다.",
       "en": "Exporting is always safe. Importing only works after stopping the main server, and the existing DB is backed up automatically in data/.",
+      "ctx": ""
+    },
+    {
+      "ko": "내보낸 파일에는 대화가 그대로 들어 있습니다. 다른 사람에게 보내거나 공유 폴더에 둘 때는 조심하세요.",
+      "en": "The exported file contains your conversations as they are. Be careful when sending it to others or keeping it in a shared folder.",
       "ctx": ""
     },
     {
@@ -1926,8 +2151,28 @@
       "ctx": ""
     },
     {
+      "ko": "다른 기기에서 접속",
+      "en": "Connecting from other devices",
+      "ctx": ""
+    },
+    {
+      "ko": "다른 기기에서 접속 허용",
+      "en": "Allow other devices",
+      "ctx": ""
+    },
+    {
+      "ko": "다른 기기에서 접속이 허용돼 있으면 같은 네트워크의 기기가 토큰 없이 들어올 수 있습니다.",
+      "en": "While other devices are allowed, devices on the same network can connect without a token.",
+      "ctx": ""
+    },
+    {
       "ko": "다른 셀을 편집 중입니다 — 저장(Enter)하거나 취소(Esc)한 뒤 시도하세요.",
       "en": "Another cell is being edited - save (Enter) or cancel (Esc) it first.",
+      "ctx": ""
+    },
+    {
+      "ko": "다시 등록",
+      "en": "Register again",
       "ctx": ""
     },
     {
@@ -2001,6 +2246,31 @@
       "ctx": ""
     },
     {
+      "ko": "대화 기록과 기억, API 키·접속 토큰 값은 들어가지 않습니다. 로그 속 대화 문장은 <대화 가림>, 이름·컨셉 같은 개인 설정은 <설정됨>, 비밀값처럼 보이는 글은 <비밀값>, 경로 속 사용자 폴더 이름은 <사용자>로 가려집니다(노란 표시).",
+      "en": "Chat history, memories and the values of API keys and the access token are not included. Conversation text in the logs becomes <대화 가림>, personal settings such as names and the concept become <설정됨>, secret-looking text becomes <비밀값>, and the user-folder name in paths becomes <사용자> (highlighted in yellow).",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 기록과 기억은 그대로 두고, 캐릭터가 이어서 보는 최근 대화만 비웁니다. 다음 말부터 새로 시작합니다.",
+      "en": "Keeps chat history and memories and only clears the recent conversation the character follows. The next message starts fresh.",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 기록과 기억은 그대로 두고, 캐릭터가 이어서 보는 최근 대화만 비웁니다. 다음 말부터 앞 대화에 끌려가지 않습니다.",
+      "en": "Chat history and memories stay; only the recent conversation the character follows is cleared. From the next message the character is no longer pulled along by the earlier conversation.",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 내보내기",
+      "en": "Export conversation",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 내보내기 실패: {0}",
+      "en": "Exporting the conversation failed: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "대화 로그 초기화",
       "en": "Reset chat logs",
       "ctx": ""
@@ -2041,6 +2311,16 @@
       "ctx": ""
     },
     {
+      "ko": "대화를 내보냈습니다: {0} — 대화가 그대로 들어 있으니 보관에 조심하세요",
+      "en": "Exported the conversation: {0} - it contains your conversations as they are, so keep it carefully",
+      "ctx": ""
+    },
+    {
+      "ko": "대화를 메모장이나 다른 프로그램에서 바로 열리는 파일로 내려받습니다. 데이터베이스 백업과 달리 대화만 들어갑니다(기억·설정 제외).",
+      "en": "Downloads your conversations as a file that opens directly in Notepad or other programs. Unlike a database backup it holds only the conversations (no memories or settings).",
+      "ctx": ""
+    },
+    {
       "ko": "덮어쓰기 값은 참·거짓이어야 합니다",
       "en": "The overwrite value must be true or false",
       "ctx": ""
@@ -2061,8 +2341,18 @@
       "ctx": ""
     },
     {
+      "ko": "두 날짜 모두 포함합니다. 한쪽을 비우면 처음부터 또는 끝까지, 둘 다 비우면 전체를 내보냅니다. 파일 속 제목과 이름표는 관리 패널 언어를 따릅니다.",
+      "en": "Both dates are included. Leave one empty to start from the beginning or run to the end; leave both empty to export everything. Headings and labels in the file follow the control panel language.",
+      "ctx": ""
+    },
+    {
       "ko": "드라이브",
       "en": "Drive",
+      "ctx": ""
+    },
+    {
+      "ko": "등록된 실행 경로가 지금 관리 패널과 다릅니다 — 설치 폴더를 옮겼다면 다시 등록하세요.",
+      "en": "The registered launch path differs from this control panel - if you moved the install folder, register again.",
       "ctx": ""
     },
     {
@@ -2108,6 +2398,16 @@
     {
       "ko": "로그를 복사하지 못했습니다: {0}",
       "en": "Couldn't copy the log: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "로그인 시 관리 패널 실행은 Windows에서만 설정할 수 있습니다",
+      "en": "Opening the control panel at sign-in can only be set on Windows",
+      "ctx": ""
+    },
+    {
+      "ko": "로그인 시 실행 값은 켬·끔(true·false)이어야 합니다",
+      "en": "The sign-in launch value must be on or off (true/false)",
       "ctx": ""
     },
     {
@@ -2161,8 +2461,18 @@
       "ctx": ""
     },
     {
+      "ko": "만들기",
+      "en": "Create",
+      "ctx": ""
+    },
+    {
       "ko": "말 속도",
       "en": "Speaking speed",
+      "ctx": ""
+    },
+    {
+      "ko": "말 속도 값",
+      "en": "Speaking speed value",
       "ctx": ""
     },
     {
@@ -2246,8 +2556,18 @@
       "ctx": ""
     },
     {
+      "ko": "메인 서버 주소",
+      "en": "Main server address",
+      "ctx": ""
+    },
+    {
       "ko": "메인 서버는 재시작 시 반영됩니다",
       "en": "Takes effect on the main server after a restart",
+      "ctx": ""
+    },
+    {
+      "ko": "메인 서버를 재시작합니다",
+      "en": "Restarting the main server",
       "ctx": ""
     },
     {
@@ -2258,6 +2578,11 @@
     {
       "ko": "모니터링",
       "en": "Monitoring",
+      "ctx": ""
+    },
+    {
+      "ko": "모니터링 탭에서 [재시작]하면 대화에 반영됩니다",
+      "en": "Press [Restart] on the Monitoring tab to use it in conversations",
       "ctx": ""
     },
     {
@@ -2351,6 +2676,11 @@
       "ctx": ""
     },
     {
+      "ko": "문의에 필요한 자료를 zip 파일 하나로 저장합니다. 저장하기 전에 들어갈 내용을 파일별로 먼저 보여 줍니다.",
+      "en": "Saves what a support request needs as one zip file. Before saving, it shows what will go in, file by file.",
+      "ctx": ""
+    },
+    {
       "ko": "문의할 때 붙여 넣을 요약(버전·OS·GPU·서비스 상태·최근 진단·포트 충돌·DB 상태)을 클립보드에 복사합니다. API 키와 대화 내용은 들어가지 않습니다.",
       "en": "Copies a summary to paste when asking for help (version, OS, GPU, service states, recent diagnosis, port conflicts, DB state). API keys and conversation text are not included.",
       "ctx": ""
@@ -2358,6 +2688,31 @@
     {
       "ko": "문제: {0}",
       "en": "Problem: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "미리 듣기",
+      "en": "Preview",
+      "ctx": ""
+    },
+    {
+      "ko": "미리 듣기: {0}",
+      "en": "Preview: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "미리 듣기는 저장하지 않은 파일·대사·언어와 아래 말 속도로 들려주고 아무것도 저장하지 않습니다. 서버와 TTS가 켜져 있어야 하고, 캐릭터가 대답하는 중에는 막힙니다. 미리 들을 수 있는 파일은 사용자 폴더, 내장 목소리 폴더, 지금 쓰는 참조 음성 폴더 안의 .wav뿐입니다 — 다른 곳의 파일은 문서 폴더처럼 사용자 폴더 안으로 옮긴 뒤 고르세요.",
+      "en": "Preview plays unsaved files, transcripts and languages at the speaking speed below and saves nothing. The server and TTS must be running, and it is blocked while the character is replying. Only .wav files inside your user folder, the built-in voice folder or a folder that holds a reference voice in use can be previewed - move a file kept elsewhere into your user folder, such as Documents, and choose it there.",
+      "ctx": ""
+    },
+    {
+      "ko": "미리 들을 문장",
+      "en": "Preview sentence",
+      "ctx": ""
+    },
+    {
+      "ko": "미리보기를 본 뒤에는 바로 저장하세요. 그 사이 새 로그 줄이 더 들어갈 수 있고, 그 줄도 같은 규칙으로 가려집니다.",
+      "en": "Save right after viewing the preview. New log lines may be added in between, and they are masked by the same rules.",
       "ctx": ""
     },
     {
@@ -2373,6 +2728,11 @@
     {
       "ko": "바뀐 탭: {0}",
       "en": "Changed tabs: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "바로 적용",
+      "en": "Applies now",
       "ctx": ""
     },
     {
@@ -2406,6 +2766,11 @@
       "ctx": ""
     },
     {
+      "ko": "변경 있음 (바로 적용)",
+      "en": "Pending changes (applies now)",
+      "ctx": ""
+    },
+    {
       "ko": "변경 있음 (재시작)",
       "en": "Pending changes (restart)",
       "ctx": ""
@@ -2413,6 +2778,16 @@
     {
       "ko": "변경 취소",
       "en": "Discard changes",
+      "ctx": ""
+    },
+    {
+      "ko": "보관 개수",
+      "en": "Keep",
+      "ctx": ""
+    },
+    {
+      "ko": "보관 개수: {0}",
+      "en": "Keep: {0}",
       "ctx": ""
     },
     {
@@ -2428,6 +2803,11 @@
     {
       "ko": "복사",
       "en": "Copy",
+      "ctx": ""
+    },
+    {
+      "ko": "복사하지 못했습니다 — 칸을 선택한 뒤 Ctrl+C로 복사하세요",
+      "en": "Could not copy - select the field and press Ctrl+C",
       "ctx": ""
     },
     {
@@ -2466,6 +2846,11 @@
       "ctx": ""
     },
     {
+      "ko": "불러오기",
+      "en": "Load",
+      "ctx": ""
+    },
+    {
       "ko": "불러올 수 없습니다: {0}",
       "en": "Couldn't load: {0}",
       "ctx": ""
@@ -2483,6 +2868,11 @@
     {
       "ko": "비우면 기본값 {0}",
       "en": "Empty uses the default {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "비우면 정해 둔 인사말을 읽습니다",
+      "en": "Leave empty to hear a set greeting",
       "ctx": ""
     },
     {
@@ -2518,6 +2908,11 @@
     {
       "ko": "사용 안 함",
       "en": "disabled",
+      "ctx": ""
+    },
+    {
+      "ko": "사용 중",
+      "en": "In use",
       "ctx": ""
     },
     {
@@ -2816,8 +3211,38 @@
       "ctx": ""
     },
     {
+      "ko": "새 대화 시작",
+      "en": "Start a new conversation",
+      "ctx": ""
+    },
+    {
+      "ko": "새 대화 시작 실패: {0}",
+      "en": "Starting a new conversation failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "새 대화 시작 요청 실패: {0}",
+      "en": "The new-conversation request failed: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "새 대화를 시작하지 못했습니다",
       "en": "Could not start a new conversation",
+      "ctx": ""
+    },
+    {
+      "ko": "새 대화를 시작합니다.",
+      "en": "Start a new conversation.",
+      "ctx": ""
+    },
+    {
+      "ko": "새 대화를 시작했습니다 — {0}번 대화까지는 캐릭터가 이어서 보지 않습니다",
+      "en": "Started a new conversation - the character no longer follows messages up to #{0}",
+      "ctx": ""
+    },
+    {
+      "ko": "새 대화를 시작했습니다 — 아직 이어서 볼 대화가 없었습니다",
+      "en": "Started a new conversation - there was no conversation to follow yet",
       "ctx": ""
     },
     {
@@ -2831,8 +3256,18 @@
       "ctx": ""
     },
     {
+      "ko": "새 접속 토큰",
+      "en": "New access token",
+      "ctx": ""
+    },
+    {
       "ko": "새 진단이 나올 때까지 숨깁니다",
       "en": "Hide until a new diagnosis arrives",
+      "ctx": ""
+    },
+    {
+      "ko": "새로 만들기",
+      "en": "Create new",
       "ctx": ""
     },
     {
@@ -2933,6 +3368,11 @@
     {
       "ko": "서버 업데이트",
       "en": "Server update",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 자동 시작 값은 켬·끔(true·false)이어야 합니다",
+      "en": "The server auto-start value must be on or off (true/false)",
       "ctx": ""
     },
     {
@@ -3051,6 +3491,21 @@
       "ctx": ""
     },
     {
+      "ko": "설정 저장됨 — 메인 서버를 재시작해야 반영되는 변경이 있습니다",
+      "en": "Settings saved - some changes take effect only after the main server restarts",
+      "ctx": ""
+    },
+    {
+      "ko": "설정 저장됨 — 모니터링 탭에서 [재시작]하면 반영됩니다",
+      "en": "Settings saved - press [Restart] on the Monitoring tab to apply them",
+      "ctx": ""
+    },
+    {
+      "ko": "설정 저장됨 — 바로 적용됐습니다",
+      "en": "Settings saved - applied right away",
+      "ctx": ""
+    },
+    {
       "ko": "설정 적용",
       "en": "Apply settings",
       "ctx": ""
@@ -3073,6 +3528,11 @@
     {
       "ko": "설정 초기화 요청 실패: {0}",
       "en": "Settings reset request failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 DB에 저장하지 못했습니다 — 관리 패널을 다시 켜면 이전 설정으로 돌아갈 수 있습니다",
+      "en": "Could not save the settings to the DB - they may go back to the previous ones when the control panel restarts",
       "ctx": ""
     },
     {
@@ -3228,6 +3688,11 @@
     {
       "ko": "아직 받을 수 있는 서버 릴리스가 없습니다",
       "en": "No server release is available yet",
+      "ctx": ""
+    },
+    {
+      "ko": "아직 없음",
+      "en": "none yet",
       "ctx": ""
     },
     {
@@ -3401,6 +3866,11 @@
       "ctx": ""
     },
     {
+      "ko": "예: 루시아 기본",
+      "en": "e.g. Lucia default",
+      "ctx": ""
+    },
+    {
       "ko": "예: 사용자의 고양이 이름은 복실이다. 다음달 3일에 이사한다.",
       "en": "e.g. The user's cat is named Boksil. Moving on the 3rd of next month.",
       "ctx": ""
@@ -3511,6 +3981,11 @@
       "ctx": ""
     },
     {
+      "ko": "음성 파일 서버 주소",
+      "en": "Voice file server address",
+      "ctx": ""
+    },
+    {
       "ko": "음성 합성",
       "en": "Speech synthesis",
       "ctx": ""
@@ -3581,6 +4056,16 @@
       "ctx": ""
     },
     {
+      "ko": "이 줄의 참조 음성으로 만든 목소리를 바로 들려줍니다(저장하지 않은 값 그대로, 아무것도 저장하지 않음)",
+      "en": "Plays a voice made from this row's reference audio right away (unsaved values as they are; nothing is saved)",
+      "ctx": ""
+    },
+    {
+      "ko": "이 칸만 바꿨다면 [설정 적용]을 눌러도 서버를 다시 띄우지 않고 바로 저장됩니다",
+      "en": "If you changed only these fields, [Apply settings] saves right away without restarting the server",
+      "ctx": ""
+    },
+    {
       "ko": "이 칸을 저장하면 페이지를 새로 읽어 저장된 설정을 다시 불러옵니다.",
       "en": "Saving this cell reloads the page with the saved settings.",
       "ctx": ""
@@ -3606,6 +4091,11 @@
       "ctx": ""
     },
     {
+      "ko": "이 토큰은 지금만 볼 수 있습니다 — 복사해서 다른 기기에서 쓰는 클라이언트의 서버 탭 접속 토큰 칸에 넣으세요. 닫으면 끝 네 글자만 남습니다.",
+      "en": "You can see this token only now - copy it into the access token field in the Server tab of the client on the other device. After closing, only the last four characters remain.",
+      "ctx": ""
+    },
+    {
       "ko": "이 프리셋의 API 키가 없습니다 — 먼저 저장하세요",
       "en": "No API key for this preset - save one first",
       "ctx": ""
@@ -3613,6 +4103,11 @@
     {
       "ko": "이달",
       "en": "This month",
+      "ctx": ""
+    },
+    {
+      "ko": "이름",
+      "en": "Name",
       "ctx": ""
     },
     {
@@ -3721,8 +4216,48 @@
       "ctx": ""
     },
     {
+      "ko": "자동 백업",
+      "en": "Automatic backup",
+      "ctx": ""
+    },
+    {
+      "ko": "자동 백업 보관 개수를 {0}개로 바꿨습니다",
+      "en": "Automatic backups now keep {0} copies",
+      "ctx": ""
+    },
+    {
+      "ko": "자동 백업 설정을 읽지 못했습니다: {0}",
+      "en": "Could not read the automatic backup settings: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "자동 백업 설정을 저장하지 못했습니다: {0}",
+      "en": "Could not save the automatic backup settings: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "자동 백업 켜기 값은 켬·끔(true·false)이어야 합니다",
       "en": "The auto-backup setting must be on or off (true or false)",
+      "ctx": ""
+    },
+    {
+      "ko": "자동 백업을 껐습니다",
+      "en": "Turned off automatic backup",
+      "ctx": ""
+    },
+    {
+      "ko": "자동 백업을 켰습니다 — 관리 패널을 켤 때 하루 한 번 백업합니다",
+      "en": "Turned on automatic backup - a backup is taken once a day when the control panel opens",
+      "ctx": ""
+    },
+    {
+      "ko": "자동 시작 설정을 읽지 못했습니다: {0}",
+      "en": "Could not read the auto-start settings: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "자동 시작 설정을 저장하지 못했습니다: {0}",
+      "en": "Could not save the auto-start settings: {0}",
       "ctx": ""
     },
     {
@@ -3816,6 +4351,11 @@
       "ctx": ""
     },
     {
+      "ko": "저장 시각",
+      "en": "Saved at",
+      "ctx": ""
+    },
+    {
       "ko": "저장 실패: {0}",
       "en": "Couldn't save: {0}",
       "ctx": ""
@@ -3866,6 +4406,11 @@
       "ctx": ""
     },
     {
+      "ko": "저장된 프로필이 없습니다. 위에 이름을 적고 [프로필로 저장]을 누르세요.",
+      "en": "No saved profiles. Enter a name above and press [Save as profile].",
+      "ctx": ""
+    },
+    {
       "ko": "저장됨 {0}",
       "en": "Saved {0}",
       "ctx": ""
@@ -3873,6 +4418,16 @@
     {
       "ko": "저장됨: {0}",
       "en": "Saved: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "저장한 설정 중에 메인 서버를 다시 띄워야 반영되는 것이 있습니다.",
+      "en": "Some of the saved settings take effect only after the main server restarts.",
+      "ctx": ""
+    },
+    {
+      "ko": "저장할 파일: {0} — 아래 파일 {1}개가 zip 하나에 들어갑니다. 파일 이름을 눌러 내용을 펼쳐 보세요.",
+      "en": "File to save: {0} - the {1} files below go into one zip. Click a file name to see its contents.",
       "ctx": ""
     },
     {
@@ -3921,6 +4476,11 @@
       "ctx": ""
     },
     {
+      "ko": "적용하지 않은 설정 변경은 사라집니다.",
+      "en": "Unapplied settings changes will be lost.",
+      "ctx": ""
+    },
+    {
       "ko": "적용하지 않은 설정 변경이 사라집니다. 언어를 바꿀까요?",
       "en": "Pending settings changes will be lost. Change the language?",
       "ctx": ""
@@ -3946,6 +4506,11 @@
       "ctx": ""
     },
     {
+      "ko": "접속 토큰",
+      "en": "Access token",
+      "ctx": ""
+    },
+    {
       "ko": "접속 토큰은 /api/access-token으로 저장합니다",
       "en": "Save the access token through /api/access-token",
       "ctx": ""
@@ -3953,6 +4518,41 @@
     {
       "ko": "접속 토큰은 {0}~{1}자의 영문·숫자와 . _ ~ - 만 쓸 수 있습니다",
       "en": "The access token must be {0}-{1} characters of letters, digits and . _ ~ - only",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 토큰을 껐습니다",
+      "en": "Turned off the access token",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 토큰을 끄지 못했습니다: {0}",
+      "en": "Could not turn off the access token: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 토큰을 끕니다.",
+      "en": "Turn off the access token.",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 토큰을 만들었습니다 — 지금 복사해 두세요({0})",
+      "en": "Created an access token - copy it now ({0})",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 토큰을 만들지 못했습니다: {0}",
+      "en": "Could not create an access token: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 토큰을 복사했습니다",
+      "en": "Copied the access token",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 토큰을 새로 만듭니다. 지금 토큰을 쓰는 다른 기기는 다시 접속할 때 새 토큰이 필요합니다.",
+      "en": "Create a new access token. Other devices using the current token will need the new one when they reconnect.",
       "ctx": ""
     },
     {
@@ -4016,6 +4616,16 @@
       "ctx": ""
     },
     {
+      "ko": "주소는 IP 주소(예: 0.0.0.0, 192.168.0.10)나 컴퓨터 이름만 쓸 수 있습니다",
+      "en": "Use an IP address (e.g. 0.0.0.0, 192.168.0.10) or a computer name",
+      "ctx": ""
+    },
+    {
+      "ko": "주소를 넣으세요",
+      "en": "Enter an address",
+      "ctx": ""
+    },
+    {
       "ko": "준비 중",
       "en": "starting",
       "ctx": ""
@@ -4036,8 +4646,23 @@
       "ctx": ""
     },
     {
+      "ko": "지금 관리 패널 경로로 다시 등록했습니다",
+      "en": "Registered again with this control panel's path",
+      "ctx": ""
+    },
+    {
+      "ko": "지금 설정과 같은 프로필입니다",
+      "en": "This profile matches the current settings",
+      "ctx": ""
+    },
+    {
       "ko": "지금 업데이트",
       "en": "Update now",
+      "ctx": ""
+    },
+    {
+      "ko": "지금 재시작할까요?",
+      "en": "Restart now?",
       "ctx": ""
     },
     {
@@ -4106,8 +4731,58 @@
       "ctx": ""
     },
     {
+      "ko": "진단 로그 파일",
+      "en": "Diagnostic log file",
+      "ctx": ""
+    },
+    {
+      "ko": "진단 로그 파일 설정을 저장하지 못했습니다: {0}",
+      "en": "Could not save the diagnostic log file setting: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "진단 로그 파일 켜기 값은 켬·끔(true·false)이어야 합니다",
       "en": "The diagnostic log file setting must be on or off (true or false)",
+      "ctx": ""
+    },
+    {
+      "ko": "진단 로그 파일을 껐습니다",
+      "en": "Turned off the diagnostic log file",
+      "ctx": ""
+    },
+    {
+      "ko": "진단 로그 파일을 켰습니다 — System 로그가 data/logs/server.log에도 남습니다",
+      "en": "Turned on the diagnostic log file - the System log is also written to data/logs/server.log",
+      "ctx": ""
+    },
+    {
+      "ko": "진단 로그 파일을 켰지만 파일을 열지 못했습니다 — {0}",
+      "en": "Turned on the diagnostic log file, but the file could not be opened - {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "진단 묶음 미리보기",
+      "en": "Diagnostics bundle preview",
+      "ctx": ""
+    },
+    {
+      "ko": "진단 묶음 저장",
+      "en": "Save diagnostics bundle",
+      "ctx": ""
+    },
+    {
+      "ko": "진단 묶음을 미리 보지 못했습니다: {0}",
+      "en": "Could not preview the diagnostics bundle: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "진단 묶음을 저장하지 못했습니다: {0}",
+      "en": "Could not save the diagnostics bundle: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "진단 묶음을 저장했습니다: {0} — 보내기 전에 한 번 열어 확인하세요",
+      "en": "Saved the diagnostics bundle: {0} - open and check it once before sending",
       "ctx": ""
     },
     {
@@ -4148,6 +4823,11 @@
     {
       "ko": "진행률: {0}% ({1} / {2})",
       "en": "Progress: {0}% ({1} / {2})",
+      "ctx": ""
+    },
+    {
+      "ko": "참조 음성",
+      "en": "Reference voice",
       "ctx": ""
     },
     {
@@ -4346,6 +5026,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 이름·컨셉·캐릭터 정보·사용자 이름·참조 음성·LoRA가 이 프로필 값으로 바뀌고 바로 저장됩니다.",
+      "en": "The character name, concept, character info, user name, reference voices and LoRA change to this profile's values and are saved right away.",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 정보",
       "en": "Character info",
       "ctx": ""
@@ -4366,6 +5051,16 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 탭이나 참조 음성에 적용하지 않은 변경이 있습니다 — 프로필에는 지금 적용된 설정이 저장됩니다.",
+      "en": "The Character tab or the reference voices have unapplied changes - the profile stores the settings applied now.",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 프로필",
+      "en": "Character profiles",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터가 대화에서 참고하는 사용자 정보입니다",
       "en": "Information about you that the character uses in conversation",
       "ctx": ""
@@ -4373,6 +5068,11 @@
     {
       "ko": "캐릭터가 말할 목소리를 만드는 중입니다 — 잠시 뒤 다시 누르세요",
       "en": "The character's voice is being generated. Press it again in a moment",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터마다 이름·컨셉·캐릭터 정보·사용자 이름·참조 음성·LoRA를 이름 붙여 저장해 두고 골라 씁니다. 저장은 지금 적용된 설정으로 합니다.",
+      "en": "Save each character's name, concept, character info, user name, reference voices and LoRA under a name and switch between them. Saving uses the settings applied now.",
       "ctx": ""
     },
     {
@@ -4398,6 +5098,11 @@
     {
       "ko": "캐시 읽기",
       "en": "Cache read",
+      "ctx": ""
+    },
+    {
+      "ko": "컨셉",
+      "en": "Concept",
       "ctx": ""
     },
     {
@@ -4456,8 +5161,28 @@
       "ctx": ""
     },
     {
+      "ko": "켜 두었지만 로그 파일을 열지 못했습니다 — {0}",
+      "en": "On, but the log file could not be opened - {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "켜고 [설정 적용]을 누르면 서버가 다시 켜지면서 같은 네트워크의 다른 기기도 접속할 수 있습니다. 끄면 이 컴퓨터의 클라이언트만 받습니다.",
+      "en": "Turn it on and press [Apply settings]: the server restarts and other devices on the same network can connect. Off accepts only clients on this computer.",
+      "ctx": ""
+    },
+    {
       "ko": "켜짐",
       "en": "on",
+      "ctx": ""
+    },
+    {
+      "ko": "켜짐 ({0})",
+      "en": "On ({0})",
+      "ctx": ""
+    },
+    {
+      "ko": "켜짐 — 이 계정에서 읽을 수 없는 토큰입니다. 새로 만들거나 끄세요",
+      "en": "On - this account cannot read the token. Create a new one or turn it off",
       "ctx": ""
     },
     {
@@ -4531,8 +5256,18 @@
       "ctx": ""
     },
     {
+      "ko": "텍스트 (.txt)",
+      "en": "Text (.txt)",
+      "ctx": ""
+    },
+    {
       "ko": "토큰",
       "en": "tokens",
+      "ctx": ""
+    },
+    {
+      "ko": "토큰을 켜면 다른 기기는 토큰을 아는 경우에만 들어올 수 있습니다. 이 컴퓨터의 클라이언트는 토큰 없이 그대로 접속합니다. 켜고 끄는 데 재시작은 필요 없고, 이미 연결된 다른 기기는 다시 접속할 때부터 토큰을 확인합니다.",
+      "en": "With a token on, other devices can connect only if they know it. Clients on this computer keep connecting without it. Turning it on or off needs no restart, and devices already connected are checked when they reconnect.",
       "ctx": ""
     },
     {
@@ -4556,6 +5291,11 @@
       "ctx": ""
     },
     {
+      "ko": "포트 {0}",
+      "en": "port {0}",
+      "ctx": ""
+    },
+    {
       "ko": "포트 {0}를 다른 프로그램이 쓰고 있습니다 — {1}",
       "en": "Port {0} is used by another program - {1}",
       "ctx": ""
@@ -4568,6 +5308,11 @@
     {
       "ko": "폴더 열기",
       "en": "Open folder",
+      "ctx": ""
+    },
+    {
+      "ko": "폴더: {0} · 자동 백업 {1}개 · {2}",
+      "en": "Folder: {0} · {1} automatic backups · {2}",
       "ctx": ""
     },
     {
@@ -4601,6 +5346,26 @@
       "ctx": ""
     },
     {
+      "ko": "프로필 목록을 불러오지 못했습니다: {0}",
+      "en": "Could not load the profile list: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "프로필 불러오기 실패: {0}",
+      "en": "Loading the profile failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "프로필 삭제 실패: {0}",
+      "en": "Deleting the profile failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "프로필 이름",
+      "en": "Profile name",
+      "ctx": ""
+    },
+    {
       "ko": "프로필 이름에 줄바꿈·탭 같은 제어 문자는 쓸 수 없습니다",
       "en": "A profile name can't contain control characters such as line breaks or tabs",
       "ctx": ""
@@ -4616,8 +5381,23 @@
       "ctx": ""
     },
     {
+      "ko": "프로필 저장 실패: {0}",
+      "en": "Saving the profile failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "프로필로 저장",
+      "en": "Save as profile",
+      "ctx": ""
+    },
+    {
       "ko": "프로필은 {0}개까지 저장할 수 있습니다 — 안 쓰는 프로필을 지운 뒤 저장하세요",
       "en": "You can save up to {0} profiles. Delete one you don't use, then save",
+      "ctx": ""
+    },
+    {
+      "ko": "프로필을 불러왔습니다. 메인 서버를 재시작해야 대화에 반영됩니다.",
+      "en": "Profile loaded. The main server must restart for conversations to use it.",
       "ctx": ""
     },
     {
@@ -4643,6 +5423,11 @@
     {
       "ko": "하루 토큰 예산(0=무제한)",
       "en": "Daily token budget (0 = unlimited)",
+      "ctx": ""
+    },
+    {
+      "ko": "하루 한 번 자동 백업",
+      "en": "Back up automatically once a day",
       "ctx": ""
     },
     {
@@ -4768,6 +5553,11 @@
     {
       "ko": "현재 폴더",
       "en": "Current folder",
+      "ctx": ""
+    },
+    {
+      "ko": "형식",
+      "en": "Format",
       "ctx": ""
     },
     {

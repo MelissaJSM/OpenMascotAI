@@ -70,9 +70,25 @@
 | 가이드 · About me | 내용 자체가 글이라 그림으로 옮길 것이 없다 |
 | 디버그 | 개발자용 — 본문에서 짧게만 다룬다 |
 
+## 3차 목록 (2026-10-02 서버 관리 UI 새 화면 — 미촬영)
+
+서버 기능 화면 묶음(W3)에서 관리 패널에 새로 생긴 장면입니다. 탭 전체 그림은 `scripts/docs/shoot_server.py` 가 다시 찍으면 새 카드까지 함께 담기지만, 아래는 창이 열리거나 값이 들어간 상태라 따로 찍어야 합니다. 저장 위치는 `docs/manual/ko/images/server/`, `docs/manual/en/images/server/` 입니다.
+
+| 번호 | 이름 | 무엇을 | 어떤 상태로 | 들어갈 곳 |
+|---|---|---|---|---|
+| 24 | `server-autostart` | 모니터링 탭 상태 카드 | 진단 묶음 저장 버튼과 자동 시작 두 칸이 보이게 | server/monitoring.md 자동 시작 절 |
+| 25 | `server-diag-bundle` | 모니터링 탭 진단 묶음 미리보기 창 | settings.json을 펼쳐 노란 가림 표시가 보이게 | server/monitoring.md 진단 묶음 저장 절 |
+| 26 | `server-remote-access` | 모니터링 탭 맨 아래 다른 기기에서 접속 카드 | 허용을 켜고 접속 토큰 만들기 직후 원문 상자가 열린 상태. 찍은 뒤 토큰 글자는 가린다 | server/monitoring.md 다른 기기에서 접속 절 |
+| 27 | `server-auto-backup-export` | DB 탭 자동 백업·대화 내보내기 카드 | 보관 개수와 기간 칸이 보이게 | server/maintenance.md 자동 백업·대화 내보내기 절 |
+| 28 | `server-character-profiles` | 캐릭터 탭 맨 위 캐릭터 프로필 카드 | 프로필 두 개 이상, 하나에 사용 중 표시. 캐릭터 정보 제목 옆 바로 적용 표시도 보이면 좋음 | server/character.md 캐릭터 프로필 절 |
+| 29 | `server-tts-preview` | TTS 탭 참조 음성·미리 들을 문장·말 속도 | 한 줄을 미리 듣는 중이라 재생기가 보이게 | server/tts-filter-rag.md 미리 듣기·말 속도 절 |
+| 30 | `server-new-conversation` | 기억 탭 첫 카드 | 새 대화 시작 버튼이 보이게 | server/memory.md 새 대화 시작 절 |
+
 ## 진행 표시
 
 - [x] 한국어 1~16
 - [x] 영어 1~16
 - [x] 한국어 17~23
 - [x] 영어 17~23
+- [ ] 한국어 24~30
+- [ ] 영어 24~30

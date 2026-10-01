@@ -17,6 +17,19 @@ When restoring, the existing database is backed up automatically as `lucia-pre-r
 
 **Export before moving to another computer or reinstalling.** This one file carries your conversations and memories with you. API keys are not in this file, so enter them again on the new computer.
 
+## Automatic backup
+
+The **Automatic backup** card on the same tab copies the database on its own. Once a day when the control panel opens, and right before **Reset chat logs** and **Reset server settings**, it makes `lucia-auto-<date>-<time>.db` in `data/backups` in the server folder.
+
+| Field | Meaning |
+|---|---|
+| Back up automatically once a day | On at first. Turned off, no automatic backup is made at any of these times |
+| Keep | How many of the newest automatic backups to keep. 1 to 60, 7 at first |
+
+Both are saved as soon as you click or change them. You do not need to press **Apply settings**. The line under the card shows the folder and the name of the latest backup.
+
+To go back, choose that file with **Import DB (restore)** above. Automatic backups contain your chat history too.
+
 ## Export conversation
 
 To keep your conversations as readable text, press **Export conversation** on the same tab. Unlike a database backup, the result opens directly in Notepad or other programs.

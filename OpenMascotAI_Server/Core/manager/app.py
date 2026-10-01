@@ -8,12 +8,14 @@
 # 브라우저 경유 요청 방어(Core/runtime/origin_guard): 모든 HTTP 요청은 Host가 루프백 이름이어야 하고(보안 부록 S8),
 # 쓰기 요청·/ws는 Origin이 있으면 루프백 오리진만 통과한다.
 # 기동 때 저장된 진단 로그 파일 설정을 적용하고(보고서 D18), lifespan이 하루 1회 DB 자동 백업과 지난 실행의
-# DB 임시 파일 정리를 백그라운드 스레드로 돌린다(D19/F4·조사 A2 #16).
+# DB 임시 파일 정리를 백그라운드 스레드로 돌린다(D19/F4·조사 A2 #16). 기동 점검 스레드는 필수 파일 점검 뒤 서버 자동
+# 시작(F11 — 켜져 있고 준비됐으면 메인 서버 시작을 루프에 맡긴다, autostart.maybe_auto_start)을 거쳐 업데이트를 확인한다.
 # EN: Management-panel FastAPI app factory. create_app() wires EventBus, Supervisor, DownloadManager and
 #     UpdateService into app.state, runs one-time DB/config migrations, mounts routes/ builders, serves
 #     the /ws event channel and static Ui/web. Entered from openmascotai.py. Every HTTP request must carry a
 #     loopback Host; writes and /ws must carry no Origin or a loopback one. At startup it applies the saved
-#     diagnostic-log choice and, in the background, takes the daily DB auto-backup and removes stale DB temp files.
+#     diagnostic-log choice and, in the background, takes the daily DB auto-backup and removes stale DB temp files;
+#     after the essential-file check it starts the main server when "start with the panel" is on.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import contextlib
@@ -31,7 +33,7 @@ import Core.runtime.server_config as server_config
 from Core.__version__ import __version__
 from Core.db import auto_backup
 from Core.db.sql_schema import DEFAULT_SLOT_CONTEXT, LEGACY_SLOT_CONTEXT, PREV_SLOT_CONTEXT
-from Core.manager import db_backup, db_service, diag_log, routes, startup_checks
+from Core.manager import autostart, db_backup, db_service, diag_log, routes, startup_checks
 from Core.manager.context import ManagerContext
 from Core.manager.downloads import DownloadManager
 from Core.manager.event_bus import EventBus
@@ -263,9 +265,28 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
                 logger.warning(f"GPU 모니터링 오류: {e}")
             await asyncio.sleep(GPU_POLL_INTERVAL)
 
+    def _schedule_auto_start(start_fn) -> None:
+        """서버 자동 시작(F11) — 워커 스레드에서 받은 코루틴 함수(supervisor.start)를 이벤트 루프 스레드에서 만들어 _fire로
+        띄운다(create_task는 스레드 안전하지 않다). 루프가 없거나 닫혔으면 경고만 — 사용자가 [시작]을 누르면 된다."""
+        loop = bus.loop
+        what = "서버 자동 시작"   # loc-ignore — 백그라운드 작업 이름(로그)
+        if loop is None or loop.is_closed():
+            logger.warning("[자동 시작] 이벤트 루프가 없어 서버를 시작하지 못했습니다 — [시작]을 누르세요")
+            return
+        try:
+            loop.call_soon_threadsafe(lambda: _fire(start_fn(), what))
+        except RuntimeError:
+            logger.warning("[자동 시작] 이벤트 루프가 닫혀 서버를 시작하지 못했습니다 — [시작]을 누르세요")
+
     def _startup_checks():
-        """기동 점검(필수 파일·llama.cpp 갱신·서버 업데이트)을 데몬 스레드에서 한 번 돌려 로그로 알린다."""
+        """기동 점검(필수 파일 → 서버 자동 시작 → llama.cpp 갱신·서버 업데이트)을 데몬 스레드에서 한 번 돌려 로그로 알린다.
+        자동 시작은 필수 파일 점검 뒤 — 켜져 있고 준비됐으면(autostart.maybe_auto_start) 업데이트 확인(네트워크)을 기다리지
+        않고 메인 서버를 띄운다. 판정이 터져도 업데이트 확인은 계속한다."""
         startup_checks.log_essential_check(gpus=startup_gpus)
+        try:
+            autostart.maybe_auto_start(supervisor, downloads, _schedule_auto_start)
+        except Exception:
+            logger.exception("[자동 시작] 판정 중 오류 — 서버는 모니터링 탭 [시작]으로 띄우세요")
         startup_checks.log_llamacpp_update_check()
         startup_checks.log_server_update_check(update_service)
 

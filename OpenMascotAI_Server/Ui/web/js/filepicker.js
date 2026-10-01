@@ -7,10 +7,13 @@
 // 않고 textContent로만 넣는다 — 파일명에 태그 문자가 있어도 스크립트가 되지 않는다.
 // 키보드로도 쓴다(보고서 U14) — 항목은 Tab으로 옮겨 다니고(tabindex), 폴더는 Enter·Space로 들어가며, 파일은 Space로 고르고
 // Enter로 확정한다(더블클릭과 같다). Esc는 어디서든 취소. 목록을 다시 그리면 첫 항목에 초점을 둔다.
+// 시작 폴더가 없으면 사용자 폴더(서버가 준 home — 긴 경로)에서 연다: 참조 음성 미리 듣기는 사용자 폴더 안의 파일을 받는다
+// (보고서 F18, 설명서 tts-filter-rag "미리 듣기"). 거기를 열 수 없으면 드라이브 목록의 첫 루트로.
 // 호출처: tabs/ttsfilter/ref_audio.js(참조 음성 찾아보기). 모달은 index.html의 #modal-root에 그린다.
 // EN: Modal file/folder picker backed by the server's /api/browse (replaces QFileDialog) —
 //     pickFile()/pickDir() resolve to a full path or null. Entries are inserted via textContent only and are
-//     keyboard-operable (Tab, Enter/Space, Esc closes). Used by tabs/ttsfilter/ref_audio.js; renders into #modal-root.
+//     keyboard-operable (Tab, Enter/Space, Esc closes). Without a start folder it opens the user folder (long path).
+//     Used by tabs/ttsfilter/ref_audio.js; renders into #modal-root.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "./api.js";
 import { t, tErr } from "./i18n.js";
@@ -46,6 +49,7 @@ function openPicker({ mode, exts = [], start = "" }) {
 
     const $ = (id) => root.querySelector(id);
     let cur = "", parent = "", selected = null, closed = false;
+    const tried = new Set();   // 처음 들어갈 곳 후보(사용자 폴더 → 루트들) 중 이미 시도한 곳 — 실패하면 다음 후보, 다 실패하면 안내만
 
     /** 모달이 열린 동안 Esc → 취소(보고서 U14). 닫힐 때 떼어 낸다. */
     const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); done(null); } };
@@ -64,8 +68,8 @@ function openPicker({ mode, exts = [], start = "" }) {
     $("#fp-roots").onchange = (e) => load(e.target.value);
 
     /**
-     * dir을 /api/browse로 읽어 목록을 다시 그린다. dir이 빈 문자열이면 루트(드라이브) 목록만 받아 첫 루트로 들어간다.
-     * 모달이 닫힌 뒤 늦게 돌아온 응답은 closed 플래그로 버린다.
+     * dir을 /api/browse로 읽어 목록을 다시 그린다. dir이 빈 문자열이면 루트(드라이브) 목록과 사용자 폴더(home)만 받아
+     * 사용자 폴더로(못 열면 첫 루트로) 들어간다. 모달이 닫힌 뒤 늦게 돌아온 응답은 closed 플래그로 버린다.
      */
     async function load(dir) {
       if (closed) return;
@@ -88,8 +92,9 @@ function openPicker({ mode, exts = [], start = "" }) {
       if (closed) return;
 
       fillRoots(out.roots || [], dir ? out.path : "");
-      if (!dir) {                              // 최초 진입: 첫 루트로 들어간다
-        if (out.roots && out.roots.length) load(out.roots[0]);
+      if (!dir) {                              // 최초 진입: 사용자 폴더(out.home, 긴 경로), 못 열었으면 다음 후보(루트)로
+        const next = [out.home, ...(out.roots || [])].find((p) => p && !tried.has(p));
+        if (next) { tried.add(next); load(next); }
         else showMessage(t("탐색할 수 있는 드라이브가 없습니다"));
         return;
       }

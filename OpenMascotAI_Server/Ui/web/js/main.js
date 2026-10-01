@@ -4,11 +4,17 @@
 // 설정 적용 버튼(숫자 칸 검사 → PUT /api/config + 미적용 강조 + 재시작 확인창), 미적용 탭 점·변경 취소, 로컬↔API 모드 전환 요청,
 // 언어 토글, 프로그램 종료(확인창), 부팅 실패 카드·관리 서버 연결 끊김 배너. 설정 적용 결과와 새로 읽은 뒤의 안내는
 // 사이드바 결과 알림(notice.js, 보고서 U1)으로도 보인다. 탭 모듈은 main.js를 import하지 않는다(의존은 한 방향).
+// 재시작이 필요 없는 설정(보고서 F17): GET /api/config의 panel_only_keys로 바뀐 키(dirty.changedKeys)가 전부 관리 패널
+// 전용이면 [설정 적용] 둘째 줄을 "변경 있음 (바로 적용)"으로 보이고 재시작을 묻지 않는다 — 그때는 ?defer_restart=1로 저장해
+// 서버가 그래도 재시작을 요구하면(기동 시점 설정과 다른 키 등, restart_deferred) 저장 뒤에 묻는다. 관리 전용 칸 묶음
+// (탭이 data-apply-keys로 표시)에는 "바로 적용" 배지를 단다.
 // EN: Entry module of the web admin panel — boots every tab module (init/applyConfig), wires the
 //     sidebar tab switch, the Apply button (number-field check, then PUT /api/config with dirty highlight and
 //     restart confirm), per-tab dirty dots and "discard changes", the local↔API provider-mode request from the
 //     monitoring tab, the language toggle, Exit (with a confirm when something would be lost), the boot-failure card
 //     and the connection-lost banner. Apply results and post-reload notices also go to the sidebar notice.
+//     Panel-only settings (panel_only_keys) apply without a restart: the button says so, saves without asking and
+//     asks afterwards only when the server still reports a deferred restart; panel-only field groups get a badge.
 //     Tabs never import main.js; shared collectors are injected downward (dirty.install/trackTabs, llm.setConfigCollector).
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "./api.js";
@@ -101,20 +107,35 @@ let applying = false;       // PUT 진행 중
 let savedMode = "local";    // WS status.provider_mode — 저장된 LLM 프로바이더 모드(토글 판정의 기준)
 let changedTabLabels = [];  // 미적용 변경이 있는 탭의 버튼 이름(표시 언어) — 설정 적용 버튼 툴팁
 const runningDownloads = new Set();   // 진행 중인 다운로드 키(download_progress·/api/state.downloads) — 종료 확인 사유
+let panelOnlyKeys = new Set();        // GET /api/config의 panel_only_keys — 바뀌어도 재시작이 필요 없는 설정 키(보고서 F17)
 
 /** 폼(LLM 탭 화면)이 고른 프로바이더 모드 — LLM 탭이 부팅에 실패했으면 그 폼을 읽지 않고 저장된 모드로 대신한다. */
 function formProviderMode() {
   return failedTabs.has("llm") ? savedMode : llm.providerMode();
 }
 
-// 실행 중 적용 확인창 — API 모드는 llama-server를 띄우지 않아 재시작이 수 초면 끝난다(스펙 2026-09-10 §7-1)
+/**
+ * 지금 [설정 적용]을 누르면 메인 서버를 다시 띄워야 할 것 같은가(웹의 짐작, 보고서 F17) — 바뀐 키 중 관리 패널 전용이 아닌 것이
+ * 있으면 참. 바뀐 키가 하나도 없어도 참이다(서버는 예전처럼 재시작한다). 최종 판정은 서버다(기동 시점 설정·표기 차이) —
+ * 거짓으로 짐작하고 묻지 않은 저장은 서버가 restart_deferred로 되돌려 주고 그때 묻는다(applyConfig·offerRestart).
+ */
+function restartLikely() {
+  const keys = dirty.isDirty() ? dirty.changedKeys() : [];
+  return !keys.length || keys.some((k) => !panelOnlyKeys.has(k));
+}
+
+/** 재시작이 끊는 것·걸리는 시간 한 줄 — API 모드는 llama-server를 띄우지 않아 수 초면 끝난다(스펙 2026-09-10 §7-1). */
+function restartCostText() {
+  return formProviderMode() === "api"
+    ? t("진행 중인 대화·음성은 끊깁니다. API 모드는 모델 로딩이 없어 수 초면 끝납니다.")
+    : t("진행 중인 대화·음성은 끊기고, 모델을 다시 불러오는 데 수십 초가 걸립니다.");
+}
+
+// 실행 중 적용 확인창 — 재시작이 필요해 보일 때만 미리 묻는다(보고서 F17)
 /** 메인 서버가 실행 중일 때 설정 적용 버튼이 띄우는 confirm 문구. 현재 폼의 프로바이더 모드에 따라 소요 시간 안내가 다르다. */
 function restartConfirmText() {
   // 문장마다 t()를 따로 부르고 줄바꿈은 번역 밖에서 잇는다(키가 문장 단위로 남게)
-  const slow = formProviderMode() === "api"
-    ? t("진행 중인 대화·음성은 끊깁니다. API 모드는 모델 로딩이 없어 수 초면 끝납니다.")
-    : t("진행 중인 대화·음성은 끊기고, 모델을 다시 불러오는 데 수십 초가 걸립니다.");
-  return t("설정을 저장하고 메인 서버를 재시작합니다.") + "\n" + slow + "\n" + t("계속할까요?");
+  return t("설정을 저장하고 메인 서버를 재시작합니다.") + "\n" + restartCostText() + "\n" + t("계속할까요?");
 }
 
 // 로컬↔API 전환 확인창(모니터링 토글) — 무엇이 바뀌고 무엇이 그대로인지·비용·재시작 여부를 한 번에.
@@ -178,8 +199,8 @@ window.addEventListener("oma:set-provider-mode", async (e) => {
 
 /**
  * 설정 적용 버튼의 라벨·둘째 줄·disabled·dirty 강조·툴팁(바뀐 탭)과 변경 취소 버튼 표시를 현재 상태
- * (applying·overall·dirty·running)에서 다시 그린다. dirty 전환·탭 목록 변경·WS status·적용 전후에 부른다.
- * 우선순위: 저장 중 > 재시작 중 > 변경 있음.
+ * (applying·overall·dirty·바뀐 키·running)에서 다시 그린다. dirty 전환·바뀐 키·탭 목록 변경·WS status·적용 전후에 부른다.
+ * 우선순위: 저장 중 > 재시작 중 > 변경 있음. 둘째 줄은 관리 전용 값만 바뀌었으면 "(바로 적용)", 아니면 실행 중일 때 "(재시작)".
  */
 function updateApplyButton() {
   const btn = document.getElementById("apply-btn");
@@ -190,6 +211,7 @@ function updateApplyButton() {
   let disabled = false;
   if (applying) { label = t("저장 중…"); disabled = true; }
   else if (overall === "restarting") { label = t("재시작 중…"); disabled = true; }
+  else if (isDirty && !restartLikely()) sub = t("변경 있음 (바로 적용)");
   else if (isDirty) sub = running ? t("변경 있음 (재시작)") : t("변경 있음");
   btn.textContent = label;
   if (sub) {
@@ -204,6 +226,7 @@ function updateApplyButton() {
   if (revert) revert.hidden = !isDirty || disabled;
 }
 dirty.onChange(updateApplyButton);
+dirty.onKeysChange(updateApplyButton);   // 관리 전용 값만 바뀌다가 재시작 키가 섞이는 등 — dirty 전환 없이도 둘째 줄이 바뀐다
 
 // 미적용 변경 여부를 관리 서버에 알려 둔다 — 파이썬은 폼을 모르므로 네이티브 창 X 확인(openmascotai.py)이 이 값을 읽는다
 // (POST /api/ui/dirty, 보고서 U2). 알리기 실패는 무시한다(확인창이 덜 뜰 뿐 동작은 막지 않는다).
@@ -246,11 +269,13 @@ on("status", (s) => {
 /**
  * 설정 저장 본체 — collectAll()을 PUT /api/config로 보내고 결과를 System 로그·각 탭 onSaved에 전한다.
  * 예외를 밖으로 내지 않는다(실패도 로그로 끝). applying 플래그는 호출자가 잡고 푼다.
+ * askBeforeRestart(보고서 F17): 재시작을 미리 묻지 않은 저장 — ?defer_restart=1로 보내 서버가 멋대로 재시작하지 않게 하고,
+ * 그래도 재시작이 필요하다는 답(restart_deferred)이 오면 저장을 마친 뒤 묻는다(offerRestart).
  */
-async function applyConfig() {
+async function applyConfig({ askBeforeRestart = false } = {}) {
   let result;
   try {
-    result = await api.put("/api/config", collectAll());
+    result = await api.put(askBeforeRestart ? "/api/config?defer_restart=1" : "/api/config", collectAll());
   } catch (err) {
     // 거부 사유(400 detail·detail_i18n)는 tErr로 번역 — 템플릿이 없으면 detail·message 원문
     report(t("설정 저장 실패: {0}", tErr(err)), "log-error");
@@ -269,11 +294,20 @@ async function applyConfig() {
     monitoring.appendLog({ channel: "system", css: "log-warning", message: line });
     return line;
   });
-  const saved = (result && result.restarted)
-    ? (formProviderMode() === "api"
-        ? t("설정 저장됨 — 메인 서버를 재시작합니다 (API 모드는 모델 로딩이 없어 빠릅니다)")
-        : t("설정 저장됨 — 메인 서버를 재시작합니다"))
-    : t("설정 저장됨 — 다음 서버 시작 시 반영됩니다");
+  // 결과 한 줄(보고서 F17) — 재시작함 / 재시작을 웹에 맡김(아래에서 묻는다) / 관리 전용만 바뀌어 바로 적용 / 꺼진 서버라 다음 시작 때.
+  // restart_required가 없는 옛 응답은 예전처럼 "다음 서버 시작 시 반영"
+  let saved;
+  if (result && result.restarted) {
+    saved = formProviderMode() === "api"
+      ? t("설정 저장됨 — 메인 서버를 재시작합니다 (API 모드는 모델 로딩이 없어 빠릅니다)")
+      : t("설정 저장됨 — 메인 서버를 재시작합니다");
+  } else if (result && result.restart_deferred) {
+    saved = t("설정 저장됨 — 메인 서버를 재시작해야 반영되는 변경이 있습니다");
+  } else if (result && result.restart_required === false) {
+    saved = t("설정 저장됨 — 바로 적용됐습니다");
+  } else {
+    saved = t("설정 저장됨 — 다음 서버 시작 시 반영됩니다");
+  }
   monitoring.appendLog({ channel: "system", css: "log-success", message: saved });
   if (warned.length) notify(saved + " · " + warned[0], "log-warning");
   else notify(saved, "log-success");
@@ -283,6 +317,42 @@ async function applyConfig() {
   dirty.rebase();
   // 주 프로세스가 내려가 있어도(재시작 없이 저장된 경우 포함) 서버 put_config가 status를 직접
   // 발행하므로(관리 서버 쪽 처리) 여기서 별도로 /api/state를 당겨올 필요가 없다.
+  if (result && result.restart_deferred) await offerRestart();
+}
+
+/**
+ * 저장 뒤 재시작 확인(보고서 F17) — 묻지 않고 저장했는데 서버가 재시작이 필요하다고 답했을 때(restart_deferred: 프로필을 불러오고
+ * 미뤄 둔 재시작, 폼 표기 차이 등). 확인하면 POST /api/server/restart, 아니면 나중에 재시작하라는 안내만 남긴다(저장은 이미 끝났다).
+ */
+async function offerRestart() {
+  const ask = t("저장한 설정 중에 메인 서버를 다시 띄워야 반영되는 것이 있습니다.") + "\n" + restartCostText() + "\n"
+    + t("지금 재시작할까요?");
+  if (!window.confirm(ask)) {
+    report(t("설정 저장됨 — 모니터링 탭에서 [재시작]하면 반영됩니다"), "log-warning");
+    return;
+  }
+  try {
+    await api.post("/api/server/restart");
+    report(t("메인 서버를 재시작합니다"), "log-success");
+  } catch (err) {
+    report(t("[{0} 실패] {1}", t("서버 재시작"), tErr(err)), "log-error");
+  }
+}
+
+/**
+ * 관리 패널 전용 설정(panel_only_keys)만 담은 칸 묶음에 "바로 적용" 배지를 단다(보고서 F17) — 탭이 제목 등에 data-apply-keys
+ * (공백으로 이은 설정 키)로 표시해 두고, 그 키가 전부 관리 전용일 때만 단다(서버 분류가 바뀌면 배지도 따라간다).
+ */
+function markPanelOnlyFields() {
+  for (const el of document.querySelectorAll("[data-apply-keys]")) {
+    const keys = el.dataset.applyKeys.split(/\s+/).filter(Boolean);
+    if (!keys.length || !keys.every((k) => panelOnlyKeys.has(k)) || el.querySelector(".apply-badge")) continue;
+    const badge = document.createElement("span");
+    badge.className = "apply-badge";
+    badge.textContent = t("바로 적용");
+    badge.title = t("이 칸만 바꿨다면 [설정 적용]을 눌러도 서버를 다시 띄우지 않고 바로 저장됩니다");
+    el.appendChild(badge);
+  }
 }
 
 /**
@@ -305,14 +375,17 @@ function blockedByInvalidFields() {
   return false;
 }
 
+// 재시작 확인창은 재시작이 필요해 보일 때만 미리 묻는다(보고서 F17 — W2까지는 실행 중이면 무조건 물었다). 관리 전용 값만
+// 바뀐 것 같으면 묻지 않고 저장하되 서버가 재시작을 멋대로 하지 않게 하고(askBeforeRestart), 필요하다는 답이 오면 그때 묻는다.
 document.getElementById("apply-btn").addEventListener("click", async () => {
   if (applying) return;
   if (blockedByInvalidFields()) return;     // 확인창보다 먼저 — 막힐 저장을 두고 재시작을 묻지 않는다
-  if (running && !window.confirm(restartConfirmText())) return;
+  const restart = restartLikely();
+  if (running && restart && !window.confirm(restartConfirmText())) return;
   applying = true;
   updateApplyButton();
   try {
-    await applyConfig();
+    await applyConfig({ askBeforeRestart: running && !restart });
   } finally {
     applying = false;
     updateApplyButton();   // 재시작이 걸렸다면 곧 status(restarting)가 와서 다시 비활성된다
@@ -457,7 +530,10 @@ async function boot() {
   let config;
   try {
     state = await api.get("/api/state");
-    config = (await api.get("/api/config")).config;
+    const cfg = await api.get("/api/config");
+    config = cfg.config;
+    // 재시작이 필요 없는 설정 키(보고서 F17) — 없으면(옛 서버) 빈 집합: 예전처럼 실행 중이면 늘 재시작을 묻는다
+    panelOnlyKeys = new Set(Array.isArray(cfg.panel_only_keys) ? cfg.panel_only_keys : []);
   } catch (err) {
     showBootFailure(tErr(err), Boolean(err && err.network));
     return;
@@ -475,6 +551,7 @@ async function boot() {
   for (const name of failedTabs) {
     report(t("{0} 탭 초기화 실패로 이 탭의 설정은 저장에서 제외됩니다(저장된 값은 그대로 둡니다)", tabLabel(name)), "log-error");
   }
+  markPanelOnlyFields();       // 탭 DOM이 그려진 뒤 — 관리 전용 칸 묶음에 "바로 적용" 배지
   // about 탭은 정적 — index에서 직접 렌더
   // WS 첫 status 프레임 전에도 확인창 판단이 맞도록 /api/state의 스냅샷으로 먼저 채운다
   running = !!(state.status && state.status.running);

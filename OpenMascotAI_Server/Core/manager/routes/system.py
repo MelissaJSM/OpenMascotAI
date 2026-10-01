@@ -24,12 +24,10 @@ import Core.runtime.server_config as server_config
 from Core.hardware import nvidia_driver
 from Core.__version__ import __version__
 from Core.LlamaCpp.autoselect import describe_model_folder, is_under, list_model_folders
-from Core.llm.providers import presets
-from Core.manager import browse, concept_gen, config_service, db_service
+from Core.manager import browse, concept_gen, config_service, db_service, readiness
 from Core.manager.context import ManagerContext
 from Core.manager.registry import lora_items_payload
-from Core.runtime import access_guard, process_utils, secrets
-from Core.runtime.essential_check import check_essential_files
+from Core.runtime import access_guard, process_utils
 from Core.runtime.process_utils import probe_host
 from Core.runtime.ui_text import UiText, ui_fields, ui_join, ui_str, ui_text, ui_value
 
@@ -59,48 +57,6 @@ def _port_conflict_items() -> list:
         items.append({"port": port, "holders": [{"name": h.name, "pid": h.pid} for h in holders],
                       **ui_fields("text", "포트 {0}를 다른 프로그램이 쓰고 있습니다 — {1}", port, names)})
     return items
-
-
-def _model_readiness() -> dict:
-    """대화 모델 준비 여부(첫 실행 카드 ②) — {"ok", "mode", "name", "problem", "problem_i18n"}. 저장된 설정 기준이다.
-    로컬: 모델 폴더가 정해졌고 코어·mmproj GGUF가 있다. API: 모델 ID가 있고(사용자 정의가 아니면) 키가 저장돼 있다."""
-    mode = server_config.normalize_provider_mode(server_config.LLM.PROVIDER_MODE)
-    if mode == "api":
-        preset = server_config.normalize_api_preset(server_config.API.PRESET)
-        model = str(server_config.API.MODEL or "").strip()
-        has_key = preset == "custom" or bool(secrets.key_hint(presets.key_preset_for(preset)))
-        if not model:
-            problem = ui_str("API 모델 ID가 정해지지 않았습니다")
-        elif not has_key:
-            problem = ui_str("API 키가 저장돼 있지 않습니다")
-        else:
-            problem = None
-        return {"ok": problem is None, "mode": mode, "name": model or None, **ui_value("problem", problem)}
-    location = str(server_config.LLM.LOCATION or "").strip()
-    if not location:
-        return {"ok": False, "mode": mode, "name": None,
-                **ui_value("problem", ui_str("대화 모델 폴더가 정해지지 않았습니다"))}
-    entry = describe_model_folder(location)
-    ok = entry["status"] == "ok"
-    return {"ok": ok, "mode": mode, "name": entry["id"] or None, **ui_value("problem", None if ok else entry["problem"])}
-
-
-def _setup_check(downloads) -> dict:
-    """첫 실행 카드·[시작] 확인창의 준비 점검(웹 U8) — 필수 파일 수·대화 모델·캐릭터. 디스크만 본다(스레드에서 부른다).
-
-    필수 파일은 기동 때 한 번 열거한 GPU로 만든 downloads.essential_items를 그대로 점검한다 — GPU를 다시 열거하지 않는다
-    (CUDA 같은 선택 항목은 기동 점검처럼 건너뛴 것으로 세지 않는다). ready = 필수 파일과 대화 모델이 갖춰짐(캐릭터는 권장).
-    """
-    results = check_essential_files(downloads.essential_items)
-    checked = [r for r in results if r.status != "skipped"]
-    missing = [r.key for r in checked if r.status != "ok"]
-    essentials = {"ok": len(checked) - len(missing), "total": len(checked), "missing": missing}
-    model = _model_readiness()
-    name = bool(str(server_config.LLM.LLM_CHARACTER_NAME or "").strip())
-    concept = bool(str(server_config.LLM.LLM_CHAT_FORMAT or "").strip())
-    return {"essentials": essentials, "model": model,
-            "character": {"ok": name and concept, "name": name, "concept": concept},
-            "ready": not missing and model["ok"]}
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
@@ -150,8 +106,9 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     @router.get("/api/setup-check")
     async def setup_check():
         """첫 실행 카드·[시작] 확인창의 준비 점검(웹 U8) — {"essentials", "model", "character", "ready"}.
-        파일 확인은 디스크를 만지므로 스레드로 뺀다. GPU는 다시 열거하지 않는다(기동 때 만든 필수 항목 재사용)."""
-        return await asyncio.to_thread(_setup_check, downloads)
+        파일 확인은 디스크를 만지므로 스레드로 뺀다. GPU는 다시 열거하지 않는다(기동 때 만든 필수 항목 재사용).
+        판정은 readiness.setup_check — 관리 패널을 켤 때의 서버 자동 시작(F11)도 같은 판정을 쓴다."""
+        return await asyncio.to_thread(readiness.setup_check, downloads)
 
     @router.get("/api/server/runtime")
     async def server_runtime():
@@ -215,12 +172,14 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     async def api_browse(dir: str | None = None, exts: str | None = None):
         """참조 음성 파일 선택기용 디렉터리 나열.
 
-        dir 없음: 루트(드라이브) 목록만. dir 있음: 그 폴더의 dirs/files(+roots).
-        exts: 쉼표로 이은 확장자 필터(예 "wav,mp3"). 없는 폴더·접근 불가는 404.
+        dir 없음: 루트(드라이브) 목록과 사용자 폴더(home — 선택기가 처음 여는 곳, 미리 들을 수 있는 파일이 있는 곳)만.
+        dir 있음: 그 폴더의 dirs/files(+roots). 경로는 긴 이름으로 준다(8.3 짧은 이름은 미리듣기 허용 폴더 판정에서 거부된다).
+        exts: 쉼표로 이은 확장자 필터(예 "wav,mp3"). 없는 폴더·접근 불가는 404. 네트워크(UNC)·장치 경로도 파일 시스템을
+        건드리지 않고 404(browse.list_dir가 글자로 거부 — 원격 SMB 접속 차단, 검토 W3 #1).
         """
         roots = await asyncio.to_thread(browse.list_roots)
         if not dir:
-            return {"roots": roots, "path": "", "parent": "",
+            return {"roots": roots, "home": await asyncio.to_thread(browse.home_dir), "path": "", "parent": "",
                     "dirs": [], "files": [], "sep": os.sep}
         try:
             # NotADirectoryError뿐 아니라 끊긴 네트워크 드라이브 등 OSError 전반을

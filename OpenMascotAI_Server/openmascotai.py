@@ -3,8 +3,9 @@
 # OpenMascotAI 관리 UI 진입점 (ui_main.py 대체).
 # 관리용 FastAPI 서버를 스레드로 띄우고, pywebview 창(실패 시 기본 브라우저)으로 연다.
 #
-# 실행 흐름(`python openmascotai.py` → run()):
-#   0. import 전에 Lib/ffmpeg를 PATH 앞에 끼운다(윈도우, 아래 최상단 블록).
+# 실행 흐름(`python openmascotai.py` → use_server_folder() → run()):
+#   0. import 전에 Lib/ffmpeg를 PATH 앞에 끼운다(윈도우, 아래 최상단 블록). 직접 실행하면 작업 폴더를 서버 폴더로 옮긴다
+#      (use_server_folder — Windows 로그인 시 실행(HKCU Run, 보고서 F11)은 작업 폴더가 System32다).
 #   1. silence_proactor_connection_lost() — 종료 시 무해한 asyncio 트레이스백 억제.
 #   2. set_taskbar_identity() — 작업표시줄에서 파이썬이 아닌 독립 앱으로 표시.
 #   2-1. find_running_panel() — 3990~4009에 이미 떠 있는 관리 패널이 있으면 그 창을 앞으로(없으면 기본 브라우저로)
@@ -635,5 +636,16 @@ def run():
             finish()
 
 
+def use_server_folder() -> None:
+    """작업 폴더를 서버 폴더(이 파일의 폴더)로 옮긴다 — Windows 로그인 시 실행(HKCU Run, 보고서 F11)으로 뜨면 작업 폴더가
+    System32라, os.getcwd()로 Lib/를 찾는 모듈(컨셉 생성의 임시 llama-server 등)이 엉뚱한 곳을 본다. 직접 실행해도 무해하다.
+    옮기기 전에 실행한 스크립트 경로(sys.argv[0])를 절대 경로로 굳힌다 — 복원 뒤 다시 띄울 때(_reexec_command) 상대 경로가
+    옮긴 작업 폴더 기준으로 틀어지지 않게."""
+    if sys.argv and sys.argv[0] and os.path.exists(sys.argv[0]):
+        sys.argv[0] = os.path.abspath(sys.argv[0])
+    os.chdir(BASE_DIR)
+
+
 if __name__ == "__main__":
+    use_server_folder()
     run()

@@ -64,7 +64,9 @@ When a preview can't play, the reason is shown.
 | Use TTS is `No` | Switch to GPU mode or CPU mode and press Apply settings |
 | The character is replying | Press again after the reply ends. Previews are kept from overlapping a conversation |
 
-Only `.wav` files inside your user folder (under `C:\Users\<user>`), the built-in voice folder, or a folder that holds a reference voice in use can be previewed. Files on network drives and in the server's `data` folder can't be used. Move a file kept elsewhere into your user folder, such as Documents, and choose it there.
+Only `.wav` files inside your user folder (under `C:\Users\<user>`), the built-in voice folder, or a folder that holds a reference voice in use can be previewed. Files on network drives and in the server's `data` folder can't be used. Move a file kept elsewhere into your user folder, such as Documents, and choose it there. **Browse** opens in your user folder; a row where you already picked your own file opens in that file's folder.
+
+While a preview is playing, the other rows' **Preview** buttons are locked. They come back when playback ends or you stop it in the player.
 
 ### Speaking speed
 

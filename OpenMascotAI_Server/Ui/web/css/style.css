@@ -5,7 +5,8 @@
    Ui/web/css/style.css — index.html이 유일하게 로드하는 스타일시트. 구역 순서: 팔레트 → 레이아웃(사이드바·하단 묶음·탭) →
    공통 컴포넌트(카드·버튼·폼·진행 바) → 탭별 요소(모니터링 GPU·로그 창·DB 그리드·상태색) → 모달·파일 선택기 →
    스크롤바 → 연결 끊김 배너·실패 카드·안내 카드 → 사이드바 배너 → 모니터링/라이브러리/LLM 탭 전용 →
-   사이드바 결과 알림·숫자 칸 사유·LLM 고급 설정·라이브러리 배지·모니터링 시작하기/진단 카드.
+   사이드바 결과 알림·숫자 칸 사유·LLM 고급 설정·라이브러리 배지·모니터링 시작하기/진단 카드 →
+   W3 서버 기능 화면(바로 적용 배지·대화 상자·진단 묶음 미리보기·자동 시작·접속 토큰·캐릭터 프로필·대화 내보내기·미리 듣기).
    문자열 값(content: 등)에 한국어를 넣지 않는다(i18n 게이트).
    EN: The only stylesheet of the admin panel — palette tokens first, then layout, shared components,
        per-tab elements, modal/file picker, and tab-specific additions at the end. No external fonts or CDNs.
@@ -650,3 +651,80 @@ details.advanced .adv-group > h4 { margin-bottom: 6px; }
 #mon-diag .diag-line.diag-port { color: var(--warn); }
 .mon-runtime:empty { display: none; }
 #mon-usage tr.mon-usage-model:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ── W3: 서버 기능 화면(S4·S7·S8) ─────────────────────────────────────────── */
+/* 관리 패널만 읽는 설정 묶음의 "바로 적용" 배지(main.js markPanelOnlyFields, 보고서 F17) — 초록 글자 6.6:1 */
+.apply-badge {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--ok);
+  border-radius: 10px;
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+
+/* 대화 상자(js/modal.js) — 제목 줄·본문(넘치면 본문만 굴린다)·버튼 줄 */
+#modal-root .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+#modal-root .modal-close { padding: 2px 8px; }
+#modal-root .modal-actions { gap: var(--gap); }
+
+/* 진단 묶음 미리보기(tabs/monitoring/diag_bundle.js, 보고서 F12) — 파일마다 접고, 가린 자리는 노란 표시 */
+.bundle-note { font-size: 12px; margin: 0 0 6px; }
+.bundle-file { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 10px; }
+.bundle-file + .bundle-file { margin-top: 6px; }
+.bundle-file > summary { cursor: pointer; font-weight: 600; }
+.bundle-file > summary .muted { margin-left: 8px; font-weight: 400; }
+.bundle-file pre {
+  max-height: 38vh;
+  overflow: auto;
+  margin: 8px 0 2px;
+  padding: 8px 10px;
+  background: #12141a;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-all;
+  -webkit-user-select: text;          /* pywebview가 끄는 글자 선택을 미리보기에서만 되살린다(.log-pane과 같은 이유) */
+  user-select: text;
+  cursor: text;
+}
+.bundle-file pre:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bundle-file mark { padding: 0 2px; border-radius: 3px; background: rgba(240, 173, 78, .22); color: var(--warn); }
+
+/* 모니터링 — 자동 시작 두 칸(panel_prefs.js, F11)·다른 기기에서 접속 카드의 소제목 줄·토큰 원문 상자(remote.js) */
+.mon-autostart { gap: 6px 18px; }
+.card-sub { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.card-sub > h4 { margin: 0; color: var(--text); font-size: 13px; }
+.token-reveal { margin-top: 8px; padding: 10px; border: 1px solid var(--warn); border-radius: var(--radius-sm); background: #2b2416; }
+.token-reveal input { font-family: var(--mono); color: var(--text); letter-spacing: .3px; }
+.token-reveal .muted { margin-top: 6px; font-size: 12px; color: var(--warn); }
+input[type="text"].bad { border-color: var(--err); }
+
+/* 캐릭터 프로필 표(tabs/character/profiles.js, F16) — 행은 누르는 곳이 아니다(버튼만), 사용 중 배지 */
+.profile-grid { max-height: 300px; }
+.profile-grid tbody tr { cursor: default; }
+.profile-grid td.profile-actions { overflow: visible; }
+.profile-grid .profile-empty { padding: 8px 10px; }
+.profile-current {
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  color: #8fb4ff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* DB 탭 대화 내보내기 기간(sql/chat_export.js, F9) — 시작 ~ 끝을 한 줄로. 카드 아래 주의 한 줄은 노랑 */
+.chat-range { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 6px; }
+.chat-range > label { color: var(--muted); }
+.card-note.card-warn { color: var(--warn); }
+
+/* TTS 탭 미리 듣기·말 속도(ttsfilter/preview.js, F18·F24) */
+.tf-preview-row audio { height: 32px; max-width: 320px; }
+#tf-speed { width: 200px; accent-color: var(--accent); }

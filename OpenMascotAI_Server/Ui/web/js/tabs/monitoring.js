@@ -7,12 +7,18 @@
 // 올라간 모델·컨텍스트, GET /api/server/runtime를 몇 초마다)와 [진단 정보 복사](버전·OS·GPU·서비스·[진단]·포트 충돌·DB 요약,
 // 비밀값·대화 원문 없음, 경로 속 사용자 폴더 이름은 <사용자>로 가림 — U19).
 // [시작]은 같은 준비 점검으로 빠진 것이 있으면 먼저 묻는다.
-// main.js가 init(state)·onSaved(result)를 부르고 다른 탭은 appendLog를 import해 System 로그창에 안내를 남긴다.
+// W3(서버 기능 화면): [진단 정보 복사] 옆 [진단 묶음 저장](미리보기 창 → zip, monitoring/diag_bundle.js — 보고서 F12),
+// 상태 카드 아래 줄의 자동 시작 두 칸과 System 로그 머리의 [진단 로그 파일](바로 저장, monitoring/panel_prefs.js — F11·D18),
+// 맨 아래 "다른 기기에서 접속" 카드(허용 토글·주소는 [설정 적용], 접속 토큰은 바로 — monitoring/remote.js, 보안 S2 2단계).
+// main.js가 init(state)·applyConfig·collectConfig·validateConfig·onSaved(result)를 부르고(설정 키는 다른 기기 접속 몫뿐)
+// 다른 탭은 appendLog를 import해 System 로그창에 안내를 남긴다.
 // EN: Monitoring tab — server start/stop/restart, status lamps, local/API mode toggle, low-VRAM presets, System/LLM log
 //     panes (copy, problems-only filter, resizable), GPU usage (with load %), API usage. Above them: the DB-failure card,
 //     the first-run "getting started" checklist (asks before [Start] when something is missing), pinned recent
-//     diagnosis lines and port conflicts; runtime info (clients/model/context) and "copy diagnostics" under the lamps.
-//     main.js calls init(state) and onSaved(result); other tabs import appendLog.
+//     diagnosis lines and port conflicts; runtime info (clients/model/context), "copy diagnostics" and "save diagnostics
+//     bundle" under the lamps, the auto-start toggles, the diagnostic-log-file toggle and the "other devices" card.
+//     main.js calls init(state), applyConfig/collectConfig/validateConfig (remote-access keys) and onSaved(result);
+//     other tabs import appendLog.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
@@ -20,6 +26,9 @@ import { gpuLabel, listSignature, usagePercent, usageText } from "../gpu_util.js
 import { notify } from "../notice.js";
 import { maskUserPaths } from "../redact.js";
 import { serviceState } from "../service_state.js";
+import * as diagBundle from "./monitoring/diag_bundle.js";
+import * as panelPrefs from "./monitoring/panel_prefs.js";
+import * as remote from "./monitoring/remote.js";
 import { language, t, tErr, tMsg } from "../i18n.js";
 
 // 상태 표시등(보고서 U4) — 서버 스냅샷 키·라벨·설명. 색만으로 말하지 않게 옆에 낱말(실행 중·준비 중·꺼짐·오류 등)을
@@ -195,7 +204,9 @@ export function init(state) {
       </div>
       <div class="row mon-lamps">${LAMPS.map(lampHtml).join("")}</div>
       <div class="row"><span id="mon-runtime" class="muted mon-runtime"></span><span class="spacer"></span>
-        <button id="mon-diag-copy" title="${t("문의할 때 붙여 넣을 요약(버전·OS·GPU·서비스 상태·최근 진단·포트 충돌·DB 상태)을 클립보드에 복사합니다. API 키와 대화 내용은 들어가지 않습니다.")}">${t("진단 정보 복사")}</button></div>
+        <button id="mon-diag-copy" title="${t("문의할 때 붙여 넣을 요약(버전·OS·GPU·서비스 상태·최근 진단·포트 충돌·DB 상태)을 클립보드에 복사합니다. API 키와 대화 내용은 들어가지 않습니다.")}">${t("진단 정보 복사")}</button>
+        <button id="mon-diag-bundle" title="${t("문의에 필요한 자료를 zip 파일 하나로 저장합니다. 저장하기 전에 들어갈 내용을 파일별로 먼저 보여 줍니다.")}">${t("진단 묶음 저장")}</button></div>
+      ${panelPrefs.autostartRowHtml()}
     </div>
     <div class="card" id="mon-diag" hidden>
       <div class="row card-head"><h3>${t("최근 진단")}</h3><span id="mon-diag-time" class="muted"></span><span class="spacer"></span>
@@ -204,6 +215,7 @@ export function init(state) {
     </div>
     <div class="card">
       <div class="row card-head"><h3>${t("System 로그")}</h3><span class="spacer"></span>
+        ${panelPrefs.diagLogToggleHtml()}
         <label title="${t("정보·성공 줄을 숨기고 노란 경고와 빨간 오류만 봅니다")}"><input type="checkbox" id="mon-sys-problems"> ${t("경고·오류만")}</label>
         <button id="mon-sys-copy">${t("복사")}</button>
         <button id="mon-sys-clear">${t("비우기")}</button></div>
@@ -233,7 +245,8 @@ export function init(state) {
         </table>
       </div>
       <div id="mon-usage-guard" class="muted"></div>
-    </div>`;
+    </div>
+    ${remote.cardHtml()}`;
 
   for (const btn of document.querySelectorAll("#mon-usage-range button")) {
     btn.addEventListener("click", () => {
@@ -320,6 +333,10 @@ export function init(state) {
   document.getElementById("mon-sys-copy").addEventListener("click", () => copyPane("log-system"));
   document.getElementById("mon-llm-copy").addEventListener("click", () => copyPane("log-llm"));
   document.getElementById("mon-diag-copy").addEventListener("click", copyDiagnostics);
+  // 진단 묶음(보고서 F12) — 먼저 미리보기 창, 저장은 그 창의 [저장]이 한다
+  document.getElementById("mon-diag-bundle").addEventListener("click", () => diagBundle.openBundlePreview({ report }));
+  panelPrefs.init({ report });       // 자동 시작 두 칸·진단 로그 파일(바로 저장)
+  remote.init({ report });           // 다른 기기에서 접속 — 토글·주소는 [설정 적용], 접속 토큰은 바로
   document.getElementById("mon-diag-close").addEventListener("click", () => {
     diagDismissedSig = diagSignature();
     renderDiagnosis();
@@ -379,9 +396,26 @@ function report(message, css = "log-info") {
   notify(message, css);
 }
 
-/** 모듈 계약 — 설정 저장 결과(main.js). 저장에 성공했으면 모델·캐릭터 준비가 바뀌었을 수 있어 시작하기 카드를 다시 점검한다. */
+/** 모듈 계약 — 설정 저장 결과(main.js). 저장에 성공했으면 모델·캐릭터 준비가 바뀌었을 수 있어 시작하기 카드를 다시 점검하고,
+ * 저장한 바인드 주소를 다른 기기 접속 카드의 새 기준으로 삼는다. */
 export function onSaved(result) {
   if (result && result.ok) scheduleSetupCheck();
+  remote.onSaved(result);
+}
+
+/** 모듈 계약 — 설정 로드 값 중 이 탭 몫(다른 기기 접속 허용·두 바인드 주소·접속 토큰 상태)을 카드에 반영한다(있는 키만). */
+export function applyConfig(data) {
+  remote.applyConfig(data);
+}
+
+/** 모듈 계약 — 이 탭의 저장 키(ALLOW_REMOTE·MAIN_SERVER_HOST·AUDIO_SERVER_HOST). 접속 토큰은 싣지 않는다. 순수 읽기. */
+export function collectConfig() {
+  return remote.collect();
+}
+
+/** 모듈 계약 — 적용 전 검사(바꾼 바인드 주소가 주소 모양인가). 문제면 [{message, reveal}]. */
+export function validateConfig() {
+  return remote.validate();
 }
 
 /** 로그창 하나를 비운다. */

@@ -1,15 +1,17 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/runtime/ui_prefs.py
 # 관리 패널 설정 — DB 파일 옆 작은 JSON(data/ui_prefs.json). 웹 UI 언어(스펙 2026-09-15 ui-i18n §5-4)와
-# DB 자동 백업 켜기·보관 개수(보고서 D19/F4, 기본 켜짐·7개), 진단 로그 파일 켜기(D18, 기본 꺼짐 — 결정 G9).
+# DB 자동 백업 켜기·보관 개수(보고서 D19/F4, 기본 켜짐·7개), 진단 로그 파일 켜기(D18, 기본 꺼짐 — 결정 G9),
+# 관리 패널을 켤 때 서버 자동 시작(F11, 기본 꺼짐 — 결정 G10. 이 PC의 설치에 딸린 값이라 DB 백업·복원을 따라가지 않는다).
 # serverSettings(설정 적용·재시작 흐름, 3중 드리프트 가드)와 분리해 이 값들의 변경이 메인 서버 재시작을 부르지 않게 하고,
 # 창 제목(openmascotai.py)이 DB 초기화 없이 읽을 수 있게 한다. 한 파일을 여러 설정이 나눠 쓰므로 저장은 늘
 # 읽기 → 고칠 키만 바꾸기 → 원자 교체다(다른 설정을 지우지 않는다).
 # 부르는 곳: Core/manager/routes/ui_language.py(GET/PUT 언어)·openmascotai.py(window_title)·Core/db/auto_backup.py(백업 설정)·
-# Core/manager/diag_log.py·routes/maintenance.py(백업·진단 로그 설정 읽기·쓰기).
+# Core/manager/diag_log.py·routes/maintenance.py(백업·진단 로그·자동 시작 설정 읽기·쓰기)·Core/manager/autostart.py(자동 시작).
 # EN: Control-panel preferences stored in data/ui_prefs.json, kept apart from serverSettings so changing them never
-#     triggers a main-server restart: UI language, DB auto-backup (on/keep, default on/7) and the diagnostic
-#     log file (default off). Every write merges into the existing file atomically.
+#     triggers a main-server restart: UI language, DB auto-backup (on/keep, default on/7), the diagnostic
+#     log file (default off) and starting the main server with the panel (default off). Every write merges into the
+#     existing file atomically.
 # ──────────────────────────────────────────────────────────────────────────────
 import json
 import os
@@ -127,3 +129,16 @@ def set_diag_log_enabled(enabled: bool) -> None:
     if not isinstance(enabled, bool):
         raise ValueError(f"diag log enabled must be bool: {enabled!r}")
     _update(diag_log_enabled=enabled)
+
+
+# ── 서버 자동 시작(보고서 F11) ────────────────────────────────────────────────
+def auto_start_server() -> bool:
+    """관리 패널을 켤 때 메인 서버도 시작하는가 — 기본 꺼짐(결정 G10). 로그인 시 패널 실행은 레지스트리가 곧 상태다(autostart)."""
+    return _read_all().get("auto_start_server") is True
+
+
+def set_auto_start_server(enabled: bool) -> None:
+    """서버 자동 시작 켜기·끄기 저장. bool이 아니면 ValueError."""
+    if not isinstance(enabled, bool):
+        raise ValueError(f"auto start server must be bool: {enabled!r}")
+    _update(auto_start_server=enabled)
