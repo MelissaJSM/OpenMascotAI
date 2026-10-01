@@ -1,6 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/server/test_ws_loop_cancel.py
 # 리더의 스트리밍 취소 — chat_cancel 즉시 처리(큐에 안 들어감), 새 chat의 스트림 선점.
+# 채팅 활동 카운터(보고서 D8)의 짝 맞춤·걸러진 관찰/알림 op의 첨부 프레임 정리(보고서 A1 #14)도 여기서 본다.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import json
@@ -9,6 +10,7 @@ import pytest
 from fastapi import WebSocketDisconnect
 
 import Core.server.ws_loop as ws_loop
+from Core.server import turn_activity
 from Core.server.stream_session import stream_sessions, bg_sessions
 from Core.jarvis.tool_waiter import ToolTurnPreempted, tool_waiter
 
@@ -249,3 +251,111 @@ def test_queued_observe_without_later_chat_runs_normally(monkeypatch):
     asyncio.run(go())
     assert ran == ["chat", "observe"]           # chat 뒤에 온 관찰은 그대로 돈다
     assert ws.sent == []
+
+
+# ── 채팅 활동 카운터(보고서 D8) — 리더가 큐에 넣을 때 +1, 디스패처가 끝내거나 걸러낼 때 −1 ────────────────
+
+def test_chat_counts_as_active_from_queueing_until_its_handler_ends(monkeypatch):
+    """리더가 chat을 큐에 넣는 순간부터 핸들러가 끝날 때까지 활동 중이다 — 그 사이 기억 추출이 끼어들지 않게."""
+    conn = ws_loop.ConnInfo("cid", "cid:a1")
+    seen = []
+
+    async def fake_chat(ws, c, data):
+        seen.append(turn_activity.count())
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", fake_chat)
+    ws = FakeWS([json.dumps({"op": "chat", "data": {"text": "q"}})])
+    q = asyncio.Queue()
+
+    async def go():
+        await ws_loop._reader(ws, conn, q)
+        assert turn_activity.count() == 1          # 큐 대기 중에도 활동으로 센다
+        await ws_loop._dispatcher(ws, conn, q)
+
+    asyncio.run(go())
+    assert seen == [1] and turn_activity.count() == 0
+
+
+def test_superseded_and_failed_chats_release_activity(monkeypatch):
+    """선점돼 시작도 못 한 chat·핸들러가 예외로 끝난 chat도 활동을 내린다(짝이 어긋나면 추출이 영영 미뤄진다)."""
+    conn = ws_loop.ConnInfo("cid", "cid:a2")
+
+    async def boom(ws, c, data):
+        raise RuntimeError("boom")
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", boom)
+    ws = FakeWS([json.dumps({"op": "chat", "data": {"text": "A"}}),
+                 json.dumps({"op": "chat", "data": {"text": "B"}})])
+    q = asyncio.Queue()
+
+    async def go():
+        await ws_loop._reader(ws, conn, q)
+        assert turn_activity.count() == 2
+        await ws_loop._dispatcher(ws, conn, q)     # A는 선점, B는 예외
+
+    asyncio.run(go())
+    assert turn_activity.count() == 0
+
+
+def test_backlog_dropped_on_socket_death_releases_activity(monkeypatch):
+    """소켓이 죽어 큐 백로그를 버릴 때도 그 안의 chat 몫을 내린다."""
+    monkeypatch.setattr(ws_loop.manager, "mark_seen", lambda cid: None)
+    monkeypatch.setattr(ws_loop.manager, "disconnect", lambda cid, ws=None: None)
+
+    class GateWS(FakeWS):
+        """첫 chat 핸들러가 도는 동안 뒤 chat 두 건이 큐에 쌓이고, 그 직후 소켓이 끊긴다."""
+        def __init__(self):
+            super().__init__([json.dumps({"op": "chat", "data": {"text": "slow"}})])
+            self.started = asyncio.Event()
+            self.backlog = [json.dumps({"op": "chat", "data": {"text": "x"}}),
+                            json.dumps({"op": "chat", "data": {"text": "y"}})]
+
+        async def receive_text(self):
+            if self._frames:
+                return self._frames.pop(0)
+            await self.started.wait()
+            if self.backlog:
+                return self.backlog.pop(0)
+            raise WebSocketDisconnect(1000)
+
+    seen = []
+
+    async def slow_chat(ws, c, data):
+        ws.started.set()
+        await asyncio.sleep(0.1)                   # 리더가 백로그를 쌓고 끊길 시간
+        seen.append(turn_activity.count())          # 버린 백로그 2건은 이미 내려가고 자기 몫만 남는다
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", slow_chat)
+    asyncio.run(ws_loop.run_connection(GateWS(), "c1"))
+    assert seen == [1] and turn_activity.count() == 0
+
+
+def test_queued_observe_behind_new_chat_deletes_its_frame(monkeypatch, tmp_path):
+    """세대 번호로 걸러진 관찰·알림 op는 첨부 프레임을 그 자리에서 지운다 — 예전엔 2시간 TTL까지 남았다(보고서 A1 #14)."""
+    import Core.speech.audio_store as audio_store
+    monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
+    (tmp_path / "f1.jpg").write_bytes(b"jpg")
+    (tmp_path / "n1.jpg").write_bytes(b"jpg")
+    outside = tmp_path.parent / "keep-me.jpg"
+    outside.write_bytes(b"jpg")
+    conn = ws_loop.ConnInfo("cid", "cid:a3")
+
+    async def fake_chat(ws, c, data):
+        pass
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", fake_chat)
+    monkeypatch.setitem(ws_loop.HANDLERS, "notification", fake_chat)
+    ws = FakeWS([json.dumps({"op": "observe", "data": {"image_id": "f1.jpg"}}),
+                 json.dumps({"op": "notification", "data": {"image_id": "n1.jpg"}}),
+                 json.dumps({"op": "observe", "data": {"image_id": "../keep-me.jpg"}}),   # 폴더 밖은 건드리지 않는다
+                 json.dumps({"op": "chat", "data": {"text": "q"}})])
+    q = asyncio.Queue()
+
+    async def go():
+        await ws_loop._reader(ws, conn, q)
+        await ws_loop._dispatcher(ws, conn, q)
+
+    asyncio.run(go())
+    assert [f["op"] for f in ws.sent] == ["observe_result", "notification_result", "observe_result"]
+    assert not (tmp_path / "f1.jpg").exists() and not (tmp_path / "n1.jpg").exists()
+    assert outside.exists()

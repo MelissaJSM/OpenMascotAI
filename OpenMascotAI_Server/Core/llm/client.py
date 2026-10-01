@@ -2,21 +2,25 @@
 # Core/llm/client.py — llama-server/API HTTP 호출·SSE 스트림·재시도·취소
 # 로컬 llama-server와 OpenAI 호환 API를 같은 함수로 부른다 — 활성 프로바이더(providers/registry.active())가 URL·헤더·
 # 재시도 페이로드·전송 방식(own_transport)을 정하고, 여기서는 POST·SSE 파싱·429/5xx 재시도·취소(소켓 detach)·usage 로그를 맡는다.
+# 로컬 llama-server 응답의 timings는 호출마다 "[LLM 토큰] 용도=… 평가 N(재사용 M) Xms 생성 K" 한 줄로 남긴다(_log_timings, 보고서 P10).
 # 호출처: handler.py(_execute_llm_request·스트리밍 제너레이터)·payload.py(워밍업)·context_guard.py(URL·헤더).
 # 계약: 호출자는 _execution_lock()(로컬이면 model_lock)을 잡은 채로 부른다 — 단일 GPU 직렬화. 이 파일은 잠그지 않는다.
 # EN: HTTP/SSE transport for LLM calls — posts to the active provider's chat endpoint, reassembles SSE deltas and
 #     tool_calls, retries 429/5xx in API mode, and wakes a blocked read on cancel by detaching the socket (Windows).
-#     Callers hold model_lock; entered from handler.py.
+#     Logs one per-call token line from llama-server timings. Callers hold model_lock; entered from handler.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import time
 import json
+import logging
 import threading
 import socket
 import requests
 import contextlib
 
 import Core.runtime.server_config as server_config
+
+logger = logging.getLogger("server.llm")
 
 # 로컬 llama-server 주소·모델 별칭 — supervisor가 기동 시 환경변수로 넘긴다(없으면 기본 포트 3982).
 # 로컬 전용 엔드포인트(/health·/lora-adapters·/apply-template·/tokenize)는 이 URL을 직접 쓴다.
@@ -63,16 +67,34 @@ def _log_usage(obj: dict, purpose: str = "chat") -> None:
     u = obj.get("usage") if isinstance(obj, dict) else None
     if isinstance(u, dict) and (u.get("prompt_tokens") is not None or u.get("completion_tokens") is not None):
         cache = u.get("cache_read_input_tokens")      # Anthropic 프롬프트 캐시 히트(스펙 2차 §4 실측 항목)
+        write = u.get("cache_write_tokens")           # Anthropic 캐시 쓰기 — prompt_tokens에 들지 않는다(보고서 D9)
         print(f"📈 [usage] prompt={u.get('prompt_tokens')} completion={u.get('completion_tokens')}"
-              + (f" cache={cache}" if cache else ""))
+              + (f" cache={cache}" if cache else "") + (f" cache_write={write}" if write else ""))
         p = _provider()
         if not p.capabilities.count_tokens:                 # API 모드만 원장에 기록(스펙 3차 §2-1)
             try:
                 from Core.llm import usage_ledger
                 usage_ledger.record(server_config.API.PRESET, p.model_name(), purpose,
-                                    u.get("prompt_tokens"), u.get("completion_tokens"), cache)
+                                    u.get("prompt_tokens"), u.get("completion_tokens"), cache, write)
             except Exception as e:      # noqa: BLE001 — 집계 실패가 응답을 막으면 안 된다
                 print(f"⚠️ 사용량 기록 실패: {e}")
+
+
+def _log_timings(obj, purpose: str = "llm") -> None:
+    """llama-server 응답의 timings를 용도와 함께 한 줄 남긴다(보고서 P10) — 평가 토큰(prompt_n)·KV 캐시 재사용
+    (cache_n)·평가 시간(prompt_ms)·생성 토큰(predicted_n). 프리픽스가 어긋나 매 턴 전체를 다시 평가하는지가
+    평소 로그에서 보이게 한다. obj는 스트림 마지막 청크 또는 단발 응답 본문. timings가 없으면(API 모드·옛 빌드)
+    아무것도 찍지 않고, 값이 이상해도 조용히 넘어간다(로그가 응답을 막으면 안 된다).
+    문구는 관리 로그창 필터(output_pipeline.NOISY_KEYWORDS)의 "Prompt Tokens:" 등과 겹치지 않게 둔다."""
+    t = obj.get("timings") if isinstance(obj, dict) else None
+    if not isinstance(t, dict):
+        return
+    try:
+        prompt_n, cache_n = int(t.get("prompt_n") or 0), int(t.get("cache_n") or 0)
+        prompt_ms, predicted_n = float(t.get("prompt_ms") or 0.0), int(t.get("predicted_n") or 0)
+    except (TypeError, ValueError):
+        return
+    logger.info(f"[LLM 토큰] 용도={purpose} 평가 {prompt_n}(재사용 {cache_n}) {prompt_ms:.0f}ms 생성 {predicted_n}")   # loc-ignore — 로그
 
 
 # 429·5xx·연결 오류 재시도 전 대기(초) — 항목 수 + 1이 총 시도 횟수(API 모드만, 로컬은 1회).
@@ -107,6 +129,12 @@ def _backoff(delay: float, cancel) -> bool:
 
 
 _API_TIMEOUT = (10, 60)          # API 모드: 연결 10s·읽기 60s(스트리밍은 델타 간 60s) — 스펙 §5
+# 로컬 llama-server: 연결 10s·읽기 600s(보고서 P9). 읽기 타임아웃은 첫 바이트까지(=프롬프트 평가 시간)를 포함해,
+# 예전 120s 하나로는 평가가 느린 PC에서 히스토리가 찬 자비스 턴이 Read timed out으로 끊겼다.
+# 대가: 취소 워처(소켓 끊기)는 응답 헤더를 받은 뒤에야 뜬다(_stream_llm_sse_deltas) — 헤더 전 프롬프트 평가 구간은
+# 사용자 중단·선점이 끊지 못하므로(검증 보고서 4번, 헤더 전송 시점 미실측) llama-server가 그 구간에서 멈추면 모델 락을
+# 최대 600초 쥘 수 있다. 헤더 뒤에는 워처가 소켓을 끊고, 끊긴 llama-server는 1~2초 안에 평가를 멈춘다(실측).
+_LOCAL_TIMEOUT = (10, 600)
 
 
 def _post_checked(payload: dict, stream: bool, cancel=None):
@@ -114,7 +142,7 @@ def _post_checked(payload: dict, stream: bool, cancel=None):
     401/403은 재시도 없이 LLMUnauthorized. 오류 응답은 예외를 던지기 전에 닫는다(재시도 중 스트리밍
     소켓이 살아 있지 않도록). cancel이 있으면 백오프 대기 중 취소를 인지해 재시도를 접는다.
     프로바이더가 requires_key()인데 Authorization 헤더가 없으면(API 키 미설정) HTTP 없이 LLMUnauthorized.
-    타임아웃은 API 모드(http_retry) _API_TIMEOUT, 로컬은 LLM.TIMEOUT.
+    타임아웃은 API 모드(http_retry) _API_TIMEOUT, 로컬은 _LOCAL_TIMEOUT(연결·읽기 분리).
     반환값은 raise_for_status를 통과한 Response."""
     from Core.llm.providers.base import LLMUnauthorized
     p = _provider()                      # 한 호출 안에서는 같은 프로바이더만 쓴다(설정 변경 경합 방지)
@@ -122,7 +150,7 @@ def _post_checked(payload: dict, stream: bool, cancel=None):
     if p.requires_key() and not headers.get("Authorization"):
         raise LLMUnauthorized("API 키 미설정 — LLM 탭에서 입력하세요")
     api_mode = p.capabilities.http_retry
-    timeout = _API_TIMEOUT if api_mode else getattr(server_config.LLM, "TIMEOUT", 120)
+    timeout = _API_TIMEOUT if api_mode else _LOCAL_TIMEOUT
     attempts = len(_RETRY_DELAYS) + 1 if api_mode else 1
     # _purpose는 내부 표식(own_transport 전환 뒤 complete/stream이 꺼내 쓴다) — 와이어에는 싣지 않는다
     body = {k: v for k, v in payload.items() if k != "_purpose"}
@@ -174,6 +202,7 @@ def _call_llama_server(payload: dict) -> dict:
     data = _post_checked(payload, stream=False).json()
     if not p.capabilities.count_tokens:
         _log_usage(data, payload.get("_purpose", "chat"))    # API 모드만 — 로컬은 매 응답에 usage가 실려 로그가 넘친다
+    _log_timings(data, payload.get("_purpose", "llm"))        # 로컬 llama-server는 본문에 timings를 싣는다(보고서 P10)
     return data
 
 
@@ -325,6 +354,7 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
         return
     saw_finish = False
     last_usage = None            # usage가 실린 마지막 청크 — 스트림이 끝날 때 1회만 원장에 기록한다(아래 finally)
+    last_timings = None          # timings가 실린 마지막 청크(로컬 llama-server는 종료 청크) — 끝날 때 토큰 한 줄(P10)
     with _post_checked(payload, stream=True, cancel=cancel) as resp:
 
         watch_done = threading.Event()
@@ -367,6 +397,8 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
                         # 그때마다 record()하면 호출 수·토큰이 부풀고 하루 예산이 조기 소진된다(최종 리뷰 1).
                         # 누적형이든 최종형이든 마지막 값이 그 스트림의 총합이라 마지막 것만 남겨 finally에서 1회 기록.
                         last_usage = obj
+                    if isinstance(obj, dict) and isinstance(obj.get("timings"), dict):
+                        last_timings = obj      # timings_per_token이면 청크마다 오지만 마지막 값만 찍는다
                     if meta is not None and choice.get("finish_reason"):
                         meta["finish_reason"] = choice["finish_reason"]
                     if choice.get("finish_reason"):
@@ -384,6 +416,8 @@ def _stream_llm_sse_deltas(payload, meta=None, cancel=None):
             # 취소로 끊겼어도 usage를 이미 받았다면 그만큼은 과금됐으므로 기록한다. API 모드만(count_tokens 미지원).
             if last_usage is not None and not _provider().capabilities.count_tokens:
                 _log_usage(last_usage, payload.get("_purpose", "chat"))
+            if last_timings is not None:
+                _log_timings(last_timings, payload.get("_purpose", "llm"))
     if cancel is not None and cancel.is_set():
         return
     if saw_finish and not _provider().capabilities.requires_done:

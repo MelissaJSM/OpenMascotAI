@@ -26,7 +26,9 @@ from Core.runtime.ui_text import ui_str
 
 Prices = Tuple[float, float, float]        # (입력, 출력, 캐시 읽기) — 100만 토큰당 USD
 # 합산 대상 열 — apiUsage의 SUM 열 이름이자 응답 rows/totals의 키(정수로 강제 변환).
-_KEYS = ("prompt_tokens", "completion_tokens", "cache_read_tokens", "calls")
+_KEYS = ("prompt_tokens", "completion_tokens", "cache_read_tokens", "cache_write_tokens", "calls")
+# 캐시 쓰기 단가 = 입력 단가 × 이 배수(Anthropic 5분 TTL 쓰기 과금, 보고서 D9) — 단가 칸을 따로 두지 않는다.
+CACHE_WRITE_PRICE_FACTOR = 1.25
 
 
 def _today() -> str:
@@ -34,13 +36,15 @@ def _today() -> str:
     return date.today().isoformat()
 
 
-def _cost_for(prompt: int, completion: int, cache: int, prices: Prices) -> Optional[float]:
+def _cost_for(prompt: int, completion: int, cache: int, prices: Prices, cache_write: int = 0) -> Optional[float]:
     """입력·출력 단가 중 하나라도 0이면 추정하지 않는다(null). 캐시 토큰이 있는데 캐시 단가가 0이면
-    과소 추정이 되므로 역시 null — 캐시 토큰이 0이면 캐시 단가 없이도 계산한다."""
+    과소 추정이 되므로 역시 null — 캐시 토큰이 0이면 캐시 단가 없이도 계산한다.
+    캐시 쓰기 토큰은 입력 단가 × CACHE_WRITE_PRICE_FACTOR로 더한다(prompt_tokens에 들지 않는 몫, 보고서 D9)."""
     pi, po, pc = prices
     if pi <= 0 or po <= 0 or (cache > 0 and pc <= 0):
         return None
-    return round((prompt * pi + completion * po + cache * pc) / 1_000_000, 6)
+    return round((prompt * pi + cache_write * pi * CACHE_WRITE_PRICE_FACTOR + completion * po + cache * pc)
+                 / 1_000_000, 6)
 
 
 def _empty(prices: Prices) -> dict:
@@ -59,9 +63,14 @@ def aggregate(db_path: str, since: str, prices: Prices) -> dict:
     conn = sqlite3.connect(Path(db_path).as_uri() + "?mode=ro", uri=True, timeout=5.0)
     conn.row_factory = sqlite3.Row
     try:
+        # 메인 서버가 아직 스키마를 보강하지 않은 구 apiUsage에는 캐시 쓰기 열이 없다 — 읽기 전용이라 열을 만들지
+        # 않고 0으로 읽는다(테이블 자체가 없으면 PRAGMA는 빈 결과, 아래 SELECT가 no such table로 떨어진다).
+        has_write = any(r[1] == "cache_write_tokens" for r in conn.execute("PRAGMA table_info(apiUsage)"))
+        write_sql = "SUM(cache_write_tokens)" if has_write else "0"
         rows = [dict(r) for r in conn.execute(
             "SELECT preset, model, purpose, SUM(prompt_tokens) AS prompt_tokens, "
             "SUM(completion_tokens) AS completion_tokens, SUM(cache_read_tokens) AS cache_read_tokens, "
+            f"{write_sql} AS cache_write_tokens, "
             "SUM(calls) AS calls FROM apiUsage WHERE date >= ? "
             "GROUP BY preset, model, purpose ORDER BY preset, model, purpose", (since,))]
     except sqlite3.OperationalError as e:
@@ -73,9 +82,11 @@ def aggregate(db_path: str, since: str, prices: Prices) -> dict:
     for r in rows:
         for k in _KEYS:
             r[k] = int(r[k] or 0)
-        r["estimated_usd"] = _cost_for(r["prompt_tokens"], r["completion_tokens"], r["cache_read_tokens"], prices)
+        r["estimated_usd"] = _cost_for(r["prompt_tokens"], r["completion_tokens"], r["cache_read_tokens"], prices,
+                                       r["cache_write_tokens"])
     totals = {k: sum(r[k] for r in rows) for k in _KEYS}
-    total_cost = (_cost_for(totals["prompt_tokens"], totals["completion_tokens"], totals["cache_read_tokens"], prices)
+    total_cost = (_cost_for(totals["prompt_tokens"], totals["completion_tokens"], totals["cache_read_tokens"], prices,
+                            totals["cache_write_tokens"])
                   if rows else None)
     return {"rows": rows, "totals": totals,
             "cost": {"input_per_m": prices[0], "output_per_m": prices[1], "cache_per_m": prices[2],

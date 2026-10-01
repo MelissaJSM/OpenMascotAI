@@ -50,6 +50,19 @@ def test_today_total_includes_db_and_memory_and_resets_on_date_change(ledger, mo
     assert ledger.today_total_tokens() == 0        # 날짜가 바뀌면 어제 DB 합계도, 어제 날짜로 누적된 메모리 항목도 오늘 합계에서 빠진다
 
 
+def test_cache_write_tokens_are_stored_and_counted_in_today_total(ledger, monkeypatch):
+    """캐시 쓰기 토큰(Anthropic cache_creation_input_tokens)도 원장에 남고 하루 합계(관찰 예산 가드)에 든다(보고서 D9)."""
+    monkeypatch.setattr(ledger, "_today", lambda: "2026-09-10")
+    ledger.record("anthropic", "claude-sonnet-5", "jarvis", 40, 20, 0, 8600)
+    ledger.record("anthropic", "claude-sonnet-5", "jarvis", 40, 20, 8600, None)     # 다음 턴은 캐시 읽기
+    assert ledger.today_total_tokens() == 40 + 20 + 8600 + 40 + 20 + 8600
+    assert ledger.flush() == 1
+    row = _rows(server_config.DB_PATH)[0]
+    assert (row["prompt_tokens"], row["cache_read_tokens"], row["cache_write_tokens"], row["calls"]) == (80, 8600, 8600, 2)
+    ledger.reset_for_tests()
+    assert ledger.today_total_tokens() == 80 + 40 + 8600 + 8600          # DB 합계도 쓰기 토큰을 더한다
+
+
 def test_record_ignores_none_and_negative(ledger, monkeypatch):
     monkeypatch.setattr(ledger, "_today", lambda: "2026-09-10")
     ledger.record("openai", "m", "chat", None, None, None)

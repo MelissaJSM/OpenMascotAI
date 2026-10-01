@@ -110,3 +110,44 @@ def test_snapshot_reports_daily_budget_without_allow():
     g = ObserveApiGuard(today_tokens=lambda: 1000)
     s = g.snapshot(now=0.0)
     assert s["paused"] is True and s["reason"] == "daily_budget" and s["used_today"] == 1000
+
+
+def test_admit_counts_only_allowed_calls():
+    """admit() = allow() + 허용이면 note_call() — 관찰 틱이 스레드에서 한 번에 부른다(판정과 적립 사이에 다른 틱이 못 낀다)."""
+    _api(limit=2)
+    g = ObserveApiGuard(today_tokens=lambda: 0)
+    assert g.admit(now=0.0) == (True, "") and g.admit(now=1.0) == (True, "")
+    assert g.admit(now=2.0) == (False, "hourly_limit")
+    assert g.snapshot(now=3.0)["calls_last_hour"] == 2          # 막힌 틱은 적립하지 않는다
+
+
+def test_concurrent_admit_and_snapshot_never_exceed_the_limit():
+    """allow()·snapshot()이 이벤트 루프 밖(스레드)으로 나가 동시에 돈다(보고서 A1 #14) — 창 정리 경합으로 예외가 나거나
+    상한을 넘겨 적립하지 않는다."""
+    import threading
+    _api(limit=50)
+    g = ObserveApiGuard(today_tokens=lambda: 0)
+    errors, admitted = [], []
+
+    def admit_many():
+        for _ in range(40):
+            try:
+                if g.admit()[0]:
+                    admitted.append(1)
+            except Exception as e:      # noqa: BLE001 — 경합 예외를 모은다
+                errors.append(e)
+
+    def snapshot_many():
+        for _ in range(200):
+            try:
+                g.snapshot()
+            except Exception as e:      # noqa: BLE001
+                errors.append(e)
+
+    threads = [threading.Thread(target=admit_many) for _ in range(4)] + [threading.Thread(target=snapshot_many)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    assert len(admitted) == 50 and g.snapshot()["calls_last_hour"] == 50

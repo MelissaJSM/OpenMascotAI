@@ -3,7 +3,8 @@
 # monitoring op·/hb/state가 함께 쓰는 GPU 보고 조립(스펙 2026-09-09 서버 그래픽카드 §3-3):
 # gpu_info(이름·VRAM·부하) + gpu_roles(용도 태그). 기존 필드는 그대로 두고
 # gpu_roles/auto_roles만 덧붙이고 None→-1만 바꾸므로 구 클라이언트와 호환된다.
-# 호출자: ws_loop._reader(monitoring op 즉답)·app.hb_state(?gpu=1). 둘 다 스레드/즉답 경로라 빠르게 끝나야 한다.
+# 호출자: ws_loop._reader(monitoring op 즉답)·app.hb_state(?gpu=1). 둘 다 asyncio.to_thread로 이벤트 루프 밖에서 부른다
+# (gpu_info가 조회를 _LOCK으로 직렬화한다). 즉답 경로라 빠르게 끝나야 한다.
 # EN: Builds the GPU report (name/VRAM/load + role tags) shared by the WS "monitoring" op and
 #     /hb/state?gpu=1. build_report() is pure so tests can feed fake GPU lists.
 # ──────────────────────────────────────────────────────────────────────────────

@@ -5,14 +5,19 @@
 # 않으면 다음 턴 종료에 자연 재시도되므로(extract.run_pending_extraction) 건너뛰어도 잃는 것이 없다.
 # 배경: 옛 롤링 요약 워커(2026-09-02 S4)의 유예·양보 구조를 그대로 물려받았다 — 요약 스레드가 model_lock을
 # 잡은 채 돌면 다음 턴 첫 소리가 그만큼 늦었다.
+# 양보 표시는 끊긴 턴의 마무리 schedule()이 지울 수 있어(보고서 D8), 시작 직전에 채팅 활동(server/turn_activity —
+# 큐 대기·진행 중인 chat 턴)도 본다 — 있으면 시작하지 않고 다시 예약한다.
+# API 모드는 새 쌍이 API_BATCH_MIN_PAIRS개 쌓였거나 마지막 턴 뒤 API_BATCH_QUIET_SEC 조용할 때만 추출한다(보고서 P4).
 # 진입점: handlers/chat_support._start_memory_worker → schedule(), server/ws_loop.py의 chat 분기 → yield_to_chat().
 # 스레드: schedule/yield_to_chat은 이벤트 루프 스레드, _run은 threading.Timer 스레드 — 상태는 _lock으로 지킨다.
 # EN: Background fact-extraction worker — after each turn it arms a 2s daemon timer; a new chat on any
-#     connection cancels the pending timer or signals the running extraction LLM to stop. Entered via
-#     chat_support._start_memory_worker (schedule) and the WS reader (yield_to_chat).
+#     connection cancels the pending timer or signals the running extraction LLM to stop. A queued or running
+#     chat turn (turn_activity) postpones the start; in API mode extraction waits for 3 new pairs or 90 s of
+#     quiet. Entered via chat_support._start_memory_worker (schedule) and the WS reader (yield_to_chat).
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import threading
+import time
 
 import requests
 
@@ -21,24 +26,32 @@ import Core.memory.extract as extract
 import Core.runtime.server_config as server_config
 from Core.llm.providers.base import LLMUnauthorized
 from Core.db.sql import DatabaseManager
+from Core.server import turn_activity
 
 logger = logging.getLogger("server.memory")
 
 MEMORY_GRACE_SEC = 2.0      # 턴 종료 → 추출 시작까지 유예. 연속 전송(다음 메시지)이 이 안에 오면 시작하지 않는다.
+# API 모드 묶음 추출(보고서 P4) — 턴마다 사실 목록 전체를 보내는 호출이 하나 더 나가지 않게, 새 쌍이 이만큼 쌓였거나
+# 마지막 턴 뒤 이만큼 조용할 때만 추출한다. 로컬 모드는 지금대로 턴마다. 늦춰져서 달라지는 곳은 리얼톡 발화의 기억
+# 블록과 기억 탭 표시뿐이다 — 방금 뽑은 사실은 출처가 채팅 창 안이라 채팅 프롬프트에는 어차피 실리지 않는다.
+API_BATCH_MIN_PAIRS = 3
+API_BATCH_QUIET_SEC = 90.0
 
 _yield = threading.Event()  # 세트 = 사용자 chat이 우선 — 진행 중 추출 LLM은 조각 경계에서 중단된다
 _lock = threading.Lock()
 _timer = None               # threading.Timer (유예 중) — None이면 예약 없음
 _running = False            # 추출 LLM 진행 중 — 이때 schedule()은 양보 표시를 지우지 않는다(취소 무효화 방지)
 _pending_clear = False      # 진행 중에 schedule()이 왔다 — 진행이 끝나면 양보 표시를 지워 다음 예약이 무효 발화하지 않게 한다
+_last_turn_at = 0.0         # 마지막 schedule()(턴 종료) 시각(monotonic) — API 모드의 '조용한 시간' 기준
 
 
 def schedule() -> None:
-    """턴 종료 시 호출 — MEMORY_GRACE_SEC 뒤 추출을 시작하는 데몬 타이머를 (재)예약한다."""
-    global _timer, _pending_clear
+    """턴 종료 시 호출 — MEMORY_GRACE_SEC 뒤 추출을 시작하는 데몬 타이머를 (재)예약하고, 마지막 턴 시각을 남긴다."""
+    global _timer, _pending_clear, _last_turn_at
     if not server_config.LLM.MEMORY_ENABLE:
         return
     with _lock:
+        _last_turn_at = time.monotonic()
         if _timer is not None:
             _timer.cancel()
         if not _running:
@@ -84,9 +97,35 @@ def _llm_call(messages):
         return None
 
 
+def _rearm(delay: float) -> None:
+    """Timer 스레드(_run)에서 다음 시도를 다시 예약한다. 그 사이 schedule()이 더 새 타이머를 걸었거나
+    yield_to_chat()이 양보를 세웠으면 건드리지 않는다 — 새 예약이 이기고, 양보 뒤에는 그 chat 턴의 끝이 다시 예약한다."""
+    global _timer
+    with _lock:
+        if _timer is not None or _yield.is_set():
+            return
+        _timer = threading.Timer(max(0.0, delay), _run)
+        _timer.daemon = True
+        _timer.start()
+
+
+def _batch_plan() -> tuple:
+    """이번 실행의 (min_pairs, 남은 조용한 시간 초). API 모드에서 마지막 턴 뒤 API_BATCH_QUIET_SEC가 아직 안 지났으면
+    새 쌍이 API_BATCH_MIN_PAIRS개 모여야 추출한다(보고서 P4). 로컬 모드이거나 조용한 시간이 지났으면 (1, 0.0)."""
+    if not server_config.is_api_mode():
+        return 1, 0.0
+    with _lock:
+        last = _last_turn_at
+    quiet_left = API_BATCH_QUIET_SEC - (time.monotonic() - last)
+    return (API_BATCH_MIN_PAIRS, quiet_left) if quiet_left > 0 else (1, 0.0)
+
+
 def _run() -> None:
     """타이머 발화 본체(Timer 스레드) — 양보 표시가 없으면 DB를 열어 run_pending_extraction을 1회 돌린다.
 
+    대기·진행 중인 채팅 턴이 있으면(turn_activity) 시작하지 않고 MEMORY_GRACE_SEC 뒤로 다시 예약한다(보고서 D8) —
+    끊긴 턴의 마무리 schedule()이 양보 표시를 지워도 새 턴의 1·2차 LLM 호출 사이에 모델 락을 잡지 않게.
+    API 모드에서 쌍이 모자라 미뤘으면 남은 조용한 시간 뒤로 다시 예약한다(보고서 P4).
     상태기계: 유예 중(_timer) → 진행 중(_running) → 종료(finally에서 _running 해제·보류된 양보 해제·DB close).
     예외는 전부 로그로 삼킨다 — Timer 스레드에서 새면 다음 예약이 조용히 죽는다.
     """
@@ -98,12 +137,17 @@ def _run() -> None:
             _timer = None
     if _yield.is_set():
         return
+    if turn_activity.active():
+        _rearm(MEMORY_GRACE_SEC)        # 그 턴이 끝나면 새 schedule()이 없어도 여기서 이어 간다
+        return
+    min_pairs, quiet_left = _batch_plan()
+    meta = {}
     db = None
     try:
         with _lock:
             _running = True
         db = DatabaseManager()
-        extract.run_pending_extraction(db, _llm_call)
+        extract.run_pending_extraction(db, _llm_call, min_pairs=min_pairs, meta=meta)
     except Exception as e:
         logger.warning(f"⚠️ 기억 추출 워커 실패(다음 턴에 재시도): {e}")
     finally:
@@ -117,3 +161,5 @@ def _run() -> None:
                 db.close()
             except Exception as e:      # Timer 스레드에서 처리되지 않은 예외로 새지 않게
                 logger.warning(f"⚠️ 기억 추출 워커 DB close 실패: {e}")
+    if meta.get("deferred"):
+        _rearm(quiet_left)              # 쌍이 모자라다 — 마지막 턴 뒤 조용한 시간이 차면 1쌍이라도 추출한다

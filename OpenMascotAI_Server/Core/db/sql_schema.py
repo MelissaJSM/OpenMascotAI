@@ -163,6 +163,9 @@ EXPECTED_SCHEMA = {
             "prompt_tokens": "INTEGER NOT NULL DEFAULT 0",
             "completion_tokens": "INTEGER NOT NULL DEFAULT 0",
             "cache_read_tokens": "INTEGER NOT NULL DEFAULT 0",
+            # Anthropic 캐시 쓰기 토큰(보고서 D9) — prompt_tokens(캐시 안 된 나머지)에 들지 않아 따로 둔다.
+            # 기존 DB에는 ensure_schema가 ADD COLUMN(기본 0)으로 덧붙인다 — 이미 쌓인 행 값은 그대로.
+            "cache_write_tokens": "INTEGER NOT NULL DEFAULT 0",
             "calls": "INTEGER NOT NULL DEFAULT 0",
             "updated_at": "TEXT",
         },

@@ -112,3 +112,22 @@ def test_replace_and_rmtree_wrappers_work_on_real_files(tmp_path):
     (tree / "f.bin").write_bytes(b"x")
     fs_retry.rmtree(str(tmp_path / "tree"))
     assert not (tmp_path / "tree").exists()
+
+
+def test_remove_wrapper_retries_a_locked_file(monkeypatch, tmp_path):
+    """remove는 os.remove를 재시도로 감싼다 — 받은 zip을 백신이 잠깐 잡아도 지워진다(S1 검토 후속)."""
+    slept = _no_wait(monkeypatch)
+    z = tmp_path / "pkg.zip"
+    z.write_bytes(b"zip")
+    real_remove = os.remove
+    attempts = []
+
+    def locked_once(p):
+        attempts.append(p)
+        if len(attempts) == 1:
+            raise PermissionError(13, "다른 프로세스가 파일을 사용 중입니다", str(p))
+        real_remove(p)
+
+    monkeypatch.setattr(fs_retry.os, "remove", locked_once)
+    fs_retry.remove(str(z))
+    assert not z.exists() and len(attempts) == 2 and slept == [0.2]

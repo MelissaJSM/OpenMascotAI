@@ -63,7 +63,6 @@ httpx==0.28.1
 # 지연 import(관리 프로세스는 requests로 헬스만). SDK 1.x는 httpx2를 따로 끌어와 위 httpx 핀과 충돌하지 않는다.
 anthropic==1.5.0
 psutil==7.2.2
-pytz==2026.3.post1
 Pillow==12.3.0
 ddgs==9.16.0
 # 관리 UI 네이티브 창 (openmascotai.py) — 실패 시 기본 브라우저로 폴백

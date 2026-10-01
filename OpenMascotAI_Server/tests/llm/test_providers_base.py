@@ -49,6 +49,14 @@ def test_registry_switches_to_openai_compat_and_invalidates_on_change():
     assert registry.active() is not p      # 모델이 바뀌면 새 인스턴스
 
 
+def test_preload_sdk_is_a_no_op_by_default():
+    """SDK를 지연 import하지 않는 프로바이더(로컬·OpenAI 호환)는 기동 워밍업에서 할 일이 없다."""
+    server_config._apply({})
+    assert registry.active().preload_sdk() is None
+    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "xai", "API_MODEL": "m"})
+    assert registry.active().preload_sdk() is None
+
+
 def test_purpose_constants_are_stable():
     assert base.PURPOSE_CHAT == "chat" and base.PURPOSE_JARVIS == "jarvis"
     assert base.PURPOSE_OBSERVE == "observe" and base.PURPOSE_OBSERVE_SPEAK == "observe_speak"

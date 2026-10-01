@@ -273,9 +273,10 @@ def build_warmup_payload(with_image: bool) -> dict:
         slot = SLOT_OBSERVE
     else:
         content, slot = "ping", SLOT_CHAT
+    # _purpose는 호출별 토큰 로그의 용도 표시(보고서 P10) — 와이어로 나갈 때 _post_checked가 뺀다.
     return {"model": client.LLAMA_SERVER_MODEL, "messages": [{"role": "user", "content": content}],
             "stream": False, "max_tokens": 1, "id_slot": slot,
-            "chat_template_kwargs": {"enable_thinking": False}}
+            "chat_template_kwargs": {"enable_thinking": False}, "_purpose": "warmup"}
 
 
 def warmup_llm() -> None:
@@ -438,7 +439,7 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
         payload["temperature"] = temperature
 
     out = p.transform_payload(payload, purpose)
-    if p.capabilities.own_transport:
-        # 안전판 — own_transport 프로바이더가 기본(무변환) transform을 쓰더라도 complete/stream이 purpose를 되찾도록
-        out = {**out, "_purpose": purpose}
-    return out
+    # _purpose는 내부 표식 — own_transport의 complete/stream(기본 무변환 transform을 써도 purpose를 되찾는 안전판)과
+    # 사용량 원장·호출별 토큰 로그(client._log_timings, 보고서 P10)가 읽는다. 로컬도 싣는다 — 와이어로 나갈 때는
+    # _post_checked가 빼므로 llama-server가 받는 본문은 그대로다.
+    return {**out, "_purpose": purpose}

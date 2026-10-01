@@ -1153,20 +1153,20 @@ def test_startup_check_reports_problems(monkeypatch, caplog):
 
 
 def test_startup_check_missing_detail_is_appended(monkeypatch, caplog):
-    """missing의 detail(리포 기본 파일만 있음/잔재 안내 등)이 로그에 병기된다."""
+    """missing의 detail(일부 파일만 남아 있음/잔재 안내 등)이 로그에 병기된다."""
     from Core.runtime.essential_check import CheckResult
     from Core.manager import startup_checks
 
     monkeypatch.setattr(startup_checks, "build_essential_registry", lambda **kw: [])
     monkeypatch.setattr(startup_checks, "check_essential_files", lambda items: [
         CheckResult("GptSoVits", "GptSoVits (TTS)", "missing",
-                    "다운로드 산출물 없음 (리포 기본 파일만 있음) — 필수 파일 탭에서 받으세요"),
+                    "다운로드 산출물 없음 (일부 파일만 남아 있음) — 필수 파일 탭에서 받으세요"),
     ])
     caplog.set_level(logging.INFO, logger=startup_checks.logger.name)
     startup_checks.log_essential_check()
 
     missing_line = next(r.message for r in caplog.records if "누락" in r.message)
-    assert "리포 기본 파일만 있음" in missing_line
+    assert "일부 파일만 남아 있음" in missing_line
 
 
 def test_startup_check_swallows_exception(monkeypatch, caplog):

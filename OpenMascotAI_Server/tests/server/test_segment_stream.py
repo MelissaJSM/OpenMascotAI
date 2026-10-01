@@ -253,3 +253,24 @@ def test_tts_off_sends_text_only(env, monkeypatch):
     _run(ws, ["소리 없는 문장."])
     seg = ws.frames("chat_segment")[0]
     assert seg["audio_filename"] == "" and seg["tts_enabled"] is False and env.tts == []
+
+
+def test_tts_text_drops_japanese_but_segment_text_is_unchanged(env, monkeypatch):
+    """방출기는 TTS 입력에서만 일본어·한자·이모지를 뺀다(보고서 D15) — 화면 문장(chat_segment.text)은 그대로."""
+    monkeypatch.setattr(server_config.TTS, "TTS_LANGUAGE", "ko")
+    ws = FakeWebSocket()
+    _run(ws, ["작은折りたた이 우산 챙겨요😊."])
+    seg = ws.frames("chat_segment")[0]
+    assert seg["text"] == "작은折りたた이 우산 챙겨요😊."
+    assert [t for t, _ in env.tts] == ["작은이 우산 챙겨요."]
+    assert seg["audio_filename"] == "seg.wav"
+
+
+def test_sentence_with_nothing_speakable_is_sent_without_audio(env, monkeypatch):
+    """지우고 나서 말할 글자가 없으면 합성하지 않는다 — 문장은 소리 없이 그대로 나간다(보고서 D15)."""
+    monkeypatch.setattr(server_config.TTS, "TTS_LANGUAGE", "ko")
+    ws = FakeWebSocket()
+    _run(ws, ["そうですね。"])
+    seg = ws.frames("chat_segment")[0]
+    assert seg["text"] == "そうですね。" and seg["audio_filename"] == "" and seg["tts_enabled"] is True
+    assert env.tts == []

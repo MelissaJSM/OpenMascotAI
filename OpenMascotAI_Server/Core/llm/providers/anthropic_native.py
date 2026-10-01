@@ -155,13 +155,18 @@ def _blocks_to_message(content_blocks) -> Tuple[str, list, list]:
 
 
 def _usage_dict(usage) -> Optional[dict]:
-    """SDK usage 객체 → OpenAI 모양 {"prompt_tokens","completion_tokens"(,"cache_read_input_tokens")}. 사용량 원장이 읽는다."""
+    """SDK usage 객체 → OpenAI 모양 {"prompt_tokens","completion_tokens"(,"cache_read_input_tokens","cache_write_tokens")}.
+    사용량 원장이 읽는다. Anthropic의 input_tokens는 캐시 안 된 나머지뿐이라, 캐시 쓰기(cache_creation_input_tokens —
+    캐시 미스 요청에서 system·도구 정의가 통째로 1.25배 과금)도 따로 옮긴다(보고서 D9). 0인 캐시 값은 싣지 않는다."""
     if usage is None:
         return None
     out = {"prompt_tokens": getattr(usage, "input_tokens", None), "completion_tokens": getattr(usage, "output_tokens", None)}
     cache = getattr(usage, "cache_read_input_tokens", None)
     if cache:
         out["cache_read_input_tokens"] = cache
+    write = getattr(usage, "cache_creation_input_tokens", None)
+    if write:
+        out["cache_write_tokens"] = write
     return out
 
 
@@ -239,6 +244,11 @@ class AnthropicProvider(LlmProvider):
                                                    timeout=REQUEST_TIMEOUT, max_retries=2)
             self._client_key = key
         return self._client_obj
+
+    def preload_sdk(self) -> None:
+        """메인 서버 기동 워밍업용 — anthropic SDK를 미리 import한다(첫 import 실측 1.3~2.1초가 첫 채팅에 얹히지 않게,
+        보고서 A1 #14). 클라이언트는 만들지 않는다 — 키는 첫 요청 때 읽는다(_client). 관리 프로세스는 부르지 않는다."""
+        import anthropic  # noqa: F401 — 적재만 한다
 
     # ── 요청 ────────────────────────────────────────────────────────────────
     def _build_kwargs(self, payload: dict, purpose: str) -> dict:

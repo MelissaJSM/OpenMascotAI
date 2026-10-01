@@ -197,6 +197,19 @@ def test_observe_request_includes_json_schema_and_disables_lora(monkeypatch):
     assert [m["role"] for m in req["messages"]] == ["system", "user"]     # 히스토리는 무시된다
 
 
+def test_observe_request_caps_response_tokens(monkeypatch):
+    """관찰 JSON 응답은 OBSERVE_MAX_TOKENS(768)로 자른다(보고서 P6) — 동적 한도(수천)대로 두면 버려질 틱도
+    끝까지 생성한다. 512는 evidence가 길면 JSON이 잘려 error:json이 될 수 있어 768로 둔다."""
+    _set_persona(monkeypatch)
+    monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
+    monkeypatch.setattr(llm_payload, "_lora_off_override", [])     # /lora-adapters 조회(네트워크)를 타지 않게
+    monkeypatch.setattr(server_config.LLM, "CONTEXT", 13312)      # 동적 한도가 상한보다 훨씬 큰 상황
+    captured = _capture_payload(monkeypatch, "{}")
+    llm_handler.generate_llm_response("관찰", [], llm_handler.InputTypeValue.OBSERVE, "")
+    assert server_config.LLM.OBSERVE_MAX_TOKENS == 768
+    assert captured["req"]["max_tokens"] == server_config.LLM.OBSERVE_MAX_TOKENS
+
+
 def test_observe_request_without_adapters_has_no_lora_key(monkeypatch):
     """어댑터가 없으면(순정) lora 키를 넣지 않는다 — 슬롯 기본 LoRA와 동일해 KV 캐시도 안 깨진다."""
     _set_persona(monkeypatch)

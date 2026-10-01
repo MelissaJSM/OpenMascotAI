@@ -107,17 +107,29 @@ def test_log_usage_appends_cache_hits_when_present(capsys):
     llm_handler._log_usage({"usage": {"prompt_tokens": 10, "completion_tokens": 4, "cache_read_input_tokens": 500}})
     llm_handler._log_usage({"usage": {"prompt_tokens": 10, "completion_tokens": 4, "cache_read_input_tokens": 0}})
     llm_handler._log_usage({"usage": {"prompt_tokens": 10, "completion_tokens": 4}})
+    llm_handler._log_usage({"usage": {"prompt_tokens": 10, "completion_tokens": 4, "cache_write_tokens": 8600}})
     lines = capsys.readouterr().out.strip().splitlines()
     assert lines[0].endswith("prompt=10 completion=4 cache=500")
     assert lines[1].endswith("prompt=10 completion=4") and lines[2].endswith("prompt=10 completion=4")
+    assert lines[3].endswith("prompt=10 completion=4 cache_write=8600")
 
 
 def test_local_mode_untouched(monkeypatch):
-    seen = {}
-    def fake_call(payload): seen["p"] = payload; return {"choices": [{"message": {"content": "ok"}}]}
-    monkeypatch.setattr(llm_client, "_call_llama_server", fake_call)
+    """로컬 모드 와이어 본문은 그대로다 — 내부 표식 _purpose(호출별 토큰 로그의 용도, 보고서 P10)는 페이로드에
+    실리지만 llama-server로 보낼 때 _post_checked가 뺀다."""
+    seen, sent = {}, {}
+
+    class R:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self): return {"choices": [{"message": {"content": "ok"}}]}
+
+    real_call = llm_client._call_llama_server
+    monkeypatch.setattr(llm_client, "_call_llama_server", lambda payload: seen.update(p=payload) or real_call(payload))
+    monkeypatch.setattr(llm_handler.requests, "post", lambda url, **kw: sent.update(kw["json"]) or R())
     llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "중립")
-    assert "_purpose" not in seen["p"] and "id_slot" in seen["p"]
+    assert seen["p"]["_purpose"] == "chat"
+    assert "_purpose" not in sent and "id_slot" in sent
 
 
 def test_identity_transform_still_gets_purpose(monkeypatch):
@@ -153,7 +165,10 @@ def test_log_usage_records_to_ledger_in_api_mode(monkeypatch):
     monkeypatch.setattr(usage_ledger, "record", lambda *a: seen.append(a))
     server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "anthropic", "API_MODEL": "claude-sonnet-5"}); registry.reset()
     llm_handler._log_usage({"usage": {"prompt_tokens": 7, "completion_tokens": 3, "cache_read_input_tokens": 500}}, purpose="observe")
-    assert seen == [("anthropic", "claude-sonnet-5", "observe", 7, 3, 500)]
+    llm_handler._log_usage({"usage": {"prompt_tokens": 7, "completion_tokens": 3, "cache_write_tokens": 900}}, purpose="jarvis")
+    # 마지막 칸 = 캐시 쓰기 토큰(보고서 D9) — 없으면 None(원장이 0으로 센다)
+    assert seen == [("anthropic", "claude-sonnet-5", "observe", 7, 3, 500, None),
+                    ("anthropic", "claude-sonnet-5", "jarvis", 7, 3, None, 900)]
 
 
 def test_log_usage_does_not_record_in_local_mode(monkeypatch):

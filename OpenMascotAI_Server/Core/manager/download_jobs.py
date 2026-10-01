@@ -536,7 +536,8 @@ class ArchiveJob(BaseJob):
         해제 도중 실패하면 tmp만 남고 기존 extract_dir은 건드리지 않는다 —
         이미 설치된 폴더(GptSoVits 등)도 해제 성공 전엔 보존된다.
         (zipfile.extract는 절대경로/..(상위 이동) 성분을 자체 정규화한다.)
-        교체(rmtree·rename)는 방금 푼 파일을 백신이 잠깐 잡아도 되게 fs_retry로 재시도한다(보고서 D3).
+        교체(rmtree·rename)와 받은 zip 삭제는 백신이 방금 푼 파일·zip을 잠깐 잡아도 되게 fs_retry로 재시도한다
+        (보고서 D3 — zip 삭제가 잠겨 설치는 끝났는데 실패로 표시되던 경우 포함).
         """
         tmp_dir = self.extract_dir + ".tmp"
         if os.path.isdir(tmp_dir):
@@ -553,7 +554,7 @@ class ArchiveJob(BaseJob):
         if os.path.isdir(self.extract_dir):
             fs_retry.rmtree(self.extract_dir)
         fs_retry.rename(tmp_dir, self.extract_dir)
-        os.remove(self.archive_path)
+        fs_retry.remove(self.archive_path)
 
 
 # ──────────────────────────────────────────────────────────────────────────────

@@ -262,8 +262,9 @@ def test_gptsovits_missing_when_dir_absent_or_empty(tmp_path):
     assert _one([item]).status == "missing"
 
 
-def test_gptsovits_missing_when_only_tracked_files(tmp_path):
-    """신규 클론 상태: 리포 추적 파일만 있으면 미설치 — 다운로드 안내와 잔재 안내를 함께 담는다."""
+def test_gptsovits_missing_when_only_some_files_remain(tmp_path):
+    """zip 해제본(GPT_SoVITS/text/)이 없고 파일 몇 개만 남은 폴더(수동 복사·옛 잔재)는 미설치 — 다운로드 안내와
+    잔재 안내를 함께 담는다. Lib/는 git 추적 밖이라 '리포 기본 파일'이라는 상태는 없다."""
     extract = tmp_path / "GptSoVits"
     extract.mkdir()
     (extract / "api_v2.py").write_text("tts")
@@ -274,7 +275,7 @@ def test_gptsovits_missing_when_only_tracked_files(tmp_path):
 
     result = _one([item])
     assert result.status == "missing"
-    assert "리포 기본 파일" in result.detail
+    assert "일부 파일만 남아 있음" in result.detail and "리포" not in result.detail
     assert "중단된 흔적" in result.detail
 
 
@@ -285,7 +286,7 @@ def test_gptsovits_installed_predicate(tmp_path):
     assert ec.gptsovits_installed(str(extract)) is False       # 빈 폴더
 
     (extract / "api_v2.py").write_text("tts")
-    assert ec.gptsovits_installed(str(extract)) is False       # 추적 파일만
+    assert ec.gptsovits_installed(str(extract)) is False       # 키 파일만(zip 해제본 아님)
 
     (extract / "GPT_SoVITS" / "text").mkdir(parents=True)
     assert ec.gptsovits_installed(str(extract)) is True        # 완전

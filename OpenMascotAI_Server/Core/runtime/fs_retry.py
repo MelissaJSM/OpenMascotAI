@@ -3,8 +3,8 @@
 # 파일 교체(이름 바꾸기·덮어쓰기·폴더 삭제)를 잠금 오류일 때만 짧게 다시 시도하는 헬퍼.
 # 윈도우에서는 방금 푼 파일을 백신·색인기가 잠깐 열고 있으면 폴더 이름 바꾸기가 WinError 5(액세스 거부)나
 # 32(다른 프로세스가 사용 중)로 실패한다 — 잠금은 대개 곧 풀리므로 0.2·0.5·1.0·2.0초 간격으로 다시 해 본다(보고서 D3).
-# 부르는 곳: Core/manager/download_jobs.py(압축 해제 뒤 extract_dir 교체)·Core/LlamaCpp/binaries.py(_atomic_extract).
-# EN: Retry helpers for filesystem swaps (rename / replace / rmtree) that fail transiently on Windows while an
+# 부르는 곳: Core/manager/download_jobs.py(압축 해제 뒤 extract_dir 교체·받은 zip 삭제)·Core/LlamaCpp/binaries.py(_atomic_extract).
+# EN: Retry helpers for filesystem swaps (rename / replace / rmtree / remove) that fail transiently on Windows while an
 #     antivirus or indexer briefly holds a freshly extracted file (WinError 5/32). Only PermissionError and
 #     OSError winerror 5·32 are retried with a short backoff; any other error propagates at once, and the
 #     last error propagates when every attempt fails. Used by download_jobs.py and LlamaCpp/binaries.py.
@@ -58,3 +58,9 @@ def replace(src: str, dst: str) -> None:
 def rmtree(path: str) -> None:
     """shutil.rmtree + 잠금 오류 재시도 — 다시 시도할 때는 앞 시도가 지우고 남은 것만 지운다."""
     retry_fs(shutil.rmtree, path)
+
+
+def remove(path: str) -> None:
+    """os.remove + 잠금 오류 재시도 — 교체가 끝난 뒤 받은 zip을 지울 때 백신이 그 zip을 검사 중이어도
+    설치가 실패로 표시되지 않게 한다(S1 검토 후속)."""
+    retry_fs(os.remove, path)

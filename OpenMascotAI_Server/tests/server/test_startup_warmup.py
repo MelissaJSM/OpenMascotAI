@@ -40,7 +40,7 @@ def test_ready_does_not_wait_for_tts_warmup(monkeypatch):
     def _slow_tts(text, emotion):
         calls.append((text, emotion))
         assert release.wait(timeout=5)
-        return None
+        return b"WAV"                       # 성공 — tts_client는 WAV 바이트를, 실패면 None을 돌려준다
 
     monkeypatch.setattr(app_mod, "text_to_speech", _slow_tts)
 
@@ -51,7 +51,66 @@ def test_ready_does_not_wait_for_tts_warmup(monkeypatch):
     assert app_mod.TTS_WARMUP_THREAD is not None and app_mod.TTS_WARMUP_THREAD.is_alive()
     release.set()
     _join_tts_thread()
-    assert calls == [("아", "Neutral")]
+    # neutral 뒤 나머지 감정 참조 음성도 한 번씩 데운다(보고서 P8) — TTS 서버가 참조를 경로별로 캐시한다
+    assert calls == [("아", "Neutral"), ("아", "happy"), ("아", "sad"), ("아", "angry"), ("아", "surprise")]
+
+
+def test_emotion_warmup_stops_when_a_chat_arrives(monkeypatch):
+    """감정 워밍업은 합성 사이마다 채팅 활동을 본다 — 대화가 오면 남은 합성을 그만둔다(합성이 tts_lock을 쥐는 동안
+    그 대화가 기다리므로)."""
+    from Core.server import turn_activity
+    calls = []
+
+    def _tts(text, emotion):
+        calls.append(emotion)
+        if emotion == "happy":
+            turn_activity.begin()           # happy를 합성하는 사이 사용자 chat이 큐에 들어왔다
+        return b"WAV"
+
+    monkeypatch.setattr(app_mod, "text_to_speech", _tts)
+    asyncio.run(app_mod.run_startup_warmup())
+    _join_tts_thread()
+    assert calls == ["Neutral", "happy"]
+
+
+@pytest.mark.parametrize("failure", ["none", "raise"])
+def test_emotion_warmup_not_started_when_neutral_warmup_fails(monkeypatch, caplog, failure):
+    """neutral부터 실패하면(TTS 서버 이상) 감정 워밍업을 시작하지 않는다 — 실패 경고만 남고 완료 로그는 없다.
+    tts_client는 연결·HTTP 실패 때 예외 대신 None을 돌려준다(그게 실제 실패 모양), 예외도 같이 막는다."""
+    calls = []
+
+    def _down(text, emotion):
+        calls.append(emotion)
+        if failure == "raise":
+            raise RuntimeError("tts down")
+        return None
+
+    monkeypatch.setattr(app_mod, "text_to_speech", _down)
+    with caplog.at_level("INFO", logger="server.app"):
+        asyncio.run(app_mod.run_startup_warmup())
+        _join_tts_thread()
+    msgs = [r.getMessage() for r in caplog.records]
+    assert calls == ["Neutral"]
+    assert any("TTS 워밍업 실패" in m for m in msgs)
+    assert not any("완료" in m for m in msgs)
+
+
+def test_emotion_warmup_stops_at_a_failed_emotion_without_completion_log(monkeypatch, caplog):
+    """두 번째 감정(sad) 합성이 실패(None)하면 거기서 멈추고 '감정 워밍업 완료'를 찍지 않는다."""
+    calls = []
+
+    def _tts(text, emotion):
+        calls.append(emotion)
+        return None if emotion == "sad" else b"WAV"
+
+    monkeypatch.setattr(app_mod, "text_to_speech", _tts)
+    with caplog.at_level("INFO", logger="server.app"):
+        asyncio.run(app_mod.run_startup_warmup())
+        _join_tts_thread()
+    msgs = [r.getMessage() for r in caplog.records]
+    assert calls == ["Neutral", "happy", "sad"]
+    assert any("TTS 감정 워밍업 실패(sad)" in m for m in msgs)
+    assert not any("감정 워밍업 완료" in m for m in msgs)
 
 
 def test_tts_warmup_skipped_when_tts_disabled(monkeypatch):
@@ -67,10 +126,10 @@ def test_tts_warmup_skipped_when_tts_disabled(monkeypatch):
 
 
 def test_tts_warmup_failure_is_swallowed(monkeypatch, caplog):
-    def _boom(text, emotion):
-        raise RuntimeError("tts down")
+    def _down(text, emotion):
+        return None                         # tts_client는 연결·HTTP 실패 때 예외 대신 None을 돌려준다
 
-    monkeypatch.setattr(app_mod, "text_to_speech", _boom)
+    monkeypatch.setattr(app_mod, "text_to_speech", _down)
 
     with caplog.at_level("WARNING", logger="server.app"):
         asyncio.run(app_mod.run_startup_warmup())

@@ -39,7 +39,23 @@ def _capture(monkeypatch):
     return seen
 
 
-LOCAL_KEYS = {"model", "messages", "stream", "max_tokens", "chat_template_kwargs", "stop", "id_slot"}
+LOCAL_WIRE_KEYS = {"model", "messages", "stream", "max_tokens", "chat_template_kwargs", "stop", "id_slot"}
+# _purpose는 내부 표식(호출별 토큰 로그의 용도, 보고서 P10) — 페이로드에는 실리고 와이어에서는 _post_checked가 뺀다.
+LOCAL_KEYS = LOCAL_WIRE_KEYS | {"_purpose"}
+
+
+def test_local_wire_body_is_the_golden_set(monkeypatch):
+    """llama-server가 받는 본문 자체는 그대로다 — 내부 표식은 POST 직전에 빠진다."""
+    sent = []
+
+    class R:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self): return {"choices": [{"message": {"content": "{}"}}]}
+
+    monkeypatch.setattr(llm_handler.requests, "post", lambda url, **kw: sent.append(kw["json"]) or R())
+    llm_handler.generate_llm_response("안녕", [], llm_handler.InputTypeValue.CHAT, "중립")
+    assert set(sent[0]) == LOCAL_WIRE_KEYS
 
 
 def test_local_chat_payload_golden(monkeypatch):
@@ -414,10 +430,11 @@ def test_local_mode_without_auth_header_still_posts(monkeypatch):
 
 
 def test_post_checked_timeout_by_mode(monkeypatch):
-    monkeypatch.setattr(server_config.LLM, "TIMEOUT", 77, raising=False)   # LLM.TIMEOUT은 선택 속성(getattr 기본 120)
+    """로컬은 연결 10초·읽기 600초를 나눈다(보고서 P9) — 읽기 타임아웃이 프롬프트 평가(첫 바이트 전)를 포함하므로
+    120초 하나로 묶으면 느린 PC의 긴 프롬프트가 끊긴다. 취소는 별도 경로라 길어도 안전하다. API 모드는 그대로."""
     calls = _patch_post(monkeypatch, [_FakeResp()])
     llm_handler._post_checked({"messages": []}, stream=False)
-    assert calls[0]["timeout"] == 77
+    assert calls[0]["timeout"] == (10, 600) == llm_client._LOCAL_TIMEOUT
     _api_mode(monkeypatch)
     calls = _patch_post(monkeypatch, [_FakeResp()])
     llm_handler._post_checked({"messages": []}, stream=True)
@@ -583,7 +600,7 @@ def test_sse_cumulative_usage_recorded_once_with_last_value(monkeypatch):
     out = [d.get("content") for d in llm_handler._stream_llm_sse_deltas({"stream": True, "_purpose": "observe"}, meta=meta)]
     assert out == ["a", "b"] and meta["finished_normally"] is True
     assert len(seen) == 1                                   # 청크 3개에 usage가 실렸어도 원장 기록은 1회
-    preset, model, purpose, prompt, completion, cache = seen[0]
+    preset, model, purpose, prompt, completion, cache, cache_write = seen[0]
     assert (purpose, prompt, completion) == ("observe", 5, 30)   # 마지막(누적 총합) 값
 
 

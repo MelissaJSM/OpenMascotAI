@@ -83,3 +83,37 @@ def test_without_conn_key_still_speaks(env, monkeypatch):
     ws = FakeWebSocket()
     asyncio.run(notification_handler.handle_notification(ws, "c1", {"app_name": "A", "content": "x"}))
     assert ws.sent[0]["should_speak"] is True and env.tts == ["알림이에요!"]
+
+
+def test_user_prompt_does_not_repeat_persona(env, monkeypatch):
+    """페르소나는 system에만 있다(_build_notification_messages) — user 프롬프트 앞에 또 붙이지 않는다(보고서 P5)."""
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "PERSONA-MARK 루시아 설정")
+    seen = {}
+    monkeypatch.setattr(notification_handler, "generate_llm_response",
+                        lambda **kw: seen.update(kw) or "알림이에요!")
+    asyncio.run(notification_handler.handle_notification(ws := FakeWebSocket(), "c1",
+                                                         {"app_name": "KakaoTalk", "content": "회의 10분 전"}))
+    assert ws.sent[0]["should_speak"] is True
+    assert "PERSONA-MARK" not in seen["user_input"]
+    assert "KakaoTalk" in seen["user_input"] and "회의 10분 전" in seen["user_input"]
+
+
+def test_tts_gets_text_without_japanese_or_kanji(env, monkeypatch):
+    """TTS에는 일본어·한자를 뺀 문장이 가고(보고서 D15), 화면 문장(llm_response)은 그대로다."""
+    monkeypatch.setattr(server_config.TTS, "TTS_LANGUAGE", "ko")
+    monkeypatch.setattr(notification_handler, "generate_llm_response", lambda **kw: "작은折りたた이 우산 챙기세요")
+    ws = FakeWebSocket()
+    asyncio.run(notification_handler.handle_notification(ws, "c1", {"app_name": "A", "content": "x"}))
+    assert env.tts == ["작은이 우산 챙기세요"]
+    assert ws.sent[0]["llm_response"] == "작은折りたた이 우산 챙기세요"
+
+
+def test_tts_skipped_when_nothing_speakable_remains(env, monkeypatch):
+    """전부 일본어라 지우고 나면 말할 글자가 없으면 합성하지 않는다 — 화면 문장은 그대로 나간다(보고서 D15)."""
+    monkeypatch.setattr(server_config.TTS, "TTS_LANGUAGE", "ko")
+    monkeypatch.setattr(notification_handler, "generate_llm_response", lambda **kw: "そうですね。")
+    ws = FakeWebSocket()
+    asyncio.run(notification_handler.handle_notification(ws, "c1", {"app_name": "A", "content": "x"}))
+    assert env.tts == []
+    assert ws.sent[0]["should_speak"] is True and ws.sent[0]["llm_response"] == "そうですね。"
+    assert ws.sent[0]["audio_filename"] is None

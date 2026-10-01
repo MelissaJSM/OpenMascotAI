@@ -244,7 +244,7 @@ def _attach_lead_ins(db, rows) -> None:
         prev = row
 
 
-def run_pending_extraction(db, llm_call) -> bool:
+def run_pending_extraction(db, llm_call, min_pairs: int = 1, meta=None) -> bool:
     """워터마크 이후의 새 대화 쌍에서 사실 패치를 추출해 반영한다.
 
     채팅 응답 전송 후 백그라운드(memory_worker)에서 호출된다. 관찰·알림 발화(BackgroundEvent)만으로
@@ -256,6 +256,10 @@ def run_pending_extraction(db, llm_call) -> bool:
             apply_fact_patch/advance_fact_watermark 제공)
         llm_call: callable(messages) -> str(JSON) | None — None은 양보(취소)로, 상태를 바꾸지 않고
             실패로도 세지 않는다.
+        min_pairs: 이 배치의 사용자 쌍이 이만큼 모였을 때만 LLM을 부른다(API 모드 묶음 추출, 보고서 P4 —
+            워커가 정한다, 기본 1 = 턴마다). 배치 창(MEMORY_EXTRACT_MAX_PAIRS)이 꽉 찼으면 모자라도 부른다 —
+            창 밖의 쌍은 이 배치에 들어올 수 없어 기다려도 늘지 않는다.
+        meta: dict를 주면 쌍이 모자라 미뤘을 때 meta["deferred"] = True를 남긴다(워커가 다시 예약할 근거).
     Returns:
         bool: 패치가 반영되었는지
     """
@@ -284,6 +288,11 @@ def run_pending_extraction(db, llm_call) -> bool:
             # 상한 도달(연결 open/close 반복 방어) — 워터마크는 전진해 두었으니 다음 호출에서 이어간다
             print(f"⚠️ [기억 갱신] 관찰 발화만인 배치를 {MEMORY_SKIP_BATCH_LIMIT}회 건너뛰어 중단 "
                   f"(log id {after_id}까지 전진)")
+            return False
+        if len(pairs) < min_pairs and len(rows) < cfg.MEMORY_EXTRACT_MAX_PAIRS:
+            # 묶음 추출(보고서 P4) — 쌍이 더 모이거나 조용한 시간이 지날 때까지 미룬다. 상태는 건드리지 않는다.
+            if meta is not None:
+                meta["deferred"] = True
             return False
 
         _attach_lead_ins(db, rows)          # rows의 dict에 붙으므로 pairs 원소에도 반영된다

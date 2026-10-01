@@ -12,6 +12,7 @@ import Core.runtime.server_config as server_config
 from Core.LlamaCpp.binaries import ServerBinary
 from Core.manager.event_bus import EventBus
 from Core.manager.supervisor import Supervisor
+from Core.runtime.runtime_control import RESTART_EXIT_CODE, SUPERVISOR_ENV
 
 
 def _bus_with_loop():
@@ -1247,7 +1248,7 @@ def test_python_child_prints_emoji_through_pipe_with_prepared_env(monkeypatch):
 # ── 메인 서버 /restart를 감독자 아래에서 처리 (보고서 R6) ──────────────────────
 # 메인은 감독자 표시(RUN_UNDER_SUPERVISOR=1)가 있으면 /restart에서 RESTART_EXIT_CODE로 끝난다(runtime_control).
 # 감독자는 그 코드를 오류가 아닌 재시작 요청으로 읽고 restart()와 같은 경로로 전체를 다시 띄운다.
-from Core.runtime.runtime_control import RESTART_EXIT_CODE, SUPERVISOR_ENV
+# (RESTART_EXIT_CODE·SUPERVISOR_ENV는 파일 머리에서 import한다.)
 
 
 def _record_restart_cycle(sup, monkeypatch) -> list:
@@ -1338,20 +1339,65 @@ def test_main_restart_exit_is_ignored_during_intentional_stop(monkeypatch):
 
 
 def test_restart_request_is_dropped_when_stopped_before_it_runs(monkeypatch):
-    """예약된 재시작이 락을 기다리는 사이 [정지]가 먼저 돌면 다시 띄우지 않는다(사용자 결정 존중)."""
+    """예약된 재시작이 락을 기다리는 사이 [정지]가 먼저 돌면 다시 띄우지 않는다(사용자 결정 존중).
+
+    순서는 명시적으로 고정한다 — 테스트가 감독자 락을 먼저 쥔 채 예약을 만들고 정지 본문을 돌린다. 예약 태스크는
+    그동안 락에서 기다리다가 풀린 뒤에야 들어온다(예전엔 asyncio.wait_for가 코루틴을 현재 태스크에서 바로 돌린다는
+    3.12+ 동작에 순서를 맡겼다 — 3.11 이하처럼 새 태스크로 감싸면 예약이 먼저 락을 잡아 다시 띄웠다)."""
     async def run():
         _no_port_cleanup(monkeypatch)
         sup = Supervisor(_bus_with_loop(), workdir=".")
         order = _record_restart_cycle(sup, monkeypatch)
         sup._set_overall("running(process)")
 
-        await sup._on_finished("main", RESTART_EXIT_CODE, sup._generation, attempt=-1)
-        task = sup._restart_task
-        await asyncio.wait_for(sup.stop(), timeout=15)
+        async with sup._lock:                       # [정지]가 먼저 락을 잡은 상태
+            await sup._on_finished("main", RESTART_EXIT_CODE, sup._generation, attempt=-1)
+            task = sup._restart_task
+            await asyncio.sleep(0)                  # 예약 태스크가 한 번 돌아 락 앞에 줄을 서게 한다
+            assert not task.done()
+            await sup._stop_locked()                # stop()과 같은 본문 — 락은 위에서 쥐고 있다
         await asyncio.wait_for(task, timeout=15)
 
         assert "start" not in order
         assert sup.snapshot()["overall"] == "stopped"
+    asyncio.run(run())
+
+
+def test_main_restart_exit_paints_lamps_and_publishes_restarting_once(monkeypatch):
+    """메인이 75로 끝나면 메인이 맡던 in/out/audio 램프를 곧바로 '재시작 중'으로 바꾸고(정지 전 옛 램프가 잠깐 보이던
+    문제), 'restarting'은 예약 때 한 번만 발행한다 — _restart_locked가 같은 값을 다시 발행하지 않는다(S1 검토 후속)."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        order = _record_restart_cycle(sup, monkeypatch)
+        for k in ("in", "out", "audio"):
+            sup._service[k] = "running(ready)"
+        sup._set_overall("running(process)")
+        published = []
+        monkeypatch.setattr(sup, "_publish", lambda: published.append(sup.snapshot()))
+
+        await sup._on_finished("main", RESTART_EXIT_CODE, sup._generation, attempt=-1)
+        first = published[0]
+        assert first["overall"] == "restarting"
+        assert (first["in"], first["out"], first["audio"]) == ("restarting", "restarting", "restarting")
+        await asyncio.wait_for(sup._restart_task, timeout=15)
+
+        assert order == ["stop", "start"]
+        assert [s["overall"] for s in published].count("restarting") == 1
+    asyncio.run(run())
+
+
+def test_manual_restart_still_publishes_restarting(monkeypatch):
+    """패널의 [재시작](restart())은 그대로 'restarting'을 한 번 발행한다 — 중복 발행만 막았다."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        _record_restart_cycle(sup, monkeypatch)
+        sup._set_overall("running(process)")
+        published = []
+        monkeypatch.setattr(sup, "_publish", lambda: published.append(sup.snapshot()["overall"]))
+        await sup.restart(delay=0)
+        assert published.count("restarting") == 1
     asyncio.run(run())
 
 

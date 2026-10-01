@@ -309,6 +309,35 @@ def test_archive_job_retries_locked_rename_after_extract(tmp_path, monkeypatch):
     assert bus.events[-1][1]["done"] is True
 
 
+def test_archive_job_retries_locked_zip_removal_after_swap(tmp_path, monkeypatch):
+    """교체가 끝난 뒤 zip 삭제가 잠깐 잠겨도(백신이 방금 받은 zip을 검사 중) 재시도한다 — 설치는 끝났는데 실패로
+    표시되던 경우(S1 검토 후속, 보고서 D3와 같은 잠금)."""
+    from Core.runtime import fs_retry
+    payload = _zip_bytes({"inner/file.txt": "hello"})
+    monkeypatch.setattr(dl, "http_get_stream", lambda url: _Resp(payload))
+    real_remove = os.remove
+    locked = []
+
+    def remove_locked_once(path):
+        if path.endswith("pkg.zip") and not locked:
+            locked.append(path)
+            raise PermissionError(13, "다른 프로세스가 파일을 사용 중입니다", path)
+        real_remove(path)
+
+    monkeypatch.setattr(os, "remove", remove_locked_once)
+    monkeypatch.setattr(fs_retry.time, "sleep", lambda s: None)
+
+    bus = FakeBus()
+    job = ArchiveJob(bus=bus, key="GptSoVits", url="http://x/pkg.zip",
+                     save_dir=str(tmp_path), extract_dir=str(tmp_path / "out"))
+    job.run()
+
+    assert locked, "zip 삭제가 불리지 않았다"
+    assert not (tmp_path / "pkg.zip").exists()
+    assert (tmp_path / "out" / "inner" / "file.txt").read_text() == "hello"
+    assert bus.events[-1][1]["done"] is True and not bus.events[-1][1].get("error")
+
+
 def test_archive_job_closes_response_on_cancel(tmp_path, monkeypatch):
     """청크 수신 중 취소돼도 응답은 닫힌다 (아카이브는 대용량 — 누수 영향이 크다)."""
     closed = []
@@ -347,10 +376,10 @@ def test_archive_job_skips_when_already_installed(tmp_path):
 
 
 def test_archive_job_populated_dir_without_marker_redownloads(tmp_path, monkeypatch):
-    """폴더에 파일이 있어도 판정 훅이 False면 다시 받는다 (리포 추적 파일 오판 방지)."""
+    """폴더에 파일이 있어도 판정 훅이 False면 다시 받는다 (파일 몇 개만 남은 폴더를 설치로 오판하지 않게)."""
     import io, zipfile
     (tmp_path / "out").mkdir()
-    (tmp_path / "out" / "api_v2.py").write_text("tracked")  # 추적 파일 잔존 시나리오
+    (tmp_path / "out" / "api_v2.py").write_text("leftover")  # 키 파일만 남은 시나리오(수동 복사·옛 잔재)
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
@@ -656,11 +685,11 @@ def test_archive_job_extract_is_atomic_and_cleans_tmp(tmp_path, monkeypatch):
 
 
 def test_extract_failure_preserves_existing_dir(tmp_path, monkeypatch):
-    """해제 도중 실패해도 기존 extract_dir(리포 추적 파일 포함)은 보존된다."""
+    """해제 도중 실패해도 기존 extract_dir(이미 설치된 파일 포함)은 보존된다."""
     import io, zipfile as zfmod
     out = tmp_path / "out"
     out.mkdir()
-    (out / "api_v2.py").write_text("tracked")   # 기존(추적) 파일
+    (out / "api_v2.py").write_text("tracked")   # 기존 설치 파일
 
     buf = io.BytesIO()
     with zfmod.ZipFile(buf, "w") as zf:
@@ -716,7 +745,7 @@ def test_archive_job_installed_extract_dir_skips_network(tmp_path, monkeypatch):
     """already_installed 훅이 True면 extract_dir 내용과 무관하게 네트워크를 건너뛴다.
 
     (예전엔 extract_dir가 비어있지 않다는 것만으로 설치됨으로 봤지만, 그 일반
-    판정은 GptSoVits 리포 추적 파일 때문에 오탐이 나 제거되었다 — 이제는 훅으로만 판정한다.)
+    판정은 GptSoVits 폴더에 파일 몇 개만 남은 경우 오탐이 나 제거되었다 — 이제는 훅으로만 판정한다.)
     """
     extract_dir = tmp_path / "GptSoVits"
     extract_dir.mkdir()

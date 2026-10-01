@@ -39,6 +39,7 @@ from Core.llm.handler import (generate_llm_response, stream_plain_response, Inpu
 from Core.llm.prompts import (SPEAK_LEVELS, SPEAK_PASS, SPEAK_GRAMMAR, is_speak_pass,
                                  _build_observe_speak_messages)
 from Core.speech.tts_client import text_to_speech
+from Core.speech.tts_text import clean_for_tts
 from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.connection import client_states
 from Core.observe import support
@@ -309,13 +310,13 @@ async def _stage_gate(t: _Tick, websocket: WebSocket, data: dict) -> bool:
         return False
 
     # [API 모드 비용 가드] 시간당 호출 상한·하루 토큰 예산(스펙 3차 §3-2) — 막힌 틱은 조용히 버린다
-    # (프레임 게이트를 통과한 틱만 여기 온다. 로컬 모드는 allow()가 항상 True).
-    ok, guard_reason = API_GUARD.allow()
+    # (프레임 게이트를 통과한 틱만 여기 온다. 로컬 모드는 allow()가 항상 True). 판정은 캐시 미스 때 원장 DB를
+    # 읽으므로 스레드에서, 판정과 적립을 한 번에(admit) 한다(보고서 A1 #14).
+    ok, guard_reason = await asyncio.to_thread(API_GUARD.admit)
     if not ok:
         _log_tick(t, reason=f"gated:api_guard:{guard_reason}")
         await _reply_noop(t, websocket, f"gated:api_guard:{guard_reason}")
         return False
-    API_GUARD.note_call()
 
     # 사용자 chat이 도착하면 리더가 bg_sessions.cancel로 이 턴을 끊는다(스펙 2026-09-02 §4-3).
     if t.conn_key:
@@ -346,6 +347,9 @@ async def _stage_observe(t: _Tick, websocket: WebSocket) -> bool:
     try:
         raw = await asyncio.wait_for(asyncio.to_thread(run_observe), timeout=_LLM_TIMEOUT_SEC)
     except asyncio.TimeoutError:
+        # wait_for는 스레드를 멈추지 못한다 — 취소를 세워야 버려질 호출이 모델 락을 쥔 채 끝까지 돌며
+        # 뒤이은 채팅을 막지 않는다(보고서 D7). 락 대기 중이면 잡자마자, 생성 중이면 소켓을 끊고 빠진다.
+        t.cancel_ev.set()
         logger.warning(f"⚠️ Observe: 관찰 LLM 타임아웃 ({_LLM_TIMEOUT_SEC:.0f}초). 틱 무시, 상태 변경 없음.")
         await _reply_noop(t, websocket, "error:timeout")
         return False
@@ -538,6 +542,7 @@ async def _stage_speak_single(t: _Tick, websocket: WebSocket, speak_started: flo
     try:
         speak_raw = await asyncio.wait_for(asyncio.to_thread(run_speak), timeout=_SPEAK_TIMEOUT_SEC)
     except asyncio.TimeoutError:
+        t.cancel_ev.set()               # 관찰 호출 타임아웃과 같은 이유 — 버려질 발화 호출을 끊는다(보고서 D7)
         logger.warning(f"⚠️ Observe: 발화 LLM 타임아웃 ({_SPEAK_TIMEOUT_SEC:.0f}초). 발화 생략, 마지막 발화 미갱신.")
         _log_tick(t, "error:speak", llm_ms=t.llm_ms, speak_ms=t.speak_ms, speak="asked")
         _log_speak_stats(t.client_id, t.stats)
@@ -582,8 +587,11 @@ async def _stage_speak_tts(t: _Tick, websocket: WebSocket) -> bool:
     동안 사용자가 말을 걸면 이 발화는 버려지므로 마지막 발화·최근 발화·BackgroundEvent 어느 것도
     남기면 안 된다. False면 이미 응답을 보냈다."""
     def synth_tts(text, emo):
-        """TTS 합성(스레드에서 실행) — BMP 밖 문자(이모지 등)를 뺀 텍스트로 합성한다. 실패는 None 또는 예외."""
-        tts_text = re.sub(r'[^\u0000-\uFFFF]', '', text)
+        """TTS 합성(스레드에서 실행) — 이모지와 TTS 언어가 못 읽는 일본어·한자를 뺀 텍스트로 합성한다(clean_for_tts,
+        보고서 D15). 말할 글자가 하나도 안 남으면 합성하지 않고 None. 실패는 None 또는 예외."""
+        tts_text = clean_for_tts(text)
+        if not tts_text:
+            return None
         return text_to_speech(tts_text, emo)
 
     t.emotion_res = "Neutral"

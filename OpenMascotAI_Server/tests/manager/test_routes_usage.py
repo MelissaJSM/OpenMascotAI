@@ -45,7 +45,8 @@ def test_usage_today_and_month(tmp_path, monkeypatch):
         ("2000-01-01", "openai", "gpt-5.2", "chat", 999, 999, 0, 9)])
     r = c.get("/api/usage?range=today").json()
     assert r["range"] == "today"
-    assert r["totals"] == {"prompt_tokens": 1100, "completion_tokens": 70, "cache_read_tokens": 900, "calls": 7}
+    assert r["totals"] == {"prompt_tokens": 1100, "completion_tokens": 70, "cache_read_tokens": 900,
+                           "cache_write_tokens": 0, "calls": 7}
     assert {(x["model"], x["purpose"]) for x in r["rows"]} == {("claude-sonnet-5", "chat"), ("claude-sonnet-5", "observe")}
     assert r["cost"]["estimated_usd"] is None
     r = c.get("/api/usage?range=month").json()
@@ -61,6 +62,42 @@ def test_usage_cost_when_prices_set(tmp_path, monkeypatch):
     assert r["cost"] == {"input_per_m": 3.0, "output_per_m": 15.0, "cache_per_m": 0.3,
                          "estimated_usd": pytest.approx(3 + 1.5 + 0.15)}
     assert r["rows"][0]["estimated_usd"] == pytest.approx(4.65)
+
+
+def test_usage_cost_counts_cache_writes_at_125_percent_of_input_price(tmp_path, monkeypatch):
+    """캐시 쓰기 토큰(보고서 D9)은 입력 단가 × 1.25로 더한다(Anthropic 5분 TTL 쓰기 과금)."""
+    c, path = _client_with_db(tmp_path, monkeypatch, [])
+    conn = sqlite3.connect(path)
+    conn.execute("INSERT INTO apiUsage(date,preset,model,purpose,prompt_tokens,completion_tokens,cache_read_tokens,"
+                 "cache_write_tokens,calls,updated_at) VALUES(?,?,?,?,?,?,?,?,?,'')",
+                 (TODAY, "anthropic", "claude-sonnet-5", "jarvis", 1_000_000, 100_000, 0, 2_000_000, 1))
+    conn.commit()
+    conn.close()
+    server_config._apply({**server_config.snapshot(), "API_PRICE_INPUT": 3, "API_PRICE_OUTPUT": 15, "API_PRICE_CACHE": 0.3})
+    r = c.get("/api/usage?range=today").json()
+    assert r["totals"]["cache_write_tokens"] == 2_000_000
+    assert r["rows"][0]["cache_write_tokens"] == 2_000_000
+    assert r["cost"]["estimated_usd"] == pytest.approx(3 + 1.5 + 2 * 3 * 1.25)
+
+
+def test_usage_old_table_without_cache_write_column_reads_as_zero(tmp_path, monkeypatch):
+    """메인 서버가 아직 스키마를 보강하지 않은 구 apiUsage(쓰기 열 없음) — 읽기 전용이라 열을 만들지 않고 0으로 읽는다."""
+    c, path = _client_with_db(tmp_path, monkeypatch)
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE apiUsage (date TEXT NOT NULL, preset TEXT NOT NULL, model TEXT NOT NULL, purpose TEXT NOT NULL, "
+                 "prompt_tokens INTEGER NOT NULL DEFAULT 0, completion_tokens INTEGER NOT NULL DEFAULT 0, "
+                 "cache_read_tokens INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0, updated_at TEXT)")
+    conn.execute("INSERT INTO apiUsage VALUES (?,?,?,?,?,?,?,?,'')", (TODAY, "anthropic", "m", "chat", 10, 5, 0, 1))
+    conn.commit()
+    conn.close()
+    r = c.get("/api/usage")
+    assert r.status_code == 200
+    assert r.json()["totals"] == {"prompt_tokens": 10, "completion_tokens": 5, "cache_read_tokens": 0,
+                                  "cache_write_tokens": 0, "calls": 1}
+    conn = sqlite3.connect(path)
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(apiUsage)")}
+    conn.close()
+    assert "cache_write_tokens" not in cols
 
 
 def test_usage_cost_rounded_to_6_places(tmp_path, monkeypatch):
@@ -96,7 +133,7 @@ def test_usage_missing_db_file_returns_empty_without_creating_it(tmp_path, monke
     assert r.status_code == 200
     body = r.json()
     assert body["rows"] == [] and body["totals"] == {"prompt_tokens": 0, "completion_tokens": 0,
-                                                     "cache_read_tokens": 0, "calls": 0}
+                                                     "cache_read_tokens": 0, "cache_write_tokens": 0, "calls": 0}
     assert body["cost"]["estimated_usd"] is None
     assert not os.path.exists(path)
 

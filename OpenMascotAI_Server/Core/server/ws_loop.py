@@ -8,9 +8,12 @@
 # chat 도착은 진행 중 관찰/알림 턴(bg_sessions)도 취소하고 사실 기억 추출을 양보시키며, 세대 번호(chat_gen)로
 # 큐에서 대기 중이던 옛 chat을 디스패처가 시작 전에 superseded로 걸러낸다(스펙 2026-09-02 §4-1).
 # chat_cancel(사용자 중단)도 스트리밍 턴·자비스 도구 대기와 함께 관찰/알림 턴을 끊는다(2026-09-10, 스펙 §3-3).
+# 리더가 chat을 큐에 넣을 때부터 디스패처가 그 chat을 끝낼 때까지 채팅 활동(turn_activity)으로 센다 — 기억 추출·
+# TTS 감정 워밍업이 그동안 모델·TTS를 잡지 않는다(보고서 D8·P8).
 # 진입점: app.websocket_endpoint가 manager.connect 뒤 run_connection(websocket, client_id)을 await한다.
 # EN: Per-connection WebSocket loop. A reader task always drains the socket (heartbeat, tool_result
 #     routing, chat/chat_cancel preemption) while a dispatcher task runs queued ops one at a time.
+#     Queued chats count as chat activity until the dispatcher finishes or drops them.
 #     Entered from app.websocket_endpoint via run_connection().
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
@@ -18,11 +21,14 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import time
 import uuid
 
 from fastapi import WebSocket, WebSocketDisconnect
 
+import Core.speech.audio_store as audio_store
+from Core.server import turn_activity
 from Core.server.gpu_report import gpu_report
 from Core.server.connection import manager
 from Core.observe.handler import handle_observe
@@ -31,7 +37,7 @@ from Core.server.handlers.chat import handle_chat
 from Core.server.handlers.logs import (
     handle_log_delete, handle_log_delete_all, handle_log_query,
 )
-from Core.server.handlers.common import send_bg_superseded, send_chat_superseded
+from Core.server.handlers.common import cleanup_temp_images, send_bg_superseded, send_chat_superseded
 import Core.memory.worker as memory_worker
 from Core.server.stream_session import bg_sessions, stream_sessions
 from Core.jarvis.tool_waiter import ToolTurnPreempted, tool_waiter
@@ -71,6 +77,34 @@ _STOP = object()
 _BG_OPS = ("observe", "notification")
 
 
+def _discard_bg_frame(data) -> None:
+    """시작도 못 하고 걸러진 관찰·알림 op의 첨부 프레임을 지운다 — 핸들러가 돌았다면 틱 끝에 지웠을 파일이다
+    (예전엔 temp_images 2시간 TTL까지 남았다, 보고서 A1 #14). 경로 성분 없는 파일 이름만 받아 임시 폴더 밖은
+    건드리지 않는다."""
+    image_id = (data or {}).get("image_id")
+    if not isinstance(image_id, str) or not image_id or image_id in (".", ".."):
+        return
+    if os.path.basename(image_id) != image_id:
+        return
+    path = os.path.join(audio_store.TEMP_IMAGE_PATH, image_id)
+    if os.path.isfile(path):
+        cleanup_temp_images([path])
+
+
+def _drop_backlog(queue: asyncio.Queue) -> None:
+    """큐에 쌓인 op를 실행하지 않고 버린다(연결 종료) — chat은 채팅 활동을 내리고, 관찰·알림은 첨부 프레임을 지운다.
+    _STOP 센티널도 함께 빠지므로 디스패처를 계속 돌릴 호출자는 새 _STOP을 넣는다."""
+    while not queue.empty():
+        item = queue.get_nowait()
+        if item is _STOP:
+            continue
+        op, data, _gen = item
+        if op == "chat":
+            turn_activity.end()
+        elif op in _BG_OPS:
+            _discard_bg_frame(data)
+
+
 async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) -> None:
     """소켓을 끊길 때까지 읽는다. 즉답 op는 여기서 처리하고, tool_result는 대기표로, 나머지는 큐로."""
     try:
@@ -103,7 +137,10 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
                 await websocket.send_json({"op": "pong", "ts": time.time()})
                 continue
             if op == "monitoring":
-                await websocket.send_json({"op": "monitoring", **gpu_report()})
+                # NVML/PDH 조회는 수 ms라도 이벤트 루프 밖에서 — 같은 루프의 다른 연결·디스패처를 멈추지 않게
+                # (gpu_info가 _LOCK으로 직렬화하므로 스레드에서 불러도 안전, 보고서 A1 #14).
+                report = await asyncio.to_thread(gpu_report)
+                await websocket.send_json({"op": "monitoring", **report})
                 continue
             if op == "tool_result":
                 call_id = str(data.get("call_id", ""))
@@ -139,6 +176,9 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
                         logger.info(f"[JARVIS] 새 chat 도착 — 진행 중 자비스 턴 {n}건 선점 (conn={conn.waiter_key})")
                 if bg_sessions.cancel(conn.waiter_key):
                     logger.info(f"[BG] 새 chat 도착 — 진행 중 관찰/알림 턴 취소 (conn={conn.waiter_key})")
+                # 채팅 활동은 양보보다 먼저 올린다 — 끊긴 이전 턴의 마무리가 schedule()로 양보 표시를 지워도
+                # 이 chat이 끝날 때까지 기억 추출이 시작하지 않는다(보고서 D8). 짝(end)은 디스패처가 맞춘다.
+                turn_activity.begin()
                 memory_worker.yield_to_chat()
                 conn.chat_gen += 1
                 await queue.put((op, data, conn.chat_gen))
@@ -152,35 +192,48 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
         await queue.put(_STOP)
 
 
+async def _dispatch_one(websocket: WebSocket, conn: ConnInfo, op: str, data, gen: int) -> None:
+    """큐에서 꺼낸 op 하나 — 세대가 낡았으면 시작하지 않고 superseded 프레임으로 끝내고, 아니면 핸들러를 돌린다.
+    핸들러 예외는 여기서 로그로 삼킨다(디스패처가 죽지 않게). 취소(CancelledError)는 그대로 올린다."""
+    handler = HANDLERS.get(op)
+    if handler is None:
+        return
+    if op == "chat" and gen != conn.chat_gen:
+        # 큐에서 기다리는 동안 더 새 chat이 도착했다 — 시작도 않고 무방출 종결(스펙 §4-1, S1')
+        logger.info(f"[STREAM] 대기 중이던 chat 세대 {gen} 선점됨 (최신 {conn.chat_gen}, conn={conn.waiter_key})")
+        await send_chat_superseded(websocket, str((data or {}).get("req_id") or ""))
+        return
+    if op in _BG_OPS and gen != conn.chat_gen:
+        # 대기 중이던 관찰/알림 뒤에 사용자 chat이 도착했다 — 시작하지 않고 superseded 결과로 클라 락만 푼다.
+        # 첨부 프레임도 그 자리에서 지운다(핸들러가 돌았다면 틱 끝에 지웠을 파일).
+        logger.info(f"[BG] 대기 중이던 {op} 선점됨 (conn={conn.waiter_key})")
+        _discard_bg_frame(data)
+        await send_bg_superseded(websocket, f"{op}_result")
+        return
+    try:
+        await handler(websocket, conn, data)
+    except ToolTurnPreempted:
+        # 방어적 코드 — Core/jarvis/turn.py의 _run_jarvis_chat이 이미 이 예외를 자체적으로
+        # 잡아 조용히 끝내므로 실제로는 여기까지 올라오지 않는다. 앞으로 다른
+        # 핸들러가 tool_waiter.wait을 쓰면서 이 처리를 빠뜨리는 경우를 대비해 남긴다.
+        logger.info(f"[JARVIS] '{op}' 턴 선점으로 중단")
+    except Exception:
+        logger.warning(f"[WS] handler '{op}' failed", exc_info=True)
+
+
 async def _dispatcher(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) -> None:
-    """큐의 op를 기존과 같은 순서로 하나씩 처리한다(핸들러 내부 동시성 가정 불변)."""
+    """큐의 op를 기존과 같은 순서로 하나씩 처리한다(핸들러 내부 동시성 가정 불변).
+    chat은 처리·선점·실패·태스크 취소 어느 길로 끝나든 리더가 올린 채팅 활동을 내린다(turn_activity, 보고서 D8)."""
     while True:
         item = await queue.get()
         if item is _STOP:
             return
         op, data, gen = item
-        handler = HANDLERS.get(op)
-        if handler is None:
-            continue
-        if op == "chat" and gen != conn.chat_gen:
-            # 큐에서 기다리는 동안 더 새 chat이 도착했다 — 시작도 않고 무방출 종결(스펙 §4-1, S1')
-            logger.info(f"[STREAM] 대기 중이던 chat 세대 {gen} 선점됨 (최신 {conn.chat_gen}, conn={conn.waiter_key})")
-            await send_chat_superseded(websocket, str((data or {}).get("req_id") or ""))
-            continue
-        if op in _BG_OPS and gen != conn.chat_gen:
-            # 대기 중이던 관찰/알림 뒤에 사용자 chat이 도착했다 — 시작하지 않고 superseded 결과로 클라 락만 푼다
-            logger.info(f"[BG] 대기 중이던 {op} 선점됨 (conn={conn.waiter_key})")
-            await send_bg_superseded(websocket, f"{op}_result")
-            continue
         try:
-            await handler(websocket, conn, data)
-        except ToolTurnPreempted:
-            # 방어적 코드 — Core/jarvis/turn.py의 _run_jarvis_chat이 이미 이 예외를 자체적으로
-            # 잡아 조용히 끝내므로 실제로는 여기까지 올라오지 않는다. 앞으로 다른
-            # 핸들러가 tool_waiter.wait을 쓰면서 이 처리를 빠뜨리는 경우를 대비해 남긴다.
-            logger.info(f"[JARVIS] '{op}' 턴 선점으로 중단")
-        except Exception:
-            logger.warning(f"[WS] handler '{op}' failed", exc_info=True)
+            await _dispatch_one(websocket, conn, op, data, gen)
+        finally:
+            if op == "chat":
+                turn_activity.end()
 
 
 async def run_connection(websocket: WebSocket, client_id: str) -> None:
@@ -193,9 +246,8 @@ async def run_connection(websocket: WebSocket, client_id: str) -> None:
         await reader
         # 리더가 끝났다(소켓이 죽었다) — 큐에 쌓인 백로그는 실행하지 않는다.
         # 리더의 finally가 이미 _STOP을 넣어뒀지만, 그 앞에 쌓인 op들까지 모두
-        # 비우고 새 _STOP 하나만 남긴다.
-        while not queue.empty():
-            queue.get_nowait()
+        # 비우고(chat 몫의 채팅 활동·관찰 프레임 정리 포함) 새 _STOP 하나만 남긴다.
+        _drop_backlog(queue)
         queue.put_nowait(_STOP)
         stream_sessions.cancel(conn.waiter_key)   # 리더가 죽었다 — 진행 중 스트림도 즉시 취소 (finally는 안전망)
         bg_sessions.cancel(conn.waiter_key)
@@ -211,4 +263,10 @@ async def run_connection(websocket: WebSocket, client_id: str) -> None:
         tool_waiter.cancel_all(conn.waiter_key)
         if not dispatcher.done():
             dispatcher.cancel()
+        # 밖에서 취소돼 위 정리를 건너뛴 경우에도 남은 chat 몫의 채팅 활동이 새지 않게 비운다
+        # (디스패처가 쥐고 있던 op는 그쪽 finally가 내린다 — 큐에 남은 것만 여기서).
+        # 비우면서 _STOP도 빠지므로 리더 종료 뒤 경로처럼 다시 넣는다 — 핸들러가 취소를 삼키고 돌아와도
+        # 디스패처가 빈 큐 앞에서 영영 기다리지 않게.
+        _drop_backlog(queue)
+        queue.put_nowait(_STOP)
         manager.disconnect(client_id, websocket)   # 재접속 레이스 방어 — 이 소켓이 현재 등록분일 때만

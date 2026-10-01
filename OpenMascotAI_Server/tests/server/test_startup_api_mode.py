@@ -96,6 +96,50 @@ def test_hb_state_carries_observe_guard_snapshot_only_in_api_mode(monkeypatch, m
         assert body["observe_guard"] is None and reads == []
 
 
+def test_hb_state_reads_guard_snapshot_off_the_event_loop(monkeypatch):
+    """관찰 가드 snapshot()은 캐시 미스 때 원장 DB(sqlite, 타임아웃 5초)를 연다 — 이벤트 루프가 아니라 스레드에서(보고서 A1 #14)."""
+    import json
+    import threading
+    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "api", "API_MODEL": "m"})
+    on_loop_thread = []
+
+    class Guard:
+        def snapshot(self):
+            on_loop_thread.append(threading.current_thread() is threading.main_thread())
+            return {"paused": False}
+
+    monkeypatch.setattr(app_mod.observe_handler, "API_GUARD", Guard())
+    monkeypatch.setattr(app_mod, "SERVER_IS_READY", True)
+    body = json.loads(asyncio.run(app_mod.hb_state()).body)
+    assert body["observe_guard"] == {"paused": False}
+    assert on_loop_thread == [False]
+
+
+def test_warmup_core_preloads_the_provider_sdk_in_api_mode(monkeypatch):
+    """API 모드 기동 워밍업은 활성 프로바이더의 SDK를 미리 import한다 — 첫 채팅에 1.3~2.1초가 얹히지 않게(보고서 A1 #14)."""
+    from Core.llm.providers.anthropic_native import AnthropicProvider
+    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "anthropic", "API_MODEL": "claude-sonnet-5"})
+    registry.reset()
+    calls = []
+    monkeypatch.setattr(AnthropicProvider, "preload_sdk", lambda self: calls.append("sdk"))
+    monkeypatch.setattr(app_mod, "analyze_emotion", lambda t: None)
+    app_mod._warmup_core()
+    assert calls == ["sdk"]
+
+
+def test_warmup_core_survives_sdk_preload_failure(monkeypatch):
+    from Core.llm.providers.anthropic_native import AnthropicProvider
+    server_config._apply({"LLM_PROVIDER_MODE": "api", "API_PRESET": "anthropic", "API_MODEL": "claude-sonnet-5"})
+    registry.reset()
+
+    def boom(self):
+        raise ImportError("no anthropic")
+
+    monkeypatch.setattr(AnthropicProvider, "preload_sdk", boom)
+    monkeypatch.setattr(app_mod, "analyze_emotion", lambda t: None)
+    app_mod._warmup_core()          # 예외가 밖으로 새지 않는다(첫 채팅에서 지연 import로 다시 시도된다)
+
+
 def test_hb_state_gpu_report_only_when_requested(monkeypatch):
     """/hb/state는 아무도 안 읽는 GPU 필드를 매초 계산하지 않는다 — ?gpu=1일 때만, 스레드에서.
     (소비자: 관리 서버 /api/usage는 observe_guard만 읽고, GPU 카드는 monitoring op을 따로 쓴다)"""

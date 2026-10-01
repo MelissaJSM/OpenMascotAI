@@ -42,6 +42,7 @@ from Core.emotion.analyzer import analyze_emotion
 from Core.observe import handler as observe_handler
 from Core.speech.tts_client import text_to_speech
 from Core.runtime.runtime_control import restart_auto
+from Core.server import turn_activity
 from Core.server.gpu_report import gpu_report
 from Core.runtime.process_utils import probe_host
 
@@ -133,9 +134,10 @@ def init_server_settings():
 
 
 def _warmup_core() -> None:
-    """준비 판정 전에 끝내야 하는 워밍업 — 토크나이저·감정분석기·LLM. API 모드는 감정분석기만."""
+    """준비 판정 전에 끝내야 하는 워밍업 — 토크나이저·감정분석기·LLM. API 모드는 감정분석기와 프로바이더 SDK 적재."""
     from Core.llm.providers import registry
-    caps = registry.active().capabilities
+    provider = registry.active()
+    caps = provider.capabilities
     # 1. 토크나이저 초기화 (llm_handler.py 쪽에 fix_mistral_regex=True 필요) — 로컬 GGUF 전용
     if caps.local_tokenizer:
         init_tokenizer()
@@ -152,17 +154,58 @@ def _warmup_core() -> None:
     if caps.warmup:
         warmup_llm()
 
+    # 4. 프로바이더 SDK 미리 적재 — API 모드 Anthropic은 첫 요청에서 SDK를 지연 import해 첫 채팅에 1.3~2.1초가
+    #    얹혔다(보고서 A1 #14). 로컬·OpenAI 호환은 할 일이 없다. 실패해도 기동은 계속 — 첫 요청이 다시 시도한다.
+    try:
+        provider.preload_sdk()
+    except Exception as e:
+        logger.warning(f"⚠️ LLM SDK 미리 불러오기 실패(첫 요청에서 다시 시도합니다): {e}")
+
+
+# neutral 뒤에 한 번씩 데울 나머지 감정 참조 음성(보고서 P8) — TTS 서버가 참조 음성을 경로별로 캐시하므로,
+# 안 데우면 감정이 처음 바뀌는 문장마다 참조 인코딩이 끼어든다. 키 순서는 server_config.TTS_EMOTION_KEYS가 진본.
+_WARMUP_EXTRA_EMOTIONS = tuple(k for k in server_config.TTS_EMOTION_KEYS if k != "neutral")
+
+
+def _warmup_synth(emotion: str) -> Optional[str]:
+    """워밍업 합성 1회 — 실패 사유(성공이면 None). tts_client는 연결·HTTP 실패 때 예외 대신 None을 돌려주고 오류는
+    자기가 print로 남기므로, None도 실패로 본다 — 예전엔 TTS 서버가 없어도 '워밍업 완료'가 찍혔다(S2 검토 실측)."""
+    try:
+        if text_to_speech("아", emotion) is None:
+            return "TTS 서버가 음성을 돌려주지 않음"   # loc-ignore — 로그 사유
+    except Exception as e:
+        return str(e)
+    return None
+
 
 def _warmup_tts() -> None:
     """TTS 첫 합성 비용(WebGPU 셰이더·참조 인코딩, 콜드 실측 5~11s) 흡수.
     준비 판정을 붙잡지 않도록 백그라운드 스레드에서 돈다 — 그 사이 들어온 대화는
-    TTS 서버에서 워밍업 뒤에 줄을 설 뿐 워밍업이 없을 때보다 나빠지지 않는다."""
+    TTS 서버에서 워밍업 뒤에 줄을 설 뿐 워밍업이 없을 때보다 나빠지지 않는다.
+    neutral이 끝나면 나머지 감정 참조 음성도 데운다(_warmup_tts_emotions). neutral부터 실패하면(None 포함) 그만둔다."""
     t0 = time.perf_counter()
-    try:
-        text_to_speech("아", "Neutral")
-        logger.info(f"TTS 워밍업 완료 ({time.perf_counter() - t0:.1f}s)")
-    except Exception as e:
-        logger.warning(f"⚠️ TTS 워밍업 실패({time.perf_counter() - t0:.1f}s): {e}")
+    err = _warmup_synth("Neutral")
+    if err is not None:
+        logger.warning(f"⚠️ TTS 워밍업 실패({time.perf_counter() - t0:.1f}s): {err}")
+        return
+    logger.info(f"TTS 워밍업 완료 ({time.perf_counter() - t0:.1f}s)")
+    _warmup_tts_emotions()
+
+
+def _warmup_tts_emotions() -> None:
+    """나머지 감정(happy·sad·angry·surprise) 참조 음성을 한 번씩 합성한다(보고서 P8). 합성 사이마다 채팅 활동
+    (turn_activity)을 보고 대화가 대기·진행 중이면 남은 워밍업을 그만둔다 — 합성이 tts_lock을 쥐는 동안 그 대화의
+    TTS가 기다리기 때문이다. 실패하면(None 포함, _warmup_synth) 경고 한 줄로 남은 감정까지 그만두고 완료 로그는 없다."""
+    t0 = time.perf_counter()
+    for i, emotion in enumerate(_WARMUP_EXTRA_EMOTIONS):
+        if turn_activity.active():
+            logger.info(f"TTS 감정 워밍업 중단 — 대화 우선 (남은 감정: {', '.join(_WARMUP_EXTRA_EMOTIONS[i:])})")
+            return
+        err = _warmup_synth(emotion)
+        if err is not None:
+            logger.warning(f"⚠️ TTS 감정 워밍업 실패({emotion}): {err}")
+            return
+    logger.info(f"TTS 감정 워밍업 완료 ({len(_WARMUP_EXTRA_EMOTIONS)}종, {time.perf_counter() - t0:.1f}s)")
 
 
 def _start_tts_warmup_thread() -> Optional[threading.Thread]:
@@ -245,7 +288,8 @@ async def hb_state(gpu: int = 0):
     if not SERVER_IS_READY: return JSONResponse(status_code=503, content={"ok": False})
     # observe_guard: 관리 서버 /api/usage가 그대로 전달하는 관찰 비용 가드 상태(스펙 3차 §2-2·§3).
     # 로컬 모드는 가드가 놀고 UI도 카드를 숨기므로 null — 원장(DB)도 건드리지 않는다.
-    guard = observe_handler.API_GUARD.snapshot() if server_config.is_api_mode() else None
+    # snapshot()은 캐시 미스 때 원장 sqlite를 연다(타임아웃 5초) — 이벤트 루프를 막지 않게 스레드에서(보고서 A1 #14).
+    guard = (await asyncio.to_thread(observe_handler.API_GUARD.snapshot)) if server_config.is_api_mode() else None
     body = {"ok": True, "active_count": len(manager.active), "observe_guard": guard}
     # gpu_report는 아무도 상시 폴링하는 /hb/state(1Hz)에서 읽지 않는다(GPU 카드는 monitoring op을
     # 따로 쓴다) — 요청 시(?gpu=1)에만, 이벤트 루프를 막지 않도록 스레드에서 계산한다.

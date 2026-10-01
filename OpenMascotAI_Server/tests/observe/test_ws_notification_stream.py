@@ -107,6 +107,17 @@ def test_image_attached_and_cleaned(env):
     assert not os.path.exists(img)
 
 
+def test_persona_only_in_system_message(env, monkeypatch):
+    """스트리밍 경로도 페르소나는 system에만 — user 프롬프트에 또 붙지 않는다(보고서 P5)."""
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "PERSONA-MARK 루시아 설정")
+    env.pieces.extend(["알림 왔어요."])
+    _run(FakeWebSocket(), {"app_name": "KakaoTalk", "content": "회의 10분 전"})
+    system, user = env.seen["messages"][0], env.seen["messages"][-1]
+    assert system["role"] == "system" and "PERSONA-MARK" in system["content"]
+    assert user["role"] == "user" and "PERSONA-MARK" not in user["content"]
+    assert "KakaoTalk" in user["content"]
+
+
 def test_cancel_after_first_sentence_records_emitted_only(env):
     gate = threading.Event()
     env.pieces.extend(["첫 문장. ", gate, "둘째 문장."])

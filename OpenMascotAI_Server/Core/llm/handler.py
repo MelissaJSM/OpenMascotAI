@@ -200,13 +200,15 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
     # lookup_query·lookup_context는 OBSERVE_LOOKUP 전용이다 — user_input에는 검색 결과 텍스트를 넘기는 관례를 따른다.
 
     # 🟢 [1] 관찰 호출: 페르소나·히스토리 없는 중립 분석기 + grammar 강제 JSON + LoRA 해제(스펙 2026-09-08 §4)
+    # 응답 상한 OBSERVE_MAX_TOKENS(보고서 P6) — 동적 한도대로 두면 버려질 틱도 수천 토큰까지 생성할 수 있다.
     if inputType == InputTypeValue.OBSERVE:
         messages = _build_observe_messages(user_input)
         return _execute_llm_request(messages, image_paths, use_think=False,
                                     json_schema=OBSERVE_JSON_SCHEMA,
                                     temperature=server_config.LLM.OBSERVE_TEMPERATURE,
-                                    id_slot=SLOT_OBSERVE, lora_off=True, cancel=cancel,
-                                    purpose="observe")
+                                    id_slot=SLOT_OBSERVE, lora_off=True,
+                                    max_response_tokens=server_config.LLM.OBSERVE_MAX_TOKENS,
+                                    cancel=cancel, purpose="observe")
 
     # 🟢 [1-b] 관찰 발화(단발 경로): 페르소나·LoRA 유지, 텍스트 전용, 평문+<pass> 문법(스펙 2026-09-10 §3-4)
     elif inputType == InputTypeValue.OBSERVE_SPEAK:

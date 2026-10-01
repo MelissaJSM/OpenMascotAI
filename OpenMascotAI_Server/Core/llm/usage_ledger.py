@@ -24,7 +24,8 @@ logger = logging.getLogger("system.usage_ledger")
 FLUSH_INTERVAL_SEC = 5.0
 
 _lock = threading.Lock()        # _pending·_db_today_cache 보호 — record(요청 스레드)·flush(데몬)·today_total_tokens가 경합
-_pending: Dict[Tuple[str, str, str, str], Dict[str, int]] = {}     # (date, preset, model, purpose) → prompt/completion/cache/calls 누적
+# (date, preset, model, purpose) → prompt/completion/cache(읽기)/cache_write(쓰기)/calls 누적
+_pending: Dict[Tuple[str, str, str, str], Dict[str, int]] = {}
 _db_today_cache: Optional[Tuple[str, int]] = None     # (date, tokens) — DB의 오늘 합계 캐시(flush 때 갱신)
 _thread: Optional[threading.Thread] = None            # 주기 flush 데몬 스레드(start_background_flush가 만든다)
 _stop = threading.Event()                             # 데몬 종료 신호 — set되면 _loop가 마지막 flush 뒤 끝난다
@@ -51,30 +52,42 @@ def _int0(v) -> int:
         return 0
 
 
-def record(preset: str, model: str, purpose: str, prompt_tokens, completion_tokens, cache_read_tokens) -> None:
-    """한 응답의 usage를 오늘 날짜 키로 메모리에 누적한다. None·음수는 0으로 본다(호출 수는 항상 +1)."""
+def _empty_row() -> Dict[str, int]:
+    """메모리 누적 한 칸의 초기값 — record·flush 실패 되돌리기가 같은 모양을 쓴다."""
+    return {"prompt": 0, "completion": 0, "cache": 0, "cache_write": 0, "calls": 0}
+
+
+def record(preset: str, model: str, purpose: str, prompt_tokens, completion_tokens, cache_read_tokens,
+           cache_write_tokens=None) -> None:
+    """한 응답의 usage를 오늘 날짜 키로 메모리에 누적한다. None·음수는 0으로 본다(호출 수는 항상 +1).
+    cache_write_tokens는 Anthropic 캐시 쓰기 토큰(보고서 D9) — prompt_tokens(캐시 안 된 나머지)와 따로 센다."""
     key = (_today(), str(preset or ""), str(model or ""), str(purpose or "chat"))
-    p, c, r = _int0(prompt_tokens), _int0(completion_tokens), _int0(cache_read_tokens)
+    p, c, r, w = _int0(prompt_tokens), _int0(completion_tokens), _int0(cache_read_tokens), _int0(cache_write_tokens)
     with _lock:
-        row = _pending.setdefault(key, {"prompt": 0, "completion": 0, "cache": 0, "calls": 0})
-        row["prompt"] += p; row["completion"] += c; row["cache"] += r; row["calls"] += 1
+        row = _pending.setdefault(key, _empty_row())
+        row["prompt"] += p; row["completion"] += c; row["cache"] += r; row["cache_write"] += w; row["calls"] += 1
+
+
+def _row_total(v: Dict[str, int]) -> int:
+    """메모리 누적 한 칸의 총 토큰 — 입력+출력+캐시 읽기+캐시 쓰기(_db_today_total의 SQL 합계와 같은 정의)."""
+    return v["prompt"] + v["completion"] + v["cache"] + v["cache_write"]
 
 
 def _db_today_total(conn, date: str) -> int:
-    """apiUsage에서 date 하루의 총 토큰(입력+출력+캐시)을 합산한다. 열린 conn을 받는다(트랜잭션은 호출자 몫)."""
-    row = conn.execute("SELECT COALESCE(SUM(prompt_tokens + completion_tokens + cache_read_tokens), 0) FROM apiUsage WHERE date = ?",
-                       (date,)).fetchone()
+    """apiUsage에서 date 하루의 총 토큰(입력+출력+캐시 읽기+캐시 쓰기)을 합산한다. 열린 conn을 받는다(트랜잭션은 호출자 몫)."""
+    row = conn.execute("SELECT COALESCE(SUM(prompt_tokens + completion_tokens + cache_read_tokens + cache_write_tokens), 0) "
+                       "FROM apiUsage WHERE date = ?", (date,)).fetchone()
     return int(row[0] or 0)
 
 
 def today_total_tokens() -> int:
-    """오늘 총 토큰(입력+출력+캐시) = DB 합계(캐시, flush 때 갱신) + 아직 flush 안 된 메모리 누적.
+    """오늘 총 토큰(입력+출력+캐시 읽기·쓰기) = DB 합계(캐시, flush 때 갱신) + 아직 flush 안 된 메모리 누적.
     날짜가 바뀌면 캐시가 어제 것이라 DB를 다시 읽고, 메모리의 어제 항목은 합계에서 빠진다.
     DB 읽기에 실패하면 캐시를 갱신하지 않고(그날 내내 0으로 굳는 것을 막는다) 메모리 합계만 돌려준다."""
     global _db_today_cache, _last_read_warn
     today = _today()
     with _lock:
-        mem = sum(v["prompt"] + v["completion"] + v["cache"] for k, v in _pending.items() if k[0] == today)
+        mem = sum(_row_total(v) for k, v in _pending.items() if k[0] == today)
         cached = _db_today_cache
     if cached is not None and cached[0] == today:
         # 캐시 히트 — flush가 진행 중이면 ±1배치만큼 잠깐 어긋날 수 있지만 다음 호출에서 자가 교정된다.
@@ -114,14 +127,17 @@ def flush() -> int:
             conn.execute("BEGIN IMMEDIATE")
             for (date, preset, model, purpose), v in batch.items():
                 conn.execute(
-                    "INSERT INTO apiUsage (date, preset, model, purpose, prompt_tokens, completion_tokens, cache_read_tokens, calls, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                    "INSERT INTO apiUsage (date, preset, model, purpose, prompt_tokens, completion_tokens, cache_read_tokens, "
+                    "cache_write_tokens, calls, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                     "ON CONFLICT(date, preset, model, purpose) DO UPDATE SET "
                     "prompt_tokens = prompt_tokens + excluded.prompt_tokens, "
                     "completion_tokens = completion_tokens + excluded.completion_tokens, "
                     "cache_read_tokens = cache_read_tokens + excluded.cache_read_tokens, "
+                    "cache_write_tokens = cache_write_tokens + excluded.cache_write_tokens, "
                     "calls = calls + excluded.calls, updated_at = excluded.updated_at",
-                    (date, preset, model, purpose, v["prompt"], v["completion"], v["cache"], v["calls"], _now_str()))
+                    (date, preset, model, purpose, v["prompt"], v["completion"], v["cache"], v["cache_write"],
+                     v["calls"], _now_str()))
             conn.commit()
             committed = True
             today = _today()
@@ -136,7 +152,7 @@ def flush() -> int:
         logger.warning(f"사용량 flush 실패 — 다음에 재시도: {e}")
         with _lock:
             for k, v in batch.items():
-                row = _pending.setdefault(k, {"prompt": 0, "completion": 0, "cache": 0, "calls": 0})
+                row = _pending.setdefault(k, _empty_row())
                 for f in row:
                     row[f] += v[f]
         return 0

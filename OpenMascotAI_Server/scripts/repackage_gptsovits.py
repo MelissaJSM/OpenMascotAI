@@ -2,9 +2,9 @@
 # scripts/repackage_gptsovits.py
 # Lib/GptSoVits(완전한 로컬 상태)에서 배포용 GptSoVits.zip을 만든다.
 #
-# 목적: 배포 zip에 리포 추적 파일(api_v2.py, requirements_onnx.txt 등)의
-# 최신본까지 포함해 자기완결로 만든다 — 다운로드 해제가 폴더를 통째로
-# 교체해도 내용이 같아 손실이 없다 (스펙: 2026-08-05-gptsovits-install-detection).
+# 목적: 배포 zip에 코드 파일(api_v2.py, requirements_onnx.txt 등)의 최신본까지 포함해
+# 자기완결로 만든다 — Lib/는 git 추적 밖이라 새 클론에는 이 폴더가 없고 zip이 전부 공급하며,
+# 다운로드 해제가 폴더를 통째로 교체해도 손실이 없다 (스펙: 2026-08-05-gptsovits-install-detection).
 #
 # 업로드 전 검증 2단계를 통과해야만 성공 종료한다:
 #  1) 현재 릴리즈 zip과 파일 목록 비교 — 빠지는 파일이 있으면 중단

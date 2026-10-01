@@ -70,6 +70,7 @@
 | G13 | 쓰지 않는 `keyword_model.onnx`는 지우지 않고 빌드 산출물·릴리스 zip에서만 뺀다 | |
 | G14 | 인트로 문구는 새 상태("서버 준비 중")에 필요한 문장만 추가(기존 승인 문구는 유지) | "승인된 목업" 규칙의 예외 |
 | G15 | 동적 폰트 아틀라스(P28)는 `Assets/Fonts`가 git 제외라 이 PC의 에셋만 바꾼다(커밋 대상 아님) | |
+| G16 | D15 TTS 문장 정리는 TTS 언어 설정별로: ko·en은 가나·한자 제거, zh는 가나만, ja·auto는 이모지만 제거(auto는 한국어 답에 섞인 일본어·한자가 그대로 TTS로 감 — 사용자 확인 필요). 지우면 일본어·중국어 TTS가 소리를 잃기 때문 | 2026-10-01 S2 구현자 판단, 검토자 수용 |
 
 ## 3. 묶음 목록
 
@@ -125,18 +126,18 @@
 - [x] **D14 시간대 고정 제거**: `Core/llm/prompts.py`의 `Asia/Seoul` 고정을 시스템 현지 시각(`datetime.now().astimezone()`)으로 바꾼다. 요일·오전/오후 표기 형식은 유지. 다른 곳에 같은 고정이 있으면 함께. 테스트: 현지 시각을 흉내 낸 값으로 형식 확인.
 - [x] **주석 잔재(검증 V8-E)**: `Core/runtime/essential_check.py`, `Core/manager/downloads.py`의 "api_v2.py 등은 리포에 추적" 주석을 사실(`Lib/`는 git 제외, GptSoVits zip이 공급)대로 고친다.
 
-### S2. 서버 LLM·기억 경로 결함
+### S2. 서버 LLM·기억 경로 결함 — ✅ (검토 승인, 사소 5 반영; D15 언어별 규칙은 G16)
 
-- [ ] **D7+P6 관찰 호출 타임아웃·상한**: `Core/observe/handler.py`의 관찰 LLM 호출(단발·스트리밍 전 단계)이 `asyncio.TimeoutError`로 끝나면 그 틱의 `cancel_ev`를 세운다. 관찰 JSON 호출에 응답 상한을 둔다(768토큰, 상수로). 테스트: 타임아웃 뒤 `cancel_ev.is_set()`.
-- [ ] **D8 기억 추출이 진행 중인 채팅을 막지 않게**: `Core/memory/worker.py`의 `_run`은 진행 중인(또는 큐에 대기 중인) 채팅 턴이 있으면 시작하지 않고 다시 예약한다. "진행 중" 신호는 `Core/server`에 가벼운 카운터(채팅 턴 시작·종료에서 증감)로 둔다. 테스트: 활성 턴이 있을 때 추출이 LLM을 부르지 않음.
-- [ ] **D9 Anthropic 캐시 쓰기 토큰**: `Core/llm/providers/anthropic_native.py`가 `cache_creation_input_tokens`를 usage에 싣고, 사용량 원장(`Core/llm/usage_ledger.py`, `apiUsage` 테이블)에 새 컬럼(`cache_write_tokens`, 스키마 보강)으로 저장, 비용 계산(`Core/manager/routes/usage.py`)은 쓰기 토큰을 입력 단가 × 1.25로 더한다. 관찰 하루 예산 가드도 같은 합계를 쓴다. 기존 테스트의 정확 일치 기대값을 갱신.
-- [ ] **P5 알림 프롬프트 페르소나 중복 제거**: `Core/observe/notification.py`에서 user 쪽 페르소나 앞머리를 뺀다(system에 이미 있음).
-- [ ] **P9 로컬 LLM 타임아웃**: `Core/llm/client.py`의 로컬 요청 타임아웃을 `(연결 10초, 읽기 600초)` 튜플로. API 모드 값은 그대로. 관련 테스트 기대값 갱신.
-- [ ] **P10 호출별 한 줄 로그**: 로컬 스트림의 마지막 청크 `timings`(`prompt_n`, `prompt_ms`, `cache_n`, `predicted_n`)를 읽어 `[LLM 토큰] 용도=chat|jarvis|observe|memory|… 평가 N(재사용 M) Xms 생성 K` 한 줄을 로그에 남긴다(`# loc-ignore`). 출력 필터(`Core/manager/output_pipeline.py`)에 걸리지 않게 한다. 호출 용도는 호출부가 넘긴다.
-- [ ] **D15 TTS 문장의 일본어·한자 제거**: `Core/server/handlers/segment_stream.py`와 단발 TTS 경로(`chat_support.py`, `notification.py`, 관찰 단발)에서 TTS로 넘기기 전 히라가나·가타카나·CJK 한자 범위를 지운다(화면 문장은 그대로). 공용 함수 하나(`Core/speech/tts_text.py`). 지우고 남은 문장이 비면 합성하지 않는다. 테스트: "작은折りたた이 우산" → "작은이 우산", 한글·영문·숫자·문장부호 보존.
-- [ ] **P4 API 모드 기억 추출 묶기**: API 모드에서는 추출을 새 쌍이 3개 쌓였거나 마지막 턴 뒤 90초 조용할 때 실행한다(로컬 모드는 지금대로 턴마다). 테스트: API 모드 1쌍이면 대기, 3쌍이면 실행, 타이머 경과 시 실행.
-- [ ] **P8 TTS 워밍업 감정 5종**: 기동 워밍업(`Core/server/app.py`)이 neutral 뒤 백그라운드에서 나머지 4종 참조 음성을 한 번씩 합성한다. 채팅이 오면 즉시 멈춘다(각 합성 사이에 활성 턴 카운터 확인). 기존 워밍업 테스트 갱신.
-- [ ] **이벤트 루프의 작은 동기 호출(조사 A1 #14)**: WS 리더의 `gpu_report()`와 `/hb/state`의 `API_GUARD.snapshot()`·관찰 경로의 `API_GUARD.allow()`를 `asyncio.to_thread`로. 디스패처가 세대 번호로 걸러낸 관찰·알림 op의 첨부 이미지는 그 자리에서 정리. API 모드 워밍업에서 해당 SDK를 미리 import. `tests/server/test_ws_loop.py`의 즉답 기대 유지.
+- [x] **D7+P6 관찰 호출 타임아웃·상한**: `Core/observe/handler.py`의 관찰 LLM 호출(단발·스트리밍 전 단계)이 `asyncio.TimeoutError`로 끝나면 그 틱의 `cancel_ev`를 세운다. 관찰 JSON 호출에 응답 상한을 둔다(768토큰, 상수로). 테스트: 타임아웃 뒤 `cancel_ev.is_set()`.
+- [x] **D8 기억 추출이 진행 중인 채팅을 막지 않게**: `Core/memory/worker.py`의 `_run`은 진행 중인(또는 큐에 대기 중인) 채팅 턴이 있으면 시작하지 않고 다시 예약한다. "진행 중" 신호는 `Core/server`에 가벼운 카운터(채팅 턴 시작·종료에서 증감)로 둔다. 테스트: 활성 턴이 있을 때 추출이 LLM을 부르지 않음.
+- [x] **D9 Anthropic 캐시 쓰기 토큰**: `Core/llm/providers/anthropic_native.py`가 `cache_creation_input_tokens`를 usage에 싣고, 사용량 원장(`Core/llm/usage_ledger.py`, `apiUsage` 테이블)에 새 컬럼(`cache_write_tokens`, 스키마 보강)으로 저장, 비용 계산(`Core/manager/routes/usage.py`)은 쓰기 토큰을 입력 단가 × 1.25로 더한다. 관찰 하루 예산 가드도 같은 합계를 쓴다. 기존 테스트의 정확 일치 기대값을 갱신.
+- [x] **P5 알림 프롬프트 페르소나 중복 제거**: `Core/observe/notification.py`에서 user 쪽 페르소나 앞머리를 뺀다(system에 이미 있음).
+- [x] **P9 로컬 LLM 타임아웃**: `Core/llm/client.py`의 로컬 요청 타임아웃을 `(연결 10초, 읽기 600초)` 튜플로. API 모드 값은 그대로. 관련 테스트 기대값 갱신.
+- [x] **P10 호출별 한 줄 로그**: 로컬 스트림의 마지막 청크 `timings`(`prompt_n`, `prompt_ms`, `cache_n`, `predicted_n`)를 읽어 `[LLM 토큰] 용도=chat|jarvis|observe|memory|… 평가 N(재사용 M) Xms 생성 K` 한 줄을 로그에 남긴다(`# loc-ignore`). 출력 필터(`Core/manager/output_pipeline.py`)에 걸리지 않게 한다. 호출 용도는 호출부가 넘긴다.
+- [x] **D15 TTS 문장의 일본어·한자 제거**: `Core/server/handlers/segment_stream.py`와 단발 TTS 경로(`chat_support.py`, `notification.py`, 관찰 단발)에서 TTS로 넘기기 전 히라가나·가타카나·CJK 한자 범위를 지운다(화면 문장은 그대로). 공용 함수 하나(`Core/speech/tts_text.py`). 지우고 남은 문장이 비면 합성하지 않는다. 테스트: "작은折りたた이 우산" → "작은이 우산", 한글·영문·숫자·문장부호 보존.
+- [x] **P4 API 모드 기억 추출 묶기**: API 모드에서는 추출을 새 쌍이 3개 쌓였거나 마지막 턴 뒤 90초 조용할 때 실행한다(로컬 모드는 지금대로 턴마다). 테스트: API 모드 1쌍이면 대기, 3쌍이면 실행, 타이머 경과 시 실행.
+- [x] **P8 TTS 워밍업 감정 5종**: 기동 워밍업(`Core/server/app.py`)이 neutral 뒤 백그라운드에서 나머지 4종 참조 음성을 한 번씩 합성한다. 채팅이 오면 즉시 멈춘다(각 합성 사이에 활성 턴 카운터 확인). 기존 워밍업 테스트 갱신.
+- [x] **이벤트 루프의 작은 동기 호출(조사 A1 #14)**: WS 리더의 `gpu_report()`와 `/hb/state`의 `API_GUARD.snapshot()`·관찰 경로의 `API_GUARD.allow()`를 `asyncio.to_thread`로. 디스패처가 세대 번호로 걸러낸 관찰·알림 op의 첨부 이미지는 그 자리에서 정리. API 모드 워밍업에서 해당 SDK를 미리 import. `tests/server/test_ws_loop.py`의 즉답 기대 유지.
 
 ### S3. 서버 보안 1단계
 
@@ -257,7 +258,7 @@ S4·S7·S8의 새 설정·동작에 화면을 붙인다: 진단 로그 파일 �
 - [x] **D33** 창 닫힘 콜백의 SetActive 오류: `WindowAnimator.OnDisable`에서 부르는 닫힘 콜백이 비활성화 도중 `SetActive`를 부르지 않게(다음 프레임으로 미루거나 이미 비활성화 중이면 건너뜀). "닫힘 콜백은 정확히 1회"와 "알파 0 프레임 렌더 금지" 유지. `-uianimdebug` 덤프로 확인.
 - [x] **D34** 사운드 탭 출력 장치 드롭다운 높이를 행 높이에 맞춘다(`Editor/SoundTabBaker.cs` + SelfCheck + 재베이크).
 
-### K2. 클라이언트 견고성 1 — ✅ (검토 2회, 막는 1건·중요 2건 반영 뒤 승인; 사소 후속은 K3로)
+### K2. 클라이언트 견고성 1 — ✅ 32018c4a(검토 2회, 막는 1건·중요 2건 반영 뒤 승인; 사소 후속은 K3로)
 
 - [x] **D20** 메인 창 핸들: 정적 핸들이 유효하면 재사용 → `GetActiveWindow` → 자기 pid의 `UnityWndClass` 최상위 창 열거 순으로 찾고, 0이면 몇 프레임 재시도. 트레이도 같은 함수를 쓴다.
 - [x] **D22** 설정 폴백 세션: `SettingsService`에 자동 저장용 `SaveAuto()`(폴백 상태면 저장 안 함)를 두고 부팅 자동 저장 호출(`ServerClient.Transport` 헬스 OK, `LockController`, `SoundOutputApplier`)을 그쪽으로. 사용자가 명시적으로 저장하면 기존 파일을 `settings.json.unreadable-<시각>.bak`으로 복사한 뒤 쓴다. EditMode 테스트.

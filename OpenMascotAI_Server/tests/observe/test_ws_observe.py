@@ -566,6 +566,68 @@ def test_llm_timeout_leaves_state_untouched(observe_env, monkeypatch):
     assert state["is_processing"] is False and not os.path.exists(observe_env.image_path)
 
 
+def test_observe_timeout_cancels_the_running_llm_call(observe_env, monkeypatch):
+    """관찰 LLM이 타임아웃되면 그 틱의 cancel_ev를 세운다(보고서 D7) — wait_for는 스레드를 멈추지 못해,
+    세우지 않으면 버려질 호출이 모델 락을 쥔 채 끝까지 돌며 뒤이은 채팅을 막는다."""
+    monkeypatch.setattr(observe_handler, "_LLM_TIMEOUT_SEC", 0.05)
+    seen = {}
+    released = threading.Event()
+
+    def slow_observe(**kw):
+        seen["cancel"] = kw["cancel"]
+        if kw["cancel"].wait(3.0):          # 실제 호출처럼 취소를 보면 곧바로 빠진다
+            released.set()
+            raise observe_handler.LLMCancelled()
+        return _obs_json()
+    monkeypatch.setattr(observe_handler, "generate_llm_response", slow_observe)
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": observe_env.image_id}, conn_key="c1:k")
+    assert ws.sent[-1]["reason"] == "error:timeout"
+    assert seen["cancel"].is_set()
+    assert released.wait(1.0)
+
+
+def test_speak_single_timeout_cancels_the_running_llm_call(observe_env, monkeypatch):
+    """단발 발화 경로(STREAM_CHAT=False)도 타임아웃되면 cancel_ev를 세운다(보고서 D7)."""
+    monkeypatch.setattr(observe_handler, "_SPEAK_TIMEOUT_SEC", 0.05)
+    seen = {}
+
+    def fake(**kw):
+        if kw["inputType"] == OBSERVE:
+            return _obs_json()
+        seen["cancel"] = kw["cancel"]
+        if kw["cancel"].wait(3.0):
+            raise observe_handler.LLMCancelled()
+        return "늦게 끝난 발화"
+    monkeypatch.setattr(observe_handler, "generate_llm_response", fake)
+    client_states["c1"] = _fresh_state()
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": observe_env.image_id, "process": "Code", "title": "a"}, conn_key="c1:k")
+    assert ws.sent[-1]["reason"] == "error:speak"
+    assert seen["cancel"].is_set()
+
+
+@pytest.mark.parametrize("utterance, expected_tts", [
+    ("작은折りたた이 우산이네요", ["작은이 우산이네요"]),
+    ("そうですね。", []),                         # 말할 글자가 안 남으면 합성하지 않는다
+])
+def test_speak_single_tts_drops_japanese_but_keeps_utterance(observe_env, monkeypatch, utterance, expected_tts):
+    """단발 발화의 TTS 입력에서만 일본어·한자를 뺀다(보고서 D15) — observe_result 문장은 그대로."""
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    monkeypatch.setattr(server_config.TTS, "TTS_LANGUAGE", "ko")
+    tts = []
+    monkeypatch.setattr(observe_handler, "text_to_speech", lambda text, emo: tts.append(text) or b"WAV")
+    monkeypatch.setattr(observe_handler, "store_wav", lambda b, host: ("o.wav", "http://x/o.wav"))
+    _two_stage_llm(monkeypatch, speak=utterance)
+    client_states["c1"] = _fresh_state()
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    result = next(f for f in ws.sent if f.get("op") == "observe_result")    # 뒤에 log_added 푸시가 이어진다
+    assert result["should_speak"] is True and result["llm_response"] == utterance
+    assert tts == expected_tts
+    assert result["audio_filename"] == ("o.wav" if expected_tts else None)
+
+
 # ── 양보(chat 도착, 스펙 §6-5) ────────────────────────────────────────────────
 
 def test_cancelled_observe_sends_superseded_and_keeps_state(observe_env, monkeypatch):
@@ -958,6 +1020,25 @@ def test_observe_tick_counts_call_when_guard_allows(observe_env, monkeypatch):
         assert guard.snapshot()["calls_last_hour"] == 1
     finally:
         server_config._apply(snap)
+
+
+def test_api_guard_check_runs_off_the_event_loop(observe_env, monkeypatch):
+    """가드 판정은 캐시 미스 때 원장 DB(sqlite)를 연다 — 이벤트 루프가 아니라 스레드에서, 판정과 적립을 한 번에(admit)
+    한다(보고서 A1 #14)."""
+    from Core.observe.guard import ObserveApiGuard
+    on_loop_thread = []
+
+    class SpyGuard(ObserveApiGuard):
+        def admit(self, now=None):
+            on_loop_thread.append(threading.current_thread() is threading.main_thread())
+            return super().admit(now)
+
+    guard = SpyGuard(today_tokens=lambda: 0)
+    monkeypatch.setattr(observe_handler, "API_GUARD", guard)
+    _two_stage_llm(monkeypatch)
+    _run(FakeWebSocket(), {"image_id": observe_env.image_id, "process": "Code", "title": "a"})
+    assert on_loop_thread == [False]
+    assert guard.snapshot()["calls_last_hour"] == 1
 
 
 # ── last_ask (스펙 2026-09-12 §3-2) ──────────────────────────────────────────

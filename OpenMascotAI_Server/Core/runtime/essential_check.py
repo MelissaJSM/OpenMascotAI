@@ -184,7 +184,8 @@ def _check_gptsovits(item, label: str) -> CheckResult:
     if not os.path.isdir(item.extract_dir) or not os.listdir(item.extract_dir):
         return CheckResult(item.key, label, "missing", residue)
     if not os.path.isdir(os.path.join(item.extract_dir, *_GPTSOVITS_ZIP_MARKER)):
-        note = "다운로드 산출물 없음 (리포 기본 파일만 있음) — 필수 파일 탭에서 받으세요"
+        # Lib/는 git 밖이라 폴더가 있는데 zip 해제본 표식이 없으면 파일 몇 개만 남은 상태(수동 복사·옛 잔재)다
+        note = "다운로드 산출물 없음 (일부 파일만 남아 있음) — 필수 파일 탭에서 받으세요"
         return CheckResult(item.key, label, "missing",
                            " ".join(x for x in (note, residue) if x))
     if not os.path.isfile(os.path.join(item.extract_dir, _GPTSOVITS_KEY_FILE)):

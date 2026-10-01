@@ -12,7 +12,7 @@
 # 건너뛴 채 유지한다.
 #
 # 스레드 계약: 전역 세션 상태(_INSTANCE·vram_usage의 PDH/NVML 핸들)를 여러 스레드가
-# 공유한다 — 메인 서버는 이벤트 루프(monitoring·/hb/state)와 워밍업 스레드(onnx_device),
+# 공유한다 — 메인 서버는 to_thread 워커(monitoring·/hb/state)와 워밍업 스레드(onnx_device),
 # 관리 서버는 asyncio.to_thread 워커 여럿이 동시에 부른다. 그래서 get_all_vram_info
 # 전체를 _LOCK으로 직렬화한다(한 번 조회는 수 ms라 대기 비용이 무시할 만하다).
 #

@@ -537,10 +537,30 @@ def test_save_command_persists_api_mode_columns(db, monkeypatch):
 def test_api_usage_table_and_unique_index(db):
     cur = db._cursor()
     cols = {r[1] for r in cur.execute("PRAGMA table_info(apiUsage)")}
-    assert cols == {"date", "preset", "model", "purpose", "prompt_tokens", "completion_tokens", "cache_read_tokens", "calls", "updated_at"}
+    assert cols == {"date", "preset", "model", "purpose", "prompt_tokens", "completion_tokens", "cache_read_tokens",
+                    "cache_write_tokens", "calls", "updated_at"}
     idx = [r[1] for r in cur.execute("PRAGMA index_list(apiUsage)")]
     assert "idx_apiUsage_key" in idx
     cur.close(); db.close()
+
+
+def test_old_api_usage_table_gains_cache_write_column_and_keeps_rows(tmp_path):
+    """캐시 쓰기 열(보고서 D9) 이전의 DB — ensure_schema가 열만 덧붙이고(기본 0) 기존 행 값은 그대로 둔다."""
+    import sqlite3
+    from Core.db.sql_schema import ensure_schema
+    path = str(tmp_path / "old.db")
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE apiUsage (date TEXT NOT NULL, preset TEXT NOT NULL, model TEXT NOT NULL, purpose TEXT NOT NULL, "
+                 "prompt_tokens INTEGER NOT NULL DEFAULT 0, completion_tokens INTEGER NOT NULL DEFAULT 0, "
+                 "cache_read_tokens INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0, updated_at TEXT)")
+    conn.execute("INSERT INTO apiUsage VALUES ('2026-09-01','anthropic','m','chat',100,20,900,3,'')")
+    conn.commit()
+    report = ensure_schema(conn)
+    assert "cache_write_tokens" in report["added"].get("apiUsage", [])
+    row = conn.execute("SELECT prompt_tokens, completion_tokens, cache_read_tokens, cache_write_tokens, calls "
+                       "FROM apiUsage").fetchone()
+    conn.close()
+    assert row == (100, 20, 900, 0, 3)
 
 
 def test_settings_row_phase3_defaults(db):

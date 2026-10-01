@@ -40,6 +40,16 @@ def _isolate_provider_mode(monkeypatch):
     registry.reset()
 
 
+@pytest.fixture(autouse=True)
+def _reset_turn_activity():
+    """채팅 활동 카운터(Core/server/turn_activity)는 프로세스 전역이다 — 리더만 돌리고 디스패처 없이 끝나는
+    테스트가 남긴 값이 기억 추출·TTS 워밍업 테스트로 새지 않게 매 테스트를 0에서 시작한다."""
+    from Core.server import turn_activity
+    turn_activity.reset_for_tests()
+    yield
+    turn_activity.reset_for_tests()
+
+
 @pytest.fixture
 def real_db_path() -> str:
     """실 DB 절대 경로 (격리 검증용). 테스트는 이 경로를 읽기 전용으로만 써야 한다."""

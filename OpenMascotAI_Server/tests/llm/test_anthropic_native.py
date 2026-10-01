@@ -119,17 +119,37 @@ class _FakeMessages:
         return r
 
 
+def test_preload_sdk_imports_the_anthropic_package():
+    """기동 워밍업용 — 첫 요청의 지연 import(실측 1.3~2.1초)를 미리 치른다(보고서 A1 #14)."""
+    import sys
+    _p().preload_sdk()
+    assert "anthropic" in sys.modules
+
+
+def test_usage_dict_carries_cache_write_tokens():
+    """Anthropic의 input_tokens는 캐시 안 된 나머지뿐이다 — 캐시 쓰기(cache_creation_input_tokens)를 cache_write_tokens로
+    따로 싣는다(보고서 D9). 0이면(캐시 미스가 아닌 연속 턴) 키를 넣지 않는다 — 캐시 읽기와 같은 규칙."""
+    from Core.llm.providers.anthropic_native import _usage_dict
+    u = NS(input_tokens=12, output_tokens=4, cache_read_input_tokens=0, cache_creation_input_tokens=8600)
+    assert _usage_dict(u) == {"prompt_tokens": 12, "completion_tokens": 4, "cache_write_tokens": 8600}
+    u = NS(input_tokens=12, output_tokens=4, cache_read_input_tokens=8600, cache_creation_input_tokens=0)
+    assert _usage_dict(u) == {"prompt_tokens": 12, "completion_tokens": 4, "cache_read_input_tokens": 8600}
+    assert _usage_dict(NS(input_tokens=1, output_tokens=2)) == {"prompt_tokens": 1, "completion_tokens": 2}
+
+
 def test_complete_converts_blocks_usage_and_remembers(monkeypatch):
     msgs = _FakeMessages([_msg([{"type": "thinking", "thinking": "", "signature": "s"}, {"type": "text", "text": "볼륨 "},
                                 {"type": "text", "text": "맞출게"}, {"type": "tool_use", "id": "t9", "name": "set_volume", "input": {"level": 30}}],
-                               stop_reason="tool_use", usage={"cache_read_input_tokens": 500})])
+                               stop_reason="tool_use",
+                               usage={"cache_read_input_tokens": 500, "cache_creation_input_tokens": 300})])
     p = _p(NS(messages=msgs))
     r = p.complete({"messages": [{"role": "user", "content": "볼륨"}], "tools": TOOLS, "max_tokens": 100}, "jarvis")
     m = r["choices"][0]["message"]
     assert m["content"] == "볼륨 맞출게"
     assert m["tool_calls"] == [{"id": "t9", "type": "function", "function": {"name": "set_volume", "arguments": '{"level": 30}'}}]
     assert r["choices"][0]["finish_reason"] == "tool_calls"
-    assert r["usage"] == {"prompt_tokens": 10, "completion_tokens": 4, "cache_read_input_tokens": 500}
+    assert r["usage"] == {"prompt_tokens": 10, "completion_tokens": 4, "cache_read_input_tokens": 500,
+                          "cache_write_tokens": 300}
     assert [b["type"] for b in p._replay.lookup(["t9"])] == ["thinking", "text", "text", "tool_use"]
 
 

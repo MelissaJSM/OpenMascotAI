@@ -10,7 +10,6 @@
 import asyncio
 import logging
 import os
-import re
 
 from fastapi import WebSocket
 
@@ -19,6 +18,7 @@ import Core.runtime.server_config as server_config
 import Core.speech.audio_store as audio_store
 from Core.emotion import analyzer
 from Core.speech.tts_client import text_to_speech
+from Core.speech.tts_text import clean_for_tts
 from Core.speech.audio_store import store_wav
 from Core.server.handlers import common
 
@@ -62,11 +62,12 @@ async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text
     tool_turn(자비스 턴의 도구 왕복 JSON)은 로그 행 toolTurn 컬럼으로만 간다(스펙 2026-09-24 §3)."""
 
     def synthesize():
-        """스레드에서 감정 분석 + (TTS 켜짐이면) 합성 — (감정, wav_bytes|None). BMP 밖 문자(이모지)는 TTS 입력에서 뺀다."""
-        tts_text = re.sub(r'[^\u0000-\uFFFF]', '', reply_text)
+        """스레드에서 감정 분석 + (TTS 켜짐이면) 합성 — (감정, wav_bytes|None). TTS 입력에서만 이모지와 TTS 언어가
+        못 읽는 일본어·한자를 빼고(clean_for_tts, 보고서 D15), 말할 글자가 하나도 안 남으면 합성하지 않는다."""
+        tts_text = clean_for_tts(reply_text)
         emo_out = analyzer.analyze_emotion(reply_text)
 
-        if server_config.TTS.TTS_MODE != 0:
+        if server_config.TTS.TTS_MODE != 0 and tts_text:
             wav_bytes = text_to_speech(tts_text, emo_out)
         else:
             wav_bytes = None

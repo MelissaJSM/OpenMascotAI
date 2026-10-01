@@ -108,3 +108,8 @@ class LlmProvider:
     def health(self) -> dict:
         """{"status": "ok"|"loading"|"down"|"error"|"unauthorized", "detail": str, "latency_ms": int}"""
         raise NotImplementedError
+
+    def preload_sdk(self) -> None:
+        """메인 서버 기동 워밍업이 부른다 — 첫 요청에서 지연 import하는 SDK를 미리 불러 첫 채팅에 import 비용이
+        얹히지 않게 한다(보고서 A1 #14). 기본은 할 일 없음(로컬·OpenAI 호환은 requests만 쓴다)."""
+        return None

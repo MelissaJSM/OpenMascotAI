@@ -199,6 +199,28 @@ def test_stream_flag_off_uses_legacy(env, monkeypatch):
     assert not ws.frames("chat_segment")
 
 
+def test_legacy_path_tts_drops_japanese_but_reply_is_unchanged(env, monkeypatch):
+    """단발 마무리(_finalize_chat)도 TTS 입력에서만 일본어·한자를 뺀다(보고서 D15) — chat_result 문장은 그대로."""
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
+    monkeypatch.setattr(server_config.TTS, "TTS_LANGUAGE", "ko")
+    monkeypatch.setattr(chat, "generate_llm_response", lambda **kw: "작은折りたた이 우산 챙기세요")
+    ws = FakeWebSocket()
+    _run(ws, {"text": "비 와?"})
+    assert [t for t, _ in env.tts] == ["작은이 우산 챙기세요"]
+    assert ws.frames("chat_result")[0]["llm_response"] == "작은折りたた이 우산 챙기세요"
+
+
+def test_legacy_path_skips_tts_when_nothing_speakable(env, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
+    monkeypatch.setattr(server_config.TTS, "TTS_LANGUAGE", "ko")
+    monkeypatch.setattr(chat, "generate_llm_response", lambda **kw: "そうですね。")
+    ws = FakeWebSocket()
+    _run(ws, {"text": "응?"})
+    assert env.tts == []
+    res = ws.frames("chat_result")[0]
+    assert res["llm_response"] == "そうですね。" and res["audio_filename"] is None
+
+
 def test_stream_error_after_segments_sends_chat_end_with_error(env):
     """스트림 중간 오류(스펙 §7 1행) — 방출분까지 유효, chat_end.error에 사유, 부분 로그."""
     env.pieces.extend(["첫 문장은 나갑니다. ", RuntimeError("boom")])

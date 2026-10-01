@@ -10,7 +10,6 @@
 import asyncio
 import logging
 import queue
-import re
 import threading
 import time
 import uuid
@@ -26,6 +25,7 @@ from Core.emotion.analyzer import analyze_emotion
 from Core.llm.prompts import PASS_LSTRIP_CHARS
 from Core.llm.sentence_splitter import SentenceSplitter
 from Core.speech.tts_client import text_to_speech
+from Core.speech.tts_text import clean_for_tts
 from Core.speech.audio_store import store_wav
 
 logger = logging.getLogger("server.handlers")
@@ -70,8 +70,11 @@ class SegmentEmitter:
             self.emo = await asyncio.to_thread(analyze_emotion, sent_text)
         wav_bytes = None
         if server_config.TTS.TTS_MODE != 0:
-            tts_text = re.sub(r'[^\u0000-\uFFFF]', '', sent_text)
-            wav_bytes = await asyncio.to_thread(text_to_speech, tts_text, self.emo)
+            # TTS 입력만 정리한다(이모지·TTS 언어가 못 읽는 일본어·한자, 보고서 D15) — 화면 문장(text)은 그대로.
+            # 말할 글자가 하나도 안 남으면 합성하지 않고 소리 없이 문장만 보낸다.
+            tts_text = clean_for_tts(sent_text)
+            if tts_text:
+                wav_bytes = await asyncio.to_thread(text_to_speech, tts_text, self.emo)
         if self._cancel_ev.is_set():
             return False
         audio_filename, audio_url = "", ""

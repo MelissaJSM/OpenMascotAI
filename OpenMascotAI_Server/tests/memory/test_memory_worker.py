@@ -4,6 +4,7 @@
 # LLMCancelled → None 변환. 본체는 옛 롤링 요약 워커(2026-09-02 S4)와 같다.
 # ──────────────────────────────────────────────────────────────────────────────
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -11,6 +12,7 @@ import requests
 
 import Core.runtime.server_config as server_config
 import Core.memory.worker as mw
+from Core.server import turn_activity
 
 
 @pytest.fixture
@@ -26,7 +28,7 @@ def fast(monkeypatch):
     calls = []
     done = threading.Event()
 
-    def fake_run(db, llm_call):
+    def fake_run(db, llm_call, **kw):
         calls.append(llm_call)
         done.set()
         return True
@@ -130,7 +132,7 @@ def test_yield_during_grace_skips_run(fast):
 def test_yield_while_running_sets_cancel(fast, monkeypatch):
     seen = {}
 
-    def fake_run(db, llm_call):
+    def fake_run(db, llm_call, **kw):
         mw.yield_to_chat()                                  # 추출 LLM 도중 chat 도착
         seen["set"] = mw._yield.is_set()
         fast.done.set()
@@ -146,7 +148,7 @@ def test_schedule_while_running_after_yield_fires_next_run(fast, monkeypatch):
     새 타이머의 _run이 무효 발화하지 않고 실제로 추출을 한 번 더 부른다(_pending_clear)."""
     calls = []
 
-    def fake_run(db, llm_call):
+    def fake_run(db, llm_call, **kw):
         calls.append(llm_call)
         if len(calls) == 1:
             mw.yield_to_chat()              # 추출 진행 중 chat 도착
@@ -194,3 +196,93 @@ def test_run_does_not_null_a_newer_timer(fast):
         assert fast.done.is_set()
     finally:
         mw._timer = None
+
+
+# ── 진행 중인 채팅 턴이 있으면 추출을 미룬다(보고서 D8) ─────────────────────────────
+
+def test_run_waits_while_a_chat_turn_is_active_then_runs(fast):
+    """대기·진행 중인 chat 턴이 있으면 추출을 시작하지 않고 다시 예약한다 — 그 턴의 LLM 호출 사이에 모델 락을 잡지
+    않게. 턴이 끝나면(새 schedule 없이도) 다시 예약된 타이머가 추출한다."""
+    turn_activity.begin()
+    mw.schedule()
+    assert not fast.done.wait(0.3)          # 유예(0.05초)가 여러 번 지나도 시작하지 않는다
+    assert fast.calls == []
+    turn_activity.end()
+    assert fast.done.wait(1.0)
+
+
+def test_interrupted_turn_finalize_cannot_slip_extraction_into_the_new_turn(fast):
+    """보고서 D8 순서 — 말하는 중 새 chat B 도착(리더: 활동 +1, 양보) → 끊긴 턴 A의 마무리가 schedule()로 양보 표시를
+    지운다. 예전엔 2초 뒤 추출이 B의 1·2차 LLM 호출 사이에 끼어들었다 — 이제 B가 끝날 때까지 기다린다."""
+    turn_activity.begin()                   # B가 큐에 들어감
+    mw.yield_to_chat()
+    mw.schedule()                           # A의 마무리
+    assert not mw._yield.is_set()           # 양보 표시는 지워졌지만
+    assert not fast.done.wait(0.3)          # B가 도는 동안 추출은 시작하지 않는다
+    turn_activity.end()                     # B 끝
+    assert fast.done.wait(1.0)
+
+
+# ── API 모드 묶음 추출(보고서 P4) — 로컬은 지금대로 턴마다 ───────────────────────────
+
+def _api_mode(monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "PROVIDER_MODE", "api", raising=False)
+
+
+def _recording_run(fast, defer_above_one: bool):
+    """run_pending_extraction 대역 — 받은 min_pairs를 남긴다. defer_above_one이면 min_pairs>1일 때 '쌍 부족'으로 미룬다."""
+    seen = []
+
+    def fake_run(db, llm_call, min_pairs=1, meta=None):
+        seen.append(min_pairs)
+        if defer_above_one and min_pairs > 1:
+            meta["deferred"] = True
+            return False
+        fast.done.set()
+        return True
+    return seen, fake_run
+
+
+def test_local_mode_extracts_every_turn(fast, monkeypatch):
+    seen, fake_run = _recording_run(fast, defer_above_one=True)
+    monkeypatch.setattr(mw.extract, "run_pending_extraction", fake_run)
+    mw.schedule()
+    assert fast.done.wait(1.0)
+    assert seen == [1]
+
+
+def test_api_mode_with_three_pairs_runs_at_once(fast, monkeypatch):
+    _api_mode(monkeypatch)
+    seen, fake_run = _recording_run(fast, defer_above_one=False)     # 쌍이 3개 이상 쌓여 있다
+    monkeypatch.setattr(mw.extract, "run_pending_extraction", fake_run)
+    mw.schedule()
+    assert fast.done.wait(1.0)
+    assert seen == [mw.API_BATCH_MIN_PAIRS] and mw.API_BATCH_MIN_PAIRS == 3
+    assert mw._timer is None                # 추출했으면 조용한 시간 타이머를 다시 걸지 않는다
+
+
+def test_api_mode_with_one_pair_waits_for_the_quiet_window(fast, monkeypatch):
+    """쌍이 3개 미만이면 마지막 턴 뒤 조용한 시간(API_BATCH_QUIET_SEC, 기본 90초)까지 미루고, 그 뒤엔 1쌍이라도 추출한다."""
+    _api_mode(monkeypatch)
+    assert mw.API_BATCH_QUIET_SEC == 90.0
+    monkeypatch.setattr(mw, "API_BATCH_QUIET_SEC", 0.4)
+    seen, fake_run = _recording_run(fast, defer_above_one=True)
+    monkeypatch.setattr(mw.extract, "run_pending_extraction", fake_run)
+    started = time.monotonic()
+    mw.schedule()
+    assert fast.done.wait(2.0)
+    assert seen == [mw.API_BATCH_MIN_PAIRS, 1]
+    assert time.monotonic() - started >= 0.35      # 조용한 시간이 지난 뒤에야 1쌍으로 추출
+
+
+def test_api_mode_deferral_rearms_for_the_rest_of_the_quiet_window(fast, monkeypatch):
+    _api_mode(monkeypatch)
+    monkeypatch.setattr(mw, "API_BATCH_QUIET_SEC", 30.0)
+    seen, fake_run = _recording_run(fast, defer_above_one=True)
+    monkeypatch.setattr(mw.extract, "run_pending_extraction", fake_run)
+    mw.schedule()
+    deadline = time.monotonic() + 2.0
+    while (mw._timer is None or mw._timer.interval == mw.MEMORY_GRACE_SEC) and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert seen == [mw.API_BATCH_MIN_PAIRS]
+    assert 29.0 < mw._timer.interval <= 30.0       # 남은 조용한 시간만큼 — 새 턴이 오면 schedule()이 다시 잰다

@@ -697,6 +697,50 @@ def test_run_pending_extraction_skips_when_already_running(extract_env):
     assert extract_env.fetch_memory_state()["last_fact_log_id"] == 0
 
 
+# ── 사실 기억: API 모드 묶음 추출(보고서 P4) — min_pairs 미만이면 LLM 없이 미룬다 ─────────────────
+
+def test_run_pending_extraction_defers_below_min_pairs(extract_env):
+    """새 쌍이 min_pairs 미만이면 LLM을 부르지 않고 meta["deferred"]로 알린다 — 워터마크·실패 회계는 그대로."""
+    extract_env.insert_log("u1", "a1", "neutral")
+    called, meta = [], {}
+    assert extract.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json(),
+                                          min_pairs=3, meta=meta) is False
+    assert called == [] and meta.get("deferred") is True
+    assert extract_env.fetch_memory_state()["last_fact_log_id"] == 0
+    assert extract._batch_failures == {}
+
+
+def test_run_pending_extraction_runs_once_min_pairs_are_waiting(extract_env):
+    for i in range(3):
+        extract_env.insert_log(f"u{i}", f"a{i}", "neutral")
+    called, meta = [], {}
+    assert extract.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json(),
+                                          min_pairs=3, meta=meta) is True
+    assert len(called) == 1 and not meta.get("deferred")
+    assert extract_env.fetch_memory_state()["last_fact_log_id"] == 3
+
+
+def test_run_pending_extraction_full_window_runs_below_min_pairs(extract_env, monkeypatch):
+    """배치 창(MEMORY_EXTRACT_MAX_PAIRS)이 관찰 행과 섞여 꽉 찼으면 쌍이 min_pairs에 못 미쳐도 추출한다 —
+    창 밖의 쌍은 이 배치에 들어올 수 없어 기다려도 늘지 않는다."""
+    monkeypatch.setattr(server_config.LLM, "MEMORY_EXTRACT_MAX_PAIRS", 4)
+    extract_env.insert_log("u1", "a1", "neutral")
+    for _ in range(3):
+        extract_env.insert_log(memory.BACKGROUND_EVENT_USER, "선제", "neutral")
+    extract_env.insert_log("u2", "a2", "neutral")           # 창(4행) 밖
+    called = []
+    assert extract.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json(), min_pairs=3) is True
+    assert len(called) == 1 and extract_env.fetch_memory_state()["last_fact_log_id"] == 4
+
+
+def test_run_pending_extraction_default_min_pairs_is_one(extract_env):
+    """로컬 모드(기본값 1)는 지금대로 1쌍이어도 추출한다."""
+    extract_env.insert_log("u1", "a1", "neutral")
+    called = []
+    assert extract.run_pending_extraction(extract_env, lambda m: called.append(m) or _patch_json()) is True
+    assert len(called) == 1
+
+
 # ── 사실 기억: 리뷰 반영(교체 패턴·중복 update·bool id·표식 제거·요일·경고 억제·적용 실패 회계) ──
 
 

@@ -336,10 +336,14 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
 
         감시 태스크 안에서 불리므로 여기서 기다리지 않고 별도 태스크로 띄운다(강참조 보관, 예외는 로그).
         폴러는 지금 끊는다 — 두면 main 부재를 보고 "stopped"를 칠한다(_on_poll_main_gone).
+        메인이 맡던 in/out/audio 램프도 지금 '재시작 중'으로 칠한다 — 정지 본문이 돌 때까지 옛 램프가 남지 않게.
+        발행은 여기서 한 번(전체·램프 함께) — _restart_locked는 이미 restarting이면 다시 발행하지 않는다.
         """
         logger.info("[Main] 재시작 요청으로 종료 — 전체 재시작을 예약합니다")
         if self._poll_task:
             self._poll_task.cancel()
+        for k in ("in", "out", "audio"):
+            self._set_service_quiet(k, "restarting")
         self._set_overall("restarting")
         task = asyncio.create_task(self._restart_on_request(generation))
         self._restart_task = task
@@ -490,9 +494,11 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         """재시작 본문(락 보유 상태에서 호출) — restarting 표시 → 전체 정지 → delay초 쉼 → 기동.
 
         restart()(설정 적용·패널 버튼)와 메인의 /restart 요청(_restart_on_request)이 같은 경로를 쓴다.
+        /restart 요청 경로는 예약 때 이미 restarting을 발행했으므로(_schedule_restart_request) 같은 값을 두 번 내지 않는다.
         """
         logger.info("서버 재시작 요청됨.")
-        self._set_overall("restarting")
+        if self._overall != "restarting":
+            self._set_overall("restarting")
         await self._stop_locked()
         await asyncio.sleep(delay)
         await self._start_locked()

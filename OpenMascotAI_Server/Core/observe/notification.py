@@ -10,7 +10,6 @@
 import asyncio
 import logging
 import os
-import re
 import threading
 
 from fastapi import WebSocket
@@ -22,6 +21,7 @@ from Core.llm.handler import (generate_llm_response, stream_plain_response, Inpu
                                  LLMCancelled, SLOT_MISC)
 from Core.llm.prompts import _build_notification_messages
 from Core.speech.tts_client import text_to_speech
+from Core.speech.tts_text import clean_for_tts
 from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
 from Core.server.handlers.segment_stream import stream_plain_turn, CANCELLED_LOG_MARKER
@@ -61,11 +61,9 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict, 
         if os.path.exists(img_path):
             valid_paths.append(img_path)
 
-    # 1. 루시아 페르소나 및 알림 상황 프롬프트 설정 — 컨셉은 순수 텍스트로 그대로 쓴다(변수 체계 폐기).
-    lucia_persona = server_config.LLM.LLM_CHAT_FORMAT
-
+    # 1. 알림 상황 프롬프트 — 페르소나(컨셉)는 _build_notification_messages가 system에 이미 넣는다.
+    #    user 쪽에 또 붙이면 알림마다 컨셉 길이만큼 재평가가 늘어 빼었다(보고서 P5, 스트리밍·단발 공용).
     prompt = (
-        f"{lucia_persona}\n"
         "--------------------------------------------------\n"
         "!!! 시스템 지침: 알림에 대한 응답!!!\n"
         f"App Name: {app_name}\n"
@@ -95,13 +93,14 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict, 
         return _clean_notification(llm_out)
 
     def process_tts(message):
-        """단발 경로의 뒤처리(스레드에서 실행) — 감정 분석과, TTS가 켜져 있으면 합성. (감정, wav 바이트 또는 None)."""
-        # TTS 변환 및 감정 추출
-        tts_text = re.sub(r'[^\u0000-\uFFFF]', '', message)
+        """단발 경로의 뒤처리(스레드에서 실행) — 감정 분석과, TTS가 켜져 있으면 합성. (감정, wav 바이트 또는 None).
+        TTS 입력에서만 이모지와 TTS 언어가 못 읽는 일본어·한자를 뺀다(clean_for_tts, 보고서 D15) — 말할 글자가
+        하나도 안 남으면 합성하지 않는다. 화면에 보낼 message는 그대로다."""
+        tts_text = clean_for_tts(message)
         emo_out = analyze_emotion(message)
 
         wav_bytes = None
-        if server_config.TTS.TTS_MODE != 0 and message:
+        if server_config.TTS.TTS_MODE != 0 and tts_text:
             wav_bytes = text_to_speech(tts_text, emo_out)
 
         return emo_out, wav_bytes

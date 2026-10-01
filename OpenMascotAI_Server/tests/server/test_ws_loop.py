@@ -190,6 +190,34 @@ def test_run_connection_external_cancel_propagates(loop_env, monkeypatch):
     asyncio.run(run())
 
 
+def test_dispatcher_still_exits_when_a_handler_swallows_cancellation(loop_env, monkeypatch):
+    """연결 정리(finally)가 큐를 비운 뒤 _STOP을 다시 넣는다(리더 종료 뒤 경로와 같은 규칙) — 밖에서 취소된 사이
+    핸들러가 취소를 삼키고 돌아와도 디스패처가 빈 큐 앞에서 영영 기다리지 않는다."""
+    started = asyncio.Event()
+
+    async def stubborn(ws, conn, data):
+        started.set()
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            pass                            # 취소를 삼키고 정상 반환 — 디스패처 루프가 다음 op를 기다린다
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", stubborn)
+
+    async def run():
+        ws = ScriptedWebSocket([{"op": "chat", "data": {"text": "a"}}])    # 리더는 곧 끝나고 디스패처만 남는다
+        task = asyncio.create_task(ws_loop.run_connection(ws, "c1"))
+        await started.wait()
+        await asyncio.sleep(0.05)           # run_connection이 디스패처를 기다리는(asyncio.wait) 중
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await asyncio.sleep(0.05)
+        left = [t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()]
+        assert left == []                   # 디스패처가 _STOP을 받고 끝났다
+    asyncio.run(run())
+
+
 def test_pending_tool_wait_is_cancelled_when_socket_dies(loop_env):
     ws = ScriptedWebSocket([
         {"op": "chat", "data": {"text": "slow", "slow": True}},   # 핸들러가 tool_result를 기다리는 동안
