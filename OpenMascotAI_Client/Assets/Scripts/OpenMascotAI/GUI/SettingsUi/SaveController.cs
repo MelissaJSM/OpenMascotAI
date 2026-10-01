@@ -100,7 +100,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _sideBarManager.ScrollbarController(false);          // 캐릭터 스케일 복원
             _panelManager.SetTalkCharacterName();
             _settingController.ServerSettingApply(false);        // 서버 입력창 표시
-            _lockController.LockBootController(false);           // 잠금 부팅 상태 라벨
+            // (부팅 시 잠금 스위치는 설정창을 열 때마다 저장값으로 맞춘다 — UiRuntimeBootstrap.Tabs.WireBootLockSwitch, C16)
 
             // 다운로드 동의 상태 초기화
             _toggleManager.IsSetDownloadAgree((int)UISettingEnums.DownloadEnums.All);
@@ -129,6 +129,10 @@ namespace OpenMascotAI.GUI.SettingsUi
             // (settings.json 초기화는 아래 ResetToDefaults가 전담)
             OpenMascotAI.Settings.SettingsService.EnsureInitialized();   // 저장 경로(FilePath) 확보
             OpenMascotAI.Settings.SettingsService.ResetToDefaults();
+            // 자비스 "다시 묻지 않기"로 기억한 허용(confirm_allow.json)도 함께 비운다(C14) — 별도 파일이라 초기화해도 남아,
+            // 초기화한 뒤에도 그 동작들이 확인 없이 실행됐다. 메모·타이머·루틴·별칭은 사용자 데이터라 남긴다.
+            var jarvis = _gameManager != null ? _gameManager.JarvisHost : null;
+            if (jarvis != null) jarvis.ClearRememberedConfirmations();
             // 캐릭터 교체 시스템: 초기화가 currentId를 Lucia로 되돌리면 로드된 캐릭터와 어긋난다 — 현재 캐릭터를 보존
             var host = _gameManager != null ? _gameManager.CharacterHost : null;
             if (host != null && host.Current != null)

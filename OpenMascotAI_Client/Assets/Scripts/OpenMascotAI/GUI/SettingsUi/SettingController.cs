@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/SettingController.cs — SettingController 본체(partial 원 파일: 직렬화 필드·수명·창 열기/확인/취소)
 // 설정창 열기(OnSettings, Draft 시작)·확인(OnSettingsApply, CommitDraft + 부수효과)·취소(OnSettingsCancel, CancelDraft + 복원)·
-// 닫기 애니메이션(CloseSettingPanel). 탭 전환은 .Tabs.cs, 음성·리얼톡은 .Voice.cs, 서버 탭은 .ServerTab.cs.
+// 닫기 애니메이션(CloseSettingPanel). 탭 전환은 .Tabs.cs, 음성·리얼톡은 .Voice.cs, 서버 탭은 .ServerTab.cs,
+// 닫기 전 미저장 확인·하단 줄(C3)은 .Close.cs.
 // 진입점: 씬 버튼 onClick(확인/취소)·트레이·WindowChrome ✕·LockController.
 // EN: Main part of SettingController (serialized fields, lifecycle, open/apply/cancel of the settings window with the
 //     Draft → Current commit model). Tab switching, voice gating and the server tab live in the sibling partial files.
@@ -325,70 +326,56 @@ namespace OpenMascotAI.GUI.SettingsUi
         static bool s_fallbackNoticeShown;
 
         /// <summary>
-        /// 설정창을 열거나 닫습니다.
+        /// 설정창을 열거나 닫습니다(토글 — 에디터 F9가 쓴다). 닫을 때는 ✕와 같은 관문(ConfirmCloseAllowed — 미저장 변경이 있으면 확인 카드)을
+        /// 지나 취소 경로(OnSettingsCancel)로 닫는다 — 예전 이 분기는 3D 뷰를 되돌리지 않는(SettingsReverted 누락) 별도 닫기였다(C3).
+        /// 트레이·캐릭터 메뉴의 '설정'은 토글이 아니라 OpenOrFocus(열려 있으면 앞으로 가져오기만)를 쓴다.
         /// </summary>
         public void OnSettings()
         {
-            settingsOpen = !settingsOpen;
-
             if (settingsOpen)
             {
-                // 로그 창은 그대로 둔다 — 설정과 로그는 각자 독립된 창이라 동시에 열린다.
-                PauseVoiceForWindow();
-
-                // 설정창 열기 및 초기화
-                _panelManager.Panels[(int)UISettingEnums.PanelsEnum.SettingPanel].SetActive(true);
-                GameManager.Instance?.ClickThrough?.RequestReevaluate(); // 마우스가 멈춰 있어도 다음 프레임에 창 영역을 인터랙티브로
-                // 미리보기가 Draft를 편집 — 취소 시 Current 무손상 (Task 9 리뷰 C1)
-                OpenMascotAI.Settings.SettingsService.BeginDraft();
-                SettingsOpened?.Invoke();
-                // LoadSettings가 바인딩 LoadAll(위젯 전체 동기화) + 바인딩 밖 적용을 수행한다
-                // (설정 재구축 Stage 3 — 구 OnLive2DGUI/OnVoice/OnServer/OnEtc 대체).
-                _saveController.LoadSettings();
-                _panelManager.TabUpdate((int)UISettingEnums.TabsEnum.Live2D);
-                
-                // mainUiButtons[(int)UISettingEnums.MainUiButtonEnum.LogsButton].interactable = false;
-                RightButton.interactable = true;
-                TabInteractable((int)UISettingEnums.TabsEnum.Live2D);
-                // 캐릭터 블록은 Draft 대상이 아니라 즉시 반영이라 LoadSettings가 손대지 않는다 —
-                // 창을 열 때 폴더 실측(목록·현재 선택·품질)을 다시 읽는다.
-                GameManager.Instance?.CharacterCard?.Refresh();
-
-                // 모션만 멈춘다(설정창 캐릭터 미리보기). 응답은 끊지 않는다 — 로그창과 같은 동작이며,
-                // 카드는 창이 열린 동안 게이트가 가리고 닫으면 돌아온다(스펙 2026-09-16 표시 소유권 §2.4).
-                _actionManager.StopIdleMotion();
-                _emotialController.StopMotion();
-
-                CheckDimmer();
-                // 폴백 세션이면 처음 열 때 한 번, 평소 진입 안내 대신 "기본 설정으로 시작했고 저장하면 원본은 .bak으로 남는다"를 알린다 —
-                // 전에는 로그로만 남아 사용자는 설정이 왜 비었는지 몰랐다(K2 검토 후속). 말하는 중이라 생략되면 다음에 열 때 다시 본다.
-                if (OpenMascotAI.Settings.SettingsService.LoadedFromFallback && !s_fallbackNoticeShown
-                    && _actionManager.AnnounceText(OpenMascotAI.Localization.Loc.T(OpenMascotAI.Settings.SettingsService.FallbackSessionNotice), 6f))
-                    s_fallbackNoticeShown = true;
-                else
-                    _actionManager.AnnounceCharacterAction(0); // 설정 진입 모션
+                if (ConfirmCloseAllowed(false)) OnSettingsCancel();
+                return;
             }
+            settingsOpen = true;
+
+            // 로그 창은 그대로 둔다 — 설정과 로그는 각자 독립된 창이라 동시에 열린다.
+            PauseVoiceForWindow();
+
+            // 설정창 열기 및 초기화
+            _panelManager.Panels[(int)UISettingEnums.PanelsEnum.SettingPanel].SetActive(true);
+            GameManager.Instance?.ClickThrough?.RequestReevaluate(); // 마우스가 멈춰 있어도 다음 프레임에 창 영역을 인터랙티브로
+            // 미리보기가 Draft를 편집 — 취소 시 Current 무손상 (Task 9 리뷰 C1)
+            OpenMascotAI.Settings.SettingsService.BeginDraft();
+            SettingsOpened?.Invoke();
+            // LoadSettings가 바인딩 LoadAll(위젯 전체 동기화) + 바인딩 밖 적용을 수행한다
+            // (설정 재구축 Stage 3 — 구 OnLive2DGUI/OnVoice/OnServer/OnEtc 대체).
+            _saveController.LoadSettings();
+            _panelManager.TabUpdate((int)UISettingEnums.TabsEnum.Live2D);
+            
+            // mainUiButtons[(int)UISettingEnums.MainUiButtonEnum.LogsButton].interactable = false;
+            RightButton.interactable = true;
+            TabInteractable((int)UISettingEnums.TabsEnum.Live2D);
+            // 캐릭터 블록은 Draft 대상이 아니라 즉시 반영이라 LoadSettings가 손대지 않는다 —
+            // 창을 열 때 폴더 실측(목록·현재 선택·품질)을 다시 읽는다.
+            GameManager.Instance?.CharacterCard?.Refresh();
+
+            // 모션만 멈춘다(설정창 캐릭터 미리보기). 응답은 끊지 않는다 — 로그창과 같은 동작이며,
+            // 카드는 창이 열린 동안 게이트가 가리고 닫으면 돌아온다(스펙 2026-09-16 표시 소유권 §2.4).
+            _actionManager.StopIdleMotion();
+            _emotialController.StopMotion();
+
+            CheckDimmer();
+            // 폴백 세션이면 처음 열 때 한 번, 평소 진입 안내 대신 "기본 설정으로 시작했고 저장하면 원본은 .bak으로 남는다"를 알린다 —
+            // 전에는 로그로만 남아 사용자는 설정이 왜 비었는지 몰랐다(K2 검토 후속). 말하는 중이라 생략되면 다음에 열 때 다시 본다.
+            if (OpenMascotAI.Settings.SettingsService.LoadedFromFallback && !s_fallbackNoticeShown
+                && _actionManager.AnnounceText(OpenMascotAI.Localization.Loc.T(OpenMascotAI.Settings.SettingsService.FallbackSessionNotice), 6f))
+                s_fallbackNoticeShown = true;
             else
-            {
-                // 설정창 닫기 (저장 안 함)
-                CloseSettingPanel();
-                // 미리보기가 Draft를 편집 — 취소 시 Current 무손상 (Task 9 리뷰 C1)
-                OpenMascotAI.Settings.SettingsService.CancelDraft();
-                RestoreFromCurrent(); // 미리보기 원복
-                // 액션 아이콘 퇴역(5차) — 참조가 비어도 정상 동작
-                SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.LogsButton, true);
+                _actionManager.AnnounceCharacterAction(0); // 설정 진입 모션
 
-                // 발화 중이면 말풍선을 보존한다. 아니면 안내 문구만 닫는다 — isTalk=false: 마이크는
-                // ResumeVoiceIfNoWindowLeft가 소유하므로 여기서 되살리지 않는다 (스펙 2026-09-02 §5-5, C7)
-                if (_panelManager.Panels[(int)UISettingEnums.PanelsEnum.TalikngPanel].activeSelf && !_serverClient.HasActiveAnswer)
-                {
-                    _panelManager.ResponseTextEnd(false);
-                }
-
-                ResumeVoiceIfNoWindowLeft(); // 로그 창이 남아 있으면 멈춘 채로 둔다
-                OnStopServerStatus();
-                _actionManager.AnnounceCharacterAction(2); // 설정 취소 모션
-            }
+            // 하단 줄(확인 강조·저장 안 된 변경·서버 탭 잠금 이유)과 닫기 확인 카드 초기화 — 지난번에 떠 있던 카드가 남지 않게(C3)
+            if (_saveStatus != null) _saveStatus.OnOpened();
         }
 
         /// <summary>
@@ -568,6 +555,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             // 마이크를 놓는 일은 페이드보다, 그리고 ResumeVoiceIfNoWindowLeft보다 먼저다(위 이벤트 주석).
             SettingsClosing?.Invoke();
+            if (_saveStatus != null) _saveStatus.OnClosed();   // 닫기 확인 카드가 떠 있었으면 접는다(확인·취소·잠금 경로 공통)
             var panel = _panelManager.Panels[(int)UISettingEnums.PanelsEnum.SettingPanel];
             if (panel == null) return;
             var animator = panel.GetComponent<WindowAnimator>();

@@ -1,11 +1,14 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Editor/LogToolbarBaker.cs
 // MainScene 로그창(LogPanel) 툴바를 굽는 에디터 베이커 — '전체 삭제' 버튼을 오른쪽 앵커로 옮기고, 왼쪽에 '대화만 보기' 스위치(ConversationOnly,
-// 기타 탭 IsCaptureVisible 행 복제)를 만들며, ChatScroll 위쪽에 툴바 높이+간격만큼 여백을 연다. 토글 배선은 런타임(WireLogWindow).
-// 실행: 메뉴 Tools/OpenMascotAI/Bake Log Toolbar 또는 -executeMethod OpenMascotAI.EditorTools.LogToolbarBaker.Bake. 멱등(있으면 제자리 정렬만).
+// 기타 탭 IsCaptureVisible 행 복제)를, 그 사이에 검색 칸(SearchField, 서버 탭 IP 입력칸 복제 — C12)을 만들며, ChatScroll 위쪽에 툴바 높이+간격만큼
+// 여백을 연다. 토글·검색 배선은 런타임(WireLogWindow → LogController.BindSearchField).
+// 실행: 메뉴 Tools/OpenMascotAI/Bake Log Toolbar 또는 -executeMethod OpenMascotAI.EditorTools.LogToolbarBaker.Bake(저장)·Verify(저장 없이 검사).
+// 멱등(있으면 제자리 정렬만). 씬만 저장한다(동적 폰트 아틀라스 — git 제외 사용자 파일 — 를 일부러 저장하지 않는다).
 // EN: Editor baker for the log window toolbar: right-anchors the "delete all" button, adds a "conversation only" switch cloned
-//     from the settings toggle row, and opens a gap above the chat scroll. Menu item or -executeMethod ...LogToolbarBaker.Bake;
-//     idempotent; the toggle is wired at runtime by WireLogWindow.
+//     from the settings toggle row, puts a search field between them (cloned from the server-tab IP input, rich text off, C12),
+//     and opens a gap above the chat scroll. Menu item or -executeMethod ...LogToolbarBaker.Bake (saves) / Verify (checks only);
+//     idempotent; the toggle and the search field are wired at runtime by WireLogWindow.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using OpenMascotAI.GUI;
@@ -56,9 +59,21 @@ namespace OpenMascotAI.EditorTools
         /// <summary>툴바 라벨 글자 크기(px) — '전체 삭제' 버튼 라벨과 같은 값(공통 소형 크기).</summary>
         const float FilterLabelSize = UiTheme.FontSmall;
 
+        /// <summary>검색 칸 복제 원본 — 서버 탭 IP 입력칸(스킨을 받은 둥근 입력칸, 안내 문구 포함).</summary>
+        const string SearchSrcPath = "GUI/TotalCanvas/SettingPanel/ContentArea/Monitoring/Viewport/Content/Card/IP/IpInput";
+        /// <summary>검색 칸 안내 문구(번역 키).</summary>
+        public const string SearchPlaceholder = "대화 검색 · Enter";
+        /// <summary>검색 칸과 양옆 항목 사이 간격(px).</summary>
+        const float SearchGap = 8f;
+        /// <summary>최소 창 폭에서도 검색 칸이 이만큼은 남아야 한다(px).</summary>
+        const float SearchMinWidth = 120f;
+        /// <summary>검색 칸 안쪽 글자 여백(좌우·위아래, px).</summary>
+        const float SearchPadX = 10f, SearchPadY = 2f;
+
         /// <summary>
         /// 진입점. ToolBar에 LayoutGroup이 없는지 확인(앵커 배치 전제) → '전체 삭제' 오른쪽 앵커 → '대화만 보기' 토글 생성/정렬 →
-        /// ChatScroll 위 여백 → SelfCheck(최소 창 폭에서 두 항목이 겹치지 않는지까지) 통과 시 씬 저장. 실패 시 예외로 중단(저장 안 함).
+        /// 검색 칸 생성/정렬(C12) → ChatScroll 위 여백 → SelfCheck(최소 창 폭에서 세 항목이 겹치지 않는지까지) 통과 시 씬 저장.
+        /// 실패 시 예외로 중단(저장 안 함).
         /// </summary>
         [MenuItem("Tools/OpenMascotAI/Bake Log Toolbar")]
         public static void Bake()
@@ -79,16 +94,114 @@ namespace OpenMascotAI.EditorTools
             MarkChanged(rt);
 
             var filter = EnsureFilterToggle(scene, toolbar);
+            var search = EnsureSearchField(scene, toolbar, rt);
 
             var chat = toolbar.parent.Find("ChatScroll") as RectTransform
                        ?? throw new Exception("LogPanel/ChatScroll 없음");
             OpenGapBelowToolBar(toolbar, chat);
 
-            SelfCheck(rt, toolbar, chat, filter);
+            SelfCheck(rt, toolbar, chat, filter, search);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
-            AssetDatabase.SaveAssets();
             Debug.Log($"[LogToolbarBaker] OK — 버튼 오른쪽 여백 {EdgeInset}px, 채팅 영역 위 여백 {ChatTopInsetFor(toolbar):F0}px (툴바 아래 {ToolBarGap:F0}px)");
+        }
+
+        /// <summary>검증만(씬 저장 없음) — 세 항목 배치·검색 칸 구조·최소 창 폭 겹침.</summary>
+        [MenuItem("Tools/OpenMascotAI/Verify Log Toolbar")]
+        public static void Verify()
+        {
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var button = FindInScene(scene, ButtonPath) as RectTransform ?? throw new Exception(ButtonPath + " 없음");
+            var toolbar = button.parent as RectTransform;
+            var chat = toolbar.parent.Find("ChatScroll") as RectTransform ?? throw new Exception("LogPanel/ChatScroll 없음");
+            var filter = toolbar.Find(FilterToggleName) as RectTransform ?? throw new Exception(FilterToggleName + " 없음");
+            var search = toolbar.Find(OpenMascotAI.GUI.Log.LogController.SearchFieldName) as RectTransform
+                         ?? throw new Exception(OpenMascotAI.GUI.Log.LogController.SearchFieldName + " 없음");
+            SelfCheck(button, toolbar, chat, filter, search);
+            Debug.Log("[LogToolbarBaker] VERIFY OK");
+        }
+
+        /// <summary>
+        /// 툴바 가운데 검색 칸(C12)을 만들거나 제자리에 맞춘다(멱등) — 서버 탭 IP 입력칸을 씬 인스턴스째 복제(스킨 외관 공유)해 언팩하고,
+        /// '대화만 보기' 오른쪽 끝 + 간격부터 '전체 삭제' 왼쪽 끝 − 간격까지 가로로 늘린다(창을 넓히면 같이 넓어진다). 글자·안내는 툴바 크기(FontSmall),
+        /// 한 줄, 영속 이벤트 없음(배선은 런타임 LogController.BindSearchField). 높이는 툴바 항목과 같다.
+        /// </summary>
+        static RectTransform EnsureSearchField(Scene scene, RectTransform toolbar, RectTransform deleteButton)
+        {
+            string name = OpenMascotAI.GUI.Log.LogController.SearchFieldName;
+            var field = toolbar.Find(name) as RectTransform;
+            if (field == null)
+            {
+                var src = FindInScene(scene, SearchSrcPath) ?? throw new Exception(SearchSrcPath + " 없음(검색 칸 복제 원본)");
+                var go = UnityEngine.Object.Instantiate(src.gameObject, toolbar);
+                go.name = name;
+                if (PrefabUtility.IsAnyPrefabInstanceRoot(go))
+                    PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                field = (RectTransform)go.transform;
+            }
+            field.SetSiblingIndex(1);   // 대화만 보기(0) · 검색(1) · 전체 삭제(2)
+            field.anchorMin = new Vector2(0f, 0.5f);
+            field.anchorMax = new Vector2(1f, 0.5f);
+            field.pivot = new Vector2(0.5f, 0.5f);
+            field.offsetMin = new Vector2(EdgeInset + FilterWidth + SearchGap, -ItemHeight * 0.5f);
+            field.offsetMax = new Vector2(-(EdgeInset + deleteButton.sizeDelta.x + SearchGap), ItemHeight * 0.5f);
+            MarkChanged(field);
+
+            var input = field.GetComponent<TMP_InputField>() ?? throw new Exception("검색 칸에 TMP_InputField가 없다");
+            input.lineType = TMP_InputField.LineType.SingleLine;
+            input.contentType = TMP_InputField.ContentType.Standard;
+            input.characterLimit = 100;
+            input.restoreOriginalTextOnEscape = false;
+            input.richText = false;   // 검색어의 꺾쇠를 서식으로 읽지 않는다 — "<b>"를 치면 글자 그대로 보인다(입력 글자 TMP에도 전파된다)
+            input.pointSize = UiTheme.FontSmall;
+            input.text = "";
+            MarkChanged(input);
+
+            var area = field.Find("Text Area") as RectTransform ?? throw new Exception("검색 칸 Text Area 없음");
+            area.anchorMin = Vector2.zero;
+            area.anchorMax = Vector2.one;
+            area.offsetMin = new Vector2(SearchPadX, SearchPadY);
+            area.offsetMax = new Vector2(-SearchPadX, -SearchPadY);
+            MarkChanged(area);
+            foreach (var t in new[] { input.textComponent, input.placeholder as TMP_Text })
+            {
+                if (t == null) throw new Exception("검색 칸 글자/안내 TMP 없음");
+                t.fontSize = UiTheme.FontSmall;
+                t.alignment = TextAlignmentOptions.MidlineLeft;
+                // 입력 글자는 TMP_InputField(한 줄)가 씬을 열 때마다 PreserveWhitespaceNoWrap로 맞추므로 같은 값으로 굽는다 —
+                // NoWrap으로 구우면 다음 배치가 그 값을 바꿔 다른 베이커의 씬 저장에 섞여 든다(K7 실측).
+                t.textWrappingMode = t == input.textComponent ? TextWrappingModes.PreserveWhitespaceNoWrap : TextWrappingModes.NoWrap;
+                if (t == input.textComponent) t.richText = false;   // input.richText가 이미 맞췄지만 저장되는 값으로 한 번 더 못 박는다
+                MarkChanged(t);
+            }
+            var ph = (TMP_Text)input.placeholder;
+            ph.text = SearchPlaceholder;
+            ph.color = new Color(UiTheme.TextSecondary.r, UiTheme.TextSecondary.g, UiTheme.TextSecondary.b, 0.75f);
+            ph.overflowMode = TextOverflowModes.Ellipsis;
+            ph.raycastTarget = false;
+            MarkChanged(ph);
+
+            ClearAllPersistentCalls(field);
+            return field;
+        }
+
+        /// <summary>서브트리 컴포넌트의 모든 UnityEvent 영속 호출을 지운다(입력칸 onEndEdit·onSubmit·onValueChanged 등 — 배선은 런타임 전용).</summary>
+        static void ClearAllPersistentCalls(Transform root)
+        {
+            foreach (var c in root.GetComponentsInChildren<Component>(true))
+            {
+                if (c == null) continue;
+                var so = new SerializedObject(c);
+                // 경로를 먼저 모은 뒤 비운다 — 순회 중에 배열 크기를 바꾸면 반복자가 어긋난다.
+                var paths = new System.Collections.Generic.List<string>();
+                var it = so.GetIterator();
+                while (it.NextVisible(true))
+                    if (it.propertyType == SerializedPropertyType.Generic && it.isArray && it.propertyPath.EndsWith("m_PersistentCalls.m_Calls") && it.arraySize > 0)
+                        paths.Add(it.propertyPath);
+                if (paths.Count == 0) continue;
+                foreach (var path in paths) so.FindProperty(path).arraySize = 0;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
 
         /// <summary>
@@ -183,10 +296,11 @@ namespace OpenMascotAI.EditorTools
 
         /// <summary>
         /// 베이크 결과 검증 — 버튼 오른쪽 앵커/피벗/여백, 툴바 가로 스트레치, 최소 창(DraggableWindow.MinSize)에서 버튼이 툴바 안에 드는지,
-        /// ChatScroll 위 여백·세로 스트레치, 툴바 자식 2개, 토글의 Toggle/ToggleSwitchVisual 참조 재매핑·라벨 문구·영속 이벤트 없음,
-        /// 최소 창 폭에서 두 항목이 겹치지 않는지. 실패 시 예외.
+        /// ChatScroll 위 여백·세로 스트레치, 툴바 자식 3개(대화만 보기·검색·전체 삭제 순서), 토글의 Toggle/ToggleSwitchVisual 참조 재매핑·
+        /// 라벨 문구·영속 이벤트 없음, 검색 칸의 스트레치·간격·최소 폭·한 줄 입력·서식 해석 끔·안내 문구·영속 이벤트 없음,
+        /// 최소 창 폭에서 세 항목이 겹치지 않는지. 실패 시 예외.
         /// </summary>
-        static void SelfCheck(RectTransform button, RectTransform toolbar, RectTransform chat, RectTransform filter)
+        static void SelfCheck(RectTransform button, RectTransform toolbar, RectTransform chat, RectTransform filter, RectTransform search)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
 
@@ -213,9 +327,11 @@ namespace OpenMascotAI.EditorTools
             Must(Mathf.Approximately(chat.anchorMin.y, 0f) && Mathf.Approximately(chat.anchorMax.y, 1f),
                 "ChatScroll이 세로 스트레치가 아님 — 위쪽 여백 계산이 성립하지 않는다");
 
-            // 툴바는 왼쪽 '대화만 보기' 묶음 + 오른쪽 '전체 삭제' 두 항목이다.
-            Must(toolbar.childCount == 2,
-                $"ToolBar 자식이 {toolbar.childCount}개 (기대 2) — 항목이 늘었으면 나란히 놓을 규칙을 정하고 이 베이커를 고쳐라");
+            // 툴바는 왼쪽 '대화만 보기' 묶음 + 가운데 검색 칸(C12) + 오른쪽 '전체 삭제' 세 항목이다.
+            Must(toolbar.childCount == 3,
+                $"ToolBar 자식이 {toolbar.childCount}개 (기대 3) — 항목이 늘었으면 나란히 놓을 규칙을 정하고 이 베이커를 고쳐라");
+            Must(filter.GetSiblingIndex() == 0 && search.GetSiblingIndex() == 1 && button.GetSiblingIndex() == 2,
+                "툴바 순서가 대화만 보기 · 검색 · 전체 삭제가 아니다");
 
             Must(filter.GetComponent<Toggle>() != null, "'대화만 보기'에 Toggle이 없다");
             var visual = filter.GetComponent<ToggleSwitchVisual>();
@@ -233,11 +349,34 @@ namespace OpenMascotAI.EditorTools
                 Must(new SerializedObject(t).FindProperty("onValueChanged.m_PersistentCalls.m_Calls").arraySize == 0,
                     "'대화만 보기'에 영속 onValueChanged가 남아 있다(복제 원본의 캡처 토글 배선) — 배선은 런타임 전용");
 
-            // 두 항목이 겹치지 않아야 한다 — 최소 창 폭에서가 최악이다.
+            // 세 항목이 겹치지 않아야 한다 — 최소 창 폭에서가 최악이다.
             var filterRight = filter.anchoredPosition.x + filter.sizeDelta.x;
             var buttonLeft = toolbarAtMin - (EdgeInset + button.sizeDelta.x);
             Must(filterRight <= buttonLeft,
                 $"최소 창에서 '대화만 보기'({filterRight:F0})가 '전체 삭제'({buttonLeft:F0})와 겹친다");
+
+            // 검색 칸(C12) — 가로 스트레치, 양옆 항목과 간격, 최소 창에서도 쓸 만한 폭, 한 줄 입력·안내 문구·글자 크기 토큰·영속 이벤트 없음.
+            Must(Mathf.Approximately(search.anchorMin.x, 0f) && Mathf.Approximately(search.anchorMax.x, 1f), "검색 칸이 가로 스트레치가 아님");
+            var searchLeft = search.offsetMin.x;
+            var searchRightAtMin = toolbarAtMin + search.offsetMax.x;
+            Must(searchLeft >= filterRight + SearchGap - 0.5f, $"검색 칸({searchLeft:F0})이 '대화만 보기'({filterRight:F0})에 붙거나 겹친다");
+            Must(searchRightAtMin <= buttonLeft - SearchGap + 0.5f, $"최소 창에서 검색 칸 오른쪽({searchRightAtMin:F0})이 '전체 삭제'({buttonLeft:F0})에 붙거나 겹친다");
+            Must(searchRightAtMin - searchLeft >= SearchMinWidth, $"최소 창에서 검색 칸 폭 {searchRightAtMin - searchLeft:F0}px < {SearchMinWidth}px");
+            Must(Mathf.Approximately(search.sizeDelta.y, ItemHeight), "검색 칸 높이가 툴바 항목 높이가 아님");
+            var input = search.GetComponent<TMP_InputField>();
+            Must(input != null && input.lineType == TMP_InputField.LineType.SingleLine, "검색 칸이 한 줄 입력칸이 아님");
+            Must(input.textComponent != null && Mathf.Approximately(input.textComponent.fontSize, UiTheme.FontSmall), "검색 칸 글자 크기가 FontSmall이 아님");
+            Must(!input.richText && !input.textComponent.richText, "검색 칸이 서식(rich text)을 해석한다 — '<b>' 같은 검색어가 글자로 보이지 않는다");
+            var ph = input.placeholder as TMP_Text;
+            Must(ph != null && ph.text == SearchPlaceholder && Mathf.Approximately(ph.fontSize, UiTheme.FontSmall), "검색 칸 안내 문구");
+            foreach (var c in search.GetComponentsInChildren<Component>(true))
+            {
+                if (c == null) continue;
+                var it = new SerializedObject(c).GetIterator();
+                while (it.NextVisible(true))
+                    if (it.propertyType == SerializedPropertyType.Generic && it.propertyPath.EndsWith("m_PersistentCalls.m_Calls") && it.isArray)
+                        Must(it.arraySize == 0, $"검색 칸에 영속 이벤트가 남아 있다: {c.GetType().Name}.{it.propertyPath} — 배선은 런타임 전용");
+            }
         }
 
         /// <summary>"루트이름/자식/경로" 형식으로 씬 루트부터 Transform을 찾는다. 없으면 null.</summary>

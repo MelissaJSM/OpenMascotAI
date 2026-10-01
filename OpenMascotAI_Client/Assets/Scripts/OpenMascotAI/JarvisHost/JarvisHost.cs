@@ -48,6 +48,25 @@ namespace OpenMascotAI.JarvisHost
         public JarvisRecentCalls RecentCalls { get; } = new JarvisRecentCalls(20);
         /// <summary>"다시 묻지 않기"로 기억한 허용(DataDir/confirm_allow.json) — 디스패처가 확인 생략·추가에 쓰고, 설정 탭이 건수·지우기를 보인다.</summary>
         public JarvisConfirmAllow ConfirmAllow { get; private set; }
+
+        /// <summary>
+        /// 설정 초기화가 부른다(C14) — "다시 묻지 않기" 목록을 비운다. 목록을 준비하지 못한 세션(파일 잠김 등)이면 파일을 직접 지운다
+        /// (다음 기동이 빈 목록으로 시작). 메모·타이머·루틴·별칭은 건드리지 않는다.
+        /// </summary>
+        public void ClearRememberedConfirmations()
+        {
+            try
+            {
+                if (ConfirmAllow != null) { ConfirmAllow.Clear(); return; }
+                if (string.IsNullOrEmpty(_dataDir)) return;
+                var file = Path.Combine(_dataDir, "confirm_allow.json");
+                if (File.Exists(file)) File.Delete(file);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[JarvisHost] 초기화 중 확인 기억 목록을 비우지 못함: " + e.Message);
+            }
+        }
         /// <summary>저장된 루틴(DataDir/routines.json) — 루틴 도구가 게터로 집어 가고 RoutineNames가 이름을 뽑는다.</summary>
         OpenMascotAI.Jarvis.Tools.RoutineStore _routines;
         /// <summary>사용자 별칭 이름(chat 페이로드용) — sites=true면 URL 별칭, false면 앱 별칭.</summary>

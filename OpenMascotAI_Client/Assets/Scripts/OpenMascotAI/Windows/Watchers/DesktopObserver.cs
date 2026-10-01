@@ -156,7 +156,8 @@ namespace OpenMascotAI.Windows.Watchers
                 return;
 
             // UI 조작 중·잠금 패널 = uiBusy. 판정은 순수 함수(ObserveSendPolicy)가 하고, 유휴 초(P/Invoke)는
-            // 싼 조건을 다 통과했을 때만 조회된다.
+            // 싼 조건을 다 통과했을 때만 조회된다. 입력창은 글이 있거나 포커스 + 마지막 입력 10초 안일 때만 조작 중이다
+            // (C13 — 보낸 뒤에도 포커스가 남으므로 포커스만으로 쉬면 관찰이 영영 멈춘다, Layout/ChatInputActivity).
             bool uiBusy = _inputHandler.IsInputText || _settingController.SettingsOpen || _logController.LogsOpen
                           || _actionManager.IsLockedPanelActive();
             bool answering = _serverClient != null && _serverClient.HasActiveAnswer;

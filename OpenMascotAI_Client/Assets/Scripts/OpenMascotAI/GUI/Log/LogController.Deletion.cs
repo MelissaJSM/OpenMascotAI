@@ -69,7 +69,7 @@ namespace OpenMascotAI.GUI.Log
                     // 받아둔 목록에서도 제거 — '대화만 보기' 재그리기·log_added 중복 판정 기준이라 남겨 두면 되살아난다
                     _lastLogData?.RemoveAll(l => l.id == logID);
                     if (_lastLogData != null)
-                        ShowEmptyHint(LogLiveView.EmptyHint(IsServerConnected(), _lastLogData.Count));
+                        ShowEmptyHint(LogSearch.EmptyHint(IsServerConnected(), _lastLogData.Count, _query));
                 }
                 else
                 {
@@ -125,6 +125,7 @@ namespace OpenMascotAI.GUI.Log
 
             _emptyHint = null;         // 안내 행도 chatContainer 자식이라 아래에서 함께 지워진다
             _truncatedNotice = null;   // "최근 N건만 표시" 안내도 마찬가지
+            _windowMarker = null;      // 대화 경계선도 마찬가지(C12)
             if (chatContainer == null) return;
 
             foreach (Transform child in chatContainer)

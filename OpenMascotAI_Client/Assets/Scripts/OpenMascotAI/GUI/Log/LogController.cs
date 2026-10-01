@@ -1,9 +1,10 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Log/LogController.cs
-// 로그창(채팅 뷰) 컨트롤러의 본체 조각 — 직렬화 필드·매니저 참조·열기/닫기 토글(OnLogs)·우클릭 컨텍스트 메뉴·
-// 채팅 뷰 재배선(RebindChatView). 씬 MonoBehaviour(GameManager.LogController)로, 트레이 '로그'가 OnLogs를 부르고
-// UiRuntimeBootstrap이 RebindChatView/AttachCharacterHost/ResetPlacementAction을 주입한다.
-// 짝 파일: LogController.Rows(행 생성·프로필)·.Live(재조회·log_added 푸시·안내 행)·.Deletion(삭제).
+// 로그창(채팅 뷰) 컨트롤러의 본체 조각 — 직렬화 필드·매니저 참조·열기/닫기 토글(OnLogs)·우클릭 컨텍스트 메뉴(복사·대화 삭제·위치·크기 초기화, C12)·
+// 툴바 검색 칸(BindSearchField·Search — Enter로 서버 log_query에 q, 지우면 전체, C12)·채팅 뷰 재배선(RebindChatView).
+// 씬 MonoBehaviour(GameManager.LogController)로, 트레이 '로그'가 OnLogs를 부르고
+// UiRuntimeBootstrap이 RebindChatView/AttachCharacterHost/ResetPlacementAction/BindSearchField를 주입한다.
+// 짝 파일: LogController.Rows(행 생성·프로필·대화 경계선)·.Live(재조회·log_added 푸시·안내 행)·.Deletion(삭제).
 // EN: Main partial of the chat-log window controller — inspector fields, open/close toggle, right-click
 //     context menu and chat-view rebinding. Row creation, live updates and deletion live in sibling partials.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -11,6 +12,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using OpenMascotAI.Characters;
 using OpenMascotAI.Server;
@@ -18,6 +20,7 @@ using OpenMascotAI.Live2D;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.GUI.SettingsUi;
 using OpenMascotAI.Layout;
+using OpenMascotAI.Server.Protocol;
 
 using OpenMascotAI.GUI.Widgets;
 namespace OpenMascotAI.GUI.Log
@@ -70,9 +73,15 @@ namespace OpenMascotAI.GUI.Log
         /// </summary>
         public bool LogsOpen { get => _logsOpen; set => _logsOpen = value; }
 
-        /// <summary>[4차 F4] 컨텍스트 메뉴 '위치 초기화' 델리게이트 — UiRebuildInstaller가
-        /// 주입(구 RightClickAlert 버튼 복제 주입의 대체). null이면 항목 자체를 생략.</summary>
+        /// <summary>[4차 F4] 컨텍스트 메뉴 '위치·크기 초기화' 델리게이트 — UiRuntimeBootstrap이
+        /// 주입(트레이·캐릭터 우클릭 메뉴와 같은 델리게이트, C12). null이면 항목 자체를 생략.</summary>
         public System.Action ResetPlacementAction { get; set; }
+
+        /// <summary>툴바 검색 칸 오브젝트 이름 — LogToolbarBaker가 굽고 UiRuntimeBootstrap.WireLogWindow가 이 이름으로 찾는다(C12).</summary>
+        public const string SearchFieldName = "SearchField";
+
+        /// <summary>지금 검색 중인 말(정리된 검색어) — null이면 전체 보기.</summary>
+        public string SearchQuery => _query;
 
         #endregion
 
@@ -103,6 +112,11 @@ namespace OpenMascotAI.GUI.Log
         // 캐릭터 호스트 — 채팅 프로필 이미지를 현재 캐릭터의 감정 이미지로(UiRuntimeBootstrap이 AttachCharacterHost로 주입)
         private CharacterHost _characterHost;
 
+        // 검색(C12) — 툴바 입력칸, 정리된 검색어(null = 전체), 같은 Enter가 두 경로(원시 폴링·onSubmit)로 와도 한 번만
+        private TMP_InputField _searchField;
+        private string _query;
+        private int _searchSubmitFrame = -1;
+
         #endregion
 
         #region Unity Lifecycle (유니티 생명주기)
@@ -131,6 +145,12 @@ namespace OpenMascotAI.GUI.Log
             // (구 rightClickAlert.activeSelf 가드는 F4에서 ContextMenu.IsOpen으로 대체 —
             //  RightClickAlert는 비활성 잔존이라 조건이 항상 false였다)
             if (!_logsOpen) return;
+
+            // 검색 칸 Enter — TMP의 제출(onSubmit)은 한글 조합 중이면 Enter가 조합 확정에 먹혀 오지 않는다. 채팅 입력창처럼 원시 키도 본다.
+            if (_searchField != null && _searchField.isFocused && Keyboard.current != null
+                && (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame))
+                SubmitSearch();
+
             if (OpenMascotAI.GUI.Widgets.ContextMenu.IsOpen) return;
             if (graphicRaycaster == null || eventSystem == null) return;
 
@@ -156,27 +176,40 @@ namespace OpenMascotAI.GUI.Log
                         RightClickVariable.logObject = logID.gameObject;
                         RightClickVariable.logID     = logID.LogIDNumber;
 
-                        // 커서 위치 다크 컨텍스트 메뉴 (4차 F4 — 구 중앙 팝업 대체)
-                        ShowContextMenu(logID);
+                        // 커서 위치 다크 컨텍스트 메뉴 (4차 F4 — 구 중앙 팝업 대체). 누른 말풍선(행)은 '복사' 대상이다.
+                        ShowContextMenu(logID, results[0].gameObject);
                     }
                 }
             }
         }
 
         /// <summary>
-        /// [4차 F4] 우클릭 컨텍스트 메뉴 구성·표시.
+        /// [4차 F4] 우클릭 컨텍스트 메뉴 구성·표시 — 복사(누른 말풍선의 원문, C12) · 대화 삭제 · 위치·크기 초기화.
+        /// 본문은 선택할 수 없는 TMP라 캐릭터가 알려 준 주소·문장을 옮길 방법이 없었다. hit는 레이캐스트 최상단 오브젝트(말풍선 Image·본문 TMP).
         /// </summary>
-        private void ShowContextMenu(LogID logID)
+        private void ShowContextMenu(LogID logID, GameObject hit)
         {
-            var items = new List<(string label, System.Action run)>
+            var row = hit != null ? hit.GetComponentInParent<ChatRow>() : null;
+            var items = new List<(string label, System.Action run)>();
+            if (row != null)
             {
-                (OpenMascotAI.Localization.Loc.T("대화 삭제"), (System.Action)DeletePrefabs),
-            };
+                string copyText = row.RawText ?? "";
+                items.Add((OpenMascotAI.Localization.Loc.T("복사"), () => CopyToClipboard(copyText)));
+            }
+            items.Add((OpenMascotAI.Localization.Loc.T("대화 삭제"), (System.Action)DeletePrefabs));
+            // 캐릭터 우클릭 메뉴·트레이에도 같은 항목이 있다(C12) — 로그창에서 찾던 사람을 위해 여기도 남긴다.
             if (ResetPlacementAction != null)
-                items.Add((OpenMascotAI.Localization.Loc.T("위치 초기화"), ResetPlacementAction));
+                items.Add((OpenMascotAI.Localization.Loc.T("위치·크기 초기화"), ResetPlacementAction));
 
             var canvasRect = _panelManager != null ? _panelManager.CanvasRect : null;
             OpenMascotAI.GUI.Widgets.ContextMenu.Show(canvasRect, Input.mousePosition, items.ToArray(), ChatFont());
+        }
+
+        /// <summary>말풍선 원문을 클립보드에 넣는다(디버그 탭 [복사]와 같은 방식 — 클립보드를 못 열면 조용히 넘어간다).</summary>
+        private static void CopyToClipboard(string text)
+        {
+            try { GUIUtility.systemCopyBuffer = text ?? ""; }
+            catch (System.Exception) { /* 클립보드 없음 — 무시 */ }
         }
 
         /// <summary>캐릭터 호스트 이벤트 해제·행 제거·우클릭 선택 초기화.</summary>
@@ -228,7 +261,11 @@ namespace OpenMascotAI.GUI.Log
                 DeleteAllprefabs();
                 _lastLogData = null;
                 _truncated = false;
+                _windowStart = null;
                 _pendingAppends.Clear();
+                // 검색은 창을 닫으면 끝난다 — 다시 열면 전체 목록부터(검색 칸도 비운다, C12)
+                _query = null;
+                if (_searchField != null) _searchField.SetTextWithoutNotify("");
                 _settingController.ResumeVoiceIfNoWindowLeft(); // 설정창이 남아 있으면 멈춘 채로
                 
                 // if (_settingController.MainUiButtons.Count > (int)UISettingEnums.MainUiButtonEnum.LogsButton)
@@ -251,6 +288,52 @@ namespace OpenMascotAI.GUI.Log
             var win = panel != null ? panel.GetComponent<OpenMascotAI.GUI.Window.DraggableWindow>() : null;
             if (win != null) win.BringToFront();
             return false;
+        }
+
+        #endregion
+
+        #region Search (검색, C12)
+
+        /// <summary>
+        /// 툴바 검색 칸 배선(부트스트랩 1회) — Enter(원시 키 폴링·onSubmit)로 검색, 글을 다 지우면 전체 목록으로 돌아간다.
+        /// 검색어 길이는 LogSearch.MaxQueryLength로 묶는다. Esc는 창 닫기 키라(EscapeKeyRouter) 칸의 글 되돌리기는 쓰지 않는다.
+        /// 칸은 서식 해석을 끈다 — 검색어는 글자 그대로 보이고, 결과 강조·안내도 LogSearch가 글자 그대로 감싼다.
+        /// </summary>
+        public void BindSearchField(TMP_InputField field)
+        {
+            _searchField = field;
+            if (field == null) return;
+            field.characterLimit = LogSearch.MaxQueryLength;
+            field.restoreOriginalTextOnEscape = false;
+            field.richText = false;   // 검색어 "<b>"가 칸 안에서 서식으로 읽히지 않게(베이크에서도 끈다 — 구 씬 대비)
+            field.onSubmit.AddListener(_ => SubmitSearch());
+            field.onValueChanged.AddListener(OnSearchTextChanged);
+        }
+
+        /// <summary>검색 칸의 Enter — 같은 프레임에 두 경로로 와도 한 번만 검색한다.</summary>
+        private void SubmitSearch()
+        {
+            if (_searchField == null || Time.frameCount == _searchSubmitFrame) return;
+            _searchSubmitFrame = Time.frameCount;
+            Search(_searchField.text);
+        }
+
+        /// <summary>검색 칸을 비우면(지우기·전체 선택 후 삭제) 바로 전체 목록으로 — Enter를 누르지 않아도 된다.</summary>
+        private void OnSearchTextChanged(string text)
+        {
+            if (_query != null && LogSearch.Normalize(text) == null) Search(null);
+        }
+
+        /// <summary>
+        /// 검색어로 다시 조회한다(C12) — 서버 log_query에 q(부분 일치)를 실어 결과만 받고, 받은 목록·실시간 푸시도 같은 규칙으로 거른다
+        /// (q를 모르는 구버전 서버여도 결과만 보이게). 결과의 일치 부분은 강조한다. null·빈 말이면 전체 목록. 같은 검색어면 다시 묻지 않는다.
+        /// </summary>
+        public void Search(string raw)
+        {
+            var q = LogSearch.Normalize(raw);
+            if (q == _query) return;
+            _query = q;
+            if (_logsOpen) LoadFromServer();
         }
 
         #endregion

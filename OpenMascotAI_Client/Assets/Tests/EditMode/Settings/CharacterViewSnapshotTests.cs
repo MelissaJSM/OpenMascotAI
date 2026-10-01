@@ -105,5 +105,47 @@ namespace OpenMascotAI.Settings.Tests
 
             Assert.AreEqual(45f, st.cameraPitch, 1e-5f, "확인 후에는 편집값이 유지되어야 한다");
         }
+
+        // ── 미저장 변경 판정(C3) — 3D 뷰는 Current에 바로 쓰지만 취소하면 되돌아간다. 원본과 달라졌으면 "저장 안 된 변경"이다.
+
+        [Test]
+        public void Differs_FalseWhenNothingCaptured_OrValuesUnchanged()
+        {
+            var s = WithCharacter("A", 10f, 20f, 1.5f);
+            var snap = new CharacterViewSnapshot();
+            Assert.IsFalse(snap.Differs(s), "아무것도 만지지 않았다");
+
+            snap.Capture(s.CharacterState("A"));
+            Assert.IsFalse(snap.Differs(s), "만지기 시작했지만 값은 그대로");
+        }
+
+        [Test]
+        public void Differs_TrueWhenAnyCapturedValueMoved_FalseAgainWhenMovedBack()
+        {
+            var s = WithCharacter("A", 10f, 20f, 1.5f);
+            var snap = new CharacterViewSnapshot();
+            var st = s.CharacterState("A");
+            snap.Capture(st);
+
+            st.cameraYaw = 45f;
+            Assert.IsTrue(snap.Differs(s));
+            st.cameraYaw = 20f;
+            Assert.IsFalse(snap.Differs(s), "슬라이더를 원래 자리로 돌려놓으면 바뀐 것이 없다");
+            st.lightIntensity = 0.4f;
+            Assert.IsTrue(snap.Differs(s));
+        }
+
+        [Test]
+        public void Differs_IgnoresDeletedCharacters_AndNullSettings()
+        {
+            var s = WithCharacter("A", 0f, 0f, 1f);
+            var snap = new CharacterViewSnapshot();
+            var st = s.CharacterState("A");
+            snap.Capture(st);
+            st.cameraPitch = 30f;
+            s.RemoveCharacterState("A");
+            Assert.IsFalse(snap.Differs(s), "그사이 지운 캐릭터는 되돌릴 것도 없다");
+            Assert.IsFalse(snap.Differs(null));
+        }
     }
 }

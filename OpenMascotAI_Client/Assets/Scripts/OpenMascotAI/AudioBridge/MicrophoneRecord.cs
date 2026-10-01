@@ -77,8 +77,12 @@ namespace OpenMascotAI.AudioBridge
         /// <summary>설정창 음성 탭의 마이크 선택 드롭다운(선택). 옵션은 RefreshMicOptions가 채운다.</summary>
         [Header("Microphone selection (optional)")]
         [CanBeNull] public TMP_Dropdown microphoneDropdown;
-        /// <summary>드롭다운 0번 "시스템 기본" 라벨 — MicDeviceModel이 이 문자열을 기본 장치(null) 선택으로 해석한다.</summary>
+        /// <summary>드롭다운 0번 "시스템 기본" 라벨의 **원문** — 저장값·MicDeviceModel 매칭 키다(씬 직렬화 값이 이긴다). 화면에는
+        /// MicDefaultDisplay(번역)가 보인다(C16) — 원문은 DropdownRawOptions로 같은 자리에 남겨 저장값이 그대로 맞는다.</summary>
         public string microphoneDefaultLabel = "Default microphone";
+
+        /// <summary>드롭다운 0번에 보이는 라벨(C16) — 출력 장치의 "시스템 기본 장치"와 같은 말투.</summary>
+        static string MicDefaultDisplay => Loc.T("시스템 기본 마이크");
 
         /// <summary>마이크 버튼 기본 스프라이트 [0]=꺼짐, [1]=켜짐.</summary>
         [SerializeField] private List<Sprite> vadImages;
@@ -243,15 +247,18 @@ namespace OpenMascotAI.AudioBridge
         public void RefreshMicOptions()
         {
             if (microphoneDropdown == null) return;
-            var old = microphoneDropdown.options;
+            // 보이던 장치는 원문으로 기억한다 — 0번 라벨은 화면(번역)과 원문이 다르다(C16).
             int oldIndex = microphoneDropdown.value;
-            string shown = old != null && oldIndex >= 0 && oldIndex < old.Count ? old[oldIndex].text : null;
+            string shown = null;
+            if (OpenMascotAI.GUI.SettingsUi.DropdownRawOptions.TryGet(microphoneDropdown, out var oldRaw))
+                shown = oldIndex >= 0 && oldIndex < oldRaw.Count ? oldRaw[oldIndex] : null;
+            else if (microphoneDropdown.options != null && oldIndex >= 0 && oldIndex < microphoneDropdown.options.Count)
+                shown = microphoneDropdown.options[oldIndex].text;
 
-            var options = MicDeviceModel.BuildOptions(microphoneDefaultLabel, AvailableMicDevices)
-                .Select(text => new TMP_Dropdown.OptionData(text))
-                .ToList();
-            microphoneDropdown.options = options;
-            int index = shown == null ? 0 : options.FindIndex(o => o.text == shown);
+            var raw = MicDeviceModel.BuildOptions(microphoneDefaultLabel, AvailableMicDevices);
+            OpenMascotAI.GUI.SettingsUi.DropdownRawOptions.Set(microphoneDropdown, raw,
+                MicDeviceModel.DisplayOptions(raw, microphoneDefaultLabel, MicDefaultDisplay));
+            int index = shown == null ? 0 : raw.IndexOf(shown);
             microphoneDropdown.SetValueWithoutNotify(index < 0 ? 0 : index);
         }
 

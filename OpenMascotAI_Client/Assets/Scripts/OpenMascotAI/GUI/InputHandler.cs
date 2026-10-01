@@ -2,6 +2,7 @@
 // GUI/InputHandler.cs
 // TMP_InputField 묶음(UISettingEnums.InputEnum 인덱스)의 입력 처리 — 채팅 전송(엔터 원시 폴링 + onEndEdit, 판정은 Layout/ChatSendRules:
 // 보내지 못하면 글을 남기고 사유를 안내, C2), 채팅 입력창 안내 문구(placeholder) 런타임 생성,
+// 보낸 다음 프레임에 입력창 다시 켜기·↑/↓로 보낸 글 불러오기·Esc가 쓰던 글을 지우지 않게(C13 — 판정은 Layout/ChatInputActivity·ChatInputHistory),
 // 비밀번호/서버 설정 그룹의 Tab 이동·Enter 제출(묶음 판정은 Layout/FieldGroupKeys), 잠금 입력창의 한글·공백 차단, IME 잠금(LateUpdate).
 // 씬 UnityEvent(OnClickSendButton·LockOfKorean·IMEController)와 GameManager.InputHandler로 진입한다.
 // 서버 IP/포트 표시 갱신(SetserverIP/SetserverPort)은 SaveController 로드 경로가 부른다.
@@ -47,9 +48,10 @@ namespace OpenMascotAI.GUI
         #region Public Properties (공개 속성)
 
         /// <summary>
-        /// 현재 텍스트 입력 중인지 여부 (포커스 상태이거나 텍스트가 있는 경우)
+        /// 입력창을 "조작 중"인가 — 글(조합 중 글자 포함)이 있거나, 포커스가 있고 마지막 입력 뒤 10초 안(C13, Layout/ChatInputActivity).
+        /// 보낸 뒤에도 입력창에 포커스를 남기므로 포커스만으로 판정하면 리얼톡 관찰(DesktopObserver)이 계속 쉬고 입력창 자동 숨김이 풀린다.
         /// </summary>
-        public bool IsInputText { get; private set; }
+        public bool IsInputText => ChatInputActivity.IsActive(_isFocused, HasChatText(), Time.unscaledTime - _lastEditTime);
 
         /// <summary>
         /// IME(입력기) 잠금 여부 설정
@@ -67,6 +69,11 @@ namespace OpenMascotAI.GUI
         private string _currentText = ""; // 채팅 입력창 현재 텍스트(onValueChanged 미러)
         private bool _isLockIme;          // true면 LateUpdate가 IME를 Off로 강제(비밀번호 입력창)
         private int _typedSubmitFrame = -1; // 키보드 전송을 마지막으로 처리한 프레임 — 같은 Enter가 두 경로로 들어와도 한 번만(K6 검토)
+        private float _lastEditTime = float.NegativeInfinity;   // 채팅 입력창에 마지막으로 입력(글자·포커스 진입·불러오기)한 시각 — 조작 중 판정(C13)
+        private readonly ChatInputHistory _history = new ChatInputHistory();   // ↑/↓로 불러올 보낸 글(최근 20개, 메모리만 — C13)
+        private int _historyKey;            // 이번 프레임에 누른 ↑(-1)/↓(+1) — LateUpdate가 TMP의 캐럿 이동 뒤에 글을 바꾼다
+        private bool _applyingHistory;      // 불러온 글을 넣는 중 — onValueChanged가 "사용자가 고치기 시작함"으로 보지 않게
+        private Coroutine _reactivate;      // 보낸 다음 프레임에 입력창을 다시 켜는 코루틴(중복 방지)
 
         // 정규식 (한글, 공백)
         private static readonly Regex KoreanRegex = new Regex(@"[가-힣ㄱ-ㅎㅏ-ㅣ]", RegexOptions.Compiled);   // loc-ignore — 한글 입력 감지 정규식
@@ -130,6 +137,8 @@ namespace OpenMascotAI.GUI
             input.onDeselect.AddListener(OnFocusOut);
             input.onValueChanged.AddListener(OnTextChanged);
             EnsureChatPlaceholder(input);
+            // Esc는 창·말풍선을 닫는 키다(C13, EscapeKeyRouter) — TMP 기본값(Esc = 포커스를 얻을 때의 글로 되돌림)이면 쓰던 글이 지워진다.
+            input.restoreOriginalTextOnEscape = false;
 
             // RAG 버튼 초기화 (삭제됨)
             // _settingController.OnClickRAG(false);
@@ -164,7 +173,19 @@ namespace OpenMascotAI.GUI
             }
             else if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
-                DebugLog.Verbose($"esc 키 감지");
+                DebugLog.Verbose($"esc 키 감지");   // 창·말풍선 닫기는 GUI/Widgets/EscapeKeyRouter(C13)
+            }
+
+            // ↑/↓ — 채팅 입력창에 포커스가 있을 때 보낸 글 불러오기(C13). 한 줄 입력창이라 TMP에서는 캐럿을 처음/끝으로 옮길 뿐이다 —
+            // 그 이동이 끝난 뒤(LateUpdate) 글을 바꾸고 캐럿을 끝에 둔다.
+            if (Keyboard.current != null)
+            {
+                var chat = inputs[(int)UISettingEnums.InputEnum.InputField];
+                if (chat != null && chat.isFocused)
+                {
+                    if (Keyboard.current.upArrowKey.wasPressedThisFrame) _historyKey = -1;
+                    else if (Keyboard.current.downArrowKey.wasPressedThisFrame) _historyKey = 1;
+                }
             }
 
             // 채팅 입력창에서 엔터키가 눌렸을 때 처리 — 메인 엔터도 원시 폴링으로 잡는다.
@@ -193,6 +214,26 @@ namespace OpenMascotAI.GUI
             // DeactivateInputField) 그 경우에도 잠금 모드가 다시 강제되어야 기존 동작과 같다.
             var want = _isLockIme ? IMECompositionMode.Off : IMECompositionMode.On;
             if (Input.imeCompositionMode != want) Input.imeCompositionMode = want;
+
+            if (_historyKey != 0) ApplyHistoryKey();
+        }
+
+        /// <summary>
+        /// ↑/↓로 보낸 글 불러오기(C13) — ↑는 한 칸 더 옛 글(처음 누를 때 쓰던 글을 기억), ↓는 한 칸 더 최근 글, 최근을 지나면 쓰던 글로 돌아온다.
+        /// 글을 넣는 동안은 onValueChanged가 탐색을 끝내지 않게 막고, 캐럿을 글 끝에 둔다. 기록이 없으면 아무것도 바꾸지 않는다.
+        /// </summary>
+        void ApplyHistoryKey()
+        {
+            int key = _historyKey;
+            _historyKey = 0;
+            var chat = inputs[(int)UISettingEnums.InputEnum.InputField];
+            if (chat == null || !chat.isFocused) return;
+            var text = key < 0 ? _history.Older(chat.text) : _history.Newer();
+            if (text == null) return;
+            _applyingHistory = true;
+            try { chat.text = text; }
+            finally { _applyingHistory = false; }
+            chat.MoveTextEnd(false);
         }
 
         /// <summary>채팅 입력창 리스너를 떼고 IME 모드를 Auto로 되돌린다(씬 전환·종료).</summary>
@@ -334,6 +375,7 @@ namespace OpenMascotAI.GUI
             // 보낸다 — 키보드 전송은 응답을 듣지 않게 바로 앞에서 억제한다(음성 발화는 파이프라인이 이미 억제했다).
             SuppressMicForTyped(fromVoice);
             _serverClient.SendMessageToServer(input, RuntimeState.IsThink);
+            if (!fromVoice) _history.Push(input);   // ↑로 다시 불러올 수 있게(C13) — 음성 발화는 입력창에서 온 글이 아니라 넣지 않는다
             if (!fromVoice && ChatSendRules.ClearsInput(verdict)) ClearInputField();
         }
 
@@ -362,7 +404,11 @@ namespace OpenMascotAI.GUI
             if (am != null) am.AnnounceText(notice);
         }
 
-        /// <summary>채팅 입력 필드를 비우고 포커스를 해제합니다 — 실제로 보냈거나 확인 답으로 쓰였을 때만 부른다.</summary>
+        /// <summary>
+        /// 채팅 입력 필드를 비우고 포커스를 해제한 뒤 다음 프레임에 다시 켠다 — 실제로 보냈거나 확인 답으로 쓰였을 때만 부른다.
+        /// 예전엔 보낼 때마다 포커스가 풀려 한 마디마다 입력창을 다시 눌러야 했다(C13). 다시 켠 입력창은 비어 있으므로 10초 뒤에는
+        /// "조작 중"이 아니게 된다(IsInputText — 리얼톡 관찰·입력창 자동 숨김이 막히지 않는다).
+        /// </summary>
         private void ClearInputField()
         {
             // 입력 필드 초기화
@@ -373,8 +419,26 @@ namespace OpenMascotAI.GUI
                 {
                     inputField.text = null;
                     EventSystem.current.SetSelectedGameObject(null);
+                    if (_reactivate != null) StopCoroutine(_reactivate);
+                    _reactivate = StartCoroutine(ReactivateNextFrame(inputField));
                 }
             }
+        }
+
+        /// <summary>
+        /// 다음 프레임에 입력창을 다시 선택·활성화한다 — TMP가 Enter를 처리하며 입력창을 끄는 일이 이번 프레임에 끝난 뒤여야 다시 켜진다.
+        /// 입력창이 꺼졌거나(키보드 입력 끔) 잠금·설정창이 그사이 열렸으면 켜지 않는다.
+        /// </summary>
+        private System.Collections.IEnumerator ReactivateNextFrame(TMP_InputField inputField)
+        {
+            yield return null;
+            _reactivate = null;
+            if (inputField == null || !inputField.gameObject.activeInHierarchy || !inputField.interactable) yield break;
+            var lockPanel = _panelManager != null ? _panelManager.Panels[(int)UISettingEnums.PanelsEnum.LockPanel] : null;
+            if (lockPanel != null && lockPanel.activeSelf) yield break;
+            if (_settingController != null && _settingController.SettingsOpen) yield break;
+            inputField.Select();
+            inputField.ActivateInputField();
         }
 
         /// <summary>채팅 입력창 안내 문구 오브젝트 이름(런타임 생성).</summary>
@@ -424,10 +488,11 @@ namespace OpenMascotAI.GUI
 
         #region Focus & Condition Checks (포커스 및 상태 확인)
 
-        /// <summary>채팅 입력창 onSelect — 포커스 표식을 켜고 IsInputText를 다시 판정한다.</summary>
+        /// <summary>채팅 입력창 onSelect — 포커스 표식을 켜고 입력 시각을 갱신한다(포커스 진입도 "입력"이다 — C13).</summary>
         private void OnFocusIn(string _)
         {
             _isFocused = true;
+            _lastEditTime = Time.unscaledTime;
             CheckConditions();
         }
 
@@ -438,26 +503,32 @@ namespace OpenMascotAI.GUI
             CheckConditions();
         }
 
-        /// <summary>채팅 입력창 onValueChanged — 현재 텍스트를 미러하고 IsInputText를 다시 판정한다.</summary>
+        /// <summary>채팅 입력창 onValueChanged — 현재 텍스트를 미러하고 입력 시각을 갱신한다. 사용자가 고친 것이면 ↑/↓ 탐색을 끝낸다(C13).</summary>
         void OnTextChanged(string text)
         {
             _currentText = text;
+            _lastEditTime = Time.unscaledTime;
+            if (!_applyingHistory) _history.ResetBrowse();
             CheckConditions();
         }
 
-        /// <summary>
-        /// 현재 입력 상태(IsInputText)를 갱신합니다.
-        /// </summary>
+        /// <summary>입력창에 글이 있는가 — 한글 조합 중인 글자(아직 text에 들어가지 않은 것)도 친다.</summary>
+        bool HasChatText()
+            => !string.IsNullOrEmpty(_currentText) || (_isFocused && !string.IsNullOrEmpty(Input.compositionString));
+
+        // 직전에 기록한 포커스·글 상태 — 바뀔 때만 디버그 로그를 남긴다(키 입력마다 불린다).
+        bool _loggedFocus, _loggedText;
+
+        /// <summary>포커스·글 상태가 바뀌면 디버그 로그를 남긴다(판정 자체는 IsInputText가 그때그때 한다).</summary>
         void CheckConditions()
         {
             bool hasText = !string.IsNullOrEmpty(_currentText);
-            bool next = _isFocused || hasText;
-            // 키 입력마다 호출되므로 상태가 실제로 바뀔 때만 기록한다(디버그 버퍼 도배 방지)
-            if (next != IsInputText)
-                DebugLog.Verbose(_isFocused
-                    ? (hasText ? "포커스 O + 텍스트 있음" : "포커스 O + 텍스트 없음")
-                    : (hasText ? "포커스 X + 텍스트 있음" : "포커스 없음"));
-            IsInputText = next;
+            if (hasText == _loggedText && _isFocused == _loggedFocus) return;
+            _loggedText = hasText;
+            _loggedFocus = _isFocused;
+            DebugLog.Verbose(_isFocused
+                ? (hasText ? "포커스 O + 텍스트 있음" : "포커스 O + 텍스트 없음")
+                : (hasText ? "포커스 X + 텍스트 있음" : "포커스 없음"));
         }
 
         #endregion

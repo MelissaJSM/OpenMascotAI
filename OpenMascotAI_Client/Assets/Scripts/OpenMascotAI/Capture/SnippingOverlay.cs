@@ -50,6 +50,9 @@ namespace OpenMascotAI.Capture
         /// </summary>
         private bool _isSelecting;
 
+        /// <summary>영역 선택 중인가 — 선택 중의 Esc는 여기서 취소로 쓰므로 Esc 라우터(GUI/Widgets/EscapeKeyRouter, C13)가 창·말풍선을 닫지 않게 본다.</summary>
+        public bool IsSelecting => _isSelecting;
+
         /// <summary>
         /// 드래그 시작 지점 (스크린 좌표)
         /// </summary>

@@ -134,6 +134,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             InstallBootLoadAlert(gm, ctx);
             InstallPendingNotices(ctx);
             InstallExternalLinkGuard(gm, ctx);
+            InstallEscapeRouter(gm, ctx);
             InstallEditorHotkeys(ctx);
         }
     }

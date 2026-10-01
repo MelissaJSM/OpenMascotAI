@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Bootstrap/UiRuntimeBootstrap.Tabs.cs
 // UiRuntimeBootstrap의 설정창 탭 조각 — NavRail 버튼 14개(TabsEnum) onClick 배선과 탭별 위젯 배선
-// (가이드 본문·초기화 확인 카드·업데이트·사운드·디버그·잠금(기본 비밀번호 안내)·비밀번호·서버 재부팅 확인 카드·캡처 토글·
+// (가이드 본문·초기화 확인 카드·업데이트·사운드·디버그·잠금(기본 비밀번호 안내·부팅 시 잠금 스위치)·비밀번호·서버 재부팅 확인 카드·캡처 토글·
 // 그래픽 탭 다이나믹 해상도 안내·설명서 버튼). Install()이 부른다.
 // EN: Settings-tab slice — wires the 14 NavRail buttons (TabsEnum) and the per-tab widgets (guide body,
 //     reset/lock confirm cards, update/sound/debug tab controllers, password, server-reboot confirm card,
@@ -252,7 +252,25 @@ namespace OpenMascotAI.GUI.Bootstrap
                 // LockManagement(true)가 잠금 패널 표시·설정창 닫기·상태 저장을 모두 한다.
                 if (lockCtrl != null) lockCtrl.LockManagement(true);
             });
+            WireBootLockSwitch(page, lockCtrl);
             Debug.Log("[UiBootstrap] 잠금 탭 — 인라인 확인 배선 완료");
+        }
+
+        /// <summary>
+        /// 잠금 탭 '부팅 시 잠금' 스위치(C16, 베이크: SettingsWordingBaker) — 예전 버튼은 라벨이 동작("부팅 잠금 해제")이라 지금 상태가 보이지 않았다.
+        /// 스위치는 저장값을 보이고, 바꾸면 바로 저장한다(즉시 적용 — 설정창 확인과 무관, LockController.SetBootLock). 설정창을 열 때마다 저장값으로 다시 맞춘다.
+        /// </summary>
+        static void WireBootLockSwitch(Transform page, LockController lockCtrl)
+        {
+            var row = FindByName(page, "BootingLockSwitch");
+            var toggle = row != null ? row.GetComponent<Toggle>() : null;
+            if (toggle == null)
+            { Debug.LogWarning("[UiBootstrap] 잠금 탭 부팅 잠금 스위치 미발견(SettingsWordingBaker 재실행 필요) — 배선 생략"); return; }
+            if (lockCtrl == null) { toggle.interactable = false; return; }
+            toggle.SetIsOnWithoutNotify(lockCtrl.BootLocked);
+            toggle.onValueChanged.AddListener(lockCtrl.SetBootLock);
+            var settings = GameManager.Instance != null ? GameManager.Instance.SettingController : null;
+            if (settings != null) settings.SettingsOpened += () => { if (toggle != null) toggle.SetIsOnWithoutNotify(lockCtrl.BootLocked); };
         }
 
         /// <summary>잠금 확인 카드에 새로 붙이는 기본 비밀번호 안내 줄의 오브젝트 이름.</summary>

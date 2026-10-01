@@ -12,6 +12,7 @@ namespace OpenMascotAI.Layout.Tests
             return new TrayMenuActions
             {
                 OpenSettings = () => { }, OpenLogs = () => { }, ToggleMascot = () => { }, CenterMascot = () => { },
+                ResetPlacement = () => { },
                 ToggleMic = () => { }, ToggleRealTalk = () => { }, ToggleThink = () => { },
                 ToggleJarvis = () => { },
                 ToggleDockLeft = () => { },
@@ -33,7 +34,7 @@ namespace OpenMascotAI.Layout.Tests
             var labels = items.Select(i => i.Kind == TrayItemKind.Separator ? "---" : i.Label).ToArray();
             Assert.That(labels, Is.EqualTo(new[]
             {
-                "설정", "로그", "마스코트 표시", "가운데로 불러오기", "---",
+                "설정", "로그", "마스코트 표시", "가운데로 불러오기", "위치·크기 초기화", "---",
                 "마이크", "리얼톡", "생각 모드", "자비스 모드", "상태등 왼쪽에 표시", "---",
                 "잠금", "가이드", "About me", "비밀번호 관리", "설정 초기화", "업데이트", "---",
                 "재시작", "종료",
@@ -187,6 +188,35 @@ namespace OpenMascotAI.Layout.Tests
             a.MascotVisible = null;
             var ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(a));
             Assert.That(ex.Message, Does.Contain("마스코트 표시"));
+        }
+
+        // ── 위치·크기 초기화(C12) ───────────────────────────────────────────────
+        // 로그창 우클릭에만 있던 항목을 트레이(=캐릭터 우클릭 메뉴와 같은 구성)에도 둔다.
+
+        [Test]
+        public void ResetPlacement_FollowsCenterMascot_AndIsLockGated()
+        {
+            bool called = false;
+            var a = DummyActions();
+            a.ResetPlacement = () => called = true;
+            a.Locked = () => true;
+            var items = TrayMenuModel.Build(a);
+            int center = items.FindIndex(i => i.Label == "가운데로 불러오기");
+            var reset = items[center + 1];
+            Assert.That(reset.Label, Is.EqualTo("위치·크기 초기화"));
+            Assert.That(reset.Kind, Is.EqualTo(TrayItemKind.Action));
+            Assert.That(reset.IsEnabled(), Is.False, "위치·배율을 설정 파일에 기록하므로 잠금 중에는 막는다");
+            reset.Execute();
+            Assert.That(called, Is.True);
+        }
+
+        [Test]
+        public void Build_Throws_WhenResetPlacementMissing()
+        {
+            var a = DummyActions();
+            a.ResetPlacement = null;
+            var ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(a));
+            Assert.That(ex.Message, Does.Contain("위치·크기 초기화"));
         }
     }
 }

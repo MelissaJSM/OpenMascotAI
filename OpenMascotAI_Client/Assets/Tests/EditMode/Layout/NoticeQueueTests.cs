@@ -70,5 +70,32 @@ namespace OpenMascotAI.Layout.Tests
             q.TryShowNext(NoticeQueue.RetrySec, t => { shown.Add(t); return true; });
             CollectionAssert.AreEqual(new[] { "A", "B" }, shown);
         }
+
+        [Test]
+        public void OnShown_RunsOnceWhenActuallyShown_NotWhenSuppressed()
+        {
+            // 첫 실행 안내(C14)처럼 "띄웠다"는 사실을 기록해야 하는 안내 — 생략된 시도에서는 기록하지 않는다.
+            var q = new NoticeQueue();
+            int shownCalls = 0;
+            Assert.IsTrue(q.Enqueue("A", () => shownCalls++));
+            q.TryShowNext(0f, _ => false);
+            Assert.AreEqual(0, shownCalls, "말하는 중이라 생략 — 아직 띄우지 않았다");
+            q.TryShowNext(NoticeQueue.RetrySec, _ => true);
+            Assert.AreEqual(1, shownCalls);
+            q.TryShowNext(NoticeQueue.RetrySec * 2, _ => true);
+            Assert.AreEqual(1, shownCalls, "한 번만");
+        }
+
+        [Test]
+        public void OnShown_DuplicateEnqueue_DoesNotReplaceOrRunTheCallback()
+        {
+            var q = new NoticeQueue();
+            int first = 0, second = 0;
+            q.Enqueue("A", () => first++);
+            Assert.IsFalse(q.Enqueue("A", () => second++));
+            q.TryShowNext(0f, _ => true);
+            Assert.AreEqual(1, first);
+            Assert.AreEqual(0, second);
+        }
     }
 }

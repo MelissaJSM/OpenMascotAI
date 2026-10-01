@@ -205,6 +205,12 @@ namespace OpenMascotAI.GUI.CharacterUi
         public void CommitSettingsSession() => _viewSnapshot.Clear();
 
         /// <summary>
+        /// 이번 설정창 세션에서 3D 뷰(회전·조명)를 연 시점과 다르게 바꿨는가(C3) — 이 값은 Current에 바로 쓰이지만 취소하면 되돌아가므로
+        /// 설정창 하단의 "저장 안 된 변경 있음"·닫기 확인 카드에 들어간다(SettingsSaveStatusView). 원래 자리로 돌려놓았으면 false.
+        /// </summary>
+        public bool HasPendingViewEdits => _viewSnapshot.Differs(OpenMascotAI.Settings.SettingsService.Current);
+
+        /// <summary>
         /// 취소·✕로 닫을 때 — 설정창을 연 시점의 뷰 값으로 되돌린다.
         /// 디스크까지 되돌린다: 조작 중 디바운스 저장(0.5초)이 이미 파일에 값을 남겼을 수 있고,
         /// 취소했는데 파일에는 남아 있으면 다음 실행에서 되살아난다.

@@ -180,6 +180,9 @@ namespace OpenMascotAI.Settings
         public bool lastMicOn = false;
         /// <summary>사용자가 마지막으로 직접 켜거나 끈 리얼톡 상태 — 트레이·캐릭터 메뉴·자비스 토글이 Current에 직접 기록한다(CarryOverExternalFields가 이월).</summary>
         public bool lastRealTalkOn = false;
+        /// <summary>첫 실행 안내 말풍선("캐릭터를 우클릭하면 메뉴가 열려요…")을 이미 띄웠는가(C14) — 띄운 순간 자동 저장(SaveAuto)하는 상태 기록이다.
+        /// 안내는 설정 파일을 막 만든 세션(SettingsService.CreatedThisSession)에서만 뜨므로 기존 설치는 값이 false여도 보지 않는다(CarryOverExternalFields가 이월).</summary>
+        public bool firstRunHintShown = false;
     }
 
     /// <summary>업데이트 확인 설정 — 인트로 버전 확인과 건너뛴/대기 태그.</summary>

@@ -3,6 +3,7 @@
 // LogController의 행 생성·프로필 조각 — 목록을 시간 예산(프레임당 6ms) 배치 코루틴으로 행으로 바꾸고(CreatePrefabsRoutine→CreateSingleLogItem),
 // 캐릭터 호스트 이벤트로 떠 있는 어시스턴트 프로필을 갱신하며(AttachCharacterHost/RefreshProfiles), '대화만 보기' 토글
 // (SetConversationOnly, 로그창 툴바)과 한글 폰트 차용(ChatFont)을 담당한다. 행 자체는 ChatRowBuilder가 만든다.
+// 먼저 말 건 턴은 사용자 칸에 캡션을, 검색 중에는 일치 부분 강조를, 목록 끝에는 대화 경계선(window_start_log_id)을 둔다(C12).
 // EN: Row-building partial of LogController — batched coroutine that turns LogData into ChatRowBuilder rows,
 //     profile sprite refresh via CharacterHost events, the conversation-only filter toggle and font lookup.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -120,6 +121,11 @@ namespace OpenMascotAI.GUI.Log
             yield return null;
             PinScrollToBottom();
 
+            // 대화 경계선도 행 생성이 끝난 뒤 자리를 잡는다(같은 이유 — 도중에는 행이 계속 위로 끼어든다).
+            // 선 한 줄(28px)만큼 내용이 늘어 최신 행이 바닥에서 밀려나지 않게 한 번 더 고정한다.
+            PlaceWindowMarker();
+            if (_windowMarker != null) PinScrollToBottom();
+
             // 안내는 행 생성이 끝난 뒤 맨 위에 붙인다 — 도중에 붙이면 매 행마다 도는
             // SetAsFirstSibling(위 루프)에 밀려 자리를 못 지킨다.
             ShowTruncatedNotice(_truncated);
@@ -146,18 +152,54 @@ namespace OpenMascotAI.GUI.Log
             string assistantName = S.Current.voice.callName == null || S.Current.voice.callName.Trim() == ""
                 ? "루시아 발렌타인" : S.Current.voice.callName;   // loc-ignore — 기본 캐릭터 이름(VoiceSettings.callName 기본값과 같음)
 
-            // 사용자 행 — 이름/프로필 없음(카톡 관례: 본인 메시지는 버블+시간만)
-            ChatRowBuilder.Build(entry, true, userName, log.user, log.userTime, null, font);
+            // 사용자 행 — 이름/프로필 없음(카톡 관례: 본인 메시지는 버블+시간만). 먼저 말 건 턴(알림 감지·화면 관찰)은 서버 마커 원문
+            // (System:BackgroundEvent) 대신 캡션 한 줄로(C12 — 마커 상수는 서버 계약이라 그대로, 표시만 바꾼다).
+            if (ChatLogFilter.IsBackgroundEvent(log.user))
+                ChatRowBuilder.BuildCaption(entry, ChatLogFilter.BackgroundCaption, font);
+            else
+                ChatRowBuilder.Build(entry, true, userName, Display(log.user), log.userTime, null, font, log.user);
 
             // 어시스턴트 행
             var slot = EmotionImageSlots.ChatSlotFor(log.emotion);
             Sprite profile = ResolveProfile(slot);
 
             var assistantRow = ChatRowBuilder.Build(
-                entry, false, assistantName, log.assistant, log.assistantTime, profile, font);
+                entry, false, assistantName, Display(log.assistant), log.assistantTime, profile, font, log.assistant);
             var chatRow = assistantRow.GetComponent<ChatRow>();
             if (chatRow != null) chatRow.EmotionSlot = slot;
             return entry;
+        }
+
+        /// <summary>검색어 강조 색(TMP mark) — 주의색(#FFB44D)을 반투명으로 깔아 글자는 그대로 읽힌다.</summary>
+        const string SearchMarkColor = "#FFB44D55";
+
+        /// <summary>말풍선에 보일 문구 — 검색 중이면 일치 부분을 강조한다(LogSearch.Highlight). 원문은 ChatRow.RawText가 따로 든다.</summary>
+        private string Display(string text) => _query != null ? LogSearch.Highlight(text, _query, SearchMarkColor) : (text ?? "");
+
+        /// <summary>대화 경계선 행(ChatRowBuilder.BuildWindowMarker). DeleteAllprefabs가 함께 지운다.</summary>
+        private GameObject _windowMarker;
+
+        /// <summary>
+        /// 대화 경계선을 제자리에 둔다(C12) — 서버가 알려 준 경계(window_start_log_id) 다음 첫 행 위, 경계 뒤로 아직 대화가 없으면 맨 아래.
+        /// 지금 그려진 행(‘대화만 보기’로 숨긴 행 제외) 기준이며, 검색 중에는 결과만 보이므로 그리지 않는다. 구버전 서버(경계 없음)도 그리지 않는다.
+        /// </summary>
+        private void PlaceWindowMarker()
+        {
+            if (_windowMarker != null) { Destroy(_windowMarker); _windowMarker = null; }
+            if (_query != null || _windowStart == null || chatContainer == null) return;
+            var ids = new List<int>();
+            var entries = new List<Transform>();
+            foreach (Transform child in chatContainer)
+            {
+                var id = child.GetComponent<LogID>();
+                if (id == null) continue;
+                ids.Add(id.LogIDNumber);
+                entries.Add(child);
+            }
+            int index = LogWindowMarker.MarkerIndex(ids, _windowStart);
+            if (index < 0) return;
+            _windowMarker = ChatRowBuilder.BuildWindowMarker(chatContainer, LogWindowMarker.MarkerText, ChatFont());
+            if (index < entries.Count) _windowMarker.transform.SetSiblingIndex(entries[index].GetSiblingIndex());
         }
 
         /// <summary>레이아웃을 즉시 확정하고 스크롤을 맨 아래(최신)로 고정한다.</summary>
@@ -190,7 +232,7 @@ namespace OpenMascotAI.GUI.Log
             if (_createPrefabsCoroutine != null) { StopCoroutine(_createPrefabsCoroutine); _createPrefabsCoroutine = null; }
             OpenMascotAI.GUI.Widgets.ContextMenu.Close();   // 사라질 행을 가리키던 메뉴 정리
             DeleteAllprefabs();
-            ShowEmptyHint(LogLiveView.EmptyHint(IsServerConnected(), _lastLogData.Count));
+            ShowEmptyHint(LogSearch.EmptyHint(IsServerConnected(), _lastLogData.Count, _query));
             if (_lastLogData.Count > 0)
                 _createPrefabsCoroutine = StartCoroutine(CreatePrefabsRoutine(_lastLogData));
         }

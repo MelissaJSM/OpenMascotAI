@@ -104,11 +104,18 @@ namespace OpenMascotAI.GUI.Widgets
                 (RectTransform)cg.transform, mouse, null);
         }
 
-        /// <summary>입력창을 강제로 유지해야 하는가 — 포커스 중이거나 입력 텍스트가 남아 있으면 true. TMP_InputField는 첫 호출에 1회만 찾는다.</summary>
+        /// <summary>
+        /// 입력창을 강제로 유지해야 하는가 — 입력 텍스트가 남아 있거나, 포커스가 있고 마지막 입력 뒤 10초 안이면 true(C13).
+        /// 판정은 InputHandler.IsInputText(Layout/ChatInputActivity) 하나를 쓴다 — 보낸 뒤에도 입력창에 포커스를 남기게 되면서 포커스만 보면
+        /// 비어 있는 입력창이 마우스가 멀어져도 영영 숨지 않았다. InputHandler가 없으면(에디터 단독) 예전처럼 포커스·글자로 본다.
+        /// TMP_InputField는 첫 호출에 1회만 찾는다.
+        /// </summary>
         bool HoldInput()
         {
             if (InputGroup == null) return false;
-            // 포커스 중이거나 입력 텍스트가 있으면 숨기지 않음 (기존 특례 유지)
+            var handler = GameManager.Instance != null ? GameManager.Instance.InputHandler : null;
+            if (handler != null) return handler.IsInputText;
+            // 폴백 — 포커스 중이거나 입력 텍스트가 있으면 숨기지 않음
             if (!_inputFieldSearched)
             {
                 _inputField = InputGroup.GetComponentInChildren<TMP_InputField>(true);

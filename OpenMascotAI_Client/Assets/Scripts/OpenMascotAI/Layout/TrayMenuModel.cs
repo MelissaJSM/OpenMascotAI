@@ -43,6 +43,9 @@ namespace OpenMascotAI.Layout
         /// <summary>화면 밖으로 사라진 캐릭터를 지금 화면 중앙으로 — 크기는 유지하고 위치는 저장한다
         /// (표시 모니터 전환 등으로 캐릭터를 잃었을 때의 복구 경로, 스펙 2026-09-14 monitor-switch-recenter §4-4).</summary>
         public Action CenterMascot;
+        /// <summary>캐릭터 위치와 크기를 처음으로(배율 1, 화면 중앙) — 로그창 말풍선 우클릭 '위치·크기 초기화'와 같은 동작(C12).
+        /// 위치·배율을 설정 파일에 기록하므로 잠금 중에는 막는다.</summary>
+        public Action ResetPlacement;
         /// <summary>마이크·리얼톡·생각 모드·상태등 도킹 토글 — 현재 상태는 MicOn/RealTalkOn/ThinkOn/DockLeft가 준다.</summary>
         public Action ToggleMic, ToggleRealTalk, ToggleThink, ToggleDockLeft;
         /// <summary>자비스 모드(대화 + Windows 작업 제어) 마스터 토글 — 설정 탭과 같은 값(jarvis.enabled)을 즉시 저장한다.</summary>
@@ -92,6 +95,10 @@ namespace OpenMascotAI.Layout
                 AlwaysTog(Loc.T("마스코트 표시"), a.ToggleMascot, a.MascotVisible),
                 // 위치를 설정 파일에 기록하므로 잠금 중에는 막는다(마스코트 표시와 달리 복구 필수 경로가 아니다).
                 Act(Loc.T("가운데로 불러오기"), a.CenterMascot),
+                // 크기까지 처음으로(C12) — 로그창 말풍선 우클릭에만 있어 찾기 어려웠다. 캐릭터 우클릭 메뉴는 이 표를 그대로 쓰므로
+                // (2026-08-19 설계 "트레이와 동일 구성 유지") 트레이에 두면 캐릭터 메뉴에도 생긴다. 그 설계가 범위 밖으로 둔
+                // '캐릭터 전용 항목'의 이유는 구성 일치였고, 트레이에도 두면 그 원칙이 그대로 지켜진다. 로그창 우클릭에도 남긴다.
+                Act(Loc.T("위치·크기 초기화"), a.ResetPlacement),
                 Sep(),
                 Tog(Loc.T("마이크"), a.ToggleMic, a.MicOn),
                 Tog(Loc.T("리얼톡"), a.ToggleRealTalk, a.RealTalkOn),

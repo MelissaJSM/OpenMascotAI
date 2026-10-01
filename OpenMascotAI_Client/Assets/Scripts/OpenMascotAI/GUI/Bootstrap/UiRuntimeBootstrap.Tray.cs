@@ -34,7 +34,7 @@ namespace OpenMascotAI.GUI.Bootstrap
         /// <summary>
         /// 트레이 메뉴 델리게이트를 기존 기능 경로로 배선하고 TrayIconService를 설치한다.
         /// 경로 근거 (실코드/씬 실측):
-        /// - 설정/로그: SettingController.OnSettings / LogController.OnLogs
+        /// - 설정: SettingController.OpenOrFocus(열려 있으면 앞으로 가져오기만 — 토글로 닫으며 편집을 버리던 동작 제거, C3) / 로그: LogController.OnLogs
         /// - 마이크: StreamingSampleMic.OnButtonPressed, 상태 = IsRunning
         /// - 리얼톡: SettingController.OnClickRealTalk, 상태 = RuntimeState.IsRealTalk
         /// - 생각 모드: ToggleManager.IsThink, 상태 = RuntimeState.IsThink
@@ -44,13 +44,14 @@ namespace OpenMascotAI.GUI.Bootstrap
         ///   (팝업 3종은 Dimmers째 TotalCanvas 직계라 설정 창 선행 없이 단독 표시된다)
         /// - 설정 초기화: ProgramRebooter.AlertDisplayReset (AlartDimmerReset 확인 팝업)
         /// - 가운데로 불러오기: CharacterDragController.ResetPlacement (스케일 유지)
+        /// - 위치·크기 초기화: 로그창 말풍선 우클릭과 같은 델리게이트(배율 1 + 중앙, C12)
         /// - 종료: ProgramShutdown.QuitGame(true) 즉시 종료 — 트레이 관례 유지
         /// - 재시작: 새 프로세스 기동(Process.Start) 성공 시에만 기존 종료 경로 호출
         /// </summary>
         /// <returns>설치를 시도한 TrayIconService (호출부가 Installed로 판단).</returns>
         static TrayIconService InstallTray(GameManager gm, GameObject host,
             SettingController settingCtrl, LogController logCtrl, GameObject lockPanelGo,
-            OpenMascotAI.Live2D.CharacterDragController drag,
+            OpenMascotAI.Live2D.CharacterDragController drag, System.Action resetPlacement,
             out TrayMenuActions actionsOut)
         {
             var mic = gm.StreamingSampleMic != null
@@ -78,7 +79,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             var actions = new TrayMenuActions
             {
                 Locked = () => !unlocked(),
-                OpenSettings = () => { if (unlocked() && settingCtrl != null) settingCtrl.OnSettings(); },
+                // 열려 있으면 앞으로 가져오기만(C3) — 토글이면 창을 찾으려고 다시 누른 사람의 편집이 사라졌다.
+                OpenSettings = () => { if (unlocked() && settingCtrl != null) settingCtrl.OpenOrFocus(); },
                 OpenLogs = () => { if (unlocked() && logCtrl != null) logCtrl.OnLogs(); },
                 // '마스코트 표시' 토글(C10) — 숨김 ↔ 표시. 창이 숨으면 화면에 누를 것이 없어 트레이가 확실한 복구 경로다.
                 // 잠금 중에도 막지 않는다 — 창을 되살려 봐야 보이는 건 잠금 패널이라 우회가 아니고,
@@ -98,8 +100,10 @@ namespace OpenMascotAI.GUI.Bootstrap
                 },
                 MascotVisible = () => app == null || app.MascotVisible,
                 // 표시 모니터 전환 등으로 캐릭터가 화면 밖에 남았을 때의 복구 — 크기는 그대로 두고 위치만 중앙
-                // (로그 말풍선 '위치 초기화'는 스케일 1 복원까지 한다 — 용도가 다르다). ResetPlacement가 위치를 저장한다.
+                // (아래 '위치·크기 초기화'는 스케일 1 복원까지 한다 — 용도가 다르다). drag.ResetPlacement가 위치를 저장한다.
                 CenterMascot = () => { if (unlocked() && drag != null) drag.ResetPlacement(); },
+                // 크기까지 처음으로(배율 1 + 중앙) — 로그창 말풍선 우클릭과 같은 델리게이트(C12). 위치·배율을 저장하므로 잠금 중엔 막는다.
+                ResetPlacement = () => { if (unlocked()) resetPlacement?.Invoke(); },
                 ToggleMic = () =>
                 {
                     if (!unlocked() || mic == null) return;
@@ -246,7 +250,7 @@ namespace OpenMascotAI.GUI.Bootstrap
         {
             // ── 14) 시스템 트레이 + 작업표시줄 숨김 ─────────────────────────────
             // (폴백 복원 경로도 함께 제거 — 아이콘 오브젝트 자체가 씬에 없다).
-            var tray = InstallTray(gm, ctx.Host, ctx.SettingCtrl, ctx.LogCtrl, ctx.LockPanelGo, ctx.Drag, out ctx.TrayActions);
+            var tray = InstallTray(gm, ctx.Host, ctx.SettingCtrl, ctx.LogCtrl, ctx.LockPanelGo, ctx.Drag, ctx.ResetPlacement, out ctx.TrayActions);
             ctx.App = gm.TransparentApp;
             // 실행 중 모니터 연결·분리·해상도 변경(WM_DISPLAYCHANGE) → 표시 모니터 선택 다시 적용·캡처 영역 갱신(D37).
             // 트레이가 메인 창 WndProc을 이미 서브클래싱하고 있어 메시지를 거기서 받는다(설치가 늦어져도 설치된 뒤부터 받는다).

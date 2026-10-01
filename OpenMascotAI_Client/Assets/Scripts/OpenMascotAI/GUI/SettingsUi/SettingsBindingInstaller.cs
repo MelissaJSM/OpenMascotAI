@@ -401,7 +401,8 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         /// <summary>
         /// 대기 모션 간격 값 라벨 — 단위를 붙인다("10분", C4). 실제 타이머는 분인데 단위 없는 숫자라 초로 읽혔다.
-        /// 값 칸(약 43px)이 좁아 단위가 붙으면 둘째 줄로 떨어질 수 있어 줄바꿈을 끈다(오른쪽 정렬이라 왼쪽으로만 자란다).
+        /// 값 칸은 영어 "60 min"까지 들어가게 넓혀 두었고(SettingsWordingBaker, C16) 줄바꿈도 베이크에서 끄지만, 구 씬을 대비해 여기서도 끈다
+        /// (오른쪽 정렬이라 왼쪽으로만 자란다).
         /// </summary>
         static void SetIdleLabel(GameManager gm, UISettingEnums.TextsEnum which, int minutes)
         {

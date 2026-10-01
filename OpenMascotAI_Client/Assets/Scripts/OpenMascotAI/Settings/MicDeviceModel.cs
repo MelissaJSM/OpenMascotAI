@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Settings/MicDeviceModel.cs
-// 마이크 장치 저장값 → 실제 장치 이름 해석과 드롭다운 옵션 생성 — 순수 규칙.
+// 마이크 장치 저장값 → 실제 장치 이름 해석과 드롭다운 옵션 생성(원문·표시 라벨) — 순수 규칙.
 // AudioBridge/MicrophoneRecord·UtteranceSampler(장치 선택)·VoiceSettings(기본값)가 쓴다.
 // EN: Pure rules for the microphone picker — resolving the saved label to a device name (null = system
 //     default, missing flag) and building dropdown options. Shared by MicrophoneRecord and UtteranceSampler.
@@ -30,6 +30,20 @@ namespace OpenMascotAI.Settings
                     if (d == saved) return saved;
             missing = true;
             return null;
+        }
+
+        /// <summary>
+        /// 화면에 보일 옵션 — 0번(시스템 기본) 자리의 기본 라벨 원문만 번역 라벨(defaultDisplay)로 바꾼다(C16). 원문 목록(raw)은 저장·매칭 키라
+        /// 그대로 두고 드롭다운 원문 등록부(DropdownRawOptions)에 넘긴다 — 씬에 직렬화된 "Default microphone"이 저장값이어도 화면은 번역된다.
+        /// defaultDisplay가 비면 원문 라벨 그대로. raw가 null이면 빈 목록.
+        /// </summary>
+        public static List<string> DisplayOptions(IReadOnlyList<string> raw, string defaultLabel, string defaultDisplay)
+        {
+            var display = new List<string>();
+            if (raw == null) return display;
+            for (int i = 0; i < raw.Count; i++)
+                display.Add(i == 0 && raw[i] == defaultLabel && !string.IsNullOrEmpty(defaultDisplay) ? defaultDisplay : raw[i]);
+            return display;
         }
 
         /// <summary>[기본 라벨, 장치 이름…] — 빈 이름은 뺀다.</summary>

@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Layout/NoticeQueue.cs
 // "한 번만" 띄우는 안내 말풍선의 대기열(순수) — 캐릭터가 말하는 중이라 생략되면 RetrySec 뒤 다시 시도하고, 띄운 문구는 같은 실행
-// 동안 다시 받지 않는다. GUI/Widgets/PendingNoticeRunner가 메인 씬에서 매 프레임 TryShowNext를 부른다(앱 폴더 쓰기 불가·버전 불일치 안내).
+// 동안 다시 받지 않는다. GUI/Widgets/PendingNoticeRunner가 메인 씬에서 매 프레임 TryShowNext를 부른다(앱 폴더 쓰기 불가·버전 불일치·첫 실행 안내).
+// 띄운 사실을 기록해야 하는 안내(첫 실행 안내, C14)는 Enqueue에 onShown을 넘긴다 — 실제로 띄웠을 때 한 번만 불린다.
 // EN: Pure queue for one-time notices — retries a suppressed notice after RetrySec, shows one at a time, and never accepts a
 //     text again once shown in this run. Drained every frame by the main-scene PendingNoticeRunner.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -20,17 +21,20 @@ namespace OpenMascotAI.Layout
         public const float RetrySec = 4f;
 
         readonly List<string> _pending = new List<string>();
+        readonly Dictionary<string, Action> _onShown = new Dictionary<string, Action>(StringComparer.Ordinal);   // 띄웠을 때 부를 콜백(선택)
         readonly HashSet<string> _seen = new HashSet<string>(StringComparer.Ordinal);   // 대기 중이거나 이미 띄운 문구
         float _lastTry = float.NegativeInfinity;
 
         /// <summary>띄울 문구가 남아 있는가.</summary>
         public bool HasPending => _pending.Count > 0;
 
-        /// <summary>문구를 넣는다. 비었거나 대기 중·이미 띄운 문구면 false.</summary>
-        public bool Enqueue(string text)
+        /// <summary>문구를 넣는다. 비었거나 대기 중·이미 띄운 문구면 false(그때 onShown은 버린다).
+        /// onShown은 그 문구를 실제로 띄웠을 때 한 번 불린다 — 생략된 시도에서는 불리지 않는다.</summary>
+        public bool Enqueue(string text, Action onShown = null)
         {
             if (string.IsNullOrWhiteSpace(text) || !_seen.Add(text)) return false;
             _pending.Add(text);
+            if (onShown != null) _onShown[text] = onShown;
             return true;
         }
 
@@ -42,8 +46,14 @@ namespace OpenMascotAI.Layout
         {
             if (_pending.Count == 0 || show == null || now - _lastTry < RetrySec) return false;
             _lastTry = now;
-            if (!show(_pending[0])) return false;
+            var text = _pending[0];
+            if (!show(text)) return false;
             _pending.RemoveAt(0);
+            if (_onShown.TryGetValue(text, out var done))
+            {
+                _onShown.Remove(text);
+                done();
+            }
             return true;
         }
     }

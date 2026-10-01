@@ -2,6 +2,7 @@
 // Settings/CharacterViewSnapshot.cs
 // 설정창을 연 동안 편집되는 3D 뷰 값(회전·조명)의 원본 스냅숏 — 취소 시 되돌리기 위해 캐릭터별로 담는다.
 // GUI/CharacterUi/CharacterCardController가 첫 조작 때 Capture, 취소 때 RestoreInto, 세션 시작/확인 때 Clear를 부른다.
+// 설정창 하단의 "저장 안 된 변경 있음"(C3)은 Differs로 원본과 달라졌는지 묻는다.
 // EN: Per-character snapshot of the 3D view values (pitch/yaw/light) edited inside the settings window,
 //     so Cancel can restore them even though they are written straight to Current. Used by CharacterCardController.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -37,6 +38,23 @@ namespace OpenMascotAI.Settings
             if (state == null || string.IsNullOrEmpty(state.id)) return;
             if (_originals.ContainsKey(state.id)) return;
             _originals[state.id] = (state.cameraPitch, state.cameraYaw, state.lightIntensity);
+        }
+
+        /// <summary>
+        /// 담아 둔 캐릭터 중 하나라도 지금 값이 원본과 다른가(C3) — 3D 뷰는 Current에 바로 쓰이지만 취소하면 되돌아가므로
+        /// 설정창의 "저장 안 된 변경"에 들어간다. 슬라이더를 원래 자리로 돌려놓았으면 false. 그사이 지운 캐릭터·null 설정은 건너뛴다.
+        /// </summary>
+        public bool Differs(AppSettings settings)
+        {
+            if (settings == null) return false;
+            foreach (var kv in _originals)
+            {
+                var st = settings.FindCharacterState(kv.Key);
+                if (st == null) continue;
+                if (st.cameraPitch != kv.Value.pitch || st.cameraYaw != kv.Value.yaw || st.lightIntensity != kv.Value.light)
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>담아 둔 값을 되돌리고 비운다. 반환값은 실제로 되돌린 캐릭터 수.</summary>

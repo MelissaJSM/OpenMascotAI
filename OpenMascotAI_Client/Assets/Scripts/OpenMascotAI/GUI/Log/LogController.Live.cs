@@ -2,7 +2,8 @@
 // GUI/Log/LogController.Live.cs
 // LogController의 실시간 갱신 조각 — 서버 재조회(LoadFromServer/ReloadIfOpen)·log_added 푸시 이어 붙이기(AppendLog)·
 // 빈 화면/표시 상한 안내 행. ServerClient가 헬스 OK 때 ReloadIfOpen을, log_added 수신 때 메인 스레드 큐로 AppendLog를 부른다.
-// 순수 판정(안내 문구·중복 여부)은 Server.Protocol.LogLiveView에 있다.
+// 검색 중이면(C12) 조회에 검색어(q)를 싣고 결과·푸시를 같은 규칙으로 거르며, 응답의 대화 경계(window_start_log_id)를 받아 둔다.
+// 순수 판정(안내 문구·중복 여부·검색 일치)은 Server.Protocol.LogLiveView·LogSearch에 있다.
 // EN: Live-update partial of LogController — reload on (re)connect, append server-pushed log_added rows,
 //     and the empty/truncated hint rows. Driven by ServerClient callbacks on the main thread.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -36,25 +37,39 @@ namespace OpenMascotAI.GUI.Log
         /// <summary>서버 응답의 truncated — 다시 그릴 때(필터 토글 등)도 안내를 유지하기 위해 들고 있는다.</summary>
         private bool _truncated;
 
+        /// <summary>서버 응답의 대화 경계 log id(window_start_log_id, C12) — 다시 그릴 때도 경계선을 같은 자리에 둔다. 구버전 서버면 null.</summary>
+        private int? _windowStart;
+
+        /// <summary>LoadFromServer 호출 번호 — 응답이 오기 전에 다시 조회(검색어 변경·재연결·닫았다 열기)했으면 먼저 보낸 요청의 늦은 응답을 버린다.</summary>
+        private int _loadSeq;
+
         #region Load / Reload (목록 재조회)
 
-        /// <summary>서버에서 전체 목록을 받아 다시 그린다(열기·재연결 공용).</summary>
+        /// <summary>서버에서 목록을 받아 다시 그린다(열기·재연결·검색 공용) — 검색 중이면 그 검색어의 결과만.</summary>
         private void LoadFromServer()
         {
             DeleteAllprefabs();
             _lastLogData = null;
+            _windowStart = null;
             _pendingAppends.Clear();
-            // 응답 전: 미연결이면 즉시 대기 안내(RequestLogQuery가 빈 목록을 바로 돌려준다), 연결이면 응답 후 판정.
-            ShowEmptyHint(LogLiveView.EmptyHint(IsServerConnected(), 0));
+            var query = _query;
+            int seq = ++_loadSeq;
+            // 응답 전: 미연결이면 즉시 대기 안내(RequestLogQuery가 빈 응답을 바로 돌려준다), 연결이면 응답 후 판정 —
+            // 연결 중에 "대화 없음"·"검색 결과 없음"이 먼저 깜빡이지 않게 비워 둔다.
+            ShowEmptyHint(IsServerConnected() ? null : LogLiveView.HintWaitingServer);
 
-            _logRpc.InQuiryLogData(0, 0, (list, truncated) =>
+            _logRpc.InQuiryLogData(0, 0, query, reply =>
             {
-                // 응답 도착 전에 패널이 닫혔으면 무시
-                if (!_logsOpen) return;
+                // 응답 도착 전에 패널이 닫혔거나 그사이 다시 조회했으면 무시(새 요청의 응답이 그린다 — 같은 검색어로 두 번 물어도 한 번만 그린다)
+                if (!_logsOpen || seq != _loadSeq) return;
 
-                _lastLogData = list ?? new List<LogData>();
-                _truncated = truncated;
-                ShowEmptyHint(LogLiveView.EmptyHint(IsServerConnected(), _lastLogData.Count));
+                var list = reply.Logs ?? new List<LogData>();
+                // q를 모르는 구버전 서버는 전체를 보낸다 — 같은 규칙(부분 일치, 대소문자 무시)으로 한 번 더 거른다.
+                if (query != null) list = list.FindAll(l => LogSearch.Matches(l.user, l.assistant, query));
+                _lastLogData = list;
+                _truncated = reply.Truncated;
+                _windowStart = reply.WindowStart;
+                ShowEmptyHint(LogSearch.EmptyHint(IsServerConnected(), _lastLogData.Count, query));
                 if (_lastLogData.Count > 0)
                 {
                     if (_createPrefabsCoroutine != null) StopCoroutine(_createPrefabsCoroutine);
@@ -98,6 +113,7 @@ namespace OpenMascotAI.GUI.Log
         private void AppendNow(LogData log)
         {
             if (!LogLiveView.ShouldAppend(KnownIds(), log.id)) return;
+            if (!LogSearch.Matches(log.user, log.assistant, _query)) return;   // 검색 중이면 결과에 드는 새 대화만 붙인다(C12)
             _lastLogData.Add(log);   // '대화만 보기' 재그리기·중복 판정의 기준 목록에도 편입
 
             bool conversationOnly = S.Current != null && S.Current.misc.logConversationOnly;

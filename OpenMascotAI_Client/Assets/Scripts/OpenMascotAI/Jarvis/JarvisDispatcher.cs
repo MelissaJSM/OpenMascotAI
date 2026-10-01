@@ -395,8 +395,9 @@ namespace OpenMascotAI.Jarvis
                         return Loc.F("캐릭터를 '{0}'(으)로 바꿀까요? 지금 대화 말투와 목소리가 바뀌어요.", args.GetString("value"));
                     if (act == JarvisMascotActions.ToggleThink && JarvisMascotActions.TryParseOnOff(args.GetString("value"), out bool on))
                         return on ? Loc.T("생각 모드를 켤까요? 켜면 답이 느려지는 대신 더 오래 생각해요.") : Loc.T("생각 모드를 끌까요? 켜면 답이 느려지는 대신 더 오래 생각해요.");
+                    // 화면 이름은 트레이·기타 탭과 같은 '리얼톡'(C16 표기 통일) — 도구 쪽 이름(toggle_observe)은 서버 계약이라 그대로.
                     if (act == JarvisMascotActions.ToggleObserve && JarvisMascotActions.TryParseOnOff(args.GetString("value"), out bool obs))
-                        return obs ? Loc.T("관찰 모드를 켤까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.") : Loc.T("관찰 모드를 끌까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.");
+                        return obs ? Loc.T("리얼톡을 켤까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.") : Loc.T("리얼톡을 끌까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.");
                     break;   // 그 밖의 mascot 동작(값 없는 toggle_think·toggle_observe 포함)은 아래 기본 문장
                 }
             }

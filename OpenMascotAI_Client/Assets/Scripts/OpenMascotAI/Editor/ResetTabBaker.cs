@@ -1,8 +1,10 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Editor/ResetTabBaker.cs
 // MainScene 설정창 초기화 탭에 인라인 확인 카드(ConfirmCard: Notice + 초기화/취소 버튼)를 굽는 베이커.
-// 메뉴 Tools/OpenMascotAI/Bake Reset Tab 또는 -executeMethod ...ResetTabBaker.Bake. 멱등(이미 있으면 재사용해 문구만 맞춘다).
+// 메뉴 Tools/OpenMascotAI/Bake Reset Tab 또는 -executeMethod ...ResetTabBaker.Bake(저장)·Verify(저장 없이 검사). 멱등(이미 있으면 재사용해 문구만 맞춘다).
 // 카드는 잠금 탭 ConfirmCard의 씬 인스턴스를 복제하고, 버튼 배선은 UiRuntimeBootstrap.WireResetTab(런타임)이 맡는다.
+// 안내 문구는 지워지는 것·남는 것을 함께 적는 여러 줄이다(C14) — 카드가 글 높이를 따라 자라도록 세로 레이아웃이 자식 높이를 정한다.
+// 씬만 저장한다(동적 폰트 아틀라스 — git 제외 사용자 파일 — 를 일부러 저장하지 않으려고 AssetDatabase.SaveAssets는 부르지 않는다).
 // EN: Scene baker for the Reset tab's inline confirm card. Clones the Lock tab's ConfirmCard instance
 //     (keeps the skinned look), relabels it, strips persistent onClick calls, and self-checks before saving.
 //     Idempotent: reuses an existing card so the scene fileIDs stay stable.
@@ -48,8 +50,18 @@ namespace OpenMascotAI.EditorTools
         /// <summary>확인(초기화 실행)·취소 버튼 오브젝트 이름.</summary>
         public const string OkName = "ConfirmOk", CancelName = "ConfirmCancel";
 
-        const string NoticeText = "설정을 처음 상태로 되돌립니다. 되돌린 뒤 자동으로 재시작됩니다.";
+        /// <summary>
+        /// 확인 카드 안내(번역 키) — 무엇이 지워지고 무엇이 남는지 함께 적는다(C14). 전에는 "처음 상태로 되돌린다"뿐이라 대화 기록·기억까지
+        /// 지워지는지, 자비스 "다시 묻지 않기" 목록은 어떻게 되는지 알 수 없었다. 목록은 이제 초기화가 함께 비운다(SaveController.ResetSettings).
+        /// </summary>
+        public const string NoticeText = "설정을 처음 상태로 되돌립니다. 되돌린 뒤 자동으로 재시작됩니다.\n"
+            + "지워지는 것: 이 PC의 클라이언트 설정(서버 주소·그래픽·음성·잠금과 비밀번호·캐릭터 배치·자비스 허용, '다시 묻지 않기' 목록)\n"
+            + "남는 것: 서버의 대화 기록·기억·서버 설정, 캐릭터 파일, 자비스 메모·타이머, 표시 언어";
         const string OkLabel = "초기화", CancelLabel = "취소";
+        /// <summary>한 줄 안내의 높이(px) — 여러 줄이면 그만큼 자란다(최소 높이로 둔다).</summary>
+        const float NoticeMinHeight = 34f;
+        /// <summary>버튼 줄 높이(px) — 카드 세로 레이아웃이 자식 높이를 정하게 되면서 LayoutElement로 고정한다.</summary>
+        const float ConfirmRowHeight = 50f;
 
         /// <summary>
         /// MainScene을 열어 잠금 탭 ConfirmCard를 초기화 탭 Content 끝에 복제(또는 기존 카드 재사용)하고
@@ -80,12 +92,57 @@ namespace OpenMascotAI.EditorTools
             SetText(card.Find(NoticeName), NoticeText);
             SetText(FindLabel(card, OkName), OkLabel);
             SetText(FindLabel(card, CancelName), CancelLabel);
+            FitNoticeHeight(card);
 
             SelfCheck(panel, lockCard, content, card);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
-            AssetDatabase.SaveAssets();
             Debug.Log("[ResetTabBaker] OK — 초기화 탭 인라인 확인 카드");
+        }
+
+        /// <summary>검증만(씬 저장 없음) — 문구·여러 줄 배치·버튼·영속 호출·외관.</summary>
+        [MenuItem("Tools/OpenMascotAI/Verify Reset Tab")]
+        public static void Verify()
+        {
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var panel = FindInScene(scene, PanelPath) ?? throw new Exception(PanelPath + " 없음");
+            var lockCard = panel.Find(LockCardPath) ?? throw new Exception(LockCardPath + " 없음(복제 원본)");
+            var content = panel.Find(ResetContentPath) ?? throw new Exception(ResetContentPath + " 없음");
+            var card = content.Find(CardName) ?? throw new Exception(CardName + " 없음");
+            SelfCheck(panel, lockCard, content, card);
+            Debug.Log("[ResetTabBaker] VERIFY OK");
+        }
+
+        /// <summary>
+        /// 여러 줄 안내가 들어가게 — 카드 세로 레이아웃이 자식 높이를 정하고(childControlHeight), 안내는 줄바꿈해 글 높이만큼(최소 한 줄 높이),
+        /// 머리(28, 기존 LayoutElement)·버튼 줄(50)은 LayoutElement로 고정한다. 전에는 자식 높이를 각자 들고 있어 안내가 한 줄 말줄임이었다.
+        /// 이 카드를 복제하는 서버 재부팅 확인 카드(InlineConfirmCard)도 같은 배치를 물려받는다(긴 문구도 잘리지 않는다).
+        /// </summary>
+        static void FitNoticeHeight(Transform card)
+        {
+            var vlg = card.GetComponent<VerticalLayoutGroup>() ?? throw new Exception("확인 카드에 VerticalLayoutGroup 없음");
+            vlg.childControlHeight = true;
+            vlg.childForceExpandHeight = false;
+            MarkChanged(vlg);
+
+            var notice = card.Find(NoticeName)?.GetComponent<TMP_Text>() ?? throw new Exception("Notice TMP 없음");
+            notice.textWrappingMode = TextWrappingModes.Normal;
+            notice.overflowMode = TextOverflowModes.Overflow;
+            MarkChanged(notice);
+            SetMinHeight(notice.gameObject, NoticeMinHeight, -1f);
+
+            var row = card.Find("ConfirmRow") ?? throw new Exception("ConfirmRow 없음");
+            SetMinHeight(row.gameObject, ConfirmRowHeight, ConfirmRowHeight);
+        }
+
+        /// <summary>LayoutElement 최소·선호 높이(선호가 음수면 쓰지 않음 — 글 높이를 따른다). 없으면 붙인다.</summary>
+        static void SetMinHeight(GameObject go, float minHeight, float preferredHeight)
+        {
+            var le = go.GetComponent<LayoutElement>();
+            if (le == null) le = go.AddComponent<LayoutElement>();
+            le.minHeight = minHeight;
+            le.preferredHeight = preferredHeight;
+            MarkChanged(le);
         }
 
         // ── 검증 ────────────────────────────────────────────────────────────────
@@ -103,6 +160,16 @@ namespace OpenMascotAI.EditorTools
 
             var notice = card.Find(NoticeName)?.GetComponent<TMP_Text>();
             Must(notice != null && notice.text == NoticeText, "Notice 문구 불일치");
+            // 여러 줄 안내(C14) — 줄바꿈하고 카드가 글 높이를 따라 자라야 한다.
+            Must(notice.textWrappingMode == TextWrappingModes.Normal, "Notice가 줄바꿈하지 않는다 — 범위 안내가 한 줄로 잘린다");
+            var cardVlg = card.GetComponent<VerticalLayoutGroup>();
+            Must(cardVlg != null && cardVlg.childControlHeight, "확인 카드가 자식 높이를 정하지 않는다 — 여러 줄 안내가 카드 밖으로 넘친다");
+            var noticeLe = notice.GetComponent<LayoutElement>();
+            Must(noticeLe != null && Mathf.Approximately(noticeLe.minHeight, NoticeMinHeight), "Notice 최소 높이");
+            var rowLe = card.Find("ConfirmRow")?.GetComponent<LayoutElement>();
+            Must(rowLe != null && Mathf.Approximately(rowLe.preferredHeight, ConfirmRowHeight), "버튼 줄 높이가 고정되지 않았다 — 버튼 줄이 접힌다");
+            var headerLe = card.Find("CardHeader")?.GetComponent<LayoutElement>();
+            Must(headerLe != null && headerLe.preferredHeight > 0f, "카드 머리 높이가 고정되지 않았다");
             var ok = card.GetComponentsInChildren<Button>(true);
             Must(FindByName(card, OkName)?.GetComponent<Button>() != null, OkName + " 버튼 없음");
             Must(FindByName(card, CancelName)?.GetComponent<Button>() != null, CancelName + " 버튼 없음");
@@ -195,7 +262,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         /// <summary>변경을 dirty로 표시하고, 프리팹 인스턴스 안이면 오버라이드로 기록한다(안 하면 씬 저장에서 사라진다).</summary>
-        static void MarkChanged(Component c)
+        static void MarkChanged(Object c)
         {
             EditorUtility.SetDirty(c);
             if (PrefabUtility.IsPartOfPrefabInstance(c))

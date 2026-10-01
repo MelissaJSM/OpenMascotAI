@@ -1,8 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Bootstrap/UiRuntimeBootstrap.Windows.cs
 // UiRuntimeBootstrap의 창 조각 — 설정/로그/캐릭터 매핑 창의 비직렬화 배선(크롬 ✕ 닫기·저장 위치 복원·리사이즈 그립),
-// 창 올리기 경계(Dimmers), 팝업 ✕ 재배선 + 클릭스루 등록, 로그창 툴바/채팅 뷰, "위치 초기화" 델리게이트,
-// CanvasGroup 확보. Install()이 부른다.
+// 창 올리기 경계(Dimmers), 팝업 ✕ 재배선 + 클릭스루 등록, 로그창 툴바(대화만 보기·검색)/채팅 뷰, "위치·크기 초기화" 델리게이트,
+// 설정창 닫기 확인·하단 줄(SettingsSaveStatusView, C3), Esc 닫기(EscapeKeyRouter, C13), CanvasGroup 확보. Install()이 부른다.
 // EN: Windows slice — wires the non-serialized parts of the settings/log/mapping windows (close action,
 //     saved-position restore, resize grips), the popup close buttons (+ click-through registration),
 //     the log window toolbar/chat view, and the "reset placement" delegate. Called from Install().
@@ -25,30 +25,26 @@ namespace OpenMascotAI.GUI.Bootstrap
     /// <summary>UiRuntimeBootstrap의 창(설정·로그·매핑) 배선 — 크롬 닫기·위치 복원(<c>InstallResetPlacementAction</c>)·리사이즈 그립·팝업 ✕·로그창 배선(<c>WireLogWindow</c>)·CanvasGroup 확보 부분(partial).</summary>
     public static partial class UiRuntimeBootstrap
     {
-        /// <summary>5) 컨텍스트 메뉴 "위치 초기화" 델리게이트 — LogController 취득 + ResetPlacementAction 배선.</summary>
+        /// <summary>5) "위치·크기 초기화" 델리게이트 — 로그창 말풍선 우클릭과 트레이·캐릭터 우클릭 메뉴(C12)가 같은 동작을 쓴다.</summary>
         static void InstallResetPlacementAction(GameManager gm, InstallContext ctx)
         {
-            // ── 5) 컨텍스트 메뉴 "위치 초기화" 델리게이트 ───────────────────────
+            // ── 5) "위치·크기 초기화" 델리게이트 ────────────────────────────────
             ctx.LogCtrl = gm.LogController != null
                 ? gm.LogController : Object.FindFirstObjectByType<LogController>();
-            if (ctx.LogCtrl != null)
+            ctx.ResetPlacement = () =>
             {
-                ctx.LogCtrl.ResetPlacementAction = () =>
-                {
-                    // 스케일 먼저, 위치 나중 — ApplyFactor의 PreserveFoot가 발밑 오프셋
-                    // ×(old−new)만큼 피벗을 재이동시키므로, 역순이면 스케일≠1일 때
-                    // 중앙 복원이 어긋난다 (T14 주석 승계).
-                    ctx.ScaleCtrl.SetFromSlider(Layout.ScaleMath.FactorToSlider(1f));
-                    // SetFromSlider는 notify:false — 슬라이더/텍스트는 수동 동기화
-                    if (ctx.SideBar != null) ctx.SideBar.SyncSliderFromFactor(ctx.ScaleCtrl.Factor);
-                    ctx.Drag.ResetPlacement(); // 스케일 확정 후 중앙 복원
-                    RightClickVariable.Reset(); // Delete 경로와 동일 — 스테일 선택 해제
-                };
-            }
-            else
-            {
-                Debug.LogWarning("[UiBootstrap] LogController 미발견 — 위치 초기화 항목 주입 생략");
-            }
+                if (ctx.ScaleCtrl == null || ctx.Drag == null) return;
+                // 스케일 먼저, 위치 나중 — ApplyFactor의 PreserveFoot가 발밑 오프셋
+                // ×(old−new)만큼 피벗을 재이동시키므로, 역순이면 스케일≠1일 때
+                // 중앙 복원이 어긋난다 (T14 주석 승계).
+                ctx.ScaleCtrl.SetFromSlider(Layout.ScaleMath.FactorToSlider(1f));
+                // SetFromSlider는 notify:false — 슬라이더/텍스트는 수동 동기화
+                if (ctx.SideBar != null) ctx.SideBar.SyncSliderFromFactor(ctx.ScaleCtrl.Factor);
+                ctx.Drag.ResetPlacement(); // 스케일 확정 후 중앙 복원
+                RightClickVariable.Reset(); // Delete 경로와 동일 — 스테일 선택 해제
+            };
+            if (ctx.LogCtrl != null) ctx.LogCtrl.ResetPlacementAction = ctx.ResetPlacement;
+            else Debug.LogWarning("[UiBootstrap] LogController 미발견 — 로그창 '위치·크기 초기화' 항목 주입 생략(트레이·캐릭터 메뉴는 그대로)");
         }
 
         /// <summary>6) 창 2종(설정·로그) + 캐릭터 매핑 창 — 크롬 닫기 델리게이트 + 위치 복원 + 창 올리기 경계.</summary>
@@ -72,6 +68,7 @@ namespace OpenMascotAI.GUI.Bootstrap
                 {
                     if (ctx.SettingCtrl.SettingsOpen) ctx.SettingCtrl.OnSettingsCancel();
                 });
+            InstallSettingsSaveStatus(ctx);
             ctx.LogRt = AttachWindow(ctx.PanelManager,
                 (int)UISettingEnums.PanelsEnum.LOGPanel, "로그",   // loc-ignore — 로그용 창 이름
                 ctx.LogCtrl == null ? (System.Action)null : () =>
@@ -93,6 +90,34 @@ namespace OpenMascotAI.GUI.Bootstrap
             ctx.Dimmers = ctx.CanvasRect.Find("Dimmers");
             if (ctx.Dimmers != null) DraggableWindow.TopBoundary = ctx.Dimmers;
             else Debug.LogWarning("[UiBootstrap] Dimmers 미발견 — 창 올리기 경계 미설정");
+        }
+
+        /// <summary>
+        /// 설정창 닫기 확인·하단 줄(C3·C16) — 크롬 ✕가 닫기 전에 미저장 변경을 묻게(WindowChrome.BeforeClose) 하고, 하단 줄 표시기
+        /// (확인 강조·"저장 안 된 변경 있음"·서버 탭 잠금 이유·저장할 것 없는 탭의 버튼 숨김)를 SettingPanel에 붙인다.
+        /// 표시기는 SettingPanel에 붙어 창이 닫혀 있는 동안은 돌지 않는다. 씬 요소는 SettingsSaveUiBaker가 굽는다.
+        /// </summary>
+        static void InstallSettingsSaveStatus(InstallContext ctx)
+        {
+            if (ctx.SettingRt == null || ctx.SettingCtrl == null) return;
+            var settingCtrl = ctx.SettingCtrl;
+            var chrome = ctx.SettingRt.GetComponent<WindowChrome>();
+            if (chrome != null) chrome.BeforeClose = fromEscape => settingCtrl.ConfirmCloseAllowed(fromEscape);
+            var view = ctx.SettingRt.GetComponent<SettingsSaveStatusView>();
+            if (view == null) view = ctx.SettingRt.gameObject.AddComponent<SettingsSaveStatusView>();   // ?? 금지 — 에디터 GetComponent의 가짜 null
+            view.Bind(settingCtrl, ctx.SettingRt);
+            settingCtrl.AttachSaveStatus(view);
+        }
+
+        /// <summary>
+        /// Esc로 맨 위 창(설정·로그·매핑)이나 말풍선 닫기(C13) — 라우터를 호스트에 붙이고 창·패널 참조를 넘긴다.
+        /// 창은 ✕와 같은 경로(WindowChrome.RequestClose)로 닫으므로 설정창의 미저장 확인도 그대로 지난다.
+        /// </summary>
+        static void InstallEscapeRouter(GameManager gm, InstallContext ctx)
+        {
+            var router = ctx.Host.GetComponent<OpenMascotAI.GUI.Widgets.EscapeKeyRouter>();
+            if (router == null) router = ctx.Host.AddComponent<OpenMascotAI.GUI.Widgets.EscapeKeyRouter>();   // ?? 금지 — 위와 같은 이유
+            router.Bind(gm, ctx.SettingRt, ctx.LogRt, ctx.MappingRt, ctx.Bubble, ctx.Dimmers, ctx.LockPanelGo);
         }
 
         /// <summary>7) 리사이즈 그립 배선 — 설정·로그·캐릭터 매핑 창.</summary>
@@ -149,6 +174,12 @@ namespace OpenMascotAI.GUI.Bootstrap
             if (allDelete != null) allDelete.onClick.AddListener(logCtrl.AlertDisplay);
             else Debug.LogError("[UiBootstrap] LogPanel/ToolBar/AllDeleteButton 미발견 — "
                                 + "전체 삭제 배선 생략");
+
+            // 검색 칸(C12) — Enter로 서버 log_query에 q를 실어 결과만 보이고, 지우면 전체로(LogController.BindSearchField).
+            var searchTr = logRt.Find("ToolBar/" + LogController.SearchFieldName);
+            var search = searchTr != null ? searchTr.GetComponent<TMPro.TMP_InputField>() : null;
+            if (search != null) logCtrl.BindSearchField(search);
+            else Debug.LogWarning("[UiBootstrap] LogPanel/ToolBar/" + LogController.SearchFieldName + " 미발견 (LogToolbarBaker 재실행 필요) — 로그 검색 배선 생략");
 
             // '대화만 보기' — 시스템이 먼저 말을 건 턴(알림 감지·화면 관찰)을 숨긴다.
             // 저장값을 먼저 넣고 리스너를 건다: SetIsOnWithoutNotify라 초기 주입이

@@ -280,8 +280,9 @@ namespace OpenMascotAI.Server
 
     /// <summary>
     /// 로그 목록 조회 요청 페이로드입니다. (limit=0, offset=0이면 전체 조회)
+    /// q: 검색어(부분 일치, C12) — 비면(JsonUtility는 null을 ""로 쓴다) 기존 동작(전체). 서버 계약(S7)의 선택 필드라 구버전 서버는 무시한다.
     /// </summary>
-    [Serializable] public class LogQueryPayload { public string request_id; public int limit; public int offset; }
+    [Serializable] public class LogQueryPayload { public string request_id; public int limit; public int offset; public string q; }
 
     /// <summary>
     /// 로그 1건 삭제 요청 페이로드입니다.

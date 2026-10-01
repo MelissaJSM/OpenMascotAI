@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Server/ServerClient.LogRpc.cs
-// ServerClient의 로그 RPC 조각 — 요청 op log_query/log_delete/log_delete_all을 request_id와 함께 보내고, 응답 op
+// ServerClient의 로그 RPC 조각 — 요청 op log_query(검색어 q 선택, C12)/log_delete/log_delete_all을 request_id와 함께 보내고, 응답 op
 // log_query_result/log_delete_result/log_delete_all_result를 request_id로 짝지어 콜백한다(10초 타임아웃, 끊김 시 일괄 실패).
 // LogRpcClient(로그창)가 Request* 공개 메서드를 메인 스레드에서 부른다.
 // 스레드: ResolvePending은 수신 루프에서 불려 lock(_pendingLogOps)으로 표를 만지고 실행은 _main 큐로 넘긴다.
@@ -24,16 +24,18 @@ namespace OpenMascotAI.Server
         #region Log RPC (로그 원격 호출)
 
         /// <summary>
-        /// 서버에 로그 목록을 요청합니다. (limit=0이면 최신 2000건(서버 상한), offset=0이면 처음부터)
-        /// 응답이 오면 메인 스레드에서 onResult가 실행되며, 타임아웃/연결 끊김 시 빈 목록·truncated=false가 전달됩니다.
-        /// truncated: 서버가 상한에 걸려 잘라 보냈는지(2026-09-17 리뷰 후속 — 구버전 서버는 항상 false).
+        /// 서버에 로그 목록을 요청한다(limit=0이면 최신 2000건 — 서버 상한, offset=0이면 처음부터). 응답의 truncated는 서버가 상한에 걸려
+        /// 잘라 보냈는지(구버전 서버는 항상 false).
+        /// query는 서버 log_query의 선택 필드 q(부분 일치, 비면 전체 — C12). 응답의 선택 필드 window_start_log_id(대화 경계)는
+        /// JsonUtility가 없음과 null을 가르지 못해 원문 JSON에서 따로 읽는다(LogWindowMarker.ParseWindowStart). 구버전 서버는 q를 무시하고 경계를 보내지 않는다 —
+        /// 검색 결과 거르기는 로그창이 같은 규칙(LogSearch.Matches)으로 한 번 더 한다. 콜백은 메인 스레드에서 정확히 한 번(타임아웃·끊김이면 빈 응답).
         /// </summary>
-        public void RequestLogQuery(int limit, int offset, Action<List<LogData>, bool> onResult)
+        public void RequestLogQuery(int limit, int offset, string query, Action<LogQueryReply> onResult)
         {
             if (!IsOpen)
             {
                 DebugLog.Verbose("Server not connected. Log query ignored.");
-                onResult?.Invoke(new List<LogData>(), false);
+                onResult?.Invoke(new LogQueryReply());
                 return;
             }
 
@@ -42,13 +44,18 @@ namespace OpenMascotAI.Server
                 json =>
                 {
                     var res = JsonUtility.FromJson<LogQueryResult>(json);
-                    onResult?.Invoke(res?.logs ?? new List<LogData>(), res?.truncated ?? false);
+                    onResult?.Invoke(new LogQueryReply
+                    {
+                        Logs = res?.logs ?? new List<LogData>(),
+                        Truncated = res?.truncated ?? false,
+                        WindowStart = LogWindowMarker.ParseWindowStart(json),
+                    });
                 },
-                onTimeout: () => onResult?.Invoke(new List<LogData>(), false));
+                onTimeout: () => onResult?.Invoke(new LogQueryReply()));
             SendJson(new Packet<LogQueryPayload>
             {
                 op = "log_query",
-                data = new LogQueryPayload { request_id = rid, limit = limit, offset = offset }
+                data = new LogQueryPayload { request_id = rid, limit = limit, offset = offset, q = query ?? "" }
             });
         }
 

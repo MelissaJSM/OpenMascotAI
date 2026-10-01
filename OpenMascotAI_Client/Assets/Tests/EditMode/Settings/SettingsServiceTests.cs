@@ -616,5 +616,129 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(0, UnreadableBackups().Length);
             Assert.IsTrue(File.Exists(_path));
         }
+
+        // ── 미저장 변경 판정(C3) ─────────────────────────────────────────────────
+        // 설정창의 "저장 안 된 변경 있음"·닫기 확인 카드가 쓴다. 설정창 밖에서 Current에 바로 쓰는 필드
+        // (CarryOverExternalFields 이월 대상)는 확인을 누르지 않아도 이미 저장돼 있으므로 비교에서 뺀다.
+
+        [Test]
+        public void HasUnsavedChanges_FalseForFreshDraft_TrueAfterDraftEdit()
+        {
+            SettingsService.Init(_path, null);
+            Assert.IsFalse(SettingsService.HasUnsavedChanges(), "Draft가 없으면(설정창 닫힘) 미저장 변경도 없다");
+            SettingsService.BeginDraft();
+            Assert.IsFalse(SettingsService.HasUnsavedChanges(), "막 연 Draft는 Current와 같다");
+            int original = SettingsService.Current.chat.bubbleText;
+            SettingsService.Draft.chat.bubbleText = original == 0 ? 1 : 0;
+            Assert.IsTrue(SettingsService.HasUnsavedChanges());
+            SettingsService.Draft.chat.bubbleText = original;
+            Assert.IsFalse(SettingsService.HasUnsavedChanges(), "같은 값으로 되돌리면 다시 미저장 변경 없음");
+        }
+
+        [Test]
+        public void HasUnsavedChanges_IgnoresFieldsWrittenOutsideTheSettingsWindow()
+        {
+            var cur = new AppSettings();
+            var draft = SettingsService.Clone(cur);
+            // 설정창 밖 기록자(트레이·로그창·서버 헬스·잠금·창 위치·캐릭터 배치·업데이트 표식·자비스 마스터)는 Current에만 쓴다.
+            cur.misc.statusDockLeft = true;
+            cur.misc.logConversationOnly = true;
+            cur.misc.lastMicOn = true;
+            cur.misc.lastRealTalkOn = true;
+            cur.misc.firstRunHintShown = true;
+            cur.voice.callName = "서버가바꾼이름";
+            cur.locking.lockingOn = true; cur.locking.bootingLocked = true; cur.locking.pwHash = "h";
+            cur.Window("Win_Log").hasPos = true; cur.Window("Win_Log").x = 42f;
+            var st = cur.CharacterState("Lucia");
+            st.scaleFactor = 1.7f; st.cameraYaw = 30f; st.hasPosition = true; st.posX = 0.5f;
+            cur.characters.currentId = "Other";
+            cur.update.skippedVersion = "v9.9.9"; cur.update.pendingTag = "v9.9.9"; cur.update.feedUrlOverride = "file:///x.json";
+            cur.jarvis.enabled = true;
+
+            Assert.IsFalse(SettingsService.HasUnsavedChanges(cur, draft));
+        }
+
+        [Test]
+        public void HasUnsavedChanges_CountsDraftEditedFields_IncludingServerAddress()
+        {
+            var cur = new AppSettings();
+            var d1 = SettingsService.Clone(cur); d1.server.ip = "10.0.0.2";
+            Assert.IsTrue(SettingsService.HasUnsavedChanges(cur, d1), "서버 주소는 이월하지 않는다(설정창 입력 우선) — 미저장 변경");
+            var d2 = SettingsService.Clone(cur); d2.jarvis.allowShell = !cur.jarvis.allowShell;
+            Assert.IsTrue(SettingsService.HasUnsavedChanges(cur, d2), "자비스는 마스터만 즉시 저장 — 나머지는 Draft 편집");
+            var d3 = SettingsService.Clone(cur); d3.update.checkOnStartup = !cur.update.checkOnStartup;
+            Assert.IsTrue(SettingsService.HasUnsavedChanges(cur, d3), "업데이트 탭 토글은 Draft 편집");
+            var d4 = SettingsService.Clone(cur); d4.graphics.custom.msaaQuality = cur.graphics.custom.msaaQuality + 1;
+            Assert.IsTrue(SettingsService.HasUnsavedChanges(cur, d4), "중첩 섹션의 값도 센다");
+            var d5 = SettingsService.Clone(cur); d5.sound.volume = 0.123f;
+            Assert.IsTrue(SettingsService.HasUnsavedChanges(cur, d5), "사운드는 미리 들려 주지만 저장은 확인 때");
+        }
+
+        [Test]
+        public void HasUnsavedChanges_DoesNotMutateInputs()
+        {
+            var cur = new AppSettings();
+            cur.misc.statusDockLeft = true;
+            var draft = SettingsService.Clone(cur);
+            draft.misc.statusDockLeft = false;   // 이월 대상 — 비교에서는 무시되지만 Draft 원본은 그대로여야 한다
+            SettingsService.HasUnsavedChanges(cur, draft);
+            Assert.IsFalse(draft.misc.statusDockLeft, "비교용 사본에만 이월한다 — 편집 중인 Draft를 바꾸지 않는다");
+            Assert.IsTrue(cur.misc.statusDockLeft);
+        }
+
+        [Test]
+        public void HasUnsavedChanges_NullSafe()
+        {
+            Assert.IsFalse(SettingsService.HasUnsavedChanges(null, new AppSettings()));
+            Assert.IsFalse(SettingsService.HasUnsavedChanges(new AppSettings(), null));
+        }
+
+        // ── 첫 실행(C14) ─────────────────────────────────────────────────────────
+
+        [Test]
+        public void CreatedThisSession_TrueOnlyWhenThisRunCreatedTheFile()
+        {
+            SettingsService.Init(_path, null);
+            Assert.IsTrue(SettingsService.CreatedThisSession, "설정 파일이 없어 새로 만든 세션 = 첫 실행");
+
+            SettingsService.ResetForTests();
+            SettingsService.Init(_path, null);   // 이제 파일이 있다
+            Assert.IsFalse(SettingsService.CreatedThisSession, "다음 실행부터는 첫 실행이 아니다");
+        }
+
+        [Test]
+        public void CreatedThisSession_FalseForMigratedCorruptAndUnreadable()
+        {
+            var legacy = new FakeLegacySource();
+            legacy.Data["presetIndex"] = 5;
+            SettingsService.Init(Path.Combine(_dir, "migrated.json"), legacy);
+            Assert.IsFalse(SettingsService.CreatedThisSession, "옛 PlayerPrefs에서 옮겨 온 설치는 쓰던 사람이다");
+
+            SettingsService.ResetForTests();
+            var corrupt = Path.Combine(_dir, "corrupt.json");
+            File.WriteAllText(corrupt, "{ not json");
+            SettingsService.Init(corrupt, null);
+            Assert.IsFalse(SettingsService.CreatedThisSession, "손상돼 다시 만든 파일도 쓰던 설치다");
+        }
+
+        [Test]
+        public void FirstRunHintShown_DefaultsFalse_AndOldFilesReadAsFalse()
+        {
+            Assert.IsFalse(new AppSettings().misc.firstRunHintShown);
+            File.WriteAllText(_path, "{\"version\":5,\"misc\":{\"uiLanguage\":\"ko\"}}");
+            SettingsService.Init(_path, null);
+            Assert.IsFalse(SettingsService.Current.misc.firstRunHintShown);
+        }
+
+        [Test]
+        public void FirstRunHintShown_IsCarriedOver_SoConfirmDoesNotUndoIt()
+        {
+            // 안내를 띄운 기록은 설정창 밖 상태 기록 — 설정창을 연 채 안내가 뜬 뒤 확인을 눌러도 되돌아가지 않아야 한다.
+            var cur = new AppSettings();
+            var draft = SettingsService.Clone(cur);
+            cur.misc.firstRunHintShown = true;
+            SettingsService.CarryOverExternalFields(cur, draft);
+            Assert.IsTrue(draft.misc.firstRunHintShown);
+        }
     }
 }

@@ -21,6 +21,8 @@ Rest the mouse on an icon for a moment and a label such as `Server: disconnected
 
 **Clicks pass through to the desktop** wherever there is no character or window. You can still click an icon even when the character is sitting on top of it.
 
+On first run the character tells you once: `Right-click the character to open the menu. You can also open Settings from the tray icon`.
+
 ## Handling the character
 
 | To do this | Do that |
@@ -31,7 +33,7 @@ Rest the mouse on an icon for a moment and a label such as `Server: disconnected
 | Open the menu | Right-click the character |
 | Recover it from off-screen | Tray menu, Bring to center |
 
-The size ranges from 0.3x to 3x, and you can also set it with the **Size** slider in the **Character** tab of the settings window. Position and size are remembered per character. To put both back to their defaults, right-click a conversation entry in the log window and choose **Reset position**.
+The size ranges from 0.3x to 3x, and you can also set it with the **Size** slider in the **Character** tab of the settings window. Position and size are remembered per character. To put both back to their defaults, right-click the character or open the tray menu and choose **Reset position and size**. It is also in the right-click menu of the log window's speech bubbles.
 
 Clicking the character triggers a reaction for the part you touched. Head, body, arms and legs each react differently, and touching a sensitive spot repeatedly makes it shy, then cover up, then angry if you keep going. It calms down after about ten seconds. Turn these reactions off with **Touch motion** in the **Character** tab of the settings window.
 
@@ -51,10 +53,11 @@ Click the icon in the notification area at the right of the taskbar. Either mous
 
 | Item | What it does |
 |---|---|
-| Settings | Opens the settings window |
+| Settings | Opens the settings window. If it is already open, brings it to the front |
 | Log | Shows past conversations |
 | Show mascot | Uncheck to hide the character, check to show it again |
 | Bring to center | Moves the character back to the middle of the screen. Size is unchanged |
+| Reset position and size | Returns the character's position and size to the defaults |
 
 **Toggles** — a check mark shows the current state.
 
@@ -83,7 +86,11 @@ While locked, only **Show mascot, Restart and Quit** can be pressed.
 
 Open it with **Settings** in the tray menu. Fourteen tabs run down the left; the selected tab's contents appear on the right.
 
-**Changes are only saved when you press Confirm at the bottom.** Cancel or closing the window throws them away. Some items, such as the output device, take effect the moment you pick them, but they still need Confirm to be saved. The two exceptions are turning on Jarvis Mode and the mapping window, which save immediately.
+**Changes are only saved when you press Confirm at the bottom.** While there are unsaved changes, the Confirm button is highlighted and `Unsaved changes` appears next to it. Cancel throws the changes away and closes. If you close with the `X` at the top right or with Esc while there are unsaved changes, it asks once: **Save & close / Discard / Keep editing**. **Settings** in the tray menu only brings an open window to the front; it does not close it.
+
+Cards marked **Applies instantly** next to their title save the moment you change them, and Cancel does not undo them: character selection, import, delete and texture quality, emotion images, character size, lock, and password change. Within the same character card, the lighting and rotation sliders of a 3D character show right away but are saved with Confirm. Items such as the output device take effect the moment you pick them, but they still need Confirm to be saved. Turning on Jarvis Mode and the mapping window also save immediately.
+
+On the **Server** tab the Confirm button is locked and the reason is shown next to it. The server address is saved with **Apply** inside that tab. The Guide, About me, Debug and Reset tabs have nothing to save, so they have no Confirm or Cancel at the bottom.
 
 | Tab | What it sets |
 |---|---|
@@ -133,7 +140,7 @@ These are the small faces shown on the emotion card above the speech bubble and 
 
 **Change** on each row picks a picture and **Default** puts the built-in one back. Left empty, the built-in picture is used. PNG and JPG both work, and pictures with a transparent background look best. The conversation log uses the `Neutral` picture in place of `Thinking`.
 
-To turn the emotion card off altogether, turn off **Emotion bubble** further down the same tab.
+To turn the emotion card off altogether, turn off **Emotion card** further down the same tab.
 
 ## Speech bubble and input
 
@@ -159,7 +166,7 @@ At the very bottom of the same tab.
 | Random interval | Picks the gap between idle motions at random between min and max |
 | Min interval / Max interval / Playback interval | Gap between idle motions, in minutes (1 to 60). Random shows the first two, otherwise only Playback interval |
 | Touch motion | Whether clicking gets a reaction |
-| Emotion bubble | Whether the emotion card is shown |
+| Emotion card | Whether the emotion card is shown above the speech bubble |
 
 ## Expression and motion mapping
 
@@ -215,13 +222,15 @@ Type into the box beside the character and press **Enter**, or press the **play 
 
 An empty box shows a faint `Type a message · Enter to send`. If the server is not connected or the settings window is open, your text is not sent and stays in the box, and a bubble tells you why.
 
+After sending you can keep typing without clicking the box again. Press **Up** in the box to bring back what you just sent (the last 20, kept until the program closes) and **Down** to return to what you were typing. **Esc** closes whatever is on top: first the guide viewer or a notice or confirmation popup (a popup closes as if you pressed Cancel), then the topmost window (settings, log or mapping), or the speech bubble when no window is open. It never clears what you have typed. When the box is empty and you have not typed for more than 10 seconds, RealTalk keeps watching the screen as usual even if the box still has focus.
+
 ![A conversation in progress](../images/client/chat.png)
 
 Replies are spoken **sentence by sentence as each one is finished**. Even a long answer starts with its first sentence right away, so the wait feels shorter.
 
 | To do this | Do that |
 |---|---|
-| Cut a reply short | The `X` at the top right of the bubble. It also works on the `Thinking…` bubble that appears right after you send. The voice stops too |
+| Cut a reply short | The `X` at the top right of the bubble, or Esc when no window is open. It also works on the `Thinking…` bubble that appears right after you send. The voice stops too |
 | Say something else without waiting | Just send it. The reply in progress is cut off |
 | Make it think harder | **Thinking mode** in the tray menu |
 
@@ -282,7 +291,7 @@ Where the character's voice comes out, and which microphone is used, are set in 
 | Output device | Where the voice plays. `System default device` or a specific one |
 | Volume | The character's voice level. Independent of the Windows volume |
 | Sound test | A short beep on the selected device at the selected volume |
-| Microphone | The device it listens with |
+| Microphone | The device it listens with. `System default microphone` or a specific one |
 
 The output device **changes the moment you pick it.** Use **Sound test** to confirm you chose the right one. A device that is not plugged in shows as `(disconnected)`, and playback falls back to the system default device in the meantime. The microphone list is re-read every time the settings window opens.
 
@@ -397,7 +406,11 @@ Past conversations are shown as speech bubbles. Open it with **Log** in the tray
 
 ![Log window](../images/client/log.png)
 
-**Show chat only** keeps just what you and the character said, hiding internal entries such as RealTalk's screen observations and alert detections.
+**Show chat only** keeps just what you and the character said, hiding internal entries such as RealTalk's screen observations and alert detections. Those entries show a small `Spoke first after seeing the screen or a notification` instead of a bubble on your side.
+
+Type a word into the **search box** in the middle of the toolbar and press Enter to see only the conversations that contain it, with the matches highlighted. It searches the conversation log on the server and ignores the case of English letters. Clearing the box brings back the full list, and the log window always opens with the full list.
+
+The `The character remembers the chat from here` line marks where the stretch of conversation the character currently keeps in mind begins. As a conversation grows long the server trims the oldest part, so this line moves down. Conversations above the line stay in the log, and the memories extracted from them stay too. The line appears when the server version reports this boundary.
 
 Right-click an entry to open a menu right there.
 
@@ -405,8 +418,9 @@ Right-click an entry to open a menu right there.
 
 | Menu | What it does |
 |---|---|
+| Copy | Copies the text of the bubble you clicked to the clipboard |
 | Delete this entry | Deletes that single line after a confirmation. Memories extracted from that conversation are deleted too |
-| Reset position | Returns the character's position and size to the defaults |
+| Reset position and size | Returns the character's position and size to the defaults. Also in the character's right-click menu and the tray menu |
 
 **Delete all** at the top right empties the whole log after a confirmation. Memories extracted from those conversations are deleted too, and this cannot be undone. Memories you wrote yourself are kept. Conversations are stored on the server, so they survive reinstalling the client. No emotion card appears while the log window is open.
 
@@ -425,7 +439,7 @@ While locked:
 - Capture keys and alert detection stop, and text in the input box is not sent
 - Closing and reopening the program brings it back still locked
 
-With **Lock on boot** in the **Lock** tab turned on, the program starts locked every time.
+With the **Lock on boot** switch in the **Lock** tab turned on, the program starts locked every time. The switch shows the current state and saves as soon as you flip it.
 
 ![Settings window, Lock tab](../images/client/settings-lock.png)
 
@@ -443,7 +457,7 @@ The server updates separately, from the **Update** tab of the control panel. Cli
 
 ## Resetting settings
 
-Press **Reset** in the **Reset** tab of the settings window, confirm, and settings return to their original state before the program restarts automatically.
+Press **Reset** in the **Reset** tab of the settings window and a confirmation card appears; confirm, and settings return to their original state before the program restarts automatically. The card also summarises what is cleared and what is kept.
 
 ![Settings window, Reset tab](../images/client/settings-reset.png)
 
@@ -453,7 +467,7 @@ What goes and what stays is easy to mix up, so here it is.
 |---|---|
 | All client settings (including the server address) | Conversations and memory (they live on the server) |
 | Character position and size, password (back to 3545) | Imported character files and the currently selected character |
-| Jarvis allowed-tool and confirmation settings | Jarvis memos, timers, routines and aliases |
+| Jarvis allowed-tool and confirmation settings, and the permissions remembered with **Don't ask again** | Jarvis memos, timers, routines and aliases |
 | RealTalk, alert and graphics settings | Display language |
 
 To erase conversations and memory too, use the **DB** tab of the control panel separately.

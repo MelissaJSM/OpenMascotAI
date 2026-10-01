@@ -53,5 +53,24 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.IsTrue(ChatLogFilter.ShouldShow("안녕", conversationOnly: true));
             Assert.IsTrue(ChatLogFilter.ShouldShow(null, conversationOnly: true));
         }
+
+        // ── 표시 캡션(C12) — 먼저 말 건 턴은 사용자 말풍선에 마커 원문 대신 캡션을 보인다(마커 상수는 서버 계약이라 그대로).
+
+        [Test]
+        public void DisplayUserText_ReplacesOnlyTheMarker()
+        {
+            Assert.AreEqual(ChatLogFilter.BackgroundCaption, ChatLogFilter.DisplayUserText("System:BackgroundEvent"));
+            Assert.AreEqual("안녕", ChatLogFilter.DisplayUserText("안녕"));
+            Assert.AreEqual("System:BackgroundEvent 가 뭐야?", ChatLogFilter.DisplayUserText("System:BackgroundEvent 가 뭐야?"),
+                "인용한 사람 말은 그대로");
+            Assert.AreEqual("", ChatLogFilter.DisplayUserText(null));
+        }
+
+        [Test]
+        public void BackgroundCaption_IsHumanText_NotTheMarker()
+        {
+            Assert.IsNotEmpty(ChatLogFilter.BackgroundCaption);
+            StringAssert.DoesNotContain("System:", ChatLogFilter.BackgroundCaption);
+        }
     }
 }

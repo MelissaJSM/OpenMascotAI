@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Lock/LockController.cs
-// 화면 잠금 컨트롤러 본체 조각 — 잠금 켜기/끄기(LockManagement, 잠글 때 설정·로그·매핑 창 닫기)·부팅 잠금 토글·
+// 화면 잠금 컨트롤러 본체 조각 — 잠금 켜기/끄기(LockManagement, 잠글 때 설정·로그·매핑 창 닫기)·부팅 잠금(잠금 탭 스위치, C16)·
 // 비밀번호 변경/검증(성공 문구 포함)·구 PlayerPrefs 키 재이관.
 // 씬 MonoBehaviour(GameManager.LockController). GameManager.Awake가 저장된 잠금/부팅 잠금 상태로 LockManagement를 부르고,
 // 트레이 '잠금'(UiRuntimeBootstrap.Tabs)과 잠금 패널의 UnityEvent가 나머지 진입점이다. 해시 계산은 Settings/LockPasswordHasher.
@@ -109,10 +109,6 @@ namespace OpenMascotAI.GUI.Lock
         [Tooltip("잠금 화면 메시지 텍스트")]
         [SerializeField] private TMP_Text lockMessageText;
 
-        /// <summary>부팅 잠금 토글 버튼 라벨 — UpdateBootLockButtonLabel이 갱신.</summary>
-        [Tooltip("부팅 잠금 설정 버튼 텍스트")]
-        [SerializeField] private TMP_Text bootLockButtonText;
-
         /// <summary>잠금 해제 실패 문구 오브젝트(자식 TMP_Text는 Awake에서 캐시).</summary>
         [Tooltip("잠금 해제 실패 시 알림 메시지를 표시하는 오브젝트")]
         [SerializeField] private GameObject unlockAnnouncementObject; 
@@ -140,7 +136,8 @@ namespace OpenMascotAI.GUI.Lock
 
         #region Unity Lifecycle (유니티 생명주기)
 
-        /// <summary>매니저 참조·문구 TMP 캐시, 비밀번호 저장소 기본값 보장, 부팅 잠금 라벨 초기화. GameManager가 먼저 초기화돼 있어야 한다.</summary>
+        /// <summary>매니저 참조·문구 TMP 캐시, 비밀번호 저장소 기본값 보장. GameManager가 먼저 초기화돼 있어야 한다.
+        /// (부팅 시 잠금은 잠금 탭 스위치가 열 때마다 저장값을 보이므로 여기서 맞출 라벨이 없다 — C16.)</summary>
         private void Awake()
         {
             // 매니저 참조 가져오기
@@ -155,9 +152,6 @@ namespace OpenMascotAI.GUI.Lock
 
             // 비밀번호 저장소 초기화 (해시·솔트가 비어 있으면 기본값 생성)
             EnsurePasswordInitialized();
-
-            // 부팅 잠금 버튼 텍스트 초기화
-            UpdateBootLockButtonLabel();
         }
 
         #endregion
@@ -241,35 +235,25 @@ namespace OpenMascotAI.GUI.Lock
             if (!lockToggleText) return;
 
             bool bootLocked = wasLocked;
+            // '비밀번호'로 통일(C16) — 잠금 화면 입력칸·비밀번호 탭과 같은 말.
             lockToggleText.text = bootLocked
-                ? Loc.T("잠긴 상태로 강제 재시작 되었습니다\n암호를 입력해 주세요")
-                : Loc.T("시스템이 잠겨있습니다.\n암호를 입력해 주세요.");
+                ? Loc.T("잠긴 상태로 강제 재시작 되었습니다\n비밀번호를 입력해 주세요")
+                : Loc.T("시스템이 잠겨있습니다.\n비밀번호를 입력해 주세요.");
         }
 
-        /// <summary>
-        /// 부팅 시 자동 잠금 기능을 토글합니다.
-        /// </summary>
-        /// <param name="isClick">UI 클릭 여부 (true: 값 변경, false: UI 갱신만)</param>
-        public void LockBootController(bool isClick)
-        {
-            if (isClick)
-            {
-                Lock.bootingLocked = !Lock.bootingLocked;
-                SettingsService.Save();
-            }
-
-            UpdateBootLockButtonLabel();
-        }
+        /// <summary>부팅할 때 잠긴 채 시작하는가 — 잠금 탭 '부팅 시 잠금' 스위치가 현재 상태로 보인다(C16).</summary>
+        public bool BootLocked => Lock.bootingLocked;
 
         /// <summary>
-        /// 부팅 잠금 버튼의 텍스트를 현재 설정에 맞게 업데이트합니다.
+        /// 잠금 탭 '부팅 시 잠금' 스위치(C16, 배선 UiRuntimeBootstrap.Tabs.WireBootLockSwitch) — 예전 버튼은 라벨이 동작("부팅 잠금 해제")이라
+        /// 지금 켜져 있는지 알 수 없었다(옛 버튼·라벨 참조·토글 메서드는 지웠다 — 씬 영속 호출 없음 확인).
+        /// 사용자가 설정을 바꾸는 조작이라 바뀌었을 때만 Save(즉시 적용 — 설정창 확인과 무관).
         /// </summary>
-        private void UpdateBootLockButtonLabel()
+        public void SetBootLock(bool on)
         {
-            if (!bootLockButtonText) return;
-
-            bool on = Lock.bootingLocked;
-            bootLockButtonText.text = on ? Loc.T("부팅 잠금 해제") : Loc.T("부팅 잠금 설정");
+            if (Lock.bootingLocked == on) return;
+            Lock.bootingLocked = on;
+            SettingsService.Save();
         }
 
         #endregion

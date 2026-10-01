@@ -143,9 +143,10 @@ namespace OpenMascotAI.Jarvis.Tests
             StringAssert.Contains("켤까요", JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "toggle_think", "value", "on")));
             StringAssert.Contains("끌까요", JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "toggle_think", "value", "꺼줘")));
 
-            // 관찰 모드는 "먼저 말을 건다"가 핵심 — 사용자가 무엇에 동의하는지 문장이 말해 준다.
+            // 관찰 모드(화면 이름 '리얼톡', C16 표기 통일)는 "먼저 말을 건다"가 핵심 — 사용자가 무엇에 동의하는지 문장이 말해 준다.
             var obsOn = JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "toggle_observe", "value", "on"));
-            StringAssert.Contains("관찰 모드를 켤까요", obsOn);
+            StringAssert.Contains("리얼톡을 켤까요", obsOn);
+            StringAssert.DoesNotContain("관찰 모드", obsOn, "트레이·기타 탭과 같은 이름(리얼톡)으로 묻는다");
             StringAssert.Contains("먼저 말을 걸어요", obsOn);
             StringAssert.Contains("끌까요", JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "toggle_observe", "value", "꺼줘")));
 

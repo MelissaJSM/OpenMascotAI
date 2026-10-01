@@ -6,7 +6,7 @@
       "ctx": ""
     },
     {
-      "ko": "  └ 캐릭터·생각·관찰 모드 변경 확인",
+      "ko": "  └ 캐릭터·생각 모드·리얼톡 변경 확인",
       "en": "  └ Changing character, Thinking mode, or RealTalk",
       "ctx": ""
     },
@@ -158,6 +158,11 @@
     {
       "ko": "'{0}'의 캐릭터 설정({1})을 저장하지 못했습니다.\n다른 프로그램(백신·압축 프로그램 등)이 파일을 잠갔을 수 있습니다 — 잠시 후 다시 시도하세요.",
       "en": "Couldn't save the character settings for '{0}' ({1}).\nAnother program (antivirus, archiver, etc.) may have locked the file - try again in a moment.",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}'이(가) 들어간 대화가 없어요.",
+      "en": "No conversations contain '{0}'.",
       "ctx": ""
     },
     {
@@ -671,11 +676,6 @@
       "ctx": ""
     },
     {
-      "ko": "감정 말풍선",
-      "en": "Emotion bubble",
-      "ctx": ""
-    },
-    {
       "ko": "감정 이미지",
       "en": "Emotion images",
       "ctx": ""
@@ -716,6 +716,11 @@
       "ctx": ""
     },
     {
+      "ko": "감정 카드",
+      "en": "Emotion card",
+      "ctx": ""
+    },
+    {
       "ko": "감정분석",
       "en": "Emotion",
       "ctx": ""
@@ -726,6 +731,11 @@
       "ctx": ""
     },
     {
+      "ko": "계속 편집",
+      "en": "Keep editing",
+      "ctx": ""
+    },
+    {
       "ko": "고급",
       "en": "Advanced",
       "ctx": ""
@@ -733,16 +743,6 @@
     {
       "ko": "고유 IP 입력",
       "en": "Enter IP address",
-      "ctx": ""
-    },
-    {
-      "ko": "관찰 모드를 끌까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.",
-      "en": "Turn off RealTalk? When on, the mascot watches your screen and talks to you first.",
-      "ctx": ""
-    },
-    {
-      "ko": "관찰 모드를 켤까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.",
-      "en": "Turn on RealTalk? When on, the mascot watches your screen and talks to you first.",
       "ctx": ""
     },
     {
@@ -1041,6 +1041,11 @@
       "ctx": ""
     },
     {
+      "ko": "대화 검색 · Enter",
+      "en": "Search chats · Enter",
+      "ctx": ""
+    },
+    {
       "ko": "대화 삭제",
       "en": "Delete this entry",
       "ctx": ""
@@ -1256,6 +1261,11 @@
       "ctx": ""
     },
     {
+      "ko": "리얼톡 설정",
+      "en": "RealTalk settings",
+      "ctx": ""
+    },
+    {
       "ko": "리얼톡: 꺼짐",
       "en": "RealTalk: off",
       "ctx": ""
@@ -1263,6 +1273,16 @@
     {
       "ko": "리얼톡: 켜짐",
       "en": "RealTalk: on",
+      "ctx": ""
+    },
+    {
+      "ko": "리얼톡을 끌까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.",
+      "en": "Turn off RealTalk? When on, the mascot watches your screen and talks to you first.",
+      "ctx": ""
+    },
+    {
+      "ko": "리얼톡을 켤까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.",
+      "en": "Turn on RealTalk? When on, the mascot watches your screen and talks to you first.",
       "ctx": ""
     },
     {
@@ -1621,6 +1641,11 @@
       "ctx": ""
     },
     {
+      "ko": "버리기",
+      "en": "Discard",
+      "ctx": ""
+    },
+    {
       "ko": "버텍스릿",
       "en": "Vertex Lit",
       "ctx": ""
@@ -1721,16 +1746,6 @@
       "ctx": ""
     },
     {
-      "ko": "부팅 잠금 설정",
-      "en": "Enable boot lock",
-      "ctx": ""
-    },
-    {
-      "ko": "부팅 잠금 해제",
-      "en": "Disable boot lock",
-      "ctx": ""
-    },
-    {
       "ko": "부하 {0}%",
       "en": "Load {0}%",
       "ctx": ""
@@ -1768,6 +1783,11 @@
     {
       "ko": "비밀번호 변경",
       "en": "Change password",
+      "ctx": ""
+    },
+    {
+      "ko": "비밀번호 확인 결과",
+      "en": "Password check result",
       "ctx": ""
     },
     {
@@ -2036,6 +2056,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버 탭은 '서버 설정 적용' 버튼으로 저장해요",
+      "en": "On the Server tab, save with the 'Apply' button",
+      "ctx": ""
+    },
+    {
       "ko": "서버 포트 번호",
       "en": "Server port",
       "ctx": ""
@@ -2166,8 +2191,8 @@
       "ctx": ""
     },
     {
-      "ko": "설정을 처음 상태로 되돌립니다. 되돌린 뒤 자동으로 재시작됩니다.",
-      "en": "Resets settings to defaults. The app restarts automatically afterward.",
+      "ko": "설정을 처음 상태로 되돌립니다. 되돌린 뒤 자동으로 재시작됩니다.\n지워지는 것: 이 PC의 클라이언트 설정(서버 주소·그래픽·음성·잠금과 비밀번호·캐릭터 배치·자비스 허용, '다시 묻지 않기' 목록)\n남는 것: 서버의 대화 기록·기억·서버 설정, 캐릭터 파일, 자비스 메모·타이머, 표시 언어",
+      "en": "Resets settings to defaults. The app restarts automatically afterward.\nCleared: this PC's client settings (server address, graphics, voice, lock and password, character placement, Jarvis permissions, the 'don't ask again' list)\nKept: chat history, memories and settings on the server, character files, Jarvis notes and timers, display language",
       "ctx": ""
     },
     {
@@ -2211,12 +2236,17 @@
       "ctx": ""
     },
     {
+      "ko": "시스템 기본 마이크",
+      "en": "System default microphone",
+      "ctx": ""
+    },
+    {
       "ko": "시스템 기본 장치",
       "en": "System default device",
       "ctx": ""
     },
     {
-      "ko": "시스템이 잠겨있습니다.\n암호를 입력해 주세요.",
+      "ko": "시스템이 잠겨있습니다.\n비밀번호를 입력해 주세요.",
       "en": "The system is locked.\nEnter your password.",
       "ctx": ""
     },
@@ -2243,11 +2273,6 @@
     {
       "ko": "신규 비밀번호를 입력하세요.",
       "en": "Enter a new password.",
-      "ctx": ""
-    },
-    {
-      "ko": "실시간 대화 설정",
-      "en": "RealTalk settings",
       "ctx": ""
     },
     {
@@ -2371,11 +2396,6 @@
       "ctx": ""
     },
     {
-      "ko": "암호 결과",
-      "en": "Password result",
-      "ctx": ""
-    },
-    {
       "ko": "압축(BC3)",
       "en": "Compressed (BC3)",
       "ctx": ""
@@ -2466,6 +2486,11 @@
       "ctx": ""
     },
     {
+      "ko": "여기부터 캐릭터가 기억하는 대화",
+      "en": "The character remembers the chat from here",
+      "ctx": ""
+    },
+    {
       "ko": "연결 끊김",
       "en": "Disconnected",
       "ctx": ""
@@ -2521,13 +2546,13 @@
       "ctx": ""
     },
     {
-      "ko": "위치 초기화",
-      "en": "Reset position",
+      "ko": "위치·배율",
+      "en": "Position/Scale",
       "ctx": ""
     },
     {
-      "ko": "위치·배율",
-      "en": "Position/Scale",
+      "ko": "위치·크기 초기화",
+      "en": "Reset position and size",
       "ctx": ""
     },
     {
@@ -2836,7 +2861,7 @@
       "ctx": ""
     },
     {
-      "ko": "잠긴 상태로 강제 재시작 되었습니다\n암호를 입력해 주세요",
+      "ko": "잠긴 상태로 강제 재시작 되었습니다\n비밀번호를 입력해 주세요",
       "en": "Restarted while locked\nEnter your password",
       "ctx": ""
     },
@@ -2906,8 +2931,23 @@
       "ctx": ""
     },
     {
+      "ko": "저장 안 된 변경 있음",
+      "en": "Unsaved changes",
+      "ctx": ""
+    },
+    {
       "ko": "저장된 대화가 없습니다.",
       "en": "No saved conversations.",
+      "ctx": ""
+    },
+    {
+      "ko": "저장하고 닫기",
+      "en": "Save & close",
+      "ctx": ""
+    },
+    {
+      "ko": "저장하지 않고 닫을까요?\n바꾼 설정이 아직 저장되지 않았어요.",
+      "en": "Close without saving?\nYour changes haven't been saved yet.",
       "ctx": ""
     },
     {
@@ -3078,6 +3118,11 @@
     {
       "ko": "중지",
       "en": "Stop",
+      "ctx": ""
+    },
+    {
+      "ko": "즉시 적용",
+      "en": "Applies instantly",
       "ctx": ""
     },
     {
@@ -3353,6 +3398,11 @@
     {
       "ko": "캐릭터를 불러오지 못했습니다. 설정 > 캐릭터 탭에서 '기본 캐릭터 복원'을 눌러 주세요.",
       "en": "Couldn't load the character. Press 'Restore default character' in the Settings > Character tab.",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터를 우클릭하면 메뉴가 열려요. 설정은 트레이 아이콘에서도 열 수 있어요",
+      "en": "Right-click the character to open the menu. You can also open Settings from the tray icon",
       "ctx": ""
     },
     {
@@ -3733,6 +3783,11 @@
     {
       "ko": "화면 캡처 설정",
       "en": "Screen capture settings",
+      "ctx": ""
+    },
+    {
+      "ko": "화면이나 알림을 보고 먼저 말함",
+      "en": "Spoke first after seeing the screen or a notification",
       "ctx": ""
     },
     {

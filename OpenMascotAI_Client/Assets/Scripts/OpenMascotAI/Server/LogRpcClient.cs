@@ -45,13 +45,14 @@ namespace OpenMascotAI.Server
         #region Log RPC Facade (로그 RPC 위임)
 
         /// <summary>
-        /// 저장된 로그 데이터를 서버에 요청합니다. (limit=0이면 최신 2000건(서버 상한))
-        /// 응답은 메인 스레드에서 onResult로 전달되며, 미연결/타임아웃 시 빈 목록·truncated=false가 전달됩니다.
+        /// 저장된 로그를 서버에 요청한다(limit=0이면 최신 2000건 — 서버 상한). query는 서버 log_query의 q(부분 일치, null·빈 문자열이면 전체, C12).
+        /// 응답(LogQueryReply)에는 목록·잘림 여부·대화 경계(window_start_log_id, 구버전 서버면 null)가 실려 메인 스레드에서 전달되며,
+        /// 미연결/타임아웃이면 빈 응답이 전달된다.
         /// </summary>
-        public void InQuiryLogData(int limit, int offset, Action<List<LogData>, bool> onResult)
+        public void InQuiryLogData(int limit, int offset, string query, Action<LogQueryReply> onResult)
         {
-            if (_serverClient == null) { onResult?.Invoke(new List<LogData>(), false); return; }
-            _serverClient.RequestLogQuery(limit, offset, onResult);
+            if (_serverClient == null) { onResult?.Invoke(new LogQueryReply()); return; }
+            _serverClient.RequestLogQuery(limit, offset, query, onResult);
         }
 
         /// <summary>

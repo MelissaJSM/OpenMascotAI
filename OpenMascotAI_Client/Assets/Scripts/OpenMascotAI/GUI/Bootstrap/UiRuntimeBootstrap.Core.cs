@@ -82,6 +82,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             // ── InstallResetPlacementAction / InstallWindowsAndBoundary ──
             /// <summary>로그창 컨트롤러.</summary>
             public LogController LogCtrl;
+            /// <summary>"위치·크기 초기화"(배율 1 + 화면 중앙) — 로그창 말풍선 우클릭과 트레이·캐릭터 우클릭 메뉴가 같이 쓴다(C12).</summary>
+            public System.Action ResetPlacement;
             /// <summary>설정창 컨트롤러.</summary>
             public SettingController SettingCtrl;
             /// <summary>설정창 패널 rect(AttachWindow 결과, 결손 시 null).</summary>
@@ -431,14 +433,41 @@ namespace OpenMascotAI.GUI.Bootstrap
         }
 
         /// <summary>
-        /// 15) 한 번만 띄우는 안내 말풍선 러너(PendingNoticeRunner) — 앱 폴더 쓰기 불가·서버/클라 버전 불일치처럼 기동 뒤 한 번 알릴 문구를 띄운다.
+        /// 15) 한 번만 띄우는 안내 말풍선 러너(PendingNoticeRunner) — 첫 실행 안내·앱 폴더 쓰기 불가·서버/클라 버전 불일치처럼 기동 뒤 한 번 알릴 문구를 띄운다.
         /// 인트로가 앱 폴더에 쓸 수 없음을 확인했으면(Program Files 등, A8 #17) 여기서 대기열에 넣는다 — 같은 실행 동안은 소프트 재시작에도 다시 띄우지 않는다.
+        /// 첫 실행 안내(C14)가 맨 앞이다 — 처음 보는 사람에게 메뉴가 어디 있는지부터 알려 준다(같은 대기열이라 다른 안내와 겹치지 않는다).
         /// </summary>
         static void InstallPendingNotices(InstallContext ctx)
         {
             ctx.Host.AddComponent<OpenMascotAI.GUI.Widgets.PendingNoticeRunner>();
+            EnqueueFirstRunHint();
             if (OpenMascotAI.Settings.RuntimeState.AppDirReadOnly)
                 OpenMascotAI.GUI.Widgets.PendingNoticeRunner.Queue.Enqueue(OpenMascotAI.Intro.IntroFlowModel.AppFolderNotWritableNotice);
+        }
+
+        // 첫 실행 안내를 이번 실행에 이미 대기열에 넣었는가 — 대기열은 정적이라 소프트 재시작(언어 변경)을 넘어 산다. 번역이 바뀐 문구로 또 넣지 않게.
+        static bool s_firstRunHintQueued;
+
+        /// <summary>첫 실행 안내 문구(C14) — 사람 이름 없이, 메뉴를 여는 두 길(캐릭터 우클릭·트레이)을 알려 준다.</summary>
+        const string FirstRunHint = "캐릭터를 우클릭하면 메뉴가 열려요. 설정은 트레이 아이콘에서도 열 수 있어요";   // loc-key
+
+        /// <summary>
+        /// 처음 실행(설정 파일을 이번 실행이 막 만든 세션)이면 메인 씬 진입 뒤 한 번 안내 말풍선을 띄운다(C14). 실제로 띄운 순간
+        /// misc.firstRunHintShown을 남기고 자동 저장한다 — 사용자가 설정을 바꾼 것이 아니라 상태 기록이라 SaveAuto(K2 규칙).
+        /// 말하는 중·잠금이면 대기열이 조금 뒤 다시 시도한다. 기존 설치(파일이 이미 있던 실행)는 보지 않는다.
+        /// </summary>
+        static void EnqueueFirstRunHint()
+        {
+            if (s_firstRunHintQueued) return;
+            if (!S.CreatedThisSession || S.Current == null || S.Current.misc.firstRunHintShown) return;
+            s_firstRunHintQueued = true;
+            OpenMascotAI.GUI.Widgets.PendingNoticeRunner.Queue.Enqueue(OpenMascotAI.Localization.Loc.T(FirstRunHint), () =>
+            {
+                if (S.Current == null) return;
+                S.Current.misc.firstRunHintShown = true;
+                if (S.Draft != null) S.Draft.misc.firstRunHintShown = true;   // 설정창 편집 중이어도 확인이 되돌리지 않게(이월 목록에도 있다)
+                S.SaveAuto();
+            });
         }
 
         /// <summary>캐릭터 로드 실패 안내 팝업(CharacterAlert)을 띄운다 — 복구 경로(기본 캐릭터 복원)를 알려 준다.</summary>

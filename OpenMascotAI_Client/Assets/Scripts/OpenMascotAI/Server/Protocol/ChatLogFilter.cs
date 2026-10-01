@@ -1,11 +1,13 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Server/Protocol/ChatLogFilter.cs
 // 로그창 "대화만 보기" 필터의 순수 판정 — LogData.user가 서버 센티널 "System:BackgroundEvent"(선톡 턴)인지로 가른다.
-// LogController(Rows/Live)가 행을 그릴 때 ShouldShow를 부른다. 순수 C#(Server.Protocol asmdef, EditMode 테스트 대상).
+// LogController(Rows/Live)가 행을 그릴 때 ShouldShow를 부르고, 사용자 말풍선 자리에는 DisplayUserText(마커 대신 캡션, C12)를 쓴다.
+// 순수 C#(Server.Protocol asmdef, EditMode 테스트 대상).
 // EN: Pure predicate for the log window's "conversation only" filter: a row is a background (proactive) turn when
 //     its user field equals the server sentinel. Used by LogController when rendering rows.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Server.Protocol
 {
@@ -28,6 +30,16 @@ namespace OpenMascotAI.Server.Protocol
         /// <summary>이 턴이 사용자가 아니라 시스템이 띄운 것인가.</summary>
         public static bool IsBackgroundEvent(string user)
             => string.Equals(user, BackgroundEventUser, StringComparison.Ordinal);
+
+        /// <summary>
+        /// 먼저 말 건 턴의 사용자 말풍선 자리에 보일 캡션(C12) — 마커 원문(System:BackgroundEvent)이 그대로 보였다. 관찰(화면)과
+        /// 알림 감지는 서버가 같은 마커로 기록해 로그만으로는 구분할 수 없으므로 둘 다 맞는 한 문장으로 쓴다.
+        /// </summary>
+        public static string BackgroundCaption => Loc.T("화면이나 알림을 보고 먼저 말함");
+
+        /// <summary>사용자 칸 표시 문구 — 마커면 캡션, 아니면 원문 그대로(null은 ""). 마커 상수 자체는 서버 계약이라 바꾸지 않는다.</summary>
+        public static string DisplayUserText(string user)
+            => IsBackgroundEvent(user) ? BackgroundCaption : (user ?? "");
 
         /// <summary>지금 필터 상태에서 이 턴을 로그창에 그려야 하는가.</summary>
         /// <param name="user">LogData.user</param>

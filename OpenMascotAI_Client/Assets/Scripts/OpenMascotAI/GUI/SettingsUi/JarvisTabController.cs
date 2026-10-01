@@ -311,7 +311,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.confirmFileOverwrite, v => A.jarvis.confirmFileOverwrite = v);
             AddConfirmChild(Loc.T("  ├ 키보드 입력 보조 (대신 타이핑·단축키)"),
                 () => A.jarvis.confirmInput, v => A.jarvis.confirmInput = v);
-            AddConfirmChild(Loc.T("  └ 캐릭터·생각·관찰 모드 변경 확인"),
+            AddConfirmChild(Loc.T("  └ 캐릭터·생각 모드·리얼톡 변경 확인"),   // '리얼톡' 표기 통일(C16)
                 () => A.jarvis.confirmMascotMode, v => A.jarvis.confirmMascotMode = v);
             SetConfirmChildrenEnabled(A.jarvis.confirmMaster);
 

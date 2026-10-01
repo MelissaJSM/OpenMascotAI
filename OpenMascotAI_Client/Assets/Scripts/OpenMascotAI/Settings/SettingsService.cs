@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Settings/SettingsService.cs
-// 설정의 런타임 보관소(정적) — Current(확정)/Draft(설정창 편집 사본), 부팅 로드·마이그레이션, 커밋·취소·초기화.
+// 설정의 런타임 보관소(정적) — Current(확정)/Draft(설정창 편집 사본), 부팅 로드·마이그레이션, 커밋·취소·초기화,
+// 미저장 변경 판정(HasUnsavedChanges, 설정창 밖 기록 필드 제외)·첫 실행 세션 표식(CreatedThisSession).
 // 앱 전역(AudioBridge·GUI·Characters·Windows 등)이 Current를 읽고, SettingController/SaveController가 Draft 수명을 관리한다. 메인스레드 전용.
 // EN: Static runtime store for settings — Current (committed) vs Draft (settings-window copy), boot load with
 //     migration, commit/cancel/reset. Read app-wide; Draft lifecycle driven by the settings window. Main thread only.
@@ -34,6 +35,13 @@ namespace OpenMascotAI.Settings
         /// </summary>
         public static bool LoadedFromFallback { get; private set; }
 
+        /// <summary>
+        /// 이번 실행이 settings.json을 처음 만들었는가(파일 없음 + 옛 PlayerPrefs 없음 = 새 설치의 첫 실행, C14).
+        /// 손상돼 다시 만든 파일·옛 설정에서 옮겨 온 설치·못 읽은 파일은 쓰던 사람이라 아니다. 첫 실행 안내 말풍선이 본다
+        /// (한 번 띄운 기록은 misc.firstRunHintShown).
+        /// </summary>
+        public static bool CreatedThisSession { get; private set; }
+
         /// <summary>실사용 진입점 — 경로·레거시 소스를 기본값으로 1회 초기화.</summary>
         public static void EnsureInitialized()
         {
@@ -48,6 +56,7 @@ namespace OpenMascotAI.Settings
             FilePath = filePath;
             var loaded = SettingsStore.Load(filePath, out var status);
             LoadedFromFallback = status == LoadStatus.Unreadable;
+            CreatedThisSession = false;
             s_unreadableCopyMade = false;   // 새로 읽었다 — 앞서 뜬 사본은 이번 원본의 사본이 아니다
             if (status == LoadStatus.Unreadable)
             {
@@ -68,6 +77,8 @@ namespace OpenMascotAI.Settings
                 else
                 {
                     loaded = new AppSettings();
+                    // 파일도 옛 설정도 없다 = 새 설치의 첫 실행. 손상 파일(Corrupt)을 다시 만든 경우는 쓰던 설치라 아니다.
+                    CreatedThisSession = status == LoadStatus.Missing;
                 }
                 loaded.UpgradeSchema();   // 디스크에 v2 형태가 잠깐이라도 남지 않게 — 뒤의 공통 UpgradeSchema는 멱등
                 bool saved = SettingsStore.Save(filePath, loaded);
@@ -233,6 +244,24 @@ namespace OpenMascotAI.Settings
         /// <summary>취소 — Draft를 버린다(Current 불변).</summary>
         public static void CancelDraft() => Draft = null;
 
+        /// <summary>지금 설정창 편집(Draft)에 저장되지 않은 변경이 있는가(C3) — Draft가 없으면 false. <see cref="HasUnsavedChanges(AppSettings, AppSettings)"/>.</summary>
+        public static bool HasUnsavedChanges() => HasUnsavedChanges(Current, Draft);
+
+        /// <summary>
+        /// draft를 확인으로 커밋하면 current가 바뀌는가(C3 "저장 안 된 변경 있음"·닫기 확인 카드). 설정창 밖에서 Current에 바로 쓰는 필드
+        /// (트레이·로그창·서버 헬스·잠금·창 위치·캐릭터 배치·업데이트 표식·자비스 마스터)는 이미 저장된 값이라 빼야 한다 — 그 목록은
+        /// <see cref="CarryOverExternalFields"/> 한 곳이다: draft의 사본에 같은 이월을 적용한 뒤 두 JSON을 비교하므로 이월 목록이 늘면
+        /// 이 판정도 저절로 따라간다. 입력은 바꾸지 않는다(사본에만 이월). 둘 중 하나라도 null이면 false.
+        /// 3D 뷰(회전·조명)는 Draft 밖(characters)이라 여기서 보이지 않는다 — CharacterViewSnapshot.Differs가 따로 본다.
+        /// </summary>
+        public static bool HasUnsavedChanges(AppSettings current, AppSettings draft)
+        {
+            if (current == null || draft == null) return false;
+            var probe = Clone(draft);
+            CarryOverExternalFields(current, probe);
+            return JsonUtility.ToJson(probe) != JsonUtility.ToJson(current);
+        }
+
         /// <summary>
         /// 설정창 밖(바인딩 미경유)에서 Current에 직접 기록되는 필드를 커밋 직전 Draft로 이월한다 —
         /// 안 하면 Current=Draft 교체가 트레이 도킹·서버 캐릭터명·창 위치/크기·잠금 상태·캐릭터 배치를
@@ -248,6 +277,7 @@ namespace OpenMascotAI.Settings
             draft.misc.logConversationOnly = cur.misc.logConversationOnly;   // 로그창 '대화만 보기' 토글 (LogController)
             draft.misc.lastMicOn = cur.misc.lastMicOn;             // 마지막 마이크 상태 — 트레이·캐릭터 메뉴 토글 (ServerClient.NoteUserToggle, D27)
             draft.misc.lastRealTalkOn = cur.misc.lastRealTalkOn;   // 마지막 리얼톡 상태 — 트레이·캐릭터 메뉴·자비스 토글 (같은 곳)
+            draft.misc.firstRunHintShown = cur.misc.firstRunHintShown;   // 첫 실행 안내를 띄운 기록 — 안내 말풍선 러너 (UiRuntimeBootstrap.Core, C14)
             draft.voice.callName = cur.voice.callName;             // 서버 health의 캐릭터명 (ServerClient)
             draft.locking = cur.locking;   // 잠금 탭은 Current에 직접 기록 — 섹션째 (Draft는 잠금을 편집하지 않음)
             draft.windows = cur.windows;   // 창 위치·크기 (DraggableWindow) — 참조 이월로 충분
@@ -279,6 +309,7 @@ namespace OpenMascotAI.Settings
             Draft = null;
             FilePath = null;
             LoadedFromFallback = false;
+            CreatedThisSession = false;
             s_autoSaveSkipWarned = false;
             s_unreadableCopyMade = false;
         }

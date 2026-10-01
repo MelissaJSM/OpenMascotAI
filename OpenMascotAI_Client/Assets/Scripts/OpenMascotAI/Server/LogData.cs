@@ -5,6 +5,7 @@
 // EN: One conversation-log row as sent by the server (log_query_result.logs / log_added.log); rendered by the log window.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
+using System.Collections.Generic;
 // ReSharper disable InconsistentNaming
 
 namespace OpenMascotAI.Server
@@ -47,6 +48,20 @@ namespace OpenMascotAI.Server
         /// AI가 응답한 시간
         /// </summary>
         public string assistantTime;
+    }
+
+    /// <summary>
+    /// log_query 응답 한 번(C12) — 행 목록·상한 잘림 여부·대화 경계 log id(선택, 구버전 서버는 null). LogRpcClient가 로그창에 넘긴다.
+    /// 타임아웃·미연결이면 빈 목록·false·null.
+    /// </summary>
+    public sealed class LogQueryReply
+    {
+        /// <summary>행 목록(최신 LOG_QUERY_MAX_ROWS 안). 비어 있을 수 있지만 null은 아니다.</summary>
+        public List<LogData> Logs = new List<LogData>();
+        /// <summary>서버가 상한에 걸려 잘라 보냈는가.</summary>
+        public bool Truncated;
+        /// <summary>대화 경계 log id(그 다음 행부터 캐릭터가 기억하는 대화) — window_start_log_id, 없으면 null.</summary>
+        public int? WindowStart;
     }
 
     // ServerSettingData 클래스는 MySQL 직접 접근 제거(2026-08-07)로 참조가 0건이 되어 삭제됨

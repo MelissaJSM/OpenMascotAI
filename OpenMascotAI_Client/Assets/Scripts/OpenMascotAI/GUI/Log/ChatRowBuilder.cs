@@ -2,7 +2,9 @@
 // GUI/Log/ChatRowBuilder.cs
 // 로그창 채팅 행을 코드로 생성하는 팩토리(ChatRowBuilder)와 행 내부를 수동 배치하는 레이아웃 컴포넌트(ChatRow).
 // LogController.Rows의 CreateSingleLogItem이 CreateEntry→Build(사용자 행)→Build(어시스턴트 행) 순으로 부르고,
-// LogController.Live가 빈 화면·표시 상한 안내에 BuildHint를 쓴다. 프리팹 없음 — 폰트만 LOGPanel에서 차용.
+// LogController.Live가 빈 화면·표시 상한 안내에 BuildHint를 쓴다. 먼저 말 건 턴의 사용자 칸은 BuildCaption(캡션 한 줄, C12),
+// 대화 경계는 BuildWindowMarker(가운데 문구 + 양쪽 선, C12)다. 프리팹 없음 — 폰트만 LOGPanel에서 차용.
+// 말풍선 행은 화면 문구(검색어 강조 서식이 붙을 수 있다)와 별도로 원문(ChatRow.RawText)을 들고 있어 우클릭 '복사'가 원문을 쓴다.
 // ChatRow는 텍스트 실측을 (텍스트·폭·글자 크기·폰트) 키로 기억한다(Layout/TextMeasureCache, P27) — 행이 많을 때 강제 레이아웃마다
 // 전 행을 다시 재던 O(N²) 비용을 없앤다.
 // EN: Code-built chat rows for the log window: ChatRowBuilder creates the entry/user/assistant hierarchy,
@@ -58,13 +60,15 @@ namespace OpenMascotAI.GUI.Log
 
         /// <summary>채팅 행 1개 생성. isUser=true면 우측 Accent 버블(이름/프로필 없음),
         /// false면 좌측 프로필+이름+Surface 버블. 폭·높이·배치는 ChatRow가 레이아웃
-        /// 패스에서 계산하므로 여기서는 계층·스타일만 만든다.</summary>
+        /// 패스에서 계산하므로 여기서는 계층·스타일만 만든다.
+        /// text는 화면 문구(검색어 강조 서식 포함 가능), rawText는 우클릭 '복사'가 쓸 원문(null이면 text — C12).</summary>
         public static GameObject Build(Transform parent, bool isUser, string name,
-            string text, string time, Sprite profileSprite, TMP_FontAsset refFont)
+            string text, string time, Sprite profileSprite, TMP_FontAsset refFont, string rawText = null)
         {
             var rowRt = NewRect(isUser ? "UserRow" : "AssistantRow", parent);
             var row = rowRt.gameObject.AddComponent<ChatRow>();
             row.IsUser = isUser;
+            row.RawText = rawText ?? text ?? "";
 
             if (!isUser)
             {
@@ -163,6 +167,72 @@ namespace OpenMascotAI.GUI.Log
             return rt.gameObject;
         }
 
+        /// <summary>
+        /// 먼저 말 건 턴(알림 감지·화면 관찰)의 사용자 칸 — 말풍선 대신 오른쪽 정렬 캡션 한 줄("화면이나 알림을 보고 먼저 말함", C12).
+        /// 예전에는 서버 마커 원문(System:BackgroundEvent)이 사용자 말풍선에 그대로 보였다. 사람 말이 아니므로 말풍선도 시각도 두지 않고,
+        /// 우클릭 대상도 아니다(raycastTarget 끔 — 복사·삭제는 캐릭터 말풍선에서). 부모 엔트리 VLG에 LayoutElement로 높이를 준다.
+        /// </summary>
+        public static GameObject BuildCaption(Transform parent, string text, TMP_FontAsset refFont)
+        {
+            var rt = NewRect("BackgroundCaption", parent);
+            var le = rt.gameObject.AddComponent<LayoutElement>();
+            le.preferredHeight = 20f;
+            var tmp = rt.gameObject.AddComponent<TextMeshProUGUI>();
+            if (refFont != null) tmp.font = refFont;
+            tmp.text = text ?? "";
+            tmp.fontSize = UiTheme.FontCaption;
+            tmp.color = UiTheme.TextSecondary;
+            tmp.alignment = TextAlignmentOptions.MidlineRight;
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            tmp.overflowMode = TextOverflowModes.Ellipsis;
+            tmp.raycastTarget = false;
+            return rt.gameObject;
+        }
+
+        /// <summary>
+        /// 대화 경계선(C12) — 가운데 문구("여기부터 캐릭터가 기억하는 대화")와 그 양쪽의 1px 선. 선은 문구 폭만큼 비켜 가므로 창 폭이 바뀌어도
+        /// 문구를 가로지르지 않는다(문구 폭은 만들 때 한 번 잰다 — 창 폭과 무관하다). LogID가 없어 우클릭·삭제 대상이 아니다.
+        /// </summary>
+        public static GameObject BuildWindowMarker(Transform parent, string text, TMP_FontAsset refFont)
+        {
+            var rt = NewRect("WindowMarker", parent);
+            var le = rt.gameObject.AddComponent<LayoutElement>();
+            le.preferredHeight = 28f;
+
+            var labelRt = NewRect("Label", rt);
+            labelRt.anchorMin = Vector2.zero;
+            labelRt.anchorMax = Vector2.one;
+            labelRt.offsetMin = Vector2.zero;
+            labelRt.offsetMax = Vector2.zero;
+            var tmp = labelRt.gameObject.AddComponent<TextMeshProUGUI>();
+            if (refFont != null) tmp.font = refFont;
+            tmp.text = text ?? "";
+            tmp.fontSize = UiTheme.FontCaption;
+            tmp.color = UiTheme.TextSecondary;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            tmp.raycastTarget = false;
+
+            float half = tmp.GetPreferredValues(tmp.text).x * 0.5f + 10f;   // 문구 반폭 + 선과의 간격
+            MarkerLine(rt, "LineLeft", new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), 0f, -half);
+            MarkerLine(rt, "LineRight", new Vector2(0.5f, 0.5f), new Vector2(1f, 0.5f), half, 0f);
+            return rt.gameObject;
+        }
+
+        /// <summary>경계선 한쪽 — 세로 가운데 1px, 가로는 앵커 사이에서 left/right만큼 안으로.</summary>
+        static void MarkerLine(RectTransform parent, string name, Vector2 anchorMin, Vector2 anchorMax, float left, float right)
+        {
+            var line = NewRect(name, parent);
+            line.anchorMin = anchorMin;
+            line.anchorMax = anchorMax;
+            line.pivot = new Vector2(0.5f, 0.5f);
+            line.offsetMin = new Vector2(left, -0.5f);
+            line.offsetMax = new Vector2(right, 0.5f);
+            var img = line.gameObject.AddComponent<Image>();
+            img.color = UiTheme.SurfaceBorder;
+            img.raycastTarget = false;
+        }
+
         /// <summary>RectTransform만 가진 빈 GameObject를 parent 아래에 만든다(worldPositionStays=false).</summary>
         static RectTransform NewRect(string name, Transform parent)
         {
@@ -202,6 +272,8 @@ namespace OpenMascotAI.GUI.Log
 
         /// <summary>true면 사용자 행(우측 정렬·프로필/이름 없음), false면 어시스턴트 행. Build가 설정.</summary>
         public bool IsUser;
+        /// <summary>말풍선 원문 — 화면 문구(Text.text)에는 검색어 강조 서식이 붙을 수 있어 우클릭 '복사'는 이것을 쓴다(C12).</summary>
+        public string RawText;
         /// <summary>어시스턴트 행이 쓰는 감정 이미지 슬롯(EmotionImageSlots) — 캐릭터/슬롯 이미지 변경 시 재대입 근거(사용자 행 null).</summary>
         public string EmotionSlot;
 
