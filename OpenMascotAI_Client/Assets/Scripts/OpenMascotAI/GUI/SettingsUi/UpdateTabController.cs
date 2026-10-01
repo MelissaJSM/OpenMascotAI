@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/UpdateTabController.cs
-// 설정창 '업데이트' 탭 컨트롤러 — 버전 표시·GitHub 최신 확인·[지금 업데이트](pendingTag 저장 후 재시작).
+// 설정창 '업데이트' 탭 컨트롤러 — 버전 표시·GitHub 최신 확인·[변경 내용 보기](릴리스 페이지, A8 #14)·[지금 업데이트](pendingTag 저장 후 재시작).
 // UiRuntimeBootstrap.Tabs가 페이지에 AddComponent 후 Bind를 부른다. 문구·판정은 UpdateTabModel(순수), 조회는 UpdateChecker.
 // EN: Settings 'Update' tab: shows current/latest version, checks GitHub releases, and stages an update by saving
 //     pendingTag then restarting. Attached and bound by UiRuntimeBootstrap.Tabs; logic lives in UpdateTabModel/UpdateChecker.
@@ -22,6 +22,8 @@ namespace OpenMascotAI.GUI.SettingsUi
     {
         TMP_Text _current, _latest;
         Button _check, _updateNow;
+        Button _notes;        // [변경 내용 보기] — 확인한 릴리스에 페이지 주소가 있을 때만 켠다(행이 없는 옛 씬이면 null, 나머지는 그대로 동작)
+        string _notesUrl;     // 마지막 확인 결과의 릴리스 페이지(html_url)
         Action _restart;
         // 마지막 확인 결과 — 없으면 [지금 업데이트]가 무시된다
         ReleaseInfo _info;
@@ -51,6 +53,15 @@ namespace OpenMascotAI.GUI.SettingsUi
             SetUpdateNowEnabled(false);
             _check.onClick.AddListener(OnCheck);
             _updateNow.onClick.AddListener(OnUpdateNow);
+
+            // [변경 내용 보기](A8 #14) — 행은 UpdateTabBaker가 굽는다. 없으면(베이크 전 씬) 경고만 하고 나머지 배선은 그대로 둔다.
+            _notes = card.Find("ReleaseNotesRow/ReleaseNotesButton")?.GetComponent<Button>();
+            if (_notes == null) Debug.LogWarning("[UpdateTab] 변경 내용 보기 행(ReleaseNotesRow) 없음 — UpdateTabBaker.BakeReleaseNotesRow 필요");
+            else
+            {
+                _notes.onClick.AddListener(OnNotes);
+                SetNotesEnabled(false);
+            }
         }
 
         /// <summary>버튼 interactable과 라벨 색을 함께 맞춘다 — 비활성 상태에서도 Accent로 남아 활성처럼 보이던 문제(리뷰).</summary>
@@ -59,6 +70,22 @@ namespace OpenMascotAI.GUI.SettingsUi
             _updateNow.interactable = on;
             var label = _updateNow.GetComponentInChildren<TMP_Text>(true);
             if (label != null) label.color = on ? OpenMascotAI.Layout.UiTheme.Accent : OpenMascotAI.Layout.UiTheme.TextSecondary;
+        }
+
+        /// <summary>[변경 내용 보기]를 켜고 끈다 — [지금 업데이트]와 같은 규칙으로 라벨 색도 맞춘다(보조 버튼이라 켜져도 Accent가 아니라 본문 색).</summary>
+        void SetNotesEnabled(bool on)
+        {
+            if (_notes == null) return;
+            _notes.interactable = on;
+            var label = _notes.GetComponentInChildren<TMP_Text>(true);
+            if (label != null) label.color = on ? OpenMascotAI.Layout.UiTheme.TextPrimary : OpenMascotAI.Layout.UiTheme.TextSecondary;
+        }
+
+        /// <summary>[변경 내용 보기] — 마지막으로 확인한 릴리스 페이지를 기본 브라우저로 연다(https만, 기존 URL 열기 경로 Application.OpenURL).</summary>
+        void OnNotes()
+        {
+            if (!UpdateFlowModel.IsOpenableNotesUrl(_notesUrl)) return;
+            Application.OpenURL(_notesUrl.Trim());
         }
 
         /// <summary>[최신 버전 확인] 클릭 — 조회 중이면 무시.</summary>
@@ -74,6 +101,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _check.interactable = false;
             _latest.text = UpdateTabModel.CheckingText;
             SetUpdateNowEnabled(false);
+            SetNotesEnabled(false);
             var u = S.Current.update;
             bool overrideActive = !string.IsNullOrWhiteSpace(u.feedUrlOverride);
             ReleaseInfo info = null; string err = null;
@@ -82,6 +110,9 @@ namespace OpenMascotAI.GUI.SettingsUi
             var view = UpdateTabModel.Evaluate(Application.version, info?.Tag, err);
             _latest.text = view.LatestText;
             SetUpdateNowEnabled(view.CanUpdate);
+            // 확인에 성공했고 릴리스 페이지 주소가 있으면 — 새 버전이 아니어도 지금 버전의 변경 내용을 볼 수 있게 켠다
+            _notesUrl = info != null && UpdateFlowModel.IsOpenableNotesUrl(info.HtmlUrl) ? info.HtmlUrl : null;
+            SetNotesEnabled(_notesUrl != null);
             _check.interactable = true;
             _fetch = null;
         }

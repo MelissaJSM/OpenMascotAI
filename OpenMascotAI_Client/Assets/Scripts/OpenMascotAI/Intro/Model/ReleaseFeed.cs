@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Intro/Model/ReleaseFeed.cs
-// GitHub Releases API(latest) 응답 해석 — 결과형 ReleaseInfo·해석기 ReleaseFeed·외부 JSON용 스캐너 MiniJson.
+// GitHub Releases API(latest) 응답 해석 — 결과형 ReleaseInfo(태그·zip·크기·sha256 사이드카·자산 digest·릴리스 페이지 주소)·해석기 ReleaseFeed·외부 JSON용 스캐너 MiniJson.
 // UpdateChecker.FetchLatest가 응답 본문을 TryParse에 넘긴다. 엔진 비의존 어셈블리라 JsonUtility를 쓰지 않는다.
 // EN: Parses the GitHub "latest release" API response into ReleaseInfo (tag, win64 zip asset, optional sha256 sidecar)
 //     using the MiniJson scanner; called from UpdateChecker.FetchLatest. Engine-free.
@@ -24,8 +24,12 @@ namespace OpenMascotAI.Intro
         public string ZipUrl = "";
         /// <summary>zip 자산 크기(바이트) — 디스크 여유 검사용. 응답에 없으면 0(검사 생략).</summary>
         public long ZipSize;
-        /// <summary>사이드카가 없으면 빈 문자열 — 검증 생략.</summary>
+        /// <summary>sha256 사이드카 자산 주소 — 없으면 빈 문자열(자산 digest·크기로 검증, D36).</summary>
         public string Sha256Url = "";
+        /// <summary>zip 자산의 GitHub digest("sha256:…")에서 꺼낸 소문자 hex — 없거나 형식이 다르면 빈 문자열.</summary>
+        public string ZipSha256 = "";
+        /// <summary>릴리스 페이지 주소(html_url) — "변경 내용 보기"가 연다(A8 #14). 없으면 빈 문자열.</summary>
+        public string HtmlUrl = "";
     }
 
     /// <summary>GitHub Releases API(latest) 응답 → 다운로드 대상.
@@ -36,6 +40,20 @@ namespace OpenMascotAI.Intro
         public const string ZipSuffix = "-win64.zip";
         /// <summary>sha256 사이드카 자산 이름의 접미사(선택 자산).</summary>
         public const string ShaSuffix = "-win64.zip.sha256";
+
+        /// <summary>GitHub 자산 digest("sha256:&lt;64 hex&gt;", 대소문자 무시) → 소문자 hex. sha256이 아니거나 형식이 다르면 "".</summary>
+        public static string ParseSha256Digest(string digest)
+        {
+            const string prefix = "sha256:";
+            if (string.IsNullOrWhiteSpace(digest)) return "";
+            var d = digest.Trim();
+            if (!d.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return "";
+            var hex = d.Substring(prefix.Length).ToLowerInvariant();
+            if (hex.Length != 64) return "";
+            foreach (char c in hex)
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return "";
+            return hex;
+        }
 
         /// <summary>GitHub latest 릴리스 API URL.</summary>
         public static string LatestApiUrl(string owner, string repo) =>
@@ -51,7 +69,8 @@ namespace OpenMascotAI.Intro
                 var tag = MiniJson.FindString(json, "tag_name", 0, json.Length);
                 if (string.IsNullOrEmpty(tag)) { error = Loc.T("tag_name 없음"); return false; }
                 if (!MiniJson.FindArray(json, "assets", out int aStart, out int aEnd)) { error = Loc.T("assets 없음"); return false; }
-                var r = new ReleaseInfo { Tag = tag };
+                // 릴리스 페이지 주소는 최상위 키만 — author·uploader 안의 html_url(사람 프로필)과 섞이지 않는다(FindKey가 깊이를 본다).
+                var r = new ReleaseInfo { Tag = tag, HtmlUrl = MiniJson.FindString(json, "html_url", 0, json.Length) ?? "" };
                 foreach (var (s, e) in MiniJson.SplitObjects(json, aStart, aEnd))
                 {
                     var name = MiniJson.FindString(json, "name", s, e) ?? "";
@@ -63,6 +82,7 @@ namespace OpenMascotAI.Intro
                     else if (name.EndsWith(ZipSuffix, StringComparison.OrdinalIgnoreCase) && url.Length > 0 && r.ZipUrl.Length == 0)
                     {
                         r.ZipUrl = url; r.ZipName = name; r.ZipSize = MiniJson.FindLong(json, "size", s, e);
+                        r.ZipSha256 = ParseSha256Digest(MiniJson.FindString(json, "digest", s, e));   // 없거나 null이면 ""(사이드카·크기로 검증)
                     }
                 }
                 if (r.ZipUrl.Length == 0) { error = Loc.F("'{0}' 자산 없음 (태그 {1})", ZipSuffix, tag); return false; }

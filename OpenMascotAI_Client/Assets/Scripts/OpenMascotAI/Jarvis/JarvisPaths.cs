@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Jarvis/JarvisPaths.cs
 // 파일 도구의 경로 인자 정규화·보호 폴더 판정. JarvisHost.Bind가 Default()로 만들어 JarvisToolSet.CreateAll에 넘기고,
-// Tools/의 파일·앱 도구들이 Normalize/IsProtected를 부른다. 테스트는 home·desktop·env를 주입한다.
+// Tools/의 파일·앱 도구들이 Normalize/IsProtected를 부른다. 테스트는 home·desktop·env·알려진 폴더 조회를 주입한다.
 // EN: Resolves tool path arguments (~, %ENV%, Korean folder aliases, desktop-relative) and decides whether a
 //     path lies under a protected system root. Built once in JarvisHost.Bind and shared by the file tools.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -16,25 +16,45 @@ namespace OpenMascotAI.Jarvis
     /// <summary>도구 경로 인자 정규화 — `~`·`%ENV%`·한글 별칭(바탕화면/문서/다운로드/사진)·상대경로(바탕화면 기준). 스펙 §4 머리말.</summary>
     public sealed class JarvisPaths
     {
+        /// <summary>알려진 폴더 조회 키 — 문서·다운로드·사진·음악·동영상(knownFolder 함수가 받는 값).</summary>
+        public const string DocumentsKey = "Documents", DownloadsKey = "Downloads", PicturesKey = "Pictures", MusicKey = "Music", VideosKey = "Videos";
+
         readonly string _home, _desktop;
         readonly Func<string, string> _env;
+        readonly Func<string, string> _knownFolder;
         readonly string[] _protectedRoots;
         /// <summary>%NAME% 꼴 환경 변수 참조.</summary>
         static readonly Regex EnvVar = new Regex("%([A-Za-z_][A-Za-z0-9_]*)%");
 
         /// <summary>홈·바탕화면 경로와 환경 변수 조회 함수를 주입한다(테스트는 가짜 값을 넣는다).</summary>
         /// <param name="protectedRoots">쓰기·삭제를 막을 시스템 폴더. null이면 env로 기본값(%WINDIR%·Program Files·ProgramData\Microsoft)을 만든다.</param>
-        public JarvisPaths(string home, string desktop, Func<string, string> env, IEnumerable<string> protectedRoots = null)
+        /// <param name="knownFolder">알려진 폴더 조회(키 → 실제 경로, 모르면 null). null이거나 답이 없으면 홈 아래 고정 이름(Documents 등)으로 폴백한다.</param>
+        public JarvisPaths(string home, string desktop, Func<string, string> env, IEnumerable<string> protectedRoots = null,
+                           Func<string, string> knownFolder = null)
         {
-            _home = home; _desktop = desktop; _env = env;
+            _home = home; _desktop = desktop; _env = env; _knownFolder = knownFolder;
             _protectedRoots = Prepare(protectedRoots ?? DefaultProtectedRoots(env));
         }
 
-        /// <summary>실제 사용자 프로필·바탕화면·프로세스 환경 변수로 만든 인스턴스(런타임용).</summary>
+        /// <summary>실제 사용자 프로필·바탕화면·프로세스 환경 변수·셸 알려진 폴더(SHGetKnownFolderPath)로 만든 인스턴스(런타임용).</summary>
         public static JarvisPaths Default()
             => new JarvisPaths(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                               Environment.GetEnvironmentVariable);
+                               Environment.GetEnvironmentVariable, null, ShellKnownFolder);
+
+        /// <summary>조회 키 → SHGetKnownFolderPath. 모르는 키·실패는 null(폴백).</summary>
+        static string ShellKnownFolder(string key)
+        {
+            switch (key)
+            {
+                case DocumentsKey: return OpenMascotAI.Native.Win32.KnownFolderPath(OpenMascotAI.Native.Win32.FolderDocuments);
+                case DownloadsKey: return OpenMascotAI.Native.Win32.KnownFolderPath(OpenMascotAI.Native.Win32.FolderDownloads);
+                case PicturesKey: return OpenMascotAI.Native.Win32.KnownFolderPath(OpenMascotAI.Native.Win32.FolderPictures);
+                case MusicKey: return OpenMascotAI.Native.Win32.KnownFolderPath(OpenMascotAI.Native.Win32.FolderMusic);
+                case VideosKey: return OpenMascotAI.Native.Win32.KnownFolderPath(OpenMascotAI.Native.Win32.FolderVideos);
+                default: return null;
+            }
+        }
 
         /// <summary>사용자 프로필 폴더(~).</summary>
         public string Home => _home;
@@ -90,20 +110,32 @@ namespace OpenMascotAI.Jarvis
             return false;
         }
 
-        /// <summary>한글/영문 폴더 별칭("바탕화면", "documents", "~" 등) → 실제 경로. 모르는 별칭은 null.</summary>
+        /// <summary>
+        /// 한글/영문 폴더 별칭("바탕화면", "documents", "~" 등) → 실제 경로. 모르는 별칭은 null.
+        /// 문서·다운로드·사진·음악·동영상은 알려진 폴더 조회(SHGetKnownFolderPath)를 먼저 묻는다 — OneDrive 폴더 백업이나 위치를 옮긴 PC에서
+        /// 홈 아래 고정 이름은 다른 곳을 가리켜 "문서에 저장해줘"가 엉뚱한 폴더에 썼다(D31). 조회가 답하지 못하면 고정 이름으로 폴백한다.
+        /// </summary>
         public string KnownFolder(string alias)
         {
             switch ((alias ?? "").Trim().ToLowerInvariant())
             {
                 case "desktop": case "바탕화면": case "바탕 화면": return _desktop;   // loc-ignore
-                case "documents": case "문서": case "내 문서": return Path.Combine(_home, "Documents");   // loc-ignore
-                case "downloads": case "다운로드": return Path.Combine(_home, "Downloads");   // loc-ignore
-                case "pictures": case "사진": case "그림": return Path.Combine(_home, "Pictures");   // loc-ignore
-                case "music": case "음악": return Path.Combine(_home, "Music");   // loc-ignore
-                case "videos": case "동영상": case "비디오": return Path.Combine(_home, "Videos");   // loc-ignore
+                case "documents": case "문서": case "내 문서": return Known(DocumentsKey);   // loc-ignore
+                case "downloads": case "다운로드": return Known(DownloadsKey);   // loc-ignore
+                case "pictures": case "사진": case "그림": return Known(PicturesKey);   // loc-ignore
+                case "music": case "음악": return Known(MusicKey);   // loc-ignore
+                case "videos": case "동영상": case "비디오": return Known(VideosKey);   // loc-ignore
                 case "home": case "홈": case "~": return _home;   // loc-ignore
                 default: return null;
             }
+        }
+
+        /// <summary>알려진 폴더 조회 결과(비었거나 실패면 홈 아래 같은 이름 — 키가 곧 영문 폴더 이름이다).</summary>
+        string Known(string key)
+        {
+            string found = null;
+            try { found = _knownFolder?.Invoke(key); } catch (Exception) { found = null; }
+            return string.IsNullOrWhiteSpace(found) ? Path.Combine(_home, key) : found;
         }
 
         /// <summary>

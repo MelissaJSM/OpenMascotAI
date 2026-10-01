@@ -233,6 +233,19 @@ namespace OpenMascotAI.GUI.Log
             GameManager.Instance?.ClickThrough?.RequestReevaluate(); // 열기/닫기 직후 클릭스루 즉시 재평가(마우스 정지 중이어도)
         }
 
+        /// <summary>
+        /// 로그 창을 열거나, 이미 열려 있으면 닫지 않고 맨 앞으로 가져오기만 한다(자비스 open_log, D32) — 토글식 OnLogs를 그대로 부르면
+        /// 열려 있던 창이 닫히는데 자비스는 "열었어요"라고 했다. 새로 열었으면 true, 원래 열려 있었으면 false.
+        /// </summary>
+        public bool OpenOrFocus()
+        {
+            if (!_logsOpen) { OnLogs(); return true; }
+            var panel = _panelManager != null ? _panelManager.Panels[(int)UISettingEnums.PanelsEnum.LOGPanel] : null;
+            var win = panel != null ? panel.GetComponent<OpenMascotAI.GUI.Window.DraggableWindow>() : null;
+            if (win != null) win.BringToFront();
+            return false;
+        }
+
         #endregion
 
         #region Chat View Rebinding (채팅 뷰 재배선)

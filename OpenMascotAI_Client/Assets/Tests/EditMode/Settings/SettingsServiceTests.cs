@@ -437,6 +437,46 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void Save_InFallbackSession_KeepsOneUnreadableCopyPerSession()
+        {
+            // 원본은 읽히는데 교체는 안 되는 잠금(다른 프로그램이 읽기 공유로 열고 있음) — 사본은 매번 성공하고 저장은 매번 실패해
+            // 명시적 저장마다 .unreadable-*.bak이 쌓였다(K2 검토 후속). 첫 사본이 이미 원본을 담고 있으니 세션당 하나면 된다.
+            InitFallbackSession("정상파일");
+            using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                SettingsService.Current.voice.micDevice = "사용자선택";
+                Assert.IsFalse(SettingsService.Save(), "교체가 막혀 저장 실패");
+                Assert.IsFalse(SettingsService.Save(), "다시 눌러도 실패");
+            }
+            Assert.AreEqual(1, UnreadableBackups().Length, "세션당 사본 1개");
+            Assert.IsTrue(SettingsService.Save(), "잠금이 풀리면 저장");
+            Assert.AreEqual(1, UnreadableBackups().Length, "새 사본을 더 만들지 않는다");
+            Assert.AreEqual("정상파일", SettingsStore.Load(UnreadableBackups()[0]).voice.micDevice, "사본은 원본 내용");
+            Assert.AreEqual("사용자선택", SettingsStore.Load(_path).voice.micDevice);
+        }
+
+        [Test]
+        public void UnreadableCopyFlag_IsResetForTests()
+        {
+            InitFallbackSession("정상파일");
+            using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                SettingsService.Save();
+            Assert.AreEqual(1, UnreadableBackups().Length);
+            SettingsService.ResetForTests();
+            foreach (var b in UnreadableBackups()) File.Delete(b);
+            InitFallbackSession("두번째");
+            Assert.IsTrue(SettingsService.Save());
+            Assert.AreEqual(1, UnreadableBackups().Length, "새 세션은 다시 사본을 남긴다");
+        }
+
+        [Test]
+        public void FallbackNotice_HasNoPersonName()
+        {
+            StringAssert.Contains(".bak", SettingsService.FallbackSessionNotice);
+            StringAssert.DoesNotContain("멜리사", SettingsService.FallbackSessionNotice);
+        }
+
+        [Test]
         public void Save_InFallbackSession_WhileStillLocked_FailsWithoutWriting()
         {
             InitFallbackSession("정상파일");

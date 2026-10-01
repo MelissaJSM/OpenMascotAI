@@ -4,6 +4,7 @@
 // 캡처 제외(SetWindowDisplayAffinity)·툴 창(작업표시줄 숨김)·표시 모니터 이동을 관리한다. 실빌드 전용(#if !UNITY_EDITOR).
 // GameManager가 들고 있고 ClickThroughController(SetWindows로 투과 전환)·설정 커밋(ApplyMonitorSelection)·UI 설치기(EnableToolWindow)·
 // 파일 대화상자를 여는 카드 컨트롤러(EnableInteractionForDialog)가 부른다. 메인 창 핸들은 MainWindowLocator로 찾고, 못 찾으면 몇 프레임 다시 찾는다(D20).
+// 인트로(IntroFlowController)는 클릭 투과 게이트(SetWindows)와 [변경 내용 보기] 동안의 최상위 해제(Topmost)에 쓴다.
 // EN: The transparent full-screen host window. Makes the Unity window see-through via DWM frame extension +
 //     WS_EX_LAYERED, toggles click-through, topmost, capture exclusion, tool-window style and target-monitor
 //     moves. Build-only; driven by GameManager/InputHandler, settings commit and the UI installer.
@@ -99,6 +100,7 @@ namespace OpenMascotAI.Windows.Display
         private const uint SwpNosize = 0x0001;
         private const uint SwpNomove = 0x0002;
         private const uint SwpFramechanged = 0x0020; // 스타일 변경을 셸에 통지
+        private const uint SwpNoactivate = 0x0010;   // 활성화하지 않음 — 최상위만 내릴 때 앞으로 끌어올리지 않게
         /// <summary>GetWindowLong/SetWindowLong 인덱스 — 확장 스타일.</summary>
         public const int GwlExstyle = -20;
         /// <summary>WS_EX_LAYERED — 알파 합성 창(투명화 전제).</summary>
@@ -135,6 +137,9 @@ namespace OpenMascotAI.Windows.Display
         // 상태 변수
         private bool _toggle = true;
 
+        // 최상위(HWND_TOPMOST) 여부 — 기본 true. 인트로가 [변경 내용 보기]로 브라우저를 띄운 동안만 내린다(K3 검토).
+        private bool _topmost = true;
+
         // 작업표시줄 숨김(WS_EX_TOOLWINDOW) 여부 — 트레이 설치 성공 시에만 켜진다
         // (진입점 상실 방지: 트레이 없이 작업표시줄까지 사라지면 조작 불가).
         private bool _toolWindow;
@@ -149,6 +154,16 @@ namespace OpenMascotAI.Windows.Display
         {
             get => _toggle;
             set => _toggle = value;
+        }
+
+        /// <summary>
+        /// 최상위(HWND_TOPMOST) 여부 — 기본 true. false면 SetWindows가 최상위를 해제만 하고 앞으로 끌어올리지 않는다:
+        /// 인트로는 최상위 전체 화면(어둠막)이라 [변경 내용 보기]로 연 브라우저가 그 아래 깔렸다(K3 검토). 바꾼 뒤 SetWindows로 적용한다.
+        /// </summary>
+        public bool Topmost
+        {
+            get => _topmost;
+            set => _topmost = value;
         }
 
         /// <summary>디버그 탭 표시용: true면 "프로그램 집중 모드"(클릭 가능), false면 "윈도우 집중 모드"(클릭 투과).</summary>
@@ -311,8 +326,10 @@ namespace OpenMascotAI.Windows.Display
         #region Window Control (윈도우 제어)
 
         /// <summary>
-        /// 현재 Toggle 값대로 확장 스타일을 재적용하고 최상위로 올린다 — true면 클릭 가능(LAYERED), false면 클릭 투과(LAYERED|TRANSPARENT).
-        /// ClickThroughController가 집중 모드 전환마다, IntroFlowController가 기동 시, 파일 대화상자를 닫은 카드 컨트롤러가 복원용으로 부른다. 실빌드에서만 의미 있다(핸들 필요).
+        /// 현재 Toggle 값대로 확장 스타일을 재적용하고 Topmost 값대로 Z순서를 맞춘다 — Toggle true면 클릭 가능(LAYERED), false면 클릭 투과(LAYERED|TRANSPARENT).
+        /// Topmost면 앞으로 올려 최상위로, 아니면 최상위만 해제한다(활성화·끌어올리기 없음 — 이미 최상위가 아니면 Z순서는 그대로).
+        /// ClickThroughController가 집중 모드 전환마다, IntroFlowController가 기동 시·클릭 투과 게이트·최상위 전환 때, 파일 대화상자를 닫은 카드 컨트롤러가
+        /// 복원용으로 부른다. 실빌드에서만 의미 있다(핸들 필요).
         /// 실빌드에서 아직 메인 창을 못 찾았으면 먼저 찾아 초기화하고(D20), 그래도 없으면 아무것도 하지 않는다(핸들 0으로 Win32를 부르지 않는다).
         /// </summary>
         public void SetWindows()
@@ -320,9 +337,17 @@ namespace OpenMascotAI.Windows.Display
 #if !UNITY_EDITOR
             if (!EnsureWindow()) return;
 #endif
-            BringWindowToTop(_hWnd);
-            // SWP_NOMOVE 필수 — 없으면 (0,0)=주 모니터로 끌려가 표시 모니터 이동이 첫 전환에 풀린다
-            SetWindowPos(_hWnd, HwndTopmost, 0, 0, 0, 0, SwpNosize | SwpNomove);
+            if (_topmost)
+            {
+                BringWindowToTop(_hWnd);
+                // SWP_NOMOVE 필수 — 없으면 (0,0)=주 모니터로 끌려가 표시 모니터 이동이 첫 전환에 풀린다
+                SetWindowPos(_hWnd, HwndTopmost, 0, 0, 0, 0, SwpNosize | SwpNomove);
+            }
+            else
+            {
+                // 최상위만 해제한다 — BringWindowToTop·활성화를 하면 브라우저 위로 다시 올라온다(K3 검토)
+                SetWindowPos(_hWnd, HwndNotTopmost, 0, 0, 0, 0, SwpNosize | SwpNomove | SwpNoactivate);
+            }
 
             uint flags = (_toggle ? WsExLayered : (WsExLayered | WsExTransparent)) | ToolWindowFlag;
             SetWindowLong(_hWnd, GwlExstyle, flags);
@@ -376,6 +401,22 @@ namespace OpenMascotAI.Windows.Display
                 Debug.LogWarning($"[TransparentApp] 저장된 모니터 '{saved}' 미발견 — 주 모니터 폴백 (설정은 보존)");
             if (_moveRoutine != null) StopCoroutine(_moveRoutine);
             _moveRoutine = StartCoroutine(MoveToDisplay(displays[Mathf.Max(0, idx)]));
+#endif
+        }
+
+        /// <summary>
+        /// 실행 중 디스플레이 구성이 바뀌었다(모니터 연결·분리·해상도 변경 — 트레이 WndProc의 WM_DISPLAYCHANGE, 1초 디바운스, D37).
+        /// 표시 모니터 선택을 다시 적용한다 — 지정한 모니터가 사라졌으면 주 모니터로, 해상도가 바뀌었으면 새 크기로 옮기고 캡처 영역도 갱신된다
+        /// (진행 중 이동은 끊고 갈아탄다). 이동 뒤 위치 재검사(DisplayMoved → LoadLive2DLocation)는 자동 복구 위치를 저장하지 않는다(스펙 2026-09-14).
+        /// 메인 창을 아직 못 찾았으면 MainWindowLocator로 다시 찾아 초기화부터 한다(D20). 에디터에서는 아무것도 하지 않는다.
+        /// </summary>
+        public void OnDisplayConfigurationChanged()
+        {
+#if !UNITY_EDITOR
+            if (!EnsureWindow()) return;
+            if (_hWnd == IntPtr.Zero) return;
+            DebugLog.Verbose("[TransparentApp] 디스플레이 구성 변경 — 표시 모니터 다시 적용");
+            ApplyMonitorSelection();
 #endif
         }
 
@@ -467,7 +508,8 @@ namespace OpenMascotAI.Windows.Display
 #if !UNITY_EDITOR
             if (_hWnd == IntPtr.Zero) return; // Start 이전 — Start의 초기 스타일 설정에 합류
             SetWindows(); // 현재 클릭 투과 상태를 유지한 채 EXSTYLE 재적용
-            SetWindowPos(_hWnd, HwndTopmost, 0, 0, 0, 0, SwpNosize | SwpNomove | SwpFramechanged);
+            SetWindowPos(_hWnd, _topmost ? HwndTopmost : HwndNotTopmost, 0, 0, 0, 0,
+                         SwpNosize | SwpNomove | SwpFramechanged | (_topmost ? 0u : SwpNoactivate));
 #endif
         }
 

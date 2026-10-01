@@ -20,6 +20,8 @@ namespace OpenMascotAI.Settings
         public static bool IsRealTalk;         // 리얼톡 모드 토글
         public static bool CanPressedPicture;  // 캡처 가능 상태
         public static bool IsExistedVad;       // VAD 모델 파일 존재
+        public static bool MicFault;           // 마이크가 끊겼거나 열리지 않아 멈춘 상태(D30) — 상태등을 빨갛게, 다시 켜는 데 성공하면 해제
+        public static bool AppDirReadOnly;     // 인트로가 확인한 앱 폴더 쓰기 불가(Program Files 등, A8 #17) — 메인 씬이 기동 뒤 한 번 알린다
         public static string VadModelPath;     // VAD 모델 경로
         public static string ServerVersion = "";   // /health.version (없으면 "") — 클라이언트 버전 호환 안내 근거
 

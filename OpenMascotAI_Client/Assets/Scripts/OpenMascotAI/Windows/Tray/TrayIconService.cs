@@ -4,9 +4,11 @@
 // 부르고, 메뉴 항목 정의는 Layout.TrayMenuModel(순수). 메뉴 선택은 WndProc에서 큐에 넣고 Update(Unity 프레임)에서 실행한다.
 // 창 핸들은 TransparentApp과 같은 MainWindowLocator로 찾고, 못 찾으면 몇 프레임 다시 찾아 늦게 설치한다(D20, InstalledLate).
 // 풍선(ShowBalloon)은 자비스 notify/타이머가 쓰며 SelfToasts에 기록해 NotificationManager의 되먹임 필터와 대조한다.
+// 같은 WndProc에서 WM_DISPLAYCHANGE(모니터 연결·분리·해상도 변경)를 받아 1초 디바운스 뒤 DisplayChanged로 알린다(D37).
 // EN: Win32 adapter for the tray icon, its context menu and balloon notifications. Installed by
 //     UiRuntimeBootstrap; menu items come from TrayMenuModel. Commands chosen inside the subclassed WndProc are
 //     queued and executed on the Unity frame. Balloons are remembered in SelfToasts for toast-echo suppression.
+//     WM_DISPLAYCHANGE seen by the same WndProc is debounced (1 s) into the DisplayChanged event.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -34,6 +36,7 @@ namespace OpenMascotAI.Windows.Tray
         #region Win32 Definitions
 
         const int WmTrayIcon = 0x0400 + 1; // WM_USER+1 — 트레이 콜백 메시지
+        const uint WmDisplayChange = 0x007E; // 디스플레이 해상도·구성 변경 — 모든 최상위 창에 브로드캐스트된다(서브클래싱한 메인 창도 받는다)
         const int WmRButtonUp = 0x0205;    // 콜백 lParam 하위 워드 — 아이콘 우클릭 뗌
         const int WmLButtonUp = 0x0202;    // 콜백 lParam 하위 워드 — 아이콘 좌클릭 뗌(같은 메뉴)
         const int TrayId = 1;              // NOTIFYICONDATA.uID (콜백 wParam으로 회신됨)
@@ -138,6 +141,9 @@ namespace OpenMascotAI.Windows.Tray
         NotifyIconData _data;             // 등록본 — TaskbarCreated 재등록에 그대로 재사용
         bool _menuOpen; // TrackPopupMenu 모달 중 재진입 가드
         readonly Queue<int> _pendingCommands = new Queue<int>();   // WndProc → Update로 넘기는 선택 커맨드(lock으로 보호)
+        // WM_DISPLAYCHANGE 디바운스(D37) — WndProc이 Note, Update가 TakeDue. 시각은 Unity API 대신 Stopwatch(WndProc 문맥에서도 안전), lock으로 보호
+        readonly DisplayChangeDebounce _displayChange = new DisplayChangeDebounce();
+        static readonly System.Diagnostics.Stopwatch s_clock = System.Diagnostics.Stopwatch.StartNew();
 #if !UNITY_EDITOR
         string _tooltip;                  // 늦은 설치(창 핸들 재시도)에 쓸 툴팁
         int _installRetryFrames;          // 창 핸들을 못 찾았을 때 남은 재시도 프레임(D20, 처음 값은 MainWindowLocator.RetryFrames) — 0이면 재시도 없음
@@ -150,6 +156,12 @@ namespace OpenMascotAI.Windows.Tray
         /// <summary>Install 때 창 핸들이 없어 미뤘던 설치가 재시도로 성공했을 때 한 번 — 호출부가 그때 작업표시줄 숨김을 켠다.</summary>
         public event Action InstalledLate;
 #pragma warning restore 0067
+
+        /// <summary>
+        /// 디스플레이 구성이 바뀌었다(WM_DISPLAYCHANGE — 모니터 연결·분리·해상도 변경, D37). 메시지가 몰려 와도 마지막 메시지 1초 뒤에 한 번,
+        /// Unity 프레임(Update)에서 발생한다. 호출부가 표시 모니터 선택을 다시 적용한다(TransparentApp.OnDisplayConfigurationChanged).
+        /// </summary>
+        public event Action DisplayChanged;
 
         #endregion
 
@@ -344,6 +356,9 @@ namespace OpenMascotAI.Windows.Tray
 
             try
             {
+                // 디스플레이 변경 — 시각만 적어 두고(디바운스) 원 프로시저로도 넘긴다(Unity도 이 메시지를 처리한다).
+                if (msg == WmDisplayChange)
+                    lock (self._displayChange) self._displayChange.Note(s_clock.Elapsed.TotalSeconds);
                 if (msg == WmTrayIcon && wParam.ToInt64() == TrayId)
                 {
                     long ev = lParam.ToInt64() & 0xFFFF;
@@ -424,6 +439,14 @@ namespace OpenMascotAI.Windows.Tray
 #if !UNITY_EDITOR
             if (_installRetryFrames > 0 && !Installed) RetryInstall();
 #endif
+            bool displayDue;
+            lock (_displayChange) displayDue = _displayChange.TakeDue(s_clock.Elapsed.TotalSeconds);
+            if (displayDue)
+            {
+                DebugLog.Verbose("[Tray] 디스플레이 구성 변경 — 표시 모니터를 다시 적용");
+                try { DisplayChanged?.Invoke(); }
+                catch (Exception e) { Debug.LogError("[Tray] 디스플레이 변경 처리 예외: " + e); }
+            }
             // WndProc(네이티브 재진입 문맥)에서 바로 실행하지 않고 Unity 프레임에서 소비
             while (true)
             {

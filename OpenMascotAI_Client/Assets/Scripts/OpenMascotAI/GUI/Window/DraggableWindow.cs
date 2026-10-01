@@ -92,6 +92,9 @@ namespace OpenMascotAI.GUI.Window
             SetPosition(ClampToScreen(_rt.position));
         }
 
+        /// <summary>이미 열린 창을 맨 앞으로 — 팝업·잠금 경계 아래까지만(열 때와 같은 규칙). 자비스 "설정/로그 열어줘"가 열린 창에 부른다(D32).</summary>
+        public void BringToFront() => RaiseWithinBoundary(fallbackToTop: false);
+
         /// <summary>창 어디든 누르면 z-order를 올린다(드래그 판정은 하지 않는다).</summary>
         public void OnPointerDown(PointerEventData e)
         {

@@ -43,5 +43,32 @@ namespace OpenMascotAI.Layout.Tests
             Assert.AreEqual(StatusLightState.Off,
                 VadLightRule.Decide(true, false, true, RejectFlash.UntilFrom(10f), 10.5f));
         }
+
+        // ── 마이크 장치 고장(D30) — 인자 순서: vadExists, micRunning, micFault, speakerError, rejectUntil, now ──
+
+        [Test]
+        public void MicFault_WhileStopped_IsError()
+        {
+            // 헤드셋을 뽑아 녹음을 멈췄거나 마이크를 열지 못했다 — 꺼짐(회색)이 아니라 고장(빨강)으로 보여야 "듣는 중"으로 오해하지 않는다.
+            Assert.AreEqual(StatusLightState.Error, VadLightRule.Decide(true, false, true, false, 0f, 10f));
+        }
+
+        [Test]
+        public void MicFault_Ignored_WhenRunningAgain()
+        {
+            // 다시 켜는 데 성공하면 호출부가 고장 표식을 지운다 — 그래도 남아 있으면 켜짐이 이긴다(실제로 듣고 있다).
+            Assert.AreEqual(StatusLightState.On, VadLightRule.Decide(true, true, true, false, 0f, 10f));
+        }
+
+        [Test]
+        public void NoModel_StillBeatsMicFault()
+            => Assert.AreEqual(StatusLightState.Error, VadLightRule.Decide(false, false, true, false, 0f, 10f));
+
+        [Test]
+        public void NoFault_MatchesOldOverload()
+        {
+            Assert.AreEqual(VadLightRule.Decide(true, false, false, 0f, 10f), VadLightRule.Decide(true, false, false, false, 0f, 10f));
+            Assert.AreEqual(VadLightRule.Decide(true, true, true, 0f, 10f), VadLightRule.Decide(true, true, false, true, 0f, 10f));
+        }
     }
 }

@@ -11,12 +11,53 @@ using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Intro
 {
+    /// <summary>내려받은 업데이트 zip을 무엇으로 검증하는가(D36) — sha256 사이드카 &gt; 자산 digest &gt; 크기만 &gt; 검증 불가.</summary>
+    public enum UpdateVerification
+    {
+        /// <summary>릴리스의 *-win64.zip.sha256 사이드카.</summary>
+        Sidecar,
+        /// <summary>GitHub 릴리스 API 자산 digest("sha256:…").</summary>
+        Digest,
+        /// <summary>해시는 없고 자산 크기만 안다 — 잘린 다운로드만 잡는다.</summary>
+        SizeOnly,
+        /// <summary>아무것도 없다 — 사용자에게 진행 여부를 묻는다.</summary>
+        None,
+    }
+
     /// <summary>업데이트 확인 단계의 순수 판정·문구·적용 모드 인자 규약. 네트워크·파일은 UpdateChecker/UpdateApplier.</summary>
     public static class UpdateFlowModel
     {
+        /// <summary>검증 불가 업데이트를 설치할지 묻는 문구(D36).</summary>
+        public static string UnverifiedPromptText => Loc.T("이 업데이트 파일은 무결성을 확인할 수 없습니다. 그래도 설치할까요?");
+        /// <summary>검증 불가 질문의 왼쪽 버튼 라벨.</summary>
+        public static string InstallAnywayLabel => Loc.T("그래도 설치");
+        /// <summary>릴리스 페이지를 여는 링크·버튼 라벨(인트로 질문 화면·설정창 업데이트 탭 공용, A8 #14).</summary>
+        public static string NotesLabel => Loc.T("변경 내용 보기");
+
+        /// <summary>검증 방법 — 사이드카 주소가 있으면 Sidecar, 자산 digest가 있으면 Digest, 크기만 있으면 SizeOnly, 없으면 None(info가 null이어도).</summary>
+        public static UpdateVerification VerificationFor(ReleaseInfo info)
+        {
+            if (info == null) return UpdateVerification.None;
+            if (!string.IsNullOrEmpty(info.Sha256Url)) return UpdateVerification.Sidecar;
+            if (!string.IsNullOrEmpty(info.ZipSha256)) return UpdateVerification.Digest;
+            return info.ZipSize > 0 ? UpdateVerification.SizeOnly : UpdateVerification.None;
+        }
+
+        /// <summary>받은 파일 크기가 자산 크기와 같은가 — 자산 크기를 모르면(0 이하) 검사하지 않고 true.</summary>
+        public static bool SizeMatches(long expectedSize, long actualSize) => expectedSize <= 0 || expectedSize == actualSize;
+
+        /// <summary>"변경 내용 보기"로 열어도 되는 주소인가 — https만(릴리스 피드에서 온 값이라도 다른 스킴은 열지 않는다).</summary>
+        public static bool IsOpenableNotesUrl(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            var u = url.Trim();
+            return u.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(u, UriKind.Absolute, out _);
+        }
+
         /// <summary>프롬프트 왼쪽 버튼 라벨.</summary>
         public static string UpdateNowLabel => Loc.T("지금 업데이트");
-        /// <summary>프롬프트 오른쪽 버튼 라벨 — 누르면 그 태그를 skippedVersion으로 기억.</summary>
+        /// <summary>질문 화면 오른쪽 버튼 라벨 — 업데이트 질문과 검증 불가 질문이 함께 쓴다. 업데이트 질문에서 누르면 그 태그를 skippedVersion으로
+        /// 기억하고, 검증 불가 질문에서 누르면 설치만 하지 않는다(건너뛴 버전으로 기록하지 않는다 — 검증할 수 없었을 뿐 사용자가 버전을 거절한 것이 아니다).</summary>
         public static string LaterLabel => Loc.T("나중에");
         /// <summary>다운로드 중 진행 바 왼쪽 라벨.</summary>
         public static string DownloadLabel => Loc.T("업데이트 내려받는 중");

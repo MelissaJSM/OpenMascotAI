@@ -195,8 +195,8 @@ namespace OpenMascotAI.Native
         [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, IntPtr dwExtraInfo);
         /// <summary>입력 항목 배열 주입 — TypeUnicode의 문자 단위 타이핑. cbSize는 Marshal.SizeOf(INPUT)와 같아야 한다.</summary>
         [DllImport("user32.dll")] public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
-        /// <summary>워크스테이션 잠금(Win+L과 같음) — 자비스 lock 도구.</summary>
-        [DllImport("user32.dll")] public static extern void LockWorkStation();
+        /// <summary>워크스테이션 잠금(Win+L과 같음) — 자비스 lock 도구. 잠금 요청이 받아들여지지 않으면 false(D29: 반환값으로 성공을 판정한다).</summary>
+        [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool LockWorkStation();
         /// <summary>시스템 매개변수 설정(문자열 입력판) — 배경화면 설정(SPI_SETDESKWALLPAPER).</summary>
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, string pvParam, uint fWinIni);
         /// <summary>시스템 매개변수 조회(버퍼 출력판) — 배경화면 경로 읽기(SPI_GETDESKWALLPAPER).</summary>
@@ -251,6 +251,53 @@ namespace OpenMascotAI.Native
         [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", CharSet = CharSet.Unicode, SetLastError = true)] public static extern int SHFileOperation(ref SHFILEOPSTRUCT lpFileOp);
         /// <summary>휴지통 비우기 — 자비스 empty_recycle_bin 도구. pszRootPath null이면 모든 드라이브.</summary>
         [DllImport("shell32.dll", EntryPoint = "SHEmptyRecycleBinW", CharSet = CharSet.Unicode)] public static extern int SHEmptyRecycleBin(IntPtr hwnd, string pszRootPath, uint dwFlags);
+        /// <summary>알려진 폴더(문서·다운로드 등)의 실제 경로 — 결과 버퍼는 CoTaskMemFree로 풀어야 한다(KnownFolderPath가 처리).</summary>
+        [DllImport("shell32.dll", ExactSpelling = true)]
+        static extern int SHGetKnownFolderPath(ref Guid rfid, uint dwFlags, IntPtr hToken, out IntPtr ppszPath);
+
+        /// <summary>FOLDERID_Documents — 문서(OneDrive 백업·위치 이동을 따라간다).</summary>
+        public static readonly Guid FolderDocuments = new Guid("FDD39AD0-238F-46AF-ADB4-6C85480369C7");
+        /// <summary>FOLDERID_Downloads — 다운로드.</summary>
+        public static readonly Guid FolderDownloads = new Guid("374DE290-123F-4565-9164-39C4925E467B");
+        /// <summary>FOLDERID_Pictures — 사진.</summary>
+        public static readonly Guid FolderPictures = new Guid("33E28130-4E1E-4676-835A-98395C3BC3BB");
+        /// <summary>FOLDERID_Music — 음악.</summary>
+        public static readonly Guid FolderMusic = new Guid("4BD8D571-6D19-48D3-BE97-422220080E43");
+        /// <summary>FOLDERID_Videos — 동영상.</summary>
+        public static readonly Guid FolderVideos = new Guid("18989B1D-99B5-455B-841C-AB7C74E4DDFC");
+
+        /// <summary>
+        /// 알려진 폴더의 실제 경로(SHGetKnownFolderPath). OneDrive 폴더 백업이나 사용자가 폴더 위치를 옮긴 PC에서도 맞는 곳을 준다 —
+        /// 홈 아래 "Documents" 같은 고정 이름은 그런 PC에서 다른 곳을 가리킨다(D31). 실패하면 null(호출부가 고정 이름으로 폴백).
+        /// </summary>
+        public static string KnownFolderPath(Guid folderId)
+        {
+            IntPtr p = IntPtr.Zero;
+            try
+            {
+                var id = folderId;
+                if (SHGetKnownFolderPath(ref id, 0, IntPtr.Zero, out p) != 0 || p == IntPtr.Zero) return null;
+                var s = Marshal.PtrToStringUni(p);
+                return string.IsNullOrWhiteSpace(s) ? null : s;
+            }
+            catch (Exception) { return null; }
+            finally { if (p != IntPtr.Zero) Marshal.FreeCoTaskMem(p); }
+        }
+
+        // ── kernel32: 파일 특성 ──────────────────────────────────────────
+        /// <summary>파일 특성 비트(FILE_ATTRIBUTE_*) — 실패하면 INVALID_FILE_ATTRIBUTES(0xFFFFFFFF).</summary>
+        [DllImport("kernel32.dll", EntryPoint = "GetFileAttributesW", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern uint GetFileAttributesW(string lpFileName);
+        /// <summary>GetFileAttributes 실패 값.</summary>
+        public const uint InvalidFileAttributes = 0xFFFFFFFF;
+
+        /// <summary>파일 특성 비트를 그대로 읽는다(클라우드 전용 파일 판별용 — BCL FileAttributes에 없는 RECALL_* 비트까지). 실패하면 InvalidFileAttributes.</summary>
+        public static uint FileAttributesOf(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return InvalidFileAttributes;
+            try { return GetFileAttributesW(path); }
+            catch (Exception) { return InvalidFileAttributes; }
+        }
 
         // ── 헬퍼: 창 ─────────────────────────────────────────────────────
         /// <summary>창 제목. 제목이 없거나 조회 실패면 "".</summary>
@@ -348,18 +395,43 @@ namespace OpenMascotAI.Native
             keybd_event((byte)vk, 0, KEYEVENTF_KEYUP, IntPtr.Zero);
         }
 
-        /// <summary>SendInput(KEYEVENTF_UNICODE)로 문자 단위 입력 — 가상 키가 없는 한글 등도 그대로 타이핑된다.</summary>
-        public static void TypeUnicode(string text)
+        /// <summary>
+        /// SendInput(KEYEVENTF_UNICODE)로 문자 단위 입력 — 가상 키가 없는 한글 등도 그대로 타이핑된다.
+        /// 모든 입력이 들어갔으면 true. SendInput이 0을 돌려주면(대상이 관리자 권한 창이라 UIPI가 막는 등) 그 글자에서 멈추고 false(D29).
+        /// </summary>
+        public static bool TypeUnicode(string text)
         {
-            if (string.IsNullOrEmpty(text)) return;
+            int size = Marshal.SizeOf(typeof(INPUT));
+            return TypeUnicode(text, (ch, keyUp) => SendInput(1, new[] { UnicodeKey(ch, keyUp) }, size) != 0);
+        }
+
+        /// <summary>
+        /// TypeUnicode의 누름·뗌 순서(전송 함수를 바꿔 끼우는 테스트 창구). send(글자, 뗌인가)가 false면 그 전송이 실패한 것이다.
+        /// 글자마다 누름 뒤 뗌을 보내고, 누름이 실패해도 뗌은 보낸다 — 키가 눌린 채로 남지 않게(K3 검토). 실패가 있었으면 그 글자에서 멈추고 false.
+        /// </summary>
+        public static bool TypeUnicode(string text, Func<char, bool, bool> send)
+        {
+            if (send == null) throw new ArgumentNullException(nameof(send));
+            if (string.IsNullOrEmpty(text)) return true;
             foreach (var ch in text)
             {
-                var down = new INPUT { type = INPUT_KEYBOARD, ki = new KEYBDINPUT { wVk = 0, wScan = ch, dwFlags = KEYEVENTF_UNICODE, time = 0, dwExtraInfo = IntPtr.Zero } };
-                var up = new INPUT { type = INPUT_KEYBOARD, ki = new KEYBDINPUT { wVk = 0, wScan = ch, dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, time = 0, dwExtraInfo = IntPtr.Zero } };
-                SendInput(1, new[] { down }, Marshal.SizeOf(typeof(INPUT)));
-                SendInput(1, new[] { up }, Marshal.SizeOf(typeof(INPUT)));
+                bool down = send(ch, false);
+                bool up = send(ch, true);   // 누름 결과와 관계없이 보낸다
+                if (!down || !up) return false;
             }
+            return true;
         }
+
+        /// <summary>KEYEVENTF_UNICODE 키 입력 항목 하나(누름 또는 뗌) — wVk=0, wScan=글자.</summary>
+        static INPUT UnicodeKey(char ch, bool keyUp) => new INPUT
+        {
+            type = INPUT_KEYBOARD,
+            ki = new KEYBDINPUT
+            {
+                wVk = 0, wScan = ch, time = 0, dwExtraInfo = IntPtr.Zero,
+                dwFlags = keyUp ? KEYEVENTF_UNICODE | KEYEVENTF_KEYUP : KEYEVENTF_UNICODE,
+            },
+        };
 
         // ── 헬퍼: 모니터 ──────────────────────────────────────────────────
         /// <summary>ListMonitors 항목 — HMONITOR·전체 rect·작업 영역·주 모니터 여부·GDI 장치 이름.</summary>

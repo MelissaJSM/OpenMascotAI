@@ -31,6 +31,35 @@ namespace OpenMascotAI.Jarvis.Tests
             try { Directory.Delete(Path.GetDirectoryName(_root), true); } catch (System.Exception) { }
         }
 
+        // ── 기본 범위(D31 잔여, K3 검토) ────────────────────────────────────
+        [Test]
+        public void DefaultRoots_DownloadsComesFromKnownFolderLookup()
+        {
+            // 다운로드는 홈 아래 고정 이름이 아니라 JarvisPaths의 알려진 폴더 조회로 정한다 — 위치를 옮긴 PC에서 다른 곳을 색인했다.
+            string home = Path.Combine(_root, "home"), moved = Path.Combine(_root, "MovedDownloads");
+            var paths = new JarvisPaths(home, Path.Combine(home, "Desktop"), _ => null, null,
+                                        key => key == JarvisPaths.DownloadsKey ? moved : null);
+            var roots = FileIndex.DefaultRoots(paths);
+            CollectionAssert.Contains(roots, moved);
+            CollectionAssert.DoesNotContain(roots, Path.Combine(home, "Downloads"));
+        }
+
+        [Test]
+        public void DefaultRoots_LookupFails_FallsBackToHomeDownloads()
+        {
+            string home = Path.Combine(_root, "home");
+            var paths = new JarvisPaths(home, Path.Combine(home, "Desktop"), _ => null, null, _ => null);
+            CollectionAssert.Contains(FileIndex.DefaultRoots(paths), Path.Combine(home, "Downloads"));
+        }
+
+        [Test]
+        public void DefaultRoots_UnknownHome_NeverAddsRelativeDownloads()
+        {
+            // 홈을 모르면(빈 값) 상대 경로 "Downloads"를 루트로 넣지 않는다 — 작업 폴더 기준으로 엉뚱한 곳을 색인하지 않게(종전 가드 유지).
+            var paths = new JarvisPaths("", "", _ => null, null, _ => null);
+            foreach (var r in FileIndex.DefaultRoots(paths)) Assert.IsTrue(Path.IsPathRooted(r), r);
+        }
+
         // ── 매칭(순수) ──────────────────────────────────────────────────────
         [TestCase("보고서", @"C:\u\문서\보고서_최종.txt", true)]
         [TestCase("*보고서*", @"C:\u\문서\보고서_최종.txt", true)]

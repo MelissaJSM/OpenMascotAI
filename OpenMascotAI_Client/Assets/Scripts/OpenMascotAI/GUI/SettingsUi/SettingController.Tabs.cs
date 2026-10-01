@@ -113,6 +113,19 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
         }
 
+        /// <summary>
+        /// 설정창을 열거나, 이미 열려 있으면 닫지 않고 맨 앞으로 가져오기만 한다(자비스 open_settings, D32) — 토글식 OnSettings를 그대로 부르면
+        /// 열려 있던 창이 닫히는데 자비스는 "열었어요"라고 했다. 새로 열었으면 true, 원래 열려 있었으면 false.
+        /// </summary>
+        public bool OpenOrFocus()
+        {
+            if (!SettingsOpen) { OnSettings(); return true; }
+            var panel = _panelManager != null ? _panelManager.Panels[(int)UISettingEnums.PanelsEnum.SettingPanel] : null;
+            var win = panel != null ? panel.GetComponent<OpenMascotAI.GUI.Window.DraggableWindow>() : null;
+            if (win != null) win.BringToFront();
+            return false;
+        }
+
         /// <summary>설정창을 연 뒤 특정 탭으로 이동 (트레이·자비스 진입점 — 6차).
         /// 팝업 내용이 탭으로 옮겨가면서 트레이는 '창 열고 해당 탭 선택'으로 동작한다.
         /// 이미 열려 있으면 탭만 바꾼다(토글식 OnSettings를 그대로 쓰면 닫혀버린다).</summary>

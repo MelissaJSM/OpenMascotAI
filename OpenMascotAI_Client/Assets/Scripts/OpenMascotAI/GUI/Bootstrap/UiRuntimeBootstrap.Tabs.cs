@@ -24,7 +24,7 @@ using OpenMascotAI.Windows.Process;
 using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.GUI.Bootstrap
 {
-    /// <summary>UiRuntimeBootstrap의 설정창 탭 배선 — NavRail 14탭 전환과 탭별 위젯(가이드·초기화·업데이트·디버그·자비스·잠금·비밀번호·캡처) 부분(partial).</summary>
+    /// <summary>UiRuntimeBootstrap의 설정창 탭 배선 — NavRail 14탭 전환과 탭별 위젯(가이드·초기화·업데이트·사운드·디버그·잠금·비밀번호·서버 재부팅 확인 카드·캡처) 부분(partial).</summary>
     public static partial class UiRuntimeBootstrap
     {
         /// <summary>
@@ -300,9 +300,16 @@ namespace OpenMascotAI.GUI.Bootstrap
             if (server == null)
             { Debug.LogError("[UiBootstrap] ServerClient 미발견 — 서버 재부팅 버튼 배선 생략"); btn.interactable = false; return; }
 
-            // ForceResetButton → ForceReset(행) → Card(서버 연결 설정) → 스크롤 목록
+            // ForceResetButton → ForceReset(행) → Card(서버 연결 설정) → 스크롤 목록. 이름만 찾고 구조를 가정하던 것을 확인한다(K1 검토 후속) —
+            // 카드 아래에 확인 카드를 끼우려면 목록이 세로 레이아웃이어야 한다. 아니면 엉뚱한 곳에 끼우지 않고 버튼을 끈다(확인 없이 재시작하는 배선도 없다).
             var card = btnTr.parent != null ? btnTr.parent.parent : null;
             var list = card != null ? card.parent : null;
+            if (!RebootCardPlacementOk(btnTr, card, list))
+            {
+                Debug.LogError($"[UiBootstrap] 서버 재부팅 버튼 주변 구조가 예상과 다름(ForceReset/Card/세로 목록) — 행 {btnTr.parent?.name}, 카드 {card?.name}, 목록 {list?.name}; 버튼을 끈다");
+                btn.interactable = false;
+                return;
+            }
             var source = settingRt.Find("ContentArea/Reset/Viewport/Content/ConfirmCard");
             var confirm = list != null
                 ? InlineConfirmCard.Create(source, list, card.GetSiblingIndex() + 1, RebootConfirmName,
@@ -317,6 +324,17 @@ namespace OpenMascotAI.GUI.Bootstrap
             }
             btn.onClick.AddListener(() => InlineConfirmCard.Show(confirm));
             Debug.Log("[UiBootstrap] 서버 탭 '서버 재부팅' — 확인 카드 배선 완료");
+        }
+
+        /// <summary>
+        /// 서버 재부팅 확인 카드를 끼울 자리가 예상 구조인가 — 버튼의 부모가 ForceReset 행, 그 부모가 Card, 카드의 부모가 VerticalLayoutGroup 목록.
+        /// 카드는 목록의 형제로 끼워 넣어 레이아웃이 밀어 주는 것을 전제로 하므로, 목록이 세로 레이아웃이 아니면 겹쳐 그려진다.
+        /// </summary>
+        static bool RebootCardPlacementOk(Transform button, Transform card, Transform list)
+        {
+            if (button == null || button.parent == null || card == null || list == null) return false;
+            if (button.parent.name != "ForceReset" || card.name != "Card") return false;
+            return list.GetComponent<VerticalLayoutGroup>() != null;
         }
 
         /// <summary>

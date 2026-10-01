@@ -36,6 +36,9 @@ namespace OpenMascotAI.AudioBridge
         const string MicBusyMessage = "마이크가 아직 사용 중입니다 — 잠시 후 다시 시도";   // loc-key
         const string BusyMessage = "준비 중입니다 — 잠시 후 다시 시도";   // loc-key
         const string NoSpeechMessage = "30초 동안 발화가 감지되지 않았습니다 — 다시 시도";   // loc-key
+        // 녹음 중 마이크가 멈췄을 때(D30) — 들어오다 끊김 / 한 번도 소리가 들어오지 않음
+        const string MicLostMessage = "마이크 연결이 끊겼습니다 — 장치를 다시 연결한 뒤 다시 시도";   // loc-key
+        const string MicSilentMessage = "마이크에서 소리가 들어오지 않습니다 — 장치 연결과 Windows 마이크 권한을 확인";   // loc-key
 
         MicrophoneRecord _mic;        // Awake에서 자기 GO에 붙인 전용 마이크(메인 마이크와 별개 인스턴스)
         VoicePipeline _pipeline;      // Begin마다 새로 만들고 Teardown이 버린다
@@ -155,6 +158,7 @@ namespace OpenMascotAI.AudioBridge
                 _pipeline.SpeechActivityChanged += OnSpeechActivity;
                 _worker = new VoicePipelineWorker(_pipeline);
                 _mic.OnAudioChunk += OnChunk;
+                _mic.RecordingLost += OnMicLost;
                 await _mic.StartRecordAsync();
                 // 마이크까지 열린 뒤 취소된 경우 — 여기서만 Teardown이 열린 장치를 되돌린다(어댑터 캐시는 유지).
                 if (token != _beginToken) { Teardown(); return; }
@@ -200,6 +204,17 @@ namespace OpenMascotAI.AudioBridge
             catch (Exception e) { DebugLog.Verbose("[Sampler] 레벨 콜백 예외: " + e); }
         }
 
+        /// <summary>MicrophoneRecord.RecordingLost 구독자(메인 스레드, D30) — 녹음을 접고 카드에 이유를 알린다(30초 무발화 타임아웃을 기다리지 않는다).</summary>
+        void OnMicLost(bool neverStarted)
+        {
+            var cb = _onError;
+            _beginToken++;   // 늦게 도착할 발화 콜백을 폐기 처리한다(세대 토큰 규율)
+            Teardown();
+            DebugLog.Verbose("[Sampler] 마이크가 멈춤 — 녹음 종료");
+            try { cb?.Invoke(Loc.T(neverStarted ? MicSilentMessage : MicLostMessage)); }
+            catch (Exception e) { DebugLog.Verbose("[Sampler] 끊김 콜백 예외: " + e); }
+        }
+
         // 워커 스레드 → 메인 스레드. 세대 토큰이 바뀐 뒤 도착한 것은 이미 폐기된 흐름의 잔여물이라 버린다.
         /// <summary>VoicePipeline.SpeechActivityChanged 구독자 — 발화 상태를 메인 스레드의 _speaking으로 옮긴다.</summary>
         void OnSpeechActivity(bool active)
@@ -241,6 +256,7 @@ namespace OpenMascotAI.AudioBridge
             if (_mic != null)
             {
                 _mic.OnAudioChunk -= OnChunk;
+                _mic.RecordingLost -= OnMicLost;
                 try { if (_mic.isRecording) _mic.StopRecord(); } catch (Exception e) { DebugLog.Verbose(e.ToString()); }
             }
             if (_pipeline != null)

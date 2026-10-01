@@ -112,7 +112,12 @@ namespace OpenMascotAI.Server
                         _serverCompat = compat;
                         _healthChecked = true;
                         if (newlyMismatched)   // 재연결마다 헬스체크가 다시 돌아도 경고는 불일치로 바뀔 때 한 번만
-                            Debug.LogWarning($"[Version] 서버 {RuntimeState.ServerVersion} ≠ 클라 {Application.version} — 서버 업데이트 권장");
+                        {
+                            Debug.LogWarning($"[Version] 서버 {RuntimeState.ServerVersion} ≠ 클라 {Application.version} — 낮은 쪽 업데이트 권장");
+                            // 말풍선으로도 한 번(A8 #14) — 낮은 쪽(서버/클라)을 올리라고 안내한다. 대기열이 같은 문구를 실행 동안 한 번만 띄운다.
+                            OpenMascotAI.GUI.Widgets.PendingNoticeRunner.Queue.Enqueue(
+                                OpenMascotAI.Intro.VersionCompat.MismatchNotice(Application.version, RuntimeState.ServerVersion));
+                        }
                         SetConnectedStatus();   // 이미 "정상"으로 칠해진 상태 줄에 꼬리를 반영
                         // 로그창을 열어 둔 채 서버가 (재)기동됐으면 목록을 다시 받는다 (2026-09-11 실시간 갱신)
                         GameManager.Instance?.LogController?.ReloadIfOpen();

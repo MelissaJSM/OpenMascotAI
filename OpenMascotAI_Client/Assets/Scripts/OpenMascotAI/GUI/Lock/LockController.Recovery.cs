@@ -21,6 +21,7 @@ namespace OpenMascotAI.GUI.Lock
     /// LockController의 잠금 화면 복구 부분(partial). 2단계: [비밀번호를 잊었나요?] → 확인 보기의 [되돌리기].
     /// 보안이 낮아지지 않는다 — 비밀번호 해시는 settings.json에 있어 파일을 지우면 어차피 풀리고, 초기화는 대화 기록·기억(서버 DB)을 건드리지 않는다.
     /// 모양은 잠금 카드의 기존 요소(제목·안내 텍스트·[확인] 버튼)를 복제해 맞추고, 표시/숨김은 SetActive만 쓴다(투명 창 알파 0 프레임 금지).
+    /// [비밀번호를 잊었나요?]·[취소]는 보조 버튼 스타일(SecondaryButtonStyle) — 주 동작([확인]·[되돌리기])과 같은 무게로 보이지 않게(K1 검토 후속).
     /// </summary>
     public partial class LockController
     {
@@ -63,16 +64,24 @@ namespace OpenMascotAI.GUI.Lock
                 Debug.LogWarning("[LockController] 잠금 카드 구조가 예상과 다름(LockCard/Lock/Head·Main·Bottom/Ok) — 비밀번호 복구 경로 생략");
                 return;
             }
+            // 아래 배치 산술은 본문(Lock)과 [확인]이 아래 끝 기준(앵커·피벗 y = 0)으로 붙어 있다고 가정한다 — 이름만 맞고 앵커가 다르면
+            // 카드를 늘린 만큼 본문이 엉뚱하게 밀려 잠금 화면이 깨진다. 확인하고 틀리면 건너뛴다(잠금 자체는 그대로, K1 검토 후속).
+            if (!BottomAnchored(body) || !BottomAnchored(okSource))
+            {
+                Debug.LogWarning($"[LockController] 잠금 카드 앵커가 예상과 다름(본문·[확인]은 아래 끝 기준이어야 함) — 본문 {Describe(body)}, 확인 {Describe(okSource)}; 비밀번호 복구 경로 생략");
+                return;
+            }
 
             // 1) 카드를 아래로 늘린다 — 본문은 카드 아래 기준으로 붙어 있어 늘린 만큼 올려야 제자리에 남는다.
             card.sizeDelta = new Vector2(card.sizeDelta.x, card.sizeDelta.y + ForgotStripHeight);
             body.anchoredPosition = new Vector2(body.anchoredPosition.x, body.anchoredPosition.y + ForgotStripHeight);
 
-            // 2) [비밀번호를 잊었나요?] — 늘린 줄 가운데, 보조 버튼이라 글자는 한 단계 작게.
+            // 2) [비밀번호를 잊었나요?] — 늘린 줄 가운데, 보조 버튼이라 글자는 한 단계 작게·보조 스타일.
             _forgotButton = CloneButton(okSource, card, ForgotButtonName, Loc.T(ForgotLabel), ShowRecoveryView);
             Place((RectTransform)_forgotButton.transform, 0f, ForgotBottomMargin, ForgotButtonWidth, ForgotButtonHeight);
             var forgotText = _forgotButton.GetComponentInChildren<TMP_Text>(true);
             if (forgotText != null) forgotText.fontSize = UiTheme.FontSmall;
+            ApplySecondaryStyle(_forgotButton);
 
             // 3) 확인 보기 — 본문과 같은 자리·크기. 제목·안내는 본문 것을 복제(같은 글꼴·크기), 버튼은 [확인]을 복제해 [취소][되돌리기].
             var viewGo = new GameObject(RecoveryViewName, typeof(RectTransform));
@@ -91,6 +100,7 @@ namespace OpenMascotAI.GUI.Lock
             float half = (RecoveryButtonWidth + RecoveryButtonGap) * 0.5f;
             var cancel = CloneButton(okSource, view, "RecoveryCancel", Loc.T(RecoveryCancelLabel), HideRecoveryView);
             Place((RectTransform)cancel.transform, -half, buttonBottom, RecoveryButtonWidth, buttonHeight);
+            ApplySecondaryStyle(cancel);   // [되돌리기]가 주 동작 — [취소]는 보조
             var ok = CloneButton(okSource, view, "RecoveryOk", Loc.T(RecoveryOkLabel), ConfirmRecovery);
             Place((RectTransform)ok.transform, half, buttonBottom, RecoveryButtonWidth, buttonHeight);
             _recoveryOk = ok.GetComponent<Button>();
@@ -157,6 +167,22 @@ namespace OpenMascotAI.GUI.Lock
             button.onClick.AddListener(onClick);
             SetChildText(go, label);
             return go;
+        }
+
+        /// <summary>앵커·피벗의 y가 모두 0인가(부모 아래 끝 기준 배치) — InstallRecovery의 배치 산술 전제.</summary>
+        static bool BottomAnchored(RectTransform rt)
+            => rt != null && Mathf.Approximately(rt.anchorMin.y, 0f) && Mathf.Approximately(rt.anchorMax.y, 0f) && Mathf.Approximately(rt.pivot.y, 0f);
+
+        /// <summary>로그용 앵커·피벗 요약.</summary>
+        static string Describe(RectTransform rt)
+            => rt == null ? "(없음)" : $"anchor y {rt.anchorMin.y:0.##}~{rt.anchorMax.y:0.##}, pivot y {rt.pivot.y:0.##}";   // loc-ignore 로그 전용
+
+        /// <summary>복제한 버튼을 보조 버튼 스타일로(배경은 카드에 묻히고 라벨은 흐리게, 호버 때 드러남).</summary>
+        static void ApplySecondaryStyle(GameObject go)
+        {
+            var button = go != null ? go.GetComponent<Button>() : null;
+            if (button == null) return;
+            OpenMascotAI.GUI.Widgets.SecondaryButtonStyle.Apply(button, button.targetGraphic as Image, go.GetComponentInChildren<TMP_Text>(true));
         }
 
         /// <summary>복제본 안의 첫 TMP 텍스트를 바꾼다(없으면 무시).</summary>

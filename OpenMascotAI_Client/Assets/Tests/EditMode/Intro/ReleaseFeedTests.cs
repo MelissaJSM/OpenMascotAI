@@ -79,6 +79,59 @@ namespace OpenMascotAI.Intro.Tests
             Assert.AreEqual(123L, r.ZipSize);
         }
 
+        // ── 릴리스 노트 주소·자산 digest(D36·A8 #14) ──
+
+        // 중첩된 html_url(author·uploader)이 최상위보다 먼저 나오게 둔다 — 앞에서부터 처음 만난 키를 쓰는 구현이면 여기서 걸린다(K3 검토).
+        const string WithNotes = @"{
+  ""url"": ""https://api.github.com/repos/MelissaJSM/OpenMascotAI/releases/1"",
+  ""author"": { ""login"": ""x"", ""html_url"": ""https://github.com/x"" },
+  ""assets"": [
+    { ""name"": ""OpenMascotAI-v1.3.0-win64.zip"", ""size"": 100,
+      ""uploader"": { ""html_url"": ""https://github.com/u"" },
+      ""digest"": ""sha256:AFE49E9AFFA232FAA8212AED035417166F6ADE9B9470ACB53D4DBD28C0504E8D"",
+      ""browser_download_url"": ""https://e/x.zip"" }
+  ],
+  ""tag_name"": ""v1.3.0"",
+  ""html_url"": ""https://github.com/MelissaJSM/OpenMascotAI/releases/tag/v1.3.0""
+}";
+
+        [Test] public void TryParse_ReadsReleasePageUrl_NotNestedOnes()
+        {
+            Assert.IsTrue(ReleaseFeed.TryParse(WithNotes, out var r, out var err), err);
+            Assert.AreEqual("https://github.com/MelissaJSM/OpenMascotAI/releases/tag/v1.3.0", r.HtmlUrl);
+        }
+
+        [Test] public void TryParse_OnlyNestedHtmlUrl_LeavesEmpty()
+        {
+            const string j = @"{""author"":{""html_url"":""https://github.com/x""},""tag_name"":""v1.0.0"",""assets"":[{""name"":""OpenMascotAI-v1.0.0-win64.zip"",""size"":10,""uploader"":{""html_url"":""https://github.com/u""},""browser_download_url"":""https://e/x.zip""}]}";
+            Assert.IsTrue(ReleaseFeed.TryParse(j, out var r, out var err), err);
+            Assert.AreEqual("", r.HtmlUrl, "최상위 html_url이 없으면 중첩된 것을 대신 쓰지 않는다");
+        }
+
+        [Test] public void TryParse_ReadsZipDigest_AsLowercaseHex()
+        {
+            Assert.IsTrue(ReleaseFeed.TryParse(WithNotes, out var r, out _));
+            Assert.AreEqual("afe49e9affa232faa8212aed035417166f6ade9b9470acb53d4dbd28c0504e8d", r.ZipSha256);
+        }
+
+        [Test] public void TryParse_NoNotesNoDigest_LeavesEmpty()
+        {
+            const string j = @"{""tag_name"":""v1.0.0"",""assets"":[{""name"":""OpenMascotAI-v1.0.0-win64.zip"",""size"":10,""digest"":null,""browser_download_url"":""https://e/x.zip""}]}";
+            Assert.IsTrue(ReleaseFeed.TryParse(j, out var r, out _));
+            Assert.AreEqual("", r.HtmlUrl);
+            Assert.AreEqual("", r.ZipSha256);
+        }
+
+        [TestCase("sha256:afe49e9affa232faa8212aed035417166f6ade9b9470acb53d4dbd28c0504e8d", "afe49e9affa232faa8212aed035417166f6ade9b9470acb53d4dbd28c0504e8d")]
+        [TestCase("SHA256:AFE49E9AFFA232FAA8212AED035417166F6ADE9B9470ACB53D4DBD28C0504E8D", "afe49e9affa232faa8212aed035417166f6ade9b9470acb53d4dbd28c0504e8d")]
+        [TestCase("sha512:abcd", "")]
+        [TestCase("sha256:xyz", "")]
+        [TestCase("afe49e9affa232faa8212aed035417166f6ade9b9470acb53d4dbd28c0504e8d", "")]
+        [TestCase("", "")]
+        [TestCase(null, "")]
+        public void ParseSha256Digest(string digest, string expected)
+            => Assert.AreEqual(expected, ReleaseFeed.ParseSha256Digest(digest));
+
         [Test] public void TryParse_AssetWithEmptyUrl_IsIgnored()
         {
             const string j = @"{""tag_name"":""v1.0.0"",""assets"":[

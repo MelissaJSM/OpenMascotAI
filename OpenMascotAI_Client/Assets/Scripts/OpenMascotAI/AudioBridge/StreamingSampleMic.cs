@@ -74,12 +74,13 @@ namespace OpenMascotAI.AudioBridge
 
         #region Unity Lifecycle
 
-        /// <summary>GameManager에서 협력자(ActionManager·ServerClient·InputHandler)를 캐시한다.</summary>
+        /// <summary>GameManager에서 협력자(ActionManager·ServerClient·InputHandler)를 캐시한다. 지난 씬의 마이크 고장 표식은 지운다(새 세션 — 켤 때 다시 판정한다).</summary>
         private void Awake()
         {
             _actionManager = GameManager.Instance.ActionManager;
             _serverClient  = GameManager.Instance.ServerClient;
             _inputHandler  = GameManager.Instance.InputHandler;
+            RuntimeState.MicFault = false;
         }
 
         /// <summary>워커 스레드가 넘긴 발화 콜백(TranscribeAsync 시작)을 메인 스레드에서 비운다.</summary>

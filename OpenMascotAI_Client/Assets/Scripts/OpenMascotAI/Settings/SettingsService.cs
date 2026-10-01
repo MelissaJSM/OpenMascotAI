@@ -48,6 +48,7 @@ namespace OpenMascotAI.Settings
             FilePath = filePath;
             var loaded = SettingsStore.Load(filePath, out var status);
             LoadedFromFallback = status == LoadStatus.Unreadable;
+            s_unreadableCopyMade = false;   // 새로 읽었다 — 앞서 뜬 사본은 이번 원본의 사본이 아니다
             if (status == LoadStatus.Unreadable)
             {
                 // 정상일 수 있는 파일을 못 읽은 것뿐 — 기본값으로 덮어쓰거나 레거시를 재마이그레이션하면
@@ -87,6 +88,12 @@ namespace OpenMascotAI.Settings
         /// <summary>못 읽은 원본을 덮기 전에 남기는 사본의 태그 — settings.json.unreadable-&lt;시각&gt;.bak.</summary>
         public const string UnreadableBackupTag = "unreadable";
 
+        /// <summary>폴백 세션에서 설정창을 처음 열 때 한 번 띄우는 안내(K2 검토 후속) — 화면 문구라 쓰는 곳에서 Loc.T로 번역한다. 사람 이름은 넣지 않는다.</summary>
+        public const string FallbackSessionNotice = "설정 파일을 읽지 못해 기본 설정으로 시작했어요. 여기서 저장하면 원래 파일은 .bak 사본으로 남겨 둬요.";   // loc-key
+
+        // 이번 세션에 못 읽은 원본의 사본을 이미 남겼는가 — 사본은 성공하고 교체만 실패하는 잠금에서 명시적 저장마다 .bak이 쌓이지 않게 한 번만 뜬다.
+        static bool s_unreadableCopyMade;
+
         // 폴백 세션에서 자동 저장을 건너뛴다는 경고를 이미 남겼는가 — 자동 저장은 자주 불리므로 한 번만 알린다.
         static bool s_autoSaveSkipWarned;
 
@@ -95,6 +102,7 @@ namespace OpenMascotAI.Settings
         /// 위치·크기·3D 뷰·잠금 상태·업데이트 표식([지금 업데이트]·[나중에])처럼 쓰다 보면 생기는 기록은 SaveAuto. 성공 시 true (실패는 로그만, 메모리 값 유지).
         /// 폴백 세션(LoadedFromFallback)이면 먼저 원본을 다시 읽어 보고, 이 세션이 한 번도 반영하지 못한 원본을
         /// settings.json.unreadable-&lt;시각&gt;.bak으로 복사한 뒤 쓴다 — 사본을 못 뜨면(여전히 잠김) 쓰지 않고 false(D22).
+        /// 사본은 세션당 하나 — 사본 뒤 저장만 실패해 다시 누르는 경우 같은 원본의 사본을 또 만들지 않는다(K2 검토 후속).
         /// </summary>
         public static bool Save()
         {
@@ -186,6 +194,8 @@ namespace OpenMascotAI.Settings
         /// </summary>
         static bool PreserveUnreadableOriginal()
         {
+            // 이번 세션에 이미 사본을 떴다 — 그 뒤 저장이 실패했다면 원본은 그대로라 첫 사본이 여전히 원본이다(세션당 하나, K2 검토 후속).
+            if (s_unreadableCopyMade) return true;
             SettingsStore.Load(FilePath, out var status);
             if (status == LoadStatus.Missing || status == LoadStatus.Corrupt) return true;
             var copy = AtomicFile.CopyAside(FilePath, UnreadableBackupTag, System.DateTime.Now);
@@ -194,6 +204,7 @@ namespace OpenMascotAI.Settings
                 Debug.LogWarning("[SettingsService] 못 읽은 settings.json의 사본을 만들지 못해 저장하지 않는다(원본 보존) — 잠금이 풀린 뒤 다시 저장하면 된다");
                 return false;
             }
+            s_unreadableCopyMade = true;
             Debug.LogWarning("[SettingsService] 기동 때 못 읽은 settings.json을 " + System.IO.Path.GetFileName(copy) +
                              "로 보존하고 지금 설정으로 저장한다" + (status == LoadStatus.Loaded ? " (원본은 지금은 읽힌다 — 필요하면 그 파일로 되돌릴 수 있다)" : ""));
             return true;
@@ -269,6 +280,7 @@ namespace OpenMascotAI.Settings
             FilePath = null;
             LoadedFromFallback = false;
             s_autoSaveSkipWarned = false;
+            s_unreadableCopyMade = false;
         }
     }
 }

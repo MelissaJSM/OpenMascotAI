@@ -1,5 +1,6 @@
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using OpenMascotAI.Intro;
 
@@ -13,17 +14,6 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void FormatVersionFile_IsOneTrimmedLine()
             => Assert.AreEqual("1.2.6\n", ReleaseLayout.FormatVersionFile(" 1.2.6 "));
 
-        [TestCase("1.2.6\n", "1.2.6")]
-        [TestCase("\uFEFF1.2.6\r\n", "1.2.6")]
-        [TestCase("\n\n  1.2.6  \nignored", "1.2.6")]
-        [TestCase("", "")]
-        [TestCase(null, "")]
-        [TestCase(" \r\n \n", "")]
-        public void ParseVersionFile_FirstNonEmptyLine(string content, string expected)
-            => Assert.AreEqual(expected, ReleaseLayout.ParseVersionFile(content));
-
-        [Test] public void VersionFile_RoundTrips()
-            => Assert.AreEqual("1.3.0", ReleaseLayout.ParseVersionFile(ReleaseLayout.FormatVersionFile("1.3.0")));
 
         [Test] public void PrunedBuildDirs_AreArm64PluginsAndKeywordModel()
             => CollectionAssert.AreEquivalent(
@@ -73,6 +63,39 @@ namespace OpenMascotAI.Intro.Tests
             var targets = ReleaseLayout.PruneFileTargets(build).ToList();
             Assert.AreEqual(ReleaseLayout.PrunedBuildFiles.Length, targets.Count);
             Assert.AreEqual(Path.Combine(build, "OpenMascotAI_Data", "StreamingAssets", "build_info"), targets[0]);
+        }
+
+        // ── 패키징 스크립트와의 대조(K1 검토 후속) — 같은 목록이 C#과 PowerShell 두 곳에 있어 한쪽만 고치면 어긋난다 ──
+
+        /// <summary>scripts/package-release.ps1 본문(저장소 루트 = Assets의 두 단계 위).</summary>
+        static string PackageScript()
+        {
+            var path = Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "..", "scripts", "package-release.ps1"));
+            Assert.IsTrue(File.Exists(path), "패키징 스크립트 없음: " + path);
+            return File.ReadAllText(path);
+        }
+
+        /// <summary>ps1의 "$Name = @('a', 'b')" 목록 → 문자열 배열. 못 찾으면 실패.</summary>
+        static string[] PsList(string script, string name)
+        {
+            var m = Regex.Match(script, @"^\s*\$" + name + @"\s*=\s*@\(([^)]*)\)", RegexOptions.Multiline);
+            Assert.IsTrue(m.Success, "$" + name + " 목록을 찾지 못함");
+            return Regex.Matches(m.Groups[1].Value, "'([^']*)'").Cast<Match>().Select(x => x.Groups[1].Value).ToArray();
+        }
+
+        [Test] public void PackageScript_ExcludedDirs_MatchPrunedBuildDirs()
+            => CollectionAssert.AreEquivalent(ReleaseLayout.PrunedBuildDirs, PsList(PackageScript(), "ClientExcludedDirs"));
+
+        [Test] public void PackageScript_ExcludedFiles_MatchPrunedBuildFiles()
+            => CollectionAssert.AreEquivalent(ReleaseLayout.PrunedBuildFiles, PsList(PackageScript(), "ClientExcludedFiles"));
+
+        [Test] public void PackageScript_VersionFile_MatchesAndIsAllowed()
+        {
+            var script = PackageScript();
+            var m = Regex.Match(script, @"^\s*\$VersionFileName\s*=\s*'([^']*)'", RegexOptions.Multiline);
+            Assert.IsTrue(m.Success, "$VersionFileName을 찾지 못함");
+            Assert.AreEqual(ReleaseLayout.VersionFileName, m.Groups[1].Value);
+            CollectionAssert.Contains(PsList(script, "ClientRootFiles"), ReleaseLayout.VersionFileName, "버전 표식 파일이 zip 허용 목록에 있어야 한다");
         }
     }
 }

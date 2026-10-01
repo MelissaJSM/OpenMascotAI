@@ -211,8 +211,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         #region Private Fields (비공개 필드)
 
-        // 창을 열 때 녹음 중이었는지 — 닫을 때 재개 판정(VoiceRecordChecking)
-        private bool _isRecordingMemory;
+        // 창을 열 때 녹음 중이었는지(재개 기억)는 WindowVoiceGate가 들고 있다(_voiceGate, SettingController.Voice — K2 검토 후속)
         // 서버 상태 InvokeRepeating이 걸려 있는지(중복 예약 방지)
         private bool _monitoringScheduled;
 
@@ -322,6 +321,9 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         #region Settings Panel Control (설정창 제어)
 
+        // settings.json을 못 읽고 기본값으로 뜬 세션(폴백)의 안내를 이미 띄웠는가 — 설정창을 처음 열 때 한 번만(K2 검토 후속)
+        static bool s_fallbackNoticeShown;
+
         /// <summary>
         /// 설정창을 열거나 닫습니다.
         /// </summary>
@@ -358,7 +360,13 @@ namespace OpenMascotAI.GUI.SettingsUi
                 _emotialController.StopMotion();
 
                 CheckDimmer();
-                _actionManager.AnnounceCharacterAction(0); // 설정 진입 모션
+                // 폴백 세션이면 처음 열 때 한 번, 평소 진입 안내 대신 "기본 설정으로 시작했고 저장하면 원본은 .bak으로 남는다"를 알린다 —
+                // 전에는 로그로만 남아 사용자는 설정이 왜 비었는지 몰랐다(K2 검토 후속). 말하는 중이라 생략되면 다음에 열 때 다시 본다.
+                if (OpenMascotAI.Settings.SettingsService.LoadedFromFallback && !s_fallbackNoticeShown
+                    && _actionManager.AnnounceText(OpenMascotAI.Localization.Loc.T(OpenMascotAI.Settings.SettingsService.FallbackSessionNotice), 6f))
+                    s_fallbackNoticeShown = true;
+                else
+                    _actionManager.AnnounceCharacterAction(0); // 설정 진입 모션
             }
             else
             {

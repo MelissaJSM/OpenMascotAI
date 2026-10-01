@@ -3,6 +3,7 @@
 // 릴리스 빌드 산출물의 순수 규칙 — exe 옆 버전 표식 파일(version.txt) 쓰기/읽기 형식과, 빌드 뒤 산출물에서 지우는 폴더
 // (x64 빌드에 딸려 오는 ARM64 플러그인·코드가 쓰지 않는 키워드 모델)·파일(빌드한 PC 이름이 적힌 build_info). Editor/PlayerBuild가 빌드 뒤
 // 적용하고, scripts/package-release.ps1이 같은 파일 이름·목록으로 신선도를 대조하고 zip에서 뺀다(스펙 2026-09-29 R5·G13).
+// 두 곳의 목록이 같은지는 ReleaseLayoutTests가 ps1을 읽어 대조한다(K1 검토 후속). version.txt를 읽는 쪽은 ps1(Read-BuildVersion)뿐이다.
 // EN: Pure rules for the release build output — the version stamp next to the exe and the folders/files pruned from the
 //     output after a build (ARM64 plugins, the unused keyword model, the build_info file naming the build PC). Applied by
 //     Editor/PlayerBuild and mirrored by scripts/package-release.ps1.
@@ -37,20 +38,8 @@ namespace OpenMascotAI.Intro
             UpdatePlan.DataDirName + "/StreamingAssets/build_info",   // "Build from <PC 이름> at …" — 코드 참조 0건, 빌드한 PC 이름이 릴리스 zip에 새어 나갔다
         };
 
-        /// <summary>version.txt 내용 — 버전 한 줄(앞뒤 공백 제거) + 줄바꿈.</summary>
+        /// <summary>version.txt 내용 — 버전 한 줄(앞뒤 공백 제거) + 줄바꿈. 읽는 쪽은 패키징 스크립트의 Read-BuildVersion(첫 비어 있지 않은 줄)이다.</summary>
         public static string FormatVersionFile(string bundleVersion) => (bundleVersion ?? "").Trim() + "\n";
-
-        /// <summary>version.txt 내용 → 버전(첫 비어 있지 않은 줄, 앞뒤 공백·BOM 제거). 비었거나 null이면 "".</summary>
-        public static string ParseVersionFile(string content)
-        {
-            if (string.IsNullOrEmpty(content)) return "";
-            foreach (var raw in content.Split('\n'))
-            {
-                var line = raw.Trim().Trim('\uFEFF').Trim();
-                if (line.Length > 0) return line;
-            }
-            return "";
-        }
 
         /// <summary>빌드 폴더 기준으로 지울 폴더의 전체 경로(OS 구분자). 존재 여부는 보지 않는다.</summary>
         public static IEnumerable<string> PruneTargets(string buildDir)

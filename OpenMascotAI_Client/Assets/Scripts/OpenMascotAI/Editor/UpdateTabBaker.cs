@@ -1,8 +1,10 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Editor/UpdateTabBaker.cs
-// MainScene 설정창에 '업데이트' 탭(Nav_업데이트 + ContentArea/Update: 현재/최신 버전·최신 확인·시작 시 확인 토글·지금 업데이트 행)을 굽고
+// MainScene 설정창에 '업데이트' 탭(Nav_업데이트 + ContentArea/Update: 현재/최신 버전·최신 확인·변경 내용 보기·시작 시 확인 토글·지금 업데이트 행)을 굽고
 // PanelManager.tabs / SettingController.tabButtons / NavRailSelection.Markers / ToggleManager.toggles[13]에 등록하는 베이커.
 // 메뉴 Tools/OpenMascotAI/Bake Update Tab 또는 -executeMethod ...UpdateTabBaker.Bake. 멱등(기존 나브·페이지 삭제 후 재생성).
+// [변경 내용 보기] 행만 기존 페이지에 더하는 증분 베이크: -executeMethod ...UpdateTabBaker.BakeReleaseNotesRow(멱등, 페이지를 다시 만들지 않는다 — A8 #14).
+// 저장 없이 전체 SelfCheck만 돌리기: -executeMethod ...UpdateTabBaker.VerifyBakedScene.
 // 최종 탭 순서는 SettingTabOrderBaker.Apply가, 버튼·토글 배선은 런타임 UiRuntimeBootstrap이 맡는다.
 // EN: Scene baker for the Update settings tab. Clones the Reset nav/page shells, rebuilds the card rows
 //     (version labels, check button, startup toggle, update-now button), registers the serialized slots
@@ -47,6 +49,10 @@ namespace OpenMascotAI.EditorTools
         public const string CurrentRow = "CurrentVersionRow", LatestRow = "LatestVersionRow", CheckRow = "CheckRow", UpdateNowRow = "UpdateNowRow";
         /// <summary>행 안 버튼·값 라벨 오브젝트 이름.</summary>
         public const string CheckButtonName = "CheckButton", UpdateNowButtonName = "UpdateNowButton", ValueName = "Value";
+        /// <summary>[변경 내용 보기] 행·버튼 이름(A8 #14) — UpdateTabController가 "ReleaseNotesRow/ReleaseNotesButton"으로 찾는다.</summary>
+        public const string ReleaseNotesRow = "ReleaseNotesRow", ReleaseNotesButtonName = "ReleaseNotesButton";
+        /// <summary>[변경 내용 보기] 행 왼쪽 설명과 버튼 라벨(씬 문구 — 런타임 SceneLocalizer가 번역한다).</summary>
+        const string ReleaseNotesRowLabel = "이번 릴리스에서 바뀐 점을 봅니다", ReleaseNotesLabel = "변경 내용 보기";
         const int TabIndex = 9;      // UISettingEnums.TabsEnum.Update
         const int ToggleIndex = 13;   // UISettingEnums.TogglesEnum.IsUpdateCheckOnStartup
 
@@ -92,6 +98,9 @@ namespace OpenMascotAI.EditorTools
             ReplaceButtonWithValue(latRow, UpdateTabModelIdle());
             var chkRow = CloneRow(rowTemplate, card, CheckRow, "GitHub에서 최신 릴리스를 조회합니다");
             RenameButton(chkRow, CheckButtonName, "최신 버전 확인", UiTheme.TextPrimary, interactable: true);
+            // [변경 내용 보기](A8 #14) — 확인 결과에 릴리스 페이지가 있을 때만 런타임이 켠다(기본 비활성·보조 버튼 색)
+            var notesRow = CloneRow(rowTemplate, card, ReleaseNotesRow, ReleaseNotesRowLabel);
+            RenameButton(notesRow, ReleaseNotesButtonName, ReleaseNotesLabel, UiTheme.TextSecondary, interactable: false);
             var toggleRow = CloneToggleRow(settingPanel, card, ToggleName, "시작할 때 업데이트 확인");
             var updRow = CloneRow(rowTemplate, card, UpdateNowRow, "내려받아 적용하고 다시 시작합니다");
             RenameButton(updRow, UpdateNowButtonName, "지금 업데이트", UiTheme.Accent, interactable: false);
@@ -122,6 +131,92 @@ namespace OpenMascotAI.EditorTools
             if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
             AssetDatabase.SaveAssets();
             Debug.Log("[UpdateTabBaker] OK — " + PathOf(nav.transform) + " / " + PathOf(page.transform));
+        }
+
+        /// <summary>
+        /// 증분 베이크(A8 #14) — 이미 구워진 업데이트 페이지에 [변경 내용 보기] 행 하나만 더한다(있으면 재사용해 문구·상태만 맞춘다).
+        /// 페이지를 통째로 다시 만드는 Bake는 다른 베이커가 그 뒤 손댄 값과 fileID까지 바꾸므로, 행 추가만 필요할 때는 이 진입점을 쓴다.
+        /// 행은 최신 확인 행(CheckRow)을 복제해 바로 아래에 두고, 버튼은 기본 비활성·보조 색. SelfCheck 뒤 씬을 저장한다.
+        /// </summary>
+        [MenuItem("Tools/OpenMascotAI/Bake Update Tab Release Notes Row")]
+        public static void BakeReleaseNotesRow()
+        {
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var settingPanel = FindInScene(scene, "GUI/TotalCanvas/SettingPanel") ?? throw new Exception("GUI/TotalCanvas/SettingPanel 없음");
+            var card = settingPanel.Find("ContentArea/" + PageName + "/Viewport/Content/Card") ?? throw new Exception("업데이트 탭 Card 없음(Bake 먼저)");
+            var checkRow = card.Find(CheckRow) ?? throw new Exception("CheckRow 없음(복제 원본)");
+
+            var row = card.Find(ReleaseNotesRow);
+            if (row == null)
+            {
+                var go = Object.Instantiate(checkRow.gameObject, card);
+                go.name = ReleaseNotesRow;
+                row = go.transform;
+                var btn = row.Find(CheckButtonName) ?? throw new Exception("복제한 행에 CheckButton 없음");
+                btn.name = ReleaseNotesButtonName;
+            }
+            row.SetSiblingIndex(checkRow.GetSiblingIndex() + 1);
+            row.gameObject.SetActive(true);
+            ClearPersistentCallsInTree(row);
+            SetText(row.Find("Label"), ReleaseNotesRowLabel);
+            var notesBtn = row.Find(ReleaseNotesButtonName) ?? throw new Exception(ReleaseNotesRow + ": " + ReleaseNotesButtonName + " 없음");
+            var b = notesBtn.GetComponent<Button>() ?? throw new Exception(ReleaseNotesButtonName + ": Button 없음");
+            b.interactable = false;
+            var tmp = notesBtn.GetComponentInChildren<TMP_Text>(true) ?? throw new Exception(ReleaseNotesButtonName + ": 라벨 TMP 없음");
+            tmp.text = ReleaseNotesLabel; tmp.color = UiTheme.TextSecondary;
+            ((RectTransform)notesBtn).sizeDelta = new Vector2(Mathf.Max(160f, ReleaseNotesLabel.Length * 14f + 40f), 34f);
+
+            SelfCheckReleaseNotesRow(card);
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
+            AssetDatabase.SaveAssets();
+            Debug.Log("[UpdateTabBaker] OK — " + PathOf(row));
+        }
+
+        /// <summary>
+        /// 검증만(씬 저장 없음) — 이미 구워진 업데이트 탭에 전체 SelfCheck(행 구성·등록·스킨·토글 라벨·[변경 내용 보기] 행)를 돌린다.
+        /// 증분 베이크(BakeReleaseNotesRow) 뒤에도 전체 규칙이 맞는지 확인할 때 쓴다. 어긋나면 예외(배치 실행은 실패로 끝난다).
+        /// </summary>
+        [MenuItem("Tools/OpenMascotAI/Verify Update Tab")]
+        public static void VerifyBakedScene()
+        {
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var settingPanel = FindInScene(scene, "GUI/TotalCanvas/SettingPanel") ?? throw new Exception("GUI/TotalCanvas/SettingPanel 없음");
+            var navRail = settingPanel.Find("NavRail") ?? throw new Exception("NavRail 없음");
+            var navButtons = navRail.Find("NavButtons") ?? throw new Exception("NavButtons 없음");
+            var contentArea = settingPanel.Find("ContentArea") ?? throw new Exception("ContentArea 없음");
+            var nav = navButtons.Find(NavName)?.gameObject ?? throw new Exception(NavName + " 없음");
+            var page = contentArea.Find(PageName)?.gameObject ?? throw new Exception("ContentArea/" + PageName + " 없음");
+            var toggleRow = page.transform.Find("Viewport/Content/Card/" + ToggleName) as RectTransform ?? throw new Exception(ToggleName + " 없음");
+            var selection = navRail.GetComponent<NavRailSelection>() ?? throw new Exception("NavRailSelection 없음");
+            SelfCheck(navButtons, contentArea, nav, page, toggleRow, selection,
+                FindComponent<PanelManager>("PanelManager"), FindComponent<SettingController>("SettingController"), FindComponent<ToggleManager>("ToggleManager"));
+            Debug.Log("[UpdateTabBaker] VERIFY OK — " + PathOf(page.transform));
+        }
+
+        /// <summary>
+        /// [변경 내용 보기] 행 검증 — 최신 확인 행 바로 아래·활성, 버튼 존재·기본 비활성·영속 onClick 없음, 문구, 글자 크기가 최신 확인 행과 같은지(테마 토큰).
+        /// Bake(전체)와 BakeReleaseNotesRow(증분) 둘 다 부른다. 어긋나면 예외.
+        /// </summary>
+        static void SelfCheckReleaseNotesRow(Transform card)
+        {
+            void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
+            var row = card.Find(ReleaseNotesRow);
+            var check = card.Find(CheckRow);
+            Must(row != null && row.gameObject.activeSelf, ReleaseNotesRow + " 없음 또는 비활성");
+            Must(check != null && row.GetSiblingIndex() == check.GetSiblingIndex() + 1, ReleaseNotesRow + "가 CheckRow 바로 아래가 아님");
+            var btn = row.Find(ReleaseNotesButtonName)?.GetComponent<Button>();
+            Must(btn != null, ReleaseNotesButtonName + " 없음");
+            Must(!btn.interactable, ReleaseNotesButtonName + "은 기본 비활성(확인 결과가 켠다)");
+            Must(new SerializedObject(btn).FindProperty("m_OnClick.m_PersistentCalls.m_Calls").arraySize == 0, "영속 onClick 잔존: " + ReleaseNotesButtonName);
+            var label = row.Find("Label")?.GetComponent<TMP_Text>();
+            var btnLabel = btn.GetComponentInChildren<TMP_Text>(true);
+            Must(label != null && label.text == ReleaseNotesRowLabel, "행 설명 문구");
+            Must(btnLabel != null && btnLabel.text == ReleaseNotesLabel, "버튼 라벨 문구");
+            var checkLabel = check.Find("Label")?.GetComponent<TMP_Text>();
+            var checkBtnLabel = check.Find(CheckButtonName)?.GetComponentInChildren<TMP_Text>(true);
+            Must(checkLabel != null && Mathf.Approximately(label.fontSize, checkLabel.fontSize), "행 설명 글자 크기가 최신 확인 행과 다름");
+            Must(checkBtnLabel != null && Mathf.Approximately(btnLabel.fontSize, checkBtnLabel.fontSize), "버튼 라벨 글자 크기가 최신 확인 행과 다름");
         }
 
         // ── 조립 ────────────────────────────────────────────────────────────────
@@ -272,7 +367,8 @@ namespace OpenMascotAI.EditorTools
             var sr = page.GetComponent<ScrollRect>();
             Must(sr != null && sr.content != null && sr.viewport != null && sr.content.IsChildOf(page.transform) && sr.viewport.IsChildOf(page.transform), "ScrollRect 참조가 복제 페이지 안을 가리키지 않음");
             var card = page.transform.Find("Viewport/Content/Card");
-            foreach (var n in new[] { CurrentRow, LatestRow, CheckRow, ToggleName, UpdateNowRow }) Must(card.Find(n) != null, "행 없음: " + n);
+            foreach (var n in new[] { CurrentRow, LatestRow, CheckRow, ReleaseNotesRow, ToggleName, UpdateNowRow }) Must(card.Find(n) != null, "행 없음: " + n);
+            SelfCheckReleaseNotesRow(card);
             Must(card.Find("ResetRow") == null, "템플릿 ResetRow가 남아 있음");
             Must(card.Find(CurrentRow + "/" + ValueName)?.GetComponent<TMP_Text>() != null, "CurrentVersionRow/Value 없음");
             Must(card.Find(CheckRow + "/" + CheckButtonName)?.GetComponent<Button>() != null, "CheckButton 없음");
@@ -290,7 +386,8 @@ namespace OpenMascotAI.EditorTools
             Must(selection.Markers.Length == SettingTabOrderBaker.TabCount && selection.Markers[TabIndex] == nav.transform.Find("Selected").gameObject, $"NavRailSelection.Markers[{TabIndex}] 불일치");
             Must(ListSize(pm, "tabs") == SettingTabOrderBaker.TabCount, "PanelManager.tabs 길이 불일치");
             Must(ListSize(sc, "tabButtons") == SettingTabOrderBaker.TabCount, "SettingController.tabButtons 길이 불일치");
-            Must(ListSize(tm, "toggles") == ToggleIndex + 1, "ToggleManager.toggles 길이 != 14");
+            // 뒤에 구운 베이커들(StartupRow·RealTalkLookupRow·RestoreLastStateRow)이 toggles를 더 늘렸다 — 이 탭의 칸(13)까지 있으면 된다(옛 "정확히 14"는 낡은 검사).
+            Must(ListSize(tm, "toggles") >= ToggleIndex + 1, $"ToggleManager.toggles 길이가 {ToggleIndex + 1}보다 짧음");
             foreach (var t in page.GetComponentsInChildren<Toggle>(true))
                 Must(new SerializedObject(t).FindProperty("onValueChanged.m_PersistentCalls.m_Calls").arraySize == 0, "영속 onValueChanged 잔존: " + t.name);
             Must(new SerializedObject(pm).FindProperty("tabs").GetArrayElementAtIndex(TabIndex).objectReferenceValue == page, $"PanelManager.tabs[{TabIndex}]이 새 페이지가 아님");
@@ -299,7 +396,8 @@ namespace OpenMascotAI.EditorTools
             Must(resetCard != null && resetCard.Find("ResetRow") != null, "원본 Reset 페이지가 훼손됨(ResetRow 없음)");
             Must(nav.transform.Find("Label").GetComponent<TMP_Text>().text == "업데이트", "Nav 라벨 텍스트");
             var toggleLabel = toggleRow.Find("Text (TMP)").GetComponent<TMP_Text>();
-            Must(Mathf.Approximately(toggleLabel.fontSize, 24f) && toggleLabel.textWrappingMode == TextWrappingModes.NoWrap, "토글 라벨 24pt/NoWrap");
+            // 토글 라벨은 본문 토큰(CloneToggleRow가 UiTheme.FontBody로 둔다) — 옛 리터럴 24는 폰트 스케일 통일(b6f83090) 뒤 낡은 검사였다.
+            Must(Mathf.Approximately(toggleLabel.fontSize, UiTheme.FontBody) && toggleLabel.textWrappingMode == TextWrappingModes.NoWrap, "토글 라벨 FontBody/NoWrap");
         }
     }
 }

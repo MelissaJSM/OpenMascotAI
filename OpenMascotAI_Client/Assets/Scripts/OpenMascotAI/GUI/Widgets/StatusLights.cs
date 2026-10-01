@@ -62,9 +62,9 @@ namespace OpenMascotAI.GUI.Widgets
                 S.Current != null && S.Current.jarvis.enabled ? StatusLightState.On : StatusLightState.Off);
         }
 
-        /// <summary>음성 감지 — 판정은 VadLightRule(순수)이 하고 여기는 상태 출처를 읽어 넘긴다.</summary>
+        /// <summary>음성 감지 — 판정은 VadLightRule(순수)이 하고 여기는 상태 출처를 읽어 넘긴다. 마이크 장치 고장(끊김·열기 실패, D30)은 꺼져 있어도 빨강.</summary>
         StatusLightState VadState()
-            => VadLightRule.Decide(RS.IsExistedVad, _mic != null && _mic.IsRunning, RS.SpeakerError,
+            => VadLightRule.Decide(RS.IsExistedVad, _mic != null && _mic.IsRunning, RS.MicFault, RS.SpeakerError,
                                    RS.SpeakerRejectUntil, Time.realtimeSinceStartup);
 
         /// <summary>상태를 팔레트 색으로 바꿔 Image에 쓴다. 직전 색과 같으면 쓰지 않는다(캔버스 리빌드 방지).</summary>

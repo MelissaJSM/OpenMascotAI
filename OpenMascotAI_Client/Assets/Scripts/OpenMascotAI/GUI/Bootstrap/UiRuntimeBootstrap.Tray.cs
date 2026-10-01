@@ -94,6 +94,8 @@ namespace OpenMascotAI.GUI.Bootstrap
                 {
                     if (!unlocked() || mic == null) return;
                     bool wantOn = !mic.IsRunning;   // 시작은 비동기라 결과가 아니라 사용자가 원한 쪽을 기록한다
+                    // 창이 열린 동안 직접 켜고 끈 마이크는 사용자의 선택 — 창을 닫을 때 "열 때 녹음 중이었다"는 기억으로 도로 켜지 않게(K2 검토 후속)
+                    if (settingCtrl != null) settingCtrl.ForgetMicResume();
                     mic.OnButtonPressed();
                     if (server != null) server.NoteUserToggle(OpenMascotAI.Server.Protocol.RestorableFeature.Mic, wantOn);
                 },
@@ -230,6 +232,13 @@ namespace OpenMascotAI.GUI.Bootstrap
             // (폴백 복원 경로도 함께 제거 — 아이콘 오브젝트 자체가 씬에 없다).
             var tray = InstallTray(gm, ctx.Host, ctx.SettingCtrl, ctx.LogCtrl, ctx.LockPanelGo, ctx.Drag, out ctx.TrayActions);
             ctx.App = gm.TransparentApp;
+            // 실행 중 모니터 연결·분리·해상도 변경(WM_DISPLAYCHANGE) → 표시 모니터 선택 다시 적용·캡처 영역 갱신(D37).
+            // 트레이가 메인 창 WndProc을 이미 서브클래싱하고 있어 메시지를 거기서 받는다(설치가 늦어져도 설치된 뒤부터 받는다).
+            if (tray != null && ctx.App != null)
+            {
+                var displayApp = ctx.App;
+                tray.DisplayChanged += () => { if (displayApp != null) displayApp.OnDisplayConfigurationChanged(); };
+            }
             // 진입점 상실 방지 — 트레이 설치 성공 시에만 작업표시줄에서 숨긴다.
             if (tray != null && tray.Installed && ctx.App != null) ctx.App.EnableToolWindow();
             else if (tray != null && ctx.App != null)

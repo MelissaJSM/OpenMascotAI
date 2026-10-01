@@ -41,6 +41,31 @@ namespace OpenMascotAI.Jarvis.Tools
     }
 
     /// <summary>
+    /// 전원 도구(power)의 OS 창구 — 기본값은 실제 Win32·shutdown.exe 호출이고 테스트는 가짜로 갈아 끼운다(D29).
+    /// 결과로 성공을 판정한다: 잠금·절전은 API 반환값, shutdown.exe는 종료 코드.
+    /// </summary>
+    public sealed class PowerPort
+    {
+        /// <summary>워크스테이션 잠금 — 받아들여졌으면 true.</summary>
+        public Func<bool> Lock = Win32.LockWorkStation;
+        /// <summary>절전(false)·최대 절전(true) — 들어갔다 돌아왔으면 true, 들어가지 못했으면 false.</summary>
+        public Func<bool, bool> Suspend = hibernate => Win32.SetSuspendState(hibernate, false, false);
+        /// <summary>shutdown.exe를 인자로 실행해 종료 코드를 돌려준다 — 시작 실패는 -1, 5초 안에 안 끝나면 0(명령은 받아들여졌다).</summary>
+        public Func<string, int> RunShutdown = RunShutdownExe;
+
+        /// <summary>RunShutdown 기본 구현 — UseShellExecute=false(IL2CPP에서 동작하는 경로)로 숨겨 띄우고 종료 코드를 읽는다.
+        /// 지연 예약(/t N)도 명령 자체는 곧바로 끝나므로 명령 실행 성공까지만 판정된다.</summary>
+        static int RunShutdownExe(string args)
+        {
+            using (var p = Process.Start(new ProcessStartInfo("shutdown.exe", args) { UseShellExecute = false, CreateNoWindow = true }))
+            {
+                if (p == null) return -1;
+                return p.WaitForExit(5000) ? p.ExitCode : 0;
+            }
+        }
+    }
+
+    /// <summary>
     /// 시스템 도구(볼륨·음소거·앱별 볼륨·출력 장치·전원·시스템 정보·배터리·휴지통·설정 페이지·다크 모드·배경화면).
     /// 볼륨은 Core Audio COM(CoreAudio), 전원은 Win32/shutdown.exe, 나머지는 셸 URI·레지스트리.
     /// </summary>
@@ -334,32 +359,46 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
+        /// <summary>실제 OS 창구로 power를 실행한다(power 도구가 부르는 진입점).</summary>
+        public static ToolOutcome Power(string action, int delaySec) => Power(action, delaySec, null);
+
         /// <summary>
         /// power 도구 본체 — lock/sleep/hibernate는 Win32 직접 호출(즉시), shutdown/restart/sign_out은 shutdown.exe(delay_sec 지연, cancel_shutdown으로 취소 가능).
         /// shutdown.exe는 UseShellExecute=false 경로라 IL2CPP에서도 동작한다. 모르는 action은 unknown_action.
+        /// port가 null이면 실제 OS 창구(테스트는 가짜를 넘긴다).
         /// </summary>
-        public static ToolOutcome Power(string action, int delaySec)
+        public static ToolOutcome Power(string action, int delaySec, PowerPort port)
         {
+            var io = port ?? new PowerPort();
             var act = (action ?? "").Trim().ToLowerInvariant();
             try
             {
                 switch (act)
                 {
                     case "lock":
-                        Win32.LockWorkStation();
-                        return ToolOutcome.Success("잠갔어요");
+                        // 반환값으로 판정(D29) — 전에는 잠금이 거부돼도 "잠갔어요"라고 했다.
+                        return io.Lock()
+                            ? ToolOutcome.Success("잠갔어요")
+                            : ToolOutcome.Failure("lock_failed", "잠그지 못했어요 — 이 PC에서 잠금이 막혀 있을 수 있어요(그룹 정책·원격 세션)");
                     case "sleep":
-                        Win32.SetSuspendState(false, false, false);
-                        return ToolOutcome.Success("절전으로 들어갈게요");
+                        return io.Suspend(false)
+                            ? ToolOutcome.Success("절전으로 들어갈게요")
+                            : ToolOutcome.Failure("sleep_failed", "절전에 들어가지 못했어요 — 전원 설정에서 절전이 꺼져 있을 수 있어요");
                     case "hibernate":
-                        Win32.SetSuspendState(true, false, false);
-                        return ToolOutcome.Success("최대 절전으로 들어갈게요");
+                        return io.Suspend(true)
+                            ? ToolOutcome.Success("최대 절전으로 들어갈게요")
+                            : ToolOutcome.Failure("sleep_failed", "최대 절전에 들어가지 못했어요 — 이 PC에서 최대 절전이 꺼져 있을 수 있어요(powercfg /hibernate on)");
                     case "shutdown":
                     case "restart":
                     case "sign_out":
                     {
                         var args = ShutdownArgs(act, delaySec);
-                        Process.Start(new ProcessStartInfo("shutdown.exe", args) { UseShellExecute = false, CreateNoWindow = true });
+                        // 지연 예약은 명령이 곧바로 0으로 끝나므로 "명령이 받아들여졌는가"까지만 본다 — 1190(이미 예약됨)·5(권한 없음) 등은 실패.
+                        int exit = io.RunShutdown(args);
+                        if (exit != 0)
+                            return ToolOutcome.Failure("shutdown_failed", exit < 0
+                                ? "shutdown.exe를 실행하지 못했어요"
+                                : $"shutdown.exe가 거절했어요 (코드 {exit}{(exit == 1190 ? " — 이미 예약된 종료가 있어요, cancel_shutdown으로 먼저 취소하세요" : "")})");
                         string what = act == "shutdown" ? "종료" : act == "restart" ? "재시작" : "로그아웃";
                         return ToolOutcome.Success(delaySec > 0 && act != "sign_out" ? $"{delaySec}초 뒤 {what}할게요 (cancel_shutdown으로 취소)" : $"{what}할게요");
                     }

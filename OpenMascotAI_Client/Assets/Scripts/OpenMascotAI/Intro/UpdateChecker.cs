@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Intro/UpdateChecker.cs
-// 앱 자체 업데이트의 I/O 서비스(정적) — GitHub latest 릴리스 조회(FetchLatest), zip 다운로드·sha256 검증·stage 압축 해제
-// (DownloadAndStage), 적용기 기동(LaunchApplier), 다음 부팅의 _update/ 잔재 정리(CleanupLeftovers).
+// 앱 자체 업데이트의 I/O 서비스(정적) — GitHub latest 릴리스 조회(FetchLatest), zip 다운로드·검증(sha256 사이드카 → 자산 digest → 크기)·
+// stage 압축 해제(DownloadAndStage), 적용기 기동(LaunchApplier), 다음 부팅의 _update/ 잔재 정리(CleanupLeftovers).
+// 실패에는 사유(쓰기 권한·디스크 공간·네트워크·멈춤·무결성)를 붙여 인트로가 사유별 문구를 띄운다(D36·A8 #17).
 // IntroFlowController.RunUpdateCheck와 설정창 UpdateTabController가 부른다. 판정·문구는 UpdateFlowModel, 경로는 UpdatePlan.
 // EN: Static I/O service for self-update: fetch the latest GitHub release, download + verify + extract the zip into
 //     _update/stage, launch the applier process, and clean leftovers on the next boot. Rules live in UpdateFlowModel/UpdatePlan.
@@ -64,27 +65,30 @@ namespace OpenMascotAI.Intro
             done(info, null);
         }
 
-        /// <summary>zip 내려받기 → (sha256 사이드카 검증) → stage 압축 해제 → stage exe 확인. done(성공, 오류).
+        /// <summary>zip 내려받기 → 크기·해시 검증(sha256 사이드카, 없으면 자산 digest, 둘 다 없으면 크기만 — UpdateFlowModel.VerificationFor) →
+        /// stage 압축 해제 → stage exe 확인. done(성공, 오류(로그용), 실패 사유). 검증할 것이 아무것도 없는(None) 릴리스는 호출부가 먼저 사용자에게 묻는다.
         /// onStatus: 다운로드 뒤 단계 문구(검증/준비). overrideActive: feedUrlOverride 사용 중(https 강제 해제).</summary>
         public static IEnumerator DownloadAndStage(ReleaseInfo info, string appDir, bool overrideActive,
-            Action<float, float> onProgress, Action<string> onStatus, Action<bool, string> done)
+            Action<float, float> onProgress, Action<string> onStatus, Action<bool, string, DownloadFailureKind> done)
         {
-            if (!IsAllowedUrl(info.ZipUrl, overrideActive)) { done(false, "허용되지 않는 URL 스킴: " + info.ZipUrl); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
+            if (!IsAllowedUrl(info.ZipUrl, overrideActive)) { done(false, "허용되지 않는 URL 스킴: " + info.ZipUrl, DownloadFailureKind.Other); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
             if (!string.IsNullOrEmpty(info.Sha256Url) && !IsAllowedUrl(info.Sha256Url, overrideActive))
-            { done(false, "허용되지 않는 URL 스킴: " + info.Sha256Url); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
+            { done(false, "허용되지 않는 URL 스킴: " + info.Sha256Url, DownloadFailureKind.Other); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
 
             string updateDir = UpdatePlan.UpdateDir(appDir);
             string zipPath = UpdatePlan.ZipPath(appDir);
             string stageDir = UpdatePlan.StageDir(appDir);
 
+            // 작업 폴더 준비 — 앱 폴더에 쓸 수 없으면(Program Files 등) 여기서 막힌다: 네트워크가 아니라 쓰기 권한 사유로 알린다(A8 #17).
             string prepErr = null;
+            var prepKind = DownloadFailureKind.None;
             try
             {
                 if (Directory.Exists(updateDir)) Directory.Delete(updateDir, true);
                 Directory.CreateDirectory(updateDir);
             }
-            catch (Exception e) { prepErr = "작업 폴더 준비 실패: " + e.Message; }   // loc-ignore 업데이트 실패 사유(로그 전용)
-            if (prepErr != null) { done(false, prepErr); yield break; }
+            catch (Exception e) { prepErr = "작업 폴더 준비 실패: " + e.Message; prepKind = DownloadFailures.Classify(e); }   // loc-ignore 업데이트 실패 사유(로그 전용)
+            if (prepErr != null) { done(false, prepErr, prepKind == DownloadFailureKind.Other ? DownloadFailureKind.WriteDenied : prepKind); yield break; }
 
             // 디스크 여유 (확인 자체가 실패하면 경고만 하고 진행)
             string spaceErr = null;
@@ -96,37 +100,56 @@ namespace OpenMascotAI.Intro
                     spaceErr = $"디스크 여유 부족 (필요 {need / 1048576}MB, 남음 {drive.AvailableFreeSpace / 1048576}MB)";   // loc-ignore 업데이트 실패 사유(로그 전용)
             }
             catch (Exception e) { DebugLog.Verbose("[Update] 디스크 여유 확인 실패 — 계속: " + e.Message); }
-            if (spaceErr != null) { done(false, spaceErr); yield break; }
+            if (spaceErr != null) { done(false, spaceErr, DownloadFailureKind.DiskFull); yield break; }
 
-            // zip — SHA1 검증 없음(null): 아래 sha256 사이드카로 대신한다
+            // zip — SHA1 검증 없음(null): 아래 크기·sha256(사이드카 또는 자산 digest)으로 대신한다
             var handle = new FileDownloadService.Handle();
             yield return FileDownloadService.Download(info.ZipUrl, zipPath, null, null, onProgress, handle);
-            if (!handle.Success) { done(false, handle.Error); yield break; }
+            if (!handle.Success) { done(false, handle.Error, handle.Kind == DownloadFailureKind.None ? DownloadFailureKind.Network : handle.Kind); yield break; }
 
-            // sha256 사이드카(있을 때만)
-            if (!string.IsNullOrEmpty(info.Sha256Url))
+            // 크기 — 자산 크기를 알면 항상 본다(잘린 다운로드는 해시를 계산할 것도 없이 걸러진다, D36)
+            long actualSize = SafeLength(zipPath);
+            if (!UpdateFlowModel.SizeMatches(info.ZipSize, actualSize))
+            {
+                FileDownloadService.SafeDeleteFile(zipPath);
+                done(false, $"zip 크기 불일치 (예상 {info.ZipSize}, 실제 {actualSize})", DownloadFailureKind.Integrity); yield break;   // loc-ignore 업데이트 실패 사유(로그 전용)
+            }
+
+            // sha256 — 사이드카가 있으면 그것, 없으면 GitHub 자산 digest("sha256:…", D36). 둘 다 없으면 크기만(호출부가 None이면 미리 물었다).
+            var verification = UpdateFlowModel.VerificationFor(info);
+            string expected = null;
+            if (verification == UpdateVerification.Sidecar)
             {
                 onStatus?.Invoke(UpdateFlowModel.VerifyingStatus);
-                string expected = null;
+                bool fetched = false;
                 using (var req = UnityWebRequest.Get(info.Sha256Url))
                 {
                     req.timeout = ShaTimeoutSec;
                     req.redirectLimit = 16;
                     req.SetRequestHeader("User-Agent", "OpenMascotAI/" + Application.version);
                     yield return req.SendWebRequest();
-                    if (req.result == UnityWebRequest.Result.Success) expected = FirstToken(req.downloadHandler.text);
+                    fetched = req.result == UnityWebRequest.Result.Success;
+                    if (fetched) expected = FirstToken(req.downloadHandler.text);
                 }
                 if (string.IsNullOrEmpty(expected))
                 {
                     FileDownloadService.SafeDeleteFile(zipPath);   // 수백 MB zip이 "그래도 시작" 뒤에 남지 않게
-                    done(false, "sha256 파일 형식 오류(64자리 hex가 아님) 또는 내려받기 실패"); yield break;   // loc-ignore 업데이트 실패 사유(로그 전용)
+                    done(false, "sha256 파일 형식 오류(64자리 hex가 아님) 또는 내려받기 실패",   // loc-ignore 업데이트 실패 사유(로그 전용)
+                        fetched ? DownloadFailureKind.Integrity : DownloadFailureKind.Network); yield break;
                 }
+            }
+            else if (verification == UpdateVerification.Digest) expected = info.ZipSha256;
+            else if (verification == UpdateVerification.SizeOnly) DebugLog.Verbose("[Update] sha256 사이드카·digest 없음 — 크기만 확인했다");
+
+            if (expected != null)
+            {
+                onStatus?.Invoke(UpdateFlowModel.VerifyingStatus);
                 yield return null;   // 문구가 그려진 뒤 동기 해시
                 string actual = FileDownloadService.ComputeSha256(zipPath);
                 if (!DownloadMath.Sha1Matches(actual, expected))   // 대소문자 무시 동등 비교 — 해시 종류와 무관
                 {
                     FileDownloadService.SafeDeleteFile(zipPath);
-                    done(false, $"SHA-256 불일치 (예상 {expected}, 실제 {actual})"); yield break;   // loc-ignore 업데이트 실패 사유(로그 전용)
+                    done(false, $"SHA-256 불일치 (예상 {expected}, 실제 {actual})", DownloadFailureKind.Integrity); yield break;   // loc-ignore 업데이트 실패 사유(로그 전용)
                 }
             }
 
@@ -134,14 +157,27 @@ namespace OpenMascotAI.Intro
             onStatus?.Invoke(UpdateFlowModel.ExtractingStatus);
             yield return null;
             string extractErr = null;
+            var extractKind = DownloadFailureKind.None;
             try { ExtractSafely(zipPath, stageDir); }
-            catch (Exception e) { extractErr = "압축 해제 실패: " + e.Message; }   // loc-ignore 업데이트 실패 사유(로그 전용)
-            if (extractErr != null) { done(false, extractErr); yield break; }
+            catch (Exception e)
+            {
+                extractErr = "압축 해제 실패: " + e.Message;   // loc-ignore 업데이트 실패 사유(로그 전용)
+                // 깨진 zip·경로 탈출(InvalidDataException)은 파일 문제, 그 밖의 쓰기 예외는 권한·디스크 문제
+                extractKind = e is InvalidDataException ? DownloadFailureKind.Integrity : DownloadFailures.Classify(e);
+            }
+            if (extractErr != null) { done(false, extractErr, extractKind); yield break; }
             if (!File.Exists(Path.Combine(stageDir, UpdatePlan.ExeName)))
-            { done(false, "zip 루트에 " + UpdatePlan.ExeName + " 가 없음"); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
+            { done(false, "zip 루트에 " + UpdatePlan.ExeName + " 가 없음", DownloadFailureKind.Integrity); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
 
             FileDownloadService.SafeDeleteFile(zipPath);
-            done(true, null);
+            done(true, null, DownloadFailureKind.None);
+        }
+
+        /// <summary>파일 크기(바이트) — 없거나 읽지 못하면 -1.</summary>
+        static long SafeLength(string path)
+        {
+            try { return new FileInfo(path).Length; }
+            catch (Exception) { return -1; }
         }
 
         /// <summary>stage 안의 새 exe를 적용 모드로 기동. true면 호출부가 현 프로세스를 종료한다.</summary>
@@ -178,7 +214,7 @@ namespace OpenMascotAI.Intro
         }
 
         /// <summary>zip을 stageDir에 푼다 — 엔트리마다 UpdatePlan.IsSafeZipEntry와 실제 경로가 stage 안인지 이중 검사(zip slip 방어).
-        /// 위반이면 IOException. 동기 — 호출부가 문구를 그린 뒤 한 프레임 넘겨서 부른다.</summary>
+        /// 위반이면 InvalidDataException(깨진 zip과 같은 "파일 문제" 사유 — 쓰기 권한 문제와 구분한다). 동기 — 호출부가 문구를 그린 뒤 한 프레임 넘겨서 부른다.</summary>
         static void ExtractSafely(string zipPath, string stageDir)
         {
             Directory.CreateDirectory(stageDir);
@@ -187,9 +223,9 @@ namespace OpenMascotAI.Intro
             foreach (var entry in zip.Entries)
             {
                 var name = entry.FullName.Replace('\\', '/');   // 역슬래시 디렉터리 엔트리(윈도 압축기)도 같은 규칙으로
-                if (!UpdatePlan.IsSafeZipEntry(name)) throw new IOException("안전하지 않은 zip 경로: " + entry.FullName);
+                if (!UpdatePlan.IsSafeZipEntry(name)) throw new InvalidDataException("안전하지 않은 zip 경로: " + entry.FullName);
                 string dst = Path.GetFullPath(Path.Combine(stageDir, name.Replace('/', Path.DirectorySeparatorChar)));
-                if (!dst.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new IOException("zip 경로 탈출: " + entry.FullName);
+                if (!dst.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("zip 경로 탈출: " + entry.FullName);
                 if (name.EndsWith("/")) { Directory.CreateDirectory(dst); continue; }   // 디렉터리 엔트리
                 Directory.CreateDirectory(Path.GetDirectoryName(dst));
                 entry.ExtractToFile(dst, true);

@@ -1,9 +1,10 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Intro/IntroView.cs
 // 인트로 씬의 화면 조각(MonoBehaviour) — 상태 문구·진행 바(불확정 슬라이드/확정 채움)·다운로드 메타·버튼 행·페이드.
+// 업데이트 질문 화면의 [변경 내용 보기]는 [그래도 시작] 버튼을 런타임에 복제해 버튼 행 아래에 둔다(A8 #14 — 씬은 그대로).
 // IntroFlowController만 부른다. 참조는 IntroSceneBaker가 결선한다.
 // EN: Presentation-only MonoBehaviour for the intro scene (status text, indeterminate/determinate progress bar, buttons,
-//     fade). Driven solely by IntroFlowController; references are wired by IntroSceneBaker.
+//     fade, a runtime-cloned "view release notes" link). Driven solely by IntroFlowController; references are wired by IntroSceneBaker.
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using OpenMascotAI.Layout;
@@ -52,6 +53,14 @@ namespace OpenMascotAI.Intro
         private const float IndeterminateCycleSec = 1.4f;     // 불확정 조각이 좌→우로 한 번 지나가는 시간(초)
 
         private Coroutine _indeterminate;   // 불확정 루프 코루틴 — null이면 정지 상태
+        private Button _notesButton;        // [변경 내용 보기] — 질문 화면에서 처음 쓸 때 [그래도 시작]을 복제해 만든다(A8 #14)
+        private string _notesUrl;           // [변경 내용 보기]가 열 릴리스 페이지 주소(질문 화면마다 다시 정한다)
+
+        /// <summary>[변경 내용 보기]로 브라우저를 열기 직전 — IntroFlowController가 창의 최상위를 먼저 내려, 뜬 브라우저가 인트로 위에 보이게 한다(K3 검토).</summary>
+        public event System.Action NotesOpening;
+
+        private const string NotesButtonName = "ReleaseNotesButton";   // 런타임 복제 오브젝트 이름
+        private const float NotesButtonWidth = 300f, NotesButtonHeight = 48f, NotesButtonGap = 14f;   // 버튼 행 아래 자리
 
         /// <summary>불확정 바 + 상태 문구. 버튼·다운로드 메타는 숨긴다.</summary>
         public void ShowLoading(string status)
@@ -61,6 +70,7 @@ namespace OpenMascotAI.Intro
             barFillImage.color = UiTheme.Accent;
             SetDownloadMetaVisible(false);
             buttonRow.SetActive(false);
+            SetNotesVisible(false);
             StartIndeterminate();
         }
 
@@ -75,6 +85,7 @@ namespace OpenMascotAI.Intro
             downloadMeta.text = "";
             SetDownloadMetaVisible(true);
             buttonRow.SetActive(false);
+            SetNotesVisible(false);
             SetFill(0f);
         }
 
@@ -98,10 +109,14 @@ namespace OpenMascotAI.Intro
             SetRetryLabel(Loc.T(DefaultRetryLabel));
             continueButtonLabel.text = continueLabel;
             buttonRow.SetActive(true);
+            SetNotesVisible(false);
         }
 
-        /// <summary>두 버튼 질문 — primary(재시도 버튼 자리)·secondary(계속 버튼 자리). 바는 중립(비어 있음).</summary>
-        public void ShowPrompt(string message, string primaryLabel, string secondaryLabel)
+        /// <summary>
+        /// 두 버튼 질문 — primary(재시도 버튼 자리)·secondary(계속 버튼 자리). 바는 중립(비어 있음).
+        /// notesUrl이 있으면 버튼 행 아래에 [변경 내용 보기]를 띄워 기본 브라우저로 연다(A8 #14 — 무엇이 바뀌는지 보고 업데이트를 고른다).
+        /// </summary>
+        public void ShowPrompt(string message, string primaryLabel, string secondaryLabel, string notesUrl = null)
         {
             StopIndeterminate();
             SetFill(0f);
@@ -112,6 +127,66 @@ namespace OpenMascotAI.Intro
             SetRetryLabel(primaryLabel);
             continueButtonLabel.text = secondaryLabel;
             buttonRow.SetActive(true);
+            _notesUrl = notesUrl;
+            SetNotesVisible(!string.IsNullOrEmpty(notesUrl));
+        }
+
+        /// <summary>오른쪽 버튼 라벨만 바꾼다 — 실패 화면의 자동 진행 카운트다운("그래도 시작 (27초)", D21).</summary>
+        public void SetContinueLabel(string label)
+        {
+            if (continueButtonLabel != null) continueButtonLabel.text = label;
+        }
+
+        /// <summary>
+        /// 화면 좌표가 지금 누를 수 있는 곳(버튼 행·[변경 내용 보기]) 위인가 — 인트로의 클릭 투과 판정(D21). 그 밖은 바탕화면으로 클릭이 지나간다.
+        /// 인트로 캔버스는 Screen Space Overlay라 카메라는 null.
+        /// </summary>
+        public bool IsPointerOverInteractive(Vector2 screenPos)
+        {
+            if (buttonRow != null && buttonRow.activeInHierarchy &&
+                RectTransformUtility.RectangleContainsScreenPoint((RectTransform)buttonRow.transform, screenPos, null)) return true;
+            return _notesButton != null && _notesButton.gameObject.activeInHierarchy &&
+                   RectTransformUtility.RectangleContainsScreenPoint((RectTransform)_notesButton.transform, screenPos, null);
+        }
+
+        /// <summary>[변경 내용 보기]를 켜고 끈다(처음 켤 때 만든다). 만들 수 없으면(원본 버튼 결손) 조용히 생략 — 질문 자체는 그대로 된다.</summary>
+        private void SetNotesVisible(bool visible)
+        {
+            if (visible) EnsureNotesButton();
+            if (_notesButton != null) _notesButton.gameObject.SetActive(visible);
+        }
+
+        /// <summary>
+        /// [그래도 시작](고스트 버튼)을 복제해 버튼 행 바로 아래에 [변경 내용 보기]를 만든다 — 같은 외관·폰트를 쓰고, 복제로 딸려 온 onClick은 버린다.
+        /// 표시는 SetActive만 쓴다(투명 창 알파 0 프레임 금지 규칙).
+        /// </summary>
+        private void EnsureNotesButton()
+        {
+            if (_notesButton != null || continueButton == null || buttonRow == null) return;
+            var go = Instantiate(continueButton.gameObject, buttonRow.transform.parent, false);
+            go.name = NotesButtonName;
+            var rt = (RectTransform)go.transform;
+            var rowRt = (RectTransform)buttonRow.transform;
+            rt.anchorMin = rt.anchorMax = rowRt.anchorMin;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(NotesButtonWidth, NotesButtonHeight);
+            rt.anchoredPosition = new Vector2(rowRt.anchoredPosition.x,
+                rowRt.anchoredPosition.y - rowRt.sizeDelta.y * 0.5f - NotesButtonGap - NotesButtonHeight * 0.5f);
+            _notesButton = go.GetComponent<Button>();
+            _notesButton.onClick = new Button.ButtonClickedEvent();
+            _notesButton.onClick.AddListener(OpenNotes);
+            var label = go.GetComponentInChildren<TMP_Text>(true);
+            if (label != null) label.text = UpdateFlowModel.NotesLabel;
+            go.SetActive(false);
+        }
+
+        /// <summary>[변경 내용 보기] — 릴리스 페이지를 기본 브라우저로 연다(https만, 기존 URL 열기 경로 Application.OpenURL).
+        /// 열기 전에 NotesOpening을 알린다 — 브라우저가 뜬 뒤에 최상위를 내리면 HWND_NOTOPMOST가 우리 창을 그 위에 둔다.</summary>
+        private void OpenNotes()
+        {
+            if (!UpdateFlowModel.IsOpenableNotesUrl(_notesUrl)) return;
+            NotesOpening?.Invoke();
+            Application.OpenURL(_notesUrl.Trim());
         }
 
         /// <summary>상태 문구만 갱신(바·버튼 유지) — 다운로드 뒤 검증·압축 해제 단계용.</summary>

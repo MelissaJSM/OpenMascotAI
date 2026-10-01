@@ -44,6 +44,42 @@ namespace OpenMascotAI.Layout.Tests
             Assert.That(WindowVoiceGate.ShouldResumeOnClose(resumeRemembered: false, micRunning: true), Is.False);
         }
 
+        // ── 재개 기억(K2 검토 후속) — 창이 열린 동안 사용자가 트레이로 직접 켜고 끈 마이크는 그 선택이 이긴다 ──
+
+        [Test]
+        public void ResumeMemory_RememberedThenTaken_ResumesOnceAndClears()
+        {
+            var g = new WindowVoiceGate();
+            g.RememberResume(true);
+            Assert.That(g.ResumeRemembered, Is.True);
+            Assert.That(g.TakeResumeOnClose(micRunning: false), Is.True);
+            Assert.That(g.ResumeRemembered, Is.False, "꺼낸 뒤에는 비운다");
+            Assert.That(g.TakeResumeOnClose(micRunning: false), Is.False, "두 번 재개하지 않는다");
+        }
+
+        [Test]
+        public void ResumeMemory_TrayOnThenOff_WhileWindowOpen_DoesNotTurnMicBackOnAtClose()
+        {
+            // 창을 열 때 녹음 중이었다(재개 기억) → 창이 열린 채 트레이로 켰다가 다시 껐다 → 창을 닫으면 마이크가 도로 켜졌다(K2 검토 후속).
+            var g = new WindowVoiceGate();
+            Assert.That(g.OnWindowOpened(), Is.True);
+            g.RememberResume(true);
+            g.ForgetResume();   // 트레이로 켬 — 사용자가 직접 정했다
+            g.ForgetResume();   // 트레이로 끔
+            Assert.That(g.OnWindowClosed(anyStillOpen: false), Is.True);
+            Assert.That(g.TakeResumeOnClose(micRunning: false), Is.False, "사용자가 끈 마이크를 다시 켜지 않는다");
+        }
+
+        [Test]
+        public void ResumeMemory_KeptWhenMicAlreadyOn_ButNotToggledOff()
+        {
+            // 재개 기억이 있어도 이미 켜져 있으면 토글하지 않는다(K2 재검토 3) — 꺼내기는 하므로 기억은 비워진다.
+            var g = new WindowVoiceGate();
+            g.RememberResume(true);
+            Assert.That(g.TakeResumeOnClose(micRunning: true), Is.False);
+            Assert.That(g.ResumeRemembered, Is.False);
+        }
+
         [Test]
         public void FirstWindow_Pauses()
         {

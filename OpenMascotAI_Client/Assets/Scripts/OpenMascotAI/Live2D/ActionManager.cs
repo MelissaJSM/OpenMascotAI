@@ -107,6 +107,9 @@ namespace OpenMascotAI.Live2D
             { 2004, "VAD 모델을 가져오지 못했어요. 다운로드 실패에요." },   // loc-key
             { 2005, "귀(마이크)랑 눈치(VAD)가 작동을 안 해요! 재점검이 필요해요, 멜리사님!" },   // loc-key
             { 2006, "지금은 목소리 등록 녹음 중이라 마이크를 못 켜요. 등록을 마치거나 취소한 뒤 다시 눌러 주세요." },   // loc-key
+            // 2007/2008(D30) — 마이크 장치 문제를 VAD 모델 없음(2002)·일반 오류(2005)와 나눠 안내한다. 새 문구라 사람 이름을 넣지 않는다.
+            { 2007, "마이크를 열 수 없어요. 장치가 연결돼 있는지, Windows 설정에서 마이크 권한이 켜져 있는지 확인해 주세요." },   // loc-key
+            { 2008, "마이크 연결이 끊겼어요. 장치를 다시 연결한 뒤 마이크를 켜 주세요." },   // loc-key
             // 2100/2101(GPU 매칭 안내)은 서버 ASR 전환으로 호출처와 함께 삭제됨.
 
             // 성능 (메모리)
@@ -230,10 +233,11 @@ namespace OpenMascotAI.Live2D
 
         /// <summary>
         /// 짧은 시스템 안내 — 코드 표 대신 이미 번역된 문구를 받아 AnnounceCharacterAction과 같은 규칙(잠금 중·발화/대기 중 생략,
-        /// 표정만 Idle, 3초 뒤 닫힘)으로 띄운다. 캡처 핫키 안내(D28)처럼 사람 이름이 들어가지 않는 새 안내용.
+        /// 표정만 Idle, 기본 3초 뒤 닫힘)으로 띄운다. 캡처 핫키 안내(D28)처럼 사람 이름이 들어가지 않는 새 안내용.
+        /// seconds = 띄워 둘 시간 — 긴 안내(설정 파일 폴백·버전 불일치·앱 폴더 쓰기 불가)는 더 길게 준다.
         /// 띄웠으면 true(호출부가 "한 번 안내"를 셀 수 있게), 생략했으면 false.
         /// </summary>
-        public bool AnnounceText(string text)
+        public bool AnnounceText(string text, float seconds = 3f)
         {
             if (string.IsNullOrWhiteSpace(text)) return false;
             if (IsLockedPanelActive()) return false;
@@ -241,7 +245,7 @@ namespace OpenMascotAI.Live2D
 
             ActionCoroutineCheck();
             _emotialController.UpdateLive2DExpression(ExpIdle, updateCard: false);
-            _characterActionCoroutine = StartCoroutine(AnnounceTalking(text));
+            _characterActionCoroutine = StartCoroutine(AnnounceTalking(text, seconds));
             return true;
         }
 
@@ -346,11 +350,12 @@ namespace OpenMascotAI.Live2D
             _panelManager.ResponseTextEnd(false);
         }
 
-        /// <summary>안내 대사를 3초 띄운 뒤 닫는다(SuccessTalking과 같은 규약).</summary>
-        private IEnumerator AnnounceTalking(string announceText)
+        /// <summary>안내 대사를 seconds(기본 3초) 띄운 뒤 닫는다(SuccessTalking과 같은 규약).</summary>
+        private IEnumerator AnnounceTalking(string announceText, float seconds = 3f)
         {
             int gen = _panelManager.ResponseTextProcess(announceText, false);
-            yield return _wait3Sec; // 캐싱된 WaitForSeconds 사용
+            if (Mathf.Approximately(seconds, 3f)) yield return _wait3Sec; // 캐싱된 WaitForSeconds 사용
+            else yield return new WaitForSeconds(Mathf.Max(0.5f, seconds));
 
             if (_panelManager.TextGen != gen) yield break;
             _emotialController.UpdateLive2DExpression(ExpIdle, updateCard: false);

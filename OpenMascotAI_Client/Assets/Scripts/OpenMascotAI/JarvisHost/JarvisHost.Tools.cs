@@ -210,9 +210,11 @@ namespace OpenMascotAI.JarvisHost
                 switch (act)
                 {
                     case "open_settings":
+                        // 토글(OnSettings)이 아니라 열기/앞으로 — 이미 열려 있던 창을 닫고 "열었어요"라고 하던 결함(D32)
                         if (gm.SettingController == null) return null;
-                        gm.SettingController.OnSettings();
-                        return "설정 창을 열었어요";   // loc-ignore 도구 결과(LLM 전용)
+                        return gm.SettingController.OpenOrFocus()
+                            ? "설정 창을 열었어요"   // loc-ignore 도구 결과(LLM 전용)
+                            : "설정 창은 이미 열려 있어서 앞으로 가져왔어요";   // loc-ignore 도구 결과(LLM 전용)
 
                     case "open_tab":
                     {
@@ -224,8 +226,9 @@ namespace OpenMascotAI.JarvisHost
 
                     case "open_log":
                         if (gm.LogController == null) return null;
-                        gm.LogController.OnLogs();
-                        return "로그 창을 열었어요";   // loc-ignore 도구 결과(LLM 전용)
+                        return gm.LogController.OpenOrFocus()
+                            ? "로그 창을 열었어요"   // loc-ignore 도구 결과(LLM 전용)
+                            : "로그 창은 이미 열려 있어서 앞으로 가져왔어요";   // loc-ignore 도구 결과(LLM 전용)
 
                     case "toggle_observe":
                     {

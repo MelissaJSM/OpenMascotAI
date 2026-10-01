@@ -33,9 +33,31 @@ namespace OpenMascotAI.Layout
     {
         // 창 때문에 녹음을 멈춰 뒀는가 — 창 개수는 세지 않는다
         bool _paused;
+        // 마지막 창이 닫힐 때 마이크를 다시 켤지(재개 기억) — 창을 열 때 녹음 중이었거나, 재접속 복원이 닫힐 때로 맡겨 뒀다
+        bool _resume;
 
         /// <summary>지금 창 때문에 멈춰 둔 상태인가.</summary>
         public bool Paused => _paused;
+
+        /// <summary>마지막 창이 닫힐 때 마이크를 다시 켤 기억이 있는가.</summary>
+        public bool ResumeRemembered => _resume;
+
+        /// <summary>재개 기억을 세우거나 지운다 — 창을 열 때 녹음 중이었는지(SettingController.VoiceRecordChecking), 복원이 닫힐 때로 맡김(RequestMicOn).</summary>
+        public void RememberResume(bool on) => _resume = on;
+
+        /// <summary>
+        /// 창이 열린 동안 사용자가 마이크를 직접 켜거나 껐다(트레이·캐릭터 메뉴) — 그 선택이 이기므로 재개 기억을 버린다.
+        /// 안 버리면 트레이로 켰다 끈 마이크가 창을 닫을 때 도로 켜진다(K2 검토 후속).
+        /// </summary>
+        public void ForgetResume() => _resume = false;
+
+        /// <summary>마지막 창이 닫힐 때 — 재개할지(<see cref="ShouldResumeOnClose"/>) 정하고 기억은 어느 쪽이든 비운다.</summary>
+        public bool TakeResumeOnClose(bool micRunning)
+        {
+            bool resume = ShouldResumeOnClose(_resume, micRunning);
+            _resume = false;
+            return resume;
+        }
 
         /// <summary>
         /// 재접속·시작 복원(D27)이 마이크를 켜 달라고 할 때 — 이미 켜져 있으면 아무것도 하지 않는다(창이 열린 동안 트레이로 켠 마이크에

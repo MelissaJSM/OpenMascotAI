@@ -430,6 +430,17 @@ namespace OpenMascotAI.GUI.Bootstrap
             }
         }
 
+        /// <summary>
+        /// 15) 한 번만 띄우는 안내 말풍선 러너(PendingNoticeRunner) — 앱 폴더 쓰기 불가·서버/클라 버전 불일치처럼 기동 뒤 한 번 알릴 문구를 띄운다.
+        /// 인트로가 앱 폴더에 쓸 수 없음을 확인했으면(Program Files 등, A8 #17) 여기서 대기열에 넣는다 — 같은 실행 동안은 소프트 재시작에도 다시 띄우지 않는다.
+        /// </summary>
+        static void InstallPendingNotices(InstallContext ctx)
+        {
+            ctx.Host.AddComponent<OpenMascotAI.GUI.Widgets.PendingNoticeRunner>();
+            if (OpenMascotAI.Settings.RuntimeState.AppDirReadOnly)
+                OpenMascotAI.GUI.Widgets.PendingNoticeRunner.Queue.Enqueue(OpenMascotAI.Intro.IntroFlowModel.AppFolderNotWritableNotice);
+        }
+
         /// <summary>캐릭터 로드 실패 안내 팝업(CharacterAlert)을 띄운다 — 복구 경로(기본 캐릭터 복원)를 알려 준다.</summary>
         static void ShowBootLoadFailedAlert()
             => CharacterUi.CharacterAlert.Show(OpenMascotAI.Localization.Loc.T("캐릭터"), OpenMascotAI.Localization.Loc.T("캐릭터를 불러오지 못했습니다. 설정 > 캐릭터 탭에서 '기본 캐릭터 복원'을 눌러 주세요."));

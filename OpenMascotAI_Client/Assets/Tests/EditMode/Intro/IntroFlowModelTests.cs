@@ -97,5 +97,104 @@ namespace OpenMascotAI.Intro.Tests
 
         [Test] public void FailureText_None은_빈문자열()
             => Assert.AreEqual("", IntroFlowModel.FailureText(IntroFailure.None));
+
+        // ── 서버 확인(D21) — 503 warming_up은 "준비 중"으로 기다리고, 연결 실패만 실패 화면 ──
+
+        [Test] public void Health_200은_Ready()
+            => Assert.AreEqual(ServerHealthStatus.Ready, IntroFlowModel.ClassifyHealth(200, false, "{\"status\":\"ok\"}"));
+
+        [Test] public void Health_503은_WarmingUp()
+            => Assert.AreEqual(ServerHealthStatus.WarmingUp, IntroFlowModel.ClassifyHealth(503, false, "{\"status\":\"warming_up\"}"));
+
+        [Test] public void Health_503_warming_up은_키_공백이_있어도_WarmingUp()
+            => Assert.AreEqual(ServerHealthStatus.WarmingUp, IntroFlowModel.ClassifyHealth(503, false, "{ \"status\" : \"warming_up\" }"));
+
+        [Test] public void Health_warming_up은_503에만_적용()
+        {
+            // K3 검토: 본문 판정은 503에만 — 다른 오류 응답의 본문에 같은 글자가 있어도 준비 중으로 보지 않는다.
+            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(500, false, "{\"status\":\"warming_up\"}"));
+            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(502, false, "{\"status\":\"warming_up\"}"));
+        }
+
+        [Test] public void Health_200은_본문과_관계없이_Ready()
+            => Assert.AreEqual(ServerHealthStatus.Ready, IntroFlowModel.ClassifyHealth(200, false, "{\"status\":\"warming_up\"}"));
+
+        [Test] public void Health_503이어도_status키_warming_up이_아니면_Failed()
+        {
+            // 서버의 503은 {"status":"warming_up"} 하나뿐이다 — 프록시의 "Service Unavailable"·다른 키의 부분 문자열은 준비 중이 아니다.
+            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(503, false, null));
+            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(503, false, "Service Unavailable"));
+            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(503, false, "{\"detail\":\"warming_up\"}"));
+            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(503, false, "{\"status\":\"not_warming_up\"}"));
+            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(503, false, "{\"status\":\"warming_up_done\"}"));
+        }
+
+        [Test] public void Health_기본값은_Failed()
+            => Assert.AreEqual(ServerHealthStatus.Failed, default(ServerHealthStatus), "초기화 안 된 값이 준비됨으로 읽히면 안 된다(K3 검토)");
+
+        [Test] public void Health_연결실패는_Failed()
+        {
+            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(0, true, null));
+            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(404, false, "not found"));
+        }
+
+        [Test] public void Health_전송오류면_200이어도_Failed()
+            => Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(200, true, ""));
+
+        [Test] public void Health_대기_상수()
+        {
+            Assert.AreEqual(2f, IntroFlowModel.HealthRetryIntervalSec);
+            Assert.AreEqual(180f, IntroFlowModel.HealthWarmupMaxSec);
+            Assert.AreEqual(30f, IntroFlowModel.AutoContinueSec);
+        }
+
+        [Test] public void WarmingUpText_경과초를_보여준다()
+            => Assert.AreEqual("서버가 준비 중입니다… 12초", IntroFlowModel.WarmingUpText(12));
+
+        [Test] public void CountdownLabel_남은초를_붙인다()
+            => Assert.AreEqual("그래도 시작 (27초)", IntroFlowModel.CountdownLabel("그래도 시작", 27));
+
+        [Test] public void FailureText_서버_준비_시간초과()
+            => Assert.AreEqual("서버가 아직 준비 중입니다. 서버 관리 창에서 모델을 불러오고 있는지 확인해 주세요.",
+                IntroFlowModel.FailureText(IntroFailure.ServerNotReady));
+
+        [Test] public void ContinueLabel_서버준비_시간초과도_그래도시작()
+            => Assert.AreEqual("그래도 시작", IntroFlowModel.ContinueLabel(IntroFailure.ServerNotReady));
+
+        // ── 실패 사유별 문구(A8 #17) — 기존 승인 문구는 네트워크 사유로 그대로, 새 사유만 문장을 더한다(G14) ──
+
+        [Test] public void FailureText_네트워크_사유는_기존_문구()
+        {
+            Assert.AreEqual(IntroFlowModel.FailureText(IntroFailure.Download), IntroFlowModel.FailureText(IntroFailure.Download, DownloadFailureKind.Network));
+            Assert.AreEqual(IntroFlowModel.FailureText(IntroFailure.Update), IntroFlowModel.FailureText(IntroFailure.Update, DownloadFailureKind.Network));
+            Assert.AreEqual(IntroFlowModel.FailureText(IntroFailure.Server), IntroFlowModel.FailureText(IntroFailure.Server, DownloadFailureKind.WriteDenied), "서버 실패는 사유와 무관");
+        }
+
+        [TestCase(DownloadFailureKind.WriteDenied, "VAD 모델을 저장할 수 없습니다. 앱 폴더와 사용자 폴더에 쓸 권한이 있는지 확인해 주세요.")]
+        [TestCase(DownloadFailureKind.DiskFull, "디스크 공간이 부족해 VAD 모델을 저장하지 못했습니다. 여유 공간을 확보해 주세요.")]
+        [TestCase(DownloadFailureKind.Stalled, "VAD 모델 내려받기가 30초 넘게 멈췄습니다. 네트워크 연결을 확인해 주세요.")]
+        [TestCase(DownloadFailureKind.Integrity, "내려받은 VAD 모델 파일이 올바르지 않습니다. 다시 시도해 주세요.")]
+        [TestCase(DownloadFailureKind.Other, "VAD 모델을 준비하지 못했습니다. 다시 시도해 주세요.")]
+        public void FailureText_다운로드_사유별(DownloadFailureKind kind, string expected)
+            => Assert.AreEqual(expected, IntroFlowModel.FailureText(IntroFailure.Download, kind));
+
+        [TestCase(DownloadFailureKind.WriteDenied, "앱 폴더에 쓸 수 없어 업데이트하지 못했습니다. 쓰기 가능한 폴더로 옮기거나 권한을 확인해 주세요.")]
+        [TestCase(DownloadFailureKind.DiskFull, "디스크 공간이 부족해 업데이트하지 못했습니다. 여유 공간을 확보해 주세요.")]
+        [TestCase(DownloadFailureKind.Stalled, "업데이트 내려받기가 30초 넘게 멈췄습니다. 네트워크 연결을 확인해 주세요.")]
+        [TestCase(DownloadFailureKind.Integrity, "내려받은 업데이트 파일이 올바르지 않습니다. 다시 시도해 주세요.")]
+        [TestCase(DownloadFailureKind.Other, "업데이트를 적용하지 못했습니다. 다시 시도해 주세요.")]
+        public void FailureText_업데이트_사유별(DownloadFailureKind kind, string expected)
+            => Assert.AreEqual(expected, IntroFlowModel.FailureText(IntroFailure.Update, kind));
+
+        [Test] public void FailureText_사유없음은_기존_문구()
+            => Assert.AreEqual(IntroFlowModel.FailureText(IntroFailure.Download), IntroFlowModel.FailureText(IntroFailure.Download, DownloadFailureKind.None));
+
+        [Test] public void AppFolderNotice_사람이름없이()
+        {
+            var t = IntroFlowModel.AppFolderNotWritableNotice;
+            StringAssert.Contains("앱 폴더", t);
+            StringAssert.DoesNotContain("멜리사", t);
+            StringAssert.DoesNotContain("루시아", t);
+        }
     }
 }

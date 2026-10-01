@@ -3,6 +3,7 @@
 // 메인 씬의 VAD 모델(silero_vad.onnx) 수동 다운로드 MonoBehaviour — 씬 버튼이 OnDownloadButtonClicked로 시작/중지하고,
 // FileDownloadService.Download(HTTP GET + SHA1 검증)를 돌리며 진행 UI(슬라이더·퍼센트·남은 시간)를 갱신한다.
 // 완료하면 MicrophoneRecord.CheckVadModel로 마이크 쪽에 알리고, DownloadBusyChanged로 SettingController가 UI를 잠근다.
+// 저장 위치는 앱 폴더(StreamingAssets/Vad), 거기에 쓸 수 없으면 사용자 폴더(persistentDataPath/Vad) — VadModelLocation(D36).
 // GameManager가 참조를 들고 있다. 서버와는 무관한 외부(Hugging Face) 다운로드. 메인 스레드 코루틴.
 // EN: Manual VAD-model downloader for the main scene: scene button starts/cancels, runs FileDownloadService with
 //     SHA1 verification, paints progress UI, then notifies MicrophoneRecord and raises DownloadBusyChanged so the
@@ -31,7 +32,7 @@ namespace OpenMascotAI.Server.Downloads
     {
         #region Constants & Fields (상수 및 필드)
 
-        private const string VadFolder = "Vad";   // StreamingAssets 아래 저장 폴더 — MicrophoneRecord가 같은 경로에서 읽는다
+        // 저장 폴더 이름("Vad")·앱 폴더/사용자 폴더 선택은 Intro.VadModelLocation 한 곳에서 정한다 — MicrophoneRecord가 같은 규칙으로 읽는다(D36).
 
         /// <summary>다운로드 화면 패널(버튼·진행 UI의 루트). 완료 시 비활성화.</summary>
         [Header("UI References (UI 참조)")]
@@ -80,8 +81,8 @@ namespace OpenMascotAI.Server.Downloads
             DownloadBusyChanged?.Invoke(busy);
         }
 
-        // 다운로드 중인 파일명
-        private string _currentVadFileName;   // 취소 시 지울 부분 파일의 이름
+        // 다운로드 중인 파일
+        private string _currentVadPath;   // 취소 시 지울 부분 파일의 전체 경로(앱 폴더 또는 사용자 폴더)
 
         // UI 구조체
         /// <summary>진행 UI 컴포넌트 묶음 — Awake가 vadDownloadScreen 아래 경로로 찾아 채운다. 각 항목은 null일 수 있어 Safe* 헬퍼로만 만진다.</summary>
@@ -187,7 +188,6 @@ namespace OpenMascotAI.Server.Downloads
             for (int i = 0; i < files.Count; i++)
             {
                 var (fileName, url, sha1) = files[i];
-                _currentVadFileName = fileName;
                 string stepInfo = $"({i + 1}/{files.Count})";
 
                 DebugLog.Verbose($"[DownloadSet] Starting {i + 1}/{files.Count}: {fileName}");
@@ -196,7 +196,10 @@ namespace OpenMascotAI.Server.Downloads
                 SafeSetUIButton(_vadUI, Loc.T("중지"));
                 SafeSetProgress(_vadUI, 0f, $"0.0% {stepInfo}", Loc.T("준비 중..."));
 
-                string fullPath = Path.Combine(Application.streamingAssetsPath, VadFolder, fileName);
+                // 앱 폴더에 쓸 수 없으면(Program Files 등) 사용자 폴더에 받는다 — 읽는 쪽(MicrophoneRecord)도 두 곳을 본다(D36).
+                string fullPath = Intro.VadModelLocation.WriteTarget(Application.streamingAssetsPath, Application.persistentDataPath, fileName,
+                    dir => Intro.DirectoryProbe.CanWrite(dir, out _));
+                _currentVadPath = fullPath;
                 _handle = new FileDownloadService.Handle();
                 var handle = _handle;
                 NotifyBusy();
@@ -219,8 +222,8 @@ namespace OpenMascotAI.Server.Downloads
 
                 if (!handle.Success)
                 {
-                    DebugLog.Verbose($"[DownloadSet] Failed at {fileName}: {handle.Error}");
-                    SafeSetUIError(_vadUI, Loc.T("실패"), handle.Error != null && handle.Error.Contains("SHA1") ? Loc.T("무결성 오류") : Loc.T("오류 발생"));
+                    DebugLog.Verbose($"[DownloadSet] Failed at {fileName}: {handle.Error} ({handle.Kind})");
+                    SafeSetUIError(_vadUI, Loc.T("실패"), FailureLabel(handle));
                     _vadCoroutine = null;
                     _handle = null;
                     NotifyBusy();
@@ -230,7 +233,8 @@ namespace OpenMascotAI.Server.Downloads
                 SafeSetProgress(_vadUI, 1f, $"100% {stepInfo}", Loc.T("완료 (검증됨)"));
             }
 
-            // All success
+            // All success — 방금 받은 경로를 먼저 기록해 둔다(사용자 폴더에 받았으면 그쪽을 쓰게, VadModelLocation.Resolve가 우선한다)
+            if (!string.IsNullOrEmpty(_currentVadPath)) OpenMascotAI.Settings.RuntimeState.VadModelPath = _currentVadPath;
             _microphoneRecord?.CheckVadModel();
             if (vadDownloadScreen != null) vadDownloadScreen.SetActive(false);
             _vadCoroutine = null;
@@ -241,6 +245,20 @@ namespace OpenMascotAI.Server.Downloads
         #endregion
 
         #region Helper Methods (보조 메서드)
+
+        /// <summary>실패 표시 문구 — 사유별(A8 #17). 전에는 SHA1 불일치만 따로, 나머지는 전부 "오류 발생"이었다.</summary>
+        private static string FailureLabel(FileDownloadService.Handle handle)
+        {
+            switch (handle.Kind)
+            {
+                case Intro.DownloadFailureKind.Integrity: return Loc.T("무결성 오류");
+                case Intro.DownloadFailureKind.WriteDenied: return Loc.T("저장할 수 없음(쓰기 권한)");
+                case Intro.DownloadFailureKind.DiskFull: return Loc.T("디스크 공간 부족");
+                case Intro.DownloadFailureKind.Stalled: return Loc.T("전송이 멈춤");
+                case Intro.DownloadFailureKind.Network: return Loc.T("네트워크 오류");
+                default: return handle.Error != null && handle.Error.Contains("SHA1") ? Loc.T("무결성 오류") : Loc.T("오류 발생");
+            }
+        }
 
         /// <summary>사용자 중지 — 요청 Abort·코루틴 정지 뒤 부분 파일을 지우고 UI를 "취소됨"으로 되돌린다.</summary>
         private void CancelVadDownload()
@@ -258,15 +276,13 @@ namespace OpenMascotAI.Server.Downloads
                 _vadCoroutine = null;
             }
 
-            CancelAndReset(VadFolder, _currentVadFileName, _vadUI);
+            CancelAndReset(_currentVadPath, _vadUI);
         }
 
-        /// <summary>취소 후 정리 — StreamingAssets/{folder}/{file}의 부분 파일 삭제 + 진행 UI를 초기 상태로.</summary>
-        private void CancelAndReset(string folderName, string fileName, DownloadUI ui)
+        /// <summary>취소 후 정리 — 받던 위치(앱 폴더 또는 사용자 폴더)의 부분 파일 삭제 + 진행 UI를 초기 상태로.</summary>
+        private void CancelAndReset(string fullPath, DownloadUI ui)
         {
-            string folder = Path.Combine(Application.streamingAssetsPath, folderName);
-            string fullPath = Path.Combine(folder, fileName);
-            FileDownloadService.SafeDeleteFile(fullPath);
+            if (!string.IsNullOrEmpty(fullPath)) FileDownloadService.SafeDeleteFile(fullPath);
 
             SafeSetProgress(ui, 0f, Loc.T("취소됨"), Loc.T("중단됨"));
             SafeSetUIButton(ui, Loc.T("다운로드"));

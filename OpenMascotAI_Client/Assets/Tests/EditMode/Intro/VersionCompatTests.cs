@@ -25,5 +25,41 @@ namespace OpenMascotAI.Intro.Tests
             Assert.AreEqual(" · 서버 v1.2.5 ≠ 클라 v1.3.0 — 서버 PC에서 업데이트하세요", VersionCompat.StatusSuffix(VersionCompatLevel.Mismatch, "1.3.0", "1.2.5"));
             Assert.AreEqual(" · 서버 버전 확인 불가(구버전 서버)", VersionCompat.StatusSuffix(VersionCompatLevel.Unknown, "1.3.0", ""));
         }
+
+        // ── 어느 쪽이 낮은지에 따라 안내(A8 #14) — 클라가 낮은데 "서버 PC에서 업데이트하세요"라고 하던 문구 ──
+
+        [Test] public void StatusSuffix_ClientOlder_AsksToUpdateClient()
+            => Assert.AreEqual(" · 서버 v1.3.0 ≠ 클라 v1.2.5 — 클라이언트를 업데이트하세요",
+                VersionCompat.StatusSuffix(VersionCompatLevel.Mismatch, "1.2.5", "1.3.0"));
+
+        [Test] public void ServerIsOlder_ComparesFullVersion()
+        {
+            Assert.IsTrue(VersionCompat.ServerIsOlder("1.3.0", "1.2.9"));
+            Assert.IsFalse(VersionCompat.ServerIsOlder("1.2.5", "1.3.0"));
+            Assert.IsFalse(VersionCompat.ServerIsOlder("1.2.5", "dev"), "모르면 서버가 낮다고 하지 않는다");
+        }
+
+        [Test] public void MismatchNotice_ServerOlder()
+            => Assert.AreEqual("서버(v1.2.9)가 이 앱(v1.3.0)보다 오래된 버전이에요. 서버 PC에서 서버를 업데이트해 주세요.",
+                VersionCompat.MismatchNotice("1.3.0", "1.2.9"));
+
+        [Test] public void MismatchNotice_ClientOlder()
+            => Assert.AreEqual("이 앱(v1.2.5)이 서버(v1.3.0)보다 오래된 버전이에요. 설정의 업데이트 탭에서 앱을 업데이트해 주세요.",
+                VersionCompat.MismatchNotice("1.2.5", "1.3.0"));
+
+        [Test] public void MismatchNotice_EmptyWhenNotAMismatch()
+        {
+            Assert.AreEqual("", VersionCompat.MismatchNotice("1.2.5", "1.2.6"), "patch 차이는 호환");
+            Assert.AreEqual("", VersionCompat.MismatchNotice("1.2.5", null), "서버 버전 모름");
+        }
+
+        [Test] public void MismatchNotice_HasNoPersonName()
+        {
+            foreach (var t in new[] { VersionCompat.MismatchNotice("1.3.0", "1.2.9"), VersionCompat.MismatchNotice("1.2.5", "1.3.0") })
+            {
+                StringAssert.DoesNotContain("멜리사", t);
+                StringAssert.DoesNotContain("루시아", t);
+            }
+        }
     }
 }

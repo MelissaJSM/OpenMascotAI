@@ -124,6 +124,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             InstallEmotionImageCard(gm, ctx);
             InstallCharacterMapping(gm, ctx);
             InstallBootLoadAlert(gm, ctx);
+            InstallPendingNotices(ctx);
             InstallEditorHotkeys(ctx);
         }
     }

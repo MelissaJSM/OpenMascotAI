@@ -79,21 +79,36 @@ namespace OpenMascotAI.Jarvis.Tools
         public static int Count { get { lock (Lock) return _live; } }
 
         // ── 범위 ────────────────────────────────────────────────────────────
-        /// <summary>기본 색인 루트 — 주요 사용자 폴더 6종(스펙 ①). 존재하는 것만.</summary>
-        public static string[] DefaultRoots()
+        /// <summary>
+        /// 기본 색인 루트 — 주요 사용자 폴더 6종(스펙 ①). 존재하는 것만.
+        /// 다운로드는 CSIDL이 없어 홈 아래 고정 이름을 썼는데, 위치를 옮긴 PC에서는 다른 곳을 가리켰다 — JarvisPaths의 알려진 폴더 조회
+        /// (SHGetKnownFolderPath, 실패하면 홈 아래 고정 이름)를 쓴다(D31 잔여·K3 검토). 나머지는 BCL이 이미 옮긴 위치를 따른다.
+        /// </summary>
+        /// <param name="paths">다운로드 폴더 조회에 쓸 경로 해석기 — null이면 JarvisPaths.Default()(테스트는 가짜 조회를 넣는다).</param>
+        public static string[] DefaultRoots(JarvisPaths paths = null)
         {
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var roots = new[]
             {
                 Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                 Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                string.IsNullOrEmpty(home) ? null : Path.Combine(home, "Downloads"),
+                DownloadsRoot(paths),
                 Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
                 Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
                 Environment.GetFolderPath(Environment.SpecialFolder.MyMusic),
             };
             return roots.Where(p => !string.IsNullOrEmpty(p))
                         .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        /// <summary>다운로드 폴더 — 알려진 폴더 조회 결과가 절대 경로일 때만(홈을 몰라 상대 경로 "Downloads"가 되면 넣지 않는다, 종전 가드).</summary>
+        static string DownloadsRoot(JarvisPaths paths)
+        {
+            try
+            {
+                var dir = (paths ?? JarvisPaths.Default()).KnownFolder("downloads");
+                return !string.IsNullOrEmpty(dir) && Path.IsPathRooted(dir) ? dir : null;
+            }
+            catch (Exception) { return null; }   // 홈이 null이면 고정 이름 폴백(Path.Combine)이 던진다
         }
 
         /// <summary>기본 범위 = 내 폴더(프로필) 전체(2026-08-28 단순화) — AppData 등은 제외 규칙이 걸러준다.</summary>

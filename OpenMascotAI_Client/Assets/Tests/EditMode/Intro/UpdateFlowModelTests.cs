@@ -79,5 +79,49 @@ namespace OpenMascotAI.Intro.Tests
             Assert.IsFalse(UpdateFlowModel.ShouldAutoProceed("", "v1.2.6", "1.2.5"));
             Assert.IsFalse(UpdateFlowModel.ShouldAutoProceed("nightly", "v1.2.6", "1.2.5"));
         }
+
+        // ── 무결성 검증 방법(D36) — 사이드카가 없으면 자산 digest·크기로, 둘 다 없으면 묻는다 ──
+
+        static ReleaseInfo Info(string sidecar = "", string digest = "", long size = 0)
+            => new ReleaseInfo { Tag = "v1.3.0", ZipUrl = "https://e/x.zip", Sha256Url = sidecar, ZipSha256 = digest, ZipSize = size };
+
+        const string Hex = "afe49e9affa232faa8212aed035417166f6ade9b9470acb53d4dbd28c0504e8d";
+
+        [Test] public void Verification_SidecarWins()
+            => Assert.AreEqual(UpdateVerification.Sidecar, UpdateFlowModel.VerificationFor(Info("https://e/x.zip.sha256", Hex, 10)));
+
+        [Test] public void Verification_DigestWithoutSidecar()
+            => Assert.AreEqual(UpdateVerification.Digest, UpdateFlowModel.VerificationFor(Info("", Hex, 10)));
+
+        [Test] public void Verification_SizeOnly()
+            => Assert.AreEqual(UpdateVerification.SizeOnly, UpdateFlowModel.VerificationFor(Info("", "", 10)));
+
+        [Test] public void Verification_Nothing_IsNone()
+        {
+            Assert.AreEqual(UpdateVerification.None, UpdateFlowModel.VerificationFor(Info()));
+            Assert.AreEqual(UpdateVerification.None, UpdateFlowModel.VerificationFor(null));
+        }
+
+        [TestCase(100L, 100L, true)]
+        [TestCase(100L, 99L, false)]
+        [TestCase(0L, 99L, true)]     // 크기를 모르면 크기 검사는 생략
+        public void SizeMatches(long expected, long actual, bool ok) => Assert.AreEqual(ok, UpdateFlowModel.SizeMatches(expected, actual));
+
+        [Test] public void UnverifiedPrompt_Texts()
+        {
+            Assert.AreEqual("이 업데이트 파일은 무결성을 확인할 수 없습니다. 그래도 설치할까요?", UpdateFlowModel.UnverifiedPromptText);
+            Assert.AreEqual("그래도 설치", UpdateFlowModel.InstallAnywayLabel);
+        }
+
+        // ── 릴리스 노트 링크(A8 #14) ──
+
+        [TestCase("https://github.com/MelissaJSM/OpenMascotAI/releases/tag/v1.3.0", true)]
+        [TestCase("http://github.com/x", false)]
+        [TestCase("file:///C:/x.html", false)]
+        [TestCase("", false)]
+        [TestCase(null, false)]
+        public void IsOpenableNotesUrl(string url, bool ok) => Assert.AreEqual(ok, UpdateFlowModel.IsOpenableNotesUrl(url));
+
+        [Test] public void NotesLabel() => Assert.AreEqual("변경 내용 보기", UpdateFlowModel.NotesLabel);
     }
 }

@@ -49,6 +49,48 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsNotNull(p.Desktop);
         }
 
+        // ── 알려진 폴더(D31) — OneDrive 폴더 백업·위치 이동 PC에서는 문서·사진 등이 홈 아래 고정 이름이 아니다 ──
+
+        static JarvisPaths WithKnown(System.Func<string, string> known)
+            => new JarvisPaths(@"C:\Users\me", @"C:\Users\me\Desktop", _ => null, null, known);
+
+        [Test]
+        public void KnownFolder_UsesShellLookup_WhenItAnswers()
+        {
+            var p = WithKnown(key => key == JarvisPaths.DocumentsKey ? @"D:\OneDrive\문서" : null);
+            Assert.AreEqual(@"D:\OneDrive\문서", p.KnownFolder("documents"));
+            Assert.AreEqual(@"D:\OneDrive\문서", p.KnownFolder("내 문서"));
+            Assert.AreEqual(@"D:\OneDrive\문서\a.txt", p.Normalize(@"문서\a.txt"), "문서에 저장해줘 → 옮겨 둔 실제 문서 폴더");
+        }
+
+        [TestCase("documents", "Documents")]
+        [TestCase("다운로드", "Downloads")]
+        [TestCase("사진", "Pictures")]
+        [TestCase("음악", "Music")]
+        [TestCase("동영상", "Videos")]
+        public void KnownFolder_AskEachFolderByItsKey(string alias, string key)
+        {
+            var p = WithKnown(k => @"X:\" + k);
+            Assert.AreEqual(@"X:\" + key, p.KnownFolder(alias));
+        }
+
+        [Test]
+        public void KnownFolder_LookupNullEmptyOrThrowing_FallsBackToHomeName()
+        {
+            Assert.AreEqual(@"C:\Users\me\Downloads", WithKnown(_ => null).KnownFolder("downloads"));
+            Assert.AreEqual(@"C:\Users\me\Pictures", WithKnown(_ => "  ").KnownFolder("pictures"));
+            Assert.AreEqual(@"C:\Users\me\Music", WithKnown(_ => throw new System.InvalidOperationException()).KnownFolder("music"));
+        }
+
+        [Test]
+        public void KnownFolder_DesktopAndHome_IgnoreLookup()
+        {
+            // 바탕화면은 생성자에 주입한 값(이미 알려진 폴더 API로 얻는다), 홈은 프로필 그대로.
+            var p = WithKnown(_ => @"X:\wrong");
+            Assert.AreEqual(@"C:\Users\me\Desktop", p.KnownFolder("desktop"));
+            Assert.AreEqual(@"C:\Users\me", p.KnownFolder("~"));
+        }
+
         // ── 시스템 폴더 보호(쓰기·삭제 도구만 본다) ─────────────────────────
         static JarvisPaths Protected()
             => new JarvisPaths(@"C:\Users\me", @"C:\Users\me\Desktop", _ => null,

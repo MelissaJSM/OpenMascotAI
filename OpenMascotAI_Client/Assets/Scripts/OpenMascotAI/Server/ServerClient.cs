@@ -106,7 +106,8 @@ namespace OpenMascotAI.Server
         [SerializeField] private float reconnectMaxDelay = 20f;
 
         /// <summary>이미지 업로드류 UnityWebRequest의 timeout(초). 오디오 다운로드·헬스체크는 각자 짧은 값을 쓴다.
-        /// 실제로 쓰는 값은 UploadTimeoutSec(최대 30초) — 씬에 직렬화된 옛 값(600초)이 커도 상한을 넘기지 않는다(D26).</summary>
+        /// 실제로 쓰는 값은 UploadTimeoutSec(최대 30초 — 관찰·알림·자비스 캡처)과 AttachmentUploadTimeoutSec(크기 비례, 최대 120초 — 채팅 첨부) —
+        /// 씬에 직렬화된 옛 값(600초)이 커도 상한을 넘기지 않는다(D26).</summary>
         [Header("HTTP Configuration")]
         [Tooltip("HTTP 요청 타임아웃 (초)")]
         [SerializeField] private int requestTimeout = 30;
@@ -192,6 +193,16 @@ namespace OpenMascotAI.Server
         private const int UploadTimeoutCapSec = 30;
         /// <summary>이미지 업로드에 실제로 쓰는 timeout(초) — 씬 값(requestTimeout)과 상한 중 작은 쪽(0 이하면 상한).</summary>
         private int UploadTimeoutSec => requestTimeout > 0 ? Mathf.Min(requestTimeout, UploadTimeoutCapSec) : UploadTimeoutCapSec;
+
+        /// <summary>
+        /// 채팅 첨부 한 장의 timeout(초) — 크기에 비례(Protocol.UploadTimeouts: 기본 30초 + MB당 10초, 최대 120초). 고정 30초는 원격 서버·느린 회선에서
+        /// 큰 캡처가 잘렸다(K2 검토 후속). 관찰·알림 업로드는 관찰 잠금이 걸려 있어 UploadTimeoutSec(30초)을 그대로 쓴다. 씬 값이 더 작으면 그쪽.
+        /// </summary>
+        private int AttachmentUploadTimeoutSec(long bytes)
+        {
+            int scaled = OpenMascotAI.Server.Protocol.UploadTimeouts.ForAttachment(bytes);
+            return requestTimeout > 0 ? Mathf.Min(requestTimeout, scaled) : scaled;
+        }
 
         // 외부 입력(InputField 등) 감지용 프로퍼티
         /// <summary>사용자가 채팅을 입력·전송 중인가 — DesktopObserver.isChatting을 그대로 비춘다(관찰 캡처 억제와 같은 플래그).
@@ -471,7 +482,7 @@ namespace OpenMascotAI.Server
                 form.AddBinaryData("file", bytes, "image.jpg", "image/jpeg");
 
                 using UnityWebRequest www = UnityWebRequest.Post(uploadImageUrl, form);
-                www.timeout = UploadTimeoutSec;
+                www.timeout = AttachmentUploadTimeoutSec(bytes.Length);
                 _activeUploadReq = www;
                 yield return www.SendWebRequest();
                 _activeUploadReq = null;

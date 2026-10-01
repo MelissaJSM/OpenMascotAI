@@ -3,8 +3,11 @@
 // Unity Microphone 링버퍼(AudioClip)를 10ms 블록으로 읽어 OnAudioChunk로 내보내는 캡처 컴포넌트. VAD 모델 파일 확인·
 // 마이크 드롭다운 옵션·저장 장치 적용도 맡는다. StreamingSampleMic(메인 마이크)과 UtteranceSampler(화자 등록 녹음)가
 // 각자 하나씩 소유하며, GameManager/SettingController/SettingsBindingInstaller/AudioModelDownloader가 CheckVadModel 등을 부른다.
+// 녹음 중에는 1초마다 장치 녹음 여부·녹음 위치 전진을 확인해(MicStallWatch) 끊김을 RecordingLost로 한 번 알린다(D30).
+// VAD 모델은 앱 폴더(StreamingAssets/Vad)와 사용자 폴더(persistentDataPath/Vad) 두 곳을 본다(D36, VadModelLocation).
 // EN: Microphone capture component — reads the Unity mic ring buffer in fixed 10 ms blocks (zero-GC) and raises
-//     OnAudioChunk on the main thread; also checks the Silero model file and manages the mic dropdown/saved device.
+//     OnAudioChunk on the main thread; watches for an unplugged/silent device (RecordingLost); also checks the Silero
+//     model file (app folder or user folder) and manages the mic dropdown/saved device.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -24,6 +27,16 @@ using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.AudioBridge
 {
+    /// <summary>
+    /// 마이크를 열지 못했다(Microphone.Start가 클립을 주지 않음 — 장치 없음·Windows 마이크 권한 거부). VAD 모델 문제와 구분하려고 따로 둔다(D30).
+    /// 메시지는 던질 때 번역해 둔다 — 등록 녹음기(UtteranceSampler)가 e.Message를 음성 탭에 그대로 띄운다.
+    /// </summary>
+    public sealed class MicStartException : InvalidOperationException
+    {
+        /// <summary>번역된 안내 문구로 만든다.</summary>
+        public MicStartException(string message) : base(message) { }
+    }
+
     /// <summary>
     /// 마이크 캡처 전용 컴포넌트. 16kHz 모노 오디오를 링버퍼에서 읽어
     /// OnAudioChunk 이벤트로 내보낸다. VAD는 VoicePipeline이 담당한다.
@@ -138,6 +151,7 @@ namespace OpenMascotAI.AudioBridge
         public const int BlockSamples = 160;
         private float[] _block;   // 재사용 블록 버퍼 — 구독자는 콜백 동안만 유효(보관 금지: VoicePipelineWorker는 자체 풀로 복사)
         private int[] _blockOffsets; // 프레임당 읽을 블록 오프셋(MicRingBlocks.PlanBlocks 출력) — 링 전체 블록 수만큼 1회 할당(StartRecordAsync)
+        private readonly MicStallWatch _stallWatch = new MicStallWatch();   // 녹음 중 장치 분리·무음 감시(D30) — StartRecordAsync가 시작한다
 
         #endregion
 
@@ -147,16 +161,37 @@ namespace OpenMascotAI.AudioBridge
         /// 버퍼는 프레임마다 재사용되므로 콜백 밖에서 보관하지 말 것(보관이 필요하면 복사).</summary>
         public event Action<float[], int> OnAudioChunk;
 
+        /// <summary>
+        /// 녹음 중 마이크가 멈췄다(D30) — 장치가 녹음을 끝냈거나(헤드셋 분리) 녹음 위치가 MicStallWatch.StallSec 넘게 나아가지 않았다.
+        /// 인자 true = 소리가 한 번도 들어오지 않았다(시작 뒤 MicStallWatch.FirstSampleGraceSec 안에 첫 샘플이 없음 — 장치가 막혔거나 열리지 않음),
+        /// false = 들어오다 끊겼다. 녹음 한 번에 한 번, 메인 스레드(Update).
+        /// 녹음 자체는 멈추지 않는다 — 소유자(StreamingSampleMic·UtteranceSampler)가 자기 절차로 멈추고 안내한다.
+        /// </summary>
+        public event Action<bool> RecordingLost;
+
         #endregion
 
         #region Unity Lifecycle
 
-        /// <summary>매 프레임 링버퍼에서 도착한 만큼을 160샘플 블록으로 읽어 OnAudioChunk를 블록마다 발화한다(메인 스레드).</summary>
+        /// <summary>매 프레임 링버퍼에서 도착한 만큼을 160샘플 블록으로 읽어 OnAudioChunk를 블록마다 발화한다(메인 스레드).
+        /// 1초마다 장치 상태를 확인해 멈췄으면 RecordingLost를 한 번 알린다(D30).</summary>
         private void Update()
         {
             if (!isRecording || _clip == null) return;
 
             int micPos = Microphone.GetPosition(RecordStartMicDevice);
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (_stallWatch.DueForCheck(now))
+            {
+                // 헤드셋을 뽑아도 Unity는 예외 없이 위치만 멈추거나 녹음을 끝낸다 — 상태등은 "듣는 중"인데 무음이던 결함(D30)
+                var health = _stallWatch.Observe(now, Microphone.IsRecording(RecordStartMicDevice), micPos);
+                if (health != MicHealth.Ok)
+                {
+                    Debug.LogWarning($"[Mic] 녹음이 멈춤({health}) — 장치 '{RecordStartMicDevice ?? "기본"}'");   // loc-ignore 로그 전용
+                    RecordingLost?.Invoke(health == MicHealth.NeverStarted);
+                    if (!isRecording || _clip == null) return;   // 구독자가 곧바로 StopRecord를 불렀으면 중단
+                }
+            }
             if (micPos < 0) return;
 
             // 블록 계획은 순수 산술(MicRingBlocks, EditMode 테스트) — 블록 미만 잔여분은 링에 남겨 다음 프레임에 읽는다
@@ -227,16 +262,21 @@ namespace OpenMascotAI.AudioBridge
             if (missing) DebugLog.Verbose($"[Mic] 저장된 마이크 '{saved}' 없음 — 기본 장치 사용");
         }
 
-        /// <summary>StreamingAssets/Vad/{sileroModelFileName}이 있는지 확인하고, 경로를 RuntimeState.VadModelPath에 남긴다(없어도 경로는 기록).</summary>
+        /// <summary>
+        /// VAD 모델 파일이 있는지 확인하고 쓸 경로를 RuntimeState.VadModelPath에 남긴다(없으면 앱 폴더 경로를 기록).
+        /// 앱 폴더(StreamingAssets/Vad)와 사용자 폴더(persistentDataPath/Vad) 두 곳을 본다 — 앱 폴더에 쓸 수 없는 설치(Program Files 등)는
+        /// 인트로·수동 받기가 사용자 폴더에 받는다(D36). 인트로가 해시까지 확인한 경로(이미 기록된 값)가 남아 있으면 그것을 우선한다.
+        /// </summary>
         public bool IsExistedVadFind()
         {
             // ASV 제거(서버 ASR 전환)로 voxceleb.onnx 검사도 함께 삭제 — silero만 확인한다
-            string vadFolderPath = Path.Combine(Application.streamingAssetsPath, "Vad");
-            RuntimeState.VadModelPath = Path.Combine(vadFolderPath, sileroModelFileName);
+            var candidates = OpenMascotAI.Intro.VadModelLocation.Candidates(Application.streamingAssetsPath, Application.persistentDataPath, sileroModelFileName);
+            var found = OpenMascotAI.Intro.VadModelLocation.Resolve(candidates, RuntimeState.VadModelPath, File.Exists);
+            RuntimeState.VadModelPath = found ?? (candidates.Count > 0 ? candidates[0] : null);
 
-            if (!File.Exists(RuntimeState.VadModelPath))
+            if (found == null)
             {
-                DebugLog.Verbose($"[VAD Error] Model not found: {RuntimeState.VadModelPath}");
+                DebugLog.Verbose($"[VAD Error] Model not found: {string.Join(" | ", candidates)}");
                 return false;
             }
 
@@ -248,7 +288,8 @@ namespace OpenMascotAI.AudioBridge
         #region Recording
 
         /// <summary>SelectedMicDevice로 루프 녹음을 연다(동기 — Task는 호출 형태 통일용). 이미 녹음 중이면 no-op.
-        /// 장치를 못 열면 InvalidOperationException(번역된 메시지, 등록 카드가 그대로 띄운다). 블록 오프셋 배열은 여기서 1회 할당.</summary>
+        /// 장치를 못 열면 MicStartException(번역된 메시지, 등록 카드가 그대로 띄운다 — 메인 마이크는 VAD 모델 문제와 다른 안내를 띄운다, D30).
+        /// 블록 오프셋 배열은 여기서 1회 할당하고, 장치 멈춤 감시(RecordingLost)를 시작한다.</summary>
         public Task StartRecordAsync()
         {
             if (isRecording) return Task.CompletedTask;
@@ -256,12 +297,13 @@ namespace OpenMascotAI.AudioBridge
             RecordStartMicDevice = SelectedMicDevice;
             _clip = Microphone.Start(RecordStartMicDevice, true, maxLengthSec, Frequency);
             if (_clip == null)
-                throw new InvalidOperationException(Loc.T("마이크를 시작할 수 없습니다."));   // 등록 녹음기(UtteranceSampler)가 e.Message를 음성 탭에 그대로 띄운다
+                throw new MicStartException(Loc.T("마이크를 시작할 수 없습니다."));   // 등록 녹음기(UtteranceSampler)가 e.Message를 음성 탭에 그대로 띄운다
 
             _lastMicPos = 0;
             int blockCount = Math.Max(1, ClipSamples / BlockSamples);
             if (_blockOffsets == null || _blockOffsets.Length != blockCount) _blockOffsets = new int[blockCount];
             isRecording = true;
+            _stallWatch.Start(Time.realtimeSinceStartupAsDouble, Microphone.GetPosition(RecordStartMicDevice));
             return Task.CompletedTask;
         }
 

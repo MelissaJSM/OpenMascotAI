@@ -1,9 +1,11 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Intro/Model/VersionCompat.cs
 // 클라이언트↔서버 버전 호환 판정(순수) — ServerClient가 /health 응답의 서버 버전과 Application.version을 Judge에 넣고,
-// 설정창 서버 상태 줄에 StatusSuffix를 덧붙인다. major.minor가 다를 때만 경고.
-// EN: Pure client/server version compatibility check: ServerClient feeds the health-reported server version to Judge and
-//     appends StatusSuffix to the settings window's server status line. Only a major.minor difference warns.
+// 설정창 서버 상태 줄에 StatusSuffix를 덧붙이고, 불일치를 처음 알게 된 접속에서 MismatchNotice를 말풍선으로 한 번 띄운다.
+// major.minor가 다를 때만 경고하며, 안내는 낮은 쪽(서버/클라)을 올리라고 한다(A8 #14).
+// EN: Pure client/server version compatibility check: ServerClient feeds the health-reported server version to Judge,
+//     appends StatusSuffix to the settings window's server status line and shows MismatchNotice once. Only a
+//     major.minor difference warns, and the copy names whichever side is older.
 // ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Localization;
 
@@ -23,10 +25,30 @@ namespace OpenMascotAI.Intro
             return s.Patch == c.Patch ? VersionCompatLevel.Match : VersionCompatLevel.PatchDiff;
         }
 
+        /// <summary>서버 버전이 클라보다 낮은가 — 둘 다 파싱될 때만 비교한다(모르면 false).</summary>
+        public static bool ServerIsOlder(string clientVersion, string serverVersion)
+            => SemVer.TryParse(serverVersion, out var s) && SemVer.TryParse(clientVersion, out var c) && c > s;
+
+        /// <summary>
+        /// 버전 불일치(major.minor)를 처음 알게 된 접속에서 한 번 띄우는 말풍선 문구(A8 #14) — 낮은 쪽을 올리라고 안내한다. 불일치가 아니면 "".
+        /// 사람 이름은 넣지 않는다.
+        /// </summary>
+        public static string MismatchNotice(string clientVersion, string serverVersion)
+        {
+            if (Judge(clientVersion, serverVersion) != VersionCompatLevel.Mismatch) return "";
+            string server = UpdateFlowModel.Display(serverVersion), client = UpdateFlowModel.Display(clientVersion);
+            return ServerIsOlder(clientVersion, serverVersion)
+                ? Loc.F("서버({0})가 이 앱({1})보다 오래된 버전이에요. 서버 PC에서 서버를 업데이트해 주세요.", server, client)
+                : Loc.F("이 앱({0})이 서버({1})보다 오래된 버전이에요. 설정의 업데이트 탭에서 앱을 업데이트해 주세요.", client, server);
+        }
+
         /// <summary>설정창 서버 상태 줄("정상")에 덧붙일 꼬리 — 경고가 필요할 때만 비어 있지 않다.</summary>
         public static string StatusSuffix(VersionCompatLevel level, string clientVersion, string serverVersion) => level switch
         {
-            VersionCompatLevel.Mismatch => " · " + Loc.F("서버 {0} ≠ 클라 {1} — 서버 PC에서 업데이트하세요", UpdateFlowModel.Display(serverVersion), UpdateFlowModel.Display(clientVersion)),
+            // 낮은 쪽을 올리라고 한다 — 클라가 낮은데도 서버를 올리라고 하던 문구(A8 #14). 서버가 낮은 경우의 문구는 그대로.
+            VersionCompatLevel.Mismatch => " · " + (ServerIsOlder(clientVersion, serverVersion)
+                ? Loc.F("서버 {0} ≠ 클라 {1} — 서버 PC에서 업데이트하세요", UpdateFlowModel.Display(serverVersion), UpdateFlowModel.Display(clientVersion))
+                : Loc.F("서버 {0} ≠ 클라 {1} — 클라이언트를 업데이트하세요", UpdateFlowModel.Display(serverVersion), UpdateFlowModel.Display(clientVersion))),
             VersionCompatLevel.Unknown  => " · " + Loc.T("서버 버전 확인 불가(구버전 서버)"),
             _ => "",
         };

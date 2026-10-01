@@ -43,9 +43,12 @@ namespace OpenMascotAI.GUI.Satellite
         /// (안 그러면 퇴장이 완주해 방금 띄우라고 한 카드가 사라진다).</summary>
         bool _hiding;
 
+        /// <summary>퇴장 도중 조상이 꺼져 ThinkPanel을 끄지 못했다 — 다시 켜지면 첫 LateUpdate에서 끈다(Show가 오면 취소, K1 검토 후속).</summary>
+        bool _hideWhenReenabled;
+
         /// <summary>카드가 실제로 보이는 중인가. 퇴장 페이드(0.12초) 동안 ThinkPanel.activeSelf는 아직 true라
-        /// 표시 판정으로 쓸 수 없다 — 사라지는 중인 카드를 "떠 있다"고 보면 갱신이 헛돈다.</summary>
-        public bool IsShown => !_hiding && gameObject.activeSelf && _card != null && _card.gameObject.activeSelf;
+        /// 표시 판정으로 쓸 수 없다 — 사라지는 중인 카드를 "떠 있다"고 보면 갱신이 헛돈다. 끄기를 미뤄 둔 카드(_hideWhenReenabled)도 숨긴 것으로 본다.</summary>
+        public bool IsShown => !_hiding && !_hideWhenReenabled && gameObject.activeSelf && _card != null && _card.gameObject.activeSelf;
 
         /// <summary>View가 붙어 있으면 페이드 아웃, 없으면 즉시 비활성 — 숨김 호출부 2곳 공용.</summary>
         public static void HideOrDeactivate(GameObject thinkPanel)
@@ -129,6 +132,7 @@ namespace OpenMascotAI.GUI.Satellite
         public void Show(string slot, Sprite sprite)
         {
             EnsureBuilt();
+            _hideWhenReenabled = false;   // 미뤄 둔 끄기는 취소 — 다시 띄우라고 했다
             ApplyEmotion(slot, sprite);
             // Card를 먼저 켠다 — ThinkPanel이 꺼져 있는 동안엔 OnEnable이 안 돌고,
             // 이어서 ThinkPanel을 켤 때 비로소 한 번 돌아 등장이 정확히 1회 재생된다.
@@ -165,15 +169,33 @@ namespace OpenMascotAI.GUI.Satellite
                 if (this == null) return;
                 _hiding = false;
                 // 퇴장 도중 ThinkPanel이나 그 조상이 먼저 꺼져 OnDisable이 부른 경우 — 비활성화가 아직 진행 중이라
-                // 여기서 SetActive를 부르면 같은 오류가 난다. ThinkPanel 자신이 꺼지는 중이면 이미 꺼지고 있고,
-                // 조상이 꺼진 경우엔 다음 Show가 카드를 다시 띄우므로 건너뛰어도 된다.
-                if (anim != null && anim.FlushingOnDisable) return;
+                // 여기서 SetActive를 부르면 같은 오류가 난다. ThinkPanel 자신이 꺼지는 중이면(activeSelf가 이미 false) 그대로 꺼진다.
+                // 조상이 꺼진 경우엔 ThinkPanel이 켜진 채 남아, 조상이 다시 켜질 때 Card OnEnable이 등장을 재생해 숨기려던 카드가
+                // 되살아난다 — 그래서 끄기를 미뤄 두고 다시 켜진 뒤 첫 LateUpdate에서 끈다(그 전에 Show가 오면 취소).
+                if (anim != null && anim.FlushingOnDisable)
+                {
+                    if (gameObject.activeSelf) _hideWhenReenabled = true;
+                    return;
+                }
                 if (gameObject.activeSelf) gameObject.SetActive(false);
             });
         }
 
-        /// <summary>엔진이 정한 좌/우가 바뀌었으면 꼬리를 옮긴다(엔진의 LateUpdate 뒤에 돌아야 같은 프레임 값을 본다).</summary>
-        void LateUpdate() => UpdateTail(force: false);
+        /// <summary>미뤄 둔 끄기가 있으면 먼저 처리하고(비활성화 도중이 아니라 안전하다), 엔진이 정한 좌/우가 바뀌었으면 꼬리를 옮긴다
+        /// (엔진의 LateUpdate 뒤에 돌아야 같은 프레임 값을 본다).</summary>
+        void LateUpdate()
+        {
+            if (_hideWhenReenabled)
+            {
+                _hideWhenReenabled = false;
+                if (!_hiding)
+                {
+                    gameObject.SetActive(false);
+                    return;
+                }
+            }
+            UpdateTail(force: false);
+        }
 
         /// <summary>꼬리는 방향이 바뀐 프레임에만 만진다 — 위성 레이아웃의 유휴 절감 원칙과 같다.</summary>
         void UpdateTail(bool force)

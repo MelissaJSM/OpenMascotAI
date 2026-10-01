@@ -29,6 +29,74 @@ namespace OpenMascotAI.Jarvis.Tests
         [Test]
         public void FormatBytes() { Assert.AreEqual("1.5 GB", SystemTools.Gb(1610612736L)); }
 
+        // ── 전원 도구의 실패 보고(D29) — API 반환값·shutdown.exe 종료 코드로 판정한다(전에는 결과를 보지 않고 성공이라 했다) ──
+
+        /// <summary>가짜 전원 창구 — 호출을 기록하고 정해 둔 결과를 돌려준다.</summary>
+        static PowerPort FakePower(bool lockOk = true, bool suspendOk = true, int shutdownExit = 0, List<string> log = null)
+            => new PowerPort
+            {
+                Lock = () => { log?.Add("lock"); return lockOk; },
+                Suspend = hibernate => { log?.Add(hibernate ? "hibernate" : "sleep"); return suspendOk; },
+                RunShutdown = args => { log?.Add("shutdown " + args); return shutdownExit; },
+            };
+
+        [Test]
+        public void Power_Lock_ApiFailure_IsReportedAsFailure()
+        {
+            var r = SystemTools.Power("lock", 0, FakePower(lockOk: false));
+            Assert.IsFalse(r.Ok);
+            Assert.AreEqual("lock_failed", r.Error);
+        }
+
+        [Test]
+        public void Power_Lock_Success()
+        {
+            var log = new List<string>();
+            var r = SystemTools.Power("lock", 0, FakePower(log: log));
+            Assert.IsTrue(r.Ok);
+            CollectionAssert.AreEqual(new[] { "lock" }, log);
+        }
+
+        [TestCase("sleep")]
+        [TestCase("hibernate")]
+        public void Power_Suspend_ApiFailure_IsReportedAsFailure(string action)
+        {
+            // 최대 절전이 꺼진 PC 등 — 들어가지 못했는데 들어간다고 하면 안 된다.
+            var log = new List<string>();
+            var r = SystemTools.Power(action, 0, FakePower(suspendOk: false, log: log));
+            Assert.IsFalse(r.Ok);
+            Assert.AreEqual("sleep_failed", r.Error);
+            CollectionAssert.AreEqual(new[] { action }, log);
+        }
+
+        [Test]
+        public void Power_Shutdown_NonZeroExit_IsReportedWithCode()
+        {
+            // 1190 = 이미 예약된 종료가 있음 — 명령이 받아들여지지 않았다.
+            var r = SystemTools.Power("shutdown", 30, FakePower(shutdownExit: 1190));
+            Assert.IsFalse(r.Ok);
+            Assert.AreEqual("shutdown_failed", r.Error);
+            StringAssert.Contains("1190", r.Output);
+        }
+
+        [Test]
+        public void Power_Shutdown_StartFailure_IsReported()
+        {
+            var r = SystemTools.Power("restart", 0, FakePower(shutdownExit: -1));
+            Assert.IsFalse(r.Ok);
+            Assert.AreEqual("shutdown_failed", r.Error);
+        }
+
+        [Test]
+        public void Power_Shutdown_Success_PassesArgs()
+        {
+            // 지연 예약은 명령이 곧바로 0으로 끝난다 — 명령 실행 성공까지만 본다.
+            var log = new List<string>();
+            var r = SystemTools.Power("restart", 30, FakePower(log: log));
+            Assert.IsTrue(r.Ok);
+            CollectionAssert.AreEqual(new[] { "shutdown /r /t 30" }, log);
+        }
+
         [Test]
         public void Create_RegistersTools_WithRisk()
         {

@@ -36,6 +36,17 @@ namespace OpenMascotAI.Jarvis.Tests
         string Full(params string[] parts) => Path.GetFullPath(Path.Combine(_dir, Path.Combine(parts)));
         static int Lines(string s) => s.Split('\n').Length;
 
+        // ── 클라우드 전용 파일(D31) — 내용 검색 한 번에 OneDrive가 온라인 전용 파일을 줄줄이 내려받지 않게 건너뛴다 ──
+        [TestCase(0x20u, false)]          // ARCHIVE — 보통 파일
+        [TestCase(0x1000u, true)]         // OFFLINE
+        [TestCase(0x400000u, true)]       // RECALL_ON_DATA_ACCESS — OneDrive 온라인 전용
+        [TestCase(0x40000u, true)]        // RECALL_ON_OPEN
+        [TestCase(0x401020u, true)]       // 온라인 전용 + OFFLINE + ARCHIVE
+        [TestCase(0x80020u, false)]       // PINNED + ARCHIVE — 이 PC에 받아 둔 파일
+        [TestCase(0xFFFFFFFFu, false)]    // 특성을 못 읽음 — 판단하지 않는다(호출부가 폴백)
+        public void IsCloudPlaceholder(uint attrs, bool expected)
+            => Assert.AreEqual(expected, FileGrep.IsCloudPlaceholder(attrs));
+
         [Test]
         public void FindsMatch_ReportsFileLineNumberAndLine()
         {

@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Intro/Model/IntroFlowModel.cs
-// 인트로 흐름의 순수 로직 — 단계 열거(IntroStep)·실패 종류(IntroFailure)·전이·상태/실패 문구·버튼 라벨·/health URL·VAD 경로.
+// 인트로 흐름의 순수 로직 — 단계 열거(IntroStep)·실패 종류(IntroFailure)·전이·상태/실패 문구(사유별)·버튼 라벨·/health URL·
+// 서버 준비 판정(503 warming_up)과 대기·자동 진행 시간·VAD 경로.
 // IntroFlowController가 매 단계 부른다. 엔진 비의존 어셈블리라 EditMode 테스트가 문구·전이를 검사한다.
 // EN: Pure intro-flow rules: step/failure enums, transitions, status and failure copy, button labels, health URL and
 //     VAD path. Consumed by IntroFlowController; engine-free so EditMode tests cover it.
@@ -16,10 +17,27 @@ namespace OpenMascotAI.Intro
 
     /// <summary>멈춤을 유발하는 실패 종류. LoadSettings는 실패 경로가 없다(settings.json 동기 로드 — 손상·읽기 실패도 기본값으로 기동).
     /// Update는 '확인' 실패가 아니라 사용자가 [지금 업데이트]를 누른 뒤의 실패만이다(확인 실패는 조용히 통과).</summary>
-    public enum IntroFailure { None, Server, Download, Update }
+    public enum IntroFailure
+    {
+        /// <summary>실패 아님.</summary>
+        None,
+        /// <summary>서버에 연결하지 못했다.</summary>
+        Server,
+        /// <summary>VAD 모델을 확보하지 못했다.</summary>
+        Download,
+        /// <summary>[지금 업데이트] 뒤의 업데이트 실패.</summary>
+        Update,
+        /// <summary>서버는 응답하지만 HealthWarmupMaxSec 동안 계속 준비 중(503 warming_up)이었다(D21).</summary>
+        ServerNotReady,
+    }
+
+    /// <summary>/health 한 번의 결과(D21) — 실패(연결 실패·그 밖의 응답) / 준비됨(200) / 준비 중(503 + {"status":"warming_up"}).
+    /// 0값은 실패 — 초기화 안 된 값이 준비됨으로 읽히지 않게(K3 검토).</summary>
+    public enum ServerHealthStatus { Failed, Ready, WarmingUp }
 
     /// <summary>인트로 흐름의 순수 로직 — 전이·문구·버튼 구성·경로/URL 조립.
-    /// 문구는 승인된 목업이 단일 출처다(임의 수정 금지).</summary>
+    /// 문구는 승인된 목업이 단일 출처다(임의 수정 금지). 예외: 사용자 결정 G14(2026-09-29)로 기존 문구는 그대로 두고 새 상태
+    /// (서버 준비 중·자동 진행 카운트다운·실패 사유별 안내)에 필요한 문장만 더했다.</summary>
     public static class IntroFlowModel
     {
         /// <summary>다음 단계 — 선형 순서. Done 이후는 Done.</summary>
@@ -56,8 +74,75 @@ namespace OpenMascotAI.Intro
             IntroFailure.Server   => Loc.T("서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요."),
             IntroFailure.Download => Loc.T("VAD 모델을 내려받지 못했습니다. 네트워크 연결을 확인해 주세요."),
             IntroFailure.Update   => Loc.T("업데이트에 실패했습니다. 네트워크 연결을 확인해 주세요."),
+            // G14(2026-09-29): 승인 문구는 그대로 두고 새 상태(서버 준비 중 시간 초과)에 필요한 문장만 더한다.
+            IntroFailure.ServerNotReady => Loc.T("서버가 아직 준비 중입니다. 서버 관리 창에서 모델을 불러오고 있는지 확인해 주세요."),
             _                     => "",
         };
+
+        /// <summary>
+        /// 실패 화면 문구 — 사유별(A8 #17). 다운로드·업데이트의 네트워크 사유(또는 사유 없음)는 위 기존 문구 그대로이고, 쓰기 권한·디스크 공간·멈춤·
+        /// 무결성·그 밖의 사유에만 새 문장을 쓴다(G14: 승인 문구는 유지하고 새 상태에 필요한 문장만 추가). 서버 실패는 사유와 무관하다.
+        /// </summary>
+        public static string FailureText(IntroFailure failure, DownloadFailureKind kind)
+        {
+            int stallSec = (int)DownloadStallWatch.StallSec;
+            if (failure == IntroFailure.Download)
+            {
+                switch (kind)
+                {
+                    case DownloadFailureKind.WriteDenied: return Loc.T("VAD 모델을 저장할 수 없습니다. 앱 폴더와 사용자 폴더에 쓸 권한이 있는지 확인해 주세요.");
+                    case DownloadFailureKind.DiskFull: return Loc.T("디스크 공간이 부족해 VAD 모델을 저장하지 못했습니다. 여유 공간을 확보해 주세요.");
+                    case DownloadFailureKind.Stalled: return Loc.F("VAD 모델 내려받기가 {0}초 넘게 멈췄습니다. 네트워크 연결을 확인해 주세요.", stallSec);
+                    case DownloadFailureKind.Integrity: return Loc.T("내려받은 VAD 모델 파일이 올바르지 않습니다. 다시 시도해 주세요.");
+                    case DownloadFailureKind.Other: return Loc.T("VAD 모델을 준비하지 못했습니다. 다시 시도해 주세요.");
+                }
+            }
+            else if (failure == IntroFailure.Update)
+            {
+                switch (kind)
+                {
+                    case DownloadFailureKind.WriteDenied: return Loc.T("앱 폴더에 쓸 수 없어 업데이트하지 못했습니다. 쓰기 가능한 폴더로 옮기거나 권한을 확인해 주세요.");
+                    case DownloadFailureKind.DiskFull: return Loc.T("디스크 공간이 부족해 업데이트하지 못했습니다. 여유 공간을 확보해 주세요.");
+                    case DownloadFailureKind.Stalled: return Loc.F("업데이트 내려받기가 {0}초 넘게 멈췄습니다. 네트워크 연결을 확인해 주세요.", stallSec);
+                    case DownloadFailureKind.Integrity: return Loc.T("내려받은 업데이트 파일이 올바르지 않습니다. 다시 시도해 주세요.");
+                    case DownloadFailureKind.Other: return Loc.T("업데이트를 적용하지 못했습니다. 다시 시도해 주세요.");
+                }
+            }
+            return FailureText(failure);   // 서버 실패, 그리고 네트워크·사유 없음은 기존 문구
+        }
+
+        /// <summary>/health 재확인 간격(초) — 서버가 준비 중(503)인 동안.</summary>
+        public const float HealthRetryIntervalSec = 2f;
+        /// <summary>준비 중인 서버를 기다리는 최대 시간(초) — 넘기면 ServerNotReady 실패 화면.</summary>
+        public const float HealthWarmupMaxSec = 180f;
+        /// <summary>서버 실패 화면에서 자동으로 "그래도 시작"하기까지(초) — 메인 씬이 어차피 다시 접속한다.</summary>
+        public const float AutoContinueSec = 30f;
+
+        /// <summary>서버가 준비 중일 때 주는 503 본문의 표지 — {"status":"warming_up"}(서버 /health). JSON 키 기준으로 본다(콜론 앞뒤 공백 허용).</summary>
+        static readonly System.Text.RegularExpressions.Regex WarmingUpBody =
+            new System.Text.RegularExpressions.Regex(@"""status""\s*:\s*""warming_up""", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// /health 결과 분류. 전송 오류(연결 실패·시간 초과)면 Failed, 200이면 Ready, 503이고 본문에 "status":"warming_up"이 있으면 WarmingUp,
+        /// 그 밖의 응답(그 본문이 없는 503·다른 오류 코드)은 Failed. 본문 판정은 503에만 적용한다 — 다른 응답 본문의 같은 글자나
+        /// 프록시의 503을 준비 중으로 오인해 180초를 기다리지 않게(K3 검토).
+        /// </summary>
+        public static ServerHealthStatus ClassifyHealth(long responseCode, bool transportError, string body)
+        {
+            if (transportError) return ServerHealthStatus.Failed;
+            if (responseCode == 200) return ServerHealthStatus.Ready;
+            if (responseCode == 503 && body != null && WarmingUpBody.IsMatch(body)) return ServerHealthStatus.WarmingUp;
+            return ServerHealthStatus.Failed;
+        }
+
+        /// <summary>서버 준비 대기 중 상태 문구 — 경과 초를 붙여 멈춘 것이 아님을 보인다(G14: 새 상태용으로 추가한 문장).</summary>
+        public static string WarmingUpText(int elapsedSec) => Loc.F("서버가 준비 중입니다… {0}초", elapsedSec);
+
+        /// <summary>자동 진행 카운트다운 중인 [그래도 시작] 라벨 — "그래도 시작 (27초)"(G14: 새 상태용으로 추가한 문장).</summary>
+        public static string CountdownLabel(string continueLabel, int remainingSec) => Loc.F("{0} ({1}초)", continueLabel, remainingSec);
+
+        /// <summary>앱 폴더에 쓸 수 없을 때 기동 뒤 한 번 띄우는 말풍선(A8 #17) — 사람 이름 없이.</summary>
+        public static string AppFolderNotWritableNotice => Loc.T("앱 폴더에 쓸 수 없어 자동 업데이트를 할 수 없어요. 쓰기 가능한 폴더(예: 문서)로 옮기면 업데이트할 수 있어요.");
 
         /// <summary>실패 화면 [그래도 시작] 버튼 라벨 — 무엇을 포기하고 시작하는지 괄호로 덧붙인다.</summary>
         public static string ContinueLabel(IntroFailure failure) => failure switch
@@ -81,7 +166,7 @@ namespace OpenMascotAI.Intro
             return $"http://{ip.Trim()}:{port.Trim()}/health";
         }
 
-        /// <summary>구 MicrophoneRecord.IsExistedVadFind와 동일 규칙의 VAD 모델 전체 경로.</summary>
+        /// <summary>구 MicrophoneRecord.IsExistedVadFind와 동일 규칙의 VAD 모델 전체 경로(루트/Vad/파일). 앱 폴더·사용자 폴더 두 후보 모두 이 규칙(VadModelLocation).</summary>
         public static string VadModelPath(string streamingAssetsPath, string fileName) =>
             Path.Combine(streamingAssetsPath, "Vad", fileName);
     }

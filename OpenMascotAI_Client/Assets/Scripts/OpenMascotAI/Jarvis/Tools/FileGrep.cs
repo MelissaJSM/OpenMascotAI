@@ -2,8 +2,10 @@
 // Jarvis/Tools/FileGrep.cs
 // search_in_files 도구의 본체(내용 grep) — FileTools.Create가 등록하고 스레드풀에서 부른다. 확인창 없음(읽기 전용).
 // FileIndex가 준비돼 있으면 색인 후보만 열고, 아니면 바탕화면·문서·다운로드를 직접 걷는다. 시간·개수 상한은 결과 마지막 줄에 알린다.
+// 클라우드 전용(OneDrive 온라인 전용 등) 파일은 열지 않는다 — 열면 내려받기가 시작된다(D31).
 // EN: Content grep behind search_in_files: streams files line by line, prefers FileIndex candidates over a
-//     directory walk, and reports time/count limits explicitly instead of truncating silently.
+//     directory walk, and reports time/count limits explicitly instead of truncating silently. Cloud-only
+//     placeholders (offline / recall-on-access) are skipped so a search never triggers downloads.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -91,6 +93,31 @@ namespace OpenMascotAI.Jarvis.Tools
             return ToolOutcome.Success(text);
         }
 
+        /// <summary>FILE_ATTRIBUTE_OFFLINE — 내용이 이 PC에 없다.</summary>
+        const uint AttrOffline = 0x1000;
+        /// <summary>FILE_ATTRIBUTE_RECALL_ON_OPEN — 열면 원격에서 가져온다.</summary>
+        const uint AttrRecallOnOpen = 0x40000;
+        /// <summary>FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS — 읽으면 원격에서 내려받는다(OneDrive 온라인 전용 파일).</summary>
+        const uint AttrRecallOnDataAccess = 0x400000;
+
+        /// <summary>
+        /// 클라우드 전용(내용이 이 PC에 없는) 파일인가 — OFFLINE·RECALL_ON_OPEN·RECALL_ON_DATA_ACCESS 중 하나라도 있으면 true.
+        /// 이런 파일을 열면 OneDrive가 내려받기 시작해 검색 한 번에 수백 MB를 받아 올 수 있다(D31). 특성을 못 읽었으면(0xFFFFFFFF) false.
+        /// </summary>
+        public static bool IsCloudPlaceholder(uint attributes)
+        {
+            if (attributes == OpenMascotAI.Native.Win32.InvalidFileAttributes) return false;
+            return (attributes & (AttrOffline | AttrRecallOnOpen | AttrRecallOnDataAccess)) != 0;
+        }
+
+        /// <summary>파일 특성 비트 — Win32에서 그대로 읽고(BCL FileAttributes에는 RECALL_* 비트가 없다), 실패하면 FileInfo 값으로 폴백.</summary>
+        static uint AttributesOf(FileInfo fi)
+        {
+            uint raw = OpenMascotAI.Native.Win32.FileAttributesOf(fi.FullName);
+            if (raw != OpenMascotAI.Native.Win32.InvalidFileAttributes) return raw;
+            try { return (uint)fi.Attributes; } catch (Exception) { return OpenMascotAI.Native.Win32.InvalidFileAttributes; }
+        }
+
         /// <summary>파일 하나를 줄 단위로 훑어 sb에 적고, 적은 줄 수를 돌려준다. 파일별 오류는 삼킨다(한 파일 때문에 검색 전체가 죽지 않도록).</summary>
         static int ScanFile(string path, string query, string display, int remaining, StringBuilder sb, CancellationToken ct)
         {
@@ -100,6 +127,7 @@ namespace OpenMascotAI.Jarvis.Tools
             {
                 var fi = new FileInfo(path);
                 if (!fi.Exists || fi.Length > MaxFileBytes) return 0;
+                if (IsCloudPlaceholder(AttributesOf(fi))) return 0;   // 온라인 전용 파일 — 열면 OneDrive가 내려받는다(D31)
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
                     if (LooksBinary(fs)) return 0;   // 앞 4KB에 0x00이 있으면 텍스트가 아니다 — 깨진 글자를 뱉지 않는다
