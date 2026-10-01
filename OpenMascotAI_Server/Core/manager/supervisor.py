@@ -13,13 +13,17 @@
 #   다른 서비스와 같은 오류 정리로 LLM·TTS·ASR까지 내린다(조사 A2 #15 — VRAM을 쥔 형제가 남지 않게).
 # TTS가 준비(포트 열림) 전에 죽으면 같은 인자·같은 키로 한 번만 다시 띄운다(_schedule_tts_retry, 보고서 D4).
 # 정지는 기동 검사와 같은 포트 규칙(꺼진 서비스 포트는 건드리지 않음)을 쓰고, 서비스 하나가 터져도 끝까지 간다(D1).
+# 기동할 때의 설정 스냅샷(launch_settings)을 기억한다 — 설정 저장·프로필 불러오기의 재시작 판정이 "지금 떠 있는 서버"와
+# 비교한다(보고서 F17, 검토 S8 #5). 이번 기동의 비밀값(보조 서버 키·메인 llama-server 키)은 child_secret_values로 준다.
 # EN: Supervisor core — owns the four ManagedProcess wrappers (main/llm/tts/asr), the status snapshot
 #     published on the event bus, start/stop/restart serialized by one asyncio.Lock, exit watchers with
 #     generation/attempt guards, and error teardown. Created in app.create_app; driven by routes/system.py.
 #     A main exit with RESTART_EXIT_CODE (the main server's /restart) schedules a full restart; any other
 #     non-zero main exit tears the siblings down. A TTS crash before it is ready is retried once (same key).
+#     Remembers the settings snapshot each launch used (for restart decisions) and this launch's secrets.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
+import copy
 import logging
 import os
 
@@ -27,7 +31,7 @@ import Core.runtime.server_config as server_config
 from Core.runtime.failure_diagnosis import diagnose
 from Core.manager.managed_process import ManagedProcess
 from Core.manager.supervisor_health import SupervisorHealthMixin
-from Core.manager.supervisor_launch import SupervisorLaunchMixin
+from Core.manager.supervisor_launch import TTS_KEY_ENV, SupervisorLaunchMixin
 from Core.runtime.process_utils import describe_holders, force_free_port
 from Core.runtime.runtime_control import RESTART_EXIT_CODE
 from Core.runtime.ui_text import ui_fields, ui_str, ui_text, ui_value
@@ -49,6 +53,27 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
     def host(self) -> str:
         """메인 서버 바인드 주소 — 생성 때 넘긴 값, 없으면 지금의 PORTS.MAIN_SERVER_HOST(설정 변경을 다음 기동에 반영)."""
         return self._host if self._host is not None else server_config.PORTS.MAIN_SERVER_HOST
+
+    def tts_api_key(self) -> str:
+        """이번 기동에서 TTS 서버에 준 키(없으면 "") — 관리 패널 미리듣기(보고서 F18)가 TTS 서버를 직접 부를 때 싣는다."""
+        return self._child_api_keys.get(TTS_KEY_ENV, "")
+
+    def child_secret_values(self) -> list:
+        """이번 기동의 비밀값 — 보조 서버(TTS·ASR)에 준 키와 메인 llama-server 키(LLAMA_API_KEY). 진단 묶음(보고서 F12)이
+        로그에서 글자 그대로 가린다. 새 기동 준비(_prepare_environment)가 지운다."""
+        values = [value for value in self._child_api_keys.values() if value]
+        if self._llm_api_key:
+            values.append(self._llm_api_key)
+        return values
+
+    def launch_settings(self) -> dict | None:
+        """메인 서버를 마지막으로 띄울 때의 설정 스냅샷(복사본) — 아직 띄운 적이 없으면 None.
+        설정 저장·프로필 불러오기가 실행 중인 서버와 비교해 재시작 여부를 정한다(config_service.restart_plan의 running)."""
+        return copy.deepcopy(self._launch_settings) if self._launch_settings is not None else None
+
+    def _remember_launch_settings(self) -> None:
+        """지금 설정을 이번 기동의 설정으로 기억한다(_start_locked가 자식을 띄우기 직전에 부른다 — 메인 서버는 같은 DB 값을 읽는다)."""
+        self._launch_settings = server_config.snapshot()
 
     def __init__(self, bus, workdir: str, module_spec: str = "Core.server.app:app",
                  host: str | None = None, port: int | None = None,
@@ -97,6 +122,10 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         # 이번 기동에서 TTS·ASR에 준 키(env 이름 → 값) — 메인 서버 env에도 같은 값을 싣는다(보안 부록 S9).
         # _prepare_environment가 기동마다 비운다(supervisor_launch).
         self._child_api_keys: dict[str, str] = {}
+        # 이번 기동의 메인 llama-server 키(LLAMA_API_KEY) — 진단 묶음이 가린다. _start_llm이 채우고 _prepare_environment가 비운다.
+        self._llm_api_key = ""
+        # 메인 서버를 띄울 때의 설정 스냅샷(launch_settings) — 실행 중 서버와 비교하는 재시작 판정용(검토 S8 #5)
+        self._launch_settings: dict | None = None
         # TTS 기동 크래시 1회 재시도(보고서 D4) — _start_tts가 기동마다 초기화한다.
         self._tts_launch: tuple | None = None   # (program, args, cwd, env) — 재시도는 같은 인자·같은 키로 띄운다
         self._tts_ready_seen = False            # 이번 기동에서 TTS가 한 번이라도 준비(포트 열림)됐는지
@@ -221,6 +250,8 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         for mp in self.procs.values():
             mp.pipeline.reset()
         logger.info(f"서버 시작 (WorkDir: {self.workdir})")
+        # 이번 기동이 쓰는 설정을 기억한다 — 이후 설정 저장의 재시작 판정이 떠 있는 서버와 비교한다(F17, 검토 S8 #5)
+        self._remember_launch_settings()
 
         # 2. 환경 변수 설정 — 서브 프로세스 env는 LLAMA_API_KEY가 들어가기 전의
         # 메인 env 사본이다 (키는 _start_llm이 env에만 넣는다).

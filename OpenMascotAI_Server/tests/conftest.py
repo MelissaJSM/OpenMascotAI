@@ -41,6 +41,13 @@ def _isolate_provider_mode(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolate_tts_speed(monkeypatch):
+    """모든 테스트를 말 속도 기본값(1.0)에서 시작 — 개발 PC의 실 DB에 다른 말 속도가 저장돼 있어도(import 때 읽힌다)
+    합성 결과를 그대로 비교하는 TTS 테스트가 ffmpeg 후처리(보고서 F24)에 흔들리지 않게 한다."""
+    monkeypatch.setattr(server_config.TTS, "TTS_SPEED", 1.0, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _reset_turn_activity():
     """채팅 활동 카운터(Core/server/turn_activity)는 프로세스 전역이다 — 리더만 돌리고 디스패처 없이 끝나는
     테스트가 남긴 값이 기억 추출·TTS 워밍업 테스트로 새지 않게 매 테스트를 0에서 시작한다."""

@@ -119,6 +119,9 @@ EXPECTED_SCHEMA = {
             "asr_port": "INTEGER NOT NULL DEFAULT 3983",
             # TTS 감정별 참조 음성 덮어쓰기 (JSON 객체 문자열, 2026-08-20) — '{}' = 전부 기본값
             "tts_ref_audio": "TEXT DEFAULT '{}'",
+            # TTS 말 속도 배율(보고서 F24) — 0.8~1.3, 1.0 = 그대로(server_config.TTS.TTS_SPEED 기본값과 같다).
+            # 기존 DB에는 ADD COLUMN이 기본값 1.0으로 붙는다 — 이미 저장된 다른 값은 그대로.
+            "tts_speed": "REAL DEFAULT 1.0",
             # 유저 프로필 이관 + 컨셉 생성 재료 (2026-08-27) — 기존 값은 재입력 정책
             "user_name": "TEXT DEFAULT ''",
             "user_gender": "TEXT DEFAULT ''",
@@ -172,6 +175,22 @@ EXPECTED_SCHEMA = {
             "updated_at": "TEXT",
         },
     },
+    # 캐릭터 프로필(보고서 F16 1단계) — 캐릭터 탭에서 "현재 설정을 이름으로 저장"한 묶음. 값 칸 이름은 serverSettings와 같다
+    # (Core/db/sql_profiles.PROFILE_FIELDS). 참조 음성은 경로·대사·언어만(JSON) — 파일은 복사하지 않는다. 이름 유일성은
+    # _INDEX_SQL. 백업 필수 테이블(db_backup)에는 넣지 않는다 — 옛 백업을 복원해도 ensure_schema가 빈 표를 만든다.
+    "characterProfiles": {
+        "columns": {
+            "id": "INTEGER PRIMARY KEY AUTOINCREMENT",
+            "name": "TEXT NOT NULL",
+            "character_name": "TEXT NOT NULL DEFAULT ''",
+            "character_concept": "TEXT NOT NULL DEFAULT ''",
+            "character_profile": "TEXT NOT NULL DEFAULT '{}'",   # 컨셉 생성 재료(JSON)
+            "user_name": "TEXT NOT NULL DEFAULT ''",             # 캐릭터가 부르는 사용자 호칭
+            "tts_ref_audio": "TEXT NOT NULL DEFAULT '{}'",       # 감정별 참조 음성 {감정: {path, text, lang}}(JSON)
+            "llm_lora_path": "TEXT NOT NULL DEFAULT ''",         # LoRA GGUF 경로(빈 값 = LoRA 없음)
+            "saved_at": "TEXT",
+        },
+    },
 }
 
 # 기능 제거로 소멸한 컬럼 — 기존 DB에서 발견되면 DROP COLUMN으로 떨어뜨린다(멱등).
@@ -200,6 +219,8 @@ _INDEX_SQL = (
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_apiUsage_key ON apiUsage(date, preset, model, purpose)",
     # query_logs의 ORDER BY userTime DESC, id DESC와 정확히 맞춰 정렬용 임시 B-TREE를 없앤다.
     "CREATE INDEX IF NOT EXISTS idx_logs_userTime ON logs(userTime DESC, id DESC)",
+    # 캐릭터 프로필 이름은 유일하다(보고서 F16) — 같은 이름 저장은 덮어쓰기 확인을 거친다(Core/db/sql_profiles).
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_characterProfiles_name ON characterProfiles(name)",
 )
 
 

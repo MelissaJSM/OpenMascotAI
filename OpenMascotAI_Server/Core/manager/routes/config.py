@@ -8,9 +8,11 @@
 # 설정 여부·끝 4자를 싣고, PUT의 ALLOW_REMOTE는 바뀐 경우에만 두 바인드를 함께 0.0.0.0/127.0.0.1로 바꾼다. 토큰은
 # PUT/DELETE /api/access-token으로만 쓴다(재시작 없음 — 메인 서버가 요청마다 secrets.json을 본다) — PUT /api/config에 토큰 값
 # (SERVER_ACCESS_TOKEN)이 오면 400으로 거부한다. 웹 화면은 W3 몫.
-# EN: GET/PUT /api/config (validate incl. numeric type/range → merge → apply → save → restart main server), TTS
-#     reference-audio defaults, the ALLOW_REMOTE bind toggle, PUT/DELETE /api/access-token (masked hint only), and a
-#     one-shot ddgs search probe. Mounted by app.py through ALL_BUILDERS.
+# 재시작이 필요 없는 설정(보고서 F17): PUT은 저장 전후 스냅샷을 config_service.restart_plan으로 비교해 바뀐 키가 전부 관리
+# 패널 전용이면 재시작하지 않고, 응답에 restart_required·restart_keys·changed_keys를 싣는다. GET은 panel_only_keys를 준다.
+# EN: GET/PUT /api/config (validate incl. numeric type/range → merge → apply → save → restart main server only when a
+#     restart-requiring key changed), TTS reference-audio defaults, the ALLOW_REMOTE bind toggle, PUT/DELETE
+#     /api/access-token (masked hint only), and a one-shot ddgs search probe. Mounted by app.py through ALL_BUILDERS.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 
@@ -34,9 +36,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     # (PUT/이관 훅이 _apply+save_command로 보장)이므로 GET은 전역 스냅샷을 쓴다.
     @router.get("/api/config")
     async def get_config():
-        """현재 설정 스냅샷 + API 키 유무/힌트 + GPU 설정 유효성을 돌려준다.
+        """현재 설정 스냅샷 + API 키 유무/힌트 + GPU 설정 유효성 + 관리 패널 전용 키 목록을 돌려준다.
 
-        반환: {"config": 스냅샷(API_KEY_SET·API_KEY_HINT 포함), "gpu_valid": bool}.
+        반환: {"config": 스냅샷(API_KEY_SET·API_KEY_HINT 포함), "gpu_valid": bool, "panel_only_keys": [키…]}.
+        panel_only_keys(보고서 F17)는 바뀌어도 재시작이 필요 없는 설정 키 — 웹이 [설정 적용] 전에 재시작 여부를 미리 안다.
         GPU 열거는 디스크·드라이버를 만지므로 스레드로 뺀다.
         """
         from Core.runtime import secrets
@@ -55,20 +58,27 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         current = await asyncio.to_thread(gpu_info.get_all_vram_info)
         return {"config": data,
                 "gpu_valid": config_service.validate_gpu_config(
-                    data.get("GPU_DEVICES", []), current)}
+                    data.get("GPU_DEVICES", []), current),
+                "panel_only_keys": sorted(config_service.PANEL_ONLY_KEYS)}
 
     @router.put("/api/config")
     async def put_config(data: dict):
-        """설정을 검증·머지·적용·DB 저장하고, 메인 서버가 떠 있으면 백그라운드로 재시작한다.
+        """설정을 검증·머지·적용·DB 저장하고, 재시작이 필요한 키가 바뀌었고 메인 서버가 떠 있으면 백그라운드로 재시작한다.
 
         순서: 참조 음성 검증(400) → API_KEY_* 제거 → 접속 토큰 값 거부(400)·마스킹 필드 제거 → 다른 기기 접속 허용 반영(400)
         → 숫자 설정 검증(400) → 현 스냅샷 위 얕은 머지 → API base_url 검사·정규화
-        → API 모드 검증(400) → server_config._apply → db_service.save_command → 재시작 또는 status 재발행.
+        → API 모드 검증(400) → server_config._apply → 재시작 계획 → db_service.save_command → 재시작 또는 status 재발행.
         거부(400)는 전역·DB를 건드리지 않는다. 응답 restarted는 재시작을 "예약"했다는 뜻이며 완료를 기다리지 않는다.
         API base_url(보안 부록 S10): 바뀐 값만 거부하고, 기존 저장값과 같은 base_url이 규칙에 걸리면 경고만 남기고 저장은
         진행한다(계획 §1.1 "기존 동작 유지" — 무관한 TTS·GPU 설정까지 막지 않는다). 통과한 새 값은 정규화해 저장한다.
         숫자 설정(보고서 U7): 숫자로 못 읽거나 범위 밖이면 거부하되, 저장값을 그대로 다시 보낸 경우는 같은 규칙으로 경고만.
-        반환: {"ok", "restarted", "db_saved", "warnings"(문자열), "warnings_i18n"(같은 순서의 템플릿)}.
+        재시작(보고서 F17): 바뀐 키가 전부 관리 패널 전용(config_service.PANEL_ONLY_KEYS)이면 재시작하지 않는다 — 관리 패널은
+        저장 즉시 새 값을 쓴다. 메인 서버가 떠 있으면 재시작 키는 그 서버를 띄울 때의 설정(Supervisor.launch_settings)과
+        비교한다 — 프로필을 불러오고 미뤄 둔 재시작이 관리 전용 키 저장에 묻히지 않게(검토 S8 #5). 바뀐 키가 하나도 없으면
+        예전처럼 재시작한다(웹 확인창이 이미 재시작을 물었다).
+        반환: {"ok", "restarted", "restart_required", "restart_keys", "changed_keys", "db_saved",
+        "warnings"(문자열), "warnings_i18n"(같은 순서의 템플릿)}. restart_required는 서버가 꺼져 있어도 "다음 시작 때 반영되는
+        변경이 있다"는 뜻으로 싣는다(restarted는 지금 재시작을 예약했는지).
         """
         # 참조 음성 덮어쓰기는 저장 전에 검증한다 — 원본(data) 기준으로 검사해야
         # parse가 조용히 버리는 미지 감정 키도 거부할 수 있다. 거부면 전역·DB 불변.
@@ -91,6 +101,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
                 [ui_fields("msg", "접속 토큰은 /api/access-token으로 저장합니다")]))
         data.pop("SERVER_ACCESS_TOKEN_SET", None)
         data.pop("SERVER_ACCESS_TOKEN_HINT", None)
+        before = server_config.snapshot()        # 재시작 계획의 기준(F17) — merged는 아래에서 고쳐지므로 따로 뜬다
         merged = server_config.snapshot()
         # 다른 기기에서 접속 허용(보안 S2 2단계) — 바뀐 경우에만 두 바인드 주소를 바꾼다. 참·거짓이 아니면 거부(전역·DB 불변).
         remote_problem = config_service.apply_allow_remote(data, merged)
@@ -128,9 +139,13 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         if api_errors:
             return JSONResponse(status_code=400, content=ui_msgs(api_errors))
         server_config._apply(merged)
+        # 바뀐 키가 전부 관리 패널 전용이면 재시작하지 않는다(F17) — 비교는 _apply가 정규화한 뒤의 스냅샷끼리. 메인 서버가 떠
+        # 있으면 재시작 키는 그 서버를 띄울 때의 설정과 비교한다(불러오고 미뤄 둔 재시작도 잡는다, 검토 S8 #5)
+        plan = config_service.restart_plan(before, server_config.snapshot(), restart_if_unchanged=True,
+                                           running=config_service.running_settings(ctx.supervisor))
         db_saved = await asyncio.to_thread(db_service.save_command)
         restarted = False
-        if ctx.supervisor.procs["main"].alive:
+        if plan["restart_required"] and ctx.supervisor.procs["main"].alive:
             ctx.fire(ctx.supervisor.restart(), "설정 변경 후 재시작")   # loc-ignore — 백그라운드 작업 이름(로그)
             restarted = True
         else:
@@ -138,7 +153,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             # 즉시 발행해 UI 토글(저장된 status를 따른다)이 옛 모드에 머물지 않게 한다.
             ctx.supervisor._publish()
         # warnings는 문자열 목록 그대로(기존 소비자), warnings_i18n은 같은 순서의 {tpl, args}(main.js·ttsfilter 번역)
-        return {"ok": True, "restarted": restarted, "db_saved": db_saved,
+        return {"ok": True, "restarted": restarted, **plan, "db_saved": db_saved,
                 "warnings": [w["msg"] for w in warnings],
                 "warnings_i18n": ui_msgs(warnings, out_field="warnings")["warnings_i18n"]}
 

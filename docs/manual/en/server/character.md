@@ -39,6 +39,8 @@ Where you fill in the character's setup item by item. **Empty fields are simply 
 
 **Speech style overlaps with LoRA.** If you are using a LoRA from the Library, a short note in the speech style field is enough. Without a LoRA, on the plain model, this is the only place that decides the manner of speech, so be specific.
 
+These fields are only ingredients for the concept, so if you changed nothing but these, **Apply settings** saves them right away without restarting the server.
+
 ## Generate concept
 
 Press **Generate concept** and a character setup text is written from the items above.
@@ -58,9 +60,37 @@ If you do not like the result, edit it yourself. You can fix the items and gener
 
 When done, press **Apply settings** at the bottom left to save. Nothing takes effect until you do. If the server is running it asks about a restart.
 
-## Using more than one character
+## Character profiles
 
-The server stores only one concept. It is separate from switching the character model in the client, so when you change characters, change the name, info and concept here too. Keeping the concept text in a notepad file makes switching back and forth easier.
+If you use more than one character, save each character's settings as a profile and switch between them. This is done in **Character profiles** at the top of the tab.
+
+| Button | What it does |
+|---|---|
+| Save as profile | Keeps the currently applied settings under a name |
+| Load | Switches to the chosen profile's settings and saves them |
+| Delete | Deletes the chosen profile. The current settings stay as they are |
+
+A profile holds only these.
+
+| Included | Not included |
+|---|---|
+| Character name, character info, character concept | User gender and birthday |
+| User name (what the character calls you) | Chat model, GPU and API settings |
+| Reference voice per emotion (file location, transcript, language) | Chat history and memories |
+| LoRA file location | API keys |
+
+**Saving uses the settings already applied.** If you are in the middle of editing, press **Apply settings** first. If the name already exists, you are asked whether to overwrite it. Up to 50 profiles can be saved, and the profile that matches the current settings is marked as in use.
+
+**Loading changes the items above right away and saves them.** If the server is running it needs a restart before conversations use them, so you are asked whether to **Restart now**. You can also restart later from the Monitoring tab.
+
+Reference voices and LoRA are remembered by file location only; the files are not copied. If you moved or deleted a file, loading goes like this.
+
+| When | Result of loading |
+|---|---|
+| The LoRA file is missing | LoRA keeps its current setting, and you are told |
+| A reference voice file is missing | Only that emotion uses the default voice, and you are told |
+
+Character profiles are server settings. They are separate from switching the character model in the client, so load the matching profile here when you switch models.
 
 ## Common problems
 
@@ -70,3 +100,4 @@ The server stores only one concept. It is separate from switching the character 
 | Stiff, like an assistant | Write that habit under Taboos and generate again. Is LoRA switched off in the LLM tab? |
 | The Generate concept button will not press | In local mode, stop the server first |
 | Generation fails | Red lines in the System log of the Monitoring tab. Usually no model, or out of memory |
+| A profile was loaded but the manner of speech is unchanged | Did you restart the server? Loading alone does not bring the server back up |

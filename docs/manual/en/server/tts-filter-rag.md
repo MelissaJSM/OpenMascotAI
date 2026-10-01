@@ -45,6 +45,41 @@ Leave a slot empty and the built-in default voice is used. **The default voice i
 
 Files of the same person speaking in all five emotions work best. If you only have one, put it in **Normal** and leave the rest empty.
 
+### Preview
+
+Press **Preview** on an emotion's row to hear the voice made from that row's reference audio right away, instead of saving, restarting and checking in a conversation. Files, transcripts and languages you have not applied yet can be previewed as they are, and a preview saves nothing.
+
+| Field | Meaning |
+|---|---|
+| Preview sentence | The sentence to hear. Leave it empty and a set greeting is read |
+| A row with no file | Plays that emotion's built-in default voice |
+
+The preview uses the value currently set in **Speaking speed** below, even before it is applied.
+
+When a preview can't play, the reason is shown.
+
+| When | What to do |
+|---|---|
+| The server is off | Start it on the Monitoring tab, then press again |
+| Use TTS is `No` | Switch to GPU mode or CPU mode and press Apply settings |
+| The character is replying | Press again after the reply ends. Previews are kept from overlapping a conversation |
+
+Only `.wav` files inside your user folder (under `C:\Users\<user>`), the built-in voice folder, or a folder that holds a reference voice in use can be previewed. Files on network drives and in the server's `data` folder can't be used. Move a file kept elsewhere into your user folder, such as Documents, and choose it there.
+
+### Speaking speed
+
+Makes the voice a little faster or slower. Choose from **0.8** (slower) to **1.3** (faster); the default is **1.0**. Only the pace changes; the pitch stays the same.
+
+| Value | Feel |
+|---|---|
+| 0.8 to 0.95 | Slow and clear |
+| 1.0 | Original speed. No extra processing |
+| 1.05 to 1.3 | For hearing long replies quickly |
+
+Anything other than 1.0 has its pace changed with FFmpeg after each sentence is synthesized, which adds a moment per sentence. If FFmpeg from the required files is missing, speech comes out at the original speed and a `[말 속도]` warning appears once in the System log of the Monitoring tab.
+
+Press **Apply settings** after changing it to use it in conversation; if the server is running it restarts.
+
 ### TTS GPU selection
 
 With several graphics cards, choose which one handles speech synthesis. Putting it on a different card from the chat model spreads the memory load. Only selectable in GPU mode.
@@ -89,5 +124,7 @@ Press **Test RAG** to run one search and see the number of results and the time 
 | Only the first sentence is late | Speech synthesis coming up for the first time. It is faster after that |
 | The voice sounds off | Try a Korean reference voice, 3 to 10 seconds long |
 | Reference voice is refused when saving | Not a `.wav`, or the header is broken. Convert it to PCM WAV |
+| Preview doesn't play | Is the server on, and is Use TTS not `No`? Press again after the reply ends |
+| Speaking speed changed but sounds the same | Did you press Apply settings? Is FFmpeg present in the Library tab's required files? |
 | The character always has the same face | Is the expression mapping in the client's Character tab empty? |
 | Test RAG fails | Internet connection; search blocked on a company network |

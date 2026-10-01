@@ -4,10 +4,13 @@
 # text_to_speech는 채팅(handlers/chat_support.py)·관찰·알림 핸들러와 기동 워밍업(app.py)이 부른다.
 # 감정별 참조 음성은 내장 기본(DEFAULT_REF_AUDIO)과 사용자 지정(TTS.REF_AUDIO_OVERRIDES)을 resolve_ref_audio가 합친다.
 # TTS 서버(Core/speech/tts_launcher)는 기동 키를 요구한다 — 감독자가 메인 env에 넣은 TTS_API_KEY를 Bearer 헤더로 보낸다.
+# 받은 WAV에는 말 속도(TTS.TTS_SPEED, 보고서 F24)를 적용한다(Core/speech/tts_speed — 1.0이면 그대로). 요청 본문은
+# build_payload 하나로 만든다 — 관리 패널 미리듣기(Core/manager/tts_preview, F18)도 같은 본문을 TTS 서버에 보낸다.
 # EN: HTTP client for the local GPT-SoVITS TTS server — picks the per-emotion reference audio (user
-#     override → bundled default → neutral) and returns WAV bytes. Serialized by tts_lock; called from the
-#     chat/observe/notification handlers and the startup warm-up in server/app.py. Sends the per-launch
-#     TTS_API_KEY as a Bearer token (required by tts_launcher).
+#     override → bundled default → neutral) and returns WAV bytes with the speaking-speed setting applied. Serialized
+#     by tts_lock; called from the chat/observe/notification handlers and the startup warm-up in server/app.py. Sends
+#     the per-launch TTS_API_KEY as a Bearer token (required by tts_launcher). build_payload is shared with the panel's
+#     reference-audio preview.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import threading
@@ -17,6 +20,7 @@ from typing import Optional
 # 프로젝트 설정
 from Core.runtime.server_config import TTS
 from Core.runtime.ui_text import ui_str
+from Core.speech import tts_speed
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 설정 및 상수
@@ -134,6 +138,21 @@ def _auth_headers() -> dict:
     return {"Authorization": f"Bearer {key}"} if key else {}
 
 
+def build_payload(text: str, ref: dict, text_lang: str) -> dict:
+    """TTS 서버 /tts 요청 본문 — ONNX TTS 서버가 존중하는 파라미터만 보낸다(샘플링·배치 파라미터는 변환 시 그래프에
+    고정되어 서버가 무시한다). ref는 {"path","text","lang"}(resolve_ref_audio 결과나 미리듣기 요청의 참조 음성)."""
+    return {
+        "text": text,
+        "text_lang": text_lang,
+        "ref_audio_path": ref["path"],
+        "prompt_text": ref["text"],
+        "prompt_lang": ref["lang"],
+        "text_split_method": TTS.TEXT_SPLIT_METHOD,
+        "streaming_mode": False,
+        "media_type": "wav",
+    }
+
+
 def text_to_speech(text: str, emotion: str = "neutral") -> Optional[bytes]:
     """
     GPT-SoVITS 서버에 텍스트를 보내 음성 데이터(WAV bytes)를 받아옵니다.
@@ -145,7 +164,7 @@ def text_to_speech(text: str, emotion: str = "neutral") -> Optional[bytes]:
                                  기본값은 "neutral".
 
     Returns:
-        Optional[bytes]: 생성된 WAV 오디오 바이너리 데이터. 실패 시 None 반환.
+        Optional[bytes]: 생성된 WAV 오디오 바이너리 데이터(말 속도 적용 뒤). 실패 시 None 반환.
     """
     api_url = f"{TTS_SERVER_URL}/tts"
 
@@ -154,22 +173,7 @@ def text_to_speech(text: str, emotion: str = "neutral") -> Optional[bytes]:
 
     # 감정에 맞는 참조 오디오 — 사용자 지정 → 내장 기본 → neutral 순 (resolve_ref_audio)
     ref = resolve_ref_audio(emotion_key)
-    ref_path = ref["path"]
-    prompt_text = ref["text"]
-    prompt_lang = ref["lang"]
-
-    # 요청 페이로드 구성 — ONNX TTS 서버가 존중하는 파라미터만 보낸다.
-    # (샘플링·배치 파라미터는 변환 시 그래프에 고정되어 서버가 무시한다)
-    payload = {
-        "text": text,
-        "text_lang": TTS.TTS_LANGUAGE,
-        "ref_audio_path": ref_path,
-        "prompt_text": prompt_text,
-        "prompt_lang": prompt_lang,
-        "text_split_method": TTS.TEXT_SPLIT_METHOD,
-        "streaming_mode": False,
-        "media_type": "wav",
-    }
+    payload = build_payload(text, ref, TTS.TTS_LANGUAGE)
 
     try:
         # TTS 요청 시 락을 걸어 동시 실행 방지 (GPU 보호)
@@ -177,8 +181,8 @@ def text_to_speech(text: str, emotion: str = "neutral") -> Optional[bytes]:
             response = requests.post(api_url, json=payload, timeout=60, headers=_auth_headers())
 
         if response.status_code == 200 and response.headers.get('Content-Type') == 'audio/wav':
-            # 성공 시 오디오 데이터 반환
-            return response.content
+            # 성공 시 말 속도(F24)를 적용해 반환 — 락 밖에서 한다(다음 문장 합성과 겹쳐도 된다). 1.0이면 그대로.
+            return tts_speed.apply_speed(response.content, TTS.TTS_SPEED)
         else:
             print(f"❌ TTS 서버 오류 ({response.status_code}): {response.text}")
             return None

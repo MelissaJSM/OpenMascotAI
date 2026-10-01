@@ -36,6 +36,16 @@
       "ctx": ""
     },
     {
+      "ko": "'{0}' 프로필이 없습니다",
+      "en": "There is no profile named '{0}'",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 프로필이 이미 있습니다 — 덮어쓸까요?",
+      "en": "A profile named '{0}' already exists. Overwrite it?",
+      "ctx": ""
+    },
+    {
       "ko": "(.wav 파일)",
       "en": "(.wav file)",
       "ctx": ""
@@ -108,6 +118,11 @@
     {
       "ko": "--% (사용량 미지원 / {0}MB)",
       "en": "--% (usage unavailable / {0}MB)",
+      "ctx": ""
+    },
+    {
+      "ko": ".wav 파일만 미리 들을 수 있습니다 — {0}",
+      "en": "Only .wav files can be previewed: {0}",
       "ctx": ""
     },
     {
@@ -401,6 +416,16 @@
       "ctx": ""
     },
     {
+      "ko": "DB를 열 수 없어 대화를 내보내지 못했습니다",
+      "en": "Couldn't export the conversation because the database couldn't be opened",
+      "ctx": ""
+    },
+    {
+      "ko": "DB를 열 수 없어 프로필을 다루지 못했습니다",
+      "en": "Couldn't use profiles because the database couldn't be opened",
+      "ctx": ""
+    },
+    {
       "ko": "FFmpeg (윈도우 전용 · 오디오 처리)",
       "en": "FFmpeg (Windows only · audio processing)",
       "ctx": ""
@@ -568,6 +593,11 @@
     {
       "ko": "Live2D / VRM 데스크톱 컴패니언",
       "en": "Local backend for the Live2D / VRM desktop companion",
+      "ctx": ""
+    },
+    {
+      "ko": "LoRA 파일이 없어 LoRA 설정은 그대로 둡니다 — {0}",
+      "en": "The LoRA file is missing, so the LoRA setting was left unchanged: {0}",
       "ctx": ""
     },
     {
@@ -991,6 +1021,11 @@
       "ctx": ""
     },
     {
+      "ko": "[캐릭터] 탭의 프로필 목록에서 지우세요",
+      "en": "Delete it from the profile list on the [Character] tab",
+      "ctx": ""
+    },
+    {
       "ko": "base_url 없음",
       "en": "No base_url",
       "ctx": ""
@@ -1166,6 +1201,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0} — 이 감정은 기본 목소리를 씁니다",
+      "en": "{0} (this emotion uses the built-in voice)",
+      "ctx": ""
+    },
+    {
       "ko": "{0} — 저장돼 있던 값이라 그대로 둡니다",
       "en": "{0} - kept because it is the saved value",
       "ctx": ""
@@ -1243,6 +1283,16 @@
     {
       "ko": "{0} 칸에는 숫자만 저장할 수 있습니다",
       "en": "Only numbers can be saved in the {0} column",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 칸은 {1}자까지 쓸 수 있습니다",
+      "en": "The {0} field can be up to {1} characters",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 칸은 글이어야 합니다",
+      "en": "The {0} field must be text",
       "ctx": ""
     },
     {
@@ -1506,6 +1556,11 @@
       "ctx": ""
     },
     {
+      "ko": "감정은 {0} 중 하나여야 합니다",
+      "en": "Emotion must be one of {0}",
+      "ctx": ""
+    },
+    {
       "ko": "개발: 멜리사J (MelissaJSM)",
       "en": "Developer: MelissaJ (MelissaJSM)",
       "ctx": ""
@@ -1661,6 +1716,16 @@
       "ctx": ""
     },
     {
+      "ko": "기간은 날짜(YYYY-MM-DD)나 로그 번호로 적어 주세요 — {0}",
+      "en": "Enter the range as a date (YYYY-MM-DD) or a log number: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "기간의 시작이 끝보다 뒤입니다 — {0} ~ {1}",
+      "en": "The start of the range is after its end: {0} ~ {1}",
+      "ctx": ""
+    },
+    {
       "ko": "기록 없음",
       "en": "No records",
       "ctx": ""
@@ -1811,6 +1876,11 @@
       "ctx": ""
     },
     {
+      "ko": "내보내기 형식은 md·txt·json 중 하나입니다",
+      "en": "The export format must be md, txt or json",
+      "ctx": ""
+    },
+    {
       "ko": "내보내기는 언제든 안전합니다. 가져오기는 메인 서버를 중지한 뒤에만 되고, 기존 DB는 data/ 안에 자동 백업됩니다.",
       "en": "Exporting is always safe. Importing only works after stopping the main server, and the existing DB is backed up automatically in data/.",
       "ctx": ""
@@ -1828,6 +1898,11 @@
     {
       "ko": "내장 그래픽만 있습니다 — 대화 모델이 느리거나 메모리가 모자랄 수 있습니다. 모니터링 탭의 [API]로 외부 서비스를 쓰는 API 모드를 권합니다.",
       "en": "Only integrated graphics found - the chat model may be slow or run out of memory. API mode, which uses an outside service ([API] in the monitoring tab), is recommended.",
+      "ctx": ""
+    },
+    {
+      "ko": "네트워크 경로의 참조 음성은 미리 들을 수 없습니다 — 이 컴퓨터에 있는 파일을 고르세요",
+      "en": "Reference audio on a network path can't be previewed. Choose a file on this computer",
       "ctx": ""
     },
     {
@@ -1966,6 +2041,11 @@
       "ctx": ""
     },
     {
+      "ko": "덮어쓰기 값은 참·거짓이어야 합니다",
+      "en": "The overwrite value must be true or false",
+      "ctx": ""
+    },
+    {
       "ko": "데이터베이스 (SQLite) · 백업/복원",
       "en": "Database (SQLite) · backup/restore",
       "ctx": ""
@@ -2078,6 +2158,16 @@
     {
       "ko": "마지막 확인입니다.",
       "en": "This is the final confirmation.",
+      "ctx": ""
+    },
+    {
+      "ko": "말 속도",
+      "en": "Speaking speed",
+      "ctx": ""
+    },
+    {
+      "ko": "말 속도는 {0}~{1} 사이의 숫자여야 합니다",
+      "en": "Speaking speed must be a number between {0} and {1}",
       "ctx": ""
     },
     {
@@ -2811,6 +2901,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버 data 폴더의 파일은 참조 음성으로 쓸 수 없습니다",
+      "en": "Files in the server's data folder can't be used as reference audio",
+      "ctx": ""
+    },
+    {
       "ko": "서버 구동 중에는 생성할 수 없습니다 — 서버 정지 후 사용",
       "en": "Can't generate while the server is running - stop the server first",
       "ctx": ""
@@ -2858,6 +2953,16 @@
     {
       "ko": "서버: {0} · 모드: {1}",
       "en": "Server: {0} · mode: {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "서버가 꺼져 있습니다 — 모니터링 탭에서 서버를 시작한 뒤 미리 들어 보세요",
+      "en": "The server is off. Start it on the Monitoring tab, then try the preview",
+      "ctx": ""
+    },
+    {
+      "ko": "서버가 아직 준비 중입니다 — 준비가 끝난 뒤 다시 누르세요",
+      "en": "The server is still getting ready. Press it again once it's ready",
       "ctx": ""
     },
     {
@@ -3236,6 +3341,11 @@
       "ctx": ""
     },
     {
+      "ko": "없는 날짜입니다 — {0}",
+      "en": "That date doesn't exist: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "없음",
       "en": "none",
       "ctx": ""
@@ -3403,6 +3513,21 @@
     {
       "ko": "음성 합성",
       "en": "Speech synthesis",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 합성 서버가 미리듣기를 만들지 못했습니다 — {0}",
+      "en": "The speech synthesis server couldn't make the preview: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 합성(TTS)이 꺼져 있습니다 — TTS 사용을 GPU 모드나 CPU 모드로 바꾸고 설정 적용 뒤 다시 시도하세요",
+      "en": "Speech synthesis (TTS) is off. Set TTS to GPU mode or CPU mode, apply the settings, then try again",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 합성(TTS)이 아직 준비되지 않았습니다 — 잠시 뒤 다시 누르세요",
+      "en": "Speech synthesis (TTS) isn't ready yet. Press it again in a moment",
       "ctx": ""
     },
     {
@@ -3638,6 +3763,11 @@
     {
       "ko": "장기기억 사용",
       "en": "Use long-term memory",
+      "ctx": ""
+    },
+    {
+      "ko": "장치 경로 형식(\\\\?\\ 등)은 쓸 수 없습니다 — 일반 파일 경로로 고르세요",
+      "en": "Device path forms (such as \\\\?\\) can't be used. Choose a regular file path",
       "ctx": ""
     },
     {
@@ -4026,8 +4156,28 @@
       "ctx": ""
     },
     {
+      "ko": "참조 음성 대사 언어는 {0} 중 하나여야 합니다",
+      "en": "The reference line's language must be one of {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "참조 음성 파일은 전체 경로로 지정하세요 — {0}",
+      "en": "Give the reference audio file as a full path: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "참조 음성 파일이 너무 큽니다(최대 {0}MB) — {1}",
+      "en": "The reference audio file is too large (up to {0} MB): {1}",
+      "ctx": ""
+    },
+    {
       "ko": "참조 음성[{0}]: {1}",
       "en": "Reference voice [{0}]: {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "참조 음성은 사용자 폴더, 내장 목소리 폴더, 지금 쓰는 참조 음성 폴더 안의 파일만 미리 들을 수 있습니다 — {0}",
+      "en": "Only files in your user folder, the built-in voice folder or a folder of a reference audio in use can be previewed: {0}",
       "ctx": ""
     },
     {
@@ -4218,6 +4368,16 @@
     {
       "ko": "캐릭터가 대화에서 참고하는 사용자 정보입니다",
       "en": "Information about you that the character uses in conversation",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터가 말할 목소리를 만드는 중입니다 — 잠시 뒤 다시 누르세요",
+      "en": "The character's voice is being generated. Press it again in a moment",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터와 대화하는 중에는 미리 들을 수 없습니다 — 대답이 끝난 뒤 다시 누르세요",
+      "en": "You can't preview while chatting with the character. Press it again after the reply ends",
       "ctx": ""
     },
     {
@@ -4441,6 +4601,26 @@
       "ctx": ""
     },
     {
+      "ko": "프로필 이름에 줄바꿈·탭 같은 제어 문자는 쓸 수 없습니다",
+      "en": "A profile name can't contain control characters such as line breaks or tabs",
+      "ctx": ""
+    },
+    {
+      "ko": "프로필 이름은 {0}자까지 쓸 수 있습니다",
+      "en": "A profile name can be up to {0} characters",
+      "ctx": ""
+    },
+    {
+      "ko": "프로필 이름을 적어 주세요",
+      "en": "Enter a profile name",
+      "ctx": ""
+    },
+    {
+      "ko": "프로필은 {0}개까지 저장할 수 있습니다 — 안 쓰는 프로필을 지운 뒤 저장하세요",
+      "en": "You can save up to {0} profiles. Delete one you don't use, then save",
+      "ctx": ""
+    },
+    {
       "ko": "프리셋 기본값",
       "en": "Preset default",
       "ctx": ""
@@ -4473,6 +4653,11 @@
     {
       "ko": "함께 쓰이는 외부 라이브러리·모델은 각자의 라이선스(MIT · Apache-2.0 · BSD · Gemma 이용약관 · LGPL 등)를 따릅니다.",
       "en": "The external libraries and models used alongside it follow their own licenses (MIT · Apache-2.0 · BSD · Gemma Terms of Use · LGPL, etc.).",
+      "ctx": ""
+    },
+    {
+      "ko": "합성 언어는 {0} 중 하나여야 합니다",
+      "en": "The synthesis language must be one of {0}",
       "ctx": ""
     },
     {

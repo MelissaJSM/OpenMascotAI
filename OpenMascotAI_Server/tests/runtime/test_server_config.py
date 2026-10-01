@@ -276,6 +276,8 @@ _TYPED_SENTINELS = {
     "LLM_PROVIDER_MODE": "api",  # 허용값 local/api 중 비기본값 — normalize_provider_mode 통과
     # 3차 단가 — float 캐스트 대상(음수·비수치는 0으로 정규화되므로 양수 센티널)
     "API_PRICE_INPUT": 3.5, "API_PRICE_OUTPUT": 17.25, "API_PRICE_CACHE": 0.35,
+    # 말 속도(보고서 F24) — 0.8~1.3 안의 비기본값(범위 밖·비수치는 정규화된다)
+    "TTS_SPEED": 1.15,
 }
 _INT_KEYS = frozenset({
     "CONTEXT", "CPU_THREADS", "GPU_LAYERS", "TTS_GPU_INDEX", "FILTER_GPU_INDEX",

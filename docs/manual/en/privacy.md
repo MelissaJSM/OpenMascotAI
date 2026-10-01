@@ -49,7 +49,9 @@ The client and server talk over the network even on the same machine. If the fir
 
 | Location | What |
 |---|---|
-| `data/lucia.db` | Conversations, memories and all settings. The one file to back up |
+| `data/lucia.db` | Conversations, memories, all settings and character profiles. The one file to back up |
+| `data/backups/` | The automatic database backup made once a day. It contains your conversations too |
+| `data/logs/server.log` | The System log, only when the diagnostic log file is on. Starts a new file at 1MB and keeps up to three older ones |
 | `data/secrets.json` | API keys and the access token. Encrypted with your Windows account, so unreadable from another account or computer |
 | `data/ui_prefs.json` | The control panel language |
 | `data/greeting_state.json` | The date of the last first-of-the-day greeting, nothing else |
@@ -61,7 +63,9 @@ The client and server talk over the network even on the same machine. If the fir
 
 Screens captured by RealTalk are **not stored** on the server. The model looks and they are discarded. What the character said about the screen stays in the conversation history.
 
-No log files are written. The log window in the control panel exists only on screen and is gone once closed.
+No log files are written by default. The log window in the control panel exists only on screen and is gone once closed. Turn the diagnostic log file on and the System log is kept in `data/logs` above; the chat model log is left out, but pieces of conversation such as sentences sent to speech synthesis can still appear.
+
+Character profiles remember only the file locations of reference voices and LoRA. The files themselves are not copied.
 
 ### Client
 
@@ -77,6 +81,24 @@ If the program folder is not writable, settings and Jarvis data go to the `Local
 
 The client keeps no conversation history. The log window fetches it from the server each time. Images you capture with the Pause key and attach to a conversation are not kept as files. With Alert detection set to `KakaoTalk+Windows`, screenshots of KakaoTalk popups accumulate in the folder above, so empty it now and then if that bothers you.
 
+## Exports and the diagnostics bundle
+
+Both only save a file on your computer; neither sends anything anywhere. You decide who gets the saved file.
+
+An **Export conversation** file (DB tab) contains the conversations of the chosen period exactly as they are. Treat it like a diary. Memory items and settings are not included.
+
+The **diagnostics bundle** (Monitoring tab) is meant for support requests, so it masks what should be masked before saving.
+
+| Included | Not included |
+|---|---|
+| Version, OS, graphics card names and memory | API key and access token values. Only whether they are set |
+| llama.cpp builds, service states, required-file check | Chat history, memories, the database |
+| Setting names and values (model paths, ports and so on) | Names, birthday, concept, reference transcripts. Shown only as `<설정됨>` |
+| The last 300 System log lines and recent diagnosis lines | The LLM log, conversation text in logs. Shown as `<대화 가림>` |
+| The last 300 lines of the diagnostic log file, if it is on | Reference voice files, graphics card unique IDs |
+
+The user-folder name in paths becomes `<사용자>`, and text that looks like a secret becomes `<비밀값>`. Lines written by the speech synthesis engine are all masked except fixed ones such as startup and device messages, because the engine prints the very sentences it turns into speech. Masking follows fixed rules, so open the file once before sending to check nothing slipped through.
+
 ## When you want to delete something
 
 | What to delete | Where |
@@ -85,5 +107,6 @@ The client keeps no conversation history. The log window fetches it from the ser
 | All conversations | Reset chat logs in the DB tab. Extracted memories are deleted with them |
 | Memories | The two reset buttons in the Memory tab |
 | API keys | Delete on the LLM tab's API screen |
+| Character profiles | Delete in the profile list on the Character tab |
 | Jarvis memos and to-dos | Ask Jarvis to delete them, or delete the files in the `Jarvis` folder yourself |
 | Everything | Delete `data/` in the server folder and it is back to a fresh state |

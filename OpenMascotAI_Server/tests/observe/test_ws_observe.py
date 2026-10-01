@@ -87,6 +87,10 @@ def _fake_lookup(monkeypatch, note="캡콤의 액션 게임", calls=None):
 @pytest.fixture
 def observe_env(tmp_path, monkeypatch):
     monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
+    # TTS를 켜는 테스트가 store_wav로 쓰는 음성 파일도 tmp로 — 예전엔 실 audio_files/에 3바이트 wav가 남았다
+    audio_dir = tmp_path / "audio_files"
+    audio_dir.mkdir()
+    monkeypatch.setattr(audio_store, "AUDIO_SAVE_PATH", str(audio_dir))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
     monkeypatch.setattr(observe_handler, "analyze_emotion", lambda text: "Neutral")

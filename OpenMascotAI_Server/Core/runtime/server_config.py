@@ -230,12 +230,32 @@ class TTS:
     # 감정별 참조 음성(원샷) 사용자 지정 — {감정키: {"path","text","lang"}}.
     # 덮어쓴 감정만 담고, 없는 키 = Core/speech/tts_client.DEFAULT_REF_AUDIO의 내장 기본값.
     REF_AUDIO_OVERRIDES: dict = {}
+    # 말 속도 배율(보고서 F24) — 0.8~1.3, 1.0이면 그대로. ONNX TTS 서버는 속도 인자를 무시하므로 합성 뒤 ffmpeg atempo로
+    # 바꾼다(Core/speech/tts_speed). 음높이는 그대로다. DB tts_speed(REAL DEFAULT 1.0).
+    TTS_SPEED: float = 1.0
 
 
 # 참조 음성 감정 키·대사 언어 화이트리스트 — tts_client·config_service·UI가 공유하는 진본.
 # (tts_client가 이 모듈을 import하므로 상수는 여기에 둔다 — 역방향 import 금지)
 TTS_EMOTION_KEYS = ("neutral", "happy", "sad", "angry", "surprise")
 TTS_PROMPT_LANGS = ("ko", "ja", "en", "zh")
+# 말 속도 범위(보고서 F24) — config_service.NUMBER_RULES·웹 슬라이더(W3)와 같다. ffmpeg atempo 한 번으로 되는 범위 안이다.
+TTS_SPEED_MIN, TTS_SPEED_MAX, TTS_SPEED_DEFAULT = 0.8, 1.3, 1.0
+
+
+def normalize_tts_speed(value) -> float:
+    """말 속도 값 정규화 — 숫자가 아니면(None·빈 값·불리언·NaN·inf) 기본값 1.0, 범위 밖 숫자는 가까운 끝(0.8·1.3)으로.
+
+    범위 밖 숫자는 손으로 고친 DB 값처럼 저장 검증(NUMBER_RULES)을 거치지 않은 경우뿐이다 — 버리지 않고 끝값으로 붙인다."""
+    if isinstance(value, bool) or value is None:
+        return TTS_SPEED_DEFAULT
+    try:
+        speed = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return TTS_SPEED_DEFAULT
+    if not math.isfinite(speed):
+        return TTS_SPEED_DEFAULT
+    return min(TTS_SPEED_MAX, max(TTS_SPEED_MIN, speed))
 
 
 def _normalize_ref_audio_input(value):
@@ -334,6 +354,7 @@ DB_TO_APPLY = {
     "tts_language": "TTS_LANGUAGE", "tts_enable": "TTS_MODE",
     "tts_gpu_index": "TTS_GPU_INDEX",
     "tts_ref_audio": "TTS_REF_AUDIO_OVERRIDES",
+    "tts_speed": "TTS_SPEED",              # 말 속도(보고서 F24)
     "memory_enable": "MEMORY_ENABLE",
     "chat_web_tools": "CHAT_WEB_TOOLS",
     # LLM API 모드(2026-09-10)
@@ -568,6 +589,7 @@ def _apply_tts(data: dict):
         TTS.TTS_MODE = 1 if data.get("TTS_ENABLE", False) else 0
     TTS.TTS_GPU_INDEX = _as_int(data.get("TTS_GPU_INDEX"), -1, "TTS_GPU_INDEX")
     TTS.REF_AUDIO_OVERRIDES = parse_ref_audio_overrides(data.get("TTS_REF_AUDIO_OVERRIDES", {}))
+    TTS.TTS_SPEED = normalize_tts_speed(data.get("TTS_SPEED", TTS_SPEED_DEFAULT))
 
 
 def _apply_asr(data: dict):
@@ -664,6 +686,7 @@ def snapshot() -> dict:
         "TTS_MODE": TTS.TTS_MODE, "TTS_LANGUAGE": TTS.TTS_LANGUAGE,
         "TTS_GPU_INDEX": TTS.TTS_GPU_INDEX,
         "TTS_REF_AUDIO_OVERRIDES": dict(TTS.REF_AUDIO_OVERRIDES),
+        "TTS_SPEED": TTS.TTS_SPEED,
         # ASR
         "ASR_ENABLED": ASR.ASR_ENABLED, "ASR_MODEL": ASR.ASR_MODEL,
         "ASR_GPU_INDEX": ASR.ASR_GPU_INDEX, "ASR_PORT": PORTS.ASR_PORT,

@@ -32,7 +32,7 @@ def test_ensure_schema_creates_all_tables(tmp_path):
     conn = sqlite3.connect(tmp_path / "t.db")
     report = ensure_schema(conn)
     assert set(report["created"]) == {"logs", "memoryState", "serverSettings", "speakerProfile",
-                                      "memoryFacts", "memoryFactSources", "apiUsage"}
+                                      "memoryFacts", "memoryFactSources", "apiUsage", "characterProfiles"}
     for table in EXPECTED_SCHEMA:
         assert _cols(conn, table) == set(EXPECTED_SCHEMA[table]["columns"])
 

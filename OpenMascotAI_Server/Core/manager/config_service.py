@@ -14,12 +14,16 @@
 # 범위 표(NUMBER_RULES)는 웹 LLM 탭 칸 범위와 같다 — 자비스 컨텍스트 하한(jarvis_context_hint)도 여기서 웹에 준다.
 # 다른 기기 접속(보안 S2 2단계): ALLOW_REMOTE 토글을 메인·음성 파일 서버 바인드 주소로 바꾸고(apply_allow_remote, 지금 상태와
 # 같으면 그대로), 접속 토큰 쓰기의 길이·문자 집합을 본다(access_token_problem).
+# 재시작이 필요 없는 설정(보고서 F17): 설정 키마다 반영 방식(관리 패널 전용/재시작 필요)을 적은 표(SETTING_APPLY)가 단일
+# 출처다 — 저장 전후 스냅샷을 비교해(restart_plan) 바뀐 키가 전부 관리 패널 전용이면 PUT /api/config가 재시작하지 않는다.
+# 표에 없는 키는 안전하게 재시작 필요로 본다. 프로필 불러오기(routes/character.py, F16)도 같은 계획을 쓴다.
 # EN: Validation helpers for the config routes — saved-vs-current GPU layout, per-emotion TTS
 #     reference audio (wav length/language/text), API-mode settings and numeric settings (type/range, with
 #     unchanged stored values only warned about). Called from routes/config.py; config load/save itself lives in
 #     server_config and db_service. api_base_url_problem (shared with the connection test) keeps preset keys on
 #     their own host and plain http on this PC/LAN. Also maps the ALLOW_REMOTE toggle onto both bind hosts and
-#     validates access-token writes.
+#     validates access-token writes. SETTING_APPLY classifies every setting as panel-only or restart-required and
+#     restart_plan() turns a before/after snapshot pair into the restart decision (unknown keys restart).
 # ──────────────────────────────────────────────────────────────────────────────
 import functools
 import ipaddress
@@ -235,6 +239,8 @@ NUMBER_RULES = {
     "API_PRICE_CACHE": NumberRule(False, 0, None, ui_text("캐시 읽기")),
     "OBSERVE_API_CALLS_PER_HOUR": NumberRule(True, 0, None, ui_text("시간당 관찰 호출 상한(0=무제한)")),
     "API_DAILY_TOKEN_BUDGET": NumberRule(True, 0, None, ui_text("하루 토큰 예산(0=무제한)")),
+    # TTS 말 속도(보고서 F24) — server_config.TTS_SPEED_MIN~MAX와 같다(웹 TTS 탭 슬라이더는 W3)
+    "TTS_SPEED": NumberRule(False, server_config.TTS_SPEED_MIN, server_config.TTS_SPEED_MAX, ui_text("말 속도")),
 }
 
 
@@ -329,6 +335,101 @@ def normalize_numbers(data: dict) -> None:
         if number is None:
             continue
         data[key] = int(number) if rule.integer and number.is_integer() else number
+
+
+# ── 재시작이 필요 없는 설정 (보고서 F17) ──────────────────────────────────────
+APPLY_PANEL = "panel"        # 관리 패널(이 프로세스)만 읽는 값 — 저장하면 바로 반영되고 메인 서버를 다시 띄울 필요가 없다
+APPLY_RESTART = "restart"    # 메인 서버·자식 프로세스(llama-server·TTS·ASR)가 기동 때 읽는 값 — 재시작해야 반영된다
+
+# 설정 키(server_config.snapshot()의 키 전부) → 반영 방식. 단일 출처다 — 새 설정을 넣으면 테스트가 여기 분류를 요구한다
+# (tests/manager/test_config_restart_keys). 관리 패널 전용은 메인 서버·자식 프로세스 어디서도 읽지 않는 값만이다:
+# 단가(사용량 카드 금액 — routes/usage), 컨셉 생성 재료(concept_gen), 저장 시점 GPU 목록(GET /api/config의 gpu_valid).
+SETTING_APPLY = {
+    # 포트·바인드 — 자식 프로세스 기동 인자와 메인·음성 파일 서버 주소
+    "LLAMA_HOST": APPLY_RESTART, "LLAMA_PORT": APPLY_RESTART, "TTS_HOST": APPLY_RESTART, "TTS_PORT": APPLY_RESTART,
+    "AUDIO_SERVER_HOST": APPLY_RESTART, "AUDIO_SERVER_PORT": APPLY_RESTART,
+    "MAIN_SERVER_HOST": APPLY_RESTART, "MAIN_SERVER_PORT": APPLY_RESTART,
+    # 대화 모델·로드 옵션 — llama-server 인자
+    "LOCATION": APPLY_RESTART, "LOCATION_MODEL": APPLY_RESTART, "MMPROJ_PATH": APPLY_RESTART,
+    "LORA_PATH": APPLY_RESTART, "MTP_PATH": APPLY_RESTART, "MTP_ENABLED": APPLY_RESTART, "SWA_FULL": APPLY_RESTART,
+    "BACKEND": APPLY_RESTART, "SPLIT_MODE": APPLY_RESTART, "CACHE_QUANT": APPLY_RESTART,
+    "GPU_INDEX": APPLY_RESTART, "GPU_SPLIT": APPLY_RESTART, "GPU_LAYERS": APPLY_RESTART,
+    "GPU_DEVICES": APPLY_PANEL,              # 구성 변경 감지용 기록 — 관리 패널의 gpu_valid 판정만 읽는다
+    "CPU_THREADS": APPLY_RESTART, "CONTEXT": APPLY_RESTART,
+    # 생성 파라미터 — 메인 서버가 요청마다 싣는 값(기동 때 읽음)
+    "LLM_TEMPERATURE": APPLY_RESTART, "LLM_TOP_K": APPLY_RESTART, "LLM_TOP_P": APPLY_RESTART,
+    "LLM_MIN_P": APPLY_RESTART, "LLM_REPETITION_PENALTY": APPLY_RESTART,
+    "LLM_PRESENCE_PENALTY": APPLY_RESTART, "LLM_FREQUENCY_PENALTY": APPLY_RESTART,
+    # 캐릭터·사용자 — 프롬프트(메인 서버)
+    "CHARACTER_NAME": APPLY_RESTART, "CHARACTER_CONCEPT": APPLY_RESTART,
+    "USER_NAME": APPLY_RESTART, "USER_GENDER": APPLY_RESTART, "USER_BIRTH": APPLY_RESTART,
+    "CHARACTER_PROFILE": APPLY_PANEL,        # 컨셉 생성 재료 — 관리 패널의 컨셉 생성만 읽는다
+    "MEMORY_ENABLE": APPLY_RESTART, "CHAT_WEB_TOOLS": APPLY_RESTART,
+    # API 모드
+    "LLM_PROVIDER_MODE": APPLY_RESTART, "API_PRESET": APPLY_RESTART, "API_BASE_URL": APPLY_RESTART,
+    "API_MODEL": APPLY_RESTART, "API_CONTEXT_TOKENS": APPLY_RESTART,
+    "API_PRICE_INPUT": APPLY_PANEL, "API_PRICE_OUTPUT": APPLY_PANEL, "API_PRICE_CACHE": APPLY_PANEL,   # 사용량 카드 금액만
+    "API_DAILY_TOKEN_BUDGET": APPLY_RESTART,  # 관찰 비용 가드(메인 서버)
+    # 화면 관찰
+    "OBSERVE_API_CALLS_PER_HOUR": APPLY_RESTART, "OBSERVE_HASH_THRESHOLD": APPLY_RESTART,
+    "OBSERVE_TEMPERATURE": APPLY_RESTART, "OBSERVE_SPEAK_COOLDOWN_SEC": APPLY_RESTART,
+    "OBSERVE_SPEAK_MAX_PER_HOUR": APPLY_RESTART, "OBSERVE_DYNAMIC_PASS_COUNT": APPLY_RESTART,
+    "OBSERVE_DYNAMIC_COOLDOWN_SEC": APPLY_RESTART,
+    # 감정 분석·TTS·음성인식 — 메인 서버와 TTS·ASR 자식 프로세스
+    "FILTER_USE_GPU": APPLY_RESTART, "FILTER_GPU_INDEX": APPLY_RESTART,
+    "TTS_MODE": APPLY_RESTART, "TTS_LANGUAGE": APPLY_RESTART, "TTS_GPU_INDEX": APPLY_RESTART,
+    "TTS_REF_AUDIO_OVERRIDES": APPLY_RESTART,
+    "TTS_SPEED": APPLY_RESTART,              # 메인 서버가 합성 뒤 후처리할 때 읽는다(기동 때)
+    "ASR_ENABLED": APPLY_RESTART, "ASR_MODEL": APPLY_RESTART, "ASR_GPU_INDEX": APPLY_RESTART, "ASR_PORT": APPLY_RESTART,
+}
+# 관리 패널 전용 키 — GET /api/config의 panel_only_keys로 웹에 준다(W3: [설정 적용] 부제·확인창이 재시작 여부를 미리 안다).
+PANEL_ONLY_KEYS = frozenset(key for key, how in SETTING_APPLY.items() if how == APPLY_PANEL)
+
+
+def needs_restart(key: str) -> bool:
+    """이 설정이 바뀌면 메인 서버를 다시 띄워야 하는가 — 표에 없는 키는 안전하게 참(재시작)."""
+    return SETTING_APPLY.get(key, APPLY_RESTART) != APPLY_PANEL
+
+
+def _same_setting(a, b) -> bool:
+    """설정 값 두 개가 같은가 — 둘 다 숫자면 수로(0.8 == "0.8", 40 == 40.0), 불리언은 형까지(False ≠ 0), 나머지는 ==."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return type(a) is type(b) and a == b
+    na, nb = _as_number(a), _as_number(b)
+    if na is not None and nb is not None:
+        return math.isclose(na, nb, rel_tol=0, abs_tol=1e-9)
+    return a == b
+
+
+def changed_settings(before: dict, after: dict) -> list[str]:
+    """두 설정 스냅샷 사이에 값이 달라진 키(이름 순). 한쪽에만 있는 키도 바뀐 것으로 본다."""
+    keys = set(before) | set(after)
+    return sorted(key for key in keys if not _same_setting(before.get(key), after.get(key)))
+
+
+def restart_plan(before: dict, after: dict, *, restart_if_unchanged: bool = False, running: dict | None = None) -> dict:
+    """저장 전후 스냅샷 → {"restart_required", "restart_keys", "changed_keys"}.
+
+    changed_keys는 이번 저장으로 바뀐 키 전부(before → after). restart_keys는 재시작이 필요한 키(이름 순)인데, 메인 서버가 떠
+    있으면(running = 그 서버를 띄울 때의 설정 스냅샷, Supervisor.launch_settings) 떠 있는 서버와 after를 비교한다 — 프로필을
+    불러오고 재시작을 미룬 변경처럼 저장은 됐지만 아직 서버에 반영되지 않은 키도 잡는다(검토 S8 #5). running이 없으면 이번에
+    바뀐 키 중에서 고른다. 재시작은 restart_keys가 있을 때 — 남은 차이가 전부 관리 패널 전용이면 필요 없다. 이번 저장으로 바뀐
+    키가 하나도 없을 때는 restart_if_unchanged를 따른다: [설정 적용](PUT /api/config)은 참 — 웹 확인창이 이미 재시작을 물었고
+    예전 동작이 "저장하면 재시작"이었다(기본 동작 불변). 프로필 불러오기처럼 덮어쓸 것이 없으면 다시 띄울 이유가 없는 쪽은 거짓."""
+    changed = changed_settings(before, after)
+    pending = changed if running is None else changed_settings(running, after)
+    restart_keys = [key for key in pending if needs_restart(key)]
+    required = bool(restart_keys) or (restart_if_unchanged and not changed)
+    return {"restart_required": required, "restart_keys": restart_keys, "changed_keys": changed}
+
+
+def running_settings(supervisor) -> dict | None:
+    """메인 서버가 떠 있으면 그 서버를 띄울 때의 설정 스냅샷(Supervisor.launch_settings), 아니면 None — restart_plan의 running.
+    설정 저장(routes/config.py)·프로필 불러오기(routes/character.py)가 같이 쓴다."""
+    if not supervisor.procs["main"].alive:
+        return None
+    getter = getattr(supervisor, "launch_settings", None)
+    return getter() if callable(getter) else None
 
 
 # ── 자비스 컨텍스트 하한 (웹 LLM 탭 경고, 보고서 U7) ───────────────────────────

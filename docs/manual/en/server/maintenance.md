@@ -17,6 +17,30 @@ When restoring, the existing database is backed up automatically as `lucia-pre-r
 
 **Export before moving to another computer or reinstalling.** This one file carries your conversations and memories with you. API keys are not in this file, so enter them again on the new computer.
 
+## Export conversation
+
+To keep your conversations as readable text, press **Export conversation** on the same tab. Unlike a database backup, the result opens directly in Notepad or other programs.
+
+| Format | Use it for |
+|---|---|
+| Markdown (.md) | A document with a heading per date. Looks tidy in a Markdown viewer |
+| Text (.txt) | Plain text to read in Notepad |
+| JSON (.json) | Moving the conversation into another program |
+
+Pick a start date and an end date under **Range** to export only that period. Both dates are included; leave one empty to go from the beginning or to the end, and both empty for everything. The file name carries the time of export, as in `openmascotai-chat-<date>-<time>.md`.
+
+Markers left in the chat history are rewritten in plain words.
+
+| Marker in the history | In the file |
+|---|---|
+| Something the character said first after seeing the screen or a notification | `Spoke first after seeing the screen or a notification` |
+| A tool Jarvis ran | `Tools run: name(args) done` |
+| A reply cut off midway | `(reply interrupted)` |
+
+Titles and labels in the file follow the control panel language. Memory items and settings are not included.
+
+**An exported file contains your conversations as they are.** Be careful when sending it to someone or leaving it in a shared folder.
+
 ## DB browser
 
 Lower on the same tab you can look directly at the database contents. Choose the table to view with the **Table** dropdown. 50 rows are shown at a time; page with **Previous / Next**.
@@ -27,6 +51,7 @@ Lower on the same tab you can look directly at the database contents. Choose the
 | serverSettings | Server settings |
 | memoryFacts | Memory items |
 | apiUsage | API mode usage |
+| characterProfiles | Character profiles. Delete them on the Character tab |
 
 Double-click a cell to edit it. Enter saves, Shift+Enter adds a line break, Esc cancels. Editing the settings table directly is not recommended; changing things in their own tabs is safer.
 

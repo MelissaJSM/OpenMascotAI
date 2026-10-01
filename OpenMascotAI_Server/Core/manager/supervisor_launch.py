@@ -4,7 +4,7 @@
 # 798~834 이식). Core/manager/supervisor.py의 Supervisor에 믹스인된다 — 단독 사용 불가.
 # 전제 속성(전부 Supervisor.__init__에서 초기화): self.workdir / self.host /
 #   self.port / self.module_spec / self.venv_dir / self.python_exe /
-#   self.llm_backend_decision / self._llm_gpus / self._llm_fallback_pending / self._child_api_keys /
+#   self.llm_backend_decision / self._llm_gpus / self._llm_fallback_pending / self._child_api_keys / self._llm_api_key /
 #   self._tts_launch / self._tts_ready_seen / self._tts_retry_used / self._port_conflict
 # 루프백 보조 서버 키(보안 부록 S9): LLM과 같이 TTS·ASR도 기동마다 비밀값을 만든다 — TTS는 런처(Core/speech/tts_launcher.py)
 #   env의 TTS_API_KEY로, ASR(llama-server)은 --api-key 인자로 받고, 메인 서버 env에 같은 값(TTS_API_KEY·ASR_API_KEY)이 실린다.
@@ -146,6 +146,7 @@ class SupervisorLaunchMixin:
         # LLAMA_API_KEY 환경변수로만 전달된다 (로컬 브라우저發 무단 접근 방어).
         llm_api_key = secrets.token_hex(32)
         env["LLAMA_API_KEY"] = llm_api_key   # 메인 서버 env 전용 (env_llm/env_tts/env_asr 사본은 이미 떴다)
+        self._llm_api_key = llm_api_key      # 진단 묶음이 로그에서 가릴 이번 기동의 비밀값(child_secret_values, 검토 S8 #6)
 
         # 시도는 최대 2회다 — 자동 CUDA 1회 + Vulkan 폴백 1회. 폴백 결정은
         # fallback_allowed=False라 두 번째 시도에서 반드시 루프를 빠져나간다.
@@ -545,10 +546,11 @@ class SupervisorLaunchMixin:
 
         _start_locked이 이 env에서 LLM·TTS·ASR 사본을 뜨고 원본은 메인 서버가 쓰므로, 여기서 넣은 값은
         모든 자식에 실린다(자식 출력 UTF-8 고정 CHILD_UTF8_ENV 포함).
-        새 기동의 시작이므로 지난 기동의 보조 서버 키(_child_api_keys)를 비운다. 부모 env에 같은 이름의 키가
-        있어도(관리 패널을 띄운 셸 등) 자식에게 물려주지 않는다 — 키는 이번 기동의 _start_tts·_start_asr만 넣는다.
+        새 기동의 시작이므로 지난 기동의 보조 서버 키(_child_api_keys)와 메인 llama-server 키(_llm_api_key)를 비운다. 부모 env에
+        같은 이름의 키가 있어도(관리 패널을 띄운 셸 등) 자식에게 물려주지 않는다 — 키는 이번 기동의 _start_tts·_start_asr만 넣는다.
         """
         self._child_api_keys = {}
+        self._llm_api_key = ""
         env = dict(os.environ)
         for name in (TTS_KEY_ENV, ASR_KEY_ENV):
             env.pop(name, None)

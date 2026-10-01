@@ -10,7 +10,8 @@
 #   명시 기록한다 (기존 MySQL 데이터와 같은 의미론).
 # - 설정 조회/저장 메서드는 Core/db/sql_settings.py의 SettingsMixin, 화자 프로필은
 #   Core/db/sql_speaker.py의 SpeakerProfileMixin, 항목별 사실 기억(memoryFacts)은
-#   Core/db/sql_memory.py의 MemoryFactsMixin에 있다.
+#   Core/db/sql_memory.py의 MemoryFactsMixin, 캐릭터 프로필(characterProfiles, 보고서 F16)은
+#   Core/db/sql_profiles.py의 CharacterProfilesMixin에 있다.
 # - 호출자: 메인 서버 핸들러(handlers/common·logs·chat), 기억 워커(Core/memory), 관리 서버
 #   (Core/manager/db_service·db_backup). 모두 DatabaseManager()를 그때그때 만들어 쓴다.
 # - 되돌릴 수 없는 작업(delete_all_logs·reset_settings)은 맨 앞에서 자동 백업 스냅샷을 1회 남긴다(Core/db/auto_backup,
@@ -30,6 +31,7 @@ from datetime import datetime
 import Core.runtime.server_config as server_config
 from Core.db import auto_backup
 from Core.db.sql_memory import MemoryFactsMixin
+from Core.db.sql_profiles import CharacterProfilesMixin
 from Core.db.sql_schema import EXPECTED_SCHEMA, ensure_schema
 from Core.db.sql_settings import SettingsMixin
 from Core.db.sql_speaker import SpeakerProfileMixin
@@ -84,7 +86,7 @@ def invalidate_schema_cache(db_path: str | None = None):
         _SCHEMA_ENSURED.discard(os.path.abspath(db_path))
 
 
-class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
+class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, CharacterProfilesMixin):
     """SQLite 연결 관리 + 메모리/로그 조회·기록 클래스.
 
     연결 시 스키마를 자동 보장한다. 각 메서드는 기존(MySQL 시절)과 동일하게
@@ -366,6 +368,35 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
         except sqlite3.Error as e:
             print(f"❌ 로그 조회 실패: {e}")
             return []
+        finally:
+            self.close()
+
+    def fetch_logs_for_export(self, after_id=0, limit=500, *, id_from=None, id_to=None, time_from=None, time_to=None):
+        """대화 내보내기(보고서 F9)의 한 쪽 — id > after_id인 행을 id 오름차순(기록된 순서)으로 최대 limit건.
+
+        범위는 모두 선택: id_from~id_to(로그 번호, 양끝 포함), userTime이 time_from 이상·time_to 미만(문자열 비교 —
+        'YYYY-MM-DD HH:MM:SS'). 응답이 빈 행도 그대로 싣는다. DB를 열 수 없거나 조회가 실패하면 None(빈 쪽 []과 구분)."""
+        cur = self._cursor()
+        if cur is None:
+            return None
+        where, params = ["id > ?"], [int(after_id)]
+        for clause, value in (("id >= ?", id_from), ("id <= ?", id_to),
+                              ("userTime >= ?", time_from), ("userTime < ?", time_to)):
+            if value is not None:
+                where.append(clause)
+                params.append(value)
+        try:
+            cur.execute(
+                "SELECT id, user, assistant, emotion, userTime, assistantTime FROM logs WHERE "
+                + " AND ".join(where) + " ORDER BY id ASC LIMIT ?",
+                (*params, max(1, int(limit))),
+            )
+            rows = [dict(r) for r in cur.fetchall()]
+            cur.close()
+            return rows
+        except sqlite3.Error as e:
+            print(f"❌ 내보내기 로그 조회 실패: {e}")
+            return None
         finally:
             self.close()
 

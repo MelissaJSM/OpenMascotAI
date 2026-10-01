@@ -51,6 +51,11 @@ class EventBus:
         with self._lock:
             self._subs.discard(q)
 
+    def replay_snapshot(self) -> list:
+        """재생 버퍼(최근 log 이벤트, 오래된 것부터)의 복사본 — 진단 묶음(보고서 F12)이 로그 끝 줄을 읽는다. 어느 스레드에서든 안전."""
+        with self._lock:
+            return [{"type": ev["type"], "payload": dict(ev["payload"])} for ev in self._replay]
+
     def subscriber_count(self) -> int:
         """지금 구독 중인 큐(WS 접속자) 수 — app.py GPU 루프가 0이면 열거를 쉰다(보고서 U16)."""
         with self._lock:

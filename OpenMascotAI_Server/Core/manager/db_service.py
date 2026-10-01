@@ -106,6 +106,7 @@ _BROWSE_DELETE_GUIDE = {
     "memoryState": ui_text("[대화 로그 초기화]를 사용하세요"),
     "memoryFacts": ui_text("[기억] 탭을 사용하세요"),
     "memoryFactSources": ui_text("[기억] 탭을 사용하세요"),
+    "characterProfiles": ui_text("[캐릭터] 탭의 프로필 목록에서 지우세요"),     # 보고서 F16
 }
 _BROWSE_LIMIT_MAX = 500          # 한 페이지 상한 (UI는 50 고정 — 방어적 클램프)
 

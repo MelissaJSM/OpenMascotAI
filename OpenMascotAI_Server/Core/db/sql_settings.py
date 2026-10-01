@@ -42,6 +42,7 @@ SAVE_COLUMNS = (
     "tts_ref_audio",
     # 유저 프로필 이관 + 컨셉 생성 재료 (2026-08-27)
     "user_name", "user_gender", "user_birth", "character_profile",
+    "tts_speed",       # 말 속도(보고서 F24)
 )
 
 
@@ -151,6 +152,7 @@ class SettingsMixin:
             server_config.LLM.USER_GENDER,
             server_config.LLM.USER_BIRTH,
             json.dumps(server_config.LLM.CHARACTER_PROFILE or {}, ensure_ascii=False),
+            float(server_config.TTS.TTS_SPEED),
         )
 
         try:

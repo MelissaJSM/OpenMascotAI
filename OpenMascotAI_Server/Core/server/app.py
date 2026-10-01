@@ -2,7 +2,8 @@
 # Core/server/app.py
 # Lucia 메인 FastAPI 서버. uvicorn 진입점: "Core.server.app:app" (cwd=프로젝트 루트)
 # 역할: 기동 워밍업·준비 판정(/health — 외부 전송 표시 llm_mode·api_preset·web_tools·tts_enabled 포함, 보고서 F5),
-# HTTP 라우트(/hb/state·/restart·/upload/image·/asr·화자 등록·외부 트리거 /notify(F23)),
+# HTTP 라우트(/hb/state — 대화·합성 진행 표시 turn_active·tts_busy 포함(F18 미리듣기 거절용)·/restart·/upload/image·/asr·
+# 화자 등록·외부 트리거 /notify(F23)),
 # WebSocket /ws 수락 → Core/server/ws_loop.run_connection에 위임. Core/manager/supervisor가 자식 프로세스로 띄운다.
 # 브라우저 경유 요청 방어: 쓰기 요청·/ws 수락은 Origin이 있으면 관리 패널 오리진만(Origin 없는 Unity 클라·글래스 앱은
 # 그대로), CORS 허용 헤더는 내지 않는다(보안 부록 S2 1단계, Core/runtime/origin_guard). 업로드 상한은 upload_limits.
@@ -46,6 +47,7 @@ from Core.llm.handler import init_tokenizer, check_llm_backend_status, warmup_ll
 from Core.llm import usage_ledger
 from Core.emotion.analyzer import analyze_emotion
 from Core.observe import handler as observe_handler
+from Core.speech import tts_client
 from Core.speech.tts_client import text_to_speech
 from Core.runtime import access_guard, origin_guard
 from Core.runtime.runtime_control import restart_auto
@@ -344,13 +346,16 @@ async def health():
 
 @app.get("/hb/state")
 async def hb_state(gpu: int = 0):
-    """기본 응답: ok/active_count/observe_guard. ?gpu=1일 때만 gpus·auto_roles를 스레드에서 계산해 추가한다."""
+    """기본 응답: ok/active_count/observe_guard/turn_active/tts_busy. ?gpu=1일 때만 gpus·auto_roles를 스레드에서 계산해 추가한다.
+    turn_active(채팅 턴이 큐에 있거나 처리 중)·tts_busy(지금 합성 중)는 관리 패널의 참조 음성 미리듣기(보고서 F18)가 대화와
+    겹치지 않게 409로 거절할 때 읽는다(추가 필드)."""
     if not SERVER_IS_READY: return JSONResponse(status_code=503, content={"ok": False})
     # observe_guard: 관리 서버 /api/usage가 그대로 전달하는 관찰 비용 가드 상태(스펙 3차 §2-2·§3).
     # 로컬 모드는 가드가 놀고 UI도 카드를 숨기므로 null — 원장(DB)도 건드리지 않는다.
     # snapshot()은 캐시 미스 때 원장 sqlite를 연다(타임아웃 5초) — 이벤트 루프를 막지 않게 스레드에서(보고서 A1 #14).
     guard = (await asyncio.to_thread(observe_handler.API_GUARD.snapshot)) if server_config.is_api_mode() else None
-    body = {"ok": True, "active_count": len(manager.active), "observe_guard": guard}
+    body = {"ok": True, "active_count": len(manager.active), "observe_guard": guard,
+            "turn_active": turn_activity.active(), "tts_busy": tts_client.tts_lock.locked()}
     # gpu_report는 아무도 상시 폴링하는 /hb/state(1Hz)에서 읽지 않는다(GPU 카드는 monitoring op을
     # 따로 쓴다) — 요청 시(?gpu=1)에만, 이벤트 루프를 막지 않도록 스레드에서 계산한다.
     if gpu == 1:

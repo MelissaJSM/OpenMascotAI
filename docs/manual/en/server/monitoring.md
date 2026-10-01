@@ -29,6 +29,8 @@ If the database file is damaged or the settings cannot be read, a red card appea
 
 **Restart** can only be pressed while the server is on. If the **Apply settings** button at the bottom left says `Pending changes (restart)` after you change a setting, pressing Apply does the restart as well. You do not need to press Restart separately.
 
+If you changed only values that the control panel itself uses, such as API prices or the character info fields on the Character tab, the button says `Pending changes (applies now)` and applying does not bring the server back up. Conversations are not cut off.
+
 | Button label | Meaning |
 |---|---|
 | Start | Off. Press to bring it up |
@@ -68,6 +70,23 @@ When the server will not come up, the log gets a `[진단] 원인:` (cause) line
 ## Copy diagnostics
 
 When asking for help, press **Copy diagnostics** in the status card and paste the result. It copies the version, OS, graphics cards, service states, llama.cpp builds, required files, database state, port conflicts and recent `[진단]` lines in one go. API keys and conversation text are not included, and the user-folder name in paths (`C:\Users\<name>`, `/home/<name>`) is replaced with `<user>`.
+
+## Save diagnostics bundle
+
+When copied text is not enough, for example when you need to show why the server will not start, press **Save diagnostics bundle** next to it. It saves what a support request needs as one zip file (`openmascotai-diagnostics-<date>-<time>.zip`). Before saving, it shows what will go into the bundle, file by file.
+
+| File | What it holds |
+|---|---|
+| system.json | Version, OS, graphics cards, llama.cpp builds and backend, service states, DB state, port conflicts |
+| settings.json | Every setting, with personal details and secrets masked |
+| essential_files.json | Required-file check results |
+| diagnosis.txt | Recent `[진단]` lines |
+| panel_log_tail.txt | The last 300 lines of the System log |
+| server_log_tail.txt | Only when the diagnostic log file is on: its last 300 lines |
+
+API key and access token values, chat history and memories, the LLM log and reference voice files are not included. Conversation text in the logs becomes `<대화 가림>`, personal settings such as names, birthday and concept become `<설정됨>`, and the user-folder name in paths becomes `<사용자>`. The full list is in [Privacy and network](../privacy.md). Open the file once and check it before sending.
+
+Save right after viewing the preview. New log lines may be added in between, and they are masked by the same rules.
 
 ## Local and API
 
@@ -171,7 +190,7 @@ A malformed body gets 400. By default only requests from this computer are accep
 
 The buttons at the bottom left are visible from every tab and stay pinned to the bottom even when the window is short.
 
-- **Apply settings** — saves changes made in every tab. If something is unsaved, the button says `Pending changes` and each changed tab gets a dot (•) after its name. If the server is running, a confirmation dialog appears; confirm and it saves and restarts. Any conversation and speech in progress is cut off. If a number field holds a value outside its allowed range, nothing is saved; you are taken to that field and the reason is shown next to it.
+- **Apply settings** — saves changes made in every tab. If something is unsaved, the button says `Pending changes` and each changed tab gets a dot (•) after its name. If the server is running and the change needs a restart, a confirmation dialog appears; confirm and it saves and restarts. Any conversation and speech in progress is cut off. If you changed only values the control panel itself uses, such as API prices or the character info fields, it saves right away without a restart. If a number field holds a value outside its allowed range, nothing is saved; you are taken to that field and the reason is shown next to it.
 - **Discard changes** — only shown while something is unsaved. Confirm and it goes back to the last saved settings.
 - **Quit** — closes the server and the control panel together. If the server is running, a download is in progress or something is unsaved, it lists what would be lost and asks first.
 
