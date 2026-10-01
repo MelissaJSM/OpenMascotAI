@@ -1329,3 +1329,18 @@ def test_new_segment_speak_input_has_no_screen_block(observe_env, monkeypatch):
     speak = seen[1]
     assert speak["continued"] is False
     assert "[지금 화면]" not in speak["user_input"]
+
+
+def test_quiet_mode_single_observe_result_has_no_audio(observe_env, monkeypatch):
+    """조용한 모드(보고서 F10) — 단발 관찰 발화도 tts:false면 합성하지 않는다. 글·감정·마지막 발화는 그대로."""
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    monkeypatch.setattr(observe_handler, "analyze_emotion", lambda text: "Happy")
+    tts = []
+    monkeypatch.setattr(observe_handler, "text_to_speech", lambda t, e: tts.append(t) or b"RIFFfake")
+    _two_stage_llm(monkeypatch, speak="안녕!")
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": observe_env.image_id, "tts": False})
+    res = ws.sent[0]
+    assert res["should_speak"] is True and res["llm_response"] == "안녕!" and res["emotion"] == "Happy"
+    assert res["audio_filename"] is None and res["audio_url"] is None
+    assert tts == [] and client_states["c1"]["last_spoken"]["text"] == "안녕!"

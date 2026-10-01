@@ -117,3 +117,49 @@ def test_tts_skipped_when_nothing_speakable_remains(env, monkeypatch):
     assert env.tts == []
     assert ws.sent[0]["should_speak"] is True and ws.sent[0]["llm_response"] == "そうですね。"
     assert ws.sent[0]["audio_filename"] is None
+
+
+# ── 외부 트리거(보고서 F23) 단발 경로 — 말한 경우에만 결과 프레임(source 표시), 무방출·양보는 프레임 없음 ─────
+
+def test_notify_single_path_marks_its_source(env, monkeypatch):
+    monkeypatch.setattr(notification_handler, "generate_llm_response", lambda **kw: "빌드가 끝났대요!")
+    ws = FakeWebSocket()
+    asyncio.run(notification_handler.handle_notification(ws, "c1", {"app_name": "외부 알림", "content": "빌드"},
+                                                         conn_key="c1:k", source="notify"))
+    assert len(ws.sent) == 1
+    res = ws.sent[0]
+    assert res["op"] == "notification_result" and res["source"] == "notify"
+    assert res["should_speak"] is True and res["llm_response"] == "빌드가 끝났대요!"
+    assert len(env.logged) == 1
+
+
+@pytest.mark.parametrize("reply", ["", None])
+def test_notify_single_path_with_nothing_to_say_sends_no_frame(env, monkeypatch, reply):
+    monkeypatch.setattr(notification_handler, "generate_llm_response", lambda **kw: reply)
+    ws = FakeWebSocket()
+    asyncio.run(notification_handler.handle_notification(ws, "c1", {"app_name": "외부 알림", "content": "빌드"},
+                                                         conn_key="c1:k", source="notify"))
+    assert ws.sent == [] and env.logged == []
+
+
+def test_notify_single_path_yielding_sends_no_frame(env, monkeypatch):
+    def fake_llm(**kw):
+        raise notification_handler.LLMCancelled()
+
+    monkeypatch.setattr(notification_handler, "generate_llm_response", fake_llm)
+    ws = FakeWebSocket()
+    asyncio.run(notification_handler.handle_notification(ws, "c1", {"app_name": "외부 알림", "content": "빌드"},
+                                                         conn_key="c1:k", source="notify"))
+    assert ws.sent == [] and env.tts == []
+
+
+def test_quiet_mode_single_notification_has_no_audio(env, monkeypatch):
+    """조용한 모드(보고서 F10) — 단발 알림 반응도 tts:false면 합성하지 않는다. 글·감정·기록은 그대로."""
+    monkeypatch.setattr(notification_handler, "generate_llm_response", lambda **kw: "새 메시지네요!")
+    ws = FakeWebSocket()
+    asyncio.run(notification_handler.handle_notification(ws, "c1", {"app_name": "A", "content": "x", "tts": False},
+                                                         conn_key="c1:k"))
+    assert ws.sent == [{"op": "notification_result", "should_speak": True, "llm_response": "새 메시지네요!",
+                        "reason": "[A] 알림 감지 반응", "emotion": "Neutral",
+                        "audio_filename": None, "audio_url": None}]
+    assert env.tts == [] and len(env.logged) == 1

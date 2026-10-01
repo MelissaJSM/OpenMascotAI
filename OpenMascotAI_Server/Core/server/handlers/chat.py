@@ -292,6 +292,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
     감정 정책(§5): 목소리 톤(TTS 참조)은 첫 문장 감정으로 턴 전체 고정,
     chat_end.emotion은 전문 재분석 결과(클라가 표정만 갱신), DB 로그도 최종 감정.
     취소(§3-2): stream_sessions 이벤트 — LLM 중단·잔여 큐 폐기·방출분까지만 로그.
+    조용한 모드(보고서 F10): 페이로드 tts:false면 방출기가 합성만 건너뛴다.
     """
     turn_id, cancel_ev = turn if turn is not None else stream_sessions.begin(conn_key)
     q: queue.Queue = queue.Queue()
@@ -301,7 +302,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
                            memory_block=memory_block, activity_block=activity_block)
     threading.Thread(target=_produce_chat_segments, args=(inp, q, cancel_ev), daemon=True).start()
 
-    emitter = SegmentEmitter(websocket, turn_id, cancel_ev, req_id)
+    emitter = SegmentEmitter(websocket, turn_id, cancel_ev, req_id, tts=common.tts_requested(data))
     stream_err = None
     raw_text = ""
 

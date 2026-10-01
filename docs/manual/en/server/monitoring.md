@@ -128,6 +128,45 @@ Two buttons that only appear in API mode.
 
 Both need **Apply settings** to take effect. See [Running on low-spec hardware](../tuning/low-spec.md) for details.
 
+## Connecting from other devices
+
+On a fresh install the server accepts **only clients on this computer**. To keep the server on one computer and show the character on another computer or device, turn on **Allow other devices** and press **Apply settings**. The server restarts, and other devices on the same network can connect. Installs that already allowed other devices in an earlier version stay open as they were.
+
+When you leave other devices allowed, use an **access token** as well. With a token on, another device can connect only if it knows the token. Clients on this computer keep connecting without it.
+
+| To | How |
+|---|---|
+| Turn it on | Create an access token in the control panel and copy it right away. A saved token cannot be shown again; only its last four characters are visible |
+| Turn it off | Turn the access token off in the control panel |
+| Where it goes | The access token field in the Server tab of the client used on the other device |
+
+From your own programs, add an `Authorization: Bearer <token>` header to HTTP requests, and add `token=<token>` to WebSocket and voice file addresses. Turning the token on or off does not need a restart. Turning it on or changing it does not drop devices that are already connected; the token is checked when they connect again.
+
+## Letting other programs make the character speak
+
+Another program on this computer can send the character a notification to react to, for example when a build finishes or when home automation fires. The server must be running with a client connected.
+
+Send a POST request to `http://127.0.0.1:3545/notify` with a UTF-8 JSON body.
+
+```json
+{"text": "The build finished", "app": "Build server"}
+```
+
+| Field | Meaning |
+|---|---|
+| `text` | What to tell the character. Required, up to 2000 characters |
+| `app` | Name of the sending program. If left out, it is treated as an external notification |
+
+The character reacts in a sentence or two, as it does to a notification, and what it says is kept in the chat history. A notification that arrives while the character is still playing an answer may be held back or dropped by the client, and if you talk to the character the notification gives way. A client in quiet mode gets it without voice. With several clients connected, each one makes and speaks its own reaction, and each is kept in the chat history.
+
+| Response | Meaning |
+|---|---|
+| 202 | Accepted. The number of connected clients comes back as `queued` |
+| 409 | No client is connected |
+| 429 | More than 30 in a minute. Try again shortly |
+
+A malformed body gets 400. By default only requests from this computer are accepted. To send from another device, turn the access token on and add the `Authorization: Bearer <token>` header.
+
 ## Apply settings and Quit
 
 The buttons at the bottom left are visible from every tab and stay pinned to the bottom even when the window is short.

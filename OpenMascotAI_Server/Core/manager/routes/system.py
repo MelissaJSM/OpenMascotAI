@@ -28,7 +28,7 @@ from Core.llm.providers import presets
 from Core.manager import browse, concept_gen, config_service, db_service
 from Core.manager.context import ManagerContext
 from Core.manager.registry import lora_items_payload
-from Core.runtime import process_utils, secrets
+from Core.runtime import access_guard, process_utils, secrets
 from Core.runtime.essential_check import check_essential_files
 from Core.runtime.process_utils import probe_host
 from Core.runtime.ui_text import UiText, ui_fields, ui_join, ui_str, ui_text, ui_value
@@ -37,11 +37,12 @@ logger = logging.getLogger("system")
 
 
 async def _get_json(url: str):
-    """메인 서버 엔드포인트 한 번 읽기(1초 제한) — 실패·비200은 None. 테스트가 바꿔 끼운다."""
+    """메인 서버 엔드포인트 한 번 읽기(1초 제한) — 실패·비200은 None. 테스트가 바꿔 끼운다.
+    접속 토큰이 켜져 있으면 싣는다(보안 S2 2단계 — 바인드가 LAN 주소면 이 조회도 루프백이 아니다)."""
     import httpx
     try:
         async with httpx.AsyncClient(timeout=1.0) as client:
-            r = await client.get(url)
+            r = await client.get(url, headers=access_guard.auth_headers())
             if r.status_code == 200:
                 return r.json()
     except Exception:       # noqa: BLE001 — 실행 정보는 곁가지, 조회 실패로 응답을 깨지 않는다

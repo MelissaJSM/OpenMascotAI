@@ -82,9 +82,10 @@ def test_reload_seed_row_yields_code_defaults(tmp_path, monkeypatch,
     assert server_config.PORTS.LLAMA_HOST == "127.0.0.1"
     assert server_config.PORTS.LLAMA_PORT == 3982
     assert server_config.PORTS.TTS_PORT == 4595
-    assert server_config.PORTS.AUDIO_SERVER_HOST == "0.0.0.0"
+    # 새 설치의 메인·음성 파일 서버는 이 컴퓨터에서만 받는다(보안 S2 2단계, 계획 G4)
+    assert server_config.PORTS.AUDIO_SERVER_HOST == "127.0.0.1"
     assert server_config.PORTS.AUDIO_SERVER_PORT == 3546
-    assert server_config.PORTS.MAIN_SERVER_HOST == "0.0.0.0"
+    assert server_config.PORTS.MAIN_SERVER_HOST == "127.0.0.1"
     assert server_config.PORTS.MAIN_SERVER_PORT == 3545
     assert server_config.LLM.OBSERVE_HASH_THRESHOLD == 10
     assert server_config.LLM.OBSERVE_TEMPERATURE == 0.3
@@ -92,6 +93,33 @@ def test_reload_seed_row_yields_code_defaults(tmp_path, monkeypatch,
     assert server_config.ASR.ASR_MODEL == "0.6b"
     assert server_config.ASR.ASR_GPU_INDEX == -1
     assert server_config.PORTS.ASR_PORT == 3983
+
+
+@pytest.fixture
+def keep_config():
+    """전역 설정을 스냅샷으로 떠 두었다가 되돌린다 — 실 DB를 다시 읽지 않는 복원(restore_config_after 대신)."""
+    snap = server_config.snapshot()
+    yield
+    server_config._apply(snap)
+
+
+def test_existing_wildcard_bind_survives_schema_check_and_reload(tmp_path, monkeypatch, keep_config):
+    """보안 S2 2단계(a): 기본값은 새 DB에만 — 이미 저장된 0.0.0.0(기존 설치·글래스 앱 접속)은 기동마다 스키마 점검을
+    다시 돌려도 그대로 읽힌다(값 마이그레이션 없음)."""
+    db_path = _seed_db(tmp_path, monkeypatch, main_server_host="0.0.0.0", audio_server_host="0.0.0.0")
+    conn = sqlite3.connect(db_path)
+    ensure_schema(conn)
+    conn.close()
+    assert server_config.reload() is True
+    assert server_config.PORTS.MAIN_SERVER_HOST == "0.0.0.0"
+    assert server_config.PORTS.AUDIO_SERVER_HOST == "0.0.0.0"
+
+
+def test_apply_without_host_keys_binds_loopback(keep_config):
+    """DB에 값이 없을 때의 코드 기본값도 DDL 기본값과 같은 127.0.0.1(신규 설치 시드 행 = 코드 기본값)."""
+    server_config._apply({})
+    assert server_config.PORTS.MAIN_SERVER_HOST == "127.0.0.1"
+    assert server_config.PORTS.AUDIO_SERVER_HOST == "127.0.0.1"
 
 
 def test_reload_loads_values_from_db(tmp_path, monkeypatch,

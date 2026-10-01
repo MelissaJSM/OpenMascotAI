@@ -50,6 +50,22 @@ def _reset_turn_activity():
     turn_activity.reset_for_tests()
 
 
+@pytest.fixture(autouse=True)
+def _isolate_secrets_and_access(tmp_path, monkeypatch):
+    """모든 테스트의 secrets.json을 tmp로 강제하고 접속 토큰 실패 기록을 비운다(보안 S2 2단계).
+
+    메인 서버 앱의 접속 토큰 검사는 루프백이 아닌 요청(TestClient의 기본 주소 "testclient" 포함)마다 secrets.json을
+    본다 — 경로를 바꾸지 않으면 실 data/secrets.json을 읽는다. 관리 서버 테스트의 같은 픽스처(tests/manager/conftest)는
+    이 위에 다시 덮어도 무해하다. 주소별 실패 횟수는 프로세스 전역이라 테스트 사이에 새지 않게 앞뒤로 비운다."""
+    from Core.runtime import access_guard, secrets
+    monkeypatch.setattr(secrets, "SECRETS_PATH", str(tmp_path / "isolated-secrets.json"))
+    secrets.reset_cache()
+    access_guard.reset_for_tests()
+    yield
+    secrets.reset_cache()
+    access_guard.reset_for_tests()
+
+
 @pytest.fixture
 def real_db_path() -> str:
     """실 DB 절대 경로 (격리 검증용). 테스트는 이 경로를 읽기 전용으로만 써야 한다."""

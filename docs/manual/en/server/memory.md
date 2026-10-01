@@ -72,6 +72,25 @@ If the content is wrong, fix it with **Edit**; if it is not needed, **Delete** i
 
 Pressing **Reset chat logs** in the DB tab deletes the extracted memories along with the conversations. Manual items and notes survive that too.
 
+## Start a new conversation
+
+Use this when you want to change the subject. Chat history and memories stay as they are; only the recent conversation the character follows is cleared. From the next message on, the character starts fresh instead of being pulled along by the earlier talk.
+
+You can do it from the client's tray and character right-click menus, and with **Start a new conversation** in this tab. Pressed while the character is answering, it takes effect once that answer is finished.
+
+- Chat history is not deleted. The client's log window draws a divider where the new conversation began.
+- Memories extracted from the earlier conversation change to `In prompt` and keep being passed along. The character does not forget what it learned.
+- The same divider is drawn where old parts of a long conversation scroll out on their own.
+
+## First greeting of the day
+
+The first time you start the client on a given day, the character greets you with a sentence or two. If memory has a plan for today's date, it mentions that too. For example, if memory holds "dentist at 3 pm today", the greeting brings it up.
+
+- It happens once a day. The server writes the date of its last greeting to `data/greeting_state.json`, so starting the client again does not repeat it.
+- If you start talking before the greeting says anything, it is dropped, and the character greets you the next time you start the client that day.
+- To turn it off, switch off **First greeting of the day** in the client's Other tab.
+- With long-term memory off, it greets without mentioning plans.
+
 ## Common problems
 
 | Symptom | Where to look |

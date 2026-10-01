@@ -1,16 +1,19 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/runtime/secrets.py
-# 외부 LLM API 키 저장(스펙 2026-09-10 llm-api-mode §3-2).
+# 외부 LLM API 키 저장(스펙 2026-09-10 llm-api-mode §3-2)과 메인·음성 파일 서버의 선택형 접속 토큰(보안 S2 2단계).
 #   · 위치 data/secrets.json — DB·설정 스냅샷·로그 어디에도 키를 넣지 않는다(3경로 평문 노출 차단).
 #   · Windows: DPAPI(CryptProtectData, 현재 사용자 범위)로 암호화. 리눅스: 평문 + 파일 권한 600.
-#   · 프리셋별로 따로 기억한다 — 프리셋을 오가도 재입력이 없다.
-#   · 메인 서버와 관리 서버가 같은 파일을 본다: mtime이 바뀌면 다시 읽는다(요청마다 stat 1회).
+#   · 프리셋별로 따로 기억한다 — 프리셋을 오가도 재입력이 없다. 접속 토큰은 최상위 access_token 항목 하나(없으면 꺼짐).
+#   · 메인 서버와 관리 서버가 같은 파일을 본다: mtime이 바뀌면 다시 읽는다(요청마다 stat 1회). 접속 토큰은 요청마다
+#     검사하므로 파일이 그대로인 동안 한 번 푼 값을 쓴다(_token_memo).
 #   · 어떤 실패(손상·복호화 불가)도 예외를 내지 않고 None — 램프/힌트가 사용자에게 알린다.
-# 부르는 곳: Core/manager/routes/llm_api.py·routes/config.py(키 저장·삭제·힌트), Core/llm/providers/*(요청 시 get_api_key),
-# Core/manager/supervisor_launch.py. 공개 API는 모두 _lock으로 직렬화되어 여러 스레드에서 불러도 된다.
-# EN: Storage for external LLM API keys in data/secrets.json — DPAPI-encrypted per user on Windows,
-#     plain + mode 600 elsewhere; one entry per provider preset. Shared by the main and manager servers
-#     (mtime-based reload). Read failures degrade to None, never raise. Used by routes and providers.
+# 부르는 곳: Core/manager/routes/llm_api.py·routes/config.py(키·토큰 저장·삭제·힌트), Core/llm/providers/*(요청 시
+# get_api_key), Core/manager/supervisor_launch.py, Core/runtime/access_guard.py(접속 토큰 검사).
+# 공개 API는 모두 _lock으로 직렬화되어 여러 스레드에서 불러도 된다.
+# EN: Storage for external LLM API keys and the optional server access token in data/secrets.json —
+#     DPAPI-encrypted per user on Windows, plain + mode 600 elsewhere; one entry per provider preset plus a single
+#     access_token entry. Shared by the main and manager servers (mtime-based reload; the decrypted access token is
+#     memoized per file version). Read failures degrade to None, never raise. Used by routes, providers, access_guard.
 # ──────────────────────────────────────────────────────────────────────────────
 import base64
 import json
@@ -30,14 +33,19 @@ _lock = threading.Lock()
 _cache: Optional[dict] = None
 _cache_mtime: Optional[float] = None
 _warned: set = set()
+# 접속 토큰 항목 이름(secrets.json 최상위) — API 키 표(api_keys)와 섞이지 않는다.
+_ACCESS_TOKEN_KEY = "access_token"
+# 마지막으로 푼 접속 토큰 — (파일 판본 표시, 평문 또는 None). 판본은 (경로, mtime, 캐시 객체 id)라 파일이 바뀌면 다시 푼다.
+_token_memo: tuple = (None, None)
 
 
 def reset_cache() -> None:
     """테스트·경로 교체용."""
-    global _cache, _cache_mtime, _warned
+    global _cache, _cache_mtime, _warned, _token_memo
     _cache = None
     _cache_mtime = None
     _warned = set()
+    _token_memo = (None, None)
 
 
 def mask(key) -> str:
@@ -208,3 +216,53 @@ def has_api_key(preset: str) -> bool:
 def key_hint(preset: str) -> str:
     """UI 힌트용 마스킹 문자열(뒤 4자만). 키가 없으면 빈 문자열."""
     return mask(get_api_key(preset))
+
+
+# ── 접속 토큰(보안 S2 2단계) ─────────────────────────────────────────────────
+def access_token_status() -> tuple:
+    """(켜짐, 평문) — 켜짐은 토큰 항목이 있는가, 평문은 푼 값(읽을 수 없으면 None). 다른 계정에서 만든 파일처럼 항목은 있는데
+    풀 수 없으면 (True, None)이다 — 접속 검사는 이때 '꺼짐'으로 열지 않고 다른 기기를 모두 거부한다(access_guard.check).
+    다른 기기의 요청마다 불리므로 파일 판본이 그대로면 한 번 푼 값을 다시 쓴다."""
+    global _token_memo
+    with _lock:
+        data = _load()
+        stamp = (SECRETS_PATH, _cache_mtime, id(data))
+        if _cache_mtime is not None and _token_memo[0] == stamp:
+            return _token_memo[1]
+        entry = data.get(_ACCESS_TOKEN_KEY)
+    status = (True, _decode(entry) or None) if isinstance(entry, dict) else (False, None)
+    with _lock:
+        _token_memo = (stamp, status)
+    return status
+
+
+def get_access_token() -> Optional[str]:
+    """메인·음성 파일 서버의 접속 토큰 평문. 꺼져 있거나(항목 없음) 읽을 수 없으면 None — 로그·응답에 싣지 않는다(힌트는
+    access_token_hint)."""
+    return access_token_status()[1]
+
+
+def set_access_token(token: str) -> None:
+    """접속 토큰을 암호화해 저장한다(켜기·바꾸기). 빈 값·공백/제어문자는 ValueError — 길이·문자 집합은 저장 경로
+    (관리 API config_service.access_token_problem)가 먼저 본다. 저장 실패는 그대로 올라가고 캐시는 오염되지 않는다."""
+    token = str(token or "")
+    if not token.strip() or any(ch.isspace() or ord(ch) < 32 or ch == "\x7f" for ch in token):
+        raise ValueError("접속 토큰 형식이 아니다 — 저장 경로가 먼저 거른다")   # loc-ignore — 호출 계약 위반(라우트가 먼저 거른다)
+    with _lock:
+        cur = _load()
+        data = {**cur, "api_keys": dict(cur["api_keys"]), _ACCESS_TOKEN_KEY: _encode(token)}
+        _save(data)
+
+
+def delete_access_token() -> None:
+    """접속 토큰 항목을 지우고 저장한다(끄기) — API 키는 그대로. 토큰이 없어도 예외 없이 파일을 다시 쓴다."""
+    with _lock:
+        cur = _load()
+        data = {k: v for k, v in cur.items() if k != _ACCESS_TOKEN_KEY}
+        data["api_keys"] = dict(cur["api_keys"])
+        _save(data)
+
+
+def access_token_hint() -> str:
+    """UI 힌트용 접속 토큰 마스킹(뒤 4자만). 꺼져 있으면 빈 문자열."""
+    return mask(get_access_token())

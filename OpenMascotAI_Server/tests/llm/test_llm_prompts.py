@@ -143,3 +143,14 @@ def test_web_and_jarvis_builders_pass_activity_block(monkeypatch):
     for builder in (llm_prompts.build_web_chat_messages, llm_prompts.build_jarvis_chat_messages):
         msgs = builder("x", [], "", activity_block="14:02~ 코딩 (지금)")
         assert "[최근 화면 활동]\n14:02~ 코딩 (지금)" in msgs[-1]["content"]
+
+
+def test_notification_builder_puts_memory_after_the_persona_and_is_unchanged_without_it(monkeypatch):
+    """하루 첫 인사(보고서 F22)는 알림 빌더에 기억 블록을 넘긴다 — 페르소나 뒤 system에. 없으면 system은 예전과 같은 바이트."""
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
+    monkeypatch.setattr(server_config.LLM, "LLM_USER_NAME", "")
+    plain = llm_prompts._build_notification_messages("알림", "Neutral")
+    assert plain == [{"role": "system", "content": "페르소나"}, {"role": "user", "content": "알림"}]
+    with_memory = llm_prompts._build_notification_messages("알림", "Neutral", memory_block="[기억하고 있는 사실]\n- 일정")
+    assert with_memory[0]["content"] == "페르소나\n\n[기억하고 있는 사실]\n- 일정"
+    assert with_memory[1] == {"role": "user", "content": "알림"}

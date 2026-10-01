@@ -15,6 +15,8 @@
 #   (Core/manager/db_service·db_backup). 모두 DatabaseManager()를 그때그때 만들어 쓴다.
 # - 되돌릴 수 없는 작업(delete_all_logs·reset_settings)은 맨 앞에서 자동 백업 스냅샷을 1회 남긴다(Core/db/auto_backup,
 #   보고서 D19/F4) — 관리 패널 경로와 메인 서버 WS 경로가 같이 지나는 공용 지점이다. 실패는 경고만.
+# - 대화 맥락 경계(memoryState.window_start_log_id)는 앞으로만 움직인다(update_memory_window_start·start_new_conversation,
+#   보고서 F3) — 되돌리는 곳은 delete_all_logs뿐이다. 로그창 조회(query_logs)는 선택 검색어 q로 부분 일치 검색을 한다.
 # - 연결 실패 사유는 print만 하지 않고 last_connect_error()로 남긴다 — 관리 패널 상태(db_error)가 읽는다(조사 A2 #16).
 # EN: SQLite connection + conversation-log/memory-state queries. Every public method opens the
 #     connection on demand and closes it afterwards (short-lived locks across two processes).
@@ -47,6 +49,15 @@ def last_connect_error() -> str | None:
 def _now_str() -> str:
     """로컬 시간 문자열 (YYYY-MM-DD HH:MM:SS) — DB에 기록하는 모든 시각의 단일 출처."""
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _like_pattern(q):
+    """로그 검색어 → LIKE 부분 일치 패턴(ESCAPE '\\'). 문자열이 아니거나 공백뿐이면 None(검색 안 함).
+    \\·%·_는 글자 그대로 찾도록 이스케이프한다. 앞뒤 공백은 뗀다."""
+    if not isinstance(q, str) or not q.strip():
+        return None
+    term = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{term}%"
 
 
 # 프로세스 수명 동안 ensure_schema를 마친 DB 경로(abspath 정규화 키).
@@ -196,20 +207,53 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
         return dict(self._MEMORY_STATE_DEFAULT)
 
     def update_memory_window_start(self, log_id: int):
-        """대화 컨텍스트 윈도우의 시작 경계(window_start_log_id)를 log_id로 옮긴다.
-        Core/memory/facts.fetch_chat_context가 토큰 예산을 넘긴 오래된 쌍을 잘라낼 때 호출한다. 실패는 경고만."""
+        """대화 컨텍스트 윈도우의 시작 경계(window_start_log_id)를 log_id로 옮긴다 — 앞으로만(지금 경계보다 작으면 그대로).
+        Core/memory/facts.fetch_chat_context가 토큰 예산을 넘긴 오래된 쌍을 잘라낼 때 호출한다. 트리밍은 늘 지금 경계 뒤의
+        쌍에서 새 경계를 고르므로 정상 경로에서는 같은 동작이고, 그사이 관리 패널(다른 프로세스)이 새 대화 시작으로 경계를
+        더 뒤로 옮겼으면 그 경계를 지킨다(보고서 F3). 되돌리는 경로는 delete_all_logs(0으로 리셋)뿐이다. 실패는 경고만."""
         cur = self._cursor()
         if cur is None:
             return
         try:
             cur.execute(
-                "UPDATE memoryState SET window_start_log_id = ?, updated_at = ? WHERE id = 1",
+                "UPDATE memoryState SET window_start_log_id = MAX(COALESCE(window_start_log_id, 0), ?), "
+                "updated_at = ? WHERE id = 1",
                 (int(log_id), _now_str()),
             )
             self.connection.commit()
             cur.close()
         except sqlite3.Error as e:
             print(f"❌ memoryState 경계 갱신 실패: {e}")
+        finally:
+            self.close()
+
+    def start_new_conversation(self):
+        """새 대화 시작(보고서 F3) — 대화 맥락 경계를 지금까지의 마지막 로그 뒤로 옮기고 새 경계 id를 돌려준다(실패 None).
+
+        다음 턴의 히스토리는 비고, 원문이 맥락 밖으로 나간 사실은 기억 블록에 보이게 된다(select_visible_facts).
+        기록(logs)·사실·추출 워터마크(last_fact_log_id)는 건드리지 않는다. 경계는 뒤로 가지 않는다 — 마지막 로그가 지워져
+        MAX(id)가 지금 경계보다 작으면 그대로 둔다. 읽고 쓰기를 한 문장으로 해 동시 트리밍과 섞이지 않는다."""
+        cur = self._cursor()
+        if cur is None:
+            return None
+        try:
+            cur.execute(
+                "UPDATE memoryState SET window_start_log_id = MAX(COALESCE(window_start_log_id, 0), "
+                "(SELECT COALESCE(MAX(id), 0) FROM logs)), updated_at = ? WHERE id = 1",
+                (_now_str(),),
+            )
+            cur.execute("SELECT window_start_log_id FROM memoryState WHERE id = 1")
+            row = cur.fetchone()
+            self.connection.commit()
+            cur.close()
+            return int(row[0]) if row is not None else None
+        except sqlite3.Error as e:
+            print(f"❌ 새 대화 시작 실패: {e}")
+            try:
+                self.connection.rollback()
+            except sqlite3.Error:
+                pass
+            return None
         finally:
             self.close()
 
@@ -290,19 +334,31 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
         finally:
             self.close()
 
-    def query_logs(self, limit=0, offset=0):
+    def query_logs(self, limit=0, offset=0, q=None, skip_user=None):
         """클라이언트 로그 패널용 조회 — 최신순(userTime DESC, id DESC).
 
         limit 0(이하)이면 전체를 돌려준다 (SQLite는 LIMIT -1이 무제한).
+        q(검색, K7 로그창): 문자열이고 공백만이 아니면 user·assistant 어느 쪽이든 부분 일치하는 행만 — LIKE의 %·_·\\는
+        글자 그대로 찾는다(이스케이프), 영문 대소문자는 구분하지 않는다(SQLite LIKE 기본). 없거나 비면 전체(기존 동작).
+        skip_user: 이 값과 같은 user 칸은 검색 대상에서 뺀다(관찰·알림 행의 표식 문자열 — 그 행의 assistant는 그대로 찾는다).
         """
         cur = self._cursor()
         if cur is None:
             return []
+        where, params = "", []
+        pattern = _like_pattern(q)
+        if pattern is not None:
+            if skip_user is not None:
+                where = "WHERE ((user LIKE ? ESCAPE '\\' AND user != ?) OR assistant LIKE ? ESCAPE '\\') "
+                params = [pattern, skip_user, pattern]
+            else:
+                where = "WHERE (user LIKE ? ESCAPE '\\' OR assistant LIKE ? ESCAPE '\\') "
+                params = [pattern, pattern]
         try:
             cur.execute(
                 "SELECT id, user, assistant, emotion, userTime, assistantTime FROM logs "
-                "ORDER BY userTime DESC, id DESC LIMIT ? OFFSET ?",
-                (int(limit) if int(limit) > 0 else -1, int(offset)),
+                + where + "ORDER BY userTime DESC, id DESC LIMIT ? OFFSET ?",
+                (*params, int(limit) if int(limit) > 0 else -1, int(offset)),
             )
             rows = [dict(r) for r in cur.fetchall()]
             cur.close()

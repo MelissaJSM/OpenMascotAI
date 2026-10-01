@@ -61,7 +61,9 @@ async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text
     """응답 한 문장을 마무리한다 — 감정 분석·TTS(스레드) → chat_result 전송 → 대화 로그 기록
     → 기억 추출 워커. 일반 경로와 자비스 경로가 같은 순서·같은 포맷을 쓰도록 한곳에 모았다.
     extra_log_line은 로그에만 덧붙는다(TTS·화면 표시용 llm_response에는 넣지 않는다).
-    tool_turn(자비스 턴의 도구 왕복 JSON)은 로그 행 toolTurn 컬럼으로만 간다(스펙 2026-09-24 §3)."""
+    tool_turn(자비스 턴의 도구 왕복 JSON)은 로그 행 toolTurn 컬럼으로만 간다(스펙 2026-09-24 §3).
+    조용한 모드(보고서 F10): data의 tts가 false면 합성만 건너뛴다(감정·글은 그대로)."""
+    voice = common.tts_requested(data)
 
     def synthesize():
         """스레드에서 감정 분석 + (TTS 켜짐이면) 합성 — (감정, wav_bytes|None). TTS 입력에서만 이모지와 TTS 언어가
@@ -69,7 +71,7 @@ async def _finalize_chat(websocket: WebSocket, data: dict, text: str, reply_text
         tts_text = clean_for_tts(reply_text)
         emo_out = analyzer.analyze_emotion(reply_text)
 
-        if server_config.TTS.TTS_MODE != 0 and tts_text:
+        if voice and server_config.TTS.TTS_MODE != 0 and tts_text:
             wav_bytes = text_to_speech(tts_text, emo_out)
         else:
             wav_bytes = None

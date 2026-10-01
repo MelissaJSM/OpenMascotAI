@@ -31,6 +31,28 @@ def test_supervisor_defaults_follow_ports():
     assert sup.port == server_config.PORTS.MAIN_SERVER_PORT
 
 
+def test_supervisor_host_follows_a_later_bind_change(monkeypatch):
+    """관리 패널의 '다른 기기에서 접속 허용'(ALLOW_REMOTE)이 바인드 주소를 바꾸면 패널을 다시 켜지 않아도 다음 기동
+    (설정 적용 뒤 재시작)이 새 주소로 뜬다(보안 S2 2단계). 직접 넘긴 host는 그대로다."""
+    sup = Supervisor(bus=None, workdir=".", module_spec="dummy:app")
+    monkeypatch.setattr(server_config.PORTS, "MAIN_SERVER_HOST", "0.0.0.0")
+    assert sup.host == "0.0.0.0"
+    _prog, args = sup._best_server_cmd_program_args("python")
+    assert args[args.index("--host") + 1] == "0.0.0.0"
+    monkeypatch.setattr(server_config.PORTS, "MAIN_SERVER_HOST", "127.0.0.1")
+    assert sup.host == "127.0.0.1"
+    explicit = Supervisor(bus=None, workdir=".", module_spec="dummy:app", host="10.1.2.3")
+    assert explicit.host == "10.1.2.3"
+
+
+def test_main_server_ignores_proxy_headers():
+    """메인 서버는 프록시 머리글(X-Forwarded-For 등)로 접속 주소를 바꾸지 않는다(보안 S2 2단계) — 접속 토큰의 루프백 면제는
+    실제 접속 주소로만 판정하고, 환경 변수로 신뢰 범위가 넓어지는 길도 닫는다."""
+    sup = Supervisor(bus=None, workdir=".", module_spec="dummy:app")
+    _prog, args = sup._best_server_cmd_program_args("python")
+    assert "--no-proxy-headers" in args and "--proxy-headers" not in args
+
+
 def test_file_server_binds_configured_host(monkeypatch):
     """오디오 파일 서버는 AUDIO_SERVER_HOST/PORT로 바인딩해야 한다."""
     captured = {}

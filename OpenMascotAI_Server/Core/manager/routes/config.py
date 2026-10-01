@@ -4,8 +4,13 @@
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 설정 적용 흐름(main.js가 각 탭의 collectConfig를 모아 PUT)·
 # 참조 음성 탭·SQL 탭 RAG 진단 버튼. 검증·저장 규칙은 config_service·db_service, 라우트는 배선과 응답 형태만.
 # 숫자 설정은 숫자로 못 읽거나 범위 밖이면 400(사유는 ui_fields 템플릿), 저장값을 그대로 다시 보낸 경우는 경고만(보고서 U7).
+# 다른 기기 접속(보안 S2 2단계): GET이 ALLOW_REMOTE(메인·음성 파일 서버 바인드 중 하나라도 다른 기기를 받는가)와 접속 토큰의
+# 설정 여부·끝 4자를 싣고, PUT의 ALLOW_REMOTE는 바뀐 경우에만 두 바인드를 함께 0.0.0.0/127.0.0.1로 바꾼다. 토큰은
+# PUT/DELETE /api/access-token으로만 쓴다(재시작 없음 — 메인 서버가 요청마다 secrets.json을 본다) — PUT /api/config에 토큰 값
+# (SERVER_ACCESS_TOKEN)이 오면 400으로 거부한다. 웹 화면은 W3 몫.
 # EN: GET/PUT /api/config (validate incl. numeric type/range → merge → apply → save → restart main server), TTS
-#     reference-audio defaults, and a one-shot ddgs search probe. Mounted by app.py through ALL_BUILDERS.
+#     reference-audio defaults, the ALLOW_REMOTE bind toggle, PUT/DELETE /api/access-token (masked hint only), and a
+#     one-shot ddgs search probe. Mounted by app.py through ALL_BUILDERS.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 
@@ -41,6 +46,12 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         hint = secrets.key_hint(presets.key_preset_for(server_config.API.PRESET))
         data["API_KEY_SET"] = bool(hint)
         data["API_KEY_HINT"] = hint
+        # 다른 기기 접속(보안 S2 2단계): 메인·음성 파일 서버 바인드 중 하나라도 다른 기기를 받는가, 접속 토큰은 설정 여부와
+        # 끝 4자만(토큰 원문은 싣지 않는다). 항목은 있는데 풀 수 없는 토큰은 SET=true·HINT="" — 메인 서버는 이때 다른 기기를
+        # 모두 거부한다(access_guard).
+        data["ALLOW_REMOTE"] = config_service.allows_remote(data)
+        data["SERVER_ACCESS_TOKEN_SET"] = bool(secrets.access_token_status()[0])
+        data["SERVER_ACCESS_TOKEN_HINT"] = secrets.access_token_hint()
         current = await asyncio.to_thread(gpu_info.get_all_vram_info)
         return {"config": data,
                 "gpu_valid": config_service.validate_gpu_config(
@@ -50,7 +61,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     async def put_config(data: dict):
         """설정을 검증·머지·적용·DB 저장하고, 메인 서버가 떠 있으면 백그라운드로 재시작한다.
 
-        순서: 참조 음성 검증(400) → API_KEY_* 제거 → 숫자 설정 검증(400) → 현 스냅샷 위 얕은 머지 → API base_url 검사·정규화
+        순서: 참조 음성 검증(400) → API_KEY_* 제거 → 접속 토큰 값 거부(400)·마스킹 필드 제거 → 다른 기기 접속 허용 반영(400)
+        → 숫자 설정 검증(400) → 현 스냅샷 위 얕은 머지 → API base_url 검사·정규화
         → API 모드 검증(400) → server_config._apply → db_service.save_command → 재시작 또는 status 재발행.
         거부(400)는 전역·DB를 건드리지 않는다. 응답 restarted는 재시작을 "예약"했다는 뜻이며 완료를 기다리지 않는다.
         API base_url(보안 부록 S10): 바뀐 값만 거부하고, 기존 저장값과 같은 base_url이 규칙에 걸리면 경고만 남기고 저장은
@@ -72,7 +84,18 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         # 날아가지 않는다. 저장 경로는 save_command 하나 — config.json 접근 없음.
         data.pop("API_KEY_SET", None)
         data.pop("API_KEY_HINT", None)
+        # 접속 토큰은 이 경로로 쓰지 않는다(PUT/DELETE /api/access-token). 토큰 값이 오면 조용히 버리지 않고 거부한다(화면 실수
+        # 방지 — 전역·DB 불변), GET이 실은 마스킹 필드가 돌아온 것은 버린다(API 키 마스킹 필드와 같은 규칙).
+        if "SERVER_ACCESS_TOKEN" in data:
+            return JSONResponse(status_code=400, content=ui_msgs(
+                [ui_fields("msg", "접속 토큰은 /api/access-token으로 저장합니다")]))
+        data.pop("SERVER_ACCESS_TOKEN_SET", None)
+        data.pop("SERVER_ACCESS_TOKEN_HINT", None)
         merged = server_config.snapshot()
+        # 다른 기기에서 접속 허용(보안 S2 2단계) — 바뀐 경우에만 두 바인드 주소를 바꾼다. 참·거짓이 아니면 거부(전역·DB 불변).
+        remote_problem = config_service.apply_allow_remote(data, merged)
+        if remote_problem:
+            return JSONResponse(status_code=400, content=ui_msgs([remote_problem]))
         # 숫자 설정 — 바뀐 값의 형·범위 문제는 거부(전역·DB 불변), 저장돼 있던 값을 그대로 보낸 경우는 경고만(보고서 U7)
         num_errors, num_warnings = config_service.validate_numbers(data, merged)
         if num_errors:
@@ -118,6 +141,25 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         return {"ok": True, "restarted": restarted, "db_saved": db_saved,
                 "warnings": [w["msg"] for w in warnings],
                 "warnings_i18n": ui_msgs(warnings, out_field="warnings")["warnings_i18n"]}
+
+    # ── 접속 토큰(보안 S2 2단계) — 켜기·바꾸기·끄기. 메인 서버가 요청마다 secrets.json에서 읽으므로 재시작하지 않는다 ──
+    @router.put("/api/access-token")
+    async def put_access_token(data: dict):
+        """접속 토큰을 저장한다 — body {"token"}. 길이·문자 집합이 어긋나면 400(저장 안 함). 응답은 끝 4자 힌트뿐이다."""
+        from Core.runtime import secrets
+        token = (data or {}).get("token")
+        problem = config_service.access_token_problem(token)
+        if problem:
+            return JSONResponse(status_code=400, content=ui_msgs([problem]))
+        await asyncio.to_thread(secrets.set_access_token, token)
+        return {"ok": True, "hint": secrets.mask(token)}
+
+    @router.delete("/api/access-token")
+    async def delete_access_token():
+        """접속 토큰을 지운다(끄기) — 다른 기기의 요청도 토큰 없이 받는다(바인드가 열려 있을 때)."""
+        from Core.runtime import secrets
+        await asyncio.to_thread(secrets.delete_access_token)
+        return {"ok": True}
 
     @router.get("/api/tts/ref-audio/defaults")
     async def tts_ref_audio_defaults():

@@ -233,6 +233,84 @@ def test_skipped_in_api_mode(env, monkeypatch):
     assert env.sent == []
 
 
+# ── 끊긴 워밍업 다시 데우기(S7 검토) — 하루 첫 인사·외부 트리거(슬롯 1 발화)가 끊었으면 그 뒤 한 번 다시 ──────────────
+
+def _cut_by_background_speech():
+    """채팅이 아닌 발화가 큐에 들어와 채팅 활동이 올라간 동안 워밍업이 돈다 — 시작하자마자 양보하고 끊긴 표시를 남긴다."""
+    turn_activity.begin()
+    try:
+        assert warm.run() == []
+    finally:
+        turn_activity.end()
+
+
+def test_cut_by_a_background_utterance_rewarms_once_after_it(env):
+    _cut_by_background_speech()
+    assert env.sent == []
+    thread = warm.resume_if_cut()
+    assert thread is not None
+    thread.join(5)
+    assert [c["id_slot"] for c in env.sent] == [llm_payload.SLOT_CHAT]        # 슬롯 0을 다시 데웠다
+    assert warm.resume_if_cut() is None                                      # 한 번만 — 다 데웠으면 표시가 지워진다
+
+
+def test_a_chat_after_the_cut_means_no_rewarm(env):
+    """끊긴 뒤 채팅 턴이 돌았으면 그 턴이 프리픽스를 이미 평가했다 — 다시 데우지 않는다."""
+    _cut_by_background_speech()
+    warm.remember_turn(None)                     # 채팅 턴마다 불린다(handlers/chat._handle_chat_body)
+    assert warm.resume_if_cut() is None and env.sent == []
+
+
+def test_a_chat_that_started_before_the_cut_was_noted_also_means_no_rewarm(env, monkeypatch):
+    """채팅 턴의 remember_turn이 워밍업 스레드가 끊김을 적기 전에 불려도 다시 데우지 않는다(순서 경합)."""
+    from Core.llm.client import LLMCancelled
+
+    def chat_arrives(*a, **k):
+        turn_activity.begin()
+        warm.remember_turn(None)
+        raise LLMCancelled()
+
+    monkeypatch.setattr(warm.llm_handler, "_execute_llm_request", chat_arrives)
+    try:
+        assert warm.run() == []
+    finally:
+        turn_activity.end()
+    assert warm.resume_if_cut() is None
+
+
+def test_rewarm_returns_at_once_in_api_mode(env, monkeypatch):
+    from Core.llm.providers import registry
+    _cut_by_background_speech()
+    monkeypatch.setattr(server_config.LLM, "PROVIDER_MODE", "api", raising=False)
+    registry.reset()
+    assert warm.resume_if_cut() is None and env.sent == []
+
+
+def test_only_one_rewarm_runs_at_a_time(env, monkeypatch):
+    import threading
+    _cut_by_background_speech()
+    gate, entered = threading.Event(), threading.Event()
+    real = warm.llm_handler._execute_llm_request
+
+    def slow(*a, **k):
+        entered.set()
+        gate.wait(5)
+        return real(*a, **k)
+
+    monkeypatch.setattr(warm.llm_handler, "_execute_llm_request", slow)
+    first = warm.resume_if_cut()
+    assert first is not None and entered.wait(5)
+    assert warm.resume_if_cut() is None                                      # 도는 중 — 하나 더 띄우지 않는다
+    gate.set()
+    first.join(5)
+    assert len(env.sent) == 1
+
+
+def test_a_completed_startup_warmup_needs_no_rewarm(env):
+    assert warm.run() == ["chat"]
+    assert warm.resume_if_cut() is None
+
+
 def test_chat_turn_remembers_mode_and_settings(env):
     """채팅 턴이 들어올 때마다 모드·자비스 설정을 기억한다 — 다음 기동 워밍업의 입력."""
     _run_chat({"text": "메모장 켜줘", "jarvis": JARVIS})

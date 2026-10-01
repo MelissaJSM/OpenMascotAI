@@ -99,9 +99,11 @@ EXPECTED_SCHEMA = {
             "llama_port": "INTEGER DEFAULT 3982",
             "tts_host": "TEXT DEFAULT '127.0.0.1'",
             "tts_port": "INTEGER DEFAULT 4595",
-            "audio_server_host": "TEXT DEFAULT '0.0.0.0'",
+            # 메인(3545)·음성 파일(3546) 서버 바인드 — 새 DB는 이 컴퓨터에서만 받는다(보안 S2 2단계, 계획 G4).
+            # 이미 저장된 행(예전 기본값 0.0.0.0)은 바꾸지 않는다 — 다른 기기 접속은 관리 패널의 접속 허용으로 켠다.
+            "audio_server_host": "TEXT DEFAULT '127.0.0.1'",
             "audio_server_port": "INTEGER DEFAULT 3546",
-            "main_server_host": "TEXT DEFAULT '0.0.0.0'",
+            "main_server_host": "TEXT DEFAULT '127.0.0.1'",
             "main_server_port": "INTEGER DEFAULT 3545",
             "observe_hash_threshold": "INTEGER DEFAULT 10",
             "observe_temperature": "REAL DEFAULT 0.3",

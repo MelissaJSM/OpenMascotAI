@@ -8,6 +8,7 @@
 #   _set_overall_quiet / _set_service_quiet
 # 기동 성공 뒤 supervisor가 _poll_health_ready()를 불러 1초 틱 폴 태스크를 띄우고, 각 틱마다 main /health·
 # /hb/state·llama-server(llm/asr) /health·TTS/오디오 소켓·API 프로바이더 health를 프로브해 서비스 상태를 갱신한다.
+# main 프로브는 접속 토큰이 켜져 있으면 Bearer를 싣는다(_get_main, 보안 S2 2단계 — 바인드가 LAN 주소인 구성).
 # EN: Health-polling mixin for Supervisor — a 1s asyncio task probes the main server, heartbeat state,
 #     llama-server (LLM/ASR), TTS/audio sockets and (in API mode) the provider, writing service states
 #     only when the poller's generation still matches the current session. Started via _poll_health_ready().
@@ -16,12 +17,20 @@ import asyncio
 import logging
 
 import Core.runtime.server_config as server_config
+from Core.runtime import access_guard
 from Core.runtime.process_utils import probe_host
 from Core.runtime.ui_text import ui_of, ui_text
 
 logger = logging.getLogger("system.server_control.health")
 
 API_PROBE_EVERY_TICKS = 60      # API 모드 도달성 확인 주기(폴링 1초 기준 = 60초)
+
+
+async def _get_main(client, url: str):
+    """메인 서버 GET 한 번 — 접속 토큰이 켜져 있으면 Bearer를 싣는다(보안 S2 2단계: 바인드가 LAN 주소면 이 프로브도 루프백이
+    아니라 토큰 없이는 401로 '준비 중'에 갇힌다). 꺼져 있으면 예전과 똑같은 요청이다. 토큰은 요청마다 읽는다(실행 중 변경 반영)."""
+    headers = access_guard.auth_headers()
+    return await (client.get(url, headers=headers) if headers else client.get(url))
 
 
 class SupervisorHealthMixin:
@@ -104,9 +113,9 @@ class SupervisorHealthMixin:
         self._set_overall("stopped")
 
     async def _probe_main(self, client, url, generation: int):
-        """메인 서버 /health를 찔러 "in" 서비스 상태(ready/booting)를 정한다."""
+        """메인 서버 /health를 찔러 "in" 서비스 상태(ready/booting)를 정한다(접속 토큰이 켜져 있으면 싣는다 — _get_main)."""
         try:
-            r = await client.get(url)
+            r = await _get_main(client, url)
             ok = (r.status_code == 200)
         except Exception:
             ok = False
@@ -134,7 +143,7 @@ class SupervisorHealthMixin:
         # active: 그 중에서도 접속 중인 출력 클라이언트가 1개 이상 있음
         reachable = active = False
         try:
-            r = await client.get(url)
+            r = await _get_main(client, url)
             if r.status_code == 200:
                 reachable = True
                 active = int(r.json().get("active_count", 0)) >= 1

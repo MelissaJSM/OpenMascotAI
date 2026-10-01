@@ -623,9 +623,11 @@ class SupervisorLaunchMixin:
         return sys.executable
 
     def _best_server_cmd_program_args(self, pyexe: str):
-        """메인 서버(uvicorn) 기동 명령 — (program, args)를 돌려준다. 워커는 1개 고정."""
+        """메인 서버(uvicorn) 기동 명령 — (program, args)를 돌려준다. 워커는 1개 고정.
+        --no-proxy-headers: 프록시 머리글(X-Forwarded-For 등)로 접속 주소를 바꾸지 않는다 — 접속 토큰의 루프백 면제
+        (Core/runtime/access_guard)를 실제 접속 주소로만 판정하고, 환경 변수로 신뢰 범위가 넓어지는 길도 닫는다(보안 S2 2단계)."""
         program = pyexe
         workers = 1  # uvicorn 워커는 1로 고정 (내부 Executor 사용)
         args = ["-m", "uvicorn", self.module_spec, "--host", self.host,
-                "--port", str(self.port), "--workers", str(workers)]
+                "--port", str(self.port), "--workers", str(workers), "--no-proxy-headers"]
         return program, args

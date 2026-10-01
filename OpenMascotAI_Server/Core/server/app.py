@@ -1,14 +1,18 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/app.py
 # Lucia 메인 FastAPI 서버. uvicorn 진입점: "Core.server.app:app" (cwd=프로젝트 루트)
-# 역할: 기동 워밍업·준비 판정(/health), HTTP 라우트(/hb/state·/restart·/upload/image·/asr·화자 등록),
+# 역할: 기동 워밍업·준비 판정(/health — 외부 전송 표시 llm_mode·api_preset·web_tools·tts_enabled 포함, 보고서 F5),
+# HTTP 라우트(/hb/state·/restart·/upload/image·/asr·화자 등록·외부 트리거 /notify(F23)),
 # WebSocket /ws 수락 → Core/server/ws_loop.run_connection에 위임. Core/manager/supervisor가 자식 프로세스로 띄운다.
 # 브라우저 경유 요청 방어: 쓰기 요청·/ws 수락은 Origin이 있으면 관리 패널 오리진만(Origin 없는 Unity 클라·글래스 앱은
 # 그대로), CORS 허용 헤더는 내지 않는다(보안 부록 S2 1단계, Core/runtime/origin_guard). 업로드 상한은 upload_limits.
+# 선택형 접속 토큰(보안 S2 2단계, Core/runtime/access_guard)은 가장 바깥 미들웨어 — 켜져 있으면 다른 기기의 요청은 토큰이
+# 맞아야 하고(이 컴퓨터는 면제), 쿼리의 token=은 어떤 로그보다 먼저 지운다.
 # EN: Main FastAPI app (uvicorn entry "Core.server.app:app"). Owns startup warm-up and the readiness gate,
-#     the HTTP endpoints (health, ASR + speaker enrollment, image upload) and the /ws endpoint, which
-#     hands each accepted socket to ws_loop.run_connection(). Launched by Core/manager/supervisor.
-#     Browser writes and /ws handshakes carrying a non-panel Origin are refused; Origin-less clients are unaffected.
+#     the HTTP endpoints (health incl. outbound-status fields, ASR + speaker enrollment, image upload, the external
+#     trigger /notify) and the /ws endpoint, which hands each accepted socket to ws_loop.run_connection().
+#     Launched by Core/manager/supervisor. Browser writes and /ws handshakes carrying a non-panel Origin are
+#     refused; Origin-less clients are unaffected. The optional access token gates non-loopback requests.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -43,7 +47,7 @@ from Core.llm import usage_ledger
 from Core.emotion.analyzer import analyze_emotion
 from Core.observe import handler as observe_handler
 from Core.speech.tts_client import text_to_speech
-from Core.runtime import origin_guard
+from Core.runtime import access_guard, origin_guard
 from Core.runtime.runtime_control import restart_auto
 from Core.server import prefix_warmup, turn_activity
 from Core.server.gpu_report import gpu_report
@@ -54,7 +58,7 @@ from Core.speech.audio_store import (
     FILE_SERVER_PORT,
     cleanup_audio_files, cleanup_temp_images_dir, audio_cleanup_loop, start_file_server,
 )
-from Core.server import upload_limits
+from Core.server import notify_trigger, upload_limits, ws_loop
 from Core.server.connection import manager, heartbeat_loop
 from Core.server.ws_loop import run_connection
 
@@ -87,6 +91,7 @@ UPLOAD_BODY_LIMITS = {
     "/asr": upload_limits.AUDIO_MAX_BYTES + upload_limits.MULTIPART_SLACK,
     "/asr/speaker/calibrate": upload_limits.AUDIO_MAX_BYTES + upload_limits.MULTIPART_SLACK,
     "/asr/speaker/enroll": SPEAKER_ENROLL_COUNT * upload_limits.AUDIO_MAX_BYTES + upload_limits.MULTIPART_SLACK,
+    "/notify": notify_trigger.NOTIFY_BODY_MAX_BYTES,       # 외부 트리거(보고서 F23) — 2,000자 알림 본문 몫
 }
 
 
@@ -303,11 +308,28 @@ app.add_middleware(upload_limits.BodyLimitMiddleware, limits=UPLOAD_BODY_LIMITS)
 # 마지막에 단 미들웨어가 가장 바깥이다 — 교차 출처 요청은 본문을 받기 전에 거절한다.
 # 관리 패널 웹 UI는 이 서버를 직접 부르지 않지만, 쓰게 되더라도 패널 오리진(3990~4009)만 통과한다.
 app.add_middleware(origin_guard.OriginGuardMiddleware, logger=logger, ports=origin_guard.PANEL_PORTS)
+# 선택형 접속 토큰(보안 S2 2단계)은 그보다도 바깥 — 쿼리의 token=을 어떤 층의 로그보다 먼저 지우고, 켜져 있으면 다른 기기의
+# 요청을 Origin 판정 전에 거른다. Origin 가드를 대신하지 않는다(둘 다 통과해야 한다). 루프백은 면제.
+app.add_middleware(access_guard.AccessTokenMiddleware)
+
+
+def _outbound_status() -> dict:
+    """외부 전송 표시(보고서 F5) — 클라 서버 탭 상태 줄과 '외부 전송' 표시가 읽는다(추가 필드라 구 클라는 무시한다).
+    llm_mode: local|api, api_preset: API 모드일 때만 프리셋 이름(로컬이면 ""), web_tools: 일반 채팅 웹 검색 사용
+    (자비스 모드는 이 값과 무관하게 웹 검색을 쓴다), tts_enabled: 서버 TTS 켜짐(클라 mascot_status M13이 3상태로 읽는다)."""
+    api = server_config.is_api_mode()
+    return {
+        "llm_mode": "api" if api else "local",
+        "api_preset": server_config.API.PRESET if api else "",
+        "web_tools": bool(server_config.LLM.CHAT_WEB_TOOLS),
+        "tts_enabled": server_config.TTS.TTS_MODE != 0,
+    }
 
 
 @app.get("/health")
 async def health():
-    """준비 판정 — 워밍업 전 503 warming_up, 이후 200 + 버전·모델·캐릭터 이름. supervisor와 클라가 폴링한다."""
+    """준비 판정 — 워밍업 전 503 warming_up, 이후 200 + 버전·모델·캐릭터 이름 + 외부 전송 표시(_outbound_status).
+    supervisor와 클라가 폴링한다."""
     if not SERVER_IS_READY:
         return JSONResponse(status_code=503, content={"status": "warming_up"})
 
@@ -316,7 +338,8 @@ async def health():
         "status": "ok",
         "version": __version__,
         "model_name": server_config.LLM.LOCATION_MODEL,
-        "character_name": server_config.LLM.LLM_CHARACTER_NAME
+        "character_name": server_config.LLM.LLM_CHARACTER_NAME,
+        **_outbound_status(),
     })
 
 @app.get("/hb/state")
@@ -341,6 +364,34 @@ async def restart(request: Request, bg: BackgroundTasks):
     끝나 감독자가 전체를 다시 띄우고, 단독 실행이면 같은 명령줄로 자신을 다시 띄운다(runtime_control)."""
     bg.add_task(restart_auto)
     return JSONResponse({"ok": True})
+
+
+@app.post("/notify")
+async def notify(request: Request):
+    """외부 트리거(보고서 F23) — 본문 {"text", "app"?}을 연결된 클라이언트마다 알림 발화(op notify, source="notify")로
+    연결별 큐에 넣는다(진행 중인 턴 뒤에, 사용자 chat이 오면 시작 전에 양보). 규칙은 notify_trigger.
+    부르는 쪽: 이 컴퓨터만, 접속 토큰이 켜져 있으면 다른 기기도(토큰은 바깥 미들웨어가 확인). 응답:
+    202 {ok:true, queued:연결 수} / 400 bad_request·empty_text·text_too_long / 403 loopback_only / 409 no_client(연결 없음)
+    / 429 rate_limited(Retry-After) / 413(본문 바이트 상한, 미들웨어). 알림 본문은 로그에 남기지 않는다(길이만)."""
+    client = request.client.host if request.client else None
+    if not notify_trigger.caller_allowed(client):
+        return JSONResponse(status_code=403, content={"ok": False, "error": "loopback_only"})
+    wait = notify_trigger.rate.admit()
+    if wait > 0:
+        return JSONResponse(status_code=429, content={"ok": False, "error": "rate_limited"},
+                            headers={"Retry-After": str(max(1, math.ceil(wait)))})
+    try:
+        body = await request.json()
+    except Exception:       # 깨진 JSON·빈 본문
+        body = None
+    data, error = notify_trigger.parse_body(body)
+    if error:
+        return JSONResponse(status_code=400, content={"ok": False, "error": error})
+    queued = ws_loop.enqueue_server_op("notify", data)
+    if queued == 0:
+        return JSONResponse(status_code=409, content={"ok": False, "error": "no_client"})
+    logger.info(f"🔔 외부 트리거 — 연결 {queued}개에 알림 발화를 넣었습니다 (앱 {data['app_name']}, {len(data['content'])}자)")
+    return JSONResponse(status_code=202, content={"ok": True, "queued": queued})
 
 
 @app.post("/upload/image")

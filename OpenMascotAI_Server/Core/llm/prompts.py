@@ -272,14 +272,17 @@ def _build_observe_speak_messages(user_input, history_log=None, level="normal", 
 
 
 # 🔔 새로 추가된 알림 전용 메시지 빌더 (RAG 스킵)
-def _build_notification_messages(user_input, emotion):
+def _build_notification_messages(user_input, emotion, memory_block=""):
     """알림 반응 프롬프트 — 인적 정보 + 페르소나만 system에 두고 user_input(알림 본문)을 그대로 user로 넣는다.
-    히스토리·시간·기억 블록은 넣지 않는다. emotion은 호출 계약 유지용으로 현재 프롬프트에 쓰이지 않는다."""
+    히스토리·시간은 넣지 않는다. memory_block(하루 첫 인사, 보고서 F22 — 오늘 일정을 짚게)이 있으면 페르소나 뒤 system에
+    붙이고, 없으면 system은 예전과 바이트 단위로 같다(알림·외부 트리거). emotion은 호출 계약 유지용으로 쓰이지 않는다."""
     user_info_str = _user_info_block()
 
     # RAG 검색 결과를 넣지 않고 페르소나만 깔끔하게 넣습니다. 컨셉은 순수 텍스트 그대로.
     base_system_content = server_config.LLM.LLM_CHAT_FORMAT
     final_system_content = f"{user_info_str}{base_system_content}"
+    if memory_block:
+        final_system_content += f"\n\n{memory_block}"
 
     return [{"role": "system", "content": final_system_content}, {"role": "user", "content": user_input}]
 

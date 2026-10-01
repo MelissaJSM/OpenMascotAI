@@ -1072,3 +1072,49 @@ def test_guard_drops_replayed_history_as_whole_blocks(env, monkeypatch):
     assert not any(str(m.get("content", "")).startswith("옛날") for m in second)
     assert any(str(m.get("content", "")).startswith("최근 질문") for m in second)
     assert ws.sent[-1]["op"] == "chat_result" and ws.sent[-1]["llm_response"] == "볼륨은 30이에요."
+
+
+def test_tool_requests_carry_client_req_id_and_turn_sequence(env):
+    """보안 S14 — tool_request는 그 턴을 연 클라 요청 ID(req_id, 서버 턴 ID가 아님)와 턴 안 순번(seq, 0부터)을 싣는다.
+    배치가 둘로 나뉘어도 순번은 턴 전체에서 이어지고, 진행 신호(status tool_running)도 같은 req_id를 싣는다."""
+    env.replies.append(_msg("", [("launch_app", {"name_or_path": "notepad"}), ("launch_app", {"name_or_path": "calc"})]))
+    env.replies.append(_msg("", [("launch_app", {"name_or_path": "mspaint"})]))
+    env.replies.append(_msg("다 켰어요!"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        for _ in range(3):
+            await _resolve_next(ws)
+
+    _run(ws, {"text": "다 켜줘", "jarvis": _jarvis(), "req_id": "r-42"}, resolver=resolver)
+    assert [(r["req_id"], r["seq"]) for r in ws.requests] == [("r-42", 0), ("r-42", 1), ("r-42", 2)]
+    running = [m for m in ws.sent if m.get("stage") == "tool_running"]
+    assert running and all(m.get("req_id") == "r-42" for m in running)
+
+
+def test_tool_request_without_client_req_id_omits_the_field(env):
+    """req_id 없이 온 chat(구 클라)의 도구 요청은 req_id를 싣지 않는다 — 클라는 구 서버처럼 대기 턴 유무만 본다."""
+    env.replies.append(_msg("메모장 켤게요", [("launch_app", {"name_or_path": "notepad"})]))
+    env.replies.append(_msg("켰어요!"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws)
+
+    _run(ws, {"text": "메모장 켜줘", "jarvis": _jarvis()}, resolver=resolver)
+    req = ws.requests[0]
+    assert "req_id" not in req and req["seq"] == 0
+    assert {"op": "status", "stage": "tool_running"} in ws.sent
+
+
+def test_quiet_mode_skips_synthesis_on_the_legacy_jarvis_turn(env, monkeypatch):
+    """조용한 모드(보고서 F10) — 자비스 단발 턴의 마무리(_finalize_chat)도 tts:false면 합성하지 않는다."""
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    tts = []
+    monkeypatch.setattr(chat.cs, "text_to_speech", lambda t, e: tts.append(t) or b"WAV")
+    monkeypatch.setattr(chat.cs, "store_wav", lambda b, h: ("r.wav", "http://x/r.wav"))
+    env.replies.append(_msg("그냥 대화"))
+    ws = FakeWebSocket()
+    _run(ws, {"text": "기분 어때", "jarvis": _jarvis(), "tts": False})
+    assert ws.sent[-1]["op"] == "chat_result" and ws.sent[-1]["audio_filename"] is None
+    assert tts == []

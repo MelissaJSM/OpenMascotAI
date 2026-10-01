@@ -188,6 +188,48 @@ def test_log_query_not_truncated_when_rows_under_limit(db_env):
     assert res["truncated"] is False
 
 
+# ── log_query 검색 q(K7 로그창 검색 칸) — 응답 계약 불변, q가 없거나 비면 기존 동작 ───────────────────────────
+
+def test_log_query_with_q_filters_both_sides(db_env):
+    _insert("커피 마셨어", "좋네요", "2026-01-01 10:00:00")
+    _insert("점심 뭐 먹지", "커피는 별로예요", "2026-01-01 11:00:00")
+    _insert("저녁", "밥", "2026-01-01 12:00:00")
+    ws = FakeWebSocket()
+    asyncio.run(logs_handler.handle_log_query(ws, {"request_id": "s1", "q": "커피"}))
+    res = ws.sent[0]
+    assert res["request_id"] == "s1" and res["truncated"] is False
+    assert [r["user"] for r in res["logs"]] == ["점심 뭐 먹지", "커피 마셨어"]
+    assert set(res) == {"op", "request_id", "logs", "truncated", "window_start_log_id"}
+
+
+@pytest.mark.parametrize("q", ["", "   ", 123, None, ["커피"]])
+def test_log_query_blank_or_non_string_q_is_ignored(db_env, q):
+    _insert("커피", "a", "2026-01-01 10:00:00")
+    _insert("차", "b", "2026-01-01 11:00:00")
+    ws = FakeWebSocket()
+    asyncio.run(logs_handler.handle_log_query(ws, {"request_id": "s2", "q": q}))
+    assert len(ws.sent[0]["logs"]) == 2
+
+
+def test_log_query_search_skips_the_background_marker(db_env):
+    """먼저 건넨 말의 user 칸 표식(System:BackgroundEvent)은 검색 대상이 아니다 — 캐릭터 말은 찾는다."""
+    _insert("System:BackgroundEvent", "화면 보니 코딩 중이시네요", "2026-01-01 10:00:00")
+    ws = FakeWebSocket()
+    asyncio.run(logs_handler.handle_log_query(ws, {"q": "Background"}))
+    assert ws.sent[0]["logs"] == []
+    ws = FakeWebSocket()
+    asyncio.run(logs_handler.handle_log_query(ws, {"q": "코딩"}))
+    assert len(ws.sent[0]["logs"]) == 1
+
+
+def test_log_query_search_term_is_capped(db_env):
+    """검색어는 앞 LOG_QUERY_Q_MAX_CHARS자까지만 쓴다(과도한 입력 방어) — 오류 없이 응답한다."""
+    _insert("a" * 10, "b", "2026-01-01 10:00:00")
+    ws = FakeWebSocket()
+    asyncio.run(logs_handler.handle_log_query(ws, {"q": "a" * (logs_handler.LOG_QUERY_Q_MAX_CHARS + 50)}))
+    assert ws.sent[0]["op"] == "log_query_result" and ws.sent[0]["logs"] == []
+
+
 def test_log_query_db_failure_still_replies_empty_logs(db_env, monkeypatch):
     def boom(self, *args, **kwargs):
         raise RuntimeError("DB 죽음")
@@ -197,8 +239,9 @@ def test_log_query_db_failure_still_replies_empty_logs(db_env, monkeypatch):
     ws = FakeWebSocket()
     asyncio.run(logs_handler.handle_log_query(ws, {"request_id": "r4"}))
 
+    # window_start_log_id(보고서 F3 — 추가 필드)는 로그 조회가 실패해도 따로 읽어 싣는다
     assert ws.sent[0] == {"op": "log_query_result", "request_id": "r4",
-                          "logs": [], "truncated": False}
+                          "logs": [], "truncated": False, "window_start_log_id": 0}
 
 
 # ── log_delete ───────────────────────────────────────────────────

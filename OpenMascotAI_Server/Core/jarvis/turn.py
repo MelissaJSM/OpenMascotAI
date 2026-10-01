@@ -6,10 +6,13 @@
 # 짝 파일: jarvis/tool_waiter.py(클라 왕복 대기)·llm/handler.py(run/stream_jarvis_turn)·
 # server/handlers/segment_stream.py(SegmentEmitter)·llm/web_tools.py(서버 실행 도구 본체)·
 # memory/tool_turn.py(턴의 도구 왕복을 로그 행 toolTurn으로 저장 — 다음 자비스 턴 히스토리 복원, 스펙 2026-09-24).
+# tool_request는 턴을 연 클라 req_id(있을 때만)와 턴 안 순번 seq를, status(tool_running)는 같은 req_id를 싣는다(보안 S14,
+# _TurnTag) — 클라 ChatTurnLedger가 대기·재생 중인 chat 턴과 대조한다. 조용한 모드(tts:false)는 방출기가 합성만 건너뛴다.
 # EN: Jarvis-mode tool loop — batches tool calls, round-trips client-executed tools, runs server tools,
 #     and drives both streaming and non-streaming turns. Entered from handlers/chat.py; plain chat
 #     (Jarvis OFF) reuses the same loop in web_only mode with only web_search/read_webpage. Each turn's
 #     tool round-trip is persisted (memory/tool_turn) so later Jarvis prompts replay it in training shape.
+#     tool_request frames carry the client's req_id (when present) and a per-turn seq for the client's turn check.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import functools
@@ -74,6 +77,30 @@ _SERVER_TOOL_POLL_SEC = 0.25
 
 # 일반 채팅(자비스 OFF) 도구 루프의 실행 예산 — 검색 → 페이지 읽기 → 추가 검색이면 충분(스펙 §2-1).
 _WEB_CHAT_MAX_CALLS = 3
+
+
+class _TurnTag:
+    """한 턴의 도구 신호 표식(보안 S14) — 턴을 연 클라 요청 ID(chat의 req_id, 서버 turn_id가 아니다)와 tool_request 순번
+    (seq, 0부터 턴 전체에서 이어진다). 클라 ChatTurnLedger.AcceptsToolSignal이 req_id를 대기·재생 중인 턴과 대조한다.
+    req_id가 비면(구 클라·선톡 턴) 프레임에 싣지 않는다 — 클라는 구 서버처럼 대기 턴 유무만 본다."""
+    __slots__ = ("req_id", "_next_seq")
+
+    def __init__(self, req_id=""):
+        """req_id: 클라가 chat에 실어 보낸 요청 ID(없으면 빈 문자열)."""
+        self.req_id = str(req_id or "")
+        self._next_seq = 0
+
+    def take_seq(self) -> int:
+        """이번 tool_request의 순번을 받고 다음 순번으로 넘긴다."""
+        seq = self._next_seq
+        self._next_seq += 1
+        return seq
+
+    def stamp(self, frame: dict) -> dict:
+        """req_id가 있으면 프레임에 싣고 그 프레임을 돌려준다(추가 필드 — 구 클라는 무시한다)."""
+        if self.req_id:
+            frame["req_id"] = self.req_id
+        return frame
 
 
 def _tool_message(call_id: str, payload: dict) -> dict:
@@ -164,16 +191,16 @@ def _execute_server_tool(name: str, args: dict, turn_cache: dict) -> tuple:
 
 
 async def _run_server_tool(websocket: WebSocket, call, jarvis: dict, tool_timeout: float,
-                           turn_cache: dict, cancel_ev=None) -> dict:
+                           turn_cache: dict, cancel_ev=None, tag=None) -> dict:
     """서버 실행 도구 1건. 클라이언트로 tool_request를 보내지 않는다(확인 팝업도 없다 —
     둘 다 읽기 전용이라 위험 그룹이 없다). 결과 모양은 클라 tool_result와 같다.
     cancel_ev가 세트되면(선점·취소) 폴링 주기 안에 cancelled로 돌아온다 — 워커 스레드는
-    자체 HTTP 타임아웃으로 소멸하고 결과는 버린다(스펙 2026-09-02 S5)."""
+    자체 HTTP 타임아웃으로 소멸하고 결과는 버린다(스펙 2026-09-02 S5). tag(_TurnTag)는 진행 신호에 req_id를 싣는다."""
     if not jarvis_tools.category_allowed(call.name, jarvis):
         return {"ok": False, "error": _CATEGORY_DISABLED}
 
     # 실행 중 표시는 클라 도구와 똑같이 흘려준다(사용자에겐 같은 '도구 실행 중').
-    await websocket.send_json({"op": "status", "stage": "tool_running"})
+    await websocket.send_json((tag or _TurnTag()).stamp({"op": "status", "stage": "tool_running"}))
     task = asyncio.ensure_future(
         asyncio.to_thread(_execute_server_tool, call.name, call.args, turn_cache))
     # 결과를 버리고 떠날 때 "exception was never retrieved" 경고가 남지 않게 미리 회수한다
@@ -207,20 +234,23 @@ def _client_tool_wait(name: str, risk: str, tool_timeout: float, confirm_wait: f
 
 
 async def _request_tool_result(websocket: WebSocket, conn_key: str, call, risk: str, say,
-                               tool_timeout: float, confirm_wait: float) -> dict:
-    """tool_request 1건을 보내고 클라이언트의 tool_result를 기다린다(항상 dict를 돌려준다)."""
+                               tool_timeout: float, confirm_wait: float, tag=None) -> dict:
+    """tool_request 1건을 보내고 클라이언트의 tool_result를 기다린다(항상 dict를 돌려준다).
+    tag(_TurnTag, 보안 S14): 요청에 턴을 연 클라 req_id(있을 때만)와 턴 안 순번 seq를, 진행 신호에 같은 req_id를 싣는다."""
+    tag = tag or _TurnTag()
     wire_id = jarvis_tools.new_call_id()
     tool_waiter.register(conn_key, wire_id)
     try:
-        await websocket.send_json({"op": "status", "stage": "tool_running"})
-        await websocket.send_json({
+        await websocket.send_json(tag.stamp({"op": "status", "stage": "tool_running"}))
+        await websocket.send_json(tag.stamp({
             "op": "tool_request",
             "call_id": wire_id,
             "name": call.name,
             "args_json": json.dumps(call.args, ensure_ascii=False),
             "risk": risk,
             "say": say,
-        })
+            "seq": tag.take_seq(),
+        }))
     except Exception:
         tool_waiter.discard(conn_key, wire_id)
         raise
@@ -235,7 +265,7 @@ async def _request_tool_result(websocket: WebSocket, conn_key: str, call, risk: 
         try:
             while True:
                 await asyncio.sleep(_TOOL_RUNNING_HEARTBEAT_SEC)
-                await websocket.send_json({"op": "status", "stage": "tool_running"})
+                await websocket.send_json(tag.stamp({"op": "status", "stage": "tool_running"}))
         except Exception:
             pass    # 소켓 사망·태스크 취소 — 대기 본선이 알아서 정리된다
 
@@ -264,6 +294,7 @@ class _BatchCtx:
     cancel_ev: object = None
     say_emit: object = None
     server_only: bool = False
+    tag: object = None              # _TurnTag — 턴 전체에서 이어지는 tool_request 순번·클라 req_id(보안 S14)
 
 
 @dataclass
@@ -314,7 +345,7 @@ async def _dispatch_one_call(index: int, call, ctx: _BatchCtx, state: _BatchStat
                 state.tool_msgs.append(_tool_message(call.id, {"ok": False, "error": "cancelled"}))
                 return
         result = await _run_server_tool(ctx.websocket, call, ctx.jarvis, ctx.tool_timeout,
-                                        ctx.turn_cache, cancel_ev=ctx.cancel_ev)
+                                        ctx.turn_cache, cancel_ev=ctx.cancel_ev, tag=ctx.tag)
     else:
         risk = jarvis_tools.risk_for(call.name, call.args, ctx.jarvis)
         # 모델이 tool_calls와 함께 평문을 안 낸 경우(재학습 Qwen LoRA 실측 0/26,
@@ -325,7 +356,7 @@ async def _dispatch_one_call(index: int, call, ctx: _BatchCtx, state: _BatchStat
         req_say = (ctx.say if ctx.say is not None else jarvis_tools.default_say(call.name, call.id)) \
             if state.say_pending else None
         result = await _request_tool_result(ctx.websocket, ctx.conn_key, call, risk, req_say,
-                                            ctx.tool_timeout, ctx.confirm_wait)
+                                            ctx.tool_timeout, ctx.confirm_wait, tag=ctx.tag)
         state.say_pending = False   # 실행 전 한마디("메모장 켤게요")는 이번 배치의 첫 요청에만
 
     ok = bool(result.get("ok"))
@@ -354,7 +385,7 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
                                say, tool_timeout: float, confirm_wait: float, budget: int,
                                executed: list, extra_image_paths: list,
                                turn_cache: dict, cancel_ev=None, say_emit=None,
-                               server_only: bool = False) -> list:
+                               server_only: bool = False, tag=None) -> list:
     """툴콜 배치 하나를 처리해 모델에게 되먹일 메시지를 순서대로 만든다.
 
     - tool 메시지는 assistant(tool_calls) 바로 뒤에 **연속으로** 와야 하므로(채팅 템플릿 제약)
@@ -373,9 +404,12 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
       tool_not_available로 되돌린다 — 한마디도 tool_request도 나가지 않는다.
     - cancel_ev(자비스 스트리밍 전용, 레거시는 안 넘김)가 세팅돼 있으면 남은 호출을
       클라 왕복 없이 cancelled로 단락한다 — tool_call_id 1:1 규칙은 유지한다.
+    - tag(_TurnTag, 보안 S14): 턴 전체가 같은 것을 넘겨 tool_request 순번이 배치를 넘어 이어지고 클라 req_id가 실린다.
+      없으면 이 배치만의 새 표식(req_id 없음)이다.
     """
     ctx = _BatchCtx(websocket, conn_key, jarvis, say, tool_timeout, confirm_wait, budget,
-                    turn_cache, cancel_ev=cancel_ev, say_emit=say_emit, server_only=server_only)
+                    turn_cache, cancel_ev=cancel_ev, say_emit=say_emit, server_only=server_only,
+                    tag=tag or _TurnTag())
     state = _BatchState(executed=executed, extra_image_paths=extra_image_paths)
 
     for index, call in enumerate(calls):
@@ -527,6 +561,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
     extra_image_paths = []          # capture_screen 결과 — 다음 턴에만 붙이고 바로 지운다
     executed = []                   # [(name, args, ok, error)] — 대화 로그 한 줄 요약용
     turn_msgs = []                  # 이 턴의 도구 왕복 메시지(assistant tool_calls·tool 결과) — toolTurn 저장용
+    tag = _TurnTag(data.get("req_id"))   # 보안 S14 — 이 턴의 tool_request에 클라 req_id·순번을 싣는다
 
     try:
         final_text = ""
@@ -558,7 +593,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
                 websocket, conn_key, calls, jarvis,
                 (msg.get("content") or "").strip()[:60] or None,
                 tool_timeout, confirm_wait, max_calls - calls_used,
-                executed, extra_image_paths, turn_cache, server_only=ctx.web_only)
+                executed, extra_image_paths, turn_cache, server_only=ctx.web_only, tag=tag)
             ctx.messages.extend(batch_msgs)
             turn_msgs.append(call_msg)
             turn_msgs.extend(batch_msgs)
@@ -655,10 +690,16 @@ class _StreamTurnState:
     extra_image_paths: list = field(default_factory=list)
     executed: list = field(default_factory=list)
     turn_msgs: list = field(default_factory=list)   # 도구 왕복 메시지(assistant tool_calls·tool 결과) — toolTurn 저장용
+    tag: object = None                # _TurnTag — 이 턴의 tool_request에 클라 req_id·순번(보안 S14). None이면 req_id로 만든다
     stream_err: object = None
     preempted: bool = False
     final_emitted: bool = False       # 루프를 끝낸 '마지막' LLM 호출이 문장을 하나라도 냈는가
     final_seq_start: int = 0          # 마지막 LLM 호출이 시작될 때의 emitter.seq — 그 뒤 세그먼트가 마무리 본문
+
+    def __post_init__(self):
+        """tag를 주지 않았으면 이 턴의 클라 req_id로 만든다 — 순번은 턴 전체(도구 배치 여러 번)에서 이어진다."""
+        if self.tag is None:
+            self.tag = _TurnTag(self.req_id)
 
 
 async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
@@ -704,7 +745,7 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                     state.websocket, state.conn_key, calls, state.jarvis, say,
                     ctx.tool_timeout, ctx.confirm_wait, ctx.max_calls - calls_used,
                     state.executed, state.extra_image_paths, ctx.turn_cache, cancel_ev=cancel_ev,
-                    say_emit=emitter.emit, server_only=ctx.web_only)
+                    say_emit=emitter.emit, server_only=ctx.web_only, tag=state.tag)
                 ctx.messages.extend(batch_msgs)
                 state.turn_msgs.append(call_msg)
                 state.turn_msgs.extend(batch_msgs)
@@ -802,7 +843,8 @@ async def _run_jarvis_chat_streaming(websocket: WebSocket, data: dict, conn_key:
         stream_sessions.end(conn_key, turn_id)
         await common.send_chat_superseded(websocket, req_id)
         return
-    emitter = SegmentEmitter(websocket, turn_id, cancel_ev, req_id)
+    # 조용한 모드(보고서 F10) — 페이로드 tts:false면 방출기가 합성만 건너뛴다(도구 앞 한마디 세그먼트 포함)
+    emitter = SegmentEmitter(websocket, turn_id, cancel_ev, req_id, tts=common.tts_requested(data))
     state = _StreamTurnState(websocket=websocket, data=data, conn_key=conn_key, text=text,
                              jarvis=jarvis, req_id=req_id, ctx=ctx, turn_id=turn_id,
                              cancel_ev=cancel_ev, emitter=emitter)

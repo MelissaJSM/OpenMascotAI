@@ -9,11 +9,15 @@
 # 평가 도중이면 스트림 취소로 llama-server가 1~2초 안에 멈춘다(보고서 A.4).
 # DB는 읽기만 한다(fetch_chat_context persist=False — 경계 이동은 첫 실제 턴 몫). 도구 구성·LoRA·뷰 시작점은 실제 턴과 같은
 # 함수(jarvis/turn.tool_turn_settings·memory.fetch_chat_context·context_guard)로 만들어 프리픽스가 바이트 단위로 같게 한다.
-# 부르는 곳: server/app.run_startup_warmup(로컬 모드, 스레드) · handlers/chat._handle_chat_body(remember_turn — 턴마다).
+# 하루 첫 인사·외부 트리거(슬롯 1 발화)도 채팅 활동으로 세어 워밍업이 양보하므로, 그 발화가 끝나고 그사이 채팅이 없었으면
+# 한 번 다시 데운다(resume_if_cut — 한 번에 하나, 채팅 턴의 remember_turn이 표시를 지운다, S7 검토).
+# 부르는 곳: server/app.run_startup_warmup(로컬 모드, 스레드) · handlers/chat._handle_chat_body(remember_turn — 턴마다) ·
+# server/ws_loop 디스패처(resume_if_cut — 인사·외부 트리거가 끝난 뒤).
 # EN: Startup prefix warm-up — once the server is ready, evaluates the real first-turn prompt prefix (system, memory block,
 #     tool definitions, history; empty user message) with max_tokens 1 on llama-server slot 0 so the first chat reuses the
 #     KV cache. The last Jarvis tool-list inputs (no secrets) persist in warm_cache.json beside the DB so the Jarvis prefix
-#     is warmed too; the last-used mode goes last. Read-only on the DB, yields immediately to user chats.
+#     is warmed too; the last-used mode goes last. Read-only on the DB, yields immediately to user chats. A warm-up cut short
+#     by a greeting or external notify (slot-1 speech) is re-run once afterwards unless a chat turn happened in between.
 # ──────────────────────────────────────────────────────────────────────────────
 import json
 import logging
@@ -48,6 +52,15 @@ _lock = threading.Lock()
 _saved = (None, None)
 _warned = False          # 저장 실패 경고는 한 번만
 
+# 끊긴 워밍업 다시 데우기(S7 검토) — 하루 첫 인사·외부 트리거처럼 채팅이 아닌 발화도 채팅 활동으로 세므로 그 사이 워밍업은
+# 양보하고 끝난다. 그 발화들은 슬롯 1(SLOT_MISC)이라 슬롯 0은 그대로이니, 끝난 뒤 그사이 채팅이 없었으면 한 번 다시 데운다
+# (resume_if_cut — ws_loop 디스패처가 그 발화가 끝나고 채팅 활동이 0일 때 부른다). 채팅 턴은 자기 프리픽스를 직접 평가하므로
+# remember_turn(채팅 턴마다)이 표시를 지운다. 순번으로 비교해 "끊김을 적기 전에 채팅 턴이 시작된" 순서 경합도 막는다.
+_resume_lock = threading.Lock()
+_chat_seq = 0            # remember_turn이 올리는 채팅 턴 순번
+_cut_seq = None          # 워밍업이 채팅 활동에 끊긴 때의 순번 — None이면 다시 데울 것이 없다
+_rewarm_running = False  # 다시 데우는 스레드가 도는 중(한 번에 하나)
+
 
 def warm_cache_path() -> str:
     """warm_cache.json 경로 — DB 파일과 같은 폴더. 매번 계산해 실측 사본·테스트의 DB_PATH 교체를 따라간다."""
@@ -55,8 +68,10 @@ def warm_cache_path() -> str:
 
 
 def reset_for_tests(keep_file: bool = False) -> None:
-    """테스트용 — 메모리에 든 캐시 내용을 지운다(keep_file=False면 파일도 지워 새 설치처럼)."""
-    global _saved, _warned
+    """테스트용 — 메모리에 든 캐시 내용과 다시 데우기 표시를 지운다(keep_file=False면 파일도 지워 새 설치처럼)."""
+    global _saved, _warned, _chat_seq, _cut_seq, _rewarm_running
+    with _resume_lock:
+        _chat_seq, _cut_seq, _rewarm_running = 0, None, False
     with _lock:
         _saved = (None, None)
         _warned = False
@@ -128,8 +143,10 @@ def _write_cache(data: dict) -> None:
 def remember_turn(jarvis) -> None:
     """채팅 턴마다 부른다 — 이번 턴의 모드(자비스 켬/끔)와 자비스 설정을 기억한다. 내용이 바뀔 때만 파일에 쓴다.
     자비스를 끈 턴은 모드만 바꾸고 마지막 자비스 설정은 그대로 둔다(다음 기동에 자비스 프리픽스도 데우도록).
+    채팅 턴이 왔으니 끊긴 워밍업을 다시 데울 필요도 없다 — 그 표시를 지운다(_note_chat_turn).
     어떤 실패도 밖으로 내보내지 않는다(경고 한 번) — 워밍업 캐시가 채팅을 막으면 안 된다."""
     global _saved, _warned
+    _note_chat_turn()
     on = isinstance(jarvis, dict) and bool(jarvis.get("enabled"))
     with _lock:
         try:
@@ -213,11 +230,14 @@ def run(stop=None) -> list:
 
     로컬 llama-server 모드에서만 돈다(API 모드는 프롬프트 캐시를 서버가 관리한다). 일반 채팅은 늘 데우고, 저장된 자비스
     설정이 있으면 자비스도 데운다 — 마지막으로 쓴 모드를 나중에 데워 슬롯 0에 남긴다. 사용자 chat이 오면(또는 stop) 남은
-    워밍업을 그만둔다. 실패는 경고만 남긴다(기동·채팅을 막지 않는다).
+    워밍업을 그만둔다. 채팅 활동에 끊기면 그 표시를 남겨(_note_cut) 채팅이 아닌 발화가 끝난 뒤 resume_if_cut이 다시 데운다.
+    끝까지 돌면 표시를 지운다. 실패는 경고만 남긴다(기동·채팅을 막지 않는다).
     """
     from Core.llm.providers import registry
     if not registry.active().capabilities.warmup:
         return []
+    with _resume_lock:
+        seq0 = _chat_seq                     # 이 워밍업이 시작할 때까지 돈 채팅 턴 순번
     cache = load_cache()
     jarvis = cache.get("jarvis")
     order = [MODE_CHAT]
@@ -229,18 +249,88 @@ def run(stop=None) -> list:
     for i, mode in enumerate(order):
         if cancel.is_set():
             logger.info(f"프리픽스 워밍업 중단 — 대화 우선 (남은 모드: {', '.join(order[i:])})")
+            _note_cut(seq0)
             return warmed
         t0 = time.perf_counter()
         try:
             _warm(mode, jarvis, cancel)
         except LLMCancelled:
             logger.info(f"프리픽스 워밍업 중단 — 대화 우선 (남은 모드: {', '.join(order[i:])})")
+            _note_cut(seq0)
             return warmed
         except Exception as e:      # noqa: BLE001 — 워밍업 실패가 기동을 막으면 안 된다
             logger.warning(f"⚠️ 프리픽스 워밍업 실패({mode}, {time.perf_counter() - t0:.1f}s): {e}")
             continue
         warmed.append(mode)
         logger.info(f"프리픽스 워밍업 완료({mode}, {time.perf_counter() - t0:.1f}s)")
+    _clear_cut()
     if warmed:
         logger.info(f"프리픽스 워밍업 끝 — {', '.join(warmed)} ({time.perf_counter() - started:.1f}s)")
     return warmed
+
+
+# ── 끊긴 워밍업 다시 데우기(S7 검토) ─────────────────────────────────────────
+
+def _note_chat_turn() -> None:
+    """채팅 턴이 시작됐다(remember_turn) — 순번을 올리고 다시 데우기 표시를 지운다(그 턴이 프리픽스를 직접 평가한다)."""
+    global _chat_seq, _cut_seq
+    with _resume_lock:
+        _chat_seq += 1
+        _cut_seq = None
+
+
+def _note_cut(seq0: int) -> None:
+    """워밍업이 끊겼다 — 채팅 활동 때문이고(stop이 아니고) 이 워밍업이 시작한 뒤 채팅 턴이 없었을 때만 다시 데우기 표시를 남긴다.
+    채팅 턴이 먼저 시작했으면(순번이 바뀌었으면) 표시를 지운다 — 그 턴이 슬롯 0을 채운다."""
+    global _cut_seq
+    with _resume_lock:
+        _cut_seq = seq0 if (turn_activity.active() and _chat_seq == seq0) else None
+
+
+def _clear_cut() -> None:
+    """워밍업이 끝까지 돌았다 — 다시 데울 것이 없다."""
+    global _cut_seq
+    with _resume_lock:
+        _cut_seq = None
+
+
+def resume_if_cut():
+    """하루 첫 인사·외부 트리거가 끝나 채팅 활동이 0이 됐을 때 ws_loop 디스패처가 부른다 — 워밍업이 그 발화에 끊긴 채 그 뒤
+    채팅이 없었으면 다시 데우는 스레드를 하나 띄우고 돌려준다. 다시 데울 것이 없거나, 이미 도는 중이거나, 로컬 모드가 아니면
+    None(바로 돌아온다). 다시 데우는 동안에도 같은 취소 표시(_YieldToChat)로 채팅에 양보한다. 어떤 예외도 밖으로 내보내지
+    않는다 — 디스패처를 깨면 안 된다."""
+    global _rewarm_running
+    claimed = False             # 이 호출이 도는 중 표시를 올렸는가 — 실패해도 다른 스레드의 표시는 내리지 않는다
+    try:
+        with _resume_lock:
+            if _rewarm_running or _cut_seq is None or _cut_seq != _chat_seq:
+                return None
+        from Core.llm.providers import registry
+        if not registry.active().capabilities.warmup:
+            return None
+        with _resume_lock:
+            if _rewarm_running:
+                return None
+            _rewarm_running = claimed = True
+        thread = threading.Thread(target=_rewarm, name="prefix-rewarm", daemon=True)
+        thread.start()
+        return thread
+    except Exception as e:      # noqa: BLE001 — 다시 데우기는 곁가지다
+        if claimed:
+            with _resume_lock:
+                _rewarm_running = False
+        logger.warning(f"⚠️ 프리픽스 워밍업 다시 시작 실패: {e}")
+        return None
+
+
+def _rewarm() -> None:
+    """다시 데우는 스레드 본체 — run()을 한 번 돌리고(끊기면 다시 표시가 남는다) 도는 중 표시를 내린다."""
+    global _rewarm_running
+    try:
+        logger.info("프리픽스 워밍업 다시 시작 — 채팅이 아닌 발화가 끝났다")
+        run()
+    except Exception as e:      # noqa: BLE001 — 워밍업 실패가 서버를 흔들면 안 된다
+        logger.warning(f"⚠️ 프리픽스 워밍업 다시 시작 실패: {e}")
+    finally:
+        with _resume_lock:
+            _rewarm_running = False

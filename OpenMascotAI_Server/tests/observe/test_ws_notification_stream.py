@@ -182,3 +182,62 @@ def test_empty_stream_sends_no_speak_frame(env):
     res = ws.frames("notification_result")[0]
     assert res["should_speak"] is False and res["reason"] == "empty"
     assert env.logged == []
+
+
+# ── 외부 트리거(보고서 F23) — 같은 발화 경로, source="notify". 클라가 잠금을 걸지 않은 턴이라 무방출이면 프레임이 없다 ──
+
+def _run_notify(ws, data, during=None):
+    async def go():
+        task = asyncio.create_task(notification_handler.handle_notification(ws, "c1", data, conn_key=CONN,
+                                                                            source="notify"))
+        if during:
+            await during()
+        await task
+    asyncio.run(go())
+
+
+def test_notify_streams_with_its_own_source_and_records(env):
+    env.pieces.extend(["빌드가 끝났대요! ", "확인해 보세요."])
+    ws = FakeWebSocket()
+    _run_notify(ws, {"app_name": "외부 알림", "content": "빌드 완료"})
+    segs = ws.frames("chat_segment")
+    assert [s["text"] for s in segs] == ["빌드가 끝났대요!", "확인해 보세요."]
+    assert all(s["source"] == "notify" and s["req_id"] == "" for s in segs)
+    assert ws.frames("chat_end")[0]["source"] == "notify"
+    assert ws.frames("notification_result") == []
+    assert env.logged == [(notification_handler.memory.BACKGROUND_EVENT_USER, "빌드가 끝났대요! 확인해 보세요.", "happy")]
+    assert "빌드 완료" in env.seen["messages"][-1]["content"]
+
+
+def test_notify_with_nothing_to_say_sends_no_frame(env):
+    """클라 관찰 잠금을 풀어 버리는 무방출 결과 프레임(notification_result)을 서버 주도 턴에서는 보내지 않는다."""
+    ws = FakeWebSocket()
+    _run_notify(ws, {"app_name": "외부 알림", "content": "x"})
+    assert ws.sent == [] and env.logged == []
+
+
+def test_notify_yielding_to_chat_sends_no_frame(env):
+    gate = threading.Event()
+    env.pieces.extend([gate, "늦은 문장."])
+    ws = FakeWebSocket()
+
+    async def preempt():
+        await asyncio.sleep(0.05)
+        bg_sessions.cancel(CONN)
+        gate.set()
+
+    _run_notify(ws, {"app_name": "외부 알림", "content": "x"}, during=preempt)
+    assert ws.sent == [] and env.logged == []
+
+
+def test_quiet_mode_streams_notification_without_synthesis(env, monkeypatch):
+    """조용한 모드(보고서 F10) — 알림 패킷의 tts:false면 세그먼트에 소리가 없다. 글·감정·기록은 그대로."""
+    tts = []
+    monkeypatch.setattr(segment_stream, "text_to_speech", lambda t, e: tts.append(t) or b"WAV")
+    env.pieces.extend(["새 메시지네요!"])
+    ws = FakeWebSocket()
+    _run(ws, {"app_name": "KakaoTalk", "content": "안녕", "tts": False})
+    seg = ws.frames("chat_segment")[0]
+    assert seg["text"] == "새 메시지네요!" and seg["emotion"] == "happy"
+    assert seg["audio_filename"] == "" and seg["tts_enabled"] is False
+    assert tts == [] and len(env.logged) == 1

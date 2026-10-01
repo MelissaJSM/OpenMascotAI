@@ -12,11 +12,14 @@
 # 숫자 설정은 숫자로 못 읽거나 범위 밖이면 거부하되, 저장값을 그대로 다시 보낸 경우는 경고만 한다(base_url 기존값 보호와 같은 방식).
 # 통과한 숫자 문자열("4096.0")은 normalize_numbers가 숫자로 바꿔 저장되게 한다.
 # 범위 표(NUMBER_RULES)는 웹 LLM 탭 칸 범위와 같다 — 자비스 컨텍스트 하한(jarvis_context_hint)도 여기서 웹에 준다.
+# 다른 기기 접속(보안 S2 2단계): ALLOW_REMOTE 토글을 메인·음성 파일 서버 바인드 주소로 바꾸고(apply_allow_remote, 지금 상태와
+# 같으면 그대로), 접속 토큰 쓰기의 길이·문자 집합을 본다(access_token_problem).
 # EN: Validation helpers for the config routes — saved-vs-current GPU layout, per-emotion TTS
 #     reference audio (wav length/language/text), API-mode settings and numeric settings (type/range, with
 #     unchanged stored values only warned about). Called from routes/config.py; config load/save itself lives in
 #     server_config and db_service. api_base_url_problem (shared with the connection test) keeps preset keys on
-#     their own host and plain http on this PC/LAN.
+#     their own host and plain http on this PC/LAN. Also maps the ALLOW_REMOTE toggle onto both bind hosts and
+#     validates access-token writes.
 # ──────────────────────────────────────────────────────────────────────────────
 import functools
 import ipaddress
@@ -24,12 +27,14 @@ import json
 import logging
 import math
 import os
+import re
 import wave
 from dataclasses import dataclass
 
 import Core.runtime.server_config as server_config
 from Core.llm import url_guard
 from Core.llm.providers import presets
+from Core.runtime import access_guard
 from Core.runtime.ui_text import UiText, ui_fields, ui_text, ui_value
 
 logger = logging.getLogger("system.manager.config")
@@ -350,3 +355,49 @@ def jarvis_context_hint() -> dict | None:
     if tools <= 0:
         return None
     return {"tools": tools, "history": JARVIS_HISTORY_MIN_TOKENS, "min": tools + JARVIS_HISTORY_MIN_TOKENS}
+
+
+# ── 다른 기기 접속(보안 S2 2단계) — 바인드 주소 토글과 접속 토큰 형식 ──────────────────
+REMOTE_BIND_HOST = "0.0.0.0"     # 다른 기기에서 접속 허용 — 모든 인터페이스
+LOCAL_BIND_HOST = "127.0.0.1"    # 이 컴퓨터에서만(새 설치 기본값)
+ACCESS_TOKEN_MIN_CHARS = 16
+ACCESS_TOKEN_MAX_CHARS = 128
+# URL 쿼리(token=)에 인코딩 없이 실을 수 있는 문자만 — 헤더(Bearer)에도 그대로 들어간다.
+_ACCESS_TOKEN_RE = re.compile(r"[A-Za-z0-9._~-]+")
+
+
+def access_token_problem(token):
+    """접속 토큰 쓰기 검증 — 길이(16~128자)·문자 집합(영문·숫자·. _ ~ -). 문제면 ui_fields("msg", …), 통과면 None."""
+    if (not isinstance(token, str) or not ACCESS_TOKEN_MIN_CHARS <= len(token) <= ACCESS_TOKEN_MAX_CHARS
+            or not _ACCESS_TOKEN_RE.fullmatch(token)):
+        return ui_fields("msg", "접속 토큰은 {0}~{1}자의 영문·숫자와 . _ ~ - 만 쓸 수 있습니다",
+                         ACCESS_TOKEN_MIN_CHARS, ACCESS_TOKEN_MAX_CHARS)
+    return None
+
+
+def allows_remote(config: dict) -> bool:
+    """설정 스냅샷의 바인드가 다른 기기를 받는가 — 메인·음성 파일 서버 중 하나라도 받으면 참(GET /api/config의 ALLOW_REMOTE)."""
+    return (access_guard.bind_allows_remote(config.get("MAIN_SERVER_HOST"))
+            or access_guard.bind_allows_remote(config.get("AUDIO_SERVER_HOST")))
+
+
+def apply_allow_remote(data: dict, current: dict):
+    """PUT /api/config의 ALLOW_REMOTE(참·거짓)를 메인·음성 파일 서버 바인드 주소로 바꿔 data에 넣는다(키는 data에서 뺀다).
+
+    지금 상태(allows_remote — 두 바인드 중 하나라도 다른 기기를 받는가)와 같으면 아무것도 바꾸지 않는다 — 화면이 현재 값을
+    그대로 다시 보내도 직접 정한 LAN 주소를 덮지 않는다(저장값 불변). 바뀌면 두 바인드를 함께 0.0.0.0(켬)·127.0.0.1(끔)로
+    맞춘다. 같은 요청에서 주소를 직접 바꿨으면(지금 값과 다르면) 그 값이 이기고, 지금 값 그대로 실려 온 주소 키(화면이 읽은
+    값을 되돌려 보냄)는 토글을 따른다 — 그래야 폼이 주소 칸과 토글을 함께 보내도 끄기가 먹힌다.
+    값이 참·거짓이 아니면 ui_fields("msg", …)를 돌려준다(호출자가 400으로 거부, 전역·DB 불변). 문제가 없으면 None."""
+    if "ALLOW_REMOTE" not in data:
+        return None
+    allow = data.pop("ALLOW_REMOTE")
+    if not isinstance(allow, bool):
+        return ui_fields("msg", "다른 기기 접속 허용 값은 참·거짓이어야 합니다")
+    if allow == allows_remote(current):
+        return None
+    host = REMOTE_BIND_HOST if allow else LOCAL_BIND_HOST
+    for key in ("MAIN_SERVER_HOST", "AUDIO_SERVER_HOST"):
+        if key not in data or data[key] == current.get(key):
+            data[key] = host
+    return None

@@ -45,18 +45,25 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
     사용 시점의 루프에 지연 바인딩되므로 다른 루프에서 쓰면 깨진다.
     """
 
+    @property
+    def host(self) -> str:
+        """메인 서버 바인드 주소 — 생성 때 넘긴 값, 없으면 지금의 PORTS.MAIN_SERVER_HOST(설정 변경을 다음 기동에 반영)."""
+        return self._host if self._host is not None else server_config.PORTS.MAIN_SERVER_HOST
+
     def __init__(self, bus, workdir: str, module_spec: str = "Core.server.app:app",
                  host: str | None = None, port: int | None = None,
                  venv_dir: str | None = None, python_exe: str | None = None):
         """상태 사전·프로세스 래퍼 4개·세대/시도 토큰·직렬화 락을 초기화한다(프로세스는 아직 띄우지 않는다).
 
-        host/port: 메인 서버 바인딩(None이면 생성 시점의 PORTS). venv_dir/python_exe: 자식 파이썬 선택 힌트.
+        host/port: 메인 서버 바인딩(host가 None이면 매 기동 때의 PORTS, port가 None이면 생성 시점의 PORTS).
+        venv_dir/python_exe: 자식 파이썬 선택 힌트.
         """
         self.bus = bus
         self.workdir = os.path.abspath(workdir)
         self.module_spec = module_spec
-        # 기본값은 임포트 시점 스냅샷이 아니라 생성 시점의 PORTS를 읽는다
-        self.host = host if host is not None else server_config.PORTS.MAIN_SERVER_HOST
+        # host는 넘기지 않으면 읽을 때마다 PORTS를 본다 — 관리 패널의 '다른 기기에서 접속 허용'이 바인드를 바꾸면 패널을 다시
+        # 켜지 않아도 다음 기동(설정 적용 뒤 재시작)이 새 주소로 뜬다(보안 S2 2단계). port는 생성 시점의 PORTS 그대로다.
+        self._host = host
         self.port = port if port is not None else server_config.PORTS.MAIN_SERVER_PORT
         self.venv_dir = venv_dir
         self.python_exe = python_exe

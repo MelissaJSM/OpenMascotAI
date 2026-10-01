@@ -58,11 +58,13 @@ class PORTS:
     LLAMA_PORT = 3982
     TTS_HOST = "127.0.0.1"
     TTS_PORT = 4595
-    # 오디오/메인 서버는 LAN의 클라이언트가 접속하므로 기본 바인딩이 0.0.0.0이다.
+    # 오디오/메인 서버의 새 설치 기본 바인딩은 127.0.0.1 — 이 컴퓨터의 클라이언트만 받는다(보안 S2 2단계, 계획 G4).
+    # 예전 기본값(0.0.0.0)으로 저장된 기존 DB 행은 그대로 읽힌다. 다른 기기 접속은 관리 패널의 접속 허용(ALLOW_REMOTE)이
+    # 두 값을 0.0.0.0으로 바꾸고, 그때는 선택형 접속 토큰(Core/runtime/access_guard)으로 막을 수 있다.
     # (오디오 파일 URL은 클라이언트가 접속한 호스트 기준으로 발급된다 — audio_store.store_wav)
-    AUDIO_SERVER_HOST = "0.0.0.0"
+    AUDIO_SERVER_HOST = "127.0.0.1"
     AUDIO_SERVER_PORT = 3546
-    MAIN_SERVER_HOST = "0.0.0.0"
+    MAIN_SERVER_HOST = "127.0.0.1"
     MAIN_SERVER_PORT = 3545
     # ASR(음성인식) 상시 인스턴스는 내부(로컬) 전용이라 HOST는 DB 미노출 고정값.
     # LLAMA_PORT(3982) 인접 포트.
@@ -449,9 +451,9 @@ def _apply_ports(data: dict):
     PORTS.LLAMA_PORT = _as_int(data.get("LLAMA_PORT"), 3982, "LLAMA_PORT")
     PORTS.TTS_HOST = data.get("TTS_HOST", "127.0.0.1")
     PORTS.TTS_PORT = _as_int(data.get("TTS_PORT"), 4595, "TTS_PORT")
-    PORTS.AUDIO_SERVER_HOST = data.get("AUDIO_SERVER_HOST", "0.0.0.0")
+    PORTS.AUDIO_SERVER_HOST = data.get("AUDIO_SERVER_HOST", "127.0.0.1")
     PORTS.AUDIO_SERVER_PORT = _as_int(data.get("AUDIO_SERVER_PORT"), 3546, "AUDIO_SERVER_PORT")
-    PORTS.MAIN_SERVER_HOST = data.get("MAIN_SERVER_HOST", "0.0.0.0")
+    PORTS.MAIN_SERVER_HOST = data.get("MAIN_SERVER_HOST", "127.0.0.1")
     PORTS.MAIN_SERVER_PORT = _as_int(data.get("MAIN_SERVER_PORT"), 3545, "MAIN_SERVER_PORT")
 
 

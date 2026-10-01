@@ -241,7 +241,8 @@ def generate_llm_response(user_input, recent_conversation, inputType, emotion, i
 
     # 🟠 [4] 알림 모드 (새로 추가)
     elif inputType == InputTypeValue.NOTIFICATION:
-        messages = _build_notification_messages(user_input, emotion)
+        # memory_block은 하루 첫 인사(보고서 F22)만 넘긴다 — 알림·외부 트리거는 빈 값이라 프롬프트가 예전과 같다
+        messages = _build_notification_messages(user_input, emotion, memory_block=memory_block)
         print("🔔 알림 반응 처리 (웹 검색 스킵 적용됨)")
         return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_MISC,
                                     max_response_tokens=server_config.LLM.NOTIFY_MAX_TOKENS,

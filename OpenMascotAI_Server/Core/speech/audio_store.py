@@ -7,16 +7,19 @@
 # 클라가 보낸 image_id는 resolve_temp_image 하나로만 경로가 된다(관찰·알림·채팅·자비스 캡처·걸러진 op 정리 공용) —
 # temp_images 바로 안의 실제 파일 이름만 받는다(보안 부록 S1).
 # 파일 서버는 store_wav가 만든 uuid.wav 이름만 내준다 — 폴더 목록·다른 이름은 404, 요청마다 스레드·연결별 시간 제한(부록 S3).
+# 접속 토큰이 켜져 있으면 다른 기기의 요청은 쿼리 token=(또는 Bearer 헤더)이 맞아야 한다 — 메인 서버와 같은 규칙(access_guard).
 # 윈도우에서는 SO_REUSEADDR를 쓰지 않는다 — 같은 주소·포트를 이미 쥔 소켓이 있으면 바인드가 실패해 실패 로그가 난다(S3 검토 후속).
 # EN: Stores TTS wav files (store_wav → filename + download URL), serves them over a tiny HTTP file server
 #     on a daemon thread, and periodically purges old wavs and stale temp_images captures.
 #     resolve_temp_image/is_temp_image_file are the only way a client image_id becomes a path. The file server
-#     answers only uuid.wav names (404 for listings and anything else), one thread per request with a socket timeout.
+#     answers only uuid.wav names (404 for listings and anything else), one thread per request with a socket timeout,
+#     and applies the optional access token (?token= or Bearer) to non-loopback requests.
 #     Started from the FastAPI lifespan in server/app.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import http.server
 import logging
+import math
 import os
 import re
 import socketserver
@@ -25,6 +28,7 @@ import urllib.parse
 import uuid
 
 import Core.runtime.server_config as server_config
+from Core.runtime import access_guard
 
 logger = logging.getLogger("server.audio")
 
@@ -164,8 +168,26 @@ class AudioFileHandler(http.server.SimpleHTTPRequestHandler):
         name = urllib.parse.unquote(path[1:]) if path.startswith("/") else ""
         return name if _AUDIO_NAME_RE.fullmatch(name) else None
 
+    def _deny(self, verdict: str, retry: float) -> None:
+        """접속 토큰 거부 응답(본문 없음) — 401(WWW-Authenticate: Bearer) 또는 429(Retry-After)."""
+        if verdict == access_guard.RATE_LIMITED:
+            self.send_response(429)
+            self.send_header("Retry-After", str(max(1, math.ceil(retry))))
+        else:
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", "Bearer")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def send_head(self):
-        """uuid.wav 이름만 기본 정적 서빙(파일 열기·헤더)에 넘기고, 그 밖의 요청(폴더 목록 포함)은 404."""
+        """접속 토큰 규칙(보안 S2 2단계 — 켜져 있으면 다른 기기는 쿼리 token= 또는 Bearer 헤더)을 먼저 보고, uuid.wav 이름만
+        기본 정적 서빙(파일 열기·헤더)에 넘긴다. 그 밖의 요청(폴더 목록 포함)은 404. 요청 로그는 남기지 않는다(log_message)."""
+        verdict, retry = access_guard.check(
+            self.client_address[0],
+            [access_guard.query_token(self.path), access_guard.parse_bearer(self.headers.get("Authorization"))])
+        if verdict != access_guard.OK:
+            self._deny(verdict, retry)
+            return None
         name = self._requested_name()
         if name is None:
             self.send_error(404)

@@ -1907,6 +1907,16 @@ def test_memory_routes_are_wired_to_memory_service(tmp_path, monkeypatch):
                      "note_get", ("note_save", "새 메모")]
 
 
+def test_new_conversation_route_is_wired_to_memory_service(tmp_path, monkeypatch):
+    """새 대화 시작(보고서 F3) — 기억 탭 버튼(웹 W3)이 부를 관리 API. 메인 서버 WS op new_conversation과 같은 서비스 함수다."""
+    from Core.memory import service as memory_service
+    monkeypatch.setattr(memory_service, "start_new_conversation",
+                        lambda: {"ok": True, "error": None, "boundary_log_id": 12})
+    with make_client(tmp_path, monkeypatch) as c:
+        r = c.post("/api/memory/new-conversation")
+        assert r.status_code == 200 and r.json() == {"ok": True, "error": None, "boundary_log_id": 12}
+
+
 # ── 웹 W2: 숫자 설정 거부·실행 정보·준비 점검·포트 충돌 (보고서 U7·U8·U19·U20) ─────
 def test_config_put_rejects_a_value_that_is_not_a_number(tmp_path, monkeypatch):
     """숫자 키가 숫자로 읽히지 않으면 400(사유·번역 템플릿) — 전역은 그대로(기본값 대체는 마지막 방어선, S1 검토 후속)."""

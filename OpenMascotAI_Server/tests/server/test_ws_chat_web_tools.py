@@ -390,3 +390,22 @@ def test_activity_block_reaches_the_tool_prompt(env, monkeypatch):
         assert env.logged[0][0] == "나 아까 뭐 했지?"      # 로그는 사용자 원문만
     finally:
         timeline_store.clear()
+
+
+def test_quiet_mode_also_silences_the_say_before_a_tool(env, monkeypatch):
+    """조용한 모드(보고서 F10) — 자비스 스트리밍 턴의 도구 앞 한마디(서버가 대신 낸 TOOL_SAY 세그먼트)와 마무리 문장 모두
+    합성하지 않는다. 글·순서는 그대로다."""
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    tts = []
+    monkeypatch.setattr(segment_stream, "text_to_speech", lambda t, e: tts.append(t) or b"WAV")
+    monkeypatch.setattr(segment_stream, "store_wav", lambda b, h: ("seg.wav", "http://x/seg.wav"))
+    env.turns.append([("message", _msg("", [("web_search", {"query": "서울 날씨"})]))])
+    env.turns.append([("content", "서울은 맑고 28도래요! "), ("message", _msg("서울은 맑고 28도래요! "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "오늘 서울 날씨 어때?", "tts": False,
+              "jarvis": {"enabled": True, "max_calls": 4, "tool_timeout": 5, "confirm_wait": 1}})
+    segs = ws.frames("chat_segment")
+    assert len(segs) == 2 and segs[0]["text"] in jt.TOOL_SAY["web_search"]
+    assert segs[1]["text"] == "서울은 맑고 28도래요!"
+    assert all(s["tts_enabled"] is False and s["audio_filename"] == "" for s in segs)
+    assert tts == [] and env.searches == ["서울 날씨"]

@@ -118,7 +118,9 @@ def test_main_app_installs_body_limits_for_every_upload_route():
     mw = [m for m in app.user_middleware if m.cls is upload_limits.BodyLimitMiddleware]
     assert len(mw) == 1
     limits = mw[0].kwargs["limits"]
-    assert set(limits) == {"/upload/image", "/asr", "/asr/speaker/calibrate", "/asr/speaker/enroll"}
+    # /notify(외부 트리거, 보고서 F23)도 본문을 다 읽기 전에 자른다 — 2,000자 알림 본문 몫
+    assert set(limits) == {"/upload/image", "/asr", "/asr/speaker/calibrate", "/asr/speaker/enroll", "/notify"}
+    assert 8 * 1024 <= limits["/notify"] <= 64 * 1024
     assert limits["/upload/image"] > upload_limits.IMAGE_MAX_BYTES
     assert limits["/asr"] > upload_limits.AUDIO_MAX_BYTES
     assert limits["/asr/speaker/enroll"] > 5 * upload_limits.AUDIO_MAX_BYTES

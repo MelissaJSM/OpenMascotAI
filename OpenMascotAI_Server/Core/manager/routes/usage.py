@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 
 import Core.runtime.server_config as server_config
 from Core.manager.context import ManagerContext
+from Core.runtime import access_guard
 from Core.runtime.process_utils import probe_host
 from Core.runtime.ui_text import ui_str
 
@@ -94,11 +95,12 @@ def aggregate(db_path: str, since: str, prices: Prices) -> dict:
 
 
 async def _fetch_json(url: str) -> Optional[dict]:
-    """메인 서버 /hb/state 한 번 읽기 — 실패·비200은 None. (테스트가 바꿔 끼운다)"""
+    """메인 서버 /hb/state 한 번 읽기 — 실패·비200은 None. (테스트가 바꿔 끼운다)
+    접속 토큰이 켜져 있으면 싣는다(보안 S2 2단계 — 바인드가 LAN 주소면 이 조회도 루프백이 아니다)."""
     import httpx
     try:
         async with httpx.AsyncClient(timeout=1.0) as client:
-            r = await client.get(url)
+            r = await client.get(url, headers=access_guard.auth_headers())
             if r.status_code == 200:
                 return r.json()
     except Exception:       # noqa: BLE001 — 가드 상태는 곁가지, 조회 실패로 사용량 응답을 깨지 않는다

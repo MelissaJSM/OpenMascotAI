@@ -3,9 +3,11 @@
 # 문장 단위 스트리밍 공용부 — 세그먼트 방출기(채팅·자비스·선톡 공유)와 평문 스트림 골격(선톡 전용).
 # 스펙: docs/superpowers/specs/2026-09-10-background-utterance-streaming-design.md §3-1.
 # SegmentEmitter는 handlers/chat·Core/jarvis/turn이, stream_plain_turn은 Core/observe/handler·notification이 쓴다.
+# 조용한 모드(보고서 F10): 방출기·평문 골격 모두 tts=False면 합성만 건너뛴다(세그먼트 tts_enabled=false).
 # EN: Sentence-level streaming primitives. SegmentEmitter turns one sentence into emotion + TTS +
 #     a chat_segment frame; stream_plain_turn runs a plain-text LLM generator through a producer thread,
 #     sentinel hold-back and deadlines, ending with chat_end. Used by chat, Jarvis and background utterances.
+#     tts=False (quiet mode) skips synthesis only.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -40,16 +42,20 @@ class SegmentEmitter:
 
     감정 정책(2026-08-31 채팅 스트리밍 스펙 §5): 첫 방출 문장에서 analyze_emotion 1회 → 턴 전체의 TTS 참조·세그먼트 표기 고정.
     취소·전송 실패 시 False를 돌려주고(전송 실패는 cancel_ev도 세운다) 이후 emit은 no-op이 된다.
-    source(chat|observe|notification)는 클라 원장이 배경 턴 승격 규칙을 고르는 근거다(스펙 2026-09-10 §4-2).
+    source(chat|observe|notification|greeting|notify)는 클라 원장이 배경 턴 승격 규칙을 고르는 근거다(스펙 2026-09-10 §4-2).
+    tts=False(조용한 모드, 보고서 F10)면 합성만 건너뛴다 — 세그먼트의 tts_enabled도 false라 클라는 TTS 꺼짐과 같은
+    재생 규칙(자막만 바로 붙임)을 쓴다. 글·감정 프레임은 그대로다.
     """
 
     def __init__(self, websocket: WebSocket, turn_id: str, cancel_ev, req_id: str = "",
-                 source: str = "chat"):
-        """cancel_ev는 stream_session의 threading.Event — 세워지면 이후 emit이 즉시 False를 돌려준다."""
+                 source: str = "chat", tts: bool = True):
+        """cancel_ev는 stream_session의 threading.Event — 세워지면 이후 emit이 즉시 False를 돌려준다.
+        tts: 이 턴에 음성을 합성할지(페이로드 tts, 기본 켬) — 서버 TTS가 꺼져 있으면 어느 쪽이든 합성하지 않는다."""
         self._websocket = websocket
         self.turn_id = turn_id
         self.req_id = req_id     # 클라 대기 회계용 에코 (스펙 2026-09-02 §3) — 배경 턴은 빈 문자열
         self.source = source
+        self._tts = bool(tts)
         self._cancel_ev = cancel_ev
         self.emo = None          # 첫 방출 문장 감정 (None = 아직 없음)
         self.seq = 0
@@ -69,7 +75,8 @@ class SegmentEmitter:
         if self.emo is None:
             self.emo = await asyncio.to_thread(analyze_emotion, sent_text)
         wav_bytes = None
-        if server_config.TTS.TTS_MODE != 0:
+        synth_on = self._tts and server_config.TTS.TTS_MODE != 0
+        if synth_on:
             # TTS 입력만 정리한다(이모지·TTS 언어가 못 읽는 일본어·한자, 보고서 D15) — 화면 문장(text)은 그대로.
             # 말할 글자가 하나도 안 남으면 합성하지 않고 소리 없이 문장만 보낸다.
             tts_text = clean_for_tts(sent_text)
@@ -86,7 +93,7 @@ class SegmentEmitter:
                 "source": self.source, "seq": self.seq,
                 "text": sent_text, "emotion": self.emo,
                 "audio_filename": audio_filename, "audio_url": audio_url,
-                "tts_enabled": server_config.TTS.TTS_MODE != 0,
+                "tts_enabled": synth_on,
             })
         except Exception:
             self._cancel_ev.set()     # 소켓이 죽었다 — 남은 파이프라인 중단
@@ -127,8 +134,9 @@ def _get(q: "queue.Queue", timeout: float):
 async def stream_plain_turn(websocket: WebSocket, conn_key: str, sessions, turn, gen, *, source: str,
                             holdback_sentinel: Optional[str] = None,
                             first_deadline: float = 15.0, wall_deadline: float = 30.0,
-                            postprocess=None) -> StreamOutcome:
+                            postprocess=None, tts: bool = True) -> StreamOutcome:
     """평문 조각 제너레이터 → 문장 분리 → SegmentEmitter → chat_end (스펙 2026-09-10 §3-1).
+    tts=False(조용한 모드, 보고서 F10)는 방출기에 그대로 넘긴다 — 합성만 건너뛴다.
 
     - turn=(turn_id, cancel_ev)는 호출자가 sessions.begin으로 연 것. 종료 시 sessions.end.
     - holdback_sentinel: 누적 앞 len(sentinel)자가 센티널이면 declined — 프레임을 하나도 보내지 않는다.
@@ -192,7 +200,7 @@ async def stream_plain_turn(websocket: WebSocket, conn_key: str, sessions, turn,
 
     threading.Thread(target=producer, daemon=True).start()
 
-    emitter = SegmentEmitter(websocket, turn_id, cancel_ev, source=source)
+    emitter = SegmentEmitter(websocket, turn_id, cancel_ev, source=source, tts=tts)
     stream_err = None
     declined = False
     timed_out = False

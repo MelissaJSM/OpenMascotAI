@@ -243,9 +243,10 @@ def test_expected_schema_settings_unification_column_defaults():
     assert cols["llama_port"] == "INTEGER DEFAULT 3982"
     assert cols["tts_host"] == "TEXT DEFAULT '127.0.0.1'"
     assert cols["tts_port"] == "INTEGER DEFAULT 4595"
-    assert cols["audio_server_host"] == "TEXT DEFAULT '0.0.0.0'"
+    # 보안 S2 2단계(a): 새 DB는 이 컴퓨터에서만 받는다 — 기존 DB 행의 값은 그대로다
+    assert cols["audio_server_host"] == "TEXT DEFAULT '127.0.0.1'"
     assert cols["audio_server_port"] == "INTEGER DEFAULT 3546"
-    assert cols["main_server_host"] == "TEXT DEFAULT '0.0.0.0'"
+    assert cols["main_server_host"] == "TEXT DEFAULT '127.0.0.1'"
     assert cols["main_server_port"] == "INTEGER DEFAULT 3545"
     assert cols["observe_hash_threshold"] == "INTEGER DEFAULT 10"
     assert cols["observe_temperature"] == "REAL DEFAULT 0.3"

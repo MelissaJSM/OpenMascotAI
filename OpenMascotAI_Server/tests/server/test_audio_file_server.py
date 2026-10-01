@@ -115,3 +115,70 @@ def test_bind_failure_reason_is_logged(monkeypatch, caplog):
     errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
     assert len(warnings) == 5 and all("address already in use" in r.getMessage() for r in warnings)
     assert len(errors) == 1 and str(audio_store.FILE_SERVER_PORT) in errors[0].getMessage()
+
+
+# ── 접속 토큰(보안 S2 2단계) — 메인 서버와 같은 규칙, 음성 URL은 쿼리 token= ─────────────────────
+
+TOKEN = "Tok_abcdefghijklmnop1234"
+
+
+@pytest.fixture
+def as_remote(monkeypatch):
+    """임시 서버는 127.0.0.1에 묶여 있다 — 다른 기기에서 온 요청처럼 보이게 루프백 판정을 끈다."""
+    from Core.runtime import access_guard
+    monkeypatch.setattr(access_guard, "is_loopback", lambda host: False)
+
+
+def _get_with(host, port, path, headers):
+    conn = http.client.HTTPConnection(host, port, timeout=5.0)
+    try:
+        conn.request("GET", path, headers=headers)
+        resp = conn.getresponse()
+        return resp.status, resp.read(), dict(resp.getheaders())
+    finally:
+        conn.close()
+
+
+def test_token_off_keeps_serving_other_devices(file_server, as_remote):
+    host, port, folder = file_server
+    name = _wav(folder)
+    assert _get(host, port, f"/{name}") == (200, b"RIFFfakewav")
+
+
+def test_token_on_other_device_needs_query_token(file_server, as_remote):
+    from Core.runtime import secrets
+    host, port, folder = file_server
+    name = _wav(folder)
+    secrets.set_access_token(TOKEN)
+    assert _get(host, port, f"/{name}")[0] == 401
+    assert _get(host, port, f"/{name}?token=wrong-wrong-wrong-0")[0] == 401
+    assert _get(host, port, f"/{name}?token={TOKEN}") == (200, b"RIFFfakewav")
+    assert _get(host, port, f"/audio/{name}?token={TOKEN}") == (200, b"RIFFfakewav")
+
+
+def test_token_on_bearer_header_also_works(file_server, as_remote):
+    from Core.runtime import secrets
+    host, port, folder = file_server
+    name = _wav(folder)
+    secrets.set_access_token(TOKEN)
+    status, body, _ = _get_with(host, port, f"/{name}", {"Authorization": f"Bearer {TOKEN}"})
+    assert (status, body) == (200, b"RIFFfakewav")
+
+
+def test_token_on_this_computer_needs_no_token(file_server):
+    from Core.runtime import secrets
+    host, port, folder = file_server
+    name = _wav(folder)
+    secrets.set_access_token(TOKEN)
+    assert _get(host, port, f"/{name}") == (200, b"RIFFfakewav")
+
+
+def test_token_failures_are_rate_limited(file_server, as_remote):
+    from Core.runtime import access_guard, secrets
+    host, port, folder = file_server
+    name = _wav(folder)
+    secrets.set_access_token(TOKEN)
+    for _ in range(access_guard.FAILURE_LIMIT):
+        assert _get(host, port, f"/{name}")[0] == 401
+    status, _body, headers = _get_with(host, port, f"/{name}?token={TOKEN}", {})
+    assert status == 429 and int(headers["Retry-After"]) >= 1

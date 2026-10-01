@@ -301,6 +301,45 @@ def test_query_logs_orders_and_paginates(db):
     assert [r["user"] for r in page] == ["u3"]
 
 
+# ── 로그 검색 q(K7 로그창 검색 칸) — 부분 일치, user·assistant 둘 다, 대소문자 무시, %·_ 이스케이프 ──────────
+
+def test_query_logs_search_matches_either_side_ignoring_case(db):
+    db.insert_log("Hello 루시아", "안녕하세요", "n", user_time="2026-08-01 10:00:00")
+    db.insert_log("날씨 어때", "맑아요 HELLO", "n", user_time="2026-08-02 10:00:00")
+    db.insert_log("기타", "무관", "n", user_time="2026-08-03 10:00:00")
+    assert [r["id"] for r in db.query_logs(q="hello")] == [2, 1]          # 정렬은 그대로(최신순)
+    assert [r["id"] for r in db.query_logs(q="루시아")] == [1]
+    assert set(db.query_logs(q="hello")[0]) == {"id", "user", "assistant", "emotion", "userTime", "assistantTime"}
+
+
+def test_query_logs_search_treats_wildcards_literally(db):
+    db.insert_log("100% 확신", "a_b", "n")
+    db.insert_log("1000 확신", "axb", "n")
+    db.insert_log("back\\slash", "x", "n")
+    assert [r["id"] for r in db.query_logs(q="100%")] == [1]
+    assert [r["id"] for r in db.query_logs(q="a_b")] == [1]
+    assert [r["id"] for r in db.query_logs(q="k\\s")] == [3]
+    assert [r["id"] for r in db.query_logs(q="%")] == [1]                # '%'도 글자 그대로 — 전부 맞지 않는다
+
+
+@pytest.mark.parametrize("q", [None, "", "   "])
+def test_query_logs_without_search_is_unfiltered(db, q):
+    db.insert_log("u1", "a1", "n")
+    db.insert_log("u2", "a2", "n")
+    assert len(db.query_logs(q=q)) == 2
+
+
+def test_query_logs_search_pages_and_can_skip_a_marker_user(db):
+    """관찰·알림 행의 user 칸(표식 문자열)은 검색에서 뺄 수 있다 — 그 행의 캐릭터 말(assistant)은 그대로 찾는다."""
+    for i in range(5):
+        db.insert_log(f"커피 {i}", "응", "n", user_time=f"2026-08-0{i + 1} 10:00:00")
+    assert [r["user"] for r in db.query_logs(limit=2, offset=1, q="커피")] == ["커피 3", "커피 2"]
+    db.insert_log("System:BackgroundEvent", "화면 보니 코딩 중이시네요", "n")
+    assert db.query_logs(q="System", skip_user="System:BackgroundEvent") == []
+    assert [r["assistant"] for r in db.query_logs(q="코딩", skip_user="System:BackgroundEvent")] == \
+        ["화면 보니 코딩 중이시네요"]
+
+
 def test_reset_settings_restores_ddl_defaults_and_keeps_logs(db):
     """설정 초기화: serverSettings만 DDL 기본값으로 — logs·memoryState 무손상."""
     import Core.runtime.server_config as server_config

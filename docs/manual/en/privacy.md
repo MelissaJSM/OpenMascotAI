@@ -36,12 +36,12 @@ The client and server talk over the network even on the same machine. If the fir
 
 | Port | Who | Reachable from outside |
 |---|---|---|
-| 3545 | Where the server accepts the client | Yes, from the same network |
-| 3546 | Delivers voice files to the client | Yes, from the same network |
+| 3545 | Where the server accepts the client | Only if allowed, from the same network |
+| 3546 | Delivers voice files to the client | Only if allowed, from the same network |
 | 3990 | The control panel | This computer only |
 | 3982 · 3983 · 4595 | Internal traffic for the chat model, speech recognition and speech synthesis | This computer only |
 
-**3545 and 3546 can be reached from other computers on the same network.** That is for running the server on one computer and the character on another. There is no authentication, so use it only on a network you trust, such as home or the office, and do not leave the server running on public Wi-Fi. The control panel only ever opens on this computer.
+**On a fresh install, 3545 and 3546 also accept only this computer.** To keep the server on one computer and show the character on another, allow other devices in the control panel; with an access token set, only devices that know the token can connect. Installs carried over from an earlier version keep their saved setting and stay open to the same network, so on public Wi-Fi turn the access token on or stop the server. The control panel only ever opens on this computer.
 
 ## Where things are stored
 
@@ -50,8 +50,10 @@ The client and server talk over the network even on the same machine. If the fir
 | Location | What |
 |---|---|
 | `data/lucia.db` | Conversations, memories and all settings. The one file to back up |
-| `data/secrets.json` | API keys. Encrypted with your Windows account, so unreadable from another account or computer |
+| `data/secrets.json` | API keys and the access token. Encrypted with your Windows account, so unreadable from another account or computer |
 | `data/ui_prefs.json` | The control panel language |
+| `data/greeting_state.json` | The date of the last first-of-the-day greeting, nothing else |
+| `data/warm_cache.json` | The last Jarvis mode, allow settings and routine and alias names, kept so the first chat after starting the server is fast. No secrets and no conversation |
 | `Models/` | Chat and speech recognition models |
 | `Lib/` | Engines, auxiliary models and the built-in voice |
 | `audio_files/` | Voice files just produced. Deleted automatically after 30 minutes |

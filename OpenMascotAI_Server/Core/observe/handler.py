@@ -43,7 +43,7 @@ from Core.speech.audio_store import resolve_temp_image, store_wav
 from Core.server.connection import client_states
 from Core.observe import support
 from Core.observe.frame_gate import compute_dhash
-from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
+from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded, tts_requested
 from Core.server.handlers.segment_stream import stream_plain_turn, CANCELLED_LOG_MARKER
 from Core.observe.gate import Decision, FrameMeta, GateConfig, ObserveGate
 from Core.observe.guard import ObserveApiGuard
@@ -235,6 +235,8 @@ class _Tick:
     level: str
     lookup_enabled: bool
     cancel_ev: threading.Event
+    # 이 틱의 발화를 음성으로 합성할지 — 패킷 tts:false(조용한 모드, 보고서 F10)면 글·감정만 보낸다.
+    tts: bool = True
     # 이 틱이 결과 프레임을 이미 보냈는가 — 클라는 observe_result 한 건으로만 관찰 잠금을 풀기 때문에
     # 예상 밖 예외로 빠져나가도 프레임 하나는 반드시 나가야 한다(catch-all에서 error:internal).
     frame_sent: bool = False
@@ -493,7 +495,7 @@ async def _stage_speak_stream(t: _Tick, websocket: WebSocket) -> bool:
     outcome = await stream_plain_turn(
         websocket, t.conn_key, bg_sessions, (t.bg_turn, t.cancel_ev), gen, source="observe",
         holdback_sentinel=SPEAK_PASS, first_deadline=_SPEAK_TIMEOUT_SEC,
-        wall_deadline=_SPEAK_WALL_SEC, postprocess=support._scrub_pass)
+        wall_deadline=_SPEAK_WALL_SEC, postprocess=support._scrub_pass, tts=t.tts)
     t.bg_turn = None                # stream_plain_turn이 sessions.end를 이미 했다 — finally 중복 방지
     t.speak_ms = outcome.first_ms
     if not outcome.emitted:
@@ -601,7 +603,7 @@ async def _stage_speak_tts(t: _Tick, websocket: WebSocket) -> bool:
         t.emotion_res = await asyncio.to_thread(analyze_emotion, t.utterance)
     except Exception as e:
         logger.warning(f"⚠️ Observe 감정 분석 실패(Neutral로 진행): {e}")
-    if server_config.TTS.TTS_MODE != 0:
+    if t.tts and server_config.TTS.TTS_MODE != 0:
         try:
             wav_bytes = await asyncio.to_thread(synth_tts, t.utterance, t.emotion_res)
             if wav_bytes is not None:
@@ -651,7 +653,8 @@ async def _stage_record(t: _Tick, websocket: WebSocket) -> None:
 async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_key: str = ""):
     """관찰 틱 한 건(스크린샷 1장)의 진입점 — _stage_* 단계를 순서대로 돌린다.
 
-    data: image_id(temp_images의 파일명, 필수 — 없으면 무응답)·process·title(활성 창 메타)·speak_level·lookup.
+    data: image_id(temp_images의 파일명, 필수 — 없으면 무응답)·process·title(활성 창 메타)·speak_level·lookup·
+    tts(false면 발화를 합성하지 않는다 — 조용한 모드, 보고서 F10).
     image_id는 resolve_temp_image로만 경로가 된다 — 임시 폴더 안의 실제 파일 이름이 아니면(경로 성분·형식 오류·
     없는 파일) 판정·LLM 없이 observe_result 한 건(error:frame)으로 끝내고 어떤 파일도 건드리지 않는다.
     conn_key: bg_sessions 등록 키 — 사용자 chat이 오면 리더가 이 턴의 cancel_ev를 세운다.
@@ -689,6 +692,7 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
         gate=gate, timeline=timeline, last_spoken=last_spoken,
         last_ask=state["last_ask"], stats=state["speak_stats"],
         level=level, lookup_enabled=lookup_enabled, cancel_ev=threading.Event(),
+        tts=tts_requested(data),
     )
 
     try:

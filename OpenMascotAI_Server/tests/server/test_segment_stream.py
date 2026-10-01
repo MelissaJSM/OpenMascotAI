@@ -274,3 +274,28 @@ def test_sentence_with_nothing_speakable_is_sent_without_audio(env, monkeypatch)
     seg = ws.frames("chat_segment")[0]
     assert seg["text"] == "そうですね。" and seg["audio_filename"] == "" and seg["tts_enabled"] is True
     assert env.tts == []
+
+
+# ── 조용한 모드(보고서 F10) — 방출기는 tts=False면 합성만 건너뛴다 ─────────────────────────────
+
+def test_emitter_without_tts_still_sends_text_and_emotion(env):
+    ws = FakeWebSocket()
+    cancel = threading.Event()
+    emitter = ss.SegmentEmitter(ws, "t1", cancel, req_id="r1", tts=False)
+    assert asyncio.run(emitter.emit("소리 없이 보낼 문장입니다.")) is True
+    seg = ws.frames("chat_segment")[0]
+    assert seg["text"] == "소리 없이 보낼 문장입니다." and seg["emotion"] == "happy"
+    assert seg["audio_filename"] == "" and seg["audio_url"] == ""
+    assert seg["tts_enabled"] is False          # 클라는 자막만 바로 붙인다(TTS 꺼짐과 같은 재생 규칙)
+    assert env.tts == []
+
+
+def test_plain_turn_passes_quiet_mode_to_the_emitter(env):
+    ws = FakeWebSocket()
+    turn = bg_sessions.begin("c1")
+    out = asyncio.run(ss.stream_plain_turn(ws, "c1", bg_sessions, turn, _gen(["첫 문장. ", "둘째 문장."]),
+                                           source="notification", tts=False))
+    assert out.emitted == ["첫 문장.", "둘째 문장."]
+    assert env.tts == []
+    assert all(s["tts_enabled"] is False for s in ws.frames("chat_segment"))
+    assert ws.frames("chat_end")[0]["segments"] == 2

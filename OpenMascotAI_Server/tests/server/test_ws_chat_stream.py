@@ -421,3 +421,39 @@ def test_chat_segments_carry_source_chat(env):
     _run(ws, {"text": "hi"})
     assert all(s["source"] == "chat" for s in ws.frames("chat_segment"))
     assert ws.frames("chat_end")[0]["source"] == "chat"
+
+
+# ── 조용한 모드(보고서 F10) — 페이로드 tts:false면 합성만 건너뛰고 글·감정·표정 프레임은 그대로 ─────────
+
+def test_quiet_mode_streams_text_and_emotion_without_synthesis(env):
+    env.pieces.extend(["첫 문장입니다! ", "둘째 문장입니다."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi", "tts": False})
+    segs = ws.frames("chat_segment")
+    assert [s["text"] for s in segs] == ["첫 문장입니다!", "둘째 문장입니다."]
+    assert all(s["emotion"] == "happy" and s["audio_filename"] == "" and s["tts_enabled"] is False for s in segs)
+    assert env.tts == []
+    end = ws.frames("chat_end")[0]
+    assert end["emotion"] == "sad" and end["segments"] == 2       # 전문 재분석(표정)은 그대로
+    assert env.logged and env.logged[0][2] == "sad"
+
+
+@pytest.mark.parametrize("data", [{}, {"tts": True}, {"tts": 0}, {"tts": "false"}, {"tts": None}])
+def test_only_boolean_false_turns_the_voice_off(env, data):
+    """구 클라(필드 없음)와 bool false가 아닌 값은 지금처럼 합성한다 — 관찰 lookup 플래그와 같은 규칙."""
+    env.pieces.extend(["소리 있는 문장입니다."])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi", **data})
+    assert ws.frames("chat_segment")[0]["audio_filename"] == "seg.wav"
+    assert len(env.tts) == 1
+
+
+def test_quiet_mode_on_the_legacy_single_frame_path(env, monkeypatch):
+    """단발 마무리(_finalize_chat — 일반 채팅·자비스 단발 공용)도 tts:false면 합성하지 않는다. 감정은 그대로."""
+    monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi", "tts": False})
+    res = ws.frames("chat_result")[0]
+    assert res["llm_response"] == "legacy reply" and res["emotion"] == "happy"
+    assert res["audio_filename"] is None and res["audio_url"] is None
+    assert env.tts == []

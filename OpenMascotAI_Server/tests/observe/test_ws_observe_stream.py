@@ -329,3 +329,16 @@ def test_continued_stream_speak_gets_continued_block(env, monkeypatch):
     messages = env.speak["messages"]
     assert "[이어지는 활동]" in messages[0]["content"]
     assert "[지금 화면]\nobserve.py 탭" in messages[-1]["content"]
+
+
+def test_quiet_mode_streams_observe_speech_without_synthesis(env, monkeypatch):
+    """조용한 모드(보고서 F10) — 관찰 패킷의 tts:false면 발화 세그먼트에 소리가 없다. 글·감정·기록은 그대로."""
+    tts = []
+    monkeypatch.setattr(segment_stream, "text_to_speech", lambda t, e: tts.append(t) or b"WAV")
+    env.pieces.extend(["오, 코드 짜시네요!"])
+    ws = FakeWebSocket()
+    asyncio.run(observe_handler.handle_observe(ws, "c1", {"image_id": env.image_id, "tts": False}, conn_key=CONN))
+    seg = ws.frames("chat_segment")[0]
+    assert seg["text"] == "오, 코드 짜시네요!" and seg["emotion"] == "happy"
+    assert seg["audio_filename"] == "" and seg["tts_enabled"] is False
+    assert tts == [] and env.logged

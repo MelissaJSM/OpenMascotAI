@@ -49,6 +49,12 @@ Files of the same person speaking in all five emotions work best. If you only ha
 
 With several graphics cards, choose which one handles speech synthesis. Putting it on a different card from the chat model spreads the memory load. Only selectable in GPU mode.
 
+### Quiet mode
+
+Turn on **Quiet mode** in the client's tray menu and the server stops making voice for that client. Text and expressions still arrive; only the per-sentence synthesis time and the graphics card load go away. Use it to chat in text only at night or during a meeting.
+
+The setting is per client and does not change Use TTS above. Notifications sent by other programs (see the external programs section in [Monitoring](monitoring.md)) follow the last setting that client sent.
+
 ## Emotion analysis
 
 Reads the emotion in the character's words to decide expression, motion and tone of voice. Without it the character always speaks with the same face. It is always on; you only choose where it runs.

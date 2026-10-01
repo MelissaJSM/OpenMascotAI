@@ -1,9 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/handlers/common.py
-# op 핸들러 공용 — 오류 응답, 대화 로그 기록, 임시 이미지 정리(temp_images 안쪽 파일만).
-# 사용처: handlers/chat·chat_support, Core/jarvis/turn, Core/observe/handler·notification, ws_loop(superseded 프레임).
+# op 핸들러 공용 — 오류 응답, 대화 로그 기록, 임시 이미지 정리(temp_images 안쪽 파일만), 조용한 모드 판정(tts_requested),
+# request_id 에코(echo_request_id — 로그 op·새 대화 시작).
+# 사용처: handlers/chat·chat_support, Core/jarvis/turn, Core/observe/handler·notification·greeting, ws_loop(superseded 프레임).
 # EN: Helpers shared by every WS op handler — error/superseded frames, recording a conversation log row
-#     (with the log_added push) and deleting temporary upload images (only files inside temp_images).
+#     (with the log_added push), deleting temporary upload images (only files inside temp_images) and the
+#     quiet-mode flag (payload tts:false skips synthesis only).
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -15,6 +17,22 @@ import Core.speech.audio_store as audio_store
 from Core.db.sql import DatabaseManager
 
 logger = logging.getLogger("server.handlers")
+
+
+def echo_request_id(data) -> str:
+    """요청-응답 짝짓기용 request_id를 문자열로 에코한다 — 없거나(None 포함) data가 dict가 아니면 빈 문자열, 문자열이 아니면 str().
+    로그 op 3종(handlers/logs)과 새 대화 시작(handlers/conversation)이 같은 규칙을 쓴다."""
+    rid = data.get("request_id") if isinstance(data, dict) else None
+    if isinstance(rid, str):
+        return rid
+    return "" if rid is None else str(rid)
+
+
+def tts_requested(data) -> bool:
+    """조용한 모드(보고서 F10) — 페이로드의 tts가 bool False일 때만 이 턴의 음성 합성을 건너뛴다(글·감정·표정 프레임은 그대로).
+    필드가 없거나(구 클라) 다른 값이면 지금처럼 합성한다 — 관찰 패킷 lookup 플래그와 같은 규칙. chat·observe·notification·
+    greeting 페이로드가 쓰고, 서버가 넣은 외부 트리거(notify)는 그 연결이 마지막으로 보낸 값을 따른다(ws_loop)."""
+    return not (isinstance(data, dict) and data.get("tts") is False)
 
 
 async def ws_error(ws: WebSocket, message: str, code: int = 500, req_id: str = ""):

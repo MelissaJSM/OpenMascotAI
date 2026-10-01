@@ -1,10 +1,11 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/routes/memory.py
-# 사실 기억 API(기억 탭) — 목록·추가·수정·삭제·범위별 초기화(scope=extracted|user)·사용자 메모(GET/PUT). 규칙은 memory_service, 라우트는 배선만.
+# 사실 기억 API(기억 탭) — 목록·추가·수정·삭제·범위별 초기화(scope=extracted|user)·사용자 메모(GET/PUT)·새 대화 시작(POST,
+# 보고서 F3 — 웹 버튼은 W3 몫). 규칙은 memory_service, 라우트는 배선만.
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 기억 탭(memory.js). 입력값은 원형 그대로
 # 서비스(Core/memory/service.py)에 넘긴다 — 타입·범위 검증을 서비스 한 곳에 모으기 위해서다.
-# EN: /api/memory/* — CRUD for extracted memory facts, scoped clearing, and the user's free-text note.
-#     Pure pass-through to Core/memory/service.py, which owns validation.
+# EN: /api/memory/* — CRUD for extracted memory facts, scoped clearing, the user's free-text note and
+#     "start a new conversation". Pure pass-through to Core/memory/service.py, which owns validation.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 
@@ -55,5 +56,11 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     async def memory_note_put(body: dict):
         """사용자 메모 저장 — body {"note": str}. 길이 상한 등 검증은 서비스가 한다."""
         return await asyncio.to_thread(memory_service.save_user_note, body.get("note"))
+
+    @router.post("/api/memory/new-conversation")
+    async def memory_new_conversation():
+        """새 대화 시작(보고서 F3) — 기록·기억은 두고 대화 맥락 경계만 마지막 로그 뒤로. {ok, error, boundary_log_id}.
+        메인 서버 재시작 없이 다음 턴부터 반영된다(메인 서버가 턴마다 DB 경계를 읽는다)."""
+        return await asyncio.to_thread(memory_service.start_new_conversation)
 
     return router

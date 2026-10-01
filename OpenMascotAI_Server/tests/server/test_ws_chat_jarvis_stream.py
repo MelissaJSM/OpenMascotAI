@@ -615,3 +615,43 @@ def test_stream_without_tools_records_no_tool_turn(env):
     env.turns.append([("content", "안녕!"), ("message", _msg("안녕!"))])
     _run(FakeWebSocket(), {"text": "안녕", "jarvis": _jarvis()})
     assert env.tool_turns == [None]
+
+
+def test_stream_tool_requests_carry_client_req_id_and_sequence(env):
+    """보안 S14 — 스트리밍 자비스 턴에서 서버가 먼저 문장을 보낸 뒤 부르는 도구도 그 턴을 연 클라 req_id(서버 turn_id가
+    아님)와 턴 안 순번을 싣는다. 진행 신호(status tool_running)도 같은 req_id."""
+    env.turns.append([("content", "열게요. "),
+                      ("message", _msg("열게요. ", [("launch_app", {"name_or_path": "메모장"})]))])
+    env.turns.append([("message", _msg("", [("launch_app", {"name_or_path": "계산기"})]))])
+    env.turns.append([("content", "다 열었어요! "), ("message", _msg("다 열었어요! "))])
+    ws = FakeWebSocket()
+
+    async def resolve_tools():
+        for _ in range(2):
+            req = await ws.next_request()
+            tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "둘 다 열어줘", "jarvis": _jarvis(), "req_id": "r-77"}, during=resolve_tools)
+    reqs = ws.frames("tool_request")
+    assert [(r["req_id"], r["seq"]) for r in reqs] == [("r-77", 0), ("r-77", 1)]
+    turn_id = ws.frames("chat_segment")[0]["turn_id"]
+    assert all(r["req_id"] != turn_id for r in reqs)
+    running = [f for f in ws.sent if f.get("op") == "status" and f.get("stage") == "tool_running"]
+    assert running and all(f.get("req_id") == "r-77" for f in running)
+
+
+def test_quiet_mode_skips_synthesis_in_jarvis_stream(env, monkeypatch):
+    """조용한 모드(보고서 F10) — 자비스 스트리밍 턴도 tts:false면 문장만 보내고 합성하지 않는다."""
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    tts = []
+    monkeypatch.setattr(segment_stream, "text_to_speech", lambda t, e: tts.append(t) or b"WAV")
+    monkeypatch.setattr(segment_stream, "store_wav", lambda b, h: ("seg.wav", "http://x/seg.wav"))
+    env.turns.append([("content", "메모장을 열게요. "), ("message", _msg("메모장을 열게요."))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "메모장", "jarvis": _jarvis(), "tts": False})
+    seg = ws.frames("chat_segment")[0]
+    assert seg["text"] == "메모장을 열게요." and seg["audio_filename"] == "" and seg["tts_enabled"] is False
+    assert tts == []
+    env.turns.append([("content", "다시 열게요. "), ("message", _msg("다시 열게요."))])
+    _run(FakeWebSocket(), {"text": "메모장", "jarvis": _jarvis()})
+    assert tts == ["다시 열게요."]                     # 필드가 없으면 지금처럼 합성
