@@ -309,6 +309,24 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void NewInstall_FrameLimitIs60Fps()
+        {
+            SettingsService.Init(_path, legacy: null);
+            Assert.AreEqual(60, GraphicsRules.TargetFps(SettingsService.Current.graphics.frameLimit), "새 설치 기본 60fps(결정 G1)");
+        }
+
+        [Test]
+        public void ExistingFile_KeepsSavedFrameLimit_NoMigration()
+        {
+            // 기본값을 60fps로 바꿔도 이미 저장된 값(구 기본 0.3 = 111fps 포함)은 그대로다 — 기본값 변경은 새 설치에만(결정 G1).
+            File.WriteAllText(_path, "{\"version\":5,\"graphics\":{\"presetId\":3,\"frameLimit\":0.3}}");
+            SettingsService.Init(_path, null);
+            Assert.AreEqual(0.3f, SettingsService.Current.graphics.frameLimit, 1e-6f);
+            Assert.AreEqual(111, GraphicsRules.TargetFps(SettingsService.Current.graphics.frameLimit));
+            StringAssert.Contains("\"frameLimit\":0.3", File.ReadAllText(_path).Replace(" ", ""), "로드가 파일 값을 바꿔 쓰지 않는다");
+        }
+
+        [Test]
         public void RestoreLastState_DefaultsOff_AndOldFilesReadAsOff()
         {
             Assert.IsFalse(new AppSettings().misc.restoreLastState, "기본 꺼짐");

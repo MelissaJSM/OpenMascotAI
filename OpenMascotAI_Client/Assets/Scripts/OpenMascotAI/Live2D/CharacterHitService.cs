@@ -131,6 +131,9 @@ namespace OpenMascotAI.Live2D
             if (_cam != null && _character != null && _character.Root != null)
             {
                 var ray = _cam.ScreenPointToRay(screenPos);
+                // 물리는 스크립트 시뮬레이션이고 자동 동기화도 꺼져 있다(P32 — ProjectSettings/DynamicsManager). 본을 따라 움직인 히트 콜라이더 위치를
+                // 레이캐스트 전에 물리 세계로 반영한다 — 빠지면 터치 판정이 로드 때 자세에 굳는다. 같은 프레임·같은 좌표는 위 캐시가 걸러 프레임당 한 번꼴.
+                Physics.SyncTransforms();
                 int n = Physics.RaycastNonAlloc(ray, _physHits, 100f);
                 float best = float.MaxValue;
                 for (int i = 0; i < n; i++)

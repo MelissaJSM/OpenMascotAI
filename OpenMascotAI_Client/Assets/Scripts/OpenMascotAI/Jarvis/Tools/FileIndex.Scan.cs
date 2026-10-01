@@ -261,14 +261,20 @@ namespace OpenMascotAI.Jarvis.Tools
             lock (Lock) token = _cts != null ? _cts.Token : new CancellationToken(true);
             Task.Run(() =>
             {
+                var thread = Thread.CurrentThread;
+                var priority = thread.Priority;
                 try
                 {
-                    Thread.CurrentThread.Priority = ThreadPriority.Lowest;
+                    thread.Priority = ThreadPriority.Lowest;
                     Thread.Sleep(2000);
                     if (!token.IsCancellationRequested) RescanNow(token);
                 }
                 catch (Exception e) { _log?.Invoke("[FileIndex] 재스캔 실패: " + e.Message); }
-                finally { Interlocked.Exchange(ref _rescanQueued, 0); }
+                finally
+                {
+                    Interlocked.Exchange(ref _rescanQueued, 0);
+                    RestorePriority(thread, priority);   // 풀 스레드는 재사용된다 — Lowest로 돌려주지 않는다(P25)
+                }
             });
         }
 

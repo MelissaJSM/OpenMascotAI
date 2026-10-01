@@ -90,6 +90,31 @@ namespace OpenMascotAI.Characters.Tests
         static string Summary(string line) => line.Substring(0, line.LastIndexOf("·로드", System.StringComparison.Ordinal));
 
         [Test]
+        public void SyncManifestClips_KeepsDefaultInstances_AndLoadsOnlyChangedFolderClips()
+        {
+            // P30(실제 .vrma): 체크 변경은 폴더 클립만 바꾼다 — 기본 세트 인스턴스는 그대로(기본 52클립 재로드 576~608ms 제거).
+            var charDir = Path.Combine(_packRoot, "Char");
+            CopySome(ShippedVrmaDir("idle", "neutral"), charDir, 2);
+            var names = Directory.GetFiles(charDir, "*.vrma").Select(Path.GetFileName).OrderBy(f => f, System.StringComparer.Ordinal).ToArray();
+            _set = new VrmMotionSet();
+            _set.Load(charDir, new[] { names[0] }, _packRoot, _holder.transform, new List<string>());
+            Assert.IsTrue(_set.DefaultsComplete);
+            var touchBefore = _set.DefaultTouch.ToList();
+            var idleBefore = _set.DefaultIdle.ToList();
+            var first = (VrmaClip)_set.Clips[names[0]];
+
+            var diag = new List<string>();
+            var removed = _set.SyncManifestClips(charDir, new[] { names[1] }, _holder.transform, diag);
+
+            CollectionAssert.AreEqual(new IVrmMotionClip[] { first }, removed);
+            Assert.IsFalse(_set.Clips.ContainsKey(names[0]));
+            Assert.IsTrue(_set.Clips.ContainsKey(names[1]), string.Join(" | ", diag));
+            CollectionAssert.AreEqual(touchBefore, _set.DefaultTouch, "기본 touch 인스턴스 그대로");
+            CollectionAssert.AreEqual(idleBefore, _set.DefaultIdle, "기본 idle 인스턴스 그대로");
+            Assert.IsNull(first.Pose, "뺀 폴더 클립은 폐기(숨은 인스턴스 파괴)");
+        }
+
+        [Test]
         public void LoadRoutine_LoadsTouchBeforeIdleAndReact()
         {
             var e = Routine(new List<string>());

@@ -29,3 +29,4 @@ MonoBehaviour:
     mipmapLimit: 0
     renderingPath: 1
     dynamicResolution: 0
+  suggestedFps: 0

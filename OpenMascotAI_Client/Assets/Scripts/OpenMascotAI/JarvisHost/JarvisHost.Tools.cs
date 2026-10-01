@@ -109,10 +109,10 @@ namespace OpenMascotAI.JarvisHost
             catch (Exception e) { DebugLog.Verbose("[JarvisHost] 캡처 대상 창 전면화 실패: " + e.Message); return false; }
         }
 
-        /// <summary>메인스레드 전용 — 창/모니터/주 화면을 GDI로 찍어 축소 후 JPEG 인코딩. 실패는 null.</summary>
+        /// <summary>메인스레드 전용 — 창/모니터/주 화면을 GDI로 찍어 긴 변 CaptureMaxSide 이하로 받고(DesktopCapture가 GPU 축소, P31) JPEG 인코딩. 실패는 null.</summary>
         static byte[] CaptureJpeg(int monitor, string windowTitle)
         {
-            Texture2D shot = null, scaled = null;
+            Texture2D shot = null;
             try
             {
                 if (!string.IsNullOrWhiteSpace(windowTitle))
@@ -123,60 +123,25 @@ namespace OpenMascotAI.JarvisHost
                     var r = w.Rect;
                     if (Win32.GetWindowRect(w.Handle, out var live) && live.W > 0 && live.H > 0) r = live;
                     if (r.W <= 0 || r.H <= 0) return null;
-                    shot = DesktopCapture.CaptureRegion(r.Left, r.Top, r.W, r.H);
+                    shot = DesktopCapture.CaptureRegion(r.Left, r.Top, r.W, r.H, CaptureMaxSide);
                 }
                 else if (monitor >= 2)
                 {
                     var mons = Win32.ListMonitors();
                     if (monitor > mons.Count) return null;
                     var b = mons[monitor - 1].Bounds;
-                    shot = DesktopCapture.CaptureRegion(b.Left, b.Top, b.W, b.H);
+                    shot = DesktopCapture.CaptureRegion(b.Left, b.Top, b.W, b.H, CaptureMaxSide);
                 }
-                else shot = DesktopCapture.CaptureFullPrimaryDisplay();
+                else shot = DesktopCapture.CaptureFullPrimaryDisplay(CaptureMaxSide);
 
                 if (shot == null) return null;
-                var source = shot;
-                if (Mathf.Max(shot.width, shot.height) > CaptureMaxSide)
-                {
-                    scaled = Downscale(shot, CaptureMaxSide);
-                    if (scaled != null) source = scaled;
-                }
-                return source.EncodeToJPG(CaptureJpegQuality);
+                return shot.EncodeToJPG(CaptureJpegQuality);   // 축소에 실패했으면 원본 크기 그대로 인코딩한다(종전 동작)
             }
             catch (Exception e) { DebugLog.Verbose("[JarvisHost] 화면 캡처 실패: " + e.Message); return null; }
             finally
             {
                 if (shot != null) Destroy(shot);
-                if (scaled != null) Destroy(scaled);
             }
-        }
-
-        /// <summary>긴 변이 maxSide가 되도록 GPU에서 축소(Blit → ReadPixels). 실패하면 null(원본 그대로 쓴다).</summary>
-        static Texture2D Downscale(Texture2D src, int maxSide)
-        {
-            float scale = (float)maxSide / Mathf.Max(src.width, src.height);
-            int w = Mathf.Max(1, Mathf.RoundToInt(src.width * scale));
-            int h = Mathf.Max(1, Mathf.RoundToInt(src.height * scale));
-            var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32);
-            var prev = RenderTexture.active;
-            Texture2D dst = null;
-            try
-            {
-                Graphics.Blit(src, rt);
-                RenderTexture.active = rt;
-                dst = new Texture2D(w, h, TextureFormat.RGB24, false);
-                dst.ReadPixels(new Rect(0, 0, w, h), 0, 0);
-                dst.Apply();
-                return dst;
-            }
-            catch (Exception e)
-            {
-                // ReadPixels·Apply가 던지면 반쯤 만든 텍스처가 남는다 — 원본으로 되돌아가기 전에 지운다.
-                if (dst != null) Destroy(dst);
-                DebugLog.Verbose("[JarvisHost] 캡처 축소 실패: " + e.Message);
-                return null;
-            }
-            finally { RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt); }
         }
 
         // Unity의 클립보드 API는 메인스레드 전용이다 — 클립보드 도구가 NeedsMainThread=true라 그대로 부를 수 있다.

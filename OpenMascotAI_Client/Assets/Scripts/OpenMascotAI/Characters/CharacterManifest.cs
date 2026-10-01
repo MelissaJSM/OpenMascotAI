@@ -112,8 +112,12 @@ namespace OpenMascotAI.Characters
         public string motionSource = "";
         /// <summary>VRM 전용 — 캐릭터 폴더 기준 .vrm 파일명. Live2D는 비움. VRM에서는 expressions[].file이 파일이 아니라 VRM 표정 키(happy/sad/…/커스텀 이름)다.</summary>
         public string vrm = "";
-        /// <summary>텍스처 품질 정책 문자열(TextureQuality enum 이름, 대소문자 무관). 코드는 TextureQuality 프로퍼티로 읽는다.</summary>
+        /// <summary>텍스처 품질 정책 문자열(TextureQuality enum 이름, 대소문자 무관). 코드는 TextureQuality 프로퍼티로 읽는다.
+        /// 필드가 없는 매니페스트는 Original로 읽힌다(기존 캐릭터·동봉 팩 해석 유지) — 새로 가져오는 캐릭터만 ApplyImportDefaults가 Down4096을 명시한다(결정 G3).</summary>
         public string textureQuality = "Original";
+        /// <summary>새로 가져오는 Live2D 캐릭터의 텍스처 품질(결정 G3, P23) — 8192² 원본은 VRAM·메모리가 각 256MB 더 들고,
+        /// 4K 기본 배율 표시 높이(약 1,323px)에서는 원본 최상위 해상도가 거의 쓰이지 않는다. 원본은 캐릭터 탭에서 고를 수 있다.</summary>
+        public const TextureQuality ImportTextureQuality = TextureQuality.Down4096;
         /// <summary>표정 슬롯 4개(EmotionSlots.All 순서). Normalize가 비어 있으면 기본 4슬롯으로 채운다.</summary>
         public ExpressionSlot[] expressions = DefaultSlots();
         /// <summary>대기(유휴) 모션 — 캐릭터 폴더 기준 상대 경로. 체크된 것만 담긴다(모션 체크리스트).</summary>
@@ -167,6 +171,16 @@ namespace OpenMascotAI.Characters
             get => Enum.TryParse(textureQuality, true, out TextureQuality q) && Enum.IsDefined(typeof(TextureQuality), q)
                 ? q : TextureQuality.Original;
             set => textureQuality = value.ToString();
+        }
+
+        /// <summary>
+        /// 새로 가져오는 캐릭터의 기본값을 명시해 둔다(CharacterLibrary.FinishImport 전용) — Live2D는 텍스처 품질 ImportTextureQuality(Down4096).
+        /// 필드 기본값을 바꾸지 않고 저장 파일에 적는 이유: 필드가 없는 기존 매니페스트(기존 캐릭터·동봉 루시아 사본)의 해석은 Original 그대로여야 한다.
+        /// VRM은 텍스처 품질 옵션 대상이 아니라(캐릭터 탭이 잠근다) Original 그대로 둔다.
+        /// </summary>
+        public void ApplyImportDefaults()
+        {
+            if (Kind == CharacterKind.Live2D) TextureQuality = ImportTextureQuality;
         }
 
         /// <summary>type 문자열의 enum 뷰 — "Vrm"(대소문자 무관)만 Vrm, 그 외(빈 값 포함)는 Live2D.</summary>

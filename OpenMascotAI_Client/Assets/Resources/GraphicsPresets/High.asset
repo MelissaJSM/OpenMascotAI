@@ -16,7 +16,7 @@ MonoBehaviour:
   config:
     qualityLevel: 3
     vsync: 0
-    antiMode: 4
+    antiMode: 0
     msaaQuality: 1
     fxaaFastMode: 1
     fxaaKeepAlpha: 1
@@ -29,3 +29,4 @@ MonoBehaviour:
     mipmapLimit: 1
     renderingPath: 1
     dynamicResolution: 0
+  suggestedFps: 0

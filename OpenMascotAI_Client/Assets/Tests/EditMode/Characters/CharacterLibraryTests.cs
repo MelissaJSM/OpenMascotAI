@@ -238,5 +238,28 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual("Hiyori", r.Entry.Id);
             Assert.AreEqual("hiyori", r.Entry.Manifest.displayName);
         }
+
+        [Test]
+        public void FinishImport_Live2D_WritesDown4096Explicitly()
+        {
+            // 결정 G3(P23): 새로 가져오는 Live2D 캐릭터의 텍스처 기본은 4096 축소 — 매니페스트에 명시해 저장한다.
+            var lib = Lib(); lib.EnsureDefault(out _);
+            var src = Path.Combine(_external, "Hiyori"); WriteFake(src, "hiyori");
+            Assert.IsTrue(lib.ValidateImport(Path.Combine(src, "hiyori.model3.json"), out var plan, out var err), err);
+            CharacterLibrary.CopyDirectory(plan.SourceDir, plan.DestinationDir);
+            var r = lib.FinishImport(plan);
+            Assert.IsTrue(r.Success, r.Error);
+            Assert.AreEqual(TextureQuality.Down4096, r.Entry.Manifest.TextureQuality);
+            var saved = File.ReadAllText(Path.Combine(plan.DestinationDir, CharacterManifest.FileName)).Replace(" ", "");
+            StringAssert.Contains("\"textureQuality\":\"Down4096\"", saved);
+        }
+
+        [Test]
+        public void EnsureDefault_KeepsPackTextureQuality()
+        {
+            // 동봉 기본 캐릭터는 팩 매니페스트 값 그대로 — 가져오기 기본값 변경(G3)이 기존·동봉 캐릭터에 닿지 않는다.
+            var lib = Lib(); lib.EnsureDefault(out _);
+            Assert.AreEqual(TextureQuality.Original, lib.Get("Lucia").Manifest.TextureQuality);
+        }
     }
 }

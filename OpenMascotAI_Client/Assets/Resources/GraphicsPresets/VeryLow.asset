@@ -15,7 +15,7 @@ MonoBehaviour:
   displayName: VeryLow
   config:
     qualityLevel: 0
-    vsync: 2
+    vsync: 0
     antiMode: 0
     msaaQuality: 1
     fxaaFastMode: 1
@@ -29,3 +29,4 @@ MonoBehaviour:
     mipmapLimit: 3
     renderingPath: 1
     dynamicResolution: 1
+  suggestedFps: 30

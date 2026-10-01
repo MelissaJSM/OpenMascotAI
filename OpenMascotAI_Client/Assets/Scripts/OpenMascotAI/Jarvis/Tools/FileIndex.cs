@@ -132,6 +132,24 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception) { return Array.Empty<string>(); }
         }
 
+        /// <summary>
+        /// 색인 기동 판정 키(P25) — 자비스 모드(enabled)와 색인 사용(fileIndexOn)이 모두 켜져야 run=true이고, 그때만 범위·감시 설정을 싣는다.
+        /// 하나라도 꺼져 있으면 범위·감시와 무관하게 같은 "정지" 키라서, 꺼진 동안 범위를 바꿔도 재기동(전체 재스캔)하지 않는다.
+        /// 자비스가 꺼진 새 설치 기본값에서도 사용자 폴더 전체를 훑고 감시하던 문제(첫 실행 실측 279,097개)의 판정부 — JarvisHost.ApplyFileIndexSettings가 쓴다.
+        /// </summary>
+        public static (bool run, bool allDrives, bool watch) PlanFor(OpenMascotAI.Settings.JarvisSettings j)
+            => j != null && j.enabled && j.fileIndexOn ? (true, j.fileIndexAllDrives, j.fileIndexWatch) : (false, false, false);
+
+        /// <summary>
+        /// 스레드풀 스레드의 우선순위를 되돌린다(실패는 무시). 색인 작업이 Lowest로 내린 풀 스레드는 다음 작업(Unity 작업·자비스 도구 등)에
+        /// 재사용되므로 그대로 돌려주면 무관한 작업까지 느려진다(P25) — Lowest로 내린 곳은 finally에서 이걸 부른다.
+        /// </summary>
+        internal static void RestorePriority(Thread thread, ThreadPriority priority)
+        {
+            try { thread.Priority = priority; }
+            catch (Exception) { }
+        }
+
         // ── 기동·중지 ───────────────────────────────────────────────────────
         /// <summary>
         /// 기동(JarvisHost.Bind) — 메인스레드에서는 설정만 잡고 즉시 돌아온다. 캐시 로드·감시자
@@ -155,9 +173,11 @@ namespace OpenMascotAI.Jarvis.Tools
             }
             Task.Run(() =>
             {
+                var thread = Thread.CurrentThread;
+                var priority = thread.Priority;
                 try
                 {
-                    Thread.CurrentThread.Priority = ThreadPriority.Lowest;
+                    thread.Priority = ThreadPriority.Lowest;
                     TryLoadCache();                              // 있으면 이 시점부터 검색 즉답
                     if (token.IsCancellationRequested) return;
                     if (watch) StartWatchers(token);
@@ -167,6 +187,7 @@ namespace OpenMascotAI.Jarvis.Tools
                     RescanNow(token);
                 }
                 catch (Exception e) { _log?.Invoke("[FileIndex] 색인 준비 실패: " + e.Message); }
+                finally { RestorePriority(thread, priority); }   // 풀 스레드는 재사용된다 — Lowest로 돌려주지 않는다(P25)
             });
         }
 

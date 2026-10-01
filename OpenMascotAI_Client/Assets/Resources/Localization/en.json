@@ -3381,6 +3381,11 @@
       "ctx": ""
     },
     {
+      "ko": "현재 그래픽 API에서는 효과가 없습니다",
+      "en": "Has no effect with the current graphics API",
+      "ctx": ""
+    },
+    {
       "ko": "현재 버전",
       "en": "Current version",
       "ctx": ""

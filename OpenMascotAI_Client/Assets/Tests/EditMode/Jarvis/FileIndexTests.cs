@@ -115,6 +115,40 @@ namespace OpenMascotAI.Jarvis.Tests
             StringAssert.EndsWith("보고서.txt", r[0]);
         }
 
+        // ── 기동 판정(P25) ──────────────────────────────────────────────────
+        // 자비스가 꺼져 있으면(새 설치 기본) 색인 설정이 켜져 있어도 사용자 폴더를 훑지 않는다 — 새 설치 첫 실행에서
+        // 27만 9천 개를 색인하고 감시하던 문제(보고서 P25). 판정 키가 같으면 JarvisHost가 재기동하지 않는다.
+        [Test]
+        public void PlanFor_JarvisOff_StopsIndex_EvenWhenIndexSettingIsOn()
+        {
+            var j = new OpenMascotAI.Settings.JarvisSettings { enabled = false, fileIndexOn = true, fileIndexWatch = true };
+            Assert.IsFalse(FileIndex.PlanFor(j).run);
+        }
+
+        [Test]
+        public void PlanFor_JarvisOn_FollowsIndexSettings()
+        {
+            var j = new OpenMascotAI.Settings.JarvisSettings { enabled = true, fileIndexOn = true, fileIndexAllDrives = true, fileIndexWatch = false };
+            var plan = FileIndex.PlanFor(j);
+            Assert.IsTrue(plan.run);
+            Assert.IsTrue(plan.allDrives);
+            Assert.IsFalse(plan.watch);
+            j.fileIndexOn = false;
+            Assert.IsFalse(FileIndex.PlanFor(j).run, "색인 설정을 끄면 자비스가 켜져 있어도 정지");
+        }
+
+        [Test]
+        public void PlanFor_Stopped_KeyIgnoresScope()
+        {
+            // 꺼진 동안 범위·감시를 바꿔도 키가 같아 재기동(전체 재스캔)이 일어나지 않는다.
+            var a = new OpenMascotAI.Settings.JarvisSettings { enabled = false, fileIndexAllDrives = false, fileIndexWatch = true };
+            var b = new OpenMascotAI.Settings.JarvisSettings { enabled = false, fileIndexAllDrives = true, fileIndexWatch = false };
+            var c = new OpenMascotAI.Settings.JarvisSettings { enabled = true, fileIndexOn = false, fileIndexAllDrives = true };
+            Assert.AreEqual(FileIndex.PlanFor(a), FileIndex.PlanFor(b));
+            Assert.AreEqual(FileIndex.PlanFor(a), FileIndex.PlanFor(c));
+            Assert.AreEqual(FileIndex.PlanFor(a), FileIndex.PlanFor(null), "설정 없음도 정지");
+        }
+
         // ── 통합(임시 폴더) ─────────────────────────────────────────────────
         void BuildTree()
         {

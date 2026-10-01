@@ -160,33 +160,35 @@ namespace OpenMascotAI.JarvisHost
                                                                                     () => _routines, () => RecentCalls, () => _dispatcher, () => Registry));
             Debug.Log($"[JarvisHost] 도구 {Registry.Count}개 등록");
 
-            ApplyFileIndexSettings();   // 파일 이름 색인 — 설정(범위·감시)대로 기동
+            ApplyFileIndexSettings();   // 파일 이름 색인 — 자비스 모드·설정(범위·감시)대로 기동하거나 멈춘다
         }
 
-        // 마지막으로 적용한 색인 설정 — 설정 확인 커밋 때 바뀐 경우에만 재기동한다(색인 재구축은 무겁다).
-        (bool on, bool drives, bool watch)? _fileIndexApplied;
+        // 마지막으로 적용한 색인 판정 키(FileIndex.PlanFor) — 바뀐 경우에만 재기동한다(색인 재구축은 무겁다).
+        (bool run, bool allDrives, bool watch)? _fileIndexApplied;
 
         /// <summary>
-        /// 파일 색인을 현재 설정(jarvis.fileIndex*)대로 (재)기동 — Bind와 설정 커밋
-        /// (UiRuntimeBootstrap.WireJarvis가 SettingsCommitted에 연결)에서 부른다.
+        /// 파일 색인을 현재 설정대로 (재)기동하거나 멈춘다 — Bind, 설정 커밋(UiRuntimeBootstrap.WireJarvis가 SettingsCommitted에 연결),
+        /// 자비스 마스터 토글(설정 탭·트레이/우클릭 — 커밋 없이 즉시 저장이라 커밋 이벤트가 오지 않는다)에서 부른다.
+        /// 자비스 모드가 꺼져 있으면 색인을 멈춘다(P25, 판정은 FileIndex.PlanFor) — 꺼진 기본값에서도 사용자 폴더 전체를 훑고 감시하던 문제.
         /// 기본 범위 = 내 폴더(프로필) 전체, 토글 시 모든 드라이브(범위 2단 단순화 — 2026-08-28 피드백).
         /// </summary>
         public void ApplyFileIndexSettings()
         {
             var j = Settings; if (j == null) return;
-            var key = (j.fileIndexOn, j.fileIndexAllDrives, j.fileIndexWatch);
-            if (_fileIndexApplied == key) return;
-            _fileIndexApplied = key;
-            if (!j.fileIndexOn)
+            var plan = OpenMascotAI.Jarvis.Tools.FileIndex.PlanFor(j);
+            if (_fileIndexApplied == plan) return;
+            _fileIndexApplied = plan;
+            if (!plan.run)
             {
                 OpenMascotAI.Jarvis.Tools.FileIndex.Start(null);   // 중지 + 비활성(검색은 실시간 열거 폴백)
-                Debug.Log("[JarvisHost] 파일 색인 꺼짐 — find_files는 실시간 열거만 사용");
+                Debug.Log(j.enabled ? "[JarvisHost] 파일 색인 꺼짐 — find_files는 실시간 열거만 사용"
+                                    : "[JarvisHost] 자비스 모드 꺼짐 — 파일 색인 정지");
                 return;
             }
-            var roots = j.fileIndexAllDrives
+            var roots = plan.allDrives
                 ? OpenMascotAI.Jarvis.Tools.FileIndex.DriveRoots()
                 : OpenMascotAI.Jarvis.Tools.FileIndex.ProfileRoots();
-            OpenMascotAI.Jarvis.Tools.FileIndex.Start(_dataDir, roots, Debug.Log, watch: j.fileIndexWatch);
+            OpenMascotAI.Jarvis.Tools.FileIndex.Start(_dataDir, roots, Debug.Log, watch: plan.watch);
         }
 
         /// <summary>종료 정리 — 색인 중지·예약 종료 취소·대기 요청 전부 shutdown 실패로 응답·메인스레드 큐의 대기자 해제.</summary>

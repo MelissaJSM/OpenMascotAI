@@ -374,12 +374,13 @@ namespace OpenMascotAI.Capture
             if (captureWidth <= 0 || captureHeight <= 0)
                 yield break;
 
-            // 실제 화면 캡처 수행
+            // 실제 화면 캡처 수행 — 보관·전송본은 긴 변 GalleryMaxLongSide 이하(P31)
             Texture2D tex = DesktopCapture.CaptureRegion(
                 screenX,
                 screenY,
                 captureWidth,
-                captureHeight
+                captureHeight,
+                DesktopCapture.GalleryMaxLongSide
             );
 
             if (tex != null)
@@ -407,7 +408,7 @@ namespace OpenMascotAI.Capture
         {
             yield return null;
 
-            Texture2D tex = DesktopCapture.CaptureFullPrimaryDisplay();
+            Texture2D tex = DesktopCapture.CaptureFullPrimaryDisplay(DesktopCapture.GalleryMaxLongSide);   // 보관·전송본 긴 변 상한(P31)
             if (tex != null)
             {
                 if (galleryManager != null)

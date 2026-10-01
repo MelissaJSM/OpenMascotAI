@@ -41,6 +41,14 @@ namespace OpenMascotAI.Settings
             return cfg ?? gfx.custom;
         }
 
+        /// <summary>presetId(0~5) 프리셋의 권장 fps(GraphicsPresetAsset.suggestedFps). 범위 밖·미설정·커스텀이면 0(프레임 제한을 건드리지 않음).</summary>
+        public int SuggestedFpsOf(int presetId)
+        {
+            if (presetId < 0 || presetId >= presets.Count) return 0;
+            var asset = presets[presetId];
+            return asset != null ? Mathf.Max(0, asset.suggestedFps) : 0;
+        }
+
         /// <summary>presetId(0~5)의 config. 범위 밖·미설정이면 null.
         /// 반환값은 에셋의 공유 인스턴스다 — 절대 변경하지 말 것(변경 필요 시 .Clone()).</summary>
         public GraphicsConfig ConfigOf(int presetId)

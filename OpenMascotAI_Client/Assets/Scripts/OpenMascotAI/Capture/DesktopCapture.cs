@@ -1,10 +1,10 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Capture/DesktopCapture.cs
 // GDI(BitBlt → GetDIBits)로 화면 영역을 32bpp로 찍는 정적 유틸. 모든 캡처 경로의 코어(CaptureRegionBgrx) 위에
-// RGBA 변환·Texture2D 생성을 얹는다. SnippingOverlay(핫키 캡처)·DesktopObserver(리얼톡 관찰, 워커 스레드)·JarvisHost.Tools(스크린샷 도구)가
-// 부르고, TransparentApp가 창이 놓인 모니터를 SetTargetMonitorRect로 알려 준다.
-// EN: GDI screen capture (BitBlt/GetDIBits) with a raw BGRX core reused by the hotkey snipper (main thread, Texture2D)
-//     and the RealTalk observer (worker thread, PixelSampler). Target monitor rect is set by TransparentApp.
+// Texture2D 생성(재사용 버퍼 → 알파만 채워 BGRA32로 바로 업로드 → 선택적 GPU 축소, P31)을 얹는다. SnippingOverlay(핫키 캡처)·
+// DesktopObserver(리얼톡 관찰, 워커 스레드)·JarvisHost.Tools(스크린샷 도구)가 부르고, TransparentApp가 창이 놓인 모니터를 SetTargetMonitorRect로 알려 준다.
+// EN: GDI screen capture (BitBlt/GetDIBits) with a raw BGRX core reused by the hotkey snipper (main thread, BGRA32 Texture2D from a
+//     reused buffer, optionally GPU-downscaled) and the RealTalk observer (worker thread, PixelSampler). Target monitor rect is set by TransparentApp.
 // ──────────────────────────────────────────────────────────────────────────────
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
 using System;
@@ -181,57 +181,59 @@ namespace OpenMascotAI.Capture
         // ─────────────────────────────────────────
 
         /// <summary>
+        /// 핫키 캡처 보관·전송본의 긴 변 상한(px, P31) — SnippingOverlay가 갤러리에 넣기 전에 이 크기로 줄인다.
+        /// 4K 원본(3840×2160)을 그대로 두면 장당 텍스처 32MB와 CPU 사본이 전송 전까지 남고 업로드 JPG도 커진다. 1920이면 FHD 화면은 원본 그대로,
+        /// 4K는 절반이다 — 작은 글자(7~8pt급)는 판독력이 다소 떨어질 수 있으니 바꿀 때는 서버 비전 모델의 글자 판독을 함께 확인한다.
+        /// (자비스 스크린샷 도구는 별도 상한 1280 — JarvisHost.Tools.CaptureMaxSide)
+        /// </summary>
+        public const int GalleryMaxLongSide = 1920;
+
+        // 메인 스레드 캡처(CaptureRegion) 전용 재사용 버퍼 — 크기가 같으면 다시 할당하지 않는다(P31: 캡처마다 원본 크기 byte[] 2개를 만들던 것).
+        // 크기가 바뀌면 정확한 크기로 새로 만든다(LoadRawTextureData는 텍스처 크기와 같은 길이를 받는다). 워커 스레드 관찰 경로(DesktopObserver)는 자기 버퍼를 쓴다.
+        private static byte[] s_mainBgra;
+
+        /// <summary>
         /// 대상 모니터 전체(미지정 시 주 모니터)를 캡처하여 Texture2D로 반환합니다.
-        /// (예: Shift + Pause 단축키 기능 등에서 사용)
+        /// (예: Shift + Pause 단축키 기능 등에서 사용) maxLongSide &gt; 0이면 긴 변을 그 이하로 줄여 돌려준다(CaptureRegion 참고).
         /// </summary>
         /// <returns>캡처된 화면 이미지 (Texture2D)</returns>
-        public static Texture2D CaptureFullPrimaryDisplay()
+        public static Texture2D CaptureFullPrimaryDisplay(int maxLongSide = 0)
         {
             var mon = s_targetMonitor;
-            if (mon != null) return CaptureRegion(mon.Left, mon.Top, mon.Width, mon.Height);
+            if (mon != null) return CaptureRegion(mon.Left, mon.Top, mon.Width, mon.Height, maxLongSide);
             int width = GetSystemMetrics(SM_CXSCREEN);
             int height = GetSystemMetrics(SM_CYSCREEN);
-            return CaptureRegion(0, 0, width, height);
+            return CaptureRegion(0, 0, width, height, maxLongSide);
         }
 
         /// <summary>
-        /// 화면의 특정 영역을 캡처하여 Texture2D로 반환합니다.
+        /// 화면의 특정 영역을 캡처하여 Texture2D로 반환합니다(메인 스레드 전용). 재사용 버퍼에 GDI 32bpp(BGRA, 알파 0)를 받아 알파만 255로 채운 뒤
+        /// 채널 변환 없이 BGRA32로 바로 올린다(P31 — 관리 코드 RGBA 변환 루프와 캡처마다의 원본 크기 배열 2개를 없앴다). 결과는 읽기 가능(EncodeToJPG용).
+        /// maxLongSide &gt; 0이고 긴 변이 그보다 크면 GPU에서 줄인 RGB24 사본(읽기 가능)을 돌려주고 원본 텍스처는 파괴한다(축소 실패면 원본).
         /// </summary>
-        public static Texture2D CaptureRegion(int screenX, int screenY, int width, int height)
+        public static Texture2D CaptureRegion(int screenX, int screenY, int width, int height, int maxLongSide = 0)
         {
-            byte[] rgba = CaptureRegionRaw(screenX, screenY, width, height);
-            if (rgba == null) return null;
-
-            // Texture2D 생성 및 데이터 로드 (메인 스레드에서만 호출 가능)
-            Texture2D tex = new Texture2D(width, height, TextureFormat.RGBA32, false);
-            tex.LoadRawTextureData(rgba);
-            tex.Apply();
-
-            return tex;
-        }
-
-        /// <summary>
-        /// 화면의 특정 영역을 캡처하여 Raw Byte Array (RGBA)로 반환합니다.
-        /// (메인 스레드가 아닌 곳에서도 호출 가능)
-        /// 행 순서는 GDI bottom-up 그대로(row 0 = 아래쪽) — Unity 텍스처 원시 데이터 규약과 같아 LoadRawTextureData에 바로 넣으면 화면과 같은 방향이 된다.
-        /// </summary>
-        public static byte[] CaptureRegionRaw(int screenX, int screenY, int width, int height)
-        {
-            byte[] bgrx = null;
-            if (!CaptureRegionBgrx(screenX, screenY, width, height, ref bgrx, out _)) return null;
-
-            // BGRX → RGBA 채널 변환(행 순서 유지)
-            int n = width * height;
-            byte[] rgba = new byte[n * 4];
-            for (int i = 0; i < n; i++)
+            if (width <= 0 || height <= 0)
             {
-                int o = i * 4;
-                rgba[o + 0] = bgrx[o + 2]; // R
-                rgba[o + 1] = bgrx[o + 1]; // G
-                rgba[o + 2] = bgrx[o + 0]; // B
-                rgba[o + 3] = 255;         // A
+                DebugLog.Verbose($"CaptureRegion: 유효하지 않은 크기입니다 ({width}x{height})");
+                return null;
             }
-            return rgba;
+            int needed = width * height * 4;
+            if (s_mainBgra == null || s_mainBgra.Length != needed) s_mainBgra = new byte[needed];
+            if (!CaptureRegionBgrx(screenX, screenY, width, height, ref s_mainBgra, out _)) return null;
+            OpenMascotAI.Capture.Sampling.PixelSampler.FillOpaqueAlpha(s_mainBgra, needed);   // GDI 알파 0 → 255(색 채널은 그대로)
+
+            // 행 순서는 GDI bottom-up 그대로 — Unity 텍스처 원시 데이터 규약(row 0 = 아래쪽)과 같아 화면과 같은 방향이 된다.
+            var tex = new Texture2D(width, height, TextureFormat.BGRA32, false);
+            tex.LoadRawTextureData(s_mainBgra);
+            tex.Apply(false, false);   // 읽기 가능 유지 — 축소 없이 갤러리에 들어가면 업로드 때 EncodeToJPG가 CPU 사본을 읽는다
+
+            if (maxLongSide > 0 && OpenMascotAI.Layout.ImageFit.LongSide(width, height, maxLongSide, out int w, out int h))
+            {
+                var small = TextureScaler.Downscale(tex, w, h, TextureFormat.RGB24, keepReadable: true);
+                if (small != null) { UnityEngine.Object.Destroy(tex); return small; }
+            }
+            return tex;
         }
 
         /// <summary>

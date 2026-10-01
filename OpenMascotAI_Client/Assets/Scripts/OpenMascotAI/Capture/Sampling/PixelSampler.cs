@@ -19,6 +19,19 @@ namespace OpenMascotAI.Capture.Sampling
     public static class PixelSampler
     {
         /// <summary>
+        /// 32bpp BGRA 버퍼의 알파(픽셀마다 4번째 바이트)를 255로 채운다 — 색 채널은 그대로. GDI(BI_RGB) 결과는 알파가 0이라
+        /// BGRA32 텍스처로 바로 올리면(핫키 캡처, P31) 투명해진다. byteCount(4의 배수로 내려 본다)까지만 쓴다 — 재사용 버퍼가 더 커도 된다.
+        /// </summary>
+        /// <param name="bgra">픽셀 버퍼(B,G,R,A 순)</param>
+        /// <param name="byteCount">채울 바이트 수(0 ≤ byteCount ≤ bgra.Length)</param>
+        public static void FillOpaqueAlpha(byte[] bgra, int byteCount)
+        {
+            if (bgra == null) throw new ArgumentNullException(nameof(bgra));
+            if (byteCount < 0 || byteCount > bgra.Length) throw new ArgumentOutOfRangeException(nameof(byteCount));
+            for (int i = 3; i < byteCount; i += 4) bgra[i] = 255;
+        }
+
+        /// <summary>
         /// BGRX 원본을 최근접 샘플링으로 dstW×dstH RGBA(bottom-up)로 채운다.
         /// 인덱스 규칙은 기존 DesktopObserver.ResizeToLowRes와 동일: srcX = floor(x * (float)srcW / dstW), srcY = floor(y * (float)srcH / dstH)
         /// (단정도 float 곱 → floor). 따라서 같은 입력에 대해 기존 경로(전화면 Color32 변환 후 리사이즈)와 픽셀 단위로 같은 결과가 나온다.

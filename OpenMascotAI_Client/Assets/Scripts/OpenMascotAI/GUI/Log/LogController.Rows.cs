@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Log/LogController.Rows.cs
-// LogController의 행 생성·프로필 조각 — 목록을 배치 코루틴으로 행으로 바꾸고(CreatePrefabsRoutine→CreateSingleLogItem),
+// LogController의 행 생성·프로필 조각 — 목록을 시간 예산(프레임당 6ms) 배치 코루틴으로 행으로 바꾸고(CreatePrefabsRoutine→CreateSingleLogItem),
 // 캐릭터 호스트 이벤트로 떠 있는 어시스턴트 프로필을 갱신하며(AttachCharacterHost/RefreshProfiles), '대화만 보기' 토글
 // (SetConversationOnly, 로그창 툴바)과 한글 폰트 차용(ChatFont)을 담당한다. 행 자체는 ChatRowBuilder가 만든다.
 // EN: Row-building partial of LogController — batched coroutine that turns LogData into ChatRowBuilder rows,
@@ -75,8 +75,13 @@ namespace OpenMascotAI.GUI.Log
 
         #region Log Item Creation (로그 아이템 생성)
 
+        /// <summary>한 프레임에 행을 만드는 시간 상한(ms, P27) — 개수(10행) 대신 시간으로 자른다. 넘으면 배치 끝에 한 번만 레이아웃을 확정하고 다음 프레임으로.</summary>
+        const double RowBuildBudgetMs = 6.0;
+
         /// <summary>
         /// 로그 아이템들을 코루틴을 통해 분산 생성합니다. (프레임 드랍 방지)
+        /// 배치는 시간 예산(RowBuildBudgetMs)으로 자르고, 강제 레이아웃(PinScrollToBottom)은 배치 끝에 한 번 — 행 실측은 ChatRow가
+        /// 기억하므로(P27) 강제 레이아웃이 기존 행을 다시 재지 않는다(구 방식: 10행마다 전 행 × TMP 실측 = 전체 O(N²)).
         /// </summary>
         private IEnumerator CreatePrefabsRoutine(List<LogData> logDataList)
         {
@@ -87,8 +92,7 @@ namespace OpenMascotAI.GUI.Log
             // 일반적인 메신저처럼 과거 대화가 위, 최신 대화가 아래에 위치하도록 함
             logDataList.Sort((a, b) => a.id.CompareTo(b.id));
 
-            int count = 0;
-            const int batchSize = 10; // 한 프레임당 생성 개수
+            var batchClock = System.Diagnostics.Stopwatch.StartNew();   // 이번 프레임 배치에 쓴 시간
 
             // 최신부터 거꾸로 채운다(2026-09-11): 최신 행을 먼저 만들어 맨 아래에 두고, 옛 행은
             // SetAsFirstSibling으로 위에 끼워 넣으며 배치마다 바닥에 고정한다. 그래서 첫 프레임부터
@@ -102,12 +106,12 @@ namespace OpenMascotAI.GUI.Log
                 if (!ChatLogFilter.ShouldShow(log.user, conversationOnly)) continue;
                 var entry = CreateSingleLogItem(log);
                 if (entry != null) entry.SetAsFirstSibling();
-                count++;
 
-                if (count % batchSize == 0)
+                if (batchClock.Elapsed.TotalMilliseconds >= RowBuildBudgetMs)
                 {
-                    PinScrollToBottom();   // 이번 프레임 렌더 전에 레이아웃을 확정하고 바닥 고정
+                    PinScrollToBottom();   // 배치 끝에 한 번 — 이번 프레임 렌더 전에 레이아웃을 확정하고 바닥 고정
                     yield return null;
+                    batchClock.Restart();
                 }
             }
 

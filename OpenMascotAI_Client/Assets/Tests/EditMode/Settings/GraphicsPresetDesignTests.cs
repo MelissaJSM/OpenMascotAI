@@ -60,6 +60,60 @@ namespace OpenMascotAI.Settings.Tests
             }
         }
         [Test]
+        public void LowerPresets_UseFrameLimitInsteadOfVsync()
+        {
+            // 결정 G2(P22): 수직 동기 1·2는 144Hz 모니터에서 144·72fps가 되어 저사양 프리셋이 High보다 더 많이 그렸다.
+            // VeryLow·Low·Medium은 수직 동기를 끄고, 고를 때 프레임 제한 슬라이더를 권장 fps(30·45·60)로 옮긴다.
+            var lib = LoadLibrary();
+            int[] expected = { 30, 45, 60 };
+            for (int i = 0; i < expected.Length; i++)
+            {
+                var p = lib.presets[i];
+                Assert.AreEqual(0, p.config.vsync, $"{p.displayName}: 수직 동기 대신 프레임 제한");
+                Assert.AreEqual(expected[i], p.suggestedFps, $"{p.displayName}: 권장 fps");
+                Assert.AreEqual(expected[i], lib.SuggestedFpsOf(i));
+            }
+            for (int i = expected.Length; i < lib.presets.Count; i++)
+                Assert.AreEqual(0, lib.presets[i].suggestedFps, $"{lib.presets[i].displayName}: High 이상은 프레임 제한을 건드리지 않는다");
+        }
+
+        [Test]
+        public void UpToHigh_HaveNoMsaa_TopTiersKeepMsaa8x()
+        {
+            // 결정 G2(P21): 기본 High의 MSAA 4x는 Live2D 가장자리를 1배 화면에서 알아보기 어려워 껐다. Medium(2x)도 끈다 —
+            // 남겨 두면 Medium이 High보다 무거워지는 역전(2026-08 재설계가 막으려던 것, K4 검토). VeryHigh·Ultra는 8x 유지.
+            var lib = LoadLibrary();
+            for (int i = 0; i <= 3; i++)
+            {
+                Assert.IsFalse(GraphicsRules.IsMsaa(lib.presets[i].config.antiMode), $"{lib.presets[i].displayName}: MSAA 없음");
+                Assert.AreEqual(0, GraphicsRules.EngineMsaa(lib.presets[i].config));
+            }
+            for (int i = 4; i < lib.presets.Count; i++)
+                Assert.AreEqual(8, GraphicsRules.EngineMsaa(lib.presets[i].config), $"{lib.presets[i].displayName}: MSAA 8x 유지");
+        }
+
+        [Test]
+        public void EveryPreset_HasAFrameCap_NewInstallIs60Fps()
+        {
+            // 인트로는 그래픽 탭 전체 적용이 없어 프레임 페이싱만 따로 적용한다(K4 검토) — 어떤 프리셋이든 상한이 있어야 하고,
+            // 새 설치(High·기본 슬라이더)는 60fps다. 독립 실행형 기본 품질 레벨(Medium)의 수직 동기가 0이라 이게 없으면 인트로가 무제한으로 그린다.
+            var lib = LoadLibrary();
+            var fresh = new GraphicsSettings();
+            Assert.AreEqual(60, GraphicsRules.TargetFrameRateFor(GraphicsPresetLibrary.Resolve(lib, fresh), fresh.frameLimit));
+            for (int i = 0; i < lib.presets.Count; i++)
+                Assert.IsNotNull(GraphicsRules.TargetFrameRateFor(lib.presets[i].config, fresh.frameLimit), $"{lib.presets[i].displayName}: 프레임 상한");
+        }
+
+        [Test]
+        public void SuggestedFpsOf_OutOfRangeOrMissing_IsZero()
+        {
+            var lib = LoadLibrary();
+            Assert.AreEqual(0, lib.SuggestedFpsOf(-1));
+            Assert.AreEqual(0, lib.SuggestedFpsOf(GraphicsSettings.CustomPresetId), "커스텀은 권장 fps 없음");
+            Assert.AreEqual(0, lib.SuggestedFpsOf(99));
+        }
+
+        [Test]
         public void Resolve_NonCustomReturnsLibraryConfig_CustomReturnsCustom()
         {
             var lib = LoadLibrary();

@@ -87,6 +87,16 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void Import_Vrm_KeepsOriginalTextureQuality()
+        {
+            // 가져오기 기본 Down4096(G3)은 Live2D 텍스처 전용 — VRM은 텍스처 품질 옵션 대상이 아니라 Original 고정.
+            var vrm = Path.Combine(_src, "Doll.vrm"); WriteVrm(vrm);
+            var r = _lib.Import(vrm);
+            Assert.IsTrue(r.Success, r.Error);
+            Assert.AreEqual(TextureQuality.Original, r.Entry.Manifest.TextureQuality);
+        }
+
+        [Test]
         public void ValidateImport_Live2D_StillWorks_KindLive2D()
         {
             // 기존 Live2D 경로 회귀 — model3 자기완결 검사까지는 CharacterLibraryTests가 덮는다. 여기선 Kind만.

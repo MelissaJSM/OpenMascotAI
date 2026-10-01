@@ -45,6 +45,73 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreSame(b, set.Pick(new[] { "a.vrma", "x.vrma", "b.vrma" }, null, () => 1));   // 후보 [a,b] 중 1
         }
 
+        /// <summary>폐기 여부를 기록하는 가짜 클립 — 증분 재빌드(SyncManifestClips)의 소유·폐기 검증용.</summary>
+        sealed class DisposableClip : IVrmMotionClip, System.IDisposable
+        {
+            public string Name { get; set; } = "";
+            public float Length => 1f; public float FadeInTime => 0.5f; public float FadeOutTime => 0.5f;
+            public bool Disposed;
+            public void Dispose() => Disposed = true;
+        }
+
+        [Test]
+        public void SyncManifestClips_ChangesOnlyManifestClips_DefaultsUntouched()
+        {
+            // P30: 매핑 창의 체크·프리셋 변경 — 폴더(매니페스트) 클립만 증감하고 기본 세트(52클립)는 다시 읽지 않는다.
+            var set = new VrmMotionSet();
+            var keep = new DisposableClip { Name = "keep.vrma" }; var drop = new DisposableClip { Name = "drop.vrma" };
+            var builtin = new FakeClip { Name = "builtin.vrma" };
+            set.Clips["keep.vrma"] = keep; set.Clips["drop.vrma"] = drop;
+            set.DefaultIdle.Add(builtin); set.DefaultKeys[builtin] = "idle/neutral/builtin.vrma"; set.DefaultByKey["idle/neutral/builtin.vrma"] = builtin;
+            var loaded = new List<string>();
+            var removed = set.SyncManifestClips(new[] { "keep.vrma", "new.vrma", "", null, "new.vrma" },
+                rel => { loaded.Add(rel); return (new DisposableClip { Name = rel }, null); }, new List<string>());
+            CollectionAssert.AreEqual(new[] { "new.vrma" }, loaded, "이미 실린 클립은 다시 읽지 않는다(중복·빈 값 무시)");
+            Assert.AreSame(keep, set.Clips["keep.vrma"]);
+            Assert.IsFalse(set.Clips.ContainsKey("drop.vrma"));
+            Assert.IsTrue(set.Clips.ContainsKey("new.vrma"));
+            CollectionAssert.AreEqual(new IVrmMotionClip[] { drop }, removed);
+            Assert.IsTrue(drop.Disposed, "뺀 클립은 폐기");
+            Assert.IsFalse(keep.Disposed);
+            Assert.AreSame(builtin, set.DefaultIdle[0], "기본 세트는 그대로");
+            Assert.AreSame(builtin, set.DefaultByKey["idle/neutral/builtin.vrma"]);
+        }
+
+        [Test]
+        public void SyncManifestClips_LoadFailure_GoesToDiagnostics()
+        {
+            var set = new VrmMotionSet();
+            var diag = new List<string>();
+            var removed = set.SyncManifestClips(new[] { "bad.vrma" }, rel => (null, "읽기 실패: " + rel), diag);
+            Assert.AreEqual(0, removed.Count);
+            Assert.IsFalse(set.Clips.ContainsKey("bad.vrma"));
+            Assert.IsTrue(diag.Exists(d => d.Contains("읽기 실패: bad.vrma")), string.Join(" | ", diag));
+        }
+
+        [Test]
+        public void SyncManifestClips_LoadedClipsAreOwned_DisposedWithTheSet()
+        {
+            var set = new VrmMotionSet();
+            DisposableClip made = null;
+            set.SyncManifestClips(new[] { "a.vrma" }, rel => (made = new DisposableClip { Name = rel }, null), null);
+            set.Dispose();
+            Assert.IsNotNull(made);
+            Assert.IsTrue(made.Disposed, "증분으로 실은 클립도 세트가 소유한다");
+        }
+
+        [Test]
+        public void DefaultsComplete_OnlyAfterFullLoad_AndNotAfterDispose()
+        {
+            // 증분 재빌드의 전제: 기본 세트까지 끝까지 실린 세트. 로드 중단·폐기된 세트는 전체 재로드로 간다.
+            var set = new VrmMotionSet();
+            Assert.IsFalse(set.DefaultsComplete);
+            var noPack = Path.Combine(Path.GetTempPath(), "omai-no-pack-" + System.Guid.NewGuid().ToString("N"));
+            set.Load("", new string[0], noPack, null, new List<string>());
+            Assert.IsTrue(set.DefaultsComplete, "기본 폴더가 비어 있어도 끝까지 돌았으면 완료");
+            set.Dispose();
+            Assert.IsFalse(set.DefaultsComplete);
+        }
+
         [Test]
         public void DefaultVrmaReactDir_UnderPackRoot()
         {

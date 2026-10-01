@@ -3,8 +3,10 @@
 // 설정창 '가이드' 탭 본문 로더 — 원격 마크다운(GuideSource 주소)을 받아 GuideMarkdown으로 블록화하고 카드/표/이미지로 그린다.
 // 실패하면 언어별 디스크 캐시 → 내장 요약(GuideViewer.BuildInline) 순으로 폴백. UiRuntimeBootstrap.Tabs가 탭 Content에
 // Load로 붙이고, 실제 코루틴은 탭이 처음 활성화되는 OnEnable에서 시작한다(비활성 오브젝트는 코루틴 불가).
+// 이미지는 표시 높이 기준으로 GPU에서 줄인 사본만 남기고 원본은 바로 파괴하며, 다시 그리거나 파괴될 때 만든 텍스처·스프라이트를 정리한다(P29).
 // EN: Loader/renderer for the in-app guide tab — fetches remote markdown, caches it per language, and falls back to
 //     the cache and then to the built-in summary. Attached by the bootstrap; runs once the tab becomes active.
+//     Images are kept only as display-sized GPU copies, released on redraw/destroy.
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using System.Collections.Generic;
@@ -14,6 +16,7 @@ using UnityEngine;
 using UnityEngine.Networking;
 using UnityEngine.UI;
 using OpenMascotAI.Layout;
+using OpenMascotAI.Capture;
 
 using OpenMascotAI.GUI.Widgets;
 namespace OpenMascotAI.GUI.Guide
@@ -57,6 +60,8 @@ namespace OpenMascotAI.GUI.Guide
         RectTransform _content;   // 탭의 스크롤 Content — 카드들을 여기에 쌓는다
         TMP_FontAsset _font;      // 한글 폰트(런타임 TMP 기본 폰트에는 한글이 없다)
         bool _started, _complete; // 로드 상태기계: started=코루틴 진행 중, complete=본문까지 그려 재로드 불필요
+        /// <summary>문서를 그리며 만든 이미지 텍스처·스프라이트 — Clear(다시 그리기)·OnDestroy에서 함께 파괴한다(P29: 예전에는 GameObject만 지워 세션 끝까지 남았다).</summary>
+        readonly List<Object> _ownedImages = new List<Object>();
 
         /// <summary>
         /// 가이드 탭에 문서 로더를 붙인다.
@@ -94,6 +99,9 @@ namespace OpenMascotAI.GUI.Guide
         {
             if (!_complete) _started = false;
         }
+
+        /// <summary>탭(씬)이 사라질 때 만든 이미지 텍스처·스프라이트를 정리한다.</summary>
+        void OnDestroy() => ReleaseImages();
 
         /// <summary>로드 본체 — "불러오는 중" 안내 → 네트워크 요청(성공 시 캐시 저장) → 캐시 폴백 → 내장 폴백 → 블록 렌더 → 이미지 채우기.
         /// 탭이 꺼지면 코루틴이 죽고 OnDisable이 _started를 내려 다음 켜짐에 처음부터 다시 돈다.</summary>
@@ -151,11 +159,19 @@ namespace OpenMascotAI.GUI.Guide
         }
 
         // ── 화면 구성 ───────────────────────────────────────────────────────────
-        /// <summary>Content의 자식(카드) 전부 제거.</summary>
+        /// <summary>Content의 자식(카드) 전부 제거 + 그 카드들이 쓰던 이미지 텍스처·스프라이트 파괴.</summary>
         void Clear()
         {
             for (int i = _content.childCount - 1; i >= 0; i--)
                 Destroy(_content.GetChild(i).gameObject);
+            ReleaseImages();
+        }
+
+        /// <summary>만든 이미지 텍스처·스프라이트를 전부 파괴한다(멱등). GameObject를 지워도 이것들은 남는다 — 22장이면 원본 기준 약 140MB였다(P29).</summary>
+        void ReleaseImages()
+        {
+            foreach (var o in _ownedImages) if (o != null) Destroy(o);
+            _ownedImages.Clear();
         }
 
         /// <summary>보조색 한 줄 안내 카드("불러오는 중…").</summary>
@@ -263,11 +279,15 @@ namespace OpenMascotAI.GUI.Guide
             if (holder != null) Destroy(holder.gameObject);
         }
 
-        /// <summary>이미지 1장 다운로드 → Sprite로 만들어 holder의 Image에 대입(preserveAspect 유지). 실패·타임아웃이면 Drop.</summary>
+        /// <summary>
+        /// 이미지 1장 다운로드 → 표시 크기로 줄인 텍스처(원본은 즉시 파괴)로 Sprite를 만들어 holder의 Image에 대입(preserveAspect 유지).
+        /// 읽기 불가(GPU 전용)로 받아 CPU 사본을 남기지 않고, 사각형 하나짜리(FullRect) 스프라이트로 만든다 — Tight 메시는 윤곽을 따라 정점을 만드느라
+        /// 큰 이미지에서 비싸고 UI Image에는 이득이 없다(P29). 만든 텍스처·스프라이트는 _ownedImages에 넣어 Clear·OnDestroy가 파괴한다. 실패·타임아웃이면 Drop.
+        /// </summary>
         IEnumerator FillImage(RectTransform holder, string url)
         {
             if (holder == null || string.IsNullOrWhiteSpace(url)) yield break;
-            using (var req = UnityWebRequestTexture.GetTexture(url))
+            using (var req = UnityWebRequestTexture.GetTexture(url, true))
             {
                 req.timeout = TimeoutSeconds;
                 yield return req.SendWebRequest();
@@ -278,13 +298,34 @@ namespace OpenMascotAI.GUI.Guide
                     yield break;
                 }
                 var tex = DownloadHandlerTexture.GetContent(req);
+                if (tex == null) yield break;
                 var img = holder != null ? holder.GetComponent<Image>() : null;
-                if (img == null || tex == null) yield break;
-                img.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
-                                           new Vector2(0.5f, 0.5f));
+                if (img == null) { Destroy(tex); yield break; }   // 받는 동안 문서를 다시 그렸다 — 쓸 곳이 없다
+                tex = FitForDisplay(tex, holder);
+                _ownedImages.Add(tex);
+                var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f),
+                                           100f, 0, SpriteMeshType.FullRect);
+                _ownedImages.Add(sprite);
+                img.sprite = sprite;
                 img.color = Color.white;
                 img.preserveAspect = true;   // 가로 강제 확대 방지 (6차 About 사고 재발 차단)
             }
+        }
+
+        /// <summary>
+        /// 받은 원본을 표시 높이(ImageMaxHeight × 캔버스 배율, 화면 픽셀) 안으로 GPU에서 줄인 새 텍스처로 바꾸고 원본은 파괴한다(P29).
+        /// 이미 안에 들어가거나 축소에 실패하면 원본 그대로 돌려준다. 너비는 카드 폭에 맞춰 preserveAspect가 더 줄이므로 높이만 본다.
+        /// </summary>
+        Texture2D FitForDisplay(Texture2D tex, RectTransform holder)
+        {
+            var canvas = holder != null ? holder.GetComponentInParent<Canvas>() : null;
+            float scale = canvas != null ? canvas.rootCanvas.scaleFactor : 1f;
+            int maxHeight = ImageFit.DisplayPixels(ImageMaxHeight, scale);
+            if (!ImageFit.Within(tex.width, tex.height, 0, maxHeight, out int w, out int h)) return tex;
+            var small = TextureScaler.Downscale(tex, w, h, TextureFormat.RGBA32, keepReadable: false);
+            if (small == null) return tex;
+            Destroy(tex);
+            return small;
         }
 
         /// <summary>Surface 톤 라운드 카드(VLG + 세로 ContentSizeFitter) — 블록 하나당 한 장.</summary>

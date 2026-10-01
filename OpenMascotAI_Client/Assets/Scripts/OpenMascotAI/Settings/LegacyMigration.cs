@@ -98,7 +98,7 @@ namespace OpenMascotAI.Settings
 
             // Graphics
             s.graphics.presetId   = src.GetInt("presetIndex", 3);
-            s.graphics.frameLimit = src.GetFloat("FrameLimit", 0.3f);
+            s.graphics.frameLimit = src.GetFloat("FrameLimit", GraphicsRules.DefaultFrameLimit01);   // 키가 없으면 새 설치와 같은 60fps(G1)
             var c = s.graphics.custom;
             c.antiMode              = src.GetInt("antiIndex", 0);
             c.vsync                 = src.GetInt("Vsync", 1);

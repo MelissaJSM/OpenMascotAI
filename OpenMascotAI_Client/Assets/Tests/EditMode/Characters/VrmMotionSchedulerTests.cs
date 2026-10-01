@@ -29,6 +29,24 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void IsQueued_TrueWhilePlayingOrFadingOut_FalseAfterStop()
+        {
+            // P30: 증분 재빌드로 폴더 클립을 뺄 때, 그 클립이 큐에 있으면(재생·크로스페이드 중) 정지해야 한다.
+            var s = new VrmMotionScheduler();
+            var a = new FakeClip { Name = "a" }; var b = new FakeClip { Name = "b" };
+            Assert.IsFalse(s.IsQueued(a));
+            s.Play(a, VrmMotionPriority.Idle, false, 1f, 0f);
+            Assert.IsTrue(s.IsQueued(a));
+            s.Play(b, VrmMotionPriority.Force, false, 1f, 0.1f);
+            Assert.IsTrue(s.IsQueued(a), "밀려나 페이드아웃 중인 클립도 큐에 남아 있다");
+            Assert.IsTrue(s.IsQueued(b));
+            Assert.IsFalse(s.IsQueued(null));
+            s.StopAll();
+            Assert.IsFalse(s.IsQueued(a));
+            Assert.IsFalse(s.IsQueued(b));
+        }
+
+        [Test]
         public void SingleMotion_LayerWeightOne_TimeAdvances_NoFadeInBlend()
         {
             var s = new VrmMotionScheduler();

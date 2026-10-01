@@ -3,8 +3,10 @@
 // VRM 캐릭터 1개의 모션 클립 카탈로그 — 매니페스트 .vrma + 앱 동봉 기본 세트(감정별 대기·부위별 터치·감정 반응)를 로드·소유하고
 // 합집합 선택 규칙(PickUnion/PickSensitiveUnion)을 제공한다. VrmCharacterLoader.RebuildMotionSetRoutine이 만들어 LoadedCharacter.VrmMotions에 두고,
 // EmotialController가 골라 VrmDriver.PlayMotion에 넘긴다. 로드는 코루틴(클립 1개 = 1프레임)이며 메인 스레드 전용.
+// 매핑 창의 체크·프리셋 변경은 SyncManifestClips로 매니페스트(폴더) 클립만 증감한다(기본 세트 유지, P30).
 // EN: Per-character VRMA clip catalog: loads/owns manifest clips plus the bundled default set (idle/touch/react buckets)
 //     and implements the union pick rules. Built frame-sliced by VrmCharacterLoader; consumed by EmotialController.
+//     Checklist edits only add/remove manifest clips via SyncManifestClips (the default set is kept).
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
@@ -37,8 +39,62 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         public readonly Dictionary<IVrmMotionClip, string> DefaultKeys = new Dictionary<IVrmMotionClip, string>();
         /// <summary>DefaultKeys의 역방향 — 내장 키 → 클립(체크리스트 UI·프리셋용).</summary>
         public readonly Dictionary<string, IVrmMotionClip> DefaultByKey = new Dictionary<string, IVrmMotionClip>(StringComparer.Ordinal);
-        readonly List<VrmaClip> _owned = new List<VrmaClip>();   // 이 세트가 만든 클립 전부 — Dispose가 회수
+        readonly List<IDisposable> _owned = new List<IDisposable>();   // 이 세트가 만든 클립 전부 — Dispose가 회수(증분으로 뺀 클립은 그때 바로 폐기·제거)
         bool _disposed;
+        bool _defaultsComplete;   // LoadRoutine이 기본 세트까지 끝까지 돌았는가 — DefaultsComplete
+
+        /// <summary>LoadRoutine이 기본 세트까지 끝까지 실었고 아직 폐기되지 않았는가 — 증분 재빌드(SyncManifestClips)의 전제.
+        /// 로드가 도중에 중단·예외로 끝난 세트는 기본 세트가 비어 있을 수 있어 VrmCharacterLoader.RebuildMotionSet이 전체 재로드로 간다.</summary>
+        public bool DefaultsComplete => _defaultsComplete && !_disposed;
+
+        /// <summary>
+        /// 매니페스트(폴더) 클립만 wanted에 맞춘다(P30) — 빠진 rel의 클립은 목록에서 빼고 폐기하고, 새 rel은 load로 싣고,
+        /// 이미 실린 클립과 기본 세트는 그대로 둔다. 매핑 창의 체크·프리셋 변경마다 기본 52클립까지 다시 읽던 한 프레임 멈춤
+        /// (에디터 실측 576~608ms)을 없앤다. 내장(기본 세트) 체크는 재생 시점 필터(builtinDisabled)라 여기서 할 일이 없다.
+        /// 반환: 뺀 클립(이미 폐기됨) — 호출자는 재생 큐에 남아 있으면 정지한다. load가 클립 없이 오류를 주면 diagnostics에 남긴다.
+        /// 새로 실은 클립도 이 세트가 소유한다(Dispose가 회수). 메인 스레드 전용.
+        /// </summary>
+        public List<IVrmMotionClip> SyncManifestClips(IEnumerable<string> wanted, Func<string, (IVrmMotionClip clip, string error)> load, List<string> diagnostics)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var order = new List<string>();
+            var want = new HashSet<string>(StringComparer.Ordinal);
+            if (wanted != null)
+                foreach (var rel in wanted)
+                    if (!string.IsNullOrEmpty(rel) && want.Add(rel)) order.Add(rel);
+
+            var removed = new List<IVrmMotionClip>();
+            foreach (var kv in new List<KeyValuePair<string, IVrmMotionClip>>(Clips))
+            {
+                if (want.Contains(kv.Key)) continue;
+                Clips.Remove(kv.Key);
+                removed.Add(kv.Value);
+                if (kv.Value is IDisposable owned) { owned.Dispose(); _owned.Remove(owned); }
+            }
+
+            int added = 0;
+            if (load != null)
+                foreach (var rel in order)
+                {
+                    if (Clips.ContainsKey(rel)) continue;
+                    var (clip, error) = load(rel);
+                    if (clip == null) { if (!string.IsNullOrEmpty(error)) diagnostics?.Add(error); continue; }
+                    Clips[rel] = clip; added++;
+                    if (clip is IDisposable owned) _owned.Add(owned);
+                }
+            diagnostics?.Add($"VRMA 폴더 {Clips.Count}(+{added} -{removed.Count})·기본 세트 유지·로드 {sw.ElapsedMilliseconds}ms");
+            return removed;
+        }
+
+        /// <summary>SyncManifestClips의 실제 로더판 — characterDir의 .vrma를 VrmaClip.LoadSync로 holder 아래에 싣는다(LoadRoutine과 같은 진단 문구).</summary>
+        public List<IVrmMotionClip> SyncManifestClips(string characterDir, IEnumerable<string> relFiles, Transform holder, List<string> diagnostics)
+            => SyncManifestClips(relFiles, rel =>
+            {
+                var path = Path.Combine(characterDir ?? "", rel);
+                if (!File.Exists(path)) return (null, "모션 파일 없음: " + rel);
+                var clip = VrmaClip.LoadSync(path, holder, out var err);
+                return (clip, err);
+            }, diagnostics);
 
         /// <summary>이미 폐기됐는가 — 프레임 분산 로드(LoadRoutine)가 중단을 판정하는 근거.</summary>
         public bool IsDisposed => _disposed;
@@ -193,6 +249,7 @@ namespace OpenMascotAI.Characters.Vrm.Motion
                              $"·기본 touch {DefaultTouch.Count}({Breakdown(DefaultTouchByPart, DefaultVrmaScan.Parts)})" +
                              $"·기본 react {CountAll(DefaultReactByMood)}({Breakdown(DefaultReactByMood, DefaultVrmaScan.Moods)})" +
                              $"·로드 {sw.ElapsedMilliseconds}ms");
+            _defaultsComplete = true;   // 기본 세트까지 끝 — 이후 체크 변경은 SyncManifestClips로 증분
         }
 
         /// <summary>버킷 사전의 클립 총수(진단 문구용).</summary>
@@ -283,6 +340,7 @@ namespace OpenMascotAI.Characters.Vrm.Motion
         public void Dispose()
         {
             _disposed = true;
+            _defaultsComplete = false;
             foreach (var c in _owned) c.Dispose();
             _owned.Clear(); Clips.Clear(); DefaultIdle.Clear(); DefaultTouch.Clear();
             DefaultIdleByMood.Clear(); DefaultTouchByPart.Clear(); DefaultReactByMood.Clear();

@@ -336,6 +336,7 @@ namespace OpenMascotAI.Characters
         /// <summary>
         /// 대기/터치/파츠 모션 목록 변경 시 — 모션 사전만 재구성.
         /// clearDiagnostics=false면 재빌드 진단을 갈아 끼우지 않고 이어 쓴다(RebuildExpressions 참고).
+        /// VRM은 폴더 클립만 증감하고 기본 세트는 유지한다 — 재생 정지 여부도 VrmCharacterLoader.RebuildMotionSet이 정한다(P30).
         /// </summary>
         public static void RebuildMotions(LoadedCharacter c, bool clearDiagnostics = true)
         {
@@ -343,7 +344,6 @@ namespace OpenMascotAI.Characters
             if (c.Kind == CharacterKind.Vrm)
             {
                 if (clearDiagnostics) c.RebuildDiagnostics.Clear();
-                c.VrmDriver?.StopAllMotions();
                 OpenMascotAI.Characters.Vrm.VrmCharacterLoader.RebuildMotionSet(c, c.RebuildDiagnostics);
                 return;
             }

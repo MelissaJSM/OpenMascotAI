@@ -25,7 +25,9 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(2, s.chat.bubbleText);
             Assert.AreEqual(1, s.chat.iconFade);
             Assert.AreEqual(3, s.graphics.presetId);
-            Assert.AreEqual(0.3f, s.graphics.frameLimit, 1e-5f);
+            // 새 설치 기본 60fps(결정 G1, 구 0.3 = 111fps). 기존 파일의 값은 그대로 읽힌다(SettingsServiceTests).
+            Assert.AreEqual(GraphicsRules.DefaultFrameLimit01, s.graphics.frameLimit, 1e-6f);
+            Assert.AreEqual(60, GraphicsRules.TargetFps(s.graphics.frameLimit));
             Assert.AreEqual("", s.server.ip);
             Assert.AreEqual("default", s.voice.micDevice);
             Assert.IsFalse(s.voice.callNow);
@@ -207,7 +209,7 @@ namespace OpenMascotAI.Settings.Tests
             s.Normalize();
             Assert.AreEqual(1, s.chat.iconFade);
             Assert.AreEqual(6, s.graphics.presetId);
-            Assert.AreEqual(0.3f, s.graphics.frameLimit, 1e-5f); // NaN → 기본값
+            Assert.AreEqual(GraphicsRules.DefaultFrameLimit01, s.graphics.frameLimit, 1e-6f); // NaN → 기본값(60fps)
             Assert.AreEqual(0f, s.chat.talkingFontSize);
             Assert.AreEqual(4, s.graphics.custom.antiMode);
             Assert.AreEqual(0, s.graphics.custom.vsync);

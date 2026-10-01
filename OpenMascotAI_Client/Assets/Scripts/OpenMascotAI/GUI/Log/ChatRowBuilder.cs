@@ -3,8 +3,11 @@
 // 로그창 채팅 행을 코드로 생성하는 팩토리(ChatRowBuilder)와 행 내부를 수동 배치하는 레이아웃 컴포넌트(ChatRow).
 // LogController.Rows의 CreateSingleLogItem이 CreateEntry→Build(사용자 행)→Build(어시스턴트 행) 순으로 부르고,
 // LogController.Live가 빈 화면·표시 상한 안내에 BuildHint를 쓴다. 프리팹 없음 — 폰트만 LOGPanel에서 차용.
+// ChatRow는 텍스트 실측을 (텍스트·폭·글자 크기·폰트) 키로 기억한다(Layout/TextMeasureCache, P27) — 행이 많을 때 강제 레이아웃마다
+// 전 행을 다시 재던 O(N²) 비용을 없앤다.
 // EN: Code-built chat rows for the log window: ChatRowBuilder creates the entry/user/assistant hierarchy,
-//     ChatRow measures TMP text and lays out bubble/profile/time by hand. Called from LogController partials.
+//     ChatRow measures TMP text (cached per text/width/font size/font) and lays out bubble/profile/time by hand.
+//     Called from LogController partials.
 // ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Layout;
 using OpenMascotAI.Server;
@@ -175,7 +178,8 @@ namespace OpenMascotAI.GUI.Log
     /// 공급(ILayoutElement)하고, 자기 자식(프로필/이름/버블/텍스트/시간)을 수동
     /// 배치(ILayoutGroup — SetLayoutVertical 시점엔 행 폭이 확정돼 있다). 버블 폭은
     /// 행 폭 70% 상한에서 TMP 실측(preferred)으로 수축 — 창 리사이즈 시 레이아웃
-    /// 패스가 자동 재계산한다. 상태 없음(텍스트를 매번 실측).
+    /// 패스가 자동 재계산한다. 실측은 (텍스트·폭·글자 크기·폰트) 키로 한 건씩 기억한다(P27) —
+    /// TMP GetPreferredValues는 캐시가 없어, 강제 레이아웃 1회가 전 행 × 실측이었다. 키에 폭이 있어 리사이즈는 다시 잰다.
     /// </summary>
     public sealed class ChatRow : MonoBehaviour, ILayoutElement, ILayoutGroup
     {
@@ -225,6 +229,9 @@ namespace OpenMascotAI.GUI.Log
         Vector2 _bubbleSize;
         Vector2 _textSize;
         Vector2 _timeSize;
+        // 본문·시간 실측 캐시(P27) — 같은 텍스트·폭·글자 크기·폰트면 TMP 실측을 건너뛴다.
+        readonly TextMeasureCache _textMeasure = new TextMeasureCache();
+        readonly TextMeasureCache _timeMeasure = new TextMeasureCache();
 
         /// <summary>자기 RectTransform(지연 캐시).</summary>
         RectTransform Rt => _rt != null ? _rt : _rt = (RectTransform)transform;
@@ -257,23 +264,32 @@ namespace OpenMascotAI.GUI.Log
             float maxBubbleW = Mathf.Max(BubblePadX * 2f + 10f, w * MaxBubbleFraction);
             float maxTextW = maxBubbleW - BubblePadX * 2f;
 
-            Vector2 pref = Text != null
-                ? Text.GetPreferredValues(Text.text ?? "", maxTextW, float.PositiveInfinity)
-                : Vector2.zero;
+            Vector2 pref = Measure(Text, maxTextW, _textMeasure);
             _textSize = new Vector2(
                 Mathf.Clamp(pref.x, 10f, maxTextW),
                 Mathf.Max(pref.y, 18f)); // 빈 문자열도 1행 높이 확보
             _bubbleSize = new Vector2(
                 _textSize.x + BubblePadX * 2f, _textSize.y + BubblePadY * 2f);
 
-            _timeSize = TimeText != null
-                ? TimeText.GetPreferredValues(TimeText.text ?? "",
-                    float.PositiveInfinity, float.PositiveInfinity)
-                : Vector2.zero;
+            _timeSize = Measure(TimeText, float.PositiveInfinity, _timeMeasure);
 
             float head = IsUser ? 0f : NameHeight + NameGap;
             _preferredHeight = Mathf.Max(
                 head + _bubbleSize.y, IsUser ? 0f : ProfileSize);
+        }
+
+        /// <summary>
+        /// TMP 선호 크기(폭 maxWidth 안에서 줄바꿈, 높이 무제한) — (텍스트·폭·글자 크기·폰트 에셋) 키가 같으면 cache의 값을 쓴다(P27).
+        /// 텍스트가 없으면 0. 같은 행은 레이아웃 패스마다 같은 키로 불리므로, 행을 추가할 때의 강제 레이아웃이 기존 행을 다시 재지 않는다.
+        /// </summary>
+        static Vector2 Measure(TMP_Text text, float maxWidth, TextMeasureCache cache)
+        {
+            if (text == null) return Vector2.zero;
+            string s = text.text ?? "";
+            if (cache.TryGet(s, maxWidth, text.fontSize, text.font, out var size)) return size;
+            size = text.GetPreferredValues(s, maxWidth, float.PositiveInfinity);
+            cache.Store(s, maxWidth, text.fontSize, text.font, size);
+            return size;
         }
 
         // ── ILayoutGroup ────────────────────────────────────────────────────

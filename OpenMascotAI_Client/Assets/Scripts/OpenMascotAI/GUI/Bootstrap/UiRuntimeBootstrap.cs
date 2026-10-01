@@ -102,6 +102,10 @@ namespace OpenMascotAI.GUI.Bootstrap
             WireCaptureToggle(ctx.SettingRt, gm.ToggleManager != null
                 ? gm.ToggleManager : Object.FindFirstObjectByType<ToggleManager>());
 
+            // ── 11-5) 그래픽 탭 다이나믹 해상도 — D3D11에서는 효과가 없다는 안내 (P22) ──
+            AddDynamicResolutionHint(gm.ToggleManager != null
+                ? gm.ToggleManager : Object.FindFirstObjectByType<ToggleManager>());
+
             // ── 12) 입력창 표시 정책 저장값 정규화 ──────────────────────────────
             // 드롭다운 옵션·행 라벨 재작성은 T6이 씬에 구웠다. 구 3옵션 시절 저장값(2)을
             // 2옵션 체계(0/1)로 접는 정규화는 AppSettings.Normalize가 로드 시 끝내므로,

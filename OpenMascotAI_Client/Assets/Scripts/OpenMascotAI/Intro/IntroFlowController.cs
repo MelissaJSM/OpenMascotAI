@@ -6,6 +6,7 @@
 // 서버가 준비 중(503 warming_up)이면 2초 간격으로 최대 180초 기다리고(그 사이 일시 실패는 연속 2회까지 참는다), 서버 실패 화면은
 // 30초 뒤 자동으로 "그래도 시작"한다(D21). 질문 화면의 [변경 내용 보기]를 누르면 답할 때까지 창 최상위를 내린다(브라우저가 위에 보이게).
 // 인트로 동안 버튼 밖은 클릭 투과다 — 포인터가 버튼 위일 때만 창이 클릭을 받는다(Update의 클릭 게이트).
+// 설정을 읽자마자 그래픽 설정의 프레임 상한(수직 동기·목표 fps)을 적용한다 — 메인 씬 전에는 그래픽 탭 적용이 없다(K4 검토).
 // EN: MonoBehaviour that drives the intro scene as one coroutine (settings → update check → server health → VAD → MainScene).
 //     Rendering goes through IntroView; decisions live in IntroFlowModel/UpdateFlowModel; I/O in UpdateChecker/FileDownloadService.
 //     Waits for a warming-up server, auto-continues the server failure screen, and keeps the window click-through outside the buttons;
@@ -134,6 +135,18 @@ namespace OpenMascotAI.Intro
             transparentApp.SetWindows();
         }
 
+        /// <summary>
+        /// 저장된 그래픽 설정의 프레임 상한(수직 동기·목표 fps)을 인트로에도 적용한다(K4 검토). 목표 fps를 정하는 곳은 GraphicsApplier뿐이고
+        /// 그래픽 탭 전체 적용은 메인 씬 부트스트랩에서만 돌아, 인트로는 독립 실행형 기본 품질 레벨(Medium — 수직 동기 0)로 서버 준비 대기
+        /// (최대 180초) 동안 제한 없이 그렸다. 품질 레벨·AA·카메라·후처리 레이어는 메인 씬 몫이라 건드리지 않는다.
+        /// </summary>
+        private static void ApplyFrameCap()
+        {
+            var gfx = S.Current != null ? S.Current.graphics : null;
+            if (gfx == null) return;
+            GraphicsApplier.ApplyFramePacing(GraphicsPresetLibrary.Resolve(GraphicsPresetLibrary.LoadDefault(), gfx), gfx.frameLimit);
+        }
+
         /// <summary>기동 타임라인 표식 — PerfProbe.Startup(절대 ms = 프로세스 기동 기준). 측정 전용, 흐름에 영향 없음.</summary>
         private static void MarkStartup(string label) => PerfProbe.Startup.Mark(label, Time.realtimeSinceStartupAsDouble * 1000.0);
         /// <summary>단계 → 기동 타임라인 표식 이름(settings/update_check/health/vad). 실패면 호출부가 "_fail"을 붙인다.</summary>
@@ -153,6 +166,7 @@ namespace OpenMascotAI.Intro
         {
             // 첫 로딩 문구부터 고른 언어로 — 언어를 맞추고 인트로 씬에 구운 텍스트를 번역한다(스펙 2026-09-15 ui-i18n §4-3·§4-5)
             SaveController.EnsureSettingsLoaded();
+            ApplyFrameCap();
             OpenMascotAI.GUI.Localize.SceneLocalizer.Apply(gameObject.scene);
             OpenMascotAI.GUI.Localize.LocDebugProbe.EnsureInstalled();
             yield return view.FadeIn();

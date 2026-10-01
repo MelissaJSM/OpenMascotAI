@@ -48,6 +48,14 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void Migrate_NoFrameLimitKey_UsesSameDefaultAsNewInstall()
+        {
+            // 구 PlayerPrefs에 FrameLimit이 없으면 새 설치와 같은 기본값(60fps, 결정 G1) — 기본값 출처는 GraphicsRules 한 곳.
+            var m = LegacyMigration.Migrate(new FakeLegacySource());
+            Assert.AreEqual(GraphicsRules.DefaultFrameLimit01, m.graphics.frameLimit, 1e-6f);
+        }
+
+        [Test]
         public void Migrate_ReadsAllSections()
         {
             var src = new FakeLegacySource();

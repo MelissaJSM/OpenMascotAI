@@ -114,6 +114,8 @@ namespace OpenMascotAI.Characters.Vrm
             => IsBound && _motions.Play(clip, priority, loop, Mathf.Max(0.01f, speed), Time.time, amplitude, mirror);
         /// <summary>모든 모션 즉시 정지(다음 프레임부터 안식 자세). MotionEnded는 발화하지 않는다.</summary>
         public void StopAllMotions() => _motions.StopAll();
+        /// <summary>clip이 재생 큐에 있는가(재생·페이드아웃 중) — 증분 모션 재빌드가 뺀 클립을 아직 재생 중이면 정지하려고 쓴다(P30).</summary>
+        public bool IsMotionQueued(IVrmMotionClip clip) => _motions.IsQueued(clip);
         /// <summary>순간이동(배치·복구·초기화) 뒤 머리카락/꼬리가 튕기지 않게 스프링본을 초기 자세로(UniVRM IVrm10SpringBoneRuntime.RestoreInitialTransform).</summary>
         public void ResetSpringBones() { if (IsBound) _vrm.Runtime.SpringBone.RestoreInitialTransform(); }
 

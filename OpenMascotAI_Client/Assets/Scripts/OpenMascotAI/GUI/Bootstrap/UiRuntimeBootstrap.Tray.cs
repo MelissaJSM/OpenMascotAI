@@ -125,6 +125,8 @@ namespace OpenMascotAI.GUI.Bootstrap
                     j.enabled = !j.enabled;
                     if (S.Draft != null) S.Draft.jarvis.enabled = j.enabled;
                     S.Save();
+                    // 파일 색인도 마스터를 따라간다(P25: 꺼지면 정지, 켜면 설정대로 기동) — 즉시 저장 경로라 커밋 이벤트가 오지 않는다.
+                    if (gm.JarvisHost != null) gm.JarvisHost.ApplyFileIndexSettings();
                     // 자비스 마스터 한 줄만 다시 읽는다 — LoadAll(gm)은 설정창 전체 위젯을 저장값으로 되돌려
                     // 사용자가 편집 중이던 다른 탭의 미확정 값을 날려 버린다(트레이 토글의 관할 밖).
                     gm.JarvisTab?.RefreshMaster();

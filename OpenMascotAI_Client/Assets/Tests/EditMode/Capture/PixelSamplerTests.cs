@@ -96,6 +96,66 @@ namespace OpenMascotAI.Capture.Sampling.Tests
         }
 
         [Test]
+        public void FillOpaqueAlpha_SetsOnlyEveryFourthByte()
+        {
+            // P31: GDI 결과(BI_RGB 32bpp)는 알파가 0 — BGRA32로 바로 올리기 전에 알파만 채운다(색 채널은 그대로).
+            var px = Bgrx((10, 20, 30), (40, 50, 60));
+            PixelSampler.FillOpaqueAlpha(px, px.Length);
+            Assert.That(px, Is.EqualTo(new byte[] { 10, 20, 30, 255, 40, 50, 60, 255 }));
+        }
+
+        [Test]
+        public void FillOpaqueAlpha_StopsAtByteCount()
+        {
+            // 재사용 버퍼가 이번 캡처보다 크면 앞부분만 쓴다.
+            var px = Bgrx((1, 2, 3), (4, 5, 6));
+            PixelSampler.FillOpaqueAlpha(px, 4);
+            Assert.That(px, Is.EqualTo(new byte[] { 1, 2, 3, 255, 4, 5, 6, 0 }));
+        }
+
+        [Test]
+        public void GdiBuffer_UploadedAsBgra32_KeepsScreenColors_AndEncodesToJpg()
+        {
+            // P31: 핫키 캡처는 GDI 32bpp(B,G,R,X — 알파 0)를 채널 변환 없이 BGRA32 텍스처로 올리고 알파만 채운다.
+            // 채널 순서가 화면 색 그대로인지, 긴 변 1920 이하라 축소 없이 갤러리에 들어간 BGRA32 텍스처를 업로드 경로(EncodeToJPG)가 인코딩하는지 확인한다.
+            const int n = 8;
+            var px = new byte[n * n * 4];
+            for (int i = 0; i < n * n; i++) { px[i * 4] = 200; px[i * 4 + 1] = 100; px[i * 4 + 2] = 30; px[i * 4 + 3] = 0; }   // B=200 G=100 R=30, 알파 0(GDI)
+            PixelSampler.FillOpaqueAlpha(px, px.Length);
+            var tex = new UnityEngine.Texture2D(n, n, UnityEngine.TextureFormat.BGRA32, false);
+            UnityEngine.Texture2D back = null;
+            try
+            {
+                tex.LoadRawTextureData(px);
+                tex.Apply(false, false);
+                UnityEngine.Color32 c = tex.GetPixel(3, 3);
+                Assert.AreEqual(30, c.r); Assert.AreEqual(100, c.g); Assert.AreEqual(200, c.b); Assert.AreEqual(255, c.a);
+                var jpg = UnityEngine.ImageConversion.EncodeToJPG(tex);
+                Assert.IsNotNull(jpg);
+                Assert.Greater(jpg.Length, 0);
+                back = new UnityEngine.Texture2D(2, 2);
+                Assert.IsTrue(UnityEngine.ImageConversion.LoadImage(back, jpg));
+                UnityEngine.Color32 d = back.GetPixel(3, 3);
+                Assert.That(Math.Abs(d.r - 30), Is.LessThanOrEqualTo(8), "R");
+                Assert.That(Math.Abs(d.g - 100), Is.LessThanOrEqualTo(8), "G");
+                Assert.That(Math.Abs(d.b - 200), Is.LessThanOrEqualTo(8), "B");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(tex);
+                if (back != null) UnityEngine.Object.DestroyImmediate(back);
+            }
+        }
+
+        [Test]
+        public void FillOpaqueAlpha_RejectsBadArguments()
+        {
+            Assert.Throws<ArgumentNullException>(() => PixelSampler.FillOpaqueAlpha(null, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PixelSampler.FillOpaqueAlpha(new byte[4], 8));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PixelSampler.FillOpaqueAlpha(new byte[4], -1));
+        }
+
+        [Test]
         public void TooSmallBuffers_Throw()
         {
             Assert.Throws<ArgumentException>(() => PixelSampler.SampleBgrxToRgba(new byte[4], 2, 2, true, 1, 1, new byte[4]));

@@ -108,6 +108,15 @@ namespace OpenMascotAI.Characters.Vrm.Motion
             return true;
         }
 
+        /// <summary>clip이 큐에 있는가(재생 중이거나 밀려나 페이드아웃 중) — 증분 모션 재빌드가 클립을 폐기하기 전에 정지 여부를 판정한다(P30).</summary>
+        public bool IsQueued(IVrmMotionClip clip)
+        {
+            if (clip == null) return false;
+            for (int i = 0; i < _queue.Count; i++)
+                if (ReferenceEquals(_queue[i].Clip, clip)) return true;
+            return false;
+        }
+
         /// <summary>큐를 비우고 우선순위를 0으로. MotionEnded는 발화하지 않는다(즉시 안식 자세).</summary>
         public void StopAll() { _queue.Clear(); CurrentPriority = 0; _finished = false; }
 

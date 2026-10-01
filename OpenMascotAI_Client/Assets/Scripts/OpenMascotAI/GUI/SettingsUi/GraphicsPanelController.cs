@@ -73,10 +73,22 @@ namespace OpenMascotAI.GUI.SettingsUi
         public GraphicsConfig Resolve()
             => GraphicsPresetLibrary.Resolve(GraphicsPresetLibrary.LoadDefault(), Gfx);   // 순수 해석은 라이브러리에(테스트 대상)
 
-        /// <summary>프리셋 변경(사용자·로드 공통 진입점): 위젯 표시 + interactable + 적용.</summary>
+        /// <summary>
+        /// 사용자 프리셋 변경(드롭다운 onValueChanged — DropdownManager.DropdownController(true)): 위젯 표시 + interactable + 적용.
+        /// 프리셋에 권장 fps가 있으면(VeryLow 30·Low 45·Medium 60, 결정 G2) 프레임 제한 슬라이더도 그 값으로 옮긴다 — 저사양 프리셋은
+        /// 수직 동기 대신 프레임 제한으로 묶이므로(P22). 로드 경로(LoadFromActive)는 이 함수를 타지 않아 저장된 프레임 제한은 그대로다.
+        /// </summary>
         public void OnPresetChanged(int presetId)
         {
             Gfx.presetId = presetId;
+            var lib = GraphicsPresetLibrary.LoadDefault();
+            int suggestedFps = Gfx.IsCustom || lib == null ? 0 : lib.SuggestedFpsOf(presetId);
+            float frameLimit = GraphicsRules.FrameLimitOnPresetPick(suggestedFps, Gfx.frameLimit);
+            if (!Mathf.Approximately(frameLimit, Gfx.frameLimit))
+            {
+                Gfx.frameLimit = frameLimit;
+                Sb(UISettingEnums.ScrollbarEnum.FrameLimitScrollbar)?.SetValueWithoutNotify(frameLimit);   // 값 라벨은 아래 ValueLabelsChanged가 다시 그린다
+            }
             var cfg = Resolve();
             PushConfigToWidgets(cfg);
             SetCustomInteractable(Gfx.IsCustom);

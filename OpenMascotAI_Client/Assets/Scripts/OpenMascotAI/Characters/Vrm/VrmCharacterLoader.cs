@@ -2,7 +2,7 @@
 // Characters/Vrm/VrmCharacterLoader.cs
 // .vrm 캐릭터 로드 파이프라인 — UniVRM 로드 → 계층 조립(Root/TiltPivot)·정면 판정·키 측정·콜라이더·조명·VrmDriver 배선 → 모션 세트 프레임 분산 로드.
 // CharacterLoader.LoadAsync가 매니페스트 Kind==Vrm이면 여기로 위임하고, 완료 콜백은 CharacterHost.Adopt로 이어진다.
-// RebuildMotionSet은 체크리스트 변경 시 CharacterLoader가 다시 부른다. 코루틴은 메인 스레드.
+// RebuildMotionSet은 체크리스트 변경 시 CharacterLoader가 다시 부른다(기본 세트가 다 실렸으면 폴더 클립만 증감 — P30). 코루틴은 메인 스레드.
 // EN: Loads a .vrm into a LoadedCharacter: UniVRM import, root/tilt hierarchy, facing fix, height measure, colliders, light,
 //     VrmDriver wiring, then frame-sliced motion-set load. Delegated to from CharacterLoader.LoadAsync; result goes to CharacterHost.Adopt.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -167,11 +167,28 @@ namespace OpenMascotAI.Characters.Vrm
             c.Diagnostics.Add("BaseScale 1 (VRM 실측 키)");   // loc-ignore
         }
 
-        /// <summary>매니페스트 목록(idle·touch·그룹) 합집합 + 기본 세트를 로드해 c.VrmMotions에 둔다. 홀더 GO는 Root/VrmaClips —
+        /// <summary>
+        /// 매니페스트 목록(idle·touch·그룹) 합집합 + 기본 세트를 c.VrmMotions에 맞춘다. 홀더 GO는 Root/VrmaClips —
         /// 클립 인스턴스는 BoxMan 렌더러가 꺼져 있어 바운즈/히트(VrmHitColliders)에 잡히지 않는다.
-        /// diag = 기록 대상(로드 시 c.Diagnostics, 재빌드 시 c.RebuildDiagnostics).</summary>
+        /// 기본 세트까지 다 실린 세트가 있으면 매니페스트(폴더) 클립만 증감한다(P30 — 매핑 창의 체크·프리셋마다 기본 52클립을 한 프레임에
+        /// 다시 읽던 576~608ms 멈춤 제거). 클립 인스턴스는 캐릭터 루트 아래(Root/VrmaClips)라 같은 홀더에 이어 싣고, 캐릭터가 폐기되면 함께 회수된다.
+        /// 뺀 클립이 재생 큐에 있으면 모션을 정지한다(폐기된 클립을 샘플링하지 않게). 세트가 없거나 로드가 끝나지 않았으면
+        /// 모션을 멈추고 통째로 다시 싣는다(첫 로드·로드 중단 뒤). diag = 기록 대상(로드 시 c.Diagnostics, 재빌드 시 c.RebuildDiagnostics).
+        /// </summary>
         public static void RebuildMotionSet(LoadedCharacter c, System.Collections.Generic.List<string> diag)
         {
+            if (c == null || c.Root == null || c.Manifest == null) return;
+            var set = c.VrmMotions;
+            var holderT = c.Root.transform.Find("VrmaClips");
+            if (set != null && set.DefaultsComplete && holderT != null)
+            {
+                var removed = set.SyncManifestClips(c.Entry.Dir, c.Manifest.AllMotionFiles(), holderT, diag);
+                if (c.VrmDriver != null)
+                    foreach (var clip in removed)
+                        if (c.VrmDriver.IsMotionQueued(clip)) { c.VrmDriver.StopAllMotions(); break; }
+                return;
+            }
+            c.VrmDriver?.StopAllMotions();   // 세트를 통째로 갈아 끼운다 — 재생 중인 클립이 곧 폐기된다
             var e = RebuildMotionSetRoutine(c, diag);
             while (e.MoveNext()) { }
         }

@@ -88,7 +88,7 @@ namespace OpenMascotAI.Settings
         public const int CustomPresetId = 6;   // 구 PresetListEnum.Custom
         public int presetId = 3;               // 0~5 프리셋 에셋, 6 = Custom
         public GraphicsConfig custom = new GraphicsConfig();
-        public float frameLimit = 0.3f;        // 0~1 → 30~300fps (VSync 없음일 때만)
+        public float frameLimit = GraphicsRules.DefaultFrameLimit01;   // 0~1 → 30~300fps (VSync 없음일 때만). 새 설치 60fps(G1) — 기존 파일 값은 그대로
         /// <summary>커스텀 프리셋을 쓰는 중인가.</summary>
         public bool IsCustom => presetId == CustomPresetId;
     }
@@ -444,7 +444,7 @@ namespace OpenMascotAI.Settings
             if (chat.iconFade > 1) chat.iconFade = 1;   // 구 3옵션 값 2 → 1 흡수
             if (chat.iconFade < 0) chat.iconFade = 0;
             graphics.presetId = Mathf.Clamp(graphics.presetId, 0, GraphicsSettings.CustomPresetId);
-            graphics.frameLimit = Clamp01OrDefault(graphics.frameLimit, 0.3f);
+            graphics.frameLimit = Clamp01OrDefault(graphics.frameLimit, GraphicsRules.DefaultFrameLimit01);
             graphics.custom.Normalize();
             // 화자 엄격도는 서버 범위(0.30~0.80) 밖이면 /asr가 전부 거부하거나 전부 통과한다 — 저장값 단계에서 정화한다.
             voice.speakerThreshold = float.IsNaN(voice.speakerThreshold)

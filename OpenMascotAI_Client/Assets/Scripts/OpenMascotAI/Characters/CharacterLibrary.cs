@@ -360,6 +360,7 @@ namespace OpenMascotAI.Characters
                 var manifest = plan.Kind == CharacterKind.Vrm
                     ? CharacterAutoMapper.BuildVrm(Vrm.VrmInfo.FromFile(plan.Model3Path), mainRel, RelativeFiles(plan.DestinationDir), Path.GetFileNameWithoutExtension(plan.Model3Path))
                     : CharacterAutoMapper.Build(plan.Info, mainRel, RelativeFiles(plan.DestinationDir), Stem(Path.GetFileName(plan.Model3Path)));
+                manifest.ApplyImportDefaults();   // 새로 가져온 Live2D는 텍스처 4096 축소를 명시(결정 G3) — 손상 복구·수동 배치 폴더의 자동 매핑은 그대로
                 if (!manifest.Save(plan.DestinationDir)) throw new IOException("매니페스트 저장 실패");
                 var entry = Load(plan.Id, plan.DestinationDir);
                 if (entry == null) throw new IOException("복사 후 로드 실패");

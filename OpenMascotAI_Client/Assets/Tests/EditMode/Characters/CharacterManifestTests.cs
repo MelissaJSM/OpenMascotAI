@@ -60,6 +60,29 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void TextureQuality_MissingField_ReadsAsOriginal()
+        {
+            // 결정 G3(P23): 새로 가져오는 캐릭터만 Down4096을 명시해 쓴다 — 필드가 없는 기존 매니페스트(손으로 쓴 것·옛 사본)는 원본 그대로.
+            var m = CharacterManifest.FromJson("{\"schemaVersion\":3,\"displayName\":\"A\",\"model3\":\"a.model3.json\"}");
+            Assert.AreEqual(TextureQuality.Original, m.TextureQuality);
+            Assert.AreEqual(TextureQuality.Original, new CharacterManifest().TextureQuality, "기본 생성자도 원본(기존 해석 유지)");
+        }
+
+        [Test]
+        public void ApplyImportDefaults_Live2DGetsDown4096_VrmStaysOriginal()
+        {
+            var live2d = new CharacterManifest { model3 = "a.model3.json" };
+            live2d.ApplyImportDefaults();
+            Assert.AreEqual(TextureQuality.Down4096, live2d.TextureQuality);
+            StringAssert.Contains("\"textureQuality\":\"Down4096\"", live2d.ToJson().Replace(" ", ""),
+                "명시해 저장한다 — 나중에 기본값이 바뀌어도 이미 가져온 캐릭터는 그대로");
+            var vrm = new CharacterManifest { vrm = "a.vrm" };
+            vrm.Kind = CharacterKind.Vrm;
+            vrm.ApplyImportDefaults();
+            Assert.AreEqual(TextureQuality.Original, vrm.TextureQuality, "VRM은 텍스처 품질 옵션 대상이 아니다(Original 고정)");
+        }
+
+        [Test]
         public void AllMotionFiles_UnionsIdleTouchAndGroups_Distinct()
         {
             var m = new CharacterManifest

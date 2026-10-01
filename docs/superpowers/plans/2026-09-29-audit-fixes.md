@@ -72,6 +72,7 @@
 | G15 | 동적 폰트 아틀라스(P28)는 `Assets/Fonts`가 git 제외라 이 PC의 에셋만 바꾼다(커밋 대상 아님) | |
 | G16 | D15 TTS 문장 정리는 TTS 언어 설정별로: ko·en은 가나·한자 제거, zh는 가나만, ja·auto는 이모지만 제거(auto는 한국어 답에 섞인 일본어·한자가 그대로 TTS로 감 — 사용자 확인 필요). 지우면 일본어·중국어 TTS가 소리를 잃기 때문 | 2026-10-01 S2 구현자 판단, 검토자 수용 |
 | G17 | API 프리셋의 base_url은 프리셋 기본 호스트와 그 하위 호스트만 허용(예: 기본 api.openai.com → eu.api.openai.com 허용, 다른 등록 도메인 불허). 이미 저장된 값이 규칙에 걸리면 경고만 하고 저장은 진행, 새로 바꾼 값만 거부 | 2026-10-01 S3 검토 의견 반영(정확 일치는 지역 주소를 막고 기존 DB 저장을 막음) |
+| G18 | G2 보완: Medium 프리셋의 MSAA도 끈다(High가 MSAA 없음이 된 뒤 Medium 2x가 더 무거워지는 역전 해소). 기존 VeryLow·Low·Medium 사용자의 저장된 프레임 제한(옛 기본 111fps)은 저장값 불변 규칙대로 두되 사용자 확인 필요. VRM 사용자는 VeryHigh 권장(설명서·안내) | 2026-10-01 K4 검토 의견 반영 |
 
 ## 3. 묶음 목록
 
@@ -140,7 +141,7 @@
 - [x] **P8 TTS 워밍업 감정 5종**: 기동 워밍업(`Core/server/app.py`)이 neutral 뒤 백그라운드에서 나머지 4종 참조 음성을 한 번씩 합성한다. 채팅이 오면 즉시 멈춘다(각 합성 사이에 활성 턴 카운터 확인). 기존 워밍업 테스트 갱신.
 - [x] **이벤트 루프의 작은 동기 호출(조사 A1 #14)**: WS 리더의 `gpu_report()`와 `/hb/state`의 `API_GUARD.snapshot()`·관찰 경로의 `API_GUARD.allow()`를 `asyncio.to_thread`로. 디스패처가 세대 번호로 걸러낸 관찰·알림 op의 첨부 이미지는 그 자리에서 정리. API 모드 워밍업에서 해당 SDK를 미리 import. `tests/server/test_ws_loop.py`의 즉답 기대 유지.
 
-### S3. 서버 보안 1단계 — ✅ (검토 2회, 심각 1·중요 1 반영 뒤 승인; 전체 스택 실기동 확인; 프리셋 호스트 규칙은 G17)
+### S3. 서버 보안 1단계 — ✅ a562428f(검토 2회, 심각 1·중요 1 반영 뒤 승인; 전체 스택 실기동 확인; 프리셋 호스트 규칙은 G17)
 
 세부 근거·막는 방법은 비공개 부록 `.superpowers/audit/2026-09-29-security-findings.md`의 S1·S3·S11·S2·S8·S7·S10·S9. 이 공개 계획에는 요구사항만 적는다.
 - [x] 관찰·알림 요청의 이미지 식별자 검증 헬퍼 하나로 통일(문자열·basename 일치·빈 값 거부·임시 폴더 안의 실제 파일). 임시 이미지 정리 함수는 임시 폴더 안쪽 경로만 지운다. 회귀 테스트: 폴더 밖 경로·상위 경로·절대 경로가 거부되고 파일이 남는지.
@@ -282,21 +283,21 @@ S4·S7·S8의 새 설정·동작에 화면을 붙인다: 진단 로그 파일 �
 - [x] **인트로 실패 사유 구분(조사 A8 #17)**: 다운로드·업데이트 실패 문구를 사유별로(쓰기 권한·디스크 공간·네트워크). 앱 폴더에 쓸 수 없으면 기동 때 한 번 알린다.
 - [x] **릴리스 노트·버전 불일치 안내(조사 A8 #14, 클라 쪽)**: 업데이트 질문 화면과 업데이트 탭에 "변경 내용 보기"(릴리스 `html_url`). `VersionCompat` 문구를 어느 쪽이 낮은지에 따라 나누고(클라가 낮으면 "클라이언트를 업데이트하세요"), 불일치 때 말풍선으로도 한 번 알림.
 
-### K4. 클라이언트 성능
+### K4. 클라이언트 성능 — ✅ (검토 승인, 중요 1건 반영; Medium MSAA 끔은 G18; 기존 저사양 프리셋 fps·VRM 안내는 사용자 확인)
 
-- [ ] **P24** `GraphicsApplier.Apply`: `ppl.enabled = PostProcessAaMode(c) != 0`. 끌 때 TAA가 남긴 카메라 투영 설정(`ResetProjectionMatrix`, `nonJitteredProjectionMatrix`)을 되돌린다. 실측 근거는 보고서 부록 A.3.
-- [ ] **P20/G1** `AppSettings.graphics.frameLimit` 기본값을 60fps에 해당하는 값(`(60-30)/270`)으로. 기존 파일 값은 유지. 관련 테스트 기대값 갱신.
-- [ ] **P21·P22/G2** 프리셋: Low·Medium·VeryLow `vsync: 0`(에셋 + `QualitySettings.asset`의 해당 레벨 + 시더). High MSAA는 먼저 MSAA 4x/끔 캡처를 캐릭터 가장자리 확대로 비교해 차이가 없을 때만 끈다. 그래픽 탭 프레임 슬라이더 옆에 현재 fps 값. 동적 해상도 토글은 D3D11에서 효과가 없다는 안내(툴팁/부제).
-- [ ] **P23/G3** `CharacterManifest.textureQuality` 기본값: 새로 가져오는 캐릭터 매니페스트에 `Down4096`을 명시해 쓴다(필드가 없는 기존 매니페스트의 해석은 `Original` 그대로 — 기존 캐릭터가 바뀌지 않게). 테스트 갱신.
-- [ ] **P25** 파일 색인: 판정 키에 `j.enabled` 포함, 꺼져 있으면 `FileIndex.Start(null)`(정지). 마스터 토글(설정 탭·트레이) 변경 때 `ApplyFileIndexSettings()`. 스레드 우선순위는 `finally`에서 복원.
-- [ ] **P27** 로그창: `ChatRow`에 (텍스트·폭·폰트 크기·폰트 에셋) 키의 크기 캐시, 행 생성 배치를 시간 예산(프레임당 6ms)으로. 강제 갱신은 배치 끝에 한 번.
-- [ ] **P29** 가이드 이미지: 표시 높이(260) 기준으로 축소한 텍스처로 교체하고 원본 파괴, `SpriteMeshType.FullRect`, 설정창을 닫거나 문서를 다시 그릴 때 텍스처·스프라이트 파괴.
-- [ ] **P30** VRM 모션: 체크·프리셋 변경 재빌드는 매니페스트(폴더) 클립만 증감하고 기본 52개는 유지. 내장 체크 변경은 재로드 없이 재생 필터만.
-- [ ] **P31** 핫키 캡처: 버퍼 재사용, `BGRA32`로 바로 올린 뒤 알파만 채움, 긴 변 1920으로 축소해 보관·전송.
-- [ ] **P32** 프로젝트 설정: Frame Timing Stats 끔, 물리 `SimulationMode.Script` + 레이캐스트 직전 `Physics.SyncTransforms()`, `skinWeights` 4(VRM 관절 품질), Log 종류 스택 트레이스 None. IL2CPP Master는 빌드 시간이 늘어 릴리스 스크립트 옵션으로만.
-- [ ] **P26(텍스처)** 이모지 시트(`Assets/Icons/Emojis/sheet_twitter_64.png`) 밉맵 끄고 압축, 버튼 PNG 512² 24장 압축, `screen.png`·`screen_outline.png` 압축 — `.meta` 추적 여부를 먼저 확인하고, 표시 품질을 캡처로 비교.
-- [ ] **P28/G15** 동적 폰트 3종 아틀라스 4096 → 2048(로컬 에셋, 커밋 대상 아님).
-- [ ] 수용 기준: `.superpowers/audit/reports/client_measure.py`로 기본값 유휴 측정이 보고서 §4.2의 "60fps + MSAA 끔 + 텍스처 4096" 행에 가까워지는지(새 설치 기본 설정 기준).
+- [x] **P24** `GraphicsApplier.Apply`: `ppl.enabled = PostProcessAaMode(c) != 0`. 끌 때 TAA가 남긴 카메라 투영 설정(`ResetProjectionMatrix`, `nonJitteredProjectionMatrix`)을 되돌린다. 실측 근거는 보고서 부록 A.3.
+- [x] **P20/G1** `AppSettings.graphics.frameLimit` 기본값을 60fps에 해당하는 값(`(60-30)/270`)으로. 기존 파일 값은 유지. 관련 테스트 기대값 갱신.
+- [x] **P21·P22/G2** 프리셋: Low·Medium·VeryLow `vsync: 0`(에셋 + `QualitySettings.asset`의 해당 레벨 + 시더). High MSAA는 먼저 MSAA 4x/끔 캡처를 캐릭터 가장자리 확대로 비교해 차이가 없을 때만 끈다. 그래픽 탭 프레임 슬라이더 옆에 현재 fps 값. 동적 해상도 토글은 D3D11에서 효과가 없다는 안내(툴팁/부제).
+- [x] **P23/G3** `CharacterManifest.textureQuality` 기본값: 새로 가져오는 캐릭터 매니페스트에 `Down4096`을 명시해 쓴다(필드가 없는 기존 매니페스트의 해석은 `Original` 그대로 — 기존 캐릭터가 바뀌지 않게). 테스트 갱신.
+- [x] **P25** 파일 색인: 판정 키에 `j.enabled` 포함, 꺼져 있으면 `FileIndex.Start(null)`(정지). 마스터 토글(설정 탭·트레이) 변경 때 `ApplyFileIndexSettings()`. 스레드 우선순위는 `finally`에서 복원.
+- [x] **P27** 로그창: `ChatRow`에 (텍스트·폭·폰트 크기·폰트 에셋) 키의 크기 캐시, 행 생성 배치를 시간 예산(프레임당 6ms)으로. 강제 갱신은 배치 끝에 한 번.
+- [x] **P29** 가이드 이미지: 표시 높이(260) 기준으로 축소한 텍스처로 교체하고 원본 파괴, `SpriteMeshType.FullRect`, 설정창을 닫거나 문서를 다시 그릴 때 텍스처·스프라이트 파괴.
+- [x] **P30** VRM 모션: 체크·프리셋 변경 재빌드는 매니페스트(폴더) 클립만 증감하고 기본 52개는 유지. 내장 체크 변경은 재로드 없이 재생 필터만.
+- [x] **P31** 핫키 캡처: 버퍼 재사용, `BGRA32`로 바로 올린 뒤 알파만 채움, 긴 변 1920으로 축소해 보관·전송.
+- [x] **P32** 프로젝트 설정: Frame Timing Stats 끔, 물리 `SimulationMode.Script` + 레이캐스트 직전 `Physics.SyncTransforms()`, `skinWeights` 4(VRM 관절 품질), Log 종류 스택 트레이스 None. IL2CPP Master는 빌드 시간이 늘어 릴리스 스크립트 옵션으로만.
+- [x] **P26(텍스처)** 이모지 시트(`Assets/Icons/Emojis/sheet_twitter_64.png`) 밉맵 끄고 압축, 버튼 PNG 512² 24장 압축, `screen.png`·`screen_outline.png` 압축 — `.meta` 추적 여부를 먼저 확인하고, 표시 품질을 캡처로 비교.
+- [x] **P28/G15** 동적 폰트 3종 아틀라스 4096 → 2048(로컬 에셋, 커밋 대상 아님).
+- [x] 수용 기준: `.superpowers/audit/reports/client_measure.py`로 기본값 유휴 측정이 보고서 §4.2의 "60fps + MSAA 끔 + 텍스처 4096" 행에 가까워지는지(새 설치 기본 설정 기준).
 
 ### K5. 자비스 안전 (클라)
 
