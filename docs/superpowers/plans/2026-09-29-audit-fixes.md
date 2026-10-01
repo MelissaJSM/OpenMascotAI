@@ -361,7 +361,7 @@ S4·S7·S8의 새 설정·동작에 화면을 붙인다: 진단 로그 파일 �
 - [x] API 모드 최소 설치 절(조사 A8 #20): requirements.txt → 패널 → API 키 → 시작, 감정 모델만 선택.
 - [x] 파이썬 버전 표기(S1 검토 중 발견): 루트 `README.md` 100행 부근 "Python 3.11~3.13"은 틀리다 — `Core/observe/handler.py`가 3.12+ 전용 문법(f-string 식 안의 백슬래시)을 쓴다. 설치 문서 전부 "3.12 이상(권장 3.13)"으로.
 - [x] 릴리스 점검표 `docs/release-checklist.md`: 기능별 수동 실측 항목을 한 장으로.
-- [x] 최종 검증: 서버 전체 테스트, i18n, EditMode, 빌드, 실서버 + 실빌드 종단 확인(채팅·자비스·리얼톡·새 대화·조용한 모드·핫키), 클라이언트 유휴 재측정, kv_probe 재측정.
+- [x] 최종 검증: 서버 전체 테스트, i18n, EditMode, 빌드, 실서버 + 실빌드 종단 확인(채팅·자비스·리얼톡·새 대화·조용한 모드·핫키), 클라이언트 유휴 재측정, kv_probe 재측정. — ✅ 2026-10-02 실측: 서버 4165/3·scripts 64·EditMode 3099/3100·빌드 Success; 실서버 종단(kv_probe 자비스 연속 턴 182~254, replay 24/24, new_tools 6/6, new_conversation·greeting·tts:false·/notify·토큰·export·진단 묶음·프로필·무재시작·TTS_SPEED·미리듣기) 통과; 실빌드 스모크 통과; 유휴 CPU 20.5~20.8%(기준 22.1)·VRAM 483MB; 심각·중요 0, 사소 3(WS 거부 ERROR 줄 → db0028ad에서 수정, 루틴 저장 발화 last_n 누락 경향, 메뉴 배율 설계); 미실측: 토큰 칸 가림 표시, 실제 휠 스크롤, 인트로 캡처, TTS 음질, 다른 PC·API 모드
 ### S10. 서버 코드·문서 정합 소정리 (D1이 찾은 코드 쪽 불일치) — ✅ 7adc98ab(검토 승인 + 소항목 4; 2026-10-02 추가 묶음)
 - [x] API 모드 준비 판정(`readiness.required_essentials`: 감정 모델 + 켠 기능의 엔진만) · 자동 시작 동일 판정 · 기동 로그 "N/N 정상 (API 모드 기준)"
 - [x] 진단 로그 안내(1MB·이전 3개), 종료 확인 문구(`.part` 이어받기), 리눅스 CUDA 문구(릴리스에 있어도 받지 않음), About 탭(분류기·transformers 제거, sherpa-onnx·pypdf·화자 모델·FFmpeg GPL v3, ddgs 여러 엔진), TTS 의존성 pip 안내(`requirements_onnx.txt`), 서버 zip 고지(THIRD_PARTY_NOTICES.md)
