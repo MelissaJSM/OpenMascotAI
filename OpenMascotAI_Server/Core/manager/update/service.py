@@ -3,6 +3,7 @@
 # 서버 자체 업데이트 상태기계(UpdateService) — phase: idle → downloading → staged → applying / failed.
 # 상태에는 세부 단계 stage(phase + checking·verifying)와 웹 문구용 error_code(ERROR_CODES)도 싣는다
 # (보고서 U11·N3 — 웹이 예외 원문 대신 사람 말을 쓰고, 취소를 보지 않는 단계에서 [취소]를 끈다).
+# 최신 릴리스 페이지(notes_url)도 싣는다 — 웹 "변경 내용 보기" 링크(조사 A8 #14).
 # 받은 뒤의 검증(verifying)도 단계 사이마다 취소를 본다 — 준비 완료(staged)부터만 취소를 받지 않는다(보고서 D12).
 # 다음 기동의 잔재 정리는 결과 표식 없는 적용 저널을 백업에서 되돌린 뒤 지운다(보고서 D10, journal.py).
 # 진입점: app.py가 생성해 cleanup_leftovers·on_staged를 배선하고 ctx.update_service로 routes/update.py·system.py에 준다.
@@ -40,6 +41,7 @@ import zipfile
 import httpx
 
 from Core.manager.download_http import DownloadError
+from Core.manager.download_http import error_code_of as download_error_code_of
 from Core.manager.download_jobs import ArchiveJob
 from Core.manager.update import feed, journal, manifest as mf
 from Core.manager.update.applier import lock_pid, pid_alive
@@ -54,16 +56,24 @@ UPDATE_DIR, STAGE_DIR, APPLY_LOG, LAST_LOG = "_update", "stage", "apply.log", "u
 # 적용이 진행 중인 phase — 이 동안에는 새 적용을 받지 않고(start_apply) 확인 단계 표시(checking)도 끼우지 않는다.
 BUSY_PHASES = ("downloading", "staged", "applying")
 # status.error_code가 가질 수 있는 값 — 웹 update.js ERROR_TEXT가 같은 목록을 쓴다(정적 테스트가 대조한다).
-ERROR_CODES = ("no_release", "rate_limited", "network", "verify_failed", "unknown")
+# disk_full·permission은 받기·풀기 중의 공간 부족·쓰기 권한 실패(다운로드 잡 코드 그대로, 웹 W2 — S4 후속).
+ERROR_CODES = ("no_release", "rate_limited", "network", "disk_full", "permission", "verify_failed", "unknown")
+# 확인 실패 코드 → System 로그 한 줄(관리 패널 로그는 번역하지 않는다 — 스펙 2026-09-15 ui-i18n §2). 기동 점검
+# (startup_checks)과 [최신 버전 확인] 라우트가 같은 문장을 쓴다. 표에 없는 코드는 원문을 괄호로 붙인다.
+_CHECK_FAILURE_LOG = {
+    "no_release": "아직 받을 수 있는 서버 릴리스가 없습니다",   # loc-ignore — 로그
+    "rate_limited": "GitHub 요청 한도를 넘었습니다 — 잠시 뒤(길어도 1시간) 다시 확인하세요",   # loc-ignore — 로그
+    "network": "GitHub에 연결하지 못했습니다 — 인터넷 연결을 확인하세요(오프라인으로 쓰는 중이면 무시해도 됩니다)",   # loc-ignore — 로그
+}
 # 연결 자체가 안 된 예외 — 피드 조회(urllib)·자산 다운로드(httpx)·소켓. HTTP 상태가 있는 오류(HTTPError·
 # HTTPStatusError)는 연결은 된 것이라 _http_status로 먼저 가른다(HTTPError는 URLError의 하위다).
 _NETWORK_ERRORS = (urllib.error.URLError, ConnectionError, TimeoutError, socket.gaierror, socket.herror,
                    httpx.TransportError)
 # GitHub 호출 한도 초과 — 비인증 API는 시간당 60회까지라 넘으면 403(또는 429)을 돌려준다.
 _RATE_LIMIT_STATUSES = (403, 429)
-# 다운로드 잡의 실패 코드(download_http.ERROR_CODES) → 업데이트 탭 코드. 목록에 없는 코드(공간·권한)는 unknown.
+# 다운로드 잡의 실패 코드(download_http.ERROR_CODES) → 업데이트 탭 코드. 목록에 없는 코드는 unknown.
 _DOWNLOAD_CODES = {"network": "network", "timeout": "network", "verify_failed": "verify_failed",
-                   "not_found": "no_release"}
+                   "not_found": "no_release", "disk_full": "disk_full", "permission": "permission"}
 # 준비가 끝나 취소를 더는 받지 않는 phase — 이 뒤로는 서버를 멈추고 적용기로 넘긴다(웹 [취소]도 꺼진다, N3).
 _CANCEL_LOCKED_PHASES = ("staged", "applying")
 
@@ -81,8 +91,9 @@ def error_code_of(exc: BaseException | None) -> str:
     """예외 → 웹 업데이트 탭 문구 코드(ERROR_CODES, 보고서 U11). 원문은 status.error에 따로 남는다.
 
     no_release: 404(아직 릴리스 없음)·최신 릴리스에 서버 zip 없음 / rate_limited: 403·429(GitHub 호출 한도) /
-    network: 연결 자체 실패(시간 초과·주소 해석·연결 끊김) / unknown: 나머지(그 밖의 HTTP 상태 포함 — 원문은 툴팁).
-    verify_failed(받은 뒤 검증 실패)는 _on_downloaded가 network가 아닌 코드를 바꿔 붙인다.
+    network: 연결 자체 실패(시간 초과·주소 해석·연결 끊김) / disk_full·permission: 받기·풀기 중 공간 부족·쓰기 권한 실패 /
+    unknown: 나머지(그 밖의 HTTP 상태 포함 — 원문은 툴팁).
+    verify_failed(받은 뒤 검증 실패)는 _on_downloaded가 연결·공간·권한이 아닌 실패에 바꿔 붙인다.
     """
     status = _http_status(exc)
     if status is not None:
@@ -95,7 +106,17 @@ def error_code_of(exc: BaseException | None) -> str:
         return "no_release"
     if isinstance(exc, _NETWORK_ERRORS):
         return "network"
+    if isinstance(exc, OSError):                 # 풀기·쓰기 중 공간 부족·권한 — 다운로드 잡과 같은 판정(errno·winerror)
+        code = download_error_code_of(exc)
+        if code in ("disk_full", "permission"):
+            return code
     return "unknown"
+
+
+def check_failure_text(status: dict) -> str:
+    """확인 실패 상태(status.error·error_code) → System 로그에 쓸 사람 말 한 줄. 표에 없는 코드는 원문을 괄호로 붙인다."""
+    text = _CHECK_FAILURE_LOG.get(status.get("error_code"))
+    return text if text else f"알 수 없는 오류 ({status.get('error') or '?'})"   # loc-ignore — 로그
 
 
 class _UpdateCancelled(Exception):
@@ -154,8 +175,9 @@ class UpdateService:
         self._lock = threading.Lock()
         # stage는 phase를 따르되 두 단계를 더 잘게 싣는다 — checking(확인 중)·verifying(받은 뒤 검증·해제 중).
         # verifying까지는 단계 사이마다 취소를 보고(보고서 D12), 웹은 staged부터 [취소]를 끈다(N3). error_code는 U11 문구 코드.
+        # notes_url: 마지막으로 확인한 최신 릴리스의 페이지(https) — 웹 업데이트 탭 "변경 내용 보기" 링크(조사 A8 #14).
         self.status = {"current": current_version, "latest": None, "available": False, "checked_at": None,
-                       "size_bytes": None, "error": None, "error_i18n": None, "error_code": None,
+                       "size_bytes": None, "notes_url": None, "error": None, "error_i18n": None, "error_code": None,
                        "phase": "idle", "stage": "idle", "last_result": self._last_summary()}
         self.job = _UpdateJob(bus, KEY, self.update_dir, url="", url_provider=self._provider,
                               on_complete=self._on_downloaded)
@@ -201,10 +223,11 @@ class UpdateService:
             available = bool(latest and cur and latest > cur)
             self._info = info if available else None
             self._set(latest=info.tag, available=available, size_bytes=(info.zip_size or None) if available else None,
-                      error=None, checked_at=time.time(), **after)
+                      notes_url=info.html_url or None, error=None, checked_at=time.time(), **after)
         except Exception as e:
             self._info = None
-            self._set(available=False, size_bytes=None, error=ui_text("{0}: {1}", type(e).__name__, exc_text(e)),
+            self._set(available=False, size_bytes=None, notes_url=None,
+                      error=ui_text("{0}: {1}", type(e).__name__, exc_text(e)),
                       error_code=error_code_of(e), checked_at=time.time(), **after)
         return self.snapshot()
 
@@ -335,9 +358,12 @@ class UpdateService:
         except Exception as e:
             logger.exception("[업데이트] 스테이징 실패")
             self._discard_download(archive_path)
-            # 받은 뒤의 실패는 검증 실패(verify_failed)다 — 사이드카를 연결 자체 문제로 못 받은 경우만 network로 남긴다.
+            # 받은 뒤의 실패는 검증 실패(verify_failed)다 — 사이드카를 연결 자체 문제로 못 받은 경우(network)와 풀다가
+            # 공간·권한이 모자란 경우(disk_full·permission, S4 후속)만 그 코드로 남긴다.
             # 사이드카 404를 no_release로 읽으면 "받을 수 있는 릴리스가 없다"로 보인다(W1 검토 반영).
-            code = "network" if error_code_of(e) == "network" else "verify_failed"
+            code = error_code_of(e)
+            if code not in ("network", "disk_full", "permission"):
+                code = "verify_failed"
             self._set(phase="failed", error=ui_text("{0}: {1}", type(e).__name__, exc_text(e)), error_code=code)
             job.report(done=False, error=type(e).__name__, error_code=code,
                        **ui_fields("status_text", "상태: 실패 — {0}", exc_text(e)))

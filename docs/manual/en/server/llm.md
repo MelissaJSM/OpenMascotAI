@@ -35,6 +35,10 @@ Choosing `(None)` runs the plain model without LoRA. If the character sounds fla
 
 A LoRA must match the model it was made with. Forcing it onto a model of a different size makes the server fail to start, or talk nonsense.
 
+## Advanced settings
+
+Items you rarely touch are only visible once you expand **Advanced settings** at the bottom of the screen: Use MTP, Full SWA cache, cache quantization, GPU layers, multi-GPU split mode and sampling. Each card also has a one-line explanation of what its fields do.
+
 ## Use MTP
 
 Guesses ahead and skips work when the guess is right, which raises speed. Only available when the model folder contains an MTP file. The default is **No**.
@@ -54,11 +58,13 @@ The default is **No**. Turning it on with a generous context saturated memory an
 | Cache quantization | How much the cache is compressed: `f16` / `q8_0` / `q4_0` | f16 |
 | GPU layers | How many layers go on the graphics card. `-1` for all | -1 |
 
-**Context affects memory the most.** Reduce it first when memory is short. If you use Jarvis, though, 16k or above is recommended; tools stop working reliably below that. 70% of the context is the chat history budget; the rest goes to the character setup, memory and tool descriptions.
+**Context affects memory the most.** Reduce it first when memory is short. If you use Jarvis, though, 16k or above is recommended; tools stop working reliably below that. If the context cannot even hold the Jarvis tool descriptions plus 3,000 tokens of chat history, a yellow warning under the field tells you the minimum it needs. 70% of the context is the chat history budget; the rest goes to the character setup, memory and tool descriptions.
+
+Number fields have allowed ranges: context 2048 to 262144 tokens, GPU layers -1 to 999. Enter a value outside the range and the reason appears next to the field, and **Apply settings** will not save. If a value you saved earlier is out of range, you only get a warning and it is kept as long as you leave it unchanged. An empty field uses the default.
 
 Changing **cache quantization** from `f16` to `q8_0` nearly halves cache memory with almost no loss in answer quality. `q4_0` saves more, but quality may drop slightly in long conversations.
 
-**CPU threads** makes almost no difference when the whole model is on the graphics card. Only when you lower GPU layers to run part of it on the CPU should you raise it, to the number of physical cores.
+**CPU threads** makes almost no difference when the whole model is on the graphics card. Only when you lower GPU layers to run part of it on the CPU should you raise it, to the number of physical cores. You can choose up to this PC's core count. If the saved value is larger, for example settings moved from another PC, it is still shown with a yellow warning next to it and is saved unchanged unless you change it.
 
 ## Sampling
 
@@ -71,7 +77,9 @@ How predictable or free the answers are.
 | Repetition Penalty | How strongly repeating itself is discouraged | 1.05 |
 | Presence / Frequency Penalty | How strongly words already used are avoided | 0 / 0 |
 
-**The defaults are fine for most people.** If the character repeats itself, raise Repetition Penalty to about 1.1. If it says nonsense, lower Temperature to about 0.6. Change one thing at a time so you can tell what had an effect.
+**The defaults are fine for most people.** If the character repeats itself, raise Repetition Penalty to about 1.1. If it says nonsense, lower Temperature to about 0.6. Change one thing at a time so you can tell what had an effect. **Reset to defaults** puts all seven fields back to the defaults in the table (save with **Apply settings**).
+
+The allowed ranges match the API mode screen: Temperature 0 to 2, Top K 0 to 200, Top P and Min P 0 to 1, Repetition Penalty 0.5 to 2, Presence and Frequency Penalty -2 to 2.
 
 ## GPU
 
@@ -88,6 +96,8 @@ If you force CUDA, startup is refused when a non-NVIDIA card is mixed in or the 
 **Row split** can only be chosen on CUDA with two or more cards. With two cards it is usually faster than layer split. Vulkan does not support it and falls back to layer split automatically.
 
 With several cards you can untick **Use** or share the load with **Ratio**. At least one card must stay on.
+
+Integrated graphics get `(integrated)` after the name. On a fresh install where GPU settings have never been saved, integrated graphics start with **Use** unticked whenever a dedicated card is also present, so the model is not split onto the slow integrated chip. On a PC with integrated graphics only, a note under the card suggests API mode.
 
 ## Estimated VRAM
 

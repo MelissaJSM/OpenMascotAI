@@ -19,6 +19,7 @@ from Core.runtime.essential_check import check_essential_files
 from Core.manager.log_bus import SUCCESS_LEVEL
 from Core.manager.registry import build_essential_registry
 from Core.manager.update.semver import display as _ver
+from Core.manager.update.service import check_failure_text
 
 logger = logging.getLogger("system.manager.startup")
 
@@ -84,41 +85,52 @@ def log_llamacpp_update_check() -> None:
         check_system = system if system == "Windows" else "Linux"  # essential_check와 동일 규칙
         base = os.path.join(server_config.LIB_DIR, "LlamaCpp")
         newest = releases.build_number(latest.build)
-        # cuda_backends는 이 OS가 지원하는 것만 높은 버전 순으로 준다(리눅스는 빈 튜플).
+        # cuda_backends는 이 OS가 지원하는 CUDA 줄만 높은 줄 순으로 준다(리눅스는 빈 튜플).
         targets = [backends.VULKAN] + list(backends.cuda_backends(check_system))
         reported_cuda = False
         for backend in targets:
-            # 낮은 CUDA 버전이 함께 깔려 있어도 보고하지 않는다 — 기동에 쓰이는 것은
-            # 높은 버전 하나뿐이라(backend_select), 안내 줄이 늘면 소음만 된다.
+            # 낮은 CUDA 줄이 함께 깔려 있어도 보고하지 않는다 — 기동에 쓰이는 것은
+            # 높은 줄 하나뿐이라(backend_select), 안내 줄이 늘면 소음만 된다.
             if backend.name == "cuda" and reported_cuda:
                 continue
-            installed = binaries.find_installed(base, check_system, backend)
+            # 기동과 같은 판정 — 새 소수 버전 본체만 받고 cudart가 없으면 기동이 쓰는 옛 설치본을 보고한다
+            state = binaries.effective_installed(base, check_system, backend)
+            installed = state.installed
             if installed is None:
-                continue  # 미설치 — 필수 파일 점검이 이미 안내했다
+                continue  # 미설치(본체만 받은 상태 포함) — 필수 파일 점검이 이미 안내했다
             if backend.name == "cuda":
                 reported_cuda = True
+            label = _installed_label(backend, installed)
+            note = f" · {state.pending_note}" if state.pending_note else ""
             current = releases.build_number(installed.build)
             if current is None or newest is None:
                 logger.debug(f"[업데이트] 빌드 번호 비교 불가 "
-                             f"({backend.label}: 설치 {installed.build}, 최신 {latest.build})")
+                             f"({label}: 설치 {installed.build}, 최신 {latest.build})")
                 continue
             if newest > current:
-                logger.warning(f"[업데이트] llama.cpp ({backend.label}) 새 버전 {latest.build} 출시 "
+                logger.warning(f"[업데이트] llama.cpp ({label}) 새 버전 {latest.build} 출시 "
                                f"(현재 {installed.build}) — 라이브러리 탭 → 필수 파일에서 "
-                               f"다운로드하세요")
+                               f"다운로드하세요{note}")
             else:
                 # SUCCESS 레벨 — 로그창에서 초록 계열로 표시된다 (필수 파일 점검 요약과 동일)
                 logger.log(SUCCESS_LEVEL,
-                           f"[업데이트] llama.cpp ({backend.label}) 최신 버전입니다 ({installed.build})")
+                           f"[업데이트] llama.cpp ({label}) 최신 버전입니다 ({installed.build}){note}")
     except Exception:
         logger.exception("[업데이트] llama.cpp 업데이트 확인 중 오류")
+
+
+def _installed_label(backend, installed) -> str:
+    """로그에 쓸 백엔드 이름 — CUDA는 찾은 설치본의 실제 소수 버전("CUDA 13.3"), 소수 버전을 모르면 줄("CUDA 13.x")."""
+    version = getattr(installed, "cuda_version", "")
+    return backend.with_version(version).label if version else backend.label
 
 
 def log_server_update_check(service) -> None:
     """(워커 스레드) 서버 자체 새 버전 확인 — llama.cpp 확인과 같은 자리·같은 문구 톤. 실패는 INFO.
 
     service는 UpdateService — check()는 던지지 않고 status.error에 실패를 남기지만,
-    여기서도 한 번 더 감싸 점검이 기동을 막지 않게 한다.
+    여기서도 한 번 더 감싸 점검이 기동을 막지 않게 한다. 실패 문장은 예외 원문("HTTP Error 404") 대신 오류 코드별
+    사람 말(check_failure_text — [최신 버전 확인] 라우트와 같은 문장, 웹 W2)이다.
     """
     try:
         st = service.check()
@@ -126,7 +138,7 @@ def log_server_update_check(service) -> None:
         logger.exception("[업데이트] 서버 업데이트 확인 중 오류")
         return
     if st.get("error"):
-        logger.info(f"[업데이트] 서버 업데이트 확인 실패 — 오프라인이면 무시하세요 ({st['error']})")
+        logger.info(f"[업데이트] 서버 업데이트 확인 실패 — {check_failure_text(st)}")
     elif st.get("available"):
         logger.warning(f"[업데이트] OpenMascotAI 서버 새 버전 {_ver(st['latest'])} 출시 "
                        f"(현재 {_ver(st['current'])}) — 업데이트 탭에서 적용하세요")

@@ -41,6 +41,11 @@
       "ctx": ""
     },
     {
+      "ko": "(API 화면)",
+      "en": "(API screen)",
+      "ctx": ""
+    },
+    {
       "ko": "(KV 미상)",
       "en": "(KV unknown)",
       "ctx": ""
@@ -53,6 +58,16 @@
     {
       "ko": "(기록 없음)",
       "en": "(no records)",
+      "ctx": ""
+    },
+    {
+      "ko": "(내장)",
+      "en": "(integrated)",
+      "ctx": ""
+    },
+    {
+      "ko": "(로컬 화면)",
+      "en": "(local screen)",
       "ctx": ""
     },
     {
@@ -106,13 +121,33 @@
       "ctx": ""
     },
     {
+      "ko": "1.7B 모델이 아직 설치되지 않았습니다 — 아래에서 받거나 0.6B를 고르세요(이대로 음성인식을 켜면 서버 시작이 실패합니다)",
+      "en": "The 1.7B model is not installed yet - download it below or choose 0.6B (starting the server with speech recognition on would fail)",
+      "ctx": ""
+    },
+    {
       "ko": "1인칭",
       "en": "First-person pronoun",
       "ctx": ""
     },
     {
+      "ko": "<사용자>",
+      "en": "<user>",
+      "ctx": ""
+    },
+    {
       "ko": "AI 모델",
       "en": "AI models",
+      "ctx": ""
+    },
+    {
+      "ko": "API 모델 ID가 정해지지 않았습니다",
+      "en": "No API model ID is set",
+      "ctx": ""
+    },
+    {
+      "ko": "API 모델 {0} — 준비됨",
+      "en": "API model {0} - ready",
       "ctx": ""
     },
     {
@@ -153,6 +188,11 @@
     {
       "ko": "API 설정: http:// 주소는 이 PC나 내부망에서만 쓸 수 있습니다 — 외부 서비스는 https://를 쓰세요",
       "en": "API settings: http:// addresses only work on this PC or your local network — use https:// for outside services",
+      "ctx": ""
+    },
+    {
+      "ko": "API 설정: http:// 주소는 이 PC나 내부망에서만 쓸 수 있습니다 — 외부 서비스는 https://를 쓰세요. 내부망 컴퓨터라면 이름 대신 IP 주소로 입력하세요(예: http://192.168.0.10:8000/v1)",
+      "en": "API settings: http:// addresses only work for this PC or the local network - use https:// for outside services. For a computer on your local network, enter its IP address instead of its name (e.g. http://192.168.0.10:8000/v1)",
       "ctx": ""
     },
     {
@@ -198,6 +238,11 @@
     {
       "ko": "API 키가 비어 있습니다",
       "en": "API key is empty",
+      "ctx": ""
+    },
+    {
+      "ko": "API 키가 저장돼 있지 않습니다",
+      "en": "No API key is saved",
       "ctx": ""
     },
     {
@@ -316,6 +361,16 @@
       "ctx": ""
     },
     {
+      "ko": "DB 탭으로",
+      "en": "Go to the DB tab",
+      "ctx": ""
+    },
+    {
+      "ko": "DB 탭의 [DB 가져오기(복원)]로 백업 파일을 고르면 되돌릴 수 있습니다. 자동 백업은 서버 폴더의 data/backups 안에 있습니다.",
+      "en": "You can roll back by choosing a backup with [Import DB (restore)] in the DB tab. Automatic backups are in data/backups inside the server folder.",
+      "ctx": ""
+    },
+    {
       "ko": "DB 파일 경로",
       "en": "DB file path",
       "ctx": ""
@@ -421,6 +476,11 @@
       "ctx": ""
     },
     {
+      "ko": "GitHub 릴리스 페이지를 기본 브라우저로 엽니다",
+      "en": "Opens the GitHub release page in your default browser",
+      "ctx": ""
+    },
+    {
       "ko": "GitHub 요청 한도를 넘었습니다 — 잠시 뒤(길어도 1시간) 다시 확인하세요",
       "en": "GitHub request limit reached - check again later (it resets within an hour)",
       "ctx": ""
@@ -456,8 +516,18 @@
       "ctx": ""
     },
     {
+      "ko": "LLM 백엔드: {0}",
+      "en": "LLM backend: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "LLM 요청이 {0}회 재시도 뒤에도 거부됐습니다",
       "en": "LLM request was still rejected after {0} retries",
+      "ctx": ""
+    },
+    {
+      "ko": "LLM 탭",
+      "en": "LLM tab",
       "ctx": ""
     },
     {
@@ -506,8 +576,23 @@
       "ctx": ""
     },
     {
+      "ko": "MTP · SWA · 캐시 양자화 · GPU 레이어 · 분할 · 샘플링",
+      "en": "MTP · SWA · cache quantization · GPU layers · split · sampling",
+      "ctx": ""
+    },
+    {
       "ko": "MTP 사용",
       "en": "Use MTP",
+      "ctx": ""
+    },
+    {
+      "ko": "MTP는 답을 미리 짐작해 속도를 올립니다(모델 폴더에 MTP 파일이 있을 때만). SWA 전체 캐시는 요청마다 붙는 지연을 줄이지만 그래픽카드 메모리를 크게 더 씁니다 — 메모리가 아주 넉넉할 때만 켜세요.",
+      "en": "MTP guesses ahead to speed up answers (only when the model folder has an MTP file). Full SWA cache cuts the delay added to every request but uses far more graphics memory - turn it on only when memory is very plentiful.",
+      "ctx": ""
+    },
+    {
+      "ko": "Models/LLM 아래 폴더 하나가 모델 하나입니다. LoRA는 캐릭터 말투를 입히는 파일로, (없음)이면 순정 모델로 돌아갑니다.",
+      "en": "Each folder under Models/LLM is one model. A LoRA gives the character its manner of speech; (None) runs the plain model.",
       "ctx": ""
     },
     {
@@ -773,6 +858,11 @@
     {
       "ko": "[DB 브라우저] 행 삭제 요청 실패: {0}",
       "en": "[DB browser] Row delete request failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[OpenMascotAI 진단 정보] {0}",
+      "en": "[OpenMascotAI diagnostics] {0}",
       "ctx": ""
     },
     {
@@ -1056,8 +1146,38 @@
       "ctx": ""
     },
     {
+      "ko": "{0} — LLM 탭에서 서비스·키·모델 ID를 정하고 [설정 적용]을 누르세요",
+      "en": "{0} - choose the service, key and model ID in the LLM tab, then press [Apply settings]",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} — 라이브러리 탭 Gemma4_QAT에서 모델을 받은 뒤 LLM 탭에서 고르고 [설정 적용]을 누르세요",
+      "en": "{0} - download a model under Gemma4_QAT in the Library tab, pick it in the LLM tab, then press [Apply settings]",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} — 사용 {1} · 부하 {2}",
+      "en": "{0} - used {1} · load {2}",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} — 저장돼 있던 값이라 그대로 둡니다",
+      "en": "{0} - kept because it is the saved value",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} — 준비됨",
+      "en": "{0} - ready",
+      "ctx": ""
+    },
+    {
       "ko": "{0} 다운로드를 취소할까요?",
       "en": "Cancel the {0} download?",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 대사 언어",
+      "en": "{0} reference line language",
       "ctx": ""
     },
     {
@@ -1073,6 +1193,11 @@
     {
       "ko": "{0} 런타임 아카이브(cudart)가 없습니다 — 라이브러리 탭 → 필수 파일에서 llama.cpp ({0})를 다시 다운로드하세요.",
       "en": "{0} runtime archive (cudart) is missing - download llama.cpp ({0}) again from the Library tab -> Required files.",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 범위로 넣으세요",
+      "en": "Enter a value in the {0} range",
       "ctx": ""
     },
     {
@@ -1096,6 +1221,21 @@
       "ctx": ""
     },
     {
+      "ko": "{0} 이상",
+      "en": "{0} or more",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 참조 음성 대사",
+      "en": "{0} reference voice line",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 참조 음성 파일",
+      "en": "{0} reference voice file",
+      "ctx": ""
+    },
+    {
       "ko": "{0} 칸에는 숫자만 저장할 수 있습니다",
       "en": "Only numbers can be saved in the {0} column",
       "ctx": ""
@@ -1106,8 +1246,43 @@
       "ctx": ""
     },
     {
+      "ko": "{0} 편집 — Enter 저장 · Esc 취소",
+      "en": "Edit {0} - Enter saves · Esc cancels",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}/{1} 준비됨",
+      "en": "{0}/{1} ready",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}/{1} 준비됨 — 빠진 것: {2}. 라이브러리 탭의 [전부 다운로드]로 받으세요",
+      "en": "{0}/{1} ready - missing: {2}. Get them with [Download all] in the Library tab",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}: '{1}'은(는) 숫자로 읽을 수 없습니다",
+      "en": "{0}: '{1}' is not a number",
+      "ctx": ""
+    },
+    {
       "ko": "{0}: {1}건 삭제",
       "en": "{0}: {1} deleted",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}: {1}은(는) {2} 이상이어야 합니다",
+      "en": "{0}: {1} must be {2} or more",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}: {1}은(는) {2}~{3} 범위를 벗어났습니다",
+      "en": "{0}: {1} is outside the {2}~{3} range",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}: {1}은(는) 정수여야 합니다",
+      "en": "{0}: {1} must be a whole number",
       "ctx": ""
     },
     {
@@ -1141,6 +1316,11 @@
       "ctx": ""
     },
     {
+      "ko": "· 대화 모델: {0}",
+      "en": "· Chat model: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "· 메인 서버가 실행 중입니다 — 진행 중인 대화·음성이 끊깁니다.",
       "en": "· The main server is running - conversations and speech in progress will stop.",
       "ctx": ""
@@ -1151,8 +1331,18 @@
       "ctx": ""
     },
     {
+      "ko": "· 캐릭터 이름·컨셉이 비어 있습니다 (캐릭터 탭)",
+      "en": "· The character name or concept is empty (Character tab)",
+      "ctx": ""
+    },
+    {
       "ko": "· 프로젝트에 사용된 외부 라이브러리 / 모델은 다음과 같습니다.",
       "en": "· This project uses the following external libraries / models.",
+      "ctx": ""
+    },
+    {
+      "ko": "· 필수 파일 {0}/{1} — 빠진 것: {2} (라이브러리 탭)",
+      "en": "· Required files {0}/{1} - missing: {2} (Library tab)",
       "ctx": ""
     },
     {
@@ -1256,6 +1446,11 @@
       "ctx": ""
     },
     {
+      "ko": "①·② 준비가 끝나면 시작할 수 있습니다",
+      "en": "You can start once ① and ② are done",
+      "ctx": ""
+    },
+    {
       "ko": "⚠ 기동 실패 가능성 높음",
       "en": "⚠ likely to fail to start",
       "ctx": ""
@@ -1346,8 +1541,18 @@
       "ctx": ""
     },
     {
+      "ko": "경고·오류만",
+      "en": "Warnings and errors only",
+      "ctx": ""
+    },
+    {
       "ko": "계속할까요?",
       "en": "Continue?",
+      "ctx": ""
+    },
+    {
+      "ko": "고급 설정",
+      "en": "Advanced settings",
       "ctx": ""
     },
     {
@@ -1361,6 +1566,11 @@
       "ctx": ""
     },
     {
+      "ko": "관리 서버에 연결하지 못했습니다",
+      "en": "Couldn't connect to the management server",
+      "ctx": ""
+    },
+    {
       "ko": "관리 서버에 요청하지 못했습니다",
       "en": "Couldn't reach the management server",
       "ctx": ""
@@ -1368,6 +1578,11 @@
     {
       "ko": "관리 서버와 연결이 끊겼습니다 — 다시 연결하는 중…",
       "en": "Lost connection to the management server - reconnecting...",
+      "ctx": ""
+    },
+    {
+      "ko": "관리 패널 창(openmascotai.py)이 켜져 있는지 확인한 뒤 [다시 시도]를 누르세요.",
+      "en": "Make sure the control panel (openmascotai.py) is still running, then press [Retry].",
       "ctx": ""
     },
     {
@@ -1416,6 +1631,11 @@
       "ctx": ""
     },
     {
+      "ko": "그래도 시작할까요?",
+      "en": "Start anyway?",
+      "ctx": ""
+    },
+    {
       "ko": "그래픽카드 메모리가 부족할 때 외부 LLM 서비스를 씁니다",
       "en": "Uses an external LLM service when your graphics card is low on memory",
       "ctx": ""
@@ -1448,6 +1668,11 @@
     {
       "ko": "기본값",
       "en": "Reset",
+      "ctx": ""
+    },
+    {
+      "ko": "기본값으로",
+      "en": "Reset to defaults",
       "ctx": ""
     },
     {
@@ -1596,6 +1821,11 @@
       "ctx": ""
     },
     {
+      "ko": "내장 그래픽만 있습니다 — 대화 모델이 느리거나 메모리가 모자랄 수 있습니다. 모니터링 탭의 [API]로 외부 서비스를 쓰는 API 모드를 권합니다.",
+      "en": "Only integrated graphics found - the chat model may be slow or run out of memory. API mode, which uses an outside service ([API] in the monitoring tab), is recommended.",
+      "ctx": ""
+    },
+    {
       "ko": "네트워크를 확인하세요",
       "en": "check your network connection",
       "ctx": ""
@@ -1606,8 +1836,18 @@
       "ctx": ""
     },
     {
+      "ko": "눌러서 모니터링 탭의 로그로 이동",
+      "en": "Click to open the log in the monitoring tab",
+      "ctx": ""
+    },
+    {
       "ko": "다른 셀을 편집 중입니다 — 저장(Enter)하거나 취소(Esc)한 뒤 시도하세요.",
       "en": "Another cell is being edited - save (Enter) or cancel (Esc) it first.",
+      "ctx": ""
+    },
+    {
+      "ko": "다시 받기",
+      "en": "Download again",
       "ctx": ""
     },
     {
@@ -1631,6 +1871,11 @@
       "ctx": ""
     },
     {
+      "ko": "다중 GPU",
+      "en": "Multiple GPUs",
+      "ctx": ""
+    },
+    {
       "ko": "다중 GPU 분할 방식",
       "en": "Multi-GPU split mode",
       "ctx": ""
@@ -1651,8 +1896,18 @@
       "ctx": ""
     },
     {
+      "ko": "닫기",
+      "en": "Close",
+      "ctx": ""
+    },
+    {
       "ko": "당황",
       "en": "Surprised",
+      "ctx": ""
+    },
+    {
+      "ko": "대부분은 기본값 그대로 두면 됩니다. 같은 말을 반복하면 Repetition Penalty를 1.1 정도로 올리고, 엉뚱한 소리를 하면 Temperature를 0.6 정도로 낮춰 보세요.",
+      "en": "The defaults suit most people. If the character repeats itself, raise Repetition Penalty to about 1.1; if it talks nonsense, lower Temperature to about 0.6.",
       "ctx": ""
     },
     {
@@ -1676,6 +1931,21 @@
       "ctx": ""
     },
     {
+      "ko": "대화 모델",
+      "en": "Chat model",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델 폴더가 정해지지 않았습니다",
+      "en": "No chat model folder is chosen",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델({0}): {1}",
+      "en": "Chat model ({0}): {1}",
+      "ctx": ""
+    },
+    {
       "ko": "대화 모델(이 PC의 llama-server 또는 외부 API)",
       "en": "Chat model (llama-server on this PC or an external API)",
       "ctx": ""
@@ -1691,13 +1961,28 @@
       "ctx": ""
     },
     {
+      "ko": "데이터베이스를 열지 못했습니다",
+      "en": "Couldn't open the database",
+      "ctx": ""
+    },
+    {
       "ko": "도구 호출 안정성을 위해 소형 모델보다 Claude Haiku 4.5·GPT-4.1 mini급 이상을 권장합니다.",
       "en": "For reliable tool calls, Claude Haiku 4.5 / GPT-4.1 mini class or better is recommended over small models.",
       "ctx": ""
     },
     {
+      "ko": "드라이브",
+      "en": "Drive",
+      "ctx": ""
+    },
+    {
       "ko": "라이브러리",
       "en": "Library",
+      "ctx": ""
+    },
+    {
+      "ko": "라이브러리 탭",
+      "en": "Library tab",
       "ctx": ""
     },
     {
@@ -1716,6 +2001,11 @@
       "ctx": ""
     },
     {
+      "ko": "로그 {0}줄을 복사했습니다",
+      "en": "Copied {0} log lines",
+      "ctx": ""
+    },
+    {
       "ko": "로그 보기",
       "en": "View log",
       "ctx": ""
@@ -1723,6 +2013,11 @@
     {
       "ko": "로그 초기화 실패",
       "en": "Couldn't reset the logs",
+      "ctx": ""
+    },
+    {
+      "ko": "로그를 복사하지 못했습니다: {0}",
+      "en": "Couldn't copy the log: {0}",
       "ctx": ""
     },
     {
@@ -1836,6 +2131,11 @@
       "ctx": ""
     },
     {
+      "ko": "메모리",
+      "en": "Memory",
+      "ctx": ""
+    },
+    {
       "ko": "메모에 저장하지 않은 변경이 있어 서버 값으로 덮어쓰지 않았습니다",
       "en": "The notes have unsaved changes, so they weren't overwritten with the server value",
       "ctx": ""
@@ -1848,6 +2148,11 @@
     {
       "ko": "메인 서버는 재시작 시 반영됩니다",
       "en": "Takes effect on the main server after a restart",
+      "ctx": ""
+    },
+    {
+      "ko": "메인 서버에 붙어 있는 캐릭터 앱 수",
+      "en": "Number of character apps attached to the main server",
       "ctx": ""
     },
     {
@@ -1886,6 +2191,11 @@
       "ctx": ""
     },
     {
+      "ko": "모델 옵션",
+      "en": "Model options",
+      "ctx": ""
+    },
+    {
       "ko": "모델 응답이 비었습니다 — 다시 시도해 보세요",
       "en": "The model's response was empty - try again",
       "ctx": ""
@@ -1916,6 +2226,11 @@
       "ctx": ""
     },
     {
+      "ko": "모델: {0}",
+      "en": "Model: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "모델이 빈 응답을 돌려줬습니다 — 다시 시도해 보세요",
       "en": "The model returned an empty response - try again",
       "ctx": ""
@@ -1933,6 +2248,11 @@
     {
       "ko": "목록에서 고르기",
       "en": "Pick from list",
+      "ctx": ""
+    },
+    {
+      "ko": "문의할 때 붙여 넣을 요약(버전·OS·GPU·서비스 상태·최근 진단·포트 충돌·DB 상태)을 클립보드에 복사합니다. API 키와 대화 내용은 들어가지 않습니다.",
+      "en": "Copies a summary to paste when asking for help (version, OS, GPU, service states, recent diagnosis, port conflicts, DB state). API keys and conversation text are not included.",
       "ctx": ""
     },
     {
@@ -1971,6 +2291,16 @@
       "ctx": ""
     },
     {
+      "ko": "버전: {0} · OS: {1} · CPU 코어: {2} · 패널 언어: {3}",
+      "en": "Version: {0} · OS: {1} · CPU cores: {2} · panel language: {3}",
+      "ctx": ""
+    },
+    {
+      "ko": "변경 내용 보기 ↗",
+      "en": "What's new ↗",
+      "ctx": ""
+    },
+    {
       "ko": "변경 있음",
       "en": "Pending changes",
       "ctx": ""
@@ -1996,6 +2326,16 @@
       "ctx": ""
     },
     {
+      "ko": "복사",
+      "en": "Copy",
+      "ctx": ""
+    },
+    {
+      "ko": "복사할 로그가 없습니다",
+      "en": "There is no log to copy",
+      "ctx": ""
+    },
+    {
       "ko": "복원 전 자동 백업 실패로 중단했습니다 — data/ 폴더의 쓰기 권한과 디스크 공간을 확인하세요",
       "en": "Stopped because the automatic pre-restore backup failed - check write permission and disk space for the data/ folder",
       "ctx": ""
@@ -2003,6 +2343,11 @@
     {
       "ko": "본문은 설정 객체여야 합니다",
       "en": "Request body must be a settings object",
+      "ctx": ""
+    },
+    {
+      "ko": "부하 {0}",
+      "en": "Load {0}",
       "ctx": ""
     },
     {
@@ -2036,6 +2381,11 @@
       "ctx": ""
     },
     {
+      "ko": "비우면 기본값 {0}",
+      "en": "Empty uses the default {0}",
+      "ctx": ""
+    },
+    {
       "ko": "비율",
       "en": "Ratio",
       "ctx": ""
@@ -2043,6 +2393,11 @@
     {
       "ko": "빈 칸은 생성에서 생략됩니다",
       "en": "Empty fields are skipped when generating",
+      "ctx": ""
+    },
+    {
+      "ko": "빠진 것: {0}",
+      "en": "missing: {0}",
       "ctx": ""
     },
     {
@@ -2226,6 +2581,11 @@
       "ctx": ""
     },
     {
+      "ko": "상태: 설치됨",
+      "en": "Status: installed",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 시간 초과 — 잠시 뒤 다시 시도하세요",
       "en": "Status: timed out - try again in a moment",
       "ctx": ""
@@ -2301,6 +2661,11 @@
       "ctx": ""
     },
     {
+      "ko": "상태: 준비 중 — 아직 받을 수 있는 파일이 올라오지 않았습니다",
+      "en": "Status: coming soon - the files have not been uploaded yet",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 최신 버전 확인 실패 — {0}",
       "en": "Status: couldn't check for the latest version - {0}",
       "ctx": ""
@@ -2361,6 +2726,11 @@
       "ctx": ""
     },
     {
+      "ko": "새 진단이 나올 때까지 숨깁니다",
+      "en": "Hide until a new diagnosis arrives",
+      "ctx": ""
+    },
+    {
       "ko": "새로고침",
       "en": "Refresh",
       "ctx": ""
@@ -2368,6 +2738,16 @@
     {
       "ko": "샘플링",
       "en": "Sampling",
+      "ctx": ""
+    },
+    {
+      "ko": "샘플링 일곱 칸을 기본값으로 되돌립니다. [설정 적용]을 눌러야 저장됩니다.",
+      "en": "Puts the seven sampling fields back to their defaults. Press [Apply settings] to save.",
+      "ctx": ""
+    },
+    {
+      "ko": "샘플링을 기본값으로 되돌렸습니다 — [설정 적용]을 누르면 저장됩니다",
+      "en": "Sampling reset to defaults - press [Apply settings] to save",
       "ctx": ""
     },
     {
@@ -2393,6 +2773,16 @@
     {
       "ko": "생성 파라미터",
       "en": "Generation parameters",
+      "ctx": ""
+    },
+    {
+      "ko": "생성 파라미터 네 칸을 기본값으로 되돌립니다. [설정 적용]을 눌러야 저장됩니다.",
+      "en": "Puts the four generation fields back to their defaults. Press [Apply settings] to save.",
+      "ctx": ""
+    },
+    {
+      "ko": "생성 파라미터를 기본값으로 되돌렸습니다 — [설정 적용]을 누르면 저장됩니다",
+      "en": "Generation parameters reset to defaults - press [Apply settings] to save",
       "ctx": ""
     },
     {
@@ -2446,6 +2836,16 @@
       "ctx": ""
     },
     {
+      "ko": "서버 폴더에 쓸 권한이 없습니다 — 폴더 권한을 확인하거나 다른 위치에 설치하세요",
+      "en": "No permission to write to the server folder - check the folder permissions or install somewhere else",
+      "ctx": ""
+    },
+    {
+      "ko": "서버: {0} · 모드: {1}",
+      "en": "Server: {0} · mode: {1}",
+      "ctx": ""
+    },
+    {
       "ko": "서버를 먼저 중지하세요 — 실행 중에는 DB를 교체할 수 없습니다",
       "en": "Stop the server first - the DB can't be replaced while it's running",
       "ctx": ""
@@ -2458,6 +2858,11 @@
     {
       "ko": "서비스",
       "en": "Service",
+      "ctx": ""
+    },
+    {
+      "ko": "서비스: {0}",
+      "en": "Services: {0}",
       "ctx": ""
     },
     {
@@ -2531,6 +2936,11 @@
       "ctx": ""
     },
     {
+      "ko": "설정 적용 막힘: {0}",
+      "en": "Apply blocked: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "설정 초기화 실패",
       "en": "Couldn't reset settings",
       "ctx": ""
@@ -2558,6 +2968,16 @@
     {
       "ko": "설정을 저장하고 메인 서버를 재시작합니다.",
       "en": "This saves your settings and restarts the main server.",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 적용하지 않았습니다 — {0}",
+      "en": "Settings were not applied - {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "설치됨",
+      "en": "Installed",
       "ctx": ""
     },
     {
@@ -2596,6 +3016,11 @@
       "ctx": ""
     },
     {
+      "ko": "숫자를 넣으세요",
+      "en": "Enter a number",
+      "ctx": ""
+    },
+    {
       "ko": "스키마 보강 실패(다음 연결에서 재시도됩니다): {0}",
       "en": "Couldn't update the schema (will retry on the next connection): {0}",
       "ctx": ""
@@ -2621,6 +3046,11 @@
       "ctx": ""
     },
     {
+      "ko": "시작하기",
+      "en": "Getting started",
+      "ctx": ""
+    },
+    {
       "ko": "실패",
       "en": "Failed",
       "ctx": ""
@@ -2633,6 +3063,21 @@
     {
       "ko": "실행 백엔드",
       "en": "Backend",
+      "ctx": ""
+    },
+    {
+      "ko": "실행 백엔드는 자동으로 두는 것을 권합니다. 카드가 여러 장이면 사용 체크와 비율로 몫을 나눕니다.",
+      "en": "Leaving the backend on Auto is recommended. With several cards, share the load with the Use boxes and Ratio.",
+      "ctx": ""
+    },
+    {
+      "ko": "실행 정보: 서버 꺼짐",
+      "en": "Runtime: server off",
+      "ctx": ""
+    },
+    {
+      "ko": "실행 정보: 클라이언트 {0} · 모델 {1} · 컨텍스트 {2}",
+      "en": "Runtime: clients {0} · model {1} · context {2}",
       "ctx": ""
     },
     {
@@ -2656,6 +3101,11 @@
       "ctx": ""
     },
     {
+      "ko": "아래 카드에서 1.7B 모델을 받은 뒤 고를 수 있습니다",
+      "en": "Download the 1.7B model in the card below to choose it",
+      "ctx": ""
+    },
+    {
       "ko": "아직 받을 수 있는 서버 릴리스가 없습니다",
       "en": "No server release is available yet",
       "ctx": ""
@@ -2663,6 +3113,11 @@
     {
       "ko": "아직 저장되지 않은 선택입니다 — 설정 적용을 누르면 반영됩니다",
       "en": "Not saved yet - press Apply settings to take effect",
+      "ctx": ""
+    },
+    {
+      "ko": "아직 준비되지 않은 것이 있습니다 — 이대로 시작하면 실패할 수 있습니다.",
+      "en": "Some things are not ready yet - starting now may fail.",
       "ctx": ""
     },
     {
@@ -2701,6 +3156,11 @@
       "ctx": ""
     },
     {
+      "ko": "알 수 없는 프로그램",
+      "en": "Unknown program",
+      "ctx": ""
+    },
+    {
       "ko": "알 수 없는 프리셋: {0}",
       "en": "Unknown preset: {0}",
       "ctx": ""
@@ -2708,6 +3168,11 @@
     {
       "ko": "알림",
       "en": "Notifications",
+      "ctx": ""
+    },
+    {
+      "ko": "약 {0}",
+      "en": "about {0}",
       "ctx": ""
     },
     {
@@ -2743,6 +3208,11 @@
     {
       "ko": "업데이트 탭",
       "en": "Update tab",
+      "ctx": ""
+    },
+    {
+      "ko": "업데이트: 현재 {0} · 최신 {1}",
+      "en": "Update: current {0} · latest {1}",
       "ctx": ""
     },
     {
@@ -2961,6 +3431,11 @@
       "ctx": ""
     },
     {
+      "ko": "이 안내를 닫습니다",
+      "en": "Close this guide",
+      "ctx": ""
+    },
+    {
       "ko": "이 외에 다양한 프로젝트를 참고하였습니다.",
       "en": "Many other projects were also referenced.",
       "ctx": ""
@@ -2998,6 +3473,16 @@
     {
       "ko": "이달",
       "en": "This month",
+      "ctx": ""
+    },
+    {
+      "ko": "이름과 컨셉이 정해져 있습니다",
+      "en": "Name and concept are set",
+      "ctx": ""
+    },
+    {
+      "ko": "이미 받은 파일은 크기·해시를 확인해 건너뛰고, 빠지거나 깨진 파일만 다시 받습니다",
+      "en": "Files already downloaded are checked by size and hash and skipped; only missing or damaged files are downloaded again",
       "ctx": ""
     },
     {
@@ -3116,6 +3601,11 @@
       "ctx": ""
     },
     {
+      "ko": "자비스를 쓰려면 적어도 {0} 토큰이 필요합니다(도구 설명 약 {1} + 대화 기록 3,000). 이보다 작으면 도구를 제대로 못 쓸 수 있습니다.",
+      "en": "Jarvis needs at least {0} tokens (tool descriptions about {1} + 3,000 of chat history). Below that, tools may not work reliably.",
+      "ctx": ""
+    },
+    {
       "ko": "작업",
       "en": "Actions",
       "ctx": ""
@@ -3176,6 +3666,11 @@
       "ctx": ""
     },
     {
+      "ko": "저장 공간이 부족합니다 — 서버 폴더가 있는 드라이브의 공간을 비운 뒤 다시 시도하세요",
+      "en": "Not enough disk space - free up space on the drive with the server folder, then try again",
+      "ctx": ""
+    },
+    {
       "ko": "저장 실패: {0}",
       "en": "Couldn't save: {0}",
       "ctx": ""
@@ -3193,6 +3688,16 @@
     {
       "ko": "저장 중…",
       "en": "Saving...",
+      "ctx": ""
+    },
+    {
+      "ko": "저장돼 있던 값이 권장 범위({0}) 밖입니다 — 바꾸지 않으면 그대로 저장됩니다",
+      "en": "The saved value is outside the recommended range ({0}) - it stays as it is unless you change it",
+      "ctx": ""
+    },
+    {
+      "ko": "저장돼 있던 값이 이 PC 코어 수({0})보다 많습니다 — 바꾸지 않으면 그대로 저장됩니다",
+      "en": "The saved value is more than this PC's {0} cores - it stays as it is unless you change it",
       "ctx": ""
     },
     {
@@ -3311,6 +3816,21 @@
       "ctx": ""
     },
     {
+      "ko": "정보·성공 줄을 숨기고 노란 경고와 빨간 오류만 봅니다",
+      "en": "Hides info and success lines to show only yellow warnings and red errors",
+      "ctx": ""
+    },
+    {
+      "ko": "정상",
+      "en": "OK",
+      "ctx": ""
+    },
+    {
+      "ko": "정수로 넣으세요",
+      "en": "Enter a whole number",
+      "ctx": ""
+    },
+    {
       "ko": "조회 실패 — 서버 로그 확인",
       "en": "Couldn't load - check the server log",
       "ctx": ""
@@ -3343,6 +3863,16 @@
     {
       "ko": "준비 중",
       "en": "starting",
+      "ctx": ""
+    },
+    {
+      "ko": "준비 중",
+      "en": "Coming soon",
+      "ctx": "업로드 전"
+    },
+    {
+      "ko": "준비가 끝났습니다 — [시작]을 누르세요. 모델을 올리는 데 수십 초 걸릴 수 있습니다",
+      "en": "Everything is ready - press [Start]. Loading the model can take tens of seconds",
       "ctx": ""
     },
     {
@@ -3426,6 +3956,21 @@
       "ctx": ""
     },
     {
+      "ko": "진단 정보 복사",
+      "en": "Copy diagnostics",
+      "ctx": ""
+    },
+    {
+      "ko": "진단 정보를 복사하지 못했습니다: {0}",
+      "en": "Couldn't copy the diagnostics: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "진단 정보를 복사했습니다 — 문의할 때 붙여 넣으세요(API 키·대화 내용은 들어 있지 않습니다)",
+      "en": "Diagnostics copied - paste them when asking for help (no API keys or conversation text)",
+      "ctx": ""
+    },
+    {
       "ko": "진행 중인 대화·음성은 끊기고, 모델을 다시 불러오는 데 수십 초가 걸립니다.",
       "en": "Ongoing chat and audio will be cut off, and reloading the model takes tens of seconds.",
       "ctx": ""
@@ -3476,6 +4021,11 @@
       "ctx": ""
     },
     {
+      "ko": "처음 쓸 때 필요한 준비입니다. 위에서부터 차례로 마친 뒤 [시작]을 누르세요.",
+      "en": "What you need before first use. Work through it from the top, then press [Start].",
+      "ctx": ""
+    },
+    {
       "ko": "초기화 범위는 extracted 또는 user여야 합니다",
       "en": "Reset scope must be extracted or user",
       "ctx": ""
@@ -3493,6 +4043,16 @@
     {
       "ko": "총합",
       "en": "Total",
+      "ctx": ""
+    },
+    {
+      "ko": "최근 [진단] 줄:",
+      "en": "Recent [진단] lines:",
+      "ctx": ""
+    },
+    {
+      "ko": "최근 진단",
+      "en": "Recent diagnosis",
       "ctx": ""
     },
     {
@@ -3621,18 +4181,33 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 탭",
+      "en": "Character tab",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 탭에서 이름과 컨셉을 정하고 [설정 적용]을 누르세요(서버를 켜기 전에 하는 편이 편합니다)",
+      "en": "Set a name and concept in the Character tab, then press [Apply settings] (easier before the server is on)",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터가 대화에서 참고하는 사용자 정보입니다",
       "en": "Information about you that the character uses in conversation",
       "ctx": ""
     },
     {
-      "ko": "캐시",
-      "en": "Cache",
+      "ko": "캐시 쓰기",
+      "en": "Cache write",
       "ctx": ""
     },
     {
       "ko": "캐시 양자화",
       "en": "Cache quantization",
+      "ctx": ""
+    },
+    {
+      "ko": "캐시 양자화를 f16에서 q8_0으로 바꾸면 캐시 메모리가 절반 가까이 줄고 답의 품질은 거의 그대로입니다. GPU 레이어는 몇 층을 그래픽카드에 올릴지 정합니다(-1이면 전부).",
+      "en": "Switching cache quantization from f16 to q8_0 nearly halves cache memory with almost no loss in quality. GPU layers sets how many layers go on the graphics card (-1 for all).",
       "ctx": ""
     },
     {
@@ -3676,6 +4251,11 @@
       "ctx": ""
     },
     {
+      "ko": "컨텍스트 {0} 토큰",
+      "en": "context {0} tokens",
+      "ctx": ""
+    },
+    {
       "ko": "컨텍스트 크기",
       "en": "Context size",
       "ctx": ""
@@ -3683,6 +4263,11 @@
     {
       "ko": "컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다.",
       "en": "70% of the context size is the chat history budget. Larger values mean more tokens (cost) per request.",
+      "ctx": ""
+    },
+    {
+      "ko": "컨텍스트는 한 번에 기억할 수 있는 대화의 길이(토큰)입니다. 그래픽카드 메모리에 가장 크게 영향을 주니 모자라면 여기부터 줄이세요. CPU 스레드는 모델을 전부 그래픽카드에 올리면 거의 영향이 없습니다.",
+      "en": "Context is how much conversation can be held at once, in tokens. It affects graphics memory the most, so reduce it first when memory is short. CPU threads barely matter when the whole model is on the graphics card.",
       "ctx": ""
     },
     {
@@ -3711,6 +4296,11 @@
       "ctx": ""
     },
     {
+      "ko": "클립보드에 넣지 못했습니다",
+      "en": "Couldn't put it on the clipboard",
+      "ctx": ""
+    },
+    {
       "ko": "키 저장",
       "en": "Save key",
       "ctx": ""
@@ -3723,6 +4313,11 @@
     {
       "ko": "키를 저장하면 이 서비스에 기억됩니다",
       "en": "Saving a key remembers it for this service",
+      "ctx": ""
+    },
+    {
+      "ko": "키보드: Tab으로 칸 이동 · Enter 편집 · Space 행 선택.",
+      "en": "Keyboard: Tab moves between cells · Enter edits · Space selects the row.",
       "ctx": ""
     },
     {
@@ -3751,6 +4346,11 @@
       "ctx": ""
     },
     {
+      "ko": "토큰",
+      "en": "tokens",
+      "ctx": ""
+    },
+    {
       "ko": "파라미터",
       "en": "Parameters",
       "ctx": ""
@@ -3771,6 +4371,16 @@
       "ctx": ""
     },
     {
+      "ko": "포트 {0}를 다른 프로그램이 쓰고 있습니다 — {1}",
+      "en": "Port {0} is used by another program - {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "포트 충돌: {0}",
+      "en": "Port conflicts: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "폴더 열기",
       "en": "Open folder",
       "ctx": ""
@@ -3778,6 +4388,11 @@
     {
       "ko": "폴더가 없습니다",
       "en": "Folder not found",
+      "ctx": ""
+    },
+    {
+      "ko": "폴더와 파일 — Enter 열기·고르기, Space 고르기, Esc 닫기",
+      "en": "Folders and files - Enter opens or chooses, Space selects, Esc closes",
       "ctx": ""
     },
     {
@@ -3813,6 +4428,11 @@
     {
       "ko": "필수 파일",
       "en": "Required files",
+      "ctx": ""
+    },
+    {
+      "ko": "필수 파일: {0}/{1}{2}",
+      "en": "Required files: {0}/{1}{2}",
       "ctx": ""
     },
     {
@@ -3863,6 +4483,11 @@
     {
       "ko": "행 분할: {0}",
       "en": "Row split: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "행 분할은 CUDA에서 카드가 두 장 이상일 때만 고를 수 있습니다. Vulkan에서는 레이어 분할로 돌아갑니다.",
+      "en": "Row split can only be chosen on CUDA with two or more cards. On Vulkan it falls back to layer split.",
       "ctx": ""
     },
     {
@@ -3928,6 +4553,11 @@
     {
       "ko": "현재 탭의 설명서를 새 창에서 엽니다",
       "en": "Opens the manual page for the current tab in a new window",
+      "ctx": ""
+    },
+    {
+      "ko": "현재 폴더",
+      "en": "Current folder",
       "ctx": ""
     },
     {

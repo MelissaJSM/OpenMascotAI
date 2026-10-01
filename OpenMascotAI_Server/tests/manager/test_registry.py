@@ -104,8 +104,12 @@ def test_cuda_item_enabled_only_on_windows_with_supported_driver():
     from Core.manager.registry import build_essential_registry
     win = {i.key: i for i in build_essential_registry(system="Windows", gpus=[_nv(581)])}
     item = win["LlamaCppCuda"]
-    assert item.enabled and item.kind == "latest_release" and item.cuda_version == "13.3"
+    # 받을 것은 CUDA 줄("13") — 소수 버전(13.4 등)은 클릭 때 릴리스 자산에서 가장 높은 것을 고른다(계획 S5)
+    assert item.enabled and item.kind == "latest_release" and item.cuda_version == "13"
     assert item.save_dir == win["LlamaCpp"].save_dir
+
+    older = {i.key: i for i in build_essential_registry(system="Windows", gpus=[_nv(560)])}["LlamaCppCuda"]
+    assert older.enabled and older.cuda_version == "12"          # 580.88 미만은 12 줄
 
     old = {i.key: i for i in build_essential_registry(system="Windows", gpus=[_nv(500)])}["LlamaCppCuda"]
     assert not old.enabled and old.disabled_reason == "NVIDIA 드라이버 528.33 이상 필요 (현재 500.00)"

@@ -183,6 +183,71 @@ def test_cuda_ok_when_exe_and_cudart_marker_exist(tmp_path):
     assert r.status == "ok" and r.label == "llama.cpp (CUDA 13.3)" and "b10830" in r.detail
 
 
+def _cuda_line_item(tmp_path):
+    """레지스트리가 지금 싣는 모양 — cuda_version은 줄("13")이다(계획 S5)."""
+    item = _cuda_item(tmp_path)
+    item.cuda_version = "13"
+    return item
+
+
+def test_cuda_line_item_labels_with_installed_minor_version(tmp_path):
+    """줄 항목("13")은 소수 버전과 무관하게 설치본을 찾고, 라벨은 그 실제 버전(개발 PC의 13.3)이다."""
+    item = _cuda_line_item(tmp_path)
+    d = tmp_path / "LlamaCpp" / "bin" / "win-cuda-13.3-b10903"
+    d.mkdir(parents=True)
+    (d / "llama-server.exe").write_text("exe")
+    (d / "cudart64_13.dll").write_text("rt")
+    r = _one([item])
+    assert r.status == "ok" and r.label == "llama.cpp (CUDA 13.3)" and "b10903" in r.detail
+
+
+def test_cuda_line_item_without_install_uses_line_label(tmp_path):
+    r = _one([_cuda_line_item(tmp_path)])
+    assert r.status == "skipped" and r.label == "llama.cpp (CUDA 13.x)" and "선택" in r.detail
+
+
+def test_cuda_line_item_sees_newer_minor_part_residue(tmp_path):
+    """받다 만 13.4 cudart도 13 줄의 잔재다 — 옛 고정 버전(13.3)만 보면 놓친다."""
+    item = _cuda_line_item(tmp_path)
+    (tmp_path / "LlamaCpp" / "cudart-llama-bin-win-cuda-13.4-x64.zip.part").write_text("x")
+    r = _one([item])
+    assert r.status == "damaged" and ".part" in r.detail
+
+
+def _pending_cuda_layout(tmp_path, with_old_install=True):
+    """새 13.4 본체(b11312)만 받고 cudart 단계에서 취소·패널 종료한 모양 — 13.3 설치본·13.3 cudart는 그대로."""
+    d = tmp_path / "LlamaCpp"
+    if with_old_install:
+        old = d / "bin" / "win-cuda-13.3-b10903"
+        old.mkdir(parents=True)
+        (old / "llama-server.exe").write_text("exe")
+        (old / "cudart64_13.dll").write_text("rt")
+    d.mkdir(exist_ok=True)
+    for name, member in (("cudart-llama-bin-win-cuda-13.3-x64.zip", "cudart64_13.dll"),
+                         ("llama-b11312-bin-win-cuda-13.4-x64.zip", "llama-server.exe")):
+        with zipfile.ZipFile(d / name, "w") as zf:
+            zf.writestr(member, "x")
+
+
+def test_cuda_line_item_reports_running_install_while_cudart_pending(tmp_path):
+    """13.4 본체만 받고 cudart가 없으면 기동(resolve)처럼 13.3 설치본을 보고하고 cudart 대기를 덧붙인다 —
+    아카이브를 설치로 치면 "llama.cpp (CUDA 13.4) ok — 설치 빌드: b11312"로 잘못 알린다."""
+    item = _cuda_line_item(tmp_path)
+    _pending_cuda_layout(tmp_path)
+    r = _one([item])
+    assert r.status == "ok" and r.label == "llama.cpp (CUDA 13.3)"
+    assert "설치 빌드: b10903" in r.detail and "cudart 대기" in r.detail
+    assert "설치 빌드: b11312" not in r.detail
+
+
+def test_cuda_line_item_with_only_pending_body_is_not_installed(tmp_path):
+    """기댈 설치본 없이 본체만 있으면 기동도 미설치로 본다 — 선택 항목이라 skipped, 대기 안내를 단다."""
+    item = _cuda_line_item(tmp_path)
+    _pending_cuda_layout(tmp_path, with_old_install=False)
+    r = _one([item])
+    assert r.status == "skipped" and r.label == "llama.cpp (CUDA 13.x)" and "cudart 대기" in r.detail
+
+
 def test_cuda_missing_is_optional_not_blocking(tmp_path):
     """미설치 CUDA는 'skipped'(선택 항목) — 기동 점검 요약의 문제 건수에 들어가지 않는다."""
     r = _one([_cuda_item(tmp_path)])

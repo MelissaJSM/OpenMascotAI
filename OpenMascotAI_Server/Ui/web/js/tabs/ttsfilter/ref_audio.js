@@ -8,6 +8,7 @@
 import { api } from "../../api.js";
 import { pickFile } from "../../filepicker.js";
 import { basename, dirOf } from "../llm/model_paths.js";
+import { notify } from "../../notice.js";
 import { appendLog } from "../monitoring.js";
 import { optionsHtml, setSelect } from "./util.js";
 import { t, tErr, tMeta } from "../../i18n.js";
@@ -42,7 +43,12 @@ export function renderRefRows() {
   const host = document.getElementById("tf-ref-rows");
   host.innerHTML = refKeys.map(refRowHtml).join("");     // key는 화이트리스트 상수뿐
   for (const key of refKeys) {
-    document.getElementById(`tf-ref-label-${key}`).textContent = refLabel(key);
+    const label = refLabel(key);
+    document.getElementById(`tf-ref-label-${key}`).textContent = label;
+    // 화면 읽기·키보드 사용자를 위한 칸 이름(보고서 U14) — 행 앞 감정 이름은 시각적 라벨일 뿐 칸과 묶여 있지 않다
+    document.getElementById(`tf-ref-path-${key}`).setAttribute("aria-label", t("{0} 참조 음성 파일", label));
+    document.getElementById(`tf-ref-text-${key}`).setAttribute("aria-label", t("{0} 참조 음성 대사", label));
+    document.getElementById(`tf-ref-lang-${key}`).setAttribute("aria-label", t("{0} 대사 언어", label));
     document.getElementById(`tf-ref-browse-${key}`).addEventListener("click", () => onRefBrowse(key));
     document.getElementById(`tf-ref-reset-${key}`).addEventListener("click", () => resetRefRow(key));
     document.getElementById(`tf-ref-text-${key}`).addEventListener("input", () => markRefCustom(key));
@@ -64,8 +70,9 @@ export async function loadRefDefaults() {
   try {
     out = await api.get("/api/tts/ref-audio/defaults");
   } catch (err) {
-    appendLog({ channel: "system", css: "log-warning",
-                message: t("참조 음성 기본값을 불러오지 못했습니다: {0}", tErr(err)) });
+    const message = t("참조 음성 기본값을 불러오지 못했습니다: {0}", tErr(err));
+    appendLog({ channel: "system", css: "log-warning", message });
+    notify(message, "log-warning");       // 다른 탭에서도 보이게(보고서 U1)
     for (const key of refKeys) {                 // 행은 그대로, 기본값 칸은 비운 채 사유만
       const el = document.getElementById(`tf-ref-warn-${key}`);
       if (el) el.textContent = t("기본값을 불러오지 못했습니다");

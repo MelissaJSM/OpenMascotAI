@@ -57,7 +57,7 @@ export function init(state) {
       </div>
       <div class="row">
         <fieldset id="tf-lang-group" class="grow" disabled><legend>${t("언어 설정")}</legend>
-          <div class="field"><label>${t("언어")}</label>
+          <div class="field"><label for="tf-language">${t("언어")}</label>
             <select id="tf-language">${optionsHtml(LANGUAGES)}</select></div>
         </fieldset>
       </div>

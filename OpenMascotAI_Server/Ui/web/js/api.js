@@ -2,14 +2,20 @@
 // Ui/web/js/api.js
 // 관리 서버 REST 래퍼 — fetch를 감싸 JSON 본문·오류(detail/detail_i18n) 처리를 한 곳에 모은다.
 // 모든 탭 모듈·i18n.js·filepicker.js가 `api.get/post/put/del`로 관리 서버(Core/manager)를 부른다.
+// 관리 서버에 닿지도 못한 실패(fetch 자체의 거부 — 브라우저 원문 "Failed to fetch")는 사람 말 사유로 바꿔 던진다
+// (err.network = true) — tErr가 그대로 번역해 부팅 실패 카드·각 탭 로그가 원문 대신 이 문장을 보인다(W1 후속).
 // EN: Thin REST wrapper over fetch for the management server — JSON bodies, and on non-2xx
-//     an Error carrying FastAPI's `detail` / `detail_i18n` for tErr() to translate.
+//     an Error carrying FastAPI's `detail` / `detail_i18n` for tErr() to translate. A request that never reached the
+//     server becomes an Error with a plain-language message (err.network) instead of the browser's "Failed to fetch".
 //     Imported by every tab module, i18n.js and filepicker.js.
 // ──────────────────────────────────────────────────────────────────────────────
-// 관리 서버 REST 래퍼
+// 관리 서버에 연결하지 못했을 때의 사유 — 원문 키(tErr가 t()로 번역한다)
+const NETWORK_FAILURE = "관리 서버에 연결하지 못했습니다"; // loc-key
+
 /**
  * fetch 한 번 — body가 있으면 JSON으로 직렬화해 보내고, 응답도 JSON으로 푼다.
  * 비-2xx면 `${method} ${path} → ${status}` 메시지의 Error를 던진다(err.detail·err.detailI18n 동봉).
+ * 연결 자체가 안 되면 NETWORK_FAILURE를 detail로 든 Error(err.network = true)를 던진다.
  */
 async function req(method, path, body) {
   const opt = { method, headers: {} };
@@ -17,7 +23,18 @@ async function req(method, path, body) {
     opt.headers["Content-Type"] = "application/json";
     opt.body = JSON.stringify(body);
   }
-  const r = await fetch(path, opt);
+  let r;
+  try {
+    r = await fetch(path, opt);
+  } catch (cause) {
+    // 관리 서버가 꺼졌거나 재기동 중 — 브라우저 원문(TypeError: Failed to fetch) 대신 사람 말로
+    const err = new Error(NETWORK_FAILURE);
+    err.detail = NETWORK_FAILURE;
+    err.detailI18n = null;
+    err.network = true;
+    err.cause = cause;
+    throw err;
+  }
   if (!r.ok) {
     // FastAPI는 거부 사유를 {"detail": ...}에 담는다 — 문자열이면 메시지에 붙인다
     let detail = "";

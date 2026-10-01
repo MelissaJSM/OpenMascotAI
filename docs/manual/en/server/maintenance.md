@@ -50,7 +50,7 @@ The red buttons cannot be undone, so check what gets deleted before pressing. Th
 
 ![Update tab](../images/server/update.png)
 
-Press **Check for updates** to look for a new release on GitHub. It also checks once automatically when the control panel opens, and a banner appears at the top left if there is a new version.
+Press **Check for updates** to look for a new release on GitHub. It also checks once automatically when the control panel opens, and a banner appears at the top left if there is a new version. Press **What's new** next to the latest version to open that release's GitHub page in your default browser and see what changed.
 
 If there is one, **Update now** downloads and applies it. While it is applied **the server stops briefly** and the control panel restarts. Do not do it mid-conversation.
 
@@ -62,7 +62,17 @@ An update replaces program files only. These folders are left alone.
 | `Models/` | Chat and speech recognition models |
 | `Lib/` | Engines and auxiliary models |
 
-`Couldn't check - HTTP Error 404` means there is no release yet or the internet is blocked. It is not an error. The result of the last update can be seen with **View log**.
+When a check or an update fails, the reason is given in plain words.
+
+| Message | Meaning |
+|---|---|
+| No server release is available yet | Nothing has been released yet. It is not an error |
+| Couldn't reach GitHub | The internet is off or blocked |
+| GitHub request limit reached | Check again a little later (it resets within an hour) |
+| Not enough disk space | Free up space on the drive with the server folder and try again |
+| No permission to write to the server folder | Check the folder permissions or install somewhere else |
+
+Hover over it to see the original error text; the same line is also written to the System log on the monitoring tab. The result of the last update can be seen with **View log**.
 
 The client is updated separately. Use the **Update** tab in the client's settings window. **The two are built to match version for version,** so do not run one updated and the other not for long.
 

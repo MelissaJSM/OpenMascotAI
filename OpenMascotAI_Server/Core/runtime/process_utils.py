@@ -5,7 +5,8 @@
 # Core/manager/concept_gen.py(임시 llama-server 포트)·Core/manager/output_pipeline.py(sanitize_process_output)·Core/server/app.py.
 # 포트 정리(force_free_port)는 그 포트에서 듣는 프로세스가 "우리 것"(서버 폴더의 실행 파일이거나 명령줄이 우리 서버)일
 # 때만 끝낸다 — 남의 프로그램은 두고 이름·PID를 남긴다(보고서 D1). 포트 기준 정리는 패널 강제 종료·옛 /restart·컨셉
-# 생성이 남긴 우리 고아를 거두는 수단이기도 해서, 우리 것은 계속 끝낸다.
+# 생성이 남긴 우리 고아를 거두는 수단이기도 해서, 우리 것은 계속 끝낸다. 남긴 충돌은 port_conflicts()로 관리 패널
+# 상태에도 실린다(웹 모니터링 [진단] 줄·진단 정보).
 # psutil이 없으면 프로세스 관련 함수는 조용히 "못 함"(빈 집합/False)으로 답하고, psutil 오류는 밖으로 내보내지 않는다.
 # EN: Port/process helpers with no Qt dependency — free-port probe, listener lookup, process-tree termination
 #     (psutil, degrades gracefully when absent) and child-output sanitizing (NUL/ANSI strip). force_free_port only
@@ -18,7 +19,7 @@ import re
 import socket
 import time
 from dataclasses import dataclass
-from typing import Iterable, List, Set
+from typing import Dict, Iterable, List, Set
 
 try:
     import psutil
@@ -34,7 +35,7 @@ _OUR_MODULES = ("core.server.app", "core.speech.tts_launcher")
 _OUR_SCRIPTS = ("api_v2.py", "tts_launcher.py")
 # 우리 고아를 끈 뒤 포트가 풀리기를 기다리는 간격(초) — 테스트가 0으로 바꾼다.
 PORT_RETRY_WAIT_S = 1.0
-_UNKNOWN_NAME = "알 수 없는 프로그램"   # loc-ignore — 로그 전용(포트 충돌 경고·[진단])
+_UNKNOWN_NAME = "알 수 없는 프로그램"   # loc-key — 로그·[진단]과 관리 패널 포트 충돌 줄(이름 자리 — 웹이 번역)
 
 
 @dataclass(frozen=True)
@@ -202,6 +203,14 @@ def describe_holders(holders: Iterable[PortHolder]) -> str:
 def port_conflict(port: int) -> List[PortHolder]:
     """마지막 force_free_port(port)가 끄지 않고 남겨 둔 남의 프로세스 목록(없으면 빈 목록) — 감독자 [진단]용."""
     return list(_port_conflicts.get(port, ()))
+
+
+def port_conflicts() -> Dict[int, List[PortHolder]]:
+    """기록된 포트 충돌 전부의 사본 {포트: [남의 프로세스, …]} — 관리 패널 상태(/api/state·/api/server/runtime)가 웹 모니터링
+    [진단] 줄과 진단 정보에 싣는다(S4a 후속). 그 포트의 다음 force_free_port가 지우거나 새로 쓴다."""
+    # list(items())는 C에서 한 번에 떠서 GIL 아래 원자적 — 감독자 스레드가 기록을 고치는 중에 순회해도
+    # "dictionary changed size during iteration"이 나지 않는다(W2 검토 후속)
+    return {port: list(holders) for port, holders in list(_port_conflicts.items())}
 
 
 def clear_port_conflicts() -> None:

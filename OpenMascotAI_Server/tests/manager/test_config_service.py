@@ -230,3 +230,129 @@ def test_validate_api_settings_checks_model_only_not_base_url():
     errs = [e["msg"] for e in items]
     assert len(items) == 1 and any("모델" in e for e in errs)
     assert all(set(e) == {"msg", "msg_i18n"} for e in items)
+
+
+def test_http_name_rejection_hints_at_ip_address(lan_names):
+    """S3 후속(웹 W2): 내부망 이름이 공인 주소로도 풀려 http://가 거부되면 사유에 "IP 주소로 입력" 힌트를 싣는다 —
+    IP 표기로 넣은 공개 주소는 힌트가 필요 없다(이름 문제가 아니다)."""
+    lan_names["nas-box"] = ["192.168.0.30", "2001:db8::30", "8.8.4.4"]
+    named = _problem("custom", "http://nas-box:8000/v1")
+    assert len(named) == 1 and "https://" in named[0] and "IP 주소" in named[0]
+    literal = _problem("custom", "http://8.8.8.8/v1")
+    assert len(literal) == 1 and "IP 주소" not in literal[0]
+
+
+# ── 숫자 설정 검증 (보고서 U7 — PUT /api/config 전처리) ──────────────────────
+def _num(data, old=None):
+    """validate_numbers 결과를 (오류 문구, 경고 문구) 목록으로."""
+    from Core.manager import config_service as cs
+    errors, warnings = cs.validate_numbers(data, old or {})
+    return [e["msg"] for e in errors], [w["msg"] for w in warnings]
+
+
+def test_validate_numbers_accepts_in_range_values_and_numeric_strings():
+    errs, warns = _num({"CONTEXT": 13312, "LLM_TEMPERATURE": "0.8", "LLM_TOP_K": 40.0, "LLM_TOP_P": 1,
+                        "LLM_PRESENCE_PENALTY": -2, "GPU_LAYERS": -1, "CPU_THREADS": 4})
+    assert errs == [] and warns == []
+
+
+def test_validate_numbers_ignores_keys_not_in_the_request():
+    """부분 요청 — 보낸 키만 본다(저장값이 범위 밖이어도 이번 요청이 건드리지 않으면 말하지 않는다)."""
+    assert _num({"LOCATION": "C:/m"}, {"CONTEXT": 0}) == ([], [])
+
+
+@pytest.mark.parametrize("key,value", [
+    ("CONTEXT", "abc"), ("CONTEXT", ""), ("LLM_TOP_P", None), ("LLM_TEMPERATURE", True),
+    ("LLM_MIN_P", float("nan")), ("GPU_LAYERS", [1]),
+])
+def test_validate_numbers_rejects_values_that_are_not_numbers(key, value):
+    errs, warns = _num({key: value})
+    assert len(errs) == 1 and warns == []
+
+
+@pytest.mark.parametrize("key,value", [
+    ("LLM_TOP_P", 9), ("LLM_TEMPERATURE", 2.5), ("LLM_MIN_P", -0.1), ("LLM_TOP_K", 201),
+    ("LLM_REPETITION_PENALTY", 0.4), ("LLM_PRESENCE_PENALTY", 2.01), ("LLM_FREQUENCY_PENALTY", -3),
+    ("CONTEXT", 0), ("CONTEXT", 1000), ("CONTEXT", 300000), ("GPU_LAYERS", -2), ("CPU_THREADS", 0),
+    ("API_CONTEXT_TOKENS", 500), ("API_PRICE_INPUT", -1), ("OBSERVE_API_CALLS_PER_HOUR", -5),
+])
+def test_validate_numbers_rejects_changed_values_out_of_range(key, value):
+    errs, warns = _num({key: value})
+    assert len(errs) == 1 and warns == []
+
+
+def test_validate_numbers_rejects_fractions_for_integer_keys():
+    errs, _ = _num({"LLM_TOP_K": 40.5, "CONTEXT": "13312.7"})
+    assert len(errs) == 2 and all("정수" in e for e in errs)
+
+
+def test_validate_numbers_keeps_an_unchanged_stored_value_with_a_warning():
+    """기존 저장값이 범위 밖이어도 바꾸지 않았으면 경고만(S3 기존값 보호와 같은 방식) — 무관한 설정 저장까지 막지 않는다.
+    같은 값은 표기만 달라도(문자열·실수) 같은 것으로 본다."""
+    errs, warns = _num({"CONTEXT": 0, "LLM_TOP_P": 9.0, "LLM_TEMPERATURE": "abc"},
+                       {"CONTEXT": "0", "LLM_TOP_P": 9, "LLM_TEMPERATURE": "abc"})
+    assert errs == [] and len(warns) == 3
+    errs, warns = _num({"CONTEXT": 1024}, {"CONTEXT": 0})       # 범위 밖 저장값을 다른 범위 밖 값으로 — 바꾼 것이라 거부
+    assert len(errs) == 1 and warns == []
+
+
+def test_cpu_threads_has_no_upper_bound_on_the_server():
+    """코어 수는 PC마다 다르다(다른 PC에서 옮긴 DB) — 서버는 하한만 본다. 웹은 코어 수까지만 고르게 한다."""
+    assert _num({"CPU_THREADS": 99}) == ([], [])
+
+
+def test_number_problems_carry_translatable_templates():
+    """사유는 ui_fields("msg", …) — 라벨은 중첩 템플릿(웹 tMeta가 번역), 값·범위는 인자."""
+    from Core.manager import config_service as cs
+    errors, _ = cs.validate_numbers({"CONTEXT": 0}, {})
+    item = errors[0]
+    assert set(item) == {"msg", "msg_i18n"} and "컨텍스트" in item["msg"]
+    meta = item["msg_i18n"]
+    assert isinstance(meta, dict) and isinstance(meta["tpl"], str)
+    flat = repr(meta)
+    assert "컨텍스트" in flat and "2048" in flat and "262144" in flat
+    _, warnings = cs.validate_numbers({"CONTEXT": 0}, {"CONTEXT": 0})
+    assert set(warnings[0]) == {"msg", "msg_i18n"} and "컨텍스트" in warnings[0]["msg"]
+
+
+def test_number_rules_cover_the_web_fields_with_api_screen_ranges():
+    """범위는 API 화면과 같다(temperature 0~2, top_p·min_p 0~1, presence·frequency −2~2) — 웹 정적 테스트가 JS 표와 대조한다."""
+    from Core.manager import config_service as cs
+    r = cs.NUMBER_RULES
+    assert (r["LLM_TEMPERATURE"].low, r["LLM_TEMPERATURE"].high) == (0, 2)
+    assert (r["LLM_TOP_P"].low, r["LLM_TOP_P"].high) == (0, 1)
+    assert (r["LLM_MIN_P"].low, r["LLM_MIN_P"].high) == (0, 1)
+    assert (r["LLM_TOP_K"].low, r["LLM_TOP_K"].high, r["LLM_TOP_K"].integer) == (0, 200, True)
+    assert (r["LLM_REPETITION_PENALTY"].low, r["LLM_REPETITION_PENALTY"].high) == (0.5, 2)
+    assert (r["LLM_PRESENCE_PENALTY"].low, r["LLM_FREQUENCY_PENALTY"].high) == (-2, 2)
+    assert (r["CONTEXT"].low, r["CONTEXT"].high, r["CONTEXT"].integer) == (2048, 262144, True)
+    assert r["CPU_THREADS"].low == 1 and r["CPU_THREADS"].high is None
+
+
+def test_jarvis_min_context_is_tool_catalog_plus_history_guard():
+    """자비스 하한 = 기본 도구 목록 추정 토큰 + 히스토리 3,000 — 웹 LLM 탭 컨텍스트 칸의 경고 기준(보고서 U7)."""
+    import Core.jarvis as jt
+    from Core.manager import config_service as cs
+    tools = jt.estimate_tools_tokens(jt.build_tools({}), None)
+    info = cs.jarvis_context_hint()
+    assert info == {"tools": tools, "history": 3000, "min": tools + 3000}
+
+
+def test_validate_numbers_reports_huge_integers_instead_of_crashing():
+    """JSON 정수는 자릿수 제한이 없다 — float로 못 바꾸는 큰 수(OverflowError)도 500이 아니라 사유 한 줄(W2 검토 후속).
+    사유에 수백 자리를 그대로 싣지 않는다."""
+    errs, warns = _num({"CONTEXT": 10 ** 400, "LLM_TOP_P": -(10 ** 400)})
+    assert len(errs) == 2 and warns == []
+    assert all(len(e) < 200 for e in errs)
+
+
+def test_normalize_numbers_stores_numeric_strings_as_numbers():
+    """검증을 통과한 숫자 문자열은 숫자로 바꿔 저장한다 — "4096.0"이 server_config의 int() 변환에서 기본값으로 바뀌지
+    않게(W2 검토 후속). 숫자로 못 읽는 값(저장값 그대로라 경고만 남긴 손상 값)과 규칙 밖 키는 그대로 둔다."""
+    data = {"CONTEXT": "4096.0", "LLM_TEMPERATURE": " 0.8 ", "LLM_TOP_K": 40.0, "CPU_THREADS": "abc",
+            "LOCATION": "C:/m"}
+    config_service.normalize_numbers(data)
+    assert data["CONTEXT"] == 4096 and type(data["CONTEXT"]) is int
+    assert data["LLM_TEMPERATURE"] == 0.8 and type(data["LLM_TEMPERATURE"]) is float
+    assert data["LLM_TOP_K"] == 40 and type(data["LLM_TOP_K"]) is int
+    assert data["CPU_THREADS"] == "abc" and data["LOCATION"] == "C:/m"

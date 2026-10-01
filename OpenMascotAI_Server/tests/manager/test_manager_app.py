@@ -232,13 +232,14 @@ def test_create_app_applies_saved_diag_log_choice(tmp_path, monkeypatch):
 
 
 def test_state_reports_cuda_availability_from_gpu_list(tmp_path, monkeypatch):
-    """CUDA 가용성은 GPU 목록의 NVIDIA 드라이버 버전에서 산출된다 (스펙 2026-09-07 §5-2)."""
+    """CUDA 가용성은 GPU 목록의 NVIDIA 드라이버 버전에서 산출된다 (스펙 2026-09-07 §5-2).
+    version은 받을 줄("13")이다 — 소수 버전(13.4 등)은 다운로드 때 릴리스 자산이 정한다(계획 S5)."""
     gpus = [{"gpu_id": 0, "gpu_name": "RTX", "gpu_total": 1, "gpu_used": 0,
              "gpu_vendor_id": 0x10DE, "gpu_driver_raw": 581 << 22, "gpu_uuid": "u"}]
     with make_client(tmp_path, monkeypatch) as c:
         monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: gpus)
         body = c.get("/api/state").json()
-    assert body["cuda_availability"] == {"version": "13.3", "reason": "", "reason_i18n": None}
+    assert body["cuda_availability"] == {"version": "13", "reason": "", "reason_i18n": None}
     assert body["gpu"]["list"][0]["gpu_name"] == "RTX"
 
 
@@ -846,6 +847,18 @@ def _capture_system_log():
     class _H(logging.Handler):
         def emit(self, record):
             seen.append(record.getMessage())
+
+    logging.getLogger("system").addHandler(_H())
+    return seen
+
+
+def _capture_system_records():
+    """_capture_system_log와 같되 LogRecord 그대로(수준까지 보는 테스트용)."""
+    seen = []
+
+    class _H(logging.Handler):
+        def emit(self, record):
+            seen.append(record)
 
     logging.getLogger("system").addHandler(_H())
     return seen
@@ -1518,8 +1531,8 @@ def test_llamacpp_update_check_normalizes_non_windows_os(monkeypatch):
 
 
 def test_llamacpp_update_check_reports_each_backend_once(monkeypatch, caplog):
-    """설치된 백엔드마다 한 줄씩 — CUDA는 여러 버전이 깔려 있어도 가장 높은 것 하나만 보고한다
-    (스펙 2026-09-07 §3-5)."""
+    """설치된 백엔드마다 한 줄씩 — CUDA는 여러 줄이 깔려 있어도 가장 높은 줄 하나만 보고하고, 라벨은 그 설치본의
+    실제 소수 버전이다 (스펙 2026-09-07 §3-5, 계획 S5)."""
     from types import SimpleNamespace
 
     from Core.manager import startup_checks
@@ -1528,17 +1541,20 @@ def test_llamacpp_update_check_reports_each_backend_once(monkeypatch, caplog):
     monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
                         lambda: SimpleNamespace(build="b9999"))
     monkeypatch.setattr(startup_checks.binaries, "find_installed",
-                        lambda d, s, backend: SimpleNamespace(build="b1000", exe_path="x"))
+                        lambda d, s, backend: SimpleNamespace(
+                            build="b1000", exe_path="x",
+                            cuda_version={"13": "13.4", "12": "12.4"}.get(backend.cuda_line, "")))
     caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
     startup_checks.log_llamacpp_update_check()
 
     lines = [r.message for r in caplog.records if "[업데이트]" in r.message]
     assert len(lines) == 2
-    assert "(Vulkan)" in lines[0] and "(CUDA 13.3)" in lines[1]   # CUDA는 높은 버전 하나만
+    assert "(Vulkan)" in lines[0] and "(CUDA 13.4)" in lines[1]   # CUDA는 높은 줄 하나만
 
 
 def test_llamacpp_update_check_reports_cuda_even_if_vulkan_absent(monkeypatch, caplog):
-    """Vulkan 미설치라고 조기 반환하지 않는다 — CUDA만 깔린 PC도 안내를 받는다."""
+    """Vulkan 미설치라고 조기 반환하지 않는다 — CUDA만 깔린 PC도 안내를 받는다. 13.4가 나온 뒤에도
+    13.3 설치본은 실제 버전("CUDA 13.3")으로 보고한다."""
     from types import SimpleNamespace
 
     from Core.manager import startup_checks
@@ -1549,7 +1565,7 @@ def test_llamacpp_update_check_reports_cuda_even_if_vulkan_absent(monkeypatch, c
     monkeypatch.setattr(
         startup_checks.binaries, "find_installed",
         lambda d, s, backend: (None if backend.name == "vulkan"
-                               else SimpleNamespace(build="b1000", exe_path="x")))
+                               else SimpleNamespace(build="b1000", exe_path="x", cuda_version="13.3")))
     caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
     startup_checks.log_llamacpp_update_check()
 
@@ -1558,7 +1574,7 @@ def test_llamacpp_update_check_reports_cuda_even_if_vulkan_absent(monkeypatch, c
 
 
 def test_llamacpp_update_check_reports_lower_cuda_when_it_is_the_only_one(monkeypatch, caplog):
-    """13.3이 없고 12.4만 깔렸으면 12.4를 보고한다 (높은 버전만 고집하지 않는다)."""
+    """13 줄이 없고 12 줄(12.4)만 깔렸으면 12.4를 보고한다 (높은 줄만 고집하지 않는다)."""
     from types import SimpleNamespace
 
     from Core.manager import startup_checks
@@ -1568,13 +1584,43 @@ def test_llamacpp_update_check_reports_lower_cuda_when_it_is_the_only_one(monkey
                         lambda: SimpleNamespace(build="b9999"))
     monkeypatch.setattr(
         startup_checks.binaries, "find_installed",
-        lambda d, s, backend: (SimpleNamespace(build="b1000", exe_path="x")
-                               if backend.cuda_version == "12.4" else None))
+        lambda d, s, backend: (SimpleNamespace(build="b1000", exe_path="x", cuda_version="12.4")
+                               if backend.cuda_line == "12" else None))
     caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
     startup_checks.log_llamacpp_update_check()
 
     lines = [r.message for r in caplog.records if "[업데이트]" in r.message]
     assert len(lines) == 1 and "(CUDA 12.4)" in lines[0]
+
+
+def test_llamacpp_update_check_reports_running_install_while_cudart_pending(tmp_path, monkeypatch, caplog):
+    """13.4 본체만 받고 cudart가 없으면(cudart 단계에서 취소·패널 종료) 기동처럼 13.3 b10903을 보고하고 cudart 대기를
+    덧붙인다 — 아카이브를 설치로 치면 "llama.cpp (CUDA 13.4) 최신 버전입니다 (b11312)"로 잘못 알린다(계획 S5 검토)."""
+    import zipfile
+    from types import SimpleNamespace
+
+    from Core.manager import startup_checks
+
+    lib = tmp_path / "Lib"
+    old = lib / "LlamaCpp" / "bin" / "win-cuda-13.3-b10903"
+    old.mkdir(parents=True)
+    (old / "llama-server.exe").write_text("exe")
+    (old / "cudart64_13.dll").write_text("rt")
+    for name, member in (("cudart-llama-bin-win-cuda-13.3-x64.zip", "cudart64_13.dll"),
+                         ("llama-b11312-bin-win-cuda-13.4-x64.zip", "llama-server.exe")):
+        with zipfile.ZipFile(lib / "LlamaCpp" / name, "w") as zf:
+            zf.writestr(member, "x")
+    monkeypatch.setattr(startup_checks.server_config, "LIB_DIR", str(lib))
+    monkeypatch.setattr(startup_checks.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(startup_checks.releases, "fetch_latest_release",
+                        lambda: SimpleNamespace(build="b11312"))
+    caplog.set_level(logging.DEBUG, logger=startup_checks.logger.name)
+    startup_checks.log_llamacpp_update_check()
+
+    lines = [r.message for r in caplog.records if "[업데이트]" in r.message]
+    assert len(lines) == 1                                   # Vulkan은 미설치 — CUDA 한 줄
+    assert lines[0].startswith("[업데이트] llama.cpp (CUDA 13.3) 새 버전 b11312 출시 (현재 b10903)")
+    assert "cudart 대기" in lines[0] and "최신 버전입니다" not in lines[0]
 
 
 def test_startup_check_cuda_skip_reason_is_info_not_warning(monkeypatch, caplog):
@@ -1859,3 +1905,235 @@ def test_memory_routes_are_wired_to_memory_service(tmp_path, monkeypatch):
     assert calls == ["list", ("add", "사실", "plan"), ("add", 5, None),
                      ("update", 7, "고침", None), ("delete", 7), ("clear", "extracted"),
                      "note_get", ("note_save", "새 메모")]
+
+
+# ── 웹 W2: 숫자 설정 거부·실행 정보·준비 점검·포트 충돌 (보고서 U7·U8·U19·U20) ─────
+def test_config_put_rejects_a_value_that_is_not_a_number(tmp_path, monkeypatch):
+    """숫자 키가 숫자로 읽히지 않으면 400(사유·번역 템플릿) — 전역은 그대로(기본값 대체는 마지막 방어선, S1 검토 후속)."""
+    with make_client(tmp_path, monkeypatch) as c:
+        before = server_config.LLM.CONTEXT
+        r = c.put("/api/config", json={"CONTEXT": "abc", "LOCATION": "C:/x"})
+        assert r.status_code == 400
+        body = r.json()
+        assert "컨텍스트" in body["detail"] and body["detail_i18n"][0]["tpl"]
+        assert server_config.LLM.CONTEXT == before and server_config.LLM.LOCATION != "C:/x"
+
+
+def test_config_put_rejects_a_changed_value_out_of_range(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        r = c.put("/api/config", json={"LLM_TOP_P": 9})
+        assert r.status_code == 400 and "Top P" in r.json()["detail"]
+
+
+def test_config_put_keeps_an_unchanged_stored_value_out_of_range_with_a_warning(tmp_path, monkeypatch):
+    """저장돼 있던 범위 밖 값(예: 예전에 넣은 컨텍스트 0)을 그대로 보내면 경고만 — 다른 칸 저장은 막지 않는다."""
+    with make_client(tmp_path, monkeypatch) as c:
+        snap = server_config.snapshot()
+        snap["CONTEXT"] = 0
+        server_config._apply(snap)
+        r = c.put("/api/config", json={"CONTEXT": 0, "LOCATION": "C:/kept"})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["ok"] is True and any("컨텍스트" in w for w in body["warnings"])
+        assert body["warnings_i18n"][0]["tpl"]
+        assert server_config.LLM.LOCATION == "C:/kept"
+
+
+def test_state_carries_port_conflicts_and_jarvis_context(tmp_path, monkeypatch):
+    """포트 충돌(남의 프로그램 이름·PID)을 상태에 싣는다(S4a 후속, 웹 [진단] 줄·진단 정보) — 문구는 ui_fields.
+    자비스 컨텍스트 하한(도구 목록 + 3,000)도 싣는다(웹 LLM 탭 경고)."""
+    from Core.runtime import process_utils
+    process_utils.clear_port_conflicts()
+    monkeypatch.setitem(process_utils._port_conflicts, 3545, [process_utils.PortHolder(1234, "nginx.exe", False)])
+    try:
+        with make_client(tmp_path, monkeypatch) as c:
+            body = c.get("/api/state").json()
+    finally:
+        process_utils.clear_port_conflicts()
+    item = body["port_conflicts"][0]
+    assert item["port"] == 3545 and item["holders"] == [{"name": "nginx.exe", "pid": 1234}]
+    assert item["text"] == "포트 3545를 다른 프로그램이 쓰고 있습니다 — nginx.exe(PID 1234)"
+    assert item["text_i18n"]["tpl"] == "포트 {0}를 다른 프로그램이 쓰고 있습니다 — {1}"
+    hint = body["jarvis_context"]
+    assert hint["history"] == 3000 and hint["min"] == hint["tools"] + 3000
+
+
+def _model_folder(root, name="MyModel"):
+    """코어·mmproj GGUF가 든 모델 폴더(빈 파일)를 만든다 — describe_model_folder가 ok로 본다."""
+    folder = root / name
+    folder.mkdir(parents=True)
+    (folder / "core.gguf").write_bytes(b"x")
+    (folder / "mmproj-core.gguf").write_bytes(b"x")
+    return str(folder)
+
+
+def test_setup_check_reports_steps_without_enumerating_gpus(tmp_path, monkeypatch):
+    """첫 실행 카드·[시작] 확인창의 점검(웹 U8) — 필수 파일 수·대화 모델·캐릭터. GPU를 다시 열거하지 않는다
+    (기동 때 한 번 열거해 만든 필수 항목을 쓴다)."""
+    with make_client(tmp_path, monkeypatch) as c:
+        def boom():
+            raise AssertionError("GPU를 다시 열거하면 안 된다")
+        monkeypatch.setattr(gpu_info, "get_all_vram_info", boom)
+        snap = server_config.snapshot()
+        snap.update({"LLM_PROVIDER_MODE": "local", "LOCATION": "", "CHARACTER_NAME": "", "CHARACTER_CONCEPT": ""})
+        server_config._apply(snap)
+        body = c.get("/api/setup-check").json()
+        ess = body["essentials"]
+        assert ess["total"] >= 1 and ess["ok"] + len(ess["missing"]) == ess["total"]
+        assert "GptSoVits" in ess["missing"]
+        assert body["model"]["ok"] is False and body["model"]["mode"] == "local"
+        assert body["character"] == {"ok": False, "name": False, "concept": False}
+        assert body["ready"] is False
+
+        snap.update({"LOCATION": _model_folder(tmp_path / "Models" / "LLM"),
+                     "CHARACTER_NAME": "루시아", "CHARACTER_CONCEPT": "다정한 비서"})
+        server_config._apply(snap)
+        body = c.get("/api/setup-check").json()
+        assert body["model"]["ok"] is True and body["model"]["name"] == "MyModel"
+        assert body["character"]["ok"] is True
+
+
+def test_setup_check_api_mode_needs_model_id_and_key(tmp_path, monkeypatch):
+    from Core.runtime import secrets
+    with make_client(tmp_path, monkeypatch) as c:
+        snap = server_config.snapshot()
+        snap.update({"LLM_PROVIDER_MODE": "api", "API_PRESET": "openai", "API_MODEL": ""})
+        server_config._apply(snap)
+        model = c.get("/api/setup-check").json()["model"]
+        assert model["ok"] is False and model["mode"] == "api" and model["problem"]
+        snap["API_MODEL"] = "gpt-x"
+        server_config._apply(snap)
+        assert c.get("/api/setup-check").json()["model"]["ok"] is False      # 키가 없다
+        secrets.set_api_key("openai", "sk-test-123456")
+        model = c.get("/api/setup-check").json()["model"]
+        assert model["ok"] is True and model["name"] == "gpt-x"
+
+
+def test_server_runtime_reports_clients_model_and_context(tmp_path, monkeypatch):
+    """모니터링 실행 정보(웹 U20) — 꺼져 있으면 프로브 없이 꺼짐, 켜져 있으면 클라이언트 수·올라간 모델·컨텍스트."""
+    from Core.manager.routes import system as system_routes
+    from Core.manager.supervisor import ManagedProcess
+    urls = []
+
+    async def fake_get_json(url):
+        urls.append(url)
+        if url.endswith("/hb/state"):
+            return {"ok": True, "active_count": 2}
+        return {"status": "ok", "model_name": "core.gguf"}
+
+    monkeypatch.setattr(system_routes, "_get_json", fake_get_json)
+    with make_client(tmp_path, monkeypatch) as c:
+        snap = server_config.snapshot()
+        snap.update({"LLM_PROVIDER_MODE": "local", "CONTEXT": 13312})
+        server_config._apply(snap)
+        body = c.get("/api/server/runtime").json()
+        assert body["running"] is False and body["clients"] is None and urls == []
+        assert body["port_conflicts"] == []
+        monkeypatch.setattr(ManagedProcess, "alive", property(lambda self: True))
+        body = c.get("/api/server/runtime").json()
+        assert body["running"] is True and body["clients"] == 2
+        assert body["model"] == "core.gguf" and body["context"] == 13312 and body["mode"] == "local"
+
+
+def test_update_check_route_logs_a_failure_in_plain_words(tmp_path, monkeypatch):
+    """[최신 버전 확인] 실패를 System 로그에 사람 말 한 줄로 남긴다 — 웹 '알 수 없는 오류 — System 로그를 확인하세요'가
+    가리킬 줄이 있어야 한다(W1 후속). 404는 원문 대신 '아직 받을 수 있는 서버 릴리스가 없습니다'."""
+    import urllib.error
+    from Core.manager.update import feed
+
+    def not_found(url, timeout=5.0):
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(feed, "fetch_latest", not_found)
+    with make_client(tmp_path, monkeypatch) as c:
+        records = _capture_system_records()
+        body = c.post("/api/update/check").json()
+    assert body["error_code"] == "no_release"
+    hits = [r for r in records if "서버 업데이트 확인 실패" in r.getMessage()]
+    assert hits and "아직 받을 수 있는 서버 릴리스가 없습니다" in hits[0].getMessage()
+    assert "HTTP Error" not in hits[0].getMessage()
+    # 기동 점검과 같은 INFO — 오프라인 PC에서 확인을 누를 때마다 노란 경고 줄이 쌓이지 않게(W2 검토 후속)
+    assert hits[0].levelno == logging.INFO
+
+
+def test_startup_update_check_failure_speaks_plainly(tmp_path, monkeypatch, caplog):
+    """기동 점검의 업데이트 확인 실패 — 'HTTPError: HTTP Error 404'·'오프라인이면 무시하세요' 원문 대신 오류 코드별 사람 말."""
+    import urllib.error
+    from Core.manager import startup_checks
+    from Core.manager.update import feed
+    from Core.manager.update.service import UpdateService
+    svc = UpdateService(bus=type("B", (), {"publish": lambda self, t, p: None})(), root=str(tmp_path),
+                        downloads=type("D", (), {"jobs": {}})(), current_version="1.0.0", env={})
+
+    def not_found(url, timeout=5.0):
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(feed, "fetch_latest", not_found)
+    with caplog.at_level(logging.INFO, logger="system.manager.startup"):
+        startup_checks.log_server_update_check(svc)
+    msgs = [r.message for r in caplog.records if "서버 업데이트 확인 실패" in r.message]
+    assert msgs and "아직 받을 수 있는 서버 릴리스가 없습니다" in msgs[0]
+    assert "HTTP Error" not in msgs[0] and "오프라인이면 무시하세요" not in msgs[0]
+
+
+# ── 웹 W2 검토 후속: 큰 정수·숫자 문자열 저장·실행 정보 조회 실패·API 모드 ─────────────
+def test_config_put_rejects_a_huge_integer_with_a_reason(tmp_path, monkeypatch):
+    """float로 못 바꾸는 큰 정수(OverflowError)도 500이 아니라 400 사유 — 전역은 그대로."""
+    with make_client(tmp_path, monkeypatch) as c:
+        before = server_config.LLM.CONTEXT
+        r = c.put("/api/config", json={"CONTEXT": 10 ** 400})
+        assert r.status_code == 400 and "컨텍스트" in r.json()["detail"]
+        assert server_config.LLM.CONTEXT == before
+
+
+def test_config_put_stores_numeric_strings_as_numbers(tmp_path, monkeypatch):
+    """"4096.0" 같은 숫자 문자열은 검증을 통과하면 숫자로 바꿔 저장한다 — int() 변환 실패로 기본값이 되지 않게."""
+    with make_client(tmp_path, monkeypatch) as c:
+        r = c.put("/api/config", json={"CONTEXT": "4096.0", "LLM_TEMPERATURE": "0.5"})
+        assert r.status_code == 200, r.text
+        assert server_config.LLM.CONTEXT == 4096
+        got = c.get("/api/config").json()["config"]
+        assert got["CONTEXT"] == 4096 and got["LLM_TEMPERATURE"] == 0.5
+
+
+def test_server_runtime_falls_back_to_saved_settings_when_probes_fail(tmp_path, monkeypatch):
+    """메인 서버는 살아 있는데 /hb/state·/health 조회가 실패하면(워밍업·1초 초과) 연결 수는 모름(None), 모델·컨텍스트는
+    저장된 설정으로 — 응답은 깨지지 않는다."""
+    from Core.manager.routes import system as system_routes
+    from Core.manager.supervisor import ManagedProcess
+
+    async def failing_get_json(url):
+        return None
+
+    monkeypatch.setattr(system_routes, "_get_json", failing_get_json)
+    with make_client(tmp_path, monkeypatch) as c:
+        snap = server_config.snapshot()
+        snap.update({"LLM_PROVIDER_MODE": "local", "CONTEXT": 8192, "LOCATION_MODEL": "core-q4.gguf"})
+        server_config._apply(snap)
+        monkeypatch.setattr(ManagedProcess, "alive", property(lambda self: True))
+        body = c.get("/api/server/runtime").json()
+    assert body["running"] is True and body["clients"] is None
+    assert body["model"] == "core-q4.gguf" and body["context"] == 8192 and body["mode"] == "local"
+
+
+def test_server_runtime_in_api_mode_skips_the_health_probe(tmp_path, monkeypatch):
+    """API 모드는 llama-server가 없어 /health를 부르지 않는다 — 모델·컨텍스트는 API 설정, 연결 수만 /hb/state."""
+    from Core.manager.routes import system as system_routes
+    from Core.manager.supervisor import ManagedProcess
+    urls = []
+
+    async def fake_get_json(url):
+        urls.append(url)
+        return {"ok": True, "active_count": 1} if url.endswith("/hb/state") else {"model_name": "local.gguf"}
+
+    monkeypatch.setattr(system_routes, "_get_json", fake_get_json)
+    with make_client(tmp_path, monkeypatch) as c:
+        snap = server_config.snapshot()
+        snap.update({"LLM_PROVIDER_MODE": "api", "API_MODEL": "gpt-x", "API_CONTEXT_TOKENS": 64000})
+        server_config._apply(snap)
+        monkeypatch.setattr(ManagedProcess, "alive", property(lambda self: True))
+        body = c.get("/api/server/runtime").json()
+    assert body["mode"] == "api" and body["clients"] == 1
+    assert body["model"] == "gpt-x" and body["context"] == 64000
+    assert any(u.endswith("/hb/state") for u in urls)
+    assert not any(u.endswith("/health") for u in urls)

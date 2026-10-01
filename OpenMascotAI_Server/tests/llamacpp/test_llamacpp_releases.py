@@ -1,4 +1,5 @@
-# Core/LlamaCpp/releases.py 커버: GitHub 릴리즈 목록 파싱, 최신 빌드 선택, 자산 매칭, 빌드 번호 비교.
+# Core/LlamaCpp/releases.py 커버: GitHub 릴리즈 목록 파싱, 최신 빌드 선택, 자산 매칭, 빌드 번호 비교,
+# CUDA 줄의 가장 높은 소수 버전 선택(실제 자산 이름 픽스처 — llama_release_fixture.py).
 # 실제 네트워크 없이 urllib.request.urlopen을 가짜 응답으로 대체한다.
 import io
 import json
@@ -7,6 +8,8 @@ import pytest
 
 from Core.LlamaCpp import releases
 from Core.LlamaCpp.backends import VULKAN, cuda
+
+from .llama_release_fixture import ASSETS_13_3, ASSETS_13_4, asset_url, release
 
 
 class _FakeResponse(io.BytesIO):
@@ -229,10 +232,72 @@ def test_url_for_cuda_raises_when_missing_or_linux():
     rel = releases.LatestRelease(build="b1", win_url="w", linux_url="l")
     with pytest.raises(RuntimeError, match="CUDA 13.3"):
         rel.url_for("Windows", cuda("13.3"))
+    with pytest.raises(RuntimeError, match=r"CUDA 13\.x"):
+        rel.url_for("Windows", cuda("13"))
     with pytest.raises(RuntimeError, match="Linux"):
         rel.url_for("Linux", cuda("12.4"))
     with pytest.raises(RuntimeError, match="cudart"):
         rel.cudart_url_for("12.4")
+
+
+# ── CUDA 줄의 소수 버전 선택 — 실제 자산 이름(GitHub API, 2026-10-01) ──────────────
+@pytest.mark.parametrize("tag", ["b11243", "b11312"])
+def test_real_release_offers_cuda_13_4_and_12_4_only(monkeypatch, tag):
+    """2026-09-29 점검(b11243)·10-01 최신(b11312) — Windows x64 CUDA는 12.4·13.4뿐이다.
+    13.4 arm64·우분투 CUDA(12.8·13.4)는 잡지 않고, 13 줄은 13.4를 고른다(이전 코드는 13.3 고정이라 실패)."""
+    _patch_urlopen(monkeypatch, [release(tag, ASSETS_13_4)])
+    rel = releases.fetch_latest_release()
+    assert rel.build == tag
+    assert rel.cuda_urls == {"12.4": asset_url(tag, f"llama-{tag}-bin-win-cuda-12.4-x64.zip"),
+                             "13.4": asset_url(tag, f"llama-{tag}-bin-win-cuda-13.4-x64.zip")}
+    assert rel.cudart_urls == {"12.4": asset_url(tag, "cudart-llama-bin-win-cuda-12.4-x64.zip"),
+                               "13.4": asset_url(tag, "cudart-llama-bin-win-cuda-13.4-x64.zip")}
+    assert rel.cuda_version_for("13") == "13.4"
+    assert rel.cuda_version_for("12") == "12.4"
+    assert rel.url_for("Windows", cuda("13")) == rel.cuda_urls["13.4"]    # 줄 대표면 가장 높은 소수 버전
+    assert rel.url_for("Windows", cuda("13.4")) == rel.cuda_urls["13.4"]
+    with pytest.raises(RuntimeError, match="CUDA 13.3"):                    # 옛 고정 버전은 이번 릴리스에 없다
+        rel.url_for("Windows", cuda("13.3"))
+
+
+def test_real_release_with_13_3_x64_and_13_4_arm64_picks_13_3(monkeypatch):
+    """b10903(개발 PC 설치본의 빌드) — 13.4는 arm64뿐이라 x64 13.3을 고른다."""
+    _patch_urlopen(monkeypatch, [release("b10903", ASSETS_13_3)])
+    rel = releases.fetch_latest_release()
+    assert set(rel.cuda_urls) == {"12.4", "13.3"} and set(rel.cudart_urls) == {"12.4", "13.3"}
+    assert rel.cuda_version_for("13") == "13.3"
+
+
+def test_cuda_version_for_prefers_highest_minor_numerically():
+    """13.3·13.4가 함께 있으면 13.4, 소수 자리는 숫자로 비교한다(문자열 비교면 13.4가 13.10을 이긴다)."""
+    both = releases.LatestRelease(build="b1", win_url="w", linux_url="l",
+                                  cuda_urls={"13.3": "c133", "13.4": "c134", "12.4": "c124"},
+                                  cudart_urls={"13.3": "r133", "13.4": "r134", "12.4": "r124"})
+    assert both.cuda_version_for("13") == "13.4"
+    assert both.cuda_version_for("12") == "12.4"
+    ten = releases.LatestRelease(build="b1", win_url="w", linux_url="l",
+                                 cuda_urls={"13.4": "c134", "13.10": "c1310"},
+                                 cudart_urls={"13.4": "r134", "13.10": "r1310"})
+    assert ten.cuda_version_for("13") == "13.10"
+
+
+def test_cuda_version_for_skips_minor_without_cudart():
+    """본체만 있고 cudart가 아직 안 올라온 소수 버전은 건너뛴다 — 둘 다 있는 가장 높은 버전을 쓴다."""
+    rel = releases.LatestRelease(build="b1", win_url="w", linux_url="l",
+                                 cuda_urls={"13.3": "c133", "13.4": "c134"}, cudart_urls={"13.3": "r133"})
+    assert rel.cuda_version_for("13") == "13.3"
+
+
+def test_cuda_version_for_reports_missing_line_or_cudart():
+    """그 줄의 본체가 없으면 줄 라벨로, 본체는 있는데 cudart가 하나도 없으면 cudart로 알린다."""
+    no_line = releases.LatestRelease(build="b1", win_url="w", linux_url="l",
+                                     cuda_urls={"12.4": "c124"}, cudart_urls={"12.4": "r124"})
+    with pytest.raises(RuntimeError, match=r"이번 릴리즈\(b1\)에 CUDA 13\.x 자산이 없습니다"):
+        no_line.cuda_version_for("13")
+    no_cudart = releases.LatestRelease(build="b1", win_url="w", linux_url="l",
+                                       cuda_urls={"13.4": "c134"}, cudart_urls={})
+    with pytest.raises(RuntimeError, match=r"CUDA 13\.4 cudart"):
+        no_cudart.cuda_version_for("13")
 
 
 def test_fetch_release_without_cuda_still_serves_vulkan(monkeypatch):

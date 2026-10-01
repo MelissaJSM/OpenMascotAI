@@ -1,19 +1,21 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/main.js
 // 관리 패널 웹 UI의 진입 모듈(index.html이 type="module"로 로드) — 탭 모듈 부팅, 사이드바 탭 전환,
-// 설정 적용 버튼(PUT /api/config + 미적용 강조 + 재시작 확인창), 미적용 탭 점·변경 취소, 로컬↔API 모드 전환 요청,
-// 언어 토글, 프로그램 종료(확인창), 부팅 실패 카드·관리 서버 연결 끊김 배너. 탭 모듈은 main.js를 import하지 않는다(의존은 한 방향).
+// 설정 적용 버튼(숫자 칸 검사 → PUT /api/config + 미적용 강조 + 재시작 확인창), 미적용 탭 점·변경 취소, 로컬↔API 모드 전환 요청,
+// 언어 토글, 프로그램 종료(확인창), 부팅 실패 카드·관리 서버 연결 끊김 배너. 설정 적용 결과와 새로 읽은 뒤의 안내는
+// 사이드바 결과 알림(notice.js, 보고서 U1)으로도 보인다. 탭 모듈은 main.js를 import하지 않는다(의존은 한 방향).
 // EN: Entry module of the web admin panel — boots every tab module (init/applyConfig), wires the
-//     sidebar tab switch, the Apply button (PUT /api/config with dirty highlight and restart confirm),
-//     per-tab dirty dots and "discard changes", the local↔API provider-mode request from the monitoring tab,
-//     the language toggle, Exit (with a confirm when something would be lost), the boot-failure card and the
-//     connection-lost banner. Tabs never import main.js; shared collectors are injected downward
-//     (dirty.install/trackTabs, llm.setConfigCollector).
+//     sidebar tab switch, the Apply button (number-field check, then PUT /api/config with dirty highlight and
+//     restart confirm), per-tab dirty dots and "discard changes", the local↔API provider-mode request from the
+//     monitoring tab, the language toggle, Exit (with a confirm when something would be lost), the boot-failure card
+//     and the connection-lost banner. Apply results and post-reload notices also go to the sidebar notice.
+//     Tabs never import main.js; shared collectors are injected downward (dirty.install/trackTabs, llm.setConfigCollector).
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "./api.js";
 import { connect, on } from "./ws.js";
 import * as dirty from "./dirty.js";
 import * as docs from "./docs.js";
+import { notify } from "./notice.js";
 import { reloadPage, reloadState } from "./reload.js";
 import * as monitoring from "./tabs/monitoring.js";
 import * as llm from "./tabs/llm.js";
@@ -26,9 +28,15 @@ import * as sql from "./tabs/sql.js";
 import * as update from "./tabs/update.js";
 import { language, loadI18n, t, tErr, tMeta } from "./i18n.js";
 
-// 탭 모듈 등록부 — 각 모듈은 init(state) 필수, collectConfig()/applyConfig(config)/onSaved(result)는 선택.
+// 탭 모듈 등록부 — 각 모듈은 init(state) 필수, collectConfig()/applyConfig(config)/onSaved(result)/validateConfig()는 선택.
 // 순서가 곧 부팅 순서. about 탭은 정적 HTML이라 여기 없다.
 const tabs = { monitoring, llm, ttsfilter, asr, library, character, memory, sql, update };
+
+/** System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1 — 탭의 log() 래퍼와 같은 규칙). */
+function report(message, css = "log-info") {
+  monitoring.appendLog({ channel: "system", css, message });
+  notify(message, css);
+}
 
 // 부팅 때 init/applyConfig가 예외를 낸 탭 이름(boot가 채운다). 그 탭 폼에는 기본값이 반쯤 남아 있을 수 있어
 // 저장(collectAll)·미적용 판정(collectByTab)·저장 결과 훅(onSaved)에서 뺀다 — 서버 PUT /api/config는 받은 키만
@@ -141,8 +149,7 @@ function modeConfirmText(mode) {
 window.addEventListener("oma:set-provider-mode", async (e) => {
   if (applying || overall === "restarting") return;
   if (failedTabs.has("llm")) {
-    monitoring.appendLog({ channel: "system", css: "log-warning",
-                           message: t("LLM 탭을 불러오지 못해 로컬·API 모드를 바꿀 수 없습니다 — 페이지를 새로 읽어 보세요") });
+    report(t("LLM 탭을 불러오지 못해 로컬·API 모드를 바꿀 수 없습니다 — 페이지를 새로 읽어 보세요"), "log-warning");
     return;
   }
   const mode = e.detail.mode;
@@ -153,12 +160,12 @@ window.addEventListener("oma:set-provider-mode", async (e) => {
     llm.showApiSetupNote(true);
     dirty.recheck();
     showTab("llm");
-    monitoring.appendLog({ channel: "system", css: "log-info",
-                           message: t("API 모드 준비 — LLM 탭에서 서비스·키·모델 ID를 고른 뒤 [설정 적용]을 누르세요") });
+    report(t("API 모드 준비 — LLM 탭에서 서비스·키·모델 ID를 고른 뒤 [설정 적용]을 누르세요"));
     return;
   }
   if (!window.confirm(modeConfirmText(mode))) return;
   llm.setProviderMode(mode);
+  if (blockedByInvalidFields()) return;   // 전환은 다른 칸과 함께 저장된다 — 범위 밖 칸이 있으면 저장하지 않는다(U7)
   applying = true;
   updateApplyButton();
   try {
@@ -246,26 +253,30 @@ async function applyConfig() {
     result = await api.put("/api/config", collectAll());
   } catch (err) {
     // 거부 사유(400 detail·detail_i18n)는 tErr로 번역 — 템플릿이 없으면 detail·message 원문
-    monitoring.appendLog({ channel: "system", css: "log-error",
-                           message: t("설정 저장 실패: {0}", tErr(err)) });
+    report(t("설정 저장 실패: {0}", tErr(err)), "log-error");
     // 거부 사유를 탭에도 넘긴다 — 어느 행이 막았는지 그 자리에서 보이게(error_i18n: 조각별 {tpl, args}). 부팅 실패 탭은 뺀다
     for (const [, mod] of liveTabs()) {
       if (mod.onSaved) mod.onSaved({ ok: false, warnings: [], error: tErr(err), error_i18n: err.detailI18n || null });
     }
     return;
   }
-  // warnings는 한국어 문자열 목록, warnings_i18n은 같은 순서의 {tpl, args} — 있으면 템플릿으로 번역
-  ((result && result.warnings) || []).forEach((w, i) => {
+  // warnings는 한국어 문자열 목록, warnings_i18n은 같은 순서의 {tpl, args} — 있으면 템플릿으로 번역.
+  // 로그에는 한 줄씩, 사이드바 알림에는 마지막 성공 줄 대신 경고를 남긴다(경고가 성공에 묻히지 않게)
+  const warned = ((result && result.warnings) || []).map((w, i) => {
     const m = result.warnings_i18n && result.warnings_i18n[i];
     const txt = m && m.tpl ? tMeta(m) : t(w);
-    monitoring.appendLog({ channel: "system", css: "log-warning", message: t("설정 경고: {0}", txt) });
+    const line = t("설정 경고: {0}", txt);
+    monitoring.appendLog({ channel: "system", css: "log-warning", message: line });
+    return line;
   });
-  monitoring.appendLog({ channel: "system", css: "log-success",
-                         message: (result && result.restarted)
-                           ? (formProviderMode() === "api"
-                               ? t("설정 저장됨 — 메인 서버를 재시작합니다 (API 모드는 모델 로딩이 없어 빠릅니다)")
-                               : t("설정 저장됨 — 메인 서버를 재시작합니다"))
-                           : t("설정 저장됨 — 다음 서버 시작 시 반영됩니다") });
+  const saved = (result && result.restarted)
+    ? (formProviderMode() === "api"
+        ? t("설정 저장됨 — 메인 서버를 재시작합니다 (API 모드는 모델 로딩이 없어 빠릅니다)")
+        : t("설정 저장됨 — 메인 서버를 재시작합니다"))
+    : t("설정 저장됨 — 다음 서버 시작 시 반영됩니다");
+  monitoring.appendLog({ channel: "system", css: "log-success", message: saved });
+  if (warned.length) notify(saved + " · " + warned[0], "log-warning");
+  else notify(saved, "log-success");
   for (const [, mod] of liveTabs()) {     // 부팅 실패 탭은 저장에 끼지 않았으니 결과 훅도 부르지 않는다
     if (mod.onSaved) mod.onSaved(result);
   }
@@ -274,8 +285,29 @@ async function applyConfig() {
   // 발행하므로(관리 서버 쪽 처리) 여기서 별도로 /api/state를 당겨올 필요가 없다.
 }
 
+/**
+ * 적용 전 숫자 칸 검사(보고서 U7) — 탭의 validateConfig()가 돌려준 문제([{message, reveal}] — 바꾼 값이 범위 밖이거나 숫자가
+ * 아닌 칸)가 있으면 저장하지 않는다. 첫 문제의 탭으로 옮겨 그 칸을 보이고(접힌 고급 설정이면 펼친다) 사유를 로그·알림에 남긴다.
+ * 저장돼 있던 값이 범위 밖인 칸은 탭이 문제로 내지 않는다(경고만 — 서버도 같은 규칙). 막았으면 true. 부팅 실패 탭은 뺀다.
+ */
+function blockedByInvalidFields() {
+  for (const [name, mod] of liveTabs()) {
+    const problems = (mod.validateConfig && mod.validateConfig()) || [];
+    if (!problems.length) continue;
+    showTab(name);
+    if (problems[0].reveal) problems[0].reveal();
+    for (const p of problems) {
+      monitoring.appendLog({ channel: "system", css: "log-error", message: t("설정 적용 막힘: {0}", p.message) });
+    }
+    notify(t("설정을 적용하지 않았습니다 — {0}", problems[0].message), "log-error");
+    return true;
+  }
+  return false;
+}
+
 document.getElementById("apply-btn").addEventListener("click", async () => {
   if (applying) return;
+  if (blockedByInvalidFields()) return;     // 확인창보다 먼저 — 막힐 저장을 두고 재시작을 묻지 않는다
   if (running && !window.confirm(restartConfirmText())) return;
   applying = true;
   updateApplyButton();
@@ -311,7 +343,7 @@ document.getElementById("lang-btn").addEventListener("click", async () => {
   try {
     await api.put("/api/ui-language", { language: next });
   } catch (err) {
-    alert(t("언어를 저장하지 못했습니다: {0}", err.message));
+    alert(t("언어를 저장하지 못했습니다: {0}", tErr(err)));
     return;
   }
   reloadPage({ tab: activeTab() });   // 묻고 동의했으니 beforeunload 경고는 내지 않는다(reloadPage가 기준선을 다시 잡는다)
@@ -392,13 +424,17 @@ function tabLabel(name) {
   return btn ? btn.textContent.trim() : name;
 }
 
-/** 부팅 실패 — 상태·설정을 못 읽으면 탭이 빈 채로 남으므로 모니터링 탭에 사유와 [다시 시도]를 보인다. */
-function showBootFailure(reason) {
+/**
+ * 부팅 실패 — 상태·설정을 못 읽으면 탭이 빈 채로 남으므로 모니터링 탭에 사유와 [다시 시도]를 보인다.
+ * 관리 서버에 닿지도 못했으면(network) 사유는 api.js의 사람 말("관리 서버에 연결하지 못했습니다")이고 할 일을 한 줄 덧붙인다.
+ */
+function showBootFailure(reason, network = false) {
   if (document.getElementById("boot-error")) return;
   showTab("monitoring");
   const section = document.getElementById("tab-monitoring");
   if (section) section.prepend(failureCard("boot-error", t("관리 패널을 불러오지 못했습니다"),
-                                           reason ? t("사유: {0}", reason) : t("관리 서버가 응답하지 않습니다.")));
+                                           reason ? t("사유: {0}", reason) : t("관리 서버가 응답하지 않습니다."),
+                                           network ? t("관리 패널 창(openmascotai.py)이 켜져 있는지 확인한 뒤 [다시 시도]를 누르세요.") : ""));
 }
 
 /** 탭 하나의 초기화 실패 — 그 탭에만 사유와 [다시 시도]를 보이고 나머지 탭은 계속 쓴다(그 탭은 저장에서 빠진다). */
@@ -423,7 +459,7 @@ async function boot() {
     state = await api.get("/api/state");
     config = (await api.get("/api/config")).config;
   } catch (err) {
-    showBootFailure(tErr(err));
+    showBootFailure(tErr(err), Boolean(err && err.network));
     return;
   }
   for (const [name, mod] of Object.entries(tabs)) {
@@ -437,8 +473,7 @@ async function boot() {
     }
   }
   for (const name of failedTabs) {
-    monitoring.appendLog({ channel: "system", css: "log-error",
-                           message: t("{0} 탭 초기화 실패로 이 탭의 설정은 저장에서 제외됩니다(저장된 값은 그대로 둡니다)", tabLabel(name)) });
+    report(t("{0} 탭 초기화 실패로 이 탭의 설정은 저장에서 제외됩니다(저장된 값은 그대로 둡니다)", tabLabel(name)), "log-error");
   }
   // about 탭은 정적 — index에서 직접 렌더
   // WS 첫 status 프레임 전에도 확인창 판단이 맞도록 /api/state의 스냅샷으로 먼저 채운다
@@ -456,12 +491,11 @@ async function boot() {
   dirty.rebase();
   updateApplyButton();
   reportDirty(false);          // 새 페이지 — 이전 페이지가 남긴 "미적용 있음"을 지운다(새로 읽기 직전 보고가 끊겼을 수 있다)
-  // 새로 읽기(초기화·복원·변경 취소·언어 전환) 뒤 — 보던 탭으로 돌아가고 안내 한 줄을 System 로그에 남긴다
+  // 새로 읽기(초기화·복원·변경 취소·언어 전환) 뒤 — 보던 탭으로 돌아가고 안내 한 줄은 사이드바 결과 알림으로 보인다.
+  // System 로그에 넣으면 WS 연결 뒤 서버 재생분보다 앞(맨 위)에 붙어 묻혔다(W1 후속). DB 탭 결과 줄은 sql.js가 탭 로그에 남긴다.
   const back = reloadState();
   if (back && back.tab) showTab(back.tab);
-  if (back && back.notice) {
-    monitoring.appendLog({ channel: "system", css: back.noticeCss || "log-success", message: String(back.notice) });
-  }
+  if (back && back.notice) notify(String(back.notice), back.noticeCss || "log-success");
   connect();
 }
 boot().catch((err) => showBootFailure((err && err.message) || String(err)));

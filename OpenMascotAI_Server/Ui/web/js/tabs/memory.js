@@ -19,6 +19,7 @@
 //     clears) over /api/memory/*. main.js calls init/applyConfig/collectConfig.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
+import { notify } from "../notice.js";
 import { appendLog } from "./monitoring.js";
 import { radioHtml, getRadio, setRadio, truthy } from "./ttsfilter/util.js";
 import { t, tErr, tMsg } from "../i18n.js";
@@ -48,10 +49,11 @@ function tabLog(message, css) {
   pane.scrollTop = pane.scrollHeight;
 }
 
-/** 모니터링 System 로그창과 탭 로그 영역 양쪽에 남긴다. */
+/** 모니터링 System 로그창과 탭 로그 영역 양쪽에 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
   tabLog(message, css);
+  notify(message, css);
 }
 
 // 고정 목록(CATEGORIES)만으로 option을 만든다 — 서버 문자열은 들어오지 않는다.

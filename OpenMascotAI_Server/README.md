@@ -119,7 +119,7 @@ OpenMascotAI_Server/
 
 - **설정은 전부 SQLite에 저장됩니다.** 구버전 `config.json`이 있으면 첫 기동에 흡수되고 `config.json.migrated`로 이름이 바뀝니다. 스키마 기본값의 원천은 `Core/db/sql_schema.py`, 런타임 스냅샷은 `Core/runtime/server_config.py`입니다.
 - **API 키는 `data/secrets.json`에 Windows DPAPI로 암호화**되어 저장되며 DB·설정 백업에 들어가지 않습니다.
-- **llama.cpp 빌드는 고정 핀이 아닙니다.** `Lib/LlamaCpp/` 를 스캔해 가장 높은 빌드를 씁니다. CUDA 아카이브는 드라이버 버전에 따라 12.4 / 13.3 중 하나를 고릅니다(`Core/hardware/nvidia_driver.py`).
+- **llama.cpp 빌드는 고정 핀이 아닙니다.** `Lib/LlamaCpp/` 를 스캔해 가장 높은 빌드를 씁니다. CUDA는 드라이버 버전으로 12 / 13 줄을 고르고(`Core/hardware/nvidia_driver.py`), 그 줄의 소수 버전은 릴리스 자산에서 가장 높은 것을 받습니다(`Core/LlamaCpp/releases.py`). 설치본은 소수 버전과 무관하게 줄 단위로 찾습니다.
 - **다중 GPU**: Vulkan의 열거 순서는 CUDA(PCI_BUS_ID) 순서와 다를 수 있습니다. CUDA 경로는 UUID로 지정합니다.
 - **로그 파일이 없습니다.** 로그는 이벤트 버스를 거쳐 관리 패널 로그 창(2000줄)에만 남습니다. 예외는 업데이트 적용 로그 `_update/update-last.log`.
 - **`audio_files/`는 30분 뒤 자동 삭제**, `temp_images/`는 턴이 끝나면 정리됩니다.

@@ -1,9 +1,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/update/feed.py
 # 최신 릴리스 피드 조회 — URL 결정(환경변수 오버라이드)·스킴 허용 판정·GitHub latest JSON에서 서버 zip/sha256 자산 추출.
+# 릴리스 페이지 주소(html_url)도 싣는다 — 웹 업데이트 탭의 "변경 내용 보기" 링크(조사 A8 #14). https 주소만 받는다.
 # UpdateService.check와 start_apply가 부른다(네트워크 호출은 fetch_latest 하나, 호출자가 스레드에서 돌린다).
 # EN: Resolves the release feed URL (env override for dev/E2E), enforces https unless overridden, and
-#     parses the GitHub "latest release" JSON into ReleaseInfo. Called by UpdateService.
+#     parses the GitHub "latest release" JSON into ReleaseInfo (incl. the https release-notes page). Called by UpdateService.
 # ──────────────────────────────────────────────────────────────────────────────
 """GitHub latest 릴리스 조회 — 서버 자산(OpenMascotAI-server-vX.Y.Z.zip, .sha256)만 고른다.
 Core/LlamaCpp/releases.py와 같은 방식(urllib, UA 필수, 5초). 피드 URL은 환경변수로 바꿀 수 있다(개발/E2E —
@@ -31,12 +32,20 @@ class IncompleteRelease(RuntimeError):
 
 @dataclass(frozen=True)
 class ReleaseInfo:
-    """latest 응답에서 뽑은 서버 자산 정보 — tag(릴리스 태그), zip_url/zip_name/zip_size, sha_url(사이드카)."""
+    """latest 응답에서 뽑은 서버 자산 정보 — tag(릴리스 태그), zip_url/zip_name/zip_size, sha_url(사이드카),
+    html_url(릴리스 페이지 — 변경 내용 보기 링크)."""
     tag: str
     zip_url: str
     zip_name: str
     zip_size: int
     sha_url: str   # 사이드카 없으면 ""
+    html_url: str = ""   # https 릴리스 페이지, 없거나 https가 아니면 ""
+
+
+def _notes_url(value) -> str:
+    """릴리스 페이지 주소 — https 문자열만 받는다(링크로 열리므로 javascript:·file: 등은 버린다). 아니면 ""."""
+    url = value.strip() if isinstance(value, str) else ""
+    return url if url.lower().startswith("https://") else ""
 
 
 def feed_url(env=None) -> tuple[str, bool]:
@@ -84,4 +93,5 @@ def fetch_latest(url: str, timeout: float = 5.0) -> ReleaseInfo:
                 zip_size = 0
     if not tag or not zip_url:
         raise IncompleteRelease(ui_text("릴리스 정보가 불완전합니다 (tag={0}, 서버 zip 자산 없음)", repr(tag)))
-    return ReleaseInfo(tag=tag, zip_url=zip_url, zip_name=zip_name, zip_size=zip_size, sha_url=sha_url)
+    return ReleaseInfo(tag=tag, zip_url=zip_url, zip_name=zip_name, zip_size=zip_size, sha_url=sha_url,
+                       html_url=_notes_url(data.get("html_url")))

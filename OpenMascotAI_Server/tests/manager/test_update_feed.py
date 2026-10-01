@@ -83,3 +83,16 @@ def test_url_allowed_https_only_unless_override():
     assert feed.url_allowed("file:///C:/x.zip", True)
     assert feed.url_allowed("http://127.0.0.1/x.zip", True)
     assert not feed.url_allowed("", True)
+
+
+def test_fetch_carries_https_release_page_only(monkeypatch):
+    """릴리스 페이지(html_url)를 싣는다 — 웹 "변경 내용 보기" 링크(조사 A8 #14). https가 아니면 버리고, 없으면 ""."""
+    payload = _payload()
+    payload["html_url"] = "https://github.com/MelissaJSM/OpenMascotAI/releases/tag/v1.2.6"
+    _patch(monkeypatch, payload)
+    assert feed.fetch_latest(feed.LATEST_API_URL).html_url == payload["html_url"]
+    payload["html_url"] = "javascript:alert(1)"
+    _patch(monkeypatch, payload)
+    assert feed.fetch_latest(feed.LATEST_API_URL).html_url == ""
+    _patch(monkeypatch, _payload())
+    assert feed.fetch_latest(feed.LATEST_API_URL).html_url == ""

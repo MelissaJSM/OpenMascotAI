@@ -10,15 +10,20 @@
 //     (setLlamaTitles — Ui/download_controller.py 줄 173~180 + 스펙 2026-09-07 §3-5)
 //   · 받은 양이 있을 때 [취소]는 먼저 묻는다(취소하면 받던 파일이 지워질 수 있다). 실패한 행은 빨강 테두리·상태 글자에
 //     [다운로드]가 [다시 시도]로 바뀐다 — 같은 항목을 다시 요청한다(보고서 U12, 색 규칙은 asr.js와 같다).
-//     서버가 실은 실패 사유 코드(error_code — 서버 download_http.ERROR_CODES)가 이 표에 있으면 예외 이름 대신
-//     DOWNLOAD_ERROR_TEXT 문구를 쓰고, 표에 없는 코드(not_found·verify_failed·unknown)는 서버의 사람 말 상태 줄을 쓴다.
+//     상태 줄은 서버가 보낸 사람 말(status_text — "{0} 필요, {1} 남음"처럼 숫자가 든 문장 포함)이 우선이고, 서버 문구가
+//     없을 때만 실패 사유 코드(error_code — 서버 download_http.ERROR_CODES)별 DOWNLOAD_ERROR_TEXT 문구로 대신한다(S4 후속).
+//   · 행 제목 옆에 설치 여부·용량(보고서 U5) — /api/state.downloads·download_progress의 installed·size_bytes·available.
+//     설치됨이면 "설치됨" 배지·용량·[다시 받기](크기·해시가 맞는 파일은 건너뛴다), 리포 ID가 빈 항목(available false)은
+//     처음부터 버튼을 끄고 "준비 중" 배지.
 // 모듈 계약: init(state)만 — 다운로드 탭은 config와 무관하므로
 // applyConfig/collectConfig는 두지 않는다.
-// EN: Library tab — download rows for essentials, Gemma4 QAT models and character LoRAs. The server owns progress
-//     (ws download_progress); this file renders rows and wires start/cancel. main.js calls init(state) only.
+// EN: Library tab — download rows for essentials, Gemma4 QAT models and character LoRAs, with an "installed" badge,
+//     size and "download again", and disabled "coming soon" rows for items without a repository. The server owns
+//     progress (ws download_progress); this file renders rows and wires start/cancel. main.js calls init(state) only.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
+import { notify } from "../notice.js";
 import { appendLog } from "./monitoring.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
@@ -41,9 +46,9 @@ const ROW_TITLES = {
   Gemma4_31b: "Gemma4 31B (QAT)",
 };
 
-// 실패 사유 코드 → 할 일 문장(보고서 U12). 서버가 download_progress에 error_code를 실으면 예외 이름(상태: 에러 (ConnectError))
-// 대신 이 문구를 보인다 — 코드를 싣는 쪽은 서버 Core/manager/download_http.py(S4 D17)이고, 이름을 바꾸면 여기도 함께 바꾼다.
-// 코드가 없거나 모르는 코드면 서버 status_text 그대로. 문구는 원문 — 쓰는 곳에서 t()
+// 실패 사유 코드 → 할 일 문장(보고서 U12). 서버 상태 줄(status_text)이 없을 때만 대신 쓴다 — 서버는 같은 원문(같은 번역 키)에
+// 숫자가 든 사람 말("저장 공간 부족 — 12 GB 필요, 3 GB 남음")까지 보내므로 이 표가 그것을 덮으면 안 된다(S4 후속).
+// 코드를 싣는 쪽은 서버 Core/manager/download_http.py(S4 D17)이고, 이름을 바꾸면 여기도 함께 바꾼다. 문구는 원문 — 쓰는 곳에서 t()
 const DOWNLOAD_ERROR_TEXT = {
   network: "상태: 연결 실패 — 인터넷 연결을 확인하고 다시 시도하세요", // loc-key
   timeout: "상태: 시간 초과 — 잠시 뒤 다시 시도하세요", // loc-key
@@ -53,9 +58,10 @@ const DOWNLOAD_ERROR_TEXT = {
 
 const lastRowState = new Map();   // 행 키 → 마지막 download_progress 페이로드([취소] 확인의 받은 양 판정)
 
-/** 모니터링 탭 System 로그창에 한 줄 남긴다. */
+/** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
+  notify(message, css);
 }
 
 // ── Ui/utils.py human_bytes/human_time 포팅 ────────────────────────────────────
@@ -162,11 +168,13 @@ function allRowKeys(state) {
   return ESSENTIAL_KEYS.concat(QAT_KEYS, loraItems(state).map((item) => item.key));
 }
 
-/** 다운로드 행 카드 HTML(제목은 비워 두고 setTitle이 textContent로 채운다). */
+/** 다운로드 행 카드 HTML(제목은 비워 두고 setTitle이 textContent로 채운다). 제목 옆에 설치 배지·용량 자리(보고서 U5). */
 function rowHtml(key) {
   return `
     <div class="card" id="lib-row-${key}">
-      <div class="row"><h3 id="lib-title-${key}"></h3></div>
+      <div class="row"><h3 id="lib-title-${key}"></h3>
+        <span id="lib-badge-${key}" class="lib-badge"></span>
+        <span id="lib-size-${key}" class="lib-size muted"></span></div>
       <div class="row"><progress id="lib-bar-${key}" max="100" value="0" class="grow"></progress></div>
       <div class="row">
         <span id="lib-pct-${key}" class="muted">${t("진행률: {0}% ({1} / {2})", 0, "-", "-")}</span>
@@ -245,31 +253,62 @@ function applyRowState(key, p) {
   if (!bar) return;   // 알 수 없는 키 — 이 탭이 그리지 않는 행(예: Asr17)
   const payload = p || {};
   lastRowState.set(key, payload);
+  // 이번 세션에 아직 손대지 않은 설치된 행 — "0% · 상태: 대기" 대신 꽉 찬 막대와 "설치됨"으로 보인다(보고서 U5)
+  const idleInstalled = payload.installed === true && !payload.running && !payload.done && !payload.error;
 
-  bar.value = payload.pct || 0;
-  document.getElementById(`lib-pct-${key}`).textContent =
-    t("진행률: {0}% ({1} / {2})", payload.pct || 0, humanBytes(payload.received), humanBytes(payload.total));
-  document.getElementById(`lib-speed-${key}`).textContent =
-    payload.speed_bps === null || payload.speed_bps === undefined
-      ? t("속도: {0}", "-") : t("속도: {0}", `${humanBytes(payload.speed_bps)}/s`);
-  document.getElementById(`lib-eta-${key}`).textContent =
-    payload.eta_s === null || payload.eta_s === undefined
-      ? t("남은시간: {0}", "") : t("남은시간: {0}", humanTime(payload.eta_s));
+  bar.value = idleInstalled ? 100 : (payload.pct || 0);
+  // 진행률·속도·남은시간 줄은 받는 동안의 정보 — 설치된 채 쉬는 행에서는 비운다
+  document.getElementById(`lib-pct-${key}`).textContent = idleInstalled ? ""
+    : t("진행률: {0}% ({1} / {2})", payload.pct || 0, humanBytes(payload.received), humanBytes(payload.total));
+  document.getElementById(`lib-speed-${key}`).textContent = idleInstalled ? ""
+    : (payload.speed_bps === null || payload.speed_bps === undefined
+        ? t("속도: {0}", "-") : t("속도: {0}", `${humanBytes(payload.speed_bps)}/s`));
+  document.getElementById(`lib-eta-${key}`).textContent = idleInstalled ? ""
+    : (payload.eta_s === null || payload.eta_s === undefined
+        ? t("남은시간: {0}", "") : t("남은시간: {0}", humanTime(payload.eta_s)));
   // 실패는 빨강·완료는 초록(asr.js applyDownloadState와 같은 규칙). 실패 중에도 새로 받기 시작하면(running) 색을 푼다
   const failed = Boolean(payload.error) && !payload.running;
+  // 받을 곳이 정해지지 않은 항목(리포 ID 미채움 — available false)은 처음부터 막는다(보고서 U5)
+  const unavailable = payload.available === false;
   const status = document.getElementById(`lib-status-${key}`);
-  const code = failed && DOWNLOAD_ERROR_TEXT[payload.error_code] ? payload.error_code : "";
-  status.textContent = code ? t(DOWNLOAD_ERROR_TEXT[code])
-    : (payload.status_text ? tMsg(payload, "status_text") : "");
+  // 서버 사람 말이 우선 — 코드별 고정 문구는 서버 문구가 없을 때만(공간 부족의 "{0} 필요, {1} 남음"을 덮지 않게, S4 후속)
+  if (unavailable && !payload.running) status.textContent = t("상태: 준비 중 — 아직 받을 수 있는 파일이 올라오지 않았습니다");
+  else if (idleInstalled) status.textContent = t("상태: 설치됨");
+  else if (payload.status_text) status.textContent = tMsg(payload, "status_text");
+  else status.textContent = failed && DOWNLOAD_ERROR_TEXT[payload.error_code] ? t(DOWNLOAD_ERROR_TEXT[payload.error_code]) : "";
   status.className = failed ? "log-error" : (payload.done && !payload.running ? "log-success" : "");
   const row = document.getElementById(`lib-row-${key}`);
   if (row) row.classList.toggle("lib-row-error", failed);
+  renderInstallBadge(key, payload, unavailable);
 
   const start = document.getElementById(`lib-start-${key}`);
   const cancel = document.getElementById(`lib-cancel-${key}`);
-  start.textContent = failed ? t("다시 시도") : t("다운로드");
-  start.disabled = Boolean(payload.disabled) || Boolean(payload.running);
+  // 설치됨이면 [다시 받기] — 크기·해시가 맞는 파일은 건너뛰고 빠지거나 깨진 것만 다시 받는다
+  start.textContent = failed ? t("다시 시도") : (payload.installed === true ? t("다시 받기") : t("다운로드"));
+  start.title = payload.installed === true && !failed
+    ? t("이미 받은 파일은 크기·해시를 확인해 건너뛰고, 빠지거나 깨진 파일만 다시 받습니다") : "";
+  start.disabled = Boolean(payload.disabled) || Boolean(payload.running) || unavailable;
   cancel.disabled = Boolean(payload.disabled) || !payload.running;
+}
+
+/** 행 제목 옆 배지·용량(보고서 U5) — 설치됨(초록)·준비 중(회색), 용량은 알면(설치된 파일 합 또는 받을 크기). */
+function renderInstallBadge(key, payload, unavailable) {
+  const badge = document.getElementById(`lib-badge-${key}`);
+  const size = document.getElementById(`lib-size-${key}`);
+  if (badge) {
+    badge.classList.remove("installed", "pending");
+    // llama.cpp 두 행은 제목이 이미 "— b1234 설치됨"(setLlamaTitles)이라 배지를 겹쳐 달지 않는다
+    const titled = key === "LlamaCpp" || key === "LlamaCppCuda";
+    if (payload.installed === true && !titled) { badge.textContent = t("설치됨"); badge.classList.add("installed"); }
+    // 문맥 키 — 같은 원문 "준비 중"이 표시등 낱말(기동 중)로도 쓰여 번역이 다르다
+    else if (unavailable) { badge.textContent = t("준비 중", { ctx: "업로드 전" }); badge.classList.add("pending"); }
+    else badge.textContent = "";
+  }
+  if (size) {
+    const bytes = Number(payload.size_bytes);
+    size.textContent = Number.isFinite(bytes) && bytes > 0
+      ? (payload.installed === true ? humanBytes(bytes) : t("약 {0}", humanBytes(bytes))) : "";
+  }
 }
 
 // ── 버튼 배선 ────────────────────────────────────────────────────────────────

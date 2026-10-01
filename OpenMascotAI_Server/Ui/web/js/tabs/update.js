@@ -6,12 +6,16 @@
 //     툴팁에 남긴다(보고서 U11). 다시 확인하는 동안(stage checking)은 지난 오류 대신 "확인 중…"을 보인다.
 //   · [취소]는 서버가 취소를 보지 않는 단계(stage: staged·applying)에서 끈다(보고서 N3). 받은 뒤의 검증(verifying)은
 //     서버가 단계 사이마다 취소를 보므로 누를 수 있다(보고서 D12).
+//   · 최신 버전 옆 "변경 내용 보기" — 서버가 피드에서 실은 릴리스 페이지(notes_url, https만)를 기본 브라우저로 연다
+//     (다른 외부 링크와 같은 target="_blank" 방식, 조사 A8 #14). 확인 실패는 서버가 System 로그에도 한 줄 남긴다.
 // EN: Update tab — current/latest version, check and update-now (confirm, download, verify, applier, restart), last
-//     result. Errors are shown by error_code with the raw text as a tooltip; Cancel is disabled once the server no
-//     longer honours it. main.js calls init(state) only; progress arrives via ws update_status and download_progress.
+//     result, and a "what's new" link to the release page. Errors are shown by error_code with the raw text as a
+//     tooltip; Cancel is disabled once the server no longer honours it. main.js calls init(state) only; progress
+//     arrives via ws update_status and download_progress.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import * as dirty from "../dirty.js";
+import { notify } from "../notice.js";
 import { on } from "../ws.js";
 import { appendLog } from "./monitoring.js";
 import { t, tErr, tMsg } from "../i18n.js";
@@ -28,6 +32,8 @@ const ERROR_TEXT = {
   no_release: "아직 받을 수 있는 서버 릴리스가 없습니다", // loc-key
   rate_limited: "GitHub 요청 한도를 넘었습니다 — 잠시 뒤(길어도 1시간) 다시 확인하세요", // loc-key
   network: "GitHub에 연결하지 못했습니다 — 인터넷 연결을 확인하세요", // loc-key
+  disk_full: "저장 공간이 부족합니다 — 서버 폴더가 있는 드라이브의 공간을 비운 뒤 다시 시도하세요", // loc-key
+  permission: "서버 폴더에 쓸 권한이 없습니다 — 폴더 권한을 확인하거나 다른 위치에 설치하세요", // loc-key
   verify_failed: "받은 파일 검증에 실패했습니다 — 다시 시도하세요", // loc-key
   unknown: "알 수 없는 오류 — System 로그를 확인하세요", // loc-key
 };
@@ -37,8 +43,11 @@ const BUSY_PHASES = ["downloading", "staged", "applying"];
 // 검증(verifying) 중에는 서버가 단계 사이마다 취소를 본다(서버 update/service.py, 보고서 D12).
 const CANCEL_LOCKED_STAGES = ["staged", "applying"];
 
-/** 모니터링 탭 System 로그창에 한 줄 남긴다. */
-function log(message, css = "log-info") { appendLog({ channel: "system", css, message }); }
+/** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
+function log(message, css = "log-info") {
+  appendLog({ channel: "system", css, message });
+  notify(message, css);
+}
 /** 버전 표시 문자열 — "v" 접두를 보장한다. 값이 없으면 "—". */
 function disp(v) { if (!v) return "—"; return /^v/i.test(v) ? v : `v${v}`; }
 /** 바이트 수를 "12.3 MB" 형식으로. null이면 "-". */
@@ -56,6 +65,7 @@ export function init(state) {
       <div class="row card-head"><h3>${t("서버 업데이트")}</h3></div>
       <div class="row"><span>${t("현재 버전")}</span><span class="spacer"></span><b id="upd-current">—</b></div>
       <div class="row"><span>${t("최신 버전")}</span><span class="spacer"></span><span id="upd-latest">—</span>
+        <a id="upd-notes" target="_blank" rel="noopener" hidden title="${t("GitHub 릴리스 페이지를 기본 브라우저로 엽니다")}">${t("변경 내용 보기 ↗")}</a>
         <button id="upd-check">${t("최신 버전 확인")}</button></div>
       <div class="row"><span class="muted" id="upd-hint">${t("GitHub Release에서 서버 zip을 내려받아 적용하고 관리 패널을 다시 시작합니다. 적용 중에는 서버가 잠시 멈춥니다.")}</span></div>
       <div class="row"><span class="spacer"></span><button id="upd-apply" class="accent" disabled>${t("지금 업데이트")}</button></div>
@@ -118,6 +128,7 @@ function applyStatus(st) {
     if (!lastStatus.latest) latestEl.textContent = "—";
     else latestEl.textContent = lastStatus.available ? t("{0} 사용 가능", disp(lastStatus.latest)) : t("최신 버전입니다 ({0})", disp(lastStatus.latest));
   }
+  renderNotesLink(lastStatus);
   const busy = BUSY_PHASES.includes(lastStatus.phase);
   document.getElementById("upd-apply").disabled = !lastStatus.available || busy;
   document.getElementById("upd-check").disabled = busy || lastStatus.stage === "checking";
@@ -125,6 +136,27 @@ function applyStatus(st) {
   document.getElementById("upd-last").textContent = last ? `${last.ok ? t("성공") : t("실패")} — ${last.line}` : t("기록 없음");
   renderBanner();
   renderCancel();
+}
+
+/** 값이 https 주소면 그대로, 아니면 "" — 링크로 열리므로 javascript:·file: 같은 주소는 버린다(서버도 https만 싣는다). */
+function httpsUrl(value) {
+  if (typeof value !== "string" || !value) return "";
+  try {
+    return new URL(value).protocol === "https:" ? value : "";
+  } catch (_) {
+    return "";
+  }
+}
+
+/** "변경 내용 보기" 링크 — 서버가 준 릴리스 페이지(notes_url)가 https 주소일 때만 보인다(조사 A8 #14). 확인 중·실패면 숨긴다. */
+function renderNotesLink(st) {
+  const a = document.getElementById("upd-notes");
+  if (!a) return;
+  const url = httpsUrl(st.notes_url);
+  const ok = Boolean(url) && Boolean(st.latest) && !st.error && st.stage !== "checking";
+  a.hidden = !ok;
+  if (ok) a.href = url;
+  else a.removeAttribute("href");
 }
 
 /** 상단 업데이트 배너 표시 여부 — 새 버전이 있고, 닫지 않았고, 적용 중이 아닐 때만. */

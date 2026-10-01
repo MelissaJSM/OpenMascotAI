@@ -52,9 +52,10 @@ function inputHtml(f, idPrefix) {
   return `<input type="${f.type}" id="${id}" class="grow">`;
 }
 
-/** 라벨 + 입력 요소 한 행의 HTML. */
+/** 라벨 + 입력 요소 한 행의 HTML — label for로 칸과 묶는다(보고서 U14, 화면 읽기·라벨 클릭으로 칸 이동). */
 function rowHtml(f, idPrefix) {
-  return `<div class="row"><span style="min-width:160px">${t(f.label)}</span>${inputHtml(f, idPrefix)}</div>`;
+  const id = `${idPrefix}${f.id || f.key}`;
+  return `<div class="row"><label for="${id}" style="min-width:160px">${t(f.label)}</label>${inputHtml(f, idPrefix)}</div>`;
 }
 
 /** 탭 DOM을 조립하고 생성 버튼·ws status/concept_gen 이벤트를 배선한다. main.js가 부팅 때 한 번 부른다. */
@@ -69,7 +70,7 @@ export function init(state) {
     <div class="card">
       <div class="row"><h3>${t("캐릭터 이름")}</h3></div>
       <div class="row">
-        <input type="text" id="ch-name" class="grow"
+        <input type="text" id="ch-name" class="grow" aria-label="${t("캐릭터 이름")}"
                placeholder="${t("원하시는 캐릭터의 이름을 입력 해 주세요")}">
       </div>
     </div>
@@ -88,7 +89,7 @@ export function init(state) {
         <span class="spacer"></span>
         <span class="muted">${t("생성 결과를 검토·수정한 뒤 왼쪽 아래 [설정 적용]으로 저장하세요")}</span>
         <button id="ch-concept-undo" hidden>${t("이전 글로 되돌리기")}</button></div>
-      <div class="row"><textarea id="ch-concept" class="grow" rows="10"></textarea></div>
+      <div class="row"><textarea id="ch-concept" class="grow" rows="10" aria-label="${t("캐릭터 컨셉")}"></textarea></div>
     </div>
     </div>`;
 

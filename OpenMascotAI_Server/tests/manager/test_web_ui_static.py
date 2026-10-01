@@ -140,7 +140,8 @@ def test_character_tab_has_no_legacy_variable_hint():
 
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
-    for rel in ("api.js", "dirty.js", "docs.js", "main.js", "reload.js", "service_state.js",
+    for rel in ("api.js", "dirty.js", "docs.js", "main.js", "reload.js", "service_state.js", "notice.js", "num_field.js",
+                "filepicker.js", "gpu_util.js", "redact.js",
                 "tabs/asr.js", "tabs/character.js", "tabs/library.js", "tabs/llm.js",
                 "tabs/llm/api_view.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
                 "tabs/memory.js", "tabs/monitoring.js", "tabs/sql/browser.js",
@@ -810,7 +811,7 @@ def test_boot_failure_ws_banner_and_hidden_polling():
     """U16: 부팅 실패 카드 + [다시 시도], 연결 끊김 배너, 핸들러 예외 격리, 가려진 동안 폴링 생략."""
     main = _read("main.js")
     boot = main[main.index("async function boot()"):]
-    assert "showBootFailure(tErr(err))" in boot and "showTabFailure(name, err)" in boot
+    assert "showBootFailure(tErr(err)" in boot and "showTabFailure(name, err)" in boot
     assert "boot().catch(" in main and "location.reload()" in main and 't("다시 시도")' in main
     assert 'on("disconnect", () => setConnBanner(true))' in main and "setConnBanner(false)" in main
     assert 'id="conn-banner"' in _index_html()
@@ -991,3 +992,377 @@ def test_concept_generation_asks_before_overwriting_and_can_undo_once():
     undo = ch[ch.index('undo.addEventListener("click"'):]
     undo = undo[:undo.index("});")]
     assert "previousConcept = null;" in undo and "undo.hidden = true;" in undo
+
+
+# ── 2026-09-29 점검 반영 W2(관리 패널 2) ─────────────────────────────────────
+# W1 교훈: 코드 조각을 통째로 고정하지 않고 계약이 되는 토큰(id·API 경로·함수 이름·문구)만 본다.
+_LOG_WRAPPER_MODULES = ("tabs/llm.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/api_view.js",
+                        "tabs/library.js", "tabs/update.js", "tabs/sql.js", "tabs/sql/browser.js", "tabs/memory.js")
+
+
+def test_result_notice_sits_above_apply_and_fails_stay_until_closed():
+    """U1: 사이드바 [설정 적용] 위 한 줄 알림 — 성공·경고는 잠시 뒤 사라지고 실패는 닫을 때까지 남는다. 누르면 모니터링 탭."""
+    html = _index_html()
+    foot = html[html.index('<div id="sidebar-foot">'):html.index("</nav>")]
+    assert 'id="result-notice"' in foot and foot.index('id="result-notice"') < foot.index('id="apply-btn"')
+    assert 'class="notice-close"' in foot and 'class="notice-text"' in foot
+    notice = _read("notice.js")
+    for needle in ("export function notify(", "export function dismiss(", '"log-success"', '"log-warning"',
+                   '"log-error"', 'nav-btn[data-tab="monitoring"]'):
+        assert needle in notice, f"notice.js: {needle} 누락"
+    lifetime = re.search(r"const LIFETIME_MS = \{([^}]*)\}", notice)
+    assert lifetime and "ok" in lifetime.group(1) and "warn" in lifetime.group(1)
+    assert "error" not in lifetime.group(1), "실패는 저절로 닫히지 않는다"
+    assert 'from "./tabs/' not in notice, "notice.js는 탭 모듈을 import하지 않는다"
+    css = _read_css("style.css")
+    for needle in (".result-notice.notice-ok", ".result-notice.notice-warn", ".result-notice.notice-error"):
+        assert needle in css, f"style.css: {needle} 누락"
+
+
+def test_tab_log_wrappers_notify_but_server_log_stream_does_not():
+    """U1: 각 탭의 log() 래퍼가 알림으로 분기한다. 서버 WS 로그 핸들러(monitoring appendLog)는 알림을 띄우지 않는다."""
+    for rel in _LOG_WRAPPER_MODULES:
+        body = _fn_body(_read(rel), "function log(")
+        assert "notify(message, css)" in body, f"{rel}: log() 래퍼가 알림으로 분기하지 않는다"
+    mon = _read("tabs/monitoring.js")
+    assert "notify(" not in _fn_body(mon, "export function appendLog("), "서버 로그 줄마다 알림이 뜨면 안 된다"
+    assert 'on("log", appendLog)' in mon
+    main = _read("main.js")
+    assert 'from "./notice.js"' in main
+    save = _fn_body(main, "async function applyConfig()")
+    assert "notify(" in save and "report(" in save and "tErr(err)" in save and '"log-error"' in save
+
+
+def test_post_reload_notice_goes_to_the_sidebar_not_the_log_top():
+    """W1 후속: 새로 읽은 뒤의 안내는 System 로그 맨 위(서버 재생분보다 앞)가 아니라 사이드바 알림으로."""
+    main = _read("main.js")
+    boot = main[main.index("async function boot()"):]
+    tail = boot[boot.index("const back = reloadState();"):boot.index("connect();")]
+    assert "notify(String(back.notice)" in tail and "appendLog" not in tail
+
+
+def test_unreachable_manager_is_reported_in_plain_words():
+    """W1 후속: 관리 서버에 닿지도 못하면 브라우저 원문("Failed to fetch") 대신 사람 말 — 부팅 실패 카드가 할 일을 덧붙인다."""
+    api = _read("api.js")
+    assert '"관리 서버에 연결하지 못했습니다"' in api and "err.network = true" in api
+    req = _fn_body(api, "async function req(")
+    assert "try {" in req and "await fetch(path, opt)" in req
+    main = _read("main.js")
+    assert "err.network" in main
+    boot_fail = _fn_body(main, "function showBootFailure(")
+    assert "openmascotai.py" in boot_fail and "[다시 시도]" in boot_fail
+
+
+def test_library_rows_show_install_state_size_and_coming_soon():
+    """U5: 행에 설치됨 배지·용량·[다시 받기], 리포 ID가 빈 항목은 처음부터 비활성 + 준비 중. 서버 사람 말 상태 줄이 우선."""
+    lib = _read("tabs/library.js")
+    for needle in ("lib-badge-${key}", "lib-size-${key}", "payload.installed === true", "payload.available === false",
+                   't("설치됨")', 't("준비 중", { ctx: "업로드 전" })', 't("다시 받기")', "payload.size_bytes"):
+        assert needle in lib, f"library.js: {needle} 누락"
+    row = _fn_body(lib, "function applyRowState(")
+    assert "unavailable" in _fn_body(lib, "function applyRowState(").split("start.disabled")[1].split(";")[0]
+    # S4 후속: 서버의 사람 말("{0} 필요, {1} 남음")이 있으면 그것, 코드별 고정 문구는 서버 문구가 없을 때만
+    assert row.index("payload.status_text") < row.index("DOWNLOAD_ERROR_TEXT[payload.error_code]")
+    css = _read_css("style.css")
+    assert ".lib-badge.installed" in css
+
+
+def test_asr_large_model_is_disabled_until_installed():
+    """U5: 음성인식 1.7B는 설치 전에는 고를 수 없다 — 저장값이 미설치 1.7B면 바꾸지 않고 경고만."""
+    asr = _read("tabs/asr.js")
+    sync = _fn_body(asr, "function syncModelAvailability(")
+    for needle in ('option[value="1.7b"]', "asr17Installed !== true", "opt.disabled = missing", "asr-model-note"):
+        assert needle in sync, f"asr.js syncModelAvailability: {needle} 누락"
+    assert "payload.installed" in _fn_body(asr, "function applyDownloadState(")
+    assert "syncModelAvailability();" in _fn_body(asr, "export function applyConfig(")
+
+
+def _num_rules_js(src, const):
+    """JS 상수 배열(PARAM_NUMS 등)의 {key, min, max, int} — 숫자 칸 범위 대조용."""
+    m = re.search(r"const %s = \[([\s\S]*?)\n\];" % const, src)
+    assert m, f"{const} 상수를 찾을 수 없음"
+    out = {}
+    for line in m.group(1).splitlines():
+        key = re.search(r'key: "([A-Z_]+)"', line)
+        if not key:
+            continue
+        mn = re.search(r"min: (-?[\d.]+)", line)
+        mx = re.search(r"max: (-?[\d.]+)", line)
+        out[key.group(1)] = (float(mn.group(1)), float(mx.group(1)) if mx else None, "int: true" in line)
+    return out
+
+
+def test_number_field_ranges_match_the_server_rules():
+    """U7: 웹 숫자 칸 범위 = API 화면 = 서버 검증(config_service.NUMBER_RULES). 빈 칸 기본값은 DB 기본값(temperature 0.8)."""
+    from Core.manager.config_service import NUMBER_RULES
+    llm = _read("tabs/llm.js")
+    api = _read("tabs/llm/api_view.js")
+    rules = {**_num_rules_js(llm, "PARAM_NUMS"), **_num_rules_js(llm, "SAMPLING_NUMS")}
+    api_rules = _num_rules_js(api, "SAMPLING")
+    for key, (mn, mx, integer) in list(rules.items()) + list(api_rules.items()):
+        rule = NUMBER_RULES[key]
+        assert (mn, mx) == (rule.low, rule.high), f"{key}: 웹 {mn}~{mx} vs 서버 {rule.low}~{rule.high}"
+        assert integer == rule.integer, f"{key}: 정수 여부가 다르다"
+    for key in ("LLM_TEMPERATURE", "LLM_TOP_P", "LLM_PRESENCE_PENALTY", "LLM_FREQUENCY_PENALTY"):
+        assert rules[key][:2] == api_rules[key][:2], f"{key}: 로컬·API 화면 범위가 다르다"
+    assert re.search(r'key: "LLM_TEMPERATURE"[^\n]*def: 0\.8', llm), "빈 칸 기본값 = DB 기본값 0.8"
+    assert "99.99" not in llm, "옛 Qt 상한(99.99)이 남았다"
+    ctx = re.search(r'const CONTEXT = \{[^\n]*key: "API_CONTEXT_TOKENS"[^\n]*min: (\d+), max: (\d+)', api)
+    assert ctx and (int(ctx.group(1)), int(ctx.group(2))) == (NUMBER_RULES["API_CONTEXT_TOKENS"].low,
+                                                               NUMBER_RULES["API_CONTEXT_TOKENS"].high)
+
+
+def test_number_fields_explain_on_change_and_block_apply():
+    """U7: change 때 칸 옆 사유, 적용 전 검사(바꾼 값만 막고 저장값이 범위 밖이면 경고만). 컨텍스트 단위·자비스 하한 경고."""
+    num = _read("num_field.js")
+    for needle in ("export function problemOf(", "export function stateOf(", "export function renderReason(",
+                   '"kept"', '"bad"', "export function revealField(", "details.open = true"):
+        assert needle in num, f"num_field.js: {needle} 누락"
+    llm = _read("tabs/llm.js")
+    for needle in ("export function validateConfig()", "sameValue(raw, savedNums[f.key])", 'tab.addEventListener("change"',
+                   "renderFieldReason(f)", 'unit: "토큰"', "llm-context-jarvis", "jarvis_context", "savedNums[f.key] = data[f.key]"):
+        assert needle in llm, f"llm.js: {needle} 누락"
+    main = _read("main.js")
+    click = main[main.index('getElementById("apply-btn").addEventListener'):]
+    click = click[:click.index("});")]
+    assert click.index("blockedByInvalidFields()") < click.index("window.confirm(restartConfirmText())"), "막힐 저장을 두고 재시작을 묻지 않는다"
+    block = _fn_body(main, "function blockedByInvalidFields(")
+    assert "mod.validateConfig" in block and "liveTabs()" in block and ".reveal()" in block
+    mode = main[main.index('window.addEventListener("oma:set-provider-mode"'):]
+    mode = mode[:mode.index("\n});")]
+    assert mode.index("blockedByInvalidFields()") < mode.index("await applyConfig()"), "모드 전환 저장도 같은 검사"
+
+
+def test_getting_started_card_and_start_check():
+    """U8: 준비가 끝나기 전까지 시작하기 카드(① 필수 파일 ② 대화 모델 ③ 캐릭터 ④ 시작, 탭 이동 버튼), [시작]은 같은 점검으로
+    빠진 것을 확인창에 나열한다. 점검은 GPU 재열거 없는 /api/setup-check."""
+    mon = _read("tabs/monitoring.js")
+    for needle in ('id="mon-setup"', "/api/setup-check", 'stepHtml("files"', 'stepHtml("model"', 'stepHtml("character"',
+                   'stepHtml("start"', 'data-go="${go}"', "setupStarted", "SETUP_CLOSED_KEY"):
+        assert needle in mon, f"monitoring.js: {needle} 누락"
+    start = _fn_body(mon, "async function startServer(")
+    assert "await refreshSetup()" in start and "window.confirm(" in start
+    assert start.index("window.confirm(") < start.index('"/api/server/start"')
+    handler = mon[mon.index('getElementById("mon-startstop").addEventListener'):]
+    handler = handler[:handler.index("});")]
+    assert "startServer()" in handler and '"/api/server/stop"' in handler
+    assert 's.in === "running(ready)"' in _fn_body(mon, "function applyStatus("), "준비까지 간 세션은 카드를 끝낸다"
+    assert "export function onSaved(" in mon, "설정 저장 뒤 다시 점검한다"
+
+
+def test_llm_tab_folds_advanced_settings_and_keeps_ids():
+    """U9: 카드마다 쉬운 설명 한 줄, MTP·SWA·캐시 양자화·GPU 레이어·분할·샘플링은 <details> 고급 설정, 샘플링에 [기본값으로].
+    id와 #tab-llm 이벤트 위임은 그대로."""
+    llm = _read("tabs/llm.js")
+    start = llm.index('<details class="card advanced"')
+    adv = llm[start:llm.index("</details>", start)]
+    for needle in ('t("고급 설정")', "modelSelect.mtpHtml(radioHtml)", 'radioHtml("llm-swa"', 'id="llm-cache-quant"',
+                   "numFieldHtml(PARAM_NUMS[1])", 'id="llm-split-mode"', "SAMPLING_NUMS.map(numFieldHtml)",
+                   'id="llm-sampling-defaults"'):
+        assert needle in adv, f"고급 설정 안에 {needle} 누락"
+    outside = llm[:start]
+    for needle in ('id="llm-backend"', "numFieldHtml(PARAM_NUMS[0])", 'id="llm-threads"', 'id="llm-gpu-slots"'):
+        assert needle in outside, f"{needle}는 고급 설정 밖(늘 보이는 곳)에 둔다"
+    assert outside.count('class="card-note"') >= 3, "카드 아래 쉬운 설명 한 줄"
+    assert "function resetSamplingDefaults()" in llm and "dirty.recheck()" in _fn_body(llm, "function resetSamplingDefaults()")
+    assert 'id="llm-mtp-group"' in _read("tabs/llm/model_select.js")
+    assert 'tab.addEventListener("input", onFormChange)' in llm and 'tab.addEventListener("change", onFormChange)' in llm
+    assert "details.advanced" in _read_css("style.css")
+
+
+def test_accessibility_labels_keyboard_escape_and_contrast():
+    """U14: 숫자·select 라벨 연결(for), 파일 선택기·DB 표·사용량 행 키보드(Enter/Space), 모달 Esc, 토글 글자 대비."""
+    bare_label = re.compile(r"<label(?![^>]*\bfor=)[^>]*>(?!\s*<input)")
+    for root, _dirs, names in os.walk(WEB):
+        for n in names:
+            if n.endswith(".js"):
+                rel = os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
+                hit = bare_label.search(_read(rel))
+                assert not hit, f"{rel}: 칸과 묶이지 않은 label — {hit.group(0) if hit else ''}"
+    fp = _read("filepicker.js")
+    for needle in ("li.tabIndex = 0", '"Escape"', 'document.addEventListener("keydown", onKey)',
+                   'document.removeEventListener("keydown", onKey)', 'e.key === "Enter"', 'e.key === " "'):
+        assert needle in fp, f"filepicker.js: {needle} 누락"
+    browser = _read("tabs/sql/browser.js")
+    grid = _fn_body(browser, "function renderGrid(")
+    assert "td.tabIndex = 0" in grid and 'ev.key === "Enter"' in grid and 'ev.key === " "' in grid
+    mon = _read("tabs/monitoring.js")
+    rows = _fn_body(mon, "function renderUsageRows(")
+    assert "modelRow.tabIndex = 0" in rows and '"aria-expanded"' in rows and 'e.key === "Enter"' in rows
+    css = _read_css("style.css")
+    active = re.search(r"\.seg button\.active\s*\{([^}]*)\}", css).group(1)
+    assert "#fff" not in active and "color: #0d1220" in active, "토글 글자 대비 4.5:1 이상(짙은 글자)"
+
+
+def test_log_tools_and_diagnostics_copy_without_secrets():
+    """U19: 로그창 [복사]·경고·오류만·세로 크기 조절, [진단 정보 복사](상태 API 값 요약 — API 키·대화 원문 없음)."""
+    mon = _read("tabs/monitoring.js")
+    for needle in ('id="mon-sys-copy"', 'id="mon-llm-copy"', 'id="mon-sys-problems"', '"only-problems"',
+                   'id="mon-diag-copy"', "navigator.clipboard.writeText", 'document.execCommand("copy")'):
+        assert needle in mon, f"monitoring.js: {needle} 누락"
+    text = _fn_body(mon, "function diagnosticsText(")
+    for needle in ("state.version", "state.platform", "port_conflicts", "db_error", "diagLines", "llama_installed_builds"):
+        assert needle in text, f"진단 정보에 {needle} 누락"
+    for secret in ("API_KEY", "log-llm", "api-key"):
+        assert secret not in text, f"진단 정보에 {secret}이(가) 들어가면 안 된다"
+    assert 'p.channel === "llm"' in _fn_body(mon, "function trackDiagnosis("), "대화(LLM 채널) 줄은 모으지 않는다"
+    copy = _fn_body(mon, "async function copyDiagnostics(")
+    for path in ('"/api/state"', '"/api/setup-check"', '"/api/server/runtime"'):
+        assert path in copy
+    rule = re.search(r"\.log-pane\s*\{([^}]*)\}", _read_css("style.css")).group(1)
+    assert "resize: vertical" in rule
+    assert ".log-pane.only-problems" in _read_css("style.css")
+
+
+def test_monitoring_shows_gpu_load_clients_model_and_pinned_diagnosis():
+    """U20: GPU 부하 %(없으면 "—"), 클라이언트 연결 수, 올라간 모델·컨텍스트, 최근 [진단] 두 줄 고정, 캐시 쓰기 칸(S2 후속)."""
+    mon = _read("tabs/monitoring.js")
+    tick = _fn_body(mon, "function onGpuTick(")
+    assert "gpu_load" in tick and "mon-gpu-load-" in tick and '"—"' in tick
+    assert 'id="st-out-count"' in mon and "/api/server/runtime" in mon and "RUNTIME_REFRESH_MS" in mon
+    rt = _fn_body(mon, "function renderRuntime(")
+    assert "d.clients" in rt and "d.model" in rt and "d.context" in rt
+    diag = _fn_body(mon, "function trackDiagnosis(")
+    assert '"[진단] 원인"' in diag and '"[진단] 해결"' in diag
+    assert 'id="mon-diag"' in mon and 'on("log", trackDiagnosis)' in mon and 'on("reconnect", resetDiagnosis)' in mon
+    assert "cache_write_tokens" in _fn_body(mon, "function usageRow(") and 't("캐시 쓰기")' in mon
+
+
+def test_integrated_gpu_is_unchecked_on_first_install_only():
+    """조사 A8 #9: 저장된 GPU 구성이 없는 첫 설치에서 외장 GPU가 있으면 내장은 기본 해제, 이름 뒤 "(내장)", 내장만 있으면 API 안내."""
+    util = _read("gpu_util.js")
+    assert "export function gpuLabel(" in util and 't("(내장)")' in util and "info.integrated" in util
+    gpu = _read("tabs/llm/gpu.js")
+    first = _fn_body(gpu, "function isFirstInstall(")
+    assert "if (!savedConfig) return false;" in first and "GPU_DEVICES" in first, "설정이 오기 전·GPU가 바뀐 경우는 첫 설치가 아니다"
+    skip = _fn_body(gpu, "function skipIntegratedByDefault(")
+    assert "isFirstInstall()" in skip and "gpu.integrated" in skip and "!g.integrated" in skip
+    assert "skipIntegratedByDefault(gpu)" in _fn_body(gpu, "function initialSelection(")
+    assert "isFirstInstall()" in _fn_body(gpu, "export function applyGpuConfig(")
+    assert "g.integrated" in _fn_body(gpu, "function renderIntegratedNote(") and 'id="llm-gpu-igpu-note"' in _read("tabs/llm.js")
+    for rel in ("tabs/llm/gpu.js", "tabs/ttsfilter/aux_gpu.js", "tabs/asr.js"):
+        assert "gpuLabel(info)" in _read(rel), f"{rel}: GPU 이름은 gpuLabel로((내장) 표시)"
+
+
+def test_update_tab_links_release_notes_and_names_disk_and_permission():
+    """조사 A8 #14: "변경 내용 보기"(서버 notes_url, https만, 기본 브라우저 — target=_blank). S4 후속: 공간 부족·권한 실패 문구."""
+    upd = _read("tabs/update.js")
+    for needle in ('id="upd-notes"', 'target="_blank"', 'rel="noopener"', "st.notes_url", 'protocol === "https:"'):
+        assert needle in upd, f"update.js: {needle} 누락"
+    assert "renderNotesLink(lastStatus)" in _fn_body(upd, "function applyStatus(")
+    m = re.search(r"const ERROR_TEXT = \{([\s\S]*?)\n\};", upd)
+    assert "disk_full:" in m.group(1) and "permission:" in m.group(1)
+    feed = _read_core(os.path.join("manager", "update", "feed.py"))
+    assert "html_url" in feed
+
+
+def test_db_open_failure_card_points_to_restore():
+    """S4 연계: DB 열기 실패 사유(db_error)를 모니터링 탭 위 카드로 — DB 탭 [DB 가져오기(복원)]·자동 백업 위치 안내."""
+    mon = _read("tabs/monitoring.js")
+    for needle in ('id="mon-db-error"', 'tMsg(state, "db_error")', 'goTab("sql")', "data/backups"):
+        assert needle in mon, f"monitoring.js: {needle} 누락"
+    tpl = mon[mon.index('id="mon-db-error"'):]
+    assert mon.index('id="mon-db-error"') < mon.index('id="mon-setup"') < mon.index('id="mon-startstop"'), "탭 맨 위 카드들"
+    assert "textContent" in tpl[:tpl.index("wireSetupCard")] or 'getElementById("mon-db-error-reason").textContent' in mon
+
+
+def test_api_save_rejection_is_shown_on_the_connection_card():
+    """S3 후속: base_url 등 "API 설정: …" 거부 사유를 API 화면 연결 카드에 한 줄로(서버 사유의 IP 주소 힌트를 그대로 보인다)."""
+    api = _read("tabs/llm/api_view.js")
+    assert 'id="api-save-note"' in api and "export function showSaveProblems(" in api
+    show = _fn_body(api, "export function showSaveProblems(")
+    assert "error_i18n" in show and "tMeta(m)" in show
+    assert "apiView.showSaveProblems(result)" in _fn_body(_read("tabs/llm.js"), "export function onSaved(")
+    svc = _read_core(os.path.join("manager", "config_service.py"))
+    assert "IP 주소로 입력하세요" in svc
+
+
+# ── W2 검토 후속: CPU 스레드 저장값 보존·진단 정보의 사용자 폴더 가리기 ───────────────────
+def test_cpu_threads_keeps_an_out_of_range_saved_value_with_a_warning():
+    """U7 검토 후속: 저장된 CPU 스레드가 1~이 PC 코어 수 밖(다른 PC에서 옮긴 DB·0)이면 그 값을 임시 항목으로 골라 두고
+    옆에 경고만 — 목록에 없다고 조용히 1로 바뀌어 저장되면 안 된다."""
+    llm = _read("tabs/llm.js")
+    apply = _fn_body(llm, "export function applyConfig(")
+    assert "applyThreads(data.CPU_THREADS)" in apply and 'setSelect("llm-threads"' not in apply
+    keep = _fn_body(llm, "function applyThreads(")
+    for needle in ("dataset.kept", 'createElement("option")', 'setSelect("llm-threads"', "renderThreadsReason()"):
+        assert needle in keep, f"llm.js applyThreads: {needle} 누락"
+    reason = _fn_body(llm, "function renderThreadsReason(")
+    assert "코어 수" in reason and '"warn"' in reason
+    assert 'id="llm-threads-reason"' in llm and 'aria-describedby="llm-threads-reason"' in llm
+    assert "applyThreads(" in _fn_body(llm, "export function onSaved(")
+
+
+def test_diagnostics_copy_masks_user_folder_names():
+    """U19 검토 후속: [진단 정보 복사] 글 전체를 redact.maskUserPaths로 가린다(자리 글자는 번역 — <사용자>/<user>).
+    redact.js는 순수 모듈(DOM·import 없음)이라 어느 모듈이든 쓸 수 있다."""
+    red = _read("redact.js")
+    assert "export function maskUserPaths(" in red and "export const USER_DIR_PATTERNS" in red
+    assert not re.search(r"^\s*import\b", red, re.M) and "document." not in red and "window." not in red
+    mon = _read("tabs/monitoring.js")
+    assert 'from "../redact.js"' in mon
+    body = _fn_body(mon, "function diagnosticsText(")
+    assert "maskUserPaths(" in body and 't("<사용자>")' in body
+
+
+def _user_dir_patterns():
+    """redact.js의 USER_DIR_PATTERNS — String.raw 원문을 그대로 파이썬 re로 컴파일한다(이 규칙이 쓰는 문법은 JS와 같다)."""
+    src = _read("redact.js")
+    block = src[src.index("export const USER_DIR_PATTERNS"):]
+    block = block[:block.index("];")]
+    found = re.findall(r'source: String\.raw`([^`]*)`, flags: "([a-z]*)"', block)
+    assert found, "USER_DIR_PATTERNS를 찾을 수 없음"
+    return [re.compile(source, re.IGNORECASE if "i" in flags else 0) for source, flags in found]
+
+
+def _mask_user_paths(text, placeholder="<사용자>"):
+    """redact.maskUserPaths와 같은 순서·같은 치환(남길 앞부분 + 자리 글자)."""
+    for pattern in _user_dir_patterns():
+        text = pattern.sub(lambda m: m.group(1) + placeholder, text)
+    return text
+
+
+def _real_diagnosis_lines():
+    """서버 코드가 실제로 만드는 [진단] 줄 표본 — 사용자 폴더 아래 설치(띄어 쓴 이름·한글 이름·점 든 이름·리눅스·macOS)."""
+    from pathlib import PureWindowsPath
+    from Core.LlamaCpp import server_args
+    from Core.runtime.failure_diagnosis import diagnose
+    head = "[12:00:01][system.manager.supervisor][ERROR] "
+    lines = []
+    # supervisor._log_failure_diagnosis — 파이썬 예외 근거(FileNotFoundError 원문은 경로를 repr로 — 역슬래시 두 개)
+    db = str(PureWindowsPath("C:/Users/Jane Doe/OneDrive/문서/OpenMascotAI/OpenMascotAI_Server/data/lucia.db"))
+    d = diagnose("main", 1, ["Traceback (most recent call last):",
+                             f"FileNotFoundError: {FileNotFoundError(2, 'No such file or directory', db)}"])
+    lines += [head + f"[진단] 원인: {d.summary}", head + f"[진단] 해결: {d.advice}"]
+    lines += [head + f"[진단] 근거: {ev}" for ev in d.evidence]
+    # supervisor_launch — 모델 파일 검증 실패(server_args.resolve_model_files의 mmproj 사유, 한글 사용자 이름)
+    model_dir = str(PureWindowsPath("C:/Users/김민지/Documents/GitHub/OpenMascotAI/OpenMascotAI_Server/Models/LLM/gemma4"))
+    try:
+        server_args.resolve_model_files(model_dir, "", "", True)
+    except ValueError as e:
+        lines.append(head + f"[진단] 원인: 모델 파일 검증 실패 — {e}")
+    # supervisor_launch — 음성인식 모델 파일 없음(슬래시 표기·점 든 이름)
+    lines.append(head + "[진단] 원인: 음성인식 모델 파일 없음 — "
+                 "C:/Users/minji.kim/OpenMascotAI/OpenMascotAI_Server/Models/ASR/Qwen3-ASR-0.6B-Q8_0.gguf")
+    # llama-server 근거 줄 — 리눅스·macOS 홈
+    for raw in ("gguf_init_from_file: failed to open GGUF file "
+                "'/home/jane/OpenMascotAI/OpenMascotAI_Server/Models/LLM/gemma4/core.gguf'",
+                "llama_model_load: error loading model: failed to open /Users/jdoe/OpenMascotAI/Models/LLM/x/core.gguf"):
+        d = diagnose("llm", 1, [raw])
+        lines += [head + f"[진단] 근거: {ev}" for ev in d.evidence]
+    return lines
+
+
+def test_user_path_mask_hides_names_in_real_diagnosis_lines():
+    """U19 검토 후속: 진단 정보에 실리는 [진단] 줄(모델·mmproj 경로, 예외 근거)의 사용자 폴더 이름을 가린다 — Windows
+    (띄어 쓴 이름·한글 이름·슬래시·repr의 역슬래시 두 개)와 리눅스·macOS 홈. 나머지 경로와 경로 없는 줄은 그대로."""
+    text = "\n".join(_real_diagnosis_lines())
+    for name in ("Jane Doe", "김민지", "minji.kim", "/home/jane/", "/Users/jdoe/"):
+        assert name in text, f"표본에 {name}이(가) 없다 — 서버 문구가 바뀌었는지 확인"
+    masked = _mask_user_paths(text)
+    for name in ("Jane Doe", "김민지", "minji.kim", "jane", "jdoe"):
+        assert name not in masked, f"{name}이(가) 가려지지 않았다"
+    assert masked.count("<사용자>") >= 5 and "OpenMascotAI_Server" in masked
+    assert _mask_user_paths(masked) == masked                       # 두 번 가려도 같다
+    plain = "[진단] 해결: 라이브러리 탭 → 필수 파일에서 Asr을 다운로드하세요 · D:/Games/OpenMascotAI · http://127.0.0.1:3545/health"
+    assert _mask_user_paths(plain) == plain                         # 사용자 폴더가 아닌 경로·URL은 그대로

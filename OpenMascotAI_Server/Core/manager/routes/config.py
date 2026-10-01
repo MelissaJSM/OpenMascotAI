@@ -3,8 +3,9 @@
 # 설정 조회·저장, TTS 참조 음성 기본값, RAG 진단 (Core/manager/app.py에서 분리).
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 설정 적용 흐름(main.js가 각 탭의 collectConfig를 모아 PUT)·
 # 참조 음성 탭·SQL 탭 RAG 진단 버튼. 검증·저장 규칙은 config_service·db_service, 라우트는 배선과 응답 형태만.
-# EN: GET/PUT /api/config (validate → merge → apply → save → restart main server), TTS reference-audio
-#     defaults, and a one-shot ddgs search probe. Mounted by app.py through ALL_BUILDERS.
+# 숫자 설정은 숫자로 못 읽거나 범위 밖이면 400(사유는 ui_fields 템플릿), 저장값을 그대로 다시 보낸 경우는 경고만(보고서 U7).
+# EN: GET/PUT /api/config (validate incl. numeric type/range → merge → apply → save → restart main server), TTS
+#     reference-audio defaults, and a one-shot ddgs search probe. Mounted by app.py through ALL_BUILDERS.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 
@@ -49,11 +50,12 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     async def put_config(data: dict):
         """설정을 검증·머지·적용·DB 저장하고, 메인 서버가 떠 있으면 백그라운드로 재시작한다.
 
-        순서: 참조 음성 검증(400) → API_KEY_* 제거 → 현 스냅샷 위 얕은 머지 → API base_url 검사·정규화 → API 모드 검증(400)
-        → server_config._apply → db_service.save_command → 재시작 또는 status 재발행.
+        순서: 참조 음성 검증(400) → API_KEY_* 제거 → 숫자 설정 검증(400) → 현 스냅샷 위 얕은 머지 → API base_url 검사·정규화
+        → API 모드 검증(400) → server_config._apply → db_service.save_command → 재시작 또는 status 재발행.
         거부(400)는 전역·DB를 건드리지 않는다. 응답 restarted는 재시작을 "예약"했다는 뜻이며 완료를 기다리지 않는다.
         API base_url(보안 부록 S10): 바뀐 값만 거부하고, 기존 저장값과 같은 base_url이 규칙에 걸리면 경고만 남기고 저장은
         진행한다(계획 §1.1 "기존 동작 유지" — 무관한 TTS·GPU 설정까지 막지 않는다). 통과한 새 값은 정규화해 저장한다.
+        숫자 설정(보고서 U7): 숫자로 못 읽거나 범위 밖이면 거부하되, 저장값을 그대로 다시 보낸 경우는 같은 규칙으로 경고만.
         반환: {"ok", "restarted", "db_saved", "warnings"(문자열), "warnings_i18n"(같은 순서의 템플릿)}.
         """
         # 참조 음성 덮어쓰기는 저장 전에 검증한다 — 원본(data) 기준으로 검사해야
@@ -71,6 +73,12 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         data.pop("API_KEY_SET", None)
         data.pop("API_KEY_HINT", None)
         merged = server_config.snapshot()
+        # 숫자 설정 — 바뀐 값의 형·범위 문제는 거부(전역·DB 불변), 저장돼 있던 값을 그대로 보낸 경우는 경고만(보고서 U7)
+        num_errors, num_warnings = config_service.validate_numbers(data, merged)
+        if num_errors:
+            return JSONResponse(status_code=400, content=ui_msgs(num_errors))
+        warnings.extend(num_warnings)
+        config_service.normalize_numbers(data)   # "4096.0" → 4096 — 숫자 문자열은 숫자로 저장(W2 검토 후속)
         old_mode = server_config.normalize_provider_mode(merged.get("LLM_PROVIDER_MODE"))
         old_preset = server_config.normalize_api_preset(merged.get("API_PRESET"))
         old_base = str(merged.get("API_BASE_URL") or "").strip()

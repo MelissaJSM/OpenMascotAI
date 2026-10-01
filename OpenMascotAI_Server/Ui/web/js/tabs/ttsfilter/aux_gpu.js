@@ -11,7 +11,7 @@
 // EN: Aux GPU slot rows (TTS and filter groups) for the TTS/filter tab — owns the gpu list state, re-renders on
 //     list-signature change and keeps the single selection by gpu_id. Driven by ttsfilter.js.
 // ──────────────────────────────────────────────────────────────────────────────
-import { listSignature, usageText } from "../../gpu_util.js";
+import { gpuLabel, listSignature, usageText } from "../../gpu_util.js";
 import { t, tMsg } from "../../i18n.js";
 
 // 보조 GPU 슬롯 그룹 — 원본 prefix(TtsGpu/FilterGpu)와 1:1
@@ -39,9 +39,9 @@ export function auxSlotsHtml(prefix) {
   return `<div id="tf-${prefix}-slots"></div>`;
 }
 
-/** GPU 행 라벨 문자열("이름 (총메모리MB)") — info가 없으면 "No GPU". */
+/** GPU 행 라벨 문자열("이름 (총메모리MB)", 내장 그래픽이면 "(내장)" — gpu_util.gpuLabel) — info가 없으면 "No GPU". */
 function labelText(info) {
-  return info ? `${info.gpu_name} (${info.gpu_total}MB)` : "No GPU";
+  return info ? gpuLabel(info) : "No GPU";
 }
 
 // 행 HTML — 정적 구조와 슬롯 순번만 넣는다. GPU 이름은 드라이버 문자열이라 textContent로 따로 채운다(HTML 주입 차단).

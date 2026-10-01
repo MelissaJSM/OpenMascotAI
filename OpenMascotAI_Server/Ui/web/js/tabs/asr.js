@@ -4,7 +4,8 @@
 // 클라 Whisper → 서버 Qwen3-ASR 전환(2026-08-13)의 관리 UI.
 //   · 온오프 라디오(예/아니오, 기본 아니오) — 꺼짐이면 모델/GPU 그룹 disabled
 //     (ttsfilter의 updateTtsUiState와 같은 규칙 — 잠겨도 체크/선택 상태는 보존)
-//   · 모델 select: 0.6b(기본 다운로드) / 1.7b(선택 다운로드 — 아래 카드에서 받는다)
+//   · 모델 select: 0.6b(기본 다운로드) / 1.7b(선택 다운로드 — 아래 카드에서 받는다). 1.7b는 설치 전에는 고를 수 없고
+//     (서버 installed, 보고서 U5), 저장값이 미설치 1.7b면 바꾸지 않고 칸 아래에 경고만 한다
 //   · 보조 GPU 슬롯: 단일 선택 / 선택 없으면 슬롯 0 기본 / 저장은 Vulkan gpu_id
 //     (없으면 -1=자동) / 복원은 gpu_id→슬롯, 목록에 없으면 슬롯 0 폴백
 //     — ttsfilter의 auxSlots 로직을 접두어 "asr-"·단일 그룹으로 복제했다.
@@ -27,7 +28,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
-import { listSignature, usageText } from "../gpu_util.js";
+import { gpuLabel, listSignature, usageText } from "../gpu_util.js";
 import { serviceState } from "../service_state.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
@@ -65,9 +66,10 @@ export function init(state) {
       </div>
       <div class="row">
         <fieldset id="asr-model-group" class="grow" disabled><legend>${t("모델 선택")}</legend>
-          <div class="field"><label>${t("모델")}</label>
+          <div class="field"><label for="asr-model">${t("모델")}</label>
             <select id="asr-model">${MODELS.map(
               (m) => `<option value="${m.value}">${t(m.label)}</option>`).join("")}</select></div>
+          <div id="asr-model-note" class="num-reason warn"></div>
         </fieldset>
       </div>
       <div class="row">
@@ -88,6 +90,7 @@ export function init(state) {
   renderAuxSlots();
 
   radios("asr-enable").forEach((r) => r.addEventListener("change", updateAsrUiState));
+  document.getElementById("asr-model").addEventListener("change", syncModelAvailability);
   document.getElementById("asr-dl-start").addEventListener("click", onDownloadStart);
 
   // 기본 체크(아니오)에 맞춰 종속 그룹 상태를 명시적으로 세워 출발한다
@@ -191,6 +194,34 @@ function applyDownloadState(p) {
     ? tMsg(payload, "status_text") + (payload.running ? ` (${payload.pct || 0}%)` : "")
     : t("상태: 대기");
   label.className = payload.error ? "log-error" : (payload.done ? "log-success" : "muted");
+  // 설치 여부(서버 installed — 다운로드가 끝나면 다시 판정해 싣는다). 모르면(null) 이전 판정을 유지한다
+  if (payload.installed === true || payload.installed === false) asr17Installed = payload.installed;
+  syncModelAvailability();
+}
+
+// 1.7B 모델 설치 여부(/api/state.downloads.Asr17·download_progress의 installed) — 설치 전에는 고를 수 없게 한다(보고서 U5).
+// 설치 안 된 1.7B를 고른 채 음성인식을 켜면 서버 시작 전체가 실패한다(supervisor_launch — 음성인식 모델 파일 없음).
+let asr17Installed = null;
+
+/**
+ * 모델 드롭다운의 1.7B 항목을 설치 전에는 끄고, 저장값이 이미 1.7B인데 설치가 안 돼 있으면 칸 아래에 경고한다.
+ * 저장값은 바꾸지 않는다(사용자가 0.6B를 고르거나 1.7B를 받을 때까지 그대로 — 기존 저장값 불변 원칙).
+ */
+function syncModelAvailability() {
+  const sel = document.getElementById("asr-model");
+  const note = document.getElementById("asr-model-note");
+  if (!sel) return;
+  const opt = sel.querySelector('option[value="1.7b"]');
+  const missing = asr17Installed !== true;
+  if (opt) {
+    opt.disabled = missing;
+    opt.title = missing ? t("아래 카드에서 1.7B 모델을 받은 뒤 고를 수 있습니다") : "";
+  }
+  if (note) {
+    note.textContent = missing && sel.value === "1.7b"
+      ? t("1.7B 모델이 아직 설치되지 않았습니다 — 아래에서 받거나 0.6B를 고르세요(이대로 음성인식을 켜면 서버 시작이 실패합니다)")
+      : "";
+  }
 }
 
 // ── 보조 GPU 슬롯 (ttsfilter aux_gpu 복제 — 접두어 "asr-"·단일 그룹) ──────────
@@ -206,9 +237,9 @@ function radioHtml(name, label, value, checked) {
     `${checked ? " checked" : ""}> ${label}</label>`;
 }
 
-/** GPU 행 라벨 문자열("이름 (총메모리MB)") — info가 없으면 "No GPU". */
+/** GPU 행 라벨 문자열("이름 (총메모리MB)", 내장 그래픽이면 "(내장)" — gpu_util.gpuLabel) — info가 없으면 "No GPU". */
 function labelText(info) {
-  return info ? `${info.gpu_name} (${info.gpu_total}MB)` : "No GPU";
+  return info ? gpuLabel(info) : "No GPU";
 }
 
 // 행 HTML — 정적 구조와 슬롯 순번만 넣는다. GPU 이름은 드라이버 문자열이라 textContent로 따로 채운다(HTML 주입 차단).
@@ -360,8 +391,9 @@ export function applyConfig(data) {
   const has = (k) => data[k] !== undefined && data[k] !== null;
 
   if (has("ASR_ENABLED")) setRadio("asr-enable", truthy(data.ASR_ENABLED));
-  if (has("ASR_MODEL")) setSelect("asr-model", data.ASR_MODEL);
+  if (has("ASR_MODEL")) setSelect("asr-model", data.ASR_MODEL);     // 꺼진(미설치) 1.7B도 저장값이면 그대로 고른다
   if (has("ASR_GPU_INDEX")) applyAuxGpu(parseInt(data.ASR_GPU_INDEX, 10));
+  syncModelAvailability();
 
   // 로드 값이 기본 체크(아니오)와 같으면 change 이벤트가 오지 않아 종속 그룹이
   // 어긋난다 — ttsfilter가 applyConfig 끝에서 명시 동기화하는 것과 같은 이유.

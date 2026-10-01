@@ -432,7 +432,8 @@ def test_error_codes_are_one_list_shared_with_the_web():
     """서버가 싣는 코드는 ERROR_CODES 한 곳에 있다 — 웹 update.js의 ERROR_TEXT가 이 목록과 같은지 정적 테스트가 대조한다."""
     import urllib.error
     import httpx
-    assert service_mod.ERROR_CODES == ("no_release", "rate_limited", "network", "verify_failed", "unknown")
+    assert service_mod.ERROR_CODES == ("no_release", "rate_limited", "network", "disk_full", "permission",
+                                       "verify_failed", "unknown")
     req = httpx.Request("GET", "https://e/s.zip")
     samples = [None, ValueError("x"), TimeoutError("t"), feed.IncompleteRelease("r"),
                urllib.error.HTTPError("https://api", 403, "x", {}, None),
@@ -550,13 +551,61 @@ def test_download_failure_is_coded_from_the_exception(tmp_path, monkeypatch):
 
 
 def test_download_error_codes_map_onto_update_codes():
-    """다운로드 잡의 사람 말 코드(DownloadError)는 업데이트 탭 코드 목록(ERROR_CODES) 안으로 옮긴다 — 새 코드를 만들지 않는다."""
+    """다운로드 잡의 사람 말 코드(DownloadError)는 업데이트 탭 코드 목록(ERROR_CODES) 안으로 옮긴다 — 공간 부족·권한은
+    그 코드 그대로(웹 W2 — S4 후속: unknown으로 보이던 것을 제 문구로), 나머지 모르는 코드는 unknown."""
     from Core.manager.download_http import DownloadError, IncompleteDownload
     assert service_mod.error_code_of(IncompleteDownload("cut")) == "network"
     assert service_mod.error_code_of(DownloadError("timeout")) == "network"
     assert service_mod.error_code_of(DownloadError("verify_failed")) == "verify_failed"
     assert service_mod.error_code_of(DownloadError("not_found")) == "no_release"
-    assert service_mod.error_code_of(DownloadError("disk_full")) == "unknown"
+    assert service_mod.error_code_of(DownloadError("disk_full")) == "disk_full"
+    assert service_mod.error_code_of(DownloadError("permission")) == "permission"
+    assert service_mod.error_code_of(DownloadError("unknown")) == "unknown"
+
+
+def test_os_errors_while_unpacking_are_coded_disk_full_or_permission():
+    """풀기·쓰기 중 OSError도 다운로드 잡과 같은 판정으로 공간 부족·권한을 가른다 — 그 밖의 OSError는 unknown."""
+    import errno
+    assert service_mod.error_code_of(OSError(errno.ENOSPC, "No space left on device")) == "disk_full"
+    assert service_mod.error_code_of(PermissionError(errno.EACCES, "Access is denied")) == "permission"
+    assert service_mod.error_code_of(OSError(errno.EIO, "I/O error")) == "unknown"
+
+
+def test_unpack_out_of_space_after_download_is_coded_disk_full(tmp_path, monkeypatch):
+    """받은 뒤 풀다가 공간이 모자라면 verify_failed가 아니라 disk_full — 웹이 "저장 공간 부족"으로 알린다."""
+    import errno
+    svc, _, _, staged = _service(tmp_path, monkeypatch)
+    data = _zip_of_stage({"openmascotai.py": "x"})
+    _newer(monkeypatch, data)
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _Resp(data))
+
+    def full(*a, **kw):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(svc, "_extract", full)
+    assert svc.start_apply()[0]
+    svc.run_job()
+    st = svc.snapshot()
+    assert st["phase"] == "failed" and st["error_code"] == "disk_full" and not staged.is_set()
+
+
+def test_check_failure_text_speaks_per_code():
+    """확인 실패 로그 문장 — 코드별 사람 말, 모르는 코드는 원문을 괄호로(기동 점검·[최신 버전 확인] 라우트 공용)."""
+    assert "아직 받을 수 있는 서버 릴리스가 없습니다" == service_mod.check_failure_text(
+        {"error": "HTTPError: HTTP Error 404: Not Found", "error_code": "no_release"})
+    assert "GitHub" in service_mod.check_failure_text({"error": "x", "error_code": "network"})
+    assert "(ValueError: odd)" in service_mod.check_failure_text({"error": "ValueError: odd", "error_code": "unknown"})
+
+
+def test_check_carries_release_notes_url_and_clears_it_on_failure(tmp_path, monkeypatch):
+    """확인 결과에 릴리스 페이지(notes_url)를 싣는다 — 웹 "변경 내용 보기" 링크(조사 A8 #14). 실패하면 지운다."""
+    svc, _, _, _ = _service(tmp_path, monkeypatch)
+    page = "https://github.com/MelissaJSM/OpenMascotAI/releases/tag/v1.2.6"
+    monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: feed.ReleaseInfo(
+        "v1.2.6", "https://e/s.zip", "s.zip", 10, "", page))
+    assert svc.check()["notes_url"] == page
+    monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: (_ for _ in ()).throw(OSError("offline")))
+    assert svc.check()["notes_url"] is None
 
 
 # ── 받은 뒤의 취소(보고서 D12): 검증 단계 사이마다 취소를 보고, 준비 완료(staged) 뒤에는 취소를 받지 않는다 ──

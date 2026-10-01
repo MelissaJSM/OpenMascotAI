@@ -3,7 +3,7 @@
 // LLM 탭 — 모델·LoRA 드롭다운 (GET /api/models/llm, 스펙 2026-09-02 llm-model-dropdown §4).
 //   · 모델 드롭다운: Models/LLM/ 바로 아래 폴더(+ 설정이 그 밖이면 "(외부)" 항목). invalid는 비활성.
 //   · LoRA 드롭다운: 선택한 폴더 안의 *lora*.gguf + "(없음)"(= 순정, LORA_PATH 빈 값).
-//   · MTP 라디오: 폴더에 MTP GGUF가 없으면 비활성 + 아니오.
+//   · MTP 라디오: 폴더에 MTP GGUF가 없으면 비활성 + 아니오. 라디오 HTML(mtpHtml)은 llm.js가 고급 설정 안에 둔다(보고서 U9).
 //   · applyConfig가 목록보다 먼저 오면 보류했다가 목록 도착 후 적용한다(boot 순서: init → applyConfig).
 //     적용 뒤 dirty.rebase()로 기준선을 다시 잡는다 — boot 기준선은 저장된 문자열 그대로(목록 전엔
 //     collect()가 last를 돌려준다)인데 목록이 오면 collect()가 폴더 스캔 값(구분자·대소문자 정규화,
@@ -13,11 +13,13 @@
 //   · collect()는 선택이 없거나 invalid면 마지막으로 저장에 성공한 선택(markSaved)을 그대로 돌려준다 —
 //     LLM 탭 문제로 다른 탭 설정 저장까지 막지 않는다.
 // EN: Model/LoRA dropdowns and the MTP radio for the LLM tab — loads GET /api/models/llm, defers applyConfig until the
-//     list arrives, and falls back to the last saved selection in collect(). llm.js calls html/wire/refresh/applySelection/collect/markSaved.
+//     list arrives, and falls back to the last saved selection in collect(). llm.js calls
+//     html/mtpHtml/wire/refresh/applySelection/collect/markSaved.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { appendLog } from "../monitoring.js";
 import * as dirty from "../../dirty.js";
+import { notify } from "../../notice.js";
 import { t, tErr, tMsg } from "../../i18n.js";
 
 // 문구 상수는 원문(모듈 최상위는 표 로드 전에 평가된다) — 쓰는 곳에서 t(상수)
@@ -36,9 +38,10 @@ let inflight = 0;        // 조회 일련번호 — 늦게 온 옛 응답이 새
 let last = { LOCATION: "", LOCATION_MODEL: "", MMPROJ_PATH: "", LORA_PATH: "",
              MTP_PATH: "", MTP_ENABLED: false };
 
-/** 모니터링 탭 System 로그창에 한 줄 남긴다. */
+/** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
+  notify(message, css);
 }
 
 // 서버는 불리언을 1/0/"1"/"true"로도 준다 — Boolean("0")이 true라 문자열은 따로 본다
@@ -59,27 +62,30 @@ function normPath(p) {
   return String(p || "").split("/").join("\\").replace(/\\+$/, "").toLowerCase();
 }
 
-/** 모델 지정 카드의 HTML 앞부분(모델·LoRA 드롭다운·MTP 라디오). radioHtml은 llm.js의 조립 함수. */
-export function html(radioHtml) {
+/** 모델 지정 카드의 HTML(모델·LoRA 드롭다운·새로고침·폴더 열기·요약 줄). MTP 라디오는 고급 설정으로 옮겼다(mtpHtml, 보고서 U9). */
+export function html() {
   return `
       <div class="row">
-        <div class="field grow"><label>${t("모델")}</label>
+        <div class="field grow"><label for="llm-model-select">${t("모델")}</label>
           <select id="llm-model-select" class="grow" title="${t(MODEL_TITLE)}"></select></div>
         <button id="llm-model-refresh" title="${t("Models/LLM 폴더를 다시 읽습니다")}">${t("새로고침")}</button>
         <button id="llm-model-open" title="${t("선택한 모델 폴더를 탐색기로 엽니다(LoRA GGUF도 이 폴더에 넣습니다). 선택이 없으면 Models/LLM 루트를 엽니다.")}">${t("폴더 열기")}</button>
       </div>
       <div class="row"><span id="llm-model-summary" class="muted"></span></div>
       <div class="row">
-        <div class="field grow"><label>LoRA</label>
+        <div class="field grow"><label for="llm-lora-select">LoRA</label>
           <select id="llm-lora-select" class="grow" title="${t(LORA_TITLE)}"></select></div>
-      </div>
-      <div class="row">
+      </div>`;
+}
+
+/** MTP 사용 라디오 필드셋 HTML — llm.js가 고급 설정의 "모델 옵션" 줄에 SWA와 나란히 둔다. radioHtml은 llm.js의 조립 함수. */
+export function mtpHtml(radioHtml) {
+  return `
         <fieldset id="llm-mtp-group" title="${t("분리형 MTP GGUF(파일명에 mtp)가 모델 폴더에 있을 때만 켤 수 있습니다.")}">
           <legend>${t("MTP 사용")}</legend>
           ${radioHtml("llm-mtp", t("예"), "yes", false)}
           ${radioHtml("llm-mtp", t("아니오"), "no", true)}
         </fieldset>`;
-  // SWA 필드셋과 </div> 닫힘은 llm.js가 이어 붙인다 (같은 row 안에 나란히 두기 위해)
 }
 
 /** 드롭다운 change·새로고침·폴더 열기 버튼을 배선한다. */

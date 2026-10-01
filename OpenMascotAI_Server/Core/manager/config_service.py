@@ -5,24 +5,32 @@
 # DB 행 정규화(normalize_db_row·DB_TO_CONFIG)는 fetch 라우트와 함께 S3에서 소멸 —
 # 저장은 sql_settings.save_command, 로드는 server_config가 DB에서 직접 한다
 # (DB 컬럼→키 매핑의 진본은 server_config.DB_TO_APPLY 하나).
-# 지금 남은 것은 검증 3종 — GPU 구성(validate_gpu_config)·TTS 참조 음성(validate_ref_audio)·
-# API 모드 설정(validate_api_settings). 전부 routes/config.py의 GET/PUT /api/config가 부른다.
+# 지금 남은 것은 검증 4종 — GPU 구성(validate_gpu_config)·TTS 참조 음성(validate_ref_audio)·
+# API 모드 설정(validate_api_settings)·숫자 설정(validate_numbers, 보고서 U7). 전부 routes/config.py의 GET/PUT /api/config가 부른다.
 # API 키를 실어 보낼 base_url 검사·정규화(check_api_base_url)는 연결 테스트(routes/llm_api.py)·저장(routes/config.py)이
 # 같이 쓴다(보안 부록 S10) — 판정한 호스트와 requests가 접속하는 호스트가 어긋나지 않게 url_guard.normalize_url로 다시 조립한다.
+# 숫자 설정은 숫자로 못 읽거나 범위 밖이면 거부하되, 저장값을 그대로 다시 보낸 경우는 경고만 한다(base_url 기존값 보호와 같은 방식).
+# 통과한 숫자 문자열("4096.0")은 normalize_numbers가 숫자로 바꿔 저장되게 한다.
+# 범위 표(NUMBER_RULES)는 웹 LLM 탭 칸 범위와 같다 — 자비스 컨텍스트 하한(jarvis_context_hint)도 여기서 웹에 준다.
 # EN: Validation helpers for the config routes — saved-vs-current GPU layout, per-emotion TTS
-#     reference audio (wav length/language/text), and API-mode settings. Called from routes/config.py;
-#     config load/save itself lives in server_config and db_service. api_base_url_problem (shared with the
-#     connection test) keeps preset keys on their own host and plain http on this PC/LAN.
+#     reference audio (wav length/language/text), API-mode settings and numeric settings (type/range, with
+#     unchanged stored values only warned about). Called from routes/config.py; config load/save itself lives in
+#     server_config and db_service. api_base_url_problem (shared with the connection test) keeps preset keys on
+#     their own host and plain http on this PC/LAN.
 # ──────────────────────────────────────────────────────────────────────────────
+import functools
+import ipaddress
 import json
 import logging
+import math
 import os
 import wave
+from dataclasses import dataclass
 
 import Core.runtime.server_config as server_config
 from Core.llm import url_guard
 from Core.llm.providers import presets
-from Core.runtime.ui_text import UiText, ui_fields, ui_text
+from Core.runtime.ui_text import UiText, ui_fields, ui_text, ui_value
 
 logger = logging.getLogger("system.manager.config")
 
@@ -155,9 +163,23 @@ def check_api_base_url(preset: str, base_url, field: str = "msg"):
         return (ui_fields(field, "API 설정: {0}의 base_url은 {1} 주소만 쓸 수 있습니다 — 다른 주소는 '사용자 정의'를 고르세요",
                           label, expected), None)
     if scheme == "http" and not url_guard.is_internal_host(host):
+        if not _is_ip_literal(host):
+            # 내부망 이름이 공인 IPv6 등 바깥 주소로도 풀리면 거부된다 — IP로 넣으면 된다는 힌트를 싣는다(S3 후속, 웹 W2)
+            return (ui_fields(field, "API 설정: http:// 주소는 이 PC나 내부망에서만 쓸 수 있습니다 — 외부 서비스는 https://를 "
+                                     "쓰세요. 내부망 컴퓨터라면 이름 대신 IP 주소로 입력하세요(예: http://192.168.0.10:8000/v1)"),
+                    None)
         return (ui_fields(field, "API 설정: http:// 주소는 이 PC나 내부망에서만 쓸 수 있습니다 — 외부 서비스는 https://를 쓰세요"),
                 None)
     return None, normalized
+
+
+def _is_ip_literal(host: str) -> bool:
+    """host가 IP 표기(IPv4·IPv6, 영역 표기 %n 포함)인지 — 이름이면 False."""
+    try:
+        ipaddress.ip_address(str(host).strip("[]").split("%", 1)[0])
+        return True
+    except ValueError:
+        return False
 
 
 def api_base_url_problem(preset: str, base_url, field: str = "msg"):
@@ -177,3 +199,154 @@ def validate_api_settings(merged: dict) -> list[dict]:
     if not str(merged.get("API_MODEL") or "").strip():
         errors.append(ui_fields("msg", "API 설정: 모델 ID가 비어 있습니다 — 연결 테스트 뒤 모델을 고르세요"))
     return errors
+
+
+# ── 숫자 설정 검증 (PUT /api/config 전처리, 보고서 U7) ────────────────────────
+@dataclass(frozen=True)
+class NumberRule:
+    """숫자 설정 키 하나의 규칙 — 정수 여부, 하한, 상한(None = 제한 없음), 화면 이름(웹이 번역하는 중첩 템플릿)."""
+    integer: bool
+    low: float
+    high: float | None
+    label: UiText
+
+
+# 키 → 규칙. 웹 LLM 탭(llm.js PARAM_NUMS·SAMPLING_NUMS)·API 화면(api_view.js) 칸의 범위와 같아야 한다 — 정적 테스트가
+# 대조한다. CPU 스레드는 PC마다 코어 수가 달라(다른 PC에서 옮긴 DB) 하한만 본다(웹은 코어 수까지만 고르게 한다).
+NUMBER_RULES = {
+    "CONTEXT": NumberRule(True, 2048, 262144, ui_text("컨텍스트")),
+    "GPU_LAYERS": NumberRule(True, -1, 999, ui_text("GPU 레이어")),
+    "CPU_THREADS": NumberRule(True, 1, None, ui_text("CPU 스레드")),
+    "LLM_TEMPERATURE": NumberRule(False, 0, 2, ui_text("Temperature")),
+    "LLM_TOP_K": NumberRule(True, 0, 200, ui_text("Top K")),
+    "LLM_TOP_P": NumberRule(False, 0, 1, ui_text("Top P")),
+    "LLM_MIN_P": NumberRule(False, 0, 1, ui_text("Min P")),
+    "LLM_REPETITION_PENALTY": NumberRule(False, 0.5, 2, ui_text("Repetition Penalty")),
+    "LLM_PRESENCE_PENALTY": NumberRule(False, -2, 2, ui_text("Presence Penalty")),
+    "LLM_FREQUENCY_PENALTY": NumberRule(False, -2, 2, ui_text("Frequency Penalty")),
+    "API_CONTEXT_TOKENS": NumberRule(True, 1024, 2000000, ui_text("컨텍스트 크기")),
+    "API_PRICE_INPUT": NumberRule(False, 0, None, ui_text("입력")),
+    "API_PRICE_OUTPUT": NumberRule(False, 0, None, ui_text("출력")),
+    "API_PRICE_CACHE": NumberRule(False, 0, None, ui_text("캐시 읽기")),
+    "OBSERVE_API_CALLS_PER_HOUR": NumberRule(True, 0, None, ui_text("시간당 관찰 호출 상한(0=무제한)")),
+    "API_DAILY_TOKEN_BUDGET": NumberRule(True, 0, None, ui_text("하루 토큰 예산(0=무제한)")),
+}
+
+
+def _as_number(value):
+    """설정 값 → 유한한 float, 숫자로 못 읽으면 None. 불리언·None·빈 문자열·NaN·inf·목록은 숫자가 아니다.
+    float로 못 바꾸는 큰 정수(JSON 정수는 자릿수 제한이 없다 — OverflowError)도 숫자로 보지 않는다(500 대신 사유)."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        try:
+            number = float(value)
+        except OverflowError:
+            return None
+    elif isinstance(value, str) and value.strip():
+        try:
+            number = float(value.strip())
+        except ValueError:
+            return None
+    else:
+        return None
+    return number if math.isfinite(number) else None
+
+
+# 사유 문구에 끼울 값의 최대 길이 — 넘으면 앞부분만 보이고 "…"(수백 자리 정수·긴 문자열이 알림 한 줄을 덮지 않게)
+_SHOWN_MAX = 24
+
+
+def _shown(value) -> str:
+    """사유 문구에 끼울 값 표기 — 정수 값은 소수점 없이(13312.0 → 13312), 숫자가 아니면 받은 그대로(길면 앞부분만)."""
+    number = _as_number(value)
+    if number is None:
+        text = "" if value is None else str(value)
+        return text if len(text) <= _SHOWN_MAX else text[:_SHOWN_MAX - 1] + "…"
+    return str(int(number)) if number.is_integer() else str(number)
+
+
+def _number_problem(rule: NumberRule, value):
+    """값 하나의 문제 문구(ui_text) — 숫자가 아님·정수가 아님·범위 밖. 문제없으면 None."""
+    number = _as_number(value)
+    shown = _shown(value)
+    if number is None:
+        return ui_text("{0}: '{1}'은(는) 숫자로 읽을 수 없습니다", rule.label, shown)
+    if rule.integer and not number.is_integer():
+        return ui_text("{0}: {1}은(는) 정수여야 합니다", rule.label, shown)
+    if rule.high is None:
+        if number < rule.low:
+            return ui_text("{0}: {1}은(는) {2} 이상이어야 합니다", rule.label, shown, _shown(rule.low))
+        return None
+    if not rule.low <= number <= rule.high:
+        return ui_text("{0}: {1}은(는) {2}~{3} 범위를 벗어났습니다", rule.label, shown, _shown(rule.low), _shown(rule.high))
+    return None
+
+
+def _same_value(new, old) -> bool:
+    """요청 값이 저장값과 같은가 — 둘 다 숫자면 수로(0.8 == "0.8"), 아니면 글자로(손상된 저장값을 그대로 다시 보낸 경우)."""
+    a, b = _as_number(new), _as_number(old)
+    if a is not None and b is not None:
+        return math.isclose(a, b, rel_tol=0, abs_tol=1e-9)
+    return old is not None and str(new) == str(old)
+
+
+def validate_numbers(data: dict, old: dict) -> tuple[list[dict], list[dict]]:
+    """숫자 설정 검증 → (errors, warnings), 각 원소는 ui_fields("msg", …) 딕셔너리.
+
+    요청(data)에 든 NUMBER_RULES 키만 본다. 숫자로 못 읽거나·정수 키에 소수거나·범위 밖이면 문제다. 그 값이 저장값(old,
+    현 스냅샷)과 같으면 — 사용자가 바꾸지 않은 기존 값이면 — 경고만 남기고(S3 base_url 기존값 보호와 같은 방식, 무관한 설정
+    저장까지 막지 않게), 바꾼 값이면 거부한다(호출부가 400, 전역·DB 불변). server_config의 기본값 대체(보고서 D5)는 그 뒤의
+    마지막 방어선이다."""
+    errors: list[dict] = []
+    warnings: list[dict] = []
+    for key, rule in NUMBER_RULES.items():
+        if key not in data:
+            continue
+        problem = _number_problem(rule, data[key])
+        if problem is None:
+            continue
+        if _same_value(data[key], old.get(key)):
+            warnings.append(ui_fields("msg", "{0} — 저장돼 있던 값이라 그대로 둡니다", problem))
+        else:
+            errors.append(ui_value("msg", problem))
+    return errors, warnings
+
+
+def normalize_numbers(data: dict) -> None:
+    """검증을 통과한 숫자 설정 값을 숫자형으로 바꿔 둔다(제자리) — "4096.0" 같은 문자열이 그대로 전역·DB에 들어가거나
+    server_config의 int() 변환에서 기본값으로 바뀌지 않게(W2 검토 후속). 정수 키는 정수 값이면 int, 실수 키는 float.
+    숫자로 못 읽는 값(저장값 그대로라 경고만 남긴 손상 값)·규칙 밖 키는 건드리지 않는다. validate_numbers 뒤에 부른다."""
+    for key, rule in NUMBER_RULES.items():
+        if key not in data:
+            continue
+        number = _as_number(data[key])
+        if number is None:
+            continue
+        data[key] = int(number) if rule.integer and number.is_integer() else number
+
+
+# ── 자비스 컨텍스트 하한 (웹 LLM 탭 경고, 보고서 U7) ───────────────────────────
+# 자비스 턴의 히스토리 예산 가드(루틴 스펙 §6 — tests/runtime/test_server_config의 3,000토큰 가드와 같은 값).
+JARVIS_HISTORY_MIN_TOKENS = 3000
+
+
+@functools.lru_cache(maxsize=1)
+def _jarvis_tools_tokens() -> int:
+    """기본 자비스 도구 목록(build_tools({}))이 프롬프트에서 차지할 추정 토큰(3문자≈1토큰) — 못 구하면 0.
+    카탈로그는 실행 중에 바뀌지 않으므로 한 번만 계산한다(순수 파이썬 모듈, 수십 ms)."""
+    try:
+        import Core.jarvis as jt
+        return int(jt.estimate_tools_tokens(jt.build_tools({}), None))
+    except Exception:       # 카탈로그 import·계산 실패 — 경고 기준만 빠질 뿐 상태 응답은 깨지 않는다
+        logger.warning("자비스 도구 목록 크기를 계산하지 못했습니다 — 컨텍스트 하한 경고를 생략합니다", exc_info=True)
+        return 0
+
+
+def jarvis_context_hint() -> dict | None:
+    """웹 LLM 탭 컨텍스트 칸의 자비스 하한 경고 기준 — {"tools": 도구 목록 토큰, "history": 3000, "min": 둘의 합}.
+    도구 목록 크기를 못 구하면 None(경고를 띄우지 않는다)."""
+    tools = _jarvis_tools_tokens()
+    if tools <= 0:
+        return None
+    return {"tools": tools, "history": JARVIS_HISTORY_MIN_TOKENS, "min": tools + JARVIS_HISTORY_MIN_TOKENS}

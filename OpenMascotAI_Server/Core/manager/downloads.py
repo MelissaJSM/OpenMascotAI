@@ -212,18 +212,22 @@ class DownloadManager:
         Vulkan(_make_latest_release_job)과 같은 규율(빌드 확정 → 설치 판정 →
         검증 후 즉시 해제)이되, 설치 완료가 본체 + 런타임 DLL 둘 다를 요구하고
         해제 시 두 아카이브를 함께 넘긴다는 점만 다르다.
+        받을 소수 버전은 고정하지 않는다 — item.cuda_version은 줄("13")이고, 클릭 때 릴리스 자산에서
+        그 줄의 가장 높은 소수 버전(본체·cudart가 모두 있는 것, 2026-10 기준 13.4)을 고른다(계획 S5).
+        설치 판정·표시는 줄 전체를 보므로 기존 13.3 설치본도 그대로 인식되고, 13.4 설치가 끝나면 정리된다.
         """
-        backend = backends.cuda(item.cuda_version)
+        line = backends.cuda(item.cuda_version)     # 줄 대표 — 설치본 탐색은 소수 버전과 무관하게 이 줄 전체
         resolved = {}
         holder = {}
 
         def provider():
-            """클릭 시점에 최신 릴리즈를 조회해 CUDA 본체 URL을 돌려주고, 빌드·cudart URL을 resolved에 남긴다."""
+            """클릭 시점에 최신 릴리즈를 조회해 줄의 가장 높은 소수 버전 본체 URL을 돌려주고, 빌드·백엔드·cudart URL을 resolved에 남긴다."""
             # cudart URL도 여기서 함께 확정한다 — 자산 업로드가 진행 중인 나이틀리처럼
             # cudart가 없는 릴리즈를 본체 250MB를 받은 뒤가 아니라 조회 단계에서
             # 걸러내야 "최신 버전 확인 실패" 안내로 끝난다.
             rel = releases.fetch_latest_release()
-            resolved["build"] = rel.build
+            backend = line.with_version(rel.cuda_version_for(line.cuda_line))
+            resolved["build"], resolved["backend"] = rel.build, backend
             url = rel.url_for(platform.system(), backend)
             resolved["cudart_url"] = rel.cudart_url_for(backend.cuda_version)
             return url
@@ -233,25 +237,30 @@ class DownloadManager:
             # provider()가 먼저 불린 뒤에만 호출된다 — 같은 릴리즈의 cudart를 쓴다.
             return resolved["cudart_url"]
 
+        def _is_resolved(found) -> bool:
+            """스캔 결과가 이번에 확정한 빌드·소수 버전과 같은가 — 같은 빌드라도 소수 버전이 다르면 다른 설치본이다."""
+            backend = resolved.get("backend")
+            return bool(resolved.get("build") and backend is not None and found is not None
+                        and (found.build, found.cuda_version) == (resolved["build"], backend.cuda_version))
+
         def already_installed():
-            """확정된 최신 빌드의 CUDA 본체가 이미 해제되어 있으면 재다운로드를 건너뛴다."""
-            build = resolved.get("build")
-            found = binaries.find_installed(item.save_dir, platform.system(), backend)
-            return bool(build and found is not None
-                        and found.build == build and found.exe_path)
+            """확정된 최신 빌드·소수 버전의 CUDA 본체가 이미 해제되어 있으면 재다운로드를 건너뛴다."""
+            found = binaries.find_installed(item.save_dir, platform.system(), line)
+            return _is_resolved(found) and bool(found.exe_path)
 
         def on_complete(archive_path, cudart_path):
             """두 아카이브(본체·cudart) 다운로드 완료 콜백 — 둘 다 검증되면 한 폴더로 합쳐 설치한다."""
             job = holder["job"]
-            build = resolved.get("build")
+            backend = resolved.get("backend") or line
             # Vulkan과 같은 가드 — 두 아카이브가 모두 열려야 설치로 넘어간다.
-            found = binaries.find_installed(item.save_dir, platform.system(), backend)
-            if not (build and found is not None and found.build == build
+            found = binaries.find_installed(item.save_dir, platform.system(), line)
+            if not (_is_resolved(found)
                     and binaries.archive_readable(archive_path)
                     and binaries.archive_readable(cudart_path)):
+                seen = f"{found.build} {found.cuda_version}" if found else None
                 logger.warning(
                     f"[다운로드] 즉시 해제 생략 — 받은 파일이 최신 {backend.label} 빌드로 "
-                    f"인식되지 않음 (기대 {build!r}, 인식 {found.build if found else None!r})")
+                    f"인식되지 않음 (기대 {resolved.get('build')!r}, 인식 {seen!r})")
                 job.report(**ui_fields("status_text", "상태: 다운로드 완료 — 설치 보류 (로그를 확인하세요)"))
                 return
 
@@ -270,7 +279,7 @@ class DownloadManager:
         job = CudaReleaseJob(self.bus, item.key, item.save_dir,
                              url_provider=provider, cudart_url_provider=cudart_provider,
                              on_complete=on_complete, already_installed=already_installed,
-                             installed_check=_llama_installed_check(item.save_dir, backend))
+                             installed_check=_llama_installed_check(item.save_dir, line))
         holder["job"] = job
         return job
 
@@ -288,7 +297,9 @@ class DownloadManager:
     def llama_installed_builds(self) -> dict:
         """{"vulkan": 빌드|None, "cuda": 빌드|None, "cuda_version": "13.3"|""} — 라이브러리 탭·상태 표시용.
 
-        CUDA는 높은 버전부터 훑어 처음 발견한 완전 해제본을 쓴다 (12.4·13.3 공존 가능).
+        CUDA는 높은 줄(13 → 12)부터 훑어 처음 발견한 완전 해제본을 쓰고(12.x·13.x 공존 가능),
+        cuda_version은 그 설치본의 실제 소수 버전이다 — 13.3 설치본은 13.4가 나온 뒤에도 "13.3"으로
+        보이고, 13.4로 업데이트하면 "13.4"가 된다.
         """
         base = os.path.join(server_config.LIB_DIR, "LlamaCpp")
         system = platform.system()
@@ -296,7 +307,7 @@ class DownloadManager:
         for backend in backends.cuda_backends(system):
             found = binaries.find_installed_exe(base, system, backend)
             if found is not None:
-                out["cuda"], out["cuda_version"] = found.build, backend.cuda_version
+                out["cuda"], out["cuda_version"] = found.build, found.cuda_version
                 break
         return out
 
@@ -306,13 +317,15 @@ class DownloadManager:
         /api/state의 cuda_availability는 요청마다 다시 열거하므로, 기동 때 열거가
         일시적으로 실패했으면 행의 실제 활성 여부(잡 구성)와 어긋난 제목이 나온다.
         표시는 잡을 만든 근거(essential_items)와 같은 값을 봐야 정합한다 (스펙 2026-09-07 §5-3).
+        version은 받을 줄의 표시("13.x") — 제목 "llama.cpp (CUDA 13.x) — 선택 · …"에 들어간다.
+        실제 소수 버전은 클릭 때 릴리스 자산이 정하고, 설치 뒤 제목은 llama_installed_builds의 실제 버전을 쓴다.
         """
         item = next((i for i in self.essential_items if i.key == "LlamaCppCuda"), None)
         if item is None:      # 레지스트리에 CUDA 항목이 없는 구성 (방어)
             return {"enabled": False, "reason": "", "version": ""}
         return {"enabled": bool(item.enabled),
                 **ui_value("reason", item.disabled_reason),     # 사유 템플릿(reason_i18n) — library.js tMsg
-                "version": item.cuda_version}
+                "version": backends.cuda_line_text(item.cuda_version) if item.cuda_version else ""}
 
     def get(self, key: str) -> BaseJob | None:
         """키에 해당하는 잡(없으면 None) — 라우트가 기동 전 존재 확인과 run() 호출에 쓴다."""

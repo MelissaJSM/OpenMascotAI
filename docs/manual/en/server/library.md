@@ -22,7 +22,7 @@ Things the server cannot run without. **Download all** fetches them in one go.
 
 Each item shows progress, speed and time remaining. If it is already installed, the installed build number appears beside the title.
 
-**llama.cpp always downloads the latest release.** Downloading again replaces it with the new version. For CUDA, the CUDA 12.4 or 13.3 build is chosen automatically by your driver version; if the driver is too old or there is no NVIDIA card, the reason is shown in the title and it cannot be downloaded.
+**llama.cpp always downloads the latest release.** Downloading again replaces it with the new version. For CUDA, the CUDA 12.x or 13.x build (the newest one in the release) is chosen automatically by your driver version, and the installed version is shown in the title. If the driver is too old or there is no NVIDIA card, the reason is shown in the title and it cannot be downloaded.
 
 If you do not have an NVIDIA card, you can skip the CUDA item. The required files check treats it as `optional`, so it never blocks the server from starting.
 

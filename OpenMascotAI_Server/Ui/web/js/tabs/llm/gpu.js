@@ -13,11 +13,15 @@
 //   · 목록 서명이 바뀐 틱에만 행을 다시 만들고, 체크/비율은 gpu_id 키로 기억해 되살린다
 //     (selectionMemory) — 조회가 한 틱 비었다가 돌아와도 사용자의 선택이 리셋되지 않는다
 //   · 목록이 비면 자리표시 1행("No GPU" / "GPU 감지 실패")만 남긴다
+//   · 내장 그래픽(integrated, 조사 A8 #9) — 이름 뒤 "(내장)". 저장된 GPU 구성이 없는 첫 설치에서 외장 GPU가 함께 있으면
+//     내장은 기본 체크를 끈다(모델이 내장 쪽으로 절반씩 나뉘지 않게). 내장만 있으면 카드에 API 모드 안내 한 줄
 // EN: GPU slot rows for the LLM tab — owns the gpu list state, re-renders rows on list-signature change, keeps
-//     selection by gpu_id, collects GPU_INDEX/GPU_SPLIT/GPU_DEVICES and draws the per-slot VRAM estimate. Driven by llm.js.
+//     selection by gpu_id, collects GPU_INDEX/GPU_SPLIT/GPU_DEVICES and draws the per-slot VRAM estimate. On a first
+//     install (no saved GPU layout) integrated GPUs start unchecked when a discrete one exists. Driven by llm.js.
 // ──────────────────────────────────────────────────────────────────────────────
 import { appendLog } from "../monitoring.js";
-import { listSignature, usageText } from "../../gpu_util.js";
+import { notify } from "../../notice.js";
+import { gpuLabel, listSignature, usageText } from "../../gpu_util.js";
 import { t, tMsg } from "../../i18n.js";
 
 const NVIDIA_VENDOR_ID = 0x10DE;
@@ -59,9 +63,10 @@ export function allCheckedNvidia() {
 
 // 사용자에게 보여야 하는 안내는 콘솔이 아니라 모니터링 탭의 System 로그창에 남긴다
 // (tabs/llm.js의 log와 같은 래퍼 — llm.js에서 import하면 순환이 생겨 여기서 다시 감쌌다).
-/** 모니터링 탭 System 로그창에 한 줄 남긴다. */
+/** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
+  notify(message, css);
 }
 
 // init(state)가 받은 초기 GPU 스냅샷 반영
@@ -72,9 +77,9 @@ export function initGpuState(state) {
   listSig = listSignature(gpuList);   // 초기 스냅샷은 알리지 않는다 — 첫 조회는 setConfigCollector가 잡는다
 }
 
-/** GPU 행 라벨 문자열("이름 (총메모리MB)") — info가 없으면 "No GPU". */
+/** GPU 행 라벨 문자열("이름 (총메모리MB)", 내장 그래픽이면 "(내장)" — gpu_util.gpuLabel) — info가 없으면 "No GPU". */
 function labelText(info) {
-  return info ? `${info.gpu_name} (${info.gpu_total}MB)` : "No GPU";
+  return info ? gpuLabel(info) : "No GPU";
 }
 
 // 행 HTML — 정적 구조와 슬롯 순번만 넣는다. GPU 이름은 드라이버 문자열이라 textContent로 따로 채운다(HTML 주입 차단).
@@ -86,7 +91,7 @@ function rowHtml(i) {
              style="object-fit:contain">
         <span id="llm-gpu-label-${i}" class="grow"></span>
         <label><input type="checkbox" id="llm-gpu-chk-${i}"> ${t("사용")}</label>
-        <div class="field"><label>${t("비율")}</label>
+        <div class="field"><label for="llm-gpu-ratio-${i}">${t("비율")}</label>
           <input type="number" id="llm-gpu-ratio-${i}" min="0" max="100" step="1"
                  style="width:76px" value="0"></div>
         <span id="llm-gpu-pct-${i}" class="muted"
@@ -108,7 +113,7 @@ function snapshotSelection() {
 }
 
 // 기억에 없는 새 GPU의 초기값: 저장된 구성이 현재 목록과 맞으면 그 값, 아니면 기본 ON·100
-/** 기억에 없는 GPU의 초기 체크/비율 — 저장 구성이 유효하면 그 값, 아니면 ON·100. */
+/** 기억에 없는 GPU의 초기 체크/비율 — 저장 구성이 유효하면 그 값, 첫 설치의 내장 그래픽(외장이 함께 있을 때)은 OFF, 그 밖은 ON·100. */
 function initialSelection(gpu) {
   const saved = savedConfig && gpuConfigValid(savedConfig.GPU_DEVICES) ? savedConfig : null;
   if (saved) {
@@ -117,7 +122,33 @@ function initialSelection(gpu) {
     const val = dev ? Number(dev.ratio_percent !== undefined ? dev.ratio_percent : dev.limit_gb) : NaN;
     return { checked: active.includes(gpu.gpu_id), ratio: Number.isFinite(val) ? String(val) : "100" };
   }
+  if (skipIntegratedByDefault(gpu)) return { checked: false, ratio: "100" };
   return { checked: true, ratio: "100" };            // 존재하는 GPU는 기본 ON (기존 동작)
+}
+
+// 첫 설치(저장된 GPU 구성이 없음) 판정 — 설정이 아직 안 왔으면(부팅 init 단계) 판정하지 않는다. GPU가 바뀌어 저장 구성이
+// 무효가 된 경우는 첫 설치가 아니다(그때는 예전처럼 모두 ON — 조사 V8 #9 "첫 설치에만").
+/** 저장된 GPU 구성(GPU_DEVICES)이 아예 없는 첫 설치인가. 설정을 아직 받지 못했으면 false. */
+function isFirstInstall() {
+  if (!savedConfig) return false;
+  const devices = savedConfig.GPU_DEVICES;
+  return !(Array.isArray(devices) && devices.length);
+}
+
+/** gpu가 첫 설치에서 기본으로 끌 내장 그래픽인가 — 내장이고, 목록에 외장 GPU가 하나라도 있을 때만. */
+function skipIntegratedByDefault(gpu) {
+  return isFirstInstall() && Boolean(gpu.integrated) && gpuList.some((g) => !g.integrated);
+}
+
+/** 내장 그래픽만 있을 때 GPU 카드에 API 모드 안내 한 줄(#llm-gpu-igpu-note)을 보인다(조사 A8 #9). */
+function renderIntegratedNote() {
+  const el = document.getElementById("llm-gpu-igpu-note");
+  if (!el) return;
+  const onlyIntegrated = gpuList.length > 0 && gpuList.every((g) => g.integrated);
+  el.hidden = !onlyIntegrated;
+  el.textContent = onlyIntegrated
+    ? t("내장 그래픽만 있습니다 — 대화 모델이 느리거나 메모리가 모자랄 수 있습니다. 모니터링 탭의 [API]로 외부 서비스를 쓰는 API 모드를 권합니다.")
+    : "";
 }
 
 // 컨테이너 #llm-gpu-slots를 gpuList 길이만큼 채운다. 다시 부르면 직전 선택을 gpu_id로 되살린다.
@@ -161,6 +192,7 @@ export function renderGpuSlots() {
 
   // 목록이 비었을 때 'GPU 없음'과 'Vulkan 조회 실패'를 구분할 수 있게 사유를 노출한다
   if (!gpuList.length && gpuError) applyGpuErrorLabel(gpuError);
+  renderIntegratedNote();
   notifySelection();
 }
 
@@ -287,7 +319,8 @@ function activeIdsOf(gpuIndex) {
 // GPU 위젯은 슬롯 위치(목록 순서), 저장된 index는 Vulkan gpu_id — gpu_id로 행을 찾아 반영한다.
 // 목록이 아직 비어 있어 검증에 실패하면 savedConfig로 남겨 두고, 목록이 감지돼 행이 생길 때
 // initialSelection이 적용한다.
-/** 저장된 GPU 구성(GPU_INDEX·GPU_DEVICES)을 행에 반영한다. 목록이 아직 없으면 savedConfig로 보류. */
+/** 저장된 GPU 구성(GPU_INDEX·GPU_DEVICES)을 행에 반영한다. 목록이 아직 없으면 savedConfig로 보류.
+ * 저장 구성이 아예 없는 첫 설치면 외장 GPU가 있을 때 내장 그래픽 행의 체크를 끈다(조사 A8 #9 — init 때는 설정을 몰라 켜 두었다). */
 export function applyGpuConfig(data) {
   savedConfig = data || null;
   const saved = data && data.GPU_DEVICES;
@@ -302,6 +335,12 @@ export function applyGpuConfig(data) {
       if (ratio && Number.isFinite(val)) ratio.value = String(val);
     });
     snapshotSelection();               // 저장값이 기억에도 반영돼야 다음 재구성에서 살아남는다
+  } else if (isFirstInstall()) {
+    gpuList.forEach((gpu, slot) => {
+      const chk = document.getElementById(`llm-gpu-chk-${slot}`);
+      if (chk && skipIntegratedByDefault(gpu)) chk.checked = false;
+    });
+    snapshotSelection();
   }
   notifySelection();
 }

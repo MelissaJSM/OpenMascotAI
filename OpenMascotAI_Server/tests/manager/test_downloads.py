@@ -3,6 +3,7 @@
 # 잡 클래스 자체의 동작은 tests/manager/test_download_jobs.py에서 검증한다.
 # ──────────────────────────────────────────────────────────────────────────────
 import io
+import json
 import os
 import zipfile
 
@@ -12,6 +13,7 @@ import Core.manager.download_jobs as jobs
 import Core.manager.downloads as dl
 from Core.manager.downloads import ArchiveJob, DownloadManager, HfRepoJob
 from Core.manager.registry import EssentialItem
+from llamacpp.llama_release_fixture import ASSETS_13_4, asset_url, release
 
 
 class FakeBus:
@@ -697,6 +699,81 @@ def test_cuda_job_downloads_body_then_cudart_and_installs(tmp_path, monkeypatch)
     assert builds["vulkan"] is None
 
 
+def _real_latest(monkeypatch, tag, names):
+    """실제 자산 이름 목록(llama_release_fixture)을 실제 파서(releases.fetch_latest_release)로 읽은 결과."""
+    payload = json.dumps([release(tag, names)]).encode("utf-8")
+
+    class _Body(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+
+    monkeypatch.setattr("urllib.request.urlopen", lambda req, timeout=None: _Body(payload))
+    return dl.releases.fetch_latest_release()
+
+
+def _complete_cuda_install(save_dir, folder):
+    """exe + cudart DLL까지 갖춘 CUDA 해제본 폴더를 만든다(개발 PC의 win-cuda-13.3-b10903 모양)."""
+    d = os.path.join(save_dir, "bin", folder)
+    os.makedirs(d)
+    for name in ("llama-server.exe", "cudart64_13.dll"):
+        with open(os.path.join(d, name), "w") as f:
+            f.write("old")
+    return d
+
+
+def test_cuda_job_takes_13_4_from_real_release_and_replaces_13_3(tmp_path, monkeypatch):
+    """실제 b11312 자산(Windows x64 CUDA는 12.4·13.4뿐)에서 13 줄은 13.4를 받는다 — 예전 13.3 고정은 여기서
+    "자산이 없습니다"로 끝났다. 기존 13.3 설치본·13.3 cudart는 유효한 13.4 설치가 끝난 뒤 정리된다(계획 S5)."""
+    bus = FakeBus()
+    latest = _real_latest(monkeypatch, "b11312", ASSETS_13_4)
+    mgr, job = _cuda_job(tmp_path, monkeypatch, bus, latest=latest)
+    old = _complete_cuda_install(job.save_dir, "win-cuda-13.3-b10903")
+    old_rt = os.path.join(job.save_dir, "cudart-llama-bin-win-cuda-13.3-x64.zip")
+    with open(old_rt, "wb") as f:
+        f.write(_cudart())
+    assert mgr.llama_installed_builds()["cuda_version"] == "13.3"     # 받기 전: 기존 설치본 그대로 인식
+    hits = []
+    _serve(monkeypatch, {
+        asset_url("b11312", "llama-b11312-bin-win-cuda-13.4-x64.zip"): _cuda_body(),
+        asset_url("b11312", "cudart-llama-bin-win-cuda-13.4-x64.zip"): _cudart(),
+    }, hits)
+
+    job.run()
+
+    assert [h.rsplit("/", 1)[-1] for h in hits] == [
+        "llama-b11312-bin-win-cuda-13.4-x64.zip", "cudart-llama-bin-win-cuda-13.4-x64.zip"]
+    assert "설치 완료" in bus.events[-1][1]["status_text"]
+    assert os.path.isfile(os.path.join(job.save_dir, "bin", "win-cuda-13.4-b11312", "cudart64_13.dll"))
+    assert not os.path.exists(old) and not os.path.exists(old_rt)
+    assert os.path.isfile(os.path.join(job.save_dir, "cudart-llama-bin-win-cuda-13.4-x64.zip"))
+    builds = mgr.llama_installed_builds()
+    assert builds["cuda"] == "b11312" and builds["cuda_version"] == "13.4"
+
+
+def test_cuda_job_skips_when_latest_13_4_build_installed(tmp_path, monkeypatch):
+    bus = FakeBus()
+    latest = _real_latest(monkeypatch, "b11312", ASSETS_13_4)
+    _, job = _cuda_job(tmp_path, monkeypatch, bus, latest=latest)
+    _complete_cuda_install(job.save_dir, "win-cuda-13.4-b11312")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: pytest.fail("설치됐으면 받지 않는다"))
+    job.run()
+    assert "이미 설치됨" in bus.events[-1][1]["status_text"]
+
+
+def test_cuda_job_same_build_other_minor_is_not_installed(tmp_path, monkeypatch):
+    """'이미 설치됨'은 빌드와 소수 버전이 모두 같을 때만 — 같은 빌드의 13.3이 있어도 릴리스의 13.4를 받는다."""
+    latest = _real_latest(monkeypatch, "b11312", ASSETS_13_4)
+    mgr, job = _cuda_job(tmp_path, monkeypatch, latest=latest)
+    _complete_cuda_install(job.save_dir, "win-cuda-13.3-b11312")
+    _serve(monkeypatch, {
+        asset_url("b11312", "llama-b11312-bin-win-cuda-13.4-x64.zip"): _cuda_body(),
+        asset_url("b11312", "cudart-llama-bin-win-cuda-13.4-x64.zip"): _cudart(),
+    }, [])
+    job.run()
+    assert os.listdir(os.path.join(job.save_dir, "bin")) == ["win-cuda-13.4-b11312"]
+    assert mgr.llama_installed_builds()["cuda_version"] == "13.4"
+
+
 def test_cuda_job_missing_cudart_asset_fails_before_download(tmp_path, monkeypatch):
     """cudart 자산이 아직 안 올라온 나이틀리 — 본체 250MB를 받기 전에 멈춘다."""
     no_cudart = dl.releases.LatestRelease(
@@ -878,9 +955,10 @@ def test_essential_keys_include_cuda_when_enabled(tmp_path, monkeypatch):
 
 
 def test_cuda_item_payload_reports_registry_item(tmp_path, monkeypatch):
-    """/api/state.cuda_item은 기동 시 확정한 필수 항목 그대로다 (스펙 2026-09-07 §5-3)."""
+    """/api/state.cuda_item은 기동 시 확정한 필수 항목 그대로다 (스펙 2026-09-07 §5-3).
+    version은 받을 줄의 표시("13.x") — 라이브러리 탭 제목 "llama.cpp (CUDA 13.x) — 선택 · …"에 그대로 들어간다."""
     mgr, _ = _cuda_job(tmp_path, monkeypatch)
-    assert mgr.cuda_item_payload() == {"enabled": True, "reason": "", "reason_i18n": None, "version": "13.3"}
+    assert mgr.cuda_item_payload() == {"enabled": True, "reason": "", "reason_i18n": None, "version": "13.x"}
 
 
 def test_cuda_item_payload_reports_disabled_reason_without_nvidia(tmp_path, monkeypatch):

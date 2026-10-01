@@ -26,14 +26,16 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import * as dirty from "../dirty.js";
+import { notify } from "../notice.js";
 import { reloadPage, reloadState } from "../reload.js";
 import { appendLog } from "./monitoring.js";
 import * as browser from "./sql/browser.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
-/** 모니터링 탭 System 로그창에 한 줄 남긴다. */
+/** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
+  notify(message, css);
 }
 
 /** 미적용 변경이 있으면 확인창에 덧붙일 한 줄(끝에 줄바꿈 포함), 없으면 "" — 새로 읽기가 그 변경을 버린다. */
@@ -41,7 +43,7 @@ function dirtyLossNote() {
   return dirty.isDirty() ? t("적용하지 않은 설정 변경도 사라집니다.") + "\n" : "";
 }
 
-/** 성공 뒤 페이지를 새로 읽는다 — DB 탭·지금 보던 테이블로 돌아와 notice를 탭 로그와 System 로그에 남긴다. */
+/** 성공 뒤 페이지를 새로 읽는다 — DB 탭·지금 보던 테이블로 돌아와 notice를 탭 로그에 남기고 사이드바 알림으로 띄운다(알림은 main.js). */
 function reloadWithNotice(notice, css = "log-success") {
   reloadPage({ tab: "sql", notice, noticeCss: css, sqlTable: browser.currentTableName() });
 }
@@ -53,7 +55,7 @@ export function init(_state) {
     <div class="card">
       <h3>${t("데이터베이스 (SQLite) · 백업/복원")}</h3>
       <div class="row">
-        <div class="field grow"><label style="min-width:80px">${t("DB 파일 경로")}</label>
+        <div class="field grow"><label for="sql-db-path" style="min-width:80px">${t("DB 파일 경로")}</label>
           <input type="text" id="sql-db-path" class="grow" readonly
                  placeholder="${t("서버에서 경로를 불러오는 중...")}"></div>
         <button id="sql-export">${t("DB 내보내기(백업)")}</button>
@@ -79,7 +81,8 @@ export function init(_state) {
   document.getElementById("sql-import-file").addEventListener("change", onImportFile);
   browser.init();                               // DB 브라우저 카드 배선 + 첫 조회
 
-  // 초기화·복원·설정 셀 편집 뒤 새로 읽은 페이지 — 그 결과 줄을 탭 로그에 다시 남긴다(System 로그는 main.js가 남긴다)
+  // 초기화·복원·설정 셀 편집 뒤 새로 읽은 페이지 — 그 결과 줄을 탭 로그에 다시 남긴다(사이드바 알림은 main.js가 띄우고,
+  // System 로그에는 남기지 않는다 — 서버 재생분보다 앞 맨 위에 끼던 W1 문제)
   const back = reloadState();
   if (back && back.tab === "sql" && back.notice) tabLog(String(back.notice), back.noticeCss || "log-success");
 

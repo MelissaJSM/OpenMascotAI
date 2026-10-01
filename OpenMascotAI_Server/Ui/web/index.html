@@ -2,7 +2,7 @@
 <!-- ──────────────────────────────────────────────────────────────────────────
      Ui/web/index.html
      관리 패널의 유일한 페이지 — pywebview 창(Ui/)이 관리 서버(Core/manager)의 정적 파일로 연다.
-     사이드바(탭 버튼 + 아래에 붙는 전역 컨트롤 묶음: 설명서 링크·언어 토글·설정 적용·변경 취소·종료) + 탭별 빈
+     사이드바(탭 버튼 + 아래에 붙는 전역 컨트롤 묶음: 설명서 링크·언어 토글·결과 알림·설정 적용·변경 취소·종료) + 탭별 빈
      <section>(js/tabs/*.js가 init()에서 채운다) + About Me(정적, 여기 직접 둠) + #conn-banner(관리 서버 연결 끊김 알림)
      + #modal-root(filepicker.js 모달). 진입 스크립트는 js/main.js.
      텍스트 노드·title/alt 등 속성은 i18n 추출기(scripts/i18n)가 키로 모으고 i18n.js localizeDom이 번역한다.
@@ -46,6 +46,11 @@
       <a id="docs-link" class="docs-link hidden" href="https://melissa-industry.gitbook.io/openmascotai"
          target="_blank" rel="noopener" title="현재 탭의 설명서를 새 창에서 엽니다">이 탭 설명서 ↗</a>
       <button id="lang-btn" class="lang-toggle" title="Language / 언어"><span data-lang="ko">한국어</span> / <span data-lang="en">English</span></button>
+      <!-- 결과 알림(js/notice.js, 보고서 U1) — 성공 초록·경고 노랑·실패 빨강. 글을 누르면 모니터링 탭, ✕로 닫는다 -->
+      <div id="result-notice" class="result-notice" role="status" hidden>
+        <button type="button" class="notice-text"><span class="notice-msg"></span></button>
+        <button type="button" class="notice-close" title="닫기" aria-label="닫기">✕</button>
+      </div>
       <button id="apply-btn" class="accent">설정 적용</button>
       <!-- 미적용 변경이 있을 때만 보인다(main.js updateApplyButton) — 확인 뒤 페이지를 새로 읽어 저장된 설정으로 되돌린다(보고서 U18) -->
       <button id="revert-btn" hidden title="적용하지 않은 변경을 버리고 마지막으로 저장된 설정으로 되돌립니다">변경 취소</button>

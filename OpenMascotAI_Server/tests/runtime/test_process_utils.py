@@ -298,3 +298,47 @@ def test_broken_psutil_install_degrades_instead_of_failing_the_import(tmp_path):
                          capture_output=True, text=True, timeout=120)
     assert out.returncode == 0, out.stderr
     assert out.stdout.strip() == "True False"
+
+
+def test_port_conflicts_returns_a_copy_of_every_recorded_conflict(monkeypatch):
+    """관리 패널 상태가 포트 충돌 전부를 읽는다(S4a 후속, 웹 [진단] 줄) — 사본이라 바꿔도 기록은 그대로."""
+    process_utils.clear_port_conflicts()
+    holder = process_utils.PortHolder(4321, "foo.exe", False)
+    monkeypatch.setitem(process_utils._port_conflicts, 3545, [holder])
+    try:
+        got = process_utils.port_conflicts()
+        assert got == {3545: [holder]}
+        got[3545].append(holder)
+        assert process_utils.port_conflict(3545) == [holder]
+    finally:
+        process_utils.clear_port_conflicts()
+    assert process_utils.port_conflicts() == {}
+
+
+def test_port_conflicts_copy_survives_concurrent_updates(monkeypatch):
+    """감독자 스레드가 충돌 기록을 고치는 중에 상태 라우트가 사본을 떠도 'dictionary changed size during iteration'이
+    나지 않는다(W2 검토 후속) — 스레드 전환을 아주 잦게 해 경합을 일부러 만든다."""
+    import sys
+    import threading
+    table = {port: [] for port in range(20000, 22000)}
+    monkeypatch.setattr(process_utils, "_port_conflicts", table)
+    stop = threading.Event()
+
+    def churn():
+        n = 0
+        while not stop.is_set():
+            table[30000 + n % 50] = []
+            table.pop(30000 + (n + 25) % 50, None)
+            n += 1
+
+    old_interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    worker = threading.Thread(target=churn, daemon=True)
+    worker.start()
+    try:
+        for _ in range(300):
+            process_utils.port_conflicts()
+    finally:
+        stop.set()
+        worker.join()
+        sys.setswitchinterval(old_interval)

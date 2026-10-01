@@ -4,6 +4,25 @@ The first screen you see when the control panel opens. This is where you start a
 
 ![Monitoring tab](../images/server/monitoring.png)
 
+## Getting started card
+
+On first use a **Getting started** card sits at the top. It lists what to do before you turn the server on.
+
+| Step | What to do |
+|---|---|
+| ① Required files | Shows how many are downloaded. Get the missing ones in the Library tab |
+| ② Chat model | Pick the model you downloaded in the LLM tab, then **Apply settings** |
+| ③ Character | Set a name and concept in the Character tab, then **Apply settings** |
+| ④ Start | Press **Start** once everything is ready |
+
+Each step has a button that takes you to the right tab, and finished steps get a check mark. The card disappears once the server has come up, and you can close it early with **Close** at the top right.
+
+If you press **Start** before everything is ready, it first tells you what is missing and asks whether to start anyway.
+
+## When the database cannot be opened
+
+If the database file is damaged or the settings cannot be read, a red card appears at the top. Press **Go to the DB tab** and choose a backup with **Import DB (restore)** to roll back. The daily automatic backups are in the `data/backups` folder inside the server folder. See [Data and updates](maintenance.md) for details.
+
 ## Start and restart
 
 **Start** brings the server up. Loading the chat model into memory takes a while, so wait for the status lights to turn green. Once it is up, the same button becomes **Stop**.
@@ -40,6 +59,16 @@ The colour and the word tell you the same state.
 
 If you turn TTS or speech recognition off in settings, that light shows `disabled` in grey. That is not a problem.
 
+While the server is on, the number of attached character apps appears in brackets next to **Client connection**, and the line under the lights shows the loaded model file and the context size.
+
+## Recent diagnosis
+
+When the server will not come up, the log gets a `[진단] 원인:` (cause) line and a `[진단] 해결:` (fix) line. Those two lines are pinned in a **Recent diagnosis** card under the status card, so they stay easy to find while the log keeps scrolling. If another program is using a server port, its name and PID appear here too; close that program and start again. **Close** hides the card until a new diagnosis arrives.
+
+## Copy diagnostics
+
+When asking for help, press **Copy diagnostics** in the status card and paste the result. It copies the version, OS, graphics cards, service states, llama.cpp builds, required files, database state, port conflicts and recent `[진단]` lines in one go. API keys and conversation text are not included, and the user-folder name in paths (`C:\Users\<name>`, `/home/<name>`) is replaced with `<user>`.
+
 ## Local and API
 
 The **Local / API** switch at the top right decides where conversations are processed.
@@ -53,7 +82,15 @@ If the button has `(not applied)` after it, the choice is not saved yet. Press *
 
 ## The two log panes
 
-**System log** is the server's own record and **LLM log** is what the chat model writes. **Clear** empties each pane. Each pane keeps up to 2000 lines, then the oldest lines drop off. Nothing is saved to a file, so copy the text out before asking for help.
+**System log** is the server's own record and **LLM log** is what the chat model writes. Each pane keeps up to 2000 lines, then the oldest lines drop off. Nothing is saved to a file, so copy the text out before asking for help.
+
+| Tool | What it does |
+|---|---|
+| Warnings and errors only | Hides everything in the System log except yellow warnings and red errors |
+| Copy | Copies the lines currently shown to the clipboard |
+| Clear | Empties the pane |
+
+Drag the bottom right corner of a log pane to make it taller.
 
 Lines you will often see right after startup. The server writes these in Korean whichever panel language you use.
 
@@ -62,20 +99,21 @@ Lines you will often see right after startup. The server writes these in Korean 
 | `[필수 파일] 점검: 7/7 정상` | Required files check: all 7 are present |
 | `[필수 파일] ...: 누락` | That file is missing. Download it in the Library tab |
 | `[업데이트] llama.cpp ... 새 버전 ... 출시` | A new llama.cpp version is out. Download it in the Library tab. Not urgent |
-| `서버 업데이트 확인 실패 — 오프라인이면 무시하세요` | Server update check failed. No internet, or no release published yet |
+| `서버 업데이트 확인 실패 — 아직 받을 수 있는 서버 릴리스가 없습니다` | Server update check: no release published yet. Not an error |
+| `서버 업데이트 확인 실패 — GitHub에 연결하지 못했습니다` | Server update check: no internet. Ignore it if you run offline |
 | `[Model list] Can't select the saved model folder` | The model folder is missing or moved. Pick it again in the LLM tab |
 
 Yellow lines are mostly informational. **Red lines are real errors.** When the server will not come up, look for the two lines that start with `[진단] 원인:` (diagnosis: cause) and `[진단] 해결:` (diagnosis: fix). The common diagnoses are collected in [Troubleshooting](../troubleshooting.md).
 
 ## GPU usage
 
-Memory use per graphics card is shown at the bottom and refreshes every second. Comparing it before and after loading the model tells you how much the chat model really takes.
+Memory use and load per graphics card are shown at the bottom and refresh every second. Comparing them before and after loading the model tells you how much the chat model really takes. Cards whose load cannot be measured show `Load —`, and integrated graphics get `(integrated)` after the name.
 
 If the server will not start because memory ran out, see [Fitting into VRAM](../tuning/vram.md).
 
 ## API usage
 
-A card that only appears in API mode. Choose **Today** or **This month** to see input, output and cached tokens and the number of calls per model. Click a model row to expand it by purpose: chat, Jarvis, RealTalk, notifications, memory extraction and so on.
+A card that only appears in API mode. Choose **Today** or **This month** to see input, output, cache read and cache write tokens and the number of calls per model. Cache writes only appear with services that charge separately for creating a cache, such as Anthropic, and they are included in the estimated cost. Click a model row (or press Enter on it) to expand it by purpose: chat, Jarvis, RealTalk, notifications, memory extraction and so on.
 
 If you have entered prices in the LLM tab, an estimated cost is shown alongside; otherwise it says `No price set`. The line under the card is the current state of the RealTalk cost guard. It refreshes every 30 seconds.
 
@@ -94,11 +132,13 @@ Both need **Apply settings** to take effect. See [Running on low-spec hardware](
 
 The buttons at the bottom left are visible from every tab and stay pinned to the bottom even when the window is short.
 
-- **Apply settings** — saves changes made in every tab. If something is unsaved, the button says `Pending changes` and each changed tab gets a dot (•) after its name. If the server is running, a confirmation dialog appears; confirm and it saves and restarts. Any conversation and speech in progress is cut off.
+- **Apply settings** — saves changes made in every tab. If something is unsaved, the button says `Pending changes` and each changed tab gets a dot (•) after its name. If the server is running, a confirmation dialog appears; confirm and it saves and restarts. Any conversation and speech in progress is cut off. If a number field holds a value outside its allowed range, nothing is saved; you are taken to that field and the reason is shown next to it.
 - **Discard changes** — only shown while something is unsaved. Confirm and it goes back to the last saved settings.
 - **Quit** — closes the server and the control panel together. If the server is running, a download is in progress or something is unsaved, it lists what would be lost and asks first.
 
 You can move between tabs, change several things, and press **Apply settings** once at the end. Closing the window asks first in the same cases.
+
+Right above **Apply settings**, a one-line notice shows the result of what you just did: green for success, yellow for a warning, red for a failure. Successes and warnings fade after a moment; failures stay until you close them. Click the text to jump to the monitoring tab, where the full log line is. This way you see results from other tabs too.
 
 ## Language
 

@@ -4,10 +4,13 @@
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. /api/state는 웹 첫 로드·재연결 시 한 번 읽는 전체 스냅샷
 # (이후 갱신은 WS status/download_progress/update_status로), start/stop/restart는 헤더 버튼, shutdown은 기동 스크립트가
 # ctx.shutdown_event로 앱을 닫게 하는 유일한 경로. /api/state는 라이브러리 행별 설치 여부·용량(downloads[*].installed·
-# size_bytes·available)과 DB 열기 실패 사유(db_error)도 싣는다.
-# EN: /api/state (full snapshot for the web UI incl. per-row install state and the DB open-failure reason),
-#     main-server start/stop/restart, the reference-audio file browser, LLM model folder listing/opening, the panel's
-#     unapplied-changes report (/api/ui/dirty) and /api/shutdown which sets ctx.shutdown_event.
+# size_bytes·available)과 DB 열기 실패 사유(db_error)·포트 충돌(port_conflicts)·자비스 컨텍스트 하한(jarvis_context)도 싣는다.
+# 모니터링 탭이 자주 부르는 가벼운 조회 둘 — /api/setup-check(첫 실행 카드·[시작] 확인창의 준비 점검, GPU 재열거 없음)와
+# /api/server/runtime(클라이언트 연결 수·올라간 모델·컨텍스트·포트 충돌, GPU·디스크를 만지지 않는다).
+# EN: /api/state (full snapshot for the web UI incl. per-row install state, the DB open-failure reason, port
+#     conflicts and the Jarvis context floor), main-server start/stop/restart, the readiness check for the first-run
+#     card, the lightweight runtime info (clients/model/context), the reference-audio file browser, LLM model folder
+#     listing/opening, the panel's unapplied-changes report (/api/ui/dirty) and /api/shutdown.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -21,12 +24,82 @@ import Core.runtime.server_config as server_config
 from Core.hardware import nvidia_driver
 from Core.__version__ import __version__
 from Core.LlamaCpp.autoselect import describe_model_folder, is_under, list_model_folders
-from Core.manager import browse, concept_gen, db_service
+from Core.llm.providers import presets
+from Core.manager import browse, concept_gen, config_service, db_service
 from Core.manager.context import ManagerContext
 from Core.manager.registry import lora_items_payload
-from Core.runtime.ui_text import ui_fields, ui_str, ui_value
+from Core.runtime import process_utils, secrets
+from Core.runtime.essential_check import check_essential_files
+from Core.runtime.process_utils import probe_host
+from Core.runtime.ui_text import UiText, ui_fields, ui_join, ui_str, ui_text, ui_value
 
 logger = logging.getLogger("system")
+
+
+async def _get_json(url: str):
+    """메인 서버 엔드포인트 한 번 읽기(1초 제한) — 실패·비200은 None. 테스트가 바꿔 끼운다."""
+    import httpx
+    try:
+        async with httpx.AsyncClient(timeout=1.0) as client:
+            r = await client.get(url)
+            if r.status_code == 200:
+                return r.json()
+    except Exception:       # noqa: BLE001 — 실행 정보는 곁가지, 조회 실패로 응답을 깨지 않는다
+        pass
+    return None
+
+
+def _port_conflict_items() -> list:
+    """기록된 포트 충돌 → [{"port", "holders": [{"name", "pid"}], "text", "text_i18n"}] (포트 순) — 웹 [진단] 줄·진단 정보.
+    프로그램 이름은 값이라 그대로 싣되 중첩 템플릿으로 넘겨 "알 수 없는 프로그램"만 웹이 번역하게 한다."""
+    items = []
+    for port, holders in sorted(process_utils.port_conflicts().items()):
+        names = ui_join(", ", [ui_text("{0}(PID {1})", UiText(h.name), h.pid) for h in holders])
+        items.append({"port": port, "holders": [{"name": h.name, "pid": h.pid} for h in holders],
+                      **ui_fields("text", "포트 {0}를 다른 프로그램이 쓰고 있습니다 — {1}", port, names)})
+    return items
+
+
+def _model_readiness() -> dict:
+    """대화 모델 준비 여부(첫 실행 카드 ②) — {"ok", "mode", "name", "problem", "problem_i18n"}. 저장된 설정 기준이다.
+    로컬: 모델 폴더가 정해졌고 코어·mmproj GGUF가 있다. API: 모델 ID가 있고(사용자 정의가 아니면) 키가 저장돼 있다."""
+    mode = server_config.normalize_provider_mode(server_config.LLM.PROVIDER_MODE)
+    if mode == "api":
+        preset = server_config.normalize_api_preset(server_config.API.PRESET)
+        model = str(server_config.API.MODEL or "").strip()
+        has_key = preset == "custom" or bool(secrets.key_hint(presets.key_preset_for(preset)))
+        if not model:
+            problem = ui_str("API 모델 ID가 정해지지 않았습니다")
+        elif not has_key:
+            problem = ui_str("API 키가 저장돼 있지 않습니다")
+        else:
+            problem = None
+        return {"ok": problem is None, "mode": mode, "name": model or None, **ui_value("problem", problem)}
+    location = str(server_config.LLM.LOCATION or "").strip()
+    if not location:
+        return {"ok": False, "mode": mode, "name": None,
+                **ui_value("problem", ui_str("대화 모델 폴더가 정해지지 않았습니다"))}
+    entry = describe_model_folder(location)
+    ok = entry["status"] == "ok"
+    return {"ok": ok, "mode": mode, "name": entry["id"] or None, **ui_value("problem", None if ok else entry["problem"])}
+
+
+def _setup_check(downloads) -> dict:
+    """첫 실행 카드·[시작] 확인창의 준비 점검(웹 U8) — 필수 파일 수·대화 모델·캐릭터. 디스크만 본다(스레드에서 부른다).
+
+    필수 파일은 기동 때 한 번 열거한 GPU로 만든 downloads.essential_items를 그대로 점검한다 — GPU를 다시 열거하지 않는다
+    (CUDA 같은 선택 항목은 기동 점검처럼 건너뛴 것으로 세지 않는다). ready = 필수 파일과 대화 모델이 갖춰짐(캐릭터는 권장).
+    """
+    results = check_essential_files(downloads.essential_items)
+    checked = [r for r in results if r.status != "skipped"]
+    missing = [r.key for r in checked if r.status != "ok"]
+    essentials = {"ok": len(checked) - len(missing), "total": len(checked), "missing": missing}
+    model = _model_readiness()
+    name = bool(str(server_config.LLM.LLM_CHARACTER_NAME or "").strip())
+    concept = bool(str(server_config.LLM.LLM_CHAT_FORMAT or "").strip())
+    return {"essentials": essentials, "model": model,
+            "character": {"ok": name and concept, "name": name, "concept": concept},
+            "ready": not missing and model["ok"]}
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
@@ -68,7 +141,51 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             "version": __version__,
             "update": update_service.snapshot(),
             "lora_items": lora_items_payload(),
+            # 남의 프로그램이 쥔 포트(S4a 후속) — 모니터링 [진단] 줄·진단 정보. 자비스 하한 — LLM 탭 컨텍스트 경고(U7)
+            "port_conflicts": _port_conflict_items(),
+            "jarvis_context": await asyncio.to_thread(config_service.jarvis_context_hint),
         }
+
+    @router.get("/api/setup-check")
+    async def setup_check():
+        """첫 실행 카드·[시작] 확인창의 준비 점검(웹 U8) — {"essentials", "model", "character", "ready"}.
+        파일 확인은 디스크를 만지므로 스레드로 뺀다. GPU는 다시 열거하지 않는다(기동 때 만든 필수 항목 재사용)."""
+        return await asyncio.to_thread(_setup_check, downloads)
+
+    @router.get("/api/server/runtime")
+    async def server_runtime():
+        """모니터링 실행 정보(웹 U20) — {"running", "clients", "model", "context", "mode", "port_conflicts"}.
+
+        메인 서버가 꺼져 있으면 프로브 없이 꺼짐만. 켜져 있으면 /hb/state(클라이언트 연결 수)·/health(올라간 모델 파일, 로컬
+        모드만)를 1초 제한으로 읽는다(워밍업·조회 실패면 연결 수는 None, 모델은 저장된 설정으로). 컨텍스트는 실행에 쓴 설정
+        값(로컬: 슬롯당, API: 컨텍스트 크기).
+        GPU·디스크를 만지지 않아 웹이 몇 초마다 불러도 된다.
+        """
+        api_mode = server_config.normalize_provider_mode(server_config.LLM.PROVIDER_MODE) == "api"
+        out = {"running": False, "clients": None, "model": None, "context": None,
+               "mode": "api" if api_mode else "local", "port_conflicts": _port_conflict_items()}
+        if not supervisor.procs["main"].alive:
+            return out
+        host = probe_host(server_config.PORTS.MAIN_SERVER_HOST)
+        base = f"http://{host}:{server_config.PORTS.MAIN_SERVER_PORT}"
+        if api_mode:            # API 모드는 llama-server가 없다 — 모델·컨텍스트는 API 설정이라 /health를 부르지 않는다
+            hb, health = await _get_json(f"{base}/hb/state"), None
+        else:
+            hb, health = await asyncio.gather(_get_json(f"{base}/hb/state"), _get_json(f"{base}/health"))
+        out["running"] = True
+        if isinstance(hb, dict) and hb.get("active_count") is not None:
+            try:
+                out["clients"] = int(hb["active_count"])
+            except (TypeError, ValueError):
+                pass
+        if api_mode:
+            out["model"] = str(server_config.API.MODEL or "") or None
+            out["context"] = server_config.API.CONTEXT_TOKENS
+        else:
+            loaded = health.get("model_name") if isinstance(health, dict) else None
+            out["model"] = str(loaded or server_config.LLM.LOCATION_MODEL or "") or None
+            out["context"] = server_config.LLM.CONTEXT
+        return out
 
     # start/restart는 수십 초가 걸리므로 응답을 붙잡지 않는다. 진행 상황은 WS의
     # status/log 이벤트로 흐르고, 중복 호출은 Supervisor의 락이 직렬화한다.

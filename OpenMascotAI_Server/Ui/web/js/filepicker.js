@@ -5,13 +5,15 @@
 //   pickDir({start})                  → 폴더 경로 or null
 // 목록 항목(폴더/파일명)은 서버 파일시스템에서 온 문자열이므로 innerHTML로 붙이지
 // 않고 textContent로만 넣는다 — 파일명에 태그 문자가 있어도 스크립트가 되지 않는다.
+// 키보드로도 쓴다(보고서 U14) — 항목은 Tab으로 옮겨 다니고(tabindex), 폴더는 Enter·Space로 들어가며, 파일은 Space로 고르고
+// Enter로 확정한다(더블클릭과 같다). Esc는 어디서든 취소. 목록을 다시 그리면 첫 항목에 초점을 둔다.
 // 호출처: tabs/ttsfilter/ref_audio.js(참조 음성 찾아보기). 모달은 index.html의 #modal-root에 그린다.
 // EN: Modal file/folder picker backed by the server's /api/browse (replaces QFileDialog) —
-//     pickFile()/pickDir() resolve to a full path or null. Entries are inserted via textContent only.
-//     Used by tabs/ttsfilter/ref_audio.js; renders into #modal-root.
+//     pickFile()/pickDir() resolve to a full path or null. Entries are inserted via textContent only and are
+//     keyboard-operable (Tab, Enter/Space, Esc closes). Used by tabs/ttsfilter/ref_audio.js; renders into #modal-root.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "./api.js";
-import { t } from "./i18n.js";
+import { t, tErr } from "./i18n.js";
 
 /** 파일 선택 모달. opt.exts로 확장자 필터(예: [".gguf"]), opt.start로 시작 폴더. 선택한 전체 경로 또는 취소 시 null. */
 export function pickFile(opt = {}) { return openPicker({ mode: "file", ...opt }); }
@@ -30,11 +32,11 @@ function openPicker({ mode, exts = [], start = "" }) {
     root.innerHTML = `
       <div class="modal-backdrop"><div class="modal">
         <div class="row">
-          <input type="text" id="fp-path" class="grow" readonly>
+          <input type="text" id="fp-path" class="grow" readonly aria-label="${t("현재 폴더")}">
           <button id="fp-up">${t("위로")}</button>
         </div>
-        <select id="fp-roots"></select>
-        <ul id="fp-list" class="fp-list"></ul>
+        <select id="fp-roots" aria-label="${t("드라이브")}"></select>
+        <ul id="fp-list" class="fp-list" aria-label="${t("폴더와 파일 — Enter 열기·고르기, Space 고르기, Esc 닫기")}"></ul>
         <div class="row">
           <span class="spacer"></span>
           <button id="fp-ok" class="accent" ${mode === "file" ? "disabled" : ""}>${t("선택")}</button>
@@ -45,8 +47,17 @@ function openPicker({ mode, exts = [], start = "" }) {
     const $ = (id) => root.querySelector(id);
     let cur = "", parent = "", selected = null, closed = false;
 
+    /** 모달이 열린 동안 Esc → 취소(보고서 U14). 닫힐 때 떼어 낸다. */
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); done(null); } };
+    document.addEventListener("keydown", onKey);
     // 닫힌 뒤에 돌아온 응답이 남의 DOM(또는 사라진 DOM)을 건드리지 않게 한다
-    const done = (v) => { closed = true; root.innerHTML = ""; resolve(v); };
+    const done = (v) => {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener("keydown", onKey);
+      root.innerHTML = "";
+      resolve(v);
+    };
     $("#fp-cancel").onclick = () => done(null);
     $("#fp-ok").onclick = () => done(mode === "dir" ? (cur || null) : selected);
     $("#fp-up").onclick = () => { if (parent) load(parent); };
@@ -68,7 +79,7 @@ function openPicker({ mode, exts = [], start = "" }) {
       } catch (err) {
         if (closed) return;
         // 접근 불가 폴더 등 — 현재 위치를 유지한 채 사유만 알린다
-        showMessage(t("불러올 수 없습니다: {0}", err.message));
+        showMessage(t("불러올 수 없습니다: {0}", tErr(err)));
         // 시작 폴더(start)가 지워졌거나 접근 불가라 한 번도 어디에도 못 들어갔다면
         // 루트 목록으로 폴백한다 — 그러지 않으면 탐색이 아예 불가능한 빈 모달이 남는다.
         if (dir && !cur) load("");
@@ -96,31 +107,45 @@ function openPicker({ mode, exts = [], start = "" }) {
         for (const f of out.files || []) list.appendChild(makeFileItem(f.name, out.sep));
       }
       list.scrollTop = 0;
+      // 키보드로 이어서 고를 수 있게 첫 항목에 초점을 둔다(드라이브 드롭다운을 쓰는 중이면 그대로 둔다)
+      const first = list.querySelector("li[tabindex]");
+      if (first && document.activeElement !== $("#fp-roots")) first.focus();
     }
 
-    /** 폴더 행 <li> — 더블클릭으로 그 폴더에 들어간다. name은 서버 문자열이라 textContent로만 넣는다. */
+    /** 폴더 행 <li> — 더블클릭·Enter·Space로 그 폴더에 들어간다. name은 서버 문자열이라 textContent로만 넣는다. */
     function makeDirItem(name, sep) {
       const li = document.createElement("li");
       li.className = "fp-dir";
       li.textContent = `📁 ${name}`;
       li.title = name;
+      li.tabIndex = 0;
       li.addEventListener("dblclick", () => load(join(cur, name, sep)));
+      li.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); load(join(cur, name, sep)); }
+      });
       return li;
     }
 
-    /** 파일 행 <li> — 클릭으로 선택(선택 버튼 활성), 더블클릭이면 그 자리에서 확정한다. 파일 모드에서만 만든다. */
+    /** 파일 행 <li> — 클릭·Space로 선택(선택 버튼 활성), 더블클릭·Enter면 그 자리에서 확정한다. 파일 모드에서만 만든다. */
     function makeFileItem(name, sep) {
       const li = document.createElement("li");
       li.className = "fp-file";
       li.textContent = `📄 ${name}`;
       li.title = name;
-      li.addEventListener("click", () => {
+      li.tabIndex = 0;
+      /** 이 파일을 고른 상태로 표시한다(선택 버튼 활성). */
+      const pick = () => {
         $("#fp-list").querySelectorAll(".fp-file").forEach((x) => x.classList.remove("sel"));
         li.classList.add("sel");
         selected = join(cur, name, sep);
         $("#fp-ok").disabled = false;
-      });
+      };
+      li.addEventListener("click", pick);
       li.addEventListener("dblclick", () => done(join(cur, name, sep)));
+      li.addEventListener("keydown", (e) => {
+        if (e.key === " ") { e.preventDefault(); pick(); }
+        else if (e.key === "Enter") { e.preventDefault(); done(join(cur, name, sep)); }
+      });
       return li;
     }
 

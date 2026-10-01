@@ -800,13 +800,232 @@ def test_find_companion_archive_discriminates_versions(tmp_path):
 
 
 def test_cleanup_cuda_leaves_other_cuda_version_alone(tmp_path):
-    """정리는 같은 CUDA 버전 안에서만 — 다른 버전 설치본은 공존한다."""
+    """정리는 같은 CUDA 줄 안에서만 — 다른 줄(12.4) 설치본은 공존한다."""
     base = str(tmp_path)
     other = _make_complete_cuda_install(base, "b10100", version="12.4")
 
     binaries.cleanup_old_builds(base, "b10173", cuda("13.3"))
 
     assert os.path.isfile(os.path.join(other, "llama-server.exe"))
+
+
+# ── CUDA 줄 단위 탐색·교체 (계획 S5 — 업스트림 13.3 → 13.4) ─────────────────────
+LINE13 = cuda("13")
+
+
+def _make_cuda_zip_for(base_dir, build, version):
+    """소수 버전을 고를 수 있는 가짜 CUDA 본체 zip (루트가 평평한 실제 구조)."""
+    archive = os.path.join(base_dir, f"llama-{build}-bin-win-cuda-{version}-x64.zip")
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("llama-server.exe", f"cuda exe {build} {version}")
+        zf.writestr("ggml-cuda.dll", "fake dll")
+    return archive
+
+
+def _make_cudart_zip_for(base_dir, version):
+    """소수 버전별 가짜 cudart zip — DLL 내용으로 어느 버전이 합쳐졌는지 가린다."""
+    archive = os.path.join(base_dir, f"cudart-llama-bin-win-cuda-{version}-x64.zip")
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("cudart64_13.dll", f"rt {version}")
+    return archive
+
+
+def test_line_scan_finds_existing_13_3_install(tmp_path):
+    """개발 PC 모양(bin/win-cuda-13.3-b10903 + cudart 13.3 zip) — 줄로 찾고 실제 소수 버전을 알려 준다."""
+    base = str(tmp_path)
+    d = _make_complete_cuda_install(base, "b10903", version="13.3")
+    _make_cudart_zip_for(base, "13.3")
+    for backend in (LINE13, cuda("13.4")):        # 13.4로 물어도 같은 줄의 13.3 설치본이 보인다
+        found = binaries.find_installed(base, "Windows", backend)
+        assert (found.build, found.cuda_version) == ("b10903", "13.3")
+        assert found.exe_path == os.path.join(d, "llama-server.exe")
+        shown = binaries.find_installed_exe(base, "Windows", backend)
+        assert (shown.build, shown.cuda_version) == ("b10903", "13.3")
+    assert binaries.find_installed(base, "Windows", cuda("12")) is None   # 다른 줄은 보지 않는다
+    assert binaries.find_installed(base, "Windows", VULKAN) is None
+
+
+def test_resolve_line_uses_existing_13_3_install_untouched(tmp_path):
+    """기존 13.3 설치본은 그대로 쓰인다 — 라벨은 실제 버전, 같은 버전 cudart zip은 재사용 대상이라 보관."""
+    base = str(tmp_path)
+    d = _make_complete_cuda_install(base, "b10903", version="13.3")
+    rt = _make_cudart_zip_for(base, "13.3")
+
+    result = binaries.resolve_server_binary(base, system="Windows", backend=LINE13)
+
+    assert result.exe_path == os.path.join(d, "llama-server.exe")
+    assert result.bin_dir == d
+    assert result.backend.label == "CUDA 13.3" and result.backend.cuda_version == "13.3"
+    assert os.path.isfile(rt)
+
+
+def test_line_scan_prefers_newer_build_then_higher_minor(tmp_path):
+    base = str(tmp_path)
+    _make_complete_cuda_install(base, "b10903", version="13.3")
+    _make_complete_cuda_install(base, "b11312", version="13.4")
+    assert binaries.find_installed_exe(base, "Windows", LINE13).cuda_version == "13.4"
+
+    same = str(tmp_path / "same")
+    os.makedirs(same)
+    _make_complete_cuda_install(same, "b11312", version="13.3")
+    _make_complete_cuda_install(same, "b11312", version="13.4")
+    found = binaries.find_installed(same, "Windows", LINE13)
+    assert (found.build, found.cuda_version) == ("b11312", "13.4")
+
+
+def test_update_from_13_3_to_13_4_replaces_install_and_old_cudart(tmp_path):
+    """다음 업데이트 때 13.4로 바뀐다 — 유효한 13.4 설치가 끝난 뒤에 13.3 폴더와 13.3 cudart zip을 지운다."""
+    base = str(tmp_path)
+    old = _make_complete_cuda_install(base, "b10903", version="13.3")
+    old_rt = _make_cudart_zip_for(base, "13.3")
+    body = _make_cuda_zip_for(base, "b11312", "13.4")
+    new_rt = _make_cudart_zip_for(base, "13.4")
+
+    result = binaries.install_from_archive(base, body, system="Windows",
+                                           backend=LINE13, companion_path=new_rt)
+
+    assert result.backend.label == "CUDA 13.4"
+    assert result.exe_path == os.path.join(base, "bin", "win-cuda-13.4-b11312", "llama-server.exe")
+    with open(os.path.join(result.bin_dir, "cudart64_13.dll"), encoding="utf-8") as f:
+        assert f.read() == "rt 13.4"
+    assert not os.path.exists(old) and not os.path.exists(old_rt)
+    assert os.path.isfile(new_rt) and not os.path.exists(body)
+
+
+def test_failed_13_4_install_keeps_13_3(tmp_path):
+    """13.4 본체가 손상이면 아무것도 지우지 않는다 — 유효한 새 버전을 확보한 뒤에만 옛 버전을 지운다."""
+    base = str(tmp_path)
+    old = _make_complete_cuda_install(base, "b10903", version="13.3")
+    old_rt = _make_cudart_zip_for(base, "13.3")
+    body = os.path.join(base, "llama-b11312-bin-win-cuda-13.4-x64.zip")
+    with open(body, "wb") as f:
+        f.write(b"not a zip")
+    new_rt = _make_cudart_zip_for(base, "13.4")
+
+    with pytest.raises(RuntimeError, match="손상"):
+        binaries.install_from_archive(base, body, system="Windows",
+                                      backend=LINE13, companion_path=new_rt)
+
+    assert os.path.isfile(os.path.join(old, "llama-server.exe")) and os.path.isfile(old_rt)
+    assert os.path.isfile(body) and os.path.isfile(new_rt)
+
+
+def test_resolve_keeps_13_3_while_13_4_cudart_is_pending(tmp_path):
+    """13.4 본체만 받았고 cudart는 아직(받는 중·실패)이면 멀쩡한 13.3 설치본으로 기동한다 — 아무것도 지우지 않는다.
+    (소수 버전이 같은 줄로 묶이면서 생긴 경우 — 예전엔 같은 버전 cudart가 이미 있어 이 창이 없었다.)"""
+    base = str(tmp_path)
+    old = _make_complete_cuda_install(base, "b10903", version="13.3")
+    old_rt = _make_cudart_zip_for(base, "13.3")
+    body = _make_cuda_zip_for(base, "b11312", "13.4")
+    part = os.path.join(base, "cudart-llama-bin-win-cuda-13.4-x64.zip.part")
+    with open(part, "wb") as f:
+        f.write(b"partial")
+
+    result = binaries.resolve_server_binary(base, system="Windows", backend=LINE13)
+
+    assert result.exe_path == os.path.join(old, "llama-server.exe")
+    assert result.backend.label == "CUDA 13.3"
+    assert os.path.isfile(body) and os.path.isfile(part) and os.path.isfile(old_rt)
+
+
+def test_resolve_pending_13_4_without_install_reports_missing_cudart(tmp_path):
+    """기댈 설치본이 없으면 예전처럼 cudart 누락을 알린다(FileNotFoundError — 결정은 미설치로 본다)."""
+    base = str(tmp_path)
+    body = _make_cuda_zip_for(base, "b11312", "13.4")
+    with pytest.raises(FileNotFoundError, match="cudart"):
+        binaries.resolve_server_binary(base, system="Windows", backend=LINE13)
+    assert os.path.isfile(body)
+
+
+def test_resolve_line_extracts_manual_13_4_pair_with_matching_cudart(tmp_path):
+    """수동 배치 폴백도 줄 단위 — 13.4 본체에는 13.4 cudart만 합친다(남아 있는 13.3 cudart를 섞지 않는다)."""
+    base = str(tmp_path)
+    _make_cudart_zip_for(base, "13.3")
+    _make_cuda_zip_for(base, "b11312", "13.4")
+    _make_cudart_zip_for(base, "13.4")
+
+    result = binaries.resolve_server_binary(base, system="Windows", backend=LINE13)
+
+    assert result.backend.label == "CUDA 13.4"
+    with open(os.path.join(result.bin_dir, "cudart64_13.dll"), encoding="utf-8") as f:
+        assert f.read() == "rt 13.4"
+
+
+def _pending_13_4_layout(base, with_old_install=True):
+    """새 13.4 본체(b11312)만 받고 cudart 단계에서 취소·패널 종료한 모양 — 13.3 설치본·13.3 cudart는 그대로."""
+    old = _make_complete_cuda_install(base, "b10903", version="13.3") if with_old_install else ""
+    _make_cudart_zip_for(base, "13.3")
+    body = _make_cuda_zip_for(base, "b11312", "13.4")
+    return old, body
+
+
+def test_effective_installed_reports_old_install_while_cudart_pending(tmp_path):
+    """기동(resolve)과 같은 판단을 부작용 없이 — 13.3 설치본을 쓰고, cudart가 없는 13.4 본체는 대기(pending)로 알린다."""
+    base = str(tmp_path)
+    old, body = _pending_13_4_layout(base)
+    before = (sorted(os.listdir(base)), sorted(os.listdir(os.path.join(base, "bin"))))
+
+    state = binaries.effective_installed(base, "Windows", LINE13)
+
+    assert (state.installed.build, state.installed.cuda_version) == ("b10903", "13.3")
+    assert state.installed.exe_path == os.path.join(old, "llama-server.exe")
+    assert (state.pending.build, state.pending.cuda_version, state.pending.archive_path) == ("b11312", "13.4", body)
+    assert state.pending_note == "b11312(CUDA 13.4) 본체만 받음, cudart 대기 — 라이브러리 탭에서 다시 받으세요"
+    assert (sorted(os.listdir(base)), sorted(os.listdir(os.path.join(base, "bin")))) == before   # 해제·정리 없음
+    result = binaries.resolve_server_binary(base, system="Windows", backend=LINE13)
+    assert result.exe_path == state.installed.exe_path and result.backend.label == "CUDA 13.3"   # 기동도 같은 설치본
+
+
+def test_effective_installed_without_old_install_has_only_pending(tmp_path):
+    """기댈 설치본이 없으면 installed는 None — 기동도 cudart 누락으로 미설치 처리한다."""
+    base = str(tmp_path)
+    _pending_13_4_layout(base, with_old_install=False)
+    state = binaries.effective_installed(base, "Windows", LINE13)
+    assert state.installed is None and state.pending.build == "b11312"
+    with pytest.raises(FileNotFoundError, match="cudart"):
+        binaries.resolve_server_binary(base, system="Windows", backend=LINE13)
+
+
+@pytest.mark.parametrize("layout", ["cudart_ready", "complete", "vulkan_archive", "empty"])
+def test_effective_installed_matches_find_installed_when_nothing_pending(tmp_path, layout):
+    """cudart까지 있거나(기동 때 풀린다) 완전한 설치본이면 find_installed 그대로다 — 대기 없음."""
+    base = str(tmp_path)
+    backend = LINE13
+    if layout == "cudart_ready":
+        _make_cuda_zip_for(base, "b11312", "13.4")
+        _make_cudart_zip_for(base, "13.4")
+    elif layout == "complete":
+        _make_complete_cuda_install(base, "b11312", version="13.4")
+    elif layout == "vulkan_archive":
+        _make_win_zip_for(base, "b10245")
+        backend = VULKAN
+
+    state = binaries.effective_installed(base, "Windows", backend)
+
+    assert state.installed == binaries.find_installed(base, "Windows", backend)
+    assert state.pending is None and state.pending_note == ""
+
+
+def test_cleanup_line_keeps_other_line_and_newer_cudart(tmp_path):
+    """정리는 줄 안에서만 — 12 줄 설치본은 두고, 지금보다 높은 소수 버전 cudart(다음 설치용)도 남긴다."""
+    base = str(tmp_path)
+    other_line = _make_complete_cuda_install(base, "b10100", version="12.4")
+    keep = _make_complete_cuda_install(base, "b10903", version="13.3")
+    keep_rt = _make_cudart_zip_for(base, "13.3")
+    newer_rt = _make_cudart_zip_for(base, "13.4")
+
+    binaries.cleanup_old_builds(base, "b10903", cuda("13.3"))
+
+    assert os.path.isdir(other_line) and os.path.isdir(keep)
+    assert os.path.isfile(keep_rt) and os.path.isfile(newer_rt)
+
+
+def test_install_rejects_archive_of_other_line(tmp_path):
+    base = str(tmp_path)
+    body = _make_cuda_zip_for(base, "b11312", "12.4")
+    with pytest.raises(RuntimeError, match="형식"):
+        binaries.install_from_archive(base, body, system="Windows", backend=LINE13)
+    assert os.path.isfile(body)
 
 
 # ── 표시용 조회: find_installed_exe (Task 13) ──────────────────────────────

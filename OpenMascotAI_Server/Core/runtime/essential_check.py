@@ -23,7 +23,7 @@ from Core.LlamaCpp import backends, binaries
 # 로그 표시용 한국어 이름
 _LABELS = {
     "LlamaCpp": "llama.cpp (Vulkan)",
-    "LlamaCppCuda": "llama.cpp (CUDA)",   # 버전이 있으면 _check_item에서 "(CUDA 13.3)"으로 바뀐다
+    "LlamaCppCuda": "llama.cpp (CUDA)",   # 줄이 있으면 "(CUDA 13.x)", 설치본이 있으면 그 실제 버전 "(CUDA 13.3)"으로 바뀐다
     "GptSoVits": "GptSoVits (TTS)",
     "Ffmpeg": "FFmpeg",
     "Emotion": "감정분석 모델",
@@ -110,17 +110,18 @@ def _check_item(item, label: str, system: str) -> CheckResult:
     해제형(_KEY_FILES) → hf_files(Asr·Speaker) → HF 모델 폴더(감정분석). 예외는 호출자
     check_essential_files가 "damaged"로 감싼다.
     """
-    # CUDA는 선택 항목 — 라벨에 버전을 실어주고, 활성이어도 미설치는 기동을 막지 않는다.
-    # (비활성 사유는 아래 공통 분기가 detail로 알린다.)
+    # CUDA는 선택 항목 — 라벨에 줄("CUDA 13.x", 설치본이 있으면 _check_llamacpp가 실제 소수 버전으로)을
+    # 실어주고, 활성이어도 미설치는 기동을 막지 않는다. (비활성 사유는 아래 공통 분기가 detail로 알린다.)
     if item.key == "LlamaCppCuda":
-        version = getattr(item, "cuda_version", "") or ""
-        if version:
-            label = f"llama.cpp (CUDA {version})"
+        version = getattr(item, "cuda_version", "") or ""     # 줄("13") — 옛 소수 버전 값("13.3")도 같은 줄로 읽는다
+        line = backends.cuda(backends.cuda_line_of(version)) if version else None
+        if line is not None:
+            label = f"llama.cpp ({line.label})"
         if getattr(item, "enabled", True):
-            if not version:
+            if line is None:
                 # 활성인데 버전이 없다 = 레지스트리 계약 위반 — 점검을 터뜨리지 않고 알린다
                 return CheckResult(item.key, label, "skipped", "CUDA 버전 미정")
-            return _check_llamacpp(item, label, system, backends.cuda(version), optional=True)
+            return _check_llamacpp(item, label, system, line, optional=True)
 
     if not getattr(item, "enabled", True):
         # ffmpeg만 대체 수단(시스템 ffmpeg)이 있다 — 있으면 알릴 것이 없고, 없으면 설치를 안내한다
@@ -147,18 +148,28 @@ def _check_llamacpp(item, label: str, system: str, backend, optional: bool = Fal
 
     (다운로드 시 즉시 해제되며, 수동 배치 아카이브는 기동 시 resolve_server_binary()가 해제한다.)
     optional=True(CUDA)는 미설치를 'skipped'(선택 항목)로 보고해 기동을 막지 않는다.
+    CUDA는 줄 전체에서 찾으므로, 찾은 설치본의 실제 소수 버전으로 라벨을 바꾼다("llama.cpp (CUDA 13.3)").
+    판정은 기동과 같은 binaries.effective_installed를 쓴다 — 새 소수 버전 본체만 받고 cudart가 없으면
+    기동이 쓰는 옛 설치본을 보고하고 cudart 대기를 덧붙인다(그 본체를 설치본으로 치지 않는다).
     """
     check_system = system if system == "Windows" else "Linux"  # Windows 외는 Linux 규칙
     if not backend.supported(check_system):
         return CheckResult(item.key, label, "skipped",
                            f"{check_system}에는 {backend.label} 프리빌드가 없습니다")
-    installed = binaries.find_installed(item.save_dir, check_system, backend)
+    state = binaries.effective_installed(item.save_dir, check_system, backend)
+    installed = state.installed
+    if installed is not None and installed.cuda_version:
+        label = f"llama.cpp (CUDA {installed.cuda_version})"
     # Vulkan·CUDA가 같은 폴더를 쓰므로 잔재는 백엔드별로 본다 — 한쪽의 중단된
     # 다운로드가 다른 쪽을 "손상"으로 몰면 안 된다.
     residue = ("이전 다운로드가 중단된 흔적(.part)이 있습니다."
                if _llama_part_exists(item.save_dir, backend) else "")
 
     if installed is None:
+        if state.pending is not None:
+            # 본체만 있고 cudart가 없다 — 기동도 미설치로 본다(선택 항목이면 skipped로 안내만)
+            detail = " — ".join(x for x in (state.pending_note, residue) if x)
+            return CheckResult(item.key, label, "skipped" if optional else "missing", detail)
         if residue:
             return CheckResult(item.key, label, "damaged", "받다 만 파일(.part)만 있습니다")
         if optional:
@@ -166,7 +177,7 @@ def _check_llamacpp(item, label: str, system: str, backend, optional: bool = Fal
                                "선택 항목 — 미설치 (NVIDIA면 라이브러리 탭에서 받을 수 있습니다)")
         return CheckResult(item.key, label, "missing")
 
-    detail = " — ".join(x for x in (f"설치 빌드: {installed.build}", residue) if x)
+    detail = " — ".join(x for x in (f"설치 빌드: {installed.build}", state.pending_note, residue) if x)
     if installed.exe_path:
         return CheckResult(item.key, label, "ok", detail)
     if binaries.archive_readable(installed.archive_path):

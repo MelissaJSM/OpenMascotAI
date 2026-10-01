@@ -103,7 +103,7 @@ class EssentialItem:
     enabled: bool = True       # False면 다운로드 불가 — UI는 버튼 비활성 + 사유 표시
     disabled_reason: str = ""  # 비활성 사유 (상태 라벨에 표시) — ui_text(UiText)면 받는 쪽이 번역
     files: tuple = ()   # kind="hf_files": 저장 이름 목록(보통 source 리포의 파일 이름 그대로)
-    cuda_version: str = ""     # kind="latest_release"의 CUDA 항목: 받을 CUDA 버전 ("12.4"/"13.3")
+    cuda_version: str = ""     # kind="latest_release"의 CUDA 항목: 받을 CUDA 줄 ("12"/"13") — 소수 버전은 클릭 때 릴리스 자산에서 가장 높은 것
     sha256: str = ""    # kind="direct_archive": 받은 파일이 맞아야 할 sha256(보안 S12) — 빈 값이면 대조 안 함
     size: int = 0       # 위 sha256과 짝인 파일 크기(바이트) — 공간 확인·상태 size_bytes에도 쓴다
     lora_of: tuple = ()        # LoRA 항목: (캐릭터, 사이즈 키) — 리포의 *.lora.gguf 중 가장 가까운 것을 고른다(R3)
@@ -117,7 +117,8 @@ def build_essential_registry(system: Optional[str] = None, gpus=None) -> List[Es
     기동 시 binaries.resolve_server_binary()가 Lib/LlamaCpp/ 스캔으로 최고 빌드를
     찾으므로 받은 파일명과 항상 정합한다.
     llama.cpp (CUDA)는 Windows + NVIDIA 감지 + 드라이버 기준 충족(cuda_availability)일 때만
-    enabled — 그 외에는 사유와 함께 비활성. gpus는 gpu_info.get_all_vram_info() 결과이며
+    enabled — 그 외에는 사유와 함께 비활성. 드라이버가 정하는 것은 줄(12/13)이고, 그 줄의
+    실제 소수 버전(13.4 등)은 다운로드 잡이 릴리스 자산에서 고른다. gpus는 gpu_info.get_all_vram_info() 결과이며
     None이면 NVIDIA 없음으로 취급한다(호출부가 명시적으로 넘긴다).
     ffmpeg은 윈도우 전용 — 다른 OS는 enabled=False로 내려가 UI에서 비활성 표시된다.
     """

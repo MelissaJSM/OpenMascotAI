@@ -5,19 +5,24 @@
 # manager/downloads.py가 다운로드 직후 install_from_archive·표시용 find_installed_exe를 부른다.
 # EN: Finds, extracts and cleans up the prebuilt llama.cpp builds under Lib/LlamaCpp/ and returns the
 #     llama-server path plus launch env. Extraction is atomic (tmp dir → rename); old builds are removed only
-#     after a valid newer one exists. Used by backend_select.decide (launch) and the manager's download flow.
+#     after a valid newer one exists. CUDA installs are scanned per major line (12.x / 13.x) regardless of the
+#     minor version, and the found minor version names the folder and label. Used by backend_select.decide
+#     (launch) and the manager's download flow.
 # ──────────────────────────────────────────────────────────────────────────────
 """OS·백엔드별 프리빌드 llama.cpp(Vulkan/CUDA) 아카이브를 해제하고 llama-server 경로를 제공한다.
 
 빌드 버전은 고정 핀이 아니라 Lib/LlamaCpp/ 스캔으로 정한다 — 아카이브
 (llama-b<빌드>-bin-win-vulkan-x64.zip / llama-b<빌드>-bin-ubuntu-vulkan-x64.tar.gz /
 llama-b<빌드>-bin-win-cuda-<버전>-x64.zip)와 해제 폴더(bin/win-vulkan-b<빌드>,
-bin/win-cuda-13.3-b<빌드> 등) 중 가장 높은 빌드를 사용한다. 파일명·폴더명 규칙은
+bin/win-cuda-13.4-b<빌드> 등) 중 가장 높은 빌드를 사용한다. 파일명·폴더명 규칙은
 backends.Backend가 소유하고, 이 모듈은 백엔드를 인자로 받아 그 규칙대로 동작한다 —
 Vulkan과 CUDA 설치본은 서로 다른 폴더로 공존하며 구버전 정리도 백엔드별로 이뤄진다.
+CUDA는 줄(12.x·13.x) 단위로 본다 — win-cuda-13.3-b10903과 win-cuda-13.4-b11312는 같은
+줄의 옛·새 설치본이고(빌드 번호 → 소수 버전 순으로 높은 것), 결과의 백엔드·라벨은 찾은
+소수 버전("CUDA 13.3")을 쓴다. 새 소수 버전이 유효하게 설치되면 옛 소수 버전 폴더도 구버전으로 정리된다.
 CUDA는 본체 zip과 런타임 zip(cudart-llama-bin-win-cuda-<버전>-x64.zip)을 같은 폴더로
-합쳐야 완전한 설치이며(cudart64_*.dll 마커), cudart zip은 빌드가 올라가도 재사용하므로
-정리 대상에서 제외한다.
+합쳐야 완전한 설치이며(cudart64_*.dll 마커), cudart zip은 같은 소수 버전이면 빌드가
+올라가도 재사용하므로 남긴다(새 소수 버전 설치 뒤의 낮은 버전 cudart만 정리한다).
 아카이브는 라이브러리 탭 "필수 파일"이 GitHub 최신 릴리즈에서 받아 즉시 해제하며
 (해제 성공 시 원본 삭제), 수동으로 받아 Lib/LlamaCpp/에 두면 기동 시 해제된다.
 resolve 성공 시마다 구버전 아카이브·해제 폴더를 자동 정리한다.
@@ -33,7 +38,7 @@ import tarfile
 import zipfile
 import zlib
 from dataclasses import dataclass, field
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 
 from Core.LlamaCpp import backends, releases
 from Core.LlamaCpp.backends import Backend
@@ -66,10 +71,35 @@ def bin_dir_name(build: str, system: str, backend: Backend = backends.VULKAN) ->
 
 @dataclass(frozen=True)
 class InstalledBuild:
-    """스캔이 찾은 최고 빌드 — 아카이브와 완전 해제본 중 있는 쪽의 경로를 담는다(find_installed/find_installed_exe)."""
+    """스캔이 찾은 최고 빌드 — 아카이브와 완전 해제본 중 있는 쪽의 경로를 담는다(find_installed/find_installed_exe).
+    CUDA는 줄 안에서 빌드 번호, 같으면 소수 버전이 가장 높은 것이며 cuda_version이 그 실제 소수 버전이다."""
     build: str         # 예: "b10245"
     archive_path: str  # 아카이브 절대경로 ("" = 없음)
     exe_path: str      # 스캔 결과 기록용 ("" = 미해제 또는 동반 마커(cudart DLL) 없음)
+    cuda_version: str = ""   # 찾은 빌드의 CUDA 소수 버전 (예: "13.3") — Vulkan은 ""
+
+
+def _variant_key(variant: Tuple[str, str]) -> Tuple[int, Tuple[int, ...]]:
+    """(빌드 태그, CUDA 소수 버전) 정렬 키 — 빌드 번호가 먼저, 빌드가 같으면 높은 소수 버전."""
+    build, version = variant
+    return releases.build_number(build) or 0, backends.cuda_version_key(version)
+
+
+def _scan_bin_dirs(base_dir: str, system: str, backend: Backend) -> Dict[Tuple[str, str], str]:
+    """bin/ 아래 이 백엔드(CUDA는 줄 전체)의 완전 해제본(실행 파일 + 동반 마커) — {(빌드, 소수 버전): exe 경로}."""
+    found: Dict[Tuple[str, str], str] = {}
+    bin_root = os.path.join(base_dir, "bin")
+    if not os.path.isdir(bin_root):
+        return found
+    for name in os.listdir(bin_root):
+        variant = backends.match_variant(backend.bin_dir_res[system], name)
+        if variant is None:
+            continue
+        bin_dir = os.path.join(bin_root, name)
+        exe = os.path.join(bin_dir, _EXE_NAMES[system])
+        if os.path.isfile(exe) and _companion_marker_present(bin_dir, backend):
+            found[variant] = exe
+    return found
 
 
 def find_installed(base_dir: str, system: str, backend: Backend) -> Optional[InstalledBuild]:
@@ -77,35 +107,28 @@ def find_installed(base_dir: str, system: str, backend: Backend) -> Optional[Ins
 
     실행 파일 없는 부분 해제 폴더는 설치본으로 치지 않는다 — 아카이브가 있으면
     resolve_server_binary()가 처음부터 다시 해제해 복구한다. 동반 마커(cudart DLL)가
-    필요한 백엔드는 마커까지 있어야 완전 해제본이다.
+    필요한 백엔드는 마커까지 있어야 완전 해제본이다. CUDA는 소수 버전과 무관하게
+    같은 줄을 모두 보고(13.3 설치본은 13.4 백엔드로 물어도 찾는다) 찾은 버전을 cuda_version에 싣는다.
     """
     _require_supported(backend, system)
 
-    builds: Dict[str, Dict[str, str]] = {}
+    variants: Dict[Tuple[str, str], Dict[str, str]] = {}
     if os.path.isdir(base_dir):
         for name in os.listdir(base_dir):
-            m = backend.archive_res[system].match(name)
-            if m and os.path.isfile(os.path.join(base_dir, name)):
-                builds.setdefault(m.group(1), {})["archive"] = os.path.join(base_dir, name)
+            variant = backends.match_variant(backend.archive_res[system], name)
+            if variant and os.path.isfile(os.path.join(base_dir, name)):
+                variants.setdefault(variant, {})["archive"] = os.path.join(base_dir, name)
+    for variant, exe in _scan_bin_dirs(base_dir, system, backend).items():
+        variants.setdefault(variant, {})["exe"] = exe
 
-    bin_root = os.path.join(base_dir, "bin")
-    if os.path.isdir(bin_root):
-        for name in os.listdir(bin_root):
-            m = backend.bin_dir_res[system].match(name)
-            if not m:
-                continue
-            exe = os.path.join(bin_root, name, _EXE_NAMES[system])
-            if os.path.isfile(exe) and _companion_marker_present(os.path.join(bin_root, name),
-                                                                 backend):
-                builds.setdefault(m.group(1), {})["exe"] = exe
-
-    if not builds:
+    if not variants:
         return None
-    best = max(builds, key=lambda b: releases.build_number(b) or 0)
+    best = max(variants, key=_variant_key)
     return InstalledBuild(
-        build=best,
-        archive_path=builds[best].get("archive", ""),
-        exe_path=builds[best].get("exe", ""),
+        build=best[0],
+        archive_path=variants[best].get("archive", ""),
+        exe_path=variants[best].get("exe", ""),
+        cuda_version=best[1],
     )
 
 
@@ -116,25 +139,15 @@ def find_installed_exe(base_dir: str, system: str,
     (find_installed는 설치/정리 판정용이라 아카이브만 있는 신버전도 최고 빌드로 본다.
     그래서 새 아카이브를 받아둔 상태에서 그것만 물어보면 멀쩡히 동작하는 구버전
     설치본이 "미설치"로 보인다 — 라이브러리 탭 제목·상태 표시는 이 함수를 쓴다.)
+    CUDA는 줄 전체에서 찾고 실제 소수 버전을 cuda_version에 싣는다.
     """
     _require_supported(backend, system)
 
-    builds: Dict[str, str] = {}
-    bin_root = os.path.join(base_dir, "bin")
-    if os.path.isdir(bin_root):
-        for name in os.listdir(bin_root):
-            m = backend.bin_dir_res[system].match(name)
-            if not m:
-                continue
-            bin_dir = os.path.join(bin_root, name)
-            exe = os.path.join(bin_dir, _EXE_NAMES[system])
-            if os.path.isfile(exe) and _companion_marker_present(bin_dir, backend):
-                builds[m.group(1)] = exe
-
+    builds = _scan_bin_dirs(base_dir, system, backend)
     if not builds:
         return None
-    best = max(builds, key=lambda b: releases.build_number(b) or 0)
-    return InstalledBuild(build=best, archive_path="", exe_path=builds[best])
+    best = max(builds, key=_variant_key)
+    return InstalledBuild(build=best[0], archive_path="", exe_path=builds[best], cuda_version=best[1])
 
 
 def _companion_marker_present(bin_dir: str, backend: Backend) -> bool:
@@ -145,22 +158,41 @@ def _companion_marker_present(bin_dir: str, backend: Backend) -> bool:
 
 
 def find_companion_archive(base_dir: str, backend: Backend) -> str:
-    """동반 아카이브(cudart zip) 경로. 백엔드에 동반 규칙이 없거나 파일이 없으면 ""."""
-    if backend.companion_re is None or not os.path.isdir(base_dir):
+    """동반 아카이브(cudart zip) 경로 — 백엔드의 소수 버전과 같은 것만 고른다(13.4 본체에 13.3 cudart를 섞지 않는다).
+    동반 규칙이 없거나, 줄 대표(소수 버전 미정)이거나, 파일이 없으면 ""."""
+    if backend.companion_re is None or not backend.cuda_version or not os.path.isdir(base_dir):
         return ""
     for name in sorted(os.listdir(base_dir)):
         path = os.path.join(base_dir, name)
-        if backend.companion_re.match(name) and os.path.isfile(path):
+        variant = backends.match_variant(backend.companion_re, name)
+        if variant and variant[1] == backend.cuda_version and os.path.isfile(path):
             return path
     return ""
 
 
+def _older_companion(name: str, backend: Backend) -> bool:
+    """name이 같은 줄에서 backend보다 낮은 소수 버전의 cudart zip(받다 만 .part 포함)인지.
+
+    새 소수 버전이 유효하게 설치된 뒤에는 다시 쓰이지 않는다(약 400MB). 같은 버전은 다음 빌드에
+    재사용하고, 높은 버전은 받는 중인 다음 설치용일 수 있어 둘 다 남긴다.
+    """
+    if backend.companion_re is None or not backend.cuda_version:
+        return False
+    plain = name[:-len(".part")] if name.endswith(".part") else name
+    variant = backends.match_variant(backend.companion_re, plain)
+    return (variant is not None
+            and backends.cuda_version_key(variant[1]) < backends.cuda_version_key(backend.cuda_version))
+
+
 def cleanup_old_builds(base_dir: str, keep_build: str, backend: Backend) -> None:
-    """같은 백엔드의 keep_build 외 빌드 아카이브(.part 포함)와 해제 폴더를 지운다
+    """같은 백엔드(CUDA는 같은 줄)에서 남길 빌드 외의 아카이브(.part 포함)와 해제 폴더를 지운다
     (.tmp 잔재는 빌드와 무관하게 항상 정리).
 
-    다른 백엔드의 설치본과 동반 아카이브(cudart)는 건드리지 않는다 — cudart zip은
-    빌드가 올라가도 그대로 재사용한다.
+    남길 것은 keep_build이고, 정확한 CUDA 백엔드면 그 소수 버전의 keep_build만이다 — 같은 줄의
+    다른 소수 버전(13.4 설치 뒤의 13.3 폴더)도 구버전으로 지운다. 줄 대표(소수 버전 미정)면
+    keep_build의 모든 소수 버전을 남긴다. 다른 백엔드·다른 줄의 설치본은 건드리지 않는다.
+    동반 아카이브(cudart)는 같은 소수 버전이면 빌드가 올라가도 재사용하므로 남기고,
+    keep보다 낮은 소수 버전 cudart만 지운다(_older_companion).
     삭제 실패(구버전 llama-server가 아직 떠 있는 등)는 항목 단위로 건너뛰고
     경고만 남긴다 — 다음 resolve_server_binary()가 재시도한다.
     keep_build가 빌드 태그 형식이 아니면(빈 문자열 등) 전체 삭제 사고를 막기 위해
@@ -170,16 +202,21 @@ def cleanup_old_builds(base_dir: str, keep_build: str, backend: Backend) -> None
         logger.warning(f"[llama.cpp] 구버전 정리 생략 — 빌드 태그 형식이 아님: {keep_build!r}")
         return
 
+    def _stale(variant: Tuple[str, str]) -> bool:
+        """남길 (빌드, 소수 버전)이 아니면 True — 소수 버전은 정확한 백엔드일 때만 따진다."""
+        build, version = variant
+        return build != keep_build or bool(backend.cuda_version and version != backend.cuda_version)
+
     if os.path.isdir(base_dir):
         for name in os.listdir(base_dir):
-            m = backend.any_archive_re.match(name)
-            if m and m.group(1) != keep_build:
+            variant = backends.match_variant(backend.any_archive_re, name)
+            if (variant is not None and _stale(variant)) or _older_companion(name, backend):
                 _remove_quietly(os.path.join(base_dir, name))
     bin_root = os.path.join(base_dir, "bin")
     if os.path.isdir(bin_root):
         for name in os.listdir(bin_root):
-            m = backend.any_bin_dir_re.match(name)
-            if m and (name.endswith(".tmp") or m.group(1) != keep_build):
+            variant = backends.match_variant(backend.any_bin_dir_re, name)
+            if variant is not None and (name.endswith(".tmp") or _stale(variant)):
                 _remove_quietly(os.path.join(bin_root, name))
 
 
@@ -236,18 +273,21 @@ def install_from_archive(base_dir: str, archive_path: str,
     companion_path는 CUDA 런타임 아카이브(cudart zip)로, 본체와 같은 폴더에 합쳐
     해제하며 다음 빌드에도 재사용하므로 삭제하지 않는다. 이미 완전한 해제본이 있으면
     해제를 건너뛰므로 companion_path 없이 다시 불러도 성공한다(멱등).
+    CUDA는 backend가 줄 대표여도 되고, 해제 폴더·라벨·결과 백엔드는 파일명의 소수 버전을 따른다
+    (llama-b11312-bin-win-cuda-13.4-x64.zip → bin/win-cuda-13.4-b11312, "CUDA 13.4").
     """
     system = system or platform.system()
     _require_supported(backend, system)
     _require_archive(archive_path)
 
-    m = backend.archive_res[system].match(os.path.basename(archive_path))
-    if not m:
+    variant = backends.match_variant(backend.archive_res[system], os.path.basename(archive_path))
+    if variant is None:
         raise RuntimeError(ui_text(
             "llama.cpp 아카이브 파일명 형식이 아닙니다: {0}\n"
             "(예: {1} — b10245는 예시 빌드)",
             os.path.basename(archive_path), backend.archive_name('b10245', system)))
-    build = m.group(1)
+    build, version = variant
+    backend = backend.with_version(version)
 
     bin_dir = os.path.join(base_dir, "bin", backend.bin_dir_name(build, system))
     exe = os.path.join(bin_dir, _EXE_NAMES[system])
@@ -312,13 +352,14 @@ def install_from_archive(base_dir: str, archive_path: str,
     _remove_quietly(archive_path, action="원본 아카이브 정리")   # loc-ignore — 로그 문구
 
     # 구버전 정리는 이 빌드가 실제 최고 빌드일 때만 — 호출자가 실수로 구버전
-    # 아카이브를 넘겨도 더 새 설치본을 지우지 않는다.
+    # 아카이브를 넘겨도 더 새 설치본을 지우지 않는다(CUDA는 같은 줄의 높은 소수 버전 포함).
     newest = find_installed(base_dir, system, backend)
-    if newest is None or newest.build == build:
+    if newest is None or (newest.build, newest.cuda_version) == (build, version):
         cleanup_old_builds(base_dir, build, backend)
     else:
-        logger.warning(f"[llama.cpp] 구버전 정리 생략 — 설치 빌드({build})보다 "
-                       f"높은 빌드({newest.build})가 존재합니다")
+        newer = backend.with_version(newest.cuda_version)
+        logger.warning(f"[llama.cpp] 구버전 정리 생략 — 설치 빌드({backend.label} {build})보다 "
+                       f"높은 빌드({newer.label} {newest.build})가 존재합니다")
 
     env = {} if system == "Windows" else {"LD_LIBRARY_PATH": bin_dir}
     return ServerBinary(exe_path=exe, bin_dir=bin_dir, env=env, backend=backend)
@@ -331,12 +372,22 @@ def resolve_server_binary(base_dir: str, system: Optional[str] = None, *,
     Args:
         base_dir: 아카이브가 놓인 폴더 (= Lib/LlamaCpp).
         system: 테스트용 OS 오버라이드. 미지정 시 platform.system().
-        backend: 준비할 백엔드(Vulkan/CUDA). 백엔드별 폴더로 공존한다.
+        backend: 준비할 백엔드(Vulkan/CUDA). 백엔드별 폴더로 공존한다. CUDA는 줄 대표(cuda("13"))로
+            주면 소수 버전과 무관하게 그 줄의 최고 빌드를 쓰고, 결과의 backend는 찾은 소수 버전이다.
     """
     system = system or platform.system()
     _require_supported(backend, system)
 
-    installed = find_installed(base_dir, system, backend)
+    state = effective_installed(base_dir, system, backend)
+    if state.pending is not None and state.installed is not None:
+        # 새 소수 버전 본체가 cudart를 기다리는 중 — 같은 줄의 완전한 설치본으로 기동하고 아무것도 지우지 않는다
+        # (받아 둔 본체는 다시 받기로 cudart까지 갖춰지면 설치되고, 옛 설치본은 그때 정리된다).
+        current = backend.with_version(state.installed.cuda_version)
+        logger.warning(f"[llama.cpp] {state.pending_note} · 설치된 {current.label} "
+                       f"{state.installed.build}로 기동합니다")
+        return _server_binary(os.path.dirname(state.installed.exe_path), system, current)
+
+    installed = state.installed or state.pending      # pending뿐이면 아래 해제가 cudart 누락을 알린다
     if installed is None:
         # ui_text — 기동 결정 사유(backend_select)를 거쳐 웹 화면(컨셉 생성 등)에 번역돼 보인다
         raise FileNotFoundError(ui_text(
@@ -345,17 +396,14 @@ def resolve_server_binary(base_dir: str, system: Optional[str] = None, *,
             "https://github.com/ggml-org/llama.cpp/releases 의 "
             "{2} 형식(b10245는 예시 빌드) 아카이브를 Lib/LlamaCpp/ 에 두세요.",
             backend.label, base_dir, backend.archive_name('b10245', system)))
-
-    bin_dir = os.path.join(base_dir, "bin", backend.bin_dir_name(installed.build, system))
-    exe = os.path.join(bin_dir, _EXE_NAMES[system])
+    found = backend.with_version(installed.cuda_version)     # 찾은 소수 버전의 정확한 백엔드 (Vulkan은 그대로)
 
     if not installed.exe_path:
         # 완전한 해제본이 없으면(부분 해제·cudart 미병합 포함) 아카이브에서 설치한다
         # (수동 배치 지원 폴백 — 정상 경로에서는 다운로드 완료 시 이미 해제되어 오지 않는다).
         _require_archive(installed.archive_path)
         return install_from_archive(base_dir, installed.archive_path, system,
-                                    backend=backend,
-                                    companion_path=find_companion_archive(base_dir, backend))
+                                    backend=found, companion_path=find_companion_archive(base_dir, found))
 
     # 해제본이 정본이므로 같은 빌드의 잔존 아카이브(이전 삭제 실패분)도 회수한다
     if installed.archive_path:
@@ -364,10 +412,48 @@ def resolve_server_binary(base_dir: str, system: Optional[str] = None, *,
     # 해제 여부와 무관하게 매번 정리 — 이전에 잠김으로 건너뛴 잔재도 여기서 재시도된다.
     # 위에서 완전한 해제본을 확인한 뒤에만 도달하므로, 구버전은 항상 유효한 신버전이
     # 확보된 다음에만 지워진다.
-    cleanup_old_builds(base_dir, installed.build, backend)
+    cleanup_old_builds(base_dir, installed.build, found)
+    return _server_binary(os.path.dirname(installed.exe_path), system, found)
 
+
+@dataclass(frozen=True)
+class EffectiveInstall:
+    """effective_installed 결과 — 기동(resolve_server_binary)이 실제로 쓸 빌드와, cudart를 기다리며 보류된 더 새 본체."""
+    installed: Optional[InstalledBuild]   # 기동에 쓸 빌드(완전 해제본, 또는 cudart까지 있어 풀 수 있는 아카이브) — 없으면 None
+    pending: Optional[InstalledBuild]     # 같은 소수 버전 cudart가 없어 보류된 더 새 본체(아카이브) — 없으면 None
+    pending_label: str = ""               # 보류 본체의 백엔드 라벨("CUDA 13.4")
+
+    @property
+    def pending_note(self) -> str:
+        """보류 본체 안내 — 기동 로그·업데이트 확인·필수 파일 점검이 같은 문구를 쓴다(로그 전용). 보류가 없으면 ""."""
+        if self.pending is None:
+            return ""
+        return (f"{self.pending.build}({self.pending_label}) 본체만 받음, cudart 대기 — "   # loc-ignore — 로그 문구
+                f"라이브러리 탭에서 다시 받으세요")
+
+
+def effective_installed(base_dir: str, system: str, backend: Backend) -> EffectiveInstall:
+    """기동(resolve_server_binary)이 쓸 빌드를 해제·정리 없이 판정한다 — 기동·업데이트 확인·필수 파일 점검이 함께 쓴다.
+
+    최고 빌드(find_installed)가 아카이브뿐이고 그 소수 버전의 동반 아카이브(cudart)가 없으면 — 새 소수 버전 본체만
+    받고 cudart 단계에서 취소·패널 종료한 상태 — 그 본체를 pending으로 돌리고, 같은 줄의 완전한 설치본
+    (find_installed_exe, 예: 13.3)을 installed로 둔다. 기댈 설치본이 없으면 installed는 None이다(기동도 cudart
+    누락으로 미설치 처리한다). 그 밖에는 installed가 find_installed 결과 그대로다(아카이브만 있어도 기동 때 풀린다).
+    """
+    newest = find_installed(base_dir, system, backend)
+    if newest is None or newest.exe_path:
+        return EffectiveInstall(newest, None)
+    exact = backend.with_version(newest.cuda_version)
+    if exact.companion_re is None or find_companion_archive(base_dir, exact):
+        return EffectiveInstall(newest, None)
+    return EffectiveInstall(find_installed_exe(base_dir, system, backend), newest, exact.label)
+
+
+def _server_binary(bin_dir: str, system: str, backend: Backend) -> ServerBinary:
+    """해제 폴더의 llama-server로 ServerBinary를 만든다 — 리눅스는 그 폴더를 LD_LIBRARY_PATH로 준다."""
     env = {} if system == "Windows" else {"LD_LIBRARY_PATH": bin_dir}
-    return ServerBinary(exe_path=exe, bin_dir=bin_dir, env=env, backend=backend)
+    return ServerBinary(exe_path=os.path.join(bin_dir, _EXE_NAMES[system]), bin_dir=bin_dir,
+                        env=env, backend=backend)
 
 
 def _require_archive(archive: str) -> None:

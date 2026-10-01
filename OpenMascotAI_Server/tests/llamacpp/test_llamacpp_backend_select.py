@@ -169,19 +169,45 @@ def test_selected_gpus_filters_by_index_csv():
     assert [g["gpu_id"] for g in bs.selected_gpus("0,0,1", gpus)] == [0, 1]
 
 
-def test_decide_resolves_both_backends_and_prefers_newest_cuda(tmp_path):
+def test_decide_resolves_both_backends_and_prefers_newest_cuda_line(tmp_path):
+    """CUDA는 높은 줄(13)부터 resolve한다 — 13 줄이 없으면 12 줄. 라벨은 resolve가 찾은 실제 소수 버전이다."""
     calls = []
 
     def fake_resolve(base_dir, system=None, *, backend):
         calls.append(backend.label)
-        if backend.name == "cuda" and backend.cuda_version == "13.3":
+        if backend.name == "cuda" and backend.cuda_line == "13":
             raise FileNotFoundError("없음")
-        return ServerBinary(f"{backend.name}.exe", str(tmp_path), {}, backend)
+        found = backend.with_version("12.4") if backend.name == "cuda" else backend
+        return ServerBinary(f"{backend.name}.exe", str(tmp_path), {}, found)
 
     d = bs.decide(str(tmp_path), "Windows", "auto", "0", [_nv(0)], resolve=fake_resolve)
-    assert d.backend.name == "cuda" and d.backend.cuda_version == "12.4"
+    assert d.backend.name == "cuda" and d.backend.cuda_version == "12.4" and d.label == "CUDA 12.4"
     assert d.vulkan_binary is not None and d.vulkan_binary.backend is VULKAN
-    assert calls == ["Vulkan", "CUDA 13.3", "CUDA 12.4"]
+    assert calls == ["Vulkan", "CUDA 13.x", "CUDA 12.x"]
+
+
+def test_decide_keeps_using_existing_13_3_install_with_real_resolver(tmp_path):
+    """개발 PC 모양(bin/win-cuda-13.3-b10903, 13.4가 나오기 전 설치본) — 실제 resolve로 그대로 쓰고 라벨은 CUDA 13.3."""
+    from Core.LlamaCpp.binaries import resolve_server_binary
+
+    for name, files in (("win-vulkan-b10903", ("llama-server.exe",)),
+                        ("win-cuda-13.3-b10903", ("llama-server.exe", "cudart64_13.dll"))):
+        folder = tmp_path / "bin" / name
+        folder.mkdir(parents=True)
+        for file in files:
+            (folder / file).write_text("x")
+
+    d = bs.decide(str(tmp_path), "Windows", "auto", "0", [_nv(0)], resolve=resolve_server_binary)
+
+    assert d.error == "" and d.fallback_allowed and d.label == "CUDA 13.3"
+    assert d.binary.exe_path == str(tmp_path / "bin" / "win-cuda-13.3-b10903" / "llama-server.exe")
+    assert (tmp_path / "bin" / "win-cuda-13.3-b10903").is_dir()
+
+
+def test_forced_cuda_without_install_names_the_line():
+    """CUDA 강제인데 설치본이 없으면 소수 버전을 모르므로 줄 라벨("CUDA 13.x")로 결정한다(기동 불가 오류)."""
+    d = bs.select_backend("cuda", [_nv(0)], VK_ONLY, "Windows")
+    assert d.backend.cuda_line == "13" and d.label == "CUDA 13.x" and d.error
 
 
 def test_decide_on_linux_never_touches_cuda(tmp_path):

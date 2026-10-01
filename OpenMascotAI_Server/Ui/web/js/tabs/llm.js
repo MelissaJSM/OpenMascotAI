@@ -19,37 +19,52 @@
 //     0.5초 디바운스 조회한다(다른 탭의 TTS·ASR 값도 계산에 들어간다). 트리거 = 이 탭의 input/change·
 //     탭 표시(oma:tab-shown)·저사양 프리셋 적용(oma:apply-low-vram-preset)·원래대로 적용(oma:apply-vram-restore)·
 //     GPU 목록 변경·설정 로드. 폴링 없음.
+//   · 숫자 칸(보고서 U7) — 범위는 API 화면·서버 검증(config_service.NUMBER_RULES)과 같다. change 때 칸 옆에 사유를 보이고
+//     (num_field.js), [설정 적용]은 바꾼 값이 범위 밖이면 막는다(validateConfig — main.js가 부른다). 저장돼 있던 값이 범위
+//     밖이면 경고만. 컨텍스트는 단위(토큰)와 자비스 하한 경고(도구 목록 + 3,000, /api/state.jarvis_context)를 붙인다.
+//   · 화면 구성(보고서 U9) — 카드마다 설명서(docs/manual/ko/server/llm.md)의 쉬운 문장 한 줄. MTP·SWA·캐시 양자화·
+//     GPU 레이어·분할·샘플링은 <details> "고급 설정"으로 접고, 샘플링에 [기본값으로]. id·#tab-llm 이벤트 위임은 그대로다.
 // GPU 슬롯 로직은 llm/gpu.js에 있다.
-// EN: LLM tab — model/LoRA pick, parameters, sampling, GPU slots, backend/split dropdowns, local/API provider view
-//     and the debounced VRAM estimate. main.js calls init/applyConfig/collectConfig/onSaved/setProviderMode/setConfigCollector.
+// EN: LLM tab — model/LoRA pick, parameters, GPU slots and backend, an "advanced" <details> (MTP, SWA, cache quant,
+//     GPU layers, split, sampling with a reset button), local/API provider view, numeric field checks and the
+//     debounced VRAM estimate. main.js calls init/applyConfig/collectConfig/onSaved/validateConfig/setProviderMode/
+//     setConfigCollector.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
+import * as dirty from "../dirty.js";
+import { notify } from "../notice.js";
+import { problemOf, rawOf, renderReason, revealField, sameValue } from "../num_field.js";
 import * as gpu from "./llm/gpu.js";
 import * as modelSelect from "./llm/model_select.js";
 import * as apiView from "./llm/api_view.js";
 import { appendLog } from "./monitoring.js";
 import { t, tErr, tMeta, tMsg } from "../i18n.js";
 
-// 숫자 입력 — min/max/step/def는 Ui/untitled.ui의 해당 스핀박스 속성 그대로다
-// (명시되지 않은 속성은 Qt 기본값: QSpinBox min 0, QDoubleSpinBox min 0·max 99.99).
-// 신규 설치(config.json 없음)에서 첫 [설정 적용]이 Qt판과 같은 값을 저장해야 한다.
-// 예외: CONTEXT의 def는 Qt판(1024)이 아니라 서버 코드 기본값(server_config.LLM.CONTEXT =
-// serverSettings.context_length DDL DEFAULT = 13312)을 따른다 — 자비스 도구 카탈로그가
-// 프롬프트에서 8천 토큰 가까이 먹어 1024로는 대화가 성립하지 않는다(2026-08-27).
+// 숫자 입력 — 범위는 API 화면(api_view.js)·서버 검증(config_service.NUMBER_RULES)과 같다(보고서 U7, 정적 테스트가 대조한다).
+// def(빈 칸이 쓰는 값)는 DB 기본값(sql_schema serverSettings DEFAULT)과 같다 — 새 설치의 첫 [설정 적용]이 그 값을 저장한다.
+// CONTEXT의 def는 서버 코드 기본값(server_config.LLM.CONTEXT = serverSettings.context_length DDL DEFAULT = 13312) —
+// 자비스 도구 카탈로그가 프롬프트에서 8천 토큰 넘게 먹어 작은 값으로는 대화가 성립하지 않는다(2026-08-27). step 256은
+// 컨텍스트 값 관례(256의 배수)에 맞춘 화살표 간격이다(직접 입력은 아무 정수나 된다).
 const PARAM_NUMS = [
-  { key: "CONTEXT", id: "context", label: "컨텍스트", min: 0, max: 128000, step: 1, def: 13312, int: true }, // loc-key
+  { key: "CONTEXT", id: "context", label: "컨텍스트", min: 2048, max: 262144, step: 256, def: 13312, int: true, unit: "토큰" }, // loc-key
   { key: "GPU_LAYERS", id: "gpu-layers", label: "GPU 레이어", min: -1, max: 999, step: 1, def: -1, int: true }, // loc-key
 ];
 const SAMPLING_NUMS = [
-  { key: "LLM_TEMPERATURE", id: "temperature", label: "Temperature", min: 0, max: 99.99, step: 0.1, def: 0.5 },
-  { key: "LLM_TOP_K", id: "top-k", label: "Top K", min: 0, max: 99.99, step: 1, def: 40, int: true },
-  { key: "LLM_TOP_P", id: "top-p", label: "Top P", min: 0, max: 99.99, step: 0.01, def: 0.9 },
-  { key: "LLM_MIN_P", id: "min-p", label: "Min P", min: 0, max: 99.99, step: 0.01, def: 0.05 },
-  { key: "LLM_REPETITION_PENALTY", id: "rep-penalty", label: "Repetition Penalty", min: 1, max: 99.99, step: 0.01, def: 1.05 },
-  { key: "LLM_PRESENCE_PENALTY", id: "pre-penalty", label: "Presence Penalty", min: 0, max: 99.99, step: 0.01, def: 0 },
-  { key: "LLM_FREQUENCY_PENALTY", id: "freq-penalty", label: "Frequency Penalty", min: 0, max: 99.99, step: 0.01, def: 0 },
+  { key: "LLM_TEMPERATURE", id: "temperature", label: "Temperature", min: 0, max: 2, step: 0.1, def: 0.8 },
+  { key: "LLM_TOP_K", id: "top-k", label: "Top K", min: 0, max: 200, step: 1, def: 40, int: true },
+  { key: "LLM_TOP_P", id: "top-p", label: "Top P", min: 0, max: 1, step: 0.01, def: 0.9 },
+  { key: "LLM_MIN_P", id: "min-p", label: "Min P", min: 0, max: 1, step: 0.01, def: 0.05 },
+  { key: "LLM_REPETITION_PENALTY", id: "rep-penalty", label: "Repetition Penalty", min: 0.5, max: 2, step: 0.01, def: 1.05 },
+  { key: "LLM_PRESENCE_PENALTY", id: "pre-penalty", label: "Presence Penalty", min: -2, max: 2, step: 0.01, def: 0 },
+  { key: "LLM_FREQUENCY_PENALTY", id: "freq-penalty", label: "Frequency Penalty", min: -2, max: 2, step: 0.01, def: 0 },
 ];
+// API 화면에 같은 키의 칸이 있는 샘플링 4종 — API 모드에서는 그 칸 값이 저장되므로 로컬 칸은 보내지도 검사하지도 않는다
+const SHARED_SAMPLING = ["LLM_TEMPERATURE", "LLM_TOP_P", "LLM_PRESENCE_PENALTY", "LLM_FREQUENCY_PENALTY"];
+
+let savedNums = {};             // 마지막으로 불러오거나 저장한 숫자 설정 값(키 → 값) — "바꾸지 않은 저장값"(경고만) 판정
+let jarvisContext = null;       // /api/state.jarvis_context — {tools, history, min}, 못 받으면 null(경고 생략)
+let threadMax = 1;              // 이 PC 코어 수(state.cpu_count) — CPU 스레드 선택지 상한, 넘는 저장값은 임시 항목 + 경고
 // 기존 콤보박스(.ui) 항목 그대로 소문자다 — 저장 값이 그대로 llama-server의
 // --cache-type-k/v로 흘러가므로(Core/LlamaCpp/gpu_config.normalize_cache_type) 표기를 바꾸지 않는다
 const CACHE_QUANTS = ["f16", "q8_0", "q4_0"];
@@ -61,9 +76,10 @@ let cudaSupported = false;      // /api/state.cuda_supported
 let installedBuilds = {};       // /api/state.llama_installed_builds — {vulkan, cuda, cuda_version}
 
 // 사용자 안내는 모니터링 탭의 System 로그창에 남긴다 (llm/gpu.js의 log와 같은 래퍼)
-/** 모니터링 탭 System 로그창에 한 줄 남긴다. */
+/** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
+  notify(message, css);
 }
 
 // ── 예상 VRAM(스펙 2026-09-10 4차 §3-4) ─────────────────────────────────────
@@ -117,36 +133,27 @@ function setEstimateNotes(texts) {
 export function init(state) {
   gpu.initGpuState(state);
   const cpuCount = (state && state.cpu_count) || 1;
+  threadMax = Math.max(1, cpuCount);
 
   document.getElementById("tab-llm").innerHTML = `
     <input type="hidden" id="llm-provider-mode" value="local">
     <div id="llm-local-view">
     <div class="card">
       <div class="row"><h3>${t("모델 지정")}</h3></div>
-      ${modelSelect.html(radioHtml)}
-        <fieldset title="${t("요청당 프리필 고정비 약 -0.8s(1.3s→0.5s), RAG↔일반 턴 전환 시 SWA 되감기 재계산(실측 7.5s) 제거. 단 VRAM을 컨텍스트에 비례해 크게 더 씁니다 — 실측 20480 ctx(-c=2×CONTEXT) +11.1GB. VRAM이 포화되면 생성 속도가 1/4로 떨어져 순손해이므로 여유가 충분할 때만 켜세요. 기본 꺼짐.")}">
-          <legend>${t("SWA 전체 캐시 (--swa-full)")}</legend>
-          ${radioHtml("llm-swa", t("예"), "yes", false)}
-          ${radioHtml("llm-swa", t("아니오"), "no", true)}
-        </fieldset>
-      </div>
+      ${modelSelect.html()}
+      <div class="card-note">${t("Models/LLM 아래 폴더 하나가 모델 하나입니다. LoRA는 캐릭터 말투를 입히는 파일로, (없음)이면 순정 모델로 돌아갑니다.")}</div>
     </div>
 
     <div class="card">
       <h3>${t("파라미터")}</h3>
       <div class="row">
         ${numFieldHtml(PARAM_NUMS[0])}
-        <div class="field"><label>${t("CPU 스레드")}</label>
-          <select id="llm-threads">${optionsHtml(threadOptions(cpuCount))}</select></div>
-        <div class="field"><label>${t("캐시 양자화")}</label>
-          <select id="llm-cache-quant">${optionsHtml(CACHE_QUANTS)}</select></div>
-        ${numFieldHtml(PARAM_NUMS[1])}
+        <div class="field"><label for="llm-threads">${t("CPU 스레드")}</label>
+          <select id="llm-threads" aria-describedby="llm-threads-reason">${optionsHtml(threadOptions(cpuCount))}</select>
+          <span class="num-reason" id="llm-threads-reason"></span></div>
       </div>
-    </div>
-
-    <div class="card">
-      <h3>${t("샘플링")}</h3>
-      <div class="row">${SAMPLING_NUMS.map(numFieldHtml).join("")}</div>
+      <div id="llm-context-jarvis" class="num-reason warn" aria-live="polite"></div>
+      <div class="card-note">${t("컨텍스트는 한 번에 기억할 수 있는 대화의 길이(토큰)입니다. 그래픽카드 메모리에 가장 크게 영향을 주니 모자라면 여기부터 줄이세요. CPU 스레드는 모델을 전부 그래픽카드에 올리면 거의 영향이 없습니다.")}</div>
     </div>
 
     <div class="card">
@@ -154,24 +161,64 @@ export function init(state) {
         <span id="llm-backend-active" class="muted"></span></div>
       <div class="row">
         <div class="field" title="${t("자동: 선택 GPU가 전부 NVIDIA이고 llama.cpp (CUDA)가 설치돼 있으면 CUDA, 아니면 Vulkan. CUDA 기동에 실패하면 자동 모드에서만 Vulkan으로 한 번 재시도합니다.")}">
-          <label>${t("실행 백엔드")}</label>
+          <label for="llm-backend">${t("실행 백엔드")}</label>
           <select id="llm-backend">
             <option value="auto">${t("자동")}</option>
             <option value="vulkan">Vulkan</option>
             <option value="cuda">CUDA</option>
-          </select></div>
-        <div class="field" title="${t("행 분할(텐서 병렬)은 CUDA + GPU 2장 이상에서만. PCIe 환경에서는 프롬프트 처리는 빨라지고 토큰 생성은 느려질 수 있습니다.")}">
-          <label>${t("다중 GPU 분할 방식")}</label>
-          <select id="llm-split-mode">
-            <option value="layer">${t("레이어 분할")}</option>
-            <option value="row">${t("행 분할(텐서 병렬)")}</option>
           </select></div>
         <span id="llm-backend-note" class="muted"></span>
       </div>
       <div id="llm-gpu-slots"></div>
       <div id="llm-gpu-est-notes" class="muted"></div>
       <div class="muted">${t("가중치+KV 캐시 기준 근사치입니다. 드라이버·다른 프로그램 사용분은 포함되지 않습니다.")}</div>
+      <div id="llm-gpu-igpu-note" class="num-reason warn" hidden></div>
+      <div class="card-note">${t("실행 백엔드는 자동으로 두는 것을 권합니다. 카드가 여러 장이면 사용 체크와 비율로 몫을 나눕니다.")}</div>
     </div>
+
+    <details class="card advanced" id="llm-advanced">
+      <summary>${t("고급 설정")}<span class="muted">${t("MTP · SWA · 캐시 양자화 · GPU 레이어 · 분할 · 샘플링")}</span></summary>
+      <div class="adv-group">
+        <h4>${t("모델 옵션")}</h4>
+        <div class="row">
+          ${modelSelect.mtpHtml(radioHtml)}
+          <fieldset title="${t("요청당 프리필 고정비 약 -0.8s(1.3s→0.5s), RAG↔일반 턴 전환 시 SWA 되감기 재계산(실측 7.5s) 제거. 단 VRAM을 컨텍스트에 비례해 크게 더 씁니다 — 실측 20480 ctx(-c=2×CONTEXT) +11.1GB. VRAM이 포화되면 생성 속도가 1/4로 떨어져 순손해이므로 여유가 충분할 때만 켜세요. 기본 꺼짐.")}">
+            <legend>${t("SWA 전체 캐시 (--swa-full)")}</legend>
+            ${radioHtml("llm-swa", t("예"), "yes", false)}
+            ${radioHtml("llm-swa", t("아니오"), "no", true)}
+          </fieldset>
+        </div>
+        <div class="card-note">${t("MTP는 답을 미리 짐작해 속도를 올립니다(모델 폴더에 MTP 파일이 있을 때만). SWA 전체 캐시는 요청마다 붙는 지연을 줄이지만 그래픽카드 메모리를 크게 더 씁니다 — 메모리가 아주 넉넉할 때만 켜세요.")}</div>
+      </div>
+      <div class="adv-group">
+        <h4>${t("메모리")}</h4>
+        <div class="row">
+          <div class="field"><label for="llm-cache-quant">${t("캐시 양자화")}</label>
+            <select id="llm-cache-quant">${optionsHtml(CACHE_QUANTS)}</select></div>
+          ${numFieldHtml(PARAM_NUMS[1])}
+        </div>
+        <div class="card-note">${t("캐시 양자화를 f16에서 q8_0으로 바꾸면 캐시 메모리가 절반 가까이 줄고 답의 품질은 거의 그대로입니다. GPU 레이어는 몇 층을 그래픽카드에 올릴지 정합니다(-1이면 전부).")}</div>
+      </div>
+      <div class="adv-group">
+        <h4>${t("다중 GPU")}</h4>
+        <div class="row">
+          <div class="field" title="${t("행 분할(텐서 병렬)은 CUDA + GPU 2장 이상에서만. PCIe 환경에서는 프롬프트 처리는 빨라지고 토큰 생성은 느려질 수 있습니다.")}">
+            <label for="llm-split-mode">${t("다중 GPU 분할 방식")}</label>
+            <select id="llm-split-mode">
+              <option value="layer">${t("레이어 분할")}</option>
+              <option value="row">${t("행 분할(텐서 병렬)")}</option>
+            </select></div>
+          <span id="llm-split-note" class="muted"></span>
+        </div>
+        <div class="card-note">${t("행 분할은 CUDA에서 카드가 두 장 이상일 때만 고를 수 있습니다. Vulkan에서는 레이어 분할로 돌아갑니다.")}</div>
+      </div>
+      <div class="adv-group">
+        <div class="row"><h4>${t("샘플링")}</h4><span class="spacer"></span>
+          <button id="llm-sampling-defaults" title="${t("샘플링 일곱 칸을 기본값으로 되돌립니다. [설정 적용]을 눌러야 저장됩니다.")}">${t("기본값으로")}</button></div>
+        <div class="row">${SAMPLING_NUMS.map(numFieldHtml).join("")}</div>
+        <div class="card-note">${t("대부분은 기본값 그대로 두면 됩니다. 같은 말을 반복하면 Repetition Penalty를 1.1 정도로 올리고, 엉뚱한 소리를 하면 Temperature를 0.6 정도로 낮춰 보세요.")}</div>
+      </div>
+    </details>
     </div>
     <div id="llm-api-view" hidden>${apiView.html()}</div>`;
 
@@ -216,6 +263,89 @@ export function init(state) {
     });
   }
   gpu.onListChanged(scheduleEstimate);
+
+  // 숫자 칸 사유(보고서 U7) — 값을 바꾸고 칸을 떠날 때(change) 칸 옆에 사유를 보인다. 같은 위임 리스너가 로컬·API 두 화면을 맡는다
+  jarvisContext = (state && state.jarvis_context) || null;
+  tab.addEventListener("change", (e) => {
+    const f = e.target && e.target.dataset ? fieldOf(e.target.dataset.num, e.target.id) : null;
+    if (!f) return;
+    renderFieldReason(f);
+    if (f.key === "CONTEXT") renderJarvisHint();
+  });
+  document.getElementById("llm-sampling-defaults").addEventListener("click", resetSamplingDefaults);
+  document.getElementById("llm-threads").addEventListener("change", renderThreadsReason);
+}
+
+// ── 숫자 칸 검사(보고서 U7) ─────────────────────────────────────────────────
+/** 로컬 화면 칸 정의에 요소 id를 붙인 목록(검사·사유 표시용). */
+function localFields() {
+  return PARAM_NUMS.concat(SAMPLING_NUMS).map((f) => ({ ...f, el: `llm-${f.id}`, view: "local" }));
+}
+
+/** 이번 [설정 적용]에 실릴 숫자 칸 — collectConfig와 같은 규칙(API 모드면 샘플링 4종은 API 화면 칸, 로컬 화면 칸은 뺀다). */
+function sentFields() {
+  const api = providerMode() === "api";
+  const local = localFields().filter((f) => !(api && SHARED_SAMPLING.includes(f.key)));
+  const remote = apiView.numFields().filter((f) => api || !SHARED_SAMPLING.includes(f.key));
+  return local.concat(remote);
+}
+
+/** 칸 요소(data-num 키·id)에 맞는 칸 정의 — 로컬·API 화면 모두에서 찾는다. 없으면 null. */
+function fieldOf(key, id) {
+  if (!key) return null;
+  return localFields().concat(apiView.numFields()).find((f) => f.key === key && f.el === id) || null;
+}
+
+/** 칸 하나의 사유 줄을 그린다(num_field.renderReason). 저장값은 마지막으로 불러오거나 저장한 값. */
+function renderFieldReason(f) {
+  const input = document.getElementById(f.el);
+  if (input) renderReason(f, input, document.getElementById(`${f.el}-reason`), savedNums[f.key]);
+}
+
+/** 모든 숫자 칸의 사유를 다시 그린다(설정 로드·저장·기본값 되돌리기 뒤). 고급 설정 안에 경고가 있으면 펼친다. */
+function renderAllReasons() {
+  for (const f of localFields().concat(apiView.numFields())) renderFieldReason(f);
+  renderJarvisHint();
+  const details = document.getElementById("llm-advanced");
+  if (details && details.querySelector(".num-reason.warn:not(:empty), .num-reason.bad:not(:empty)")) details.open = true;
+}
+
+/** 컨텍스트 칸 아래 자비스 하한 경고 — 로컬 컨텍스트가 도구 목록 + 3,000토큰보다 작으면(서버가 준 기준) 한 줄. */
+function renderJarvisHint() {
+  const el = document.getElementById("llm-context-jarvis");
+  if (!el) return;
+  const input = document.getElementById("llm-context");
+  const value = input ? Number(input.value) : NaN;
+  const floor = jarvisContext && jarvisContext.min;
+  el.textContent = (floor && Number.isFinite(value) && input.value !== "" && value < floor)
+    ? t("자비스를 쓰려면 적어도 {0} 토큰이 필요합니다(도구 설명 약 {1} + 대화 기록 3,000). 이보다 작으면 도구를 제대로 못 쓸 수 있습니다.",
+        floor.toLocaleString("ko-KR"), Number(jarvisContext.tools).toLocaleString("ko-KR"))
+    : "";
+}
+
+/** 모듈 계약(main.js) — 적용을 막을 숫자 칸 문제 [{message, reveal}]. 바꾼 값이 숫자가 아니거나 범위 밖이면 문제다.
+ * 저장돼 있던 값을 그대로 둔 칸은 막지 않는다(사유 줄의 경고만, 서버도 경고만 남긴다). 순수 읽기 + 사유 줄 갱신. */
+export function validateConfig() {
+  const problems = [];
+  for (const f of sentFields()) {
+    const input = document.getElementById(f.el);
+    if (!input) continue;
+    const raw = rawOf(input);
+    const problem = problemOf(f, raw);
+    if (!problem || sameValue(raw, savedNums[f.key])) continue;
+    renderFieldReason(f);
+    const where = f.view === providerMode() ? "" : " " + (f.view === "api" ? t("(API 화면)") : t("(로컬 화면)"));
+    problems.push({ message: t("{0}: {1}", t(f.label), problem) + where, reveal: () => revealField(input) });
+  }
+  return problems;
+}
+
+/** [기본값으로] — 샘플링 일곱 칸을 기본값(DB 기본값과 같다)으로 되돌린다. 저장은 [설정 적용]이 한다. */
+function resetSamplingDefaults() {
+  for (const f of SAMPLING_NUMS) document.getElementById(`llm-${f.id}`).value = String(f.def);
+  for (const f of localFields()) if (SAMPLING_NUMS.some((s) => s.key === f.key)) renderFieldReason(f);
+  dirty.recheck();
+  log(t("샘플링을 기본값으로 되돌렸습니다 — [설정 적용]을 누르면 저장됩니다"));
 }
 
 // ws "download_progress" — 모델 목록과 CUDA 설치 상태를 한 핸들러에서 갱신한다
@@ -248,11 +378,11 @@ function updateBackendControls() {
   else if (count < 2) reason = t("GPU 2장 이상 필요");
   split.disabled = Boolean(reason);
   split.title = reason;
-  if (backend === "cuda" && cudaSupported && !installedBuilds.cuda) {
-    note.textContent = t("라이브러리 탭에서 llama.cpp (CUDA)를 받으세요. 재시작 후 반영됩니다");
-  } else {
-    note.textContent = reason ? t("행 분할: {0}", reason) : "";
-  }
+  // 분할 방식은 고급 설정 안으로 옮겼다(보고서 U9) — 행 분할을 못 쓰는 사유는 그 옆에, 백엔드 옆에는 CUDA 설치 안내만
+  const splitNote = document.getElementById("llm-split-note");
+  if (splitNote) splitNote.textContent = reason ? t("행 분할: {0}", reason) : "";
+  note.textContent = (backend === "cuda" && cudaSupported && !installedBuilds.cuda)
+    ? t("라이브러리 탭에서 llama.cpp (CUDA)를 받으세요. 재시작 후 반영됩니다") : "";
 }
 
 // 상태 라벨에서 감출 사유 — 비NVIDIA PC·리눅스에서는 이게 정상이라 괄호로 붙이면
@@ -283,11 +413,14 @@ async function refreshInstalledBuilds() {
   } catch (err) { log(t("[llama.cpp] 설치 상태 재조회 실패: {0}", tErr(err)), "log-error"); }
 }
 
-/** 숫자 입력 필드(label + input[type=number]) HTML. */
+/** 숫자 입력 필드 HTML — label(for)·input[type=number](data-num = 설정 키)·단위·사유 줄(.num-reason, 보고서 U7·U14). */
 function numFieldHtml(f) {
-  return `<div class="field"><label>${t(f.label)}</label>` +
-    `<input type="number" id="llm-${f.id}" min="${f.min}" max="${f.max}" ` +
-    `step="${f.step}" style="width:96px" value="${f.def}"></div>`;
+  const id = `llm-${f.id}`;
+  return `<div class="field"><label for="${id}">${t(f.label)}</label>` +
+    `<input type="number" id="${id}" data-num="${f.key}" min="${f.min}" max="${f.max}" ` +
+    `step="${f.step}" style="width:96px" value="${f.def}" aria-describedby="${id}-reason">` +
+    (f.unit ? `<span class="field-unit">${t(f.unit)}</span>` : "") +
+    `<span class="num-reason" id="${id}-reason"></span></div>`;
 }
 
 /** 라디오 한 개의 HTML 조각(model_select.html에도 넘겨준다). */
@@ -304,6 +437,41 @@ function optionsHtml(values) {
 /** CPU 스레드 드롭다운 항목("1"부터 cpuCount까지). */
 function threadOptions(cpuCount) {
   return Array.from({ length: Math.max(1, cpuCount) }, (_, i) => String(i + 1));
+}
+
+/** 저장된 CPU 스레드를 드롭다운에 고른다(W2 검토 후속) — 1~이 PC 코어 수 밖의 저장값(다른 PC에서 옮긴 DB·0)은 그 값을
+ * 임시 항목(data-kept)으로 넣어 고른 채 둔다. 목록에 없다고 무시하면 화면은 "1"이 되고, 다른 칸을 적용할 때 1로 조용히
+ * 바뀌어 저장된다(기존 저장값은 경고만 — 보고서 U7). 옆 사유 줄에 경고를 보인다. 저장 뒤(onSaved)에도 다시 맞춘다. */
+function applyThreads(value) {
+  const sel = document.getElementById("llm-threads");
+  sel.querySelectorAll("option[data-kept]").forEach((o) => o.remove());
+  const n = Number(value);
+  if (Number.isInteger(n) && (n < 1 || n > threadMax)) {
+    const opt = document.createElement("option");
+    opt.value = opt.textContent = String(n);
+    opt.dataset.kept = "1";
+    if (n < 1) sel.prepend(opt); else sel.append(opt);
+  }
+  setSelect("llm-threads", value);
+  renderThreadsReason();
+}
+
+/** CPU 스레드 사유 줄 — 고른 값이 1~이 PC 코어 수 밖이면(임시 항목 = 저장값뿐) 바꾸지 않으면 그대로 저장된다는 노란 경고. */
+function renderThreadsReason() {
+  const sel = document.getElementById("llm-threads");
+  const reason = document.getElementById("llm-threads-reason");
+  if (!sel || !reason) return;
+  const n = Number(sel.value);
+  reason.classList.remove("bad", "warn", "info");
+  if (n > threadMax) {
+    reason.textContent = t("저장돼 있던 값이 이 PC 코어 수({0})보다 많습니다 — 바꾸지 않으면 그대로 저장됩니다", threadMax);
+  } else if (n < 1) {
+    reason.textContent = t("저장돼 있던 값이 권장 범위({0}) 밖입니다 — 바꾸지 않으면 그대로 저장됩니다", `1~${threadMax}`);
+  } else {
+    reason.textContent = "";
+    return;
+  }
+  reason.classList.add("warn");
 }
 
 // ── 라디오 유틸 ──────────────────────────────────────────────────────────────
@@ -342,7 +510,7 @@ export function applyConfig(data) {
   for (const f of PARAM_NUMS.concat(SAMPLING_NUMS)) {
     if (has(f.key)) document.getElementById(`llm-${f.id}`).value = String(data[f.key]);
   }
-  if (has("CPU_THREADS")) setSelect("llm-threads", data.CPU_THREADS);
+  if (has("CPU_THREADS")) applyThreads(data.CPU_THREADS);
   if (has("CACHE_QUANT")) setSelect("llm-cache-quant", data.CACHE_QUANT);
 
   if (has("BACKEND")) setSelect("llm-backend", data.BACKEND);
@@ -351,6 +519,9 @@ export function applyConfig(data) {
   gpu.applyGpuConfig(data);
   // 복원된 GPU 선택까지 반영된 뒤에 분할 드롭다운의 활성 상태를 정한다
   updateBackendControls();
+  // 불러온 숫자 값을 "저장값"으로 기억하고 사유를 그린다 — 범위 밖 저장값은 처음부터 경고로 보인다(보고서 U7)
+  for (const f of localFields().concat(apiView.numFields())) if (has(f.key)) savedNums[f.key] = data[f.key];
+  renderAllReasons();
   scheduleEstimate();                // 스냅샷 로드 뒤 1회(프로그램 반영은 input/change를 쏘지 않는다)
 }
 
@@ -394,12 +565,18 @@ export function collectConfig() {
 }
 
 // 저장 성공 시에만 모델 선택 폴백 기준을 옮긴다(model_select.markSaved 참고).
-/** 저장 결과 훅(main.js) — 성공했을 때만 model_select의 폴백 기준을 옮기고 첫 API 전환 안내를 내린다. */
+/** 저장 결과 훅(main.js) — 성공했을 때만 model_select의 폴백 기준·숫자 저장값을 옮기고 첫 API 전환 안내를 내린다.
+ * 거부면 API 설정 사유(base_url 등)를 API 화면 연결 카드에 한 줄로 보인다(S3 후속). */
 export function onSaved(result) {
   if (result && result.ok) {
     modelSelect.markSaved();
     apiView.showSetupNote(false);
+    const sent = collectConfig();
+    for (const f of sentFields()) if (sent[f.key] !== undefined) savedNums[f.key] = sent[f.key];
+    applyThreads(sent.CPU_THREADS);    // 새 저장값이 범위 안이면 임시 항목·경고를 걷는다
+    renderAllReasons();
   }
+  apiView.showSaveProblems(result);
 }
 
 // ── 잡동사니 ─────────────────────────────────────────────────────────────────

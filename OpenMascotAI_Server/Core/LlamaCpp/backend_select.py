@@ -44,7 +44,7 @@ class BackendDecision:
 
     @property
     def label(self) -> str:
-        """표시용 백엔드 이름("Vulkan"/"CUDA 13.3")."""
+        """표시용 백엔드 이름("Vulkan"/"CUDA 13.4") — CUDA는 설치본의 실제 소수 버전, 설치본이 없으면 줄("CUDA 13.x")."""
         return self.backend.label
 
 
@@ -213,8 +213,9 @@ def decide(base_dir: str, system: str, setting: str, gpu_index_csv: str, all_gpu
     해제하고 구버전을 정리한다 — 즉 이 함수는 순수 조회가 아니라 **기동 경로에서만**
     부를 동작이다(상태 표시용으로 부르지 말 것).
     설정이 vulkan이면 CUDA는 아예 건드리지 않는다(사용자가 끈 백엔드의 아카이브를
-    해제·정리하지 않는다). CUDA는 높은 버전부터 첫 설치본을 쓰며, FileNotFoundError는
-    미설치, 그 외 예외는 사유로 기록한다.
+    해제·정리하지 않는다). CUDA는 높은 줄(13 → 12)부터 첫 설치본을 쓰며 — 줄 안에서는 소수
+    버전과 무관하게 최고 빌드이고 결정의 백엔드는 resolve가 찾은 소수 버전("CUDA 13.3")이다 —
+    FileNotFoundError는 미설치, 그 외 예외는 사유로 기록한다.
     """
     setting = gpu_config.normalize_backend(setting)
     gpus = selected_gpus(gpu_index_csv, all_gpus)

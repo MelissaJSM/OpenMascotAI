@@ -4,6 +4,7 @@
 //   · 테이블 드롭다운(행 수 표시) + 새로고침 → 그리드 (페이지 50행)
 //   · 셀 더블클릭 → textarea 인라인 편집 (Enter 저장 · Shift+Enter 줄바꿈 · Esc 취소)
 //   · 행 클릭 선택 → [선택 행 삭제] (logs 외 테이블에선 비활성, confirm 1회)
+//   · 키보드(보고서 U14) — 셀은 Tab으로 옮겨 다니고(tabindex), Enter = 편집(더블클릭과 같다), Space = 그 행 선택(클릭과 같다)
 //   · 렌더는 전부 textContent — 서버/DB 문자열을 HTML로 해석하지 않는다 (XSS 차단)
 //   · 결과는 SQL 탭 로그 영역(#sql-clear-log)과 모니터링 System 로그 양쪽에 남긴다
 //     (sql.js의 tabLog를 import하면 순환이 생기므로 여기서 다시 감쌌다 — gpu.js 관례)
@@ -16,6 +17,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import * as dirty from "../../dirty.js";
+import { notify } from "../../notice.js";
 import { reloadPage, reloadState } from "../../reload.js";
 import { appendLog } from "../monitoring.js";
 import { t, tErr, tMsg } from "../../i18n.js";
@@ -33,9 +35,10 @@ let offset = 0;             // 현재 페이지 시작 오프셋
 let selectedPk = null;      // 선택 행의 PK 값 (없으면 null)
 let editing = false;        // 편집 textarea 열림 여부 (동시 편집 방지)
 
-/** 모니터링 탭 System 로그창에 한 줄 남긴다. */
+/** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
+  notify(message, css);
 }
 
 // SQL 탭 로그 영역에 직접 추가 — sql.js tabLog와 같은 포맷 (순환 import 회피)
@@ -57,7 +60,7 @@ export function browserCardHtml() {
     <div class="card">
       <h3>${t("DB 브라우저")}</h3>
       <div class="row">
-        <div class="field"><label>${t("테이블")}</label>
+        <div class="field"><label for="sqlb-table">${t("테이블")}</label>
           <select id="sqlb-table"></select></div>
         <button id="sqlb-refresh">${t("새로고침")}</button>
         <button id="sqlb-delete" class="danger" disabled>${t("선택 행 삭제")}</button>
@@ -70,6 +73,7 @@ export function browserCardHtml() {
       </div>
       <div class="row"><span class="muted">
         ${t("셀 더블클릭으로 편집 (Enter 저장 · Shift+Enter 줄바꿈 · Esc 취소).")}
+        ${t("키보드: Tab으로 칸 이동 · Enter 편집 · Space 행 선택.")}
         ${t("행 삭제는 logs 테이블만 · 로그 초기화는 로그에서 추출된 기억까지 지웁니다(직접 작성한 기억은 유지) · 설정 초기화는 대화를 유지합니다.")}
       </span></div>
       <div class="row"><div id="sqlb-grid" class="sqlb-grid grow"></div></div>
@@ -216,7 +220,13 @@ function renderGrid() {
     row.forEach((value, colIdx) => {
       const td = document.createElement("td");
       paintCell(td, value);
+      td.tabIndex = 0;                                     // 키보드로 칸을 옮겨 다닌다(보고서 U14)
       td.addEventListener("dblclick", () => beginEdit(td, rowIdx, colIdx));
+      td.addEventListener("keydown", (ev) => {
+        if (ev.target !== td) return;                      // 편집 중인 textarea의 키는 그쪽 처리기가 받는다
+        if (ev.key === "Enter") { ev.preventDefault(); beginEdit(td, rowIdx, colIdx); }
+        else if (ev.key === " ") { ev.preventDefault(); selectRow(tr, row, pkIdx); }
+      });
       tr.appendChild(td);
     });
     tbody.appendChild(tr);
@@ -270,14 +280,16 @@ function beginEdit(td, rowIdx, colIdx) {
   const ta = document.createElement("textarea");
   ta.value = original === null || original === undefined ? "" : String(original);
   ta.rows = 3;
+  ta.setAttribute("aria-label", t("{0} 편집 — Enter 저장 · Esc 취소", `${currentTable}.${columns[colIdx].name}`));
   td.textContent = "";
   td.appendChild(ta);
   ta.focus();
 
-  /** 편집 취소 — 원래 값으로 셀을 되돌린다. */
+  /** 편집 취소 — 원래 값으로 셀을 되돌리고 키보드 초점을 그 칸에 돌려준다. */
   const cancel = () => {
     editing = false;
     paintCell(td, original);
+    td.focus();
   };
   ta.addEventListener("keydown", async (ev) => {
     if (ev.key === "Escape") { cancel(); return; }
@@ -309,6 +321,7 @@ async function saveCell(td, rowIdx, colIdx, value, cancel) {
       rows[rowIdx][colIdx] = value;
       editing = false;
       paintCell(td, value);
+      td.focus();                                    // 키보드로 이어서 다른 칸을 고칠 수 있게
       const saved = t("저장됨: {0}", name) + (out.hint ? ` — ${tMsg(out, "hint")}` : "");
       if (currentTable === SETTINGS_TABLE) {
         // 관리 서버 설정이 바뀌었다 — 모든 탭 폼을 새 값으로 다시 채운다(옛 폼으로 적용하면 이 칸이 덮인다, D6)

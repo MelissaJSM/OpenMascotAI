@@ -4,7 +4,8 @@
    색상은 CSS 변수 한 곳에서만 정의하고, 컴포넌트는 변수만 참조한다.
    Ui/web/css/style.css — index.html이 유일하게 로드하는 스타일시트. 구역 순서: 팔레트 → 레이아웃(사이드바·하단 묶음·탭) →
    공통 컴포넌트(카드·버튼·폼·진행 바) → 탭별 요소(모니터링 GPU·로그 창·DB 그리드·상태색) → 모달·파일 선택기 →
-   스크롤바 → 연결 끊김 배너·실패 카드·안내 카드 → 사이드바 배너 → 모니터링/라이브러리/LLM 탭 전용.
+   스크롤바 → 연결 끊김 배너·실패 카드·안내 카드 → 사이드바 배너 → 모니터링/라이브러리/LLM 탭 전용 →
+   사이드바 결과 알림·숫자 칸 사유·LLM 고급 설정·라이브러리 배지·모니터링 시작하기/진단 카드.
    문자열 값(content: 등)에 한국어를 넣지 않는다(i18n 게이트).
    EN: The only stylesheet of the admin panel — palette tokens first, then layout, shared components,
        per-tab elements, modal/file picker, and tab-specific additions at the end. No external fonts or CDNs.
@@ -367,8 +368,13 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
   -webkit-user-select: text;
   user-select: text;
   cursor: text;
+  /* 세로 크기 조절(보고서 U19) — 오른쪽 아래 모서리를 끌어 늘린다. 작은 로그창(기억·DB 탭 72~96px)도 같이 쓴다 */
+  resize: vertical;
+  min-height: 48px;
 }
 .log-pane > div { min-height: 1.45em; }
+/* "경고·오류만"(monitoring.js) — 정보·성공 줄을 숨긴다(지우지 않으므로 끄면 그대로 돌아온다) */
+.log-pane.only-problems > div:not(.log-warning):not(.log-error):not(.log-critical) { display: none; }
 
 /* ── DB 브라우저 그리드 (SQL 탭) ──────────────────────────────────────── */
 .sqlb-grid {
@@ -401,6 +407,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 .sqlb-grid tbody tr { cursor: pointer; }
 .sqlb-grid tbody tr:hover { background: var(--panel-hi); }
 .sqlb-grid tbody tr.selected { background: rgba(90, 140, 255, .18); }
+/* 키보드로 칸을 옮겨 다닐 때(Tab) 지금 칸 — Enter 편집·Space 행 선택(sql/browser.js, 보고서 U14) */
+.sqlb-grid td:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 #mem-grid tbody tr { cursor: default; }          /* 기억 탭 행은 클릭 대상이 아니다 (버튼만) */
 .sqlb-grid td > textarea { width: 100%; box-sizing: border-box; min-height: 56px; }
 
@@ -478,6 +486,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
   background: var(--accent);
   color: #0d1220;
 }
+/* 키보드 탐색(filepicker.js, 보고서 U14) — Tab으로 온 항목. Enter 열기·고르기, Space 고르기, Esc 닫기 */
+.fp-dir:focus-visible, .fp-file:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* ── 스크롤바 ─────────────────────────────────────────────────────────── */
 * { scrollbar-color: #3a4150 transparent; scrollbar-width: thin; }
@@ -531,7 +541,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 /* LLM 프로바이더 모드 세그먼트 토글(모니터링 상단) */
 .seg { display: inline-flex; margin-left: auto; border: 1px solid var(--border, #444); border-radius: 6px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; padding: 4px 12px; opacity: .7; }
-.seg button.active { opacity: 1; font-weight: 600; background: var(--accent, #3a6ea5); color: #fff; }
+/* 켜진 쪽 글자는 accent 단추와 같은 짙은 색 — 흰 글자(3.2:1)는 대비가 모자랐다(5.8:1, 보고서 U14) */
+.seg button.active { opacity: 1; font-weight: 600; background: var(--accent, #3a6ea5); color: #0d1220; }
 .seg button.pending::after { content: attr(data-pending-label);font-size: .85em; font-weight: 400; opacity: .85; }
 /* 저사양·원래대로 묶음(모니터링, API 모드에서만 보인다) — 묶음 안 버튼 간격은 .row의 gap과 같게 */
 #mon-vram-presets:not([hidden]) { display: inline-flex; align-items: center; gap: var(--gap); }
@@ -555,3 +566,87 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 .gpu-est + .row { margin-top: 8px; }        /* .row + .row 간격이 est 줄 삽입으로 끊기지 않게 */
 .gpu-est-warn { color: var(--warn); }
 .gpu-est-over { color: var(--err); font-weight: 600; }
+
+/* ── 사이드바: 결과 알림(js/notice.js, 보고서 U1) — [설정 적용] 바로 위. 왼쪽 띠 색이 종류(성공·경고·실패) ── */
+.result-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 6px 6px 6px 8px;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+.result-notice.notice-ok    { border-left-color: var(--ok); }
+.result-notice.notice-warn  { border-left-color: var(--warn); }
+.result-notice.notice-error { border-left-color: var(--err); }
+.result-notice .notice-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.result-notice .notice-msg {
+  display: -webkit-box;                 /* 세 줄까지만 — 전체 문구는 툴팁(title)과 System 로그 */
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-all;
+}
+.result-notice.notice-ok .notice-text    { color: var(--ok); }
+.result-notice.notice-warn .notice-text  { color: var(--warn); }
+.result-notice.notice-error .notice-text { color: #ff8a87; }
+.result-notice .notice-close { flex: 0 0 auto; padding: 0 4px; border: 0; background: transparent; color: var(--muted); }
+.result-notice .notice-text:hover:not(:disabled) { background: transparent; text-decoration: underline; }
+
+/* ── 숫자 칸 옆 사유·단위(tabs/llm.js·llm/api_view.js, 보고서 U7) ─────────────── */
+.field-unit { color: var(--muted); }
+.num-reason { font-size: 12px; }
+.num-reason:empty { display: none; }
+.num-reason.bad { color: #ff8a87; }
+.num-reason.warn { color: var(--warn); }
+.num-reason.info { color: var(--muted); }
+input[type="number"].bad { border-color: var(--err); }
+
+/* ── 탭: LLM — 카드 아래 쉬운 설명 한 줄·고급 설정 접기(보고서 U9) ─────────────── */
+.card-note { margin-top: 8px; font-size: 12px; color: var(--muted); }
+details.advanced > summary {
+  cursor: pointer;
+  font-weight: 600;
+  list-style-position: inside;
+}
+details.advanced > summary .muted { font-weight: 400; margin-left: 6px; }
+details.advanced[open] > summary { margin-bottom: 10px; }
+details.advanced .adv-group + .adv-group { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+details.advanced .adv-group > h4 { margin-bottom: 6px; }
+
+/* ── 탭: 라이브러리 — 설치됨 배지·용량(tabs/library.js, 보고서 U5) ───────────────── */
+.lib-badge {
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+}
+.lib-badge:empty { display: none; }
+.lib-badge.installed { color: var(--ok); border-color: var(--ok); }
+.lib-badge.pending { color: var(--muted); }
+.lib-size:empty { display: none; }
+
+/* ── 탭: 모니터링 — 시작하기 카드·DB 카드·최근 진단·실행 정보(보고서 U8·U19·U20) ──────── */
+.setup-step { align-items: center; flex-wrap: nowrap; }       /* 긴 안내 글은 그 칸 안에서 줄을 바꾸고 버튼은 오른쪽에 둔다 */
+.setup-step > button { flex: 0 0 auto; }
+.setup-step .step-mark { width: 1.4em; flex: 0 0 auto; text-align: center; font-weight: 700; color: var(--muted); }
+.setup-step.done .step-mark { color: var(--ok); }
+.setup-step .step-name { min-width: 92px; flex: 0 0 auto; font-weight: 600; }
+.setup-step .step-text { flex: 1 1 auto; min-width: 0; color: var(--muted); }
+#mon-diag .diag-line { font-family: var(--mono); font-size: 12px; word-break: break-all; color: #ff8a87; }
+#mon-diag .diag-line.diag-port { color: var(--warn); }
+.mon-runtime:empty { display: none; }
+#mon-usage tr.mon-usage-model:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

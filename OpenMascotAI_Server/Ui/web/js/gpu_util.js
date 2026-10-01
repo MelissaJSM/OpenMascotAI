@@ -1,13 +1,14 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/gpu_util.js
 // GPU 사용량 표기 공통 규칙 — LLM 탭 · TTS/필터 탭 · 모니터링 탭이 같은 문구를 쓴다.
-// ws "gpu" 이벤트 항목 형태: {gpu_id, gpu_name, gpu_total, gpu_used}
-//   · gpu_used는 사용량 provider(PDH/NVML/sysfs)가 값을 못 주면 null로 온다
+// ws "gpu" 이벤트 항목 형태: {gpu_id, gpu_name, gpu_total, gpu_used, gpu_load, integrated, …}
+//   · gpu_used·gpu_load는 사용량 provider(PDH/NVML/sysfs)가 값을 못 주면 null로 온다
+//   · integrated는 Vulkan 장치 종류가 내장 그래픽인지 — 이름 뒤 "(내장)"(gpuLabel)
 //   · 원본 규칙은 Ui/gpu_panel.py update_gpu_usage(줄 128~161)
 // 호출처: tabs/llm/gpu.js · tabs/ttsfilter/aux_gpu.js · tabs/asr.js(선택 슬롯) · tabs/monitoring.js(GPU 카드).
 // EN: Shared GPU-usage formatting for the LLM / TTS-filter / ASR slot pickers and the monitoring card —
-//     percent, label text, and a config signature (id:name:total) used to rebuild rows only when the
-//     GPU list itself changes. Input is one item of the ws "gpu" event.
+//     percent, usage text, the row name (marking integrated GPUs) and a config signature (id:name:total) used to
+//     rebuild rows only when the GPU list itself changes. Input is one item of the ws "gpu" event.
 // ──────────────────────────────────────────────────────────────────────────────
 import { t } from "./i18n.js";
 
@@ -29,6 +30,13 @@ export function usageText(info) {
   const pct = usagePercent(info);
   if (pct === null) return t("--% (사용량 미지원 / {0}MB)", total);
   return `${pct.toFixed(1)}% (${info.gpu_used}MB / ${total}MB)`;
+}
+
+// GPU 행 이름 — "이름 (총메모리MB)", 내장 그래픽(ws "gpu" 항목의 integrated, 조사 A8 #9)이면 "(내장)"을 덧붙인다.
+// 선택 슬롯(LLM·TTS/감정·음성인식)과 모니터링 카드가 같은 표기를 쓴다. GPU 이름은 드라이버 문자열 — textContent로만 넣을 것.
+/** GPU 표시 이름("이름 (12288MB)" 또는 "이름 (2048MB) (내장)"). */
+export function gpuLabel(info) {
+  return `${info.gpu_name} (${info.gpu_total}MB)` + (info.integrated ? " " + t("(내장)") : "");
 }
 
 // GPU 목록 구성의 서명 — gpu_id·이름·용량만 쓴다. 사용량(gpu_used)은 매 틱 바뀌므로 뺀다.
