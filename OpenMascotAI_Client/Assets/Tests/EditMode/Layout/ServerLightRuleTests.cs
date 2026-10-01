@@ -36,6 +36,31 @@ namespace OpenMascotAI.Layout.Tests
             Assert.AreEqual(StatusLightState.Error, ServerLightRule.Light(ServerLink.Disconnected));
         }
 
+        // 접속 토큰 거부(보안 S2 2단계, S7 검토 (d)) — 끊김과 따로 보여 "서버가 꺼졌다"로 오인하지 않게
+        [Test]
+        public void AccessDenied_WhenClosedAndServerRejectedTheToken()
+        {
+            Assert.AreEqual(ServerLink.AccessDenied, ServerLightRule.Decide(false, false, true, accessDenied: true));
+            Assert.AreEqual(ServerLink.AccessDenied, ServerLightRule.Decide(false, false, false, accessDenied: true), "첫 시도부터 거부");
+            Assert.AreEqual(ServerLink.Connected, ServerLightRule.Decide(true, true, true, accessDenied: true), "붙었으면 거부 표식은 낡은 것");
+            Assert.AreEqual(ServerLink.Disconnected, ServerLightRule.Decide(false, false, true, accessDenied: false));
+        }
+
+        [Test]
+        public void AccessDenied_IsRed()
+            => Assert.AreEqual(StatusLightState.Error, ServerLightRule.Light(ServerLink.AccessDenied));
+
+        // 실패가 많아 잠시 막힘(429) — 토큰을 이제 맞게 고쳤어도 서버의 실패 창이 지날 때까지 막힌다. "토큰이 맞지 않아요"와 따로 보인다(K8 검토 4).
+        [Test]
+        public void AccessThrottled_WhenServerSaysTooManyAttempts()
+        {
+            Assert.AreEqual(ServerLink.AccessThrottled, ServerLightRule.Decide(false, false, true, accessDenied: true, throttled: true));
+            Assert.AreEqual(ServerLink.AccessDenied, ServerLightRule.Decide(false, false, true, accessDenied: true, throttled: false));
+            Assert.AreEqual(ServerLink.Disconnected, ServerLightRule.Decide(false, false, true, accessDenied: false, throttled: true), "거부 표식이 없으면 무시");
+            Assert.AreEqual(ServerLink.Connected, ServerLightRule.Decide(true, true, true, accessDenied: true, throttled: true), "붙었으면 낡은 표식");
+            Assert.AreEqual(StatusLightState.Error, ServerLightRule.Light(ServerLink.AccessThrottled));
+        }
+
         [Test]
         public void Connecting_IsOrangeAndDistinctFromOffAndError()
         {

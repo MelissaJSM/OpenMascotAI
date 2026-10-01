@@ -72,6 +72,29 @@ namespace OpenMascotAI.Server.Protocol
             return addr.Equals(System.Net.IPAddress.Any) || addr.Equals(System.Net.IPAddress.IPv6Any);
         }
 
+        /// <summary>WebSocket·음성 파일 URL에 붙이는 접속 토큰 쿼리 이름(서버 access_guard.TOKEN_QUERY_KEY와 같다).</summary>
+        public const string TokenQueryKey = "token";
+
+        /// <summary>
+        /// url 뒤에 token=… 쿼리를 붙인다(보안 S2 2단계 — WebSocket 접속 주소·음성 파일 주소). 토큰이 비면(공백뿐 포함) url 그대로.
+        /// 이미 쿼리가 있으면 &amp;로 잇고, 값은 앞뒤 공백을 지운 뒤 Uri.EscapeDataString으로 인코딩한다. url이 null이면 빈 문자열로 본다.
+        /// 결과 문자열에는 토큰이 들어 있으니 로그에 남기지 않는다(접속하는 순간에만 만든다).
+        /// </summary>
+        public static string WithToken(string url, string token)
+        {
+            url ??= "";
+            var t = (token ?? "").Trim();
+            if (t.Length == 0) return url;
+            return url + (url.IndexOf('?') >= 0 ? "&" : "?") + TokenQueryKey + "=" + Uri.EscapeDataString(t);
+        }
+
+        /// <summary>HTTP Authorization 머리글 값 "Bearer &lt;토큰&gt;"(앞뒤 공백 제거) — 토큰이 비면 null(머리글을 붙이지 않는다).</summary>
+        public static string BearerHeader(string token)
+        {
+            var t = (token ?? "").Trim();
+            return t.Length == 0 ? null : "Bearer " + t;
+        }
+
         /// <summary>ip/port/clientId로 URL 묶음을 만든다. 빈 ip/port는 기본값으로, 앞뒤 공백은 잘라낸다. 예외를 던지지 않는다.</summary>
         public static ServerUrls Build(string ip, string port, string clientId)
         {

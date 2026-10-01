@@ -273,7 +273,9 @@ namespace OpenMascotAI.JarvisHost
                 ? gm.CharacterHost.Current.Id : "(없음)";   // loc-ignore 도구 결과(LLM 전용)
             bool connected = _server != null && _server.IsConnected;
             // TTS(목소리)는 서버 /health.tts_enabled에서 온다 — 구버전 서버라 값이 없으면 "알 수 없음"(M13).
-            string tts = RuntimeState.ServerTtsEnabled == 1 ? "켜짐" : RuntimeState.ServerTtsEnabled == 0 ? "꺼짐" : "알 수 없음";   // loc-ignore 도구 결과(LLM 전용)
+            // 조용한 모드(F10)면 서버 설정과 무관하게 목소리가 나가지 않는다 — 모델이 "왜 소리가 없냐"에 맞게 답하도록 이유를 붙인다.
+            string tts = S.Current != null && S.Current.misc.quietMode ? "꺼짐(조용한 모드)"   // loc-ignore 도구 결과(LLM 전용)
+                : RuntimeState.ServerTtsEnabled == 1 ? "켜짐" : RuntimeState.ServerTtsEnabled == 0 ? "꺼짐" : "알 수 없음";   // loc-ignore 도구 결과(LLM 전용)
             return $"리얼톡(관찰): {(RuntimeState.IsRealTalk ? "켜짐" : "꺼짐")}, " +   // loc-ignore 도구 결과(LLM 전용)
                    $"생각 모드: {(RuntimeState.IsThink ? "켜짐" : "꺼짐")}, " +   // loc-ignore 도구 결과(LLM 전용)
                    $"목소리(TTS): {tts}, " +   // loc-ignore 도구 결과(LLM 전용)

@@ -38,6 +38,15 @@ namespace OpenMascotAI.Layout
             return true;
         }
 
+        /// <summary>같은 실행에서 여러 번 띄울 수 있는 안내를 넣는다(새 대화 시작 결과처럼 사용자가 다시 할 수 있는 동작의 결과) —
+        /// 이미 대기 중인 같은 문구만 거르고, "한 번만" 기록(Enqueue)과는 섞이지 않는다. 비었으면 false.</summary>
+        public bool EnqueueRepeatable(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text) || _pending.Contains(text)) return false;
+            _pending.Add(text);
+            return true;
+        }
+
         /// <summary>
         /// 시도 간격이 지났으면 맨 앞 문구를 show로 띄워 본다(show가 true = 띄웠다). 띄웠으면 대기열에서 빼고 true.
         /// 생략됐으면(false) 남겨 두고 다음 간격 뒤에 다시 본다.

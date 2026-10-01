@@ -212,7 +212,8 @@ namespace OpenMascotAI.Intro
                     string continueLabel = IntroFlowModel.ContinueLabel(failure);
                     view.ShowFailure(IntroFlowModel.FailureText(failure, outcome.Kind), continueLabel);
                     _decision = Decision.None;
-                    if (failure == IntroFailure.Server || failure == IntroFailure.ServerNotReady)
+                    // 접속 토큰 거부도 같다 — 토큰은 메인 씬의 설정 창 서버 탭에서 고치므로 실패 화면에 멈춰 있을 이유가 없다(보안 S2 2단계).
+                    if (failure == IntroFailure.Server || failure == IntroFailure.ServerNotReady || failure == IntroFailure.AccessDenied)
                         yield return CountdownToContinue(continueLabel);   // D21 — 자동 실행 때 실패 화면에 멈춰 있지 않게
                     else
                         yield return new WaitUntil(() => _decision != Decision.None);
@@ -397,6 +398,8 @@ namespace OpenMascotAI.Intro
             var status = ServerHealthStatus.Failed;
             yield return TakeOrCheckServerHealth(s => status = s);
             if (status == ServerHealthStatus.Ready) { onDone(StepOutcome.Success()); yield break; }
+            // 접속 토큰 거부(401·429) — 서버가 꺼진 것과 따로 알린다(보안 S2 2단계). 다시 물어도 실패만 쌓이니 기다리지 않는다.
+            if (status == ServerHealthStatus.AccessDenied) { onDone(StepOutcome.Fail(IntroFailure.AccessDenied)); yield break; }
             if (status != ServerHealthStatus.WarmingUp) { onDone(StepOutcome.Fail(IntroFailure.Server)); yield break; }
 
             var wait = new ServerWarmupWait();
@@ -417,6 +420,7 @@ namespace OpenMascotAI.Intro
                 }
                 yield return CheckServerHealth(s => status = s);
                 if (_decision == Decision.Continue) { SkipWarmup(onDone); yield break; }   // 확인하는 사이(최대 3초) 누른 것
+                if (status == ServerHealthStatus.AccessDenied) { onDone(StepOutcome.Fail(IntroFailure.AccessDenied)); yield break; }
                 switch (wait.Observe(status, Time.realtimeSinceStartup - start))
                 {
                     case WarmupVerdict.Ready:
@@ -475,6 +479,9 @@ namespace OpenMascotAI.Intro
             }
             using (req)
             {
+                // 접속 토큰(보안 S2 2단계) — 다른 기기 서버가 토큰을 켰으면 HTTP는 Bearer 머리글만 받는다. 없으면 401로 "서버 없음"처럼 보였다.
+                var bearer = OpenMascotAI.Server.Protocol.ServerUrls.BearerHeader(S.Current.server.accessToken);
+                if (bearer != null) req.SetRequestHeader("Authorization", bearer);
                 req.timeout = HealthTimeoutSec;
                 yield return req.SendWebRequest();
 

@@ -37,6 +37,29 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
+        public void Repeatable_CanBeShownAgainLater_ButNotQueuedTwice()
+        {
+            // 새 대화 시작 결과처럼 사용자가 다시 할 수 있는 동작의 안내는 실행 중 여러 번 띄운다 — 대기 중인 같은 문구만 거른다.
+            var q = new NoticeQueue();
+            Assert.IsTrue(q.EnqueueRepeatable("R"));
+            Assert.IsFalse(q.EnqueueRepeatable("R"), "이미 대기 중");
+            Assert.IsTrue(q.TryShowNext(0f, _ => true));
+            Assert.IsTrue(q.EnqueueRepeatable("R"), "띄운 뒤에는 다시 넣을 수 있다");
+            Assert.IsTrue(q.TryShowNext(NoticeQueue.RetrySec, _ => true));
+            Assert.IsFalse(q.EnqueueRepeatable(""), "빈 문구");
+            Assert.IsFalse(q.EnqueueRepeatable(null));
+        }
+
+        [Test]
+        public void Repeatable_DoesNotBlockOnceOnlyNotices()
+        {
+            var q = new NoticeQueue();
+            Assert.IsTrue(q.EnqueueRepeatable("X"));
+            Assert.IsTrue(q.TryShowNext(0f, _ => true));
+            Assert.IsTrue(q.Enqueue("X"), "한 번만 안내 기록과 섞이지 않는다");
+        }
+
+        [Test]
         public void SameText_IsShownOncePerRun()
         {
             var q = new NoticeQueue();

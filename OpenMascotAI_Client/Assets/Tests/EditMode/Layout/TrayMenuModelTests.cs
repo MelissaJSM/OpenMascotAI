@@ -13,6 +13,8 @@ namespace OpenMascotAI.Layout.Tests
             {
                 OpenSettings = () => { }, OpenLogs = () => { }, ToggleMascot = () => { }, CenterMascot = () => { },
                 ResetPlacement = () => { },
+                StartNewConversation = () => { },
+                ToggleQuiet = () => { }, QuietOn = () => false,
                 ToggleMic = () => { }, ToggleRealTalk = () => { }, ToggleThink = () => { },
                 ToggleJarvis = () => { },
                 ToggleDockLeft = () => { },
@@ -34,8 +36,8 @@ namespace OpenMascotAI.Layout.Tests
             var labels = items.Select(i => i.Kind == TrayItemKind.Separator ? "---" : i.Label).ToArray();
             Assert.That(labels, Is.EqualTo(new[]
             {
-                "설정", "로그", "마스코트 표시", "가운데로 불러오기", "위치·크기 초기화", "---",
-                "마이크", "리얼톡", "생각 모드", "자비스 모드", "상태등 왼쪽에 표시", "---",
+                "설정", "로그", "새 대화 시작", "마스코트 표시", "가운데로 불러오기", "위치·크기 초기화", "---",
+                "마이크", "조용한 모드", "리얼톡", "생각 모드", "자비스 모드", "상태등 왼쪽에 표시", "---",
                 "잠금", "가이드", "About me", "비밀번호 관리", "설정 초기화", "업데이트", "---",
                 "재시작", "종료",
             }));
@@ -217,6 +219,68 @@ namespace OpenMascotAI.Layout.Tests
             a.ResetPlacement = null;
             var ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(a));
             Assert.That(ex.Message, Does.Contain("위치·크기 초기화"));
+        }
+
+        // ── 새 대화 시작(F3) ─────────────────────────────────────────────────────
+        // 트레이와 캐릭터 우클릭 메뉴(같은 표)에서 확인 카드를 띄운다. 서버의 대화 경계를 옮기므로 잠금 중에는 막는다(위치·크기 초기화와 같은 규칙).
+
+        [Test]
+        public void NewConversation_IsLockGatedActionAfterLogs()
+        {
+            bool called = false;
+            var a = DummyActions();
+            a.StartNewConversation = () => called = true;
+            a.Locked = () => true;
+            var items = TrayMenuModel.Build(a);
+            int logs = items.FindIndex(i => i.Label == "로그");
+            var item = items[logs + 1];
+            Assert.That(item.Label, Is.EqualTo("새 대화 시작"));
+            Assert.That(item.Kind, Is.EqualTo(TrayItemKind.Action));
+            Assert.That(item.IsEnabled(), Is.False, "잠금 중에는 막는다");
+            item.Execute();
+            Assert.That(called, Is.True);
+        }
+
+        [Test]
+        public void Build_Throws_WhenNewConversationMissing()
+        {
+            var a = DummyActions();
+            a.StartNewConversation = null;
+            var ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(a));
+            Assert.That(ex.Message, Does.Contain("새 대화 시작"));
+        }
+
+        // ── 조용한 모드(F10) ─────────────────────────────────────────────────────
+
+        [Test]
+        public void QuietMode_IsCheckedToggleAfterMic_AndLockGated()
+        {
+            bool quiet = false;
+            var a = DummyActions();
+            a.QuietOn = () => quiet;
+            a.ToggleQuiet = () => quiet = !quiet;
+            a.Locked = () => false;
+            var items = TrayMenuModel.Build(a);
+            int mic = items.FindIndex(i => i.Label == "마이크");
+            var item = items[mic + 1];
+            Assert.That(item.Label, Is.EqualTo("조용한 모드"), "서버 설명서(tts-filter-rag.md)에 적힌 이름 그대로");
+            Assert.That(item.Kind, Is.EqualTo(TrayItemKind.Toggle));
+            Assert.That(item.IsChecked(), Is.False);
+            item.Execute();
+            Assert.That(item.IsChecked(), Is.True, "체크는 그릴 때마다 현재 상태를 묻는다");
+
+            a.Locked = () => true;
+            var locked = TrayMenuModel.Build(a).First(i => i.Label == "조용한 모드");
+            Assert.That(locked.IsEnabled(), Is.False, "설정 파일에 기록하므로 잠금 중에는 막는다");
+        }
+
+        [Test]
+        public void Build_Throws_WhenQuietStateSourceMissing()
+        {
+            var a = DummyActions();
+            a.QuietOn = null;
+            var ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(a));
+            Assert.That(ex.Message, Does.Contain("조용한 모드"));
         }
     }
 }

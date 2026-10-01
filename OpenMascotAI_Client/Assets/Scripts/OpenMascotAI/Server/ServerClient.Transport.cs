@@ -3,7 +3,8 @@
 // ServerClient의 통신 조각 — ws://…/ws 연결(ConnectLoop → ConnectOnce, 지수 백오프 재접속), 수신(ReceiveLoop →
 // HandleIncoming), server_ping 감시(WatchdogLoop), 종료(Close, owner 가드), GET /health 폴링(CheckHealthAndLog),
 // JSON 송신 큐·단일 펌프(SendJson → SendPump). Start가 ConnectLoop를 띄우고, 설정 변경은 ApplyServerSettingsAndReconnect.
-// 연결 상태(Link: 연결 중·준비 중·연결됨·끊김)를 상태등·트레이 툴팁에 내준다(C6, 판정은 Layout/ServerLightRule).
+// 연결 상태(Link: 연결 중·준비 중·연결됨·끊김·토큰 거부)를 상태등·트레이 툴팁에 내준다(C6, 판정은 Layout/ServerLightRule).
+// 접속 토큰(보안 S2 2단계)은 Access 조각 — 실패 뒤 /health로 거부를 가르고 재접속을 늦춘다. 헬스 OK 뒤 하루 첫 인사·외부 전송 정보는 Features 조각.
 // 스레드: ConnectLoop·ReceiveLoop·WatchdogLoop·SendPump는 async Task — await 재개 지점을 메인 스레드로 가정하지 않고,
 // UI·코루틴·대기 회계는 전부 _main 큐를 거친다. 각 루프는 시작 시점의 소켓(ws)·토큰(cts)을 붙잡아 재접속 뒤 옛 루프가
 // 새 연결을 건드리지 않는다.
@@ -41,10 +42,12 @@ namespace OpenMascotAI.Server
         private bool _linkSettled;
 
         /// <summary>
-        /// 서버 연결 상태(C6) — 첫 시도 결과 전 = 연결 중, 붙었고 헬스 확인 전 = 준비 중, 헬스 확인까지 = 연결됨, 그 밖 = 끊김.
-        /// 상태등(StatusLights)·트레이 툴팁이 매 프레임/주기로 읽는다. 메인 스레드.
+        /// 서버 연결 상태(C6) — 첫 시도 결과 전 = 연결 중, 붙었고 헬스 확인 전 = 준비 중, 헬스 확인까지 = 연결됨, 서버가 접속 토큰을 거부했으면
+        /// 토큰 거부(보안 S2 2단계, Access 조각 — 틀린 시도가 많아 잠시 막혔으면 잠시 막힘), 그 밖 = 끊김. 상태등(StatusLights)·트레이 툴팁이
+        /// 매 프레임/주기로 읽는다. 메인 스레드.
         /// </summary>
-        public OpenMascotAI.Layout.ServerLink Link => OpenMascotAI.Layout.ServerLightRule.Decide(IsOpen, _healthOk, _linkSettled);
+        public OpenMascotAI.Layout.ServerLink Link => OpenMascotAI.Layout.ServerLightRule.Decide(IsOpen, _healthOk, _linkSettled, _accessDenied,
+            throttled: _lastDeniedVerdict == OpenMascotAI.Server.Protocol.AccessVerdict.RateLimited);
 
         /// <summary>현재 소켓·토큰을 버리고 송신 큐를 비운다 — 연결 시작 전(ConnectOnce)·끊김 후(Close·연결 실패) 공통. 옛 루프는 취소된 토큰으로 스스로 끝난다.</summary>
         private void ResetTransport()
@@ -70,12 +73,26 @@ namespace OpenMascotAI.Server
             {
                 using (var req = UnityWebRequest.Get(healthUrl))
                 {
+                    Authorize(req);   // 접속 토큰(보안 S2 2단계) — 다른 기기 서버가 토큰을 켰으면 HTTP는 Bearer 머리글만 받는다
                     req.timeout = 3;
                     yield return req.SendWebRequest();
 
                     // 1. 통신 실패 (503 에러 등)
-                    if (req.result != UnityWebRequest.Result.Success) 
+                    if (req.result != UnityWebRequest.Result.Success)
                     {
+                        // 토큰 거부(401·429) — 1초마다 다시 물으면 서버의 주소별 실패 한도(1분 10회)를 금방 채운다. 소켓을 닫고
+                        // 재접속 루프(ConnectLoop — /health로 먼저 확인하고 길게 기다린다)에 맡긴다(S7 검토 (d)).
+                        bool transportError = req.result == UnityWebRequest.Result.ConnectionError
+                                              || req.result == UnityWebRequest.Result.DataProcessingError;
+                        var verdict = OpenMascotAI.Server.Protocol.AccessProbe.Classify(req.responseCode, transportError);
+                        if (OpenMascotAI.Server.Protocol.AccessProbe.IsDenied(verdict))
+                        {
+                            _probeBeforeConnect = true;
+                            ApplyAccessVerdict(verdict);
+                            _healthCheckCo = null;   // 자기 자신 — Close가 이 코루틴을 멈추려 들지 않게 먼저 비운다
+                            _ = Close("access denied", hard: true);
+                            yield break;
+                        }
                         attempts++;
                         if (req.responseCode != lastCode || req.error != lastErr)
                         {
@@ -122,6 +139,8 @@ namespace OpenMascotAI.Server
                         // 없으면 "알 수 없음"(-1)으로 둔다. mascot_status가 이 값을 사람 말로 싣는다(M13).
                         RuntimeState.ServerTtsEnabled = !string.IsNullOrEmpty(jsonResponse) && jsonResponse.Contains("\"tts_enabled\"")
                             ? (healthData.tts_enabled ? 1 : 0) : -1;
+                        // 외부 전송 표시(F5) — llm_mode·api_preset·web_tools. 구 서버는 키가 없어 모름(표시 없음). 상태 줄 꼬리는 아래 SetConnectedStatus가 붙인다.
+                        SetOutbound(OpenMascotAI.Server.Protocol.OutboundStatus.Parse(jsonResponse));
                         var compat = OpenMascotAI.Intro.VersionCompat.Judge(Application.version, RuntimeState.ServerVersion);
                         bool newlyMismatched = compat == OpenMascotAI.Intro.VersionCompatLevel.Mismatch && _serverCompat != compat;
                         _serverCompat = compat;
@@ -187,6 +206,9 @@ namespace OpenMascotAI.Server
                         // 버튼·모델 판정을 마친 뒤라야 소형 모델·잠금 판정이 맞다. 복원이 던져도 헬스 성공 판정은 바꾸지 않는다.
                         try { ApplyFeatureRestore(healthData.model_name); }
                         catch (Exception re) { DebugLog.Verbose("[Restore] 복원 실패: " + re.Message); }
+                        // 하루 첫 인사(F22) — 그날 첫 연결 준비가 끝났으면 서버에 한 번 부탁한다(Features 조각). 던져도 헬스 성공 판정은 바꾸지 않는다.
+                        try { MaybeBeginDailyGreeting(); }
+                        catch (Exception ge) { DebugLog.Verbose("[Greeting] 요청 실패: " + ge.Message); }
 
                         isSuccess = true; // 에러 없이 여기까지 왔다면 성공!
                     }
@@ -210,7 +232,9 @@ namespace OpenMascotAI.Server
 
         /// <summary>앱 수명 동안 도는 연결 유지 루프 — 끊겨 있으면 ConnectOnce로 붙고, 성공 시 수신·감시 루프와 헬스체크를 띄운다.
         /// 실패하면 백오프(초기값→2배→상한) 뒤 재시도하며 그동안 마이크·리얼톡·사고 버튼을 내린다 — 끄기 직전 켜져 있던 것은 기억했다가
-        /// 다음 헬스 OK 뒤 되살린다(ServerClient.Restore, D27). autoReconnect=false면 첫 실패에서 끝.</summary>
+        /// 다음 헬스 OK 뒤 되살린다(ServerClient.Restore, D27). autoReconnect=false면 첫 실패에서 끝.
+        /// 접속 토큰(보안 S2 2단계, S7 검토 (d)): 실패하면 /health를 한 번 물어 토큰 거부(401·429)인지 가르고, 거부면 서버의 주소별 실패 창(60초)
+        /// 이상 기다리며 그다음부터는 웹소켓을 열기 전에 /health로 먼저 확인한다(틀린 토큰으로 폭주하지 않게). 서버 설정을 바꾸면 대기를 깨운다.</summary>
         private async Task ConnectLoop()
         {
             float backoff = reconnectInitialDelay;
@@ -218,16 +242,38 @@ namespace OpenMascotAI.Server
             {
                 if (_connecting || IsOpen) { await Task.Delay(200); continue; }
                 _connecting = true;
+                // 이 시도의 서버 설정 세대 — 시도 도중 설정을 다시 적용하면(주소·토큰) 이 시도의 실패·판정은 옛 설정의 것이라 버리고 바로 다시 붙는다(K8 검토 1).
+                int gen = _accessGen;
                 try
                 {
+                    // 토큰 거부 뒤(또는 서버가 정책 위반 1008로 닫은 뒤) — 웹소켓을 열기 전에 /health로 먼저 확인한다. 여전히 거부면 다시 길게 기다린다.
+                    if (_probeBeforeConnect || _policyClosed)
+                    {
+                        _policyClosed = false;
+                        var pre = await ProbeAccessAsync();
+                        if (gen != _accessGen) continue;   // 확인하는 사이 서버 설정(토큰·주소)이 바뀌었다 — 옛 판정은 버리고 새 설정으로 다시
+                        float wait = OpenMascotAI.Server.Protocol.AccessProbe.NextDelay(pre.Verdict, backoff, pre.RetryAfterSec);
+                        _main.Enqueue(() => { _linkSettled = true; ApplyAccessVerdict(pre.Verdict, wait); });
+                        if (OpenMascotAI.Server.Protocol.AccessProbe.IsDenied(pre.Verdict))
+                        {
+                            _probeBeforeConnect = true;
+                            if (!autoReconnect) break;
+                            await DelayOrWake(wait);
+                            continue;   // finally가 _connecting을 내린다
+                        }
+                        _probeBeforeConnect = false;
+                    }
+
                     await ConnectOnce();
                     backoff = reconnectInitialDelay;
+                    _probeBeforeConnect = false;
                     _ = ReceiveLoop();
                     _ = WatchdogLoop();
-            
+
                     _main.Enqueue(() =>
                     {
                         _linkSettled = true;   // 첫 시도 결과가 나왔다 — 이후 끊기면 "연결 중"이 아니라 "끊김"(C6)
+                        _accessDenied = false; // 붙었다 — 토큰이 받아들여졌다(또는 이 컴퓨터라 면제)
                         // 상태등 색은 StatusLights가 Link(ServerLightRule)로 칠한다.
                         // 재접속마다 이전 헬스체크 코루틴을 먼저 멈춘다 — 안 그러면 서버가 깜빡일 때마다
                         // CheckHealthAndLog가 누적돼(각자 while(_run) 루프 + Save()·ReloadIfOpen()) 서버가 안정된 뒤에도 N개가 남는다(누수 #4).
@@ -239,10 +285,26 @@ namespace OpenMascotAI.Server
                 {
                     // 상태등 색은 StatusLights가 Link(ServerLightRule)로 칠한다 — 첫 시도가 실패하면 그때부터 "끊김"(빨강, C6).
                     ResetTransport();
-                    _main.Enqueue(() => _linkSettled = true);
+                    // 서버 설정을 다시 적용해 끊긴 시도(옛 주소·토큰)면 옛 대상의 실패다 — 새 대상은 "연결 중"으로 두고, 확인·대기 없이 새 설정으로
+                    // 바로 다시 붙는다(K8 검토 1).
+                    bool stale = gen != _accessGen;
+                    if (!stale) _main.Enqueue(() => _linkSettled = true);
                     if (!autoReconnect) break;
-                    await Task.Delay(TimeSpan.FromSeconds(backoff));
-                    backoff = Mathf.Min(backoff * 2f, reconnectMaxDelay);
+                    if (stale) backoff = reconnectInitialDelay;
+                    else
+                    {
+                        // 접속 토큰 거부인가 — ClientWebSocket 예외에는 핸드셰이크 응답 코드(401·429)가 남지 않아 /health로 가른다(Access 조각).
+                        // 확인하는 사이 서버 설정이 바뀌었으면(세대) 옛 판정을 버리고 기다리지 않는다.
+                        var probe = await ProbeAccessAsync();
+                        if (gen == _accessGen)
+                        {
+                            float wait = OpenMascotAI.Server.Protocol.AccessProbe.NextDelay(probe.Verdict, backoff, probe.RetryAfterSec);
+                            _main.Enqueue(() => ApplyAccessVerdict(probe.Verdict, wait));
+                            if (OpenMascotAI.Server.Protocol.AccessProbe.IsDenied(probe.Verdict)) _probeBeforeConnect = true;
+                            await DelayOrWake(wait);
+                        }
+                        backoff = Mathf.Min(backoff * 2f, reconnectMaxDelay);
+                    }
 
                     _healthOk = false;
                     // 끄기 직전 켜져 있던 마이크·리얼톡·생각 모드를 기억한다 — 다음 헬스 OK 뒤 되살린다(D27). 기억이 던져도 끄기는 계속한다.
@@ -280,7 +342,8 @@ namespace OpenMascotAI.Server
             _ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
             using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(connectTimeout));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, timeoutCts.Token);
-            await _ws.ConnectAsync(new Uri(wsUrl), linked.Token);
+            // 접속 토큰은 접속하는 순간에만 쿼리로 붙인다(wsUrl 필드·로그에는 토큰이 없다, 보안 S2 2단계).
+            await _ws.ConnectAsync(new Uri(WsConnectUrl), linked.Token);
             _main.Enqueue(() =>
             {
                 SetConnectedStatus();
@@ -308,7 +371,7 @@ namespace OpenMascotAI.Server
                 while (ws.State == WebSocketState.Open && !token.IsCancellationRequested)
                 {
                     var res = await ws.ReceiveAsync(new ArraySegment<byte>(buf), token);
-                    if (res.MessageType == WebSocketMessageType.Close) { await Close("server close", hard: true, owner: ws); return; }
+                    if (res.MessageType == WebSocketMessageType.Close) { NoteServerClose(ws); await Close("server close", hard: true, owner: ws); return; }
 
                     if (res.EndOfMessage)
                     {
@@ -324,7 +387,7 @@ namespace OpenMascotAI.Server
                         do
                         {
                             res = await ws.ReceiveAsync(new ArraySegment<byte>(buf), token);
-                            if (res.MessageType == WebSocketMessageType.Close) { await Close("server close", hard: true, owner: ws); return; }
+                            if (res.MessageType == WebSocketMessageType.Close) { NoteServerClose(ws); await Close("server close", hard: true, owner: ws); return; }
                             ms.Write(buf, 0, res.Count);
                         } while (!res.EndOfMessage);
 
@@ -411,6 +474,9 @@ namespace OpenMascotAI.Server
                     // 그 턴의 "생각 중…" 말풍선도 닫는다(C1) — 잠금 중이라 아래 끊김 안내가 생략되면 영영 남는다.
                     if (!IsIntroScene()) CloseThinkingBubbleIfShown();
 
+                    // K8 — 외부 전송 정보는 모름으로, 하루 첫 인사는 다음 연결에서 다시, 미룬 선톡은 버리고, 기다리던 새 대화 요청은 미연결로 끝낸다.
+                    ResetFeaturesOnDisconnect();
+
                     // 서버 그래픽카드 카드는 monitoring 응답으로만 채워져 끊긴 뒤에도 마지막 값이 남았다 —
                     // 0개로 되돌려 행을 숨기고 "서버 연결 후 표시됩니다"로 바꾼다. 재연결 뒤 첫 폴링이 다시 채운다(2026-09-14).
                     // 상태 줄과 달리 발화 재생 중이어도 비운다(로컬 재생 여부와 무관한 서버 정보라서).
@@ -418,7 +484,8 @@ namespace OpenMascotAI.Server
 
                     if (!IsIntroScene() && !_hasActiveAnswer && _audioWaitCo == null)
                     {
-                        SetServerStatusText(Loc.T("연결 끊김"), Color.red);
+                        // 접속 토큰 거부로 닫은 경우는 그 이유를 남긴다(보안 S2 2단계) — "연결 끊김"으로 덮으면 서버가 꺼진 것처럼 보인다.
+                        SetServerStatusText(DisconnectedStatusText(), Color.red);
                         SetDbStatusText(Loc.T("서버 연결 안 됨"), Color.red);
                         _actionManager.ErrorCharacterAction(0, false);
                     }
@@ -432,17 +499,23 @@ namespace OpenMascotAI.Server
         /// </summary>
         public void ApplyServerSettingsAndReconnect()
         {
-            // 1. 새로운 IP와 포트로 URL 문자열들을 갱신합니다.
+            // 1. 새로운 IP와 포트(·접속 토큰)로 URL 문자열들을 갱신합니다.
             BuildUrlsFromSettings();
             // 새 접속 대상 — 그 대상의 첫 시도 결과가 나올 때까지 상태등은 "끊김"이 아니라 "연결 중"(C6).
             _linkSettled = false;
+            // 토큰·주소가 바뀌었을 수 있다 — 앞의 토큰 거부 판정을 지우고 세대를 올려, 진행 중인 확인·시도의 판정을 버리게 한다.
+            ForgetAccessVerdict();
 
-            // 2. 기존에 연결되어 있던 웹소켓을 강제로 닫습니다.
+            // 2. 기존에 연결되어 있던 웹소켓(또는 진행 중인 접속 시도)을 먼저 강제로 닫습니다.
             // 연결이 끊어지면 ConnectLoop()가 이를 감지하고 바뀐 URL로 다시 연결을 시도하게 됩니다.
             if (IsOpen || _connecting)
             {
                 _ = Close("Settings changed", hard: true);
             }
+
+            // 3. 그다음 길게(거부 뒤 60초 이상) 기다리던 재접속을 깨운다 — 깨우기가 닫기보다 먼저면 그 사이 시작된 새 시도를 위 닫기가 끊어
+            //    /health 확인과 백오프 뒤에야 붙었다(K8 검토 1). 깨운 루프는 이 호출이 끝난 다음 차례에 새 설정으로 붙는다(ReconnectWaker).
+            WakeReconnect();
         }
 
         /// <summary>패킷을 JSON으로 직렬화해 송신 큐에 넣고 펌프가 안 돌고 있으면 띄운다 — 모든 클라→서버 op의 단일 출구. 미연결이면 버린다.

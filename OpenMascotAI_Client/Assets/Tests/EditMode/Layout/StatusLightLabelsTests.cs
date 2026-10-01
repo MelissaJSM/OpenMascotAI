@@ -13,7 +13,45 @@ namespace OpenMascotAI.Layout.Tests
             Assert.AreEqual("서버: 준비 중", StatusLightLabels.Server(ServerLink.Preparing));
             Assert.AreEqual("서버: 연결 중", StatusLightLabels.Server(ServerLink.Connecting));
             Assert.AreEqual("서버: 연결 끊김", StatusLightLabels.Server(ServerLink.Disconnected));
+            Assert.AreEqual("서버: 접속 토큰이 맞지 않아요", StatusLightLabels.Server(ServerLink.AccessDenied));
         }
+
+        [Test]
+        public void ServerDetail_AddsQuietAndOutboundLines()
+        {
+            const string outbound = "외부 전송: API 모드(openai)";
+            Assert.AreEqual("서버: 연결됨", StatusLightLabels.ServerDetail(ServerLink.Connected, false, ""));
+            Assert.AreEqual("서버: 연결됨\n목소리: 꺼짐(조용한 모드)", StatusLightLabels.ServerDetail(ServerLink.Connected, true, null));
+            Assert.AreEqual("서버: 연결됨\n" + outbound, StatusLightLabels.ServerDetail(ServerLink.Connected, false, outbound));
+            Assert.AreEqual("서버: 연결됨\n목소리: 꺼짐(조용한 모드)\n" + outbound, StatusLightLabels.ServerDetail(ServerLink.Connected, true, outbound));
+        }
+
+        [Test]
+        public void ServerDetail_HidesOutboundWhenNotConnected_ButKeepsQuiet()
+        {
+            // 끊긴 동안의 외부 전송 정보는 낡았다 — 서버 모드는 다시 붙을 때 새로 받는다.
+            Assert.AreEqual("서버: 연결 끊김\n목소리: 꺼짐(조용한 모드)",
+                StatusLightLabels.ServerDetail(ServerLink.Disconnected, true, "외부 전송: 없음"));
+            Assert.AreEqual("서버: 접속 토큰이 맞지 않아요", StatusLightLabels.ServerDetail(ServerLink.AccessDenied, false, "외부 전송: 없음"));
+        }
+
+        [Test]
+        public void Throttled_SaysTooManyAttempts_WithTheWait_NotTokenMismatch()
+        {
+            // 429는 토큰이 지금 맞아도 온다(서버의 주소별 실패 창) — "토큰이 맞지 않아요" 대신 기다리는 중이라고, 남은 초(Retry-After 반영)와 함께(K8 검토 4).
+            var plain = StatusLightLabels.Server(ServerLink.AccessThrottled);
+            Assert.AreEqual("서버: 접속 시도가 너무 잦아요 · 잠시 뒤 다시 시도해요", plain);
+            StringAssert.DoesNotContain("토큰이 맞지", plain);
+            Assert.AreEqual("서버: 접속 시도가 너무 잦아요 · 42초 뒤 다시 시도해요",
+                StatusLightLabels.ServerDetail(ServerLink.AccessThrottled, false, "", retryInSec: 42));
+            Assert.AreEqual(plain, StatusLightLabels.ServerDetail(ServerLink.AccessThrottled, false, "", retryInSec: 0), "남은 시간을 모르면 잠시 뒤");
+            Assert.AreEqual("서버: 접속 토큰이 맞지 않아요",
+                StatusLightLabels.ServerDetail(ServerLink.AccessDenied, false, "", retryInSec: 42), "토큰 거부 줄에는 초를 붙이지 않는다");
+        }
+
+        [Test]
+        public void QuietLine_Text()
+            => Assert.AreEqual("목소리: 꺼짐(조용한 모드)", StatusLightLabels.QuietLine);
 
         [Test]
         public void Vad_LabelsEveryReason()

@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Bootstrap/UiRuntimeBootstrap.Tray.cs
-// UiRuntimeBootstrap의 트레이 조각 — TrayMenuActions 델리게이트 묶음(잠금 가드·토글 상태 소스·종료/재시작·마스코트 표시 토글)을
+// UiRuntimeBootstrap의 트레이 조각 — TrayMenuActions 델리게이트 묶음(잠금 가드·토글 상태 소스·종료/재시작·마스코트 표시 토글·
+// 새 대화 시작 확인 카드·조용한 모드, K8)을
 // 만들어 TrayIconService를 설치하고(아이콘 툴팁 = 앱 이름 + 서버 연결 상태, C6), 같은 액션을 캐릭터 우클릭 메뉴·자비스 mascot quit/restart와 공유한다.
 // 입력창 표시 정책 정규화·IconVisibilityController 설치도 여기. Install()이 부른다.
 // EN: Tray slice — builds the TrayMenuActions delegate set (lock guard, toggle state sources, quit/restart, the
@@ -45,6 +46,8 @@ namespace OpenMascotAI.GUI.Bootstrap
         /// - 설정 초기화: ProgramRebooter.AlertDisplayReset (AlartDimmerReset 확인 팝업)
         /// - 가운데로 불러오기: CharacterDragController.ResetPlacement (스케일 유지)
         /// - 위치·크기 초기화: 로그창 말풍선 우클릭과 같은 델리게이트(배율 1 + 중앙, C12)
+        /// - 새 대화 시작: 확인 카드(NewConversationPrompt) → ServerClient.RequestNewConversation(F3)
+        /// - 조용한 모드: settings misc.quietMode 직접 기록 + 저장, 상태 = 같은 값(F10)
         /// - 종료: ProgramShutdown.QuitGame(true) 즉시 종료 — 트레이 관례 유지
         /// - 재시작: 새 프로세스 기동(Process.Start) 성공 시에만 기존 종료 경로 호출
         /// </summary>
@@ -104,6 +107,20 @@ namespace OpenMascotAI.GUI.Bootstrap
                 CenterMascot = () => { if (unlocked() && drag != null) drag.ResetPlacement(); },
                 // 크기까지 처음으로(배율 1 + 중앙) — 로그창 말풍선 우클릭과 같은 델리게이트(C12). 위치·배율을 저장하므로 잠금 중엔 막는다.
                 ResetPlacement = () => { if (unlocked()) resetPlacement?.Invoke(); },
+                // 새 대화 시작(F3) — 확인 카드 → new_conversation. 서버의 대화 경계를 옮기므로 잠금 중엔 막는다(위치·크기 초기화와 같은 규칙).
+                StartNewConversation = () => { if (unlocked()) BeginNewConversation(gm, server); },
+                // 조용한 모드(F10) — 목소리만 끈다. 설정창 밖 기록이라 Current에 쓰고 바로 저장한다(SettingsService.CarryOverExternalFields가 이월).
+                // 설정창이 열려 편집 중이면 Draft에도 같이 반영해야 확인 때 되돌아가지 않는다(자비스 토글과 같은 규칙).
+                ToggleQuiet = () =>
+                {
+                    if (!unlocked()) return;   // 잠금 중 설정 파일 기록 금지 (메뉴는 회색이지만 심층 방어)
+                    S.EnsureInitialized();
+                    var misc = S.Current.misc;
+                    misc.quietMode = !misc.quietMode;
+                    if (S.Draft != null) S.Draft.misc.quietMode = misc.quietMode;
+                    S.Save();
+                },
+                QuietOn = () => S.Current != null && S.Current.misc.quietMode,
                 ToggleMic = () =>
                 {
                     if (!unlocked() || mic == null) return;
@@ -201,6 +218,38 @@ namespace OpenMascotAI.GUI.Bootstrap
             tray.TooltipSource = () => StatusLightLabels.TrayTooltip(OpenMascotAI.Settings.AppInfo.DisplayName,
                 server != null ? server.Link : ServerLink.Connecting);
             return tray;
+        }
+
+        /// <summary>
+        /// 새 대화 시작(F3) — 미연결이면 바로 안내하고, 응답을 기다리는 요청이 있으면 그렇다고 알린 뒤, 확인 카드("지금까지의 대화는 기록에 남지만…")를
+        /// 띄운다. 확인하면 new_conversation을 보내고, 결과(시작됨·실패·시간 초과·늦음·미연결 — 늦음·시간 초과 뒤 실제 결과가 오면 그것도)는 말풍선 안내로(말하는 중이면 끝난 뒤), 시작됐으면 열린
+        /// 로그창을 다시 읽어 구분선("여기부터 캐릭터가 기억하는 대화", K7과 같은 선)을 새 경계에 긋는다. 카드가 없으면(베이커 미실행) 확인 없이 진행하지 않는다.
+        /// </summary>
+        static void BeginNewConversation(GameManager gm, ServerClient server)
+        {
+            if (server == null) return;
+            var queue = PendingNoticeRunner.Queue;
+            if (!server.IsConnected)
+            {
+                queue.EnqueueRepeatable(OpenMascotAI.Server.Protocol.NewConversationRequest.Notice(OpenMascotAI.Server.Protocol.NewConversationOutcome.NotConnected));
+                return;
+            }
+            if (server.NewConversationPending)
+            {
+                queue.EnqueueRepeatable(OpenMascotAI.Server.Protocol.NewConversationRequest.AlreadyPendingNotice);
+                return;
+            }
+            bool shown = NewConversationPrompt.Show(() =>
+            {
+                bool sent = server.RequestNewConversation(outcome =>
+                {
+                    queue.EnqueueRepeatable(OpenMascotAI.Server.Protocol.NewConversationRequest.Notice(outcome));
+                    if (outcome == OpenMascotAI.Server.Protocol.NewConversationOutcome.Started && gm != null && gm.LogController != null)
+                        gm.LogController.ReloadIfOpen();
+                });
+                if (!sent) queue.EnqueueRepeatable(OpenMascotAI.Server.Protocol.NewConversationRequest.AlreadyPendingNotice);
+            });
+            if (!shown) Debug.LogError("[UiBootstrap] 새 대화 시작 확인 카드(Dimmers/" + NewConversationPrompt.PopupName + ") 미발견 — ServerFeatureUiBaker 재실행 필요");
         }
 
         /// <summary>즉시 종료 — ProgramShutdown.QuitGame(true)를 우선하고, 없으면 Application.Quit 폴백.</summary>

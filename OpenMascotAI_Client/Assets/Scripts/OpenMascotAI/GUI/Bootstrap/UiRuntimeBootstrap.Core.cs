@@ -357,6 +357,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             WireVoiceSpeaker(gm, ctx.Host, ctx.SettingRt, settingsBindings);
             // ── 15-3) 사운드 탭 — 출력 장치·볼륨·소리 테스트 (WireSoundTab) ────
             WireSoundTab(gm, ctx.Host, ctx.SettingRt, settingsBindings);
+            // ── 15-4) 서버 탭 접속 토큰 행 — Draft 바인딩·가림/보기·형식 안내 (보안 S2 2단계, WireServerAccessToken) ────
+            WireServerAccessToken(ctx.SettingRt, settingsBindings);
             gm.SettingsBindings = settingsBindings;
             // 부팅 순서상 SaveController.LoadSettings는 여기보다 앞서 끝났다(그때는
             // SettingsBindings가 null이라 위젯 동기화를 건너뛴다) — 저장값 → 위젯·엔진

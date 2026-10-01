@@ -337,6 +337,58 @@ namespace OpenMascotAI.Settings.Tests
             Assert.IsFalse(SettingsService.Current.misc.lastRealTalkOn);
         }
 
+        // ── K8: 조용한 모드·하루 첫 인사·접속 토큰 ──
+
+        [Test]
+        public void K8Fields_Defaults_AndOldFilesReadAsDefaults()
+        {
+            var d = new AppSettings();
+            Assert.IsFalse(d.misc.quietMode, "조용한 모드 기본 꺼짐");
+            Assert.IsTrue(d.misc.dailyGreeting, "하루 첫 인사 기본 켬(결정 G11)");
+            Assert.AreEqual("", d.misc.lastGreetingDate);
+            Assert.AreEqual("", d.server.accessToken, "토큰 기본 없음(같은 컴퓨터 서버는 토큰 없이 통과)");
+            // 새 키가 없는 기존 파일 — 기본값으로 읽히고 다른 값은 그대로다.
+            File.WriteAllText(_path, "{\"version\":5,\"server\":{\"ip\":\"10.0.0.2\",\"port\":\"3545\"},\"misc\":{\"uiLanguage\":\"ko\"}}");
+            SettingsService.Init(_path, null);
+            Assert.IsFalse(SettingsService.Current.misc.quietMode);
+            Assert.IsTrue(SettingsService.Current.misc.dailyGreeting);
+            Assert.AreEqual("", SettingsService.Current.misc.lastGreetingDate);
+            Assert.AreEqual("", SettingsService.Current.server.accessToken);
+            Assert.AreEqual("10.0.0.2", SettingsService.Current.server.ip);
+        }
+
+        [Test]
+        public void CarryOverExternalFields_KeepsQuietModeAndGreetingDate_ButTokenAndGreetingToggleAreDraftEdited()
+        {
+            // 조용한 모드는 트레이 토글, 마지막 인사 날짜는 greeting_result가 Current에 직접 기록 — 설정창 확인이 되돌리면 안 된다.
+            // 하루 첫 인사 토글(기타 탭)과 접속 토큰(서버 탭)은 설정창이 Draft를 편집한다.
+            var cur = new AppSettings();
+            var draft = SettingsService.Clone(cur);
+            cur.misc.quietMode = true;
+            cur.misc.lastGreetingDate = "2026-10-01";
+            draft.misc.dailyGreeting = false;
+            draft.server.accessToken = "Tok_abcdefghijklmnop1234";
+
+            SettingsService.CarryOverExternalFields(cur, draft);
+
+            Assert.IsTrue(draft.misc.quietMode);
+            Assert.AreEqual("2026-10-01", draft.misc.lastGreetingDate);
+            Assert.IsFalse(draft.misc.dailyGreeting, "옵션 토글은 Draft 값 유지");
+            Assert.AreEqual("Tok_abcdefghijklmnop1234", draft.server.accessToken, "토큰은 서버 주소처럼 설정창 입력이 우선(비이월)");
+        }
+
+        [Test]
+        public void HasUnsavedChanges_IgnoresQuietToggleAndGreetingRecord()
+        {
+            var cur = new AppSettings();
+            var draft = SettingsService.Clone(cur);
+            cur.misc.quietMode = true;              // 트레이에서 켰다(이미 저장됨)
+            cur.misc.lastGreetingDate = "2026-10-01";
+            Assert.IsFalse(SettingsService.HasUnsavedChanges(cur, draft), "설정창 밖 기록은 미저장 변경이 아니다");
+            draft.server.accessToken = "x";
+            Assert.IsTrue(SettingsService.HasUnsavedChanges(cur, draft), "토큰 입력은 미저장 변경");
+        }
+
         [Test]
         public void CarryOverExternalFields_NullSafe()
         {

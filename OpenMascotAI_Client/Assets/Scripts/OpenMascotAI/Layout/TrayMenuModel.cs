@@ -46,6 +46,12 @@ namespace OpenMascotAI.Layout
         /// <summary>캐릭터 위치와 크기를 처음으로(배율 1, 화면 중앙) — 로그창 말풍선 우클릭 '위치·크기 초기화'와 같은 동작(C12).
         /// 위치·배율을 설정 파일에 기록하므로 잠금 중에는 막는다.</summary>
         public Action ResetPlacement;
+        /// <summary>새 대화 시작(보고서 F3) — 확인 카드를 띄운다. 서버의 대화 경계를 옮기는 동작이라 잠금 중에는 막는다(위치·크기 초기화와 같은 규칙).</summary>
+        public Action StartNewConversation;
+        /// <summary>조용한 모드(보고서 F10) — 목소리만 끄고 글·표정은 그대로. 설정 파일에 기록하므로 잠금 중에는 막는다. 체크 상태는 QuietOn.</summary>
+        public Action ToggleQuiet;
+        /// <summary>조용한 모드 체크 상태 소스(그릴 때마다 평가).</summary>
+        public Func<bool> QuietOn;
         /// <summary>마이크·리얼톡·생각 모드·상태등 도킹 토글 — 현재 상태는 MicOn/RealTalkOn/ThinkOn/DockLeft가 준다.</summary>
         public Action ToggleMic, ToggleRealTalk, ToggleThink, ToggleDockLeft;
         /// <summary>자비스 모드(대화 + Windows 작업 제어) 마스터 토글 — 설정 탭과 같은 값(jarvis.enabled)을 즉시 저장한다.</summary>
@@ -90,6 +96,8 @@ namespace OpenMascotAI.Layout
             {
                 Act(Loc.T("설정"), a.OpenSettings),
                 Act(Loc.T("로그"), a.OpenLogs),
+                // 새 대화 시작(F3) — 확인 카드 뒤 서버의 대화 경계를 옮긴다. 대화 기록 쪽 동작이라 로그 바로 아래. 잠금 중에는 막는다.
+                Act(Loc.T("새 대화 시작"), a.StartNewConversation),
                 // 체크 표시 토글(C10) — 숨김 ↔ 표시. 잠금 중에도 살려 둔다: 창이 숨겨진 채 잠기면 트레이가 유일한
                 // 복구 경로다. 창을 다시 보이게 해도 보이는 건 잠금 패널이므로 우회가 아니다.
                 AlwaysTog(Loc.T("마스코트 표시"), a.ToggleMascot, a.MascotVisible),
@@ -101,6 +109,8 @@ namespace OpenMascotAI.Layout
                 Act(Loc.T("위치·크기 초기화"), a.ResetPlacement),
                 Sep(),
                 Tog(Loc.T("마이크"), a.ToggleMic, a.MicOn),
+                // 조용한 모드(F10) — 목소리만 끈다(듣기·말하기 짝이라 마이크 바로 아래). 이름은 서버 설명서(tts-filter-rag.md) 그대로.
+                Tog(Loc.T("조용한 모드"), a.ToggleQuiet, a.QuietOn),
                 Tog(Loc.T("리얼톡"), a.ToggleRealTalk, a.RealTalkOn),
                 Tog(Loc.T("생각 모드"), a.ToggleThink, a.ThinkOn),
                 Tog(Loc.T("자비스 모드"), a.ToggleJarvis, a.JarvisOn),

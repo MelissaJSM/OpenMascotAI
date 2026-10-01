@@ -129,6 +129,25 @@ namespace OpenMascotAI.Intro.Tests
             Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(503, false, "{\"status\":\"warming_up_done\"}"));
         }
 
+        // ── 접속 토큰 거부(보안 S2 2단계) — 서버가 꺼진 것과 따로 알린다 ──
+
+        [Test] public void Health_401과_429는_AccessDenied()
+        {
+            Assert.AreEqual(ServerHealthStatus.AccessDenied, IntroFlowModel.ClassifyHealth(401, false, "{\"detail\":\"access token required\"}"));
+            Assert.AreEqual(ServerHealthStatus.AccessDenied, IntroFlowModel.ClassifyHealth(429, false, "{\"detail\":\"too many failed attempts\"}"));
+            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(401, true, null), "전송 오류면 응답이 없던 것");
+            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(403, false, null), "다른 거부는 기존대로 실패");
+        }
+
+        [Test] public void FailureText_AccessDenied는_서버탭_접속토큰을_가리킨다()
+        {
+            var text = IntroFlowModel.FailureText(IntroFailure.AccessDenied);
+            StringAssert.Contains("접속 토큰", text);
+            StringAssert.Contains("서버 탭", text);
+            Assert.AreEqual(text, IntroFlowModel.FailureText(IntroFailure.AccessDenied, DownloadFailureKind.None));
+            Assert.AreEqual("그래도 시작", IntroFlowModel.ContinueLabel(IntroFailure.AccessDenied));
+        }
+
         [Test] public void Health_기본값은_Failed()
             => Assert.AreEqual(ServerHealthStatus.Failed, default(ServerHealthStatus), "초기화 안 된 값이 준비됨으로 읽히면 안 된다(K3 검토)");
 

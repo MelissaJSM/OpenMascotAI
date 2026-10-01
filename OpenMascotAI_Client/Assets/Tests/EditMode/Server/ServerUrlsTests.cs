@@ -74,5 +74,52 @@ namespace OpenMascotAI.Server.Protocol.Tests
         [TestCase("127.0.0.1.example.test", false)]
         public void IsLoopbackHost_Table(string ip, bool expected)
             => Assert.That(ServerUrls.IsLoopbackHost(ip), Is.EqualTo(expected));
+
+        // ── 접속 토큰(보안 S2 2단계) — WS·음성 파일 URL은 쿼리 token=, HTTP는 Authorization: Bearer ──
+
+        [Test]
+        public void WithToken_AppendsWithAmpersandWhenQueryExists()
+            => Assert.That(ServerUrls.WithToken("ws://h:1/ws?client_id=c", "Tok_abcdefghijklmnop"),
+                Is.EqualTo("ws://h:1/ws?client_id=c&token=Tok_abcdefghijklmnop"));
+
+        [Test]
+        public void WithToken_StartsQueryWhenNone()
+            => Assert.That(ServerUrls.WithToken("http://h:2/x.wav", "abc"), Is.EqualTo("http://h:2/x.wav?token=abc"));
+
+        [Test]
+        public void WithToken_EmptyToken_LeavesUrlUnchanged()
+        {
+            Assert.That(ServerUrls.WithToken("ws://h:1/ws?client_id=c", ""), Is.EqualTo("ws://h:1/ws?client_id=c"));
+            Assert.That(ServerUrls.WithToken("ws://h:1/ws?client_id=c", null), Is.EqualTo("ws://h:1/ws?client_id=c"));
+            Assert.That(ServerUrls.WithToken("ws://h:1/ws?client_id=c", "   "), Is.EqualTo("ws://h:1/ws?client_id=c"), "공백뿐인 토큰은 없는 것");
+            Assert.That(ServerUrls.WithToken(null, ""), Is.EqualTo(""));
+        }
+
+        [Test]
+        public void WithToken_TrimsAndEscapesValue()
+        {
+            // 서버가 받는 토큰은 영문·숫자·. _ ~ - 뿐이지만, 붙여 넣은 다른 글자도 URL을 깨지 않게 인코딩한다(서버는 unquote_plus로 푼다).
+            Assert.That(ServerUrls.WithToken("http://h/a", " a+b/c d&e "), Is.EqualTo("http://h/a?token=a%2Bb%2Fc%20d%26e"));
+            Assert.That(ServerUrls.WithToken("http://h/a", "A.b_c~d-1"), Is.EqualTo("http://h/a?token=A.b_c~d-1"), "허용 문자는 그대로");
+        }
+
+        [Test]
+        public void BearerHeader_FormatsOrReturnsNull()
+        {
+            Assert.That(ServerUrls.BearerHeader("abc"), Is.EqualTo("Bearer abc"));
+            Assert.That(ServerUrls.BearerHeader("  abc \n"), Is.EqualTo("Bearer abc"), "붙여 넣을 때 딸려 온 공백·줄바꿈은 뗀다");
+            Assert.That(ServerUrls.BearerHeader(""), Is.Null, "토큰이 없으면 머리글을 붙이지 않는다");
+            Assert.That(ServerUrls.BearerHeader(null), Is.Null);
+            Assert.That(ServerUrls.BearerHeader(" "), Is.Null);
+        }
+
+        [Test]
+        public void Build_KeepsUrlsTokenFree()
+        {
+            // 직렬화 필드(인스펙터)·로그에 남는 기본 URL 묶음에는 토큰을 넣지 않는다 — 접속 순간에만 WithToken으로 붙인다.
+            var u = ServerUrls.Build("10.0.0.2", "3545", "cid");
+            Assert.That(u.Ws, Does.Not.Contain("token="));
+            Assert.That(u.AudioBase, Does.Not.Contain("token="));
+        }
     }
 }

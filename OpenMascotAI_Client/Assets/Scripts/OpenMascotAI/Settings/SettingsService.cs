@@ -278,6 +278,8 @@ namespace OpenMascotAI.Settings
             draft.misc.lastMicOn = cur.misc.lastMicOn;             // 마지막 마이크 상태 — 트레이·캐릭터 메뉴 토글 (ServerClient.NoteUserToggle, D27)
             draft.misc.lastRealTalkOn = cur.misc.lastRealTalkOn;   // 마지막 리얼톡 상태 — 트레이·캐릭터 메뉴·자비스 토글 (같은 곳)
             draft.misc.firstRunHintShown = cur.misc.firstRunHintShown;   // 첫 실행 안내를 띄운 기록 — 안내 말풍선 러너 (UiRuntimeBootstrap.Core, C14)
+            draft.misc.quietMode = cur.misc.quietMode;                   // 조용한 모드 — 트레이·캐릭터 메뉴 토글 (UiRuntimeBootstrap.Tray, F10)
+            draft.misc.lastGreetingDate = cur.misc.lastGreetingDate;     // 하루 첫 인사를 마친 날짜 — greeting_result (ServerClient, F22)
             draft.voice.callName = cur.voice.callName;             // 서버 health의 캐릭터명 (ServerClient)
             draft.locking = cur.locking;   // 잠금 탭은 Current에 직접 기록 — 섹션째 (Draft는 잠금을 편집하지 않음)
             draft.windows = cur.windows;   // 창 위치·크기 (DraggableWindow) — 참조 이월로 충분

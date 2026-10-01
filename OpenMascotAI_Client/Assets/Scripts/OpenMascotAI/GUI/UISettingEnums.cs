@@ -248,6 +248,8 @@ namespace OpenMascotAI.GUI
             IsRealTalkLookup = 15,
             [Tooltip("시작할 때 마이크·리얼톡을 마지막 상태로 켜기 (기타 탭, D27)")]
             IsRestoreLastState = 16,
+            [Tooltip("하루 첫 인사 — 그날 처음 연결되면 캐릭터가 먼저 인사 (기타 탭, F22)")]
+            IsDailyGreeting = 17,
         }
 
         /// <summary>

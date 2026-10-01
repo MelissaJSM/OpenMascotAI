@@ -4,6 +4,7 @@
 // 읽어 칠하는 단일 주인. 배치는 StatusDock, 색 표는 Layout/StatusLightPalette, VAD 판정은 Layout/VadLightRule(순수).
 // 서버 등은 연결 중(주황)·연결됨·끊김(빨강)을 Layout/ServerLightRule로 가른다(C6). 마우스를 등 위에 잠깐 올리면 "서버: 연결 끊김" 같은
 // 라벨(Layout/StatusLightLabels, 지연은 Layout/HoverDelay)을 등 바로 위에 띄운다 — 커서 위치만 읽고(새 레이캐스트 대상 없음) SetActive로만 켜고 끈다.
+// 서버 등 라벨에는 조용한 모드(F10)·외부 전송(F5) 줄이 붙고, 서버가 API 모드면 등 줄 옆에 작은 "외부 전송" 표시를 같은 규칙(레이캐스트 없음)으로 띄운다.
 // Image 참조 5개는 StatusLightsBaker가 씬에 굽는다.
 // EN: Sole writer of the five status-light colors; polls state sources in LateUpdate and repaints only lights whose color
 //     changed. The server light tells connecting/connected/disconnected apart (C6) and a hover label names each light's state.
@@ -12,6 +13,7 @@
 using OpenMascotAI.AudioBridge;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Server;
+using OpenMascotAI.Server.Protocol;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -56,11 +58,33 @@ namespace OpenMascotAI.GUI.Widgets
         const string TooltipName = "StatusLightTooltip";
 
         readonly HoverDelay _hover = new HoverDelay();
-        readonly Image[] _order = new Image[5];   // 커서 판정 순서(배치 순서와 같다)
+        readonly Image[] _order = new Image[6];   // 커서 판정 순서(배치 순서와 같다) — [5]는 "외부 전송" 표시(떠 있을 때만)
         // 이번 프레임의 등별 상태 — 라벨 문구는 띄울 등 하나만 그때 만든다(커서가 등 위에 없으면 문구 조회 없음)
-        bool _realOn, _thinkOn, _jarvisOn;
+        bool _realOn, _thinkOn, _jarvisOn, _quietOn;
         VadLightReason _vadReason;
         ServerLink _serverLink;
+        OutboundStatus _outbound;                 // 서버가 알려 준 외부 전송 상태(F5) — "외부 전송" 표시
+        string _outboundLine = "";                // 그 라벨 줄(ServerClient가 바뀔 때만 만든다)
+        // 서버 등 라벨 캐시 — 커서가 머무는 동안 매 프레임 문자열을 이어 붙이지 않게 입력(연결·조용한 모드·외부 전송 줄)이 바뀔 때만 다시 만든다.
+        string _serverLabel;
+        ServerLink _serverLabelLink;
+        bool _serverLabelQuiet;
+        string _serverLabelLine;
+        int _serverLabelRetry;
+        int _retryIn;                             // 잠시 막힘(429) 뒤 다시 시도하기까지 남은 초(서버 등 라벨, K8 검토 4) — 그 밖에는 0
+
+        // ── "외부 전송" 표시(F5) ─────────────────────────────────────────────
+        /// <summary>표시 오브젝트 이름(런타임 생성).</summary>
+        const string BadgeName = "OutboundBadge";
+        /// <summary>등 줄과 표시 사이 간격(px).</summary>
+        const float BadgeGap = 6f;
+        /// <summary>표시 안쪽 여백(px, 좌우·상하).</summary>
+        const float BadgePadX = 8f, BadgePadY = 3f;
+        RectTransform _badgeRt;                   // 표시(없으면 처음 띄울 때 만든다)
+        Image _badgeImage;
+        TMP_Text _badgeText;
+        bool _badgeBuildFailed;                   // 폰트를 못 찾아 만들 수 없었다 — 다시 시도하지 않는다
+        Vector2 _badgeAnchor = new Vector2(float.NaN, float.NaN);   // 마지막으로 맞춘 기준점(등 줄 끝) — 같으면 다시 놓지 않는다
         RectTransform _tipRt;                     // 라벨 카드(없으면 처음 띄울 때 만든다)
         TMP_Text _tipText;
         int _tipShownIndex = -1;                  // 지금 띄운 등 번호(-1 = 숨김)
@@ -86,6 +110,10 @@ namespace OpenMascotAI.GUI.Widgets
             _jarvisOn = S.Current != null && S.Current.jarvis.enabled;
             _vadReason = VadReason();
             _serverLink = _server != null ? _server.Link : ServerLink.Connecting;
+            _quietOn = S.Current != null && S.Current.misc.quietMode;
+            _outbound = _server != null ? _server.Outbound : OutboundStatus.Unknown;
+            _outboundLine = _server != null ? _server.OutboundLightLine : "";
+            _retryIn = _serverLink == ServerLink.AccessThrottled && _server != null ? _server.AccessRetryInSec : 0;
 
             Paint(RealTalk, ref _lastReal, _realOn ? StatusLightState.On : StatusLightState.Off);
             Paint(Vad, ref _lastVad, VadLightRule.Light(_vadReason));
@@ -93,19 +121,132 @@ namespace OpenMascotAI.GUI.Widgets
             Paint(Server, ref _lastServer, ServerLightRule.Light(_serverLink));
             Paint(Jarvis, ref _lastJarvis, _jarvisOn ? StatusLightState.On : StatusLightState.Off);
 
+            UpdateBadge();
             _order[0] = RealTalk; _order[1] = Vad; _order[2] = Think; _order[3] = Server; _order[4] = Jarvis;
+            _order[5] = _badgeRt != null && _badgeRt.gameObject.activeSelf ? _badgeImage : null;
             UpdateTooltip();
         }
 
-        /// <summary>등 번호(배치 순서)의 호버 라벨 — 이번 프레임 상태로 만든다.</summary>
+        /// <summary>등 번호(배치 순서)의 호버 라벨 — 이번 프레임 상태로 만든다. 서버 등은 조용한 모드·외부 전송 줄을 덧붙인다(F10·F5).</summary>
         string LabelFor(int index) => index switch
         {
             0 => StatusLightLabels.RealTalk(_realOn),
             1 => StatusLightLabels.Vad(_vadReason),
             2 => StatusLightLabels.Think(_thinkOn),
-            3 => StatusLightLabels.Server(_serverLink),
-            _ => StatusLightLabels.Jarvis(_jarvisOn),
+            3 => ServerLabel(),
+            4 => StatusLightLabels.Jarvis(_jarvisOn),
+            _ => _outboundLine,
         };
+
+        /// <summary>서버 등 라벨 — 연결 상태(잠시 막힘이면 남은 초) + 조용한 모드·외부 전송 줄(StatusLightLabels.ServerDetail). 입력이 같으면 지난 문자열을 그대로 쓴다.</summary>
+        string ServerLabel()
+        {
+            if (_serverLabel == null || _serverLabelLink != _serverLink || _serverLabelQuiet != _quietOn
+                || !ReferenceEquals(_serverLabelLine, _outboundLine) || _serverLabelRetry != _retryIn)
+            {
+                _serverLabelLink = _serverLink;
+                _serverLabelQuiet = _quietOn;
+                _serverLabelLine = _outboundLine;
+                _serverLabelRetry = _retryIn;
+                _serverLabel = StatusLightLabels.ServerDetail(_serverLink, _quietOn, _outboundLine, _retryIn);
+            }
+            return _serverLabel;
+        }
+
+        /// <summary>
+        /// "외부 전송" 표시(F5) — 서버가 연결돼 있고 API 모드일 때만 상태등 줄 옆(도킹 반대쪽 끝, 세로 가운데)에 띄운다. 구 서버(모름)·로컬 모드는 숨긴다.
+        /// 투명 창 규칙: 레이캐스트 대상이 없고(클릭이 바탕화면으로 그대로 통과) 알파 0 프레임 없이 SetActive로만 켜고 끈다. 등 줄이 움직였을 때만 다시 놓는다.
+        /// </summary>
+        void UpdateBadge()
+        {
+            bool show = _serverLink == ServerLink.Connected && _outbound.ShowsBadge && Server != null && Server.isActiveAndEnabled;
+            if (!show)
+            {
+                if (_badgeRt != null && _badgeRt.gameObject.activeSelf) _badgeRt.gameObject.SetActive(false);
+                return;
+            }
+            if (!EnsureBadge()) return;
+            bool left = S.Current == null || S.Current.misc.statusDockLeft;
+            // 등 줄의 바깥 끝 대신 안쪽 끝 — 도킹이 왼쪽이면 줄 오른쪽 끝 뒤에, 오른쪽이면 줄 왼쪽 끝 앞에 둔다(화면 가장자리로 밀려나지 않게).
+            float edge = left ? float.MinValue : float.MaxValue, midY = 0f;
+            int counted = 0;
+            for (int i = 0; i < 5; i++)
+            {
+                var img = i switch { 0 => RealTalk, 1 => Vad, 2 => Think, 3 => Server, _ => Jarvis };
+                if (img == null || !img.isActiveAndEnabled) continue;
+                img.rectTransform.GetWorldCorners(s_corners);
+                edge = left ? Mathf.Max(edge, s_corners[2].x) : Mathf.Min(edge, s_corners[0].x);
+                midY += (s_corners[0].y + s_corners[2].y) * 0.5f;
+                counted++;
+            }
+            if (counted == 0) return;
+            midY /= counted;
+            var anchor = new Vector2(left ? edge + BadgeGap : edge - BadgeGap, midY);
+            if (!_badgeRt.gameObject.activeSelf) { _badgeRt.gameObject.SetActive(true); _badgeAnchor = new Vector2(float.NaN, float.NaN); }
+            if (anchor == _badgeAnchor) return;
+            _badgeAnchor = anchor;
+            var pref = _badgeText.GetPreferredValues(_badgeText.text);
+            _badgeRt.sizeDelta = new Vector2(Mathf.Ceil(pref.x) + BadgePadX * 2f, Mathf.Ceil(pref.y) + BadgePadY * 2f);
+            _badgeRt.pivot = new Vector2(left ? 0f : 1f, 0.5f);
+            _badgeRt.position = new Vector3(anchor.x, anchor.y, 0f);
+        }
+
+        /// <summary>
+        /// "외부 전송" 표시를 처음 쓸 때 만든다 — 상태등 패널(StatusPanel)의 자식(호버 라벨 카드보다 앞), 경고색 22% 알약 + 경고색 글자(FontSmall).
+        /// 레이캐스트 대상은 하나도 없다. 한글 폰트는 캔버스 안 기존 라벨에서 빌린다. 못 만들면 false(다시 시도하지 않는다).
+        /// </summary>
+        bool EnsureBadge()
+        {
+            if (_badgeRt != null) return true;
+            if (_badgeBuildFailed) return false;
+            var font = FindCanvasFont();
+            if (font == null) { _badgeBuildFailed = true; return false; }
+
+            var go = new GameObject(BadgeName, typeof(RectTransform));
+            go.SetActive(false);   // 자리·크기를 맞춘 뒤 켠다
+            _badgeRt = (RectTransform)go.transform;
+            _badgeRt.SetParent(transform, false);
+            if (_tipRt != null) _badgeRt.SetSiblingIndex(_tipRt.GetSiblingIndex());   // 호버 라벨 카드가 위에 그려지게
+            _badgeRt.anchorMin = _badgeRt.anchorMax = Vector2.zero;
+            _badgeRt.localScale = Vector3.one;
+
+            _badgeImage = go.AddComponent<Image>();
+            _badgeImage.sprite = UiSprites.RoundedControl;
+            _badgeImage.type = Image.Type.Sliced;
+            var tint = UiTheme.Warning;
+            tint.a = 0.22f;
+            _badgeImage.color = tint;
+            _badgeImage.raycastTarget = false;
+
+            var textGo = new GameObject("Label", typeof(RectTransform));
+            var textRt = (RectTransform)textGo.transform;
+            textRt.SetParent(_badgeRt, false);
+            textRt.anchorMin = Vector2.zero;
+            textRt.anchorMax = Vector2.one;
+            textRt.offsetMin = new Vector2(BadgePadX, BadgePadY);
+            textRt.offsetMax = new Vector2(-BadgePadX, -BadgePadY);
+            _badgeText = textGo.AddComponent<TextMeshProUGUI>();
+            _badgeText.font = font;
+            _badgeText.fontSize = UiTheme.FontSmall;
+            _badgeText.color = UiTheme.Warning;
+            _badgeText.alignment = TextAlignmentOptions.Center;
+            _badgeText.textWrappingMode = TextWrappingModes.NoWrap;
+            _badgeText.overflowMode = TextOverflowModes.Overflow;
+            _badgeText.raycastTarget = false;
+            _badgeText.text = OutboundStatus.BadgeText;
+            return true;
+        }
+
+        /// <summary>캔버스 안 기존 라벨의 폰트(런타임 TMP 기본 폰트에는 한글이 없다). 없으면 null.</summary>
+        TMP_FontAsset FindCanvasFont()
+        {
+            var canvas = GetComponentInParent<Canvas>();
+            var fontRoot = canvas != null ? canvas.transform : transform.parent;
+            if (fontRoot == null) return null;
+            foreach (var t in fontRoot.GetComponentsInChildren<TMP_Text>(true))
+                if (t.font != null) return t.font;
+            return null;
+        }
 
         /// <summary>음성 감지 사유 — 판정은 VadLightRule(순수)이 하고 여기는 상태 출처를 읽어 넘긴다. 마이크 장치 고장(끊김·열기 실패, D30)은 꺼져 있어도 빨강.</summary>
         VadLightReason VadReason()
@@ -217,10 +358,11 @@ namespace OpenMascotAI.GUI.Widgets
             return true;
         }
 
-        /// <summary>라벨 카드는 이 컴포넌트가 만든 런타임 오브젝트라 함께 치운다(씬 재로드 때 고아로 남지 않게).</summary>
+        /// <summary>라벨 카드·"외부 전송" 표시는 이 컴포넌트가 만든 런타임 오브젝트라 함께 치운다(씬 재로드 때 고아로 남지 않게).</summary>
         void OnDestroy()
         {
             if (_tipRt != null) Destroy(_tipRt.gameObject);
+            if (_badgeRt != null) Destroy(_badgeRt.gameObject);
         }
     }
 }

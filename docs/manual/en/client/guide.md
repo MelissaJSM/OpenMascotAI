@@ -17,7 +17,9 @@ Four things.
 
 Down in the corner are the **status lights**, small icons showing whether the server is connected and whether the microphone, RealTalk and Thinking mode are on. **Show status lights on left** in the tray menu moves them to the other side.
 
-Rest the mouse on an icon for a moment and a label such as `Server: disconnected` tells you what it is and its state. The server light is purple when connected, orange while connecting or while the server is still getting ready, and red when disconnected. Hovering over the tray icon shows the server connection state too.
+Rest the mouse on an icon for a moment and a label such as `Server: disconnected` tells you what it is and its state. The server light is purple when connected, orange while connecting or while the server is still getting ready, and red when disconnected. It is also red when the server does not accept the access token, with `Server: access token rejected`. If too many wrong attempts made the server block the connection for a while, the label shows the time until the next try, such as `Server: too many attempts · retrying in 42s`. Hovering over the tray icon shows the server connection state too.
+
+The server light's label carries a few more lines. With quiet mode on it adds `Voice: off (quiet mode)`, and when the server reports it, whether your conversation leaves this computer, such as `Outbound: API mode (openai) · web search on`. While the server runs in API mode, a small **Outbound** tag sits next to the status lights. Clicks pass through it as well.
 
 **Clicks pass through to the desktop** wherever there is no character or window. You can still click an icon even when the character is sitting on top of it.
 
@@ -55,6 +57,7 @@ Click the icon in the notification area at the right of the taskbar. Either mous
 |---|---|
 | Settings | Opens the settings window. If it is already open, brings it to the front |
 | Log | Shows past conversations |
+| New conversation | After a confirmation, starts the conversation the character carries on with afresh. The log is kept |
 | Show mascot | Uncheck to hide the character, check to show it again |
 | Bring to center | Moves the character back to the middle of the screen. Size is unchanged |
 | Reset position and size | Returns the character's position and size to the defaults |
@@ -64,6 +67,7 @@ Click the icon in the notification area at the right of the taskbar. Either mous
 | Item | What it does |
 |---|---|
 | Microphone | Talk out loud |
+| Quiet mode | Answers come as text and expressions only, without voice |
 | RealTalk | The character watches your screen and speaks up first |
 | Thinking mode | Think longer before answering |
 | Jarvis Mode | Ask it to set reminders, launch apps and so on |
@@ -99,8 +103,8 @@ On the **Server** tab the Confirm button is locked and the reason is shown next 
 | Jarvis | Jarvis Mode, allowed tools, confirmation rules, limits |
 | Voice | Respond to my voice only, the voice detection model |
 | Sound | Output device, volume, microphone |
-| Server | Server address, connection status, server GPU |
-| Other | RealTalk, alert detection, run on startup, display language |
+| Server | Server address, access token, connection status, server GPU |
+| Other | RealTalk, alert detection, run on startup, first greeting of the day, display language |
 | Lock / Password | Screen lock and changing the password |
 | Update / Reset | Checking for a new version, resetting settings |
 | Debug / Guide / About me | Diagnostics, this manual, developer information |
@@ -233,6 +237,12 @@ Replies are spoken **sentence by sentence as each one is finished**. Even a long
 | Cut a reply short | The `X` at the top right of the bubble, or Esc when no window is open. It also works on the `Thinking…` bubble that appears right after you send. The voice stops too |
 | Say something else without waiting | Just send it. The reply in progress is cut off |
 | Make it think harder | **Thinking mode** in the tray menu |
+| Change the subject and start fresh | **New conversation** in the tray menu or the character's right-click menu |
+| Chat in text only, without voice | **Quiet mode** in the tray menu |
+
+Choosing **New conversation** opens a card that says `Past conversations stay in the log, but the character only carries on from what is said from this point.` Press **New conversation** on the card and, from the next message on, the character starts fresh instead of being pulled along by the earlier conversation. The chat log and the memories taken from it stay as they are, and the log window draws the `The character remembers the chat from here` line at that point. Pressed while the character is answering, it takes effect once that answer ends, and a bubble tells you the result. It cannot be pressed while locked. If the client is connected to an older server without this feature, a notice says after a while that the server did not answer. If a server that has the feature is just busy, a notice first says the answer is late, and the result follows when it arrives.
+
+With **Quiet mode** on, the server makes no voice and sends only text and expressions. Use it at night or during a meeting. While it is on, RealTalk, alert detection and the first greeting of the day also come as text only, and any voice the server still sends is not played. The setting is saved, so it stays on after the program restarts.
 
 With **Thinking mode** on, the character works things out to itself before answering. Hard questions get better answers, but the first words arrive later. The thinking itself is not shown on screen. The status lights show whether it is on, and it turns off when the program closes.
 
@@ -304,9 +314,14 @@ The **Server** tab of the settings window. If the server is on the same computer
 | Item | What it does |
 |---|---|
 | Server IP / Server port | The server address. Press **Apply** after changing it |
+| Access token | When a server on another computer has its access token turned on, paste the token made in the control panel. Leave it empty for a server on this computer. Press **Apply** afterwards |
 | MyIP | Looks up this computer's public IP on the internet and fills it in. For reference when connecting to a server outside your home |
-| Server status | `OK` means connected |
+| Server status | `OK` means connected. If the server sends your conversation outside this computer, that is added after it |
 | Reboot server | Restarts the main server on the server side |
+
+The **Access token** field hides what you type; **Show** next to it reveals it for a moment, and it is hidden again when you leave the tab. The token is saved in this computer's settings file and never appears in the log or the Debug tab. If the server does not accept the token, the server status changes to `Access token rejected`, the server light turns red, and a bubble tells you once. In the meantime the client waits more than a minute before trying again, so it does not keep knocking with a wrong token. Fix the token and press **Apply** to reconnect right away. If too many wrong attempts already made the server block the connection for a while, it accepts even the right token only after that time, so wait as long as the server light's label says and the client connects by itself. How to turn the token on and off is in the connecting from other devices section of the control panel's [Monitoring](../server/monitoring.md) page.
+
+The server status also tells you whether your conversation leaves this computer. In API mode it reads like `OK · API mode (openai)` with the preset name, and `· web search on` follows when ordinary chat uses web search. If neither applies, nothing is added. It only appears with a server version that reports this.
 
 The **Server GPU** card shows which card the server is using and for what: memory use and load, and which card the chat model, speech synthesis and speech recognition are each loaded on. Before connecting it reads `Shown after connecting`.
 
@@ -388,6 +403,8 @@ When a Windows notification or messenger popup appears, the character sees it an
 
 Notifications that arrive while locked are not passed to the character. Notifications that Jarvis raised itself are ignored so they do not feed back.
 
+Notifications that another program sent to the server (the external programs section of [Monitoring](../server/monitoring.md)) and the first greeting of the day are not dropped when they arrive while the character is answering; they play after that answer ends. Up to two wait their turn; beyond that the oldest is dropped, and anything older than five minutes is dropped too. Ones you cut off by talking in the meantime are not played.
+
 ## Other settings
 
 The **Other** tab holds a few things besides RealTalk and alerts.
@@ -396,7 +413,10 @@ The **Other** tab holds a few things besides RealTalk and alerts.
 |---|---|
 | User emotion analysis | Reads the mood of what you wrote and reacts to it. Off by default |
 | Run on startup | Starts with Windows |
+| First greeting of the day | The first time the client connects to the server each day, the character greets you first and mentions today's plans if its memory has any. On by default |
 | Display language | The language of the program's own text (Korean / English). Changing it restarts the program |
+
+The **first greeting of the day** happens once a day. After a greeting the date is remembered, so starting or reconnecting again the same day does not repeat it. If you talk right after connecting and the greeting gives way, or the connection drops mid-greeting, it greets you on the next connection that day. While locked, it waits until you unlock. An older server without this feature does not greet.
 
 The display language only changes the client's screens. The language the character speaks follows the character settings on the server, and the control panel's language is set in the control panel itself.
 
@@ -410,7 +430,7 @@ Past conversations are shown as speech bubbles. Open it with **Log** in the tray
 
 Type a word into the **search box** in the middle of the toolbar and press Enter to see only the conversations that contain it, with the matches highlighted. It searches the conversation log on the server and ignores the case of English letters. Clearing the box brings back the full list, and the log window always opens with the full list.
 
-The `The character remembers the chat from here` line marks where the stretch of conversation the character currently keeps in mind begins. As a conversation grows long the server trims the oldest part, so this line moves down. Conversations above the line stay in the log, and the memories extracted from them stay too. The line appears when the server version reports this boundary.
+The `The character remembers the chat from here` line marks where the stretch of conversation the character currently keeps in mind begins. As a conversation grows long the server trims the oldest part, so this line moves down. **New conversation** moves the line to that point (the bottom of the list), and an open log window reloads to show it right away. Conversations above the line stay in the log, and the memories extracted from them stay too. The line appears when the server version reports this boundary.
 
 Right-click an entry to open a menu right there.
 
@@ -496,7 +516,9 @@ Move the whole program folder and the settings and characters come with it. Conv
 | Symptom | Look here first |
 |---|---|
 | No reply | The server status light (red means disconnected), is the server running, is the status in the settings window's Server tab `OK` |
-| No sound | Output device in the Sound tab, is TTS on in the server (it is off at first) |
+| Server status says `Access token rejected` | Does the access token in the Server tab match the one made in the control panel? Fix it, then **Apply** |
+| Server light label says `Server: too many attempts` | Too many tries with a wrong token made the server block the connection for a while. With the token fixed, the client connects by itself once the time on the label has passed |
+| No sound | Is **Quiet mode** in the tray menu off, output device in the Sound tab, is TTS on in the server (it is off at first) |
 | Microphone ignored | Microphone device in the Sound tab, is speech recognition on in the server, strictness |
 | Character not visible | Tray menu, check **Show mascot**, then Bring to center |
 | No tray icon | Restart the program |

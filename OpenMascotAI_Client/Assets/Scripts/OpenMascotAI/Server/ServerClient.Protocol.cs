@@ -3,7 +3,8 @@
 // ServerClient의 수신 op 분기 조각 — ReceiveLoop가 프레임마다 HandleIncoming을 부른다. 다루는 op:
 //   server_ping(→client_pong 즉답) · observe_result/notification_result · chat_result(레거시 단일 프레임) ·
 //   chat_segment/chat_end(Streaming 조각으로) · log_query_result/log_delete_result/log_delete_all_result(LogRpc 조각으로) ·
-//   log_added · tool_request/status(Jarvis 조각으로) · monitoring · error(사유를 5~8초 말풍선으로, C1).
+//   log_added · tool_request/status(Jarvis 조각으로) · monitoring · error(사유를 5~8초 말풍선으로, C1) ·
+//   greeting_result/new_conversation_result(Features 조각으로, K8). 단발 선톡 결과의 source(notify·greeting)는 잠금을 풀지 않고 미룰 수 있다.
 // 스레드: HandleIncoming은 수신 루프에서 돈다 — WsOpParser로 op만 보고 JsonUtility로 파싱한 뒤 _main 큐에 넣는다.
 // OnObserveResult·OnChatResult·OnMonitoring 등 핸들러는 메인 스레드(Update)에서 실행된다.
 // EN: Incoming-op dispatch partial. HandleIncoming runs on the receive loop, parses the frame and enqueues the
@@ -35,13 +36,30 @@ namespace OpenMascotAI.Server
                     SendJson(pong);
                     break;
 
-                // 관찰 결과와 알림 결과는 동일한 포맷(ObserveResult)으로 처리합니다.
+                // 관찰 결과와 알림 결과는 동일한 포맷(ObserveResult)으로 처리합니다. 외부 트리거·하루 첫 인사의 단발 결과는
+                // notification_result에 source(notify|greeting)가 실려 온다(S7) — 없으면 op로 정한다.
                 case "observe_result":
                 case "notification_result":
                     {
                         var res = JsonUtility.FromJson<ObserveResult>(json);
-                        string source = op == "observe_result" ? ChatTurnLedger.ObserveSource : "notification";
+                        string source = op == "observe_result" ? ChatTurnLedger.ObserveSource
+                            : (string.IsNullOrEmpty(res?.source) ? ChatTurnLedger.NotificationSource : res.source);
                         _main.Enqueue(() => OnObserveResult(res, source));
+                        break;
+                    }
+
+                // 하루 첫 인사 결과(F22) — 그날 인사를 마쳤는지 기록한다(Features 조각)
+                case "greeting_result":
+                    {
+                        var res = JsonUtility.FromJson<GreetingResult>(json);
+                        _main.Enqueue(() => OnGreetingResult(res));
+                        break;
+                    }
+                // 새 대화 시작 결과(F3) — 기다리는 요청의 request_id와 맞으면 안내·로그창 갱신(Features 조각)
+                case "new_conversation_result":
+                    {
+                        var res = JsonUtility.FromJson<NewConversationResult>(json);
+                        _main.Enqueue(() => OnNewConversationResult(res));
                         break;
                     }
 
@@ -133,8 +151,9 @@ namespace OpenMascotAI.Server
                 DebugLog.Verbose("[WS] 서버 오류 안내 생략(잠금·발화 중): " + text);
         }
 
-        /// <summary>관찰/알림 잠금 해제 — 결과 프레임(observe_result·notification_result) 또는
-        /// 선톡 스트리밍 종결(chat_end source≠chat)이 도착했을 때(스펙 2026-09-10 §4-3), 강제 중단·안전 타이머·보내지 못한 코루틴의 finally.
+        /// <summary>관찰/알림 잠금 해제 — 클라가 잠그고 보낸 관찰·알림의 결과 프레임(observe_result·notification_result) 또는
+        /// 그 스트리밍 종결(chat_end source=observe|notification)이 도착했을 때(스펙 2026-09-10 §4-3 — 외부 트리거·하루 첫 인사의 종결은 아니다, S7 검토 (c)),
+        /// 강제 중단·안전 타이머·보내지 못한 코루틴의 finally.
         /// 세대를 올려 업로드 중이던 옛 코루틴이 뒤늦게 패킷을 보내거나 남이 다시 건 잠금을 풀지 않게 한다(D26).</summary>
         private void ReleaseObserveBusy()
         {
@@ -147,44 +166,57 @@ namespace OpenMascotAI.Server
             _observeLockGen++;
         }
 
-        /// <summary>observe_result/notification_result(비스트리밍 선톡) 처리 — 관찰 잠금을 풀고, should_speak이면 채팅 대기·발화 중이 아닐 때만
-        /// 표정·말풍선·오디오(HandleResponseCompletion)를 시작한다. 리얼톡을 끈 뒤 도착한 관찰 발화는 버린다. 메인 스레드.</summary>
+        /// <summary>observe_result/notification_result(비스트리밍 선톡) 처리 — 클라가 잠그고 보낸 관찰·알림의 결과면 관찰 잠금을 풀고(외부 트리거·
+        /// 하루 첫 인사의 결과는 잠금과 무관 — S7 검토 (c)), should_speak이면 말한다. 외부 트리거·하루 첫 인사는 답변 재생·채팅 대기 중이면
+        /// 버리지 않고 미룬다(S7 검토 (a)). 관찰·알림은 기존 규칙(그때는 버림). 메인 스레드.</summary>
         private void OnObserveResult(ObserveResult res, string source)
         {
-            // 서버 응답 도달 시 타임아웃 코루틴 해제 및 락 동기화
-            ReleaseObserveBusy();
+            if (res == null) return;
+            // 서버 응답 도달 시 타임아웃 코루틴 해제 및 락 동기화 — 이 결과가 그 잠금의 짝일 때만
+            if (ChatTurnLedger.HoldsObserveLock(source)) ReleaseObserveBusy();
 
-            if (res.should_speak)
+            if (!res.should_speak)
             {
-                // [2순위 설움] 유저가 채팅 응답을 기다리는 중이거나 이미 대화 중이면 무시
-                if (_isWaitingForChatResult || _hasActiveAnswer)
-                {
-                    DebugLog.Verbose("[관찰/알림 무시] 현재 유저 채팅 처리 중이거나 대화 중입니다.");
-                    return;
-                }
-                // 리얼톡을 끈 뒤 도착한 관찰 발화 — 끄기 직전 올라간 틱의 늦은 결과라 말하지 않는다(2026-09-13)
-                if (ChatTurnLedger.DropObserveSpeech(source, OpenMascotAI.Settings.RuntimeState.IsRealTalk))
-                {
-                    DebugLog.Verbose($"[관찰 무시] 리얼톡이 꺼진 뒤 도착한 발화입니다. ({res.llm_response})");
-                    return;
-                }
-
-                DebugLog.Verbose($"<color=cyan>[System 선톡]: {res.llm_response}</color> (이유: {res.reason})");
-
-                if (IsIntroScene()) return;
-
-                _hasActiveAnswer = true;
-
-                _emotialController.UpdateLive2DExpression(string.IsNullOrEmpty(res.emotion) ? "Neutral" : res.emotion);
-                _panelManager.ResponseTextProcess(res.llm_response, true);
-
-                // 로그 기록은 서버가 직접 수행 (2026-08-07 WS 로그 RPC 전환) — 답변 처리 완료 흐름(오디오 재생 등)만 실행
-                HandleResponseCompletion(res.llm_response, res.audio_filename);
+                if (desktopObserver != null && desktopObserver.showDebugLog) DebugLog.Verbose($"[관찰/알림]: 할 말 없음 ({res.reason})");
+                return;
             }
-            else
+            if (ChatTurnLedger.IsDeferrable(source) && ShouldDeferBackgroundSpeech)
             {
-                if (desktopObserver.showDebugLog) DebugLog.Verbose($"[관찰/알림]: 할 말 없음 ({res.reason})");
+                int dropped = _deferredSpeech.AddComplete(new DeferredFrame { Result = res, Source = source }, Time.realtimeSinceStartup);
+                DebugLog.Verbose($"[선톡 미룸] 답변 재생 중 도착 ({source}{(dropped > 0 ? $", 오래된 {dropped}건 버림" : "")})");
+                return;
             }
+            SpeakBackgroundResult(res, source);
+        }
+
+        /// <summary>단발 선톡 한 건을 말한다 — 채팅 대기·발화 중이면 버리고(미룬 것을 다시 흘릴 때는 한가하다), 리얼톡을 끈 뒤 도착한 관찰 발화도 버린다.
+        /// 표정·말풍선·오디오(HandleResponseCompletion)를 시작한다. 메인 스레드.</summary>
+        private void SpeakBackgroundResult(ObserveResult res, string source)
+        {
+            // [2순위 설움] 유저가 채팅 응답을 기다리는 중이거나 이미 대화 중이면 무시
+            if (_isWaitingForChatResult || _hasActiveAnswer)
+            {
+                DebugLog.Verbose("[관찰/알림 무시] 현재 유저 채팅 처리 중이거나 대화 중입니다.");
+                return;
+            }
+            // 리얼톡을 끈 뒤 도착한 관찰 발화 — 끄기 직전 올라간 틱의 늦은 결과라 말하지 않는다(2026-09-13)
+            if (ChatTurnLedger.DropObserveSpeech(source, OpenMascotAI.Settings.RuntimeState.IsRealTalk))
+            {
+                DebugLog.Verbose($"[관찰 무시] 리얼톡이 꺼진 뒤 도착한 발화입니다. ({res.llm_response})");
+                return;
+            }
+
+            DebugLog.Verbose($"<color=cyan>[System 선톡]: {res.llm_response}</color> (이유: {res.reason}, {source})");
+
+            if (IsIntroScene()) return;
+
+            _hasActiveAnswer = true;
+
+            _emotialController.UpdateLive2DExpression(string.IsNullOrEmpty(res.emotion) ? "Neutral" : res.emotion);
+            _panelManager.ResponseTextProcess(res.llm_response, true);
+
+            // 로그 기록은 서버가 직접 수행 (2026-08-07 WS 로그 RPC 전환) — 답변 처리 완료 흐름(오디오 재생 등)만 실행
+            HandleResponseCompletion(res.llm_response, res.audio_filename);
         }
 
         /// <summary>chat_result(레거시 단일 프레임 답변, 서버 STREAM_CHAT=False) 처리 — 가장 오래된 대기 1건을 소모하고 전문을 한 번에 표시·재생한다. 메인 스레드.</summary>

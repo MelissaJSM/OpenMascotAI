@@ -5,7 +5,8 @@
 // 사용자 중단(ForceStopResponse), 상태 줄 갱신. GameManager가 들고 있고 PanelManager(입력창)·ActionManager·설정창·JarvisHost가 부른다.
 // 다른 조각: Transport(ws 연결·수신·송신 펌프·/health) · Protocol(수신 op 분기) · Streaming(chat_segment/chat_end) ·
 // LogRpc(log_query/log_delete/log_delete_all) · Media(/asr·/asr/speaker·오디오 재생) · Observe(observe/notification) ·
-// Jarvis(tool_request/tool_result) · Restore(끊긴 턴의 마이크 억제 해제·재접속/시작 복원).
+// Jarvis(tool_request/tool_result) · Restore(끊긴 턴의 마이크 억제 해제·재접속/시작 복원) · Access(접속 토큰 머리글·쿼리·거부 판정) ·
+// Features(외부 전송 표시·조용한 모드·하루 첫 인사·새 대화 시작·선톡 미루기, K8).
 // 스레드: WS 프레임은 ReceiveLoop(async 루프 — await 재개 지점을 메인 스레드로 가정하지 않는다)에서 HandleIncoming으로
 // op만 가르고, 상태를 바꾸는 처리는 전부 _main 큐에 넣어 Update(메인 스레드)에서 실행한다. 공개 메서드는 메인 스레드 전용.
 // EN: Core partial of the client's server hub: endpoint fields, manager refs, chat send (with capture upload),
@@ -49,7 +50,8 @@ namespace OpenMascotAI.Server
     /// <summary>
     /// 서버와의 통신(WebSocket, HTTP)을 담당하는 클라이언트 클래스입니다.
     /// 채팅, 오디오 재생, 화면 관찰(Observer) 및 알림(Notification) 기능을 통합 관리합니다.
-    /// (partial: Transport=연결/수신/송신, Protocol=수신 op 분기, LogRpc=로그 RPC, Media=ASR·오디오 재생, Observe=관찰·알림, Restore=끊긴 턴 정리·복원)
+    /// (partial: Transport=연결/수신/송신, Protocol=수신 op 분기, LogRpc=로그 RPC, Media=ASR·오디오 재생, Observe=관찰·알림, Restore=끊긴 턴 정리·복원,
+    ///  Access=접속 토큰, Features=외부 전송 표시·조용한 모드·하루 첫 인사·새 대화 시작·선톡 미루기)
     /// </summary>
     public partial class ServerClient : MonoBehaviour
     {
@@ -292,6 +294,7 @@ namespace OpenMascotAI.Server
             while (_main.TryDequeue(out var a)) { try { a?.Invoke(); } catch (Exception e) { DebugLog.Verbose(e.ToString()); } }
             _ledger.Expire(Time.realtimeSinceStartup);   // 서버가 종결 프레임을 못 보낸 chat이 관찰·안내 게이트를 영구히 막지 않게
             if (_ledger.TakeExpired()) OnPendingTurnExpired();
+            TickFeatures();   // 새 대화 시간 초과·잠금 뒤 인사·미룬 선톡(K8, Features 조각)
         }
 
         /// <summary>DesktopObserver.OnScreenChanged 구독 핸들러(A10) — 이벤트는 메인 스레드(ContinueWith + 동기화 컨텍스트)에서
@@ -309,12 +312,13 @@ namespace OpenMascotAI.Server
         }
 
         /// <summary>종료 — 루프 정지 플래그를 내리고 소켓을 즉시 끊는다.</summary>
-        private async void OnApplicationQuit() { _run = false; await Close("quit", hard: true); }
+        private async void OnApplicationQuit() { _run = false; WakeReconnect(); await Close("quit", hard: true); }
 
-        /// <summary>파괴 — 이벤트 구독 해제·취소 토큰·진행 중 응답 정리 뒤 소켓을 끊는다.</summary>
+        /// <summary>파괴 — 이벤트 구독 해제·취소 토큰·진행 중 응답 정리 뒤 소켓을 끊는다. 길게 기다리던 재접속(토큰 거부 뒤)도 깨워 끝낸다.</summary>
         private async void OnDestroy()
         {
             _run = false;
+            WakeReconnect();
             if (desktopObserver != null) desktopObserver.OnScreenChanged -= HandleScreenChanged;   // 익명 람다는 해제 불가했다(A10)
             try { _cts?.Cancel(); } catch { }
             if (!IsIntroScene()) ForceStopResponse();
@@ -338,6 +342,8 @@ namespace OpenMascotAI.Server
         {
             _clientId = SystemInfo.deviceUniqueIdentifier ?? ("client-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             ConnectedHost = (S.Current.server.ip ?? "").Trim();   // 이 URL 묶음이 가리키는 서버 주소 — 자비스 원격 동의 판정 기준(검토 3)
+            // 접속 토큰(보안 S2 2단계) — URL 묶음에는 넣지 않고(인스펙터·로그에 남는다) 요청마다 머리글·쿼리로 싣는다(Access 조각).
+            _accessToken = AccessTokenRules.Normalize(S.Current.server.accessToken);
             var u = ServerUrls.Build(S.Current.server.ip, S.Current.server.port, _clientId);
             wsUrl = u.Ws;
             httpAudioBase = u.AudioBase;
@@ -512,6 +518,7 @@ namespace OpenMascotAI.Server
                 form.AddBinaryData("file", bytes, "image.jpg", "image/jpeg");
 
                 using UnityWebRequest www = UnityWebRequest.Post(uploadImageUrl, form);
+                Authorize(www);
                 www.timeout = AttachmentUploadTimeoutSec(bytes.Length);
                 _activeUploadReq = www;
                 yield return www.SendWebRequest();
@@ -545,7 +552,8 @@ namespace OpenMascotAI.Server
                     user_time = userDateTime, // 서버가 로그 기록 시 사용 (없으면 수신 시각 폴백)
                     jarvis = OpenMascotAI.Jarvis.JarvisChatPayload.From(S.Current.jarvis, GameManager.Instance?.JarvisHost?.RoutineNames,
                                                                         GameManager.Instance?.JarvisHost?.AliasNames(false), GameManager.Instance?.JarvisHost?.AliasNames(true)),
-                    req_id = reqId
+                    req_id = reqId,
+                    tts = TtsWanted   // 조용한 모드(F10)면 false — 서버가 이 턴의 목소리를 만들지 않는다
                 }
             };
             SendJson(pkt);
@@ -565,6 +573,7 @@ namespace OpenMascotAI.Server
         private IEnumerator PostRestart()
         {
             using var req = new UnityWebRequest(httpRestartUrl, UnityWebRequest.kHttpVerbPOST);
+            Authorize(req);
             req.downloadHandler = new DownloadHandlerBuffer();
             req.timeout = 60; // 모델 리로드 시간 고려
             yield return req.SendWebRequest();
@@ -599,12 +608,13 @@ namespace OpenMascotAI.Server
             _textManager.Texts[(int)UISettingEnums.TextsEnum.ServerStatusText].color = color;
         }
 
-        /// <summary>"정상" 상태 줄 — 서버 버전 불일치면 꼬리를 붙이고 노란색(스펙 서버 업데이트 §4).
-        /// 헬스체크 전(_healthChecked=false)에는 Unknown이라도 꼬리를 붙이지 않는다 — 연결 직후 "확인 불가"가 잠깐 비치는 것 방지.</summary>
+        /// <summary>"정상" 상태 줄 — 서버 버전 불일치면 꼬리를 붙이고 노란색(스펙 서버 업데이트 §4). 서버가 알려 준 외부 전송(API 모드·웹 검색)도
+        /// 꼬리로 붙인다(F5, 구 서버는 없음). 헬스체크 전(_healthChecked=false)에는 Unknown이라도 꼬리를 붙이지 않는다 — 연결 직후 "확인 불가"가 잠깐 비치는 것 방지.</summary>
         private void SetConnectedStatus()
         {
             string suffix = _healthChecked
                 ? OpenMascotAI.Intro.VersionCompat.StatusSuffix(_serverCompat, Application.version, RuntimeState.ServerVersion)
+                  + _outbound.StatusTail()
                 : "";
             bool warn = _healthChecked && _serverCompat == OpenMascotAI.Intro.VersionCompatLevel.Mismatch;
             SetServerStatusText(Loc.T("정상") + suffix, warn ? Color.yellow : new Color32(50, 205, 50, 255));

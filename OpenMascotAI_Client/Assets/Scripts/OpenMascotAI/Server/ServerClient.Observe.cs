@@ -87,6 +87,7 @@ namespace OpenMascotAI.Server
 
                 using (UnityWebRequest www = UnityWebRequest.Post(uploadImageUrl, form))
                 {
+                    Authorize(www);   // 접속 토큰(보안 S2 2단계)
                     www.timeout = UploadTimeoutSec;
                     var swUpload = System.Diagnostics.Stopwatch.StartNew();
                     yield return www.SendWebRequest();
@@ -124,6 +125,7 @@ namespace OpenMascotAI.Server
                             title = meta.title ?? "",
                             speak_level = SpeakLevelModel.ToWire(S.Current.desktop.speakLevel),
                             lookup = S.Current.desktop.realTalkLookup,
+                            tts = TtsWanted,   // 조용한 모드(F10)면 false
                         }
                     };
                     SendJson(pkt);
@@ -198,6 +200,7 @@ namespace OpenMascotAI.Server
                     form.AddBinaryData("file", imageBytes, "noti.jpg", "image/jpeg");
 
                     using UnityWebRequest www = UnityWebRequest.Post(uploadImageUrl, form);
+                    Authorize(www);   // 접속 토큰(보안 S2 2단계)
                     www.timeout = UploadTimeoutSec;
                     yield return www.SendWebRequest();
 
@@ -227,7 +230,8 @@ namespace OpenMascotAI.Server
                     {
                         app_name = appName,
                         content = content,
-                        image_id = imageId
+                        image_id = imageId,
+                        tts = TtsWanted   // 조용한 모드(F10)면 false
                     }
                 };
                 SendJson(pkt);

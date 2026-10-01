@@ -1,8 +1,8 @@
 ﻿// ──────────────────────────────────────────────────────────────────────────────
 // Server/WirePayloads.cs
 // 클라↔서버 와이어 DTO 모음(JsonUtility 직렬화). HTTP 응답(/health·/upload/image·/asr·/asr/status·/asr/speaker/*·monitoring GPU),
-// WS 수신 프레임(observe_result·chat_result·chat_segment·chat_end·monitoring·log_*_result·log_added), WS 송신 페이로드
-// (Packet<T> 봉투 + chat·chat_cancel·observe·notification·client_pong·log_query/log_delete/log_delete_all).
+// WS 수신 프레임(observe_result·chat_result·chat_segment·chat_end·monitoring·log_*_result·log_added·greeting_result·new_conversation_result),
+// WS 송신 페이로드(Packet<T> 봉투 + chat·chat_cancel·observe·notification·greeting·new_conversation·client_pong·log_query/log_delete/log_delete_all).
 // 필드명은 서버 JSON 키와 1:1이라 바꾸면 양쪽을 같이 고쳐야 한다. 소비자는 ServerClient 조각들과 로그창.
 // EN: Wire DTOs shared with the server (JsonUtility): HTTP responses, incoming WS frames and outgoing WS payloads
 //     wrapped in Packet<T>. Field names mirror the server's JSON keys; change both sides together.
@@ -158,15 +158,31 @@ namespace OpenMascotAI.Server
         public string title;     // 활성 창 제목 (클라에서 200자 절단)
         public string speak_level;   // 발화 적극성 quiet|normal|active|silent (스펙 2026-09-08 speak-level §3-2·quiet-observe §4, 비면 서버가 normal)
         public bool lookup = true;   // 모르는 대상 웹 검색 허용(스펙 2026-09-08 observe-lookup §3-4)
+        public bool tts = true;      // 조용한 모드(보고서 F10)면 false — 서버가 이 발화의 목소리를 만들지 않는다(구 서버는 무시)
     }
-        
+
     // 알림 전송용 페이로드
-    /// <summary>op notification(클라→서버) 페이로드 — 알림을 띄운 앱 이름·본문·(있으면) 업로드한 캡처 id(NotificationRoutine).</summary>
+    /// <summary>op notification(클라→서버) 페이로드 — 알림을 띄운 앱 이름·본문·(있으면) 업로드한 캡처 id(NotificationRoutine).
+    /// tts: 조용한 모드(보고서 F10)면 false.</summary>
     [Serializable]
     public class NotificationPayload
     {
-        public string app_name; public string content; public string image_id;
+        public string app_name; public string content; public string image_id; public bool tts = true;
     }
+
+    /// <summary>op greeting(클라→서버, 보고서 F22) — 그날 첫 접속 때 한 번. tts: 조용한 모드면 false. 서버는 greeting_result 한 건으로 답한다.</summary>
+    [Serializable] public class GreetingPayload { public bool tts = true; }
+
+    /// <summary>greeting_result(서버→클라, 보고서 F22) — spoken(말했는가)·reason(spoken|already_greeted|superseded|empty|error)·date(서버 기준 오늘).
+    /// 클라는 spoken·already_greeted일 때만 그날 인사를 마친 것으로 기록한다(DailyGreetingSession).</summary>
+    [Serializable] public class GreetingResult { public string op; public bool spoken; public string reason; public string date; }
+
+    /// <summary>op new_conversation(클라→서버, 보고서 F3) — 서버가 진행 중인 턴 뒤에 대화 경계를 옮기고 request_id를 에코한다.</summary>
+    [Serializable] public class NewConversationPayload { public string request_id; }
+
+    /// <summary>new_conversation_result(서버→클라, 보고서 F3) — ok=false면 경계를 옮기지 못했다. boundary_log_id(옮긴 경계)는 로그창이
+    /// 다시 조회해 window_start_log_id로 받으므로 여기서는 읽지 않는다(JsonUtility는 null과 0을 가르지 못한다).</summary>
+    [Serializable] public class NewConversationResult { public string op; public string request_id; public bool ok; }
 
     /// <summary>observe_result/notification_result(서버→클라, 비스트리밍 선톡) — should_speak이 false면 나머지는 reason만 의미 있다.</summary>
     [Serializable] public class ObserveResult
@@ -183,6 +199,8 @@ namespace OpenMascotAI.Server
         public string emotion;
         /// <summary>TTS 결과 파일명(없으면 읽기 시간 폴백).</summary>
         public string audio_filename;
+        /// <summary>단발 선톡의 출처 — 외부 트리거(notify)·하루 첫 인사(greeting)일 때만 서버가 싣는다(S7). 없으면(관찰·알림·구 서버) op로 정한다.</summary>
+        public string source;
     }
 
     /// <summary>chat_result(서버→클라, 레거시 단일 프레임 답변 — 서버 STREAM_CHAT=False일 때만). 필드는 ObserveResult와 같은 뜻.</summary>
@@ -249,6 +267,9 @@ namespace OpenMascotAI.Server
 
         [Tooltip("자비스 모드 설정(평면) — 서버 jarvis_tools가 읽는다. enabled=false면 서버는 기존 경로")]
         public OpenMascotAI.Jarvis.JarvisChatPayload jarvis;
+
+        [Tooltip("조용한 모드(보고서 F10)면 false — 서버가 이 턴의 목소리를 만들지 않는다(글·감정은 그대로). 구 서버는 무시")]
+        public bool tts = true;
 
     }
 

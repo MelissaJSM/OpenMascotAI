@@ -29,11 +29,14 @@ namespace OpenMascotAI.Intro
         Update,
         /// <summary>서버는 응답하지만 HealthWarmupMaxSec 동안 계속 준비 중(503 warming_up)이었다(D21).</summary>
         ServerNotReady,
+        /// <summary>서버가 접속 토큰을 받아 주지 않았다(401·실패가 많아 막힘 429, 보안 S2 2단계).</summary>
+        AccessDenied,
     }
 
     /// <summary>/health 한 번의 결과(D21) — 실패(연결 실패·그 밖의 응답) / 준비됨(200) / 준비 중(503 + {"status":"warming_up"}).
-    /// 0값은 실패 — 초기화 안 된 값이 준비됨으로 읽히지 않게(K3 검토).</summary>
-    public enum ServerHealthStatus { Failed, Ready, WarmingUp }
+    /// 0값은 실패 — 초기화 안 된 값이 준비됨으로 읽히지 않게(K3 검토).
+    /// AccessDenied = 서버가 접속 토큰 때문에 거부했다(401·429, 보안 S2 2단계) — 서버가 꺼진 것과 따로 알린다.</summary>
+    public enum ServerHealthStatus { Failed, Ready, WarmingUp, AccessDenied }
 
     /// <summary>인트로 흐름의 순수 로직 — 전이·문구·버튼 구성·경로/URL 조립.
     /// 문구는 승인된 목업이 단일 출처다(임의 수정 금지). 예외: 사용자 결정 G14(2026-09-29)로 기존 문구는 그대로 두고 새 상태
@@ -76,6 +79,8 @@ namespace OpenMascotAI.Intro
             IntroFailure.Update   => Loc.T("업데이트에 실패했습니다. 네트워크 연결을 확인해 주세요."),
             // G14(2026-09-29): 승인 문구는 그대로 두고 새 상태(서버 준비 중 시간 초과)에 필요한 문장만 더한다.
             IntroFailure.ServerNotReady => Loc.T("서버가 아직 준비 중입니다. 서버 관리 창에서 모델을 불러오고 있는지 확인해 주세요."),
+            // 보안 S2 2단계: 서버가 접속 토큰을 받아 주지 않았다 — 새 상태라 문장을 더한다(G14). 인트로에는 설정 창이 없어 시작한 뒤 고친다.
+            IntroFailure.AccessDenied => Loc.T("서버가 접속을 받아 주지 않았습니다. 그래도 시작한 뒤 설정 창 서버 탭의 접속 토큰을 확인해 주세요."),
             _                     => "",
         };
 
@@ -131,6 +136,7 @@ namespace OpenMascotAI.Intro
         {
             if (transportError) return ServerHealthStatus.Failed;
             if (responseCode == 200) return ServerHealthStatus.Ready;
+            if (responseCode == 401 || responseCode == 429) return ServerHealthStatus.AccessDenied;   // 접속 토큰 거부(보안 S2 2단계)
             if (responseCode == 503 && body != null && WarmingUpBody.IsMatch(body)) return ServerHealthStatus.WarmingUp;
             return ServerHealthStatus.Failed;
         }

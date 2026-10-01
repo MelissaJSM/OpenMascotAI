@@ -39,6 +39,7 @@ namespace OpenMascotAI.Server
                 form.AddField("speaker_threshold",
                     speakerThreshold.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
             using UnityWebRequest www = UnityWebRequest.Post(asrUrl, form);
+            Authorize(www);     // 접속 토큰(보안 S2 2단계)
             www.timeout = 20;   // 서버 내부 15초 타임아웃 + 여유
             yield return www.SendWebRequest();
 
@@ -64,6 +65,7 @@ namespace OpenMascotAI.Server
         private IEnumerator CoRequestAsrStatus(Action<AsrStatusResponse> onDone)
         {
             using UnityWebRequest www = UnityWebRequest.Get(asrStatusUrl);
+            Authorize(www);     // 접속 토큰(보안 S2 2단계)
             www.timeout = 5;
             yield return www.SendWebRequest();
 
@@ -105,6 +107,7 @@ namespace OpenMascotAI.Server
                     form.AddBinaryData("files", wavs[i], $"sample{i}.wav", "audio/wav");
                 using (UnityWebRequest www = UnityWebRequest.Post(speakerEnrollUrl, form))
                 {
+                    Authorize(www);     // 접속 토큰(보안 S2 2단계)
                     www.timeout = 30;
                     yield return www.SendWebRequest();
 
@@ -139,6 +142,7 @@ namespace OpenMascotAI.Server
                 form.AddBinaryData("file", wav, "calibrate.wav", "audio/wav");
                 using (UnityWebRequest www = UnityWebRequest.Post(speakerCalibrateUrl, form))
                 {
+                    Authorize(www);     // 접속 토큰(보안 S2 2단계)
                     www.timeout = 20;
                     yield return www.SendWebRequest();
 
@@ -169,6 +173,7 @@ namespace OpenMascotAI.Server
                 using (UnityWebRequest www = UnityWebRequest.Delete(speakerDeleteUrl))
                 {
                     www.downloadHandler = new DownloadHandlerBuffer();
+                    Authorize(www);     // 접속 토큰(보안 S2 2단계)
                     www.timeout = 10;
                     yield return www.SendWebRequest();
 
@@ -209,9 +214,11 @@ namespace OpenMascotAI.Server
         /// </summary>
         private void HandleResponseCompletion(string text, string audioFilename)
         {
+            // 조용한 모드(F10) — 서버가 목소리를 만들어 보냈더라도(외부 트리거·구 서버) 재생하지 않고 읽기 시간만 기다린다.
+            if (QuietNow) audioFilename = null;
             if (!string.IsNullOrEmpty(audioFilename))
             {
-                var audioUrl = httpAudioBase + audioFilename;
+                var audioUrl = AudioUrl(audioFilename);   // 접속 토큰이 있으면 token= 쿼리(음성 파일 서버, 보안 S2 2단계)
                 // 🔥 추가: 기존 다운로드 코루틴이 있다면 종료 후 시작
                 if (_downloadAudioCo != null) StopCoroutine(_downloadAudioCo);
                 _downloadAudioCo = StartCoroutine(DownloadAndPlayAudio(audioUrl, text));

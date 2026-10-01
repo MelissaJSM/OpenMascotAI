@@ -149,6 +149,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             WirePopupCloses(ctx.Dimmers, ctx.LogRt, ctx.LockCtrl, ctx.ClickThrough);
             // 캐릭터 메시지 팝업(✕는 위 WirePopupCloses가, 확인 버튼은 여기서).
             CharacterUi.CharacterAlert.Wire(ctx.Dimmers);
+            // 새 대화 시작 확인 카드(F3) — ✕·클릭스루 등록은 위 WirePopupCloses가(Dimmers 자식 전부), 확인·취소는 여기서.
+            OpenMascotAI.GUI.Widgets.NewConversationPrompt.Wire(ctx.Dimmers);
         }
 
         /// <summary>

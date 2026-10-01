@@ -95,7 +95,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 씬(버튼 onClick)에서 참조 중이므로 메서드 자체는 no-op으로 유지 (씬 정리는 사용자가 추후 에디터에서)
         }
         
-        /// <summary>isApply=false: 저장값을 서버 입력창에 표시(LoadSettings 경로). true: '서버 적용' 버튼(씬 onClick) — Draft를 Current로 승격·저장하고 즉시 재접속한다.</summary>
+        /// <summary>isApply=false: 저장값을 서버 입력창에 표시(LoadSettings 경로). true: '서버 적용' 버튼(씬 onClick) — Draft(IP·포트·접속 토큰)를 Current로
+        /// 승격·저장하고 즉시 재접속한다(토큰 입력칸 표시는 바인딩 LoadAll이 맡는다).</summary>
         public void ServerSettingApply(bool isApply)
         {
             _inputHandler.SetserverIP(isApply);
@@ -113,6 +114,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                 var cur = OpenMascotAI.Settings.SettingsService.Current;
                 cur.server.ip = active.server.ip;
                 cur.server.port = active.server.port;
+                // 접속 토큰(보안 S2 2단계)도 같은 즉시 확정 경로 — 같은 카드의 입력칸이 Draft에 써 둔 값을 승격·저장한 뒤 재접속한다.
+                cur.server.accessToken = active.server.accessToken;
                 OpenMascotAI.Settings.SettingsService.Save();
 
                 _serverClient.ApplyServerSettingsAndReconnect();

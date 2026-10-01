@@ -487,6 +487,49 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.That(ChatTurnLedger.IsBackground("chat"), Is.False);
             Assert.That(ChatTurnLedger.IsBackground("observe"), Is.True);
             Assert.That(ChatTurnLedger.IsBackground("notification"), Is.True);
+            Assert.That(ChatTurnLedger.IsBackground("notify"), Is.True, "외부 트리거도 선톡 턴(대기 자격을 소모하지 않는다)");
+            Assert.That(ChatTurnLedger.IsBackground("greeting"), Is.True);
+        }
+
+        // ── S7 검토 (c) — 관찰 잠금은 클라가 잠그고 보낸 요청(관찰·알림)의 종결만 푼다 ──
+
+        [Test]
+        public void HoldsObserveLock_OnlyClientLockedSources()
+        {
+            Assert.That(ChatTurnLedger.HoldsObserveLock("observe"), Is.True);
+            Assert.That(ChatTurnLedger.HoldsObserveLock("notification"), Is.True);
+            Assert.That(ChatTurnLedger.HoldsObserveLock("notify"), Is.False, "서버가 시작한 외부 트리거 — 클라가 잠그지 않았다");
+            Assert.That(ChatTurnLedger.HoldsObserveLock("greeting"), Is.False, "하루 첫 인사도 잠금을 걸지 않고 보낸다");
+            Assert.That(ChatTurnLedger.HoldsObserveLock("chat"), Is.False);
+            Assert.That(ChatTurnLedger.HoldsObserveLock(""), Is.False);
+            Assert.That(ChatTurnLedger.HoldsObserveLock(null), Is.False);
+        }
+
+        [Test]
+        public void DropsDeferredTurn_OnlyUserCancelledOrEmpty()
+        {
+            // 미뤄 둔 외부 트리거·하루 첫 인사가 사용자 말에 끊겼으면(cancelled) 뒤늦게 말하지 않는다. 시간 초과·오류로 도중에 끝난 턴은
+            // 평소 재생처럼 받은 문장까지 말한다.
+            Assert.That(ChatTurnLedger.DropsDeferredTurn("cancelled", 2), Is.True);
+            Assert.That(ChatTurnLedger.DropsDeferredTurn("", 0), Is.True, "문장 0건");
+            Assert.That(ChatTurnLedger.DropsDeferredTurn("", 3), Is.False);
+            Assert.That(ChatTurnLedger.DropsDeferredTurn(null, 1), Is.False);
+            Assert.That(ChatTurnLedger.DropsDeferredTurn("timeout", 2), Is.False);
+            Assert.That(ChatTurnLedger.DropsDeferredTurn("RuntimeError: x", 1), Is.False);
+        }
+
+        [Test]
+        public void NotifyAndGreetingTurns_DoNotConsumeChatPending()
+        {
+            // 서버가 시작한 선톡의 첫 프레임은 내 chat 대기 자격을 소모하지 않는다 — 대기 중이면 승격 자체를 하지 않는다(미루기는 호출자 몫).
+            var l = NewLedger("a");
+            l.Register(0f);
+            Assert.That(l.Judge("N1", 0, "", 1f, "notify"), Is.EqualTo(SegmentVerdict.Stale));
+            Assert.That(l.PendingCount, Is.EqualTo(1));
+            Assert.That(l.Judge("G1", 0, "", 1f, "greeting", busy: true), Is.EqualTo(SegmentVerdict.Stale));
+            Assert.That(l.Resolve("a"), Is.True);
+            Assert.That(l.Judge("G1", 0, "", 2f, "greeting"), Is.EqualTo(SegmentVerdict.Promote), "한가하면 바로 말한다");
+            Assert.That(l.AcceptsToolSignal(""), Is.False, "선톡 턴은 도구 신호를 받지 않는다");
         }
     }
 }

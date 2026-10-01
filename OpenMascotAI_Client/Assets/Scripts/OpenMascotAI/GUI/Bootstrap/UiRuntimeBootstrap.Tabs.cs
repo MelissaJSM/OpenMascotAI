@@ -345,6 +345,28 @@ namespace OpenMascotAI.GUI.Bootstrap
         }
 
         /// <summary>
+        /// 서버 탭 "접속 토큰" 행(보안 S2 2단계) 배선 — 베이크된 입력칸을 설정 바인딩에 등록하고(Draft server.accessToken, 앞뒤 공백 제거 —
+        /// '서버 설정 적용'·확인이 저장한다), 가림/[보기]·형식 안내 줄을 붙인다(AccessTokenRow). 행이 없으면(베이커 미실행) 경고만 남긴다.
+        /// </summary>
+        static void WireServerAccessToken(RectTransform settingRt, SettingsUi.SettingsBindingInstaller bindings)
+        {
+            var page = settingRt != null ? settingRt.Find("ContentArea/Monitoring") : null;
+            var row = page != null ? FindByName(page, SettingsUi.AccessTokenRow.RowName) : null;
+            var input = row != null ? FindByName(row, SettingsUi.AccessTokenRow.InputName)?.GetComponent<TMPro.TMP_InputField>() : null;
+            if (input == null || bindings == null)
+            {
+                Debug.LogWarning("[UiBootstrap] 서버 탭 접속 토큰 입력칸 미발견(ServerFeatureUiBaker 재실행 필요) — 토큰 배선 생략");
+                return;
+            }
+            var reveal = FindByName(row, SettingsUi.AccessTokenRow.RevealName)?.GetComponent<Button>();
+            var hint = row.parent != null ? row.parent.Find(SettingsUi.AccessTokenRow.HintName)?.GetComponent<TMPro.TMP_Text>() : null;
+            bindings.Bindings.Add(new SettingsUi.InputWidget(input),
+                () => OpenMascotAI.Settings.SettingsService.Active.server.accessToken,
+                v => OpenMascotAI.Settings.SettingsService.Active.server.accessToken = OpenMascotAI.Server.Protocol.AccessTokenRules.Normalize(v));
+            SettingsUi.AccessTokenRow.Attach(row, input, reveal, hint);
+        }
+
+        /// <summary>
         /// 서버 재부팅 확인 카드를 끼울 자리가 예상 구조인가 — 버튼의 부모가 ForceReset 행, 그 부모가 Card, 카드의 부모가 VerticalLayoutGroup 목록.
         /// 카드는 목록의 형제로 끼워 넣어 레이아웃이 밀어 주는 것을 전제로 하므로, 목록이 세로 레이아웃이 아니면 겹쳐 그려진다.
         /// </summary>

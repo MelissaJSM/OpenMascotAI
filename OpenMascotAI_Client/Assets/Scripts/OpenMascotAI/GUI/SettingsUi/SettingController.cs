@@ -393,6 +393,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 재접속 판정을 위해 승격 '전'의 서버 접속 정보를 기억해 둔다.
             string prevIp = cur != null ? cur.server.ip : null;
             string prevPort = cur != null ? cur.server.port : null;
+            string prevToken = cur != null ? cur.server.accessToken : null;
             string prevMonitor = cur != null ? cur.desktop.targetMonitor : null;
             string prevLanguage = cur != null ? cur.misc.uiLanguage : null;
 
@@ -405,7 +406,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             bool committed = draft != null;
             OpenMascotAI.Settings.SettingsService.CommitDraft();
             if (!committed) _saveController.SaveSettings();   // Draft 부재(비정상 진입) 백스톱
-            RunCommitSideEffects(prevIp, prevPort, prevMonitor);
+            RunCommitSideEffects(prevIp, prevPort, prevToken, prevMonitor);
 
             // UI 언어가 바뀌었으면 소프트 리부트 — 텍스트는 씬 로드 때 한 번만 채운다(스펙 2026-09-15 ui-i18n §4-4).
             // 판정을 마이크 재개보다 먼저 끝내 둔다 — 리부트 직전에 마이크를 되살렸다가 한 프레임 뒤
@@ -486,18 +487,19 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>확인 버튼 커밋 후 부수효과 — 구 CallSettingData(true) 후처리 이관.</summary>
         /// <param name="prevIp">승격 전 서버 IP (변경 여부 판정용)</param>
         /// <param name="prevPort">승격 전 서버 포트</param>
+        /// <param name="prevToken">승격 전 접속 토큰(보안 S2 2단계 — 바뀌었으면 새 토큰으로 다시 붙는다)</param>
         /// <param name="prevMonitor">승격 전 표시 모니터 라벨 (변경 여부 판정용)</param>
-        private void RunCommitSideEffects(string prevIp, string prevPort, string prevMonitor)
+        private void RunCommitSideEffects(string prevIp, string prevPort, string prevToken, string prevMonitor)
         {
             var s = OpenMascotAI.Settings.SettingsService.Current;
 
             // 서버 접속 정보 적용 + 재접속 (구 ServerSettingApply(true)의 적용 반쪽.
-            // 입력창 → 설정값 반영은 ServerIP/ServerPort 바인딩이 이미 끝냈다.)
+            // 입력창 → 설정값 반영은 ServerIP/ServerPort/접속 토큰 바인딩이 이미 끝냈다.)
             // **바뀌었을 때만** 부른다 — 이 메서드는 웹소켓을 강제로 끊으므로, 무조건 부르면
             // 설정창을 확인으로 닫을 때마다 대화 중 연결이 끊긴다(구 동작은 '서버 적용'
             // 버튼에서만 재접속했다).
             if (_serverClient != null && s != null
-                && (s.server.ip != prevIp || s.server.port != prevPort))
+                && (s.server.ip != prevIp || s.server.port != prevPort || s.server.accessToken != prevToken))
                 _serverClient.ApplyServerSettingsAndReconnect();
 
             // 리얼톡 픽셀 — 구 SetRealtimePixel(true)의 즉시 갱신

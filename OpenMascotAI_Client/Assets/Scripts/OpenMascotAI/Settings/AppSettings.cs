@@ -93,12 +93,18 @@ namespace OpenMascotAI.Settings
         public bool IsCustom => presetId == CustomPresetId;
     }
 
-    /// <summary>서버 IP·포트 문자열. 설정창 '서버 적용'이 즉시 Current로 승격한다(CarryOverExternalFields 대상 아님).</summary>
+    /// <summary>서버 IP·포트·접속 토큰 문자열. 설정창 '서버 설정 적용'이 즉시 Current로 승격한다(CarryOverExternalFields 대상 아님).</summary>
     [Serializable]
     public class ServerSettings
     {
         public string ip = "";                 // 구 SetserverIP
         public string port = "";               // 구 SetserverPort
+        /// <summary>
+        /// 접속 토큰(보안 S2 2단계) — 서버가 토큰을 켰을 때 다른 기기에서 붙으려면 필요하다(같은 컴퓨터는 토큰 없이 통과). 빈 값이면 보내지 않는다.
+        /// 서버 탭 입력칸이 Draft를 편집하고 '서버 설정 적용'(또는 확인)이 저장한다. 비밀값이라 로그·디버그 탭·진단에 쓰지 않는다
+        /// (클라에는 따로 비밀값 저장소가 없어 settings.json에 둔다).
+        /// </summary>
+        public string accessToken = "";
     }
 
     /// <summary>음성 입력 설정 — 마이크 장치·호출어·화자 검증 엄격도.</summary>
@@ -183,6 +189,14 @@ namespace OpenMascotAI.Settings
         /// <summary>첫 실행 안내 말풍선("캐릭터를 우클릭하면 메뉴가 열려요…")을 이미 띄웠는가(C14) — 띄운 순간 자동 저장(SaveAuto)하는 상태 기록이다.
         /// 안내는 설정 파일을 막 만든 세션(SettingsService.CreatedThisSession)에서만 뜨므로 기존 설치는 값이 false여도 보지 않는다(CarryOverExternalFields가 이월).</summary>
         public bool firstRunHintShown = false;
+        /// <summary>조용한 모드(보고서 F10) — 켜면 chat·관찰·알림·인사 요청에 tts:false를 실어 서버가 목소리를 만들지 않는다(글·표정은 그대로).
+        /// 트레이·캐릭터 메뉴 토글이 Current에 직접 기록하고 바로 저장한다(CarryOverExternalFields가 이월).</summary>
+        public bool quietMode = false;
+        /// <summary>하루 첫 인사(보고서 F22) — 그날 처음 서버에 붙으면 캐릭터가 먼저 인사한다. 설정창 기타 탭 토글이 Draft를 편집한다. 기본 켬(결정 G11).</summary>
+        public bool dailyGreeting = true;
+        /// <summary>마지막으로 하루 첫 인사를 마친 날짜(yyyy-MM-dd, 클라 현지) — greeting_result가 spoken·already_greeted일 때만 자동 저장(SaveAuto)한다.
+        /// 사용자 설정이 아니라 상태 기록이다(CarryOverExternalFields가 이월).</summary>
+        public string lastGreetingDate = "";
     }
 
     /// <summary>업데이트 확인 설정 — 인트로 버전 확인과 건너뛴/대기 태그.</summary>
@@ -461,6 +475,8 @@ namespace OpenMascotAI.Settings
             desktop.speakLevel = SpeakLevelModel.Clamp(desktop.speakLevel);
             misc.alertNotification = Mathf.Clamp(misc.alertNotification, 0, 2);
             if (misc.uiLanguage == null) misc.uiLanguage = "";
+            if (misc.lastGreetingDate == null) misc.lastGreetingDate = "";
+            if (server.accessToken == null) server.accessToken = "";
             if (characters == null) characters = new CharactersSettings();
             if (string.IsNullOrEmpty(characters.currentId)) characters.currentId = CharactersSettings.DefaultId;
             foreach (var st in characters.states)

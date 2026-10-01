@@ -148,6 +148,30 @@ namespace OpenMascotAI.Server.Protocol
 
         /// <summary>리얼톡(화면 관찰) 발화의 source 값 — 서버 handlers/observe.py의 stream_plain_turn(source="observe").</summary>
         public const string ObserveSource = "observe";
+        /// <summary>알림 감지 발화의 source 값 — 클라가 관찰 잠금을 걸고 보낸 notification op의 응답(서버 notification.SOURCE_NOTIFICATION).</summary>
+        public const string NotificationSource = "notification";
+        /// <summary>외부 트리거(POST /notify) 발화의 source 값 — 서버가 시작한 턴이라 클라 잠금이 없다(보고서 F23).</summary>
+        public const string NotifySource = "notify";
+        /// <summary>하루 첫 인사 발화의 source 값(보고서 F22) — 클라가 greeting op로 부탁했지만 관찰 잠금은 걸지 않는다.</summary>
+        public const string GreetingSource = "greeting";
+
+        /// <summary>
+        /// 이 출처의 종결(chat_end·결과 프레임)이 관찰 잠금을 푸는가 — 클라가 잠금을 걸고 보낸 관찰·알림만. 외부 트리거·하루 첫 인사의 종결로
+        /// 풀면 업로드·응답을 기다리던 다른 관찰 요청의 잠금이 풀려 겹쳐 나간다(S7 검토 (c)). 빈 값(chat·구 서버)은 아니다.
+        /// </summary>
+        public static bool HoldsObserveLock(string source) => source == ObserveSource || source == NotificationSource;
+
+        /// <summary>답변 재생 중에 도착하면 버리지 않고 현재 답변 뒤로 미룰 선톡인가 — 외부 트리거·하루 첫 인사(S7 검토 (a)). 관찰·알림은 기존 규칙(버림).</summary>
+        public static bool IsDeferrable(string source) => source == NotifySource || source == GreetingSource;
+
+        /// <summary>
+        /// 미뤄 둔 선톡 턴의 종결(chat_end)이 그 턴을 버리게 하는가 — 사용자가 말을 걸어 서버가 끊은 턴(error "cancelled")이나 문장 0건.
+        /// 시간 초과·오류로 도중에 끝난 턴은 평소 재생처럼 받은 문장까지 말한다.
+        /// </summary>
+        public static bool DropsDeferredTurn(string error, int segments) => segments <= 0 || error == CancelledEndError;
+
+        /// <summary>chat_end.error — 사용자 chat·chat_cancel이 서버 턴을 끊었다(서버 segment_stream.stream_plain_turn).</summary>
+        public const string CancelledEndError = "cancelled";
 
         /// <summary>
         /// 리얼톡이 꺼진 뒤 도착한 관찰 발화를 버릴지(2026-09-13 버그 수정). 끄는 순간 이미 서버로 올라간 틱은

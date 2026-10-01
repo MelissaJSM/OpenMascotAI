@@ -3,7 +3,9 @@
 // ServerClient의 문장 단위 스트리밍 조각 — chat_segment(문장+TTS 파일명)·chat_end(종결·전문 감정) 수신, 세그먼트 오디오
 // prefetch(GET {httpAudioBase}{audio_filename}), StreamPlaybackLoop의 seq 순 재생, chat_cancel 송신(ResetStreamingState).
 // 턴 귀속·승격·stale 판정은 순수 ChatTurnLedger(_ledger)가 맡고 여기서는 MonoBehaviour 배선만 한다.
-// 채팅 턴과 선톡(source=observe|notification) 턴이 같은 경로를 탄다. 모든 메서드는 메인 스레드(Update 큐·코루틴).
+// 채팅 턴과 선톡(source=observe|notification|notify|greeting) 턴이 같은 경로를 탄다. 외부 트리거·하루 첫 인사가 답변 재생 중에 오면
+// 버리지 않고 Features 조각의 대기열에 미뤄 두었다가 한가해진 뒤 이 경로로 다시 흘린다(S7 검토 (a)). 관찰 잠금은 클라가 잠그고 보낸
+// 관찰·알림의 종결만 푼다(S7 검토 (c)). 조용한 모드면 받은 음성도 재생하지 않는다(F10). 모든 메서드는 메인 스레드(Update 큐·코루틴).
 // EN: Sentence-streaming partial: receives chat_segment/chat_end, prefetches each segment's WAV, plays them in
 //     seq order in StreamPlaybackLoop and sends chat_cancel on reset. Turn accounting lives in ChatTurnLedger;
 //     everything here runs on the main thread.
@@ -57,6 +59,17 @@ namespace OpenMascotAI.Server
         {
             if (IsIntroScene()) return;
 
+            // 미루는 중인 외부 트리거·하루 첫 인사 턴의 후속 프레임 — 모아 두었다가 함께 재생한다(S7 검토 (a), Features 조각).
+            if (_deferredSpeech.Owns(seg.turn_id)) { _deferredSpeech.Append(seg.turn_id, new DeferredFrame { Segment = seg }); return; }
+            // 외부 트리거·하루 첫 인사의 첫 문장이 답변 재생·채팅 대기 중에(또는 앞서 미룬 말 뒤에) 왔다 — 서버는 이미 기록했으니 버리지 않고
+            // 현재 답변 뒤로 미룬다(상한 2건·5분). 관찰·알림 선톡은 기존 규칙(버림)이다.
+            if (seg.seq == 0 && seg.turn_id != _ledger.CurrentTurnId && ChatTurnLedger.IsDeferrable(seg.source) && ShouldDeferBackgroundSpeech)
+            {
+                int dropped = _deferredSpeech.BeginTurn(seg.turn_id, new DeferredFrame { Segment = seg }, Time.realtimeSinceStartup);
+                DebugLog.Verbose($"[Stream] 답변 재생 중 도착한 선톡을 미룸 (turn={seg.turn_id}, source={seg.source}{(dropped > 0 ? $", 오래된 {dropped}건 버림" : "")})");
+                return;
+            }
+
             // busy = 기존 OnObserveResult 무시 조건과 동일(업로드 중 포함) — 캡처 첨부 업로드 중(Register 전) 도착한 선톡도 승격하지 않는다.
             // 리얼톡을 끈 뒤 도착한 관찰 발화도 승격하지 않는다(끄기 직전 올라간 틱의 늦은 결과, 2026-09-13).
             var verdict = _ledger.Judge(seg.turn_id, seg.seq, seg.req_id, Time.realtimeSinceStartup, seg.source,
@@ -71,7 +84,10 @@ namespace OpenMascotAI.Server
             if (verdict == SegmentVerdict.Promote) BeginStreamTurn(seg);
 
             var entry = new StreamSegment { seq = seg.seq, text = seg.text, audioFilename = seg.audio_filename, ttsEnabled = seg.tts_enabled };
-            if (string.IsNullOrEmpty(seg.audio_filename))
+            // 조용한 모드(F10)면 받은 음성도 재생하지 않는다 — 서버가 연결별 마지막 값을 따르는 외부 트리거나 tts 필드를 모르는 구 서버가 보낸
+            // 목소리까지 막아 "목소리 끔"이 늘 지켜지게. 서버의 tts:false 턴(tts_enabled=false)과 같은 자막만 경로로 재생한다.
+            if (QuietNow) { entry.audioFilename = null; entry.ttsEnabled = false; }
+            if (string.IsNullOrEmpty(entry.audioFilename))
                 entry.ready = true;                                     // TTS 꺼짐/실패 — 읽기 시간 폴백
             else
                 _streamDownloadCos.Add(StartCoroutine(DownloadSegmentAudio(entry)));   // prefetch
@@ -118,9 +134,17 @@ namespace OpenMascotAI.Server
         {
             if (IsIntroScene()) return;
 
-            // 선톡 종결 — 턴 여부와 무관하게 관찰 잠금부터 푼다(무시된 선톡도 이 프레임으로 다음 틱이 나간다)
+            // 미루는 중인 외부 트리거·하루 첫 인사 턴의 종결 — 함께 보관한다. 사용자가 말을 걸어 끊긴 턴(cancelled)은 버린다(S7 검토 (a)).
+            if (_deferredSpeech.Owns(end.turn_id))
+            {
+                _deferredSpeech.Complete(end.turn_id, new DeferredFrame { End = end }, ChatTurnLedger.DropsDeferredTurn(end.error, end.segments));
+                return;
+            }
+
+            // 선톡 종결 — 턴 여부와 무관하게 관찰 잠금부터 푼다(무시된 선톡도 이 프레임으로 다음 틱이 나간다). 단, 클라가 잠그고 보낸 관찰·알림의
+            // 종결만 — 외부 트리거·하루 첫 인사의 종결로 풀면 업로드·응답을 기다리던 다른 관찰 요청의 잠금이 풀려 겹쳐 나간다(S7 검토 (c)).
             bool background = ChatTurnLedger.IsBackground(end.source);
-            if (background) ReleaseObserveBusy();
+            if (ChatTurnLedger.HoldsObserveLock(end.source)) ReleaseObserveBusy();
 
             var current = _ledger.CurrentTurnId;
             if (current == null || end.turn_id != current)
@@ -157,7 +181,7 @@ namespace OpenMascotAI.Server
         /// <summary>세그먼트 WAV prefetch(15초 타임아웃) — 성공하면 seg.clip, 실패해도 ready=true로 두어 재생 루프가 읽기 시간 폴백으로 넘어가게 한다.</summary>
         private IEnumerator DownloadSegmentAudio(StreamSegment seg)
         {
-            var url = httpAudioBase + seg.audioFilename;
+            var url = AudioUrl(seg.audioFilename);   // 접속 토큰이 있으면 token= 쿼리(음성 파일 서버, 보안 S2 2단계)
             using var req = new UnityWebRequest(url, UnityWebRequest.kHttpVerbGET);
             req.downloadHandler = new DownloadHandlerAudioClip(url, AudioType.WAV) { streamAudio = false };
             req.timeout = 15;
