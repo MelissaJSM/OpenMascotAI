@@ -3,7 +3,8 @@
 # 서버(Main/LLM/TTS) 출력에서 오류를 사람이 이해할 수 있는 진단으로 바꾼다.
 #  - classify_line: 실시간 출력 줄의 오류성 판정 (로그창 색상 강조용)
 #  - diagnose: 비정상 종료 시 최근 출력 → 원인/해결/근거 (시그니처 테이블 기반). llama-server(LLM·ASR)에만 거는 규칙
-#    (인자 거부 — 나이틀리 llama.cpp가 서버가 넘긴 옵션을 모를 때)은 서버 이름으로 가른다.
+#    (인자 거부 — 나이틀리 llama.cpp가 서버가 넘긴 옵션을 모를 때)은 서버 이름으로 가른다. 파이썬 패키지 누락의 해결 안내도
+#    서버 이름으로 가른다 — TTS는 목소리 엔진 꾸러미 목록(Lib/GptSoVits/requirements_onnx.txt), 메인은 서버 목록(requirements.txt).
 # Qt 무관 순수 모듈. 어떤 입력에도 예외를 던지지 않는 것이 계약이다.
 # 부르는 곳: Core/manager/output_pipeline.py(classify_line — 출력 줄마다)·
 # Core/manager/supervisor.py(diagnose — 자식 프로세스가 비정상 종료했을 때).
@@ -40,6 +41,14 @@ _BENIGN_LINE_RE = _rx(r"normal during memory fitting", r"\[spec\] failed to meas
 # ※ 표시 숨김 목록(Core/manager/output_pipeline.NOISY_KEYWORDS)과 취지를 같이한다 — 수정 시 함께 검토
 
 _MODULE_RE = re.compile(r"ModuleNotFoundError: No module named '([^']+)'")
+# 패키지 누락 해결 — 모듈 이름으로 pip install 하지 않고 그 프로세스의 꾸러미 목록 전체를 다시 설치하게 한다(모듈 이름과 꾸러미
+# 이름이 다른 경우가 많다: pyopenjtalk → pyopenjtalk-plus, PIL → Pillow). TTS 프로세스(GptSoVits)가 쓰는 꾸러미는 공용
+# (onnxruntime-webgpu·numpy·fastapi·uvicorn·pydantic)까지 전부 목소리 엔진 목록에 있다. LLM·ASR(llama-server)은 파이썬이 아니다.
+# 명령은 사용설명서(서버 설치 '목소리 엔진 꾸러미 설치'·문제 해결 '파이썬 패키지 누락')와 같다 — 서버 폴더 기준 경로.
+_TTS_REQUIREMENTS = "Lib/GptSoVits/requirements_onnx.txt"
+_MODULE_ADVICE_TTS = (f"서버 폴더에서 python -m pip install -r {_TTS_REQUIREMENTS} 로 목소리 엔진 꾸러미를 설치한 뒤 "
+                      "다시 시작하세요")
+_MODULE_ADVICE_SERVER = "서버 폴더에서 python -m pip install -r requirements.txt 를 다시 실행한 뒤 다시 시작하세요"
 _TRACEBACK_RE = re.compile(r"Traceback \(most recent call last\)")
 _EXCEPTION_LINE_RE = re.compile(r"^\s*[\w.]*(?:Error|Exception)\b.*:.*|^\s*[\w.]*(?:Error|Exception)\s*$")
 
@@ -184,16 +193,17 @@ def _diagnose(server_name: str, exit_code: int, lines: List[str]) -> Diagnosis:
 
     순서: ① ModuleNotFoundError(모듈명 추출) → ② 시그니처 규칙(llama-server면 인자 거부 규칙을 맨 앞에 둔 _RULES,
     규칙 순·최근 줄 우선) → ③ 일반 traceback의 마지막 예외 줄 → ④ Windows NTSTATUS 종료 코드 → ⑤ 폴백(오류성 줄 3개).
-    server_name은 요약에 쓰지 않는다 — llama-server 전용 규칙(_LLAMA_ARG_RULE)을 걸지 말지만 가른다.
+    server_name은 요약에 쓰지 않는다 — llama-server 전용 규칙(_LLAMA_ARG_RULE)을 걸지 말지와 패키지 누락의 해결 안내(TTS면
+    목소리 엔진 꾸러미 목록)만 가른다.
     """
-    # 패키지 누락 — 모듈명 추출이 필요해 별도 처리
+    # 패키지 누락 — 모듈명 추출이 필요해 별도 처리. 해결은 그 프로세스의 꾸러미 목록 전체(_MODULE_ADVICE_*)
     for line in reversed(lines):
         m = _MODULE_RE.search(line)
         if m:
             module = m.group(1)
             return Diagnosis(
                 summary=f"파이썬 패키지 누락: {module}",
-                advice=f"pip install {module} 후 다시 시작하세요",
+                advice=_MODULE_ADVICE_TTS if server_name == "TTS" else _MODULE_ADVICE_SERVER,
                 evidence=[line.strip()],
             )
 

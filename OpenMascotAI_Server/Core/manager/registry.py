@@ -125,7 +125,9 @@ def build_essential_registry(system: Optional[str] = None, gpus=None) -> List[Es
     system = system or platform.system()
     lib = server_config.LIB_DIR
     if system != "Windows":
-        cuda_enabled, cuda_reason, cuda_version = False, ui_text("Windows 전용 (리눅스는 CUDA 프리빌드 없음)"), ""
+        # llama.cpp 릴리스에는 우분투 CUDA 빌드도 있지만 이 프로그램은 CUDA를 Windows에서만 받는다(backends.cuda는 Linux 미지원,
+        # 묶음 S10 — 사유는 "없다"가 아니라 "Windows 전용"). 리눅스는 Vulkan 빌드로 돈다.
+        cuda_enabled, cuda_reason, cuda_version = False, ui_text("Windows 전용 (리눅스는 Vulkan 사용)"), ""
     else:
         avail = nvidia_driver.cuda_availability(gpus or [])
         cuda_enabled, cuda_reason, cuda_version = avail.version is not None, avail.reason, avail.version or ""

@@ -294,9 +294,10 @@ def test_cuda_enabled_without_version_is_skipped_not_crash(tmp_path):
 
 
 def test_cuda_on_linux_is_skipped_without_scanning(tmp_path):
-    """리눅스에는 CUDA 프리빌드가 없다 — 활성 항목이 흘러들어와도 스캔하지 않고 skipped."""
+    """이 프로그램은 리눅스에서 CUDA 빌드를 쓰지 않는다(llama.cpp 릴리스에는 우분투 CUDA 빌드도 있다 — 묶음 S10) —
+    활성 항목이 흘러들어와도 스캔하지 않고 skipped, 사유는 '없다'가 아니라 '쓰지 않는다'."""
     r = _one([_cuda_item(tmp_path)], system="Linux")
-    assert r.status == "skipped" and "프리빌드가 없습니다" in r.detail
+    assert r.status == "skipped" and "쓰지 않습니다" in r.detail and "프리빌드가 없습니다" not in r.detail
 
 
 def test_vulkan_part_regex_still_covers_cuda_body_residue(tmp_path):

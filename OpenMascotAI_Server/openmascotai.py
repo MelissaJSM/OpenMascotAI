@@ -104,14 +104,14 @@ CLOSE_TEXTS = {
     "ko": {
         "head": "창을 닫으면 프로그램이 종료됩니다.",
         "server": "· 메인 서버가 실행 중입니다 — 진행 중인 대화·음성이 끊깁니다.",
-        "downloads": "· 다운로드가 진행 중입니다 — 받던 파일은 지워질 수 있습니다.",
+        "downloads": "· 다운로드가 진행 중입니다 — 여기서 멈추지만 받던 조각은 남아, 다음에 다시 받을 때 이어받습니다.",
         "dirty": "· 적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다.",
         "tail": "종료할까요?",
     },
     "en": {
         "head": "Closing this window quits the program.",
         "server": "· The main server is running - conversations and speech in progress will stop.",
-        "downloads": "· A download is in progress - partly downloaded files may be deleted.",
+        "downloads": "· A download is in progress - it stops here, but its part is kept and resumes the next time you download it.",
         "dirty": "· You have settings changes that are not applied - they will be lost.",
         "tail": "Quit now?",
     },

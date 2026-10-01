@@ -216,16 +216,16 @@ function setLlamaTitles(state) {
       ? t("llama.cpp (CUDA {0}) — 선택 · NVIDIA 전용, 항상 최신 버전을 받습니다", item.version ?? "")
       : t("llama.cpp (CUDA) — {0}", item.reason ? tMsg(item, "reason") : t("사용 불가")));
   } else {
-    // cuda_item이 없는 구버전 서버 응답용 폴백 — cuda_supported는 OS 게이트(윈도우 전용
-    // 프리빌드), cuda_availability는 GPU·드라이버 판정이다. 리눅스에서는 드라이버 판정이
-    // 통과해도 받을 수 있는 빌드가 없으므로 OS 사유가 판정 사유보다 앞선다.
+    // cuda_item이 없는 구버전 서버 응답용 폴백 — cuda_supported는 OS 게이트(이 프로그램은 CUDA를
+    // Windows에서만 받는다), cuda_availability는 GPU·드라이버 판정이다. 리눅스에서는 드라이버 판정이
+    // 통과해도 받지 않으므로 OS 사유가 판정 사유보다 앞선다. 문장은 서버 레지스트리 사유와 같다.
     const cudaSupported = Boolean(state && state.cuda_supported);
     const avail = (state && state.cuda_availability) || {};
     if (cudaSupported && avail.version) {
       setTitle("LlamaCppCuda", t("llama.cpp (CUDA {0}) — 선택 · NVIDIA 전용, 항상 최신 버전을 받습니다", avail.version));
     } else {
       const reason = !cudaSupported
-        ? t("Windows 전용 (리눅스는 CUDA 프리빌드 없음)") : (avail.reason ? tMsg(avail, "reason") : t("사용 불가"));
+        ? t("Windows 전용 (리눅스는 Vulkan 사용)") : (avail.reason ? tMsg(avail, "reason") : t("사용 불가"));
       setTitle("LlamaCppCuda", t("llama.cpp (CUDA) — {0}", reason));
     }
   }

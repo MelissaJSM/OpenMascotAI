@@ -2,6 +2,7 @@
 # tests/manager/test_web_ui_static.py
 # 웹 UI(JS)는 pytest로 실행할 수 없으므로 계약이 되는 문자열만 정적으로 지킨다.
 # ──────────────────────────────────────────────────────────────────────────────
+import json
 import os
 import re
 
@@ -1598,3 +1599,63 @@ def test_w3_tts_speed_slider_matches_the_server_rule():
     for needle in ("TTS_SPEED: preview.collectSpeed()", 'has("TTS_SPEED")', "export function validateConfig()",
                    "preview.speedProblems("):
         assert needle in tf, f"ttsfilter.js: {needle} 누락"
+
+
+# ── 묶음 S10: 사용설명서(D1)와 맞춘 화면 문구 ─────────────────────────────────────
+def test_s10_setup_card_counts_only_what_api_mode_needs():
+    """API 모드의 ① 필수 파일 줄은 그 모드에 필요한 것만 센다고 밝히고, 빠진 것은 그 항목만 받으라고 한다
+    ([전부 다운로드]는 API 모드에 필요 없는 엔진까지 받는다). 로컬 모드 문구는 그대로."""
+    steps = _fn_body(_read("tabs/monitoring.js"), "function setupSteps(")
+    api = [line for line in steps.splitlines() if "API 모드에 필요한 것만" in line]
+    assert len(api) == 2, "API 모드 문구 둘(다 됨·빠진 것 있음)"
+    assert not any("[전부 다운로드]" in line for line in api)
+    assert '"{0}/{1} 준비됨 — 빠진 것: {2}. 라이브러리 탭의 [전부 다운로드]로 받으세요"' in steps, "로컬 문구 유지"
+
+
+def test_s10_diag_log_tooltip_matches_the_rotation():
+    """진단 로그 칸 설명은 실제 회전(지금 파일 + 이전 파일 BACKUP_COUNT개, 파일 하나 MAX_BYTES)과 같다."""
+    from Core.manager import diag_log
+    assert diag_log.MAX_BYTES == 1024 * 1024 and diag_log.BACKUP_COUNT == 3
+    prefs = _read("tabs/monitoring/panel_prefs.js")
+    assert "1MB씩 세 개까지" not in prefs
+    assert prefs.count("1MB가 차면 새 파일로 넘기고 이전 파일은 세 개까지 둡니다") == 2, "칸 HTML과 상태 갱신 두 곳"
+
+
+def test_s10_exit_confirm_says_partial_downloads_are_kept():
+    """패널 종료는 받다 만 .part를 남겨 다음에 이어받는다(downloads.cancel_all, 보고서 D17) — 웹 종료 확인과 네이티브 창 X
+    확인이 같은 사실을 말한다(지워진다고 하지 않는다)."""
+    import openmascotai
+    ko, en = openmascotai.CLOSE_TEXTS["ko"]["downloads"], openmascotai.CLOSE_TEXTS["en"]["downloads"]
+    assert "이어받" in ko and "지워질" not in ko
+    assert "resume" in en.lower() and "delete" not in en.lower()
+    assert ko in _fn_body(_read("main.js"), "function exitConfirmText()")
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        table = {e["ko"]: e["en"] for e in json.load(f)["entries"]}
+    assert table[ko] == en, "영어 화면의 종료 확인도 네이티브 창과 같은 문장"
+
+
+def test_s10_cuda_row_reason_is_true_for_linux():
+    """llama.cpp 릴리스에는 우분투 CUDA 빌드도 있다(tests/llamacpp/llama_release_fixture) — 이 프로그램이 CUDA를 Windows에서만
+    받는다는 사실만 말한다. 라이브러리 탭 폴백 문구와 서버 사유가 같은 문장이다."""
+    from Core.manager.registry import build_essential_registry
+    linux = {i.key: i for i in build_essential_registry(system="Linux", gpus=[])}["LlamaCppCuda"]
+    reason = str(linux.disabled_reason)
+    assert "프리빌드 없음" not in reason and reason.startswith("Windows 전용")
+    lib = _read("tabs/library.js")
+    assert "CUDA 프리빌드 없음" not in lib and f't("{reason}")' in lib
+
+
+def test_s10_about_tab_lists_current_components():
+    """About 탭 목록은 루트 THIRD_PARTY_NOTICES.md와 맞는다 — 퇴역한 검색 분류기·transformers는 빼고, sherpa-onnx·pypdf를 넣고,
+    FFmpeg(ffmpeg.zip)는 GPL v3로 적고, 자세한 목록은 그 파일을 가리킨다."""
+    html = _index_html()
+    about = html[html.index('id="tab-about"'):html.index("</section>", html.index('id="tab-about"'))]
+    for gone in ("koelectra-search", "transformers", "위 두 분류기", "LGPL/GPL"):
+        assert gone not in about, f"About 탭에 {gone} 이(가) 남아 있음"
+    for needle in ("sherpa-onnx", "pypdf", "GPL v3", "THIRD_PARTY_NOTICES.md"):
+        assert needle in about, f"About 탭에 {needle} 누락"
+    # 웹 검색은 DuckDuckGo 하나가 아니라 ddgs auto 백엔드의 여러 엔진(위키백과·Grokipedia 우선 + 나머지 무작위, 검토 S10 후속)
+    ddgs = next(line for line in about.splitlines() if "deedy5/ddgs" in line)
+    assert "DuckDuckGo 웹 검색" not in ddgs
+    for engine in ("위키백과", "Grokipedia", "Brave", "DuckDuckGo", "Google", "Mojeek", "Startpage", "Yahoo"):
+        assert engine in ddgs, f"ddgs 줄에 {engine} 누락"

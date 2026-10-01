@@ -52,11 +52,12 @@ _EXE_NAMES = {"Windows": "llama-server.exe", "Linux": "llama-server"}
 
 
 def _require_supported(backend: Backend, system: str) -> None:
-    """OS가 Windows/Linux가 아니거나 그 OS에 이 백엔드 프리빌드가 없으면 RuntimeError(ui_text)."""
+    """OS가 Windows/Linux가 아니거나 이 프로그램이 그 OS에서 이 백엔드를 쓰지 않으면(리눅스 CUDA) RuntimeError(ui_text).
+    llama.cpp 릴리스에는 우분투 CUDA 빌드도 있다 — 사유는 "없다"가 아니라 "쓰지 않는다"(묶음 S10)."""
     if system not in _EXE_NAMES:
         raise RuntimeError(ui_text("지원하지 않는 OS: {0} (Windows/Linux만 지원합니다)", system))
     if not backend.supported(system):
-        raise RuntimeError(ui_text("{0}에는 {1} 프리빌드가 없습니다", system, backend.label))
+        raise RuntimeError(ui_text("{0}에서는 {1} 빌드를 쓰지 않습니다", system, backend.label))
 
 
 def archive_name(build: str, system: str, backend: Backend = backends.VULKAN) -> str:

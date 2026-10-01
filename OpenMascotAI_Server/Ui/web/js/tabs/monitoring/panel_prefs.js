@@ -6,6 +6,7 @@
 //     설치 폴더를 옮겨 옛 경로가 등록돼 있으면 안내 줄과 [다시 등록]을 보인다. Windows가 아니면 그 칸을 끈다.
 //   · 진단 로그 파일(보고서 D18, 결정 G9 — 기본 꺼짐): System 로그 카드 머리의 [진단 로그 파일] — GET/PUT
 //     /api/diagnostics/log-file. 켜면 System 로그를 data/logs/server.log에도 남긴다(대화 모델 로그는 빼지만 대화 조각이 섞일 수 있다).
+//     회전은 Core/manager/diag_log와 같다 — 1MB가 차면 새 파일, 이전 파일은 server.log.1~3(BACKUP_COUNT)까지.
 //   저장이 실패하면 체크를 되돌리고 사유를 알린다. 결과 한 줄은 init이 받은 report(System 로그 + 사이드바 알림)로.
 // 부르는 곳: tabs/monitoring.js(autostartRowHtml·diagLogToggleHtml을 카드에 넣고 init을 부른다).
 // EN: Panel preferences on the monitoring tab that save on click (no Apply, no restart) — start the server with the panel and
@@ -32,7 +33,7 @@ export function autostartRowHtml() {
 
 /** System 로그 카드 머리의 [진단 로그 파일] 칸. 고정 문구뿐(파일 경로는 init 뒤 title로). */
 export function diagLogToggleHtml() {
-  return `<label id="mon-diag-log-label" title="${t("System 로그를 data/logs/server.log 파일에도 남깁니다(1MB씩 세 개까지). 대화 모델 로그는 빼지만 대화 조각이 섞일 수 있습니다. 바로 저장됩니다.")}"><input type="checkbox" id="mon-diag-log"> ${t("진단 로그 파일")}</label>`;
+  return `<label id="mon-diag-log-label" title="${t("System 로그를 data/logs/server.log 파일에도 남깁니다(1MB가 차면 새 파일로 넘기고 이전 파일은 세 개까지 둡니다). 대화 모델 로그는 빼지만 대화 조각이 섞일 수 있습니다. 바로 저장됩니다.")}"><input type="checkbox" id="mon-diag-log"> ${t("진단 로그 파일")}</label>`;
 }
 
 /** 칸을 배선하고 지금 값을 읽는다. opts.report(message, css) — 결과 한 줄. */
@@ -120,7 +121,7 @@ function renderDiagLog(s) {
   if (!box || !label || !s) return;
   box.checked = Boolean(s.enabled);
   label.classList.toggle("log-warning", Boolean(s.enabled && !s.active));
-  const base = t("System 로그를 data/logs/server.log 파일에도 남깁니다(1MB씩 세 개까지). 대화 모델 로그는 빼지만 대화 조각이 섞일 수 있습니다. 바로 저장됩니다.");
+  const base = t("System 로그를 data/logs/server.log 파일에도 남깁니다(1MB가 차면 새 파일로 넘기고 이전 파일은 세 개까지 둡니다). 대화 모델 로그는 빼지만 대화 조각이 섞일 수 있습니다. 바로 저장됩니다.");
   label.title = s.enabled && !s.active ? t("켜 두었지만 로그 파일을 열지 못했습니다 — {0}", s.path || "") : `${base}\n${s.path || ""}`;
 }
 

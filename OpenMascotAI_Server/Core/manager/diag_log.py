@@ -1,11 +1,12 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/diag_log.py
 # 선택형 진단 로그 파일(보고서 D18) — 관리 설정 "진단 로그 파일 남기기"를 켜면 system 채널 로그(관리 패널 자신 + 자식
-# 프로세스 출력 중 LLM 표식이 없는 줄)를 data/logs/server.log에 1MB×3 회전으로 남긴다. llm 채널(대화 원문)은 제외한다.
+# 프로세스 출력 중 LLM 표식이 없는 줄)를 data/logs/server.log에 남긴다 — 1MB가 차면 새 파일, 이전 파일은 server.log.1~3까지(지금 파일 포함
+# 최대 네 개). llm 채널(대화 원문)은 제외한다.
 # 기본 꺼짐(결정 G9 — system 채널에도 TTS 요청 문장 같은 대화 조각이 섞인다). 켜고 끄기는 재시작 없이 바로 반영된다.
 # 부르는 곳: Core/manager/app.py(기동 때 저장값 적용 — apply_saved)·routes/maintenance.py(설정 읽기·쓰기).
 # 메모리 로그(event_bus 재생 500건)는 그대로 — 이 파일은 패널이 닫혀도 남는 제보용 기록이다.
-# EN: Optional diagnostic log file — when enabled (off by default) a RotatingFileHandler (1 MB x 3) on the "system"
+# EN: Optional diagnostic log file — when enabled (off by default) a RotatingFileHandler (1 MB, current + 3 backups) on the "system"
 #     logger writes data/logs/server.log; the "llm" channel (conversation text) is never written. Toggling takes
 #     effect immediately. Applied at panel start from ui_prefs and switched by routes/maintenance.py.
 # ──────────────────────────────────────────────────────────────────────────────

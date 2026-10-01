@@ -8,7 +8,10 @@
   목록에 없으므로 자동으로 빠진다(제외 목록 방식은 새로 생긴 폴더를 놓쳤다).
   빌드 신선도: exe 옆 version.txt(Editor/PlayerBuild가 빌드 뒤 기록)가 없거나 릴리스 버전과 다르면 멈춘다.
   서버 zip은 git이 추적하는 서버 파일에서 tests/·devtools/·docs/·CLAUDE.md를 뺀다(G8 — 업데이트 때 기존 설치본에서
-  그 파일들이 지워지는 것이 의도). 엔트리 이름은 UTF-8(한글 캐릭터 파일명 보존), 구분자는 '/'.
+  그 파일들이 지워지는 것이 의도). 저장소 루트의 고지 파일(THIRD_PARTY_NOTICES.md·LICENSE)도 클라 zip처럼 zip 루트에 넣는다
+  (묶음 S10 — ffmpeg.zip 등 서버가 받는 자산의 GPL 고지). 서버 폴더에 같은 이름이 있으면(LICENSE — 같은 MIT 본문) 그쪽 하나만
+  넣고, 고지 파일도 release-manifest.json에 실려 업데이트로 설치본에 들어간다. 엔트리 이름은 UTF-8(한글 캐릭터 파일명 보존),
+  구분자는 '/'.
   도트 소싱(. .\scripts\package-release.ps1)하면 함수·목록만 싣고 끝난다 — 허용 목록 판정을 가짜 폴더로 시험할 때 쓴다.
 .EXAMPLE
   .\scripts\package-release.ps1                     # 버전 = ProjectSettings.asset 의 bundleVersion
@@ -101,6 +104,50 @@ function Test-ServerReleasePath {
   return $true
 }
 
+function Get-ServerReleaseEntries {
+  <# .SYNOPSIS 서버 zip에 담을 엔트리(Source 전체 경로·Entry '/' 상대경로) — git 추적 파일 중 Test-ServerReleasePath를 통과하고
+     작업 트리에 있는 것(정렬)과, 저장소 루트의 고지 파일($RepoNoticeFiles)을 zip 루트에. 서버 폴더에 같은 이름이 이미 있으면
+     (서버 LICENSE) 그쪽을 두고 루트 사본은 넣지 않는다 — 같은 이름 엔트리가 둘이 되지 않게. 고지 파일이 없으면 건너뛴다. #>
+  param([Parameter(Mandatory)][string]$ServerRoot, [string[]]$TrackedFiles = @(), [string]$RepoRoot = "")
+  $list = New-Object 'System.Collections.Generic.List[object]'
+  foreach ($rel in @($TrackedFiles | Where-Object { $_ -and (Test-ServerReleasePath $_) } | Sort-Object)) {
+    $full = Join-Path $ServerRoot $rel
+    if (Test-Path -LiteralPath $full -PathType Leaf) { $list.Add([pscustomobject]@{ Source = $full; Entry = $rel }) }   # 추적되지만 작업 트리에 없는 파일은 건너뜀
+  }
+  if ($RepoRoot) {
+    foreach ($n in $RepoNoticeFiles) {
+      if (@($list | Where-Object { $_.Entry -ieq $n }).Count -gt 0) { continue }
+      $p = Join-Path $RepoRoot $n
+      if (Test-Path -LiteralPath $p -PathType Leaf) { $list.Add([pscustomobject]@{ Source = $p; Entry = $n }) }
+    }
+  }
+  return ,$list
+}
+
+function New-ServerReleaseZip {
+  <# .SYNOPSIS 엔트리를 zip(UTF-8 엔트리명)에 담고 release-manifest.json(경로·sha256·크기 — 업데이트 적용기가 이 목록만 덮어쓰고
+     검증한다)을 더한다. 매니페스트에 실은 파일 수를 돌려준다. #>
+  param([Parameter(Mandatory)]$Entries, [Parameter(Mandatory)][string]$ZipPath, [Parameter(Mandatory)][string]$Version)
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  Add-Type -AssemblyName System.IO.Compression
+  $manifestEntries = @()
+  if (Test-Path -LiteralPath $ZipPath) { Remove-Item -LiteralPath $ZipPath -Force }
+  $szip = [System.IO.Compression.ZipFile]::Open($ZipPath, [System.IO.Compression.ZipArchiveMode]::Create, [System.Text.Encoding]::UTF8)
+  try {
+    foreach ($e in $Entries) {
+      $h = (Get-FileHash -LiteralPath $e.Source -Algorithm SHA256).Hash.ToLowerInvariant()
+      $manifestEntries += [ordered]@{ path = $e.Entry; sha256 = $h; size = (Get-Item -LiteralPath $e.Source).Length }
+      [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($szip, $e.Source, $e.Entry, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+    }
+    $manifest = [ordered]@{ version = $Version; files = @($manifestEntries) } | ConvertTo-Json -Depth 4 -Compress
+    $entry = $szip.CreateEntry("release-manifest.json")
+    $w = New-Object System.IO.StreamWriter($entry.Open(), (New-Object System.Text.UTF8Encoding($false)))
+    try { $w.Write($manifest) } finally { $w.Dispose() }
+  }
+  finally { $szip.Dispose() }
+  return $manifestEntries.Count
+}
+
 function Read-BuildVersion {
   <# .SYNOPSIS exe 옆 version.txt의 버전(첫 비어 있지 않은 줄) — 파일이 없으면 $null. #>
   param([Parameter(Mandatory)][string]$BuildDir)
@@ -184,34 +231,22 @@ finally {
 $hash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 [System.IO.File]::WriteAllText("$zipPath.sha256", "$hash  $zipName`n", (New-Object System.Text.UTF8Encoding($false)))
 
-# ── 서버 zip: git이 추적하는 서버 파일(tests/·devtools/·docs/·CLAUDE.md 제외) + release-manifest.json (스펙 §1, G8) ──
+# ── 서버 zip: git이 추적하는 서버 파일(tests/·devtools/·docs/·CLAUDE.md 제외) + 루트 고지 파일 + release-manifest.json (스펙 §1, G8, S10) ──
 $serverRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\OpenMascotAI_Server")).Path
 $serverZipName = "OpenMascotAI-server-v$Version.zip"
 $serverZipPath = Join-Path $OutDir $serverZipName
 $files = & git -C $serverRoot ls-files
 if ($LASTEXITCODE -ne 0 -or -not $files) { throw "git ls-files 실패 — 서버 파일 목록을 얻지 못함" }
-$serverFiles = @($files | Where-Object { Test-ServerReleasePath $_ } | Sort-Object)
-Write-Host "    서버: 추적 $(@($files).Count)개 중 $($serverFiles.Count)개 (tests/·devtools/·docs/·CLAUDE.md 제외)"
-$manifestEntries = @()
-if (Test-Path $serverZipPath) { Remove-Item $serverZipPath -Force }
-$szip = [System.IO.Compression.ZipFile]::Open($serverZipPath, [System.IO.Compression.ZipArchiveMode]::Create, [System.Text.Encoding]::UTF8)
-try {
-  foreach ($rel in $serverFiles) {
-    $full = Join-Path $serverRoot $rel
-    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { continue }   # 추적되지만 작업 트리에 없는 파일은 건너뜀
-    $h = (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant()
-    $manifestEntries += [ordered]@{ path = $rel; sha256 = $h; size = (Get-Item -LiteralPath $full).Length }
-    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($szip, $full, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
-  }
-  $manifest = [ordered]@{ version = $Version; files = @($manifestEntries) } | ConvertTo-Json -Depth 4 -Compress
-  $entry = $szip.CreateEntry("release-manifest.json")
-  $w = New-Object System.IO.StreamWriter($entry.Open(), (New-Object System.Text.UTF8Encoding($false)))
-  try { $w.Write($manifest) } finally { $w.Dispose() }
+$serverEntries = Get-ServerReleaseEntries -ServerRoot $serverRoot -TrackedFiles @($files) -RepoRoot $repoRoot
+$serverNotices = @($serverEntries | Where-Object { $RepoNoticeFiles -icontains $_.Entry } | ForEach-Object { $_.Entry })
+Write-Host "    서버: 추적 $(@($files).Count)개 중 담는 것 $($serverEntries.Count)개 (tests/·devtools/·docs/·CLAUDE.md 제외, zip 루트 고지: $($serverNotices -join '·'))"
+foreach ($n in $RepoNoticeFiles) {
+  if ($serverNotices -inotcontains $n) { Write-Warning "서버 zip에 $n 없음 — 저장소 루트에 그 파일이 있는지 확인" }
 }
-finally { $szip.Dispose() }
+$serverCount = New-ServerReleaseZip -Entries $serverEntries -ZipPath $serverZipPath -Version $Version
 $shash = (Get-FileHash $serverZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 [System.IO.File]::WriteAllText("$serverZipPath.sha256", "$shash  $serverZipName`n", (New-Object System.Text.UTF8Encoding($false)))
-Write-Host "OK  $serverZipPath  ($([math]::Round((Get-Item $serverZipPath).Length / 1MB, 1))MB, $($manifestEntries.Count) files)"
+Write-Host "OK  $serverZipPath  ($([math]::Round((Get-Item $serverZipPath).Length / 1MB, 1))MB, $serverCount files)"
 Write-Host "    $serverZipPath.sha256  $shash"
 
 $size = [math]::Round((Get-Item $zipPath).Length / 1MB)

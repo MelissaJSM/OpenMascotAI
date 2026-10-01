@@ -507,9 +507,19 @@ function setupSteps(d) {
   else modelText = t("{0} — 라이브러리 탭 Gemma4_QAT에서 모델을 받은 뒤 LLM 탭에서 고르고 [설정 적용]을 누르세요", tMsg(model, "problem"));
   const chText = ch.ok ? t("이름과 컨셉이 정해져 있습니다")
     : t("캐릭터 탭에서 이름과 컨셉을 정하고 [설정 적용]을 누르세요(서버를 켜기 전에 하는 편이 편합니다)");
+  // API 모드는 그 모드에 필요한 것(감정분석 + 켠 기능의 엔진)만 센다(서버 readiness.required_essentials) — [전부 다운로드]는
+  // 쓰지 않는 엔진까지 받으므로 빠진 항목만 받으라고 한다
+  let filesText;
+  if (model.mode === "api") {
+    filesText = filesDone ? t("{0}/{1} 준비됨 (API 모드에 필요한 것만)", ess.ok, ess.total)
+      : t("{0}/{1} 준비됨 — 빠진 것: {2}. 라이브러리 탭에서 그 항목만 받으세요 (API 모드에 필요한 것만)",
+          ess.ok, ess.total, essentialNames(ess.missing));
+  } else {
+    filesText = filesDone ? t("{0}/{1} 준비됨", ess.ok, ess.total)
+      : t("{0}/{1} 준비됨 — 빠진 것: {2}. 라이브러리 탭의 [전부 다운로드]로 받으세요", ess.ok, ess.total, essentialNames(ess.missing));
+  }
   return {
-    files: { done: filesDone, text: filesDone ? t("{0}/{1} 준비됨", ess.ok, ess.total)
-      : t("{0}/{1} 준비됨 — 빠진 것: {2}. 라이브러리 탭의 [전부 다운로드]로 받으세요", ess.ok, ess.total, essentialNames(ess.missing)) },
+    files: { done: filesDone, text: filesText },
     model: { done: Boolean(model.ok), text: modelText },
     character: { done: Boolean(ch.ok), text: chText },
     start: { done: false, text: d.ready ? t("준비가 끝났습니다 — [시작]을 누르세요. 모델을 올리는 데 수십 초 걸릴 수 있습니다")

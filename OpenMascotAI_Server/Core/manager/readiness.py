@@ -4,8 +4,11 @@
 # 부르는 곳: routes/system.py(GET /api/setup-check — 모니터링 탭 시작하기 카드·[시작] 확인창, 보고서 U8)와
 # autostart.py(관리 패널을 켤 때 서버 자동 시작 — 준비가 덜 됐으면 시작하지 않는다, 보고서 F11). 둘이 같은 판정을 쓰도록
 # 라우트 모듈에서 이리로 옮겼다. 전부 동기 함수(디스크를 본다) — 부르는 쪽이 스레드에서 부른다.
+# 필수 파일 판정은 모드를 가린다(묶음 S10, 조사 A8 #20 API 모드 최소 설치): 로컬은 필수 파일 전부, API는 감정분석 모델과
+# 켠 기능의 엔진 파일만(TTS → GptSoVits, 음성인식 → llama.cpp·음성인식 모델 — required_essentials).
 # EN: Readiness check shared by GET /api/setup-check (first-run card, [Start] confirm) and the panel's auto-start —
-#     essential files, chat model and character, from the saved settings without re-enumerating GPUs.
+#     essential files, chat model and character, from the saved settings without re-enumerating GPUs. Local mode needs
+#     every essential file; API mode only the emotion model plus the engine files of the features turned on.
 # ──────────────────────────────────────────────────────────────────────────────
 import Core.runtime.server_config as server_config
 from Core.LlamaCpp.autoselect import describe_model_folder
@@ -13,6 +16,13 @@ from Core.llm.providers import presets
 from Core.runtime import secrets
 from Core.runtime.essential_check import check_essential_files
 from Core.runtime.ui_text import ui_str, ui_value
+
+# API 모드가 준비 판정에 넣는 필수 파일 키(묶음 S10) — 대화는 외부 서비스가 하므로 llama.cpp는 음성인식을 켰을 때만, GptSoVits는
+# TTS를 켰을 때만 본다(꺼진 기능의 엔진은 서버가 띄우지 않는다). 감정분석은 모드와 상관없이 답마다 쓴다. FFmpeg(말 속도)·
+# 화자 인식(내 목소리만 듣기)은 없어도 서버가 뜨므로 API 모드 판정에서는 뺀다.
+API_ALWAYS = ("Emotion",)
+API_WITH_TTS = ("GptSoVits",)
+API_WITH_ASR = ("LlamaCpp", "Asr")
 
 
 def model_readiness() -> dict:
@@ -39,17 +49,33 @@ def model_readiness() -> dict:
     return {"ok": ok, "mode": mode, "name": entry["id"] or None, **ui_value("problem", None if ok else entry["problem"])}
 
 
+def required_essentials(mode: str) -> set[str] | None:
+    """준비 판정에 넣을 필수 파일 키 — 로컬은 None(필수 파일 전부), API는 감정분석 + 켠 기능의 엔진 파일 집합.
+    저장된 설정(TTS_MODE·ASR_ENABLED) 기준이다 — 미적용 폼 변경은 [설정 적용] 뒤에 반영된다."""
+    if mode != "api":
+        return None
+    keys = set(API_ALWAYS)
+    if int(getattr(server_config.TTS, "TTS_MODE", 0) or 0) != 0:
+        keys.update(API_WITH_TTS)
+    if bool(getattr(server_config.ASR, "ASR_ENABLED", False)):
+        keys.update(API_WITH_ASR)
+    return keys
+
+
 def setup_check(downloads) -> dict:
     """첫 실행 카드·[시작] 확인창의 준비 점검(웹 U8) — {"essentials", "model", "character", "ready"}. 디스크만 본다.
 
     필수 파일은 기동 때 한 번 열거한 GPU로 만든 downloads.essential_items를 그대로 점검한다 — GPU를 다시 열거하지 않는다
-    (CUDA 같은 선택 항목은 기동 점검처럼 건너뛴 것으로 세지 않는다). ready = 필수 파일과 대화 모델이 갖춰짐(캐릭터는 권장).
+    (CUDA 같은 선택 항목은 기동 점검처럼 건너뛴 것으로 세지 않는다). API 모드는 required_essentials의 항목만 점검·센다.
+    ready = 필수 파일과 대화 모델이 갖춰짐(캐릭터는 권장).
     """
-    results = check_essential_files(downloads.essential_items)
+    model = model_readiness()
+    needed = required_essentials(model["mode"])
+    items = [i for i in downloads.essential_items if needed is None or i.key in needed]
+    results = check_essential_files(items)
     checked = [r for r in results if r.status != "skipped"]
     missing = [r.key for r in checked if r.status != "ok"]
     essentials = {"ok": len(checked) - len(missing), "total": len(checked), "missing": missing}
-    model = model_readiness()
     name = bool(str(server_config.LLM.LLM_CHARACTER_NAME or "").strip())
     concept = bool(str(server_config.LLM.LLM_CHAT_FORMAT or "").strip())
     return {"essentials": essentials, "model": model,

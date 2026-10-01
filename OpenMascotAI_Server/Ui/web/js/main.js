@@ -438,12 +438,13 @@ function serverActive() {
 
 /**
  * [프로그램 종료] 확인창 문구 — 서버 실행 중·다운로드 진행 중·미적용 변경을 나열한다. 사유가 없으면 ""(묻지 않고 종료).
- * 네이티브 창 X 확인(openmascotai.py CLOSE_TEXTS)과 같은 문장을 쓴다.
+ * 네이티브 창 X 확인(openmascotai.py CLOSE_TEXTS)과 같은 문장을 쓴다. 종료로 끊긴 다운로드는 받던 .part를 남겨 다음에
+ * 이어받는다(downloads.cancel_all, 보고서 D17) — 사용자 [취소]만 조각을 지운다.
  */
 function exitConfirmText() {
   const lines = [];
   if (serverActive()) lines.push(t("· 메인 서버가 실행 중입니다 — 진행 중인 대화·음성이 끊깁니다."));
-  if (runningDownloads.size) lines.push(t("· 다운로드가 진행 중입니다 — 받던 파일은 지워질 수 있습니다."));
+  if (runningDownloads.size) lines.push(t("· 다운로드가 진행 중입니다 — 여기서 멈추지만 받던 조각은 남아, 다음에 다시 받을 때 이어받습니다."));
   if (dirty.isDirty()) lines.push(t("· 적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다."));
   if (!lines.length) return "";
   return [t("프로그램을 종료합니다."), ...lines, t("종료할까요?")].join("\n");

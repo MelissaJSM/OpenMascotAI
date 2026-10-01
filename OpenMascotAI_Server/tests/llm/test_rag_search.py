@@ -264,3 +264,38 @@ def test_auto_rag_preprocessor_is_removed():
     assert not hasattr(rag_search, "preprocess_webrag")
     assert not hasattr(rag_search, "NO_RESULT_TEXT")
     assert not hasattr(rag_search, "RAG_MAX_CONTEXT_CHARS")
+
+
+# ── 검색 지역값(검토 S10 후속): 위키백과는 한국어판, DuckDuckGo는 한국 지역 코드 ─────────────
+def test_text_search_region_language_part_is_korean(monkeypatch):
+    """ddgs는 지역값 하나를 모든 엔진에 넘기고 위키백과·구글 등은 나라-언어의 언어 부분을 쓴다 — kr-kr이면 kr.wikipedia
+    (카누리어)로 갔다. 글 검색 지역값은 나라 kr, 언어 ko다."""
+    _patch_ddgs(monkeypatch)
+    rag_search.run_ddgs_search("서울 날씨", "text", max_results=3)
+    country, lang = FakeDDGS.last.calls[0]["kwargs"]["region"].split("-")
+    assert (country, lang) == ("kr", "ko")
+
+
+@pytest.mark.parametrize("category", ["news", "images", "videos"])
+def test_duckduckgo_only_categories_keep_the_duckduckgo_region_code(monkeypatch, category):
+    """뉴스·그림·동영상은 DuckDuckGo 엔진뿐이라 DuckDuckGo 지역 코드(한국 kr-kr)를 그대로 쓴다."""
+    _patch_ddgs(monkeypatch)
+    rag_search.run_ddgs_search("서울", category, max_results=3)
+    assert FakeDDGS.last.calls[0]["kwargs"]["region"] == "kr-kr"
+
+
+def test_text_engines_get_korean_wikipedia_and_the_duckduckgo_korea_code():
+    """이 검색기가 만드는 DDGS의 실제 엔진(설치된 ddgs, 네트워크 없이 요청만 만든다) — 글 검색 지역값으로 위키백과는 ko.wikipedia,
+    구글은 한국어·한국, DuckDuckGo 글 엔진은 DuckDuckGo 지역 코드 kr-kr을 받는다. DuckDuckGo 쪽은 ddgs 9.16의 엔진 캐시에
+    끼운 대역이라, 판을 올려 끼우기가 먹지 않으면 여기서 깨진다."""
+    ddgs = rag_search._new_ddgs()
+    region = rag_search.TEXT_REGION
+    args = {"query": "서울", "region": region, "safesearch": "moderate", "timelimit": None}
+    [wiki] = ddgs._get_engines("text", "wikipedia")
+    wiki.build_payload(**args)
+    assert wiki.search_url.startswith("https://ko.wikipedia.org/")
+    [google] = ddgs._get_engines("text", "google")
+    payload = google.build_payload(**args)
+    assert (payload["hl"], payload["lr"], payload["cr"]) == ("ko-KR", "lang_ko", "countryKR")
+    [duck] = ddgs._get_engines("text", "duckduckgo")
+    assert duck.build_payload(**args)["l"] == "kr-kr"

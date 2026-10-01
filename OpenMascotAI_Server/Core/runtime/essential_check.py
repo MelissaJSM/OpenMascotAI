@@ -154,8 +154,9 @@ def _check_llamacpp(item, label: str, system: str, backend, optional: bool = Fal
     """
     check_system = system if system == "Windows" else "Linux"  # Windows 외는 Linux 규칙
     if not backend.supported(check_system):
+        # 우분투 CUDA 빌드는 릴리스에 있다 — 이 프로그램이 그 OS에서 이 백엔드를 쓰지 않을 뿐이다(backends.supported)
         return CheckResult(item.key, label, "skipped",
-                           f"{check_system}에는 {backend.label} 프리빌드가 없습니다")
+                           f"{check_system}에서는 {backend.label} 빌드를 쓰지 않습니다")
     state = binaries.effective_installed(item.save_dir, check_system, backend)
     installed = state.installed
     if installed is not None and installed.cuda_version:

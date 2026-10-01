@@ -796,8 +796,8 @@
       "ctx": ""
     },
     {
-      "ko": "System 로그를 data/logs/server.log 파일에도 남깁니다(1MB씩 세 개까지). 대화 모델 로그는 빼지만 대화 조각이 섞일 수 있습니다. 바로 저장됩니다.",
-      "en": "Also writes the System log to data/logs/server.log (up to three files of 1 MB). The chat model log is left out, but bits of conversation can still appear. Saved right away.",
+      "ko": "System 로그를 data/logs/server.log 파일에도 남깁니다(1MB가 차면 새 파일로 넘기고 이전 파일은 세 개까지 둡니다). 대화 모델 로그는 빼지만 대화 조각이 섞일 수 있습니다. 바로 저장됩니다.",
+      "en": "Also writes the System log to data/logs/server.log (moves on to a new file at 1 MB and keeps up to three older files). The chat model log is left out, but bits of conversation can still appear. Saved right away.",
       "ctx": ""
     },
     {
@@ -886,8 +886,8 @@
       "ctx": ""
     },
     {
-      "ko": "Windows 전용 (리눅스는 CUDA 프리빌드 없음)",
-      "en": "Windows only (no prebuilt CUDA build for Linux)",
+      "ko": "Windows 전용 (리눅스는 Vulkan 사용)",
+      "en": "Windows only (Linux uses Vulkan)",
       "ctx": ""
     },
     {
@@ -1436,6 +1436,16 @@
       "ctx": ""
     },
     {
+      "ko": "{0}/{1} 준비됨 (API 모드에 필요한 것만)",
+      "en": "{0}/{1} ready (only what API mode needs)",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}/{1} 준비됨 — 빠진 것: {2}. 라이브러리 탭에서 그 항목만 받으세요 (API 모드에 필요한 것만)",
+      "en": "{0}/{1} ready - missing: {2}. Download just those items in the Library tab (only what API mode needs)",
+      "ctx": ""
+    },
+    {
       "ko": "{0}/{1} 준비됨 — 빠진 것: {2}. 라이브러리 탭의 [전부 다운로드]로 받으세요",
       "en": "{0}/{1} ready - missing: {2}. Get them with [Download all] in the Library tab",
       "ctx": ""
@@ -1466,13 +1476,13 @@
       "ctx": ""
     },
     {
-      "ko": "{0}에는 CUDA 프리빌드가 없습니다 (Windows 전용)",
-      "en": "No prebuilt CUDA build for {0} (Windows only)",
+      "ko": "{0}에서는 CUDA 빌드를 받지 않습니다 (Windows 전용)",
+      "en": "CUDA builds are not downloaded on {0} (Windows only)",
       "ctx": ""
     },
     {
-      "ko": "{0}에는 {1} 프리빌드가 없습니다",
-      "en": "No prebuilt {1} build for {0}",
+      "ko": "{0}에서는 {1} 빌드를 쓰지 않습니다",
+      "en": "{1} builds are not used on {0}",
       "ctx": ""
     },
     {
@@ -1506,8 +1516,8 @@
       "ctx": ""
     },
     {
-      "ko": "· 다운로드가 진행 중입니다 — 받던 파일은 지워질 수 있습니다.",
-      "en": "· A download is in progress - partly downloaded files may be deleted.",
+      "ko": "· 다운로드가 진행 중입니다 — 여기서 멈추지만 받던 조각은 남아, 다음에 다시 받을 때 이어받습니다.",
+      "en": "· A download is in progress - it stops here, but its part is kept and resumes the next time you download it.",
       "ctx": ""
     },
     {
@@ -1541,18 +1551,13 @@
       "ctx": ""
     },
     {
-      "ko": "— DuckDuckGo 웹 검색(RAG) (MIT)",
-      "en": "- DuckDuckGo web search (RAG) (MIT)",
-      "ctx": ""
-    },
-    {
       "ko": "— KoELECTRA·GPT-SoVITS 추론 (WebGPU/CPU, 전 GPU 벤더, MIT)",
       "en": "- KoELECTRA and GPT-SoVITS inference (WebGPU/CPU, all GPU vendors, MIT)",
       "ctx": ""
     },
     {
-      "ko": "— LLM·ASR 추론 (프리빌드 Vulkan llama-server, 최신 릴리스 자동 관리, MIT)",
-      "en": "- LLM and ASR inference (prebuilt Vulkan llama-server, latest release managed automatically, MIT)",
+      "ko": "— LLM·ASR 추론 (프리빌드 Vulkan·CUDA llama-server, 최신 릴리스 자동 관리, MIT)",
+      "en": "- LLM and ASR inference (prebuilt Vulkan and CUDA llama-server, latest release managed automatically, MIT)",
       "ctx": ""
     },
     {
@@ -1566,18 +1571,18 @@
       "ctx": ""
     },
     {
-      "ko": "— TTS 오디오 변환 (Windows 동봉, LGPL/GPL)",
-      "en": "- TTS audio conversion (bundled for Windows, LGPL/GPL)",
+      "ko": "— TTS 오디오 변환·말 속도 (Windows용 ffmpeg.zip, GPL v3 이상)",
+      "en": "- TTS audio conversion and speaking speed (ffmpeg.zip for Windows, GPL v3 or later)",
       "ctx": ""
     },
     {
-      "ko": "— 감정 분석 (7분류, ONNX)",
-      "en": "- Emotion analysis (7 classes, ONNX)",
+      "ko": "— 감정 분석 (7분류, ONNX, Apache-2.0)",
+      "en": "- Emotion analysis (7 classes, ONNX, Apache-2.0)",
       "ctx": ""
     },
     {
-      "ko": "— 감정별 음성합성 TTS (ONNX 포팅본, MIT)",
-      "en": "- Per-emotion text-to-speech (ONNX port, MIT)",
+      "ko": "— 감정별 음성합성 TTS (ONNX 포팅본 — 원본은 MIT)",
+      "en": "- Per-emotion text-to-speech (ONNX port - the original is MIT)",
       "ctx": ""
     },
     {
@@ -1606,13 +1611,13 @@
       "ctx": ""
     },
     {
-      "ko": "— 웹 검색 필요 여부 분류 (ONNX)",
-      "en": "- Classifier for whether a web search is needed (ONNX)",
+      "ko": "— 웹 검색(RAG) · 여러 검색 엔진(위키백과·Grokipedia 먼저, Brave·DuckDuckGo·Google·Mojeek·Startpage·Yahoo 중 무작위) (MIT)",
+      "en": "- Web search (RAG) across several engines (Wikipedia and Grokipedia first, then a random pick of Brave, DuckDuckGo, Google, Mojeek, Startpage and Yahoo) (MIT)",
       "ctx": ""
     },
     {
-      "ko": "— 위 두 분류기의 베이스 모델 (Apache-2.0)",
-      "en": "- Base model of the two classifiers above (Apache-2.0)",
+      "ko": "— 위 감정 분석 모델의 베이스 모델 (Apache-2.0)",
+      "en": "- Base model of the emotion analysis model above (Apache-2.0)",
       "ctx": ""
     },
     {
@@ -1626,6 +1631,11 @@
       "ctx": ""
     },
     {
+      "ko": "— 자비스 파일 보기의 PDF 글 읽기 (BSD-3)",
+      "en": "- Reads PDF text for Jarvis file viewing (BSD-3)",
+      "ctx": ""
+    },
+    {
       "ko": "— 토크나이저 · 모델 다운로드 (Apache-2.0)",
       "en": "- Tokenizers · model downloads (Apache-2.0)",
       "ctx": ""
@@ -1633,6 +1643,16 @@
     {
       "ko": "— 프로세스/이미지/HTTP/GPU 유틸",
       "en": "- Process/image/HTTP/GPU utilities",
+      "ctx": ""
+    },
+    {
+      "ko": "— 화자 인식 · 내 목소리만 듣기 (ONNX)",
+      "en": "- Speaker recognition · Respond to my voice only (ONNX)",
+      "ctx": ""
+    },
+    {
+      "ko": "— 화자 인식 임베딩 추론 (Apache-2.0)",
+      "en": "- Speaker recognition embedding inference (Apache-2.0)",
       "ctx": ""
     },
     {
@@ -4281,6 +4301,11 @@
       "ctx": ""
     },
     {
+      "ko": "자세한 구성요소별 버전·라이선스:",
+      "en": "Versions and licenses per component:",
+      "ctx": ""
+    },
+    {
       "ko": "작업",
       "en": "Actions",
       "ctx": ""
@@ -5436,8 +5461,8 @@
       "ctx": ""
     },
     {
-      "ko": "함께 쓰이는 외부 라이브러리·모델은 각자의 라이선스(MIT · Apache-2.0 · BSD · Gemma 이용약관 · LGPL 등)를 따릅니다.",
-      "en": "The external libraries and models used alongside it follow their own licenses (MIT · Apache-2.0 · BSD · Gemma Terms of Use · LGPL, etc.).",
+      "ko": "함께 쓰이는 외부 라이브러리·모델은 각자의 라이선스(MIT · Apache-2.0 · BSD · GPL · LGPL · Gemma 이용약관 등)를 따릅니다.",
+      "en": "The external libraries and models used alongside it follow their own licenses (MIT · Apache-2.0 · BSD · GPL · LGPL · Gemma Terms of Use, etc.).",
       "ctx": ""
     },
     {

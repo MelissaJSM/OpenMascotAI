@@ -62,7 +62,7 @@ class LatestRelease:
         backend = backend or backends.VULKAN
         if backend.name == "cuda":
             if system != "Windows":
-                raise RuntimeError(ui_text("{0}에는 CUDA 프리빌드가 없습니다 (Windows 전용)", system))
+                raise RuntimeError(ui_text("{0}에서는 CUDA 빌드를 받지 않습니다 (Windows 전용)", system))
             version = backend.cuda_version or self.cuda_version_for(backend.cuda_line)
             url = self.cuda_urls.get(version, "")
             if not url:

@@ -8,6 +8,7 @@
 # 본문 추출(fetch_full_content)은 공개 인터넷 주소만 읽는다 — 리다이렉트를 직접 따라가며 단계마다 url_guard로 검사하고
 # 본문 변환은 ddgs extract와 같은 primp 마크다운을 쓴다(보안 부록 S7).
 # 호출처: web_tools.search/read_page(도구 예산 안에서 워커 스레드로 실행)·Core/manager/routes/config.py의 RAG 진단.
+# 검색 지역: 글 검색은 나라-언어 kr-ko(위키백과 한국어판), DuckDuckGo 엔진만 자기 지역 코드 kr-kr로 바꿔 보낸다(TEXT_REGION 주석).
 # EN: ddgs-backed search executor behind the web_search/read_webpage server tools — returns a normalized doc
 #     list (index/title/snippet/url/source/full_content). Also used by the admin RAG diagnostic route.
 #     Page extraction only reaches public internet addresses, checking every redirect hop itself.
@@ -21,6 +22,7 @@ from urllib.parse import urljoin
 
 import primp            # ddgs의 HTTP 클라이언트 — 본문 추출만 직접 쓴다(requirements.txt에 primp==2.0.0으로 함께 고정)
 from ddgs import DDGS
+from ddgs.engines.duckduckgo import Duckduckgo
 
 from Core.llm import url_guard
 
@@ -48,6 +50,37 @@ RAG_SEARCH_TIMEOUT_SEC = 6.0  # 검색 1회 전체 상한 — web_tools가 도�
 # 본문 추출이 따라가는 리다이렉트 상한과 리다이렉트로 보는 응답 코드
 MAX_REDIRECTS = 5
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+
+# 검색 지역(검토 S10 후속) — ddgs는 지역값 하나를 모든 엔진에 그대로 넘긴다. 위키백과·구글·Mojeek·Startpage는 그 값을 나라-언어
+# (ISO, 예 us-en)로 읽어 언어 부분을 쓰고(위키백과 하위 도메인, 구글 hl·lr), DuckDuckGo는 자기 지역 코드(한국은 kr-kr)를 그대로
+# 보낸다. 예전 값 kr-kr은 언어 부분이 kr이라 위키백과가 kr.wikipedia(카누리어)로 갔다. 그래서 글 검색은 ISO 형식 kr-ko를 쓰고,
+# DuckDuckGo 글 엔진만 그 값을 자기 코드로 바꿔 보내는 엔진(_KoreaDuckduckgo)을 DDGS에 끼운다(_new_ddgs). 뉴스·그림·동영상은
+# DuckDuckGo 엔진뿐이라 DuckDuckGo 코드를 그대로 쓴다.
+TEXT_REGION = "kr-ko"
+DDG_REGION = "kr-kr"
+_DDG_REGION_OF = {TEXT_REGION: DDG_REGION}
+
+
+class _KoreaDuckduckgo(Duckduckgo):
+    """ddgs의 DuckDuckGo 글 엔진 — ISO 지역값(kr-ko)을 DuckDuckGo 지역 코드(kr-kr)로 바꿔 보낸다(위 TEXT_REGION 주석)."""
+
+    def build_payload(self, query, region, safesearch, timelimit, page=1, **kwargs):
+        """지역값만 DuckDuckGo 코드로 바꾸고 나머지는 원래 엔진 그대로 만든다."""
+        return super().build_payload(query=query, region=_DDG_REGION_OF.get(region, region), safesearch=safesearch,
+                                     timelimit=timelimit, page=page, **kwargs)
+
+
+def _new_ddgs():
+    """검색 1회용 DDGS — DuckDuckGo 글 엔진 자리에 _KoreaDuckduckgo를 미리 넣는다.
+
+    DDGS는 엔진 클래스를 키로 인스턴스 캐시(_engines_cache)를 먼저 본다(ddgs 9.16 _get_engines — requirements.txt 고정판).
+    캐시가 없는 대역(시험)이나 다른 판이면 끼우지 않고 그대로 쓴다 — 그때는 DuckDuckGo도 kr-ko를 받는다(시험이 판 변경을 잡는다).
+    프록시는 DDGS와 같은 DDGS_PROXY 환경 변수다."""
+    ddgs = DDGS(timeout=DDGS_TIMEOUT_SEC)
+    cache = getattr(ddgs, "_engines_cache", None)
+    if isinstance(cache, dict):
+        cache[Duckduckgo] = _KoreaDuckduckgo(proxy=os.environ.get("DDGS_PROXY"), timeout=DDGS_TIMEOUT_SEC)
+    return ddgs
 
 
 def _page_client():
@@ -127,20 +160,20 @@ def run_ddgs_search(query: str, category: str, max_results: int) -> List[Dict[st
         category = "text"
 
     docs: List[Dict[str, Any]] = []
-    ddgs = DDGS(timeout=DDGS_TIMEOUT_SEC)
+    ddgs = _new_ddgs()
     logger.info(f"🚀 [DDGS Search] 카테고리: {category} | 검색어: {query}")
 
     try:
         if category == "images":
-            results = ddgs.images(query, region="kr-kr", safesearch="moderate", max_results=max_results)
+            results = ddgs.images(query, region=DDG_REGION, safesearch="moderate", max_results=max_results)
         elif category == "videos":
-            results = ddgs.videos(query, region="kr-kr", safesearch="moderate", max_results=max_results)
+            results = ddgs.videos(query, region=DDG_REGION, safesearch="moderate", max_results=max_results)
         elif category == "news":
-            results = ddgs.news(query, region="kr-kr", safesearch="moderate", max_results=max_results)
+            results = ddgs.news(query, region=DDG_REGION, safesearch="moderate", max_results=max_results)
         elif category == "books":
             results = ddgs.books(query, max_results=max_results)
         else:
-            results = ddgs.text(query, region="kr-kr", safesearch="moderate", max_results=max_results)
+            results = ddgs.text(query, region=TEXT_REGION, safesearch="moderate", max_results=max_results)
 
         if not results:
             return docs

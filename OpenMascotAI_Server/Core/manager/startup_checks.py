@@ -4,6 +4,8 @@
 # (Ui/system_controller.py의 _log_essential_check / _log_llamacpp_update_check 이관.
 #  결과는 logger로만 남고, 로그는 log_bus를 타고 웹 UI 로그창으로 흘러간다.)
 # 어떤 실패도 밖으로 전파하지 않는다 — 점검이 기동을 막아서는 안 된다.
+# 필수 파일 점검은 시작하기 카드·자동 시작과 같은 기준(readiness.required_essentials)으로 센다 — API 모드는 그 모드에 필요한
+# 것만 요약에 넣고, 쓰지 않는 항목이 빠졌으면 경고가 아니라 정보 줄로 남긴다(검토 S10 후속).
 # app.create_app()의 startup 훅이 워커 스레드에서 세 함수를 순서대로 부른다(필수 파일 → llama.cpp → 서버 자체).
 # EN: One-shot startup checks for the management server — essential-file status, newer llama.cpp
 #     release, newer server release. Run on a worker thread from app.py's startup hook; results go
@@ -16,6 +18,7 @@ import platform
 import Core.runtime.server_config as server_config
 from Core.LlamaCpp import backends, binaries, releases
 from Core.runtime.essential_check import check_essential_files
+from Core.manager import readiness
 from Core.manager.log_bus import SUCCESS_LEVEL
 from Core.manager.registry import build_essential_registry
 from Core.manager.update.semver import display as _ver
@@ -30,20 +33,28 @@ def log_essential_check(gpus=None) -> None:
     gpus는 호출부(app.py)가 이벤트 루프 기동 전에 한 번 열거해 넘긴 GPU 목록이다 —
     gpu_info는 단일 스레드 계약이라 이 워커 스레드에서 다시 열거하지 않는다.
     None이면 빈 목록으로 보고 CUDA 항목은 "NVIDIA GPU 없음"으로 내려간다.
+    API 모드면 그 모드에 필요한 항목(readiness.required_essentials)만 요약·경고에 넣고, 나머지는 정보 줄로 알린다.
     """
     try:
         results = check_essential_files(build_essential_registry(gpus=gpus or []))
+        mode = server_config.normalize_provider_mode(server_config.LLM.PROVIDER_MODE)
+        needed = readiness.required_essentials(mode)          # 로컬은 None — 필수 파일 전부
 
-        checked = [r for r in results if r.status != "skipped"]
+        def in_use(r) -> bool:
+            """지금 모드에 필요한 항목인가 — 로컬은 전부, API는 required_essentials에 든 것만."""
+            return needed is None or r.key in needed
+
+        checked = [r for r in results if r.status != "skipped" and in_use(r)]
         ok_count = sum(1 for r in checked if r.status == "ok")
         problems = [r for r in checked if r.status in ("missing", "damaged")]
+        basis = "" if needed is None else " (API 모드 기준)"   # loc-ignore — 로그 문구
 
         if not problems:
             # SUCCESS 레벨 — 로그창에서 초록 계열로 표시된다
-            logger.log(SUCCESS_LEVEL, f"[필수 파일] 점검: {ok_count}/{len(checked)} 정상")
+            logger.log(SUCCESS_LEVEL, f"[필수 파일] 점검: {ok_count}/{len(checked)} 정상{basis}")
         else:
             logger.warning(
-                f"[필수 파일] 점검: {ok_count}/{len(checked)} 정상 — 문제 {len(problems)}건")
+                f"[필수 파일] 점검: {ok_count}/{len(checked)} 정상{basis} — 문제 {len(problems)}건")
             for r in problems:
                 if r.status == "missing":
                     extra = f" ({r.detail})" if r.detail else ""
@@ -55,11 +66,18 @@ def log_essential_check(gpus=None) -> None:
                         f"[필수 파일] {r.label}: 손상 의심 ({r.detail}) — "
                         f"필수 파일 탭에서 다시 다운로드하면 복구됩니다.")
 
+        # API 모드에서 쓰지 않는 항목이 빠졌거나 상했으면 — 막는 것이 아니므로 정보 줄로만(그 기능을 켤 때 받으면 된다)
+        for r in results:
+            if not in_use(r) and r.status in ("missing", "damaged"):
+                state = "누락" if r.status == "missing" else f"손상 의심 ({r.detail})"   # loc-ignore — 로그 문구
+                logger.info(f"[필수 파일] {r.label}: {state} — API 모드에서 지금은 쓰지 않습니다"
+                            f"(그 기능을 켤 때 라이브러리 탭 → 필수 파일에서 받으세요)")
+
         # 부가 안내: 비활성 항목의 경고(리눅스 ffmpeg 부재), 정상 항목의 잔재 알림.
-        # CUDA는 선택 항목이라 건너뛴 사유(NVIDIA 없음/구 드라이버/미설치)가 정상 상태다 — INFO.
+        # CUDA는 선택 항목이라 건너뛴 사유(NVIDIA 없음/구 드라이버/미설치)가 정상 상태다 — INFO. API 모드에서 쓰지 않는 항목도 INFO.
         for r in results:
             if r.status == "skipped" and r.detail:
-                level = logging.INFO if r.key == "LlamaCppCuda" else logging.WARNING
+                level = logging.INFO if r.key == "LlamaCppCuda" or not in_use(r) else logging.WARNING
                 logger.log(level, f"[필수 파일] {r.label}: {r.detail}")
             elif r.status == "ok" and r.detail:
                 logger.info(f"[필수 파일] {r.label}: {r.detail}")

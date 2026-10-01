@@ -98,7 +98,8 @@ class Backend:
     companion_marker_glob: str             # 설치 완료 판정에 추가로 필요한 파일 glob ("" = 없음)
 
     def supported(self, system: str) -> bool:
-        """이 백엔드의 프리빌드가 있는 OS인지(platform.system() 문자열: "Windows"/"Linux")."""
+        """이 프로그램이 그 OS에서 이 백엔드를 받아 쓰는지(platform.system() 문자열: "Windows"/"Linux") — 프리빌드가 있는지가
+        아니다. llama.cpp 릴리스에는 우분투 CUDA 빌드도 있지만 이 프로그램은 받지 않으므로 CUDA는 Linux에서 False다."""
         return system in self.archive_res
 
     def _require_supported(self, system: str) -> None:

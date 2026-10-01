@@ -78,9 +78,23 @@ def test_vulkan_line_still_hits_vulkan_rule():
 
 
 def test_diagnose_extracts_missing_module_name():
+    """메인 서버의 패키지 누락 — 요약에 모듈 이름, 해결은 서버 꾸러미 목록 전체를 다시 설치(모듈 이름과 꾸러미 이름이 다른
+    경우가 있다 — PIL/Pillow 등). 사용설명서 문제 해결의 '파이썬 패키지 누락' 줄과 같은 명령이다(묶음 S10)."""
     d = diagnose("Main", 1, ["ModuleNotFoundError: No module named 'fastapi'"])
-    assert "fastapi" in d.summary
-    assert "pip install fastapi" in d.advice
+    assert "fastapi" in d.summary and d.summary.startswith("파이썬 패키지 누락")
+    assert "python -m pip install -r requirements.txt" in d.advice
+    assert "requirements_onnx" not in d.advice
+
+
+@pytest.mark.parametrize("module", ["librosa", "pyopenjtalk", "g2p_en.expand", "onnxruntime", "fastapi"])
+def test_tts_missing_module_points_to_the_voice_engine_package_list(module):
+    """TTS 프로세스(GptSoVits)의 패키지 누락은 목소리 엔진 꾸러미 전체(Lib/GptSoVits/requirements_onnx.txt)를 안내한다 — 그
+    프로세스가 쓰는 꾸러미는 전부 그 목록에 있고(공용 onnxruntime-webgpu·fastapi 포함), 모듈 이름으로 pip install 하면 틀린
+    꾸러미를 받는다(pyopenjtalk → pyopenjtalk-plus). 사용설명서 서버 설치의 '목소리 엔진 꾸러미 설치' 명령과 같다(묶음 S10)."""
+    d = diagnose("TTS", 1, ["Traceback (most recent call last):", f"ModuleNotFoundError: No module named '{module}'"])
+    assert d.summary == f"파이썬 패키지 누락: {module}"
+    assert "python -m pip install -r Lib/GptSoVits/requirements_onnx.txt" in d.advice
+    assert f"pip install {module}" not in d.advice
 
 
 def test_diagnose_traceback_fallback_uses_last_exception_line():

@@ -234,8 +234,9 @@ def test_url_for_cuda_raises_when_missing_or_linux():
         rel.url_for("Windows", cuda("13.3"))
     with pytest.raises(RuntimeError, match=r"CUDA 13\.x"):
         rel.url_for("Windows", cuda("13"))
-    with pytest.raises(RuntimeError, match="Linux"):
+    with pytest.raises(RuntimeError, match="Linux") as linux:
         rel.url_for("Linux", cuda("12.4"))
+    assert "프리빌드가 없습니다" not in str(linux.value)    # 우분투 CUDA 빌드는 릴리스에 있다 — 이 프로그램이 받지 않을 뿐(S10)
     with pytest.raises(RuntimeError, match="cudart"):
         rel.cudart_url_for("12.4")
 

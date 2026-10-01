@@ -1132,3 +1132,11 @@ def test_find_installed_exe_cuda_requires_cudart_marker(tmp_path):
 def test_find_installed_exe_unsupported_os_raises(tmp_path):
     with pytest.raises(RuntimeError, match="Linux"):
         binaries.find_installed_exe(str(tmp_path), "Linux", CUDA)
+
+
+def test_cuda_on_linux_is_refused_as_not_used_rather_than_missing(tmp_path):
+    """이 프로그램은 리눅스에서 CUDA 빌드를 쓰지 않는다 — llama.cpp 릴리스에는 우분투 CUDA 빌드도 있으므로(묶음 S10) 사유는
+    프리빌드가 없다가 아니라 쓰지 않는다이다."""
+    with pytest.raises(RuntimeError) as refused:
+        binaries.find_installed(str(tmp_path), "Linux", cuda("13"))
+    assert "쓰지 않습니다" in str(refused.value) and "프리빌드가 없습니다" not in str(refused.value)

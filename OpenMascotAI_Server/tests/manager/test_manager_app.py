@@ -1527,7 +1527,7 @@ def test_llamacpp_update_check_normalizes_non_windows_os(monkeypatch):
     startup_checks.log_llamacpp_update_check()
 
     assert seen["system"] == "Linux"
-    assert seen["backends"] == ["vulkan"]   # 리눅스에는 CUDA 프리빌드가 없다
+    assert seen["backends"] == ["vulkan"]   # 이 프로그램은 리눅스에서 CUDA 빌드를 쓰지 않는다
 
 
 def test_llamacpp_update_check_reports_each_backend_once(monkeypatch, caplog):
