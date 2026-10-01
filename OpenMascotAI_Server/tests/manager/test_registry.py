@@ -124,3 +124,91 @@ def test_cuda_item_follows_vulkan_item_in_order():
     from Core.manager.registry import build_essential_registry
     keys = [i.key for i in build_essential_registry(system="Windows", gpus=[_nv(581)])]
     assert keys[:2] == ["LlamaCpp", "LlamaCppCuda"]
+
+
+# ── 고정 URL 자산 무결성(보안 S12) ─────────────────────────────────────────────
+def test_fixed_url_assets_pin_sha256_and_size():
+    """GptSoVits.zip·ffmpeg.zip은 등록부에 sha256·크기를 고정한다 — 2026-10-01 공개 자산에서 계산한 값(GitHub API digest와 일치)."""
+    from Core.manager.registry import build_essential_registry
+    items = {i.key: i for i in build_essential_registry(system="Windows")}
+    gpt, ff = items["GptSoVits"], items["Ffmpeg"]
+    assert gpt.sha256 == "008e7782bc795a6c33c77f004438c5cd88ed5c1c3e66c177a0bd822fc5a2cea9" and gpt.size == 722334988
+    assert ff.sha256 == "345548ad90d27c0d3d20abbcaa29543fd4a098604866582b77643db868a1fe41" and ff.size == 93678074
+    for item in items.values():
+        assert item.sha256 == "" or len(item.sha256) == 64
+    # llama.cpp는 나이틀리 추종이라 고정 대상이 아니다(구조 검사 유지)
+    assert items["LlamaCpp"].sha256 == "" and items["LlamaCppCuda"].sha256 == ""
+
+
+def test_downloads_wire_pinned_hash_into_archive_jobs(tmp_path):
+    from Core.manager.downloads import DownloadManager
+
+    class _Bus:
+        def publish(self, *a): pass
+
+    mgr = DownloadManager(bus=_Bus(), save_dir=str(tmp_path))
+    gpt = mgr.get("GptSoVits")
+    assert gpt.sha256.startswith("008e7782") and gpt.size == 722334988
+    assert mgr.get("LlamaCpp").sha256 == ""
+
+
+# ── LoRA 파일 고르기(R3) ───────────────────────────────────────────────────────
+LORA_NAMES_ALL_SIZES = ["lucia-gemma4_e2b.lora.gguf", "lucia-gemma4_e4b.lora.gguf", "lucia-gemma4_12b.lora.gguf",
+                        "lucia-gemma4_26b_a4b.lora.gguf", "lucia-gemma4_31b.lora.gguf", "README.md"]
+
+
+def test_pick_lora_file_prefers_exact_registered_name():
+    from Core.manager.registry import pick_lora_file
+    assert pick_lora_file(LORA_NAMES_ALL_SIZES, "lucia", "Gemma4_31b") == "lucia-gemma4_31b.lora.gguf"
+    assert pick_lora_file(LORA_NAMES_ALL_SIZES, "lucia", "Gemma4_26b_a4b") == "lucia-gemma4_26b_a4b.lora.gguf"
+    assert pick_lora_file(LORA_NAMES_ALL_SIZES, "lucia", "Gemma4_e2b") == "lucia-gemma4_e2b.lora.gguf"
+
+
+def test_pick_lora_file_accepts_the_about_repo_name():
+    """관리 패널 About이 가리키는 공개 리포의 파일 이름(lucia_gemma4_31B_qat_gguf.lora.gguf)도 31B 항목으로 받는다."""
+    from Core.manager.registry import pick_lora_file
+    names = [".gitattributes", "lucia_gemma4_31B_qat_gguf.lora.gguf"]
+    assert pick_lora_file(names, "lucia", "Gemma4_31b") == "lucia_gemma4_31B_qat_gguf.lora.gguf"
+
+
+def test_pick_lora_file_picks_size_among_differently_named_files():
+    from Core.manager.registry import pick_lora_file
+    names = ["Lucia_Gemma4-E2B.lora.gguf", "Lucia_Gemma4-12B.lora.gguf", "Lucia_Gemma4-31B-QAT.lora.gguf"]
+    assert pick_lora_file(names, "lucia", "Gemma4_12b") == "Lucia_Gemma4-12B.lora.gguf"
+    assert pick_lora_file(names, "lucia", "Gemma4_31b") == "Lucia_Gemma4-31B-QAT.lora.gguf"
+    assert pick_lora_file(names, "lucia", "Gemma4_e4b") is None      # 그 크기 파일이 없다
+
+
+def test_pick_lora_file_unique_file_unless_it_names_another_size():
+    """크기 표기가 없는 LoRA 하나뿐이면 — 그 리포를 쓰는 행이 하나뿐일 때만 그것(크기별 리포). 파일 이름이 다른 크기를
+    가리키거나 여러 크기 행이 같은 리포를 쓰면 고르지 않는다(크기가 다른 LoRA를 받지 않게)."""
+    from Core.manager.registry import pick_lora_file
+    assert pick_lora_file(["lucia_adapter.lora.gguf"], "lucia", "Gemma4_12b", shared_rows=1) == "lucia_adapter.lora.gguf"
+    assert pick_lora_file(["lucia_adapter.lora.gguf"], "lucia", "Gemma4_12b", shared_rows=5) is None
+    assert pick_lora_file(["lucia_gemma4_31B_qat_gguf.lora.gguf"], "lucia", "Gemma4_e2b", shared_rows=1) is None
+    assert pick_lora_file(["config.json", "model.gguf"], "lucia", "Gemma4_31b") is None
+
+
+def test_pick_lora_file_requires_the_character_in_the_name():
+    """후보는 등록 이름의 캐릭터(예: lucia)가 파일 이름에 든 것만 — 같은 크기라도 다른 캐릭터 LoRA를 고르지 않는다."""
+    from Core.manager.registry import pick_lora_file
+    assert pick_lora_file(["hiyori_gemma4_12b.lora.gguf"], "lucia", "Gemma4_12b") is None
+    assert pick_lora_file(["hiyori_gemma4_12b.lora.gguf", "Lucia-Gemma4-12B.lora.gguf"], "lucia", "Gemma4_12b") \
+        == "Lucia-Gemma4-12B.lora.gguf"
+    assert pick_lora_file(["adapter.lora.gguf"], "lucia", "Gemma4_12b", shared_rows=1) is None
+
+
+def test_lora_items_carry_pick_rule_and_stay_unavailable_until_repo_set(tmp_path):
+    from Core.manager.downloads import DownloadManager
+    from Core.manager.registry import build_lora_items
+
+    items = {i.key: i for i in build_lora_items(str(tmp_path))}
+    assert items["Lora_lucia_Gemma4_31b"].lora_of == ("lucia", "Gemma4_31b")
+
+    class _Bus:
+        def publish(self, *a): pass
+
+    snap = DownloadManager(bus=_Bus(), save_dir=str(tmp_path)).snapshot()
+    assert snap["Lora_lucia_Gemma4_31b"]["available"] is False       # 리포 ID가 비었다 — 웹은 "준비 중"
+    assert snap["Gemma4_31b"]["available"] is False
+    assert snap["Emotion"]["available"] is True and snap["GptSoVits"]["available"] is True

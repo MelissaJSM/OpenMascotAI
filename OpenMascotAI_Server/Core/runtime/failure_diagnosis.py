@@ -2,7 +2,8 @@
 # Core/runtime/failure_diagnosis.py
 # 서버(Main/LLM/TTS) 출력에서 오류를 사람이 이해할 수 있는 진단으로 바꾼다.
 #  - classify_line: 실시간 출력 줄의 오류성 판정 (로그창 색상 강조용)
-#  - diagnose: 비정상 종료 시 최근 출력 → 원인/해결/근거 (시그니처 테이블 기반)
+#  - diagnose: 비정상 종료 시 최근 출력 → 원인/해결/근거 (시그니처 테이블 기반). llama-server(LLM·ASR)에만 거는 규칙
+#    (인자 거부 — 나이틀리 llama.cpp가 서버가 넘긴 옵션을 모를 때)은 서버 이름으로 가른다.
 # Qt 무관 순수 모듈. 어떤 입력에도 예외를 던지지 않는 것이 계약이다.
 # 부르는 곳: Core/manager/output_pipeline.py(classify_line — 출력 줄마다)·
 # Core/manager/supervisor.py(diagnose — 자식 프로세스가 비정상 종료했을 때).
@@ -55,14 +56,41 @@ _MTP_RULE = (
     "모델이 MTP를 지원하지 않거나 MTP GGUF가 잘못됐습니다 — LLM 탭에서 MTP 사용을 끄거나 올바른 MTP GGUF를 지정하세요",
 )
 
+# llama.cpp 인자 거부(조사 A8 #13) — 받는 날의 나이틀리 빌드가 서버가 넘긴 옵션을 없애거나 바꾸면 llama-server가
+# 인자 파싱에서 바로 끝난다. b10903 llama-common.dll 실측 문자열: "error: invalid argument: %s",
+# 'error while handling argument "%s": %s', "expected value for argument". llama-server(LLM·ASR)에만 건다 —
+# 파이썬 프로세스의 "[Errno 22] Invalid argument"·argparse "unrecognized arguments"는 다른 뜻이다(_LLAMA_SERVERS).
+# 패턴은 인자 파서 출력 모양으로 좁힌다: 같은 llama-server의 GPU 실행 오류 "CUDA error: invalid argument"(ggml-cuda.dll
+# "CUDA error: %s" + cudaGetErrorString(cudaErrorInvalidValue), HIP 빌드는 "ROCm error: …")는 옵션 문제가 아니다 —
+# 인자 거부는 콜론 뒤에 넘긴 인자가 온다. "unknown argument"·"unrecognized option"도 뒤에 옵션(-·--)이 올 때만
+# (채팅 템플릿의 "Unknown argument 'foo'"·환경 변수 경고 등은 아니다).
+_LLAMA_ARG_RULE = (
+    _rx(r"\berror:\s*invalid argument:\s*\S", r"error while handling argument", r"expected value for argument",
+        r"unknown argument:?\s*\W?-{1,2}\w", r"unrecognized (?:option|argument)s?:?\s*\W?-{1,2}\w"),
+    "llama.cpp 빌드가 서버가 넘긴 옵션을 모릅니다",
+    "라이브러리 탭에서 llama.cpp를 다시 받거나 서버를 업데이트하세요",
+)
+_LLAMA_SERVERS = frozenset({"LLM", "ASR"})
+
 # (패턴들, 원인 요약, 해결 안내) — 시그니처 규칙들
 # (MySQL 접속 실패 규칙은 SQLite 전환(2026-08-06)으로 소멸 — 서버가 더 이상
 #  MySQL에 접속하지 않아 해당 오류가 나올 수 없다)
 _RULES = (
+    # Windows 예약 포트(WinError 10013 — Hyper-V·WSL·Docker가 잡아 둔 포트 범위). 반드시 아래 포트 충돌 규칙보다 먼저:
+    # uvicorn은 "[Errno 10013] error while attempting to bind ..."처럼 두 규칙에 모두 걸리는 한 줄을 남기는데, 이 경우
+    # 끌 "다른 프로그램"이 없다. 한국어 Windows의 10013 문구도 함께 본다(FormatMessage 실측).
+    (_rx(r"\[winerror 10013\]", r"\[errno 10013\]", r"access a socket in a way forbidden by its access permissions",
+         r"액세스 권한에 의해 숨겨진 소켓"),
+     "포트 예약 충돌 (Windows가 이 포트를 예약해 두었습니다)",
+     "netsh interface ipv4 show excludedportrange protocol=tcp 로 예약 범위를 확인하세요 — "
+     "서버 포트(3545/3546/3982/4595/3983)가 그 안에 있으면 PC를 다시 시작한 뒤 다시 시도하세요"),
+    # llama-server는 바인드 실패를 errno 없이 "couldn't bind HTTP server socket"으로만 남긴다(b10903 실측 문자열) —
+    # 예약 포트인지 알 수 없어 안내에 netsh 확인을 함께 둔다.
     (_rx(r"address already in use", r"error while attempting to bind", r"bind on address",
-         r"\[winerror 10048\]", r"errno 10048"),
+         r"\[winerror 10048\]", r"errno 10048", r"couldn't bind http server socket"),
      "포트 충돌 (다른 프로그램이 포트를 점유 중)",
-     "포트(3545/3546/3982/4595)를 쓰는 다른 프로그램을 종료한 뒤 다시 시작하세요"),
+     "포트(3545/3546/3982/4595/3983)를 쓰는 다른 프로그램을 종료한 뒤 다시 시작하세요 — 쓰는 프로그램이 없으면 "
+     "netsh interface ipv4 show excludedportrange protocol=tcp 로 Windows 예약 포트인지 확인하세요"),
     (_rx(r"out of memory", r"failed to allocate", r"erroroutofdevicememory", r"memoryerror"),
      "GPU/메모리 부족",
      "GPU 레이어 수·컨텍스트 길이를 줄이거나 더 작은 양자화(Q4_K_M 등) 모델을 사용하세요"),
@@ -154,9 +182,9 @@ def diagnose(server_name: str, exit_code: int, recent_lines: List[str]) -> Diagn
 def _diagnose(server_name: str, exit_code: int, lines: List[str]) -> Diagnosis:
     """diagnose()의 본체 — 우선순위대로 원인을 찾는다(예외는 diagnose가 폴백으로 감싼다).
 
-    순서: ① ModuleNotFoundError(모듈명 추출) → ② 시그니처 규칙(_RULES, 규칙 순·최근 줄 우선)
-    → ③ 일반 traceback의 마지막 예외 줄 → ④ Windows NTSTATUS 종료 코드 → ⑤ 폴백(오류성 줄 3개).
-    server_name은 현재 요약에 쓰지 않고 시그니처 호환용으로만 받는다.
+    순서: ① ModuleNotFoundError(모듈명 추출) → ② 시그니처 규칙(llama-server면 인자 거부 규칙을 맨 앞에 둔 _RULES,
+    규칙 순·최근 줄 우선) → ③ 일반 traceback의 마지막 예외 줄 → ④ Windows NTSTATUS 종료 코드 → ⑤ 폴백(오류성 줄 3개).
+    server_name은 요약에 쓰지 않는다 — llama-server 전용 규칙(_LLAMA_ARG_RULE)을 걸지 말지만 가른다.
     """
     # 패키지 누락 — 모듈명 추출이 필요해 별도 처리
     for line in reversed(lines):
@@ -169,8 +197,9 @@ def _diagnose(server_name: str, exit_code: int, lines: List[str]) -> Diagnosis:
                 evidence=[line.strip()],
             )
 
-    # 시그니처 규칙 매칭 (최근 줄 우선)
-    for patterns, summary, advice in _RULES:
+    # 시그니처 규칙 매칭 (최근 줄 우선) — 인자 거부는 llama-server만(파싱에서 바로 끝나 다른 신호가 없다)
+    rules = ((_LLAMA_ARG_RULE,) if server_name in _LLAMA_SERVERS else ()) + _RULES
+    for patterns, summary, advice in rules:
         for line in reversed(lines):
             if (patterns is _MTP_RULE[0]
                     and any(b.search(line) for b in _BENIGN_LINE_RE)):

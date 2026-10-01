@@ -4,16 +4,19 @@
 # Core/manager/supervisor.py에서 분리 — 본문은 이동 당시 그대로 유지한다.
 # Supervisor가 main/llm/tts/asr 프로세스마다 ManagedProcess를 하나씩 만들어 spawn/wait/stop을 부르고,
 # init_server_settings는 supervisor_launch가 메인 서버 기동 직전에 to_thread로 부른다.
+# spawn은 띄운 자식을 패널 수명 잡(Core/runtime/job_object)에 넣는다 — 패널이 강제 종료돼도 OS가 자식을 끝낸다(조사 A2 #15).
+# stop의 포트 정리는 우리 고아만 끈다(process_utils.force_free_port, 보고서 D1).
 # 모든 async 메서드는 관리 서버의 단일 이벤트 루프에서만 호출한다.
-# EN: Wrapper for one child process — spawn, a stdout reader task feeding OutputPipeline, wait and
-#     tree-kill stop with a "reader always drained" contract. One instance per service inside
-#     Supervisor; init_server_settings() loads DB settings into server_config before the main server starts.
+# EN: Wrapper for one child process — spawn (the child joins the panel's kill-on-close job), a stdout reader task
+#     feeding OutputPipeline, wait and tree-kill stop with a "reader always drained" contract. One instance per
+#     service inside Supervisor; init_server_settings() loads DB settings into server_config before the main server starts.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
 
 import Core.runtime.server_config as server_config
 from Core.manager.output_pipeline import OutputPipeline
+from Core.runtime.job_object import assign_child
 from Core.runtime.process_utils import force_free_port, terminate_tree
 
 logger = logging.getLogger("system.server_control.process")
@@ -72,6 +75,7 @@ class ManagedProcess:
     async def spawn(self, program: str, args: list[str], cwd: str, env: dict | None):
         """자식 프로세스를 띄우고 stdout(+stderr 합류) 리더 태스크를 시작한다.
 
+        띄운 직후 자식을 패널 수명 잡에 넣는다(assign_child — 실패는 경고만, 기동은 그대로).
         호출 전 pipeline.reset()은 호출자(supervisor) 몫. 생성 실패(FileNotFoundError 등)는 그대로 전파된다.
         """
         # 이전 리더가 살아 있으면 새 프로세스의 stdout을 훔쳐가고 링버퍼도 섞인다 —
@@ -81,6 +85,8 @@ class ManagedProcess:
         self.proc = await asyncio.create_subprocess_exec(
             program, *args, cwd=cwd, env=env,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        # 패널이 어떻게 끝나든 이 자식(과 그 자손)이 고아로 남지 않게 잡에 넣는다(조사 A2 #15).
+        assign_child(self.proc.pid)
         # 스트림을 인자로 고정한다 — self.proc이 나중에 교체돼도 리더는 자기
         # 세션의 파이프만 읽는다.
         self._reader_cancelled_by_us = None
@@ -163,7 +169,8 @@ class ManagedProcess:
 
     async def stop(self, port: int, timeout: float = 2.0):
         """트리 종료 → terminate → kill 순 (Ui/server_control._stop_process 줄 470~487).
-        어떤 경로로 끝나든 _reader를 정리한 뒤 반환한다 (stale flush 방지 계약)."""
+        어떤 경로로 끝나든 _reader를 정리한 뒤 반환한다 (stale flush 방지 계약).
+        terminate/kill의 권한 오류(OSError)는 삼키고 다음 단계로 간다 — 정지가 중간에 끊기지 않게(보고서 D1)."""
         if self.alive:
             logger.info(f"{self.name} 서버 종료 중...")
             pid = self.proc.pid
@@ -171,7 +178,7 @@ class ManagedProcess:
                 await asyncio.to_thread(terminate_tree, pid)
             try:
                 self.proc.terminate()
-            except ProcessLookupError:
+            except OSError:          # 이미 끝남(ProcessLookupError)·권한 거부(PermissionError) — kill 단계가 받는다
                 pass
             try:
                 await asyncio.wait_for(self.proc.wait(), timeout)
@@ -179,7 +186,7 @@ class ManagedProcess:
                 logger.warning(f"{self.name} 서버 강제 종료 시도")
                 try:
                     self.proc.kill()
-                except ProcessLookupError:
+                except OSError:
                     pass
                 try:
                     # 원본 waitForFinished(1000)과 동일한 상한 — 여기서도 안 죽으면
@@ -192,5 +199,6 @@ class ManagedProcess:
 
         # 이미 비정상 종료(NotRunning)된 경우에도 좀비 자식/잔여 소켓이 포트를
         # 점유하고 있을 수 있으므로 항상 정리를 시도한다. (port=0이면 생략)
+        # 정리는 우리 고아만 끈다 — 그 포트를 남의 프로그램이 쓰면 두고 경고만 남긴다(보고서 D1).
         if port:
             await asyncio.to_thread(force_free_port, port, 2)

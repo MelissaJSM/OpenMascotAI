@@ -153,24 +153,24 @@
 - [x] API 설정: 웹에서 프리셋을 바꾸면 base_url 입력을 비운다. 사용자 정의가 아닌 프리셋에서 base_url 호스트가 프리셋 기본 호스트와 다르면 저장 거부(사유 문구). 루프백·사설 주소가 아닌 `http://`는 거부.
 - [x] TTS 제어 경로: `Lib/GptSoVits/api_v2.py`는 저장소 밖이라 직접 고치지 않는다. `Core/speech/tts_launcher.py`(새 파일)가 api_v2의 앱을 불러 제어 라우트(`/control`, `/set_*`)를 떼고, 기동마다 만든 비밀값 헤더를 요구하는 미들웨어를 단 뒤 같은 인자로 띄운다. 감독자는 이 런처를 띄우고, `Core/speech/tts_client.py`는 헤더를 보낸다. ASR(llama-server)도 `--api-key`를 받고 `Core/speech/asr.py`가 헤더를 보낸다. 작업 폴더·import 순서가 원래와 같아야 한다(TTS 기동 실측 필수).
 
-### S4. 서버 프로세스·다운로드·업데이트
+### S4. 서버 프로세스·다운로드·업데이트 — ✅ (S4a 프로세스 관리 + S4b 다운로드·업데이트·백업, 각각 검토 2회 승인; D10은 부트스트랩 순서·import 전 복원·복원 뒤 재기동까지)
 
-- [ ] **D1 포트만 보고 강제 종료하지 않기**: `Core/runtime/process_utils.force_free_port`는 대상 프로세스가 "우리 것"(실행 파일이 서버 폴더 아래이거나, 명령줄에 서버 폴더 경로·`Core.server.app`·`api_v2.py`·`tts_launcher`가 있음)일 때만 종료한다. 아니면 종료하지 않고 프로세스 이름을 담은 포트 충돌 진단을 남긴다. `psutil.Error` 전체를 잡는다. 정지 경로(`supervisor.py`)는 꺼진 서비스(TTS·ASR 비활성)의 포트를 정리하지 않는다. 테스트: 남의 프로세스는 안 죽임, 우리 고아는 죽임, AccessDenied에도 정지가 끝까지 감.
-- [ ] **D4 TTS 기동 크래시 1회 재시도**: 기동 중(준비 전) TTS가 비정상 종료하면 3초 뒤 한 번만 다시 띄운다. 두 번째도 죽으면 지금처럼 전체 정리. 준비 뒤의 크래시는 지금 동작 유지. 테스트: 첫 크래시 → 재기동 1회, 두 번째 → 전체 정리.
-- [ ] **D11 관리 패널 중복 실행 방지**: `openmascotai.py` 기동 때 3990~4009에서 기존 패널을 찾으면(기존 `verify_manager`류 재사용) 그 창을 앞으로 가져오거나 브라우저로 열고 새 프로세스는 끝낸다. 테스트: 기존 패널이 응답하면 새 서버를 띄우지 않음.
-- [ ] **D2 다운로드 취소가 설치 폴더를 지우지 않게**: `HfRepoJob`은 파일마다 `.part`에 받고 완료 시 교체한다. 취소·실패 때는 이번 실행에서 만든 `.part`만 지운다. `tests/manager/test_download_jobs.py`의 기존 계약 테스트를 새 계약으로 바꾼다.
-- [ ] **D17 이어받기·재시도·공간 확인**: `Core/manager/download_http.py`가 `.part`가 있으면 Range로 이어받는다(서버가 206이 아니면 처음부터). 네트워크 오류는 2회 자동 재시도(지수 백오프). 시작 전 필요 용량(알면)과 여유 공간을 비교해 부족하면 사람 말 사유로 실패. 상태 줄 오류는 예외 이름 대신 사람 말(연결 실패·시간 초과·공간 부족·권한). 일괄 다운로드는 끝에 실패 요약.
-- [ ] **D12 업데이트 받은 뒤의 취소**: 준비 완료(staged) 뒤에는 취소 버튼을 끄고, 단계 사이에서 취소 플래그를 확인한다.
-- [ ] **D10 업데이트 적용 중단 복구**: 적용기(`Core/manager/update/applier.py`, 표준 라이브러리만)가 덮어쓰기 전에 저널(`_update/journal.json`: 대상 목록·단계)을 쓰고, 끝나면 완료 표식을 남긴다. 다음 기동의 정리(`update/service.py`)는 저널이 있고 완료 표식이 없으면 백업에서 복원하고 알림을 남긴 뒤 정리한다. 완료·롤백 기록이 없으면 백업을 지우지 않는다.
-- [ ] **D19/F4 DB 자동 백업**: 관리 패널 기동 때 하루 1회 `data/backups/lucia-auto-YYYYMMDD-HHMMSS.db` 스냅샷(기존 `snapshot_to` 재사용), 최근 7개 보관. 되돌릴 수 없는 작업 직전(`delete_all_logs`·설정 초기화·DB 복원) 1회 추가 스냅샷 — 메인 서버 WS의 전체 삭제 경로 포함. 켜기/끄기와 보관 개수는 `data/ui_prefs.json`(기본 켜짐·7). 테스트: 회전, 삭제 직전 스냅샷.
-- [ ] **D18 진단 로그 파일(선택)**: 관리 패널 설정(기본 꺼짐)을 켜면 system 채널 로그를 `data/logs/server.log`에 1MB×3 회전으로 남긴다. llm 채널(대화)은 제외. 설정 값은 `ui_prefs.json`.
-- [ ] **R3 대화 모델·LoRA 등록부**: 리포 ID는 사용자가 업로드한 뒤 채운다(이번 범위 밖). 대신 LoRA 파일 이름을 고정하지 않고 리포 안의 `*.lora.gguf` 중 등록 이름과 가장 가까운 것을 고르게 해, About이 가리키는 리포(`lucia_gemma4_31B_qat_gguf.lora.gguf`)도 받을 수 있게 한다. 리포 ID가 빈 항목은 `available: false`로 상태에 싣는다(웹 W2 U5가 비활성 표시).
-- [ ] **보안 S12 받은 파일 무결성**: 고정 URL 자산(GptSoVits.zip·ffmpeg.zip)은 등록부에 sha256을 고정하고 받은 뒤 대조(값은 지금 공개 자산에서 계산해 넣는다). HF 파일은 API 메타데이터의 sha256(LFS oid)과 대조. llama.cpp는 나이틀리라 대상 아님. 고정 URL이 옛 저장소 이름(`ProjectLucia_Finetuning_Server`)을 가리키므로 로그인 없이 받아지는지 확인하고, 새 이름으로 옮겨졌으면 주소를 갱신한다(검증 V2-E).
-- [ ] **자식 프로세스 묶음 종료(조사 A2 #15)**: 감독자가 띄우는 자식을 Windows Job Object(`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`)에 넣어 패널이 강제 종료돼도 고아가 남지 않게 한다(ctypes, 실패하면 경고만). main이 재시작 코드(75)가 아닌 비-0 코드로 죽으면 다른 서비스와 같은 오류 정리(llm·tts가 VRAM을 쥔 채 남지 않게).
-- [ ] **DB 열기 실패 알림(조사 A2 #16)**: DB 연결·설정 읽기 실패를 print만 하지 말고 관리 패널 상태(`/api/state`)에 사유를 싣는다(웹 W2가 카드로 표시, [복원] 안내). 내보내기 임시 파일(`lucia-export-*.tmp`)은 기동 때 정리.
-- [ ] **llama.cpp 인자 거부 진단(조사 A8 #13)**: `Core/runtime/failure_diagnosis.py`에 "invalid argument / unknown argument / unrecognized" 규칙 → "llama.cpp 빌드와 서버 버전이 맞지 않습니다 — 서버를 업데이트하거나 라이브러리 탭에서 llama.cpp를 다시 받으세요". 포트 안내에 3983 추가. 예약 포트(WinError 10013)는 "포트 예약 충돌 — `netsh interface ipv4 show excludedportrange protocol=tcp`로 확인" 규칙.
-- [ ] **WebView2 없는 PC(조사 A8 #15)**: `openmascotai.py`가 pywebview 렌더러가 `mshtml`로 떨어지면 네이티브 창 대신 기본 브라우저로 패널을 연다.
-- [ ] **내장 그래픽 표시(조사 A8 #9, 서버 쪽)**: `Core/hardware/gpu_info.py`가 Vulkan 장치 종류를 `integrated: bool`로 싣는다(웹 W2가 기본 체크를 정함).
+- [x] **D1 포트만 보고 강제 종료하지 않기**: `Core/runtime/process_utils.force_free_port`는 대상 프로세스가 "우리 것"(실행 파일이 서버 폴더 아래이거나, 명령줄에 서버 폴더 경로·`Core.server.app`·`api_v2.py`·`tts_launcher`가 있음)일 때만 종료한다. 아니면 종료하지 않고 프로세스 이름을 담은 포트 충돌 진단을 남긴다. `psutil.Error` 전체를 잡는다. 정지 경로(`supervisor.py`)는 꺼진 서비스(TTS·ASR 비활성)의 포트를 정리하지 않는다. 테스트: 남의 프로세스는 안 죽임, 우리 고아는 죽임, AccessDenied에도 정지가 끝까지 감.
+- [x] **D4 TTS 기동 크래시 1회 재시도**: 기동 중(준비 전) TTS가 비정상 종료하면 3초 뒤 한 번만 다시 띄운다. 두 번째도 죽으면 지금처럼 전체 정리. 준비 뒤의 크래시는 지금 동작 유지. 테스트: 첫 크래시 → 재기동 1회, 두 번째 → 전체 정리.
+- [x] **D11 관리 패널 중복 실행 방지**: `openmascotai.py` 기동 때 3990~4009에서 기존 패널을 찾으면(기존 `verify_manager`류 재사용) 그 창을 앞으로 가져오거나 브라우저로 열고 새 프로세스는 끝낸다. 테스트: 기존 패널이 응답하면 새 서버를 띄우지 않음.
+- [x] **D2 다운로드 취소가 설치 폴더를 지우지 않게**: `HfRepoJob`은 파일마다 `.part`에 받고 완료 시 교체한다. 취소·실패 때는 이번 실행에서 만든 `.part`만 지운다. `tests/manager/test_download_jobs.py`의 기존 계약 테스트를 새 계약으로 바꾼다.
+- [x] **D17 이어받기·재시도·공간 확인**: `Core/manager/download_http.py`가 `.part`가 있으면 Range로 이어받는다(서버가 206이 아니면 처음부터). 네트워크 오류는 2회 자동 재시도(지수 백오프). 시작 전 필요 용량(알면)과 여유 공간을 비교해 부족하면 사람 말 사유로 실패. 상태 줄 오류는 예외 이름 대신 사람 말(연결 실패·시간 초과·공간 부족·권한). 일괄 다운로드는 끝에 실패 요약.
+- [x] **D12 업데이트 받은 뒤의 취소**: 준비 완료(staged) 뒤에는 취소 버튼을 끄고, 단계 사이에서 취소 플래그를 확인한다.
+- [x] **D10 업데이트 적용 중단 복구**: 적용기(`Core/manager/update/applier.py`, 표준 라이브러리만)가 덮어쓰기 전에 저널(`_update/journal.json`: 대상 목록·단계)을 쓰고, 끝나면 완료 표식을 남긴다. 다음 기동의 정리(`update/service.py`)는 저널이 있고 완료 표식이 없으면 백업에서 복원하고 알림을 남긴 뒤 정리한다. 완료·롤백 기록이 없으면 백업을 지우지 않는다.
+- [x] **D19/F4 DB 자동 백업**: 관리 패널 기동 때 하루 1회 `data/backups/lucia-auto-YYYYMMDD-HHMMSS.db` 스냅샷(기존 `snapshot_to` 재사용), 최근 7개 보관. 되돌릴 수 없는 작업 직전(`delete_all_logs`·설정 초기화·DB 복원) 1회 추가 스냅샷 — 메인 서버 WS의 전체 삭제 경로 포함. 켜기/끄기와 보관 개수는 `data/ui_prefs.json`(기본 켜짐·7). 테스트: 회전, 삭제 직전 스냅샷.
+- [x] **D18 진단 로그 파일(선택)**: 관리 패널 설정(기본 꺼짐)을 켜면 system 채널 로그를 `data/logs/server.log`에 1MB×3 회전으로 남긴다. llm 채널(대화)은 제외. 설정 값은 `ui_prefs.json`.
+- [x] **R3 대화 모델·LoRA 등록부**: 리포 ID는 사용자가 업로드한 뒤 채운다(이번 범위 밖). 대신 LoRA 파일 이름을 고정하지 않고 리포 안의 `*.lora.gguf` 중 등록 이름과 가장 가까운 것을 고르게 해, About이 가리키는 리포(`lucia_gemma4_31B_qat_gguf.lora.gguf`)도 받을 수 있게 한다. 리포 ID가 빈 항목은 `available: false`로 상태에 싣는다(웹 W2 U5가 비활성 표시).
+- [x] **보안 S12 받은 파일 무결성**: 고정 URL 자산(GptSoVits.zip·ffmpeg.zip)은 등록부에 sha256을 고정하고 받은 뒤 대조(값은 지금 공개 자산에서 계산해 넣는다). HF 파일은 API 메타데이터의 sha256(LFS oid)과 대조. llama.cpp는 나이틀리라 대상 아님. 고정 URL이 옛 저장소 이름(`ProjectLucia_Finetuning_Server`)을 가리키므로 로그인 없이 받아지는지 확인하고, 새 이름으로 옮겨졌으면 주소를 갱신한다(검증 V2-E).
+- [x] **자식 프로세스 묶음 종료(조사 A2 #15)**: 감독자가 띄우는 자식을 Windows Job Object(`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`)에 넣어 패널이 강제 종료돼도 고아가 남지 않게 한다(ctypes, 실패하면 경고만). main이 재시작 코드(75)가 아닌 비-0 코드로 죽으면 다른 서비스와 같은 오류 정리(llm·tts가 VRAM을 쥔 채 남지 않게).
+- [x] **DB 열기 실패 알림(조사 A2 #16)**: DB 연결·설정 읽기 실패를 print만 하지 말고 관리 패널 상태(`/api/state`)에 사유를 싣는다(웹 W2가 카드로 표시, [복원] 안내). 내보내기 임시 파일(`lucia-export-*.tmp`)은 기동 때 정리.
+- [x] **llama.cpp 인자 거부 진단(조사 A8 #13)**: `Core/runtime/failure_diagnosis.py`에 "invalid argument / unknown argument / unrecognized" 규칙 → "llama.cpp 빌드와 서버 버전이 맞지 않습니다 — 서버를 업데이트하거나 라이브러리 탭에서 llama.cpp를 다시 받으세요". 포트 안내에 3983 추가. 예약 포트(WinError 10013)는 "포트 예약 충돌 — `netsh interface ipv4 show excludedportrange protocol=tcp`로 확인" 규칙.
+- [x] **WebView2 없는 PC(조사 A8 #15)**: `openmascotai.py`가 pywebview 렌더러가 `mshtml`로 떨어지면 네이티브 창 대신 기본 브라우저로 패널을 연다.
+- [x] **내장 그래픽 표시(조사 A8 #9, 서버 쪽)**: `Core/hardware/gpu_info.py`가 Vulkan 장치 종류를 `integrated: bool`로 싣는다(웹 W2가 기본 체크를 정함).
 
 ### S5. R4 CUDA 13.x
 
@@ -283,7 +283,7 @@ S4·S7·S8의 새 설정·동작에 화면을 붙인다: 진단 로그 파일 �
 - [x] **인트로 실패 사유 구분(조사 A8 #17)**: 다운로드·업데이트 실패 문구를 사유별로(쓰기 권한·디스크 공간·네트워크). 앱 폴더에 쓸 수 없으면 기동 때 한 번 알린다.
 - [x] **릴리스 노트·버전 불일치 안내(조사 A8 #14, 클라 쪽)**: 업데이트 질문 화면과 업데이트 탭에 "변경 내용 보기"(릴리스 `html_url`). `VersionCompat` 문구를 어느 쪽이 낮은지에 따라 나누고(클라가 낮으면 "클라이언트를 업데이트하세요"), 불일치 때 말풍선으로도 한 번 알림.
 
-### K4. 클라이언트 성능 — ✅ (검토 승인, 중요 1건 반영; Medium MSAA 끔은 G18; 기존 저사양 프리셋 fps·VRM 안내는 사용자 확인)
+### K4. 클라이언트 성능 — ✅ 2c3e5593(검토 승인, 중요 1건 반영; Medium MSAA 끔은 G18; 기존 저사양 프리셋 fps·VRM 안내는 사용자 확인)
 
 - [x] **P24** `GraphicsApplier.Apply`: `ppl.enabled = PostProcessAaMode(c) != 0`. 끌 때 TAA가 남긴 카메라 투영 설정(`ResetProjectionMatrix`, `nonJitteredProjectionMatrix`)을 되돌린다. 실측 근거는 보고서 부록 A.3.
 - [x] **P20/G1** `AppSettings.graphics.frameLimit` 기본값을 60fps에 해당하는 값(`(60-30)/270`)으로. 기존 파일 값은 유지. 관련 테스트 기대값 갱신.

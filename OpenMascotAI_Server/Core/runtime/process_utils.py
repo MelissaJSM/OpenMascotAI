@@ -2,24 +2,51 @@
 # Core/runtime/process_utils.py
 # 포트 점유 확인·프로세스 트리 종료·자식 프로세스 출력 정화 유틸. Qt 의존 없음.
 # 부르는 곳: openmascotai.py(is_port_free)·Core/manager/supervisor*·managed_process(포트 확보·트리 종료)·
-# Core/manager/output_pipeline.py(sanitize_process_output)·Core/server/app.py.
-# psutil이 없으면 프로세스 관련 함수는 조용히 "못 함"(빈 집합/False)으로 답한다.
-# EN: Port/process helpers with no Qt dependency — free-port probe, listener PID lookup, process-tree
-#     termination (psutil, degrades gracefully when absent) and child-output sanitizing (NUL/ANSI strip).
+# Core/manager/concept_gen.py(임시 llama-server 포트)·Core/manager/output_pipeline.py(sanitize_process_output)·Core/server/app.py.
+# 포트 정리(force_free_port)는 그 포트에서 듣는 프로세스가 "우리 것"(서버 폴더의 실행 파일이거나 명령줄이 우리 서버)일
+# 때만 끝낸다 — 남의 프로그램은 두고 이름·PID를 남긴다(보고서 D1). 포트 기준 정리는 패널 강제 종료·옛 /restart·컨셉
+# 생성이 남긴 우리 고아를 거두는 수단이기도 해서, 우리 것은 계속 끝낸다.
+# psutil이 없으면 프로세스 관련 함수는 조용히 "못 함"(빈 집합/False)으로 답하고, psutil 오류는 밖으로 내보내지 않는다.
+# EN: Port/process helpers with no Qt dependency — free-port probe, listener lookup, process-tree termination
+#     (psutil, degrades gracefully when absent) and child-output sanitizing (NUL/ANSI strip). force_free_port only
+#     kills listeners that belong to this server folder (our orphans) and reports foreign ones by name/PID instead.
 #     Used by the entry point, the manager supervisor and the output pipeline.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
+import os
 import re
 import socket
 import time
-from typing import Set
+from dataclasses import dataclass
+from typing import Iterable, List, Set
 
 try:
     import psutil
-except ImportError:
-    psutil = None
+except Exception:      # 없음(ImportError)뿐 아니라 pip 단계에서 끊겨 반쯤 깔린 패키지의 다른 예외도 — "못 함"으로 낮춘다
+    psutil = None      # (진입 파일 openmascotai.py가 업데이트 복원 전에 이 모듈을 불러온다 — 여기서 죽으면 복원 안내까지 못 간다)
 
 logger = logging.getLogger("system.process_utils")
+
+# 서버 폴더(OpenMascotAI_Server) — 이 아래의 실행 파일·명령줄만 "우리 것"이다.
+SERVER_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+# 우리 자식의 명령줄 표지 — 메인(uvicorn 모듈 지정), TTS 런처(모듈·스크립트), 옛 TTS 직접 실행(api_v2.py).
+_OUR_MODULES = ("core.server.app", "core.speech.tts_launcher")
+_OUR_SCRIPTS = ("api_v2.py", "tts_launcher.py")
+# 우리 고아를 끈 뒤 포트가 풀리기를 기다리는 간격(초) — 테스트가 0으로 바꾼다.
+PORT_RETRY_WAIT_S = 1.0
+_UNKNOWN_NAME = "알 수 없는 프로그램"   # loc-ignore — 로그 전용(포트 충돌 경고·[진단])
+
+
+@dataclass(frozen=True)
+class PortHolder:
+    """포트에서 듣는 프로세스 하나 — pid·프로세스 이름·우리 것(서버 폴더의 자식·고아)인지."""
+    pid: int
+    name: str
+    ours: bool
+
+
+# 마지막 force_free_port(port)가 끄지 않고 남겨 둔 남의 프로세스 — 감독자가 [진단]에 이름을 싣는다(port_conflict).
+_port_conflicts: dict = {}
 
 
 def probe_host(host: str) -> str:
@@ -45,57 +72,167 @@ def is_port_free(host: str, port: int) -> bool:
 
 
 def pids_listening_on(port: int) -> Set[int]:
-    """그 포트에서 LISTEN 중인 프로세스 pid 집합. psutil 부재·권한 거부면 빈 집합(예외 없음)."""
+    """그 포트에서 LISTEN 중인 프로세스 pid 집합. psutil 부재·권한 거부·조회 오류면 빈 집합(예외 없음)."""
     if not psutil: return set()
     pids: Set[int] = set()
     try:
         for c in psutil.net_connections(kind='inet'):
             if c.laddr and c.laddr.port == port and c.status == psutil.CONN_LISTEN and c.pid:
                 pids.add(c.pid)
-    except psutil.AccessDenied:
+    except (psutil.Error, OSError):
         pass
     return pids
 
 
 def terminate_tree(pid: int, timeout: float = 2.0):
-    """psutil을 사용하여 프로세스 트리 전체를 종료합니다."""
+    """psutil을 사용하여 프로세스 트리 전체를 종료합니다.
+
+    어떤 psutil 오류(없음·권한 거부·시간 초과)도 밖으로 내보내지 않는다 — 정지 경로가 프로세스 하나 때문에
+    중간에 끊기지 않게(보고서 D1). 자식 목록·부모 terminate가 거부돼도 대기·강제 종료 단계는 이어 간다.
+    끝내지 못한 사유는 경고로 남긴다.
+    """
     if not psutil:
         logger.warning("psutil 미설치: 프로세스 트리 종료 불가")
         return
     try:
         proc = psutil.Process(pid)
-        children = proc.children(recursive=True)
+        try:
+            children = proc.children(recursive=True)
+        except psutil.NoSuchProcess:
+            raise
+        except psutil.Error:
+            children = []          # 자식 목록을 못 읽어도 부모는 끝낸다
         for p in children:
             try: p.terminate()
-            except psutil.NoSuchProcess: pass
+            except psutil.Error: pass
 
-        proc.terminate()
+        try:
+            proc.terminate()
+        except psutil.Error:
+            pass                   # 거부되거나 그새 끝나도 아래 대기·kill 단계는 이어 간다(이미 신호를 보낸 자식 포함)
         _, alive = psutil.wait_procs(children + [proc], timeout=timeout)
 
         for p in alive:
             try: p.kill()
-            except psutil.NoSuchProcess: pass
+            except psutil.Error: pass
         logger.info(f"PID {pid} 프로세스 트리 종료 완료")
 
     except psutil.NoSuchProcess:
         pass
+    except (psutil.Error, OSError) as e:
+        logger.warning(f"PID {pid} 프로세스 트리를 끝내지 못했습니다 ({type(e).__name__}: {e})")
+
+
+def _server_roots(server_dir: str | None = None) -> List[str]:
+    """우리 것 판정에 쓰는 서버 폴더 경로들(정규화) — 적힌 경로·실제 경로, Lib가 다른 곳을 가리키는 연결이면 그 대상도."""
+    base = server_dir or SERVER_DIR
+    candidates = {os.path.abspath(base), os.path.realpath(base), os.path.realpath(os.path.join(base, "Lib"))}
+    return sorted({os.path.normcase(c).rstrip("\\/") for c in candidates if c})
+
+
+def _path_under(path: str, roots: Iterable[str]) -> bool:
+    """path(실행 파일)가 roots 중 하나의 아래에 있는지 — 적힌 경로와 실제 경로(연결 풀기) 둘 다 본다."""
+    try:
+        forms = {os.path.normcase(os.path.abspath(path)), os.path.normcase(os.path.realpath(path))}
+    except (OSError, ValueError):
+        return False
+    return any(f == r or f.startswith(r + os.sep) for f in forms for r in roots)
+
+
+def _arg_is_ours(arg, roots: Iterable[str]) -> bool:
+    """명령줄 인자 하나가 우리 서버를 가리키는지 — 서버 폴더 경로가 들었거나, 우리 모듈 지정·스크립트 이름이다."""
+    text = str(arg)
+    norm = os.path.normcase(text)
+    if any(r + os.sep in norm or norm == r or norm.endswith(r) for r in roots):
+        return True
+    low = text.strip().strip('"').lower()
+    if low.split(":", 1)[0] in _OUR_MODULES:              # "Core.server.app:app" · "Core.speech.tts_launcher"
+        return True
+    base = low.replace("\\", "/").rsplit("/", 1)[-1]
+    return base in _OUR_SCRIPTS
+
+
+def _safe_call(fn, default):
+    """psutil 조회 하나 — 권한 거부·사라짐 등 어떤 오류든 default로 바꾼다."""
+    try:
+        return fn()
+    except Exception:       # psutil.Error(권한 거부·사라짐)·OSError 등 — 판정은 "모름"으로 둔다
+        return default
+
+
+def is_our_process(proc, server_dir: str | None = None) -> bool:
+    """proc(psutil.Process)이 우리 서버의 프로세스인지 판정한다(보고서 D1).
+
+    우리 것: 실행 파일이 서버 폴더 아래(llama-server 등)이거나, 명령줄에 서버 폴더 경로·Core.server.app·
+    Core.speech.tts_launcher·tts_launcher.py·api_v2.py가 있다. 실행 파일·명령줄을 읽을 수 없으면(권한) 남의 것으로 본다.
+    """
+    roots = _server_roots(server_dir)
+    exe = _safe_call(proc.exe, "") or ""
+    if exe and _path_under(exe, roots):
+        return True
+    return any(_arg_is_ours(a, roots) for a in (_safe_call(proc.cmdline, []) or []))
+
+
+def _holder(pid: int, server_dir: str | None) -> PortHolder | None:
+    """듣는 pid 하나 → PortHolder. 그새 사라진 프로세스는 None(포트도 같이 풀렸다). 자기 자신은 우리 것으로 치지 않는다."""
+    try:
+        proc = psutil.Process(pid)
+    except psutil.NoSuchProcess:
+        return None
+    except (psutil.Error, OSError):
+        return PortHolder(pid, _UNKNOWN_NAME, False)
+    name = _safe_call(proc.name, "") or _UNKNOWN_NAME
+    ours = pid != os.getpid() and is_our_process(proc, server_dir)
+    return PortHolder(pid, name, ours)
+
+
+def port_holders(port: int, server_dir: str | None = None) -> List[PortHolder]:
+    """그 포트에서 듣는 프로세스 목록(pid 순). psutil이 없거나 조회에 실패하면 빈 목록."""
+    if not psutil:
+        return []
+    holders = (_holder(pid, server_dir) for pid in sorted(pids_listening_on(port)))
+    return [h for h in holders if h is not None]
+
+
+def describe_holders(holders: Iterable[PortHolder]) -> str:
+    """포트를 쥔 프로세스 목록 → "foo.exe(PID 1234), bar.exe(PID 99)" (로그·[진단]용)."""
+    return ", ".join(f"{h.name}(PID {h.pid})" for h in holders)
+
+
+def port_conflict(port: int) -> List[PortHolder]:
+    """마지막 force_free_port(port)가 끄지 않고 남겨 둔 남의 프로세스 목록(없으면 빈 목록) — 감독자 [진단]용."""
+    return list(_port_conflicts.get(port, ()))
+
+
+def clear_port_conflicts() -> None:
+    """기록해 둔 포트 충돌을 모두 지운다(테스트 정리용)."""
+    _port_conflicts.clear()
 
 
 def force_free_port(port: int, retries: int = 2) -> bool:
-    """포트를 점유한 프로세스 트리를 종료해 포트를 비운다(이전 실행의 좀비 llama-server/TTS 정리용).
+    """포트를 점유한 우리 프로세스(이전 실행의 고아 llama-server/TTS/메인)를 종료해 포트를 비운다.
 
-    retries 회 동안 점유 pid를 찾아 terminate_tree 하고 1초씩 기다린다.
-    반환: 끝에 포트가 비었으면 True. psutil이 없으면 아무것도 하지 않고 False.
-    주의: 포트를 잡은 것이 무엇이든 죽이므로 우리 서버 포트(3545/3546/3982/4595/3983 등)에만 쓴다.
+    retries 회 동안 포트에서 듣는 프로세스를 찾아, 우리 것(is_our_process)만 terminate_tree 하고 PORT_RETRY_WAIT_S씩
+    기다린다. 남의 프로그램은 끄지 않는다 — 이름·PID를 경고로 남기고 port_conflict(port)에 기록한 뒤 False(보고서 D1).
+    반환: 끝에 포트가 비었으면 True. psutil이 없으면 아무것도 하지 않고 False. 어떤 psutil 오류도 밖으로 내보내지 않는다.
     """
+    _port_conflicts.pop(port, None)
     if not psutil: return False
     for i in range(retries):
-        pids = pids_listening_on(port)
-        if not pids: return True
-        logger.info(f"포트 {port} 점유 PID 종료 시도 ({i+1}/{retries}): {pids}")
-        for pid in pids:
-            terminate_tree(pid)
-        time.sleep(1.0)
+        holders = port_holders(port)
+        if not holders: return True
+        ours = [h for h in holders if h.ours]
+        foreign = [h for h in holders if not h.ours]
+        if ours:
+            logger.info(f"포트 {port}를 잡고 있는 이전 실행의 잔여 프로세스를 종료합니다 ({i+1}/{retries}): "
+                        f"{describe_holders(ours)}")
+            for h in ours:
+                terminate_tree(h.pid)
+        if foreign:
+            _port_conflicts[port] = foreign
+            logger.warning(f"포트 {port}를 다른 프로그램이 쓰고 있어 종료하지 않습니다: {describe_holders(foreign)}")
+            return False
+        time.sleep(PORT_RETRY_WAIT_S)
     return not pids_listening_on(port)
 
 

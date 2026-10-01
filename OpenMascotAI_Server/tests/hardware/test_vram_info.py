@@ -152,6 +152,29 @@ def test_integrated_gpu_listed(fake_vulkan):
     assert infos[0]["gpu_name"] == "Intel(R) Arc(TM) Graphics"
 
 
+def test_entries_mark_integrated_graphics(fake_vulkan):
+    """Vulkan 장치 종류로 내장 그래픽(INTEGRATED_GPU=1)을 표시한다(조사 A8 #9) — 웹이 첫 설치 기본 체크를 정한다.
+    외장(2)·가상(3)·기타(0)는 내장이 아니다."""
+    igpu = _discrete("AMD Radeon(TM) Graphics", total_mb=512)
+    igpu["device_type"] = 1
+    virtual = _discrete("Virtual GPU", total_mb=4096)
+    virtual["device_type"] = 3
+    fake_vulkan.devices = [_discrete(), igpu, virtual]
+
+    infos = gpu_info.get_all_vram_info()
+
+    assert [g["integrated"] for g in infos] == [False, True, False]
+    assert all(type(g["integrated"]) is bool for g in infos)
+
+
+def test_build_info_integrated_flag():
+    raw = {"name": "iGPU", "device_type": gpu_info.VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU,
+           "heaps": [(1 << 30, True)], "uuid": None, "luid": None, "pci": None, "vendor_id": 0x8086, "device_id": 1}
+    assert gpu_info._build_info(0, raw)["integrated"] is True
+    raw["device_type"] = 2
+    assert gpu_info._build_info(0, raw)["integrated"] is False
+
+
 def test_cpu_software_device_filtered_but_index_kept(fake_vulkan):
     """소프트웨어 래스터라이저(CPU 타입=4)는 목록에서 빠지되, 뒤 장치의 gpu_id는
     Vulkan 열거 인덱스를 유지해야 한다(GGML_VK_VISIBLE_DEVICES 계약).

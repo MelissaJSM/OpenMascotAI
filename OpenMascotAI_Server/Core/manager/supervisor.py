@@ -9,11 +9,15 @@
 # 진입점: Core/manager/app.py의 create_app이 인스턴스를 만들어 app.state.supervisor에 두고,
 #   routes/system.py(start/stop/restart)·routes/config.py·routes/db.py·lifespan 종료·업데이트 적용이
 #   start()/stop()/restart()를 부른다. 메인이 RESTART_EXIT_CODE(메인의 /restart 요청)로 끝나면 감시자가
-#   restart()와 같은 경로의 전체 재시작을 예약한다(_schedule_restart_request).
+#   restart()와 같은 경로의 전체 재시작을 예약한다(_schedule_restart_request). 메인이 그 밖의 비-0 코드로 죽으면
+#   다른 서비스와 같은 오류 정리로 LLM·TTS·ASR까지 내린다(조사 A2 #15 — VRAM을 쥔 형제가 남지 않게).
+# TTS가 준비(포트 열림) 전에 죽으면 같은 인자·같은 키로 한 번만 다시 띄운다(_schedule_tts_retry, 보고서 D4).
+# 정지는 기동 검사와 같은 포트 규칙(꺼진 서비스 포트는 건드리지 않음)을 쓰고, 서비스 하나가 터져도 끝까지 간다(D1).
 # EN: Supervisor core — owns the four ManagedProcess wrappers (main/llm/tts/asr), the status snapshot
 #     published on the event bus, start/stop/restart serialized by one asyncio.Lock, exit watchers with
 #     generation/attempt guards, and error teardown. Created in app.create_app; driven by routes/system.py.
-#     A main exit with RESTART_EXIT_CODE (the main server's /restart) schedules a full restart.
+#     A main exit with RESTART_EXIT_CODE (the main server's /restart) schedules a full restart; any other
+#     non-zero main exit tears the siblings down. A TTS crash before it is ready is retried once (same key).
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -24,13 +28,14 @@ from Core.runtime.failure_diagnosis import diagnose
 from Core.manager.managed_process import ManagedProcess
 from Core.manager.supervisor_health import SupervisorHealthMixin
 from Core.manager.supervisor_launch import SupervisorLaunchMixin
-from Core.runtime.process_utils import force_free_port
+from Core.runtime.process_utils import describe_holders, force_free_port
 from Core.runtime.runtime_control import RESTART_EXIT_CODE
 from Core.runtime.ui_text import ui_fields, ui_str, ui_text, ui_value
 
 logger = logging.getLogger("system.server_control")
 
 WAITER_JOIN_TIMEOUT = 5.0    # 취소한 감시 태스크를 회수하며 기다리는 상한 (초)
+TTS_BOOT_RETRY_DELAY_S = 3.0  # 준비 전에 죽은 TTS를 다시 띄우기 전에 쉬는 시간 (초, 보고서 D4)
 
 
 class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
@@ -85,6 +90,13 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         # 이번 기동에서 TTS·ASR에 준 키(env 이름 → 값) — 메인 서버 env에도 같은 값을 싣는다(보안 부록 S9).
         # _prepare_environment가 기동마다 비운다(supervisor_launch).
         self._child_api_keys: dict[str, str] = {}
+        # TTS 기동 크래시 1회 재시도(보고서 D4) — _start_tts가 기동마다 초기화한다.
+        self._tts_launch: tuple | None = None   # (program, args, cwd, env) — 재시도는 같은 인자·같은 키로 띄운다
+        self._tts_ready_seen = False            # 이번 기동에서 TTS가 한 번이라도 준비(포트 열림)됐는지
+        self._tts_retry_used = False            # 이번 기동의 재시도를 이미 썼는지
+        self._tts_retry_task: asyncio.Task | None = None
+        # 기동 전 포트 검사가 남긴 충돌 — (포트, 그 포트를 쥔 남의 프로세스 목록) 또는 None. [진단]에 이름을 싣는다(D1).
+        self._port_conflict: tuple | None = None
         # API 모드(스펙 2026-09-10) — llama-server 없이 외부 API 도달성으로 llm 램프를 정한다.
         self._llm_api_hint = ""          # 램프가 error일 때의 사유(키 미설정·거부·연결 실패)
         self._api_probe_tick = 0         # 60틱마다 1회 GET /models
@@ -129,8 +141,14 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
             self._overall = s
 
     def _set_service_quiet(self, name: str, s: str):
-        """서비스 램프(in/out/llm/tts/asr/audio) 하나만 바꾼다(발행 없음)."""
+        """서비스 램프(in/out/llm/tts/asr/audio) 하나만 바꾼다(발행 없음).
+
+        TTS가 running이 되면(헬스 폴러가 포트 열림을 봤다) 이번 기동의 준비 완료로 기록한다 — 그 뒤의 크래시는
+        기동 크래시가 아니라 재시도하지 않는다(보고서 D4). 이후 프로브가 잠깐 booting으로 흔들려도 기록은 남는다.
+        """
         self._service[name] = s
+        if name == "tts" and s == "running":
+            self._tts_ready_seen = True
 
     def _set_overall(self, s: str):
         """전체 상태를 바꾸고 즉시 발행한다."""
@@ -187,8 +205,7 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
 
         # 1. 포트 점유 확인 및 정리
         if not await asyncio.to_thread(self._check_and_free_startup_ports):
-            logger.error("[진단] 원인: 포트 충돌 — 다른 프로그램이 서버 포트를 계속 점유하고 있습니다")
-            logger.error("[진단] 해결: 해당 포트를 쓰는 프로그램을 종료하거나 PC를 재부팅한 뒤 다시 시작하세요")
+            self._log_port_conflict_diagnosis()
             self._mark_error_hint()
             self._set_overall(ui_str("오류 발생"))
             return
@@ -298,6 +315,10 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
                 self._set_service("llm", "error")
                 await self._handle_unexpected_exit(generation)
             elif name == "tts":
+                if self._tts_boot_retry_allowed():
+                    # 준비 전의 크래시 — 오류 표시·[진단] 없이 한 번만 다시 띄운다(보고서 D4)
+                    self._schedule_tts_retry(generation, code)
+                    return
                 logger.error(f"❌ TTS 서버 비정상 종료 (exit code={code})")
                 self._log_failure_diagnosis("TTS", mp, code)
                 self._set_service("tts", "error")
@@ -316,6 +337,10 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
                 if code != 0:
                     logger.error(f"❌ Main 서버 비정상 종료 (exit code={code})")
                     self._log_failure_diagnosis("Main", mp, code)
+                    # 메인 없이 남은 LLM·TTS·ASR은 VRAM만 쥔다 — 다른 서비스와 같은 오류 정리로 함께 내린다(조사 A2 #15)
+                    await self._handle_unexpected_exit(generation)
+                    return
+                # 0으로 스스로 끝났다(콘솔 Ctrl+C 등) — 예전처럼 표시만 정지한다
                 self._set_overall("stopped")
                 self._set_service("in", "stopped")
                 self._set_service("out", "stopped")
@@ -373,6 +398,71 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
                 return
             await self._restart_locked()
 
+    def _tts_boot_retry_allowed(self) -> bool:
+        """TTS 종료를 기동 크래시로 보고 한 번 다시 띄울지 — 이번 기동의 기동 인자(_tts_launch)가 있고, 아직 준비를 본 적이
+        없고, 이번 기동의 재시도를 쓰지 않았을 때만(보고서 D4). 준비 뒤의 크래시와 두 번째 크래시는 예전처럼 전체 정리."""
+        return self._tts_launch is not None and not self._tts_ready_seen and not self._tts_retry_used
+
+    def _schedule_tts_retry(self, generation: int | None, code: int):
+        """준비 전에 죽은 TTS를 TTS_BOOT_RETRY_DELAY_S 뒤 한 번 다시 띄우도록 예약한다 — 감시 태스크 안에서 불리므로 기다리지 않는다.
+
+        실측: 기동 10회 중 1회 TTS가 시작 4.5초 뒤 0xC0000005로 죽었다(원인 미확정 — 동시 GPU 초기화 추정). 수동 재시작 뒤
+        첫 크래시를 조용히 되살리던 옛 잠복 버그(restart() 주석)를 되살리지 않도록 범위를 "이번 기동의 준비 전 TTS 1회"로 좁힌다.
+        재시도 태스크는 강참조로 들고(_tts_retry_task) 정지가 거둔다(_stop_locked). 예외는 로그로 남긴다.
+        """
+        logger.warning(f"[TTS] 준비 전에 종료됨 (exit code={code})")
+        logger.warning("TTS 기동 실패 — 한 번 다시 시도합니다")
+        self._tts_retry_used = True
+        self._set_service("tts", "booting")
+        task = asyncio.create_task(self._retry_tts_boot(generation))
+        self._tts_retry_task = task
+
+        def _done(t: asyncio.Task):
+            """완료 콜백 — 강참조를 풀고, 취소가 아닌 예외는 system 로거로 남긴다."""
+            if self._tts_retry_task is t:
+                self._tts_retry_task = None
+            if not t.cancelled() and t.exception() is not None:
+                logger.error(f"TTS 재시도 처리 실패: {t.exception()!r}")
+
+        task.add_done_callback(_done)
+
+    async def _retry_tts_boot(self, generation: int | None):
+        """예약된 TTS 재기동 본문 — 쉬었다가 락을 잡은 뒤에도 유효할 때만 같은 인자·같은 키(_tts_launch)로 다시 띄운다.
+
+        그 사이 [정지]가 돌았거나(_intentional_stop) 새 세션이 떴으면(세대 불일치) 아무것도 하지 않는다 — 세대 토큰 규칙.
+        키를 새로 만들지 않는 이유: 메인 서버 env에 이번 기동의 TTS 키가 이미 실려 있다(supervisor_launch._start_main).
+        다시 띄운 TTS가 또 준비 전에 죽으면 _tts_retry_used가 서 있어 _on_finished가 예전처럼 전체를 정리한다.
+        """
+        await asyncio.sleep(TTS_BOOT_RETRY_DELAY_S)
+        async with self._lock:
+            if self._intentional_stop or (generation is not None and generation != self._generation):
+                logger.info(f"TTS 재시도 취소 — 그 사이 정지되었거나 새 세션이 시작됨 "
+                            f"(gen={generation}, 현재={self._generation})")
+                return
+            launch = self._tts_launch
+            if launch is None or self.procs["tts"].alive:
+                return
+            program, args, cwd, env = launch
+            # 첫 시도의 출력이 두 번째 시도의 [진단]을 오염시키지 않게 링버퍼를 비운다(LLM 폴백과 같은 규칙)
+            self.procs["tts"].pipeline.reset()
+            logger.info("TTS 다시 시작 (같은 기동 인자·같은 키)")
+            if await self._spawn("tts", program, args, cwd, env):
+                logger.info("[TTS] 프로세스 다시 시작됨")
+
+    def _log_port_conflict_diagnosis(self):
+        """기동 전 포트 검사 실패의 [진단] — 남의 프로그램이 쥔 것을 알면 그 이름·PID·포트를 싣는다(보고서 D1).
+
+        관리 패널은 남의 프로그램을 강제로 끄지 않는다 — 해결은 사용자가 그 프로그램을 끄는 것이다. 누가 쥐었는지 모르면
+        (우리 고아를 끝내 못 끈 경우 등) 예전 일반 문구를 남긴다.
+        """
+        port, holders = self._port_conflict or (None, [])
+        if port is not None and holders:
+            logger.error(f"[진단] 원인: 포트 충돌 — 포트 {port}를 다른 프로그램이 쓰고 있습니다: {describe_holders(holders)}")
+            logger.error("[진단] 해결: 그 프로그램을 종료한 뒤 다시 시작하세요 (관리 패널은 다른 프로그램을 강제로 끄지 않습니다)")
+            return
+        logger.error("[진단] 원인: 포트 충돌 — 다른 프로그램이 서버 포트를 계속 점유하고 있습니다")
+        logger.error("[진단] 해결: 해당 포트를 쓰는 프로그램을 종료하거나 PC를 재부팅한 뒤 다시 시작하세요")
+
     async def _handle_unexpected_exit(self, generation: int | None = None):
         """서브 프로세스 비정상 종료 시 전체 중단 (감시 태스크에서 온다 — 락을 잡는다)"""
         self._mark_error_hint()
@@ -425,10 +515,12 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
             await self._stop_locked(timeout, reset_status)
 
     async def _stop_locked(self, timeout: float = 2.0, reset_status: bool = True):
-        """정지 본문(락 보유 상태에서 호출) — 폴러·감시 태스크 회수 → 프로세스 4개 종료·포트 해제 → 상태 초기화.
+        """정지 본문(락 보유 상태에서 호출) — 폴러·감시·재시도 태스크 회수 → 프로세스 4개 종료·포트 해제 → 상태 초기화.
 
         reset_status=False면 오류 표시를 남긴다(_error_teardown_locked 경로).
         감시 태스크 안에서 불려도 안전하다(자기 자신은 취소하지 않는다).
+        포트 정리는 기동 검사와 같은 규칙이고(_service_ports — 꺼진 서비스 포트는 건드리지 않는다), 정리 자체도 우리 고아만
+        끈다(process_utils.force_free_port). 서비스 하나의 정지가 터져도 나머지는 끝까지 간다(보고서 D1).
         """
         self._intentional_stop = True
         # 판정 창을 연 채로 정지가 들어와도 다음 세션까지 남지 않게 여기서 닫는다.
@@ -436,6 +528,10 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         if self._poll_task:
             self._poll_task.cancel()
             self._poll_task = None
+        # 예약된 TTS 재시도(D4)를 거둔다 — 자기 자신(재시도 안의 기동 실패 정리)은 취소하지 않는다.
+        retry, self._tts_retry_task = self._tts_retry_task, None
+        if retry is not None and retry is not asyncio.current_task():
+            retry.cancel()
 
         # 감시 태스크를 끊고 실제로 회수한다. 자기 자신(감시 태스크에서 호출된
         # 경우)은 취소하지 않는다 — 취소하면 이어지는 await에서 CancelledError가
@@ -459,17 +555,19 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
                 logger.warning(f"감시 태스크 {len(pending)}개를 시한 내 회수하지 "
                                f"못했습니다 — 정리를 계속합니다")
 
-        await self.procs["main"].stop(self.port, timeout)
+        await self._stop_service("main", self.port, timeout)
         # 오디오 서버는 메인 프로세스 안에서 도는데 원본 stop()은 이 포트를 정리하지
         # 않아 재기동 시 충돌이 남았다 — 기동 시 검사 대상(_check_and_free_startup_ports가
         # 무조건 포함)과 대칭을 맞춘다.
-        await asyncio.to_thread(force_free_port, server_config.PORTS.AUDIO_SERVER_PORT, 2)
-        # API 모드에선 llm 프로세스를 띄운 적이 없고 LLAMA_PORT도 우리 것이 아니다 — 포트 강제
-        # 해제(port=0이면 생략)를 건너뛰어 그 포트를 쓰는 무관한 프로세스를 죽이지 않는다.
-        llm_port = 0 if server_config.is_api_mode() else server_config.PORTS.LLAMA_PORT
-        await self.procs["llm"].stop(llm_port, timeout)
-        await self.procs["tts"].stop(server_config.PORTS.TTS_PORT, timeout)
-        await self.procs["asr"].stop(server_config.PORTS.ASR_PORT, timeout)
+        try:
+            await asyncio.to_thread(force_free_port, server_config.PORTS.AUDIO_SERVER_PORT, 2)
+        except Exception:
+            logger.exception("오디오 포트 정리 중 오류 — 나머지 정리를 계속합니다")
+        # 보조 서비스 포트는 기동 검사와 같은 규칙 — API 모드의 LLM·꺼진 TTS·ASR 포트는 우리가 띄운 적이 없어 남의
+        # 프로그램이 쓸 수 있다(포트 0 = 정리 생략). 단 우리 프로세스가 아직 떠 있으면(켜 둔 채 띄운 뒤 설정만 바꿈)
+        # 그 포트는 우리 것이라 정리한다.
+        for name, (_host, port, enabled) in self._service_ports().items():
+            await self._stop_service(name, port if (enabled or self.procs[name].alive) else 0, timeout)
 
         # 오류 teardown(reset_status=False)은 오류 표시를 지우지 않는다 —
         # 자세한 사유는 _error_teardown_locked 주석 참조.
@@ -479,6 +577,16 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
                 self._service[k] = "stopped"
             self._set_overall("stopped")
         logger.info("모든 서버가 종료되었습니다.")
+
+    async def _stop_service(self, name: str, port: int, timeout: float):
+        """서비스 하나를 정지한다 — 실패(권한 거부 등)해도 로그만 남기고 돌아와 나머지 정지가 끝까지 가게 한다(보고서 D1).
+
+        예전엔 한 서비스의 예외가 정지 본문을 끊어 뒤 순서의 프로세스가 남고 상태가 restarting·정지 실패로 멈췄다.
+        """
+        try:
+            await self.procs[name].stop(port, timeout)
+        except Exception:
+            logger.exception(f"{self.procs[name].name} 정지 중 오류 — 나머지 정리를 계속합니다")
 
     async def restart(self, delay: float = 0.4):
         """서버를 재시작합니다 (Stop -> Start).

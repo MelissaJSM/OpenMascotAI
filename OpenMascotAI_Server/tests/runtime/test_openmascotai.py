@@ -3,9 +3,17 @@
 # 진입점(openmascotai.py)의 pywebview 폴백 판정 테스트.
 # 핵심: GUI 백엔드(GTK/QT) 부재는 import/create_window가 아니라 webview.start()
 # 시점에 WebViewException으로 드러난다 — start() 실패도 브라우저 폴백돼야 한다.
+# 관리 패널 중복 실행 방지(보고서 D11), WebView2 없는 PC의 브라우저 폴백(조사 A8 #15), 관리 앱 import 전의 끊긴 업데이트
+# 복원(보고서 D10)도 여기서 본다. 레지스트리·창 API 저수준 판정은 test_webview2.py·test_panel_window.py.
 # ──────────────────────────────────────────────────────────────────────────────
+import json
+import os
+import subprocess
+import sys
 import threading
 import types
+
+import pytest
 
 import openmascotai
 
@@ -204,3 +212,401 @@ def test_make_close_guard_follows_ui_language():
     ui_prefs.set_language("ko")
     assert "메인 서버" in guard()
     assert openmascotai.make_close_guard(_panel_state())() == ""
+
+
+# ── 관리 패널 중복 실행 방지 (보고서 D11) ───────────────────────────────────────
+# 3990~4009에서 이미 떠 있는 패널(verify_manager 계약으로 확인)을 찾으면 그 창을 앞으로(없으면 기본 브라우저) 가져오고
+# 새 프로세스는 서버를 만들지 않고 끝낸다 — 두 패널이 같은 DB·포트를 나눠 쓰다 한쪽 정지가 다른 쪽 서버를 죽이던 문제.
+
+def _ports(occupied: set):
+    """is_port_free 대역 — occupied에 든 포트만 사용 중으로 답한다."""
+    return lambda host, port: port not in occupied
+
+
+def test_find_running_panel_returns_the_first_verified_panel(monkeypatch):
+    """사용 중인 포트만 관리 패널 계약(/api/state)으로 확인한다 — 남의 서버(3991)는 건너뛰고 패널(3992)을 고른다."""
+    checked = []
+    monkeypatch.setattr(openmascotai, "is_port_free", _ports({3991, 3992}))
+
+    def verify(url, timeout=10.0):
+        checked.append(url)
+        return url.endswith(":3992")
+
+    monkeypatch.setattr(openmascotai, "verify_manager", verify)
+    assert openmascotai.find_running_panel() == "http://127.0.0.1:3992"
+    assert checked == ["http://127.0.0.1:3991", "http://127.0.0.1:3992"]
+
+
+def test_find_running_panel_none_when_no_panel_answers(monkeypatch):
+    monkeypatch.setattr(openmascotai, "is_port_free", _ports({3990}))
+    monkeypatch.setattr(openmascotai, "verify_manager", lambda url, timeout=10.0: False)
+    assert openmascotai.find_running_panel() is None
+
+
+def test_find_running_panel_uses_a_short_probe_timeout(monkeypatch):
+    """응답 없는 남의 서버가 대역에 있어도 기동이 오래 멈추지 않게 짧은 시한으로 묻는다."""
+    seen = []
+    monkeypatch.setattr(openmascotai, "is_port_free", _ports({4000}))
+    monkeypatch.setattr(openmascotai, "verify_manager", lambda url, timeout=10.0: seen.append(timeout) or False)
+    openmascotai.find_running_panel()
+    assert seen and all(t <= 5.0 for t in seen)
+
+
+def test_run_opens_the_existing_panel_instead_of_starting_a_second_one(monkeypatch):
+    """이미 패널이 있으면 업데이트 복원도, 관리 앱 import도, 서버 기동도 하지 않는다 — 진행 중인 쪽이 상태를 가진다."""
+    opened = []
+    monkeypatch.setattr(openmascotai, "find_running_panel", lambda: "http://127.0.0.1:3990")
+    monkeypatch.setattr(openmascotai, "open_existing_panel", opened.append)
+
+    def must_not_run(*a, **kw):
+        raise AssertionError("두 번째 패널이 기동을 이어 갔다")
+
+    for name in ("recover_interrupted_update", "load_create_app", "pick_port"):
+        monkeypatch.setattr(openmascotai, name, must_not_run)
+    monkeypatch.setattr(openmascotai, "set_taskbar_identity", lambda: None)
+    monkeypatch.setattr(openmascotai, "silence_proactor_connection_lost", lambda: None)
+    assert openmascotai.run() is None
+    assert opened == ["http://127.0.0.1:3990"]
+
+
+def test_open_existing_panel_brings_the_native_window_forward(monkeypatch):
+    browsed = []
+    monkeypatch.setattr(openmascotai, "focus_panel_window", lambda: True)
+    monkeypatch.setattr(openmascotai.webbrowser, "open", browsed.append)
+    openmascotai.open_existing_panel("http://127.0.0.1:3990")
+    assert browsed == []
+
+
+def test_open_existing_panel_falls_back_to_the_browser(monkeypatch):
+    """창을 못 찾으면(기존 패널이 브라우저 폴백 모드 등) 기본 브라우저로 그 주소를 연다."""
+    browsed = []
+    monkeypatch.setattr(openmascotai, "focus_panel_window", lambda: False)
+    monkeypatch.setattr(openmascotai.webbrowser, "open", browsed.append)
+    openmascotai.open_existing_panel("http://127.0.0.1:3991")
+    assert browsed == ["http://127.0.0.1:3991"]
+
+
+def _hide_module(monkeypatch, package: str, name: str):
+    """package.name을 못 불러오게 한다 — sys.modules의 None과 함께 패키지에 이미 붙은 속성도 뗀다."""
+    import importlib
+    monkeypatch.delattr(importlib.import_module(package), name, raising=False)
+    monkeypatch.setitem(sys.modules, f"{package}.{name}", None)
+
+
+def test_focus_panel_window_looks_for_both_language_titles(monkeypatch):
+    """창 찾기 저수준 코드는 Core/runtime/panel_window로 옮겼다 — 진입점은 한·영 제목을 넘기기만 한다."""
+    from Core.runtime import panel_window
+    seen = []
+    monkeypatch.setattr(panel_window, "focus_window", lambda titles, user32=None: seen.append(titles) or True)
+    assert openmascotai.focus_panel_window() is True
+    assert seen == [(openmascotai.WINDOW_TITLE, openmascotai.WINDOW_TITLE_EN)]
+
+
+def test_focus_panel_window_falls_back_when_the_module_is_missing(monkeypatch):
+    """업데이트가 끊겨 모듈이 없어도 기동을 막지 않는다 — 창을 못 찾은 것으로 보고 브라우저로 연다."""
+    _hide_module(monkeypatch, "Core.runtime", "panel_window")
+    assert openmascotai.focus_panel_window() is False
+
+
+# ── WebView2 없는 PC (조사 A8 #15) ─────────────────────────────────────────────
+# 판정 저수준 코드(레지스트리)는 Core/runtime/webview2.py로 옮겼다(tests/runtime/test_webview2.py). 진입점은 그 판정으로
+# 창 대신 기본 브라우저를 고르기만 한다.
+
+def test_webview2_wrapper_delegates_to_the_runtime_module(monkeypatch):
+    from Core.runtime import webview2
+    monkeypatch.setattr(webview2, "webview2_available", lambda: False)
+    assert openmascotai.webview2_available() is False
+    monkeypatch.setattr(webview2, "webview2_available", lambda: True)
+    assert openmascotai.webview2_available() is True
+
+
+def test_webview2_wrapper_keeps_trying_the_native_window_when_the_module_is_missing(monkeypatch):
+    """판정 모듈을 못 불러오면 예전처럼 창을 시도한다 — 창 생성 실패 시의 브라우저 폴백은 그대로 남아 있다."""
+    _hide_module(monkeypatch, "Core.runtime", "webview2")
+    assert openmascotai.webview2_available() is True
+
+
+def _stub_run(monkeypatch, root, *, webview2: bool = True, load_app=None):
+    """run()의 관리 서버·창 부분을 대역으로 — 기록(native·browsed·created·restarts·imports)을 든 객체를 준다.
+
+    BASE_DIR은 root(tmp)로 바꿔 업데이트 복원이 실제 설치본이 아니라 root를 본다. load_app이 주어지면 관리 앱 import
+    대역(load_create_app)으로 쓴다 — 복원이 그보다 먼저 끝났는지 들여다볼 때. 복원 뒤 재기동은 기록만 하고 돌아온다."""
+    import uvicorn
+    ev = threading.Event()
+    ev.set()                                           # 브라우저 폴백의 종료 대기를 바로 통과
+    app = types.SimpleNamespace(state=types.SimpleNamespace(shutdown_event=ev))
+    created = []
+
+    class FakeServer:
+        def __init__(self, config):
+            self.should_exit = False
+
+        def run(self):
+            pass
+
+    imports, restarts = [], []
+
+    def default_load_app():
+        imports.append(True)
+        return lambda: created.append(True) or app
+
+    native, browsed = [], []
+    monkeypatch.setattr(openmascotai, "BASE_DIR", str(root))
+    monkeypatch.setattr(openmascotai, "silence_proactor_connection_lost", lambda: None)
+    monkeypatch.setattr(openmascotai, "set_taskbar_identity", lambda: None)
+    monkeypatch.setattr(openmascotai, "find_running_panel", lambda: None)
+    monkeypatch.setattr(openmascotai, "pick_port", lambda: 3999)
+    monkeypatch.setattr(openmascotai, "load_create_app", load_app or default_load_app)
+    monkeypatch.setattr(uvicorn, "Config", lambda app, **kw: types.SimpleNamespace(app=app, **kw))
+    monkeypatch.setattr(uvicorn, "Server", FakeServer)
+    monkeypatch.setattr(openmascotai, "restart_after_recovery", lambda: restarts.append(True))
+    monkeypatch.delenv(openmascotai.RESTART_ENV, raising=False)
+    monkeypatch.setattr(openmascotai, "wait_ready", lambda server, port: True)
+    monkeypatch.setattr(openmascotai, "verify_manager", lambda url, timeout=10.0: True)
+    monkeypatch.setattr(openmascotai, "make_close_guard", lambda state: (lambda: ""))
+    monkeypatch.setattr(openmascotai, "webview2_available", lambda: webview2)
+    monkeypatch.setattr(openmascotai, "try_native_window",
+                        lambda url, event, **kw: native.append(url) or True)
+    monkeypatch.setattr(openmascotai.webbrowser, "open", browsed.append)
+    monkeypatch.setattr(openmascotai.atexit, "register", lambda fn: None)
+    monkeypatch.setattr("httpx.post", lambda *a, **kw: None)
+    return types.SimpleNamespace(native=native, browsed=browsed, created=created, restarts=restarts, imports=imports)
+
+
+def test_run_uses_the_browser_when_webview2_is_missing(monkeypatch, tmp_path):
+    stub = _stub_run(monkeypatch, tmp_path, webview2=False)
+    openmascotai.run()
+    assert stub.native == []
+    assert stub.browsed == ["http://127.0.0.1:3999"]
+
+
+def test_run_uses_the_native_window_when_webview2_is_present(monkeypatch, tmp_path):
+    stub = _stub_run(monkeypatch, tmp_path, webview2=True)
+    openmascotai.run()
+    assert stub.native == ["http://127.0.0.1:3999"] and stub.browsed == []
+
+
+# ── 끊긴 업데이트 복원은 관리 앱 import 전에 (보고서 D10) ──────────────────────────
+# 적용이 중간에 끊겨 신·구 파일이 섞이면 Core.manager.app import부터 실패해 cleanup_leftovers의 복원이 돌 기회가 없다 —
+# 진입점이 관리 앱을 불러오기 전에 저널(Core/manager/update/journal.recover)로 먼저 되돌린다. 적용기가 아직 돌면 건드리지
+# 않고, 실패해도 기동은 이어 간다(결과 표식이 없으니 _update는 지워지지 않고 cleanup_leftovers가 다시 시도한다).
+
+def _interrupted_update(root):
+    """root에 '결과 표식 없이 끊긴 적용'을 만든다 — Core/x.py는 새 내용(백업에 옛 내용), Core/new.py는 새로 생긴 파일."""
+    (root / "Core").mkdir(parents=True, exist_ok=True)
+    (root / "Core" / "x.py").write_text("NEW", encoding="utf-8")
+    (root / "Core" / "new.py").write_text("ADDED", encoding="utf-8")
+    update = root / "_update"
+    (update / "backup" / "Core").mkdir(parents=True)
+    (update / "backup" / "Core" / "x.py").write_text("OLD", encoding="utf-8")
+    journal = {"version": "9.9.9", "stage": "files",
+               "targets": [{"path": "Core/x.py", "op": "write", "existed": True},
+                           {"path": "Core/new.py", "op": "write", "existed": False}]}
+    (update / "journal.json").write_text(json.dumps(journal), encoding="utf-8")
+    return update
+
+
+def test_interrupted_update_is_restored_then_the_panel_restarts_before_any_app_import(monkeypatch, tmp_path, capsys):
+    """저널이 있고 결과 표식이 없으면 관리 앱 import(load_create_app) 전에 백업에서 되돌리고, 되돌린 파일이 있으면 이 프로세스에서
+    이어 가지 않고 되돌려진 진입 파일로 다시 띄운다 — 메모리의 새 진입 코드가 옛 트리 위에서 돌지 않게. 설치본 journal 실제 경로.
+    결과는 콘솔에 바로 남긴다(관리 패널 로그창 안내는 다시 뜬 패널의 cleanup_leftovers가 결과 표식 restored를 보고 남긴다)."""
+    _interrupted_update(tmp_path)
+    stub = _stub_run(monkeypatch, tmp_path)
+    seen_at_restart = []
+    monkeypatch.setattr(openmascotai, "restart_after_recovery",
+                        lambda: seen_at_restart.append((tmp_path / "Core" / "x.py").read_text(encoding="utf-8")))
+    openmascotai.run()
+    assert seen_at_restart == ["OLD"], "재기동 전에 복원이 끝나지 않았다"
+    assert stub.imports == [] and stub.created == [], "복원한 프로세스가 관리 앱을 불러왔다"
+    assert "되돌렸습니다" in capsys.readouterr().out
+    assert not (tmp_path / "Core" / "new.py").exists()
+    assert json.loads((tmp_path / "_update" / "result.json").read_text(encoding="utf-8"))["result"] == "restored"
+
+
+def test_importing_the_entry_script_does_not_import_the_manager_app():
+    """진입 파일을 불러오는 것만으로는 관리 앱(Core.manager.app)과 그 아래 모듈도, uvicorn·httpx·webview도 불러오지 않는다 —
+    복원 전에 섞인 파일이나 pip 단계에서 깨진 패키지를 import하면 그 자리에서 실패해 복원이 돌 기회가 없다. 깨끗한 인터프리터."""
+    server_dir = os.path.dirname(os.path.abspath(openmascotai.__file__))
+    code = ("import sys, openmascotai; "
+            "print(sorted(m for m in sys.modules if m.startswith('Core.') and m != 'Core.runtime.process_utils'"
+            " and m != 'Core.runtime')); "
+            "print(sorted(m for m in ('uvicorn', 'httpx', 'webview', 'fastapi') if m in sys.modules))")
+    out = subprocess.run([sys.executable, "-c", code], cwd=server_dir, capture_output=True, text=True,
+                         encoding="utf-8", timeout=120, env={**os.environ, "PYTHONUTF8": "1"})
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip().splitlines()[-2:] == ["[]", "[]"]
+
+
+def test_restarted_panel_goes_on_to_the_app_without_restarting_again(monkeypatch, tmp_path):
+    """다시 뜬 패널은 결과 표식(restored)이 있어 복원할 것이 없다 — 재기동을 되풀이하지 않고 관리 앱으로 간다."""
+    _interrupted_update(tmp_path)
+    stub = _stub_run(monkeypatch, tmp_path)
+    openmascotai.run()                          # 첫 실행: 복원 → 재기동(기록)
+    openmascotai.run()                          # 다시 뜬 프로세스에 해당
+    assert stub.restarts == [True]
+    assert stub.imports == [True] and stub.created == [True]
+
+
+def test_restart_marker_blocks_a_second_restart(monkeypatch, tmp_path):
+    """재기동해 뜬 프로세스는(RESTART_ENV) 혹시 또 restored가 와도 다시 재기동하지 않는다 — 표시는 자식 env로 넘기지 않게 지운다."""
+    stub = _stub_run(monkeypatch, tmp_path)
+    monkeypatch.setattr(openmascotai, "recover_interrupted_update", lambda root: ("restored", "되돌렸습니다"))
+    monkeypatch.setenv(openmascotai.RESTART_ENV, "1")
+    openmascotai.run()
+    assert stub.restarts == [] and stub.created == [True]
+    assert openmascotai.RESTART_ENV not in os.environ
+
+
+def test_restore_that_changed_nothing_does_not_restart(monkeypatch, tmp_path):
+    """첫 파일을 쓰기 전에 끊긴 적용(되돌린 파일·지운 파일 0개)은 다시 띄울 이유가 없다 — 그대로 관리 앱으로 간다."""
+    update = tmp_path / "_update"
+    update.mkdir()
+    (tmp_path / "Core").mkdir()
+    (tmp_path / "Core" / "x.py").write_text("SAME", encoding="utf-8")
+    journal = {"version": "9.9.9", "stage": "files", "targets": [{"path": "Core/x.py", "op": "write", "existed": True}]}
+    (update / "journal.json").write_text(json.dumps(journal), encoding="utf-8")
+    assert openmascotai.recover_interrupted_update(str(tmp_path)) == ("none", "")
+    stub = _stub_run(monkeypatch, tmp_path)
+    openmascotai.run()
+    assert stub.restarts == [] and stub.created == [True]
+
+
+def test_running_applier_ends_the_panel_without_importing_the_app(monkeypatch, tmp_path, capsys):
+    """적용기가 아직 돌면(apply.lock pid 생존) 안내만 하고 끝낸다 — 섞인 파일로 관리 앱을 불러오지 않는다."""
+    update = _interrupted_update(tmp_path)
+    stub = _stub_run(monkeypatch, tmp_path)
+    applier = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        (update / "apply.lock").write_text(str(applier.pid), encoding="utf-8")
+        assert openmascotai.run() is None
+    finally:
+        applier.kill()
+        applier.wait(timeout=10)
+    assert stub.imports == [] and stub.created == [] and stub.restarts == []
+    assert "업데이트 적용 중입니다" in capsys.readouterr().out
+    assert (tmp_path / "Core" / "x.py").read_text(encoding="utf-8") == "NEW"
+
+
+@pytest.mark.parametrize("spec_name,expected_tail", [
+    (None, ["openmascotai.py", "--flag"]),
+    ("openmascotai", ["-m", "openmascotai", "--flag"]),
+])
+def test_reexec_command_reruns_the_entry_script(monkeypatch, spec_name, expected_tail):
+    """다시 띄울 명령줄 — 스크립트 실행은 [python, 스크립트, …], python -m 실행은 -m 형태로(runtime_control.reexec_command)."""
+    monkeypatch.setattr(sys, "argv", ["openmascotai.py", "--flag"])
+    spec = types.SimpleNamespace(name=spec_name) if spec_name else None
+    monkeypatch.setitem(sys.modules, "__main__", types.SimpleNamespace(__spec__=spec))
+    assert openmascotai._reexec_command() == [sys.executable, *expected_tail]
+
+
+def test_reexec_command_without_runtime_control_uses_plain_argv(monkeypatch):
+    """되돌려진 옛 트리에 runtime_control.reexec_command가 없어도 [python] + argv로 띄운다."""
+    monkeypatch.setattr(sys, "argv", ["openmascotai.py"])
+    _hide_module(monkeypatch, "Core.runtime", "runtime_control")
+    assert openmascotai._reexec_command() == [sys.executable, "openmascotai.py"]
+
+
+def test_launch_again_on_windows_spawns_a_quoted_process_and_exits(monkeypatch):
+    """Windows는 os.execv가 공백 든 인자를 따옴표 없이 넘겨 갈라진다(실측) — subprocess로 띄우고 이 프로세스는 끝낸다."""
+    spawned = []
+    monkeypatch.setattr(openmascotai.subprocess, "Popen", lambda cmd, env=None: spawned.append((cmd, env)))
+    with pytest.raises(SystemExit) as exited:
+        openmascotai._launch_again(["py", "C:/Users/A B/openmascotai.py"], {"K": "1"}, windows=True)
+    assert exited.value.code == 0
+    assert spawned == [(["py", "C:/Users/A B/openmascotai.py"], {"K": "1"})]
+
+
+def test_launch_again_elsewhere_replaces_the_process(monkeypatch):
+    replaced = []
+    monkeypatch.setattr(openmascotai.os, "execve", lambda path, args, env: replaced.append((path, args, env)))
+    openmascotai._launch_again(["/usr/bin/python3", "openmascotai.py"], {"K": "1"}, windows=False)
+    assert replaced == [("/usr/bin/python3", ["/usr/bin/python3", "openmascotai.py"], {"K": "1"})]
+
+
+def test_restart_after_recovery_marks_the_new_process(monkeypatch):
+    launched = []
+    monkeypatch.setattr(openmascotai, "_reexec_command", lambda: ["py", "openmascotai.py"])
+    monkeypatch.setattr(openmascotai, "_launch_again", lambda cmd, env: launched.append((cmd, env.get(openmascotai.RESTART_ENV))))
+    openmascotai.restart_after_recovery()
+    assert launched == [(["py", "openmascotai.py"], "1")]
+
+
+def test_recover_reports_restored_with_a_human_note(tmp_path):
+    _interrupted_update(tmp_path)
+    status, note = openmascotai.recover_interrupted_update(str(tmp_path))
+    assert status == "restored" and "되돌렸습니다" in note
+    assert (tmp_path / "Core" / "x.py").read_text(encoding="utf-8") == "OLD"
+
+
+@pytest.mark.parametrize("prepare", ["no_update_dir", "finished_apply"])
+def test_recover_has_nothing_to_do(tmp_path, prepare):
+    """_update가 없거나 적용이 끝까지 간(결과 표식 ok) 경우는 손대지 않는다."""
+    if prepare == "finished_apply":
+        update = _interrupted_update(tmp_path)
+        (update / "result.json").write_text(json.dumps({"result": "ok"}), encoding="utf-8")
+    assert openmascotai.recover_interrupted_update(str(tmp_path)) == ("none", "")
+    if prepare == "finished_apply":
+        assert (tmp_path / "Core" / "x.py").read_text(encoding="utf-8") == "NEW"
+
+
+def test_recover_leaves_files_alone_while_the_applier_runs(tmp_path):
+    """적용기가 아직 살아 있으면(apply.lock pid 생존) 파일을 쓰는 중이다 — 복원하지 않는다."""
+    update = _interrupted_update(tmp_path)
+    applier = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        (update / "apply.lock").write_text(str(applier.pid), encoding="utf-8")
+        status, note = openmascotai.recover_interrupted_update(str(tmp_path))
+    finally:
+        applier.kill()
+        applier.wait(timeout=10)
+    assert status == "busy" and "업데이트 적용 중입니다" in note
+    assert (tmp_path / "Core" / "x.py").read_text(encoding="utf-8") == "NEW"
+
+
+def test_recover_ignores_a_stale_lock_of_a_dead_applier(tmp_path):
+    update = _interrupted_update(tmp_path)
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait(timeout=30)
+    (update / "apply.lock").write_text(str(gone.pid), encoding="utf-8")
+    assert openmascotai.recover_interrupted_update(str(tmp_path))[0] == "restored"
+
+
+def test_stage_journal_is_used_when_the_installed_one_cannot_be_imported(monkeypatch, tmp_path):
+    """설치본 journal을 못 불러오면 _update/stage의 새 버전 journal·manifest를 사설 이름으로 불러 같은 recover를 부른다.
+    stage journal은 stage manifest를 쓰고, 바꿔 끼운 Core.manager.update.manifest는 끝나면 되돌린다."""
+    update = _interrupted_update(tmp_path)
+    stage = update / "stage" / "Core" / "manager" / "update"
+    stage.mkdir(parents=True)
+    installed = os.path.join(os.path.dirname(os.path.abspath(openmascotai.__file__)), "Core", "manager", "update")
+    for name in ("journal.py", "manifest.py"):
+        with open(os.path.join(installed, name), encoding="utf-8") as f:
+            (stage / name).write_text(f.read() + "\nSTAGE_COPY = True\n", encoding="utf-8")
+    before = sys.modules.get("Core.manager.update.manifest")
+    _hide_module(monkeypatch, "Core.manager.update", "journal")
+    try:
+        status, _note = openmascotai.recover_interrupted_update(str(tmp_path))
+        journal = sys.modules["_openmascotai_stage_update.journal"]
+        assert status == "restored"
+        assert journal.STAGE_COPY is True and journal.mf.STAGE_COPY is True
+        assert sys.modules.get("Core.manager.update.manifest") is before
+        assert (tmp_path / "Core" / "x.py").read_text(encoding="utf-8") == "OLD"
+    finally:
+        for name in ("_openmascotai_stage_update.journal", "_openmascotai_stage_update.manifest",
+                     "_openmascotai_stage_update"):
+            sys.modules.pop(name, None)
+
+
+def test_recovery_failure_does_not_stop_the_panel(monkeypatch, tmp_path):
+    """복원 자체가 터져도 기동은 이어 간다 — 결과 표식이 없으니 _update(백업)는 남고 관리 앱의 정리가 다시 시도한다."""
+    update = _interrupted_update(tmp_path)
+
+    def boom(update_dir):
+        raise RuntimeError("journal exploded")
+
+    monkeypatch.setattr(openmascotai, "load_update_journal", boom)
+    stub = _stub_run(monkeypatch, tmp_path)
+    status, note = openmascotai.recover_interrupted_update(str(tmp_path))
+    assert status == "failed" and "journal exploded" in note
+    openmascotai.run()
+    assert stub.created == [True] and stub.restarts == []          # 되돌린 것이 없으니 재기동하지 않는다
+    assert (update / "backup" / "Core" / "x.py").is_file() and not (update / "result.json").exists()

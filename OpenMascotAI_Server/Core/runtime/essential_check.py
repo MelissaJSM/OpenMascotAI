@@ -6,9 +6,10 @@
 # llama.cpp는 설치 빌드를 스캔으로 판정한다(고정 버전 상수 없음).
 # EssentialItem은 덕 타이핑으로 받는다 (Core→Ui 역방향 의존 금지).
 # 부르는 곳: Core/manager/startup_checks.py(관리 서버 기동 시 check_essential_files)·
-# Core/manager/downloads.py(gptsovits_installed/ffmpeg_installed로 설치 완료 판정 재사용).
+# Core/manager/downloads.py(gptsovits_installed/ffmpeg_installed로 설치 완료 판정 재사용)·
+# Core/manager/download_jobs.py(emotion_model_installed — 라이브러리 탭 installed 표시).
 # EN: Startup check of required runtime files (llama.cpp, GptSoVits, ffmpeg, emotion/ASR/speaker models)
-#     by key-file presence only. Called from manager/startup_checks.py; downloads.py reuses the
+#     by key-file presence only. Called from manager/startup_checks.py; downloads.py and download_jobs.py reuse the
 #     *_installed() predicates. CUDA llama.cpp is optional and reports "skipped" when absent.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
@@ -67,6 +68,16 @@ def gptsovits_installed(extract_dir: str) -> bool:
 def ffmpeg_installed(extract_dir: str) -> bool:
     """FFmpeg(윈도우) 설치 완료 판정 — downloads.py가 재사용한다."""
     return os.path.isfile(os.path.join(extract_dir, _KEY_FILES["Ffmpeg"]))
+
+
+def emotion_model_installed(model_dir: str) -> bool:
+    """감정분석 모델 설치 완료 판정(필요 파일 3종 전부) — 라이브러리 탭 installed(download_jobs.HfRepoJob)가 재사용한다.
+
+    다운로드는 파일마다 .part에 받아 다 받은 뒤에만 최종 이름으로 바꾸므로(보고서 D2) 존재 = 완성본이다.
+    """
+    # 지연 import — onnx_classifier는 numpy/tokenizers를 끌고 온다(_check_model_dir와 같은 이유)
+    from Core.emotion.onnx_classifier import REQUIRED_FILES
+    return all(os.path.isfile(os.path.join(model_dir, f)) for f in REQUIRED_FILES)
 
 
 def check_essential_files(items, system: Optional[str] = None) -> List[CheckResult]:

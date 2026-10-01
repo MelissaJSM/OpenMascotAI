@@ -219,11 +219,12 @@ def test_respawn_ring_buffer_isolated():
 
 
 def test_orphan_watcher_does_not_teardown_new_session(monkeypatch):
-    """Main만 크래시해 남은 구세대 감시자가 새 세션을 무너뜨리지 않는다 (재검토 3-1 시나리오 D).
+    """Main만 끝나 남은 구세대 감시자가 새 세션을 무너뜨리지 않는다 (재검토 3-1 시나리오 D).
 
-    1세대에서 Main만 즉사하면 LLM 프로세스와 그 감시자가 고아로 남는다. 이어지는
+    1세대에서 Main만 끝나면 LLM 프로세스와 그 감시자가 고아로 남는다. 이어지는
     Start의 포트 정리가 고아 LLM을 죽이면 살아 있던 _watch("llm")가 발화하고,
     _handle_unexpected_exit가 락을 기다렸다가 방금 뜬 새 세션을 teardown했다.
+    (메인의 비-0 종료는 이제 형제까지 정리하므로(조사 A2 #15) 고아는 메인이 0으로 스스로 끝날 때 남는다.)
     """
     async def run():
         _no_port_cleanup(monkeypatch)
@@ -233,10 +234,10 @@ def test_orphan_watcher_does_not_teardown_new_session(monkeypatch):
         bus = _bus_with_loop()
         sup = Supervisor(bus, workdir=".")
 
-        # ── 1세대: LLM은 오래 살고 Main만 즉사한다 ──
+        # ── 1세대: LLM은 오래 살고 Main만 0으로 끝난다 ──
         assert await sup._spawn("llm", sys.executable, SLEEPER, ".", None)
         sup._set_overall("running(process)")
-        assert await sup._spawn("main", sys.executable, ["-c", "import sys; sys.exit(1)"],
+        assert await sup._spawn("main", sys.executable, ["-c", "import sys; sys.exit(0)"],
                                 ".", None)
         for _ in range(200):
             if not sup.procs["main"].alive and sup.snapshot()["overall"] == "stopped":
@@ -1401,8 +1402,9 @@ def test_main_restart_exit_code_schedules_full_restart_without_error(monkeypatch
     asyncio.run(run())
 
 
-def test_main_abnormal_exit_code_keeps_existing_handling(monkeypatch):
-    """75가 아닌 비-0 코드는 기존 그대로 — 비정상 종료 로그·[진단]·정지 표시, 재시작 예약 없음."""
+def test_main_abnormal_exit_code_does_not_schedule_a_restart(monkeypatch):
+    """75가 아닌 비-0 코드는 재시작 요청이 아니다 — 재시작을 예약하지 않고 오류 정리(정지 → 기동 없음)만 한다.
+    형제 정리까지의 자세한 계약은 test_main_abnormal_exit_tears_down_the_other_services."""
     async def run():
         _no_port_cleanup(monkeypatch)
         sup = Supervisor(_bus_with_loop(), workdir=".")
@@ -1412,8 +1414,8 @@ def test_main_abnormal_exit_code_keeps_existing_handling(monkeypatch):
         with _capture_system_log() as records:
             await sup._on_finished("main", 1, sup._generation, attempt=-1)
 
-        assert sup._restart_task is None and order == []
-        assert sup.snapshot()["overall"] == "stopped"
+        assert sup._restart_task is None and order == ["stop"]
+        assert sup.snapshot()["overall"] == "오류 발생"
         msgs = _messages(records)
         assert any("Main 서버 비정상 종료 (exit code=1)" in m for m in msgs)
         assert any("[진단] 원인:" in m for m in msgs)
@@ -1528,3 +1530,388 @@ def test_stale_generation_restart_exit_is_ignored(monkeypatch):
         assert sup._restart_task is None and order == []
         assert sup.snapshot()["overall"] == "running(process)"
     asyncio.run(run())
+
+
+# ── 정지 경로의 포트 정리 (보고서 D1) ────────────────────────────────────────────
+# 정지 때 포트 정리는 기동 검사와 같은 규칙을 따른다 — 꺼진 TTS·ASR(그리고 API 모드의 LLM) 포트는 남의 것일 수 있어
+# 건드리지 않는다. 서비스 하나의 정지가 터져도(권한 거부 등) 나머지 정지와 상태 정리는 끝까지 간다.
+
+def _record_freed(monkeypatch) -> list:
+    """세 모듈의 force_free_port를 기록 대역으로 바꾼다 — 실포트는 건드리지 않는다."""
+    freed: list[int] = []
+    for mod in ("Core.manager.supervisor", "Core.manager.managed_process",
+                "Core.manager.supervisor_launch"):
+        monkeypatch.setattr(f"{mod}.force_free_port", lambda port, retries=2: freed.append(port) or True)
+    return freed
+
+
+def test_stop_skips_ports_of_disabled_tts_and_asr(monkeypatch):
+    """꺼진 TTS·ASR의 포트는 정지 때도 정리하지 않는다 — 한 번도 안 켠 서비스 포트를 쓰는 남의 프로그램을 건드리지 않게."""
+    freed = _record_freed(monkeypatch)
+    _set_tts_mode(monkeypatch, 0)
+    monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", False)
+
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        await sup._stop_locked()
+        return sup
+
+    sup = asyncio.run(run())
+    assert server_config.PORTS.TTS_PORT not in freed
+    assert server_config.PORTS.ASR_PORT not in freed
+    assert {sup.port, server_config.PORTS.AUDIO_SERVER_PORT, server_config.PORTS.LLAMA_PORT} <= set(freed)
+
+
+def test_stop_frees_ports_of_enabled_tts_and_asr(monkeypatch):
+    freed = _record_freed(monkeypatch)
+    _set_tts_mode(monkeypatch, 1)
+    monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
+
+    async def run():
+        await Supervisor(_bus_with_loop(), workdir=".")._stop_locked()
+
+    asyncio.run(run())
+    assert server_config.PORTS.TTS_PORT in freed and server_config.PORTS.ASR_PORT in freed
+
+
+def test_stop_frees_port_of_a_disabled_service_whose_process_still_runs(monkeypatch):
+    """켠 채 띄운 TTS를 설정에서 끄고 [설정 적용]으로 재시작하는 순간처럼, 우리 프로세스가 아직 떠 있으면 그 포트는 우리 것이다."""
+    freed = _record_freed(monkeypatch)
+    _set_tts_mode(monkeypatch, 0)
+
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        await sup.procs["tts"].spawn(sys.executable, SLEEPER, cwd=".", env=None)
+        await asyncio.wait_for(sup._stop_locked(), timeout=30)
+        return sup
+
+    sup = asyncio.run(run())
+    assert not sup.procs["tts"].alive
+    assert server_config.PORTS.TTS_PORT in freed
+
+
+def test_stop_keeps_going_when_one_service_fails_to_stop(monkeypatch):
+    """서비스 하나의 정지가 예외로 끝나도 나머지 정지·상태 정리는 끝까지 간다 — 예전엔 중간에 끊겨 정지 표시가 남지 않았다."""
+    freed = _record_freed(monkeypatch)
+    _set_tts_mode(monkeypatch, 1)
+    monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
+
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+
+        async def boom(port, timeout=2.0):
+            raise RuntimeError("AccessDenied")
+
+        monkeypatch.setattr(sup.procs["llm"], "stop", boom)
+        sup._set_overall("running(process)")
+        with _capture_system_log() as records:
+            await asyncio.wait_for(sup._stop_locked(), timeout=30)
+        return sup, records
+
+    sup, records = asyncio.run(run())
+    assert server_config.PORTS.TTS_PORT in freed and server_config.PORTS.ASR_PORT in freed
+    assert sup.snapshot()["overall"] == "stopped"
+    assert any("정지 중 오류" in m for m in _messages(records))
+
+
+def _denying_psutil(ports):
+    """모든 포트를 다른 계정·관리자 프로세스(pid 4)가 쥐고, 이름·실행 파일·명령줄·종료가 모두 거부되는 psutil 대역."""
+    import types as _types
+    error = type("Error", (Exception,), {})
+    denied = type("AccessDenied", (error,), {})
+    no_such = type("NoSuchProcess", (error,), {})
+    touched: list[int] = []
+
+    class Proc:
+        def __init__(self, pid):
+            self.pid = pid
+
+        def _deny(self, *a, **kw):
+            raise denied(self.pid)
+
+        exe = cmdline = name = children = terminate = kill = _deny
+
+    def net_connections(kind="inet"):
+        return [_types.SimpleNamespace(laddr=_types.SimpleNamespace(port=p), status="LISTEN", pid=4) for p in ports]
+
+    fake = _types.SimpleNamespace(Error=error, AccessDenied=denied, NoSuchProcess=no_such, CONN_LISTEN="LISTEN",
+                                  net_connections=net_connections, Process=Proc,
+                                  wait_procs=lambda procs, timeout=None: ([], list(procs)))
+    return fake, touched
+
+
+def test_stop_reaches_every_port_when_listeners_deny_access(monkeypatch):
+    """다섯 포트를 모두 권한 밖 프로세스가 쥐어 조회·종료가 거부돼도 정지는 끝까지 간다 — 그 프로세스들은 그대로 둔다."""
+    import Core.runtime.process_utils as process_utils
+    _set_tts_mode(monkeypatch, 1)
+    monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
+    ports = [server_config.PORTS.MAIN_SERVER_PORT, server_config.PORTS.AUDIO_SERVER_PORT,
+             server_config.PORTS.LLAMA_PORT, server_config.PORTS.TTS_PORT, server_config.PORTS.ASR_PORT]
+    fake, _ = _denying_psutil(ports)
+    monkeypatch.setattr(process_utils, "psutil", fake)
+    monkeypatch.setattr(process_utils, "PORT_RETRY_WAIT_S", 0.0)
+
+    lg = logging.getLogger("system.process_utils")
+    handler = _LogCatcher()
+    lg.addHandler(handler)
+    prev = lg.level
+    lg.setLevel(logging.DEBUG)
+
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        sup._set_overall("running(process)")
+        await asyncio.wait_for(sup._stop_locked(), timeout=30)
+        return sup
+
+    try:
+        sup = asyncio.run(run())
+    finally:
+        lg.removeHandler(handler)
+        lg.setLevel(prev)
+        process_utils.clear_port_conflicts()
+    assert sup.snapshot()["overall"] == "stopped"
+    warned = [r.getMessage() for r in handler.records if r.levelno >= logging.WARNING]
+    for port in ports:
+        assert any(f"포트 {port}" in m for m in warned), f"포트 {port} 정리를 건너뛰었다"
+
+
+def test_startup_port_conflict_diagnosis_names_the_program(monkeypatch):
+    """기동 전 검사가 남의 프로그램 때문에 멈추면 [진단]에 그 프로그램 이름·PID·포트가 실린다 — 강제로 끄지 않는다."""
+    from Core.runtime.process_utils import PortHolder
+    _port_stubs(monkeypatch, free=False, can_free=False)
+    monkeypatch.setattr("Core.manager.supervisor_launch.port_conflict",
+                        lambda port: [PortHolder(4321, "foo.exe", False)])
+
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        with _capture_system_log() as records:
+            await asyncio.wait_for(sup._start_locked(), timeout=30)
+        return sup, records
+
+    sup, records = asyncio.run(run())
+    msgs = _messages(records)
+    assert any("[진단] 원인:" in m and "foo.exe(PID 4321)" in m and str(sup.port) in m for m in msgs)
+    assert any("[진단] 해결:" in m and "강제로 끄지 않" in m for m in msgs)
+    assert sup.snapshot()["overall"] == "오류 발생"
+
+
+def test_startup_port_failure_without_known_program_keeps_generic_diagnosis(monkeypatch):
+    """누가 쥐었는지 모르면(우리 고아를 끝내 못 끈 경우 등) 예전 일반 [진단]을 그대로 남긴다."""
+    _port_stubs(monkeypatch, free=False, can_free=False)
+    monkeypatch.setattr("Core.manager.supervisor_launch.port_conflict", lambda port: [])
+
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        with _capture_system_log() as records:
+            await asyncio.wait_for(sup._start_locked(), timeout=30)
+        return records
+
+    msgs = _messages(asyncio.run(run()))
+    assert any("[진단] 원인: 포트 충돌" in m for m in msgs)
+
+
+# ── TTS 기동 크래시 1회 재시도 (보고서 D4) ─────────────────────────────────────
+# 실측 10회 기동 중 1회 TTS가 시작 4.5초 뒤 0xC0000005로 죽었다(원인 미확정). 준비(포트 열림) 전의 비정상 종료면
+# 같은 기동 인자·같은 키로 한 번만 다시 띄운다. 두 번째도 죽거나 준비 뒤에 죽으면 예전처럼 전체 정리.
+ACCESS_VIOLATION = 0xC0000005
+
+
+def _tts_retry_sup(monkeypatch, delay: float = 0.01):
+    """TTS 켬 + 실제 _start_tts(기동은 대역 기록) — 재시도가 쓸 기동 인자·키를 만든다. (sup, spawn 기록)을 준다."""
+    _no_port_cleanup(monkeypatch)
+    _set_tts_mode(monkeypatch, 1)
+    monkeypatch.setattr(server_config.TTS, "TTS_GPU_INDEX", -1, raising=False)
+    monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", False)
+    monkeypatch.setattr("Core.manager.supervisor.TTS_BOOT_RETRY_DELAY_S", delay)
+    sup = Supervisor(_bus_with_loop(), workdir=".")
+    calls = _capture_spawn(sup, monkeypatch)
+    return sup, calls
+
+
+def _tts_calls(calls):
+    return [c for c in calls if c["name"] == "tts"]
+
+
+def test_tts_crash_before_ready_is_retried_once_with_the_same_key(monkeypatch):
+    """준비 전 크래시 → 3초(테스트는 짧게) 뒤 같은 인자·같은 키로 한 번 다시 띄운다 — 오류 표시·[진단] 없음.
+    키는 메인 서버 env에 이미 실려 있으므로 새로 만들면 메인이 TTS에 못 붙는다(S3 보조 서버 키)."""
+    async def run():
+        sup, calls = _tts_retry_sup(monkeypatch)
+        assert await sup._start_tts({}, sys.executable)
+        sup._set_overall("running(process)")
+        with _capture_system_log() as records:
+            await sup._on_finished("tts", ACCESS_VIOLATION, sup._generation, attempt=-1)
+            task = sup._tts_retry_task
+            assert task is not None, "재시도가 예약되지 않았다"
+            await asyncio.wait_for(task, timeout=10)
+        return sup, calls, records
+
+    sup, calls, records = asyncio.run(run())
+    first, second = _tts_calls(calls)
+    assert (second["program"], second["args"], second["cwd"]) == (first["program"], first["args"], first["cwd"])
+    assert second["env"]["TTS_API_KEY"] == first["env"]["TTS_API_KEY"] == sup._child_api_keys["TTS_API_KEY"]
+    msgs = _messages(records)
+    assert sum("TTS 기동 실패 — 한 번 다시 시도합니다" in m for m in msgs) == 1
+    assert not any("[진단]" in m for m in msgs)
+    snap = sup.snapshot()
+    assert snap["overall"] == "running(process)" and snap["error_hint"] is False and snap["tts"] == "booting"
+
+
+def test_second_tts_crash_before_ready_tears_everything_down(monkeypatch):
+    """다시 띄운 TTS도 준비 전에 죽으면 예전처럼 [진단]을 남기고 전체를 정리한다 — 세 번째 기동은 없다."""
+    async def run():
+        sup, calls = _tts_retry_sup(monkeypatch)
+        assert await sup._start_tts({}, sys.executable)
+        sup._set_overall("running(process)")
+        with _capture_system_log() as records:
+            await sup._on_finished("tts", ACCESS_VIOLATION, sup._generation, attempt=-1)
+            await asyncio.wait_for(sup._tts_retry_task, timeout=10)
+            await asyncio.wait_for(
+                sup._on_finished("tts", ACCESS_VIOLATION, sup._generation, attempt=-1), timeout=30)
+        return sup, calls, records
+
+    sup, calls, records = asyncio.run(run())
+    assert len(_tts_calls(calls)) == 2
+    snap = sup.snapshot()
+    assert snap["overall"] == "오류 발생" and snap["error_hint"] is True and snap["tts"] == "error"
+    msgs = _messages(records)
+    assert sum("한 번 다시 시도합니다" in m for m in msgs) == 1
+    assert any("TTS 서버 비정상 종료" in m for m in msgs) and any("[진단] 원인:" in m for m in msgs)
+    assert sup._tts_retry_task is None
+
+
+def test_tts_crash_after_ready_tears_down_without_retry(monkeypatch):
+    """준비(포트 열림) 뒤의 크래시는 예전 그대로 — 재시도 없이 전체 정리. 준비 뒤 램프가 잠깐 booting으로 흔들려도 같다."""
+    async def run():
+        sup, calls = _tts_retry_sup(monkeypatch)
+        assert await sup._start_tts({}, sys.executable)
+        sup._set_overall("running(process)")
+        sup._set_service_quiet("tts", "running")       # 헬스 폴러가 포트 열림을 본 것과 같다
+        sup._set_service_quiet("tts", "booting")       # 이후 프로브 흔들림
+        await asyncio.wait_for(
+            sup._on_finished("tts", ACCESS_VIOLATION, sup._generation, attempt=-1), timeout=30)
+        return sup, calls
+
+    sup, calls = asyncio.run(run())
+    assert len(_tts_calls(calls)) == 1 and sup._tts_retry_task is None
+    assert sup.snapshot()["overall"] == "오류 발생"
+
+
+def test_tts_retry_is_dropped_when_stopped_during_the_delay(monkeypatch):
+    """재시도를 기다리는 사이 [정지]가 들어오면 다시 띄우지 않는다(사용자 결정 존중)."""
+    async def run():
+        sup, calls = _tts_retry_sup(monkeypatch, delay=0.3)
+        assert await sup._start_tts({}, sys.executable)
+        await sup._on_finished("tts", ACCESS_VIOLATION, sup._generation, attempt=-1)
+        await asyncio.wait_for(sup.stop(), timeout=30)
+        await asyncio.sleep(0.6)
+        return sup, calls
+
+    sup, calls = asyncio.run(run())
+    assert len(_tts_calls(calls)) == 1
+    assert sup.snapshot()["overall"] == "stopped"
+
+
+def test_tts_retry_is_dropped_for_a_newer_session(monkeypatch):
+    """재시도가 락을 잡기 전에 새 세션이 떴으면(세대 변경) 구세대 재시도는 아무것도 하지 않는다 — 세대 토큰 규칙."""
+    async def run():
+        sup, calls = _tts_retry_sup(monkeypatch, delay=0.05)
+        assert await sup._start_tts({}, sys.executable)
+        await sup._on_finished("tts", ACCESS_VIOLATION, sup._generation, attempt=-1)
+        task = sup._tts_retry_task
+        sup._generation += 1
+        await asyncio.wait_for(task, timeout=10)
+        return calls
+
+    assert len(_tts_calls(asyncio.run(run()))) == 1
+
+
+def test_tts_retry_state_resets_on_the_next_start(monkeypatch):
+    """재시도 기회는 기동마다 한 번 — 다음 기동(_start_tts)은 다시 한 번의 기회를 갖는다(지난 세션 상태를 끌고 가지 않는다)."""
+    async def run():
+        sup, calls = _tts_retry_sup(monkeypatch)
+        assert await sup._start_tts({}, sys.executable)
+        await sup._on_finished("tts", ACCESS_VIOLATION, sup._generation, attempt=-1)
+        await asyncio.wait_for(sup._tts_retry_task, timeout=10)
+        assert sup._tts_retry_used is True
+        assert await sup._start_tts({}, sys.executable)
+        return sup
+
+    sup = asyncio.run(run())
+    assert sup._tts_retry_used is False and sup._tts_ready_seen is False
+
+
+def test_tts_boot_crash_retry_with_real_children(monkeypatch):
+    """실제 감시 태스크 경로: 준비 전에 죽는 자식 → 한 번 다시 띄움 → 또 죽음 → 전체 정리(오류 표시)."""
+    _no_port_cleanup(monkeypatch)
+    _set_tts_mode(monkeypatch, 1)
+    monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", False)
+    monkeypatch.setattr("Core.manager.supervisor.TTS_BOOT_RETRY_DELAY_S", 0.05)
+
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        spawned = []
+        real_spawn = sup.procs["tts"].spawn
+
+        async def counting_spawn(*a, **kw):
+            spawned.append(a)
+            await real_spawn(*a, **kw)
+
+        monkeypatch.setattr(sup.procs["tts"], "spawn", counting_spawn)
+        sup._tts_launch = (sys.executable, ["-c", "import sys; sys.exit(3)"], ".", None)
+        sup._set_overall("running(process)")
+        with _capture_system_log() as records:
+            assert await sup._spawn("tts", *sup._tts_launch)
+            for _ in range(300):
+                if sup.snapshot()["overall"] == "오류 발생" and not sup._waiters:
+                    break
+                await asyncio.sleep(0.05)
+        return sup, spawned, records
+
+    sup, spawned, records = asyncio.run(run())
+    assert len(spawned) == 2
+    assert sup.snapshot()["overall"] == "오류 발생"
+    assert sum("한 번 다시 시도합니다" in m for m in _messages(records)) == 1
+
+
+# ── 메인 비정상 종료도 형제까지 정리 (조사 A2 #15) ─────────────────────────────
+
+def test_main_abnormal_exit_tears_down_the_other_services(monkeypatch):
+    """75가 아닌 비-0 코드로 메인이 죽으면 다른 서비스와 같은 오류 정리 — LLM·TTS가 VRAM을 쥔 채 남지 않는다.
+    (예전엔 표시만 stopped로 바꿔 LLM이 고아처럼 계속 돌았다.)"""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", False)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        assert await sup._spawn("llm", sys.executable, SLEEPER, ".", None)
+        sup._set_overall("running(process)")
+        with _capture_system_log() as records:
+            await asyncio.wait_for(sup._on_finished("main", 1, sup._generation, attempt=-1), timeout=30)
+        return sup, records
+
+    sup, records = asyncio.run(run())
+    assert not sup.procs["llm"].alive
+    assert sup._restart_task is None
+    snap = sup.snapshot()
+    assert snap["overall"] == "오류 발생" and snap["error_hint"] is True
+    assert (snap["in"], snap["out"]) == ("stopped", "stopped")
+    msgs = _messages(records)
+    assert any("Main 서버 비정상 종료 (exit code=1)" in m for m in msgs)
+    assert any("[진단] 원인:" in m for m in msgs)
+
+
+def test_main_clean_exit_outside_stop_only_marks_stopped(monkeypatch):
+    """메인이 스스로 0으로 끝나면(콘솔 Ctrl+C 등) 예전 그대로 표시만 정지 — 오류 정리는 비-0 코드에만 건다."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        assert await sup._spawn("llm", sys.executable, SLEEPER, ".", None)
+        sup._set_overall("running(process)")
+        await sup._on_finished("main", 0, sup._generation, attempt=-1)
+        alive = sup.procs["llm"].alive
+        await asyncio.wait_for(sup.stop(), timeout=30)
+        return sup, alive
+
+    sup, llm_alive_after_exit = asyncio.run(run())
+    assert llm_alive_after_exit is True
+    assert sup.snapshot()["error_hint"] is False

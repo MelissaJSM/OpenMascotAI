@@ -209,3 +209,96 @@ def test_diagnose_benign_line_still_matches_other_rules():
     lines = ["ggml_vulkan: [spec] failed to measure draft model memory: out of memory"]
     d = diagnose("LLM", 1, lines)
     assert "메모리 부족" in d.summary
+
+
+# ── llama.cpp 인자 거부·예약 포트·포트 안내 (조사 A8 #13·#7) ─────────────────
+# 나이틀리 llama.cpp가 서버가 넘긴 옵션을 없애거나 바꾸면 llama-server가 인자 파싱에서 바로 끝난다. 실측 문자열
+# (b10903 llama-common.dll): "error: invalid argument: %s", 'error while handling argument "%s": %s',
+# "expected value for argument". 이 규칙은 llama-server(LLM·ASR)에만 건다 — 파이썬의 "[Errno 22] Invalid argument"·
+# argparse "unrecognized arguments"는 다른 뜻이다.
+
+@pytest.mark.parametrize("server", ["LLM", "ASR"])
+@pytest.mark.parametrize("line", [
+    "error: invalid argument: --no-kv-unified",
+    "error: invalid argument: 8.0",
+    'error while handling argument "--flash-attn": unknown value for --flash-attn: maybe',
+    "error: expected value for argument --mmproj",
+    "error: unknown argument: --swa-full",
+    "llama-server: unrecognized option '--no-ui'",
+])
+def test_llama_server_argument_rejection_points_to_llama_cpp_update(server, line):
+    d = diagnose(server, 1, ["build: 10903 (abc) with MSVC", line])
+    assert "옵션을 모릅니다" in d.summary
+    assert "llama.cpp를 다시 받거나" in d.advice and "업데이트" in d.advice
+    assert any(line in ev for ev in d.evidence)
+
+
+@pytest.mark.parametrize("server", ["LLM", "ASR"])
+@pytest.mark.parametrize("lines", [
+    # b10903 ggml-cuda.dll "CUDA error: %s" + cudaGetErrorString(cudaErrorInvalidValue) == "invalid argument"
+    ["CUDA error: invalid argument",
+     "  current device: 0, in function ggml_cuda_op_mul_mat at D:/a/llama.cpp/ggml/src/ggml-cuda/ggml-cuda.cu:1700",
+     "  cudaGetLastError()"],
+    # 같은 출력의 HIP 빌드 이름(GGML_CUDA_NAME == "ROCm")
+    ["ROCm error: invalid argument",
+     "  current device: 0, in function ggml_cuda_set_device at ggml/src/ggml-cuda/ggml-cuda.cu:96"],
+    # llama-server 자체 로그 접두사(타임스탬프 + 레벨 문자)가 붙은 같은 줄
+    ["0.05.123.456 E CUDA error: invalid argument",
+     "0.05.123.457 E   current device: 0, in function ggml_cuda_op_mul_mat at ggml/src/ggml-cuda/ggml-cuda.cu:1700"],
+])
+def test_gpu_runtime_invalid_argument_is_not_an_option_rejection(server, lines):
+    """GPU 실행 오류의 'invalid argument'(잘못된 값)는 서버가 넘긴 옵션 문제가 아니다 — 인자 거부로 오진하면 원인·안내가
+    둘 다 틀린다. llama.cpp 인자 거부는 "error: invalid argument: <넘긴 인자>"처럼 콜론 뒤에 인자가 온다."""
+    d = diagnose(server, 1, lines)
+    assert "옵션을 모릅니다" not in d.summary
+
+
+@pytest.mark.parametrize("line", [
+    "common_chat_templates_init: failed to parse chat template: Unknown argument 'foo' in call to 'raise_exception'",
+    'json-schema-to-grammar: Unrecognized schema: {"type": "weird"}',
+    "ggml_cuda_init: unrecognized option in GGML_CUDA_FORCE_MMQ, ignored",
+])
+def test_unknown_or_unrecognized_words_without_an_option_are_not_rejection(line):
+    """'unknown argument'·'unrecognized option'은 뒤에 옵션(-·--로 시작)이 올 때만 인자 거부다 — 템플릿·스키마 오류 등은 아니다."""
+    d = diagnose("LLM", 1, [line])
+    assert "옵션을 모릅니다" not in d.summary
+
+
+@pytest.mark.parametrize("server,line", [
+    ("TTS", "OSError: [Errno 22] Invalid argument: 'C:/x/ref.wav'"),
+    ("Main", "OSError: [Errno 22] Invalid argument: 'C:/x/ref.wav'"),
+    ("TTS", "api_v2.py: error: unrecognized arguments: --foo"),
+])
+def test_python_invalid_argument_is_not_the_llama_rule(server, line):
+    """파이썬 프로세스(메인·TTS)의 EINVAL·argparse 오류를 llama.cpp 빌드 문제로 오진하지 않는다."""
+    d = diagnose(server, 1, [line])
+    assert "옵션을 모릅니다" not in d.summary
+
+
+@pytest.mark.parametrize("line", [
+    "ERROR:    [Errno 10013] error while attempting to bind on address ('0.0.0.0', 3545): "
+    "액세스 권한에 의해 숨겨진 소켓에 액세스를 시도했습니다",
+    "ERROR:    [Errno 10013] error while attempting to bind on address ('127.0.0.1', 4595): "
+    "an attempt was made to access a socket in a way forbidden by its access permissions",
+    "OSError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions",
+])
+def test_reserved_port_is_not_reported_as_another_program(line):
+    """Windows 예약 포트(WinError 10013)는 '다른 프로그램' 충돌이 아니다 — netsh로 예약 범위를 확인하게 안내한다.
+    uvicorn 줄은 일반 포트 충돌 패턴(error while attempting to bind)에도 걸리므로 이 규칙이 먼저여야 한다."""
+    d = diagnose("Main", 1, [line])
+    assert "예약" in d.summary
+    assert "netsh interface ipv4 show excludedportrange protocol=tcp" in d.advice
+
+
+def test_port_conflict_advice_lists_every_service_port_including_asr():
+    d = diagnose("Main", 1, ["[Errno 10048] error while attempting to bind on address ('0.0.0.0', 3545)"])
+    assert "포트 충돌" in d.summary
+    for port in ("3545", "3546", "3982", "4595", "3983"):
+        assert port in d.advice
+
+
+def test_llama_server_bind_failure_is_a_port_conflict():
+    """llama-server는 바인드 실패를 errno 없이 이 한 줄로 남긴다(b10903 llama-server-impl.dll 실측 문자열)."""
+    d = diagnose("ASR", 1, ["srv    init: couldn't bind HTTP server socket, hostname: 127.0.0.1, port: 3983"])
+    assert "포트 충돌" in d.summary
+    assert "3983" in d.advice

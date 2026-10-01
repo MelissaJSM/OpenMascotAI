@@ -3,32 +3,42 @@
 # 서버 자체 업데이트 적용기 — 관리 패널이 종료된 뒤 stage의 파일을 설치본에 옮기고 재기동한다.
 # 진입점: scripts/apply_update.py(별도 프로세스, stage 안의 새 버전 모듈을 import)가 Applier.run_all을 부른다.
 # lock_pid·pid_alive는 UpdateService가 "적용기가 아직 도는가" 판정에 재사용한다.
+# 덮어쓰기 전에 _update/journal.json(버전·쓰는 순서대로의 대상 목록·단계)을 쓰고, 성공·롤백 완료 때 _update/result.json을
+# 남긴다 — 창을 닫거나 전원이 끊겨 결과 표식이 없으면 다음 기동이 저널로 백업에서 되돌린다(보고서 D10, journal.py).
+# 진입점·복원 모듈(BOOTSTRAP_FIRST)을 먼저 써서, 어디서 끊겨도 진입점이 import 전에 복원을 부를 수 있게 한다.
 # EN: Stdlib-only applier run as a detached process by scripts/apply_update.py after the manager exits:
 #     waits for the old pid, backs up, overwrites/deletes per the manifest plan, runs pip if requirements
-#     changed, and relaunches — rolling back from the backup on any failure.
+#     changed, and relaunches — rolling back from the backup on any failure. A journal written before the first
+#     overwrite and a result marker written at the end let the next panel start restore an interrupted apply.
 # ──────────────────────────────────────────────────────────────────────────────
 """적용기 — stage(새 버전)를 root(설치본)에 적용한다. 표준 라이브러리만.
 
-클라이언트 UpdateApplier와 같은 원칙: 구 프로세스 종료 대기 → 백업 → 교체·삭제 → (pip) → 검증 → 재기동,
+클라이언트 UpdateApplier와 같은 원칙: 구 프로세스 종료 대기 → 백업 → 저널 → 교체·삭제 → (pip) → 결과 표식 → 재기동,
 실패 시 백업에서 전부 복원하고 구 버전을 띄운다. 프로세스 관련 호출(run/spawn/pid_alive/sleep)은 주입해
 테스트에서 대체한다. 모든 단계를 log 콜백으로 남긴다(적용기는 _update/apply.log + 콘솔에 기록).
 동시 실행 방지를 위해 run_all 동안 _update/apply.lock(pid)을 쥔다 — 이미 다른 적용기가 살아 있으면
-아무것도 손대지 않고 즉시 실패한다."""
+아무것도 손대지 않고 즉시 실패한다. 결과 표식(ok·rolled_back)을 남기기 전에는 백업을 지우지 않는다."""
 import os
 import shutil
 import subprocess
 import time
 
+from Core.manager.update import journal
 from Core.manager.update import manifest as mf
 
 # run_all 종료 코드 — 0 성공·재기동 OK, 1 적용 실패(롤백·구 버전 재기동 시도), 2 적용은 됐으나 재기동 실패.
 EXIT_OK, EXIT_FAILED, EXIT_RELAUNCH_FAILED = 0, 1, 2
-# <root>/_update/backup — 덮어쓰기·삭제 전 원본 보관(성공 시 삭제).
-BACKUP_DIR = "backup"
+# <root>/_update/backup — 덮어쓰기·삭제 전 원본 보관(결과 표식을 남긴 뒤 삭제).
+BACKUP_DIR = journal.BACKUP_DIR
 # <root>/_update/apply.lock — 적용기 pid(동시 실행 방지·서비스의 "실행 중" 판정).
 LOCK_NAME = "apply.lock"
 # 적용 전후 sha 비교로 pip 재설치 필요 여부를 정한다.
 REQ_REL = "requirements.txt"
+# 나머지보다 먼저 쓰는 부트스트랩 파일 — 진입점(이 파일이 import 전에 저널 복원을 부른다)과 복원에 필요한 모듈.
+# 매니페스트(경로 이름) 순서로 쓰면 새 모듈을 가져오는 파일이 그 모듈보다 먼저 덮여, 그 사이에 끊긴 설치본은 import가 안 돼
+# 복원할 기회가 없다(보고서 D10). 나머지는 패키지 __init__.py까지 매니페스트 순서다 — __init__.py를 앞당기면 그것이 가져오는
+# 새 모듈을 쓸 때까지 그 패키지 import가 깨진 채로 남는다(진입점이 복원 전에 지나는 Core.runtime이면 복원 전에 죽는다).
+BOOTSTRAP_FIRST = ("openmascotai.py", "Core/manager/update/manifest.py", "Core/manager/update/journal.py")
 
 
 def pid_alive(pid: int) -> bool:
@@ -116,6 +126,7 @@ class Applier:
         self.root, self.stage, self.log = root, stage, log
         self._run, self._spawn, self._alive, self._sleep = run, spawn, pid_alive, sleep
         self.exit_timeout = exit_timeout
+        self._update_dir = os.path.join(root, "_update")   # 저널·결과 표식·백업·잠금이 놓이는 작업 폴더
         self._backup = os.path.join(root, "_update", BACKUP_DIR)
         self._lock_path = os.path.join(root, "_update", LOCK_NAME)
         self._req_changed = False
@@ -213,8 +224,10 @@ class Applier:
     def _apply(self, new_m: dict, python_exe: str):
         """실제 교체 단계 — 어느 지점에서든 예외가 나면 run_all이 _rollback을 부른다.
 
-        stage 검증 → 계획(plan) → 백업 폴더 초기화 → 1) 덮어쓰기 2) 삭제 3) 매니페스트 교체 4) __pycache__ 정리
-        5) requirements 변경 시 pip. 끝까지 성공하면 백업 폴더를 지운다.
+        stage 검증 → 계획(plan) → 백업 폴더 초기화 → 저널(쓰는 순서대로의 대상 목록·부트스트랩 목록·단계 files) →
+        1) 덮어쓰기(부트스트랩 먼저 — _write_order) 2) 삭제 3) 매니페스트 교체 4) __pycache__ 정리 5) requirements 변경 시
+        저널 단계를 pip로 바꾸고 pip. 끝까지 성공하면 결과 표식(ok)을 남긴 뒤에야 백업 폴더를 지운다 — 창이 닫히거나 전원이
+        끊겨 표식이 없으면 진입점·다음 기동이 저널로 되돌린다(보고서 D10).
         """
         self._req_changed = False
         errors = mf.verify_stage(self.stage, new_m)
@@ -222,13 +235,17 @@ class Applier:
             raise RuntimeError("stage 검증 실패: " + "; ".join(errors[:5]))
         old_m = mf.load(os.path.join(self.root, mf.MANIFEST_NAME))
         p = mf.plan(old_m, new_m)
+        order, bootstrap = self._write_order(p.overwrite)
         shutil.rmtree(self._backup, ignore_errors=True)
         os.makedirs(self._backup, exist_ok=True)
+        journal.clear(self._update_dir)
+        journal.write_journal(self._update_dir, new_m.get("version"), self._targets(order, p.delete),
+                              stage="files", bootstrap=bootstrap)
 
         req_before = self._sha_if_exists(os.path.join(self.root, REQ_REL))
 
-        # 1) 덮어쓰기(임시 파일 → os.replace), 기존은 백업
-        for rel in p.overwrite:
+        # 1) 덮어쓰기(임시 파일 → os.replace), 기존은 백업 — 부트스트랩 파일이 먼저
+        for rel in order:
             self._write_file(rel, os.path.join(self.stage, *rel.split("/")))
         # 2) 이전 매니페스트에만 있던 파일 삭제(백업 후)
         for rel in p.delete:
@@ -243,11 +260,12 @@ class Applier:
                 for d in list(dirnames):
                     if d == "__pycache__":
                         shutil.rmtree(os.path.join(dirpath, d), ignore_errors=True); dirnames.remove(d)
-        self.log(f"overwrote {len(p.overwrite)} files, deleted {len(self._deleted)}")
+        self.log(f"overwrote {len(order)} files (bootstrap first: {len(bootstrap)}), deleted {len(self._deleted)}")
         # 5) requirements 변경 시 pip
         req_after = self._sha_if_exists(os.path.join(self.root, REQ_REL))
         self._req_changed = bool(req_after and req_after != req_before)
         if self._req_changed:
+            journal.set_stage(self._update_dir, "pip")
             cmd = [python_exe, "-m", "pip", "install", "-r", os.path.join(self.root, REQ_REL)]
             self.log("pip: " + " ".join(cmd))
             rc = self._run(cmd, lambda line: self.log("pip | " + line))
@@ -257,10 +275,37 @@ class Applier:
                           "(Linux: build-essential/python3-dev 필요할 수 있음)")
                 raise RuntimeError("pip install 실패")
             self.log("pip ok")
+        journal.write_result(self._update_dir, journal.RESULT_OK)    # 표식이 먼저 — 그 뒤에야 백업을 지운다
         shutil.rmtree(self._backup, ignore_errors=True)
 
+    def _write_order(self, overwrite: list) -> tuple[list, list]:
+        """덮어쓸 순서와 그 앞머리의 부트스트랩 목록 — (순서, 부트스트랩).
+
+        부트스트랩 = BOOTSTRAP_FIRST(진입점·manifest·journal) 중 이번에 쓰는 것. 나머지는 패키지 __init__.py까지 매니페스트
+        순서 그대로다. 진입점이 맨 먼저라 그 뒤 어디서 끊겨도 다음 기동이 import 전에 저널 복원을 부른다(진입점보다 먼저
+        끊기면 설치본은 아직 하나도 바뀌지 않았다). 복원(journal.recover)은 이 순서의 역순이라 진입점이 맨 마지막에 돌아온다.
+        """
+        bootstrap = [rel for rel in BOOTSTRAP_FIRST if rel in overwrite]
+        chosen = set(bootstrap)
+        return bootstrap + [rel for rel in overwrite if rel not in chosen], bootstrap
+
+    def _targets(self, order: list, delete: list) -> list:
+        """저널의 대상 목록(쓰는 순서대로) — 덮어쓸 파일·지울 파일·매니페스트와, 지금(적용 전) 그 파일이 있었는지.
+
+        다음 기동의 복원(journal.recover)이 이것으로 가른다: 백업이 있으면 되돌리고, 없던 파일(새 파일)이 생겼으면 지운다.
+        """
+        out = [{"path": rel, "op": "write", "existed": os.path.isfile(self._abs(rel))} for rel in order]
+        out += [{"path": rel, "op": "delete", "existed": os.path.isfile(self._abs(rel))} for rel in delete]
+        out.append({"path": mf.MANIFEST_NAME, "op": "write",
+                    "existed": os.path.isfile(self._abs(mf.MANIFEST_NAME))})
+        return out
+
     def _rollback(self) -> int:
-        """백업에서 전부 복원. 실패한 파일 수를 돌려준다(0 = 완전 복원)."""
+        """백업에서 전부 복원. 실패한 파일 수를 돌려준다(0 = 완전 복원).
+
+        전부 되돌렸을 때만 결과 표식(rolled_back)을 남기고 백업을 지운다. 일부를 못 되돌렸으면 표식 없이 백업을 남겨
+        다음 기동이 저널로 다시 되돌리게 한다(보고서 D10).
+        """
         failed = 0
         for rel, had_backup in reversed(self._written):
             dst = self._abs(rel); b = os.path.join(self._backup, *rel.split("/"))
@@ -277,6 +322,14 @@ class Applier:
                 os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copy2(b, dst)
             except Exception as e:
                 failed += 1; self.log(f"ROLLBACK restore {rel} FAILED: {e}")
+        if failed:
+            self.log(f"rollback incomplete — backup kept at {self._backup} (next panel start retries the restore)")
+            return failed
+        try:
+            journal.write_result(self._update_dir, journal.RESULT_ROLLED_BACK)
+        except OSError as e:
+            self.log(f"result marker FAILED ({e}) — backup kept (next panel start restores again)")
+            return failed
         shutil.rmtree(self._backup, ignore_errors=True)
         return failed
 
@@ -286,10 +339,16 @@ class Applier:
         return os.path.join(self.root, *rel.split("/"))
 
     def _backup_file(self, rel: str, src: str):
-        """src를 백업 폴더의 같은 상대경로에 복사(메타데이터 포함)."""
+        """src를 백업 폴더의 같은 상대경로에 복사(메타데이터 포함) — 임시 이름(.bakpart)에 복사한 뒤 이름을 바꾼다.
+
+        백업 자리에 파일이 있으면 완전한 원본이라는 뜻이 된다 — 복사 도중 끊겨도 다음 기동의 복원이 반쪽 백업으로
+        멀쩡한 원본을 덮지 않는다(journal.recover).
+        """
         b = os.path.join(self._backup, *rel.split("/"))
         os.makedirs(os.path.dirname(b), exist_ok=True)
-        shutil.copy2(src, b)
+        tmp = b + ".bakpart"
+        shutil.copy2(src, tmp)
+        os.replace(tmp, b)
 
     def _write_file(self, rel: str, src: str):
         """src(stage 파일)를 root/rel에 놓는다 — 기존 파일은 먼저 백업, 임시 파일(.updtmp)에 복사한 뒤 os.replace로 교체.

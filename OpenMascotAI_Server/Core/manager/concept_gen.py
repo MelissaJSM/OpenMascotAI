@@ -210,6 +210,7 @@ async def _spawn_llama(api_key: str):
     import Core.hardware.gpu_info as gpu_info
     from Core.LlamaCpp import backend_select, binaries
     from Core.LlamaCpp.server_args import build_server_args, llm_total_context, resolve_model_files
+    from Core.runtime import job_object
     from Core.runtime.process_utils import force_free_port, is_port_free
 
     workdir = os.getcwd()
@@ -274,6 +275,8 @@ async def _spawn_llama(api_key: str):
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
     except OSError as e:
         raise ConceptGenError(ui_text("llama-server 기동 실패 — {0}", exc_text(e)))
+    # 생성 중 패널이 강제 종료돼도 VRAM을 쥔 임시 서버가 남지 않게 감독자 자식과 같은 잡에 넣는다(조사 A2 #15).
+    job_object.assign_child(getattr(proc, "pid", None))
     return proc, decision
 
 

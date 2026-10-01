@@ -946,8 +946,9 @@ def test_update_tab_confirms_and_speaks_plainly():
     assert "s.size_bytes" in confirm and "dirty.isDirty()" in confirm and "serverRunning" in confirm
     check = _fn_body(upd, "async function onCheck()")
     assert "관리 서버에 요청하지 못했습니다" in check.split("catch (e)")[1]
+    # 서버가 검증 단계 사이마다 취소를 보므로(보고서 D12) [취소]는 준비 완료(staged)부터만 끈다
     locked = re.search(r"CANCEL_LOCKED_STAGES\s*=\s*\[([^\]]*)\]", upd)
-    assert locked and set(re.findall(r'"([a-z]+)"', locked.group(1))) == {"verifying", "staged", "applying"}
+    assert locked and set(re.findall(r'"([a-z]+)"', locked.group(1))) == {"staged", "applying"}
     assert "CANCEL_LOCKED_STAGES.includes(" in _fn_body(upd, "function renderCancel()")
 
 
@@ -963,6 +964,19 @@ def test_library_cancel_confirm_and_failed_rows():
     assert 't("다시 시도")' in row and 't("다운로드")' in row and "start.textContent" in row, "실패 행 버튼은 [다시 시도]"
     assert "DOWNLOAD_ERROR_TEXT[payload.error_code]" in row
     assert ".card.lib-row-error" in _read_css("style.css")
+
+
+def test_library_error_codes_match_server_download_codes():
+    """웹 DOWNLOAD_ERROR_TEXT의 코드는 서버 다운로드 실패 코드(download_http.ERROR_CODES) 안에 있고, 같은 코드의 서버 상태 줄과
+    문구가 같다 — 서버 문구와 웹 문구가 같은 번역 키를 쓴다(보고서 D17·U12)."""
+    from Core.manager.download_http import ERROR_CODES
+    from Core.manager.download_jobs import _ERROR_STATUS
+    lib = _read("tabs/library.js")
+    m = re.search(r"const DOWNLOAD_ERROR_TEXT = \{([\s\S]*?)\n\};", lib)
+    texts = dict(re.findall(r'\b([a-z_]+): "([^"]+)"', m.group(1)))
+    assert texts and set(texts) <= set(ERROR_CODES)
+    for code, text in texts.items():
+        assert _ERROR_STATUS[code] == text, code
 
 
 def test_concept_generation_asks_before_overwriting_and_can_undo_once():

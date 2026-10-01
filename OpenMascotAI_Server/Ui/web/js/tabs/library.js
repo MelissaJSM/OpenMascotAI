@@ -10,7 +10,8 @@
 //     (setLlamaTitles — Ui/download_controller.py 줄 173~180 + 스펙 2026-09-07 §3-5)
 //   · 받은 양이 있을 때 [취소]는 먼저 묻는다(취소하면 받던 파일이 지워질 수 있다). 실패한 행은 빨강 테두리·상태 글자에
 //     [다운로드]가 [다시 시도]로 바뀐다 — 같은 항목을 다시 요청한다(보고서 U12, 색 규칙은 asr.js와 같다).
-//     서버가 실패 사유 코드(error_code)를 실으면 예외 이름 대신 DOWNLOAD_ERROR_TEXT 문구를 쓴다(서버 쪽은 다음 묶음).
+//     서버가 실은 실패 사유 코드(error_code — 서버 download_http.ERROR_CODES)가 이 표에 있으면 예외 이름 대신
+//     DOWNLOAD_ERROR_TEXT 문구를 쓰고, 표에 없는 코드(not_found·verify_failed·unknown)는 서버의 사람 말 상태 줄을 쓴다.
 // 모듈 계약: init(state)만 — 다운로드 탭은 config와 무관하므로
 // applyConfig/collectConfig는 두지 않는다.
 // EN: Library tab — download rows for essentials, Gemma4 QAT models and character LoRAs. The server owns progress
@@ -41,7 +42,7 @@ const ROW_TITLES = {
 };
 
 // 실패 사유 코드 → 할 일 문장(보고서 U12). 서버가 download_progress에 error_code를 실으면 예외 이름(상태: 에러 (ConnectError))
-// 대신 이 문구를 보인다 — 코드를 싣는 쪽은 서버 다운로드 묶음(S4 D17)이고, 이름을 바꾸면 여기도 함께 바꾼다.
+// 대신 이 문구를 보인다 — 코드를 싣는 쪽은 서버 Core/manager/download_http.py(S4 D17)이고, 이름을 바꾸면 여기도 함께 바꾼다.
 // 코드가 없거나 모르는 코드면 서버 status_text 그대로. 문구는 원문 — 쓰는 곳에서 t()
 const DOWNLOAD_ERROR_TEXT = {
   network: "상태: 연결 실패 — 인터넷 연결을 확인하고 다시 시도하세요", // loc-key

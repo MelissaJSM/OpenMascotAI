@@ -164,7 +164,7 @@ def test_hf_files_job_downloads_only_listed_files(tmp_path, monkeypatch):
 
 
 def test_hf_files_job_errors_on_missing_repo_file(tmp_path, monkeypatch):
-    """리포에 없는 파일명은 조용히 건너뛰지 않고 에러로 보고한다."""
+    """리포에 없는 파일명은 조용히 건너뛰지 않고 에러로 보고한다 — 사람 말 코드 not_found(보고서 D17)."""
     import Core.manager.download_jobs as jobs
 
     class _Info:
@@ -180,7 +180,7 @@ def test_hf_files_job_errors_on_missing_repo_file(tmp_path, monkeypatch):
     job = jobs.HfFilesJob(bus, "Asr", "repo", str(tmp_path), ("a.gguf",))
     job.run()
 
-    assert bus.events[-2][1]["error"] == "RuntimeError"
+    assert bus.events[-2][1]["error"] and bus.events[-2][1]["error_code"] == "not_found"
 
 
 # ── 기동 점검(essential_check) — hf_files 판정 ────────────────────────────────

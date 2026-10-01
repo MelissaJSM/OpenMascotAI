@@ -9,12 +9,16 @@
 # 조회·다운로드는 Core/LlamaCpp/releases.py가 클릭 시점에 수행합니다.
 # downloads.DownloadManager가 기동 시 build_*_registry/items로 잡 목록을 만들고, startup_checks가
 # build_essential_registry로 필수 파일 점검을 돌리며, routes/system.py가 lora_items_payload로 UI 행을 그린다.
+# 고정 URL 자산(GptSoVits·ffmpeg)은 sha256·크기를 여기 고정해 받은 뒤 대조한다(보안 S12).
 # EN: Static registry of downloadable assets — Gemma4 QAT model repos, essential files (llama.cpp
 #     Vulkan/CUDA, GptSoVits, ffmpeg, emotion/ASR/speaker models) and per-character LoRA items.
+#     Fixed-URL archives carry a pinned sha256/size; LoRA items pick the closest *.lora.gguf in their repo.
 #     Consumed by DownloadManager (job construction), startup_checks (essential-file check) and routes/system.py.
 # ──────────────────────────────────────────────────────────────────────────────
+import difflib
 import os
 import platform
+import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
@@ -68,6 +72,14 @@ GPTSOVITS_URL = ("https://github.com/MelissaJSM/ProjectLucia_Finetuning_Server"
                  "/releases/download/gptsovits/GptSoVits.zip")
 FFMPEG_URL = ("https://github.com/MelissaJSM/ProjectLucia_Finetuning_Server"
               "/releases/download/ffmpeg/ffmpeg.zip")
+# 고정 URL 자산의 무결성 기준(보안 S12) — 받은 zip의 sha256·크기가 이 값과 다르면 풀지 않는다(verify_failed).
+# 2026-10-01 위 두 주소(로그인 없이 받아짐, 저장소 이름 그대로)에서 받아 계산한 값이며 GitHub 릴리스 API의 digest와 같다.
+# ※ GptSoVits.zip(또는 ffmpeg.zip)을 다시 올리면 같은 릴리스에서 이 해시·크기도 반드시 함께 갱신한다 —
+#   갱신하지 않으면 새 설치에서 TTS 엔진을 받을 수 없다(검증 실패).
+GPTSOVITS_SHA256 = "008e7782bc795a6c33c77f004438c5cd88ed5c1c3e66c177a0bd822fc5a2cea9"
+GPTSOVITS_SIZE = 722334988
+FFMPEG_SHA256 = "345548ad90d27c0d3d20abbcaa29543fd4a098604866582b77643db868a1fe41"
+FFMPEG_SIZE = 93678074
 EMOTION_REPO = "MelissaJ/koelectra-emotion-7-emotion-base-onnx"
 
 # 화자 인식(내 목소리만 듣기, 2026-09-02) — sherpa-onnx 배포 화자 임베딩 모델 모음.
@@ -90,8 +102,11 @@ class EssentialItem:
     extract_dir: str = ""  # 지정 시 다운로드 후 이 폴더로 해제하고 아카이브 삭제
     enabled: bool = True       # False면 다운로드 불가 — UI는 버튼 비활성 + 사유 표시
     disabled_reason: str = ""  # 비활성 사유 (상태 라벨에 표시) — ui_text(UiText)면 받는 쪽이 번역
-    files: tuple = ()   # kind="hf_files": source 리포에서 받을 파일명 목록
+    files: tuple = ()   # kind="hf_files": 저장 이름 목록(보통 source 리포의 파일 이름 그대로)
     cuda_version: str = ""     # kind="latest_release"의 CUDA 항목: 받을 CUDA 버전 ("12.4"/"13.3")
+    sha256: str = ""    # kind="direct_archive": 받은 파일이 맞아야 할 sha256(보안 S12) — 빈 값이면 대조 안 함
+    size: int = 0       # 위 sha256과 짝인 파일 크기(바이트) — 공간 확인·상태 size_bytes에도 쓴다
+    lora_of: tuple = ()        # LoRA 항목: (캐릭터, 사이즈 키) — 리포의 *.lora.gguf 중 가장 가까운 것을 고른다(R3)
 
 
 def build_essential_registry(system: Optional[str] = None, gpus=None) -> List[EssentialItem]:
@@ -129,6 +144,7 @@ def build_essential_registry(system: Optional[str] = None, gpus=None) -> List[Es
             source=GPTSOVITS_URL,
             save_dir=lib,
             extract_dir=os.path.join(lib, "GptSoVits"),
+            sha256=GPTSOVITS_SHA256, size=GPTSOVITS_SIZE,
         ),
         EssentialItem(
             key="Ffmpeg", kind="direct_archive",
@@ -138,6 +154,7 @@ def build_essential_registry(system: Optional[str] = None, gpus=None) -> List[Es
             enabled=(system == "Windows"),
             disabled_reason="" if system == "Windows"
                             else ui_text("윈도우 전용 (리눅스는 시스템 ffmpeg 사용)"),
+            sha256=FFMPEG_SHA256, size=FFMPEG_SIZE,
         ),
         EssentialItem(
             key="Emotion", kind="hf_repo", source=EMOTION_REPO,
@@ -174,16 +191,61 @@ def build_asr_optional_item() -> EssentialItem:
 # LoRA 등록부 (라이브러리 탭 "LoRA" 하위 탭) — 스펙 2026-09-02 llm-model-dropdown §5
 # 캐릭터당 HF 리포 1개, 그 안에 Gemma4 사이즈별 파일 1개. 저장 위치는 해당 모델 폴더
 # (Models/LLM/<사이즈 키>/)라 LLM 탭의 LoRA 드롭다운(폴더 안 *lora*.gguf)에 바로 뜬다.
-# 리포 ID가 빈 문자열이면 미업로드 — 잡은 안내만 보고한다(HfFilesJob 가드).
+# 리포 ID가 빈 문자열이면 미업로드 — 잡은 안내만 보고하고 상태 available=False(웹은 "준비 중").
+# 리포 안의 파일 이름은 규칙과 달라도 된다 — pick_lora_file이 *.lora.gguf 중 가장 가까운 것을 골라
+# 저장은 규칙 이름(lora_filename)으로 한다(R3: About이 가리키는 리포의 파일은 lucia_gemma4_31B_qat_gguf.lora.gguf).
 # ──────────────────────────────────────────────────────────────────────────────
 LORA_CHARACTERS = (("lucia", "루시아"), ("hiyori", "히요리"))   # loc-ignore — 캐릭터 이름(번역 대상 아님, 스펙 §2)
 LORA_REPOS = {"lucia": "", "hiyori": ""}   # 업로드 후 "MelissaJ/lucia-gemma4-lora-gguf" 형태로 채운다
 LORA_FILENAME_RULE = "{캐릭터}-{모델키 소문자}.lora.gguf"   # loc-ignore — 툴팁은 영어 표기 규칙을 템플릿에 따로 둔다
+_LORA_SUFFIX = ".lora.gguf"
+# 사이즈 키 → 파일 이름 안의 크기 표기(영숫자만 남긴 소문자) — 다른 크기 파일을 고르지 않게 가른다.
+_LORA_SIZE_TOKENS = {
+    "Gemma4_e2b": "e2b",
+    "Gemma4_e4b": "e4b",
+    "Gemma4_12b": "12b",
+    "Gemma4_26b_a4b": "26ba4b",
+    "Gemma4_31b": "31b",
+}
 
 
 def lora_filename(character: str, size_key: str) -> str:
     """LoRA GGUF 파일명 규칙 — LORA_FILENAME_RULE의 단일 구현. UI 툴팁이 이 규칙을 안내한다."""
     return f"{character}-{size_key.lower()}.lora.gguf"
+
+
+def _lora_norm(name: str) -> str:
+    """비교용 이름 — 소문자, .lora.gguf 접미 제거, 영숫자만(구분자 -·_·. 차이를 없앤다)."""
+    low = name.lower()
+    if low.endswith(_LORA_SUFFIX):
+        low = low[:-len(_LORA_SUFFIX)]
+    return re.sub(r"[^0-9a-z]", "", low)
+
+
+def pick_lora_file(names, character: str, size_key: str, shared_rows: int = 1):
+    """리포 파일 이름 목록에서 이 캐릭터·크기의 LoRA(*.lora.gguf)를 고른다 — 없으면 None(받지 않는다).
+
+    1) 등록 이름(lora_filename)과 같으면(대소문자 무시) 그것. 그 밖의 후보는 파일 이름에 캐릭터(예: lucia)가 든 것만이다 —
+    같은 크기라도 다른 캐릭터 LoRA를 고르지 않는다. 2) 후보 중 이 크기 표기(_LORA_SIZE_TOKENS)가 든 것 — 여럿이면 등록
+    이름과 가장 비슷한 것. 3) 크기 표기가 하나도 없는 후보가 리포에 하나뿐이면 그것 — 단 그 리포를 쓰는 행이 이것 하나일
+    때만(shared_rows == 1, 크기별 리포). 여러 크기 행이 같은 리포를 쓰면 모든 행이 같은 파일을 받게 되므로 고르지 않는다.
+    """
+    loras = [n for n in names if n.lower().endswith(_LORA_SUFFIX)]
+    want = lora_filename(character, size_key)
+    for name in loras:
+        if name.lower() == want.lower():
+            return name
+    mine = [n for n in loras if _lora_norm(character) in _lora_norm(n)]
+    token = _LORA_SIZE_TOKENS.get(size_key, _lora_norm(size_key))
+    sized = [n for n in mine if token in _lora_norm(n)]
+    if len(sized) == 1:
+        return sized[0]
+    if sized:
+        return max(sized, key=lambda n: difflib.SequenceMatcher(None, _lora_norm(n), _lora_norm(want)).ratio())
+    unsized = [n for n in mine if not any(t in _lora_norm(n) for t in _LORA_SIZE_TOKENS.values())]
+    if shared_rows == 1 and len(loras) == 1 and unsized == loras:
+        return unsized[0]
+    return None
 
 
 def _lora_pairs():
@@ -204,6 +266,7 @@ def build_lora_items(download_dir: Optional[str] = None) -> List[EssentialItem]:
             source=LORA_REPOS[character],
             save_dir=os.path.join(base, "LLM", size_key),
             files=(lora_filename(character, size_key),),
+            lora_of=(character, size_key),
         ))
     return items
 

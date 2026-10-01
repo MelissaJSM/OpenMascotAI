@@ -4,13 +4,17 @@
 # 798~834 이식). Core/manager/supervisor.py의 Supervisor에 믹스인된다 — 단독 사용 불가.
 # 전제 속성(전부 Supervisor.__init__에서 초기화): self.workdir / self.host /
 #   self.port / self.module_spec / self.venv_dir / self.python_exe /
-#   self.llm_backend_decision / self._llm_gpus / self._llm_fallback_pending / self._child_api_keys
+#   self.llm_backend_decision / self._llm_gpus / self._llm_fallback_pending / self._child_api_keys /
+#   self._tts_launch / self._tts_ready_seen / self._tts_retry_used / self._port_conflict
 # 루프백 보조 서버 키(보안 부록 S9): LLM과 같이 TTS·ASR도 기동마다 비밀값을 만든다 — TTS는 런처(Core/speech/tts_launcher.py)
 #   env의 TTS_API_KEY로, ASR(llama-server)은 --api-key 인자로 받고, 메인 서버 env에 같은 값(TTS_API_KEY·ASR_API_KEY)이 실린다.
 # 전제 메서드(Supervisor 코어 제공): _spawn / _mark_error_hint / _set_overall /
 #   _set_service / _publish / _error_teardown_locked
 # 진입점: Supervisor._start_locked이 _prepare_environment → _check_and_free_startup_ports →
 #   _start_llm[_api] → _start_tts → _start_asr → _start_main 순으로 부른다.
+# 서비스 포트 규칙(_service_ports — 로컬 LLM·켠 TTS·켠 ASR만)은 기동 검사와 정지 정리(Supervisor._stop_locked)가 함께 쓴다 —
+#   꺼진 서비스 포트를 쓰는 남의 프로그램은 건드리지 않는다(보고서 D1). _start_tts는 TTS 기동 인자·키를 보관해(_tts_launch)
+#   준비 전 크래시를 같은 키로 한 번 다시 띄우게 한다(Supervisor._schedule_tts_retry, 보고서 D4).
 # EN: Launch half of Supervisor (mixin): builds env/ports, decides the llama.cpp backend, resolves model
 #     files, composes llama-server/TTS/ASR/uvicorn command lines and spawns them, with the CUDA->Vulkan
 #     one-shot fallback. Called only from Supervisor._start_locked in supervisor.py.
@@ -33,7 +37,7 @@ from Core.LlamaCpp.server_args import (build_server_args, llm_total_context,
 from Core.manager.managed_process import init_server_settings
 from Core.runtime.ui_text import ui_str, ui_text
 from Core.runtime.process_utils import (force_free_port, is_port_free,
-                                        probe_host)
+                                        port_conflict, probe_host)
 from Core.runtime.runtime_control import SUPERVISOR_ENV
 
 logger = logging.getLogger("system.server_control.launch")
@@ -381,8 +385,14 @@ class SupervisorLaunchMixin:
 
         api_v2.py를 직접 띄우지 않고 런처(Core/speech/tts_launcher.py)를 같은 인자·같은 작업 폴더(Lib/GptSoVits)로 띄운다 —
         런처가 제어 라우트를 떼고 기동 키를 요구한다. 키는 기동마다 새로 만들어 env_tts에만 싣고(인자·로그에는 없음)
-        메인 서버 env로 넘길 몫(_child_api_keys)에 적어 둔다."""
+        메인 서버 env로 넘길 몫(_child_api_keys)에 적어 둔다.
+        기동 인자·키는 _tts_launch에도 보관한다 — 준비 전에 죽으면 감독자가 같은 인자·같은 키로 한 번 다시 띄운다(보고서 D4).
+        재시도 상태(준비 기록·재시도 사용)는 기동마다 새로 시작한다."""
         project_root = self.workdir
+        # 지난 세션의 재시도·준비 기록을 끌고 가지 않는다 — 재시도 기회는 기동마다 한 번
+        self._tts_launch = None
+        self._tts_ready_seen = False
+        self._tts_retry_used = False
 
         tts_mode = int(getattr(server_config.TTS, "TTS_MODE", 0))
         if tts_mode != 0:
@@ -413,6 +423,8 @@ class SupervisorLaunchMixin:
 
             logger.info(f"TTS 시작 (device={tts_device}): {' '.join(tts_args)}")
             self._set_service("tts", "booting")
+            # 재시도용 사본 — 키를 새로 만들면 이미 메인 env에 실린 키와 어긋난다(_retry_tts_boot)
+            self._tts_launch = (pyexe, list(tts_args), tts_cwd, dict(env_tts))
             if not await self._spawn("tts", pyexe, tts_args, tts_cwd, env_tts):
                 return False
             logger.info("[TTS] 프로세스 시작됨")
@@ -561,28 +573,39 @@ class SupervisorLaunchMixin:
 
         return env
 
+    def _service_ports(self) -> dict:
+        """보조 서비스 포트 규칙 — {"llm"|"tts"|"asr": (host, port, 켜짐)}. 기동 검사와 정지 정리가 같은 규칙을 쓴다(보고서 D1).
+
+        켜짐: 로컬 모드의 LLM(API 모드는 llama-server를 띄우지 않는다), TTS_MODE≠0인 TTS, ASR_ENABLED인 ASR.
+        꺼진 서비스는 우리가 띄우지 않으므로 그 포트를 쓰는 무관한 프로그램을 건드리지 않는다.
+        """
+        ports = server_config.PORTS
+        return {
+            "llm": (ports.LLAMA_HOST, ports.LLAMA_PORT, not server_config.is_api_mode()),
+            "tts": (ports.TTS_HOST, ports.TTS_PORT, int(getattr(server_config.TTS, "TTS_MODE", 0)) != 0),
+            "asr": (ports.ASR_HOST, ports.ASR_PORT, bool(getattr(server_config.ASR, "ASR_ENABLED", False))),
+        }
+
     def _check_and_free_startup_ports(self) -> bool:
-        """서버 시작 전, Main/Audio/LLM/TTS/ASR가 사용할 모든 포트가 비어있는지 확인하고
+        """서버 시작 전, Main/Audio와 켠 보조 서비스(LLM/TTS/ASR)가 사용할 포트가 비어있는지 확인하고
         점유 중이면 정리를 시도합니다. 이전 실행에서 비정상 종료된 LLM/TTS 프로세스가
-        포트를 계속 붙잡고 있으면 새 프로세스가 바인딩에 실패하므로 반드시 확인해야 합니다."""
+        포트를 계속 붙잡고 있으면 새 프로세스가 바인딩에 실패하므로 반드시 확인해야 합니다.
+
+        정리는 우리 고아만 끈다(force_free_port). 남의 프로그램이 쥐었으면 끄지 않고 (포트, 그 프로그램 목록)을
+        self._port_conflict에 남긴 뒤 False — _start_locked가 [진단]에 그 이름·PID를 싣는다(보고서 D1).
+        """
+        self._port_conflict = None
         ports_to_check = [
             (self.host, self.port),
             (server_config.PORTS.AUDIO_SERVER_HOST, server_config.PORTS.AUDIO_SERVER_PORT),
         ]
-        # LLM 포트는 로컬 모드에서만 — API 모드는 llama-server를 띄우지 않는다
-        if not server_config.is_api_mode():
-            ports_to_check.append((server_config.PORTS.LLAMA_HOST, server_config.PORTS.LLAMA_PORT))
-        # TTS 비활성화 시에는 TTS 서버를 띄우지 않으므로, 해당 포트를 점유 중인
-        # 무관한 프로세스를 강제 종료하지 않도록 검사 대상에서 제외한다.
-        if int(getattr(server_config.TTS, "TTS_MODE", 0)) != 0:
-            ports_to_check.append((server_config.PORTS.TTS_HOST, server_config.PORTS.TTS_PORT))
-        # ASR 비활성화 시에도 TTS와 같은 이유로 검사 대상에서 제외한다.
-        if bool(getattr(server_config.ASR, "ASR_ENABLED", False)):
-            ports_to_check.append((server_config.PORTS.ASR_HOST, server_config.PORTS.ASR_PORT))
+        # 보조 서비스는 켠 것만 — API 모드의 LLM·꺼진 TTS·ASR 포트를 점유 중인 무관한 프로세스는 검사·정리하지 않는다.
+        ports_to_check += [(host, port) for host, port, enabled in self._service_ports().values() if enabled]
         for host, p in ports_to_check:
             if not is_port_free(host, p):
-                logger.warning(f"포트 {p}가 사용 중입니다. 프로세스 종료를 시도합니다...")
+                logger.warning(f"포트 {p}가 사용 중입니다. 이전 실행의 잔여 프로세스인지 확인합니다...")
                 if not force_free_port(p, retries=3):
+                    self._port_conflict = (p, port_conflict(p))
                     logger.error(f"포트 {p}를 확보할 수 없습니다. 시작을 중단합니다.")
                     return False
         return True

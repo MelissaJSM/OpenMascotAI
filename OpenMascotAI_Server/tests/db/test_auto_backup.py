@@ -1,0 +1,163 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/db/test_auto_backup.py
+# Core/db/auto_backup.py — DB 자동 백업(보고서 D19/F4): 관리 패널 기동 때 하루 1회 스냅샷·최근 N개 보관,
+# 되돌릴 수 없는 작업(대화 로그 전체 삭제·서버 설정 초기화) 직전 1회 스냅샷. 메인 서버 WS 경로도 같은 지점을 지난다.
+# DB_PATH는 tests/conftest.py가 tmp로 격리한다 — 백업 폴더(data/backups)와 ui_prefs.json도 tmp에 생긴다.
+# ──────────────────────────────────────────────────────────────────────────────
+import asyncio
+import logging
+import os
+import sqlite3
+from datetime import datetime, timedelta
+
+import pytest
+
+import Core.runtime.server_config as server_config
+from Core.db import auto_backup
+from Core.db.sql import DatabaseManager
+from Core.runtime import ui_prefs
+
+
+@pytest.fixture
+def db_with_log(tmp_path, monkeypatch):
+    """대화 한 줄이 든 실제 SQLite DB(tmp)."""
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "data" / "lucia.db"))
+    assert DatabaseManager().insert_log("안녕", "반가워", "joy") is not None   # loc-ignore — 테스트 데이터
+    return tmp_path
+
+
+def _backups():
+    folder = auto_backup.backups_dir()
+    return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+
+
+def _count_logs(path):
+    conn = sqlite3.connect(path)
+    try:
+        return conn.execute("SELECT COUNT(*) FROM logs").fetchone()[0]
+    finally:
+        conn.close()
+
+
+def test_backups_live_next_to_the_db(db_with_log):
+    assert auto_backup.backups_dir() == os.path.join(os.path.dirname(server_config.DB_PATH), "backups")
+
+
+def test_daily_snapshot_once_per_day(db_with_log):
+    day1 = datetime(2026, 10, 1, 9, 30, 0)
+    first = auto_backup.daily_snapshot(now=day1)
+    assert first and os.path.basename(first) == "lucia-auto-20261001-093000.db"
+    assert _count_logs(first) == 1                                  # 내용까지 담긴 스냅샷
+    assert auto_backup.daily_snapshot(now=day1 + timedelta(hours=6)) is None      # 같은 날 두 번째 기동
+    second = auto_backup.daily_snapshot(now=day1 + timedelta(days=1))
+    assert second and _backups() == ["lucia-auto-20261001-093000.db", "lucia-auto-20261002-093000.db"]
+
+
+def test_rotation_keeps_the_newest_seven(db_with_log):
+    start = datetime(2026, 10, 1, 8, 0, 0)
+    for i in range(8):
+        assert auto_backup.daily_snapshot(now=start + timedelta(days=i))
+    names = _backups()
+    assert len(names) == 7
+    assert "lucia-auto-20261001-080000.db" not in names            # 8번째에 가장 오래된 것이 지워졌다
+    assert names[-1] == "lucia-auto-20261008-080000.db"
+
+
+def test_rotation_follows_saved_keep_count(db_with_log):
+    ui_prefs.set_auto_backup(keep=2)
+    start = datetime(2026, 10, 1, 8, 0, 0)
+    for i in range(4):
+        auto_backup.daily_snapshot(now=start + timedelta(days=i))
+    assert _backups() == ["lucia-auto-20261003-080000.db", "lucia-auto-20261004-080000.db"]
+
+
+def test_rotation_never_touches_other_files(db_with_log):
+    """보관 회전은 자동 백업 이름만 센다 — 사용자가 넣어 둔 파일·수동 내보내기·복원 전 백업은 그대로."""
+    folder = auto_backup.backups_dir()
+    os.makedirs(folder, exist_ok=True)
+    for name in ("my-copy.db", "lucia-backup-20200101-000000.db"):
+        with open(os.path.join(folder, name), "wb") as f:
+            f.write(b"x")
+    ui_prefs.set_auto_backup(keep=1)
+    start = datetime(2026, 10, 1, 8, 0, 0)
+    for i in range(3):
+        auto_backup.daily_snapshot(now=start + timedelta(days=i))
+    assert _backups() == ["lucia-auto-20261003-080000.db", "lucia-backup-20200101-000000.db", "my-copy.db"]
+
+
+def test_disabled_makes_no_backups(db_with_log):
+    ui_prefs.set_auto_backup(enabled=False)
+    assert auto_backup.daily_snapshot() is None
+    assert auto_backup.before_destructive("clear-logs") is None
+    assert DatabaseManager().delete_all_logs() is True
+    assert _backups() == []
+
+
+def test_no_db_file_means_nothing_to_back_up(tmp_path, monkeypatch):
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "none" / "lucia.db"))
+    assert auto_backup.daily_snapshot() is None and auto_backup.before_destructive("clear-logs") is None
+    assert not os.path.exists(auto_backup.backups_dir())
+
+
+def test_delete_all_logs_snapshots_first(db_with_log):
+    """대화 로그 전체 삭제 직전에 1회 — 백업에는 지우기 전 대화가 들어 있다(공용 지점: DatabaseManager.delete_all_logs)."""
+    assert DatabaseManager().delete_all_logs() is True
+    names = _backups()
+    assert len(names) == 1 and names[0].endswith("-clear-logs.db")
+    assert _count_logs(os.path.join(auto_backup.backups_dir(), names[0])) == 1
+    assert _count_logs(server_config.DB_PATH) == 0
+
+
+def test_main_server_ws_delete_all_path_snapshots_too(db_with_log):
+    """클라 로그창의 [전체 삭제](메인 서버 WS log_delete_all)도 같은 지점을 지난다."""
+    from Core.server.handlers.logs import handle_log_delete_all
+
+    class _WS:
+        def __init__(self): self.sent = []
+        async def send_json(self, obj): self.sent.append(obj)
+
+    ws = _WS()
+    asyncio.run(handle_log_delete_all(ws, {"request_id": "r1"}))
+    assert ws.sent == [{"op": "log_delete_all_result", "request_id": "r1", "ok": True}]
+    names = _backups()
+    assert len(names) == 1 and _count_logs(os.path.join(auto_backup.backups_dir(), names[0])) == 1
+
+
+def test_manager_clear_logs_and_reset_settings_snapshot_first(db_with_log):
+    from Core.manager import db_service
+    assert db_service.clear_logs()["ok"] is True
+    assert db_service.reset_settings()["ok"] is True
+    names = _backups()
+    assert any(n.endswith("-clear-logs.db") for n in names)
+    assert any(n.endswith("-reset-settings.db") for n in names)
+
+
+def test_snapshot_failure_only_warns_and_deletion_proceeds(db_with_log, monkeypatch, caplog):
+    """스냅샷이 실패해도 삭제를 막지 않는다 — 경고만 남긴다."""
+    def boom(self, dest_path):
+        raise OSError("disk full")
+    monkeypatch.setattr(DatabaseManager, "snapshot_to", boom)
+    seen = []
+
+    class _H(logging.Handler):
+        def emit(self, record): seen.append((record.levelno, record.getMessage()))
+
+    h = _H()
+    logging.getLogger("system.db.backup").addHandler(h)
+    try:
+        assert DatabaseManager().delete_all_logs() is True
+    finally:
+        logging.getLogger("system.db.backup").removeHandler(h)
+    assert _count_logs(server_config.DB_PATH) == 0
+    assert any(level == logging.WARNING for level, _ in seen)
+    assert not [n for n in _backups() if not n.endswith(".tmp")]
+
+
+def test_restore_keeps_its_own_pre_restore_backup_without_an_extra_auto_snapshot(db_with_log):
+    """DB 복원은 기존 복원 전 백업(lucia-pre-restore-*.db)이 같은 역할이라 자동 백업을 따로 만들지 않는다."""
+    from Core.manager import db_backup
+    with open(server_config.DB_PATH, "rb") as f:
+        data = f.read()
+    out = db_backup.import_db(data)
+    assert out["ok"] is True and out["backup"].startswith("lucia-pre-restore-")
+    assert _backups() == []

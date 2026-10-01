@@ -7,10 +7,13 @@
 # 진입점: openmascotai.py(관리 패널 런처)가 create_app()을 불러 uvicorn에 넘긴다.
 # 브라우저 경유 요청 방어(Core/runtime/origin_guard): 모든 HTTP 요청은 Host가 루프백 이름이어야 하고(보안 부록 S8),
 # 쓰기 요청·/ws는 Origin이 있으면 루프백 오리진만 통과한다.
+# 기동 때 저장된 진단 로그 파일 설정을 적용하고(보고서 D18), lifespan이 하루 1회 DB 자동 백업과 지난 실행의
+# DB 임시 파일 정리를 백그라운드 스레드로 돌린다(D19/F4·조사 A2 #16).
 # EN: Management-panel FastAPI app factory. create_app() wires EventBus, Supervisor, DownloadManager and
 #     UpdateService into app.state, runs one-time DB/config migrations, mounts routes/ builders, serves
 #     the /ws event channel and static Ui/web. Entered from openmascotai.py. Every HTTP request must carry a
-#     loopback Host; writes and /ws must carry no Origin or a loopback one.
+#     loopback Host; writes and /ws must carry no Origin or a loopback one. At startup it applies the saved
+#     diagnostic-log choice and, in the background, takes the daily DB auto-backup and removes stale DB temp files.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import contextlib
@@ -26,8 +29,9 @@ from fastapi.staticfiles import StaticFiles
 import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
 from Core.__version__ import __version__
+from Core.db import auto_backup
 from Core.db.sql_schema import DEFAULT_SLOT_CONTEXT, LEGACY_SLOT_CONTEXT, PREV_SLOT_CONTEXT
-from Core.manager import db_service, routes, startup_checks
+from Core.manager import db_backup, db_service, diag_log, routes, startup_checks
 from Core.manager.context import ManagerContext
 from Core.manager.downloads import DownloadManager
 from Core.manager.event_bus import EventBus
@@ -138,10 +142,12 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
             (기본: 프로젝트 루트의 config.json). 설정 자체는 DB에서 읽는다 —
             이 파일이 존재하면 기동 시 1회 DB로 흡수 후 .migrated로 개명한다.
         save_dir: 모델 다운로드 폴더 (기본: 프로젝트 루트/Models)
-        run_startup_checks: 기동 점검(필수 파일·업데이트) 백그라운드 실행 여부
+        run_startup_checks: 기동 점검(필수 파일·업데이트)과 DB 유지 작업(하루 1회 자동 백업·임시 파일 정리)을
+            백그라운드로 돌릴지 — 실제 기동은 True, 테스트 앱은 False
     """
     bus = EventBus()
     setup_manager_loggers(bus)
+    diag_log.apply_saved()                 # 진단 로그 파일(기본 꺼짐) — 켜 두었으면 기동 로그부터 남긴다
     _migrate_legacy_config(config_path or server_config.DEFAULT_CFG)
     _apply_db_migrations()
     save_dir = os.path.normpath(save_dir or os.path.join(PROJECT_ROOT, "Models"))
@@ -263,12 +269,26 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         startup_checks.log_llamacpp_update_check()
         startup_checks.log_server_update_check(update_service)
 
+    def _startup_maintenance():
+        """DB 유지 작업(데몬 스레드, 기동 때 한 번) — 지난 실행이 남긴 내보내기·가져오기 임시 파일 정리(조사 A2 #16)와
+        하루 1회 DB 자동 백업(보고서 D19/F4, 기본 켜짐·7개 보관). 둘 다 실패해도 경고만 남긴다."""
+        for step, what in ((db_backup.cleanup_stale_temp_files, "DB 임시 파일 정리"),   # loc-ignore — 로그용 작업 이름
+                           (auto_backup.daily_snapshot, "DB 자동 백업")):   # loc-ignore — 로그용 작업 이름
+            try:
+                step()
+            except Exception as e:
+                logger.warning(f"{what} 실패(무시): {e}")
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        """앱 수명주기 — 시작 시 버스를 루프에 묶고 GPU 루프·기동 점검을 띄우며, 종료 시 자식 프로세스까지 정리한다."""
+        """앱 수명주기 — 시작 시 버스를 루프에 묶고 GPU 루프·기동 점검·DB 유지 작업을 띄우며, 종료 시 자식 프로세스까지 정리한다."""
         bus.bind_loop(asyncio.get_running_loop())
         gpu_task = asyncio.create_task(_gpu_loop())
         if run_startup_checks:
+            # DB 유지 작업도 기동 점검과 같은 게이트 — 실제 기동(openmascotai.py)은 둘 다 돌고, 점검을 끈 테스트 앱은
+            # 스레드가 늦게 돌아 패치가 풀린 뒤 실제 data/(ui_prefs.json·backups)에 닿는 일이 없다.
+            threading.Thread(target=_startup_maintenance, daemon=True,
+                             name="manager-db-maintenance").start()
             threading.Thread(target=_startup_checks, daemon=True,
                              name="manager-startup-checks").start()
         logger.info(f"관리 서버 초기화 완료 (DOWNLOAD_DIR={save_dir})")

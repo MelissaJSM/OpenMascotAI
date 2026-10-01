@@ -141,6 +141,96 @@ def test_state_endpoint(tmp_path, monkeypatch):
         assert body["status"]["llm_backend"] == {"active": None, "label": "", "reason": "", "reason_i18n": None}
 
 
+def test_state_reports_db_error_field(tmp_path, monkeypatch):
+    """DB 열기·설정 읽기 실패 사유를 상태에 싣는다(조사 A2 #16) — 문제 없으면 null, 있으면 문구 + 번역 템플릿(웹 W2 카드)."""
+    from Core.manager import db_service
+    from Core.runtime.ui_text import ui_text
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(db_service, "db_problem", lambda: None)
+        body = c.get("/api/state").json()
+        assert body["db_error"] is None and body["db_error_i18n"] is None
+        monkeypatch.setattr(db_service, "db_problem",
+                            lambda: ui_text("DB 파일을 열 수 없습니다 — {0}", "DatabaseError: file is not a database"))
+        body = c.get("/api/state").json()
+        assert body["db_error"] == "DB 파일을 열 수 없습니다 — DatabaseError: file is not a database"
+        assert body["db_error_i18n"]["tpl"] == "DB 파일을 열 수 없습니다 — {0}"
+
+
+def test_state_rows_carry_install_fields(tmp_path, monkeypatch):
+    """라이브러리 행마다 available·installed·size_bytes를 싣는다(R3·웹 W2 U5) — 리포 ID가 빈 항목은 available=false."""
+    with make_client(tmp_path, monkeypatch) as c:
+        rows = c.get("/api/state").json()["downloads"]
+        assert rows["Gemma4_31b"]["available"] is False and rows["Gemma4_31b"]["installed"] is False
+        assert rows["GptSoVits"]["available"] is True and rows["GptSoVits"]["size_bytes"] == 722334988
+        assert rows["Lora_lucia_Gemma4_31b"]["available"] is False
+
+
+def _startup_app(tmp_path, monkeypatch):
+    """run_startup_checks=True 앱 — 실제 기동(openmascotai.py)과 같은 경로. 점검 본체(네트워크)는 무해화한다."""
+    from Core.manager import startup_checks
+    monkeypatch.setattr(startup_checks, "log_essential_check", lambda gpus=None: None)
+    monkeypatch.setattr(startup_checks, "log_llamacpp_update_check", lambda: None)
+    monkeypatch.setattr(startup_checks, "log_server_update_check", lambda service: None)
+    monkeypatch.setattr(server_config, "reload", lambda path=None: None)
+    monkeypatch.setattr(server_config, "DOWNLOAD_DIR", server_config.DOWNLOAD_DIR)
+    monkeypatch.setattr(server_config, "LIB_DIR", str(tmp_path / "Lib"))
+    for mod in ("Core.manager.supervisor", "Core.manager.managed_process",
+                "Core.manager.supervisor_launch"):
+        monkeypatch.setattr(f"{mod}.force_free_port", lambda port, retries=2: True)
+    monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: [])
+    monkeypatch.setattr(gpu_info, "get_gpu_status", lambda: "")
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", FakeDB)
+    return create_app(config_path=str(tmp_path / "config.json"), save_dir=str(tmp_path / "Models"),
+                      run_startup_checks=True)
+
+
+def _join_maintenance():
+    """DB 유지 스레드가 테스트 안에서 끝나게 기다린다 — 패치가 풀린 뒤 실제 data/에 닿지 않게."""
+    import threading
+    for t in threading.enumerate():
+        if t.name == "manager-db-maintenance":
+            t.join(timeout=5)
+
+
+def test_lifespan_runs_daily_backup_and_temp_cleanup_in_background(tmp_path, monkeypatch):
+    """관리 패널 기동 때(실제 기동 경로) 하루 1회 DB 자동 백업과 지난 실행의 DB 임시 파일 정리를 스레드에서 돌린다(D19/F4·A2 #16)."""
+    import Core.manager.app as app_mod
+    calls = []
+    monkeypatch.setattr(app_mod.auto_backup, "daily_snapshot", lambda: calls.append("backup"))
+    monkeypatch.setattr(app_mod.db_backup, "cleanup_stale_temp_files", lambda: calls.append("tmp") or [])
+    with TestClient(_startup_app(tmp_path, monkeypatch), base_url=PANEL_BASE_URL):
+        pass
+    _join_maintenance()
+    assert sorted(calls) == ["backup", "tmp"]
+
+
+def test_maintenance_stays_off_when_startup_checks_are_off(tmp_path, monkeypatch):
+    """기동 점검을 끈 앱(테스트용 make_client)은 DB 유지 스레드도 띄우지 않는다 — 패치가 풀린 뒤 실제 ui_prefs.json·
+    data/backups에 닿는 일이 없게(실제 기동은 run_startup_checks=True라 그대로 돈다)."""
+    import Core.manager.app as app_mod
+    calls = []
+    monkeypatch.setattr(app_mod.auto_backup, "daily_snapshot", lambda: calls.append("backup"))
+    monkeypatch.setattr(app_mod.db_backup, "cleanup_stale_temp_files", lambda: calls.append("tmp") or [])
+    with make_client(tmp_path, monkeypatch) as c:
+        _pump(c, lambda: False, tries=5)
+    _join_maintenance()
+    assert calls == []
+
+
+def test_create_app_applies_saved_diag_log_choice(tmp_path, monkeypatch):
+    """진단 로그 파일 켜기는 ui_prefs.json에 남아 다음 기동에도 적용된다(기본 꺼짐)."""
+    from Core.manager import diag_log
+    from Core.runtime import ui_prefs
+    try:
+        with make_client(tmp_path, monkeypatch):
+            assert diag_log.current_handler() is None
+        ui_prefs.set_diag_log_enabled(True)
+        with make_client(tmp_path, monkeypatch):
+            assert diag_log.current_handler() is not None
+    finally:
+        diag_log.apply(False)
+
+
 def test_state_reports_cuda_availability_from_gpu_list(tmp_path, monkeypatch):
     """CUDA 가용성은 GPU 목록의 NVIDIA 드라이버 버전에서 산출된다 (스펙 2026-09-07 §5-2)."""
     gpus = [{"gpu_id": 0, "gpu_name": "RTX", "gpu_total": 1, "gpu_used": 0,
@@ -747,6 +837,55 @@ def test_download_essentials_runs_all_enabled(tmp_path, monkeypatch):
             dm.get(key).run = (lambda k: lambda: ran.append(k))(key)
         assert c.post("/api/downloads/essentials").json() == {"ok": True}
         assert _pump(c, lambda: ran == keys)
+
+
+def _capture_system_log():
+    """system 로거(웹 로그창)로 가는 메시지를 모은다 — reset_manager_loggers가 테스트 뒤 핸들러를 원복한다."""
+    seen = []
+
+    class _H(logging.Handler):
+        def emit(self, record):
+            seen.append(record.getMessage())
+
+    logging.getLogger("system").addHandler(_H())
+    return seen
+
+
+def test_download_essentials_logs_failure_summary(tmp_path, monkeypatch):
+    """일괄 다운로드가 끝나면 실패한 항목과 사유를 한 줄로 요약한다(보고서 D17 ⑤). 오류 없이 끝나지 않은 항목(취소·
+    "최신 버전 확인 실패")도 완료로 세지 않는다 — done까지 본다."""
+    with make_client(tmp_path, monkeypatch) as c:
+        dm = c.app.state.downloads
+        keys = dm.essential_keys()
+
+        def fake_run(job, code):
+            def run():
+                if code == "cancelled":                  # 취소·확인 실패 — 오류도 완료도 아니다
+                    job.last.update(error=None, error_code=None, done=False)
+                else:
+                    job.last.update(error="OSError" if code else None, error_code=code, done=not code)
+            return run
+
+        for i, key in enumerate(keys):
+            dm.get(key).run = fake_run(dm.get(key), {0: "disk_full", 1: "cancelled", 2: "network"}.get(i))
+        seen = _capture_system_log()
+        assert c.post("/api/downloads/essentials").json() == {"ok": True}
+        assert _pump(c, lambda: any("일괄 다운로드 끝" in m for m in seen))
+        summary = next(m for m in seen if "일괄 다운로드 끝" in m)
+        assert f"실패 3/{len(keys)}" in summary
+        assert f"{keys[0]}(저장 공간 부족)" in summary and f"{keys[2]}(연결 실패)" in summary
+        assert f"{keys[1]}(끝나지 않음" in summary
+
+
+def test_download_essentials_logs_all_done(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        dm = c.app.state.downloads
+        for key in dm.essential_keys():
+            dm.get(key).run = (lambda job: lambda: job.last.update(done=True, error=None))(dm.get(key))
+        seen = _capture_system_log()
+        c.post("/api/downloads/essentials")
+        assert _pump(c, lambda: any("일괄 다운로드 끝" in m for m in seen))
+        assert any("모두 완료" in m for m in seen if "일괄 다운로드 끝" in m)
 
 
 # ── 파일 선택기 / 자동 선택 ───────────────────────────────────────────────────
@@ -1479,6 +1618,9 @@ def test_startup_checks_run_in_background_daemon_thread(tmp_path, monkeypatch):
                         lambda gpus=None: seen_gpus.append(gpus))
     monkeypatch.setattr(startup_checks, "log_llamacpp_update_check", lambda: None)
     monkeypatch.setattr(startup_checks, "log_server_update_check", lambda service: None)
+    # 같은 게이트로 뜨는 DB 유지 스레드도 무해화한다 — 실제 data/에 닿지 않게(아래에서 끝까지 기다린다)
+    monkeypatch.setattr(app_mod.auto_backup, "daily_snapshot", lambda: None)
+    monkeypatch.setattr(app_mod.db_backup, "cleanup_stale_temp_files", lambda: [])
     monkeypatch.setattr(app_mod.threading, "Thread", SpyThread)
 
     monkeypatch.setattr(server_config, "reload", lambda path=None: None)
@@ -1499,7 +1641,7 @@ def test_startup_checks_run_in_background_daemon_thread(tmp_path, monkeypatch):
     started = [t for t in spawned if t.name == "manager-startup-checks"]
     assert started, "기동 점검 스레드가 뜨지 않았다"
     assert all(t.daemon for t in started)
-    for t in started:
+    for t in started + [t for t in spawned if t.name == "manager-db-maintenance"]:
         t.join(timeout=5)
     # gpu_info는 단일 스레드 계약 — 점검 스레드가 다시 열거하지 않고,
     # 앱 구성 시점(루프 기동 전)에 한 번 뽑아둔 목록을 그대로 받는다.

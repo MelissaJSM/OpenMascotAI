@@ -3,14 +3,17 @@
 # 다운로드 매니저 + 설치 판정 (잡 클래스는 download_jobs.py, HTTP 헬퍼는 download_http.py로 분리).
 # 잡은 워커 스레드에서 동기로 돌고, 진행 상황은 이벤트 버스로만 보고한다.
 # app.create_app()이 DownloadManager를 하나 만들어 ManagerContext.downloads로 넘기고,
-# routes/downloads.py(기동·취소·일괄)와 routes/system.py(/api/state의 설치 빌드·CUDA 행)가 쓴다.
+# routes/downloads.py(기동·취소·일괄)와 routes/system.py(/api/state의 설치 빌드·CUDA 행·행별 설치 여부)가 쓴다.
+# 사용자 [취소]와 패널 종료 취소를 가른다 — 종료는 받다 만 .part를 남겨 다음에 이어받는다(보고서 D17).
 # EN: DownloadManager — builds one job per registry item (models, essential files, ASR 1.7B, LoRA),
 #     resolves llama.cpp releases at click time and reports installed builds. Jobs run synchronously
-#     on worker threads started by the routes; progress flows only through the EventBus.
+#     on worker threads started by the routes; progress flows only through the EventBus. snapshot(refresh=True)
+#     re-reads each idle job's installed/size state for /api/state; cancel_all keeps partial files for resume.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import os
 import platform
+from collections import Counter
 
 import Core.runtime.server_config as server_config
 from Core.runtime import essential_check
@@ -28,9 +31,18 @@ from Core.manager.registry import (
     build_default_registry,
     build_essential_registry,
     build_lora_items,
+    pick_lora_file,
 )
 
 logger = logging.getLogger("system.manager.downloads")
+
+
+def _llama_installed_check(save_dir: str, backend):
+    """llama.cpp 행의 설치 여부(상태 installed) — 이 백엔드의 완전 해제본(llama-server 실행 파일)이 있는가.
+
+    잡의 already_installed는 클릭 때 확정한 최신 빌드와 비교하므로 네트워크 없이는 못 쓴다 — 표시는 설치본 존재만 본다.
+    """
+    return lambda: binaries.find_installed_exe(save_dir, platform.system(), backend) is not None
 
 
 def _archive_installed_check(item):
@@ -90,10 +102,12 @@ class DownloadManager:
                                        if item.cuda_version
                                        else self._make_latest_release_job(item))
             elif item.kind == "direct_archive":
+                # 고정 URL 자산은 등록부의 sha256·크기로 받은 파일을 대조한다(보안 S12) — 다르면 풀지 않는다.
                 self.jobs[item.key] = ArchiveJob(
                     bus, item.key, item.save_dir, item.extract_dir,
                     url=item.source,
-                    already_installed=_archive_installed_check(item))
+                    already_installed=_archive_installed_check(item),
+                    sha256=item.sha256, size=item.size or None)
             elif item.kind == "hf_repo":
                 # 저장 경로는 HfRepoJob이 키(Emotion)로
                 # server_config 로드 경로 상수를 그대로 사용한다.
@@ -111,15 +125,25 @@ class DownloadManager:
 
         # 선택 다운로드: 캐릭터 LoRA 10종 — 라이브러리 탭 "LoRA" 하위 탭이 단건 기동.
         # 저장 위치가 모델 폴더(LLM/<사이즈 키>)라 LLM 탭 LoRA 드롭다운에 바로 나타난다.
-        for item in build_lora_items(save_dir):
-            self.jobs[item.key] = self._make_hf_files_job(item)
+        # 같은 리포를 쓰는 행 수(캐릭터 리포 하나를 다섯 크기가 함께 쓴다)를 파일 고르기에 넘긴다(pick_lora_file).
+        lora_items = build_lora_items(save_dir)
+        shared = Counter(item.source for item in lora_items)
+        for item in lora_items:
+            self.jobs[item.key] = self._make_hf_files_job(item, shared_rows=shared[item.source])
 
-    def _make_hf_files_job(self, item):
-        """지정 파일 목록형(hf_files) 잡 — 리포 전체가 아니라 item.files만 받는다 (Asr·LoRA).
+    def _make_hf_files_job(self, item, shared_rows: int = 1):
+        """지정 파일 목록형(hf_files) 잡 — 리포 전체가 아니라 item.files만 받는다 (Asr·Speaker·LoRA).
 
-        설치 판정("item.files 전부 존재")은 HfFilesJob.installed()가 담당한다.
+        설치 판정("item.files 전부 존재")은 HfFilesJob.installed()가 담당한다. LoRA 항목(item.lora_of)은 리포 파일
+        이름이 등록 이름과 달라도 받도록, 리포의 *.lora.gguf 중 이 캐릭터·크기에 맞는 것을 골라 등록 이름으로 둔다(R3).
+        shared_rows: 같은 리포를 쓰는 LoRA 행 수 — 크기 표기 없는 파일은 행이 하나일 때만 고른다.
         """
-        return HfFilesJob(self.bus, item.key, item.source, item.save_dir, item.files)
+        resolver = None
+        if item.lora_of:
+            character, size_key = item.lora_of
+            resolver = (lambda names, _local, c=character, s=size_key, n=shared_rows:
+                        pick_lora_file(names, c, s, shared_rows=n))
+        return HfFilesJob(self.bus, item.key, item.source, item.save_dir, item.files, resolver=resolver)
 
     def _make_latest_release_job(self, item):
         """클릭 시점에 GitHub 최신 릴리즈를 조회해 받고, 받은 즉시 해제하는 잡 (llama.cpp).
@@ -177,7 +201,8 @@ class DownloadManager:
         job = ArchiveJob(self.bus, item.key, item.save_dir, item.extract_dir,
                          url="", url_provider=provider, on_complete=on_complete,
                          already_installed=already_installed,
-                         installed_text=ui_str("상태: 이미 설치됨 (최신 버전)"))
+                         installed_text=ui_str("상태: 이미 설치됨 (최신 버전)"),
+                         installed_check=_llama_installed_check(item.save_dir, backends.VULKAN))
         holder["job"] = job
         return job
 
@@ -244,7 +269,8 @@ class DownloadManager:
 
         job = CudaReleaseJob(self.bus, item.key, item.save_dir,
                              url_provider=provider, cudart_url_provider=cudart_provider,
-                             on_complete=on_complete, already_installed=already_installed)
+                             on_complete=on_complete, already_installed=already_installed,
+                             installed_check=_llama_installed_check(item.save_dir, backend))
         holder["job"] = job
         return job
 
@@ -293,22 +319,26 @@ class DownloadManager:
         return self.jobs.get(key)
 
     def cancel(self, key: str) -> None:
-        """실행 중인 잡 하나에 취소를 요청한다. 없거나 쉬는 잡이면 아무 일도 하지 않는다."""
+        """사용자 [취소] — 실행 중인 잡 하나에 취소를 요청한다(받던 .part는 잡이 지운다, 보고서 D2).
+
+        없거나 쉬는 잡, 지금 취소를 받지 않는 잡(준비가 끝난 서버 업데이트 — cancellable)은 아무 일도 하지 않는다.
+        """
         job = self.jobs.get(key)
-        if job and job.running:
+        if job and job.running and job.cancellable():
             job.report(**ui_fields("status_text", "상태: 취소 중..."))
             job.cancel()
 
     def cancel_all(self) -> None:
         """실행 중인 모든 다운로드에 취소를 요청한다 (앱 종료 시 잔여 정리용).
 
+        패널 종료로 끊는 것이라 받다 만 .part는 남긴다 — 다음에 다시 받을 때 이어받는다(보고서 D17).
         동기 다운로드 루프는 다음 청크에서 InterruptedError로 풀려나고,
         네트워크 대기 중이면 타임아웃(REQUEST_TIMEOUT) 후 정리된다.
         """
         for key, job in self.jobs.items():
             if job.running:
                 logger.info(f"[다운로드] 종료 — '{key}' 취소 요청")
-                job.cancel()
+                job.cancel(keep_partial=True)
 
     def essential_keys(self) -> list[str]:
         """일괄 다운로드(/api/downloads/essentials)가 순서대로 태울 활성 필수 항목 키 목록."""
@@ -316,6 +346,13 @@ class DownloadManager:
         # 비활성으로 판정해 실제 잡 구성과 어긋난다.
         return [i.key for i in self.essential_items if i.enabled]
 
-    def snapshot(self) -> dict:
-        """키별 마지막 보고 상태(job.last)의 복사본 — 웹 UI 최초 접속·/api/state가 현재 진행 상황을 그릴 재료."""
+    def snapshot(self, refresh: bool = False) -> dict:
+        """키별 마지막 보고 상태(job.last)의 복사본 — 웹 UI 최초 접속·/api/state가 현재 진행 상황을 그릴 재료.
+
+        refresh=True면 쉬는 잡의 설치 여부·용량(installed·size_bytes)을 파일 시스템으로 다시 본다(웹 U5) —
+        디스크를 만지므로 스레드에서 부른다(/api/state가 asyncio.to_thread로).
+        """
+        if refresh:
+            for job in self.jobs.values():
+                job.refresh_install_state()
         return {key: dict(job.last) for key, job in self.jobs.items()}

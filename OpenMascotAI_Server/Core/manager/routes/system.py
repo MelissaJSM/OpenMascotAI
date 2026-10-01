@@ -3,10 +3,11 @@
 # 상태 조회·서버 제어·파일 선택기·LLM 모델 목록·미적용 변경 보고·종료 (Core/manager/app.py에서 분리).
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. /api/state는 웹 첫 로드·재연결 시 한 번 읽는 전체 스냅샷
 # (이후 갱신은 WS status/download_progress/update_status로), start/stop/restart는 헤더 버튼, shutdown은 기동 스크립트가
-# ctx.shutdown_event로 앱을 닫게 하는 유일한 경로.
-# EN: /api/state (full snapshot for the web UI), main-server start/stop/restart, the reference-audio file
-#     browser, LLM model folder listing/opening, the panel's unapplied-changes report (/api/ui/dirty) and
-#     /api/shutdown which sets ctx.shutdown_event.
+# ctx.shutdown_event로 앱을 닫게 하는 유일한 경로. /api/state는 라이브러리 행별 설치 여부·용량(downloads[*].installed·
+# size_bytes·available)과 DB 열기 실패 사유(db_error)도 싣는다.
+# EN: /api/state (full snapshot for the web UI incl. per-row install state and the DB open-failure reason),
+#     main-server start/stop/restart, the reference-audio file browser, LLM model folder listing/opening, the panel's
+#     unapplied-changes report (/api/ui/dirty) and /api/shutdown which sets ctx.shutdown_event.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -20,7 +21,7 @@ import Core.runtime.server_config as server_config
 from Core.hardware import nvidia_driver
 from Core.__version__ import __version__
 from Core.LlamaCpp.autoselect import describe_model_folder, is_under, list_model_folders
-from Core.manager import browse, concept_gen
+from Core.manager import browse, concept_gen, db_service
 from Core.manager.context import ManagerContext
 from Core.manager.registry import lora_items_payload
 from Core.runtime.ui_text import ui_fields, ui_str, ui_value
@@ -42,10 +43,15 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         """
         infos = await asyncio.to_thread(gpu_info.get_all_vram_info)
         builds = await asyncio.to_thread(downloads.llama_installed_builds)
+        # 행별 설치 여부·용량(installed·size_bytes)을 파일 시스템으로 다시 본다 — 라이브러리 탭(웹 U5)
+        rows = await asyncio.to_thread(downloads.snapshot, True)
+        # DB 열기·설정 읽기 실패 사유(조사 A2 #16) — 웹 W2가 카드로 보이고 DB 탭 [복원]을 안내한다
+        db_problem = await asyncio.to_thread(db_service.db_problem)
         avail = nvidia_driver.cuda_availability(infos)
         return {
             "status": supervisor.snapshot(),
-            "downloads": downloads.snapshot(),
+            "downloads": rows,
+            **(ui_value("db_error", db_problem) if db_problem else {"db_error": None, "db_error_i18n": None}),
             "gpu": ctx.gpu_payload(infos),
             "llama_installed_build": builds["vulkan"],     # 기존 호환 (Vulkan)
             "llama_installed_builds": builds,

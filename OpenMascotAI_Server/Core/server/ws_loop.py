@@ -10,6 +10,7 @@
 # chat_cancel(사용자 중단)도 스트리밍 턴·자비스 도구 대기와 함께 관찰/알림 턴을 끊는다(2026-09-10, 스펙 §3-3).
 # 리더가 chat을 큐에 넣을 때부터 디스패처가 그 chat을 끝낼 때까지 채팅 활동(turn_activity)으로 센다 — 기억 추출·
 # TTS 감정 워밍업이 그동안 모델·TTS를 잡지 않는다(보고서 D8·P8).
+# 시작도 못 하고 걸러지거나(세대 선점) 버려진(연결 종료) chat·관찰·알림의 첨부 이미지는 그 자리에서 지운다(보고서 A1 #14).
 # 진입점: app.websocket_endpoint가 manager.connect 뒤 run_connection(websocket, client_id)을 await한다.
 # EN: Per-connection WebSocket loop. A reader task always drains the socket (heartbeat, tool_result
 #     routing, chat/chat_cancel preemption) while a dispatcher task runs queued ops one at a time.
@@ -32,6 +33,7 @@ from Core.server.gpu_report import gpu_report
 from Core.server.connection import manager
 from Core.observe.handler import handle_observe
 from Core.observe.notification import handle_notification
+from Core.server.handlers import chat_support
 from Core.server.handlers.chat import handle_chat
 from Core.server.handlers.logs import (
     handle_log_delete, handle_log_delete_all, handle_log_query,
@@ -86,9 +88,19 @@ def _discard_bg_frame(data) -> None:
         cleanup_temp_images([path])
 
 
+def _discard_chat_images(data) -> None:
+    """시작도 못 하고 걸러진 chat(세대 번호로 선점·연결 종료로 버림)의 첨부 이미지를 지운다 — 핸들러가 돌았다면 턴 끝에
+    지웠을 파일이다(보고서 A1 #14 후속). 고르는 규칙은 핸들러와 같은 함수(chat_support._existing_image_paths — image_ids가
+    목록일 때만, 임시 폴더 안의 실제 파일만)를 쓴다. 클라는 chat마다 새로 올린 이미지 id를 보내므로 다른 chat의 첨부와 겹치지 않는다."""
+    ids = data.get("image_ids") if isinstance(data, dict) else None
+    paths = chat_support._existing_image_paths(ids)
+    if paths:
+        cleanup_temp_images(paths)
+
+
 def _drop_backlog(queue: asyncio.Queue) -> None:
-    """큐에 쌓인 op를 실행하지 않고 버린다(연결 종료) — chat은 채팅 활동을 내리고, 관찰·알림은 첨부 프레임을 지운다.
-    _STOP 센티널도 함께 빠지므로 디스패처를 계속 돌릴 호출자는 새 _STOP을 넣는다."""
+    """큐에 쌓인 op를 실행하지 않고 버린다(연결 종료) — chat은 채팅 활동을 내리고 첨부 이미지를, 관찰·알림은 첨부 프레임을
+    지운다. _STOP 센티널도 함께 빠지므로 디스패처를 계속 돌릴 호출자는 새 _STOP을 넣는다."""
     while not queue.empty():
         item = queue.get_nowait()
         if item is _STOP:
@@ -96,6 +108,7 @@ def _drop_backlog(queue: asyncio.Queue) -> None:
         op, data, _gen = item
         if op == "chat":
             turn_activity.end()
+            _discard_chat_images(data)
         elif op in _BG_OPS:
             _discard_bg_frame(data)
 
@@ -194,8 +207,10 @@ async def _dispatch_one(websocket: WebSocket, conn: ConnInfo, op: str, data, gen
     if handler is None:
         return
     if op == "chat" and gen != conn.chat_gen:
-        # 큐에서 기다리는 동안 더 새 chat이 도착했다 — 시작도 않고 무방출 종결(스펙 §4-1, S1')
+        # 큐에서 기다리는 동안 더 새 chat이 도착했다 — 시작도 않고 무방출 종결(스펙 §4-1, S1').
+        # 첨부 이미지도 그 자리에서 지운다(핸들러가 돌았다면 턴 끝에 지웠을 파일, 보고서 A1 #14 후속).
         logger.info(f"[STREAM] 대기 중이던 chat 세대 {gen} 선점됨 (최신 {conn.chat_gen}, conn={conn.waiter_key})")
+        _discard_chat_images(data)
         await send_chat_superseded(websocket, str((data or {}).get("req_id") or ""))
         return
     if op in _BG_OPS and gen != conn.chat_gen:

@@ -7,6 +7,7 @@
 # 클라가 보낸 image_id는 resolve_temp_image 하나로만 경로가 된다(관찰·알림·채팅·자비스 캡처·걸러진 op 정리 공용) —
 # temp_images 바로 안의 실제 파일 이름만 받는다(보안 부록 S1).
 # 파일 서버는 store_wav가 만든 uuid.wav 이름만 내준다 — 폴더 목록·다른 이름은 404, 요청마다 스레드·연결별 시간 제한(부록 S3).
+# 윈도우에서는 SO_REUSEADDR를 쓰지 않는다 — 같은 주소·포트를 이미 쥔 소켓이 있으면 바인드가 실패해 실패 로그가 난다(S3 검토 후속).
 # EN: Stores TTS wav files (store_wav → filename + download URL), serves them over a tiny HTTP file server
 #     on a daemon thread, and periodically purges old wavs and stale temp_images captures.
 #     resolve_temp_image/is_temp_image_file are the only way a client image_id becomes a path. The file server
@@ -182,7 +183,13 @@ class AudioFileServer(http.server.ThreadingHTTPServer):
     """음성 파일 서버 — 요청마다 데몬 스레드라 멈춘 연결 하나가 다른 내려받기를 막지 않는다."""
 
     daemon_threads = True
-    allow_reuse_address = True     # 예전 TCPServer 설정과 같게 — 직전 프로세스가 남긴 TIME_WAIT 포트도 바로 잡는다
+    # 윈도우의 SO_REUSEADDR는 TIME_WAIT 재사용이 아니라 이미 듣고 있는 주소·포트에 함께 바인드하는 옵션이다 —
+    # 켜 두면 남은 이전 메인이나 같은 옵션을 쓰는 다른 프로그램이 같은 주소·포트를 쥐고 있어도 바인드가 성공해
+    # 아래 바인드 실패 로그가 나지 않는다(S3 검토 후속). 윈도우는 끈다 — 끄면 같은 주소·포트의 두 번째 바인드는
+    # 실패하고(10048), TIME_WAIT만 남은 포트는 그대로 다시 잡힌다(2026-10-01 실측). 와일드카드(0.0.0.0)와 특정 주소
+    # (127.0.0.1)는 이 옵션과 무관하게 같은 포트에 함께 묶일 수 있다(같은 날 실측) — 그 경우는 이 설정으로 막지 못한다.
+    # 다른 OS의 SO_REUSEADDR는 TIME_WAIT 재사용 의미라 예전처럼 켠다.
+    allow_reuse_address = os.name != "nt"
 
     def server_bind(self):
         """HTTPServer.server_bind의 이름 역조회(socket.getfqdn)를 건너뛴다 — 이름 풀이가 느린 PC에서 기동이 늦어지지 않게

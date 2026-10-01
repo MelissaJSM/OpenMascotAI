@@ -3,10 +3,13 @@
 # 서버 자체 업데이트 상태기계(UpdateService) — phase: idle → downloading → staged → applying / failed.
 # 상태에는 세부 단계 stage(phase + checking·verifying)와 웹 문구용 error_code(ERROR_CODES)도 싣는다
 # (보고서 U11·N3 — 웹이 예외 원문 대신 사람 말을 쓰고, 취소를 보지 않는 단계에서 [취소]를 끈다).
+# 받은 뒤의 검증(verifying)도 단계 사이마다 취소를 본다 — 준비 완료(staged)부터만 취소를 받지 않는다(보고서 D12).
+# 다음 기동의 잔재 정리는 결과 표식 없는 적용 저널을 백업에서 되돌린 뒤 지운다(보고서 D10, journal.py).
 # 진입점: app.py가 생성해 cleanup_leftovers·on_staged를 배선하고 ctx.update_service로 routes/update.py·system.py에 준다.
 # 다운로드는 ArchiveJob(키 ServerUpdate)을 downloads.jobs에 끼워 기존 진행률·취소 경로를 재사용한다.
 # EN: UpdateService — checks the feed, drives the download/stage job (an ArchiveJob registered under
-#     key "ServerUpdate"), verifies the staged tree, then hands off to the applier via on_staged.
+#     key "ServerUpdate"), verifies the staged tree (honouring cancel between steps), then hands off to the
+#     applier via on_staged. At boot it restores an interrupted apply from the journal before cleaning _update.
 #     Created and wired by Core/manager/app.py; exposed to routes through ctx.update_service.
 # ──────────────────────────────────────────────────────────────────────────────
 """서버 자체 업데이트 오케스트레이션(스펙 §2·§3).
@@ -14,12 +17,14 @@
 check(): latest 조회 → SemVer 비교 → status 갱신·update_status 발행.
 start_apply(): 다운로드 잡(ArchiveJob, key=ServerUpdate — 기존 진행률/취소 UI 그대로) 준비; 잡 완료 훅에서
   sha256 사이드카 검증 → stage 해제(경로 탈출 거부) → 매니페스트 검증 → on_staged() 콜백(app.py가 Supervisor.stop →
-  적용기 기동 → shutdown). 적용기 기동 자체도 여기(launch_applier)에 둔다.
+  적용기 기동 → shutdown). 적용기 기동 자체도 여기(launch_applier)에 둔다. 검증 단계 사이마다 취소를 본다.
 cleanup_leftovers(): 정상 부팅 시 _update/ 정리(apply.log → update-last.log). 적용기가 _update/apply.lock에
   자기 pid를 남기고 아직 살아 있으면(부팅이 적용기 재기동보다 먼저 겹친 경우) 아무것도 지우지 않는다.
+  결과 표식 없는 저널(적용기 창 닫힘·전원 꺼짐)은 백업에서 되돌리고 알린 뒤 지운다 — 되돌리지 못하면 남긴다.
 
 zip 저장 이름은 ArchiveJob이 URL basename으로 정한다(_update/<자산 이름>.zip) — 완료 훅은 전달받은
 archive_path만 쓰고, 실패 시 그 파일을 지운다."""
+import datetime
 import logging
 import os
 import shutil
@@ -34,8 +39,9 @@ import zipfile
 
 import httpx
 
+from Core.manager.download_http import DownloadError
 from Core.manager.download_jobs import ArchiveJob
-from Core.manager.update import feed, manifest as mf
+from Core.manager.update import feed, journal, manifest as mf
 from Core.manager.update.applier import lock_pid, pid_alive
 from Core.manager.update.semver import SemVer
 from Core.runtime.ui_text import UiText, exc_text, ui_fields, ui_of, ui_text
@@ -55,6 +61,11 @@ _NETWORK_ERRORS = (urllib.error.URLError, ConnectionError, TimeoutError, socket.
                    httpx.TransportError)
 # GitHub 호출 한도 초과 — 비인증 API는 시간당 60회까지라 넘으면 403(또는 429)을 돌려준다.
 _RATE_LIMIT_STATUSES = (403, 429)
+# 다운로드 잡의 실패 코드(download_http.ERROR_CODES) → 업데이트 탭 코드. 목록에 없는 코드(공간·권한)는 unknown.
+_DOWNLOAD_CODES = {"network": "network", "timeout": "network", "verify_failed": "verify_failed",
+                   "not_found": "no_release"}
+# 준비가 끝나 취소를 더는 받지 않는 phase — 이 뒤로는 서버를 멈추고 적용기로 넘긴다(웹 [취소]도 꺼진다, N3).
+_CANCEL_LOCKED_PHASES = ("staged", "applying")
 
 
 def _http_status(exc: BaseException | None) -> int | None:
@@ -78,6 +89,8 @@ def error_code_of(exc: BaseException | None) -> str:
         if status == 404:
             return "no_release"
         return "rate_limited" if status in _RATE_LIMIT_STATUSES else "unknown"
+    if isinstance(exc, DownloadError):           # 다운로드 잡의 사람 말 코드(이어받기 재시도 뒤 끊김 등)
+        return _DOWNLOAD_CODES.get(exc.code, "unknown")
     if isinstance(exc, feed.IncompleteRelease):
         return "no_release"
     if isinstance(exc, _NETWORK_ERRORS):
@@ -85,14 +98,39 @@ def error_code_of(exc: BaseException | None) -> str:
     return "unknown"
 
 
+class _UpdateCancelled(Exception):
+    """받은 뒤 검증 단계 사이에서 [취소]를 보았다 — _on_downloaded가 정리하고 idle로 돌린다(보고서 D12)."""
+
+
 class _UpdateJob(ArchiveJob):
-    """서버 업데이트 다운로드 잡 — ArchiveJob과 같고, 실패 예외를 last_exc에 남겨 run_job이 오류 코드를 가른다."""
+    """서버 업데이트 다운로드 잡 — ArchiveJob과 같고, 실패 예외를 last_exc에 남겨 run_job이 오류 코드를 가른다.
+
+    locked(): 서비스가 꽂는 "이제 취소를 받지 않는가" 판정 — 준비 완료(staged) 뒤에는 [취소]를 무시한다.
+    gate: 취소 요청과 서비스의 staged 전환을 한 줄로 세우는 잠금 — 마지막 확인 직후에 든 취소가 묻히지 않게 한다.
+    """
     last_exc: BaseException | None = None
+
+    def __init__(self, *args, **kwargs):
+        """ArchiveJob과 같은 인자 — 취소 판정 훅(locked)과 전환 잠금(gate)을 더한다."""
+        super().__init__(*args, **kwargs)
+        self.locked = lambda: False
+        self.gate = threading.Lock()
 
     def _on_error(self, exc: BaseException):
         """실패 예외를 기억한 뒤 ArchiveJob의 정리(깨진 zip 삭제)를 그대로 한다."""
         self.last_exc = exc
         super()._on_error(exc)
+
+    def cancellable(self) -> bool:
+        """받는 중·검증 중에는 취소를 받고, 준비 완료(staged)·적용 중에는 받지 않는다."""
+        return not self.locked()
+
+    def cancel(self, keep_partial: bool = False):
+        """준비 완료 전이면 취소를 요청한다 — staged 뒤에 들어온 요청은 무시한다(gate로 전환과 직렬화)."""
+        with self.gate:
+            if self.locked():
+                return
+            super().cancel(keep_partial)
 
 
 class UpdateService:
@@ -115,12 +153,13 @@ class UpdateService:
         self._pending = None                          # 진행 중인 적용의 정보 스냅샷 — 이후 check()에 흔들리지 않는다
         self._lock = threading.Lock()
         # stage는 phase를 따르되 두 단계를 더 잘게 싣는다 — checking(확인 중)·verifying(받은 뒤 검증·해제 중).
-        # 웹은 verifying부터 [취소]를 끈다(그 뒤로는 취소를 보지 않는다 — 보고서 N3). error_code는 U11 문구 코드.
+        # verifying까지는 단계 사이마다 취소를 보고(보고서 D12), 웹은 staged부터 [취소]를 끈다(N3). error_code는 U11 문구 코드.
         self.status = {"current": current_version, "latest": None, "available": False, "checked_at": None,
                        "size_bytes": None, "error": None, "error_i18n": None, "error_code": None,
                        "phase": "idle", "stage": "idle", "last_result": self._last_summary()}
         self.job = _UpdateJob(bus, KEY, self.update_dir, url="", url_provider=self._provider,
                               on_complete=self._on_downloaded)
+        self.job.locked = lambda: self.status.get("phase") in _CANCEL_LOCKED_PHASES
         downloads.jobs[KEY] = self.job                # /api/state.downloads·download_progress·cancel 경로 공유
 
     # ── 경로 ────────────────────────────────────────────────────────────────
@@ -173,7 +212,8 @@ class UpdateService:
     def start_apply(self) -> tuple[bool, str]:
         """적용 시작 준비 — (성공 여부, 거부 사유). 성공이면 phase=downloading이고 호출자가 run_job을 스레드로 돌린다.
 
-        거부: 이미 진행 중(phase·잡 실행 중), 적용기 실행 중, 새 버전 없음(필요하면 check를 한 번 더 한다),
+        거부: 이미 진행 중(phase·잡 실행 중), 적용기 실행 중, 지난 적용의 복구가 안 끝남(결과 표식 없는 저널 —
+        한 번 더 되돌려 보고 그래도 안 되면 거부해 백업을 지킨다, 보고서 D10), 새 버전 없음(필요하면 check를 한 번 더 한다),
         자산 URL 스킴 불허. 성공 시 _update/를 비우고 _pending에 릴리스 정보를 고정한다.
         """
         with self._lock:
@@ -181,6 +221,13 @@ class UpdateService:
                 return False, ui_text("이미 진행 중")
             if self.applier_running():
                 return False, ui_text("적용기가 아직 실행 중입니다")
+            if journal.pending(self.update_dir):
+                rec = journal.recover(self.root, self.update_dir)
+                if rec is not None:
+                    self._note_recovery(rec)
+                    if rec.failed:
+                        return False, ui_text("지난 업데이트의 복구가 끝나지 않았습니다 — 되돌리지 못한 파일이 있습니다"
+                                              "(System 로그 참고). 관리 패널을 다시 시작하면 다시 시도합니다")
             if self._info is None:
                 self.check()
             if self._info is None:
@@ -220,20 +267,43 @@ class UpdateService:
             raise RuntimeError(ui_text("적용할 업데이트 정보가 없습니다"))
         return self._pending.zip_url
 
+    def _check_cancel(self) -> None:
+        """검증 단계 사이의 취소 확인 — [취소]가 들어왔으면 _UpdateCancelled로 빠져나간다(보고서 D12)."""
+        if self.job.cancelled():
+            raise _UpdateCancelled()
+
+    def _discard_download(self, archive_path: str) -> None:
+        """받은 zip과 풀어 둔 stage를 지운다 — 검증 실패·취소 정리(없으면 무시)."""
+        try:
+            if os.path.exists(archive_path):
+                os.remove(archive_path)
+        except OSError:
+            pass
+        shutil.rmtree(self.stage_dir, ignore_errors=True)
+
     def _on_downloaded(self, archive_path):
-        """잡 스레드 — sha256 → 해제 → 매니페스트 검증 → on_staged. 시작하면 stage=verifying(여기부터 취소를 보지 않는다)."""
+        """잡 스레드 — sha256 → 해제 → 매니페스트 검증 → on_staged. 시작하면 stage=verifying.
+
+        단계 사이마다 [취소]를 본다(보고서 D12) — 취소면 받은 파일·stage를 지우고 idle로 돌아간다. 마지막 확인과
+        staged 전환은 잡의 gate로 취소 요청과 한 줄로 세운다: 그 사이에 든 취소가 묻히지 않고, staged 뒤의 취소는
+        _UpdateJob이 받지 않는다(서버를 멈추고 적용기로 넘기는 중이라).
+        """
         job, info = self.job, self._pending
         self._set(stage="verifying")
         try:
+            self._check_cancel()
             if info and info.sha_url:
                 job.report(**ui_fields("status_text", "상태: 검증 중(sha256)..."))
                 expected = self._first_token(self._fetch_text(info.sha_url))
                 if not expected or len(expected) != 64:
                     raise RuntimeError(ui_text("sha256 사이드카 형식 오류"))
+                self._check_cancel()
                 if mf.sha256_file(archive_path) != expected:
                     raise RuntimeError(ui_text("sha256 불일치"))
+            self._check_cancel()
             job.report(**ui_fields("status_text", "상태: 압축 해제 중..."))
             self._extract(archive_path, self.stage_dir)
+            self._check_cancel()
             m = mf.load(os.path.join(self.stage_dir, mf.MANIFEST_NAME))
             if not m:
                 raise RuntimeError(ui_text("release-manifest.json 없음"))
@@ -250,23 +320,27 @@ class UpdateService:
                 os.remove(archive_path)
             except OSError:
                 pass
-            self._set(phase="staged")
+            with job.gate:
+                self._check_cancel()
+                self._set(phase="staged")
             job.report(**ui_fields("status_text", "상태: 준비 완료 — 서버를 멈추고 적용합니다"))
             if self.on_staged:
                 self.on_staged()
+        except _UpdateCancelled:
+            logger.info("[업데이트] 받은 뒤 검증 중에 취소됨 — 받은 파일을 지웁니다")
+            self._discard_download(archive_path)
+            self._set(phase="idle", error=None)
+            job.report(done=False, pct=0, received=0, speed_bps=None, eta_s=None,
+                       **ui_fields("status_text", "상태: 취소됨"))
         except Exception as e:
             logger.exception("[업데이트] 스테이징 실패")
-            try:
-                if os.path.exists(archive_path):
-                    os.remove(archive_path)
-            except OSError:
-                pass
-            shutil.rmtree(self.stage_dir, ignore_errors=True)
+            self._discard_download(archive_path)
             # 받은 뒤의 실패는 검증 실패(verify_failed)다 — 사이드카를 연결 자체 문제로 못 받은 경우만 network로 남긴다.
             # 사이드카 404를 no_release로 읽으면 "받을 수 있는 릴리스가 없다"로 보인다(W1 검토 반영).
             code = "network" if error_code_of(e) == "network" else "verify_failed"
             self._set(phase="failed", error=ui_text("{0}: {1}", type(e).__name__, exc_text(e)), error_code=code)
-            job.report(done=False, error=type(e).__name__, **ui_fields("status_text", "상태: 실패 — {0}", exc_text(e)))
+            job.report(done=False, error=type(e).__name__, error_code=code,
+                       **ui_fields("status_text", "상태: 실패 — {0}", exc_text(e)))
 
     def launch_applier(self) -> bool:
         """Supervisor.stop 뒤 호출(app.py). 적용기를 분리 프로세스로 띄운다. True면 호출부가 shutdown을 진행한다."""
@@ -297,6 +371,9 @@ class UpdateService:
         """부팅 시 app.py가 부른다 — 직전 적용의 apply.log를 update-last.log로 옮기고 _update/를 지운다.
 
         적용기가 아직 살아 있으면(apply.lock pid 생존) 아무것도 지우지 않는다. 삭제 실패는 다음 부팅에 재시도.
+        결과 표식 없이 끊긴 적용(적용기 창 닫힘·전원 꺼짐)은 저널로 백업에서 먼저 되돌리고 알린다(보고서 D10).
+        진입점(openmascotai.py)이 패널 import 전에 이미 되돌렸으면(결과 표식 restored) 같은 알림만 남긴다.
+        되돌리지 못한 파일이 있으면 _update(백업)를 지우지 않는다 — 다음 기동이 다시 시도한다.
         """
         if not os.path.isdir(self.update_dir):
             return
@@ -307,11 +384,48 @@ class UpdateService:
             log = os.path.join(self.update_dir, APPLY_LOG)
             if os.path.isfile(log):
                 shutil.copyfile(log, os.path.join(self.root, LAST_LOG))
+            rec = journal.recover(self.root, self.update_dir) or self._restored_earlier()
+            if rec is not None:
+                self._note_recovery(rec)
             # rmtree 전에 갱신 — 실패해도(다음 부팅 재시도) 이번에 옮긴 로그 요약은 이미 반영된 채로 남는다.
             self.status["last_result"] = self._last_summary()
+            if rec is not None and rec.failed:
+                return                       # 결과 표식 없음 — 백업을 남겨 다음 기동에 다시 되돌린다
             shutil.rmtree(self.update_dir)
         except Exception as e:
             logger.info(f"[업데이트] 잔재 정리 보류(다음 부팅에 재시도): {e}")
+
+    def _restored_earlier(self):
+        """진입점이 이미 저널로 되돌린 기록(결과 표식 restored)을 Recovery로 — 없으면 None. 알림을 한 번 남기기 위해서다."""
+        res = journal.read_result(self.update_dir)
+        if not res or res.get("result") != journal.RESULT_RESTORED:
+            return None
+        data = journal.read_journal(self.update_dir) or {}
+        return journal.Recovery(restored=int(res.get("restored") or 0), removed=int(res.get("removed") or 0),
+                                stage=str(data.get("stage") or "unknown"))
+
+    def _note_recovery(self, rec) -> None:
+        """중단 복구 결과를 알린다 — 관리 로그(웹 로그창)에 사람 말 한 줄, update-last.log에 기록 한 줄(업데이트 탭 마지막 결과)."""
+        stamp = f"{datetime.datetime.now():%H:%M:%S}"
+        if rec.failed:
+            line = f"[{stamp}] interrupted apply: restore FAILED for {len(rec.failed)} file(s) — backup kept"
+            logger.error(f"[업데이트] 지난 업데이트 적용이 중간에 끊겨 이전 버전으로 되돌리려 했지만 "
+                         f"{len(rec.failed)}개 파일을 되돌리지 못했습니다 — 백업(_update/backup)을 남겨 두었고 "
+                         f"관리 패널을 다시 시작하면 다시 시도합니다: {'; '.join(rec.failed[:3])}")
+        else:
+            line = (f"[{stamp}] interrupted apply restored from backup "
+                    f"({rec.restored} restored, {rec.removed} removed, stage={rec.stage})")
+            logger.warning(f"[업데이트] 지난 업데이트 적용이 중간에 끊겨(적용기 창 닫힘·전원 꺼짐 등) 이전 버전 파일로 "
+                           f"되돌렸습니다({rec.restored}개 복원·{rec.removed}개 정리). 관리 패널을 닫고 다시 실행한 뒤 "
+                           f"업데이트를 다시 시도하세요."
+                           + (" 의존성(pip) 설치 도중이었으니, 서버가 안 뜨면 python -m pip install -r "
+                              "requirements.txt를 다시 실행하세요." if rec.stage == "pip" else ""))
+        try:
+            with open(os.path.join(self.root, LAST_LOG), "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+        except OSError:
+            pass
+        self.status["last_result"] = self._last_summary()
 
     def read_last_log(self) -> str:
         """update-last.log의 마지막 20,000자 — 없거나 못 읽으면 ""(웹 업데이트 카드·last_result 요약용)."""

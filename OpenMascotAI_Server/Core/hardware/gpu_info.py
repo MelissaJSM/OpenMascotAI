@@ -50,6 +50,7 @@ _VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO = 1
 _VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 = 1000059001
 _VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES = 1000071004
 _VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PCI_BUS_INFO_PROPERTIES_EXT = 1000212000
+VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU = 1   # 내장 그래픽 — 항목의 integrated(조사 A8 #9)
 VK_PHYSICAL_DEVICE_TYPE_CPU = 4
 _VK_MEMORY_HEAP_DEVICE_LOCAL_BIT = 0x1
 _VK_MAX_MEMORY_TYPES = 32
@@ -386,7 +387,8 @@ def _build_info(index: int, raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     gpu_luid/gpu_vendor_id/gpu_device_id는 onnx_device 매칭 키다.
     gpu_uuid는 Vulkan deviceUUID(NVIDIA에서는 CUDA UUID와 동일), gpu_driver_raw는
     driverVersion 원시값이다 — CUDA_VISIBLE_DEVICES=GPU-<uuid> 지정과 드라이버
-    판정(Core/hardware/nvidia_driver.py)에 쓴다."""
+    판정(Core/hardware/nvidia_driver.py)에 쓴다. integrated는 Vulkan 장치 종류가 내장 그래픽인지(조사 A8 #9) —
+    웹이 외장이 있을 때 첫 설치의 내장 그래픽 기본 체크를 해제하는 데 쓴다."""
     if raw["device_type"] == VK_PHYSICAL_DEVICE_TYPE_CPU:
         return None
     total = max((size for size, device_local in raw["heaps"] if device_local),
@@ -404,6 +406,7 @@ def _build_info(index: int, raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "gpu_device_id": int(raw.get("device_id") or 0),
         "gpu_uuid": str(_uuid.UUID(bytes=bytes(dev_uuid))) if dev_uuid and any(dev_uuid) else None,
         "gpu_driver_raw": int(raw.get("driver_version") or 0),
+        "integrated": raw["device_type"] == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU,
     }
 
 

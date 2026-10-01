@@ -4,14 +4,19 @@
 # 전부 워커 스레드(asyncio.to_thread)에서 불린다. DatabaseManager·ensure_schema는 함수 안에서
 # 임포트한다 — DB 없는 환경에서도 관리 앱이 뜨게(db_service와 같은 규칙).
 # 라우트(routes/db.py)는 db_service가 재export한 export_snapshot/import_db를 부른다.
+# 복원 전 백업(lucia-pre-restore-*.db)이 복원의 "되돌릴 수 없는 작업 직전 백업"을 겸한다(보고서 D19 — 자동 백업을 따로 두지 않는다).
+# 패널이 꺼지며 남긴 내보내기·가져오기 임시 파일은 기동 때 cleanup_stale_temp_files가 지운다(조사 A2 #16).
 # EN: DB backup/restore for the management app — export_snapshot() writes a WAL-consistent copy to a
 #     temp file for download; import_db() validates an upload, takes a pre-restore backup, swaps the
 #     file atomically, repairs WAL leftovers/schema and reloads server_config from the restored DB.
+#     cleanup_stale_temp_files() removes export/import temp copies left by a previous run at panel start.
 #     Reached through db_service from routes/db.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import os
+import re
 import sqlite3
+import time
 import uuid
 from datetime import datetime
 
@@ -35,6 +40,36 @@ def _remove_quiet(path: str):
             os.remove(path)
     except OSError:
         logger.warning(f"임시 파일 정리 실패: {path}")
+
+
+# 내보내기·가져오기 임시 파일 이름(export_snapshot·import_db가 data/에 만든다).
+_TEMP_RE = re.compile(r"^lucia-(?:export|import)-.+\.tmp$")
+# 이보다 새 임시 파일은 다른 요청이 지금 쓰는 중일 수 있어 남긴다(초).
+STALE_TEMP_AGE_S = 120
+
+
+def cleanup_stale_temp_files(max_age_s: float = STALE_TEMP_AGE_S) -> list:
+    """관리 패널 기동 때 — 지난 실행이 남긴 내보내기·가져오기 임시 파일(data/lucia-export-*.tmp·lucia-import-*.tmp)을 지운다.
+
+    DB 사본이라 대화가 그대로 들어 있다. 막 만든 파일(max_age_s 이내)은 남긴다. 지운 파일 이름 목록을 돌려준다.
+    """
+    folder = os.path.dirname(os.path.abspath(server_config.DB_PATH))
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    now, removed = time.time(), []
+    for name in names:
+        path = os.path.join(folder, name)
+        try:
+            if _TEMP_RE.match(name) and os.path.isfile(path) and now - os.path.getmtime(path) >= max_age_s:
+                os.remove(path)
+                removed.append(name)
+        except OSError:
+            logger.warning(f"지난 실행의 임시 파일 정리 실패(무시): {name}")
+    if removed:
+        logger.info(f"지난 실행이 남긴 DB 임시 파일 {len(removed)}개를 정리했습니다")
+    return removed
 
 
 def export_snapshot() -> dict:

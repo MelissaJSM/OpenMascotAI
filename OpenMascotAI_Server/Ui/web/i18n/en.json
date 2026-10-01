@@ -326,6 +326,11 @@
       "ctx": ""
     },
     {
+      "ko": "DB 파일을 열 수 없습니다 — {0}",
+      "en": "Couldn't open the DB file - {0}",
+      "ctx": ""
+    },
+    {
       "ko": "DB 파일이 사용 중입니다 — 메인 서버와 다른 프로그램을 닫고 다시 시도하세요",
       "en": "The DB file is in use - close the main server and other programs, then try again",
       "ctx": ""
@@ -1981,6 +1986,11 @@
       "ctx": ""
     },
     {
+      "ko": "보관 개수는 {0}~{1} 사이의 정수여야 합니다",
+      "en": "The number of backups to keep must be a whole number from {0} to {1}",
+      "ctx": ""
+    },
+    {
       "ko": "보통",
       "en": "Normal",
       "ctx": ""
@@ -2151,6 +2161,11 @@
       "ctx": ""
     },
     {
+      "ko": "상태: [{0}/{1}] 확인 중 — {2}",
+      "en": "Status: [{0}/{1}] verifying - {2}",
+      "ctx": ""
+    },
+    {
       "ko": "상태: {0}",
       "en": "Status: {0}",
       "ctx": ""
@@ -2196,6 +2211,21 @@
       "ctx": ""
     },
     {
+      "ko": "상태: 받은 파일 검증 실패 — 다시 시도하세요",
+      "en": "Status: the downloaded file failed verification - try again",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 받은 파일 확인 중...",
+      "en": "Status: checking the downloaded file...",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 받을 파일을 찾지 못했습니다 — 잠시 뒤 다시 시도하거나 서버를 업데이트하세요",
+      "en": "Status: couldn't find the file to download - try again later or update the server",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 시간 초과 — 잠시 뒤 다시 시도하세요",
       "en": "Status: timed out - try again in a moment",
       "ctx": ""
@@ -2236,6 +2266,11 @@
       "ctx": ""
     },
     {
+      "ko": "상태: 연결이 끊겨 다시 시도하는 중... ({0}/{1})",
+      "en": "Status: connection lost, retrying... ({0}/{1})",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 이미 다운로드됨",
       "en": "Status: already downloaded",
       "ctx": ""
@@ -2248,6 +2283,11 @@
     {
       "ko": "상태: 이미 설치됨 (최신 버전)",
       "en": "Status: already installed (latest version)",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 저장 공간 부족 — {0} 필요, {1} 남음",
+      "en": "Status: not enough disk space - {0} needed, {1} free",
       "ctx": ""
     },
     {
@@ -2503,6 +2543,11 @@
     {
       "ko": "설정 초기화 요청 실패: {0}",
       "en": "Settings reset request failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 다시 읽지 못해 앞서 읽은 값으로 동작 중입니다 — {0}",
+      "en": "Couldn't re-read the settings, running with the previously read values - {0}",
       "ctx": ""
     },
     {
@@ -3051,6 +3096,11 @@
       "ctx": ""
     },
     {
+      "ko": "자동 백업 켜기 값은 켬·끔(true·false)이어야 합니다",
+      "en": "The auto-backup setting must be on or off (true or false)",
+      "ctx": ""
+    },
+    {
       "ko": "자동 추출된 기억을 모두 지울까요? 직접 작성·편집한 항목과 위의 메모는 남습니다.",
       "en": "Delete all automatically extracted memories? Items you wrote or edited and the notes above will stay.",
       "ctx": ""
@@ -3153,6 +3203,11 @@
     {
       "ko": "저장된 설정 유지(목록에서 다시 선택 전까지) — LoRA {0} · MTP {1}",
       "en": "Keeping saved settings (until you pick again from the list) - LoRA {0} · MTP {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "저장된 설정을 읽지 못해 기본값으로 동작 중입니다 — {0}",
+      "en": "Couldn't read the saved settings, running with defaults - {0}",
       "ctx": ""
     },
     {
@@ -3311,6 +3366,11 @@
       "ctx": ""
     },
     {
+      "ko": "지난 업데이트의 복구가 끝나지 않았습니다 — 되돌리지 못한 파일이 있습니다(System 로그 참고). 관리 패널을 다시 시작하면 다시 시도합니다",
+      "en": "Recovery from the last update isn't finished - some files couldn't be restored (see the System log). Restarting the control panel tries again",
+      "ctx": ""
+    },
+    {
       "ko": "지원하지 않는 OS",
       "en": "Unsupported OS",
       "ctx": ""
@@ -3358,6 +3418,11 @@
     {
       "ko": "직접 작성·편집한 항목 {0}건을 지울까요? 위의 메모는 남습니다.",
       "en": "Delete the items you wrote or edited ({0})? The notes above will stay.",
+      "ctx": ""
+    },
+    {
+      "ko": "진단 로그 파일 켜기 값은 켬·끔(true·false)이어야 합니다",
+      "en": "The diagnostic log file setting must be on or off (true or false)",
       "ctx": ""
     },
     {

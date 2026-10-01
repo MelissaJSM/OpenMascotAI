@@ -139,34 +139,137 @@ def test_manager_wires_lora_items_as_hf_files_jobs_into_model_folders(tmp_path):
     assert not [k for k in mgr.essential_keys() if k.startswith("Lora_")]   # 일괄(essentials)에서 제외
 
 
-def test_hf_repo_job_cancel_keeps_lora_files_in_same_model_folder(tmp_path):
-    """모델(HfRepoJob) 취소 시 폴더를 비우되, 같은 폴더의 LoRA(Lora_* 잡의 산물)는 남긴다."""
+def test_lora_job_downloads_repo_file_under_registered_name(tmp_path, monkeypatch):
+    """리포 ID만 채우면 받을 수 있어야 한다 — 리포 파일 이름이 등록 규칙과 달라도 *.lora.gguf를 골라 등록 이름으로 둔다(R3)."""
+    import Core.manager.registry as registry
+    monkeypatch.setitem(registry.LORA_REPOS, "lucia", "MelissaJ/lucia_gemma4_31B_qat_gguf-GGUF")
+
+    class Sibling:
+        def __init__(self, name, size): self.rfilename, self.size = name, size
+
+    class Info:
+        siblings = [Sibling(".gitattributes", 10), Sibling("lucia_gemma4_31B_qat_gguf.lora.gguf", 4)]
+
+    class Api:
+        def model_info(self, repo_id, files_metadata, timeout): return Info()
+
+    asked = []
+    monkeypatch.setattr(jobs, "HfApi", lambda: Api())
+    monkeypatch.setattr(jobs, "hf_hub_url", lambda repo_id, filename: asked.append(filename) or f"http://x/{filename}")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url, headers=None: _Resp(b"lora"))
+    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
+    job = mgr.get("Lora_lucia_Gemma4_31b")
+    job.run()
+
+    assert asked == ["lucia_gemma4_31B_qat_gguf.lora.gguf"]
+    saved = os.path.join(str(tmp_path), "LLM", "Gemma4_31b", "lucia-gemma4_31b.lora.gguf")
+    assert open(saved, "rb").read() == b"lora" and job.last["done"] is True
+    assert job.last["installed"] is True and job.last["size_bytes"] == 4
+
+
+def test_lora_rows_sharing_one_repo_never_take_an_unsized_file(tmp_path, monkeypatch):
+    """캐릭터 리포 하나를 다섯 크기 행이 함께 쓴다 — 크기 표기 없는 LoRA 하나는 어느 행도 받지 않는다(모든 행이 같은 파일을 받지 않게)."""
+    import Core.manager.registry as registry
+    monkeypatch.setitem(registry.LORA_REPOS, "lucia", "MelissaJ/lucia-lora")
+
+    class Sibling:
+        def __init__(self, name, size): self.rfilename, self.size = name, size
+
+    class Info:
+        siblings = [Sibling("lucia_adapter.lora.gguf", 4)]
+
+    class Api:
+        def model_info(self, repo_id, files_metadata, timeout): return Info()
+
+    monkeypatch.setattr(jobs, "HfApi", lambda: Api())
+    monkeypatch.setattr(jobs, "hf_hub_url", lambda repo_id, filename: f"http://x/{filename}")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url, headers=None: _Resp(b"lora"))
+    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
+    job = mgr.get("Lora_lucia_Gemma4_12b")
+    job.run()
+    assert job.last["error_code"] == "not_found"
+    assert not os.path.exists(os.path.join(str(tmp_path), "LLM", "Gemma4_12b", "lucia-gemma4_12b.lora.gguf"))
+
+
+def test_lora_job_without_matching_file_is_not_found(tmp_path, monkeypatch):
+    import Core.manager.registry as registry
+    monkeypatch.setitem(registry.LORA_REPOS, "lucia", "MelissaJ/lucia_gemma4_31B_qat_gguf-GGUF")
+
+    class Sibling:
+        def __init__(self, name, size): self.rfilename, self.size = name, size
+
+    class Info:
+        siblings = [Sibling("lucia_gemma4_31B_qat_gguf.lora.gguf", 4)]
+
+    class Api:
+        def model_info(self, repo_id, files_metadata, timeout): return Info()
+
+    monkeypatch.setattr(jobs, "HfApi", lambda: Api())
+    monkeypatch.setattr(jobs, "hf_hub_url", lambda repo_id, filename: f"http://x/{filename}")
+    monkeypatch.setattr(jobs, "http_get_stream",
+                        lambda url, headers=None: pytest.fail("고를 파일이 없으면 받지 않는다"))
+    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
+    job = mgr.get("Lora_lucia_Gemma4_e2b")          # 31B 파일만 있는 리포 — e2b는 고르지 않는다
+    job.run()
+    assert job.last["error_code"] == "not_found"
+
+
+def test_snapshot_refresh_reports_installed_and_size(tmp_path, monkeypatch):
+    """/api/state용 스냅샷은 쉬는 잡의 설치 여부·용량을 파일 시스템으로 다시 본다(R3·웹 U5)."""
+    lib = _patch_lib_dirs(tmp_path, monkeypatch)
+    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path / "Models"))
+    snap = mgr.snapshot(refresh=True)
+    assert snap["GptSoVits"]["installed"] is False and snap["GptSoVits"]["size_bytes"] == 722334988
+    assert snap["Emotion"]["installed"] is False and snap["LlamaCpp"]["installed"] is False
+    assert all(isinstance(p["installed"], bool) for p in snap.values() if not p["disabled"])
+
+    gpt = lib / "GptSoVits"
+    (gpt / "GPT_SoVITS" / "text").mkdir(parents=True)
+    (gpt / "api_v2.py").write_text("tts")
+    emo = lib / "Emotion"
+    emo.mkdir(parents=True)
+    for name, data in (("model.onnx", b"m" * 10), ("tokenizer.json", b"t" * 3), ("config.json", b"c")):
+        (emo / name).write_bytes(data)
+    model_dir = tmp_path / "Models" / "LLM" / "Gemma4_31b"
+    model_dir.mkdir(parents=True)
+    (model_dir / "gemma-31b.gguf").write_bytes(b"g" * 7)
+    (model_dir / "mmproj-gemma.gguf").write_bytes(b"p" * 2)
+    (model_dir / "lucia-gemma4_31b.lora.gguf").write_bytes(b"l" * 100)   # LoRA는 모델 용량에 넣지 않는다
+
+    snap = mgr.snapshot(refresh=True)
+    assert snap["GptSoVits"]["installed"] is True
+    assert snap["Emotion"]["installed"] is True and snap["Emotion"]["size_bytes"] == 14
+    assert snap["Gemma4_31b"]["installed"] is True and snap["Gemma4_31b"]["size_bytes"] == 9
+    assert snap["Lora_lucia_Gemma4_31b"]["installed"] is True
+    assert mgr.snapshot()["Gemma4_31b"]["installed"] is True       # 다시 보지 않아도 마지막 값은 남는다
+
+
+def test_hf_repo_job_cancel_never_touches_files_it_did_not_create(tmp_path):
+    """모델(HfRepoJob) 취소는 이번 실행이 만든 .part만 지운다 — 설치본·LoRA·다른 잡의 조각은 그대로다(보고서 D2).
+
+    예전엔 LoRA 완성본만 남기고 폴더를 비웠다 — 받은 적 없는 이번 실행에서 취소하면 아무것도 지우지 않는다."""
     job = HfRepoJob(FakeBus(), "Gemma4_31b", "org/x", str(tmp_path))
     os.makedirs(job.save_dir, exist_ok=True)
-    with open(os.path.join(job.save_dir, "core.part"), "w") as f:
-        f.write("x")
-    with open(os.path.join(job.save_dir, "mmproj.gguf"), "w") as f:
-        f.write("x")
-    with open(os.path.join(job.save_dir, "lucia-gemma4_31b.lora.gguf"), "w") as f:
-        f.write("x")
-    with open(os.path.join(job.save_dir, "hiyori-gemma4_31b.lora.gguf.part"), "w") as f:
-        f.write("x")   # LoRA 잡이 받다 만 조각 — 완성본이 아니므로 같이 치운다
+    names = ["core.gguf", "mmproj.gguf", "lucia-gemma4_31b.lora.gguf", "hiyori-gemma4_31b.lora.gguf.part"]
+    for name in names:
+        with open(os.path.join(job.save_dir, name), "w") as f:
+            f.write("x")
 
     job._on_cancelled()
 
-    remaining = os.listdir(job.save_dir)
-    assert remaining == ["lucia-gemma4_31b.lora.gguf"]
-    assert os.path.isdir(job.save_dir)
+    assert sorted(os.listdir(job.save_dir)) == sorted(names)
 
 
 def test_snapshot_payloads_share_one_key_set(tmp_path):
-    """행마다 필드가 다르면 프런트가 .get 방어를 강요당한다 — 키 집합을 균질하게 유지."""
+    """행마다 필드가 다르면 프런트가 .get 방어를 강요당한다 — 키 집합을 균질하게 유지.
+    error_code(D17)·available·installed·size_bytes(R3, 웹 W2 U5)도 모든 행에 같이 실린다."""
     mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
     key_sets = {frozenset(payload) for payload in mgr.snapshot().values()}
 
     assert len(key_sets) == 1
-    assert {"key", "running", "done", "error", "pct", "received", "total",
-            "speed_bps", "eta_s", "status_text", "status_text_i18n", "disabled"} == set(next(iter(key_sets)))
+    assert {"key", "running", "done", "error", "error_code", "pct", "received", "total",
+            "speed_bps", "eta_s", "status_text", "status_text_i18n", "disabled",
+            "available", "installed", "size_bytes"} == set(next(iter(key_sets)))
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -485,6 +588,28 @@ def test_cancel_all_targets_running_jobs_only(tmp_path, monkeypatch):
     assert mgr.get("GptSoVits").cancelled() is True
     assert mgr.get("Emotion").cancelled() is False
     assert mgr.get("Gemma4_31b").cancelled() is False
+    # 패널 종료 취소는 받다 만 .part를 남긴다 — 다음 실행이 이어받는다(보고서 D17)
+    assert mgr.get("GptSoVits").keeps_partial() is True
+
+
+def test_user_cancel_discards_partial(tmp_path, monkeypatch):
+    """[취소] 버튼(사용자 취소)은 받던 조각을 지우는 쪽이다(D2와 일관) — 패널 종료와 구분한다."""
+    mgr = _make_manager(tmp_path, monkeypatch, FakeBus())
+    job = mgr.get("GptSoVits")
+    job.running = True
+    mgr.cancel("GptSoVits")
+    assert job.cancelled() is True and job.keeps_partial() is False
+
+
+def test_manager_cancel_respects_jobs_that_refuse(tmp_path, monkeypatch):
+    """취소를 더는 받지 않는 잡(예: 준비가 끝난 서버 업데이트)은 "취소 중…"을 보고하지도, 플래그를 세우지도 않는다."""
+    bus = FakeBus()
+    mgr = _make_manager(tmp_path, monkeypatch, bus)
+    job = mgr.get("GptSoVits")
+    job.running = True
+    job.cancellable = lambda: False
+    mgr.cancel("GptSoVits")
+    assert job.cancelled() is False and bus.events == []
 
 
 def test_cancel_ignores_idle_job(tmp_path, monkeypatch):

@@ -1,19 +1,21 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/db_service.py
 # 관리 앱의 DB(SQLite) 관련 동기 작업 모음 — 설정 저장, 상태 확인,
-# DB 브라우저(조회·편집·삭제), 설정/대화 로그 초기화.
-# 백업 내보내기·복원 가져오기는 db_backup.py — 여기서 재export만 한다.
+# DB 브라우저(조회·편집·삭제), 설정/대화 로그 초기화, DB 열기 실패 사유(db_problem — 관리 패널 상태 db_error).
+# 백업 내보내기·복원 가져오기는 db_backup.py — 여기서 재export만 한다. 초기화·로그 삭제 직전의 자동 백업은
+# DatabaseManager(Core/db/auto_backup)가 한다 — 메인 서버 WS 경로와 같은 지점이다.
 # (설정 조회 fetch는 설정 단일화(2026-08-07 S3)로 소멸 — 조회는 server_config
 #  전역(GET /api/config) 하나다.)
 # 전부 워커 스레드(asyncio.to_thread)에서 불린다.
 # 라우트(Core/manager/routes/db.py·config.py)는 이 함수들을 배선만 한다.
 # DatabaseManager는 함수 안에서 임포트한다 — DB 없는 환경에서도 앱이 뜨게.
 # EN: Synchronous SQLite operations behind the management routes — settings upsert (save_command),
-#     DB status, the SQL-tab browser (list/page/update/delete with identifier whitelisting and ? binding)
-#     and settings/log resets. Always run via asyncio.to_thread from routes/db.py and routes/config.py.
+#     DB status and open-failure reason (db_problem for /api/state), the SQL-tab browser (list/page/update/delete
+#     with identifier whitelisting and ? binding) and settings/log resets. Always run via asyncio.to_thread.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import math
+import os
 
 import Core.runtime.server_config as server_config
 from Core.runtime.ui_text import ui_fields, ui_str, ui_text
@@ -41,6 +43,32 @@ def save_command() -> bool:
     except Exception:
         logger.exception("DB 저장 중 오류")
         return False
+
+
+def db_problem():
+    """DB 열기·설정 읽기 실패 사유(ui_text) 또는 None — 관리 패널 상태 db_error(조사 A2 #16, 웹 W2가 카드로 보인다).
+
+    DB 파일이 아직 없으면(첫 실행 전) 문제가 아니다 — 확인하느라 파일을 새로 만들지도 않는다. 있으면 연결을 한 번 열어
+    손상 여부를 보고(실패 사유는 Core/db/sql.last_connect_error), 열리는데 설정 읽기가 실패했으면 그 사유를 알린다
+    (server_config는 읽기 실패를 기본값으로 버티므로 그대로 두면 "설정이 초기화됐다"로만 보인다). 문구는 상황별 —
+    한 번도 못 읽었으면 기본값으로 동작 중, 앞서 읽은 적이 있으면 그 값을 그대로 쓰는 중이다.
+    """
+    from Core.db.sql import DatabaseManager, last_connect_error
+    if not os.path.isfile(server_config.DB_PATH):
+        return None
+    db = DatabaseManager()
+    try:
+        ok = db.connect()
+    finally:
+        db.close()
+    if not ok:
+        return ui_text("DB 파일을 열 수 없습니다 — {0}", last_connect_error() or "?")
+    load_error = server_config.last_load_error()
+    if not load_error:
+        return None
+    if server_config.ever_loaded():
+        return ui_text("설정을 다시 읽지 못해 앞서 읽은 값으로 동작 중입니다 — {0}", load_error)
+    return ui_text("저장된 설정을 읽지 못해 기본값으로 동작 중입니다 — {0}", load_error)
 
 
 def status() -> dict:

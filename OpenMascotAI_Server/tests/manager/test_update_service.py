@@ -19,6 +19,12 @@ class FakeBus:
     def publish(self, t, p): self.events.append((t, p))
 
 
+@pytest.fixture(autouse=True)
+def _no_retry_wait(monkeypatch):
+    """다운로드 잡의 네트워크 오류 재시도(보고서 D17) 백오프를 0으로 — 코드 판정만 본다."""
+    monkeypatch.setattr(jobs, "RETRY_BACKOFF_S", 0)
+
+
 class FakeDownloads:
     def __init__(self): self.jobs = {}
 
@@ -178,6 +184,117 @@ def test_cleanup_and_apply_respect_live_applier_lock(tmp_path, monkeypatch):
     monkeypatch.undo()
     svc.cleanup_leftovers()
     assert not os.path.isdir(upd)
+
+
+# ── 적용 중단 복구(보고서 D10): 결과 표식 없는 저널은 백업에서 되돌린 뒤 정리한다 ──────────
+def _interrupted_world(tmp_path):
+    """적용기가 Core/a.py를 새 버전으로 덮어쓰고 Core/new.py를 만든 뒤 끊긴 설치본."""
+    from Core.manager.update import journal
+    root = str(tmp_path)
+    upd = os.path.join(root, "_update")
+    for rel, text in {"Core/a.py": "new-a", "Core/new.py": "new-n", "openmascotai.py": "old-main"}.items():
+        p = os.path.join(root, *rel.split("/")); os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f: f.write(text)
+    b = os.path.join(upd, "backup", "Core", "a.py"); os.makedirs(os.path.dirname(b))
+    with open(b, "w", encoding="utf-8") as f: f.write("old-a")
+    with open(os.path.join(upd, "apply.log"), "w", encoding="utf-8") as f: f.write("apply start\n")
+    journal.write_journal(upd, "1.2.6", [
+        {"path": "Core/a.py", "op": "write", "existed": True},
+        {"path": "Core/new.py", "op": "write", "existed": False},
+        {"path": "openmascotai.py", "op": "write", "existed": True},
+    ], stage="files")
+    return root, upd
+
+
+def _capture(name="system.manager.update"):
+    import logging
+    seen = []
+
+    class _H(logging.Handler):
+        def emit(self, record): seen.append((record.levelno, record.getMessage()))
+
+    h = _H()
+    logging.getLogger(name).addHandler(h)
+    return seen, lambda: logging.getLogger(name).removeHandler(h)
+
+
+def _read(root, rel):
+    p = os.path.join(root, *rel.split("/"))
+    return open(p, encoding="utf-8").read() if os.path.isfile(p) else None
+
+
+def test_cleanup_restores_an_interrupted_apply_and_tells_the_user(tmp_path):
+    """적용기 창을 닫거나 전원이 끊겨 결과 표식 없이 남은 적용 — 다음 기동이 백업에서 되돌리고 사람 말로 알린 뒤 정리한다."""
+    root, upd = _interrupted_world(tmp_path)
+    svc, _, _, _ = _service(tmp_path, None)
+    seen, done = _capture()
+    try:
+        svc.cleanup_leftovers()
+    finally:
+        done()
+    assert _read(root, "Core/a.py") == "old-a" and _read(root, "Core/new.py") is None
+    assert _read(root, "openmascotai.py") == "old-main"
+    assert not os.path.isdir(upd)
+    assert any(level >= 30 and "되돌렸습니다" in msg for level, msg in seen)
+    last = svc.snapshot()["last_result"]
+    assert last["ok"] is False and "restored" in last["line"]
+
+
+def test_cleanup_keeps_backup_when_restore_fails(tmp_path):
+    """되돌리지 못한 파일이 있으면 _update(백업)를 지우지 않는다 — 다음 기동이 다시 시도한다."""
+    root, upd = _interrupted_world(tmp_path)
+    os.remove(os.path.join(root, "Core", "a.py"))
+    os.makedirs(os.path.join(root, "Core", "a.py"))         # 파일 자리에 폴더 — 되돌릴 수 없다
+    svc, _, _, _ = _service(tmp_path, None)
+    seen, done = _capture()
+    try:
+        svc.cleanup_leftovers()
+    finally:
+        done()
+    assert os.path.isfile(os.path.join(upd, "backup", "Core", "a.py"))
+    assert any(level >= 40 for level, msg in seen)
+
+
+def test_cleanup_reports_a_restore_already_done_by_the_entry_point(tmp_path):
+    """진입점(openmascotai.py)이 패널 import 전에 저널 복원을 먼저 끝냈어도(결과 표식 restored) 패널은 같은 사람 말 알림을
+    남기고 정리한다 — 누가 되돌렸든 사용자는 같은 안내를 본다."""
+    from Core.manager.update import journal
+    root, upd = _interrupted_world(tmp_path)
+    assert journal.recover(root).restored == 1                 # 진입점이 먼저 되돌렸다
+    svc, _, _, _ = _service(tmp_path, None)
+    seen, done = _capture()
+    try:
+        svc.cleanup_leftovers()
+    finally:
+        done()
+    assert not os.path.isdir(upd) and _read(root, "Core/a.py") == "old-a"
+    assert any(level >= 30 and "되돌렸습니다" in msg for level, msg in seen)
+    assert "restored" in svc.snapshot()["last_result"]["line"]
+
+
+def test_cleanup_with_finished_apply_just_removes(tmp_path):
+    from Core.manager.update import journal
+    root, upd = _interrupted_world(tmp_path)
+    journal.write_result(upd, journal.RESULT_OK)
+    svc, _, _, _ = _service(tmp_path, None)
+    svc.cleanup_leftovers()
+    assert not os.path.isdir(upd) and _read(root, "Core/a.py") == "new-a"
+
+
+def test_start_apply_retries_pending_restore_before_wiping_update_dir(tmp_path, monkeypatch):
+    """복원이 안 끝난 백업이 있으면 새 적용이 _update를 지우기 전에 먼저 복원을 다시 해 본다 — 안 되면 시작하지 않는다."""
+    root, upd = _interrupted_world(tmp_path)
+    os.remove(os.path.join(root, "Core", "a.py"))
+    os.makedirs(os.path.join(root, "Core", "a.py"))
+    svc, _, _, _ = _service(tmp_path, monkeypatch)
+    _newer(monkeypatch, b"x")
+    ok, reason = svc.start_apply()
+    assert not ok and "복구" in reason
+    assert os.path.isfile(os.path.join(upd, "backup", "Core", "a.py"))
+    os.rmdir(os.path.join(root, "Core", "a.py"))             # 막던 것이 풀리면
+    ok, reason = svc.start_apply()
+    assert ok, reason
+    assert _read(root, "Core/a.py") == "old-a"
 
 
 # ── run_job: 훅까지 못 간 실패·취소에서도 phase를 되돌린다 ────────────────────
@@ -430,6 +547,58 @@ def test_download_failure_is_coded_from_the_exception(tmp_path, monkeypatch):
     assert svc.start_apply()[0]
     svc.run_job()
     assert svc.snapshot()["error_code"] == "unknown"
+
+
+def test_download_error_codes_map_onto_update_codes():
+    """다운로드 잡의 사람 말 코드(DownloadError)는 업데이트 탭 코드 목록(ERROR_CODES) 안으로 옮긴다 — 새 코드를 만들지 않는다."""
+    from Core.manager.download_http import DownloadError, IncompleteDownload
+    assert service_mod.error_code_of(IncompleteDownload("cut")) == "network"
+    assert service_mod.error_code_of(DownloadError("timeout")) == "network"
+    assert service_mod.error_code_of(DownloadError("verify_failed")) == "verify_failed"
+    assert service_mod.error_code_of(DownloadError("not_found")) == "no_release"
+    assert service_mod.error_code_of(DownloadError("disk_full")) == "unknown"
+
+
+# ── 받은 뒤의 취소(보고서 D12): 검증 단계 사이마다 취소를 보고, 준비 완료(staged) 뒤에는 취소를 받지 않는다 ──
+def _cancel_during(monkeypatch, svc, target, name):
+    """target.name을 '원래 동작 전에 사용자 취소가 들어온다'로 바꾼다(검증 도중 [취소] 클릭 흉내)."""
+    original = getattr(target, name)
+
+    def wrapped(*a, **kw):
+        svc.job.cancel()
+        return original(*a, **kw)
+
+    monkeypatch.setattr(target, name, wrapped)
+
+
+@pytest.mark.parametrize("step", ["_fetch_text", "_extract", "verify_stage"])
+def test_cancel_during_verification_stops_before_staged(tmp_path, monkeypatch, step):
+    """검증(sha256 → 해제 → 매니페스트) 중 [취소]는 다음 단계 경계에서 멈춘다 — 서버를 멈추고 적용하는 데까지 가지 않는다."""
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    data = _zip_of_stage({"openmascotai.py": "new"})
+    _newer(monkeypatch, data, sha_url="https://e/s.zip.sha256")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _Resp(data))
+    monkeypatch.setattr(svc, "_fetch_text", lambda url: mf.sha256_bytes(data) + "  s.zip\n")
+    target = {"_fetch_text": svc, "_extract": svc, "verify_stage": mf}[step]
+    _cancel_during(monkeypatch, svc, target, step)
+    assert svc.start_apply()[0]
+    svc.run_job()
+
+    st = svc.snapshot()
+    assert not staged.is_set()
+    assert st["phase"] == "idle" and st["stage"] == "idle" and st["error"] is None and st["error_code"] is None
+    assert not os.path.exists(svc.stage_dir) and glob.glob(os.path.join(str(tmp_path), "_update", "*.zip")) == []
+    assert "취소" in svc.job.last["status_text"] and svc.job.last["done"] is False
+    # 취소 뒤에는 다시 시작할 수 있다
+    assert svc.start_apply()[0]
+
+
+def test_update_job_accepts_cancel_until_staged_only(tmp_path, monkeypatch):
+    """받는 중·검증 중에는 취소를 받고, 준비 완료(staged)·적용 중에는 받지 않는다 — 웹 [취소]도 그 단계에서 꺼진다(N3)."""
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    for phase, ok in (("downloading", True), ("staged", False), ("applying", False)):
+        svc.status["phase"] = phase
+        assert svc.job.cancellable() is ok, phase
 
 
 def test_launch_applier_sets_applying_stage_and_failure_is_unknown(tmp_path, monkeypatch):

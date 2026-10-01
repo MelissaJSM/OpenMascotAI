@@ -224,9 +224,11 @@ def test_local_probe_path_unchanged(monkeypatch):
 
 
 def test_stop_locked_keeps_llama_port_in_api_mode(monkeypatch):
-    """API 모드에선 LLAMA_PORT가 우리 것이 아니다 — 정지 시 그 포트를 쓰는 무관한 프로세스를 죽이지 않는다."""
+    """API 모드에선 LLAMA_PORT가 우리 것이 아니다 — 정지 시 그 포트를 쓰는 무관한 프로세스를 죽이지 않는다.
+    켠 서비스(여기선 TTS) 포트 정리는 그대로다 — 꺼진 서비스 포트는 정지 때도 건드리지 않으므로(보고서 D1) TTS를 켜 둔다."""
     async def go():
         _api(monkeypatch)
+        monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
         sup = await _sup()
         freed = []
         for mod in ("Core.manager.supervisor", "Core.manager.managed_process",

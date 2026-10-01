@@ -375,3 +375,56 @@ def test_discarded_bg_frame_never_touches_files_outside_temp(monkeypatch, tmp_pa
     ws_loop._discard_bg_frame({"image_id": str(outside) if bad == "ABS" else bad})
 
     assert outside.exists() and temp.is_dir() and (temp / "f.jpg").exists()
+
+
+# ── 걸러진 chat의 첨부 이미지(보고서 A1 #14 후속 — S2 검토) ────────────────────────────────
+def test_superseded_chat_deletes_its_attached_images(monkeypatch, tmp_path):
+    """세대 번호로 걸러진(뒤에 새 chat이 와서 시작도 못 한) chat의 첨부 이미지도 바로 지운다 — 새 chat의 것은 남는다."""
+    import Core.speech.audio_store as audio_store
+    monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
+    for name in ("old1.jpg", "old2.jpg", "new.jpg"):
+        (tmp_path / name).write_bytes(b"jpg")
+    outside = tmp_path.parent / "keep-chat.jpg"
+    outside.write_bytes(b"jpg")
+    conn = ws_loop.ConnInfo("cid", "cid:c1")
+    ran = []
+
+    async def fake_chat(ws, c, data):
+        ran.append(data.get("text"))
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", fake_chat)
+    ws = FakeWS([json.dumps({"op": "chat", "data": {"text": "A", "image_ids": ["old1.jpg", "old2.jpg", "../keep-chat.jpg"]}}),
+                 json.dumps({"op": "chat", "data": {"text": "B", "image_ids": ["new.jpg"]}})])
+    q = asyncio.Queue()
+
+    async def go():
+        await ws_loop._reader(ws, conn, q)
+        await ws_loop._dispatcher(ws, conn, q)
+
+    asyncio.run(go())
+    assert ran == ["B"]
+    assert not (tmp_path / "old1.jpg").exists() and not (tmp_path / "old2.jpg").exists()
+    assert (tmp_path / "new.jpg").exists()                    # 새 chat이 쓸 첨부는 그대로(핸들러가 턴 끝에 지운다)
+    assert outside.exists()
+
+
+def test_backlog_chat_dropped_on_socket_death_deletes_images(monkeypatch, tmp_path):
+    """소켓이 죽어 실행하지 않고 버리는 큐의 chat도 첨부 이미지를 지운다(관찰·알림 프레임과 같은 규칙)."""
+    import Core.speech.audio_store as audio_store
+    monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
+    (tmp_path / "late.jpg").write_bytes(b"jpg")
+    q = asyncio.Queue()
+    q.put_nowait(("chat", {"text": "x", "image_ids": ["late.jpg"]}, 1))
+    turn_activity.begin()
+    ws_loop._drop_backlog(q)
+    assert not (tmp_path / "late.jpg").exists() and turn_activity.count() == 0
+
+
+@pytest.mark.parametrize("ids", [None, "late.jpg", 5, ["../x.jpg", "", None, 7]])
+def test_discarded_chat_images_ignore_malformed_ids(monkeypatch, tmp_path, ids):
+    import Core.speech.audio_store as audio_store
+    monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
+    (tmp_path / "late.jpg").write_bytes(b"jpg")
+    ws_loop._discard_chat_images({"image_ids": ids})
+    ws_loop._discard_chat_images("not a dict")
+    assert (tmp_path / "late.jpg").exists()

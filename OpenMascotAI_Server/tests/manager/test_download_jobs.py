@@ -2,6 +2,8 @@
 # Core/manager/download_jobs.py — 버스 보고형 다운로드 잡 커버.
 # 위젯 없이 잡을 직접 run()해 이벤트 페이로드로 결과를 검증한다.
 # ──────────────────────────────────────────────────────────────────────────────
+import errno
+import hashlib
 import io
 import os
 import zipfile
@@ -19,6 +21,12 @@ class FakeBus:
     def publish(self, type_, payload): self.events.append((type_, payload))
 
 
+@pytest.fixture(autouse=True)
+def _no_retry_wait(monkeypatch):
+    """네트워크 오류 재시도(보고서 D17)의 백오프 대기를 0으로 — 재시도 횟수·순서만 본다."""
+    monkeypatch.setattr(dl, "RETRY_BACKOFF_S", 0)
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # 공용 더블
 # ──────────────────────────────────────────────────────────────────────────────
@@ -32,12 +40,16 @@ def _zip_bytes(entries: dict) -> bytes:
 
 
 class _Resp:
-    """Content-Length 헤더와 청크 스트리밍을 흉내내는 가짜 응답."""
+    """Content-Length 헤더와 청크 스트리밍을 흉내내는 가짜 응답. status·content_range로 206 이어받기 응답도 흉내낸다."""
 
-    def __init__(self, data: bytes, on_first_chunk=None):
+    def __init__(self, data: bytes, on_first_chunk=None, status=None, content_range=None):
         self._data = data
         self._hook = on_first_chunk
         self.headers = {"Content-Length": str(len(data))}
+        if content_range:
+            self.headers["Content-Range"] = content_range
+        if status is not None:
+            self.status_code = status
         self.closed = False
 
     def raise_for_status(self): pass
@@ -74,6 +86,84 @@ def _fake_hf(monkeypatch, files: dict, resp_factory=None):
     monkeypatch.setattr(dl, "hf_hub_url", lambda repo_id, filename: f"http://x/{filename}")
     if resp_factory is not None:
         monkeypatch.setattr(dl, "http_get_stream", resp_factory)
+
+
+class _RangeServer:
+    """Range 요청을 흉내 내는 가짜 서버 — http_get_stream(url, headers=None) 자리에 들어간다.
+
+    files: {URL 끝 이름: 내용}. honor_range=False면 Range를 무시하고 200 전체를 준다.
+    drops: 앞에서부터 이 횟수만큼의 요청은 drop_after 바이트만 보내고 ConnectionResetError로 끊긴다.
+    calls: 받은 (이름, Range 헤더 또는 None) 목록."""
+
+    def __init__(self, files: dict, honor_range=True, drops=0, drop_after=dl.CHUNK_SIZE, on_chunk=None):
+        self.files, self.honor_range = files, honor_range
+        self.drops, self.drop_after, self.on_chunk = drops, drop_after, on_chunk
+        self.calls = []
+
+    def __call__(self, url, headers=None):
+        name = url.rsplit("/", 1)[-1]
+        data = self.files[name]
+        rng = (headers or {}).get("Range")
+        self.calls.append((name, rng))
+        start, status, crange = 0, 200, None
+        if rng and self.honor_range:
+            start = int(rng.split("=", 1)[1].split("-", 1)[0])
+            if start >= len(data):
+                return _Resp(b"", status=416)
+            status, crange = 206, f"bytes {start}-{len(data) - 1}/{len(data)}"
+        body = data[start:]
+        if self.drops > 0:
+            self.drops -= 1
+            return _DroppingResp(body, self.drop_after, status, crange)
+        resp = _Resp(body, status=status, content_range=crange)
+        if self.on_chunk:
+            resp._hook = self.on_chunk
+        return resp
+
+
+class _DroppingResp(_Resp):
+    """drop_after 바이트를 보낸 뒤 연결이 끊기는 응답."""
+
+    def __init__(self, data, drop_after, status, crange):
+        super().__init__(data, status=status, content_range=crange)
+        self._drop_after = drop_after
+
+    def iter_content(self, chunk_size):
+        yield self._data[:self._drop_after]
+        raise ConnectionResetError("connection lost")
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _git_blob_sha1(data: bytes) -> str:
+    """허깅페이스 비LFS 파일의 blob_id(= git 오브젝트 해시)."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def _fake_hf_meta(monkeypatch, files: dict, server):
+    """{파일명: (크기, lfs sha256 또는 None, blob_id 또는 None)} 메타데이터를 가진 가짜 리포와 서버를 배선한다."""
+    class Lfs(dict):
+        def __init__(self, sha):
+            super().__init__(sha256=sha)
+            self.sha256 = sha
+
+    class Sibling:
+        def __init__(self, name, size, sha, blob):
+            self.rfilename, self.size = name, size
+            self.lfs = Lfs(sha) if sha else None
+            self.blob_id = blob
+
+    class Info:
+        siblings = [Sibling(n, *meta) for n, meta in files.items()]
+
+    class Api:
+        def model_info(self, repo_id, files_metadata, timeout): return Info()
+
+    monkeypatch.setattr(dl, "HfApi", lambda: Api())
+    monkeypatch.setattr(dl, "hf_hub_url", lambda repo_id, filename: f"http://x/{filename}")
+    monkeypatch.setattr(dl, "http_get_stream", server)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -114,6 +204,42 @@ def test_http_get_stream_passes_finite_timeout(monkeypatch):
     assert seen["timeout"] is dh.REQUEST_TIMEOUT
     assert dh.REQUEST_TIMEOUT.connect == 10.0 and dh.REQUEST_TIMEOUT.read == 30.0
     assert seen["follow_redirects"] is True
+
+
+def test_http_get_stream_sends_range_header_and_exposes_status(monkeypatch):
+    """이어받기 요청은 Range 헤더를 실어 보내고, 래퍼가 상태 코드(206)를 그대로 보인다(D17)."""
+    built = {}
+
+    class FakeHttpxResp:
+        status_code = 206
+        headers = {"Content-Range": "bytes 10-19/20"}
+        def raise_for_status(self): pass
+        def iter_bytes(self, n): yield b"x"
+        def close(self): pass
+
+    class FakeClient:
+        def __init__(self, **kwargs): pass
+        def build_request(self, method, url, headers=None):
+            built["headers"] = headers
+            return object()
+        def send(self, request, stream): return FakeHttpxResp()
+        def close(self): pass
+
+    monkeypatch.setattr(dh.httpx, "Client", FakeClient)
+    resp = dl.http_get_stream("http://x/a.bin", headers={"Range": "bytes=10-"})
+    assert built["headers"] == {"Range": "bytes=10-"}
+    assert resp.status_code == 206 and resp.headers["Content-Range"] == "bytes 10-19/20"
+
+
+def test_http_get_stream_file_uri_ignores_range_and_reports_200(tmp_path):
+    """file://(개발 피드)는 Range를 모른다 — 전체를 200으로 주고 받는 쪽이 처음부터 쓴다."""
+    p = tmp_path / "asset.bin"
+    p.write_bytes(b"0123456789")
+    resp = dl.http_get_stream(p.as_uri(), headers={"Range": "bytes=5-"})
+    try:
+        assert resp.status_code == 200 and b"".join(resp.iter_content(4)) == b"0123456789"
+    finally:
+        resp.close()
 
 
 def test_job_clears_stale_cancel_and_ignores_reentrant_run():
@@ -180,7 +306,8 @@ def test_hf_job_downloads_files(tmp_path, monkeypatch):
     assert last["done"] is True and last["pct"] == 100
 
 
-def test_hf_job_cancel_removes_folder(tmp_path, monkeypatch):
+def test_hf_job_cancel_removes_folder_it_created(tmp_path, monkeypatch):
+    """이번 실행이 처음 만든 폴더는 취소 뒤 .part를 지우고 비면 함께 치운다(LLM 탭 목록에 빈 모델 폴더가 남지 않게)."""
     bus = FakeBus()
 
     class FakeSibling:
@@ -202,8 +329,413 @@ def test_hf_job_cancel_removes_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(dl, "http_get_stream", lambda url: FakeResp())
 
     job.run()
-    assert not (tmp_path / "Custom").exists()          # 잔여 폴더 삭제
+    assert not (tmp_path / "Custom").exists()          # 이번 실행이 만든 빈 폴더만 정리
     assert "취소" in bus.events[-1][1]["status_text"]
+
+
+def test_hf_job_cancel_keeps_installed_and_foreign_files(tmp_path, monkeypatch):
+    """취소는 이번 실행이 만든 .part만 지운다 — 이미 설치된 파일·사용자 파일·다른 잡의 조각은 그대로(보고서 D2).
+
+    예전엔 LoRA gguf만 남기고 폴더 안을 전부 지워, 설치된 모델을 다시 받다 취소하면 멀쩡한 파일까지 사라졌다."""
+    folder = tmp_path / "Custom"
+    folder.mkdir()
+    (folder / "a.bin").write_bytes(b"abc")                    # 크기 일치 → 설치본(건너뜀)
+    (folder / "user-notes.txt").write_text("mine")            # 사용자가 넣어 둔 파일
+    (folder / "other.lora.gguf.part").write_bytes(b"zz")     # 다른 잡(LoRA)이 받다 만 조각
+    holder = {}
+    server = _RangeServer({"b.bin": b"0123456789"}, on_chunk=lambda: holder["job"].cancel())
+    _fake_hf(monkeypatch, {"a.bin": 3, "b.bin": 10}, server)
+
+    job = HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path))
+    holder["job"] = job
+    job.run()
+
+    assert sorted(os.listdir(folder)) == ["a.bin", "other.lora.gguf.part", "user-notes.txt"]
+    assert (folder / "a.bin").read_bytes() == b"abc"
+    assert "취소" in job.last["status_text"] and not job.last["error"]
+
+
+def test_hf_job_writes_part_then_replaces(tmp_path, monkeypatch):
+    """받는 동안은 .part에만 쓰고 최종 이름은 끝난 뒤에 생긴다 — 끊긴 파일이 완성본처럼 보이지 않는다(D2)."""
+    seen = {}
+    target = tmp_path / "Custom" / "a.bin"
+
+    def peek():
+        seen["final_during"] = target.exists()
+        seen["part_during"] = (tmp_path / "Custom" / "a.bin.part").exists()
+
+    _fake_hf(monkeypatch, {"a.bin": 3}, _RangeServer({"a.bin": b"abc"}, on_chunk=peek))
+    HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path)).run()
+
+    assert seen == {"final_during": False, "part_during": True}
+    assert target.read_bytes() == b"abc" and not (tmp_path / "Custom" / "a.bin.part").exists()
+
+
+def test_shutdown_cancel_keeps_part_and_next_run_resumes(tmp_path, monkeypatch):
+    """패널 종료로 끊긴 다운로드(cancel_all — keep_partial)는 .part를 남기고, 다음 실행이 Range로 이어받는다(D17)."""
+    data = bytes(range(256)) * 400                      # 102,400바이트 — 여러 청크
+    holder = {"n": 0}
+
+    def stop_on_second_chunk():
+        holder["job"].cancel(keep_partial=True)
+
+    server = _RangeServer({"a.bin": data})
+    _fake_hf(monkeypatch, {"a.bin": len(data)}, server)
+
+    class FirstResp(_Resp):
+        """첫 청크를 쓴 뒤 패널 종료 취소가 들어온다."""
+        def iter_content(self, chunk_size):
+            yield self._data[:chunk_size]
+            stop_on_second_chunk()
+            yield self._data[chunk_size:2 * chunk_size]
+
+    monkeypatch.setattr(dl, "http_get_stream", lambda url, headers=None: FirstResp(data))
+    job = HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path))
+    holder["job"] = job
+    job.run()
+    part = tmp_path / "Custom" / "a.bin.part"
+    assert part.exists() and part.stat().st_size == dl.CHUNK_SIZE   # 남긴 조각 = 받은 만큼
+
+    monkeypatch.setattr(dl, "http_get_stream", server)
+    job.run()
+    assert (tmp_path / "Custom" / "a.bin").read_bytes() == data
+    assert server.calls == [("a.bin", f"bytes={dl.CHUNK_SIZE}-")]   # 처음부터가 아니라 이어서
+    assert job.last["done"] is True and not part.exists()
+
+
+def test_error_keeps_part_and_retry_resumes(tmp_path, monkeypatch):
+    """재시도까지 다 실패해 오류로 끝나도 .part는 남는다 — [다시 시도]는 받은 데서부터 이어받는다(D17)."""
+    data = b"x" * (3 * dl.CHUNK_SIZE)
+    server = _RangeServer({"a.bin": data}, drops=3)     # 첫 시도 + 재시도 2회 모두 첫 청크 뒤 끊김
+    _fake_hf(monkeypatch, {"a.bin": len(data)}, server)
+    job = HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path))
+    job.run()
+
+    assert job.last["error"] and job.last["error_code"] == "network"
+    assert len(server.calls) == 3                       # 자동 재시도 2회
+    part = tmp_path / "Custom" / "a.bin.part"
+    assert part.stat().st_size == 3 * dl.CHUNK_SIZE      # 시도마다 이어받아 쌓였다
+
+    job.run()                                           # 끊김 없이 — 남은 게 없으니 검증만 하고 끝난다
+    assert (tmp_path / "Custom" / "a.bin").read_bytes() == data and not part.exists()
+    assert job.last["done"] is True and job.last["error"] is None and job.last["error_code"] is None
+
+
+def test_midstream_drop_resumes_within_the_same_run(tmp_path, monkeypatch):
+    """받는 도중 연결이 한 번 끊겨도 같은 실행 안에서 Range로 이어받아 끝낸다(D17 ② — 사람이 다시 누를 필요 없음)."""
+    data = bytes(range(256)) * 300
+    server = _RangeServer({"pkg.zip": data}, drops=1)
+    monkeypatch.setattr(dl, "http_get_stream", server)
+    job = ArchiveJob(FakeBus(), "G", str(tmp_path), url="http://x/pkg.zip")
+    job.run()
+
+    assert open(job.archive_path, "rb").read() == data
+    assert server.calls == [("pkg.zip", None), ("pkg.zip", f"bytes={dl.CHUNK_SIZE}-")]
+    assert job.last["done"] is True and not os.path.exists(job.archive_path + ".part")
+
+
+def test_206_from_another_offset_is_refetched_without_range(tmp_path, monkeypatch):
+    """206인데 Content-Range 시작이 요청한 위치와 다르면 그 본문을 쓰지 않고 Range 없이 처음부터 다시 받는다."""
+    data = b"0123456789" * 1000
+    (tmp_path / "pkg.zip.part").write_bytes(data[:500])
+    calls = []
+
+    def server(url, headers=None):
+        rng = (headers or {}).get("Range")
+        calls.append(rng)
+        if rng:                               # 엉뚱한 위치(100)부터의 206
+            return _Resp(data[100:], status=206, content_range=f"bytes 100-{len(data) - 1}/{len(data)}")
+        return _Resp(data, status=200)
+
+    monkeypatch.setattr(dl, "http_get_stream", server)
+    job = ArchiveJob(FakeBus(), "G", str(tmp_path), url="http://x/pkg.zip")
+    job.run()
+    assert calls == ["bytes=500-", None]
+    assert open(job.archive_path, "rb").read() == data and job.last["done"] is True
+
+
+def test_cancel_while_checking_a_kept_archive_never_deletes_it(tmp_path, monkeypatch):
+    """이미 받아 둔 고정 해시 zip(GptSoVits 722MB 같은)을 "받은 파일 확인 중"에 [취소]해도 그 zip은 지우지 않는다 —
+    취소가 지우는 것은 이번 실행이 만든 조각·아카이브뿐이다."""
+    payload = _zip_bytes({"api_v2.py": "tts"})
+    (tmp_path / "GptSoVits.zip").write_bytes(payload)
+    holder = {}
+
+    def readable_then_user_cancels(path):
+        holder["job"].cancel()
+        return True
+
+    def never(url, headers=None):
+        raise AssertionError("완성본 확인 중에는 받지 않는다")
+
+    monkeypatch.setattr(dl.binaries, "archive_readable", readable_then_user_cancels)
+    monkeypatch.setattr(dl, "http_get_stream", never)
+    job = ArchiveJob(FakeBus(), "GptSoVits", str(tmp_path), extract_dir=str(tmp_path / "out"),
+                     url="http://x/GptSoVits.zip", already_installed=lambda: False,
+                     sha256=_sha256(payload), size=len(payload))
+    holder["job"] = job
+    job.run()
+    assert "취소" in job.last["status_text"] and not job.last["error"]
+    assert (tmp_path / "GptSoVits.zip").read_bytes() == payload
+
+
+def test_resume_restarts_when_server_ignores_range(tmp_path, monkeypatch):
+    """서버가 Range를 무시하고 200 전체를 주면 남은 조각에 덧붙이지 않고 처음부터 쓴다."""
+    data = b"0123456789" * 1000
+    (tmp_path / "pkg.zip.part").write_bytes(data[:500])
+    server = _RangeServer({"pkg.zip": data}, honor_range=False)
+    monkeypatch.setattr(dl, "http_get_stream", server)
+    job = ArchiveJob(FakeBus(), "G", str(tmp_path), url="http://x/pkg.zip")
+    job.run()
+
+    assert server.calls == [("pkg.zip", "bytes=500-")]
+    assert open(job.archive_path, "rb").read() == data
+
+
+def test_network_error_is_retried_twice_then_reported_plainly(tmp_path, monkeypatch):
+    """연결 오류는 2회 자동 재시도한 뒤 사람 말(error_code network)로 끝난다 — 상태 줄에 예외 이름을 쓰지 않는다."""
+    calls = []
+
+    def boom(url, headers=None):
+        calls.append(url)
+        raise httpx.ConnectError("no route")
+
+    monkeypatch.setattr(dl, "http_get_stream", boom)
+    job = ArchiveJob(FakeBus(), "G", str(tmp_path), url="http://x/a.zip")
+    job.run()
+
+    assert len(calls) == 3
+    assert job.last["error"] == "ConnectError" and job.last["error_code"] == "network"
+    assert job.last["status_text"] == "상태: 연결 실패 — 인터넷 연결을 확인하고 다시 시도하세요"
+    assert "ConnectError" not in job.last["status_text"]
+
+
+def test_read_timeout_is_coded_timeout(tmp_path, monkeypatch):
+    def slow(url, headers=None):
+        raise httpx.ReadTimeout("read timed out")
+    monkeypatch.setattr(dl, "http_get_stream", slow)
+    job = ArchiveJob(FakeBus(), "G", str(tmp_path), url="http://x/a.zip")
+    job.run()
+    assert job.last["error_code"] == "timeout" and "시간 초과" in job.last["status_text"]
+
+
+def test_retry_wait_stops_on_user_cancel(tmp_path, monkeypatch):
+    """재시도 대기 중에 취소하면 기다리지 않고 바로 취소로 끝난다(대기는 취소 신호로 깬다)."""
+    monkeypatch.setattr(dl, "RETRY_BACKOFF_S", 30)
+    holder = {}
+
+    def boom(url, headers=None):
+        holder["job"].cancel()                  # 첫 실패 직후 사용자가 [취소]
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(dl, "http_get_stream", boom)
+    job = ArchiveJob(FakeBus(), "G", str(tmp_path), url="http://x/a.zip")
+    holder["job"] = job
+    job.run()
+    assert "취소" in job.last["status_text"] and not job.last["error"]
+
+
+def test_http_404_is_not_found_and_not_retried(tmp_path, monkeypatch):
+    calls = []
+
+    class NotFound(_Resp):
+        def raise_for_status(self):
+            req = httpx.Request("GET", "http://x/a.zip")
+            raise httpx.HTTPStatusError("404", request=req, response=httpx.Response(404, request=req))
+
+    def get(url, headers=None):
+        calls.append(url)
+        return NotFound(b"")
+
+    monkeypatch.setattr(dl, "http_get_stream", get)
+    job = ArchiveJob(FakeBus(), "G", str(tmp_path), url="http://x/a.zip")
+    job.run()
+    assert len(calls) == 1 and job.last["error_code"] == "not_found"
+
+
+@pytest.mark.parametrize("exc, code", [
+    (OSError(errno.ENOSPC, "No space left on device"), "disk_full"),
+    (PermissionError(errno.EACCES, "Access is denied"), "permission"),
+    (httpx.ConnectTimeout("t"), "timeout"),
+    (TimeoutError("t"), "timeout"),
+    (httpx.RemoteProtocolError("peer closed"), "network"),
+    (ConnectionResetError("reset"), "network"),
+    (zipfile.BadZipFile("bad"), "verify_failed"),
+    (ValueError("odd"), "unknown"),
+    (dh.DownloadError("not_found", "x"), "not_found"),
+])
+def test_error_code_of_maps_exceptions_to_web_codes(exc, code):
+    """코드 이름은 웹 library.js DOWNLOAD_ERROR_TEXT와 같다(network·timeout·disk_full·permission) + not_found·verify_failed·unknown."""
+    assert dh.error_code_of(exc) == code
+    assert code in dh.ERROR_CODES
+
+
+def test_windows_disk_full_winerror_is_disk_full():
+    """errno 없이 winerror만 있는 경우(ERROR_DISK_FULL 112·ERROR_HANDLE_DISK_FULL 39)도 공간 부족이다."""
+    for code in (112, 39):
+        err = OSError(None, "디스크 공간 부족")
+        err.winerror = code
+        assert dh.error_code_of(err) == "disk_full"
+
+
+def test_disk_space_preflight_refuses_to_start(tmp_path, monkeypatch):
+    """필요 용량(메타데이터 크기)이 여유 공간보다 크면 받기 시작하지 않고 사유를 남긴다(D17 ③)."""
+    def never(url, headers=None):
+        raise AssertionError("공간이 모자라면 요청하지 않는다")
+    _fake_hf(monkeypatch, {"model.gguf": 5 * 1024 ** 3}, never)
+    monkeypatch.setattr(dl, "free_bytes", lambda path: 1024 ** 3)
+    job = HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path))
+    job.run()
+
+    assert job.last["error_code"] == "disk_full"
+    assert job.last["status_text_i18n"]["tpl"] == "상태: 저장 공간 부족 — {0} 필요, {1} 남음"
+    assert not (tmp_path / "Custom" / "model.gguf.part").exists()
+
+
+def test_archive_disk_space_checked_from_content_length(tmp_path, monkeypatch):
+    """크기를 미리 모르는 아카이브는 응답의 Content-Length로 쓰기 전에 공간을 본다."""
+    monkeypatch.setattr(dl, "http_get_stream", lambda url, headers=None: _Resp(b"z" * 5000))
+    monkeypatch.setattr(dl, "free_bytes", lambda path: 100)
+    job = ArchiveJob(FakeBus(), "G", str(tmp_path), url="http://x/a.zip")
+    job.run()
+    assert job.last["error_code"] == "disk_full" and not os.path.exists(job.archive_path + ".part")
+
+
+def test_extract_checks_free_space_for_uncompressed_size(tmp_path, monkeypatch):
+    """받은 zip을 풀기 전에 압축을 푼 크기만큼 공간을 본다 — 모자라면 zip은 남겨 두고(다시 받지 않게) 기존 설치는 그대로."""
+    payload = _zip_bytes({"big.bin": b"0" * 200_000})
+    monkeypatch.setattr(dl, "http_get_stream", lambda url, headers=None: _Resp(payload))
+    sizes = iter([10 ** 12, 1000])                 # 받을 때는 충분, 풀 때는 부족
+    monkeypatch.setattr(dl, "free_bytes", lambda path: next(sizes))
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "keep.txt").write_text("installed")
+    job = ArchiveJob(FakeBus(), "G", str(tmp_path), extract_dir=str(out), url="http://x/pkg.zip",
+                     already_installed=lambda: False)
+    job.run()
+
+    assert job.last["error_code"] == "disk_full"
+    assert (out / "keep.txt").read_text() == "installed" and os.path.isfile(job.archive_path)
+
+
+def test_error_code_cleared_when_next_run_starts(tmp_path, monkeypatch):
+    monkeypatch.setattr(dl, "http_get_stream", lambda url, headers=None: (_ for _ in ()).throw(ValueError("x")))
+    job = ArchiveJob(FakeBus(), "G", str(tmp_path), url="http://x/a.zip")
+    job.run()
+    assert job.last["error_code"] == "unknown"
+    monkeypatch.setattr(dl, "http_get_stream", lambda url, headers=None: _Resp(b"ok"))
+    job.run()
+    assert job.last["error"] is None and job.last["error_code"] is None and job.last["done"] is True
+
+
+# ── 받은 파일 무결성(보안 S12) ─────────────────────────────────────────────────
+def test_hf_lfs_sha256_is_verified(tmp_path, monkeypatch):
+    """LFS 파일은 메타데이터 sha256과 대조한다 — 맞으면 설치, 다르면 설치하지 않고 verify_failed."""
+    good = b"model-bytes" * 100
+    _fake_hf_meta(monkeypatch, {"m.onnx": (len(good), _sha256(good), "ptr")}, _RangeServer({"m.onnx": good}))
+    job = HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path))
+    job.run()
+    assert (tmp_path / "Custom" / "m.onnx").read_bytes() == good and job.last["done"] is True
+
+    bad_dir = tmp_path / "bad"
+    _fake_hf_meta(monkeypatch, {"m.onnx": (len(good), _sha256(b"other" * 220), "ptr")},
+                  _RangeServer({"m.onnx": good}))
+    job = HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(bad_dir))
+    job.run()
+    assert job.last["error_code"] == "verify_failed"
+    assert not (bad_dir / "Custom" / "m.onnx").exists()
+    assert not (bad_dir / "Custom" / "m.onnx.part").exists()    # 손상 조각은 이어받지 않게 지운다
+
+
+def test_hf_small_file_checked_against_git_blob_id(tmp_path, monkeypatch):
+    """LFS가 아닌 작은 파일(config.json 등)은 blob_id(git 해시)로 대조한다."""
+    cfg = b'{"labels": 7}'
+    _fake_hf_meta(monkeypatch, {"config.json": (len(cfg), None, _git_blob_sha1(cfg))},
+                  _RangeServer({"config.json": cfg}))
+    HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path)).run()
+    assert (tmp_path / "Custom" / "config.json").read_bytes() == cfg
+
+    other = tmp_path / "o"
+    _fake_hf_meta(monkeypatch, {"config.json": (len(cfg), None, _git_blob_sha1(b'{"labels": 8}'))},
+                  _RangeServer({"config.json": cfg}))
+    job = HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(other))
+    job.run()
+    assert job.last["error_code"] == "verify_failed" and not (other / "Custom" / "config.json").exists()
+
+
+def test_hf_same_size_but_corrupt_installed_file_is_redownloaded(tmp_path, monkeypatch):
+    """크기만 같은 손상 파일은 해시로 걸러 다시 받는다 — 예전엔 크기만 비교해 '이미 설치됨'이었다(S12)."""
+    good = b"g" * 4096
+    folder = tmp_path / "Custom"
+    folder.mkdir()
+    (folder / "m.onnx").write_bytes(b"c" * 4096)
+    server = _RangeServer({"m.onnx": good})
+    _fake_hf_meta(monkeypatch, {"m.onnx": (len(good), _sha256(good), "ptr")}, server)
+    job = HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path))
+    job.run()
+    assert server.calls == [("m.onnx", None)]
+    assert (folder / "m.onnx").read_bytes() == good and "다운로드 완료" in job.last["status_text"]
+
+
+def test_hf_verified_installed_file_is_not_fetched(tmp_path, monkeypatch):
+    good = b"g" * 4096
+    folder = tmp_path / "Custom"
+    folder.mkdir()
+    (folder / "m.onnx").write_bytes(good)
+
+    def never(url, headers=None):
+        raise AssertionError("해시까지 맞으면 받지 않는다")
+
+    _fake_hf_meta(monkeypatch, {"m.onnx": (len(good), _sha256(good), "ptr")}, never)
+    job = HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path))
+    job.run()
+    assert "이미 설치됨" in job.last["status_text"]
+
+
+def test_stale_part_failing_verification_restarts_once(tmp_path, monkeypatch):
+    """이어받은 조각이 다른 내용이라 검증이 실패하면 조각을 버리고 같은 실행 안에서 처음부터 한 번 더 받는다."""
+    data = b"N" * 5000
+    (tmp_path / "pkg.zip.part").write_bytes(b"O" * 2000)        # 예전 파일의 조각
+    server = _RangeServer({"pkg.zip": data})
+    monkeypatch.setattr(dl, "http_get_stream", server)
+    job = ArchiveJob(FakeBus(), "G", str(tmp_path), url="http://x/pkg.zip",
+                     sha256=_sha256(data), size=len(data))
+    job.run()
+    assert server.calls == [("pkg.zip", "bytes=2000-"), ("pkg.zip", None)]
+    assert open(job.archive_path, "rb").read() == data and job.last["done"] is True
+
+
+def test_pinned_archive_hash_mismatch_is_not_installed(tmp_path, monkeypatch):
+    """고정 URL 자산(GptSoVits·ffmpeg)은 등록부의 sha256과 다르면 풀지 않는다 — 기존 설치는 그대로(S12)."""
+    payload = _zip_bytes({"api_v2.py": "tampered"})
+    monkeypatch.setattr(dl, "http_get_stream", _RangeServer({"GptSoVits.zip": payload}))
+    out = tmp_path / "GptSoVits"
+    out.mkdir()
+    (out / "api_v2.py").write_text("installed")
+    job = ArchiveJob(FakeBus(), "GptSoVits", str(tmp_path), extract_dir=str(out),
+                     url="http://x/GptSoVits.zip", already_installed=lambda: False,
+                     sha256=_sha256(b"expected-release"), size=len(payload))
+    job.run()
+
+    assert job.last["error_code"] == "verify_failed"
+    assert (out / "api_v2.py").read_text() == "installed"
+    assert not os.path.exists(job.archive_path) and not os.path.exists(job.archive_path + ".part")
+
+
+def test_pinned_archive_reuses_verified_archive_without_network(tmp_path, monkeypatch):
+    payload = _zip_bytes({"api_v2.py": "tts"})
+    (tmp_path / "GptSoVits.zip").write_bytes(payload)
+
+    def never(url, headers=None):
+        raise AssertionError("해시가 맞는 완성본이 있으면 받지 않는다")
+
+    monkeypatch.setattr(dl, "http_get_stream", never)
+    out = tmp_path / "GptSoVits"
+    job = ArchiveJob(FakeBus(), "GptSoVits", str(tmp_path), extract_dir=str(out),
+                     url="http://x/GptSoVits.zip", already_installed=lambda: False,
+                     sha256=_sha256(payload), size=len(payload))
+    job.run()
+    assert (out / "api_v2.py").read_text() == "tts" and job.last["done"] is True
 
 
 def _patch_hf_two_files(monkeypatch, resp_factory):
@@ -457,6 +989,7 @@ def test_hf_job_reports_error_when_raise_for_status_fails(tmp_path, monkeypatch)
 
 
 def test_archive_job_reports_error_on_network_failure(tmp_path, monkeypatch):
+    """연결 실패는 예외 이름이 아니라 사람 말 + 코드(network)로 보고한다 — error에는 예외 이름이 그대로 남는다(로그·툴팁용)."""
     def boom(url):
         raise ConnectionError("no network")
     monkeypatch.setattr(dl, "http_get_stream", boom)
@@ -464,14 +997,16 @@ def test_archive_job_reports_error_on_network_failure(tmp_path, monkeypatch):
     ArchiveJob(bus=bus, key="G", url="http://x/a.zip", save_dir=str(tmp_path)).run()
 
     last = bus.events[-1][1]
-    assert last["error"] == "ConnectionError" and "에러" in last["status_text"]
+    assert last["error"] == "ConnectionError" and last["error_code"] == "network"
+    assert last["status_text"] == "상태: 연결 실패 — 인터넷 연결을 확인하고 다시 시도하세요"
 
 
 def test_status_text_i18n_template_then_reset_by_fixed_report(tmp_path, monkeypatch):
     """값이 끼는 상태 문구는 status_text_i18n 템플릿을 싣고, 이어진 고정 문구 보고가 그것을 None으로 되돌린다
-    (report가 self.last에 병합하므로 옛 템플릿이 남으면 받는 쪽이 이전 문구로 번역한다 — 계획 Task 22)."""
+    (report가 self.last에 병합하므로 옛 템플릿이 남으면 받는 쪽이 이전 문구로 번역한다 — 계획 Task 22).
+    알 수 없는 오류는 예외 이름을 끼운 "상태: 에러 ({0})"로 남는다."""
     def boom(url):
-        raise ConnectionError("no network")
+        raise ValueError("odd payload")
     monkeypatch.setattr(dl, "http_get_stream", boom)
     bus = FakeBus()
     job = ArchiveJob(bus=bus, key="G", url="http://x/a.zip", save_dir=str(tmp_path),
@@ -479,7 +1014,8 @@ def test_status_text_i18n_template_then_reset_by_fixed_report(tmp_path, monkeypa
     assert job.last["status_text_i18n"] is None          # 초기 "상태: 대기"
     job.run()
     last = bus.events[-1][1]
-    assert last["status_text_i18n"] == {"tpl": "상태: 에러 ({0})", "args": ["ConnectionError"]}
+    assert last["status_text_i18n"] == {"tpl": "상태: 에러 ({0})", "args": ["ValueError"]}
+    assert last["error_code"] == "unknown"
 
     job.already_installed = lambda: True
     job.run()
@@ -508,7 +1044,7 @@ def test_latest_release_failure_nests_reason_template(tmp_path):
 
 
 def test_archive_job_midstream_error_leaves_retryable_state(tmp_path, monkeypatch):
-    """전송 도중 끊겨도 재시도가 정상 완료된다 (.part는 wb 오픈으로 truncate)."""
+    """서버가 Range를 받지 않는 상태에서 끊겨도(재시도가 200 전체를 준다) 조각에 덧붙이지 않고 처음부터 써서 끝낸다."""
     data = b"x" * 100_000
 
     class Exploding(_Resp):
@@ -517,16 +1053,13 @@ def test_archive_job_midstream_error_leaves_retryable_state(tmp_path, monkeypatc
             raise ConnectionResetError("connection lost")
 
     responses = [Exploding(data), _Resp(data)]
-    monkeypatch.setattr(dl, "http_get_stream", lambda url: responses.pop(0))
+    monkeypatch.setattr(dl, "http_get_stream", lambda url, headers=None: responses.pop(0))
     bus = FakeBus()
     job = ArchiveJob(bus=bus, key="G", url="http://x/a.zip", save_dir=str(tmp_path))
 
     job.run()
-    assert "에러" in bus.events[-1][1]["status_text"]
-
-    job.run()
     assert open(job.archive_path, "rb").read() == data
-    assert bus.events[-1][1]["done"] is True
+    assert bus.events[-1][1]["done"] is True and responses == []
 
 
 # ──────────────────────────────────────────────────────────────────────────────

@@ -13,22 +13,35 @@
 #   Core/db/sql_memory.py의 MemoryFactsMixin에 있다.
 # - 호출자: 메인 서버 핸들러(handlers/common·logs·chat), 기억 워커(Core/memory), 관리 서버
 #   (Core/manager/db_service·db_backup). 모두 DatabaseManager()를 그때그때 만들어 쓴다.
+# - 되돌릴 수 없는 작업(delete_all_logs·reset_settings)은 맨 앞에서 자동 백업 스냅샷을 1회 남긴다(Core/db/auto_backup,
+#   보고서 D19/F4) — 관리 패널 경로와 메인 서버 WS 경로가 같이 지나는 공용 지점이다. 실패는 경고만.
+# - 연결 실패 사유는 print만 하지 않고 last_connect_error()로 남긴다 — 관리 패널 상태(db_error)가 읽는다(조사 A2 #16).
 # EN: SQLite connection + conversation-log/memory-state queries. Every public method opens the
 #     connection on demand and closes it afterwards (short-lived locks across two processes).
-#     Settings, speaker profile and memory facts live in the mixins imported below.
+#     Settings, speaker profile and memory facts live in the mixins imported below. Irreversible operations take an
+#     automatic backup snapshot first; the last connection failure reason is kept for the panel's db_error.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import sqlite3
 from datetime import datetime
 
 import Core.runtime.server_config as server_config
+from Core.db import auto_backup
 from Core.db.sql_memory import MemoryFactsMixin
 from Core.db.sql_schema import EXPECTED_SCHEMA, ensure_schema
 from Core.db.sql_settings import SettingsMixin
 from Core.db.sql_speaker import SpeakerProfileMixin
 
 # EXPECTED_SCHEMA re-export는 기존 테스트 호환용 — 새 코드는 Core.db.sql_schema에서 직접 import할 것
-__all__ = ["DatabaseManager", "EXPECTED_SCHEMA", "invalidate_schema_cache"]
+__all__ = ["DatabaseManager", "EXPECTED_SCHEMA", "invalidate_schema_cache", "last_connect_error"]
+
+# 이 프로세스의 마지막 연결 실패 사유("예외 이름: 메시지") — 연결이 성공하면 None으로 돌아온다.
+_LAST_CONNECT_ERROR: str | None = None
+
+
+def last_connect_error() -> str | None:
+    """마지막 DB 연결 실패 사유 — 그 뒤로 연결이 성공했으면 None(관리 패널 db_error 재료)."""
+    return _LAST_CONNECT_ERROR
 
 
 def _now_str() -> str:
@@ -75,9 +88,12 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
     def connect(self) -> bool:
         """DB 파일에 연결하고 스키마를 보장합니다. (data/ 폴더 자동 생성)
 
+        실패 사유는 last_connect_error()로 남기고, 성공하면 지운다(관리 패널 상태 db_error).
+
         Returns:
             bool: 연결 성공 여부
         """
+        global _LAST_CONNECT_ERROR
         try:
             db_path = os.path.abspath(server_config.DB_PATH)
             parent = os.path.dirname(db_path)
@@ -93,9 +109,16 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
             if db_path not in _SCHEMA_ENSURED:
                 ensure_schema(self.connection)
                 _SCHEMA_ENSURED.add(db_path)
+            _LAST_CONNECT_ERROR = None
             return True
         except (sqlite3.Error, OSError) as e:
             print(f"❌ DB 연결 실패: {e}")
+            _LAST_CONNECT_ERROR = f"{type(e).__name__}: {e}"
+            if self.connection is not None:
+                try:
+                    self.connection.close()
+                except sqlite3.Error:
+                    pass
             self.connection = None
             return False
 
@@ -327,7 +350,9 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
         기본값은 DDL의 컬럼 DEFAULT가 공급한다 — ensure_schema의 시드와 같은
         원리. logs·memoryState는 건드리지 않는다 ("대화 로그 초기화"의 반대 범위).
         한 트랜잭션: 재시드 실패 시 DELETE도 롤백되어 기존 설정이 보존된다.
+        되돌릴 수 없는 작업이라 시작 전에 자동 백업 스냅샷을 1회 남긴다(auto_backup — 꺼져 있으면 생략, 실패는 경고만).
         """
+        auto_backup.before_destructive("reset-settings")
         cur = self._cursor()
         if cur is None:
             return False
@@ -349,7 +374,11 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin):
 
     def delete_all_logs(self) -> bool:
         """로그 전체 삭제 + 로그에서 추출된 사실 전부 삭제 + memoryState 리셋(경계·워터마크 0) — 한 트랜잭션.
-        직접 작성·편집한(user) 사실은 남는다(스펙 2026-09-03 §8) — 그것은 기억 탭 [직접 작성 항목 초기화]로만 지운다."""
+        직접 작성·편집한(user) 사실은 남는다(스펙 2026-09-03 §8) — 그것은 기억 탭 [직접 작성 항목 초기화]로만 지운다.
+
+        되돌릴 수 없는 작업이라 시작 전에 자동 백업 스냅샷을 1회 남긴다(보고서 D19/F4) — 관리 패널 [대화 로그 초기화]와
+        클라 로그창 [전체 삭제](메인 서버 WS log_delete_all)가 모두 여기를 지난다. 꺼져 있으면 생략, 실패는 경고만."""
+        auto_backup.before_destructive("clear-logs")
         cur = self._cursor()
         if cur is None:
             return False

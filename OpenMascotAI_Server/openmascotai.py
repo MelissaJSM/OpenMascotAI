@@ -7,15 +7,29 @@
 #   0. import 전에 Lib/ffmpeg를 PATH 앞에 끼운다(윈도우, 아래 최상단 블록).
 #   1. silence_proactor_connection_lost() — 종료 시 무해한 asyncio 트레이스백 억제.
 #   2. set_taskbar_identity() — 작업표시줄에서 파이썬이 아닌 독립 앱으로 표시.
+#   2-1. find_running_panel() — 3990~4009에 이미 떠 있는 관리 패널이 있으면 그 창을 앞으로(없으면 기본 브라우저로)
+#      보여 주고 새 프로세스는 아무것도 만들지 않고 끝낸다(보고서 D11 — 두 패널이 같은 DB·서버 포트를 나눠 쓰며 한쪽
+#      정지가 다른 쪽 서버를 죽이고, 두 번째 패널의 create_app이 첫 패널의 진행 중인 업데이트(_update/)를 정리하던 문제).
+#   2-2. recover_interrupted_update() — 결과 표식 없이 끊긴 업데이트 적용을 관리 앱을 불러오기 전에 백업에서 되돌린다
+#      (보고서 D10 — 신·구 파일이 섞이면 Core.manager.app import부터 실패해 cleanup_leftovers의 복원이 돌 기회가 없다).
+#      파일을 되돌렸으면 되돌려진 진입 파일로 다시 띄운다(restart_after_recovery — 메모리의 새 코드가 옛 트리 위에서 돌지
+#      않게). 적용기가 아직 돌고 있으면(apply.lock pid 생존) 안내만 하고 끝낸다 — 적용기가 끝나면 패널을 스스로 다시 띄운다.
+#      복원이 실패해도 기동은 이어 간다(결과 표식이 없어 cleanup_leftovers가 다시 시도한다).
 #   3. pick_port() — 3990~4009 중 빈 포트 하나를 관리 서버용으로 고른다.
-#   4. Core.manager.app.create_app()으로 관리 FastAPI 앱을 만들고 uvicorn을 데몬 스레드로 띄운다.
+#   4. load_create_app()으로 Core.manager.app을 불러와 관리 FastAPI 앱을 만들고 uvicorn을 데몬 스레드로 띄운다.
 #      (메인 서버·llama-server·TTS 등 자식 프로세스 기동은 관리 서버 안의 supervisor가 맡는다.)
 #   5. wait_ready()(uvicorn 바인딩 확인) + verify_manager()(/api/state 계약 확인) — 실패면 exit(1).
 #   6. try_native_window() — pywebview 창을 띄우고 닫힐 때까지 블로킹(메인 스레드).
+#      창을 만들기 전에 WebView2 런타임을 확인한다(webview2_available) — 없으면 pywebview가 IE(mshtml)로 떨어져
+#      ES 모듈 웹 UI가 빈 패널이 되므로 처음부터 기본 브라우저로 연다(조사 A8 #15).
 #      창 X는 서버 실행 중·다운로드 중·미적용 변경이면 먼저 묻는다(make_close_guard, closing 이벤트).
 #      창을 못 띄우면 webbrowser.open()으로 폴백하고 종료 버튼(/api/shutdown)을 기다린다.
 #   7. finish() — POST /api/shutdown으로 자식 프로세스까지 정리하고 uvicorn을 내린다.
 #      (atexit에도 등록해 예외 경로에서도 한 번은 시도; finished 이벤트로 멱등)
+# 업데이트 복원 전에 불러오는 서버 모듈은 잎 모듈 process_utils뿐이다 — 이 진입 파일도 업데이트 대상이라(복원이 옛 파일로
+# 되돌려 놓을 수도 있다) 그 밖의 Core 모듈(panel_window·webview2·관리 앱)은 쓰는 자리에서 늦게, 실패를 감싸서 불러온다.
+# 서드파티도 같다 — uvicorn은 run()이 쓰기 직전에 불러온다(pip 단계에서 끊겨 깨졌어도 복원 안내까지는 간다). httpx·webview는
+# 원래 함수 안에서 불러오고, process_utils의 psutil은 불러오지 못하면(반쯤 깔린 경우 포함) None으로 대신한다.
 # EN: Entry point of the OpenMascotAI control panel. Starts the manager FastAPI app (Core/manager/app.py)
 #     on a daemon uvicorn thread, verifies it is really ours, then opens a pywebview window (fallback:
 #     default browser) and shuts child processes down via /api/shutdown when the window closes.
@@ -33,19 +47,36 @@ if os.name == "nt":
         print(f"[경고] 윈도우 환경: FFmpeg 내장 폴더를 찾을 수 없습니다: {ffmpeg_bin_path}")
 
 import atexit
+import importlib.util
+import logging
+import subprocess
 import threading
 import time
+import types
 import webbrowser
 
-import uvicorn
-
-from Core.manager.app import create_app
+# 잎 모듈(표준 라이브러리·psutil)이라 업데이트 복원 전에 불러도 안전하다. 관리 앱(Core.manager.app)은 복원 뒤에 load_create_app이.
 from Core.runtime.process_utils import is_port_free
+
+logger = logging.getLogger("system")   # create_app 뒤에는 관리 패널 로그창으로 흐른다(log_bus)
 
 MANAGER_HOST = "127.0.0.1"
 MANAGER_PORT_START = 3990   # 메인(3545)/오디오(3546)/LLM(3982)/TTS(4595)와 겹치지 않는 대역
+MANAGER_PORT_COUNT = 20     # 3990~4009
+# 기존 패널 확인 한 건의 시한(초) — /api/state는 GPU 열거·빌드 검사를 하므로 추론 중인 패널도 넉넉히 기다리되,
+# 대역 안의 응답 없는 남의 서버가 기동을 오래 붙잡지 않게 기본(10초)보다 짧게 둔다.
+PANEL_PROBE_TIMEOUT = 5.0
 WINDOW_TITLE = "OpenMascotAI — 관리 패널"
 WINDOW_TITLE_EN = "OpenMascotAI — Control Panel"
+
+# 서버 자체 업데이트의 작업 폴더·적용기 잠금 — Core/manager/update(service.UPDATE_DIR·applier.LOCK_NAME)와 같은 이름.
+# 복원 전에는 그 패키지(관리 앱 쪽)를 불러오지 않으려고 이름만 여기 둔다.
+UPDATE_DIR_NAME = "_update"
+APPLY_LOCK_NAME = "apply.lock"
+_STAGE_PACKAGE = "_openmascotai_stage_update"   # stage의 journal·manifest를 불러 둘 사설 패키지 이름(Core.* 와 섞이지 않게)
+_MISSING = object()
+# 복원 뒤 다시 띄운 프로세스 표시 — 그 프로세스가 또 재기동하지 않게 한 번 더 막는다(결과 표식 restored가 이미 막는다).
+RESTART_ENV = "OPENMASCOTAI_RESTARTED_AFTER_RESTORE"
 
 
 def window_title() -> str:
@@ -192,13 +223,13 @@ def pick_port() -> int:
     주의: 여기서 "빈 포트"로 판정한 뒤 실제 uvicorn 바인딩까지 틈이 있다(TOCTOU) —
     그래서 run()은 wait_ready()로 우리 서버가 정말 그 포트를 잡았는지 다시 본다.
     """
-    for port in range(MANAGER_PORT_START, MANAGER_PORT_START + 20):
+    for port in range(MANAGER_PORT_START, MANAGER_PORT_START + MANAGER_PORT_COUNT):
         if is_port_free(MANAGER_HOST, port):
             return port
     raise RuntimeError("관리 서버 포트를 확보할 수 없습니다 (3990~4009 모두 점유)")
 
 
-def bound_ports(server: uvicorn.Server) -> set[int]:
+def bound_ports(server: "uvicorn.Server") -> set[int]:
     """uvicorn이 실제로 바인딩한 포트 집합 (아직 없으면 빈 집합)."""
     ports = set()
     for srv in getattr(server, "servers", None) or ():
@@ -210,7 +241,7 @@ def bound_ports(server: uvicorn.Server) -> set[int]:
     return ports
 
 
-def wait_ready(server: uvicorn.Server, port: int, timeout: float = 15.0) -> bool:
+def wait_ready(server: "uvicorn.Server", port: int, timeout: float = 15.0) -> bool:
     """관리 서버 자신이 그 포트를 잡았는지 확인한다.
 
     소켓 연결만으로 판정하면 pick_port와 실제 바인딩 사이의 틈에 다른 프로그램이
@@ -237,6 +268,213 @@ def verify_manager(url: str, timeout: float = 10.0) -> bool:
         return r.status_code == 200 and {"status", "downloads"} <= set(r.json())
     except Exception:
         return False
+
+
+def find_running_panel(timeout: float = PANEL_PROBE_TIMEOUT) -> str | None:
+    """3990~4009에서 이미 떠 있는 관리 패널을 찾아 그 주소를 돌려준다(없으면 None) — 보고서 D11.
+
+    사용 중인 포트만 관리 패널 계약(verify_manager: /api/state 200 + status·downloads)으로 확인한다 — 비어 있는 포트는
+    묻지 않고, 남의 서버는 계약에서 떨어진다. 설치본은 가리지 않는다: 다른 폴더의 패널이라도 서버 포트(3545 등)를
+    함께 쓰므로 둘을 동시에 띄우지 않는다.
+    """
+    for port in range(MANAGER_PORT_START, MANAGER_PORT_START + MANAGER_PORT_COUNT):
+        if is_port_free(MANAGER_HOST, port):
+            continue
+        url = f"http://{MANAGER_HOST}:{port}"
+        if verify_manager(url, timeout=timeout):
+            return url
+    return None
+
+
+def focus_panel_window() -> bool:
+    """이미 떠 있는 관리 패널의 네이티브 창(한·영 제목 중 하나)을 앞으로 가져온다 — Core/runtime/panel_window.focus_window.
+
+    D11 검사는 업데이트 복원 전에 돌므로 그 모듈을 늦게, 감싸서 불러온다 — 못 불러오면 False(기본 브라우저로 연다).
+    """
+    try:
+        from Core.runtime import panel_window
+    except Exception:
+        return False
+    return panel_window.focus_window((WINDOW_TITLE, WINDOW_TITLE_EN))
+
+
+def open_existing_panel(url: str) -> None:
+    """이미 떠 있는 패널을 보여 준다 — 네이티브 창이 있으면 앞으로, 없으면(브라우저 폴백 중인 패널 등) 기본 브라우저로 연다."""
+    if focus_panel_window():
+        print(f"관리 패널이 이미 실행 중입니다 — 열려 있는 창을 앞으로 가져왔습니다 ({url})")
+        return
+    print(f"관리 패널이 이미 실행 중입니다 — 기본 브라우저로 엽니다: {url}")
+    webbrowser.open(url)
+
+
+def webview2_available() -> bool:
+    """pywebview가 WebView2로 창을 그릴지 — Core/runtime/webview2.webview2_available(조사 A8 #15). 아니면 기본 브라우저로 연다.
+
+    판정 모듈을 못 불러오면 True — 예전처럼 창을 시도하고, 창 생성 실패 시의 브라우저 폴백(try_native_window)이 받친다.
+    """
+    try:
+        from Core.runtime import webview2
+    except Exception:
+        return True
+    return webview2.webview2_available()
+
+
+# ── 끊긴 업데이트 복원 — 관리 앱 import 전에 (보고서 D10) ─────────────────────────
+def update_applier_running(root: str) -> bool:
+    """<root>/_update/apply.lock의 pid가 살아 있으면 True — 적용기가 아직 파일을 쓰는 중이라 복원하지 않는다.
+
+    UpdateService.applier_running과 같은 규칙(파일 없음·손상·죽은 pid는 False). 관리 앱 쪽 모듈 없이 psutil로만 본다 —
+    판정 자체가 실패하면 적용기를 방해하지 않도록 살아 있는 것으로 본다.
+    """
+    try:
+        with open(os.path.join(root, UPDATE_DIR_NAME, APPLY_LOCK_NAME), encoding="utf-8") as f:
+            pid = int(f.read().strip())
+    except (OSError, ValueError):
+        return False
+    if pid <= 0 or pid == os.getpid():
+        return False
+    try:
+        import psutil
+        return bool(psutil.pid_exists(pid))
+    except Exception:
+        return True
+
+
+def _module_from_file(name: str, path: str):
+    """파일 하나를 name 모듈로 불러온다 — 실행 전에 sys.modules에 올린다(dataclass가 자기 모듈을 sys.modules에서 찾는다)."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"모듈을 불러올 수 없습니다: {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
+    return module
+
+
+def _load_stage_journal(update_dir: str):
+    """_update/stage의 새 버전 journal(과 그것이 쓰는 manifest)을 사설 패키지 이름으로 불러온다(둘 다 표준 라이브러리만).
+
+    stage journal.py의 "from Core.manager.update import manifest as mf"가 설치본이 아니라 stage manifest를 받도록 그 동안만
+    sys.modules와 패키지 속성을 바꿔 끼우고 되돌린다. sys.path에 stage를 넣지 않는다 — 넣으면 뒤이은 Core.manager.app
+    import까지 stage(새 버전)에서 풀린다.
+    """
+    base = os.path.join(update_dir, "stage", "Core", "manager", "update")
+    package = types.ModuleType(_STAGE_PACKAGE)
+    package.__path__ = [base]
+    sys.modules[_STAGE_PACKAGE] = package
+    manifest = _module_from_file(f"{_STAGE_PACKAGE}.manifest", os.path.join(base, "manifest.py"))
+    name = "Core.manager.update.manifest"
+    parent = sys.modules.get("Core.manager.update")
+    saved_module = sys.modules.get(name, _MISSING)
+    saved_attr = getattr(parent, "manifest", _MISSING) if parent is not None else _MISSING
+    sys.modules[name] = manifest
+    if parent is not None:
+        parent.manifest = manifest
+    try:
+        return _module_from_file(f"{_STAGE_PACKAGE}.journal", os.path.join(base, "journal.py"))
+    finally:
+        if saved_module is _MISSING:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = saved_module
+        if parent is not None:
+            if saved_attr is _MISSING:
+                parent.__dict__.pop("manifest", None)
+            else:
+                parent.manifest = saved_attr
+
+
+def load_update_journal(update_dir: str):
+    """업데이트 저널 모듈(진입점용 recover(root)) — 설치본 Core.manager.update.journal을 먼저 쓴다.
+
+    없거나 import가 실패하면(신·구 파일이 섞여 manifest와 맞지 않는 등) _update/stage의 새 버전 journal로 대신한다.
+    stage에도 없으면 처음 오류를 그대로 올린다.
+    """
+    try:
+        from Core.manager.update import journal
+        return journal
+    except Exception:
+        if not os.path.isfile(os.path.join(update_dir, "stage", "Core", "manager", "update", "journal.py")):
+            raise
+    return _load_stage_journal(update_dir)
+
+
+def recover_interrupted_update(root: str) -> tuple[str, str]:
+    """결과 표식 없이 끊긴 업데이트 적용을 관리 앱을 불러오기 전에 백업에서 되돌린다(보고서 D10) — (결과, 사람 말 한 줄).
+
+    결과: "none"(할 일 없음 — 끊긴 적용이었어도 아직 바뀐 파일이 없었으면 여기에 든다)·"busy"(적용기가 아직 실행 중 — 건드리지
+    않음)·"restored"(파일을 되돌렸다 — 호출자가 재기동한다)·"failed". 예외를 내지 않는다.
+    되돌리면 journal이 결과 표식(restored)을 남기고, 관리 앱의 cleanup_leftovers가 그 표식을 보고 패널 로그창에 같은 안내를
+    남긴 뒤 _update를 정리한다. 실패하면 표식이 없으므로 _update(백업)는 지워지지 않고 cleanup_leftovers가 다시 시도한다.
+    """
+    update_dir = os.path.join(root, UPDATE_DIR_NAME)
+    if not os.path.isdir(update_dir):
+        return "none", ""
+    if update_applier_running(root):
+        return "busy", "업데이트 적용 중입니다 — 끝난 뒤 다시 실행하세요(보통은 적용이 끝나면 관리 패널이 저절로 다시 열립니다)"
+    try:
+        rec = load_update_journal(update_dir).recover(root)
+    except Exception as e:
+        return "failed", (f"끊긴 업데이트 적용을 되돌리지 못했습니다({type(e).__name__}: {e}) — "
+                          f"_update(백업)는 그대로 두고 기동을 계속합니다")
+    if rec is None:
+        return "none", ""
+    if rec.failed:
+        return "failed", (f"지난 업데이트 적용이 중간에 끊겨 이전 버전으로 되돌리려 했지만 {len(rec.failed)}개 파일을 되돌리지 "
+                          f"못했습니다 — 백업(_update/backup)은 남겨 두고 다시 시도합니다: {'; '.join(rec.failed[:3])}")
+    if rec.restored + rec.removed == 0:
+        return "none", ""          # 첫 파일을 쓰기 전에 끊겼다 — 바뀐 것이 없다(표식만 남았고 cleanup_leftovers가 알린다)
+    note = (f"지난 업데이트 적용이 중간에 끊겨(적용기 창 닫힘·전원 꺼짐 등) 관리 패널을 띄우기 전에 이전 버전 파일로 "
+            f"되돌렸습니다({rec.restored}개 복원·{rec.removed}개 정리) — 업데이트를 다시 시도하세요")
+    if getattr(rec, "stage", "") == "pip":
+        note += " (의존성(pip) 설치 도중이었으니, 서버가 안 뜨면 python -m pip install -r requirements.txt를 다시 실행하세요)"
+    return "restored", note
+
+
+def _reexec_command() -> list:
+    """지금 진입 파일을 다시 띄우는 명령줄 — runtime_control.reexec_command(-m 실행 형태 복원)가 있으면 쓰고, 없으면
+    [python] + argv. 복원 뒤라 그 모듈은 되돌려진 옛 파일이다 — 없거나 깨져도 기본 형태로 띄운다."""
+    spec = getattr(sys.modules.get("__main__"), "__spec__", None)
+    try:
+        from Core.runtime.runtime_control import reexec_command
+        return list(reexec_command(sys.executable, sys.argv, getattr(spec, "name", None)))
+    except Exception:
+        return [sys.executable, *sys.argv]
+
+
+def _launch_again(cmd: list, env: dict, windows: bool | None = None) -> None:
+    """cmd로 이 프로그램을 다시 띄우고 이 프로세스를 끝낸다 — 돌아오지 않는다.
+
+    Windows의 os.execv는 인자를 따옴표 없이 이어 붙여 공백이 든 경로(사용자 폴더 등)가 갈라진다(2026-10-01 실측) —
+    Windows는 subprocess로 새 프로세스를 띄우고(같은 콘솔) 이 프로세스를 끝낸다. 다른 OS는 os.execve로 그 자리에서 바꾼다.
+    windows는 테스트 대역용(기본은 지금 OS).
+    """
+    sys.stdout.flush()
+    if (os.name == "nt") if windows is None else windows:
+        subprocess.Popen(cmd, env=env)
+        sys.exit(0)
+    os.execve(cmd[0], cmd, env)
+
+
+def restart_after_recovery() -> None:
+    """복원으로 되돌려진 진입 파일로 관리 패널을 다시 띄운다 — 돌아오지 않는다.
+
+    복원 전에 이미 읽은 새 진입 코드·process_utils가 옛 트리 위에서 계속 돌면, 나중에 부르는 새 모듈(webview2·panel_window 등
+    복원이 지운 파일)을 못 불러오거나 옛 모듈과 어긋날 수 있다. 다시 뜬 프로세스는 결과 표식(restored)이 있어 recover가
+    아무것도 하지 않으므로 되풀이되지 않는다(RESTART_ENV로 한 번 더 막는다).
+    """
+    print("[업데이트] 되돌린 버전으로 관리 패널을 다시 시작합니다")
+    _launch_again(_reexec_command(), {**os.environ, RESTART_ENV: "1"})
+
+
+def load_create_app():
+    """관리 앱 팩토리(Core.manager.app.create_app)를 불러온다 — 끊긴 업데이트 복원(recover_interrupted_update) 뒤에만 부른다."""
+    from Core.manager.app import create_app
+    return create_app
 
 
 def try_native_window(url: str, shutdown_event, icon=None, webview_module=None, close_guard=None) -> bool:
@@ -309,8 +547,31 @@ def run():
     """
     silence_proactor_connection_lost()
     set_taskbar_identity()
+    # 이미 떠 있는 패널이 있으면 그 패널을 보여 주고 끝낸다(보고서 D11) — create_app보다 먼저 본다: create_app은 DB 이관과
+    # 직전 업데이트 잔여물(_update/) 정리를 하므로, 두 번째 패널이 첫 패널의 진행 중인 업데이트를 건드리면 안 된다.
+    existing = find_running_panel()
+    if existing:
+        open_existing_panel(existing)
+        return
+    # 업데이트 적용이 중간에 끊겨 신·구 파일이 섞였으면 관리 앱 import부터 실패해 cleanup_leftovers의 복원이 돌 기회가
+    # 없다 — 관리 앱을 불러오기 전에 먼저 되돌린다(보고서 D10). 적용기가 아직 돌면 건드리지 않고, 실패해도 기동은 계속한다.
+    # 결과는 콘솔에 바로 남긴다 — 관리 패널 로그창 안내는 create_app의 cleanup_leftovers가 결과 표식(restored)이나 남은
+    # 백업을 보고 남긴다(누가 되돌렸든 같은 안내 한 번).
+    restarted = os.environ.pop(RESTART_ENV, None) == "1"   # 복원 뒤 다시 띄운 프로세스인가(자식 env로는 넘기지 않는다)
+    status, note = recover_interrupted_update(BASE_DIR)
+    if note:
+        print(f"[업데이트] {note}")
+    if status == "busy":
+        # 적용 중에 띄우면 파일이 섞인 채 뜬다. 끝날 때까지 기다리지 않고 끝내는 이유: 적용기는 끝나면(성공·되돌림 모두)
+        # 패널을 스스로 다시 띄우므로, 기다렸다 뜨면 그 재기동과 겹친다.
+        return
+    if status == "restored" and not restarted:
+        restart_after_recovery()
+        return                       # 실제로는 돌아오지 않는다(테스트 대역용)
+    create_app = load_create_app()
     port = pick_port()
     app = create_app()
+    import uvicorn                   # 쓰기 직전에 — pip 단계에서 끊겨 깨졌어도 위 복원·안내까지는 간다
     config = uvicorn.Config(app, host=MANAGER_HOST, port=port, log_level="warning")
     server = uvicorn.Server(config)
     threading.Thread(target=server.run, daemon=True, name="manager-uvicorn").start()
@@ -343,8 +604,17 @@ def run():
     atexit.register(finish)
 
     # 네이티브 창 실패(모듈 부재·리눅스 GUI 백엔드 부재 등)는 기본 브라우저로 폴백.
+    # WebView2 런타임이 없으면 창을 만들지 않는다 — pywebview가 IE(mshtml)로 떨어져 ES 모듈 웹 UI가 빈 패널이 된다.
     # 정리(finish)는 여기서만 수행한다 — atexit 안전망이 나머지 경로를 받친다.
-    if try_native_window(url, shutdown_event, icon=window_icon_path(), close_guard=make_close_guard(app.state)):
+    if webview2_available():
+        native = try_native_window(url, shutdown_event, icon=window_icon_path(),
+                                   close_guard=make_close_guard(app.state))
+    else:
+        native = False
+        print(f"WebView2 런타임이 없어 관리 패널을 기본 브라우저로 엽니다: {url}")
+        logger.warning("WebView2 런타임이 없어 관리 패널을 기본 브라우저로 열었습니다 — 전용 창을 쓰려면 "
+                       "Microsoft Edge WebView2 런타임을 설치한 뒤 다시 실행하세요")
+    if native:
         finish()   # 창을 정상적으로 닫았다 — 자식 프로세스 정리
     else:
         webbrowser.open(url)

@@ -668,6 +668,23 @@ def snapshot() -> dict:
     }
 
 
+# 마지막 설정 읽기 실패 사유("예외 이름: 메시지") — 관리 패널 상태(db_error)가 읽는다(조사 A2 #16).
+# 읽기에 성공하거나 DB 파일이 아직 없으면(첫 실행 전 — 실패가 아니다) None으로 돌아온다.
+_LOAD_ERROR = None
+# 이 프로세스에서 DB 설정을 한 번이라도 읽어 적용했는가 — 읽기 실패 때 "기본값으로 동작"인지 "앞서 읽은 값 유지"인지 가른다.
+_EVER_LOADED = False
+
+
+def last_load_error():
+    """마지막 설정 읽기(reload) 실패 사유 — 그 뒤로 읽기에 성공했거나 DB 파일이 없으면 None."""
+    return _LOAD_ERROR
+
+
+def ever_loaded() -> bool:
+    """이 프로세스에서 DB 설정을 한 번이라도 읽어 적용했으면 True — 아니면 전역은 코드 기본값이다."""
+    return _EVER_LOADED
+
+
 def _load_from_db():
     """serverSettings(id=1) 행을 읽어 _apply 키 체계의 dict로 만든다.
 
@@ -675,6 +692,7 @@ def _load_from_db():
     raw sqlite3로 직접 읽는다. DB 파일/테이블/행 부재·파일 손상 등 어떤 실패도
     예외를 전파하지 않고 None을 돌려준다 → 호출부는 코드 기본값을 유지한다
     (신규 설치 첫 import는 기본값 → DatabaseManager 첫 연결이 스키마를 만든다).
+    읽기 실패(손상 등)는 사유만 last_load_error()로 남긴다 — 동작은 그대로다.
 
     - SELECT * 라서 구버전 DB에 없는 컬럼은 그냥 빠진다 (기본값 유지).
     - NULL 컬럼은 "값 없음"으로 취급해 dict에 넣지 않는다 (기본값 유지).
@@ -682,7 +700,9 @@ def _load_from_db():
     Returns:
         dict | None: 행을 읽었으면 매핑된 dict, 못 읽었으면 None
     """
+    global _LOAD_ERROR
     if not os.path.isfile(DB_PATH):
+        _LOAD_ERROR = None
         return None
     try:
         conn = sqlite3.connect(DB_PATH)
@@ -692,8 +712,10 @@ def _load_from_db():
                 "SELECT * FROM serverSettings WHERE id = 1").fetchone()
         finally:
             conn.close()
-    except Exception:
+    except Exception as e:
+        _LOAD_ERROR = f"{type(e).__name__}: {e}"
         return None
+    _LOAD_ERROR = None
     if row is None:
         return None
 
@@ -721,6 +743,7 @@ def reload(path: str | None = None):
     메인 서버가 둘 다 뜨지 못한다(보고서 D5). 숫자 칸의 깨진 값은 _apply가 기본값으로 바꾸고, 그 밖의
     예상 밖 예외는 적용 전 전역으로 되돌린 뒤 False다(반쯤 적용된 설정을 남기지 않는다).
     """
+    global _EVER_LOADED
     data = _load_from_db()
     if data is None:
         return False
@@ -731,6 +754,7 @@ def reload(path: str | None = None):
         before = None
     try:
         _apply(data)
+        _EVER_LOADED = True
         return True
     except Exception:
         logger.exception("설정 적용 중 예상 밖 오류 — 기존 설정을 유지합니다")   # loc-ignore — 로그

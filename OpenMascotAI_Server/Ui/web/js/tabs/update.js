@@ -4,7 +4,8 @@
 // 상태는 /api/state.update + ws update_status, 진행률은 download_progress(key=ServerUpdate)(라이브러리 탭과 같은 계약).
 //   · 오류는 예외 원문 대신 서버가 싣는 error_code(서버 update/service.py ERROR_CODES)별 사람 말로 보이고, 원문은
 //     툴팁에 남긴다(보고서 U11). 다시 확인하는 동안(stage checking)은 지난 오류 대신 "확인 중…"을 보인다.
-//   · [취소]는 서버가 취소를 보지 않는 단계(stage: verifying·staged·applying)에서 끈다(보고서 N3).
+//   · [취소]는 서버가 취소를 보지 않는 단계(stage: staged·applying)에서 끈다(보고서 N3). 받은 뒤의 검증(verifying)은
+//     서버가 단계 사이마다 취소를 보므로 누를 수 있다(보고서 D12).
 // EN: Update tab — current/latest version, check and update-now (confirm, download, verify, applier, restart), last
 //     result. Errors are shown by error_code with the raw text as a tooltip; Cancel is disabled once the server no
 //     longer honours it. main.js calls init(state) only; progress arrives via ws update_status and download_progress.
@@ -32,8 +33,9 @@ const ERROR_TEXT = {
 };
 // 적용이 진행 중인 phase(서버 update/service.py BUSY_PHASES와 같은 값) — 이 동안 [지금 업데이트]·[최신 버전 확인]을 끈다.
 const BUSY_PHASES = ["downloading", "staged", "applying"];
-// 서버가 이 단계부터는 취소를 보지 않는다(다운로드가 끝난 뒤) — [취소]를 끈다(보고서 N3). 단계 사이 취소 검사는 서버 S4 몫.
-const CANCEL_LOCKED_STAGES = ["verifying", "staged", "applying"];
+// 서버가 이 단계부터는 취소를 받지 않는다(준비 완료 뒤 — 서버를 멈추고 적용기로 넘긴다) — [취소]를 끈다(보고서 N3).
+// 검증(verifying) 중에는 서버가 단계 사이마다 취소를 본다(서버 update/service.py, 보고서 D12).
+const CANCEL_LOCKED_STAGES = ["staged", "applying"];
 
 /** 모니터링 탭 System 로그창에 한 줄 남긴다. */
 function log(message, css = "log-info") { appendLog({ channel: "system", css, message }); }
@@ -133,7 +135,7 @@ function renderBanner() {
   if (show) document.getElementById("update-banner-ver").textContent = disp(lastStatus.latest);
 }
 
-/** [취소] 활성 — 받는 중일 때만, 그리고 서버가 취소를 보지 않는 단계(검증·준비 완료·적용)에서는 끈다(N3). */
+/** [취소] 활성 — 받는 중·검증 중일 때만, 그리고 서버가 취소를 받지 않는 단계(준비 완료·적용)에서는 끈다(N3·D12). */
 function renderCancel() {
   const locked = CANCEL_LOCKED_STAGES.includes((lastStatus || {}).stage);
   document.getElementById("upd-cancel").disabled = !(lastProgress && lastProgress.running) || locked;
