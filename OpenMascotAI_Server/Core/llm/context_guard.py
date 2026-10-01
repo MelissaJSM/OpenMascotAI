@@ -180,7 +180,7 @@ def fit_messages_to_context(messages, history, *, tools, use_think, context_toke
             if measured is None:
                 return msgs, remaining(), None
         # 새로 드러난 사실로 system이 커져 다시 넘치면 더 뺀다(한도를 넘긴 채 보내지 않는다). 더 뺀 몫도 시작점에 반영하되
-        # 60% 추가 축소 없이 그 블록 수만큼만 — 다음 턴이 이번에 보낸 히스토리와 같은 자리에서 시작하게(S6 재검토).
+        # VIEW_CHUNK_RATIO 추가 축소 없이 그 블록 수만큼만 — 다음 턴이 이번에 보낸 히스토리와 같은 자리에서 시작하게(S6 재검토).
         # 옮긴 자리에서 기억 블록이 또 달라지면 system도 다시 고치고 다시 잰다(드롭 상한 MAX_FIT_ROUNDS 안에서 끝난다).
         while measured > limit and blocks and rounds < MAX_FIT_ROUNDS:
             before = len(blocks)

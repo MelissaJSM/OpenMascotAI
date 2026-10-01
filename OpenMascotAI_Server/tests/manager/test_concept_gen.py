@@ -266,6 +266,25 @@ def test_spawn_llama_port_failure_without_known_holder_keeps_old_message(monkeyp
         asyncio.run(concept_gen._spawn_llama("k"))
 
 
+def test_spawn_llama_hides_the_console_window_when_the_panel_has_none(monkeypatch, tmp_path):
+    """로그인으로 뜬 패널(pythonw — 묶음 S11 사용자 결정)은 콘솔 창이 없어 임시 llama-server도 창 없이 띄운다. 콘솔이 있으면
+    creationflags를 넘기지 않는다(지금과 같다)."""
+    import Core.runtime.process_utils as process_utils
+    _spawn_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(process_utils, "is_port_free", lambda host, port: True)
+    seen = []
+
+    async def fake_exec(exe, *args, **kw):
+        seen.append(kw.get("creationflags", "없음"))
+        return SimpleNamespace(returncode=None)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    monkeypatch.setattr(process_utils, "console_child_flags", lambda: 0x08000000)
+    asyncio.run(concept_gen._spawn_llama("k"))
+    monkeypatch.setattr(process_utils, "console_child_flags", lambda: 0)
+    asyncio.run(concept_gen._spawn_llama("k"))
+    assert seen == [0x08000000, "없음"]
+
+
 # ── 라우트: /api/character/generate, /api/server/start 상호배제 가드 ─────────
 def test_generate_route_maps_errors(monkeypatch):
     from types import SimpleNamespace

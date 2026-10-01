@@ -1,15 +1,17 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/runtime/process_utils.py
-# 포트 점유 확인·프로세스 트리 종료·자식 프로세스 출력 정화 유틸. Qt 의존 없음.
+# 포트 점유 확인·프로세스 트리 종료·자식 프로세스 출력 정화·콘솔 없는 부모의 자식 띄우기(창 숨김) 유틸. Qt 의존 없음.
 # 부르는 곳: openmascotai.py(is_port_free)·Core/manager/supervisor*·managed_process(포트 확보·트리 종료)·
 # Core/manager/concept_gen.py(임시 llama-server 포트)·Core/manager/output_pipeline.py(sanitize_process_output)·Core/server/app.py.
+# managed_process·concept_gen·supervisor_launch는 console_child_flags·console_interpreter로 자식을 띄운다(묶음 S11 사용자 결정).
 # 포트 정리(force_free_port)는 그 포트에서 듣는 프로세스가 "우리 것"(서버 폴더의 실행 파일이거나 명령줄이 우리 서버)일
 # 때만 끝낸다 — 남의 프로그램은 두고 이름·PID를 남긴다(보고서 D1). 포트 기준 정리는 패널 강제 종료·옛 /restart·컨셉
 # 생성이 남긴 우리 고아를 거두는 수단이기도 해서, 우리 것은 계속 끝낸다. 남긴 충돌은 port_conflicts()로 관리 패널
 # 상태에도 실린다(웹 모니터링 [진단] 줄·진단 정보).
 # psutil이 없으면 프로세스 관련 함수는 조용히 "못 함"(빈 집합/False)으로 답하고, psutil 오류는 밖으로 내보내지 않는다.
 # EN: Port/process helpers with no Qt dependency — free-port probe, listener lookup, process-tree termination
-#     (psutil, degrades gracefully when absent) and child-output sanitizing (NUL/ANSI strip). force_free_port only
+#     (psutil, degrades gracefully when absent), child-output sanitizing (NUL/ANSI strip) and the creation flags /
+#     interpreter for console children of a console-less (pythonw) panel. force_free_port only
 #     kills listeners that belong to this server folder (our orphans) and reports foreign ones by name/PID instead.
 #     Used by the entry point, the manager supervisor and the output pipeline.
 # ──────────────────────────────────────────────────────────────────────────────
@@ -17,6 +19,7 @@ import logging
 import os
 import re
 import socket
+import subprocess
 import time
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Set
@@ -48,6 +51,39 @@ class PortHolder:
 
 # 마지막 force_free_port(port)가 끄지 않고 남겨 둔 남의 프로세스 — 감독자가 [진단]에 이름을 싣는다(port_conflict).
 _port_conflicts: dict = {}
+
+
+# ── 콘솔 없는 부모의 자식(묶음 S11 사용자 결정 — 로그인 시 실행은 pythonw) ───────────────────────────────────────
+# 콘솔 창이 없는 부모(pythonw.exe)가 콘솔 프로그램(llama-server·python.exe)을 그냥 띄우면 출력을 파이프로 받아도 자식마다 새
+# 검은 창이 뜨고, 그 창을 닫으면 그 서비스가 꺼진다(2026-10-02 실측). CREATE_NO_WINDOW로 띄우면 창 없는 콘솔이 생기고, 그
+# 자식이 다시 띄우는 콘솔 프로그램(ffmpeg 등)도 그 콘솔을 함께 써 창이 뜨지 않는다. 콘솔 창이 있는 부모(명령 창에서 실행)는
+# 지금처럼 자식이 그 콘솔을 함께 쓴다.
+
+def _has_console_window() -> bool:
+    """이 프로세스에 콘솔 창이 있는가(Windows GetConsoleWindow) — 테스트가 바꿔 끼운다. 알 수 없으면 True(지금처럼 띄운다)."""
+    try:
+        import ctypes
+        return bool(ctypes.windll.kernel32.GetConsoleWindow())
+    except Exception:
+        return True
+
+
+def console_child_flags() -> int:
+    """콘솔 프로그램을 자식으로 띄울 때의 creationflags — Windows에서 이 프로세스에 콘솔 창이 없으면(pythonw로 뜬 패널)
+    CREATE_NO_WINDOW, 그 밖(명령 창에서 실행·다른 OS)은 0. 호출자는 0이면 creationflags를 넘기지 않는다(지금과 같게)."""
+    if os.name != "nt" or _has_console_window():
+        return 0
+    return subprocess.CREATE_NO_WINDOW
+
+
+def console_interpreter(executable: str) -> str:
+    """자식 파이썬(메인 서버·TTS)에 쓸 인터프리터 — pythonw.exe면 같은 폴더의 python.exe(있을 때), 그 밖은 받은 그대로.
+    pythonw 자식은 콘솔이 아예 없어 그 자식이 띄우는 콘솔 프로그램마다 창이 뜬다 — python.exe를 console_child_flags로 띄우면
+    창 없는 콘솔을 물려받는다. 메인 서버·TTS도 명령 창에서 띄울 때와 같은 인터프리터로 돈다."""
+    if os.path.basename(executable).lower() != "pythonw.exe":
+        return executable
+    candidate = os.path.join(os.path.dirname(executable), "python.exe")
+    return candidate if os.path.isfile(candidate) else executable
 
 
 def probe_host(host: str) -> str:

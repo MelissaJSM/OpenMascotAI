@@ -275,10 +275,12 @@ async def _spawn_llama(api_key: str):
         env[key] = value + (os.pathsep + prev if prev else "")
 
     logger.info(f"컨셉 생성용 llama-server 임시 기동 [{decision.backend.label}]: {server_bin.exe_path}")
+    flags = process_utils.console_child_flags()   # 콘솔 없는 패널(pythonw)이면 창 없이 — 검은 창이 뜨지 않게(묶음 S11 사용자 결정)
     try:
         proc = await asyncio.create_subprocess_exec(
             server_bin.exe_path, *args, cwd=server_bin.bin_dir, env=env,
-            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+            **({"creationflags": flags} if flags else {}))
     except OSError as e:
         raise ConceptGenError(ui_text("llama-server 기동 실패 — {0}", exc_text(e)))
     # 생성 중 패널이 강제 종료돼도 VRAM을 쥔 임시 서버가 남지 않게 감독자 자식과 같은 잡에 넣는다(조사 A2 #15).

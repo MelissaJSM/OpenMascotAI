@@ -3,11 +3,16 @@
 # 자식 프로세스 래퍼(Core/manager/managed_process.ManagedProcess)의 묶음 종료 배선과 정지 견고성.
 #  - spawn이 띄운 자식을 패널 수명 잡(Core/runtime/job_object)에 넣는다(조사 A2 #15).
 #  - stop은 terminate 권한 오류·포트에서 듣는 남의 프로세스의 AccessDenied에도 예외 없이 끝까지 간다(보고서 D1).
+#  - 콘솔 창이 없는 패널(pythonw — 묶음 S11 사용자 결정)은 자식을 CREATE_NO_WINDOW로 띄운다(검은 창 없이).
 # 실포트·실프로세스 종료는 대역으로 막는다 — 띄우는 자식은 이 테스트가 만든 파이썬 sleeper뿐이다.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
+import os
+import subprocess
 import sys
 import types
+
+import pytest
 
 import Core.runtime.process_utils as process_utils
 from Core.manager.managed_process import ManagedProcess
@@ -43,6 +48,50 @@ def test_spawn_survives_job_assignment_failure(monkeypatch):
 
     rc, out = asyncio.run(run())
     assert rc == 0 and "still-ok" in out
+
+
+def test_spawn_passes_no_window_flags_only_when_the_panel_has_no_console(monkeypatch):
+    """로그인으로 뜬 패널(pythonw)은 콘솔 창이 없어 자식을 CREATE_NO_WINDOW로 띄운다 — 그냥 띄우면 자식마다 검은 창이 뜨고
+    그 창을 닫으면 그 서비스가 꺼진다. 콘솔이 있으면(명령 창에서 실행) creationflags를 아예 넘기지 않는다(지금과 같다)."""
+    seen = []
+
+    class _EmptyStream:
+        async def read(self, n):
+            return b""
+
+    async def fake_exec(program, *args, **kw):
+        seen.append(kw.get("creationflags", "없음"))
+        return types.SimpleNamespace(pid=7, returncode=0, stdout=_EmptyStream())
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    monkeypatch.setattr("Core.manager.managed_process.assign_child", lambda pid: True)
+
+    async def run(flags):
+        monkeypatch.setattr("Core.manager.managed_process.console_child_flags", lambda: flags)
+        mp = ManagedProcess("LLM", "[llm-proc]")
+        await mp.spawn("llama-server.exe", ["--port", "1"], cwd=".", env=None)
+        await mp._drain_reader()
+
+    asyncio.run(run(0x08000000))
+    asyncio.run(run(0))
+    assert seen == [0x08000000, "없음"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="콘솔 창은 Windows만")
+def test_a_flagged_child_really_starts_without_a_console_window(monkeypatch):
+    """CREATE_NO_WINDOW가 실제 자식까지 닿는다 — 자식이 보는 콘솔 창 핸들이 0(창 없는 콘솔)."""
+    monkeypatch.setattr("Core.manager.managed_process.assign_child", lambda pid: True)
+    monkeypatch.setattr("Core.manager.managed_process.console_child_flags", lambda: subprocess.CREATE_NO_WINDOW)
+
+    async def run():
+        mp = ManagedProcess("Main", "[main]")
+        probe = "import ctypes; print('hwnd=%d;' % ctypes.windll.kernel32.GetConsoleWindow())"
+        await mp.spawn(sys.executable, ["-c", probe], cwd=".", env=None)
+        rc = await asyncio.wait_for(mp.wait(), timeout=15)
+        return rc, "\n".join(mp.pipeline.recent)
+
+    rc, out = asyncio.run(run())
+    assert rc == 0 and "hwnd=0;" in out
 
 
 def test_stop_finishes_when_terminate_is_refused(monkeypatch):

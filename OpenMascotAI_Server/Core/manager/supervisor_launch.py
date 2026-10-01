@@ -36,7 +36,7 @@ from Core.LlamaCpp.server_args import (build_server_args, llm_total_context,
                                        resolve_model_files)
 from Core.manager.managed_process import init_server_settings
 from Core.runtime.ui_text import ui_str, ui_text
-from Core.runtime.process_utils import (force_free_port, is_port_free,
+from Core.runtime.process_utils import (console_interpreter, force_free_port, is_port_free,
                                         port_conflict, probe_host)
 from Core.runtime.runtime_control import SUPERVISOR_ENV
 
@@ -613,7 +613,9 @@ class SupervisorLaunchMixin:
         return True
 
     def _pick_python_exe(self) -> str:
-        """자식 파이썬 프로세스(메인·TTS)에 쓸 인터프리터 — 명시 python_exe > venv_dir 안 python > 현재 실행 파일."""
+        """자식 파이썬 프로세스(메인·TTS)에 쓸 인터프리터 — 명시 python_exe > venv_dir 안 python > 현재 실행 파일.
+        현재 실행 파일이 pythonw.exe(로그인 시 실행, 묶음 S11 사용자 결정)면 같은 폴더의 python.exe(console_interpreter) — 창 없는
+        콘솔을 받아(console_child_flags) 자식이 띄우는 프로그램도 창이 뜨지 않는다."""
         if self.python_exe and os.path.exists(self.python_exe):
             return self.python_exe
         if self.venv_dir:
@@ -622,7 +624,7 @@ class SupervisorLaunchMixin:
             cand = os.path.join(self.venv_dir, sub, exe)
             if os.path.exists(cand):
                 return cand
-        return sys.executable
+        return console_interpreter(sys.executable)
 
     def _best_server_cmd_program_args(self, pyexe: str):
         """메인 서버(uvicorn) 기동 명령 — (program, args)를 돌려준다. 워커는 1개 고정.

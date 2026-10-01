@@ -2371,8 +2371,8 @@
       "ctx": ""
     },
     {
-      "ko": "등록된 실행 경로가 지금 관리 패널과 다릅니다 — 설치 폴더를 옮겼다면 다시 등록하세요.",
-      "en": "The registered launch path differs from this control panel - if you moved the install folder, register again.",
+      "ko": "등록된 실행 명령이 지금 설치와 다릅니다 — 설치 폴더를 옮겼거나 업데이트로 실행 방식이 바뀌었습니다. [다시 등록]을 누르세요.",
+      "en": "The registered launch command differs from this install - the install folder moved or an update changed how it starts. Press [Register again].",
       "ctx": ""
     },
     {

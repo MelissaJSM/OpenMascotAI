@@ -160,8 +160,8 @@ def test_refreshed_system_that_no_longer_fits_drops_more_history(monkeypatch):
 
 
 def test_second_drop_after_refresh_also_moves_the_view_start(monkeypatch):
-    """S6 재검토: 고친 system이 다시 넘쳐 더 떨군 몫도 시작점에 반영한다 — 60% 추가 축소 없이(chunk=False) 떨군 블록
-    수만큼만. 첫 반영은 종전대로 축소를 곁들인다."""
+    """S6 재검토: 고친 system이 다시 넘쳐 더 떨군 몫도 시작점에 반영한다 — VIEW_CHUNK_RATIO 추가 축소 없이(chunk=False)
+    떨군 블록 수만큼만. 첫 반영은 종전대로 축소를 곁들인다."""
     calls = []
 
     def fake_note(info, dropped, chunk=True):
@@ -200,10 +200,12 @@ def test_view_info_extra_drop_keeps_block_boundaries():
     measure = _measure_seq([3700, 3300, 3000])
     out, remaining, measured = guard.fit_messages_to_context(
         msgs, [4, 2, 4, 2, 4], tools=None, use_think=False, context_tokens=4096, measure=measure, view_info=info)
-    # 1블록 떨굼 → 남은 4블록(40) 60%(24) 이하로 2블록 더 → [2, 4]
-    assert remaining == [2, 4] and measured == 3000
+    # 1블록 떨굼 → 남은 4블록(40)을 VIEW_CHUNK_RATIO 이하로 한 번 더 — 75%(30)면 3블록을 남겨 [4, 2, 4]
+    keep = max(1, int(40 * facts.VIEW_CHUNK_RATIO) // 10)
+    assert 0 < keep < 4
+    assert remaining == [2, 4, 2, 4][4 - keep:] and measured == 3000
     assert out[1]["role"] == "user" and sum(remaining) == len(out) - 2
-    assert facts._view_anchors[key].boundary == 3 and info["ids"] == [4, 5]
+    assert facts._view_anchors[key].boundary == 5 - keep and info["ids"] == list(range(6 - keep, 6))
     facts.reset_view_anchors()
 
 

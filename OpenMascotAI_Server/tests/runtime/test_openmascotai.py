@@ -506,6 +506,39 @@ def test_reexec_command_without_runtime_control_uses_plain_argv(monkeypatch):
     assert openmascotai._reexec_command() == [sys.executable, "openmascotai.py"]
 
 
+def test_missing_std_streams_are_filled_so_a_pythonw_start_does_not_break(monkeypatch):
+    """로그인 시 실행(pythonw — 묶음 S11 사용자 결정)은 콘솔이 없어 sys.stdout·sys.stderr가 None이다 — 그대로면 uvicorn 로그 포맷터
+    (sys.stdout.isatty())가 uvicorn.Config를 ValueError로, _launch_again의 sys.stdout.flush()가 AttributeError로 깨뜨린다
+    (2026-10-02 실측). 빈 쪽만 os.devnull로 채운다."""
+    from uvicorn.logging import DefaultFormatter
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    with pytest.raises(AttributeError):
+        DefaultFormatter("%(levelprefix)s %(message)s")                      # 채우기 전 — 실제 기동 실패 지점
+    openmascotai.ensure_std_streams()
+    filled = (sys.stdout, sys.stderr)
+    try:
+        # Windows NUL은 isatty가 True다 — 부르기만 되면 된다(uvicorn 포맷터가 부르는 자리)
+        assert all(s is not None and isinstance(s.isatty(), bool) for s in filled)
+        print("버려지는 줄")
+        sys.stdout.flush()
+        DefaultFormatter("%(levelprefix)s %(message)s")
+    finally:
+        for s in filled:
+            s.close()
+
+
+def test_existing_std_streams_are_left_alone_and_filled_before_anything_else(monkeypatch):
+    """콘솔이 있으면(명령 창에서 실행) 표준 출력·오류를 바꾸지 않는다. 채우는 호출은 진입 파일 맨 앞 — FFmpeg 경고 print·
+    서버 모듈 import보다 먼저다."""
+    out, err = sys.stdout, sys.stderr
+    openmascotai.ensure_std_streams()
+    assert (sys.stdout, sys.stderr) == (out, err)
+    src = open(openmascotai.__file__, encoding="utf-8").read()
+    call = src.index("\nensure_std_streams()")
+    assert call < src.index("ffmpeg_bin_path = ") and call < src.index("from Core.runtime.process_utils import")
+
+
 def test_launch_again_on_windows_spawns_a_quoted_process_and_exits(monkeypatch):
     """Windows는 os.execv가 공백 든 인자를 따옴표 없이 넘겨 갈라진다(실측) — subprocess로 띄우고 이 프로세스는 끝낸다."""
     spawned = []

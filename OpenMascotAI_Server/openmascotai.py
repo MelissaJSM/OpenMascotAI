@@ -4,7 +4,8 @@
 # 관리용 FastAPI 서버를 스레드로 띄우고, pywebview 창(실패 시 기본 브라우저)으로 연다.
 #
 # 실행 흐름(`python openmascotai.py` → use_server_folder() → run()):
-#   0. import 전에 Lib/ffmpeg를 PATH 앞에 끼운다(윈도우, 아래 최상단 블록). 직접 실행하면 작업 폴더를 서버 폴더로 옮긴다
+#   0. 콘솔 없이(pythonw — 로그인 시 실행) 떠 비어 있는 표준 출력·오류를 os.devnull로 채운다(ensure_std_streams, 맨 먼저).
+#      import 전에 Lib/ffmpeg를 PATH 앞에 끼운다(윈도우, 아래 최상단 블록). 직접 실행하면 작업 폴더를 서버 폴더로 옮긴다
 #      (use_server_folder — Windows 로그인 시 실행(HKCU Run, 보고서 F11)은 작업 폴더가 System32다).
 #   1. silence_proactor_connection_lost() — 종료 시 무해한 asyncio 트레이스백 억제.
 #   2. set_taskbar_identity() — 작업표시줄에서 파이썬이 아닌 독립 앱으로 표시.
@@ -37,6 +38,19 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import sys
+
+
+def ensure_std_streams() -> None:
+    """콘솔 없이 뜨면(pythonw — 로그인 시 실행, 묶음 S11 사용자 결정) sys.stdout·sys.stderr가 None이다. print는 조용히 넘어가지만
+    sys.stdout.flush()(_launch_again)와 uvicorn 로그 설정(sys.stdout.isatty())은 AttributeError로 기동을 깨뜨린다(2026-10-02
+    실측 — uvicorn.Config가 ValueError). 빈 쪽만 os.devnull로 채운다 — 콘솔이 있으면 그대로 둔다. 패널 로그는 원래부터 System
+    로그창(log_bus)과 진단 로그 파일(diag_log, 켰을 때)로 남는다."""
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+
+
+ensure_std_streams()   # 아래 어떤 코드(FFmpeg 경고 print·uvicorn)보다 먼저
 
 # [중요] FFmpeg DLL 경로 강제 인식 — 다른 import보다 먼저 (ui_main.py 줄 4~16 이식)
 if os.name == "nt":

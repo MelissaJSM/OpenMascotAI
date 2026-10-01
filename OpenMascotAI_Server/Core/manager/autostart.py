@@ -5,14 +5,19 @@
 #     app.py의 기동 점검 스레드가 필수 파일 점검 뒤 maybe_auto_start를 부른다 — 이미 실행 중·컨셉 생성 중·준비가 덜 됨
 #     (readiness.setup_check — 필수 파일·대화 모델)이면 시작하지 않고 System 로그에 까닭을 남긴다(아무도 확인창에 답할 수 없다).
 #   · 로그인 시 패널 실행: Windows 사용자 시작 프로그램(HKCU\...\Run)에 값 하나를 둔다. 따로 저장하지 않고 레지스트리가 곧
-#     상태다(DB 복원·설정 초기화와 어긋나지 않게). 값은 따옴표로 감싼 지금 실행 파일(파이썬) + 진입 스크립트 경로라, 포터블
-#     설치를 옮기면 옛 경로를 가리킨다 — login_status의 stale로 알리고 다시 켜면(set_login(True)) 지금 경로로 고친다.
-#     로그인으로 뜬 패널은 작업 폴더가 System32라 진입 파일(openmascotai.py)이 서버 폴더로 옮긴 뒤 띄운다.
+#     상태다(DB 복원·설정 초기화와 어긋나지 않게). 값은 따옴표로 감싼 파이썬 + 진입 스크립트 경로다. 파이썬은 같은 폴더의
+#     pythonw.exe(콘솔 창이 없는 파이썬)가 있으면 그것이다(묶음 S11 사용자 결정 — python.exe면 검은 명령 창이 같이 뜨고 그 창을
+#     닫으면 패널도 꺼졌다). 포터블 설치를 옮기거나 예전 등록(python.exe)이면 지금 명령과 달라 login_status의 stale로 알리고,
+#     다시 켜면(set_login(True)) 지금 명령으로 고친다.
+#     로그인으로 뜬 패널은 작업 폴더가 System32라 진입 파일(openmascotai.py)이 서버 폴더로 옮긴 뒤 띄운다. pythonw라 표준
+#     출력·오류가 없어 진입 파일이 os.devnull로 채우고(ensure_std_streams), 콘솔 자식(llama-server·python.exe)은 창 없이
+#     띄운다(process_utils.console_child_flags·console_interpreter).
 # winreg는 쓰는 자리에서 불러온다(_winreg) — 테스트가 가짜로 바꿔 끼워 실 레지스트리를 건드리지 않는다.
 # 부르는 곳: Core/manager/app.py(기동 점검 뒤 maybe_auto_start)·routes/maintenance.py(GET/PUT /api/autostart).
 # EN: Start the main server together with the panel (ui_prefs flag, skipped when already running, busy or not ready)
 #     and launch the panel at Windows sign-in through one HKCU Run value whose presence is the state (stale when the
-#     portable install moved). winreg is resolved lazily so tests can swap in a fake.
+#     portable install moved or an old python.exe entry remains). The entry uses pythonw.exe from the same folder when
+#     present, so no console window opens. winreg is resolved lazily so tests can swap in a fake.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import os
@@ -40,11 +45,20 @@ def _winreg():
     return winreg
 
 
+def windowless_interpreter(executable: str) -> str:
+    """로그인 시 실행에 쓸 파이썬 — 같은 폴더에 pythonw.exe(콘솔 창이 없는 파이썬)가 있으면 그것, 없으면 받은 그대로.
+    python.exe로 띄우면 검은 명령 창이 같이 뜨고 그 창을 닫으면 패널도 꺼졌다(묶음 S11 사용자 결정). 이미 pythonw.exe면 그대로다."""
+    folder = os.path.dirname(executable)
+    candidate = os.path.join(folder, "pythonw.exe") if folder else ""
+    return candidate if candidate and os.path.isfile(candidate) else executable
+
+
 def launch_command(executable: str | None = None, frozen: bool | None = None) -> str:
-    """HKCU Run에 넣을 명령 — 따옴표로 감싼 실행 파일과 진입 스크립트(경로의 공백 대비). 얼린 실행 파일(배포 exe)은 그 파일만."""
+    """HKCU Run에 넣을 명령 — 따옴표로 감싼 파이썬과 진입 스크립트(경로의 공백 대비). 파이썬은 같은 폴더의 pythonw.exe가 있으면
+    그것(windowless_interpreter — 명령 창 없이 패널 창만 뜬다). 얼린 실행 파일(배포 exe)은 그 파일만."""
     exe = executable or sys.executable
     is_frozen = getattr(sys, "frozen", False) if frozen is None else frozen
-    return f'"{exe}"' if is_frozen else f'"{exe}" "{ENTRY_SCRIPT}"'
+    return f'"{exe}"' if is_frozen else f'"{windowless_interpreter(exe)}" "{ENTRY_SCRIPT}"'
 
 
 def registered_command() -> str | None:
@@ -67,7 +81,8 @@ def _same_command(a: str, b: str) -> bool:
 
 
 def login_status() -> dict:
-    """{"supported", "registered", "stale"} — stale은 등록된 명령이 지금 패널(실행 파일·진입 스크립트)과 다를 때(설치를 옮김)."""
+    """{"supported", "registered", "stale"} — stale은 등록된 명령이 지금 명령(launch_command)과 다를 때(설치를 옮김, 예전
+    python.exe 등록 — 명령 창이 같이 뜨던 것). 화면은 [다시 등록]을 권한다."""
     if not supported():
         return {"supported": False, "registered": False, "stale": False}
     current = registered_command()

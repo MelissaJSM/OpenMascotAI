@@ -15,8 +15,9 @@
 # EN: Read side of fact memory — chunked history trimming that keeps the llama.cpp KV-cache prefix
 #     stable, the "[기억하고 있는 사실]" prompt block with visibility rules, and the prompt-only view
 #     that strips tool-summary/cancel marker lines (and, for Jarvis turns, replays stored tool round-trips).
-#     The reduced prompt view keeps a per-mode pinned start in process memory and only jumps (to 60% of
-#     its budget) on overflow or when the context guard drops more. All DB/tokenizer dependencies are injected.
+#     The reduced prompt view keeps a per-mode pinned start in process memory and only jumps (to 75% of
+#     its budget, VIEW_CHUNK_RATIO) on overflow or when the context guard drops more. All DB/tokenizer dependencies
+#     are injected.
 # ──────────────────────────────────────────────────────────────────────────────
 
 import os
@@ -312,8 +313,10 @@ def pairs_to_messages(pairs, replay_tools=False):
 # ──────────────────────────────────────────────────────────────────────────────
 # 자비스 뷰는 매 턴 "예산 안에 드는 가장 긴 꼬리"를 새로 구해 첫 메시지가 턴마다 바뀌었다 — llama-server KV 프리픽스가
 # 깨져 히스토리 90쌍에서 매 턴 약 3,200토큰을 다시 평가했다(4.2~4.4초). 모드(도구 구성)별 시작점을 기억해 이어 쓰다가,
-# 뷰가 예산을 넘을 때만 예산의 이 비율까지 한 번에 줄여 옮긴다(trim_window의 절반 규칙과 같은 취지).
-VIEW_CHUNK_RATIO = 0.6
+# 뷰가 예산을 넘을 때만 예산의 이 비율까지 한 번에 줄여 옮긴다(trim_window의 절반 규칙과 같은 취지) — 유효 히스토리는 예산의
+# 이 비율~100%를 오간다. 0.6이면 옮긴 직후 기본 설정 자비스 예산(3,222)의 약 1,930토큰으로 슬롯 컨텍스트를 올리기 전 문제
+# 수준(1,851)과 비슷해 0.75로 올렸다(사용자 결정 G19 — 하한 약 2,420, 대가는 옮기는 빈도 약 2배·옮길 때마다 약 3k 재평가 1회).
+VIEW_CHUNK_RATIO = 0.75
 # 평문 뷰(일반 채팅 웹 도구 2개)는 DB 예산과 뷰 예산의 차가 DB 예산의 이 비율보다 작으면 줄이지 않는다 — 그 좁은
 # 띠(약 186토큰) 때문에 시작점이 밀리던 턴(시뮬레이션 4%)을 없앤다. 실제로 넘치면 컨텍스트 가드가 잡는다.
 VIEW_SKIP_BAND_RATIO = 0.05

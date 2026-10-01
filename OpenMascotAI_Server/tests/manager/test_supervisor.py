@@ -1874,6 +1874,24 @@ def test_tts_boot_crash_retry_with_real_children(monkeypatch):
     assert sum("한 번 다시 시도합니다" in m for m in _messages(records)) == 1
 
 
+# ── 로그인으로 뜬 패널(pythonw)의 자식 파이썬 (묶음 S11 사용자 결정) ───────────────────────
+def test_child_python_is_the_console_interpreter_when_the_panel_runs_on_pythonw(monkeypatch, tmp_path):
+    """로그인으로 뜬 패널은 pythonw.exe다 — 메인·TTS는 같은 폴더의 python.exe로 띄워 창 없는 콘솔(console_child_flags)을
+    물려받게 한다(pythonw 자식은 콘솔이 아예 없어 그 자식이 띄우는 콘솔 프로그램마다 창이 뜬다). 명시한 python_exe는
+    그대로."""
+    pyw, py = tmp_path / "pythonw.exe", tmp_path / "python.exe"
+    pyw.write_bytes(b"")
+    py.write_bytes(b"")
+    monkeypatch.setattr(sys, "executable", str(pyw))
+
+    async def run():
+        plain = Supervisor(_bus_with_loop(), workdir=".")._pick_python_exe()
+        pinned = Supervisor(_bus_with_loop(), workdir=".", python_exe=str(pyw))._pick_python_exe()
+        return plain, pinned
+
+    assert asyncio.run(run()) == (str(py), str(pyw))
+
+
 # ── 메인 비정상 종료도 형제까지 정리 (조사 A2 #15) ─────────────────────────────
 
 def test_main_abnormal_exit_tears_down_the_other_services(monkeypatch):

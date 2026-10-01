@@ -1,4 +1,5 @@
 import socket
+import subprocess
 
 from Core.runtime.process_utils import is_port_free, sanitize_process_output
 
@@ -342,6 +343,31 @@ def test_port_conflicts_copy_survives_concurrent_updates(monkeypatch):
         stop.set()
         worker.join()
         sys.setswitchinterval(old_interval)
+
+
+# ── 콘솔 없는 부모의 자식(묶음 S11 사용자 결정 — 로그인 시 실행은 pythonw) ─────────────────────────────────────
+
+def test_console_child_flags_hide_the_window_only_when_this_process_has_no_console(monkeypatch):
+    """콘솔 창이 없는 프로세스(pythonw로 뜬 패널)는 콘솔 자식을 CREATE_NO_WINDOW로 — 그냥 띄우면 자식마다 검은 창이 뜬다
+    (2026-10-02 실측). 콘솔 창이 있으면(명령 창에서 실행) 0 — 자식이 지금처럼 그 콘솔을 함께 쓴다."""
+    assert isinstance(process_utils._has_console_window(), bool)
+    monkeypatch.setattr(process_utils, "_has_console_window", lambda: True)
+    assert process_utils.console_child_flags() == 0
+    monkeypatch.setattr(process_utils, "_has_console_window", lambda: False)
+    assert process_utils.console_child_flags() == (subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+
+
+def test_console_interpreter_swaps_pythonw_for_the_python_beside_it(tmp_path):
+    """자식 파이썬(메인·TTS)은 콘솔 파이썬으로 — pythonw.exe면 같은 폴더의 python.exe(있을 때). 그 밖은 손대지 않는다."""
+    pyw, py = tmp_path / "pythonw.exe", tmp_path / "python.exe"
+    pyw.write_bytes(b"")
+    assert process_utils.console_interpreter(str(pyw)) == str(pyw)              # python.exe가 없으면 그대로
+    py.write_bytes(b"")
+    assert process_utils.console_interpreter(str(pyw)) == str(py)
+    assert process_utils.console_interpreter(str(tmp_path / "PYTHONW.EXE")) == str(py)
+    assert process_utils.console_interpreter(str(py)) == str(py)
+    other = str(tmp_path / "venv" / "python3.exe")
+    assert process_utils.console_interpreter(other) == other
 
 
 # ── 잠금 파일 pid 재사용 판정(적용기 잠금 — 업데이트 서비스·진입점 공용 헬퍼) ─────────────────────────────

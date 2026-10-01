@@ -48,9 +48,9 @@ Two boxes under the buttons let the server and the control panel come up on thei
 
 With both on, signing in to the computer is all it takes to bring the server up.
 
-At sign-in the control panel runs through Python (python.exe), so a black console window may open along with it. Closing that window also closes the control panel, so minimize it instead.
+At sign-in the control panel runs through the windowless Python (pythonw.exe), so only the panel window opens. In the rare install whose Python folder has no pythonw.exe, it is registered with python.exe instead: a black console window opens along with the panel, and closing that window also closes the control panel.
 
-The startup entry records the folder the control panel is in now. If you move the server folder somewhere else, a note says `The registered launch path differs from this control panel`; press **Register again** next to it.
+The startup entry records the folder the control panel is in now. If you move the server folder somewhere else, or turned this box on in an older version that opened a console window, a note says `The registered launch command differs from this install`; press **Register again** next to it to switch to the current entry.
 
 ## The six status lights
 

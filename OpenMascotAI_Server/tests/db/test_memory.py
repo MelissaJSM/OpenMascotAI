@@ -333,7 +333,7 @@ def test_fetch_chat_context_view_reserve_shrinks_view_but_not_db_boundary(db, mo
     calls = []
     real = db.update_memory_window_start
     monkeypatch.setattr(db, "update_memory_window_start", lambda v: calls.append(v) or real(v))
-    # 뷰 예산 = (200-120)×0.5 = 40 → 넘치므로 예산의 60%(24)까지 한 번에 줄여 3쌍(보고서 P1 청크 규칙)
+    # 뷰 예산 = (200-120)×0.5 = 40 → 넘치므로 예산의 VIEW_CHUNK_RATIO(75% → 30)까지 한 번에 줄여 3쌍(보고서 P1 청크 규칙)
     messages, _ = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200, view_reserve_tokens=120)
     assert len(messages) == 6 and calls == []
     assert db.fetch_memory_state()["window_start_log_id"] == 0
@@ -360,7 +360,7 @@ def test_fetch_chat_context_view_trim_reveals_facts_of_dropped_pairs(db, monkeyp
                         source_log_ids=[9], watermark=9)
     # 선차감 시점(경계 0)에는 두 사실 모두 창 안이라 블록이 비어 차감 0 → DB 예산 200 ≥ 80(트리밍 없음)
     messages, block = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=400, view_reserve_tokens=320)
-    # 뷰 예산 = (400-320)×0.5 = 40 → 60%(24)까지 3쌍(id 8..10) → 유효 경계 7 → 출처 3 사실만 노출
+    # 뷰 예산 = (400-320)×0.5 = 40 → VIEW_CHUNK_RATIO(75% → 30)까지 3쌍(id 8..10) → 유효 경계 7 → 출처 3 사실만 노출
     assert len(messages) == 6
     assert "뷰에서 밀린 사실" in block and "아직 뷰 안" not in block
     assert db.fetch_memory_state()["window_start_log_id"] == 0
@@ -1147,7 +1147,7 @@ def test_fetch_chat_context_replay_view_trim_reveals_facts_of_dropped_pairs(db, 
 # ── 프롬프트 뷰 시작점 고정(보고서 P1) ─────────────────────────────────────────
 # 자비스 뷰는 매 턴 "예산 안에 드는 가장 긴 꼬리"를 새로 구해 히스토리 첫 메시지가 턴마다 바뀌었다 — llama-server KV
 # 프리픽스가 깨져 매 턴 약 3,200토큰을 다시 평가했다. 이제 모드(도구 구성)별 시작점을 기억해 두고, 뷰가 예산을 넘을
-# 때만 예산의 60%까지 한 번에 줄여 옮긴다. DB 경계가 시작점을 지나거나 그 뒤 로그가 사라지면 다시 계산한다.
+# 때만 예산의 VIEW_CHUNK_RATIO(75%)까지 한 번에 줄여 옮긴다. DB 경계가 시작점을 지나거나 그 뒤 로그가 사라지면 다시 계산한다.
 
 def _seed_numbered(db, start, end):
     """id 순서대로 u001/a001… 4글자 쌍(쌍당 8토큰)을 넣는다 — 뷰 첫 메시지로 시작점을 알아본다(새 DB는 id가 1부터)."""
@@ -1156,9 +1156,16 @@ def _seed_numbered(db, start, end):
 
 
 def _view(db, **kw):
-    """뷰 예산 (400-320)×0.5 = 40 · DB 예산 200 — 쌍 8토큰이라 뷰 5쌍, DB 25쌍."""
+    """뷰 예산 (400-320)×0.5 = 40 · DB 예산 200 — 쌍 8토큰이라 뷰 5쌍, DB 25쌍. 넘치면 VIEW_CHUNK_RATIO까지 줄여 3쌍이 남는다
+    (비율 0.6~0.79 — 아래 시험의 u008 같은 기대값은 이 3쌍 기준)."""
     kw.setdefault("view_reserve_tokens", 320)
     return memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=400, **kw)
+
+
+def _kept_after_guard_chunk(n_pairs, pair_tokens):
+    """note_guard_drop의 청크 규칙 — 같은 크기(pair_tokens) n쌍을 합계의 VIEW_CHUNK_RATIO 이하로 줄이면 남는 쌍 수(최소 1).
+    기대값을 비율 상수로 적어 두려고 쓴다 — 비율을 조정해도(사용자 결정 G19: 60% → 75%) 시험이 따라온다."""
+    return max(1, int(n_pairs * pair_tokens * memory.VIEW_CHUNK_RATIO) // pair_tokens)
 
 
 @pytest.fixture
@@ -1176,7 +1183,7 @@ def test_view_start_is_pinned_across_turns_and_jumps_only_on_overflow(view_env):
         messages, _ = _view(db)
         firsts.append(messages[0]["content"])
         _seed_numbered(db, turn, turn)           # 턴이 끝나 로그 한 쌍이 붙는다
-    # 첫 턴: 60%(24)까지 → 8..10. 다음 두 턴은 같은 시작점(32·40 ≤ 40), 넘친 턴에 한 번에 11..13으로 옮긴다
+    # 첫 턴: VIEW_CHUNK_RATIO(75% → 30)까지 → 8..10. 다음 두 턴은 같은 시작점(32·40 ≤ 40), 넘친 턴에 한 번에 11..13으로 옮긴다
     # (예전 규칙은 매 턴 5쌍 꼬리라 u006 → u007 → u008 → u009 → u010으로 밀렸다)
     assert firsts == ["u008", "u008", "u008", "u011", "u011"]
     assert db.fetch_memory_state()["window_start_log_id"] == 0
@@ -1226,18 +1233,19 @@ def test_plain_view_skips_trim_inside_small_budget_band(view_env):
 
 
 def test_guard_drop_moves_pin_and_chunks_once(view_env):
-    """가드가 앞 블록을 떨구면 시작점을 그 뒤로 옮기면서 남은 뷰를 60%까지 한 번 더 줄인다 — 다음 턴은 그 자리에서
-    시작하고, 매 턴 조금씩 떨궈 시작점이 밀리지 않는다. 지금 프롬프트에서 더 뺄 블록 수를 돌려준다."""
+    """가드가 앞 블록을 떨구면 시작점을 그 뒤로 옮기면서 남은 뷰를 VIEW_CHUNK_RATIO까지 한 번 더 줄인다 — 다음 턴은 그
+    자리에서 시작하고, 매 턴 조금씩 떨궈 시작점이 밀리지 않는다. 지금 프롬프트에서 더 뺄 블록 수를 돌려준다."""
     db = view_env
     _seed_numbered(db, 1, 10)
     info = {}
     # 띠가 좁은 평문 뷰(예약 10) — 뷰 = DB 창 전체
     messages, _ = _view(db, view_reserve_tokens=10, view_info=info)
     assert messages[0]["content"] == "u001" and info["ids"] == list(range(1, 11))
-    extra = memory.note_guard_drop(info, 2)                 # 남은 8쌍(64) → 60%(38) 이하가 되게 4쌍 더
-    assert extra == 4 and info["ids"] == [7, 8, 9, 10]
+    extra = memory.note_guard_drop(info, 2)
+    keep = _kept_after_guard_chunk(8, 8)                    # 남은 8쌍(64)을 VIEW_CHUNK_RATIO 이하로 — 75%(48)면 6쌍
+    assert 0 < extra == 8 - keep and info["ids"] == list(range(11 - keep, 11))
     _seed_numbered(db, 11, 11)
-    assert _view(db, view_reserve_tokens=10)[0][0]["content"] == "u007"
+    assert _view(db, view_reserve_tokens=10)[0][0]["content"] == f"u{11 - keep:03d}"
 
 
 def test_guard_drop_is_ignored_when_view_changed_meanwhile(view_env):
@@ -1289,7 +1297,7 @@ def test_guard_drop_hands_the_moved_memory_block_to_the_same_turn(view_env, monk
     info = {}
     _, block_now = _view(db, view_reserve_tokens=10, view_info=info)
     assert "앞쪽 쌍에서 나온 사실" not in block_now and info["memory_block"] == block_now
-    memory.note_guard_drop(info, 2)                          # 시작점 6 — 출처 4가 뷰 밖으로
+    memory.note_guard_drop(info, 2)                          # 2블록 + 청크 몫(75%면 2쌍) → 시작점 4 — 출처 4가 뷰 밖으로
     assert "앞쪽 쌍에서 나온 사실" in info["memory_block"]
     _seed_numbered(db, 11, 11)
     _, block_next = _view(db, view_reserve_tokens=10)
@@ -1327,8 +1335,8 @@ def test_guard_turn_system_equals_the_next_turn_system_end_to_end(view_env, monk
 
 def test_second_guard_drop_after_system_refresh_keeps_the_next_turn_aligned(view_env, monkeypatch):
     """S6 재검토 재현(guard_refit_edge): 시작점을 옮겨 드러난 사실로 system이 커져 다시 넘치면 가드가 히스토리를 한 번 더
-    떨군다 — 그 몫도 시작점에 반영돼야(60% 추가 축소 없이) 다음 턴 히스토리가 이번에 보낸 자리(u015)에서 이어진다.
-    예전엔 다음 턴이 u011부터 시작해 한 턴을 다시 평가했다."""
+    떨군다 — 그 몫도 시작점에 반영돼야(VIEW_CHUNK_RATIO 추가 축소 없이) 다음 턴 히스토리가 이번에 보낸 자리에서 이어진다.
+    예전엔 다음 턴이 첫 반영 자리(두 번째 드롭 앞)부터 시작해 한 턴을 다시 평가했다."""
     import Core.llm.context_guard as guard
     import Core.llm.prompts as prompts
     from Core.jarvis.turn import system_rebuilder
@@ -1348,12 +1356,29 @@ def test_second_guard_drop_after_system_refresh_keeps_the_next_turn_aligned(view
                                                memory.history_block_sizes(history), tools=None, use_think=False,
                                                context_tokens=4096, measure=lambda m, t, u: next(seq, 3000),
                                                view_info=info)
-    assert sent[1]["content"] == "u015" and "앞쪽 사실" in sent[0]["content"]
+    # 첫 드롭 2블록(초과 9 — 휴리스틱 블록 5토큰씩) → 남은 18쌍(쌍당 4토큰)을 VIEW_CHUNK_RATIO로 한 번 더 줄임 → 드러난
+    # 사실로 system이 커져 다시 넘쳐 4블록 더(초과 16, chunk=False) — 보낸 히스토리는 그다음 쌍부터(75%면 u012)
+    first = 2 + (18 - _kept_after_guard_chunk(18, 4)) + 4 + 1
+    assert sent[1]["content"] == f"u{first:03d}" and "앞쪽 사실" in sent[0]["content"]
 
     _seed_numbered(db, 21, 21)
     history_next, block_next = memory.fetch_chat_context(db, None, 4096, view_reserve_tokens=10, replay_tools=True)
     nxt = builder("다음", history_next, "", memory_block=block_next)
     assert nxt[0] == sent[0] and nxt[1:len(sent) - 1] == sent[1:-1]
+
+
+def test_view_chunk_floor_at_the_shipped_defaults():
+    """사용자 결정 G19: 시작점을 옮긴 직후 자비스 히스토리는 뷰 예산의 VIEW_CHUNK_RATIO까지 줄어든다. 60%면 기본 설정
+    (슬롯 13,312) 예산 3,222의 약 1,930토큰으로, 슬롯 컨텍스트를 올리기 전 문제 수준(1,851토큰 — tests/runtime/
+    test_server_config의 test_history_budget_at_the_shipped_slot_context)과 비슷해 75%(하한 약 2,420)로 올렸다. 대가는
+    옮기는 빈도 약 2배(옮길 때마다 약 3k토큰 재평가 1회). 비율이나 기본 예산이 움직여 하한이 그 수준으로 돌아가면 여기서
+    먼저 걸린다."""
+    import Core.db.sql_schema as sql_schema
+    import Core.jarvis as jt
+    tools_tokens = jt.estimate_tools_tokens(jt.build_tools({}), None)       # 자비스 턴의 view_reserve_tokens와 같은 추정
+    budget = int(max(0, sql_schema.DEFAULT_SLOT_CONTEXT - tools_tokens) * server_config.LLM.HISTORY_BUDGET_RATIO)
+    assert memory.VIEW_CHUNK_RATIO == 0.75
+    assert int(budget * memory.VIEW_CHUNK_RATIO) >= 2200, "옮긴 직후 히스토리가 1,851 문제 수준에 가깝다"
 
 
 # ── 새 대화 시작(보고서 F3) — 기록·사실·추출 워터마크는 두고 대화 맥락 경계만 마지막 로그 뒤로 ─────────────

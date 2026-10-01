@@ -2,7 +2,8 @@
 # tests/manager/test_autostart.py
 # 서버 자동 시작·로그인 시 관리 패널 실행(보고서 F11, 결정 G10 — 둘 다 기본 꺼짐).
 #   · 설정: data/ui_prefs.json의 auto_start_server(관리 패널 설정 — 재시작 없음, DB_PATH 격리로 tmp에 생긴다)
-#   · 로그인 시 실행: HKCU Run 값 하나(등록이 곧 상태) — 실 레지스트리를 건드리지 않게 winreg를 가짜로 바꿔 끼운다
+#   · 로그인 시 실행: HKCU Run 값 하나(등록이 곧 상태) — 실 레지스트리를 건드리지 않게 winreg를 가짜로 바꿔 끼운다.
+#     명령의 파이썬은 같은 폴더의 pythonw.exe(묶음 S11 사용자 결정 — 명령 창 없이), 예전 python.exe 등록은 stale
 #   · 관리 앱: 기동 점검 뒤 자동 시작이 켜져 있으면 메인 서버 시작을 예약(이미 실행 중·준비 안 됨·컨셉 생성 중이면 생략)
 #   · 진입 파일: 로그인 시 실행은 작업 폴더가 System32라 서버 폴더로 옮긴 뒤 띄운다
 # ──────────────────────────────────────────────────────────────────────────────
@@ -97,6 +98,20 @@ def test_launch_command_quotes_the_interpreter_and_the_entry_script():
         '"D:\\OMA\\OpenMascotAI_Server.exe"'
 
 
+def test_launch_command_prefers_pythonw_from_the_same_folder(tmp_path):
+    """로그인 시 실행은 같은 폴더의 pythonw.exe로 띄운다 — python.exe면 검은 명령 창이 같이 뜨고 그 창을 닫으면 패널도
+    꺼졌다(묶음 S11 사용자 결정). pythonw.exe가 없으면 python.exe 그대로, 이미 pythonw.exe면 그대로."""
+    folder = tmp_path / "Py 3"
+    folder.mkdir()
+    py, pyw = folder / "python.exe", folder / "pythonw.exe"
+    py.write_bytes(b"")
+    assert autostart.launch_command(executable=str(py), frozen=False) == f'"{py}" "{autostart.ENTRY_SCRIPT}"'
+    pyw.write_bytes(b"")
+    expected = f'"{pyw}" "{autostart.ENTRY_SCRIPT}"'
+    assert autostart.launch_command(executable=str(py), frozen=False) == expected
+    assert autostart.launch_command(executable=str(pyw), frozen=False) == expected
+
+
 def test_login_is_off_until_registered_and_registers_the_current_command(reg):
     assert autostart.login_status() == {"supported": True, "registered": False, "stale": False}
     autostart.set_login(True)
@@ -115,6 +130,25 @@ def test_a_moved_install_is_reported_stale_and_registering_again_fixes_it(reg):
     assert autostart.login_status() == {"supported": True, "registered": True, "stale": True}
     autostart.set_login(True)
     assert reg.values[autostart.RUN_VALUE_NAME] == autostart.launch_command()
+    assert autostart.login_status()["stale"] is False
+
+
+def test_an_old_python_exe_entry_reads_stale_and_registering_again_switches_to_pythonw(client, reg, tmp_path,
+                                                                                       monkeypatch):
+    """예전 등록(python.exe — 명령 창이 같이 뜨던 것)은 지금 명령(pythonw.exe)과 달라 stale — 화면이 [다시 등록]을 권하고,
+    다시 켜면 pythonw.exe로 바뀐다. 그렇게 로그인으로 뜬 패널(sys.executable이 pythonw.exe)에서도 같은 명령이라 stale이
+    아니다."""
+    py, pyw = tmp_path / "python.exe", tmp_path / "pythonw.exe"
+    py.write_bytes(b"")
+    pyw.write_bytes(b"")
+    monkeypatch.setattr(autostart.sys, "executable", str(py))
+    reg.values[autostart.RUN_VALUE_NAME] = f'"{py}" "{autostart.ENTRY_SCRIPT}"'
+    assert autostart.login_status() == {"supported": True, "registered": True, "stale": True}
+    assert client.get("/api/autostart").json()["login_stale"] is True
+    body = client.put("/api/autostart", json={"login": True}).json()              # [다시 등록]
+    assert body["login"] is True and body["login_stale"] is False
+    assert reg.values[autostart.RUN_VALUE_NAME] == f'"{pyw}" "{autostart.ENTRY_SCRIPT}"'
+    monkeypatch.setattr(autostart.sys, "executable", str(pyw))                      # 로그인으로 뜬 패널
     assert autostart.login_status()["stale"] is False
 
 

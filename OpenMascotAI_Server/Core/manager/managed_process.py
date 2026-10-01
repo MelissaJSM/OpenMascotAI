@@ -5,6 +5,7 @@
 # Supervisor가 main/llm/tts/asr 프로세스마다 ManagedProcess를 하나씩 만들어 spawn/wait/stop을 부르고,
 # init_server_settings는 supervisor_launch가 메인 서버 기동 직전에 to_thread로 부른다.
 # spawn은 띄운 자식을 패널 수명 잡(Core/runtime/job_object)에 넣는다 — 패널이 강제 종료돼도 OS가 자식을 끝낸다(조사 A2 #15).
+# 콘솔 창이 없는 패널(pythonw로 뜬 로그인 시 실행)이면 자식을 창 없이 띄운다(process_utils.console_child_flags, 묶음 S11 사용자 결정).
 # stop의 포트 정리는 우리 고아만 끈다(process_utils.force_free_port, 보고서 D1).
 # 모든 async 메서드는 관리 서버의 단일 이벤트 루프에서만 호출한다.
 # EN: Wrapper for one child process — spawn (the child joins the panel's kill-on-close job), a stdout reader task
@@ -17,7 +18,7 @@ import logging
 import Core.runtime.server_config as server_config
 from Core.manager.output_pipeline import OutputPipeline
 from Core.runtime.job_object import assign_child
-from Core.runtime.process_utils import force_free_port, terminate_tree
+from Core.runtime.process_utils import console_child_flags, force_free_port, terminate_tree
 
 logger = logging.getLogger("system.server_control.process")
 logger_llm = logging.getLogger("llm.server_control.process")
@@ -75,16 +76,19 @@ class ManagedProcess:
     async def spawn(self, program: str, args: list[str], cwd: str, env: dict | None):
         """자식 프로세스를 띄우고 stdout(+stderr 합류) 리더 태스크를 시작한다.
 
-        띄운 직후 자식을 패널 수명 잡에 넣는다(assign_child — 실패는 경고만, 기동은 그대로).
+        띄운 직후 자식을 패널 수명 잡에 넣는다(assign_child — 실패는 경고만, 기동은 그대로). 패널에 콘솔 창이 없으면(pythonw)
+        CREATE_NO_WINDOW로 띄운다 — 그냥 띄우면 자식마다 검은 창이 뜨고 그 창을 닫으면 그 서비스가 꺼진다(console_child_flags).
         호출 전 pipeline.reset()은 호출자(supervisor) 몫. 생성 실패(FileNotFoundError 등)는 그대로 전파된다.
         """
         # 이전 리더가 살아 있으면 새 프로세스의 stdout을 훔쳐가고 링버퍼도 섞인다 —
         # 새 파이프를 만들기 전에 반드시 회수한다.
         if self._reader is not None and not self._reader.done():
             await self._drain_reader()
+        flags = console_child_flags()
         self.proc = await asyncio.create_subprocess_exec(
             program, *args, cwd=cwd, env=env,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+            **({"creationflags": flags} if flags else {}))
         # 패널이 어떻게 끝나든 이 자식(과 그 자손)이 고아로 남지 않게 잡에 넣는다(조사 A2 #15).
         assign_child(self.proc.pid)
         # 스트림을 인자로 고정한다 — self.proc이 나중에 교체돼도 리더는 자기

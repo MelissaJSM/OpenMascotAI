@@ -2,15 +2,17 @@
 // Ui/web/js/tabs/monitoring/panel_prefs.js
 // 모니터링 탭의 관리 패널 설정 두 묶음 — [설정 적용]을 거치지 않고 누르는 즉시 저장한다(서버 재시작 없음, data/ui_prefs.json).
 //   · 자동 시작(보고서 F11, 결정 G10 — 둘 다 기본 꺼짐): 상태 카드 아래 줄의 [관리 패널을 켜면 서버도 시작]·[Windows에 로그인하면
-//     관리 패널 실행] — GET/PUT /api/autostart. 로그인 시 실행은 Windows 시작 프로그램(HKCU Run)에 지금 경로로 등록한다 —
-//     설치 폴더를 옮겨 옛 경로가 등록돼 있으면 안내 줄과 [다시 등록]을 보인다. Windows가 아니면 그 칸을 끈다.
+//     관리 패널 실행] — GET/PUT /api/autostart. 로그인 시 실행은 Windows 시작 프로그램(HKCU Run)에 지금 명령으로 등록한다 —
+//     등록된 명령이 지금과 다르면(설치 폴더를 옮김·업데이트 전의 python.exe 등록, 묶음 S11) 안내 줄과 [다시 등록]을 보인다.
+//     Windows가 아니면 그 칸을 끈다.
 //   · 진단 로그 파일(보고서 D18, 결정 G9 — 기본 꺼짐): System 로그 카드 머리의 [진단 로그 파일] — GET/PUT
 //     /api/diagnostics/log-file. 켜면 System 로그를 data/logs/server.log에도 남긴다(대화 모델 로그는 빼지만 대화 조각이 섞일 수 있다).
 //     회전은 Core/manager/diag_log와 같다 — 1MB가 차면 새 파일, 이전 파일은 server.log.1~3(BACKUP_COUNT)까지.
 //   저장이 실패하면 체크를 되돌리고 사유를 알린다. 결과 한 줄은 init이 받은 report(System 로그 + 사이드바 알림)로.
 // 부르는 곳: tabs/monitoring.js(autostartRowHtml·diagLogToggleHtml을 카드에 넣고 init을 부른다).
 // EN: Panel preferences on the monitoring tab that save on click (no Apply, no restart) — start the server with the panel and
-//     launch the panel at Windows sign-in (re-register hint when the install moved), plus the diagnostic log file toggle.
+//     launch the panel at Windows sign-in (re-register hint when the registered command differs - moved install or an
+//     entry from before an update), plus the diagnostic log file toggle.
 //     A failed save reverts the checkbox.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
@@ -20,13 +22,13 @@ let report = () => {};          // 결과 한 줄(System 로그 + 사이드바 �
 let saving = false;             // 자동 시작 저장 중 — 연타로 요청이 겹치지 않게
 let loginSupported = true;      // 로그인 시 실행을 설정할 수 있는 OS인가(GET /api/autostart의 login_supported)
 
-/** 상태 카드 아래 줄 — 자동 시작 두 칸과 옮긴 설치 안내(처음엔 숨김). 고정 문구뿐. */
+/** 상태 카드 아래 줄 — 자동 시작 두 칸과 다시 등록 안내(처음엔 숨김). 고정 문구뿐. */
 export function autostartRowHtml() {
   return `
       <div class="row mon-autostart">
         <label title="${t("관리 패널을 켤 때 필수 파일과 대화 모델이 준비돼 있으면 메인 서버도 함께 시작합니다. 바로 저장됩니다.")}"><input type="checkbox" id="mon-autostart-server"> ${t("관리 패널을 켜면 서버도 시작")}</label>
         <label title="${t("Windows 시작 프로그램에 관리 패널을 등록합니다. 바로 저장됩니다.")}"><input type="checkbox" id="mon-autostart-login"> ${t("Windows에 로그인하면 관리 패널 실행")}</label>
-        <span id="mon-autostart-stale" class="log-warning" hidden>${t("등록된 실행 경로가 지금 관리 패널과 다릅니다 — 설치 폴더를 옮겼다면 다시 등록하세요.")}</span>
+        <span id="mon-autostart-stale" class="log-warning" hidden>${t("등록된 실행 명령이 지금 설치와 다릅니다 — 설치 폴더를 옮겼거나 업데이트로 실행 방식이 바뀌었습니다. [다시 등록]을 누르세요.")}</span>
         <button id="mon-autostart-reregister" hidden>${t("다시 등록")}</button>
       </div>`;
 }
@@ -48,7 +50,8 @@ export function init(opts = {}) {
 }
 
 // ── 자동 시작(F11) ─────────────────────────────────────────────────────────────
-/** GET /api/autostart 응답을 칸에 그린다 — 로그인 시 실행을 지원하지 않는 OS면 그 칸을 끄고, 옛 경로 등록이면 안내를 보인다. */
+/** GET /api/autostart 응답을 칸에 그린다 — 로그인 시 실행을 지원하지 않는 OS면 그 칸을 끄고, 등록된 명령이 지금과 다르면
+ *  (login_stale) 안내를 보인다. */
 function renderAutostart(s) {
   const server = document.getElementById("mon-autostart-server");
   const login = document.getElementById("mon-autostart-login");
@@ -99,7 +102,7 @@ async function saveAutostart(which, box) {
   }
 }
 
-/** [다시 등록] — 옮긴 설치의 옛 경로 대신 지금 관리 패널 경로로 로그인 시 실행을 다시 등록한다. */
+/** [다시 등록] — 옛 등록(옮긴 설치의 경로·업데이트 전의 python.exe) 대신 지금 명령으로 로그인 시 실행을 다시 등록한다. */
 async function reregister() {
   const button = document.getElementById("mon-autostart-reregister");
   button.disabled = true;

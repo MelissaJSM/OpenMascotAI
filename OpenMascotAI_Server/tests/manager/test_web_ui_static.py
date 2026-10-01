@@ -1461,12 +1461,15 @@ def test_w3_remote_loopback_rule_matches_the_server():
 
 
 def test_w3_autostart_and_diagnostic_log_toggles_save_right_away():
-    """F11·D18: 모니터링 탭 — [관리 패널을 켜면 서버도 시작]·[Windows에 로그인하면 관리 패널 실행](옮긴 설치는 다시 등록 안내)과
-    System 로그 카드의 [진단 로그 파일]은 [설정 적용]을 거치지 않고 바로 저장하고, 실패하면 체크를 되돌린다."""
+    """F11·D18: 모니터링 탭 — [관리 패널을 켜면 서버도 시작]·[Windows에 로그인하면 관리 패널 실행](등록 명령이 지금과 다르면
+    다시 등록 안내 — 옮긴 설치·업데이트 전의 python.exe 등록)과 System 로그 카드의 [진단 로그 파일]은 [설정 적용]을 거치지 않고
+    바로 저장하고, 실패하면 체크를 되돌린다."""
     prefs = _read("tabs/monitoring/panel_prefs.js")
     for needle in ('"/api/autostart"', 'id="mon-autostart-server"', 'id="mon-autostart-login"', 'id="mon-autostart-stale"',
                    "login_stale", "login_supported", '"/api/diagnostics/log-file"', 'id="mon-diag-log"'):
         assert needle in prefs, f"panel_prefs.js: {needle} 누락"
+    stale = prefs[prefs.index('id="mon-autostart-stale"'):].split("</span>", 1)[0]
+    assert "옮겼거나" in stale and "업데이트" in stale, "안내는 폴더 이동만이 아니라 업데이트(예전 python.exe 등록)도 말한다"
     for fn in ("async function saveAutostart(", "async function saveDiagLog("):
         body = _fn_body(prefs, fn)
         assert "catch" in body and ".checked = !" in body, f"{fn}: 저장 실패하면 체크를 되돌린다"
