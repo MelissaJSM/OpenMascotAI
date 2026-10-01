@@ -3,12 +3,15 @@
 // 캐릭터 탭 — 사용자 정보(서버 이관) + 캐릭터 특성 입력 + 컨셉 자동 생성.
 //   · 로컬 모드 생성은 서버(Supervisor) 정지 상태에서만, API 모드는 서버 실행 여부와 무관(외부 서비스 1회 호출·토큰 과금)
 //     — 버튼 활성·안내는 WS status(running·provider_mode)로 따라간다(스펙 4차 §4-3)
-//   · 생성 결과는 컨셉 textarea에 채우기만 한다(저장은 상단 '적용' 버튼)
+//   · 생성 결과는 컨셉 textarea에 채우기만 한다(저장은 왼쪽 아래 [설정 적용] 버튼)
+//   · 컨셉 칸이 비어 있지 않으면 덮기 전에 묻고, 생성 뒤에는 [이전 글로 되돌리기]로 한 번 되돌릴 수 있다(보고서 U13)
 //   · {characterName}/{userName} 변수 체계는 폐기 — 실명이 그대로 들어간다
-// EN: Character tab — user profile fields, character name/profile inputs and the concept auto-generation button.
+// EN: Character tab — user profile fields, character name/profile inputs and the concept auto-generation button
+//     (asks before overwriting a non-empty concept, one-shot undo afterwards).
 //     main.js calls init/applyConfig/collectConfig; POST /api/character/generate fills the concept textarea.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
+import * as dirty from "../dirty.js";
 import { on } from "../ws.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
@@ -36,6 +39,7 @@ const PROFILE_FIELDS = [
 
 let serverRunning = false;   // WS status.running — 생성 버튼 게이트 표시용
 let apiMode = false;         // WS status.provider_mode === "api" — API 모드는 서버 게이트 없이 과금 안내만(스펙 4차 §4-3)
+let previousConcept = null;  // 생성 결과로 덮기 직전의 컨셉 — [이전 글로 되돌리기] 한 번용(쓰면 null)
 
 /** 필드 정의(f.type: select·textarea·text·date)에 맞는 입력 요소 HTML. id = idPrefix + (f.id 또는 f.key). */
 function inputHtml(f, idPrefix) {
@@ -59,7 +63,7 @@ export function init(state) {
     <div class="card">
       <div class="row"><h3>${t("사용자 정보")}</h3>
         <span class="spacer"></span>
-        <span class="muted">${t("클라이언트에서 이관됨 — 여기서 입력합니다")}</span></div>
+        <span class="muted">${t("캐릭터가 대화에서 참고하는 사용자 정보입니다")}</span></div>
       ${USER_FIELDS.map((f) => rowHtml(f, "ch-")).join("")}
     </div>
     <div class="card">
@@ -82,13 +86,26 @@ export function init(state) {
     <div class="card">
       <div class="row"><h3>${t("캐릭터 컨셉")}</h3>
         <span class="spacer"></span>
-        <span class="muted">${t("생성 결과를 검토·수정한 뒤 상단 '적용'으로 저장하세요")}</span></div>
+        <span class="muted">${t("생성 결과를 검토·수정한 뒤 왼쪽 아래 [설정 적용]으로 저장하세요")}</span>
+        <button id="ch-concept-undo" hidden>${t("이전 글로 되돌리기")}</button></div>
       <div class="row"><textarea id="ch-concept" class="grow" rows="10"></textarea></div>
     </div>
     </div>`;
 
   const btn = document.getElementById("ch-generate");
   const status = document.getElementById("ch-generate-status");
+  const concept = document.getElementById("ch-concept");
+  const undo = document.getElementById("ch-concept-undo");
+
+  // [이전 글로 되돌리기] — 생성 결과로 덮기 직전의 글을 한 번 되살린다(보고서 U13). 프로그램적 변경이라 dirty를 바로 다시 본다.
+  undo.addEventListener("click", () => {
+    if (previousConcept === null) return;
+    concept.value = previousConcept;
+    previousConcept = null;
+    undo.hidden = true;
+    dirty.recheck();
+    status.textContent = t("이전 컨셉으로 되돌렸습니다");
+  });
 
   const API_NOTE = "API 모드: 외부 서비스로 생성합니다(토큰 과금)"; // loc-key
   /** 생성 버튼 활성 여부와 안내 문구를 현재 모드·서버 상태로 다시 계산한다. keepText면 문구는 건드리지 않는다. */
@@ -122,6 +139,9 @@ export function init(state) {
   });
 
   btn.addEventListener("click", async () => {
+    // 다듬어 둔 컨셉을 버튼 한 번에 잃지 않게 — 비어 있지 않으면 먼저 묻는다(보고서 U13)
+    if (concept.value.trim() && !window.confirm(t("지금 컨셉을 새로 생성한 글로 바꿉니다.") + "\n"
+        + t("생성 뒤 [이전 글로 되돌리기]로 한 번 되돌릴 수 있습니다.") + "\n" + t("계속할까요?"))) return;
     btn.disabled = true; btn.dataset.busy = "1";
     status.textContent = t("요청 중…");
     try {
@@ -130,8 +150,12 @@ export function init(state) {
         user_name: document.getElementById("ch-user-name").value,
         profile: collectProfile(),
       });
-      document.getElementById("ch-concept").value = res.concept;
-      status.textContent = t("완료 — 컨셉을 확인하고 '적용'으로 저장하세요");
+      // 덮기 직전 값을 기억한다(생성 중에 손본 글까지) — 비어 있었으면 되돌릴 것이 없다
+      previousConcept = concept.value.trim() ? concept.value : null;
+      concept.value = res.concept;
+      undo.hidden = previousConcept === null;
+      dirty.recheck();
+      status.textContent = t("완료 — 컨셉을 확인하고 왼쪽 아래 [설정 적용]으로 저장하세요");
     } catch (err) {
       // 서버가 준 사유(detail)만 보여준다 — "POST /api/... → 400" 프리픽스는 소음
       status.textContent = t("실패: {0}", tErr(err));

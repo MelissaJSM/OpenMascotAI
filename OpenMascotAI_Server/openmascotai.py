@@ -12,6 +12,7 @@
 #      (메인 서버·llama-server·TTS 등 자식 프로세스 기동은 관리 서버 안의 supervisor가 맡는다.)
 #   5. wait_ready()(uvicorn 바인딩 확인) + verify_manager()(/api/state 계약 확인) — 실패면 exit(1).
 #   6. try_native_window() — pywebview 창을 띄우고 닫힐 때까지 블로킹(메인 스레드).
+#      창 X는 서버 실행 중·다운로드 중·미적용 변경이면 먼저 묻는다(make_close_guard, closing 이벤트).
 #      창을 못 띄우면 webbrowser.open()으로 폴백하고 종료 버튼(/api/shutdown)을 기다린다.
 #   7. finish() — POST /api/shutdown으로 자식 프로세스까지 정리하고 uvicorn을 내린다.
 #      (atexit에도 등록해 예외 경로에서도 한 번은 시도; finished 이벤트로 멱등)
@@ -52,11 +53,69 @@ def window_title() -> str:
 
     패널과 같은 유효 언어(effective_language)를 쓴다 — 기존 설치는 저장값이 없어도 한국어다(스펙 §9).
     """
+    return WINDOW_TITLE_EN if panel_language() == "en" else WINDOW_TITLE
+
+
+def panel_language() -> str:
+    """관리 패널의 유효 언어 — "en"이면 영어, 그 밖(미정·읽기 실패 포함)은 한국어. 네이티브 창 문구가 따른다."""
     try:
         from Core.runtime import ui_prefs
-        return WINDOW_TITLE_EN if ui_prefs.effective_language() == "en" else WINDOW_TITLE
+        return "en" if ui_prefs.effective_language() == "en" else "ko"
     except Exception:
-        return WINDOW_TITLE
+        return "ko"
+
+
+# ── 창 닫기(X) 확인 — 보고서 U2 ────────────────────────────────────────────
+# 네이티브 대화상자라 웹 번역(i18n.js)을 거치지 않는다 — 창 제목과 같이 한·영 문구를 여기 둔다.
+# 웹 [프로그램 종료] 확인창(main.js exitConfirmText)과 같은 문장을 쓴다.
+CLOSE_TEXTS = {
+    "ko": {
+        "head": "창을 닫으면 프로그램이 종료됩니다.",
+        "server": "· 메인 서버가 실행 중입니다 — 진행 중인 대화·음성이 끊깁니다.",
+        "downloads": "· 다운로드가 진행 중입니다 — 받던 파일은 지워질 수 있습니다.",
+        "dirty": "· 적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다.",
+        "tail": "종료할까요?",
+    },
+    "en": {
+        "head": "Closing this window quits the program.",
+        "server": "· The main server is running - conversations and speech in progress will stop.",
+        "downloads": "· A download is in progress - partly downloaded files may be deleted.",
+        "dirty": "· You have settings changes that are not applied - they will be lost.",
+        "tail": "Quit now?",
+    },
+}
+# 실행 중이 아닌 전체 상태 — 오류로 멈춘 서버는 닫아도 끊길 것이 없다(Supervisor overall 값).
+_SERVER_IDLE_STATES = ("stopped", "오류 발생")
+
+
+def close_reasons(state) -> list[str]:
+    """창을 닫기 전에 물어볼 사유 목록 — "server"(실행·기동·재시작 중)·"downloads"(진행 중)·"dirty"(미적용 변경).
+
+    state는 관리 앱의 app.state(supervisor·downloads·panel_dirty). 미적용 변경은 파이썬이 알 수 없으므로 웹 패널이
+    POST /api/ui/dirty로 알려 둔 값을 본다. 창의 UI 스레드에서 불리므로 읽기만 한다.
+    """
+    reasons = []
+    snap = state.supervisor.snapshot()
+    if snap.get("running") or snap.get("overall") not in _SERVER_IDLE_STATES:
+        reasons.append("server")
+    if any(getattr(job, "running", False) for job in state.downloads.jobs.values()):
+        reasons.append("downloads")
+    if state.panel_dirty.is_set():
+        reasons.append("dirty")
+    return reasons
+
+
+def close_confirm_text(reasons: list[str], lang: str) -> str:
+    """사유 목록 → 확인창 본문(패널 언어). 사유가 없으면 "" — 묻지 않고 닫는다."""
+    if not reasons:
+        return ""
+    texts = CLOSE_TEXTS["en" if lang == "en" else "ko"]
+    return "\n".join([texts["head"], *(texts[r] for r in reasons), texts["tail"]])
+
+
+def make_close_guard(state):
+    """try_native_window의 close_guard — 부를 때마다 지금 상태·언어로 확인창 본문을 만든다(물을 게 없으면 "")."""
+    return lambda: close_confirm_text(close_reasons(state), panel_language())
 
 
 APP_USER_MODEL_ID = "openmascotai.server.1.0"   # 작업표시줄 아이콘 분리용 고유 ID
@@ -180,7 +239,7 @@ def verify_manager(url: str, timeout: float = 10.0) -> bool:
         return False
 
 
-def try_native_window(url: str, shutdown_event, icon=None, webview_module=None) -> bool:
+def try_native_window(url: str, shutdown_event, icon=None, webview_module=None, close_guard=None) -> bool:
     """pywebview 네이티브 창을 시도한다. True = 창을 띄워 정상 종료까지 마쳤다.
 
     False = 창을 띄울 수 없었다 — 호출 쪽에서 기본 브라우저로 폴백한다.
@@ -188,6 +247,7 @@ def try_native_window(url: str, shutdown_event, icon=None, webview_module=None) 
     시점에 WebViewException으로 드러난다 (리눅스 실사례) — 그래서 start()까지
     감싼다. finish() 같은 정리 로직은 이 함수 밖에 있으므로, 정리 중 예외가
     "pywebview 사용 불가"로 오진될 일은 없다.
+    close_guard: 창 X를 눌렀을 때 부르는 함수 — 물어볼 본문(없으면 "")을 돌려준다(make_close_guard).
     """
     try:
         webview = webview_module
@@ -210,6 +270,25 @@ def try_native_window(url: str, shutdown_event, icon=None, webview_module=None) 
         except Exception:
             pass
     threading.Thread(target=watch_shutdown, daemon=True).start()
+
+    # 창 X 확인(보고서 U2) — 서버 실행 중·다운로드 중·미적용 변경이 있으면 묻는다. create_window(confirm_close=True)는
+    # 쓰지 않는다: 같은 on_closing이 프로그램적 destroy()(종료 버튼·업데이트 적용)에도 확인창을 띄워, 거기서 취소하면
+    # 서버는 내려갔는데 창만 남는다. closing 이벤트 핸들러는 UI 스레드에서 동기로 불리고 False를 돌려주면 닫기가 취소된다.
+    if close_guard is not None:
+        def on_closing():
+            """closing 핸들러 — 종료 중이면 통과, 물을 게 있으면 확인창(취소 → False). 판정이 터지면 닫기를 막지 않는다."""
+            if shutdown_event.is_set():
+                return True        # 종료 버튼·업데이트 적용이 창을 닫는 중 — 묻지 않는다
+            try:
+                message = close_guard()
+            except Exception as e:
+                print(f"창 닫기 확인 판정 실패({type(e).__name__}: {e}) — 확인 없이 닫습니다")
+                return True
+            if not message:
+                return True
+            answer = window.create_confirmation_dialog(window_title(), message)
+            return answer is not False   # None(창을 못 찾음 등)은 닫기를 막지 않는다
+        window.events.closing += on_closing
 
     # 아이콘은 create_window가 아니라 start(icon=...)로 넘어간다 — pywebview가
     # 창(WinForms Form)을 만드는 시점에 _state['icon']을 읽어 Form.Icon으로 세운다.
@@ -265,7 +344,7 @@ def run():
 
     # 네이티브 창 실패(모듈 부재·리눅스 GUI 백엔드 부재 등)는 기본 브라우저로 폴백.
     # 정리(finish)는 여기서만 수행한다 — atexit 안전망이 나머지 경로를 받친다.
-    if try_native_window(url, shutdown_event, icon=window_icon_path()):
+    if try_native_window(url, shutdown_event, icon=window_icon_path(), close_guard=make_close_guard(app.state)):
         finish()   # 창을 정상적으로 닫았다 — 자식 프로세스 정리
     else:
         webbrowser.open(url)

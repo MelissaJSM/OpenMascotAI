@@ -10,15 +10,39 @@ import types
 import openmascotai
 
 
-def _fake_webview(create_raises=None, start_raises=None):
-    """pywebview 대역 — create_window/start의 성공·실패를 주입한다."""
-    calls = {}
+class _FakeEvent:
+    """pywebview Event 대역 — `+=`로 핸들러를 모으고 fire()가 차례로 불러 반환값 목록을 준다(False가 있으면 닫기 취소)."""
+
+    def __init__(self):
+        self.handlers = []
+
+    def __iadd__(self, fn):
+        self.handlers.append(fn)
+        return self
+
+    def fire(self):
+        return [fn() for fn in self.handlers]
+
+
+def _fake_webview(create_raises=None, start_raises=None, confirm_answer=True):
+    """pywebview 대역 — create_window/start의 성공·실패, 창 closing 이벤트·확인창 답을 주입한다."""
+    calls = {"confirm": []}
 
     def create_window(*a, **kw):
         if create_raises:
             raise create_raises
-        return types.SimpleNamespace(
-            destroy=lambda: calls.__setitem__("destroyed", True))
+        calls["create_kwargs"] = kw
+
+        def confirm(title, message):
+            calls["confirm"].append((title, message))
+            return confirm_answer
+
+        window = types.SimpleNamespace(
+            destroy=lambda: calls.__setitem__("destroyed", True),
+            events=types.SimpleNamespace(closing=_FakeEvent()),
+            create_confirmation_dialog=confirm)
+        calls["window"] = window
+        return window
 
     def start(**kw):
         calls["start_kwargs"] = kw
@@ -84,3 +108,99 @@ def test_window_title_follows_ui_language():
     assert openmascotai.window_title() == openmascotai.WINDOW_TITLE_EN
     ui_prefs.set_language("ko")
     assert openmascotai.window_title() == openmascotai.WINDOW_TITLE
+
+
+# ── 창 닫기(X) 확인 — 보고서 U2 ─────────────────────────────────────────────
+def test_native_window_asks_through_closing_event_not_confirm_close():
+    """confirm_close=True는 프로그램적 destroy()(종료 버튼·업데이트 적용)에도 확인창을 띄워, 거기서 취소하면
+    서버는 내려갔는데 창만 남는다 — 대신 closing 이벤트 핸들러에서 조건부로 묻는다."""
+    fake, calls = _fake_webview()
+    openmascotai.try_native_window("http://x", threading.Event(), webview_module=fake, close_guard=lambda: "")
+    assert not calls["create_kwargs"].get("confirm_close")
+    assert len(calls["window"].events.closing.handlers) == 1
+
+
+def test_closing_asks_only_when_guard_reports_reasons():
+    fake, calls = _fake_webview(confirm_answer=False)
+    message = {"text": ""}
+    openmascotai.try_native_window("http://x", threading.Event(), webview_module=fake,
+                                   close_guard=lambda: message["text"])
+    closing = calls["window"].events.closing
+    assert closing.fire() == [True] and calls["confirm"] == []      # 물을 것 없음 → 그냥 닫는다
+    message["text"] = "메인 서버가 실행 중입니다"
+    assert closing.fire() == [False]                                # 묻고, 취소하면 닫기 취소
+    assert calls["confirm"][-1][1] == "메인 서버가 실행 중입니다"
+
+
+def test_closing_proceeds_when_user_confirms():
+    fake, calls = _fake_webview(confirm_answer=True)
+    openmascotai.try_native_window("http://x", threading.Event(), webview_module=fake, close_guard=lambda: "사유")
+    assert calls["window"].events.closing.fire() == [True] and len(calls["confirm"]) == 1
+
+
+def test_closing_passes_without_asking_while_shutting_down():
+    """종료 버튼·업데이트 적용이 shutdown_event를 세우고 창을 닫는 중이면 묻지 않는다(취소하면 창만 남는다)."""
+    fake, calls = _fake_webview(confirm_answer=False)
+    ev = threading.Event()
+    asked = []
+    openmascotai.try_native_window("http://x", ev, webview_module=fake, close_guard=lambda: asked.append(1) or "사유")
+    ev.set()
+    assert calls["window"].events.closing.fire() == [True]
+    assert asked == [] and calls["confirm"] == []
+
+
+def test_closing_fails_open_when_guard_or_dialog_breaks():
+    """판정이 터지거나 확인창이 답을 못 주면(None) 닫기를 막지 않는다 — 사용자를 창에 가두지 않는다."""
+    fake, calls = _fake_webview()
+
+    def boom():
+        raise RuntimeError("state unavailable")
+
+    openmascotai.try_native_window("http://x", threading.Event(), webview_module=fake, close_guard=boom)
+    assert calls["window"].events.closing.fire() == [True]
+    fake2, calls2 = _fake_webview(confirm_answer=None)
+    openmascotai.try_native_window("http://x", threading.Event(), webview_module=fake2, close_guard=lambda: "사유")
+    assert calls2["window"].events.closing.fire() == [True]
+
+
+def _panel_state(overall="stopped", running=False, jobs=None, dirty=False):
+    """close_reasons가 읽는 app.state 대역 — supervisor.snapshot()·downloads.jobs·panel_dirty."""
+    snap = {"overall": overall, "running": running}
+    flag = threading.Event()
+    if dirty:
+        flag.set()
+    return types.SimpleNamespace(
+        supervisor=types.SimpleNamespace(snapshot=lambda: dict(snap)),
+        downloads=types.SimpleNamespace(jobs=jobs or {}),
+        panel_dirty=flag)
+
+
+def test_close_reasons_reads_server_downloads_and_panel_dirty():
+    idle = types.SimpleNamespace(running=False)
+    busy = types.SimpleNamespace(running=True)
+    assert openmascotai.close_reasons(_panel_state(jobs={"a": idle})) == []
+    state = _panel_state(overall="running(ready)", running=True, jobs={"a": idle, "b": busy}, dirty=True)
+    assert openmascotai.close_reasons(state) == ["server", "downloads", "dirty"]
+    # 기동 중(메인 전)도 실행 중으로 본다 — 닫으면 올리던 모델이 내려간다
+    assert openmascotai.close_reasons(_panel_state(overall="running(booting)")) == ["server"]
+    # 오류로 멈춘 서버는 실행 중이 아니다
+    assert openmascotai.close_reasons(_panel_state(overall="오류 발생")) == []
+
+
+def test_close_confirm_text_lists_reasons_in_panel_language():
+    ko = openmascotai.close_confirm_text(["server", "dirty"], "ko")
+    assert "메인 서버가 실행 중" in ko and "적용하지 않은 설정 변경" in ko and "다운로드" not in ko
+    en = openmascotai.close_confirm_text(["downloads"], "en")
+    assert "download" in en.lower() and not any("가" <= ch <= "힣" for ch in en)
+    assert openmascotai.close_confirm_text([], "ko") == ""
+    assert openmascotai.close_confirm_text(["server"], "") == openmascotai.close_confirm_text(["server"], "ko")
+
+
+def test_make_close_guard_follows_ui_language():
+    from Core.runtime import ui_prefs
+    guard = openmascotai.make_close_guard(_panel_state(overall="running(ready)", running=True))
+    ui_prefs.set_language("en")
+    assert "server" in guard().lower()
+    ui_prefs.set_language("ko")
+    assert "메인 서버" in guard()
+    assert openmascotai.make_close_guard(_panel_state())() == ""

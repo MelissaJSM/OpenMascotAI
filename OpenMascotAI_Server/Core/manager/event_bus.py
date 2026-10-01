@@ -51,6 +51,11 @@ class EventBus:
         with self._lock:
             self._subs.discard(q)
 
+    def subscriber_count(self) -> int:
+        """지금 구독 중인 큐(WS 접속자) 수 — app.py GPU 루프가 0이면 열거를 쉰다(보고서 U16)."""
+        with self._lock:
+            return len(self._subs)
+
     def publish(self, type_: str, payload: dict) -> None:
         """모든 구독자에게 이벤트를 전달한다. 어느 스레드에서든 호출 가능.
 

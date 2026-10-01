@@ -1,24 +1,29 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/monitoring.js
-// 모니터링 탭 — 서버 시작/중지/재시작 버튼·상태 램프·로컬/API 모드 토글·저사양/원래대로 프리셋,
+// 모니터링 탭 — 서버 시작/중지/재시작 버튼·상태 표시등(이름 ■ 낱말 + 설명 툴팁)·로컬/API 모드 토글·저사양/원래대로 프리셋,
 // System/LLM 로그창, GPU 사용량 카드, API 사용량 카드(API 모드에서만). main.js가 init(state)를 부르고
 // 다른 탭은 appendLog를 import해 System 로그창에 안내를 남긴다.
-// EN: Monitoring tab — server start/stop/restart, status lamps, local/API mode toggle, low-VRAM presets,
-//     System/LLM log panes, GPU usage card and the API usage card. main.js calls init(state); other tabs import appendLog.
+// EN: Monitoring tab — server start/stop/restart, status lamps (label, colour square, state word, tooltip), local/API
+//     mode toggle, low-VRAM presets, System/LLM log panes, GPU usage card and the API usage card.
+//     main.js calls init(state); other tabs import appendLog.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { listSignature, usagePercent, usageText } from "../gpu_util.js";
+import { serviceState } from "../service_state.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
-// 상태 문자열 → CSS 클래스 (Ui/server_status_view.py color_map과 1:1)
-const ST_CLASS = {
-  "stopped": "st-stopped", "running(process)": "st-running-process",
-  "running(booting)": "st-running-booting", "running(ready)": "st-running-ready",
-  "running(idle)": "st-running-idle", "restarting": "st-restarting",
-  "오류 발생": "st-error", "running": "st-running-ready", "booting": "st-running-booting", // loc-ignore — 서버 상태값(키)
-  "error": "st-error", "disabled": "st-disabled",
-};
+// 상태 표시등(보고서 U4) — 서버 스냅샷 키·라벨·설명. 색만으로 말하지 않게 옆에 낱말(실행 중·준비 중·꺼짐·오류 등)을
+// 붙이고 설명은 툴팁으로. "out"은 캐릭터 앱이 메인 서버에 붙어 있는지라 "클라이언트 연결"(연결됨/없음)로 부른다.
+// 라벨·설명은 원문 — 그릴 때 t()
+const LAMPS = [
+  { key: "in", label: "수신", desc: "메인 서버 — 캐릭터 앱의 요청을 받습니다" }, // loc-key
+  { key: "out", label: "클라이언트 연결", desc: "캐릭터 앱이 메인 서버에 연결돼 있는지" }, // loc-key
+  { key: "llm", label: "LLM", desc: "대화 모델(이 PC의 llama-server 또는 외부 API)" }, // loc-key
+  { key: "tts", label: "TTS", desc: "음성 합성" }, // loc-key
+  { key: "asr", label: "음성인식", desc: "음성인식 (Qwen3-ASR)" }, // loc-key
+  { key: "audio", label: "오디오", desc: "음성 파일 서버 — 합성한 소리를 캐릭터 앱에 보냅니다" }, // loc-key
+];
 // overall → 버튼 사양 (ServerStatusView.update_controls mapping 그대로). 라벨은 원문 — 그릴 때 t(spec.label)
 const BTN_MAP = {
   "stopped":            { label: "시작",      startEnabled: true,  restartEnabled: false }, // loc-key
@@ -33,8 +38,9 @@ let running = false;
 let savedMode = "local";     // 저장된 LLM 프로바이더 모드(status.provider_mode)
 let formMode = "local";      // LLM 탭 화면이 보여주는 모드(llm.js setProviderMode → oma:provider-mode-view)
 let formModeKnown = false;   // oma:provider-mode-view를 한 번이라도 받았나 — 받기 전엔 저장 모드로 시드한다
-// 토글 강조는 폼 모드를 따른다 — 전환 저장이 400(모델 ID 없음 등)으로 거부돼도 LLM 탭은 API 화면이므로
-// 토글도 API로 보여야 탭 사이에 혼동이 없다. 저장 모드와 다르면 "(미적용)"을 붙여 아직 저장 전임을 알린다.
+// 토글 강조는 폼 모드를 따른다 — 모델 ID 없이 처음 API로 바꿔 화면만 API인 동안(보고서 U6)이나 전환 저장이
+// 400(base_url 등)으로 거부된 뒤에도 LLM 탭은 API 화면이므로 토글도 API로 보여야 탭 사이에 혼동이 없다.
+// 저장 모드와 다르면 "(미적용)"을 붙여 아직 저장 전임을 알린다.
 const MAX_LOG_LINES = 2000;
 
 // 저사양 직전 값(스펙 4차 §2-4) — 저사양이 실제로 바꾼 항목의 바꾸기 전 값을 브라우저에 기억해 두고
@@ -94,33 +100,38 @@ let usageVisible = false;
 let usageSeq = 0;            // 응답 순번 — 타이머 응답이 토글 뒤에 늦게 와서 다른 범위의 표를 덮지 않게 한다
 const USAGE_REFRESH_MS = 30_000;
 
+/** 표시등 하나의 HTML — 라벨 ■ 낱말(초기값 꺼짐). LLM은 옆에 실행 백엔드 라벨 자리를 둔다. 문구는 고정 목록(LAMPS)뿐. */
+function lampHtml(l) {
+  return `<span class="lamp" id="lamp-${l.key}">${t(l.label)} <b id="st-${l.key}" class="st-stopped">■</b> ` +
+    `<span id="st-${l.key}-word" class="lamp-word">${t(serviceState("stopped").word)}</span>` +
+    (l.key === "llm" ? ` <span id="st-llm-backend" class="muted"></span>` : "") + `</span>`;
+}
+
 /** 탭 DOM을 조립하고 버튼·모드 토글·프리셋 이벤트·ws status/log/gpu/reconnect를 배선한다. main.js가 부팅 때 한 번 부른다. */
 export function init(state) {
   const el = document.getElementById("tab-monitoring");
   el.innerHTML = `
-    <div class="card row">
-      <button id="mon-startstop">${t("시작")}</button>
-      <button id="mon-restart" disabled>${t("재시작")}</button>
-      <span>${t("수신")} <b id="st-in" class="st-stopped">■</b></span>
-      <span>${t("발신")} <b id="st-out" class="st-stopped">■</b></span>
-      <span>LLM <b id="st-llm" class="st-stopped">■</b> <span id="st-llm-backend" class="muted"></span></span>
-      <span>TTS <b id="st-tts" class="st-stopped">■</b></span>
-      <span>${t("오디오")} <b id="st-audio" class="st-stopped">■</b></span>
-      <div class="seg" id="mon-mode" title="${t("로컬: 이 PC의 llama-server. API: 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)")}">
-        <button id="mon-mode-local" class="active">${t("로컬")}</button>
-        <button id="mon-mode-api">API</button>
+    <div class="card">
+      <div class="row">
+        <button id="mon-startstop">${t("시작")}</button>
+        <button id="mon-restart" disabled>${t("재시작")}</button>
+        <div class="seg" id="mon-mode" title="${t("로컬: 이 PC의 llama-server. API: 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)")}">
+          <button id="mon-mode-local" class="active">${t("로컬")}</button>
+          <button id="mon-mode-api">API</button>
+        </div>
+        <span id="mon-vram-presets" hidden>
+          <button id="mon-low-vram" title="${t("TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다. 설정 적용을 눌러야 반영됩니다.")}">${t("저사양")}</button>
+          <button id="mon-vram-restore" title="${t("저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 TTS GPU·감정분석 GPU·음성인식 켜기). 설정 적용을 눌러야 반영됩니다.")}">${t("원래대로")}</button>
+        </span>
       </div>
-      <span id="mon-vram-presets" hidden>
-        <button id="mon-low-vram" title="${t("TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다. 설정 적용을 눌러야 반영됩니다.")}">${t("저사양")}</button>
-        <button id="mon-vram-restore" title="${t("저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 TTS GPU·감정분석 GPU·음성인식 켜기). 설정 적용을 눌러야 반영됩니다.")}">${t("원래대로")}</button>
-      </span>
+      <div class="row mon-lamps">${LAMPS.map(lampHtml).join("")}</div>
     </div>
     <div class="card">
-      <div class="row card-head"><h3>${t("System 로그")}</h3><button id="mon-sys-clear">${t("삭제", { ctx: "로그창" })}</button></div>
+      <div class="row card-head"><h3>${t("System 로그")}</h3><button id="mon-sys-clear">${t("비우기")}</button></div>
       <div id="log-system" class="log-pane"></div>
     </div>
     <div class="card">
-      <div class="row card-head"><h3>${t("LLM 로그")}</h3><button id="mon-llm-clear">${t("삭제", { ctx: "로그창" })}</button></div>
+      <div class="row card-head"><h3>${t("LLM 로그")}</h3><button id="mon-llm-clear">${t("비우기")}</button></div>
       <div id="log-llm" class="log-pane"></div>
     </div>
     <div class="card">
@@ -153,7 +164,9 @@ export function init(state) {
     });
   }
   if (usageTimer === null) {
-    usageTimer = setInterval(() => { if (usageVisible) refreshUsage(); }, USAGE_REFRESH_MS);
+    // 창이 가려져 있으면(document.hidden) 쉬고, 다시 보이면 바로 1회(보고서 U16)
+    usageTimer = setInterval(() => { if (document.hidden) return; if (usageVisible) refreshUsage(); }, USAGE_REFRESH_MS);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && usageVisible) refreshUsage(); });
   }
   // 탭 표시 시 즉시 1회(스펙 §2-4) — main.js가 탭 전환마다 쏜다
   window.addEventListener("oma:tab-shown", (e) => {
@@ -167,8 +180,8 @@ export function init(state) {
     callServerApi("/api/server/restart", t("서버 재시작")));
   // 로컬/API 토글 — 탭끼리는 import하지 않으므로 window 이벤트로 main.js에 넘긴다(확인창·저장·재시작은 그쪽).
   // 강조는 폼 모드를 따른다(llm.js가 oma:provider-mode-view로 알린다) — 여기서 직접 바꾸지 않는다.
-  // 여기서 "이미 그 모드"를 걸러내지 않는다 — 저장 모드와 LLM 탭 화면이 어긋난 상태(전환 저장이 400으로
-  // 거부된 뒤)에서 저장 모드 버튼을 눌러 화면만 되돌리는 경로가 필요하다. 판정은 main.js가 한다.
+  // 여기서 "이미 그 모드"를 걸러내지 않는다 — 저장 모드와 LLM 탭 화면이 어긋난 상태(모델 ID 없이 처음 API로 바꿔
+  // 화면만 API인 동안 등, 보고서 U6)에서 저장 모드 버튼을 눌러 화면만 되돌리는 경로가 필요하다. 판정은 main.js가 한다.
   for (const mode of ["local", "api"]) {
     document.getElementById(`mon-mode-${mode}`).addEventListener("click", () => {
       window.dispatchEvent(new CustomEvent("oma:set-provider-mode", { detail: { mode } }));
@@ -251,7 +264,7 @@ async function callServerApi(path, label) {
   }
 }
 
-/** ws "status" 핸들러 — 버튼 사양·상태 램프·모드 토글·API 사용량 카드 표시·LLM 백엔드 라벨을 갱신한다. */
+/** ws "status" 핸들러 — 버튼 사양·상태 표시등(색·낱말·툴팁)·모드 토글·API 사용량 카드 표시·LLM 백엔드 라벨을 갱신한다. */
 function applyStatus(s) {
   running = s.running;
   const spec = BTN_MAP[s.overall] || BTN_MAP["stopped"];
@@ -259,13 +272,18 @@ function applyStatus(s) {
   btn.textContent = t(spec.label);
   btn.disabled = !spec.startEnabled;
   document.getElementById("mon-restart").disabled = !spec.restartEnabled;
-  for (const [key, id] of [["in","st-in"],["out","st-out"],["llm","st-llm"],
-                           ["tts","st-tts"],["audio","st-audio"]]) {
-    const b = document.getElementById(id);
-    // error_hint면 정지 전이라도 붉게 (mark_error_hint 재현)
-    const cls = (s.error_hint && (key === "in" || key === "out"))
-      ? "st-error" : (ST_CLASS[s[key]] || "st-stopped");
-    b.className = cls;
+  for (const lamp of LAMPS) {
+    const b = document.getElementById(`st-${lamp.key}`);
+    if (!b) continue;
+    // error_hint면 정지 전이라도 수신·클라이언트 연결을 오류로 (mark_error_hint 재현)
+    const raw = (s.error_hint && (lamp.key === "in" || lamp.key === "out")) ? "error" : s[lamp.key];
+    const info = serviceState(raw, lamp.key === "out");
+    const word = t(info.word);
+    b.className = info.cls;
+    const wordEl = document.getElementById(`st-${lamp.key}-word`);
+    if (wordEl) wordEl.textContent = word;
+    const box = document.getElementById(`lamp-${lamp.key}`);
+    if (box) box.title = `${t(lamp.desc)} — ${word}`;
   }
 
   // 실행 중인 LLM 백엔드 라벨 (스펙 2026-09-07 §5-3).

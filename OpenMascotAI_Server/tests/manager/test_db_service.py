@@ -14,6 +14,15 @@ from Core.manager import db_backup, db_service
 from Core.db.sql_schema import ensure_schema
 
 
+@pytest.fixture(autouse=True)
+def _restore_server_config_globals():
+    """import_db는 성공하면 server_config.reload()로 관리 서버 전역을 교체본 값으로 바꾼다(보고서 D6) —
+    테스트 사이에 전역이 새지 않게 앞뒤로 스냅샷을 떠 되돌린다(_apply(snapshot())은 전역을 바꾸지 않는다)."""
+    snap = server_config.snapshot()
+    yield
+    server_config._apply(snap)
+
+
 class FakeDB:
     def __init__(self, ok=True):
         self.ok = ok
@@ -324,6 +333,47 @@ def test_import_aborts_when_pre_restore_backup_fails(data_dir, tmp_path, monkeyp
     assert result["ok"] is False and result["error"]
     assert _current_users() == ["old"]
     assert _leftover_tmps(data_dir) == []
+
+
+def _upload_with_context(tmp_path, context: int) -> bytes:
+    """serverSettings.context_length만 기본값과 다른 업로드 DB — 복원 뒤 전역 반영 확인용."""
+    src = tmp_path / "upload-ctx.db"
+    conn = sqlite3.connect(src)
+    ensure_schema(conn)
+    conn.execute("UPDATE serverSettings SET context_length = ? WHERE id = 1", (context,))
+    conn.commit()
+    conn.close()
+    return src.read_bytes()
+
+
+def test_import_reloads_settings_into_manager_globals(data_dir, tmp_path):
+    """복원 성공 뒤 관리 서버 전역 설정을 교체본으로 다시 읽는다 — 안 그러면 다음 [시작]의 llama-server 인자가
+    복원 전 설정으로 만들어지고 메인 프로세스는 복원된 DB를 읽어 어긋난다(보고서 D6)."""
+    _seed_current_db([("old", "o")])
+    assert server_config.LLM.CONTEXT != 7777
+    result = db_service.import_db(_upload_with_context(tmp_path, 7777))
+    assert result["ok"] is True and result["warning"] is None
+    assert server_config.LLM.CONTEXT == 7777
+
+
+def test_import_skips_reload_when_rejected(data_dir, monkeypatch):
+    """교체 전에 거부된 복원은 설정을 다시 읽지 않는다 — DB가 그대로이므로."""
+    reloads = []
+    monkeypatch.setattr(server_config, "reload", lambda *a, **kw: reloads.append(1) or True)
+    _seed_current_db([("old", "o")])
+    assert db_service.import_db(b"not a sqlite file")["ok"] is False
+    assert reloads == []
+
+
+def test_import_reports_warning_when_reload_fails(data_dir, tmp_path, monkeypatch):
+    """교체는 끝났는데 설정을 다시 읽지 못하면 ok는 유지하고 경고로 알린다(다른 교체 후 단계와 같은 규칙)."""
+    _seed_current_db([("old", "o")])
+    upload = _upload_bytes(tmp_path, rows=[("new", "n")])
+    monkeypatch.setattr(server_config, "reload", lambda *a, **kw: False)
+    result = db_service.import_db(upload)
+    assert result["ok"] is True and _current_users() == ["new"]
+    assert result["warning"] and "설정을 다시 읽지 못했습니다" in result["warning"]
+    assert result["warning_i18n"] is not None
 
 
 # ── DB 브라우저 (browse_*) ───────────────────────────────────────

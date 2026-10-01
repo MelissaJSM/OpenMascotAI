@@ -256,8 +256,15 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
                 **ui_value("error", (gpu_info.get_gpu_status() or "") if not infos else "")}
 
     async def _gpu_loop():
-        """GPU_POLL_INTERVAL마다 VRAM 목록을 스레드에서 조회해 스냅샷 갱신 + gpu 이벤트 발행(취소될 때까지)."""
+        """GPU_POLL_INTERVAL마다 VRAM 목록을 스레드에서 조회해 스냅샷 갱신 + gpu 이벤트 발행(취소될 때까지).
+
+        받을 사람(WS 구독자)이 없으면 열거를 쉰다 — 패널을 닫아 둔 브라우저 폴백에서도 1초마다 Vulkan·NVML을
+        부르지 않게(보고서 U16). 접속하면 다음 틱부터 다시 열거한다. 스냅샷은 마지막 값을 유지한다.
+        """
         while True:
+            if bus.subscriber_count() == 0:
+                await asyncio.sleep(GPU_POLL_INTERVAL)
+                continue
             try:
                 infos = await asyncio.to_thread(gpu_info.get_all_vram_info)
                 payload = _gpu_payload(infos)
@@ -328,6 +335,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
                          update_service=update_service, shutdown_event=shutdown_event,
                          fire=_fire, gpu_payload=_gpu_payload,
                          latest_gpus=lambda: list(gpu_snapshot["list"]))
+    app.state.panel_dirty = ctx.panel_dirty     # 네이티브 창 X 확인(openmascotai.close_reasons)이 읽는다
     for build in routes.ALL_BUILDERS:
         app.include_router(build(ctx))
 

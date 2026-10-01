@@ -1,11 +1,16 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/update.js
-// 업데이트 탭 — 현재/최신 버전, [최신 버전 확인], [지금 업데이트](다운로드→검증→적용기 기동→재시작), 마지막 적용 결과.
+// 업데이트 탭 — 현재/최신 버전, [최신 버전 확인], [지금 업데이트](확인창 → 다운로드→검증→적용기 기동→재시작), 마지막 적용 결과.
 // 상태는 /api/state.update + ws update_status, 진행률은 download_progress(key=ServerUpdate)(라이브러리 탭과 같은 계약).
-// EN: Update tab — current/latest version, check and update-now (download, verify, applier, restart), last result.
-//     main.js calls init(state) only; progress arrives via ws update_status and download_progress(key=ServerUpdate).
+//   · 오류는 예외 원문 대신 서버가 싣는 error_code(서버 update/service.py ERROR_CODES)별 사람 말로 보이고, 원문은
+//     툴팁에 남긴다(보고서 U11). 다시 확인하는 동안(stage checking)은 지난 오류 대신 "확인 중…"을 보인다.
+//   · [취소]는 서버가 취소를 보지 않는 단계(stage: verifying·staged·applying)에서 끈다(보고서 N3).
+// EN: Update tab — current/latest version, check and update-now (confirm, download, verify, applier, restart), last
+//     result. Errors are shown by error_code with the raw text as a tooltip; Cancel is disabled once the server no
+//     longer honours it. main.js calls init(state) only; progress arrives via ws update_status and download_progress.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
+import * as dirty from "../dirty.js";
 import { on } from "../ws.js";
 import { appendLog } from "./monitoring.js";
 import { t, tErr, tMsg } from "../i18n.js";
@@ -13,6 +18,22 @@ import { t, tErr, tMsg } from "../i18n.js";
 const KEY = "ServerUpdate";
 let bannerDismissed = false;
 let lastStatus = null;
+let lastProgress = null;      // 마지막 download_progress(key=ServerUpdate) — [취소] 활성 판정
+let serverRunning = false;    // ws status.running — 확인창의 "대화가 끊긴다" 줄
+
+// 오류 코드 → 사람 말(서버 update/service.py ERROR_CODES·error_code_of와 같은 키 — 정적 테스트가 대조한다).
+// 원문(status.error)은 툴팁으로 — 문의할 때 쓴다. 문구는 원문 — 쓰는 곳에서 t(). 모르는 코드는 unknown.
+const ERROR_TEXT = {
+  no_release: "아직 받을 수 있는 서버 릴리스가 없습니다", // loc-key
+  rate_limited: "GitHub 요청 한도를 넘었습니다 — 잠시 뒤(길어도 1시간) 다시 확인하세요", // loc-key
+  network: "GitHub에 연결하지 못했습니다 — 인터넷 연결을 확인하세요", // loc-key
+  verify_failed: "받은 파일 검증에 실패했습니다 — 다시 시도하세요", // loc-key
+  unknown: "알 수 없는 오류 — System 로그를 확인하세요", // loc-key
+};
+// 적용이 진행 중인 phase(서버 update/service.py BUSY_PHASES와 같은 값) — 이 동안 [지금 업데이트]·[최신 버전 확인]을 끈다.
+const BUSY_PHASES = ["downloading", "staged", "applying"];
+// 서버가 이 단계부터는 취소를 보지 않는다(다운로드가 끝난 뒤) — [취소]를 끈다(보고서 N3). 단계 사이 취소 검사는 서버 S4 몫.
+const CANCEL_LOCKED_STAGES = ["verifying", "staged", "applying"];
 
 /** 모니터링 탭 System 로그창에 한 줄 남긴다. */
 function log(message, css = "log-info") { appendLog({ channel: "system", css, message }); }
@@ -26,7 +47,7 @@ function humanBytes(n) {
   return `${x.toFixed(i ? 1 : 0)} ${u[i]}`;
 }
 
-/** 탭 DOM을 조립하고 버튼·상단 배너·ws update_status/download_progress/reconnect를 배선한다. main.js가 부팅 때 한 번 부른다. */
+/** 탭 DOM을 조립하고 버튼·상단 배너·ws update_status/download_progress/status/reconnect를 배선한다. main.js가 부팅 때 한 번 부른다. */
 export function init(state) {
   document.getElementById("tab-update").innerHTML = `
     <div class="card">
@@ -54,10 +75,12 @@ export function init(state) {
   document.getElementById("update-banner-go").addEventListener("click", () => document.querySelector('.nav-btn[data-tab="update"]').click());
   document.getElementById("update-banner-close").addEventListener("click", () => { bannerDismissed = true; renderBanner(); });
 
+  serverRunning = Boolean(state && state.status && state.status.running);
   applyStatus((state && state.update) || { current: state && state.version });
   applyProgress(((state && state.downloads) || {})[KEY]);
   on("update_status", applyStatus);
   on("download_progress", (p) => { if (p && p.key === KEY) applyProgress(p); });
+  on("status", (s) => { serverRunning = Boolean(s && s.running); });
   // 브라우저 탭으로 열어 둔 경우: 적용 뒤 새 관리 패널에 ws가 재연결되면 /api/state를 다시 읽어
   // 현재 버전·phase("applying" 고착)·진행 표시를 새 패널 기준으로 맞춘다(pywebview 경로는 창이 새로 뜨므로 무관).
   on("reconnect", async () => {
@@ -69,20 +92,37 @@ export function init(state) {
   });
 }
 
-/** /api/state.update 또는 ws update_status 페이로드를 버전·버튼 활성·마지막 결과·배너에 반영한다. */
+/** 상태의 오류를 사람 말 한 줄로 — 적용 실패(phase failed)와 확인 실패를 가른다. 오류가 없으면 "". */
+function errorText(st) {
+  if (!st.error) return "";
+  const msg = t(ERROR_TEXT[st.error_code] || ERROR_TEXT.unknown);
+  return st.phase === "failed" ? t("업데이트 실패 — {0}", msg) : t("확인 실패 — {0}", msg);
+}
+
+/** /api/state.update 또는 ws update_status 페이로드를 버전·버튼 활성·마지막 결과·배너·[취소]에 반영한다. */
 function applyStatus(st) {
   lastStatus = st || {};
   document.getElementById("upd-current").textContent = disp(lastStatus.current);
   const latestEl = document.getElementById("upd-latest");
-  if (lastStatus.error) latestEl.textContent = t("확인 실패 — {0}", String(tMsg(lastStatus, "error")).slice(0, 60));   // error_i18n으로 번역
-  else if (!lastStatus.latest) latestEl.textContent = "—";
-  else latestEl.textContent = lastStatus.available ? t("{0} 사용 가능", disp(lastStatus.latest)) : t("최신 버전입니다 ({0})", disp(lastStatus.latest));
-  const busy = ["downloading", "staged", "applying"].includes(lastStatus.phase);
+  // 다시 확인하는 동안 서버 상태에는 지난 확인의 오류가 아직 남아 있다 — 그 오류 대신 "확인 중…"을 먼저 그린다
+  if (lastStatus.stage === "checking") {
+    latestEl.textContent = t("확인 중…");
+    latestEl.title = "";
+  } else if (lastStatus.error) {
+    latestEl.textContent = errorText(lastStatus);
+    latestEl.title = String(tMsg(lastStatus, "error"));   // 원문(error_i18n으로 번역) — 문의·로그 대조용
+  } else {
+    latestEl.title = "";
+    if (!lastStatus.latest) latestEl.textContent = "—";
+    else latestEl.textContent = lastStatus.available ? t("{0} 사용 가능", disp(lastStatus.latest)) : t("최신 버전입니다 ({0})", disp(lastStatus.latest));
+  }
+  const busy = BUSY_PHASES.includes(lastStatus.phase);
   document.getElementById("upd-apply").disabled = !lastStatus.available || busy;
-  document.getElementById("upd-check").disabled = busy;
+  document.getElementById("upd-check").disabled = busy || lastStatus.stage === "checking";
   const last = lastStatus.last_result;
   document.getElementById("upd-last").textContent = last ? `${last.ok ? t("성공") : t("실패")} — ${last.line}` : t("기록 없음");
   renderBanner();
+  renderCancel();
 }
 
 /** 상단 업데이트 배너 표시 여부 — 새 버전이 있고, 닫지 않았고, 적용 중이 아닐 때만. */
@@ -93,26 +133,54 @@ function renderBanner() {
   if (show) document.getElementById("update-banner-ver").textContent = disp(lastStatus.latest);
 }
 
+/** [취소] 활성 — 받는 중일 때만, 그리고 서버가 취소를 보지 않는 단계(검증·준비 완료·적용)에서는 끈다(N3). */
+function renderCancel() {
+  const locked = CANCEL_LOCKED_STAGES.includes((lastStatus || {}).stage);
+  document.getElementById("upd-cancel").disabled = !(lastProgress && lastProgress.running) || locked;
+}
+
 /** download_progress(key=ServerUpdate) 페이로드를 진행 막대·속도·상태·취소 버튼에 반영한다. */
 function applyProgress(p) {
   const payload = p || {};
+  lastProgress = payload;
   document.getElementById("upd-bar").value = payload.pct || 0;
   document.getElementById("upd-pct").textContent = t("진행률: {0}% ({1} / {2})", payload.pct || 0, humanBytes(payload.received), humanBytes(payload.total));
   document.getElementById("upd-speed").textContent = payload.speed_bps ? t("속도: {0}", `${humanBytes(payload.speed_bps)}/s`) : t("속도: {0}", "-");
   document.getElementById("upd-status").textContent = payload.status_text ? tMsg(payload, "status_text") : t("상태: 대기");
-  document.getElementById("upd-cancel").disabled = !payload.running;
+  renderCancel();
 }
 
-/** [최신 버전 확인] — POST /api/update/check 결과를 applyStatus로 반영한다. */
+/** [최신 버전 확인] — POST /api/update/check 결과를 applyStatus로 반영한다. 요청 자체가 실패해도 "확인 중…"에 머물지 않는다. */
 async function onCheck() {
   const btn = document.getElementById("upd-check"); btn.disabled = true;
-  document.getElementById("upd-latest").textContent = t("확인 중…");
+  const latestEl = document.getElementById("upd-latest");
+  latestEl.textContent = t("확인 중…");
+  latestEl.title = "";
   try { applyStatus(await api.post("/api/update/check")); }
-  catch (e) { log(t("[업데이트] 확인 실패: {0}", tErr(e)), "log-error"); btn.disabled = false; }
+  catch (e) {
+    log(t("[업데이트] 확인 실패: {0}", tErr(e)), "log-error");
+    latestEl.textContent = t("확인 실패 — {0}", t("관리 서버에 요청하지 못했습니다"));
+    latestEl.title = tErr(e);
+    btn.disabled = false;
+  }
 }
 
-/** [지금 업데이트] — POST /api/update/apply(다운로드 시작). 이후 진행은 ws가 잇는다. */
+/** [지금 업데이트] 확인창 문구 — 새 버전·용량, 받은 뒤 서버가 멈추고 패널이 다시 뜬다는 예고, 대화 끊김·미적용 변경 경고. */
+function applyConfirmText() {
+  const s = lastStatus || {};
+  const lines = [
+    t("새 버전: {0}", disp(s.latest) + (s.size_bytes ? ` (${humanBytes(s.size_bytes)})` : "")),
+    t("받은 뒤 서버를 멈추고 새 버전을 적용한 다음 관리 패널을 다시 시작합니다."),
+  ];
+  if (serverRunning) lines.push(t("진행 중인 대화·음성은 끊깁니다."));
+  if (dirty.isDirty()) lines.push(t("적용하지 않은 설정 변경은 사라집니다 — 남기려면 먼저 [설정 적용]을 누르세요."));
+  lines.push(t("계속할까요?"));
+  return lines.join("\n");
+}
+
+/** [지금 업데이트] — 확인창 뒤 POST /api/update/apply(다운로드 시작). 이후 진행은 ws가 잇는다(보고서 U11). */
 async function onApply() {
+  if (!window.confirm(applyConfirmText())) return;
   const btn = document.getElementById("upd-apply"); btn.disabled = true;
   try { await api.post("/api/update/apply"); log(t("[업데이트] 다운로드를 시작합니다 — 완료되면 서버를 멈추고 적용 후 관리 패널이 다시 시작됩니다"), "log-warning"); }
   catch (e) { log(t("[업데이트] 시작 실패: {0}", tErr(e)), "log-error"); btn.disabled = false; }

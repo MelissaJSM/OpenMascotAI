@@ -2,14 +2,18 @@
    OpenMascotAI — 관리 패널 다크 테마
    외부 폰트·CDN 없이 동작한다(오프라인 필수). 시스템 폰트 스택만 사용.
    색상은 CSS 변수 한 곳에서만 정의하고, 컴포넌트는 변수만 참조한다.
-   Ui/web/css/style.css — index.html이 유일하게 로드하는 스타일시트. 구역 순서: 팔레트 → 레이아웃(사이드바·탭) →
+   Ui/web/css/style.css — index.html이 유일하게 로드하는 스타일시트. 구역 순서: 팔레트 → 레이아웃(사이드바·하단 묶음·탭) →
    공통 컴포넌트(카드·버튼·폼·진행 바) → 탭별 요소(모니터링 GPU·로그 창·DB 그리드·상태색) → 모달·파일 선택기 →
-   스크롤바 → 사이드바 배너 → 모니터링/LLM 탭 전용. 문자열 값(content: 등)에 한국어를 넣지 않는다(i18n 게이트).
+   스크롤바 → 연결 끊김 배너·실패 카드·안내 카드 → 사이드바 배너 → 모니터링/라이브러리/LLM 탭 전용.
+   문자열 값(content: 등)에 한국어를 넣지 않는다(i18n 게이트).
    EN: The only stylesheet of the admin panel — palette tokens first, then layout, shared components,
        per-tab elements, modal/file picker, and tab-specific additions at the end. No external fonts or CDNs.
    ────────────────────────────────────────────────────────────────────────── */
 
 :root {
+  /* 브라우저 기본 위젯(날짜 선택기·스크롤바 등)도 어두운 색으로 그리게 한다(보고서 U10 — 흰 생년월일 칸) */
+  color-scheme: dark;
+
   /* 팔레트 (계약) */
   --bg: #16181d;
   --panel: #1e2128;
@@ -38,6 +42,9 @@
 }
 
 * { box-sizing: border-box; }
+
+/* hidden 속성은 항상 이긴다 — .field { display: flex } 같은 규칙이 [hidden]을 덮어 빈 칸이 보이던 결함(보고서 U10) */
+[hidden] { display: none !important; }
 
 html, body {
   margin: 0;
@@ -129,8 +136,31 @@ a { color: var(--accent); }
   color: var(--text);
   box-shadow: inset 3px 0 0 var(--accent);
 }
+/* 적용하지 않은 변경이 있는 탭(main.js renderDirtyTabs, 보고서 U18) — 이름 뒤 점 하나 */
+.nav-btn.dirty::after {
+  content: "\2022";
+  margin-left: 6px;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* 하단 전역 컨트롤 묶음(설명서 링크·언어·설정 적용·변경 취소·종료) — 사이드바가 넘쳐 스크롤돼도 아래에 붙어 보인다
+   (보고서 U3: 1366×768 노트북에서 두 버튼이 스크롤 아래로 가던 문제). 배경을 칠해 밑으로 지나가는 탭 버튼을 가린다.
+   사이드바 아래 안쪽 여백(14px)만큼 내려 붙이고 같은 만큼 안쪽 여백을 둬 스크롤 끝에서도 이음매가 보이지 않게 한다. */
+#sidebar-foot {
+  position: sticky;
+  bottom: -14px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 -10px -14px;
+  padding: 8px 10px 14px;
+  background: var(--panel);
+}
 
 #sidebar #apply-btn,
+#sidebar #revert-btn,
 #sidebar #exit-btn { width: 100%; margin-top: 6px; }
 
 #content {
@@ -255,7 +285,7 @@ button.danger:hover:not(:disabled) { background: #e0645f; border-color: #e0645f;
 }
 
 /* ── 폼 요소 ──────────────────────────────────────────────────────────── */
-input[type="text"], input[type="password"], input[type="number"],
+input[type="text"], input[type="password"], input[type="number"], input[type="date"],
 select, textarea {
   padding: 6px 8px;
   background: var(--panel-2);
@@ -382,8 +412,9 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 .log-debug    { color: #6aa2ff; }
 .log-info     { color: var(--text); }
 
-/* ── 상태 표시 (Ui/server_status_view.py color_map과 1:1) ─────────────── */
-.st-stopped         { color: var(--err); }
+/* ── 상태 표시 (js/service_state.js의 클래스와 1:1) ─────────────────────── */
+/* 꺼짐은 회색 — 오류(빨강)와 색으로도 구분한다(보고서 U4). 낱말은 표시등 옆 .lamp-word가 함께 보인다. */
+.st-stopped         { color: var(--idle); }
 .st-running-ready   { color: var(--ok); }
 .st-running-booting { color: var(--warn); }
 .st-running-process { color: var(--info); }
@@ -455,6 +486,31 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 ::-webkit-scrollbar-thumb { background: #3a4150; border-radius: 5px; }
 ::-webkit-scrollbar-thumb:hover { background: #49515f; }
 
+/* ── 관리 서버 연결 끊김 배너(main.js, 보고서 U16) — 사이드바 오른쪽 내용 영역 위에 떠 있다 ── */
+.conn-banner {
+  position: fixed;
+  top: 8px;
+  left: calc(180px + 18px);
+  right: 18px;
+  z-index: 50;
+  padding: 8px 12px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-sm);
+  background: #2b2416;
+  color: var(--warn);
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .4);
+}
+
+/* ── 부팅·탭 초기화 실패 카드(main.js failureCard, 보고서 U16) ───────────── */
+.boot-error { border-color: var(--err); }
+.boot-error > h3 { color: var(--err); }
+.boot-error > p { margin: 6px 0 10px; }
+
+/* ── 안내 카드(LLM 탭 첫 API 전환 안내 등) — 왼쪽 강조선 ───────────────── */
+.card.notice { border-left: 3px solid var(--accent); }
+.card.notice > div + div { margin-top: 4px; }
+
 /* ── 사이드바: 업데이트 배너(tabs/update.js가 .hidden을 토글) ───────────── */
 /* 업데이트 배너(사이드바) */
 .hidden { display: none !important; }
@@ -462,6 +518,14 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
   font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
 #update-banner > div, #update-banner > span { display: block; }
 #update-banner #update-banner-close { align-self: flex-end; padding: 0 6px; }
+
+/* ── 탭: 모니터링 — 상태 표시등(이름 ■ 낱말, 보고서 U4) ───────────────────── */
+.mon-lamps { gap: 6px 18px; }
+.lamp { white-space: nowrap; }
+.lamp-word { color: var(--muted); font-size: 12px; }
+
+/* ── 탭: 라이브러리 — 실패 행(tabs/library.js, 보고서 U12) ───────────────── */
+.card.lib-row-error { border-color: var(--err); }
 
 /* ── 탭: 모니터링 — 모드 토글·저사양 묶음·API 사용량 카드(tabs/monitoring.js) ── */
 /* LLM 프로바이더 모드 세그먼트 토글(모니터링 상단) */

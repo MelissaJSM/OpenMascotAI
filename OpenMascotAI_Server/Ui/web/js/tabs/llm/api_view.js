@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/llm/api_view.js
 // LLM 탭의 API 모드 화면(스펙 2026-09-10 §7-2) — 연결·모델·단가·관찰 비용 가드·생성 파라미터 카드 5개.
+//   · 맨 위 안내 카드(#api-setup-note)는 모델 ID 없이 처음 API로 바꿀 때만 보인다(보고서 U6 — main.js가 켜고 llm.js가 끈다).
 //   · 키 저장/삭제는 설정 적용과 별개로 즉시(PUT/DELETE /api/llm/api-key). 폼에는 키가 남지 않는다.
 //   · 연결 테스트(POST /api/llm/test)는 폼의 프리셋·base_url + 저장된 키로 GET /models.
 //   · collect()는 순수 함수(폴링이 매초 부른다) — 네트워크·DOM 변경 없음.
@@ -46,19 +47,25 @@ function numField(f) {
     `<input type="number" id="${f.id}" min="${f.min}" max="${f.max}" step="${f.step}" style="width:96px" value="${f.def}"></div>`;
 }
 
-/** API 화면 카드 5개의 HTML — llm.js가 #llm-api-view 안에 넣는다. */
+/** API 화면 카드 5개(+ 첫 전환 안내 카드)의 HTML — llm.js가 #llm-api-view 안에 넣는다. */
 export function html() {
   return `
+    <div class="card notice" id="api-setup-note" hidden>
+      <h3>${t("API 모드로 바꾸는 중")}</h3>
+      <div>${t("서비스를 고르고 API 키를 저장한 뒤 모델 ID를 정하고, 왼쪽 아래 [설정 적용]을 누르세요. 적용하기 전까지는 지금 모드 그대로입니다.")}</div>
+      <div class="muted">${t("TTS·감정분석·음성인식은 계속 이 PC에서 돌아갑니다.")} ${t("리얼톡(화면 관찰)이 켜져 있으면 이미지 비용이 계속 발생합니다. 클라이언트의 리얼톡 설정을 확인하세요.")}</div>
+      <div class="muted">${t("그만두려면 모니터링 탭에서 [로컬]을 누르세요.")}</div>
+    </div>
     <div class="card">
       <div class="row"><h3>${t("연결")}</h3><span class="muted">${t("그래픽카드 메모리가 부족할 때 외부 LLM 서비스를 씁니다")}</span></div>
       <div class="row">
         <div class="field"><label>${t("서비스")}</label><select id="api-preset"></select></div>
-        <div class="field grow"><label>base_url</label><input type="text" id="api-base-url" placeholder="${t("프리셋 기본값")}"></div>
+        <div class="field grow"><label>base_url</label><input type="text" id="api-base-url" class="grow" placeholder="${t("프리셋 기본값")}"></div>
       </div>
       <div class="row">
         <div class="field grow"><label>${t("API 키")}</label>
-          <input type="password" id="api-key" autocomplete="off" placeholder="${t("키를 입력하고 저장")}"></div>
-        <button id="api-key-save">${t("저장")}</button>
+          <input type="password" id="api-key" class="grow" autocomplete="off" placeholder="${t("키를 입력하고 저장")}"></div>
+        <button id="api-key-save">${t("키 저장")}</button>
         <button id="api-key-delete">${t("삭제")}</button>
         <span id="api-key-hint" class="muted"></span>
       </div>
@@ -72,7 +79,7 @@ export function html() {
       <h3>${t("모델")}</h3>
       <div class="row">
         <div class="field grow"><label>${t("모델 ID")}</label>
-          <input type="text" id="api-model" placeholder="${t("연결 테스트 뒤 목록에서 고르거나 직접 입력")}"></div>
+          <input type="text" id="api-model" class="grow" placeholder="${t("연결 테스트 뒤 목록에서 고르거나 직접 입력")}"></div>
         <div class="field" id="api-model-pick-field" hidden><label>${t("목록에서 고르기")}</label>
           <select id="api-model-pick"></select></div>
         <div class="field"><label>${t("컨텍스트 크기")}</label>
@@ -194,7 +201,7 @@ async function refreshKeyHint() {
   } catch (_) { /* 힌트는 덤이다 */ }
 }
 
-/** [저장] — PUT /api/llm/api-key로 키를 즉시 저장하고 입력칸을 비운다(설정 적용과 무관). */
+/** [키 저장] — PUT /api/llm/api-key로 키를 즉시 저장하고 입력칸을 비운다(설정 적용과 무관). */
 async function saveKey() {
   const preset = document.getElementById("api-preset").value;
   const input = document.getElementById("api-key");
@@ -306,6 +313,18 @@ export function collect() {
   for (const p of PRICES) out[p.key] = numberOr(p.id, 0, parseFloat);
   for (const g of GUARDS) out[g.key] = numberOr(g.id, g.def, (s) => parseInt(s, 10));
   return out;
+}
+
+/** 폼의 모델 ID(앞뒤 공백 제거) — 비어 있으면 main.js가 첫 API 전환을 저장 없이 안내로 돌린다(보고서 U6). 순수 읽기. */
+export function modelId() {
+  const el = document.getElementById("api-model");
+  return el ? el.value.trim() : "";
+}
+
+/** 첫 API 전환 안내 카드(#api-setup-note)를 보이거나 숨긴다 — main.js(첫 전환)·llm.js(로컬로 돌아감·저장 성공)가 부른다. */
+export function showSetupNote(show) {
+  const el = document.getElementById("api-setup-note");
+  if (el) el.hidden = !show;
 }
 
 // 샘플링 4종은 로컬 화면과 같은 DB 컬럼을 쓴다 — 어느 화면이 보이느냐로 어느 값을 보낼지 정한다(llm.js).

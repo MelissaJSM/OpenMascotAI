@@ -106,3 +106,19 @@ def test_publish_toctou_runtimeerror_swallowed_and_log_kept_in_replay():
     bus.publish("log", {"message": "toctou"})       # 예외가 전파되면 실패
     bus.publish("gpu", {"list": []})                # 비-log는 재생 버퍼 미보존
     assert [e["payload"]["message"] for e in bus._replay] == ["toctou"]
+
+
+def test_subscriber_count_tracks_subscribe_and_unsubscribe():
+    """관리 서버 GPU 루프는 구독자(WS 접속자)가 없으면 쉰다 — 그 판단에 쓰는 구독자 수(보고서 U16)."""
+    async def run():
+        bus = EventBus()
+        bus.bind_loop(asyncio.get_running_loop())
+        assert bus.subscriber_count() == 0
+        q1, q2 = bus.subscribe(), bus.subscribe()
+        assert bus.subscriber_count() == 2
+        bus.unsubscribe(q1)
+        bus.unsubscribe(q1)             # 이미 뺀 큐를 또 빼도 무해
+        assert bus.subscriber_count() == 1
+        bus.unsubscribe(q2)
+        assert bus.subscriber_count() == 0
+    asyncio.run(run())

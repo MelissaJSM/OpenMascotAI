@@ -16,29 +16,29 @@ The first screen you see when the control panel opens. This is where you start a
 | Stop | On. Press to shut it down |
 | Restarting... | Going down and coming back up. Wait |
 
-## The five status lights
+## The six status lights
 
-The small squares on the top row show the state of each part.
+The small squares on the row under the buttons show the state of each part. The state is also written next to each square, and hovering over a light tells you what it shows.
 
 | Light | What it shows |
 |---|---|
-| In | Connections coming in from the client |
-| Out | Responses going back to the client |
+| In | The main server, which takes requests from the character app |
+| Client connection | `connected` while the character app is attached to the main server, otherwise `none` |
 | LLM | The chat model. The backend in use (Vulkan / CUDA) is printed in small text beside it |
 | TTS | Speech synthesis |
+| Speech recognition | The part that turns spoken input into text |
 | Audio | The sound file server |
 
-The colour tells you the state.
+The colour and the word tell you the same state.
 
-| Colour | Meaning |
-|---|---|
-| Green | Ready |
-| Yellow | Starting up |
-| Blue | Working right now |
-| Grey | Idle, or a feature you have turned off |
-| Red | Off, or something went wrong |
+| Colour | Word | Meaning |
+|---|---|---|
+| Green | running, connected | Ready |
+| Yellow | starting | Starting up |
+| Grey | off, disabled, none | Off, or a feature you have turned off |
+| Red | error | Something went wrong |
 
-If you turn TTS or speech recognition off in settings, that light stays grey. That is not a problem.
+If you turn TTS or speech recognition off in settings, that light shows `disabled` in grey. That is not a problem.
 
 ## Local and API
 
@@ -47,7 +47,7 @@ The **Local / API** switch at the top right decides where conversations are proc
 - **Local** — handled by your own graphics card. Conversations never leave the machine.
 - **API** — sent to an external AI service. Use this when graphics memory is short.
 
-Pressing it opens a confirmation dialog that tells you what changes and what stays. To switch to API you must first set a service, key and model in the [LLM tab](api-mode.md). If the model is empty, saving is refused and only the screen stays on API; press **Local** again to bring the screen back.
+Pressing it opens a confirmation dialog that tells you what changes and what stays. If no model is set yet, as on your first switch to API, you are taken to the [LLM tab](api-mode.md) with a short guide instead of the dialog. Choose a service, key and model there, then press **Apply settings** to switch. To give up, press **Local** again.
 
 If the button has `(not applied)` after it, the choice is not saved yet. Press **Apply settings** to make it take effect.
 
@@ -92,12 +92,13 @@ Both need **Apply settings** to take effect. See [Running on low-spec hardware](
 
 ## Apply settings and Quit
 
-The two buttons at the bottom left are visible from every tab.
+The buttons at the bottom left are visible from every tab and stay pinned to the bottom even when the window is short.
 
-- **Apply settings** — saves changes made in every tab. If something is unsaved, the button says `Pending changes`. If the server is running, a confirmation dialog appears; confirm and it saves and restarts. Any conversation and speech in progress is cut off.
-- **Quit** — closes the server and the control panel together.
+- **Apply settings** — saves changes made in every tab. If something is unsaved, the button says `Pending changes` and each changed tab gets a dot (•) after its name. If the server is running, a confirmation dialog appears; confirm and it saves and restarts. Any conversation and speech in progress is cut off.
+- **Discard changes** — only shown while something is unsaved. Confirm and it goes back to the last saved settings.
+- **Quit** — closes the server and the control panel together. If the server is running, a download is in progress or something is unsaved, it lists what would be lost and asks first.
 
-You can move between tabs, change several things, and press **Apply settings** once at the end. If you try to close the window with unsaved changes, you get a warning.
+You can move between tabs, change several things, and press **Apply settings** once at the end. Closing the window asks first in the same cases.
 
 ## Language
 

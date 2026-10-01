@@ -1,12 +1,13 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/db_backup.py
-# 관리 앱 DB 백업(내보내기 스냅샷)·복원(가져오기 검증→원자 교체→WAL 정리→스키마 보강).
+# 관리 앱 DB 백업(내보내기 스냅샷)·복원(가져오기 검증→원자 교체→WAL 정리→스키마 보강→설정 다시 읽기).
 # 전부 워커 스레드(asyncio.to_thread)에서 불린다. DatabaseManager·ensure_schema는 함수 안에서
 # 임포트한다 — DB 없는 환경에서도 관리 앱이 뜨게(db_service와 같은 규칙).
 # 라우트(routes/db.py)는 db_service가 재export한 export_snapshot/import_db를 부른다.
 # EN: DB backup/restore for the management app — export_snapshot() writes a WAL-consistent copy to a
 #     temp file for download; import_db() validates an upload, takes a pre-restore backup, swaps the
-#     file atomically and repairs WAL leftovers/schema. Reached through db_service from routes/db.py.
+#     file atomically, repairs WAL leftovers/schema and reloads server_config from the restored DB.
+#     Reached through db_service from routes/db.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import os
@@ -161,6 +162,18 @@ def _reensure_schema(db_path: str) -> str | None:
         return ui_text("스키마 보강 실패(다음 연결에서 재시도됩니다): {0}", e)
 
 
+def _reload_settings(_db_path: str) -> str | None:
+    """교체본의 serverSettings를 관리 서버 전역에 다시 읽는다 (교체 후 단계, 보고서 D6).
+
+    안 하면 관리 서버 메모리는 복원 전 설정으로 남아, 다음 [시작]의 llama-server 인자는 옛 설정으로 만들어지고
+    메인 프로세스는 복원된 DB를 읽어 서로 어긋난다. reload()는 예외를 올리지 않는다 — 못 읽으면 경고로 보고.
+    """
+    if server_config.reload():
+        return None
+    logger.warning("DB 복원 뒤 설정 다시 읽기 실패 — 관리 서버 전역은 이전 값 유지")
+    return ui_text("설정을 다시 읽지 못했습니다 — 관리 패널을 다시 시작하면 반영됩니다")
+
+
 def import_db(upload_bytes: bytes) -> dict:
     """업로드된 DB 파일로 현재 DB를 교체한다 — 스펙 5단계 중 2~5.
 
@@ -168,7 +181,7 @@ def import_db(upload_bytes: bytes) -> dict:
     2. 검증: 매직 헤더 + 임시 파일로 쓰고 필수 테이블 확인 (_validate_upload)
     3. 자동 안전 백업: 현 DB → pre-restore 파일 (_pre_restore_backup)
     4. 원자 교체: os.replace (_replace_db)
-    5. 교체 후 처리: -wal/-shm 잔재 정리 + 스키마 보강 + 캐시 무효화
+    5. 교체 후 처리: -wal/-shm 잔재 정리 + 스키마 보강 + 설정 다시 읽기 + 캐시 무효화
 
     실패 보고 원칙: 교체(4단계) 전 실패는 원본 무손상 + {ok:false, error}.
     교체 후 실패는 이미 새 DB로 바뀐 상태이므로 {ok:true, warning}으로
@@ -217,7 +230,8 @@ def import_db(upload_bytes: bytes) -> dict:
     # ── 5단계: 교체 완료 — 이후 실패는 ok 유지 + 경고로 보고 ─────
     warnings = []
     try:
-        for post_step in (_cleanup_wal_leftovers, _reensure_schema):
+        # 설정 다시 읽기는 스키마 보강 뒤 — 구버전 백업도 기본 행(id=1)·새 컬럼이 채워진 상태로 읽는다
+        for post_step in (_cleanup_wal_leftovers, _reensure_schema, _reload_settings):
             warning = post_step(db_path)
             if warning:
                 warnings.append(warning)

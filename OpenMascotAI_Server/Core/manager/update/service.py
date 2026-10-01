@@ -1,6 +1,8 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/update/service.py
 # 서버 자체 업데이트 상태기계(UpdateService) — phase: idle → downloading → staged → applying / failed.
+# 상태에는 세부 단계 stage(phase + checking·verifying)와 웹 문구용 error_code(ERROR_CODES)도 싣는다
+# (보고서 U11·N3 — 웹이 예외 원문 대신 사람 말을 쓰고, 취소를 보지 않는 단계에서 [취소]를 끈다).
 # 진입점: app.py가 생성해 cleanup_leftovers·on_staged를 배선하고 ctx.update_service로 routes/update.py·system.py에 준다.
 # 다운로드는 ArchiveJob(키 ServerUpdate)을 downloads.jobs에 끼워 기존 진행률·취소 경로를 재사용한다.
 # EN: UpdateService — checks the feed, drives the download/stage job (an ArchiveJob registered under
@@ -21,12 +23,16 @@ archive_path만 쓰고, 실패 시 그 파일을 지운다."""
 import logging
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import zipfile
+
+import httpx
 
 from Core.manager.download_jobs import ArchiveJob
 from Core.manager.update import feed, manifest as mf
@@ -39,6 +45,54 @@ logger = logging.getLogger("system.manager.update")
 KEY = "ServerUpdate"
 # <root>/_update/ 작업 폴더, 그 안의 stage/ 해제 폴더와 apply.log; update-last.log는 root에 남기는 직전 적용 로그.
 UPDATE_DIR, STAGE_DIR, APPLY_LOG, LAST_LOG = "_update", "stage", "apply.log", "update-last.log"
+# 적용이 진행 중인 phase — 이 동안에는 새 적용을 받지 않고(start_apply) 확인 단계 표시(checking)도 끼우지 않는다.
+BUSY_PHASES = ("downloading", "staged", "applying")
+# status.error_code가 가질 수 있는 값 — 웹 update.js ERROR_TEXT가 같은 목록을 쓴다(정적 테스트가 대조한다).
+ERROR_CODES = ("no_release", "rate_limited", "network", "verify_failed", "unknown")
+# 연결 자체가 안 된 예외 — 피드 조회(urllib)·자산 다운로드(httpx)·소켓. HTTP 상태가 있는 오류(HTTPError·
+# HTTPStatusError)는 연결은 된 것이라 _http_status로 먼저 가른다(HTTPError는 URLError의 하위다).
+_NETWORK_ERRORS = (urllib.error.URLError, ConnectionError, TimeoutError, socket.gaierror, socket.herror,
+                   httpx.TransportError)
+# GitHub 호출 한도 초과 — 비인증 API는 시간당 60회까지라 넘으면 403(또는 429)을 돌려준다.
+_RATE_LIMIT_STATUSES = (403, 429)
+
+
+def _http_status(exc: BaseException | None) -> int | None:
+    """HTTP 상태가 있는 예외(urllib HTTPError·httpx HTTPStatusError)면 그 상태 코드, 아니면 None."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code
+    if isinstance(exc, httpx.HTTPStatusError):
+        return getattr(exc.response, "status_code", None)
+    return None
+
+
+def error_code_of(exc: BaseException | None) -> str:
+    """예외 → 웹 업데이트 탭 문구 코드(ERROR_CODES, 보고서 U11). 원문은 status.error에 따로 남는다.
+
+    no_release: 404(아직 릴리스 없음)·최신 릴리스에 서버 zip 없음 / rate_limited: 403·429(GitHub 호출 한도) /
+    network: 연결 자체 실패(시간 초과·주소 해석·연결 끊김) / unknown: 나머지(그 밖의 HTTP 상태 포함 — 원문은 툴팁).
+    verify_failed(받은 뒤 검증 실패)는 _on_downloaded가 network가 아닌 코드를 바꿔 붙인다.
+    """
+    status = _http_status(exc)
+    if status is not None:
+        if status == 404:
+            return "no_release"
+        return "rate_limited" if status in _RATE_LIMIT_STATUSES else "unknown"
+    if isinstance(exc, feed.IncompleteRelease):
+        return "no_release"
+    if isinstance(exc, _NETWORK_ERRORS):
+        return "network"
+    return "unknown"
+
+
+class _UpdateJob(ArchiveJob):
+    """서버 업데이트 다운로드 잡 — ArchiveJob과 같고, 실패 예외를 last_exc에 남겨 run_job이 오류 코드를 가른다."""
+    last_exc: BaseException | None = None
+
+    def _on_error(self, exc: BaseException):
+        """실패 예외를 기억한 뒤 ArchiveJob의 정리(깨진 zip 삭제)를 그대로 한다."""
+        self.last_exc = exc
+        super()._on_error(exc)
 
 
 class UpdateService:
@@ -60,9 +114,12 @@ class UpdateService:
         self._info = None                             # 마지막 check() 결과(새 버전일 때만)
         self._pending = None                          # 진행 중인 적용의 정보 스냅샷 — 이후 check()에 흔들리지 않는다
         self._lock = threading.Lock()
+        # stage는 phase를 따르되 두 단계를 더 잘게 싣는다 — checking(확인 중)·verifying(받은 뒤 검증·해제 중).
+        # 웹은 verifying부터 [취소]를 끈다(그 뒤로는 취소를 보지 않는다 — 보고서 N3). error_code는 U11 문구 코드.
         self.status = {"current": current_version, "latest": None, "available": False, "checked_at": None,
-                       "error": None, "error_i18n": None, "phase": "idle", "last_result": self._last_summary()}
-        self.job = ArchiveJob(bus, KEY, self.update_dir, url="", url_provider=self._provider,
+                       "size_bytes": None, "error": None, "error_i18n": None, "error_code": None,
+                       "phase": "idle", "stage": "idle", "last_result": self._last_summary()}
+        self.job = _UpdateJob(bus, KEY, self.update_dir, url="", url_provider=self._provider,
                               on_complete=self._on_downloaded)
         downloads.jobs[KEY] = self.job                # /api/state.downloads·download_progress·cancel 경로 공유
 
@@ -87,7 +144,15 @@ class UpdateService:
 
     # ── 확인 ────────────────────────────────────────────────────────────────
     def check(self) -> dict:
-        """latest 조회 → 비교. 절대 던지지 않는다 — 실패는 status.error에 기록."""
+        """latest 조회 → 비교. 절대 던지지 않는다 — 실패는 status.error(원문)·error_code(웹 문구 코드)에 기록.
+
+        적용이 진행 중이 아니면 stage를 checking으로 한 번 알리고 끝나면 idle로 돌아온다(직전 적용 실패 failed도 이
+        확인 결과로 덮는다 — 웹이 확인 실패를 "업데이트 실패"로 읽지 않게). 새 버전이면 zip 용량을 싣는다.
+        """
+        busy = self.status.get("phase") in BUSY_PHASES
+        if not busy:
+            self._set(stage="checking")
+        after = {} if busy else {"phase": "idle"}     # 진행 중이면 phase·stage를 건드리지 않는다
         try:
             url, override = feed.feed_url(self.env)
             if not feed.url_allowed(url, override):
@@ -96,10 +161,12 @@ class UpdateService:
             latest, cur = SemVer.parse(info.tag), SemVer.parse(self.current)
             available = bool(latest and cur and latest > cur)
             self._info = info if available else None
-            self._set(latest=info.tag, available=available, error=None, checked_at=time.time())
+            self._set(latest=info.tag, available=available, size_bytes=(info.zip_size or None) if available else None,
+                      error=None, checked_at=time.time(), **after)
         except Exception as e:
             self._info = None
-            self._set(available=False, error=ui_text("{0}: {1}", type(e).__name__, exc_text(e)), checked_at=time.time())
+            self._set(available=False, size_bytes=None, error=ui_text("{0}: {1}", type(e).__name__, exc_text(e)),
+                      error_code=error_code_of(e), checked_at=time.time(), **after)
         return self.snapshot()
 
     # ── 적용 ────────────────────────────────────────────────────────────────
@@ -110,7 +177,7 @@ class UpdateService:
         자산 URL 스킴 불허. 성공 시 _update/를 비우고 _pending에 릴리스 정보를 고정한다.
         """
         with self._lock:
-            if self.status["phase"] in ("downloading", "staged", "applying") or self.job.running:
+            if self.status["phase"] in BUSY_PHASES or self.job.running:
                 return False, ui_text("이미 진행 중")
             if self.applier_running():
                 return False, ui_text("적용기가 아직 실행 중입니다")
@@ -126,18 +193,20 @@ class UpdateService:
             self._pending = self._info
             shutil.rmtree(self.update_dir, ignore_errors=True)
             os.makedirs(self.update_dir, exist_ok=True)
+            self.job.last_exc = None                   # 이번 적용의 실패 예외만 오류 코드에 쓴다
             self._set(phase="downloading", error=None)
             return True, ""
 
     def run_job(self):
         """라우트가 to_thread로 돌린다 — 훅(_on_downloaded)까지 못 간 실패·취소에서도 phase를 되돌린다.
-        (잡 예외 → failed, 제공자 실패·취소처럼 error 없이 끝난 경우 → idle)"""
+        (잡 예외 → failed(error_code는 그 예외로), 제공자 실패·취소처럼 error 없이 끝난 경우 → idle)"""
         try:
             self.job.run()
         finally:
             if self.status.get("phase") == "downloading":
                 err = self.job.last.get("error")
-                self._set(phase="failed" if err else "idle", error=err)
+                code = error_code_of(self.job.last_exc) if err else None
+                self._set(phase="failed" if err else "idle", error=err, error_code=code)
             if self.status.get("phase") not in ("staged", "applying"):
                 self._pending = None
 
@@ -152,8 +221,9 @@ class UpdateService:
         return self._pending.zip_url
 
     def _on_downloaded(self, archive_path):
-        """잡 스레드 — sha256 → 해제 → 매니페스트 검증 → on_staged."""
+        """잡 스레드 — sha256 → 해제 → 매니페스트 검증 → on_staged. 시작하면 stage=verifying(여기부터 취소를 보지 않는다)."""
         job, info = self.job, self._pending
+        self._set(stage="verifying")
         try:
             if info and info.sha_url:
                 job.report(**ui_fields("status_text", "상태: 검증 중(sha256)..."))
@@ -192,7 +262,10 @@ class UpdateService:
             except OSError:
                 pass
             shutil.rmtree(self.stage_dir, ignore_errors=True)
-            self._set(phase="failed", error=ui_text("{0}: {1}", type(e).__name__, exc_text(e)))
+            # 받은 뒤의 실패는 검증 실패(verify_failed)다 — 사이드카를 연결 자체 문제로 못 받은 경우만 network로 남긴다.
+            # 사이드카 404를 no_release로 읽으면 "받을 수 있는 릴리스가 없다"로 보인다(W1 검토 반영).
+            code = "network" if error_code_of(e) == "network" else "verify_failed"
+            self._set(phase="failed", error=ui_text("{0}: {1}", type(e).__name__, exc_text(e)), error_code=code)
             job.report(done=False, error=type(e).__name__, **ui_fields("status_text", "상태: 실패 — {0}", exc_text(e)))
 
     def launch_applier(self) -> bool:
@@ -263,12 +336,20 @@ class UpdateService:
         return dict(self.status)
 
     def _set(self, **fields):
-        """status를 갱신하고 update_status를 발행한다. error는 UiText면 평문+error_i18n으로 나눠 저장."""
+        """status를 갱신하고 update_status를 발행한다. error는 UiText면 평문+error_i18n으로 나눠 저장.
+
+        phase를 바꾸면 stage도 같은 값으로 맞춘다(stage를 따로 주지 않았을 때). error를 주고 error_code를 안 주면
+        오류는 unknown, 오류 없음(None)은 None으로 맞춘다 — 예전 코드가 새 상태에 남지 않게.
+        """
+        if "phase" in fields and "stage" not in fields:
+            fields["stage"] = fields["phase"]
         if "error" in fields:     # error_i18n — 웹 update.js tMsg(ui_text면 템플릿, 평문·None이면 None)
             err = fields["error"]
             fields["error_i18n"] = dict(err.i18n) if isinstance(err, UiText) else None
             if isinstance(err, UiText):
                 fields["error"] = str.__str__(err)
+            if "error_code" not in fields:
+                fields["error_code"] = "unknown" if err else None
         self.status.update(fields)
         self.bus.publish("update_status", dict(self.status))
 

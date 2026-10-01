@@ -123,12 +123,14 @@ export async function refresh(byUser = false) {
   // 되돌린다) — 그래서 재렌더 "전에" 붙잡아 둔다. 재렌더 뒤에 읽으면 다운로드가 끝날 때마다
   // (download_progress done) 모델이 소리 없이 첫 폴더로 바뀌고 LoRA·MTP까지 딸려 바뀐다.
   const keepFolder = currentFolder() || last.LOCATION;
+  // 목록 도착 전 사용자가 손댔는지도 재렌더 "전에" 본다 — 재렌더 뒤에는 선택이 첫 항목으로 바뀌어 있어 늘 dirty로
+  // 판정되고, 그러면 아래 보류 적용 뒤 기준선을 다시 잡지 못해 아무것도 안 건드린 첫 화면에 "변경 있음"이 남는다.
+  if (pending) dirty.recheck();
+  const wasClean = !dirty.isDirty();     // 목록 도착 전 사용자가 손댔으면 그 편집을 삼키지 않는다
   renderModelOptions();
   if (pending) {
     const cfg = pending;
     pending = null;
-    dirty.recheck();
-    const wasClean = !dirty.isDirty();   // 목록 도착 전 사용자가 손댔으면 그 편집을 삼키지 않는다
     applySelection(cfg);
     if (wasClean) dirty.rebase();
   } else {

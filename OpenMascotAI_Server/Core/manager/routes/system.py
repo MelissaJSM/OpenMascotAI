@@ -1,11 +1,12 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/routes/system.py
-# 상태 조회·서버 제어·파일 선택기·LLM 모델 목록·종료 (Core/manager/app.py에서 분리).
+# 상태 조회·서버 제어·파일 선택기·LLM 모델 목록·미적용 변경 보고·종료 (Core/manager/app.py에서 분리).
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. /api/state는 웹 첫 로드·재연결 시 한 번 읽는 전체 스냅샷
 # (이후 갱신은 WS status/download_progress/update_status로), start/stop/restart는 헤더 버튼, shutdown은 기동 스크립트가
 # ctx.shutdown_event로 앱을 닫게 하는 유일한 경로.
 # EN: /api/state (full snapshot for the web UI), main-server start/stop/restart, the reference-audio file
-#     browser, LLM model folder listing/opening, and /api/shutdown which sets ctx.shutdown_event.
+#     browser, LLM model folder listing/opening, the panel's unapplied-changes report (/api/ui/dirty) and
+#     /api/shutdown which sets ctx.shutdown_event.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -151,6 +152,19 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         return {"ok": True, "folder": folder}
 
     # ── 종료 ────────────────────────────────────────────────────
+    @router.post("/api/ui/dirty")
+    async def ui_dirty(body: dict | None = None):
+        """웹 패널의 미적용 변경 여부 보고 — body {"dirty": bool}. 불리언 true만 켠다(메모리 보관, 저장하지 않음).
+
+        파이썬은 폼 상태를 모르므로 페이지(main.js)가 dirty가 바뀔 때마다 알려 둔다. 네이티브 창 X 확인
+        (openmascotai.close_reasons)이 이 값을 읽는다(보고서 U2).
+        """
+        if (body or {}).get("dirty") is True:
+            ctx.panel_dirty.set()
+        else:
+            ctx.panel_dirty.clear()
+        return {"ok": True}
+
     @router.post("/api/shutdown")
     async def api_shutdown():
         """관리 패널 종료 — 다운로드 취소·메인 서버 정지 뒤 ctx.shutdown_event를 세운다(기동 스크립트가 이를 기다린다).

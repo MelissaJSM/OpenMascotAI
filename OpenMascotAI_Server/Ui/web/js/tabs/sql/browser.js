@@ -7,12 +7,21 @@
 //   · 렌더는 전부 textContent — 서버/DB 문자열을 HTML로 해석하지 않는다 (XSS 차단)
 //   · 결과는 SQL 탭 로그 영역(#sql-clear-log)과 모니터링 System 로그 양쪽에 남긴다
 //     (sql.js의 tabLog를 import하면 순환이 생기므로 여기서 다시 감쌌다 — gpu.js 관례)
+//   · serverSettings 셀을 저장하면 페이지를 새로 읽어 모든 탭 폼을 새 값으로 다시 채운다(reload.js, 보고서 D6) —
+//     옛 폼으로 [설정 적용]하면 방금 고친 칸이 덮인다. 미적용 폼 변경이 있으면 저장 전에 묻는다.
+//     새로 읽은 뒤에도 같은 테이블로 돌아온다(reloadState().sqlTable).
 // EN: DB browser card for the DB tab — table dropdown, paged grid (50 rows), inline cell edit and logs-row delete
-//     over /api/db/browse/*. sql.js embeds browserCardHtml() and calls init().
+//     over /api/db/browse/*. sql.js embeds browserCardHtml() and calls init(); refreshTables/currentTableName are
+//     exported for sql.js (reload after log clearing, keep the table across a page reload).
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
+import * as dirty from "../../dirty.js";
+import { reloadPage, reloadState } from "../../reload.js";
 import { appendLog } from "../monitoring.js";
 import { t, tErr, tMsg } from "../../i18n.js";
+
+// 셀을 고치면 관리 서버 설정이 바뀌는 테이블 — 저장 뒤 페이지를 새로 읽어 폼을 맞춘다(D6)
+const SETTINGS_TABLE = "serverSettings";
 
 const PAGE_SIZE = 50;
 
@@ -82,12 +91,20 @@ export function init() {
     currentTable = ev.target.value;
     loadRows(0);
   });
+  // 새로 읽기 전에 보던 테이블로 돌아온다(설정 셀 편집·초기화·복원 뒤) — 목록에 없으면 refreshTables가 첫 항목으로
+  const back = reloadState();
+  if (back && typeof back.sqlTable === "string") currentTable = back.sqlTable;
   refreshTables();
 }
 
+/** 지금 드롭다운에서 고른 테이블 이름(없으면 "") — sql.js가 새로 읽기 뒤 같은 테이블로 돌아오게 넘긴다. */
+export function currentTableName() {
+  return currentTable;
+}
+
 // ── 테이블 목록 ──────────────────────────────────────────────────────────────
-/** GET /api/db/browse/tables로 드롭다운을 다시 채우고 첫 페이지를 읽는다. */
-async function refreshTables() {
+/** GET /api/db/browse/tables로 드롭다운을 다시 채우고 첫 페이지를 읽는다. sql.js가 로그 초기화 뒤에도 부른다(N2). */
+export async function refreshTables() {
   const select = document.getElementById("sqlb-table");
   try {
     const out = await api.get("/api/db/browse/tables");
@@ -266,6 +283,13 @@ function beginEdit(td, rowIdx, colIdx) {
     if (ev.key === "Escape") { cancel(); return; }
     if (ev.key !== "Enter" || ev.shiftKey) return;   // Shift+Enter는 줄바꿈
     ev.preventDefault();
+    // 설정 칸은 저장 뒤 페이지를 새로 읽는다 — 미적용 폼 변경이 있으면 사라지므로 먼저 묻는다(취소하면 편집 계속)
+    if (currentTable === SETTINGS_TABLE && dirty.isDirty()
+        && !window.confirm(t("이 칸을 저장하면 페이지를 새로 읽어 저장된 설정을 다시 불러옵니다.") + "\n"
+                           + t("적용하지 않은 설정 변경도 사라집니다.") + "\n" + t("계속할까요?"))) {
+      ta.focus();
+      return;
+    }
     ta.disabled = true;                              // 저장 중 재입력 방지
     await saveCell(td, rowIdx, colIdx, ta.value, cancel);
   });
@@ -285,7 +309,13 @@ async function saveCell(td, rowIdx, colIdx, value, cancel) {
       rows[rowIdx][colIdx] = value;
       editing = false;
       paintCell(td, value);
-      tabLog(t("저장됨: {0}", name) + (out.hint ? ` — ${tMsg(out, "hint")}` : ""), "log-success");
+      const saved = t("저장됨: {0}", name) + (out.hint ? ` — ${tMsg(out, "hint")}` : "");
+      if (currentTable === SETTINGS_TABLE) {
+        // 관리 서버 설정이 바뀌었다 — 모든 탭 폼을 새 값으로 다시 채운다(옛 폼으로 적용하면 이 칸이 덮인다, D6)
+        reloadPage({ tab: "sql", sqlTable: currentTable, notice: saved });
+        return;
+      }
+      tabLog(saved, "log-success");
       log(t("[DB 브라우저] {0} 저장", name) + (out.hint ? ` (${tMsg(out, "hint")})` : ""),
           "log-success");
     } else {

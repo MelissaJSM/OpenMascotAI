@@ -12,6 +12,11 @@
 //   · [DB 가져오기(복원)] → 숨긴 file input + confirm → POST /api/db/import
 //     (multipart) — 결과·경고·pre-restore 백업 파일명을 탭 로그 영역에 표시
 //   · 결과는 탭 내 로그 영역과 모니터링 로그 양쪽에 남긴다
+//   · 설정 초기화·DB 복원이 성공하면 페이지를 새로 읽어 모든 탭 폼을 저장된 설정으로 다시 채운다(reload.js, 보고서 D6)
+//     — 옛 폼 그대로 [설정 적용]을 누르면 초기화·복원 전 설정이 다시 저장되고, 복원 뒤 DB 브라우저·기억 탭의 옛 행
+//     번호로 편집하면 새 DB의 같은 번호 행이 바뀐다(N2). 새로 읽은 뒤에도 DB 탭으로 돌아와 결과 줄을 남긴다.
+//     미적용 변경이 있으면 확인창에 "함께 사라진다"를 덧붙인다.
+//   · 대화 로그 초기화는 설정과 무관하므로 새로 읽지 않고 DB 브라우저 표와 기억 탭만 다시 읽는다(oma:db-changed, N2)
 //   · DB 브라우저(구조화 뷰어·셀 편집·행 삭제)는 sql/browser.js가 담당한다
 //   · 카드 순서: 데이터베이스(경로·상태+백업/복원+공용 작업 로그 — DB 파일 수준 작업)
 //     → DB 브라우저(행 삭제·초기화 버튼 2개 — 데이터 수준 파괴 작업).
@@ -20,6 +25,8 @@
 //     lives in sql/browser.js. main.js calls init(state) only.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
+import * as dirty from "../dirty.js";
+import { reloadPage, reloadState } from "../reload.js";
 import { appendLog } from "./monitoring.js";
 import * as browser from "./sql/browser.js";
 import { t, tErr, tMsg } from "../i18n.js";
@@ -27,6 +34,16 @@ import { t, tErr, tMsg } from "../i18n.js";
 /** 모니터링 탭 System 로그창에 한 줄 남긴다. */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
+}
+
+/** 미적용 변경이 있으면 확인창에 덧붙일 한 줄(끝에 줄바꿈 포함), 없으면 "" — 새로 읽기가 그 변경을 버린다. */
+function dirtyLossNote() {
+  return dirty.isDirty() ? t("적용하지 않은 설정 변경도 사라집니다.") + "\n" : "";
+}
+
+/** 성공 뒤 페이지를 새로 읽는다 — DB 탭·지금 보던 테이블로 돌아와 notice를 탭 로그와 System 로그에 남긴다. */
+function reloadWithNotice(notice, css = "log-success") {
+  reloadPage({ tab: "sql", notice, noticeCss: css, sqlTable: browser.currentTableName() });
 }
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
@@ -61,6 +78,10 @@ export function init(_state) {
   });
   document.getElementById("sql-import-file").addEventListener("change", onImportFile);
   browser.init();                               // DB 브라우저 카드 배선 + 첫 조회
+
+  // 초기화·복원·설정 셀 편집 뒤 새로 읽은 페이지 — 그 결과 줄을 탭 로그에 다시 남긴다(System 로그는 main.js가 남긴다)
+  const back = reloadState();
+  if (back && back.tab === "sql" && back.notice) tabLog(String(back.notice), back.noticeCss || "log-success");
 
   refreshStatus();
 }
@@ -101,6 +122,11 @@ async function onClearLogs() {
            ok ? "log-success" : "log-error");
     log(ok ? t("[로그 초기화] 완료") : t("[로그 초기화] 실패"),
         ok ? "log-success" : "log-warning");
+    if (ok) {
+      // 지운 행이 표·기억 탭에 남아 있으면 그 번호로 편집·삭제하게 된다(보고서 N2) — 둘 다 다시 읽는다
+      await browser.refreshTables();
+      window.dispatchEvent(new CustomEvent("oma:db-changed"));
+    }
   } catch (err) {
     tabLog(t("초기화 요청 실패: {0}", tErr(err)), "log-error");
     log(t("[로그 초기화] 요청 실패: {0}", tErr(err)), "log-error");
@@ -110,11 +136,11 @@ async function onClearLogs() {
 }
 
 // ── 설정 초기화 ──────────────────────────────────────────────────────────────
-/** [서버 설정 초기화] — confirm 2중 뒤 POST /api/db/reset-settings(대화는 유지). */
+/** [서버 설정 초기화] — confirm 2중 뒤 POST /api/db/reset-settings(대화는 유지). 성공하면 페이지를 새로 읽는다(D6). */
 async function onResetSettings() {
   // 로그 초기화와 동일한 2중 confirm — 대화는 유지됨을 명확히 안내한다
   if (!window.confirm(t("모든 설정을 기본값으로 되돌립니다.") + "\n"
-      + t("대화 로그는 유지됩니다. 필요하면 먼저 [DB 내보내기]로 백업하세요.") + "\n" + t("계속할까요?"))) return;
+      + t("대화 로그는 유지됩니다. 필요하면 먼저 [DB 내보내기]로 백업하세요.") + "\n" + dirtyLossNote() + t("계속할까요?"))) return;
   if (!window.confirm(t("정말 초기화합니다. 되돌릴 수 없습니다.") + "\n" + t("마지막 확인입니다."))) return;
 
   const button = document.getElementById("sql-reset-settings");
@@ -122,12 +148,16 @@ async function onResetSettings() {
   try {
     const out = await api.post("/api/db/reset-settings");
     const ok = Boolean(out && out.ok);
-    tabLog(ok ? t("서버 설정을 기본값으로 초기화했습니다.")
-              + (out.restarted ? " " + t("(메인 서버 재시작됨)") : "")
-              : t("설정 초기화 실패: {0}", (out && out.error) ? tMsg(out, "error") : t("알 수 없는 오류")),
-           ok ? "log-success" : "log-error");
-    log(ok ? t("[설정 초기화] 완료") : t("[설정 초기화] 실패"),
-        ok ? "log-success" : "log-warning");
+    const message = ok ? t("서버 설정을 기본값으로 초기화했습니다.")
+                         + (out.restarted ? " " + t("(메인 서버 재시작됨)") : "")
+                       : t("설정 초기화 실패: {0}", (out && out.error) ? tMsg(out, "error") : t("알 수 없는 오류"));
+    if (ok) {
+      // 폼을 기본값으로 다시 채운다 — 옛 폼 그대로 적용하면 초기화 전 설정이 되살아난다(보고서 D6)
+      reloadWithNotice(message);
+      return;
+    }
+    tabLog(message, "log-error");
+    log(t("[설정 초기화] 실패"), "log-warning");
   } catch (err) {
     tabLog(t("설정 초기화 요청 실패: {0}", tErr(err)), "log-error");
     log(t("[설정 초기화] 요청 실패: {0}", tErr(err)), "log-error");
@@ -188,13 +218,13 @@ async function onExport() {
 }
 
 // ── DB 가져오기(복원) ────────────────────────────────────────────────────────
-/** 숨긴 file input의 change — confirm 뒤 multipart POST /api/db/import로 DB를 교체한다. */
+/** 숨긴 file input의 change — confirm 뒤 multipart POST /api/db/import로 DB를 교체한다. 성공하면 페이지를 새로 읽는다(D6·N2). */
 async function onImportFile(ev) {
   const file = ev.target.files && ev.target.files[0];
   ev.target.value = "";                           // 같은 파일 재선택도 change가 나게
   if (!file) return;
   if (!window.confirm(t("현재 DB를 교체합니다. 기존 DB는 data/ 안에 자동 백업됩니다.") + "\n"
-                      + t("선택 파일: {0}", file.name) + "\n" + t("계속할까요?"))) return;
+                      + t("선택 파일: {0}", file.name) + "\n" + dirtyLossNote() + t("계속할까요?"))) return;
 
   const button = document.getElementById("sql-import");
   button.disabled = true;
@@ -206,12 +236,12 @@ async function onImportFile(ev) {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const out = await r.json();
     if (out && out.ok) {
-      tabLog(t("DB를 교체했습니다.")
-             + (out.backup ? " " + t("교체 전 백업: data/{0}", out.backup) : ""), "log-success");
-      if (out.warning) tabLog(t("경고: {0}", tMsg(out, "warning")), "log-warning");
-      log(t("[DB 가져오기] 완료") + (out.warning ? " " + t("(경고 있음)") : ""),
-          out.warning ? "log-warning" : "log-success");
-      refreshStatus();                            // 교체본 기준으로 상태 갱신
+      // 복원된 DB 기준으로 폼·DB 브라우저·기억 탭을 전부 다시 읽는다 — 옛 행 번호로 편집하지 않게(보고서 D6·N2)
+      const message = t("DB를 교체했습니다.")
+                      + (out.backup ? " " + t("교체 전 백업: data/{0}", out.backup) : "")
+                      + (out.warning ? " " + t("경고: {0}", tMsg(out, "warning")) : "");
+      reloadWithNotice(message, out.warning ? "log-warning" : "log-success");
+      return;
     } else {
       const reason = (out && out.error) ? tMsg(out, "error") : t("알 수 없는 오류");
       tabLog(t("가져오기 실패: {0}", reason), "log-error");

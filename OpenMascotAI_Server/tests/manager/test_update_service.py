@@ -278,3 +278,171 @@ def test_fetch_text_reads_bounded(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=15.0: _R())
     out = UpdateService._fetch_text("https://e/s.zip.sha256")
     assert calls == [4096] and out.startswith("abc")
+
+
+# ── 오류 코드·단계(보고서 U11·N3): 웹이 예외 원문 대신 사람 말을 쓰고, 취소가 무시되는 단계에서 [취소]를 끈다 ──
+def _raising(exc):
+    return lambda url, timeout=5.0: (_ for _ in ()).throw(exc)
+
+
+def test_check_error_codes_distinguish_no_release_rate_limit_network_and_unknown(tmp_path, monkeypatch):
+    """연결 자체가 안 된 것만 network("인터넷 연결을 확인하세요")다. 403·429는 GitHub 호출 한도(rate_limited),
+    그 밖의 HTTP 상태는 연결은 된 것이라 unknown(원문은 툴팁) — W1 검토 반영."""
+    import urllib.error
+    svc, _, _, _ = _service(tmp_path, monkeypatch)
+    cases = [
+        (urllib.error.HTTPError("https://api", 404, "Not Found", {}, None), "no_release"),   # 릴리스가 아직 없다
+        (feed.IncompleteRelease("서버 zip 자산 없음"), "no_release"),                        # 최신 릴리스에 서버 zip이 없다
+        (urllib.error.HTTPError("https://api", 403, "rate limit exceeded", {}, None), "rate_limited"),
+        (urllib.error.HTTPError("https://api", 429, "Too Many Requests", {}, None), "rate_limited"),
+        (urllib.error.HTTPError("https://api", 503, "Service Unavailable", {}, None), "unknown"),
+        (urllib.error.URLError("no route to host"), "network"),
+        (TimeoutError("timed out"), "network"),
+        (ConnectionResetError("reset"), "network"),
+        (ValueError("bad json"), "unknown"),
+    ]
+    for exc, code in cases:
+        monkeypatch.setattr(feed, "fetch_latest", _raising(exc))
+        st = svc.check()
+        assert st["error_code"] == code, f"{type(exc).__name__} → {st['error_code']} (기대 {code})"
+        assert st["error"]                           # 원문은 그대로 남긴다(로그 보기·툴팁용)
+    monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: feed.ReleaseInfo("v1.2.6", "https://e/s.zip", "s.zip", 10, ""))
+    st = svc.check()
+    assert st["error"] is None and st["error_code"] is None
+
+
+def test_error_codes_are_one_list_shared_with_the_web():
+    """서버가 싣는 코드는 ERROR_CODES 한 곳에 있다 — 웹 update.js의 ERROR_TEXT가 이 목록과 같은지 정적 테스트가 대조한다."""
+    import urllib.error
+    import httpx
+    assert service_mod.ERROR_CODES == ("no_release", "rate_limited", "network", "verify_failed", "unknown")
+    req = httpx.Request("GET", "https://e/s.zip")
+    samples = [None, ValueError("x"), TimeoutError("t"), feed.IncompleteRelease("r"),
+               urllib.error.HTTPError("https://api", 403, "x", {}, None),
+               httpx.HTTPStatusError("x", request=req, response=httpx.Response(500, request=req))]
+    assert {service_mod.error_code_of(e) for e in samples} <= set(service_mod.ERROR_CODES)
+
+
+def test_check_reports_size_and_checking_stage(tmp_path, monkeypatch):
+    """확인은 checking 단계를 한 번 알리고 원래 단계로 돌아온다. 새 버전이면 zip 용량을 싣는다(확인창 문구용)."""
+    svc, bus, _, _ = _service(tmp_path, monkeypatch)
+    assert svc.snapshot()["stage"] == "idle" and svc.snapshot()["error_code"] is None
+    monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: feed.ReleaseInfo("v1.2.6", "https://e/s.zip", "s.zip", 4096, ""))
+    st = svc.check()
+    assert st["size_bytes"] == 4096 and st["stage"] == "idle"
+    assert [p["stage"] for t, p in bus.events if t == "update_status"] == ["checking", "idle"]
+    monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: feed.ReleaseInfo("v1.2.5", "https://e/s.zip", "s.zip", 4096, ""))
+    assert svc.check()["size_bytes"] is None            # 새 버전이 아니면 용량도 없다
+
+
+def test_stage_follows_download_verify_and_staged(tmp_path, monkeypatch):
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    data = _zip_of_stage({"openmascotai.py": "new"})
+    _newer(monkeypatch, data, sha_url="https://e/s.zip.sha256")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _Resp(data))
+    monkeypatch.setattr(svc, "_fetch_text", lambda url: mf.sha256_bytes(data) + "  s.zip\n")
+    assert svc.start_apply()[0]
+    assert svc.snapshot()["stage"] == "downloading"
+    svc.run_job()
+    stages = [p["stage"] for t, p in bus.events if t == "update_status"]
+    assert stages.index("downloading") < stages.index("verifying") < stages.index("staged")
+    assert svc.snapshot()["stage"] == "staged" and staged.is_set()
+
+
+def test_verify_failure_is_coded_verify_failed(tmp_path, monkeypatch):
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    data = _zip_of_stage({"openmascotai.py": "new"})
+    _newer(monkeypatch, data, sha_url="https://e/s.zip.sha256")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _Resp(data))
+    monkeypatch.setattr(svc, "_fetch_text", lambda url: "0" * 64 + "  s.zip\n")
+    assert svc.start_apply()[0]
+    svc.run_job()
+    st = svc.snapshot()
+    assert st["phase"] == "failed" and st["stage"] == "failed" and st["error_code"] == "verify_failed"
+
+
+def test_sidecar_network_failure_is_coded_network(tmp_path, monkeypatch):
+    """검증 단계라도 사이드카를 못 받은 것은 연결 문제다 — verify_failed로 뭉뚱그리지 않는다."""
+    import urllib.error
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    data = _zip_of_stage({"openmascotai.py": "new"})
+    _newer(monkeypatch, data, sha_url="https://e/s.zip.sha256")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _Resp(data))
+    monkeypatch.setattr(svc, "_fetch_text", lambda url: (_ for _ in ()).throw(urllib.error.URLError("down")))
+    assert svc.start_apply()[0]
+    svc.run_job()
+    assert svc.snapshot()["error_code"] == "network"
+
+
+@pytest.mark.parametrize("status", [404, 403, 500])
+def test_sidecar_http_error_after_download_is_verify_failed(tmp_path, monkeypatch, status):
+    """받은 뒤 사이드카(.sha256)가 HTTP 오류로 안 오면 검증을 못 한 것이다 — 404를 no_release("릴리스가 없다")로,
+    403을 rate_limited로 보이면 안 된다. 받은 뒤에는 연결 자체 실패(network)만 따로 둔다(W1 검토 반영)."""
+    import urllib.error
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    data = _zip_of_stage({"openmascotai.py": "new"})
+    _newer(monkeypatch, data, sha_url="https://e/s.zip.sha256")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _Resp(data))
+    err = urllib.error.HTTPError("https://e/s.zip.sha256", status, "x", {}, None)
+    monkeypatch.setattr(svc, "_fetch_text", lambda url: (_ for _ in ()).throw(err))
+    assert svc.start_apply()[0]
+    svc.run_job()
+    st = svc.snapshot()
+    assert st["phase"] == "failed" and st["error_code"] == "verify_failed"
+
+
+def test_download_http_status_is_coded_by_status(tmp_path, monkeypatch):
+    """zip을 받는 중의 HTTP 상태 오류(httpx)는 상태로 가른다 — 404는 no_release, 403은 rate_limited(연결 문제가 아니다)."""
+    import httpx
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    for status, code in ((404, "no_release"), (403, "rate_limited"), (502, "unknown")):
+        _newer(monkeypatch, b"x")
+        req = httpx.Request("GET", "https://e/s.zip")
+        err = httpx.HTTPStatusError("x", request=req, response=httpx.Response(status, request=req))
+        monkeypatch.setattr(jobs, "http_get_stream", lambda url, err=err: (_ for _ in ()).throw(err))
+        assert svc.start_apply()[0]
+        svc.run_job()
+        assert svc.snapshot()["error_code"] == code, f"HTTP {status}"
+
+
+def test_start_apply_refuses_in_every_busy_phase_from_one_list(tmp_path, monkeypatch):
+    """진행 중 판정은 BUSY_PHASES 한 곳을 본다(W1 검토 반영 — start_apply가 같은 값을 따로 적어 두고 있었다)."""
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    monkeypatch.setattr(feed, "fetch_latest", _raising(OSError("offline")))   # 거부되지 않으면 check()로 간다 — 네트워크 금지
+    monkeypatch.setattr(service_mod, "BUSY_PHASES", service_mod.BUSY_PHASES + ("probe",))
+    for phase in service_mod.BUSY_PHASES:
+        svc.status["phase"] = phase
+        ok, reason = svc.start_apply()
+        assert not ok and "이미 진행 중" in reason, phase
+
+
+def test_download_failure_is_coded_from_the_exception(tmp_path, monkeypatch):
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    _newer(monkeypatch, b"x")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: (_ for _ in ()).throw(ConnectionResetError("reset")))
+    assert svc.start_apply()[0]
+    svc.run_job()
+    st = svc.snapshot()
+    assert st["phase"] == "failed" and st["stage"] == "failed" and st["error_code"] == "network"
+    # 원인이 연결이 아닌 실패는 unknown(원문은 error에 남는다)
+    _newer(monkeypatch, b"x")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: (_ for _ in ()).throw(ValueError("odd")))
+    assert svc.start_apply()[0]
+    svc.run_job()
+    assert svc.snapshot()["error_code"] == "unknown"
+
+
+def test_launch_applier_sets_applying_stage_and_failure_is_unknown(tmp_path, monkeypatch):
+    svc, bus, _, _ = _service(tmp_path, monkeypatch)
+    monkeypatch.setattr(service_mod.subprocess, "Popen", lambda *a, **kw: None)
+    assert svc.launch_applier() is True
+    assert svc.snapshot()["phase"] == "applying" and svc.snapshot()["stage"] == "applying"
+
+    def boom(*a, **kw):
+        raise OSError("cannot spawn")
+    monkeypatch.setattr(service_mod.subprocess, "Popen", boom)
+    assert svc.launch_applier() is False
+    st = svc.snapshot()
+    assert st["stage"] == "failed" and st["error_code"] == "unknown"
+    svc.mark_failed("이벤트 루프 없음")
+    assert svc.snapshot()["error_code"] == "unknown"

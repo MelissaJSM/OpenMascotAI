@@ -140,9 +140,10 @@ def test_character_tab_has_no_legacy_variable_hint():
 
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
-    for rel in ("api.js", "dirty.js", "docs.js", "main.js", "tabs/character.js", "tabs/library.js", "tabs/llm.js",
+    for rel in ("api.js", "dirty.js", "docs.js", "main.js", "reload.js", "service_state.js",
+                "tabs/asr.js", "tabs/character.js", "tabs/library.js", "tabs/llm.js",
                 "tabs/llm/api_view.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
-                "tabs/memory.js", "tabs/monitoring.js",
+                "tabs/memory.js", "tabs/monitoring.js", "tabs/sql/browser.js",
                 "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
                 "tabs/ttsfilter/util.js", "tabs/update.js"):
         src = _read(rel)
@@ -297,11 +298,13 @@ def test_monitoring_tab_shows_llm_backend_label():
 
 def test_dirty_module_contract():
     """설정 적용 버튼 미적용 표시 — 스펙 2026-09-07 apply-dirty-indicator §4-1.
-    탭 모듈을 import하지 않고(main.js가 수집 함수를 주입), trusted 이벤트 + 폴링으로 재판정."""
+    탭 모듈을 import하지 않고(main.js가 수집 함수를 주입), trusted 이벤트 + 폴링으로 재판정.
+    폴링은 창이 가려진 동안 쉬고 다시 보이면 바로 재판정한다(보고서 U16)."""
     src = _read("dirty.js")
     for needle in ("export function install", "export function rebase", "export function recheck",
                    "export function isDirty", "export function onChange",
-                   "e.isTrusted", "setInterval(recheck",
+                   "e.isTrusted", "setInterval(pollTick, POLL_MS)",
+                   "if (!document.hidden) recheck();", '"visibilitychange"',
                    "Object.keys(v).sort()", "console.warn("):
         assert needle in src, f"{needle} 누락"
     assert 'from "./tabs/' not in src, "dirty.js는 탭 모듈을 import하지 않는다"
@@ -348,13 +351,21 @@ def test_model_select_rebases_dirty_after_pending_apply():
     """boot 기준선은 저장된 문자열 그대로(collect()가 목록 도착 전엔 last를 돌려준다)인데, 목록이
     오면 collect()가 폴더 스캔에서 다시 만든 값(구분자·대소문자 정규화, MTP 파일 유무)으로 바뀐다 —
     보류 적용 뒤 기준선을 다시 잡지 않으면 아무것도 안 건드려도 강조가 켜진다(스펙 §3-1 rebase 3, §5).
-    단, 목록 도착 전에 사용자가 손댔으면 그 편집을 삼키지 않는다(wasClean 가드)."""
+    단, 목록 도착 전에 사용자가 손댔으면 그 편집을 삼키지 않는다(wasClean 가드).
+    그 판정은 옵션을 다시 그리기 "전에" 한다 — renderModelOptions()가 선택을 첫 항목으로 되돌리므로 그 뒤에
+    재판정하면 늘 dirty로 보여 rebase가 빠지고, 아무것도 안 건드린 첫 화면에 "변경 있음"·LLM 탭 점이 남았다
+    (2026-10-01 브라우저 실측 — 종료·창 닫기 확인창에도 없는 미적용 변경이 나열된다)."""
     src = _read("tabs/llm/model_select.js")
     assert 'from "../../dirty.js"' in src
     m = re.search(r"if \(pending\) \{(.*?)\} else \{", src, flags=re.S)
     assert m, "refresh()의 pending 분기를 찾을 수 없음"
     assert "dirty.rebase()" in m.group(1), "pending 적용 분기 안에 dirty.rebase()가 있어야 한다"
-    assert "wasClean" in m.group(1) and "dirty.recheck()" in m.group(1), "목록 도착 전 사용자 편집을 삼키지 않는 가드"
+    assert "wasClean" in m.group(1), "목록 도착 전 사용자 편집을 삼키지 않는 가드"
+    body = src[src.index("export async function refresh("):src.index("function renderModelOptions()")]
+    render = body.index("renderModelOptions();")
+    assert body.index("dirty.recheck()") < render, "사용자 편집 판정(recheck)은 재렌더 전에"
+    assert body.index("const wasClean = !dirty.isDirty();") < render, "wasClean은 재렌더 전 상태로"
+    assert "dirty.recheck()" not in m.group(1), "재렌더 뒤 recheck는 첫 항목 선택을 사용자 편집으로 오인한다"
 
 
 def test_api_mode_final_review_ui_contracts():
@@ -369,7 +380,9 @@ def test_api_mode_final_review_ui_contracts():
     assert "컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다." in api
     assert "PRESET_NOTES" in api and "api-preset-note" in api
     main = _read("main.js")
-    assert "LLM 탭에서 모델 ID를 먼저 골라야 합니다(없으면 저장이 거부됩니다)." in main
+    # 모델 ID가 빈 첫 전환은 확인창 없이 LLM 탭 안내로 간다(보고서 U6) — 확인창은 정해 둔 모델을 알려 준다
+    assert "LLM 탭에서 모델 ID를 먼저 골라야 합니다" not in main
+    assert 't("LLM 탭에 정해 둔 모델 {0}(으)로 전환합니다.", llm.apiModelId())' in main
 
 
 def test_phase3_usage_ui_contracts():
@@ -407,6 +420,11 @@ def test_phase4_concept_api_mode_ui_contract():
     assert "API 모드: 외부 서비스로 생성합니다(토큰 과금)" in ch
     assert "btn.disabled = serverRunning" in ch or "btn.disabled = (!apiMode && serverRunning)" in ch
     assert 'api: "외부 API 호출 중…"' in ch
+    # 저장 위치 안내는 실제 버튼 위치대로(보고서 U13) — "상단 '적용'"은 없는 버튼이었다
+    assert "상단 '적용'" not in ch and "'적용'으로 저장" not in ch
+    assert "생성 결과를 검토·수정한 뒤 왼쪽 아래 [설정 적용]으로 저장하세요" in ch
+    assert "완료 — 컨셉을 확인하고 왼쪽 아래 [설정 적용]으로 저장하세요" in ch
+    assert "클라이언트에서 이관됨" not in ch
 
 
 def test_phase4_vram_estimate_ui_contracts():
@@ -677,3 +695,274 @@ def test_docs_link_wiring():
         cs = f.read()
     m = re.search(r'SiteBase = "([^"]+)"', cs)
     assert m and m.group(1) == "https://melissa-industry.gitbook.io/openmascotai"
+
+
+# ── 2026-09-29 점검 반영 W1(관리 패널 1) ─────────────────────────────────────
+def _index_html():
+    with open(os.path.join(WEB, "..", "index.html"), encoding="utf-8") as f:
+        return f.read()
+
+
+def _fn_body(src, head):
+    """head로 시작하는 함수 본문(다음 최상위 선언 직전까지) — 순서·포함 검사용."""
+    start = src.index(head)
+    ends = [i for i in (src.find("\nfunction ", start + 1), src.find("\nasync function ", start + 1),
+                        src.find("\nexport ", start + 1), src.find("\ndocument.", start + 1),
+                        src.find("\nwindow.", start + 1), src.find("\non(", start + 1)) if i > 0]
+    return src[start:min(ends) if ends else len(src)]
+
+
+def test_exit_button_confirms_what_would_be_lost_before_rebase():
+    """U2: [프로그램 종료]는 서버 실행 중·다운로드 진행 중·미적용 변경이 있으면 나열해 묻는다 — 묻기는 기준선 재설정보다 먼저.
+    문장은 네이티브 창 X 확인(openmascotai.CLOSE_TEXTS)과 같다."""
+    import openmascotai
+    main = _read("main.js")
+    start = main.index('getElementById("exit-btn")')
+    handler = main[start:main.index("});", start)]
+    assert "exitConfirmText()" in handler and "window.confirm(" in handler
+    assert handler.index("window.confirm(") < handler.index("dirty.rebase()"), "확인은 rebase 앞"
+    assert handler.index("dirty.rebase()") < handler.index('"/api/shutdown"')
+    body = _fn_body(main, "function exitConfirmText()")
+    for reason in ("server", "downloads", "dirty"):
+        assert openmascotai.CLOSE_TEXTS["ko"][reason] in body, f"{reason}: 네이티브 확인창과 같은 문장이어야 한다"
+    assert "serverActive()" in body and "runningDownloads.size" in body and "dirty.isDirty()" in body
+    assert 'on("download_progress", trackDownload)' in main and "trackDownload(p)" in main
+    # 파이썬은 폼을 모르므로 미적용 여부를 관리 서버에 알려 둔다(네이티브 창 X 확인이 읽는다)
+    assert '"/api/ui/dirty"' in main and "dirty.onChange(reportDirty)" in main and "reportDirty(false)" in main
+
+
+def test_sidebar_footer_sticks_to_the_bottom():
+    """U3: 설명서 링크·언어·설정 적용·변경 취소·종료 묶음은 창이 낮아도 보이게 사이드바 아래에 붙는다."""
+    html = _index_html()
+    foot = html[html.index('<div id="sidebar-foot">'):html.index("</nav>")]
+    for needle in ('id="docs-link"', 'id="lang-btn"', 'id="apply-btn"', 'id="revert-btn"', 'id="exit-btn"'):
+        assert needle in foot, f"하단 묶음에 {needle} 누락"
+    css = _read_css("style.css")
+    m = re.search(r"#sidebar-foot\s*\{([^}]*)\}", css)
+    assert m, "#sidebar-foot 규칙 누락"
+    rule = m.group(1)
+    assert "position: sticky" in rule and "bottom:" in rule and "background:" in rule
+
+
+def test_monitoring_lamps_have_words_titles_and_asr():
+    """U4: 표시등은 색만으로 말하지 않는다 — 낱말·툴팁, 꺼짐은 회색(오류만 빨강), 음성인식 추가, "발신" → "클라이언트 연결"."""
+    mon = _read("tabs/monitoring.js")
+    m = re.search(r"const LAMPS = \[([\s\S]*?)\n\];", mon)
+    assert m, "LAMPS 상수를 찾을 수 없음"
+    assert re.findall(r'key: "([a-z]+)"', m.group(1)) == ["in", "out", "llm", "tts", "asr", "audio"]
+    assert '"클라이언트 연결"' in m.group(1) and "발신" not in mon
+    assert 'serviceState(raw, lamp.key === "out")' in mon and "box.title" in mon and "wordEl.textContent" in mon
+    state = _read("service_state.js")
+    for word in ("실행 중", "준비 중", "꺼짐", "오류", "사용 안 함", "연결됨", "없음"):
+        assert f'"{word}"' in state, f"낱말 {word} 누락"
+    css = _read_css("style.css")
+    stopped = re.search(r"\.st-stopped\s*\{([^}]*)\}", css).group(1)
+    assert "var(--err)" not in stopped, "꺼짐은 오류와 다른 색(회색)"
+    assert "var(--err)" in re.search(r"\.st-error\s*\{([^}]*)\}", css).group(1)
+    asr = _read("tabs/asr.js")
+    assert "serviceState(raw).word" in asr, "음성인식 탭 상태도 원문(stopped) 대신 낱말로"
+
+
+def test_small_display_fixes():
+    """U10: API 입력칸 grow, [hidden] 우선, 날짜 칸 어두운 색, 키 저장 버튼 이름."""
+    api = _read("tabs/llm/api_view.js")
+    for input_id in ("api-base-url", "api-key", "api-model"):
+        tag = re.search(r'<input[^>]*id="%s"[^>]*>' % input_id, api).group(0)
+        assert 'class="grow"' in tag, f"{input_id} 입력칸이 늘어나지 않는다"
+    assert 't("키 저장")' in api
+    css = _read_css("style.css")
+    assert "[hidden] { display: none !important; }" in css
+    assert "color-scheme: dark" in css
+    form_selector = css.split("/* ── 폼 요소")[1].split("{")[0]
+    assert 'input[type="date"]' in form_selector, "날짜 입력칸이 폼 요소 선택자에 없다"
+
+
+def test_naming_is_unified():
+    """U15: 메뉴 이름·예/아니오·로그 비우기·음성인식 상태·기억 탭 경계 문구."""
+    html = _index_html()
+    assert 'data-tab="ttsfilter">음성·감정·검색</button>' in html and "TTS/필터/RAG" not in html
+    for root, _dirs, names in os.walk(WEB):
+        for n in names:
+            if n.endswith(".js"):
+                rel = os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
+                assert 't("네")' not in _read(rel), f"{rel}: 불리언 선택지는 예/아니오로 통일"
+    mon = _read("tabs/monitoring.js")
+    assert mon.count('t("비우기")') == 2 and 't("삭제", { ctx: "로그창" })' not in mon
+    mem = _read("tabs/memory.js")
+    assert "윈도우 경계 log" not in mem
+    # window_start_log_id는 창에서 밀려난 마지막 대화다(창 = 그보다 뒤, db.fetch_logs_after) — "n번부터"가 아니라 "n번 다음부터"
+    assert "히스토리 창: {0}번 대화 다음부터" in mem and "히스토리 창: {0}번 대화부터" not in mem
+    assert "추출 완료: {0}번 대화까지" in mem
+
+
+def test_boot_failure_ws_banner_and_hidden_polling():
+    """U16: 부팅 실패 카드 + [다시 시도], 연결 끊김 배너, 핸들러 예외 격리, 가려진 동안 폴링 생략."""
+    main = _read("main.js")
+    boot = main[main.index("async function boot()"):]
+    assert "showBootFailure(tErr(err))" in boot and "showTabFailure(name, err)" in boot
+    assert "boot().catch(" in main and "location.reload()" in main and 't("다시 시도")' in main
+    assert 'on("disconnect", () => setConnBanner(true))' in main and "setConnBanner(false)" in main
+    assert 'id="conn-banner"' in _index_html()
+    ws = _read("ws.js")
+    emit = ws[ws.index("function emit("):ws.index("export function connect")]
+    assert "try {" in emit and "catch (err)" in emit, "핸들러 하나의 예외가 다른 핸들러를 막지 않게"
+    assert "emit(DISCONNECT)" in ws and "JSON.parse(e.data)" in ws
+    mon = _read("tabs/monitoring.js")
+    timer = mon[mon.index("usageTimer = setInterval("):]
+    timer = timer[:timer.index("USAGE_REFRESH_MS")]
+    assert "document.hidden" in timer and "refreshUsage()" in timer, "가려진 동안 사용량 폴링은 건너뛴다"
+    assert '"visibilitychange"' in mon
+    # 관리 서버 GPU 루프는 받을 사람(WS 구독자)이 없으면 쉰다
+    app = _read_core(os.path.join("manager", "app.py"))
+    loop = app[app.index("async def _gpu_loop"):app.index("def _startup_checks")]
+    assert "bus.subscriber_count() == 0" in loop
+
+
+def test_failed_tab_is_left_out_of_saving():
+    """U16 검토(중요): 부팅 때 init/applyConfig가 터진 탭은 폼에 기본값이 반쯤 남는다 — 저장(collectAll)·미적용 판정
+    (collectByTab)·저장 결과 훅(onSaved)에서 빼야, 다른 탭 때문에 [설정 적용]을 눌러도 그 탭의 저장값을 기본값으로
+    덮지 않는다(서버 PUT /api/config는 받은 키만 현 설정 위에 합친다). 빠진 탭은 System 로그와 탭 카드에 알린다.
+    LLM 탭이 빠졌으면 main.js가 그 탭 함수를 부르지 않는다(저장 확인창·모드 전환·VRAM 수집 주입)."""
+    main = _read("main.js")
+    boot = main[main.index("async function boot()"):]
+    loop_catch = boot[boot.index("mod.init(state)"):]
+    loop_catch = loop_catch[loop_catch.index("} catch (err) {"):]
+    assert loop_catch.index("failedTabs.add(name)") < loop_catch.index("showTabFailure(name, err)")
+    assert "!failedTabs.has(name)" in _fn_body(main, "function liveTabs()")
+    for fn in ("function collectAll()", "function collectByTab()"):
+        assert "liveTabs()" in _fn_body(main, fn), f"{fn}: 부팅 실패 탭은 빼야 한다"
+    assert _fn_body(main, "async function applyConfig()").count("liveTabs()") == 2, "onSaved(성공·실패)도 실패 탭은 부르지 않는다"
+    assert "Object.values(tabs)" not in main, "탭 순회는 liveTabs()로(실패 탭 제외) — boot의 init 순회만 전체"
+    assert 't("{0} 탭 초기화 실패로 이 탭의 설정은 저장에서 제외됩니다(저장된 값은 그대로 둡니다)"' in main
+    assert 't("이 탭의 설정은 저장에서 제외되고, 저장된 값은 그대로 둡니다.")' in _fn_body(main, "function showTabFailure(")
+    # LLM 탭이 빠지면 그 탭 함수(폼 DOM 접근)를 부르지 않는다 — 폼 모드는 저장된 모드로 대신한다
+    assert "failedTabs.has(\"llm\") ? savedMode : llm.providerMode()" in _fn_body(main, "function formProviderMode()")
+    assert "llm.providerMode()" not in _fn_body(main, "function restartConfirmText()")
+    assert "llm.providerMode()" not in _fn_body(main, "async function applyConfig()")
+    mode = main[main.index('window.addEventListener("oma:set-provider-mode"'):]
+    mode = mode[:mode.index("\n});")]
+    assert mode.index('failedTabs.has("llm")') < mode.index("llm.providerMode()")
+    assert 'if (!failedTabs.has("llm")) llm.setConfigCollector(collectAll);' in boot
+
+
+def test_dirty_tabs_dots_and_discard_button():
+    """U18: 미적용 탭 버튼에 점, 설정 적용 툴팁에 바뀐 탭, [변경 취소]는 확인 뒤 새로 읽기. 기준선 규칙은 그대로."""
+    dirty = _read("dirty.js")
+    for needle in ("export function trackTabs", "export function onTabsChange", "tabBaseline = tabSnapshot();"):
+        assert needle in dirty, f"{needle} 누락"
+    main = _read("main.js")
+    assert "dirty.trackTabs(collectByTab)" in main and "dirty.onTabsChange(renderDirtyTabs)" in main
+    assert 'btn.classList.toggle("dirty", on)' in main and 't("바뀐 탭: {0}"' in main
+    start = main.index('getElementById("revert-btn").addEventListener')
+    handler = main[start:main.index("});", start)]
+    assert "window.confirm(" in handler and "reloadPage(" in handler
+    assert handler.index("window.confirm(") < handler.index("reloadPage(")
+    css = _read_css("style.css")
+    assert ".nav-btn.dirty::after" in css
+    reload_js = _read("reload.js")
+    assert "sessionStorage" in reload_js and "catch (_)" in reload_js
+    assert reload_js.index("dirty.rebase()") < reload_js.index("location.reload()"), "새로 읽기 전 미적용 경고를 끈다"
+
+
+def test_rebase_sites_stay_fixed_after_reload_helper():
+    """기준선 재설정 자리 고정(스펙 apply-dirty §3-3) — 새로 읽기가 reload.js로 모인 뒤에도 main.js는 저장 성공(onSaved 뒤)·
+    종료(확인 뒤)·boot 세 곳에서만 rebase한다. 언어 전환·변경 취소·초기화·복원은 reloadPage가 한 번 잡는다."""
+    main = _read("main.js")
+    assert main.count("dirty.rebase()") == 3
+    save = _fn_body(main, "async function applyConfig()")
+    assert save.index("mod.onSaved(result)") < save.index("dirty.rebase()"), "저장 성공 rebase는 onSaved 루프 뒤"
+    boot = main[main.index("async function boot()"):]
+    assert boot.index("dirty.trackTabs(collectByTab)") < boot.index("dirty.rebase()"), "탭별 기준선도 boot rebase가 잡는다"
+    lang = main[main.index('getElementById("lang-btn")'):]
+    lang = lang[:lang.index("\n});")]
+    assert "reloadPage(" in lang and "location.reload()" not in lang
+    assert _read("reload.js").count("dirty.rebase()") == 1
+
+
+def test_reset_restore_and_settings_cell_reload_the_page():
+    """D6·N2: 서버 설정 초기화·DB 복원·serverSettings 셀 저장이 성공하면 페이지를 새로 읽는다(applyConfig는 부분 갱신이 불완전).
+    대화 로그 초기화는 DB 브라우저 표와 기억 탭만 다시 읽는다."""
+    sql = _read("tabs/sql.js")
+    reset = _fn_body(sql, "async function onResetSettings()")
+    assert "reloadWithNotice(message)" in reset
+    imp = _fn_body(sql, "async function onImportFile(ev)")
+    assert "reloadWithNotice(message" in imp and "refreshStatus()" not in imp
+    clear = _fn_body(sql, "async function onClearLogs()")
+    assert "await browser.refreshTables()" in clear and '"oma:db-changed"' in clear
+    browser = _read("tabs/sql/browser.js")
+    assert "export async function refreshTables()" in browser and "export function currentTableName()" in browser
+    save = _fn_body(browser, "async function saveCell(")
+    assert "currentTable === SETTINGS_TABLE" in save and "reloadPage(" in save
+    assert 'const SETTINGS_TABLE = "serverSettings";' in browser
+    assert '"oma:db-changed"' in _read("tabs/memory.js")
+
+
+def test_first_api_switch_goes_to_llm_tab_without_saving():
+    """U6: 대상이 API이고 모델 ID가 비어 있으면 저장하지 않고 화면만 바꾼 뒤 LLM 탭으로 안내한다. 되돌리기 경로는 유지."""
+    main = _read("main.js")
+    start = main.index('window.addEventListener("oma:set-provider-mode"')
+    handler = main[start:main.index("\n});", start)]
+    first = handler[handler.index('if (mode === "api" && !llm.apiModelId())'):]
+    first = first[:first.index("return;")]
+    assert "applyConfig()" not in first and "window.confirm(" not in first, "첫 전환은 저장·확인 없이"
+    assert 'llm.setProviderMode("api")' in first and 'showTab("llm")' in first and "llm.showApiSetupNote(true)" in first
+    assert "if (mode === savedMode) { llm.setProviderMode(mode); dirty.recheck(); return; }" in handler
+    assert handler.index("if (mode === savedMode)") < handler.index('if (mode === "api" && !llm.apiModelId())')
+    api = _read("tabs/llm/api_view.js")
+    assert 'id="api-setup-note" hidden' in api and "export function modelId()" in api
+    llm = _read("tabs/llm.js")
+    assert "export function apiModelId()" in llm and "apiView.showSetupNote(false)" in llm
+
+
+def test_update_tab_confirms_and_speaks_plainly():
+    """U11·N3: [지금 업데이트]는 확인창부터, 오류는 코드별 사람 말(원문은 툴팁), 확인 요청 실패도 "확인 중…"에 머물지 않고,
+    서버가 취소를 보지 않는 단계에서는 [취소]를 끈다."""
+    from Core.manager.update.service import BUSY_PHASES, ERROR_CODES
+    upd = _read("tabs/update.js")
+    m = re.search(r"const ERROR_TEXT = \{([\s\S]*?)\n\};", upd)
+    assert m and re.findall(r"\b([a-z_]+):", m.group(1)) == list(ERROR_CODES), "서버 ERROR_CODES와 같은 코드 목록"
+    assert ".slice(0, 60)" not in upd, "예외 원문 자르기 대신 코드별 문구"
+    # 다시 확인하는 동안은 지난 오류 대신 "확인 중…"(W1 검토 반영) — checking 판정이 오류 판정보다 먼저
+    status_fn = _fn_body(upd, "function applyStatus(st)")
+    assert status_fn.index('stage === "checking"') < status_fn.index("lastStatus.error")
+    # 진행 중 phase 목록은 한 곳(서버 BUSY_PHASES와 같은 값)
+    busy = re.search(r"const BUSY_PHASES = \[([^\]]*)\]", upd)
+    assert busy and re.findall(r'"([a-z]+)"', busy.group(1)) == list(BUSY_PHASES)
+    assert upd.count('"downloading"') == 1 and "BUSY_PHASES.includes(" in status_fn
+    apply_fn = _fn_body(upd, "async function onApply()")
+    assert apply_fn.index("window.confirm(applyConfirmText())") < apply_fn.index('"/api/update/apply"')
+    confirm = _fn_body(upd, "function applyConfirmText()")
+    assert "s.size_bytes" in confirm and "dirty.isDirty()" in confirm and "serverRunning" in confirm
+    check = _fn_body(upd, "async function onCheck()")
+    assert "관리 서버에 요청하지 못했습니다" in check.split("catch (e)")[1]
+    locked = re.search(r"CANCEL_LOCKED_STAGES\s*=\s*\[([^\]]*)\]", upd)
+    assert locked and set(re.findall(r'"([a-z]+)"', locked.group(1))) == {"verifying", "staged", "applying"}
+    assert "CANCEL_LOCKED_STAGES.includes(" in _fn_body(upd, "function renderCancel()")
+
+
+def test_library_cancel_confirm_and_failed_rows():
+    """U12: 받은 양이 있으면 취소 전에 묻고, 실패 행은 빨강 + [다시 시도](같은 항목 재요청)."""
+    lib = _read("tabs/library.js")
+    start = lib.index("getElementById(`lib-cancel-${key}`).addEventListener")
+    cancel = lib[start:lib.index("});", start)]
+    assert "received > 0" in cancel and "window.confirm(" in cancel
+    assert cancel.index("window.confirm(") < cancel.index("/cancel`")
+    row = _fn_body(lib, "function applyRowState(")
+    assert "failed" in row and '"log-error"' in row and '"lib-row-error"' in row, "실패 행은 빨강(글자·테두리)"
+    assert 't("다시 시도")' in row and 't("다운로드")' in row and "start.textContent" in row, "실패 행 버튼은 [다시 시도]"
+    assert "DOWNLOAD_ERROR_TEXT[payload.error_code]" in row
+    assert ".card.lib-row-error" in _read_css("style.css")
+
+
+def test_concept_generation_asks_before_overwriting_and_can_undo_once():
+    """U13: 컨셉 칸이 비어 있지 않으면 덮기 전에 묻고, 생성 뒤 [이전 글로 되돌리기]로 한 번 되돌린다."""
+    ch = _read("tabs/character.js")
+    start = ch.index('btn.addEventListener("click", async () => {')
+    handler = ch[start:ch.index("\n  });", start)]
+    assert "concept.value.trim() && !window.confirm(" in handler
+    assert handler.index("window.confirm(") < handler.index('"/api/character/generate"')
+    assert "previousConcept = concept.value.trim() ? concept.value : null;" in handler
+    assert 'id="ch-concept-undo" hidden' in ch
+    undo = ch[ch.index('undo.addEventListener("click"'):]
+    undo = undo[:undo.index("});")]
+    assert "previousConcept = null;" in undo and "undo.hidden = true;" in undo

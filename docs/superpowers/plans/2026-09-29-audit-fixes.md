@@ -105,25 +105,25 @@
 
 항목 ID 옆 괄호는 보고서 절. "근거"의 줄 번호는 2026-09-29 기준이며 앞 묶음이 파일을 고치면 밀릴 수 있다 — 함수 이름으로 찾는다.
 
-### S1. 서버 공개 차단·안정
+### S1. 서버 공개 차단·안정 — ✅ 88b23496(검토 승인, 사소 후속은 S2·W2·D1로)
 
-- [ ] **R1 자식 프로세스 UTF-8 출력**
+- [x] **R1 자식 프로세스 UTF-8 출력**
   - `Core/manager/supervisor_launch.py`의 `_prepare_environment`가 만드는 모든 자식 환경(main·llm·tts·asr 사본 포함)에 `PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`을 넣는다(사용자가 이미 다른 값을 넣었으면 덮어쓴다).
   - 테스트: 환경 dict에 두 키가 있는지. 가능하면 `PYTHONUTF8`·`PYTHONIOENCODING`을 뺀 부모 환경에서 `subprocess`로 이모지를 `print`하는 자식을 파이프로 띄워, 준비된 환경을 쓰면 성공하는지 확인하는 테스트 1건.
-- [ ] **R6(서버) `/restart`를 감독자 아래에서 제대로 처리**
+- [x] **R6(서버) `/restart`를 감독자 아래에서 제대로 처리**
   - 감독자가 띄우는 main 환경에 `RUN_UNDER_SUPERVISOR=1`을 넣는다.
   - `Core/runtime/runtime_control.py`: 감독자 아래면 응답을 보낸 뒤 전용 종료 코드(상수 `RESTART_EXIT_CODE = 75`)로 프로세스를 끝낸다(`os._exit`). 감독자 밖(단독 실행)은 지금처럼 execv.
   - `Core/manager/supervisor.py`: main이 이 코드로 끝나면 비정상 종료로 기록하지 않고 전체 재시작(`restart()`와 같은 경로)을 예약한다. 의도적 정지 중이면 무시한다. 세대 토큰 규칙을 지킨다.
   - 테스트: 종료 코드 75 → 재시작 예약·오류 표시 없음, 다른 비-0 코드 → 기존 동작, `under_supervisor()`가 환경 변수를 읽음.
-- [ ] **D13 supervisor 테스트가 실제 포트에 기대지 않게**: `tests/manager/test_supervisor.py`의 해당 테스트(`test_llm_exited_early_returns_cause_when_it_dies`, `test_fallback_survives_watcher_of_instantly_dead_cuda_process`)가 실제 LLAMA_PORT 연결을 보지 않도록 `_llm_port_open`/`_can_connect`를 막는 픽스처를 둔다. 실제 소켓을 보는 다른 테스트는 건드리지 않는다. 확인: 메인 서버를 띄운 상태에서도 두 테스트 통과.
-- [ ] **R11(테스트) `Lib/` 파일을 읽는 테스트 3모듈**(`tests/speech/test_tts_gpu_pin.py`, `tests/speech/test_tts_decoder_cpu.py`, `tests/runtime/test_requirements_onnx.py`)은 해당 파일이 없으면 `pytest.skip`(모듈 수준 `skipif`).
-- [ ] **D5 설정 한 칸이 깨져도 서버·패널이 뜨게**
+- [x] **D13 supervisor 테스트가 실제 포트에 기대지 않게**: `tests/manager/test_supervisor.py`의 해당 테스트(`test_llm_exited_early_returns_cause_when_it_dies`, `test_fallback_survives_watcher_of_instantly_dead_cuda_process`)가 실제 LLAMA_PORT 연결을 보지 않도록 `_llm_port_open`/`_can_connect`를 막는 픽스처를 둔다. 실제 소켓을 보는 다른 테스트는 건드리지 않는다. 확인: 메인 서버를 띄운 상태에서도 두 테스트 통과.
+- [x] **R11(테스트) `Lib/` 파일을 읽는 테스트 3모듈**(`tests/speech/test_tts_gpu_pin.py`, `tests/speech/test_tts_decoder_cpu.py`, `tests/runtime/test_requirements_onnx.py`)은 해당 파일이 없으면 `pytest.skip`(모듈 수준 `skipif`).
+- [x] **D5 설정 한 칸이 깨져도 서버·패널이 뜨게**
   - `Core/runtime/server_config.py`의 `_apply_*`가 숫자 변환에 실패하면 예외 대신 코드 기본값을 쓰고 경고를 남긴다(`int`/`float` 변환 헬퍼 하나로). `reload()`는 어떤 경우에도 예외를 올리지 않는다.
   - `Core/manager/db_service.py`의 `browse_update`: `serverSettings` 편집은 커밋 전에 새 값으로 적용이 되는지 검사하고(검사 실패 시 롤백 + 사유 반환), 성공 뒤에만 `reload()`.
   - 테스트: `CPU_THREADS=''`, `'abc'`, `None`에서 `reload()`가 예외 없이 기본값을 쓰는지, 셀 편집 거부가 롤백되는지.
-- [ ] **D3 압축 해제 뒤 이름 바꾸기 권한 오류 재시도**: `os.rename`/`os.replace`/`shutil.rmtree`를 짧은 백오프로 몇 번 재시도하는 헬퍼(`Core/runtime/fs_retry.py`)를 만들어 `Core/manager/download_jobs.py`의 압축 해제 교체와 `Core/LlamaCpp/binaries.py`의 교체에 쓴다. 테스트: 처음 두 번 `PermissionError`를 내는 가짜 함수로 재시도 성공, 계속 실패하면 마지막 예외 전파.
-- [ ] **D14 시간대 고정 제거**: `Core/llm/prompts.py`의 `Asia/Seoul` 고정을 시스템 현지 시각(`datetime.now().astimezone()`)으로 바꾼다. 요일·오전/오후 표기 형식은 유지. 다른 곳에 같은 고정이 있으면 함께. 테스트: 현지 시각을 흉내 낸 값으로 형식 확인.
-- [ ] **주석 잔재(검증 V8-E)**: `Core/runtime/essential_check.py`, `Core/manager/downloads.py`의 "api_v2.py 등은 리포에 추적" 주석을 사실(`Lib/`는 git 제외, GptSoVits zip이 공급)대로 고친다.
+- [x] **D3 압축 해제 뒤 이름 바꾸기 권한 오류 재시도**: `os.rename`/`os.replace`/`shutil.rmtree`를 짧은 백오프로 몇 번 재시도하는 헬퍼(`Core/runtime/fs_retry.py`)를 만들어 `Core/manager/download_jobs.py`의 압축 해제 교체와 `Core/LlamaCpp/binaries.py`의 교체에 쓴다. 테스트: 처음 두 번 `PermissionError`를 내는 가짜 함수로 재시도 성공, 계속 실패하면 마지막 예외 전파.
+- [x] **D14 시간대 고정 제거**: `Core/llm/prompts.py`의 `Asia/Seoul` 고정을 시스템 현지 시각(`datetime.now().astimezone()`)으로 바꾼다. 요일·오전/오후 표기 형식은 유지. 다른 곳에 같은 고정이 있으면 함께. 테스트: 현지 시각을 흉내 낸 값으로 형식 확인.
+- [x] **주석 잔재(검증 V8-E)**: `Core/runtime/essential_check.py`, `Core/manager/downloads.py`의 "api_v2.py 등은 리포에 추적" 주석을 사실(`Lib/`는 git 제외, GptSoVits zip이 공급)대로 고친다.
 
 ### S2. 서버 LLM·기억 경로 결함
 
@@ -214,28 +214,28 @@
 - [ ] 도구 토큰 상한 테스트(`tests/jarvis/test_jarvis_tools.py`)와 히스토리 예산 가드 재조정, 쓰지 않는 도구(`clipboard_history`·`ocr_active_window`·`set_night_light`) 처리는 배터리 결과로 결정.
 - [ ] 배터리: `devtools/eval/web_autosearch_battery.py`(자비스 모드)와 `devtools/eval/history_replay_probe.py`를 LoRA ON으로 돌려 기존 결과(자비스 21/21, 히스토리 24/24)와 비교. 떨어지면 새 도구 카테고리를 기본 꺼짐으로.
 
-### W1. 웹 패널 1 (작은 것들)
+### W1. 웹 패널 1 (작은 것들) — ✅ (검토 2회, 중요 1건 반영 뒤 승인; 사소 후속은 W2·S4·D1로)
 
-- [ ] **U2** [프로그램 종료]: 서버 실행 중·다운로드 진행 중·미적용 변경 중 하나라도 있으면 그 내용을 나열한 확인창. 네이티브 창 닫기는 `window.events.closing` 핸들러로 같은 조건 확인(`confirm_close=True`는 쓰지 않는다 — 프로그램 종료 때도 확인창이 떠서 창만 남음). 종료 중(`shutdown_event`)이면 통과.
-- [ ] **U3** 사이드바 하단 묶음([설정 적용]·[프로그램 종료]·언어·설명서 링크)을 `position: sticky; bottom: 0`으로. 700px 높이에서 보이는지 브라우저 확인.
-- [ ] **U4** 모니터링 표시등: 상태 낱말(실행 중/준비 중/꺼짐/오류)과 `title`, 꺼짐은 회색·오류만 빨강, 음성인식 표시등 추가, "발신" → "클라이언트 연결"(연결됨/없음).
-- [ ] **U10** API 입력칸 `grow`, `[hidden]{display:none!important}`, `input[type=date]` 어두운 색 + `:root{color-scheme:dark}`, [저장] → "키 저장".
-- [ ] **U15** 이름 통일: 메뉴 "TTS/필터/RAG" → "음성·감정·검색", 예/네 통일(네/아니오), 로그 [삭제] → [비우기], 음성인식 상태 원문 번역, 기억 탭 "윈도우 경계 log …" → 사람 말.
-- [ ] **U16** `boot()` 실패 시 카드 + [다시 시도], WS 끊김 배너, 핸들러 예외 격리(try/catch), `document.hidden`이면 1초 폴링 생략(복귀 시 즉시 재확인).
-- [ ] **U18** 미적용 표시에 바뀐 탭 이름을 나열(탭 버튼에 점), "변경 취소" 버튼(설정을 다시 읽어 폼 복원).
-- [ ] **D6** [서버 설정 초기화]·DB 복원·serverSettings 셀 편집 성공 뒤 페이지를 새로 읽는다(`location.reload()` — `applyConfig`의 "목록에 없는 값은 유지" 규칙 때문에 부분 갱신은 불완전). 서버 `import_db` 성공 뒤 `server_config.reload()`. `server_config.py` 머리 주석과 일치시킨다.
-- [ ] **U6** 첫 API 전환: 대상이 API이고 모델 ID가 비어 있으면 저장하지 않고 화면만 바꾼 뒤 LLM 탭으로 이동해 "서비스·키·모델을 고른 뒤 [설정 적용]" 안내. 확인창 문구 테스트(`test_web_ui_static.py`) 갱신.
-- [ ] **U11** 업데이트: 클릭 시 확인창(버전·용량·서버가 멈추고 패널이 다시 뜸·미적용 변경 경고). 오류는 사람 말(릴리스 없음·연결 실패·검증 실패). 서버가 예외 종류를 구분해 코드로 보낸다.
-- [ ] **U12** 다운로드: 받은 양이 있으면 취소 확인, 실패 행 빨강 + [다시 시도], 오류 사람 말(S4 D17과 같은 코드 사용).
-- [ ] **U13** 컨셉 생성: 칸이 비어 있지 않으면 덮기 전 확인 + [이전 글로 되돌리기](한 번), 문구 "상단 '적용'" → 실제 위치, "클라이언트에서 이관됨" 정리.
-- [ ] **검증 신규 N2**: DB 복원·로그 초기화 뒤 DB 브라우저 표와 기억 탭을 다시 읽는다(복원 뒤 옛 행 기준 편집 방지).
-- [ ] **검증 신규 N3**: 업데이트 staged 이후 [취소] 버튼 끔(S4 D12와 짝).
+- [x] **U2** [프로그램 종료]: 서버 실행 중·다운로드 진행 중·미적용 변경 중 하나라도 있으면 그 내용을 나열한 확인창. 네이티브 창 닫기는 `window.events.closing` 핸들러로 같은 조건 확인(`confirm_close=True`는 쓰지 않는다 — 프로그램 종료 때도 확인창이 떠서 창만 남음). 종료 중(`shutdown_event`)이면 통과.
+- [x] **U3** 사이드바 하단 묶음([설정 적용]·[프로그램 종료]·언어·설명서 링크)을 `position: sticky; bottom: 0`으로. 700px 높이에서 보이는지 브라우저 확인.
+- [x] **U4** 모니터링 표시등: 상태 낱말(실행 중/준비 중/꺼짐/오류)과 `title`, 꺼짐은 회색·오류만 빨강, 음성인식 표시등 추가, "발신" → "클라이언트 연결"(연결됨/없음).
+- [x] **U10** API 입력칸 `grow`, `[hidden]{display:none!important}`, `input[type=date]` 어두운 색 + `:root{color-scheme:dark}`, [저장] → "키 저장".
+- [x] **U15** 이름 통일: 메뉴 "TTS/필터/RAG" → "음성·감정·검색", 예/네 통일(네/아니오), 로그 [삭제] → [비우기], 음성인식 상태 원문 번역, 기억 탭 "윈도우 경계 log …" → 사람 말.
+- [x] **U16** `boot()` 실패 시 카드 + [다시 시도], WS 끊김 배너, 핸들러 예외 격리(try/catch), `document.hidden`이면 1초 폴링 생략(복귀 시 즉시 재확인).
+- [x] **U18** 미적용 표시에 바뀐 탭 이름을 나열(탭 버튼에 점), "변경 취소" 버튼(설정을 다시 읽어 폼 복원).
+- [x] **D6** [서버 설정 초기화]·DB 복원·serverSettings 셀 편집 성공 뒤 페이지를 새로 읽는다(`location.reload()` — `applyConfig`의 "목록에 없는 값은 유지" 규칙 때문에 부분 갱신은 불완전). 서버 `import_db` 성공 뒤 `server_config.reload()`. `server_config.py` 머리 주석과 일치시킨다.
+- [x] **U6** 첫 API 전환: 대상이 API이고 모델 ID가 비어 있으면 저장하지 않고 화면만 바꾼 뒤 LLM 탭으로 이동해 "서비스·키·모델을 고른 뒤 [설정 적용]" 안내. 확인창 문구 테스트(`test_web_ui_static.py`) 갱신.
+- [x] **U11** 업데이트: 클릭 시 확인창(버전·용량·서버가 멈추고 패널이 다시 뜸·미적용 변경 경고). 오류는 사람 말(릴리스 없음·연결 실패·검증 실패). 서버가 예외 종류를 구분해 코드로 보낸다.
+- [x] **U12** 다운로드: 받은 양이 있으면 취소 확인, 실패 행 빨강 + [다시 시도], 오류 사람 말(S4 D17과 같은 코드 사용).
+- [x] **U13** 컨셉 생성: 칸이 비어 있지 않으면 덮기 전 확인 + [이전 글로 되돌리기](한 번), 문구 "상단 '적용'" → 실제 위치, "클라이언트에서 이관됨" 정리.
+- [x] **검증 신규 N2**: DB 복원·로그 초기화 뒤 DB 브라우저 표와 기억 탭을 다시 읽는다(복원 뒤 옛 행 기준 편집 방지).
+- [x] **검증 신규 N3**: 업데이트 staged 이후 [취소] 버튼 끔(S4 D12와 짝).
 
 ### W2. 웹 패널 2
 
 - [ ] **U1** 결과 알림: 사이드바 [설정 적용] 위 한 줄 알림(성공 초록·경고 노랑·실패 빨강, 실패는 닫을 때까지 유지, 누르면 모니터링 탭). 각 탭의 `log()` 래퍼에서 분기(서버 WS 로그 핸들러는 건드리지 않는다).
 - [ ] **U5** 라이브러리: `/api/state.downloads`에 `installed`·`size_bytes`(알면)·`available`을 싣고 행에 "설치됨" 배지·용량·"다시 받기"; 리포 ID가 빈 항목은 처음부터 비활성 + "준비 중"; ASR 1.7B는 설치 전 비활성. 설치 판정은 스레드에서.
-- [ ] **U7** 숫자 입력: change 때 칸 옆 사유, 적용 시 범위 밖이면 차단(기존 저장값이 범위 밖이면 경고만). 범위를 API 화면과 맞춤(temperature 0~2, top_p 0~1, min_p 0~1, top_k 0~200, 반복 벌점 0.5~2, presence/frequency −2~2, 컨텍스트 2048~262144, 스레드 1~코어 수). 컨텍스트에 단위 "토큰"과 자비스 하한 경고(도구 목록 + 3,000). 빈 칸 기본값을 DB 기본값과 맞춤(temperature 0.8).
+- [ ] **U7** 숫자 입력: change 때 칸 옆 사유, 적용 시 범위 밖이면 차단(기존 저장값이 범위 밖이면 경고만). 서버 PUT `/api/config`도 숫자 키가 숫자로 해석되지 않으면 400(사유)을 돌려준다(S1 D5의 기본값 대체는 마지막 방어선 — S1 검토 후속). 범위를 API 화면과 맞춤(temperature 0~2, top_p 0~1, min_p 0~1, top_k 0~200, 반복 벌점 0.5~2, presence/frequency −2~2, 컨텍스트 2048~262144, 스레드 1~코어 수). 컨텍스트에 단위 "토큰"과 자비스 하한 경고(도구 목록 + 3,000). 빈 칸 기본값을 DB 기본값과 맞춤(temperature 0.8).
 - [ ] **U8** 첫 실행 카드: 준비가 끝나기 전까지 모니터링 탭 위에 "시작하기"(① 필수 파일 n/7 ② 대화 모델 ③ 캐릭터 ④ 시작, 각 탭 이동 버튼). [시작]을 누를 때 같은 점검으로 빠진 것을 확인창에 나열. 점검은 GPU 재열거 없이(기동 점검 결과 재사용).
 - [ ] **U9** LLM 탭: 설명서(`docs/manual/ko/server/llm.md`)의 쉬운 문장을 카드 아래 한 줄로. MTP·SWA·캐시 양자화·GPU 레이어·분할·샘플링은 `<details>` "고급 설정"으로 접고, 샘플링에 [기본값으로]. id와 이벤트 위임 유지.
 - [ ] **U14** 접근성: 숫자·select에 `for`/`id`, 파일 선택기·DB 표·사용량 행에 tabindex + Enter/Space, 모달 Esc 닫기, 토글 글자 대비 4.5:1 이상.
@@ -248,14 +248,14 @@
 ### W3. 웹 패널 3 (서버 기능 화면)
 S4·S7·S8의 새 설정·동작에 화면을 붙인다: 진단 로그 파일 토글(D18), DB 자동 백업 켜기·보관 개수(D19), "다른 기기에서 접속 허용" 토글과 접속 토큰 만들기·복사·끄기(S2 2단계), 서버 자동 시작·로그인 시 패널 실행 토글(F11 — 관리 앱 쪽 구현 포함: 패널 기동 시 `supervisor.start()`, HKCU Run 등록은 `winreg`), 기억 탭 [새 대화 시작](F3), DB 탭 [대화 내보내기](F9), [진단 묶음 저장](F12), 캐릭터 탭 프로필 저장·불러오기(F16), [설정 적용] 부제에 재시작 필요 여부(F17), TTS 탭 [미리듣기](F18)·말 속도(F24).
 
-### K1. 클라이언트 공개 차단·씬
+### K1. 클라이언트 공개 차단·씬 — ✅ 8d221ba0(검토 승인, 사소 후속은 K3로)
 
-- [ ] **R6(씬)** `MainScene.unity`의 영속 호출 `SendRestartingToServer`를 초기화 탭 ResetButton·비밀번호 탭 PasswordApplyButton·잠금 확인 카드 ConfirmOk·ConfirmCancel에서 지운다(일회성 에디터 도구를 만들어 배치로 실행하고 씬 저장, 도구는 남겨 둔다). 의도된 "서버 재부팅" 버튼만 남기고 그 버튼에는 확인 카드(런타임 생성, 기존 확인 카드 스타일)를 붙인다. EditMode 테스트: 씬 YAML에서 `SendRestartingToServer` 영속 호출이 허용된 버튼 하나뿐인지.
-- [ ] **R5** `scripts/package-release.ps1`을 허용 목록 방식으로: `OpenMascotAI.exe`, `UnityPlayer.dll`, `GameAssembly.dll`, `baselib.dll`, `UnityCrashHandler64.exe`, `D3D12/`, `OpenMascotAI_Data/`(단 `Plugins/ARM64/`, `StreamingAssets/Keyword/` 제외), `CharacterPacks/`, 고지 파일(`THIRD_PARTY_NOTICES.md`, `LICENSE`). 서버 zip에서 `tests/`·`devtools/`·`docs/`·`CLAUDE.md` 제외(G8). `Intro/Model/UpdatePlan.cs` 금지 접두어에 `Jarvis/`. `Editor/PlayerBuild.cs`가 빌드 뒤 exe 옆 `version.txt`(bundleVersion)를 쓰고 `Plugins/ARM64`·`StreamingAssets/Keyword`를 산출물에서 지운다(G13). 패키징은 `version.txt`와 ProjectSettings 버전이 다르면 중단. 테스트: UpdatePlan 금지 접두어, PlayerBuild 후처리의 순수 부분.
-- [ ] **R8** 잠금: 잠금 확인 카드에 "비밀번호를 바꾼 적이 없다면 3545"; 잠금 화면에 [비밀번호를 잊었나요?] → 2단계 확인 → 설정 초기화(기존 초기화 경로) 후 재시작; 잠글 때 로그창·매핑 창도 닫기; 비밀번호 변경 성공 문구. 런타임 생성 UI는 기존 확인 카드·폰트 토큰 스타일로.
-- [ ] **D35** 비밀번호 탭 마지막 칸 Enter(`GUI/InputHandler.cs`의 Enter 판정만 끝값 포함).
-- [ ] **D33** 창 닫힘 콜백의 SetActive 오류: `WindowAnimator.OnDisable`에서 부르는 닫힘 콜백이 비활성화 도중 `SetActive`를 부르지 않게(다음 프레임으로 미루거나 이미 비활성화 중이면 건너뜀). "닫힘 콜백은 정확히 1회"와 "알파 0 프레임 렌더 금지" 유지. `-uianimdebug` 덤프로 확인.
-- [ ] **D34** 사운드 탭 출력 장치 드롭다운 높이를 행 높이에 맞춘다(`Editor/SoundTabBaker.cs` + SelfCheck + 재베이크).
+- [x] **R6(씬)** `MainScene.unity`의 영속 호출 `SendRestartingToServer`를 초기화 탭 ResetButton·비밀번호 탭 PasswordApplyButton·잠금 확인 카드 ConfirmOk·ConfirmCancel에서 지운다(일회성 에디터 도구를 만들어 배치로 실행하고 씬 저장, 도구는 남겨 둔다). 의도된 "서버 재부팅" 버튼만 남기고 그 버튼에는 확인 카드(런타임 생성, 기존 확인 카드 스타일)를 붙인다. EditMode 테스트: 씬 YAML에서 `SendRestartingToServer` 영속 호출이 허용된 버튼 하나뿐인지.
+- [x] **R5** `scripts/package-release.ps1`을 허용 목록 방식으로: `OpenMascotAI.exe`, `UnityPlayer.dll`, `GameAssembly.dll`, `baselib.dll`, `UnityCrashHandler64.exe`, `D3D12/`, `OpenMascotAI_Data/`(단 `Plugins/ARM64/`, `StreamingAssets/Keyword/` 제외), `CharacterPacks/`, 고지 파일(`THIRD_PARTY_NOTICES.md`, `LICENSE`). 서버 zip에서 `tests/`·`devtools/`·`docs/`·`CLAUDE.md` 제외(G8). `Intro/Model/UpdatePlan.cs` 금지 접두어에 `Jarvis/`. `Editor/PlayerBuild.cs`가 빌드 뒤 exe 옆 `version.txt`(bundleVersion)를 쓰고 `Plugins/ARM64`·`StreamingAssets/Keyword`를 산출물에서 지운다(G13). 패키징은 `version.txt`와 ProjectSettings 버전이 다르면 중단. 테스트: UpdatePlan 금지 접두어, PlayerBuild 후처리의 순수 부분.
+- [x] **R8** 잠금: 잠금 확인 카드에 "비밀번호를 바꾼 적이 없다면 3545"; 잠금 화면에 [비밀번호를 잊었나요?] → 2단계 확인 → 설정 초기화(기존 초기화 경로) 후 재시작; 잠글 때 로그창·매핑 창도 닫기; 비밀번호 변경 성공 문구. 런타임 생성 UI는 기존 확인 카드·폰트 토큰 스타일로.
+- [x] **D35** 비밀번호 탭 마지막 칸 Enter(`GUI/InputHandler.cs`의 Enter 판정만 끝값 포함).
+- [x] **D33** 창 닫힘 콜백의 SetActive 오류: `WindowAnimator.OnDisable`에서 부르는 닫힘 콜백이 비활성화 도중 `SetActive`를 부르지 않게(다음 프레임으로 미루거나 이미 비활성화 중이면 건너뜀). "닫힘 콜백은 정확히 1회"와 "알파 0 프레임 렌더 금지" 유지. `-uianimdebug` 덤프로 확인.
+- [x] **D34** 사운드 탭 출력 장치 드롭다운 높이를 행 높이에 맞춘다(`Editor/SoundTabBaker.cs` + SelfCheck + 재베이크).
 
 ### K2. 클라이언트 견고성 1
 
@@ -352,5 +352,6 @@ S4·S7·S8의 새 설정·동작에 화면을 붙인다: 진단 로그 파일 �
 - [ ] **R11** 루트 `LICENSE`(하위 LICENSE와 같은 MIT 본문 확인 뒤), README의 기본 캐릭터 팩·폰트 안내 정정.
 - [ ] **M1~M15** 보고서 §7 각 줄 정정(한·영). 새 기능(F3·F5·F8·F10·F13·F14·F22·F23·F24, 접속 허용·토큰, 자동 백업, 진단 로그) 설명 추가. 제거·재설치 절(M14), 시작하기 보강(M15).
 - [ ] API 모드 최소 설치 절(조사 A8 #20): requirements.txt → 패널 → API 키 → 시작, 감정 모델만 선택.
+- [ ] 파이썬 버전 표기(S1 검토 중 발견): 루트 `README.md` 100행 부근 "Python 3.11~3.13"은 틀리다 — `Core/observe/handler.py`가 3.12+ 전용 문법(f-string 식 안의 백슬래시)을 쓴다. 설치 문서 전부 "3.12 이상(권장 3.13)"으로.
 - [ ] 릴리스 점검표 `docs/release-checklist.md`: 기능별 수동 실측 항목을 한 장으로.
 - [ ] 최종 검증: 서버 전체 테스트, i18n, EditMode, 빌드, 실서버 + 실빌드 종단 확인(채팅·자비스·리얼톡·새 대화·조용한 모드·핫키), 클라이언트 유휴 재측정, kv_probe 재측정.

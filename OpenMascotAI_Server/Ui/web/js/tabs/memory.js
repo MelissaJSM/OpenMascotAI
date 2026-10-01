@@ -14,6 +14,7 @@
 //   · 편집 중(editingId)에는 새로고침·다른 행 수정·삭제를 막는다 — 입력 중인 내용이 렌더로 날아가지 않게
 //   · 메모는 사실 편집 뒤 refresh()마다 다시 읽지만, 저장 안 한 변경(noteLoaded와 다름)이 있으면 덮어쓰지 않는다
 //   · 편집은 메인 서버 재시작 없이 다음 턴부터 반영된다(메인 서버가 매 턴 DB를 읽는다)
+//   · DB 탭이 대화 로그를 초기화하면(window 이벤트 oma:db-changed) 목록을 다시 읽는다 — 옛 행이 남지 않게(보고서 N2)
 // EN: Memory tab — long-term memory toggle, user note textarea and the per-fact table (inline edit/delete, scoped
 //     clears) over /api/memory/*. main.js calls init/applyConfig/collectConfig.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -84,7 +85,7 @@ export function init(_state) {
       <h3>${t("장기기억 (사실 기억)")}</h3>
       <div class="row">
         <fieldset><legend>${t("장기기억 사용")}</legend>
-          ${radioHtml("mem-enable", t("네"), "yes", true)}
+          ${radioHtml("mem-enable", t("예"), "yes", true)}
           ${radioHtml("mem-enable", t("아니오"), "no", false)}
         </fieldset>
         <span id="mem-stats" class="muted">${t("기억 {0} / {1}건", 0, 0)}</span>
@@ -124,6 +125,11 @@ export function init(_state) {
   document.getElementById("mem-clear-user").addEventListener("click", onClearUser);
   document.getElementById("mem-note").addEventListener("input", updateNoteCount);
   document.getElementById("mem-note-save").addEventListener("click", onSaveNote);
+  // DB 탭이 대화 로그를 초기화하면 추출된 기억도 지워진다 — 옛 목록을 보이지 않게 다시 읽는다(보고서 N2).
+  // 편집 중이면 입력을 지키려고 건너뛴다(사용자가 [새로고침]으로 다시 읽는다).
+  window.addEventListener("oma:db-changed", () => {
+    if (editingId === null) withBusy(null, refresh);
+  });
   refresh();
 }
 
@@ -154,10 +160,9 @@ async function refresh() {
       return;
     }
     facts = out.facts || [];
-    stats.textContent =
-      t("기억 {0} / {1}건 · 윈도우 경계 log {2} · 추출 log {3}까지",
-        out.count ?? facts.length, out.max ?? "-", out.window_start_log_id ?? "-", out.last_fact_log_id ?? "-") +
-      (out.enabled === false ? " · " + t("장기기억 꺼짐(설정 적용 전)") : "");
+    stats.textContent = [t("기억 {0} / {1}건", out.count ?? facts.length, out.max ?? "-"),
+                         ...memoryRangeText(out),
+                         ...(out.enabled === false ? [t("장기기억 꺼짐(설정 적용 전)")] : [])].join(" · ");
     renderGrid();
   } catch (err) {
     stats.textContent = t("조회 실패 — 서버 로그 확인");
@@ -165,6 +170,23 @@ async function refresh() {
   } finally {
     await loadNote();     // 사실 조회 성공·실패와 무관하게 메모는 따로 읽는다
   }
+}
+
+// 현황 줄의 두 경계(보고서 U15) — window_start_log_id: 히스토리 창에서 밀려난 마지막 대화(창은 그다음 대화부터 —
+// db.fetch_logs_after. 이 번호까지의 대화에서 나온 사실이 "노출 중"), last_fact_log_id: 사실 추출을 마친 마지막 대화.
+// 0은 "처음부터"·"아직 없음", 값이 없으면(구 서버) 생략.
+/** facts 응답의 경계 id 두 개를 사람 말 조각 목록으로("히스토리 창: n번 대화 다음부터"·"추출 완료: m번 대화까지"). */
+function memoryRangeText(out) {
+  const parts = [];
+  const start = out.window_start_log_id;
+  if (start !== undefined && start !== null) {
+    parts.push(Number(start) > 0 ? t("히스토리 창: {0}번 대화 다음부터", start) : t("히스토리 창: 처음부터"));
+  }
+  const done = out.last_fact_log_id;
+  if (done !== undefined && done !== null) {
+    parts.push(Number(done) > 0 ? t("추출 완료: {0}번 대화까지", done) : t("추출 완료: 아직 없음"));
+  }
+  return parts;
 }
 
 // ── 직접 남기는 기억(사용자 메모) ────────────────────────────────────────────

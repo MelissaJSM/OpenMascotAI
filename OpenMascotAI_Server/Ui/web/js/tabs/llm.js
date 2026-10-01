@@ -13,6 +13,7 @@
 //     API 화면(#llm-api-view, llm/api_view.js)이 둘 다 DOM에 있고 하나만 보인다. 모드 값은 숨은
 //     #llm-provider-mode에 있으며 collectConfig는 양쪽 키를 항상 낸다(샘플링 4종만 보이는 화면 값).
 //     화면 전환(setProviderMode)은 모니터링 토글·설정 로드가 부르고, 저장은 main.js의 적용 흐름.
+//     모델 ID가 빈 첫 API 전환은 main.js가 저장하지 않고 화면만 바꾼 뒤 안내 카드를 켠다(apiModelId·showApiSetupNote, 보고서 U6).
 //   · 예상 VRAM(스펙 2026-09-10 4차 §3-4) — GPU 카드 슬롯마다 "예상 N / M GB (LLM · TTS · 감정 · ASR)" 줄.
 //     main.js가 setConfigCollector(collectAll)로 주입한 전체 폼 수집 함수로 POST /api/llm/vram-estimate를
 //     0.5초 디바운스 조회한다(다른 탭의 TTS·ASR 값도 계산에 들어간다). 트리거 = 이 탭의 input/change·
@@ -393,9 +394,12 @@ export function collectConfig() {
 }
 
 // 저장 성공 시에만 모델 선택 폴백 기준을 옮긴다(model_select.markSaved 참고).
-/** 저장 결과 훅(main.js) — 성공했을 때만 model_select의 폴백 기준을 옮긴다. */
+/** 저장 결과 훅(main.js) — 성공했을 때만 model_select의 폴백 기준을 옮기고 첫 API 전환 안내를 내린다. */
 export function onSaved(result) {
-  if (result && result.ok) modelSelect.markSaved();
+  if (result && result.ok) {
+    modelSelect.markSaved();
+    apiView.showSetupNote(false);
+  }
 }
 
 // ── 잡동사니 ─────────────────────────────────────────────────────────────────
@@ -425,8 +429,9 @@ export function setProviderMode(mode) {
   document.getElementById("llm-provider-mode").value = m;
   document.getElementById("llm-local-view").hidden = (m === "api");
   document.getElementById("llm-api-view").hidden = (m !== "api");
-  // 다른 탭(모니터링 토글·TTS 탭 안내)이 "폼에서 고른 모드"를 따라가도록 알린다 — 저장이 거부돼
-  // 저장 모드와 어긋난 동안에도 화면끼리는 일관되게 보여야 한다(탭끼리는 import하지 않는다).
+  if (m !== "api") apiView.showSetupNote(false);   // 첫 API 전환을 그만두고 로컬로 돌아왔다
+  // 다른 탭(모니터링 토글·TTS 탭 안내)이 "폼에서 고른 모드"를 따라가도록 알린다 — 첫 API 전환이 화면만 바꿨거나
+  // 저장이 거부돼 저장 모드와 어긋난 동안에도 화면끼리는 일관되게 보여야 한다(탭끼리는 import하지 않는다).
   window.dispatchEvent(new CustomEvent("oma:provider-mode-view", { detail: { mode: m } }));
   scheduleEstimate();                // API 모드는 LLM 몫이 빠진다(§3-4) — 모드 전환도 폼 변경이다
 }
@@ -434,4 +439,14 @@ export function setProviderMode(mode) {
 /** 폼이 현재 보여주는 프로바이더 모드("local" 또는 "api"). */
 export function providerMode() {
   return document.getElementById("llm-provider-mode").value;
+}
+
+/** API 화면 폼의 모델 ID(비어 있으면 "") — main.js가 첫 API 전환(저장 없이 안내)을 가를 때 읽는다(보고서 U6). */
+export function apiModelId() {
+  return apiView.modelId();
+}
+
+/** 첫 API 전환 안내 카드를 보이거나 숨긴다 — main.js가 모델 ID 없이 API로 바꿀 때 켠다. */
+export function showApiSetupNote(show) {
+  apiView.showSetupNote(show);
 }

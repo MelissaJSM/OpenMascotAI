@@ -96,7 +96,7 @@ export function init(state) {
       <h3>${t("웹 검색")}</h3>
       <div class="row">
         <fieldset><legend>${t("웹 검색 사용")}</legend>
-          ${radioHtml("tf-web", t("네"), "yes", true)}
+          ${radioHtml("tf-web", t("예"), "yes", true)}
           ${radioHtml("tf-web", t("아니오"), "no", false)}
         </fieldset>
         <span class="muted grow">${t("일반 채팅에서 모델이 필요할 때 스스로 웹을 검색합니다(자비스 모드는 항상 사용). 아니오면 검색 없이 대화만 합니다.")}</span>

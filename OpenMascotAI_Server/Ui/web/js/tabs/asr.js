@@ -2,7 +2,7 @@
 // Ui/web/js/tabs/asr.js
 // 음성인식 탭 — Qwen3-ASR 온오프·모델 선택·보조 GPU 슬롯 + 1.7B 선택 다운로드.
 // 클라 Whisper → 서버 Qwen3-ASR 전환(2026-08-13)의 관리 UI.
-//   · 온오프 라디오(기본 아니오) — 꺼짐이면 모델/GPU 그룹 disabled
+//   · 온오프 라디오(예/아니오, 기본 아니오) — 꺼짐이면 모델/GPU 그룹 disabled
 //     (ttsfilter의 updateTtsUiState와 같은 규칙 — 잠겨도 체크/선택 상태는 보존)
 //   · 모델 select: 0.6b(기본 다운로드) / 1.7b(선택 다운로드 — 아래 카드에서 받는다)
 //   · 보조 GPU 슬롯: 단일 선택 / 선택 없으면 슬롯 0 기본 / 저장은 Vulkan gpu_id
@@ -14,8 +14,8 @@
 //     선례를 그대로 따른 것이다.
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
 //   · 서비스 상태: supervisor.snapshot()의 "asr" 키(disabled/booting/running/
-//     error/stopped)를 ws "status" 이벤트로 받아 `상태 : {문자열}`로 표시한다
-//     (monitoring 탭이 같은 이벤트로 램프를 갱신하는 것과 동일 계약).
+//     error/stopped)를 ws "status" 이벤트로 받아 `상태 : {낱말}`로 표시한다 — 낱말은 모니터링 표시등과
+//     같은 service_state.js 규칙(monitoring 탭이 같은 이벤트로 표시등을 갱신하는 것과 동일 계약).
 //   · 1.7B 다운로드: POST /api/downloads/Asr17/start — 진행/완료/실패는
 //     ws "download_progress"(key="Asr17")가 소유한다 (library 탭과 같은 계약).
 //   · 저사양 프리셋(4차 §2) — 모니터링 탭 버튼의 window 이벤트 oma:apply-low-vram-preset를 받아
@@ -28,6 +28,7 @@
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { listSignature, usageText } from "../gpu_util.js";
+import { serviceState } from "../service_state.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
 // 모델 콤보 — value는 저장되는 ASR_MODEL 값(server_config.ASR.ASR_MODEL: "0.6b"|"1.7b"). 라벨은 원문 — 그릴 때 t(label)
@@ -58,7 +59,7 @@ export function init(state) {
         <span id="asr-status" class="muted">${t("상태 : {0}", "-")}</span></div>
       <div class="row">
         <fieldset><legend>${t("음성인식 사용")}</legend>
-          ${radioHtml("asr-enable", t("네"), "yes", false)}
+          ${radioHtml("asr-enable", t("예"), "yes", false)}
           ${radioHtml("asr-enable", t("아니오"), "no", true)}
         </fieldset>
       </div>
@@ -127,11 +128,14 @@ export function init(state) {
 
 // ── 서비스 상태 표시 ─────────────────────────────────────────────────────────
 // ws "status" payload = supervisor.snapshot() — {overall, in, out, llm, tts, asr,
-// audio, error_hint, running}. 여기서는 "asr" 문자열만 그대로 보여준다.
-/** ws "status" 페이로드의 asr 문자열을 상태 라벨에 그대로 표시한다. */
+// audio, error_hint, running}. 여기서는 "asr" 상태값을 모니터링 표시등과 같은 낱말(실행 중·준비 중·꺼짐·오류·
+// 사용 안 함)로 보여준다 — 원문(stopped 등)을 그대로 내보이지 않는다(보고서 U15).
+/** ws "status" 페이로드의 asr 상태값을 사람 말로 바꿔 상태 라벨에 표시한다(값이 없으면 "-"). */
 function applyServiceStatus(s) {
   const el = document.getElementById("asr-status");
-  if (el) el.textContent = t("상태 : {0}", (s && s.asr) || "-");
+  if (!el) return;
+  const raw = s && s.asr;
+  el.textContent = t("상태 : {0}", raw ? t(serviceState(raw).word) : "-");
 }
 
 // ── 온오프 종속 위젯 활성화 (ttsfilter updateTtsUiState와 같은 규칙) ──────────

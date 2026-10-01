@@ -50,10 +50,12 @@ def test_fetch_without_sidecar_has_empty_sha_url(monkeypatch):
 
 
 def test_fetch_raises_when_server_zip_missing(monkeypatch):
+    """최신 릴리스에 서버 zip이 없으면 IncompleteRelease(RuntimeError) — 업데이트 서비스가 no_release로 알린다(U11)."""
     _patch(monkeypatch, _payload(assets=[{"name": "OpenMascotAI-v1.2.6-win64.zip",
                                           "browser_download_url": "https://e/c.zip"}]))
-    with pytest.raises(RuntimeError):
+    with pytest.raises(feed.IncompleteRelease):
         feed.fetch_latest(feed.LATEST_API_URL)
+    assert issubclass(feed.IncompleteRelease, RuntimeError)
 
 
 def test_fetch_propagates_network_error(monkeypatch):

@@ -51,11 +51,6 @@
       "ctx": ""
     },
     {
-      "ko": "(경고 있음)",
-      "en": "(with warnings)",
-      "ctx": ""
-    },
-    {
       "ko": "(기록 없음)",
       "en": "(no records)",
       "ctx": ""
@@ -121,6 +116,11 @@
       "ctx": ""
     },
     {
+      "ko": "API 모드 준비 — LLM 탭에서 서비스·키·모델 ID를 고른 뒤 [설정 적용]을 누르세요",
+      "en": "Preparing API mode - in the LLM tab, choose a service, key and model ID, then press [Apply settings]",
+      "ctx": ""
+    },
+    {
       "ko": "API 모드: 외부 서비스로 생성합니다(토큰 과금)",
       "en": "API mode: generates with an external service (tokens are billed)",
       "ctx": ""
@@ -128,6 +128,11 @@
     {
       "ko": "API 모드는 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)를 쓰는 모드입니다.",
       "en": "API mode uses an external LLM service (OpenAI, Gemini, etc.) when your graphics card is low on memory.",
+      "ctx": ""
+    },
+    {
+      "ko": "API 모드로 바꾸는 중",
+      "en": "Switching to API mode",
       "ctx": ""
     },
     {
@@ -396,6 +401,16 @@
       "ctx": ""
     },
     {
+      "ko": "GitHub 요청 한도를 넘었습니다 — 잠시 뒤(길어도 1시간) 다시 확인하세요",
+      "en": "GitHub request limit reached - check again later (it resets within an hour)",
+      "ctx": ""
+    },
+    {
+      "ko": "GitHub에 연결하지 못했습니다 — 인터넷 연결을 확인하세요",
+      "en": "Couldn't reach GitHub - check your internet connection",
+      "ctx": ""
+    },
+    {
       "ko": "GptSoVits (TTS 구동/모델)",
       "en": "GptSoVits (TTS runtime/models)",
       "ctx": ""
@@ -426,13 +441,18 @@
       "ctx": ""
     },
     {
+      "ko": "LLM 탭에 정해 둔 모델 {0}(으)로 전환합니다.",
+      "en": "Switches to the model set in the LLM tab: {0}.",
+      "ctx": ""
+    },
+    {
       "ko": "LLM 탭에서 모델 ID를 고르세요",
       "en": "Choose a model ID in the LLM tab",
       "ctx": ""
     },
     {
-      "ko": "LLM 탭에서 모델 ID를 먼저 골라야 합니다(없으면 저장이 거부됩니다).",
-      "en": "Pick a model ID in the LLM tab first (saving is rejected without one).",
+      "ko": "LLM 탭을 불러오지 못해 로컬·API 모드를 바꿀 수 없습니다 — 페이지를 새로 읽어 보세요",
+      "en": "The LLM tab failed to load, so the Local/API mode can't be changed - try reloading the page",
       "ctx": ""
     },
     {
@@ -586,11 +606,6 @@
       "ctx": ""
     },
     {
-      "ko": "TTS/필터/RAG",
-      "en": "TTS/Filter/RAG",
-      "ctx": ""
-    },
-    {
       "ko": "TTS_REF_AUDIO_OVERRIDES: JSON을 해석할 수 없습니다",
       "en": "TTS_REF_AUDIO_OVERRIDES: couldn't parse the JSON",
       "ctx": ""
@@ -688,11 +703,6 @@
     {
       "ko": "[DB 가져오기] 실패: {0}",
       "en": "[DB import] Failed: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "[DB 가져오기] 완료",
-      "en": "[DB import] Done",
       "ctx": ""
     },
     {
@@ -828,11 +838,6 @@
     {
       "ko": "[설정 초기화] 실패",
       "en": "[Settings reset] Failed",
-      "ctx": ""
-    },
-    {
-      "ko": "[설정 초기화] 완료",
-      "en": "[Settings reset] Done",
       "ctx": ""
     },
     {
@@ -1031,6 +1036,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0} 다운로드를 취소할까요?",
+      "en": "Cancel the {0} download?",
+      "ctx": ""
+    },
+    {
       "ko": "{0} 런타임 DLL({1})이 없습니다: {2}\n라이브러리 탭에서 llama.cpp ({0})를 다시 다운로드하세요.",
       "en": "{0} runtime DLL ({1}) is missing: {2}\nDownload llama.cpp ({0}) again from the Library tab.",
       "ctx": ""
@@ -1071,6 +1081,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0} 탭 초기화 실패로 이 탭의 설정은 저장에서 제외됩니다(저장된 값은 그대로 둡니다)",
+      "en": "The {0} tab failed to load, so its settings are left out of saving (the saved values stay as they are)",
+      "ctx": ""
+    },
+    {
       "ko": "{0}: {1}건 삭제",
       "en": "{0}: {1} deleted",
       "ctx": ""
@@ -1098,6 +1113,21 @@
     {
       "ko": "{캐릭터}-{모델키 소문자}.lora.gguf",
       "en": "{character}-{model key in lowercase}.lora.gguf",
+      "ctx": ""
+    },
+    {
+      "ko": "· 다운로드가 진행 중입니다 — 받던 파일은 지워질 수 있습니다.",
+      "en": "· A download is in progress - partly downloaded files may be deleted.",
+      "ctx": ""
+    },
+    {
+      "ko": "· 메인 서버가 실행 중입니다 — 진행 중인 대화·음성이 끊깁니다.",
+      "en": "· The main server is running - conversations and speech in progress will stop.",
+      "ctx": ""
+    },
+    {
+      "ko": "· 적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다.",
+      "en": "· You have settings changes that are not applied - they will be lost.",
       "ctx": ""
     },
     {
@@ -1306,6 +1336,26 @@
       "ctx": ""
     },
     {
+      "ko": "관리 서버가 응답하지 않습니다.",
+      "en": "The management server is not responding.",
+      "ctx": ""
+    },
+    {
+      "ko": "관리 서버에 요청하지 못했습니다",
+      "en": "Couldn't reach the management server",
+      "ctx": ""
+    },
+    {
+      "ko": "관리 서버와 연결이 끊겼습니다 — 다시 연결하는 중…",
+      "en": "Lost connection to the management server - reconnecting...",
+      "ctx": ""
+    },
+    {
+      "ko": "관리 패널을 불러오지 못했습니다",
+      "en": "Couldn't load the control panel",
+      "ctx": ""
+    },
+    {
       "ko": "관찰",
       "en": "RealTalk",
       "ctx": ""
@@ -1356,6 +1406,11 @@
       "ctx": ""
     },
     {
+      "ko": "그만두려면 모니터링 탭에서 [로컬]을 누르세요.",
+      "en": "To cancel, press [Local] in the Monitoring tab.",
+      "ctx": ""
+    },
+    {
       "ko": "금지사항",
       "en": "Taboos",
       "ctx": ""
@@ -1403,11 +1458,6 @@
     {
       "ko": "기억 {0} / {1}건",
       "en": "Memories {0} / {1}",
-      "ctx": ""
-    },
-    {
-      "ko": "기억 {0} / {1}건 · 윈도우 경계 log {2} · 추출 log {3}까지",
-      "en": "Memories {0} / {1} · window boundary log {2} · extracted up to log {3}",
       "ctx": ""
     },
     {
@@ -1526,11 +1576,6 @@
       "ctx": ""
     },
     {
-      "ko": "네",
-      "en": "Yes",
-      "ctx": ""
-    },
-    {
       "ko": "네트워크를 확인하세요",
       "en": "check your network connection",
       "ctx": ""
@@ -1543,6 +1588,11 @@
     {
       "ko": "다른 셀을 편집 중입니다 — 저장(Enter)하거나 취소(Esc)한 뒤 시도하세요.",
       "en": "Another cell is being edited - save (Enter) or cancel (Esc) it first.",
+      "ctx": ""
+    },
+    {
+      "ko": "다시 시도",
+      "en": "Try again",
       "ctx": ""
     },
     {
@@ -1603,6 +1653,11 @@
     {
       "ko": "대화 로그를 모두 삭제하고 기억을 리셋했습니다.",
       "en": "All chat logs were deleted and memory was reset.",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델(이 PC의 llama-server 또는 외부 API)",
+      "en": "Chat model (llama-server on this PC or an external API)",
       "ctx": ""
     },
     {
@@ -1766,6 +1821,11 @@
       "ctx": ""
     },
     {
+      "ko": "메인 서버 — 캐릭터 앱의 요청을 받습니다",
+      "en": "Main server - receives requests from the character app",
+      "ctx": ""
+    },
+    {
       "ko": "메인 서버는 재시작 시 반영됩니다",
       "en": "Takes effect on the main server after a restart",
       "ctx": ""
@@ -1871,8 +1931,18 @@
       "ctx": ""
     },
     {
-      "ko": "발신",
-      "en": "Out",
+      "ko": "바뀐 탭: {0}",
+      "en": "Changed tabs: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "받은 뒤 서버를 멈추고 새 버전을 적용한 다음 관리 패널을 다시 시작합니다.",
+      "en": "After downloading, the server stops, the new version is applied and the control panel restarts.",
+      "ctx": ""
+    },
+    {
+      "ko": "받은 파일 검증에 실패했습니다 — 다시 시도하세요",
+      "en": "The downloaded file failed verification - try again",
       "ctx": ""
     },
     {
@@ -1888,6 +1958,11 @@
     {
       "ko": "변경 있음 (재시작)",
       "en": "Pending changes (restart)",
+      "ctx": ""
+    },
+    {
+      "ko": "변경 취소",
+      "en": "Discard changes",
       "ctx": ""
     },
     {
@@ -1931,6 +2006,11 @@
       "ctx": ""
     },
     {
+      "ko": "비우기",
+      "en": "Clear",
+      "ctx": ""
+    },
+    {
       "ko": "비율",
       "en": "Ratio",
       "ctx": ""
@@ -1953,6 +2033,11 @@
     {
       "ko": "사용 불가",
       "en": "Unavailable",
+      "ctx": ""
+    },
+    {
+      "ko": "사용 안 함",
+      "en": "disabled",
       "ctx": ""
     },
     {
@@ -2001,14 +2086,14 @@
       "ctx": ""
     },
     {
-      "ko": "삭제",
-      "en": "Delete",
+      "ko": "사유: {0}",
+      "en": "Reason: {0}",
       "ctx": ""
     },
     {
       "ko": "삭제",
-      "en": "Clear",
-      "ctx": "로그창"
+      "en": "Delete",
+      "ctx": ""
     },
     {
       "ko": "상업적 허용, 대신 반드시 출처 표기 / 개발자를 위변조하여 표기 금지",
@@ -2061,6 +2146,11 @@
       "ctx": ""
     },
     {
+      "ko": "상태: 권한 없음 — 폴더 쓰기 권한을 확인하세요",
+      "en": "Status: permission denied - check write access to the folder",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 다운로드 완료 — 설치 보류 (로그를 확인하세요)",
       "en": "Status: download complete - installation on hold (check the log)",
       "ctx": ""
@@ -2091,6 +2181,11 @@
       "ctx": ""
     },
     {
+      "ko": "상태: 시간 초과 — 잠시 뒤 다시 시도하세요",
+      "en": "Status: timed out - try again in a moment",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 시작 실패 — {0}",
       "en": "Status: couldn't start - {0}",
       "ctx": ""
@@ -2116,6 +2211,11 @@
       "ctx": ""
     },
     {
+      "ko": "상태: 연결 실패 — 인터넷 연결을 확인하고 다시 시도하세요",
+      "en": "Status: connection failed - check your internet connection and try again",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 연결 중...",
       "en": "Status: connecting...",
       "ctx": ""
@@ -2133,6 +2233,11 @@
     {
       "ko": "상태: 이미 설치됨 (최신 버전)",
       "en": "Status: already installed (latest version)",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 저장 공간 부족 — 공간을 비운 뒤 다시 시도하세요",
+      "en": "Status: not enough disk space - free up space and try again",
       "ctx": ""
     },
     {
@@ -2196,6 +2301,11 @@
       "ctx": ""
     },
     {
+      "ko": "새 버전: {0}",
+      "en": "New version: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "새로고침",
       "en": "Refresh",
       "ctx": ""
@@ -2211,8 +2321,13 @@
       "ctx": ""
     },
     {
-      "ko": "생성 결과를 검토·수정한 뒤 상단 '적용'으로 저장하세요",
-      "en": "Review and edit the result, then save it with Apply settings at the top",
+      "ko": "생성 결과를 검토·수정한 뒤 왼쪽 아래 [설정 적용]으로 저장하세요",
+      "en": "Review and edit the result, then save it with [Apply settings] at the bottom left",
+      "ctx": ""
+    },
+    {
+      "ko": "생성 뒤 [이전 글로 되돌리기]로 한 번 되돌릴 수 있습니다.",
+      "en": "After generating, you can undo it once with [Restore previous text].",
       "ctx": ""
     },
     {
@@ -2288,6 +2403,11 @@
     {
       "ko": "서비스",
       "en": "Service",
+      "ctx": ""
+    },
+    {
+      "ko": "서비스를 고르고 API 키를 저장한 뒤 모델 ID를 정하고, 왼쪽 아래 [설정 적용]을 누르세요. 적용하기 전까지는 지금 모드 그대로입니다.",
+      "en": "Choose a service, save the API key and set the model ID, then press [Apply settings] at the bottom left. Until you apply, the current mode stays as it is.",
       "ctx": ""
     },
     {
@@ -2371,6 +2491,11 @@
       "ctx": ""
     },
     {
+      "ko": "설정을 다시 읽지 못했습니다 — 관리 패널을 다시 시작하면 반영됩니다",
+      "en": "Couldn't reload the settings - restart the control panel to apply them",
+      "ctx": ""
+    },
+    {
       "ko": "설정을 저장하고 메인 서버를 재시작합니다.",
       "en": "This saves your settings and restarts the main server.",
       "ctx": ""
@@ -2451,6 +2576,11 @@
       "ctx": ""
     },
     {
+      "ko": "실행 중",
+      "en": "running",
+      "ctx": ""
+    },
+    {
       "ko": "실행 중: {0}",
       "en": "Running: {0}",
       "ctx": ""
@@ -2463,6 +2593,11 @@
     {
       "ko": "아니오",
       "en": "No",
+      "ctx": ""
+    },
+    {
+      "ko": "아직 받을 수 있는 서버 릴리스가 없습니다",
+      "en": "No server release is available yet",
       "ctx": ""
     },
     {
@@ -2501,6 +2636,11 @@
       "ctx": ""
     },
     {
+      "ko": "알 수 없는 오류 — System 로그를 확인하세요",
+      "en": "Unknown error - check the System log",
+      "ctx": ""
+    },
+    {
       "ko": "알 수 없는 프리셋: {0}",
       "en": "Unknown preset: {0}",
       "ctx": ""
@@ -2533,6 +2673,11 @@
     {
       "ko": "업데이트",
       "en": "Update",
+      "ctx": ""
+    },
+    {
+      "ko": "업데이트 실패 — {0}",
+      "en": "Update failed - {0}",
       "ctx": ""
     },
     {
@@ -2573,6 +2718,11 @@
     {
       "ko": "연결 테스트 뒤 목록에서 고르거나 직접 입력",
       "en": "Pick from the list after testing the connection, or type it in",
+      "ctx": ""
+    },
+    {
+      "ko": "연결됨",
+      "en": "connected",
       "ctx": ""
     },
     {
@@ -2626,6 +2776,11 @@
       "ctx": ""
     },
     {
+      "ko": "오류",
+      "en": "error",
+      "ctx": ""
+    },
+    {
       "ko": "오류 발생",
       "en": "Error",
       "ctx": ""
@@ -2636,8 +2791,8 @@
       "ctx": ""
     },
     {
-      "ko": "완료 — 컨셉을 확인하고 '적용'으로 저장하세요",
-      "en": "Done - check the concept and save with Apply settings",
+      "ko": "완료 — 컨셉을 확인하고 왼쪽 아래 [설정 적용]으로 저장하세요",
+      "en": "Done - review the concept and save it with [Apply settings] at the bottom left",
       "ctx": ""
     },
     {
@@ -2696,6 +2851,21 @@
       "ctx": ""
     },
     {
+      "ko": "음성 파일 서버 — 합성한 소리를 캐릭터 앱에 보냅니다",
+      "en": "Audio file server - sends synthesized speech to the character app",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 합성",
+      "en": "Speech synthesis",
+      "ctx": ""
+    },
+    {
+      "ko": "음성·감정·검색",
+      "en": "Voice/Emotion/Search",
+      "ctx": ""
+    },
+    {
       "ko": "음성인식",
       "en": "Speech recognition",
       "ctx": ""
@@ -2736,8 +2906,23 @@
       "ctx": ""
     },
     {
+      "ko": "이 칸을 저장하면 페이지를 새로 읽어 저장된 설정을 다시 불러옵니다.",
+      "en": "Saving this cell reloads the page with the saved settings.",
+      "ctx": ""
+    },
+    {
       "ko": "이 탭 설명서 ↗",
       "en": "Open manual for this tab ↗",
+      "ctx": ""
+    },
+    {
+      "ko": "이 탭을 불러오지 못했습니다",
+      "en": "Couldn't load this tab",
+      "ctx": ""
+    },
+    {
+      "ko": "이 탭의 설정은 저장에서 제외되고, 저장된 값은 그대로 둡니다.",
+      "en": "This tab's settings are left out of saving; the saved values stay as they are.",
       "ctx": ""
     },
     {
@@ -2811,6 +2996,16 @@
       "ctx": ""
     },
     {
+      "ko": "이전 글로 되돌리기",
+      "en": "Restore previous text",
+      "ctx": ""
+    },
+    {
+      "ko": "이전 컨셉으로 되돌렸습니다",
+      "en": "Restored the previous concept",
+      "ctx": ""
+    },
+    {
       "ko": "인적사항",
       "en": "Personal info",
       "ctx": ""
@@ -2878,6 +3073,11 @@
     {
       "ko": "재시작",
       "en": "Restart",
+      "ctx": ""
+    },
+    {
+      "ko": "재시작 중",
+      "en": "restarting",
       "ctx": ""
     },
     {
@@ -2971,6 +3171,36 @@
       "ctx": ""
     },
     {
+      "ko": "적용하지 않은 변경을 모두 버리고 마지막으로 저장된 설정으로 되돌립니다.",
+      "en": "All unapplied changes will be discarded and the last saved settings restored.",
+      "ctx": ""
+    },
+    {
+      "ko": "적용하지 않은 변경을 버리고 마지막으로 저장된 설정으로 되돌립니다",
+      "en": "Discard unapplied changes and restore the last saved settings",
+      "ctx": ""
+    },
+    {
+      "ko": "적용하지 않은 변경을 버리고 저장된 설정을 다시 불러왔습니다",
+      "en": "Discarded unapplied changes and reloaded the saved settings",
+      "ctx": ""
+    },
+    {
+      "ko": "적용하지 않은 변경이 있습니다",
+      "en": "Has unapplied changes",
+      "ctx": ""
+    },
+    {
+      "ko": "적용하지 않은 설정 변경도 사라집니다.",
+      "en": "Unapplied settings changes will also be lost.",
+      "ctx": ""
+    },
+    {
+      "ko": "적용하지 않은 설정 변경은 사라집니다 — 남기려면 먼저 [설정 적용]을 누르세요.",
+      "en": "Unapplied settings changes will be lost - press [Apply settings] first to keep them.",
+      "ctx": ""
+    },
+    {
       "ko": "적용하지 않은 설정 변경이 사라집니다. 언어를 바꿀까요?",
       "en": "Pending settings changes will be lost. Change the language?",
       "ctx": ""
@@ -3031,8 +3261,18 @@
       "ctx": ""
     },
     {
+      "ko": "종료할까요?",
+      "en": "Quit now?",
+      "ctx": ""
+    },
+    {
       "ko": "좋아하는 것",
       "en": "Likes",
+      "ctx": ""
+    },
+    {
+      "ko": "준비 중",
+      "en": "starting",
       "ctx": ""
     },
     {
@@ -3043,6 +3283,16 @@
     {
       "ko": "지금 업데이트",
       "en": "Update now",
+      "ctx": ""
+    },
+    {
+      "ko": "지금 컨셉을 새로 생성한 글로 바꿉니다.",
+      "en": "The current concept will be replaced with the newly generated text.",
+      "ctx": ""
+    },
+    {
+      "ko": "지금까지 받은 {0}은(는) 지워질 수 있습니다.",
+      "en": "The {0} downloaded so far may be deleted.",
       "ctx": ""
     },
     {
@@ -3098,6 +3348,11 @@
     {
       "ko": "진행 중인 대화·음성은 끊기고, 모델을 다시 불러오는 데 수십 초가 걸립니다.",
       "en": "Ongoing chat and audio will be cut off, and reloading the model takes tens of seconds.",
+      "ctx": ""
+    },
+    {
+      "ko": "진행 중인 대화·음성은 끊깁니다.",
+      "en": "Ongoing chat and audio will be cut off.",
       "ctx": ""
     },
     {
@@ -3216,6 +3471,16 @@
       "ctx": ""
     },
     {
+      "ko": "추출 완료: {0}번 대화까지",
+      "en": "Extracted up to conversation {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "추출 완료: 아직 없음",
+      "en": "Extracted: nothing yet",
+      "ctx": ""
+    },
+    {
       "ko": "추출된 기억 초기화",
       "en": "Reset extracted memories",
       "ctx": ""
@@ -3256,6 +3521,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 앱이 메인 서버에 연결돼 있는지",
+      "en": "Whether the character app is connected to the main server",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 이름",
       "en": "Character name",
       "ctx": ""
@@ -3268,6 +3538,11 @@
     {
       "ko": "캐릭터 컨셉",
       "en": "Character concept",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터가 대화에서 참고하는 사용자 정보입니다",
+      "en": "Information about you that the character uses in conversation",
       "ctx": ""
     },
     {
@@ -3346,13 +3621,18 @@
       "ctx": ""
     },
     {
-      "ko": "클라이언트에서 이관됨 — 여기서 입력합니다",
-      "en": "Moved from the client - enter it here",
+      "ko": "클라이언트 연결",
+      "en": "Client connection",
       "ctx": ""
     },
     {
       "ko": "클릭하면 용도별로 펼칩니다",
       "en": "Click to expand by purpose",
+      "ctx": ""
+    },
+    {
+      "ko": "키 저장",
+      "en": "Save key",
       "ctx": ""
     },
     {
@@ -3428,6 +3708,11 @@
     {
       "ko": "프로그램 종료",
       "en": "Quit",
+      "ctx": ""
+    },
+    {
+      "ko": "프로그램을 종료합니다.",
+      "en": "This quits the program.",
       "ctx": ""
     },
     {
@@ -3583,6 +3868,16 @@
     {
       "ko": "확인 중…",
       "en": "Checking...",
+      "ctx": ""
+    },
+    {
+      "ko": "히스토리 창: {0}번 대화 다음부터",
+      "en": "History window: after conversation {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "히스토리 창: 처음부터",
+      "en": "History window: from the start",
       "ctx": ""
     }
   ]

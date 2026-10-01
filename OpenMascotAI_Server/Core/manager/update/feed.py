@@ -25,6 +25,10 @@ _ZIP_RE = re.compile(r"^OpenMascotAI-server-v.*\.zip$", re.IGNORECASE)
 _SHA_RE = re.compile(r"^OpenMascotAI-server-v.*\.zip\.sha256$", re.IGNORECASE)
 
 
+class IncompleteRelease(RuntimeError):
+    """최신 릴리스에 태그나 서버 zip 자산이 없다 — 클라이언트만 올린 릴리스 등. 업데이트 서비스가 no_release로 알린다(U11)."""
+
+
 @dataclass(frozen=True)
 class ReleaseInfo:
     """latest 응답에서 뽑은 서버 자산 정보 — tag(릴리스 태그), zip_url/zip_name/zip_size, sha_url(사이드카)."""
@@ -52,8 +56,8 @@ def url_allowed(url: str, override_active: bool) -> bool:
 def fetch_latest(url: str, timeout: float = 5.0) -> ReleaseInfo:
     """latest JSON을 받아 ReleaseInfo로 만든다(블로킹 — 호출자가 스레드에서 돌린다).
 
-    zip·sha256는 각각 첫 번째로 매칭된 자산만 쓴다. 태그가 없거나 서버 zip이 없으면 RuntimeError(ui_text).
-    네트워크·JSON 오류는 그대로 올린다(UpdateService.check가 status.error로 바꾼다).
+    zip·sha256는 각각 첫 번째로 매칭된 자산만 쓴다. 태그가 없거나 서버 zip이 없으면 IncompleteRelease(ui_text).
+    네트워크·JSON 오류는 그대로 올린다(UpdateService.check가 status.error·error_code로 바꾼다).
     """
     req = urllib.request.Request(url, headers={
         "Accept": "application/vnd.github+json",
@@ -79,5 +83,5 @@ def fetch_latest(url: str, timeout: float = 5.0) -> ReleaseInfo:
             except (TypeError, ValueError):
                 zip_size = 0
     if not tag or not zip_url:
-        raise RuntimeError(ui_text("릴리스 정보가 불완전합니다 (tag={0}, 서버 zip 자산 없음)", repr(tag)))
+        raise IncompleteRelease(ui_text("릴리스 정보가 불완전합니다 (tag={0}, 서버 zip 자산 없음)", repr(tag)))
     return ReleaseInfo(tag=tag, zip_url=zip_url, zip_name=zip_name, zip_size=zip_size, sha_url=sha_url)

@@ -939,6 +939,43 @@ def test_gpu_loop_event_error_is_empty_string_when_status_none(tmp_path, monkeyp
             assert ev["payload"]["error"] == ""
 
 
+def test_gpu_loop_idles_without_subscribers(tmp_path, monkeypatch):
+    """WS 접속자(구독자)가 없으면 GPU를 열거하지 않고 쉰다 — 패널을 닫아 둔 브라우저 폴백에서도 1초마다
+    Vulkan·NVML을 부르지 않게(보고서 U16). 접속하면 다음 틱부터 다시 열거해 gpu 이벤트를 보낸다.
+    열거는 여전히 루프 한 곳에서만 한다(gpu_info 단일 스레드 계약)."""
+    _fast_gpu_poll(monkeypatch)
+    calls = []
+
+    def counting():
+        calls.append(1)
+        return [{"gpu_id": 0, "gpu_name": "G", "gpu_total": 1024}]
+
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(gpu_info, "get_all_vram_info", counting)
+        time.sleep(0.4)                          # 주기 0.05초 × 여러 틱 — 구독자 없음(/api/state도 부르지 않는다)
+        assert calls == [], "구독자가 없는데 GPU를 열거했다"
+        with c.websocket_connect("/ws") as ws:
+            ev = _scan_ws(ws, lambda e: e["type"] == "gpu" and e["payload"]["list"])
+            assert ev is not None and calls, "접속 뒤에는 다시 열거해 gpu 이벤트를 보내야 한다"
+
+
+def test_ui_dirty_route_tracks_unapplied_changes(tmp_path, monkeypatch):
+    """웹 패널이 미적용 변경 여부를 알려 둔다 — 네이티브 창 X 확인(openmascotai.py)이 이 값을 읽는다(보고서 U2).
+    값은 관리 프로세스 메모리에만 있고, 쓰기 메서드라 기존 Origin 검사를 그대로 탄다."""
+    with make_client(tmp_path, monkeypatch) as c:
+        flag = c.app.state.panel_dirty
+        assert not flag.is_set()
+        assert c.post("/api/ui/dirty", json={"dirty": True}).json() == {"ok": True}
+        assert flag.is_set()
+        assert c.post("/api/ui/dirty", json={"dirty": False}).json() == {"ok": True}
+        assert not flag.is_set()
+        assert c.post("/api/ui/dirty", json={"dirty": "yes"}).json() == {"ok": True}
+        assert not flag.is_set(), "불리언 true만 미적용으로 본다"
+        evil = {"Origin": "http://evil.example"}
+        assert c.post("/api/ui/dirty", json={"dirty": True}, headers=evil).status_code == 403
+        assert not flag.is_set()
+
+
 def test_shutdown_sets_event(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
         r = c.post("/api/shutdown")

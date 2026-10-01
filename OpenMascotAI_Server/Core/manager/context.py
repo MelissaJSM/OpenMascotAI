@@ -7,7 +7,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Coroutine
 
 from Core.manager.downloads import DownloadManager
@@ -34,3 +34,6 @@ class ManagerContext:
     # 계약이라 라우트가 요청마다 직접 열거하면 루프와 겹친다 — 라우트는 이 스냅샷만 쓴다(기동 시 1회 열거로
     # 늘 채워지고, 조회 실패 틱에는 이전 값 유지 — app._update_gpu_snapshot).
     latest_gpus: Callable[[], list] = lambda: []
+    # 웹 패널이 알려 준 "미적용 설정 변경 있음"(POST /api/ui/dirty) — 파이썬은 폼을 모르므로 페이지가 알려 둔다.
+    # 네이티브 창 X 확인(openmascotai.close_reasons)이 읽는다(보고서 U2). 메모리에만 두고, 패널을 다시 열면 기본 꺼짐.
+    panel_dirty: threading.Event = field(default_factory=threading.Event)

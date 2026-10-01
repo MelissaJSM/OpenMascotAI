@@ -8,6 +8,9 @@
 //   · human_bytes/human_time은 Ui/utils.py 줄 14~54의 JS 포팅 (아래에 그대로 둔다)
 //   · llama.cpp 행 제목(Vulkan·CUDA 2행)은 설치 상태·CUDA 판정에 따라 동적이다
 //     (setLlamaTitles — Ui/download_controller.py 줄 173~180 + 스펙 2026-09-07 §3-5)
+//   · 받은 양이 있을 때 [취소]는 먼저 묻는다(취소하면 받던 파일이 지워질 수 있다). 실패한 행은 빨강 테두리·상태 글자에
+//     [다운로드]가 [다시 시도]로 바뀐다 — 같은 항목을 다시 요청한다(보고서 U12, 색 규칙은 asr.js와 같다).
+//     서버가 실패 사유 코드(error_code)를 실으면 예외 이름 대신 DOWNLOAD_ERROR_TEXT 문구를 쓴다(서버 쪽은 다음 묶음).
 // 모듈 계약: init(state)만 — 다운로드 탭은 config와 무관하므로
 // applyConfig/collectConfig는 두지 않는다.
 // EN: Library tab — download rows for essentials, Gemma4 QAT models and character LoRAs. The server owns progress
@@ -36,6 +39,18 @@ const ROW_TITLES = {
   Gemma4_26b_a4b: "Gemma4 26B-A4B (QAT)",
   Gemma4_31b: "Gemma4 31B (QAT)",
 };
+
+// 실패 사유 코드 → 할 일 문장(보고서 U12). 서버가 download_progress에 error_code를 실으면 예외 이름(상태: 에러 (ConnectError))
+// 대신 이 문구를 보인다 — 코드를 싣는 쪽은 서버 다운로드 묶음(S4 D17)이고, 이름을 바꾸면 여기도 함께 바꾼다.
+// 코드가 없거나 모르는 코드면 서버 status_text 그대로. 문구는 원문 — 쓰는 곳에서 t()
+const DOWNLOAD_ERROR_TEXT = {
+  network: "상태: 연결 실패 — 인터넷 연결을 확인하고 다시 시도하세요", // loc-key
+  timeout: "상태: 시간 초과 — 잠시 뒤 다시 시도하세요", // loc-key
+  disk_full: "상태: 저장 공간 부족 — 공간을 비운 뒤 다시 시도하세요", // loc-key
+  permission: "상태: 권한 없음 — 폴더 쓰기 권한을 확인하세요", // loc-key
+};
+
+const lastRowState = new Map();   // 행 키 → 마지막 download_progress 페이로드([취소] 확인의 받은 양 판정)
 
 /** 모니터링 탭 System 로그창에 한 줄 남긴다. */
 function log(message, css = "log-info") {
@@ -223,11 +238,12 @@ async function refreshLlamaTitles() {
 // ── 행 상태 반영 ─────────────────────────────────────────────────────────────
 // download_progress payload 계약 그대로: key, running, done, error, pct, received,
 // total, speed_bps, eta_s, status_text, disabled (Core/manager/downloads.py 모듈 상단 주석)
-/** download_progress 페이로드를 해당 행의 막대·진행률·속도·남은시간·상태·버튼에 반영한다. */
+/** download_progress 페이로드를 해당 행의 막대·진행률·속도·남은시간·상태(색)·버튼(다운로드/다시 시도)에 반영한다. */
 function applyRowState(key, p) {
   const bar = document.getElementById(`lib-bar-${key}`);
   if (!bar) return;   // 알 수 없는 키 — 이 탭이 그리지 않는 행(예: Asr17)
   const payload = p || {};
+  lastRowState.set(key, payload);
 
   bar.value = payload.pct || 0;
   document.getElementById(`lib-pct-${key}`).textContent =
@@ -238,10 +254,19 @@ function applyRowState(key, p) {
   document.getElementById(`lib-eta-${key}`).textContent =
     payload.eta_s === null || payload.eta_s === undefined
       ? t("남은시간: {0}", "") : t("남은시간: {0}", humanTime(payload.eta_s));
-  document.getElementById(`lib-status-${key}`).textContent = payload.status_text ? tMsg(payload, "status_text") : "";
+  // 실패는 빨강·완료는 초록(asr.js applyDownloadState와 같은 규칙). 실패 중에도 새로 받기 시작하면(running) 색을 푼다
+  const failed = Boolean(payload.error) && !payload.running;
+  const status = document.getElementById(`lib-status-${key}`);
+  const code = failed && DOWNLOAD_ERROR_TEXT[payload.error_code] ? payload.error_code : "";
+  status.textContent = code ? t(DOWNLOAD_ERROR_TEXT[code])
+    : (payload.status_text ? tMsg(payload, "status_text") : "");
+  status.className = failed ? "log-error" : (payload.done && !payload.running ? "log-success" : "");
+  const row = document.getElementById(`lib-row-${key}`);
+  if (row) row.classList.toggle("lib-row-error", failed);
 
   const start = document.getElementById(`lib-start-${key}`);
   const cancel = document.getElementById(`lib-cancel-${key}`);
+  start.textContent = failed ? t("다시 시도") : t("다운로드");
   start.disabled = Boolean(payload.disabled) || Boolean(payload.running);
   cancel.disabled = Boolean(payload.disabled) || !payload.running;
 }
@@ -262,6 +287,13 @@ function wireRow(key) {
   });
 
   document.getElementById(`lib-cancel-${key}`).addEventListener("click", async () => {
+    // 받은 양이 있으면 묻는다 — 취소하면 받던 파일이 지워져 처음부터 다시 받아야 할 수 있다(보고서 U12)
+    const received = Number((lastRowState.get(key) || {}).received || 0);
+    if (received > 0) {
+      const title = (document.getElementById(`lib-title-${key}`) || {}).textContent || key;
+      if (!window.confirm(t("{0} 다운로드를 취소할까요?", title) + "\n"
+                          + t("지금까지 받은 {0}은(는) 지워질 수 있습니다.", humanBytes(received)))) return;
+    }
     try {
       await api.post(`/api/downloads/${key}/cancel`);
     } catch (err) {
