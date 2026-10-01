@@ -4,16 +4,23 @@
 # 루트(Core/의 상위) 기준 절대경로로 고정한다.
 # app.py의 lifespan이 기동 시 cleanup_*(0)으로 잔여물을 비우고, start_file_server를 데몬 스레드로,
 # audio_cleanup_loop를 asyncio 태스크로 띄운다. store_wav는 TTS를 쓰는 핸들러들이 부른다.
+# 클라가 보낸 image_id는 resolve_temp_image 하나로만 경로가 된다(관찰·알림·채팅·자비스 캡처·걸러진 op 정리 공용) —
+# temp_images 바로 안의 실제 파일 이름만 받는다(보안 부록 S1).
+# 파일 서버는 store_wav가 만든 uuid.wav 이름만 내준다 — 폴더 목록·다른 이름은 404, 요청마다 스레드·연결별 시간 제한(부록 S3).
 # EN: Stores TTS wav files (store_wav → filename + download URL), serves them over a tiny HTTP file server
 #     on a daemon thread, and periodically purges old wavs and stale temp_images captures.
+#     resolve_temp_image/is_temp_image_file are the only way a client image_id becomes a path. The file server
+#     answers only uuid.wav names (404 for listings and anything else), one thread per request with a socket timeout.
 #     Started from the FastAPI lifespan in server/app.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import http.server
 import logging
 import os
+import re
 import socketserver
 import time
+import urllib.parse
 import uuid
 
 import Core.runtime.server_config as server_config
@@ -37,8 +44,18 @@ AUDIO_CLEANUP_INTERVAL = 10 * 60
 # 잔여물은 취소·크래시분뿐이라 늦게 지워도 손해가 없고, 2시간이면 자비스 최장 턴을 덮는다.
 TEMP_IMAGE_TTL_SECONDS = 2 * 60 * 60
 
+# image_id로 받는 이름 — 업로드가 만드는 "uuid.확장자"를 덮는 영숫자·점·밑줄·하이픈만(점으로 시작하는 이름은 안 받는다).
+_TEMP_IMAGE_ID_RE = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}")
+
 FILE_SERVER_HOST = server_config.PORTS.AUDIO_SERVER_HOST
 FILE_SERVER_PORT = server_config.PORTS.AUDIO_SERVER_PORT
+
+# 파일 서버가 내주는 이름 — store_wav가 만드는 "uuid4.wav"뿐(대소문자 무시). 그 밖의 경로는 전부 404다.
+_AUDIO_NAME_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.wav", re.IGNORECASE)
+# 구 클라이언트가 붙이는 URL 접두(http://host:port/audio/<파일명>) — 벗기고 같은 규칙으로 본다.
+_LEGACY_AUDIO_PREFIX = "/audio/"
+# 연결 하나가 요청 없이 붙잡고 있을 수 있는 시간(초) — 지나면 그 연결만 닫힌다(wav 한 개 전송에는 넉넉하다).
+AUDIO_HANDLER_TIMEOUT_SEC = 10.0
 
 
 def cleanup_audio_files(max_age_seconds: float):
@@ -61,6 +78,36 @@ def cleanup_audio_files(max_age_seconds: float):
         except OSError:
             # 전송 중이거나 이미 삭제된 파일은 다음 주기에 재시도
             pass
+
+
+def is_temp_image_file(path) -> bool:
+    """path가 temp_images 바로 안의 실제 파일인지 — 실제 경로(링크·상위 경로 성분을 푼 뒤)로 판정한다.
+
+    폴더 자체·하위 폴더·폴더 밖은 False. 판정 중 오류(형식이 다른 값 등)도 False다.
+    """
+    if not isinstance(path, str) or not path:
+        return False
+    try:
+        root = os.path.normcase(os.path.realpath(TEMP_IMAGE_PATH))
+        real = os.path.realpath(path)
+        return os.path.normcase(os.path.dirname(real)) == root and os.path.isfile(real)
+    except (OSError, ValueError):
+        return False
+
+
+def resolve_temp_image(image_id):
+    """클라가 보낸 image_id를 temp_images 안의 실제 파일 경로로 바꾼다. 쓸 수 없으면 None.
+
+    문자열이고, 경로 성분이 없는 평범한 이름(_TEMP_IMAGE_ID_RE)이며, 폴더 바로 안의 실제 파일일 때만 경로를 준다 —
+    빈 값·"."·".."·구분자·드라이브 표기·절대 경로는 같은 이름의 파일이 폴더에 있어도 거부한다.
+    돌려주는 경로는 TEMP_IMAGE_PATH와 이름을 이은 것이다(테스트·로그가 보는 모양 유지).
+    """
+    if not isinstance(image_id, str) or os.path.basename(image_id) != image_id:
+        return None
+    if not _TEMP_IMAGE_ID_RE.fullmatch(image_id):
+        return None
+    path = os.path.join(TEMP_IMAGE_PATH, image_id)
+    return path if is_temp_image_file(path) else None
 
 
 def cleanup_temp_images_dir(max_age_seconds: float):
@@ -95,7 +142,11 @@ async def audio_cleanup_loop():
 
 
 class AudioFileHandler(http.server.SimpleHTTPRequestHandler):
-    """AUDIO_SAVE_PATH를 루트로 하는 정적 파일 핸들러 — 클라가 store_wav의 URL로 wav를 내려받는다."""
+    """AUDIO_SAVE_PATH의 uuid.wav만 내주는 정적 파일 핸들러 — 클라가 store_wav의 URL로 wav를 내려받는다.
+    GET·HEAD 모두 send_head를 거치므로 이름 규칙이 두 메서드에 같이 걸린다. 폴더 목록은 만들지 않는다."""
+
+    # 소켓 시간 제한(StreamRequestHandler.setup이 적용) — 요청을 보내지 않는 연결이 스레드를 붙잡지 않게.
+    timeout = AUDIO_HANDLER_TIMEOUT_SEC
 
     def __init__(self, *args, **kwargs):
         """서빙 루트를 AUDIO_SAVE_PATH로 고정한다(cwd 무관)."""
@@ -104,25 +155,62 @@ class AudioFileHandler(http.server.SimpleHTTPRequestHandler):
     # 요청마다 찍히는 기본 접근 로그를 끈다(stderr 소음).
     def log_message(self, format, *args): pass
 
-    def do_GET(self):
-        """구 클라의 /audio/<파일명> 경로도 받도록 접두를 벗기고 기본 정적 서빙에 넘긴다."""
-        if self.path.startswith("/audio/"): self.path = self.path.replace("/audio/", "/", 1)
-        return super().do_GET()
+    def _requested_name(self):
+        """요청 경로의 파일 이름 — 쿼리를 떼고 구 클라의 /audio/ 접두를 벗긴 뒤 uuid.wav 형식일 때만, 아니면 None."""
+        path = urllib.parse.urlsplit(self.path).path
+        if path.startswith(_LEGACY_AUDIO_PREFIX):
+            path = "/" + path[len(_LEGACY_AUDIO_PREFIX):]
+        name = urllib.parse.unquote(path[1:]) if path.startswith("/") else ""
+        return name if _AUDIO_NAME_RE.fullmatch(name) else None
+
+    def send_head(self):
+        """uuid.wav 이름만 기본 정적 서빙(파일 열기·헤더)에 넘기고, 그 밖의 요청(폴더 목록 포함)은 404."""
+        name = self._requested_name()
+        if name is None:
+            self.send_error(404)
+            return None
+        self.path = "/" + name
+        return super().send_head()
+
+    def list_directory(self, path):
+        """폴더 목록은 내주지 않는다 — 어떤 경로로 와도 404."""
+        self.send_error(404)
+        return None
+
+
+class AudioFileServer(http.server.ThreadingHTTPServer):
+    """음성 파일 서버 — 요청마다 데몬 스레드라 멈춘 연결 하나가 다른 내려받기를 막지 않는다."""
+
+    daemon_threads = True
+    allow_reuse_address = True     # 예전 TCPServer 설정과 같게 — 직전 프로세스가 남긴 TIME_WAIT 포트도 바로 잡는다
+
+    def server_bind(self):
+        """HTTPServer.server_bind의 이름 역조회(socket.getfqdn)를 건너뛴다 — 이름 풀이가 느린 PC에서 기동이 늦어지지 않게
+        예전 TCPServer와 같이 주소만 묶는다."""
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = port
 
 
 def start_file_server():
     """음성 파일 HTTP 서버를 띄우고 serve_forever로 블로킹한다 — 데몬 스레드에서 부른다(app.py).
-    포트가 아직 잡혀 있으면(이전 프로세스 종료 직후 등) 1초 간격으로 최대 5회 재시도한다."""
+    포트가 아직 잡혀 있으면(이전 프로세스 종료 직후 등) 1초 간격으로 최대 5회 다시 시도하고, 실패 사유는 시도마다
+    경고로, 끝내 못 띄우면 오류 한 줄로 남긴다."""
     retries = 5
-    for i in range(retries):
+    for attempt in range(1, retries + 1):
         try:
-            socketserver.TCPServer.allow_reuse_address = True
-            server = socketserver.TCPServer((FILE_SERVER_HOST, FILE_SERVER_PORT), AudioFileHandler)
-            logger.info(f"📂 File Server started on {FILE_SERVER_HOST}:{FILE_SERVER_PORT}")
-            server.serve_forever()
-            break
-        except Exception:
+            server = AudioFileServer((FILE_SERVER_HOST, FILE_SERVER_PORT), AudioFileHandler)
+        except Exception as e:
+            logger.warning(f"⚠️ 음성 파일 서버 바인드 실패 {FILE_SERVER_HOST}:{FILE_SERVER_PORT} "
+                           f"({attempt}/{retries}): {e}")
             time.sleep(1)
+            continue
+        logger.info(f"📂 File Server started on {FILE_SERVER_HOST}:{FILE_SERVER_PORT}")
+        server.serve_forever()
+        return
+    logger.error(f"❌ 음성 파일 서버를 띄우지 못했습니다 — {FILE_SERVER_HOST}:{FILE_SERVER_PORT} 포트를 "
+                 f"다른 프로그램이 쓰고 있는지 확인하세요")
 
 
 def store_wav(wav_bytes: bytes, request_host: str | None) -> tuple[str, str]:

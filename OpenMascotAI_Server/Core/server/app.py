@@ -3,9 +3,12 @@
 # Lucia 메인 FastAPI 서버. uvicorn 진입점: "Core.server.app:app" (cwd=프로젝트 루트)
 # 역할: 기동 워밍업·준비 판정(/health), HTTP 라우트(/hb/state·/restart·/upload/image·/asr·화자 등록),
 # WebSocket /ws 수락 → Core/server/ws_loop.run_connection에 위임. Core/manager/supervisor가 자식 프로세스로 띄운다.
+# 브라우저 경유 요청 방어: 쓰기 요청·/ws 수락은 Origin이 있으면 관리 패널 오리진만(Origin 없는 Unity 클라·글래스 앱은
+# 그대로), CORS 허용 헤더는 내지 않는다(보안 부록 S2 1단계, Core/runtime/origin_guard). 업로드 상한은 upload_limits.
 # EN: Main FastAPI app (uvicorn entry "Core.server.app:app"). Owns startup warm-up and the readiness gate,
 #     the HTTP endpoints (health, ASR + speaker enrollment, image upload) and the /ws endpoint, which
 #     hands each accepted socket to ws_loop.run_connection(). Launched by Core/manager/supervisor.
+#     Browser writes and /ws handshakes carrying a non-panel Origin are refused; Origin-less clients are unaffected.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -27,7 +30,6 @@ from fastapi import (
     WebSocket, status,
 )
 from fastapi.responses import JSONResponse
-from fastapi.middleware.cors import CORSMiddleware
 
 # --- Core 모듈
 import Core.runtime.server_config as server_config
@@ -41,15 +43,18 @@ from Core.llm import usage_ledger
 from Core.emotion.analyzer import analyze_emotion
 from Core.observe import handler as observe_handler
 from Core.speech.tts_client import text_to_speech
+from Core.runtime import origin_guard
 from Core.runtime.runtime_control import restart_auto
 from Core.server import turn_activity
 from Core.server.gpu_report import gpu_report
 from Core.runtime.process_utils import probe_host
 
+import Core.speech.audio_store as audio_store
 from Core.speech.audio_store import (
-    TEMP_IMAGE_PATH, FILE_SERVER_PORT,
+    FILE_SERVER_PORT,
     cleanup_audio_files, cleanup_temp_images_dir, audio_cleanup_loop, start_file_server,
 )
+from Core.server import upload_limits
 from Core.server.connection import manager, heartbeat_loop
 from Core.server.ws_loop import run_connection
 
@@ -70,6 +75,18 @@ logger = logging.getLogger("server.app")
 # 준비 게이트 — run_startup_warmup이 코어 워밍업을 마치면 True. /health·/hb/state가 503↔200을 가른다.
 SERVER_IS_READY = False
 TTS_WARMUP_THREAD: Optional[threading.Thread] = None  # 백그라운드 TTS 워밍업(진단·테스트용 핸들)
+
+# 화자 등록에 요구하는 낭독 샘플 수 — 클라 등록 카드의 문장 수와 같아야 한다(다르면 code=count로 거부).
+# 업로드 본문 상한(등록은 이 수만큼의 음성 몫)에도 쓰여 여기 둔다.
+SPEAKER_ENROLL_COUNT = 5
+
+# 업로드 라우트별 본문 상한(보안 부록 S11) — 파일 상한 + 멀티파트 몫. 파일 한 개 상한은 라우트가 따로 본다.
+UPLOAD_BODY_LIMITS = {
+    "/upload/image": upload_limits.IMAGE_MAX_BYTES + upload_limits.MULTIPART_SLACK,
+    "/asr": upload_limits.AUDIO_MAX_BYTES + upload_limits.MULTIPART_SLACK,
+    "/asr/speaker/calibrate": upload_limits.AUDIO_MAX_BYTES + upload_limits.MULTIPART_SLACK,
+    "/asr/speaker/enroll": SPEAKER_ENROLL_COUNT * upload_limits.AUDIO_MAX_BYTES + upload_limits.MULTIPART_SLACK,
+}
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -264,8 +281,10 @@ async def lifespan(app: FastAPI):
 # ──────────────────────────────────────────────────────────────────────────────
 
 app = FastAPI(title="OpenMascotAI WS Server", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"],
-                   allow_headers=["*"])
+app.add_middleware(upload_limits.BodyLimitMiddleware, limits=UPLOAD_BODY_LIMITS)
+# 마지막에 단 미들웨어가 가장 바깥이다 — 교차 출처 요청은 본문을 받기 전에 거절한다.
+# 관리 패널 웹 UI는 이 서버를 직접 부르지 않지만, 쓰게 되더라도 패널 오리진(3990~4009)만 통과한다.
+app.add_middleware(origin_guard.OriginGuardMiddleware, logger=logger, ports=origin_guard.PANEL_PORTS)
 
 
 @app.get("/health")
@@ -309,17 +328,28 @@ async def restart(request: Request, bg: BackgroundTasks):
 @app.post("/upload/image")
 async def upload_image(file: UploadFile = File(...)):
     """클라 캡처/첨부 이미지를 TEMP_IMAGE_PATH에 uuid 이름으로 저장하고 image_id를 돌려준다.
-    chat/observe op이 image_ids로 참조하며, 사용 후 핸들러가 cleanup_temp_images로 지운다."""
+    chat/observe op이 image_ids로 참조하며, 사용 후 핸들러가 cleanup_temp_images로 지운다.
+    확장자는 허용 목록(.jpg .jpeg .png .webp, 없으면 .jpg)만 — 그 밖은 415. 20MB를 넘으면 413(쓰던 파일은 지운다)."""
+    ext = upload_limits.image_extension(file.filename)
+    if ext is None:
+        raise HTTPException(415, "unsupported image type")
+    image_id = f"{uuid.uuid4()}{ext}"
+    path = os.path.join(audio_store.TEMP_IMAGE_PATH, image_id)
     try:
-        ext = os.path.splitext(file.filename)[1] or ".jpg"
-        image_id = f"{uuid.uuid4()}{ext}"
-        path = os.path.join(TEMP_IMAGE_PATH, image_id)
-        content = await file.read()
-        with open(path, "wb") as f:
-            f.write(content)
-        return {"ok": True, "image_id": image_id}
+        await upload_limits.save_capped(file, path, upload_limits.IMAGE_MAX_BYTES)
+    except upload_limits.BodyTooLarge:
+        raise HTTPException(413, "image too large")
     except Exception as e:
         raise HTTPException(500, str(e))
+    return {"ok": True, "image_id": image_id}
+
+
+async def _read_audio_upload(upload: UploadFile) -> bytes:
+    """음성 업로드 한 개를 상한(upload_limits.AUDIO_MAX_BYTES)까지 읽는다 — 넘으면 413."""
+    try:
+        return await upload_limits.read_capped(upload, upload_limits.AUDIO_MAX_BYTES)
+    except upload_limits.BodyTooLarge:
+        raise HTTPException(413, "audio file too large")
 
 
 @app.get("/asr/status")
@@ -378,8 +408,8 @@ async def asr_transcribe(file: UploadFile = File(...),
                          speaker_threshold: Optional[float] = Form(None)):
     """발화 WAV → 인식 텍스트. 판정 순서: disabled → not_ready → [화자] → 전사.
 
-    모든 거부/무음도 HTTP 200 + code 필드다 — 클라가 코드로 분기한다.
-    (HTTP 오류는 전송 실패와 판정 거부를 구분 못 하게 만들므로 쓰지 않는다)
+    모든 거부/무음도 HTTP 200 + code 필드다 — 클라가 코드로 분기한다. .wav가 아닌 이름은 bad_format.
+    (HTTP 오류는 전송 실패와 판정 거부를 구분 못 하게 만들므로 쓰지 않는다 — 예외는 음성 상한을 넘은 본문의 413)
     speaker_threshold(폼)가 오고 등록이 있으면 전사 전에 화자 판정을 하고,
     판정한 경우 응답 코드와 무관하게 similarity를 싣는다(스펙 §3-5).
     """
@@ -387,8 +417,10 @@ async def asr_transcribe(file: UploadFile = File(...),
         return {"ok": False, "code": "disabled"}
     if not await asyncio.to_thread(asr_core.is_ready):
         return {"ok": False, "code": "not_ready"}
+    if not upload_limits.is_wav_name(file.filename):
+        return {"ok": False, "code": "bad_format"}
 
-    wav_bytes = await file.read()
+    wav_bytes = await _read_audio_upload(file)
     extra = {}
     if speaker_threshold is not None:
         code, sim = await _speaker_judge(wav_bytes, float(speaker_threshold))
@@ -412,10 +444,8 @@ async def asr_transcribe(file: UploadFile = File(...),
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 화자 등록·보정·삭제 (스펙 §3-5) — 클라 음성 탭 카드가 호출한다.
+# 화자 등록·보정·삭제 (스펙 §3-5) — 클라 음성 탭 카드가 호출한다. 샘플 수는 위 SPEAKER_ENROLL_COUNT.
 # ──────────────────────────────────────────────────────────────────────────────
-# 등록에 요구하는 낭독 샘플 수 — 클라 등록 카드의 문장 수와 같아야 한다(다르면 code=count로 거부).
-SPEAKER_ENROLL_COUNT = 5
 
 
 async def _decode_sample(data: bytes, index: int):
@@ -432,14 +462,20 @@ async def _decode_sample(data: bytes, index: int):
 
 @app.post("/asr/speaker/enroll")
 async def speaker_enroll(files: List[UploadFile] = File(default=[])):
-    """WAV 5개 → 임베딩 5개·평균 저장. 실패 코드: count / bad_format(+index) / too_short(+index)
-    / inconsistent(+index) / speaker_error / error."""
+    """WAV 5개 → 임베딩 5개·평균 저장. 실패 코드: count / bad_format(+index, .wav가 아닌 이름 포함) / too_short(+index)
+    / inconsistent(+index) / speaker_error / error. 파일 하나라도 음성 상한을 넘으면 413."""
     if len(files) != SPEAKER_ENROLL_COUNT:
         return {"ok": False, "code": "count", "expected": SPEAKER_ENROLL_COUNT, "received": len(files)}
+    # 업로드 모양(이름 .wav·파일당 상한)을 먼저 전부 본다 — 하나라도 어긋나면 디코딩·임베딩 전에 끝낸다.
+    datas = []
+    for i, f in enumerate(files):
+        if not upload_limits.is_wav_name(f.filename):
+            return {"ok": False, "code": "bad_format", "index": i}
+        datas.append(await _read_audio_upload(f))
     embs, waves, window_embs = [], [], []
     probe_embs = []   # 1초 탐침 창 — 추천 임계값 근거(짧은 발화 흉내)
-    for i, f in enumerate(files):
-        samples, rejected = await _decode_sample(await f.read(), i)
+    for i, data in enumerate(datas):
+        samples, rejected = await _decode_sample(data, i)
         if rejected:
             return rejected
         samples = speaker_core.trim_silence(samples)   # 길이 검사는 원본 기준, 임베딩은 발화 구간만
@@ -477,7 +513,9 @@ async def speaker_calibrate(file: UploadFile = File(...)):
     profile = await asyncio.to_thread(speaker_store.active_profile)
     if profile is None:
         return {"ok": False, "code": "not_enrolled"}
-    samples, rejected = await _decode_sample(await file.read(), 0)
+    if not upload_limits.is_wav_name(file.filename):
+        return {"ok": False, "code": "bad_format"}
+    samples, rejected = await _decode_sample(await _read_audio_upload(file), 0)
     if rejected:
         rejected.pop("index", None)
         return rejected
@@ -518,7 +556,8 @@ async def speaker_delete():
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     """클라 WS 진입점. 보조 서비스가 준비될 때까지(최대 120s) 기다렸다가 accept — 안 되면 1013으로 거절.
-    client_id는 쿼리스트링(재접속에도 같은 값), 없으면 임의 생성. 이후 수명은 ws_loop.run_connection이 맡는다."""
+    client_id는 쿼리스트링(재접속에도 같은 값), 없으면 임의 생성. 이후 수명은 ws_loop.run_connection이 맡는다.
+    교차 출처 핸드셰이크는 여기까지 오기 전에 OriginGuardMiddleware가 1008로 닫는다(대기 없이)."""
     logger.info("⏳ Waiting for internal services to be ready before accepting WS...")
     is_ready = await wait_for_services(timeout=120)
 

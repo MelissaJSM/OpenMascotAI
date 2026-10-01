@@ -104,6 +104,65 @@ def test_cleanup_temp_images_survives_missing_directory(tmp_path, monkeypatch):
     audio_store.cleanup_temp_images_dir(0)
 
 
+# ── 임시 이미지 식별자 검증(보안 부록 S1) ─────────────────────────
+# 관찰·알림·채팅·자비스 캡처가 클라가 보낸 image_id를 이 검증 하나로 임시 폴더 안의 실제 파일 경로로 바꾼다.
+
+def test_resolve_temp_image_accepts_plain_file_name(temp_image_dir):
+    _make_image(temp_image_dir, "3f2a-9c.jpg")
+    assert audio_store.resolve_temp_image("3f2a-9c.jpg") == os.path.join(str(temp_image_dir), "3f2a-9c.jpg")
+
+
+@pytest.mark.parametrize("bad", [None, 7, ["a.jpg"], "", ".", "..", " a.jpg", "a.jpg\x00"])
+def test_resolve_temp_image_rejects_values_that_are_not_plain_names(temp_image_dir, bad):
+    _make_image(temp_image_dir, "a.jpg")
+    assert audio_store.resolve_temp_image(bad) is None
+
+
+def test_resolve_temp_image_rejects_paths_and_keeps_outside_files(temp_image_dir, tmp_path_factory):
+    """경로 성분이 섞인 값은 같은 이름의 임시 파일이 있어도 거부한다 — 폴더 밖 파일은 그대로 남는다."""
+    outside_dir = tmp_path_factory.mktemp("outside")
+    outside = _make_image(outside_dir, "keep.jpg")
+    _make_image(temp_image_dir, "keep.jpg")
+    for bad in (str(outside), os.path.join("..", outside_dir.name, "keep.jpg"),
+                "sub/keep.jpg", "sub\\keep.jpg", "C:keep.jpg"):
+        assert audio_store.resolve_temp_image(bad) is None, bad
+    assert outside.exists()
+
+
+def test_resolve_temp_image_rejects_missing_file_and_folder(temp_image_dir):
+    (temp_image_dir / "folder").mkdir()
+    assert audio_store.resolve_temp_image("nope.jpg") is None
+    assert audio_store.resolve_temp_image("folder") is None
+
+
+def test_is_temp_image_file_is_true_only_directly_inside_the_folder(temp_image_dir, tmp_path_factory):
+    inside = _make_image(temp_image_dir, "in.jpg")
+    outside_dir = tmp_path_factory.mktemp("outside")
+    outside = _make_image(outside_dir, "out.jpg")
+    (temp_image_dir / "sub").mkdir()
+    nested = _make_image(temp_image_dir / "sub", "deep.jpg")
+    assert audio_store.is_temp_image_file(str(inside)) is True
+    assert audio_store.is_temp_image_file(str(outside)) is False
+    assert audio_store.is_temp_image_file(os.path.join(str(temp_image_dir), "..", outside_dir.name, "out.jpg")) is False
+    assert audio_store.is_temp_image_file(str(nested)) is False
+    assert audio_store.is_temp_image_file(str(temp_image_dir)) is False
+    assert audio_store.is_temp_image_file(None) is False
+
+
+def test_cleanup_temp_images_deletes_only_inside_the_folder(temp_image_dir, tmp_path_factory):
+    """턴 끝 정리는 임시 폴더 안쪽의 실제 파일만 지운다 — 폴더 밖 경로가 섞여도 그 파일은 남는다."""
+    from Core.server.handlers.common import cleanup_temp_images
+    inside = _make_image(temp_image_dir, "in.jpg")
+    outside_dir = tmp_path_factory.mktemp("outside")
+    outside = _make_image(outside_dir, "out.jpg")
+    relative_out = os.path.join(str(temp_image_dir), "..", outside_dir.name, "out.jpg")
+
+    cleanup_temp_images([str(inside), str(outside), relative_out, None, ""])
+
+    assert not inside.exists()
+    assert outside.exists()
+
+
 def test_audio_cleanup_loop_sweeps_via_thread(tmp_path, monkeypatch):
     """오디오·temp_images 스윕은 이벤트 루프를 막지 않도록 asyncio.to_thread로 돈다."""
     import asyncio as asyncio_mod

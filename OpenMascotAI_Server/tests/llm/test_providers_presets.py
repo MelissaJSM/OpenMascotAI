@@ -24,6 +24,18 @@ def test_order_and_new_entries():
         assert presets.PRESETS[k]["kind"] == "chat" and presets.PRESETS[k]["key_preset"] == k
 
 
+def test_default_host_is_the_preset_base_url_host():
+    """API 키를 묶을 호스트 — 사용자 정의는 묶지 않는다(빈 문자열)."""
+    assert presets.default_host("openai") == "api.openai.com"
+    assert presets.default_host("openai_responses") == "api.openai.com"
+    assert presets.default_host("anthropic") == "api.anthropic.com"
+    assert presets.default_host("gemini") == "generativelanguage.googleapis.com"
+    assert presets.default_host("xai") == "api.x.ai"
+    assert presets.default_host("openrouter") == "openrouter.ai"
+    assert presets.default_host("custom") == ""
+    assert presets.default_host("zzz") == ""
+
+
 def test_helpers():
     assert presets.key_preset_for("openai_responses") == "openai"
     assert presets.key_preset_for("anthropic") == "anthropic"

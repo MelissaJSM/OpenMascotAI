@@ -35,16 +35,14 @@ def test_file_server_binds_configured_host(monkeypatch):
     """오디오 파일 서버는 AUDIO_SERVER_HOST/PORT로 바인딩해야 한다."""
     captured = {}
 
-    class FakeTCPServer:
-        allow_reuse_address = False
-
+    class FakeServer:
         def __init__(self, addr, handler):
             captured["addr"] = addr
 
         def serve_forever(self):
             pass
 
-    monkeypatch.setattr(audio_store.socketserver, "TCPServer", FakeTCPServer)
+    monkeypatch.setattr(audio_store, "AudioFileServer", FakeServer)
     audio_store.start_file_server()
     assert captured["addr"] == (
         server_config.PORTS.AUDIO_SERVER_HOST,

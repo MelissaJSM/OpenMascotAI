@@ -5,9 +5,12 @@
 # 무거운 동기 작업(파일 IO/DB/GPU 조회)은 전부 asyncio.to_thread로 밀어
 # 이벤트 루프(=WS 이벤트 스트림)가 멈추지 않게 한다.
 # 진입점: openmascotai.py(관리 패널 런처)가 create_app()을 불러 uvicorn에 넘긴다.
+# 브라우저 경유 요청 방어(Core/runtime/origin_guard): 모든 HTTP 요청은 Host가 루프백 이름이어야 하고(보안 부록 S8),
+# 쓰기 요청·/ws는 Origin이 있으면 루프백 오리진만 통과한다.
 # EN: Management-panel FastAPI app factory. create_app() wires EventBus, Supervisor, DownloadManager and
 #     UpdateService into app.state, runs one-time DB/config migrations, mounts routes/ builders, serves
-#     the /ws event channel and static Ui/web. Entered from openmascotai.py.
+#     the /ws event channel and static Ui/web. Entered from openmascotai.py. Every HTTP request must carry a
+#     loopback Host; writes and /ws must carry no Origin or a loopback one.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import contextlib
@@ -16,10 +19,8 @@ import logging
 import os
 import threading
 from contextlib import asynccontextmanager
-from urllib.parse import urlparse
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 
 import Core.hardware.gpu_info as gpu_info
@@ -33,6 +34,7 @@ from Core.manager.event_bus import EventBus
 from Core.manager.log_bus import setup_manager_loggers
 from Core.manager.supervisor import Supervisor
 from Core.manager.update.service import UpdateService
+from Core.runtime import origin_guard
 from Core.runtime.ui_text import ui_text, ui_value
 
 logger = logging.getLogger("system")
@@ -40,27 +42,6 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..
 WEB_DIR = os.path.join(PROJECT_ROOT, "Ui", "web")
 
 GPU_POLL_INTERVAL = 1.0     # GPU 사용량 발행 주기 (초)
-
-# 상태를 바꾸는 메서드 — Origin 검사 대상
-_WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-# 관리 서버는 루프백 전용이다. 브라우저가 붙인 Origin이 루프백이 아니면
-# 외부 페이지가 사용자의 브라우저를 빌려 관리 API를 때리는 것이므로 막는다.
-_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
-
-
-def origin_allowed(origin: str | None) -> bool:
-    """Origin이 없으면(비브라우저 curl 등) 허용, 있으면 루프백 오리진만 허용한다.
-
-    CSRF 방어 목적 — 브라우저는 교차 출처 요청에 Origin을 반드시 붙이므로,
-    "없음"은 브라우저가 아니라는 뜻이고 "다른 호스트"는 남의 페이지라는 뜻이다.
-    """
-    if not origin:
-        return True
-    try:
-        host = urlparse(origin).hostname
-    except ValueError:
-        return False
-    return host in _LOOPBACK_HOSTS
 
 
 def _as_int(value, default: int = 0) -> int:
@@ -320,16 +301,10 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
     app.state.update_service = update_service
     app.state.gpu_snapshot = gpu_snapshot
 
-    @app.middleware("http")
-    async def guard_origin(request: Request, call_next):
-        """쓰기 메서드의 교차 출처 요청을 403으로 막는 미들웨어(origin_allowed 규칙)."""
-        if (request.method in _WRITE_METHODS
-                and not origin_allowed(request.headers.get("origin"))):
-            logger.warning(f"교차 출처 요청 차단: {request.headers.get('origin')} "
-                           f"→ {request.method} {request.url.path}")
-            return JSONResponse({"detail": "cross-origin request rejected"},
-                                status_code=403)
-        return await call_next(request)
+    # 관리 서버는 루프백 전용이다 — Host가 루프백 이름이 아닌 요청은 메서드와 무관하게 403, 쓰기 요청·WS는 Origin이
+    # 있으면 루프백 오리진만 통과(아니면 403, WS는 1008).
+    # 패널 웹 UI는 http://127.0.0.1:<포트>에서 열리므로 Origin·Host가 모두 루프백이다.
+    app.add_middleware(origin_guard.OriginGuardMiddleware, logger=logger, check_host=True)
 
     ctx = ManagerContext(bus=bus, supervisor=supervisor, downloads=downloads,
                          update_service=update_service, shutdown_event=shutdown_event,
@@ -342,12 +317,8 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
     # ── WebSocket ───────────────────────────────────────────────
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket):
-        """이벤트 채널 — 접속 직후 status 스냅샷을 보내고, 버스 구독 큐의 이벤트를 끊길 때까지 그대로 중계한다."""
-        # HTTP 미들웨어는 WS 핸드셰이크를 타지 않으므로 여기서 같은 검사를 한다
-        if not origin_allowed(ws.headers.get("origin")):
-            logger.warning(f"교차 출처 WS 접속 차단: {ws.headers.get('origin')}")
-            await ws.close(code=1008)
-            return
+        """이벤트 채널 — 접속 직후 status 스냅샷을 보내고, 버스 구독 큐의 이벤트를 끊길 때까지 그대로 중계한다.
+        교차 출처 핸드셰이크는 OriginGuardMiddleware가 수락 전에 닫는다(1008)."""
         await ws.accept()
         # 구독은 반드시 accept 직후 — 스냅샷 전송 중에 발생한 이벤트도 큐에 담기게
         # 한다. subscribe()가 log 재생 버퍼를 미리 채워 주므로 접속 이전 로그도 온다.

@@ -493,7 +493,7 @@ def test_start_tts_skips_process_when_tts_disabled(monkeypatch):
 
 
 def test_start_tts_launches_process_when_tts_enabled(monkeypatch):
-    """TTS 켬이면 api_v2.py를 파이썬으로 띄운다."""
+    """TTS 켬이면 api_v2를 감싸는 런처(Core/speech/tts_launcher.py)를 파이썬으로 띄운다 — 작업 폴더는 원래대로 Lib/GptSoVits."""
     async def run():
         _set_tts_mode(monkeypatch, 1)
         bus = _bus_with_loop()
@@ -504,7 +504,28 @@ def test_start_tts_launches_process_when_tts_enabled(monkeypatch):
         assert len(calls) == 1
         assert calls[0]["name"] == "tts"
         assert calls[0]["program"] == sys.executable
-        assert calls[0]["args"][0].endswith("api_v2.py")
+        assert calls[0]["args"][0] == os.path.join(sup.workdir, "Core", "speech", "tts_launcher.py")
+        assert os.path.isfile(calls[0]["args"][0])
+        assert calls[0]["cwd"] == os.path.join(sup.workdir, "Lib", "GptSoVits")
+        assert calls[0]["args"][1:5] == ["-a", server_config.PORTS.TTS_HOST, "-p", str(server_config.PORTS.TTS_PORT)]
+    asyncio.run(run())
+
+
+def test_start_tts_gives_a_fresh_key_by_env_only(monkeypatch):
+    """TTS 키는 기동마다 새로 만들어 TTS env(TTS_API_KEY)로만 준다 — 기동 인자·로그에는 없다."""
+    async def run():
+        _set_tts_mode(monkeypatch, 1)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        calls = _capture_spawn(sup, monkeypatch)
+        env1, env2 = {}, {}
+        with _capture_system_log() as records:
+            assert await sup._start_tts(env1, sys.executable) is True
+            assert await sup._start_tts(env2, sys.executable) is True
+        key1, key2 = env1["TTS_API_KEY"], env2["TTS_API_KEY"]
+        assert len(key1) == 64 and int(key1, 16) >= 0
+        assert key1 != key2, "기동마다 다른 키"
+        assert all(key1 not in a for a in calls[0]["args"])
+        assert not any(key1 in m or key2 in m for m in _messages(records))
     asyncio.run(run())
 
 
@@ -1217,6 +1238,82 @@ def _spawn_envs_of_full_start(monkeypatch, tmp_path) -> dict:
         await asyncio.wait_for(sup._start_locked(), timeout=30)
         return {c["name"]: c["env"] for c in calls}
     return asyncio.run(run())
+
+
+def _spawn_calls_of_full_start(monkeypatch, tmp_path) -> dict:
+    """_spawn_envs_of_full_start와 같은 전체 기동 — 이름 → (기동 인자, env)."""
+    calls_out = {}
+
+    async def run():
+        _stub_both_backends(monkeypatch)
+        monkeypatch.setattr(server_config.LLM, "BACKEND", "vulkan", raising=False)
+        _set_tts_mode(monkeypatch, 1)
+        monkeypatch.setattr(server_config.TTS, "TTS_GPU_INDEX", -1, raising=False)
+        _asr_ready(monkeypatch, tmp_path)
+        monkeypatch.setattr(server_config.ASR, "ASR_GPU_INDEX", -1)
+        monkeypatch.setattr("Core.manager.supervisor_launch.init_server_settings", lambda: None)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        monkeypatch.setattr(sup, "_check_and_free_startup_ports", lambda: True)
+        monkeypatch.setattr(sup, "_poll_health_ready", lambda interval=1.0: None)
+        calls = _capture_spawn(sup, monkeypatch)
+        await asyncio.wait_for(sup._start_locked(), timeout=30)
+        calls_out.update({c["name"]: (c["args"], c["env"]) for c in calls})
+    asyncio.run(run())
+    return calls_out
+
+
+def test_tts_and_asr_keys_reach_only_their_server_and_the_main_server(monkeypatch, tmp_path):
+    """보조 서버 키(보안 부록 S9): TTS 키는 TTS env와 메인 env에, ASR 키는 ASR 기동 인자(--api-key)와 메인 env에만 —
+    다른 자식 env에는 새지 않는다. 메인 서버의 tts_client·asr이 이 키를 헤더로 보낸다."""
+    monkeypatch.delenv("TTS_API_KEY", raising=False)
+    monkeypatch.delenv("ASR_API_KEY", raising=False)
+    calls = _spawn_calls_of_full_start(monkeypatch, tmp_path)
+    tts_args, tts_env = calls["tts"]
+    asr_args, asr_env = calls["asr"]
+    _main_args, main_env = calls["main"]
+    _llm_args, llm_env = calls["llm"]
+
+    tts_key = tts_env["TTS_API_KEY"]
+    asr_key = asr_args[asr_args.index("--api-key") + 1]
+    assert len(tts_key) == 64 and len(asr_key) == 64 and tts_key != asr_key
+    assert main_env["TTS_API_KEY"] == tts_key
+    assert main_env["ASR_API_KEY"] == asr_key
+    assert "TTS_API_KEY" not in llm_env and "ASR_API_KEY" not in llm_env
+    assert "ASR_API_KEY" not in asr_env and "TTS_API_KEY" not in asr_env
+    assert "ASR_API_KEY" not in tts_env
+
+
+def test_keys_of_a_previous_start_do_not_carry_over(monkeypatch, tmp_path):
+    """같은 감독자로 다시 기동하면 키를 새로 만들고, 그사이 끈 서비스의 키는 메인 env에 남지 않는다."""
+    monkeypatch.delenv("TTS_API_KEY", raising=False)
+    monkeypatch.delenv("ASR_API_KEY", raising=False)
+
+    async def run():
+        _stub_both_backends(monkeypatch)
+        monkeypatch.setattr(server_config.LLM, "BACKEND", "vulkan", raising=False)
+        _set_tts_mode(monkeypatch, 1)
+        monkeypatch.setattr(server_config.TTS, "TTS_GPU_INDEX", -1, raising=False)
+        _asr_ready(monkeypatch, tmp_path)
+        monkeypatch.setattr(server_config.ASR, "ASR_GPU_INDEX", -1)
+        monkeypatch.setattr("Core.manager.supervisor_launch.init_server_settings", lambda: None)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        monkeypatch.setattr(sup, "_check_and_free_startup_ports", lambda: True)
+        monkeypatch.setattr(sup, "_poll_health_ready", lambda interval=1.0: None)
+        spawned = _capture_spawn(sup, monkeypatch)
+        await asyncio.wait_for(sup._start_locked(), timeout=30)
+        first = spawned[-1]["env"]
+        await asyncio.wait_for(sup._start_locked(), timeout=30)
+        second = spawned[-1]["env"]
+        _set_tts_mode(monkeypatch, 0)
+        monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", False)
+        await asyncio.wait_for(sup._start_locked(), timeout=30)
+        third = spawned[-1]["env"]
+        assert [c["name"] for c in spawned].count("main") == 3
+        return first, second, third
+
+    first, second, third = asyncio.run(run())
+    assert first["TTS_API_KEY"] != second["TTS_API_KEY"] and first["ASR_API_KEY"] != second["ASR_API_KEY"]
+    assert "TTS_API_KEY" not in third and "ASR_API_KEY" not in third
 
 
 def test_every_spawned_child_env_carries_utf8_output(monkeypatch, tmp_path):

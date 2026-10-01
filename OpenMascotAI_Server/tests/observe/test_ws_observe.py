@@ -86,7 +86,7 @@ def _fake_lookup(monkeypatch, note="캡콤의 액션 게임", calls=None):
 
 @pytest.fixture
 def observe_env(tmp_path, monkeypatch):
-    monkeypatch.setattr(observe_handler, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
     monkeypatch.setattr(observe_handler, "analyze_emotion", lambda text: "Neutral")
@@ -178,6 +178,66 @@ def test_busy_state_drops_frame_and_deletes_file(observe_env, monkeypatch):
     _run(ws, {"image_id": observe_env.image_id})
     assert seen == [] and ws.sent == []
     assert not os.path.exists(observe_env.image_path)
+    assert client_states["c1"]["is_processing"] is True
+
+
+# ── 이미지 식별자 검증(보안 부록 S1) ─────────────────────────────────────────
+
+@pytest.fixture
+def outside_frame(tmp_path_factory):
+    """임시 폴더 밖에 둔 실제 JPEG — 관찰 틱이 읽거나 지우면 안 되는 파일."""
+    path = tmp_path_factory.mktemp("outside") / "keep.jpg"
+    Image.new("RGB", (320, 200), (255, 255, 255)).save(path, "JPEG")
+    return path
+
+
+@pytest.mark.parametrize("make_id", [
+    lambda p: str(p),                                   # 절대 경로
+    lambda p: os.path.join("..", p.parent.name, p.name),  # 상위 폴더를 거치는 경로
+    lambda p: f"{p.parent.name}/{p.name}",              # 구분자가 든 값
+], ids=["absolute", "parent", "separator"])
+def test_image_id_with_path_parts_is_rejected_and_outside_file_is_kept(observe_env, monkeypatch, outside_frame, make_id):
+    """임시 폴더 안의 파일 이름이 아니면 판정·LLM 없이 결과 한 건만 보내 클라 잠금을 풀고, 폴더 밖 파일은 건드리지 않는다."""
+    seen = []
+    _two_stage_llm(monkeypatch, seen=seen)
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": make_id(outside_frame), "process": "Code", "title": "a"})
+    assert outside_frame.exists()
+    assert seen == []
+    assert len(ws.sent) == 1
+    assert ws.sent[0]["op"] == "observe_result" and ws.sent[0]["should_speak"] is False
+    assert "c1" not in client_states or client_states["c1"]["is_processing"] is False
+
+
+@pytest.mark.parametrize("bad", [123, ["frame.jpg"], {"x": 1}, "nope.jpg"])
+def test_unusable_image_id_answers_once_without_llm(observe_env, monkeypatch, bad):
+    """문자열이 아니거나 임시 폴더에 없는 이름이어도 예외 없이 결과 한 건 — 클라가 관찰 잠금을 바로 푼다."""
+    seen = []
+    _two_stage_llm(monkeypatch, seen=seen)
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": bad})
+    assert seen == []
+    assert [f["op"] for f in ws.sent] == ["observe_result"] and ws.sent[0]["should_speak"] is False
+    assert os.path.exists(observe_env.image_path), "다른 프레임 파일은 건드리지 않는다"
+
+
+def test_missing_image_id_stays_silent(observe_env, monkeypatch):
+    """image_id가 아예 없으면 지금처럼 무응답(관찰 틱이 아니다)."""
+    seen = []
+    _two_stage_llm(monkeypatch, seen=seen)
+    ws = FakeWebSocket()
+    _run(ws, {"process": "Code"})
+    _run(ws, {"image_id": ""})
+    assert seen == [] and ws.sent == []
+
+
+def test_unusable_image_id_while_busy_stays_silent(observe_env, monkeypatch, outside_frame):
+    """다른 틱이 처리 중이면 쓸 수 없는 프레임도 조용히 버린다 — 진행 중인 틱의 결과 한 건만 나가야 한다."""
+    _two_stage_llm(monkeypatch)
+    client_states["c1"] = _fresh_state(is_processing=True)
+    ws = FakeWebSocket()
+    _run(ws, {"image_id": str(outside_frame)})
+    assert ws.sent == [] and outside_frame.exists()
     assert client_states["c1"]["is_processing"] is True
 
 

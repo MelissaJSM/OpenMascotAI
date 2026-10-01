@@ -3,9 +3,11 @@
 # GPT-SoVITS 서버와 통신하여 텍스트를 음성으로 변환(TTS)하는 클라이언트 모듈입니다.
 # text_to_speech는 채팅(handlers/chat_support.py)·관찰·알림 핸들러와 기동 워밍업(app.py)이 부른다.
 # 감정별 참조 음성은 내장 기본(DEFAULT_REF_AUDIO)과 사용자 지정(TTS.REF_AUDIO_OVERRIDES)을 resolve_ref_audio가 합친다.
+# TTS 서버(Core/speech/tts_launcher)는 기동 키를 요구한다 — 감독자가 메인 env에 넣은 TTS_API_KEY를 Bearer 헤더로 보낸다.
 # EN: HTTP client for the local GPT-SoVITS TTS server — picks the per-emotion reference audio (user
 #     override → bundled default → neutral) and returns WAV bytes. Serialized by tts_lock; called from the
-#     chat/observe/notification handlers and the startup warm-up in server/app.py.
+#     chat/observe/notification handlers and the startup warm-up in server/app.py. Sends the per-launch
+#     TTS_API_KEY as a Bearer token (required by tts_launcher).
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import threading
@@ -22,6 +24,8 @@ from Core.runtime.ui_text import ui_str
 
 # GPT-SoVITS 서버 URL (환경변수 또는 기본값)
 TTS_SERVER_URL = os.environ.get("TTS_SERVER_URL", "http://127.0.0.1:4595")
+# 감독자가 기동마다 넘기는 TTS 키의 env 이름(Core/speech/tts_launcher.KEY_ENV와 같다)
+KEY_ENV = "TTS_API_KEY"
 
 # TTS 요청 동시성 제어용 락 (Lock)
 # GPU 부하를 방지하기 위해 한 번에 하나의 TTS 변환만 수행하도록 제한합니다.
@@ -124,6 +128,12 @@ def resolve_ref_audio(emotion_key: str) -> dict:
 # TTS 변환 함수
 # ──────────────────────────────────────────────────────────────────────────────
 
+def _auth_headers() -> dict:
+    """기동 키(TTS_API_KEY env)를 Authorization: Bearer 헤더로 — 키가 없으면(감독자 밖 단독 실행) 빈 dict."""
+    key = os.environ.get(KEY_ENV, "")
+    return {"Authorization": f"Bearer {key}"} if key else {}
+
+
 def text_to_speech(text: str, emotion: str = "neutral") -> Optional[bytes]:
     """
     GPT-SoVITS 서버에 텍스트를 보내 음성 데이터(WAV bytes)를 받아옵니다.
@@ -164,7 +174,7 @@ def text_to_speech(text: str, emotion: str = "neutral") -> Optional[bytes]:
     try:
         # TTS 요청 시 락을 걸어 동시 실행 방지 (GPU 보호)
         with tts_lock:
-            response = requests.post(api_url, json=payload, timeout=60)
+            response = requests.post(api_url, json=payload, timeout=60, headers=_auth_headers())
 
         if response.status_code == 200 and response.headers.get('Content-Type') == 'audio/wav':
             # 성공 시 오디오 데이터 반환

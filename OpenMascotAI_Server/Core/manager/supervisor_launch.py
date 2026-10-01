@@ -4,7 +4,9 @@
 # 798~834 이식). Core/manager/supervisor.py의 Supervisor에 믹스인된다 — 단독 사용 불가.
 # 전제 속성(전부 Supervisor.__init__에서 초기화): self.workdir / self.host /
 #   self.port / self.module_spec / self.venv_dir / self.python_exe /
-#   self.llm_backend_decision / self._llm_gpus / self._llm_fallback_pending
+#   self.llm_backend_decision / self._llm_gpus / self._llm_fallback_pending / self._child_api_keys
+# 루프백 보조 서버 키(보안 부록 S9): LLM과 같이 TTS·ASR도 기동마다 비밀값을 만든다 — TTS는 런처(Core/speech/tts_launcher.py)
+#   env의 TTS_API_KEY로, ASR(llama-server)은 --api-key 인자로 받고, 메인 서버 env에 같은 값(TTS_API_KEY·ASR_API_KEY)이 실린다.
 # 전제 메서드(Supervisor 코어 제공): _spawn / _mark_error_hint / _set_overall /
 #   _set_service / _publish / _error_teardown_locked
 # 진입점: Supervisor._start_locked이 _prepare_environment → _check_and_free_startup_ports →
@@ -54,12 +56,20 @@ ASR_CONTEXT = 2048
 ASR_PARALLEL = 1
 
 
-def build_asr_args(*, model_path: str, mmproj_path: str) -> list[str]:
-    """ASR llama-server 기동 인자 (스모크 실측 조합 — 생성 파라미터는 요청별로 지정)."""
-    return ["-m", model_path, "--mmproj", mmproj_path,
+# 메인 서버 env로 보조 서버 키를 넘기는 이름 — Core/speech/tts_launcher.KEY_ENV·Core/speech/asr.KEY_ENV와 같다(테스트가 대조).
+TTS_KEY_ENV = "TTS_API_KEY"
+ASR_KEY_ENV = "ASR_API_KEY"
+
+
+def build_asr_args(*, model_path: str, mmproj_path: str, api_key: str = "") -> list[str]:
+    """ASR llama-server 기동 인자 (스모크 실측 조합 — 생성 파라미터는 요청별로 지정). api_key가 있으면 --api-key를 붙인다."""
+    args = ["-m", model_path, "--mmproj", mmproj_path,
             "--host", server_config.PORTS.ASR_HOST,
             "--port", str(server_config.PORTS.ASR_PORT),
             "-c", str(ASR_CONTEXT), "-np", str(ASR_PARALLEL)]
+    if api_key:
+        args += ["--api-key", api_key]
+    return args
 
 
 class SupervisorLaunchMixin:
@@ -367,16 +377,23 @@ class SupervisorLaunchMixin:
         return llama_args, llm_cwd
 
     async def _start_tts(self, env_tts: dict, pyexe: str) -> bool:
-        """TTS 서버 기동 (GPT-SoVITS) — TTS 비활성화 시 기동 생략."""
+        """TTS 서버 기동 (GPT-SoVITS) — TTS 비활성화 시 기동 생략.
+
+        api_v2.py를 직접 띄우지 않고 런처(Core/speech/tts_launcher.py)를 같은 인자·같은 작업 폴더(Lib/GptSoVits)로 띄운다 —
+        런처가 제어 라우트를 떼고 기동 키를 요구한다. 키는 기동마다 새로 만들어 env_tts에만 싣고(인자·로그에는 없음)
+        메인 서버 env로 넘길 몫(_child_api_keys)에 적어 둔다."""
         project_root = self.workdir
 
         tts_mode = int(getattr(server_config.TTS, "TTS_MODE", 0))
         if tts_mode != 0:
-            tts_script = os.path.join(project_root, "Lib", "GptSoVits", "api_v2.py")
+            tts_script = os.path.join(project_root, "Core", "speech", "tts_launcher.py")
             tts_device = "cpu" if tts_mode == 2 else "auto"
             tts_args = [tts_script, "-a", server_config.PORTS.TTS_HOST,
                         "-p", str(server_config.PORTS.TTS_PORT), "-d", tts_device]
             tts_cwd = os.path.join(project_root, "Lib", "GptSoVits")
+            tts_key = secrets.token_hex(32)
+            env_tts[TTS_KEY_ENV] = tts_key
+            self._child_api_keys[TTS_KEY_ENV] = tts_key
 
             # GPU 지정 (GPU 모드 전용): 선택된 Vulkan gpu_id의 매칭 키를 env로 전달
             if tts_mode == 1:
@@ -445,8 +462,12 @@ class SupervisorLaunchMixin:
         # GPU 지정: LLM과 같은 백엔드의 가시성 env (자식 프로세스별 사본이라 충돌 없음)
         env_asr = self._asr_env(env_base, decision, server_bin)
 
-        asr_args = build_asr_args(model_path=model_path, mmproj_path=mmproj_path)
-        logger.info(f"ASR 시작: {server_bin.exe_path} {' '.join(asr_args)}")
+        # ASR 키: LLM과 같이 기동마다 새로 만들어 인자로만 준다 — 메인 서버(asr.transcribe)는 ASR_API_KEY env로 받는다.
+        asr_key = secrets.token_hex(32)
+        self._child_api_keys[ASR_KEY_ENV] = asr_key
+        asr_args = build_asr_args(model_path=model_path, mmproj_path=mmproj_path, api_key=asr_key)
+        log_args = ["****" if a == asr_key else a for a in asr_args]
+        logger.info(f"ASR 시작: {server_bin.exe_path} {' '.join(log_args)}")
         if not await self._spawn("asr", server_bin.exe_path, asr_args,
                                  server_bin.bin_dir, env_asr):
             return False
@@ -494,8 +515,9 @@ class SupervisorLaunchMixin:
 
         메인 env에만 감독자 표시(SUPERVISOR_ENV=1)를 얹는다(보고서 R6) — 메인의 /restart가 execv로 감독 밖에
         새 서버를 띄우는 대신 RESTART_EXIT_CODE로 끝나 이 감독자가 전체를 다시 띄우게 한다(runtime_control.restart_auto).
+        이번 기동에서 TTS·ASR에 준 키(_child_api_keys)도 메인 env에만 얹는다 — tts_client·asr이 헤더로 보낸다.
         """
-        env = {**env, SUPERVISOR_ENV: "1"}
+        env = {**env, SUPERVISOR_ENV: "1", **self._child_api_keys}
         program, args = self._best_server_cmd_program_args(pyexe)
         logger.info(f"Main 시작: {program} {' '.join(args)}")
         self._set_overall("running(process)")
@@ -511,8 +533,13 @@ class SupervisorLaunchMixin:
 
         _start_locked이 이 env에서 LLM·TTS·ASR 사본을 뜨고 원본은 메인 서버가 쓰므로, 여기서 넣은 값은
         모든 자식에 실린다(자식 출력 UTF-8 고정 CHILD_UTF8_ENV 포함).
+        새 기동의 시작이므로 지난 기동의 보조 서버 키(_child_api_keys)를 비운다. 부모 env에 같은 이름의 키가
+        있어도(관리 패널을 띄운 셸 등) 자식에게 물려주지 않는다 — 키는 이번 기동의 _start_tts·_start_asr만 넣는다.
         """
+        self._child_api_keys = {}
         env = dict(os.environ)
+        for name in (TTS_KEY_ENV, ASR_KEY_ENV):
+            env.pop(name, None)
         env.update(CHILD_UTF8_ENV)
 
         # Python 경로 보정

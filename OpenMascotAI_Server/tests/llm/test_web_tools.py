@@ -7,9 +7,13 @@ import time
 
 import pytest
 
+from types import SimpleNamespace
+
 import Core.jarvis as jt
+import Core.llm.rag_search as rag_search
 import Core.llm.web_tools as web_tools
 import Core.runtime.server_config as server_config
+from Core.llm import url_guard
 
 
 def _docs(n=2):
@@ -123,6 +127,55 @@ def test_read_page_empty_and_exception_and_timeout(monkeypatch):
 
 
 # ── 턴 캐시 ──────────────────────────────────────────────────────
+
+# ── 읽는 주소 검사(보안 부록 S7) — fetch_full_content는 그대로 두고 이름 풀이·HTTP만 대역으로 바꾼다 ─────
+
+class _Resp:
+    def __init__(self, status=200, location=None, markdown="# 제목\n\n본문"):
+        self.status_code = status
+        self.headers = {"location": location} if location else {}
+        self.text_markdown = markdown
+
+
+@pytest.fixture
+def web(monkeypatch):
+    names = {"localhost": ["127.0.0.1"], "router.example": ["192.168.0.1"], "news.example": ["93.184.216.34"]}
+    state = SimpleNamespace(pages={}, requested=[])
+
+    class Client:
+        def get(self, url):
+            state.requested.append(url)
+            return state.pages[url]
+
+    def fake_resolve(host, port):
+        if host not in names:
+            raise OSError("name not found")
+        return list(names[host])
+
+    monkeypatch.setattr(url_guard, "resolve_host", fake_resolve)
+    monkeypatch.setattr(rag_search, "_page_client", lambda: Client())
+    return state
+
+
+@pytest.mark.parametrize("url", ["http://127.0.0.1:3990/private-path", "localhost:3545/private-path",
+                                 "http://router.example/private-path", "http://[::1]:3982/private-path", "10.0.0.1",
+                                 "http://news.example\\@127.0.0.1/p", "http://user@news.example/p"])
+def test_read_page_refuses_unsafe_or_private_targets_as_fetch_failed(web, url):
+    assert web_tools.read_page(url) == (False, "fetch_failed")
+    assert web.requested == []
+
+
+def test_read_page_refuses_redirect_into_private_network(web):
+    web.pages["https://news.example/a"] = _Resp(302, "http://router.example/private-path")
+    assert web_tools.read_page("https://news.example/a") == (False, "fetch_failed")
+    assert web.requested == ["https://news.example/a"]
+
+
+def test_read_page_public_target_still_reads(web):
+    web.pages["https://news.example/a"] = _Resp(markdown="# 오늘 소식\n\n본문")
+    assert web_tools.read_page("news.example/a") == (
+        True, "title: 오늘 소식\nurl: https://news.example/a\n---\n# 오늘 소식\n\n본문")
+
 
 def test_turn_cache_reuses_docs_without_second_search(fake_search):
     cache = {}

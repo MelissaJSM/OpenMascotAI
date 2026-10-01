@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 import Core.runtime.server_config as server_config
+import Core.speech.audio_store as audio_store
 from Core.observe import notification as notification_handler
 import Core.server.handlers.segment_stream as segment_stream
 from Core.server.stream_session import bg_sessions
@@ -33,7 +34,7 @@ class FakeWebSocket:
 def env(monkeypatch, tmp_path):
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", True, raising=False)
-    monkeypatch.setattr(notification_handler, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
     monkeypatch.setattr(segment_stream, "analyze_emotion", lambda t: "happy")
     monkeypatch.setattr(segment_stream, "text_to_speech", lambda t, e: b"WAV")
     monkeypatch.setattr(segment_stream, "store_wav", lambda b, h: ("n.wav", "http://x/n.wav"))
@@ -105,6 +106,29 @@ def test_image_attached_and_cleaned(env):
     _run(FakeWebSocket(), {"app_name": "A", "content": "", "image_id": "n1.jpg"})
     assert env.seen["image_paths"] == [str(img)]
     assert not os.path.exists(img)
+
+
+@pytest.mark.parametrize("make_id", [
+    lambda p: str(p),                                   # 절대 경로
+    lambda p: os.path.join("..", p.parent.name, p.name),  # 상위 폴더를 거치는 경로
+    lambda p: f"{p.parent.name}/{p.name}",              # 구분자가 든 값
+], ids=["absolute", "parent", "separator"])
+def test_image_id_with_path_parts_is_not_read_or_deleted(env, tmp_path_factory, make_id):
+    """임시 폴더 안의 파일 이름이 아니면 이미지 없이 진행한다 — 폴더 밖 파일은 LLM에 싣지도, 지우지도 않는다."""
+    outside = tmp_path_factory.mktemp("outside") / "keep.jpg"
+    outside.write_bytes(b"jpg")
+    env.pieces.extend(["알림이에요."])
+    _run(FakeWebSocket(), {"app_name": "A", "content": "새 메시지", "image_id": make_id(outside)})
+    assert env.seen["image_paths"] == []
+    assert outside.exists()
+
+
+def test_unusable_image_without_content_does_nothing(env):
+    """쓸 수 없는 이미지만 왔고 내용이 비면 이미지·내용 둘 다 없는 알림과 같다 — 아무것도 하지 않는다."""
+    ws = FakeWebSocket()
+    _run(ws, {"app_name": "A", "content": "", "image_id": 42})
+    _run(ws, {"app_name": "A", "content": "", "image_id": "nope.jpg"})
+    assert ws.sent == [] and "messages" not in env.seen
 
 
 def test_persona_only_in_system_message(env, monkeypatch):

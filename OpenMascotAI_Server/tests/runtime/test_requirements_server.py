@@ -32,3 +32,14 @@ def test_pytz_pin_matches_code_usage():
     req = (ROOT / "requirements.txt").read_text(encoding="utf-8")
     pinned = re.search(r"^pytz\b", req, re.MULTILINE) is not None
     assert pinned == bool(users), f"pytz 사용처 {users} ↔ requirements 핀 {pinned}"
+
+
+def test_primp_pin_matches_direct_import():
+    """Core/llm/rag_search.py가 primp를 직접 import한다(본문 추출) — ddgs가 끌어오더라도 직접 의존은 고정해야
+    새 설치에서 버전이 흔들리지 않는다(ddgs의 하한 primp>=1.3.1만으로는 부족)."""
+    import re
+    rag = (ROOT / "Core" / "llm" / "rag_search.py").read_text(encoding="utf-8")
+    req = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    imports_primp = re.search(r"^\s*import\s+primp\b", rag, re.MULTILINE) is not None
+    pinned = re.search(r"^primp==", req, re.MULTILINE) is not None
+    assert imports_primp == pinned, f"primp 직접 import {imports_primp} ↔ requirements 고정 {pinned}"

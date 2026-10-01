@@ -385,6 +385,17 @@ def test_api_mode_final_review_ui_contracts():
     assert 't("LLM 탭에 정해 둔 모델 {0}(으)로 전환합니다.", llm.apiModelId())' in main
 
 
+def test_api_preset_change_clears_base_url_input():
+    """보안 부록 S10: 프리셋을 바꾸면 base_url 입력을 비운다 — 옛 서비스 주소로 새 서비스의 키가 나가지 않게
+    (빈 값 = 프리셋 기본 주소, 회색 안내로 보인다. 설계 문서의 "프리셋 선택 시 자동 채움"과 같은 효과)."""
+    api = _read("tabs/llm/api_view.js")
+    start = api.index('sel.addEventListener("change"')
+    handler = api[start:api.index("\n  });", start)]
+    assert 'baseUrl.value = ""' in handler
+    assert 'const baseUrl = document.getElementById("api-base-url")' in handler
+    assert 'baseUrl.dispatchEvent(new Event("input", { bubbles: true }))' in handler
+
+
 def test_phase3_usage_ui_contracts():
     """LLM API 모드 3차(사용량 집계·추정 비용·관찰 비용 가드) UI 계약: 단가·가드 설정 카드(api_view.js)와
     모니터링 API 사용량 카드(monitoring.js, API 모드에서만 보이고 GET /api/usage를 오늘/이달로 조회)."""

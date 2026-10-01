@@ -9,7 +9,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
-import os
 
 from fastapi import WebSocket
 
@@ -43,10 +42,13 @@ def _context_tokens() -> int:
 
 
 def _existing_image_paths(img_ids: list) -> list:
-    """클라이언트가 올린 image_id 중 임시 폴더에 실제로 있는 파일만 고른다.
-    basename으로 걸러 "../" 등이 섞인 id가 임시 폴더 밖으로 빠져나가지 못하게 막는다."""
-    paths = [os.path.join(audio_store.TEMP_IMAGE_PATH, os.path.basename(i)) for i in img_ids]
-    return [p for p in paths if os.path.exists(p)]
+    """클라이언트가 올린 image_id 중 임시 폴더에 실제로 있는 파일만 고른다(audio_store.resolve_temp_image).
+    경로 성분이 섞인 id는 같은 이름의 임시 파일이 있어도 버린다 — 임시 폴더 밖으로 빠져나가지 못한다.
+    목록이 아니면 첨부 없음."""
+    if not isinstance(img_ids, (list, tuple)):
+        return []
+    paths = [audio_store.resolve_temp_image(i) for i in img_ids]
+    return [p for p in paths if p]
 
 
 def _start_memory_worker():

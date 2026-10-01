@@ -17,6 +17,7 @@ from Core.server.connection import client_states
 from Core.observe import handler as observe_handler
 from Core.observe import notification as notification_handler
 import Core.runtime.server_config as server_config
+import Core.speech.audio_store as audio_store
 from Core.db.sql import DatabaseManager
 
 
@@ -110,7 +111,7 @@ def test_log_write_failure_does_not_block_reply(chat_env, monkeypatch):
 def observe_env(db_env, tmp_path, monkeypatch):
     img_dir = tmp_path / "img"
     img_dir.mkdir()
-    monkeypatch.setattr(observe_handler, "TEMP_IMAGE_PATH", str(img_dir))
+    monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(img_dir))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(observe_handler, "analyze_emotion", lambda text: "Neutral")
     monkeypatch.setattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 10, raising=False)

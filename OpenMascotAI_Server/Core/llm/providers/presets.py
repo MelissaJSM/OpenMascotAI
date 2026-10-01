@@ -3,11 +3,14 @@
 # 프리셋 표(1차 §3-1, 2차 §2-2) — 단일 출처. server_config.API_PRESETS·UI 드롭다운·registry 분기·키 저장 위치가
 # 전부 이 표를 읽는다. kind: chat(OpenAI 호환 chat/completions) | responses(OpenAI Responses API) | anthropic.
 # key_preset: 키를 저장·조회할 프리셋 이름 — openai_responses는 openai 키를 공유한다.
+# default_host: 사용자 정의가 아닌 프리셋의 키를 묶을 호스트 — 저장 검증(config_service)이 base_url 호스트와 대조한다.
 # 소비자: server_config(ORDER→API_PRESETS)·registry(kind_for)·각 어댑터(base_url_for·key_preset_for)·
-# 관리 라우트 config/llm_api·supervisor_launch(listing).
+# 관리 라우트 config/llm_api·config_service(default_host)·supervisor_launch(listing).
 # EN: Single source of truth for API presets (label, default base_url, wire kind, key storage preset).
 #     Read by server_config, registry, every adapter and the manager routes/UI dropdown.
 # ──────────────────────────────────────────────────────────────────────────────
+from urllib.parse import urlsplit
+
 from Core.runtime.ui_text import ui_str
 
 # 프리셋 표 — 키가 server_config.API.PRESET 값. label은 UI 표시용(번역 대상은 ui_str), base_url은 사용자가 비웠을 때 기본값.
@@ -31,6 +34,12 @@ def base_url_for(preset: str, user_value: str) -> str:
     if v:
         return v
     return PRESETS.get(preset, PRESETS["custom"])["base_url"]
+
+
+def default_host(preset: str) -> str:
+    """프리셋 기본 base_url의 호스트(소문자) — 그 프리셋의 키를 보내도 되는 곳. 사용자 정의·모르는 프리셋은 빈 문자열(묶지 않음)."""
+    url = PRESETS.get(preset, {}).get("base_url") or ""
+    return (urlsplit(url).hostname or "") if url else ""
 
 
 def key_preset_for(preset: str) -> str:

@@ -4,6 +4,7 @@
 //   · 맨 위 안내 카드(#api-setup-note)는 모델 ID 없이 처음 API로 바꿀 때만 보인다(보고서 U6 — main.js가 켜고 llm.js가 끈다).
 //   · 키 저장/삭제는 설정 적용과 별개로 즉시(PUT/DELETE /api/llm/api-key). 폼에는 키가 남지 않는다.
 //   · 연결 테스트(POST /api/llm/test)는 폼의 프리셋·base_url + 저장된 키로 GET /models.
+//   · 프리셋을 바꾸면 base_url 입력을 비운다(빈 값 = 그 서비스 기본 주소) — 옛 주소에 새 서비스의 키가 실리지 않게.
 //   · collect()는 순수 함수(폴링이 매초 부른다) — 네트워크·DOM 변경 없음.
 // EN: API-mode view of the LLM tab — connection/key, model, prices, observe cost guards and sampling cards.
 //     llm.js embeds html() and calls wire/apply/collect/collectSampling.
@@ -143,7 +144,12 @@ export async function wire() {
   if (wasClean) dirty.rebase();
   renderPresetNote();
   sel.addEventListener("change", () => {
-    document.getElementById("api-base-url").placeholder = presetUrl(sel.value) || "http://host:port/v1";
+    // 프리셋을 바꾸면 base_url 입력을 비운다(보안 부록 S10) — 빈 값은 그 서비스의 기본 주소이고 회색 안내로 보인다.
+    // 옛 서비스 주소에 새 서비스의 키가 실리지 않게 한다(서버도 저장·연결 테스트에서 호스트를 대조한다).
+    const baseUrl = document.getElementById("api-base-url");
+    baseUrl.value = "";
+    baseUrl.placeholder = presetUrl(sel.value) || "http://host:port/v1";
+    baseUrl.dispatchEvent(new Event("input", { bubbles: true }));   // dirty 판정 즉시
     // 프리셋별로 키가 따로 저장된다 — 힌트는 다음 /api/config 로드 때 정확해진다. 우선 비운다.
     setKeyState(false, "");
     refreshKeyHint();

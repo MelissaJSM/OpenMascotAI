@@ -14,7 +14,7 @@ def test_payload_contains_only_supported_fields(monkeypatch):
         headers = {"Content-Type": "audio/wav"}
         content = b"RIFFfake"
 
-    def fake_post(url, json=None, timeout=None):
+    def fake_post(url, json=None, timeout=None, headers=None):
         captured["url"] = url
         captured["payload"] = json
         return FakeResponse()
@@ -46,7 +46,7 @@ def test_unknown_emotion_falls_back_to_neutral_reference(monkeypatch):
 
     monkeypatch.setattr(
         tts_client.requests, "post",
-        lambda url, json=None, timeout=None: captured.update(payload=json) or FakeResponse(),
+        lambda url, json=None, timeout=None, headers=None: captured.update(payload=json) or FakeResponse(),
     )
 
     tts_client.text_to_speech("문장", "모르는감정")
@@ -127,7 +127,7 @@ def test_payload_uses_override_reference(tmp_path, monkeypatch):
         content = b"RIFFfake"
 
     monkeypatch.setattr(tts_client.requests, "post",
-                        lambda url, json=None, timeout=None: captured.update(payload=json) or FakeResponse())
+                        lambda url, json=None, timeout=None, headers=None: captured.update(payload=json) or FakeResponse())
     monkeypatch.setattr(tts_client, "DEFAULT_REF_AUDIO", _fake_defaults(tmp_path))
     custom = _make_wav(tmp_path / "angry_custom.wav")
     monkeypatch.setattr(TTS, "REF_AUDIO_OVERRIDES",
@@ -148,3 +148,42 @@ def test_missing_override_warning_prints_once_per_path(tmp_path, monkeypatch, ca
     tts_client.resolve_ref_audio("happy")
     out = capsys.readouterr().out
     assert out.count("사용자 지정 참조 오디오를 찾을 수 없습니다") == 1
+
+
+# ── TTS 서버 키(보안 부록 S9) — 감독자가 TTS_API_KEY env로 넘긴 키를 Authorization: Bearer로 보낸다 ─────
+
+class _WavResponse:
+    status_code = 200
+    headers = {"Content-Type": "audio/wav"}
+    content = b"RIFFfake"
+
+
+def test_text_to_speech_sends_the_launch_key(monkeypatch):
+    seen = {}
+    monkeypatch.setenv("TTS_API_KEY", "tts-key-1")
+    monkeypatch.setattr(tts_client.requests, "post",
+                        lambda url, json=None, timeout=None, headers=None: seen.update(headers=headers) or _WavResponse())
+    assert tts_client.text_to_speech("문장", "neutral") == b"RIFFfake"
+    assert seen["headers"] == {"Authorization": "Bearer tts-key-1"}
+
+
+def test_text_to_speech_without_key_sends_no_authorization(monkeypatch):
+    seen = {}
+    monkeypatch.delenv("TTS_API_KEY", raising=False)
+    monkeypatch.setattr(tts_client.requests, "post",
+                        lambda url, json=None, timeout=None, headers=None: seen.update(headers=headers) or _WavResponse())
+    tts_client.text_to_speech("문장", "neutral")
+    assert "Authorization" not in (seen["headers"] or {})
+
+
+def test_rejected_key_is_not_echoed_in_the_log(monkeypatch, capsys):
+    """키가 틀려 401이 와도 로그에 키를 남기지 않는다."""
+    class _Denied:
+        status_code = 401
+        headers = {"Content-Type": "application/json"}
+        text = '{"message":"unauthorized"}'
+
+    monkeypatch.setenv("TTS_API_KEY", "tts-secret-zz")
+    monkeypatch.setattr(tts_client.requests, "post", lambda url, json=None, timeout=None, headers=None: _Denied())
+    assert tts_client.text_to_speech("문장", "neutral") is None
+    assert "tts-secret-zz" not in capsys.readouterr().out

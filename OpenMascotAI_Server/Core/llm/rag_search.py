@@ -5,16 +5,24 @@
 # 검색 여부·검색어는 모델이 도구 호출로 결정한다. 여기서는 받은 category·query로
 # ddgs를 돌려 표준 doc 목록을 돌려줄 뿐이다. 관리 UI의 RAG 진단(/api/rag/test)도 이 함수를 쓴다.
 # 비용 상한: 검색 결과 본문 추가 fetch 없음(스니펫만), ddgs 개별 요청 타임아웃.
+# 본문 추출(fetch_full_content)은 공개 인터넷 주소만 읽는다 — 리다이렉트를 직접 따라가며 단계마다 url_guard로 검사하고
+# 본문 변환은 ddgs extract와 같은 primp 마크다운을 쓴다(보안 부록 S7).
 # 호출처: web_tools.search/read_page(도구 예산 안에서 워커 스레드로 실행)·Core/manager/routes/config.py의 RAG 진단.
 # EN: ddgs-backed search executor behind the web_search/read_webpage server tools — returns a normalized doc
 #     list (index/title/snippet/url/source/full_content). Also used by the admin RAG diagnostic route.
+#     Page extraction only reaches public internet addresses, checking every redirect hop itself.
 # ──────────────────────────────────────────────────────────────────────────────
+import os
 import re
 import sys
 import logging
 from typing import List, Dict, Any
+from urllib.parse import urljoin
 
+import primp            # ddgs의 HTTP 클라이언트 — 본문 추출만 직접 쓴다(requirements.txt에 primp==2.0.0으로 함께 고정)
 from ddgs import DDGS
+
+from Core.llm import url_guard
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 로거 설정
@@ -37,15 +45,57 @@ _URL_RE = re.compile(r"https?://[^\s<>\"']+")
 DDGS_TIMEOUT_SEC = 5          # ddgs 개별 요청 타임아웃(라이브러리 기본값과 같지만 명시·테스트로 고정)
 RAG_SEARCH_TIMEOUT_SEC = 6.0  # 검색 1회 전체 상한 — web_tools가 도구 예산(timeout 오류)으로 쓴다
 
+# 본문 추출이 따라가는 리다이렉트 상한과 리다이렉트로 보는 응답 코드
+MAX_REDIRECTS = 5
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+
+
+def _page_client():
+    """본문 추출용 HTTP 클라이언트 — ddgs extract와 같은 설정(브라우저 흉내·타임아웃·DDGS_PROXY)이되, 리다이렉트는
+    fetch_full_content가 단계마다 주소를 검사하며 직접 따라가도록 자동 추적을 끈다."""
+    return primp.Client(proxy=os.environ.get("DDGS_PROXY"), timeout=DDGS_TIMEOUT_SEC,
+                        impersonate="random", impersonate_os="random", follow_redirects=False)
+
+
+def _location(resp) -> str:
+    """응답의 Location 헤더(대소문자 무시). 없으면 빈 문자열."""
+    for name, value in (getattr(resp, "headers", None) or {}).items():
+        if str(name).lower() == "location":
+            return str(value or "")
+    return ""
+
 
 def fetch_full_content(url: str) -> str:
-    """URL 본문을 ddgs extract로 마크다운 텍스트로 가져온다. 실패하면 예외 없이 빈 문자열 —
-    호출자(web_tools.read_page·extract 카테고리)는 빈 문자열을 추출 실패로 취급한다.
+    """URL 본문을 마크다운 텍스트로 가져온다(ddgs extract와 같은 변환). 실패하면 예외 없이 빈 문자열 —
+    호출자(web_tools.read_page·extract 카테고리)는 빈 문자열을 추출 실패(fetch_failed)로 취급한다.
+
+    공개 인터넷 주소만 읽는다 — url_guard.safe_fetch_url이 해석 결과로 다시 조립해 준 URL로만 요청하므로(판정한 호스트와
+    접속 호스트가 같다) 첫 주소와 리다이렉트로 옮겨 가는 주소마다 그 검사를 통과해야 하고, 하나라도 걸리면 요청하지 않고
+    끝낸다. 리다이렉트는 조립한 URL을 기준으로 이어 붙여 다시 검사한다(MAX_REDIRECTS번까지).
     타임아웃은 여기 없다 — web_tools가 _run_with_budget으로 바깥에서 자른다."""
     try:
         logger.info(f"📄 [Extract] 본문 추출 중: {url}")
-        result = DDGS().extract(url, fmt="text_markdown")
-        return result.get("content", "")
+        client = _page_client()
+        target = url
+        for _hop in range(MAX_REDIRECTS + 1):
+            safe = url_guard.safe_fetch_url(target)
+            if safe is None:
+                logger.warning(f"⚠️ [Extract] 공개 인터넷 주소가 아니라 읽지 않습니다: {target}")
+                return ""
+            resp = client.get(safe)
+            if resp.status_code in _REDIRECT_STATUSES:
+                location = _location(resp)
+                if not location:
+                    logger.warning(f"⚠️ [Extract] 리다이렉트에 Location이 없습니다 ({safe})")
+                    return ""
+                target = urljoin(safe, location)
+                continue
+            if resp.status_code != 200:
+                logger.warning(f"⚠️ [Extract] 추출 실패 ({target}): HTTP {resp.status_code}")
+                return ""
+            return resp.text_markdown or ""
+        logger.warning(f"⚠️ [Extract] 리다이렉트가 {MAX_REDIRECTS}번을 넘어 그만둡니다 ({url})")
+        return ""
     except Exception as e:
         logger.warning(f"⚠️ [Extract] 추출 실패 ({url}): {e}")
         return ""

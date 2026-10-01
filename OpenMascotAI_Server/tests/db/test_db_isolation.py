@@ -17,6 +17,7 @@ from PIL import Image
 from Core.server.connection import client_states
 from Core.observe import handler as observe_handler
 import Core.runtime.server_config as server_config
+import Core.speech.audio_store as audio_store
 
 
 def test_db_path_is_redirected_away_from_real_db(real_db_path):
@@ -31,7 +32,7 @@ def test_handler_log_lands_in_isolated_db(tmp_path, monkeypatch, real_db_path):
     img_dir.mkdir()
     img_path = img_dir / "frame.jpg"
     Image.new("RGB", (320, 200), (255, 255, 255)).save(img_path, "JPEG")
-    monkeypatch.setattr(observe_handler, "TEMP_IMAGE_PATH", str(img_dir))
+    monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(img_dir))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)   # 단발 경로 고정
     monkeypatch.setattr(observe_handler, "analyze_emotion", lambda text: "Neutral")

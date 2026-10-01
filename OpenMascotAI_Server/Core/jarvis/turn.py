@@ -15,7 +15,6 @@ import asyncio
 import functools
 import json
 import logging
-import os
 import queue
 import threading
 from dataclasses import dataclass, field
@@ -142,14 +141,10 @@ def _tool_result_payload(result: dict, name: str = "", args: dict = None) -> dic
 
 
 def _captured_image_path(result: dict) -> str:
-    """capture_screen 결과의 image_id를 임시 폴더 안의 경로로 바꾼다.
-    파일명만 신뢰한다 — 클라이언트가 보낸 경로 조각으로 임시 폴더를 벗어나지 못하게 하고,
-    빈 이름이 디렉터리 자체를 가리키는 것도 막는다."""
-    name = os.path.basename(str(result.get("output") or "").strip())
-    if not name:
-        return ""
-    path = os.path.join(audio_store.TEMP_IMAGE_PATH, name)
-    return path if os.path.isfile(path) else ""
+    """capture_screen 결과의 image_id를 임시 폴더 안의 경로로 바꾼다(audio_store.resolve_temp_image, 앞뒤 공백만 걷는다).
+    임시 폴더 안의 평범한 파일 이름이 아니면(경로 성분·빈 이름·없는 파일) 빈 문자열 — 클라이언트가 보낸 값으로
+    임시 폴더를 벗어나거나 폴더 자체를 가리키지 못한다."""
+    return audio_store.resolve_temp_image(str(result.get("output") or "").strip()) or ""
 
 
 # 꺼진 카테고리의 도구는 애초에 프롬프트에 없지만(build_tools), 서버 실행 도구는

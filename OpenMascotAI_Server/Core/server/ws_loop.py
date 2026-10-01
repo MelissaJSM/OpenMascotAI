@@ -21,7 +21,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import time
 import uuid
 
@@ -79,15 +78,11 @@ _BG_OPS = ("observe", "notification")
 
 def _discard_bg_frame(data) -> None:
     """시작도 못 하고 걸러진 관찰·알림 op의 첨부 프레임을 지운다 — 핸들러가 돌았다면 틱 끝에 지웠을 파일이다
-    (예전엔 temp_images 2시간 TTL까지 남았다, 보고서 A1 #14). 경로 성분 없는 파일 이름만 받아 임시 폴더 밖은
-    건드리지 않는다."""
-    image_id = (data or {}).get("image_id")
-    if not isinstance(image_id, str) or not image_id or image_id in (".", ".."):
-        return
-    if os.path.basename(image_id) != image_id:
-        return
-    path = os.path.join(audio_store.TEMP_IMAGE_PATH, image_id)
-    if os.path.isfile(path):
+    (예전엔 temp_images 2시간 TTL까지 남았다, 보고서 A1 #14). 핸들러와 같은 검증(audio_store.resolve_temp_image)을
+    거친 임시 폴더 안의 파일만 지우고, 폴더 밖은 건드리지 않는다."""
+    image_id = data.get("image_id") if isinstance(data, dict) else None
+    path = audio_store.resolve_temp_image(image_id)
+    if path:
         cleanup_temp_images([path])
 
 

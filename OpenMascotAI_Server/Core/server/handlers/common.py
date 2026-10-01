@@ -1,9 +1,9 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/handlers/common.py
-# op 핸들러 공용 — 오류 응답, 대화 로그 기록, 임시 이미지 정리.
+# op 핸들러 공용 — 오류 응답, 대화 로그 기록, 임시 이미지 정리(temp_images 안쪽 파일만).
 # 사용처: handlers/chat·chat_support, Core/jarvis/turn, Core/observe/handler·notification, ws_loop(superseded 프레임).
 # EN: Helpers shared by every WS op handler — error/superseded frames, recording a conversation log row
-#     (with the log_added push) and deleting temporary upload images.
+#     (with the log_added push) and deleting temporary upload images (only files inside temp_images).
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -11,6 +11,7 @@ import os
 
 from fastapi import WebSocket
 
+import Core.speech.audio_store as audio_store
 from Core.db.sql import DatabaseManager
 
 logger = logging.getLogger("server.handlers")
@@ -86,10 +87,13 @@ async def record_log(user: str, assistant: str, emotion: str,
 
 
 def cleanup_temp_images(paths: list):
-    """/upload/image로 받은 임시 이미지를 지운다. 없는 경로·삭제 실패는 조용히 넘긴다(턴 종료 finally에서 부른다)."""
+    """/upload/image로 받은 임시 이미지를 지운다(턴 종료 finally에서 부른다).
+
+    temp_images 바로 안의 실제 파일만 지운다(audio_store.is_temp_image_file) — 폴더 밖 경로가 섞여 와도 그 파일은
+    남는다. 없는 경로·삭제 실패는 조용히 넘긴다."""
     if not paths: return
     for path in paths:
-        if path and os.path.exists(path):
+        if audio_store.is_temp_image_file(path):
             try:
                 os.remove(path)
             except Exception:

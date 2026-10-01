@@ -420,18 +420,30 @@ def test_settings_zero_is_not_defaulted_by_or_idiom():
     assert chat.cs._clamp_int(0, 1, 8, 4) == 1, "max_calls: 0 → 하한 1"
 
 
-def test_existing_image_paths_basenames_untrusted_ids(monkeypatch, tmp_path):
-    """image_id는 클라이언트가 그대로 보내는 값이라 "../" 등이 섞여도 TEMP_IMAGE_PATH
-    밖으로 나가면 안 된다 — basename만 취해 join한다."""
+def test_existing_image_paths_keeps_only_plain_names_inside_temp(monkeypatch, tmp_path):
+    """image_id는 클라이언트가 그대로 보내는 값이다 — 임시 폴더 안의 실제 파일 이름만 남기고
+    경로 성분이 섞인 값은 거른다(TEMP_IMAGE_PATH 밖으로 나가지 않는다)."""
     monkeypatch.setattr(chat.cs.audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
     (tmp_path / "safe.png").write_bytes(b"x")
 
     paths = chat.cs._existing_image_paths(["safe.png", "../../etc/passwd", "sub/dir/nope.png"])
 
-    assert len(paths) == 1, "basename 후 실제로 존재하는 파일만 남는다 — 경로 탈출 id는 걸러진다"
+    assert len(paths) == 1, "실제로 있는 평범한 파일 이름만 남는다"
     import os
     assert os.path.dirname(paths[0]) == str(tmp_path)
     assert os.path.basename(paths[0]) == "safe.png"
+
+
+def test_existing_image_paths_rejects_ids_with_path_parts_even_if_name_exists(monkeypatch, tmp_path, tmp_path_factory):
+    """경로 성분이 섞인 id는 같은 이름의 임시 파일이 있어도 쓰지 않는다 — 검증 헬퍼 하나로 관찰·알림과 같은 규칙."""
+    monkeypatch.setattr(chat.cs.audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
+    (tmp_path / "shot.png").write_bytes(b"x")
+    outside = tmp_path_factory.mktemp("outside") / "shot.png"
+    outside.write_bytes(b"x")
+
+    assert chat.cs._existing_image_paths([str(outside), "../shot.png", "a/shot.png"]) == []
+    assert chat.cs._existing_image_paths("shot.png") == [], "목록이 아니면 첨부 없음"
+    assert outside.exists()
 
 
 # ── 실행 수 상한 ─────────────────────────────────────────────────
@@ -678,7 +690,8 @@ def test_two_captures_in_one_batch_emit_single_followup(env, monkeypatch, tmp_pa
     assert len(env.paths[1]) == 2
 
 
-def test_capture_output_is_basenamed(env, monkeypatch, tmp_path):
+def test_capture_output_with_path_parts_is_not_attached(env, monkeypatch, tmp_path):
+    """캡처 결과가 임시 폴더 안의 평범한 파일 이름이 아니면 첨부하지 않는다 — 같은 이름의 임시 파일이 있어도."""
     img = tmp_path / "shot.jpg"
     img.write_bytes(b"\xff\xd8\xff\xd9")
     monkeypatch.setattr(chat.jarvis_turn.audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
@@ -690,7 +703,24 @@ def test_capture_output_is_basenamed(env, monkeypatch, tmp_path):
         await _resolve_next(ws, "../../secret/shot.jpg")
 
     _run(ws, {"text": "x", "jarvis": _jarvis()}, resolver=resolver)
-    assert env.paths[1] == [str(img)], "경로 조각은 버리고 파일명만 쓴다"
+    assert env.paths[1] == []
+    assert json.loads(env.seen[1][0][-1]["content"]) == {"ok": False, "error": "captured image not found"}
+
+
+def test_capture_output_plain_name_with_spaces_is_trimmed(env, monkeypatch, tmp_path):
+    """앞뒤 공백만 걷고 쓴다 — 클라가 보낸 이름 그대로 임시 폴더 안에서 찾는다."""
+    img = tmp_path / "shot.jpg"
+    img.write_bytes(b"\xff\xd8\xff\xd9")
+    monkeypatch.setattr(chat.jarvis_turn.audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
+    env.replies.append(_msg("", [("capture_screen", {})]))
+    env.replies.append(_msg("봤어요"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, "  shot.jpg \n")
+
+    _run(ws, {"text": "x", "jarvis": _jarvis()}, resolver=resolver)
+    assert env.paths[1] == [str(img)]
 
 
 def test_capture_empty_output_is_rejected(env, monkeypatch, tmp_path):

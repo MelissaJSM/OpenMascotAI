@@ -49,9 +49,11 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     async def put_config(data: dict):
         """설정을 검증·머지·적용·DB 저장하고, 메인 서버가 떠 있으면 백그라운드로 재시작한다.
 
-        순서: 참조 음성 검증(400) → API_KEY_* 제거 → 현 스냅샷 위 얕은 머지 → API 모드 검증(400)
+        순서: 참조 음성 검증(400) → API_KEY_* 제거 → 현 스냅샷 위 얕은 머지 → API base_url 검사·정규화 → API 모드 검증(400)
         → server_config._apply → db_service.save_command → 재시작 또는 status 재발행.
         거부(400)는 전역·DB를 건드리지 않는다. 응답 restarted는 재시작을 "예약"했다는 뜻이며 완료를 기다리지 않는다.
+        API base_url(보안 부록 S10): 바뀐 값만 거부하고, 기존 저장값과 같은 base_url이 규칙에 걸리면 경고만 남기고 저장은
+        진행한다(계획 §1.1 "기존 동작 유지" — 무관한 TTS·GPU 설정까지 막지 않는다). 통과한 새 값은 정규화해 저장한다.
         반환: {"ok", "restarted", "db_saved", "warnings"(문자열), "warnings_i18n"(같은 순서의 템플릿)}.
         """
         # 참조 음성 덮어쓰기는 저장 전에 검증한다 — 원본(data) 기준으로 검사해야
@@ -69,8 +71,28 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         data.pop("API_KEY_SET", None)
         data.pop("API_KEY_HINT", None)
         merged = server_config.snapshot()
+        old_mode = server_config.normalize_provider_mode(merged.get("LLM_PROVIDER_MODE"))
+        old_preset = server_config.normalize_api_preset(merged.get("API_PRESET"))
+        old_base = str(merged.get("API_BASE_URL") or "").strip()
         merged.update(data)
-        # API 모드 설정 검증(스펙 §8) — 거부면 전역·DB 불변. 로컬 모드면 검사하지 않는다.
+        # API base_url(보안 부록 S10) — 바뀐 값만 거부, 직전에도 API 모드로 쓰던 같은 값(기존 저장값)이면 경고만
+        # (무관한 설정까지 막지 않게). 로컬 모드에서는 검사 없이 저장되므로 API로 바꾸는 저장에서는 기존값으로 보지 않는다.
+        # 정규화 문자열은 base_url이 바뀐 경우에만 저장한다(계획 §1.1 기존 저장값 불변).
+        # 호스트 이름을 풀어 보므로(블로킹) 스레드에서 부른다.
+        if server_config.normalize_provider_mode(merged.get("LLM_PROVIDER_MODE")) == "api":
+            preset = server_config.normalize_api_preset(merged.get("API_PRESET"))
+            new_base = str(merged.get("API_BASE_URL") or "").strip()
+            problem, normalized = await asyncio.to_thread(
+                config_service.check_api_base_url, preset, new_base)
+            kept = old_mode == "api" and preset == old_preset and new_base == old_base
+            if problem:
+                if kept:
+                    warnings.append(problem)          # 기존 저장값 — 경고만 남기고 저장은 진행
+                else:
+                    return JSONResponse(status_code=400, content=ui_msgs([problem]))
+            elif new_base != old_base and normalized is not None and normalized != new_base:
+                merged["API_BASE_URL"] = normalized   # 바뀐 값만 정규화해 저장(requests가 보는 호스트와 일치)
+        # API 모드의 나머지 검증(모델 ID 등) — 거부면 전역·DB 불변. 로컬 모드면 검사하지 않는다.
         api_errors = config_service.validate_api_settings(merged)
         if api_errors:
             return JSONResponse(status_code=400, content=ui_msgs(api_errors))

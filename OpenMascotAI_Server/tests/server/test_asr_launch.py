@@ -29,6 +29,20 @@ def test_build_asr_args(monkeypatch):
     ]
 
 
+def test_build_asr_args_appends_the_api_key_when_given(monkeypatch):
+    """ASR llama-server도 LLM처럼 기동마다 만든 키를 --api-key로 받는다(보안 부록 S9)."""
+    monkeypatch.setattr(server_config.PORTS, "ASR_PORT", 3983)
+    args = build_asr_args(model_path="m.gguf", mmproj_path="mm.gguf", api_key="abc")
+    assert args[-2:] == ["--api-key", "abc"]
+    assert args[:-2] == build_asr_args(model_path="m.gguf", mmproj_path="mm.gguf")
+
+
+def test_asr_key_env_name_is_the_same_for_supervisor_and_client():
+    import Core.speech.asr as asr_core
+    from Core.manager import supervisor_launch
+    assert supervisor_launch.ASR_KEY_ENV == asr_core.KEY_ENV == "ASR_API_KEY"
+
+
 # ── _start_asr 헬퍼 ──────────────────────────────────────────────
 
 
@@ -108,9 +122,49 @@ def test_start_asr_spawns_llama_server_with_smoke_args(tmp_path, monkeypatch):
         assert calls[0]["name"] == "asr"
         assert calls[0]["program"] == "X:/bin/llama-server.exe"
         assert calls[0]["cwd"] == "X:/bin"
-        assert calls[0]["args"] == build_asr_args(
-            model_path=model_path, mmproj_path=mmproj_path)
+        args = calls[0]["args"]
+        key = args[args.index("--api-key") + 1]
+        assert len(key) == 64, "기동마다 secrets.token_hex(32)로 만든 키"
+        assert args == build_asr_args(model_path=model_path, mmproj_path=mmproj_path, api_key=key)
+        assert "ASR_API_KEY" not in calls[0]["env"], "ASR 서버는 키를 인자로만 받는다"
         assert sup.snapshot()["asr"] == "booting"
+    asyncio.run(run())
+
+
+def test_start_asr_makes_a_new_key_each_start_and_masks_it_in_the_log(tmp_path, monkeypatch):
+    import logging
+
+    class _Catcher(logging.Handler):
+        def __init__(self):
+            super().__init__(level=logging.DEBUG)
+            self.msgs: list[str] = []
+
+        def emit(self, record):
+            self.msgs.append(record.getMessage())
+
+    async def run():
+        monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
+        monkeypatch.setattr(server_config.ASR, "ASR_GPU_INDEX", -1)
+        _make_asr_models(tmp_path, monkeypatch)
+        sup = _make_sup()
+        _stub_decision(sup)
+        calls = _capture_spawn(sup, monkeypatch)
+        lg = logging.getLogger("system.server_control.launch")
+        handler = _Catcher()
+        prev_level = lg.level
+        lg.addHandler(handler)
+        lg.setLevel(logging.DEBUG)          # INFO 기동 줄까지 받는다(다른 테스트가 로거 수준을 올려 둘 수 있다)
+        try:
+            assert await sup._start_asr({}) is True
+            assert await sup._start_asr({}) is True
+        finally:
+            lg.removeHandler(handler)
+            lg.setLevel(prev_level)
+        keys = [c["args"][c["args"].index("--api-key") + 1] for c in calls]
+        assert keys[0] != keys[1]
+        started = [m for m in handler.msgs if m.startswith("ASR 시작")]
+        assert len(started) == 2 and all("****" in m for m in started)
+        assert not any(k in m for k in keys for m in handler.msgs), "로그에 ASR 키 원문이 남았다"
     asyncio.run(run())
 
 

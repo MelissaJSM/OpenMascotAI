@@ -359,3 +359,19 @@ def test_queued_observe_behind_new_chat_deletes_its_frame(monkeypatch, tmp_path)
     assert [f["op"] for f in ws.sent] == ["observe_result", "notification_result", "observe_result"]
     assert not (tmp_path / "f1.jpg").exists() and not (tmp_path / "n1.jpg").exists()
     assert outside.exists()
+
+
+@pytest.mark.parametrize("bad", ["ABS", "..", ".", "", None, 5, "sub/f.jpg"])
+def test_discarded_bg_frame_never_touches_files_outside_temp(monkeypatch, tmp_path, tmp_path_factory, bad):
+    """걸러진 관찰·알림 op의 첨부 정리도 같은 검증 헬퍼를 쓴다 — 폴더 밖 파일과 폴더 자체는 그대로 둔다."""
+    import Core.speech.audio_store as audio_store
+    temp = tmp_path / "temp_images"
+    temp.mkdir()
+    (temp / "f.jpg").write_bytes(b"jpg")
+    monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(temp))
+    outside = tmp_path_factory.mktemp("outside") / "keep.jpg"
+    outside.write_bytes(b"jpg")
+
+    ws_loop._discard_bg_frame({"image_id": str(outside) if bad == "ABS" else bad})
+
+    assert outside.exists() and temp.is_dir() and (temp / "f.jpg").exists()

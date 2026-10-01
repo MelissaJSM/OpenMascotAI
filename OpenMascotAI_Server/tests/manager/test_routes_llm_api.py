@@ -1,9 +1,26 @@
 """/api/llm/* (스펙 §3-2·§7-2) — 프리셋 목록, 키 저장/삭제(스냅샷 마스킹), 연결 테스트.
 (컨셉 생성은 4차부터 API 모드도 허용 — tests/manager/test_routes_character.py)"""
 
+import pytest
+
 import Core.runtime.server_config as server_config
+from Core.llm import url_guard
 from Core.runtime import secrets
 from .test_manager_app import make_client, restore_server_config_globals, reset_manager_loggers  # noqa: F401
+
+
+@pytest.fixture
+def names(monkeypatch):
+    """base_url 이름 풀이를 표로 바꾼다 — 실제 네트워크를 타지 않는다."""
+    table = {"api.example.com": ["93.184.216.34"], "gpu-box": ["192.168.0.20"]}
+
+    def fake_resolve(host, port):
+        if host not in table:
+            raise OSError("name not found")
+        return list(table[host])
+
+    monkeypatch.setattr(url_guard, "resolve_host", fake_resolve)
+    return table
 
 
 def test_presets_listing(tmp_path, monkeypatch):
@@ -85,6 +102,106 @@ def test_config_put_rejects_custom_without_base_url(tmp_path, monkeypatch):
     r = c.put("/api/config", json={"LLM_PROVIDER_MODE": "api", "API_PRESET": "custom", "API_BASE_URL": "", "API_MODEL": "m"})
     assert r.status_code == 400 and "base_url" in r.json()["detail"]
     assert server_config.LLM.PROVIDER_MODE == "local"      # 거부면 전역 불변
+
+
+def test_config_put_rejects_base_url_of_another_service(tmp_path, monkeypatch, names):
+    """사용자 정의가 아닌 프리셋은 기본 호스트로만 — 다른 주소면 저장 거부(400, 전역 불변)."""
+    c = make_client(tmp_path, monkeypatch)
+    r = c.put("/api/config", json={"LLM_PROVIDER_MODE": "api", "API_PRESET": "openai",
+                                   "API_BASE_URL": "https://api.example.com/v1", "API_MODEL": "m"})
+    assert r.status_code == 400 and "api.openai.com" in r.json()["detail"]
+    assert r.json()["detail_i18n"][0]["args"][1] == "api.openai.com"
+    assert server_config.LLM.PROVIDER_MODE == "local"
+
+
+def test_config_put_rejects_plain_http_to_public_address(tmp_path, monkeypatch, names):
+    c = make_client(tmp_path, monkeypatch)
+    r = c.put("/api/config", json={"LLM_PROVIDER_MODE": "api", "API_PRESET": "custom",
+                                   "API_BASE_URL": "http://api.example.com/v1", "API_MODEL": "m"})
+    assert r.status_code == 400 and "https://" in r.json()["detail"]
+    ok = c.put("/api/config", json={"LLM_PROVIDER_MODE": "api", "API_PRESET": "custom",
+                                    "API_BASE_URL": "http://gpu-box:8000/v1", "API_MODEL": "m"})
+    assert ok.status_code == 200
+
+
+def test_config_put_keeps_existing_base_url_that_now_breaks_the_rule(tmp_path, monkeypatch, names):
+    """기존 저장값과 같은 base_url이 규칙에 걸리면 경고만 남기고 저장은 진행한다 — 무관한 설정(TTS 등)까지 막지 않는다
+    (계획 §1.1 '기존 동작 유지'). 저장된 preset·base_url이 그대로일 때만. (보안 부록 S10 검토 4)"""
+    c = make_client(tmp_path, monkeypatch)
+    # 규칙 도입 전에 저장돼 있던 상태를 흉내 낸다(openai 프리셋에 다른 호스트).
+    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "api", "API_PRESET": "openai",
+                          "API_BASE_URL": "https://api.example.com/v1", "API_MODEL": "m"})
+    r = c.put("/api/config", json={"LLM_PROVIDER_MODE": "api", "API_PRESET": "openai",
+                                   "API_BASE_URL": "https://api.example.com/v1", "API_MODEL": "m",
+                                   "TTS_LANGUAGE": "en"})
+    assert r.status_code == 200
+    assert any("api.openai.com" in w for w in r.json()["warnings"])
+    assert server_config.LLM.PROVIDER_MODE == "api"
+    assert server_config.TTS.TTS_LANGUAGE == "en", "무관한 설정은 저장된다"
+
+
+def test_config_put_still_rejects_a_changed_base_url_even_from_a_bad_saved_value(tmp_path, monkeypatch, names):
+    """바뀐 base_url은 거부한다(기존 보호는 '같은 값'일 때만)."""
+    c = make_client(tmp_path, monkeypatch)
+    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "api", "API_PRESET": "openai",
+                          "API_BASE_URL": "https://api.example.com/v1", "API_MODEL": "m"})
+    r = c.put("/api/config", json={"LLM_PROVIDER_MODE": "api", "API_PRESET": "openai",
+                                   "API_BASE_URL": "https://other.example/v1", "API_MODEL": "m"})
+    assert r.status_code == 400 and "api.openai.com" in r.json()["detail"]
+    assert server_config.API.BASE_URL == "https://api.example.com/v1", "거부면 전역 불변"
+
+
+def test_config_put_switching_to_api_does_not_keep_a_base_url_saved_in_local_mode(tmp_path, monkeypatch, names):
+    """로컬 모드에서는 base_url을 검사하지 않고 저장한다 — API 모드로 바꾸는 저장에서는 그 값을 '기존값'으로 보지 않고 거부한다."""
+    c = make_client(tmp_path, monkeypatch)
+    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "local", "API_PRESET": "openai",
+                          "API_BASE_URL": "https://api.example.com/v1", "API_MODEL": "m"})
+    r = c.put("/api/config", json={"LLM_PROVIDER_MODE": "api", "API_PRESET": "openai",
+                                   "API_BASE_URL": "https://api.example.com/v1", "API_MODEL": "m"})
+    assert r.status_code == 400 and "api.openai.com" in r.json()["detail"]
+    assert server_config.LLM.PROVIDER_MODE == "local", "거부면 전역 불변"
+
+
+def test_config_put_does_not_rewrite_an_unchanged_saved_base_url(tmp_path, monkeypatch, names):
+    """바뀌지 않은 저장값은 정규화 문자열로 덮어쓰지 않는다(계획 §1.1 '기존 저장값 불변') — 무관한 설정만 저장된다."""
+    c = make_client(tmp_path, monkeypatch)
+    server_config._apply({**server_config.snapshot(), "LLM_PROVIDER_MODE": "api", "API_PRESET": "custom",
+                          "API_BASE_URL": "HTTPS://Api.Example.com/v1", "API_MODEL": "m"})
+    r = c.put("/api/config", json={"LLM_PROVIDER_MODE": "api", "API_PRESET": "custom",
+                                   "API_BASE_URL": "HTTPS://Api.Example.com/v1", "API_MODEL": "m",
+                                   "TTS_LANGUAGE": "en"})
+    assert r.status_code == 200
+    assert server_config.API.BASE_URL == "HTTPS://Api.Example.com/v1"
+    assert server_config.TTS.TTS_LANGUAGE == "en"
+
+
+def test_config_put_stores_the_normalized_base_url(tmp_path, monkeypatch, names):
+    """통과한 새 base_url은 정규화한 문자열로 저장한다(requests가 보는 호스트와 일치)."""
+    c = make_client(tmp_path, monkeypatch)
+    r = c.put("/api/config", json={"LLM_PROVIDER_MODE": "api", "API_PRESET": "custom",
+                                   "API_BASE_URL": "HTTPS://Api.Example.com/v1#x", "API_MODEL": "m"})
+    assert r.status_code == 200
+    assert server_config.API.BASE_URL == "https://api.example.com/v1"
+
+
+@pytest.mark.parametrize("preset,base_url,key_preset", [
+    ("openai", "https://api.example.com/v1", "openai"),
+    ("anthropic", "https://api.example.com", "anthropic"),
+    ("custom", "http://api.example.com/v1", "custom"),
+])
+def test_connection_test_refuses_unsafe_base_url_without_sending_the_key(tmp_path, monkeypatch, names,
+                                                                          preset, base_url, key_preset):
+    """연결 테스트도 저장과 같은 base_url 검사를 먼저 한다 — 걸리면 저장된 키로 요청하지 않는다."""
+    c = make_client(tmp_path, monkeypatch)
+    secrets.set_api_key(key_preset, "sk-secret")
+    called = []
+    monkeypatch.setattr("Core.llm.providers.openai_compat.OpenAICompatProvider.list_models",
+                        lambda self: called.append(self.base_url) or ["m"])
+    monkeypatch.setattr("Core.llm.providers.anthropic_native.AnthropicProvider.list_models",
+                        lambda self: called.append("anthropic") or ["m"])
+    r = c.post("/api/llm/test", json={"preset": preset, "base_url": base_url}).json()
+    assert r["ok"] is False and r["models"] == [] and r["error"]
+    assert called == []
 
 
 def test_config_put_rejects_api_mode_without_model(tmp_path, monkeypatch):

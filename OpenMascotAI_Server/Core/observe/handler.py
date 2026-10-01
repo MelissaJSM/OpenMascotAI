@@ -19,7 +19,6 @@
 import asyncio
 import json
 import logging
-import os
 import re
 import threading
 import time
@@ -40,7 +39,7 @@ from Core.llm.prompts import (SPEAK_LEVELS, SPEAK_PASS, SPEAK_GRAMMAR, is_speak_
                                  _build_observe_speak_messages)
 from Core.speech.tts_client import text_to_speech
 from Core.speech.tts_text import clean_for_tts
-from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav
+from Core.speech.audio_store import resolve_temp_image, store_wav
 from Core.server.connection import client_states
 from Core.observe import support
 from Core.observe.frame_gate import compute_dhash
@@ -653,6 +652,8 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
     """관찰 틱 한 건(스크린샷 1장)의 진입점 — _stage_* 단계를 순서대로 돌린다.
 
     data: image_id(temp_images의 파일명, 필수 — 없으면 무응답)·process·title(활성 창 메타)·speak_level·lookup.
+    image_id는 resolve_temp_image로만 경로가 된다 — 임시 폴더 안의 실제 파일 이름이 아니면(경로 성분·형식 오류·
+    없는 파일) 판정·LLM 없이 observe_result 한 건(error:frame)으로 끝내고 어떤 파일도 건드리지 않는다.
     conn_key: bg_sessions 등록 키 — 사용자 chat이 오면 리더가 이 턴의 cancel_ev를 세운다.
     계약: 어떤 경로로 끝나든 결과 프레임(observe_result 또는 스트리밍 chat_end)을 정확히 한 건 보낸다 —
     클라는 그 한 건으로 관찰 잠금을 푼다. 같은 client_id의 틱이 처리 중이면 이번 프레임은 조용히 버린다.
@@ -660,12 +661,9 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
     """
     # 이 틱이 시작된 시각 — lookup은 여기서부터 _LOOKUP_TICK_BUDGET_SEC 안에서만 시도한다(§3-4).
     tick_started = time.perf_counter()
-    current_image_id = data.get("image_id")
-    if not current_image_id:
+    if not data.get("image_id"):
         return
-    current_image_path = os.path.join(TEMP_IMAGE_PATH, current_image_id)
-    if not os.path.exists(current_image_path):
-        return
+    current_image_path = resolve_temp_image(data.get("image_id"))
 
     state = _get_state(client_id)
     gate: ObserveGate = state["gate"]
@@ -678,6 +676,10 @@ async def handle_observe(websocket: WebSocket, client_id: str, data: dict, conn_
     # [Gate 0] 처리 중이면 이번 프레임은 조용히 폐기(같은 client_id 중복 연결 방어).
     if state.get("is_processing"):
         cleanup_temp_images([current_image_path])
+        return
+    if current_image_path is None:
+        # 쓸 수 없는 프레임 — 결과 한 건으로 클라의 관찰 잠금만 풀어 준다(진행 중인 틱이 없을 때만, 위 Gate 0).
+        await _send_gated(websocket, "error:frame")
         return
 
     state["is_processing"] = True

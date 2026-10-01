@@ -9,7 +9,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
-import os
 import threading
 
 from fastapi import WebSocket
@@ -22,7 +21,7 @@ from Core.llm.handler import (generate_llm_response, stream_plain_response, Inpu
 from Core.llm.prompts import _build_notification_messages
 from Core.speech.tts_client import text_to_speech
 from Core.speech.tts_text import clean_for_tts
-from Core.speech.audio_store import TEMP_IMAGE_PATH, store_wav
+from Core.speech.audio_store import resolve_temp_image, store_wav
 from Core.server.handlers.common import cleanup_temp_images, record_log, send_bg_superseded
 from Core.server.handlers.segment_stream import stream_plain_turn, CANCELLED_LOG_MARKER
 from Core.server.stream_session import bg_sessions
@@ -43,23 +42,21 @@ async def handle_notification(websocket: WebSocket, client_id: str, data: dict, 
     """알림 한 건에 대한 캐릭터 반응을 만들어 보낸다.
 
     data: app_name·content(요약 텍스트)·image_id(temp_images의 캡처 파일명, 선택). 둘 다 없으면 아무것도 안 한다.
+    image_id는 resolve_temp_image로만 경로가 된다 — 임시 폴더 안의 실제 파일 이름이 아니면 이미지 없는 알림으로 본다
+    (그 값이 가리키는 파일은 읽지도 지우지도 않는다).
     conn_key: bg_sessions 등록 키 — 있으면 사용자 chat 도착 시 리더가 이 턴을 cancel_ev로 끊는다.
     스트리밍 경로는 stream_plain_turn이 결과 프레임까지 책임지고, 단발 경로는 여기서 notification_result를 보낸다.
     어느 경로든 finally에서 임시 이미지를 지운다. 예외는 경고 로그로 삼키고 클라에는 아무것도 보내지 않는다.
     """
     app_name = data.get("app_name", "System")
     content = data.get("content", "")
-    image_id = data.get("image_id")
 
-    if not content and not image_id: 
+    # 이미지가 넘어왔을 경우 임시 폴더 안의 실제 파일인지 확인 — 아니면 이미지 없이 진행
+    img_path = resolve_temp_image(data.get("image_id"))
+    valid_paths = [img_path] if img_path else []
+
+    if not content and not valid_paths:
         return
-
-    # 이미지가 넘어왔을 경우 경로 확인
-    valid_paths = []
-    if image_id:
-        img_path = os.path.join(TEMP_IMAGE_PATH, image_id)
-        if os.path.exists(img_path):
-            valid_paths.append(img_path)
 
     # 1. 알림 상황 프롬프트 — 페르소나(컨셉)는 _build_notification_messages가 system에 이미 넣는다.
     #    user 쪽에 또 붙이면 알림마다 컨셉 길이만큼 재평가가 늘어 빼었다(보고서 P5, 스트리밍·단발 공용).

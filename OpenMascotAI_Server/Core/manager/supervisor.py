@@ -82,6 +82,9 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         # LLM 기동 시도 번호 — 기동할 때마다 +1 한다. 세대(_generation)가 세션을
         # 가르듯 이 토큰은 같은 세션 안의 CUDA→Vulkan 재시도를 가른다.
         self._llm_attempt = 0
+        # 이번 기동에서 TTS·ASR에 준 키(env 이름 → 값) — 메인 서버 env에도 같은 값을 싣는다(보안 부록 S9).
+        # _prepare_environment가 기동마다 비운다(supervisor_launch).
+        self._child_api_keys: dict[str, str] = {}
         # API 모드(스펙 2026-09-10) — llama-server 없이 외부 API 도달성으로 llm 램프를 정한다.
         self._llm_api_hint = ""          # 램프가 error일 때의 사유(키 미설정·거부·연결 실패)
         self._api_probe_tick = 0         # 60틱마다 1회 GET /models

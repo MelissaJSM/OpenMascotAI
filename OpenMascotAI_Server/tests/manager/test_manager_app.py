@@ -21,6 +21,8 @@ from Core.manager.app import create_app
 from Core.db.sql_schema import ensure_schema
 
 _MANAGER_LOGGER_NAMES = ("system", "llm")
+# 관리 서버는 Host가 루프백 이름인 요청만 받는다(보안 부록 S8) — TestClient 기본 Host(testserver) 대신 패널 주소로 보낸다.
+PANEL_BASE_URL = "http://127.0.0.1:3990"
 
 
 @pytest.fixture(autouse=True)
@@ -85,7 +87,7 @@ def make_client(tmp_path, monkeypatch):
     app = create_app(config_path=str(tmp_path / "config.json"),
                      save_dir=str(tmp_path / "Models"),
                      run_startup_checks=False)
-    return TestClient(app)
+    return TestClient(app, base_url=PANEL_BASE_URL)
 
 
 def _pump(client, predicate, tries=50):
@@ -330,7 +332,7 @@ def make_db_client(tmp_path, monkeypatch):
     app = create_app(config_path=str(tmp_path / "config.json"),
                      save_dir=str(tmp_path / "Models"),
                      run_startup_checks=False)
-    return TestClient(app)
+    return TestClient(app, base_url=PANEL_BASE_URL)
 
 
 def _db_value(tmp_path, column):
@@ -858,7 +860,7 @@ def test_models_autoselect_route_is_gone(tmp_path, monkeypatch):
 def test_ws_sends_status_snapshot_and_log_replay(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
         logging.getLogger("system").info("hello-ws")   # 접속 전 로그 → 재생 확인
-        with c.websocket_connect("/ws") as ws:
+        with c.websocket_connect("ws://127.0.0.1:3990/ws") as ws:
             first = ws.receive_json()
             assert first["type"] == "status"
             assert first["payload"]["overall"] == "stopped"
@@ -875,7 +877,7 @@ def test_ws_sends_status_snapshot_and_log_replay(tmp_path, monkeypatch):
 
 def test_ws_streams_live_events(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
-        with c.websocket_connect("/ws") as ws:
+        with c.websocket_connect("ws://127.0.0.1:3990/ws") as ws:
             assert ws.receive_json()["type"] == "status"
             logging.getLogger("system").warning("live-event")
             for _ in range(30):
@@ -900,7 +902,7 @@ def test_gpu_loop_publishes_and_survives_errors(tmp_path, monkeypatch):
 
     with make_client(tmp_path, monkeypatch) as c:
         monkeypatch.setattr(gpu_info, "get_all_vram_info", flaky)
-        with c.websocket_connect("/ws") as ws:
+        with c.websocket_connect("ws://127.0.0.1:3990/ws") as ws:
             warned = _scan_ws(ws, lambda e: e["type"] == "log"
                               and "GPU 모니터링 오류" in e["payload"]["message"])
             assert warned is not None                     # 예외는 경고로만 남고
@@ -920,7 +922,7 @@ def test_gpu_loop_event_carries_error_when_list_empty(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
         monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: [])
         monkeypatch.setattr(gpu_info, "get_gpu_status", lambda: "Vulkan 런타임 로드 실패")
-        with c.websocket_connect("/ws") as ws:
+        with c.websocket_connect("ws://127.0.0.1:3990/ws") as ws:
             ev = _scan_ws(ws, lambda e: e["type"] == "gpu" and e["payload"]["error"])
             assert ev is not None, "실패 사유가 실린 gpu 이벤트가 오지 않았다"
             assert ev["payload"]["list"] == []
@@ -934,7 +936,7 @@ def test_gpu_loop_event_error_is_empty_string_when_status_none(tmp_path, monkeyp
     with make_client(tmp_path, monkeypatch) as c:
         monkeypatch.setattr(gpu_info, "get_all_vram_info", lambda: [])
         monkeypatch.setattr(gpu_info, "get_gpu_status", lambda: None)
-        with c.websocket_connect("/ws") as ws:
+        with c.websocket_connect("ws://127.0.0.1:3990/ws") as ws:
             ev = _scan_ws(ws, lambda e: e["type"] == "gpu")
             assert ev["payload"]["error"] == ""
 
@@ -954,7 +956,7 @@ def test_gpu_loop_idles_without_subscribers(tmp_path, monkeypatch):
         monkeypatch.setattr(gpu_info, "get_all_vram_info", counting)
         time.sleep(0.4)                          # 주기 0.05초 × 여러 틱 — 구독자 없음(/api/state도 부르지 않는다)
         assert calls == [], "구독자가 없는데 GPU를 열거했다"
-        with c.websocket_connect("/ws") as ws:
+        with c.websocket_connect("ws://127.0.0.1:3990/ws") as ws:
             ev = _scan_ws(ws, lambda e: e["type"] == "gpu" and e["payload"]["list"])
             assert ev is not None and calls, "접속 뒤에는 다시 열거해 gpu 이벤트를 보내야 한다"
 
@@ -1031,7 +1033,7 @@ def test_background_task_failure_is_logged(tmp_path, monkeypatch):
         sup.start = boom
         assert c.post("/api/server/start").json() == {"ok": True}
         _pump(c, lambda: False, tries=5)          # 태스크가 돌 틈
-        with c.websocket_connect("/ws") as ws:    # log는 재생 버퍼에 남아 있다
+        with c.websocket_connect("ws://127.0.0.1:3990/ws") as ws:    # log는 재생 버퍼에 남아 있다
             hit = _scan_ws(ws, lambda e: e["type"] == "log"
                            and "start-failed" in e["payload"]["message"])
             assert hit is not None and hit["payload"]["css"] == "log-error"
@@ -1052,12 +1054,42 @@ def test_same_origin_and_headerless_writes_allowed(tmp_path, monkeypatch):
                      headers={"Origin": "http://127.0.0.1:8765"}).status_code == 200
 
 
+@pytest.mark.parametrize("path", ["/api/state", "/api/config", "/api/db/export", "/api/db/browse/rows",
+                                  "/api/browse", "/api/memory/facts", "/api/usage", "/api/update/last-log", "/"])
+def test_reads_with_foreign_host_are_rejected(tmp_path, monkeypatch, path):
+    """Host가 루프백 이름이 아니면 읽기(GET)도 403이다(보안 부록 S8)."""
+    with make_client(tmp_path, monkeypatch) as c:
+        assert c.get(path, headers={"host": "evil.example:3990"}).status_code == 403
+
+
+def test_writes_with_foreign_host_are_rejected_even_without_origin(tmp_path, monkeypatch):
+    with make_client(tmp_path, monkeypatch) as c:
+        assert c.post("/api/shutdown", headers={"host": "evil.example:3990"}).status_code == 403
+        assert not c.app.state.shutdown_event.is_set()
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1:3990", "localhost:4009", "[::1]:3995", "localhost"])
+def test_reads_with_loopback_host_are_allowed(tmp_path, monkeypatch, host):
+    with make_client(tmp_path, monkeypatch) as c:
+        assert c.get("/api/state", headers={"host": host}).status_code == 200
+
+
 def test_ws_rejects_cross_origin(tmp_path, monkeypatch):
     from starlette.websockets import WebSocketDisconnect
 
     with make_client(tmp_path, monkeypatch) as c:
         with pytest.raises(WebSocketDisconnect):
-            with c.websocket_connect("/ws", headers={"Origin": "http://evil.example"}):
+            with c.websocket_connect("ws://127.0.0.1:3990/ws", headers={"Origin": "http://evil.example"}):
+                pass
+
+
+def test_ws_rejects_foreign_host(tmp_path, monkeypatch):
+    """관리 패널 WS도 Host를 본다(보안 부록 S8) — Host가 루프백 이름이 아니면 Origin이 없어도 닫는다."""
+    from starlette.websockets import WebSocketDisconnect
+
+    with make_client(tmp_path, monkeypatch) as c:
+        with pytest.raises(WebSocketDisconnect):
+            with c.websocket_connect("ws://evil.example:3990/ws"):
                 pass
 
 

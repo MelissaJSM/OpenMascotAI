@@ -1,4 +1,9 @@
+from types import SimpleNamespace
+
+import pytest
+
 import Core.llm.rag_search as rag_search
+from Core.llm import url_guard
 
 
 class FakeDDGS:
@@ -132,6 +137,119 @@ def test_extract_category_returns_empty_when_extraction_fails(monkeypatch):
     monkeypatch.setattr(rag_search, "fetch_full_content", lambda url: "")
     docs = rag_search.run_ddgs_search("https://example.com 봐줘", "extract", max_results=3)
     assert docs == []
+
+
+# ── 본문 추출의 대상 주소 검사(보안 부록 S7) ─────────────────────────────────
+# 이름 풀이(url_guard.resolve_host)와 HTTP 클라이언트(_page_client)를 대역으로 바꾼다 — 실제 네트워크는 타지 않는다.
+
+class _Resp:
+    def __init__(self, status=200, location=None, markdown="# 제목\n\n본문"):
+        self.status_code = status
+        self.headers = {"location": location} if location else {}
+        self.text_markdown = markdown
+
+
+class _Client:
+    def __init__(self):
+        self.pages = {}
+        self.requested = []
+
+    def get(self, url):
+        self.requested.append(url)
+        return self.pages[url]
+
+
+@pytest.fixture
+def net(monkeypatch):
+    names = {}
+
+    def fake_resolve(host, port):
+        if host not in names:
+            raise OSError("name not found")
+        return list(names[host])
+
+    client = _Client()
+    monkeypatch.setattr(url_guard, "resolve_host", fake_resolve)
+    monkeypatch.setattr(rag_search, "_page_client", lambda: client)
+    return SimpleNamespace(names=names, client=client)
+
+
+@pytest.mark.parametrize("url", ["http://127.0.0.1:3990/private-path", "http://localhost:3545/private-path",
+                                 "http://192.168.0.1/", "http://10.0.0.8/private-path", "http://169.254.1.1/private-path",
+                                 "http://[::1]:3990/", "http://0.0.0.0:3545/", "http://intranet.example/",
+                                 "http://news.example\\@127.0.0.1/p", "http://user@news.example/p",
+                                 "file:///etc/host-file", "ftp://news.example/a", "https://unknown.example/"])
+def test_extract_refuses_unsafe_or_non_public_targets_without_any_request(net, url):
+    net.names.update({"localhost": ["127.0.0.1"], "intranet.example": ["10.1.2.3"],
+                      "news.example": ["93.184.216.34"]})
+    assert rag_search.fetch_full_content(url) == ""
+    assert net.client.requested == []
+
+
+def test_extract_requests_the_rebuilt_url_not_the_raw_input(net):
+    """판정한 호스트와 실제로 요청하는 URL이 같다 — 대문자 호스트·조각(#)을 정규화한 형태로 요청한다."""
+    net.names["news.example"] = ["93.184.216.34"]
+    net.client.pages["https://news.example/a?b=1"] = _Resp(markdown="본문")
+    assert rag_search.fetch_full_content("HTTPS://News.Example/a?b=1#frag") == "본문"
+    assert net.client.requested == ["https://news.example/a?b=1"]
+
+
+def test_extract_reads_public_page(net):
+    net.names["news.example"] = ["93.184.216.34"]
+    net.client.pages["https://news.example/a"] = _Resp(markdown="# 기사\n\n내용")
+    assert rag_search.fetch_full_content("https://news.example/a") == "# 기사\n\n내용"
+
+
+def test_extract_checks_every_redirect_hop(net):
+    net.names.update({"a.example": ["93.184.216.34"], "b.example": ["93.184.216.35"]})
+    net.client.pages["http://a.example/x"] = _Resp(301, "https://a.example/x")
+    net.client.pages["https://a.example/x"] = _Resp(302, "https://b.example/final")
+    net.client.pages["https://b.example/final"] = _Resp(markdown="끝")
+    assert rag_search.fetch_full_content("http://a.example/x") == "끝"
+    assert net.client.requested == ["http://a.example/x", "https://a.example/x", "https://b.example/final"]
+
+
+@pytest.mark.parametrize("target", ["http://192.168.0.1/private-path", "http://127.0.0.1:3990/private-path",
+                                    "http://inside.example/", "file:///etc/host-file",
+                                    "http://news.example\\@127.0.0.1/p", "http://user@news.example/p"])
+def test_extract_stops_at_redirect_to_unsafe_or_non_public_target(net, target):
+    net.names.update({"a.example": ["93.184.216.34"], "inside.example": ["172.16.0.9"],
+                      "news.example": ["93.184.216.34"]})
+    net.client.pages["https://a.example/x"] = _Resp(302, target)
+    assert rag_search.fetch_full_content("https://a.example/x") == ""
+    assert net.client.requested == ["https://a.example/x"]
+
+
+def test_extract_resolves_relative_redirects(net):
+    net.names["a.example"] = ["93.184.216.34"]
+    net.client.pages["https://a.example/old"] = _Resp(308, "/new?x=1")
+    net.client.pages["https://a.example/new?x=1"] = _Resp(markdown="새 글")
+    assert rag_search.fetch_full_content("https://a.example/old") == "새 글"
+
+
+def test_extract_gives_up_on_redirect_loops_and_bad_answers(net):
+    net.names["a.example"] = ["93.184.216.34"]
+    net.client.pages["https://a.example/loop"] = _Resp(302, "https://a.example/loop")
+    assert rag_search.fetch_full_content("https://a.example/loop") == ""
+    assert len(net.client.requested) == rag_search.MAX_REDIRECTS + 1
+    net.client.pages["https://a.example/gone"] = _Resp(404)
+    net.client.pages["https://a.example/nowhere"] = _Resp(302)
+    assert rag_search.fetch_full_content("https://a.example/gone") == ""
+    assert rag_search.fetch_full_content("https://a.example/nowhere") == ""
+
+
+def test_page_client_does_not_follow_redirects_by_itself(monkeypatch):
+    """리다이렉트는 fetch_full_content가 단계마다 검사하며 직접 따라간다 — 클라이언트 자동 추적은 끈다."""
+    seen = {}
+
+    class SpyClient:
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+
+    monkeypatch.setattr(rag_search.primp, "Client", SpyClient)
+    rag_search._page_client()
+    assert seen["follow_redirects"] is False
+    assert seen["timeout"] == rag_search.DDGS_TIMEOUT_SEC
 
 
 def test_keyword_gate_functions_are_removed():

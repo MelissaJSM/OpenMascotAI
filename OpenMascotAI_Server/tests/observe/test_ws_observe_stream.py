@@ -14,6 +14,7 @@ import pytest
 from PIL import Image
 
 import Core.runtime.server_config as server_config
+import Core.speech.audio_store as audio_store
 from Core.server.connection import client_states
 from Core.observe import handler as observe_handler
 from Core.observe import support
@@ -58,7 +59,7 @@ def _obs_json(same=False, evidence="observe.py 탭"):
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    monkeypatch.setattr(observe_handler, "TEMP_IMAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", True, raising=False)
     monkeypatch.setattr(server_config.LLM, "OBSERVE_HASH_THRESHOLD", 10, raising=False)
