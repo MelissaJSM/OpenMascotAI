@@ -24,6 +24,8 @@ namespace OpenMascotAI.Intro
         public Func<string, bool> Relaunch = _ => true;
         /// <summary>구 프로세스 종료를 기다리는 최대 시간 — 넘기면 손대지 않고 1로 끝난다.</summary>
         public TimeSpan ExitTimeout = TimeSpan.FromSeconds(30);
+        /// <summary>폴더 이동·삭제의 일시적 잠금 재시도 대기(IoRetry) — null이면 Thread.Sleep. 테스트는 기다리지 않게 바꾼다.</summary>
+        public Action<TimeSpan> RetryWait;
 
         /// <summary>프로세스 종료 코드: 0 성공(새 버전 기동), 1 실패(롤백 후 구 버전 기동 시도 / 손대지 않음), 2 적용은 됐으나 재기동 실패.</summary>
         public int Run(string stageDir, string appDir, int oldPid)
@@ -39,7 +41,7 @@ namespace OpenMascotAI.Intro
                 return 1;
             }
             if (!WaitForExit(oldPid, ExitTimeout)) { Log($"abort: pid {oldPid} 가 {ExitTimeout.TotalSeconds}초 안에 종료되지 않음"); return 1; }   // loc-ignore
-            try { ApplyFiles(stageDir, appDir, Log); }
+            try { ApplyFiles(stageDir, appDir, Log, RetryWait); }
             catch (Exception e)
             {
                 Log("apply FAILED (rolled back): " + e);
@@ -60,8 +62,15 @@ namespace OpenMascotAI.Intro
             catch (Exception e) { Log("relaunch exception: " + e); return false; }
         }
 
-        /// <summary>stage → appDir. 실패 시 가능한 한 원상 복구한 뒤 예외를 다시 던진다.</summary>
+        /// <summary>stage → appDir. 실패 시 가능한 한 원상 복구한 뒤 예외를 다시 던진다. 일시적 잠금 재시도는 Thread.Sleep으로 기다린다.</summary>
         public static void ApplyFiles(string stageDir, string appDir, Action<string> log)
+            => ApplyFiles(stageDir, appDir, log, null);
+
+        /// <summary>
+        /// stage → appDir. 폴더 이동·이름 변경·삭제는 IoRetry로 권한·공유 위반만 짧게 다시 해 본다(백신·검색 색인이 갓 복사된 파일을 잡은 순간).
+        /// 파일 복사(File.Copy)는 재시도하지 않는다 — 대상이 잠긴 것은 진짜 실패이고 롤백 경로가 받는다. retryWait이 null이면 Thread.Sleep.
+        /// </summary>
+        public static void ApplyFiles(string stageDir, string appDir, Action<string> log, Action<TimeSpan> retryWait)
         {
             log = log ?? (_ => { });
             string data = Path.Combine(appDir, UpdatePlan.DataDirName);
@@ -69,13 +78,15 @@ namespace OpenMascotAI.Intro
             string dataOld = data + UpdatePlan.DataOldSuffix;
             string stageData = Path.Combine(stageDir, UpdatePlan.DataDirName);
             string backup = Path.Combine(UpdatePlan.UpdateDir(appDir), UpdatePlan.BackupDirName);
+            void Move(string from, string to) => IoRetry.Run(() => Directory.Move(from, to), retryWait, log, "move " + Path.GetFileName(from));
+            void Delete(string dir) => DeleteDir(dir, retryWait, log);
 
             // 이전 적용이 두 rename 사이에서 죽었으면(_Data 없음 + .old 있음) 옛 것을 먼저 제자리로
-            if (!Directory.Exists(data) && Directory.Exists(dataOld)) Directory.Move(dataOld, data);
+            if (!Directory.Exists(data) && Directory.Exists(dataOld)) Move(dataOld, data);
             // 이전 비정상 종료 잔재 —
             // _Data와 .old가 둘 다 남은 잔재(이전 적용이 스왑 뒤 덮어쓰기 중 사망)는 어느 쪽이 옛 것인지 마커가 없어 .old를 버린다 —
             // 이번 적용이 성공하면 무관, 실패 시엔 "새 _Data + 옛 exe"가 남을 수 있는 현 설계의 한계.
-            DeleteDir(dataNew); DeleteDir(dataOld); DeleteDir(backup);
+            Delete(dataNew); Delete(dataOld); Delete(backup);
 
             bool movedToOld = false;   // 롤백용 — data→.old 이동이 끝났는가(.new→data가 실패한 반쪽 스왑에서도 true일 수 있다)
             var written = new List<(string rel, bool hadBackup)>();   // 덮어쓴 상대경로 — 롤백 때 백업에서 복원(백업 없던 신규 파일은 삭제)
@@ -87,8 +98,8 @@ namespace OpenMascotAI.Intro
                 if (Directory.Exists(stageData))
                 {
                     CopyDir(stageData, dataNew);
-                    if (Directory.Exists(data)) { Directory.Move(data, dataOld); movedToOld = true; }
-                    Directory.Move(dataNew, data);
+                    if (Directory.Exists(data)) { Move(data, dataOld); movedToOld = true; }
+                    Move(dataNew, data);
                     log("data swapped");
 
                     // 1-1) 런타임이 내려받은 _Data 안 산출물(VAD 모델 등)은 스왑으로 사라진다 — 옛 _Data에서 되살린다(새 빌드에 없는 파일만).
@@ -135,7 +146,7 @@ namespace OpenMascotAI.Intro
                 log($"overwrote {written.Count} files");
 
                 // 3) 성공 정리
-                DeleteDir(dataOld); DeleteDir(backup);
+                Delete(dataOld); Delete(backup);
             }
             catch
             {
@@ -148,7 +159,7 @@ namespace OpenMascotAI.Intro
                     {
                         if (hadBackup && File.Exists(b)) File.Copy(b, dst, true);
                         else if (hadBackup) log($"ROLLBACK {rel}: backup missing");
-                        else if (File.Exists(dst)) File.Delete(dst);
+                        else if (File.Exists(dst)) IoRetry.Run(() => File.Delete(dst), retryWait, log, "delete " + rel);
                     }
                     catch (Exception re) { log($"ROLLBACK {rel} FAILED: {re.Message}"); }
                 }
@@ -159,12 +170,12 @@ namespace OpenMascotAI.Intro
                     // 여기로 들어와야 _Data가 사라진 채로 남지 않는다.
                     try
                     {
-                        if (Directory.Exists(data)) Directory.Move(data, dataNew);      // 새 것을 비켜 두고
-                        if (Directory.Exists(dataOld)) Directory.Move(dataOld, data);   // 옛 것을 제자리로
+                        if (Directory.Exists(data)) Move(data, dataNew);      // 새 것을 비켜 두고
+                        if (Directory.Exists(dataOld)) Move(dataOld, data);   // 옛 것을 제자리로
                     }
                     catch (Exception re) { log("ROLLBACK data swap FAILED: " + re); }
                 }
-                DeleteDir(dataNew); DeleteDir(backup);
+                Delete(dataNew); Delete(backup);
                 throw;
             }
         }
@@ -180,10 +191,10 @@ namespace OpenMascotAI.Intro
                 File.Copy(f, Path.Combine(dst, f.Substring(src.Length).TrimStart('\\', '/')), true);
         }
 
-        /// <summary>폴더가 있으면 통째로 지운다 — 잠김 등 실패는 삼킨다(정리 단계가 적용 흐름을 막지 않도록).</summary>
-        static void DeleteDir(string dir)
+        /// <summary>폴더가 있으면 통째로 지운다 — 일시적 잠금은 IoRetry로 짧게 다시 해 보고, 그래도 안 되면 삼킨다(정리 단계가 적용 흐름을 막지 않도록).</summary>
+        static void DeleteDir(string dir, Action<TimeSpan> retryWait, Action<string> log)
         {
-            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+            try { if (Directory.Exists(dir)) IoRetry.Run(() => Directory.Delete(dir, true), retryWait, log, "delete " + Path.GetFileName(dir)); }
             catch { /* 잠김 등 — 호출부 흐름을 막지 않는다 */ }
         }
     }

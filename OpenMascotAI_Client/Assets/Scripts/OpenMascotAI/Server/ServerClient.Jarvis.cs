@@ -81,7 +81,7 @@ namespace OpenMascotAI.Server
                 form.AddBinaryData("file", jpeg, "jarvis.jpg", "image/jpeg");
                 using (UnityWebRequest www = UnityWebRequest.Post(uploadImageUrl, form))
                 {
-                    www.timeout = requestTimeout;
+                    www.timeout = UploadTimeoutSec;   // 상한 30초(D26) — 씬 값 600초가 그대로 쓰이지 않게
                     yield return www.SendWebRequest();
                     if (www.result == UnityWebRequest.Result.Success)
                     {

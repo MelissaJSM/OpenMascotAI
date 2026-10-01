@@ -47,11 +47,12 @@ namespace OpenMascotAI.Jarvis.Tools
         public const int MaxSteps = 10;
 
         readonly string _file;                                     // routines.json 경로(null/빈 문자열이면 메모리 전용)
+        readonly JarvisStoreFile _store;                           // 원자적 쓰기·깨진 파일 격리·못 읽은 원본 보존(D25)
         readonly object _gate = new object();                      // 목록·파일 쓰기를 함께 보호하는 단일 락
         readonly List<Routine> _routines = new List<Routine>();
 
-        /// <summary>file(routines.json)을 읽어 시작한다 — 없거나 손상되면 빈 목록.</summary>
-        public RoutineStore(string file) { _file = file; lock (_gate) Load(); }
+        /// <summary>file(routines.json)을 읽어 시작한다 — 없으면 빈 목록, 손상되면 원본을 .corrupt 사본으로 옮기고 빈 목록(D25).</summary>
+        public RoutineStore(string file) { _file = file; _store = new JarvisStoreFile(file); lock (_gate) Load(); }
 
         /// <summary>전체 루틴 스냅샷(배열 복사 — 훑는 동안 변경돼도 안전).</summary>
         public IReadOnlyList<Routine> All { get { lock (_gate) return _routines.ToArray(); } }
@@ -71,6 +72,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 r.Steps.Add(new RoutineStep { Tool = s.Tool.Trim(), Args = JarvisRecentCalls.DeepCopy(s.Args) });   // 중첩 값까지 사본
             lock (_gate)
             {
+                RetryLoadBeforeFirstWrite();
                 int idx = _routines.FindIndex(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
                 if (idx < 0 && _routines.Count >= MaxRoutines)
                     throw new ArgumentException($"루틴은 {MaxRoutines}개까지 저장할 수 있어요 — 안 쓰는 것을 지워 주세요");
@@ -111,6 +113,7 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>Find 규칙으로 하나를 골라 지운다 — 없거나 모호하면 false(파일도 그대로).</summary>
         public bool Delete(string query)
         {
+            lock (_gate) RetryLoadBeforeFirstWrite();   // 기동 때 못 읽었으면 찾기 전에 한 번 다시 읽는다(락은 재진입 가능)
             var r = Find(query);
             if (r == null) return false;
             lock (_gate)
@@ -132,14 +135,20 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── 영속 ────────────────────────────────────────────────────────────
-        /// <summary>생성자 전용 — 락을 잡은 채로 부른다. 손상된 파일은 빈 목록으로 시작한다(다음 저장에서 덮어쓴다).</summary>
+        /// <summary>기동 때 routines.json을 못 읽었으면(잠김) 첫 변경 직전에 한 번 다시 읽는다 — 성공하면 옛 루틴 위에 더한다(검토 사소 5). 락 안에서 부른다.</summary>
+        void RetryLoadBeforeFirstWrite()
+        {
+            if (_store.TakeRetryRead()) Load();
+        }
+
+        /// <summary>생성자에서, 그리고 기동 때 못 읽었으면 첫 변경 직전에 한 번 더 — 락을 잡은 채로 부른다. 손상된 파일은 빈 목록으로 시작한다
+        /// (원본은 JarvisStoreFile이 .corrupt 사본으로 옮겨 다음 저장이 덮지 못한다).</summary>
         void Load()
         {
             _routines.Clear();
             try
             {
-                if (string.IsNullOrEmpty(_file) || !File.Exists(_file)) return;
-                if (!(JarvisJson.Parse(File.ReadAllText(_file, Encoding.UTF8)) is List<object> root)) return;
+                if (!(_store.ReadList() is List<object> root)) return;
                 foreach (var item in root)
                 {
                     if (!(item is Dictionary<string, object> o)) continue;
@@ -163,27 +172,21 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception) { _routines.Clear(); }
         }
 
-        /// <summary>락을 잡은 채로만 부른다.</summary>
+        /// <summary>락을 잡은 채로만 부른다. 쓰기는 임시 파일 → 교체(원자적). 실패해도 메모리 상태는 살려둔다(JarvisStoreFile이 예외를 삼킨다).</summary>
         void Save()
         {
-            try
+            if (string.IsNullOrEmpty(_file)) return;
+            var list = new List<object>();
+            foreach (var r in _routines)
             {
-                if (string.IsNullOrEmpty(_file)) return;
-                var dir = Path.GetDirectoryName(_file);
-                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                var list = new List<object>();
-                foreach (var r in _routines)
+                var steps = new List<object>();
+                foreach (var s in r.Steps) steps.Add(new Dictionary<string, object> { ["tool"] = s.Tool, ["args"] = s.Args ?? new Dictionary<string, object>() });
+                list.Add(new Dictionary<string, object>
                 {
-                    var steps = new List<object>();
-                    foreach (var s in r.Steps) steps.Add(new Dictionary<string, object> { ["tool"] = s.Tool, ["args"] = s.Args ?? new Dictionary<string, object>() });
-                    list.Add(new Dictionary<string, object>
-                    {
-                        ["name"] = r.Name, ["created"] = r.Created.ToString("o", CultureInfo.InvariantCulture), ["steps"] = steps,
-                    });
-                }
-                File.WriteAllText(_file, JarvisJson.Write(list), Encoding.UTF8);
+                    ["name"] = r.Name, ["created"] = r.Created.ToString("o", CultureInfo.InvariantCulture), ["steps"] = steps,
+                });
             }
-            catch (Exception) { /* 디스크가 막혀도 메모리 상태는 살려둔다 */ }
+            _store.WriteList(list);
         }
     }
 }

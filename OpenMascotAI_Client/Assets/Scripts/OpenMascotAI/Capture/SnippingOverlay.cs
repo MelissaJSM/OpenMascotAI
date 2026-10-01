@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Capture/SnippingOverlay.cs
 // 핫키 캡처 UI — GlobalHotkey 플래그를 매 프레임 읽어 Pause면 드래그 영역 선택(어두운 오버레이 + 선택 사각형), Shift+Pause면
-// 전체 화면을 DesktopCapture로 찍어 CaptureGalleryManager에 넣는다. 잠금 화면 중엔 핫키를 소비만 하고 무시한다.
+// 전체 화면을 DesktopCapture로 찍어 CaptureGalleryManager에 넣는다. 잠금 화면 중엔 핫키를 소비만 하고 무시한다. 캡처할 수 없는 동안
+// (서버 미연결·이미지를 못 보는 모델) 눌린 것도 소비하고 이유를 한 번 안내한다 — 뒤늦은 발동 방지(D28, Layout.CaptureHotkeyRules).
 // Unity 스크린 좌표(좌하단 원점) → 대상 모니터의 Windows 좌표(좌상단 원점, DPI 배율)로 변환하는 계산이 여기 있다.
 // EN: Snipping overlay driven by GlobalHotkey flags — drag-to-select region capture or full-screen capture via
 //     DesktopCapture, results go to CaptureGalleryManager. Converts Unity screen coords to the target monitor's
@@ -74,13 +75,20 @@ namespace OpenMascotAI.Capture
         private static extern short GetAsyncKeyState(int vKey);
         private const int VK_ESCAPE = 0x1B; // ESC 키의 가상 키 코드
 
+        /// <summary>마지막으로 "캡처할 수 없어요" 안내를 띄운 시각(unscaledTime) — 연타해도 말풍선이 쌓이지 않게(CaptureHotkeyRules.ShouldNotice).</summary>
+        private float _lastBlockedNoticeAt = float.NegativeInfinity;
+
         #endregion
 
         #region Unity Lifecycle (유니티 생명주기)
 
-        /// <summary>오버레이를 끄고 좌표 변환용 캔버스·부모 RectTransform을 캐시한다.</summary>
+        /// <summary>오버레이를 끄고 좌표 변환용 캔버스·부모 RectTransform을 캐시한다. 이 씬이 뜨기 전에 눌린 핫키는 버린다
+        /// (플래그는 정적이라 소프트 재시작의 인트로 동안 눌린 것이 메인 씬에서 뒤늦게 발동했다, D28).</summary>
         private void Awake()
         {
+            GlobalHotkey.ShiftPausePressed = false;
+            GlobalHotkey.PausePressed = false;
+
             // 시작 시 오버레이가 켜져있다면 강제로 끄기
             if (overlayRoot != null)
                 overlayRoot.SetActive(false);
@@ -94,32 +102,38 @@ namespace OpenMascotAI.Capture
             }
         }
 
-        /// <summary>잠금 게이트 → 핫키 플래그 소비(전체 캡처 코루틴 / 선택 모드 시작) → 선택 모드면 드래그·ESC 입력 처리.</summary>
+        /// <summary>핫키 플래그 소비(판정과 무관하게 소비) → 판정(CaptureHotkeyRules): 캡처(전체 캡처 코루틴 / 선택 모드 시작)·잠금 중 조용히 버림·
+        /// 이유 안내 후 버림 → 잠금이 아니고 선택 모드면 드래그·ESC 입력 처리.</summary>
         void Update()
         {
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             // 잠금 화면(LockPanel) 중에는 캡처 핫키를 무시한다 — 잠긴 채로 화면을 찍어
-            // 갤러리(→채팅 첨부)에 넣는 우회 통로가 되면 안 된다. 플래그는 소비해 버려야
-            // 잠금 해제 순간 묵혀 둔 핫키가 뒤늦게 발화하지 않는다.
-            if (IsLocked())
-            {
-                GlobalHotkey.ShiftPausePressed = false;
-                GlobalHotkey.PausePressed = false;
-                if (_isSelecting) CancelSelectionForLock();
-                return;
-            }
+            // 갤러리(→채팅 첨부)에 넣는 우회 통로가 되면 안 된다.
+            bool locked = IsLocked();
+            if (locked && _isSelecting) CancelSelectionForLock();
 
-            // 글로벌 핫키 플래그 확인 (GlobalHotkey 스크립트 연동)
-            if (GlobalHotkey.ShiftPausePressed && RuntimeState.CanPressedPicture)
+            // 글로벌 핫키 플래그 확인 (GlobalHotkey 스크립트 연동) — 조건이 안 맞아도 눌림은 소비한다. 전에는 캡처할 수 없는 동안
+            // 플래그가 남아, 서버가 꺼진 동안 누른 Pause가 재연결 순간 뒤늦게 선택 오버레이를 띄웠다(D28). Shift+Pause가 먼저.
+            bool shift = GlobalHotkey.ShiftPausePressed;
+            bool pause = !shift && GlobalHotkey.PausePressed;
+            if (shift || pause)
             {
-                GlobalHotkey.ShiftPausePressed = false; // 플래그 소비
-                StartCoroutine(CaptureFullDisplayCoroutine());
+                if (shift) GlobalHotkey.ShiftPausePressed = false;   // 플래그 소비
+                else GlobalHotkey.PausePressed = false;
+                var server = GameManager.Instance != null ? GameManager.Instance.ServerClient : null;
+                var verdict = OpenMascotAI.Layout.CaptureHotkeyRules.Judge(locked, RuntimeState.CanPressedPicture,
+                                                                             server != null && server.ServerReady);
+                if (verdict == OpenMascotAI.Layout.CaptureHotkeyVerdict.Capture)
+                {
+                    if (shift) StartCoroutine(CaptureFullDisplayCoroutine());
+                    else StartSelectionMode();
+                }
+                else if (verdict != OpenMascotAI.Layout.CaptureHotkeyVerdict.DropSilently)
+                {
+                    NoticeBlocked(verdict);
+                }
             }
-            else if (GlobalHotkey.PausePressed && RuntimeState.CanPressedPicture)
-            {
-                GlobalHotkey.PausePressed = false;      // 플래그 소비
-                StartSelectionMode();
-            }
+            if (locked) return;
 #else
             // (에디터/기타 플랫폼 예비 코드) - Legacy Input 사용
             if (Input.GetKeyDown(KeyCode.Pause))
@@ -152,6 +166,20 @@ namespace OpenMascotAI.Capture
             _isSelecting = false;
             if (selectionRect != null) selectionRect.sizeDelta = Vector2.zero;
             if (overlayRoot != null) overlayRoot.SetActive(false);
+        }
+
+        /// <summary>
+        /// 캡처할 수 없어 눌림을 버렸을 때 이유를 짧은 시스템 안내로 한 번 띄운다(연타는 CaptureHotkeyRules.NoticeCooldownSec 동안 한 번).
+        /// 발화·대기 중이라 안내가 생략되면 다음 눌림에서 다시 시도한다.
+        /// </summary>
+        void NoticeBlocked(OpenMascotAI.Layout.CaptureHotkeyVerdict verdict)
+        {
+            DebugLog.Verbose("[Capture] 캡처 핫키 무시 — " + verdict);
+            float now = Time.unscaledTime;
+            if (!OpenMascotAI.Layout.CaptureHotkeyRules.ShouldNotice(now, _lastBlockedNoticeAt)) return;
+            var am = GameManager.Instance != null ? GameManager.Instance.ActionManager : null;
+            if (am != null && am.AnnounceText(OpenMascotAI.Layout.CaptureHotkeyRules.NoticeText(verdict)))
+                _lastBlockedNoticeAt = now;
         }
 
         #endregion

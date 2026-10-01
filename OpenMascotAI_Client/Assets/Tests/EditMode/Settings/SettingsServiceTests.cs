@@ -291,6 +291,35 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void CarryOverExternalFields_KeepsLastFeatureState_ButRestoreToggleIsDraftEdited()
+        {
+            // 마지막 마이크·리얼톡 상태는 트레이·자비스 토글이 Current에 직접 기록한다(D27) — 설정창 확인이 되돌리면 안 된다.
+            // "시작할 때 마지막 상태로 켜기" 토글 자체는 설정창(기타 탭)이 Draft를 편집한다.
+            var cur = new AppSettings();
+            var draft = SettingsService.Clone(cur);
+            cur.misc.lastMicOn = true;
+            cur.misc.lastRealTalkOn = true;
+            draft.misc.restoreLastState = true;
+
+            SettingsService.CarryOverExternalFields(cur, draft);
+
+            Assert.IsTrue(draft.misc.lastMicOn);
+            Assert.IsTrue(draft.misc.lastRealTalkOn);
+            Assert.IsTrue(draft.misc.restoreLastState, "옵션 토글은 Draft 값 유지");
+        }
+
+        [Test]
+        public void RestoreLastState_DefaultsOff_AndOldFilesReadAsOff()
+        {
+            Assert.IsFalse(new AppSettings().misc.restoreLastState, "기본 꺼짐");
+            File.WriteAllText(_path, "{\"version\":5,\"misc\":{\"uiLanguage\":\"ko\"}}");
+            SettingsService.Init(_path, null);
+            Assert.IsFalse(SettingsService.Current.misc.restoreLastState);
+            Assert.IsFalse(SettingsService.Current.misc.lastMicOn);
+            Assert.IsFalse(SettingsService.Current.misc.lastRealTalkOn);
+        }
+
+        [Test]
         public void CarryOverExternalFields_NullSafe()
         {
             Assert.DoesNotThrow(() => SettingsService.CarryOverExternalFields(null, new AppSettings()));
@@ -351,6 +380,183 @@ namespace OpenMascotAI.Settings.Tests
             File.WriteAllText(_path, "{ this is not json");
             SettingsService.Init(_path, null);
             Assert.IsFalse(SettingsService.LoadedFromFallback, "손상 파일(.bak 보존 뒤 재생성)");
+        }
+
+        // ── D22: 못 읽은 세션의 자동 저장·명시적 저장 ─────────────────────────────
+
+        /// <summary>정상 파일을 만든 뒤 배타 잠금으로 열어 둔 채 Init — 폴백 세션을 만든다(잠금은 풀고 돌아온다).</summary>
+        void InitFallbackSession(string micDevice)
+        {
+            var pre = new AppSettings(); pre.voice.micDevice = micDevice;
+            SettingsStore.Save(_path, pre);
+            using (new FileStream(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                SettingsService.Init(_path, null);
+            Assert.IsTrue(SettingsService.LoadedFromFallback, "전제: 폴백 세션");
+        }
+
+        string[] UnreadableBackups() => Directory.GetFiles(_dir, "settings.json.unreadable-*.bak");
+
+        [Test]
+        public void SaveAuto_InFallbackSession_SkipsAndLeavesFileUntouched()
+        {
+            // 부팅 자동 저장(헬스 OK의 캐릭터명·잠금 기본 비밀번호·사운드 장치 가져오기)이 못 읽은 실파일을 기본값으로 덮으면 안 된다.
+            InitFallbackSession("정상파일");
+            SettingsService.Current.voice.callName = "서버가준이름";
+            Assert.IsFalse(SettingsService.SaveAuto(), "폴백 세션의 자동 저장은 건너뛴다");
+            Assert.IsFalse(SettingsService.SaveAuto(), "두 번째도 건너뛴다(경고는 한 번만)");
+            Assert.AreEqual("정상파일", SettingsStore.Load(_path).voice.micDevice, "파일 불변");
+            Assert.AreEqual(0, UnreadableBackups().Length, "자동 저장은 사본도 만들지 않는다");
+            Assert.IsTrue(SettingsService.LoadedFromFallback, "표식 유지");
+        }
+
+        [Test]
+        public void SaveAuto_InNormalSession_Saves()
+        {
+            SettingsService.Init(_path, null);
+            SettingsService.Current.voice.callName = "자동";
+            Assert.IsTrue(SettingsService.SaveAuto());
+            Assert.AreEqual("자동", SettingsStore.Load(_path).voice.callName);
+        }
+
+        [Test]
+        public void Save_InFallbackSession_CopiesOriginalAsideThenWrites()
+        {
+            // 사용자가 명시적으로 저장(설정창 확인·초기화)하면 쓰기는 하되, 이 세션이 한 번도 반영하지 못한 원본을 먼저 남긴다.
+            InitFallbackSession("정상파일");
+            SettingsService.Current.voice.micDevice = "사용자선택";
+            Assert.IsTrue(SettingsService.Save());
+
+            var baks = UnreadableBackups();
+            Assert.AreEqual(1, baks.Length, "원본 사본 1개");
+            Assert.AreEqual("정상파일", SettingsStore.Load(baks[0]).voice.micDevice, "사본은 원본 내용");
+            Assert.AreEqual("사용자선택", SettingsStore.Load(_path).voice.micDevice, "본파일은 새 값");
+            Assert.IsFalse(SettingsService.LoadedFromFallback, "저장 성사 → 폴백 해제");
+
+            Assert.IsTrue(SettingsService.Save(), "해제 뒤 저장은 평소대로");
+            Assert.AreEqual(1, UnreadableBackups().Length, "사본은 한 번만");
+        }
+
+        [Test]
+        public void Save_InFallbackSession_WhileStillLocked_FailsWithoutWriting()
+        {
+            InitFallbackSession("정상파일");
+            using (new FileStream(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                SettingsService.Current.voice.micDevice = "못씀";
+                Assert.IsFalse(SettingsService.Save(), "여전히 못 읽으면 사본도 못 뜬다 — 쓰지 않는다");
+            }
+            Assert.AreEqual(0, UnreadableBackups().Length);
+            Assert.AreEqual("정상파일", SettingsStore.Load(_path).voice.micDevice, "원본 무손상");
+            Assert.IsTrue(SettingsService.LoadedFromFallback, "표식 유지");
+        }
+
+        [Test]
+        public void ResetToDefaults_InFallbackSession_KeepsOriginalCopy()
+        {
+            InitFallbackSession("정상파일");
+            SettingsService.ResetToDefaults();
+            Assert.AreEqual(1, UnreadableBackups().Length, "초기화도 명시적 저장 — 원본 사본을 남긴다");
+            Assert.AreEqual("default", SettingsStore.Load(_path).voice.micDevice);
+        }
+
+        [Test]
+        public void RecordCharacterPosition_InFallbackSession_KeepsFileUntouched()
+        {
+            // 캐릭터 끌기·배율 조절·가운데로 불러오기는 저장할 뜻이 있는 조작이 아니다 — 못 읽은 실파일을 덮으면 안 된다(D22 검토).
+            InitFallbackSession("정상파일");
+            Assert.IsFalse(SettingsService.RecordCharacterPosition(1f, 2f, 3f), "폴백 세션은 저장하지 않는다");
+            var st = SettingsService.Current.CurrentCharacterState();
+            Assert.IsTrue(st.hasPosition, "메모리에는 남는다(이번 세션 동안 쓰인다)");
+            Assert.AreEqual(2f, st.posY);
+            var onDisk = SettingsStore.Load(_path);
+            Assert.AreEqual("정상파일", onDisk.voice.micDevice, "파일 불변");
+            Assert.IsNull(onDisk.FindCharacterState(onDisk.characters.currentId), "파일에 위치가 생기지 않는다");
+            Assert.AreEqual(0, UnreadableBackups().Length, "사본도 만들지 않는다");
+        }
+
+        [Test]
+        public void RecordWindowPositionAndSize_InFallbackSession_KeepsFileUntouched()
+        {
+            // 창 끌기·크기 조절·끄는 도중 창 닫힘(DraggableWindow·WindowResizeGrip)도 자동 기록이다.
+            InitFallbackSession("정상파일");
+            Assert.IsFalse(SettingsService.RecordWindowPosition("Win_Log", 10f, 20f));
+            Assert.IsFalse(SettingsService.RecordWindowSize("Win_Log", 300f, 400f));
+            var w = SettingsService.Current.FindWindow("Win_Log");
+            Assert.IsTrue(w.hasPos); Assert.IsTrue(w.hasSize);
+            Assert.AreEqual(400f, w.h);
+            var onDisk = SettingsStore.Load(_path);
+            Assert.IsNull(onDisk.FindWindow("Win_Log"), "파일 불변");
+            Assert.AreEqual(0, UnreadableBackups().Length);
+        }
+
+        [Test]
+        public void RecordPositionAndSize_InNormalSession_SaveLikeBefore()
+        {
+            SettingsService.Init(_path, null);
+            Assert.IsTrue(SettingsService.RecordCharacterPosition(1f, 2f, 3f));
+            Assert.IsTrue(SettingsService.RecordWindowPosition("Win_Log", 10f, 20f));
+            Assert.IsTrue(SettingsService.RecordWindowSize("Win_Log", 300f, 400f));
+            var onDisk = SettingsStore.Load(_path);
+            var st = onDisk.FindCharacterState(onDisk.characters.currentId);
+            Assert.IsNotNull(st); Assert.IsTrue(st.hasPosition); Assert.AreEqual(3f, st.posZ);
+            var w = onDisk.FindWindow("Win_Log");
+            Assert.AreEqual(20f, w.y); Assert.AreEqual(300f, w.w);
+        }
+
+        [Test]
+        public void RecordWindow_EmptyId_IsIgnored()
+        {
+            SettingsService.Init(_path, null);
+            Assert.IsFalse(SettingsService.RecordWindowPosition("", 1f, 1f));
+            Assert.IsFalse(SettingsService.RecordWindowSize(null, 1f, 1f));
+            Assert.AreEqual(0, SettingsService.Current.windows.Count);
+        }
+
+        [Test]
+        public void MarkUpdateNow_InFallbackSession_RevertsMemory_AndKeepsFileUntouched()
+        {
+            // [지금 업데이트]가 남기는 값은 재시작을 넘기는 표식뿐이다 — 못 읽은 실파일을 덮지 않고 메모리 값도 되돌린다
+            // (남기면 같은 세션의 소프트 재시작(언어 변경 등) 때 인트로가 묻지 않고 업데이트를 진행한다 — K2 재검토 1).
+            InitFallbackSession("정상파일");
+            var u = SettingsService.Current.update;
+            u.skippedVersion = "v1.0.1";
+            Assert.IsFalse(SettingsService.MarkUpdateNow("v1.2.0"), "폴백 세션은 저장하지 않는다");
+            Assert.AreEqual("", u.pendingTag, "표식을 되돌린다");
+            Assert.AreEqual("v1.0.1", u.skippedVersion, "나중에로 건너뛴 기록도 되돌린다");
+            var onDisk = SettingsStore.Load(_path);
+            Assert.AreEqual("정상파일", onDisk.voice.micDevice, "파일 불변");
+            Assert.AreEqual("", onDisk.update.pendingTag);
+            Assert.AreEqual(0, UnreadableBackups().Length, "사본도 만들지 않는다");
+        }
+
+        [Test]
+        public void MarkUpdateNow_InNormalSession_SavesMarker_AndClearsSkippedVersion()
+        {
+            SettingsService.Init(_path, null);
+            SettingsService.Current.update.skippedVersion = "v1.1.0";
+            Assert.IsTrue(SettingsService.MarkUpdateNow("v1.2.0"));
+            var onDisk = SettingsStore.Load(_path);
+            Assert.AreEqual("v1.2.0", onDisk.update.pendingTag);
+            Assert.AreEqual("", onDisk.update.skippedVersion, "나중에로 건너뛴 기록도 해제");
+        }
+
+        [Test]
+        public void MarkUpdateNow_EmptyTag_IsIgnored()
+        {
+            SettingsService.Init(_path, null);
+            Assert.IsFalse(SettingsService.MarkUpdateNow(""));
+            Assert.IsFalse(SettingsService.MarkUpdateNow(null));
+            Assert.AreEqual("", SettingsService.Current.update.pendingTag);
+        }
+
+        [Test]
+        public void Save_InFallbackSession_WhenFileWasDeleted_WritesWithoutCopy()
+        {
+            InitFallbackSession("정상파일");
+            File.Delete(_path);
+            Assert.IsTrue(SettingsService.Save(), "지워진 원본은 남길 것이 없다");
+            Assert.AreEqual(0, UnreadableBackups().Length);
+            Assert.IsTrue(File.Exists(_path));
         }
     }
 }

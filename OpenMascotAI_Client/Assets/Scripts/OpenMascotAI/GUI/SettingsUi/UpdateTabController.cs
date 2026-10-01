@@ -86,14 +86,13 @@ namespace OpenMascotAI.GUI.SettingsUi
             _fetch = null;
         }
 
-        /// <summary>[지금 업데이트] — pendingTag를 저장해 인트로가 묻지 않고 내려받게 한 뒤 재시작한다.</summary>
+        /// <summary>[지금 업데이트] — pendingTag를 저장해 인트로가 묻지 않고 내려받게 한 뒤 재시작한다. 저장하는 값은 재시작을 넘기는 표식뿐이라
+        /// 자동 저장(SettingsService.MarkUpdateNow → SaveAuto) — 못 읽은 세션이면 실파일을 덮지 않고 메모리 값도 되돌린 채 실패 안내만 띄운다(D22 재검토).</summary>
         void OnUpdateNow()
         {
             if (_info == null) return;
-            var u = S.Current.update;
-            u.pendingTag = _info.Tag;     // 인트로가 묻지 않고 바로 내려받도록
-            u.skippedVersion = "";        // '나중에'로 건너뛴 기록도 해제
-            if (!S.Save()) { _latest.text = Loc.T("설정 저장 실패 — 다시 시도해 주세요"); return; }
+            // 인트로가 묻지 않고 바로 내려받도록 pendingTag를 세우고 [나중에]로 건너뛴 기록도 해제한다 — 저장하지 못하면 둘 다 되돌린다
+            if (!S.MarkUpdateNow(_info.Tag)) { _latest.text = Loc.T("설정 저장 실패 — 다시 시도해 주세요"); return; }
             _latest.text = Loc.T("다시 시작하는 중…");   // 재시작이 실패해도(드묾) 상태가 보이게 — pendingTag는 저장돼 다음 수동 재시작 때 자동 진행
             _restart?.Invoke();
         }

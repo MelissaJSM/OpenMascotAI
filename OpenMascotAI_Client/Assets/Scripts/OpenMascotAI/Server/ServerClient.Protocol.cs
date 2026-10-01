@@ -115,7 +115,8 @@ namespace OpenMascotAI.Server
         }
 
         /// <summary>관찰/알림 잠금 해제 — 결과 프레임(observe_result·notification_result) 또는
-        /// 선톡 스트리밍 종결(chat_end source≠chat)이 도착했을 때(스펙 2026-09-10 §4-3).</summary>
+        /// 선톡 스트리밍 종결(chat_end source≠chat)이 도착했을 때(스펙 2026-09-10 §4-3), 강제 중단·안전 타이머·보내지 못한 코루틴의 finally.
+        /// 세대를 올려 업로드 중이던 옛 코루틴이 뒤늦게 패킷을 보내거나 남이 다시 건 잠금을 풀지 않게 한다(D26).</summary>
         private void ReleaseObserveBusy()
         {
             if (_observeTimeoutCo != null)
@@ -124,6 +125,7 @@ namespace OpenMascotAI.Server
                 _observeTimeoutCo = null;
             }
             _isObservingBusy = false;
+            _observeLockGen++;
         }
 
         /// <summary>observe_result/notification_result(비스트리밍 선톡) 처리 — 관찰 잠금을 풀고, should_speak이면 채팅 대기·발화 중이 아닐 때만

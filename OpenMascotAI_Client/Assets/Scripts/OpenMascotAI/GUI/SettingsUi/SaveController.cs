@@ -190,17 +190,14 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>
         /// Live2D 모델의 현재 위치를 저장합니다.
         /// [설정 재구축 Stage 4] 위치 기록의 유일한 경로 — 드래그·스케일 컨트롤러도 여기로 들어온다.
+        /// 저장할 뜻이 있는 조작이 아니라 자동 기록이다(SettingsService.RecordCharacterPosition → SaveAuto) — settings.json을 못 읽은
+        /// 세션에서 캐릭터를 끌어도 실파일(서버 주소·잠금·배치)을 기본값으로 덮지 않는다(D22).
         /// </summary>
         public void SaveLive2DLocation(Vector3 live2dLimitBounds)
         {
             OpenMascotAI.Settings.SettingsService.EnsureInitialized();   // 저장 경로 확보(멱등)
-            var ch = OpenMascotAI.Settings.SettingsService.Current.CurrentCharacterState();
-            ch.hasPosition = true;
-            ch.posX = live2dLimitBounds.x;
-            ch.posY = live2dLimitBounds.y;
-            ch.posZ = live2dLimitBounds.z;
+            OpenMascotAI.Settings.SettingsService.RecordCharacterPosition(live2dLimitBounds.x, live2dLimitBounds.y, live2dLimitBounds.z);
             DebugLog.Verbose($"위치 저장완료 {live2dLimitBounds.x} : {live2dLimitBounds.y} : {live2dLimitBounds.z} ");
-            OpenMascotAI.Settings.SettingsService.Save();
         }
 
         /// <summary>

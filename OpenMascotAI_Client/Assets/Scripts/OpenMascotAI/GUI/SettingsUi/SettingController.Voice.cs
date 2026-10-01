@@ -53,7 +53,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_voiceGate.OnWindowClosed(AnyWindowOpen())) VoiceRecordChecking(false);
         }
 
-        /// <summary>실제 정지/재개 — isOpening=true면 녹음 중일 때만 멈추고 기억, false면 기억해 둔 경우에만 재개한다(StreamingSampleMic 버튼 토글 경로).
+        /// <summary>실제 정지/재개 — isOpening=true면 녹음 중일 때만 멈추고 기억, false면 기억해 둔 경우에만, 마이크가 꺼져 있을 때 재개한다(StreamingSampleMic 버튼 토글 경로 — 판정은 WindowVoiceGate.ShouldResumeOnClose).
         /// 직접 부르지 말고 PauseVoiceForWindow/ResumeVoiceIfNoWindowLeft를 쓴다.</summary>
         public void VoiceRecordChecking(bool isOpening)
         {
@@ -71,11 +71,29 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
             else
             {
-                if (_isRecordingMemory)
-                {
-                    _streamingSampleMic.OnButtonPressed(); 
-                    _isRecordingMemory = false; 
-                }
+                // 재개는 마이크가 꺼져 있을 때만 — 토글 API라 창이 열린 동안 트레이로 켠 마이크를 누르면 도로 꺼진다(K2 재검토 3).
+                // 기억은 어느 쪽이든 비운다(재개했거나, 이미 켜져 있어 할 일이 없다).
+                if (WindowVoiceGate.ShouldResumeOnClose(_isRecordingMemory, _streamingSampleMic.IsRunning))
+                    _streamingSampleMic.OnButtonPressed();
+                _isRecordingMemory = false;
+            }
+        }
+
+        /// <summary>창(설정·로그·잠금) 때문에 멈춰 둔 마이크가 마지막 창이 닫히면 다시 켜질 상태인가 — 재접속 복원이 "이미 켜진 것"으로 본다(D27).</summary>
+        public bool MicHeldForWindow => _voiceGate.Paused && _isRecordingMemory;
+
+        /// <summary>
+        /// 재접속·시작 복원이 마이크를 다시 켤 때(D27) — 판정은 WindowVoiceGate.MicOnRequest. 이미 켜져 있으면 아무것도 하지 않는다(창이 열린 동안
+        /// 트레이로 켠 마이크에 재개 기억을 세우면 창을 닫을 때 토글로 도로 꺼진다). 꺼져 있고 창 때문에 녹음을 멈춰 둔 동안이면 지금 켜지 않고
+        /// 마지막 창이 닫힐 때 켜지게 기억만 한다(창이 열린 채 녹음이 도는 일을 만들지 않는다 — 잠금 중이면 잠금 해제 때 켜진다).
+        /// </summary>
+        public void RequestMicOn()
+        {
+            if (_streamingSampleMic == null) return;
+            switch (WindowVoiceGate.MicOnRequest(_voiceGate.Paused, _streamingSampleMic.IsRunning))
+            {
+                case MicOnAction.ResumeOnClose: _isRecordingMemory = true; break;
+                case MicOnAction.StartNow: _streamingSampleMic.OnButtonPressed(); break;
             }
         }
 

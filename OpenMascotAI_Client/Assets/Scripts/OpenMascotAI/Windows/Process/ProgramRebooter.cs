@@ -91,7 +91,9 @@ namespace OpenMascotAI.Windows.Process
         /// </summary>
         public void OnReboot()
         {
-            _saveController.SaveSettings();
+            // 재시작 전 흘려보내기 — 설정창 밖 기록은 이미 각자 저장했으므로 사용자의 '저장' 의도가 아니다. 자동 저장이라
+            // settings.json을 못 읽은 세션이면 건너뛴다(재시작만 하려던 사용자의 실파일을 기본값으로 덮지 않게, D22).
+            OpenMascotAI.Settings.SettingsService.SaveAuto();
             // 씬 전환 전 미확정 Draft 폐기 — static이라 리로드를 넘어 살아남는다 (Task 9 리뷰 Minor 1).
             // SaveSettings 뒤에 두는 이유: 먼저 폐기하면 열린 설정창 위젯 조작이 Draft 대신
             // Current를 직접 오염시킬 틈이 생긴다 (Task 10 리뷰 M3).

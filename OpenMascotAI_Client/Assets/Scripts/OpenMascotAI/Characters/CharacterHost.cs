@@ -233,7 +233,10 @@ namespace OpenMascotAI.Characters
             if (!string.Equals(settings.characters.currentId, next.Id, StringComparison.Ordinal))
             {
                 settings.characters.currentId = next.Id;
-                if (!SettingsService.Save())
+                // 첫 채택(prev 없음)은 부팅 자동 기록 — SaveAuto는 settings.json을 못 읽은 세션이면 건너뛴다(실파일을 기본값으로 덮지 않게, D22).
+                // 교체(prev 있음)는 사용자가 고른 것이라 명시적 저장.
+                bool saved = prev == null ? SettingsService.SaveAuto() : SettingsService.Save();
+                if (!saved && !SettingsService.LoadedFromFallback)
                     Debug.LogWarning("[CharacterHost] 설정 저장 실패 — 다음 변경 시 재시도");
             }
             LogAdopt(next);

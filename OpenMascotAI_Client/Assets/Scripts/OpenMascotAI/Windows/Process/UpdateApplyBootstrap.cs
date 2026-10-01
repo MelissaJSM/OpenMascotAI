@@ -2,6 +2,7 @@
 // Windows/Process/UpdateApplyBootstrap.cs
 // 업데이트 적용 모드 진입점 — 씬 로드 전(RuntimeInitializeOnLoad BeforeSceneLoad)에 --apply-update 인자를 보고 UpdateApplier(순수)를
 // 돌린 뒤 Win32Process.ExitNow로 프로세스를 끝낸다. 정상 부팅은 무해. 인자 파싱은 Intro.UpdateFlowModel, 경로는 UpdatePlan.
+// 다시 띄우는 앱에는 --wait-pid <구 앱 pid>를 넘긴다(SingleInstanceGuard — 이 적용 모드 자신은 가드 대상이 아니다).
 // EN: Entry point for the update-apply mode. Runs before any scene loads, hands the staged-exe swap to
 //     UpdateApplier and terminates via Win32 ExitProcess (BCL exits leave ghost batchmode processes under IL2CPP).
 // ──────────────────────────────────────────────────────────────────────────────
@@ -38,13 +39,14 @@ namespace OpenMascotAI.Windows.Process
             int code = 1;   // 기본값: 실패로 종료 — 성공 경로만 applier.Run의 반환값으로 덮어쓴다
             string stageDir = null;
             string appDir = null;
+            int pid = 0;    // 구 앱 pid — 다시 띄우는 앱에 --wait-pid로 넘긴다(단일 인스턴스 가드가 종료를 기다린 뒤 뮤텍스를 잡게, D23)
             try
             {
                 stageDir = Directory.GetParent(Application.dataPath)?.FullName;   // 이 exe의 폴더 = stage
                 if (stageDir == null)
                     AppendQuiet(Path.Combine(".", "bootstrap-fatal.log"), "stageDir null — Application.dataPath 상위 폴더를 못 찾음");   // loc-ignore 적용기 진단 로그
 
-                if (!UpdateFlowModel.TryParseApplyArgs(args, out appDir, out var pid))
+                if (!UpdateFlowModel.TryParseApplyArgs(args, out appDir, out pid))
                 {
                     // 플래그는 있는데 인자가 깨짐(드라이브 루트 설치의 끝 백슬래시 등) — 절대 일반 부팅으로 흘러가면 안 된다.
                     AppendQuiet(Path.Combine(stageDir ?? ".", "apply-args-error.log"), string.Join(" | ", args));
@@ -58,7 +60,7 @@ namespace OpenMascotAI.Windows.Process
                 {
                     Log = line => AppendQuiet(logPath, line),
                     WaitForExit = (p, t) => Win32Process.WaitForExit(p, t, Path.GetFileNameWithoutExtension(UpdatePlan.ExeName)),
-                    Relaunch = exe => AppRelauncher.Relaunch(exe),
+                    Relaunch = exe => AppRelauncher.Relaunch(exe, SingleInstanceModel.BuildRelaunchArguments(pid)),
                 };
                 code = applier.Run(stageDir, appDir, pid);
             }
@@ -68,7 +70,13 @@ namespace OpenMascotAI.Windows.Process
                 // 최후 수단: 구 앱은 이미 종료됐다 — appDir을 알면 거기 exe(적용 전이면 구 버전, 적용 뒤면 새 버전)라도 띄운다.
                 if (appDir != null)
                 {
-                    try { AppRelauncher.Relaunch(Path.Combine(appDir, UpdatePlan.ExeName)); } catch { /* ignored */ }
+                    try
+                    {
+                        var exe = Path.Combine(appDir, UpdatePlan.ExeName);
+                        if (pid > 0) AppRelauncher.Relaunch(exe, SingleInstanceModel.BuildRelaunchArguments(pid));
+                        else AppRelauncher.Relaunch(exe);
+                    }
+                    catch { /* ignored */ }
                 }
             }
             finally

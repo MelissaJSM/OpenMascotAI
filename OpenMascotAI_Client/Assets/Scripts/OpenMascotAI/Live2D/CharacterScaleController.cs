@@ -171,8 +171,8 @@ namespace OpenMascotAI.Live2D
                 Save.SaveLive2DLocation(Model.position);
                 return;
             }
-            // 위치를 함께 기록할 수 없는 상태(미배선) — factor만이라도 확정한다.
-            OpenMascotAI.Settings.SettingsService.Save();
+            // 위치를 함께 기록할 수 없는 상태(미배선) — factor만이라도 확정한다. 배율 조절은 자동 기록이라 SaveAuto(D22).
+            OpenMascotAI.Settings.SettingsService.SaveAuto();
         }
 
         /// <summary>비활성/종료 시 디바운스 중이던 저장을 확정한다.</summary>

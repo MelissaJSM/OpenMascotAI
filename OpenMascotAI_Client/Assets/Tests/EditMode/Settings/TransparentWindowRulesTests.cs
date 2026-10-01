@@ -81,5 +81,30 @@ namespace OpenMascotAI.Settings.Tests
             StringAssert.Contains("DWM", report);
             StringAssert.Contains("WS_EX_LAYERED", report);
         }
+
+        // ── D20: 메인 창 핸들을 못 얻은 기동 ──
+        [Test] public void SelfCheck_NoWindowHandle_Fails_AndSaysSo()
+        {
+            bool ok = TransparentWindowRules.SelfCheck(D3D11, 0, true, TransparentWindowRules.WsExLayered, hasWindowHandle: false, out var report);
+            Assert.IsFalse(ok);
+            StringAssert.Contains("창 핸들 0", report);
+        }
+
+        [Test] public void SelfCheck_NoWindowHandle_SkipsHandleDependentItems()
+        {
+            // 핸들이 없으면 DWM 확장·확장 스타일 실패는 그 결과일 뿐이다 — 원인 한 줄만 남긴다.
+            TransparentWindowRules.SelfCheck(D3D11, dwmHr: unchecked((int)0x80070057), compositionEnabled: true, exStyle: 0u,
+                hasWindowHandle: false, out var report);
+            StringAssert.DoesNotContain("WS_EX_LAYERED", report);
+            StringAssert.DoesNotContain("80070057", report);
+        }
+
+        [Test] public void SelfCheck_WithHandle_SameAsOldOverload()
+        {
+            bool a = TransparentWindowRules.SelfCheck(D3D11, 0, true, TransparentWindowRules.WsExLayered, out var r1);
+            bool b = TransparentWindowRules.SelfCheck(D3D11, 0, true, TransparentWindowRules.WsExLayered, hasWindowHandle: true, out var r2);
+            Assert.AreEqual(a, b);
+            Assert.AreEqual(r1, r2);
+        }
     }
 }

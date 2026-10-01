@@ -12,7 +12,12 @@ namespace OpenMascotAI.Jarvis.Tests
     {
         string _file;
         [SetUp] public void SetUp() => _file = Path.Combine(Path.GetTempPath(), "jarvis-allow-" + Guid.NewGuid().ToString("N") + ".json");
-        [TearDown] public void TearDown() { if (File.Exists(_file)) File.Delete(_file); }
+        [TearDown] public void TearDown()
+        {
+            if (File.Exists(_file)) File.Delete(_file);
+            // 손상 파일 시험이 남긴 옆 사본(.corrupt-시각.bak, D25)도 치운다.
+            foreach (var bak in Directory.GetFiles(Path.GetDirectoryName(_file), Path.GetFileName(_file) + ".*.bak")) File.Delete(bak);
+        }
 
         static ToolArgs Args(params object[] kv)
         {
@@ -133,6 +138,31 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.IsTrue(al.IsAllowed("launch_app", Args("name_or_path", "app" + (JarvisConfirmAllow.Max + 4))));
             File.WriteAllText(_file, "[nope");
             Assert.AreEqual(0, new JarvisConfirmAllow(_file).Count);
+        }
+
+        [Test]
+        public void LockedFileAtLoad_ReReadBeforeFirstAdd_KeepsOldEntries()
+        {
+            new JarvisConfirmAllow(_file).Add("launch_app", Args("name_or_path", "chrome"), JarvisRiskGroups.Powershell);
+            JarvisConfirmAllow al;
+            using (new FileStream(_file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                al = new JarvisConfirmAllow(_file);
+            al.Add("empty_recycle_bin", Args(), JarvisRiskGroups.Recycle);
+            var reopened = new JarvisConfirmAllow(_file);
+            Assert.AreEqual(2, reopened.Count, "다시 읽은 옛 기억 위에 더했다(검토 사소 5)");
+            Assert.IsTrue(reopened.IsAllowed("launch_app", Args("name_or_path", "chrome")));
+        }
+
+        [Test]
+        public void CorruptFile_IsMovedAside_NotRestored()
+        {
+            // 확인 기억은 빈 목록이 안전 쪽(다시 묻는다) — 사본은 남기되 되살리지 않는다(D25).
+            File.WriteAllText(_file, "[nope");
+            var al = new JarvisConfirmAllow(_file);
+            Assert.AreEqual(0, al.Count);
+            Assert.AreEqual(1, Directory.GetFiles(Path.GetDirectoryName(_file), Path.GetFileName(_file) + ".corrupt-*.bak").Length);
+            Assert.IsFalse(File.Exists(_file), "깨진 원본은 제자리에 남지 않는다");
+            Assert.AreEqual(0, new JarvisConfirmAllow(_file).Count, "다시 열어도 빈 목록(사본에서 되살리지 않음)");
         }
     }
 }

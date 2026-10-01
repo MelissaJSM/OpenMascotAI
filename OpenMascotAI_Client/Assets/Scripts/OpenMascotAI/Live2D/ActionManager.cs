@@ -229,6 +229,23 @@ namespace OpenMascotAI.Live2D
         }
 
         /// <summary>
+        /// 짧은 시스템 안내 — 코드 표 대신 이미 번역된 문구를 받아 AnnounceCharacterAction과 같은 규칙(잠금 중·발화/대기 중 생략,
+        /// 표정만 Idle, 3초 뒤 닫힘)으로 띄운다. 캡처 핫키 안내(D28)처럼 사람 이름이 들어가지 않는 새 안내용.
+        /// 띄웠으면 true(호출부가 "한 번 안내"를 셀 수 있게), 생략했으면 false.
+        /// </summary>
+        public bool AnnounceText(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            if (IsLockedPanelActive()) return false;
+            if (SuppressAnnouncement("announce", -1)) return false;
+
+            ActionCoroutineCheck();
+            _emotialController.UpdateLive2DExpression(ExpIdle, updateCard: false);
+            _characterActionCoroutine = StartCoroutine(AnnounceTalking(text));
+            return true;
+        }
+
+        /// <summary>
         /// 로딩 중일 때 캐릭터의 행동 및 대사를 처리합니다.
         /// 다른 안내와 달리 대사를 자동으로 닫지 않는다(로딩이 끝나는 쪽이 말풍선을 인수한다). 3545는 "표정만 로딩, 대사 없음" 코드.
         /// </summary>

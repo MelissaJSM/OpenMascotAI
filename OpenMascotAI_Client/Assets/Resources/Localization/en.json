@@ -876,6 +876,11 @@
       "ctx": ""
     },
     {
+      "ko": "다른 프로그램이 {0} 키를 쓰고 있어 화면 캡처 단축키로 등록하지 못했어요",
+      "en": "Another app is already using {0}, so it couldn't be registered as the screen capture shortcut",
+      "ctx": ""
+    },
+    {
       "ko": "다시 배정",
       "en": "Reassign",
       "ctx": ""
@@ -1153,6 +1158,11 @@
     {
       "ko": "마이크 장치",
       "en": "Microphone device",
+      "ctx": ""
+    },
+    {
+      "ko": "마이크·리얼톡 복원",
+      "en": "Restore mic & RealTalk",
       "ctx": ""
     },
     {
@@ -1836,6 +1846,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버에 연결된 뒤에 캡처할 수 있어요",
+      "en": "You can capture once the server is connected",
+      "ctx": ""
+    },
+    {
       "ko": "서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요.",
       "en": "Can't connect to the server. Make sure the server is running.",
       "ctx": ""
@@ -1948,6 +1963,11 @@
     {
       "ko": "시작 시 자동 실행",
       "en": "Run on startup",
+      "ctx": ""
+    },
+    {
+      "ko": "시작할 때 마지막 상태로 켜기",
+      "en": "Turn on as last used at startup",
       "ctx": ""
     },
     {
@@ -2668,6 +2688,11 @@
     {
       "ko": "지금 마스코트를 종료할까요? 다시 부르려면 바탕화면에서 직접 실행해야 해요.",
       "en": "Quit the mascot now? To bring it back, you'll need to launch it from the desktop.",
+      "ctx": ""
+    },
+    {
+      "ko": "지금 서버 모델은 이미지를 볼 수 없어서 캡처할 수 없어요",
+      "en": "The current server model can't see images, so capture isn't available",
       "ctx": ""
     },
     {

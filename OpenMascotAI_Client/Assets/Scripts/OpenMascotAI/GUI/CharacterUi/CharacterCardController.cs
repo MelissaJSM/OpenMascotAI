@@ -91,20 +91,22 @@ namespace OpenMascotAI.GUI.CharacterUi
 
         /// <summary>카드 기준 상대 경로의 Button(없으면 null).</summary>
         Button Btn(string path) => _card.Find(path)?.GetComponent<Button>();
-        /// <summary>CharacterChanged 구독 해제 + 디바운스 중이던 3D 뷰 저장을 확정한다.</summary>
+        /// <summary>CharacterChanged 구독 해제 + 디바운스 중이던 3D 뷰 저장을 확정한다(자동 기록 — SaveAuto, D22).</summary>
         void OnDestroy()
         {
             if (_host != null && _onChanged != null) _host.CharacterChanged -= _onChanged;
-            if (_viewSaveDirty) { _viewSaveDirty = false; OpenMascotAI.Settings.SettingsService.Save(); }   // 디바운스 중이던 3D 뷰 값 확정
+            if (_viewSaveDirty) { _viewSaveDirty = false; OpenMascotAI.Settings.SettingsService.SaveAuto(); }   // 디바운스 중이던 3D 뷰 값 확정
         }
 
-        /// <summary>3D 뷰 슬라이더의 디바운스 저장 — 마지막 조작 뒤 ViewSaveDebounce가 지나면 settings.json에 1회 기록.</summary>
+        /// <summary>3D 뷰 슬라이더의 디바운스 저장 — 마지막 조작 뒤 ViewSaveDebounce가 지나면 settings.json에 1회 기록.
+        /// 슬라이더 조작은 자동 기록이라 SaveAuto — settings.json을 못 읽은 세션이면 실파일을 덮지 않는다(D22).</summary>
         void Update()
         {
             if (_viewSaveDirty && Time.unscaledTime >= _viewSaveDue)
             {
                 _viewSaveDirty = false;
-                if (!OpenMascotAI.Settings.SettingsService.Save()) Debug.LogWarning("[CharacterCard] 3D 뷰 설정 저장 실패");
+                if (!OpenMascotAI.Settings.SettingsService.SaveAuto() && !OpenMascotAI.Settings.SettingsService.LoadedFromFallback)
+                    Debug.LogWarning("[CharacterCard] 3D 뷰 설정 저장 실패");
             }
         }
 
@@ -226,8 +228,9 @@ namespace OpenMascotAI.GUI.CharacterUi
             Refresh();
 
             // 대기 중이던 디바운스 저장은 취소 전 값을 쓰므로 버리고, 되돌린 값으로 다시 저장한다.
+            // 취소는 저장 의도가 아니다 — 자동 기록(SaveAuto, D22): 못 읽은 세션이면 디바운스 저장도 건너뛰었으니 파일은 이미 원래 값이다.
             _viewSaveDirty = false;
-            if (!OpenMascotAI.Settings.SettingsService.Save())
+            if (!OpenMascotAI.Settings.SettingsService.SaveAuto() && !OpenMascotAI.Settings.SettingsService.LoadedFromFallback)
                 Debug.LogWarning("[CharacterCard] 3D 뷰 설정 원복 저장 실패");
         }
         /// <summary>현재 캐릭터의 저장 상태(CharacterState). 캐릭터가 없으면 null.</summary>
@@ -331,7 +334,8 @@ namespace OpenMascotAI.GUI.CharacterUi
                 {
                     OpenMascotAI.Settings.SettingsService.Current.RemoveCharacterState(id);
                     // 저장 실패는 조용히 넘기면 지운 캐릭터의 상태가 settings.json에 남는다.
-                    if (!OpenMascotAI.Settings.SettingsService.Save())
+                    // 삭제에 딸린 정리라 자동 기록(SaveAuto, D22) — 못 읽은 세션이면 남은 상태 한 줄보다 실파일을 지키는 쪽이 낫다.
+                    if (!OpenMascotAI.Settings.SettingsService.SaveAuto() && !OpenMascotAI.Settings.SettingsService.LoadedFromFallback)
                         Debug.LogWarning("[CharacterCard] settings.json 저장 실패 — 삭제한 캐릭터 상태가 남을 수 있습니다: " + id);
                 }
                 Refresh();

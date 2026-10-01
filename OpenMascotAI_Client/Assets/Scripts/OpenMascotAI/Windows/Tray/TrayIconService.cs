@@ -2,6 +2,7 @@
 // Windows/Tray/TrayIconService.cs
 // 시스템 트레이 아이콘·우클릭 메뉴·풍선 알림의 Win32 어댑터(MonoBehaviour). UiRuntimeBootstrap.InstallTray가 AddComponent 후 Install을
 // 부르고, 메뉴 항목 정의는 Layout.TrayMenuModel(순수). 메뉴 선택은 WndProc에서 큐에 넣고 Update(Unity 프레임)에서 실행한다.
+// 창 핸들은 TransparentApp과 같은 MainWindowLocator로 찾고, 못 찾으면 몇 프레임 다시 찾아 늦게 설치한다(D20, InstalledLate).
 // 풍선(ShowBalloon)은 자비스 notify/타이머가 쓰며 SelfToasts에 기록해 NotificationManager의 되먹임 필터와 대조한다.
 // EN: Win32 adapter for the tray icon, its context menu and balloon notifications. Installed by
 //     UiRuntimeBootstrap; menu items come from TrayMenuModel. Commands chosen inside the subclassed WndProc are
@@ -10,7 +11,9 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using OpenMascotAI.Diagnostics;
 using OpenMascotAI.Layout;
+using OpenMascotAI.Windows.Display;
 using UnityEngine;
 
 namespace OpenMascotAI.Windows.Tray
@@ -68,9 +71,6 @@ namespace OpenMascotAI.Windows.Tray
         /// <summary>트레이 아이콘 등록·갱신·삭제(NIM_*), 풍선(NIF_INFO).</summary>
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         static extern bool Shell_NotifyIcon(int msg, ref NotifyIconData data);
-        /// <summary>Unity 메인 창 핸들 — TransparentApp의 캐시가 비었을 때 폴백.</summary>
-        [DllImport("user32.dll")]
-        static extern IntPtr GetActiveWindow();
         /// <summary>창 프로시저 교체(GWLP_WNDPROC) — 트레이 콜백 메시지를 받으려면 우리 WndProc이 앞에 서야 한다. 이전 프로시저를 돌려준다.</summary>
         // 64비트 전용 배포 — SetWindowLongPtrW 직접 호출 (32비트 폴백 불요)
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
@@ -138,26 +138,36 @@ namespace OpenMascotAI.Windows.Tray
         NotifyIconData _data;             // 등록본 — TaskbarCreated 재등록에 그대로 재사용
         bool _menuOpen; // TrackPopupMenu 모달 중 재진입 가드
         readonly Queue<int> _pendingCommands = new Queue<int>();   // WndProc → Update로 넘기는 선택 커맨드(lock으로 보호)
+#if !UNITY_EDITOR
+        string _tooltip;                  // 늦은 설치(창 핸들 재시도)에 쓸 툴팁
+        int _installRetryFrames;          // 창 핸들을 못 찾았을 때 남은 재시도 프레임(D20, 처음 값은 MainWindowLocator.RetryFrames) — 0이면 재시도 없음
+#endif
 
         /// <summary>Shell_NotifyIcon 등록에 성공했는가. 에디터·실패 시 false(호출부가 작업표시줄 유지 여부를 이 값으로 정한다).</summary>
         public bool Installed { get; private set; }
+
+#pragma warning disable 0067   // 에디터에서는 설치를 하지 않아 발화하지 않는다
+        /// <summary>Install 때 창 핸들이 없어 미뤘던 설치가 재시도로 성공했을 때 한 번 — 호출부가 그때 작업표시줄 숨김을 켠다.</summary>
+        public event Action InstalledLate;
+#pragma warning restore 0067
 
         #endregion
 
         #region Install / Remove
 
-        /// <summary>창 핸들 없이 설치(GetActiveWindow 폴백).</summary>
+        /// <summary>창 핸들 없이 설치(MainWindowLocator로 찾는다).</summary>
         public void Install(List<TrayMenuItem> items, string tooltip)
             => Install(items, tooltip, IntPtr.Zero);
 
         /// <summary>
         /// 트레이 설치 — WndProc 서브클래싱 → 아이콘 추출 → Shell_NotifyIcon(NIM_ADD). 어느 단계든 실패하면 되돌리고 Installed=false.
+        /// 창 핸들을 아직 못 찾으면 몇 프레임 동안 다시 찾아 설치하고(성공하면 InstalledLate), 끝내 못 찾으면 작업표시줄을 유지한다(D20).
         /// 프로세스당 한 인스턴스만(정적 s_instance); 에디터에서는 no-op.
         /// </summary>
         /// <param name="items">TrayMenuModel.Build 결과 (배선 불변식 검증 완료본)</param>
         /// <param name="tooltip">트레이 아이콘 호버 툴팁 (최대 127자)</param>
-        /// <param name="cachedHWnd">TransparentApp이 캐시한 창 핸들 — Zero면 GetActiveWindow 폴백
-        /// (TransparentApp.Start가 아직 안 돈 기동 순서에서도 동작)</param>
+        /// <param name="cachedHWnd">TransparentApp이 캐시한 창 핸들 — Zero면 MainWindowLocator(정적 캐시 → 활성 창 → 자기 창 열거)로 찾는다
+        /// (메인 씬에서는 GameManager.Start가 TransparentApp.Start보다 먼저라 대개 Zero로 온다)</param>
         public void Install(List<TrayMenuItem> items, string tooltip, IntPtr cachedHWnd)
         {
             _items = items;
@@ -169,13 +179,23 @@ namespace OpenMascotAI.Windows.Tray
                 return;
             }
 
-            _hWnd = cachedHWnd != IntPtr.Zero ? cachedHWnd : GetActiveWindow();
-            if (_hWnd == IntPtr.Zero)
+            _tooltip = tooltip;
+            var hWnd = cachedHWnd != IntPtr.Zero ? cachedHWnd : MainWindowLocator.Find();
+            if (hWnd == IntPtr.Zero)
             {
-                Debug.LogError("[Tray] 창 핸들 없음 — 트레이 미설치, 작업표시줄 유지");
+                Debug.LogWarning("[Tray] 창 핸들을 아직 찾지 못함 — 몇 프레임 동안 다시 찾아 설치한다");
+                _installRetryFrames = MainWindowLocator.RetryFrames;
                 return;
             }
+            InstallOn(hWnd);
+#endif
+        }
 
+#if !UNITY_EDITOR
+        /// <summary>찾은 창에 실제로 설치한다(서브클래싱 → 아이콘 → NIM_ADD). 실패하면 되돌리고 Installed=false.</summary>
+        void InstallOn(IntPtr hWnd)
+        {
+            _hWnd = hWnd;
             s_instance = this;
             if (s_taskbarCreatedMsg == 0)
                 s_taskbarCreatedMsg = RegisterWindowMessage("TaskbarCreated");
@@ -200,7 +220,7 @@ namespace OpenMascotAI.Windows.Tray
                 uFlags = NifMessage | NifTip | (hasIcon ? NifIcon : 0),
                 uCallbackMessage = WmTrayIcon,
                 hIcon = hasIcon ? _icon : IntPtr.Zero,
-                szTip = Clamp(tooltip, 127),   // NOTIFYICONDATA.szTip은 128자(널 포함) — 넘기면 등록이 통째로 실패한다
+                szTip = Clamp(_tooltip, 127),   // NOTIFYICONDATA.szTip은 128자(널 포함) — 넘기면 등록이 통째로 실패한다
             };
             Installed = Shell_NotifyIcon(NimAdd, ref _data);
             if (!Installed)
@@ -209,8 +229,32 @@ namespace OpenMascotAI.Windows.Tray
                 RestoreWndProc();
                 s_instance = null;
             }
-#endif
         }
+
+        /// <summary>
+        /// 미뤄 둔 설치의 재시도 한 걸음(Update에서 프레임마다) — 창을 찾으면 설치하고 성공 시 InstalledLate를 한 번 알린다.
+        /// 재시도 프레임을 다 쓰면 오류 로그만 남기고 작업표시줄을 유지한다(진입점 상실 방지).
+        /// </summary>
+        void RetryInstall()
+        {
+            _installRetryFrames--;
+            var hWnd = MainWindowLocator.Find();
+            if (hWnd != IntPtr.Zero)
+            {
+                _installRetryFrames = 0;
+                InstallOn(hWnd);
+                if (Installed)
+                {
+                    DebugLog.Verbose("[Tray] 창 핸들을 늦게 찾아 트레이를 설치했다");
+                    try { InstalledLate?.Invoke(); }
+                    catch (Exception e) { Debug.LogError("[Tray] InstalledLate 처리 예외: " + e); }
+                }
+                return;
+            }
+            if (_installRetryFrames == 0)
+                Debug.LogError("[Tray] 창 핸들을 끝내 찾지 못함 — 트레이 미설치, 작업표시줄 유지");
+        }
+#endif
 
         /// <summary>이 앱이 방금 띄운 풍선 기록 — NotificationManager가 토스트 되먹임을 걸러 낼 때 대조한다.</summary>
         public OpenMascotAI.Notifications.SelfToastFilter SelfToasts { get; } = new OpenMascotAI.Notifications.SelfToastFilter();
@@ -373,9 +417,13 @@ namespace OpenMascotAI.Windows.Tray
             }
         }
 
-        /// <summary>큐에 쌓인 메뉴 커맨드를 메인 스레드에서 실행한다 — 실행 직전 IsEnabled를 다시 묻고, 한 항목의 예외가 나머지를 막지 않게 한다.</summary>
+        /// <summary>미뤄 둔 설치가 있으면 한 걸음 재시도한 뒤, 큐에 쌓인 메뉴 커맨드를 메인 스레드에서 실행한다 —
+        /// 실행 직전 IsEnabled를 다시 묻고, 한 항목의 예외가 나머지를 막지 않게 한다.</summary>
         void Update()
         {
+#if !UNITY_EDITOR
+            if (_installRetryFrames > 0 && !Installed) RetryInstall();
+#endif
             // WndProc(네이티브 재진입 문맥)에서 바로 실행하지 않고 Unity 프레임에서 소비
             while (true)
             {

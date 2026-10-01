@@ -3,7 +3,7 @@
 // 투명 전체화면 창(MonoBehaviour) — DWM 프레임 확장 + WS_EX_LAYERED로 배경을 투명하게 하고, 클릭 투과(WS_EX_TRANSPARENT)·최상위·
 // 캡처 제외(SetWindowDisplayAffinity)·툴 창(작업표시줄 숨김)·표시 모니터 이동을 관리한다. 실빌드 전용(#if !UNITY_EDITOR).
 // GameManager가 들고 있고 ClickThroughController(SetWindows로 투과 전환)·설정 커밋(ApplyMonitorSelection)·UI 설치기(EnableToolWindow)·
-// 파일 대화상자를 여는 카드 컨트롤러(EnableInteractionForDialog)가 부른다.
+// 파일 대화상자를 여는 카드 컨트롤러(EnableInteractionForDialog)가 부른다. 메인 창 핸들은 MainWindowLocator로 찾고, 못 찾으면 몇 프레임 다시 찾는다(D20).
 // EN: The transparent full-screen host window. Makes the Unity window see-through via DWM frame extension +
 //     WS_EX_LAYERED, toggles click-through, topmost, capture exclusion, tool-window style and target-monitor
 //     moves. Build-only; driven by GameManager/InputHandler, settings commit and the UI installer.
@@ -34,9 +34,7 @@ namespace OpenMascotAI.Windows.Display
             public int BottomHeight;
         }
 
-        /// <summary>Unity 메인 창 핸들 — Start(프레임 0, 우리 창이 활성)에서 잡는다.</summary>
-        [DllImport("user32.dll")]
-        public static extern IntPtr GetActiveWindow();
+        // 메인 창 핸들은 MainWindowLocator(캐시 → 활성 창 → 창 열거)가 찾는다(D20) — 예전의 GetActiveWindow 선언은 없앴다.
 
         /// <summary>확장 스타일 읽기. GWL_EXSTYLE는 32비트 값이라 x64에서도 Ptr 판 없이 충분하다.</summary>
         [DllImport("user32.dll")]
@@ -94,7 +92,7 @@ namespace OpenMascotAI.Windows.Display
 
         /// <summary>
         /// 메인 창 핸들 — WorkAreaProvider 등 정적 소비자용. 에디터에서는 Zero
-        /// (Start가 실빌드 전용이라 잡지 않는다).
+        /// (Start가 실빌드 전용이라 잡지 않는다). 창 초기화(TryInitializeWindow)가 MainWindowLocator로 찾아 채운다.
         /// </summary>
         public static IntPtr MainWindowHandle { get; private set; }
 
@@ -167,28 +165,54 @@ namespace OpenMascotAI.Windows.Display
         // 구 Awake(TextManager 획득 → DebugText 갱신용)는 디버그 탭 전환으로 제거 — 표시는 IsProgramFocus로 읽는다.
 
 #if !UNITY_EDITOR
+        // 메인 창 초기화(투명화·스타일·배치)를 마쳤는가 — 핸들을 못 찾은 채 Start가 끝나면 false로 남고,
+        // 재시도 코루틴(RetryInitializeWindow)이나 SetWindows(EnsureWindow)가 다시 찾아 초기화한다(D20).
+        bool _windowReady;
+
         /// <summary>
-        /// 실빌드 기동(씬마다 다시 돈다): 창 핸들 확보 → 캡처 어피니티·자동 시작 동기화 → 원래 스타일 백업 → DWM 프레임 확장 +
-        /// WS_EX_LAYERED → 자가 점검 → 최상위 전체화면(저장된 표시 모니터가 있으면 좌표 스냅 없이 MoveToDisplay로).
+        /// 실빌드 기동(씬마다 다시 돈다): 자동 시작 동기화 → 메인 창 초기화(TryInitializeWindow). 핸들을 아직 못 찾았으면
+        /// 몇 프레임 동안 다시 찾는다(RetryInitializeWindow) — 다른 앱이 전경이면 GetActiveWindow가 NULL이라(D20).
         /// </summary>
         void Start()
         {
             Application.runInBackground = true;
-        
-            _hWnd = GetActiveWindow();
-            MainWindowHandle = _hWnd;
 
-            // 앱 창(아바타 + 오버레이)을 모든 화면 캡처에서 제외한다.
-            // 사용자에게는 정상적으로 보이지만, BitBlt/DXGI/Graphics Capture 결과에는 빠진다.
-            // 저장된 설정에 따라 캡처 제외 여부를 정한다 (6차) — 기본은 보임.
             // IntroScene에는 GameManager가 없고 설정 로드는 IntroFlowController.Run의 FadeIn 뒤에야
             // 일어나므로, 프레임 0의 이 Start가 먼저 돈다 — 초기화를 자체 보증하지 않으면
             // Current==null NRE로 아래 창 스타일 블록(레이어드·최상위·전체화면)이 통째로 빠진다.
             S.EnsureInitialized();
-            ApplyCaptureVisibility(S.Current.desktop.captureVisible);
 
             // 자동 시작 값 갱신 — 업데이트·폴더 이동으로 exe 경로가 바뀌어도 유지. 토글 OFF면 손대지 않는다.
             if (S.Current.misc.launchOnStartup) StartupRegistrar.Sync(true);
+
+            if (!TryInitializeWindow())
+            {
+                Debug.LogWarning("[TransparentApp] 메인 창 핸들을 아직 찾지 못함 — 몇 프레임 동안 다시 찾는다");
+                StartCoroutine(RetryInitializeWindow());
+            }
+        }
+
+        /// <summary>초기화가 끝났거나 지금 끝낼 수 있으면 true — 핸들이 필요한 공개 동작(SetWindows)이 먼저 부른다.</summary>
+        bool EnsureWindow() => _windowReady || TryInitializeWindow();
+
+        /// <summary>
+        /// 메인 창을 찾아(MainWindowLocator: 캐시 → 활성 창 → 자기 pid의 UnityWndClass 창 열거) 초기화한다 — 캡처 어피니티 → 원래 스타일 백업
+        /// → DWM 프레임 확장 + WS_EX_LAYERED → 자가 점검 → 최상위 전체화면(저장된 표시 모니터가 있으면 좌표 스냅 없이 MoveToDisplay로).
+        /// 이미 끝났으면 true, 핸들을 못 찾으면 false(아무것도 바꾸지 않는다).
+        /// </summary>
+        bool TryInitializeWindow()
+        {
+            if (_windowReady) return true;
+            var h = MainWindowLocator.Find();
+            if (h == IntPtr.Zero) return false;
+            _hWnd = h;
+            MainWindowHandle = h;
+            _windowReady = true;
+
+            // 앱 창(아바타 + 오버레이)을 모든 화면 캡처에서 제외한다.
+            // 사용자에게는 정상적으로 보이지만, BitBlt/DXGI/Graphics Capture 결과에는 빠진다.
+            // 저장된 설정에 따라 캡처 제외 여부를 정한다 (6차) — 기본은 보임.
+            ApplyCaptureVisibility(S.Current.desktop.captureVisible);
 
             // 창 속성을 변경하기 전에 원래 상태 백업
             _originalStyle = GetWindowLong(_hWnd, GwlExstyle);
@@ -198,10 +222,11 @@ namespace OpenMascotAI.Windows.Display
 
             Margins margins = new Margins { LeftWidth = -1 };
             int dwmHr = unchecked((int)DwmExtendFrameIntoClientArea(_hWnd, ref margins));
-            
+
             // 기동 순서 주의: 설치기(EnableToolWindow)가 Start보다 먼저 돌면
-            // _toolWindow만 세워져 있으므로 여기서 합류한다.
-            SetWindowLong(_hWnd, GwlExstyle, WsExLayered | ToolWindowFlag);
+            // _toolWindow만 세워져 있으므로 여기서 합류한다. 클릭 투과 여부는 Toggle을 따른다 — 정상 기동에선 아직 기본값(클릭 가능)이고,
+            // 핸들을 늦게 찾은 경우엔 그 사이 ClickThroughController가 바꿔 둔 값이 맞다.
+            SetWindowLong(_hWnd, GwlExstyle, (_toggle ? WsExLayered : (WsExLayered | WsExTransparent)) | ToolWindowFlag);
             RunSelfCheck(dwmHr);
 
             bool hasTarget = !string.IsNullOrEmpty(S.Current.desktop.targetMonitor);
@@ -218,10 +243,31 @@ namespace OpenMascotAI.Windows.Display
                 SetWindowPos(_hWnd, HwndTopmost, 0, 0, screenWidth, screenHeight, 0);
                 Screen.SetResolution(screenWidth, screenHeight, FullScreenMode.FullScreenWindow);
             }
+            return true;
         }
 
         /// <summary>
-        /// 투명 창 전제 자가 점검(2026-09-10 투명화 검토): D3D11 · DWM 확장 프레임 성공 · DWM 합성 켜짐 · WS_EX_LAYERED 적용.
+        /// 핸들을 못 찾고 Start가 끝났을 때 — 매 프레임 다시 찾아 초기화한다(다른 경로가 먼저 끝내면 그만둔다). MainWindowLocator.RetryFrames 안에
+        /// 끝내 못 찾으면 경고를 남기고 자가 점검에 "창 핸들 0"을 기록한다(디버그 탭에 보인다).
+        /// </summary>
+        System.Collections.IEnumerator RetryInitializeWindow()
+        {
+            for (int i = 0; i < MainWindowLocator.RetryFrames; i++)
+            {
+                yield return null;
+                if (_windowReady) yield break;
+                if (TryInitializeWindow())
+                {
+                    DebugLog.Verbose($"[TransparentApp] 메인 창 핸들을 {i + 1}프레임 뒤에 찾음");
+                    yield break;
+                }
+            }
+            Debug.LogWarning("[TransparentApp] 메인 창 핸들을 끝내 찾지 못함 — 투명 창·클릭 투과·트레이가 빠진다");
+            RunSelfCheck(0);
+        }
+
+        /// <summary>
+        /// 투명 창 전제 자가 점검(2026-09-10 투명화 검토): 창 핸들 · D3D11 · DWM 확장 프레임 성공 · DWM 합성 켜짐 · WS_EX_LAYERED 적용.
         /// 실패해도 기동은 계속한다 — 검은 전체화면 창이 "왜" 떴는지 로그·디버그 탭에서 알 수 있게만 한다.
         /// 플립 모델 스왑체인 ON은 런타임에서 직접 못 읽지만(빌드 가드가 막는다) 그 경우 DWM이 알파를 무시하므로 증상은 같다.
         /// </summary>
@@ -229,9 +275,10 @@ namespace OpenMascotAI.Windows.Display
         {
             bool composition = false;
             try { if (DwmIsCompositionEnabled(out var e) == 0) composition = e; } catch (Exception) { composition = false; }
-            uint ex = GetWindowLong(_hWnd, GwlExstyle);
+            bool hasHandle = _hWnd != IntPtr.Zero;
+            uint ex = hasHandle ? GetWindowLong(_hWnd, GwlExstyle) : 0u;
             SelfCheckOk = OpenMascotAI.Settings.TransparentWindowRules.SelfCheck(
-                (int)SystemInfo.graphicsDeviceType, dwmHr, composition, ex, out var report);
+                (int)SystemInfo.graphicsDeviceType, dwmHr, composition, ex, hasHandle, out var report);
             SelfCheckReport = report;
             if (SelfCheckOk) DebugLog.Verbose("[TransparentApp] " + report);
             else Debug.LogWarning("[TransparentApp] " + report + " — 투명화가 안 되면 Player Settings(D3D11 단독·DXGI 플립 모델 OFF)부터 확인");
@@ -266,9 +313,13 @@ namespace OpenMascotAI.Windows.Display
         /// <summary>
         /// 현재 Toggle 값대로 확장 스타일을 재적용하고 최상위로 올린다 — true면 클릭 가능(LAYERED), false면 클릭 투과(LAYERED|TRANSPARENT).
         /// ClickThroughController가 집중 모드 전환마다, IntroFlowController가 기동 시, 파일 대화상자를 닫은 카드 컨트롤러가 복원용으로 부른다. 실빌드에서만 의미 있다(핸들 필요).
+        /// 실빌드에서 아직 메인 창을 못 찾았으면 먼저 찾아 초기화하고(D20), 그래도 없으면 아무것도 하지 않는다(핸들 0으로 Win32를 부르지 않는다).
         /// </summary>
         public void SetWindows()
         {
+#if !UNITY_EDITOR
+            if (!EnsureWindow()) return;
+#endif
             BringWindowToTop(_hWnd);
             // SWP_NOMOVE 필수 — 없으면 (0,0)=주 모니터로 끌려가 표시 모니터 이동이 첫 전환에 풀린다
             SetWindowPos(_hWnd, HwndTopmost, 0, 0, 0, 0, SwpNosize | SwpNomove);

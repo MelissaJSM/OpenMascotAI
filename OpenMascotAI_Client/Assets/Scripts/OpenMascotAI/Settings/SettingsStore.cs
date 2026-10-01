@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Settings/SettingsStore.cs
-// settings.json 파일 I/O — 재시도 읽기·손상 .bak 보존·임시 파일 경유 원자적 저장. LoadStatus로 결과를 분류한다.
+// settings.json 파일 I/O — 재시도 읽기·손상 .bak 보존·임시 파일 경유 원자적 저장(AtomicFile). LoadStatus로 결과를 분류한다.
 // SettingsService(Init/Save)가 주 호출처이고, SaveController·CharacterManifest도 Save를 쓴다.
 // EN: File I/O for settings.json — retrying reads, quarantining corrupt files as .bak, atomic saves via a temp
 //     file, with LoadStatus telling the caller how to proceed. Used mainly by SettingsService.
@@ -99,24 +99,20 @@ namespace OpenMascotAI.Settings
             }
         }
 
-        /// <summary>원자적 저장. 성공 시 true — 호출부는 File.Exists 같은 약한 신호 대신 이 값을 쓴다.</summary>
+        /// <summary>원자적 저장(AtomicFile — 임시 파일에 다 쓴 뒤 교체, 실패 시 임시 파일 정리). 성공 시 true —
+        /// 호출부는 File.Exists 같은 약한 신호 대신 이 값을 쓴다. 자비스 저장소도 같은 헬퍼를 쓴다(D25).</summary>
         public static bool Save(string path, AppSettings settings)
         {
-            var tmp = path + ".tmp";
             try
             {
                 var json = JsonUtility.ToJson(settings, prettyPrint: true);
-                File.WriteAllText(tmp, json);
-                if (File.Exists(path)) File.Replace(tmp, path, null);
-                else File.Move(tmp, path);
+                AtomicFile.WriteAllText(path, json, new System.Text.UTF8Encoding(false));
                 return true;
             }
             catch (Exception e)
             {
                 // 저장 실패는 치명적이지 않다 — 메모리 값은 살아 있고 다음 저장에서 재시도.
                 Debug.LogWarning($"[SettingsStore] 저장 실패({path}): {e.Message}");
-                // Replace/Move 실패로 임시 파일이 남으면 다음 저장 전까지 고아 상태가 되므로 즉시 정리한다.
-                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { /* 정리 실패 무시 */ }
                 return false;
             }
         }

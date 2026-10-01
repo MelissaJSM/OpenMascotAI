@@ -2,6 +2,7 @@
 // Windows/Watchers/NotificationManager.cs
 // 알림 감시 총괄(MonoBehaviour) — 설정값(0/1/2)에 따라 WindowsToastWatcher·KakaoPopupWatcher를 켜고 끄며, 매 프레임 결과를
 // 걷어 ServerClient.SendNotificationAlert로 넘긴다. 잠금 화면 중엔 버리고, 우리 트레이 풍선이 되돌아온 토스트는 SelfToastFilter로 거른다.
+// 카톡 캡처는 서버가 바쁘거나 끊겨 있으면 PNG로 만들기 전에 버리고, 기동 때 Captures 폴더의 1시간 넘은 캡처를 치운다(D24, CaptureRetention).
 // SetMode는 SettingsBindingInstaller(알림 설정 바인딩)가 부른다.
 // EN: Notification watcher coordinator: starts/stops the toast and KakaoTalk popup watchers per the setting,
 //     drains their results each frame and forwards them to ServerClient. Drops results while the lock panel is
@@ -40,13 +41,44 @@ namespace OpenMascotAI.Windows.Watchers
         private TrayIconService _tray;   // 늦게 찾는 캐시(아래 Tray 프로퍼티 참조)
         private bool _trayWarned;        // 트레이 없음 경고 1회 가드
 
-        /// <summary>캡처 저장 폴더 경로를 정하고 serverClient가 비어 있으면 씬에서 찾는다.</summary>
+        /// <summary>캡처 저장 폴더 경로를 정하고 serverClient가 비어 있으면 씬에서 찾는다. 지난 실행이 남긴 오래된 캡처를 치운다(D24).</summary>
         private void Awake()
         {
             _captureDir = Path.Combine(Application.persistentDataPath, "Captures");
 
             if (serverClient == null)
                 serverClient = FindFirstObjectByType<ServerClient>();
+
+            CleanupStaleCaptures();
+        }
+
+        /// <summary>
+        /// 기동 정리 — Captures 폴더의 우리 캡처(Kakao_*.png) 중 1시간 넘은 것을 지운다. 전에는 전송이 버려진 캡처가 그대로 쌓였다.
+        /// 고르는 규칙은 Notifications.CaptureRetention(순수·테스트). 폴더가 없거나 지우지 못한 파일은 조용히 넘어간다(다음 기동에 다시 본다).
+        /// </summary>
+        private void CleanupStaleCaptures()
+        {
+            try
+            {
+                if (!Directory.Exists(_captureDir)) return;
+                var files = new List<(string, DateTime)>();
+                foreach (var path in Directory.GetFiles(_captureDir))
+                {
+                    try { files.Add((path, File.GetLastWriteTimeUtc(path))); }
+                    catch (Exception) { /* 읽을 수 없는 항목은 건너뛴다 */ }
+                }
+                int removed = 0;
+                foreach (var stale in CaptureRetention.SelectStale(files, DateTime.UtcNow))
+                {
+                    try { File.Delete(stale); removed++; }
+                    catch (Exception) { /* 잠긴 파일 — 다음 기동에 다시 본다 */ }
+                }
+                if (removed > 0) DebugLog.Verbose($"[NotificationManager] 지난 실행이 남긴 캡처 {removed}개 정리");
+            }
+            catch (Exception e)
+            {
+                DebugLog.Verbose("[NotificationManager] 캡처 폴더 정리 실패: " + e.Message);
+            }
         }
 
         /// <summary>
@@ -102,7 +134,9 @@ namespace OpenMascotAI.Windows.Watchers
 
             while (_kakaoWatcher.TryDequeueCapture(out var capture))
             {
-                if (locked) continue;
+                // 보낼 수 없으면(잠금·서버 바쁨·미연결) 인코딩·저장 전에 버린다 — 저장해 봐야 전송이 버려져 파일만 남았다(D24).
+                bool busyOrOffline = serverClient == null || serverClient.IsBusyForNotification;
+                if (!CaptureRetention.ShouldEncode(serverClient != null, locked, busyOrOffline)) continue;
                 HandleKakaoCapture(capture);
             }
 
@@ -138,9 +172,12 @@ namespace OpenMascotAI.Windows.Watchers
             return gm != null && gm.ActionManager != null && gm.ActionManager.IsLockedPanelActive();
         }
 
-        /// <summary>카톡 팝업 픽셀을 PNG로 저장하고 그 경로를 이미지 알림으로 서버에 보낸다. 메인 스레드(Texture2D 사용).</summary>
+        /// <summary>카톡 팝업 픽셀을 PNG로 저장하고 그 경로를 이미지 알림으로 서버에 보낸다. 메인 스레드(Texture2D 사용).
+        /// 파일은 SendNotificationAlert가 넘겨받아 어떤 경로로 끝나든 지운다 — 여기서 넘기기 전에 실패하면 여기서 지운다(D24).</summary>
         private void HandleKakaoCapture(KakaoPopupWatcher.Capture capture)
         {
+            string path = null;
+            bool handedOff = false;
             try
             {
                 var tex = new Texture2D(capture.Width, capture.Height, TextureFormat.RGBA32, false);
@@ -149,16 +186,27 @@ namespace OpenMascotAI.Windows.Watchers
                 byte[] png = tex.EncodeToPNG();
                 Destroy(tex);
 
-                string path = Path.Combine(_captureDir, $"Kakao_{DateTime.Now:yyyyMMdd_HHmmss_fff}.png");
+                if (!Directory.Exists(_captureDir)) Directory.CreateDirectory(_captureDir);
+                path = Path.Combine(_captureDir, CaptureRetention.FileNameFor(DateTime.Now));
                 File.WriteAllBytes(path, png);
 
                 Debug.Log($"<color=yellow>[카톡 캡처 감지]</color> 경로: {path}");
                 if (serverClient != null)
+                {
+                    handedOff = true;
                     serverClient.SendNotificationAlert("카카오톡", "이미지 알림", path);   // loc-ignore 서버(LLM)로 보내는 알림 필드
+                }
             }
             catch (Exception e)
             {
                 Debug.LogError($"카톡 캡처 처리 실패: {e.Message}");
+            }
+            finally
+            {
+                if (!handedOff && path != null)
+                {
+                    try { if (File.Exists(path)) File.Delete(path); } catch { /* 다음 기동 정리가 맡는다 */ }
+                }
             }
         }
 

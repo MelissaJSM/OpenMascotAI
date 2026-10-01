@@ -50,5 +50,29 @@ namespace OpenMascotAI.Intro.Tests
             Assert.That(targets, Has.Some.EndsWith(Path.Combine("Plugins", "ARM64")));
             Assert.That(targets, Has.Some.EndsWith(Path.Combine("StreamingAssets", "Keyword")));
         }
+
+        // ── 빌드 산출물의 PC 이름(K1 검토 중 발견) ─────────────────────────────────
+
+        [Test] public void PrunedBuildFiles_IsBuildInfo()
+            // Assets/StreamingAssets/build_info("Build from <PC 이름> at …", 코드 참조 0건)가 릴리스 zip에 실려 빌드한 PC 이름이 새어 나갔다.
+            => CollectionAssert.AreEquivalent(new[] { "OpenMascotAI_Data/StreamingAssets/build_info" }, ReleaseLayout.PrunedBuildFiles);
+
+        [Test] public void PrunedBuildFiles_StayInsideData_AndNeverTouchRuntimeFiles()
+        {
+            foreach (var f in ReleaseLayout.PrunedBuildFiles)
+            {
+                Assert.That(f, Does.StartWith(UpdatePlan.DataDirName + "/"), "가지치기는 _Data 안에서만");
+                StringAssert.DoesNotContain("Vad", f);
+                Assert.AreNotEqual(ReleaseLayout.VersionFileName, Path.GetFileName(f), "version.txt는 패키징이 대조한다");
+            }
+        }
+
+        [Test] public void PruneFileTargets_AreUnderTheBuildDir_WithOsSeparators()
+        {
+            var build = Path.Combine("C:", "Build");
+            var targets = ReleaseLayout.PruneFileTargets(build).ToList();
+            Assert.AreEqual(ReleaseLayout.PrunedBuildFiles.Length, targets.Count);
+            Assert.AreEqual(Path.Combine(build, "OpenMascotAI_Data", "StreamingAssets", "build_info"), targets[0]);
+        }
     }
 }

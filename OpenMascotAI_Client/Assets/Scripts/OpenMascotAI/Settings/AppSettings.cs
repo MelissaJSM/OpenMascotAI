@@ -173,6 +173,13 @@ namespace OpenMascotAI.Settings
         /// <summary>UI 언어 "ko"·"en" — ""는 첫 실행(OS 언어로 정해 저장, LocBootstrap.Sync). 설정창 기타 탭 드롭다운이
         /// Draft를 편집하고, 확인 시 바뀌었으면 소프트 리부트한다(스펙 2026-09-15 ui-i18n §4-3·§4-4).</summary>
         public string uiLanguage = "";
+        /// <summary>시작할 때 마이크·리얼톡을 마지막 상태로 켜기(D27/F6, 기본 꺼짐) — 켜면 부팅 뒤 첫 헬스 OK 때 lastMicOn·lastRealTalkOn대로 켠다.
+        /// 설정창 기타 탭 토글이 Draft를 편집한다.</summary>
+        public bool restoreLastState = false;
+        /// <summary>사용자가 마지막으로 직접 켜거나 끈 마이크 상태 — 트레이·캐릭터 메뉴 토글이 Current에 직접 기록한다(CarryOverExternalFields가 이월).</summary>
+        public bool lastMicOn = false;
+        /// <summary>사용자가 마지막으로 직접 켜거나 끈 리얼톡 상태 — 트레이·캐릭터 메뉴·자비스 토글이 Current에 직접 기록한다(CarryOverExternalFields가 이월).</summary>
+        public bool lastRealTalkOn = false;
     }
 
     /// <summary>업데이트 확인 설정 — 인트로 버전 확인과 건너뛴/대기 태그.</summary>

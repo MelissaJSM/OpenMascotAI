@@ -165,28 +165,21 @@ namespace OpenMascotAI.GUI.Window
             SavePosition();
         }
 
-        /// <summary>현재 position(스크린 px)을 설정의 Window(prefix) 항목에 쓰고 저장한다(prefix 없으면 no-op).</summary>
+        /// <summary>현재 position(스크린 px)을 설정의 Window(prefix) 항목에 쓰고 저장한다(prefix 없으면 no-op).
+        /// 자동 기록(SettingsService.RecordWindowPosition → SaveAuto) — 못 읽은 세션이면 실파일을 덮지 않는다(D22).</summary>
         void SavePosition()
         {
             if (string.IsNullOrEmpty(PrefsKeyPrefix)) return;
-            var rect = OpenMascotAI.Settings.SettingsService.Current.Window(PrefsKeyPrefix);
-            rect.hasPos = true;
-            rect.x = _rt.position.x;
-            rect.y = _rt.position.y;
-            OpenMascotAI.Settings.SettingsService.Save();
+            OpenMascotAI.Settings.SettingsService.RecordWindowPosition(PrefsKeyPrefix, _rt.position.x, _rt.position.y);
         }
 
         /// <summary>현재 창 크기(sizeDelta)를 저장 (prefix 없으면 no-op). WindowResizeGrip이
-        /// 드래그 종료 시 호출한다.</summary>
+        /// 드래그 종료 시 호출한다. 자동 기록(SettingsService.RecordWindowSize → SaveAuto, D22).</summary>
         public void SaveSize()
         {
             if (string.IsNullOrEmpty(PrefsKeyPrefix)) return;
             if (_rt == null) _rt = (RectTransform)transform;
-            var rect = OpenMascotAI.Settings.SettingsService.Current.Window(PrefsKeyPrefix);
-            rect.hasSize = true;
-            rect.w = _rt.sizeDelta.x;
-            rect.h = _rt.sizeDelta.y;
-            OpenMascotAI.Settings.SettingsService.Save();
+            OpenMascotAI.Settings.SettingsService.RecordWindowSize(PrefsKeyPrefix, _rt.sizeDelta.x, _rt.sizeDelta.y);
         }
 
         /// <summary>저장된 크기 복원(클램프 경유). 축별 독립 검사 — 한 축이 손상(NaN)이어도

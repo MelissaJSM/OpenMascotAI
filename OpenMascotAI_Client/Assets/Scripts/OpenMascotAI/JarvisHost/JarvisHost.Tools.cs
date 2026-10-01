@@ -232,6 +232,8 @@ namespace OpenMascotAI.JarvisHost
                         if (gm.SettingController == null) return null;
                         bool want = WantOn(value, RuntimeState.IsRealTalk);
                         if (RuntimeState.IsRealTalk != want) gm.SettingController.OnClickRealTalk();
+                        // 사용자가 말로 켜고 끈 것 — 재접속 복원 대상에서 빼고 마지막 상태로 기록한다(D27)
+                        gm.ServerClient?.NoteUserToggle(OpenMascotAI.Server.Protocol.RestorableFeature.RealTalk, want);
                         return "리얼톡(관찰) 모드를 " + (want ? "켰어요" : "껐어요");   // loc-ignore 도구 결과(LLM 전용)
                     }
 
@@ -240,6 +242,7 @@ namespace OpenMascotAI.JarvisHost
                         if (gm.ToggleManager == null) return null;
                         bool want = WantOn(value, RuntimeState.IsThink);
                         if (RuntimeState.IsThink != want) gm.ToggleManager.IsThink();
+                        gm.ServerClient?.NoteUserToggle(OpenMascotAI.Server.Protocol.RestorableFeature.Think, want);   // 재접속 복원 대상에서 뺀다(D27)
                         return "생각 모드를 " + (want ? "켰어요" : "껐어요");   // loc-ignore 도구 결과(LLM 전용)
                     }
 

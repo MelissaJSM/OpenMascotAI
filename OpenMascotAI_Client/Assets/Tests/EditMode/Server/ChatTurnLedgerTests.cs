@@ -177,6 +177,83 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.That(l.PendingCount, Is.EqualTo(0));
         }
 
+        // ── D26: 끊긴 턴 정리 — TTL 만료를 호출부에 알린다 ─────────────────────────
+
+        [Test]
+        public void Expire_ReturnsHowManyExpired()
+        {
+            var l = NewLedger("a", "b");
+            l.Register(0f);
+            l.Register(200f);
+            Assert.That(l.Expire(ChatTurnLedger.PendingTtlSec + 1f), Is.EqualTo(1));   // a만 만료
+            Assert.That(l.Expire(ChatTurnLedger.PendingTtlSec + 1f), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TakeExpired_ReportsTtlExpiryOnce()
+        {
+            // TTL 만료는 전에는 조용히 지웠다 — 호출부가 마이크 억제·로딩 표정을 풀 수 있게 한 번 알린다.
+            var l = NewLedger("a");
+            l.Register(0f);
+            Assert.That(l.TakeExpired(), Is.False, "아직 만료 전");
+            l.Expire(ChatTurnLedger.PendingTtlSec + 1f);
+            Assert.That(l.TakeExpired(), Is.True);
+            Assert.That(l.TakeExpired(), Is.False, "한 번 가져가면 끝");
+        }
+
+        [Test]
+        public void TakeExpired_AlsoReportsExpiryDoneInsideJudgeOrRegister()
+        {
+            // Register·Judge도 안에서 Expire를 부른다 — 거기서 지워진 것도 놓치면 안 된다.
+            var l = NewLedger("a", "b");
+            l.Register(0f);
+            Assert.That(l.Judge("T9", 3, "x", ChatTurnLedger.PendingTtlSec + 5f), Is.EqualTo(SegmentVerdict.Stale));
+            Assert.That(l.TakeExpired(), Is.True);
+            l.Register(0f);
+            l.Register(ChatTurnLedger.PendingTtlSec + 10f);   // 앞 건은 여기서 만료
+            Assert.That(l.TakeExpired(), Is.True);
+        }
+
+        [Test]
+        public void TakeExpired_FalseForResolveHardResetAndTouchedPending()
+        {
+            var l = NewLedger("a", "b", "c");
+            l.Register(0f);
+            l.Resolve("a");
+            l.Register(0f);
+            l.HardReset();   // 끊김 정리는 호출부가 따로 한다 — 만료로 세지 않는다
+            l.Register(0f);
+            l.Touch(ChatTurnLedger.PendingTtlSec);
+            l.Expire(ChatTurnLedger.PendingTtlSec + 1f);   // Touch로 미뤄졌다
+            Assert.That(l.TakeExpired(), Is.False);
+        }
+
+        [Test]
+        public void ShouldReleaseMic_OnlyWhenSuppressionIsActuallyOn()
+        {
+            // 억제가 안 걸려 있는데 재개를 부르면 VoicePipeline.Resume의 쿨다운(0.4초)이 괜히 돌아 말 첫머리를 버린다(검토 사소 4).
+            var l = NewLedger();
+            Assert.That(l.ShouldReleaseMic(suppressed: true, playing: false, uploading: false), Is.True);
+            Assert.That(l.ShouldReleaseMic(suppressed: false, playing: false, uploading: false), Is.False);
+            Assert.That(l.ShouldReleaseMic(suppressed: true, playing: true, uploading: false), Is.False, "재생 중이면 재생 끝이 푼다");
+            Assert.That(l.ShouldReleaseMic(suppressed: true, playing: false, uploading: true), Is.False);
+        }
+
+        [Test]
+        public void IdleForMic_OnlyWhenNothingPendingPlayingOrUploading()
+        {
+            var l = NewLedger("a");
+            Assert.That(l.IdleForMic(playing: false, uploading: false), Is.True);
+            Assert.That(l.IdleForMic(playing: true, uploading: false), Is.False, "재생 중에는 풀지 않는다(재생 끝이 푼다)");
+            Assert.That(l.IdleForMic(playing: false, uploading: true), Is.False, "첨부 업로드 중 = 곧 chat이 나간다");
+            l.Register(0f);
+            Assert.That(l.IdleForMic(false, false), Is.False, "대기 중인 턴이 있다");
+            l.Judge("T1", 0, "a", 1f);
+            Assert.That(l.IdleForMic(false, false), Is.False, "재생 턴이 있다");
+            l.EndTurn("T1");
+            Assert.That(l.IdleForMic(false, false), Is.True);
+        }
+
         // ── 선톡(관찰·알림) 배경 턴 승격 (스펙 2026-09-10 §4-2) ──────────────────
 
         [Test]

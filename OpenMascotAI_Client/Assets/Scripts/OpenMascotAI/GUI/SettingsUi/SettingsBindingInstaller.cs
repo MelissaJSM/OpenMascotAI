@@ -266,6 +266,9 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 레지스트리 반영은 커밋 부수효과(SettingController.RunCommitSideEffects) — 미리보기 없음
             AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsLaunchOnStartup, "IsLaunchOnStartup"),
                 () => S.misc.launchOnStartup, v => S.misc.launchOnStartup = v);
+            // 시작할 때 마이크·리얼톡을 마지막 상태로 켜기(D27) — 다음 기동의 첫 헬스 OK에서 ServerClient가 읽는다. 미리보기 없음
+            AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsRestoreLastState, "IsRestoreLastState"),
+                () => S.misc.restoreLastState, v => S.misc.restoreLastState = v);
         }
 
         /// <summary>UI 언어 드롭다운 — 옵션은 번역하지 않는 고정 표기(모르는 언어로 바꿔도 되돌릴 수 있게). 적용은 확인 시 소프트 리부트

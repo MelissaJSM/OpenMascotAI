@@ -138,7 +138,7 @@ namespace OpenMascotAI.AudioBridge
                 {
                     // 이 Windows 빌드는 아예 지원하지 않는다 — 앞으로도 가져올 게 없으니 재시도할 필요가 없다.
                     s.sound.routeAdopted = true;
-                    SettingsService.Save();
+                    SettingsService.SaveAuto();   // 부팅 자동 저장 — 못 읽은 세션이면 건너뛴다(D22)
                 }
                 // 그 외(일시 실패)는 마킹 없이 돌아간다 — 다음 부팅에 다시 시도.
                 return;
@@ -155,7 +155,9 @@ namespace OpenMascotAI.AudioBridge
                 Debug.Log("[Sound] 볼륨 믹서의 앱별 출력 장치를 사운드 설정으로 가져왔습니다: " + (name.Length > 0 ? name : route));
             }
             s.sound.routeAdopted = true;
-            SettingsService.Save();
+            // 부팅 자동 저장 — settings.json을 못 읽은 세션이면 건너뛴다(실파일을 기본값으로 덮지 않게, D22). 그 세션은 메모리에서만
+            // 채택하고 다음 부팅(파일이 읽히면 그 파일의 routeAdopted)을 따른다.
+            SettingsService.SaveAuto();
 #endif
         }
     }

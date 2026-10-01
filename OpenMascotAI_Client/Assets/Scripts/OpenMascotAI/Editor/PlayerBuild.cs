@@ -3,8 +3,8 @@
 // Win64 플레이어 빌드 도구. 메뉴 Tools/OpenMascotAI/Build Player (Win64) 또는 배치
 // -executeMethod OpenMascotAI.EditorTools.PlayerBuild.Win64 [-buildDir <dir>]로 실행한다.
 // 빌드 전에 투명 창 전제(TransparentWindowRules: D3D11 단독·DXGI 플립 OFF)를 검사해 어긋나면 중단한다.
-// 빌드가 성공하면 exe 옆에 version.txt(bundleVersion)를 쓰고, 산출물에서 ARM64 플러그인·안 쓰는 키워드 모델 폴더를 지운다
-// (Intro/Model/ReleaseLayout — 원본 에셋은 그대로, scripts/package-release.ps1이 version.txt로 빌드 신선도를 대조한다).
+// 빌드가 성공하면 exe 옆에 version.txt(bundleVersion)를 쓰고, 산출물에서 ARM64 플러그인·안 쓰는 키워드 모델 폴더와 빌드 PC 이름이 적힌
+// build_info 파일을 지운다(Intro/Model/ReleaseLayout — 원본 에셋은 그대로, scripts/package-release.ps1이 version.txt로 빌드 신선도를 대조한다).
 // 씬을 바꾸지 않으므로 몇 번을 돌려도 결과는 같다.
 // EN: Win64 player build entry (menu or -executeMethod). Verifies the transparent-window build
 //     prerequisites via Settings/TransparentWindowRules before calling BuildPipeline.BuildPlayer; on success
@@ -48,8 +48,9 @@ namespace OpenMascotAI.EditorTools
 
         /// <summary>
         /// 빌드 산출물 후처리(스펙 2026-09-29 R5·G13) — ① ReleaseLayout.PrunedBuildDirs(x64에 딸려 오는 ARM64 플러그인·코드가 쓰지 않는
-        /// 키워드 모델)를 **출력 폴더에서만** 지운다(원본 Assets/StreamingAssets/Keyword는 그대로). ② exe 옆에 version.txt(bundleVersion 한 줄)를
-        /// 쓴다 — exe에는 앱 버전이 실리지 않아 패키징 스크립트가 이 파일로 "새로 빌드했는가"를 대조한다. 실패하면 오류를 남기고 false.
+        /// 키워드 모델)와 PrunedBuildFiles(빌드한 PC 이름이 적힌 build_info)를 **출력 폴더에서만** 지운다(원본 Assets/StreamingAssets는 그대로).
+        /// ② exe 옆에 version.txt(bundleVersion 한 줄)를 쓴다 — exe에는 앱 버전이 실리지 않아 패키징 스크립트가 이 파일로 "새로 빌드했는가"를
+        /// 대조한다. 실패하면 오류를 남기고 false.
         /// </summary>
         static bool PostProcessOutput(string dir)
         {
@@ -60,6 +61,13 @@ namespace OpenMascotAI.EditorTools
                     if (!Directory.Exists(target)) continue;
                     Directory.Delete(target, true);
                     Debug.Log("[PlayerBuild] 산출물에서 제외: " + target);
+                }
+                // 파일 단위 가지치기 — 빌드한 PC 이름이 적힌 build_info 등(출력 폴더에서만, 원본 Assets/StreamingAssets는 그대로)
+                foreach (var target in ReleaseLayout.PruneFileTargets(dir))
+                {
+                    if (!File.Exists(target)) continue;
+                    File.Delete(target);
+                    Debug.Log("[PlayerBuild] 산출물에서 제외(파일): " + target);
                 }
                 var versionPath = Path.Combine(dir, ReleaseLayout.VersionFileName);
                 File.WriteAllText(versionPath, ReleaseLayout.FormatVersionFile(PlayerSettings.bundleVersion), new UTF8Encoding(false));

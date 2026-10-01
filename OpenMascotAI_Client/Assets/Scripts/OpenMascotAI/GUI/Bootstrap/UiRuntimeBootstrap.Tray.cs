@@ -63,6 +63,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             var rebooter = gm.ProgramRebooter != null
                 ? gm.ProgramRebooter : Object.FindFirstObjectByType<ProgramRebooter>();
             var app = gm.TransparentApp;
+            // 사용자가 직접 켜고 끈 기능을 알린다 — 끊긴 동안 만진 것은 재접속 뒤 되살리지 않고, 마지막 상태로 기록한다(D27).
+            var server = gm.ServerClient;
 
             // 잠금 화면 중에는 종료/재시작 외 전부 차단 — 트레이·캐릭터 우클릭 메뉴가
             // 잠금(LockPanel) 우회 통로가 되면 안 된다. 메뉴 항목은 Locked로 회색 처리되고
@@ -88,11 +90,27 @@ namespace OpenMascotAI.GUI.Bootstrap
                 // 표시 모니터 전환 등으로 캐릭터가 화면 밖에 남았을 때의 복구 — 크기는 그대로 두고 위치만 중앙
                 // (로그 말풍선 '위치 초기화'는 스케일 1 복원까지 한다 — 용도가 다르다). ResetPlacement가 위치를 저장한다.
                 CenterMascot = () => { if (unlocked() && drag != null) drag.ResetPlacement(); },
-                ToggleMic = () => { if (unlocked() && mic != null) mic.OnButtonPressed(); },
+                ToggleMic = () =>
+                {
+                    if (!unlocked() || mic == null) return;
+                    bool wantOn = !mic.IsRunning;   // 시작은 비동기라 결과가 아니라 사용자가 원한 쪽을 기록한다
+                    mic.OnButtonPressed();
+                    if (server != null) server.NoteUserToggle(OpenMascotAI.Server.Protocol.RestorableFeature.Mic, wantOn);
+                },
                 MicOn = () => mic != null && mic.IsRunning,
-                ToggleRealTalk = () => { if (unlocked() && settingCtrl != null) settingCtrl.OnClickRealTalk(); },
+                ToggleRealTalk = () =>
+                {
+                    if (!unlocked() || settingCtrl == null) return;
+                    settingCtrl.OnClickRealTalk();
+                    if (server != null) server.NoteUserToggle(OpenMascotAI.Server.Protocol.RestorableFeature.RealTalk, RuntimeState.IsRealTalk);
+                },
                 RealTalkOn = () => RuntimeState.IsRealTalk,
-                ToggleThink = () => { if (unlocked() && toggleManager != null) toggleManager.IsThink(); },
+                ToggleThink = () =>
+                {
+                    if (!unlocked() || toggleManager == null) return;
+                    toggleManager.IsThink();
+                    if (server != null) server.NoteUserToggle(OpenMascotAI.Server.Protocol.RestorableFeature.Think, RuntimeState.IsThink);
+                },
                 ThinkOn = () => RuntimeState.IsThink,
                 // 자비스 모드 마스터 — 설정 탭 토글과 같은 필드(jarvis.enabled). 설정창 밖 기록이라
                 // Current에 직접 쓰고 즉시 저장한다(SettingsService.CarryOverExternalFields가 커밋 시 이월).
@@ -137,7 +155,9 @@ namespace OpenMascotAI.GUI.Bootstrap
                     if (s_restarting) return; // 이중 실행 가드 — 새 프로세스 2개 기동 방지
                     s_restarting = true;
 #if !UNITY_EDITOR
-                    if (!AppRelauncher.Relaunch(TrayIconService.ExecutablePath()))
+                    // 새 프로세스는 이 프로세스가 아직 단일 인스턴스 뮤텍스를 쥔 채 뜬다 — 옛 pid를 넘겨 종료를 기다린 뒤 잡게 한다(D23).
+                    if (!AppRelauncher.Relaunch(TrayIconService.ExecutablePath(),
+                            OpenMascotAI.Intro.SingleInstanceModel.BuildRelaunchArguments(OpenMascotAI.Native.Win32Process.CurrentPid)))
                     {
                         s_restarting = false; // 기동 실패 — 현 프로세스 유지, 재시도 허용
                         return; // 새 프로세스가 못 떴으면 현 프로세스를 죽이지 않는다
@@ -212,6 +232,12 @@ namespace OpenMascotAI.GUI.Bootstrap
             ctx.App = gm.TransparentApp;
             // 진입점 상실 방지 — 트레이 설치 성공 시에만 작업표시줄에서 숨긴다.
             if (tray != null && tray.Installed && ctx.App != null) ctx.App.EnableToolWindow();
+            else if (tray != null && ctx.App != null)
+            {
+                // 창 핸들을 아직 못 찾아 설치가 미뤄졌다(D20) — 재시도로 설치되면 그때 숨긴다.
+                var app = ctx.App;
+                tray.InstalledLate += () => { if (app != null) app.EnableToolWindow(); };
+            }
         }
 
         /// <summary>14-1) 캐릭터 우클릭 메뉴 (트레이 액션 공유) — 항목은 열 때마다 새로 만들어야 토글 체크 표시가 현재 상태를 따른다.</summary>

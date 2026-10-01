@@ -246,6 +246,8 @@ namespace OpenMascotAI.GUI
             IsLaunchOnStartup = 14,
             [Tooltip("리얼톡에서 모르는 건 검색해서 알아보기")]
             IsRealTalkLookup = 15,
+            [Tooltip("시작할 때 마이크·리얼톡을 마지막 상태로 켜기 (기타 탭, D27)")]
+            IsRestoreLastState = 16,
         }
 
         /// <summary>

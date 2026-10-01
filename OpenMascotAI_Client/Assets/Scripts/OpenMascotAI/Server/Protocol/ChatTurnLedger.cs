@@ -38,6 +38,7 @@ namespace OpenMascotAI.Server.Protocol
 
         readonly List<(string id, float at)> _pending = new List<(string, float)>();   // 종결 미수신 chat: (req_id, 마지막 활동 시각) — 오래된 순
         readonly Func<string> _newId;                                                   // req_id 생성기(테스트 주입)
+        bool _expiredSinceTake;                                                         // TTL로 지운 pending이 있었는가 — TakeExpired가 가져간다(D26)
 
         /// <summary>idFactory는 테스트용 주입 지점 — 기본은 GUID(N 형식).</summary>
         public ChatTurnLedger(Func<string> idFactory = null)
@@ -128,23 +129,54 @@ namespace OpenMascotAI.Server.Protocol
         /// <summary>사용자 중단·새 메시지 — 재생 턴만 지우고 pending은 남긴다(서버 종결 프레임이 지운다).</summary>
         public void CancelCurrentTurn() => CurrentTurnId = null;
 
-        /// <summary>연결 끊김·종료 — 종결 프레임이 영원히 오지 않으므로 전부 초기화.</summary>
+        /// <summary>연결 끊김·종료 — 종결 프레임이 영원히 오지 않으므로 전부 초기화(만료 알림도 버린다 — 끊김 정리가 따로 한다).</summary>
         public void HardReset()
         {
             _pending.Clear();
             CurrentTurnId = null;
+            _expiredSinceTake = false;
         }
 
-        /// <summary>TTL을 넘긴 pending 제거(서버가 종결 프레임을 못 보낸 chat 방어).
+        /// <summary>TTL을 넘긴 pending 제거(서버가 종결 프레임을 못 보낸 chat 방어) — 지운 건수를 돌려주고, 하나라도 지웠으면
+        /// <see cref="TakeExpired"/>가 알린다(Register·Judge 안에서 지운 것도 포함).
         /// Register·Judge가 매 호출 부르므로(리얼톡 관찰 틱 포함) 빈 목록에서 델리게이트·클로저 재할당을 피한다.</summary>
-        public void Expire(float now)
+        public int Expire(float now)
         {
-            if (_pending.Count == 0) return;
+            if (_pending.Count == 0) return 0;
+            int removed = 0;
             for (int i = _pending.Count - 1; i >= 0; i--)
             {
-                if (now - _pending[i].at > PendingTtlSec) _pending.RemoveAt(i);
+                if (now - _pending[i].at > PendingTtlSec) { _pending.RemoveAt(i); removed++; }
             }
+            if (removed > 0) _expiredSinceTake = true;
+            return removed;
         }
+
+        /// <summary>
+        /// 지난 호출 뒤 TTL 만료로 지운 pending이 있었는가(가져가면 초기화). 호출부(ServerClient.Update)가 대기가 다 사라졌고
+        /// 재생 중도 아니면 마이크 억제·로딩 표정을 푼다(D26 — 전에는 조용히 지워 "상태등은 켜졌는데 말이 안 먹히는" 상태가 남았다).
+        /// Resolve·HardReset은 만료가 아니다(각자 정리 경로가 있다).
+        /// </summary>
+        public bool TakeExpired()
+        {
+            bool had = _expiredSinceTake;
+            _expiredSinceTake = false;
+            return had;
+        }
+
+        /// <summary>
+        /// 마이크 억제를 풀어도 되는가 — 대기 중인 chat도, 재생 중인 턴도 없고, 호출부의 재생(playing = 자막·오디오)·첨부 업로드도 없을 때만.
+        /// 남은 것이 있으면 그쪽의 종료(ResponseTextEnd(true))가 푼다. 끊김·TTL 만료 정리(D26)가 쓴다.
+        /// </summary>
+        public bool IdleForMic(bool playing, bool uploading)
+            => _pending.Count == 0 && CurrentTurnId == null && !playing && !uploading;
+
+        /// <summary>
+        /// 끊김·TTL 만료 정리에서 마이크 억제를 풀지 — 억제가 실제로 걸려 있고(suppressed) <see cref="IdleForMic"/>일 때만.
+        /// 억제가 안 걸려 있는데 재개를 부르면 VoicePipeline.Resume의 쿨다운이 괜히 돌아 말 첫머리를 버린다.
+        /// </summary>
+        public bool ShouldReleaseMic(bool suppressed, bool playing, bool uploading)
+            => suppressed && IdleForMic(playing, uploading);
 
         /// <summary>서버가 살아서 이 턴을 처리 중이라는 신호(tool_request·tool_running) — 모든 pending의 만료 시각을 지금으로 미룬다.</summary>
         public void Touch(float now)

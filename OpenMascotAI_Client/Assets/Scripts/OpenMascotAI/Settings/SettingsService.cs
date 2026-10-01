@@ -29,8 +29,8 @@ namespace OpenMascotAI.Settings
 
         /// <summary>
         /// settings.json을 읽지 못해(잠김·접근 거부) 파일을 건드리지 않고 메모리 기본값으로 기동한 상태.
-        /// 이 동안 Current는 실제 설정이 아니므로 사용자 조작이 아닌 자동 저장(부팅 시 기본값 채우기 등)은 건너뛰어야 한다.
-        /// 저장이 성사되면(사용자의 명시적 저장·초기화) 파일이 메모리와 같아지므로 해제된다.
+        /// 이 동안 Current는 실제 설정이 아니므로 사용자 조작이 아닌 자동 저장은 SaveAuto로 부른다(건너뛴다).
+        /// 저장이 성사되면(사용자의 명시적 저장·초기화 — Save가 원본 사본을 먼저 남긴다) 파일이 메모리와 같아지므로 해제된다.
         /// </summary>
         public static bool LoadedFromFallback { get; private set; }
 
@@ -84,12 +84,119 @@ namespace OpenMascotAI.Settings
             Draft = null;
         }
 
-        /// <summary>Current를 저장. 성공 시 true (실패는 로그만, 메모리 값 유지).</summary>
+        /// <summary>못 읽은 원본을 덮기 전에 남기는 사본의 태그 — settings.json.unreadable-&lt;시각&gt;.bak.</summary>
+        public const string UnreadableBackupTag = "unreadable";
+
+        // 폴백 세션에서 자동 저장을 건너뛴다는 경고를 이미 남겼는가 — 자동 저장은 자주 불리므로 한 번만 알린다.
+        static bool s_autoSaveSkipWarned;
+
+        /// <summary>
+        /// Current를 저장 — 사용자가 설정 값을 직접 바꾸거나 확정한 경로만(설정창 확인·초기화·비밀번호 변경·서버 적용·트레이 자비스/도킹 토글 등).
+        /// 위치·크기·3D 뷰·잠금 상태·업데이트 표식([지금 업데이트]·[나중에])처럼 쓰다 보면 생기는 기록은 SaveAuto. 성공 시 true (실패는 로그만, 메모리 값 유지).
+        /// 폴백 세션(LoadedFromFallback)이면 먼저 원본을 다시 읽어 보고, 이 세션이 한 번도 반영하지 못한 원본을
+        /// settings.json.unreadable-&lt;시각&gt;.bak으로 복사한 뒤 쓴다 — 사본을 못 뜨면(여전히 잠김) 쓰지 않고 false(D22).
+        /// </summary>
         public static bool Save()
         {
+            if (LoadedFromFallback && !PreserveUnreadableOriginal()) return false;
             bool ok = SettingsStore.Save(FilePath, Current);
             if (ok) LoadedFromFallback = false;   // 파일이 메모리와 같아졌다 — 폴백 상태 해제
             return ok;
+        }
+
+        /// <summary>
+        /// 자동 저장(부팅 기본값 채우기·서버 헬스 OK의 캐릭터명·사운드 장치 가져오기 등 사용자 조작이 아닌 기록).
+        /// 폴백 세션이면 저장하지 않고 false — Current가 실제 설정이 아니라 기본값이라 실파일을 덮으면 설정을 잃는다(경고는 세션당 한 번).
+        /// 아니면 Save와 같다.
+        /// </summary>
+        public static bool SaveAuto()
+        {
+            if (LoadedFromFallback)
+            {
+                if (!s_autoSaveSkipWarned)
+                {
+                    s_autoSaveSkipWarned = true;
+                    Debug.LogWarning("[SettingsService] settings.json을 못 읽고 기본값으로 뜬 세션 — 자동 저장을 건너뛴다(원본 보존). " +
+                                     "설정창에서 직접 저장하면 원본을 .bak으로 남긴 뒤 저장한다");
+                }
+                return false;
+            }
+            return Save();
+        }
+
+        /// <summary>
+        /// 캐릭터 위치 기록 — 끌기 끝·배율 조절·가운데로 불러오기가 위치를 확정할 때(SaveController.SaveLive2DLocation). 저장할 뜻이 있는 조작이
+        /// 아니라 자동 저장(SaveAuto) — settings.json을 못 읽은 세션이면 메모리에만 남기고 실파일을 덮지 않는다(D22). 저장했으면 true.
+        /// </summary>
+        public static bool RecordCharacterPosition(float x, float y, float z)
+        {
+            if (Current == null) return false;
+            var ch = Current.CurrentCharacterState();
+            ch.hasPosition = true;
+            ch.posX = x;
+            ch.posY = y;
+            ch.posZ = z;
+            return SaveAuto();
+        }
+
+        /// <summary>창 위치 기록 — 창 끌기 끝·끄는 도중 창 닫힘(DraggableWindow). 자동 저장(SaveAuto, D22). id가 비면 무시. 저장했으면 true.</summary>
+        public static bool RecordWindowPosition(string windowId, float x, float y)
+        {
+            if (Current == null || string.IsNullOrEmpty(windowId)) return false;
+            var rect = Current.Window(windowId);
+            rect.hasPos = true;
+            rect.x = x;
+            rect.y = y;
+            return SaveAuto();
+        }
+
+        /// <summary>창 크기 기록 — 크기 조절 끝(WindowResizeGrip → DraggableWindow.SaveSize). 자동 저장(SaveAuto, D22). id가 비면 무시. 저장했으면 true.</summary>
+        public static bool RecordWindowSize(string windowId, float w, float h)
+        {
+            if (Current == null || string.IsNullOrEmpty(windowId)) return false;
+            var rect = Current.Window(windowId);
+            rect.hasSize = true;
+            rect.w = w;
+            rect.h = h;
+            return SaveAuto();
+        }
+
+        /// <summary>
+        /// [지금 업데이트](설정창 업데이트 탭) — 재시작을 넘기는 표식 pendingTag = tag를 세우고 [나중에] 기록 skippedVersion을 비운 뒤 자동 저장(SaveAuto).
+        /// 저장하는 값이 이 표식뿐이라 못 읽은 세션(폴백)에서 실파일을 덮지 않는다(D22 재검토). 저장하지 못하면(폴백 세션·쓰기 실패) 메모리의
+        /// 두 값도 되돌린다 — 남기면 같은 세션의 소프트 재시작(언어 변경 등) 때 인트로가 묻지 않고 업데이트를 진행한다. tag가 비면 무시. 저장했으면 true.
+        /// </summary>
+        public static bool MarkUpdateNow(string tag)
+        {
+            if (Current == null || string.IsNullOrEmpty(tag)) return false;
+            var u = Current.update;
+            string prevPending = u.pendingTag, prevSkipped = u.skippedVersion;
+            u.pendingTag = tag;
+            u.skippedVersion = "";
+            if (SaveAuto()) return true;
+            u.pendingTag = prevPending;
+            u.skippedVersion = prevSkipped;
+            return false;
+        }
+
+        /// <summary>
+        /// 폴백 세션의 명시적 저장 직전 — 원본을 한 번 더 읽어 본 뒤(그 사이 잠금이 풀렸을 수 있다) 덮어도 되는지 정한다.
+        /// 없어졌거나(Missing) 손상돼 Load가 이미 .bak으로 치웠으면(Corrupt) 남길 것이 없다. 읽혔든 여전히 못 읽든 원본은
+        /// 이 세션이 반영하지 못한 실제 설정이므로 사본을 남기고, 사본조차 못 뜨면 false(쓰지 않는다).
+        /// </summary>
+        static bool PreserveUnreadableOriginal()
+        {
+            SettingsStore.Load(FilePath, out var status);
+            if (status == LoadStatus.Missing || status == LoadStatus.Corrupt) return true;
+            var copy = AtomicFile.CopyAside(FilePath, UnreadableBackupTag, System.DateTime.Now);
+            if (copy == null)
+            {
+                Debug.LogWarning("[SettingsService] 못 읽은 settings.json의 사본을 만들지 못해 저장하지 않는다(원본 보존) — 잠금이 풀린 뒤 다시 저장하면 된다");
+                return false;
+            }
+            Debug.LogWarning("[SettingsService] 기동 때 못 읽은 settings.json을 " + System.IO.Path.GetFileName(copy) +
+                             "로 보존하고 지금 설정으로 저장한다" + (status == LoadStatus.Loaded ? " (원본은 지금은 읽힌다 — 필요하면 그 파일로 되돌릴 수 있다)" : ""));
+            return true;
         }
 
         /// <summary>JSON 왕복 깊은 복사 — Draft 생성용(JsonUtility 직렬화 대상 필드만 복사된다).</summary>
@@ -128,6 +235,8 @@ namespace OpenMascotAI.Settings
             if (cur == null || draft == null) return;
             draft.misc.statusDockLeft = cur.misc.statusDockLeft;   // 트레이 상태등 도킹 (UiRuntimeBootstrap)
             draft.misc.logConversationOnly = cur.misc.logConversationOnly;   // 로그창 '대화만 보기' 토글 (LogController)
+            draft.misc.lastMicOn = cur.misc.lastMicOn;             // 마지막 마이크 상태 — 트레이·캐릭터 메뉴 토글 (ServerClient.NoteUserToggle, D27)
+            draft.misc.lastRealTalkOn = cur.misc.lastRealTalkOn;   // 마지막 리얼톡 상태 — 트레이·캐릭터 메뉴·자비스 토글 (같은 곳)
             draft.voice.callName = cur.voice.callName;             // 서버 health의 캐릭터명 (ServerClient)
             draft.locking = cur.locking;   // 잠금 탭은 Current에 직접 기록 — 섹션째 (Draft는 잠금을 편집하지 않음)
             draft.windows = cur.windows;   // 창 위치·크기 (DraggableWindow) — 참조 이월로 충분
@@ -159,6 +268,7 @@ namespace OpenMascotAI.Settings
             Draft = null;
             FilePath = null;
             LoadedFromFallback = false;
+            s_autoSaveSkipWarned = false;
         }
     }
 }

@@ -48,8 +48,8 @@ namespace OpenMascotAI.Server
             _lastServerPingAt = -999f;
         }
 
-        /// <summary>접속 성공마다 시작되는 GET /health 폴링 코루틴 — 성공할 때까지 1초 간격으로 돈다. 성공하면 캐릭터 호출명 저장,
-        /// 서버 버전 호환 판정·상태 줄 꼬리, 로그창 재조회, 모델 크기에 따른 리얼톡/사고 버튼 활성화를 하고 끝난다(1회성).</summary>
+        /// <summary>접속 성공마다 시작되는 GET /health 폴링 코루틴 — 성공할 때까지 1초 간격으로 돈다. 성공하면 캐릭터 호출명 저장(바뀌었을 때만·자동 저장),
+        /// 서버 버전 호환 판정·상태 줄 꼬리, 로그창 재조회, 모델 크기에 따른 리얼톡/사고 버튼 활성화, 끊기기 전에 켜져 있던 기능 복원(D27)을 하고 끝난다(1회성).</summary>
         private IEnumerator CheckHealthAndLog()
         {
             // 실패 로그 스로틀: 1초 간격 재시도라 매번 기록하면 디버그 버퍼를 도배한다 —
@@ -92,10 +92,16 @@ namespace OpenMascotAI.Server
                         // 설정창이 열려 있을 때의 커밋 안전성(Task 11 리뷰 I1): 확인 시
                         // SettingController.OnSettingsApply가 이 필드를 Draft로 이월한다
                         // (이월 목록에 필드를 추가할 때 그쪽도 함께 갱신할 것).
+                        // 재접속마다 도는 자동 기록이라 바뀌었을 때만 SaveAuto — settings.json을 못 읽은 세션이면 실파일을 기본값으로
+                        // 덮지 않고 건너뛴다(D22). 두 인스턴스가 재접속을 주고받으며 파일을 번갈아 쓰던 경쟁도 줄어든다(D23).
                         OpenMascotAI.Settings.SettingsService.EnsureInitialized();
-                        OpenMascotAI.Settings.SettingsService.Current.voice.callName = healthData.character_name;
-                        OpenMascotAI.Settings.SettingsService.Save();
-                        
+                        var voiceSettings = OpenMascotAI.Settings.SettingsService.Current.voice;
+                        if (voiceSettings.callName != healthData.character_name)
+                        {
+                            voiceSettings.callName = healthData.character_name;
+                            OpenMascotAI.Settings.SettingsService.SaveAuto();
+                        }
+
                         _panelManager.SetTalkCharacterName();
 
                         // 서버 버전 호환 안내(스펙 서버 업데이트 §4) — 부팅을 막지 않고 상태 줄·로그로만.
@@ -111,11 +117,12 @@ namespace OpenMascotAI.Server
                         // 로그창을 열어 둔 채 서버가 (재)기동됐으면 목록을 다시 받는다 (2026-09-11 실시간 갱신)
                         GameManager.Instance?.LogController?.ReloadIfOpen();
 
-                        // 1단계: 먼저 gemma3 (또는 gemma-3) 모델인지 확인합니다.
-                        if (Regex.IsMatch(healthData.model_name, "gemma-?3", RegexOptions.IgnoreCase))
+                        // 1단계: 먼저 gemma3 (또는 gemma-3) 모델인지 확인합니다. 판정 규칙은 Protocol.ServerModelRules(테스트 대상) —
+                        // 이름이 null이면 예전엔 정규식 예외로 헬스체크가 끝없이 재시도했다.
+                        if (OpenMascotAI.Server.Protocol.ServerModelRules.IsGemma3(healthData.model_name))
                         {
                             // 2단계: gemma3 모델 중에서도 1b 또는 270m 사이즈인지 확인합니다.
-                            if (Regex.IsMatch(healthData.model_name, "1b|270m", RegexOptions.IgnoreCase))
+                            if (!OpenMascotAI.Server.Protocol.ServerModelRules.SupportsImages(healthData.model_name))
                             {
                                 DebugLog.Verbose($"경고! 작은 사이즈의 모델({healthData.model_name})이 감지되었습니다. 멀티모달을 비활성화합니다.");
             
@@ -153,7 +160,13 @@ namespace OpenMascotAI.Server
                         }
                         
                         _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.MicsButton, true);
-                        
+
+                        // 이번 연결 준비 끝 — 캡처 핫키가 "연결된 뒤에" 안내를 그만 띄운다(D28).
+                        _healthOk = true;
+                        // 재접속 실패로 끈 마이크·리얼톡·생각 모드(또는 "시작할 때 마지막 상태로 켜기"의 저장값)를 되살린다(D27).
+                        // 버튼·모델 판정을 마친 뒤라야 소형 모델·잠금 판정이 맞다. 복원이 던져도 헬스 성공 판정은 바꾸지 않는다.
+                        try { ApplyFeatureRestore(healthData.model_name); }
+                        catch (Exception re) { DebugLog.Verbose("[Restore] 복원 실패: " + re.Message); }
 
                         isSuccess = true; // 에러 없이 여기까지 왔다면 성공!
                     }
@@ -176,7 +189,8 @@ namespace OpenMascotAI.Server
         }
 
         /// <summary>앱 수명 동안 도는 연결 유지 루프 — 끊겨 있으면 ConnectOnce로 붙고, 성공 시 수신·감시 루프와 헬스체크를 띄운다.
-        /// 실패하면 백오프(초기값→2배→상한) 뒤 재시도하며 그동안 마이크·리얼톡·사고 버튼을 내린다. autoReconnect=false면 첫 실패에서 끝.</summary>
+        /// 실패하면 백오프(초기값→2배→상한) 뒤 재시도하며 그동안 마이크·리얼톡·사고 버튼을 내린다 — 끄기 직전 켜져 있던 것은 기억했다가
+        /// 다음 헬스 OK 뒤 되살린다(ServerClient.Restore, D27). autoReconnect=false면 첫 실패에서 끝.</summary>
         private async Task ConnectLoop()
         {
             float backoff = reconnectInitialDelay;
@@ -207,7 +221,12 @@ namespace OpenMascotAI.Server
                     if (!autoReconnect) break;
                     await Task.Delay(TimeSpan.FromSeconds(backoff));
                     backoff = Mathf.Min(backoff * 2f, reconnectMaxDelay);
-                    
+
+                    _healthOk = false;
+                    // 끄기 직전 켜져 있던 마이크·리얼톡·생각 모드를 기억한다 — 다음 헬스 OK 뒤 되살린다(D27). 기억이 던져도 끄기는 계속한다.
+                    try { RememberFeaturesBeforeOff(); }
+                    catch (Exception re) { DebugLog.Verbose("[Restore] 기억 실패: " + re.Message); }
+
                     if (_streamingSampleMic.IsRunning)
                     {
                         _streamingSampleMic.OnButtonPressed();
@@ -352,6 +371,9 @@ namespace OpenMascotAI.Server
                 {
                     // 접속이 끊기면 헬스체크 코루틴도 함께 멈춘다 — 다음 접속 성공이 새로 시작한다(누수 #4).
                     if (_healthCheckCo != null) { StopCoroutine(_healthCheckCo); _healthCheckCo = null; }
+                    _healthOk = false;
+                    // 서버 ASR 준비를 기다리던 마이크 복원은 다음 헬스 OK에서 이어 한다(D27).
+                    if (_micRestoreCo != null) { StopMicRestore(); _restore.RememberBeforeOff(true, false, false); }
 
                     // 스펙 §10 충돌 — 끊김 시 대기 플래그/확인 패널 정리.
                     // 연결이 끊기면 chat_result는 영원히 오지 않는다. 대기 플래그를 그대로 두면 재연결 뒤에도
@@ -359,6 +381,11 @@ namespace OpenMascotAI.Server
                     _ledger.HardReset();                 // 종결 프레임은 영원히 오지 않는다 — 대기 회계 전부 초기화
                     StopChatUpload();
                     GameManager.Instance?.JarvisHost?.CancelPending("disconnected");
+                    // 관찰·알림 결과 프레임도 영원히 오지 않는다 — 잠금을 지금 푼다(안전 타이머 90초를 기다리지 않게, D26).
+                    // 세대가 올라가 업로드 중이던 관찰 코루틴은 끊긴 소켓에 패킷을 보내지 않고 끝난다.
+                    ReleaseObserveBusy();
+                    // 답을 기다리던 턴이 끊겼다 — 재생 중이 아니면 마이크 억제만 푼다(아래 "연결 끊김" 안내 말풍선은 그대로, D26).
+                    ReleaseMicSuppressionIfIdle("disconnect");
 
                     // 서버 그래픽카드 카드는 monitoring 응답으로만 채워져 끊긴 뒤에도 마지막 값이 남았다 —
                     // 0개로 되돌려 행을 숨기고 "서버 연결 후 표시됩니다"로 바꾼다. 재연결 뒤 첫 폴링이 다시 채운다(2026-09-14).

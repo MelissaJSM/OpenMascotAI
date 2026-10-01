@@ -10,7 +10,12 @@ namespace OpenMascotAI.Jarvis.Tests
     {
         string _file;
         [SetUp] public void SetUp() => _file = Path.Combine(Path.GetTempPath(), "jarvis-timers-" + Guid.NewGuid().ToString("N") + ".json");
-        [TearDown] public void TearDown() { if (File.Exists(_file)) File.Delete(_file); }
+        [TearDown] public void TearDown()
+        {
+            if (File.Exists(_file)) File.Delete(_file);
+            // 손상 파일 시험이 남긴 옆 사본(.corrupt-시각.bak, D25)도 치운다 — TEMP에 쌓이지 않게.
+            foreach (var bak in Directory.GetFiles(Path.GetDirectoryName(_file), Path.GetFileName(_file) + ".*.bak")) File.Delete(bak);
+        }
 
         [Test]
         public void Add_Persist_Load_Due_Cancel()
@@ -149,6 +154,36 @@ namespace OpenMascotAI.Jarvis.Tests
         public void DueAnnouncement_NullEntry_IsEmpty()
         {
             Assert.AreEqual("", TimerStore.DueAnnouncement(null));
+        }
+
+        [Test]
+        public void CorruptFile_StartsEmpty_KeepsCorruptBak_AndNextSaveWritesFreshFile()
+        {
+            // 쓰는 도중 끊긴 timers.json — 빈 목록으로 시작하되 원본은 .corrupt-시각.bak으로 남아야 한다(D25).
+            File.WriteAllText(_file, "[{\"id\":\"1\",\"kind\":\"alarm\",\"due\":\"2026-");
+            var s = new TimerStore(_file);
+            Assert.AreEqual(0, s.Entries.Count);
+            var baks = Directory.GetFiles(Path.GetDirectoryName(_file), Path.GetFileName(_file) + ".corrupt-*.bak");
+            Assert.AreEqual(1, baks.Length);
+            s.AddTimer(60, "새", new DateTime(2026, 10, 1, 9, 0, 0));
+            Assert.AreEqual(1, new TimerStore(_file).Entries.Count);
+            Assert.IsFalse(File.Exists(_file + ".tmp"), "임시 파일이 남으면 안 된다");
+        }
+
+        [Test]
+        public void LockedFileAtLoad_ReReadBeforeFirstAdd_KeepsOldTimers()
+        {
+            // 기동 순간 잠겨 못 읽은 timers.json — 첫 추가 전에 다시 읽어 옛 예약 위에 더한다(검토 사소 5).
+            var now = new DateTime(2026, 10, 1, 9, 0, 0);
+            new TimerStore(_file).AddAlarm("10:00", "회의", null, now);
+            TimerStore s;
+            using (new FileStream(_file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                s = new TimerStore(_file);
+            Assert.AreEqual(0, s.Entries.Count);
+            s.AddTimer(60, "라면", now);
+            Assert.AreEqual(2, s.Entries.Count);
+            Assert.AreEqual(2, new TimerStore(_file).Entries.Count);
+            Assert.AreEqual(0, Directory.GetFiles(Path.GetDirectoryName(_file), Path.GetFileName(_file) + ".unreadable-*.bak").Length);
         }
 
         [TestCase(0, "0초")]

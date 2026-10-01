@@ -41,11 +41,12 @@ namespace OpenMascotAI.Jarvis
         public const string Any = "*";
 
         readonly string _file;
+        readonly JarvisStoreFile _store;   // 원자적 쓰기·깨진 파일 격리(D25) — 확인 기억은 빈 목록이 안전 쪽이라 .bak 사본에서 되살리지 않는다
         readonly object _gate = new object();
         readonly List<ConfirmAllowEntry> _entries = new List<ConfirmAllowEntry>();
 
-        /// <summary>파일 경로를 받아 즉시 읽어 들인다(없거나 깨졌으면 빈 목록). file이 null이면 메모리 전용.</summary>
-        public JarvisConfirmAllow(string file) { _file = file; lock (_gate) Load(); }
+        /// <summary>파일 경로를 받아 즉시 읽어 들인다(없거나 깨졌으면 빈 목록 — 깨진 원본은 .corrupt 사본으로 옮긴다). file이 null이면 메모리 전용.</summary>
+        public JarvisConfirmAllow(string file) { _file = file; _store = new JarvisStoreFile(file); lock (_gate) Load(); }
 
         /// <summary>기억한 건수(설정 탭 표시).</summary>
         public int Count { get { lock (_gate) return _entries.Count; } }
@@ -129,6 +130,8 @@ namespace OpenMascotAI.Jarvis
             var e = new ConfirmAllowEntry { Tool = tool, Target = TargetOf(tool, args), Group = group ?? "", Added = DateTime.Now };
             lock (_gate)
             {
+                // 기동 때 못 읽었으면(잠김) 첫 변경 직전에 한 번 다시 읽어 그 위에 더한다(검토 사소 5).
+                if (_store.TakeRetryRead()) Load();
                 _entries.RemoveAll(x => string.Equals(x.Tool, tool, StringComparison.OrdinalIgnoreCase)
                                         && string.Equals(x.Target, e.Target, StringComparison.OrdinalIgnoreCase));
                 _entries.Add(e);
@@ -139,7 +142,16 @@ namespace OpenMascotAI.Jarvis
         }
 
         /// <summary>전부 잊고 파일도 비운다(설정 탭 "지우기").</summary>
-        public void Clear() { lock (_gate) { _entries.Clear(); Save(); } }
+        public void Clear()
+        {
+            lock (_gate)
+            {
+                // 기동 때 못 읽었으면(잠김) 한 번 다시 읽어 둔다 — 읽히면 원본을 .bak으로 남기지 않고 바로 비운다(검토 사소 5와 같은 규칙).
+                if (_store.TakeRetryRead()) Load();
+                _entries.Clear();
+                Save();
+            }
+        }
 
         /// <summary>탭·로그 표시용 — "launch_app(chrome)", "run_powershell(sha1:3f2a…)".</summary>
         public static string Describe(ConfirmAllowEntry e)
@@ -181,14 +193,14 @@ namespace OpenMascotAI.Jarvis
         }
 
         // ── 영속 ────────────────────────────────────────────────────────────
-        /// <summary>파일에서 읽는다(락을 잡은 채로만 부른다). 항목 하나가 이상하면 그 항목만 건너뛰고, 파일 전체가 깨졌으면 빈 목록으로 시작한다.</summary>
+        /// <summary>파일에서 읽는다(락을 잡은 채로만 부른다). 항목 하나가 이상하면 그 항목만 건너뛰고, 파일 전체가 깨졌으면 빈 목록으로 시작한다
+        /// (원본은 JarvisStoreFile이 .corrupt 사본으로 옮긴다 — 묻는 쪽으로 돌아가는 것이 안전하므로 되살리지 않는다).</summary>
         void Load()
         {
             _entries.Clear();
             try
             {
-                if (string.IsNullOrEmpty(_file) || !File.Exists(_file)) return;
-                if (!(JarvisJson.Parse(File.ReadAllText(_file, Encoding.UTF8)) is List<object> root)) return;
+                if (!(_store.ReadList() is List<object> root)) return;
                 foreach (var item in root)
                 {
                     if (!(item is Dictionary<string, object> o)) continue;
@@ -204,24 +216,18 @@ namespace OpenMascotAI.Jarvis
             catch (Exception) { _entries.Clear(); }
         }
 
-        /// <summary>락을 잡은 채로만 부른다.</summary>
+        /// <summary>락을 잡은 채로만 부른다. 쓰기는 임시 파일 → 교체(원자적). 실패해도 메모리 상태는 살려둔다(JarvisStoreFile이 예외를 삼킨다).</summary>
         void Save()
         {
-            try
-            {
-                if (string.IsNullOrEmpty(_file)) return;
-                var dir = Path.GetDirectoryName(_file);
-                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                var list = new List<object>();
-                foreach (var e in _entries)
-                    list.Add(new Dictionary<string, object>
-                    {
-                        ["tool"] = e.Tool, ["target"] = e.Target, ["group"] = e.Group ?? "",
-                        ["added"] = e.Added.ToString("o", CultureInfo.InvariantCulture),
-                    });
-                File.WriteAllText(_file, JarvisJson.Write(list), Encoding.UTF8);
-            }
-            catch (Exception) { /* 디스크가 막혀도 메모리 상태는 살려둔다 */ }
+            if (string.IsNullOrEmpty(_file)) return;
+            var list = new List<object>();
+            foreach (var e in _entries)
+                list.Add(new Dictionary<string, object>
+                {
+                    ["tool"] = e.Tool, ["target"] = e.Target, ["group"] = e.Group ?? "",
+                    ["added"] = e.Added.ToString("o", CultureInfo.InvariantCulture),
+                });
+            _store.WriteList(list);
         }
     }
 }

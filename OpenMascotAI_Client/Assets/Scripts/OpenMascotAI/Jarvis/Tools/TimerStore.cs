@@ -61,12 +61,13 @@ namespace OpenMascotAI.Jarvis.Tools
         static readonly string[] KoreanWeekdays = { "일", "월", "화", "수", "목", "금", "토" };   // DayOfWeek 순서(일=0)
 
         readonly string _file;                                        // timers.json 경로(null/빈 문자열이면 메모리 전용)
+        readonly JarvisStoreFile _store;                              // 원자적 쓰기·깨진 파일 격리·못 읽은 원본 보존(D25)
         readonly object _gate = new object();                         // 목록·_nextId·파일 쓰기를 함께 보호하는 단일 락
         readonly List<TimerEntry> _entries = new List<TimerEntry>();  // 항상 Due 오름차순 유지(Sort)
         int _nextId = 1;                                              // 다음에 매길 Id(로드 시 최대값+1)
 
-        /// <summary>file(timers.json)을 읽어 시작한다 — 없거나 손상되면 빈 목록.</summary>
-        public TimerStore(string file) { _file = file; lock (_gate) Load(); }
+        /// <summary>file(timers.json)을 읽어 시작한다 — 없으면 빈 목록, 손상되면 원본을 .corrupt 사본으로 옮기고 빈 목록(D25).</summary>
+        public TimerStore(string file) { _file = file; _store = new JarvisStoreFile(file); lock (_gate) Load(); }
 
         /// <summary>만료 시각 오름차순 스냅샷 — 훑는 동안 다른 스레드가 목록을 바꿔도 안전하다.</summary>
         public IReadOnlyList<TimerEntry> Entries { get { lock (_gate) return _entries.ToArray(); } }
@@ -111,6 +112,7 @@ namespace OpenMascotAI.Jarvis.Tools
             if (workMin <= 0 || breakMin <= 0 || cycles <= 0) throw new ArgumentException("포모도로 시간·횟수는 1 이상이어야 해요");
             lock (_gate)
             {
+                RetryLoadBeforeFirstWrite();
                 _entries.RemoveAll(x => x.Kind == KindPomodoro);
                 var e = new TimerEntry
                 {
@@ -172,7 +174,17 @@ namespace OpenMascotAI.Jarvis.Tools
 
         /// <summary>락을 잡은 채로만 부른다.</summary>
         TimerEntry Add(string kind, string label, DateTime due, DateTime now, string repeat = RepeatNone)
-            => Insert(new TimerEntry { Kind = kind, Label = label, Due = due, Created = now, Repeat = repeat ?? RepeatNone });
+        {
+            RetryLoadBeforeFirstWrite();
+            return Insert(new TimerEntry { Kind = kind, Label = label, Due = due, Created = now, Repeat = repeat ?? RepeatNone });
+        }
+
+        /// <summary>기동 때 timers.json을 못 읽었으면(잠김) 첫 변경 직전에 한 번 다시 읽는다 — 성공하면 옛 예약 위에 더한다(검토 사소 5).
+        /// 락을 잡은 채로만 부른다. 만료 검사(PopDue)는 부르지 않는다 — 빈 목록이라 바꿀 것이 없고, 한 번뿐인 기회를 기동 직후에 써 버린다.</summary>
+        void RetryLoadBeforeFirstWrite()
+        {
+            if (_store.TakeRetryRead()) Load();
+        }
 
         /// <summary>id 부여·추가·정렬·저장. 락을 잡은 채로만 부른다.</summary>
         TimerEntry Insert(TimerEntry e)
@@ -253,6 +265,7 @@ namespace OpenMascotAI.Jarvis.Tools
             if (q.Length == 0) return false;
             lock (_gate)
             {
+                RetryLoadBeforeFirstWrite();
                 int idx = _entries.FindIndex(e => string.Equals(e.Id, q, StringComparison.OrdinalIgnoreCase));
                 if (idx < 0) idx = _entries.FindIndex(e => string.Equals(e.Label, q, StringComparison.OrdinalIgnoreCase));
                 if (idx < 0 && !AllDigits(q))
@@ -421,14 +434,14 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>Due 오름차순 정렬 — 락을 잡은 채로만 부른다.</summary>
         void Sort() => _entries.Sort((x, y) => x.Due.CompareTo(y.Due));
 
-        /// <summary>생성자 전용 — 락을 잡은 채로 부른다.</summary>
+        /// <summary>생성자에서, 그리고 기동 때 못 읽었으면 첫 변경 직전에 한 번 더 부른다 — 락을 잡은 채로 부른다(목록을 파일 내용으로 바꾼다).</summary>
         void Load()
         {
             _entries.Clear();
             try
             {
-                if (string.IsNullOrEmpty(_file) || !File.Exists(_file)) return;
-                if (!(JarvisJson.Parse(File.ReadAllText(_file, Encoding.UTF8)) is List<object> root)) return;
+                // 없음·손상·못 읽음은 null — 손상 원본은 JarvisStoreFile이 .corrupt 사본으로 옮겨 다음 저장이 덮지 못한다.
+                if (!(_store.ReadList() is List<object> root)) return;
                 int max = 0;
                 var noId = new List<TimerEntry>();
                 foreach (var item in root)
@@ -457,7 +470,7 @@ namespace OpenMascotAI.Jarvis.Tools
             }
             catch (Exception)
             {
-                // 손상된 파일 하나가 자비스 전체를 못 쓰게 만들면 안 된다 — 비운 채로 시작하고 다음 저장에서 덮어쓴다.
+                // 항목 해석 중 예외(드묾) — 손상된 파일 하나가 자비스 전체를 못 쓰게 만들면 안 된다. 비운 채로 시작한다.
                 _entries.Clear();
                 _nextId = 1;
             }
@@ -468,29 +481,24 @@ namespace OpenMascotAI.Jarvis.Tools
         /// <summary>JSON 객체의 숫자 필드 — JarvisJson은 숫자를 double로 읽으므로 int로 내린다(없으면 0).</summary>
         static int Num(Dictionary<string, object> o, string key) => o.TryGetValue(key, out var v) && v is double d ? (int)d : 0;
 
-        /// <summary>락을 잡은 채로만 부른다 — 두 스레드가 같은 파일을 동시에 쓰면 반쯤 쓰인 JSON이 남는다.</summary>
+        /// <summary>락을 잡은 채로만 부른다 — 두 스레드가 같은 파일을 동시에 쓰면 반쯤 쓰인 JSON이 남는다. 쓰기는 임시 파일 → 교체(원자적).
+        /// 실패해도 메모리 상태는 살려둔다(JarvisStoreFile이 예외를 삼킨다) — 다음 변경에서 다시 시도.</summary>
         void Save()
         {
-            try
-            {
-                if (string.IsNullOrEmpty(_file)) return;
-                var dir = Path.GetDirectoryName(_file);
-                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                var list = new List<object>();
-                foreach (var e in _entries)
-                    list.Add(new Dictionary<string, object>
-                    {
-                        ["id"] = e.Id, ["kind"] = e.Kind, ["label"] = e.Label,
-                        ["due"] = e.Due.ToString("o", CultureInfo.InvariantCulture),
-                        ["created"] = e.Created.ToString("o", CultureInfo.InvariantCulture),
-                        ["repeat"] = e.Repeat ?? RepeatNone,
-                        ["work_min"] = (double)e.WorkMin, ["break_min"] = (double)e.BreakMin,
-                        ["cycles"] = (double)e.Cycles, ["cycles_left"] = (double)e.CyclesLeft,
-                        ["in_break"] = e.InBreak,
-                    });
-                File.WriteAllText(_file, JarvisJson.Write(list), Encoding.UTF8);
-            }
-            catch (Exception) { /* 디스크가 막혀도 메모리 상태는 살려둔다 — 다음 변경에서 다시 시도 */ }
+            if (string.IsNullOrEmpty(_file)) return;
+            var list = new List<object>();
+            foreach (var e in _entries)
+                list.Add(new Dictionary<string, object>
+                {
+                    ["id"] = e.Id, ["kind"] = e.Kind, ["label"] = e.Label,
+                    ["due"] = e.Due.ToString("o", CultureInfo.InvariantCulture),
+                    ["created"] = e.Created.ToString("o", CultureInfo.InvariantCulture),
+                    ["repeat"] = e.Repeat ?? RepeatNone,
+                    ["work_min"] = (double)e.WorkMin, ["break_min"] = (double)e.BreakMin,
+                    ["cycles"] = (double)e.Cycles, ["cycles_left"] = (double)e.CyclesLeft,
+                    ["in_break"] = e.InBreak,
+                });
+            _store.WriteList(list);
         }
     }
 }

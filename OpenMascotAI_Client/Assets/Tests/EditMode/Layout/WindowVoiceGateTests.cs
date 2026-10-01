@@ -5,6 +5,45 @@ namespace OpenMascotAI.Layout.Tests
 {
     public class WindowVoiceGateTests
     {
+        // ── 재접속·시작 복원이 마이크를 켜 달라고 할 때(D27, 검토 사소 3) ──
+
+        [Test]
+        public void MicOnRequest_AlreadyRunning_DoesNothing_EvenWhileWindowOpen()
+        {
+            // 창이 열린 동안 트레이로 마이크를 켠 뒤 재개 기억을 세우면, 창을 닫을 때 토글로 도로 꺼진다.
+            Assert.That(WindowVoiceGate.MicOnRequest(gatePaused: true, micRunning: true), Is.EqualTo(MicOnAction.None));
+            Assert.That(WindowVoiceGate.MicOnRequest(gatePaused: false, micRunning: true), Is.EqualTo(MicOnAction.None));
+        }
+
+        [Test]
+        public void MicOnRequest_WindowOpen_MicOff_ResumesWhenWindowsClose()
+            => Assert.That(WindowVoiceGate.MicOnRequest(gatePaused: true, micRunning: false), Is.EqualTo(MicOnAction.ResumeOnClose));
+
+        [Test]
+        public void MicOnRequest_NoWindow_MicOff_StartsNow()
+            => Assert.That(WindowVoiceGate.MicOnRequest(gatePaused: false, micRunning: false), Is.EqualTo(MicOnAction.StartNow));
+
+        // ── 마지막 창이 닫힐 때의 재개(K2 재검토 3) ──
+
+        [Test]
+        public void ResumeOnClose_RememberedAndMicOff_Resumes()
+            => Assert.That(WindowVoiceGate.ShouldResumeOnClose(resumeRemembered: true, micRunning: false), Is.True);
+
+        [Test]
+        public void ResumeOnClose_MicTurnedOnWhileWindowOpen_DoesNotToggleItOff()
+        {
+            // 복원이 창이 열린 동안 재개 기억을 세우고 → 그 사이 트레이로 켬 → 창을 닫을 때 토글하면 도로 꺼진다.
+            Assert.That(WindowVoiceGate.MicOnRequest(gatePaused: true, micRunning: false), Is.EqualTo(MicOnAction.ResumeOnClose));
+            Assert.That(WindowVoiceGate.ShouldResumeOnClose(resumeRemembered: true, micRunning: true), Is.False);
+        }
+
+        [Test]
+        public void ResumeOnClose_NothingRemembered_DoesNothing()
+        {
+            Assert.That(WindowVoiceGate.ShouldResumeOnClose(resumeRemembered: false, micRunning: false), Is.False);
+            Assert.That(WindowVoiceGate.ShouldResumeOnClose(resumeRemembered: false, micRunning: true), Is.False);
+        }
+
         [Test]
         public void FirstWindow_Pauses()
         {

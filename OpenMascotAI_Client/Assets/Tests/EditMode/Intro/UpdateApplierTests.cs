@@ -148,14 +148,50 @@ namespace OpenMascotAI.Intro.Tests
             var junk = AppPath(UpdatePlan.DataDirName + UpdatePlan.DataNewSuffix, "junk.bin");
             Directory.CreateDirectory(Path.GetDirectoryName(junk));
             File.WriteAllText(junk, "junk");
+            // 잠금이 끝까지 풀리지 않는 경우 — 재시도(IoRetry)는 기다리지 않게 해서 시험 시간만 줄인다(결과는 같다).
             using (new FileStream(junk, FileMode.Open, FileAccess.Read, FileShare.None))
-                Assert.Catch<Exception>(() => UpdateApplier.ApplyFiles(_stage, _app, null));   // 런타임별 예외 타입이 다를 수 있어 Catch<Exception>
+                Assert.Catch<Exception>(() => UpdateApplier.ApplyFiles(_stage, _app, null, _ => { }));   // 런타임별 예외 타입이 다를 수 있어 Catch<Exception>
 
             Assert.AreEqual("old-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"), "_Data는 옛 것으로 복귀");
             Assert.AreEqual("stale", R(UpdatePlan.DataDirName + "/stale.bin"));
             Assert.AreEqual("old-exe", R(UpdatePlan.ExeName));
             Assert.IsFalse(Directory.Exists(AppPath(UpdatePlan.DataDirName + UpdatePlan.DataOldSuffix)), ".old 없음");
             // .new 는 잠금 때문에 잔존할 수 있다 — 다음 실행의 잔재 정리가 지운다(부재를 단언하지 않는다)
+        }
+
+        [Test, Platform(Include = "Win")] public void ApplyFiles_RetriesRenameWhileAFileIsBrieflyHeld_ThenSucceeds()
+        {
+            // 백신·검색 색인이 _Data 안 파일을 잠깐 잡고 있으면 Windows가 _Data → .old 이름 바꾸기를 거부한다(EditMode 전체 실행 중
+            // 이 시험들이 간헐적으로 "Access denied"로 실패하던 유형). 잠금이 풀리면 다시 해 본 이동이 성공해야 한다.
+            var held = AppPath(UpdatePlan.DataDirName, "Resources", "a.bin");
+            var log = new List<string>();
+            var stream = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None);
+            try
+            {
+                int waits = 0;
+                UpdateApplier.ApplyFiles(_stage, _app, log.Add, _ => { waits++; stream.Dispose(); });
+                Assert.GreaterOrEqual(waits, 1, "적어도 한 번은 기다렸다");
+            }
+            finally { stream.Dispose(); }
+            Assert.AreEqual("new-a", R(UpdatePlan.DataDirName + "/Resources/a.bin"));
+            Assert.AreEqual("new-exe", R(UpdatePlan.ExeName));
+            Assert.IsTrue(log.Exists(l => l.StartsWith("retry")), string.Join("\n", log));
+        }
+
+        [Test, Platform(Include = "Win")] public void Run_PassesRetryWaitToApplyFiles()
+        {
+            // 적용 모드(UpdateApplyBootstrap)는 기본 대기(Thread.Sleep)를 쓰고, 시험은 대기를 바꿔 끼울 수 있어야 한다.
+            var held = AppPath(UpdatePlan.DataDirName, "Resources", "a.bin");
+            var stream = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None);
+            int waits = 0;
+            try
+            {
+                var a = new UpdateApplier { RetryWait = _ => { waits++; stream.Dispose(); } };
+                Assert.AreEqual(0, a.Run(_stage, _app, 1));
+            }
+            finally { stream.Dispose(); }
+            Assert.GreaterOrEqual(waits, 1);
+            Assert.AreEqual("new-exe", R(UpdatePlan.ExeName));
         }
 
         [Test] public void Run_WaitsForExit_AppliesAndRelaunches()

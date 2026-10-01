@@ -41,7 +41,8 @@ namespace OpenMascotAI.GUI.Lock
 
         #region Settings Access (설정 접근)
 
-        /// <summary>잠금 설정 섹션 — 저장은 SettingsService.Save()로 확정한다.</summary>
+        /// <summary>잠금 설정 섹션 — 사용자가 바꾼 값(부팅 잠금 토글·비밀번호 변경)은 SettingsService.Save()로, 쓰다 보면 생기는 기록
+        /// (잠금·해제 상태, 옛 PlayerPrefs 흡수, 기본 비밀번호 채우기)은 SettingsService.SaveAuto()로 저장한다(D22).</summary>
         private static LockSettings Lock => SettingsService.Current.locking;
 
         /// <summary>
@@ -65,8 +66,9 @@ namespace OpenMascotAI.GUI.Lock
             if (PlayerPrefs.HasKey(KeyPwHash))          locking.pwHash        = PlayerPrefs.GetString(KeyPwHash, "");
             if (PlayerPrefs.HasKey(KeyPwSalt))          locking.pwSalt        = PlayerPrefs.GetString(KeyPwSalt, "");
             // 저장이 실제로 성사됐을 때만 구 키 삭제 — 실패 시 키를 보존해 다음 부팅에서 재시도한다
-            // (SettingsService.Init의 마이그레이션과 동일 패턴, 데이터 유실 창 봉쇄)
-            if (!SettingsService.Save()) return;
+            // (SettingsService.Init의 마이그레이션과 동일 패턴, 데이터 유실 창 봉쇄). 부팅 자동 저장이라 SaveAuto —
+            // settings.json을 못 읽은 세션이면 건너뛰어(false) 실파일을 기본값으로 덮지 않고 키도 다음 부팅까지 남는다(D22).
+            if (!SettingsService.SaveAuto()) return;
 
             PlayerPrefs.DeleteKey(KeyIsLockingOn);
             PlayerPrefs.DeleteKey(KeyIsBootingLocked);
@@ -210,7 +212,9 @@ namespace OpenMascotAI.GUI.Lock
                 _settingController.ResumeVoiceIfNoWindowLeft();
             }
 
-            if (changed) SettingsService.Save();
+            // 잠금/해제는 설정을 바꾸는 조작이 아니라 상태 기록(부팅 판정·잠금 버튼·비밀번호 해제가 부른다) — 자동 저장(SaveAuto, D22):
+            // settings.json을 못 읽은 세션이면 실파일(사용자 비밀번호 해시 포함)을 기본값 기반 값으로 덮지 않는다.
+            if (changed) SettingsService.SaveAuto();
             _settingController.CheckMainUiButton(isLocked);
         }
 
@@ -352,21 +356,24 @@ namespace OpenMascotAI.GUI.Lock
                 return;
             }
 
-            // 저장된 비밀번호가 없으면 기본값으로 초기화
-            SavePassword(LockPasswordHasher.DefaultPassword);
+            // 저장된 비밀번호가 없으면 기본값으로 초기화 — 부팅 자동 기록이라 SaveAuto(못 읽은 세션이면 메모리에만 두고 실파일은 그대로, D22)
+            SavePassword(LockPasswordHasher.DefaultPassword, auto: true);
         }
 
         /// <summary>
         /// 비밀번호를 해시화하여 저장합니다. (Salt 사용)
+        /// auto=true는 부팅 기본값 채우기 — SettingsService.SaveAuto로 저장해 settings.json을 못 읽은 세션이 실파일을 덮지 않게 한다.
+        /// 사용자의 비밀번호 변경은 명시적 저장(Save)이다.
         /// </summary>
-        private void SavePassword(string plainPassword)
+        private void SavePassword(string plainPassword, bool auto = false)
         {
             var salt = LockPasswordHasher.GenerateSalt(16); // 128bit Salt 생성
             var hash = LockPasswordHasher.ComputeHash(plainPassword, salt);
 
             Lock.pwSalt = Convert.ToBase64String(salt);
             Lock.pwHash = Convert.ToBase64String(hash);
-            SettingsService.Save();
+            if (auto) SettingsService.SaveAuto();
+            else SettingsService.Save();
         }
 
         /// <summary>

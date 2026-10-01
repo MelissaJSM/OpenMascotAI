@@ -46,18 +46,27 @@ namespace OpenMascotAI.Settings
 
         /// <summary>
         /// 기동 자가 점검. deviceType = SystemInfo.graphicsDeviceType, dwmHr = DwmExtendFrameIntoClientArea 반환(HRESULT, 0 = S_OK),
-        /// compositionEnabled = DwmIsCompositionEnabled, exStyle = 스타일 적용 뒤 GetWindowLong(GWL_EXSTYLE).
+        /// compositionEnabled = DwmIsCompositionEnabled, exStyle = 스타일 적용 뒤 GetWindowLong(GWL_EXSTYLE). 창 핸들은 있다고 본다.
         /// </summary>
         public static bool SelfCheck(int deviceType, int dwmHr, bool compositionEnabled, uint exStyle, out string report)
+            => SelfCheck(deviceType, dwmHr, compositionEnabled, exStyle, true, out report);
+
+        /// <summary>
+        /// 기동 자가 점검 — hasWindowHandle=false면 "창 핸들 0"(메인 창을 끝내 못 찾음, D20)을 원인으로 적고, 핸들에 딸린 항목
+        /// (DWM 확장 프레임·WS_EX_LAYERED)은 그 결과일 뿐이라 건너뛴다. 나머지 인자는 다른 오버로드와 같다.
+        /// </summary>
+        public static bool SelfCheck(int deviceType, int dwmHr, bool compositionEnabled, uint exStyle, bool hasWindowHandle, out string report)
         {
             var fails = new List<string>();
+            if (!hasWindowHandle)
+                fails.Add("창 핸들 0(메인 창을 찾지 못함 — 투명화·클릭 투과·트레이가 빠진다)");
             if (deviceType != (int)GraphicsDeviceType.Direct3D11)
                 fails.Add("그래픽 장치가 " + ((GraphicsDeviceType)deviceType) + " (Direct3D11이어야 투명 창 성립)");
-            if (dwmHr != 0)
+            if (hasWindowHandle && dwmHr != 0)
                 fails.Add("DwmExtendFrameIntoClientArea 실패 hr=0x" + dwmHr.ToString("X8"));
             if (!compositionEnabled)
                 fails.Add("DWM 합성 꺼짐(DwmIsCompositionEnabled=false)");
-            if ((exStyle & WsExLayered) == 0)
+            if (hasWindowHandle && (exStyle & WsExLayered) == 0)
                 fails.Add("WS_EX_LAYERED 미적용(exStyle=0x" + exStyle.ToString("X8") + ")");
 
             if (fails.Count == 0) { report = "투명 창 자가 점검 OK (D3D11 · DWM 확장 프레임 · WS_EX_LAYERED)"; return true; }

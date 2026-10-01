@@ -2,8 +2,10 @@
 // Jarvis/Tools/NotesStore.cs
 // 메모·할 일 영속 저장소(notes.json·todos.json·notes_trash.json, JarvisJson 직렬화). JarvisHost가 데이터 폴더로 하나 만들어
 // NotesTools에 게터로 넘긴다. 도구가 스레드풀에서 부르므로 목록 접근은 전부 _gate 락 안. 삭제는 휴지통 파일로 옮긴다.
+// 파일 읽기·쓰기는 JarvisStoreFile(원자적 쓰기·깨진 파일 .corrupt 사본 격리·못 읽은 원본 보존, D25).
 // EN: Persistent note/todo store used by NotesTools. All list access is lock-protected (tools run on worker
-//     threads); deletes append to a trash file instead of discarding. Disk failures keep the in-memory state.
+//     threads); deletes append to a trash file instead of discarding. Files go through JarvisStoreFile (atomic
+//     writes, corrupt-file quarantine); disk failures keep the in-memory state.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -40,11 +42,16 @@ namespace OpenMascotAI.Jarvis.Tools
         readonly List<Note> _notes = new List<Note>();
         readonly List<Todo> _todos = new List<Todo>();
         int _nextNote = 1, _nextTodo = 1;
+        // 파일별 읽기·쓰기 규칙(원자적 쓰기·깨진 파일 격리·못 읽은 원본 보존, D25) — dir이 null이면 메모리 전용
+        readonly JarvisStoreFile _notesFile, _todosFile, _trashFile;
 
         /// <summary>dir의 json 파일을 읽어 메모·할 일을 메모리에 올린다. dir이 null이면 저장은 조용히 실패하고 메모리에서만 동작한다.</summary>
         public NotesStore(string dir)
         {
             _dir = dir;
+            _notesFile = new JarvisStoreFile(string.IsNullOrEmpty(dir) ? null : NotesFile);
+            _todosFile = new JarvisStoreFile(string.IsNullOrEmpty(dir) ? null : TodosFile);
+            _trashFile = new JarvisStoreFile(string.IsNullOrEmpty(dir) ? null : TrashFile);
             LoadNotes();
             LoadTodos();
         }
@@ -68,6 +75,7 @@ namespace OpenMascotAI.Jarvis.Tools
             var body = (text ?? "").Trim();
             lock (_gate)
             {
+                RetryNotesLoadBeforeFirstWrite();
                 var n = new Note
                 {
                     Id = _nextNote++.ToString(CultureInfo.InvariantCulture),
@@ -119,6 +127,7 @@ namespace OpenMascotAI.Jarvis.Tools
             if (key.Length == 0) return false;
             lock (_gate)
             {
+                RetryNotesLoadBeforeFirstWrite();
                 int idx = _notes.FindIndex(n => string.Equals(n.Id, key, StringComparison.OrdinalIgnoreCase));
                 if (idx < 0) idx = _notes.FindIndex(n => string.Equals(n.Title, key, StringComparison.OrdinalIgnoreCase));
                 if (idx < 0) return false;
@@ -130,15 +139,15 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
-        /// <summary>지운 메모를 휴지통 파일 끝에 붙인다. _gate 안에서 부른다(DeleteNote).</summary>
+        /// <summary>지운 메모를 휴지통 파일 끝에 붙인다. _gate 안에서 부른다(DeleteNote). 휴지통 파일이 깨져 있으면
+        /// 그 파일은 .corrupt 사본으로 옮기고 새 휴지통을 시작한다(전에는 예외로 이번 삭제분이 휴지통에 남지 않았다).</summary>
         void AppendTrash(Note n)
         {
             try
             {
-                EnsureDir();
-                var list = ReadList(TrashFile) ?? new List<object>();
+                var list = _trashFile.ReadList() ?? new List<object>();
                 list.Add(NoteToMap(n));
-                File.WriteAllText(TrashFile, JarvisJson.Write(list), Encoding.UTF8);
+                _trashFile.WriteList(list);
             }
             catch (Exception) { /* 휴지통을 못 써도 삭제 자체는 진행한다 */ }
         }
@@ -149,6 +158,7 @@ namespace OpenMascotAI.Jarvis.Tools
         {
             lock (_gate)
             {
+                RetryTodosLoadBeforeFirstWrite();
                 var t = new Todo
                 {
                     Id = _nextTodo++.ToString(CultureInfo.InvariantCulture),
@@ -169,6 +179,7 @@ namespace OpenMascotAI.Jarvis.Tools
             if (key.Length == 0) return false;
             lock (_gate)
             {
+                RetryTodosLoadBeforeFirstWrite();
                 var t = _todos.Find(x => string.Equals(x.Id, key, StringComparison.OrdinalIgnoreCase))
                      ?? _todos.Find(x => Contains(x.Text, key));
                 if (t == null) return false;
@@ -227,18 +238,7 @@ namespace OpenMascotAI.Jarvis.Tools
         }
 
         // ── 영속 ────────────────────────────────────────────────────────────
-        /// <summary>저장 폴더가 없으면 만든다(첫 저장 시).</summary>
-        void EnsureDir()
-        {
-            if (!string.IsNullOrEmpty(_dir)) Directory.CreateDirectory(_dir);
-        }
-
-        /// <summary>json 파일을 최상위 배열로 읽는다. 없거나 배열이 아니면 null.</summary>
-        static List<object> ReadList(string file)
-        {
-            if (string.IsNullOrEmpty(file) || !File.Exists(file)) return null;
-            return JarvisJson.Parse(File.ReadAllText(file, Encoding.UTF8)) as List<object>;
-        }
+        // 파일 읽기·쓰기는 JarvisStoreFile(원자적 쓰기, 깨진 파일은 .corrupt 사본으로 옮기고 빈 목록, 못 읽은 원본은 덮기 전에 옮김 — D25).
 
         /// <summary>메모 → json 맵(created는 ISO 8601 "o" 형식).</summary>
         static Dictionary<string, object> NoteToMap(Note n) => new Dictionary<string, object>
@@ -254,13 +254,26 @@ namespace OpenMascotAI.Jarvis.Tools
         static DateTime Time(Dictionary<string, object> o, string key)
             => DateTime.TryParse(Str(o, key) ?? "", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var d) ? d : DateTime.Now;
 
-        /// <summary>생성자에서만 부른다(락 밖) — 이후 목록 접근은 전부 _gate 안이다.</summary>
+        /// <summary>기동 때 notes.json을 못 읽었으면(잠김) 첫 변경 직전에 한 번 다시 읽는다 — 성공하면 그 내용 위에 더한다(번호도 이어진다).
+        /// _gate 안에서 부른다. 아직 아무것도 바꾸지 않았을 때만 기회가 있다(JarvisStoreFile.TakeRetryRead).</summary>
+        void RetryNotesLoadBeforeFirstWrite()
+        {
+            if (_notesFile.TakeRetryRead()) LoadNotes();
+        }
+
+        /// <summary>RetryNotesLoadBeforeFirstWrite의 할 일 버전(todos.json).</summary>
+        void RetryTodosLoadBeforeFirstWrite()
+        {
+            if (_todosFile.TakeRetryRead()) LoadTodos();
+        }
+
+        /// <summary>생성자에서 부르고(락 밖), 기동 때 못 읽었으면 첫 변경 직전에 _gate 안에서 한 번 더 부른다 — 목록을 파일 내용으로 바꾼다.</summary>
         void LoadNotes()
         {
             _notes.Clear(); _nextNote = 1;
             try
             {
-                var root = ReadList(NotesFile);
+                var root = _notesFile.ReadList();
                 if (root == null) return;
                 int max = 0;
                 foreach (var item in root)
@@ -276,13 +289,13 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception) { _notes.Clear(); _nextNote = 1; }
         }
 
-        /// <summary>LoadNotes와 같은 규칙으로 할 일을 읽는다(생성자 전용). 다음 id는 읽은 최대 id + 1.</summary>
+        /// <summary>LoadNotes와 같은 규칙으로 할 일을 읽는다(생성자·첫 변경 전 다시 읽기). 다음 id는 읽은 최대 id + 1.</summary>
         void LoadTodos()
         {
             _todos.Clear(); _nextTodo = 1;
             try
             {
-                var root = ReadList(TodosFile);
+                var root = _todosFile.ReadList();
                 if (root == null) return;
                 int max = 0;
                 foreach (var item in root)
@@ -303,35 +316,25 @@ namespace OpenMascotAI.Jarvis.Tools
             catch (Exception) { _todos.Clear(); _nextTodo = 1; }
         }
 
-        /// <summary>메모 전체를 notes.json에 쓴다. _gate 안에서 부른다.</summary>
+        /// <summary>메모 전체를 notes.json에 원자적으로 쓴다. _gate 안에서 부른다. 실패해도 메모리 상태는 살려둔다(JarvisStoreFile이 예외를 삼킨다).</summary>
         void SaveNotes()
         {
-            try
-            {
-                EnsureDir();
-                var list = new List<object>();
-                foreach (var n in _notes) list.Add(NoteToMap(n));
-                File.WriteAllText(NotesFile, JarvisJson.Write(list), Encoding.UTF8);
-            }
-            catch (Exception) { /* 디스크가 막혀도 메모리 상태는 살려둔다 */ }
+            var list = new List<object>();
+            foreach (var n in _notes) list.Add(NoteToMap(n));
+            _notesFile.WriteList(list);
         }
 
-        /// <summary>할 일 전체를 todos.json에 쓴다. _gate 안에서 부른다.</summary>
+        /// <summary>할 일 전체를 todos.json에 원자적으로 쓴다. _gate 안에서 부른다.</summary>
         void SaveTodos()
         {
-            try
-            {
-                EnsureDir();
-                var list = new List<object>();
-                foreach (var t in _todos)
-                    list.Add(new Dictionary<string, object>
-                    {
-                        ["id"] = t.Id, ["text"] = t.Text, ["done"] = t.Done,
-                        ["created"] = t.Created.ToString("o", CultureInfo.InvariantCulture),
-                    });
-                File.WriteAllText(TodosFile, JarvisJson.Write(list), Encoding.UTF8);
-            }
-            catch (Exception) { /* 위와 같다 */ }
+            var list = new List<object>();
+            foreach (var t in _todos)
+                list.Add(new Dictionary<string, object>
+                {
+                    ["id"] = t.Id, ["text"] = t.Text, ["done"] = t.Done,
+                    ["created"] = t.Created.ToString("o", CultureInfo.InvariantCulture),
+                });
+            _todosFile.WriteList(list);
         }
     }
 }

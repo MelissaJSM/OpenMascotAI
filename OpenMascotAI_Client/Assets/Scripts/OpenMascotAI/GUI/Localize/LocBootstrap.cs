@@ -33,8 +33,8 @@ namespace OpenMascotAI.GUI.Localize
             if (UiLanguageModel.NeedsPersist(cur.misc.uiLanguage))
             {
                 cur.misc.uiLanguage = lang;
-                // settings.json을 못 읽어 메모리 기본값으로 기동한 세션이면 저장하지 않는다 — 실파일을 기본값으로 덮어 설정을 잃는다.
-                if (!SettingsService.LoadedFromFallback) SettingsService.Save();
+                // 자동 저장 — settings.json을 못 읽어 메모리 기본값으로 기동한 세션이면 SaveAuto가 건너뛴다(실파일을 기본값으로 덮지 않게, D22).
+                SettingsService.SaveAuto();
             }
             if (lang != s_failedLanguage) s_failedLanguage = null;   // 저장 언어가 바뀌었으면 실패 기억을 버리고 다시 시도
             if (lang == Loc.Language || lang == s_failedLanguage) return;

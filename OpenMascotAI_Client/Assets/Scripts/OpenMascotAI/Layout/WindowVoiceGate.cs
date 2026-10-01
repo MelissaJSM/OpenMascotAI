@@ -7,6 +7,17 @@
 // ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.Layout
 {
+    /// <summary>재접속·시작 복원이 마이크를 켜 달라고 할 때 할 일(<see cref="WindowVoiceGate.MicOnRequest"/>).</summary>
+    public enum MicOnAction
+    {
+        /// <summary>이미 켜져 있다 — 아무것도 하지 않는다(토글 API라 또 누르면 꺼진다).</summary>
+        None,
+        /// <summary>창 때문에 녹음을 멈춰 둔 동안이다 — 지금 켜지 않고 마지막 창이 닫힐 때 재개되게 기억만 한다.</summary>
+        ResumeOnClose,
+        /// <summary>지금 켠다.</summary>
+        StartNow,
+    }
+
     /// <summary>
     /// 창이 열려 있는 동안 음성 녹음을 멈춰 두기 위한 판정기.
     ///
@@ -25,6 +36,19 @@ namespace OpenMascotAI.Layout
 
         /// <summary>지금 창 때문에 멈춰 둔 상태인가.</summary>
         public bool Paused => _paused;
+
+        /// <summary>
+        /// 재접속·시작 복원(D27)이 마이크를 켜 달라고 할 때 — 이미 켜져 있으면 아무것도 하지 않는다(창이 열린 동안 트레이로 켠 마이크에
+        /// 재개 기억을 세우면 창을 닫을 때 토글로 도로 꺼진다). 꺼져 있으면 창이 열린 동안은 닫힐 때 재개, 아니면 지금 켠다.
+        /// </summary>
+        public static MicOnAction MicOnRequest(bool gatePaused, bool micRunning)
+            => micRunning ? MicOnAction.None : gatePaused ? MicOnAction.ResumeOnClose : MicOnAction.StartNow;
+
+        /// <summary>
+        /// 마지막 창이 닫힐 때 마이크를 다시 켤지 — 재개 기억(창 때문에 멈춰 뒀거나 복원이 맡겨 둔 것)이 있고 지금 꺼져 있을 때만.
+        /// 토글 API라 이미 켜진 것을 누르면 꺼진다: 복원이 창이 열린 동안 재개 기억을 세운 뒤 그 사이 트레이로 켰으면 그대로 둔다(K2 재검토 3).
+        /// </summary>
+        public static bool ShouldResumeOnClose(bool resumeRemembered, bool micRunning) => resumeRemembered && !micRunning;
 
         /// <summary>창이 열렸다. 실제로 녹음을 멈춰야 하면 true(= 처음 열린 창).</summary>
         public bool OnWindowOpened()

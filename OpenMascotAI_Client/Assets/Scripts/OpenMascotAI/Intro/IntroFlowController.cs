@@ -158,7 +158,8 @@ namespace OpenMascotAI.Intro
             if (pending.Length > 0)
             {
                 u.pendingTag = "";
-                if (!S.Save()) DebugLog.Verbose("[Intro] pendingTag 소비 저장 실패 — 다음 부팅에 한 번 더 자동 진행될 수 있다");
+                // 표식 소비는 자동 기록(SaveAuto, D22) — 못 읽은 세션이면 건너뛴다(그 세션의 pendingTag는 기본값 ""라 여기 오지도 않는다).
+                if (!S.SaveAuto()) DebugLog.Verbose("[Intro] pendingTag 소비 저장 실패 — 다음 부팅에 한 번 더 자동 진행될 수 있다");
             }
 
             if (!u.checkOnStartup && pending.Length == 0) { onDone(true); yield break; }
@@ -187,7 +188,9 @@ namespace OpenMascotAI.Intro
                 if (_decision == Decision.Continue)   // 나중에
                 {
                     u.skippedVersion = info.Tag;
-                    if (!S.Save()) DebugLog.Verbose("[Intro] skippedVersion 저장 실패 — 다음 부팅에 다시 묻는다");
+                    // [나중에]는 다시 묻지 않을 버전의 기록이라 자동 저장(SaveAuto, D22 재검토) — 못 읽은 세션은 기본값으로 떠서 전에 건너뛴 버전도
+                    // 다시 묻는데, 여기서 Save로 쓰면 그 순간 실파일이 기본값으로 덮인다. 메모리에는 남겨 같은 세션의 소프트 재시작에서는 다시 묻지 않는다.
+                    if (!S.SaveAuto()) DebugLog.Verbose("[Intro] skippedVersion 저장 안 됨(못 읽은 세션이면 이번 세션만 기억) — 다음 부팅에 다시 묻는다");
                     onDone(true); yield break;
                 }
             }

@@ -27,6 +27,8 @@ $ClientRootFiles = @('OpenMascotAI.exe', 'UnityPlayer.dll', 'GameAssembly.dll', 
 $ClientRootDirs = @('D3D12', 'OpenMascotAI_Data', 'CharacterPacks')
 # 위 폴더 안에서도 빼는 곳 — ReleaseLayout.PrunedBuildDirs와 같다(PlayerBuild가 빌드 뒤 지우지만, 옛 빌드 폴더를 대비해 한 번 더).
 $ClientExcludedDirs = @('OpenMascotAI_Data/Plugins/ARM64', 'OpenMascotAI_Data/StreamingAssets/Keyword')
+# 위 폴더 안에서 빼는 파일 — ReleaseLayout.PrunedBuildFiles와 같다(빌드한 PC 이름이 적힌 build_info).
+$ClientExcludedFiles = @('OpenMascotAI_Data/StreamingAssets/build_info')
 # 저장소 루트에서 복사해 zip 루트에 넣는 고지 파일(없으면 건너뜀).
 $RepoNoticeFiles = @('THIRD_PARTY_NOTICES.md', 'LICENSE')
 # 서버 zip에서 빼는 추적 파일(G8) — 폴더 접두어와 루트 파일.
@@ -36,11 +38,12 @@ $ServerExcludedFiles = @('CLAUDE.md')
 $VersionFileName = 'version.txt'
 
 function Test-ClientExcludedPath {
-  <# .SYNOPSIS 빌드 폴더 기준 '/' 상대경로가 제외 폴더(ARM64·Keyword) 안인가. #>
+  <# .SYNOPSIS 빌드 폴더 기준 '/' 상대경로가 제외 폴더(ARM64·Keyword) 안이거나 제외 파일(build_info)인가. #>
   param([Parameter(Mandatory)][string]$Rel)
   foreach ($x in $ClientExcludedDirs) {
     if ($Rel -ieq $x -or $Rel.StartsWith("$x/", [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
   }
+  foreach ($f in $ClientExcludedFiles) { if ($Rel -ieq $f) { return $true } }
   return $false
 }
 

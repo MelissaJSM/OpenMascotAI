@@ -11,7 +11,12 @@ namespace OpenMascotAI.Jarvis.Tests
     {
         string _file;
         [SetUp] public void SetUp() => _file = Path.Combine(Path.GetTempPath(), "jarvis-routines-" + Guid.NewGuid().ToString("N") + ".json");
-        [TearDown] public void TearDown() { if (File.Exists(_file)) File.Delete(_file); }
+        [TearDown] public void TearDown()
+        {
+            if (File.Exists(_file)) File.Delete(_file);
+            // 손상 파일 시험이 남긴 옆 사본(.corrupt-시각.bak, D25)도 치운다.
+            foreach (var bak in Directory.GetFiles(Path.GetDirectoryName(_file), Path.GetFileName(_file) + ".*.bak")) File.Delete(bak);
+        }
 
         static readonly DateTime Now = new DateTime(2026, 9, 11, 10, 0, 0);
         static RoutineStep S(string tool, string k = null, string v = null)
@@ -90,6 +95,29 @@ namespace OpenMascotAI.Jarvis.Tests
         {
             File.WriteAllText(_file, "{not json");
             Assert.AreEqual(0, new RoutineStore(_file).Count);
+        }
+
+        [Test]
+        public void LockedFileAtLoad_ReReadBeforeFirstSave_KeepsOldRoutines()
+        {
+            new RoutineStore(_file).Save("아침", new[] { S("open_url", "url", "https://example.com") }, Now);
+            RoutineStore st;
+            using (new FileStream(_file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                st = new RoutineStore(_file);
+            st.Save("저녁", new[] { S("open_url", "url", "https://example.org") }, Now);
+            Assert.AreEqual(2, new RoutineStore(_file).Count, "다시 읽은 옛 루틴 위에 더했다(검토 사소 5)");
+        }
+
+        [Test]
+        public void CorruptFile_OriginalKeptAsCorruptBak_NotOverwrittenByNextSave()
+        {
+            File.WriteAllText(_file, "{not json");
+            var st = new RoutineStore(_file);
+            st.Save("아침", new[] { S("open_url", "url", "https://example.com") }, Now);
+            var baks = Directory.GetFiles(Path.GetDirectoryName(_file), Path.GetFileName(_file) + ".corrupt-*.bak");
+            Assert.AreEqual(1, baks.Length, "깨진 원본은 옆 사본으로 남는다(D25)");
+            Assert.AreEqual("{not json", File.ReadAllText(baks[0]));
+            Assert.AreEqual(1, new RoutineStore(_file).Count, "새 파일은 정상");
         }
     }
 }

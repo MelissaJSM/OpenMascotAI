@@ -5,7 +5,7 @@
 // 상태 줄 갱신. GameManager가 들고 있고 PanelManager(입력창)·ActionManager·설정창·JarvisHost가 부른다.
 // 다른 조각: Transport(ws 연결·수신·송신 펌프·/health) · Protocol(수신 op 분기) · Streaming(chat_segment/chat_end) ·
 // LogRpc(log_query/log_delete/log_delete_all) · Media(/asr·/asr/speaker·오디오 재생) · Observe(observe/notification) ·
-// Jarvis(tool_request/tool_result).
+// Jarvis(tool_request/tool_result) · Restore(끊긴 턴의 마이크 억제 해제·재접속/시작 복원).
 // 스레드: WS 프레임은 ReceiveLoop(async 루프 — await 재개 지점을 메인 스레드로 가정하지 않는다)에서 HandleIncoming으로
 // op만 가르고, 상태를 바꾸는 처리는 전부 _main 큐에 넣어 Update(메인 스레드)에서 실행한다. 공개 메서드는 메인 스레드 전용.
 // EN: Core partial of the client's server hub: endpoint fields, manager refs, chat send (with capture upload),
@@ -49,7 +49,7 @@ namespace OpenMascotAI.Server
     /// <summary>
     /// 서버와의 통신(WebSocket, HTTP)을 담당하는 클라이언트 클래스입니다.
     /// 채팅, 오디오 재생, 화면 관찰(Observer) 및 알림(Notification) 기능을 통합 관리합니다.
-    /// (partial: Transport=연결/수신/송신, Protocol=수신 op 분기, LogRpc=로그 RPC, Media=ASR·오디오 재생, Observe=관찰·알림)
+    /// (partial: Transport=연결/수신/송신, Protocol=수신 op 분기, LogRpc=로그 RPC, Media=ASR·오디오 재생, Observe=관찰·알림, Restore=끊긴 턴 정리·복원)
     /// </summary>
     public partial class ServerClient : MonoBehaviour
     {
@@ -105,10 +105,11 @@ namespace OpenMascotAI.Server
         [Tooltip("재연결 시도 최대 지연 시간 (초)")]
         [SerializeField] private float reconnectMaxDelay = 20f;
 
-        /// <summary>이미지 업로드류 UnityWebRequest의 timeout(초). 오디오 다운로드·헬스체크는 각자 짧은 값을 쓴다.</summary>
+        /// <summary>이미지 업로드류 UnityWebRequest의 timeout(초). 오디오 다운로드·헬스체크는 각자 짧은 값을 쓴다.
+        /// 실제로 쓰는 값은 UploadTimeoutSec(최대 30초) — 씬에 직렬화된 옛 값(600초)이 커도 상한을 넘기지 않는다(D26).</summary>
         [Header("HTTP Configuration")]
         [Tooltip("HTTP 요청 타임아웃 (초)")]
-        [SerializeField] private int requestTimeout = 600;
+        [SerializeField] private int requestTimeout = 30;
 
         /// <summary>연결 상태등 이미지(씬 배선 보존용 — 실제 색칠은 StatusLights가 IsConnected로 한다).</summary>
         [Header("UI References")]
@@ -185,6 +186,12 @@ namespace OpenMascotAI.Server
         private UnityWebRequest _activeUploadReq;     // 진행 중인 캡처 업로드 요청 — StopChatUpload에서 Abort (코루틴 중단만으로는 요청이 살아남는다)
         private bool _isObservingBusy;        // [2순위] 관찰 또는 알림 처리를 기다리는 중인지 여부 (이미지 처리 중 중복 방지)
         private Coroutine _observeTimeoutCo;  // 관찰/알림 타임아웃 코루틴 참조 (안전 해제용)
+        private int _observeLockGen;          // 관찰 잠금 세대 — 걸 때·풀 때마다 올린다. 예외로 끝난 코루틴의 finally가 남이 다시 건 잠금을 풀지 않게(D26)
+
+        /// <summary>이미지 업로드 timeout 상한(초) — 업로드가 멈추면 관찰 잠금도 그만큼 걸려 있었다(전에는 600초, D26).</summary>
+        private const int UploadTimeoutCapSec = 30;
+        /// <summary>이미지 업로드에 실제로 쓰는 timeout(초) — 씬 값(requestTimeout)과 상한 중 작은 쪽(0 이하면 상한).</summary>
+        private int UploadTimeoutSec => requestTimeout > 0 ? Mathf.Min(requestTimeout, UploadTimeoutCapSec) : UploadTimeoutCapSec;
 
         // 외부 입력(InputField 등) 감지용 프로퍼티
         /// <summary>사용자가 채팅을 입력·전송 중인가 — DesktopObserver.isChatting을 그대로 비춘다(관찰 캡처 억제와 같은 플래그).
@@ -256,14 +263,22 @@ namespace OpenMascotAI.Server
 
             if (IsIntroScene()) return;
 
+            // 캡처 가능 여부는 이 씬의 연결이 헬스 OK를 받은 뒤에 정한다 — 소프트 재시작(씬 재로드) 뒤 정적 값이 남아
+            // 연결 전에 캡처가 허용되지 않게(D28). 첫 기동은 원래 false다.
+            RuntimeState.CanPressedPicture = false;
+            // "시작할 때 마지막 상태로 켜기" — 저장된 마지막 마이크·리얼톡 상태를 첫 헬스 OK 때 켜도록 채운다(D27).
+            SeedStartupRestore();
+
             _ = ConnectLoop();
         }
 
-        /// <summary>메인 스레드 펌프 — _main 큐에 쌓인 수신 처리·콜백을 전부 실행하고(하나가 던져도 나머지는 계속) 대기 회계 TTL을 돌린다.</summary>
+        /// <summary>메인 스레드 펌프 — _main 큐에 쌓인 수신 처리·콜백을 전부 실행하고(하나가 던져도 나머지는 계속) 대기 회계 TTL을 돌린다.
+        /// TTL로 지운 chat이 있으면 남은 대기·재생이 없을 때 마이크 억제·로딩 표정을 푼다(D26).</summary>
         private void Update()
         {
             while (_main.TryDequeue(out var a)) { try { a?.Invoke(); } catch (Exception e) { DebugLog.Verbose(e.ToString()); } }
             _ledger.Expire(Time.realtimeSinceStartup);   // 서버가 종결 프레임을 못 보낸 chat이 관찰·안내 게이트를 영구히 막지 않게
+            if (_ledger.TakeExpired()) OnPendingTurnExpired();
         }
 
         /// <summary>DesktopObserver.OnScreenChanged 구독 핸들러(A10) — 이벤트는 메인 스레드(ContinueWith + 동기화 컨텍스트)에서
@@ -329,6 +344,8 @@ namespace OpenMascotAI.Server
             {
                 DebugLog.Verbose("Server not connected. Message ignored.");
                 _actionManager.ErrorCharacterAction(1,false);
+                // 입력창·음성 파이프라인이 전송 직전에 마이크를 억제했다 — 이 턴은 시작도 못 했으니 억제만 푼다(오류 안내는 그대로, D26).
+                ReleaseMicSuppressionIfIdle("offline send");
                 return;
             }
 
@@ -454,7 +471,7 @@ namespace OpenMascotAI.Server
                 form.AddBinaryData("file", bytes, "image.jpg", "image/jpeg");
 
                 using UnityWebRequest www = UnityWebRequest.Post(uploadImageUrl, form);
-                www.timeout = requestTimeout;
+                www.timeout = UploadTimeoutSec;
                 _activeUploadReq = www;
                 yield return www.SendWebRequest();
                 _activeUploadReq = null;

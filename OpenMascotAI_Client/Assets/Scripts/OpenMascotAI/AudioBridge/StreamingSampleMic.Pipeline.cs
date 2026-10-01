@@ -32,6 +32,10 @@ namespace OpenMascotAI.AudioBridge
         /// <summary>응답이 끝나 다시 듣기 시작한다.</summary>
         public void ResumeListening() => _pipeline?.Resume();
 
+        /// <summary>지금 듣기가 억제돼 있는가(파이프라인이 없으면 false) — 끊긴 턴 정리가 억제가 실제로 걸려 있을 때만 재개하려고 본다
+        /// (안 걸려 있는데 재개하면 VoicePipeline.Resume의 쿨다운이 괜히 돈다, D26).</summary>
+        public bool IsListeningSuppressed => _pipeline != null && _pipeline.State == PipelineState.Suppressed;
+
         #region Pipeline Event Handlers
 
         // 메인 스레드 (MicrophoneRecord.Update). chunk는 마이크 쪽 재사용 버퍼 — 워커가 Enqueue 안에서 복사한다.
