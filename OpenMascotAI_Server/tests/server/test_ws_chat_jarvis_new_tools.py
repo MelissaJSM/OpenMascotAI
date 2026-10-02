@@ -89,7 +89,7 @@ def env(monkeypatch):
     replies, seen, paths = [], [], []
 
     def fake_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0,
-                  use_lora=False, measured_prompt_tokens=None):
+                  use_lora=False, measured_prompt_tokens=None, **kw):
         seen.append(([dict(m) for m in messages], [t["function"]["name"] for t in (tools or [])]))
         paths.append(list(image_paths or []))
         return replies.pop(0)
@@ -432,7 +432,7 @@ def stream_env(monkeypatch):
     turns, seen, paths = [], [], []
 
     def fake_stream(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0, use_lora=False,
-                    cancel=None, measured_prompt_tokens=None):
+                    cancel=None, measured_prompt_tokens=None, **kw):
         seen.append(([dict(m) for m in messages], [t["function"]["name"] for t in (tools or [])]))
         paths.append(list(image_paths or []))
         for item in turns.pop(0):

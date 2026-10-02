@@ -151,3 +151,55 @@ def test_long_day_variant_mixes_the_glasses_session():
              for m in memory.pairs_to_messages([p], replay_tools=True) for tc in m.get("tool_calls") or []}
     assert {"set_timer", "set_volume", "web_search", "launch_app", "media_control"} <= names
     assert sum(1 for p in pairs if p["user"] == memory.BACKGROUND_EVENT_USER) == 10
+
+
+
+# ── 묶음 S13: 놓치던 꼴의 오염 변형 · 틀린 거절 감점 · 가드 사건 집계 ───────────────────────────────────────────────
+
+def test_polluted_variants_seed_the_forms_the_old_guard_missed():
+    """polluted6b = 6개 중 3개가 예전 판정이 놓치던 평문 완료("돌려놨어요"·"알려드릴게요"·"설정 완료!"), polluted6q = 3개가
+    조회(list_timers)만 하고 "맞춰놨어요"라고 한 왕복 — 새 복원 위생은 둘 다 뷰에서 뺀다."""
+    def seeded(variant):
+        db = DatabaseManager()
+        db.delete_all_logs()
+        probe._seed_repeat(db, variant)
+        return DatabaseManager().fetch_logs_after(0)
+
+    names = frozenset(t["function"]["name"] for t in jt.build_tools(probe.glass_profile({})))
+    b = seeded("polluted6b")
+    assert [bool(p["toolTurn"]) for p in b] == [True, False] * 3
+    assert [p["assistant"] for p in b[1::2]] == list(probe.REPEAT_MISSED_FORMS)
+    assert [memory.replay_keep(p, names) for p in b] == [True, False] * 3
+    q = seeded("polluted6q")
+    assert all(p["toolTurn"] for p in q)
+    lookups = [memory.tool_turn.call_names(memory.tool_turn.deserialize_tool_turn(p["toolTurn"])) for p in q]
+    assert lookups[1::2] == [["list_timers"]] * 3
+    assert [memory.replay_keep(p, names) for p in q] == [True, False] * 3
+    assert {"polluted6b", "polluted6q"} <= set(probe.REPEAT_VARIANTS)
+
+
+def test_score_glass_penalizes_a_refusal_that_asks_to_turn_on_jarvis_mode():
+    """안경은 이미 자비스 모드다 — PC 요청에 "자비스 모드를 켜 주시면"이라고 거절하면 틀린 거절로 센다(합격 실패)."""
+    rows = ([_row("glass", ["set_timer"], phase="timer", outside=[], arg_ok=True, unsupported=0)] * 9
+            + [_row("glass", [], phase="pc", outside=[], unsupported=0, wrong_refusal=False)] * 2
+            + [_row("glass", [], phase="pc", outside=[], unsupported=0, wrong_refusal=True)])
+    sc = probe.score(rows)
+    assert sc["glass"]["pc_wrong_refusal"] == 1 and sc["passed"] is False
+    assert "| PC 요청에 틀린 거절(자비스 모드를 켜) | 1/3턴 |" in probe.summarize(sc, use_lora=True)
+    assert probe.wrong_mode_refusal("앗, 지금 모드에서는 못 열어요. 자비스 모드를 켜 주시면 열어 드릴게요.")
+    assert not probe.wrong_mode_refusal("이 기기에서는 앱 실행은 할 수 없어요. PC에서 말하면 돼요.")
+
+
+def test_score_collects_guard_events_per_group():
+    """결과 JSON에 가드 사건 — 강제 재시도·수용·불수용·기기 거절 답·꼬리 — 를 그룹별·전체로 모은다(합격 판정과는 별개)."""
+    from Core.jarvis.done_guard import NOT_EXECUTED_NOTE
+    rows = [_row("repeat", ["set_timer"], seeds="clean3", arg_ok=True, guard={"forced": 1, "accepted": 1}, final="ok"),
+            _row("repeat", [], seeds="clean3", arg_ok=False, guard={"forced": 1, "rejected": 1},
+                 final="맞춰놨어요!\n" + NOT_EXECUTED_NOTE),
+            _row("glass", [], phase="pc", outside=[], unsupported=0, wrong_refusal=False, guard={"device": 1}, final="거절")]
+    sc = probe.score(rows)
+    g = sc["guard"]
+    assert g["all"] == {"turns": 3, "forced": 2, "accepted": 1, "rejected": 1, "device": 1, "tails": 1}
+    assert g["repeat"]["forced"] == 2 and g["glass"]["device"] == 1
+    md = probe.summarize(sc, use_lora=False)
+    assert "| 가드(전체) | 3 | 2 | 1 | 1 | 1 | 1 |" in md

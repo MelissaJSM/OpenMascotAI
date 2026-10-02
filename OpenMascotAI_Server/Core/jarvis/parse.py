@@ -5,6 +5,7 @@
 # 다른 모듈을 import하지 않는 독립 모듈(카탈로그를 모르므로 이름 검증은 schema.validate_args 몫).
 # 폴백은 JSON 꼴(<tool_call>{...}</tool_call>·본문 전체 JSON)과 Qwen XML 꼴(<tool_call><function=…><parameter=…>, 묶음 S12 —
 # 네이티브 파싱이 실패하면 호출이 통째로 사라지고 한마디만 나가던 경로)을 읽는다. 출처는 ToolCall.source(native·json·xml).
+# XML 꼴의 값은 원문 글자 그대로 둔다(묶음 S13) — 형 변환·null 빼기는 도구 스키마를 아는 schema.restore_text_args(raw=True) 몫.
 # EN: Extracts ToolCall objects from an LLM response message — native OpenAI tool_calls first, then a
 #     one-shot fallback for <tool_call>{...}</tool_call> tags, Qwen XML <function=...> calls or a bare JSON object
 #     in content. Called by the Jarvis tool loop in jarvis/turn.py.
@@ -44,15 +45,12 @@ _XML_CALL = re.compile(r"<tool_call>\s*<function=([^>\s]+)>\s*(.*?)\s*</function
 _XML_PARAM = re.compile(r"<parameter=([^>\s]+)>\n?(.*?)\n?</parameter>", re.DOTALL)
 
 
-def _xml_value(raw: str):
-    """템플릿 역변환 — 문자열은 원문 그대로, 그 밖(숫자·불리언·배열·객체)은 tojson으로 실렸다. JSON으로 읽히는 값은 그 값
-    (따옴표로 감싼 문자열은 따옴표를 벗긴 값), 아니면 문자열. 문자열 인자인데 숫자·null처럼 보이는 값("3"·"null")은
-    schema.restore_text_args가 글자로 되돌린다."""
-    s = raw.strip("\n")
-    try:
-        return json.loads(s)
-    except (TypeError, ValueError):
-        return s
+def _xml_value(raw: str) -> str:
+    """템플릿 역변환의 값 — 원문 글자 그대로 돌려준다(묶음 S13). 템플릿은 문자열 인자를 원문으로, 그 밖(숫자·불리언·배열·객체)을
+    tojson으로 싣지만 어느 쪽인지는 도구 스키마만 안다 — 여기서 JSON으로 다시 읽으면 문자열 인자의 공백·따옴표·지수 표기("1e5")가
+    망가진다. 형 변환(숫자·불리언·배열 필드만)과 null 빼기는 schema.restore_text_args(raw=True)가 한다. 앞뒤 한 줄바꿈은
+    _XML_PARAM이 이미 걷었다(템플릿이 넣는 것)."""
+    return raw
 
 
 def _xml_calls(content: str) -> List[ToolCall]:

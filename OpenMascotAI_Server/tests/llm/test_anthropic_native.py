@@ -557,3 +557,32 @@ def test_history_breakpoint_respects_the_four_breakpoint_cap():
     assert _mark_history_end(internal, out, None, used=4) is False
     assert not any("cache_control" in b for m in out for b in m["content"])
     assert _mark_history_end(internal, out, None, used=2) is True
+
+
+
+# ── 묶음 S13: 허위 완료 가드의 도구 강제(tool_choice=required) ─────────────────────────────────────────────────────
+
+def test_forced_tool_choice_maps_to_any_for_models_that_accept_it():
+    """가드 재시도의 tool_choice=required → Anthropic {"type": "any"}. 강제를 400으로 거부한다고 알려진 모델(Fable 5.1·Mythos 5.1·
+    Opus 5.5·Sonnet 5.5 — "tool_choice: type "tool" and "any" are not supported for this model.")은 처음부터 auto로 보낸다."""
+    payload = {"messages": [{"role": "user", "content": "x"}], "tools": TOOLS, "tool_choice": "required"}
+    assert _p(model="claude-sonnet-5")._build_kwargs(payload, "jarvis")["tool_choice"] == {"type": "any"}
+    assert _p(model="claude-opus-5")._build_kwargs(payload, "jarvis")["tool_choice"] == {"type": "any"}
+    for model in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-mythos-5-1"):
+        assert _p(model=model)._build_kwargs(payload, "jarvis")["tool_choice"] == {"type": "auto"}, model
+    assert _p()._build_kwargs({**payload, "tool_choice": "auto"}, "jarvis")["tool_choice"] == {"type": "auto"}
+    assert "tool_choice" not in _p()._build_kwargs({"messages": payload["messages"], "tool_choice": "required"}, "jarvis")
+
+
+def test_forced_tool_choice_falls_back_to_auto_on_a_400(capsys):
+    """모르는 모델이 강제를 400으로 거부하면 auto로 한 번 다시 보내고 이후 요청도 auto(인스턴스 기억) — 로그를 남긴다."""
+    msgs = _FakeMessages([_bad_request('tool_choice: type "tool" and "any" are not supported for this model.'),
+                          _msg([{"type": "text", "text": "ok"}]), _msg([{"type": "text", "text": "ok2"}])])
+    p = _p(NS(messages=msgs), model="claude-sonnet-5")
+    payload = {"messages": [{"role": "user", "content": "x"}], "tools": TOOLS, "tool_choice": "required", "max_tokens": 5}
+    assert p.complete(payload, "jarvis")["choices"][0]["message"]["content"] == "ok"
+    assert msgs.calls[0]["tool_choice"] == {"type": "any"} and msgs.calls[1]["tool_choice"] == {"type": "auto"}
+    assert p._forced_tool_unsupported is True and p._effort_unsupported is False
+    p.complete(payload, "jarvis")
+    assert msgs.calls[2]["tool_choice"] == {"type": "auto"}
+    assert "tool_choice" in capsys.readouterr().out

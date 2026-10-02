@@ -10,6 +10,8 @@
 #     (추론 모델이 거부). max_tokens는 용도별 상한(API_MAX_TOKENS)으로 잘라 max_output_tokens에.
 #   · 구조화 출력: text.format(json_schema strict) → 400이면 프롬프트 지시로 1회 재시도, 이후 요청도 지시만
 #     (_format_unsupported). 다른 400은 그대로 전파.
+#   · 자비스 허위 완료 가드의 재시도(내부 tool_choice "required", 묶음 S13)는 tool_choice "required"로 보낸다. 모델이 400으로
+#     거부하면 auto로 1회 다시 보내고 이후 요청도 auto(_forced_tool_unsupported) — 로그를 남긴다.
 #   · 스트리밍 이벤트 이름(2026-09-10 gpt-6-astra 실측): response.created → response.in_progress →
 #     response.output_item.added → response.output_text.delta / response.function_call_arguments.delta … →
 #     response.function_call_arguments.done → response.output_item.done → response.completed. max_output_tokens에
@@ -59,6 +61,12 @@ def _is_text_format_error(info: dict) -> bool:
         return param.startswith("text")
     msg = str(info.get("message") or "").lower()
     return any(w in msg for w in ("json_schema", "text.format", "schema"))
+
+
+def _is_tool_choice_error(info: dict) -> bool:
+    """400이 tool_choice(도구 강제)를 문제 삼는가 — param이 tool_choice로 시작하거나, 메시지에 tool_choice가 있을 때."""
+    return (str(info.get("param") or "").startswith("tool_choice")
+            or "tool_choice" in str(info.get("message") or "").lower())
 
 
 def _data_url_from_part(part: dict) -> str:
@@ -199,6 +207,8 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
         self._replay = ReplayStore()
         # text.format(json_schema)을 거부한 뒤 프롬프트 지시만 쓰는 상태(인스턴스 수명)
         self._format_unsupported = False
+        # tool_choice "required"(도구 강제)를 거부한 뒤 auto만 쓰는 상태(인스턴스 수명, 묶음 S13)
+        self._forced_tool_unsupported = False
 
     def responses_url(self) -> str:
         """base_url(…/v1) + /responses — _post가 POST한다."""
@@ -225,7 +235,8 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
             body["instructions"] = instructions
         if payload.get("tools"):
             body["tools"] = to_tools(payload["tools"])
-            body["tool_choice"] = "auto"
+            forced = payload.get("tool_choice") == "required" and not self._forced_tool_unsupported
+            body["tool_choice"] = "required" if forced else "auto"
         if schema and not self._format_unsupported:
             body["text"] = {"format": {"type": "json_schema", "name": _SCHEMA_NAMES.get(purpose, "output"),
                                        "schema": schema, "strict": True}}
@@ -279,18 +290,29 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
         raise last or RuntimeError("unreachable")
 
     def _send_with_format_fallback(self, payload: dict, purpose: str, stream: bool, cancel=None, timeout=None):
-        """_build_request → _post. text.format을 문제 삼는 400이면 _format_unsupported를 켜고 지시문 방식으로 1회 재전송.
+        """_build_request → _post. text.format을 문제 삼는 400이면 _format_unsupported를 켜고 지시문 방식으로, 도구 강제
+        (tool_choice "required")를 문제 삼는 400이면 _forced_tool_unsupported를 켜고 auto로 다시 보낸다(각 1회, 묶음 S13).
         다른 HTTPError는 그대로 전파. 반환은 requests.Response(stream=True면 아직 본문을 읽지 않은 상태)."""
+        if payload.get("tools") and payload.get("tool_choice") == "required" and self._forced_tool_unsupported:
+            print(f"⚠️ {self.model}은(는) 도구 강제(tool_choice required)를 받지 않음 — auto로 보냄(허위 완료 가드 재시도)")
         body = self._build_request(payload, purpose)
-        try:
-            return self._post(body, stream, cancel, timeout)
-        except requests.HTTPError as e:
-            info = _parse_error(e)
-            if "text" in body and getattr(e.response, "status_code", None) == 400 and _is_text_format_error(info):
-                self._format_unsupported = True
-                print("⚠️ Responses API가 text.format(json_schema)을 거부 — 프롬프트 지시로 재시도(이후 요청도 동일)")
-                return self._post(self._build_request(payload, purpose), stream, cancel, timeout)
-            raise
+        for _ in range(2):
+            try:
+                return self._post(body, stream, cancel, timeout)
+            except requests.HTTPError as e:
+                if getattr(e.response, "status_code", None) != 400:
+                    raise
+                info = _parse_error(e)
+                if "text" in body and not self._format_unsupported and _is_text_format_error(info):
+                    self._format_unsupported = True
+                    print("⚠️ Responses API가 text.format(json_schema)을 거부 — 프롬프트 지시로 재시도(이후 요청도 동일)")
+                elif body.get("tool_choice") == "required" and _is_tool_choice_error(info):
+                    self._forced_tool_unsupported = True
+                    print(f"⚠️ {self.model}이(가) 도구 강제(tool_choice required)를 거부 — auto로 재시도(이후 요청도 동일)")
+                else:
+                    raise
+                body = self._build_request(payload, purpose)
+        return self._post(body, stream, cancel, timeout)
 
     # ── own_transport ────────────────────────────────────────────────────────
     def complete(self, payload: dict, purpose: str, cancel=None, timeout=None) -> dict:

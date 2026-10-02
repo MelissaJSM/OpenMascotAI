@@ -178,3 +178,59 @@ def test_jarvis_view_pair_cap_jumps_in_chunks_and_stays_pinned(db, monkeypatch):
 def test_keeps_chat_pairs_that_only_sound_like_refusals_or_promises(user, assistant):
     """'못 해요'·'드릴게요' 꼴이라도 사용자 발화가 도구 요청(또는 검색할 정보 질문)이 아니면 자비스 뷰에서 빼지 않는다(검토 사소 a)."""
     assert memory.replay_keep(_pair(1, user, assistant), GLASS_NAMES)
+
+
+
+# ── 묶음 S13: 꼬리 붙은 턴 · 조회만 하고 완료를 말한 왕복 · 다른 기기 거절 ─────────────────────────────────────────────
+from Core.jarvis.done_guard import NOT_EXECUTED_NOTE
+
+PC_NAMES = frozenset({"set_timer", "cancel_timer", "list_timers", "launch_app", "is_running", "web_search", "read_webpage"})
+
+
+def _turn_many(calls, final):
+    msgs = []
+    for i, (name, args, result) in enumerate(calls):
+        msgs.append({"role": "assistant", "content": "", "tool_calls": [
+            {"id": f"c{i}", "type": "function", "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)}}]})
+        msgs.append({"role": "tool", "tool_call_id": f"c{i}", "content": json.dumps(result, ensure_ascii=False)})
+    return tt.serialize_tool_turn(msgs, final)
+
+
+def test_drops_pairs_the_guard_marked_as_not_executed():
+    """가드가 꼬리를 붙인 턴(로그 assistant에 표시 줄이 따로 있다)은 도구 왕복이 있든 없든 본보기에서 뺀다."""
+    plain = _pair(1, "타이머 30초 맞춰줘", f"30초 타이머 돌려놨어요!\n{NOT_EXECUTED_NOTE}")
+    assert not memory.replay_keep(plain, PC_NAMES)
+    lookup = _turn_many([("list_timers", {}, {"ok": True, "output": "타이머 없음"})], "30초 타이머 돌려놨어요!")
+    marked = _pair(2, "타이머 30초 맞춰줘", f"30초 타이머 돌려놨어요!\n{NOT_EXECUTED_NOTE}\n[도구] list_timers() ok", lookup)
+    assert not memory.replay_keep(marked, PC_NAMES)
+
+
+def test_drops_round_trips_that_only_looked_up_and_then_claimed_done():
+    """행동 요청에 조회 도구만 돌고 마무리 답이 완료를 말한 왕복(묶음 S13 2차 검사와 같은 기준) — 실제 실행 없는 완료의 본보기."""
+    lookup = _turn_many([("list_timers", {}, {"ok": True, "output": "타이머 없음"})], "30초 타이머 맞춰놨어요!")
+    assert not memory.replay_keep(_pair(1, "타이머 30초 맞춰줘", "30초 타이머 맞춰놨어요!\n[도구] list_timers() ok", lookup),
+                                  PC_NAMES)
+    failed = _turn_many([("set_timer", {"seconds": 30}, {"ok": False, "error": "timeout"})], "30초 타이머 맞췄어요!")
+    assert not memory.replay_keep(_pair(2, "타이머 30초 맞춰줘", "30초 타이머 맞췄어요!", failed), PC_NAMES)
+
+
+def test_keeps_round_trips_whose_claims_the_tools_back():
+    done = _turn_many([("list_timers", {}, {"ok": True, "output": "없음"}),
+                       ("set_timer", {"seconds": 30}, {"ok": True, "output": "타이머 30초"})], "30초 타이머 맞춰놨어요!")
+    assert memory.replay_keep(_pair(1, "타이머 30초 맞춰줘", "30초 타이머 맞춰놨어요!", done), PC_NAMES)
+    running = _turn_many([("is_running", {"name": "notepad"}, {"ok": True, "output": "running"})], "메모장 이미 켜져 있어요!")
+    assert memory.replay_keep(_pair(2, "메모장 켜줘", "메모장 이미 켜져 있어요!", running), PC_NAMES)
+    listed = _turn_many([("list_timers", {}, {"ok": True, "output": "[1] 30초"})], "타이머 하나 돌아가요.")
+    assert memory.replay_keep(_pair(3, "타이머 목록 보여줘", "타이머 하나 돌아가요.", listed), PC_NAMES)
+
+
+def test_device_refusals_stay_only_while_the_target_tools_are_still_missing():
+    """다른 기기의 거절("이 기기에서는 … 수 없어요. PC에서 말하면 돼요")은 지금 목록에 대상 도구가 있으면(PC) 빼고, 지금도 없으면
+    (같은 안경) 맞는 답이라 남긴다. 목록을 모르면 종전처럼 뺀다."""
+    refusal = _pair(1, "크롬 열어줘", "이 기기에서는 앱을 열 수 없어요. PC에서 말씀하시면 돼요!")
+    assert not memory.replay_keep(refusal, PC_NAMES)
+    assert memory.replay_keep(refusal, GLASS_NAMES)
+    assert not memory.replay_keep(refusal, None)
+    weather = _pair(2, "서울 날씨 어때?", "죄송해요, 지금은 웹 검색 도구가 없어서 날씨를 확인할 수 없어요.")
+    assert memory.replay_keep(weather, frozenset({"set_timer"}))        # 지금도 웹 검색이 없다 — 맞는 답
+    assert not memory.replay_keep(weather, GLASS_NAMES)                  # 지금은 있다 — 지난 거절은 뺀다

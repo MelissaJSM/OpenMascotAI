@@ -85,7 +85,7 @@ def env(monkeypatch):
     seen_measured = []
 
     def fake_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0,
-                  use_lora=False, measured_prompt_tokens=None):
+                  use_lora=False, measured_prompt_tokens=None, **kw):
         seen_measured.append(measured_prompt_tokens)
         seen_paths.append(list(image_paths or []))
         seen_use_lora.append(use_lora)
@@ -585,7 +585,7 @@ def test_turn_failure_after_tool_round_reports_error_and_cleans_up(env, monkeypa
     calls = []
 
     def boom_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0,
-                  use_lora=False, measured_prompt_tokens=None):
+                  use_lora=False, measured_prompt_tokens=None, **kw):
         calls.append(list(image_paths or []))
         if len(calls) == 1:
             return _msg("", [("get_volume", {})])
@@ -1202,7 +1202,9 @@ def test_legacy_guard_retries_a_false_done_with_tools_forced(env, monkeypatch):
 
     _run(ws, {"text": "타이머 60초 맞춰줘", "jarvis": _jarvis()}, resolver=resolver)
     assert [r["name"] for r in ws.requests] == ["set_timer"]
-    assert seen_kw[1] == {"tool_choice": "required"} and seen_kw[0] == {} and seen_kw[2] == {}
+    # 자비스 턴 온도 기본 0.7(묶음 S13)은 매 호출에, 도구 강제는 재시도 호출 하나에만
+    assert seen_kw[1] == {"temperature": 0.7, "tool_choice": "required"}
+    assert seen_kw[0] == {"temperature": 0.7} and seen_kw[2] == {"temperature": 0.7}
     assert next(f for f in ws.sent if f.get("op") == "chat_result")["llm_response"] == "맞췄어요!"
 
 
@@ -1218,4 +1220,74 @@ def test_legacy_guard_rejects_a_forced_call_outside_the_requested_category(env, 
     ws = FakeWebSocket()
     _run(ws, {"text": "타이머 60초 맞춰줘", "jarvis": _jarvis()})
     assert ws.requests == []
-    assert next(f for f in ws.sent if f.get("op") == "chat_result")["llm_response"] == "네, 60초 타이머 맞춰놨어요!"
+    # 묶음 S13: 첫 답으로 되돌릴 때 꼬리를 붙인다
+    from Core.jarvis import done_guard
+    assert (next(f for f in ws.sent if f.get("op") == "chat_result")["llm_response"]
+            == "네, 60초 타이머 맞춰놨어요!\n" + done_guard.NOT_EXECUTED_NOTE)
+
+
+
+# ── 묶음 S13: 비스트리밍 경로의 수용·기기 거절·도구 뒤 2차 검사 ─────────────────────────────────────────────────
+from Core.jarvis import done_guard as _dg                         # noqa: E402
+import Core.memory.tool_turn as _codec                            # noqa: E402
+
+_GLASS_CLIENT = ["set_timer", "set_alarm", "add_reminder", "start_pomodoro", "list_timers", "cancel_timer", "notify",
+                 "get_datetime", "media_control", "get_now_playing", "set_volume", "get_volume", "set_mute", "set_brightness"]
+
+
+def _kw_turn(monkeypatch, replies):
+    """호출마다 추가 키워드(temperature·tool_choice)를 기록하는 비스트리밍 LLM 대역."""
+    seen_kw = []
+
+    def fake_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0, use_lora=False,
+                  measured_prompt_tokens=None, **kw):
+        seen_kw.append(kw)
+        return replies.pop(0)
+
+    monkeypatch.setattr(chat.llm_handler, "run_jarvis_turn", fake_turn)
+    return seen_kw
+
+
+def _result(ws):
+    return next(f for f in ws.sent if f.get("op") == "chat_result")["llm_response"]
+
+
+def test_legacy_restore_adds_the_note_and_keeps_only_the_spoken_part(env, monkeypatch):
+    """읽지 못한 글자 툴콜이 있던 첫 답으로 되돌릴 때 — 툴콜 글자는 벗겨낸 문장만 + 꼬리(원문 복원 금지)."""
+    seen_kw = _kw_turn(monkeypatch, [_msg("30초 잴게요! <function=set_timer"), _msg("", [("turn_off_display", {})])])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()})
+    assert ws.requests == [] and seen_kw[1].get("tool_choice") == "required"
+    assert _result(ws) == "30초 잴게요!\n" + _dg.NOT_EXECUTED_NOTE
+
+
+def test_legacy_device_without_the_target_tool_answers_with_a_device_refusal(env, monkeypatch):
+    seen_kw = _kw_turn(monkeypatch, [_msg("화면 껐어요!")])
+    glass = _jarvis(**{f"allow_{c}": c in ("timer", "media", "web", "system", "display")
+                       for c in jarvis_tools.CATEGORIES if c != "memory"}, supported_tools=_GLASS_CLIENT)
+    ws = FakeWebSocket()
+    _run(ws, {"text": "화면 꺼줘", "jarvis": glass})
+    assert len(seen_kw) == 1 and ws.requests == []
+    assert _result(ws) == _dg.device_refusal("화면 꺼줘")
+
+
+def test_legacy_post_tool_check_marks_a_done_claim_after_only_a_lookup(env, monkeypatch):
+    _kw_turn(monkeypatch, [_msg("", [("list_timers", {})]), _msg("30초 타이머 맞춰놨어요!")])
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, output="타이머 없음")
+
+    _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()}, resolver=resolver)
+    assert _result(ws) == "30초 타이머 맞춰놨어요!\n" + _dg.NOT_EXECUTED_NOTE
+    assert _codec.deserialize_tool_turn(env.tool_turns[0])["final"] == "30초 타이머 맞춰놨어요!"
+
+
+def test_legacy_final_text_never_shows_a_text_tool_call(env, monkeypatch):
+    """비스트리밍 마무리 답에 읽지 못한 툴콜 글자가 남으면 말한 부분만 보낸다(스트리밍은 센티널부터 내보내지 않는 것과 같게)."""
+    broken = "오늘은 맑아요. <tool_call>{broken"
+    _kw_turn(monkeypatch, [_msg(broken), _msg(broken)])     # 첫 답은 글자 툴콜이라 한 번 다시 부른다(무장과 무관)
+    ws = FakeWebSocket()
+    _run(ws, {"text": "고마워", "jarvis": _jarvis()})
+    # 다시 불러도 또 글자 툴콜이면 실행된 것은 없다 — 말한 부분 + 꼬리(툴콜 글자는 나가지 않는다)
+    assert _result(ws) == "오늘은 맑아요.\n" + _dg.NOT_EXECUTED_NOTE

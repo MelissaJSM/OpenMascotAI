@@ -518,17 +518,20 @@ def test_undo_last_description_agrees_with_the_jarvis_addendum():
 # 나갔다(파인튜닝 점검 결함 M6) — 폴백이 이 꼴도 읽어 정상 호출로 실행한다(위험·확인 파이프라인 그대로, 출처 xml 표시).
 
 def test_parse_tool_calls_reads_qwen_xml_fallback():
+    """XML 꼴은 값을 원문 글자로 읽는다(묶음 S13 — JSON으로 다시 읽지 않는다). 형은 도구 스키마가 정한다(restore_text_args raw)."""
     content = ("네, 2분 맞춰 둘게요!\n\n<tool_call>\n<function=set_timer>\n<parameter=seconds>\n120\n</parameter>\n"
                "<parameter=label>\n라면\n</parameter>\n</function>\n</tool_call>")
     calls = jt.parse_tool_calls({"content": content})
-    assert [(c.name, c.args, c.source) for c in calls] == [("set_timer", {"seconds": 120, "label": "라면"}, "xml")]
+    assert [(c.name, c.args, c.source) for c in calls] == [("set_timer", {"seconds": "120", "label": "라면"}, "xml")]
+    assert jt.restore_text_args("set_timer", calls[0].args, raw=True) == {"seconds": 120, "label": "라면"}
 
 
 def test_parse_tool_calls_xml_values_keep_multiline_text_and_json_scalars():
     content = ("<tool_call>\n<function=type_text>\n<parameter=text>\n줄1\n줄2\n</parameter>\n</function>\n</tool_call>"
                "<tool_call>\n<function=set_mute>\n<parameter=on>\ntrue\n</parameter>\n</function>\n</tool_call>")
     calls = jt.parse_tool_calls({"content": content})
-    assert [(c.name, c.args) for c in calls] == [("type_text", {"text": "줄1\n줄2"}), ("set_mute", {"on": True})]
+    assert [(c.name, c.args) for c in calls] == [("type_text", {"text": "줄1\n줄2"}), ("set_mute", {"on": "true"})]
+    assert [jt.restore_text_args(c.name, c.args, raw=True) for c in calls] == [{"text": "줄1\n줄2"}, {"on": True}]
 
 
 def test_parse_tool_calls_native_and_json_fallback_sources():
@@ -549,11 +552,30 @@ def test_restore_text_args_turns_json_scalars_back_into_text_for_string_params()
 
 
 def test_xml_fallback_null_and_quoted_values():
-    """XML 폴백(검토 사소 b) — 문자열 인자의 null은 누락이 아니라 글자 "null", 따옴표로 감싼 값은 따옴표를 벗긴다."""
+    """XML 폴백(묶음 S13) — null은 인자에서 뺀다(글자 "null"을 보내지 않는다 — 필수 인자면 누락으로 되돌아간다). 문자열 인자는
+    따옴표까지 원문 그대로 둔다(JSON으로 다시 읽지 않는다)."""
     content = ('<tool_call>\n<function=set_timer>\n<parameter=seconds>\n30\n</parameter>\n'
                '<parameter=label>\n"라면"\n</parameter>\n</function>\n</tool_call>')
-    assert jt.parse_tool_calls({"content": content})[0].args == {"seconds": 30, "label": "라면"}
+    call = jt.parse_tool_calls({"content": content})[0]
+    assert jt.restore_text_args(call.name, call.args, raw=True) == {"seconds": 30, "label": '"라면"'}
     null = '<tool_call>\n<function=cancel_timer>\n<parameter=id_or_label>\nnull\n</parameter>\n</function>\n</tool_call>'
     call = jt.parse_tool_calls({"content": null})[0]
-    assert jt.restore_text_args(call.name, call.args) == {"id_or_label": "null"}
-    assert jt.restore_text_args("set_timer", {"seconds": 30, "label": None}) == {"seconds": 30, "label": "null"}
+    args = jt.restore_text_args(call.name, call.args, raw=True)
+    assert args == {} and jt.validate_args("cancel_timer", args).startswith("missing required argument: id_or_label")
+    assert jt.restore_text_args("set_timer", {"seconds": 30, "label": None}) == {"seconds": 30}     # JSON 꼴 null도 뺀다
+
+
+def test_xml_fallback_string_args_keep_the_original_text():
+    """문자열 인자는 공백·따옴표·지수 표기까지 원문 그대로 — 숫자 필드만 숫자로 바꾼다(묶음 S13)."""
+    raw = {"seconds": "1e2", "label": "  1e5 \"따옴표\"  "}
+    assert jt.restore_text_args("set_timer", raw, raw=True) == {"seconds": 100, "label": "  1e5 \"따옴표\"  "}
+    assert jt.restore_text_args("set_timer", {"seconds": " 30.0 "}, raw=True) == {"seconds": 30}
+    assert jt.restore_text_args("set_timer", {"seconds": "삼십"}, raw=True) == {"seconds": "삼십"}   # 못 읽으면 원문(검증이 되돌린다)
+    assert jt.validate_args("set_timer", {"seconds": "삼십"}).startswith("argument 'seconds' has wrong type")
+    assert jt.restore_text_args("set_mute", {"on": "False"}, raw=True) == {"on": False}
+    assert jt.restore_text_args("set_volume", {"level": "40", "extra": "7"}, raw=True) == {"level": 40, "extra": 7}
+
+
+def test_xml_fallback_parses_values_verbatim_without_trimming_spaces():
+    content = ('<tool_call>\n<function=type_text>\n<parameter=text>\n  hello 1e5  \n</parameter>\n</function>\n</tool_call>')
+    assert jt.parse_tool_calls({"content": content})[0].args == {"text": "  hello 1e5  "}

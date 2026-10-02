@@ -1,19 +1,24 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/jarvis/done_guard.py
-# 허위 완료 가드(묶음 S12, 글래스 실측 2026-10-02) — 자비스 턴의 첫 LLM 호출이 도구 없이 "맞춰놨어요·맞춰 둘게요"(완료·약속)나
-# 지금 있는 도구를 두고 "도구가 없어요"(거절)로 끝나면, 그 답을 말로 내보내기 전에 버리고 도구 호출을 강제해(tool_choice
-# required) 한 번만 다시 부른다. 다시 불러도 도구 없이 완료를 말하면 답 끝에 NOT_EXECUTED_NOTE를 붙여 사용자에게 알린다.
-# 본문에 글자로 쓴 툴콜을 파싱하지 못한 경우(XML 폴백도 실패한 꼴)도 같은 재시도 대상이다 — 이때는 앞부분이 이미 말로 나갔어도
-# 한마디로 남기고 다시 부른다.
+# 허위 완료 가드(묶음 S12, 글래스 실측 2026-10-02 · 묶음 S13 보강 2026-10-03) — 자비스 턴의 첫 LLM 호출이 도구 없이
+# "맞춰놨어요·맞춰 둘게요"(완료·약속)나 지금 있는 도구를 두고 "도구가 없어요"(거절)로 끝나면, 그 답을 말로 내보내기 전에 버리고
+# 도구 호출을 강제해(tool_choice required) 한 번만 다시 부른다. 다시 불러도 도구 없이 완료를 말하면 답 끝에 NOT_EXECUTED_NOTE를
+# 붙여 사용자에게 알린다. 본문에 글자로 쓴 툴콜을 파싱하지 못한 경우(XML 폴백도 실패한 꼴)도 같은 재시도 대상이다 — 이때는
+# 앞부분이 이미 말로 나갔어도 한마디로 남기고 다시 부른다.
+# 묶음 S13: 강제 재시도로 나온 호출은 요청 대상 도구(claims.target_tools)여야 받고, 행동 요청에 조회 도구만 왔으면 받지 않는다(받지
+# 않으면 첫 답 + 꼬리). 클라가 supported_tools를 보냈는데 대상 도구가 하나도 이번 목록에 없으면(안경의 "다크 모드 켜줘") 도구를
+# 강제하지 않고, 거짓 완료·약속이면 기기 거절 답(device_refusal)으로 바꾼다. 도구가 돈 뒤 마무리 답이 행동 없이(조회만·실패) 완료를
+# 말하면 꼬리를 붙인다(false_after_tools — 재시도는 없다, 루프 방지).
 # 쓰는 곳: Core/jarvis/turn.py(스트리밍·비스트리밍 도구 루프). 판정 패턴은 Core/jarvis/claims.py.
-# 첫 답을 붙잡는 것은 무장했을 때(이번 턴 도구로 할 수 있는 요청이거나, web_search가 있을 때의 정보 질문)만, 그리고 짧은
-# 답(HOLD_MAX_CHARS)까지만이다 — 설명처럼 긴 답은 그 자리에서 흘려보내 첫 소리 지연을 묶어 둔다.
+# 첫 답을 붙잡는 것은 무장했을 때(이번 턴 도구로 할 수 있는 요청·기기가 못 하는 요청이거나, web_search가 있을 때의 정보 질문)만,
+# 그리고 짧은 답(HOLD_MAX_CHARS)까지만이다 — 설명처럼 긴 답은 그 자리에서 흘려보내 첫 소리 지연을 묶어 둔다.
 # EN: False-completion guard for Jarvis turns — holds the first reply of an armed turn; if it claims done/promises/refuses
-#     without a tool call, discards it and retries once with tool_choice="required"; marks a still-false answer.
+#     without a tool call, discards it and retries once with tool_choice="required" (accepting only the request's target
+#     tools), answers with a device refusal when this client lacks every target tool, and marks a still-false answer.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
-from typing import Iterable, List
+from typing import Iterable, List, Optional
 
 from Core.jarvis import claims
 from Core.jarvis.catalog import get_tool
@@ -22,6 +27,11 @@ from Core.jarvis.catalog import get_tool
 # memory.strip_tool_summary가 [도구] 줄처럼 걷어낸다(형식 모방 방지).
 NOT_EXECUTED_NOTE = "(실제로 실행되지 않았어요)"  # loc-ignore — 캐릭터 말풍선·음성 문장(서버가 대신 붙이는 말)
 
+# 이 기기(클라)가 요청 대상 도구를 하나도 갖지 않을 때 서버가 대신 하는 답 — 안경 학습 데이터의 거절 답과 같은 결
+# ("이 기기에서는 … 수 없어요. PC에서 말하면 돼요"). {target}은 claims.target_label("다크 모드 전환은"), 모르면 "그건".
+DEVICE_REFUSAL = "이 기기에서는 {target} 할 수 없어요. PC에서 말하면 돼요."  # loc-ignore — 캐릭터 말풍선·음성 문장(서버가 대신 하는 말)
+_DEVICE_TARGET_FALLBACK = "그건"  # loc-ignore — DEVICE_REFUSAL의 대상 말(모를 때)
+
 # 첫 답을 붙잡는 글자 상한 — 허위 완료는 한두 짧은 문장이다. 넘으면 그때까지를 내보내고 그대로 흘린다.
 HOLD_MAX_CHARS = 80
 
@@ -29,52 +39,108 @@ HOLD_MAX_CHARS = 80
 _INFO_TOOLS = frozenset({"web_search", "read_webpage"})
 
 
-class DoneGuard:
-    """한 자비스 턴의 가드 상태 — 무장 여부, 재시도 판정(한 번만), 재시도 뒤 표시 판정."""
+def device_refusal(user_text) -> str:
+    """요청 대상 도구가 이 기기에 없을 때의 거절 답 — 대상 말은 claims.target_label."""
+    return DEVICE_REFUSAL.format(target=claims.target_label(user_text) or _DEVICE_TARGET_FALLBACK)
 
-    def __init__(self, user_text, tools: Iterable[dict], enabled: bool = True):
-        """user_text: 사용자 발화 원문. tools: 이번 턴에 실은 OpenAI tools. enabled=False면 무장하지 않는다(web_only 턴)."""
-        names = {t["function"]["name"] for t in tools or []}
+
+class DoneGuard:
+    """한 자비스 턴의 가드 상태 — 무장 여부, 재시도 판정(한 번만), 강제 재시도 결과 수용, 기기 거절, 재시도·도구 뒤 표시 판정."""
+
+    def __init__(self, user_text, tools: Iterable[dict], enabled: bool = True, supported=None):
+        """user_text: 사용자 발화 원문. tools: 이번 턴에 실은 OpenAI tools. enabled=False면 무장하지 않는다(web_only 턴).
+        supported: 클라가 보낸 jarvis.supported_tools 집합(schema.supported_client_tools) — 있으면 기기 거절 판정을 켠다."""
+        names = frozenset(t["function"]["name"] for t in tools or [])
         self._user = str(user_text or "")
+        self._enabled = bool(enabled)
         self._categories = {get_tool(n).category for n in names if get_tool(n) is not None}
         self._web = "web_search" in names
+        self._targets = claims.target_tools(self._user)
         self._requested = claims.request_categories(self._user) & self._categories
         self._info = self._web and claims.info_question(self._user)
-        self.armed = bool(enabled) and bool(self._requested or self._info)
+        self._action = claims.action_request(self._user)
+        # 이번 턴 도구로 할 수 있는 요청인가 — 대상 도구를 알면 그 도구가 목록에 있는지, 모르면 카테고리로(묶음 S12 규칙)
+        self._can_do = bool(self._targets & names) if self._targets else bool(self._requested)
+        # 클라가 실행하는 도구 목록(supported_tools)을 보냈는데 대상 클라 도구를 하나도 실행하지 못한다 — 도구를 강제하면 엉뚱한 도구가
+        # 불린다(안경 실측). 사용자가 카테고리를 꺼서 목록에 없는 것(설정)·서버 실행 도구만 대상인 요청은 기기 탓이 아니라 뺀다.
+        client_targets = {n for n in self._targets if get_tool(n) is not None and not get_tool(n).server_side}
+        self.device_blocked = (self._enabled and supported is not None and bool(client_targets)
+                               and not (client_targets & set(supported)) and not (self._targets & names))
+        self.armed = self._enabled and (self._can_do or self._info or self.device_blocked)
         self.retried = False
 
+    def _false_done(self, text) -> bool:
+        """할 수 있는 요청에 도구 없이 완료·약속을 말했는가."""
+        return self._can_do and claims.is_false_done(self._user, text, None)
+
     def should_retry(self, reply_text, held: bool) -> bool:
-        """도구 호출 없이 끝난 답을 버리고 도구를 강제해 다시 부를까 — 한 번만. held=False(이미 말로 나감)면 글자 툴콜만 본다."""
-        if self.retried:
+        """도구 호출 없이 끝난 답을 버리고 도구를 강제해 다시 부를까 — 한 번만. held=False(이미 말로 나감)면 글자 툴콜만 본다.
+        기기가 대상 도구를 갖지 않으면(device_blocked) 다시 부르지 않는다 — device_reply가 맡는다."""
+        if self.retried or self.device_blocked:
             return False
         text = str(reply_text or "")
         if claims.has_text_tool_call(text):
             return True
         if not (self.armed and held):
             return False
-        if claims.is_false_done(self._user, text, self._categories):
+        if self._false_done(text):
             return True
         return claims.claims_unable(text)
+
+    def device_reply(self, reply_text, held: bool) -> Optional[str]:
+        """기기가 대상 도구를 갖지 않는 요청의 첫 답 — 거짓 완료·약속·글자 툴콜이면 바꿔 말할 기기 거절 답, 아니면 None.
+        맞는 거절("이 기기에서는 못 해요")·되묻는 답은 캐릭터 말 그대로 둔다. 이미 말로 나간 답(held=False)은 바꾸지 않는다."""
+        if not (self.device_blocked and held) or self.retried:
+            return None
+        text = str(reply_text or "")
+        wrong_mode = claims.asks_jarvis_mode(text)      # "자비스 모드를 켜 주시면" — 이미 자비스 턴이라 틀린 거절이다
+        if claims.claims_unable(text) and not wrong_mode:
+            return None
+        if wrong_mode or claims.has_text_tool_call(text) or claims.is_false_done(self._user, text, None):
+            return device_refusal(self._user)
+        return None
 
     def mark_retried(self) -> None:
         self.retried = True
 
     def accepts(self, calls) -> bool:
-        """강제 재시도로 나온 호출을 실행해도 되는가 — 전부 요청 카테고리(정보 질문이면 웹 검색) 안이어야 한다. 아니면 요청과 무관한
-        도구(예: 타이머 요청에 turn_off_display)를 강제로 부른 것이라 실행하지 않고 첫 답으로 되돌린다(묶음 S12 검토).
+        """강제 재시도로 나온 호출을 실행해도 되는가 — 전부 요청 대상 도구(대상을 모르면 요청 카테고리, 정보 질문이면 웹 검색)
+        안이어야 하고, 행동 요청에 조회 도구만 왔으면 받지 않는다(묶음 S13 — "타이머 맞춰줘"에 list_timers만 부르고 "맞춰놨어요").
+        다만 조회부터 하는 게 자연스러운 요청("타이머 취소"·"볼륨 확인하고 맞춰줘" — claims.lookup_first)은 조회 도구만 와도 받는다
+        (학습 데이터의 올바른 첫 호출이 list_timers·list_windows·get_volume인 교환, 묶음 S13 측정). 받지 않으면 첫 답으로 되돌린다.
         무장하지 않은 재시도(읽지 못한 글자 툴콜)는 모델이 원래 부르려던 것이라 받는다."""
         if not self.armed:
             return True
-        for call in calls:
-            spec = get_tool(call.name)
-            in_request = spec is not None and spec.category in self._requested
-            if not (in_request or (self._info and call.name in _INFO_TOOLS)):
-                return False
-        return True
+        names = [call.name for call in calls]
+        for name in names:
+            if self._info and name in _INFO_TOOLS:
+                continue
+            if self._targets:
+                if name not in self._targets:
+                    return False
+            else:
+                spec = get_tool(name)
+                if spec is None or spec.category not in self._requested:
+                    return False
+        lookups_only = bool(names) and all(claims.is_query_tool(n) for n in names)
+        return not (self._action and lookups_only and not claims.lookup_first(self._user))
+
+    def note_on_restore(self, first_reply) -> bool:
+        """강제 재시도 결과를 받지 않아 첫 답으로 되돌릴 때 꼬리(NOT_EXECUTED_NOTE)를 붙일까 — 첫 답이 완료·약속이었거나 글자 툴콜이었다."""
+        text = str(first_reply or "")
+        return claims.has_text_tool_call(text) or claims.is_false_done(self._user, text, None)
 
     def still_false(self, reply_text) -> bool:
-        """재시도한 뒤에도 도구 없이 완료·약속을 말했는가 — 그러면 답에 NOT_EXECUTED_NOTE를 붙인다."""
-        return self.retried and claims.is_false_done(self._user, reply_text, self._categories)
+        """재시도한 뒤에도 도구 없이 완료·약속을 말했거나 또 읽지 못한 툴콜 글자로 끝났는가 — 그러면 답에 NOT_EXECUTED_NOTE를 붙인다."""
+        return self.retried and (self._false_done(reply_text) or claims.has_text_tool_call(reply_text))
+
+    def false_after_tools(self, reply_text, executed) -> bool:
+        """도구가 돈 뒤의 마무리 답 — 행동 요청인데 성공한 행동 도구가 없고(조회만·실패) 완료·약속을 말했는가(묶음 S13 2차 검사).
+        executed: turn의 [(name, args, ok, error)]. 재시도는 하지 않는다(루프 방지) — 꼬리만 붙인다."""
+        if not self._enabled:
+            return False
+        results = [(name, bool(ok)) for name, _args, ok, _error in executed or ()]
+        return claims.false_done_after_tools(self._user, reply_text, results)
 
 
 class HoldingEmitter:

@@ -13,6 +13,9 @@
 # 알람·리마인더의 routine 인자는 내보내기 전에 jarvis/routine_schedule이 판정한다(F20 — 확인 단계·판정 불가면 거부).
 # 묶음 S12: 자비스 턴의 첫 답이 도구 없이 완료·약속·거절로 끝나면 허위 완료 가드(jarvis/done_guard)가 그 답을 버리고 도구를
 # 강제해 한 번 다시 부른다. 자비스 턴 온도는 server_config.LLM.JARVIS_TEMPERATURE(일반 채팅 web_only 턴은 기동 온도 그대로).
+# 묶음 S13: 강제 재시도 결과는 요청 대상 도구만 받고(받지 않으면 첫 답 + 꼬리), 클라 supported_tools에 대상 도구가 하나도 없으면
+# 강제하지 않고 기기 거절 답으로 마무리하며, 도구가 돈 뒤 마무리 답이 행동 없이 완료를 말하면 꼬리를 붙인다(재시도 없음).
+# 비스트리밍 경로도 글자로 남은 툴콜은 말한 부분만 내보낸다(스트리밍이 센티널부터 내보내지 않는 것과 같게).
 # 본문 폴백으로 읽은 툴콜(JSON·Qwen XML 꼴)은 문자열 인자를 되돌리고 로그에 "fallback-parsed"로 남긴다.
 # EN: Jarvis-mode tool loop — batches tool calls, round-trips client-executed tools, runs server tools,
 #     and drives both streaming and non-streaming turns. Entered from handlers/chat.py; plain chat
@@ -138,21 +141,22 @@ def _spoken_part(content) -> str:
 
 
 def _parse_calls(msg: dict, use_tools) -> list:
-    """이번 LLM 호출의 툴콜. 본문 폴백(json·xml 꼴)으로 읽은 호출은 문자열 인자를 글자로 되돌리고(schema.restore_text_args)
-    출처를 로그에 남긴다 — 빈도를 재려고(묶음 S12, "fallback-parsed"). tools 없이 부른 마무리 호출이면 []."""
+    """이번 LLM 호출의 툴콜. 본문 폴백(json·xml 꼴)으로 읽은 호출은 인자를 도구 스키마에 맞추고(schema.restore_text_args — XML 꼴은
+    원문 글자에서 숫자·불리언 필드만 변환, null은 뺀다, 묶음 S13) 출처를 로그에 남긴다 — 빈도를 재려고(묶음 S12, "fallback-parsed").
+    tools 없이 부른 마무리 호출이면 []."""
     if not use_tools:
         return []
     calls = jarvis_tools.parse_tool_calls(msg)
     for call in calls:
         if call.source != "native":
-            call.args = jarvis_tools.restore_text_args(call.name, call.args)
+            call.args = jarvis_tools.restore_text_args(call.name, call.args, raw=call.source == "xml")
             logger.info(f"[JARVIS] fallback-parsed tool call ({call.source}): {call.name}")
     return calls
 
 
 def _llm_options(ctx, force_tools: bool = False) -> dict:
-    """이번 LLM 호출에만 얹는 선택 인자 — 자비스 턴 온도(server_config.LLM.JARVIS_TEMPERATURE, web_only 턴 제외)와
-    허위 완료 가드 재시도의 도구 강제(tool_choice=required). 기본값이면 키를 넣지 않는다(종전 호출과 같은 모양)."""
+    """이번 LLM 호출에만 얹는 선택 인자 — 자비스 턴 온도(server_config.LLM.JARVIS_TEMPERATURE, 기본 0.7·web_only 턴 제외, 묶음 S13)와
+    허위 완료 가드 재시도의 도구 강제(tool_choice=required). 온도가 None이고 강제가 아니면 키를 넣지 않는다(기동값·auto)."""
     opts = {}
     temperature = getattr(server_config.LLM, "JARVIS_TEMPERATURE", None)
     if temperature is not None and not ctx.web_only:
@@ -711,10 +715,12 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
     executed = []                   # [(name, args, ok, error)] — 대화 로그 한 줄 요약용
     turn_msgs = []                  # 이 턴의 도구 왕복 메시지(assistant tool_calls·tool 결과) — toolTurn 저장용
     tag = _TurnTag(data.get("req_id"))   # 보안 S14 — 이 턴의 tool_request에 클라 req_id·순번을 싣는다
-    guard = done_guard.DoneGuard(text, tools, enabled=not ctx.web_only)    # 허위 완료 가드(묶음 S12)
+    guard = done_guard.DoneGuard(text, tools, enabled=not ctx.web_only,              # 허위 완료 가드(묶음 S12·S13)
+                                 supported=jarvis_tools.supported_client_tools(jarvis))
 
     try:
         final_text = ""
+        note = False                # 답 끝에 NOT_EXECUTED_NOTE를 한 줄 따로 붙일까 — 화면·로그에만(toolTurn 마무리 본문엔 넣지 않는다)
         calls_used = 0              # 지금까지 처리한 **도구 호출 수**(LLM 왕복 횟수가 아니다)
         force_tools = False         # 가드 재시도 — 다음 호출 하나만 tool_choice=required
         first_reply = ""            # 가드가 버린 첫 답 — 강제 재시도 결과를 받지 않으면 이것으로 되돌린다
@@ -737,21 +743,35 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
 
             calls = _parse_calls(msg, use_tools)
             if forced_call and calls and not guard.accepts(calls):
-                # 강제 재시도가 요청과 무관한 도구를 불렀다 — 실행하지 않고 첫 답으로 되돌린다(묶음 S12 검토)
-                logger.info("[JARVIS] 강제 재시도 결과가 요청 밖의 도구라 실행하지 않고 첫 답으로 되돌립니다")
-                final_text = first_reply
+                # 강제 재시도가 요청 대상이 아닌 도구(또는 행동 요청에 조회 도구만)를 불렀다 — 실행하지 않고 첫 답으로 되돌린다.
+                # 첫 답이 완료·약속이었으면 꼬리를 붙이고, 글자로 쓴 툴콜은 말한 부분만 되돌린다(묶음 S12 검토·S13).
+                logger.info("[JARVIS] 강제 재시도 결과가 요청 대상 도구가 아니라 실행하지 않고 첫 답으로 되돌립니다")
+                final_text = _spoken_part(first_reply)
+                note = guard.note_on_restore(first_reply)
                 break
             if not calls:
-                final_text = (msg.get("content") or "").strip()
-                if use_tools and calls_used == 0 and guard.should_retry(final_text, held=True):
-                    # 아직 아무것도 보내지 않았다 — 답을 버리고 도구를 강제해 한 번 다시 부른다
-                    first_reply = final_text
-                    guard.mark_retried()
-                    force_tools = True
-                    logger.info("[JARVIS] 허위 완료 의심 — 첫 답을 버리고 도구 호출을 강제해 한 번 다시 부릅니다")
-                    continue
-                if calls_used == 0 and guard.still_false(final_text):     # 도구가 한 번도 돌지 않은 채 끝난 턴만
-                    final_text = f"{final_text}\n{done_guard.NOT_EXECUTED_NOTE}"
+                raw = msg.get("content") or ""
+                final_text = _spoken_part(raw)
+                if use_tools and calls_used == 0:
+                    device = guard.device_reply(raw, held=True)
+                    if device:
+                        # 이 기기에는 요청 대상 도구가 하나도 없다 — 도구를 강제하지 않고(엉뚱한 도구 실행 금지) 기기 거절 답으로
+                        logger.info("[JARVIS] 이 기기 도구 목록에 요청 대상 도구가 없어 거짓 완료를 기기 거절 답으로 바꿉니다")
+                        final_text = device
+                        break
+                    if guard.should_retry(raw, held=True):
+                        # 아직 아무것도 보내지 않았다 — 답을 버리고 도구를 강제해 한 번 다시 부른다
+                        first_reply = raw
+                        guard.mark_retried()
+                        force_tools = True
+                        logger.info("[JARVIS] 허위 완료 의심 — 첫 답을 버리고 도구 호출을 강제해 한 번 다시 부릅니다")
+                        continue
+                if calls_used == 0:
+                    note = guard.still_false(raw)                   # 도구가 한 번도 돌지 않은 채 끝난 턴
+                else:
+                    note = guard.false_after_tools(final_text, executed)    # 도구 뒤 2차 검사(묶음 S13 — 재시도 없음)
+                    if note:
+                        logger.info("[JARVIS] 도구 뒤 2차 검사 — 행동 도구 없이 완료를 말해 꼬리를 붙입니다")
                 break
 
             call_msg = _assistant_tool_calls_message(msg, calls)
@@ -770,11 +790,13 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
         if not final_text and executed:
             # 도구는 돌았는데 마무리 문장이 비었다 — 침묵 대신 최소한의 보고를 한다.
             final_text = _EMPTY_FINAL_FALLBACK_WEB if ctx.web_only else _EMPTY_FINAL_FALLBACK
+        # 가드 표시는 한 줄 따로 — 프롬프트 히스토리 뷰가 [도구] 줄처럼 걷어낸다(memory.strip_tool_summary)
+        reply_text = "\n".join(t for t in (final_text, done_guard.NOT_EXECUTED_NOTE if note else "") if t)
 
-        cs._log_llm_reply(final_text)
+        cs._log_llm_reply(reply_text)
         # 실제로 무엇을 했는지 한 줄로 붙여 로그에 남긴다(로그 창용) — 프롬프트 히스토리는 그 줄 대신
-        # toolTurn(도구 왕복 원형)을 되살린다(스펙 2026-09-24 §3).
-        await cs._finalize_chat(websocket, data, text, final_text,
+        # toolTurn(도구 왕복 원형)을 되살린다(스펙 2026-09-24 §3). toolTurn 마무리 본문에는 가드 표시를 넣지 않는다.
+        await cs._finalize_chat(websocket, data, text, reply_text,
                              extra_log_line=jarvis_tools.summarize_calls(executed),
                              tool_turn=tool_turn_codec.serialize_tool_turn(turn_msgs, final_text))
 
@@ -877,13 +899,15 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
     `_run_jarvis_chat_streaming`의 try/finally를 그대로 옮긴 것 — 여기서 재발생(raise)한
     예외는 호출자의 `await`를 그대로 빠져나가 마무리 단계를 건너뛴다(원본과 동일한 흐름)."""
     ctx, emitter, cancel_ev = state.ctx, state.emitter, state.cancel_ev
-    guard = done_guard.DoneGuard(state.text, ctx.tools, enabled=not ctx.web_only)    # 허위 완료 가드(묶음 S12)
+    guard = done_guard.DoneGuard(state.text, ctx.tools, enabled=not ctx.web_only,    # 허위 완료 가드(묶음 S12·S13)
+                                 supported=jarvis_tools.supported_client_tools(state.jarvis))
 
     try:
         try:
             calls_used = 0
             force_tools = False     # 가드 재시도 — 다음 호출 하나만 tool_choice=required
             first_held = []         # 가드가 버린 첫 답 문장 — 강제 재시도 결과를 받지 않으면 되돌려 내보낸다
+            first_reply = ""        # 가드가 버린 첫 답 원문 — 되돌릴 때 꼬리를 붙일지 본다
             while True:
                 use_tools = ctx.tools if calls_used < ctx.max_calls else []
                 # web_only는 매 호출에 입력 이미지를 유지한다(검색 뒤 마무리 답변도 사진을 본다).
@@ -911,24 +935,44 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                     break
                 calls = _parse_calls(msg, use_tools)
                 if forced_call and calls and not guard.accepts(calls):
-                    # 강제 재시도가 요청과 무관한 도구를 불렀다 — 실행하지 않고 첫 답으로 되돌린다(묶음 S12 검토)
-                    logger.info("[JARVIS] 강제 재시도 결과가 요청 밖의 도구라 실행하지 않고 첫 답으로 되돌립니다")
+                    # 강제 재시도가 요청 대상이 아닌 도구(또는 행동 요청에 조회 도구만)를 불렀다 — 실행하지 않고 첫 답으로 되돌린다.
+                    # 첫 답이 완료·약속이었으면 꼬리를 붙인다(묶음 S12 검토·S13).
+                    logger.info("[JARVIS] 강제 재시도 결과가 요청 대상 도구가 아니라 실행하지 않고 첫 답으로 되돌립니다")
                     for sentence in first_held:
                         await emitter.emit(sentence)
+                    if guard.note_on_restore(first_reply):
+                        state.note_emitted = await emitter.emit(done_guard.NOT_EXECUTED_NOTE)
                     state.final_emitted = emitter.seq > seq_before
                     break
                 if not calls:
                     reply = msg.get("content") or ""
-                    if use_tools and calls_used == 0 and guard.should_retry(reply, held=hold and sink.holding):
-                        if hold:
-                            first_held = sink.discard()
-                        guard.mark_retried()
-                        force_tools = True
-                        logger.info("[JARVIS] 허위 완료 의심 — 첫 답을 버리고 도구 호출을 강제해 한 번 다시 부릅니다")
-                        continue
+                    if use_tools and calls_used == 0:
+                        held = hold and sink.holding
+                        device = guard.device_reply(reply, held=held)
+                        if device:
+                            # 이 기기에는 요청 대상 도구가 하나도 없다 — 도구를 강제하지 않고 붙잡은 거짓 완료를 기기 거절 답으로 바꾼다
+                            sink.discard()
+                            logger.info("[JARVIS] 이 기기 도구 목록에 요청 대상 도구가 없어 거짓 완료를 기기 거절 답으로 바꿉니다")
+                            await emitter.emit(device)
+                            state.final_emitted = emitter.seq > seq_before
+                            break
+                        if guard.should_retry(reply, held=held):
+                            if hold:
+                                first_held = sink.discard()
+                            first_reply = reply
+                            guard.mark_retried()
+                            force_tools = True
+                            logger.info("[JARVIS] 허위 완료 의심 — 첫 답을 버리고 도구 호출을 강제해 한 번 다시 부릅니다")
+                            continue
                     if hold:
                         await sink.release()
-                    if calls_used == 0 and guard.still_false(reply):      # 도구가 한 번도 돌지 않은 채 끝난 턴만
+                    if calls_used == 0:
+                        mark = guard.still_false(reply)                 # 도구가 한 번도 돌지 않은 채 끝난 턴
+                    else:
+                        mark = guard.false_after_tools(reply, state.executed)   # 도구 뒤 2차 검사(묶음 S13 — 재시도 없음)
+                        if mark:
+                            logger.info("[JARVIS] 도구 뒤 2차 검사 — 행동 도구 없이 완료를 말해 꼬리를 붙입니다")
+                    if mark:
                         state.note_emitted = await emitter.emit(done_guard.NOT_EXECUTED_NOTE)
                     # 도구 없이 끝난 호출 = 마무리 호출(예산 소진으로 tools를 뺀 호출도 포함).
                     # 서버가 대신 낸 TOOL_SAY는 세지 않는다 — 이 호출이 낸 세그먼트만 본다.
@@ -1015,7 +1059,11 @@ async def _stream_finalize(state: _StreamTurnState) -> None:
             logged_text = f"{logged_text}\n{CANCELLED_LOG_MARKER}"   # 일반 경로와 동일한 중단 표식
         # toolTurn의 마무리 본문은 마지막 LLM 호출이 낸 세그먼트만 — 로그 원문(full_text)에는 서버가 대신 낸
         # 한마디(TOOL_SAY·default_say)가 섞여 있어 그대로 되살리면 모델이 그 형식을 흉내 낸다(스펙 2026-09-24 §3).
-        final_text = " ".join(emitter.emitted[state.final_seq_start:])
+        # 가드 표시(NOT_EXECUTED_NOTE)도 뺀다 — 학습 데이터에 없는 꼴이다(묶음 S13, 도구 뒤 2차 검사).
+        final_segments = emitter.emitted[state.final_seq_start:]
+        if state.note_emitted and final_segments and final_segments[-1] == done_guard.NOT_EXECUTED_NOTE:
+            final_segments = final_segments[:-1]
+        final_text = " ".join(final_segments)
         await common.record_log(state.text, logged_text, final_emo,
                          user_time=state.data.get("user_time"), ws=state.websocket,
                          tool_turn=tool_turn_codec.serialize_tool_turn(state.turn_msgs, final_text))

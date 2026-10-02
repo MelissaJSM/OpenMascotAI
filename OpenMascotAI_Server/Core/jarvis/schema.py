@@ -158,18 +158,49 @@ def risk_for(name: str, args: Optional[dict], settings: Optional[dict]) -> str:
     return "confirm" if bool(settings.get(f"confirm_{group}", True)) else "safe"
 
 
-def restore_text_args(name: str, args: dict) -> dict:
-    """문자열 인자에 문자열이 아닌 값이 왔으면 글자로 되돌린다(JSON 표기 — 3 → "3", True → "true", None → "null"). 본문 XML 폴백(parse._xml_value)은
-    따옴표 없는 값을 JSON으로 읽으므로 번호 라벨("3")이 숫자가 된다 — 그대로 두면 validate_args가 형식 오류로 되돌린다(묶음 S12).
-    모르는 도구·dict가 아닌 인자는 그대로 돌려준다."""
-    spec = get_tool(name)
-    if spec is None or not isinstance(args, dict):
+def _arg_from_text(text: str, schema: dict):
+    """XML 꼴 원문 글자 하나를 인자 스키마의 형으로 — 문자열 인자는 원문 그대로(공백·따옴표·지수 표기 보존), 정수·실수는 숫자로
+    (정수 인자의 3.0·1e2는 int), 불리언은 true/false(대소문자 무시), 배열·객체·스키마에 없는 인자는 JSON으로 읽는다. 읽지 못하면
+    원문을 그대로 둔다 — validate_args가 형 오류로 모델에게 되돌린다."""
+    kind = schema.get("type")
+    if kind == "string":
+        return text
+    stripped = text.strip()
+    if kind == "boolean":
+        return {"true": True, "false": False}.get(stripped.lower(), text)
+    try:
+        value = json.loads(stripped)
+    except (TypeError, ValueError):
+        return text
+    if kind in ("integer", "number"):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return text
+        return int(value) if kind == "integer" and isinstance(value, float) and value.is_integer() else value
+    return value
+
+
+def restore_text_args(name: str, args: dict, raw: bool = False) -> dict:
+    """본문 폴백으로 읽은 인자를 도구 스키마에 맞춘다(묶음 S12·S13). null(None, raw면 글자 "null")은 인자에서 뺀다 — 글자 "null"을
+    문자열 인자로 보내지 않는다(필수 인자면 validate_args가 누락으로 되돌린다).
+    raw=False(JSON 꼴 — 값에 형이 있다): 문자열 인자에 문자열이 아닌 값이 왔으면 JSON 표기 글자로 되돌린다(3 → "3", True → "true").
+    raw=True(Qwen XML 꼴 — parse가 값을 전부 원문 글자로 준다): _arg_from_text로 숫자·불리언·배열 필드만 바꾸고 문자열 인자는 원문.
+    모르는 도구는 null만 뺀다(validate_args가 unknown_tool로 되돌린다). dict가 아닌 인자는 그대로 돌려준다."""
+    if not isinstance(args, dict):
         return args
-    out = dict(args)
+    spec = get_tool(name)
+    out = {}
     for key, value in args.items():
-        schema = spec.parameters.get(key) or {}
-        if schema.get("type") == "string" and not isinstance(value, str):
+        if value is None or (raw and isinstance(value, str) and value.strip() == "null"):
+            continue
+        schema = (spec.parameters.get(key) or {}) if spec is not None else None
+        if schema is None:
+            out[key] = value
+        elif raw and isinstance(value, str):
+            out[key] = _arg_from_text(value, schema)
+        elif schema.get("type") == "string" and not isinstance(value, str):
             out[key] = json.dumps(value, ensure_ascii=False)
+        else:
+            out[key] = value
     return out
 
 

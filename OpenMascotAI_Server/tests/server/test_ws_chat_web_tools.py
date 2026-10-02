@@ -88,7 +88,7 @@ def env(monkeypatch):
 
     def fake_stream_jarvis_turn(messages, tools, use_think=False, image_paths=None,
                                 extra_prompt_tokens=0, use_lora=False, cancel=None,
-                                measured_prompt_tokens=None):
+                                measured_prompt_tokens=None, **kw):
         seen.append(([t["function"]["name"] for t in (tools or [])], use_lora))
         images.append(list(image_paths or []))
         prompts.append(list(messages))
@@ -346,7 +346,7 @@ def test_legacy_non_streaming_web_only_runs_the_tool_without_a_phrase(env, monke
     seen = []
 
     def fake_run_jarvis_turn(messages, tools, use_think=False, image_paths=None,
-                             extra_prompt_tokens=0, use_lora=False, measured_prompt_tokens=None):
+                             extra_prompt_tokens=0, use_lora=False, measured_prompt_tokens=None, **kw):
         seen.append(([t["function"]["name"] for t in (tools or [])], use_lora))
         return replies.pop(0)
 

@@ -13,7 +13,7 @@
 #     instead of plain "command → done" pairs that teach the model to fake completions without calling tools.
 # ──────────────────────────────────────────────────────────────────────────────
 import json
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 TOOL_TURN_VERSION = 1
 
@@ -185,6 +185,30 @@ def replay_messages(text, fallback_final: str) -> Optional[List[dict]]:
 def call_names(data: dict) -> List[str]:
     """deserialize_tool_turn 결과의 툴콜 이름(순서대로) — 자비스 뷰 정리(facts.replay_keep)가 이번 턴 도구 목록과 맞춰 본다."""
     return [tc["function"]["name"] for m in data["messages"] for tc in (m.get("tool_calls") or [])]
+
+
+def call_results(data: dict) -> List[Tuple[str, bool]]:
+    """deserialize_tool_turn 결과의 도구 결과를 [(도구 이름, 성공 여부)]로 — 결과의 tool_call_id로 호출 이름을 찾고, 못 찾으면 호출
+    순서로 맞춘다. 결과를 JSON으로 읽지 못하면 실패로 센다. 자비스 뷰 정리(facts.replay_keep)의 도구 뒤 2차 검사가 쓴다(묶음 S13)."""
+    by_id = {}
+    order = []
+    for m in data["messages"]:
+        for tc in m.get("tool_calls") or []:
+            name = tc["function"]["name"]
+            order.append(name)
+            by_id.setdefault(str(tc.get("id") or ""), name)
+    out = []
+    for i, m in enumerate(mm for mm in data["messages"] if mm.get("role") == "tool"):
+        call_id = str(m.get("tool_call_id") or "")
+        name = by_id.get(call_id) if call_id else None
+        if name is None:
+            name = order[i] if i < len(order) else ""
+        try:
+            obj = json.loads(m.get("content") or "")
+        except (TypeError, ValueError):
+            obj = None
+        out.append((name, bool(isinstance(obj, dict) and obj.get("ok"))))
+    return out
 
 
 def failure_errors(data: dict) -> Optional[List[str]]:

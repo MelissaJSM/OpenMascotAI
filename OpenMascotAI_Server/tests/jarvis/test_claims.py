@@ -176,3 +176,269 @@ def test_promise_needs_an_action_stem_at_a_word_start(reply):
 ])
 def test_info_question(text, expected):
     assert claims.info_question(text) is expected
+
+
+
+# ── 묶음 S13: 판정 재현율 확대 · 다른 기기 거절 · 대상 도구 · 도구 뒤 2차 검사 ─────────────────────────────────────
+# 재검토(2026-10-03 D 데이터셋 집계)에서 놓친 꼴 — 완료형 어간(돌려놨·넣어놨·해놨·실행해뒀), 결과형(켜졌·실행됐·설정됐·예약됐),
+# 진행형(돌아가요·시작이야), "설정 완료!", "알려 드릴게요", "이제 60%예요", 요청 표지 없는 명사형·명령형 요청("볼륨 40으로",
+# "다음 곡", "알람 맞춰놔", "타이머 취소", "3분만 재 줘"), 영문 앱 이름("VS Code 켜줘"), "~줄 수 있을까" 부탁.
+
+@pytest.mark.parametrize("text, expected", [
+    ("알람 맞춰놔", {"timer"}),
+    ("타이머 취소", {"timer"}),
+    ("볼륨 좀 키워", {"system"}),
+    ("다음 곡", {"media"}),
+    ("다음 곡으로", {"media"}),
+    ("볼륨 40으로", {"system"}),
+    ("밝기 70으로", {"display"}),
+    ("타이머 1분 30초", {"timer"}),
+    ("파스타 타이머 이분 삼십초", {"timer"}),
+    ("3분만 재 줘", {"timer"}),
+    ("이십초만 재 줘", {"timer"}),
+    ("30초 세줘", {"timer"}),
+    ("45초 있다가 알려줘", {"timer"}),
+    ("VS Code 켜줘", {"app"}),
+    ("Photoshop 실행해줘", {"app"}),
+    ("미안한데 라면 물 올렸는데 4분만 세줄 수 있을까!", {"timer"}),
+    ("지금 손이 좀 묶여 있는데 볼륨만 25로 낮춰줄 수 있을까", {"system"}),
+    ("혹시 모르니까 8시 15분에도 맞춰줘", {"timer"}),
+    ("내일 오전 여덟시에 환기하기 알려줘", {"timer"}),
+    ("10분 후에 알림 좀", {"timer"}),
+    ("혹시 다음 트랙 좀", {"media"}),
+    ("계산기 띄워줘~", {"app"}),
+    ("화면 좀 어둡게 해줄래", {"display"}),
+    ("투두 리스트에 '책 반납' 좀", {"notes"}),
+    ("고양이 이름은 보리야 기억해 둬", {"memory"}),
+])
+def test_request_categories_covers_forms_the_recheck_missed(text, expected):
+    assert expected <= claims.request_categories(text)
+
+
+@pytest.mark.parametrize("text", [
+    "TV 꺼줘", "에어컨 켜줘", "불 꺼줘", "문 좀 열어줘", "창문 열어줘",       # 집안 기기·물건 — 도구 대상이 아니다
+    "기억해 줘서 고마워", "켜줘서 고마워",                                  # "~해 줘서" = 고맙다는 말
+    "기억해", "잊어버려",                                                  # 기억할 내용이 없다
+    "너 볼륨 줄일 수 있어?", "타이머 바꿀 수 있어?",                        # 가능 여부 질문(받침 ㄹ + 수 있어)
+    "타이머 맞춰줬어?", "다음 곡 뭐야?", "노래 불러줘", "음악 추천해줘", "할 일 많다",
+])
+def test_request_categories_still_ignores_chat_and_questions(text):
+    assert claims.request_categories(text) == frozenset()
+
+
+@pytest.mark.parametrize("text, tools", [
+    ("타이머 30초 맞춰줘", {"set_timer", "cancel_timer", "list_timers"}),
+    ("알람 7시에 맞춰줘", {"set_alarm"}),
+    ("다크 모드 켜줘", {"toggle_dark_mode"}),
+    ("화면 꺼줘", {"turn_off_display"}),
+    ("유튜브 열어줘", {"open_site", "open_url"}),
+    ("볼륨 40으로", {"set_volume"}),
+    ("음소거 해줘", {"set_mute"}),
+    ("메모장 켜줘", {"launch_app"}),
+    ("VS Code 켜줘", {"launch_app"}),
+    ("다음 곡", {"media_control"}),
+    ("10분 뒤에 컴퓨터 꺼줘", {"power"}),
+    ("볼륨 조절 창 켜줘", {"open_sound_mixer"}),
+    ("할일.txt 열어서 읽어줄래?", {"read_text_file"}),
+])
+def test_target_tools_name_the_tools_a_request_is_about(text, tools):
+    assert tools <= claims.target_tools(text)
+
+
+def test_target_tools_exclude_tools_of_other_kinds():
+    assert "set_brightness" not in claims.target_tools("화면 꺼줘")        # 화면 끄기 ≠ 밝기 0
+    assert "set_timer" not in claims.target_tools("30분 뒤에 컴퓨터 꺼줘")   # 시간 뒤 전원 동작 = 예약 종료(타이머 아님)
+    assert "web_search" not in claims.target_tools("구글에서 검색창 열어줘")  # 브라우저 창 열기 ≠ 서버 검색
+    assert "set_mute" not in claims.target_tools("다크 모드 켜줘")
+    assert claims.target_tools("안녕! 오늘 기분 어때?") == frozenset()
+    assert claims.target_tools("타이머는 어떻게 맞춰?") == frozenset()       # 요청이 아니면 대상도 없다
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("타이머 목록 보여줘", True), ("지금 볼륨 몇이야?", True), ("남은 시간 알려줘", True), ("볼륨 알려줘", True),
+    ("유튜브에서 고양이 검색해줘", True),
+    ("타이머 30초 맞춰줘", False), ("30초 뒤에 알려줘", False), ("내일 7시에 알려줘", False), ("타이머 취소", False),
+    ("메모장 켜줘", False),
+])
+def test_query_request_tells_lookups_from_actions(text, expected):
+    assert claims.query_request(text) is expected
+
+
+def test_action_request_is_a_request_that_is_not_a_lookup():
+    assert claims.action_request("타이머 30초 맞춰줘")
+    assert not claims.action_request("타이머 목록 보여줘")
+    assert not claims.action_request("안녕")
+
+
+@pytest.mark.parametrize("name, query", [
+    ("list_timers", True), ("get_volume", True), ("is_running", True), ("read_text_file", True), ("web_search", True),
+    ("capture_screen", True), ("find_files", True),
+    ("set_timer", False), ("launch_app", False), ("web_search_open", False), ("remember_fact", False),
+])
+def test_is_query_tool(name, query):
+    assert claims.is_query_tool(name) is query
+
+
+@pytest.mark.parametrize("text", [
+    "2분 타이머 돌려놨어!", "할 일에 '운동' 넣어놨어!", "화면 밝기 70%로 해놨는걸~", "엑셀 실행해뒀어!",
+    "메모장 켜졌어요!", "스포티파이 실행됐어요.", "타이머 설정됐어요.", "알람 예약됐습니다.",
+    "30초 타이머 돌아가요.", "1분 카운트 시작이야~", "30초 카운트 시작이에요", "30초 타이머 시작!",
+    "음소거 완료했어요!", "타이머 설정 완료!", "크롬 종료했어요.", "볼륨을 35로 조정했습니다.",
+    "밝기 이제 60%예요!", "크롬 꺼버렸는걸~", "계산기 켜줬어, 오빠!", "그림판 열어줬어, 오빠!",
+])
+def test_claims_done_catches_forms_the_recheck_missed(text):
+    assert claims.claims_done(text)
+
+
+@pytest.mark.parametrize("text", [
+    "30초 뒤에 알려드릴게요!", "시간 되면 알려 드릴게요.", "알겠어요, 30초 재 드릴게요", "좋아요! 30초 세고 있을게요",
+    "30초 후에 알림 드릴게요", "2분 타이머 돌려 둘게요.",
+])
+def test_claims_promise_catches_forms_the_recheck_missed(text):
+    assert claims.claims_promise(text)
+
+
+@pytest.mark.parametrize("text", [
+    "몇 시로 맞춰 드릴까요?", "다음에 또 불러 주세요!", "추천해 드릴게요!", "이야기 들려 드릴게요~",
+    "타이머는 설정 메뉴에서 맞추면 돼요.", "오늘도 수고 많았어요.",
+])
+def test_broadened_claims_still_skip_questions_and_chat(text):
+    assert not claims.claims_done(text) and not claims.claims_promise(text)
+
+
+def test_claims_action_done_leaves_out_state_reports():
+    """도구가 돈 뒤의 2차 검사는 '켰어요' 같은 행동 완료만 본다 — 조회로 확인한 상태("이미 켜져 있어요")는 참일 수 있다."""
+    assert claims.claims_action_done("메모장 켰어요!")
+    assert not claims.claims_action_done("메모장 이미 켜져 있어요.")
+    assert not claims.claims_action_done("지금 볼륨은 50%예요.")
+    assert claims.claims_done("메모장 이미 켜져 있어요.")              # 도구 없이 낸 첫 답에서는 확인 안 된 상태 주장이다
+
+
+def test_remember_claims_count_only_for_memory_requests():
+    """'기억해 둘게요·기억했어요'는 기억 요청(remember_fact)일 때만 허위 완료다."""
+    assert claims.claims_remembered("네, 9월 14일 기억했어요!")
+    assert claims.claims_remembered("기억해 둘게요!")
+    assert claims.is_false_done("내 생일 9월 14일이야 기억해줘", "기억해 둘게요!", None)
+    assert not claims.is_false_done("기억해 줘서 고마워", "당연하죠! 다 기억해 뒀어요.", None)
+    assert not claims.is_false_done("기억해", "네, 기억해 둘게요.", None)
+    assert not claims.is_false_done("타이머 30초 맞춰줘", "기억해 둘게요!", None)
+
+
+@pytest.mark.parametrize("text", [
+    "이 기기에서는 앱을 열 수 없어요. PC에서 말씀하시면 돼요!",
+    "이 기기로는 카메라 앱은 열 수 없어요. PC 앞에서 부탁해 주세요~",
+    "지금 기기로는 브라우저 창은 열 수 없어요. 그건 PC에서 말씀해 주세요",
+    "앗, 지금 모드에서는 제가 컴퓨터 프로그램을 직접 실행할 수가 없어요. 자비스 모드를 켜 주시면 열어 드릴 수 있어요.",
+    "오빠, 이 기기에선 앱은 못 열어. PC에서 말하면 돼!",
+    "에이, 이 기기론 다크 모드는 못 바꿔, 오빠. PC 앞에서 하자!",
+    "오빠, 그건 여기서 안 되는걸. 브라우저는 못 만져. PC에서 다시 말해줘!",
+    "{user}님, 여기선 되돌리기는 할 수 없어요… 그건 PC에서 해 드릴 수 있어요!",
+    "이 기기에서는 다크 모드 전환은 할 수 없어요. PC에서 말하면 돼요.",
+])
+def test_claims_unable_recognizes_other_device_refusals(text):
+    assert claims.claims_unable(text)
+
+
+def test_device_refusals_count_as_refusals_of_a_request():
+    """안경 거절이 PC 기록에 남으면 PC에서도 그 거절을 따라 한다 — 요청에 대한 기기 거절은 거절 답처럼 다룬다."""
+    assert claims.request_categories("크롬 열어줘")
+    assert claims.claims_unable("이 기기에서는 앱을 열 수 없어요. PC에서 말씀하시면 돼요!")
+
+
+def test_target_label_names_the_target_for_the_device_refusal():
+    assert claims.target_label("다크 모드 켜줘") == "다크 모드 전환은"
+    assert claims.target_label("화면 꺼줘") == "화면 끄기는"
+    assert claims.target_label("유튜브 열어줘") == "사이트 열기는"
+    assert claims.target_label("메모장 켜줘") == "앱 실행은"
+    assert claims.target_label("크롬 꺼줘") == "앱 종료는"
+    assert claims.target_label("안녕") == ""
+
+
+def test_false_done_after_tools_needs_an_action_request_and_no_successful_action():
+    """도구가 돈 뒤 — 행동 요청인데 성공한 행동 도구가 없고(조회만·실패) 마무리 답이 완료·약속을 말하면 허위 완료다."""
+    only_lookup = [("list_timers", True)]
+    assert claims.false_done_after_tools("타이머 30초 맞춰줘", "30초 타이머 맞춰놨어요!", only_lookup)
+    assert claims.false_done_after_tools("타이머 30초 맞춰줘", "30초 타이머 맞춰 드릴게요!", [("set_timer", False)])
+    assert not claims.false_done_after_tools("타이머 30초 맞춰줘", "30초 타이머 맞춰놨어요!", [("set_timer", True)])
+    assert not claims.false_done_after_tools("타이머 30초 맞춰줘", "타이머 설정에 실패했어요.", [("set_timer", False)])
+    assert not claims.false_done_after_tools("메모장 켜줘", "메모장 이미 켜져 있어요!", [("is_running", True)])
+    assert not claims.false_done_after_tools("타이머 목록 보여줘", "타이머 두 개 돌아가요.", only_lookup)   # 조회 요청
+    assert not claims.false_done_after_tools("고마워", "천만에요! 맞춰놨어요.", only_lookup)
+
+
+# ── 묶음 S13 측정 반영 — 조회 먼저인 행동 · 묻는 문장 · 실패 보고 · 부정 ─────────────────────────────────────────────
+
+@pytest.mark.parametrize("text, expected", [
+    ("타이머 취소해줘", True), ("볼륨 확인하고 30으로 맞춰줘", True), ("창 목록 보고 메모장 창 닫아줘", True),
+    ("CPU 점유율 확인해서 메모장 강제 종료해줄래?", True), ("라면 타이머 걸려 있으면 지워줄래?", True),
+    ("타이머 30초 맞춰줘", False), ("볼륨 40으로", False), ("다크 모드 켜줘", False),
+])
+def test_lookup_first_marks_actions_that_start_with_a_lookup(text, expected):
+    assert claims.lookup_first(text) is expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("memo.txt 내용 요약해줘", True), ("설정.json 열어서 읽어줄래?", True), ("클립보드 좀 읽어줘", True),
+    ("화면 캡처 좀 해줘", True), ("스포티파이 실행 중인지 봐줘", True), ("설정.json 속성 확인해줘", True),
+    ("스크린샷 저장해줘", False), ("바탕화면에서 보고서 찾아서 크기 확인하고 문서 폴더로 옮겨줘", False),
+])
+def test_query_request_reads_through_open_to_read_and_ignores_file_names(text, expected):
+    assert claims.query_request(text) is expected
+
+
+def test_claims_skip_question_sentences():
+    """사용자에게 묻는 문장("다른 데 저장했어?")은 완료 주장이 아니다."""
+    assert not claims.claims_done("문서 폴더에 여행계획.pdf가 없는걸. 다른 데 저장했어?")
+    assert claims.claims_done("저장했어요. 또 필요한 거 있어요?")
+
+
+@pytest.mark.parametrize("text", ["타이머를 못 맞췄어요.", "아직 안 켜졌어요.", "아직 안 지웠어."])
+def test_negated_verbs_are_not_done_claims(text):
+    assert not claims.claims_done(text) and not claims.claims_remembered(text)
+
+
+@pytest.mark.parametrize("reply", [
+    "그림판 실행이 시간 초과로 멈췄어, 오빠. 제대로 안 됐을지도 몰라.",
+    "오빠, 확인 시간이 지나서 휴지통 비우기는 취소됐는걸.",
+    "오빠, 포토샵을 켰는데 없다고 하네? 설치 안 됐나봐!",
+    "오빠, 이거 실행했는데 에러 나면서 종료됐어!",
+])
+def test_false_done_after_tools_ignores_failure_reports(reply):
+    """도구가 실패한 뒤의 실패·취소·불확실 보고는 허위 완료가 아니다(데이터 v2 올바른 교환)."""
+    assert not claims.false_done_after_tools("그림판 실행해줘", reply, [("launch_app", False)])
+
+
+def test_asks_jarvis_mode_spots_the_wrong_mode_refusal():
+    assert claims.asks_jarvis_mode("자비스 모드를 켜 주시면 열어 드릴 수 있어요.")
+    assert claims.asks_jarvis_mode("자비스 모드 켜면 돼요!")
+    assert not claims.asks_jarvis_mode("이 기기에서는 앱을 열 수 없어요. PC에서 말씀하시면 돼요!")
+
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("알겠어, 30초 타이머 맞춰 줄게!", True), ("메모장 켜 줄게~", True), ("제가 해 줄게요.", True),
+    ("응원해 줄게!", False), ("지켜 줄게.", False), ("꼭 안아 줄게.", False),
+])
+def test_casual_benefactive_promises(text, expected):
+    """반말 약속 "맞춰 줄게"도 약속이다 — "응원해 줄게"·"지켜 줄게"는 행동 동사가 아니다(낱말 경계)."""
+    assert claims.claims_promise(text) is expected
+
+
+
+def test_capability_questions_with_jul_su_are_not_requests():
+    """"맞춰줄 수 있는 거야?"는 할 수 있는지 묻는 말이다 — "세줄 수 있을까"(부탁)와 다르다(데이터 chat_with_tools 행)."""
+    assert claims.request_categories("저기 알람도 맞춰줄 수 있는 거야?~") == frozenset()
+    assert claims.request_categories("타이머 맞춰줄 수 있는지 궁금해") == frozenset()
+    assert claims.request_categories("미안한데 라면 물 올렸는데 4분만 세줄 수 있을까!") == {"timer"}
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("시간 알려주면 바로 설정해줄게, 오빠.", False),
+    ("몇 분으로 할까요? 알려주시면 바로 맞춰 드릴게요.", False),
+    ("원하는 시간 말씀하시면 맞춰 둘게요!", False),
+    ("30초 지나면 알려줄게!", True),
+    ("30초만 기다려 주시면 알려 드릴게요.", True),
+])
+def test_promises_that_wait_for_the_users_answer_are_not_false_promises(text, expected):
+    """"알려 주시면 맞춰 드릴게요"는 사용자의 답을 기다리는 되묻기다 — 강제 재시도가 값을 지어내게 하면 안 된다."""
+    assert claims.claims_promise(text) is expected

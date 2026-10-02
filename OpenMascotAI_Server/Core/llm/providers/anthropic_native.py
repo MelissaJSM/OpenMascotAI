@@ -12,6 +12,8 @@
 #     Extra inputs are not permitted"처럼 부모 필드명만 온다). 인스턴스에 기억 — registry가 프리셋/모델 변경 때 새
 #     인스턴스를 주므로 자연히 초기화. effort를 거부하는 것으로 아는 모델(Haiku 4.5·Sonnet 4.5)은 처음부터 빼 둔다.
 #   · messages.stream()은 컨텍스트 진입(__enter__) 때 HTTP 요청을 보낸다 — 사다리가 그 400도 잡도록 _call 안에서 진입한다.
+#   · 자비스 허위 완료 가드의 재시도(내부 tool_choice "required", 묶음 S13)는 {"type": "any"}로 보낸다. 강제를 400으로 거부하는
+#     모델(Fable 5.1·Mythos 5.1·Opus 5.5·Sonnet 5.5)은 처음부터 auto로 보내고 로그를 남긴다 — 모르는 모델의 거부는 사다리 한 칸.
 # 진입점: registry.active()가 프리셋 kind=anthropic일 때 인스턴스를 만들고, Core/llm/client.py가 own_transport로
 # complete/stream을, 관리 서버가 health/list_models를 부른다.
 # EN: Native Anthropic (Claude) adapter with own transport — converts internal OpenAI-shaped payloads to the
@@ -47,7 +49,10 @@ _HISTORY_CACHE_PURPOSES = (PURPOSE_CHAT, PURPOSE_JARVIS)
 _MAX_BREAKPOINTS = 4                 # 요청당 cache_control 상한(API 규칙)
 _UNCACHEABLE_BLOCKS = ("thinking", "redacted_thinking")   # 중단점을 둘 수 없는 블록 — 그 앞 블록에 둔다
 _LOCAL_ONLY_KEYS = ("chat_template_kwargs", "stop", "id_slot", "lora", "grammar")   # llama-server 전용 키 — 와이어에서 뺀다
-_LADDER_RUNGS = 2          # effort · format — 최대 2번 빼고 재시도
+_LADDER_RUNGS = 3          # effort · format · tool_choice — 최대 3번 빼고 재시도
+# 도구 강제(tool_choice any·tool)를 400으로 거부하는 것으로 알려진 모델 — 'tool_choice: type "tool" and "any" are not supported for
+# this model.'(2026-09 기준). 가드 재시도를 auto로 보낸다(첫 요청 낭비 방지 — effort 거부 모델 목록과 같은 방식).
+_FORCED_TOOL_UNSUPPORTED_PREFIXES = ("claude-fable-5-1", "claude-mythos-5-1", "claude-opus-5-5", "claude-sonnet-5-5")
 _EFFORT_UNSUPPORTED_PREFIXES = ("claude-haiku-4-5", "claude-sonnet-4-5")     # output_config.effort 거부(첫 요청 낭비 방지)
 _FORMAT_REJECT_WORDS = ("output_config.format", "json_schema")   # 맨몸 "format"은 안 본다 — "unsupported image format" 오탐
 
@@ -245,6 +250,7 @@ class AnthropicProvider(LlmProvider):
         # 사다리 상태(인스턴스 수명) — 한 번 거부된 항목은 이후 요청에서도 보내지 않는다
         self._effort_unsupported = str(model or "").startswith(_EFFORT_UNSUPPORTED_PREFIXES)
         self._format_unsupported = False
+        self._forced_tool_unsupported = str(model or "").startswith(_FORCED_TOOL_UNSUPPORTED_PREFIXES)
         self._client_obj = None
         self._client_key: Optional[str] = None      # 클라이언트를 만들 때 쓴 키 — 바뀌면 재생성(재시작 없이 키 교정 반영)
         self._clock = time.monotonic                # 히스토리 중단점의 "직전 호출" 판정 시계(테스트 대역)
@@ -335,7 +341,8 @@ class AnthropicProvider(LlmProvider):
             kw["system"] = [{"type": "text", "text": system, "cache_control": dict(_CACHE)}]
         if payload.get("tools"):
             kw["tools"] = to_anthropic_tools(payload["tools"])
-            kw["tool_choice"] = {"type": "auto"}
+            forced = self._forced(payload) and not self._forced_tool_unsupported    # 허위 완료 가드 재시도(묶음 S13)
+            kw["tool_choice"] = {"type": "any"} if forced else {"type": "auto"}
         output_config: dict = {}
         if not self._effort_unsupported:
             output_config["effort"] = EFFORT_BY_PURPOSE.get(purpose, DEFAULT_EFFORT)
@@ -345,11 +352,21 @@ class AnthropicProvider(LlmProvider):
             kw["output_config"] = output_config
         return kw
 
-    def _climb_ladder(self, message: str, schema_present: bool) -> bool:
+    @staticmethod
+    def _forced(payload: dict) -> bool:
+        """이번 요청이 도구 강제(허위 완료 가드 재시도의 tool_choice "required")인가 — 도구가 실려 있을 때만."""
+        return payload.get("tool_choice") == "required" and bool(payload.get("tools"))
+
+    def _climb_ladder(self, message: str, schema_present: bool, forced: bool = False) -> bool:
         """400 message를 사다리 한 칸으로 흡수할 수 있으면 상태를 바꾸고 True. 지금 보내고 있는 항목만 후보로 본다.
+        tool_choice: 도구 강제를 보내는 중에 "tool_choice"를 문제 삼으면 auto로(묶음 S13).
         effort: "effort" 또는 부모 필드 "output_config"(Extra inputs …). format: output_config.format/json_schema, 또는
         effort를 이미 뺀 뒤의 "output_config"(남은 게 format뿐). 맨몸 "format"은 이미지 400과 겹쳐 안 본다."""
         lowered = message.lower()
+        if forced and not self._forced_tool_unsupported and "tool_choice" in lowered:
+            self._forced_tool_unsupported = True
+            print(f"⚠️ {self.model}이(가) 도구 강제(tool_choice any)를 거부 — auto로 재시도(이후 요청도 동일, 허위 완료 가드 재시도)")
+            return True
         format_open = schema_present and not self._format_unsupported
         # 구체 낱말(output_config.format·json_schema)이 부모 필드 매칭보다 먼저 — "output_config.format: …"는 format 칸
         if format_open and any(w in lowered for w in _FORMAT_REJECT_WORDS):
@@ -376,6 +393,9 @@ class AnthropicProvider(LlmProvider):
             raise LLMUnauthorized(ui_text("API 키 미설정 — LLM 탭에서 입력하세요"))
         import anthropic
         schema_present = bool(payload.get("json_schema"))
+        forced = self._forced(payload)
+        if forced and self._forced_tool_unsupported:
+            print(f"⚠️ {self.model}은(는) 도구 강제(tool_choice any)를 받지 않음 — auto로 보냄(허위 완료 가드 재시도)")
         for _ in range(_LADDER_RUNGS + 1):
             kw = self._build_kwargs(payload, purpose, cache_history)
             try:
@@ -386,7 +406,7 @@ class AnthropicProvider(LlmProvider):
                 raise LLMUnauthorized(ui_text("API 키 권한이 없습니다(HTTP {0}) — LLM 탭에서 API 키를 확인하세요", 403)) from e
             except anthropic.BadRequestError as e:
                 message = _error_message(e)
-                if self._climb_ladder(message, schema_present):
+                if self._climb_ladder(message, schema_present, forced):
                     continue
                 raise RuntimeError(ui_text("Anthropic 요청 거부(400): {0}", message[:200])) from e
             except anthropic.APIStatusError as e:

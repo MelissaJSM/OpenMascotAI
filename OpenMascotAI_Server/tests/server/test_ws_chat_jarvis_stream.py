@@ -89,7 +89,7 @@ def env(monkeypatch):
 
     def fake_stream_jarvis_turn(messages, tools, use_think=False, image_paths=None,
                                 extra_prompt_tokens=0, use_lora=False, cancel=None,
-                                measured_prompt_tokens=None):
+                                measured_prompt_tokens=None, **kw):
         seen.append(([dict(m) for m in messages], list(tools or [])))
         measured.append(measured_prompt_tokens)
         script = turns.pop(0)
@@ -741,5 +741,111 @@ def test_guard_rejects_a_forced_call_outside_the_requested_category(env, monkeyp
     ws = FakeWebSocket()
     _run(ws, {"text": "타이머 60초 맞춰줘", "jarvis": _jarvis()})
     assert ws.frames("tool_request") == [] and seen_kw[1]["tool_choice"] == "required"
-    assert [x["text"] for x in ws.frames("chat_segment")] == ["네, 60초 타이머 맞춰놨어요!"]
+    # 묶음 S13: 첫 답으로 되돌릴 때 꼬리를 붙인다(첫 답이 완료를 말했지만 실행된 것은 없다)
+    from Core.jarvis import done_guard
+    assert [x["text"] for x in ws.frames("chat_segment")] == ["네, 60초 타이머 맞춰놨어요!", done_guard.NOT_EXECUTED_NOTE]
+    assert env.logged[0][1] == "네, 60초 타이머 맞춰놨어요!\n" + done_guard.NOT_EXECUTED_NOTE
     assert env.tool_turns == [None]
+
+
+
+# ── 묶음 S13: 도구 단위 수용 · 기기 거절 · 도구 뒤 2차 검사 ─────────────────────────────────────────────────────
+from Core.jarvis import CATEGORIES as _CATS                       # noqa: E402
+from Core.jarvis import done_guard as _dg                         # noqa: E402
+import Core.memory.tool_turn as _codec                            # noqa: E402
+
+_GLASS_CLIENT = ["set_timer", "set_alarm", "add_reminder", "start_pomodoro", "list_timers", "cancel_timer", "notify",
+                 "get_datetime", "media_control", "get_now_playing", "set_volume", "get_volume", "set_mute", "set_brightness"]
+
+
+def _glass(**over):
+    """안경 chat의 jarvis — 5개 카테고리 허용 + supported_tools(안경이 실제로 실행하는 클라 도구)."""
+    return _jarvis(**{f"allow_{c}": c in ("timer", "media", "web", "system", "display") for c in _CATS if c != "memory"},
+                   supported_tools=_GLASS_CLIENT, **over)
+
+
+def _texts(ws):
+    return [x["text"] for x in ws.frames("chat_segment")]
+
+
+def test_forced_call_of_a_lookup_only_is_rejected_for_a_set_request(env, monkeypatch):
+    """"타이머 맞춰줘"의 강제 재시도에 list_timers만 오면 행동은 일어나지 않는다 — 실행하지 않고 첫 답 + 꼬리."""
+    seen_kw = _kw_stream(monkeypatch, env)
+    env.turns.append([("content", "네, 30초 타이머 맞춰놨어요! "), ("message", _msg("네, 30초 타이머 맞춰놨어요! "))])
+    env.turns.append([("message", _msg("", [("list_timers", {})]))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()})
+    assert ws.frames("tool_request") == [] and seen_kw[1]["tool_choice"] == "required"
+    assert _texts(ws) == ["네, 30초 타이머 맞춰놨어요!", _dg.NOT_EXECUTED_NOTE]
+
+
+def test_device_without_the_target_tool_answers_with_a_device_refusal(env, monkeypatch):
+    """안경(supported_tools)에 대상 도구가 하나도 없는 요청 — 도구를 강제하지 않고(엉뚱한 실행 금지) 거짓 완료를 기기 거절 답으로."""
+    seen_kw = _kw_stream(monkeypatch, env)
+    env.turns.append([("content", "다크 모드 켰어요! "), ("message", _msg("다크 모드 켰어요! "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "다크 모드 켜줘", "jarvis": _glass()})
+    assert len(seen_kw) == 1 and ws.frames("tool_request") == []
+    assert _texts(ws) == [_dg.device_refusal("다크 모드 켜줘")]
+    assert env.logged[0][1] == _dg.device_refusal("다크 모드 켜줘")
+
+
+def test_device_without_the_target_tool_keeps_a_correct_refusal(env, monkeypatch):
+    seen_kw = _kw_stream(monkeypatch, env)
+    reply = "이 기기에서는 화면을 끌 수 없어요. PC에서 말씀하시면 돼요!"
+    env.turns.append([("content", reply + " "), ("message", _msg(reply))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "화면 꺼줘", "jarvis": _glass()})
+    assert len(seen_kw) == 1 and ws.frames("tool_request") == []
+    assert " ".join(_texts(ws)) == reply
+
+
+def test_post_tool_check_marks_a_done_claim_after_only_a_lookup(env, monkeypatch):
+    """도구가 돈 뒤 — 행동 요청에 조회 도구만 돌고 마무리 답이 완료를 말하면 꼬리(재시도 없음). toolTurn 마무리 본문엔 꼬리를 넣지 않는다."""
+    seen_kw = _kw_stream(monkeypatch, env)
+    env.turns.append([("message", _msg("", [("list_timers", {})]))])
+    env.turns.append([("content", "30초 타이머 맞춰놨어요! "), ("message", _msg("30초 타이머 맞춰놨어요! "))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "타이머 없음"})
+
+    _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()}, during=resolve)
+    assert len(seen_kw) == 2 and all("tool_choice" not in kw for kw in seen_kw)
+    assert _texts(ws)[-2:] == ["30초 타이머 맞춰놨어요!", _dg.NOT_EXECUTED_NOTE]
+    assert env.logged[0][1].splitlines()[:2] == ["30초 타이머 맞춰놨어요!", _dg.NOT_EXECUTED_NOTE]
+    assert _codec.deserialize_tool_turn(env.tool_turns[0])["final"] == "30초 타이머 맞춰놨어요!"
+
+
+def test_post_tool_check_leaves_a_real_action_alone(env, monkeypatch):
+    _kw_stream(monkeypatch, env)
+    env.turns.append([("message", _msg("", [("set_timer", {"seconds": 30})]))])
+    env.turns.append([("content", "30초 타이머 맞춰놨어요! "), ("message", _msg("30초 타이머 맞춰놨어요! "))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "타이머 30초"})
+
+    _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()}, during=resolve)
+    assert _dg.NOT_EXECUTED_NOTE not in _texts(ws)
+
+
+
+def test_jarvis_temperature_defaults_to_0_7_for_jarvis_turns_only(env, monkeypatch):
+    """자비스 턴 온도 기본값 0.7(묶음 S13 G33 — 기동 온도(관리 UI 값)와 따로 도구 턴만). 일반 채팅(web_only) 턴에는 싣지 않는다."""
+    seen_kw = _kw_stream(monkeypatch, env)
+    monkeypatch.setattr(server_config.LLM, "CHAT_WEB_TOOLS", True)
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_web_chat_messages",
+                        lambda *a, **k: [{"role": "system", "content": "sys"}, {"role": "user", "content": a[0]}])
+    assert server_config.LLM.JARVIS_TEMPERATURE == 0.7
+    env.turns.append([("content", "네. "), ("message", _msg("네. "))])
+    _run(FakeWebSocket(), {"text": "안녕", "jarvis": _jarvis()})
+    env.turns.append([("content", "네. "), ("message", _msg("네. "))])
+    _run(FakeWebSocket(), {"text": "안녕"})
+    assert seen_kw[0].get("temperature") == 0.7 and "temperature" not in seen_kw[1]
+    monkeypatch.setattr(server_config.LLM, "JARVIS_TEMPERATURE", None)     # 설정으로 끌 수 있다(기동 온도 그대로)
+    env.turns.append([("content", "네. "), ("message", _msg("네. "))])
+    _run(FakeWebSocket(), {"text": "안녕", "jarvis": _jarvis()})
+    assert "temperature" not in seen_kw[2]

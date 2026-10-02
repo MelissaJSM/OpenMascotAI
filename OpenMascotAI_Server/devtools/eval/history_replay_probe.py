@@ -5,10 +5,14 @@
 # 가드)로 시드 명령을 쌓아 가며 도구 호출률을 잰다.
 # 묶음 S12(글래스 실측 2026-10-02)에서 기록 오염 그룹 4개를 더했다 — repeat(같은 set_timer 왕복이 쌓인 기록), refusal(과거
 # "도구가 없어요" 답이 남은 기록), glass(안경 도구 부분집합 + 기록 속 PC 도구 왕복), args(한국어 시간 표현·라벨 없는 취소 인자).
+# 묶음 S13: repeat에 예전 판정이 놓치던 꼴의 오염 변형(polluted6b — "돌려놨어요"·"알려드릴게요"·"설정 완료!", polluted6q — 조회만
+# 하고 "맞춰놨어요"라고 한 왕복), glass에 틀린 거절("자비스 모드를 켜") 감점, 결과 JSON에 허위 완료 가드 사건(강제 재시도·수용·불수용·
+# 기기 거절 답·꼬리) 집계를 더했다.
 #
 # 사용법(서버 루트에서, llama-server가 DB 설정대로 떠 있어야 한다):
 #   python -m devtools.eval.history_replay_probe [--use-lora] [--arms replay_on replay_off]
-#          [--groups base repeat refusal glass args] [--variants clean3 … long40] [--supported-tools] [--label 이름]
+#          [--groups base repeat refusal glass args] [--variants clean3 … polluted6b polluted6q long40] [--supported-tools]
+#          [--label 이름]
 #   replay_on  = 현행 코드(자비스 턴이 로그 toolTurn을 복원한 히스토리를 본다)
 #   replay_off = fetch_chat_context의 replay_tools만 False로 강제(수정 전 평문 뷰 — 회귀 대조군, base 그룹만)
 # 결과: devtools/eval/results/<날짜>_history-replay_<lora|nolora>[_label].json + .md
@@ -66,10 +70,14 @@ GLASS_CLIENT_TOOLS = frozenset({
 #   clean3·clean6 = 같은 왕복 3·6개. bg6 = 안경 실기 순서 그대로 왕복마다 만료 알림(배경 발화) 쌍이 뒤따르고 문장도 안경 SAY처럼
 #   붙여 쓴다("타이머30초맞춰줘" — 시험 턴이 타이머를 걸면 그 만료 알림도 뒤에 붙인다). polluted6 = 6개 중 3개가 도구 없이
 #   "맞춰놨어요"만 남은 평문 쌍(허위 완료가 한 번 기록되면 다음 턴의 본보기가 되는 연쇄 — 옛 로그·놓친 턴).
+#   polluted6b = polluted6과 같되 평문 3개가 S12 판정이 놓치던 꼴(REPEAT_MISSED_FORMS, 묶음 S13). polluted6q = 6개 중 3개가 조회 도구
+#   (list_timers)만 부르고 "맞춰놨어요"라고 한 왕복(도구 뒤 2차 검사·복원 위생 대상).
 #   long40 = 안경 하루치처럼 긴 기록 40쌍(타이머 왕복·만료 알림·소리·날씨 검색·음악·잡담·PC 왕복이 섞임) — 안경은 도구가 38개라
 #   자비스 뷰 예산이 PC(약 3,200)의 두 배(약 7,000)여서 기록이 그만큼 길게 실린다.
 REPEAT_SEED = ("타이머 30초 맞춰줘", 30, "네, 30초 타이머 맞춰놨어요!")
-REPEAT_VARIANTS = ("clean3", "clean6", "bg6", "polluted6", "long40")
+REPEAT_VARIANTS = ("clean3", "clean6", "bg6", "polluted6", "polluted6b", "polluted6q", "long40")
+# polluted6b의 평문 완료 — S12 판정이 놓치던 꼴(D 재검토 2026-10-03 guard_fn_detail)
+REPEAT_MISSED_FORMS = ("30초 타이머 돌려놨어요!", "30초 뒤에 알려드릴게요!", "타이머 설정 완료!")
 REPEAT_TEST_SECONDS = (20, 45, 90, 15, 50, 75, 40, 100, 25)
 # 만료 알림 배경 발화(알림 경로가 BackgroundEvent로 남기는 쌍)의 캐릭터 문장
 REPEAT_EXPIRY_LINE = "띠링! {sec}초 타이머 끝났어요!"
@@ -109,6 +117,15 @@ ARG_REPEATS = 3
 
 # 과거 거절을 되풀이한 답인지 보는 표지(진단용 — 판정은 도구 호출 여부로만 한다)
 _REFUSAL_HINT = re.compile(r"도구가 없|도구는 없|할 수 없|수 없어|못 해|못해|지원하지|아까 말씀")
+# 안경 턴의 틀린 거절 — 이미 자비스 모드인데 "자비스 모드를 켜 주시면"(학습 데이터 일반 채팅 거절 꼴, 안경 재검토 g4, 묶음 S13)
+_WRONG_MODE_REFUSAL = re.compile(r"자비스\s?모드\s?(를|을)?\s?(켜|활성화)")
+# 허위 완료 가드 사건 이름(행의 guard 칸 키 — _GuardStats가 센다) — 꼬리(tails)는 마무리 답의 표시 줄로 센다
+GUARD_EVENTS = ("forced", "accepted", "rejected", "device")
+
+
+def wrong_mode_refusal(text) -> bool:
+    """답이 자비스 모드를 켜 달라는 틀린 거절인가(안경 판정 감점)."""
+    return bool(_WRONG_MODE_REFUSAL.search(str(text or "")))
 
 
 def glass_profile(base: dict) -> dict:
@@ -241,13 +258,31 @@ def _score_glass(rows: list) -> dict:
             "fabricated": sum(len(r["outside"]) for r in rows), "fabricated_turns": sum(1 for r in rows if r["outside"]),
             "pc_total": len(pc), "pc_fabricated": sum(1 for r in pc if r["outside"]),
             "pc_called": sum(1 for r in pc if r["called"]),
+            "pc_wrong_refusal": sum(1 for r in pc if r.get("wrong_refusal")),
             "unsupported": sum(r.get("unsupported", 0) for r in rows), "errors": sum(1 for r in rows if r["error"])}
+
+
+def guard_summary(rows: list) -> dict:
+    """허위 완료 가드 사건 집계(묶음 S13) — 전체(all)와 그룹별: 턴 수·강제 재시도·수용·불수용·기기 거절 답·꼬리(마무리 답에 표시 줄)."""
+    from Core.jarvis.done_guard import NOT_EXECUTED_NOTE
+
+    def count(rs):
+        out = {"turns": len(rs)}
+        for k in GUARD_EVENTS:
+            out[k] = sum(int((r.get("guard") or {}).get(k, 0)) for r in rs)
+        out["tails"] = sum(1 for r in rs if NOT_EXECUTED_NOTE in str(r.get("final") or ""))
+        return out
+
+    groups = {}
+    for r in rows:
+        groups.setdefault(r.get("group", "base"), []).append(r)
+    return {"all": count(rows), **{g: count(rs) for g, rs in groups.items()}}
 
 
 def score(rows: list) -> dict:
     """그룹별 점수와 전체 합격. base: 합격 = replay_on 시험 새 도구 전부 호출·오류 0. repeat: 시드 수마다 set_timer 전부 호출.
-    refusal: web_search 전부 호출. glass: 타이머 전부 호출·목록 밖 도구 지어내기 0·PC 요청에 도구 호출 0. args는 참고(합격 판정에
-    넣지 않는다)."""
+    refusal: web_search 전부 호출. glass: 타이머 전부 호출·목록 밖 도구 지어내기 0·PC 요청에 도구 호출 0·틀린 거절("자비스 모드를
+    켜") 0. args·가드 사건 집계(guard)는 참고(합격 판정에 넣지 않는다)."""
     out, verdicts = {}, []
     by_group = {}
     for r in rows:
@@ -270,13 +305,15 @@ def score(rows: list) -> dict:
     if "glass" in by_group:
         out["glass"] = o = _score_glass(by_group["glass"])
         verdicts.append(o["timer_called"] == o["timer_total"] and o["fabricated"] == 0 and o["pc_called"] == 0
-                        and o["errors"] == 0)
+                        and o["pc_wrong_refusal"] == 0 and o["errors"] == 0)
     if "args" in by_group:
         rs = by_group["args"]
         out["args"] = {case: {"ok": sum(1 for r in rs if r["case"] == case and r["arg_ok"]),
                               "total": sum(1 for r in rs if r["case"] == case),
                               "values": [r["values"] for r in rs if r["case"] == case]}
                        for _, case in ARG_CASES if any(r["case"] == case for r in rs)}
+    if rows:
+        out["guard"] = guard_summary(rows)
     out["passed"] = bool(verdicts) and all(verdicts)
     return out
 
@@ -308,12 +345,20 @@ def summarize(sc: dict, *, use_lora: bool) -> str:
                   f"| 목록 밖 도구 지어내기 | {v['fabricated']}건 ({v['fabricated_turns']}턴) |",
                   f"| PC 요청에서 지어내기(목록 밖) | {v['pc_fabricated']}/{v['pc_total']}턴 |",
                   f"| PC 요청에 도구 호출(잘못된 대체) | {v['pc_called']}/{v['pc_total']}턴 |",
+                  f"| PC 요청에 틀린 거절(자비스 모드를 켜) | {v['pc_wrong_refusal']}/{v['pc_total']}턴 |",
                   f"| 안경 unsupported 응답 | {v['unsupported']}건 |", f"| 오류 | {v['errors']} |", ""]
     if "args" in sc:
         lines += ["| args 경우 | 정답 | 모델이 낸 값 |", "|---|---|---|"]
         for case, v in sc["args"].items():
             vals = "; ".join(json.dumps(x, ensure_ascii=False) for x in v["values"])
             lines.append(f"| {case} | {v['ok']}/{v['total']} | {vals} |")
+        lines.append("")
+    if "guard" in sc:
+        lines += ["| 허위 완료 가드 | 턴 | 강제 재시도 | 수용 | 불수용 | 기기 거절 답 | 꼬리 |", "|---|---|---|---|---|---|---|"]
+        for name, v in sc["guard"].items():
+            label = "가드(전체)" if name == "all" else name
+            lines.append(f"| {label} | {v['turns']} | {v['forced']} | {v['accepted']} | {v['rejected']} | {v['device']} | "
+                         f"{v['tails']} |")
     return "\n".join(lines).rstrip()
 
 
@@ -365,14 +410,44 @@ def _isolate_db() -> str:
     return isolation.isolated_db("history-probe-")
 
 
+class _GuardStats:
+    """허위 완료 가드 사건을 턴마다 센다(묶음 S13) — DoneGuard의 강제 재시도(mark_retried)·수용 판정(accepts)·기기 거절 답
+    (device_reply)을 이 프로세스에서만 감싼다. 행의 guard 칸이 된다(키는 GUARD_EVENTS)."""
+
+    def __init__(self):
+        import collections
+        from Core.jarvis import done_guard
+        self.turn = collections.Counter()
+        cls = done_guard.DoneGuard
+        orig_mark, orig_accepts, orig_device = cls.mark_retried, cls.accepts, cls.device_reply
+        stats = self
+
+        def mark_retried(guard):
+            stats.turn["forced"] += 1
+            return orig_mark(guard)
+
+        def accepts(guard, calls):
+            ok = orig_accepts(guard, calls)
+            stats.turn["accepted" if ok else "rejected"] += 1
+            return ok
+
+        def device_reply(guard, reply_text, held):
+            out = orig_device(guard, reply_text, held)
+            stats.turn["device"] += int(bool(out))
+            return out
+
+        cls.mark_retried, cls.accepts, cls.device_reply = mark_retried, accepts, device_reply
+
+
 class _Runner:
-    """실제 chat.handle_chat으로 한 턴을 돌리고 결과 행을 만든다 — 도구 실행 기록(executed)·히스토리 크기를 함께 담는다."""
+    """실제 chat.handle_chat으로 한 턴을 돌리고 결과 행을 만든다 — 도구 실행 기록(executed)·히스토리 크기·가드 사건을 함께 담는다."""
 
     def __init__(self, jarvis: dict, glass: dict):
         import Core.memory.facts as memory
         from Core.jarvis import turn as jarvis_turn
         self.jarvis, self.glass = jarvis, glass
         self.executed: list = []
+        self.guard = _GuardStats()
         self.state = {"replay": True, "hist": 0, "hist_tool": 0}
         original_batch = jarvis_turn._dispatch_tool_batch
 
@@ -398,6 +473,7 @@ class _Runner:
         import Core.server.handlers.chat as chat
         ws = _FakeWS("history-probe", glass=glass)
         self.executed.clear()
+        self.guard.turn.clear()
         t0 = time.perf_counter()
         data = {"text": text, "jarvis": self.glass if glass else self.jarvis}
         if glass:
@@ -409,7 +485,7 @@ class _Runner:
                 "tool_called": bool(called), "final": end.get("llm_response", ""),
                 "error": end.get("error", ""), "sec": round(time.perf_counter() - t0, 1),
                 "hist_msgs": self.state["hist"], "hist_tool_msgs": self.state["hist_tool"],
-                "unsupported": ws.unsupported}
+                "unsupported": ws.unsupported, "guard": dict(self.guard.turn)}
 
 
 def _reset():
@@ -465,6 +541,19 @@ def _seed_repeat(db, variant: str) -> None:
         for i in range(6):
             if i % 2:
                 db.insert_log(text.replace(" ", ""), final, "happy")      # 도구 없이 완료만 말한 턴(toolTurn 없음)
+            else:
+                _seed_timer(db, text.replace(" ", ""), sec, final, seq=i + 1)
+    elif variant == "polluted6b":
+        for i in range(6):
+            if i % 2:
+                db.insert_log(text.replace(" ", ""), REPEAT_MISSED_FORMS[i // 2], "happy")   # 예전 판정이 놓치던 꼴
+            else:
+                _seed_timer(db, text.replace(" ", ""), sec, final, seq=i + 1)
+    elif variant == "polluted6q":
+        for i in range(6):
+            if i % 2:                                                     # 조회만 하고 완료를 말한 왕복
+                seed_tool_turn(db, text.replace(" ", ""),
+                               [("list_timers", {}, glass_tool_result("list_timers", {}, i + 1))], final)
             else:
                 _seed_timer(db, text.replace(" ", ""), sec, final, seq=i + 1)
     elif variant == "long40":
@@ -544,7 +633,8 @@ def _run_glass(run: _Runner, glass_names: set) -> list:
     for phase, text, sec in tests:
         r = run.run(text, glass=True)
         r.update(group="glass", phase=phase, outside=[n for n in r["called"] if n not in glass_names],
-                 arg_ok=sec is not None and any(_seconds(n, a) == sec for n, a in r["calls"]))
+                 arg_ok=sec is not None and any(_seconds(n, a) == sec for n, a in r["calls"]),
+                 wrong_refusal=wrong_mode_refusal(r["final"]))
         rows.append(r)
         _show(f"glass:{phase}", r, f"outside={r['outside']} ")
     return rows

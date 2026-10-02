@@ -382,3 +382,12 @@ def test_xai_does_not_support_parameter_camel_case_is_dropped():
     assert retry2 is not None and "frequency_penalty" not in retry2 and "presence_penalty" not in retry2
     later = p.transform_payload(_local_payload(), base.PURPOSE_JARVIS)
     assert "presence_penalty" not in later and "frequency_penalty" not in later and "top_p" in later
+
+
+
+def test_forced_tool_choice_passes_through_to_chat_completions():
+    """허위 완료 가드 재시도의 tool_choice "required"(묶음 S13)는 chat/completions 와이어에 그대로 간다 — OpenAI 호환 표준 값이다.
+    서버가 tool_choice를 모른다며 400을 주면 기존 사다리(_unknown_field, _DROPPABLE_KEYS)가 빼고 다시 보낸다(auto와 같다)."""
+    tools = [{"type": "function", "function": {"name": "set_volume", "parameters": {"type": "object", "properties": {}}}}]
+    out = _p().transform_payload(_local_payload(tools=tools, tool_choice="required"), base.PURPOSE_JARVIS)
+    assert out["tool_choice"] == "required" and out["tools"] == tools

@@ -346,3 +346,35 @@ def test_complete_with_timeout_passes_requests_timeout_and_no_timeout_retry(monk
     with pytest.raises(requests.Timeout):
         p.complete({"messages": [{"role": "user", "content": "hi"}], "max_tokens": 10}, "concept", timeout=180)
     assert calls["n"] == 1
+
+
+
+# ── 묶음 S13: 허위 완료 가드의 도구 강제(tool_choice=required) ─────────────────────────────────────────────────────
+
+def test_build_request_forces_tools_when_the_guard_asks():
+    p = _p()
+    msgs = [{"role": "user", "content": "hi"}]
+    assert p._build_request({"messages": msgs, "tools": TOOLS, "tool_choice": "required"}, "jarvis")["tool_choice"] == "required"
+    assert p._build_request({"messages": msgs, "tools": TOOLS, "tool_choice": "auto"}, "jarvis")["tool_choice"] == "auto"
+    assert "tool_choice" not in p._build_request({"messages": msgs, "tool_choice": "required"}, "jarvis")
+
+
+def test_forced_tool_choice_falls_back_to_auto_on_a_400(monkeypatch, capsys):
+    """강제를 400으로 거부하면 auto로 한 번 다시 보내고 이후 요청도 auto(인스턴스 기억) — 로그를 남긴다."""
+    p = _p()
+    ok = {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": "ok"}]}], "usage": {}}
+    seq = [_Resp(400, {"error": {"param": "tool_choice", "message": "tool_choice 'required' is not supported with this model"}}),
+           _Resp(200, ok), _Resp(200, ok)]
+    bodies = []
+
+    def post(url, **kw):
+        bodies.append(kw["json"])
+        return seq.pop(0)
+
+    monkeypatch.setattr(requests, "post", post)
+    payload = {"messages": [{"role": "user", "content": "x"}], "tools": TOOLS, "tool_choice": "required", "max_tokens": 5}
+    assert p.complete(payload, "jarvis")["choices"][0]["message"]["content"] == "ok"
+    assert bodies[0]["tool_choice"] == "required" and bodies[1]["tool_choice"] == "auto" and p._forced_tool_unsupported
+    p.complete(payload, "jarvis")
+    assert bodies[2]["tool_choice"] == "auto"
+    assert "tool_choice" in capsys.readouterr().out

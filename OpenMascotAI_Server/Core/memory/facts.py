@@ -296,6 +296,9 @@ def trim_view(pairs, budget_tokens, tokenizer=None, replay_tools=False):
 #   이번 턴 도구 목록에 없는 도구를 부른 왕복 · 기기에서 안 돼 실패만 한 왕복(_UNAVAILABLE_ERRORS) · 요약 줄만 있는 옛 형식 자비스 턴
 #   (toolTurn 이전 — 뷰에서 "명령 → 했어요" 평문이 된다, 스펙 2026-09-24 §1) · 도구 없이 완료만 말한 쌍 · 지난 "도구가 없어요" 답 ·
 #   배경 발화(관찰·알림이 먼저 건넨 말 — 학습 0건이고 "타이머 끝났어요"를 흉내 낸다, 파인튜닝 점검 H3).
+# 묶음 S13: 허위 완료 가드가 꼬리(NOT_EXECUTED_NOTE)를 붙인 턴 · 행동 요청에 조회 도구만 돌거나 실패하고 완료를 말한 왕복(가드의 도구
+#   뒤 2차 검사와 같은 기준, claims.false_done_after_tools)도 뺀다. 다른 기기의 거절("이 기기에서는 … 수 없어요. PC에서 말하면 돼요")은
+#   지난 거절 답처럼 다루되, 지금 목록에도 대상 도구가 없으면(같은 안경) 지금도 맞는 답이라 남긴다.
 # 정리한 뒤 자비스 뷰는 쌍 수 상한(server_config.LLM.JARVIS_HISTORY_MAX_PAIRS)도 따른다(_pinned_view — 넘칠 때만 한 번에 줄여 고정).
 # 일반 채팅 뷰와 DB 경계·사실 노출 규칙은 바뀌지 않는다.
 _UNAVAILABLE_ERRORS = frozenset({"unsupported", "not_implemented", "tool_not_available", "category_disabled",
@@ -307,24 +310,48 @@ def _has_tool_summary(text) -> bool:
     return any(line.startswith(TOOL_SUMMARY_PREFIX) for line in str(text or "").splitlines())
 
 
+def _has_not_executed_note(text) -> bool:
+    """로그 assistant 칸에 허위 완료 가드의 표시 줄(NOT_EXECUTED_NOTE)이 따로 있는가 — 가드가 실행되지 않은 완료로 본 턴."""
+    return any(line.strip().startswith(NOT_EXECUTED_NOTE) for line in str(text or "").splitlines())
+
+
+def _refusal_still_valid(user, tool_names) -> bool:
+    """지난 거절 답이 지금 도구 목록에서도 맞는가 — 요청 대상 도구(정보 질문이면 web_search)가 지금 목록에 하나도 없을 때만.
+    목록이나 대상을 모르면 아니라고 본다(종전처럼 뺀다)."""
+    if tool_names is None:
+        return False
+    targets = set(claims.target_tools(user))
+    if claims.info_question(user):
+        targets.add("web_search")
+    return bool(targets) and not (targets & set(tool_names))
+
+
 def replay_keep(pair, tool_names=None) -> bool:
     """자비스 복원 뷰에 이 쌍을 실을까(위 규칙). tool_names는 이번 턴 도구 이름 집합 — None이면 목록 규칙은 건너뛴다."""
+    assistant = pair.get("assistant") or ""
+    user = pair.get("user")
+    if _has_not_executed_note(assistant):
+        return False
     data = tool_turn.deserialize_tool_turn(pair.get("toolTurn"))
     if data is not None:
         if tool_names is not None and any(n not in tool_names for n in tool_turn.call_names(data)):
             return False
         errors = tool_turn.failure_errors(data)
-        return not (errors and all(e in _UNAVAILABLE_ERRORS for e in errors))
-    assistant = pair.get("assistant") or ""
-    if _has_tool_summary(assistant) or pair.get("user") == BACKGROUND_EVENT_USER:
+        if errors and all(e in _UNAVAILABLE_ERRORS for e in errors):
+            return False
+        final = data["final"] or strip_tool_summary(assistant)
+        return not claims.false_done_after_tools(user, final, tool_turn.call_results(data))
+    if _has_tool_summary(assistant) or user == BACKGROUND_EVENT_USER:
         return False
     body = strip_tool_summary(assistant)
-    user = pair.get("user")
     if claims.is_false_done(user, body):
         return False
-    # "못 해요" 꼴이라도 도구 요청·검색할 정보 질문에 대한 답일 때만 뺀다 — 잡담·역할극 쌍은 남긴다(묶음 S12 검토)
+    # "못 해요" 꼴이라도 도구 요청·검색할 정보 질문에 대한 답일 때만 뺀다 — 잡담·역할극 쌍은 남긴다(묶음 S12 검토). 지금 목록에도
+    # 대상 도구가 없으면 그 거절은 지금도 맞는 답이라 남긴다(묶음 S13 — 같은 안경에서 쌓인 "이 기기에서는 못 해요").
     asked = bool(claims.request_categories(user)) or claims.info_question(user)
-    return not (asked and claims.claims_unable(body))
+    if asked and claims.claims_unable(body):
+        return _refusal_still_valid(user, tool_names)
+    return True
 
 
 def pairs_to_messages(pairs, replay_tools=False):
