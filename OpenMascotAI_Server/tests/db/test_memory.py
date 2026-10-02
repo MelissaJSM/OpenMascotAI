@@ -1343,6 +1343,7 @@ def test_second_guard_drop_after_system_refresh_keeps_the_next_turn_aligned(view
     db = view_env
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
     monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나")
+    monkeypatch.setattr(server_config.LLM, "JARVIS_HISTORY_MAX_PAIRS", None)    # 가드 드롭 반영만 본다(쌍 상한은 따로 시험)
     _seed_numbered(db, 1, 20)
     db.apply_fact_patch({"add": [{"content": "앞쪽 사실", "category": "event"}], "update": [], "delete": []},
                         source_log_ids=[4], watermark=4)

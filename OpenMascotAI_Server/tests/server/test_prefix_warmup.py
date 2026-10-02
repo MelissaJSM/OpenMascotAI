@@ -111,6 +111,18 @@ def test_remember_turn_writes_only_when_something_changed(monkeypatch):
     assert writes[-1]["last_mode"] == "chat" and writes[-1]["jarvis"]["routines"] == ["작업 세트"]
 
 
+def test_saved_settings_keep_the_supported_tools_list():
+    """jarvis.supported_tools(안경처럼 일부 도구만 구현한 클라, 묶음 S12)도 도구 목록을 정하는 입력이다 — 빈 목록까지 그대로."""
+    names = [t["function"]["name"] for t in jt.build_tools({"enabled": True}) if t["function"]["name"] != "web_search"]
+    for supported in (["set_timer", "set_volume"], [], names):
+        warm.reset_for_tests()
+        payload = {"enabled": True, "supported_tools": list(supported)}
+        warm.remember_turn(payload)
+        warm.reset_for_tests(keep_file=True)
+        assert warm.load_cache()["jarvis"]["supported_tools"] == list(supported)
+        assert jt.build_tools(warm.load_cache()["jarvis"]) == jt.build_tools(payload)
+
+
 def test_broken_cache_file_is_ignored():
     warm.reset_for_tests()
     os.makedirs(os.path.dirname(warm.warm_cache_path()), exist_ok=True)
@@ -146,6 +158,27 @@ def test_jarvis_prefix_matches_the_real_turn_and_last_mode_goes_last(env):
     warm.remember_turn(None)
     warm.reset_for_tests(keep_file=True)
     assert warm.run() == ["jarvis", "chat"]           # 마지막이 일반 채팅이면 그쪽을 나중에
+
+
+def test_jarvis_prefix_applies_the_same_replay_hygiene_as_the_real_turn(env):
+    """자비스 뷰 정리(묶음 S12)도 워밍업과 실제 턴이 같다 — 도구 부분집합 설정이면 목록 밖 도구 왕복·지난 거절이 둘 다 빠진다."""
+    import Core.memory.tool_turn as tt
+    msgs = [{"role": "assistant", "content": "", "tool_calls": [
+                {"id": "c1", "type": "function", "function": {"name": "launch_app", "arguments": '{"name_or_path": "notepad"}'}}]},
+            {"role": "tool", "tool_call_id": "c1", "content": '{"ok": true, "output": "launched"}'}]
+    db = DatabaseManager()
+    db.insert_log("메모장 켜줘", "메모장 켰어요!\n[도구] launch_app(name_or_path=notepad) ok", "neutral",
+                  tool_turn=tt.serialize_tool_turn(msgs, "메모장 켰어요!"))
+    db.insert_log("서울 날씨 어때?", "죄송해요, 지금은 웹 검색 도구가 없어서 날씨를 확인할 수 없어요.", "neutral")
+    glass = dict(JARVIS, **{f"allow_{c}": c in ("timer", "web") for c in jt.CATEGORIES if c != "memory"})
+    warm.remember_turn(glass)
+    warm.reset_for_tests(keep_file=True)
+    assert warm.run() == ["chat", "jarvis"]
+    jarvis_call = env.sent[1]
+    texts = [m.get("content") for m in jarvis_call["messages"]]
+    assert "메모장 켜줘" not in texts and "서울 날씨 어때?" not in texts and "질문 5" in texts
+    _run_chat({"text": "타이머 30초 맞춰줘", "jarvis": glass})
+    assert env.real_turns[0][:-1] == jarvis_call["messages"][:-1]
 
 
 def test_warmup_does_not_move_the_db_boundary(env, monkeypatch):

@@ -83,16 +83,30 @@ def _names_from(settings: Optional[dict], key: str) -> List[str]:
     return out
 
 
+def supported_client_tools(settings: Optional[dict]) -> Optional[set]:
+    """클라가 실제로 실행하는 도구 이름 집합(jarvis.supported_tools, 선택 — 묶음 S12). 없거나 목록이 아니면 None(제한 없음).
+    안경처럼 카테고리 안의 일부 도구만 구현한 클라가 보낸다 — 카테고리 단위 allow_*만으로는 안경에 도구 38개 중 20여 개가
+    unsupported로만 답하는 도구였고, 기록에 PC 왕복이 있으면 모델이 그중 엉뚱한 것(power·turn_off_display)을 불렀다."""
+    raw = (settings or {}).get("supported_tools")
+    if not isinstance(raw, list):
+        return None
+    return {s.strip() for s in raw if isinstance(s, str) and s.strip()}
+
+
 def build_tools(settings: Optional[dict]) -> List[dict]:
     """jarvis 설정(평면 dict)의 allow_* 토글로 카탈로그를 걸러 OpenAI tools 배열을 만든다.
     저장된 루틴 이름(`routines`)이 오면 routine 도구 설명 끝에 "Saved: a, b"를 붙인다 — 모델이 이름을 모르면
-    "작업 세트 켜줘"를 다른 도구로 오해한다(2026-09-11 배터리 실측, LoRA ON/OFF 모두)."""
+    "작업 세트 켜줘"를 다른 도구로 오해한다(2026-09-11 배터리 실측, LoRA ON/OFF 모두).
+    supported_tools(선택)가 있으면 그 밖의 클라 실행 도구도 뺀다 — 서버 실행 도구(웹·기억)는 카테고리 허용만 본다."""
     settings = settings or {}
     allowed = _allowed_categories(settings)
+    supported = supported_client_tools(settings)
     injections = {tool: (label, _names_from(settings, key)) for tool, key, label in _DESCRIPTION_INJECTIONS}
     tools = []
     for s in CATALOG:
         if s.category not in allowed:
+            continue
+        if supported is not None and not s.server_side and s.name not in supported:
             continue
         t = _to_openai(s)
         label, names = injections.get(s.name, (None, []))
@@ -144,6 +158,21 @@ def risk_for(name: str, args: Optional[dict], settings: Optional[dict]) -> str:
     return "confirm" if bool(settings.get(f"confirm_{group}", True)) else "safe"
 
 
+def restore_text_args(name: str, args: dict) -> dict:
+    """문자열 인자에 문자열이 아닌 값이 왔으면 글자로 되돌린다(JSON 표기 — 3 → "3", True → "true", None → "null"). 본문 XML 폴백(parse._xml_value)은
+    따옴표 없는 값을 JSON으로 읽으므로 번호 라벨("3")이 숫자가 된다 — 그대로 두면 validate_args가 형식 오류로 되돌린다(묶음 S12).
+    모르는 도구·dict가 아닌 인자는 그대로 돌려준다."""
+    spec = get_tool(name)
+    if spec is None or not isinstance(args, dict):
+        return args
+    out = dict(args)
+    for key, value in args.items():
+        schema = spec.parameters.get(key) or {}
+        if schema.get("type") == "string" and not isinstance(value, str):
+            out[key] = json.dumps(value, ensure_ascii=False)
+    return out
+
+
 def _type_ok(value: Any, schema: dict) -> bool:
     """값이 스키마 type과 맞는지. bool은 int의 하위형이라 integer/number에서 명시적으로 배제하고,
     integer는 3.0 같은 정수값 float도 받는다(모델이 숫자를 float로 내는 경우). 모르는 type은 통과."""
@@ -166,17 +195,23 @@ def _type_ok(value: Any, schema: dict) -> bool:
     return True
 
 
+# 빈 값으로 온 필수 인자에 덧붙이는 도구별 안내(모델이 읽는다) — 라벨 없는 취소를 빈 값으로 보내면 클라(PC·안경)가 못 찾는다(묶음 S12).
+_BLANK_REQUIRED_HINTS = {("cancel_timer", "id_or_label"): " — call list_timers and pass the id"}
+
+
 def validate_args(name: str, args: Any) -> Optional[str]:
     """카탈로그 스키마로 인자를 가볍게 검증한다. 문제 없으면 None, 있으면 에러 문자열.
-    (jsonschema 의존 없이 type/required/enum/min/max만 본다 — 클라 왕복 전에 명백한 오류를 걸러낸다)"""
+    (jsonschema 의존 없이 type/required/enum/min/max만 본다 — 클라 왕복 전에 명백한 오류를 걸러낸다)
+    필수 문자열 인자가 빈 값(공백뿐)이면 누락으로 본다 — 클라는 빈 값을 '찾을 수 없음'·실행 오류로 답했다(묶음 S12)."""
     spec = get_tool(name)
     if spec is None:
         return f"unknown_tool: {name}"
     if not isinstance(args, dict):
         return "args must be an object"
     for req in spec.required:
-        if req not in args or args[req] is None:
-            return f"missing required argument: {req}"
+        value = args.get(req)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return f"missing required argument: {req}" + _BLANK_REQUIRED_HINTS.get((name, req), "")
     for key, value in args.items():
         schema = spec.parameters.get(key)
         if schema is None or value is None:

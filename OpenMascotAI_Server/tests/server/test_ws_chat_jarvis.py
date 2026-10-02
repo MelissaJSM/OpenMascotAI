@@ -840,6 +840,48 @@ def test_server_tool_with_web_disabled_returns_category_disabled(env, fake_ddgs)
     assert _tool_payloads(env.seen[1][0]) == [{"ok": False, "error": chat.jarvis_turn._CATEGORY_DISABLED}]
 
 
+def test_client_tool_outside_this_turn_tool_list_is_refused_without_a_tool_request(env):
+    """자비스 턴이 이번 턴 도구 목록에 없는 클라 도구(꺼진 카테고리·supported_tools 밖)를 지어내면 클라 왕복 없이
+    tool_not_available로 되돌린다(묶음 S12 — 안경에 launch_app 요청이 가서 unsupported로만 돌아오던 길을 서버에서 끊는다)."""
+    env.replies.append(_msg("", [("launch_app", {"name_or_path": "notepad"})]))
+    env.replies.append(_msg("이 기기에서는 못 켜요."))
+    ws = FakeWebSocket()
+    _run(ws, {"text": "메모장 켜줘", "jarvis": _jarvis(allow_app=False)})
+    assert ws.requests == []
+    assert _tool_payloads(env.seen[1][0]) == [{"ok": False, "error": chat.jarvis_turn._TOOL_NOT_AVAILABLE}]
+
+    env.replies.append(_msg("", [("power", {"action": "lock"})]))
+    env.replies.append(_msg("이 기기에서는 못 해요."))
+    ws = FakeWebSocket()
+    _run(ws, {"text": "크롬 닫아줘", "jarvis": _jarvis(supported_tools=["set_timer"])})
+    assert ws.requests == []
+    assert _tool_payloads(env.seen[3][0]) == [{"ok": False, "error": chat.jarvis_turn._TOOL_NOT_AVAILABLE}]
+
+
+_XML_TIMER = ("네, 2분 맞춰 둘게요!\n\n<tool_call>\n<function=set_timer>\n<parameter=seconds>\n120\n</parameter>\n"
+              "<parameter=label>\n3\n</parameter>\n</function>\n</tool_call>")
+
+
+def test_xml_tool_call_in_content_runs_as_a_normal_call(env, caplog):
+    """네이티브 파싱이 실패해 Qwen XML 꼴 툴콜이 본문으로 오면 폴백이 읽어 정상 호출로 실행한다(묶음 S12) — 문자열 인자의
+    숫자처럼 보이는 값은 글자로 되돌리고, 한마디·되먹임 메시지에는 툴콜 글자를 싣지 않으며, 로그에 출처를 남긴다."""
+    env.replies.append(_msg(_XML_TIMER))
+    env.replies.append(_msg("2분 타이머 맞췄어요!"))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, output="타이머 '3' 2분 (id 1)")
+
+    with caplog.at_level(logging.INFO, logger="server.handlers"):
+        _run(ws, {"text": "타이머 이분 맞춰줘", "jarvis": _jarvis()}, resolver=resolver)
+    req = ws.requests[0]
+    assert req["name"] == "set_timer" and json.loads(req["args_json"]) == {"seconds": 120, "label": "3"}
+    assert req["say"] == "네, 2분 맞춰 둘게요!"
+    call_msg = next(m for m in env.seen[1][0] if m.get("tool_calls"))
+    assert "<tool_call" not in call_msg["content"] and "<function=" not in call_msg["content"]
+    assert any("fallback-parsed" in r.getMessage() and "xml" in r.getMessage() for r in caplog.records)
+
+
 def test_server_tool_error_is_returned_to_the_model(env, monkeypatch):
     monkeypatch.setattr(chat.web_tools, "run_ddgs_search", lambda *a: [])
     env.replies.append(_msg("", [("web_search", {"query": "없는것"})]))
@@ -1042,6 +1084,27 @@ def test_jarvis_turn_asks_for_tool_replay_but_web_only_turn_does_not(env, monkey
     assert seen == [True, False]
 
 
+def test_jarvis_turn_passes_this_turn_tool_names_for_replay_hygiene(env, monkeypatch):
+    """자비스 턴은 이번 턴 도구 이름 집합(replay_names)을 넘긴다 — 복원 뷰가 목록 밖 도구의 왕복을 뺀다(묶음 S12).
+    web_only(일반 채팅) 턴은 복원 뷰가 아니라 넘기지 않는다."""
+    seen = []
+
+    def fake_fetch(db, tok, ctx, **kw):
+        seen.append(kw.get("replay_names"))
+        return [], ""
+
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", fake_fetch)
+    glass = _jarvis(**{f"allow_{c}": c in ("timer", "web") for c in jarvis_tools.CATEGORIES if c != "memory"})
+    env.replies.append(_msg("안녕!"))
+    _run(FakeWebSocket(), {"text": "안녕", "jarvis": glass})
+    monkeypatch.setattr(server_config.LLM, "CHAT_WEB_TOOLS", True)
+    env.replies.append(_msg("안녕!"))
+    _run(FakeWebSocket(), {"text": "안녕"})
+    assert seen[0] == frozenset(t["function"]["name"] for t in jarvis_tools.build_tools(glass))
+    assert "set_timer" in seen[0] and "launch_app" not in seen[0]
+    assert seen[1] is None
+
+
 def test_guard_drops_replayed_history_as_whole_blocks(env, monkeypatch):
     """복원된 히스토리(user → assistant(tool_calls) → tool → assistant)는 블록째 빠져야 한다 —
     2메시지 단위로 자르면 assistant(tool_calls) 없는 tool 메시지가 남아 템플릿이 깨진다."""
@@ -1118,3 +1181,41 @@ def test_quiet_mode_skips_synthesis_on_the_legacy_jarvis_turn(env, monkeypatch):
     _run(ws, {"text": "기분 어때", "jarvis": _jarvis(), "tts": False})
     assert ws.sent[-1]["op"] == "chat_result" and ws.sent[-1]["audio_filename"] is None
     assert tts == []
+
+
+
+def test_legacy_guard_retries_a_false_done_with_tools_forced(env, monkeypatch):
+    """비스트리밍 자비스 턴도 같은 가드 — 첫 답을 버리고 tool_choice=required로 한 번 다시 부른다(묶음 S12)."""
+    seen_kw = []
+    replies = [_msg("네, 60초 타이머 맞춰놨어요!"), _msg("", [("set_timer", {"seconds": 60})]), _msg("맞췄어요!")]
+
+    def fake_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0, use_lora=False,
+                  measured_prompt_tokens=None, **kw):
+        seen_kw.append(kw)
+        return replies.pop(0)
+
+    monkeypatch.setattr(chat.llm_handler, "run_jarvis_turn", fake_turn)
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, output="ok")
+
+    _run(ws, {"text": "타이머 60초 맞춰줘", "jarvis": _jarvis()}, resolver=resolver)
+    assert [r["name"] for r in ws.requests] == ["set_timer"]
+    assert seen_kw[1] == {"tool_choice": "required"} and seen_kw[0] == {} and seen_kw[2] == {}
+    assert next(f for f in ws.sent if f.get("op") == "chat_result")["llm_response"] == "맞췄어요!"
+
+
+
+def test_legacy_guard_rejects_a_forced_call_outside_the_requested_category(env, monkeypatch):
+    replies = [_msg("네, 60초 타이머 맞춰놨어요!"), _msg("", [("set_mute", {"on": True})])]
+
+    def fake_turn(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0, use_lora=False,
+                  measured_prompt_tokens=None, **kw):
+        return replies.pop(0)
+
+    monkeypatch.setattr(chat.llm_handler, "run_jarvis_turn", fake_turn)
+    ws = FakeWebSocket()
+    _run(ws, {"text": "타이머 60초 맞춰줘", "jarvis": _jarvis()})
+    assert ws.requests == []
+    assert next(f for f in ws.sent if f.get("op") == "chat_result")["llm_response"] == "네, 60초 타이머 맞춰놨어요!"

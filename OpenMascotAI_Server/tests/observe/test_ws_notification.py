@@ -163,3 +163,15 @@ def test_quiet_mode_single_notification_has_no_audio(env, monkeypatch):
                         "reason": "[A] 알림 감지 반응", "emotion": "Neutral",
                         "audio_filename": None, "audio_url": None}]
     assert env.tts == [] and len(env.logged) == 1
+
+
+
+def test_timer_expiry_prompt_says_the_time_is_already_up():
+    """타이머 만료 알림(PC·안경 모두 app_name "타이머") — 괄호 속 길이·시각은 예약했던 값이고 이미 끝났다는 것을 프롬프트가 못 박는다
+    (묶음 S12: "(40초)"를 "40초 남았어요"로 읽은 실측). 다른 앱 알림 프롬프트는 그대로다."""
+    timer = notification_handler.notification_prompt("타이머", "'타이머' 시간이 됐어요 (40초 타이머)")
+    assert "'타이머' 시간이 됐어요 (40초 타이머)" in timer
+    assert "이미" in timer and "남은 시간이 아니" in timer and "끝났" in timer
+    other = notification_handler.notification_prompt("KakaoTalk", "회의 10분 전")
+    assert "남은 시간이 아니" not in other
+    assert other == notification_handler.notification_prompt("KakaoTalk", "회의 10분 전")

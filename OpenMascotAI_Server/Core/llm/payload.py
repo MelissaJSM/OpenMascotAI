@@ -423,8 +423,9 @@ def _build_base_payload(p, messages: list, dynamic_max_tokens: int, use_think: b
 
 
 def _apply_tools_and_grammar(payload: dict, tools: Optional[list], json_schema: Optional[dict],
-                             grammar: Optional[str]) -> None:
-    """json_schema·grammar·tools(+tool_choice)를 payload에 제자리로 얹는다(순서 유지)."""
+                             grammar: Optional[str], tool_choice: str = "auto") -> None:
+    """json_schema·grammar·tools(+tool_choice)를 payload에 제자리로 얹는다(순서 유지). tool_choice는 보통 auto — 자비스 허위 완료
+    가드의 재시도만 required(도구를 부르게 민다, 묶음 S12)."""
     if json_schema:
         payload["json_schema"] = json_schema
 
@@ -434,7 +435,7 @@ def _apply_tools_and_grammar(payload: dict, tools: Optional[list], json_schema: 
 
     if tools:
         payload["tools"] = tools
-        payload["tool_choice"] = "auto"
+        payload["tool_choice"] = tool_choice or "auto"
 
 
 def _apply_lora_fields(payload: dict, p, jarvis_turn: bool, use_lora: bool, lora_off: bool) -> None:
@@ -456,7 +457,8 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
                          max_response_tokens: Optional[int] = None,
                          measured_prompt_tokens: Optional[int] = None,
                          grammar: Optional[str] = None,
-                         purpose: str = "chat") -> dict:
+                         purpose: str = "chat",
+                         tool_choice: str = "auto") -> dict:
     """요청 payload 조립 — 컨텍스트 예산·max_tokens 계산·이미지 인라인 포함.
     _execute_llm_request(비스트리밍)와 generate_chat_response_stream(스트리밍)이 공유한다.
     payload는 "stream": False를 기본 포함한다 — 스트리밍 호출자는 이 키를 True로 덮어쓴다.
@@ -472,7 +474,7 @@ def _prepare_llm_payload(messages, image_paths: Optional[List[str]] = None, use_
     messages = _finalize_messages(messages, image_paths)
     payload = _build_base_payload(p, messages, dynamic_max_tokens, use_think, id_slot, tools,
                                   jarvis_turn, json_schema, grammar)
-    _apply_tools_and_grammar(payload, tools, json_schema, grammar)
+    _apply_tools_and_grammar(payload, tools, json_schema, grammar, tool_choice)
     _apply_lora_fields(payload, p, jarvis_turn, use_lora, lora_off)
 
     # temperature 미지정(None) 시에는 키를 넣지 않아 llama-server 기동 기본값을 그대로 쓴다.

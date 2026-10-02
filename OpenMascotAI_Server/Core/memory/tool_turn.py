@@ -22,10 +22,13 @@ REPLAY_OUTPUT_CHARS = 200
 REPLAY_ARG_CHARS = 120
 # 한 턴에 저장하는 메시지 수 상한(max_calls 8 × (호출+결과) + 여유) — 넘으면 저장하지 않는다(평문 뷰로 폴백).
 REPLAY_MAX_MESSAGES = 40
+# 되살릴 때 도구 결과에서 빼는 키 — 예약형 도구의 pending·note는 그 턴에 완료를 지어내지 않게 하는 표식이라 기록에는 필요 없고,
+# 학습 데이터에 한 번도 없는 키다(파인튜닝 점검, 묶음 S12). DB에는 그대로 남는다.
+REPLAY_DROP_RESULT_KEYS = ("pending", "note")
 
 _ELLIPSIS = "…"
-# 파서 폴백으로 content에 새어 든 <tool_call> 텍스트 — 한마디로 되살리지 않는다(handler._TOOL_CALL_SENTINEL과 같은 값).
-_TOOL_CALL_TAG = "<tool_call"
+# 파서 폴백으로 content에 새어 든 툴콜 텍스트 — 한마디로 되살리지 않는다(handler._TOOL_CALL_SENTINELS와 같은 값 — XML 꼴 포함).
+_TOOL_CALL_TAGS = ("<tool_call", "<function=")
 
 
 def _cut(text: str, limit: int) -> str:
@@ -73,7 +76,9 @@ def _clean_say(content) -> str:
     """assistant(tool_calls)의 한마디 — 모델이 낸 평문만. <tool_call 폴백 텍스트는 그 앞까지만 남긴다."""
     if not isinstance(content, str):
         return ""
-    return content.split(_TOOL_CALL_TAG, 1)[0].strip()
+    for tag in _TOOL_CALL_TAGS:
+        content = content.split(tag, 1)[0]
+    return content.strip()
 
 
 def serialize_tool_turn(loop_messages: List[dict], final_text: str) -> Optional[str]:
@@ -146,14 +151,56 @@ def deserialize_tool_turn(text) -> Optional[dict]:
     return {"messages": msgs, "final": final if isinstance(final, str) else ""}
 
 
+def _replay_tool_content(content: str) -> str:
+    """되살릴 도구 결과 — JSON이면 REPLAY_DROP_RESULT_KEYS를 뺀다(키 순서 유지), 아니면 그대로."""
+    try:
+        obj = json.loads(content)
+    except (TypeError, ValueError):
+        return content
+    if not isinstance(obj, dict) or not any(k in obj for k in REPLAY_DROP_RESULT_KEYS):
+        return content
+    return json.dumps({k: v for k, v in obj.items() if k not in REPLAY_DROP_RESULT_KEYS}, ensure_ascii=False)
+
+
+def _replay_view(data: dict) -> List[dict]:
+    """deserialize_tool_turn 결과의 메시지들을 프롬프트에 실을 모양으로 — 도구 결과의 pending·note를 뺀다."""
+    out = []
+    for m in data["messages"]:
+        if m.get("role") == "tool":
+            m = {**m, "content": _replay_tool_content(m.get("content") or "")}
+        out.append(m)
+    return out
+
+
 def replay_messages(text, fallback_final: str) -> Optional[List[dict]]:
     """프롬프트에 되살릴 메시지들 — [assistant(tool_calls), tool, …, assistant(final)]. 저장된 final이 비면
-    fallback_final(로그 assistant 원문에서 요약 줄을 걷어낸 것)을 쓴다. 되살릴 수 없으면 None."""
+    fallback_final(로그 assistant 원문에서 요약 줄을 걷어낸 것)을 쓴다. 되살릴 수 없으면 None. 도구 결과의 pending·note는 뺀다."""
     data = deserialize_tool_turn(text)
     if data is None:
         return None
     final = data["final"] or (fallback_final or "")
-    return [*data["messages"], {"role": "assistant", "content": final}]
+    return [*_replay_view(data), {"role": "assistant", "content": final}]
+
+
+def call_names(data: dict) -> List[str]:
+    """deserialize_tool_turn 결과의 툴콜 이름(순서대로) — 자비스 뷰 정리(facts.replay_keep)가 이번 턴 도구 목록과 맞춰 본다."""
+    return [tc["function"]["name"] for m in data["messages"] for tc in (m.get("tool_calls") or [])]
+
+
+def failure_errors(data: dict) -> Optional[List[str]]:
+    """도구 결과가 전부 실패면 그 오류 코드 목록, 하나라도 성공했거나 결과를 읽을 수 없으면 None."""
+    errors = []
+    for m in data["messages"]:
+        if m.get("role") != "tool":
+            continue
+        try:
+            obj = json.loads(m.get("content") or "")
+        except (TypeError, ValueError):
+            return None
+        if not isinstance(obj, dict) or obj.get("ok"):
+            return None
+        errors.append(str(obj.get("error") or ""))
+    return errors or None
 
 
 def replay_tokens(text, tokenizer=None, fallback_final: str = "") -> int:
@@ -163,7 +210,7 @@ def replay_tokens(text, tokenizer=None, fallback_final: str = "") -> int:
         return 0
     from Core.memory.facts import estimate_tokens      # facts가 이 모듈을 import한다 — 순환 방지용 지연 import
     parts = []
-    for m in data["messages"]:
+    for m in _replay_view(data):
         parts.append(m.get("content") or "")
         for tc in m.get("tool_calls") or []:
             parts.append(tc["function"]["name"])

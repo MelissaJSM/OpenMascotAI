@@ -3,9 +3,11 @@
 # 자비스 도구 카탈로그 — 모델 출력(llama-server 응답 message)에서 도구 호출을 파싱한다.
 # 진입점: jarvis/turn.py의 도구 루프가 매 LLM 호출 뒤 parse_tool_calls를 부른다. Core.jarvis 안에서 유일하게
 # 다른 모듈을 import하지 않는 독립 모듈(카탈로그를 모르므로 이름 검증은 schema.validate_args 몫).
+# 폴백은 JSON 꼴(<tool_call>{...}</tool_call>·본문 전체 JSON)과 Qwen XML 꼴(<tool_call><function=…><parameter=…>, 묶음 S12 —
+# 네이티브 파싱이 실패하면 호출이 통째로 사라지고 한마디만 나가던 경로)을 읽는다. 출처는 ToolCall.source(native·json·xml).
 # EN: Extracts ToolCall objects from an LLM response message — native OpenAI tool_calls first, then a
-#     one-shot fallback for <tool_call>{...}</tool_call> tags or a bare JSON object in content.
-#     Called by the Jarvis tool loop in jarvis/turn.py.
+#     one-shot fallback for <tool_call>{...}</tool_call> tags, Qwen XML <function=...> calls or a bare JSON object
+#     in content. Called by the Jarvis tool loop in jarvis/turn.py.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -27,6 +29,7 @@ class ToolCall:
     args: dict
     error: Optional[str] = None   # 인자 JSON 오류 등 — 클라 왕복 없이 tool 메시지로 되돌린다
     extra: Optional[dict] = None  # 프로바이더 확장(Gemini extra_content.google.thought_signature) — 되먹임에 그대로 싣는다
+    source: str = "native"        # native(네이티브 tool_calls) · json · xml(본문 폴백 — 로그에 빈도를 남긴다, 묶음 S12)
 
 
 def new_call_id() -> str:
@@ -36,6 +39,29 @@ def new_call_id() -> str:
 
 # content 폴백용 — Qwen/Hermes 계열이 네이티브 파싱 없이 낼 때의 <tool_call>{json}</tool_call> 태그.
 _TOOL_CALL_TAG = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
+# Qwen3.5+/3.8 XML 꼴 — 채팅 템플릿이 툴콜을 이렇게 렌더한다(문자열 인자는 원문, 그 밖은 tojson).
+_XML_CALL = re.compile(r"<tool_call>\s*<function=([^>\s]+)>\s*(.*?)\s*</function>\s*</tool_call>", re.DOTALL)
+_XML_PARAM = re.compile(r"<parameter=([^>\s]+)>\n?(.*?)\n?</parameter>", re.DOTALL)
+
+
+def _xml_value(raw: str):
+    """템플릿 역변환 — 문자열은 원문 그대로, 그 밖(숫자·불리언·배열·객체)은 tojson으로 실렸다. JSON으로 읽히는 값은 그 값
+    (따옴표로 감싼 문자열은 따옴표를 벗긴 값), 아니면 문자열. 문자열 인자인데 숫자·null처럼 보이는 값("3"·"null")은
+    schema.restore_text_args가 글자로 되돌린다."""
+    s = raw.strip("\n")
+    try:
+        return json.loads(s)
+    except (TypeError, ValueError):
+        return s
+
+
+def _xml_calls(content: str) -> List[ToolCall]:
+    """본문의 XML 꼴 툴콜들 → ToolCall(source="xml")."""
+    calls = []
+    for m in _XML_CALL.finditer(content):
+        args = {k: _xml_value(v) for k, v in _XML_PARAM.findall(m.group(2))}
+        calls.append(ToolCall(id=new_call_id(), name=m.group(1), args=args, source="xml"))
+    return calls
 
 
 def _coerce_args(raw: Any) -> Tuple[dict, Optional[str]]:
@@ -60,19 +86,20 @@ def _coerce_args(raw: Any) -> Tuple[dict, Optional[str]]:
 
 
 def _from_obj(obj: dict, call_id: Optional[str] = None) -> Optional[ToolCall]:
-    """{"name":..., "arguments"|"parameters": {...}} 형태의 dict 하나를 ToolCall로."""
+    """{"name":..., "arguments"|"parameters": {...}} 형태의 dict 하나를 ToolCall로(본문 JSON 폴백 — source="json")."""
     name = obj.get("name")
     if not isinstance(name, str) or not name:
         return None
     raw_args = obj.get("arguments", obj.get("parameters"))
     args, err = _coerce_args(raw_args)
-    return ToolCall(id=call_id or new_call_id(), name=name, args=args, error=err)
+    return ToolCall(id=call_id or new_call_id(), name=name, args=args, error=err, source="json")
 
 
 def parse_tool_calls(message: Optional[dict]) -> List[ToolCall]:
     """llama-server 응답 message에서 도구 호출을 뽑는다.
     1) message.tool_calls(OpenAI 포맷, --jinja 네이티브 파싱) 우선
-    2) 없으면 content의 <tool_call>{...}</tool_call> 또는 content 전체가 {"name":..,"arguments"|"parameters":..}인 경우 1회 폴백
+    2) 없으면 content의 <tool_call>{...}</tool_call>, Qwen XML 꼴(<tool_call><function=…>), 또는 content 전체가
+       {"name":..,"arguments"|"parameters":..}인 경우 1회 폴백
     평문이면 []."""
     if not message:
         return []
@@ -105,6 +132,9 @@ def parse_tool_calls(message: Optional[dict]) -> List[ToolCall]:
         if isinstance(obj, dict):
             tc = _from_obj(obj)
             if tc: calls.append(tc)
+    if calls:
+        return calls
+    calls = _xml_calls(content)
     if calls:
         return calls
     stripped = content.strip()

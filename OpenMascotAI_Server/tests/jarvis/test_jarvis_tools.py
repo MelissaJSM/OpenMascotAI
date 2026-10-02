@@ -476,3 +476,84 @@ def test_enum_and_range_schemas_carry_no_duplicate_description():
                 assert desc != "|".join(schema["enum"]), (spec.name, key)
             if "minimum" in schema and "maximum" in schema:
                 assert desc != f"{schema['minimum']}-{schema['maximum']}", (spec.name, key)
+
+
+def test_validate_args_treats_blank_required_strings_as_missing():
+    """필수 문자열 인자가 빈 값이면 누락으로 되돌린다(클라 왕복 없음 — 클라는 빈 값을 '찾을 수 없음'으로 답했다, 묶음 S12).
+    선택 인자의 빈 값은 그대로 둔다."""
+    assert jt.validate_args("set_alarm", {"time": ""}) == "missing required argument: time"
+    assert jt.validate_args("launch_app", {"name_or_path": "   "}) == "missing required argument: name_or_path"
+    assert jt.validate_args("set_timer", {"seconds": 5, "label": ""}) is None
+    assert jt.validate_args("launch_app", {"name_or_path": "notepad"}) is None
+
+
+def test_validate_args_blank_cancel_label_points_to_list_timers():
+    """라벨 없는 취소("타이머 꺼줘")를 빈 값으로 보내면 클라가 못 찾는다 — 목록에서 번호를 찾아 다시 부르게 알려 준다."""
+    err = jt.validate_args("cancel_timer", {"id_or_label": ""})
+    assert err.startswith("missing required argument: id_or_label") and "list_timers" in err
+
+
+def test_build_tools_limits_client_tools_to_supported_tools_when_given():
+    """jarvis.supported_tools(선택, 묶음 S12) — 클라가 실제로 실행하는 도구 이름 목록. 있으면 그 밖의 클라 실행 도구를 빼고,
+    서버 실행 도구(웹·기억)는 카테고리 허용만 본다. 없거나 목록이 아니면 종전 그대로(구 클라·PC)."""
+    glass = {f"allow_{c}": c in ("timer", "media", "web", "system", "display") for c in jt.CATEGORIES if c != "memory"}
+    supported = ["set_timer", "cancel_timer", "list_timers", "set_volume", "set_brightness", "media_control"]
+    names = [t["function"]["name"] for t in jt.build_tools({**glass, "supported_tools": supported})]
+    assert set(names) == set(supported) | {"web_search", "read_webpage", "remember_fact", "forget_fact"}
+    assert "power" in [t["function"]["name"] for t in jt.build_tools(glass)]          # 없으면 종전 그대로
+    assert jt.build_tools({**glass, "supported_tools": "set_timer"}) == jt.build_tools(glass)   # 목록이 아니면 무시
+    off = {**glass, "allow_timer": False, "supported_tools": supported}
+    assert "set_timer" not in [t["function"]["name"] for t in jt.build_tools(off)]  # 카테고리가 꺼지면 목록에 있어도 뺀다
+
+
+def test_undo_last_description_agrees_with_the_jarvis_addendum():
+    """undo_last 설명이 지시문의 "'취소'·'되돌려'는 직전에 실제로 한 동작 기준, 대상이 불분명하면 되묻는다"와 어긋나지 않는다
+    (예전 설명 "(no need to ask which)"는 되묻기를 막았다 — 데이터 분석 관찰, 묶음 S12). 취소·되돌려 단서는 남긴다."""
+    desc = jt.get_tool("undo_last").description
+    assert "no need to ask" not in desc and "취소" in desc and "되돌려" in desc
+
+
+# ── Qwen XML 툴콜 폴백(묶음 S12) ─────────────────────────────────────────────────
+# llama-server 네이티브 파싱이 실패해 Qwen3.8 XML 꼴 툴콜이 본문으로 새면 호출이 통째로 사라지고 앞의 한마디("맞춰 둘게요")만
+# 나갔다(파인튜닝 점검 결함 M6) — 폴백이 이 꼴도 읽어 정상 호출로 실행한다(위험·확인 파이프라인 그대로, 출처 xml 표시).
+
+def test_parse_tool_calls_reads_qwen_xml_fallback():
+    content = ("네, 2분 맞춰 둘게요!\n\n<tool_call>\n<function=set_timer>\n<parameter=seconds>\n120\n</parameter>\n"
+               "<parameter=label>\n라면\n</parameter>\n</function>\n</tool_call>")
+    calls = jt.parse_tool_calls({"content": content})
+    assert [(c.name, c.args, c.source) for c in calls] == [("set_timer", {"seconds": 120, "label": "라면"}, "xml")]
+
+
+def test_parse_tool_calls_xml_values_keep_multiline_text_and_json_scalars():
+    content = ("<tool_call>\n<function=type_text>\n<parameter=text>\n줄1\n줄2\n</parameter>\n</function>\n</tool_call>"
+               "<tool_call>\n<function=set_mute>\n<parameter=on>\ntrue\n</parameter>\n</function>\n</tool_call>")
+    calls = jt.parse_tool_calls({"content": content})
+    assert [(c.name, c.args) for c in calls] == [("type_text", {"text": "줄1\n줄2"}), ("set_mute", {"on": True})]
+
+
+def test_parse_tool_calls_native_and_json_fallback_sources():
+    native = {"tool_calls": [{"id": "a", "function": {"name": "get_volume", "arguments": "{}"}}]}
+    assert jt.parse_tool_calls(native)[0].source == "native"
+    tagged = {"content": '<tool_call>{"name": "get_volume", "arguments": {}}</tool_call>'}
+    assert jt.parse_tool_calls(tagged)[0].source == "json"
+
+
+def test_restore_text_args_turns_json_scalars_back_into_text_for_string_params():
+    """XML 꼴은 문자열 인자를 따옴표 없이 싣는다 — "3"(번호)이 3으로 읽히면 문자열 인자에는 다시 글자로 돌린다."""
+    assert jt.restore_text_args("cancel_timer", {"id_or_label": 3}) == {"id_or_label": "3"}
+    assert jt.restore_text_args("set_timer", {"seconds": 120, "label": 30}) == {"seconds": 120, "label": "30"}
+    assert jt.restore_text_args("set_mute", {"on": True}) == {"on": True}
+    assert jt.restore_text_args("type_text", {"text": True}) == {"text": "true"}
+    assert jt.restore_text_args("없는_도구", {"x": 1}) == {"x": 1}
+
+
+
+def test_xml_fallback_null_and_quoted_values():
+    """XML 폴백(검토 사소 b) — 문자열 인자의 null은 누락이 아니라 글자 "null", 따옴표로 감싼 값은 따옴표를 벗긴다."""
+    content = ('<tool_call>\n<function=set_timer>\n<parameter=seconds>\n30\n</parameter>\n'
+               '<parameter=label>\n"라면"\n</parameter>\n</function>\n</tool_call>')
+    assert jt.parse_tool_calls({"content": content})[0].args == {"seconds": 30, "label": "라면"}
+    null = '<tool_call>\n<function=cancel_timer>\n<parameter=id_or_label>\nnull\n</parameter>\n</function>\n</tool_call>'
+    call = jt.parse_tool_calls({"content": null})[0]
+    assert jt.restore_text_args(call.name, call.args) == {"id_or_label": "null"}
+    assert jt.restore_text_args("set_timer", {"seconds": 30, "label": None}) == {"seconds": 30, "label": "null"}

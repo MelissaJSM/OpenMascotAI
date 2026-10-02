@@ -42,6 +42,10 @@ WARM_CACHE_NAME = "warm_cache.json"        # DB 파일과 같은 폴더(data/) �
 MODE_CHAT, MODE_JARVIS = "chat", "jarvis"
 # 남길 자비스 설정 — 도구 목록(jarvis.schema.build_tools)과 페이로드 LoRA를 정하는 입력만. allow_* 토글은 접두로 고른다.
 _LIST_KEYS = ("routines", "app_aliases", "site_aliases")
+# 클라가 실제로 실행하는 도구 이름 목록(jarvis.supported_tools, 묶음 S12) — 빈 목록도 뜻이 있어(클라 도구 없음) 그대로 저장한다.
+_SUPPORTED_KEY = "supported_tools"
+_SUPPORTED_MAX_ITEMS = 200
+_SUPPORTED_ITEM_MAX_CHARS = 64
 _LIST_MAX_ITEMS = 50                       # 이름 목록 상한(파일 크기 보호 — 프롬프트에는 schema가 10개·200자까지만 싣는다)
 # 이름 하나의 상한 — schema._names_from은 합계가 200자를 넘는 이름에서 멈추므로 200자보다 긴 이름은 잘라도 결과가 같다
 _LIST_ITEM_MAX_CHARS = 1000
@@ -92,7 +96,7 @@ def _current_locked() -> dict:
 
 
 def _sanitize_jarvis(jarvis) -> dict:
-    """클라 jarvis 페이로드에서 도구 목록·LoRA를 정하는 값만 고른다 — enabled·use_lora·allow_*·루틴/별칭 이름 목록.
+    """클라 jarvis 페이로드에서 도구 목록·LoRA를 정하는 값만 고른다 — enabled·use_lora·allow_*·루틴/별칭 이름 목록·supported_tools.
     allow_* 값은 실제 턴(schema._allowed_categories)처럼 bool()로 읽어 둔다 — 다시 만든 tools가 실제 턴과 같아야 한다."""
     if not isinstance(jarvis, dict):
         return {}
@@ -106,6 +110,9 @@ def _sanitize_jarvis(jarvis) -> dict:
             names = [s[:_LIST_ITEM_MAX_CHARS] for s in items if isinstance(s, str)][:_LIST_MAX_ITEMS]
             if names:
                 out[key] = names
+    supported = jarvis.get(_SUPPORTED_KEY)
+    if isinstance(supported, list):
+        out[_SUPPORTED_KEY] = [s[:_SUPPORTED_ITEM_MAX_CHARS] for s in supported if isinstance(s, str)][:_SUPPORTED_MAX_ITEMS]
     return out
 
 
@@ -203,7 +210,7 @@ def _warm_tool_turn(jarvis, web_only, cancel) -> None:
     mode = jarvis_turn.tool_turn_settings(jarvis, web_only=web_only)
     view_info = {}
     history, memory_block = _fetch_view(view_reserve_tokens=mode.tools_tokens, replay_tools=not web_only,
-                                        view_key=mode.view_key, view_info=view_info)
+                                        replay_names=mode.replay_names, view_key=mode.view_key, view_info=view_info)
     messages = mode.builder("", history, "", has_image=False, memory_block=memory_block, activity_block="")
     view_info["rebuild_system"] = jarvis_turn.system_rebuilder(mode.builder, "", False, "")
     messages, _, measured = context_guard.fit_messages_to_context(

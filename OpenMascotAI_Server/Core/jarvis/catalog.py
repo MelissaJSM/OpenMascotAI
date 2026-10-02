@@ -287,8 +287,10 @@ CATALOG: List[ToolSpec] = [
               "value": _s("tab name / on|off / corner / character name")},
              ("action",), dynamic_risk=_mascot_risk),
     ToolSpec("mascot_status", "self", "Observe mode, TTS, character, server connection status"),
+    # 설명은 자비스 지시문("'취소'·'되돌려'는 직전에 실제로 한 동작 기준, 대상이 불분명하면 되묻는다")과 맞춘다 — 예전 "(no need to ask
+    # which)"는 되묻기를 막아 지시문과 어긋났다(데이터 분석 관찰, 묶음 S12). 직전 동작이 기준이라는 단서는 남긴다.
     ToolSpec("undo_last", "self",
-             "Undo the last action(s) done this session — call it directly when the user says 취소/되돌려 (no need to ask which)",
+             "Undo the last action(s) done this session — for 취소/되돌려, the action just done",
              {"steps": _i("default 1", 1, 5)}),
     ToolSpec("list_undo", "self", "List actions undo_last can revert"),
     ToolSpec("routine", "self",

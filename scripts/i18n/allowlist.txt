@@ -46,6 +46,7 @@ keep OpenMascotAI_Server/Core/emotion/analyzer.py   # 감정 모델 출력 라�
 keep OpenMascotAI_Server/Core/emotion/onnx_classifier.py   # 모델 폴더 검증 예외(메인 서버 로그)
 keep OpenMascotAI_Server/Core/emotion/onnx_device.py   # GPU 고정 실패 경고(로그 전용)
 keep OpenMascotAI_Server/Core/jarvis/catalog.py   # 자비스 도구 설명·결과(LLM 전용)
+keep OpenMascotAI_Server/Core/jarvis/claims.py   # 요청·완료·거절 판정 패턴(사용자 발화·LLM 답 매칭)
 keep OpenMascotAI_Server/Core/jarvis/risk.py   # 위험 도구 이름·별칭 매칭 키(LLM 전용)
 keep OpenMascotAI_Server/Core/jarvis/say.py   # 상태 안내 문구(LLM 전용)
 keep OpenMascotAI_Server/Core/jarvis/turn.py   # 자비스 턴 결과·프롬프트 조각(LLM 전용)

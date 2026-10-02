@@ -65,9 +65,19 @@ class Utterance:
     label: str = ""                                 # 로그 한 줄에 붙일 꼬리(예: "App: KakaoTalk")
 
 
+# 타이머·알람·리마인더 만료 알림의 app_name — PC 클라(JarvisHost.PumpAnnounce)와 안경(AnnounceQueue.TIMER_APP)이 같은 값을 보낸다.
+TIMER_APP_NAME = "타이머"
+# 만료 알림에만 덧붙이는 줄(묶음 S12) — 본문 괄호 속 길이·시각("(40초 타이머)")을 "40초 남았어요"로 읽은 실측이 있었다.
+# 만료 = 이미 지났다는 것을 못 박는다. 다른 앱 알림의 프롬프트는 예전과 같다.
+_TIMER_EXPIRED_LINE = ("이 알림은 예약해 둔 타이머·알람·리마인더가 방금 끝났다는 뜻입니다. 괄호 속 길이·시각은 예약했던 값이고, "
+                       "남은 시간이 아니라 이미 다 된 것입니다. 끝났다고 알려 주세요.\n")
+
+
 def notification_prompt(app_name, content) -> str:
     """알림 상황 프롬프트 — 페르소나(컨셉)는 _build_notification_messages가 system에 이미 넣는다. user 쪽에 또 붙이면
-    알림마다 컨셉 길이만큼 재평가가 늘어 빼었다(보고서 P5, 스트리밍·단발 공용)."""
+    알림마다 컨셉 길이만큼 재평가가 늘어 빼었다(보고서 P5, 스트리밍·단발 공용). 타이머 만료 알림(TIMER_APP_NAME)에만
+    "이미 끝났다"는 줄을 더한다(묶음 S12)."""
+    expired = _TIMER_EXPIRED_LINE if app_name == TIMER_APP_NAME else ""
     return (
         "--------------------------------------------------\n"
         "!!! 시스템 지침: 알림에 대한 응답!!!\n"
@@ -75,6 +85,7 @@ def notification_prompt(app_name, content) -> str:
         f"Content Summary / Image Context: {content}\n"
         "--------------------------------------------------\n"
         "작업: 방금 화면에서 시스템 알림 또는 메시지를 받았습니다.\n"
+        f"{expired}"
         "캐릭터 컨셉을 반드시 맞춰서 행동하고 알림과 관련된 말을 하세요. 짧게 하세요\n"
         "JSON을 출력하지 말고 자연스럽게 말하세요."
     )

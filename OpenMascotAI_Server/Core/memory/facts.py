@@ -27,7 +27,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 import Core.runtime.server_config as server_config
 import Core.memory.tool_turn as tool_turn
-from Core.jarvis import TOOL_SUMMARY_PREFIX
+from Core.jarvis import TOOL_SUMMARY_PREFIX, claims
+from Core.jarvis.done_guard import NOT_EXECUTED_NOTE
 
 # 토크나이저 미로드 시 근사치 (한국어 기준 대략 2.5글자 = 1토큰, 보수적으로 잡음)
 CHARS_PER_TOKEN = 2.5
@@ -188,8 +189,8 @@ def strip_tool_summary(text):
     새 주석 형식을 넣으면 흉내 낼 대상이 하나 더 생길 뿐이다.
 
     규칙(의도적으로 보수적):
-    - 텍스트 **끝**에서부터 빈 줄과 `TOOL_SUMMARY_PREFIX`(또는 `CANCELLED_MARKER_PREFIX`)로
-      **줄이 시작하는** 줄만 걷어낸다.
+    - 텍스트 **끝**에서부터 빈 줄과 `TOOL_SUMMARY_PREFIX`(또는 `CANCELLED_MARKER_PREFIX`, 허위 완료 가드 표시
+      `NOT_EXECUTED_NOTE` — 묶음 S12)로 **줄이 시작하는** 줄만 걷어낸다.
       들여쓴 줄·따옴표로 감싼 줄·문장 중간의 같은 문자열은 건드리지 않는다
       (사용자가 이 형식을 인용해 이야기하는 산문을 살려 두기 위한 안전한 쪽 선택).
     - 중간에 낀 줄은 남긴다 — 서버가 붙이는 위치는 언제나 맨 끝이다.
@@ -202,7 +203,7 @@ def strip_tool_summary(text):
     while end > 0:
         line = lines[end - 1]
         if (not line.strip() or line.startswith(TOOL_SUMMARY_PREFIX)
-                or line.startswith(CANCELLED_MARKER_PREFIX)):
+                or line.startswith(CANCELLED_MARKER_PREFIX) or line.startswith(NOT_EXECUTED_NOTE)):
             end -= 1
             continue
         break
@@ -284,6 +285,48 @@ def trim_view(pairs, budget_tokens, tokenizer=None, replay_tools=False):
     return kept, last_dropped_id
 
 
+# ──────────────────────────────────────────────────────────────────────────────
+# 자비스 뷰 정리(묶음 S12, 글래스 실측 2026-10-02)
+# ──────────────────────────────────────────────────────────────────────────────
+# 복원 뷰는 기록을 모델 자신의 지난 행동으로 보여 준다 — 이번 턴과 어긋난 쌍은 그대로 본보기가 된다. 실측(history_replay_probe):
+# 지난 "웹 검색 도구가 없어요" 답이 남은 채 web을 켜면 9번 중 3번 같은 거절을 되풀이했고(2회 실행 12/18), 안경 프로필(도구 38개)의
+# 기록에 PC 왕복(launch_app 등)이 있으면 "크롬 닫아줘"에 power(lock)·turn_off_display처럼 목록 안의 엉뚱한 도구를 3/3 불렀다.
+# 학습 데이터 멀티턴 446행은 지난 툴콜이 전부 그 행의 도구 목록 안에 있고(목록 밖 0건), 지난 거절 뒤 재시도 행도 없다.
+# 그래서 아래 쌍은 자비스 뷰에서 뺀다(새 표식으로 바꿔 넣지 않는다 — 부록 I.11: 새 형식은 흉내 낼 대상이 된다):
+#   이번 턴 도구 목록에 없는 도구를 부른 왕복 · 기기에서 안 돼 실패만 한 왕복(_UNAVAILABLE_ERRORS) · 요약 줄만 있는 옛 형식 자비스 턴
+#   (toolTurn 이전 — 뷰에서 "명령 → 했어요" 평문이 된다, 스펙 2026-09-24 §1) · 도구 없이 완료만 말한 쌍 · 지난 "도구가 없어요" 답 ·
+#   배경 발화(관찰·알림이 먼저 건넨 말 — 학습 0건이고 "타이머 끝났어요"를 흉내 낸다, 파인튜닝 점검 H3).
+# 정리한 뒤 자비스 뷰는 쌍 수 상한(server_config.LLM.JARVIS_HISTORY_MAX_PAIRS)도 따른다(_pinned_view — 넘칠 때만 한 번에 줄여 고정).
+# 일반 채팅 뷰와 DB 경계·사실 노출 규칙은 바뀌지 않는다.
+_UNAVAILABLE_ERRORS = frozenset({"unsupported", "not_implemented", "tool_not_available", "category_disabled",
+                                 "jarvis_disabled", "client_not_ready"})
+
+
+def _has_tool_summary(text) -> bool:
+    """로그 assistant 칸에 서버가 붙인 [도구] 요약 줄이 있는가(자비스 턴이었다는 표지)."""
+    return any(line.startswith(TOOL_SUMMARY_PREFIX) for line in str(text or "").splitlines())
+
+
+def replay_keep(pair, tool_names=None) -> bool:
+    """자비스 복원 뷰에 이 쌍을 실을까(위 규칙). tool_names는 이번 턴 도구 이름 집합 — None이면 목록 규칙은 건너뛴다."""
+    data = tool_turn.deserialize_tool_turn(pair.get("toolTurn"))
+    if data is not None:
+        if tool_names is not None and any(n not in tool_names for n in tool_turn.call_names(data)):
+            return False
+        errors = tool_turn.failure_errors(data)
+        return not (errors and all(e in _UNAVAILABLE_ERRORS for e in errors))
+    assistant = pair.get("assistant") or ""
+    if _has_tool_summary(assistant) or pair.get("user") == BACKGROUND_EVENT_USER:
+        return False
+    body = strip_tool_summary(assistant)
+    user = pair.get("user")
+    if claims.is_false_done(user, body):
+        return False
+    # "못 해요" 꼴이라도 도구 요청·검색할 정보 질문에 대한 답일 때만 뺀다 — 잡담·역할극 쌍은 남긴다(묶음 S12 검토)
+    asked = bool(claims.request_categories(user)) or claims.info_question(user)
+    return not (asked and claims.claims_unable(body))
+
+
 def pairs_to_messages(pairs, replay_tools=False):
     """로그 쌍 목록을 role이 분리된 메시지 배열로 변환한다.
 
@@ -355,11 +398,12 @@ def _anchor_valid(anchor, db_path, kept, window_start) -> bool:
     return ids[:len(anchor.ids)] == anchor.ids
 
 
-def _pinned_view(key, db_path, kept, window_start, limit, tokenizer, replay_tools):
+def _pinned_view(key, db_path, kept, window_start, limit, tokenizer, replay_tools, max_pairs=None):
     """고정된 시작점으로 뷰를 만든다 → (뷰 쌍, 시작 경계 id, 쌍별 토큰).
 
     시작점이 없거나 무효면 DB 경계에서 시작한다. 뷰가 limit을 넘을 때만 limit×VIEW_CHUNK_RATIO까지 한 번에 줄여 시작점을
     옮긴다. limit이 None이면(평문 뷰의 좁은 띠) 줄이지 않고 가드가 옮겨 둔 시작점만 따른다. 결과를 key로 기억한다.
+    max_pairs(자비스 뷰 쌍 수 상한, 묶음 S12)가 있으면 쌍 수가 넘칠 때도 같은 식으로 max_pairs×VIEW_CHUNK_RATIO쌍까지 한 번에 줄인다.
     """
     with _view_lock:
         anchor = _view_anchors.get(key)
@@ -373,6 +417,10 @@ def _pinned_view(key, db_path, kept, window_start, limit, tokenizer, replay_tool
             if dropped is not None:
                 sizes = sizes[len(view) - len(trimmed):]
                 view, boundary = trimmed, dropped
+        if max_pairs is not None and len(view) > max_pairs:
+            keep = max(1, int(max_pairs * VIEW_CHUNK_RATIO))
+            boundary = view[len(view) - keep - 1]["id"]
+            view, sizes = view[-keep:], sizes[-keep:]
         _view_anchors[key] = _ViewAnchor(db_path, window_start, boundary, tuple(p["id"] for p in view))
         _view_anchors.move_to_end(key)
         while len(_view_anchors) > VIEW_ANCHOR_SLOTS:
@@ -427,7 +475,7 @@ def history_block_sizes(messages) -> list:
 
 
 def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, replay_tools=False,
-                       view_key="", persist=True, view_info=None):
+                       replay_names=None, view_key="", persist=True, view_info=None):
     """채팅에 넣을 (히스토리 메시지, 기억 블록)을 반환한다.
 
     예산 초과 시 청크 트리밍하고 새 경계를 DB에 저장한다. 기억 블록은 사용자 메모 블록(user_note) 뒤에
@@ -447,6 +495,8 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, 
 
     replay_tools(자비스 턴, 스펙 2026-09-24 §4): 히스토리를 도구 왕복 복원 뷰(pairs_to_messages(replay_tools=True))로
     만들고, 뷰 축소도 그 크기로 센다 — DB 트리밍(trim_window)은 여전히 평문 크기 기준이라 경계는 모드와 무관하다.
+    복원 뷰는 뷰 시작점을 잡기 전에 replay_keep으로 정리한다(묶음 S12) — replay_names(이번 턴 도구 이름 집합)가 있으면 목록 밖
+    도구의 왕복도 뺀다. 뷰 시작점 장부(view_info ids)·가드가 떨굴 블록이 정리된 쌍과 1:1이 되게 정리가 먼저다.
 
     Args:
         db: DatabaseManager (fetch_memory_state/fetch_logs_after/update_memory_window_start/fetch_facts/
@@ -455,6 +505,7 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, 
         context_tokens: 모델 컨텍스트 길이
         view_reserve_tokens: 프롬프트에서 tools 정의 등이 미리 차지하는 토큰(뷰 예산 계산에만 반영)
         replay_tools: 자비스 턴 — 로그 행의 toolTurn을 되살린 뷰를 돌려준다
+        replay_names: 자비스 턴의 도구 이름 집합(tool_turn_settings.tool_names) — 복원 뷰에서 목록 밖 도구의 왕복을 뺀다
         view_key: 뷰 시작점을 따로 기억할 모드 구분(도구 구성 서명) — 예약 토큰·replay와 함께 키가 된다
         persist: False면 DB 경계를 옮기지 않는다(기동 프리픽스 워밍업의 읽기 전용 경로, 보고서 P2) — 계산 결과는 같다
         view_info: dict를 주면 이번 뷰의 key·ids·sizes·boundary를 채운다 — 컨텍스트 가드가 더 떨구면 note_guard_drop에 넘긴다
@@ -486,14 +537,17 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, 
             print(f"✂️ [기억 트리밍] 윈도우 경계 → log id {new_start} (남은 {len(kept)}쌍)")
 
     effective_start = window_start
+    if replay_tools:
+        kept = [p for p in kept if replay_keep(p, replay_names)]
     if view_reserve_tokens > 0 or replay_tools:
         view_budget = _budget(max(0, context_tokens - view_reserve_tokens))
         # 복원 뷰는 평문보다 크므로 뷰 예산이 DB 예산과 같아도 다시 잰다. 평문 뷰는 두 예산 차가 좁으면 줄이지 않는다.
         wide_band = budget - view_budget >= budget * VIEW_SKIP_BAND_RATIO
         limit = view_budget if (replay_tools or wide_band) else None
         key = f"{'replay' if replay_tools else 'plain'}:{int(view_reserve_tokens)}:{view_key}"
+        max_pairs = getattr(server_config.LLM, "JARVIS_HISTORY_MAX_PAIRS", None) if replay_tools else None
         kept, effective_start, sizes = _pinned_view(key, os.path.abspath(server_config.DB_PATH), kept,
-                                                    window_start, limit, tokenizer, replay_tools)
+                                                    window_start, limit, tokenizer, replay_tools, max_pairs=max_pairs)
         if view_info is not None:
             view_info.update(key=key, ids=[p["id"] for p in kept], sizes=sizes, boundary=effective_start)
 

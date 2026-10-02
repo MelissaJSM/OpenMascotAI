@@ -43,8 +43,10 @@ from Core.jarvis.schema import (
     build_tools,
     build_web_tools,
     category_allowed,
+    restore_text_args,
     risk_for,
     saved_routine_names,
+    supported_client_tools,
     tools_signature,
     validate_args,
 )
@@ -76,9 +78,11 @@ __all__ = [
     "get_tool",
     "new_call_id",
     "parse_tool_calls",
+    "restore_text_args",
     "risk_for",
     "saved_routine_names",
     "summarize_calls",
+    "supported_client_tools",
     "tools_signature",
     "validate_args",
 ]

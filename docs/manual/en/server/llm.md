@@ -125,6 +125,10 @@ For ways to bring it down, see [Fitting into VRAM](../tuning/vram.md).
 
 In Jarvis mode the server sends the chat model a list of tools it may use. Most of them, such as launching apps or arranging windows, run on the client; web search, memory management and document reading are done by the server itself. Tool kinds you switch off in the client's Jarvis tab are left out of the list, which leaves that much more room for chat history.
 
+**Chat history is picked to fit the current request.** Jarvis sees its past tool use in the same shape as real calls and decides what to do next from it. So it is not shown history that uses a tool missing from the current list (such as tools used on another device), attempts that only failed because the device could not do them, answers that said "done" without any tool, answers that said "there is no such tool" because that tool was switched off at the time, or things the character said first (notifications and observation). It also sees at most the last 16 exchanges. The history in the log window stays as it is.
+
+**If the character says "done" without a tool, it is asked once more.** When a request gets an answer like "I set it" or "I'll set it" with no tool call, or "there is no such tool" while the tool is available, that answer is not spoken; the character is called once more and told to use a tool. If it still ends without a tool, the answer ends with `(실제로 실행되지 않았어요)` ("it was not actually done"). Say the same thing once more in that case.
+
 | Tool | What it does |
 |---|---|
 | Memory management | Adds to or deletes from the memory list when you say "remember that" or "forget that". The rules are in [Memory](memory.md) |

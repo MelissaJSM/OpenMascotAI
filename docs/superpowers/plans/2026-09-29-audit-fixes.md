@@ -79,6 +79,8 @@
 | G22 | (K10·S9, 조정자) 첨부 이미지는 서버가 매직 넘버로 jpeg·png를 판별해 MIME을 붙이고, webp는 당분간 양쪽(클라 view_file·서버)에서 제외(로컬 llama.cpp 미지원 가능) |
 | G23 | (K11, 조정자) 업데이트 전 VeryLow·Low·Medium 프리셋 사용자의 저장 프레임 제한이 옛 기본값(0.3=111fps)이면 첫 기동 때 프리셋 fps(30·45·60)로 한 번 이관(표식 `graphics.frameLimitMigrated`, 바꾼 값·High 이상·Custom·새 설치 제외) |
 | G24 | (S11, 조정자) 로그인 시 패널 실행은 `pythonw.exe`(있으면)로 등록해 콘솔 창 없이 기동; 패널에 콘솔이 없으면 자식 프로세스는 `CREATE_NO_WINDOW`, 메인 서버·TTS는 옆 `python.exe`로; 옛 등록은 stale → [다시 등록] |
+| G25 | (S12, 조정자) 자비스 기록 복원 위생: 현재 목록 밖 도구 왕복·unsupported 실패 왕복·옛 형식 턴·도구 요청에 도구 없이 완료/약속/거절만 남은 쌍·선톡·pending/note는 자비스 뷰에서 제외(로그창·기억 추출은 그대로); 쌍 수 상한 16(넘치면 12, 시작점 고정; 토큰 예산 3,000·비율 0.75와 병행) |
+| G26 | (S12, 조정자) 허위 완료 가드: 도구 요청 턴의 첫 답(80자)을 보류해 도구 없이 완료·약속·거절이면 tool_choice=required로 1회 재시도, 요청 카테고리 밖 호출은 미실행·첫 답 복원, 그래도 없으면 "(실제로 실행되지 않았어요)" 꼬리; 자비스 온도 스위치 JARVIS_TEMPERATURE 기본 None(0.4 효과 없음); 선택 필드 jarvis.supported_tools(없으면 기존) |
 
 ## 3. 묶음 목록
 
@@ -364,6 +366,10 @@ S4·S7·S8의 새 설정·동작에 화면을 붙인다: 진단 로그 파일 �
 - [x] 파이썬 버전 표기(S1 검토 중 발견): 루트 `README.md` 100행 부근 "Python 3.11~3.13"은 틀리다 — `Core/observe/handler.py`가 3.12+ 전용 문법(f-string 식 안의 백슬래시)을 쓴다. 설치 문서 전부 "3.12 이상(권장 3.13)"으로.
 - [x] 릴리스 점검표 `docs/release-checklist.md`: 기능별 수동 실측 항목을 한 장으로.
 - [x] 최종 검증: 서버 전체 테스트, i18n, EditMode, 빌드, 실서버 + 실빌드 종단 확인(채팅·자비스·리얼톡·새 대화·조용한 모드·핫키), 클라이언트 유휴 재측정, kv_probe 재측정. — ✅ 2026-10-02 실측: 서버 4165/3·scripts 64·EditMode 3099/3100·빌드 Success; 실서버 종단(kv_probe 자비스 연속 턴 182~254, replay 24/24, new_tools 6/6, new_conversation·greeting·tts:false·/notify·토큰·export·진단 묶음·프로필·무재시작·TTS_SPEED·미리듣기) 통과; 실빌드 스모크 통과; 유휴 CPU 20.5~20.8%(기준 22.1)·VRAM 483MB; 심각·중요 0, 사소 3(WS 거부 ERROR 줄 → db0028ad에서 수정, 루틴 저장 발화 last_n 누락 경향, 메뉴 배율 설계); 미실측: 토큰 칸 가림 표시, 실제 휠 스크롤, 인트로 캡처, TTS 음질, 다른 PC·API 모드
+### S12. 자비스 히스토리 오염(글래스 보고) — ✅ (검토 2회, 중요 1 반영 뒤 승인; 2026-10-02 추가 묶음)
+- [x] 재현: 거절 추종 7/9→9/9, 안경 엉뚱 도구 3/3→0/3(supported_tools), 24/24, 배터리 20/20; 반복 기록 허위 완료는 미재현(가드·정리로 예방)
+- [x] 기록 복원 위생·쌍 상한(G25), 허위 완료 가드·XML 툴콜 폴백 실행·목록 밖 도구 서버 반환·빈 필수 인자 누락·supported_tools·undo_last 설명·타이머 만료 알림 문구·JARVIS_TEMPERATURE(G26), 프로브 그룹(repeat·refusal·glass·args)
+
 ### S10. 서버 코드·문서 정합 소정리 (D1이 찾은 코드 쪽 불일치) — ✅ 7adc98ab(검토 승인 + 소항목 4; 2026-10-02 추가 묶음)
 - [x] API 모드 준비 판정(`readiness.required_essentials`: 감정 모델 + 켠 기능의 엔진만) · 자동 시작 동일 판정 · 기동 로그 "N/N 정상 (API 모드 기준)"
 - [x] 진단 로그 안내(1MB·이전 3개), 종료 확인 문구(`.part` 이어받기), 리눅스 CUDA 문구(릴리스에 있어도 받지 않음), About 탭(분류기·transformers 제거, sherpa-onnx·pypdf·화자 모델·FFmpeg GPL v3, ddgs 여러 엔진), TTS 의존성 pip 안내(`requirements_onnx.txt`), 서버 zip 고지(THIRD_PARTY_NOTICES.md)

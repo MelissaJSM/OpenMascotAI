@@ -279,3 +279,29 @@ def test_run_and_stream_jarvis_turn_accept_measured(monkeypatch):
     llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools=[], measured_prompt_tokens=4000)
     assert sent["max_tokens"] > 0
     assert "measured_prompt_tokens" in inspect.signature(llm_handler.stream_jarvis_turn).parameters
+
+
+
+def test_jarvis_turn_passes_temperature_and_tool_choice_only_when_given(monkeypatch):
+    """자비스 턴 온도(config JARVIS_TEMPERATURE)·도구 강제(가드 재시도의 tool_choice=required)는 턴이 넘길 때만 싣는다(묶음 S12) —
+    안 넘기면 종전처럼 llama-server 기동 온도·tool_choice auto."""
+    tools = [{"type": "function", "function": {"name": "x", "description": "d", "parameters": {"type": "object", "properties": {}}}}]
+    sent = _capture_payload(monkeypatch, {"content": "ok"})
+    llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools)
+    assert "temperature" not in sent and sent["tool_choice"] == "auto"
+    sent.clear()
+    llm_handler.run_jarvis_turn([{"role": "user", "content": "hi"}], tools, temperature=0.4, tool_choice="required")
+    assert sent["temperature"] == 0.4 and sent["tool_choice"] == "required"
+
+
+def test_stream_jarvis_turn_payload_carries_temperature_and_tool_choice(monkeypatch):
+    captured = {}
+
+    def fake_stream(payload, cancel=None):
+        captured.update(payload)
+        return iter(())
+
+    monkeypatch.setattr(llm_handler.client, "_stream_llm_sse_deltas_with_retry", fake_stream)
+    tools = [{"type": "function", "function": {"name": "x", "description": "d", "parameters": {"type": "object", "properties": {}}}}]
+    list(llm_handler.stream_jarvis_turn([{"role": "user", "content": "hi"}], tools, temperature=0.4, tool_choice="required"))
+    assert captured["temperature"] == 0.4 and captured["tool_choice"] == "required" and captured["stream"] is True

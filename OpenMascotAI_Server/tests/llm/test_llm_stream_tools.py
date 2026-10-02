@@ -112,6 +112,18 @@ def test_partial_sentinel_across_pieces_suppressed(monkeypatch):
     assert emitted.startswith("네!")
 
 
+def test_xml_function_text_is_suppressed_too(monkeypatch):
+    """Qwen XML 꼴 툴콜(<function=…>)이 <tool_call 없이 본문에 글자로 새도 그 지점부터 말로 나가지 않는다 — 걸쳐 잘려 와도
+    (묶음 S12: 학습 데이터 67행이 이 꼴을 글자로 가르쳤다는 관찰). message.content에는 남아 가드가 재시도 대상으로 본다."""
+    chunks = [_sse_delta({"content": "네! 맞출게요 <func"}),
+              _sse_delta({"content": "tion=set_timer>\n<parameter=seconds>\n60\n</parameter>\n</function>"}),
+              _DONE]
+    ev = _events(monkeypatch, chunks)
+    emitted = "".join(v for k, v in ev if k == "content")
+    assert "<func" not in emitted and emitted.startswith("네! 맞출게요")
+    assert "<function=set_timer>" in ev[-1][1]["content"]
+
+
 def test_cancel_stops_without_message(monkeypatch):
     cancel = threading.Event()
     chunks = [_sse_delta({"content": "첫 번째 조각이고요. "}),

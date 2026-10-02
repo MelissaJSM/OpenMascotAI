@@ -11,6 +11,9 @@
 # 서버 실행: 웹 도구·기억 도구(memory/fact_tools, 보고서 F19)·문서 보기(view_file PDF·DOCX — jarvis/file_view, F21, 같은 PC
 # 접속만). view_file 이미지는 클라에 첨부를 요청해 capture_screen처럼 다음 호출에 붙이고, 구 클라는 사람 말로 안내한다.
 # 알람·리마인더의 routine 인자는 내보내기 전에 jarvis/routine_schedule이 판정한다(F20 — 확인 단계·판정 불가면 거부).
+# 묶음 S12: 자비스 턴의 첫 답이 도구 없이 완료·약속·거절로 끝나면 허위 완료 가드(jarvis/done_guard)가 그 답을 버리고 도구를
+# 강제해 한 번 다시 부른다. 자비스 턴 온도는 server_config.LLM.JARVIS_TEMPERATURE(일반 채팅 web_only 턴은 기동 온도 그대로).
+# 본문 폴백으로 읽은 툴콜(JSON·Qwen XML 꼴)은 문자열 인자를 되돌리고 로그에 "fallback-parsed"로 남긴다.
 # EN: Jarvis-mode tool loop — batches tool calls, round-trips client-executed tools, runs server tools,
 #     and drives both streaming and non-streaming turns. Entered from handlers/chat.py; plain chat
 #     (Jarvis OFF) reuses the same loop in web_only mode with only web_search/read_webpage. Each turn's
@@ -45,6 +48,8 @@ from Core.llm.sentence_splitter import SentenceSplitter
 from Core.db.sql import DatabaseManager
 from Core.runtime import access_guard
 import Core.speech.audio_store as audio_store
+import Core.runtime.server_config as server_config
+from Core.jarvis import done_guard
 from Core.server.handlers import chat_support as cs
 from Core.server.handlers import common
 from Core.server.stream_session import stream_sessions
@@ -120,10 +125,48 @@ def _tool_message(call_id: str, payload: dict) -> dict:
             "content": json.dumps(payload, ensure_ascii=False)}
 
 
+# 본문에 글자로 새어 든 툴콜의 시작 표지(handler._TOOL_CALL_SENTINELS와 같은 값) — 한마디·되먹임 본문은 그 앞까지만 쓴다.
+_TEXT_CALL_TAGS = ("<tool_call", "<function=")
+
+
+def _spoken_part(content) -> str:
+    """모델 본문에서 말로 낼 부분 — 글자로 쓴 툴콜(본문 폴백으로 읽은 JSON·XML 꼴)은 그 앞까지만(묶음 S12)."""
+    text = content if isinstance(content, str) else ""
+    for tag in _TEXT_CALL_TAGS:
+        text = text.split(tag, 1)[0]
+    return text.strip()
+
+
+def _parse_calls(msg: dict, use_tools) -> list:
+    """이번 LLM 호출의 툴콜. 본문 폴백(json·xml 꼴)으로 읽은 호출은 문자열 인자를 글자로 되돌리고(schema.restore_text_args)
+    출처를 로그에 남긴다 — 빈도를 재려고(묶음 S12, "fallback-parsed"). tools 없이 부른 마무리 호출이면 []."""
+    if not use_tools:
+        return []
+    calls = jarvis_tools.parse_tool_calls(msg)
+    for call in calls:
+        if call.source != "native":
+            call.args = jarvis_tools.restore_text_args(call.name, call.args)
+            logger.info(f"[JARVIS] fallback-parsed tool call ({call.source}): {call.name}")
+    return calls
+
+
+def _llm_options(ctx, force_tools: bool = False) -> dict:
+    """이번 LLM 호출에만 얹는 선택 인자 — 자비스 턴 온도(server_config.LLM.JARVIS_TEMPERATURE, web_only 턴 제외)와
+    허위 완료 가드 재시도의 도구 강제(tool_choice=required). 기본값이면 키를 넣지 않는다(종전 호출과 같은 모양)."""
+    opts = {}
+    temperature = getattr(server_config.LLM, "JARVIS_TEMPERATURE", None)
+    if temperature is not None and not ctx.web_only:
+        opts["temperature"] = float(temperature)
+    if force_tools:
+        opts["tool_choice"] = "required"
+    return opts
+
+
 def _assistant_tool_calls_message(msg: dict, calls: list) -> dict:
     """모델이 낸 툴콜을 되먹일 assistant 메시지. 원본 message dict는 재사용하지 않는다 —
-    reasoning_content 등 llama-server 확장 필드를 다시 올려보내면 템플릿이 깨질 수 있다."""
-    content = (msg or {}).get("content") or ""
+    reasoning_content 등 llama-server 확장 필드를 다시 올려보내면 템플릿이 깨질 수 있다.
+    본문은 말한 부분만 — 글자로 쓴 툴콜이 tool_calls와 겹쳐 두 번 렌더되지 않게(_spoken_part)."""
+    content = _spoken_part((msg or {}).get("content"))
     out = []
     for c in calls:
         item = {"id": c.id, "type": "function",
@@ -360,6 +403,7 @@ class _BatchCtx:
     say_emit: object = None
     server_only: bool = False
     tag: object = None              # _TurnTag — 턴 전체에서 이어지는 tool_request 순번·클라 req_id(보안 S14)
+    offered: object = None          # 이번 턴 프롬프트에 실은 도구 이름 집합 — 밖의 도구는 왕복 없이 되돌린다(묶음 S12). None = 검사 안 함
 
 
 @dataclass
@@ -412,6 +456,11 @@ async def _dispatch_one_call(index: int, call, ctx: _BatchCtx, state: _BatchStat
 
     if ctx.server_only and call.name not in jarvis_tools.WEB_TOOL_NAMES:
         # web_only 턴에 프롬프트에 없던 도구(클라 도구·기억 도구) — 왕복·실행 자체를 막는다
+        err = _TOOL_NOT_AVAILABLE
+    elif (ctx.offered is not None and call.name not in ctx.offered and jarvis_tools.get_tool(call.name) is not None
+          and not _runs_on_server(call)):
+        # 자비스 턴에 이번 턴 목록 밖의 클라 도구(꺼진 카테고리·supported_tools 밖) — 클라에 보내 봐야 unsupported·거부라 여기서
+        # 되돌린다. 카탈로그에 없는 이름은 종전처럼 unknown_tool(validate_args), 서버 실행 도구는 종전처럼 category_disabled.
         err = _TOOL_NOT_AVAILABLE
     elif index >= ctx.budget:
         err = _BUDGET_ERROR
@@ -475,7 +524,7 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
                                say, tool_timeout: float, confirm_wait: float, budget: int,
                                executed: list, extra_image_paths: list,
                                turn_cache: dict, cancel_ev=None, say_emit=None,
-                               server_only: bool = False, tag=None) -> list:
+                               server_only: bool = False, tag=None, offered=None) -> list:
     """툴콜 배치 하나를 처리해 모델에게 되먹일 메시지를 순서대로 만든다.
 
     - tool 메시지는 assistant(tool_calls) 바로 뒤에 **연속으로** 와야 하므로(채팅 템플릿 제약)
@@ -496,10 +545,12 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
       클라 왕복 없이 cancelled로 단락한다 — tool_call_id 1:1 규칙은 유지한다.
     - tag(_TurnTag, 보안 S14): 턴 전체가 같은 것을 넘겨 tool_request 순번이 배치를 넘어 이어지고 클라 req_id가 실린다.
       없으면 이 배치만의 새 표식(req_id 없음)이다.
+    - offered(자비스 턴, 묶음 S12): 이번 턴 프롬프트에 실은 도구 이름 집합 — 밖의 카탈로그 도구를 지어내면 왕복 없이
+      tool_not_available로 되돌린다(안경처럼 도구 부분집합인 클라에 launch_app·power가 가서 unsupported로만 돌아오던 길).
     """
     ctx = _BatchCtx(websocket, conn_key, jarvis, say, tool_timeout, confirm_wait, budget,
                     turn_cache, cancel_ev=cancel_ev, say_emit=say_emit, server_only=server_only,
-                    tag=tag or _TurnTag())
+                    tag=tag or _TurnTag(), offered=offered)
     state = _BatchState(executed=executed, extra_image_paths=extra_image_paths)
 
     for index, call in enumerate(calls):
@@ -516,7 +567,8 @@ async def _dispatch_tool_batch(websocket: WebSocket, conn_key: str, calls: list,
 
 
 def tool_turn_settings(jarvis: dict, *, web_only: bool = False) -> SimpleNamespace:
-    """도구 루프 한 턴의 모드별 설정 — 실행 예산·대기 시간·LoRA·tools·프롬프트 빌더·tools 추정 토큰·뷰 서명.
+    """도구 루프 한 턴의 모드별 설정 — 실행 예산·대기 시간·LoRA·tools·프롬프트 빌더·tools 추정 토큰·뷰 서명·복원 뷰 정리 기준.
+    replay_names는 자비스 턴의 도구 이름 집합(복원 뷰가 목록 밖 도구의 왕복을 뺀다, 묶음 S12) — web_only는 복원 뷰가 아니라 None.
 
     web_only=True(자비스 OFF 일반 채팅): 도구는 web_search·read_webpage 2개 고정, 예산 3회,
     확인 등급 없음, 페르소나 LoRA 유지(use_lora=True), 프롬프트는 [웹 검색] 지시문만(스펙 2026-09-02 §2-1).
@@ -542,7 +594,8 @@ def tool_turn_settings(jarvis: dict, *, web_only: bool = False) -> SimpleNamespa
     return SimpleNamespace(max_calls=max_calls, tool_timeout=tool_timeout, confirm_wait=confirm_wait,
                            use_lora=use_lora, tools=tools, builder=builder,
                            tools_tokens=jarvis_tools.estimate_tools_tokens(tools, llm_payload.GLOBAL_TOKENIZER),
-                           view_key=jarvis_tools.tools_signature(tools))
+                           view_key=jarvis_tools.tools_signature(tools),
+                           replay_names=None if web_only else frozenset(t["function"]["name"] for t in tools))
 
 
 def system_rebuilder(builder, emotion: str, has_image: bool, activity_block: str):
@@ -576,9 +629,10 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
         # 자비스 턴(replay_tools)은 이전 턴의 도구 왕복을 되살린 히스토리를 받는다 — 평문 "명령 → 했어요" 쌍만
         # 보면 모델이 도구 없이 완료를 지어낸다(스펙 2026-09-24 jarvis-history-replay §2 실측). web_only는 평문 그대로.
         # 뷰 시작점은 도구 구성(view_key)별로 고정해 이어 쓴다 — 매 턴 밀려 KV 프리픽스가 깨지던 문제(보고서 P1).
+        # 복원 뷰는 이번 턴 도구 목록(replay_names)과 어긋난 왕복·기록 오염 쌍을 뺀다(묶음 S12, memory.replay_keep).
         recent_logs, memory_block = await asyncio.to_thread(
             memory.fetch_chat_context, db, llm_payload.GLOBAL_TOKENIZER, cs._context_tokens(),
-            view_reserve_tokens=tools_tokens, replay_tools=not web_only,
+            view_reserve_tokens=tools_tokens, replay_tools=not web_only, replay_names=mode.replay_names,
             view_key=mode.view_key, view_info=view_info,
         )
     finally:
@@ -606,7 +660,7 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
 
     return SimpleNamespace(max_calls=max_calls, tool_timeout=tool_timeout,
                            confirm_wait=confirm_wait, use_lora=use_lora,
-                           tools=tools, tools_tokens=tools_tokens,
+                           tools=tools, tools_tokens=tools_tokens, replay_names=mode.replay_names,
                            valid_paths=valid_paths, messages=messages,
                            # 컨텍스트 가드가 떨굴 수 있는 히스토리 블록(user로 시작하는 묶음)별 메시지 수 —
                            # 복원된 턴은 2가 아니라 2 + 툴콜/결과 수라 블록째 떨궈야 템플릿이 안 깨진다
@@ -657,10 +711,13 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
     executed = []                   # [(name, args, ok, error)] — 대화 로그 한 줄 요약용
     turn_msgs = []                  # 이 턴의 도구 왕복 메시지(assistant tool_calls·tool 결과) — toolTurn 저장용
     tag = _TurnTag(data.get("req_id"))   # 보안 S14 — 이 턴의 tool_request에 클라 req_id·순번을 싣는다
+    guard = done_guard.DoneGuard(text, tools, enabled=not ctx.web_only)    # 허위 완료 가드(묶음 S12)
 
     try:
         final_text = ""
         calls_used = 0              # 지금까지 처리한 **도구 호출 수**(LLM 왕복 횟수가 아니다)
+        force_tools = False         # 가드 재시도 — 다음 호출 하나만 tool_choice=required
+        first_reply = ""            # 가드가 버린 첫 답 — 강제 재시도 결과를 받지 않으면 이것으로 되돌린다
         while True:
             # 실행 예산을 다 쓰면 tools 없이 한 번 더 불러 마무리 문장만 받는다.
             use_tools = tools if calls_used < max_calls else []
@@ -669,26 +726,42 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
             keep_images = calls_used == 0 or ctx.web_only
             image_paths = (valid_paths if keep_images else []) + extra_image_paths
             measured = await _guard_context(ctx, use_tools, use_think, image_paths)
-            msg = await asyncio.to_thread(
+            msg = await asyncio.to_thread(functools.partial(
                 llm_handler.run_jarvis_turn, ctx.messages, use_tools, use_think,
                 image_paths or None, tools_tokens if use_tools else 0, use_lora,
-                measured
-            )
+                measured, **_llm_options(ctx, force_tools)
+            ))
+            forced_call, force_tools = force_tools, False
             common.cleanup_temp_images(extra_image_paths)
             extra_image_paths = []
 
-            calls = jarvis_tools.parse_tool_calls(msg) if use_tools else []
+            calls = _parse_calls(msg, use_tools)
+            if forced_call and calls and not guard.accepts(calls):
+                # 강제 재시도가 요청과 무관한 도구를 불렀다 — 실행하지 않고 첫 답으로 되돌린다(묶음 S12 검토)
+                logger.info("[JARVIS] 강제 재시도 결과가 요청 밖의 도구라 실행하지 않고 첫 답으로 되돌립니다")
+                final_text = first_reply
+                break
             if not calls:
                 final_text = (msg.get("content") or "").strip()
+                if use_tools and calls_used == 0 and guard.should_retry(final_text, held=True):
+                    # 아직 아무것도 보내지 않았다 — 답을 버리고 도구를 강제해 한 번 다시 부른다
+                    first_reply = final_text
+                    guard.mark_retried()
+                    force_tools = True
+                    logger.info("[JARVIS] 허위 완료 의심 — 첫 답을 버리고 도구 호출을 강제해 한 번 다시 부릅니다")
+                    continue
+                if calls_used == 0 and guard.still_false(final_text):     # 도구가 한 번도 돌지 않은 채 끝난 턴만
+                    final_text = f"{final_text}\n{done_guard.NOT_EXECUTED_NOTE}"
                 break
 
             call_msg = _assistant_tool_calls_message(msg, calls)
             ctx.messages.append(call_msg)
             batch_msgs = await _dispatch_tool_batch(
                 websocket, conn_key, calls, jarvis,
-                (msg.get("content") or "").strip()[:60] or None,
+                _spoken_part(msg.get("content"))[:60] or None,
                 tool_timeout, confirm_wait, max_calls - calls_used,
-                executed, extra_image_paths, turn_cache, server_only=ctx.web_only, tag=tag)
+                executed, extra_image_paths, turn_cache, server_only=ctx.web_only, tag=tag,
+                offered=ctx.replay_names)
             ctx.messages.extend(batch_msgs)
             turn_msgs.append(call_msg)
             turn_msgs.extend(batch_msgs)
@@ -720,9 +793,9 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
 
 
 async def _consume_jarvis_stream(messages, tools, use_think, image_paths, tools_tokens,
-                                 use_lora, cancel_ev, emitter, measured_prompt_tokens=None):
+                                 use_lora, cancel_ev, emitter, measured_prompt_tokens=None, llm_options=None):
     """자비스 LLM 1호출을 스트리밍 소비 — 문장은 emitter로 방출, (message, error)를 돌려준다.
-    producer/센티널/락 해제 규율은 _handle_chat_streaming과 동일 패턴."""
+    producer/센티널/락 해제 규율은 _handle_chat_streaming과 동일 패턴. llm_options는 _llm_options(온도·도구 강제)."""
     q: queue.Queue = queue.Queue()
 
     def producer():
@@ -733,7 +806,8 @@ async def _consume_jarvis_stream(messages, tools, use_think, image_paths, tools_
         err = None
         gen = llm_handler.stream_jarvis_turn(messages, tools, use_think, image_paths,
                                              tools_tokens, use_lora, cancel=cancel_ev,
-                                             measured_prompt_tokens=measured_prompt_tokens)
+                                             measured_prompt_tokens=measured_prompt_tokens,
+                                             **(llm_options or {}))
         try:
             for kind, val in gen:
                 if kind == "content":
@@ -790,6 +864,7 @@ class _StreamTurnState:
     preempted: bool = False
     final_emitted: bool = False       # 루프를 끝낸 '마지막' LLM 호출이 문장을 하나라도 냈는가
     final_seq_start: int = 0          # 마지막 LLM 호출이 시작될 때의 emitter.seq — 그 뒤 세그먼트가 마무리 본문
+    note_emitted: bool = False        # 가드가 마지막 세그먼트로 NOT_EXECUTED_NOTE를 붙였는가(로그에는 한 줄 따로, 묶음 S12)
 
     def __post_init__(self):
         """tag를 주지 않았으면 이 턴의 클라 req_id로 만든다 — 순번은 턴 전체(도구 배치 여러 번)에서 이어진다."""
@@ -802,10 +877,13 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
     `_run_jarvis_chat_streaming`의 try/finally를 그대로 옮긴 것 — 여기서 재발생(raise)한
     예외는 호출자의 `await`를 그대로 빠져나가 마무리 단계를 건너뛴다(원본과 동일한 흐름)."""
     ctx, emitter, cancel_ev = state.ctx, state.emitter, state.cancel_ev
+    guard = done_guard.DoneGuard(state.text, ctx.tools, enabled=not ctx.web_only)    # 허위 완료 가드(묶음 S12)
 
     try:
         try:
             calls_used = 0
+            force_tools = False     # 가드 재시도 — 다음 호출 하나만 tool_choice=required
+            first_held = []         # 가드가 버린 첫 답 문장 — 강제 재시도 결과를 받지 않으면 되돌려 내보낸다
             while True:
                 use_tools = ctx.tools if calls_used < ctx.max_calls else []
                 # web_only는 매 호출에 입력 이미지를 유지한다(검색 뒤 마무리 답변도 사진을 본다).
@@ -814,33 +892,60 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                 seq_before = emitter.seq
                 state.final_seq_start = seq_before      # 이 호출이 마지막이면 여기부터가 마무리 본문
                 measured = await _guard_context(ctx, use_tools, use_think, image_paths)
+                # 가드가 무장한 턴의 첫 호출은 짧은 답을 붙잡아 둔다 — 허위 완료면 말로 내보내기 전에 버린다
+                hold = guard.armed and calls_used == 0 and not guard.retried and bool(use_tools)
+                sink = done_guard.HoldingEmitter(emitter) if hold else emitter
                 msg, turn_err = await _consume_jarvis_stream(
                     ctx.messages, use_tools, use_think, image_paths or None,
-                    ctx.tools_tokens if use_tools else 0, ctx.use_lora, cancel_ev, emitter,
-                    measured)
+                    ctx.tools_tokens if use_tools else 0, ctx.use_lora, cancel_ev, sink,
+                    measured, llm_options=_llm_options(ctx, force_tools))
+                forced_call, force_tools = force_tools, False
                 common.cleanup_temp_images(state.extra_image_paths)
                 state.extra_image_paths = []
                 if cancel_ev.is_set():
                     break
                 if turn_err is not None:
+                    if hold:
+                        await sink.release()
                     state.stream_err = turn_err
                     break
-                calls = jarvis_tools.parse_tool_calls(msg) if use_tools else []
+                calls = _parse_calls(msg, use_tools)
+                if forced_call and calls and not guard.accepts(calls):
+                    # 강제 재시도가 요청과 무관한 도구를 불렀다 — 실행하지 않고 첫 답으로 되돌린다(묶음 S12 검토)
+                    logger.info("[JARVIS] 강제 재시도 결과가 요청 밖의 도구라 실행하지 않고 첫 답으로 되돌립니다")
+                    for sentence in first_held:
+                        await emitter.emit(sentence)
+                    state.final_emitted = emitter.seq > seq_before
+                    break
                 if not calls:
+                    reply = msg.get("content") or ""
+                    if use_tools and calls_used == 0 and guard.should_retry(reply, held=hold and sink.holding):
+                        if hold:
+                            first_held = sink.discard()
+                        guard.mark_retried()
+                        force_tools = True
+                        logger.info("[JARVIS] 허위 완료 의심 — 첫 답을 버리고 도구 호출을 강제해 한 번 다시 부릅니다")
+                        continue
+                    if hold:
+                        await sink.release()
+                    if calls_used == 0 and guard.still_false(reply):      # 도구가 한 번도 돌지 않은 채 끝난 턴만
+                        state.note_emitted = await emitter.emit(done_guard.NOT_EXECUTED_NOTE)
                     # 도구 없이 끝난 호출 = 마무리 호출(예산 소진으로 tools를 뺀 호출도 포함).
                     # 서버가 대신 낸 TOOL_SAY는 세지 않는다 — 이 호출이 낸 세그먼트만 본다.
                     state.final_emitted = emitter.seq > seq_before
                     break
+                if hold:
+                    await sink.release()        # 툴콜 앞의 한마디 — 붙잡아 둔 문장을 이제 내보낸다
                 # 한마디가 이미 음성으로 나간 배치는 say를 명시적으로 비운다(빈 문자열 —
                 # None과 구분해 _dispatch_tool_batch의 default_say 보충을 막는다. 게이트 스펙 §2).
-                say = "" if emitter.seq > seq_before else ((msg.get("content") or "").strip()[:60] or None)
+                say = "" if emitter.seq > seq_before else (_spoken_part(msg.get("content"))[:60] or None)
                 call_msg = _assistant_tool_calls_message(msg, calls)
                 ctx.messages.append(call_msg)
                 batch_msgs = await _dispatch_tool_batch(
                     state.websocket, state.conn_key, calls, state.jarvis, say,
                     ctx.tool_timeout, ctx.confirm_wait, ctx.max_calls - calls_used,
                     state.executed, state.extra_image_paths, ctx.turn_cache, cancel_ev=cancel_ev,
-                    say_emit=emitter.emit, server_only=ctx.web_only, tag=state.tag)
+                    say_emit=emitter.emit, server_only=ctx.web_only, tag=state.tag, offered=ctx.replay_names)
                 ctx.messages.extend(batch_msgs)
                 state.turn_msgs.append(call_msg)
                 state.turn_msgs.extend(batch_msgs)
@@ -901,7 +1006,11 @@ async def _stream_finalize(state: _StreamTurnState) -> None:
     # 선점된 턴은 로그를 남기지 않는다(기존 계약 — 새 chat이 이어서 기록된다).
     if not state.preempted:
         summary_line = jarvis_tools.summarize_calls(state.executed)
-        logged_text = f"{full_text}\n{summary_line}" if summary_line else full_text
+        logged_text = full_text
+        if state.note_emitted and emitter.emitted and emitter.emitted[-1] == done_guard.NOT_EXECUTED_NOTE:
+            # 가드 표시 문장은 로그에 한 줄 따로 — 프롬프트 히스토리 뷰가 [도구] 줄처럼 걷어낸다(memory.strip_tool_summary)
+            logged_text = f"{' '.join(emitter.emitted[:-1])}\n{done_guard.NOT_EXECUTED_NOTE}"
+        logged_text = f"{logged_text}\n{summary_line}" if summary_line else logged_text
         if was_cancelled:
             logged_text = f"{logged_text}\n{CANCELLED_LOG_MARKER}"   # 일반 경로와 동일한 중단 표식
         # toolTurn의 마무리 본문은 마지막 LLM 호출이 낸 세그먼트만 — 로그 원문(full_text)에는 서버가 대신 낸
