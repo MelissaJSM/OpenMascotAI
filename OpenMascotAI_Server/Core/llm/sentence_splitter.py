@@ -54,6 +54,8 @@ class SentenceSplitter:
         - 경계 문자가 버퍼 마지막이면 보류한다 — 다음 델타에 연속 부호·닫힘 문자가
           올 수 있다(None 반환, 다음 feed에서 재시도).
         - 숫자.숫자(소수점)는 경계가 아니다.
+        - 점 바로 뒤가 영문·숫자면 경계가 아니다 — 파일 이름·주소("backup.zip", "히요리.png", "naver.com"). 자르면 TTS가
+          "backup."에서 끊기고 자비스 허위 완료 가드의 첫 문장 판정이 완료 주장 앞에서 끊긴다(묶음 S13 후속).
         - 경계 앞 누적(strip)이 MIN_SENTENCE_CHARS 미만이면 그 경계는 건너뛴다.
         - 줄바꿈은 길이와 무관하게 항상 경계다.
         """
@@ -66,6 +68,9 @@ class SentenceSplitter:
             if ch in SENTENCE_ENDERS:
                 if (ch == "." and 0 < i < n - 1
                         and self._buf[i - 1].isdigit() and self._buf[i + 1].isdigit()):
+                    i += 1
+                    continue
+                if ch == "." and i < n - 1 and self._buf[i + 1].isascii() and self._buf[i + 1].isalnum():
                     i += 1
                     continue
                 j = i + 1

@@ -27,7 +27,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 import Core.runtime.server_config as server_config
 import Core.memory.tool_turn as tool_turn
-from Core.jarvis import TOOL_SUMMARY_PREFIX, claims
+from Core.jarvis import EMPTY_FINAL_DONE, TOOL_SUMMARY_PREFIX, claims
 from Core.jarvis.done_guard import NOT_EXECUTED_NOTE
 
 # 토크나이저 미로드 시 근사치 (한국어 기준 대략 2.5글자 = 1토큰, 보수적으로 잡음)
@@ -299,6 +299,8 @@ def trim_view(pairs, budget_tokens, tokenizer=None, replay_tools=False):
 # 묶음 S13: 허위 완료 가드가 꼬리(NOT_EXECUTED_NOTE)를 붙인 턴 · 행동 요청에 조회 도구만 돌거나 실패하고 완료를 말한 왕복(가드의 도구
 #   뒤 2차 검사와 같은 기준, claims.false_done_after_tools)도 뺀다. 다른 기기의 거절("이 기기에서는 … 수 없어요. PC에서 말하면 돼요")은
 #   지난 거절 답처럼 다루되, 지금 목록에도 대상 도구가 없으면(같은 안경) 지금도 맞는 답이라 남긴다.
+# 묶음 S13 후속: 마무리 답이 비어 서버가 대신 "요청하신 작업을 처리했어요."(say.EMPTY_FINAL_DONE)라고 남긴 왕복은 성공한 행동 도구가
+#   없으면(전부 실패·조회만) 요청 판정과 무관하게 뺀다 — 그 전 서버는 도구가 전부 실패해도 이 말을 남겼다.
 # 정리한 뒤 자비스 뷰는 쌍 수 상한(server_config.LLM.JARVIS_HISTORY_MAX_PAIRS)도 따른다(_pinned_view — 넘칠 때만 한 번에 줄여 고정).
 # 일반 채팅 뷰와 DB 경계·사실 노출 규칙은 바뀌지 않는다.
 _UNAVAILABLE_ERRORS = frozenset({"unsupported", "not_implemented", "tool_not_available", "category_disabled",
@@ -313,6 +315,14 @@ def _has_tool_summary(text) -> bool:
 def _has_not_executed_note(text) -> bool:
     """로그 assistant 칸에 허위 완료 가드의 표시 줄(NOT_EXECUTED_NOTE)이 따로 있는가 — 가드가 실행되지 않은 완료로 본 턴."""
     return any(line.strip().startswith(NOT_EXECUTED_NOTE) for line in str(text or "").splitlines())
+
+
+def _server_done_without_action(final, results) -> bool:
+    """서버가 대신 남긴 완료 문구(EMPTY_FINAL_DONE)가 마무리 본문인데 성공한 행동 도구가 하나도 없는 왕복인가(묶음 S13 후속).
+    results: tool_turn.call_results의 [(도구 이름, 성공)]."""
+    if str(final or "").strip() != EMPTY_FINAL_DONE:
+        return False
+    return not any(ok and not claims.is_query_tool(name) for name, ok in results)
 
 
 def _refusal_still_valid(user, tool_names) -> bool:
@@ -340,7 +350,10 @@ def replay_keep(pair, tool_names=None) -> bool:
         if errors and all(e in _UNAVAILABLE_ERRORS for e in errors):
             return False
         final = data["final"] or strip_tool_summary(assistant)
-        return not claims.false_done_after_tools(user, final, tool_turn.call_results(data))
+        results = tool_turn.call_results(data)
+        if _server_done_without_action(final, results):
+            return False
+        return not claims.false_done_after_tools(user, final, results)
     if _has_tool_summary(assistant) or user == BACKGROUND_EVENT_USER:
         return False
     body = strip_tool_summary(assistant)

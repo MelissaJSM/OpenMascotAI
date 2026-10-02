@@ -70,3 +70,17 @@ def test_flush_empty_returns_none():
     sp.feed("완결된 문장. 그리고")
     sp.flush()
     assert sp.flush() is None
+
+
+
+def test_dot_glued_to_a_latin_letter_or_digit_is_not_a_boundary():
+    """파일 이름·주소의 점("backup.zip", "히요리.png", "naver.com")은 문장 끝이 아니다(묶음 S13 후속) — 잘리면 TTS가 "backup."에서
+    끊기고, 허위 완료 가드의 첫 문장 판정이 완료 주장 앞에서 끊긴다. 점 뒤가 띄어쓰기·한글이면 종전처럼 경계다."""
+    sp = SentenceSplitter()
+    assert sp.feed("사진을 backup.zip으로 압축했어요. 다음") == ["사진을 backup.zip으로 압축했어요."]
+    sp = SentenceSplitter()
+    assert sp.feed("배경화면 히요리.png로 바꿨어! 귀엽지") == ["배경화면 히요리.png로 바꿨어!"]
+    sp = SentenceSplitter()
+    assert sp.feed("naver.com 열었어요. 또") == ["naver.com 열었어요."]
+    sp = SentenceSplitter()
+    assert sp.feed("다 했어요.다음은요") == ["다 했어요."]

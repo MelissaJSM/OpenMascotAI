@@ -579,3 +579,59 @@ def test_xml_fallback_string_args_keep_the_original_text():
 def test_xml_fallback_parses_values_verbatim_without_trimming_spaces():
     content = ('<tool_call>\n<function=type_text>\n<parameter=text>\n  hello 1e5  \n</parameter>\n</function>\n</tool_call>')
     assert jt.parse_tool_calls({"content": content})[0].args == {"text": "  hello 1e5  "}
+
+
+# ── 묶음 S13 후속: 마무리 답이 비었을 때의 대신 말 ─────────────────────────────────────────────────────────────
+from Core.jarvis import say as _say      # noqa: E402
+
+
+def test_empty_final_reply_reports_failure_when_nothing_succeeded():
+    """도구가 전부 실패했는데 마무리 답이 비면 "처리했어요"가 아니라 실패 보고 + 첫 실패 사유."""
+    out = _say.empty_final_reply([("launch_app", {}, False, "timeout")], [{"ok": False, "error": "timeout"}])
+    assert out == "요청하신 작업을 하지 못했어요. 응답이 없었어요."
+    assert _say.empty_final_reply([("set_volume", {}, False, "denied_by_user"), ("set_mute", {}, False, "timeout")],
+                                  [{"ok": False, "error": "denied_by_user"}, {"ok": False, "error": "timeout"}]) \
+        == "요청하신 작업을 하지 못했어요. 확인 창에서 취소됐어요."
+    msg = "읽은 내용은 바로 기억하지 않아요 — 사용자가 다시 말해 주면 기억해요"
+    assert _say.empty_final_reply([("remember_fact", {}, False, "needs_user_confirm")],
+                                  [{"ok": False, "error": "needs_user_confirm", "output": msg}]) \
+        == "요청하신 작업을 하지 못했어요. 읽은 내용은 바로 기억하지 않아요"
+    assert _say.empty_final_reply([("x", {}, False, "weird_code")], [{"ok": False, "error": "weird_code"}]) \
+        == "요청하신 작업을 하지 못했어요."
+
+
+def test_empty_final_reply_summarizes_a_lookup_when_only_lookups_succeeded():
+    assert _say.empty_final_reply([("get_volume", {}, True, None)], [{"ok": True, "output": "50%"}]) == "확인한 결과예요. 50%"
+    long = "1. 메모장 (notepad)\n2. 탐색기 (explorer)\n3. 크롬"
+    assert _say.empty_final_reply([("list_windows", {}, True, None)], [{"ok": True, "output": long}]) \
+        == "확인한 결과예요. 1. 메모장 (notepad)"
+    assert _say.empty_final_reply([("capture_screen", {}, True, None)], [{"ok": True, "output": "captured; image attached below"}]) \
+        == "확인은 했는데 결과를 정리하지 못했어요."
+
+
+def test_empty_final_reply_keeps_the_done_phrase_when_an_action_succeeded():
+    assert _say.empty_final_reply([("list_timers", {}, True, None), ("set_timer", {}, True, None)],
+                                  [{"ok": True, "output": "없음"}, {"ok": True, "output": "타이머 30초"}]) == _say.EMPTY_FINAL_DONE
+
+
+@pytest.mark.parametrize("error, reason", [
+    ("confirm_timeout", "확인 창에 답이 없었어요."), ("unsupported", "이 기기에서는 쓸 수 없는 기능이에요."),
+    ("tool_not_available", "이 기기에서는 쓸 수 없는 기능이에요."), ("category_disabled", "꺼져 있는 기능이에요."),
+    ("call_budget_exceeded", "한 번에 할 수 있는 횟수를 넘었어요."), ("cancelled", "중간에 멈췄어요."),
+    ("missing required argument: seconds", "필요한 값이 빠졌거나 맞지 않았어요."),
+    ("argument 'level' above maximum 100", "필요한 값이 빠졌거나 맞지 않았어요."), ("unknown_tool: foo", "모르는 기능이에요."),
+    ("파일을 찾을 수 없습니다", "파일을 찾을 수 없습니다"),
+])
+def test_failure_reason_maps_error_codes_to_short_sentences(error, reason):
+    assert _say.failure_reason(error, None) == reason
+
+
+def test_empty_final_reply_does_not_read_out_external_content():
+    """바깥 글을 들여오는 조회(클립보드·파일·웹 본문 — turn._EXTERNAL_READ_TOOLS)는 결과를 소리 내어 읽지 않는다(비밀번호·파일 내용이
+    음성으로 나가지 않게). 영문 결과는 그대로 싣고, 구조 글(JSON 꼴)은 싣지 않는다."""
+    secret = [("get_clipboard_text", {}, True, None)], [{"ok": True, "output": "비밀번호 1234"}]
+    assert _say.empty_final_reply(*secret, unspoken={"get_clipboard_text"}) == _say.EMPTY_FINAL_LOOKUP_UNREADABLE
+    playing = _say.empty_final_reply([("get_now_playing", {}, True, None)], [{"ok": True, "output": "Dynamite - BTS"}])
+    assert playing == "확인한 결과예요. Dynamite - BTS"
+    info = _say.empty_final_reply([("get_system_info", {}, True, None)], [{"ok": True, "output": '{"cpu": 12}'}])
+    assert info == _say.EMPTY_FINAL_LOOKUP_UNREADABLE

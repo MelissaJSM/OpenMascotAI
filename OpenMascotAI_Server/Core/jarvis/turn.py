@@ -64,8 +64,9 @@ logger = logging.getLogger("server.handlers")
 # 실행 예산(max_calls)을 넘겨 클라 왕복 없이 되돌리는 호출의 오류 코드.
 _BUDGET_ERROR = "call_budget_exceeded"
 
-# 도구는 돌았는데 모델이 마무리 문장을 비워 보냈을 때 대신 말할 문장.
-_EMPTY_FINAL_FALLBACK = "요청하신 작업을 처리했어요."
+# 도구는 돌았는데 모델이 마무리 문장을 비워 보냈을 때 대신 말할 문장 — 성공한 행동 도구가 있을 때. 조회만 성공했거나 아무것도
+# 성공하지 않았으면 조회 결과 요약·실패 보고로 바꾼다(_empty_final_text — 묶음 S13 후속, 문구는 say.py).
+_EMPTY_FINAL_FALLBACK = jarvis_tools.EMPTY_FINAL_DONE
 
 # 일반 채팅(web_only)판 — 한 일이 '검색'뿐이라 "작업을 처리했어요"는 어색하다.
 _EMPTY_FINAL_FALLBACK_WEB = "찾아본 내용을 정리하지 못했어요. 다시 한번 물어봐 주세요."
@@ -126,6 +127,30 @@ def _tool_message(call_id: str, payload: dict) -> dict:
     """도구 결과 1건을 OpenAI tool 메시지로. 내용은 항상 JSON 문자열."""
     return {"role": "tool", "tool_call_id": call_id,
             "content": json.dumps(payload, ensure_ascii=False)}
+
+
+def _tool_payloads(msgs) -> list:
+    """도구 왕복 메시지에서 tool 결과 내용(dict)만 순서대로 — executed와 1:1이다(_dispatch_one_call은 호출마다 둘을 하나씩 남긴다).
+    읽지 못한 내용은 빈 dict."""
+    out = []
+    for m in msgs or ():
+        if not isinstance(m, dict) or m.get("role") != "tool":
+            continue
+        try:
+            payload = json.loads(m.get("content") or "")
+        except (TypeError, ValueError):
+            payload = {}
+        out.append(payload if isinstance(payload, dict) else {})
+    return out
+
+
+def _empty_final_text(ctx, executed, msgs) -> str:
+    """도구는 돌았는데 마무리 문장이 비었을 때 대신 할 말 — 일반 채팅(web_only)은 검색 문구, 자비스는 이번 턴 결과로 고른다(묶음 S13
+    후속): 성공한 행동 도구가 있으면 종전 문구, 조회만 성공했으면 조회 결과 요약, 아무것도 성공하지 않았으면 실패 보고 + 첫 실패 사유.
+    전에는 전부 실패해도 "요청하신 작업을 처리했어요."였다. 바깥 글을 들여오는 읽기(_EXTERNAL_READ_TOOLS)의 결과는 소리 내어 읽지 않는다."""
+    if ctx.web_only:
+        return _EMPTY_FINAL_FALLBACK_WEB
+    return jarvis_tools.empty_final_reply(executed, _tool_payloads(msgs), unspoken=_EXTERNAL_READ_TOOLS)
 
 
 # 본문에 글자로 새어 든 툴콜의 시작 표지(handler._TOOL_CALL_SENTINELS와 같은 값) — 한마디·되먹임 본문은 그 앞까지만 쓴다.
@@ -788,8 +813,8 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
             calls_used += len(calls)
 
         if not final_text and executed:
-            # 도구는 돌았는데 마무리 문장이 비었다 — 침묵 대신 최소한의 보고를 한다.
-            final_text = _EMPTY_FINAL_FALLBACK_WEB if ctx.web_only else _EMPTY_FINAL_FALLBACK
+            # 도구는 돌았는데 마무리 문장이 비었다 — 침묵 대신 이번 턴 결과대로 짧게 보고한다(묶음 S13 후속).
+            final_text = _empty_final_text(ctx, executed, turn_msgs)
         # 가드 표시는 한 줄 따로 — 프롬프트 히스토리 뷰가 [도구] 줄처럼 걷어낸다(memory.strip_tool_summary)
         reply_text = "\n".join(t for t in (final_text, done_guard.NOT_EXECUTED_NOTE if note else "") if t)
 
@@ -916,9 +941,10 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                 seq_before = emitter.seq
                 state.final_seq_start = seq_before      # 이 호출이 마지막이면 여기부터가 마무리 본문
                 measured = await _guard_context(ctx, use_tools, use_think, image_paths)
-                # 가드가 무장한 턴의 첫 호출은 짧은 답을 붙잡아 둔다 — 허위 완료면 말로 내보내기 전에 버린다
+                # 가드가 무장한 턴의 첫 호출은 첫 문장을 붙잡아 판정한다 — 완료·약속·거절이면 답 끝까지 붙잡아 말로 내보내기 전에 버리고,
+                # 아니면 그 자리에서 내보낸다(묶음 S13 후속 — done_guard.HOLD_MIN_CHARS·HOLD_MAX_CHARS)
                 hold = guard.armed and calls_used == 0 and not guard.retried and bool(use_tools)
-                sink = done_guard.HoldingEmitter(emitter) if hold else emitter
+                sink = done_guard.HoldingEmitter(emitter, judge=guard.suspicious) if hold else emitter
                 msg, turn_err = await _consume_jarvis_stream(
                     ctx.messages, use_tools, use_think, image_paths or None,
                     ctx.tools_tokens if use_tools else 0, ctx.use_lora, cancel_ev, sink,
@@ -946,8 +972,8 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                     break
                 if not calls:
                     reply = msg.get("content") or ""
+                    held = hold and sink.holding
                     if use_tools and calls_used == 0:
-                        held = hold and sink.holding
                         device = guard.device_reply(reply, held=held)
                         if device:
                             # 이 기기에는 요청 대상 도구가 하나도 없다 — 도구를 강제하지 않고 붙잡은 거짓 완료를 기기 거절 답으로 바꾼다
@@ -968,6 +994,10 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                         await sink.release()
                     if calls_used == 0:
                         mark = guard.still_false(reply)                 # 도구가 한 번도 돌지 않은 채 끝난 턴
+                        if not mark and hold and guard.spoken_false(reply, held=held):
+                            # 첫 문장이 멀쩡해 내보낸 긴 답이 뒤에서 도구 없이 완료를 말했다 — 이미 말로 나가 다시 부르지 않고 꼬리만
+                            logger.info("[JARVIS] 첫 문장을 내보낸 답이 뒤에서 도구 없이 완료를 말해 꼬리를 붙입니다")
+                            mark = True
                     else:
                         mark = guard.false_after_tools(reply, state.executed)   # 도구 뒤 2차 검사(묶음 S13 — 재시도 없음)
                         if mark:
@@ -1016,8 +1046,8 @@ async def _stream_finalize(state: _StreamTurnState) -> None:
 
     if not was_cancelled and state.stream_err is None and not state.final_emitted and state.executed:
         # 도구는 돌았는데 마지막 LLM 호출이 아무 문장도 내지 않았다 — 서버 한마디만 들려주고
-        # 침묵하는 대신 최소한의 보고를 덧붙인다 (기존 폴백, 최종 리뷰 I-1)
-        await emitter.emit(_EMPTY_FINAL_FALLBACK_WEB if ctx.web_only else _EMPTY_FINAL_FALLBACK)
+        # 침묵하는 대신 이번 턴 결과대로 짧게 보고한다 (기존 폴백 최종 리뷰 I-1, 결과별 문구는 묶음 S13 후속)
+        await emitter.emit(_empty_final_text(ctx, state.executed, state.turn_msgs))
 
     if not emitter.emitted:
         if state.stream_err is not None:

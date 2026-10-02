@@ -80,13 +80,14 @@ def test_holding_emitter_holds_short_answers_and_releases_or_discards():
     assert sink.out == ["다시 할게요."]
 
 
-def test_holding_emitter_passes_long_answers_through():
-    """붙잡는 글은 짧은 답까지만 — 넘으면 그때까지를 내보내고 그 뒤로는 바로 흘린다(첫 소리 지연 상한)."""
+def test_holding_emitter_holds_only_up_to_the_first_sentence():
+    """붙잡는 글은 첫 문장(min_chars자가 되는 문장 경계)까지 — 그 뒤로는 바로 흘린다(첫 소리 지연 상한, 묶음 S13 후속)."""
     sink = _Sink()
-    hold = done_guard.HoldingEmitter(sink, limit=10)
+    hold = done_guard.HoldingEmitter(sink, min_chars=10)
 
     async def go():
         await hold.emit("짧은 첫 문장.")
+        assert sink.out == [] and hold.holding
         await hold.emit("두 번째 문장이에요.")
         await hold.emit("세 번째.")
 
@@ -252,3 +253,74 @@ def test_device_rule_needs_the_device_to_lack_the_tool_not_just_the_settings():
                                | {"supported_tools": GLASS_CLIENT})
     m = done_guard.DoneGuard("내 생일 9월 14일이야 기억해줘", no_memory, supported=set(GLASS_CLIENT))
     assert not m.device_blocked
+
+
+
+# ── 묶음 S13 후속: 첫 문장 판정 보류 · 말로 나간 긴 허위 완료의 꼬리 ─────────────────────────────────────────────
+
+def test_holding_emitter_releases_a_harmless_first_sentence_at_once():
+    """첫 문장(20자 이상이 될 때까지의 문장들)이 완료 주장이 아니면 그 자리에서 내보내고 그 뒤로는 바로 흘린다 — 답이 끝날 때까지
+    기다리지 않는다(첫 소리 지연 = 첫 문장)."""
+    sink = _Sink()
+    seen = []
+    hold = done_guard.HoldingEmitter(sink, judge=lambda text: seen.append(text) or False)
+
+    async def go():
+        await hold.emit("네, 오늘은 좀 쉬세요.")
+        assert sink.out == [] and hold.holding                      # 아직 20자 미만 — 첫 문장이 끝나지 않았다
+        await hold.emit("저는 여기서 기다릴게요.")
+        assert sink.out == ["네, 오늘은 좀 쉬세요.", "저는 여기서 기다릴게요."] and not hold.holding
+        await hold.emit("나중에 또 불러주세요.")
+
+    asyncio.run(go())
+    assert sink.out[-1] == "나중에 또 불러주세요." and seen == ["네, 오늘은 좀 쉬세요. 저는 여기서 기다릴게요."]
+
+
+def test_holding_emitter_keeps_holding_after_a_suspicious_first_sentence():
+    """첫 문장이 완료 주장이면 뒤 문장 길이와 무관하게 끝까지 붙잡는다 — 다시 부르면 버리고, 툴콜이 따라오면 그때 내보낸다."""
+    sink = _Sink()
+    hold = done_guard.HoldingEmitter(sink, judge=lambda text: "맞춰놨어요" in text)
+
+    async def go():
+        await hold.emit("네, 30초 타이머 맞춰놨어요!")
+        for i in range(10):
+            await hold.emit(f"그동안 라면 물 올려 두시고 불기 전에 꼭 드세요 {i}.")
+        assert sink.out == [] and hold.holding and hold.suspicious
+
+    asyncio.run(go())
+    assert hold.discard()[0] == "네, 30초 타이머 맞춰놨어요!" and sink.out == []
+
+
+def test_holding_emitter_judges_at_most_the_first_160_chars():
+    sink = _Sink()
+    seen = []
+    hold = done_guard.HoldingEmitter(sink, judge=lambda text: seen.append(text) or False)
+    long = "가" * 300 + "."
+
+    async def go():
+        await hold.emit(long)
+
+    asyncio.run(go())
+    assert seen == ["가" * done_guard.HOLD_MAX_CHARS] and sink.out == [long]
+
+
+def test_suspicious_matches_what_retry_or_device_reply_would_act_on():
+    g = done_guard.DoneGuard("타이머 30초 맞춰줘", PC)
+    assert g.suspicious("네, 30초 타이머 맞춰놨어요!") and g.suspicious("타이머 기능이 없어요.")
+    assert not g.suspicious("네, 잠깐만요! 몇 초로 할까요?")
+    d = _glass("다크 모드 켜줘")
+    assert d.suspicious("다크 모드 켰어요!")
+    # 기기가 못 하는 턴의 거절 첫 문장은 맞는 거절인지 뒤 문장("자비스 모드를 켜 주시면")까지 봐야 안다 — 답 끝까지 붙잡는다
+    assert d.suspicious("지금 모드에서는 제가 직접 할 수가 없어요.") and d.suspicious("이 기기에서는 다크 모드는 바꿀 수 없어요.")
+    assert d.device_reply("이 기기에서는 다크 모드는 바꿀 수 없어요. PC에서 말씀하시면 돼요!", held=True) is None   # 맞는 거절은 그대로
+    assert not d.suspicious("음, 다크 모드요? 화면이 어두워지면 눈이 편하죠.")
+
+
+def test_spoken_false_marks_a_long_false_completion_that_already_went_out():
+    """첫 문장은 멀쩡해 내보냈는데 뒤에서 도구 없이 완료를 말한 긴 답(D sim1) — 되돌릴 수 없으니 꼬리만(재시도 없음)."""
+    g = done_guard.DoneGuard("타이머 30초 맞춰줘", PC)
+    long = "알겠어요! 오늘도 열심히 하시네요. 라면 끓이시는 거죠? 계란도 하나 넣으세요. 30초 타이머 맞춰놨어요!"
+    assert g.spoken_false(long, held=False)
+    assert not g.spoken_false(long, held=True)                       # 붙잡았으면 재시도가 맡는다
+    assert not g.spoken_false("알겠어요! 오늘도 열심히 하시네요. 몇 초로 할까요?", held=False)
+    assert not done_guard.DoneGuard("안녕", PC).spoken_false(long, held=False)    # 무장하지 않은 턴

@@ -11,7 +11,8 @@
 # 말하면 꼬리를 붙인다(false_after_tools — 재시도는 없다, 루프 방지).
 # 쓰는 곳: Core/jarvis/turn.py(스트리밍·비스트리밍 도구 루프). 판정 패턴은 Core/jarvis/claims.py.
 # 첫 답을 붙잡는 것은 무장했을 때(이번 턴 도구로 할 수 있는 요청·기기가 못 하는 요청이거나, web_search가 있을 때의 정보 질문)만,
-# 그리고 짧은 답(HOLD_MAX_CHARS)까지만이다 — 설명처럼 긴 답은 그 자리에서 흘려보내 첫 소리 지연을 묶어 둔다.
+# 그리고 첫 문장까지다(묶음 S13 후속 — HOLD_MIN_CHARS·HOLD_MAX_CHARS). 첫 문장이 완료·약속·거절이면 답 끝까지 붙잡아 위 재시도로
+# 가고, 아니면 그 자리에서 내보내 흘린다. 내보낸 뒤 긴 답 끝에서 도구 없이 완료를 말했으면 되돌릴 수 없으니 꼬리만 붙인다(spoken_false).
 # EN: False-completion guard for Jarvis turns — holds the first reply of an armed turn; if it claims done/promises/refuses
 #     without a tool call, discards it and retries once with tool_choice="required" (accepting only the request's target
 #     tools), answers with a device refusal when this client lacks every target tool, and marks a still-false answer.
@@ -32,8 +33,12 @@ NOT_EXECUTED_NOTE = "(실제로 실행되지 않았어요)"  # loc-ignore — �
 DEVICE_REFUSAL = "이 기기에서는 {target} 할 수 없어요. PC에서 말하면 돼요."  # loc-ignore — 캐릭터 말풍선·음성 문장(서버가 대신 하는 말)
 _DEVICE_TARGET_FALLBACK = "그건"  # loc-ignore — DEVICE_REFUSAL의 대상 말(모를 때)
 
-# 첫 답을 붙잡는 글자 상한 — 허위 완료는 한두 짧은 문장이다. 넘으면 그때까지를 내보내고 그대로 흘린다.
-HOLD_MAX_CHARS = 80
+# 첫 답 판정 창(묶음 S13 후속) — 첫 문장(문장 끝 .!?…。 또는 줄바꿈, SentenceSplitter 경계)이 오면 판정한다. 첫 문장이 HOLD_MIN_CHARS자보다
+# 짧으면("응, 오빠!"·"알겠어요!"처럼 감탄·호칭만) 다음 문장까지 붙여 본다 — 그 짧은 첫 문장만 보고 내보내면 바로 뒤의 "볼륨 40%로
+# 바꿨어!"를 놓친다. 판정하는 글은 앞 HOLD_MAX_CHARS자까지. 옛 규칙(80자까지 붙잡고 넘으면 흘림)은 그보다 긴 허위 완료를 놓쳤다(재검토 D
+# sim1). 데이터셋 v2 마무리 답 17,782개: 첫 문장 중앙값 23자·95% 52자, 판정 창 31자·56자(옛 규칙의 보류량 46자·96자).
+HOLD_MAX_CHARS = 160
+HOLD_MIN_CHARS = 20
 
 # 강제 재시도가 정보 질문에 부를 수 있는 도구 — 웹 검색 둘뿐이다.
 _INFO_TOOLS = frozenset({"web_search", "read_webpage"})
@@ -100,6 +105,15 @@ class DoneGuard:
             return device_refusal(self._user)
         return None
 
+    def suspicious(self, text) -> bool:
+        """붙잡은 첫 문장을 답 끝까지 계속 붙잡을까(HoldingEmitter의 judge) — 다시 부를 답(should_retry)이거나 기기 거절 답으로 바꿀
+        답(device_reply)이면 참. 기기가 대상 도구를 갖지 않는 턴의 거절 첫 문장도 참이다 — 맞는 거절("이 기기에서는 못 해요")인지 틀린
+        거절("지금 모드에서는 … 수가 없어요. 자비스 모드를 켜 주시면")인지는 뒤 문장까지 봐야 알아서, device_reply가 답 전체로 가린다(안경
+        실측 꼴). 아니면 붙잡은 것을 그 자리에서 내보낸다."""
+        if self.should_retry(text, held=True) or self.device_reply(text, held=True) is not None:
+            return True
+        return self.device_blocked and not self.retried and claims.claims_unable(text)
+
     def mark_retried(self) -> None:
         self.retried = True
 
@@ -134,6 +148,15 @@ class DoneGuard:
         """재시도한 뒤에도 도구 없이 완료·약속을 말했거나 또 읽지 못한 툴콜 글자로 끝났는가 — 그러면 답에 NOT_EXECUTED_NOTE를 붙인다."""
         return self.retried and (self._false_done(reply_text) or claims.has_text_tool_call(reply_text))
 
+    def spoken_false(self, reply_text, held: bool) -> bool:
+        """첫 문장이 멀쩡해 이미 말로 내보낸 답(held=False)이 뒤에서 도구 없이 완료·약속을 말했는가 — 되돌릴 수 없으니 다시 부르지 않고
+        꼬리(NOT_EXECUTED_NOTE)만 붙인다(묶음 S13 후속, 재검토 D sim1). 끝까지 붙잡은 답은 should_retry·device_reply가 맡는다."""
+        if held or self.retried or not self.armed:
+            return False
+        if self.device_blocked:
+            return claims.is_false_done(self._user, reply_text, None)
+        return self._false_done(reply_text)
+
     def false_after_tools(self, reply_text, executed) -> bool:
         """도구가 돈 뒤의 마무리 답 — 행동 요청인데 성공한 행동 도구가 없고(조회만·실패) 완료·약속을 말했는가(묶음 S13 2차 검사).
         executed: turn의 [(name, args, ok, error)]. 재시도는 하지 않는다(루프 방지) — 꼬리만 붙인다."""
@@ -144,14 +167,19 @@ class DoneGuard:
 
 
 class HoldingEmitter:
-    """첫 LLM 호출의 문장을 잠시 붙잡는 방출기 래퍼 — SegmentEmitter.emit과 같은 모양. release()가 내보내고 discard()가 버린다.
-    붙잡은 글이 limit을 넘으면 그때까지를 내보내고 그 뒤로는 그대로 흘린다(holding=False)."""
+    """첫 LLM 호출의 첫 문장을 붙잡아 판정하는 방출기 래퍼 — SegmentEmitter.emit과 같은 모양. release()가 내보내고 discard()가 버린다.
+    붙잡은 문장이 min_chars자 이상이 되는 문장 경계에서 앞 window자를 judge로 본다: 참이면(다시 부를 답·기기 거절로 바꿀 답) 이 호출이
+    끝날 때까지 뒤 문장도 전부 붙잡고(suspicious=True), 거짓이면 그때까지를 내보내고 그 뒤로는 바로 흘린다(holding=False). judge가
+    없으면 거짓으로 본다. 답이 min_chars자가 되기 전에 끝나면 끝까지 붙잡힌 채다(호출자가 답 전체로 판정한다)."""
 
-    def __init__(self, emitter, limit: int = HOLD_MAX_CHARS):
+    def __init__(self, emitter, judge=None, *, window: int = HOLD_MAX_CHARS, min_chars: int = HOLD_MIN_CHARS):
         self._emitter = emitter
-        self._limit = limit
+        self._judge = judge
+        self._window = window
+        self._min = min_chars
         self._held: List[str] = []
         self.holding = True
+        self.suspicious = False
 
     @property
     def text(self) -> str:
@@ -162,10 +190,16 @@ class HoldingEmitter:
         if not self.holding:
             return await self._emitter.emit(sentence)
         self._held.append(sentence)
-        if sum(len(s) for s in self._held) > self._limit:
-            self.holding = False
-            return await self.release()
-        return True
+        if self.suspicious:
+            return True
+        head = self.text
+        if len(head) < self._min:
+            return True
+        if self._judge is not None and self._judge(head[:self._window]):
+            self.suspicious = True
+            return True
+        self.holding = False
+        return await self.release()
 
     async def release(self) -> bool:
         """붙잡은 문장을 순서대로 내보낸다 — 하나라도 실패(취소)하면 False."""

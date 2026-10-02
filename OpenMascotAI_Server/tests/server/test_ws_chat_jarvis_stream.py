@@ -849,3 +849,63 @@ def test_jarvis_temperature_defaults_to_0_7_for_jarvis_turns_only(env, monkeypat
     env.turns.append([("content", "네. "), ("message", _msg("네. "))])
     _run(FakeWebSocket(), {"text": "안녕", "jarvis": _jarvis()})
     assert "temperature" not in seen_kw[2]
+
+
+
+# ── 묶음 S13 후속: 첫 문장 판정 보류 · 마무리 답이 비었을 때 ─────────────────────────────────────────────────────
+
+def test_long_false_completion_after_a_harmless_first_sentence_gets_the_note(env, monkeypatch):
+    """첫 문장은 멀쩡해 바로 내보냈는데 뒤에서 도구 없이 "맞춰놨어요"라고 한 긴 답(D sim1) — 다시 부르지 않고(이미 말로 나감) 꼬리."""
+    seen_kw = _kw_stream(monkeypatch, env)
+    long = ("알겠어요! 오늘도 열심히 하시네요. 라면 끓이시는 거죠? 물 양 잘 맞추시고 면은 꼬들하게 드시는 게 최고예요. "
+            "계란도 하나 넣으시면 더 맛있어요. 30초 타이머 맞춰놨어요!")
+    env.turns.append([("content", long), ("message", _msg(long))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()})
+    assert len(seen_kw) == 1 and _texts(ws)[-1] == _dg.NOT_EXECUTED_NOTE
+    assert _texts(ws)[0] == "알겠어요!"
+
+
+def test_first_sentence_claim_is_retried_however_long_the_rest_is(env, monkeypatch):
+    """첫 문장이 완료 주장이면 뒤가 아무리 길어도 끝까지 붙잡았다가 버리고 다시 부른다(옛 80자 상한이 놓치던 꼴)."""
+    seen_kw = _kw_stream(monkeypatch, env)
+    long = ("네, 30초 타이머 맞춰놨어요! 그동안 라면 물 올려 두시고, 불기 전에 꼭 드셔야 해요. 계란도 하나 넣으시면 더 맛있고요, "
+            "파도 송송 썰어 넣으면 국물이 시원해져요. 다 되면 띠링 하고 알려드릴게요!")
+    assert len(long) > 80
+    env.turns.append([("content", long), ("message", _msg(long))])
+    env.turns.append([("message", _msg("", [("set_timer", {"seconds": 30})]))])
+    env.turns.append([("content", "30초 타이머 맞췄어요! "), ("message", _msg("30초 타이머 맞췄어요! "))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()}, during=resolve)
+    assert seen_kw[1]["tool_choice"] == "required" and _texts(ws) == ["30초 타이머 맞췄어요!"]
+
+
+def test_empty_final_after_a_denied_client_tool_reports_the_failure(env, monkeypatch):
+    _kw_stream(monkeypatch, env)
+    env.turns.append([("message", _msg("", [("launch_app", {"name_or_path": "메모장"})]))])
+    env.turns.append([("message", _msg(""))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": False, "error": "denied_by_user"})
+
+    _run(ws, {"text": "메모장 켜줘", "jarvis": _jarvis()}, during=resolve)
+    assert _texts(ws) == ["요청하신 작업을 하지 못했어요. 확인 창에서 취소됐어요."]
+
+
+def test_device_wrong_mode_refusal_in_the_second_sentence_is_still_replaced(env, monkeypatch):
+    """안경에서 첫 문장은 거절("지금 모드에서는 … 수가 없어요")이고 둘째 문장이 "자비스 모드를 켜 주시면"인 틀린 거절 — 기기가 못 하는
+    턴의 거절 첫 문장은 답 끝까지 붙잡아 답 전체로 가린다(첫 문장만으로는 맞는 거절과 구별이 안 된다, 묶음 S13 후속)."""
+    seen_kw = _kw_stream(monkeypatch, env)
+    reply = "지금 모드에서는 제가 직접 할 수가 없어요. 자비스 모드를 켜 주시면 해 드릴 수 있어요."
+    env.turns.append([("content", reply + " "), ("message", _msg(reply))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "다크 모드 켜줘", "jarvis": _glass()})
+    assert len(seen_kw) == 1 and ws.frames("tool_request") == []
+    assert _texts(ws) == [_dg.device_refusal("다크 모드 켜줘")]

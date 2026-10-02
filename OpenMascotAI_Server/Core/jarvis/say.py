@@ -1,8 +1,8 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/jarvis/say.py
-# 자비스 도구 카탈로그 — 도구 호출 안내 문구(say)·tools 정의 토큰 추정·결과 요약.
-# 진입점: jarvis/turn.py(default_say·estimate_tools_tokens·format_args·summarize_calls)와
-# memory/facts.py(TOOL_SUMMARY_PREFIX로 로그 꼬리 줄을 걷어낸다).
+# 자비스 도구 카탈로그 — 도구 호출 안내 문구(say)·tools 정의 토큰 추정·결과 요약·마무리 답이 비었을 때의 대신 말.
+# 진입점: jarvis/turn.py(default_say·estimate_tools_tokens·format_args·summarize_calls·empty_final_reply)와
+# memory/facts.py(TOOL_SUMMARY_PREFIX로 로그 꼬리 줄을 걷어내고, EMPTY_FINAL_DONE으로 서버가 대신 말한 왕복을 가린다).
 # EN: Pre-execution "say" phrases the mascot speaks while a tool runs (model text wins; these fill
 #     silence only), token estimate for the tools JSON, and the one-line "[도구] ..." log summary
 #     whose prefix memory/facts.py strips from prompt history.
@@ -13,6 +13,7 @@ import json
 import zlib
 from typing import Dict, List, Optional, Tuple
 
+from Core.jarvis import claims
 from Core.jarvis.catalog import get_tool
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -103,6 +104,102 @@ def format_args(args: Optional[dict], max_len: int = 80) -> str:
     if len(arg_s) > max_len:
         arg_s = arg_s[:max_len - 3] + "..."
     return arg_s
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 마무리 답이 비었을 때 서버가 대신 하는 말(묶음 S13 후속) — 도구는 돌았는데 모델이 마무리 문장을 비워 보냈다. 예전에는 무엇이
+# 됐든 "요청하신 작업을 처리했어요."였다(전부 실패해도). 이제 이번 턴 결과로 고른다: 성공한 행동 도구가 있으면 그 말 그대로, 조회
+# 도구만 성공했으면 첫 조회 결과 요약, 아무것도 성공하지 않았으면 실패 보고 + 첫 실패 사유. 규칙은 DEFAULT_SAY와 같다(정중체, 호칭
+# 없음 — 캐릭터마다 호칭이 다르다).
+# ──────────────────────────────────────────────────────────────────────────────
+EMPTY_FINAL_DONE = "요청하신 작업을 처리했어요."
+EMPTY_FINAL_LOOKUP = "확인한 결과예요."
+EMPTY_FINAL_LOOKUP_UNREADABLE = "확인은 했는데 결과를 정리하지 못했어요."
+EMPTY_FINAL_FAILED = "요청하신 작업을 하지 못했어요."
+# 요약에 싣는 결과·사유 글자 상한 — TTS로 짧게 끝나게
+EMPTY_FINAL_SUMMARY_CHARS = 60
+# 오류 코드 → 짧은 사유(서버·클라 공통 코드). 코드가 같으면 _EXACT, 뒤에 이름·값이 붙는 코드는 _PREFIX의 앞에서부터 맞는 첫 줄.
+_FAILURE_REASONS_EXACT = {
+    "timeout": "응답이 없었어요.",
+    "confirm_timeout": "확인 창에 답이 없었어요.",
+    "denied_by_user": "확인 창에서 취소됐어요.",
+    "unsupported": "이 기기에서는 쓸 수 없는 기능이에요.",
+    "not_implemented": "이 기기에서는 쓸 수 없는 기능이에요.",
+    "tool_not_available": "이 기기에서는 쓸 수 없는 기능이에요.",
+    "category_disabled": "꺼져 있는 기능이에요.",
+    "jarvis_disabled": "꺼져 있는 기능이에요.",
+    "client_not_ready": "앱이 아직 준비되지 않았어요.",
+    "call_budget_exceeded": "한 번에 할 수 있는 횟수를 넘었어요.",
+    "cancelled": "중간에 멈췄어요.",
+    "not_found": "대상을 찾지 못했어요.",
+    "fetch_failed": "내용을 가져오지 못했어요.",
+    "invalid tool_result": "결과를 읽지 못했어요.",
+}
+_FAILURE_REASONS_PREFIX = (
+    ("unknown_tool", "모르는 기능이에요."),
+    ("missing required argument", "필요한 값이 빠졌거나 맞지 않았어요."),
+    ("argument '", "필요한 값이 빠졌거나 맞지 않았어요."),
+    ("args must", "필요한 값이 빠졌거나 맞지 않았어요."),
+    ("arguments must", "필요한 값이 빠졌거나 맞지 않았어요."),
+    ("invalid JSON arguments", "필요한 값이 빠졌거나 맞지 않았어요."),
+)
+
+
+# 서버가 그림 첨부 자리에 남기는 결과 글(turn._attach_result_image) — 읽어 줄 결과가 아니다.
+_UNSPOKEN_OUTPUTS = frozenset({"captured; image attached below", "image attached below"})
+
+
+def _has_hangul(text: str) -> bool:
+    return any("가" <= ch <= "힣" for ch in text)
+
+
+def _readable(summary: str) -> bool:
+    """조회 결과 요약을 그대로 말해도 되는가 — 빈 글·그림 첨부 자리·구조 글(JSON·태그 꼴)이 아니고 글자나 숫자가 있다."""
+    if not summary or summary in _UNSPOKEN_OUTPUTS or summary[:1] in "{[<":
+        return False
+    return any(ch.isalnum() for ch in summary)
+
+
+def _first_clause(text, limit: int = EMPTY_FINAL_SUMMARY_CHARS) -> str:
+    """결과·사유 글의 첫 줄 앞부분 — " — " 앞까지, 공백 정리, limit자(넘으면 말줄임)."""
+    line = str(text or "").strip().split("\n", 1)[0].split(" — ", 1)[0]
+    line = " ".join(line.split())
+    return line if len(line) <= limit else line[:limit - 1] + "…"
+
+
+def failure_reason(error, output) -> str:
+    """도구 실패 하나의 짧은 사유 — 아는 오류 코드면 표의 문장, 아니면 한국어로 된 결과(output)·오류 글의 첫 마디. 모르면 빈 문자열."""
+    code = str(error or "").strip()
+    if code in _FAILURE_REASONS_EXACT:
+        return _FAILURE_REASONS_EXACT[code]
+    for prefix, reason in _FAILURE_REASONS_PREFIX:
+        if code.startswith(prefix):
+            return reason
+    for text in (output, code):
+        if text and _has_hangul(str(text)):
+            return _first_clause(text)
+    return ""
+
+
+def empty_final_reply(executed, payloads, unspoken=()) -> str:
+    """도구는 돌았는데 마무리 답이 비었을 때 대신 할 말. executed: turn의 [(name, args, ok, error)], payloads: 같은 순서의 도구 결과
+    dict(모델에게 되먹인 tool 메시지 내용). 성공한 행동 도구가 있으면 EMPTY_FINAL_DONE, 조회만 성공했으면 첫 조회 결과 요약(읽을 만한
+    결과가 아니면 EMPTY_FINAL_LOOKUP_UNREADABLE), 아무것도 성공하지 않았으면 EMPTY_FINAL_FAILED + 첫 실패 사유.
+    unspoken: 결과를 소리 내어 읽지 않을 조회 도구 — 바깥 글을 들여오는 읽기(클립보드·파일·웹 본문)는 내용 대신 EMPTY_FINAL_LOOKUP_UNREADABLE."""
+    rows = list(executed or ())
+    pads = list(payloads or ()) + [{}] * max(0, len(rows) - len(payloads or ()))
+    pairs = [(row, pad if isinstance(pad, dict) else {}) for row, pad in zip(rows, pads)]
+    if any(ok and not claims.is_query_tool(name) for (name, _args, ok, _error), _pad in pairs):
+        return EMPTY_FINAL_DONE
+    for (name, _args, ok, _error), pad in pairs:
+        if ok:
+            summary = "" if name in unspoken else _first_clause(pad.get("output"))
+            return f"{EMPTY_FINAL_LOOKUP} {summary}" if _readable(summary) else EMPTY_FINAL_LOOKUP_UNREADABLE
+    for (_name, _args, ok, error), pad in pairs:
+        if not ok:
+            reason = failure_reason(error or pad.get("error"), pad.get("output"))
+            return f"{EMPTY_FINAL_FAILED} {reason}" if reason else EMPTY_FINAL_FAILED
+    return EMPTY_FINAL_DONE
 
 
 # 대화 로그에 붙는 도구 요약 줄의 머리말(단일 출처). Core.memory.facts가 프롬프트 히스토리를

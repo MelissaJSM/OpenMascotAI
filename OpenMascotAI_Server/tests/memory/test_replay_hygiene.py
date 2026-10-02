@@ -234,3 +234,18 @@ def test_device_refusals_stay_only_while_the_target_tools_are_still_missing():
     weather = _pair(2, "서울 날씨 어때?", "죄송해요, 지금은 웹 검색 도구가 없어서 날씨를 확인할 수 없어요.")
     assert memory.replay_keep(weather, frozenset({"set_timer"}))        # 지금도 웹 검색이 없다 — 맞는 답
     assert not memory.replay_keep(weather, GLASS_NAMES)                  # 지금은 있다 — 지난 거절은 뺀다
+
+
+
+def test_drops_round_trips_whose_server_fallback_claimed_done_without_any_success():
+    """도구가 전부 실패했는데 서버가 대신 "요청하신 작업을 처리했어요."라고 남긴 옛 왕복은 요청 판정과 무관하게 완료가 아니다 —
+    뺀다. 성공이 있으면 남기고, 새 실패 보고("하지 못했어요")는 정직한 실패라 남긴다."""
+    from Core.jarvis.say import EMPTY_FINAL_DONE, EMPTY_FINAL_FAILED
+    failed = _turn_many([("set_volume", {"level": 30}, {"ok": False, "error": "timeout"})], EMPTY_FINAL_DONE)
+    assert not memory.replay_keep(_pair(1, "볼륨?", EMPTY_FINAL_DONE, failed), PC_NAMES | {"set_volume"})
+    worked = _turn_many([("launch_app", {"name_or_path": "notepad"}, {"ok": True, "output": "launched"})], EMPTY_FINAL_DONE)
+    assert memory.replay_keep(_pair(2, "메모장", EMPTY_FINAL_DONE, worked), PC_NAMES)
+    honest = _turn_many([("set_volume", {"level": 30}, {"ok": False, "error": "timeout"})],
+                        f"{EMPTY_FINAL_FAILED} 응답이 없었어요.")
+    assert memory.replay_keep(_pair(3, "볼륨 30으로 해줘", f"{EMPTY_FINAL_FAILED} 응답이 없었어요.", honest),
+                              PC_NAMES | {"set_volume"})

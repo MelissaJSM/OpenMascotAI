@@ -748,8 +748,9 @@ def test_empty_final_text_falls_back_when_tools_ran(env):
         await _resolve_next(ws, "50%")
 
     _run(ws, {"text": "볼륨?", "jarvis": _jarvis()}, resolver=resolver)
-    assert ws.sent[-1]["llm_response"] == chat.jarvis_turn._EMPTY_FINAL_FALLBACK
-    assert env.logged[0][1].startswith(chat.jarvis_turn._EMPTY_FINAL_FALLBACK)
+    # 조회 도구만 성공했다 — "처리했어요"가 아니라 조회 결과 요약(묶음 S13 후속)
+    assert ws.sent[-1]["llm_response"] == "확인한 결과예요. 50%"
+    assert env.logged[0][1].startswith("확인한 결과예요. 50%")
 
 
 def test_empty_final_text_without_tools_is_sent_as_is(env):
@@ -1291,3 +1292,31 @@ def test_legacy_final_text_never_shows_a_text_tool_call(env, monkeypatch):
     _run(ws, {"text": "고마워", "jarvis": _jarvis()})
     # 다시 불러도 또 글자 툴콜이면 실행된 것은 없다 — 말한 부분 + 꼬리(툴콜 글자는 나가지 않는다)
     assert _result(ws) == "오늘은 맑아요.\n" + _dg.NOT_EXECUTED_NOTE
+
+
+
+# ── 묶음 S13 후속: 마무리 답이 비었을 때 ─────────────────────────────────────────────────────────────────
+
+def test_legacy_empty_final_after_only_failures_reports_the_failure(env, monkeypatch):
+    _kw_turn(monkeypatch, [_msg("", [("launch_app", {"name_or_path": "notepad"})]), _msg("  ")])
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": False, "error": "timeout"})
+
+    _run(ws, {"text": "메모장 켜줘", "jarvis": _jarvis()}, resolver=resolver)
+    assert _result(ws) == "요청하신 작업을 하지 못했어요. 응답이 없었어요."
+    assert _dg.NOT_EXECUTED_NOTE not in _result(ws)
+
+
+def test_legacy_empty_final_after_a_clipboard_read_does_not_speak_the_content(env):
+    env.replies.append(_msg("", [("get_clipboard_text", {})]))
+    env.replies.append(_msg(""))
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, "비밀번호 1234")
+
+    _run(ws, {"text": "클립보드에 뭐 있어?", "jarvis": _jarvis()}, resolver=resolver)
+    assert _result(ws) == "확인은 했는데 결과를 정리하지 못했어요."
