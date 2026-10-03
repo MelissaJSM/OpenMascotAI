@@ -1223,7 +1223,7 @@ def test_accepted_forced_retry_say_is_cleaned_and_not_repeated(env, monkeypatch)
     env.turns.append([("content", first + " "), ("message", _msg(first))])
     say = "네, 멜리사님! 계산기 앱 실행했어요. 근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요. </think> </invoke> "
     env.turns.append([("content", say), ("message", _msg(say, [("launch_app", {"name_or_path": "calc"})]))])
-    final = "네, 멜리사님! 계산기 켜드렸어요. 근데 딴생각하지 말고 빨리 일 마무리해요."
+    final = "네, 멜리사님! 계산기 켜드렸어요. 근데 멜리사님 딴생각하지 말고 빨리 일 마무리해요!"
     env.turns.append([("content", final + " "), ("message", _msg(final))])
     ws = FakeWebSocket()
 
@@ -1259,3 +1259,26 @@ def test_accepted_forced_retry_with_only_a_done_claim_uses_the_default_say(env, 
     assert seen_kw[1]["tool_choice"] == "required" and [f["name"] for f in req] == ["set_timer"]
     assert req[0]["say"] == chat.jarvis_turn.jarvis_tools.default_say("set_timer", "tc0")
     assert _texts(ws) == ["30초 타이머 맞췄어요!"]
+
+
+
+# ── G48: 되풀이는 같은 문장만 · 마무리 답을 비우지 않는다 ─────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("final", ["알겠어요, 바로 확인해 드릴게요.", "알겠어요, 바로 해 드릴게요!"])
+def test_final_answer_is_never_emptied_by_the_echo_check(env, monkeypatch, final):
+    """한마디 "알겠어요, 바로 해 드릴게요." 뒤 마무리 답이 비슷한 다른 말이면 되풀이가 아니고, 같은 말이라도 마무리 답 전부면 그대로
+    낸다 — G47 기준은 둘 다 지워 마무리가 비고 서버가 "요청하신 작업을 처리했어요."라고 대신 말했다(G48)."""
+    _kw_stream(monkeypatch, env)
+    env.turns.append([("content", "30초 타이머 맞춰놨어요! "), ("message", _msg("30초 타이머 맞춰놨어요!"))])
+    say = "알겠어요, 바로 해 드릴게요. "
+    env.turns.append([("content", say), ("message", _msg(say, [("set_timer", {"seconds": 30})]))])
+    env.turns.append([("content", final + " "), ("message", _msg(final))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()}, during=resolve)
+    assert _texts(ws) == ["알겠어요, 바로 해 드릴게요.", final]
+    assert _codec.deserialize_tool_turn(env.tool_turns[0])["final"] == final

@@ -1050,6 +1050,7 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                 image_paths = (ctx.valid_paths if keep_images else []) + state.extra_image_paths
                 seq_before = emitter.seq
                 state.final_seq_start = seq_before      # 이 호출이 마지막이면 여기부터가 마무리 본문
+                echo_mark = len(echo.dropped) if echo is not None else 0     # 이 호출이 건너뛴 되풀이 문장의 시작(G48)
                 measured = await _guard_context(ctx, use_tools, use_think, image_paths)
                 # 가드가 무장한 턴의 첫 호출은 첫 문장을 붙잡아 판정한다 — 완료·약속·거절이면 답 끝까지 붙잡아 말로 내보내기 전에 버리고,
                 # 아니면 그 자리에서 내보낸다(묶음 S13 후속 — done_guard.HOLD_MIN_CHARS·HOLD_MAX_CHARS)
@@ -1147,6 +1148,9 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                             continue
                     if hold:
                         await sink.release()
+                    if echo is not None and emitter.seq == seq_before:
+                        # 마무리 답이 전부 한마디의 되풀이였다 — 비우면 서버가 대신 말하게 되니 건너뛴 문장을 그대로 낸다(G48)
+                        await echo.restore(echo_mark)
                     if calls_used == 0:
                         mark = guard.still_false(reply)                 # 도구가 한 번도 돌지 않은 채 끝난 턴
                         if not mark and hold and guard.spoken_false(reply, held=held):

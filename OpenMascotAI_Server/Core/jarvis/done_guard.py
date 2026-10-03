@@ -217,10 +217,6 @@ _TAG_RE = re.compile(r"</?[A-Za-z][\w:.-]*(?:\s[^<>]*)?/?>")
 # 본문에 글자로 새어 든 툴콜의 시작 표지(claims.has_text_tool_call·turn._TEXT_CALL_TAGS와 같은 값) — 그 뒤는 한마디가 아니다
 _TEXT_CALL_RE = re.compile(r"<tool_call|<function=")
 _WORD_RE = re.compile(r"[0-9A-Za-z가-힣]")  # loc-ignore — 정규식의 한글 글자 범위(사람이 보는 말이 아니다)
-# 마무리 답의 문장을 한마디의 되풀이로 보는 기준 — 글자(한글·영숫자)가 같거나, 짧은 쪽(ECHO_MIN_CHARS자 이상)이 긴 쪽에 순서대로 다
-# 들어 있고 긴 쪽의 ECHO_MIN_RATIO 이상이다(호칭·추임새만 더하고 뺀 꼴 — "근데 멜리사님, 딴생각하지 말고…" ↔ "근데 딴생각하지 말고…")
-ECHO_MIN_CHARS = 6
-ECHO_MIN_RATIO = 0.75
 
 
 def _speakable(sentence) -> str:
@@ -254,55 +250,53 @@ def sentences_of(text) -> List[str]:
 
 
 def _echo_key(sentence) -> str:
-    return "".join(_WORD_RE.findall(str(sentence or "")))
-
-
-def _in_order(short: str, long_: str) -> bool:
-    """short의 글자가 long_에 순서대로 다 들어 있는가(사이에 다른 글자가 끼어도 된다)."""
-    rest = iter(long_)
-    return all(ch in rest for ch in short)
+    """되풀이 판정 글자 — 한글·영숫자만 남기고(공백·문장부호를 뺀다) 끝 어미 "요"도 뗀다("바로 해 드릴게요!" = "바로 해 드릴게")."""
+    key = "".join(_WORD_RE.findall(str(sentence or "")))
+    return key[:-1] if key.endswith("요") else key  # loc-ignore — 끝 어미 글자(사람이 보는 말이 아니다)
 
 
 def _echoes(sentence, said) -> bool:
-    """마무리 답의 문장이 이미 한마디로 말한 문장(said)의 되풀이인가 — 실행 뒤의 완료 문장(claims_done)은 비슷해도 남긴다."""
+    """마무리 답의 문장이 이미 한마디로 말한 문장(said)의 되풀이인가 — 정규화한 글자(_echo_key)가 같을 때만(G48: 비슷한 문장까지 보던
+    G47 기준은 "알겠어요, 바로 해 드릴게요."와 "알겠어요, 바로 확인해 드릴게요."를 되풀이로 지웠다). 실행 뒤의 완료 문장은 남긴다."""
     key = _echo_key(sentence)
     if not key or claims.claims_done(sentence):
         return False
-    for prev in said or ():
-        other = _echo_key(prev)
-        if not other:
-            continue
-        if key == other:
-            return True
-        short, long_ = sorted((key, other), key=len)
-        if len(short) >= ECHO_MIN_CHARS and len(short) >= ECHO_MIN_RATIO * len(long_) and _in_order(short, long_):
-            return True
-    return False
+    return any(key == _echo_key(prev) for prev in said or ())
 
 
 def drop_echoes(text, said) -> str:
-    """비스트리밍 마무리 답에서 한마디(said)의 되풀이 문장을 뺀다(G47). 뺄 것이 없으면 원문 그대로."""
+    """비스트리밍 마무리 답에서 한마디(said)의 되풀이 문장을 뺀다(G47). 뺄 것이 없거나, 빼면 마무리 답이 비면 원문 그대로(G48 — 비면
+    서버가 대신 하는 말로 바뀐다)."""
     if not said:
         return text
     sentences = sentences_of(text)
     kept = [x for x in sentences if not _echoes(x, said)]
-    return text if len(kept) == len(sentences) else " ".join(kept)
+    return text if not kept or len(kept) == len(sentences) else " ".join(kept)
 
 
 class EchoFilter:
     """수용된 강제 재시도 뒤 호출들의 방출기 대역(G47) — SegmentEmitter.emit과 같은 모양. 이미 한마디로 말한 문장(said)의 되풀이는
-    내보내지 않고 건너뛴다(dropped에 센다). 나머지는 그대로 emitter로."""
+    내보내지 않고 건너뛴다(dropped에 순서대로 모은다). 나머지는 그대로 emitter로. 마무리 답이 전부 되풀이라 비게 되면 턴 루프가
+    restore로 건너뛴 문장을 그대로 낸다(G48)."""
 
     def __init__(self, emitter, said):
         self._emitter = emitter
         self._said = list(said or ())
-        self.dropped = 0
+        self.dropped: List[str] = []
 
     async def emit(self, sentence: str) -> bool:
         if _echoes(sentence, self._said):
-            self.dropped += 1
+            self.dropped.append(sentence)
             return True
         return await self._emitter.emit(sentence)
+
+    async def restore(self, since: int = 0) -> bool:
+        """since번째 뒤로 건너뛴 문장을 순서대로 내보낸다(dropped에서 뺀다) — 하나라도 실패(취소)하면 False."""
+        held, self.dropped = self.dropped[since:], self.dropped[:since]
+        ok = True
+        for s in held:
+            ok = await self._emitter.emit(s) and ok
+        return ok
 
 
 class RetryBuffer:

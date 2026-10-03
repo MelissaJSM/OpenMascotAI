@@ -452,14 +452,21 @@ def test_retry_say_stops_at_a_text_tool_call_and_can_be_empty():
     assert done_guard.retry_say([]) == []
 
 
-def test_drop_echoes_removes_sentences_already_said_but_keeps_done_claims():
-    """마무리 답이 도구 앞 한마디를 되풀이하면(호칭만 더하고 뺀 꼴 포함) 그 문장은 뺀다 — 실행 뒤의 완료 문장은 비슷해도 남긴다."""
-    said = ["네, 멜리사님!", "근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요.", "계산기 켤게요!"]
-    text = "네, 멜리사님! 계산기 켜드렸어요. 근데 딴생각하지 말고 빨리 일 마무리해요. 다른 건 필요 없으세요?"
-    assert done_guard.drop_echoes(text, said) == "계산기 켜드렸어요. 다른 건 필요 없으세요?"
+def test_echo_check_keeps_a_similar_but_different_sentence():
+    """G48: 비슷한 문장까지 되풀이로 보던 G47 기준(짧은 쪽이 긴 쪽의 0.75)은 한마디 "알겠어요, 바로 해 드릴게요."와 마무리 "알겠어요,
+    바로 확인해 드릴게요."를 되풀이로 지웠고, 그 문장이 마무리 전부라 서버가 대신 말했다 — 정규화한 글자가 같을 때만 되풀이다."""
+    said = ["알겠어요, 바로 해 드릴게요.", "근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요."]
+    for text in ("알겠어요, 바로 확인해 드릴게요.", "근데 딴생각하지 말고 빨리 일 마무리해요.", "볼륨 40으로 맞췄어요!"):
+        assert done_guard.drop_echoes(text, said) == text
     assert done_guard.drop_echoes("볼륨 40으로 맞췄어요!", ["볼륨 40으로 맞출게요!"]) == "볼륨 40으로 맞췄어요!"
-    assert done_guard.drop_echoes("오늘 날씨 좋네요!", ["오늘은 일정이 많네요!"]) == "오늘 날씨 좋네요!"
-    assert done_guard.drop_echoes(text, []) == text
+
+
+def test_echo_check_drops_the_same_sentence_but_never_empties_the_final():
+    """같은 문장(공백·문장부호·끝 어미 "요"만 다른 꼴 포함)은 뺀다 — 다만 빼면 마무리 답이 비면 그대로 둔다(G48, 비면 서버가 대신 말한다)."""
+    said = ["네, 멜리사님!", "바로 해 드릴게요."]
+    assert done_guard.drop_echoes("네 멜리사님. 계산기 켜드렸어요. 바로 해 드릴게!", said) == "계산기 켜드렸어요."
+    assert done_guard.drop_echoes("네, 멜리사님!", said) == "네, 멜리사님!"
+    assert done_guard.drop_echoes("계산기 켜드렸어요.", []) == "계산기 켜드렸어요."
 
 
 def test_echo_filter_skips_repeated_sentences_while_streaming():
@@ -473,11 +480,15 @@ def test_echo_filter_skips_repeated_sentences_while_streaming():
     echo = done_guard.EchoFilter(_Sink(), ["네, 멜리사님!", "근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요."])
 
     async def go():
-        for s in ("네, 멜리사님!", "계산기 켜드렸어요.", "근데 딴생각하지 말고 빨리 일 마무리해요.", "또 필요하면 불러요!"):
+        for s in ("네, 멜리사님!", "계산기 켜드렸어요.", "근데 딴생각하지 말고 빨리 일 마무리해요.",
+                  "근데 멜리사님 딴생각하지 말고 빨리 일 마무리해요!", "또 필요하면 불러요!"):
             assert await echo.emit(s)
 
     asyncio.run(go())
-    assert out == ["계산기 켜드렸어요.", "또 필요하면 불러요!"] and echo.dropped == 2
+    assert out == ["계산기 켜드렸어요.", "근데 딴생각하지 말고 빨리 일 마무리해요.", "또 필요하면 불러요!"]
+    assert echo.dropped == ["네, 멜리사님!", "근데 멜리사님 딴생각하지 말고 빨리 일 마무리해요!"]
+    assert asyncio.run(echo.restore(1)) and out[-1] == "근데 멜리사님 딴생각하지 말고 빨리 일 마무리해요!"
+    assert echo.dropped == ["네, 멜리사님!"]
 
 
 def test_retry_buffer_releases_only_the_cleaned_say():

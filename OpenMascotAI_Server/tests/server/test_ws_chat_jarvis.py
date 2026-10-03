@@ -1426,7 +1426,7 @@ def test_legacy_accepted_forced_retry_say_is_cleaned_and_not_repeated(env, monke
     say = "네, 멜리사님! 계산기 앱 실행했어요. 근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요. </think> </invoke>"
     seen_kw = _kw_turn(monkeypatch, [_msg("네, 멜리사님! 계산기 앱 실행했어요."),
                                      _msg(say, [("launch_app", {"name_or_path": "calc"})]),
-                                     _msg("네, 멜리사님! 계산기 켜드렸어요. 근데 딴생각하지 말고 빨리 일 마무리해요.")])
+                                     _msg("네, 멜리사님! 계산기 켜드렸어요. 근데 멜리사님 딴생각하지 말고 빨리 일 마무리해요!")])
     ws = FakeWebSocket()
 
     async def resolver(task):
@@ -1451,3 +1451,18 @@ def test_legacy_accepted_forced_retry_with_only_a_done_claim_uses_the_default_sa
     _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()}, resolver=resolver)
     assert [(r["name"], r["say"]) for r in ws.requests] == [("set_timer", jarvis_tools.default_say("set_timer", "tc0"))]
     assert _result(ws) == "30초 타이머 맞췄어요!"
+
+
+
+@pytest.mark.parametrize("final", ["알겠어요, 바로 확인해 드릴게요.", "알겠어요, 바로 해 드릴게요!"])
+def test_legacy_final_answer_is_never_emptied_by_the_echo_check(env, monkeypatch, final):
+    """비스트리밍도 마무리 답이 한마디와 비슷한 다른 말이면 남기고, 같은 말이라도 마무리 답 전부면 그대로 둔다(G48)."""
+    _kw_turn(monkeypatch, [_msg("30초 타이머 맞춰놨어요!"), _msg("알겠어요, 바로 해 드릴게요.", [("set_timer", {"seconds": 30})]),
+                           _msg(final)])
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws)
+
+    _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()}, resolver=resolver)
+    assert [r["say"] for r in ws.requests] == ["알겠어요, 바로 해 드릴게요."] and _result(ws) == final
