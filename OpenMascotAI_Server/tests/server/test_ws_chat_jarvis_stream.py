@@ -1195,7 +1195,7 @@ def test_forced_retry_cap_without_streaming_in_thinking_mode_is_fixed(monkeypatc
 
 # ── G47: 실서버 F 재측정 — 기록 위생이 뺀 거절 쌍의 요청 잇기 · 수용된 강제 재시도의 한마디 정화 ─────────────────────────────
 
-_TIMER_REFUSED = ("타이머 30초 맞춰줘", "지금은 타이머를 못 맞춰요.", None)
+_TIMER_REFUSED = ("타이머 30초 맞춰줘", "타이머 권한이 없어요. 설정에서 허용해 주세요.", None)   # 위생이 뷰에서 뺀다
 
 
 def test_bare_retry_after_a_dropped_refusal_pair_marks_a_lookup_only_done_claim(env, monkeypatch):
@@ -1324,7 +1324,7 @@ def test_inherited_retry_off_target_call_is_not_run_and_retried_with_the_request
     _run(ws, {"text": "설정에서 허용했어. 다시 해 줘", "jarvis": _glass()}, during=resolve)
     hint = _dg.RETRY_REQUEST_HINT.format(request="밝기 30으로 낮춰줘")
     assert [f["name"] for f in ws.frames("tool_request")] == ["set_brightness"]       # list_timers는 클라로 가지 않았다
-    assert seen[1][0]["tool_choice"] == "required" and hint in seen[1][1] and hint not in seen[0][1]
+    assert seen[1][0]["tool_choice"] == "required" and hint in seen[0][1] and seen[1][1].count(hint) == 1   # 첫 호출부터(G50)
     assert seen[1][2] == seen[0][2]                                                     # 중간 system 메시지를 끼우지 않는다
     assert _texts(ws) == ["밝기 30으로 낮췄어요!"]
     assert "직전 요청" not in (env.tool_turns[0] or "")
@@ -1370,3 +1370,121 @@ def test_inherited_retry_checks_only_the_first_call(env, monkeypatch):
     _run(ws, {"text": "다시 해 줘", "jarvis": _glass()}, during=resolve)
     assert [f["name"] for f in ws.frames("tool_request")] == ["list_timers", "get_volume"]
     assert all(kw.get("tool_choice") != "required" for kw, _u, _r in seen)
+
+
+
+# ── G50: 막연한 약속 · 첫 호출에도 직전 요청 안내 · 말 되풀이 요청은 클라 행동 도구를 실행하지 않는다 ────────────────────────
+
+_REAL_BUILD = chat.jarvis_turn.llm_prompts.build_jarvis_chat_messages      # env가 가짜로 바꾸기 전의 실함수
+
+
+def _bright_failed_row():
+    """앞 턴: set_brightness를 불렀다가 권한 오류로 실패한 왕복 — 기록 위생이 뷰에 남긴다(앞 요청이 뷰에 있다)."""
+    turn = [{"role": "assistant", "content": "", "tool_calls": [{"id": "c7", "type": "function", "function": {
+        "name": "set_brightness", "arguments": json.dumps({"level": 30})}}]},
+        {"role": "tool", "tool_call_id": "c7", "content": json.dumps({"ok": False, "error": "permission denied"})}]
+    final = "밝기 권한이 없어요. 설정에서 허용해 주세요."
+    return "밝기 30으로 낮춰줘", final, _codec.serialize_tool_turn(turn, final)
+
+
+def test_inherited_retry_vague_promise_is_retried_with_the_tool(env, monkeypatch):
+    """실서버 G49 실측 1/6: 이은 밝기 요청에 도구 없이 "네, 다시 시도해 볼게요!"로 끝났다 — 이은 요청이 있는 턴의 막연한 약속은 허위
+    약속으로 보고 도구를 강제해 다시 부른다(G50)."""
+    _log_rows(monkeypatch, _BRIGHT_REFUSED)
+    seen = _msgs_stream(monkeypatch, env)
+    env.turns.append([("content", "네, 다시 시도해 볼게요! "), ("message", _msg("네, 다시 시도해 볼게요!"))])
+    env.turns.append([("message", _msg("", [("set_brightness", {"level": 30})]))])
+    env.turns.append([("content", "밝기 30으로 낮췄어요! "), ("message", _msg("밝기 30으로 낮췄어요!"))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "brightness: 30%"})
+
+    _run(ws, {"text": "설정에서 허용했어. 다시 해 줘", "jarvis": _glass()}, during=resolve)
+    assert seen[1][0]["tool_choice"] == "required" and [f["name"] for f in ws.frames("tool_request")] == ["set_brightness"]
+    assert _texts(ws) == ["밝기 30으로 낮췄어요!"]
+
+
+@pytest.mark.parametrize("seed,hinted", [("refused", True), ("failed_tool", False)])
+def test_first_call_gets_the_request_hint_only_when_the_request_is_not_in_view(env, monkeypatch, seed, hinted):
+    """실서버 G49 실측(되묻기 1/6): 이은 요청이 뷰에 없으면(평문 거절 쌍을 위생이 뺐다) 강제 재시도뿐 아니라 첫 호출의 [참고 정보]에도
+    직전 요청을 알린다. 뷰에 있으면(실패한 도구 왕복은 남는다) 넣지 않는다. 바뀌는 것은 마지막 user 메시지뿐이라 앞 메시지(시스템·기록)
+    접두는 그대로다(G50, 실제 프롬프트 조립)."""
+    _log_rows(monkeypatch, _BRIGHT_REFUSED if seed == "refused" else _bright_failed_row())
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_jarvis_chat_messages", _REAL_BUILD)
+    calls = []
+
+    def fake(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0, use_lora=False, cancel=None,
+             measured_prompt_tokens=None, **kw):
+        calls.append([dict(m) for m in messages])
+        for item in env.turns.pop(0):
+            yield item
+
+    monkeypatch.setattr(chat.llm_handler, "stream_jarvis_turn", fake)
+    env.turns.append([("message", _msg("", [("set_brightness", {"level": 30})]))])
+    env.turns.append([("content", "밝기 30으로 낮췄어요! "), ("message", _msg("밝기 30으로 낮췄어요!"))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "brightness: 30%"})
+
+    _run(ws, {"text": "설정에서 허용했어. 다시 해 줘", "jarvis": _glass()}, during=resolve)
+    hint = _dg.RETRY_REQUEST_HINT.format(request="밝기 30으로 낮춰줘")
+    first = calls[0]
+    assert (hint in first[-1]["content"]) is hinted and first[-1]["content"].endswith("[사용자 메시지]\n설정에서 허용했어. 다시 해 줘")
+    assert all(hint not in str(m.get("content")) for m in first[:-1]) and first[0]["role"] == "system"
+    assert ("밝기 30으로 낮춰줘" in [m.get("content") for m in first if m["role"] == "user"]) is (not hinted)
+    assert [f["name"] for f in ws.frames("tool_request")] == ["set_brightness"]
+
+
+@pytest.mark.parametrize("profile", ["pc", "glass"])
+@pytest.mark.parametrize("content", ["", "30초 타이머 다시 맞췄어요!"])
+def test_speech_repeat_does_not_run_client_actions(env, monkeypatch, profile, content):
+    """실서버 G49 실측: 앞 턴에 타이머를 맞춘 뒤 "한 번 더 말해줘"에 모델이 set_timer를 또 불렀다(3/21) — 말 되풀이 요청은 클라 행동 도구
+    호출을 실행하지 않고 답 글만 낸다. 답 글이 없으면 직전 답을 그대로 되풀이한다(G50, PC·안경 공통)."""
+    _log_rows(monkeypatch, _timer_row())
+    seen = _msgs_stream(monkeypatch, env)
+    lead = [("content", content + " ")] if content else []
+    env.turns.append(lead + [("message", _msg(content, [("set_timer", {"seconds": 30})]))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "한 번 더 말해줘", "jarvis": _jarvis() if profile == "pc" else _glass()})
+    assert ws.frames("tool_request") == [] and len(seen) == 1
+    assert _texts(ws) == [content or "30초 타이머 맞췄어요!"]
+
+
+def test_speech_repeat_still_runs_lookups(env, monkeypatch):
+    """말 되풀이 요청이라도 조회 도구(클라 list_timers·서버 검색)는 부작용이 없어 실행한다 — 막는 것은 행동 도구뿐이다(G50)."""
+    _log_rows(monkeypatch, _timer_row())
+    _msgs_stream(monkeypatch, env)
+    env.turns.append([("message", _msg("", [("list_timers", {})]))])
+    env.turns.append([("content", "30초 타이머 하나 돌고 있어요! "), ("message", _msg("30초 타이머 하나 돌고 있어요!"))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "타이머 1개"})
+
+    _run(ws, {"text": "방금 뭐 했어?", "jarvis": _glass()}, during=resolve)
+    assert [f["name"] for f in ws.frames("tool_request")] == ["list_timers"]
+    assert _texts(ws) == ["30초 타이머 하나 돌고 있어요!"]
+
+
+def test_request_hint_is_only_for_an_armed_guard_that_can_do_the_request():
+    """가드가 꺼진 턴(web_only)·이 기기가 대상 도구를 갖지 않는 턴에는 직전 요청 안내를 넣지 않는다 — "그 요청을 수행하는 도구를
+    호출해야" 한다는 말이 틀린다(G50)."""
+    from Core.jarvis import build_tools
+    tools = build_tools({f"allow_{c}": c in ("timer", "media", "web", "system", "display") for c in _CATS if c != "memory"}
+                        | {"supported_tools": _GLASS_CLIENT})
+    history = [("밝기 30으로 낮춰줘", False)]
+
+    def hinted(guard):
+        ctx = SimpleNamespace(messages=[{"role": "system", "content": "sys"}, {"role": "user", "content": "다시 해 줘"}])
+        chat.jarvis_turn._add_request_hint(ctx, guard)
+        return "직전 요청" in ctx.messages[-1]["content"]
+
+    assert hinted(_dg.DoneGuard("다시 해 줘", tools, supported=set(_GLASS_CLIENT), history=history))
+    assert not hinted(_dg.DoneGuard("다시 해 줘", tools, enabled=False, supported=set(_GLASS_CLIENT), history=history))
+    dark = [("다크 모드 켜줘", False)]
+    assert not hinted(_dg.DoneGuard("다시 해 줘", tools, supported=set(_GLASS_CLIENT), history=dark))     # 안경은 다크 모드 못 한다

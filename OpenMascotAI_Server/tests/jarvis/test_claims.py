@@ -666,3 +666,29 @@ def test_restated_completion_sentences_are_dropped():
 @pytest.mark.parametrize("text", ["디스플레이 설정 좀", "윈도우 업데이트 설정 확인해줘", "설정 앱 켜줘"])
 def test_settings_small_misses(text):
     assert "open_settings_page" in claims.target_tools(text), sorted(claims.target_tools(text))
+
+
+
+# ── G50: 막연한 약속 · 말 되풀이 요청 ─────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("text,expected", [
+    ("네, 다시 시도해 볼게요!", True), ("해보겠습니다!", True), ("시도해 볼게요.", True), ("네, 할게요!", True),
+    ("제가 해 드릴게요~", True), ("다시 시도할게요.", True), ("알겠어요, 하겠습니다.", True),
+    ("확인해 볼게요!", False), ("다시 말해 볼게요.", False), ("응원할게요!", False), ("기다릴게요.", False),
+    ("다시 해 볼까요?", False), ("오늘 날씨 좋네요!", False),
+])
+def test_vague_promise_forms(text, expected):
+    """대상 낱말 없는 막연한 약속·1인칭 미래(G50) — 낱말 경계("확인해·말해·응원할")와 묻는 문장은 아니다."""
+    assert claims.vague_promise(text) is expected
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("한 번 더 말해줘", True), ("다시 말해 줘", True), ("응? 다시 한 번만 말해줘", True), ("뭐라고?", True),
+    ("방금 뭐 했어?", True), ("아까 뭘 한 거야?", True), ("잘 못 들었어, 다시 얘기해 줄래?", True),
+    ("다시 해 줘", False), ("타이머 30초 다시 맞춰줘", False), ("내일 아침 7시에 다시 알려줘", False),
+    ("오늘 뭐 할까?", False), ("고마워!", False), ("안 들려, 되돌려", False), ("'약속' 메모 뭐라고 적었지?", False),
+    ("OpenMascotAI 공식 판매가 뭐라고 나오는지 봐줘", False), ("방금 뭐라고 했어?", True), ("뭐라구요?", True),
+])
+def test_speech_repeat_forms(text, expected):
+    """말 되풀이 요청(G50) — 앞서 한 말을 다시 듣거나 한 일을 되묻는 말. 대상 묶음이 있는 요청(리마인더 등)은 아니다."""
+    assert claims.speech_repeat(text) is expected

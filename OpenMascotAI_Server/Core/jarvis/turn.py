@@ -208,16 +208,35 @@ def _add_request_hint(ctx, guard) -> None:
     (raise_exception) system 메시지로 끼우지 않는다. ctx.messages에만 넣어 이 턴의 남은 호출이 보고, 기록(toolTurn·로그)에는 남지 않는다."""
     request = guard.inherited_request
     users = [i for i, m in enumerate(ctx.messages) if m.get("role") == "user"]
-    if not request or not users:
-        return
+    if not request or not users or not guard.armed or guard.device_blocked:
+        return          # 가드가 꺼진 턴(web_only)·이 기기가 못 하는 요청에는 "도구를 호출해야" 한다고 알리지 않는다
     if any(str(ctx.messages[i].get("content") or "").strip() == request.strip() for i in users[:-1]):
         return          # 앞 요청이 뷰에 있다 — 모델이 이미 본다
     last = ctx.messages[users[-1]]
-    if not isinstance(last.get("content"), str):
-        return
     hint = done_guard.RETRY_REQUEST_HINT.format(request=request)
+    if not isinstance(last.get("content"), str) or hint in last["content"]:
+        return          # 첫 호출에 이미 넣었다(G50) — 강제 재시도에 또 넣지 않는다
     ctx.messages[users[-1]] = {**last, "content": _with_request_hint(last["content"], hint)}
-    logger.info("[JARVIS] 이은 앞 요청이 프롬프트에 없어 강제 재시도에 직전 요청을 알립니다")
+    logger.info("[JARVIS] 이은 앞 요청이 프롬프트에 없어 직전 요청을 알립니다")
+
+
+def _previous_answer(pairs) -> str:
+    """직전 주고받음의 답(말로 나간 글) — 로그 꼬리 줄([도구] 요약·허위 완료 표시·재생 중단 표식)은 뺀다. 말 되풀이 요청이 도구 없이
+    답 글을 내지 않으면 이 글을 그대로 되풀이한다(G50). 관찰·알림이 먼저 건넨 말도 직전 답이다."""
+    for pair in reversed(list(pairs or [])):
+        lines = memory.strip_tool_summary(pair.get("assistant") or "").splitlines()
+        kept = [x.strip() for x in lines if x.strip() and x.strip() != done_guard.NOT_EXECUTED_NOTE
+                and not x.strip().startswith(memory.CANCELLED_MARKER_PREFIX)]
+        if kept:
+            return " ".join(kept)
+    return ""
+
+
+def _drop_repeat_actions(calls, repeat_turn: bool) -> list:
+    """말 되풀이 요청 턴(G50)이면 클라 행동 도구 호출을 뺀다 — 서버 실행 호출·조회 도구는 부작용이 없어 남긴다."""
+    if not repeat_turn:
+        return calls
+    return [c for c in calls if _runs_on_server(c) or claims.is_query_tool(c.name)]
 
 
 def _restored_first(guard, first_reply, misfired: bool):
@@ -754,6 +773,7 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
     finally:
         db.close()
 
+    window_pairs = view_info.pop("window_pairs", None)      # 정리 전 DB 창의 쌍(G47) — 기록에는 남지 않는다
     valid_paths = cs._existing_image_paths(img_ids)
     # 이번 턴에서만 사는 검색 캐시(정규화 검색어 → docs). 같은 턴에서 같은 검색어를 두 번
     # 부르면 네트워크는 한 번만 탄다(전역 캐시가 아니라 턴 단위 — 최신성 유지).
@@ -778,7 +798,9 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
                            confirm_wait=confirm_wait, use_lora=use_lora,
                            # 정리 전 기록의 앞 사용자 발화와 그 왕복의 성공 여부(최근 것부터) — 허위 완료 가드가 재시도 말의 대상을
                            # 잇는다(G41·G43·G47)
-                           history_users=_recent_requests(view_info.pop("window_pairs", None)),
+                           history_users=_recent_requests(window_pairs),
+                           # 직전 주고받음의 답 — 말 되풀이 요청이 답 글 없이 끝나면 그대로 되풀이한다(G50)
+                           previous_answer=_previous_answer(window_pairs),
                            tools=tools, tools_tokens=tools_tokens, replay_names=mode.replay_names,
                            valid_paths=valid_paths, messages=messages,
                            # 컨텍스트 가드가 떨굴 수 있는 히스토리 블록(user로 시작하는 묶음)별 메시지 수 —
@@ -832,6 +854,8 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
     tag = _TurnTag(data.get("req_id"))   # 보안 S14 — 이 턴의 tool_request에 클라 req_id·순번을 싣는다
     guard = done_guard.DoneGuard(text, tools, enabled=not ctx.web_only,              # 허위 완료 가드(묶음 S12·S13)
                                  supported=jarvis_tools.supported_client_tools(jarvis), history=ctx.history_users)
+    _add_request_hint(ctx, guard)       # 이은 앞 요청이 프롬프트에 없으면 첫 호출부터 알린다(G50)
+    repeat_turn = not ctx.web_only and claims.speech_repeat(text)       # 말 되풀이 요청 — 클라 행동 도구는 실행하지 않는다(G50)
 
     try:
         final_text = ""
@@ -872,6 +896,17 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
                 logger.info("[JARVIS] 강제 재시도 결과가 요청 대상 도구가 아니라 실행하지 않고 첫 답으로 되돌립니다")
                 final_text, note = _restored_first(guard, first_reply, misfired)
                 break
+            kept = _drop_repeat_actions(calls, repeat_turn)
+            if len(kept) < len(calls):
+                # 말 되풀이 요청에 클라 행동 도구를 불렀다(G50 — "한 번 더 말해줘"에 set_timer를 또 부른 꼴) — 그 호출은 실행하지 않는다.
+                # 남는 호출(조회·서버)이 없으면 답 글로 끝내고, 답 글도 없으면 직전 답을 그대로 되풀이한다
+                logger.info("[JARVIS] 말 되풀이 요청이라 클라 행동 도구 호출은 실행하지 않습니다")
+                calls = kept
+                if not calls:
+                    final_text = _spoken_part(msg.get("content"))
+                    if not final_text and not executed:
+                        final_text = ctx.previous_answer or jarvis_tools.EMPTY_FINAL_FAILED
+                    break
             if calls and not forced_call and calls_used == 0 and guard.off_target(calls, _runs_on_server):
                 # 재시도 말이 이은 요청의 대상 밖 클라 도구만 불렀다(G49 — 앞 턴이 뷰에 없어 엉뚱한 도구를 고른 꼴) — 실행하지 않고, 직전
                 # 요청을 알려 도구를 강제해 다시 부른다
@@ -1067,6 +1102,8 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
     ctx, emitter, cancel_ev = state.ctx, state.emitter, state.cancel_ev
     guard = done_guard.DoneGuard(state.text, ctx.tools, enabled=not ctx.web_only,    # 허위 완료 가드(묶음 S12·S13)
                                  supported=jarvis_tools.supported_client_tools(state.jarvis), history=ctx.history_users)
+    _add_request_hint(ctx, guard)       # 이은 앞 요청이 프롬프트에 없으면 첫 호출부터 알린다(G50)
+    repeat_turn = not ctx.web_only and claims.speech_repeat(state.text)     # 말 되풀이 요청 — 클라 행동 도구는 실행하지 않는다(G50)
 
     try:
         try:
@@ -1144,6 +1181,20 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                     if sink.dropped:
                         logger.info(f"[JARVIS] 강제 재시도 한마디에서 {sink.dropped}문장을 뺐습니다(태그 조각·실행 전 완료 주장·물음 등)")
                     echo = done_guard.EchoFilter(emitter, sink.said) if sink.said else None
+                kept = _drop_repeat_actions(calls, repeat_turn)
+                if len(kept) < len(calls):
+                    # 말 되풀이 요청에 클라 행동 도구를 불렀다(G50 — "한 번 더 말해줘"에 set_timer를 또 부른 꼴) — 그 호출은 실행하지 않는다.
+                    # 남는 호출(조회·서버)이 없으면 이미 낸 답 글로 끝내고, 턴에 낸 말이 없으면 직전 답을 그대로 되풀이한다
+                    logger.info("[JARVIS] 말 되풀이 요청이라 클라 행동 도구 호출은 실행하지 않습니다")
+                    calls = kept
+                    if not calls:
+                        if hold:
+                            await sink.release()
+                        if not emitter.emitted:
+                            for sentence in done_guard.sentences_of(ctx.previous_answer or jarvis_tools.EMPTY_FINAL_FAILED):
+                                await emitter.emit(sentence)
+                        state.final_emitted = emitter.seq > seq_before
+                        break
                 if calls and not forced_call and calls_used == 0 and guard.off_target(calls, _runs_on_server):
                     # 재시도 말이 이은 요청의 대상 밖 클라 도구만 불렀다(G49 — 앞 턴이 뷰에 없어 엉뚱한 도구를 고른 꼴) — 실행하지 않고, 붙잡은
                     # 한마디는 버리고, 직전 요청을 알려 도구를 강제해 다시 부른다

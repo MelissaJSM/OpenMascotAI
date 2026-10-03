@@ -1410,7 +1410,7 @@ def test_legacy_bare_retry_after_a_dropped_refusal_pair_forces_the_inherited_too
 def test_legacy_bare_retry_after_a_dropped_refusal_pair_marks_a_lookup_only_done_claim(env, monkeypatch):
     """평문 거절 쌍(타이머) 뒤 이은 요청의 대상 안 조회(list_timers)만 부르고 "다시 맞췄어요"라고 하면 도구 뒤 2차 검사가 이은 요청으로
     꼬리를 붙인다(G47 — 대상 밖 조회는 G49가 실행 전에 막는다)."""
-    _log_rows(monkeypatch, ("타이머 30초 맞춰줘", "지금은 타이머를 못 맞춰요.", None))
+    _log_rows(monkeypatch, ("타이머 30초 맞춰줘", "타이머 권한이 없어요. 설정에서 허용해 주세요.", None))
     _kw_turn(monkeypatch, [_msg("", [("list_timers", {})]), _msg("네, 지금 다시 맞췄어요. 이번엔 성공할 거예요!")])
     ws = FakeWebSocket()
 
@@ -1499,7 +1499,7 @@ def test_legacy_inherited_retry_off_target_call_is_not_run_and_retried_with_the_
     _run(ws, {"text": "설정에서 허용했어. 다시 해 줘", "jarvis": _glass_jarvis()}, resolver=resolver)
     hint = _dg.RETRY_REQUEST_HINT.format(request="밝기 30으로 낮춰줘")
     assert [r["name"] for r in ws.requests] == ["set_brightness"]
-    assert seen[1][0]["tool_choice"] == "required" and hint in seen[1][1] and hint not in seen[0][1]
+    assert seen[1][0]["tool_choice"] == "required" and hint in seen[0][1] and seen[1][1].count(hint) == 1   # 첫 호출부터(G50)
     assert seen[1][2] == seen[0][2]
     assert _result(ws) == "밝기 30으로 낮췄어요!" and "직전 요청" not in (env.tool_turns[0] or "")
 
@@ -1513,3 +1513,40 @@ def test_legacy_inherited_retry_still_off_target_after_the_hint_is_not_run(env, 
     _run(ws, {"text": "설정에서 허용했어. 다시 해 줘", "jarvis": _glass_jarvis()})
     assert ws.requests == []
     assert _result(ws) == (first + "\n" + _dg.NOT_EXECUTED_NOTE if first else jarvis_tools.EMPTY_FINAL_FAILED)
+
+
+
+# ── G50: 막연한 약속 · 말 되풀이 요청은 클라 행동 도구를 실행하지 않는다(비스트리밍) ──────────────────────────────────────
+
+def test_legacy_inherited_retry_vague_promise_is_retried_with_the_tool(env, monkeypatch):
+    """이은 요청이 있는 턴의 막연한 약속("네, 다시 시도해 볼게요!")은 허위 약속 — 도구를 강제해 다시 부른다(G50)."""
+    _log_rows(monkeypatch, _BRIGHT_REFUSED)
+    seen = _msgs_turn(monkeypatch, [_msg("네, 다시 시도해 볼게요!"), _msg("", [("set_brightness", {"level": 30})]),
+                                    _msg("밝기 30으로 낮췄어요!")])
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, output="brightness: 30%")
+
+    _run(ws, {"text": "설정에서 허용했어. 다시 해 줘", "jarvis": _glass_jarvis()}, resolver=resolver)
+    assert seen[1][0]["tool_choice"] == "required" and [r["name"] for r in ws.requests] == ["set_brightness"]
+    assert _result(ws) == "밝기 30으로 낮췄어요!"
+
+
+def _timer_done_row():
+    turn = [{"role": "assistant", "content": "", "tool_calls": [{"id": "c9", "type": "function", "function": {
+        "name": "set_timer", "arguments": json.dumps({"seconds": 30})}}]},
+        {"role": "tool", "tool_call_id": "c9", "content": json.dumps({"ok": True, "output": "타이머 30초"}, ensure_ascii=False)}]
+    return "타이머 30초 맞춰줘", "30초 타이머 맞췄어요!\n[도구] set_timer(seconds=30) ok", _codec.serialize_tool_turn(turn, "30초 타이머 맞췄어요!")
+
+
+@pytest.mark.parametrize("glass", [False, True])
+@pytest.mark.parametrize("content", ["", "30초 타이머 다시 맞췄어요!"])
+def test_legacy_speech_repeat_does_not_run_client_actions(env, monkeypatch, glass, content):
+    """말 되풀이 요청은 클라 행동 도구 호출을 실행하지 않고 답 글만, 비었으면 직전 답(로그 꼬리 줄은 뺀다)을 되풀이한다(G50)."""
+    _log_rows(monkeypatch, _timer_done_row())
+    seen = _msgs_turn(monkeypatch, [_msg(content, [("set_timer", {"seconds": 30})])])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "한 번 더 말해줘", "jarvis": _glass_jarvis() if glass else _jarvis()})
+    assert ws.requests == [] and len(seen) == 1
+    assert _result(ws) == (content or "30초 타이머 맞췄어요!")

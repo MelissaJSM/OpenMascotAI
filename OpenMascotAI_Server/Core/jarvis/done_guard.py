@@ -99,9 +99,17 @@ class DoneGuard:
         text = str(text or "")
         return claims.strip_restated(text) if self._repeat else text
 
+    def _false_claim(self, text) -> bool:
+        """도구 없이 완료·약속을 말했는가 — 이은 요청이 있는 턴은 대상 낱말 없는 막연한 약속("네, 다시 시도해 볼게요!")도 본다(G50,
+        실서버 G49 실측 1/6). 상속 없는 턴은 종전대로다."""
+        judged = self._judged(text)
+        if claims.is_false_done(self._user, judged, None):
+            return True
+        return bool(self.inherited_request) and claims.vague_promise(judged)
+
     def _false_done(self, text) -> bool:
         """할 수 있는 요청에 도구 없이 완료·약속을 말했는가."""
-        return self._can_do and claims.is_false_done(self._user, self._judged(text), None)
+        return self._can_do and self._false_claim(text)
 
     def should_retry(self, reply_text, held: bool) -> bool:
         """도구 호출 없이 끝난 답을 버리고 도구를 강제해 다시 부를까 — 한 번만. held=False(이미 말로 나감)면 글자 툴콜만 본다.
@@ -130,7 +138,7 @@ class DoneGuard:
         wrong_mode = claims.asks_jarvis_mode(text)      # "자비스 모드를 켜 주시면" — 이미 자비스 턴이라 틀린 거절이다
         if claims.claims_unable(text) and not wrong_mode:
             return None
-        if wrong_mode or claims.has_text_tool_call(text) or claims.is_false_done(self._user, self._judged(text), None):
+        if wrong_mode or claims.has_text_tool_call(text) or self._false_claim(text):
             return device_refusal(self._user)
         return None
 
@@ -205,7 +213,7 @@ class DoneGuard:
     def note_on_restore(self, first_reply) -> bool:
         """강제 재시도 결과를 받지 않아 첫 답으로 되돌릴 때 꼬리(NOT_EXECUTED_NOTE)를 붙일까 — 첫 답이 완료·약속이었거나 글자 툴콜이었다."""
         text = str(first_reply or "")
-        return claims.has_text_tool_call(text) or claims.is_false_done(self._user, self._judged(text), None)
+        return claims.has_text_tool_call(text) or self._false_claim(text)
 
     def still_false(self, reply_text) -> bool:
         """재시도한 뒤에도 도구 없이 완료·약속을 말했거나 또 읽지 못한 툴콜 글자로 끝났는가 — 그러면 답에 NOT_EXECUTED_NOTE를 붙인다."""
@@ -217,7 +225,7 @@ class DoneGuard:
         if held or self.retried or not self.armed:
             return False
         if self.device_blocked:
-            return claims.is_false_done(self._user, self._judged(reply_text), None)
+            return self._false_claim(reply_text)
         return self._false_done(reply_text)
 
     def false_after_tools(self, reply_text, executed) -> bool:

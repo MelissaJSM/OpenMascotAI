@@ -542,3 +542,18 @@ def test_off_target_first_call_of_an_inherited_retry_is_caught():
     assert done_guard.DoneGuard("타이머 30초 맞춰줘", GLASS_SUP).inherited_request == ""
     g.mark_retried()
     assert not g.off_target(_calls("list_timers"), server)
+
+
+
+# ── G50: 이은 요청이 있는 턴의 막연한 약속 ───────────────────────────────────────────────────────────────────────
+
+def test_vague_promise_is_a_false_promise_only_when_a_request_was_inherited():
+    """실서버 G49 실측 1/6: 이은 밝기 요청에 "네, 다시 시도해 볼게요!"만 하고 끝났다 — 이은 요청이 있는 턴에서는 대상 낱말 없는
+    막연한 약속도 허위 약속으로 보고 다시 부른다(G50). 상속 없는 턴은 종전대로다(오탐 0 유지)."""
+    g = done_guard.DoneGuard("설정에서 허용했어. 다시 해 줘", GLASS_SUP, supported=set(GLASS_CLIENT),
+                             history=[("밝기 30으로 낮춰줘", False)])
+    assert g.should_retry("네, 다시 시도해 볼게요!", held=True) and g.note_on_restore("네, 다시 시도해 볼게요!")
+    assert not g.should_retry("다시 해 볼까요?", held=True)
+    plain = done_guard.DoneGuard("타이머 30초 맞춰줘", GLASS_SUP, supported=set(GLASS_CLIENT))
+    assert not plain.should_retry("네, 다시 시도해 볼게요!", held=True)
+    assert not done_guard.DoneGuard("다시 해 줘", GLASS_SUP).should_retry("네, 다시 시도해 볼게요!", held=True)
