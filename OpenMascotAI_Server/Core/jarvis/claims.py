@@ -330,13 +330,15 @@ def bare_retry(text) -> bool:
 # "뭐라고"는 되묻는 꼴만("뭐라고?"·"뭐라고 했어") — "메모 뭐라고 적었지"·"뭐라고 나오는지 봐줘"는 조회다. "안 들려"는 소리 크기 문제라
 # 넣지 않는다(데이터 "안 들려, 되돌려" → set_volume).
 _SPEECH_REPEAT_RE = re.compile(
-    r"(다시|한\s?번\s?(더|만)|또)\s?(한\s?번\s?(만|더)?\s?)?(말해|말씀|얘기|이야기|설명|들려|읽어|불러|알려)"
+    r"(다시|한\s?번\s?(만\s?)?더?|또)\s?(한\s?번\s?(만\s?)?더?\s?)?(말해|말씀|얘기|이야기|설명|들려|읽어|불러|알려)"
     r"|뭐라(고|구)\s?(했|하셨|한\s?거|요|[?？]|$)|(방금|아까|지금)\s?(뭐|뭘|무엇을|무슨\s?일을?)\s?(했|한)|못\s?들었")
 
 
 def speech_repeat(text) -> bool:
-    """앞서 한 말을 다시 해 달라거나 한 일을 되묻는 말인가(G50) — 대상 묶음이 있는 요청은 아니다."""
-    return bool(_SPEECH_REPEAT_RE.search(_unquote(text))) and not _groups(text)
+    """앞서 한 말을 다시 해 달라거나 한 일을 되묻는 말인가(G50) — 대상 묶음이 있는 요청, 같은 발화에 말·소리 동사가 아닌 행동 명령이
+    있는 말("못 들었어, 다시 틀어줘" — 틀어, G51)은 아니다. 횟수 말은 "한 번만 더"·"다시 한 번만 더" 순서도 본다(G51)."""
+    return (bool(_SPEECH_REPEAT_RE.search(_unquote(text))) and not _groups(text)
+            and not _ACTION_RE.search(_plain(text)))
 
 
 def _history_item(item) -> Tuple[str, bool]:

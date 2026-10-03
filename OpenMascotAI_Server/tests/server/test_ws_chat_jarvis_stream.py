@@ -1488,3 +1488,32 @@ def test_request_hint_is_only_for_an_armed_guard_that_can_do_the_request():
     assert not hinted(_dg.DoneGuard("다시 해 줘", tools, enabled=False, supported=set(_GLASS_CLIENT), history=history))
     dark = [("다크 모드 켜줘", False)]
     assert not hinted(_dg.DoneGuard("다시 해 줘", tools, supported=set(_GLASS_CLIENT), history=dark))     # 안경은 다크 모드 못 한다
+
+
+
+# ── G51: 말 되풀이 꼴 — "만 더" 순서 미탐 · 행동 명령이 같이 있는 발화는 되풀이 요청이 아니다 ─────────────────────────────────
+
+def test_speech_repeat_with_only_more_word_order_does_not_run_the_timer_again(env, monkeypatch):
+    """"다시 한 번만 더 말해줘"("만 더" 순서)가 되풀이 요청으로 안 잡혀 실제 경로에서 set_timer가 또 실행됐다 — 이제 잡는다(G51)."""
+    _log_rows(monkeypatch, _timer_row())
+    _msgs_stream(monkeypatch, env)
+    env.turns.append([("message", _msg("", [("set_timer", {"seconds": 30})]))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "다시 한 번만 더 말해줘", "jarvis": _glass()})
+    assert ws.frames("tool_request") == [] and _texts(ws) == ["30초 타이머 맞췄어요!"]
+
+
+def test_did_not_hear_plus_an_action_command_runs_the_action(env, monkeypatch):
+    """"못 들었어, 다시 틀어줘"는 되풀이 요청이 아니다 — 같은 발화에 행동 명령(틀어)이 있으면 media_control을 실행한다(G51, 오탐)."""
+    _log_rows(monkeypatch, _timer_row())
+    _msgs_stream(monkeypatch, env)
+    env.turns.append([("message", _msg("", [("media_control", {"action": "play_pause"})]))])
+    env.turns.append([("content", "다시 틀었어요! "), ("message", _msg("다시 틀었어요!"))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "playing"})
+
+    _run(ws, {"text": "못 들었어, 다시 틀어줘", "jarvis": _glass()}, during=resolve)
+    assert [f["name"] for f in ws.frames("tool_request")] == ["media_control"] and _texts(ws) == ["다시 틀었어요!"]

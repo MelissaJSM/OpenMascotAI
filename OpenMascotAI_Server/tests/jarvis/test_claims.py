@@ -688,6 +688,9 @@ def test_vague_promise_forms(text, expected):
     ("다시 해 줘", False), ("타이머 30초 다시 맞춰줘", False), ("내일 아침 7시에 다시 알려줘", False),
     ("오늘 뭐 할까?", False), ("고마워!", False), ("안 들려, 되돌려", False), ("'약속' 메모 뭐라고 적었지?", False),
     ("OpenMascotAI 공식 판매가 뭐라고 나오는지 봐줘", False), ("방금 뭐라고 했어?", True), ("뭐라구요?", True),
+    # G51: "만 더" 순서 미탐 · 행동 명령이 같이 있는 발화 오탐
+    ("한 번만 더 말해줘", True), ("다시 한 번만 더 말해줘", True), ("못 들었어, 다시 틀어줘", False),
+    ("잘 못 들었어. 볼륨 좀 올려줘", False),
 ])
 def test_speech_repeat_forms(text, expected):
     """말 되풀이 요청(G50) — 앞서 한 말을 다시 듣거나 한 일을 되묻는 말. 대상 묶음이 있는 요청(리마인더 등)은 아니다."""
