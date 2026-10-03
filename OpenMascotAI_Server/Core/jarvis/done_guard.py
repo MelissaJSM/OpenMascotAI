@@ -8,7 +8,8 @@
 # 묶음 S13: 강제 재시도로 나온 호출은 요청 대상 도구(claims.target_tools)여야 받고, 행동 요청에 조회 도구만 왔으면 받지 않는다(받지
 # 않으면 첫 답 + 꼬리). 클라가 supported_tools를 보냈는데 대상 도구가 하나도 이번 목록에 없으면(안경의 "다크 모드 켜줘") 도구를
 # 강제하지 않고, 거짓 완료·약속이면 기기 거절 답(device_refusal)으로 바꾼다. 도구가 돈 뒤 마무리 답이 행동 없이(조회만·실패) 완료를
-# 말하면 꼬리를 붙인다(false_after_tools — 재시도는 없다, 루프 방지).
+# 말하면 꼬리를 붙인다(false_after_tools — 재시도는 없다, 루프 방지). 기기가 대상 도구를 갖지 않는 턴에 모델이 클라 도구를 부르면
+# (강제가 아닌 첫 호출이라도 — "다크 모드 켜줘"에 set_mute) 그 도구는 실행하지 않고 기기 거절 답으로 끝낸다(blocks_calls, 리뷰 S13).
 # 쓰는 곳: Core/jarvis/turn.py(스트리밍·비스트리밍 도구 루프). 판정 패턴은 Core/jarvis/claims.py.
 # 첫 답을 붙잡는 것은 무장했을 때(이번 턴 도구로 할 수 있는 요청·기기가 못 하는 요청이거나, web_search가 있을 때의 정보 질문)만,
 # 그리고 첫 문장까지다(묶음 S13 후속 — HOLD_MIN_CHARS·HOLD_MAX_CHARS). 첫 문장이 완료·약속·거절이면 답 끝까지 붙잡아 위 재시도로
@@ -94,10 +95,14 @@ class DoneGuard:
 
     def device_reply(self, reply_text, held: bool) -> Optional[str]:
         """기기가 대상 도구를 갖지 않는 요청의 첫 답 — 거짓 완료·약속·글자 툴콜이면 바꿔 말할 기기 거절 답, 아니면 None.
-        맞는 거절("이 기기에서는 못 해요")·되묻는 답은 캐릭터 말 그대로 둔다. 이미 말로 나간 답(held=False)은 바꾸지 않는다."""
+        맞는 거절("이 기기에서는 못 해요")·되묻는 답은 캐릭터 말 그대로 둔다. 이미 말로 나간 답(held=False)은 바꾸지 않는다.
+        턴 루프가 첫 호출 끝에 한 번 부르는 결정 지점이다(프로브가 이것으로 기기 거절을 센다 — 판정 창은 _device_replacement)."""
         if not (self.device_blocked and held) or self.retried:
             return None
-        text = str(reply_text or "")
+        return self._device_replacement(str(reply_text or ""))
+
+    def _device_replacement(self, text: str) -> Optional[str]:
+        """기기 막힘 턴의 답을 기기 거절 답으로 바꿀까(held·retried는 부르는 쪽이 본다) — 바꿀 답이면 그 문장, 아니면 None."""
         wrong_mode = claims.asks_jarvis_mode(text)      # "자비스 모드를 켜 주시면" — 이미 자비스 턴이라 틀린 거절이다
         if claims.claims_unable(text) and not wrong_mode:
             return None
@@ -105,14 +110,23 @@ class DoneGuard:
             return device_refusal(self._user)
         return None
 
+    def blocks_calls(self, calls, runs_on_server) -> bool:
+        """기기에 대상 도구가 없는 턴(device_blocked)에서 모델이 클라 도구를 불렀는가(리뷰 S13) — 강제가 아닌 첫 호출이라도 그 도구는
+        요청을 해낼 수 없는 엉뚱한 도구다("다크 모드 켜줘"에 set_mute). 턴 루프는 클라 도구를 실행하지 않고 서버 실행 호출만 돌린 뒤 기기
+        거절 답으로 끝낸다. runs_on_server: 호출 하나가 서버에서 실행되는지(turn._runs_on_server)."""
+        return self.device_blocked and any(not runs_on_server(call) for call in calls or ())
+
     def suspicious(self, text) -> bool:
         """붙잡은 첫 문장을 답 끝까지 계속 붙잡을까(HoldingEmitter의 judge) — 다시 부를 답(should_retry)이거나 기기 거절 답으로 바꿀
-        답(device_reply)이면 참. 기기가 대상 도구를 갖지 않는 턴의 거절 첫 문장도 참이다 — 맞는 거절("이 기기에서는 못 해요")인지 틀린
+        답이면 참. 기기가 대상 도구를 갖지 않는 턴의 거절 첫 문장도 참이다 — 맞는 거절("이 기기에서는 못 해요")인지 틀린
         거절("지금 모드에서는 … 수가 없어요. 자비스 모드를 켜 주시면")인지는 뒤 문장까지 봐야 알아서, device_reply가 답 전체로 가린다(안경
-        실측 꼴). 아니면 붙잡은 것을 그 자리에서 내보낸다."""
-        if self.should_retry(text, held=True) or self.device_reply(text, held=True) is not None:
+        실측 꼴). 아니면 붙잡은 것을 그 자리에서 내보낸다. 결정 지점(device_reply)은 부르지 않는다 — 판정 창 한 번 더 세지 않게."""
+        text = str(text or "")
+        if self.should_retry(text, held=True):
             return True
-        return self.device_blocked and not self.retried and claims.claims_unable(text)
+        if not self.device_blocked or self.retried:
+            return False
+        return self._device_replacement(text) is not None or claims.claims_unable(text)
 
     def mark_retried(self) -> None:
         self.retried = True

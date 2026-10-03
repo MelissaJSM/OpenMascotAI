@@ -14,6 +14,8 @@
 #   · messages.stream()은 컨텍스트 진입(__enter__) 때 HTTP 요청을 보낸다 — 사다리가 그 400도 잡도록 _call 안에서 진입한다.
 #   · 자비스 허위 완료 가드의 재시도(내부 tool_choice "required", 묶음 S13)는 {"type": "any"}로 보낸다. 강제를 400으로 거부하는
 #     모델(Fable 5.1·Mythos 5.1·Opus 5.5·Sonnet 5.5)은 처음부터 auto로 보내고 로그를 남긴다 — 모르는 모델의 거부는 사다리 한 칸.
+#     auto로 보내는 재시도는 첫 요청과 입력이 같아지므로 대화 끝에 system 메시지(FORCED_TOOL_NOTE — 대화 중간 system 메시지, 그 네
+#     모델이 받는다)로 이번 턴은 도구를 꼭 부르라고 덧붙인다(리뷰 S13). 그것도 400이면 빼고 다시 보낸다(사다리 한 칸).
 # 진입점: registry.active()가 프리셋 kind=anthropic일 때 인스턴스를 만들고, Core/llm/client.py가 own_transport로
 # complete/stream을, 관리 서버가 health/list_models를 부른다.
 # EN: Native Anthropic (Claude) adapter with own transport — converts internal OpenAI-shaped payloads to the
@@ -49,11 +51,13 @@ _HISTORY_CACHE_PURPOSES = (PURPOSE_CHAT, PURPOSE_JARVIS)
 _MAX_BREAKPOINTS = 4                 # 요청당 cache_control 상한(API 규칙)
 _UNCACHEABLE_BLOCKS = ("thinking", "redacted_thinking")   # 중단점을 둘 수 없는 블록 — 그 앞 블록에 둔다
 _LOCAL_ONLY_KEYS = ("chat_template_kwargs", "stop", "id_slot", "lora", "grammar")   # llama-server 전용 키 — 와이어에서 뺀다
-_LADDER_RUNGS = 3          # effort · format · tool_choice — 최대 3번 빼고 재시도
+_LADDER_RUNGS = 4          # effort · format · tool_choice · 끝 system 지시 — 최대 4번 빼고 재시도
 # 도구 강제(tool_choice any·tool)를 400으로 거부하는 것으로 알려진 모델 — 'tool_choice: type "tool" and "any" are not supported for
 # this model.'(2026-09 기준). 가드 재시도를 auto로 보낸다(첫 요청 낭비 방지 — effort 거부 모델 목록과 같은 방식).
 _FORCED_TOOL_UNSUPPORTED_PREFIXES = ("claude-fable-5-1", "claude-mythos-5-1", "claude-opus-5-5", "claude-sonnet-5-5")
 _EFFORT_UNSUPPORTED_PREFIXES = ("claude-haiku-4-5", "claude-sonnet-4-5")     # output_config.effort 거부(첫 요청 낭비 방지)
+# 도구 강제를 auto로 바꿔 보내는 가드 재시도의 끝 지시 — 대화 끝(마지막 user 뒤)의 system 메시지로 붙인다(리뷰 S13).
+FORCED_TOOL_NOTE = "이번 턴은 요청한 작업을 위해 반드시 도구를 호출해야 합니다. 도구를 부르지 않고 답하지 마세요."  # loc-ignore — 모델에게만 보내는 지시
 _FORMAT_REJECT_WORDS = ("output_config.format", "json_schema")   # 맨몸 "format"은 안 본다 — "unsupported image format" 오탐
 
 
@@ -251,6 +255,7 @@ class AnthropicProvider(LlmProvider):
         self._effort_unsupported = str(model or "").startswith(_EFFORT_UNSUPPORTED_PREFIXES)
         self._format_unsupported = False
         self._forced_tool_unsupported = str(model or "").startswith(_FORCED_TOOL_UNSUPPORTED_PREFIXES)
+        self._system_note_unsupported = False       # 대화 끝 system 메시지(FORCED_TOOL_NOTE)를 거부한 모델(리뷰 S13 — 사다리 한 칸)
         self._client_obj = None
         self._client_key: Optional[str] = None      # 클라이언트를 만들 때 쓴 키 — 바뀌면 재생성(재시작 없이 키 교정 반영)
         self._clock = time.monotonic                # 히스토리 중단점의 "직전 호출" 판정 시계(테스트 대역)
@@ -343,6 +348,10 @@ class AnthropicProvider(LlmProvider):
             kw["tools"] = to_anthropic_tools(payload["tools"])
             forced = self._forced(payload) and not self._forced_tool_unsupported    # 허위 완료 가드 재시도(묶음 S13)
             kw["tool_choice"] = {"type": "any"} if forced else {"type": "auto"}
+            if (self._forced(payload) and self._forced_tool_unsupported and not self._system_note_unsupported
+                    and messages and messages[-1].get("role") == "user"):
+                # 강제를 auto로 바꿔 보낸다 — 첫 요청과 입력이 같지 않게 대화 끝에 도구를 꼭 부르라는 system 메시지(리뷰 S13)
+                messages.append({"role": "system", "content": FORCED_TOOL_NOTE})
         output_config: dict = {}
         if not self._effort_unsupported:
             output_config["effort"] = EFFORT_BY_PURPOSE.get(purpose, DEFAULT_EFFORT)
@@ -363,6 +372,11 @@ class AnthropicProvider(LlmProvider):
         effort: "effort" 또는 부모 필드 "output_config"(Extra inputs …). format: output_config.format/json_schema, 또는
         effort를 이미 뺀 뒤의 "output_config"(남은 게 format뿐). 맨몸 "format"은 이미지 400과 겹쳐 안 본다."""
         lowered = message.lower()
+        if (forced and self._forced_tool_unsupported and not self._system_note_unsupported
+                and "system" in lowered and "role" in lowered):
+            self._system_note_unsupported = True
+            print(f"⚠️ {self.model}이(가) 대화 끝 system 메시지를 거부 — 빼고 재시도(이후 요청도 동일, 허위 완료 가드 재시도)")
+            return True
         if forced and not self._forced_tool_unsupported and "tool_choice" in lowered:
             self._forced_tool_unsupported = True
             print(f"⚠️ {self.model}이(가) 도구 강제(tool_choice any)를 거부 — auto로 재시도(이후 요청도 동일, 허위 완료 가드 재시도)")

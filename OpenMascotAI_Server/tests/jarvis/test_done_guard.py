@@ -324,3 +324,39 @@ def test_spoken_false_marks_a_long_false_completion_that_already_went_out():
     assert not g.spoken_false(long, held=True)                       # 붙잡았으면 재시도가 맡는다
     assert not g.spoken_false("알겠어요! 오늘도 열심히 하시네요. 몇 초로 할까요?", held=False)
     assert not done_guard.DoneGuard("안녕", PC).spoken_false(long, held=False)    # 무장하지 않은 턴
+
+
+# ── 리뷰 S13 반영: 강제 재시도 수용(notify·영문 사이트·반대 동작) · 기기 막힘 턴의 클라 도구 ─────────────────────────────────
+
+def test_forced_notify_is_not_accepted_for_a_timer_request():
+    g = done_guard.DoneGuard("타이머 30초 맞춰줘", PC)
+    assert not g.accepts(_calls("notify")) and g.accepts(_calls("set_timer"))
+    assert done_guard.DoneGuard("'회의 5분 전' 알림 띄워줘", PC).accepts(_calls("notify"))
+
+
+def test_forced_retry_accepts_the_site_tool_and_rejects_opposite_actions():
+    site = done_guard.DoneGuard("YouTube 켜줘", PC)
+    assert site.accepts(_calls("open_site")) and not site.accepts(_calls("launch_app"))
+    app = done_guard.DoneGuard("메모장 켜줘", PC)
+    assert app.accepts(_calls("launch_app")) and not app.accepts(_calls("kill_process")) and not app.accepts(_calls("close_app"))
+    power = done_guard.DoneGuard("컴퓨터 꺼줘", PC)
+    assert power.accepts(_calls("power")) and not power.accepts(_calls("cancel_shutdown"))
+    files = done_guard.DoneGuard("파일 지워줘", PC)
+    assert files.accepts(_calls("move_to_recycle_bin")) and not files.accepts(_calls("forget_fact"))
+
+
+def test_post_tool_check_does_not_count_a_stray_notify():
+    g = done_guard.DoneGuard("타이머 30초 맞춰줘", PC)
+    assert g.false_after_tools("30초 뒤에 알려 드릴게요!", [("notify", {}, True, None)])
+
+
+def test_blocked_turn_blocks_client_calls_even_when_not_forced():
+    """기기에 대상 도구가 없는 턴(device_blocked)에서 모델이 클라 도구를 부르면 — 강제가 아닌 첫 호출이라도 — 그 도구는 요청을 해낼 수
+    없는 엉뚱한 도구다(리뷰 S13 제안 9, "다크 모드 켜줘"에 set_mute). 서버 실행 호출만이면 막지 않는다."""
+    server = lambda call: call.name == "web_search"      # noqa: E731
+    g = _glass("다크 모드 켜줘")
+    assert g.device_blocked and g.blocks_calls(_calls("set_mute"), server)
+    assert g.blocks_calls(_calls("web_search", "set_mute"), server)
+    assert not g.blocks_calls(_calls("web_search"), server)
+    assert not done_guard.DoneGuard("다크 모드 켜줘", PC).blocks_calls(_calls("set_mute"), server)
+    assert not _glass("볼륨 40으로 맞춰줘").blocks_calls(_calls("set_volume"), server)

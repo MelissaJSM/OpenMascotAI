@@ -412,14 +412,15 @@ def _isolate_db() -> str:
 
 class _GuardStats:
     """허위 완료 가드 사건을 턴마다 센다(묶음 S13) — DoneGuard의 강제 재시도(mark_retried)·수용 판정(accepts)·기기 거절 답
-    (device_reply)을 이 프로세스에서만 감싼다. 행의 guard 칸이 된다(키는 GUARD_EVENTS)."""
+    (device_reply — 턴 루프의 결정 지점, 스트리밍 첫 문장 판정은 세지 않는다)·기기 막힘 턴의 클라 도구 차단(blocks_calls — 기기 거절
+    답으로 끝난다, 리뷰 S13)을 이 프로세스에서만 감싼다. 행의 guard 칸이 된다(키는 GUARD_EVENTS)."""
 
     def __init__(self):
         import collections
         from Core.jarvis import done_guard
         self.turn = collections.Counter()
         cls = done_guard.DoneGuard
-        orig_mark, orig_accepts, orig_device = cls.mark_retried, cls.accepts, cls.device_reply
+        orig_mark, orig_accepts, orig_device, orig_blocks = cls.mark_retried, cls.accepts, cls.device_reply, cls.blocks_calls
         stats = self
 
         def mark_retried(guard):
@@ -436,7 +437,12 @@ class _GuardStats:
             stats.turn["device"] += int(bool(out))
             return out
 
-        cls.mark_retried, cls.accepts, cls.device_reply = mark_retried, accepts, device_reply
+        def blocks_calls(guard, calls, runs_on_server):
+            out = orig_blocks(guard, calls, runs_on_server)
+            stats.turn["device"] += int(bool(out))
+            return out
+
+        cls.mark_retried, cls.accepts, cls.device_reply, cls.blocks_calls = mark_retried, accepts, device_reply, blocks_calls
 
 
 class _Runner:

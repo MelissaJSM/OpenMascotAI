@@ -774,6 +774,23 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
                 final_text = _spoken_part(first_reply)
                 note = guard.note_on_restore(first_reply)
                 break
+            if calls and guard.blocks_calls(calls, _runs_on_server):
+                # 이 기기에 요청 대상 도구가 없는데 클라 도구를 불렀다(강제가 아닌 첫 호출 포함, 리뷰 S13) — 클라 도구는 실행하지 않고,
+                # 같은 배치의 서버 실행 호출만 돌린 뒤 기기 거절 답으로 끝낸다
+                logger.info("[JARVIS] 이 기기에 요청 대상 도구가 없는데 클라 도구를 불러 실행하지 않고 기기 거절 답으로 바꿉니다")
+                server_calls = [c for c in calls if _runs_on_server(c)]
+                if server_calls:
+                    call_msg = _assistant_tool_calls_message(msg, server_calls)
+                    ctx.messages.append(call_msg)
+                    batch_msgs = await _dispatch_tool_batch(
+                        websocket, conn_key, server_calls, jarvis, None, tool_timeout, confirm_wait, max_calls - calls_used,
+                        executed, extra_image_paths, turn_cache, server_only=ctx.web_only, tag=tag, offered=ctx.replay_names)
+                    ctx.messages.extend(batch_msgs)
+                    turn_msgs.append(call_msg)
+                    turn_msgs.extend(batch_msgs)
+                    calls_used += len(server_calls)
+                final_text = done_guard.device_refusal(text)
+                break
             if not calls:
                 raw = msg.get("content") or ""
                 final_text = _spoken_part(raw)
@@ -969,6 +986,31 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                     if guard.note_on_restore(first_reply):
                         state.note_emitted = await emitter.emit(done_guard.NOT_EXECUTED_NOTE)
                     state.final_emitted = emitter.seq > seq_before
+                    break
+                if calls and guard.blocks_calls(calls, _runs_on_server):
+                    # 이 기기에 요청 대상 도구가 없는데 클라 도구를 불렀다(강제가 아닌 첫 호출 포함, 리뷰 S13) — 붙잡은 한마디는 버리고, 클라
+                    # 도구는 실행하지 않고, 같은 배치의 서버 실행 호출만 돌린 뒤 기기 거절 답으로 끝낸다
+                    if hold:
+                        sink.discard()
+                    logger.info("[JARVIS] 이 기기에 요청 대상 도구가 없는데 클라 도구를 불러 실행하지 않고 기기 거절 답으로 바꿉니다")
+                    server_calls = [c for c in calls if _runs_on_server(c)]
+                    if server_calls:
+                        call_msg = _assistant_tool_calls_message(msg, server_calls)
+                        ctx.messages.append(call_msg)
+                        batch_msgs = await _dispatch_tool_batch(
+                            state.websocket, state.conn_key, server_calls, state.jarvis, "",
+                            ctx.tool_timeout, ctx.confirm_wait, ctx.max_calls - calls_used,
+                            state.executed, state.extra_image_paths, ctx.turn_cache, cancel_ev=cancel_ev,
+                            say_emit=emitter.emit, server_only=ctx.web_only, tag=state.tag, offered=ctx.replay_names)
+                        ctx.messages.extend(batch_msgs)
+                        state.turn_msgs.append(call_msg)
+                        state.turn_msgs.extend(batch_msgs)
+                        calls_used += len(server_calls)
+                        if cancel_ev.is_set():
+                            break
+                    state.final_seq_start = emitter.seq       # 마무리 본문은 기기 거절 답
+                    await emitter.emit(done_guard.device_refusal(state.text))
+                    state.final_emitted = emitter.seq > state.final_seq_start
                     break
                 if not calls:
                     reply = msg.get("content") or ""

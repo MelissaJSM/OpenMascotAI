@@ -909,3 +909,59 @@ def test_device_wrong_mode_refusal_in_the_second_sentence_is_still_replaced(env,
     _run(ws, {"text": "다크 모드 켜줘", "jarvis": _glass()})
     assert len(seen_kw) == 1 and ws.frames("tool_request") == []
     assert _texts(ws) == [_dg.device_refusal("다크 모드 켜줘")]
+
+
+
+# ── 리뷰 S13 반영: notify·영문 사이트 강제 재시도 · 기기 막힘 턴의 강제 아닌 첫 호출 ─────────────────────────────────────
+
+def test_forced_notify_for_a_timer_request_is_not_run(env, monkeypatch):
+    """"타이머 30초 맞춰줘"의 강제 재시도가 notify만 부르면 실행하지 않고 첫 답 + 꼬리(리뷰 S13 중요 1)."""
+    seen_kw = _kw_stream(monkeypatch, env)
+    env.turns.append([("content", "30초 타이머 맞춰놨어요! "), ("message", _msg("30초 타이머 맞춰놨어요! "))])
+    env.turns.append([("message", _msg("", [("notify", {"text": "30초 타이머"})]))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()})
+    assert ws.frames("tool_request") == [] and seen_kw[1]["tool_choice"] == "required"
+    assert _texts(ws) == ["30초 타이머 맞춰놨어요!", _dg.NOT_EXECUTED_NOTE]
+
+
+def test_forced_open_site_runs_for_a_latin_site_name(env, monkeypatch):
+    """"YouTube 켜줘"의 강제 재시도가 부른 open_site는 요청 대상이다(리뷰 S13 사소 2)."""
+    seen_kw = _kw_stream(monkeypatch, env)
+    env.turns.append([("content", "유튜브 켰어요! "), ("message", _msg("유튜브 켰어요! "))])
+    env.turns.append([("message", _msg("", [("open_site", {"alias": "youtube"})]))])
+    env.turns.append([("content", "유튜브 열었어요! "), ("message", _msg("유튜브 열었어요! "))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "opened"})
+
+    _run(ws, {"text": "YouTube 켜줘", "jarvis": _jarvis()}, during=resolve)
+    assert seen_kw[1]["tool_choice"] == "required" and [f["name"] for f in ws.frames("tool_request")] == ["open_site"]
+    assert _texts(ws) == ["유튜브 열었어요!"]
+
+
+def test_blocked_device_does_not_run_an_unforced_wrong_tool(env, monkeypatch):
+    """안경에 대상 도구가 없는 "다크 모드 켜줘"에 첫 호출(강제 아님)이 엉뚱한 지원 도구(set_mute)를 부르면 실행하지 않고 기기 거절 답
+    (리뷰 S13 제안 9). 붙잡아 둔 한마디("켤게요")도 버린다."""
+    seen_kw = _kw_stream(monkeypatch, env)
+    env.turns.append([("content", "다크 모드 켤게요. "), ("message", _msg("다크 모드 켤게요. ", [("set_mute", {"on": True})]))])
+    env.turns.append([("content", "다크 모드 켰어요! "), ("message", _msg("다크 모드 켰어요! "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "다크 모드 켜줘", "jarvis": _glass()})
+    assert len(seen_kw) == 1 and ws.frames("tool_request") == []
+    assert _texts(ws) == [_dg.device_refusal("다크 모드 켜줘")]
+    assert env.logged[0][1].startswith(_dg.device_refusal("다크 모드 켜줘"))
+
+
+def test_blocked_device_still_runs_server_calls_in_the_batch(env, monkeypatch):
+    """같은 배치의 서버 실행 호출(web_search)은 그대로 돌고, 클라 도구만 막고 기기 거절 답으로 끝낸다."""
+    ran = []
+    monkeypatch.setattr(chat.jarvis_turn, "_execute_server_tool", lambda n, a, c: (ran.append(n), (True, "결과"))[1])
+    seen_kw = _kw_stream(monkeypatch, env)
+    env.turns.append([("message", _msg("", [("web_search", {"query": "다크 모드"}), ("set_mute", {"on": True})]))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "다크 모드 켜줘", "jarvis": _glass()})
+    assert ran == ["web_search"] and ws.frames("tool_request") == [] and len(seen_kw) == 1
+    assert _texts(ws)[-1] == _dg.device_refusal("다크 모드 켜줘")

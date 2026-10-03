@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import re
 import zlib
 from typing import Dict, List, Optional, Tuple
 
@@ -147,6 +148,22 @@ _FAILURE_REASONS_PREFIX = (
 
 # 서버가 그림 첨부 자리에 남기는 결과 글(turn._attach_result_image) — 읽어 줄 결과가 아니다.
 _UNSPOKEN_OUTPUTS = frozenset({"captured; image attached below", "image attached below"})
+# 조회 결과를 소리 내어 읽을 때(리뷰 S13) — 클라 조회 도구 출력은 영어가 섞여 있다("volume: 50% (muted)", "85% (charging)"). 한국어 TTS가
+# 영어를 읽지 않게 키 이름은 아래 라벨로(표에 없으면 값만), 영어가 섞인 값은 숫자·단위와 아래 상태 낱말만 읽는다.
+_OUTPUT_LABELS = {"volume": "음량", "brightness": "밝기", "battery": "배터리", "cpu": "프로세서", "mem": "메모리", "memory": "메모리",
+                  "ram": "메모리", "gpu": "그래픽", "os": "운영체제", "disk": "디스크", "wifi": "와이파이", "bluetooth": "블루투스",
+                  "running": "실행 중", "ping": "응답 시간", "latency": "응답 시간"}
+_OUTPUT_WORDS = {"on battery": "배터리 사용 중", "not running": "실행 중 아님", "muted": "음소거", "unmuted": "음소거 해제",
+                 "charging": "충전 중", "playing": "재생 중", "paused": "일시 정지", "stopped": "정지", "connected": "연결됨",
+                 "disconnected": "연결 안 됨", "none": "없음", "true": "예", "false": "아니요"}
+_OUTPUT_UNITS = frozenset({"mb", "gb", "kb", "tb", "ms", "hz", "khz", "mhz", "ghz", "kbps", "mbps", "gbps", "fps", "db"})
+_LATIN_RE = re.compile(r"[A-Za-z]")
+_PID_RE = re.compile(r"\bpid\s?\d+(\s?,\s?\d+)*", re.IGNORECASE)
+_PHRASE_RE = re.compile(r"(?<![A-Za-z])(on battery|not running)(?![A-Za-z])", re.IGNORECASE)
+_LATIN_WORD_RE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9+#'-]*")
+_PAREN_RE = re.compile(r"\(([^()]*)\)")
+_EMPTY_BRACKETS_RE = re.compile(r"[(\[]\s*[)\]]")
+_KEY_VALUE_RE = re.compile(r"^\s*([^:：]{1,24}?)\s*[:：]\s*(.*)$")
 
 
 def _has_hangul(text: str) -> bool:
@@ -158,6 +175,58 @@ def _readable(summary: str) -> bool:
     if not summary or summary in _UNSPOKEN_OUTPUTS or summary[:1] in "{[<":
         return False
     return any(ch.isalnum() for ch in summary)
+
+
+def _known_word(word: str) -> str:
+    """영어 상태 낱말·라벨의 한국어(모르면 빈 문자열)."""
+    low = word.strip().lower()
+    return _OUTPUT_WORDS.get(low) or _OUTPUT_LABELS.get(low) or ""
+
+
+def _speak_value(text) -> str:
+    """값 하나를 읽을 말로 — 영어가 없으면 그대로. 영어가 섞였으면 아는 상태 낱말·라벨은 한국어로 바꾸고 숫자 뒤 단위(MB 등)는 두며,
+    그 밖의 영어 낱말·pid 번호·영어만 든 괄호는 뺀다(한국어 글자·숫자는 그대로)."""
+    s = " ".join(str(text or "").split())
+    if not _LATIN_RE.search(s):
+        return s.strip(" ,.;:|-")
+    s = _PID_RE.sub(" ", s)
+    s = _PHRASE_RE.sub(lambda m: f" {_known_word(m.group(0))} ", s)
+    s = _PAREN_RE.sub(lambda m: (m.group(0) if not _LATIN_RE.search(m.group(1))
+                                 else f" {_known_word(m.group(1))} "), s)
+
+    def latin(m):
+        word = m.group(0)
+        if word.lower() in _OUTPUT_UNITS and m.string[:m.start()].rstrip()[-1:].isdigit():
+            return word
+        return f" {_known_word(word)} "
+
+    s = _EMPTY_BRACKETS_RE.sub(" ", _LATIN_WORD_RE.sub(latin, s))
+    return " ".join(s.split()).strip(" ,.;:|-")
+
+
+def _speakable(text, limit: int = EMPTY_FINAL_SUMMARY_CHARS) -> str:
+    """조회 결과 첫 줄을 한국어 TTS로 읽을 말로 — " — " 앞까지, "키: 값" 조각은 한국어 키면 그대로·영어 키면 라벨(표에 없으면 값만),
+    값은 _speak_value. 통째로 괄호면 벗긴다. limit자(넘으면 말줄임)."""
+    line = str(text or "").strip().split("\n", 1)[0].split(" — ", 1)[0].strip()
+    if line.startswith("(") and line.endswith(")") and line.count("(") == 1:
+        line = line[1:-1]
+    out = []
+    for part in re.split(r"\s*[|;]\s*", line):
+        m = _KEY_VALUE_RE.match(part)
+        if m and not re.search(r"\d\s*$", m.group(1)):          # "09:45" 같은 시각은 키·값이 아니다
+            key, value = m.group(1).strip(), _speak_value(m.group(2))
+            if _has_hangul(key):
+                if value:
+                    out.append(f"{key} {value}")
+                continue
+            label = _OUTPUT_LABELS.get(key.lower())
+            spoken = f"{label} {value}".strip() if label else value
+        else:
+            spoken = _speak_value(part)
+        if spoken:
+            out.append(spoken)
+    joined = ", ".join(out)
+    return joined if len(joined) <= limit else joined[:limit - 1] + "…"
 
 
 def _first_clause(text, limit: int = EMPTY_FINAL_SUMMARY_CHARS) -> str:
@@ -193,7 +262,8 @@ def empty_final_reply(executed, payloads, unspoken=()) -> str:
         return EMPTY_FINAL_DONE
     for (name, _args, ok, _error), pad in pairs:
         if ok:
-            summary = "" if name in unspoken else _first_clause(pad.get("output"))
+            raw = _first_clause(pad.get("output"))
+            summary = "" if name in unspoken or not _readable(raw) else _speakable(pad.get("output"))
             return f"{EMPTY_FINAL_LOOKUP} {summary}" if _readable(summary) else EMPTY_FINAL_LOOKUP_UNREADABLE
     for (_name, _args, ok, error), pad in pairs:
         if not ok:

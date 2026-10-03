@@ -586,3 +586,33 @@ def test_forced_tool_choice_falls_back_to_auto_on_a_400(capsys):
     p.complete(payload, "jarvis")
     assert msgs.calls[2]["tool_choice"] == {"type": "auto"}
     assert "tool_choice" in capsys.readouterr().out
+
+
+
+# ── 리뷰 S13 제안 10: 도구 강제를 받지 않는 모델의 가드 재시도에 끝 system 지시 ─────────────────────────────────────
+
+def test_forced_retry_on_models_without_forced_tool_choice_appends_a_system_instruction():
+    """도구 강제를 받지 않는 모델(Fable 5.1·Mythos 5.1·Opus 5.5·Sonnet 5.5)의 가드 재시도는 auto로 보내 첫 요청과 입력이 같다 —
+    대화 끝에 system 메시지(대화 중간 system 메시지)로 이번 턴은 도구를 꼭 부르라고 덧붙인다. 다른 요청·강제를 받는 모델은 그대로."""
+    import Core.llm.providers.anthropic_native as an
+    payload = {"messages": [{"role": "system", "content": "S"}, {"role": "user", "content": "x"}], "tools": TOOLS,
+               "tool_choice": "required"}
+    for model in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-mythos-5-1"):
+        kw = _p(model=model)._build_kwargs(payload, "jarvis")
+        assert kw["tool_choice"] == {"type": "auto"}
+        assert kw["messages"][-1] == {"role": "system", "content": an.FORCED_TOOL_NOTE}, model
+        assert kw["messages"][-2]["role"] == "user"
+    assert all(m["role"] != "system" for m in _p(model="claude-opus-5")._build_kwargs(payload, "jarvis")["messages"])
+    plain = {**payload, "tool_choice": "auto"}
+    assert all(m["role"] != "system" for m in _p(model="claude-opus-5-5")._build_kwargs(plain, "jarvis")["messages"])
+
+
+def test_forced_retry_system_instruction_is_dropped_if_the_model_rejects_it(capsys):
+    """대화 중간 system 메시지를 400으로 거부하면("role 'system' is not supported") 빼고 한 번 다시 보낸다(사다리 한 칸)."""
+    msgs = _FakeMessages([_bad_request("messages: role 'system' is not supported on this model"),
+                          _msg([{"type": "text", "text": "ok"}])])
+    p = _p(NS(messages=msgs), model="claude-opus-5-5")
+    payload = {"messages": [{"role": "user", "content": "x"}], "tools": TOOLS, "tool_choice": "required", "max_tokens": 5}
+    assert p.complete(payload, "jarvis")["choices"][0]["message"]["content"] == "ok"
+    assert msgs.calls[0]["messages"][-1]["role"] == "system" and msgs.calls[1]["messages"][-1]["role"] == "user"
+    assert "system" in capsys.readouterr().out

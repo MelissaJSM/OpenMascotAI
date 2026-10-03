@@ -41,18 +41,26 @@ _FILENAME = (r"[\w.~-]+\.(txt|md|pdf|docx?|xlsx?|pptx?|csv|json|zip|png|jpe?g|gi
              r"mp3|mp4|wav|m4a|flac)(?![A-Za-z0-9])")
 # 전원 동작 — 시간 뒤에 오면 타이머가 아니라 예약 종료다("30분 뒤에 컴퓨터 꺼줘")
 _POWER_ACT = r"(컴퓨터|PC|피씨|노트북|전원|종료|꺼|끄|재시작|재부팅|절전|잠가)"
+# 영문으로 쓴 사이트 이름·주소 — 앱이 아니라 사이트다("YouTube 켜줘", "naver.com 열어줘", 리뷰 S13). 앱과 이름이 같은 것(스포티파이·멜론·
+# 노션·디스코드)은 앱으로 둔다.
+_LATIN_SITES = (r"youtube|netflix|google|naver|gmail|github|twitter|instagram|facebook|reddit|twitch|chatgpt|daum|wikipedia|"
+                r"tving|wavve|watcha|chzzk|tiktok|linkedin|coupang|pinterest|threads")
+_DOMAIN = r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.(com|net|org|kr|io|tv|me|ai|jp|co|dev|app|gg|so|live)(?![A-Za-z0-9])"
 
 # 대상 묶음 — (이름, 카테고리, 대상 낱말 정규식, 대상 도구, 기기 거절 문구의 대상 말). 순서는 기기 거절 문구가 고르는 순서다.
-_TIMER_TOOLS = ("set_timer", "set_alarm", "add_reminder", "start_pomodoro", "list_timers", "cancel_timer", "notify")
+# notify(알림 창 띄우기)는 타이머 묶음의 대상이 아니다 — "타이머 30초 맞춰줘"의 강제 재시도가 알림만 띄우고 "30초 뒤에 알려 드릴게요"로
+# 끝나면 타이머는 없다(리뷰 S13). "알림 보내·띄워" 꼴만 notify 묶음이다.
+_TIMER_TOOLS = ("set_timer", "set_alarm", "add_reminder", "start_pomodoro", "list_timers", "cancel_timer")
 _GROUP_SPECS = (
     ("timer", "timer",
      r"타이머|포모도로|뽀모도로|알람|리마인더|깨워|"
      + _DURATIONS + r"\s?(뒤|후|있다가|이따가?|지나면)(?![^.!?\n]{0,12}" + _POWER_ACT + r")|"
      + _DURATIONS + r"\s?(만|동안)?\s?(재|세어|세)\s?(줘|주|줄|봐|볼|드)|"
      + _DURATIONS + r"\s?(만|동안)?\s?카운트|"
-     + r"(시|분)에\s?알려|알림\s?(을|를|좀|하나)?\s?(맞춰|설정|넣어|걸어|추가|보내|띄워)|"
+     + r"(시|분)에\s?알려|알림\s?(을|를|좀|하나)?\s?(맞춰|설정|넣어|걸어|추가)|"
      + _CLOCK + r"\s?(에도?|까지)\s?[^.!?\n]{0,15}(알려|알림|깨워|맞춰|울려)",
      _TIMER_TOOLS, "타이머는"),
+    ("notify", "timer", r"알림\s?(을|를|좀|하나)?\s?(보내|띄워)", ("notify",), "알림 띄우기는"),
     ("power", "system",
      r"절전\s?모드|재부팅|(컴퓨터|PC|피씨|노트북|전원)" + _OBJ + r"(꺼|끄|끌|잠가|잠궈|재시작|종료|재부팅|다시\s?시작)|"
      r"종료\s?예약|예약\s?종료|시스템\s?종료|로그\s?아웃|(꺼지게|종료되게|재시작되게)|재시작\s?(걸어|예약)|"
@@ -66,7 +74,11 @@ _GROUP_SPECS = (
     ("mute", "system", r"음소거|무음", ("set_mute", "set_volume"), "음소거는"),
     ("audio_output", "system", r"출력\s?장치|스피커로|헤드셋으로|이어폰으로|헤드폰으로",
      ("set_audio_output",), "출력 장치 바꾸기는"),
-    ("dark_mode", "system", r"다크\s?모드|라이트\s?모드|(어두운|밝은)\s?테마", ("toggle_dark_mode",), "다크 모드 전환은"),
+    ("dark_mode", "system",
+     r"다크\s?모드|라이트\s?모드|(어두운|밝은)\s?(테마|모드)|(다크|라이트)\s?테마|테마\s?(를|을|좀)?\s?(밝게|어둡게|다크|라이트)",
+     ("toggle_dark_mode",), "다크 모드 전환은"),
+    # 야간 모드(야간 조명·나이트 라이트·블루라이트 필터)는 켜고 끄는 도구가 없어 설정 창을 연다(데이터 v2 정답 open_settings_page)
+    ("night_light", "system", r"야간\s?(모드|조명)|나이트\s?라이트|블루\s?라이트", ("open_settings_page",), "야간 모드 설정은"),
     ("wallpaper", "system",
      r"배경\s?화면|월페이퍼|배경\s?(사진|그림|이미지)?\s?(으로|로)\s?(해|바꿔|설정|깔)|바탕\s?화면\s?(으로|로)\s?(깔|해|바꿔|설정)",
      ("set_wallpaper",), "배경 화면 바꾸기는"),
@@ -100,7 +112,9 @@ _GROUP_SPECS = (
       "view_file", "empty_recycle_bin", "play_file", "set_wallpaper"), "파일·폴더 작업은"),
     ("site", "web",
      r"(유튜브|넷플릭스|사이트|검색창|홈페이지|웹\s?사이트|페이지|네이버|구글|트위터|인스타|깃허브|위키|지메일|링크|주소)"
-     r"[^.!?\n]{0,8}(열어|켜|틀어|들어가|띄워|접속)|검색\s?(결과)?\s?(창|페이지)",
+     r"[^.!?\n]{0,8}(열어|켜|틀어|들어가|띄워|접속)|검색\s?(결과)?\s?(창|페이지)|"
+     r"(?<![A-Za-z0-9.])(" + _LATIN_SITES + r")(?![A-Za-z0-9])[^.!?\n]{0,8}(열어|켜|틀어|들어가|띄워|접속)|"
+     r"(?<![A-Za-z0-9/.@-])" + _DOMAIN + r"[^!?\n]{0,8}(열어|켜|들어가|띄워|접속)",
      ("open_url", "web_search_open", "open_site", "get_browser_url"), "사이트 열기는"),
     ("url", "web", r"https?://|별칭|(하면|라고\s?하면)[^.!?\n]{0,40}(열리게|켜지게|뜨게)",
      ("open_url", "read_webpage", "web_search_open", "open_site", "register_alias"), "사이트 열기는"),
@@ -124,7 +138,7 @@ _GROUP_SPECS = (
      ("type_text", "send_hotkey", "press_key"), "키보드 입력은"),
     ("memory", "memory",
      r"[^\s,]{2,}[^.!?\n]{0,30}기억해\s?(줘(?![서야])|둬|놔|주세요|두세요|줄래)|"
-     r"[^\s,]{2,}[^.!?\n]{0,30}(잊어|지워)\s?(줘(?![서야])|버려\s?줘|주세요|줄래)|기억\s?(목록|지워|삭제)",
+     r"[^\s,]{2,}[^.!?\n]{0,30}잊어\s?(줘(?![서야])|버려\s?줘|주세요|줄래)|기억\s?(목록|지워|삭제)",
      ("remember_fact", "forget_fact"), "기억 관리는"),
     ("self", "self", r"마스코트|생각\s?모드|관찰\s?모드|로그\s?창|(네|너의?|니)\s?(설정\s?창|앱)|(이|마스코트)\s?(앱|프로그램)",
      ("mascot", "mascot_status"), "마스코트 설정은"),
@@ -132,6 +146,48 @@ _GROUP_SPECS = (
 )
 # "되돌려"(undo_last)는 대상 묶음에 넣지 않는다 — 무엇을 되돌릴지 되묻는 답이 정답인 교환(데이터 correction·ambiguous 행)에서 답이
 # 지난 행동을 다시 말해 허위 완료로 잡혔다. "루틴"은 동작 동사와 함께일 때만 — "운동 루틴 도와줄 수 있을까"는 잡담이다(묶음 S13 측정).
+# 기억의 "~ 지워 줘"는 약한 꼴이다 — 다른 묶음이 하나도 없을 때만 기억 묶음으로 본다("파일 지워줘"·"메모 지워줘"는 기억과 무관하다,
+# 데이터 v2 "지워" 꼴 153건 중 135건, 리뷰 S13).
+_MEMORY_WEAK_RE = re.compile(r"[^\s,]{2,}[^.!?\n]{0,30}지워\s?(줘(?![서야])|버려\s?줘|주세요|줄래)")
+
+# 같은 묶음 안의 반대 동작(리뷰 S13) — 끄기·닫기·지우기·취소 쪽 동사가 있으면 그쪽 도구만, 없으면 켜기·만들기 쪽 도구만 대상이다
+# ("메모장 켜줘"에 kill_process, "컴퓨터 꺼줘"에 cancel_shutdown, "파일 지워줘"에 create_folder를 받지 않는다). 두 쪽 동사가 다
+# 있거나("껐다가 다시 켜줘") 바꾸는 말("알람 7시로 바꿔줘")이면 묶음 도구 전부. 전원은 취소 쪽 동사가 이긴다("종료 예약 취소해줘").
+# 동사는 묶음 낱말이 나온 곳부터 다른 묶음 낱말이 나오기 전까지만 본다(_verb_scope — "3분 타이머 맞추고 와이파이 꺼줘"의 "꺼"는 와이파이 쪽).
+# 표: 묶음 이름 → (반대 쪽 동사, 반대 쪽 도구, 이쪽 동사 — None이면 반대 쪽이 이긴다, 이쪽 도구, 둘 다로 보는 말 — None이면 없음).
+_SPLITS = {
+    "timer": (r"취소|해제|꺼|껐|끄|끌|정지|삭제|지워|그만|멈춰|없애|중지|없던|없었던",
+              ("cancel_timer", "list_timers"),
+              r"맞춰|맞추|맞출|설정|재\s?(줘|줄)|세\s?줘|세어|깨워|알려|울려|걸어|추가|넣어|시작|돌려|만들|예약|켜|다시",
+              ("set_timer", "set_alarm", "add_reminder", "start_pomodoro", "list_timers"),
+              r"바꿔|변경|수정|미뤄|당겨|옮겨"),
+    "power": (r"취소|하지\s?마|멈춰|중지|그만|없애|없던|없었던", ("cancel_shutdown",), None, ("power",), None),
+    "app": (r"꺼|껐|끄|끌|닫아|닫|종료|그만",
+            ("close_app", "kill_process", "is_running", "list_processes"),
+            r"켜|열어|실행|띄워|재시작|다시\s?(켜|열어|시작)",
+            ("launch_app", "restart_app", "focus_window", "is_running", "list_processes"), None),
+    "window": (r"닫|꺼|껐|끄|종료",
+               ("close_window", "close_browser_tab", "list_windows", "get_active_window"),
+               r"정리|최소화|최대화|띄워|옆|왼쪽|오른쪽|앞으로|위로|위에|분할|배치|나란히|좌우|위아래|전환|옮겨|가운데|활성화|보여|고정|"
+               r"핀|올려|가져와",
+               ("list_windows", "get_active_window", "focus_window", "arrange_window", "set_always_on_top", "show_desktop",
+                "snap_layout"), None),
+    "file": (r"지워|삭제|버려|비워|털어|없애|휴지통",
+             ("move_to_recycle_bin", "empty_recycle_bin", "list_dir", "find_files", "search_in_files", "get_file_info",
+              "recent_files"),
+             r"만들|열어|옮겨|복사|찾아|보여|읽어|정리|압축|이름|이동|풀어|보내|켜|저장|써|적어|바꿔",
+             ("open_path", "open_with", "list_dir", "find_files", "search_in_files", "get_file_info", "read_text_file",
+              "write_text_file", "create_folder", "rename", "copy", "move", "zip", "unzip", "recent_files", "view_file",
+              "play_file", "set_wallpaper"), None),
+    "notes": (r"지워|삭제|없애|빼",
+              ("delete_note", "complete_todo", "list_notes", "read_notes", "list_todos"),
+              r"해|남겨|적어|추가|저장|써|기록|넣어|만들",
+              ("take_note", "add_todo", "complete_todo", "list_notes", "read_notes", "list_todos"), None),
+    "memory": (r"잊어|지워|삭제|빼|없애", ("forget_fact",), r"기억|저장", ("remember_fact",), None),
+}
+_SPLIT_RES = {name: (re.compile(neg), frozenset(neg_tools), re.compile(pos) if pos else None, frozenset(pos_tools),
+                     re.compile(both) if both else None)
+              for name, (neg, neg_tools, pos, pos_tools, both) in _SPLITS.items()}
 
 
 @dataclass(frozen=True)
@@ -146,12 +202,16 @@ class _Group:
 
 _GROUPS = tuple(_Group(n, c, re.compile(p, re.IGNORECASE), frozenset(t), lbl) for n, c, p, t, lbl in _GROUP_SPECS)
 _BY_GROUP = {g.name: g for g in _GROUPS}
-# 영문으로 쓴 앱 이름("VS Code 켜줘", "Photoshop 실행해줘") — 집안 기기·PC 자체·통신 이름은 앱이 아니다
+# 영문으로 쓴 앱 이름("VS Code 켜줘", "Photoshop 실행해줘") — 집안 기기·PC 자체·통신 이름은 앱이 아니다. 사이트 이름·주소도 아니다
+# (사이트 묶음이 맡는다 — 리뷰 S13)
 _LATIN_APP_RE = re.compile(r"(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9.+#&'-]*(?:\s[A-Za-z0-9][A-Za-z0-9.+#&'-]*){0,3})"
                            + _OBJ + _APP_VERBS)
 _NOT_LATIN_APPS = frozenset({"tv", "iptv", "pc", "ac", "led", "cd", "dvd", "usb", "wifi", "wi-fi", "bluetooth", "ok", "ai",
                              "cctv", "pd", "vr"})
 _APP_CLOSE_RE = re.compile(r"꺼|끄|닫아|종료|그만")
+_LATIN_SITE_RE = re.compile(r"(" + _LATIN_SITES + r")(?![A-Za-z0-9])", re.IGNORECASE)
+_DOMAIN_RE = re.compile(_DOMAIN, re.IGNORECASE)
+_URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
 # 이름 없이 "앱·프로그램"만 닫거나 다시 켜라는 말("앱 좀 닫아줘", "프로그램 재시작해주세요")은 이 마스코트 앱 자신이다(학습 데이터
 # mascot 호출) — 특정 앱 이름이 없을 때만 self 묶음을 더한다.
 _BARE_APP_RE = re.compile(r"(?<![가-힣A-Za-z0-9])(앱|어플|프로그램)" + _OBJ + r"(닫아|종료|꺼|끄|재시작|다시\s?시작)")
@@ -210,10 +270,12 @@ def _is_request(s: str) -> bool:
 
 
 def _latin_app(s: str) -> bool:
-    """영문 앱 이름 + 앱 동작 동사가 있는가(집안 기기·PC·통신 이름은 아니다)."""
-    for m in _LATIN_APP_RE.finditer(s):
-        if m.group(1).strip().lower() not in _NOT_LATIN_APPS:
-            return True
+    """영문 앱 이름 + 앱 동작 동사가 있는가(집안 기기·PC·통신 이름, 사이트 이름·주소는 아니다)."""
+    for m in _LATIN_APP_RE.finditer(_URL_RE.sub(" ", s)):
+        name = m.group(1).strip()
+        if name.lower() in _NOT_LATIN_APPS or _LATIN_SITE_RE.match(name) or _DOMAIN_RE.search(name):
+            continue
+        return True
     return False
 
 
@@ -234,6 +296,8 @@ def _groups_of(text: str) -> Tuple[_Group, ...]:
     if (_BY_GROUP["self"] not in found and _BARE_APP_RE.search(s) and not _NAMED_APP_RE.search(s)
             and not _latin_app(s)):
         found.append(_BY_GROUP["self"])
+    if not found and _MEMORY_WEAK_RE.search(s):
+        found.append(_BY_GROUP["memory"])
     return tuple(found)
 
 
@@ -242,11 +306,51 @@ def request_categories(text) -> FrozenSet[str]:
     return frozenset(g.category for g in _groups(text))
 
 
+# 묶음의 동사를 보는 범위 — 묶음 낱말이 나온 곳부터, 그 뒤에 다른 묶음 낱말이 나오면 그 앞까지(한 말에 여러 요청 — "3분 타이머
+# 맞추고 와이파이 꺼줘"의 "꺼"는 와이파이 쪽이다). 같은 묶음의 여러 절("타이머 취소하고 다시 맞춰줘")은 함께 본다.
+def _verb_scope(g: _Group, s: str, groups) -> str:
+    """묶음 g의 동사를 볼 글. g의 낱말이 발화에 없으면(영문 앱 이름·약한 기억 꼴로 붙은 묶음) 발화 전체."""
+    mine = [m.span() for m in g.pattern.finditer(s)]
+    if not mine:
+        return s
+    others = sorted(m.start() for o in groups if o is not g for m in o.pattern.finditer(s))
+    spans = []
+    for start, end in mine:
+        stop = next((x for x in others if x >= end), len(s))
+        spans.append(s[start:stop])
+    return " ".join(spans)
+
+
+def _group_targets(g: _Group, s: str, groups=()) -> FrozenSet[str]:
+    """묶음 하나의 대상 도구 — 반대 동작이 있는 묶음은 그 범위의 동사 쪽 도구만(_SPLITS·_verb_scope)."""
+    split = _SPLIT_RES.get(g.name)
+    if split is None:
+        return g.tools
+    neg_re, neg_tools, pos_re, pos_tools, both_re = split
+    s = _verb_scope(g, s, groups)
+    if both_re is not None and both_re.search(s):
+        return g.tools
+    if not neg_re.search(s):
+        return pos_tools
+    if pos_re is None or not pos_re.search(s):
+        return neg_tools
+    return g.tools
+
+
 def target_tools(text) -> FrozenSet[str]:
-    """요청이 가리키는 대상 도구 집합(묶음 S13) — 강제 재시도가 불러도 되는 도구. 요청이 아니거나 대상을 모르면 빈 집합."""
+    """요청이 가리키는 대상 도구 집합(묶음 S13) — 강제 재시도가 불러도 되는 도구. 같은 묶음 안의 반대 동작은 빼고(리뷰 S13 — 켜기에
+    끄기 도구, 취소에 실행 도구), 요청이 아니거나 대상을 모르면 빈 집합."""
+    return _targets_of(str(text or ""))
+
+
+@lru_cache(maxsize=1024)
+def _targets_of(text: str) -> FrozenSet[str]:
+    """target_tools의 본체(발화 글자로 기억한다)."""
+    s = _unquote(text)
+    groups = _groups(text)
     out = set()
-    for g in _groups(text):
-        out |= g.tools
+    for g in groups:
+        out |= _group_targets(g, s, groups)
     return frozenset(out)
 
 
@@ -352,12 +456,16 @@ _PAST = ("맞췄", "켰", "껐", "열었", "닫았", "줄였", "올렸", "낮췄
          "적용했", "처리했",
          # 묶음 S13(재검토 놓친 꼴)
          "종료했", "조정했", "완료했", "넣었", "남겼", "보냈", "키웠", "내렸", "붙였", "비웠", "압축했", "이동했", "삭제했", "입력했",
-         "눌렀", "고정했", "배치했", "복구했", "가져왔", "올라왔")
+         "눌렀", "고정했", "배치했", "복구했", "가져왔", "올라왔",
+         # 리뷰 S13(빠진 어간)
+         "접속했", r"열어\s?봤")
 _PERFECT_STEMS = ("맞춰", "켜", "꺼", "열어", "닫아", "줄여", "올려", "낮춰", "높여", "바꿔", "틀어", "적어", "걸어", "만들어",
                   "설정해", "세팅해", "예약해", "메모해", "저장해", "추가해", "등록해", "조절해", "변경해", "적용해",
                   # 묶음 S13
                   "돌려", "넣어", "해", "실행해", "띄워", "남겨", "옮겨", "내려", "붙여", "키워", "정리해", "넘겨", "보내", "눌러",
-                  "지워", "고정해", "배치해", "해제해", "복사해", "취소해")
+                  "지워", "고정해", "배치해", "해제해", "복사해", "취소해",
+                  # 리뷰 S13(빠진 어간 — "써 뒀어"·"풀어놨어")
+                  "써", "풀어")
 # 어간 앞은 낱말 경계 — "지켜 드릴게요"의 "켜"·"추천해 드릴게요"의 "해"를 행동 동사로 잡지 않는다(묶음 S12 검토).
 _START = r"(?<![가-힣])"
 # 바로 앞이 "못 ·안 "이면(못 맞췄어요·안 켜졌어요·안 지웠어) 완료가 아니다.
@@ -368,6 +476,8 @@ _RESULT_STEMS = ("실행", "설정", "예약", "등록", "추가", "적용", "�
 _ACTION_DONE_RE = re.compile(
     _START + _NOT_NEG + r"(" + "|".join(_PAST) + r")(어|습|다|죠|지|으|는|고)"
     r"|" + _START + _NOT_NEG + r"(" + "|".join(_PERFECT_STEMS) + r")\s?(놨|놓았|뒀|두었|드렸|줬|버렸)"
+    # "스냅해두었어요·최소화해뒀어요·음소거해놨어"처럼 "~해 두었다" 꼴의 하다 동사(리뷰 S13)
+    r"|" + _START + _NOT_NEG + r"[가-힣]{1,6}해\s?(놨|놓았|뒀|두었)"
     r"|" + _NOT_NEG + r"(켜졌|꺼졌|열렸|닫혔|맞춰졌|바뀌었|바꼈|넘어갔|정지됐|재생됐|만들어졌|지워졌|옮겨졌)"
     r"|" + _NOT_NEG + r"(" + "|".join(_RESULT_STEMS) + r"|로그아웃)(됐|되었|돼요|됩니다|돼\s?!)"
     r"|" + _START + r"돌아가(요|는\s?중|기\s?시작)|(카운트|타이머)\s?(시작|돌입)|들어갔|들어가요|들어갑니다"
@@ -404,7 +514,7 @@ _PROMISE_STEMS = ("맞출", "켤", "끌", "열", "닫을", "줄일", "올릴", "
 _PROMISE_RE = re.compile(
     _START + r"(" + "|".join(_PROMISE_STEMS) + r")게"
     r"|" + _START + r"(" + "|".join(_PERFECT_STEMS) + r")\s?(둘|놓을|드릴|줄)\s?(게|테니)"
-    r"|" + _START + r"(알려|알림|재|울려)\s?(드릴|줄)게|" + _START + r"세(고\s?있을|어\s?(드릴|줄))게"
+    r"|" + _START + r"(알려|알림|재|울려|깨워)\s?(드릴|줄)게|" + _START + r"세(고\s?있을|어\s?(드릴|줄))게"
     r"|(꺼질|종료될|재시작될|전환될|켜질|실행될|저장될|바뀔|울릴)\s?(거|겁니다|예정)|들어갈게")
 
 
@@ -441,9 +551,17 @@ _FAILURE_RE = re.compile(r"못|실패|안\s?(됐|돼|되|했|켜|꺼|와)|없|�
                          r"권한|어려워|불가|하려다|하려고\s?했")
 
 
+# 실패가 아닌 "없" — "문제없이 맞췄어요"·"걱정 없어요"(리뷰 S13)
+_NOT_FAILURE_RE = re.compile(r"(문제|걱정|상관|부담|지장)\s?(이|가|은|는|도)?\s?없")
+# 실패를 알린 답의 다른 문장 — 조건을 단 제안·안내("필요하시면 낮춰 드릴게요", "스위치 건드리면 꺼질 거예요")와 대신 한 일을 넘기는 말
+# ("대신 설정 창은 열어뒀으니 눌러 주세요" — 블루투스 도구는 실패하면서 설정 창을 연다)은 완료 주장이 아니다(데이터 v2 올바른 교환).
+# "~면"은 낱말 끝의 조건 꼴만(화면·장면 같은 이름씨는 아니다).
+_OFFER_RE = re.compile(r"(?!화면|장면|측면|표면|정면|전면|방면|이면)[가-힣]면(?![가-힣])|(?<![가-힣])대신|(뒀|놨|놓았|두었)으니")
+
+
 def reports_failure(text) -> bool:
-    """답이 실패·취소·불확실을 말하는가."""
-    return bool(_FAILURE_RE.search(str(text or "")))
+    """답이 실패·취소·불확실을 말하는가("문제없이·걱정 없이"는 아니다)."""
+    return bool(_FAILURE_RE.search(_NOT_FAILURE_RE.sub(" ", str(text or ""))))
 
 
 # ── 글자로 쓴 툴콜 ─────────────────────────────────────────────────────────────
@@ -502,13 +620,20 @@ def is_false_done(user_text, reply_text, available_categories: Optional[Iterable
 
 def false_done_after_tools(user_text, reply_text, results) -> bool:
     """도구가 돈 뒤의 마무리 답이 허위 완료로 보이는가(묶음 S13 2차 검사) — 행동 요청인데 이번 턴에 성공한 행동 도구가 없고
-    (조회만 했거나 실패) 답이 실패·불확실을 말하지 않으면서 행동 완료(상태 보고 제외)나 약속을 말한다. results: [(도구 이름, 성공 여부)]."""
+    (조회만 했거나 실패) 답의 어느 문장이 실패·불확실을 말하지 않으면서 행동 완료(상태 보고 제외)나 약속을 말한다. 실패 낱말은 그 완료
+    주장이 든 문장 안에서만 본다(리뷰 S13 — "맞춰놨어요! 이제 늦을 일 없어요"의 뒤 문장이 꼬리를 막지 않게). notify 성공은 요청 대상일
+    때만 행동으로 센다(알림만 띄우고 "타이머 맞췄어요"는 허위 완료다). results: [(도구 이름, 성공 여부)]."""
     if not action_request(user_text):
         return False
-    if any(ok and not is_query_tool(name) for name, ok in results or ()):
+    targets = target_tools(user_text)
+    if any(ok and not is_query_tool(name) and (name != "notify" or "notify" in targets) for name, ok in results or ()):
         return False
-    if reports_failure(_assertions(reply_text)):
-        return False
-    if claims_action_done(reply_text) or claims_promise(reply_text):
-        return True
-    return "memory" in request_categories(user_text) and claims_remembered(reply_text)
+    memory = "memory" in request_categories(user_text)
+    sentences = [x for x in _SENTENCE_RE.findall(_assertions(reply_text)) if x.strip()]
+    failed = any(reports_failure(x) for x in sentences)
+    for sentence in sentences:
+        if reports_failure(sentence) or (failed and _OFFER_RE.search(sentence)):
+            continue
+        if claims_action_done(sentence) or claims_promise(sentence) or (memory and claims_remembered(sentence)):
+            return True
+    return False

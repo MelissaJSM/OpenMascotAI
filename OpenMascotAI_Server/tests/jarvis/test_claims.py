@@ -227,7 +227,7 @@ def test_request_categories_still_ignores_chat_and_questions(text):
 
 
 @pytest.mark.parametrize("text, tools", [
-    ("타이머 30초 맞춰줘", {"set_timer", "cancel_timer", "list_timers"}),
+    ("타이머 30초 맞춰줘", {"set_timer", "list_timers"}),          # cancel_timer는 반대 동작(리뷰 S13) — 아래 동사별 시험
     ("알람 7시에 맞춰줘", {"set_alarm"}),
     ("다크 모드 켜줘", {"toggle_dark_mode"}),
     ("화면 꺼줘", {"turn_off_display"}),
@@ -442,3 +442,129 @@ def test_capability_questions_with_jul_su_are_not_requests():
 def test_promises_that_wait_for_the_users_answer_are_not_false_promises(text, expected):
     """"알려 주시면 맞춰 드릴게요"는 사용자의 답을 기다리는 되묻기다 — 강제 재시도가 값을 지어내게 하면 안 된다."""
     assert claims.claims_promise(text) is expected
+
+
+# ── 리뷰 S13 반영(2026-10-03): notify 묶음 · 영문 사이트 · 같은 묶음 안 반대 동작 · 실패 낱말 범위 · 빠진 어간 ─────────────────
+
+def test_notify_is_its_own_group_not_a_timer_target():
+    """notify는 타이머 묶음의 대상이 아니다 — "타이머 30초 맞춰줘"의 강제 재시도가 알림만 띄우고 끝나면 안 된다(리뷰 S13 중요 1).
+    "알림 보내/띄워" 꼴만 notify 묶음이다."""
+    assert "notify" not in claims.target_tools("타이머 30초 맞춰줘")
+    assert "notify" not in claims.target_tools("5분 뒤에 알려줘")
+    assert claims.target_tools("'회의 5분 전' 알림 띄워줘") == {"notify"}
+    assert claims.target_tools("루시아, '쉬는 시간!' 알림 보내주세요~") == {"notify"}
+    assert claims.request_categories("알림 하나 띄워줄래? '자세 좀 펴요'") == {"timer"}
+    assert claims.target_label("'회의 5분 전' 알림 띄워줘") == "알림 띄우기는"
+
+
+def test_post_tool_check_counts_notify_as_an_action_only_when_it_was_asked_for():
+    assert claims.false_done_after_tools("타이머 30초 맞춰줘", "30초 뒤에 알려 드릴게요!", [("notify", True)])
+    assert not claims.false_done_after_tools("'회의 5분 전' 알림 띄워줘", "알림 띄웠어요!", [("notify", True)])
+    assert not claims.false_done_after_tools("타이머 30초 맞춰줘", "30초 타이머 맞췄어요!", [("set_timer", True), ("notify", True)])
+
+
+@pytest.mark.parametrize("text", ["YouTube 켜줘", "Netflix 틀어줘", "Google 열어줘", "naver.com 열어줘", "github.com 접속해줘"])
+def test_latin_site_names_are_sites_not_apps(text):
+    """영문으로 쓴 사이트 이름·주소는 앱이 아니라 사이트다 — "YouTube 켜줘"의 강제 재시도가 부른 open_site를 받는다(리뷰 S13 사소 2)."""
+    tools = claims.target_tools(text)
+    assert "open_site" in tools and "launch_app" not in tools, sorted(tools)
+
+
+def test_latin_app_names_and_urls_stay_apart():
+    assert "launch_app" in claims.target_tools("VS Code 켜줘")
+    assert "launch_app" not in claims.target_tools("https://github.com/ggml-org/llama.cpp 열어주세요")
+    assert claims.target_label("YouTube 켜줘") == "사이트 열기는"
+
+
+@pytest.mark.parametrize("text, wanted, unwanted", [
+    ("메모장 켜줘", {"launch_app"}, {"close_app", "kill_process"}),
+    ("메모장 꺼줘", {"close_app", "kill_process"}, {"launch_app", "restart_app"}),
+    ("크롬 재시작해줘", {"restart_app"}, {"kill_process", "close_app"}),
+    ("크롬 껐다가 다시 켜줘", {"restart_app", "close_app"}, set()),
+    ("컴퓨터 꺼줘", {"power"}, {"cancel_shutdown"}),
+    ("종료 예약 취소해줘", {"cancel_shutdown"}, {"power"}),
+    ("타이머 30초 맞춰줘", {"set_timer"}, {"cancel_timer"}),
+    ("타이머 취소", {"cancel_timer", "list_timers"}, {"set_timer", "set_alarm"}),
+    ("알람 꺼줘", {"cancel_timer"}, {"set_alarm"}),
+    ("알람 7시로 바꿔줘", {"set_alarm", "cancel_timer"}, set()),
+    ("파일 지워줘", {"move_to_recycle_bin"}, {"forget_fact", "remember_fact", "create_folder"}),
+    ("메모 지워줘", {"delete_note"}, {"forget_fact", "take_note"}),
+    ("메모해줘", {"take_note"}, {"delete_note"}),
+    ("크롬 창 닫아줘", {"close_window"}, {"focus_window"}),
+    ("그 얘기는 잊어줘", {"forget_fact"}, {"remember_fact"}),
+    ("내 생일은 5월 3일이야 기억해줘", {"remember_fact"}, {"forget_fact"}),
+    ("내 생일 지워줘", {"forget_fact"}, {"remember_fact"}),
+])
+def test_targets_follow_the_verb_within_a_group(text, wanted, unwanted):
+    """같은 묶음 안의 반대 동작은 대상이 아니다(리뷰 S13 사소 3) — "켜줘"에 kill_process·close_app, "꺼줘"에 cancel_shutdown,
+    "파일 지워줘"에 forget_fact를 받지 않는다. 기억 "지워" 꼴은 다른 묶음이 없을 때만 기억 묶음이다."""
+    tools = claims.target_tools(text)
+    assert wanted <= tools and not (unwanted & tools), sorted(tools)
+
+
+def test_verb_split_tools_belong_to_their_group():
+    """동사별 대상 도구는 그 묶음의 도구 안에 있다(표 오타 방지)."""
+    for name, (_neg, neg_tools, _pos, pos_tools, _both) in claims._SPLITS.items():
+        group = claims._BY_GROUP[name]
+        assert set(neg_tools) <= group.tools and set(pos_tools) <= group.tools, name
+
+
+def test_post_tool_check_reads_failure_words_only_in_the_claim_sentence():
+    """실패·불확실 낱말은 완료 주장이 든 문장 안에서만 본다 — 뒤 문장의 "늦을 일 없어요"가 꼬리를 막지 않는다(리뷰 S13 사소 5).
+    "문제없이·걱정 없이"는 실패가 아니다."""
+    failed = [("set_timer", False)]
+    assert claims.false_done_after_tools("30초 타이머 맞춰줘", "30초 타이머 맞춰놨어요! 이제 늦을 일 없어요.", failed)
+    assert claims.false_done_after_tools("30초 타이머 맞춰줘", "네, 문제없이 맞춰놨어요!", failed)
+    assert not claims.false_done_after_tools("메모장 켜줘", "켰는데 반응이 없네요. 확인해 주세요.", [("launch_app", False)])
+    assert not claims.false_done_after_tools("음악 정지해줘", "정지 신호는 보냈는데 정확히 멈췄는지는 모르겠어요.",
+                                             [("media_control", False)])
+
+
+@pytest.mark.parametrize("text", [
+    "메모 써 뒀어요!", "바탕화면에 임시.txt 만들고 '지울 것'이라고 써놨어!", "압축 풀어놨어!", "창 고정 풀어뒀어.",
+    "설정 창을 오른쪽으로 스냅해두었어요.", "탐색기 창 최소화해뒀어요.", "readme.txt 파일 열어봤어!", "넷플릭스 접속했어요!",
+])
+def test_claims_done_catches_the_stems_the_review_listed(text):
+    assert claims.claims_done(text)
+
+
+def test_claims_promise_catches_wake_up_forms():
+    assert claims.claims_promise("3분 뒤에 깨워줄게!") and claims.claims_promise("7시에 깨워 드릴게요!")
+    assert not claims.claims_promise("몇 시에 깨워 드릴까요?")
+
+
+@pytest.mark.parametrize("text, tool", [
+    ("다크 테마로 바꿔줘", "toggle_dark_mode"), ("라이트 테마로 좀 바꿔줘!", "toggle_dark_mode"),
+    ("테마 어둡게 해주세요", "toggle_dark_mode"), ("밝은 모드로 되돌려줘~", "toggle_dark_mode"),
+    ("야간 모드 켜줘", "open_settings_page"), ("나이트라이트 좀 꺼줘", "open_settings_page"),
+    ("블루라이트 필터 켜줄래?", "open_settings_page"),
+])
+def test_theme_and_night_light_requests(text, tool):
+    """다크 테마·야간 모드(리뷰 S13 사소 6) — 야간 모드는 켜고 끄는 도구가 없어 설정 창을 연다(데이터 v2 정답 open_settings_page)."""
+    assert tool in claims.target_tools(text), sorted(claims.target_tools(text))
+
+
+@pytest.mark.parametrize("text, wanted", [
+    ("휴지통 좀 털어줘", {"empty_recycle_bin"}), ("휴지통 좀 정리해줄래?", {"empty_recycle_bin"}),
+    ("설정.json 휴지통으로 보내줘", {"move_to_recycle_bin"}), ("3분 타이머 맞추고 와이파이 꺼줘", {"set_timer", "toggle_wifi"}),
+    ("혹시 종료 예약없애줘 ㅎㅎ", {"cancel_shutdown"}), ("타이머 없던 걸로 해줘", {"cancel_timer"}),
+])
+def test_verb_targets_keep_the_right_first_calls_of_the_data(text, wanted):
+    """동사별 대상 도구가 데이터 v2의 올바른 첫 호출을 빼지 않는다(리뷰 S13 반영 측정) — 휴지통 비우기·보내기, 여러 요청을 한 말에 담은
+    꼴(동사는 그 묶음 낱말 뒤의 절에서만 본다), "예약 없애줘"·"없던 걸로"."""
+    assert wanted <= claims.target_tools(text), sorted(claims.target_tools(text))
+
+
+@pytest.mark.parametrize("reply", [
+    "오빠, 미안하지만 난 블루투스를 직접 끌 수는 없어. 대신 설정 창은 열어뒀으니 살짝 눌러줘!",
+    "블루투스는 제 권한 밖이라 직접 못 꺼요. 설정 창 열어 뒀으니 거기서 꺼 주세요!",
+    "응답이 없어서 자동 취소됐어요. 이 작업 다시 진행하시려면 말씀해 주세요, 확인 창을 한 번 더 띄워 드릴게요!",
+    "방금 파일 삭제 시도했는데 타임아웃 오류가 떠서 실패했어요. 다시 한번 명령 내려주시면 바로 실행할게요.",
+    "이 모니터는 밝기 조절 기능이 없네요. 필요하시면 노트북 밝기를 낮춰드릴게요!",
+    "블루투스는 직접 끌 수 없어서 설정 창을 띄워뒀어요. 거기서 스위치 살짝 건드리면 바로 꺼질 거예요!",
+])
+def test_post_tool_check_skips_offers_and_handoffs_after_a_failure_report(reply):
+    """실패를 알린 답 뒤의 조건 단 제안("필요하시면 낮춰 드릴게요")·대신 한 일을 넘기는 말("설정 창 열어뒀으니 눌러 주세요")은 완료 주장이
+    아니다(데이터 v2 올바른 교환 — 블루투스 도구는 실패하면서 설정 창을 연다). 실패 보고가 없는 답이면 그대로 본다."""
+    assert not claims.false_done_after_tools("블루투스 꺼줘", reply, [("toggle_bluetooth", False)])
+    assert claims.false_done_after_tools("타이머 30초 맞춰줘", "필요하시면 바로 맞춰 드릴게요!", [("set_timer", False)])

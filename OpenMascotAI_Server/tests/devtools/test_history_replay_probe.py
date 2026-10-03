@@ -203,3 +203,22 @@ def test_score_collects_guard_events_per_group():
     assert g["repeat"]["forced"] == 2 and g["glass"]["device"] == 1
     md = probe.summarize(sc, use_lora=False)
     assert "| 가드(전체) | 3 | 2 | 1 | 1 | 1 | 1 |" in md
+
+
+
+def test_guard_stats_count_a_device_refusal_once_per_turn(monkeypatch):
+    """스트리밍 턴은 첫 문장 판정(suspicious)과 끝 판정에서 기기 거절을 두 번 볼 수 있다 — 한 턴에 한 번만 센다(리뷰 S13 사소 4, 실측
+    전 필수). 기기 막힘 턴에서 클라 도구를 막고 기기 거절 답을 낸 것도 기기 거절로 센다."""
+    from types import SimpleNamespace as NS
+    from Core.jarvis import done_guard
+    for name in ("mark_retried", "accepts", "device_reply", "blocks_calls"):
+        monkeypatch.setattr(done_guard.DoneGuard, name, getattr(done_guard.DoneGuard, name))   # 끝나면 감싼 것을 되돌린다
+    stats = probe._GuardStats()
+    prof = {**probe.glass_profile({"enabled": True}), "supported_tools": sorted(probe.GLASS_CLIENT_TOOLS)}
+    g = done_guard.DoneGuard("다크 모드 켜줘", jt.build_tools(prof), supported=set(probe.GLASS_CLIENT_TOOLS))
+    assert g.device_blocked and g.suspicious("다크 모드 켰어요!")
+    assert g.device_reply("다크 모드 켰어요!", held=True)
+    assert stats.turn["device"] == 1
+    stats.turn.clear()
+    assert g.blocks_calls([NS(name="set_mute")], lambda call: False)
+    assert stats.turn["device"] == 1

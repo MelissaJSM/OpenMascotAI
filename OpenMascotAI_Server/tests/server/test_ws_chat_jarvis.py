@@ -851,12 +851,13 @@ def test_client_tool_outside_this_turn_tool_list_is_refused_without_a_tool_reque
     assert ws.requests == []
     assert _tool_payloads(env.seen[1][0]) == [{"ok": False, "error": chat.jarvis_turn._TOOL_NOT_AVAILABLE}]
 
+    # 이 기기(supported_tools)에 요청 대상 도구가 하나도 없는 턴 — 엉뚱한 클라 도구는 실행도 되먹임도 없이 기기 거절 답으로 끝난다
+    # (리뷰 S13 제안 9 — 전에는 tool_not_available을 되먹이고 한 번 더 불렀다)
     env.replies.append(_msg("", [("power", {"action": "lock"})]))
-    env.replies.append(_msg("이 기기에서는 못 해요."))
     ws = FakeWebSocket()
     _run(ws, {"text": "크롬 닫아줘", "jarvis": _jarvis(supported_tools=["set_timer"])})
-    assert ws.requests == []
-    assert _tool_payloads(env.seen[3][0]) == [{"ok": False, "error": chat.jarvis_turn._TOOL_NOT_AVAILABLE}]
+    assert ws.requests == [] and len(env.seen) == 3
+    assert ws.sent[-1]["llm_response"] == _dg.device_refusal("크롬 닫아줘")
 
 
 _XML_TIMER = ("네, 2분 맞춰 둘게요!\n\n<tool_call>\n<function=set_timer>\n<parameter=seconds>\n120\n</parameter>\n"
@@ -1320,3 +1321,16 @@ def test_legacy_empty_final_after_a_clipboard_read_does_not_speak_the_content(en
 
     _run(ws, {"text": "클립보드에 뭐 있어?", "jarvis": _jarvis()}, resolver=resolver)
     assert _result(ws) == "확인은 했는데 결과를 정리하지 못했어요."
+
+
+
+# ── 리뷰 S13 반영: 기기 막힘 턴의 강제 아닌 첫 호출 ───────────────────────────────────────────────────────────
+
+def test_legacy_blocked_device_does_not_run_an_unforced_wrong_tool(env, monkeypatch):
+    seen_kw = _kw_turn(monkeypatch, [_msg("다크 모드 켤게요.", [("set_mute", {"on": True})]), _msg("다크 모드 켰어요!")])
+    glass = _jarvis(**{f"allow_{c}": c in ("timer", "media", "web", "system", "display")
+                       for c in jarvis_tools.CATEGORIES if c != "memory"}, supported_tools=_GLASS_CLIENT)
+    ws = FakeWebSocket()
+    _run(ws, {"text": "다크 모드 켜줘", "jarvis": glass})
+    assert len(seen_kw) == 1 and ws.requests == []
+    assert _result(ws) == _dg.device_refusal("다크 모드 켜줘")

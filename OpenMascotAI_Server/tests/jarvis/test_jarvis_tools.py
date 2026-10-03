@@ -604,7 +604,7 @@ def test_empty_final_reply_summarizes_a_lookup_when_only_lookups_succeeded():
     assert _say.empty_final_reply([("get_volume", {}, True, None)], [{"ok": True, "output": "50%"}]) == "확인한 결과예요. 50%"
     long = "1. 메모장 (notepad)\n2. 탐색기 (explorer)\n3. 크롬"
     assert _say.empty_final_reply([("list_windows", {}, True, None)], [{"ok": True, "output": long}]) \
-        == "확인한 결과예요. 1. 메모장 (notepad)"
+        == "확인한 결과예요. 1. 메모장"
     assert _say.empty_final_reply([("capture_screen", {}, True, None)], [{"ok": True, "output": "captured; image attached below"}]) \
         == "확인은 했는데 결과를 정리하지 못했어요."
 
@@ -628,10 +628,31 @@ def test_failure_reason_maps_error_codes_to_short_sentences(error, reason):
 
 def test_empty_final_reply_does_not_read_out_external_content():
     """바깥 글을 들여오는 조회(클립보드·파일·웹 본문 — turn._EXTERNAL_READ_TOOLS)는 결과를 소리 내어 읽지 않는다(비밀번호·파일 내용이
-    음성으로 나가지 않게). 영문 결과는 그대로 싣고, 구조 글(JSON 꼴)은 싣지 않는다."""
+    음성으로 나가지 않게). 숫자·아는 낱말이 없는 영문 결과와 구조 글(JSON 꼴)도 싣지 않는다."""
     secret = [("get_clipboard_text", {}, True, None)], [{"ok": True, "output": "비밀번호 1234"}]
     assert _say.empty_final_reply(*secret, unspoken={"get_clipboard_text"}) == _say.EMPTY_FINAL_LOOKUP_UNREADABLE
     playing = _say.empty_final_reply([("get_now_playing", {}, True, None)], [{"ok": True, "output": "Dynamite - BTS"}])
-    assert playing == "확인한 결과예요. Dynamite - BTS"
+    assert playing == _say.EMPTY_FINAL_LOOKUP_UNREADABLE       # 영어 제목은 한국어 TTS로 읽지 않는다(리뷰 S13 사소 8)
     info = _say.empty_final_reply([("get_system_info", {}, True, None)], [{"ok": True, "output": '{"cpu": 12}'}])
     assert info == _say.EMPTY_FINAL_LOOKUP_UNREADABLE
+
+
+
+@pytest.mark.parametrize("output, spoken", [
+    ("volume: 50%", "음량 50%"), ("volume: 30% (muted)", "음량 30% 음소거"), ("brightness: 70%", "밝기 70%"),
+    ("85% (charging)", "85% 충전 중"), ("speed: 120 Mbps", "120 Mbps"),
+    ("chrome (pid 4120) cpu 12.5% mem 300 MB", "프로세서 12.5% 메모리 300 MB"),
+    ("제목: 밤편지 | 아티스트: 아이유 | 앱: Spotify | 상태: Playing", "제목 밤편지, 아티스트 아이유, 상태 재생 중"),
+    ("2026-10-03 (토) 09:45:12", "2026-10-03 (토) 09:45:12"), ("(예약된 타이머·알람이 없어요)", "예약된 타이머·알람이 없어요"),
+])
+def test_lookup_summary_reads_labels_and_numbers_not_english(output, spoken):
+    """영어 도구 출력을 한국어 TTS가 그대로 읽지 않게(리뷰 S13 사소 8) — 키 이름은 한국어 라벨 표로(표에 없으면 값만), 영어가 섞인 값은
+    숫자·단위·아는 상태 낱말만 읽는다."""
+    out = _say.empty_final_reply([("get_volume", {}, True, None)], [{"ok": True, "output": output}])
+    assert out == f"확인한 결과예요. {spoken}"
+
+
+@pytest.mark.parametrize("output", ["Dynamite - BTS", "제목: Dynamite | 아티스트: BTS", "captured; image attached below"])
+def test_lookup_summary_without_numbers_or_known_words_is_unreadable(output):
+    out = _say.empty_final_reply([("get_now_playing", {}, True, None)], [{"ok": True, "output": output}])
+    assert out == _say.EMPTY_FINAL_LOOKUP_UNREADABLE
