@@ -48,7 +48,7 @@ keep OpenMascotAI_Server/Core/emotion/onnx_device.py   # GPU 고정 실패 경�
 keep OpenMascotAI_Server/Core/jarvis/catalog.py   # 자비스 도구 설명·결과(LLM 전용)
 keep OpenMascotAI_Server/Core/jarvis/claims.py   # 요청·완료·거절 판정 패턴(사용자 발화·LLM 답 매칭)
 keep OpenMascotAI_Server/Core/jarvis/risk.py   # 위험 도구 이름·별칭 매칭 키(LLM 전용)
-keep OpenMascotAI_Server/Core/jarvis/say.py   # 상태 안내 문구(LLM 전용)
+keep OpenMascotAI_Server/Core/jarvis/say.py   # 도구 실행 전 한마디·빈 마무리 답 대신 말·조회 요약(캐릭터 말풍선·음성 한국어 대사)과 로그 요약
 keep OpenMascotAI_Server/Core/jarvis/turn.py   # 자비스 턴 결과·프롬프트 조각(LLM 전용)
 keep OpenMascotAI_Server/Core/llm/client.py   # 대화 경로 LLM 오류(메인 WS 오류·로그 — 관리 패널 표시 경로 없음)
 keep OpenMascotAI_Server/Core/llm/handler.py   # 대화 경로 LLM 오류(메인 WS 오류·로그 — 관리 패널 표시 경로 없음)·프롬프트 조각

@@ -965,3 +965,59 @@ def test_blocked_device_still_runs_server_calls_in_the_batch(env, monkeypatch):
     _run(ws, {"text": "다크 모드 켜줘", "jarvis": _glass()})
     assert ran == ["web_search"] and ws.frames("tool_request") == [] and len(seen_kw) == 1
     assert _texts(ws)[-1] == _dg.device_refusal("다크 모드 켜줘")
+
+
+
+# ── G41: 데이터 v2 재검사 — 복합 요청의 기기 안 부분 · 재시도 말의 대상 상속 ─────────────────────────────────────
+
+def test_glass_mixed_request_runs_the_volume_part(env, monkeypatch):
+    """안경의 "소리 줄이고 크롬 꺼줘" — 올바른 첫 호출 set_volume을 기기 막힘으로 막지 않는다(데이터 v2 v2-e-mixed-003/-008)."""
+    _kw_stream(monkeypatch, env)
+    env.turns.append([("message", _msg("", [("set_volume", {"level": 20})]))])
+    env.turns.append([("content", "소리 줄였어요! 크롬은 이 기기에서 못 꺼요. "),
+                      ("message", _msg("소리 줄였어요! 크롬은 이 기기에서 못 꺼요. "))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "volume: 20%"})
+
+    _run(ws, {"text": "소리 줄이고 크롬 꺼줘", "jarvis": _glass()}, during=resolve)
+    assert [f["name"] for f in ws.frames("tool_request")] == ["set_volume"]
+
+
+def test_bare_retry_inherits_the_request_from_the_view(env, monkeypatch):
+    """"설정에서 허용했어. 다시 해 줘"의 첫 답이 도구 없이 "다시 낮췄어요!"면 — 뷰의 가장 최근 요청("밝기 30으로 낮춰줘")을 이어
+    무장했으니 다시 부르고, 강제 재시도의 set_brightness를 받는다(데이터 v2 v2-b-retry 꼴)."""
+    pair = {"id": 1, "user": "밝기 30으로 낮춰줘", "assistant": "밝기 권한이 없어요. 설정에서 허용해 주세요.", "toolTurn": None}
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([pair], ""))
+    seen_kw = _kw_stream(monkeypatch, env)
+    env.turns.append([("content", "다시 낮췄어요! "), ("message", _msg("다시 낮췄어요! "))])
+    env.turns.append([("message", _msg("", [("set_brightness", {"level": 30})]))])
+    env.turns.append([("content", "밝기 30으로 낮췄어요! "), ("message", _msg("밝기 30으로 낮췄어요! "))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "brightness: 30%"})
+
+    _run(ws, {"text": "설정에서 허용했어. 다시 해 줘", "jarvis": _glass()}, during=resolve)
+    assert seen_kw[1]["tool_choice"] == "required" and [f["name"] for f in ws.frames("tool_request")] == ["set_brightness"]
+    assert _texts(ws) == ["밝기 30으로 낮췄어요!"]
+
+
+def test_blocked_device_runs_the_triggered_call_and_refuses_the_rest(env, monkeypatch):
+    """기기 막힘 턴에서 같은 배치의 트리거 있는 호출(set_volume ← 소리)은 실행하고, 트리거 없는 호출(set_brightness)만 클라 왕복 없이
+    tool_not_available로 되돌린다(G41)."""
+    _kw_stream(monkeypatch, env)
+    env.turns.append([("message", _msg("", [("set_volume", {"level": 20}), ("set_brightness", {"level": 0})]))])
+    env.turns.append([("content", "소리 줄였어요! "), ("message", _msg("소리 줄였어요! "))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "volume: 20%"})
+
+    _run(ws, {"text": "크롬 꺼줘, 소리 때문에 시끄러워", "jarvis": _glass()}, during=resolve)
+    assert [f["name"] for f in ws.frames("tool_request")] == ["set_volume"]
+    assert _texts(ws)[-1] == "소리 줄였어요!"

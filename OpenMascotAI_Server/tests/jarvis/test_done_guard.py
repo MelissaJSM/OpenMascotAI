@@ -360,3 +360,31 @@ def test_blocked_turn_blocks_client_calls_even_when_not_forced():
     assert not g.blocks_calls(_calls("web_search"), server)
     assert not done_guard.DoneGuard("다크 모드 켜줘", PC).blocks_calls(_calls("set_mute"), server)
     assert not _glass("볼륨 40으로 맞춰줘").blocks_calls(_calls("set_volume"), server)
+
+
+
+# ── G41: 기기 막힘 턴의 클라 도구 차단은 트리거 낱말이 하나도 없을 때만 · 재시도 말의 대상 상속 ─────────────────────────────
+
+def test_mixed_request_runs_the_part_this_device_has():
+    """"소리 줄이고 크롬 꺼줘" — 볼륨은 안경에 있으니 기기 막힘이 아니다(올바른 set_volume을 막지 않는다)."""
+    g = _glass("소리 줄이고 크롬 꺼줘")
+    assert not g.device_blocked and not g.blocks_calls(_calls("set_volume"), lambda c: False)
+
+
+def test_blocked_turn_lets_a_triggered_client_call_through():
+    """대상 판정이 놓쳐 기기 막힘이 돼도, 부른 클라 도구의 트리거 낱말(set_volume ← 소리)이 요청에 있으면 막지 않는다. 트리거가 없는
+    도구만 막고(blocked_calls), 실행할 클라 도구가 하나도 안 남을 때만 기기 거절 답으로 끝낸다(blocks_calls)."""
+    g = _glass("크롬 꺼줘, 소리 때문에 시끄러워")
+    assert g.device_blocked
+    assert not g.blocks_calls(_calls("set_volume"), lambda c: False) and g.blocked_calls(_calls("set_volume"), lambda c: False) == []
+    mixed = _calls("set_volume", "set_brightness")
+    assert [c.name for c in g.blocked_calls(mixed, lambda c: False)] == ["set_brightness"] and not g.blocks_calls(mixed, lambda c: False)
+    assert g.blocks_calls(_calls("set_brightness"), lambda c: False)
+    assert _glass("다크 모드 켜줘").blocks_calls(_calls("set_mute"), lambda c: False)
+
+
+def test_bare_retry_takes_the_target_of_the_latest_request():
+    """"설정에서 허용했어. 다시 해 줘"는 앞 요청("밝기 30으로 낮춰줘")의 대상을 잇는다 — 무장하고, 강제 재시도의 set_brightness를 받는다."""
+    g = done_guard.DoneGuard("설정에서 허용했어. 다시 해 줘", GLASS_SUP, supported=set(GLASS_CLIENT), history=["밝기 30으로 낮춰줘"])
+    assert g.armed and not g.device_blocked and g.accepts(_calls("set_brightness"))
+    assert not done_guard.DoneGuard("설정에서 허용했어. 다시 해 줘", GLASS_SUP, supported=set(GLASS_CLIENT)).armed

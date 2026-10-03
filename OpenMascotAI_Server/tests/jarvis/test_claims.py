@@ -568,3 +568,67 @@ def test_post_tool_check_skips_offers_and_handoffs_after_a_failure_report(reply)
     아니다(데이터 v2 올바른 교환 — 블루투스 도구는 실패하면서 설정 창을 연다). 실패 보고가 없는 답이면 그대로 본다."""
     assert not claims.false_done_after_tools("블루투스 꺼줘", reply, [("toggle_bluetooth", False)])
     assert claims.false_done_after_tools("타이머 30초 맞춰줘", "필요하시면 바로 맞춰 드릴게요!", [("set_timer", False)])
+
+
+
+# ── G41(데이터 v2 재검사): 대상 판정 오탐 · 재시도 말의 대상 상속 · 트리거 낱말 ─────────────────────────────────────
+
+@pytest.mark.parametrize("text", ["소리 줄이고 크롬 꺼줘", "소리 키우고 타이머 맞춰줘", "소리 좀 낮추고 음악 틀어줘"])
+def test_volume_verbs_in_any_conjugation(text):
+    """"소리 줄이고·키우고·낮추고"도 볼륨 요청이다 — "소리 줄이고 크롬 꺼줘"의 대상이 크롬(close_app)만이면 안경에서 기기 막힘으로
+    올바른 set_volume을 막았다(데이터 v2 v2-e-mixed-003/-008)."""
+    assert "set_volume" in claims.target_tools(text), sorted(claims.target_tools(text))
+
+
+def test_settings_needs_an_action_verb():
+    """'설정'은 열어·켜·바꿔·들어가 같은 행동 동사와 붙을 때만 설정 묶음이다 — "설정에서 허용했어. 다시 해 줘"는 설정 요청이 아니다
+    (데이터 v2 v2-b-retry-006/-054/-062: 올바른 set_brightness 재시도를 막았다)."""
+    assert claims.request_categories("설정에서 허용했어. 다시 해 줘") == set()
+    assert "open_settings_page" in claims.target_tools("블루투스 설정 열어줘")
+    assert "open_settings_page" in claims.target_tools("소리 설정 페이지 띄워줄래?")
+    assert {"open_settings_page", "toggle_dark_mode"} <= claims.target_tools("설정에서 다크 모드 켜줘")
+    assert "open_settings_page" in claims.target_tools("설정 열어줘")
+    # 다른 물건의 설정("공유기 설정 좀 바꿔줘")은 PC 설정 창 요청이 아니다 — 맨 '설정'은 열어·켜·띄워·들어가와만(데이터 v2 unsup-0022)
+    assert claims.request_categories("공유기 설정 좀 바꿔줘") == set()
+
+
+def test_bare_retry_inherits_the_latest_request():
+    """대상 없는 재시도 말("다시 해 줘", "한 번 더", "재시도")은 뷰에서 가장 최근의 대상 있는 사용자 요청을 잇는다 — 재시도 말이 이어지면
+    그 앞으로 거슬러 가고, 잡담이 끼면 끊는다."""
+    assert claims.effective_request("설정에서 허용했어. 다시 해 줘", ["밝기 30으로 낮춰줘"]) == "밝기 30으로 낮춰줘"
+    assert claims.effective_request("한 번 더", ["다시 해 줘", "타이머 30초 맞춰줘"]) == "타이머 30초 맞춰줘"
+    assert claims.effective_request("재시도해줘", ["고마워", "타이머 30초 맞춰줘"]) == "재시도해줘"
+    assert claims.effective_request("볼륨 40으로 해줘", ["타이머 30초 맞춰줘"]) == "볼륨 40으로 해줘"
+    assert claims.effective_request("다시 해 줘", []) == "다시 해 줘"
+
+
+@pytest.mark.parametrize("tool, text, expected", [
+    ("set_volume", "소리 줄이고 크롬 꺼줘", True), ("set_volume", "크롬 꺼줘, 소리 때문에 시끄러워", True),
+    ("set_mute", "다크 모드 켜줘", False), ("set_brightness", "화면 꺼줘", False), ("set_brightness", "밝기 30으로 낮춰줘", True),
+    ("media_control", "유튜브 열어줘", False), ("media_control", "노래 다음 걸로 넘겨줘", True), ("get_datetime", "다크 모드 켜줘", False),
+])
+def test_tool_triggers_are_the_reverse_of_the_target_table(tool, text, expected):
+    """도구의 트리거 낱말 — 그 도구가 든 묶음을 가리키는 이름씨(set_volume ← 소리·볼륨·음량)가 요청에 있는가(G41)."""
+    assert claims.tool_triggered(tool, text) is expected
+
+
+
+# ── 리뷰 재확인(59a4772a): 동사 활용형·앞 동사까지 범위 · 조건 꼴은 동사 어미만 ─────────────────────────────────────
+
+@pytest.mark.parametrize("text, wanted", [
+    ("알람 다 지우고 7시에 새로 맞춰줘", {"cancel_timer", "set_alarm"}),
+    ("메모 지우고 할 일 추가해줘", {"delete_note", "add_todo"}),
+    ("7번 메모 지우고 새로 '우유 사기' 메모해줘", {"delete_note", "take_note"}),
+    ("메모장 켰다가 다시 꺼줘", {"launch_app", "close_app"}),
+    ("창 다 닫고 바탕화면 보여줘", {"close_window", "show_desktop"}),
+])
+def test_split_targets_see_conjugations_and_verbs_before_the_group_word(text, wanted):
+    """"지우고"·"켰다가"도 그 쪽 동사이고, 묶음 낱말 앞의 동사("창 다 닫고 바탕화면 보여줘"의 "닫")도 그 묶음의 범위다(리뷰 재확인 사소 ②)."""
+    assert wanted <= claims.target_tools(text), sorted(claims.target_tools(text))
+
+
+def test_offer_exemption_is_only_for_verb_conditionals():
+    """조건 단 제안의 예외는 동사 어미 "~하면·으면·되면·시면·려면"만 — 이름씨 "라면·냉면·가면"은 아니다(리뷰 재확인 사소 ①)."""
+    failed = [("set_timer", False)]
+    assert claims.false_done_after_tools("라면 타이머 3분 맞춰줘", "오류가 났어요. 라면 타이머 3분 맞춰 뒀어요!", failed)
+    assert not claims.false_done_after_tools("라면 타이머 3분 맞춰줘", "오류가 났어요. 다시 말씀하시면 맞춰 드릴게요!", failed)

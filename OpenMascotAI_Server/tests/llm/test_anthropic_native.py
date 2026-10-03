@@ -616,3 +616,33 @@ def test_forced_retry_system_instruction_is_dropped_if_the_model_rejects_it(caps
     assert p.complete(payload, "jarvis")["choices"][0]["message"]["content"] == "ok"
     assert msgs.calls[0]["messages"][-1]["role"] == "system" and msgs.calls[1]["messages"][-1]["role"] == "user"
     assert "system" in capsys.readouterr().out
+
+
+
+def test_forced_retry_note_stays_in_place_for_the_rest_of_the_turn():
+    """끝 system 지시를 넣은 가드 재시도의 응답(생각 블록 포함)은 다음 요청에서도 그 지시 바로 뒤에 와야 한다 — 생각 블록은 앞 대화에
+    묶여 있어 접두가 달라지면 400("bound to a different conversation", 리뷰 재확인 중요 1). 다음 요청(도구 결과)도 지시를 같은 자리에
+    둔다(접두 동일). 재시도가 아니었던 응답 앞에는 넣지 않는다."""
+    import Core.llm.providers.anthropic_native as an
+    retry_resp = _msg([{"type": "thinking", "thinking": "", "signature": "SIG"},
+                       {"type": "tool_use", "id": "tu1", "name": "set_volume", "input": {"level": 30}}], stop_reason="tool_use")
+    final_resp = _msg([{"type": "text", "text": "볼륨 30으로 맞췄어요"}])
+    msgs = _FakeMessages([retry_resp, final_resp])
+    p = _p(NS(messages=msgs), model="claude-opus-5-5")
+    user = {"role": "user", "content": "볼륨 30으로 해줘"}
+    p.complete({"messages": [user], "tools": TOOLS, "tool_choice": "required", "max_tokens": 5}, "jarvis")
+    follow = [user, {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "tu1", "type": "function", "function": {"name": "set_volume", "arguments": '{"level": 30}'}}]},
+        {"role": "tool", "tool_call_id": "tu1", "content": '{"ok": true}'}]
+    p.complete({"messages": follow, "tools": TOOLS, "max_tokens": 5}, "jarvis")
+    first, second = msgs.calls[0]["messages"], msgs.calls[1]["messages"]
+    assert first[-1] == {"role": "system", "content": an.FORCED_TOOL_NOTE}
+    assert second[:len(first)] == first
+    assert second[len(first)]["role"] == "assistant" and second[len(first)]["content"][0]["type"] == "thinking"
+    # 강제가 아닌 첫 호출의 응답 앞에는 지시가 없다
+    plain = _p(model="claude-opus-5-5")
+    plain._replay.remember(["tu2"], [{"type": "tool_use", "id": "tu2", "name": "set_volume", "input": {"level": 30}}])
+    kw = plain._build_kwargs({"messages": [user, {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "tu2", "type": "function", "function": {"name": "set_volume", "arguments": '{"level": 30}'}}]},
+        {"role": "tool", "tool_call_id": "tu2", "content": '{"ok": true}'}], "tools": TOOLS}, "jarvis")
+    assert all(m["role"] != "system" for m in kw["messages"])

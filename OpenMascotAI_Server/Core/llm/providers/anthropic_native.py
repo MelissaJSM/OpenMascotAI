@@ -15,7 +15,9 @@
 #   · 자비스 허위 완료 가드의 재시도(내부 tool_choice "required", 묶음 S13)는 {"type": "any"}로 보낸다. 강제를 400으로 거부하는
 #     모델(Fable 5.1·Mythos 5.1·Opus 5.5·Sonnet 5.5)은 처음부터 auto로 보내고 로그를 남긴다 — 모르는 모델의 거부는 사다리 한 칸.
 #     auto로 보내는 재시도는 첫 요청과 입력이 같아지므로 대화 끝에 system 메시지(FORCED_TOOL_NOTE — 대화 중간 system 메시지, 그 네
-#     모델이 받는다)로 이번 턴은 도구를 꼭 부르라고 덧붙인다(리뷰 S13). 그것도 400이면 빼고 다시 보낸다(사다리 한 칸).
+#     모델이 받는다)로 이번 턴은 도구를 꼭 부르라고 덧붙인다(리뷰 S13). 그것도 400이면 빼고 다시 보낸다(사다리 한 칸). 그 재시도의
+#     응답(생각 블록 포함)은 지시까지의 접두에 묶이므로, 다음 요청들(도구 결과·뒤 턴의 히스토리)에도 그 응답 바로 앞에 같은 지시를
+#     둔다(_noted — 툴콜 id로 기억, 리뷰 재확인 — 접두가 달라지면 "bound to a different conversation" 400).
 # 진입점: registry.active()가 프리셋 kind=anthropic일 때 인스턴스를 만들고, Core/llm/client.py가 own_transport로
 # complete/stream을, 관리 서버가 health/list_models를 부른다.
 # EN: Native Anthropic (Claude) adapter with own transport — converts internal OpenAI-shaped payloads to the
@@ -256,6 +258,7 @@ class AnthropicProvider(LlmProvider):
         self._format_unsupported = False
         self._forced_tool_unsupported = str(model or "").startswith(_FORCED_TOOL_UNSUPPORTED_PREFIXES)
         self._system_note_unsupported = False       # 대화 끝 system 메시지(FORCED_TOOL_NOTE)를 거부한 모델(리뷰 S13 — 사다리 한 칸)
+        self._noted = ReplayStore()                 # 끝 지시 뒤에 나온 응답의 툴콜 id → True(그 응답 앞에 지시를 계속 둔다)
         self._client_obj = None
         self._client_key: Optional[str] = None      # 클라이언트를 만들 때 쓴 키 — 바뀌면 재생성(재시작 없이 키 교정 반영)
         self._clock = time.monotonic                # 히스토리 중단점의 "직전 호출" 판정 시계(테스트 대역)
@@ -336,6 +339,7 @@ class AnthropicProvider(LlmProvider):
         if cache_history:
             _mark_history_end(internal, messages, self._replay,
                               used=(1 if system else 0) + (1 if payload.get("tools") else 0))
+        messages = self._keep_notes_in_place(messages)      # 중단점 표시 뒤에 — _mark_history_end는 지시 없는 변환과 자리를 맞춘다
         schema = payload.get("json_schema")
         if schema and self._format_unsupported:
             system = (system + "\n\n" if system else "") + _schema_instruction(schema)
@@ -348,8 +352,7 @@ class AnthropicProvider(LlmProvider):
             kw["tools"] = to_anthropic_tools(payload["tools"])
             forced = self._forced(payload) and not self._forced_tool_unsupported    # 허위 완료 가드 재시도(묶음 S13)
             kw["tool_choice"] = {"type": "any"} if forced else {"type": "auto"}
-            if (self._forced(payload) and self._forced_tool_unsupported and not self._system_note_unsupported
-                    and messages and messages[-1].get("role") == "user"):
+            if self._noted_request(payload) and messages and messages[-1].get("role") == "user":
                 # 강제를 auto로 바꿔 보낸다 — 첫 요청과 입력이 같지 않게 대화 끝에 도구를 꼭 부르라는 system 메시지(리뷰 S13)
                 messages.append({"role": "system", "content": FORCED_TOOL_NOTE})
         output_config: dict = {}
@@ -360,6 +363,26 @@ class AnthropicProvider(LlmProvider):
         if output_config:
             kw["output_config"] = output_config
         return kw
+
+    def _noted_request(self, payload: dict) -> bool:
+        """이 요청에 끝 지시를 붙이는가 — 도구 강제를 auto로 바꿔 보내는 가드 재시도이고(지시를 거부한 모델이 아니고) 마지막이 user."""
+        internal = payload.get("messages") or []
+        return (self._forced(payload) and self._forced_tool_unsupported and not self._system_note_unsupported
+                and bool(internal) and internal[-1].get("role") == "user")
+
+    def _keep_notes_in_place(self, messages: list) -> list:
+        """끝 지시를 넣은 재시도의 응답(_noted가 툴콜 id를 기억) 바로 앞에 같은 지시를 다시 둔다 — 그 응답의 생각 블록은 지시까지의
+        접두에 묶여 있어 다음 요청들도 접두가 같아야 한다(리뷰 재확인). 이미 그 자리에 있으면 두지 않는다."""
+        if not len(self._noted):
+            return messages
+        out: list = []
+        for m in messages:
+            if m.get("role") == "assistant":
+                ids = [b.get("id") for b in (m.get("content") or []) if isinstance(b, dict) and b.get("type") == "tool_use"]
+                if ids and self._noted.lookup(ids) and not (out and out[-1].get("role") == "system"):
+                    out.append({"role": "system", "content": FORCED_TOOL_NOTE})
+            out.append(m)
+        return out
 
     @staticmethod
     def _forced(payload: dict) -> bool:
@@ -454,6 +477,8 @@ class AnthropicProvider(LlmProvider):
             content = content or REFUSAL_TEXT
         if tool_calls:
             self._replay.remember([tc["id"] for tc in tool_calls], raw)
+            if self._noted_request(payload):
+                self._noted.remember([tc["id"] for tc in tool_calls], True)
         message = {"role": "assistant", "content": content}
         if tool_calls:
             message["tool_calls"] = tool_calls
@@ -506,6 +531,8 @@ class AnthropicProvider(LlmProvider):
             yield {"content": REFUSAL_TEXT}
         if tool_calls:
             self._replay.remember([tc["id"] for tc in tool_calls], raw)
+            if self._noted_request(payload):
+                self._noted.remember([tc["id"] for tc in tool_calls], True)
         done = {"finish_reason": finish}
         u = _usage_dict(getattr(final, "usage", None))
         if u:

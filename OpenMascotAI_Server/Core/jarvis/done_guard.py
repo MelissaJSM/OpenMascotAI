@@ -53,11 +53,12 @@ def device_refusal(user_text) -> str:
 class DoneGuard:
     """한 자비스 턴의 가드 상태 — 무장 여부, 재시도 판정(한 번만), 강제 재시도 결과 수용, 기기 거절, 재시도·도구 뒤 표시 판정."""
 
-    def __init__(self, user_text, tools: Iterable[dict], enabled: bool = True, supported=None):
+    def __init__(self, user_text, tools: Iterable[dict], enabled: bool = True, supported=None, history=()):
         """user_text: 사용자 발화 원문. tools: 이번 턴에 실은 OpenAI tools. enabled=False면 무장하지 않는다(web_only 턴).
-        supported: 클라가 보낸 jarvis.supported_tools 집합(schema.supported_client_tools) — 있으면 기기 거절 판정을 켠다."""
+        supported: 클라가 보낸 jarvis.supported_tools 집합(schema.supported_client_tools) — 있으면 기기 거절 판정을 켠다.
+        history: 뷰의 앞 사용자 발화(최근 것부터) — 대상 없는 재시도 말("다시 해 줘")이면 가장 최근 요청의 대상을 잇는다(G41)."""
         names = frozenset(t["function"]["name"] for t in tools or [])
-        self._user = str(user_text or "")
+        self._user = claims.effective_request(user_text, history)
         self._enabled = bool(enabled)
         self._categories = {get_tool(n).category for n in names if get_tool(n) is not None}
         self._web = "web_search" in names
@@ -110,11 +111,20 @@ class DoneGuard:
             return device_refusal(self._user)
         return None
 
+    def blocked_calls(self, calls, runs_on_server) -> list:
+        """기기에 대상 도구가 없는 턴(device_blocked)에서 막을 클라 도구 호출(리뷰 S13·G41) — 강제가 아닌 첫 호출이라도, 그 도구의 트리거
+        낱말(claims.tool_triggered — 대상 표 역방향)이 요청(재시도 말이면 이은 요청)에 하나도 없으면 요청을 해낼 수 없는 엉뚱한 도구다
+        ("다크 모드 켜줘"에 set_mute). 트리거가 있으면 막지 않는다(대상 판정이 놓친 복합 요청의 기기 안 부분 — "소리 … 크롬 꺼줘"의
+        set_volume). 기기 막힘이 아니면 빈 목록. runs_on_server: 호출 하나가 서버에서 실행되는지(turn._runs_on_server)."""
+        if not self.device_blocked:
+            return []
+        return [call for call in calls or () if not runs_on_server(call) and not claims.tool_triggered(call.name, self._user)]
+
     def blocks_calls(self, calls, runs_on_server) -> bool:
-        """기기에 대상 도구가 없는 턴(device_blocked)에서 모델이 클라 도구를 불렀는가(리뷰 S13) — 강제가 아닌 첫 호출이라도 그 도구는
-        요청을 해낼 수 없는 엉뚱한 도구다("다크 모드 켜줘"에 set_mute). 턴 루프는 클라 도구를 실행하지 않고 서버 실행 호출만 돌린 뒤 기기
-        거절 답으로 끝낸다. runs_on_server: 호출 하나가 서버에서 실행되는지(turn._runs_on_server)."""
-        return self.device_blocked and any(not runs_on_server(call) for call in calls or ())
+        """부른 클라 도구가 전부 막을 호출인가(blocked_calls) — 그러면 턴 루프는 클라 도구를 실행하지 않고 서버 실행 호출만 돌린 뒤 기기
+        거절 답으로 끝낸다. 일부만 막을 호출이면 그것만 tool_not_available로 되돌리고 나머지는 실행한다(턴 루프)."""
+        client = [call for call in calls or () if not runs_on_server(call)]
+        return bool(client) and len(self.blocked_calls(client, runs_on_server)) == len(client)
 
     def suspicious(self, text) -> bool:
         """붙잡은 첫 문장을 답 끝까지 계속 붙잡을까(HoldingEmitter의 judge) — 다시 부를 답(should_retry)이거나 기기 거절 답으로 바꿀

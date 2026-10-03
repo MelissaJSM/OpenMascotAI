@@ -144,6 +144,17 @@ def _tool_payloads(msgs) -> list:
     return out
 
 
+def _offered_minus_refused(ctx, guard, calls):
+    """이번 배치의 offered — 기기 막힘 턴에서 트리거 낱말이 없는 클라 도구 호출(guard.blocked_calls)은 목록 밖으로 돌려
+    tool_not_available로 되돌린다(G41 — 같은 배치의 트리거 있는 호출·서버 실행 호출은 그대로 돈다)."""
+    refused = {call.name for call in guard.blocked_calls(calls, _runs_on_server)}
+    if not refused:
+        return ctx.replay_names
+    logger.info(f"[JARVIS] 이 기기에 요청 대상 도구가 없어 트리거 낱말이 없는 클라 도구 호출을 되돌립니다: {sorted(refused)}")
+    base = ctx.replay_names if ctx.replay_names is not None else {t["function"]["name"] for t in ctx.tools or []}
+    return set(base) - refused
+
+
 def _empty_final_text(ctx, executed, msgs) -> str:
     """도구는 돌았는데 마무리 문장이 비었을 때 대신 할 말 — 일반 채팅(web_only)은 검색 문구, 자비스는 이번 턴 결과로 고른다(묶음 S13
     후속): 성공한 행동 도구가 있으면 종전 문구, 조회만 성공했으면 조회 결과 요약, 아무것도 성공하지 않았으면 실패 보고 + 첫 실패 사유.
@@ -689,6 +700,9 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
 
     return SimpleNamespace(max_calls=max_calls, tool_timeout=tool_timeout,
                            confirm_wait=confirm_wait, use_lora=use_lora,
+                           # 뷰의 앞 사용자 발화(최근 것부터) — 허위 완료 가드가 대상 없는 재시도 말의 대상을 잇는다(G41)
+                           history_users=[p.get("user") for p in reversed(recent_logs or [])
+                                          if p.get("user") and p.get("user") != memory.BACKGROUND_EVENT_USER],
                            tools=tools, tools_tokens=tools_tokens, replay_names=mode.replay_names,
                            valid_paths=valid_paths, messages=messages,
                            # 컨텍스트 가드가 떨굴 수 있는 히스토리 블록(user로 시작하는 묶음)별 메시지 수 —
@@ -741,7 +755,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
     turn_msgs = []                  # 이 턴의 도구 왕복 메시지(assistant tool_calls·tool 결과) — toolTurn 저장용
     tag = _TurnTag(data.get("req_id"))   # 보안 S14 — 이 턴의 tool_request에 클라 req_id·순번을 싣는다
     guard = done_guard.DoneGuard(text, tools, enabled=not ctx.web_only,              # 허위 완료 가드(묶음 S12·S13)
-                                 supported=jarvis_tools.supported_client_tools(jarvis))
+                                 supported=jarvis_tools.supported_client_tools(jarvis), history=ctx.history_users)
 
     try:
         final_text = ""
@@ -823,7 +837,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
                 _spoken_part(msg.get("content"))[:60] or None,
                 tool_timeout, confirm_wait, max_calls - calls_used,
                 executed, extra_image_paths, turn_cache, server_only=ctx.web_only, tag=tag,
-                offered=ctx.replay_names)
+                offered=_offered_minus_refused(ctx, guard, calls))
             ctx.messages.extend(batch_msgs)
             turn_msgs.append(call_msg)
             turn_msgs.extend(batch_msgs)
@@ -942,7 +956,7 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
     예외는 호출자의 `await`를 그대로 빠져나가 마무리 단계를 건너뛴다(원본과 동일한 흐름)."""
     ctx, emitter, cancel_ev = state.ctx, state.emitter, state.cancel_ev
     guard = done_guard.DoneGuard(state.text, ctx.tools, enabled=not ctx.web_only,    # 허위 완료 가드(묶음 S12·S13)
-                                 supported=jarvis_tools.supported_client_tools(state.jarvis))
+                                 supported=jarvis_tools.supported_client_tools(state.jarvis), history=ctx.history_users)
 
     try:
         try:
@@ -1061,7 +1075,8 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                     state.websocket, state.conn_key, calls, state.jarvis, say,
                     ctx.tool_timeout, ctx.confirm_wait, ctx.max_calls - calls_used,
                     state.executed, state.extra_image_paths, ctx.turn_cache, cancel_ev=cancel_ev,
-                    say_emit=emitter.emit, server_only=ctx.web_only, tag=state.tag, offered=ctx.replay_names)
+                    say_emit=emitter.emit, server_only=ctx.web_only, tag=state.tag,
+                    offered=_offered_minus_refused(ctx, guard, calls))
                 ctx.messages.extend(batch_msgs)
                 state.turn_msgs.append(call_msg)
                 state.turn_msgs.extend(batch_msgs)
