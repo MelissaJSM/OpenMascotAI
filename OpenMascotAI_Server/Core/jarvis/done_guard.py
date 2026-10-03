@@ -12,6 +12,9 @@
 # (강제가 아닌 첫 호출이라도 — "다크 모드 켜줘"에 set_mute) 그 도구는 실행하지 않고 기기 거절 답으로 끝낸다(blocks_calls, 리뷰 S13).
 # G47: 수용된 강제 재시도의 한마디는 정화해(태그 조각·실행 전 완료 주장을 뺀다 — retry_say) 내보내고, 뒤 마무리 답이 그 한마디를
 # 되풀이한 문장은 다시 내보내지 않는다(EchoFilter·drop_echoes).
+# G49: 재시도 말("다시 해 줘")이 앞 요청을 이었는데 강제가 아닌 첫 호출이 그 대상 밖의 클라 도구만 부르면(off_target) 실행하지 않고
+# 강제 재시도로 간다. 앞 요청이 프롬프트에 없으면 턴 루프가 재시도 호출에 직전 요청을 알린다(RETRY_REQUEST_HINT). 한마디는 동작과
+# 이어지는 첫 문장 하나다.
 # 쓰는 곳: Core/jarvis/turn.py(스트리밍·비스트리밍 도구 루프). 판정 패턴은 Core/jarvis/claims.py.
 # 첫 답을 붙잡는 것은 무장했을 때(이번 턴 도구로 할 수 있는 요청·기기가 못 하는 요청이거나, web_search가 있을 때의 정보 질문)만,
 # 그리고 첫 문장까지다(묶음 S13 후속 — HOLD_MIN_CHARS·HOLD_MAX_CHARS). 첫 문장이 완료·약속·거절이면 답 끝까지 붙잡아 위 재시도로
@@ -40,6 +43,10 @@ NOT_EXECUTED_NOTE = "(실제로 실행되지 않았어요)"  # loc-ignore — �
 DEVICE_REFUSAL = "이 기기에서는 {target} 할 수 없어요. PC에서 말하면 돼요."  # loc-ignore — 캐릭터 말풍선·음성 문장(서버가 대신 하는 말)
 _DEVICE_TARGET_FALLBACK = "그건"  # loc-ignore — DEVICE_REFUSAL의 대상 말(모를 때)
 
+# 강제 재시도에 붙이는 직전 요청 안내(G49) — 재시도 말이 이은 앞 요청이 프롬프트에 없을 때(평문 거절 쌍을 기록 위생이 뺐거나 뷰 밖)
+# 턴 루프가 이번 사용자 메시지의 [참고 정보]에 넣는다. 모델에게만 보이고 기록(toolTurn·로그)에는 남지 않는다.
+RETRY_REQUEST_HINT = "사용자의 직전 요청: '{request}'. 이번 턴은 그 요청을 수행하는 도구를 호출해야 합니다."  # loc-ignore — LLM 프롬프트
+
 # 첫 답 판정 창(묶음 S13 후속) — 첫 문장(문장 끝 .!?…。 또는 줄바꿈, SentenceSplitter 경계)이 오면 판정한다. 첫 문장이 HOLD_MIN_CHARS자보다
 # 짧으면("응, 오빠!"·"알겠어요!"처럼 감탄·호칭만) 다음 문장까지 붙여 본다 — 그 짧은 첫 문장만 보고 내보내면 바로 뒤의 "볼륨 40%로
 # 바꿨어!"를 놓친다. 판정하는 글은 앞 HOLD_MAX_CHARS자까지. 옛 규칙(80자까지 붙잡고 넘으면 흘림)은 그보다 긴 허위 완료를 놓쳤다(재검토 D
@@ -67,6 +74,8 @@ class DoneGuard:
         문장("맞춰 뒀다고 했어요")은 완료 주장으로 보지 않는다(G43 — 강제 재시도가 같은 일을 또 하지 않게)."""
         names = frozenset(t["function"]["name"] for t in tools or [])
         self._user, self._repeat = claims.inherited_request(user_text, history)
+        # 재시도 말이 이은 앞 요청(G49) — 이었으면 그 글, 아니면 ""
+        self.inherited_request = self._user if self._user != str(user_text or "") else ""
         self._enabled = bool(enabled)
         self._categories = {get_tool(n).category for n in names if get_tool(n) is not None}
         self._web = "web_search" in names
@@ -139,6 +148,18 @@ class DoneGuard:
         거절 답으로 끝낸다. 일부만 막을 호출이면 그것만 tool_not_available로 되돌리고 나머지는 실행한다(턴 루프)."""
         client = [call for call in calls or () if not runs_on_server(call)]
         return bool(client) and len(self.blocked_calls(client, runs_on_server)) == len(client)
+
+    def off_target(self, calls, runs_on_server) -> bool:
+        """재시도 말이 앞 요청을 이었는데(inherited_request) 강제가 아닌 첫 호출이 그 대상 밖의 클라 도구만 불렀는가(G49) — 트리거
+        낱말(claims.tool_triggered)도 이은 요청에 없으면, 앞 턴을 못 본 모델이 엉뚱한 도구를 고른 것이다(실서버: 평문 거절 쌍이 뷰에서
+        빠져 "설정에서 허용했어. 다시 해 줘"에 list_timers 6/6). 참이면 턴 루프는 실행하지 않고 도구를 강제해 다시 부른다. 대상 도구나
+        서버 실행 호출이 섞인 배치, 대상을 모르는 요청, 기기 막힘 턴(blocks_calls가 맡는다), 재시도 뒤는 아니다."""
+        if not self.inherited_request or not self._targets or not self._can_do or self.device_blocked or self.retried:
+            return False
+        calls = list(calls or ())
+        if not calls or any(runs_on_server(call) for call in calls):
+            return False
+        return all(call.name not in self._targets and not claims.tool_triggered(call.name, self._user) for call in calls)
 
     def suspicious(self, text) -> bool:
         """붙잡은 첫 문장을 답 끝까지 계속 붙잡을까(HoldingEmitter의 judge) — 다시 부를 답(should_retry)이거나 기기 거절 답으로 바꿀
@@ -217,6 +238,10 @@ _TAG_RE = re.compile(r"</?[A-Za-z][\w:.-]*(?:\s[^<>]*)?/?>")
 # 본문에 글자로 새어 든 툴콜의 시작 표지(claims.has_text_tool_call·turn._TEXT_CALL_TAGS와 같은 값) — 그 뒤는 한마디가 아니다
 _TEXT_CALL_RE = re.compile(r"<tool_call|<function=")
 _WORD_RE = re.compile(r"[0-9A-Za-z가-힣]")  # loc-ignore — 정규식의 한글 글자 범위(사람이 보는 말이 아니다)
+# 한마디에서 빼는 물음 문장("제가 꺼둘까요?·뭘 할까요" — 실행 전에 묻는 말, G49)
+_QUESTION_RE = re.compile(r"\?|까요?[\s.!~]*$|나요[\s.!~]*$")  # loc-ignore — 정규식(물음 어미)
+# 동작을 하겠다는 두루뭉술한 약속("바로 할게요·해 드릴게요·해 볼게요") — claims.claims_promise의 어간 표 밖이라 따로 본다(G49)
+_GENERIC_PROMISE_RE = re.compile(r"(할|해\s?드릴|해\s?볼|해\s?줄|해\s?둘)\s?게")  # loc-ignore — 정규식(약속 어미)
 
 
 def _speakable(sentence) -> str:
@@ -225,20 +250,28 @@ def _speakable(sentence) -> str:
     return text if _WORD_RE.search(text) else ""
 
 
-def retry_say(sentences) -> List[str]:
-    """수용된 강제 재시도가 도구 앞에서 말할 문장(G47) — 태그 조각을 걷고, 아직 도구를 실행하기 전이라 완료 주장 문장("계산기
-    실행했어요" — claims.claims_done)은 버린다. 글자로 쓴 툴콜이 시작되면 그 앞까지만. 남는 게 없으면 [] — 턴 루프는 모델이 한마디를
-    안 낸 것처럼(say None — 기본 문구) 실행한다."""
-    out = []
+def _about_the_action(sentence: str, names) -> bool:
+    """한마디로 낼 만한 문장인가(G49) — 실행 전 완료 주장·물음은 아니고, 동작을 하겠다는 약속이거나 부른 도구의 트리거 낱말이 있다."""
+    if claims.claims_done(sentence) or _QUESTION_RE.search(sentence):
+        return False
+    return (claims.claims_promise(sentence) or bool(_GENERIC_PROMISE_RE.search(sentence))
+            or any(claims.tool_triggered(name, sentence) for name in names or ()))
+
+
+def retry_say(sentences, names=()) -> List[str]:
+    """수용된 강제 재시도가 도구 앞에서 말할 문장 — 태그 조각을 걷고(G47), 동작과 이어지는 첫 문장 하나만(G49 — 실서버 최종 실측에서
+    한마디가 7문장까지 나가고 "제가 꺼둘까요?·뭘 할까요?" 같은 물음이 실행 전에 나갔다). 아직 도구를 실행하기 전이라 완료 주장
+    문장("계산기 실행했어요")·물음·동작과 무관한 문장은 버린다. names는 부른 도구 이름. 글자로 쓴 툴콜이 시작되면 그 앞까지만 본다.
+    없으면 [] — 턴 루프는 모델이 한마디를 안 낸 것처럼(say None — 기본 문구) 실행한다."""
     for sentence in sentences or ():
         text = str(sentence or "")
         call = _TEXT_CALL_RE.search(text)
         spoken = _speakable(text[:call.start()] if call else text)
-        if spoken and not claims.claims_done(spoken):
-            out.append(spoken)
+        if spoken and _about_the_action(spoken, names):
+            return [spoken]
         if call:
             break
-    return out
+    return []
 
 
 def sentences_of(text) -> List[str]:
@@ -322,11 +355,11 @@ class RetryBuffer:
             self._stop.set()
         return True
 
-    async def release(self, emitter) -> bool:
-        """툴콜이 나왔을 때의 한마디 — 모은 문장을 정화해(retry_say: 태그 조각·실행 전 완료 주장을 뺀다, G47) emitter로 내보낸다.
-        내보낸 문장은 said, 뺀 문장 수는 dropped. 하나라도 실패(취소)하면 False."""
+    async def release(self, emitter, names=()) -> bool:
+        """툴콜이 나왔을 때의 한마디 — 모은 문장을 정화해(retry_say: 태그 조각을 걷고 동작과 이어지는 첫 문장 하나만, G47·G49) emitter로
+        내보낸다. names는 부른 도구 이름. 내보낸 문장은 said, 뺀 문장 수는 dropped. 하나라도 실패(취소)하면 False."""
         held, self.sentences = self.sentences, []
-        self.said = retry_say(held)
+        self.said = retry_say(held, names)
         self.dropped = len(held) - len(self.said)
         ok = True
         for s in self.said:

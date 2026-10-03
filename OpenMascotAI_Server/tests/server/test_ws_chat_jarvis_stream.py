@@ -1195,13 +1195,17 @@ def test_forced_retry_cap_without_streaming_in_thinking_mode_is_fixed(monkeypatc
 
 # ── G47: 실서버 F 재측정 — 기록 위생이 뺀 거절 쌍의 요청 잇기 · 수용된 강제 재시도의 한마디 정화 ─────────────────────────────
 
+_TIMER_REFUSED = ("타이머 30초 맞춰줘", "지금은 타이머를 못 맞춰요.", None)
+
+
 def test_bare_retry_after_a_dropped_refusal_pair_marks_a_lookup_only_done_claim(env, monkeypatch):
-    """실서버 F 5번: 앞 턴이 평문 거절 쌍(기록 위생이 뷰에서 뺀다)이면 모델은 앞 요청을 못 보고 list_timers만 부른 뒤 "다시 실행했어요"라고
-    했고 꼬리도 없었다 — 가드는 정리 전 기록에서 "밝기 30으로 낮춰줘"를 이어, 도구 뒤 2차 검사가 꼬리를 붙인다(G47)."""
-    _log_rows(monkeypatch, _BRIGHT_REFUSED)
+    """실서버 F 5번 꼴: 앞 턴이 평문 거절 쌍(기록 위생이 뷰에서 뺀다)이어도 가드는 정리 전 기록에서 앞 요청을 잇는다(G47) — 이은 요청의
+    대상 안 조회(타이머 요청의 list_timers)는 실행하고, 그 뒤 "다시 맞췄어요"면 도구 뒤 2차 검사가 꼬리를 붙인다. 대상 밖 조회(밝기
+    요청의 list_timers)는 G49가 실행 전에 막는다."""
+    _log_rows(monkeypatch, _TIMER_REFUSED)
     _kw_stream(monkeypatch, env)
     env.turns.append([("message", _msg("", [("list_timers", {})]))])
-    reply = "네, 지금 다시 실행했어요. 이번엔 성공할 거예요!"
+    reply = "네, 지금 다시 맞췄어요. 이번엔 성공할 거예요!"
     env.turns.append([("content", reply + " "), ("message", _msg(reply))])
     ws = FakeWebSocket()
 
@@ -1211,7 +1215,7 @@ def test_bare_retry_after_a_dropped_refusal_pair_marks_a_lookup_only_done_claim(
 
     _run(ws, {"text": "설정에서 허용했어. 다시 해 줘", "jarvis": _glass()}, during=resolve)
     assert [f["name"] for f in ws.frames("tool_request")] == ["list_timers"]
-    assert _texts(ws) == ["네, 지금 다시 실행했어요.", "이번엔 성공할 거예요!", _dg.NOT_EXECUTED_NOTE]
+    assert _texts(ws) == ["네, 지금 다시 맞췄어요.", "이번엔 성공할 거예요!", _dg.NOT_EXECUTED_NOTE]
 
 
 def test_accepted_forced_retry_say_is_cleaned_and_not_repeated(env, monkeypatch):
@@ -1221,9 +1225,9 @@ def test_accepted_forced_retry_say_is_cleaned_and_not_repeated(env, monkeypatch)
     seen_kw = _kw_stream(monkeypatch, env)
     first = "네, 멜리사님! 계산기 앱 실행했어요. 이제 바로 쓰시면 돼요!"
     env.turns.append([("content", first + " "), ("message", _msg(first))])
-    say = "네, 멜리사님! 계산기 앱 실행했어요. 근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요. </think> </invoke> "
+    say = "네, 멜리사님! 계산기 앱 실행했어요. 계산기 켤게요! 제가 꺼둘까요? </think> </invoke> "
     env.turns.append([("content", say), ("message", _msg(say, [("launch_app", {"name_or_path": "calc"})]))])
-    final = "네, 멜리사님! 계산기 켜드렸어요. 근데 멜리사님 딴생각하지 말고 빨리 일 마무리해요!"
+    final = "계산기 켤게요. 계산기 켜드렸어요. 근데 딴생각하지 말고 빨리 일 마무리해요."
     env.turns.append([("content", final + " "), ("message", _msg(final))])
     ws = FakeWebSocket()
 
@@ -1234,10 +1238,10 @@ def test_accepted_forced_retry_say_is_cleaned_and_not_repeated(env, monkeypatch)
     _run(ws, {"text": "계산기 켜줘", "jarvis": _jarvis()}, during=resolve)
     req = ws.frames("tool_request")
     assert seen_kw[1]["tool_choice"] == "required" and [f["name"] for f in req] == ["launch_app"] and req[0]["say"] == ""
-    assert _texts(ws) == ["네, 멜리사님!", "근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요.", "계산기 켜드렸어요."]
+    assert _texts(ws) == ["계산기 켤게요!", "계산기 켜드렸어요.", "근데 딴생각하지 말고 빨리 일 마무리해요."]
     saved = _codec.deserialize_tool_turn(env.tool_turns[0])
-    assert saved["messages"][0]["content"] == "네, 멜리사님! 근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요."
-    assert saved["final"] == "계산기 켜드렸어요."
+    assert saved["messages"][0]["content"] == "계산기 켤게요!"
+    assert saved["final"] == "계산기 켜드렸어요. 근데 딴생각하지 말고 빨리 일 마무리해요."
 
 
 def test_accepted_forced_retry_with_only_a_done_claim_uses_the_default_say(env, monkeypatch):
@@ -1282,3 +1286,87 @@ def test_final_answer_is_never_emptied_by_the_echo_check(env, monkeypatch, final
     _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()}, during=resolve)
     assert _texts(ws) == ["알겠어요, 바로 해 드릴게요.", final]
     assert _codec.deserialize_tool_turn(env.tool_turns[0])["final"] == final
+
+
+
+# ── G49: 이은 요청의 대상 밖 첫 호출은 실행하지 않고 강제 재시도 · 재시도에 이전 요청 안내 ───────────────────────────────
+
+def _msgs_stream(monkeypatch, env):
+    """호출마다 (추가 키워드, 마지막 user 메시지 본문, 메시지 role 순서)를 기록하는 LLM 대역 — 재시도 안내를 본다(G49)."""
+    seen = []
+
+    def fake(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0, use_lora=False, cancel=None,
+             measured_prompt_tokens=None, **kw):
+        last_user = next((m.get("content") for m in reversed(messages) if m.get("role") == "user"), "")
+        seen.append((kw, last_user, [m.get("role") for m in messages]))
+        for item in env.turns.pop(0):
+            yield item
+
+    monkeypatch.setattr(chat.llm_handler, "stream_jarvis_turn", fake)
+    return seen
+
+
+def test_inherited_retry_off_target_call_is_not_run_and_retried_with_the_request_hint(env, monkeypatch):
+    """실서버 최종 실측: 평문 거절 쌍 뒤 "설정에서 허용했어. 다시 해 줘" — 가드는 밝기 요청을 이어 무장했지만 모델은 앞 턴을 못 봐 강제가
+    아닌 첫 호출로 list_timers를 불렀고 그대로 실행됐다(6/6). 이은 요청의 대상 밖 클라 도구만 부른 첫 호출은 실행하지 않고, 이번 사용자
+    메시지의 [참고 정보]에 직전 요청을 알려 도구를 강제해 다시 부른다(G49). 안내는 기록에 남지 않는다."""
+    _log_rows(monkeypatch, _BRIGHT_REFUSED)
+    seen = _msgs_stream(monkeypatch, env)
+    env.turns.append([("message", _msg("", [("list_timers", {})]))])
+    env.turns.append([("message", _msg("", [("set_brightness", {"level": 30})]))])
+    env.turns.append([("content", "밝기 30으로 낮췄어요! "), ("message", _msg("밝기 30으로 낮췄어요!"))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "brightness: 30%"})
+
+    _run(ws, {"text": "설정에서 허용했어. 다시 해 줘", "jarvis": _glass()}, during=resolve)
+    hint = _dg.RETRY_REQUEST_HINT.format(request="밝기 30으로 낮춰줘")
+    assert [f["name"] for f in ws.frames("tool_request")] == ["set_brightness"]       # list_timers는 클라로 가지 않았다
+    assert seen[1][0]["tool_choice"] == "required" and hint in seen[1][1] and hint not in seen[0][1]
+    assert seen[1][2] == seen[0][2]                                                     # 중간 system 메시지를 끼우지 않는다
+    assert _texts(ws) == ["밝기 30으로 낮췄어요!"]
+    assert "직전 요청" not in (env.tool_turns[0] or "")
+
+
+@pytest.mark.parametrize("first", ["", "다시 해 볼게요!"])
+def test_inherited_retry_still_off_target_after_the_hint_is_not_run(env, monkeypatch, first):
+    """안내를 받고도 또 대상 밖 도구면 실행하지 않고 첫 답 + 꼬리 — 첫 답이 비었으면 실패 보고(EMPTY_FINAL_FAILED, G49)."""
+    _log_rows(monkeypatch, _BRIGHT_REFUSED)
+    _msgs_stream(monkeypatch, env)
+    lead = [("content", first + " ")] if first else []
+    env.turns.append(lead + [("message", _msg(first, [("list_timers", {})]))])
+    env.turns.append([("message", _msg("", [("list_timers", {})]))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "설정에서 허용했어. 다시 해 줘", "jarvis": _glass()})
+    assert ws.frames("tool_request") == []
+    assert _texts(ws) == ([first, _dg.NOT_EXECUTED_NOTE] if first else [chat.jarvis_turn.jarvis_tools.EMPTY_FINAL_FAILED])
+
+
+def test_request_hint_goes_into_the_reference_block_of_the_user_message():
+    """로컬 Qwen 템플릿은 맨 앞이 아닌 system 메시지를 받지 않는다(raise_exception) — 안내는 이번 사용자 메시지의 [참고 정보]에 넣는다(G49)."""
+    hint = "사용자의 직전 요청: '밝기 30으로 낮춰줘'."
+    wrapped = "[참고 정보]\n현재 시간은 2026-10-03 12:00:00 입니다.\n\n[사용자 메시지]\n다시 해 줘"
+    assert chat.jarvis_turn._with_request_hint(wrapped, hint) == (
+        "[참고 정보]\n현재 시간은 2026-10-03 12:00:00 입니다.\n" + hint + "\n\n[사용자 메시지]\n다시 해 줘")
+    assert chat.jarvis_turn._with_request_hint("다시 해 줘", hint) == "[참고 정보]\n" + hint + "\n\n[사용자 메시지]\n다시 해 줘"
+
+
+def test_inherited_retry_checks_only_the_first_call(env, monkeypatch):
+    """대상 검사는 강제가 아닌 첫 호출만이다 — 대상 안 조회(list_timers)를 실행한 뒤의 다른 호출은 종전대로 실행한다(G49)."""
+    _log_rows(monkeypatch, _TIMER_REFUSED)
+    seen = _msgs_stream(monkeypatch, env)
+    env.turns.append([("message", _msg("", [("list_timers", {})]))])
+    env.turns.append([("message", _msg("", [("get_volume", {})]))])
+    env.turns.append([("content", "타이머는 없고 볼륨은 50이에요. "), ("message", _msg("타이머는 없고 볼륨은 50이에요."))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        for _ in range(2):
+            req = await ws.next_request()
+            tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "다시 해 줘", "jarvis": _glass()}, during=resolve)
+    assert [f["name"] for f in ws.frames("tool_request")] == ["list_timers", "get_volume"]
+    assert all(kw.get("tool_choice") != "required" for kw, _u, _r in seen)

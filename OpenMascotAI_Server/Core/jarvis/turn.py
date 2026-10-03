@@ -188,17 +188,45 @@ _TEXT_CALL_TAGS = ("<tool_call", "<function=")
 _SAY_LIMIT = 60
 
 
-def _fit_say(sentences, limit: int = _SAY_LIMIT) -> list:
-    """비스트리밍 한마디로 낼 문장 — 앞에서부터 limit자 안에 드는 문장까지(첫 문장이 limit자를 넘으면 그 문장을 잘라 하나). 마무리
-    답의 되풀이를 뺄 때 실제로 말한 문장만 견주게(G47)."""
-    out, size = [], 0
-    for sentence in sentences or ():
-        grown = size + (1 if out else 0) + len(sentence)
-        if out and grown > limit:
-            break
-        out.append(sentence[:limit])
-        size = min(grown, limit)
-    return out
+# 사용자 메시지 래퍼(llm.prompts._build_chat_messages와 같은 꼴) — 강제 재시도의 직전 요청 안내를 [참고 정보]에 넣는다(G49)
+_REFERENCE_HEAD = "[참고 정보]\n"  # loc-ignore — LLM 프롬프트 래퍼
+_USER_HEAD = "[사용자 메시지]\n"  # loc-ignore — LLM 프롬프트 래퍼
+
+
+def _with_request_hint(content: str, hint: str) -> str:
+    """사용자 메시지 본문의 [참고 정보] 첫 줄 뒤에 hint를 한 줄로 넣는다 — 래퍼가 없으면 [참고 정보]·[사용자 메시지]로 감싼다."""
+    if content.startswith(_REFERENCE_HEAD):
+        head, sep, rest = content.partition("\n\n")
+        if sep:
+            return f"{head}\n{hint}{sep}{rest}"
+    return f"{_REFERENCE_HEAD}{hint}\n\n{_USER_HEAD}{content}"
+
+
+def _add_request_hint(ctx, guard) -> None:
+    """강제 재시도 직전(G49) — 재시도 말이 이은 앞 요청이 프롬프트에 없으면(평문 거절 쌍을 기록 위생이 뺐거나 뷰 밖) 이번 사용자
+    메시지의 [참고 정보]에 그 요청을 알린다(done_guard.RETRY_REQUEST_HINT). 로컬 Qwen 템플릿은 맨 앞이 아닌 system 메시지를 받지 않아
+    (raise_exception) system 메시지로 끼우지 않는다. ctx.messages에만 넣어 이 턴의 남은 호출이 보고, 기록(toolTurn·로그)에는 남지 않는다."""
+    request = guard.inherited_request
+    users = [i for i, m in enumerate(ctx.messages) if m.get("role") == "user"]
+    if not request or not users:
+        return
+    if any(str(ctx.messages[i].get("content") or "").strip() == request.strip() for i in users[:-1]):
+        return          # 앞 요청이 뷰에 있다 — 모델이 이미 본다
+    last = ctx.messages[users[-1]]
+    if not isinstance(last.get("content"), str):
+        return
+    hint = done_guard.RETRY_REQUEST_HINT.format(request=request)
+    ctx.messages[users[-1]] = {**last, "content": _with_request_hint(last["content"], hint)}
+    logger.info("[JARVIS] 이은 앞 요청이 프롬프트에 없어 강제 재시도에 직전 요청을 알립니다")
+
+
+def _restored_first(guard, first_reply, misfired: bool):
+    """강제 재시도 결과를 쓰지 않을 때의 비스트리밍 마무리 — (말할 글, 꼬리를 붙일까). 첫 답이 완료·약속·글자 툴콜이면 꼬리. 이은 요청의
+    대상 밖 도구를 막고 다시 부른 턴(G49)은 요청한 일이 안 된 것이라 늘 꼬리, 말할 글이 없으면 실패 보고(EMPTY_FINAL_FAILED)."""
+    text = _spoken_part(first_reply)
+    if misfired and not text:
+        return jarvis_tools.EMPTY_FINAL_FAILED, False
+    return text, misfired or guard.note_on_restore(first_reply)
 
 
 def _spoken_part(content) -> str:
@@ -812,6 +840,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
         force_tools = False         # 가드 재시도 — 다음 호출 하나만 tool_choice=required
         first_reply = ""            # 가드가 버린 첫 답 — 강제 재시도 결과를 받지 않으면 이것으로 되돌린다
         retry_said = []             # 수용된 강제 재시도가 도구 앞에서 말한 문장 — 마무리 답의 되풀이를 뺀다(G47)
+        misfired = False            # 이은 요청의 대상 밖 첫 호출을 막고 다시 불렀다(G49)
         while True:
             # 실행 예산을 다 쓰면 tools 없이 한 번 더 불러 마무리 문장만 받는다.
             use_tools = tools if calls_used < max_calls else []
@@ -835,16 +864,24 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
                 # 첫 답 + 꼬리로 마무리한다
                 guard.mark_retry_capped()
                 logger.info("[JARVIS] 강제 재시도가 도구 없이 끝나 재시도 답을 버리고 첫 답으로 마무리합니다")
-                final_text = _spoken_part(first_reply)
-                note = guard.note_on_restore(first_reply)
+                final_text, note = _restored_first(guard, first_reply, misfired)
                 break
             if forced_call and calls and not guard.accepts(calls):
                 # 강제 재시도가 요청 대상이 아닌 도구(또는 행동 요청에 조회 도구만)를 불렀다 — 실행하지 않고 첫 답으로 되돌린다.
                 # 첫 답이 완료·약속이었으면 꼬리를 붙이고, 글자로 쓴 툴콜은 말한 부분만 되돌린다(묶음 S12 검토·S13).
                 logger.info("[JARVIS] 강제 재시도 결과가 요청 대상 도구가 아니라 실행하지 않고 첫 답으로 되돌립니다")
-                final_text = _spoken_part(first_reply)
-                note = guard.note_on_restore(first_reply)
+                final_text, note = _restored_first(guard, first_reply, misfired)
                 break
+            if calls and not forced_call and calls_used == 0 and guard.off_target(calls, _runs_on_server):
+                # 재시도 말이 이은 요청의 대상 밖 클라 도구만 불렀다(G49 — 앞 턴이 뷰에 없어 엉뚱한 도구를 고른 꼴) — 실행하지 않고, 직전
+                # 요청을 알려 도구를 강제해 다시 부른다
+                first_reply = msg.get("content") or ""
+                misfired = True
+                guard.mark_retried()
+                force_tools = True
+                _add_request_hint(ctx, guard)
+                logger.info("[JARVIS] 이은 요청의 대상이 아닌 도구만 불러 실행하지 않고 도구를 강제해 다시 부릅니다")
+                continue
             if calls and guard.blocks_calls(calls, _runs_on_server):
                 # 이 기기에 요청 대상 도구가 없는데 클라 도구를 불렀다(강제가 아닌 첫 호출 포함, 리뷰 S13) — 클라 도구는 실행하지 않고,
                 # 같은 배치의 서버 실행 호출만 돌린 뒤 기기 거절 답으로 끝낸다
@@ -877,6 +914,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
                         first_reply = raw
                         guard.mark_retried()
                         force_tools = True
+                        _add_request_hint(ctx, guard)
                         logger.info("[JARVIS] 허위 완료 의심 — 첫 답을 버리고 도구 호출을 강제해 한 번 다시 부릅니다")
                         continue
                 if calls_used == 0:
@@ -891,7 +929,8 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
             content = None
             if forced_call:
                 # 수용된 강제 재시도의 한마디는 정화한 것만(G47) — 남는 게 없으면 모델이 한마디를 안 낸 것과 같다(None — 기본 문구)
-                retry_said = _fit_say(done_guard.retry_say(done_guard.sentences_of(msg.get("content"))))
+                said = done_guard.retry_say(done_guard.sentences_of(msg.get("content")), [c.name for c in calls])
+                retry_said = [s[:_SAY_LIMIT] for s in said]
                 content = " ".join(retry_said)
                 say = content or None
             call_msg = _assistant_tool_calls_message(msg, calls, content=content)
@@ -1036,12 +1075,16 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
             first_held = []         # 가드가 버린 첫 답 문장 — 강제 재시도 결과를 받지 않으면 되돌려 내보낸다
             first_reply = ""        # 가드가 버린 첫 답 원문 — 되돌릴 때 꼬리를 붙일지 본다
             echo = None             # 수용된 강제 재시도 뒤 호출의 방출기 — 한마디를 되풀이한 문장은 내보내지 않는다(G47)
+            misfired = False        # 이은 요청의 대상 밖 첫 호출을 막고 다시 불렀다(G49)
 
             async def restore_first():
-                """강제 재시도 결과를 쓰지 않을 때 — 버렸던 첫 답을 내보내고, 완료·약속·글자 툴콜이었으면 꼬리를 붙인다."""
+                """강제 재시도 결과를 쓰지 않을 때 — 버렸던 첫 답을 내보내고, 완료·약속·글자 툴콜이었으면 꼬리를 붙인다. 이은 요청의 대상 밖
+                도구를 막고 다시 부른 턴(G49)은 요청한 일이 안 된 것이라 늘 꼬리를, 낸 말이 하나도 없으면 실패 보고를 낸다."""
                 for sentence in first_held:
                     await emitter.emit(sentence)
-                if guard.note_on_restore(first_reply):
+                if misfired and not emitter.emitted:
+                    await emitter.emit(jarvis_tools.EMPTY_FINAL_FAILED)
+                elif misfired or guard.note_on_restore(first_reply):
                     state.note_emitted = await emitter.emit(done_guard.NOT_EXECUTED_NOTE)
             while True:
                 use_tools = ctx.tools if calls_used < ctx.max_calls else []
@@ -1096,11 +1139,23 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                     state.final_emitted = emitter.seq > seq_before
                     break
                 if forced_call:
-                    # 툴콜이 나왔다 — 모아 둔 한마디를 정화해(태그 조각·실행 전 완료 주장을 뺀다) 이제 내보낸다(G44·G47)
-                    await sink.release(emitter)
+                    # 툴콜이 나왔다 — 모아 둔 한마디를 정화해(태그 조각을 걷고 동작과 이어지는 첫 문장 하나만) 이제 내보낸다(G44·G47·G49)
+                    await sink.release(emitter, [c.name for c in calls])
                     if sink.dropped:
-                        logger.info(f"[JARVIS] 강제 재시도 한마디에서 태그 조각·실행 전 완료 주장 {sink.dropped}문장을 뺐습니다")
+                        logger.info(f"[JARVIS] 강제 재시도 한마디에서 {sink.dropped}문장을 뺐습니다(태그 조각·실행 전 완료 주장·물음 등)")
                     echo = done_guard.EchoFilter(emitter, sink.said) if sink.said else None
+                if calls and not forced_call and calls_used == 0 and guard.off_target(calls, _runs_on_server):
+                    # 재시도 말이 이은 요청의 대상 밖 클라 도구만 불렀다(G49 — 앞 턴이 뷰에 없어 엉뚱한 도구를 고른 꼴) — 실행하지 않고, 붙잡은
+                    # 한마디는 버리고, 직전 요청을 알려 도구를 강제해 다시 부른다
+                    if hold:
+                        first_held = sink.discard()
+                    first_reply = msg.get("content") or ""
+                    misfired = True
+                    guard.mark_retried()
+                    force_tools = True
+                    _add_request_hint(ctx, guard)
+                    logger.info("[JARVIS] 이은 요청의 대상이 아닌 도구만 불러 실행하지 않고 도구를 강제해 다시 부릅니다")
+                    continue
                 if calls and guard.blocks_calls(calls, _runs_on_server):
                     # 이 기기에 요청 대상 도구가 없는데 클라 도구를 불렀다(강제가 아닌 첫 호출 포함, 리뷰 S13) — 붙잡은 한마디는 버리고, 클라
                     # 도구는 실행하지 않고, 같은 배치의 서버 실행 호출만 돌린 뒤 기기 거절 답으로 끝낸다
@@ -1144,6 +1199,7 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                             first_reply = reply
                             guard.mark_retried()
                             force_tools = True
+                            _add_request_hint(ctx, guard)
                             logger.info("[JARVIS] 허위 완료 의심 — 첫 답을 버리고 도구 호출을 강제해 한 번 다시 부릅니다")
                             continue
                     if hold:

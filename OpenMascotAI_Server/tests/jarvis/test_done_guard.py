@@ -440,15 +440,17 @@ def test_mark_retry_capped_is_a_guard_event():
 # ── G47: 수용된 강제 재시도의 한마디 정화 — 태그 조각·실행 전 완료 주장을 빼고, 마무리 답의 되풀이는 다시 내보내지 않는다 ─────────
 
 def test_retry_say_strips_tag_fragments_and_drops_done_claims():
-    """실서버 "계산기 켜줘": 재시도 한마디에 </think>·</invoke> 조각과 도구 실행 전 "실행했어요"가 그대로 나갔다(G47)."""
+    """실서버 "계산기 켜줘": 재시도 한마디에 </think>·</invoke> 조각과 도구 실행 전 "실행했어요"가 그대로 나갔다(G47). 한마디는 동작과
+    이어지는 첫 문장 하나다(G49)."""
     said = done_guard.retry_say(["네, 멜리사님!", "계산기 앱 실행했어요.", "근데 빨리 일 마무리해요.",
-                                 "제가 감시 중이거든요?! </think>", "</think> </invoke>", "계산기 켤게요!"])
-    assert said == ["네, 멜리사님!", "근데 빨리 일 마무리해요.", "제가 감시 중이거든요?!", "계산기 켤게요!"]
+                                 "제가 감시 중이거든요?! </think>", "</think> </invoke>", "계산기 켤게요! </think>"], ["launch_app"])
+    assert said == ["계산기 켤게요!"]
 
 
 def test_retry_say_stops_at_a_text_tool_call_and_can_be_empty():
-    assert done_guard.retry_say(["잠깐만요.", "켤게요! <function=launch_app>", '{"name": "calc"}']) == ["잠깐만요.", "켤게요!"]
-    assert done_guard.retry_say(["30초 타이머 맞춰놨어요!", "</think>", "  "]) == []
+    assert done_guard.retry_say(["잠깐만요.", "켤게요! <function=launch_app>", '{"name": "calc"}'], ["launch_app"]) == ["켤게요!"]
+    assert done_guard.retry_say(["잠깐만요. <function=launch_app>", "계산기 켤게요!"], ["launch_app"]) == []
+    assert done_guard.retry_say(["30초 타이머 맞춰놨어요!", "</think>", "  "], ["set_timer"]) == []
     assert done_guard.retry_say([]) == []
 
 
@@ -502,9 +504,41 @@ def test_retry_buffer_releases_only_the_cleaned_say():
             return True
 
     async def go():
-        for s in ("네, 멜리사님!", "계산기 앱 실행했어요.", "</think> </invoke>"):
+        for s in ("네, 멜리사님!", "계산기 앱 실행했어요.", "제가 꺼둘까요?", "계산기 켤게요!", "</think> </invoke>"):
             await buf.emit(s)
-        return await buf.release(_Sink())
+        return await buf.release(_Sink(), ["launch_app"])
 
     assert asyncio.run(go())
-    assert out == ["네, 멜리사님!"] and buf.said == ["네, 멜리사님!"] and buf.dropped == 2
+    assert out == ["계산기 켤게요!"] and buf.said == ["계산기 켤게요!"] and buf.dropped == 4
+
+
+
+# ── G49: 이은 요청이 있는 재시도 말 — 강제가 아닌 첫 호출의 대상 검사 · 한마디는 동작과 이어지는 첫 문장 하나 ─────────────────
+
+def test_retry_say_is_one_sentence_about_the_action_without_questions():
+    """수용된 재시도 한마디가 최대 7문장이고 "제가 꺼둘까요?·뭘 할까요?" 같은 물음이 실행 전에 나갔다(실서버 최종 실측) — 물음·동작과
+    무관한 문장은 빼고 동작과 이어지는 첫 문장 하나만(약속 꼴이거나 부른 도구의 트리거 낱말이 있는 문장). 없으면 [](기본 문구)."""
+    names = ["set_brightness"]
+    assert done_guard.retry_say(["네, 멜리사님!", "제가 꺼둘까요?", "뭘 할까요?", "밝기 30으로 낮출게요.", "알겠어요, 바로 해 드릴게요."],
+                                names) == ["밝기 30으로 낮출게요."]
+    assert done_guard.retry_say(["알겠어요!", "밝기 30으로 낮춰 드릴게요!", "밝기 낮출게요."], names) == ["밝기 30으로 낮춰 드릴게요!"]
+    assert done_guard.retry_say(["네, 멜리사님!", "근데 오늘 일찍 주무세요.", "밝기 낮춰 드릴까요"], names) == []
+
+
+def test_off_target_first_call_of_an_inherited_retry_is_caught():
+    """앞 요청을 이은 재시도 말("설정에서 허용했어. 다시 해 줘" ← "밝기 30으로 낮춰줘")에 강제가 아닌 첫 호출이 그 대상 밖의 클라 도구만
+    부르면(실서버 list_timers 6/6) 실행하지 않을 호출이다(G49). 대상 도구·서버 실행 호출이 섞인 배치·상속 없는 턴·재시도 뒤는 아니다."""
+    server = lambda call: call.name == "web_search"      # noqa: E731
+    g = _glass("설정에서 허용했어. 다시 해 줘")
+    assert not g.off_target(_calls("list_timers"), server)                 # 이은 요청이 없다
+    g = done_guard.DoneGuard("설정에서 허용했어. 다시 해 줘", GLASS_SUP, supported=set(GLASS_CLIENT),
+                             history=[("밝기 30으로 낮춰줘", False)])
+    assert g.inherited_request == "밝기 30으로 낮춰줘"
+    assert g.off_target(_calls("list_timers"), server) and g.off_target(_calls("list_timers", "get_volume"), server)
+    assert not g.off_target(_calls("set_brightness"), server)
+    assert not g.off_target(_calls("list_timers", "set_brightness"), server)
+    assert not g.off_target(_calls("web_search", "list_timers"), server)
+    assert not _glass("타이머 30초 맞춰줘").off_target(_calls("set_volume"), server)
+    assert done_guard.DoneGuard("타이머 30초 맞춰줘", GLASS_SUP).inherited_request == ""
+    g.mark_retried()
+    assert not g.off_target(_calls("list_timers"), server)
