@@ -1121,3 +1121,38 @@ def test_forced_retry_cap_is_for_the_local_server_only(monkeypatch):
     assert "max_response_tokens" not in chat.jarvis_turn._llm_options(ctx, False)
     monkeypatch.setattr(server_config.LLM, "PROVIDER_MODE", "api")
     assert "max_response_tokens" not in chat.jarvis_turn._llm_options(ctx, True)
+
+
+
+# ── G45: 생각 모드의 강제 재시도 상한 — 생각 토큰이 같은 한도를 쓴다 ─────────────────────────────────────────────
+
+def test_forced_retry_cap_in_thinking_mode_adds_the_budget_or_lifts(monkeypatch):
+    """생각 모드(use_think)면 생각 토큰이 같은 응답 한도를 써서 160토큰 안에 툴콜까지 못 간다 — 생각 예산 설정이 있으면 160 + 예산,
+    없으면 상한을 풀고 반복 감지·RetryBuffer에 맡긴다(G45). 비생각 모드는 160 그대로."""
+    ctx = SimpleNamespace(web_only=False)
+    monkeypatch.setattr(server_config.LLM, "PROVIDER_MODE", "local")
+    cap = server_config.LLM.JARVIS_FORCED_RETRY_MAX_TOKENS
+    monkeypatch.setattr(server_config.LLM, "JARVIS_FORCED_RETRY_THINK_BUDGET", None, raising=False)
+    assert chat.jarvis_turn._llm_options(ctx, True, use_think=False)["max_response_tokens"] == cap
+    assert "max_response_tokens" not in chat.jarvis_turn._llm_options(ctx, True, use_think=True)
+    monkeypatch.setattr(server_config.LLM, "JARVIS_FORCED_RETRY_THINK_BUDGET", 512)
+    assert chat.jarvis_turn._llm_options(ctx, True, use_think=True)["max_response_tokens"] == cap + 512
+
+
+def test_thinking_mode_forced_retry_runs_a_tool_after_a_long_think(env, monkeypatch):
+    """생각 모드 켬 — 강제 재시도가 오래 생각한 뒤 툴콜을 내면 실행한다(상한에 걸려 첫 답 + 꼬리로 끝나지 않는다)."""
+    monkeypatch.setattr(server_config.LLM, "JARVIS_FORCED_RETRY_THINK_BUDGET", None, raising=False)
+    seen_kw = _kw_stream(monkeypatch, env)
+    env.turns.append([("content", "네, 30초 타이머 맞춰놨어요! "), ("message", _msg("네, 30초 타이머 맞춰놨어요! "))])
+    # 생각은 처리기가 걸러 내용으로 오지 않는다 — 긴 생각 뒤 툴콜만 온 꼴
+    env.turns.append([("message", _msg("", [("set_timer", {"seconds": 30})]))])
+    env.turns.append([("content", "30초 타이머 맞췄어요! "), ("message", _msg("30초 타이머 맞췄어요! "))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis(), "think": True}, during=resolve)
+    assert seen_kw[1]["tool_choice"] == "required" and "max_response_tokens" not in seen_kw[1]
+    assert [f["name"] for f in ws.frames("tool_request")] == ["set_timer"] and _texts(ws) == ["30초 타이머 맞췄어요!"]

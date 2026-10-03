@@ -204,9 +204,10 @@ def _parse_calls(msg: dict, use_tools) -> list:
     return calls
 
 
-def _llm_options(ctx, force_tools: bool = False) -> dict:
+def _llm_options(ctx, force_tools: bool = False, use_think: bool = False) -> dict:
     """이번 LLM 호출에만 얹는 선택 인자 — 자비스 턴 온도(server_config.LLM.JARVIS_TEMPERATURE, 기본 0.7·web_only 턴 제외, 묶음 S13)와
-    허위 완료 가드 재시도의 도구 강제(tool_choice=required). 온도가 None이고 강제가 아니면 키를 넣지 않는다(기동값·auto)."""
+    허위 완료 가드 재시도의 도구 강제(tool_choice=required)·생성 상한(G44 — 생각 모드면 생각 예산만큼 더하거나 풀기, G45).
+    온도가 None이고 강제가 아니면 키를 넣지 않는다(기동값·auto)."""
     opts = {}
     temperature = getattr(server_config.LLM, "JARVIS_TEMPERATURE", None)
     if temperature is not None and not ctx.web_only:
@@ -216,6 +217,10 @@ def _llm_options(ctx, force_tools: bool = False) -> dict:
         # 생성 상한은 로컬 llama-server만 — required에서 도구를 안 부르면 끝나지 않는다(G44 실서버 실측). API 모드는 어댑터가 도구 강제를
         # 자체로 처리하고(any·auto+끝 지시), 생각 블록이 응답 한도를 함께 쓰는 모델이 많아 작은 상한은 툴콜을 막는다.
         cap = getattr(server_config.LLM, "JARVIS_FORCED_RETRY_MAX_TOKENS", None)
+        if use_think and cap:
+            # 생각 토큰이 같은 한도를 쓴다(G45) — 생각 예산이 있으면 그만큼 더하고, 없으면 상한을 풀고 반복 감지·RetryBuffer에 맡긴다
+            budget = getattr(server_config.LLM, "JARVIS_FORCED_RETRY_THINK_BUDGET", None)
+            cap = int(cap) + int(budget) if budget else None
         if cap and not server_config.is_api_mode():
             opts["max_response_tokens"] = int(cap)
     return opts
@@ -792,7 +797,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
             msg = await asyncio.to_thread(functools.partial(
                 llm_handler.run_jarvis_turn, ctx.messages, use_tools, use_think,
                 image_paths or None, tools_tokens if use_tools else 0, use_lora,
-                measured, **_llm_options(ctx, force_tools)
+                measured, **_llm_options(ctx, force_tools, use_think)
             ))
             forced_call, force_tools = force_tools, False
             common.cleanup_temp_images(extra_image_paths)
@@ -1019,7 +1024,7 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                 msg, turn_err = await _consume_jarvis_stream(
                     ctx.messages, use_tools, use_think, image_paths or None,
                     ctx.tools_tokens if use_tools else 0, ctx.use_lora, cancel_ev, sink,
-                    measured, llm_options=_llm_options(ctx, force_tools), stop_ev=stop_ev)
+                    measured, llm_options=_llm_options(ctx, force_tools, use_think), stop_ev=stop_ev)
                 forced_call, force_tools = force_tools, False
                 msg = msg or {"role": "assistant", "content": ""}      # 반복으로 일찍 끊긴 강제 재시도는 message가 없다
                 common.cleanup_temp_images(state.extra_image_paths)
