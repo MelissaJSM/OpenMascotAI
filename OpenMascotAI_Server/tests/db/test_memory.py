@@ -1441,3 +1441,17 @@ def test_new_conversation_drops_a_pinned_view(view_env):
     assert _view(db)[0] == []
     _seed_numbered(db, 11, 11)
     assert [m["content"] for m in _view(db)[0]] == ["u011", "a011"]
+
+
+
+def test_fetch_chat_context_reports_the_window_pairs_before_replay_hygiene(db, monkeypatch):
+    """view_info["window_pairs"]는 기록 위생(replay_keep) 전의 DB 창 쌍이다 — 뷰에서 빠진 평문 거절 쌍도 있다(G47: 허위 완료 가드가
+    대상 없는 재시도 말의 대상을 여기서 잇는다. 뷰는 메시지 꼴이고 위생이 앞 요청을 뺄 수 있다)."""
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
+    db.insert_log("밝기 30으로 낮춰줘", "밝기 권한이 없어요. 설정에서 허용해 주세요.", "neutral")
+    db.insert_log("고마워", "천만에요!", "neutral")
+    info = {}
+    messages, _ = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=2000, replay_tools=True,
+                                            replay_names={"set_brightness"}, view_info=info)
+    assert [m["content"] for m in messages if m["role"] == "user"] == ["고마워"]
+    assert [p["user"] for p in info["window_pairs"]] == ["밝기 30으로 낮춰줘", "고마워"]

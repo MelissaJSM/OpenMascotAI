@@ -434,3 +434,66 @@ def test_mark_retry_capped_is_a_guard_event():
     g = done_guard.DoneGuard("타이머 30초 맞춰줘", PC)
     g.mark_retry_capped()
     assert g.retry_capped
+
+
+
+# ── G47: 수용된 강제 재시도의 한마디 정화 — 태그 조각·실행 전 완료 주장을 빼고, 마무리 답의 되풀이는 다시 내보내지 않는다 ─────────
+
+def test_retry_say_strips_tag_fragments_and_drops_done_claims():
+    """실서버 "계산기 켜줘": 재시도 한마디에 </think>·</invoke> 조각과 도구 실행 전 "실행했어요"가 그대로 나갔다(G47)."""
+    said = done_guard.retry_say(["네, 멜리사님!", "계산기 앱 실행했어요.", "근데 빨리 일 마무리해요.",
+                                 "제가 감시 중이거든요?! </think>", "</think> </invoke>", "계산기 켤게요!"])
+    assert said == ["네, 멜리사님!", "근데 빨리 일 마무리해요.", "제가 감시 중이거든요?!", "계산기 켤게요!"]
+
+
+def test_retry_say_stops_at_a_text_tool_call_and_can_be_empty():
+    assert done_guard.retry_say(["잠깐만요.", "켤게요! <function=launch_app>", '{"name": "calc"}']) == ["잠깐만요.", "켤게요!"]
+    assert done_guard.retry_say(["30초 타이머 맞춰놨어요!", "</think>", "  "]) == []
+    assert done_guard.retry_say([]) == []
+
+
+def test_drop_echoes_removes_sentences_already_said_but_keeps_done_claims():
+    """마무리 답이 도구 앞 한마디를 되풀이하면(호칭만 더하고 뺀 꼴 포함) 그 문장은 뺀다 — 실행 뒤의 완료 문장은 비슷해도 남긴다."""
+    said = ["네, 멜리사님!", "근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요.", "계산기 켤게요!"]
+    text = "네, 멜리사님! 계산기 켜드렸어요. 근데 딴생각하지 말고 빨리 일 마무리해요. 다른 건 필요 없으세요?"
+    assert done_guard.drop_echoes(text, said) == "계산기 켜드렸어요. 다른 건 필요 없으세요?"
+    assert done_guard.drop_echoes("볼륨 40으로 맞췄어요!", ["볼륨 40으로 맞출게요!"]) == "볼륨 40으로 맞췄어요!"
+    assert done_guard.drop_echoes("오늘 날씨 좋네요!", ["오늘은 일정이 많네요!"]) == "오늘 날씨 좋네요!"
+    assert done_guard.drop_echoes(text, []) == text
+
+
+def test_echo_filter_skips_repeated_sentences_while_streaming():
+    out = []
+
+    class _Sink:
+        async def emit(self, s):
+            out.append(s)
+            return True
+
+    echo = done_guard.EchoFilter(_Sink(), ["네, 멜리사님!", "근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요."])
+
+    async def go():
+        for s in ("네, 멜리사님!", "계산기 켜드렸어요.", "근데 딴생각하지 말고 빨리 일 마무리해요.", "또 필요하면 불러요!"):
+            assert await echo.emit(s)
+
+    asyncio.run(go())
+    assert out == ["계산기 켜드렸어요.", "또 필요하면 불러요!"] and echo.dropped == 2
+
+
+def test_retry_buffer_releases_only_the_cleaned_say():
+    import threading
+    buf = done_guard.RetryBuffer(threading.Event())
+    out = []
+
+    class _Sink:
+        async def emit(self, s):
+            out.append(s)
+            return True
+
+    async def go():
+        for s in ("네, 멜리사님!", "계산기 앱 실행했어요.", "</think> </invoke>"):
+            await buf.emit(s)
+        return await buf.release(_Sink())
+
+    assert asyncio.run(go())
+    assert out == ["네, 멜리사님!"] and buf.said == ["네, 멜리사님!"] and buf.dropped == 2

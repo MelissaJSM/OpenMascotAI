@@ -10,6 +10,8 @@
 # 강제하지 않고, 거짓 완료·약속이면 기기 거절 답(device_refusal)으로 바꾼다. 도구가 돈 뒤 마무리 답이 행동 없이(조회만·실패) 완료를
 # 말하면 꼬리를 붙인다(false_after_tools — 재시도는 없다, 루프 방지). 기기가 대상 도구를 갖지 않는 턴에 모델이 클라 도구를 부르면
 # (강제가 아닌 첫 호출이라도 — "다크 모드 켜줘"에 set_mute) 그 도구는 실행하지 않고 기기 거절 답으로 끝낸다(blocks_calls, 리뷰 S13).
+# G47: 수용된 강제 재시도의 한마디는 정화해(태그 조각·실행 전 완료 주장을 뺀다 — retry_say) 내보내고, 뒤 마무리 답이 그 한마디를
+# 되풀이한 문장은 다시 내보내지 않는다(EchoFilter·drop_echoes).
 # 쓰는 곳: Core/jarvis/turn.py(스트리밍·비스트리밍 도구 루프). 판정 패턴은 Core/jarvis/claims.py.
 # 첫 답을 붙잡는 것은 무장했을 때(이번 턴 도구로 할 수 있는 요청·기기가 못 하는 요청이거나, web_search가 있을 때의 정보 질문)만,
 # 그리고 첫 문장까지다(묶음 S13 후속 — HOLD_MIN_CHARS·HOLD_MAX_CHARS). 첫 문장이 완료·약속·거절이면 답 끝까지 붙잡아 위 재시도로
@@ -20,12 +22,14 @@
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
+import re
 from typing import Iterable, List, Optional
 
 from collections import Counter
 
 from Core.jarvis import claims
 from Core.jarvis.catalog import get_tool
+from Core.llm.sentence_splitter import SentenceSplitter
 
 # 다시 불러도 도구 없이 완료를 말했을 때 답 끝(한 줄 따로)에 붙여 사용자에게 알리는 문장 — 로그에는 남고 프롬프트 히스토리 뷰에서는
 # memory.strip_tool_summary가 [도구] 줄처럼 걷어낸다(형식 모방 방지).
@@ -207,6 +211,99 @@ class DoneGuard:
 # 강제 재시도에서 같은 문장이 이만큼 나오면 생성을 일찍 끊는다(G44 — required에서 도구 없이 되풀이하는 꼴)
 RETRY_REPEAT_LIMIT = 3
 
+# 수용된 강제 재시도의 한마디 정화(G47, 실서버 "계산기 켜줘" — 한마디에 </think>·</invoke> 조각과 도구 실행 전 "실행했어요"가 그대로
+# 나가고 마무리 답이 같은 말을 또 했다, 11세그먼트). 생각·XML 툴콜 꼴의 여닫는 태그 조각(</think>·<invoke name="…">·</parameter>)
+_TAG_RE = re.compile(r"</?[A-Za-z][\w:.-]*(?:\s[^<>]*)?/?>")
+# 본문에 글자로 새어 든 툴콜의 시작 표지(claims.has_text_tool_call·turn._TEXT_CALL_TAGS와 같은 값) — 그 뒤는 한마디가 아니다
+_TEXT_CALL_RE = re.compile(r"<tool_call|<function=")
+_WORD_RE = re.compile(r"[0-9A-Za-z가-힣]")  # loc-ignore — 정규식의 한글 글자 범위(사람이 보는 말이 아니다)
+# 마무리 답의 문장을 한마디의 되풀이로 보는 기준 — 글자(한글·영숫자)가 같거나, 짧은 쪽(ECHO_MIN_CHARS자 이상)이 긴 쪽에 순서대로 다
+# 들어 있고 긴 쪽의 ECHO_MIN_RATIO 이상이다(호칭·추임새만 더하고 뺀 꼴 — "근데 멜리사님, 딴생각하지 말고…" ↔ "근데 딴생각하지 말고…")
+ECHO_MIN_CHARS = 6
+ECHO_MIN_RATIO = 0.75
+
+
+def _speakable(sentence) -> str:
+    """한마디로 낼 글 — 태그 조각을 걷고 공백을 모은다. 말할 글자(한글·영숫자)가 없으면 ""."""
+    text = " ".join(_TAG_RE.sub(" ", str(sentence or "")).split())
+    return text if _WORD_RE.search(text) else ""
+
+
+def retry_say(sentences) -> List[str]:
+    """수용된 강제 재시도가 도구 앞에서 말할 문장(G47) — 태그 조각을 걷고, 아직 도구를 실행하기 전이라 완료 주장 문장("계산기
+    실행했어요" — claims.claims_done)은 버린다. 글자로 쓴 툴콜이 시작되면 그 앞까지만. 남는 게 없으면 [] — 턴 루프는 모델이 한마디를
+    안 낸 것처럼(say None — 기본 문구) 실행한다."""
+    out = []
+    for sentence in sentences or ():
+        text = str(sentence or "")
+        call = _TEXT_CALL_RE.search(text)
+        spoken = _speakable(text[:call.start()] if call else text)
+        if spoken and not claims.claims_done(spoken):
+            out.append(spoken)
+        if call:
+            break
+    return out
+
+
+def sentences_of(text) -> List[str]:
+    """글 전체를 스트리밍과 같은 문장 경계(SentenceSplitter)로 나눈다 — 비스트리밍 경로가 한마디·마무리 답을 문장으로 본다."""
+    splitter = SentenceSplitter()
+    out = splitter.feed(str(text or ""))
+    tail = splitter.flush()
+    return out + [tail] if tail else out
+
+
+def _echo_key(sentence) -> str:
+    return "".join(_WORD_RE.findall(str(sentence or "")))
+
+
+def _in_order(short: str, long_: str) -> bool:
+    """short의 글자가 long_에 순서대로 다 들어 있는가(사이에 다른 글자가 끼어도 된다)."""
+    rest = iter(long_)
+    return all(ch in rest for ch in short)
+
+
+def _echoes(sentence, said) -> bool:
+    """마무리 답의 문장이 이미 한마디로 말한 문장(said)의 되풀이인가 — 실행 뒤의 완료 문장(claims_done)은 비슷해도 남긴다."""
+    key = _echo_key(sentence)
+    if not key or claims.claims_done(sentence):
+        return False
+    for prev in said or ():
+        other = _echo_key(prev)
+        if not other:
+            continue
+        if key == other:
+            return True
+        short, long_ = sorted((key, other), key=len)
+        if len(short) >= ECHO_MIN_CHARS and len(short) >= ECHO_MIN_RATIO * len(long_) and _in_order(short, long_):
+            return True
+    return False
+
+
+def drop_echoes(text, said) -> str:
+    """비스트리밍 마무리 답에서 한마디(said)의 되풀이 문장을 뺀다(G47). 뺄 것이 없으면 원문 그대로."""
+    if not said:
+        return text
+    sentences = sentences_of(text)
+    kept = [x for x in sentences if not _echoes(x, said)]
+    return text if len(kept) == len(sentences) else " ".join(kept)
+
+
+class EchoFilter:
+    """수용된 강제 재시도 뒤 호출들의 방출기 대역(G47) — SegmentEmitter.emit과 같은 모양. 이미 한마디로 말한 문장(said)의 되풀이는
+    내보내지 않고 건너뛴다(dropped에 센다). 나머지는 그대로 emitter로."""
+
+    def __init__(self, emitter, said):
+        self._emitter = emitter
+        self._said = list(said or ())
+        self.dropped = 0
+
+    async def emit(self, sentence: str) -> bool:
+        if _echoes(sentence, self._said):
+            self.dropped += 1
+            return True
+        return await self._emitter.emit(sentence)
+
 
 class RetryBuffer:
     """강제 재시도 호출의 문장을 내보내지 않고 모으는 방출기 대역(G44) — SegmentEmitter.emit과 같은 모양. 툴콜이 나오면 턴 루프가
@@ -219,6 +316,8 @@ class RetryBuffer:
         self._counts: Counter = Counter()
         self.sentences: List[str] = []
         self.repeated = False
+        self.said: List[str] = []       # release가 정화해 내보낸 한마디(G47)
+        self.dropped = 0                # 정화로 뺀 문장 수(태그 조각·실행 전 완료 주장)
 
     async def emit(self, sentence: str) -> bool:
         self.sentences.append(sentence)
@@ -230,10 +329,13 @@ class RetryBuffer:
         return True
 
     async def release(self, emitter) -> bool:
-        """모은 문장을 emitter로 내보낸다(툴콜이 나왔을 때의 한마디) — 하나라도 실패(취소)하면 False."""
+        """툴콜이 나왔을 때의 한마디 — 모은 문장을 정화해(retry_say: 태그 조각·실행 전 완료 주장을 뺀다, G47) emitter로 내보낸다.
+        내보낸 문장은 said, 뺀 문장 수는 dropped. 하나라도 실패(취소)하면 False."""
         held, self.sentences = self.sentences, []
+        self.said = retry_say(held)
+        self.dropped = len(held) - len(self.said)
         ok = True
-        for s in held:
+        for s in self.said:
             ok = await emitter.emit(s) and ok
         return ok
 

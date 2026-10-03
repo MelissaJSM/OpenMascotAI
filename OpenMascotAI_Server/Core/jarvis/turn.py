@@ -144,11 +144,13 @@ def _tool_payloads(msgs) -> list:
     return out
 
 
-def _view_requests(recent_logs) -> list:
-    """뷰의 앞 사용자 발화(최근 것부터)와 그 왕복에 성공한 행동 도구가 있었는지 — [(발화, 성공)]. 관찰·알림이 먼저 건넨 말은 뺀다.
-    허위 완료 가드가 대상 없는 재시도 말("다시 해 줘")의 대상을 잇고(G41), 성공한 일의 반복이면 되풀이 말을 완료 주장으로 보지 않는다(G43)."""
+def _recent_requests(pairs) -> list:
+    """앞 사용자 발화(최근 것부터)와 그 왕복에 성공한 행동 도구가 있었는지 — [(발화, 성공)]. 관찰·알림이 먼저 건넨 말은 뺀다.
+    허위 완료 가드가 대상 없는 재시도 말("다시 해 줘")의 대상을 잇고(G41), 성공한 일의 반복이면 되풀이 말을 완료 주장으로 보지 않는다(G43).
+    pairs는 뷰가 아니라 기록 위생 전의 DB 창 쌍(fetch_chat_context의 view_info["window_pairs"])이다(G47 — 뷰는 메시지 꼴이라 발화 칸이
+    없어 늘 비었고, 위생이 지금 쓸 수 있는 도구의 평문 거절 쌍을 빼면 앞 요청도 사라졌다. 실서버 F 재측정)."""
     out = []
-    for pair in reversed(recent_logs or []):
+    for pair in reversed(list(pairs or [])):
         user = pair.get("user")
         if not user or user == memory.BACKGROUND_EVENT_USER:
             continue
@@ -180,6 +182,23 @@ def _empty_final_text(ctx, executed, msgs) -> str:
 
 # 본문에 글자로 새어 든 툴콜의 시작 표지(handler._TOOL_CALL_SENTINELS와 같은 값) — 한마디·되먹임 본문은 그 앞까지만 쓴다.
 _TEXT_CALL_TAGS = ("<tool_call", "<function=")
+
+
+# tool_request 한마디(say)의 글자 상한 — 아직 말로 나가지 않은 한마디를 클라가 실행 전에 말한다
+_SAY_LIMIT = 60
+
+
+def _fit_say(sentences, limit: int = _SAY_LIMIT) -> list:
+    """비스트리밍 한마디로 낼 문장 — 앞에서부터 limit자 안에 드는 문장까지(첫 문장이 limit자를 넘으면 그 문장을 잘라 하나). 마무리
+    답의 되풀이를 뺄 때 실제로 말한 문장만 견주게(G47)."""
+    out, size = [], 0
+    for sentence in sentences or ():
+        grown = size + (1 if out else 0) + len(sentence)
+        if out and grown > limit:
+            break
+        out.append(sentence[:limit])
+        size = min(grown, limit)
+    return out
 
 
 def _spoken_part(content) -> str:
@@ -230,11 +249,12 @@ def _llm_options(ctx, force_tools: bool = False, use_think: bool = False, stream
     return opts
 
 
-def _assistant_tool_calls_message(msg: dict, calls: list) -> dict:
+def _assistant_tool_calls_message(msg: dict, calls: list, content=None) -> dict:
     """모델이 낸 툴콜을 되먹일 assistant 메시지. 원본 message dict는 재사용하지 않는다 —
     reasoning_content 등 llama-server 확장 필드를 다시 올려보내면 템플릿이 깨질 수 있다.
-    본문은 말한 부분만 — 글자로 쓴 툴콜이 tool_calls와 겹쳐 두 번 렌더되지 않게(_spoken_part)."""
-    content = _spoken_part((msg or {}).get("content"))
+    본문은 말한 부분만 — 글자로 쓴 툴콜이 tool_calls와 겹쳐 두 번 렌더되지 않게(_spoken_part). content를 주면 그 글(수용된 강제
+    재시도의 정화한 한마디, G47 — 실행 전 완료 주장·태그 조각이 다음 호출과 기록에 남지 않게)."""
+    content = _spoken_part((msg or {}).get("content")) if content is None else content
     out = []
     for c in calls:
         item = {"id": c.id, "type": "function",
@@ -728,8 +748,9 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
 
     return SimpleNamespace(max_calls=max_calls, tool_timeout=tool_timeout,
                            confirm_wait=confirm_wait, use_lora=use_lora,
-                           # 뷰의 앞 사용자 발화와 그 왕복의 성공 여부(최근 것부터) — 허위 완료 가드가 재시도 말의 대상을 잇는다(G41·G43)
-                           history_users=_view_requests(recent_logs),
+                           # 정리 전 기록의 앞 사용자 발화와 그 왕복의 성공 여부(최근 것부터) — 허위 완료 가드가 재시도 말의 대상을
+                           # 잇는다(G41·G43·G47)
+                           history_users=_recent_requests(view_info.pop("window_pairs", None)),
                            tools=tools, tools_tokens=tools_tokens, replay_names=mode.replay_names,
                            valid_paths=valid_paths, messages=messages,
                            # 컨텍스트 가드가 떨굴 수 있는 히스토리 블록(user로 시작하는 묶음)별 메시지 수 —
@@ -790,6 +811,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
         calls_used = 0              # 지금까지 처리한 **도구 호출 수**(LLM 왕복 횟수가 아니다)
         force_tools = False         # 가드 재시도 — 다음 호출 하나만 tool_choice=required
         first_reply = ""            # 가드가 버린 첫 답 — 강제 재시도 결과를 받지 않으면 이것으로 되돌린다
+        retry_said = []             # 수용된 강제 재시도가 도구 앞에서 말한 문장 — 마무리 답의 되풀이를 뺀다(G47)
         while True:
             # 실행 예산을 다 쓰면 tools 없이 한 번 더 불러 마무리 문장만 받는다.
             use_tools = tools if calls_used < max_calls else []
@@ -865,11 +887,17 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
                         logger.info("[JARVIS] 도구 뒤 2차 검사 — 행동 도구 없이 완료를 말해 꼬리를 붙입니다")
                 break
 
-            call_msg = _assistant_tool_calls_message(msg, calls)
+            say = _spoken_part(msg.get("content"))[:_SAY_LIMIT] or None
+            content = None
+            if forced_call:
+                # 수용된 강제 재시도의 한마디는 정화한 것만(G47) — 남는 게 없으면 모델이 한마디를 안 낸 것과 같다(None — 기본 문구)
+                retry_said = _fit_say(done_guard.retry_say(done_guard.sentences_of(msg.get("content"))))
+                content = " ".join(retry_said)
+                say = content or None
+            call_msg = _assistant_tool_calls_message(msg, calls, content=content)
             ctx.messages.append(call_msg)
             batch_msgs = await _dispatch_tool_batch(
-                websocket, conn_key, calls, jarvis,
-                _spoken_part(msg.get("content"))[:60] or None,
+                websocket, conn_key, calls, jarvis, say,
                 tool_timeout, confirm_wait, max_calls - calls_used,
                 executed, extra_image_paths, turn_cache, server_only=ctx.web_only, tag=tag,
                 offered=_offered_minus_refused(ctx, guard, calls))
@@ -878,6 +906,12 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
             turn_msgs.extend(batch_msgs)
             calls_used += len(calls)
 
+        if retry_said and final_text:
+            # 마무리 답이 강제 재시도의 한마디를 되풀이하면 그 문장은 뺀다(G47 — 한마디는 이미 tool_request로 나갔다)
+            kept = done_guard.drop_echoes(final_text, retry_said)
+            if kept != final_text:
+                logger.info("[JARVIS] 마무리 답에서 강제 재시도 한마디를 되풀이한 문장을 뺍니다")
+                final_text = kept
         if not final_text and executed:
             # 도구는 돌았는데 마무리 문장이 비었다 — 침묵 대신 이번 턴 결과대로 짧게 보고한다(묶음 S13 후속).
             final_text = _empty_final_text(ctx, executed, turn_msgs)
@@ -1001,6 +1035,7 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
             force_tools = False     # 가드 재시도 — 다음 호출 하나만 tool_choice=required
             first_held = []         # 가드가 버린 첫 답 문장 — 강제 재시도 결과를 받지 않으면 되돌려 내보낸다
             first_reply = ""        # 가드가 버린 첫 답 원문 — 되돌릴 때 꼬리를 붙일지 본다
+            echo = None             # 수용된 강제 재시도 뒤 호출의 방출기 — 한마디를 되풀이한 문장은 내보내지 않는다(G47)
 
             async def restore_first():
                 """강제 재시도 결과를 쓰지 않을 때 — 버렸던 첫 답을 내보내고, 완료·약속·글자 툴콜이었으면 꼬리를 붙인다."""
@@ -1024,7 +1059,8 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                     # 강제 재시도는 툴콜이 나올 때까지 내보내지 않는다 — required에서 도구를 안 부르면 같은 말을 되풀이한다(G44)
                     sink = done_guard.RetryBuffer(stop_ev)
                 else:
-                    sink = done_guard.HoldingEmitter(emitter, judge=guard.suspicious) if hold else emitter
+                    out = echo or emitter
+                    sink = done_guard.HoldingEmitter(out, judge=guard.suspicious) if hold else out
                 msg, turn_err = await _consume_jarvis_stream(
                     ctx.messages, use_tools, use_think, image_paths or None,
                     ctx.tools_tokens if use_tools else 0, ctx.use_lora, cancel_ev, sink,
@@ -1059,7 +1095,11 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                     state.final_emitted = emitter.seq > seq_before
                     break
                 if forced_call:
-                    await sink.release(emitter)         # 툴콜이 나왔다 — 모아 둔 한마디를 이제 내보낸다(G44)
+                    # 툴콜이 나왔다 — 모아 둔 한마디를 정화해(태그 조각·실행 전 완료 주장을 뺀다) 이제 내보낸다(G44·G47)
+                    await sink.release(emitter)
+                    if sink.dropped:
+                        logger.info(f"[JARVIS] 강제 재시도 한마디에서 태그 조각·실행 전 완료 주장 {sink.dropped}문장을 뺐습니다")
+                    echo = done_guard.EchoFilter(emitter, sink.said) if sink.said else None
                 if calls and guard.blocks_calls(calls, _runs_on_server):
                     # 이 기기에 요청 대상 도구가 없는데 클라 도구를 불렀다(강제가 아닌 첫 호출 포함, 리뷰 S13) — 붙잡은 한마디는 버리고, 클라
                     # 도구는 실행하지 않고, 같은 배치의 서버 실행 호출만 돌린 뒤 기기 거절 답으로 끝낸다
@@ -1127,8 +1167,14 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                     await sink.release()        # 툴콜 앞의 한마디 — 붙잡아 둔 문장을 이제 내보낸다
                 # 한마디가 이미 음성으로 나간 배치는 say를 명시적으로 비운다(빈 문자열 —
                 # None과 구분해 _dispatch_tool_batch의 default_say 보충을 막는다. 게이트 스펙 §2).
-                say = "" if emitter.seq > seq_before else (_spoken_part(msg.get("content"))[:60] or None)
-                call_msg = _assistant_tool_calls_message(msg, calls)
+                # 수용된 강제 재시도는 모델 원문을 쓰지 않는다 — 정화한 한마디를 냈으면 위처럼 "", 남는 게 없으면 None(기본 문구, G47)
+                if emitter.seq > seq_before:
+                    say = ""
+                elif forced_call:
+                    say = None
+                else:
+                    say = _spoken_part(msg.get("content"))[:_SAY_LIMIT] or None
+                call_msg = _assistant_tool_calls_message(msg, calls, content=" ".join(sink.said) if forced_call else None)
                 ctx.messages.append(call_msg)
                 batch_msgs = await _dispatch_tool_batch(
                     state.websocket, state.conn_key, calls, state.jarvis, say,

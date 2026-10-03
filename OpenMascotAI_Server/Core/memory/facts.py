@@ -548,7 +548,8 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, 
         replay_names: 자비스 턴의 도구 이름 집합(tool_turn_settings.tool_names) — 복원 뷰에서 목록 밖 도구의 왕복을 뺀다
         view_key: 뷰 시작점을 따로 기억할 모드 구분(도구 구성 서명) — 예약 토큰·replay와 함께 키가 된다
         persist: False면 DB 경계를 옮기지 않는다(기동 프리픽스 워밍업의 읽기 전용 경로, 보고서 P2) — 계산 결과는 같다
-        view_info: dict를 주면 이번 뷰의 key·ids·sizes·boundary를 채운다 — 컨텍스트 가드가 더 떨구면 note_guard_drop에 넘긴다
+        view_info: dict를 주면 이번 뷰의 key·ids·sizes·boundary를 채운다 — 컨텍스트 가드가 더 떨구면 note_guard_drop에 넘긴다.
+            window_pairs에는 기록 위생(replay_keep) 전의 DB 창 쌍을 넣는다 — 허위 완료 가드가 재시도 말의 대상을 잇는다(G47)
     """
     state = db.fetch_memory_state()
     pairs = db.fetch_logs_after(state["window_start_log_id"])
@@ -577,6 +578,10 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, 
             print(f"✂️ [기억 트리밍] 윈도우 경계 → log id {new_start} (남은 {len(kept)}쌍)")
 
     effective_start = window_start
+    if view_info is not None:
+        # 정리 전 DB 창의 쌍 — 허위 완료 가드가 대상 없는 재시도 말("다시 해 줘")의 대상을 여기서 잇는다(G47). 뷰는 메시지 꼴이라 앞
+        # 발화를 읽을 수 없고, 기록 위생이 지금 쓸 수 있는 도구의 평문 거절 쌍을 빼면 앞 요청이 뷰에서 사라진다(실서버 F 재측정).
+        view_info["window_pairs"] = list(kept)
     if replay_tools:
         kept = [p for p in kept if replay_keep(p, replay_names)]
     if view_reserve_tokens > 0 or replay_tools:

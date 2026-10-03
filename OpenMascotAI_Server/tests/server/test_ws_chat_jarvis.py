@@ -1364,3 +1364,90 @@ def test_legacy_thinking_mode_forced_retry_has_a_generous_fixed_cap(env, monkeyp
     assert seen_kw[1]["tool_choice"] == "required"
     assert seen_kw[1]["max_response_tokens"] == (server_config.LLM.JARVIS_FORCED_RETRY_MAX_TOKENS
                                                  + server_config.LLM.JARVIS_FORCED_RETRY_THINK_FALLBACK) == 1184
+
+
+
+# ── G47: 실서버 F 재측정 — 기록 위생이 뺀 거절 쌍의 요청 잇기 · 수용된 강제 재시도의 한마디 정화(비스트리밍) ───────────────────
+
+from Core.db.sql import DatabaseManager                          # noqa: E402
+
+_REAL_FETCH = chat.memory.fetch_chat_context                    # env가 가짜로 바꾸기 전의 실함수(모듈 import 시점)
+_BRIGHT_REFUSED = ("밝기 30으로 낮춰줘", "밝기 권한이 없어요. 설정에서 허용해 주세요.", None)
+
+
+def _log_rows(monkeypatch, *rows):
+    """격리 DB(conftest)에 대화 쌍 (사용자, 답, toolTurn)을 넣고 실제 fetch_chat_context(기록 위생 포함)를 쓴다(G47)."""
+    db = DatabaseManager()
+    try:
+        for user, assistant, tool_turn in rows:
+            db.insert_log(user, assistant, "neutral", tool_turn=tool_turn)
+    finally:
+        db.close()
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", _REAL_FETCH)
+
+
+def _glass_jarvis():
+    return _jarvis(**{f"allow_{c}": c in ("timer", "media", "web", "system", "display")
+                      for c in jarvis_tools.CATEGORIES if c != "memory"}, supported_tools=_GLASS_CLIENT)
+
+
+def test_legacy_bare_retry_after_a_dropped_refusal_pair_forces_the_inherited_tool(env, monkeypatch):
+    """앞 턴이 평문 거절 쌍이라 기록 위생이 뷰에서 빼도 "다시 해 줘"는 정리 전 기록의 "밝기 30으로 낮춰줘"를 잇는다 — 도구 없는
+    "다시 낮췄어요!"는 다시 부르고 강제 재시도의 set_brightness를 받는다(G47, 비스트리밍 실제 경로)."""
+    _log_rows(monkeypatch, _BRIGHT_REFUSED)
+    seen_kw = _kw_turn(monkeypatch, [_msg("다시 낮췄어요!"), _msg("", [("set_brightness", {"level": 30})]),
+                                     _msg("밝기 30으로 낮췄어요!")])
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, output="brightness: 30%")
+
+    _run(ws, {"text": "설정에서 허용했어. 다시 해 줘", "jarvis": _glass_jarvis()}, resolver=resolver)
+    assert seen_kw[1]["tool_choice"] == "required" and [r["name"] for r in ws.requests] == ["set_brightness"]
+    assert _result(ws) == "밝기 30으로 낮췄어요!"
+
+
+def test_legacy_bare_retry_after_a_dropped_refusal_pair_marks_a_lookup_only_done_claim(env, monkeypatch):
+    """같은 기록에서 list_timers만 부르고 "다시 실행했어요"라고 하면 도구 뒤 2차 검사가 이은 요청으로 꼬리를 붙인다(G47)."""
+    _log_rows(monkeypatch, _BRIGHT_REFUSED)
+    _kw_turn(monkeypatch, [_msg("", [("list_timers", {})]), _msg("네, 지금 다시 실행했어요. 이번엔 성공할 거예요!")])
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, output="타이머 없음")
+
+    _run(ws, {"text": "설정에서 허용했어. 다시 해 줘", "jarvis": _glass_jarvis()}, resolver=resolver)
+    assert _result(ws) == "네, 지금 다시 실행했어요. 이번엔 성공할 거예요!\n" + _dg.NOT_EXECUTED_NOTE
+
+
+def test_legacy_accepted_forced_retry_say_is_cleaned_and_not_repeated(env, monkeypatch):
+    """비스트리밍도 수용된 강제 재시도의 한마디(tool_request say)는 태그를 걷고 실행 전 완료 주장을 뺀 것, 마무리 답은 그 한마디를
+    되풀이한 문장을 뺀 것이다(G47). 도구 왕복 기록의 한마디도 같다."""
+    say = "네, 멜리사님! 계산기 앱 실행했어요. 근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요. </think> </invoke>"
+    seen_kw = _kw_turn(monkeypatch, [_msg("네, 멜리사님! 계산기 앱 실행했어요."),
+                                     _msg(say, [("launch_app", {"name_or_path": "calc"})]),
+                                     _msg("네, 멜리사님! 계산기 켜드렸어요. 근데 딴생각하지 말고 빨리 일 마무리해요.")])
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws, output="launched")
+
+    _run(ws, {"text": "계산기 켜줘", "jarvis": _jarvis()}, resolver=resolver)
+    cleaned = "네, 멜리사님! 근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요."
+    assert seen_kw[1]["tool_choice"] == "required" and [(r["name"], r["say"]) for r in ws.requests] == [("launch_app", cleaned)]
+    assert _result(ws) == "계산기 켜드렸어요."
+    assert _codec.deserialize_tool_turn(env.tool_turns[0])["messages"][0]["content"] == cleaned
+
+
+def test_legacy_accepted_forced_retry_with_only_a_done_claim_uses_the_default_say(env, monkeypatch):
+    """정화하고 남는 한마디가 없으면 모델이 한마디를 안 낸 것과 같다 — 모델 원문 대신 기본 문구(default_say)로 실행한다(G47)."""
+    _kw_turn(monkeypatch, [_msg("30초 타이머 맞춰놨어요!"), _msg("30초 타이머 맞춰놨어요! </think>", [("set_timer", {"seconds": 30})]),
+                           _msg("30초 타이머 맞췄어요!")])
+    ws = FakeWebSocket()
+
+    async def resolver(task):
+        await _resolve_next(ws)
+
+    _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()}, resolver=resolver)
+    assert [(r["name"], r["say"]) for r in ws.requests] == [("set_timer", jarvis_tools.default_say("set_timer", "tc0"))]
+    assert _result(ws) == "30초 타이머 맞췄어요!"

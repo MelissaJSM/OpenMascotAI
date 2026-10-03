@@ -13,6 +13,7 @@ import pytest
 import Core.runtime.server_config as server_config
 import Core.server.handlers.chat as chat
 import Core.server.handlers.segment_stream as segment_stream
+from Core.db.sql import DatabaseManager
 from Core.server.stream_session import stream_sessions
 from Core.jarvis.tool_waiter import tool_waiter
 
@@ -987,11 +988,29 @@ def test_glass_mixed_request_runs_the_volume_part(env, monkeypatch):
     assert [f["name"] for f in ws.frames("tool_request")] == ["set_volume"]
 
 
-def test_bare_retry_inherits_the_request_from_the_view(env, monkeypatch):
-    """"설정에서 허용했어. 다시 해 줘"의 첫 답이 도구 없이 "다시 낮췄어요!"면 — 뷰의 가장 최근 요청("밝기 30으로 낮춰줘")을 이어
-    무장했으니 다시 부르고, 강제 재시도의 set_brightness를 받는다(데이터 v2 v2-b-retry 꼴)."""
-    pair = {"id": 1, "user": "밝기 30으로 낮춰줘", "assistant": "밝기 권한이 없어요. 설정에서 허용해 주세요.", "toolTurn": None}
-    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([pair], ""))
+_REAL_FETCH = chat.memory.fetch_chat_context      # env가 가짜로 바꾸기 전의 실함수(모듈 import 시점)
+
+
+def _log_rows(monkeypatch, *rows):
+    """격리 DB(conftest)에 대화 쌍 (사용자, 답, toolTurn)을 넣고 실제 fetch_chat_context(기록 위생 포함)를 쓴다 — 가드가 보는 앞 발화가
+    실제 경로를 거친다(G47 — 전에는 뷰를 쌍 꼴로 직접 넣어 위생도, 메시지 꼴 뷰라는 것도 거치지 않았다)."""
+    db = DatabaseManager()
+    try:
+        for user, assistant, tool_turn in rows:
+            db.insert_log(user, assistant, "neutral", tool_turn=tool_turn)
+    finally:
+        db.close()
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", _REAL_FETCH)
+
+
+_BRIGHT_REFUSED = ("밝기 30으로 낮춰줘", "밝기 권한이 없어요. 설정에서 허용해 주세요.", None)
+
+
+def test_bare_retry_inherits_the_request_from_the_log(env, monkeypatch):
+    """"설정에서 허용했어. 다시 해 줘"의 첫 답이 도구 없이 "다시 낮췄어요!"면 — 기록의 가장 최근 요청("밝기 30으로 낮춰줘")을 이어
+    무장했으니 다시 부르고, 강제 재시도의 set_brightness를 받는다(데이터 v2 v2-b-retry 꼴). 앞 턴은 도구 왕복 없는 평문 거절 쌍이라
+    지금 목록에 set_brightness가 있으면 기록 위생이 뷰에서 뺀다 — 가드는 뷰가 아니라 정리 전 DB 기록에서 잇는다(G47, 실제 경로)."""
+    _log_rows(monkeypatch, _BRIGHT_REFUSED)
     seen_kw = _kw_stream(monkeypatch, env)
     env.turns.append([("content", "다시 낮췄어요! "), ("message", _msg("다시 낮췄어요! "))])
     env.turns.append([("message", _msg("", [("set_brightness", {"level": 30})]))])
@@ -1027,19 +1046,19 @@ def test_blocked_device_runs_the_triggered_call_and_refuses_the_rest(env, monkey
 
 # ── G43: 말 되풀이 요청이 앞 타이머 요청을 잇지 않는다(타이머 중복) ─────────────────────────────────────────────────
 
-def _timer_pair():
+def _timer_row():
+    """앞 턴: 타이머 30초를 실제로 맞춘 왕복 (사용자, 답, toolTurn) — _log_rows로 격리 DB에 넣는다(G47)."""
     turn = [{"role": "assistant", "content": "", "tool_calls": [{"id": "c9", "type": "function", "function": {
         "name": "set_timer", "arguments": json.dumps({"seconds": 30})}}]},
         {"role": "tool", "tool_call_id": "c9", "content": json.dumps({"ok": True, "output": "타이머 30초"}, ensure_ascii=False)}]
-    return {"id": 1, "user": "타이머 30초 맞춰줘", "assistant": "30초 타이머 맞췄어요!",
-            "toolTurn": _codec.serialize_tool_turn(turn, "30초 타이머 맞췄어요!")}
+    return "타이머 30초 맞춰줘", "30초 타이머 맞췄어요!", _codec.serialize_tool_turn(turn, "30초 타이머 맞췄어요!")
 
 
 @pytest.mark.parametrize("text", ["한 번 더 말해줘", "응? 다시 한 번만 말해줘", "다시 해 줘"])
 def test_restating_the_earlier_timer_does_not_set_it_again(env, monkeypatch, text):
     """앞 턴에 타이머를 맞춘 뒤 "한 번 더 말해줘"(말 되풀이)·"다시 해 줘"에 "맞춰 뒀다고 했어요!"라고 답하면 다시 부르지 않는다 —
     전에는 앞 요청을 이어 무장해 강제 재시도로 set_timer를 또 실행했다(리뷰 재확인, PC·안경 실제 턴 재현)."""
-    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([_timer_pair()], ""))
+    _log_rows(monkeypatch, _timer_row())
     seen_kw = _kw_stream(monkeypatch, env)
     reply = "30초 타이머 맞춰 뒀다고 했어요!"
     env.turns.append([("content", reply + " "), ("message", _msg(reply))])
@@ -1051,7 +1070,7 @@ def test_restating_the_earlier_timer_does_not_set_it_again(env, monkeypatch, tex
 
 def test_restating_the_earlier_timer_on_the_glasses_does_not_set_it_again(env, monkeypatch):
     """같은 꼴을 안경 프로필(supported_tools)에서도 — "응? 다시 한 번만 말해줘"는 앞 타이머 요청을 잇지 않는다."""
-    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([_timer_pair()], ""))
+    _log_rows(monkeypatch, _timer_row())
     seen_kw = _kw_stream(monkeypatch, env)
     reply = "30초 타이머 맞춰 뒀다고 했어요!"
     env.turns.append([("content", reply + " "), ("message", _msg(reply))])
@@ -1171,3 +1190,72 @@ def test_forced_retry_cap_without_streaming_in_thinking_mode_is_fixed(monkeypatc
     assert opts(ctx, True, use_think=False, streaming=False)["max_response_tokens"] == 160
     monkeypatch.setattr(server_config.LLM, "JARVIS_FORCED_RETRY_THINK_BUDGET", 512)
     assert opts(ctx, True, use_think=True, streaming=False)["max_response_tokens"] == 672
+
+
+
+# ── G47: 실서버 F 재측정 — 기록 위생이 뺀 거절 쌍의 요청 잇기 · 수용된 강제 재시도의 한마디 정화 ─────────────────────────────
+
+def test_bare_retry_after_a_dropped_refusal_pair_marks_a_lookup_only_done_claim(env, monkeypatch):
+    """실서버 F 5번: 앞 턴이 평문 거절 쌍(기록 위생이 뷰에서 뺀다)이면 모델은 앞 요청을 못 보고 list_timers만 부른 뒤 "다시 실행했어요"라고
+    했고 꼬리도 없었다 — 가드는 정리 전 기록에서 "밝기 30으로 낮춰줘"를 이어, 도구 뒤 2차 검사가 꼬리를 붙인다(G47)."""
+    _log_rows(monkeypatch, _BRIGHT_REFUSED)
+    _kw_stream(monkeypatch, env)
+    env.turns.append([("message", _msg("", [("list_timers", {})]))])
+    reply = "네, 지금 다시 실행했어요. 이번엔 성공할 거예요!"
+    env.turns.append([("content", reply + " "), ("message", _msg(reply))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "타이머 없음"})
+
+    _run(ws, {"text": "설정에서 허용했어. 다시 해 줘", "jarvis": _glass()}, during=resolve)
+    assert [f["name"] for f in ws.frames("tool_request")] == ["list_timers"]
+    assert _texts(ws) == ["네, 지금 다시 실행했어요.", "이번엔 성공할 거예요!", _dg.NOT_EXECUTED_NOTE]
+
+
+def test_accepted_forced_retry_say_is_cleaned_and_not_repeated(env, monkeypatch):
+    """실서버 "계산기 켜줘"(11세그먼트): 수용된 강제 재시도의 한마디에 </think>·</invoke> 조각과 도구 실행 전 "실행했어요"가 나가고
+    마무리 답이 같은 말을 또 했다 — 한마디는 태그를 걷고 완료 주장 문장을 버린 것만, 마무리 답의 되풀이 문장은 다시 내보내지 않는다(G47).
+    도구 왕복 기록(toolTurn)의 한마디도 정화한 것이다."""
+    seen_kw = _kw_stream(monkeypatch, env)
+    first = "네, 멜리사님! 계산기 앱 실행했어요. 이제 바로 쓰시면 돼요!"
+    env.turns.append([("content", first + " "), ("message", _msg(first))])
+    say = "네, 멜리사님! 계산기 앱 실행했어요. 근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요. </think> </invoke> "
+    env.turns.append([("content", say), ("message", _msg(say, [("launch_app", {"name_or_path": "calc"})]))])
+    final = "네, 멜리사님! 계산기 켜드렸어요. 근데 딴생각하지 말고 빨리 일 마무리해요."
+    env.turns.append([("content", final + " "), ("message", _msg(final))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "launched"})
+
+    _run(ws, {"text": "계산기 켜줘", "jarvis": _jarvis()}, during=resolve)
+    req = ws.frames("tool_request")
+    assert seen_kw[1]["tool_choice"] == "required" and [f["name"] for f in req] == ["launch_app"] and req[0]["say"] == ""
+    assert _texts(ws) == ["네, 멜리사님!", "근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요.", "계산기 켜드렸어요."]
+    saved = _codec.deserialize_tool_turn(env.tool_turns[0])
+    assert saved["messages"][0]["content"] == "네, 멜리사님! 근데 멜리사님, 딴생각하지 말고 빨리 일 마무리해요."
+    assert saved["final"] == "계산기 켜드렸어요."
+
+
+def test_accepted_forced_retry_with_only_a_done_claim_uses_the_default_say(env, monkeypatch):
+    """정화하고 남는 한마디가 없으면 모델이 한마디를 안 낸 것과 같다 — tool_request say는 모델 원문("맞춰놨어요! </think>")이 아니라
+    기본 문구(default_say)다(G47)."""
+    seen_kw = _kw_stream(monkeypatch, env)
+    env.turns.append([("content", "30초 타이머 맞춰놨어요! "), ("message", _msg("30초 타이머 맞춰놨어요!"))])
+    say = "30초 타이머 맞춰놨어요! </think> "
+    env.turns.append([("content", say), ("message", _msg(say, [("set_timer", {"seconds": 30})]))])
+    env.turns.append([("content", "30초 타이머 맞췄어요! "), ("message", _msg("30초 타이머 맞췄어요!"))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()}, during=resolve)
+    req = ws.frames("tool_request")
+    assert seen_kw[1]["tool_choice"] == "required" and [f["name"] for f in req] == ["set_timer"]
+    assert req[0]["say"] == chat.jarvis_turn.jarvis_tools.default_say("set_timer", "tc0")
+    assert _texts(ws) == ["30초 타이머 맞췄어요!"]
