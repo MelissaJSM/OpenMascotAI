@@ -388,3 +388,24 @@ def test_bare_retry_takes_the_target_of_the_latest_request():
     g = done_guard.DoneGuard("설정에서 허용했어. 다시 해 줘", GLASS_SUP, supported=set(GLASS_CLIENT), history=["밝기 30으로 낮춰줘"])
     assert g.armed and not g.device_blocked and g.accepts(_calls("set_brightness"))
     assert not done_guard.DoneGuard("설정에서 허용했어. 다시 해 줘", GLASS_SUP, supported=set(GLASS_CLIENT)).armed
+
+
+
+# ── G43: 말 되풀이 요청은 무장하지 않는다 · 성공한 일의 반복 요청에서 "~했다고 했어요"는 완료 주장이 아니다 ──────────────────────
+
+def test_speech_repeat_requests_do_not_inherit_and_arm():
+    history = [("타이머 30초 맞춰줘", True)]
+    for text in ("한 번 더 말해줘", "응? 다시 한 번만 말해줘", "노래 한 번 더 불러줘", "고마워, 다시 해 볼게"):
+        g = done_guard.DoneGuard(text, PC, history=history)
+        assert not g.armed and not g.should_retry("30초 타이머 맞춰 뒀다고 했어요!", held=True), text
+
+
+def test_repeat_after_a_success_does_not_take_a_restated_done_as_a_claim():
+    """앞 요청이 성공한 뒤의 "다시 해 줘"는 같은 작업 반복 요청이다(무장) — 그래도 "맞춰 뒀다고 했어요"(되풀이 말)는 새 완료 주장이
+    아니라 다시 부르지 않는다(타이머 중복 방지). 새로 맞췄다는 말은 그대로 본다. 앞 요청이 실패였으면 되풀이 말도 완료 주장이다."""
+    g = done_guard.DoneGuard("다시 해 줘", PC, history=[("타이머 30초 맞춰줘", True)])
+    assert g.armed
+    assert not g.should_retry("30초 타이머 맞춰 뒀다고 했어요!", held=True)
+    assert g.should_retry("30초 타이머 다시 맞췄어요!", held=True)
+    failed = done_guard.DoneGuard("다시 해 줘", PC, history=[("타이머 30초 맞춰줘", False)])
+    assert failed.should_retry("30초 타이머 맞춰 뒀다고 했어요!", held=True)

@@ -56,9 +56,11 @@ class DoneGuard:
     def __init__(self, user_text, tools: Iterable[dict], enabled: bool = True, supported=None, history=()):
         """user_text: 사용자 발화 원문. tools: 이번 턴에 실은 OpenAI tools. enabled=False면 무장하지 않는다(web_only 턴).
         supported: 클라가 보낸 jarvis.supported_tools 집합(schema.supported_client_tools) — 있으면 기기 거절 판정을 켠다.
-        history: 뷰의 앞 사용자 발화(최근 것부터) — 대상 없는 재시도 말("다시 해 줘")이면 가장 최근 요청의 대상을 잇는다(G41)."""
+        history: 뷰의 앞 사용자 발화(최근 것부터 — 글자 또는 (글자, 그 왕복에 성공한 행동 도구가 있었나)) — 대상 없는 재시도 말("다시
+        해 줘")이면 가장 최근 요청의 대상을 잇는다(G41). 이은 요청이 이미 성공했으면 같은 작업 반복 요청이라, 앞서 한 일을 되풀이 말하는
+        문장("맞춰 뒀다고 했어요")은 완료 주장으로 보지 않는다(G43 — 강제 재시도가 같은 일을 또 하지 않게)."""
         names = frozenset(t["function"]["name"] for t in tools or [])
-        self._user = claims.effective_request(user_text, history)
+        self._user, self._repeat = claims.inherited_request(user_text, history)
         self._enabled = bool(enabled)
         self._categories = {get_tool(n).category for n in names if get_tool(n) is not None}
         self._web = "web_search" in names
@@ -76,9 +78,14 @@ class DoneGuard:
         self.armed = self._enabled and (self._can_do or self._info or self.device_blocked)
         self.retried = False
 
+    def _judged(self, text) -> str:
+        """판정할 답 — 성공한 일의 반복 요청이면 앞서 한 일을 되풀이 말하는 문장은 뺀다(G43)."""
+        text = str(text or "")
+        return claims.strip_restated(text) if self._repeat else text
+
     def _false_done(self, text) -> bool:
         """할 수 있는 요청에 도구 없이 완료·약속을 말했는가."""
-        return self._can_do and claims.is_false_done(self._user, text, None)
+        return self._can_do and claims.is_false_done(self._user, self._judged(text), None)
 
     def should_retry(self, reply_text, held: bool) -> bool:
         """도구 호출 없이 끝난 답을 버리고 도구를 강제해 다시 부를까 — 한 번만. held=False(이미 말로 나감)면 글자 툴콜만 본다.
@@ -107,7 +114,7 @@ class DoneGuard:
         wrong_mode = claims.asks_jarvis_mode(text)      # "자비스 모드를 켜 주시면" — 이미 자비스 턴이라 틀린 거절이다
         if claims.claims_unable(text) and not wrong_mode:
             return None
-        if wrong_mode or claims.has_text_tool_call(text) or claims.is_false_done(self._user, text, None):
+        if wrong_mode or claims.has_text_tool_call(text) or claims.is_false_done(self._user, self._judged(text), None):
             return device_refusal(self._user)
         return None
 
@@ -166,7 +173,7 @@ class DoneGuard:
     def note_on_restore(self, first_reply) -> bool:
         """강제 재시도 결과를 받지 않아 첫 답으로 되돌릴 때 꼬리(NOT_EXECUTED_NOTE)를 붙일까 — 첫 답이 완료·약속이었거나 글자 툴콜이었다."""
         text = str(first_reply or "")
-        return claims.has_text_tool_call(text) or claims.is_false_done(self._user, text, None)
+        return claims.has_text_tool_call(text) or claims.is_false_done(self._user, self._judged(text), None)
 
     def still_false(self, reply_text) -> bool:
         """재시도한 뒤에도 도구 없이 완료·약속을 말했거나 또 읽지 못한 툴콜 글자로 끝났는가 — 그러면 답에 NOT_EXECUTED_NOTE를 붙인다."""
@@ -178,7 +185,7 @@ class DoneGuard:
         if held or self.retried or not self.armed:
             return False
         if self.device_blocked:
-            return claims.is_false_done(self._user, reply_text, None)
+            return claims.is_false_done(self._user, self._judged(reply_text), None)
         return self._false_done(reply_text)
 
     def false_after_tools(self, reply_text, executed) -> bool:
@@ -187,7 +194,7 @@ class DoneGuard:
         if not self._enabled:
             return False
         results = [(name, bool(ok)) for name, _args, ok, _error in executed or ()]
-        return claims.false_done_after_tools(self._user, reply_text, results)
+        return claims.false_done_after_tools(self._user, self._judged(reply_text), results)
 
 
 class HoldingEmitter:

@@ -85,8 +85,9 @@ _GROUP_SPECS = (
     # '설정'은 행동 동사(열어·켜·띄워·바꿔·들어가)와 붙을 때만 — "설정에서 허용했어. 다시 해 줘"는 설정 요청이 아니다(G41, 데이터 v2).
     # 맨 '설정'은 열어·켜·띄워·들어가와 바로 붙을 때만 — "공유기 설정 좀 바꿔줘"(다른 물건의 설정)는 PC 설정 창 요청이 아니다
     ("settings", "system",
-     r"(설정\s?(창|페이지|화면|메뉴)|(디스플레이|블루투스|와이파이|소리|사운드|업데이트|네트워크|윈도우|앱)\s?설정|설정에서)"
-     r"[^.!?\n]{0,10}?(열어|켜|띄워|바꿔|들어가|보여|이동|가\s?줘)|"
+     r"(설정\s?(창|페이지|화면|메뉴|앱)|(디스플레이|블루투스|와이파이|소리|사운드|업데이트|네트워크|윈도우|앱)\s?설정|설정에서)"
+     r"[^.!?\n]{0,10}?(열어|켜|띄워|바꿔|들어가|보여|이동|가\s?줘|확인)|"
+     r"(디스플레이|블루투스|와이파이|소리|사운드|업데이트|네트워크|윈도우|앱)\s?설정\s?(창|페이지|화면)?\s?(좀|쫌)[\s.!~]*$|"
      r"(?<![가-힣])설정" + _OBJ + r"(열어|켜|띄워|들어가|보여)",
      ("open_settings_page", "mascot"), "설정 창 열기는"),
     ("brightness", "display", r"밝기|(화면|모니터)" + _OBJ + r"(어둡게|밝게|어두워|밝아)", ("set_brightness",), "밝기 조절은"),
@@ -307,25 +308,60 @@ def _groups_of(text: str) -> Tuple[_Group, ...]:
 
 # 대상 없는 재시도 말 — "다시 해 줘", "설정에서 허용했어. 다시 해 줘", "한 번 더", "재시도"(G41). 대상은 뷰에서 가장 최근의 대상 있는
 # 사용자 요청에서 잇는다(effective_request — 재시도 말이 이어지면 그 앞으로 거슬러 가고, 대상 없는 다른 말이 끼면 끊는다).
-_RETRY_RE = re.compile(r"다시\s?(해|시도|부탁|한\s?번)|한\s?번\s?더|재시도")
+# 재시도 말은 동작을 다시 시키는 꼴만이다(G43): "다시 해 줘/해줘", "한 번 더 해 줘", "재시도해 줘", "다시 시도해 줘", "다시 해 봐".
+# 말·소리를 되풀이하라는 말("한 번 더 말해줘", "다시 한 번만 말해줘", "노래 한 번 더 불러줘")과 1인칭("다시 해 볼게")은 아니다 — 앞
+# 요청(타이머)을 이어 받아 무장하면 "맞춰 뒀다고 했어요"를 완료 주장으로 보고 강제 재시도로 타이머를 또 맞췄다(리뷰 재확인).
+_RETRY_RE = re.compile(r"(다시|한\s?번\s?더)\s?(한\s?번\s?(만|더)?\s?)?(해|시도해)\s?(줘|줄래|주세요|주라|봐|보세요|볼래)(?![가-힣])"
+                       r"|재시도(해)?\s?(줘|줄래|주세요|주라|부탁)|(다시|한\s?번\s?더)\s?부탁")
+_SPEECH_RE = re.compile(r"말해|말씀|얘기|이야기|설명|들려|읽어|불러|알려|보여")
+_SELF_TRY_RE = re.compile(r"해\s?볼게|해\s?보겠|해\s?봐야|할게|해야겠")
 
 
 def bare_retry(text) -> bool:
-    """대상 묶음 없이 다시 해 달라는 말인가."""
-    return bool(_RETRY_RE.search(_unquote(text))) and not _groups(text)
+    """대상 묶음 없이 동작을 다시 시키는 말인가(말·소리 되풀이·1인칭 꼴은 아니다)."""
+    s = _unquote(text)
+    return (bool(_RETRY_RE.search(s)) and not _SPEECH_RE.search(s) and not _SELF_TRY_RE.search(s)
+            and not _groups(text))
+
+
+def _history_item(item) -> Tuple[str, bool]:
+    """history 한 칸 → (사용자 발화, 그 왕복에 성공한 행동 도구가 있었나). 글자만 주면 성공 여부는 모른다(False)."""
+    if isinstance(item, (tuple, list)):
+        return str(item[0] if item else ""), bool(len(item) > 1 and item[1])
+    return str(item or ""), False
+
+
+def inherited_request(text, history=()) -> Tuple[str, bool]:
+    """(대상 판정에 쓸 요청, 이은 요청의 기록에 성공한 행동 호출이 있었나) — 대상 없는 재시도 말이면 history(뷰의 앞 사용자 발화,
+    최근 것부터 — 글자 또는 (글자, 성공)) 중 가장 최근의 대상 있는 요청을 잇는다. 재시도 말이 이어지면 그 앞으로 거슬러 가고(그 사이
+    성공도 센다), 대상 없는 다른 말이 끼면 끊는다. 재시도 말이 아니면 (그대로, False)."""
+    text = str(text or "")
+    if not bare_retry(text):
+        return text, False
+    succeeded = False
+    for item in history or ():
+        prev, ok = _history_item(item)
+        succeeded = succeeded or ok
+        if bare_retry(prev):
+            continue
+        return (prev, succeeded) if _groups(prev) else (text, False)
+    return text, False
 
 
 def effective_request(text, history=()) -> str:
-    """대상 판정에 쓸 요청 — 대상 없는 재시도 말이면 history(뷰의 앞 사용자 발화, 최근 것부터) 중 가장 최근의 대상 있는 요청, 아니면 그대로."""
-    text = str(text or "")
-    if not bare_retry(text):
-        return text
-    for prev in history or ():
-        prev = str(prev or "")
-        if bare_retry(prev):
-            continue
-        return prev if _groups(prev) else text
-    return text
+    """대상 판정에 쓸 요청(inherited_request의 앞 칸)."""
+    return inherited_request(text, history)[0]
+
+
+# 앞서 한 일을 되풀이 말하는 문장 — "맞춰 뒀다고 했어요", "해 뒀다니까요", "켰잖아요"(G43). 성공한 일을 다시 해 달라는 말에 이렇게 답하면
+# 새 완료 주장이 아니다(DoneGuard가 그 문장을 빼고 본다).
+_RESTATED_RE = re.compile(r"다고\s?(했|말했|말씀|그랬)|다니까|다구요|다고요|댔잖|(았|었|였|했|췄|켰|껐|뒀|놨|웠|렸)잖아")
+
+
+def strip_restated(text) -> str:
+    """답에서 앞서 한 일을 되풀이 말하는 문장을 뺀 글."""
+    return " ".join(x.strip() for x in _SENTENCE_RE.findall(str(text or ""))
+                    if x.strip() and not _RESTATED_RE.search(x))
 
 
 def request_categories(text) -> FrozenSet[str]:

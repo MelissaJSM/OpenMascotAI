@@ -52,7 +52,7 @@ from Core.db.sql import DatabaseManager
 from Core.runtime import access_guard
 import Core.speech.audio_store as audio_store
 import Core.runtime.server_config as server_config
-from Core.jarvis import done_guard
+from Core.jarvis import claims, done_guard
 from Core.server.handlers import chat_support as cs
 from Core.server.handlers import common
 from Core.server.stream_session import stream_sessions
@@ -141,6 +141,20 @@ def _tool_payloads(msgs) -> list:
         except (TypeError, ValueError):
             payload = {}
         out.append(payload if isinstance(payload, dict) else {})
+    return out
+
+
+def _view_requests(recent_logs) -> list:
+    """뷰의 앞 사용자 발화(최근 것부터)와 그 왕복에 성공한 행동 도구가 있었는지 — [(발화, 성공)]. 관찰·알림이 먼저 건넨 말은 뺀다.
+    허위 완료 가드가 대상 없는 재시도 말("다시 해 줘")의 대상을 잇고(G41), 성공한 일의 반복이면 되풀이 말을 완료 주장으로 보지 않는다(G43)."""
+    out = []
+    for pair in reversed(recent_logs or []):
+        user = pair.get("user")
+        if not user or user == memory.BACKGROUND_EVENT_USER:
+            continue
+        data = tool_turn_codec.deserialize_tool_turn(pair.get("toolTurn"))
+        results = tool_turn_codec.call_results(data) if data else []
+        out.append((user, any(ok and not claims.is_query_tool(name) for name, ok in results)))
     return out
 
 
@@ -700,9 +714,8 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
 
     return SimpleNamespace(max_calls=max_calls, tool_timeout=tool_timeout,
                            confirm_wait=confirm_wait, use_lora=use_lora,
-                           # 뷰의 앞 사용자 발화(최근 것부터) — 허위 완료 가드가 대상 없는 재시도 말의 대상을 잇는다(G41)
-                           history_users=[p.get("user") for p in reversed(recent_logs or [])
-                                          if p.get("user") and p.get("user") != memory.BACKGROUND_EVENT_USER],
+                           # 뷰의 앞 사용자 발화와 그 왕복의 성공 여부(최근 것부터) — 허위 완료 가드가 재시도 말의 대상을 잇는다(G41·G43)
+                           history_users=_view_requests(recent_logs),
                            tools=tools, tools_tokens=tools_tokens, replay_names=mode.replay_names,
                            valid_paths=valid_paths, messages=messages,
                            # 컨텍스트 가드가 떨굴 수 있는 히스토리 블록(user로 시작하는 묶음)별 메시지 수 —

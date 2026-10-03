@@ -1021,3 +1021,40 @@ def test_blocked_device_runs_the_triggered_call_and_refuses_the_rest(env, monkey
     _run(ws, {"text": "크롬 꺼줘, 소리 때문에 시끄러워", "jarvis": _glass()}, during=resolve)
     assert [f["name"] for f in ws.frames("tool_request")] == ["set_volume"]
     assert _texts(ws)[-1] == "소리 줄였어요!"
+
+
+
+# ── G43: 말 되풀이 요청이 앞 타이머 요청을 잇지 않는다(타이머 중복) ─────────────────────────────────────────────────
+
+def _timer_pair():
+    turn = [{"role": "assistant", "content": "", "tool_calls": [{"id": "c9", "type": "function", "function": {
+        "name": "set_timer", "arguments": json.dumps({"seconds": 30})}}]},
+        {"role": "tool", "tool_call_id": "c9", "content": json.dumps({"ok": True, "output": "타이머 30초"}, ensure_ascii=False)}]
+    return {"id": 1, "user": "타이머 30초 맞춰줘", "assistant": "30초 타이머 맞췄어요!",
+            "toolTurn": _codec.serialize_tool_turn(turn, "30초 타이머 맞췄어요!")}
+
+
+@pytest.mark.parametrize("text", ["한 번 더 말해줘", "응? 다시 한 번만 말해줘", "다시 해 줘"])
+def test_restating_the_earlier_timer_does_not_set_it_again(env, monkeypatch, text):
+    """앞 턴에 타이머를 맞춘 뒤 "한 번 더 말해줘"(말 되풀이)·"다시 해 줘"에 "맞춰 뒀다고 했어요!"라고 답하면 다시 부르지 않는다 —
+    전에는 앞 요청을 이어 무장해 강제 재시도로 set_timer를 또 실행했다(리뷰 재확인, PC·안경 실제 턴 재현)."""
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([_timer_pair()], ""))
+    seen_kw = _kw_stream(monkeypatch, env)
+    reply = "30초 타이머 맞춰 뒀다고 했어요!"
+    env.turns.append([("content", reply + " "), ("message", _msg(reply))])
+    env.turns.append([("message", _msg("", [("set_timer", {"seconds": 30})]))])     # 강제 재시도가 부를 것(소비되면 안 된다)
+    ws = FakeWebSocket()
+    _run(ws, {"text": text, "jarvis": _jarvis()})
+    assert len(seen_kw) == 1 and ws.frames("tool_request") == [] and _texts(ws) == [reply]
+
+
+def test_restating_the_earlier_timer_on_the_glasses_does_not_set_it_again(env, monkeypatch):
+    """같은 꼴을 안경 프로필(supported_tools)에서도 — "응? 다시 한 번만 말해줘"는 앞 타이머 요청을 잇지 않는다."""
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([_timer_pair()], ""))
+    seen_kw = _kw_stream(monkeypatch, env)
+    reply = "30초 타이머 맞춰 뒀다고 했어요!"
+    env.turns.append([("content", reply + " "), ("message", _msg(reply))])
+    env.turns.append([("message", _msg("", [("set_timer", {"seconds": 30})]))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "응? 다시 한 번만 말해줘", "jarvis": _glass()})
+    assert len(seen_kw) == 1 and ws.frames("tool_request") == [] and _texts(ws) == [reply]

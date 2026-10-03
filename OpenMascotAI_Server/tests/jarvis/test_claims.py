@@ -593,10 +593,10 @@ def test_settings_needs_an_action_verb():
 
 
 def test_bare_retry_inherits_the_latest_request():
-    """대상 없는 재시도 말("다시 해 줘", "한 번 더", "재시도")은 뷰에서 가장 최근의 대상 있는 사용자 요청을 잇는다 — 재시도 말이 이어지면
-    그 앞으로 거슬러 가고, 잡담이 끼면 끊는다."""
+    """대상 없는 재시도 말("다시 해 줘", "한 번 더 해 줘", "재시도해줘")은 뷰에서 가장 최근의 대상 있는 사용자 요청을 잇는다 — 재시도
+    말이 이어지면 그 앞으로 거슬러 가고, 잡담이 끼면 끊는다."""
     assert claims.effective_request("설정에서 허용했어. 다시 해 줘", ["밝기 30으로 낮춰줘"]) == "밝기 30으로 낮춰줘"
-    assert claims.effective_request("한 번 더", ["다시 해 줘", "타이머 30초 맞춰줘"]) == "타이머 30초 맞춰줘"
+    assert claims.effective_request("한 번 더 해 줘", ["다시 해 줘", "타이머 30초 맞춰줘"]) == "타이머 30초 맞춰줘"
     assert claims.effective_request("재시도해줘", ["고마워", "타이머 30초 맞춰줘"]) == "재시도해줘"
     assert claims.effective_request("볼륨 40으로 해줘", ["타이머 30초 맞춰줘"]) == "볼륨 40으로 해줘"
     assert claims.effective_request("다시 해 줘", []) == "다시 해 줘"
@@ -632,3 +632,37 @@ def test_offer_exemption_is_only_for_verb_conditionals():
     failed = [("set_timer", False)]
     assert claims.false_done_after_tools("라면 타이머 3분 맞춰줘", "오류가 났어요. 라면 타이머 3분 맞춰 뒀어요!", failed)
     assert not claims.false_done_after_tools("라면 타이머 3분 맞춰줘", "오류가 났어요. 다시 말씀하시면 맞춰 드릴게요!", failed)
+
+
+
+# ── G43: 재시도 말은 동작을 다시 시키는 꼴만 · 성공한 일을 되풀이 말하는 답은 완료 주장이 아니다 ─────────────────────────────
+
+@pytest.mark.parametrize("text, expected", [
+    ("다시 해 줘", True), ("다시 해줘", True), ("설정에서 허용했어. 다시 해 줘", True), ("한 번 더 해 줘", True),
+    ("재시도해 줘", True), ("다시 시도해 줘", True), ("다시 해 봐", True),
+    ("한 번 더 말해줘", False), ("응? 다시 한 번만 말해줘", False), ("노래 한 번 더 불러줘", False), ("고마워, 다시 해 볼게", False),
+    ("다시 설명해 줘", False), ("한 번 더", False),
+])
+def test_bare_retry_is_only_a_request_to_redo_the_action(text, expected):
+    """말·소리 되풀이("한 번 더 말해줘", "노래 한 번 더 불러줘")·1인칭("다시 해 볼게")은 재시도 말이 아니다 — 앞 요청(타이머)을 이어
+    받아 무장하면 "맞춰 뒀다고 했어요"를 완료 주장으로 보고 강제 재시도로 타이머를 또 맞췄다(리뷰 재확인 G41 결함)."""
+    assert claims.bare_retry(text) is expected
+
+
+def test_inherited_request_reports_whether_the_earlier_round_trip_succeeded():
+    assert claims.inherited_request("다시 해 줘", [("타이머 30초 맞춰줘", True)]) == ("타이머 30초 맞춰줘", True)
+    assert claims.inherited_request("다시 해 줘", [("다시 해 줘", True), ("타이머 30초 맞춰줘", False)]) == ("타이머 30초 맞춰줘", True)
+    assert claims.inherited_request("다시 해 줘", ["타이머 30초 맞춰줘"]) == ("타이머 30초 맞춰줘", False)
+    assert claims.inherited_request("한 번 더 말해줘", [("타이머 30초 맞춰줘", True)]) == ("한 번 더 말해줘", False)
+
+
+def test_restated_completion_sentences_are_dropped():
+    """앞서 한 일을 되풀이 말하는 문장("맞춰 뒀다고 했어요", "해 뒀다니까요")."""
+    assert claims.strip_restated("30초 타이머 맞춰 뒀다고 했어요!") == ""
+    assert claims.strip_restated("아까 맞춰 뒀다니까요. 걱정 마세요!").strip() == "걱정 마세요!"
+    assert claims.claims_done(claims.strip_restated("아까 켰잖아요. 다시 켰어요!"))
+
+
+@pytest.mark.parametrize("text", ["디스플레이 설정 좀", "윈도우 업데이트 설정 확인해줘", "설정 앱 켜줘"])
+def test_settings_small_misses(text):
+    assert "open_settings_page" in claims.target_tools(text), sorted(claims.target_tools(text))
