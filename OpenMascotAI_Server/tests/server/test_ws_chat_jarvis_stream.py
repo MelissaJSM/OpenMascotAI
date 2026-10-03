@@ -1156,3 +1156,18 @@ def test_thinking_mode_forced_retry_runs_a_tool_after_a_long_think(env, monkeypa
     _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis(), "think": True}, during=resolve)
     assert seen_kw[1]["tool_choice"] == "required" and "max_response_tokens" not in seen_kw[1]
     assert [f["name"] for f in ws.frames("tool_request")] == ["set_timer"] and _texts(ws) == ["30초 타이머 맞췄어요!"]
+
+
+# ── G46: 비스트리밍 생각 모드의 강제 재시도 고정 상한 — 반복 감지가 없는 경로 ────────────────────────────────────────
+
+def test_forced_retry_cap_without_streaming_in_thinking_mode_is_fixed(monkeypatch):
+    """비스트리밍 생각 모드는 생각 예산 설정이 없어도 고정 상한 160 + 1,024(G46), 스트리밍은 G45 그대로(상한 해제)."""
+    ctx = SimpleNamespace(web_only=False)
+    monkeypatch.setattr(server_config.LLM, "PROVIDER_MODE", "local")
+    monkeypatch.setattr(server_config.LLM, "JARVIS_FORCED_RETRY_THINK_BUDGET", None, raising=False)
+    opts = chat.jarvis_turn._llm_options
+    assert opts(ctx, True, use_think=True, streaming=False)["max_response_tokens"] == 1184
+    assert "max_response_tokens" not in opts(ctx, True, use_think=True, streaming=True)
+    assert opts(ctx, True, use_think=False, streaming=False)["max_response_tokens"] == 160
+    monkeypatch.setattr(server_config.LLM, "JARVIS_FORCED_RETRY_THINK_BUDGET", 512)
+    assert opts(ctx, True, use_think=True, streaming=False)["max_response_tokens"] == 672

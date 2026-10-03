@@ -1349,8 +1349,9 @@ def test_legacy_forced_retry_without_a_tool_is_capped_and_restores_the_first_ans
 
 
 
-def test_legacy_thinking_mode_forced_retry_has_no_small_cap(env, monkeypatch):
-    """비스트리밍도 생각 모드면 강제 재시도에 160토큰 상한을 걸지 않는다(생각 예산 설정이 없을 때, G45)."""
+def test_legacy_thinking_mode_forced_retry_has_a_generous_fixed_cap(env, monkeypatch):
+    """비스트리밍 생각 모드는 160토큰 상한 대신 넉넉한 고정 상한(160 + 기본 생각 예산 1,024) — 비스트리밍에는 반복 감지·RetryBuffer가
+    없어 상한을 풀면 한도 없이 길어질 수 있다(G46). 생각 예산 설정이 있으면 그 값을 쓴다."""
     monkeypatch.setattr(server_config.LLM, "JARVIS_FORCED_RETRY_THINK_BUDGET", None, raising=False)
     seen_kw = _kw_turn(monkeypatch, [_msg("30초 타이머 맞춰놨어요!"), _msg("", [("set_timer", {"seconds": 30})]),
                                      _msg("30초 타이머 맞췄어요!")])
@@ -1360,4 +1361,6 @@ def test_legacy_thinking_mode_forced_retry_has_no_small_cap(env, monkeypatch):
         await _resolve_next(ws, output="ok")
 
     _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis(), "think": True}, resolver=resolver)
-    assert seen_kw[1]["tool_choice"] == "required" and "max_response_tokens" not in seen_kw[1]
+    assert seen_kw[1]["tool_choice"] == "required"
+    assert seen_kw[1]["max_response_tokens"] == (server_config.LLM.JARVIS_FORCED_RETRY_MAX_TOKENS
+                                                 + server_config.LLM.JARVIS_FORCED_RETRY_THINK_FALLBACK) == 1184

@@ -204,9 +204,10 @@ def _parse_calls(msg: dict, use_tools) -> list:
     return calls
 
 
-def _llm_options(ctx, force_tools: bool = False, use_think: bool = False) -> dict:
+def _llm_options(ctx, force_tools: bool = False, use_think: bool = False, streaming: bool = True) -> dict:
     """이번 LLM 호출에만 얹는 선택 인자 — 자비스 턴 온도(server_config.LLM.JARVIS_TEMPERATURE, 기본 0.7·web_only 턴 제외, 묶음 S13)와
-    허위 완료 가드 재시도의 도구 강제(tool_choice=required)·생성 상한(G44 — 생각 모드면 생각 예산만큼 더하거나 풀기, G45).
+    허위 완료 가드 재시도의 도구 강제(tool_choice=required)·생성 상한(G44 — 생각 모드면 생각 예산만큼 더하거나 풀기, G45 —
+    반복 감지가 없는 비스트리밍(streaming=False) 생각 모드는 기본 생각 예산으로 고정 상한, G46).
     온도가 None이고 강제가 아니면 키를 넣지 않는다(기동값·auto)."""
     opts = {}
     temperature = getattr(server_config.LLM, "JARVIS_TEMPERATURE", None)
@@ -218,8 +219,11 @@ def _llm_options(ctx, force_tools: bool = False, use_think: bool = False) -> dic
         # 자체로 처리하고(any·auto+끝 지시), 생각 블록이 응답 한도를 함께 쓰는 모델이 많아 작은 상한은 툴콜을 막는다.
         cap = getattr(server_config.LLM, "JARVIS_FORCED_RETRY_MAX_TOKENS", None)
         if use_think and cap:
-            # 생각 토큰이 같은 한도를 쓴다(G45) — 생각 예산이 있으면 그만큼 더하고, 없으면 상한을 풀고 반복 감지·RetryBuffer에 맡긴다
+            # 생각 토큰이 같은 한도를 쓴다(G45) — 생각 예산이 있으면 그만큼 더하고, 없으면 스트리밍은 상한을 풀고 반복 감지·RetryBuffer에
+            # 맡기며, 비스트리밍(반복 감지가 없다)은 기본 생각 예산으로 넉넉한 고정 상한(G46)
             budget = getattr(server_config.LLM, "JARVIS_FORCED_RETRY_THINK_BUDGET", None)
+            if not budget and not streaming:
+                budget = getattr(server_config.LLM, "JARVIS_FORCED_RETRY_THINK_FALLBACK", None)
             cap = int(cap) + int(budget) if budget else None
         if cap and not server_config.is_api_mode():
             opts["max_response_tokens"] = int(cap)
@@ -797,7 +801,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
             msg = await asyncio.to_thread(functools.partial(
                 llm_handler.run_jarvis_turn, ctx.messages, use_tools, use_think,
                 image_paths or None, tools_tokens if use_tools else 0, use_lora,
-                measured, **_llm_options(ctx, force_tools, use_think)
+                measured, **_llm_options(ctx, force_tools, use_think, streaming=False)
             ))
             forced_call, force_tools = force_tools, False
             common.cleanup_temp_images(extra_image_paths)
