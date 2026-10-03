@@ -22,6 +22,8 @@ from __future__ import annotations
 
 from typing import Iterable, List, Optional
 
+from collections import Counter
+
 from Core.jarvis import claims
 from Core.jarvis.catalog import get_tool
 
@@ -77,6 +79,7 @@ class DoneGuard:
                                and not (client_targets & set(supported)) and not (self._targets & names))
         self.armed = self._enabled and (self._can_do or self._info or self.device_blocked)
         self.retried = False
+        self.retry_capped = False       # 강제 재시도가 도구 없이 끝나 첫 답 + 꼬리로 마무리했다(G44 — 프로브가 센다)
 
     def _judged(self, text) -> str:
         """판정할 답 — 성공한 일의 반복 요청이면 앞서 한 일을 되풀이 말하는 문장은 뺀다(G43)."""
@@ -148,6 +151,10 @@ class DoneGuard:
     def mark_retried(self) -> None:
         self.retried = True
 
+    def mark_retry_capped(self) -> None:
+        """강제 재시도가 도구 없이 끝났다(생성 상한·같은 문장 반복으로 끊김 포함, G44) — 턴 루프가 재시도 결과를 버리고 첫 답으로 마무리할 때."""
+        self.retry_capped = True
+
     def accepts(self, calls) -> bool:
         """강제 재시도로 나온 호출을 실행해도 되는가 — 전부 요청 대상 도구(대상을 모르면 요청 카테고리, 정보 질문이면 웹 검색)
         안이어야 하고, 행동 요청에 조회 도구만 왔으면 받지 않는다(묶음 S13 — "타이머 맞춰줘"에 list_timers만 부르고 "맞춰놨어요").
@@ -195,6 +202,40 @@ class DoneGuard:
             return False
         results = [(name, bool(ok)) for name, _args, ok, _error in executed or ()]
         return claims.false_done_after_tools(self._user, self._judged(reply_text), results)
+
+
+# 강제 재시도에서 같은 문장이 이만큼 나오면 생성을 일찍 끊는다(G44 — required에서 도구 없이 되풀이하는 꼴)
+RETRY_REPEAT_LIMIT = 3
+
+
+class RetryBuffer:
+    """강제 재시도 호출의 문장을 내보내지 않고 모으는 방출기 대역(G44) — SegmentEmitter.emit과 같은 모양. 툴콜이 나오면 턴 루프가
+    release로 한마디를 내보내고, 툴콜 없이 끝나면 버린다(첫 답 + 꼬리). 같은 문장(공백 무시)이 RETRY_REPEAT_LIMIT번 나오면 stop을 세워
+    생성을 일찍 끊는다(stop: threading.Event — _consume_jarvis_stream의 프로듀서가 본다)."""
+
+    def __init__(self, stop, limit: int = RETRY_REPEAT_LIMIT):
+        self._stop = stop
+        self._limit = limit
+        self._counts: Counter = Counter()
+        self.sentences: List[str] = []
+        self.repeated = False
+
+    async def emit(self, sentence: str) -> bool:
+        self.sentences.append(sentence)
+        key = " ".join(str(sentence or "").split())
+        self._counts[key] += 1
+        if key and self._counts[key] >= self._limit and not self.repeated:
+            self.repeated = True
+            self._stop.set()
+        return True
+
+    async def release(self, emitter) -> bool:
+        """모은 문장을 emitter로 내보낸다(툴콜이 나왔을 때의 한마디) — 하나라도 실패(취소)하면 False."""
+        held, self.sentences = self.sentences, []
+        ok = True
+        for s in held:
+            ok = await emitter.emit(s) and ok
+        return ok
 
 
 class HoldingEmitter:

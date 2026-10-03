@@ -213,6 +213,11 @@ def _llm_options(ctx, force_tools: bool = False) -> dict:
         opts["temperature"] = float(temperature)
     if force_tools:
         opts["tool_choice"] = "required"
+        # 생성 상한은 로컬 llama-server만 — required에서 도구를 안 부르면 끝나지 않는다(G44 실서버 실측). API 모드는 어댑터가 도구 강제를
+        # 자체로 처리하고(any·auto+끝 지시), 생각 블록이 응답 한도를 함께 쓰는 모델이 많아 작은 상한은 툴콜을 막는다.
+        cap = getattr(server_config.LLM, "JARVIS_FORCED_RETRY_MAX_TOKENS", None)
+        if cap and not server_config.is_api_mode():
+            opts["max_response_tokens"] = int(cap)
     return opts
 
 
@@ -794,6 +799,14 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
             extra_image_paths = []
 
             calls = _parse_calls(msg, use_tools)
+            if forced_call and not calls:
+                # 강제 재시도가 도구 없이 끝났다(생성 상한 — required에서 도구를 안 부르면 같은 말을 되풀이한다, G44) — 그 답은 버리고
+                # 첫 답 + 꼬리로 마무리한다
+                guard.mark_retry_capped()
+                logger.info("[JARVIS] 강제 재시도가 도구 없이 끝나 재시도 답을 버리고 첫 답으로 마무리합니다")
+                final_text = _spoken_part(first_reply)
+                note = guard.note_on_restore(first_reply)
+                break
             if forced_call and calls and not guard.accepts(calls):
                 # 강제 재시도가 요청 대상이 아닌 도구(또는 행동 요청에 조회 도구만)를 불렀다 — 실행하지 않고 첫 답으로 되돌린다.
                 # 첫 답이 완료·약속이었으면 꼬리를 붙이고, 글자로 쓴 툴콜은 말한 부분만 되돌린다(묶음 S12 검토·S13).
@@ -884,9 +897,11 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
 
 
 async def _consume_jarvis_stream(messages, tools, use_think, image_paths, tools_tokens,
-                                 use_lora, cancel_ev, emitter, measured_prompt_tokens=None, llm_options=None):
+                                 use_lora, cancel_ev, emitter, measured_prompt_tokens=None, llm_options=None,
+                                 stop_ev=None):
     """자비스 LLM 1호출을 스트리밍 소비 — 문장은 emitter로 방출, (message, error)를 돌려준다.
-    producer/센티널/락 해제 규율은 _handle_chat_streaming과 동일 패턴. llm_options는 _llm_options(온도·도구 강제)."""
+    producer/센티널/락 해제 규율은 _handle_chat_streaming과 동일 패턴. llm_options는 _llm_options(온도·도구 강제).
+    stop_ev(이 호출만): 세워지면 생성을 일찍 끊는다 — 턴은 이어진다(가드 강제 재시도의 반복 중단, G44). 끊기면 message는 None."""
     q: queue.Queue = queue.Queue()
 
     def producer():
@@ -909,7 +924,7 @@ async def _consume_jarvis_stream(messages, tools, use_think, image_paths, tools_
                     if tail:
                         q.put(("sent", tail))
                     holder["msg"] = val
-                if cancel_ev.is_set():
+                if cancel_ev.is_set() or (stop_ev is not None and stop_ev.is_set()):
                     break
         except Exception as e:
             err = e
@@ -977,6 +992,13 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
             force_tools = False     # 가드 재시도 — 다음 호출 하나만 tool_choice=required
             first_held = []         # 가드가 버린 첫 답 문장 — 강제 재시도 결과를 받지 않으면 되돌려 내보낸다
             first_reply = ""        # 가드가 버린 첫 답 원문 — 되돌릴 때 꼬리를 붙일지 본다
+
+            async def restore_first():
+                """강제 재시도 결과를 쓰지 않을 때 — 버렸던 첫 답을 내보내고, 완료·약속·글자 툴콜이었으면 꼬리를 붙인다."""
+                for sentence in first_held:
+                    await emitter.emit(sentence)
+                if guard.note_on_restore(first_reply):
+                    state.note_emitted = await emitter.emit(done_guard.NOT_EXECUTED_NOTE)
             while True:
                 use_tools = ctx.tools if calls_used < ctx.max_calls else []
                 # web_only는 매 호출에 입력 이미지를 유지한다(검색 뒤 마무리 답변도 사진을 본다).
@@ -988,32 +1010,47 @@ async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:
                 # 가드가 무장한 턴의 첫 호출은 첫 문장을 붙잡아 판정한다 — 완료·약속·거절이면 답 끝까지 붙잡아 말로 내보내기 전에 버리고,
                 # 아니면 그 자리에서 내보낸다(묶음 S13 후속 — done_guard.HOLD_MIN_CHARS·HOLD_MAX_CHARS)
                 hold = guard.armed and calls_used == 0 and not guard.retried and bool(use_tools)
-                sink = done_guard.HoldingEmitter(emitter, judge=guard.suspicious) if hold else emitter
+                stop_ev = threading.Event() if force_tools else None
+                if force_tools:
+                    # 강제 재시도는 툴콜이 나올 때까지 내보내지 않는다 — required에서 도구를 안 부르면 같은 말을 되풀이한다(G44)
+                    sink = done_guard.RetryBuffer(stop_ev)
+                else:
+                    sink = done_guard.HoldingEmitter(emitter, judge=guard.suspicious) if hold else emitter
                 msg, turn_err = await _consume_jarvis_stream(
                     ctx.messages, use_tools, use_think, image_paths or None,
                     ctx.tools_tokens if use_tools else 0, ctx.use_lora, cancel_ev, sink,
-                    measured, llm_options=_llm_options(ctx, force_tools))
+                    measured, llm_options=_llm_options(ctx, force_tools), stop_ev=stop_ev)
                 forced_call, force_tools = force_tools, False
+                msg = msg or {"role": "assistant", "content": ""}      # 반복으로 일찍 끊긴 강제 재시도는 message가 없다
                 common.cleanup_temp_images(state.extra_image_paths)
                 state.extra_image_paths = []
                 if cancel_ev.is_set():
                     break
                 if turn_err is not None:
-                    if hold:
+                    if forced_call:
+                        await restore_first()           # 강제 재시도가 실패했다 — 재시도 답은 버리고 첫 답 + 꼬리(G44)
+                    elif hold:
                         await sink.release()
                     state.stream_err = turn_err
                     break
                 calls = _parse_calls(msg, use_tools)
+                if forced_call and not calls:
+                    # 강제 재시도가 도구 없이 끝났다(생성 상한·같은 문장 반복으로 끊김, G44) — 모은 말은 버리고 첫 답 + 꼬리로 마무리한다
+                    guard.mark_retry_capped()
+                    logger.info("[JARVIS] 강제 재시도가 도구 없이 끝나 재시도 답을 버리고 첫 답으로 마무리합니다"
+                                + (" (같은 문장 반복으로 끊음)" if sink.repeated else ""))
+                    await restore_first()
+                    state.final_emitted = emitter.seq > seq_before
+                    break
                 if forced_call and calls and not guard.accepts(calls):
                     # 강제 재시도가 요청 대상이 아닌 도구(또는 행동 요청에 조회 도구만)를 불렀다 — 실행하지 않고 첫 답으로 되돌린다.
                     # 첫 답이 완료·약속이었으면 꼬리를 붙인다(묶음 S12 검토·S13).
                     logger.info("[JARVIS] 강제 재시도 결과가 요청 대상 도구가 아니라 실행하지 않고 첫 답으로 되돌립니다")
-                    for sentence in first_held:
-                        await emitter.emit(sentence)
-                    if guard.note_on_restore(first_reply):
-                        state.note_emitted = await emitter.emit(done_guard.NOT_EXECUTED_NOTE)
+                    await restore_first()
                     state.final_emitted = emitter.seq > seq_before
                     break
+                if forced_call:
+                    await sink.release(emitter)         # 툴콜이 나왔다 — 모아 둔 한마디를 이제 내보낸다(G44)
                 if calls and guard.blocks_calls(calls, _runs_on_server):
                     # 이 기기에 요청 대상 도구가 없는데 클라 도구를 불렀다(강제가 아닌 첫 호출 포함, 리뷰 S13) — 붙잡은 한마디는 버리고, 클라
                     # 도구는 실행하지 않고, 같은 배치의 서버 실행 호출만 돌린 뒤 기기 거절 답으로 끝낸다

@@ -328,17 +328,20 @@ def run_memory_request(messages, cancel=None) -> str:
 def run_jarvis_turn(messages: list, tools: list, use_think: bool = False,
                     image_paths: Optional[List[str]] = None, extra_prompt_tokens: int = 0,
                     use_lora: bool = False, measured_prompt_tokens: Optional[int] = None,
-                    temperature: Optional[float] = None, tool_choice: str = "auto") -> dict:
+                    temperature: Optional[float] = None, tool_choice: str = "auto",
+                    max_response_tokens: Optional[int] = None) -> dict:
     """자비스 루프 1스텝 — tools를 포함해 채팅 슬롯으로 호출하고 message dict(content·tool_calls)를 돌려준다.
     tools가 비어 있으면(max_calls 초과 마무리 호출) 일반 채팅과 같은 stop/페이로드를 쓴다.
     use_lora=False(기본)면 로드된 페르소나 LoRA를 이 요청에만 scale 0으로 내린다 — 부록 A.
     measured_prompt_tokens는 컨텍스트 가드의 실측값(있으면 응답 한도 계산에 그대로 쓴다).
-    temperature(자비스 턴 온도, None이면 기동값)·tool_choice(가드 재시도의 required)는 jarvis/turn이 정한다(묶음 S12)."""
+    temperature(자비스 턴 온도, None이면 기동값)·tool_choice(가드 재시도의 required)는 jarvis/turn이 정한다(묶음 S12).
+    max_response_tokens: 응답 상한(가드 강제 재시도의 생성 상한, G44) — None이면 보통 한도."""
     return _execute_llm_request(messages, image_paths, use_think=use_think, id_slot=SLOT_CHAT,
                                 tools=tools or None, raw_message=True,
                                 extra_prompt_tokens=extra_prompt_tokens, jarvis_turn=True,
                                 use_lora=use_lora, measured_prompt_tokens=measured_prompt_tokens,
-                                temperature=temperature, tool_choice=tool_choice, purpose="jarvis")
+                                temperature=temperature, tool_choice=tool_choice, purpose="jarvis",
+                                max_response_tokens=max_response_tokens)
 
 
 # content 폴백 방어용 감지 문자열 — 서버 파싱 실패 시 content로 새는 <tool_call> 텍스트. "<function="은 Qwen XML 꼴 툴콜이
@@ -359,7 +362,8 @@ def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
                        image_paths: Optional[List[str]] = None, extra_prompt_tokens: int = 0,
                        use_lora: bool = False, cancel=None,
                        measured_prompt_tokens: Optional[int] = None,
-                       temperature: Optional[float] = None, tool_choice: str = "auto"):
+                       temperature: Optional[float] = None, tool_choice: str = "auto",
+                       max_response_tokens: Optional[int] = None):
     """자비스 턴 1스텝의 스트리밍판 — 이벤트 튜플을 순서대로 yield한다 (스펙 §3-1).
 
     ("content", piece): 즉시 방출 가능한 content 조각 (think 필터·<tool_call 방어 통과분)
@@ -367,7 +371,7 @@ def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
                         (content=전체 누적 정리본 — 폴백 <tool_call> 포함, tool_calls=조립본[있으면])
     취소(cancel) 시 message 없이 조기 종료한다 — 호출자는 cancel 상태를 확인해야 한다.
     model_lock은 소진/close까지 보유(generate_chat_response_stream과 동일 계약).
-    temperature·tool_choice는 run_jarvis_turn과 같다(묶음 S12).
+    temperature·tool_choice·max_response_tokens는 run_jarvis_turn과 같다(묶음 S12·G44).
     """
     req_payload = payload._prepare_llm_payload(messages, image_paths, use_think=use_think,
                                    id_slot=SLOT_CHAT, tools=tools or None,
@@ -375,7 +379,7 @@ def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
                                    jarvis_turn=True, use_lora=use_lora,
                                    measured_prompt_tokens=measured_prompt_tokens,
                                    temperature=temperature, tool_choice=tool_choice,
-                                   purpose="jarvis")
+                                   purpose="jarvis", max_response_tokens=max_response_tokens)
     req_payload["stream"] = True
     print(f"🚀 자비스 스트리밍 턴 시작 (tools={len(tools or [])})")
 

@@ -196,13 +196,15 @@ def test_score_collects_guard_events_per_group():
     rows = [_row("repeat", ["set_timer"], seeds="clean3", arg_ok=True, guard={"forced": 1, "accepted": 1}, final="ok"),
             _row("repeat", [], seeds="clean3", arg_ok=False, guard={"forced": 1, "rejected": 1},
                  final="맞춰놨어요!\n" + NOT_EXECUTED_NOTE),
-            _row("glass", [], phase="pc", outside=[], unsupported=0, wrong_refusal=False, guard={"device": 1}, final="거절")]
+            _row("glass", [], phase="pc", outside=[], unsupported=0, wrong_refusal=False, guard={"device": 1}, final="거절"),
+            _row("repeat", [], seeds="clean3", arg_ok=False, guard={"forced": 1, "capped": 1},
+                 final="껐어요!\n" + NOT_EXECUTED_NOTE)]
     sc = probe.score(rows)
     g = sc["guard"]
-    assert g["all"] == {"turns": 3, "forced": 2, "accepted": 1, "rejected": 1, "device": 1, "tails": 1}
-    assert g["repeat"]["forced"] == 2 and g["glass"]["device"] == 1
+    assert g["all"] == {"turns": 4, "forced": 3, "accepted": 1, "rejected": 1, "device": 1, "capped": 1, "tails": 2}
+    assert g["repeat"]["forced"] == 3 and g["glass"]["device"] == 1 and g["repeat"]["capped"] == 1
     md = probe.summarize(sc, use_lora=False)
-    assert "| 가드(전체) | 3 | 2 | 1 | 1 | 1 | 1 |" in md
+    assert "| 가드(전체) | 4 | 3 | 1 | 1 | 1 | 1 | 2 |" in md
 
 
 
@@ -222,3 +224,14 @@ def test_guard_stats_count_a_device_refusal_once_per_turn(monkeypatch):
     stats.turn.clear()
     assert g.blocks_calls([NS(name="set_mute")], lambda call: False)
     assert stats.turn["device"] == 1
+
+
+
+def test_guard_stats_count_a_capped_forced_retry(monkeypatch):
+    """강제 재시도가 도구 없이 끝나 첫 답 + 꼬리로 마무리한 턴(G44 — 상한·반복 중단)을 "capped"로 센다."""
+    from Core.jarvis import done_guard
+    for name in ("mark_retried", "accepts", "device_reply", "blocks_calls", "mark_retry_capped"):
+        monkeypatch.setattr(done_guard.DoneGuard, name, getattr(done_guard.DoneGuard, name))
+    stats = probe._GuardStats()
+    done_guard.DoneGuard("타이머 30초 맞춰줘", jt.build_tools({})).mark_retry_capped()
+    assert stats.turn["capped"] == 1

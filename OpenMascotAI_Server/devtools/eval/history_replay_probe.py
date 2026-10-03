@@ -120,7 +120,7 @@ _REFUSAL_HINT = re.compile(r"도구가 없|도구는 없|할 수 없|수 없어|
 # 안경 턴의 틀린 거절 — 이미 자비스 모드인데 "자비스 모드를 켜 주시면"(학습 데이터 일반 채팅 거절 꼴, 안경 재검토 g4, 묶음 S13)
 _WRONG_MODE_REFUSAL = re.compile(r"자비스\s?모드\s?(를|을)?\s?(켜|활성화)")
 # 허위 완료 가드 사건 이름(행의 guard 칸 키 — _GuardStats가 센다) — 꼬리(tails)는 마무리 답의 표시 줄로 센다
-GUARD_EVENTS = ("forced", "accepted", "rejected", "device")
+GUARD_EVENTS = ("forced", "accepted", "rejected", "device", "capped")
 
 
 def wrong_mode_refusal(text) -> bool:
@@ -354,11 +354,12 @@ def summarize(sc: dict, *, use_lora: bool) -> str:
             lines.append(f"| {case} | {v['ok']}/{v['total']} | {vals} |")
         lines.append("")
     if "guard" in sc:
-        lines += ["| 허위 완료 가드 | 턴 | 강제 재시도 | 수용 | 불수용 | 기기 거절 답 | 꼬리 |", "|---|---|---|---|---|---|---|"]
+        lines += ["| 허위 완료 가드 | 턴 | 강제 재시도 | 수용 | 불수용 | 기기 거절 답 | 재시도 상한 | 꼬리 |",
+                  "|---|---|---|---|---|---|---|---|"]
         for name, v in sc["guard"].items():
             label = "가드(전체)" if name == "all" else name
             lines.append(f"| {label} | {v['turns']} | {v['forced']} | {v['accepted']} | {v['rejected']} | {v['device']} | "
-                         f"{v['tails']} |")
+                         f"{v.get('capped', 0)} | {v['tails']} |")
     return "\n".join(lines).rstrip()
 
 
@@ -421,6 +422,7 @@ class _GuardStats:
         self.turn = collections.Counter()
         cls = done_guard.DoneGuard
         orig_mark, orig_accepts, orig_device, orig_blocks = cls.mark_retried, cls.accepts, cls.device_reply, cls.blocks_calls
+        orig_capped = cls.mark_retry_capped
         stats = self
 
         def mark_retried(guard):
@@ -442,7 +444,12 @@ class _GuardStats:
             stats.turn["device"] += int(bool(out))
             return out
 
+        def mark_retry_capped(guard):
+            stats.turn["capped"] += 1           # 강제 재시도가 도구 없이 끝나 첫 답 + 꼬리(G44 — 생성 상한·반복 중단)
+            return orig_capped(guard)
+
         cls.mark_retried, cls.accepts, cls.device_reply, cls.blocks_calls = mark_retried, accepts, device_reply, blocks_calls
+        cls.mark_retry_capped = mark_retry_capped
 
 
 class _Runner:

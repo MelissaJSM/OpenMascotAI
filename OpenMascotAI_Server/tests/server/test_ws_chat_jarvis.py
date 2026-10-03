@@ -1205,7 +1205,8 @@ def test_legacy_guard_retries_a_false_done_with_tools_forced(env, monkeypatch):
     _run(ws, {"text": "타이머 60초 맞춰줘", "jarvis": _jarvis()}, resolver=resolver)
     assert [r["name"] for r in ws.requests] == ["set_timer"]
     # 자비스 턴 온도 기본 0.7(묶음 S13)은 매 호출에, 도구 강제는 재시도 호출 하나에만
-    assert seen_kw[1] == {"temperature": 0.7, "tool_choice": "required"}
+    assert seen_kw[1] == {"temperature": 0.7, "tool_choice": "required",
+                          "max_response_tokens": server_config.LLM.JARVIS_FORCED_RETRY_MAX_TOKENS}
     assert seen_kw[0] == {"temperature": 0.7} and seen_kw[2] == {"temperature": 0.7}
     assert next(f for f in ws.sent if f.get("op") == "chat_result")["llm_response"] == "맞췄어요!"
 
@@ -1334,3 +1335,14 @@ def test_legacy_blocked_device_does_not_run_an_unforced_wrong_tool(env, monkeypa
     _run(ws, {"text": "다크 모드 켜줘", "jarvis": glass})
     assert len(seen_kw) == 1 and ws.requests == []
     assert _result(ws) == _dg.device_refusal("다크 모드 켜줘")
+
+
+
+# ── G44: 비스트리밍도 강제 재시도에 같은 상한 · 도구 없이 끝나면 첫 답 + 꼬리 ───────────────────────────────────────
+
+def test_legacy_forced_retry_without_a_tool_is_capped_and_restores_the_first_answer(env, monkeypatch):
+    seen_kw = _kw_turn(monkeypatch, [_msg("다크 모드 껐어요!"), _msg("다크 모드 껐어요! 이제 눈이 편하실 거예요. " * 30)])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "다크 모드 꺼줘", "jarvis": _jarvis()})
+    assert seen_kw[1]["max_response_tokens"] == server_config.LLM.JARVIS_FORCED_RETRY_MAX_TOKENS
+    assert _result(ws) == "다크 모드 껐어요!\n" + _dg.NOT_EXECUTED_NOTE

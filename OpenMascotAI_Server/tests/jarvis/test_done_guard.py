@@ -409,3 +409,28 @@ def test_repeat_after_a_success_does_not_take_a_restated_done_as_a_claim():
     assert g.should_retry("30초 타이머 다시 맞췄어요!", held=True)
     failed = done_guard.DoneGuard("다시 해 줘", PC, history=[("타이머 30초 맞춰줘", False)])
     assert failed.should_retry("30초 타이머 맞춰 뒀다고 했어요!", held=True)
+
+
+
+# ── G44: 강제 재시도 버퍼 — 내보내지 않고 모으며, 같은 문장이 세 번이면 생성을 끊는다 ─────────────────────────────
+
+def test_retry_buffer_never_emits_and_stops_on_a_repeated_sentence():
+    import threading
+    stop = threading.Event()
+    buf = done_guard.RetryBuffer(stop)
+
+    async def go():
+        for s in ("다크 모드 껐어요!", "이제 편하실 거예요.", "다크 모드 껐어요!", "다크 모드  껐어요!"):
+            await buf.emit(s)
+
+    asyncio.run(go())
+    assert stop.is_set() and buf.repeated and len(buf.sentences) == 4
+    calm = done_guard.RetryBuffer(threading.Event())
+    asyncio.run(calm.emit("타이머 맞출게요."))
+    assert not calm.repeated and calm.sentences == ["타이머 맞출게요."]
+
+
+def test_mark_retry_capped_is_a_guard_event():
+    g = done_guard.DoneGuard("타이머 30초 맞춰줘", PC)
+    g.mark_retry_capped()
+    assert g.retry_capped

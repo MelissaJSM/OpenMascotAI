@@ -694,16 +694,17 @@ def test_guard_discards_a_false_done_and_retries_with_tools_forced(env, monkeypa
 
 
 def test_guard_marks_an_answer_that_is_still_false_after_the_retry(env, monkeypatch):
-    """다시 불러도 도구 없이 완료를 말하면 답 끝에 표시 문장을 붙인다 — 로그에는 한 줄 따로(프롬프트 뷰가 걷어낸다)."""
+    """다시 불러도 도구 없이 끝나면 재시도 답은 버리고(내보내지도 않는다 — G44) 첫 답 끝에 표시 문장을 붙인다 — 로그에는 한 줄 따로
+    (프롬프트 뷰가 걷어낸다)."""
     from Core.jarvis import done_guard
     _kw_stream(monkeypatch, env)
     env.turns.append([("content", "네, 60초 타이머 맞춰놨어요! "), ("message", _msg("네, 60초 타이머 맞춰놨어요! "))])
     env.turns.append([("content", "네, 맞춰놨어요! "), ("message", _msg("네, 맞춰놨어요! "))])
     ws = FakeWebSocket()
     _run(ws, {"text": "타이머 60초 맞춰줘", "jarvis": _jarvis()})
-    assert [x["text"] for x in ws.frames("chat_segment")] == ["네, 맞춰놨어요!", done_guard.NOT_EXECUTED_NOTE]
+    assert [x["text"] for x in ws.frames("chat_segment")] == ["네, 60초 타이머 맞춰놨어요!", done_guard.NOT_EXECUTED_NOTE]
     assert ws.frames("chat_end")[0]["llm_response"].endswith(done_guard.NOT_EXECUTED_NOTE)
-    assert env.logged[0][1] == "네, 맞춰놨어요!\n" + done_guard.NOT_EXECUTED_NOTE
+    assert env.logged[0][1] == "네, 60초 타이머 맞춰놨어요!\n" + done_guard.NOT_EXECUTED_NOTE
 
 
 def test_guard_leaves_plain_chat_and_honest_answers_alone(env, monkeypatch):
@@ -1058,3 +1059,65 @@ def test_restating_the_earlier_timer_on_the_glasses_does_not_set_it_again(env, m
     ws = FakeWebSocket()
     _run(ws, {"text": "응? 다시 한 번만 말해줘", "jarvis": _glass()})
     assert len(seen_kw) == 1 and ws.frames("tool_request") == [] and _texts(ws) == [reply]
+
+
+
+# ── G44: 강제 재시도가 도구 없이 같은 말을 되풀이하면(실서버 실측) — 상한·내보내지 않기·반복 조기 중단·첫 답 + 꼬리 ─────────────────
+
+def test_forced_retry_without_a_tool_is_capped_and_never_spoken(env, monkeypatch):
+    """tool_choice=required에서 모델이 도구를 안 부르면 컨텍스트 한도까지 같은 말을 되풀이했다(실서버 4건, 585~4,188토큰·12~80초,
+    전부 스트리밍으로 나감). 강제 재시도에는 생성 상한을 걸고, 툴콜이 나올 때까지 내보내지 않으며, 같은 문장이 세 번이면 일찍 끊고,
+    재시도 결과는 버리고 첫 답 + 꼬리로 끝낸다(G44)."""
+    import time as _time
+    seen_kw, pulled = [], []
+
+    def fake(messages, tools, use_think=False, image_paths=None, extra_prompt_tokens=0, use_lora=False, cancel=None,
+             measured_prompt_tokens=None, **kw):
+        seen_kw.append(kw)
+        if len(seen_kw) == 1:
+            yield ("content", "다크 모드 껐어요! ")
+            yield ("message", _msg("다크 모드 껐어요! "))
+            return
+        for i in range(500):
+            pulled.append(i)
+            _time.sleep(0.01)                  # 생성 속도 흉내 — 끊지 않으면 5초
+            yield ("content", "다크 모드 껐어요! 이제 눈이 편하실 거예요. ")
+        yield ("message", _msg("다크 모드 껐어요! " * 500))
+
+    monkeypatch.setattr(chat.llm_handler, "stream_jarvis_turn", fake)
+    ws = FakeWebSocket()
+    t0 = _time.perf_counter()
+    _run(ws, {"text": "다크 모드 꺼줘", "jarvis": _jarvis()})
+    elapsed = _time.perf_counter() - t0
+    assert seen_kw[1]["tool_choice"] == "required"
+    assert seen_kw[1]["max_response_tokens"] == server_config.LLM.JARVIS_FORCED_RETRY_MAX_TOKENS
+    assert _texts(ws) == ["다크 모드 껐어요!", _dg.NOT_EXECUTED_NOTE]
+    assert len(pulled) < 30 and elapsed < 3.0
+
+
+def test_forced_retry_releases_its_say_once_the_tool_call_comes(env, monkeypatch):
+    """강제 재시도가 한마디와 함께 툴콜을 내면 그때 한마디를 내보내고 도구를 돌린다(버퍼는 툴콜이 나올 때까지만)."""
+    seen_kw = _kw_stream(monkeypatch, env)
+    env.turns.append([("content", "네, 30초 타이머 맞춰놨어요! "), ("message", _msg("네, 30초 타이머 맞춰놨어요! "))])
+    env.turns.append([("content", "타이머 맞출게요. "), ("message", _msg("타이머 맞출게요. ", [("set_timer", {"seconds": 30})]))])
+    env.turns.append([("content", "30초 타이머 맞췄어요! "), ("message", _msg("30초 타이머 맞췄어요! "))])
+    ws = FakeWebSocket()
+
+    async def resolve():
+        req = await ws.next_request()
+        tool_waiter.resolve("c1", req["call_id"], {"call_id": req["call_id"], "ok": True, "output": "ok"})
+
+    _run(ws, {"text": "타이머 30초 맞춰줘", "jarvis": _jarvis()}, during=resolve)
+    assert seen_kw[1]["tool_choice"] == "required" and [f["name"] for f in ws.frames("tool_request")] == ["set_timer"]
+    assert _texts(ws) == ["타이머 맞출게요.", "30초 타이머 맞췄어요!"]
+
+
+def test_forced_retry_cap_is_for_the_local_server_only(monkeypatch):
+    """생성 상한은 로컬 llama-server의 강제 재시도에만 — API 모드는 도구 강제를 어댑터가 자체로 처리하고(any·auto+지시), 생각 블록이
+    응답 한도를 함께 쓰는 모델이 많아 160토큰이면 툴콜까지 못 갈 수 있다(G44). 재시도 결과를 툴콜 전까지 내보내지 않는 것은 두 모드 같다."""
+    ctx = SimpleNamespace(web_only=False)
+    monkeypatch.setattr(server_config.LLM, "PROVIDER_MODE", "local")
+    assert chat.jarvis_turn._llm_options(ctx, True)["max_response_tokens"] == server_config.LLM.JARVIS_FORCED_RETRY_MAX_TOKENS
+    assert "max_response_tokens" not in chat.jarvis_turn._llm_options(ctx, False)
+    monkeypatch.setattr(server_config.LLM, "PROVIDER_MODE", "api")
+    assert "max_response_tokens" not in chat.jarvis_turn._llm_options(ctx, True)
