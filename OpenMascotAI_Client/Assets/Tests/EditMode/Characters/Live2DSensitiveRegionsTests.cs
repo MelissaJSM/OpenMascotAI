@@ -60,11 +60,48 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(chin - Live2DSensitiveRegions.ChestTop * H, r.Chest.Value.yMax, 1e-4f);
         }
 
-        [Test]
-        public void Estimate_MouthAboveEyes_YieldsNothing()
+        static void AssertSameRegions(Live2DSensitiveRegions expected, Live2DSensitiveRegions actual)
         {
+            Assert.AreEqual(expected.Chest, actual.Chest, "가슴");
+            Assert.AreEqual(expected.Lower, actual.Lower, "아래");
+            Assert.AreEqual(expected.Head, actual.Head, "머리");
+            Assert.AreEqual(expected.Body, actual.Body, "몸");
+        }
+
+        [Test]
+        public void Estimate_WithUsableMouth_ReportsMouthUsed()
+        {
+            Assert.IsTrue(Live2DSensitiveRegions.Estimate(Eyes, Mouth, FullBody).MouthUsed);
+            Assert.IsFalse(Live2DSensitiveRegions.Estimate(Eyes, null, FullBody).MouthUsed);
+        }
+
+        [Test]
+        public void Estimate_MouthAboveEyes_IgnoresTheMouth()
+        {
+            // 입 모양 파라미터가 눈썹을 같이 움직이는 모델에서 "입"이 눈 위로 잡힌다 — 통째로 포기하지 않고 입 없이 추정한다.
             var badMouth = Rect.MinMaxRect(-0.03f, 1.1f, 0.03f, 1.14f);
             var r = Live2DSensitiveRegions.Estimate(Eyes, badMouth, FullBody);
+            Assert.IsTrue(r.Head.HasValue);
+            Assert.IsFalse(r.MouthUsed);
+            AssertSameRegions(Live2DSensitiveRegions.Estimate(Eyes, null, FullBody), r);
+        }
+
+        [Test]
+        public void Estimate_MouthTooCloseBelowEyes_IgnoresTheMouth()
+        {
+            // 눈 높이(0.06)의 0.3배(0.018)도 안 떨어진 "입" — 눈·눈썹과 섞인 것이다.
+            var tooClose = Rect.MinMaxRect(-0.03f, 0.98f, 0.03f, 1.0f);   // 중심 0.99, 눈 중심 1.0
+            var r = Live2DSensitiveRegions.Estimate(Eyes, tooClose, FullBody);
+            Assert.IsFalse(r.MouthUsed);
+            AssertSameRegions(Live2DSensitiveRegions.Estimate(Eyes, null, FullBody), r);
+        }
+
+        [Test]
+        public void Estimate_HeadTallerThanTheModel_YieldsNothing()
+        {
+            // 눈을 잘못 짚어(다른 부위가 섞여) "눈"이 세로로 길면 머리가 모델보다 커진다 — 엉뚱한 영역을 내느니 없는 편이 낫다.
+            var hugeEyes = Rect.MinMaxRect(-0.3f, 0.5f, 0.4f, 1.03f);   // 높이 0.53 → d = 0.85, H = 2.37 > 모델 키 1.9
+            var r = Live2DSensitiveRegions.Estimate(hugeEyes, null, FullBody);
             Assert.IsFalse(r.Chest.HasValue); Assert.IsFalse(r.Lower.HasValue);
             Assert.IsFalse(r.Head.HasValue); Assert.IsFalse(r.Body.HasValue);
             Assert.IsNull(r.Classify(new Vector2(0f, 0.5f), true, true, true, true));

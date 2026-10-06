@@ -33,6 +33,8 @@ namespace OpenMascotAI.Characters.AutoGen
         public const float MinHeightFrac = 0.1f;
         /// <summary>입 드로어블을 못 찾았을 때 d = 눈 바운즈 높이 × 이 값.</summary>
         public const float MouthlessEyeHeightFactor = 1.6f;
+        /// <summary>눈–입 간격이 눈 바운즈 높이의 이 배수에 못 미치면 입을 믿지 않는다(실측 2026-10-06: Lucia 0.68·hiyori 1.1·LiveroiD 1.25배).</summary>
+        public const float MinMouthGapPerEyeHeight = 0.3f;
 
         /// <summary>머리 = 턱 ~ 눈 + HeadTopAboveEye×H(머리카락 여유), 좌우 ±HeadHalfWidth×H. 몸 = 모델 바닥 ~ 턱, 모델 폭 전체(스펙 자동 파츠 그룹 §3).</summary>
         public const float HeadTopAboveEye = 0.9f, HeadHalfWidth = 0.8f;
@@ -45,19 +47,28 @@ namespace OpenMascotAI.Characters.AutoGen
         public Rect? Head { get; private set; }
         /// <summary>몸 영역(모델 로컬) — 모델 바닥부터 턱까지 폭 전체. 가슴·아래 띠가 이 안에 겹친다.</summary>
         public Rect? Body { get; private set; }
+        /// <summary>입 위치를 추정에 썼는가 — 입을 못 찾았거나 믿기 어려워 눈 높이로 대신했으면 false(진단 문구용).</summary>
+        public bool MouthUsed { get; private set; }
 
         /// <summary>
-        /// 눈 바운즈(필수)·입 바운즈(없으면 눈 높이로 대체)·모델 전체 바운즈에서 네 영역을 추정한다. 눈–입 간격 d가 0 이하면
-        /// 아무 영역도 없는 인스턴스를 돌려준다(예외 없음). 각 영역은 모델 바운즈로 클램프하고 너무 납작하면 버린다.
+        /// 눈 바운즈(필수)·입 바운즈(없거나 믿기 어려우면 눈 높이로 대체)·모델 전체 바운즈에서 네 영역을 추정한다.
+        /// 입이 눈보다 위거나 눈에 바짝 붙어 있으면(<see cref="MinMouthGapPerEyeHeight"/>) 입을 잘못 짚은 것으로 보고 버린다 —
+        /// 입 모양 파라미터가 눈썹·볼을 같이 움직이는 모델에서 통째로 포기하지 않기 위해서다.
+        /// 눈 높이가 0이거나 추정한 머리가 모델보다 크면(눈에 다른 부위가 섞임) 아무 영역도 없는 인스턴스를 돌려준다(예외 없음).
+        /// 각 영역은 모델 바운즈로 클램프하고 너무 납작하면 버린다.
         /// </summary>
         public static Live2DSensitiveRegions Estimate(Rect eyes, Rect? mouth, Rect model)
         {
             var r = new Live2DSensitiveRegions();
             float cx = eyes.center.x, ey = eyes.center.y;
-            float d = mouth.HasValue ? ey - mouth.Value.center.y : eyes.height * MouthlessEyeHeightFactor;
+            float gap = mouth.HasValue ? ey - mouth.Value.center.y : 0f;
+            bool useMouth = mouth.HasValue && gap > 0f && gap >= MinMouthGapPerEyeHeight * eyes.height;
+            float d = useMouth ? gap : eyes.height * MouthlessEyeHeightFactor;
             if (d <= 0f) return r;
-            float my = mouth.HasValue ? mouth.Value.center.y : ey - d;
+            float my = useMouth ? mouth.Value.center.y : ey - d;
             float h = HeadPerEyeMouth * d;
+            if (h > model.height) return r;   // 머리가 모델보다 클 수는 없다 — 엉뚱한 영역을 내느니 없는 편이 낫다
+            r.MouthUsed = useMouth;
             float chin = my - ChinBelowMouth * d;
             r.Head = Clamp(Rect.MinMaxRect(cx - HeadHalfWidth * h, chin, cx + HeadHalfWidth * h, ey + HeadTopAboveEye * h), model, h);
             if (model.yMin < chin) r.Body = Clamp(Rect.MinMaxRect(model.xMin, model.yMin, model.xMax, chin), model, h);

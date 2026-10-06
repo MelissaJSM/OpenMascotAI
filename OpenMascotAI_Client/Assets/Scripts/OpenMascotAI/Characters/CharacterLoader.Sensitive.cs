@@ -99,8 +99,11 @@ namespace OpenMascotAI.Characters
         /// <summary>
         /// 얼굴 앵커 탐지 → 자동 영역(스펙 §3-1·§3-2). 눈(깜빡임 파라미터)·입(립싱크 파라미터)을 최소↔최대로 두 번 갱신해
         /// 정점이 움직인 드로어블을 찾는다. 파라미터는 원래 값으로 되돌린다. 마지막 RefreshParameterStore/ForceUpdateNow 앞에서 부른다.
+        /// model3의 그룹을 그대로 믿지 않는다(2026-10-06, 규칙은 Live2DFaceAnchor): 표준 눈 뜨기·입 벌리기 ID가 있으면 그것만 흔들고,
+        /// 눈 무리에서 동떨어진 드로어블은 빼고, 눈동자(시선) 파라미터로 찾은 자리와 맞춰 본다 — 깜빡임 그룹에 꼬리 파라미터를 넣어 둔
+        /// 모델(LiveroiD_A-Y01)에서 꼬리가 "눈"에 섞여 추정이 통째로 포기되던 것을 막는다.
         /// </summary>
-        static void EstimateSensitiveRegions(LoadedCharacter c, CharacterManifest m, Model3Info info, List<string> diag)
+        static void EstimateSensitiveRegions(LoadedCharacter c, CharacterManifest m, Model3Info info, Live2DRoleMap roleMap, List<string> diag)
         {
             var model = c?.Model;
             if (model == null || m == null) return;
@@ -115,9 +118,24 @@ namespace OpenMascotAI.Characters
                 float eps = canvasH * 0.002f;
 
                 // 눈·입 프로브는 전 드로어블을 본다 — 쉬는 자세에서 숨어 있는 감은 눈 메시가 흔들리면 그것도 눈이다.
-                if (!TryProbeMovedBounds(model, drawables, new HashSet<string>(Live2DOwnedParameters.BlinkOwnedParameterIds(info), StringComparer.Ordinal), eps, out var eyes))
+                var notes = new List<string>();
+                Rect? blinkEyes = null;
+                var eyeIds = Live2DFaceAnchor.EyeProbeIds(Live2DOwnedParameters.BlinkOwnedParameterIds(info));
+                if (Live2DFaceAnchor.TryRobustUnion(ProbeMoved(model, drawables, eyeIds, eps), out var fromBlink, out int dropped))
+                {
+                    blinkEyes = fromBlink;
+                    if (dropped > 0) notes.Add("눈 무리 밖 드로어블 " + dropped + "개 제외");
+                }
+                // 눈동자는 눈 안에 있다 — 깜빡임 쪽이 비었거나 엉뚱한 자리면 눈동자 자리를 눈으로 삼는다.
+                Rect? eyeBall = Live2DFaceAnchor.TryRobustUnion(ProbeMoved(model, drawables, EyeBallIds(roleMap), eps), out var fromEyeBall, out _)
+                    ? fromEyeBall : (Rect?)null;
+                var eyes = Live2DFaceAnchor.ResolveEyes(blinkEyes, eyeBall, out bool usedEyeBall);
+                if (!eyes.HasValue)
                 { diag.Add("민감 부위 자동 영역: 눈이 움직이는 드로어블을 찾지 못해 생략 — 매핑 창에서 수동 지정"); return; }
-                Rect? mouth = TryProbeMovedBounds(model, drawables, new HashSet<string>(Live2DOwnedParameters.MouthOwnedParameterIds(m, info), StringComparer.Ordinal), eps, out var mr) ? mr : (Rect?)null;
+                if (usedEyeBall) notes.Add("눈동자 파라미터로 눈 위치를 잡음");
+                // 입은 이상치를 빼지 않는다 — 영역 상수가 "입 벌리기가 움직이는 것 전부"의 합집합에 맞춰져 있다(Lucia는 얼굴 메시가 같이 움직인다).
+                var mouthIds = Live2DFaceAnchor.MouthProbeIds(Live2DOwnedParameters.MouthOwnedParameterIds(m, info));
+                Rect? mouth = Live2DFaceAnchor.TryUnion(ProbeMoved(model, drawables, mouthIds, eps), out var mr) ? mr : (Rect?)null;
 
                 // 모델 바운즈는 "표시 중인" 드로어블만(스펙 §3-1) — 히트 판정(CharacterHitService.HitTriangles)과 같은
                 // 가시성 신호를 쓴다: SDK는 가시성 변화 시 CubismRenderer.MeshRenderer.enabled만 토글한다.
@@ -132,8 +150,9 @@ namespace OpenMascotAI.Characters
                 }
                 if (!all.HasValue) { diag.Add("민감 부위 자동 영역: 표시 중인 드로어블 정점이 없어 생략"); return; }
 
-                c.SensitiveRegions = Live2DSensitiveRegions.Estimate(eyes, mouth, all.Value);
-                diag.Add("민감 부위 자동 영역: " + c.SensitiveRegions.Describe() + (mouth.HasValue ? "" : " (입 미탐지 → 눈 높이 폴백)"));
+                c.SensitiveRegions = Live2DSensitiveRegions.Estimate(eyes.Value, mouth, all.Value);
+                if (!c.SensitiveRegions.MouthUsed) notes.Add(mouth.HasValue ? "입 위치가 눈과 맞지 않아 눈 높이 폴백" : "입 미탐지 → 눈 높이 폴백");
+                diag.Add("민감 부위 자동 영역: " + c.SensitiveRegions.Describe() + (notes.Count > 0 ? " (" + string.Join(", ", notes) + ")" : ""));
             }
             catch (Exception e)
             {
@@ -142,12 +161,24 @@ namespace OpenMascotAI.Characters
             }
         }
 
-        /// <summary>ids 파라미터를 전부 최소 → 최대로 흔들었을 때 바운즈가 eps 이상 움직인 드로어블들의 합집합 바운즈. 값은 복원한다.</summary>
-        static bool TryProbeMovedBounds(CubismModel model, CubismDrawable[] drawables, HashSet<string> ids, float eps, out Rect bounds)
+        /// <summary>역할 맵이 찾은 눈동자(시선) 파라미터 ID — 표준 ID가 아니어도 cdi3 이름으로 찾은 것까지. 없으면 빈 목록.</summary>
+        static List<string> EyeBallIds(Live2DRoleMap roleMap)
         {
-            bounds = default;
-            var ps = model.Parameters.Where(p => p != null && ids.Contains(p.Id)).ToList();
-            if (ps.Count == 0) return false;
+            var ids = new List<string>();
+            if (roleMap == null) return ids;
+            if (roleMap.Roles.TryGetValue(Live2DRole.EyeBallX, out var x)) ids.Add(x.Id);
+            if (roleMap.Roles.TryGetValue(Live2DRole.EyeBallY, out var y)) ids.Add(y.Id);
+            return ids;
+        }
+
+        /// <summary>ids 파라미터를 전부 최소 → 최대로 흔들었을 때 바운즈가 eps 이상 움직인 드로어블마다 "두 자세의 바운즈 합집합"을 모은다.
+        /// 값은 복원한다. 해당 파라미터가 모델에 없으면 빈 목록(갱신도 하지 않는다).</summary>
+        static List<Rect> ProbeMoved(CubismModel model, CubismDrawable[] drawables, IEnumerable<string> ids, float eps)
+        {
+            var moved = new List<Rect>();
+            var wanted = new HashSet<string>(ids ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
+            var ps = model.Parameters.Where(p => p != null && wanted.Contains(p.Id)).ToList();
+            if (ps.Count == 0) return moved;
             var saved = ps.Select(p => p.Value).ToArray();
             try
             {
@@ -157,18 +188,15 @@ namespace OpenMascotAI.Characters
                 foreach (var p in ps) p.Value = p.MaximumValue;
                 model.ForceUpdateNow();
                 var b = drawables.Select(BoundsOf).ToArray();
-                bool any = false; var acc = new Rect();
                 for (int i = 0; i < drawables.Length; i++)
                 {
                     if (!a[i].HasValue || !b[i].HasValue) continue;
                     var ra = a[i].Value; var rb = b[i].Value;
-                    float moved = Mathf.Max((ra.center - rb.center).magnitude, Mathf.Abs(ra.height - rb.height), Mathf.Abs(ra.width - rb.width));
-                    if (moved < eps) continue;
-                    var u = Union(ra, rb);
-                    acc = any ? Union(acc, u) : u; any = true;
+                    float shift = Mathf.Max((ra.center - rb.center).magnitude, Mathf.Abs(ra.height - rb.height), Mathf.Abs(ra.width - rb.width));
+                    if (shift < eps) continue;
+                    moved.Add(Union(ra, rb));
                 }
-                bounds = acc;
-                return any;
+                return moved;
             }
             finally
             {

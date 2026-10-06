@@ -85,9 +85,13 @@ namespace OpenMascotAI.GUI.Satellite
         /// <summary>다음 LateUpdate에서 바운즈 재계산·Solve·Apply를 강제한다(배율 변경 등 외부 이벤트용).</summary>
         public void MarkDirty() { _dirty = true; }
 
-        // 캐릭터 교체 뒤 배치 한 줄을 남길 시각(Time.unscaledTime, 0 = 예약 없음) — 3D 고정 박스 캡처(바인드 뒤 수 프레임)가 끝난 값을 적으려고 조금 기다린다.
+        // 배치 한 줄(진단 로그)을 남길 시각(Time.unscaledTime, 0 = 예약 없음) — 켜질 때와 캐릭터가 바뀔 때 예약한다.
+        // 3D 고정 박스 캡처(바인드 뒤 수 프레임)가 끝난 값을 적으려고 조금 기다린다.
         float _reportAt;
         const float ReportDelay = 1f;
+
+        /// <summary>켜질 때(부팅)도 첫 배치를 한 줄 남긴다 — 캐릭터를 바꾸지 않고 시작 캐릭터 그대로 쓸 때의 배치도 로그로 볼 수 있게.</summary>
+        void OnEnable() { _reportAt = Time.unscaledTime + ReportDelay; }
 
         /// <summary>
         /// 캐릭터가 바뀌었다 — 좌/우·아이콘 방향 이력을 버리고 새로 정한다. 이력은 "같은 캐릭터가 경계 근처에서 떨릴 때"를 위한 것이라,
@@ -186,7 +190,7 @@ namespace OpenMascotAI.GUI.Satellite
             if (report)
             {
                 _reportAt = 0f;
-                Debug.Log($"[SatelliteLayout] 캐릭터 교체 뒤 배치 — 캐릭터 {FormatRect(input.CharacterRect)} 화면 {Screen.width}x{Screen.height} 쪽 {result.SpeechSide} 배율 {uiScale:F2} " +   // loc-ignore 진단 로그
+                Debug.Log($"[SatelliteLayout] 캐릭터 배치 — 사각형 {FormatRect(input.CharacterRect)} 화면 {Screen.width}x{Screen.height} 쪽 {result.SpeechSide} 배율 {uiScale:F2} " +   // loc-ignore 진단 로그
                           $"머리 윗선 {(input.HasHeadTop ? input.HeadTopY.ToString("F0") : "없음")} 실루엣 {(input.Silhouette != null && input.SilhouetteScale > 0f ? "있음" : "없음")} " +   // loc-ignore
                           $"입력창 {(input.InputVisible ? FormatRect(result.InputRect) : "숨김")} 말풍선 {(input.BubbleVisible ? FormatRect(result.BubbleRect) : "숨김")}");   // loc-ignore
             }
