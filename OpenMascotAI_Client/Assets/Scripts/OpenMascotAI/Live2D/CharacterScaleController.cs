@@ -31,7 +31,7 @@ namespace OpenMascotAI.Live2D
         public CharacterHitService HitService;
         /// <summary>배율 변경 직후 같은 프레임에 바운즈를 다시 계산시킨다.</summary>
         public CharacterScreenBoundsProvider BoundsProvider;
-        /// <summary>위성 UI 배치 엔진 — UiScale 갱신·재배치 요청.</summary>
+        /// <summary>위성 UI 배치 엔진 — 배율이 바뀌면 재배치를 요청한다(위성 UI 크기는 바꾸지 않는다).</summary>
         public GUI.Satellite.SatelliteLayoutEngine Engine;
         /// <summary>UI 위 커서 게이트 — 드래그 컨트롤러와 동일 정책 (UI 위에선 휠 줌 금지).</summary>
         public GUI.Window.ClickThroughController ClickThrough;
@@ -137,7 +137,8 @@ namespace OpenMascotAI.Live2D
             Model.position = ScaleMath.PreserveFoot(
                 Model.position, _footOffsetAtUnit, old, newFactor);
 
-            if (Engine != null) { Engine.UiScale = newFactor; Engine.MarkDirty(); }
+            // 위성 UI는 자리만 다시 잡는다 — 크기는 캐릭터 배율을 따라가지 않는다(SatelliteLayoutEngine.UiScale 고정).
+            if (Engine != null) Engine.MarkDirty();
             if (BoundsProvider != null) BoundsProvider.Recalculate();
 
             if (stage)

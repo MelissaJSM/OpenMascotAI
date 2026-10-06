@@ -2,10 +2,12 @@
 // GUI/Satellite/SatelliteLayoutEngine.cs
 // 캐릭터 주변 위성 UI(감정 카드·말풍선·입력창·상태 패널·아이콘)를 매 프레임 캐릭터 스크린 바운드 기준으로 배치하는 MonoBehaviour.
 // 위치 계산은 Layout/SatelliteLayoutSolver(순수)에 맡기고, 여기는 입력 수집·dirty 판정·RectTransform 적용만 한다.
-// UiRuntimeBootstrap.Core가 Host에 붙여 참조를 배선하고, CharacterScaleController가 UiScale·MarkDirty로 갱신을 요청한다.
+// UiRuntimeBootstrap.Core가 Host에 붙여 참조를 배선하고, CharacterScaleController가 MarkDirty로 재배치를 요청한다.
+// 위성 UI 크기는 캐릭터 배율과 무관하다(UiScale 고정) — 캐릭터를 바꿔도 말풍선·입력창 크기는 같다.
 // EN: Places the satellite UI around the character each frame from its screen bounds. Solving is delegated to
 //     SatelliteLayoutSolver; this component gathers input, skips unchanged frames and applies rects/scales.
-//     Installed by UiRuntimeBootstrap.Core; CharacterScaleController drives UiScale and MarkDirty.
+//     Installed by UiRuntimeBootstrap.Core; CharacterScaleController calls MarkDirty. The satellite UI size is
+//     fixed (UiScale) and does not follow the per-character scale factor.
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using OpenMascotAI.Layout;
@@ -40,8 +42,12 @@ namespace OpenMascotAI.GUI.Satellite
         public float Spacing = SatelliteLayoutSolver.DefaultSpacing;
         /// <summary>화면 가장자리에서 띄우는 최소 여백(px, 스케일 미적용).</summary>
         public float EdgeMargin = 8f;
-        /// <summary>캐릭터 스케일 factor에 연동되는 위성 UI 배율 (ScaleController가 갱신).</summary>
-        public float UiScale = 1f;
+        /// <summary>
+        /// 위성 UI 배율 — 고정값. 캐릭터 배율(캐릭터마다 따로 저장하는 scaleFactor)에 연동하지 않는다.
+        /// 연동하던 때는 캐릭터를 바꿀 때마다 말풍선·입력창이 그 캐릭터의 저장 배율(0.75~1.0 등)로 커졌다 줄었다 했다
+        /// — 배율은 모델마다 기준이 달라(2D는 캔버스 높이, 3D는 실제 키) 화면에서 비슷한 키로 보여도 값이 제각각이다(2026-10-06 제보).
+        /// </summary>
+        public const float UiScale = 1f;
 
         /// <summary>
         /// 입력창 전용 추가 축소 배율. 다른 위성 UI보다 작게 보이도록 UiScale에 곱한다.
@@ -76,8 +82,25 @@ namespace OpenMascotAI.GUI.Satellite
         /// <summary>마지막 Solve가 정한 말풍선·감정 카드의 좌/우. ThinkBalloonView가 꼬리 방향에 쓴다(첫 Solve 전에는 기본값 Left).</summary>
         public HorizontalSide CurrentSpeechSide => _prevSide;
 
-        /// <summary>다음 LateUpdate에서 바운즈 재계산·Solve·Apply를 강제한다(캐릭터 교체·배율 변경 등 외부 이벤트용).</summary>
+        /// <summary>다음 LateUpdate에서 바운즈 재계산·Solve·Apply를 강제한다(배율 변경 등 외부 이벤트용).</summary>
         public void MarkDirty() { _dirty = true; }
+
+        // 캐릭터 교체 뒤 배치 한 줄을 남길 시각(Time.unscaledTime, 0 = 예약 없음) — 3D 고정 박스 캡처(바인드 뒤 수 프레임)가 끝난 값을 적으려고 조금 기다린다.
+        float _reportAt;
+        const float ReportDelay = 1f;
+
+        /// <summary>
+        /// 캐릭터가 바뀌었다 — 좌/우·아이콘 방향 이력을 버리고 새로 정한다. 이력은 "같은 캐릭터가 경계 근처에서 떨릴 때"를 위한 것이라,
+        /// 들고 가면 새 캐릭터의 말풍선 쪽이 직전 캐릭터가 서 있던 자리에 따라 달라진다(같은 캐릭터·같은 자리인데 재시작하면 반대쪽).
+        /// 위치·배율 복원이 끝난 뒤에 부른다.
+        /// </summary>
+        public void ResetForCharacterChange()
+        {
+            _hasPrev = false;
+            _hasPrevIconsHorizontal = false;
+            _dirty = true;
+            _reportAt = Time.unscaledTime + ReportDelay;
+        }
 
         /// <summary>프레임 끝에서: (필요할 때만) 바운즈 재계산 → 솔버 입력 구성 → 입력이 직전과 같으면 종료 → Solve → 스케일·위치 적용.
         /// 캐릭터 이동·모션이 끝난 뒤 LateUpdate에서 돌아야 같은 프레임의 바운즈를 본다.</summary>
@@ -108,12 +131,17 @@ namespace OpenMascotAI.GUI.Satellite
             if (_iconBuffer == null || _iconBuffer.Length != iconCount)
                 _iconBuffer = new Rect[iconCount];
 
-            float uiScale = Mathf.Clamp(UiScale, 0.6f, 1.4f);
-            float inputScale = uiScale * InputScaleFactor;
+            const float uiScale = UiScale;
+            const float inputScale = uiScale * InputScaleFactor;
             var input = new LayoutInput
             {
                 CharacterRect = BoundsProvider.ScreenRect,
                 ScreenSize = new Vector2(Screen.width, Screen.height),
+                HasHeadTop = BoundsProvider.HasHeadTop,
+                HeadTopY = BoundsProvider.HeadTopScreenY,
+                Silhouette = BoundsProvider.Silhouette,
+                SilhouetteOrigin = BoundsProvider.SilhouetteOrigin,
+                SilhouetteScale = BoundsProvider.SilhouetteScale,
                 EmotionVisible = IsShown(Emotion),
                 EmotionSize = ScaledSize(Emotion, uiScale),
                 BubbleVisible = IsShown(Bubble),
@@ -131,7 +159,8 @@ namespace OpenMascotAI.GUI.Satellite
                 Spacing = Spacing * uiScale,
                 EdgeMargin = EdgeMargin,
             };
-            if (!force && _hasLastInput && input.Equals(_lastInput)) return; // 입력 불변 — Solve/Apply 생략
+            bool report = _reportAt > 0f && now >= _reportAt;
+            if (!force && !report && _hasLastInput && input.Equals(_lastInput)) return; // 입력 불변 — Solve/Apply 생략
             _dirty = false;
             _nextForceAt = now + ForceInterval;
             _lastInput = input;
@@ -153,7 +182,18 @@ namespace OpenMascotAI.GUI.Satellite
             _hasPrev = true;
             _prevIconsHorizontal = result.IconsHorizontal;
             _hasPrevIconsHorizontal = true;
+
+            if (report)
+            {
+                _reportAt = 0f;
+                Debug.Log($"[SatelliteLayout] 캐릭터 교체 뒤 배치 — 캐릭터 {FormatRect(input.CharacterRect)} 화면 {Screen.width}x{Screen.height} 쪽 {result.SpeechSide} 배율 {uiScale:F2} " +   // loc-ignore 진단 로그
+                          $"머리 윗선 {(input.HasHeadTop ? input.HeadTopY.ToString("F0") : "없음")} 실루엣 {(input.Silhouette != null && input.SilhouetteScale > 0f ? "있음" : "없음")} " +   // loc-ignore
+                          $"입력창 {(input.InputVisible ? FormatRect(result.InputRect) : "숨김")} 말풍선 {(input.BubbleVisible ? FormatRect(result.BubbleRect) : "숨김")}");   // loc-ignore
+            }
         }
+
+        /// <summary>진단 로그용 Rect 표기 — (xMin,yMin)-(xMax,yMax) 정수 픽셀.</summary>
+        static string FormatRect(Rect r) => $"({r.xMin:F0},{r.yMin:F0})-({r.xMax:F0},{r.yMax:F0})";
 
         /// <summary>위성이 배치 대상인가 — null이 아니고 계층상 활성.</summary>
         static bool IsShown(RectTransform rt)

@@ -54,6 +54,11 @@ namespace OpenMascotAI.Layout
         }
 
         /// <summary>
+        /// 말풍선 스택(위에서부터 감정 카드 → 말풍선 → 입력창) 배치 — 머리 기준(2026-10-06).
+        /// 세로: 입력창 윗변을 기준선(머리 윗선, 없거나 믿기 어려우면 캐릭터 사각형 윗변)에 맞추고 말풍선·카드는 그 위로 쌓는다.
+        /// 그래서 말풍선이 뜨고 져도 입력창은 제자리이고, 몸통 옆이 아니라 머리 옆·위에 모인다. 화면 밖으로 나가면 스택을 통째로 안으로 민다.
+        /// 가로: 스택이 차지하는 높이 구간의 실루엣 바로 옆 — 캐릭터 전체 사각형 옆에 두면 트윈테일·망토처럼 아래가 넓은 캐릭터에서
+        /// 머리 옆 UI가 그 폭만큼 멀어진다. 실루엣이 없거나 그 구간에 걸치는 부분이 없으면 캐릭터 사각형 옆.
         /// 가시성 false인 요소의 Rect는 기본값(무효)으로 남는다 — 소비자는 배치 결과를 쓰기 전에
         /// 해당 가시성 플래그(EmotionVisible/BubbleVisible/InputVisible)를 먼저 확인해야 한다.
         /// </summary>
@@ -78,16 +83,34 @@ namespace OpenMascotAI.Layout
             }
             if (stackHeight > 0f) stackHeight -= input.Spacing;
 
-            float x = side == HorizontalSide.Right
-                ? input.CharacterRect.xMax + input.Spacing
-                : input.CharacterRect.xMin - input.Spacing - stackWidth;
-            x = Mathf.Clamp(x, input.EdgeMargin,
-                Mathf.Max(input.EdgeMargin, input.ScreenSize.x - input.EdgeMargin - stackWidth));
-
+            // 기준선에 입력창 윗변이 오도록 스택 윗변을 정한다(입력창이 없으면 맨 아래 요소의 아랫변이 기준선).
+            // 머리 윗선이 캐릭터 사각형의 아래 절반에 있으면 믿지 않는다 — 얼굴 추정이 빗나간 2D 모델이나 눕힌 3D(시야각)에서
+            // 입력창이 몸 한가운데 높이에 매달리느니 사각형 윗변이 낫다.
+            bool headTopUsable = input.HasHeadTop && input.HeadTopY >= input.CharacterRect.center.y;
+            float line = headTopUsable ? input.HeadTopY : input.CharacterRect.yMax;
+            float wantedTop = line - (input.InputVisible ? input.InputSize.y : 0f) + stackHeight;
             // 스택이 화면보다 클 때도 "스택 상단 가시 우선"으로 결정론화.
             float top = Mathf.Min(
-                Mathf.Max(input.CharacterRect.yMax, input.EdgeMargin + stackHeight),
+                Mathf.Max(wantedTop, input.EdgeMargin + stackHeight),
                 input.ScreenSize.y - input.EdgeMargin);
+
+            // 캐릭터에 붙는 면: 스택 높이 구간 [top - stackHeight, top]의 실루엣 끝(화면 밖으로 밀려 내려온 뒤의 구간으로 잰다).
+            float nearLeft = input.CharacterRect.xMin, nearRight = input.CharacterRect.xMax;
+            if (input.Silhouette != null && input.SilhouetteScale > 0f
+                && input.Silhouette.TryExtent(
+                    (top - stackHeight - input.SilhouetteOrigin.y) / input.SilhouetteScale,
+                    (top - input.SilhouetteOrigin.y) / input.SilhouetteScale,
+                    out float profileMin, out float profileMax))
+            {
+                nearLeft = input.SilhouetteOrigin.x + profileMin * input.SilhouetteScale;
+                nearRight = input.SilhouetteOrigin.x + profileMax * input.SilhouetteScale;
+            }
+
+            float x = side == HorizontalSide.Right
+                ? nearRight + input.Spacing
+                : nearLeft - input.Spacing - stackWidth;
+            x = Mathf.Clamp(x, input.EdgeMargin,
+                Mathf.Max(input.EdgeMargin, input.ScreenSize.x - input.EdgeMargin - stackWidth));
 
             // Right면 스택 xMin 정렬(캐릭터에서 먼 면), Left면 캐릭터 인접면(우측 끝) 정렬.
             float ElemX(float elementWidth) =>

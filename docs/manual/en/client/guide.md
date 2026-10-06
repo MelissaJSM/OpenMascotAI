@@ -11,8 +11,8 @@ This document covers everything on the character side. For server settings, see 
 Four things.
 
 - **The character** — sits on your desktop, always above other windows.
-- **The input box** — beside the character. Type here to talk.
-- **The speech bubble** — where replies appear. Close it with the `X` at the top right.
+- **The input box** — beside the character's head. Type here to talk.
+- **The speech bubble** — where replies appear, right above the input box. Close it with the `X` at the top right.
 - **The emotion card** — the small face above the bubble, showing the character's current mood. It disappears by itself once the reply is finished.
 
 Down in the corner are the **status lights**, small icons showing whether the server is connected and whether the microphone, RealTalk and Thinking mode are on. **Show status lights on left** in the tray menu moves them to the other side.
@@ -35,7 +35,7 @@ On first run the character tells you once: `Right-click the character to open th
 | Open the menu | Right-click the character |
 | Recover it from off-screen | Tray menu, Bring to center |
 
-The size ranges from 0.3x to 3x, and you can also set it with the **Size** slider in the **Character** tab of the settings window. Position and size are remembered per character. To put both back to their defaults, right-click the character or open the tray menu and choose **Reset position and size**. It is also in the right-click menu of the log window's speech bubbles.
+The size ranges from 0.3x to 3x, and you can also set it with the **Size** slider in the **Character** tab of the settings window. Position and size are remembered per character. Resizing the character does not resize the input box or the speech bubble. To put both back to their defaults, right-click the character or open the tray menu and choose **Reset position and size**. It is also in the right-click menu of the log window's speech bubbles.
 
 Clicking the character triggers a reaction for the part you touched. Head, body, arms and legs each react differently, and touching a sensitive spot repeatedly makes it shy, then cover up, then angry if you keep going. It calms down after about ten seconds. Turn these reactions off with **Touch motion** in the **Character** tab of the settings window.
 

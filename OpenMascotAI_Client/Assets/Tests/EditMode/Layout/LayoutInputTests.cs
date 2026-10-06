@@ -66,7 +66,10 @@ namespace OpenMascotAI.Layout.Tests
             foreach (var f in fields)
             {
                 object boxed = Sample();
-                f.SetValue(boxed, Perturb(f.GetValue(boxed), f.Name));
+                // 참조 타입 필드(실루엣 프로필)는 값이 null이라 타입을 필드에서 읽는다.
+                f.SetValue(boxed, f.FieldType == typeof(SilhouetteProfile)
+                    ? new SilhouetteProfile(0f, 1f, 4)
+                    : Perturb(f.GetValue(boxed), f.Name));
                 var b = (LayoutInput)boxed;
                 Assert.That(a.Equals(b), Is.False, f.Name + " 변경이 Equals에 반영되지 않음");
             }

@@ -26,6 +26,17 @@ namespace OpenMascotAI.Layout
         /// <summary>화면 크기(px).</summary>
         public Vector2 ScreenSize;
 
+        /// <summary>머리 윗선이 유효한가 — false면 캐릭터 사각형 윗변을 기준선으로 쓴다(얼굴을 못 찾은 2D 모델 등).</summary>
+        public bool HasHeadTop;
+        /// <summary>머리 윗선의 스크린 y — 귀·모자·더듬이 끝이 아니라 머리통 위. 입력창 윗변이 여기에 온다(HasHeadTop일 때만 유효).</summary>
+        public float HeadTopY;
+        /// <summary>쉬는 자세의 실루엣(행별 가로 범위, 프로필 좌표). null이면 캐릭터 사각형 옆에 붙인다.</summary>
+        public SilhouetteProfile Silhouette;
+        /// <summary>프로필 좌표 원점(0,0)의 스크린 위치(px).</summary>
+        public Vector2 SilhouetteOrigin;
+        /// <summary>프로필 단위 1이 스크린에서 몇 px인가.</summary>
+        public float SilhouetteScale;
+
         /// <summary>감정 카드 표시 여부 — false면 결과의 EmotionRect는 무효.</summary>
         public bool EmotionVisible;
         /// <summary>감정 카드 크기.</summary>
@@ -66,6 +77,10 @@ namespace OpenMascotAI.Layout
         {
             return CharacterRect == o.CharacterRect
                 && ScreenSize.x == o.ScreenSize.x && ScreenSize.y == o.ScreenSize.y
+                && HasHeadTop == o.HasHeadTop && HeadTopY == o.HeadTopY
+                && ReferenceEquals(Silhouette, o.Silhouette)   // 프로필은 캡처마다 새 인스턴스 — 내용 비교가 필요 없다
+                && SilhouetteOrigin.x == o.SilhouetteOrigin.x && SilhouetteOrigin.y == o.SilhouetteOrigin.y
+                && SilhouetteScale == o.SilhouetteScale
                 && EmotionVisible == o.EmotionVisible
                 && EmotionSize.x == o.EmotionSize.x && EmotionSize.y == o.EmotionSize.y
                 && BubbleVisible == o.BubbleVisible

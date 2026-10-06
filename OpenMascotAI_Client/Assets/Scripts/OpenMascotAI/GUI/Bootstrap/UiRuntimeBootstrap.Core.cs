@@ -148,7 +148,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             ctx.Bounds = ctx.Host.AddComponent<CharacterScreenBoundsProvider>();
             // 3D(VRM)는 포즈 종속 SkinnedMesh 바운즈 대신 안정 포즈 고정 박스 — 위성 UI 흔들림 방지
             ctx.Bounds.StablePose = gm.CharacterHost != null && gm.CharacterHost.Current != null && gm.CharacterHost.Current.Kind == CharacterKind.Vrm;
-            ctx.Bounds.Bind(gm.Live2DGameObject, ctx.Cam);
+            ctx.Bounds.Bind(gm.Live2DGameObject, ctx.Cam, gm.CharacterHost != null ? gm.CharacterHost.Current : null);
 
             ctx.Engine = ctx.Host.AddComponent<SatelliteLayoutEngine>();
             ctx.Engine.BoundsProvider = ctx.Bounds;
@@ -315,17 +315,20 @@ namespace OpenMascotAI.GUI.Bootstrap
                 {
                     var root = next != null ? next.Root : null;
                     ctx.Bounds.StablePose = next != null && next.Kind == CharacterKind.Vrm;
-                    ctx.Bounds.Bind(root, ctx.Cam);
+                    ctx.Bounds.Bind(root, ctx.Cam, next);
                     ctx.Hit.Bind(next, ctx.Cam);
                     ctx.Drag.Model = root != null ? root.transform : null;
-                    ctx.Bounds.Recalculate();
-                    ctx.Engine.MarkDirty(); // 새 바운즈로 위성 UI 즉시 재배치
+                    ctx.Bounds.Recalculate();   // ScaleCtrl.Bind가 쓸 WorldBounds(발밑) — 아직 로더 기본 자리·배율 1
                     if (root != null)
                     {
                         ctx.ScaleCtrl.Bind(root.transform, Vector3.one * next.BaseScale, ctx.Bounds.WorldBounds);
                         if (ctx.SideBar != null) ctx.SideBar.SyncSliderFromFactor(ctx.ScaleCtrl.Factor);
                         gm.SaveController.LoadLive2DLocation();
                     }
+                    // 저장 위치·배율 복원이 끝난 지금이 새 캐릭터의 자리다 — 위 Recalculate들이 남긴 평활 이력(로더 기본 자리 기준)과
+                    // 직전 캐릭터의 좌/우 이력을 버려, 위성 UI가 미끄러져 오지 않고 새 자리에서 곧바로 새로 정해지게 한다.
+                    ctx.Bounds.SnapToCurrent();
+                    ctx.Engine.ResetForCharacterChange();
                 };
 
             // ── 표시 모니터 이동 뒤 위치 재검사 ─────────────────────────────────
