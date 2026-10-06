@@ -145,6 +145,13 @@ namespace OpenMascotAI.Server
         /// <summary>발화 중이거나 채팅 응답을 기다리는 중 — 시스템 안내(ActionManager)가 말풍선·표정을 건드리지 않아야 하는 상태(스펙 2026-09-02 §5-3).</summary>
         public bool IsSpeakingOrWaiting => _hasActiveAnswer || _isWaitingForChatResult;
 
+        /// <summary>
+        /// 캐릭터가 대화 중인가(응답 대기·발화, 선톡 포함) — 대기 모션·터치 반응이 쉬어야 하는 상태(2026-10-07).
+        /// 대화 중에 대기 모션이나 터치 모션이 끼어들면 립싱크·감정 반응 모션 위에 겹쳐 어색하다.
+        /// 끊김 직후 대기 회계가 남아 있어도 캐릭터가 영영 반응하지 않게 되지 않도록 연결이 살아 있을 때만 참(SuppressAnnouncement와 같은 규칙).
+        /// </summary>
+        public bool IsInConversation => IsConnected && IsSpeakingOrWaiting;
+
         #endregion
 
         #region Private Fields (비공개 필드)

@@ -37,7 +37,7 @@ On first run the character tells you once: `Right-click the character to open th
 
 The size ranges from 0.3x to 3x, and you can also set it with the **Size** slider in the **Character** tab of the settings window. Position and size are remembered per character. Resizing the character does not resize the input box or the speech bubble. To put both back to their defaults, right-click the character or open the tray menu and choose **Reset position and size**. It is also in the right-click menu of the log window's speech bubbles.
 
-Clicking the character triggers a reaction for the part you touched. Head, body, arms and legs each react differently, and touching a sensitive spot repeatedly makes it shy, then cover up, then angry if you keep going. It calms down after about ten seconds. Turn these reactions off with **Touch motion** in the **Character** tab of the settings window.
+Clicking the character triggers a reaction for the part you touched. Head, body, arms and legs each react differently, and touching a sensitive spot repeatedly makes it shy, then cover up, then angry if you keep going. It calms down after about ten seconds. Turn these reactions off with **Touch motion** in the **Character** tab of the settings window. While the character is waiting for a reply or speaking, click reactions and idle motions pause so they do not overlap the talking.
 
 Right-clicking the character opens the same menu as the tray icon, right where you clicked.
 

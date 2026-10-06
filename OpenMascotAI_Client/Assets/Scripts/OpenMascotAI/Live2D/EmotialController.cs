@@ -132,6 +132,13 @@ namespace OpenMascotAI.Live2D
         /// </summary>
         public bool SuppressTouch { get; set; }
 
+        /// <summary>
+        /// 캐릭터가 대화 중(응답 대기·발화)인가 — 그동안은 대기 모션·터치 반응을 쉰다(2026-10-07 제보: 대화 중 대기·터치 모션이
+        /// 립싱크·감정 반응 모션 위에 겹쳐 어색하다). 판정은 ServerClient.IsInConversation 하나를 쓴다(시스템 안내 억제와 같은 상태).
+        /// ServerClient가 없으면(에디터 단독) 대화 중이 아니다.
+        /// </summary>
+        bool InConversation => _gameManager != null && _gameManager.ServerClient != null && _gameManager.ServerClient.IsInConversation;
+
         // ── VRM 기본 세트 선택 상태(스펙 §7) ─────────────────────────────
         /// <summary>현재 감정 버킷(neutral/happy/sad/angry/loading). 대기 풀 선택과 전환 반응에 쓴다.</summary>
         string _moodBucket = "neutral";
@@ -193,10 +200,12 @@ namespace OpenMascotAI.Live2D
             TickLoadingLoop();
         }
 
-        /// <summary>파츠별 터치: 파츠 ID(2D 드로어블 이름/3D 본 그룹) → 매니페스트 파츠 그룹 → 그룹 모션 랜덤 → 없으면 터치 전체 랜덤.</summary>
+        /// <summary>파츠별 터치: 파츠 ID(2D 드로어블 이름/3D 본 그룹) → 매니페스트 파츠 그룹 → 그룹 모션 랜덤 → 없으면 터치 전체 랜덤.
+        /// 대화 중(<see cref="InConversation"/>)에는 반응하지 않는다 — 민감 연타 단계도 올리지 않는다.</summary>
         public void PlayTouch(string partId)
         {
             if (SuppressTouch) return;
+            if (InConversation) { DebugLog.Verbose("[EmotialController] 대화 중 — 터치 반응 생략"); return; }
             if (!IsReady) return;
             var group = FindPartGroup(partId);
             // 민감 부위 판정: 3D는 그룹 토큰, 2D는 매핑된 그룹 이름이 토큰이다(매니페스트 Normalize가 보장)
@@ -256,9 +265,11 @@ namespace OpenMascotAI.Live2D
             return null;
         }
 
-        /// <summary>대기 모션 1회(ActionManager 타이머가 부른다). 3D는 현재 mood 버킷의 합집합 픽(Idle 우선순위), 2D는 mood로 거른 매니페스트 idle 목록에서 랜덤.</summary>
+        /// <summary>대기 모션 1회(ActionManager 타이머가 부른다). 3D는 현재 mood 버킷의 합집합 픽(Idle 우선순위), 2D는 mood로 거른 매니페스트 idle 목록에서 랜덤.
+        /// 대화 중(<see cref="InConversation"/>)이면 그 회차는 건너뛴다 — 타이머는 그대로 돌아 다음 간격에 다시 온다.</summary>
         public void RandomIdleMotion()
         {
+            if (InConversation) { DebugLog.Verbose("[EmotialController] 대화 중 — 대기 모션 건너뜀"); return; }
             if (_character != null && _character.Kind == CharacterKind.Vrm)
             {
                 if (!IsReady) return;
