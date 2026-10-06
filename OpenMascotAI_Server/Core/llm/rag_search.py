@@ -9,11 +9,15 @@
 # 본문 변환은 ddgs extract와 같은 primp 마크다운을 쓴다(보안 부록 S7).
 # 호출처: web_tools.search/read_page(도구 예산 안에서 워커 스레드로 실행)·Core/manager/routes/config.py의 RAG 진단.
 # 검색 지역: 글 검색은 나라-언어 kr-ko(위키백과 한국어판), DuckDuckGo 엔진만 자기 지역 코드 kr-kr로 바꿔 보낸다(TEXT_REGION 주석).
+# 글 검색 엔진: 백과사전 엔진(wikipedia·grokipedia)은 묻지 않고 나머지를 섞어서 묻는다. 일반 엔진이 돌려준 위키백과 문서는 다른 결과
+# 뒤로 보낸다(ENCYCLOPEDIA_ENGINES 주석).
 # EN: ddgs-backed search executor behind the web_search/read_webpage server tools — returns a normalized doc
 #     list (index/title/snippet/url/source/full_content). Also used by the admin RAG diagnostic route.
 #     Page extraction only reaches public internet addresses, checking every redirect hop itself.
+#     Text search skips ddgs's encyclopedia engines and moves Wikipedia pages behind the other results.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
+import random
 import re
 import sys
 import logging
@@ -22,6 +26,7 @@ from urllib.parse import urljoin
 
 import primp            # ddgs의 HTTP 클라이언트 — 본문 추출만 직접 쓴다(requirements.txt에 primp==2.0.0으로 함께 고정)
 from ddgs import DDGS
+from ddgs.engines import ENGINES          # 글 엔진 등록부 — _text_backends가 백과사전 엔진을 뺀 목록을 만든다(ddgs 9.16)
 from ddgs.engines.duckduckgo import Duckduckgo
 
 from Core.llm import url_guard
@@ -60,6 +65,14 @@ TEXT_REGION = "kr-ko"
 DDG_REGION = "kr-kr"
 _DDG_REGION_OF = {TEXT_REGION: DDG_REGION}
 
+# 글 검색에서 묻지 않는 백과사전 엔진(2026-10-07 실측). web_search는 최신 정보·시세·날씨·뉴스용인데, ddgs 'auto'는 이 둘을 늘
+# 먼저 묻고 위키백과 엔진은 어떤 질의에도 글자가 비슷한 문서 1건을 돌려준다("오늘 달러 환율"→"오일 달러 환류", "서울 날씨"→
+# "서울 강씨"). 거기에 ddgs 재정렬기(SimpleFilterRanker)가 wikipedia.org 결과를 무조건 1위로 올려 그 문서가 1번으로 LLM에
+# 들어갔고, 일반 엔진이 모두 막힌 날(brave 429·google 403·duckduckgo 202 챌린지)엔 그 1건만 남았다. 관련 있는 위키백과 문서는
+# 일반 엔진 결과에 그대로 섞여 오므로 전용 엔진은 빼고, 섞여 온 위키백과 문서는 다른 결과 뒤로 보낸다(_demote_wikipedia).
+ENCYCLOPEDIA_ENGINES = frozenset({"wikipedia", "grokipedia"})
+_WIKIPEDIA_HOST = "wikipedia.org"
+
 
 class _KoreaDuckduckgo(Duckduckgo):
     """ddgs의 DuckDuckGo 글 엔진 — ISO 지역값(kr-ko)을 DuckDuckGo 지역 코드(kr-kr)로 바꿔 보낸다(위 TEXT_REGION 주석)."""
@@ -68,6 +81,29 @@ class _KoreaDuckduckgo(Duckduckgo):
         """지역값만 DuckDuckGo 코드로 바꾸고 나머지는 원래 엔진 그대로 만든다."""
         return super().build_payload(query=query, region=_DDG_REGION_OF.get(region, region), safesearch=safesearch,
                                      timelimit=timelimit, page=page, **kwargs)
+
+
+def _text_backends() -> str:
+    """글 검색에 물을 엔진 목록(ddgs backend 인자, 쉼표 구분) — 설치된 ddgs의 글 엔진에서 백과사전 엔진을 뺀 나머지를 호출마다
+    섞어서 돌려준다(ddgs auto처럼 한 엔진에 요청이 몰려 429·챌린지로 막히는 일을 줄인다). 등록부를 못 읽는 판이면 "auto"."""
+    try:
+        keys = [k for k in ENGINES["text"] if k not in ENCYCLOPEDIA_ENGINES]
+    except Exception:
+        keys = []
+    if not keys:
+        return "auto"
+    random.shuffle(keys)
+    return ",".join(keys)
+
+
+def _demote_wikipedia(docs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """위키백과 문서를 다른 결과 뒤로 보내고 번호를 다시 매긴다 — 그 외 결과끼리의 순서는 그대로. 버리지는 않는다."""
+    others = [d for d in docs if _WIKIPEDIA_HOST not in str(d.get("url") or "")]
+    wiki = [d for d in docs if _WIKIPEDIA_HOST in str(d.get("url") or "")]
+    ordered = others + wiki
+    for i, d in enumerate(ordered, 1):
+        d["index"] = i
+    return ordered
 
 
 def _new_ddgs():
@@ -173,7 +209,8 @@ def run_ddgs_search(query: str, category: str, max_results: int) -> List[Dict[st
         elif category == "books":
             results = ddgs.books(query, max_results=max_results)
         else:
-            results = ddgs.text(query, region=TEXT_REGION, safesearch="moderate", max_results=max_results)
+            results = ddgs.text(query, region=TEXT_REGION, safesearch="moderate", max_results=max_results,
+                                backend=_text_backends())
 
         if not results:
             return docs
@@ -201,6 +238,9 @@ def run_ddgs_search(query: str, category: str, max_results: int) -> List[Dict[st
                 "full_content": ""
             }
             docs.append(doc)
+
+        if category == "text":
+            docs = _demote_wikipedia(docs)
 
     except Exception as e:
         logger.error(f"❌ [DDGS Search] 검색 실패 ({category}): {e}")

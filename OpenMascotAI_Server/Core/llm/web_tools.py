@@ -38,6 +38,11 @@ ERR_FETCH_FAILED = "fetch_failed"
 DEFAULT_MAX_RESULTS = 5     # 카탈로그 스키마의 max_results 기본값과 같아야 한다
 MAX_RESULTS_RANGE = (1, 8)  # 카탈로그 스키마의 minimum/maximum과 같아야 한다
 
+# 결과 한 건의 제목·스니펫 상한(2026-10-07 실측) — yahoo 엔진이 동영상 묶음 카드의 제목 여러 개를 한 제목으로 붙여 내는 일이 있어
+# (제목 223자) 한 건이 전체 상한(MAX_OUTPUT_CHARS)을 독차지하지 않게 한다. 보통 제목(≤70자)·스니펫(≤300자)은 건드리지 않는 값.
+MAX_TITLE_CHARS = 120
+MAX_SNIPPET_CHARS = 400
+
 # 비용 상한 — 검색 6s(rag_search 상한과 같은 값), 본문 추출도 같은 크기로 맞춘다.
 SEARCH_TIMEOUT_SEC = RAG_SEARCH_TIMEOUT_SEC
 EXTRACT_TIMEOUT_SEC = RAG_SEARCH_TIMEOUT_SEC
@@ -101,12 +106,12 @@ def _cap(text: str) -> str:
 # ──────────────────────────────────────────────────────────────────────────────
 
 def format_search_output(docs: List[Dict[str, Any]], max_results: int) -> str:
-    r""""1. {title} — {url}\n   {snippet}" 블록을 번호순으로 이어 붙인다(스니펫은 공백 3칸 들여쓰기)."""
+    r""""1. {title} — {url}\n   {snippet}" 블록을 번호순으로 이어 붙인다(스니펫은 공백 3칸 들여쓰기). 제목·스니펫은 건별 상한으로 자른다."""
     lines = []
     for i, d in enumerate(docs[:max_results], 1):
-        title = _WS_RE.sub(" ", str(d.get("title") or "")).strip()
+        title = _WS_RE.sub(" ", str(d.get("title") or "")).strip()[:MAX_TITLE_CHARS]
         url = str(d.get("url") or "").strip()
-        snippet = _WS_RE.sub(" ", str(d.get("snippet") or "")).strip()
+        snippet = _WS_RE.sub(" ", str(d.get("snippet") or "")).strip()[:MAX_SNIPPET_CHARS]
         lines.append(f"{i}. {title} — {url}\n   {snippet}")
     return _cap("\n".join(lines))
 

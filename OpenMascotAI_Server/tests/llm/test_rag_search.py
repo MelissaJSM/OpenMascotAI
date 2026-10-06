@@ -299,3 +299,74 @@ def test_text_engines_get_korean_wikipedia_and_the_duckduckgo_korea_code():
     assert (payload["hl"], payload["lr"], payload["cr"]) == ("ko-KR", "lang_ko", "countryKR")
     [duck] = ddgs._get_engines("text", "duckduckgo")
     assert duck.build_payload(**args)["l"] == "kr-kr"
+
+
+# ── 글 검색 엔진 선택·백과사전 결과 자리(2026-10-07 실측) ─────────────────────────────────
+# web_search는 최신 정보용인데 ddgs 'auto'는 백과사전 엔진(wikipedia·grokipedia)을 늘 먼저 묻고, 재정렬기(SimpleFilterRanker)가
+# wikipedia.org 결과를 무조건 1위로 올린다 — "오늘 달러 환율"→"오일 달러 환류", "서울 날씨"→"서울 강씨"가 1번으로 LLM에 들어갔다.
+
+def _installed_text_engines():
+    from ddgs.engines import ENGINES
+    return set(ENGINES["text"])
+
+
+def test_text_search_asks_only_general_engines(monkeypatch):
+    """글 검색은 설치된 ddgs의 글 엔진 가운데 백과사전 엔진을 뺀 나머지를 backend로 명시해 묻는다(auto가 아니다)."""
+    _patch_ddgs(monkeypatch)
+    rag_search.run_ddgs_search("오늘 달러 환율", "text", max_results=5)
+    backend = FakeDDGS.last.calls[0]["kwargs"]["backend"]
+    assert backend != "auto"
+    asked = set(backend.split(","))
+    assert asked == _installed_text_engines() - rag_search.ENCYCLOPEDIA_ENGINES
+    assert "wikipedia" in _installed_text_engines()          # 빼는 대상이 실제로 있는 판인지(판이 바뀌면 여기서 알린다)
+    assert not (asked & rag_search.ENCYCLOPEDIA_ENGINES)
+
+
+def test_text_search_engine_order_is_shuffled_like_auto():
+    """엔진 순서는 호출마다 섞는다 — ddgs auto처럼 한 엔진에 요청이 몰려 차단(429·챌린지)되는 일을 줄인다."""
+    orders = {rag_search._text_backends() for _ in range(30)}
+    assert len(orders) > 1
+    assert {frozenset(o.split(",")) for o in orders} == {frozenset(_installed_text_engines() - rag_search.ENCYCLOPEDIA_ENGINES)}
+
+
+def test_text_backends_fall_back_to_auto_when_registry_is_unreadable(monkeypatch):
+    """ddgs 판이 바뀌어 엔진 등록부를 못 읽으면 예전처럼 auto로 묻는다(검색이 죽는 것보다 낫다)."""
+    monkeypatch.setattr(rag_search, "ENGINES", {})
+    assert rag_search._text_backends() == "auto"
+
+
+@pytest.mark.parametrize("category", ["news", "images", "videos", "books"])
+def test_other_categories_keep_ddgs_auto_backend(monkeypatch, category):
+    """뉴스·그림·동영상·책은 전용 엔진만 있어 backend를 건드리지 않는다."""
+    _patch_ddgs(monkeypatch)
+    rag_search.run_ddgs_search("서울", category, max_results=3)
+    assert "backend" not in FakeDDGS.last.calls[0]["kwargs"]
+
+
+def test_text_search_moves_wikipedia_pages_after_the_other_results(monkeypatch):
+    """일반 엔진이 돌려준 위키백과 문서는 ddgs가 1위로 올려 놓아도 다른 결과 뒤로 보낸다 — 순서는 그 외 결과끼리 그대로, 번호도 다시 매긴다."""
+    class WikiFirstDDGS(FakeDDGS):
+        def text(self, query, **kwargs):
+            return self._record("text", query, kwargs, [
+                {"title": "손흥민 - 위키백과", "href": "https://ko.wikipedia.org/wiki/손흥민", "body": "축구 선수"},
+                {"title": "손흥민 경기 결과 1", "href": "https://news.example/1", "body": "1골"},
+                {"title": "손흥민 경기 결과 2", "href": "https://sports.example/2", "body": "2골"},
+            ])
+
+    monkeypatch.setattr(rag_search, "DDGS", WikiFirstDDGS)
+    docs = rag_search.run_ddgs_search("손흥민 최근 경기 결과", "text", max_results=3)
+    assert [d["url"] for d in docs] == ["https://news.example/1", "https://sports.example/2",
+                                        "https://ko.wikipedia.org/wiki/손흥민"]
+    assert [d["index"] for d in docs] == [1, 2, 3]
+
+
+def test_text_search_keeps_a_wikipedia_only_result(monkeypatch):
+    """위키백과 문서밖에 없으면 그대로 1건 — 뒤로 보낼 뿐 버리지 않는다."""
+    class WikiOnlyDDGS(FakeDDGS):
+        def text(self, query, **kwargs):
+            return self._record("text", query, kwargs,
+                                [{"title": "세종", "href": "https://ko.wikipedia.org/wiki/세종", "body": "조선 4대 왕"}])
+
+    monkeypatch.setattr(rag_search, "DDGS", WikiOnlyDDGS)
+    docs = rag_search.run_ddgs_search("세종대왕 업적", "text", max_results=3)
+    assert [d["url"] for d in docs] == ["https://ko.wikipedia.org/wiki/세종"]

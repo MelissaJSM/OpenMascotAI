@@ -80,8 +80,9 @@ def test_read_page_title_falls_back_to_first_line_then_host(monkeypatch):
 # ── 길이 상한 ────────────────────────────────────────────────────
 
 def test_search_output_capped_at_max_output_chars(fake_search):
-    fake_search["docs"] = [{"title": "T", "snippet": "s" * 5000, "url": "https://x"}]
-    ok, out = web_tools.search("q")
+    """건별 상한 안의 결과라도 여러 건이 모이면 전체 상한(MAX_OUTPUT_CHARS)에서 잘린다."""
+    fake_search["docs"] = [{"title": "T", "snippet": "s" * web_tools.MAX_SNIPPET_CHARS, "url": "https://x"}] * 8
+    ok, out = web_tools.search("q", 8)
     assert ok and len(out) == jt.MAX_OUTPUT_CHARS
 
 
@@ -89,6 +90,26 @@ def test_read_page_output_capped_at_max_output_chars(monkeypatch):
     monkeypatch.setattr(web_tools, "fetch_full_content", lambda url: "본" * 5000)
     ok, out = web_tools.read_page("https://x")
     assert ok and len(out) == jt.MAX_OUTPUT_CHARS
+
+
+def test_search_caps_each_title_and_snippet(fake_search):
+    """결과 한 건의 제목·스니펫에도 상한이 있다 — yahoo 엔진이 동영상 묶음 카드의 제목 여러 개를 한 제목으로 붙여 내는 일이
+    있어(2026-10-07 실측, 제목 223자) 한 건이 전체 상한(MAX_OUTPUT_CHARS)을 독차지해 뒤 결과를 밀어내지 않게 한다."""
+    fake_search["docs"] = [{"title": "T" * 500, "snippet": "s" * 3000, "url": "https://x"},
+                           {"title": "둘째", "snippet": "둘째 스니펫", "url": "https://y"}]
+    ok, out = web_tools.search("q")
+    first, second = out.split("\n2. ")
+    title, snippet = first[len("1. "):].split(" — https://x\n   ")
+    assert len(title) == web_tools.MAX_TITLE_CHARS
+    assert len(snippet) == web_tools.MAX_SNIPPET_CHARS
+    assert second == "둘째 — https://y\n   둘째 스니펫"
+
+
+def test_search_leaves_ordinary_titles_and_snippets_alone(fake_search):
+    """보통 길이의 제목·스니펫은 한 글자도 잘리지 않는다(데이터셋과 글자 단위로 같은 포맷 유지)."""
+    fake_search["docs"] = [{"title": "미국 달러 → 대한민국 원 환율. USD/KRW 환전 - Wise", "snippet": "스니펫 " * 40, "url": "https://x"}]
+    ok, out = web_tools.search("q")
+    assert out == "1. 미국 달러 → 대한민국 원 환율. USD/KRW 환전 - Wise — https://x\n   " + ("스니펫 " * 40).strip()
 
 
 # ── 오류 코드 ────────────────────────────────────────────────────
