@@ -59,5 +59,40 @@ namespace OpenMascotAI.Layout.Tests
             Assert.IsFalse(g.CanClose(false, 4.5f), "떠난 시각은 3초 — 2초가 아직 안 지났다");
             Assert.IsTrue(g.CanClose(false, 5f));
         }
+
+        // ── 턴 끝 정리 계획 — 보류 중엔 감정 카드도 말풍선과 함께 남긴다(2026-10-06 실빌드 실측 결함) ──
+
+        [Test]
+        public void TurnEnd_NotHovered_ClosesBubbleAndCardAtOnce()
+        {
+            var a = TurnEndRule.AtEnd(hovered: false);
+            Assert.IsTrue(a.CloseBubble);
+            Assert.IsTrue(a.ClearCard);
+        }
+
+        [Test]
+        public void TurnEnd_Hovered_KeepsBubbleAndCardTogether()
+        {
+            // 카드가 먼저 사라지면 위성 스택이 카드 높이만큼 올라가 말풍선이 커서 밑에서 빠져나갔다(실측 160px) — 둘 다 남긴다
+            var a = TurnEndRule.AtEnd(hovered: true);
+            Assert.IsFalse(a.CloseBubble);
+            Assert.IsFalse(a.ClearCard);
+        }
+
+        [Test]
+        public void HoldEnd_Closed_ClearsCardWithBubble()
+        {
+            var a = TurnEndRule.AfterHold(takenOver: false);
+            Assert.IsTrue(a.CloseBubble);
+            Assert.IsTrue(a.ClearCard);
+        }
+
+        [Test]
+        public void HoldEnd_TakenOver_LeavesBothToTheNewOwner()
+        {
+            var a = TurnEndRule.AfterHold(takenOver: true);
+            Assert.IsFalse(a.CloseBubble);
+            Assert.IsFalse(a.ClearCard);
+        }
     }
 }

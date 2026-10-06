@@ -284,22 +284,52 @@ namespace OpenMascotAI.GUI
         /// </summary>
         public void ResponseTextEndUnlessHovered(bool isTalk)
         {
-            if (!IsPointerOverBubble())
+            bool hovered = IsPointerOverBubble();
+            var plan = TurnEndRule.AtEnd(hovered);
+            BubbleGateDump("end", hovered);
+            if (plan.CloseBubble)
             {
                 ResponseTextEnd(isTalk);
                 return;
             }
-            EndTurnExtras(isTalk);
+            // 읽는 중 — 마이크만 돌려주고 말풍선과 감정 카드는 함께 남긴다(TurnEndRule). 카드를 먼저 내리면 위성 스택이
+            // 카드 높이만큼 올라가 말풍선이 커서 밑에서 빠져나가 닫기 보류가 "떠났다"로 보았다(2026-10-06 실빌드 실측).
+            ResumeMicIfTalk(isTalk);
             if (_holdCloseCo != null) StopCoroutine(_holdCloseCo);
             _holdCloseCo = StartCoroutine(CloseBubbleWhenLeft(_textGen));
+        }
+
+        /// <summary>말풍선 호버 판정 근거(커서 위치·패널 모서리) — 턴 끝 판정은 Player.log에 한 줄, 보류 중 변화는 디버그 탭에만.</summary>
+        private void BubbleGateDump(string tag, bool hovered)
+        {
+            var idx = (int)UISettingEnums.PanelsEnum.TalikngPanel;
+            var panel = IsValid(panels, idx) ? panels[idx] : null;
+            var rt = panel != null ? (RectTransform)panel.transform : null;
+            var corners = new Vector3[4];
+            if (rt != null) rt.GetWorldCorners(corners);
+            string line = $"[BubbleGate] {tag} hovered={hovered} mouse={Input.mousePosition} active={(panel != null && panel.activeInHierarchy)} " +
+                          $"corners=({corners[0].x:F0},{corners[0].y:F0})-({corners[2].x:F0},{corners[2].y:F0}) gen={_textGen} t={Time.unscaledTime:F2}";
+            if (tag == "end") Debug.Log(line);
+            else DebugLog.Verbose(line);
         }
 
         /// <summary>턴 끝 정리 중 말풍선 밖의 일 — (어시스턴트 발화였으면) VAD 재개 + 감정 카드 해제.</summary>
         private void EndTurnExtras(bool isTalk)
         {
+            ResumeMicIfTalk(isTalk);
+            ClearEmotionCardNow();
+        }
+
+        /// <summary>어시스턴트 발화였으면 VAD를 다시 듣게 한다.</summary>
+        private static void ResumeMicIfTalk(bool isTalk)
+        {
             if (isTalk)
                 GameManager.Instance.StreamingSampleMic?.ResumeListening();
+        }
 
+        /// <summary>감정 카드를 내린다 — 컨트롤러가 있으면 "띄울 슬롯"만 비우고(실제 숨김은 같은 프레임의 폴링), 없는 씬(인트로)은 직접 끈다.</summary>
+        private void ClearEmotionCardNow()
+        {
             var emotial = GameManager.Instance != null ? GameManager.Instance.EmotialController : null;
             if (emotial != null) emotial.ClearEmotionCard();
             else
@@ -309,19 +339,22 @@ namespace OpenMascotAI.GUI
             }
         }
 
-        /// <summary>남겨 둔 말풍선을 마우스가 떠나고 2초 뒤 닫는다(다시 올라오면 처음부터). gen이 바뀌면(다른 글이 인수) 닫지 않고 끝난다.</summary>
+        /// <summary>남겨 둔 말풍선을 마우스가 떠나고 2초 뒤 감정 카드와 함께 닫는다(다시 올라오면 처음부터). gen이 바뀌면(다른 글이 인수) 둘 다 새 주인에게 맡긴다.</summary>
         private IEnumerator CloseBubbleWhenLeft(int gen)
         {
             var gate = new BubbleCloseGate();
+            bool last = true;
             while (_textGen == gen)
             {
-                if (gate.CanClose(IsPointerOverBubble(), Time.unscaledTime))
-                {
-                    CloseBubble();
+                bool hovering = IsPointerOverBubble();
+                if (hovering != last) { BubbleGateDump(hovering ? "re-enter" : "leave", hovering); last = hovering; }
+                if (gate.CanClose(hovering, Time.unscaledTime))
                     break;
-                }
                 yield return null;
             }
+            var after = TurnEndRule.AfterHold(takenOver: _textGen != gen);
+            if (after.CloseBubble) { BubbleGateDump("close-after-leave", false); CloseBubble(); }
+            if (after.ClearCard) ClearEmotionCardNow();
             _holdCloseCo = null;
         }
 

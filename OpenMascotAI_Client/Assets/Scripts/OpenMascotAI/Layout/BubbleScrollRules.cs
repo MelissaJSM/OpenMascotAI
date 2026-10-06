@@ -46,4 +46,30 @@ namespace OpenMascotAI.Layout
             return now - _leftAt >= AfterLeaveSec;
         }
     }
+
+    /// <summary>턴 끝 정리에서 할 일 — 말풍선을 닫는가, 감정 카드를 내리는가.</summary>
+    public readonly struct TurnEndActions
+    {
+        /// <summary>말풍선을 지금 닫는다.</summary>
+        public readonly bool CloseBubble;
+        /// <summary>감정 카드를 지금 내린다.</summary>
+        public readonly bool ClearCard;
+
+        /// <summary>두 결정을 담는다.</summary>
+        public TurnEndActions(bool closeBubble, bool clearCard) { CloseBubble = closeBubble; ClearCard = clearCard; }
+    }
+
+    /// <summary>
+    /// 턴 끝 정리 계획(C7 보완, 2026-10-06 실빌드 실측) — 마우스가 말풍선 위면 말풍선과 **감정 카드를 함께** 남긴다.
+    /// 카드만 먼저 내리면 위성 스택(카드 → 말풍선 → 입력창)이 카드 높이만큼 올라가 말풍선이 읽던 커서 밑에서 빠져나가고,
+    /// 닫기 보류(BubbleCloseGate)가 "떠났다"로 보아 2초 뒤 닫혔다. 마이크 재개는 이 계획과 무관하게 턴 끝에 바로 한다.
+    /// </summary>
+    public static class TurnEndRule
+    {
+        /// <summary>턴 끝 — hovered(마우스가 말풍선 위)면 둘 다 남기고, 아니면 둘 다 바로 정리한다.</summary>
+        public static TurnEndActions AtEnd(bool hovered) => hovered ? new TurnEndActions(false, false) : new TurnEndActions(true, true);
+
+        /// <summary>보류가 끝났을 때 — 닫기 보류가 닫으라고 하면 말풍선과 카드를 같이 내리고, 다른 글이 말풍선을 인수했으면(takenOver) 둘 다 새 주인에게 맡긴다.</summary>
+        public static TurnEndActions AfterHold(bool takenOver) => takenOver ? new TurnEndActions(false, false) : new TurnEndActions(true, true);
+    }
 }
