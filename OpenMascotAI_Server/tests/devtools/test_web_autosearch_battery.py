@@ -7,7 +7,8 @@ import asyncio
 import Core.jarvis as jt
 import Core.server.handlers.chat as chat
 from devtools.eval import prompts_web
-from devtools.eval.web_autosearch_battery import _hook_executed, classify_phrase_source, score_chat, summarize
+from devtools.eval.web_autosearch_battery import (_hook_executed, classify_phrase_source, score_chat, score_image,
+                                                  summarize, summarize_image)
 
 
 def test_prompt_lists_have_expected_sizes():
@@ -74,3 +75,28 @@ def test_hook_executed_survives_current_dispatch_tool_batch_signature(monkeypatc
     assert collected == exec_list
     assert len(collected) == 4
     assert result2 == ["msg"]
+
+
+def _row(id_, expect, searched, identified, first=1.5, query="q", final="답"):
+    return {"id": id_, "text": "질문", "expect_search": expect, "searched": searched, "identified": identified,
+            "query": query, "first_audio": first, "final": final}
+
+
+def test_score_image_applies_spec_thresholds():
+    """스펙 2026-10-07 image-lookup §5-4 — 양성 검색 ≥ 8/10·정답 ≥ 7/10, 음성 검색 ≤ 1/5."""
+    pos = [_row(f"P{i}", True, True, True) for i in range(1, 8)] + [_row("P8", True, True, False)] + \
+          [_row("P9", True, False, False), _row("P10", True, False, True)]
+    neg = [_row(f"N{i}", False, False, True) for i in range(1, 5)] + [_row("N5", False, True, True)]
+    s = score_image(pos + neg)
+    assert (s["pos_total"], s["neg_total"]) == (10, 5)
+    assert (s["searched_pos"], s["identified_pos"], s["false_calls"]) == (8, 8, 1)
+    assert s["passed"] is True and s["first_audio_p50"] == 1.5
+    assert score_image(pos + neg + [_row("N6", False, True, True)])["passed"] is False      # 오호출 2
+    assert score_image(pos[:-1] + [_row("P10", True, False, False)] + neg)["identified_pos"] == 7
+
+
+def test_summarize_image_renders_table_with_each_case():
+    rows = [_row("P1", True, True, True, query="치즈라면", final="오뚜기예요.\n맛있죠"), _row("N1", False, False, True, query="")]
+    md = summarize_image(score_image(rows), rows, character="lucia", hint=False)
+    assert "블록 OFF(기준선)" in md and "| P1 |" in md and "| 치즈라면 |" in md and "오뚜기예요. 맛있죠" in md
+    assert "| N1 |" in md and "| — |" in md
