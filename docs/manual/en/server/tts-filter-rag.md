@@ -120,6 +120,8 @@ Whether the character looks things up on its own when it does not know. The defa
 
 Searches go out to several search engines picked by the search library (ddgs). A text search always asks Wikipedia and Grokipedia first, and if the results fall short, asks Brave, DuckDuckGo, Google, Mojeek, Startpage and Yahoo in random order until it has enough. The search terms going to the engines, and requests for the pages the model decides to read going to those sites, are all that leaves the machine. The conversation itself does not go out, but a search term may contain part of it. Turn it off if that bothers you. What goes out is listed in [Privacy and network](../privacy.md).
 
+If you attach a picture and ask what something in it is, the character turns the text, logos and brand names it can see into a search term and checks the web. The picture itself never leaves the machine; only the search term does. This is not a reverse image search (uploading a picture to find similar ones), so a picture with no text or logo may only get described as it looks. Asking for an opinion ("how does this photo look?") does not trigger a search.
+
 Press **Test RAG** to run one search and see the number of results and the time it took. Use it to check whether search is blocked, as on a company network.
 
 ## Common problems

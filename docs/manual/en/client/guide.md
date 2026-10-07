@@ -271,7 +271,7 @@ You can change these keys under [Shortcuts](#shortcuts) below. If your keyboard 
 
 ![Capture thumbnail strip](../images/client/capture-gallery.png)
 
-Clipped pictures stack up in a **thumbnail strip** beside the character. Click a thumbnail to see it large, or the `X` to drop it. **Every picture in the strip is sent along with your next message**, and the strip is then emptied. The pictures are not saved as files.
+Clipped pictures stack up in a **thumbnail strip** beside the character. Click a thumbnail to see it large, or the `X` to drop it. **Every picture in the strip is sent along with your next message**, and the strip is then emptied. The pictures are not saved as files. If you ask what something in a clipped picture is, the character can look it up on the web using the text and logos it sees in the picture (when web search is on in the server; the picture itself never leaves the machine, only the search term does).
 
 These keys do nothing while the program is locked. Jarvis's "What is on my screen right now?" is separate: there, Jarvis takes its own screenshot.
 

@@ -12,7 +12,7 @@ With the default settings (local mode), this is everything that reaches the inte
 | When the client starts | GitHub | New version check. Opening the guide window also downloads the manual text |
 | Downloads from the Library tab | GitHub, Hugging Face | Engine and model files. The client's voice detection model also comes from Hugging Face |
 | The MyIP button in the Server tab | ipify.org | Asks for this computer's public IP. Only when pressed |
-| While web search is on | Several search engines. For a text search the search library (ddgs) always asks Wikipedia and Grokipedia first, and if the results fall short, asks Brave, DuckDuckGo, Google, Mojeek, Startpage and Yahoo in random order until it has enough | The search term the character wrote |
+| While web search is on | Several search engines. For a text search the search library (ddgs) always asks Wikipedia and Grokipedia first, and if the results fall short, asks Brave, DuckDuckGo, Google, Mojeek, Startpage and Yahoo in random order until it has enough | The search term the character wrote (if you sent a picture, it may contain text or features read from that picture; the picture file itself does not go out) |
 | When the character reads a web page | That page's site | The page request. The server connects to the site directly, so the site sees this computer's public IP |
 | While RealTalk lookup is on | The same search engines as web search | An unfamiliar name read off the screen |
 
