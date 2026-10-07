@@ -25,7 +25,7 @@ def test_image_lookup_block_shape():
     b = llm_prompts.IMAGE_LOOKUP_BLOCK
     lines = b.strip().splitlines()
     assert lines[0] == "[사진 확인]" and len(lines) == 5 and all(ln.startswith("- ") for ln in lines[1:])
-    for kw in ("web_search", "read_webpage", "지어내지", "솔직히", "검색하지 않는다"):
+    for kw in ("web_search", "read_webpage", "추측", "솔직히", "검색하지 않는다"):
         assert kw in b
     assert b.endswith("\n\n") and len(b) < 400, "user 메시지 자리라 짧게"
 
