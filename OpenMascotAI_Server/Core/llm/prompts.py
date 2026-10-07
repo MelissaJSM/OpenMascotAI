@@ -39,7 +39,7 @@ ACTIVITY_SYSTEM_LINE = ("[최근 화면 활동]은 당신이 옆에서 본 사�
 
 
 def _build_chat_messages(user_input, history_log, emotion, has_image=False, memory_block="",
-                         activity_block=""):
+                         activity_block="", image_lookup=False):
     """채팅 프롬프트 조립 — 페르소나(system) + 사실 기억 블록 + 히스토리 + 현재 발화(시간·감정 메모 포함).
 
     최신 정보는 프롬프트에 미리 넣지 않는다 — 모델이 web_search/read_webpage 도구를 직접 부른다
@@ -47,6 +47,8 @@ def _build_chat_messages(user_input, history_log, emotion, has_image=False, memo
     has_image는 호출 계약 유지용(이미지 유무로 프롬프트 문구가 달라지지 않는다).
     activity_block(조용히 보고 기억하기, 스펙 2026-09-08 quiet-observe §3-2)은 옆에서 관찰한 최근 화면
     활동 요약 — 있으면 마지막 user 메시지의 [참고 정보]와 [사용자 메시지] 사이에 [최근 화면 활동]으로 낀다.
+    image_lookup(스펙 2026-10-07 image-lookup §3-2)이 True면 같은 자리([최근 화면 활동] 뒤)에 IMAGE_LOOKUP_BLOCK을
+    낀다 — 사진이 붙었고 이 턴에 web_search가 있을 때만 호출자가 켠다. system은 값과 무관하게 같다.
     """
     # 시스템 현지 시각 — 관찰·DB 기록·자비스 시각 도구와 같은 기준(서울 고정 제거, 보고서 D14). 형식은 그대로.
     now = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
@@ -89,7 +91,8 @@ def _build_chat_messages(user_input, history_log, emotion, has_image=False, memo
 
     blk = (activity_block or "").strip()
     activity_part = f"[최근 화면 활동]\n{blk}\n\n" if blk else ""
-    final_user_content = f"[참고 정보]\n{dynamic_notes}\n\n{activity_part}[사용자 메시지]\n{user_input}"
+    image_part = IMAGE_LOOKUP_BLOCK if image_lookup else ""
+    final_user_content = f"[참고 정보]\n{dynamic_notes}\n\n{activity_part}{image_part}[사용자 메시지]\n{user_input}"
 
     # 6. 현재 사용자 질문 추가
     messages.append({"role": "user", "content": final_user_content})
@@ -331,6 +334,20 @@ WEB_SEARCH_SYSTEM_ADDENDUM = """
 - 검색 결과는 원문을 읽지 말고 평소 말투로 요약해 답하고, 결과가 없거나 부족하면 솔직히 말한다.
 - 일반 대화·감정·창작·이미 잘 아는 상식에는 검색하지 않는다."""
 
+# 사진이 붙은 턴의 안내 블록(스펙 2026-10-07 image-lookup §3-1) — 그 턴의 도구 목록에 web_search가 있을 때만
+# (turn._prepare_tool_context가 image_lookup=True로 켠다) 마지막 user 메시지의 [최근 화면 활동] 자리에 들어간다.
+# system에는 절대 넣지 않는다(KV 프리픽스·데이터셋 고정 지시문 보호). LLM 전용 문구라 번역 대상이 아니다.
+# 문구를 바꾸면 배터리(--mode image)를 다시 돈다. 끝의 빈 줄 하나가 [사용자 메시지]와의 간격이다.
+IMAGE_LOOKUP_BLOCK = (
+    "[사진 확인]\n"  # loc-ignore
+    "- 질문에 답하려면 사진 속 대상(제품·작품·캐릭터·장소·음식·글귀 등)이 무엇인지 알아야 하는데 확실하지 않으면, "  # loc-ignore
+    "지어내지 말고 web_search로 확인한 뒤 답한다.\n"  # loc-ignore
+    "- 검색어는 사진에 보이는 글자·로고·상표·제목을 그대로 쓰고, 글자가 없으면 눈에 띄는 특징을 짧게 적는다. "  # loc-ignore
+    "필요하면 read_webpage로 결과 페이지를 읽는다.\n"  # loc-ignore
+    "- 사진 내용을 이미 잘 알거나, 감상·느낌·잡담을 묻는 말이면 검색하지 않는다.\n"  # loc-ignore
+    "- 검색으로도 확실하지 않으면 보이는 그대로 설명하고 모르겠다고 솔직히 말한다.\n\n"  # loc-ignore
+)
+
 
 def _append_system_addendum(messages, addendum):
     """system 메시지 끝에 지시문을 덧붙인다. system이 없으면(테스트·비정상 히스토리) 하나 만든다.
@@ -344,22 +361,23 @@ def _append_system_addendum(messages, addendum):
 
 
 def build_web_chat_messages(user_input, history_log, emotion, has_image=False, memory_block="",
-                            activity_block=""):
+                            activity_block="", image_lookup=False):
     """일반 채팅(자비스 OFF) 턴 — 페르소나 뒤에 [웹 검색] 지시문만 붙인다.
-    최신 정보는 모델이 web_search를 직접 부르는 경로로 들어온다(스펙 2026-09-02 §2-1)."""
+    최신 정보는 모델이 web_search를 직접 부르는 경로로 들어온다(스펙 2026-09-02 §2-1).
+    image_lookup은 _build_chat_messages로 그대로 간다(마지막 user 메시지의 [사진 확인] 블록)."""
     messages = _build_chat_messages(user_input, history_log, emotion,
                                     has_image=has_image, memory_block=memory_block,
-                                    activity_block=activity_block)
+                                    activity_block=activity_block, image_lookup=image_lookup)
     return _append_system_addendum(messages, WEB_SEARCH_SYSTEM_ADDENDUM)
 
 
 def build_jarvis_chat_messages(user_input, history_log, emotion, has_image=False, memory_block="",
-                               activity_block=""):
+                               activity_block="", image_lookup=False):
     """자비스 턴 — 페르소나 뒤에 [자비스 모드] 10줄 + [웹 검색] 4줄을 이 순서로 붙인다.
 
     검색 문맥을 프롬프트에 미리 넣지 않는다 — 넣어 두면 모델이 도구를 부르지 않고 근거 없는
-    회피 답변을 하는 것이 실측됐다(자비스 스펙 부록 B)."""
+    회피 답변을 하는 것이 실측됐다(자비스 스펙 부록 B). image_lookup은 _build_chat_messages로 그대로 간다."""
     messages = _build_chat_messages(user_input, history_log, emotion,
                                     has_image=has_image, memory_block=memory_block,
-                                    activity_block=activity_block)
+                                    activity_block=activity_block, image_lookup=image_lookup)
     return _append_system_addendum(messages, JARVIS_SYSTEM_ADDENDUM + WEB_SEARCH_SYSTEM_ADDENDUM)
