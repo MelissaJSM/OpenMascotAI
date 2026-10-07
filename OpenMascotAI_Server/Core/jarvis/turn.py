@@ -775,6 +775,10 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
 
     window_pairs = view_info.pop("window_pairs", None)      # 정리 전 DB 창의 쌍(G47) — 기록에는 남지 않는다
     valid_paths = cs._existing_image_paths(img_ids)
+    # 사진이 붙었고 이 턴의 도구 목록에 web_search가 있으면 [사진 확인] 블록을 켠다(스펙 2026-10-07 image-lookup §3-3).
+    # 자비스에서 web 종류를 꺼 둔 턴엔 부를 도구가 없어 넣지 않는다. 블록은 user 메시지에만 들어가므로
+    # system_rebuilder(기억 블록 갱신)에는 넘기지 않는다.
+    image_lookup = bool(valid_paths) and any(t["function"]["name"] == "web_search" for t in tools)
     # 이번 턴에서만 사는 검색 캐시(정규화 검색어 → docs). 같은 턴에서 같은 검색어를 두 번
     # 부르면 네트워크는 한 번만 탄다(전역 캐시가 아니라 턴 단위 — 최신성 유지).
     turn_cache = {}
@@ -786,7 +790,7 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
         functools.partial(
             builder,
             has_image=bool(valid_paths), memory_block=memory_block,
-            activity_block=activity_block,
+            activity_block=activity_block, image_lookup=image_lookup,
         ),
         text, recent_logs, "Neutral" if is_emotion else "",
     )

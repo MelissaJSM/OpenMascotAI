@@ -20,6 +20,7 @@ from Core.server.stream_session import stream_sessions
 
 # env 픽스처가 대체하기 전의 진짜 빌더 — 프롬프트 본문을 봐야 하는 테스트가 되돌려 쓴다.
 _REAL_BUILD_WEB_CHAT = llm_prompts.build_web_chat_messages
+_REAL_BUILD_JARVIS_CHAT = llm_prompts.build_jarvis_chat_messages
 
 
 class FakeWebSocket:
@@ -409,3 +410,43 @@ def test_quiet_mode_also_silences_the_say_before_a_tool(env, monkeypatch):
     assert segs[1]["text"] == "서울은 맑고 28도래요!"
     assert all(s["tts_enabled"] is False and s["audio_filename"] == "" for s in segs)
     assert tts == [] and env.searches == ["서울 날씨"]
+
+
+# ── [사진 확인] 블록 게이트(스펙 2026-10-07 image-lookup §3-3) ─────────────────
+
+def test_image_turn_gets_the_lookup_block_in_the_user_message(env, monkeypatch):
+    """사진 + web_search 있는 일반 채팅 턴 — 블록이 마지막 user 메시지에만 들어간다(system엔 없음)."""
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나", raising=False)
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_web_chat_messages", _REAL_BUILD_WEB_CHAT)
+    monkeypatch.setattr(chat.cs, "_existing_image_paths", lambda ids: ["/tmp/x.jpg"])
+    monkeypatch.setattr(chat.common, "cleanup_temp_images", lambda paths: None)
+    env.turns.append([("content", "라면이에요. "), ("message", _msg("라면이에요. "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "이게 뭐야?", "image_ids": ["x.jpg"]})
+    msgs = env.prompts[0]
+    assert "[사진 확인]" in msgs[-1]["content"]
+    assert "[사진 확인]" not in msgs[0]["content"]
+
+
+def test_text_only_turn_has_no_lookup_block(env, monkeypatch):
+    """사진이 없으면 블록도 없다 — 글만 보낸 턴의 프롬프트는 종전과 같다."""
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나", raising=False)
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_web_chat_messages", _REAL_BUILD_WEB_CHAT)
+    env.turns.append([("content", "안녕! "), ("message", _msg("안녕! "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "안녕"})
+    assert all("[사진 확인]" not in str(m.get("content")) for m in env.prompts[0])
+
+
+def test_jarvis_turn_without_web_tools_has_no_lookup_block(env, monkeypatch):
+    """자비스에서 web 종류를 꺼 둔 턴 — 부를 web_search가 없으니 블록도 없다."""
+    monkeypatch.setattr(server_config.LLM, "LLM_CHAT_FORMAT", "페르소나", raising=False)
+    monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_jarvis_chat_messages", _REAL_BUILD_JARVIS_CHAT)
+    monkeypatch.setattr(chat.cs, "_existing_image_paths", lambda ids: ["/tmp/x.jpg"])
+    monkeypatch.setattr(chat.common, "cleanup_temp_images", lambda paths: None)
+    env.turns.append([("content", "모르겠어요. "), ("message", _msg("모르겠어요. "))])
+    ws = FakeWebSocket()
+    _run(ws, {"text": "이게 뭐야?", "image_ids": ["x.jpg"],
+              "jarvis": {"enabled": True, "tool_timeout": 1, "confirm_wait": 0, "allow_web": False}})
+    assert "web_search" not in env.seen[0][0]
+    assert all("[사진 확인]" not in str(m.get("content")) for m in env.prompts[0])

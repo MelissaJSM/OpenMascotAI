@@ -518,7 +518,7 @@ def test_view_info_can_rebuild_the_system_with_the_same_builder(env, monkeypatch
             seen["rebuilt"] = info["rebuild_system"]("NEW")
         return list(messages), history, None
 
-    def builder(text, logs, emotion, has_image=False, memory_block="", activity_block=""):
+    def builder(text, logs, emotion, has_image=False, memory_block="", activity_block="", image_lookup=False):
         return [{"role": "system", "content": "sys|" + memory_block}, *logs, {"role": "user", "content": text}]
 
     monkeypatch.setattr(chat.memory, "fetch_chat_context", fake_fetch)
