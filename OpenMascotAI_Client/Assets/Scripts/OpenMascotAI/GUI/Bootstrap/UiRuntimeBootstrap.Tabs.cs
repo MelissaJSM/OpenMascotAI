@@ -367,13 +367,14 @@ namespace OpenMascotAI.GUI.Bootstrap
         }
 
         /// <summary>
-        /// 서버 재부팅 확인 카드를 끼울 자리가 예상 구조인가 — 버튼의 부모가 ForceReset 행, 그 부모가 Card, 카드의 부모가 VerticalLayoutGroup 목록.
+        /// 서버 재부팅 확인 카드를 끼울 자리가 예상 구조인가 — 버튼의 부모가 ForceReset 행, 그 부모가 카드(CardHeader 자식을 가진 오브젝트 —
+        /// 2026-10-07 설정 탭 재정리 뒤에는 상태 카드에서 떼어 낸 RebootCard), 카드의 부모가 VerticalLayoutGroup 목록.
         /// 카드는 목록의 형제로 끼워 넣어 레이아웃이 밀어 주는 것을 전제로 하므로, 목록이 세로 레이아웃이 아니면 겹쳐 그려진다.
         /// </summary>
         static bool RebootCardPlacementOk(Transform button, Transform card, Transform list)
         {
             if (button == null || button.parent == null || card == null || list == null) return false;
-            if (button.parent.name != "ForceReset" || card.name != "Card") return false;
+            if (button.parent.name != "ForceReset" || card.Find("CardHeader") == null) return false;
             return list.GetComponent<VerticalLayoutGroup>() != null;
         }
 

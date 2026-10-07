@@ -100,16 +100,18 @@ On the **Server** tab the Confirm button is locked and the reason is shown next 
 
 | Tab | What it sets |
 |---|---|
-| Character | Character files, emotion images, speech bubble, size, reactions |
-| Graphics | Quality, frame rate, input box display, which monitor |
+| Character | Character files, size, speech bubble & input, reactions, emotion images |
+| Graphics | Which monitor, quality, frame rate |
 | Jarvis | Jarvis Mode, allowed tools, confirmation rules, limits |
 | Voice | Respond to my voice only, the voice detection model |
 | Sound | Output device, volume, microphone |
 | Server | Server address, access token, connection status, server GPU |
-| Other | RealTalk, alert detection, do not disturb, alert filter, shortcuts, run on startup, first greeting of the day, display language, window scale |
+| Other | Display language, window scale, at startup, RealTalk, notification settings, do not disturb, user emotion analysis, shortcuts |
 | Lock / Password | Screen lock and changing the password |
 | Update / Reset | Checking for a new version, resetting settings |
 | Debug / Guide / About me | Diagnostics, this manual, developer information |
+
+On every tab the cards run from top to bottom in the order **things you must set first -> things you toggle often -> things you set once and forget**. Buttons that are hard to undo (delete character, reboot server) sit at the bottom.
 
 While the settings window is open, text in the input box is not sent (it stays in the box) and no emotion card appears.
 
@@ -132,36 +134,21 @@ Pick a `.model3.json` for Live2D or a `.vrm` for VRM. Importing copies a working
 
 With a VRM (3D) character selected, extra sliders appear for **Light brightness, Vertical rotation and Horizontal rotation**. **Reset** on each row puts it back.
 
-## Emotion images
-
-These are the small faces shown on the emotion card above the speech bubble and as the profile picture in the conversation log. Each character can have its own set of five.
-
-| Slot | When it appears |
-|---|---|
-| Neutral | Normal state, surprise |
-| Happy | Happy, affectionate |
-| Sad | Sad, afraid |
-| Angry | Angry |
-| Thinking | While a reply is being written |
-
-**Change** on each row picks a picture and **Default** puts the built-in one back. Left empty, the built-in picture is used. PNG and JPG both work, and pictures with a transparent background look best. The conversation log uses the `Neutral` picture in place of `Thinking`.
-
-To turn the emotion card off altogether, turn off **Emotion card** further down the same tab.
-
 ## Speech bubble and input
 
-The same **Character** tab holds the speech bubble and input box settings.
+The same **Character** tab continues with the **Character size** card and the **Speech bubble & input** card.
 
 | Item | What it does |
 |---|---|
-| Keyboard input | Off hides the input box and Enter no longer sends. For voice-only conversation |
+| Size | Character size. Same as Ctrl+wheel, applied immediately |
 | Speech bubble | `All` / `Notifications only` / `Off`. Off means voice only, no bubble |
+| Input box | `Always show input box` or `Show input box when near` (only when the mouse is close to the character) |
+| Keyboard input | Off hides the input box and Enter no longer sends. For voice-only conversation |
 | Font size | Text size in the speech bubble |
-| Size | Character size. Same as Ctrl+wheel |
 
 ## Character reaction settings
 
-At the very bottom of the same tab.
+Below the speech bubble & input card on the same tab.
 
 ![Lower half of the Character tab](../images/client/settings-character-2.png)
 
@@ -173,6 +160,22 @@ At the very bottom of the same tab.
 | Min interval / Max interval / Playback interval | Gap between idle motions, in minutes (1 to 60). Random shows the first two, otherwise only Playback interval |
 | Touch motion | Whether clicking gets a reaction |
 | Emotion card | Whether the emotion card is shown above the speech bubble |
+
+## Emotion images
+
+These are the small faces shown on the emotion card above the speech bubble and as the profile picture in the conversation log. Each character can have its own set of five, changed in the **Emotion images** card at the very bottom of the **Character** tab.
+
+| Slot | When it appears |
+|---|---|
+| Neutral | Normal state, surprise |
+| Happy | Happy, affectionate |
+| Sad | Sad, afraid |
+| Angry | Angry |
+| Thinking | While a reply is being written |
+
+**Change** on each row picks a picture and **Default** puts the built-in one back. Left empty, the built-in picture is used. PNG and JPG both work, and pictures with a transparent background look best. The conversation log uses the `Neutral` picture in place of `Thinking`.
+
+To turn the emotion card off altogether, turn off **Emotion card** in the **Character reaction settings** card.
 
 ## Expression and motion mapping
 
@@ -208,21 +211,20 @@ How smoothly the character moves and which monitor it appears on. Settings windo
 
 ![Settings window, Graphics tab](../images/client/settings-graphics.png)
 
-**Preset** is at the top. Choosing anything from `VeryLow` to `Ultra` sets and locks the items below in one go. To adjust them yourself, choose `Custom`. The default is `High`.
+**Monitor** is at the top (the first thing to set when you have several screens), followed by **Preset**. Choosing anything from `VeryLow` to `Ultra` sets and locks the items below in one go. To adjust them yourself, choose `Custom`. The default is `High`.
 
 | Item | What it sets |
 |---|---|
 | Anti-aliasing / Quality | How smooth the edges are. None / FXAA / SMAA / TAA / MSAA |
 | Texture quality / Rendering path | How detailed the artwork is and how it is drawn |
 | VSync / Frame limit | How often the screen is redrawn. Frame limit only applies with VSync off |
-| Input box | `Always show input box` or `Show input box when near` (only when the mouse is close to the character) |
 | Monitor | Which screen the character lives on |
 
 The **Frame limit** row only shows while VSync is `Off`. Every preset from `VeryLow` to `Ultra` has VSync off, so you can change it with any preset. `Custom` starts with VSync `On`, so the row is hidden at first and appears once you set VSync to `Off`. On a laptop, lowering it is the single most effective way to save battery.
 
 If you were on the `VeryLow`, `Low` or `Medium` preset before updating, the frame limit is set once to that preset's value (30, 45 or 60fps) the first time the new version starts. A frame limit you changed yourself stays as it was.
 
-When you switch monitors the character moves itself into the new screen. If it still does not appear, use **Bring to center** in the tray menu.
+When you switch monitors the character moves itself into the new screen. If it still does not appear, use **Bring to center** in the tray menu. Whether the input box is always shown or only when you are near is set in the [Speech bubble & input](#speech-bubble-and-input) card of the **Character** tab.
 
 ## Talking
 
@@ -331,7 +333,7 @@ The output device **changes the moment you pick it.** Use **Sound test** to conf
 
 ## Server connection
 
-The **Server** tab of the settings window. If the server is on the same computer, leave the defaults (`localhost`, `3545`).
+The **Server** tab of the settings window. If the server is on the same computer, leave the defaults (`localhost`, `3545`). From the top: **Server connection**, **Server status**, **Server GPU**, and the **Reboot server** card at the very bottom.
 
 ![Settings window, Server tab](../images/client/settings-server.png)
 
@@ -341,7 +343,7 @@ The **Server** tab of the settings window. If the server is on the same computer
 | Access token | When a server on another computer has its access token turned on, paste the token made in the control panel. Leave it empty for a server on this computer. Press **Apply** afterwards |
 | MyIP | Looks up this computer's public IP on the internet and fills it in. For reference when connecting to a server outside your home |
 | Server status | `OK` means connected. If the server sends your conversation outside this computer, that is added after it |
-| Reboot server | Restarts the main server on the server side |
+| Reboot server | The bottom card. After a confirmation, restarts the main server on the server side |
 
 The **Access token** field hides what you type; **Show** next to it reveals it for a moment, and it is hidden again when you leave the tab. The token is saved in this computer's settings file and never appears in the log or the Debug tab. If the server does not accept the token, the server status changes to `Access token rejected`, the server light turns red, and a bubble tells you once. In the meantime the client waits more than a minute before trying again, so it does not keep knocking with a wrong token. Fix the token and press **Apply** to reconnect right away. If too many wrong attempts already made the server block the connection for a while, it accepts even the right token only after that time, so wait as long as the server light's label says and the client connects by itself. How to turn the token on and off is in the connecting from other devices section of the control panel's [Monitoring](../server/monitoring.md) page.
 
@@ -355,7 +357,7 @@ This lets you ask the character to do things on your computer. Turn it on with *
 
 ![Settings window, Jarvis tab](../images/client/settings-jarvis.png)
 
-Once on, it understands requests like these.
+The **Jarvis Mode** switch is at the top of the tab, with examples of what you can say right below it, then **Ask again**, **Allowed tools**, the reservation/memo lists and the history. Once on, it understands requests like these.
 
 - "Open Notepad" / "Snap the Chrome window to the left"
 - "Set the volume to 30" / "Switch the sound to my headset"
@@ -406,7 +408,7 @@ An alarm or reminder with a routine attached shows the routine at the end of its
 
 ## RealTalk
 
-RealTalk looks at your screen periodically and speaks up **first** when something fits the moment. Turn it on with **RealTalk** in the tray menu; the details are in the **Other** tab of the settings window. What each setting means, and how to tune it, is covered in [Tuning RealTalk](../tuning/realtalk.md).
+RealTalk looks at your screen periodically and speaks up **first** when something fits the moment. Turn it on with **RealTalk** in the tray menu; the details are gathered in the **RealTalk** card of the **Other** tab. What each setting means, and how to tune it, is covered in [Tuning RealTalk](../tuning/realtalk.md).
 
 ![Settings window, Other tab](../images/client/settings-etc.png)
 
@@ -415,9 +417,9 @@ RealTalk looks at your screen periodically and speaks up **first** when somethin
 | Analysis resolution | How sharply it sees your screen. Low / Medium / High / Ultra |
 | Send interval | How often it looks. 1 to 60 seconds, default 10 |
 | Capture display | Which monitor it watches |
-| Include character/UI | Whether captures include the character and windows |
 | Talk frequency | Quiet / Normal / Active / Silent |
 | Look up unfamiliar things | Whether to search the web once for names it does not know |
+| Include the character and UI in captures | Whether captures include the character and windows |
 
 **Use High or better for analysis resolution.** At Low or Medium it cannot read text on screen and says irrelevant things.
 
@@ -429,7 +431,7 @@ During [do not disturb](#do-not-disturb) hours, while a do-not-disturb program i
 
 ## Alert detection
 
-When a Windows notification or messenger popup appears, the character sees it and speaks up. Choose the mode under **Alert detection** in the **Other** tab of the settings window.
+When a Windows notification or messenger popup appears, the character sees it and speaks up. Choose the mode under **Alert detection** in the **Notification settings** card of the **Other** tab.
 
 | Value | What it watches |
 |---|---|
@@ -439,7 +441,7 @@ When a Windows notification or messenger popup appears, the character sees it an
 
 Notifications that Jarvis raised itself are ignored so they do not feed back.
 
-Choose which alerts to hear in the **Alert filter** card of the same tab.
+The rest of the same **Notification settings** card chooses which alerts to hear.
 
 | Item | What it does |
 |---|---|
@@ -464,19 +466,20 @@ In the **Do not disturb** card of the **Other** tab in the settings window, set 
 
 **Quiet for 30 min** and **Quiet for 1 hour** in the tray pause right away for that long. While on, the menu shows the time left; press the same item again to stop, or the other one to start over with that length. The remaining time carries over if you restart the program. Hover over the RealTalk status light to see whether the character is pausing now and why.
 
-Alerts that arrive during the pause are kept if collecting is on in the [alert filter](#alert-detection), and the character tells you about them in one go afterwards.
+Alerts that arrive during the pause are kept if collecting is on in the [Notification settings](#alert-detection) card, and the character tells you about them in one go afterwards.
 
 ## Other settings
 
-The **Other** tab holds a few things besides RealTalk and alerts.
+The **Other** tab runs, from the top: **Language** -> **Window scale** -> **At startup** -> **RealTalk** -> **Notification settings** -> **Do not disturb** -> **User emotion analysis** -> **Shortcuts**. RealTalk, notifications, do not disturb and shortcuts have their own sections; the rest are below.
 
 | Item | What it does |
 |---|---|
-| User emotion analysis | Reads the mood of what you wrote and reacts to it. Off by default |
-| Run on startup | Starts with Windows |
-| First greeting of the day | The first time the client connects to the server each day, the character greets you first and mentions today's plans if its memory has any. On by default |
 | Display language | The language of the program's own text (Korean / English). Changing it restarts the program |
 | Window scale | The size of the settings, log and mapping windows and the right-click menus (100% / 125% / 150%). Default 100% |
+| Run on startup | Starts with Windows |
+| Turn on as last used at startup | Turns the microphone, RealTalk and think mode back on as you left them, as soon as the next start connects to the server. Off by default |
+| Greet first on the day's first connection | The first greeting of the day, mentioning today's plans if its memory has any. On by default |
+| User emotion analysis | Reads the mood of what you wrote and reacts to it. Off by default |
 
 The **first greeting of the day** happens once a day. After a greeting the date is remembered, so starting or reconnecting again the same day does not repeat it. If you talk right after connecting and the greeting gives way, or the connection drops mid-greeting, it greets you on the next connection that day. While locked, it waits until you unlock. An older server without this feature does not greet.
 

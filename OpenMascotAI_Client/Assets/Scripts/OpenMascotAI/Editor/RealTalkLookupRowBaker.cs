@@ -1,4 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
+// ⚠️ 2026-10-07 설정 탭 재정리(SettingsLayoutBaker) 뒤에는 돌리지 말 것 — 이 베이커가 만들던 카드는 합쳐지거나 자리가 바뀌었고, 다시 돌리면 그 카드를 지우고
+//    새로 만들며 합친 행이 사라진다. 꼭 돌렸다면 SettingsLayoutBaker를 한 번 더 돌린다(실패하면 씬을 되돌릴 것). 보관용.
 // Editor/RealTalkLookupRowBaker.cs
 // MainScene 설정창 기타 탭에 '리얼톡 검색' 토글 카드(RealTalkLookupCard/IsRealTalkLookup)를 굽는 베이커.
 // 메뉴 Tools/OpenMascotAI/Bake RealTalk Lookup Row 또는 -executeMethod ...RealTalkLookupRowBaker.Bake.

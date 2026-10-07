@@ -67,8 +67,8 @@
 | 1 | `LanguageCard` | 언어 (Language) | UiLanguage | 맨 위로 |
 | 2 | `WindowScaleCard` | 창 배율 | WindowScale | |
 | 3 | `StartupCard` | **시작할 때** | IsLaunchOnStartup(시작 시 자동 실행) → IsRestoreLastState(시작할 때 마지막 상태로 켜기) → IsDailyGreeting(하루 첫 인사) | 머리글 변경, `RestoreLastStateCard`·`DailyGreetingCard` 삭제 |
-| 4 | `RealTalkCard` | **리얼톡** | RealtimePixelText → minSendInterval → CaptureMonitor → SpeakLevel(말 거는 정도) → IsRealTalkLookup(모르는 건 검색) → IsCaptureVisible(캡처에 캐릭터·UI 포함) | 리얼톡 설정 카드 재사용(이름·머리글), `SpeakLevelCard`·`RealTalkLookupCard`·화면 캡처 설정 카드 삭제 |
-| 5 | `NotificationFilterCard` | **알림** | AlertNotification(알림 감지, 알림 감지 설정 카드에서) → NotiAllowRow → NotiBlockRow → NotiIntervalRow → NotiCollectToggle → NotiHint | 이름은 유지(`QuietCardsBinder`가 찾음), 머리글 변경, 알림 감지 설정 카드 삭제 |
+| 4 | `RealTalkCard` | **리얼톡** | RealtimePixel → minSendInterval → CaptureMonitor → SpeakLevel(말 거는 정도) → IsRealTalkLookup(모르는 건 검색) → IsCaptureVisible(라벨을 "캡처에 캐릭터·UI 포함"으로 — 머리글이 없어져 뜻이 모호) | 리얼톡 설정 카드 재사용(이름·머리글), `SpeakLevelCard`·`RealTalkLookupCard`·화면 캡처 설정 카드 삭제 |
+| 5 | `NotificationFilterCard` | **알림 설정** | AlertNotification(알림 감지, 알림 감지 설정 카드에서) → NotiAllowRow → NotiBlockRow → NotiIntervalRow → NotiCollectToggle → NotiHint | 이름은 유지(`QuietCardsBinder`가 찾음), 머리글 변경, 알림 감지 설정 카드 삭제 |
 | 6 | `DoNotDisturbCard` | 방해 금지 | 그대로 | |
 | 7 | `EmotionAnalysisCard` | 사용자 감정인식 설정 | Emotion | 이름만 |
 | 8 | `HotkeyCard` | 단축키 | 그대로 | 맨 아래 |
@@ -87,7 +87,7 @@
    옛 행 베이커(`RestoreLastStateRowBaker` 등)는 이 베이커 뒤에 다시 돌리지 않는다(삭제한 카드를 되살린다) — 각 파일 머리 주석에 적는다.
 3. **코드**: `JarvisTabController` 구역 순서, `RebootCardPlacementOk` 판정, `SettingController`(또는 `UiRuntimeBootstrap`)에 **기동 자가 점검** —
    실제 카드 순서가 스펙과 다르면 경고 로그 1줄(`[SettingsLayout] … 베이커 재실행 필요`), 실빌드 로그로 드리프트를 잡는다.
-4. **i18n**: 새 머리글(말풍선·입력 / 시작할 때 / 리얼톡 / 알림 / 서버 재부팅)을 `en.json`에 보충(`scripts/i18n/i18n_scan.py missing → fill`), 게이트 `python -m pytest scripts/i18n`.
+4. **i18n**: 새 머리글(말풍선·입력 / 시작할 때 / 리얼톡 / 알림 설정 / 서버 재부팅)을 `en.json`에 보충(`scripts/i18n/i18n_scan.py missing → fill`), 게이트 `python -m pytest scripts/i18n`.
 5. **테스트**: `SettingsLayoutSpecTests`(아이디 중복 없음·모든 페이지 존재·행 중복 없음) + 씬 텍스트 검사(새 머리글이 한 번씩 있고, 없어진 머리글
    "아이콘 설정"·"입력 설정"·"폰트 사이즈 설정"·"윈도우 시작"·"마이크·리얼톡 복원"·"하루 첫 인사"·"알림 감지 설정"·"알림 필터"·"발화 적극성"·
    "리얼톡 검색"·"화면 캡처 설정"이 CardHeader 문구로 남아 있지 않음). 순서 자체는 베이커 SelfCheck + 기동 자가 점검이 맡는다.

@@ -1,0 +1,98 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Bootstrap/UiRuntimeBootstrap.DebugArgs.cs — 진단용 명령행 인자(partial)
+// -settingstab <항목,...> [-settingstabdelay <초>] [-settingstabstep <초>]: 기동 delay초(기본 8) 뒤 설정 창을 열고 항목을 step초(기본 3)
+// 간격으로 차례로 보여 준다. 항목 = UISettingEnums.TabsEnum 값, 뒤에 b를 붙이면 그 탭을 맨 아래로, m이면 가운데로 스크롤("6b"·"6m"). 항목마다 로그 한 줄
+// "[DebugArgs] -settingstab <항목> shown rect=x0,y0,x1,y1"(설정 창의 화면 픽셀 사각형, 왼쪽 위 원점)을 남긴다.
+// 설명서 스크린샷을 커서·키보드 없이 찍는 용도(스펙 2026-10-07 settings-tab-reorder §4) — 인자가 없으면 아무것도 하지 않는다.
+// 같은 계열: -locdebug(LocDebugProbe)·-uianimdebug.
+// EN: Opt-in command-line flag that opens the settings window and walks through the listed tabs (optionally scrolled to
+//     the bottom), logging the window's screen rect after each — for unattended manual screenshots.
+// ──────────────────────────────────────────────────────────────────────────────
+using System;
+using System.Collections;
+using System.Globalization;
+using OpenMascotAI.GUI.SettingsUi;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace OpenMascotAI.GUI.Bootstrap
+{
+    /// <summary>UiRuntimeBootstrap의 진단 인자 부분(partial) — -settingstab.</summary>
+    public static partial class UiRuntimeBootstrap
+    {
+        /// <summary>명령행에 -settingstab이 있으면 지연 뒤 설정 창을 열어 항목을 차례로 보여 준다. 없으면 아무것도 하지 않는다.</summary>
+        static void InstallDebugSettingsTab(GameManager gm, InstallContext ctx)
+        {
+            var args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-settingstab");
+            if (i < 0 || i + 1 >= args.Length) return;
+            var entries = args[i + 1].Split(',');
+            float delay = ArgFloat(args, "-settingstabdelay", 8f), step = ArgFloat(args, "-settingstabstep", 3f);
+            if (gm == null || ctx.SettingCtrl == null || ctx.SettingRt == null)
+            { Debug.LogWarning("[DebugArgs] -settingstab — 설정 컨트롤러/루트 없음"); return; }
+            gm.StartCoroutine(WalkSettingsTabs(ctx.SettingCtrl, ctx.SettingRt, entries, delay, step));
+        }
+
+        /// <summary>"-이름 값" 꼴의 실수 인자. 없거나 못 읽으면 기본값.</summary>
+        static float ArgFloat(string[] args, string name, float fallback)
+        {
+            int i = Array.IndexOf(args, name);
+            return i >= 0 && i + 1 < args.Length && float.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : fallback;
+        }
+
+        /// <summary>delay초 뒤 설정 창을 열고 항목(탭 번호, b 접미 = 맨 아래로·m = 가운데로 스크롤)을 step초 간격으로 보여 주며 창 사각형을 로그로 남긴다.</summary>
+        static IEnumerator WalkSettingsTabs(SettingController settingCtrl, RectTransform settingRt, string[] entries, float delay, float step)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+            foreach (var raw in entries)
+            {
+                var entry = raw.Trim();
+                bool bottom = entry.EndsWith("b", StringComparison.OrdinalIgnoreCase), middle = entry.EndsWith("m", StringComparison.OrdinalIgnoreCase);
+                if (!int.TryParse(bottom || middle ? entry.Substring(0, entry.Length - 1) : entry, NumberStyles.Integer, CultureInfo.InvariantCulture, out var tab))
+                { Debug.LogWarning("[DebugArgs] -settingstab 항목을 읽지 못함: " + raw); continue; }
+                if (settingCtrl == null) yield break;
+                settingCtrl.OpenAtTab(tab);
+                yield return null; yield return null;   // 레이아웃·페이지 전환이 반영될 두 프레임
+                if (bottom || middle)
+                {
+                    var scroll = ActivePageScroll(settingRt);
+                    if (scroll != null) { Canvas.ForceUpdateCanvases(); scroll.verticalNormalizedPosition = bottom ? 0f : 0.5f; }
+                    yield return null; yield return null;
+                }
+                Debug.Log($"[DebugArgs] -settingstab {entry} shown rect={ScreenRectOf(settingRt)}");
+                yield return new WaitForSecondsRealtime(step);
+            }
+        }
+
+        /// <summary>지금 보이는 설정 페이지의 ScrollRect(ContentArea 아래 활성 자식). 없으면 null.</summary>
+        static ScrollRect ActivePageScroll(RectTransform settingRt)
+        {
+            var area = settingRt.Find("ContentArea");
+            if (area == null) return null;
+            foreach (Transform page in area)
+                if (page.gameObject.activeInHierarchy)
+                {
+                    var s = page.GetComponent<ScrollRect>();
+                    if (s != null) return s;
+                }
+            return null;
+        }
+
+        /// <summary>RectTransform의 화면 픽셀 사각형 "x0,y0,x1,y1"(왼쪽 위 원점, 오버레이 캔버스 기준).</summary>
+        static string ScreenRectOf(RectTransform rt)
+        {
+            var corners = new Vector3[4];
+            rt.GetWorldCorners(corners);
+            var canvas = rt.GetComponentInParent<Canvas>();
+            var cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+            foreach (var c in corners)
+            {
+                var p = RectTransformUtility.WorldToScreenPoint(cam, c);
+                x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x);
+                y0 = Mathf.Min(y0, Screen.height - p.y); y1 = Mathf.Max(y1, Screen.height - p.y);
+            }
+            return $"{Mathf.RoundToInt(x0)},{Mathf.RoundToInt(y0)},{Mathf.RoundToInt(x1)},{Mathf.RoundToInt(y1)}";
+        }
+    }
+}

@@ -1406,11 +1406,6 @@
       "ctx": ""
     },
     {
-      "ko": "리얼톡 검색",
-      "en": "RealTalk search",
-      "ctx": ""
-    },
-    {
       "ko": "리얼톡 설정",
       "en": "RealTalk settings",
       "ctx": ""
@@ -1496,11 +1491,6 @@
       "ctx": ""
     },
     {
-      "ko": "마이크·리얼톡 복원",
-      "en": "Restore mic & RealTalk",
-      "ctx": ""
-    },
-    {
       "ko": "마이크가 아직 사용 중입니다 — 잠시 후 다시 시도",
       "en": "The microphone is still in use - try again in a moment",
       "ctx": ""
@@ -1558,6 +1548,11 @@
     {
       "ko": "말풍선 표시",
       "en": "Speech bubble",
+      "ctx": ""
+    },
+    {
+      "ko": "말풍선·입력",
+      "en": "Speech bubble & input",
       "ctx": ""
     },
     {
@@ -1828,11 +1823,6 @@
     {
       "ko": "반응 모션",
       "en": "Reaction motion",
-      "ctx": ""
-    },
-    {
-      "ko": "발화 적극성",
-      "en": "Talkativeness",
       "ctx": ""
     },
     {
@@ -2566,6 +2556,11 @@
       "ctx": ""
     },
     {
+      "ko": "시작할 때",
+      "en": "At startup",
+      "ctx": ""
+    },
+    {
       "ko": "시작할 때 마지막 상태로 켜기",
       "en": "Turn on as last used at startup",
       "ctx": ""
@@ -2693,6 +2688,11 @@
     {
       "ko": "알림 감지 설정",
       "en": "Alert detection settings",
+      "ctx": ""
+    },
+    {
+      "ko": "알림 설정",
+      "en": "Notification settings",
       "ctx": ""
     },
     {
@@ -2943,11 +2943,6 @@
     {
       "ko": "윈도우",
       "en": "Windows",
-      "ctx": ""
-    },
-    {
-      "ko": "윈도우 시작",
-      "en": "Windows startup",
       "ctx": ""
     },
     {
@@ -3931,6 +3926,11 @@
       "ctx": ""
     },
     {
+      "ko": "캡처에 캐릭터·UI 포함",
+      "en": "Include the character and UI in captures",
+      "ctx": ""
+    },
+    {
       "ko": "컴퓨터를 끌까요?",
       "en": "Shut down the computer?",
       "ctx": ""
@@ -4231,11 +4231,6 @@
       "ctx": ""
     },
     {
-      "ko": "하루 첫 인사",
-      "en": "First greeting of the day",
-      "ctx": ""
-    },
-    {
       "ko": "한 번 더 묻기 (안전 등급)",
       "en": "Ask again (safety levels)",
       "ctx": ""
@@ -4343,11 +4338,6 @@
     {
       "ko": "화면 캡처",
       "en": "Screen capture",
-      "ctx": ""
-    },
-    {
-      "ko": "화면 캡처 설정",
-      "en": "Screen capture settings",
       "ctx": ""
     },
     {

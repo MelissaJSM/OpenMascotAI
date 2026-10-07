@@ -112,29 +112,27 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         // ── 행 구성 ──────────────────────────────────────────────────────────
         /// <summary>
-        /// 위에서 아래로 "예시 → 켤까 → 무엇을 시킬까 → 언제 물어볼까 → 얼마나 → 무엇이 남았나 → 고급" 순.
-        /// 예시가 맨 위인 이유(2026-09-09 피드백): 탭을 열자마자 "이게 뭘 해 주는 기능인지"가 한눈에 보여야 한다 —
-        /// 맨 아래에 두면 설정 항목을 다 지나서야 용도를 알게 된다.
-        /// 큰 구역은 Header, 그 안의 묶음은 SubHeader로 두 단계만 쓴다.
+        /// 위에서 아래로 "켤까 → 예시 → 언제 물어볼까 → 무엇을 시킬까 → 무엇이 남았나(예약·메모·기록·별칭) → 얼마나 → 파일 색인 → 고급" 순
+        /// (스펙 2026-10-07 settings-tab-reorder: 처음에 꼭 만지는 것 → 자주 보는 것 → 한 번 맞추면 안 보는 것).
+        /// 예시가 모드 바로 다음인 이유(2026-09-09 피드백 유지): 탭을 열자마자 "이게 뭘 해 주는 기능인지"가 보여야 한다 — 스위치 한 줄 뒤라
+        /// 스크롤 없이 함께 보인다. 큰 구역은 Header, 그 안의 묶음은 SubHeader로 두 단계만 쓴다.
         /// </summary>
         void BuildRows()
         {
-            BuildExamplesAndMode();
-            BuildToolPermissionRows();
+            BuildModeAndExamples();
             BuildConfirmRows();
-            BuildLimitsAndHistoryRows();
+            BuildToolPermissionRows();
             BuildListRows();   // 예약·메모 목록(F15, JarvisTabController.Lists) — 내용은 BindLists 뒤에 채운다
-            BuildFileIndexAndAliasRows();
+            BuildHistoryRows();
+            BuildAliasRows();
+            BuildLimitRows();
+            BuildFileIndexRows();
             BuildAdvancedRows();
         }
 
-        /// <summary>0) 예시 문구 + 1) 모드 마스터 한 줄.</summary>
-        void BuildExamplesAndMode()
+        /// <summary>1) 모드 마스터 한 줄 + 2) 예시 문구.</summary>
+        void BuildModeAndExamples()
         {
-            // 0) 예시 — 기능 소개를 겸한다
-            Header(Loc.T("이런 말을 할 수 있어요"));
-            NoteText(Loc.T("“메모장 켜줘” · “크롬 창 왼쪽으로 붙여” · “볼륨 30으로” · “바탕화면 보고서 찾아줘” · “이 폴더 zip으로 묶어” · “유튜브 열어줘” · “10분 타이머” · “지금 화면에 뭐 떠 있어?” · “클립보드 내용 메모해 둬” · “컴퓨터 잠가” · “매일 아침 9시에 물 마시라고 알려줘” · “방금 한 거 취소해” · “방금 한 것들을 출근 모드로 저장해” · “이 페이지 요약해줘” · “소리 헤드셋으로 바꿔줘”"));
-
             // 1) 모드 — 마스터 한 줄
             Header(Loc.T("모드"));
             _masterToggle = ToggleRow(Loc.T("자비스 모드 켜기 (대화 + Windows 작업 제어)"),
@@ -157,6 +155,10 @@ namespace OpenMascotAI.GUI.SettingsUi
             _remoteWarn = NoteText("—");
             if (_remoteWarn != null) { _remoteWarn.color = UiTheme.Accent; _remoteWarnRow = RowOf(_remoteWarn); }
             RefreshRemoteWarning();
+
+            // 2) 예시 — 기능 소개를 겸한다(모드 스위치 바로 아래, 스크롤 없이 보이는 자리)
+            Header(Loc.T("이런 말을 할 수 있어요"));
+            NoteText(Loc.T("“메모장 켜줘” · “크롬 창 왼쪽으로 붙여” · “볼륨 30으로” · “바탕화면 보고서 찾아줘” · “이 폴더 zip으로 묶어” · “유튜브 열어줘” · “10분 타이머” · “지금 화면에 뭐 떠 있어?” · “클립보드 내용 메모해 둬” · “컴퓨터 잠가” · “매일 아침 9시에 물 마시라고 알려줘” · “방금 한 거 취소해” · “방금 한 것들을 출근 모드로 저장해” · “이 페이지 요약해줘” · “소리 헤드셋으로 바꿔줘”"));
         }
 
         /// <summary>
@@ -252,7 +254,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
         }
 
-        /// <summary>2) 도구 허용 — 성격별 4묶음(일상 6 · 확인 4 · 메모 4 · 위험 2 = 16종). 기억(memory)은 서버 실행 도구만 있어 chat 페이로드 allow_memory로만 간다(S9).</summary>
+        /// <summary>4) 도구 허용 — 성격별 4묶음(일상 6 · 확인 4 · 메모 4 · 위험 2 = 16종). 기억(memory)은 서버 실행 도구만 있어 chat 페이로드 allow_memory로만 간다(S9).</summary>
         void BuildToolPermissionRows()
         {
             Header(Loc.T("도구 허용"));
@@ -303,7 +305,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.allowShell, v => A.jarvis.allowShell = v);
         }
 
-        /// <summary>3) 한 번 더 묻기 — 마스터+하위 / 마스터 무관 / 확인 방식 세 묶음.</summary>
+        /// <summary>3) 한 번 더 묻기(모드 바로 다음 — 안전 설정을 도구 허용보다 먼저 본다) — 마스터+하위 / 마스터 무관 / 확인 방식 세 묶음.</summary>
         void BuildConfirmRows()
         {
             Header(Loc.T("한 번 더 묻기 (안전 등급)"));
@@ -348,16 +350,9 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.confirmRemember, v => A.jarvis.confirmRemember = v);
         }
 
-        /// <summary>4) 한도 + 5) 실행 기록.</summary>
-        void BuildLimitsAndHistoryRows()
+        /// <summary>6) 실행 기록 — 자주 들여다보는 구역이라 예약·메모 목록 바로 아래.</summary>
+        void BuildHistoryRows()
         {
-            Header(Loc.T("한도"));
-            Cycle(Loc.T("한 턴 최대 도구 호출 수"), MaxCallOptions, Loc.T("회", ctx: "도구 호출"),
-                () => A.jarvis.maxCalls, v => A.jarvis.maxCalls = v);
-            Cycle(Loc.T("도구 실행 타임아웃"), TimeoutOptions, Loc.T("초"),
-                () => A.jarvis.toolTimeoutSec, v => A.jarvis.toolTimeoutSec = v);
-
-            // 5) 기록
             Header(Loc.T("기록"));
             ToggleRow(Loc.T("실행 로그를 로그창에 표시"),
                 () => A.jarvis.showInLog, v => A.jarvis.showInLog = v);
@@ -367,10 +362,20 @@ namespace OpenMascotAI.GUI.SettingsUi
             _allowNote = NoteText("—");
         }
 
-        /// <summary>5.4) 파일 색인 + 5.5) 사용자 별칭.</summary>
-        void BuildFileIndexAndAliasRows()
+        /// <summary>8) 한도 — 한 번 맞추면 안 보는 값.</summary>
+        void BuildLimitRows()
         {
-            // 5.4) 파일 색인 (2026-08-28) — Everything 원리 자체 구현. 적용은 확인 커밋 시
+            Header(Loc.T("한도"));
+            Cycle(Loc.T("한 턴 최대 도구 호출 수"), MaxCallOptions, Loc.T("회", ctx: "도구 호출"),
+                () => A.jarvis.maxCalls, v => A.jarvis.maxCalls = v);
+            Cycle(Loc.T("도구 실행 타임아웃"), TimeoutOptions, Loc.T("초"),
+                () => A.jarvis.toolTimeoutSec, v => A.jarvis.toolTimeoutSec = v);
+        }
+
+        /// <summary>9) 파일 색인.</summary>
+        void BuildFileIndexRows()
+        {
+            // 파일 색인 (2026-08-28) — Everything 원리 자체 구현. 적용은 확인 커밋 시
             // (JarvisHost.ApplyFileIndexSettings — SettingsCommitted 구독, 바뀐 경우에만 재기동).
             Header(Loc.T("파일 색인"));
             ToggleRow(Loc.T("파일 이름 색인 사용 — \"찾아줘\"가 미리 만든 색인에서 즉시 답해요 (기본: 내 폴더 전체)"),
@@ -380,8 +385,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             ToggleRow(Loc.T("  └ 상주 감시 — 파일 생성·삭제를 실시간 반영"),
                 () => A.jarvis.fileIndexWatch, v => A.jarvis.fileIndexWatch = v);
             NoteText(Loc.T("색인이 꺼져 있거나 범위 밖 폴더는 예전처럼 실시간으로 훑습니다. 개발 폴더 노이즈(.git·node_modules·Library·venv·Temp·Logs·Build 등)와 숨김 폴더는 색인에서 제외됩니다 — 같은 이름의 일반 폴더도 함께 빠지니 참고하세요."));
+        }
 
-            // 5.5) 사용자 별칭 (2026-08-28) — 내장 별칭·시작 메뉴 검색보다 우선하는 개인 등록표
+        /// <summary>7) 사용자 별칭 (2026-08-28) — 내장 별칭·시작 메뉴 검색보다 우선하는 개인 등록표.</summary>
+        void BuildAliasRows()
+        {
             Header(Loc.T("사용자 별칭"));
             Row(Loc.T("자주 쓰는 사이트·앱 직접 등록"), Loc.T("파일 편집"), () =>
             {
@@ -393,7 +401,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             NoteText(Loc.T("메모장이 열리면 \"이름 = 대상\" 형식으로 한 줄씩 적고 저장하세요. 대상이 https:// 주소면 사이트, 실행 파일 경로면 앱으로 동작하고, 저장하면 바로 반영됩니다. 예: 치지직생방 = https://chzzk.naver.com/lives. 캐릭터에게 \"이 주소를 ○○로 등록해 둬\"라고 말해도 됩니다(항상 확인창을 거칩니다)."));
         }
 
-        /// <summary>6) 고급.</summary>
+        /// <summary>10) 고급.</summary>
         void BuildAdvancedRows()
         {
             Header(Loc.T("고급"));

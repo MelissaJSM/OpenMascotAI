@@ -1,0 +1,58 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/SettingsLayoutCheck.cs
+// 기동 자가 점검 — 설정 창의 실제 카드 순서·합친 카드의 행 순서가 SettingsLayoutSpec(스펙 2026-10-07)과 같은지 한 번 대조해 다르면
+// 경고 로그 1줄을 남긴다(씬 드리프트·베이커 미실행을 실빌드 로그에서 잡는다). 고치지는 않는다 — 순서는 Editor/SettingsLayoutBaker가 굽는다.
+// 호출처: UiRuntimeBootstrap.Install(설정 바인딩 설치 뒤).
+// EN: Startup self-check that compares the live settings-card order with SettingsLayoutSpec and logs one warning on drift;
+//     never mutates the scene (the Editor baker owns the order).
+// ──────────────────────────────────────────────────────────────────────────────
+using System.Collections.Generic;
+using System.Linq;
+using OpenMascotAI.Settings;
+using UnityEngine;
+
+namespace OpenMascotAI.GUI.SettingsUi
+{
+    /// <summary>설정 창 카드 순서가 스펙과 같은지 기동 때 한 번 대조한다.</summary>
+    public static class SettingsLayoutCheck
+    {
+        const string HeaderName = "CardHeader";
+
+        /// <summary>settingRt(설정 창 루트) 아래 네 페이지를 대조하고 어긋난 항목을 돌려준다(빈 목록 = 일치). 로그는 Run이 남긴다.</summary>
+        public static List<string> Compare(Transform settingRt)
+        {
+            var problems = new List<string>();
+            if (settingRt == null) { problems.Add("설정 창 루트 없음"); return problems; }   // loc-ignore — 로그용
+            foreach (var page in SettingsLayoutSpec.PageIds)
+            {
+                var content = settingRt.Find("ContentArea/" + page + "/Viewport/Content");
+                if (content == null) { problems.Add(page + ": Content 없음"); continue; }   // loc-ignore
+                // 런타임이 끼워 넣는 확인 카드(서버 재부팅 RebootConfirmCard 등 "*ConfirmCard")는 스펙 밖 — 세지 않는다
+                var cards = content.Cast<Transform>()
+                    .Where(t => t.Find(HeaderName) != null && !t.name.EndsWith("ConfirmCard", System.StringComparison.Ordinal)).ToList();
+                var expected = SettingsLayoutSpec.CardsOf(page);
+                var actualIds = cards.Select(c => c.name).ToArray();
+                if (!actualIds.SequenceEqual(expected.Select(c => c.Id)))
+                    problems.Add($"{page} 카드 순서 [{string.Join(",", actualIds)}]");   // loc-ignore
+                foreach (var spec in expected)
+                {
+                    var card = cards.FirstOrDefault(c => c.name == spec.Id);
+                    if (card == null || spec.Rows == null) continue;
+                    var rows = card.Cast<Transform>().Where(t => t.name != HeaderName).Select(t => t.name).ToArray();
+                    if (!rows.SequenceEqual(spec.Rows))
+                        problems.Add($"{spec.Id} 행 순서 [{string.Join(",", rows)}]");   // loc-ignore
+                }
+            }
+            return problems;
+        }
+
+        /// <summary>대조 결과를 로그로 — 일치면 Verbose 1줄, 어긋나면 경고 1줄(베이커 재실행 안내).</summary>
+        public static void Run(Transform settingRt)
+        {
+            var problems = Compare(settingRt);
+            if (problems.Count == 0) { Debug.Log("[SettingsLayout] 설정 카드 순서 — 스펙과 일치"); return; }
+            Debug.LogWarning("[SettingsLayout] 설정 카드 순서가 스펙(SettingsLayoutSpec)과 다름 — SettingsLayoutBaker 재실행 필요: "
+                             + string.Join(" / ", problems));
+        }
+    }
+}

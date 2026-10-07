@@ -131,6 +131,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             InstallHotkeyRouter(gm, ctx);
 
             InstallSettingsBindings(gm, ctx);
+            SettingsUi.SettingsLayoutCheck.Run(ctx.SettingRt);   // 카드 순서가 SettingsLayoutSpec과 다르면 경고 1줄(스펙 2026-10-07)
             InstallCharacterCard(gm, ctx);
             InstallEmotionImageCard(gm, ctx);
             InstallCharacterMapping(gm, ctx);
@@ -139,6 +140,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             InstallExternalLinkGuard(gm, ctx);
             InstallEscapeRouter(gm, ctx);
             InstallEditorHotkeys(ctx);
+            InstallDebugSettingsTab(gm, ctx);   // -settingstab N — 설명서 스크린샷 무인 촬영용(인자 없으면 무동작)
         }
     }
 }
