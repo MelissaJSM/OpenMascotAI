@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Server/Protocol/NewConversationRequest.cs
-// 새 대화 시작(보고서 F3)의 순수 규칙 — 보낸 요청(request_id) 하나의 응답 대조와 시간 초과 판정, 결과별 안내 문구, 확인 카드 문구.
+// 새 대화 시작(보고서 F3)의 순수 규칙 — 보낸 요청(request_id) 하나의 응답 대조와 시간 초과 판정,
+// created 판정(ParseCreated — 빈 세션 재사용은 AlreadyNew), 결과별 안내 문구, 확인 카드 문구.
 // 서버는 new_conversation을 연결별 큐에 넣어 진행 중인 턴 뒤에 처리하므로, 서버가 앞선 일(채팅 대기·선톡)을 하는 동안은 기다리고
 // 한가해진 뒤 QuietTimeoutSec 동안 new_conversation_result가 없으면 시간 초과를 알린다 — 구 서버(op를 모름)면 "최신 버전인지 확인",
 // 이 op를 아는 서버(/health에 llm_mode)면 "답이 늦다"(K8 검토 2b). 바쁜 동안은 긴 자비스 턴도 기다린다(AbsoluteTimeoutSec는 안전 상한, 2a).
@@ -8,7 +9,8 @@
 // ServerClient(요청·응답·Update 시간 초과)와 확인 카드 베이커(문구 상수)가 쓴다. Server.Protocol asmdef — EditMode 테스트 대상.
 // EN: Pure rules for "start a new conversation" (F3): matches the reply to the request id, times out only after the server
 //     has gone quiet (it queues the op behind the turn in progress; a safety cap sits past the longest busy turn), still accepts a
-//     late reply once after the timeout notice, and holds the notices and confirm-card copy.
+//     late reply once after the timeout notice, reads the reply's created flag (a reused empty session is AlreadyNew), and holds
+//     the notices and confirm-card copy.
 // ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Localization;
 
@@ -27,6 +29,8 @@ namespace OpenMascotAI.Server.Protocol
         NotConnected,
         /// <summary>새 대화 시작을 아는 서버(/health에 llm_mode, S7 이상)인데 답이 늦다 — 결과가 오면 다시 알린다(K8 검토 2b).</summary>
         Delayed,
+        /// <summary>서버가 새로 만들지 않고 비어 있던 현재 세션을 그대로 썼다(ok=true, created=false) — "이미 새 대화예요"(스펙 2026-10-08 §6-2).</summary>
+        AlreadyNew,
     }
 
     /// <summary>보낸 new_conversation 하나 — request_id 대조와 시간 초과 판정(순수, 메인 스레드).</summary>
@@ -43,8 +47,8 @@ namespace OpenMascotAI.Server.Protocol
 
         /// <summary>확인 카드 머리 문구(번역 키 — 베이커가 씬에 굽고 SceneLocalizer가 번역한다).</summary>
         public const string ConfirmTitle = "새 대화 시작";   // loc-key
-        /// <summary>확인 카드 본문(번역 키).</summary>
-        public const string ConfirmBody = "지금까지의 대화는 기록에 남지만, 캐릭터는 이 시점부터의 대화만 이어서 기억해요.";   // loc-key
+        /// <summary>확인 카드 본문(번역 키) — 대화 세션(2026-10-08): 지금 대화는 목록에 남고 돌아올 수 있다.</summary>
+        public const string ConfirmBody = "지금 대화는 목록에 남고 새 대화를 시작해요. 로그 창에서 언제든 돌아올 수 있어요.";   // loc-key
         /// <summary>확인 카드 확인 버튼(번역 키).</summary>
         public const string ConfirmOk = "새 대화 시작";   // loc-key
         /// <summary>확인 카드 취소 버튼(번역 키).</summary>
@@ -96,8 +100,31 @@ namespace OpenMascotAI.Server.Protocol
         public static NewConversationOutcome TimeoutOutcome(bool serverKnowsOp)
             => serverKnowsOp ? NewConversationOutcome.Delayed : NewConversationOutcome.TimedOut;
 
-        /// <summary>응답의 ok → 결과.</summary>
-        public static NewConversationOutcome OutcomeFor(bool ok) => ok ? NewConversationOutcome.Started : NewConversationOutcome.Failed;
+        /// <summary>응답의 ok·created → 결과. created=false(빈 세션 재사용)는 AlreadyNew.</summary>
+        public static NewConversationOutcome OutcomeFor(bool ok, bool created)
+            => !ok ? NewConversationOutcome.Failed : created ? NewConversationOutcome.Started : NewConversationOutcome.AlreadyNew;
+
+        /// <summary>응답의 ok → 결과(created를 모르면 새로 만든 것으로 본다 — 구 서버).</summary>
+        public static NewConversationOutcome OutcomeFor(bool ok) => OutcomeFor(ok, true);
+
+        const string CreatedKey = "\"created\"";
+
+        /// <summary>
+        /// new_conversation_result 원문 JSON의 최상위 created. 키가 없거나(구 서버) 값이 불리언이 아니면 true. JsonUtility는 없음과 false를 가르지
+        /// 못해 원문에서 읽는다(LogWindowMarker.ParseWindowStart와 같은 이유). 본문 안의 큰따옴표는 \" 로 이스케이프돼 있어 "키" 꼴은 진짜 키에서만 나온다.
+        /// </summary>
+        public static bool ParseCreated(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return true;
+            int k = json.IndexOf(CreatedKey, System.StringComparison.Ordinal);
+            if (k < 0) return true;
+            int i = k + CreatedKey.Length;
+            while (i < json.Length && char.IsWhiteSpace(json[i])) i++;
+            if (i >= json.Length || json[i] != ':') return true;
+            i++;
+            while (i < json.Length && char.IsWhiteSpace(json[i])) i++;
+            return string.CompareOrdinal(json, i, "false", 0, 5) != 0;
+        }
 
         /// <summary>결과 안내 말풍선 문구(사람 이름 없음).</summary>
         public static string Notice(NewConversationOutcome outcome)
@@ -105,7 +132,9 @@ namespace OpenMascotAI.Server.Protocol
             switch (outcome)
             {
                 case NewConversationOutcome.Started:
-                    return Loc.T("새 대화를 시작했어요. 이제부터 나눈 대화만 이어서 기억해요.");
+                    return Loc.T("새 대화를 시작했어요.");
+                case NewConversationOutcome.AlreadyNew:
+                    return Loc.T("이미 새 대화예요.");
                 case NewConversationOutcome.Failed:
                     return Loc.T("새 대화를 시작하지 못했어요. 잠시 뒤 다시 해 주세요.");
                 case NewConversationOutcome.TimedOut:

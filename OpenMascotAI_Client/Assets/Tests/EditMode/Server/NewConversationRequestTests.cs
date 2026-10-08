@@ -112,6 +112,7 @@ namespace OpenMascotAI.Server.Protocol.Tests
                 NewConversationRequest.Notice(NewConversationOutcome.TimedOut),
                 NewConversationRequest.Notice(NewConversationOutcome.NotConnected),
                 NewConversationRequest.Notice(NewConversationOutcome.Delayed),
+                NewConversationRequest.Notice(NewConversationOutcome.AlreadyNew),
                 NewConversationRequest.AlreadyPendingNotice,
             };
             CollectionAssert.AllItemsAreNotNull(all);
@@ -129,8 +130,30 @@ namespace OpenMascotAI.Server.Protocol.Tests
         public void ConfirmCopy_MatchesTheSpec()
         {
             Assert.That(NewConversationRequest.ConfirmBody,
-                Is.EqualTo("지금까지의 대화는 기록에 남지만, 캐릭터는 이 시점부터의 대화만 이어서 기억해요."));
+                Is.EqualTo("지금 대화는 목록에 남고 새 대화를 시작해요. 로그 창에서 언제든 돌아올 수 있어요."));
             Assert.That(NewConversationRequest.ConfirmOk, Is.EqualTo("새 대화 시작"));
+        }
+
+        [Test]
+        public void OutcomeFor_CreatedFalse_IsAlreadyNew()
+        {
+            // 빈 세션이면 서버가 새로 만들지 않는다(created=false) — "이미 새 대화예요"(스펙 §6-2).
+            Assert.That(NewConversationRequest.OutcomeFor(true, created: false), Is.EqualTo(NewConversationOutcome.AlreadyNew));
+            Assert.That(NewConversationRequest.OutcomeFor(true, created: true), Is.EqualTo(NewConversationOutcome.Started));
+            Assert.That(NewConversationRequest.OutcomeFor(false, created: false), Is.EqualTo(NewConversationOutcome.Failed));
+            StringAssert.Contains("이미", NewConversationRequest.Notice(NewConversationOutcome.AlreadyNew));
+        }
+
+        [Test]
+        public void ParseCreated_KeyPresence_DrivesTheVerdict()
+        {
+            // JsonUtility는 없음과 false를 가르지 못한다 — 구 서버(키 없음)는 true로 본다(LogWindowMarker.ParseWindowStart와 같은 이유).
+            Assert.IsTrue(NewConversationRequest.ParseCreated(null));
+            Assert.IsTrue(NewConversationRequest.ParseCreated("{\"op\":\"new_conversation_result\",\"ok\":true}"));
+            Assert.IsTrue(NewConversationRequest.ParseCreated("{\"ok\": true, \"created\": true, \"session_id\": 3}"));
+            Assert.IsFalse(NewConversationRequest.ParseCreated("{\"ok\": true, \"created\": false, \"session_id\": 3}"));
+            Assert.IsFalse(NewConversationRequest.ParseCreated("{\"ok\":true,\"created\":false}"));
+            Assert.IsTrue(NewConversationRequest.ParseCreated("{\"ok\":true,\"created\":null}"), "값이 불리언이 아니면 기본(true)");
         }
     }
 }

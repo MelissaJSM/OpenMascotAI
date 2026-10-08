@@ -59,5 +59,28 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.AreNotEqual(LogLiveView.HintNoLogs, LogLiveView.HintTruncated);
             Assert.AreNotEqual(LogLiveView.HintWaitingServer, LogLiveView.HintTruncated);
         }
+
+        [Test]
+        public void SessionFilter_SkipsOtherSession_WhenBothKnown()
+        {
+            // 보고 있는 세션과 다른 세션의 푸시(웹에서 전환한 뒤 온 선톡 등)는 붙이지 않는다(스펙 2026-10-08 §6-2).
+            Assert.IsFalse(LogLiveView.ShouldAppend(new int[0], 9, sessionId: 2, currentSessionId: 1));
+            Assert.IsTrue(LogLiveView.ShouldAppend(new int[0], 9, sessionId: 1, currentSessionId: 1));
+        }
+
+        [Test]
+        public void SessionFilter_IsIgnored_WhenEitherSideIsUnknown()
+        {
+            // 구버전 서버(session_id 없음 → 0)나 세션을 아직 모르는 창(0)은 예전 규칙 그대로.
+            Assert.IsTrue(LogLiveView.ShouldAppend(new int[0], 9, sessionId: 0, currentSessionId: 1));
+            Assert.IsTrue(LogLiveView.ShouldAppend(new int[0], 9, sessionId: 2, currentSessionId: 0));
+        }
+
+        [Test]
+        public void SessionFilter_StillDedupes_AndRejectsInvalidId()
+        {
+            Assert.IsFalse(LogLiveView.ShouldAppend(new[] { 9 }, 9, sessionId: 1, currentSessionId: 1));
+            Assert.IsFalse(LogLiveView.ShouldAppend(new int[0], 0, sessionId: 1, currentSessionId: 1));
+        }
     }
 }

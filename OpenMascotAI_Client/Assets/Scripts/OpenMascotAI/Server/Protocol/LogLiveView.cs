@@ -1,9 +1,9 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Server/Protocol/LogLiveView.cs
-// 로그창 실시간 갱신의 순수 판정 — 빈 화면 안내 문구 선택(EmptyHint)과 log_added 푸시 행의 중복 제거(ShouldAppend).
+// 로그창 실시간 갱신의 순수 판정 — 빈 화면 안내 문구 선택(EmptyHint)과 log_added 푸시 행의 중복 제거(ShouldAppend — 세션이 다른 푸시는 거른다).
 // LogController(Live/Rows/Deletion)가 부른다. Server.Protocol asmdef — EditMode 테스트 대상.
 // EN: Pure helpers for the live-updating log window: which empty-state hint to show, and whether a pushed
-//     log_added row should be appended (valid id, not already drawn). Used by LogController.
+//     log_added row should be appended (valid id, not already drawn, not from another session). Used by LogController.
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using OpenMascotAI.Localization;
@@ -41,6 +41,16 @@ namespace OpenMascotAI.Server.Protocol
             foreach (var id in knownIds)
                 if (id == newId) return false;
             return true;
+        }
+
+        /// <summary>
+        /// 세션 창(2026-10-08) — 푸시 행의 세션(sessionId)과 보고 있는 세션(currentSessionId)이 둘 다 알려져 있고(0보다 큼) 다르면 붙이지 않는다
+        /// (웹에서 전환한 뒤 온 선톡 등). 어느 쪽이든 0(구버전 서버·세션을 아직 모름)이면 세션 조건 없이 기존 규칙만 본다.
+        /// </summary>
+        public static bool ShouldAppend(IEnumerable<int> knownIds, int newId, int sessionId, int currentSessionId)
+        {
+            if (sessionId > 0 && currentSessionId > 0 && sessionId != currentSessionId) return false;
+            return ShouldAppend(knownIds, newId);
         }
     }
 }

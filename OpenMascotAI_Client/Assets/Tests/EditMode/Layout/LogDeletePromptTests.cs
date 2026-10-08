@@ -70,5 +70,52 @@ namespace OpenMascotAI.Layout.Tests
             Assert.IsFalse(p.IsSingle);
             Assert.AreEqual(LogDeleteAction.DeleteAll, p.Answer(true));
         }
+
+        [Test]
+        public void BeginSession_ThenConfirm_DeletesThatSession_Once()
+        {
+            // 로그 창 왼쪽 목록의 우클릭 '이 대화 삭제'(스펙 2026-10-08 §6-2) — 같은 카드의 세 번째 모드.
+            var p = new LogDeletePrompt();
+            Assert.IsTrue(p.BeginSession(7));
+            Assert.IsTrue(p.IsSession);
+            Assert.IsFalse(p.IsSingle);
+            Assert.AreEqual(7, p.PendingSessionId);
+            Assert.AreEqual(LogDeletePrompt.SessionMessage, p.Message);
+            Assert.AreEqual(LogDeleteAction.DeleteSession, p.Answer(true));
+            Assert.AreEqual(7, p.LastAnsweredId);
+            Assert.IsFalse(p.IsSession);
+            Assert.AreEqual(LogDeletePrompt.AllMessage, p.Message, "답한 뒤에는 전체 삭제 모드");
+        }
+
+        [Test]
+        public void BeginSession_RejectsInvalidId_AndCancelResets()
+        {
+            var p = new LogDeletePrompt();
+            Assert.IsFalse(p.BeginSession(0));
+            Assert.IsFalse(p.IsSession);
+            p.BeginSession(3);
+            Assert.AreEqual(LogDeleteAction.None, p.Answer(false));
+            Assert.IsFalse(p.IsSession);
+        }
+
+        [Test]
+        public void Modes_AreExclusive()
+        {
+            var p = new LogDeletePrompt();
+            p.BeginOne(5);
+            p.BeginSession(2);
+            Assert.IsFalse(p.IsSingle);
+            Assert.AreEqual(0, p.PendingId);
+            p.BeginAll();
+            Assert.IsFalse(p.IsSession);
+            Assert.AreEqual(LogDeleteAction.DeleteAll, p.Answer(true));
+        }
+
+        [Test]
+        public void SessionMessage_WarnsAboutExtractedMemories()
+        {
+            StringAssert.Contains("추출한 기억", LogDeletePrompt.SessionMessage);
+            Assert.AreNotEqual(LogDeletePrompt.OneMessage, LogDeletePrompt.SessionMessage);
+        }
     }
 }
