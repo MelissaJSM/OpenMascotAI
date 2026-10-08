@@ -1,8 +1,8 @@
 ﻿// ──────────────────────────────────────────────────────────────────────────────
 // Server/WirePayloads.cs
 // 클라↔서버 와이어 DTO 모음(JsonUtility 직렬화). HTTP 응답(/health·/upload/image·/asr·/asr/status·/asr/speaker/*·monitoring GPU),
-// WS 수신 프레임(observe_result·chat_result·chat_segment·chat_end·monitoring·log_*_result·log_added·greeting_result·new_conversation_result),
-// WS 송신 페이로드(Packet<T> 봉투 + chat·chat_cancel·observe·notification·greeting·new_conversation·client_pong·log_query/log_delete/log_delete_all).
+// WS 수신 프레임(observe_result·chat_result·chat_segment·chat_end·monitoring·log_*_result·session_*_result·log_added·greeting_result·new_conversation_result),
+// WS 송신 페이로드(Packet<T> 봉투 + chat·chat_cancel·observe·notification·greeting·new_conversation·client_pong·log_query/log_delete/log_delete_all·session_list/session_switch/session_rename/session_delete).
 // 필드명은 서버 JSON 키와 1:1이라 바꾸면 양쪽을 같이 고쳐야 한다. 소비자는 ServerClient 조각들과 로그창.
 // EN: Wire DTOs shared with the server (JsonUtility): HTTP responses, incoming WS frames and outgoing WS payloads
 //     wrapped in Packet<T>. Field names mirror the server's JSON keys; change both sides together.
@@ -180,9 +180,10 @@ namespace OpenMascotAI.Server
     /// <summary>op new_conversation(클라→서버, 보고서 F3) — 서버가 진행 중인 턴 뒤에 대화 경계를 옮기고 request_id를 에코한다.</summary>
     [Serializable] public class NewConversationPayload { public string request_id; }
 
-    /// <summary>new_conversation_result(서버→클라, 보고서 F3) — ok=false면 경계를 옮기지 못했다. boundary_log_id(옮긴 경계)는 로그창이
-    /// 다시 조회해 window_start_log_id로 받으므로 여기서는 읽지 않는다(JsonUtility는 null과 0을 가르지 못한다).</summary>
-    [Serializable] public class NewConversationResult { public string op; public string request_id; public bool ok; }
+    /// <summary>new_conversation_result(서버→클라, 보고서 F3·세션 2026-10-08) — ok=false면 새 대화를 열지 못했다. session_id = 새(또는 재사용한) 세션,
+    /// created = 새로 만들었는가(빈 세션이면 false — "이미 새 대화예요"). 구 서버는 두 키가 없어 0/false로 읽히므로 created는 원문 JSON에서
+    /// 따로 판정한다(NewConversationRequest.ParseCreated). boundary_log_id는 로그창이 다시 조회해 받으므로 여기서는 읽지 않는다.</summary>
+    [Serializable] public class NewConversationResult { public string op; public string request_id; public bool ok; public int session_id; public bool created; }
 
     /// <summary>observe_result/notification_result(서버→클라, 비스트리밍 선톡) — should_speak이 false면 나머지는 reason만 의미 있다.</summary>
     [Serializable] public class ObserveResult
@@ -316,14 +317,15 @@ namespace OpenMascotAI.Server
     [Serializable] public class LogDeleteAllPayload { public string request_id; }
 
     /// <summary>
-    /// 로그 목록 조회 응답입니다. (request_id는 최상위 — logs는 LogData 6필드와 1:1)
+    /// 로그 목록 조회 응답입니다. (request_id는 최상위 — logs는 LogData와 1:1)
     /// truncated: 서버가 최신 LOG_QUERY_MAX_ROWS(2000)행으로 잘라 보냈으면 true(2026-09-17 리뷰 후속).
     /// 구버전 서버는 이 필드를 보내지 않으므로 JsonUtility 기본값 false로 안전하게 남는다.
+    /// session_id: 이 목록이 속한 대화 세션(스펙 2026-10-08 §5-1 — log_query는 늘 현재 세션만 돌려준다). 구버전 서버는 키가 없어 0.
     /// </summary>
-    [Serializable] public class LogQueryResult { public string op; public string request_id; public List<LogData> logs; public bool truncated; }
+    [Serializable] public class LogQueryResult { public string op; public string request_id; public List<LogData> logs; public bool truncated; public int session_id; }
 
     /// <summary>
-    /// 서버가 로그 1행을 기록한 직후 밀어 주는 푸시(2026-09-11, record_log). log는 LogData 6필드와 1:1 —
+    /// 서버가 로그 1행을 기록한 직후 밀어 주는 푸시(2026-09-11, record_log). log는 LogData 7필드와 1:1 —
     /// 로그창이 열려 있으면 그 한 건만 붙인다(LogController.AppendLog).
     /// </summary>
     [Serializable] public class LogAddedMsg { public string op; public LogData log; }
@@ -332,6 +334,30 @@ namespace OpenMascotAI.Server
     /// 로그 삭제/전체 삭제 응답입니다. (request_id는 최상위)
     /// </summary>
     [Serializable] public class LogOpResult { public string op; public string request_id; public bool ok; }
+
+    // ========= 대화 세션 RPC(session_list / session_switch / session_rename / session_delete)용 DTO — 스펙 2026-10-08 §5-1 =========
+    // 응답은 로그 op와 같은 규칙: request_id 에코, 실패면 ok=false이고 int 필드는 0·문자열 필드는 ""(JsonUtility가 null을 못 가른다), error에 사유.
+
+    /// <summary>세션 목록 요청.</summary>
+    [Serializable] public class SessionListPayload { public string request_id; }
+
+    /// <summary>현재 세션 전환 요청 — 다음 턴부터 그 세션의 히스토리를 읽는다.</summary>
+    [Serializable] public class SessionSwitchPayload { public string request_id; public int session_id; }
+
+    /// <summary>세션 제목 변경 요청(1~40자, 정제는 서버가).</summary>
+    [Serializable] public class SessionRenamePayload { public string request_id; public int session_id; public string title; }
+
+    /// <summary>세션 삭제 요청 — 그 세션의 로그와 거기서 추출한 기억이 지워진다.</summary>
+    [Serializable] public class SessionDeletePayload { public string request_id; public int session_id; }
+
+    /// <summary>세션 한 건(session_list_result.sessions[]) — 서버 sessions 표의 열 + 로그 수.</summary>
+    [Serializable] public class SessionData { public int id; public string title; public string created_at; public string updated_at; public int count; }
+
+    /// <summary>session_list_result — current_session_id와 updated_at 내림차순 목록.</summary>
+    [Serializable] public class SessionListResult { public string op; public string request_id; public bool ok; public int current_session_id; public List<SessionData> sessions; public string error; }
+
+    /// <summary>session_switch_result(session_id)·session_rename_result(title)·session_delete_result(current_session_id) 공용 — 쓰이지 않는 필드는 0/"".</summary>
+    [Serializable] public class SessionOpResult { public string op; public string request_id; public bool ok; public int session_id; public string title; public int current_session_id; public string error; }
 
     /// <summary>
     /// 통신상태 점검용 코드입니다.

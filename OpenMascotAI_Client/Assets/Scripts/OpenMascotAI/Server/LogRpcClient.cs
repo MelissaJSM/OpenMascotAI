@@ -1,9 +1,11 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Server/LogRpcClient.cs
-// 로그창(LogController)이 쓰는 얇은 파사드 MonoBehaviour — ServerClient.LogRpc의 log_query/log_delete/log_delete_all에
-// 위임하고, ServerClient가 없으면(GameManager 미초기화) 실패값을 즉시 콜백한다. GameManager가 참조를 들고 있다. 메인 스레드.
-// EN: Thin facade the log window calls; forwards to ServerClient's log RPC (log_query / log_delete / log_delete_all)
-//     and answers with failure values immediately when no ServerClient is available. Main thread.
+// 로그창(LogController)이 쓰는 얇은 파사드 MonoBehaviour — ServerClient.LogRpc의 log_query/log_delete/log_delete_all과
+// ServerClient.SessionRpc의 session_list/session_switch/session_rename/session_delete에 위임하고, ServerClient가 없으면
+// (GameManager 미초기화) 실패값을 즉시 콜백한다. GameManager가 참조를 들고 있다. 메인 스레드.
+// EN: Thin facade the log window calls; forwards to ServerClient's log RPC (log_query / log_delete / log_delete_all) and session
+//     RPC (session_list / session_switch / session_rename / session_delete), and answers with failure values immediately when
+//     no ServerClient is available. Main thread.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -72,6 +74,34 @@ namespace OpenMascotAI.Server
         {
             if (_serverClient == null) { onDone?.Invoke(false); return; }
             _serverClient.RequestLogDeleteAll(onDone);
+        }
+
+        /// <summary>세션 목록을 요청한다(session_list). ServerClient가 없거나 미연결이면 빈 응답(Ok=false)이 바로 전달된다.</summary>
+        public void ListSessions(Action<SessionListReply> onResult)
+        {
+            if (_serverClient == null) { onResult?.Invoke(new SessionListReply()); return; }
+            _serverClient.RequestSessionList(onResult);
+        }
+
+        /// <summary>현재 세션 전환을 요청한다(session_switch).</summary>
+        public void SwitchSession(int sessionId, Action<SessionOpReply> onDone)
+        {
+            if (_serverClient == null) { onDone?.Invoke(new SessionOpReply()); return; }
+            _serverClient.RequestSessionSwitch(sessionId, onDone);
+        }
+
+        /// <summary>세션 제목 변경을 요청한다(session_rename).</summary>
+        public void RenameSession(int sessionId, string title, Action<SessionOpReply> onDone)
+        {
+            if (_serverClient == null) { onDone?.Invoke(new SessionOpReply()); return; }
+            _serverClient.RequestSessionRename(sessionId, title, onDone);
+        }
+
+        /// <summary>세션 삭제를 요청한다(session_delete) — 로그와 거기서 추출한 기억까지 지워진다.</summary>
+        public void DeleteSession(int sessionId, Action<SessionOpReply> onDone)
+        {
+            if (_serverClient == null) { onDone?.Invoke(new SessionOpReply()); return; }
+            _serverClient.RequestSessionDelete(sessionId, onDone);
         }
 
         #endregion

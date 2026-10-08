@@ -25,7 +25,7 @@ namespace OpenMascotAI.Server
 
         /// <summary>
         /// 서버에 로그 목록을 요청한다(limit=0이면 최신 2000건 — 서버 상한, offset=0이면 처음부터). 응답의 truncated는 서버가 상한에 걸려
-        /// 잘라 보냈는지(구버전 서버는 항상 false).
+        /// 잘라 보냈는지(구버전 서버는 항상 false), 응답의 session_id는 이 목록이 속한 현재 세션(구버전 0).
         /// query는 서버 log_query의 선택 필드 q(부분 일치, 비면 전체 — C12). 응답의 선택 필드 window_start_log_id(대화 경계)는
         /// JsonUtility가 없음과 null을 가르지 못해 원문 JSON에서 따로 읽는다(LogWindowMarker.ParseWindowStart). 구버전 서버는 q를 무시하고 경계를 보내지 않는다 —
         /// 검색 결과 거르기는 로그창이 같은 규칙(LogSearch.Matches)으로 한 번 더 한다. 콜백은 메인 스레드에서 정확히 한 번(타임아웃·끊김이면 빈 응답).
@@ -49,6 +49,7 @@ namespace OpenMascotAI.Server
                         Logs = res?.logs ?? new List<LogData>(),
                         Truncated = res?.truncated ?? false,
                         WindowStart = LogWindowMarker.ParseWindowStart(json),
+                        SessionId = res?.session_id ?? 0,
                     });
                 },
                 onTimeout: () => onResult?.Invoke(new LogQueryReply()));

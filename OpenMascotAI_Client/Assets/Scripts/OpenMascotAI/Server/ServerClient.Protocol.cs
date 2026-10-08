@@ -2,7 +2,7 @@
 // Server/ServerClient.Protocol.cs
 // ServerClient의 수신 op 분기 조각 — ReceiveLoop가 프레임마다 HandleIncoming을 부른다. 다루는 op:
 //   server_ping(→client_pong 즉답) · observe_result/notification_result · chat_result(레거시 단일 프레임) ·
-//   chat_segment/chat_end(Streaming 조각으로) · log_query_result/log_delete_result/log_delete_all_result(LogRpc 조각으로) ·
+//   chat_segment/chat_end(Streaming 조각으로) · log_query_result/log_delete_result/log_delete_all_result/session_*_result(LogRpc 조각으로 — 세션 RPC도 같은 pending 표) ·
 //   log_added · tool_request/status(Jarvis 조각으로) · monitoring · error(사유를 5~8초 말풍선으로, C1) ·
 //   greeting_result/new_conversation_result(Features 조각으로, K8). 단발 선톡 결과의 source(notify·greeting)는 잠금을 풀지 않고 미룰 수 있다.
 // 스레드: HandleIncoming은 수신 루프에서 돈다 — WsOpParser로 op만 보고 JsonUtility로 파싱한 뒤 _main 큐에 넣는다.
@@ -55,11 +55,13 @@ namespace OpenMascotAI.Server
                         _main.Enqueue(() => OnGreetingResult(res));
                         break;
                     }
-                // 새 대화 시작 결과(F3) — 기다리는 요청의 request_id와 맞으면 안내·로그창 갱신(Features 조각)
+                // 새 대화 시작 결과(F3·세션 2026-10-08) — 기다리는 요청의 request_id와 맞으면 안내·로그창 갱신(Features 조각).
+                // created는 JsonUtility가 없음(구 서버)과 false를 가르지 못해 원문에서 읽는다.
                 case "new_conversation_result":
                     {
                         var res = JsonUtility.FromJson<NewConversationResult>(json);
-                        _main.Enqueue(() => OnNewConversationResult(res));
+                        bool created = NewConversationRequest.ParseCreated(json);
+                        _main.Enqueue(() => OnNewConversationResult(res, created));
                         break;
                     }
 
@@ -82,10 +84,14 @@ namespace OpenMascotAI.Server
                         break;
                     }
 
-                // 로그 RPC 응답 — request_id로 pending 콜백 매칭 (파싱·실행은 _main 큐에서)
+                // 로그·세션 RPC 응답 — request_id로 pending 콜백 매칭 (파싱·실행은 _main 큐에서)
                 case "log_query_result":
                 case "log_delete_result":
                 case "log_delete_all_result":
+                case "session_list_result":
+                case "session_switch_result":
+                case "session_rename_result":
+                case "session_delete_result":
                     ResolvePending(json);
                     break;
 

@@ -2,8 +2,9 @@
 // Server/ServerClient.Features.cs
 // ServerClient의 클라이언트 기능 1(K8) 조각 — ① 외부 전송 표시(F5: /health의 llm_mode·api_preset·web_tools → 서버 탭 상태 줄 꼬리·상태등 표시)
 // ② 조용한 모드(F10: 요청 페이로드 tts:false, 받은 음성도 재생하지 않는다) ③ 하루 첫 인사(F22: 그날 첫 헬스 OK 뒤 greeting op 한 번,
-// greeting_result가 spoken·already_greeted일 때만 날짜 기록) ④ 새 대화 시작(F3: new_conversation op → new_conversation_result, 서버가 한가해진 뒤
-// 15초 무응답이면 시간 초과) ⑤ 답변 재생 중 도착한 외부 트리거·하루 첫 인사 선톡을 버리지 않고 현재 답변 뒤로 미루기(S7 검토 (a)).
+// greeting_result가 spoken·already_greeted일 때만 날짜 기록) ④ 새 대화 시작(F3: new_conversation op → 서버가 새 세션을 열고(빈 세션이면 재사용)
+// new_conversation_result로 답한다, 서버가 한가해진 뒤 15초 무응답이면 시간 초과) ⑤ 답변 재생 중 도착한 외부 트리거·하루 첫 인사 선톡을 버리지 않고
+// 현재 답변 뒤로 미루기(S7 검토 (a)).
 // 판정은 Server.Protocol(OutboundStatus·DailyGreetingSession·NewConversationRequest·DeferredSpeechQueue)이 하고 여기는 배선만 한다.
 // Update(TickFeatures)·Transport(헬스 OK·끊김)·Protocol(수신 op)·Streaming(세그먼트 미루기) 조각이 부른다. 메인 스레드 전용.
 // EN: K8 client-features partial: outbound indicator from /health (F5), quiet mode tts flag and local mute (F10), first greeting of
@@ -112,8 +113,8 @@ namespace OpenMascotAI.Server
         public bool NewConversationPending => _newConv != null && !_newConv.TimeoutNotified;
 
         /// <summary>
-        /// 새 대화 시작을 서버에 요청한다(new_conversation) — 서버는 진행 중인 턴이 끝난 뒤 대화 경계를 옮기고 new_conversation_result로 답한다.
-        /// 결과는 onDone으로(메인 스레드): 응답 ok → Started, ok=false → Failed, 끊김 → NotConnected, 서버가 한가해진 뒤 무응답 → TimedOut(구 서버)
+        /// 새 대화 시작을 서버에 요청한다(new_conversation) — 서버는 진행 중인 턴이 끝난 뒤 새 세션을 열고(빈 세션이면 재사용) new_conversation_result로 답한다.
+        /// 결과는 onDone으로(메인 스레드): 응답 ok → Started(created=false면 AlreadyNew), ok=false → Failed, 끊김 → NotConnected, 서버가 한가해진 뒤 무응답 → TimedOut(구 서버)
         /// 또는 Delayed(이 op를 아는 서버). 시간 초과를 알린 뒤 응답이 오면 그 실제 결과로 한 번 더 부른다(K8 검토 2c).
         /// 이미 기다리는 요청이 있으면 보내지 않고 false. 미연결이면 바로 NotConnected를 콜백하고 true. 시간 초과를 알린 앞 요청이 남아 있으면
         /// 새 요청으로 바꾼다(그 늦은 응답은 버리고 새 요청의 결과로 알린다).
@@ -130,9 +131,9 @@ namespace OpenMascotAI.Server
             return true;
         }
 
-        /// <summary>new_conversation_result — 보낸 요청의 응답이면 결과를 알린다. 시간 초과를 알린 뒤 온 늦은 응답도 실제 결과로 알린다(서버는 이미
-        /// 경계를 옮겼을 수 있다 — 시작됐으면 로그창도 갱신된다, K8 검토 2c). 모르는 request_id·두 번째 응답은 버린다.</summary>
-        private void OnNewConversationResult(NewConversationResult res)
+        /// <summary>new_conversation_result — 보낸 요청의 응답이면 결과를 알린다(created=false면 AlreadyNew — 빈 세션 재사용). 시간 초과를 알린 뒤 온 늦은 응답도
+        /// 실제 결과로 알린다(서버는 이미 새 세션을 열었을 수 있다 — 시작됐으면 로그창도 갱신된다, K8 검토 2c). 모르는 request_id·두 번째 응답은 버린다.</summary>
+        private void OnNewConversationResult(NewConversationResult res, bool created)
         {
             if (res == null || _newConv == null || !_newConv.TryAccept(res.request_id, out bool late))
             {
@@ -140,7 +141,7 @@ namespace OpenMascotAI.Server
                 return;
             }
             if (late) DebugLog.Verbose("[NewConversation] 시간 초과를 알린 뒤 온 응답 — 실제 결과로 다시 알림");
-            CompleteNewConversation(NewConversationRequest.OutcomeFor(res.ok));
+            CompleteNewConversation(NewConversationRequest.OutcomeFor(res.ok, created));
         }
 
         /// <summary>요청을 끝내고 콜백한다(마지막 결과). 콜백이 던져도 삼킨다.</summary>

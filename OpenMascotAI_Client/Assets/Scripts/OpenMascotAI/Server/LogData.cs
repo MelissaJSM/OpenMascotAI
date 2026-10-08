@@ -48,6 +48,9 @@ namespace OpenMascotAI.Server
         /// AI가 응답한 시간
         /// </summary>
         public string assistantTime;
+
+        /// <summary>이 행이 속한 대화 세션 id(스펙 2026-10-08 §5-1 — log_query_result.logs[]·log_added.log). 구버전 서버는 키가 없어 0.</summary>
+        public int session_id;
     }
 
     /// <summary>
@@ -62,6 +65,8 @@ namespace OpenMascotAI.Server
         public bool Truncated;
         /// <summary>대화 경계 log id(그 다음 행부터 캐릭터가 기억하는 대화) — window_start_log_id, 없으면 null.</summary>
         public int? WindowStart;
+        /// <summary>이 목록의 대화 세션 id(log_query_result.session_id). 구버전 서버·실패면 0.</summary>
+        public int SessionId;
     }
 
     // ServerSettingData 클래스는 MySQL 직접 접근 제거(2026-08-07)로 참조가 0건이 되어 삭제됨
