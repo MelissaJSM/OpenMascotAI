@@ -58,11 +58,12 @@ def _fetch_logs():
 
 
 def _fetch_memory_state():
+    """(현재 세션의 경계, 워터마크) — 경계는 sessions 표에 있다(스펙 2026-10-08 §3)."""
     conn = sqlite3.connect(server_config.DB_PATH)
     try:
         return conn.execute(
-            "SELECT window_start_log_id, last_fact_log_id "
-            "FROM memoryState WHERE id = 1").fetchone()
+            "SELECT s.window_start_log_id, m.last_fact_log_id FROM memoryState m "
+            "JOIN sessions s ON s.id = m.current_session_id WHERE m.id = 1").fetchone()
     finally:
         conn.close()
 
@@ -301,8 +302,8 @@ def test_log_delete_all_resets_memory_state(db_env):
     _insert("q1", "a1", "2026-01-01 10:00:00")
     _insert("q2", "a2", "2026-01-01 11:00:00")
     conn = sqlite3.connect(server_config.DB_PATH)
-    conn.execute("UPDATE memoryState SET window_start_log_id = 7, "
-                 "last_fact_log_id = 5 WHERE id = 1")
+    conn.execute("UPDATE sessions SET window_start_log_id = 7")
+    conn.execute("UPDATE memoryState SET last_fact_log_id = 5 WHERE id = 1")
     conn.commit()
     conn.close()
 
@@ -313,6 +314,11 @@ def test_log_delete_all_resets_memory_state(db_env):
                           "ok": True}
     assert _fetch_logs() == []
     assert _fetch_memory_state() == (0, 0)
+    conn = sqlite3.connect(server_config.DB_PATH)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1      # 빈 세션 하나만 남는다
+    finally:
+        conn.close()
 
 
 def test_log_delete_all_partial_failure_is_atomic(db_env, monkeypatch):

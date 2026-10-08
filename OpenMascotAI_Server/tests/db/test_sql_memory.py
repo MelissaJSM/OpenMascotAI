@@ -213,7 +213,7 @@ def test_delete_all_logs_clears_extracted_facts_and_keeps_user_facts(db):
     assert db.query_logs() == []
     facts = db.fetch_facts()
     assert [(f["content"], f["origin"], f["sources"]) for f in facts] == [("C", "user", [])]
-    assert db.fetch_memory_state() == {"current_session_id": 1, "window_start_log_id": 0, "last_fact_log_id": 0}
+    assert db.fetch_memory_state() == {"current_session_id": 2, "window_start_log_id": 0, "last_fact_log_id": 0}
 
 
 # ── apply_fact_patch 원자성·빈 패치·구DB 마이그레이션 (Task 3 리뷰) ──────────

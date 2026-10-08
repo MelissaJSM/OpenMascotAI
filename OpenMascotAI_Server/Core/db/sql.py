@@ -242,25 +242,27 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
             self.close()
 
     def start_new_conversation(self):
-        """새 대화 시작(보고서 F3) — 대화 맥락 경계를 지금까지의 마지막 로그 뒤로 옮기고 새 경계 id를 돌려준다(실패 None).
-
-        다음 턴의 히스토리는 비고, 원문이 맥락 밖으로 나간 사실은 기억 블록에 보이게 된다(select_visible_facts).
-        기록(logs)·사실·추출 워터마크(last_fact_log_id)는 건드리지 않는다. 경계는 뒤로 가지 않는다 — 마지막 로그가 지워져
-        MAX(id)가 지금 경계보다 작으면 그대로 둔다. 읽고 쓰기를 한 문장으로 해 동시 트리밍과 섞이지 않는다."""
+        """새 대화 시작(스펙 2026-10-08 §4-1) — 현재 세션에 로그가 하나도 없으면 그대로 두고({created: False}), 아니면 빈 세션을
+        만들어 현재로 둔다. boundary_log_id는 호환용(그 시점 MAX(logs.id) — 구 클라·웹 알림 문구). 기록·사실·추출 워터마크·
+        옛 세션의 경계는 그대로다. 반환 {session_id, created, boundary_log_id}, 실패 None."""
         cur = self._cursor()
         if cur is None:
             return None
         try:
-            cur.execute(
-                "UPDATE memoryState SET window_start_log_id = MAX(COALESCE(window_start_log_id, 0), "
-                "(SELECT COALESCE(MAX(id), 0) FROM logs)), updated_at = ? WHERE id = 1",
-                (_now_str(),),
-            )
-            cur.execute("SELECT window_start_log_id FROM memoryState WHERE id = 1")
-            row = cur.fetchone()
+            sid = self._ensure_current_session(cur)
+            count = cur.execute("SELECT COUNT(*) FROM logs WHERE sessionId = ?", (sid,)).fetchone()[0]
+            boundary = int(cur.execute("SELECT COALESCE(MAX(id), 0) FROM logs").fetchone()[0])
+            created = False
+            if count:
+                now = _now_str()
+                cur.execute("INSERT INTO sessions (title, created_at, updated_at, window_start_log_id) "
+                            "VALUES ('', ?, ?, 0)", (now, now))
+                sid = int(cur.lastrowid)
+                cur.execute("UPDATE memoryState SET current_session_id = ?, updated_at = ? WHERE id = 1", (sid, now))
+                created = True
             self.connection.commit()
             cur.close()
-            return int(row[0]) if row is not None else None
+            return {"session_id": sid, "created": created, "boundary_log_id": boundary}
         except sqlite3.Error as e:
             print(f"❌ 새 대화 시작 실패: {e}")
             try:
@@ -485,7 +487,7 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
             self.close()
 
     def delete_all_logs(self) -> bool:
-        """로그 전체 삭제 + 로그에서 추출된 사실 전부 삭제 + memoryState 리셋(경계·워터마크 0) — 한 트랜잭션.
+        """로그 전체 삭제 + 로그에서 추출된 사실 전부 삭제 + 세션 전부 삭제 후 빈 세션 하나를 현재로, 워터마크 0 — 한 트랜잭션.
         직접 작성·편집한(user) 사실은 남는다(스펙 2026-09-03 §8) — 그것은 기억 탭 [직접 작성 항목 초기화]로만 지운다.
 
         되돌릴 수 없는 작업이라 시작 전에 자동 백업 스냅샷을 1회 남긴다(보고서 D19/F4) — 관리 패널 [대화 로그 초기화]와
@@ -498,10 +500,13 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
             cur.execute("DELETE FROM logs")
             cur.execute("DELETE FROM memoryFacts WHERE origin = 'extracted'")
             cur.execute("DELETE FROM memoryFactSources")
+            cur.execute("DELETE FROM sessions")
+            now = _now_str()
+            cur.execute("INSERT INTO sessions (title, created_at, updated_at, window_start_log_id) VALUES ('', ?, ?, 0)",
+                        (now, now))
             cur.execute(
-                "UPDATE memoryState SET last_fact_log_id = 0, "
-                "updated_at = ? WHERE id = 1",
-                (_now_str(),),
+                "UPDATE memoryState SET last_fact_log_id = 0, current_session_id = ?, updated_at = ? WHERE id = 1",
+                (int(cur.lastrowid), now),
             )
             self.connection.commit()
             cur.close()

@@ -1382,36 +1382,33 @@ def test_view_chunk_floor_at_the_shipped_defaults():
     assert int(budget * memory.VIEW_CHUNK_RATIO) >= 2200, "옮긴 직후 히스토리가 1,851 문제 수준에 가깝다"
 
 
-# ── 새 대화 시작(보고서 F3) — 기록·사실·추출 워터마크는 두고 대화 맥락 경계만 마지막 로그 뒤로 ─────────────
+# ── 새 대화 시작(스펙 2026-10-08 chat-sessions §4-1) — 기록·사실·추출 워터마크는 두고 새 세션을 현재로 ─────────────
 
 def _add_fact(db, content, source):
     db.apply_fact_patch({"add": [{"content": content, "category": "event"}], "update": [], "delete": []},
                         source_log_ids=[source], watermark=db.fetch_memory_state()["last_fact_log_id"])
 
 
-def test_new_conversation_moves_the_boundary_and_keeps_records(db):
+def test_new_conversation_opens_a_new_session_and_keeps_records(db):
     _seed_numbered(db, 1, 6)
     _add_fact(db, "창 안 사실", 5)
     db.advance_fact_watermark(4)
     facts_before = db.fetch_facts()
-    assert db.start_new_conversation() == 6
-    assert db.fetch_memory_state() == {"window_start_log_id": 6, "last_fact_log_id": 4}   # 워터마크는 그대로
-    assert len(db.query_logs()) == 6
+    assert db.start_new_conversation() == {"session_id": 2, "created": True, "boundary_log_id": 6}
+    assert db.fetch_memory_state() == {"current_session_id": 2, "window_start_log_id": 0, "last_fact_log_id": 4}
+    assert db.query_logs() == [] and len(db.query_logs(session_id=1)) == 6
     assert db.fetch_facts() == facts_before
 
 
-def test_new_conversation_on_empty_log_and_never_moves_backwards(db):
-    assert db.start_new_conversation() == 0
+def test_new_conversation_on_an_empty_session_is_a_noop(db):
+    assert db.start_new_conversation() == {"session_id": 1, "created": False, "boundary_log_id": 0}
     _seed_numbered(db, 1, 3)
-    db.update_memory_window_start(3)
-    assert db.delete_log(3)                     # 마지막 로그가 지워져 MAX(id)=2 < 경계
-    assert db.start_new_conversation() == 3
-    assert db.fetch_memory_state()["window_start_log_id"] == 3
+    assert db.start_new_conversation()["created"] is True
+    assert db.start_new_conversation() == {"session_id": 2, "created": False, "boundary_log_id": 3}
 
 
 def test_window_start_update_never_moves_backwards(db):
-    """채팅 턴의 트리밍(메인 서버)과 새 대화 시작(관리 패널 — 다른 프로세스)이 겹쳐도 경계가 뒤로 밀려 옛 대화가 다시
-    맥락에 들어오지 않는다 — 트리밍이 계산한 경계가 그사이 옮겨진 경계보다 앞이면 그대로 둔다."""
+    """채팅 턴의 트리밍(메인 서버)과 다른 프로세스의 경계 이동이 겹쳐도 경계가 뒤로 밀려 옛 대화가 다시 맥락에 들어오지 않는다."""
     db.update_memory_window_start(7)
     db.update_memory_window_start(5)
     assert db.fetch_memory_state()["window_start_log_id"] == 7
@@ -1426,14 +1423,13 @@ def test_after_new_conversation_history_is_empty_and_facts_widen(db, monkeypatch
     assert history and "어제 병원 다녀옴" not in block      # 원문이 아직 맥락 안에 있어 사실은 숨긴다
     db.start_new_conversation()
     history, block = memory.fetch_chat_context(db, FakeTokenizer(), 4096)
-    assert history == [] and "어제 병원 다녀옴" in block      # 원문이 맥락 밖으로 나가 사실로 보인다
-    visible = memory.select_visible_facts(db.fetch_facts(), db.fetch_memory_state()["window_start_log_id"])
+    assert history == [] and "어제 병원 다녀옴" in block      # 새 세션에는 원문이 없어 사실로 보인다
+    visible = memory.select_visible_facts(db.fetch_facts(), 0, window_log_ids=set())
     assert [f["content"] for f in visible] == ["어제 병원 다녀옴"]
 
 
 def test_new_conversation_drops_a_pinned_view(view_env):
-    """고정된 뷰 시작점(보고서 P1)은 DB 경계가 시작점을 지나면 버린다 — 새 대화 시작 뒤 첫 턴의 히스토리는 비어 있고,
-    그다음 턴은 새 로그만 본다(옛 시작점으로 되돌아가지 않는다)."""
+    """고정된 뷰 시작점(보고서 P1)은 세션별 키라 새 세션의 첫 턴은 비어 있고, 그다음 턴은 새 로그만 본다."""
     db = view_env
     _seed_numbered(db, 1, 10)
     assert _view(db)[0][0]["content"] == "u008"      # 시작점 7에 고정

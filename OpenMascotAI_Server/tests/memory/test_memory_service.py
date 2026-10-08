@@ -181,18 +181,20 @@ def test_save_user_note_reports_db_layer_failure(db, monkeypatch):
 
 # ── 새 대화 시작(보고서 F3) — 관리 API(기억 탭)와 메인 서버 WS op new_conversation이 같은 함수를 쓴다 ──
 
-def test_start_new_conversation_reports_the_boundary(db):
+def test_start_new_conversation_reports_the_new_session(db):
     db.insert_log("u", "a", "neutral")
     db.insert_log("u", "a", "neutral")
     out = memory_service.start_new_conversation()
-    assert out == {"ok": True, "error": None, "boundary_log_id": 2}
-    assert memory_service.list_facts()["window_start_log_id"] == 2
+    assert out == {"ok": True, "error": None, "session_id": 2, "created": True, "boundary_log_id": 2}
+    assert memory_service.list_facts()["window_start_log_id"] == 0
+    assert memory_service.start_new_conversation()["created"] is False            # 빈 세션은 재사용
 
 
 def test_start_new_conversation_reports_failures(db, tmp_path, monkeypatch):
     monkeypatch.setattr(DatabaseManager, "start_new_conversation", lambda self: None)
     out = memory_service.start_new_conversation()
-    assert out["ok"] is False and out["boundary_log_id"] is None and out["error"]
+    assert (out["ok"] is False and out["boundary_log_id"] is None and out["error"]
+            and out["session_id"] is None and out["created"] is False)
     monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path))      # 디렉터리 — 열 수 없다
     out = memory_service.start_new_conversation()
     assert out["ok"] is False and "열 수 없" in out["error"]

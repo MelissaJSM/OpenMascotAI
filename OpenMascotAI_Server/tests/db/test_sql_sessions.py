@@ -220,3 +220,109 @@ def test_query_logs_session_filter_uses_the_session_index(db):
         conn.close()
     detail = " | ".join(row[-1] for row in plan)
     assert "idx_logs_session" in detail and "TEMP B-TREE" not in detail.upper()
+
+
+# ── 새 대화 시작·목록·전환·이름·삭제(스펙 §4-1) ─────────────────────────────
+
+def _add_fact(db, content, sources):
+    db.apply_fact_patch({"add": [{"content": content, "category": "event"}], "update": [], "delete": []},
+                        source_log_ids=list(sources), watermark=db.fetch_memory_state()["last_fact_log_id"])
+
+
+@pytest.fixture
+def ticking_clock(monkeypatch):
+    """insert_log·start_new_conversation의 기록 시각을 1초씩 올린다 — 같은 초에 묶이면 updated_at 정렬이 id 순으로 떨어져
+    '마지막에 기록한 세션이 맨 위' 시험이 흔들린다."""
+    from datetime import datetime, timedelta
+    import Core.db.sql as sql_mod
+    base = datetime(2026, 10, 8, 10, 0, 0)
+    ticks = iter(range(1, 100_000))
+    monkeypatch.setattr(sql_mod, "_now_str",
+                        lambda: (base + timedelta(seconds=next(ticks))).strftime("%Y-%m-%d %H:%M:%S"))
+
+
+def test_new_conversation_reuses_an_empty_session_and_otherwise_creates_one(db):
+    assert db.start_new_conversation() == {"session_id": 1, "created": False, "boundary_log_id": 0}
+    db.insert_log("u1", "a1", "neutral")
+    db.insert_log("u2", "a2", "neutral")
+    db.update_memory_window_start(1)
+    out = db.start_new_conversation()
+    assert out == {"session_id": 2, "created": True, "boundary_log_id": 2}
+    assert db.fetch_memory_state() == {"current_session_id": 2, "window_start_log_id": 0, "last_fact_log_id": 0}
+    assert db.query_logs() == [] and len(db.query_logs(session_id=1)) == 2
+    raw = _raw()
+    assert raw.execute("SELECT window_start_log_id FROM sessions WHERE id = 1").fetchone()[0] == 1   # 옛 세션 경계 그대로
+    assert db.start_new_conversation() == {"session_id": 2, "created": False, "boundary_log_id": 2}   # 빈 세션 재사용
+
+
+def test_list_switch_rename(db, ticking_clock):
+    db.insert_log("u1", "a1", "neutral", title_hint="첫 대화")
+    db.start_new_conversation()
+    db.insert_log("u2", "a2", "neutral", title_hint="둘째 대화")
+    db.insert_log("System:BackgroundEvent", "선톡", "neutral")
+    out = db.list_sessions()
+    assert out["current_session_id"] == 2
+    assert [(s["id"], s["title"], s["count"]) for s in out["sessions"]] == [(2, "둘째 대화", 2), (1, "첫 대화", 1)]
+    assert set(out["sessions"][0]) == {"id", "title", "created_at", "updated_at", "count"}
+    assert db.switch_session(1) is True and db.fetch_memory_state()["current_session_id"] == 1
+    assert db.switch_session(999) is False and db.fetch_memory_state()["current_session_id"] == 1
+    assert db.rename_session(2, "바꾼 제목") is True and db.rename_session(999, "x") is False
+    assert db.list_sessions()["sessions"][0]["title"] == "바꾼 제목"
+    db.insert_log("u3", "a3", "neutral")                          # 현재(1)에 기록 → 1이 맨 위로
+    assert [s["id"] for s in db.list_sessions()["sessions"]] == [1, 2]
+
+
+def test_delete_session_removes_its_logs_and_extracted_facts_and_moves_the_pointer(db, monkeypatch):
+    backups = []
+    monkeypatch.setattr("Core.db.sql_sessions.auto_backup.before_destructive", lambda reason: backups.append(reason))
+    db.insert_log("u1", "a1", "neutral")                          # 세션 1 — log 1
+    _add_fact(db, "세션 1의 사실", [1])
+    db.start_new_conversation()                                   # 세션 2
+    db.insert_log("u2", "a2", "neutral")                          # log 2
+    db.insert_log("u3", "a3", "neutral")                          # log 3
+    _add_fact(db, "세션 2의 사실", [2])
+    _add_fact(db, "두 세션에 걸친 사실", [1, 3])
+    keep = db.insert_fact("직접 작성", "other")
+    out = db.delete_session(2)
+    assert out == {"ok": True, "current_session_id": 1, "deleted_logs": 2, "deleted_facts": 2}
+    assert backups == ["delete-session"]
+    assert [f["content"] for f in db.fetch_facts()] == ["세션 1의 사실", "직접 작성"]
+    assert db.fetch_facts()[1]["id"] == keep
+    assert db.query_logs(session_id=2) == [] and len(db.query_logs(session_id=1)) == 1
+    assert _raw().execute("SELECT COUNT(*) FROM memoryFactSources").fetchone()[0] == 1
+    assert db.delete_session(2) == {"ok": False, "current_session_id": None, "deleted_logs": 0, "deleted_facts": 0}
+    assert db.delete_session("x")["ok"] is False
+    assert backups == ["delete-session"]                          # 없는 id엔 백업도 없다
+
+
+def test_deleting_a_non_current_session_keeps_the_pointer(db, monkeypatch):
+    monkeypatch.setattr("Core.db.sql_sessions.auto_backup.before_destructive", lambda reason: None)
+    db.insert_log("u1", "a1", "neutral")                          # 세션 1
+    db.start_new_conversation()                                   # 세션 2 = 현재
+    db.insert_log("u2", "a2", "neutral")
+    out = db.delete_session(1)
+    assert out["ok"] is True and out["current_session_id"] == 2 and out["deleted_logs"] == 1
+    assert db.fetch_memory_state()["current_session_id"] == 2
+    assert [s["id"] for s in db.list_sessions()["sessions"]] == [2]
+
+
+def test_deleting_the_last_session_leaves_an_empty_current_one(db):
+    db.insert_log("u1", "a1", "neutral")
+    out = db.delete_session(1)
+    assert out["ok"] is True and out["current_session_id"] == 2
+    assert db.fetch_memory_state() == {"current_session_id": 2, "window_start_log_id": 0, "last_fact_log_id": 0}
+    assert db.list_sessions()["sessions"][0]["count"] == 0
+
+
+def test_delete_all_logs_wipes_every_session_and_leaves_one_empty(db):
+    db.insert_log("u1", "a1", "neutral")
+    db.start_new_conversation()
+    db.insert_log("u2", "a2", "neutral")
+    _add_fact(db, "추출", [2])
+    db.insert_fact("직접", "other")
+    db.advance_fact_watermark(2)
+    assert db.delete_all_logs() is True
+    assert db.query_logs() == [] and db.fetch_logs_for_export(0, 10) == []
+    assert [f["origin"] for f in db.fetch_facts()] == ["user"]
+    assert db.fetch_memory_state() == {"current_session_id": 3, "window_start_log_id": 0, "last_fact_log_id": 0}
+    assert _raw().execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1

@@ -417,7 +417,7 @@ def test_delete_all_logs_resets_memory_state(db):
 
     assert db.delete_all_logs() is True
     assert db.query_logs() == []
-    assert db.fetch_memory_state() == {"window_start_log_id": 0, "last_fact_log_id": 0}
+    assert db.fetch_memory_state() == {"current_session_id": 2, "window_start_log_id": 0, "last_fact_log_id": 0}
 
 
 # ── 스냅샷(snapshot_to) / 스키마 캐시 무효화 ─────────────────────
