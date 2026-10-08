@@ -57,13 +57,16 @@ Click the icon in the notification area at the right of the taskbar. Either mous
 |---|---|
 | Settings | Opens the settings window. If it is already open, brings it to the front |
 | Log | Shows past conversations |
+| Guide | Opens this manual |
+
+**Conversation**
+
+| Item | What it does |
+|---|---|
 | New conversation | After a confirmation, starts the conversation the character carries on with afresh. The log is kept |
 | Screen capture | Captures the whole screen to attach to your next message. Same as the **Screen capture** shortcut |
-| Show mascot | Uncheck to hide the character, check to show it again |
-| Bring to center | Moves the character back to the middle of the screen. Size is unchanged |
-| Reset position and size | Returns the character's position and size to the defaults |
 
-**Toggles** — a check mark shows the current state.
+**Listening, speaking and speaking up first** — a check mark shows the current state.
 
 | Item | What it does |
 |---|---|
@@ -71,19 +74,32 @@ Click the icon in the notification area at the right of the taskbar. Either mous
 | Quiet mode | Answers come as text and expressions only, without voice |
 | RealTalk | The character watches your screen and speaks up first |
 | Quiet for 30 min / Quiet for 1 hour | For that long, the character does not speak up first from RealTalk or alerts. While on, the time left is shown; press the same item again to stop |
+
+**AI modes**
+
+| Item | What it does |
+|---|---|
 | Thinking mode | Think longer before answering |
 | Jarvis Mode | Ask it to set reminders, launch apps and so on |
+
+**Character and screen**
+
+| Item | What it does |
+|---|---|
+| Show mascot | Uncheck to hide the character, check to show it again |
+| Bring to center | Moves the character back to the middle of the screen. Size is unchanged |
+| Reset position and size | Returns the character's position and size to the defaults |
 | Show status lights on left | Moves the status lights to the bottom left |
 
-**Everything else**
+**Management**
 
 | Item | What it does |
 |---|---|
 | Lock | Locks the screen with a password |
-| Guide / About me | This manual and developer information |
 | Manage password | Changes the lock password |
-| Reset settings | Returns settings to their original state |
 | Update | Checks for a new version |
+| About me | Developer information |
+| Reset settings | Returns settings to their original state. It cannot be undone, so it sits at the bottom of the group |
 | Restart / Quit | Restarts or closes the program |
 
 While locked, only **Show mascot, Restart and Quit** can be pressed.

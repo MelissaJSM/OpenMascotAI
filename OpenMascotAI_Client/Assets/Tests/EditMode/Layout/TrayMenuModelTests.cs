@@ -38,11 +38,25 @@ namespace OpenMascotAI.Layout.Tests
             var labels = items.Select(i => i.Kind == TrayItemKind.Separator ? "---" : i.Label).ToArray();
             Assert.That(labels, Is.EqualTo(new[]
             {
-                "설정", "로그", "새 대화 시작", "화면 캡처", "마스코트 표시", "가운데로 불러오기", "위치·크기 초기화", "---",
-                "마이크", "조용한 모드", "리얼톡", "30분 조용히", "1시간 조용히", "생각 모드", "자비스 모드", "상태등 왼쪽에 표시", "---",
-                "잠금", "가이드", "About me", "비밀번호 관리", "설정 초기화", "업데이트", "---",
+                // 2026-10-08 묶음 재구성: 창 열기 → 대화 → 듣기·말하기+먼저 말 걸기 → AI 모드 → 캐릭터·화면 → 관리 → 재시작·종료
+                "설정", "로그", "가이드", "---",
+                "새 대화 시작", "화면 캡처", "---",
+                "마이크", "조용한 모드", "리얼톡", "30분 조용히", "1시간 조용히", "---",
+                "생각 모드", "자비스 모드", "---",
+                "마스코트 표시", "가운데로 불러오기", "위치·크기 초기화", "상태등 왼쪽에 표시", "---",
+                "잠금", "비밀번호 관리", "업데이트", "About me", "설정 초기화", "---",
                 "재시작", "종료",
             }));
+        }
+
+        [Test]
+        public void ResetSettings_IsLastBeforeRestartGroup()
+        {
+            // 되돌릴 수 없는 동작 — 자주 누르는 항목 옆을 피해 관리 묶음 맨 아래(바로 뒤가 구분선).
+            var items = TrayMenuModel.Build(DummyActions());
+            int reset = items.FindIndex(i => i.Label == "설정 초기화");
+            Assert.That(items[reset + 1].Kind, Is.EqualTo(TrayItemKind.Separator));
+            Assert.That(items[reset + 2].Label, Is.EqualTo("재시작"));
         }
 
         [Test]
@@ -227,16 +241,16 @@ namespace OpenMascotAI.Layout.Tests
         // 트레이와 캐릭터 우클릭 메뉴(같은 표)에서 확인 카드를 띄운다. 서버의 대화 경계를 옮기므로 잠금 중에는 막는다(위치·크기 초기화와 같은 규칙).
 
         [Test]
-        public void NewConversation_IsLockGatedActionAfterLogs()
+        public void NewConversation_IsLockGatedAction_OpeningTheConversationGroup()
         {
             bool called = false;
             var a = DummyActions();
             a.StartNewConversation = () => called = true;
             a.Locked = () => true;
             var items = TrayMenuModel.Build(a);
-            int logs = items.FindIndex(i => i.Label == "로그");
-            var item = items[logs + 1];
-            Assert.That(item.Label, Is.EqualTo("새 대화 시작"));
+            int at = items.FindIndex(i => i.Label == "새 대화 시작");
+            var item = items[at];
+            Assert.That(items[at - 1].Kind, Is.EqualTo(TrayItemKind.Separator), "대화 묶음의 첫 항목");
             Assert.That(item.Kind, Is.EqualTo(TrayItemKind.Action));
             Assert.That(item.IsEnabled(), Is.False, "잠금 중에는 막는다");
             item.Execute();

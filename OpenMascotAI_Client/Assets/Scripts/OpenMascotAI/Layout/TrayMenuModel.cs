@@ -115,50 +115,61 @@ namespace OpenMascotAI.Layout
                 IsEnabled = lockedGate,
             };
 
+            // 묶음 순서(2026-10-08 재구성 — 항목은 그대로, 묶음만 성격별로): 창 열기 → 대화 → 듣기·말하기+먼저 말 걸기 → AI 모드 →
+            // 캐릭터·화면 → 관리(되돌릴 수 없는 설정 초기화는 맨 아래) → 재시작·종료. 항목은 만드는 순서대로 CommandId를 받으므로 화면 순서대로 만든다.
             var items = new List<TrayMenuItem>
             {
+                // ── 창 열기 ──
                 Act(Loc.T("설정"), a.OpenSettings),
                 Act(Loc.T("로그"), a.OpenLogs),
-                // 새 대화 시작(F3) — 확인 카드 뒤 서버의 대화 경계를 옮긴다. 대화 기록 쪽 동작이라 로그 바로 아래. 잠금 중에는 막는다.
+                Act(Loc.T("가이드"), a.OpenGuide),
+                Sep(),
+                // ── 대화 ──
+                // 새 대화 시작(F3) — 확인 카드 뒤 서버의 대화 경계를 옮긴다. 잠금 중에는 막는다.
                 Act(Loc.T("새 대화 시작"), a.StartNewConversation),
-                // 화면 캡처(F8/C9) — 다음 메시지에 붙일 그림을 찍는다(대화 쪽 동작이라 새 대화 시작 바로 아래). 전역 핫키와 같은 경로·같은 판정이다.
+                // 화면 캡처(F8/C9) — 다음 메시지에 붙일 그림을 찍는다. 전역 핫키와 같은 경로·같은 판정이다.
                 // 잠긴 채 화면을 찍어 채팅 첨부로 넘기는 우회 통로가 되면 안 되므로 잠금 중에는 막는다.
                 Act(Loc.T("화면 캡처"), a.CaptureScreen),
-                // 체크 표시 토글(C10) — 숨김 ↔ 표시. 잠금 중에도 살려 둔다: 창이 숨겨진 채 잠기면 트레이가 유일한
-                // 복구 경로다. 창을 다시 보이게 해도 보이는 건 잠금 패널이므로 우회가 아니다.
-                AlwaysTog(Loc.T("마스코트 표시"), a.ToggleMascot, a.MascotVisible),
-                // 위치를 설정 파일에 기록하므로 잠금 중에는 막는다(마스코트 표시와 달리 복구 필수 경로가 아니다).
-                Act(Loc.T("가운데로 불러오기"), a.CenterMascot),
-                // 크기까지 처음으로(C12) — 로그창 말풍선 우클릭에만 있어 찾기 어려웠다. 캐릭터 우클릭 메뉴는 이 표를 그대로 쓰므로
-                // (2026-08-19 설계 "트레이와 동일 구성 유지") 트레이에 두면 캐릭터 메뉴에도 생긴다. 그 설계가 범위 밖으로 둔
-                // '캐릭터 전용 항목'의 이유는 구성 일치였고, 트레이에도 두면 그 원칙이 그대로 지켜진다. 로그창 우클릭에도 남긴다.
-                Act(Loc.T("위치·크기 초기화"), a.ResetPlacement),
                 Sep(),
+                // ── 듣기·말하기 + 먼저 말 걸기(구분선 없이 붙인다 — 메뉴 높이를 아끼려는 결정) ──
                 Tog(Loc.T("마이크"), a.ToggleMic, a.MicOn),
                 // 조용한 모드(F10) — 목소리만 끈다(듣기·말하기 짝이라 마이크 바로 아래). 이름은 서버 설명서(tts-filter-rag.md) 그대로.
                 Tog(Loc.T("조용한 모드"), a.ToggleQuiet, a.QuietOn),
                 Tog(Loc.T("리얼톡"), a.ToggleRealTalk, a.RealTalkOn),
             };
             // 일시 방해 금지(F13) — 리얼톡 캡처와 알림 발화를 잠시 쉰다(먼저 말 걸기 쪽이라 리얼톡 바로 아래, SnoozeOptions 순서). 조용한 모드(목소리만 끔)와는 다른 기능이다.
-            // 항목은 만드는 순서대로 CommandId를 받으므로 화면 순서대로 만든다(앞 묶음 → 조용히 → 뒤 묶음).
             foreach (int minutes in SnoozeOptions) items.Add(Snooze(minutes));
             items.AddRange(new[]
             {
+                Sep(),
+                // ── AI 모드 ──
                 Tog(Loc.T("생각 모드"), a.ToggleThink, a.ThinkOn),
                 Tog(Loc.T("자비스 모드"), a.ToggleJarvis, a.JarvisOn),
+                Sep(),
+                // ── 캐릭터·화면 ──
+                // 체크 표시 토글(C10) — 숨김 ↔ 표시. 잠금 중에도 살려 둔다: 창이 숨겨진 채 잠기면 트레이가 유일한
+                // 복구 경로다. 창을 다시 보이게 해도 보이는 건 잠금 패널이므로 우회가 아니다.
+                AlwaysTog(Loc.T("마스코트 표시"), a.ToggleMascot, a.MascotVisible),
+                // 위치를 설정 파일에 기록하므로 잠금 중에는 막는다(마스코트 표시와 달리 복구 필수 경로가 아니다).
+                Act(Loc.T("가운데로 불러오기"), a.CenterMascot),
+                // 크기까지 처음으로(C12) — 로그창 말풍선 우클릭에만 있어 찾기 어려웠다. 캐릭터 우클릭 메뉴는 이 표를 그대로 쓰므로
+                // (2026-08-19 설계 "트레이와 동일 구성 유지") 트레이에 두면 캐릭터 메뉴에도 생긴다. 로그창 우클릭에도 남긴다.
+                Act(Loc.T("위치·크기 초기화"), a.ResetPlacement),
+                // 상태등 도킹 방향 — 설정 창에 칸이 없는 트레이 전용 토글이라 메뉴에 남긴다.
                 Tog(Loc.T("상태등 왼쪽에 표시"), a.ToggleDockLeft, a.DockLeft),
                 Sep(),
+                // ── 관리 ──
                 // 최종 리뷰: NavFooter(잠금 버튼)가 트레이 폴백 전용이 되면서 잠금
                 // 메뉴(LockDimmer: 잠금 실행/부팅 잠금)의 정식 진입점은 트레이 —
-                // 보안 액션이라 그룹 첫 항목에 배치.
+                // 보안 액션이라 그룹 첫 항목에 배치(비밀번호 관리가 짝으로 바로 아래).
                 Act(Loc.T("잠금"), a.OpenLock),
-                Act(Loc.T("가이드"), a.OpenGuide),
-                Act("About me", a.OpenAbout),
                 Act(Loc.T("비밀번호 관리"), a.OpenPassword),
+                Act(Loc.T("업데이트"), a.OpenUpdate),
+                Act("About me", a.OpenAbout),
                 // 4차 F3: 전원 메뉴 진입점(NavFooter)이 트레이 폴백 전용이 되면서
                 // 트레이가 초기화의 상시 경로 — 델리게이트는 기존 확인 팝업 표시.
+                // 되돌릴 수 없는 동작이라 자주 누르는 항목(업데이트·가이드) 옆을 피해 묶음 맨 아래에 둔다.
                 Act(Loc.T("설정 초기화"), a.ResetSettings),
-                Act(Loc.T("업데이트"), a.OpenUpdate),
                 Sep(),
                 Always(Loc.T("재시작"), a.Restart),
                 Always(Loc.T("종료"), a.Quit),
