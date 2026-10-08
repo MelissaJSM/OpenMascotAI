@@ -69,7 +69,8 @@ async def handle_log_query(websocket: WebSocket, data: dict):
     없거나 비면 기존 동작. 관찰·알림 행의 user 표식(memory.BACKGROUND_EVENT_USER)은 검색 대상이 아니다.
     응답에 지금 대화 맥락 경계(window_start_log_id, 보고서 F3 — 추가 필드)를 싣는다: id가 이 값 이하인 행은 캐릭터가 지금
     대화 맥락으로 보지 않는다(새 대화 시작·자동 트리밍) — 클라가 그 자리에 구분선을 그린다.
-    조회는 현재 세션 안에서만(스펙 2026-10-08 §5-1), 응답의 session_id(추가 필드)가 그 세션이다 — 경계도 그 세션의 것."""
+    조회는 현재 세션 안에서만(스펙 2026-10-08 §5-1), 응답의 session_id(추가 필드)가 그 세션이다 — 경계도 그 세션의 것.
+    세션·경계를 먼저 읽고 그 세션의 행을 조회해 응답의 session_id와 행이 늘 같은 세션이다."""
     request_id = echo_request_id(data)
     limit = _to_page_int(data.get("limit", 0))
     offset = _to_page_int(data.get("offset", 0))
@@ -77,21 +78,23 @@ async def handle_log_query(websocket: WebSocket, data: dict):
         limit = LOG_QUERY_MAX_ROWS
     q = _search_term(data.get("q"))
     truncated = False
+    # 세션·경계를 먼저 한 번 읽고 그 세션 id로 행을 조회한다 — 읽는 사이 다른 쪽(관리 패널·다른 연결)이 현재 세션을 바꿔도 응답의
+    # session_id·경계·행이 같은 세션의 것이다. 못 읽으면 (0, 0)이고 query_logs는 session_id=None이라 현재 세션으로 폴백한다.
+    try:
+        session_id, window_start = await asyncio.to_thread(_session_state)
+    except Exception as e:
+        logger.warning(f"⚠️ 대화 세션·경계 조회 실패 (0으로 응답): {e}")   # loc-ignore
+        session_id, window_start = 0, 0
     try:
         # limit+1행을 당겨 실제로 더 남았는지 값싸게 판정한다(COUNT(*) 쿼리 없이) — 넘치면 잘라내고 truncated=true.
         logs = await asyncio.to_thread(DatabaseManager().query_logs, limit + 1, offset, q,
-                                       memory.BACKGROUND_EVENT_USER)
+                                       memory.BACKGROUND_EVENT_USER, session_id=session_id or None)
     except Exception as e:
         logger.warning(f"⚠️ 로그 조회 실패 (빈 목록으로 응답): {e}")
         logs = []
     if len(logs) > limit:
         logs = logs[:limit]
         truncated = True
-    try:
-        session_id, window_start = await asyncio.to_thread(_session_state)
-    except Exception as e:
-        logger.warning(f"⚠️ 대화 세션·경계 조회 실패 (0으로 응답): {e}")   # loc-ignore
-        session_id, window_start = 0, 0
     await websocket.send_json(
         {"op": "log_query_result", "request_id": request_id, "logs": logs, "truncated": truncated,
          "window_start_log_id": window_start, "session_id": session_id})

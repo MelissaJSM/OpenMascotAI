@@ -8,6 +8,7 @@
 #   session_rename {request_id, session_id, title}  → {op:"session_rename_result", request_id, ok, title, error}
 #   session_delete {request_id, session_id}         → {op:"session_delete_result", request_id, ok, current_session_id, error}
 # error는 실패 사유(ok면 null) — 클라는 쓰지 않아도 되는 추가 필드.
+# 실패면 int 필드는 0, 문자열 필드는 ""(클라 JsonUtility가 null을 못 가른다).
 # EN: WS handlers for the client's conversation-session list: list / switch / rename / delete. Thin wrappers over
 #     Core/memory/session_service that always reply (ok=false on failure) with the request_id echoed.
 # ──────────────────────────────────────────────────────────────────────────────
@@ -32,7 +33,7 @@ async def _call(fn, *args, **fallback):
     try:
         return await asyncio.to_thread(fn, *args)
     except Exception as e:      # noqa: BLE001 — 서비스는 예외를 내지 않지만 응답은 반드시 보낸다
-        logger.warning(f"⚠️ 세션 op 실패 (ok=false로 응답): {e}")   # loc-ignore
+        logger.warning(f"⚠️ 세션 op {fn.__name__} 실패 (ok=false로 응답): {e}")   # loc-ignore
         return {"ok": False, "error": str(e), **fallback}
 
 
@@ -58,7 +59,7 @@ async def handle_session_switch(websocket: WebSocket, data: dict):
     out = await _call(session_service.switch_session, _field(data, "session_id"), session_id=None)
     ok = bool(out.get("ok"))
     await _reply(websocket, "session_switch_result", echo_request_id(data),
-                 {"ok": ok, "session_id": out.get("session_id") if ok else None, "error": None if ok else out.get("error")})
+                 {"ok": ok, "session_id": out.get("session_id") if ok else 0, "error": None if ok else out.get("error")})
 
 
 async def handle_session_rename(websocket: WebSocket, data: dict):
@@ -66,7 +67,7 @@ async def handle_session_rename(websocket: WebSocket, data: dict):
     out = await _call(session_service.rename_session, _field(data, "session_id"), _field(data, "title"), title=None)
     ok = bool(out.get("ok"))
     await _reply(websocket, "session_rename_result", echo_request_id(data),
-                 {"ok": ok, "title": out.get("title") if ok else None, "error": None if ok else out.get("error")})
+                 {"ok": ok, "title": out.get("title") if ok else "", "error": None if ok else out.get("error")})
 
 
 async def handle_session_delete(websocket: WebSocket, data: dict):
@@ -74,5 +75,5 @@ async def handle_session_delete(websocket: WebSocket, data: dict):
     out = await _call(session_service.delete_session, _field(data, "session_id"), current_session_id=None)
     ok = bool(out.get("ok"))
     await _reply(websocket, "session_delete_result", echo_request_id(data),
-                 {"ok": ok, "current_session_id": out.get("current_session_id") if ok else None,
+                 {"ok": ok, "current_session_id": out.get("current_session_id") if ok else 0,
                   "error": None if ok else out.get("error")})

@@ -109,6 +109,14 @@ def test_session_ops_are_wired_like_log_ops():
     assert {"session_list", "session_switch", "session_rename", "session_delete"} <= set(ws_loop.HANDLERS)
 
 
+@pytest.mark.parametrize("op", ["session_list", "session_switch", "session_rename", "session_delete"])
+def test_session_op_lambdas_forward_to_the_handlers(db_env, op):
+    ws = FakeWebSocket()
+    conn = SimpleNamespace(client_id="c", waiter_key="k", chat_gen=0, tts_pref=True)
+    asyncio.run(ws_loop.HANDLERS[op](ws, conn, {"request_id": op, "session_id": 999, "title": "t"}))
+    assert ws.sent[0]["op"] == f"{op}_result" and ws.sent[0]["request_id"] == op
+
+
 def test_session_list_switch_rename_delete_roundtrip(db_env):
     db = db_env
     db.insert_log("첫 말", "응", "neutral", title_hint="첫 말")
@@ -136,11 +144,11 @@ def test_session_list_switch_rename_delete_roundtrip(db_env):
 def test_session_ops_report_bad_input_and_db_failure(db_env, monkeypatch):
     ws = FakeWebSocket()
     asyncio.run(sessions_handler.handle_session_switch(ws, {"session_id": 999}))
-    assert ws.sent[0]["ok"] is False and ws.sent[0]["session_id"] is None and "999" in ws.sent[0]["error"]
+    assert ws.sent[0]["ok"] is False and ws.sent[0]["session_id"] == 0 and "999" in ws.sent[0]["error"]
     asyncio.run(sessions_handler.handle_session_rename(ws, {"request_id": 5, "session_id": 1, "title": ""}))
-    assert ws.sent[1]["ok"] is False and ws.sent[1]["request_id"] == "5" and ws.sent[1]["title"] is None
+    assert ws.sent[1]["ok"] is False and ws.sent[1]["request_id"] == "5" and ws.sent[1]["title"] == ""
     asyncio.run(sessions_handler.handle_session_delete(ws, {}))
-    assert ws.sent[2]["ok"] is False and ws.sent[2]["current_session_id"] is None
+    assert ws.sent[2]["ok"] is False and ws.sent[2]["current_session_id"] == 0
 
     def boom(*a, **k):
         raise RuntimeError("DB 죽음")
@@ -160,3 +168,17 @@ def test_log_query_result_carries_the_session(db_env):
     res = ws.sent[0]
     assert res["session_id"] == 2 and res["logs"] == [] and res["window_start_log_id"] == 0
     assert set(res) == {"op", "request_id", "logs", "truncated", "window_start_log_id", "session_id"}
+
+
+def test_log_query_rows_follow_the_session_it_read_first(db_env, monkeypatch):
+    db = db_env
+    db.insert_log("옛 말", "응", "neutral")                  # 세션 1
+    db.start_new_conversation()                               # 세션 2가 현재
+    db.insert_log("새 말", "응", "neutral")                  # 세션 2
+    # 먼저 읽은 세션이 1이면(그 뒤 현재가 2로 바뀐 경합) 행도 세션 1에서 가져온다 — 응답의 session_id와 행이 어긋나지 않는다
+    monkeypatch.setattr(logs_handler.DatabaseManager, "fetch_memory_state",
+                        lambda self: {"current_session_id": 1, "window_start_log_id": 0, "last_fact_log_id": 0})
+    ws = FakeWebSocket()
+    asyncio.run(logs_handler.handle_log_query(ws, {"request_id": "q"}))
+    res = ws.sent[0]
+    assert res["session_id"] == 1 and [r["user"] for r in res["logs"]] == ["옛 말"]
