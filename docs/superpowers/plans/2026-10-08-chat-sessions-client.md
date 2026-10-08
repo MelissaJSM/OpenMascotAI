@@ -2318,6 +2318,8 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 ---
 ### Task 5: 클라 게이트 — EditMode 전체·플레이어 빌드·무인 캡처(`-logwindow`)
 
+> 실행 결과(2026-10-08): EditMode 3235/3234/1(기준선 3209 + 26, 실패 1건은 기존 OrtUnityEnvTest), 플레이어 빌드 성공(IL2CPP, 로그 표식은 `[PlayerBuild] Succeeded errors=0` — Unity 6000.3은 `Build succeeded`를 찍지 않는다), 캡처는 서버가 꺼져 있어 건너뜀(조건 확인 스크립트 `scratchpad\task5\capture_gate.ps1`). 재시도 때 알아둘 것: 설정 키는 `server.ip`/`server.port`(문자열), 파일 색인은 `misc.fileIndexOn`이 아니라 `jarvis.fileIndexOn`, 사본에서는 `misc.dailyGreeting`도 끈다(인사 턴이 실제 기록에 들어가지 않게).
+
 **Files:** 코드 변경 없음(검증·캡처 전용). 산출물은 스크래치 폴더에만.
 
 - [ ] **Step 1: EditMode 전체**
