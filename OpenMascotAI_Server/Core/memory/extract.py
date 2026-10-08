@@ -269,8 +269,8 @@ def run_pending_extraction(db, llm_call, min_pairs: int = 1, meta=None) -> bool:
     스펙 2026-10-08 chat-sessions §4-4) — 다른 세션의 쌍은 다음 배치가 이어서 본다.
 
     Args:
-        db: DatabaseManager (fetch_memory_state/fetch_logs_for_extraction/fetch_facts/fetch_user_note/
-            apply_fact_patch/advance_fact_watermark/logs_exist 제공)
+        db: DatabaseManager (fetch_memory_state/fetch_logs_for_extraction/fetch_log_before/fetch_facts/
+            fetch_user_note/apply_fact_patch/advance_fact_watermark/logs_exist 제공)
         llm_call: callable(messages) -> str(JSON) | None — None은 양보(취소)로, 상태를 바꾸지 않고
             실패로도 세지 않는다.
         min_pairs: 이 배치의 사용자 쌍이 이만큼 모였을 때만 LLM을 부른다(API 모드 묶음 추출, 보고서 P4 —

@@ -4,6 +4,9 @@
 # 뷰 시작점은 세션별·추출 배치는 세션이 바뀌는 지점에서 절단·lead-in은 같은 세션·근거 로그가 지워진 패치는 폐기.
 # ──────────────────────────────────────────────────────────────────────────────
 import json
+import sqlite3
+import threading
+import time
 
 import pytest
 
@@ -50,9 +53,13 @@ def _patch_json(add=()):
 
 def test_visible_facts_hide_only_sources_inside_the_current_window():
     facts = [_fact(1, "현재 세션 창 안", sources=[12]), _fact(2, "다른 세션 원문", sources=[13]),
-             _fact(3, "경계 앞", sources=[5]), _fact(4, "직접", sources=[12], origin="user")]
-    out = memory.select_visible_facts(facts, 10, window_log_ids={11, 12})
-    assert [f["id"] for f in out] == [2, 3, 4]                                        # 모두 기타(other) → id 순
+             _fact(3, "경계 앞", sources=[5]), _fact(4, "직접", sources=[12], origin="user"),
+             _fact(5, "두 세션 출처", sources=[12, 13])]
+    visible = lambda window: [f["id"] for f in memory.select_visible_facts(facts, 10, window_log_ids=window)]
+    assert visible({11, 12}) == [2, 3, 4]                                             # 모두 기타(other) → id 순
+    # 두 세션에 걸친 출처(5)는 어느 쪽 창에 원문이 있어도 숨고, 둘 다 창 밖이면 보인다
+    assert visible({13}) == [1, 3, 4]
+    assert visible({14}) == [1, 2, 3, 4, 5]
     assert [f["id"] for f in memory.select_visible_facts(facts, 10)] == [3, 4]        # 종전 규칙(한 줄기)
 
 
@@ -188,3 +195,38 @@ def test_apply_fact_patch_checks_sources_only_in_cas_mode(db):
     assert ok is False
     assert [f["content"] for f in db.fetch_facts()] == ["근거 없는 사실"]
     assert db.fetch_memory_state()["last_fact_log_id"] == 0
+
+
+def test_patch_guard_holds_the_write_lock_against_a_concurrent_session_delete(db, monkeypatch):
+    """가드가 통과한 직후 끼어드는 세션 삭제 — 쓰기 잠금 때문에 삭제가 기다렸다가 패치가 넣은 사실까지 함께 지운다(고아 출처 없음).
+    잠금이 없으면 삭제가 가드와 첫 쓰기 사이에 커밋되고, 패치가 지워진 로그를 가리키는 출처를 남겨 그 사실은 어느 창에도 안 들어
+    영원히 노출된다(Task 4 품질 검토 재현)."""
+    monkeypatch.setattr("Core.db.sql_sessions.auto_backup.before_destructive", lambda reason: None)
+    db.insert_log("u1", "a1", "neutral")                        # 세션 1
+    db.start_new_conversation()
+    db.insert_log("u2", "a2", "neutral")                        # 세션 2, log 2
+    db.advance_fact_watermark(1)
+    deleted = []
+    deleter = threading.Thread(target=lambda: deleted.append(DatabaseManager().delete_session(2)))
+
+    class RacingPatch(dict):
+        """첫 get("delete") — apply_fact_patch에서 출처 가드 바로 뒤 — 에 다른 연결의 세션 삭제를 띄운다."""
+        def get(self, key, default=None):
+            if key == "delete" and not deleter.is_alive() and not getattr(self, "fired", False):
+                self.fired = True
+                deleter.start()          # 가드(COUNT)는 이미 지났다 — 삭제는 우리 잠금을 기다려야 한다
+                time.sleep(0.3)
+            return super().get(key, default)
+
+    patch = RacingPatch({"add": [{"content": "지워진 대화의 사실", "category": "other"}], "update": [], "delete": []})
+    db.apply_fact_patch(patch, source_log_ids=[2], watermark=2, expected_watermark=1)
+    deleter.join(timeout=10)
+    assert not deleter.is_alive() and deleted[0]["ok"] is True
+    raw = sqlite3.connect(server_config.DB_PATH)
+    try:
+        orphans = raw.execute("SELECT COUNT(*) FROM memoryFactSources s "
+                              "WHERE NOT EXISTS (SELECT 1 FROM logs l WHERE l.id = s.log_id)").fetchone()[0]
+    finally:
+        raw.close()
+    assert orphans == 0                                         # 지워진 로그를 가리키는 출처가 남지 않는다
+    assert db.fetch_facts() == []                               # 삭제가 패치 뒤에 돌아 그 사실까지 지웠다

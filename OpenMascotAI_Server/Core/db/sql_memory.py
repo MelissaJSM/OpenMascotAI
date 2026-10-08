@@ -127,17 +127,22 @@ class MemoryFactsMixin:
 
         expected_watermark가 주어진 CAS 모드에서는 출처 로그가 전부 아직 있는지 먼저 본다 — 하나라도 없으면(LLM 호출 중
         그 세션이 지워짐) 아무것도 쓰지 않고 False(스펙 2026-10-08 §4-4). None 모드(테스트·기억 도구의 빈 출처)는 검사하지 않는다.
+        가드와 쓰기는 한 쓰기 잠금(BEGIN IMMEDIATE) 안에서 돈다 — 가드가 커밋 전 스냅샷을 읽고 통과한 뒤 세션 삭제가 먼저
+        커밋되면 지워진 로그를 가리키는 출처가 남아 그 사실이 영원히 노출된다. 잠금을 먼저 잡으면 삭제는 이 패치 뒤에 돌아
+        방금 넣은 사실까지 함께 지운다(sql.py start_new_conversation과 같은 꼴).
         """
         cur = self._cursor()
         if cur is None:
             return False
         now = _now_str()
         try:
+            cur.execute("BEGIN IMMEDIATE")   # 출처 가드와 쓰기를 한 쓰기 잠금 안에 — 가드 뒤에 끼어드는 세션·로그 삭제가 없다(스펙 §4-4)
             if expected_watermark is not None and source_log_ids:
                 ids = sorted({int(i) for i in source_log_ids})
                 marks = ",".join("?" * len(ids))
                 n = cur.execute(f"SELECT COUNT(*) FROM logs WHERE id IN ({marks})", ids).fetchone()[0]
                 if int(n) != len(ids):
+                    self.connection.rollback()
                     cur.close()
                     return False
             for fact_id in patch.get("delete") or ():
