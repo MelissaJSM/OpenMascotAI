@@ -339,7 +339,7 @@ def _migrate_sessions(conn, legacy_window_start) -> tuple:
     if created:
         first, last = conn.execute("SELECT MIN(userTime), MAX(assistantTime) FROM logs").fetchone()
         # 제목 = 가장 오래된 관찰 아닌 사용자 말 — 비워 두면 업그레이드 뒤 처음 보내는 말이 옛 기록 전체의 제목이 된다
-        first_user = conn.execute("SELECT user FROM logs WHERE user != ? AND user != '' ORDER BY id ASC LIMIT 1",
+        first_user = conn.execute("SELECT user FROM logs WHERE user != ? AND TRIM(user) != '' ORDER BY id ASC LIMIT 1",
                                   (_BACKGROUND_EVENT_USER,)).fetchone()
         title = _auto_title(first_user[0]) if first_user else ""
         cur = conn.execute(

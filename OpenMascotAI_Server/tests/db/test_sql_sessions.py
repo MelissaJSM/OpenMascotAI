@@ -88,8 +88,8 @@ def test_migration_titles_the_legacy_session_from_its_first_user_line(tmp_path):
     비워 두면 업그레이드 뒤 처음 보내는 말이 옛 기록 전체의 제목이 된다(스펙 2026-10-08 §3-3). 로그가 없으면 ''."""
     assert sql_schema._BACKGROUND_EVENT_USER == memory.BACKGROUND_EVENT_USER     # db 층이 복제한 관찰 표식
     conn = _legacy_db(tmp_path / "old.db", logs=0)
-    line = "옛날 대화의\n첫  질문\x07인데 제목으로 쓰기엔 꽤 긴 문장이에요"
-    for user in (memory.BACKGROUND_EVENT_USER, line, "나중 말"):                # 관찰 행이 먼저 — 제목 후보가 아니다
+    line = "  옛날 대화의\n첫  질문\x07인데 제목으로 쓰기엔 꽤 긴 문장이에요"   # 앞 공백 — 복제본의 strip 드리프트도 잡는다
+    for user in (memory.BACKGROUND_EVENT_USER, "   ", line, "나중 말"):         # 관찰 행·공백뿐인 행이 먼저 — 제목 후보가 아니다
         conn.execute("INSERT INTO logs (user, assistant, emotion) VALUES (?, '응', 'neutral')", (user,))
     conn.commit()
     ensure_schema(conn)
