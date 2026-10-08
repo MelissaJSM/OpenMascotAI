@@ -28,6 +28,7 @@ def test_clean_title_rules():
     assert session_service.clean_title("") is None and session_service.clean_title("   ") is None
     assert session_service.clean_title("가" * 41) is None and session_service.clean_title("가" * 40) == "가" * 40
     assert session_service.clean_title(5) is None
+    assert session_service.clean_title("a\x00b\x7fc") == "abc"          # 제어 문자는 지운다(탭·줄바꿈은 위처럼 공백으로 접힌다)
 
 
 def test_list_new_switch_rename_delete_roundtrip(db):
@@ -46,12 +47,14 @@ def test_list_new_switch_rename_delete_roundtrip(db):
     assert [s["id"] for s in session_service.list_sessions()["sessions"]] == [1]
 
 
-@pytest.mark.parametrize("bad", [None, "", "x", 0, -1, True, 2.5])
+@pytest.mark.parametrize("bad", [None, "", "x", 0, -1, True, 2.5, 2**63])
 def test_bad_session_ids_are_rejected_without_touching_db(db, bad):
     assert session_service.switch_session(bad)["ok"] is False
     assert session_service.rename_session(bad, "t")["ok"] is False
     assert session_service.delete_session(bad)["ok"] is False
     assert db.fetch_memory_state()["current_session_id"] == 1
+    # id 검증이 거절해야 한다 — 2**63은 SQLite 바인딩의 OverflowError까지 가면 ok=False여도 날 예외 문구가 샌다
+    assert "올바르지" in session_service.switch_session(bad)["error"]
 
 
 def test_missing_session_and_bad_title_are_reported(db):
@@ -78,3 +81,14 @@ def test_unopenable_db_is_reported(tmp_path, monkeypatch):
     out = session_service.list_sessions()
     assert out["ok"] is False and "열 수 없" in out["error"] and out["sessions"] == []
     assert session_service.new_session()["ok"] is False
+
+
+def test_missing_id_on_rename_and_db_layer_none_paths(db, monkeypatch):
+    out = session_service.rename_session(999, "t")
+    assert out["ok"] is False and out["title"] is None and "999" in out["error"]
+    monkeypatch.setattr(DatabaseManager, "delete_session", lambda self, sid: None)
+    out = session_service.delete_session(1)
+    assert out["ok"] is False and "지우지 못했" in out["error"] and out["current_session_id"] is None
+    monkeypatch.setattr(DatabaseManager, "list_sessions", lambda self: None)
+    out = session_service.list_sessions()
+    assert out["ok"] is False and "읽지 못했" in out["error"] and out["sessions"] == []

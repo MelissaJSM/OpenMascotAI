@@ -19,6 +19,7 @@ logger = logging.getLogger("system.manager.sessions")
 TITLE_AUTO_CHARS = 24      # 자동 제목 글자 수 — 첫 사용자 말의 앞부분(스펙 §4-3)
 TITLE_MAX_CHARS = 40       # 손 제목 상한(초과는 거부 — 사용자가 알아야 한다)
 _WS = re.compile(r"\s+")
+_CONTROL = re.compile(r"[\x00-\x08\x0e-\x1f\x7f]")   # 제어 문자(C0·DEL) — 탭·줄바꿈 계열(\x09-\x0d)은 _WS가 공백 하나로 접으므로 뺀다
 
 
 def _fail(error, **extra) -> dict:
@@ -37,18 +38,20 @@ def auto_title(user_text) -> str:
 
 
 def clean_title(title):
-    """손 제목 → 정제된 문자열 또는 None(거부: 비문자열·빈 값·TITLE_MAX_CHARS 초과)."""
+    """손 제목 → 정제된 문자열 또는 None(거부: 비문자열·빈 값·TITLE_MAX_CHARS 초과). 제어 문자(C0·DEL)는 지우고,
+    줄바꿈·탭 등 공백류는 공백 하나로 접는다(길이는 정제 뒤 기준)."""
     if not isinstance(title, str):
         return None
-    text = _WS.sub(" ", title).strip()
+    text = _WS.sub(" ", _CONTROL.sub("", title)).strip()
     if not text or len(text) > TITLE_MAX_CHARS:
         return None
     return text
 
 
 def _as_id(value):
-    """세션 id 인자 → 양의 int, 아니면 None(bool·실수·문자열 거부 — 라우트의 int 변환과 WS 페이로드 둘 다 여기서 거른다)."""
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+    """세션 id 인자 → 양의 int, 아니면 None(bool·실수·문자열 거부 — 라우트의 int 변환과 WS 페이로드 둘 다 여기서 거른다).
+    SQLite INTEGER 범위(64비트) 밖도 거부 — 바인딩에서 OverflowError(sqlite3.Error가 아님)가 나 날 예외 문구가 새기 때문이다."""
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0 or value > 0x7FFF_FFFF_FFFF_FFFF:
         return None
     return value
 
@@ -115,7 +118,8 @@ def switch_session(session_id) -> dict:
 
 
 def rename_session(session_id, title) -> dict:
-    """제목 변경 — clean_title로 정제(1~TITLE_MAX_CHARS자). {ok, error, title(저장된 제목)}."""
+    """제목 변경 — clean_title로 정제(1~TITLE_MAX_CHARS자). {ok, error, title(저장된 제목)}.
+    제목은 사용자 내용이라 로그(패널 로그·진단 파일)에는 본문 대신 글자 수만 남긴다."""
     sid = _as_id(session_id)
     if sid is None:
         return _fail(ui_str("세션 번호가 올바르지 않습니다"), title=None)
@@ -128,7 +132,7 @@ def rename_session(session_id, title) -> dict:
             return _fail(ui_str("DB 파일을 열 수 없습니다"), title=None)
         if not db.rename_session(sid, cleaned):
             return _fail(ui_text("없는 대화입니다 (id={0})", sid), title=None)
-        logger.info(f"대화 세션 {sid} 이름 변경: {cleaned}")   # loc-ignore
+        logger.info(f"대화 세션 {sid} 이름 변경({len(cleaned)}자)")   # loc-ignore
         return {"ok": True, "error": None, "title": cleaned}
     except Exception as e:
         logger.exception("대화 세션 이름 변경 중 오류")   # loc-ignore
