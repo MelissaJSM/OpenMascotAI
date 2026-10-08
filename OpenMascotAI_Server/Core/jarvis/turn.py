@@ -1003,7 +1003,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
         await cs._finalize_chat(websocket, data, text, reply_text,
                              extra_log_line=jarvis_tools.summarize_calls(executed),
                              tool_turn=tool_turn_codec.serialize_tool_turn(turn_msgs, final_text),
-                             session_id=getattr(ctx, "session_id", None))
+                             session_id=ctx.session_id)
 
     except ToolTurnPreempted:
         # 같은 연결에서 새 chat이 들어와 이 턴은 버려진다 — 응답도 로그도 남기지 않는다.
@@ -1376,7 +1376,7 @@ async def _stream_finalize(state: _StreamTurnState) -> None:
         await common.record_log(state.text, logged_text, final_emo,
                          user_time=state.data.get("user_time"), ws=state.websocket,
                          tool_turn=tool_turn_codec.serialize_tool_turn(state.turn_msgs, final_text),
-                         session_id=getattr(state.ctx, "session_id", None))
+                         session_id=state.ctx.session_id)
         cs._start_memory_worker()
 
 

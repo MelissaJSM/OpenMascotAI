@@ -7,10 +7,12 @@ import sqlite3
 
 import pytest
 
+import Core.memory.facts as memory
 import Core.runtime.server_config as server_config
 from Core.db import sql_schema
 from Core.db.sql import DatabaseManager
 from Core.db.sql_schema import ensure_schema
+from Core.memory import session_service
 
 
 @pytest.fixture
@@ -65,19 +67,37 @@ def test_new_db_starts_with_one_empty_current_session(tmp_path):
 
 
 def test_legacy_db_is_migrated_into_one_session_keeping_the_boundary(tmp_path):
-    """세션 이전 DB: 로그 전부 → 세션 1, 전역 경계(2) → 세션 1의 경계, 옛 컬럼 DROP, 현재 세션 = 1, 워터마크 그대로."""
+    """세션 이전 DB: 로그 전부 → 세션 1(제목 = 첫 사용자 말), 전역 경계(2) → 세션 1의 경계, 옛 컬럼 DROP, 현재 세션 = 1,
+    워터마크 그대로."""
     conn = _legacy_db(tmp_path / "old.db", logs=3, window_start=2)
     report = ensure_schema(conn)
     assert report["dropped"]["memoryState"] == ["window_start_log_id"]
     assert any("대화 세션 이관" in m and "3건" in m for m in report["migrated"])
-    assert conn.execute("SELECT id, window_start_log_id, created_at, updated_at FROM sessions").fetchall() == [
-        (1, 2, "2026-10-01 10:00:00", "2026-10-03 10:00:05")]
+    assert conn.execute("SELECT id, title, window_start_log_id, created_at, updated_at FROM sessions").fetchall() == [
+        (1, "u1", 2, "2026-10-01 10:00:00", "2026-10-03 10:00:05")]
     assert conn.execute("SELECT COUNT(*) FROM logs WHERE sessionId = 1").fetchone()[0] == 3
     assert conn.execute("SELECT current_session_id, last_fact_log_id FROM memoryState WHERE id = 1").fetchone() == (1, 1)
     # 다시 돌려도 아무것도 바뀌지 않는다
     again = ensure_schema(conn)
     assert again["migrated"] == [] and again["dropped"] == {}
     assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1
+
+
+def test_migration_titles_the_legacy_session_from_its_first_user_line(tmp_path):
+    """이관 세션 제목 = 가장 오래된 관찰 아닌 사용자 말을 자동 제목 규칙(제어 문자 제거·공백 정규화·24자)으로 자른 것 —
+    비워 두면 업그레이드 뒤 처음 보내는 말이 옛 기록 전체의 제목이 된다(스펙 2026-10-08 §3-3). 로그가 없으면 ''."""
+    assert sql_schema._BACKGROUND_EVENT_USER == memory.BACKGROUND_EVENT_USER     # db 층이 복제한 관찰 표식
+    conn = _legacy_db(tmp_path / "old.db", logs=0)
+    line = "옛날 대화의\n첫  질문\x07인데 제목으로 쓰기엔 꽤 긴 문장이에요"
+    for user in (memory.BACKGROUND_EVENT_USER, line, "나중 말"):                # 관찰 행이 먼저 — 제목 후보가 아니다
+        conn.execute("INSERT INTO logs (user, assistant, emotion) VALUES (?, '응', 'neutral')", (user,))
+    conn.commit()
+    ensure_schema(conn)
+    title = conn.execute("SELECT title FROM sessions").fetchone()[0]
+    assert title == "옛날 대화의 첫 질문인데 제목으로 쓰기엔 꽤" == session_service.auto_title(line)   # 24자
+    empty = _legacy_db(tmp_path / "empty.db", logs=0)
+    ensure_schema(empty)
+    assert empty.execute("SELECT title FROM sessions").fetchall() == [("",)]
 
 
 def test_migration_fills_only_null_session_rows(tmp_path):

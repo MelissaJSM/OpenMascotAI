@@ -61,19 +61,26 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "CONTEXT", 8192)
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", False, raising=False)
     monkeypatch.setattr(chat.analyzer, "analyze_emotion", lambda text: "Neutral")
-    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
+
+    def fake_fetch_chat_context(db, tok, ctx, **kw):
+        kw["view_info"]["session_id"] = 7      # 턴 시작 때 읽은 세션 — 기록까지 들고 가는지 본다(스펙 2026-10-08 §4-2)
+        return [], ""
+
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", fake_fetch_chat_context)
     monkeypatch.setattr(chat.jarvis_turn.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
     monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_jarvis_chat_messages",
                         lambda *a, **k: [{"role": "system", "content": "sys"}, {"role": "user", "content": a[0]}])
     logged = []
     logged_ws = []
     tool_turns = []
+    sessions = []       # record_log가 받은 session_id
 
     async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None,
                               tool_turn=None, session_id=None):
         logged.append((user, assistant, emotion))
         logged_ws.append(ws)
         tool_turns.append(tool_turn)
+        sessions.append(session_id)
 
     monkeypatch.setattr(chat.common, "record_log", fake_record_log)
 
@@ -101,7 +108,7 @@ def env(monkeypatch):
     monkeypatch.setattr(chat, "generate_llm_response", lambda **kw: legacy.append(kw) or "legacy reply")
     return SimpleNamespace(replies=replies, seen=seen_messages, paths=seen_paths,
                            use_lora=seen_use_lora, logged=logged, logged_ws=logged_ws, legacy=legacy,
-                           measured=seen_measured, tool_turns=tool_turns)
+                           measured=seen_measured, tool_turns=tool_turns, sessions=sessions)
 
 
 def _run(ws, data, conn_key="c1", resolver=None):
@@ -222,6 +229,7 @@ def test_single_tool_roundtrip(env):
     assert msgs2[-1]["role"] == "tool" and msgs2[-1]["tool_call_id"] == msgs2[-2]["tool_calls"][0]["id"]
     assert json.loads(msgs2[-1]["content"]) == {"ok": True, "output": "pid 123"}
     assert env.logged[0][1] == "켰어요!\n[도구] launch_app(name_or_path=notepad) ok"
+    assert env.sessions == [7]          # 턴 시작 때 읽은 세션에 기록(스펙 2026-10-08 §4-2, 레거시 _run_jarvis_chat)
     assert tool_waiter.pending_count("c1") == 0
 
 

@@ -7,6 +7,7 @@
 #     missing tables/columns, drops retired columns, seeds singleton rows and runs one-shot value
 #     migrations; it also runs the session migration (_migrate_sessions). Called once per DB path by DatabaseManager.connect().
 # ──────────────────────────────────────────────────────────────────────────────
+import re
 from datetime import datetime
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -287,6 +288,21 @@ SCHEMA_VERSION = max(m[0] for m in VALUE_MIGRATIONS)
 # (sql_schema는 Core.ai를 임포트하지 않는다).
 _LEGACY_BULLET_MAX_CHARS = 120
 
+# 이관 세션 제목(스펙 2026-10-08 chat-sessions §3-3) — db 층은 Core.memory를 임포트하지 않으므로 관찰 표식과 자동 제목 규칙
+# (Core/memory/session_service.auto_title, §4-3)을 여기 복제한다.
+_BACKGROUND_EVENT_USER = "System:BackgroundEvent"   # Core/memory/facts.BACKGROUND_EVENT_USER와 글자 단위로 같아야 한다(테스트가 비교)
+_TITLE_AUTO_CHARS = 24                              # session_service.TITLE_AUTO_CHARS와 같은 값
+_TITLE_CONTROL = re.compile(r"[\x00-\x08\x0e-\x1f\x7f]")   # 제어 문자(C0·DEL) — 탭·줄바꿈 계열은 아래 _TITLE_WS가 접는다
+_TITLE_WS = re.compile(r"\s+")
+
+
+def _auto_title(text) -> str:
+    """사용자 말 → 자동 제목(session_service.auto_title과 같은 규칙): 제어 문자 제거 → 줄바꿈·연속 공백을 공백 하나로 →
+    앞뒤 공백 제거 → 앞 _TITLE_AUTO_CHARS자. 비문자열이면 ""."""
+    if not isinstance(text, str):
+        return ""
+    return _TITLE_WS.sub(" ", _TITLE_CONTROL.sub("", text)).strip()[:_TITLE_AUTO_CHARS]
+
 
 def _migrate_summary_bullets(conn, summary: str) -> int:
     """구버전 롤링 요약의 '- ' 불릿을 memoryFacts(other·extracted·출처 없음)로 옮긴다. 옮긴 건수 반환.
@@ -321,9 +337,13 @@ def _migrate_sessions(conn, legacy_window_start) -> tuple:
     created = row is None
     if created:
         first, last = conn.execute("SELECT MIN(userTime), MAX(assistantTime) FROM logs").fetchone()
+        # 제목 = 가장 오래된 관찰 아닌 사용자 말 — 비워 두면 업그레이드 뒤 처음 보내는 말이 옛 기록 전체의 제목이 된다
+        first_user = conn.execute("SELECT user FROM logs WHERE user != ? AND user != '' ORDER BY id ASC LIMIT 1",
+                                  (_BACKGROUND_EVENT_USER,)).fetchone()
+        title = _auto_title(first_user[0]) if first_user else ""
         cur = conn.execute(
-            "INSERT INTO sessions (title, created_at, updated_at, window_start_log_id) VALUES ('', ?, ?, ?)",
-            (first or now, last or now, int(legacy_window_start or 0)))
+            "INSERT INTO sessions (title, created_at, updated_at, window_start_log_id) VALUES (?, ?, ?, ?)",
+            (title, first or now, last or now, int(legacy_window_start or 0)))
         session_id = int(cur.lastrowid)
     else:
         session_id = int(row[0])

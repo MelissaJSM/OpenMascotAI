@@ -39,7 +39,12 @@ def env(monkeypatch):
     monkeypatch.setattr(server_config.LLM, "STREAM_CHAT", True, raising=False)
     monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", False)
     monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
-    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
+
+    def fake_fetch_chat_context(db, tok, ctx, **kw):
+        kw["view_info"]["session_id"] = 7      # 턴 시작 때 읽은 세션 — 기록까지 들고 가는지 본다(스펙 2026-10-08 §4-2)
+        return [], ""
+
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", fake_fetch_chat_context)
     monkeypatch.setattr(chat.jarvis_turn.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
 
     emotions = []       # analyze_emotion 호출 기록 (인자)
@@ -62,11 +67,13 @@ def env(monkeypatch):
 
     logged = []
     logged_ws = []
+    sessions = []       # record_log가 받은 session_id
 
     async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None,
                               tool_turn=None, session_id=None):
         logged.append((user, assistant, emotion))
         logged_ws.append(ws)
+        sessions.append(session_id)
 
     monkeypatch.setattr(chat.common, "record_log", fake_record_log)   # chat·chat_support·turn 공용(소유 모듈 1곳)
 
@@ -95,7 +102,7 @@ def env(monkeypatch):
     monkeypatch.setattr(chat, "generate_llm_response",
                         lambda **kw: legacy.append(kw) or "legacy reply")
     return SimpleNamespace(pieces=pieces, emotions=emotions, tts=tts_calls,
-                           logged=logged, logged_ws=logged_ws, legacy=legacy, inputs=inputs)
+                           logged=logged, logged_ws=logged_ws, legacy=legacy, inputs=inputs, sessions=sessions)
 
 
 def _run(ws, data, conn_key="c1", during=None):
@@ -129,6 +136,7 @@ def test_segments_in_order_with_fixed_emotion(env):
     # 로그는 전문 + 최종 감정
     assert env.logged[0][2] == "sad"
     assert env.logged_ws == [ws]        # log_added 푸시용 연결 전달(2026-09-11)
+    assert env.sessions == [7]          # 턴 시작 때 읽은 세션에 기록(스펙 2026-10-08 §4-2)
     # 감정 분석은 정확히 2회: 첫 문장, 전문
     assert env.emotions[0] == "첫 문장입니다!"
     assert len(env.emotions) == 2

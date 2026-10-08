@@ -60,7 +60,12 @@ def env(monkeypatch):
     fake_emotion = lambda text: "neutral"
     monkeypatch.setattr(chat.jarvis_turn.analyzer, "analyze_emotion", fake_emotion)
     monkeypatch.setattr(segment_stream, "analyze_emotion", fake_emotion)
-    monkeypatch.setattr(chat.memory, "fetch_chat_context", lambda db, tok, ctx, **kw: ([], ""))
+
+    def fake_fetch_chat_context(db, tok, ctx, **kw):
+        kw["view_info"]["session_id"] = 7      # 턴 시작 때 읽은 세션 — 기록까지 들고 가는지 본다(스펙 2026-10-08 §4-2)
+        return [], ""
+
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", fake_fetch_chat_context)
     monkeypatch.setattr(chat.jarvis_turn.context_guard, "measure_prompt_tokens", lambda *a, **k: None)
     monkeypatch.setattr(chat.jarvis_turn.llm_prompts, "build_jarvis_chat_messages",
                         lambda *a, **k: [{"role": "system", "content": "sys"},
@@ -68,12 +73,14 @@ def env(monkeypatch):
     logged = []
     logged_ws = []
     tool_turns = []
+    sessions = []       # record_log가 받은 session_id
 
     async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None,
                               tool_turn=None, session_id=None):
         logged.append((user, assistant, emotion))
         logged_ws.append(ws)
         tool_turns.append(tool_turn)
+        sessions.append(session_id)
 
     monkeypatch.setattr(chat.jarvis_turn.common, "record_log", fake_record_log)
 
@@ -106,7 +113,7 @@ def env(monkeypatch):
 
     monkeypatch.setattr(chat.llm_handler, "stream_jarvis_turn", fake_stream_jarvis_turn)
     return SimpleNamespace(turns=turns, logged=logged, logged_ws=logged_ws, seen=seen, measured=measured,
-                           memory_worker_calls=memory_worker_calls, tool_turns=tool_turns)
+                           memory_worker_calls=memory_worker_calls, tool_turns=tool_turns, sessions=sessions)
 
 
 def _run(ws, data, conn_key="c1", during=None):
@@ -150,6 +157,7 @@ def test_say_then_tool_then_final_same_turn(env):
     assert end["segments"] == 2 and end["error"] == ""
     assert "launch_app" in env.logged[0][1]              # 도구 요약 줄이 로그에 붙는다
     assert env.logged_ws == [ws]                         # log_added 푸시용 연결 전달(2026-09-11)
+    assert env.sessions == [7]                           # 턴 시작 때 읽은 세션에 기록(스펙 2026-10-08 §4-2, _stream_finalize)
     assert len(env.memory_worker_calls) == 1              # 로그 뒤 기억 추출 예약 — 이동 중 유실 회귀 방지
 
 
