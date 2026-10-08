@@ -1,14 +1,16 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Editor/LogSessionPaneBaker.cs
 // MainScene 로그창(LogPanel)에 대화 세션 패널(스펙 2026-10-08 chat-sessions §6-1)을 굽는 에디터 베이커 — 왼쪽에 SessionPane(폭 176, 세로 스트레치:
-// 위는 툴바 위·아래는 채팅 영역 아래)을 만들고 그 안에 NewButton("+ 새 대화", ToolBar/AllDeleteButton 복제)·SessionScroll(ChatScroll 복제, 행 없음)·
-// Divider(1px)를 두며, ToolBar·ChatScroll의 왼쪽을 패널 오른쪽 + 간격으로 민다. 창 최소 폭(DraggableWindow·WindowResizeGrip의 MinSize.x, 둘 다)은
+// 위는 툴바 항목 띠 위·아래는 채팅 영역 아래)을 만들고 그 안에 NewButton("+ 새 대화", ToolBar/AllDeleteButton 복제)·SessionScroll(ChatScroll 복제, 행 없음,
+// 행 간격 4)·Divider(1px)를 두며, ToolBar·ChatScroll의 왼쪽을 패널 오른쪽 + 간격으로 민다. 정렬 규칙: 버튼 띠는 툴바 항목과, 목록 위는 채팅 영역 위와
+// 같은 높이. 창 최소 폭(DraggableWindow·WindowResizeGrip의 MinSize.x, 둘 다)은
 // 첫 베이크 때 "툴바가 밀린 만큼" 늘려(하한 744) LogToolbarBaker.Verify의 최소 폭 계산이 전과 같게 둔다. 배선은 런타임(WireLogWindow →
 // LogController.BindSessionPane). 실행: 메뉴 Tools/OpenMascotAI/Bake Log Session Pane 또는 -executeMethod OpenMascotAI.EditorTools.LogSessionPaneBaker.Bake
 // (저장)·Verify(저장 없이 검사). 멱등. 베이크 뒤 LogToolbarBaker.Verify도 돌려 두 베이커가 서로를 깨지 않았는지 본다.
-// EN: Editor baker for the log window's session pane: left pane with the "+ New chat" button (cloned delete-all button), the session
-//     scroll (cloned chat scroll, no rows) and a divider; shifts the toolbar/chat area right and widens the window minimum by the same
-//     amount on the first bake. Idempotent; wired at runtime by WireLogWindow.
+// EN: Editor baker for the log window's session pane: left pane with the "+ New chat" button (cloned delete-all button, aligned with
+//     the toolbar items), the session scroll (cloned chat scroll, no rows, row spacing 4, top aligned with the chat area) and a divider;
+//     shifts the toolbar/chat area right and widens the window minimum by the same amount on the first bake. Idempotent; wired at
+//     runtime by WireLogWindow.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using OpenMascotAI.GUI.Log;
@@ -36,8 +38,8 @@ namespace OpenMascotAI.EditorTools
         const float EdgeInset = LogToolbarBaker.EdgeInset;
         /// <summary>새 대화 버튼 높이(px) — 툴바 항목 높이와 같다.</summary>
         const float ItemHeight = LogToolbarBaker.ItemHeight;
-        /// <summary>버튼과 목록 사이 간격(px).</summary>
-        const float ButtonGap = 8f;
+        /// <summary>목록 행 간격(px) — 복제 원본(ChatScroll)의 14는 44px 세션 행에 너무 성기다. 패딩은 원본 그대로.</summary>
+        const float RowSpacing = 4f;
         /// <summary>새 대화 버튼 라벨(씬에 구워져 번역 키가 된다 — Editor 폴더라 스캐너는 씬에서 모은다).</summary>
         public const string NewButtonLabel = "+ 새 대화";
         /// <summary>구분선 오브젝트 이름.</summary>
@@ -90,8 +92,9 @@ namespace OpenMascotAI.EditorTools
             Debug.Log("[LogSessionPaneBaker] VERIFY OK");
         }
 
-        /// <summary>패널 루트(CanvasGroup 포함) — 왼쪽 앵커·세로 스트레치, 왼쪽 여백 EdgeInset, 폭 PaneWidth, 위는 툴바 위·아래는 채팅 영역 아래.
-        /// 툴바 위 = 채팅 영역 위 여백 − 툴바 높이 − 툴바 아래 간격(LogToolbarBaker가 검증하는 관계라 피벗·앵커 가정이 필요 없다).</summary>
+        /// <summary>패널 루트(CanvasGroup 포함) — 왼쪽 앵커·세로 스트레치, 왼쪽 여백 EdgeInset, 폭 PaneWidth, 위는 툴바 항목 띠 위·아래는 채팅 영역 아래.
+        /// 툴바 위 = 채팅 영역 위 여백 − 툴바 높이 − 툴바 아래 간격(LogToolbarBaker가 검증하는 관계라 피벗·앵커 가정이 필요 없다). 툴바 항목(ItemHeight)은
+        /// 툴바 안 세로 가운데라 항목 띠 위 = 툴바 위 − (툴바 높이 − ItemHeight)/2 — 패널 위를 여기에 두면 "+ 새 대화"가 툴바 항목과 같은 높이에 놓인다.</summary>
         static RectTransform EnsurePane(RectTransform panel, RectTransform toolbar, RectTransform chat)
         {
             var pane = panel.Find(LogController.SessionPaneName) as RectTransform;
@@ -109,14 +112,16 @@ namespace OpenMascotAI.EditorTools
             pane.anchorMin = new Vector2(0f, 0f);
             pane.anchorMax = new Vector2(0f, 1f);
             pane.pivot = new Vector2(0f, 1f);
-            float top = chat.offsetMax.y + toolbar.sizeDelta.y + LogToolbarBaker.ToolBarGap;   // 음수(위 여백)
+            float top = chat.offsetMax.y + toolbar.sizeDelta.y + LogToolbarBaker.ToolBarGap;   // 음수(위 여백) — 툴바 위
+            top -= (toolbar.sizeDelta.y - ItemHeight) * 0.5f;   // 툴바 항목 띠 위(32px 툴바 안 28px 항목이 가운데 → 2px 아래)
             pane.offsetMin = new Vector2(EdgeInset, chat.offsetMin.y);
             pane.offsetMax = new Vector2(EdgeInset + PaneWidth, top);
             LogToolbarBaker.MarkChanged(pane);
             return pane;
         }
 
-        /// <summary>"+ 새 대화" — AllDeleteButton을 복제·언팩(외관 공유), 패널 위에 가로 스트레치·높이 ItemHeight, 라벨 교체, 영속 이벤트 제거.</summary>
+        /// <summary>"+ 새 대화" — AllDeleteButton을 복제·언팩(외관 공유), 패널 위(= 툴바 항목 띠 위)에 가로 스트레치·높이 ItemHeight라 툴바 항목과 같은 띠에
+        /// 놓인다. 라벨 교체, 영속 이벤트 제거.</summary>
         static RectTransform EnsureNewButton(RectTransform pane, RectTransform deleteButton)
         {
             var btn = pane.Find(LogController.SessionNewButtonName) as RectTransform;
@@ -146,8 +151,8 @@ namespace OpenMascotAI.EditorTools
             return btn;
         }
 
-        /// <summary>목록 스크롤 — ChatScroll을 복제·언팩(ScrollRect·Viewport·Content VLG 구조 공유), 버튼 아래 간격부터 바닥까지, 세로만, 자식 행 없음,
-        /// 복제본 밖(원본)을 가리키는 스크롤바 참조는 끊는다, 영속 이벤트 제거.</summary>
+        /// <summary>목록 스크롤 — ChatScroll을 복제·언팩(ScrollRect·Viewport·Content VLG 구조 공유), 위는 채팅 영역 위와 같은 높이(패널 위 기준 음수 오프셋)부터
+        /// 바닥까지, 세로만, 자식 행 없음, 행 간격 RowSpacing(패딩은 원본 그대로), 복제본 밖(원본)을 가리키는 스크롤바 참조는 끊는다, 영속 이벤트 제거.</summary>
         static RectTransform EnsureSessionScroll(RectTransform pane, RectTransform chat)
         {
             var scroll = pane.Find(LogController.SessionScrollName) as RectTransform;
@@ -164,7 +169,7 @@ namespace OpenMascotAI.EditorTools
             scroll.anchorMax = Vector2.one;
             scroll.pivot = new Vector2(0.5f, 0.5f);
             scroll.offsetMin = Vector2.zero;
-            scroll.offsetMax = new Vector2(0f, -(ItemHeight + ButtonGap));
+            scroll.offsetMax = new Vector2(0f, chat.offsetMax.y - pane.offsetMax.y);   // 목록 위 = 채팅 영역 위(둘 다 패널 위 앵커라 차이가 패널 기준 오프셋)
             LogToolbarBaker.MarkChanged(scroll);
             var sr = scroll.GetComponent<ScrollRect>() ?? throw new Exception("SessionScroll에 ScrollRect 없음");
             sr.horizontal = false;
@@ -176,6 +181,9 @@ namespace OpenMascotAI.EditorTools
             if (!content.IsChildOf(scroll)) throw new Exception("SessionScroll content가 복제본 밖(원본 ChatScroll)을 가리킨다");
             for (int i = content.childCount - 1; i >= 0; i--)   // 행은 런타임 전용 — 복제에 딸려 온 자식이 있으면 지운다
                 UnityEngine.Object.DestroyImmediate(content.GetChild(i).gameObject);
+            var vlg = content.GetComponent<VerticalLayoutGroup>() ?? throw new Exception("SessionScroll Content에 VerticalLayoutGroup 없음");
+            vlg.spacing = RowSpacing;
+            LogToolbarBaker.MarkChanged(vlg);
             LogToolbarBaker.ClearAllPersistentCalls(scroll);
             return scroll;
         }
@@ -235,9 +243,9 @@ namespace OpenMascotAI.EditorTools
         }
 
         /// <summary>
-        /// 베이크 결과 검증 — 패널 앵커·여백·폭·CanvasGroup·위아래 정렬, 자식 순서(NewButton·SessionScroll·Divider), 버튼(라벨·크기·Button·FontSmall),
-        /// 스크롤(세로만·content가 안쪽·행 없음·버튼 아래 간격), 구분선, 툴바·채팅 영역 왼쪽 = 패널 오른쪽 + 간격, 창 최소 폭 하한·그립 일치,
-        /// 패널 안 영속 이벤트 없음·글자 크기 토큰. 실패 시 예외.
+        /// 베이크 결과 검증 — 패널 앵커·여백·폭·CanvasGroup·위아래 정렬(위 = 툴바 항목 띠 위, 아래 = 채팅 영역 아래), 자식 순서(NewButton·SessionScroll·Divider),
+        /// 버튼(라벨·크기·Button·FontSmall), 스크롤(세로만·content가 안쪽·행 없음·행 간격·위가 채팅 영역 위와 같음), 구분선, 툴바·채팅 영역 왼쪽 = 패널 오른쪽 + 간격,
+        /// 창 최소 폭 하한·그립 일치, 패널 안 영속 이벤트 없음·글자 크기 토큰. 실패 시 예외.
         /// </summary>
         static void SelfCheck(RectTransform panel, RectTransform pane, RectTransform toolbar, RectTransform chat, RectTransform newButton, RectTransform scroll)
         {
@@ -249,7 +257,8 @@ namespace OpenMascotAI.EditorTools
             Must(Mathf.Approximately(pane.offsetMax.x - pane.offsetMin.x, PaneWidth), $"패널 폭이 {PaneWidth}px가 아님");
             Must(pane.GetComponent<CanvasGroup>() != null, "패널에 CanvasGroup이 없다(요청 중 잠금)");
             Must(Mathf.Approximately(pane.offsetMin.y, chat.offsetMin.y), "패널 아래가 채팅 영역 아래와 다름");
-            Must(Mathf.Approximately(pane.offsetMax.y, chat.offsetMax.y + toolbar.sizeDelta.y + LogToolbarBaker.ToolBarGap), "패널 위가 툴바 위와 다름");
+            Must(Mathf.Approximately(pane.offsetMax.y, chat.offsetMax.y + toolbar.sizeDelta.y + LogToolbarBaker.ToolBarGap - (toolbar.sizeDelta.y - ItemHeight) * 0.5f),
+                "패널 위가 툴바 항목 띠 위와 다름(새 대화 버튼이 툴바 항목과 어긋난다)");
 
             Must(pane.childCount == 3, $"패널 자식이 {pane.childCount}개 (기대 3: NewButton·SessionScroll·Divider)");
             Must(newButton.GetSiblingIndex() == 0 && scroll.GetSiblingIndex() == 1 && pane.Find(DividerName)?.GetSiblingIndex() == 2, "패널 자식 순서");
@@ -267,7 +276,9 @@ namespace OpenMascotAI.EditorTools
             Must(sr.content != null && sr.content.IsChildOf(scroll), "SessionScroll content가 안쪽이 아님");
             Must(sr.content.childCount == 0, "SessionScroll Content에 구워진 자식이 있다(행은 런타임 전용)");
             Must(sr.verticalScrollbar == null || sr.verticalScrollbar.transform.IsChildOf(scroll), "SessionScroll이 바깥 스크롤바를 가리킨다");
-            Must(Mathf.Approximately(scroll.offsetMax.y, -(ItemHeight + ButtonGap)), "SessionScroll 위 여백이 버튼 높이 + 간격이 아님");
+            var vlg = sr.content.GetComponent<VerticalLayoutGroup>();
+            Must(vlg != null && Mathf.Approximately(vlg.spacing, RowSpacing), $"SessionScroll Content 행 간격이 {RowSpacing}px가 아님");
+            Must(Mathf.Approximately(scroll.offsetMax.y, chat.offsetMax.y - pane.offsetMax.y), "목록 위가 채팅 영역 위와 다름");
             Must(Mathf.Approximately(scroll.anchorMin.y, 0f) && Mathf.Approximately(scroll.offsetMin.y, 0f), "SessionScroll이 바닥까지 닿지 않는다");
 
             var div = pane.Find(DividerName)?.GetComponent<Image>();
