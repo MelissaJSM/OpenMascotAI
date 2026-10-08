@@ -1011,6 +1011,11 @@
       "ctx": ""
     },
     {
+      "ko": "[기억] 탭의 대화 세션 카드를 사용하세요",
+      "en": "Use the Conversation sessions card on the [Memory] tab",
+      "ctx": ""
+    },
+    {
       "ko": "[다운로드 시작 실패: {0}] {1}",
       "en": "[Couldn't start download: {0}] {1}",
       "ctx": ""
@@ -2326,6 +2331,11 @@
       "ctx": ""
     },
     {
+      "ko": "대화 목록을 읽지 못했습니다",
+      "en": "Could not read the conversation list",
+      "ctx": ""
+    },
+    {
       "ko": "대화가 끝날 때마다 사용자의 인적사항·취향·관계·약속·사건을 항목으로 뽑아 저장합니다. 출처 대화가 아직 히스토리 창 안에 있으면 \"윈도우 안(숨김)\", 밀려나면 \"노출 중\"으로 프롬프트에 들어갑니다. 직접 작성·편집한 항목은 로그 삭제와 무관하게 남습니다. 초기화 버튼은 각각 추출된 항목·직접 작성 항목만 지우며 메모는 건드리지 않습니다(메모는 빈 상태로 저장해 지웁니다). 사용 여부는 [설정 적용]으로 저장됩니다.",
       "en": "After each conversation, facts about the user (personal info, preferences, relationships, plans, events) are extracted and saved as items. While the source conversation is still inside the history window the item is \"In window (hidden)\"; once it scrolls out, it goes into the prompt as \"In prompt\". Items you write or edit yourself stay even when logs are deleted. Each reset button clears only extracted items or only manual items, and never touches the notes (save the notes empty to clear them). Whether memory is used is saved with [Apply settings].",
       "ctx": ""
@@ -2338,6 +2348,11 @@
     {
       "ko": "대화를 메모장이나 다른 프로그램에서 바로 열리는 파일로 내려받습니다. 데이터베이스 백업과 달리 대화만 들어갑니다(기억·설정 제외).",
       "en": "Downloads your conversations as a file that opens directly in Notepad or other programs. Unlike a database backup it holds only the conversations (no memories or settings).",
+      "ctx": ""
+    },
+    {
+      "ko": "대화를 지우지 못했습니다",
+      "en": "Could not delete the conversation",
       "ctx": ""
     },
     {
@@ -3596,6 +3611,11 @@
       "ctx": ""
     },
     {
+      "ko": "세션 번호가 올바르지 않습니다",
+      "en": "Invalid session number",
+      "ctx": ""
+    },
+    {
       "ko": "셀 더블클릭으로 편집 (Enter 저장 · Shift+Enter 줄바꿈 · Esc 취소).",
       "en": "Double-click a cell to edit (Enter saves · Shift+Enter adds a line break · Esc cancels).",
       "ctx": ""
@@ -3828,6 +3848,16 @@
     {
       "ko": "없는 날짜입니다 — {0}",
       "en": "That date doesn't exist: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "없는 대화 세션입니다 — {0}",
+      "en": "No such conversation session — {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "없는 대화입니다 (id={0})",
+      "en": "No such conversation (id={0})",
       "ctx": ""
     },
     {
@@ -4608,6 +4638,11 @@
     {
       "ko": "정수로 넣으세요",
       "en": "Enter a whole number",
+      "ctx": ""
+    },
+    {
+      "ko": "제목은 1~{0}자여야 합니다",
+      "en": "The title must be 1 to {0} characters",
       "ctx": ""
     },
     {

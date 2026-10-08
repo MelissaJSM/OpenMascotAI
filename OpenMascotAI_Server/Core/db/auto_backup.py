@@ -105,7 +105,7 @@ def daily_snapshot(now=None):
 def before_destructive(reason: str):
     """되돌릴 수 없는 작업 직전 1회 스냅샷 — 꺼져 있으면 건너뛰고, 실패는 경고만(작업을 막지 않는다).
 
-    reason: 이름 끝에 붙는 영문 소문자 이유(clear-logs·reset-settings).
+    reason: 이름 끝에 붙는 영문 소문자 이유(clear-logs·reset-settings·delete-session).
     """
     try:
         if not ui_prefs.auto_backup_settings()["enabled"]:
