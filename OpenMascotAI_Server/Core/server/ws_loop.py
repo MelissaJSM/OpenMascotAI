@@ -46,6 +46,9 @@ from Core.server.handlers.conversation import handle_new_conversation
 from Core.server.handlers.logs import (
     handle_log_delete, handle_log_delete_all, handle_log_query,
 )
+from Core.server.handlers.sessions import (
+    handle_session_delete, handle_session_list, handle_session_rename, handle_session_switch,
+)
 from Core.server.handlers.common import cleanup_temp_images, send_bg_superseded, send_chat_superseded
 import Core.memory.worker as memory_worker
 from Core.server.stream_session import bg_sessions, stream_sessions
@@ -91,6 +94,11 @@ HANDLERS = {
     "log_delete_all": lambda ws, conn, data: handle_log_delete_all(ws, data),
     # 새 대화 시작(보고서 F3) — 큐를 거쳐 진행 중인 턴 뒤에 경계를 옮긴다
     "new_conversation": lambda ws, conn, data: handle_new_conversation(ws, data),
+    # 대화 세션(스펙 2026-10-08 chat-sessions §5-1) — 로그 op와 같은 배선(연결 큐를 거쳐 진행 중 턴 뒤에 처리)
+    "session_list": lambda ws, conn, data: handle_session_list(ws, data),
+    "session_switch": lambda ws, conn, data: handle_session_switch(ws, data),
+    "session_rename": lambda ws, conn, data: handle_session_rename(ws, data),
+    "session_delete": lambda ws, conn, data: handle_session_delete(ws, data),
 }
 
 # 큐 종료 센티널 — 리더가 소켓 종료 시 넣고, 디스패처는 이것을 꺼내면 반환한다.

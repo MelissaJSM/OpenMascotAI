@@ -200,7 +200,7 @@ def test_log_query_with_q_filters_both_sides(db_env):
     res = ws.sent[0]
     assert res["request_id"] == "s1" and res["truncated"] is False
     assert [r["user"] for r in res["logs"]] == ["점심 뭐 먹지", "커피 마셨어"]
-    assert set(res) == {"op", "request_id", "logs", "truncated", "window_start_log_id"}
+    assert set(res) == {"op", "request_id", "logs", "truncated", "window_start_log_id", "session_id"}
 
 
 @pytest.mark.parametrize("q", ["", "   ", 123, None, ["커피"]])
@@ -240,9 +240,9 @@ def test_log_query_db_failure_still_replies_empty_logs(db_env, monkeypatch):
     ws = FakeWebSocket()
     asyncio.run(logs_handler.handle_log_query(ws, {"request_id": "r4"}))
 
-    # window_start_log_id(보고서 F3 — 추가 필드)는 로그 조회가 실패해도 따로 읽어 싣는다
+    # window_start_log_id(보고서 F3 — 추가 필드)와 session_id(대화 세션 2026-10-08)는 로그 조회가 실패해도 따로 읽어 싣는다
     assert ws.sent[0] == {"op": "log_query_result", "request_id": "r4",
-                          "logs": [], "truncated": False, "window_start_log_id": 0}
+                          "logs": [], "truncated": False, "window_start_log_id": 0, "session_id": 1}
 
 
 # ── log_delete ───────────────────────────────────────────────────

@@ -2,7 +2,7 @@
 # tests/server/test_ws_new_conversation.py
 # 새 대화 시작(보고서 F3) — WS op new_conversation → new_conversation_result{request_id, ok, boundary_log_id, session_id, created}.
 # 연결별 큐를 거쳐 진행 중인 턴이 끝난 뒤에 처리되고(그 턴의 로그까지 맥락에서 빠진다), 기록·사실은 그대로다.
-# 로그 조회 응답의 window_start_log_id(추가 필드)로 클라가 구분선을 그린다.
+# 로그 조회 응답의 window_start_log_id(추가 필드)로 클라가 구분선을 그리고, session_id(추가 필드)로 조회한 세션을 안다.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import json

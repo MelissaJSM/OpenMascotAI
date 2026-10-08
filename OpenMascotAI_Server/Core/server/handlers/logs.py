@@ -1,11 +1,12 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/handlers/logs.py
 # WebSocket op "log_query"/"log_delete"/"log_delete_all" — 클라이언트용 대화 로그 조회·삭제 (응답 계약 불변, 필드 추가만).
-# log_query는 선택 검색어 q(부분 일치, K7 로그창 검색)를 받고, 응답에 대화 맥락 경계 window_start_log_id(보고서 F3)를 싣는다.
+# log_query는 선택 검색어 q(부분 일치, K7 로그창 검색)를 받고, 응답에 대화 맥락 경계 window_start_log_id(보고서 F3)와
+# 조회한 세션 session_id(스펙 2026-10-08 chat-sessions §5-1 — 조회는 현재 세션 안에서만)를 싣는다.
 # ws_loop.HANDLERS가 배선한다. DB 호출은 전부 스레드로 보내 이벤트 루프를 막지 않는다.
 # EN: Handlers for the client log window ops (query with paging/truncation and an optional search term q, delete one,
-#     delete all). log_query_result also carries window_start_log_id. Always reply, even on DB failure, so the client
-#     never waits forever. Wired in ws_loop.HANDLERS.
+#     delete all). log_query is scoped to the current session; log_query_result carries window_start_log_id and that
+#     session_id. Always reply, even on DB failure, so the client never waits forever. Wired in ws_loop.HANDLERS.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -26,8 +27,9 @@ LOG_QUERY_Q_MAX_CHARS = 200  # 검색어(q)는 앞에서 이만큼만 쓴다 —
 # 클라이언트용 로그 op 3종 (log_query / log_delete / log_delete_all)
 # 2단계 Unity 클라이언트가 이 계약에 맞춰 구현된다 — 응답 형태를 바꾸지 말 것(필드 추가만):
 #   log_query      요청 {request_id, limit, offset, q?}
-#                  → {op:"log_query_result", request_id, logs:[...], truncated, window_start_log_id}
-#                  (q·window_start_log_id는 S7 추가 — q가 없거나 비면 전체, window_start_log_id는 지금 대화 맥락 경계 id)
+#                  → {op:"log_query_result", request_id, logs:[...], truncated, window_start_log_id, session_id}
+#                  (q·window_start_log_id는 S7 추가 — q가 없거나 비면 전체, window_start_log_id는 지금 대화 맥락 경계 id;
+#                  session_id는 2026-10-08 추가 — 조회는 항상 현재 세션만이고 응답의 session_id가 그 세션, 경계도 그 세션의 것)
 #   log_delete     → {op:"log_delete_result", request_id, ok}
 #   log_delete_all → {op:"log_delete_all_result", request_id, ok}
 # request_id는 요청-응답 짝짓기용 문자열 에코(없으면 빈 문자열), 최상위 필드.
@@ -50,9 +52,10 @@ def _to_page_int(value) -> int:
     return n if n > 0 else 0
 
 
-def _window_start() -> int:
-    """지금 대화 맥락 경계(memoryState.window_start_log_id) — 읽지 못하면 0(전부 맥락 안으로 본다)."""
-    return int(DatabaseManager().fetch_memory_state().get("window_start_log_id") or 0)
+def _session_state() -> tuple:
+    """(현재 세션 id, 그 세션의 대화 맥락 경계) — 읽지 못하면 (0, 0)(전부 맥락 안·세션 모름)."""
+    state = DatabaseManager().fetch_memory_state()
+    return int(state.get("current_session_id") or 0), int(state.get("window_start_log_id") or 0)
 
 
 def _search_term(value):
@@ -65,7 +68,8 @@ async def handle_log_query(websocket: WebSocket, data: dict):
     q(선택, K7 로그창 검색): user·assistant 부분 일치(대소문자 무시, %·_는 글자 그대로)로 거른 뒤 같은 규칙으로 쪽을 나눈다 —
     없거나 비면 기존 동작. 관찰·알림 행의 user 표식(memory.BACKGROUND_EVENT_USER)은 검색 대상이 아니다.
     응답에 지금 대화 맥락 경계(window_start_log_id, 보고서 F3 — 추가 필드)를 싣는다: id가 이 값 이하인 행은 캐릭터가 지금
-    대화 맥락으로 보지 않는다(새 대화 시작·자동 트리밍) — 클라가 그 자리에 구분선을 그린다."""
+    대화 맥락으로 보지 않는다(새 대화 시작·자동 트리밍) — 클라가 그 자리에 구분선을 그린다.
+    조회는 현재 세션 안에서만(스펙 2026-10-08 §5-1), 응답의 session_id(추가 필드)가 그 세션이다 — 경계도 그 세션의 것."""
     request_id = echo_request_id(data)
     limit = _to_page_int(data.get("limit", 0))
     offset = _to_page_int(data.get("offset", 0))
@@ -84,13 +88,13 @@ async def handle_log_query(websocket: WebSocket, data: dict):
         logs = logs[:limit]
         truncated = True
     try:
-        window_start = await asyncio.to_thread(_window_start)
+        session_id, window_start = await asyncio.to_thread(_session_state)
     except Exception as e:
-        logger.warning(f"⚠️ 대화 맥락 경계 조회 실패 (0으로 응답): {e}")
-        window_start = 0
+        logger.warning(f"⚠️ 대화 세션·경계 조회 실패 (0으로 응답): {e}")   # loc-ignore
+        session_id, window_start = 0, 0
     await websocket.send_json(
         {"op": "log_query_result", "request_id": request_id, "logs": logs, "truncated": truncated,
-         "window_start_log_id": window_start})
+         "window_start_log_id": window_start, "session_id": session_id})
 
 
 async def handle_log_delete(websocket: WebSocket, data: dict):
