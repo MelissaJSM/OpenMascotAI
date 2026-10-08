@@ -1,0 +1,397 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/Log/LogController.Sessions.cs
+// LogController의 대화 세션 조각(스펙 2026-10-08 chat-sessions §6-2) — 로그 창 왼쪽 패널(LogPanel/SessionPane, LogSessionPaneBaker가 굽고
+// UiRuntimeBootstrap.WireLogWindow가 BindSessionPane으로 넘긴다)의 목록 읽기(LoadSessions)·행 그리기·전환(SwitchSession)·"+ 새 대화"
+// (BeginNewConversationFromPane — 트레이와 같은 ServerClient.RequestNewConversation)·우클릭 메뉴(이름 바꾸기 = 검색 칸 복제 입력칸, 이 대화 삭제 =
+// 기존 확인 카드의 세션 모드)·log_added 푸시 반영(행 맨 위로·건수)·구버전 서버 판정(SessionSupportProbe — log_query_result 뒤 2초 안에
+// session_list_result가 없으면 안내 한 줄 + 새 대화 버튼 숨김)·요청 중 패널 잠금(CanvasGroup.interactable). 순수 규칙은 Server.Protocol.SessionListView.
+// 짝 파일: LogController(열기/닫기·우클릭·Enter 폴링)·.Live(로그 응답에서 세션 id·푸시 필터)·.Deletion(확인 카드 응답).
+// EN: Session partial of the log window — binds the baked left pane, lists/switches/creates/renames/deletes sessions over the session RPC,
+//     mirrors log_added pushes into the list, detects an old server by reply ordering, and locks the pane while a request is in flight.
+// ──────────────────────────────────────────────────────────────────────────────
+using System.Collections;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using OpenMascotAI.Diagnostics;
+using OpenMascotAI.Localization;
+using OpenMascotAI.Server;
+using OpenMascotAI.Server.Protocol;
+using OpenMascotAI.GUI.Widgets;
+
+namespace OpenMascotAI.GUI.Log
+{
+    /// <summary>LogController의 대화 세션 부분(partial).</summary>
+    public partial class LogController
+    {
+        /// <summary>왼쪽 패널 오브젝트 이름 — LogSessionPaneBaker가 굽고 WireLogWindow가 이 이름으로 찾는다.</summary>
+        public const string SessionPaneName = "SessionPane";
+        /// <summary>패널 위 "+ 새 대화" 버튼 이름.</summary>
+        public const string SessionNewButtonName = "NewButton";
+        /// <summary>패널의 목록 스크롤(ChatScroll 복제) 이름.</summary>
+        public const string SessionScrollName = "SessionScroll";
+
+        CanvasGroup _sessionPane;                 // 패널 루트(요청 중 interactable=false)
+        Transform _sessionContent;                // SessionScroll/Viewport/Content — 행·안내가 붙는 곳
+        GameObject _sessionNewButton;             // 구버전 서버면 숨긴다
+        GameObject _sessionHint;                  // 목록 자리의 안내 한 줄(ChatRowBuilder.BuildHint)
+        readonly List<SessionEntry> _sessions = new List<SessionEntry>();   // 마지막으로 받은 목록(정렬 뒤)
+        int _currentSessionId;                    // 보고 있는(=서버 현재) 세션. 0 = 아직 모름(구버전·응답 전)
+        bool _sessionsUnsupported;                // 구버전 서버 판정 결과
+        readonly SessionSupportProbe _sessionProbe = new SessionSupportProbe();
+        Coroutine _sessionProbeCo;
+        int _sessionLoadSeq;                      // LoadSessions 호출 번호 — 늦은 응답 버리기(LoadFromServer의 _loadSeq와 같은 방식)
+        bool _paneBusy;                           // 세션 요청 진행 중(전환·새로·이름·삭제)
+        SessionRowId _renameRow;                  // 이름 바꾸는 중인 행
+        TMP_InputField _renameField;              // 그 입력칸(검색 칸 복제)
+        bool _renameDone;                         // 확정·취소를 한 번만(Enter의 onSubmit 뒤 onDeselect가 또 온다)
+        int _renameSubmitFrame = -1;              // 원시 Enter 폴링과 onSubmit이 같은 프레임에 겹쳐도 한 번만
+
+        /// <summary>보고 있는 세션 id(0 = 모름).</summary>
+        public int CurrentSessionId => _currentSessionId;
+
+        #region Pane Binding (패널 배선)
+
+        /// <summary>부트스트랩이 LogPanel/SessionPane을 넘긴다(1회) — 새 대화 버튼·목록 Content를 찾고 버튼을 건다. 없으면 세션 기능 없이 예전처럼 동작.</summary>
+        public void BindSessionPane(RectTransform pane)
+        {
+            if (pane == null) return;
+            _sessionPane = pane.GetComponent<CanvasGroup>();
+            if (_sessionPane == null) _sessionPane = pane.gameObject.AddComponent<CanvasGroup>();
+            var btnTr = pane.Find(SessionNewButtonName);
+            var btn = btnTr != null ? btnTr.GetComponent<Button>() : null;
+            if (btn != null)
+            {
+                _sessionNewButton = btn.gameObject;
+                btn.onClick.AddListener(BeginNewConversationFromPane);
+            }
+            else DebugLog.Verbose("[LogController] SessionPane/" + SessionNewButtonName + " 미발견 — 새 대화 버튼 배선 생략");
+            var scrollTr = pane.Find(SessionScrollName);
+            var scroll = scrollTr != null ? scrollTr.GetComponent<ScrollRect>() : null;
+            _sessionContent = scroll != null ? scroll.content : null;
+            if (_sessionContent == null) DebugLog.Verbose("[LogController] SessionPane/" + SessionScrollName + " Content 미발견 — 대화 목록 생략");
+        }
+
+        /// <summary>창을 닫을 때 — 이름 바꾸기·판정 코루틴·행·상태를 모두 비운다(다시 열면 서버에서 새로 받는다).</summary>
+        private void ResetSessionPane()
+        {
+            CancelRename();
+            StopSessionProbe();
+            _sessionProbe.Reset();
+            ++_sessionLoadSeq;
+            ClearSessionRows();
+            _sessions.Clear();
+            _currentSessionId = 0;
+            _sessionsUnsupported = false;
+            LockPane(false);
+        }
+
+        /// <summary>요청 중 패널 잠금 — 겹친 전환·삭제를 막는다(§9 "마지막 요청이 이긴다" 대신 아예 겹치지 않게).</summary>
+        private void LockPane(bool on)
+        {
+            _paneBusy = on;
+            if (_sessionPane != null) _sessionPane.interactable = !on;
+        }
+
+        private void SetNewButtonVisible(bool on)
+        {
+            if (_sessionNewButton != null) _sessionNewButton.SetActive(on);
+        }
+
+        #endregion
+
+        #region List (목록 읽기·그리기)
+
+        /// <summary>서버에서 세션 목록을 받아 그린다(열기·재연결·새로·삭제 뒤). 미연결이면 대기 안내. 응답이 늦거나 실패하면 안내 한 줄(구버전 판정은 OnLogQueryReplied).</summary>
+        private void LoadSessions()
+        {
+            if (_sessionContent == null) return;
+            int seq = ++_sessionLoadSeq;
+            CancelRename();
+            StopSessionProbe();
+            _sessionProbe.Reset();
+            if (!IsServerConnected())
+            {
+                ClearSessionRows();
+                ShowSessionHint(LogLiveView.HintWaitingServer);
+                return;
+            }
+            _sessionProbe.Sent();
+            _logRpc.ListSessions(reply =>
+            {
+                if (!_logsOpen || seq != _sessionLoadSeq) return;
+                if (reply.NotConnected)
+                {
+                    // 보내기 직전에 끊겼다(합성 응답 — 서버 답이 아니라 구버전 판정에 쓰지 않는다). 재연결 때 ReloadIfOpen이 다시 읽는다.
+                    _sessionProbe.Reset();
+                    ClearSessionRows();
+                    ShowSessionHint(LogLiveView.HintWaitingServer);
+                    return;
+                }
+                if (reply.TimedOut)
+                {
+                    // 10초 안전망 — 구버전 판정은 순서 규칙(OnLogQueryReplied)이 했을 것이고, 여기는 목록만 못 읽은 것으로 안내한다.
+                    if (!_sessionsUnsupported) { ClearSessionRows(); ShowSessionHint(SessionListView.HintLoadFailed); }
+                    return;
+                }
+                _sessionProbe.Answered();
+                StopSessionProbe();
+                _sessionsUnsupported = false;      // 늦게라도 답하면 구버전이 아니다
+                SetNewButtonVisible(true);
+                if (!reply.Ok)
+                {
+                    ClearSessionRows();
+                    ShowSessionHint(SessionListView.HintLoadFailed);
+                    return;
+                }
+                _sessions.Clear();
+                _sessions.AddRange(SessionListView.Sort(reply.Sessions));
+                if (reply.CurrentSessionId > 0) _currentSessionId = reply.CurrentSessionId;
+                RenderSessionRows();
+            });
+        }
+
+        /// <summary>받아둔 목록으로 행을 다시 만든다(현재 세션 강조 포함). 이름 바꾸는 중이면 그 입력칸은 사라진다(호출부가 가린다).</summary>
+        private void RenderSessionRows()
+        {
+            CancelRename();
+            ClearSessionRows();
+            if (_sessionContent == null) return;
+            var font = ChatFont();
+            foreach (var s in _sessions)
+                SessionRowBuilder.Build(_sessionContent, s, s.Id == _currentSessionId, font, SwitchSession);
+        }
+
+        /// <summary>행·안내를 전부 지운다.</summary>
+        private void ClearSessionRows()
+        {
+            _sessionHint = null;
+            if (_sessionContent == null) return;
+            foreach (Transform child in _sessionContent) Destroy(child.gameObject);
+        }
+
+        /// <summary>목록 자리에 안내 한 줄(null이면 지우기만).</summary>
+        private void ShowSessionHint(string text)
+        {
+            if (_sessionHint != null) { Destroy(_sessionHint); _sessionHint = null; }
+            if (string.IsNullOrEmpty(text) || _sessionContent == null) return;
+            _sessionHint = ChatRowBuilder.BuildHint(_sessionContent, text, ChatFont());
+        }
+
+        #endregion
+
+        #region Old Server Probe (구버전 서버 판정, §6-5)
+
+        /// <summary>log_query_result가 왔다(LoadFromServer 응답 콜백) — session_list를 보내 놓고 기다리는 중이면 유예(2초)를 재기 시작한다.</summary>
+        private void OnLogQueryReplied()
+        {
+            if (!_sessionProbe.Waiting) return;
+            _sessionProbe.LogQueryArrived(Time.realtimeSinceStartup);
+            if (_sessionProbeCo == null) _sessionProbeCo = StartCoroutine(SessionProbeRoutine());
+        }
+
+        private IEnumerator SessionProbeRoutine()
+        {
+            yield return new WaitForSecondsRealtime(SessionListView.OldServerGraceSec);
+            _sessionProbeCo = null;
+            if (_logsOpen && _sessionProbe.IsUnsupported(Time.realtimeSinceStartup)) ApplySessionsUnsupported();
+        }
+
+        private void StopSessionProbe()
+        {
+            if (_sessionProbeCo != null) { StopCoroutine(_sessionProbeCo); _sessionProbeCo = null; }
+        }
+
+        /// <summary>구버전 서버 — 목록 자리에 안내 한 줄, 새 대화 버튼 숨김. 로그 목록·검색·삭제·트레이 새 대화는 그대로다. 늦은 응답이 오면 LoadSessions 콜백이 되돌린다.</summary>
+        private void ApplySessionsUnsupported()
+        {
+            _sessionsUnsupported = true;
+            CancelRename();
+            ClearSessionRows();
+            ShowSessionHint(SessionListView.HintUnsupported);
+            SetNewButtonVisible(false);
+            LockPane(false);
+        }
+
+        #endregion
+
+        #region Switch / New (전환·새 대화)
+
+        /// <summary>행 클릭 — 현재 세션을 바꾸고(서버 포인터) 오른쪽 로그를 그 세션으로 다시 읽는다. 요청 중·같은 세션·이름 바꾸는 중이면 무시.</summary>
+        public void SwitchSession(int sessionId)
+        {
+            if (_paneBusy || sessionId <= 0 || sessionId == _currentSessionId || _renameField != null) return;
+            LockPane(true);
+            _logRpc.SwitchSession(sessionId, reply =>
+            {
+                LockPane(false);
+                if (!_logsOpen) return;
+                if (!reply.Ok) { _actionManager.ErrorCharacterAction(1005, false); return; }
+                _currentSessionId = reply.SessionId > 0 ? reply.SessionId : sessionId;
+                RenderSessionRows();
+                LoadFromServer();
+            });
+        }
+
+        /// <summary>"+ 새 대화" — 확인 카드 없이 바로(트레이와 같은 ServerClient.RequestNewConversation). 결과는 말풍선 안내로, 시작됐으면 로그·목록을 다시 읽는다.
+        /// created=false(빈 세션 재사용)면 "이미 새 대화예요"만.</summary>
+        private void BeginNewConversationFromPane()
+        {
+            var server = GameManager.Instance != null ? GameManager.Instance.ServerClient : null;
+            var queue = PendingNoticeRunner.Queue;
+            if (server == null || !server.IsConnected)
+            {
+                queue.EnqueueRepeatable(NewConversationRequest.Notice(NewConversationOutcome.NotConnected));
+                return;
+            }
+            if (server.NewConversationPending || _paneBusy)
+            {
+                queue.EnqueueRepeatable(NewConversationRequest.AlreadyPendingNotice);
+                return;
+            }
+            CancelRename();
+            LockPane(true);
+            bool sent = server.RequestNewConversation(outcome =>
+            {
+                LockPane(false);   // 시간 초과 안내 뒤 늦은 결과가 한 번 더 올 수 있다 — 두 번 풀어도 무해
+                queue.EnqueueRepeatable(NewConversationRequest.Notice(outcome));
+                if (outcome == NewConversationOutcome.Started && _logsOpen)
+                {
+                    LoadFromServer();
+                    LoadSessions();
+                }
+            });
+            if (!sent)
+            {
+                LockPane(false);
+                queue.EnqueueRepeatable(NewConversationRequest.AlreadyPendingNotice);
+            }
+        }
+
+        #endregion
+
+        #region Context Menu / Rename / Delete (우클릭·이름·삭제)
+
+        /// <summary>세션 행 우클릭 메뉴 — 이름 바꾸기·이 대화 삭제(LogController.Update가 SessionRowId 히트 때 부른다).</summary>
+        private void ShowSessionContextMenu(SessionRowId row)
+        {
+            if (row == null) return;
+            int id = row.SessionId;
+            var items = new List<(string label, System.Action run)>
+            {
+                (Loc.T("이름 바꾸기"), () => BeginRename(row)),
+                (Loc.T("이 대화 삭제"), () => ConfirmDeleteSession(id)),
+            };
+            var canvasRect = _panelManager != null ? _panelManager.CanvasRect : null;
+            OpenMascotAI.GUI.Widgets.ContextMenu.Show(canvasRect, Input.mousePosition, items.ToArray(), ChatFont());
+        }
+
+        /// <summary>이름 바꾸기 시작 — 툴바 검색 칸을 복제해 제목 자리에 올린다(검색 칸이 없는 구 씬이면 아무것도 안 한다).</summary>
+        private void BeginRename(SessionRowId row)
+        {
+            if (row == null || _searchField == null || _paneBusy) return;
+            CancelRename();
+            int i = SessionListView.IndexOf(_sessions, row.SessionId);
+            string current = i >= 0 ? (_sessions[i].Title ?? "") : "";
+            _renameRow = row;
+            _renameDone = false;
+            _renameField = SessionRowBuilder.BeginRename(row, _searchField, current, SubmitRenameText, CancelRename);
+            if (_renameField == null) _renameRow = null;
+        }
+
+        /// <summary>원시 Enter(한글 조합 중에는 onSubmit이 오지 않는다 — 검색 칸과 같은 이유) — 같은 프레임에 두 경로로 와도 한 번만.</summary>
+        private void SubmitRename()
+        {
+            if (_renameField == null || Time.frameCount == _renameSubmitFrame) return;
+            _renameSubmitFrame = Time.frameCount;
+            SubmitRenameText(_renameField.text);
+        }
+
+        /// <summary>확정 — 입력칸을 거두고, 바뀐 제목(1~40자)이면 서버에 보낸다. 비었거나 같거나 너무 길면 아무것도 안 한다.</summary>
+        private void SubmitRenameText(string text)
+        {
+            if (_renameDone) return;
+            _renameDone = true;
+            var row = _renameRow;
+            var field = _renameField;
+            _renameRow = null;
+            _renameField = null;
+            SessionRowBuilder.EndRename(row, field);
+            if (row == null) return;
+            int id = row.SessionId;
+            string title = (text ?? "").Trim();
+            int i = SessionListView.IndexOf(_sessions, id);
+            string before = i >= 0 ? (_sessions[i].Title ?? "").Trim() : "";
+            if (title.Length == 0 || title.Length > SessionListView.TitleMaxChars || title == before) return;
+            LockPane(true);
+            _logRpc.RenameSession(id, title, reply =>
+            {
+                LockPane(false);
+                if (!_logsOpen) return;
+                if (!reply.Ok) { _actionManager.ErrorCharacterAction(1006, false); return; }
+                int j = SessionListView.IndexOf(_sessions, id);
+                if (j >= 0) _sessions[j].Title = string.IsNullOrEmpty(reply.Title) ? title : reply.Title;
+                RenderSessionRows();
+            });
+        }
+
+        /// <summary>취소(포커스 상실·다른 곳 클릭·창 닫기·목록 다시 그리기) — 입력칸을 거두고 제목을 되돌린다. 확정 뒤에 또 오는 onDeselect는 무시된다.</summary>
+        private void CancelRename()
+        {
+            if (_renameField == null && _renameRow == null) return;
+            _renameDone = true;
+            var row = _renameRow;
+            var field = _renameField;
+            _renameRow = null;
+            _renameField = null;
+            SessionRowBuilder.EndRename(row, field);
+        }
+
+        /// <summary>'이 대화 삭제' — 기존 확인 카드(AllDeleteAlert)를 세션 모드 문구로 띄운다. 답은 DeleteAllLogs(bool)이 받아 LastAnsweredSessionId로 DeleteSessionNow를 부른다.</summary>
+        private void ConfirmDeleteSession(int sessionId)
+        {
+            if (_paneBusy || !_deletePrompt.BeginSession(sessionId)) return;
+            _deleteTarget = null;
+            ShowDeleteConfirm();
+        }
+
+        /// <summary>확인을 받은 세션을 지운다 — 성공하면 목록을 다시 읽고, 현재 세션을 지웠으면 응답의 새 현재 세션으로 로그도 다시 읽는다.</summary>
+        private void DeleteSessionNow(int sessionId)
+        {
+            if (sessionId <= 0) return;
+            OpenMascotAI.GUI.Widgets.ContextMenu.Close();
+            LockPane(true);
+            _logRpc.DeleteSession(sessionId, reply =>
+            {
+                LockPane(false);
+                if (!_logsOpen) return;
+                if (!reply.Ok) { _actionManager.ErrorCharacterAction(1007, false); return; }
+                bool deletedCurrent = sessionId == _currentSessionId;
+                if (reply.CurrentSessionId > 0) _currentSessionId = reply.CurrentSessionId;
+                LoadSessions();
+                if (deletedCurrent) LoadFromServer();
+            });
+        }
+
+        #endregion
+
+        #region Push (log_added 반영)
+
+        /// <summary>붙인 푸시 한 건을 목록에 반영 — 그 세션 행을 맨 위로·건수+1·시각. 현재 세션 제목이 비어 있었으면(첫 말) 서버가 채운 자동 제목을 다시 읽는다.
+        /// 이름 바꾸는 중이면 다시 그리지 않는다(입력칸을 지키려고 — 다음 갱신 때 반영).</summary>
+        private void OnSessionLogAdded(LogData log)
+        {
+            if (log == null || _sessionsUnsupported || _sessionContent == null) return;
+            int sid = log.session_id > 0 ? log.session_id : _currentSessionId;
+            if (sid <= 0) return;
+            bool touched = SessionListView.Touch(_sessions, sid, log.assistantTime);
+            if (_renameField != null) return;
+            if (touched) RenderSessionRows();
+            int i = SessionListView.IndexOf(_sessions, _currentSessionId);
+            if (i >= 0 && string.IsNullOrWhiteSpace(_sessions[i].Title)) LoadSessions();
+        }
+
+        #endregion
+    }
+}

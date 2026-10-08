@@ -3,6 +3,7 @@
 // LogController의 삭제 조각 — 우클릭 '대화 삭제'(DeletePrefabs, RightClickVariable 기준)와 툴바 [전체 삭제](AlertDisplay)가 같은 확인 카드
 // (LogPanel/AllDeleteAlert)를 띄우고, 카드의 [삭제]/[취소](씬 영속 호출 DeleteAllLogs(bool))가 Layout/LogDeletePrompt 상태로 할 일을 정한다(C5).
 // 서버는 로그와 함께 그 대화에서 추출한 기억도 지우므로(직접 적은 기억은 남는다) 두 문구 모두 그 사실을 알린다. 생성된 행 전부 제거(DeleteAllprefabs).
+// 세 번째 모드 = 세션 삭제(2026-10-08) — 왼쪽 대화 목록의 '이 대화 삭제'도 같은 카드를 세션 문구로 띄우고, [삭제]는 LogController.Sessions의 DeleteSessionNow로 간다.
 // 실제 삭제는 LogRpcClient가 서버에 보내고, UI 제거는 ok 콜백(메인 스레드)에서 한다.
 // EN: Deletion partial of LogController — the per-entry delete and "delete all" share one confirmation card (C5) whose answer
 //     is routed through LogDeletePrompt; both texts warn that extracted memories are deleted too. Server RPC first,
@@ -36,7 +37,7 @@ namespace OpenMascotAI.GUI.Log
             ShowDeleteConfirm();
         }
 
-        /// <summary>확인 카드를 현재 모드(한 건/전체)의 문구로 띄운다 — 같은 카드를 두 경로가 함께 쓴다.</summary>
+        /// <summary>확인 카드를 현재 모드(한 건/전체/세션)의 문구로 띄운다 — 같은 카드를 세 경로가 함께 쓴다.</summary>
         private void ShowDeleteConfirm()
         {
             if (alertDisplay == null) return;
@@ -79,8 +80,8 @@ namespace OpenMascotAI.GUI.Log
         }
 
         /// <summary>
-        /// 확인 카드의 [삭제](true)/[취소](false) — 씬 버튼의 영속 호출이 부른다. 카드가 한 건 삭제로 열렸으면 그 한 건을, 툴바 [전체 삭제]로
-        /// 열렸으면 전체를 지운다(LogDeletePrompt가 판정, C5). 서버는 지운 대화에서 추출한 기억도 함께 지운다.
+        /// 확인 카드의 [삭제](true)/[취소](false) — 씬 버튼의 영속 호출이 부른다. 카드가 한 건 삭제로 열렸으면 그 한 건을, 왼쪽 목록의 '이 대화 삭제'로
+        /// 열렸으면 그 세션을, 툴바 [전체 삭제]로 열렸으면 전체를 지운다(LogDeletePrompt가 판정, C5). 서버는 지운 대화에서 추출한 기억도 함께 지운다.
         /// </summary>
         public void DeleteAllLogs(bool confirm)
         {
@@ -94,7 +95,12 @@ namespace OpenMascotAI.GUI.Log
                 DeleteOneNow(_deletePrompt.LastAnsweredId, target);
                 return;
             }
-            if (action != LogDeleteAction.DeleteAll) return;   // 새 모드(DeleteSession 등)가 전체 삭제로 흘러들지 않게 — 세션 삭제 분기는 LogController.Sessions(2026-10-08)가 넣는다
+            if (action == LogDeleteAction.DeleteSession)
+            {
+                DeleteSessionNow(_deletePrompt.LastAnsweredSessionId);   // 왼쪽 목록의 '이 대화 삭제'(LogController.Sessions)
+                return;
+            }
+            if (action != LogDeleteAction.DeleteAll) return;   // 앞에서 처리하지 않은 모드가 전체 삭제로 흘러들지 않게
 
             OpenMascotAI.GUI.Widgets.ContextMenu.Close(); // 삭제될 행을 가리키던 컨텍스트 메뉴 정리 (스테일 대상 방지)
             // memoryState(요약 상태) 리셋은 서버가 원자적으로 처리 — 클라이언트 측 후처리 없음
@@ -105,6 +111,8 @@ namespace OpenMascotAI.GUI.Log
                     DeleteAllprefabs();
                     _lastLogData?.Clear();
                     ShowEmptyHint(LogLiveView.EmptyHint(IsServerConnected(), 0));
+                    _currentSessionId = 0;   // 서버가 세션을 전부 지우고 빈 세션 하나를 새로 만들었다 — 목록을 다시 읽는다
+                    LoadSessions();
                 }
                 else
                 {

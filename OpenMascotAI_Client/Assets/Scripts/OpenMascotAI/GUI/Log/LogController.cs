@@ -4,7 +4,7 @@
 // 툴바 검색 칸(BindSearchField·Search — Enter로 서버 log_query에 q, 지우면 전체, C12)·채팅 뷰 재배선(RebindChatView).
 // 씬 MonoBehaviour(GameManager.LogController)로, 트레이 '로그'가 OnLogs를 부르고
 // UiRuntimeBootstrap이 RebindChatView/AttachCharacterHost/ResetPlacementAction/BindSearchField를 주입한다.
-// 짝 파일: LogController.Rows(행 생성·프로필·대화 경계선)·.Live(재조회·log_added 푸시·안내 행)·.Deletion(삭제).
+// 짝 파일: LogController.Rows(행 생성·프로필·대화 경계선)·.Live(재조회·log_added 푸시·안내 행)·.Deletion(삭제)·.Sessions(대화 목록).
 // EN: Main partial of the chat-log window controller — inspector fields, open/close toggle, right-click
 //     context menu and chat-view rebinding. Row creation, live updates and deletion live in sibling partials.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -138,7 +138,8 @@ namespace OpenMascotAI.GUI.Log
             if (!chatContainer)    DebugLog.Verbose("[LogController] chatContainer가 누락되었습니다.");
         }
 
-        /// <summary>로그창이 열려 있는 동안 우클릭을 감지해, 최상단 레이캐스트 히트가 로그 엔트리(LogID)면 컨텍스트 메뉴를 띄운다.</summary>
+        /// <summary>로그창이 열려 있는 동안 우클릭을 감지해, 최상단 레이캐스트 히트가 왼쪽 대화 목록 행(SessionRowId)이면 세션 메뉴를,
+        /// 로그 엔트리(LogID)면 컨텍스트 메뉴를 띄운다. 검색 칸·이름 바꾸기 칸의 원시 Enter도 여기서 본다.</summary>
         private void Update()
         {
             // 로그창이 닫혀있거나, 이미 컨텍스트 메뉴가 떠있으면 패스
@@ -150,6 +151,11 @@ namespace OpenMascotAI.GUI.Log
             if (_searchField != null && _searchField.isFocused && Keyboard.current != null
                 && (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame))
                 SubmitSearch();
+
+            // 이름 바꾸기 입력칸의 Enter — 검색 칸과 같은 이유로 원시 키도 본다(LogController.Sessions).
+            if (_renameField != null && _renameField.isFocused && Keyboard.current != null
+                && (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame))
+                SubmitRename();
 
             if (OpenMascotAI.GUI.Widgets.ContextMenu.IsOpen) return;
             if (graphicRaycaster == null || eventSystem == null) return;
@@ -168,6 +174,14 @@ namespace OpenMascotAI.GUI.Log
                 // raycastTarget=true(ChatRowBuilder)라 최상단 히트로 충분.
                 if (results.Count > 0)
                 {
+                    // 왼쪽 대화 목록의 행이면 세션 메뉴(이름 바꾸기·이 대화 삭제) — 구버전 서버·요청 중에는 띄우지 않는다.
+                    var sessionRow = results[0].gameObject.GetComponentInParent<SessionRowId>();
+                    if (sessionRow != null)
+                    {
+                        if (!_sessionsUnsupported && !_paneBusy) ShowSessionContextMenu(sessionRow);
+                        return;
+                    }
+
                     // 클릭된 UI에서 LogID 컴포넌트 찾기 (엔트리 루트 — ChatRowBuilder.CreateEntry)
                     var logID = results[0].gameObject.GetComponentInParent<LogID>();
                     if (logID != null)
@@ -243,6 +257,7 @@ namespace OpenMascotAI.GUI.Log
                 // 로그 데이터 불러오기 및 UI 생성 (서버 WS RPC — 응답은 메인 스레드 콜백).
                 // 열어 둔 뒤의 갱신은 LogController.Live(재연결 재조회·log_added 푸시)가 맡는다.
                 LoadFromServer();
+                LoadSessions();   // 왼쪽 대화 목록(LogController.Sessions) — log_query와 같은 큐를 지나므로 구버전 판정의 기준이 된다
 
                 // 로그 버튼 비활성화 (중복 클릭 방지) - 토글 기능을 위해 제거
                 // if (_settingController.MainUiButtons.Count > (int)UISettingEnums.MainUiButtonEnum.LogsButton)
@@ -258,6 +273,7 @@ namespace OpenMascotAI.GUI.Log
 
                 OpenMascotAI.GUI.Widgets.ContextMenu.Close(); // 떠 있던 컨텍스트 메뉴 정리 (창 없는 메뉴 잔존 방지)
                 CancelDeleteConfirm();   // 떠 있던 삭제 확인 카드도 닫는다 — 다시 열었을 때 사라진 행을 가리키는 카드가 남지 않게(C5)
+                ResetSessionPane();   // 대화 목록·이름 바꾸기·판정 상태 정리
                 DeleteAllprefabs();
                 _lastLogData = null;
                 _truncated = false;

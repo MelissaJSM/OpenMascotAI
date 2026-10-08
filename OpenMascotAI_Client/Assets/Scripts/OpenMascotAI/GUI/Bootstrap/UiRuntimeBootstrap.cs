@@ -141,6 +141,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             InstallEscapeRouter(gm, ctx);
             InstallEditorHotkeys(ctx);
             InstallDebugSettingsTab(gm, ctx);   // -settingstab N — 설명서 스크린샷 무인 촬영용(인자 없으면 무동작)
+            InstallDebugLogWindow(gm, ctx);   // -logwindow — 로그 창 스크린샷 무인 촬영용(인자 없으면 무동작)
         }
     }
 }

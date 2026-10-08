@@ -3,6 +3,7 @@
 // LogController의 실시간 갱신 조각 — 서버 재조회(LoadFromServer/ReloadIfOpen)·log_added 푸시 이어 붙이기(AppendLog)·
 // 빈 화면/표시 상한 안내 행. ServerClient가 헬스 OK 때 ReloadIfOpen을, log_added 수신 때 메인 스레드 큐로 AppendLog를 부른다.
 // 검색 중이면(C12) 조회에 검색어(q)를 싣고 결과·푸시를 같은 규칙으로 거르며, 응답의 대화 경계(window_start_log_id)를 받아 둔다.
+// 세션(2026-10-08): 응답의 session_id를 기억하고 다른 세션의 푸시는 거른다(붙인 푸시는 왼쪽 대화 목록에도 반영 — LogController.Sessions).
 // 순수 판정(안내 문구·중복 여부·검색 일치)은 Server.Protocol.LogLiveView·LogSearch에 있다.
 // EN: Live-update partial of LogController — reload on (re)connect, append server-pushed log_added rows,
 //     and the empty/truncated hint rows. Driven by ServerClient callbacks on the main thread.
@@ -62,6 +63,8 @@ namespace OpenMascotAI.GUI.Log
             {
                 // 응답 도착 전에 패널이 닫혔거나 그사이 다시 조회했으면 무시(새 요청의 응답이 그린다 — 같은 검색어로 두 번 물어도 한 번만 그린다)
                 if (!_logsOpen || seq != _loadSeq) return;
+                if (reply.SessionId > 0) _currentSessionId = reply.SessionId;   // 이 목록의 세션(구버전 0이면 그대로)
+                OnLogQueryReplied();   // 구버전 판정 — session_list_result가 2초 안에 따라오는지(LogController.Sessions)
 
                 var list = reply.Logs ?? new List<LogData>();
                 // q를 모르는 구버전 서버는 전체를 보낸다 — 같은 규칙(부분 일치, 대소문자 무시)으로 한 번 더 거른다.
@@ -84,11 +87,12 @@ namespace OpenMascotAI.GUI.Log
             });
         }
 
-        /// <summary>로그창이 열려 있으면 목록을 다시 받는다 — ServerClient 헬스 OK(재연결)에서 호출.</summary>
+        /// <summary>로그창이 열려 있으면 목록(오른쪽 로그·왼쪽 대화 목록)을 다시 받는다 — ServerClient 헬스 OK(재연결)·트레이 새 대화에서 호출.</summary>
         public void ReloadIfOpen()
         {
             if (!_logsOpen) return;
             LoadFromServer();
+            LoadSessions();
         }
 
         #endregion
@@ -108,11 +112,12 @@ namespace OpenMascotAI.GUI.Log
             AppendNow(log);
         }
 
-        /// <summary>푸시 1건을 즉시 반영 — 중복 id면 버리고, 기준 목록에 넣은 뒤 '대화만 보기' 필터를 통과하면 행을 만든다.
+        /// <summary>푸시 1건을 즉시 반영 — 중복 id·다른 세션이면 버리고, 왼쪽 대화 목록에 반영한 뒤 기준 목록에 넣고 '대화만 보기' 필터를 통과하면 행을 만든다.
         /// 사용자가 맨 아래 근처를 보고 있을 때만 새 행을 따라 내려간다.</summary>
         private void AppendNow(LogData log)
         {
-            if (!LogLiveView.ShouldAppend(KnownIds(), log.id)) return;
+            if (!LogLiveView.ShouldAppend(KnownIds(), log.id, log.session_id, _currentSessionId)) return;   // 다른 세션·중복 푸시는 거른다
+            OnSessionLogAdded(log);  // 왼쪽 목록 반영(맨 위로·건수·자동 제목) — 검색으로 숨는 행도 목록에는 반영한다
             if (!LogSearch.Matches(log.user, log.assistant, _query)) return;   // 검색 중이면 결과에 드는 새 대화만 붙인다(C12)
             _lastLogData.Add(log);   // '대화만 보기' 재그리기·중복 판정의 기준 목록에도 편입
 

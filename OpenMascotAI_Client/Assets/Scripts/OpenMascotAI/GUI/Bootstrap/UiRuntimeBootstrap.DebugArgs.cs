@@ -4,9 +4,10 @@
 // 간격으로 차례로 보여 준다. 항목 = UISettingEnums.TabsEnum 값, 뒤에 b를 붙이면 그 탭을 맨 아래로, m이면 가운데로 스크롤("6b"·"6m"). 항목마다 로그 한 줄
 // "[DebugArgs] -settingstab <항목> shown rect=x0,y0,x1,y1"(설정 창의 화면 픽셀 사각형, 왼쪽 위 원점)을 남긴다.
 // 설명서 스크린샷을 커서·키보드 없이 찍는 용도(스펙 2026-10-07 settings-tab-reorder §4) — 인자가 없으면 아무것도 하지 않는다.
+// -logwindow [-logwindowdelay <초>] [-logwindowsettle <초>]: 기동 delay초(기본 8) 뒤 로그 창을 열고 settle초(기본 4 — 서버 목록·세션 목록이 그려질 시간) 뒤 "[DebugArgs] -logwindow shown rect=x0,y0,x1,y1"을 남긴다(설명서 log.png 무인 촬영용).
 // 같은 계열: -locdebug(LocDebugProbe)·-uianimdebug.
-// EN: Opt-in command-line flag that opens the settings window and walks through the listed tabs (optionally scrolled to
-//     the bottom), logging the window's screen rect after each — for unattended manual screenshots.
+// EN: Opt-in command-line flags that open the settings window and walk through the listed tabs (optionally scrolled to
+//     the bottom), or open the log window (-logwindow), logging the window's screen rect — for unattended manual screenshots.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
@@ -17,7 +18,7 @@ using UnityEngine.UI;
 
 namespace OpenMascotAI.GUI.Bootstrap
 {
-    /// <summary>UiRuntimeBootstrap의 진단 인자 부분(partial) — -settingstab.</summary>
+    /// <summary>UiRuntimeBootstrap의 진단 인자 부분(partial) — -settingstab·-logwindow.</summary>
     public static partial class UiRuntimeBootstrap
     {
         /// <summary>명령행에 -settingstab이 있으면 지연 뒤 설정 창을 열어 항목을 차례로 보여 준다. 없으면 아무것도 하지 않는다.</summary>
@@ -31,6 +32,27 @@ namespace OpenMascotAI.GUI.Bootstrap
             if (gm == null || ctx.SettingCtrl == null || ctx.SettingRt == null)
             { Debug.LogWarning("[DebugArgs] -settingstab — 설정 컨트롤러/루트 없음"); return; }
             gm.StartCoroutine(WalkSettingsTabs(ctx.SettingCtrl, ctx.SettingRt, entries, delay, step));
+        }
+
+        /// <summary>명령행에 -logwindow가 있으면 지연 뒤 로그 창을 열고 창 사각형을 로그로 남긴다. 없으면 아무것도 하지 않는다.</summary>
+        static void InstallDebugLogWindow(GameManager gm, InstallContext ctx)
+        {
+            var args = Environment.GetCommandLineArgs();
+            if (Array.IndexOf(args, "-logwindow") < 0) return;
+            float delay = ArgFloat(args, "-logwindowdelay", 8f), settle = ArgFloat(args, "-logwindowsettle", 4f);
+            if (gm == null || gm.LogController == null || ctx.LogRt == null)
+            { Debug.LogWarning("[DebugArgs] -logwindow — 로그 컨트롤러/루트 없음"); return; }
+            gm.StartCoroutine(ShowLogWindow(gm.LogController, ctx.LogRt, delay, settle));
+        }
+
+        /// <summary>delay초 뒤 로그 창을 열고(이미 열려 있으면 앞으로) settle초 뒤 화면 사각형을 로그로 남긴다.</summary>
+        static IEnumerator ShowLogWindow(OpenMascotAI.GUI.Log.LogController log, RectTransform logRt, float delay, float settle)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+            if (log == null) yield break;
+            log.OpenOrFocus();
+            yield return new WaitForSecondsRealtime(settle);
+            Debug.Log($"[DebugArgs] -logwindow shown rect={ScreenRectOf(logRt)}");
         }
 
         /// <summary>"-이름 값" 꼴의 실수 인자. 없거나 못 읽으면 기본값.</summary>

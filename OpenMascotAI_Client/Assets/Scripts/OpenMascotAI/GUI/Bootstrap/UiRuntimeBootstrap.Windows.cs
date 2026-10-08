@@ -175,6 +175,7 @@ namespace OpenMascotAI.GUI.Bootstrap
         /// - LogPanel/ToolBar/AllDeleteButton (Button) → LogController.AlertDisplay
         ///   (무인자 — 확인/취소는 씬 배선 DeleteAllLogs(bool)가 처리)
         /// - LogPanel/ChatScroll (ScrollRect) + LogPanel/ChatScroll/Viewport/Content
+        /// - LogPanel/SessionPane → LogController.BindSessionPane (대화 세션 목록, 2026-10-08 — 없으면 경고 한 줄)
         /// RebindChatView는 T6이 구운 값과 동일 참조라 실질 no-op이지만(기존 자식 이송
         /// 분기도 chatContainer == newChatContainer라 건너뛴다), 씬 참조가 드리프트했을
         /// 때 런타임에 바로잡는 안전망으로 유지한다.
@@ -220,6 +221,11 @@ namespace OpenMascotAI.GUI.Bootstrap
             else Debug.LogError("[UiBootstrap] LogPanel/ChatScroll 구조 결손 — 채팅 뷰 재배선 생략 "
                                 + $"(ChatScroll={chatScroll != null}, Content={content != null}, "
                                 + $"ScrollRect={scrollRect != null})");
+
+            // 대화 세션 패널(2026-10-08) — LogSessionPaneBaker가 굽는다. 없으면(구 씬) 세션 기능 없이 예전 로그창으로 동작한다.
+            var paneTr = logRt.Find(LogController.SessionPaneName) as RectTransform;
+            if (paneTr != null) logCtrl.BindSessionPane(paneTr);
+            else Debug.LogWarning("[UiBootstrap] LogPanel/" + LogController.SessionPaneName + " 미발견 (LogSessionPaneBaker 재실행 필요) — 대화 목록 배선 생략");
         }
 
         /// <summary>
