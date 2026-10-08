@@ -33,7 +33,8 @@ async def _call(fn, *args, **fallback):
     try:
         return await asyncio.to_thread(fn, *args)
     except Exception as e:      # noqa: BLE001 — 서비스는 예외를 내지 않지만 응답은 반드시 보낸다
-        logger.warning(f"⚠️ 세션 op {fn.__name__} 실패 (ok=false로 응답): {e}")   # loc-ignore
+        # 이름은 getattr로 — except 안에서 또 터지면 응답이 안 나가 클라가 기다린다(대역 객체 대비)
+        logger.warning(f"⚠️ 세션 op {getattr(fn, '__name__', repr(fn))} 실패 (ok=false로 응답): {e}")   # loc-ignore
         return {"ok": False, "error": str(e), **fallback}
 
 
