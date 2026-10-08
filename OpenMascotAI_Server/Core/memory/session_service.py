@@ -31,10 +31,11 @@ def _fail(error, **extra) -> dict:
 
 
 def auto_title(user_text) -> str:
-    """첫 사용자 말 → 자동 제목: 줄바꿈·연속 공백을 공백 하나로, 앞뒤 공백 제거, 앞 TITLE_AUTO_CHARS자. 비면 ""(제목을 채우지 않는다)."""
+    """첫 사용자 말 → 자동 제목: 제어 문자(C0·DEL)는 지우고, 줄바꿈·연속 공백을 공백 하나로, 앞뒤 공백 제거, 앞 TITLE_AUTO_CHARS자.
+    비면 ""(제목을 채우지 않는다). 붙여 넣은 채팅 문장의 제어 문자가 제목에 들어가지 않게 clean_title과 같은 규칙을 쓴다."""
     if not isinstance(user_text, str):
         return ""
-    return _WS.sub(" ", user_text).strip()[:TITLE_AUTO_CHARS]
+    return _WS.sub(" ", _CONTROL.sub("", user_text)).strip()[:TITLE_AUTO_CHARS]
 
 
 def clean_title(title):

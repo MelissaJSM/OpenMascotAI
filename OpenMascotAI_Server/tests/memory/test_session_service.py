@@ -21,6 +21,7 @@ def test_auto_title_rules():
     assert session_service.auto_title("  오늘\n뭐 먹지?   라면  ") == "오늘 뭐 먹지? 라면"
     assert session_service.auto_title("가" * 40) == "가" * session_service.TITLE_AUTO_CHARS
     assert session_service.auto_title("   ") == "" and session_service.auto_title(None) == ""
+    assert session_service.auto_title("안녕\x00하세요\x7f") == "안녕하세요"        # 제어 문자는 지운다
 
 
 def test_clean_title_rules():
