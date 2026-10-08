@@ -97,15 +97,18 @@ If the content is wrong, fix it with **Edit**; if it is not needed, **Delete** i
 
 Pressing **Reset chat logs** in the DB tab deletes the extracted memories along with the conversations. Manual items and notes survive that too.
 
-## Start a new conversation
+## Conversation sessions
 
-Use this when you want to change the subject. Chat history and memories stay as they are; only the recent conversation the character follows is cleared. From the next message on, the character starts fresh instead of being pulled along by the earlier talk.
+Conversations are divided into **sessions**. A session is one thread of conversation: the character carries on only from the session that is open and never drags in talk from another one. Memory (automatically extracted items and your notes) is shared across sessions, so a fact told in any session is used in all of them.
 
-You can do it from the client's tray and character right-click menus, and with **Start a new conversation** in this tab. Pressed while the character is answering, it takes effect once that answer is finished.
+**Start a new conversation** opens a new session. You can do it from the client's tray and character right-click menus, from **+ New chat** on the left of the log window, and with **Start a new conversation** on the **Conversation sessions** card in this tab. Pressed while the character is answering, it takes effect once that answer is finished. If nothing has been said in the current session yet, no new one is made; the current one is reused.
 
-- Chat history is not deleted. The client's log window draws a divider where the new conversation began.
-- Memories extracted from the earlier conversation change to `In prompt` and keep being passed along. The character does not forget what it learned.
-- The same divider is drawn where old parts of a long conversation scroll out on their own.
+- Earlier sessions are not deleted. Go back to one from the list on the left of the client's log window or with **Switch** on this card and continue it. The switch applies from the next message on; close and reopen an open log window to see it.
+- A session's title is the start of its first message (24 characters). Change it with **Rename** on the card or **Rename** in the log window's right-click menu (1 to 40 characters).
+- Memories extracted from an earlier session change to `In prompt` and keep being passed along. The character does not forget what it learned. `In window (hidden)` applies only while the source conversation is still inside the history window of the **current** session.
+- **Delete** on the card removes that session's conversation and the memories extracted from it. Manual items and notes stay. An automatic backup is made right before ([Data and updates](maintenance.md)). Deleting the current session makes the most recent one current; deleting the last one creates a new empty session.
+- When a long conversation's oldest part scrolls out on its own, that happens inside its own session, and the log window draws a divider there.
+- `Current conversation boundary` in the status line is where the part the character carries on from starts in the current session.
 
 ## First greeting of the day
 

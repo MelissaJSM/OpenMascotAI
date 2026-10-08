@@ -32,7 +32,7 @@ The first answer is late because the model is loading. If it stays slow after th
 Write that habit into **Taboos** in the Character tab and generate the concept again. Also check that LoRA in the LLM tab is not `(None)`.
 
 **I want to change the subject and start over.**
-Use **New conversation** in the tray menu or the character's right-click menu. Chat history and memories stay; only the recent conversation the character carries on from is cleared ([Memory](server/memory.md)).
+Use **New conversation** in the tray menu or the character's right-click menu, or **+ New chat** on the left of the log window. The current conversation stays in the list and a new one opens; memories stay as they are. To go back to an earlier conversation, click it in the list on the left of the log window ([Memory](server/memory.md)).
 
 **The character suddenly brings up something else mid-conversation.**
 With RealTalk on, it looks at your screen and speaks up. Turn it off in the tray menu or lower the [Talk frequency](tuning/realtalk.md). For a short break use **Quiet for 30 min** or **Quiet for 1 hour** in the tray; for set hours or programs, use **Do not disturb** in the settings window's **Other** tab.

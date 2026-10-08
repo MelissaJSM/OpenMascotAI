@@ -64,8 +64,8 @@ A few more things are blocked.
 
 | Location | What |
 |---|---|
-| `data/lucia.db` | Conversations, memories, all settings, character profiles and your voice enrollment (voice features). The one file to back up |
-| `data/backups/` | Automatic database backups. Made once a day and right before all chat history is deleted or server settings are reset; the newest 7 (adjustable) are kept. Each holds everything in the file above |
+| `data/lucia.db` | Conversations and the list of conversation sessions (titles and times), memories, all settings, character profiles and your voice enrollment (voice features). The one file to back up |
+| `data/backups/` | Automatic database backups. Made once a day and right before all chat history is deleted, a conversation session is deleted or server settings are reset; the newest 7 (adjustable) are kept. Each holds everything in the file above |
 | `data/lucia-pre-restore-*.db` | A copy of the database taken right before a DB restore. Never deleted automatically |
 | `data/logs/server.log` | The System log, only when the diagnostic log file is on. Off at first. Starts a new file at 1MB and keeps up to three older ones |
 | `data/secrets.json` | API keys and the access token. Encrypted with your Windows account, so unreadable from another account or computer |

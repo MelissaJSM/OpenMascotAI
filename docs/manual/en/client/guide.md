@@ -63,7 +63,7 @@ Click the icon in the notification area at the right of the taskbar. Either mous
 
 | Item | What it does |
 |---|---|
-| New conversation | After a confirmation, starts the conversation the character carries on with afresh. The log is kept |
+| New conversation | After a confirmation, opens a new conversation. The current one stays in the list on the left of the log window, and you can go back to it any time |
 | Screen capture | Captures the whole screen to attach to your next message. Same as the **Screen capture** shortcut |
 
 **Listening, speaking and speaking up first** — a check mark shows the current state.
@@ -258,10 +258,10 @@ Replies are spoken **sentence by sentence as each one is finished**. Even a long
 | Cut a reply short | The `X` at the top right of the bubble, or Esc when no window is open. It also works on the `Thinking…` bubble that appears right after you send. The voice stops too |
 | Say something else without waiting | Just send it. The reply in progress is cut off |
 | Make it think harder | **Thinking mode** in the tray menu |
-| Change the subject and start fresh | **New conversation** in the tray menu or the character's right-click menu |
+| Change the subject and start fresh | **New conversation** in the tray menu or the character's right-click menu, or **+ New chat** on the left of the log window |
 | Chat in text only, without voice | **Quiet mode** in the tray menu |
 
-Choosing **New conversation** opens a card that says `Past conversations stay in the log, but the character only carries on from what is said from this point.` Press **New conversation** on the card and, from the next message on, the character starts fresh instead of being pulled along by the earlier conversation. The chat log and the memories taken from it stay as they are, and the log window draws the `The character remembers the chat from here` line at that point. Pressed while the character is answering, it takes effect once that answer ends, and a bubble tells you the result. It cannot be pressed while locked. If the client is connected to an older server without this feature, a notice says after a while that the server did not answer. If a server that has the feature is just busy, a notice first says the answer is late, and the result follows when it arrives.
+Choosing **New conversation** opens a card that says `The current conversation stays in the list and a new one starts. You can return to it any time from the log window.` Press **New conversation** on the card and a new conversation opens; from the next message on, the character starts fresh instead of being pulled along by the earlier one. Everything said so far stays in the list on the left of the log window, and clicking it there takes you back to that conversation to continue it. Memories taken from any conversation are shared by all of them, so the new conversation uses them too. Pressing it again in a new conversation where nothing has been said yet does not create another one; a bubble says `This is already a new conversation.` Pressed while the character is answering, it takes effect once that answer ends, and a bubble tells you the result. It cannot be pressed while locked. If the client is connected to an older server without this feature, a notice says after a while that the server did not answer. If a server that has the feature is just busy, a notice first says the answer is late, and the result follows when it arrives.
 
 With **Quiet mode** on, the server makes no voice and sends only text and expressions. Use it at night or during a meeting. While it is on, RealTalk, alert detection and the first greeting of the day also come as text only, and any voice the server still sends is not played. The setting is saved, so it stays on after the program restarts.
 
@@ -508,11 +508,13 @@ Past conversations are shown as speech bubbles. Open it with **Log** in the tray
 
 ![Log window](../images/client/log.png)
 
+The **conversation list** on the left stacks your conversations, newest first. Each line is one conversation and shows its title (the start of the first message; you can change it), the time of the last activity and the number of messages; the conversation you are in is highlighted in purple. Click another line to switch to it: the right side shows that conversation, and from the next message on the character continues that thread. **+ New chat** at the top opens a new conversation right away, without a confirmation (the same as **New conversation** in the tray). Right-click a line for **Rename** (the line turns into a text box; Enter confirms, clicking elsewhere cancels; 1 to 40 characters) and **Delete this conversation** (after a confirmation, deletes that conversation and the memories extracted from it). Things the character says first through RealTalk or alert detection, and the first greeting of the day, are recorded in whichever conversation is open at the time. Connected to an older server without conversation lists, the list area says `This server does not support the conversation list` and everything else works as before. If you switch conversations in the control panel's Memory tab, an open log window does not know; close and reopen it.
+
 **Show chat only** keeps just what you and the character said, hiding internal entries such as RealTalk's screen observations and alert detections. Those entries show a small `Spoke first after seeing the screen or a notification` instead of a bubble on your side.
 
 Type a word into the **search box** in the middle of the toolbar and press Enter to see only the conversations that contain it, with the matches highlighted. It searches the conversation log on the server and ignores the case of English letters. Clearing the box brings back the full list, and the log window always opens with the full list.
 
-The `The character remembers the chat from here` line marks where the stretch of conversation the character currently keeps in mind begins. As a conversation grows long the server trims the oldest part, so this line moves down. **New conversation** moves the line to that point (the bottom of the list), and an open log window reloads to show it right away. Conversations above the line stay in the log, and the memories extracted from them stay too. The line appears when the server version reports this boundary.
+The `The character remembers the chat from here` line marks where the stretch of conversation the character currently keeps in mind begins. As a conversation grows long the server trims the oldest part, so this line moves down. Each conversation has its own line, so picking another conversation in the list on the left shows that one's line. Conversations above the line stay in the log, and the memories extracted from them stay too. The line appears when the server version reports this boundary.
 
 Right-click an entry to open a menu right there.
 
@@ -524,7 +526,7 @@ Right-click an entry to open a menu right there.
 | Delete this entry | Deletes that single line after a confirmation. Memories extracted from that conversation are deleted too |
 | Reset position and size | Returns the character's position and size to the defaults. Also in the character's right-click menu and the tray menu |
 
-**Delete all** at the top right empties the whole log after a confirmation. Memories extracted from those conversations are deleted too, and this cannot be undone. Memories you wrote yourself are kept. Conversations are stored on the server, so they survive reinstalling the client. No emotion card appears while the log window is open.
+**Delete all** at the top right empties every conversation after a confirmation and leaves a single empty conversation in the list on the left. Memories extracted from those conversations are deleted too, and this cannot be undone. Memories you wrote yourself are kept. Conversations are stored on the server, so they survive reinstalling the client. No emotion card appears while the log window is open.
 
 ## Lock and password
 

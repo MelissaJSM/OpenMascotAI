@@ -19,7 +19,7 @@ When restoring, the existing database is backed up automatically as `lucia-pre-r
 
 ## Automatic backup
 
-The **Automatic backup** card on the same tab copies the database on its own. Once a day when the control panel opens, right before all chat history is deleted (**Reset chat logs** on this tab, or deleting everything from the client's log window), and right before **Reset server settings**, it makes `lucia-auto-<date>-<time>.db` in `data/backups` in the server folder. The ones made right before a deletion end in `-clear-logs` or `-reset-settings`.
+The **Automatic backup** card on the same tab copies the database on its own. Once a day when the control panel opens, right before all chat history is deleted (**Reset chat logs** on this tab, or deleting everything from the client's log window), right before a single conversation session is deleted (**Delete** on the Memory tab's **Conversation sessions** card, or **Delete this conversation** in the client's log window), and right before **Reset server settings**, it makes `lucia-auto-<date>-<time>.db` in `data/backups` in the server folder. The ones made right before a deletion end in `-clear-logs`, `-delete-session` or `-reset-settings`.
 
 | Field | Meaning |
 |---|---|
@@ -41,6 +41,8 @@ To keep your conversations as readable text, press **Export conversation** on th
 | JSON (.json) | Moving the conversation into another program |
 
 Pick a start date and an end date under **Range** to export only that period. Both dates are included; leave one empty to go from the beginning or to the end, and both empty for everything. The file name carries the time of export, as in `openmascotai-chat-<date>-<time>.md`.
+
+Pick one session under **Conversation** to export only that conversation. **All** mixes every conversation in time order. The JSON format carries a `session_id` on every row so you can tell which conversation it came from.
 
 Markers left in the chat history are rewritten in plain words.
 
