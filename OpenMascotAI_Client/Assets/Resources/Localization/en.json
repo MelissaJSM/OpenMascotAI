@@ -3956,6 +3956,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터가 답하는 중이에요. 끝난 뒤 다시 해 주세요.",
+      "en": "The character is still answering. Please try again when it finishes.",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터가 있는 화면",
       "en": "Screen with the character",
       "ctx": ""

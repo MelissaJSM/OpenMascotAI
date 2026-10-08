@@ -39,6 +39,7 @@ namespace OpenMascotAI.GUI.Log
         private readonly List<SessionEntry> _sessions = new List<SessionEntry>();   // 마지막으로 받은 목록(정렬 뒤)
         private int _currentSessionId;                    // 보고 있는(=서버 현재) 세션. 0 = 아직 모름(구버전·응답 전)
         private bool _sessionsUnsupported;                // 구버전 서버 판정 결과
+        private bool _sessionListFailed;                  // 목록을 못 읽어 실패 안내 중 — 다음 log_added 푸시 때 다시 읽는다(OnSessionLogAdded)
         private readonly SessionSupportProbe _sessionProbe = new SessionSupportProbe();
         private Coroutine _sessionProbeCo;
         private int _sessionLoadSeq;                      // LoadSessions 호출 번호 — 늦은 응답 버리기(LoadFromServer의 _loadSeq와 같은 방식)
@@ -86,6 +87,7 @@ namespace OpenMascotAI.GUI.Log
             _sessions.Clear();
             _currentSessionId = 0;
             _sessionsUnsupported = false;
+            _sessionListFailed = false;
             SetNewButtonVisible(true);   // 구버전 판정으로 숨겼던 버튼을 되돌린다 — 다시 열어 또 구버전이면 프로브가 다시 숨긴다
             LockPane(false);
         }
@@ -139,7 +141,7 @@ namespace OpenMascotAI.GUI.Log
                     // 구버전 판정은 순서 규칙(OnLogQueryReplied)이 이미 했을 것이고, 여기는 목록만 못 읽은 것으로 안내한다.
                     StopSessionProbe();
                     _sessionProbe.Reset();
-                    if (!_sessionsUnsupported) { ClearSessionRows(); ShowSessionHint(SessionListView.HintLoadFailed); }
+                    if (!_sessionsUnsupported) { ClearSessionRows(); ShowSessionHint(SessionListView.HintLoadFailed); _sessionListFailed = true; }
                     return;
                 }
                 _sessionProbe.Answered();
@@ -150,11 +152,13 @@ namespace OpenMascotAI.GUI.Log
                 {
                     ClearSessionRows();
                     ShowSessionHint(SessionListView.HintLoadFailed);
+                    _sessionListFailed = true;
                     return;
                 }
                 _sessions.Clear();
                 _sessions.AddRange(SessionListView.Sort(reply.Sessions));
                 if (reply.CurrentSessionId > 0) _currentSessionId = reply.CurrentSessionId;
+                _sessionListFailed = false;
                 RenderSessionRows();
             });
         }
@@ -227,10 +231,25 @@ namespace OpenMascotAI.GUI.Log
 
         #region Switch / New (전환·새 대화)
 
-        /// <summary>행 클릭 — 현재 세션을 바꾸고(서버 포인터) 오른쪽 로그를 그 세션으로 다시 읽는다. 요청 중·같은 세션·이름 바꾸는 중이면 무시.</summary>
+        /// <summary>
+        /// 서버가 턴을 처리하는 중이면(ServerClient.IsBusyForSessionOps) 세션 요청을 보내지 않고 말풍선으로 안내한다. 전환·이름·삭제는 서버 연결 큐에서
+        /// 진행 중인 턴 뒤에 처리되는데 클라는 10초 RPC 타임아웃으로 실패 처리하므로(1005~1007), 그 뒤 서버가 조용히 수행해 창이 어긋난다
+        /// (전환이면 다음 말의 푸시가 세션 가드에 걸려 안 보인다). 거절했으면 true. 목록 읽기·"+ 새 대화"는 쓰지 않는다(새 대화는 자체 바쁨 인식 타임아웃).
+        /// </summary>
+        private bool RefuseIfServerBusy()
+        {
+            var server = GameManager.Instance != null ? GameManager.Instance.ServerClient : null;
+            if (server == null || !server.IsBusyForSessionOps) return false;
+            PendingNoticeRunner.Queue.EnqueueRepeatable(SessionListView.NoticeServerBusy);
+            return true;
+        }
+
+        /// <summary>행 클릭 — 현재 세션을 바꾸고(서버 포인터) 오른쪽 로그를 그 세션으로 다시 읽는다. 요청 중·같은 세션·이름 바꾸는 중이면 무시,
+        /// 서버가 턴을 처리하는 중이면 안내만(RefuseIfServerBusy).</summary>
         public void SwitchSession(int sessionId)
         {
             if (_paneBusy || sessionId <= 0 || sessionId == _currentSessionId || _renameField != null) return;
+            if (RefuseIfServerBusy()) return;
             LockPane(true);
             int op = _sessionOpSeq;
             _logRpc.SwitchSession(sessionId, reply =>
@@ -318,7 +337,7 @@ namespace OpenMascotAI.GUI.Log
             SubmitRenameText(_renameField.text);
         }
 
-        /// <summary>확정 — 입력칸을 거두고, 바뀐 제목(1~40자)이면 서버에 보낸다. 비었거나 같거나 너무 길면 아무것도 안 한다.</summary>
+        /// <summary>확정 — 입력칸을 거두고, 바뀐 제목(1~40자)이면 서버에 보낸다. 비었거나 같거나 너무 길면 아무것도 안 하고, 서버가 턴을 처리하는 중이면 안내만.</summary>
         private void SubmitRenameText(string text)
         {
             if (_renameDone) return;
@@ -334,6 +353,7 @@ namespace OpenMascotAI.GUI.Log
             int i = SessionListView.IndexOf(_sessions, id);
             string before = i >= 0 ? (_sessions[i].Title ?? "").Trim() : "";
             if (title.Length == 0 || title.Length > SessionListView.TitleMaxChars || title == before) return;
+            if (RefuseIfServerBusy()) return;
             LockPane(true);
             int op = _sessionOpSeq;
             _logRpc.RenameSession(id, title, reply =>
@@ -368,11 +388,12 @@ namespace OpenMascotAI.GUI.Log
         }
 
         /// <summary>확인을 받은 세션을 지운다 — 성공하면 목록을 다시 읽고, 응답의 현재 세션이 보고 있던 것과 다르거나(현재를 몰랐으면 포함) 보고 있던 세션을
-        /// 지웠으면(응답에 새 현재가 없어도 — 방어) 로그도 다시 읽는다.</summary>
+        /// 지웠으면(응답에 새 현재가 없어도 — 방어) 로그도 다시 읽는다. 서버가 턴을 처리하는 중이면 보내지 않고 안내만.</summary>
         private void DeleteSessionNow(int sessionId)
         {
             if (sessionId <= 0) return;
             OpenMascotAI.GUI.Widgets.ContextMenu.Close();
+            if (RefuseIfServerBusy()) return;
             LockPane(true);
             int op = _sessionOpSeq;
             _logRpc.DeleteSession(sessionId, reply =>
@@ -393,10 +414,11 @@ namespace OpenMascotAI.GUI.Log
 
         /// <summary>붙인 푸시 한 건을 목록에 반영 — 그 세션 행을 맨 위로·건수+1·시각. 현재 세션 제목이 비어 있었으면(첫 말) 서버가 채운 자동 제목을 다시 읽는다
         /// (먼저 말 건 관찰·알림 행은 서버가 제목을 만들지 않아 빼고 — 리얼톡만 있는 세션이 푸시마다 헛 RPC를 내지 않게).
-        /// 이름 바꾸는 중이면 다시 그리지 않는다(입력칸을 지키려고 — 다음 갱신 때 반영).</summary>
+        /// 이름 바꾸는 중이면 다시 그리지 않는다(입력칸을 지키려고 — 다음 갱신 때 반영). 목록을 못 읽은 상태(실패 안내 중)면 반영 대신 목록을 다시 읽는다(복구 경로).</summary>
         private void OnSessionLogAdded(LogData log)
         {
             if (log == null || _sessionsUnsupported || _sessionContent == null) return;
+            if (_sessionListFailed && !_paneBusy) { LoadSessions(); return; }   // 시간 초과·실패 뒤 — 서버가 다시 답할 수 있게 된 지금 목록을 새로 받는다
             int sid = log.session_id > 0 ? log.session_id : _currentSessionId;
             if (sid <= 0) return;
             bool touched = SessionListView.Touch(_sessions, sid, log.assistantTime);

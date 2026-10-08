@@ -175,6 +175,9 @@ namespace OpenMascotAI.Server
             => _isWaitingForChatResult || _isObservingBusy || _hasActiveAnswer || _deferredSpeech.Count > 0
                || (_greeting.Pending && Time.realtimeSinceStartup - _greetingSentAt < GreetingBusyWindowSec);
 
+        /// <summary>서버가 턴을 처리하는 중인가(채팅 대기·관찰 대기·인사 대기·재생·미룬 선톡) — 세션 op는 그동안 보내지 않는다(큐 뒤에 묶여 10초 타임아웃에 걸린다).</summary>
+        public bool IsBusyForSessionOps => ServerAheadOfNewConversation;
+
         #endregion
 
         #region S7 검토 (a) — 답변 재생 중 도착한 선톡 미루기

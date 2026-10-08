@@ -44,6 +44,9 @@ namespace OpenMascotAI.Server.Protocol
         public static string HintUnsupported => Loc.T("이 서버는 대화 목록을 지원하지 않아요");
         /// <summary>목록 응답이 실패·시간 초과했을 때의 안내.</summary>
         public static string HintLoadFailed => Loc.T("대화 목록을 읽지 못했어요");
+        /// <summary>서버가 턴을 처리하는 중이라 전환·이름 바꾸기·삭제를 보내지 않았을 때의 말풍선 안내 — 연결 큐에서 턴 뒤에 묶이면 10초 타임아웃으로
+        /// 실패 처리된 뒤 서버가 조용히 수행해 창이 어긋난다(LogController.Sessions).</summary>
+        public static string NoticeServerBusy => Loc.T("캐릭터가 답하는 중이에요. 끝난 뒤 다시 해 주세요.");
 
         /// <summary>표시 제목 — 비거나 공백뿐이면 EmptyTitle, 아니면 앞뒤 공백을 뗀 제목.</summary>
         public static string DisplayTitle(string title) => string.IsNullOrWhiteSpace(title) ? EmptyTitle : title.Trim();

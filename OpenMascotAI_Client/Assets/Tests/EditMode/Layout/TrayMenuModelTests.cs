@@ -238,7 +238,7 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         // ── 새 대화 시작(F3) ─────────────────────────────────────────────────────
-        // 트레이와 캐릭터 우클릭 메뉴(같은 표)에서 확인 카드를 띄운다. 서버의 대화 경계를 옮기므로 잠금 중에는 막는다(위치·크기 초기화와 같은 규칙).
+        // 트레이와 캐릭터 우클릭 메뉴(같은 표)에서 확인 카드를 띄운다. 새 세션을 여는 동작(이전 대화는 로그 창 목록에 남는다)이라 잠금 중에는 막는다(위치·크기 초기화와 같은 규칙).
 
         [Test]
         public void NewConversation_IsLockGatedAction_OpeningTheConversationGroup()

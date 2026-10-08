@@ -110,7 +110,7 @@ namespace OpenMascotAI.GUI.Bootstrap
                 CenterMascot = () => { if (unlocked() && drag != null) drag.ResetPlacement(); },
                 // 크기까지 처음으로(배율 1 + 중앙) — 로그창 말풍선 우클릭과 같은 델리게이트(C12). 위치·배율을 저장하므로 잠금 중엔 막는다.
                 ResetPlacement = () => { if (unlocked()) resetPlacement?.Invoke(); },
-                // 새 대화 시작(F3) — 확인 카드 → new_conversation. 서버의 대화 경계를 옮기므로 잠금 중엔 막는다(위치·크기 초기화와 같은 규칙).
+                // 새 대화 시작(F3) — 확인 카드 → new_conversation. 새 세션을 여는 동작(이전 대화는 로그 창 목록에 남는다)이라 잠금 중엔 막는다(위치·크기 초기화와 같은 규칙).
                 StartNewConversation = () => { if (unlocked()) BeginNewConversation(gm, server); },
                 // 조용한 모드(F10) — 목소리만 끈다. 설정창 밖 기록이라 Current에 쓰고 바로 저장한다(SettingsService.CarryOverExternalFields가 이월).
                 // 설정창이 열려 편집 중이면 Draft에도 같이 반영해야 확인 때 되돌아가지 않는다(자비스 토글과 같은 규칙).
@@ -257,9 +257,10 @@ namespace OpenMascotAI.GUI.Bootstrap
         const float TrayCaptureDelaySec = 0.4f;
 
         /// <summary>
-        /// 새 대화 시작(F3) — 미연결이면 바로 안내하고, 응답을 기다리는 요청이 있으면 그렇다고 알린 뒤, 확인 카드("지금까지의 대화는 기록에 남지만…")를
-        /// 띄운다. 확인하면 new_conversation을 보내고, 결과(시작됨·실패·시간 초과·늦음·미연결 — 늦음·시간 초과 뒤 실제 결과가 오면 그것도)는 말풍선 안내로(말하는 중이면 끝난 뒤), 시작됐으면 열린
-        /// 로그창을 다시 읽어 구분선("여기부터 캐릭터가 기억하는 대화", K7과 같은 선)을 새 경계에 긋는다. 카드가 없으면(베이커 미실행) 확인 없이 진행하지 않는다.
+        /// 새 대화 시작(F3) — 미연결이면 바로 안내하고, 응답을 기다리는 요청이 있으면 그렇다고 알린 뒤, 확인 카드("지금 대화는 목록에 남고 새 대화를 시작해요…")를
+        /// 띄운다. 확인하면 new_conversation을 보내 새 세션을 열고(이전 대화는 로그 창 왼쪽 목록에 남는다), 결과(시작됨·이미 새 대화·실패·시간 초과·늦음·미연결 — 늦음·시간 초과 뒤
+        /// 실제 결과가 오면 그것도)는 말풍선 안내로(말하는 중이면 끝난 뒤), 시작됐으면 열린 로그창(오른쪽 로그·왼쪽 대화 목록)을 다시 읽는다. 카드가 없으면(베이커 미실행)
+        /// 확인 없이 진행하지 않는다.
         /// </summary>
         static void BeginNewConversation(GameManager gm, ServerClient server)
         {

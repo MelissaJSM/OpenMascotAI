@@ -63,7 +63,13 @@ namespace OpenMascotAI.GUI.Log
             {
                 // 응답 도착 전에 패널이 닫혔거나 그사이 다시 조회했으면 무시(새 요청의 응답이 그린다 — 같은 검색어로 두 번 물어도 한 번만 그린다)
                 if (!_logsOpen || seq != _loadSeq) return;
-                if (reply.SessionId > 0) _currentSessionId = reply.SessionId;   // 이 목록의 세션(구버전 0이면 그대로)
+                // 이 목록의 세션(구버전 0이면 그대로). 바뀌었으면(웹에서 전환된 뒤 검색만 다시 읽은 경우 등) 왼쪽 강조도 따라간다 — 목록 자리에 안내 줄
+                // (목록 실패·구버전·연결 대기)이 떠 있으면 다시 그리지 않는다(RenderSessionRows가 안내를 지우고 빈 패널을 남긴다).
+                if (reply.SessionId > 0 && reply.SessionId != _currentSessionId)
+                {
+                    _currentSessionId = reply.SessionId;
+                    if (_sessionHint == null) RenderSessionRows();
+                }
                 // 구버전 판정 — session_list_result가 2초 안에 따라오는지(LogController.Sessions). 타임아웃·끊김 응답은 빼고 센다.
                 if (!reply.TimedOut) OnLogQueryReplied();   // 합성 응답은 서버 답이 아니다
 

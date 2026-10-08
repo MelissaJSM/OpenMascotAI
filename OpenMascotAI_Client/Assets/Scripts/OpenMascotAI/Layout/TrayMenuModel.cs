@@ -52,7 +52,7 @@ namespace OpenMascotAI.Layout
         /// <summary>캐릭터 위치와 크기를 처음으로(배율 1, 화면 중앙) — 로그창 말풍선 우클릭 '위치·크기 초기화'와 같은 동작(C12).
         /// 위치·배율을 설정 파일에 기록하므로 잠금 중에는 막는다.</summary>
         public Action ResetPlacement;
-        /// <summary>새 대화 시작(보고서 F3) — 확인 카드를 띄운다. 서버의 대화 경계를 옮기는 동작이라 잠금 중에는 막는다(위치·크기 초기화와 같은 규칙).</summary>
+        /// <summary>새 대화 시작(보고서 F3) — 확인 카드를 띄운다. 새 세션을 여는 동작(이전 대화는 로그 창 목록에 남는다)이라 잠금 중에는 막는다(위치·크기 초기화와 같은 규칙).</summary>
         public Action StartNewConversation;
         /// <summary>조용한 모드(보고서 F10) — 목소리만 끄고 글·표정은 그대로. 설정 파일에 기록하므로 잠금 중에는 막는다. 체크 상태는 QuietOn.</summary>
         public Action ToggleQuiet;
@@ -125,7 +125,7 @@ namespace OpenMascotAI.Layout
                 Act(Loc.T("가이드"), a.OpenGuide),
                 Sep(),
                 // ── 대화 ──
-                // 새 대화 시작(F3) — 확인 카드 뒤 서버의 대화 경계를 옮긴다. 잠금 중에는 막는다.
+                // 새 대화 시작(F3) — 확인 카드 뒤 새 세션을 연다(이전 대화는 로그 창 목록에 남는다). 잠금 중에는 막는다.
                 Act(Loc.T("새 대화 시작"), a.StartNewConversation),
                 // 화면 캡처(F8/C9) — 다음 메시지에 붙일 그림을 찍는다. 전역 핫키와 같은 경로·같은 판정이다.
                 // 잠긴 채 화면을 찍어 채팅 첨부로 넘기는 우회 통로가 되면 안 되므로 잠금 중에는 막는다.
