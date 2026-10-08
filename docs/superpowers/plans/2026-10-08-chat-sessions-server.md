@@ -2075,7 +2075,7 @@ async def record_log(user: str, assistant: str, emotion: str,
     """대화 로그 1행을 DB에 기록한다 (기존 Unity 클라이언트의 INSERT 이관).
 
     session_id(스펙 2026-10-08 §4-2): 턴이 시작 때 읽은 세션(fetch_chat_context의 view_info["session_id"]) — 답하는 도중 세션이
-    바뀌어도 그 턴의 기록은 원래 세션에 남는다. None이면(관찰·알림·첫 인사·단발 채팅) 기록 시점의 현재 세션.
+    바뀌어도 그 턴의 기록은 원래 세션에 남는다. None이면(관찰·알림·외부 트리거·첫 인사) 기록 시점의 현재 세션.
 
     ws가 있으면 저장된 행 그대로를 {op:"log_added", log:{...}}로 그 연결에 밀어 클라 로그창이 열려 있을 때 즉시 붙이게
     한다(2026-09-11). log는 log_query_result의 logs[] 원소와 같은 모양(LogData, session_id 포함).
