@@ -64,7 +64,8 @@ namespace OpenMascotAI.GUI.Log
                 // 응답 도착 전에 패널이 닫혔거나 그사이 다시 조회했으면 무시(새 요청의 응답이 그린다 — 같은 검색어로 두 번 물어도 한 번만 그린다)
                 if (!_logsOpen || seq != _loadSeq) return;
                 if (reply.SessionId > 0) _currentSessionId = reply.SessionId;   // 이 목록의 세션(구버전 0이면 그대로)
-                OnLogQueryReplied();   // 구버전 판정 — session_list_result가 2초 안에 따라오는지(LogController.Sessions)
+                // 구버전 판정 — session_list_result가 2초 안에 따라오는지(LogController.Sessions). 타임아웃·끊김 응답은 빼고 센다.
+                if (!reply.TimedOut) OnLogQueryReplied();   // 합성 응답은 서버 답이 아니다
 
                 var list = reply.Logs ?? new List<LogData>();
                 // q를 모르는 구버전 서버는 전체를 보낸다 — 같은 규칙(부분 일치, 대소문자 무시)으로 한 번 더 거른다.

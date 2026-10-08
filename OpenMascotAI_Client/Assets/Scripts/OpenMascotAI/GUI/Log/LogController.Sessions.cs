@@ -43,6 +43,7 @@ namespace OpenMascotAI.GUI.Log
         Coroutine _sessionProbeCo;
         int _sessionLoadSeq;                      // LoadSessions 호출 번호 — 늦은 응답 버리기(LoadFromServer의 _loadSeq와 같은 방식)
         bool _paneBusy;                           // 세션 요청 진행 중(전환·새로·이름·삭제)
+        int _sessionOpSeq;                        // 창을 닫을 때마다 +1 — 닫기 전에 보낸 전환·이름·삭제의 늦은 응답 버리기(새로 연 창의 잠금을 옛 응답이 풀지 않게)
         SessionRowId _renameRow;                  // 이름 바꾸는 중인 행
         TMP_InputField _renameField;              // 그 입력칸(검색 칸 복제)
         bool _renameDone;                         // 확정·취소를 한 번만(Enter의 onSubmit 뒤 onDeselect가 또 온다)
@@ -80,6 +81,7 @@ namespace OpenMascotAI.GUI.Log
             StopSessionProbe();
             _sessionProbe.Reset();
             ++_sessionLoadSeq;
+            ++_sessionOpSeq;
             ClearSessionRows();
             _sessions.Clear();
             _currentSessionId = 0;
@@ -131,7 +133,10 @@ namespace OpenMascotAI.GUI.Log
                 }
                 if (reply.TimedOut)
                 {
-                    // 10초 안전망 — 구버전 판정은 순서 규칙(OnLogQueryReplied)이 했을 것이고, 여기는 목록만 못 읽은 것으로 안내한다.
+                    // 10초 안전망(타임아웃·끊김) — 프로브를 무장 해제한다(이후 검색의 log_query_result가 유예를 시작하지 않게).
+                    // 구버전 판정은 순서 규칙(OnLogQueryReplied)이 이미 했을 것이고, 여기는 목록만 못 읽은 것으로 안내한다.
+                    StopSessionProbe();
+                    _sessionProbe.Reset();
                     if (!_sessionsUnsupported) { ClearSessionRows(); ShowSessionHint(SessionListView.HintLoadFailed); }
                     return;
                 }
@@ -223,10 +228,11 @@ namespace OpenMascotAI.GUI.Log
         {
             if (_paneBusy || sessionId <= 0 || sessionId == _currentSessionId || _renameField != null) return;
             LockPane(true);
+            int op = _sessionOpSeq;
             _logRpc.SwitchSession(sessionId, reply =>
             {
+                if (!_logsOpen || op != _sessionOpSeq) return;   // 닫혔거나 닫았다 다시 연 창 — 옛 응답은 버린다(잠금은 닫기가 이미 풀었다)
                 LockPane(false);
-                if (!_logsOpen) return;
                 if (!reply.Ok) { _actionManager.ErrorCharacterAction(1005, false); return; }
                 _currentSessionId = reply.SessionId > 0 ? reply.SessionId : sessionId;
                 RenderSessionRows();
@@ -245,11 +251,12 @@ namespace OpenMascotAI.GUI.Log
                 queue.EnqueueRepeatable(NewConversationRequest.Notice(NewConversationOutcome.NotConnected));
                 return;
             }
-            if (server.NewConversationPending || _paneBusy)
+            if (server.NewConversationPending)
             {
                 queue.EnqueueRepeatable(NewConversationRequest.AlreadyPendingNotice);
                 return;
             }
+            if (_paneBusy) return;   // 전환·이름·삭제 요청 중 — 패널이 잠겨 UI로는 닿지 않고, '새 대화를 시작하는 중' 안내는 맞지 않아 조용히
             CancelRename();
             LockPane(true);
             bool sent = server.RequestNewConversation(outcome =>
@@ -325,10 +332,11 @@ namespace OpenMascotAI.GUI.Log
             string before = i >= 0 ? (_sessions[i].Title ?? "").Trim() : "";
             if (title.Length == 0 || title.Length > SessionListView.TitleMaxChars || title == before) return;
             LockPane(true);
+            int op = _sessionOpSeq;
             _logRpc.RenameSession(id, title, reply =>
             {
+                if (!_logsOpen || op != _sessionOpSeq) return;   // 닫혔거나 닫았다 다시 연 창 — 옛 응답은 버린다(잠금은 닫기가 이미 풀었다)
                 LockPane(false);
-                if (!_logsOpen) return;
                 if (!reply.Ok) { _actionManager.ErrorCharacterAction(1006, false); return; }
                 int j = SessionListView.IndexOf(_sessions, id);
                 if (j >= 0) _sessions[j].Title = string.IsNullOrEmpty(reply.Title) ? title : reply.Title;
@@ -356,21 +364,23 @@ namespace OpenMascotAI.GUI.Log
             ShowDeleteConfirm();
         }
 
-        /// <summary>확인을 받은 세션을 지운다 — 성공하면 목록을 다시 읽고, 현재 세션을 지웠으면 응답의 새 현재 세션으로 로그도 다시 읽는다.</summary>
+        /// <summary>확인을 받은 세션을 지운다 — 성공하면 목록을 다시 읽고, 응답의 현재 세션이 보고 있던 것과 다르면(현재를 지웠거나 현재를 몰랐으면)
+        /// 그 세션으로 로그도 다시 읽는다.</summary>
         private void DeleteSessionNow(int sessionId)
         {
             if (sessionId <= 0) return;
             OpenMascotAI.GUI.Widgets.ContextMenu.Close();
             LockPane(true);
+            int op = _sessionOpSeq;
             _logRpc.DeleteSession(sessionId, reply =>
             {
+                if (!_logsOpen || op != _sessionOpSeq) return;   // 닫혔거나 닫았다 다시 연 창 — 옛 응답은 버린다(잠금은 닫기가 이미 풀었다)
                 LockPane(false);
-                if (!_logsOpen) return;
                 if (!reply.Ok) { _actionManager.ErrorCharacterAction(1007, false); return; }
-                bool deletedCurrent = sessionId == _currentSessionId;
+                bool currentChanged = reply.CurrentSessionId > 0 && reply.CurrentSessionId != _currentSessionId;
                 if (reply.CurrentSessionId > 0) _currentSessionId = reply.CurrentSessionId;
                 LoadSessions();
-                if (deletedCurrent) LoadFromServer();
+                if (currentChanged) LoadFromServer();
             });
         }
 

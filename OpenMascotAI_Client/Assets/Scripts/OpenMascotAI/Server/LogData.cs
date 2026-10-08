@@ -55,7 +55,7 @@ namespace OpenMascotAI.Server
 
     /// <summary>
     /// log_query 응답 한 번(C12) — 행 목록·상한 잘림 여부·대화 경계 log id(선택, 구버전 서버는 null). LogRpcClient가 로그창에 넘긴다.
-    /// 타임아웃·미연결이면 빈 목록·false·null.
+    /// 타임아웃·끊김이면 빈 목록·false·null에 TimedOut=true, 보내기 전 미연결이면 같은 빈 응답에 TimedOut=false.
     /// </summary>
     public sealed class LogQueryReply
     {
@@ -67,6 +67,8 @@ namespace OpenMascotAI.Server
         public int? WindowStart;
         /// <summary>이 목록의 대화 세션 id(log_query_result.session_id). 구버전 서버·실패면 0.</summary>
         public int SessionId;
+        /// <summary>응답 없이 10초가 지났거나 끊겼다(합성 응답 — 구버전 판정에 쓰지 않는다).</summary>
+        public bool TimedOut;
     }
 
     // ServerSettingData 클래스는 MySQL 직접 접근 제거(2026-08-07)로 참조가 0건이 되어 삭제됨
