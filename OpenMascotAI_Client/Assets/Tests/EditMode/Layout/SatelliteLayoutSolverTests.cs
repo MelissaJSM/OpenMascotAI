@@ -94,7 +94,7 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
-        public void Speech_Centered_StacksRightOfCharacter_InputAtTopLine()
+        public void Speech_Centered_StacksRightOfCharacter_BubbleAtTopLine()
         {
             var input = BaseInput();
             input.CharacterRect = new Rect(860f, 100f, 200f, 480f);   // 위로 쌓을 자리가 넉넉한 높이
@@ -108,9 +108,10 @@ namespace OpenMascotAI.Layout.Tests
             // 위에서부터 Emotion → Bubble → Input 순서
             Assert.That(r.EmotionRect.yMin, Is.GreaterThan(r.BubbleRect.yMax - 0.01f));
             Assert.That(r.BubbleRect.yMin, Is.GreaterThan(r.InputRect.yMax - 0.01f));
-            // 기준선(머리 윗선이 없으면 캐릭터 상단) = 입력창 윗변, 말풍선은 그 위(머리 기준 배치 — SatelliteHeadAnchorTests)
-            Assert.That(r.InputRect.yMax, Is.EqualTo(input.CharacterRect.yMax).Within(0.01f));
-            Assert.That(r.BubbleRect.yMin, Is.EqualTo(input.CharacterRect.yMax + input.Spacing).Within(0.01f));
+            // 말풍선이 있으면 기준선(머리 윗선이 없으면 캐릭터 상단) = 말풍선 윗변, 입력창은 그 아래(머리 기준 배치 — SatelliteHeadAnchorTests)
+            float bubbleTop = input.CharacterRect.yMax - SatelliteLayoutSolver.BubbleTopBelowLine(input.Spacing);
+            Assert.That(r.BubbleRect.yMax, Is.EqualTo(bubbleTop).Within(0.01f));
+            Assert.That(r.InputRect.yMax, Is.EqualTo(bubbleTop - input.BubbleSize.y - input.Spacing).Within(0.01f));
         }
 
         [Test]
@@ -144,9 +145,9 @@ namespace OpenMascotAI.Layout.Tests
             var input = BaseInput();
             input.EmotionVisible = false;
             var r = SatelliteLayoutSolver.Solve(input);
-            // 이모지가 없으면 말풍선이 스택 최상단 — 기준선 바로 위에서 시작해 자기 높이만큼만 올라간다
-            Assert.That(r.BubbleRect.yMin, Is.EqualTo(input.CharacterRect.yMax + input.Spacing).Within(0.01f));
-            Assert.That(r.BubbleRect.yMax, Is.EqualTo(input.CharacterRect.yMax + input.Spacing + input.BubbleSize.y).Within(0.01f));
+            // 이모지가 없으면 말풍선이 스택 최상단 — 윗변이 기준선이고 입력창은 바로 아래
+            Assert.That(r.BubbleRect.yMax, Is.EqualTo(input.CharacterRect.yMax - SatelliteLayoutSolver.BubbleTopBelowLine(input.Spacing)).Within(0.01f));
+            Assert.That(r.InputRect.yMax, Is.EqualTo(r.BubbleRect.yMin - input.Spacing).Within(0.01f));
         }
 
         [Test]

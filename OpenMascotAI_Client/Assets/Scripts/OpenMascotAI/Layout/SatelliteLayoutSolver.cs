@@ -17,6 +17,18 @@ namespace OpenMascotAI.Layout
         /// 감정 카드 꼬리 높이(ThinkBalloonGeometry.TailHeight)의 근거 — 리터럴은 여기 하나뿐이다.</summary>
         public const float DefaultSpacing = 8f;
 
+        /// <summary>
+        /// 감정 카드 꼬리가 머리 윗선보다 이만큼 아래를 가리키게 스택을 내린다(px) — 꼬리가 머리 위 허공이 아니라 머리를 가리키게(2026-10-08).
+        /// 머리 높이는 이 화면에서 80px 이상이라 24px이면 어느 캐릭터든 머리 안쪽이다.
+        /// </summary>
+        public const float CardTailBelowHeadTop = 24f;
+
+        /// <summary>
+        /// 말풍선이 뜰 때 말풍선 윗변이 기준선보다 내려가는 거리 — 그 위에 감정 카드를 올리면 카드 꼬리(카드 아랫변 + TailBottomOffset)가
+        /// 기준선 - <see cref="CardTailBelowHeadTop"/>에 온다. 카드가 없을 때도 같은 자리라 카드가 뜨고 져도 말풍선은 움직이지 않는다.
+        /// </summary>
+        public static float BubbleTopBelowLine(float spacing) => ThinkBalloonGeometry.TailBottomOffset + spacing + CardTailBelowHeadTop;
+
         /// <summary>직전 방향을 뒤집으려면 반대쪽 공간이 이 배율 이상 넓어야 한다.</summary>
         public const float HysteresisRatio = 1.5f;
 
@@ -54,9 +66,13 @@ namespace OpenMascotAI.Layout
         }
 
         /// <summary>
-        /// 말풍선 스택(위에서부터 감정 카드 → 말풍선 → 입력창) 배치 — 머리 기준(2026-10-06).
-        /// 세로: 입력창 윗변을 기준선(머리 윗선, 없거나 믿기 어려우면 캐릭터 사각형 윗변)에 맞추고 말풍선·카드는 그 위로 쌓는다.
-        /// 그래서 말풍선이 뜨고 져도 입력창은 제자리이고, 몸통 옆이 아니라 머리 옆·위에 모인다. 화면 밖으로 나가면 스택을 통째로 안으로 민다.
+        /// 말풍선 스택(위에서부터 감정 카드 → 말풍선 → 입력창) 배치 — 머리 기준(2026-10-06), 말풍선 따라 내려가는 입력창(2026-10-08).
+        /// 세로: 기준선 = 머리 윗선(없거나 믿기 어려우면 캐릭터 사각형 윗변).
+        ///   - 말풍선이 없으면 입력창 윗변을 기준선에 맞추고 감정 카드는 그 위에 둔다(입력창만 있을 때는 머리 옆 위쪽).
+        ///   - 말풍선이 뜨면 말풍선을 얼굴 옆으로 내리고(윗변 = 기준선 - BubbleTopBelowLine — 위에 얹힌 감정 카드의 꼬리가 머리를 가리키는 높이),
+        ///     입력창은 말풍선 아래로 함께 내려간다(카드는 말풍선 위).
+        ///     입력창 윗변을 기준선에 고정하고 말풍선을 그 위로 쌓던 때는 말풍선이 머리보다 위에 떠서 캐릭터 대각선 위로 보였다(2026-10-08 제보).
+        ///   화면 밖으로 나가면 스택을 통째로 안으로 민다.
         /// 가로: 스택이 차지하는 높이 구간의 실루엣 바로 옆 — 캐릭터 전체 사각형 옆에 두면 트윈테일·망토처럼 아래가 넓은 캐릭터에서
         /// 머리 옆 UI가 그 폭만큼 멀어진다. 실루엣이 없거나 그 구간에 걸치는 부분이 없으면 캐릭터 사각형 옆.
         /// 가시성 false인 요소의 Rect는 기본값(무효)으로 남는다 — 소비자는 배치 결과를 쓰기 전에
@@ -83,12 +99,14 @@ namespace OpenMascotAI.Layout
             }
             if (stackHeight > 0f) stackHeight -= input.Spacing;
 
-            // 기준선에 입력창 윗변이 오도록 스택 윗변을 정한다(입력창이 없으면 맨 아래 요소의 아랫변이 기준선).
+            // 기준선에 말풍선 윗변(말풍선이 있을 때) 또는 입력창 윗변이 오도록 스택 윗변을 정한다.
             // 머리 윗선이 캐릭터 사각형의 아래 절반에 있으면 믿지 않는다 — 얼굴 추정이 빗나간 2D 모델이나 눕힌 3D(시야각)에서
             // 입력창이 몸 한가운데 높이에 매달리느니 사각형 윗변이 낫다.
             bool headTopUsable = input.HasHeadTop && input.HeadTopY >= input.CharacterRect.center.y;
             float line = headTopUsable ? input.HeadTopY : input.CharacterRect.yMax;
-            float wantedTop = line - (input.InputVisible ? input.InputSize.y : 0f) + stackHeight;
+            float wantedTop = input.BubbleVisible
+                ? line - BubbleTopBelowLine(input.Spacing) + (input.EmotionVisible ? input.EmotionSize.y + input.Spacing : 0f)   // 카드 꼬리가 머리를 가리키는 높이
+                : line - (input.InputVisible ? input.InputSize.y : 0f) + stackHeight;       // 입력창 윗변 = 기준선(없으면 맨 아래 요소의 아랫변)
             // 스택이 화면보다 클 때도 "스택 상단 가시 우선"으로 결정론화.
             float top = Mathf.Min(
                 Mathf.Max(wantedTop, input.EdgeMargin + stackHeight),

@@ -11,8 +11,8 @@ This document covers everything on the character side. For server settings, see 
 Four things.
 
 - **The character** — sits on your desktop, always above other windows.
-- **The input box** — beside the character's head. Type here to talk.
-- **The speech bubble** — where replies appear, right above the input box. Close it with the `X` at the top right.
+- **The input box** — beside the character's head. When the speech bubble appears, it moves down below the bubble. Type here to talk.
+- **The speech bubble** — where replies appear, beside the character's face right above the input box. Close it with the `X` at the top right.
 - **The emotion card** — the small face above the bubble, showing the character's current mood. It disappears by itself once the reply is finished.
 
 Down in the corner are the **status lights**, small icons showing whether the server is connected and whether the microphone, RealTalk and Thinking mode are on. **Show status lights on left** in the tray menu moves them to the other side.
