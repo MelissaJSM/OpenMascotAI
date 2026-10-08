@@ -1676,7 +1676,7 @@ namespace OpenMascotAI.GUI.Log
             SessionRowBuilder.EndRename(row, field);
         }
 
-        /// <summary>'이 대화 삭제' — 기존 확인 카드(AllDeleteAlert)를 세션 모드 문구로 띄운다. 답은 DeleteAllLogs(bool)이 받는다.</summary>
+        /// <summary>'이 대화 삭제' — 기존 확인 카드(AllDeleteAlert)를 세션 모드 문구로 띄운다. 답은 DeleteAllLogs(bool)이 받아 LastAnsweredSessionId로 DeleteSessionNow를 부른다.</summary>
         private void ConfirmDeleteSession(int sessionId)
         {
             if (_paneBusy || !_deletePrompt.BeginSession(sessionId)) return;
@@ -1764,23 +1764,24 @@ namespace OpenMascotAI.GUI.Log
 ```
 `AppendNow`의 첫 두 줄을:
 ```csharp
-            if (!LogLiveView.ShouldAppend(KnownIds(), log.id, log.session_id, _currentSessionId)) return;   // 다른 세션의 푸시는 붙이지 않는다
+            if (!LogLiveView.ShouldAppend(KnownIds(), log.id, log.session_id, _currentSessionId)) return;   // 다른 세션·중복 푸시는 거른다
+            OnSessionLogAdded(log);  // 왼쪽 목록 반영(맨 위로·건수·자동 제목) — 검색으로 숨는 행도 목록에는 반영한다
             if (!LogSearch.Matches(log.user, log.assistant, _query)) return;   // 검색 중이면 결과에 드는 새 대화만 붙인다(C12)
             _lastLogData.Add(log);   // '대화만 보기' 재그리기·중복 판정의 기준 목록에도 편입
-            OnSessionLogAdded(log);  // 왼쪽 목록 반영(맨 위로·건수·자동 제목)
 ```
 머리글 주석에 "세션(2026-10-08): 응답의 session_id를 기억하고 다른 세션의 푸시는 거른다" 한 구절.
 
 - [ ] **Step 5: `LogController.Deletion.cs` 수정**
 
-`DeleteAllLogs`에서 `if (action == LogDeleteAction.DeleteOne) {…}` 블록 뒤에:
+`DeleteAllLogs`에서 `if (action == LogDeleteAction.DeleteOne) {…}` 블록 뒤, Task 1 후속이 넣은 `if (action != LogDeleteAction.DeleteAll) return;` 가드 **앞**에:
 ```csharp
             if (action == LogDeleteAction.DeleteSession)
             {
-                DeleteSessionNow(_deletePrompt.LastAnsweredId);   // 왼쪽 목록의 '이 대화 삭제'(LogController.Sessions)
+                DeleteSessionNow(_deletePrompt.LastAnsweredSessionId);   // 왼쪽 목록의 '이 대화 삭제'(LogController.Sessions)
                 return;
             }
 ```
+(그 가드의 주석 "세션 삭제 분기는 LogController.Sessions(2026-10-08)가 넣는다"는 지운다.)
 전체 삭제 성공 분기(`DeleteAllprefabs(); _lastLogData?.Clear(); ShowEmptyHint(...)`) 끝에:
 ```csharp
                     _currentSessionId = 0;   // 서버가 세션을 전부 지우고 빈 세션 하나를 새로 만들었다 — 목록을 다시 읽는다
