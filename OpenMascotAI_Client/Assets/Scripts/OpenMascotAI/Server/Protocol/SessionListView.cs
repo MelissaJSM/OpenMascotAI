@@ -36,7 +36,7 @@ namespace OpenMascotAI.Server.Protocol
         /// <summary>손 제목 상한(서버 session_service.TITLE_MAX_CHARS와 같다).</summary>
         public const int TitleMaxChars = 40;
 
-        static readonly string[] TimeFormats = { "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss.fff", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd HH:mm" };
+        const string TimeFormat = "yyyy-MM-dd HH:mm:ss";   // 서버 _now_str이 내는 유일한 모양 — Sort의 서수 비교도 이 모양을 전제로 한다
 
         /// <summary>제목이 비었을 때(아직 아무 말도 안 한 세션) 보이는 이름.</summary>
         public static string EmptyTitle => Loc.T("새 대화");
@@ -64,9 +64,9 @@ namespace OpenMascotAI.Server.Protocol
             return list;
         }
 
-        /// <summary>서버 시각 문자열 해석(형식 몇 가지 허용). 실패면 false.</summary>
+        /// <summary>서버 시각 문자열("yyyy-MM-dd HH:mm:ss") 해석. 다른 모양이거나 실패면 false.</summary>
         public static bool TryParseTime(string text, out DateTime time)
-            => DateTime.TryParseExact((text ?? "").Trim(), TimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
+            => DateTime.TryParseExact((text ?? "").Trim(), TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
 
         /// <summary>보조 줄의 시각 — 오늘이면 "HH:mm", 올해면 "M/d", 그 외 "yyyy-MM-dd", 해석 실패면 "".</summary>
         public static string TimeLabel(string updatedAt, DateTime now)
@@ -94,7 +94,8 @@ namespace OpenMascotAI.Server.Protocol
             return -1;
         }
 
-        /// <summary>log_added 푸시 반영 — 그 세션 행을 맨 위로 올리고 건수를 1 늘리며, 시각이 있으면 마지막 활동 시각으로 쓴다. 목록에 없으면 false.</summary>
+        /// <summary>log_added 푸시 반영 — 그 세션 행을 맨 위로 올리고 건수를 1 늘리며, 시각이 있으면 마지막 활동 시각으로 쓴다. 목록에 없으면(목록이 null이어도) false.
+        /// time은 서버 형식 'yyyy-MM-dd HH:mm:ss'여야 정렬 키가 유지된다(UpdatedAt을 서수 비교로 정렬한다).</summary>
         public static bool Touch(List<SessionEntry> list, int id, string time)
         {
             int i = IndexOf(list, id);

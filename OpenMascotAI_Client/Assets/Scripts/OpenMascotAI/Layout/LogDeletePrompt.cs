@@ -23,7 +23,7 @@ namespace OpenMascotAI.Layout
         DeleteOne,
         /// <summary>전체를 지운다.</summary>
         DeleteAll,
-        /// <summary>카드를 연 대화 세션(LastAnsweredId)을 지운다 — 로그 창 왼쪽 목록의 '이 대화 삭제'(2026-10-08).</summary>
+        /// <summary>카드를 연 대화 세션(LastAnsweredSessionId)을 지운다 — 로그 창 왼쪽 목록의 '이 대화 삭제'(2026-10-08).</summary>
         DeleteSession,
     }
 
@@ -41,7 +41,7 @@ namespace OpenMascotAI.Layout
         public const string SessionMessage = "이 대화를 목록에서 지울까요?\n이 대화와 거기서 추출한 기억이 지워지며 되돌릴 수 없습니다.";   // loc-key
 
         int _pendingId;          // 한 건 삭제 대상 로그 id(0 = 아님)
-        int _pendingSessionId;   // 세션 삭제 대상 세션 id(0 = 아님) — 두 모드는 서로 배타다
+        int _pendingSessionId;   // 세션 삭제 대상 세션 id(0 = 아님) — 둘 중 많아야 하나만 0보다 크고, 둘 다 0이면 전체 삭제 모드
 
         /// <summary>한 건 삭제 확인으로 열려 있는가.</summary>
         public bool IsSingle => _pendingId > 0;
@@ -51,8 +51,10 @@ namespace OpenMascotAI.Layout
         public int PendingId => _pendingId;
         /// <summary>세션 삭제 대상 세션 id(다른 모드면 0).</summary>
         public int PendingSessionId => _pendingSessionId;
-        /// <summary>마지막으로 [삭제]를 받은 한 건의 로그 id 또는 세션 id — Answer가 DeleteOne/DeleteSession을 돌려준 뒤 호출부가 읽는다.</summary>
+        /// <summary>마지막으로 [삭제]를 받은 한 건의 로그 id — Answer가 DeleteOne을 돌려준 뒤 호출부가 읽는다.</summary>
         public int LastAnsweredId { get; private set; }
+        /// <summary>마지막으로 [삭제]를 받은 세션 id — Answer가 DeleteSession을 돌려준 뒤 호출부가 읽는다.</summary>
+        public int LastAnsweredSessionId { get; private set; }
 
         /// <summary>지금 카드에 보일 문구(현재 언어).</summary>
         public string Message => IsSession ? Loc.T(SessionMessage) : IsSingle ? Loc.T(OneMessage) : Loc.T(AllMessage);
@@ -85,7 +87,7 @@ namespace OpenMascotAI.Layout
             _pendingId = 0;
             _pendingSessionId = 0;
             if (!confirm) return LogDeleteAction.None;
-            if (sid > 0) { LastAnsweredId = sid; return LogDeleteAction.DeleteSession; }
+            if (sid > 0) { LastAnsweredSessionId = sid; return LogDeleteAction.DeleteSession; }
             if (id > 0) { LastAnsweredId = id; return LogDeleteAction.DeleteOne; }
             return LogDeleteAction.DeleteAll;
         }

@@ -94,6 +94,7 @@ namespace OpenMascotAI.GUI.Log
                 DeleteOneNow(_deletePrompt.LastAnsweredId, target);
                 return;
             }
+            if (action != LogDeleteAction.DeleteAll) return;   // 새 모드(DeleteSession 등)가 전체 삭제로 흘러들지 않게 — 세션 삭제 분기는 LogController.Sessions(2026-10-08)가 넣는다
 
             OpenMascotAI.GUI.Widgets.ContextMenu.Close(); // 삭제될 행을 가리키던 컨텍스트 메뉴 정리 (스테일 대상 방지)
             // memoryState(요약 상태) 리셋은 서버가 원자적으로 처리 — 클라이언트 측 후처리 없음

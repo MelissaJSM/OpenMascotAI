@@ -82,7 +82,8 @@ namespace OpenMascotAI.Layout.Tests
             Assert.AreEqual(7, p.PendingSessionId);
             Assert.AreEqual(LogDeletePrompt.SessionMessage, p.Message);
             Assert.AreEqual(LogDeleteAction.DeleteSession, p.Answer(true));
-            Assert.AreEqual(7, p.LastAnsweredId);
+            Assert.AreEqual(7, p.LastAnsweredSessionId);
+            Assert.AreEqual(0, p.LastAnsweredId, "세션 답은 로그 id(LastAnsweredId)를 건드리지 않는다");
             Assert.IsFalse(p.IsSession);
             Assert.AreEqual(LogDeletePrompt.AllMessage, p.Message, "답한 뒤에는 전체 삭제 모드");
         }

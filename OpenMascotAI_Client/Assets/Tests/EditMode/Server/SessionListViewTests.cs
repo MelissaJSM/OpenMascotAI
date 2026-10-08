@@ -50,6 +50,13 @@ namespace OpenMascotAI.Server.Protocol.Tests
         }
 
         [Test]
+        public void TimeLabel_AcceptsOnlyTheServerFormat()
+        {
+            // 서버가 내는 "yyyy-MM-dd HH:mm:ss" 하나만 받는다 — ISO 'T' 꼴은 Sort의 서수 비교와도 어긋난다.
+            Assert.AreEqual("", SessionListView.TimeLabel("2026-10-08T14:02:11", Now));
+        }
+
+        [Test]
         public void Caption_JoinsTimeAndCount_CountNeverNegative()
         {
             Assert.AreEqual("14:02 · 12", SessionListView.Caption("2026-10-08 14:02:00", 12, Now));
@@ -77,6 +84,13 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.AreEqual(4, list[0].Count);
             Assert.AreEqual(-1, SessionListView.IndexOf(list, 9));
             Assert.AreEqual(0, SessionListView.IndexOf(list, 1));
+        }
+
+        [Test]
+        public void Touch_NullList_IsFalse()
+        {
+            // 목록을 아직 못 받았을 때(null) 온 푸시 — 예외 없이 false.
+            Assert.IsFalse(SessionListView.Touch(null, 1, "2026-10-08 13:00:00"));
         }
 
         [Test]
@@ -136,6 +150,18 @@ namespace OpenMascotAI.Server.Protocol.Tests
             p.LogQueryArrived(10f);
             p.LogQueryArrived(11.5f);
             Assert.IsTrue(p.IsUnsupported(12f));
+        }
+
+        [Test]
+        public void Probe_EpsilonAbsorbsFloatError_AtTheDeadline()
+        {
+            // 유예만큼 기다린 직후의 now는 기한보다 아주 조금 작을 수 있다 — 0.01초 안쪽이면 지난 것으로 본다(그보다 이르면 아니다).
+            var p = new SessionSupportProbe();
+            p.Sent();
+            p.LogQueryArrived(10f);
+            float deadline = 10f + SessionListView.OldServerGraceSec;
+            Assert.IsTrue(p.IsUnsupported(deadline - 0.005f));
+            Assert.IsFalse(p.IsUnsupported(deadline - 0.02f));
         }
 
         [Test]

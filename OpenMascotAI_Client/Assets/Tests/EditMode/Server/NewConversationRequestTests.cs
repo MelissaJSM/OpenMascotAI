@@ -155,5 +155,13 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.IsFalse(NewConversationRequest.ParseCreated("{\"ok\":true,\"created\":false}"));
             Assert.IsTrue(NewConversationRequest.ParseCreated("{\"ok\":true,\"created\":null}"), "값이 불리언이 아니면 기본(true)");
         }
+
+        [Test]
+        public void ParseCreated_TruncatedValue_IsTrue_WithoutThrowing()
+        {
+            // 값이 잘린 원문(끝에서 끊김·"fals")도 예외 없이 기본(true) — CompareOrdinal은 남은 글자까지만 비교한다.
+            Assert.IsTrue(NewConversationRequest.ParseCreated("{\"created\":"));
+            Assert.IsTrue(NewConversationRequest.ParseCreated("{\"created\":fals"));
+        }
     }
 }

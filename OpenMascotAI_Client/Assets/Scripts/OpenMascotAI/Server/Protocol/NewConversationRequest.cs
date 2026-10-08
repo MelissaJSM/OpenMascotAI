@@ -12,6 +12,7 @@
 //     late reply once after the timeout notice, reads the reply's created flag (a reused empty session is AlreadyNew), and holds
 //     the notices and confirm-card copy.
 // ──────────────────────────────────────────────────────────────────────────────
+using System;
 using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Server.Protocol
@@ -19,7 +20,7 @@ namespace OpenMascotAI.Server.Protocol
     /// <summary>새 대화 시작 요청 하나의 결과.</summary>
     public enum NewConversationOutcome
     {
-        /// <summary>서버가 경계를 옮겼다(ok=true).</summary>
+        /// <summary>서버가 새 세션을 열었다(ok=true, created=true).</summary>
         Started,
         /// <summary>서버가 실패를 알렸다(ok=false).</summary>
         Failed,
@@ -116,7 +117,7 @@ namespace OpenMascotAI.Server.Protocol
         public static bool ParseCreated(string json)
         {
             if (string.IsNullOrEmpty(json)) return true;
-            int k = json.IndexOf(CreatedKey, System.StringComparison.Ordinal);
+            int k = json.IndexOf(CreatedKey, StringComparison.Ordinal);
             if (k < 0) return true;
             int i = k + CreatedKey.Length;
             while (i < json.Length && char.IsWhiteSpace(json[i])) i++;
