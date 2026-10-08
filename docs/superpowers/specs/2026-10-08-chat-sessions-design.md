@@ -210,7 +210,7 @@ WS 핸들러와 관리 라우트가 같이 쓰는 동기 함수. `memory/service
 
 - `new_conversation` → `new_conversation_result` {request_id, ok, boundary_log_id, **session_id, created**}.
 - `log_query`: 항상 **현재 세션**만 돌려준다(검색 q도 그 안에서). 응답에 **`session_id`** 추가.
-  `window_start_log_id`는 현재 세션의 경계(`_window_start`가 `fetch_memory_state`를 읽으므로 자연히).
+  `window_start_log_id`는 현재 세션의 경계(`_session_state`가 `fetch_memory_state`에서 세션 id와 경계를 함께 읽는다).
 - `log_added` 푸시: `log`에 **`session_id`** 추가(`get_log`가 싣는다).
 
 ### 5-2. 관리 서버 HTTP (`Core/manager/routes/sessions.py` 새 모듈, `routes/__init__.py ALL_BUILDERS`에 등록)
