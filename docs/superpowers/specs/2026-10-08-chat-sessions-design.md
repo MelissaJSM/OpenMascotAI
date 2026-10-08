@@ -134,8 +134,8 @@
   `view_info["session_id"]`에 그 id를 넣는다. 채팅(`handlers/chat.py`)·자비스(`jarvis/turn.py`)는 이 값을
   `record_log(..., session_id=...)`까지 넘긴다. 답하는 도중 세션이 바뀌어도 **그 턴의 기록은 시작 때 세션**에 남고,
   다음 턴부터 새 세션이다. 트리밍 경계 이동(`update_memory_window_start`)도 같은 id로 한다.
-- 관찰 발화(`observe/handler.py`)·알림·외부 트리거·첫 인사(`observe/notification.py`)·단발 채팅(`chat_support.py`)은
-  `record_log`에 세션을 주지 않는다 → 기록 시점의 현재 세션.
+- 관찰 발화(`observe/handler.py`)·알림·외부 트리거·첫 인사(`observe/notification.py`)는 `record_log`에 세션을 주지 않는다
+  → 기록 시점의 현재 세션. 채팅은 스트리밍·단발(`chat_support._finalize_chat`) 둘 다 턴 시작 때 세션을 넘긴다.
 - 기동 프리픽스 워밍업(`prefix_warmup.py`, `persist=False`)은 현재 세션을 읽는다. 전환 뒤 첫 턴은 프리픽스가 맞지 않아
   다시 평가되는데, 지금의 "새 대화 시작" 뒤 첫 턴과 같다.
 - 세션 전환·이름·삭제·목록 op는 로그 op와 같은 배선이다(`ws_loop.HANDLERS` — 연결 큐를 거치므로 진행 중 턴 뒤에 처리된다.
