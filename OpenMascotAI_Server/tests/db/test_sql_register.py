@@ -32,7 +32,8 @@ def test_ensure_schema_creates_all_tables(tmp_path):
     conn = sqlite3.connect(tmp_path / "t.db")
     report = ensure_schema(conn)
     assert set(report["created"]) == {"logs", "memoryState", "serverSettings", "speakerProfile",
-                                      "memoryFacts", "memoryFactSources", "apiUsage", "characterProfiles"}
+                                      "memoryFacts", "memoryFactSources", "apiUsage", "characterProfiles",
+                                      "sessions"}
     for table in EXPECTED_SCHEMA:
         assert _cols(conn, table) == set(EXPECTED_SCHEMA[table]["columns"])
 
@@ -139,11 +140,11 @@ def test_ensure_schema_seed_does_not_duplicate_or_overwrite(tmp_path):
     """기본 행 시드는 INSERT OR IGNORE — 재실행해도 기존 값이 보존돼야 한다."""
     conn = sqlite3.connect(tmp_path / "t.db")
     ensure_schema(conn)
-    conn.execute("UPDATE memoryState SET window_start_log_id=3 WHERE id=1")
+    conn.execute("UPDATE memoryState SET last_fact_log_id=3 WHERE id=1")
     conn.commit()
     ensure_schema(conn)
     assert conn.execute("SELECT COUNT(*) FROM memoryState").fetchone()[0] == 1
-    assert conn.execute("SELECT window_start_log_id FROM memoryState WHERE id=1").fetchone()[0] == 3
+    assert conn.execute("SELECT last_fact_log_id FROM memoryState WHERE id=1").fetchone()[0] == 3
 
 
 # ── 기대 스키마 명세 가드 (EXPECTED_SCHEMA 딕셔너리 직접 검사) ────────────────
@@ -195,14 +196,16 @@ def test_expected_schema_covers_all_code_columns():
 
     # logs: 서버가 읽고 쓰는 컬럼 전부 (피드백 컬럼 4종은 기능 제거로 소멸)
     #       + toolTurn(자비스 턴의 도구 왕복 JSON, 스펙 2026-09-24 jarvis-history-replay §3)
+    #       + sessionId(대화 세션, 스펙 2026-10-08 chat-sessions §3)
     assert _full_columns("logs") == {
-        "id", "user", "assistant", "emotion", "userTime", "assistantTime", "toolTurn",
+        "id", "user", "assistant", "emotion", "userTime", "assistantTime", "toolTurn", "sessionId",
     }
 
-    # memoryState: 윈도우 경계 + 사실 추출 워터마크(2026-09-03, 롤링 요약 컬럼은 소멸)
+    # memoryState: 사실 추출 워터마크(2026-09-03, 롤링 요약 컬럼은 소멸)
     #              + 사용자가 직접 남긴 기억 user_note(스펙 2026-09-03 user-note)
+    #              + 현재 세션 포인터(스펙 2026-10-08 chat-sessions §3 — 윈도우 경계는 sessions 표로 옮겨 소멸)
     assert _full_columns("memoryState") == {
-        "id", "window_start_log_id", "last_fact_log_id", "user_note", "updated_at",
+        "id", "last_fact_log_id", "user_note", "updated_at", "current_session_id",
     }
 
 
@@ -523,7 +526,7 @@ def test_ensure_schema_waits_for_other_writer_instead_of_failing(tmp_path):
     writer = sqlite3.connect(path, timeout=5.0, check_same_thread=False)
     writer.execute("PRAGMA journal_mode=WAL")
     writer.execute("BEGIN IMMEDIATE")
-    writer.execute("UPDATE memoryState SET window_start_log_id = 42 WHERE id = 1")
+    writer.execute("UPDATE memoryState SET last_fact_log_id = 42 WHERE id = 1")
 
     def release_later():
         time.sleep(0.5)
@@ -542,7 +545,7 @@ def test_ensure_schema_waits_for_other_writer_instead_of_failing(tmp_path):
     assert elapsed >= 0.3                  # 실제로 잠금을 기다렸다
     assert not conn.in_transaction
     assert report["created"] == [] and report["added"] == {}
-    assert conn.execute("SELECT window_start_log_id FROM memoryState WHERE id = 1").fetchone()[0] == 42
+    assert conn.execute("SELECT last_fact_log_id FROM memoryState WHERE id = 1").fetchone()[0] == 42
     assert ensure_schema(conn)["migrated"] == []   # 멱등
     writer.close()
     conn.close()

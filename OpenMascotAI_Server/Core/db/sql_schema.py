@@ -29,15 +29,31 @@ EXPECTED_SCHEMA = {
             # 학습 데이터와 같은 구조로 되살린다(Core/memory/tool_turn.py, 스펙 2026-09-24 jarvis-history-replay).
             # 도구를 부르지 않은 턴·관찰·알림 행은 NULL. 로그 창 계약(get_log·query_logs)에는 싣지 않는다.
             "toolTurn": "TEXT",
+            # 대화 세션(스펙 2026-10-08 chat-sessions §3) — 모든 행이 세션 하나에 속한다(이관 뒤 NULL 없음). 기록 시점의 현재
+            # 세션 또는 턴이 시작 때 받은 세션(record_log session_id).
+            "sessionId": "INTEGER",
         },
     },
     "memoryState": {
         "columns": {
             "id": "INTEGER PRIMARY KEY",
-            "window_start_log_id": "INTEGER DEFAULT 0",
             "last_fact_log_id": "INTEGER DEFAULT 0",   # 사실 추출 워터마크 — 이 id까지 추출 검토 완료(2026-09-03)
             "user_note": "TEXT DEFAULT ''",   # 사용자가 직접 남긴 기억(스펙 2026-09-03 user-note) — 로그·사실 삭제와 무관
             "updated_at": "TEXT",
+            # 지금 열려 있는 대화 세션(스펙 2026-10-08 chat-sessions §3-2) — 서버 전역 하나(기기 한 번에 하나 전제).
+            # 대화 맥락 경계(window_start_log_id)는 세션마다 하나씩 sessions 표로 옮겼다.
+            "current_session_id": "INTEGER DEFAULT 0",
+        },
+    },
+    # 대화 세션(스펙 2026-10-08 chat-sessions §3-1) — 로그 창 왼쪽 목록의 한 줄. title은 비어 있으면 첫 사용자 말로 자동
+    # (insert_log title_hint), updated_at은 마지막 로그 기록 때(목록 정렬 기준), window_start_log_id는 그 세션의 대화 맥락 경계.
+    "sessions": {
+        "columns": {
+            "id": "INTEGER PRIMARY KEY AUTOINCREMENT",
+            "title": "TEXT NOT NULL DEFAULT ''",
+            "created_at": "TEXT",
+            "updated_at": "TEXT",
+            "window_start_log_id": "INTEGER NOT NULL DEFAULT 0",
         },
     },
     "serverSettings": {
@@ -201,14 +217,15 @@ EXPECTED_SCHEMA = {
 REMOVED_COLUMNS = {
     "logs": ("isFeedback", "isLearning", "feedbackData", "feedbackHint"),
     # 기억 개편(2026-09-03): 롤링 요약 소멸 — 불릿은 memoryFacts로 이관 후 DROP
-    "memoryState": ("summary", "last_summary_log_id"),
+    # 대화 세션(2026-10-08): 전역 경계 window_start_log_id는 sessions.window_start_log_id로 옮긴 뒤 DROP(_migrate_sessions)
+    "memoryState": ("summary", "last_summary_log_id", "window_start_log_id"),
     "serverSettings": ("command_feedback", "command_search", "llm_stock_mode", "memory_summary_enable"),
 }
 
 # 기본 행(id=1) 시드 — 멱등(INSERT OR IGNORE). ensure_schema()가 매번 실행한다.
 _SEED_SQL = (
     "INSERT OR IGNORE INTO serverSettings (id) VALUES (1)",
-    "INSERT OR IGNORE INTO memoryState (id, window_start_log_id, last_fact_log_id) VALUES (1, 0, 0)",
+    "INSERT OR IGNORE INTO memoryState (id, last_fact_log_id, current_session_id) VALUES (1, 0, 0)",
     "INSERT OR IGNORE INTO speakerProfile (id, profile) VALUES (1, '{}')",
 )
 
@@ -219,6 +236,9 @@ _INDEX_SQL = (
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_apiUsage_key ON apiUsage(date, preset, model, purpose)",
     # query_logs의 ORDER BY userTime DESC, id DESC와 정확히 맞춰 정렬용 임시 B-TREE를 없앤다.
     "CREATE INDEX IF NOT EXISTS idx_logs_userTime ON logs(userTime DESC, id DESC)",
+    # 세션 안 최신순 조회(query_logs: WHERE sessionId = ? ORDER BY userTime DESC, id DESC)를 한 인덱스로 — 세션 필터와 정렬을
+    # 같이 받아 임시 B-TREE가 없다(스펙 2026-10-08 §3-2).
+    "CREATE INDEX IF NOT EXISTS idx_logs_session ON logs(sessionId, userTime DESC, id DESC)",
     # 캐릭터 프로필 이름은 유일하다(보고서 F16) — 같은 이름 저장은 덮어쓰기 확인을 거친다(Core/db/sql_profiles).
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_characterProfiles_name ON characterProfiles(name)",
 )
@@ -288,6 +308,31 @@ def _migrate_summary_bullets(conn, summary: str) -> int:
     return moved
 
 
+def _migrate_sessions(conn, legacy_window_start) -> tuple:
+    """대화 세션 이관(스펙 2026-10-08 chat-sessions §3-3) — 멱등.
+
+    sessions가 비어 있으면 세션 하나를 만든다(제목 없음, created_at = 가장 오래된 로그 시각, updated_at = 가장 최근 답 시각,
+    경계 = 옛 전역 경계 legacy_window_start). 그다음 sessionId가 NULL인 로그를 전부 가장 최근 세션에 넣고, 현재 세션 포인터가
+    비어 있으면(0/NULL) 그 세션으로 둔다. 새 DB에서도 돈다 — 현재 세션은 항상 존재한다.
+    반환 (세션을 만들었는가, 옮긴 로그 수).
+    """
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    row = conn.execute("SELECT id FROM sessions ORDER BY updated_at DESC, id DESC LIMIT 1").fetchone()
+    created = row is None
+    if created:
+        first, last = conn.execute("SELECT MIN(userTime), MAX(assistantTime) FROM logs").fetchone()
+        cur = conn.execute(
+            "INSERT INTO sessions (title, created_at, updated_at, window_start_log_id) VALUES ('', ?, ?, ?)",
+            (first or now, last or now, int(legacy_window_start or 0)))
+        session_id = int(cur.lastrowid)
+    else:
+        session_id = int(row[0])
+    moved = conn.execute("UPDATE logs SET sessionId = ? WHERE sessionId IS NULL", (session_id,)).rowcount
+    conn.execute("UPDATE memoryState SET current_session_id = ? WHERE id = 1 AND COALESCE(current_session_id, 0) = 0",
+                 (session_id,))
+    return created, moved
+
+
 def apply_value_migrations(conn) -> list:
     """PRAGMA user_version보다 뒤에 추가된 값 마이그레이션만 실행하고 버전을 올린다.
 
@@ -316,6 +361,7 @@ def ensure_schema(conn) -> dict:
       소멸 컬럼(REMOVED_COLUMNS)은 DROP COLUMN으로 정리
     - 컬럼 정의로 못 만드는 제약(유일 인덱스, _INDEX_SQL)은 IF NOT EXISTS로 보장
     - 기본 행(id=1)은 INSERT OR IGNORE로 시드
+    - 대화 세션 이관(_migrate_sessions) — 세션이 없으면 하나 만들고 sessionId가 NULL인 로그를 넣는다
     - 마지막으로 값 마이그레이션(apply_value_migrations)을 DB당 1회 적용
     전체를 한 트랜잭션으로 묶어 마지막에 commit한다 — 예외로 빠져나가면 호출자가 연결을 버리거나
     rollback해 스키마·값 변경이 통째로 되돌아간다.
@@ -338,6 +384,7 @@ def ensure_schema(conn) -> dict:
     report = {"created": [], "added": {}, "dropped": {}, "migrated": []}
 
     legacy_summary = ""          # 구버전 memoryState.summary — DROP 전에 읽어 두고 루프 뒤에 이관
+    legacy_window_start = 0          # 구버전 memoryState.window_start_log_id — DROP 전에 읽어 세션 1의 경계로 옮긴다
     for table, spec in EXPECTED_SCHEMA.items():
         exists = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -379,6 +426,11 @@ def ensure_schema(conn) -> dict:
                 row = conn.execute("SELECT summary FROM memoryState WHERE id = 1").fetchone()
                 legacy_summary = (row[0] if row and row[0] else "") or ""
 
+            # 대화 세션(2026-10-08): 전역 경계는 컬럼을 떨어뜨리기 전에 읽어 둔다(이관은 루프 뒤 — sessions가 이 시점엔 없을 수 있다).
+            if table == "memoryState" and "window_start_log_id" in existing:
+                row = conn.execute("SELECT window_start_log_id FROM memoryState WHERE id = 1").fetchone()
+                legacy_window_start = int(row[0] or 0) if row else 0
+
             # 소멸 컬럼 정리 — 새 DB에는 애초에 없고, 기존 DB에서만 1회 떨어진다.
             # (DROP COLUMN은 SQLite 3.35+ — 파이썬 3.11 내장 sqlite면 항상 지원)
             stale = [c for c in REMOVED_COLUMNS.get(table, ()) if c in existing]
@@ -396,6 +448,10 @@ def ensure_schema(conn) -> dict:
     moved = _migrate_summary_bullets(conn, legacy_summary)
     if moved:
         report["migrated"].append(f"롤링 요약 {moved}건 → 기억 항목")
+
+    created, moved_logs = _migrate_sessions(conn, legacy_window_start)
+    if created and moved_logs:
+        report["migrated"].append(f"대화 세션 이관: 로그 {moved_logs}건 → 세션 1")
 
     report["migrated"] += apply_value_migrations(conn)
 
