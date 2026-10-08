@@ -107,6 +107,7 @@ _BROWSE_DELETE_GUIDE = {
     "memoryFacts": ui_text("[기억] 탭을 사용하세요"),
     "memoryFactSources": ui_text("[기억] 탭을 사용하세요"),
     "characterProfiles": ui_text("[캐릭터] 탭의 프로필 목록에서 지우세요"),     # 보고서 F16
+    "sessions": ui_text("[기억] 탭의 대화 세션 카드를 사용하세요"),   # 스펙 2026-10-08 chat-sessions §7
 }
 _BROWSE_LIMIT_MAX = 500          # 한 페이지 상한 (UI는 50 고정 — 방어적 클램프)
 

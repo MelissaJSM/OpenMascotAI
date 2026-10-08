@@ -146,7 +146,7 @@ def test_json_export_is_valid_and_structured(client, logs):
     assert first == {"id": logs[0], "kind": "chat", "user_time": "2026-09-01 09:12:03",
                      "assistant_time": "2026-09-01 09:12:05", "user": "안녕",
                      "assistant": "안녕하세요!\n오늘 기분 어때요?", "note": None, "tools": [], "interrupted": False,
-                     "emotion": "happy"}
+                     "session_id": 1, "emotion": "happy"}
     assert tool["assistant"] == "볼륨을 맞췄어요." and tool["tools"] == [
         "set_volume(level=30) 성공", "open_app(name=메모장) 실패(not found)"]
     assert bg["kind"] == "background" and bg["user"] is None and bg["note"] == "화면이나 알림을 보고 먼저 말함"
@@ -248,3 +248,24 @@ def test_db_that_cannot_open_is_a_503(client, monkeypatch):
     monkeypatch.setattr(DatabaseManager, "connect", lambda self: False)
     r = client.get("/api/logs/export", params={"format": "md"})
     assert r.status_code == 503 and r.json()["code"] == "db_error"
+
+
+def test_export_can_be_limited_to_one_session(client, logs):
+    DatabaseManager().start_new_conversation()
+    _log("새 세션 말", "응", "2026-09-04 10:00:00")
+    data = json.loads(client.get("/api/logs/export", params={"format": "json", "lang": "ko", "session": "2"}).text)
+    assert data["count"] == 1 and data["session_id"] == 2 and data["entries"][0]["user"] == "새 세션 말"
+    assert data["entries"][0]["session_id"] == 2
+    whole = json.loads(client.get("/api/logs/export", params={"format": "json", "lang": "ko"}).text)
+    assert whole["count"] == 5 and whole["session_id"] is None
+    assert client.get("/api/logs/export", params={"format": "md", "session": ""}).status_code == 200   # 빈 값 = 전체
+    for bad in ("abc", "99", "-1"):
+        r = client.get("/api/logs/export", params={"format": "json", "session": bad})
+        assert r.status_code == 400 and r.json()["code"] == "bad_session", bad
+
+
+@pytest.mark.parametrize("bad", ["²", "9" * 30])
+def test_export_session_that_only_looks_like_a_number_is_400_not_500(client, logs, bad):
+    """str.isdigit이 숫자로 치는 글자("²")나 SQLite 정수 범위를 넘는 자리수도 서버 오류가 아니라 400 bad_session이다."""
+    r = client.get("/api/logs/export", params={"format": "json", "session": bad})
+    assert r.status_code == 400 and r.json()["code"] == "bad_session"

@@ -61,6 +61,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     async def memory_new_conversation():
         """새 대화 시작(보고서 F3) — 기록·기억은 두고 현재 세션이 비어 있으면 재사용, 아니면 새 세션을 현재로
         (스펙 2026-10-08 §4-1). {ok, error, session_id, created, boundary_log_id}.
+        POST /api/sessions의 별칭(스펙 2026-10-08 §5-2) — 같은 new_session을 부른다.
         메인 서버 재시작 없이 다음 턴부터 반영된다(메인 서버가 턴마다 현재 세션 포인터를 읽는다)."""
         return await asyncio.to_thread(memory_service.start_new_conversation)
 

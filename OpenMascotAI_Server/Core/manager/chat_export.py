@@ -5,13 +5,15 @@
 # ChatLogFilter와 같은 계약 상수)은 "화면이나 알림을 보고 먼저 말함"(클라 로그창 캡션과 같은 문장), 대답 끝의 도구 요약 줄
 # ([도구] name(args) ok; …)은 "도구 실행: name(args) 성공; …", 중단 표식([중단됨] …)은 "(응답 중단)". 표식을 걷어내는 규칙은
 # 프롬프트 뷰(Core/memory/facts.strip_tool_summary)와 같다 — 끝에서부터 그 머리말로 시작하는 줄만 본다(인용한 글은 그대로).
-# 범위는 날짜(YYYY-MM-DD, 양끝 포함) 또는 로그 번호(양끝 포함), 둘 다 없으면 전체. DB는 PAGE_SIZE씩 id 순으로 읽어 흘려보낸다 —
+# 범위는 날짜(YYYY-MM-DD, 양끝 포함) 또는 로그 번호(양끝 포함), 둘 다 없으면 전체. session_id가 주어지면 그 세션만, 없으면
+# 전체(여러 대화가 시간순으로 섞인다). DB는 PAGE_SIZE씩 id 순으로 읽어 흘려보낸다 —
 # 큰 기록도 메모리에 다 올리지 않는다. 파일 문구(제목·이름표 등)는 한국어·영어 표를 이 모듈이 직접 가진다(파일 내용이라 웹
 # 번역 표를 거치지 않는다) — 언어는 요청의 lang, 없으면 관리 패널 언어.
 # 부르는 곳: Core/manager/routes/export.py(GET /api/logs/export). DB 쪽은 DatabaseManager.fetch_logs_for_export.
 # EN: Conversation export (md / txt / json) streamed page by page from the logs table. Server markers are rewritten in
 #     plain words (background turns, trailing tool-summary lines, the interruption marker). Range bounds are dates or
-#     log ids (inclusive). File labels come from this module's own ko/en table. Used by routes/export.py.
+#     log ids (inclusive); an optional session_id limits the file to one conversation session (default: all sessions,
+#     interleaved by time). File labels come from this module's own ko/en table. Used by routes/export.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import datetime as dt
 import json
@@ -116,6 +118,7 @@ class ExportRange:
     time_from: str | None = None
     time_to: str | None = None
     bounds: tuple = (None, None)
+    session_id: int | None = None   # 주어지면 그 세션만(스펙 2026-10-08 §7) — None = 전체
 
 
 def parse_range(from_, to) -> ExportRange:
@@ -212,6 +215,7 @@ def make_entry(row: dict, lang: str) -> dict:
         "note": labels_for(lang)["background"] if background else None,
         "tools": [part for line in tool_lines for part in humanize_tools(line, lang)],
         "interrupted": interrupted,
+        "session_id": row.get("session_id"),
         "emotion": row.get("emotion"),
     }
 
@@ -248,7 +252,8 @@ def iter_rows(rng: ExportRange):
     after = 0
     while True:
         rows = DatabaseManager().fetch_logs_for_export(after, PAGE_SIZE, id_from=rng.id_from, id_to=rng.id_to,
-                                                       time_from=rng.time_from, time_to=rng.time_to)
+                                                       time_from=rng.time_from, time_to=rng.time_to,
+                                                       session_id=rng.session_id)
         if rows is None:
             raise ExportReadError("logs page read failed")
         yield from rows
@@ -385,7 +390,8 @@ def render_json(entries: _Entries, meta: dict, labels: dict):
     lo, hi = meta["range"].bounds
     head = {"format": JSON_FORMAT_NAME, "version": JSON_FORMAT_VERSION, "exported_at": meta["exported_at"],
             "app_version": meta["app_version"], "language": meta["lang"], "character_name": character,
-            "user_name": user, "range": {"from": None if lo is None else lo[1], "to": None if hi is None else hi[1]}}
+            "user_name": user, "range": {"from": None if lo is None else lo[1], "to": None if hi is None else hi[1]},
+            "session_id": meta["range"].session_id}
     yield "{\n" + "".join(f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)},\n" for k, v in head.items())
     yield '  "entries": ['
     first = True
