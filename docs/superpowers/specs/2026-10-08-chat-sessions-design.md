@@ -256,7 +256,7 @@ WS 핸들러와 관리 라우트가 같이 쓰는 동기 함수. `memory/service
   - `Divider`: 패널 오른쪽 가장자리의 1px `Image`(`UiTheme.SurfaceBorder`), raycast 꺼짐.
 - `ToolBar`·`ChatScroll`의 `offsetMin.x`를 `EdgeInset + PaneWidth + PaneGap(8)`만큼 늘린다. 툴바 자식 3개(대화만 보기·검색·전체
   삭제)와 그 규칙은 그대로다(`LogToolbarBaker.Verify`가 계속 통과해야 한다).
-- `DraggableWindow.MinSize.x`를 560 → 740으로(직렬화 값, 베이커가 쓴다).
+- 창 최소 폭: 씬의 `DraggableWindow.MinSize.x`와 `WindowResizeGrip.MinSize.x`(둘 다 560)를 **툴바가 밀린 만큼** 늘린다(하한 744 = 560 + 176 + 8). 베이커가 첫 베이크 때 "밀린 폭"을 재서 더하므로 `LogToolbarBaker.Verify`의 최소 폭 계산은 전과 같다(2026-10-08 2부 계획).
 - `SelfCheck`: 패널 앵커·폭·여백, 버튼·스크롤이 패널 안, 툴바·채팅 영역 왼쪽이 패널 오른쪽 + 간격, 최소 창 폭, 영속 이벤트
   없음, 폰트 크기 토큰(`UiTheme.FontSmall`). 실패면 예외(저장 안 함).
 - 베이크 뒤 `LogToolbarBaker.Verify`도 함께 돌려 두 베이커가 서로를 깨지 않았는지 본다.
@@ -266,12 +266,14 @@ WS 핸들러와 관리 라우트가 같이 쓰는 동기 함수. `memory/service
 - `GUI/Log/SessionRowBuilder.cs`(새, `ChatRowBuilder`와 같은 코드 생성 방식): 행 높이 44, 제목(`FontSmall`, `TextPrimary`, 한 줄
   Ellipsis) + 보조 줄(`FontCaption`, `TextSecondary`, "시각 · 건수"). 현재 세션은 배경 `UiTheme.AccentPressed`, 나머지는 투명.
   행 루트에 `SessionRowId`(세션 id)와 투명 `Image`(raycastTarget) + `Button`(클릭=전환). 이름 바꾸기는
-  `BeginRename(row, onDone)`이 제목 TMP 자리에 런타임 생성 `TMP_InputField`(한 줄, 40자, 서식 끔)를 올린다 — Enter(onSubmit 또는
+  `BeginRename(row, template, …)`이 툴바 검색 칸(`SearchField` — 스킨·캐럿·Text Area를 가진 `TMP_InputField`)을 런타임에 복제해 제목 TMP
+  자리에 올린다(한 줄, 40자, 서식 끔, 안내 문구 비움; 처음부터 만드는 입력칸은 TMP 구조가 깨지기 쉽다) — Enter(onSubmit 또는
   원시 키 폴링, 검색 칸과 같은 이유)로 확정, `onDeselect`·포커스 상실로 취소.
 - `GUI/Log/LogController.Sessions.cs`(새 partial): 패널 배선(`BindSessionPane(pane)` — `WireLogWindow`가 부른다), 목록 읽기
   (`LoadSessions`), 전환·새로·이름·삭제 요청과 결과 반영, 우클릭 컨텍스트 메뉴("이름 바꾸기" / "이 대화 삭제" — 기존
   `Update`의 레이캐스트 경로에서 `SessionRowId`를 만나면), 패널 잠금(`CanvasGroup.interactable=false`, 응답 또는 타임아웃까지).
-  - 열 때: `LoadFromServer()`와 함께 `LoadSessions()`. 닫을 때 행 제거·상태 초기화. 재연결(`ReloadIfOpen`)도 둘 다.
+  - 열 때: `LoadFromServer()`와 함께 `LoadSessions()`. 닫을 때 행 제거·상태 초기화. 재연결(`ReloadIfOpen`)도 둘 다. 검색(`Search`)은 로그만
+    다시 읽는다. 실패 안내는 `ErrorCharacterAction`의 새 코드 1005(전환)·1006(이름)·1007(삭제)로(1003/1004는 로그 삭제 문구).
   - 전환 ok → `_currentSessionId` 갱신, `LoadFromServer()`, 강조 이동. 실패 → 기존 오류 모션(`ErrorCharacterAction`).
   - "+ 새 대화" → `ServerClient.RequestNewConversation`(트레이와 같은 경로, 카드 없음). `Started` → 목록·로그 다시 읽기.
     `created=false`면 말풍선 "이미 새 대화예요"(트레이 경로도 같은 문구).
@@ -286,8 +288,9 @@ WS 핸들러와 관리 라우트가 같이 쓰는 동기 함수. `memory/service
   `SessionData`·`SessionListResult`·`SessionOpResult`. `LogData`에 `int session_id`(구 서버는 0). `NewConversationResult`에
   `int session_id`, `bool created`(구 서버는 0/false — 클라는 `created` 없음을 true로 본다: 원문 JSON에 키가 있을 때만 false 판정).
 - 트레이·우클릭 "새 대화 시작": 흐름 그대로. 카드 문구는 `Server/Protocol/NewConversationRequest`의 상수(`ConfirmBody` 등)를
-  `ServerFeatureUiBaker`가 굽고 씬 번역기가 번역하므로, 상수를 "지금 대화는 목록에 남고 새 대화를 시작해요. 로그 창에서 언제든
-  돌아올 수 있어요."로 바꾸고 베이커를 다시 돌린다. 결과 안내는 같은 클래스의 `Notice(outcome)`가 만든다 — `NewConversationOutcome`에
+  `ServerFeatureUiBaker`가 구웠고 씬 번역기가 번역하므로, 상수를 "지금 대화는 목록에 남고 새 대화를 시작해요. 로그 창에서 언제든
+  돌아올 수 있어요."로 바꾸고 **새 `Editor/NewConversationCardBaker`**(카드 본문 문구만 다시 굽는다)를 돌린다 — `ServerFeatureUiBaker`는
+  2026-10-07 설정 탭 재정리 뒤 Bake 금지(보관용)라 `Verify`만 게이트로 쓴다. 결과 안내는 같은 클래스의 `Notice(outcome)`가 만든다 — `NewConversationOutcome`에
   `AlreadyNew`(응답 `created=false`)를 더해 "이미 새 대화예요", `Started`는 "새 대화를 시작했어요"로.
 
 ### 6-3. 순수 로직 (`Server.Protocol` asmdef, EditMode 테스트)
@@ -296,6 +299,8 @@ WS 핸들러와 관리 라우트가 같이 쓰는 동기 함수. `memory/service
   (비면 "새 대화"), `TimeLabel(updated_at, now)`(오늘이면 "HH:mm", 올해면 "M/d", 그 외 "yyyy-MM-dd", 파싱 실패면 빈 문자열),
   `Caption(updated_at, count, now)`("14:02 · 12"), `Touch(list, id, time)`(푸시 뒤 행을 맨 위로·건수+1).
 - `Server/Protocol/LogLiveView.cs`: `ShouldAppend(knownIds, id, sessionId, currentSessionId)` 오버로드 — 둘 다 0보다 크고 다르면 false.
+- `Server/Protocol/SessionListView.cs`의 `SessionSupportProbe`(순수): `Sent()`·`LogQueryArrived(now)`·`Answered()`·`IsUnsupported(now)` — §6-5의
+  순서 규칙을 시각으로 판정한다. `NewConversationRequest.ParseCreated(json)`: 원문 JSON에 `"created"` 키가 있고 값이 false일 때만 false.
 - `NewConversationRequest.OutcomeFor(ok, created)`: `created` 판정은 원문 JSON에 `"created"` 키가 있을 때만(없으면 true) —
   `LogWindowMarker.ParseWindowStart`와 같은 이유(JsonUtility는 없음과 false를 가르지 못한다). `ok && !created` → `AlreadyNew`.
 
@@ -309,8 +314,9 @@ WS 핸들러와 관리 라우트가 같이 쓰는 동기 함수. `memory/service
 구버전 서버는 모르는 op를 조용히 버린다(`ws_loop._reader`). 세션 op는 로그 op처럼 연결 큐를 거치므로 턴이 도는 동안은 새 서버도
 수십 초 늦게 답할 수 있어, 고정 10초 타임아웃만으로 "구버전"을 가르면 오판한다. 판정은 **순서**로 한다: 로그 창을 열 때
 `log_query`와 `session_list`를 같이 보내면 같은 큐를 지나므로, `log_query_result`가 왔는데 `session_list_result`가 그 뒤 2초 안에
-안 오면 구버전으로 본다(그때만 패널에 안내 한 줄 "이 서버는 대화 목록을 지원하지 않아요"를 보이고 `NewButton`을 숨긴다; 10초
-RPC 타임아웃은 안전망). 로그 목록·검색·삭제·트레이 "새 대화 시작"은 지금과 같다. `/health` 확장은 하지 않는다(서버와 클라는
+안 오면 구버전으로 본다(그때만 패널에 안내 한 줄 "이 서버는 대화 목록을 지원하지 않아요"를 보이고 `NewButton`을 숨긴다). `session_list`의
+10초 RPC 타임아웃은 "구버전"이 아니라 "대화 목록을 읽지 못했어요" 안내로 끝낸다(긴 턴 뒤에 둘 다 늦는 경우를 오판하지 않게 — 2부 계획).
+늦게라도 `session_list_result`가 오면 판정을 되돌려 목록을 보인다. 로그 목록·검색·삭제·트레이 "새 대화 시작"은 지금과 같다. `/health` 확장은 하지 않는다(서버와 클라는
 함께 갱신된다).
 
 ## 7. 웹 관리 UI (`Ui/web/js/tabs/`)
@@ -335,7 +341,7 @@ RPC 타임아웃은 안전망). 로그 목록·검색·삭제·트레이 "새 �
 | `docs/manual/{ko,en}/faq.md` | "주제를 바꿔 새로 시작" 답에 돌아가기 추가 |
 | `docs/manual/{ko,en}/privacy.md` | 데이터 표에 `sessions` 추가 |
 | `docs/manual/{ko,en}/server/maintenance.md` | 자동 백업 설명에 세션 삭제 직전 스냅샷(`-delete-session`) 추가 |
-| `docs/manual/ko/images/client/log.png` | 무인 캡처로 재촬영 시도(클라 실빌드 무인 캡처 요령) |
+| `docs/manual/{ko,en}/images/client/log.png` | 새 진단 인자 `-logwindow`(`UiRuntimeBootstrap.DebugArgs`, `-settingstab` 계열)로 스크래치에 무인 캡처. 실제 대화 내용이 찍히므로 설명서 이미지 교체는 사용자 확인 뒤(2부 계획 Task 5) |
 
 ## 9. 호환과 오류 처리
 
