@@ -68,7 +68,7 @@ async def handle_log_query(websocket: WebSocket, data: dict):
     q(선택, K7 로그창 검색): user·assistant 부분 일치(대소문자 무시, %·_는 글자 그대로)로 거른 뒤 같은 규칙으로 쪽을 나눈다 —
     없거나 비면 기존 동작. 관찰·알림 행의 user 표식(memory.BACKGROUND_EVENT_USER)은 검색 대상이 아니다.
     응답에 지금 대화 맥락 경계(window_start_log_id, 보고서 F3 — 추가 필드)를 싣는다: id가 이 값 이하인 행은 캐릭터가 지금
-    대화 맥락으로 보지 않는다(새 대화 시작·자동 트리밍) — 클라가 그 자리에 구분선을 그린다.
+    대화 맥락으로 보지 않는다(자동 트리밍·이관된 옛 경계) — 클라가 그 자리에 구분선을 그린다.
     조회는 현재 세션 안에서만(스펙 2026-10-08 §5-1), 응답의 session_id(추가 필드)가 그 세션이다 — 경계도 그 세션의 것.
     세션·경계를 먼저 읽고 그 세션의 행을 조회해 응답의 session_id와 행이 늘 같은 세션이다."""
     request_id = echo_request_id(data)

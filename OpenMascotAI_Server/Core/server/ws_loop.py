@@ -92,7 +92,7 @@ HANDLERS = {
     "log_query": lambda ws, conn, data: handle_log_query(ws, data),
     "log_delete": lambda ws, conn, data: handle_log_delete(ws, data),
     "log_delete_all": lambda ws, conn, data: handle_log_delete_all(ws, data),
-    # 새 대화 시작(보고서 F3) — 큐를 거쳐 진행 중인 턴 뒤에 경계를 옮긴다
+    # 새 대화 시작(보고서 F3) — 큐를 거쳐 진행 중인 턴 뒤에 새 세션을 연다(빈 세션이면 재사용)
     "new_conversation": lambda ws, conn, data: handle_new_conversation(ws, data),
     # 대화 세션(스펙 2026-10-08 chat-sessions §5-1) — 로그 op와 같은 배선(연결 큐를 거쳐 진행 중 턴 뒤에 처리)
     "session_list": lambda ws, conn, data: handle_session_list(ws, data),

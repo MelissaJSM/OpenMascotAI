@@ -91,11 +91,12 @@
    `window_start_log_id = legacy_window_start or 0`. 새 DB(로그 없음)에서도 만든다 — 현재 세션은 항상 존재한다.
    (제목을 채우는 이유: 비워 두면 업그레이드 뒤 처음 보내는 말이 옛 기록 전체의 제목이 된다. db 층은 관찰 표식 상수를
    복제해 쓰고 테스트가 `facts.BACKGROUND_EVENT_USER`와 같은지 본다.)
-2. `UPDATE logs SET sessionId = <그 id> WHERE sessionId IS NULL` — 기존 기록 전체가 "이전 대화" 세션 하나가 된다.
+2. `UPDATE logs SET sessionId = <그 id> WHERE sessionId IS NULL OR sessionId NOT IN (SELECT id FROM sessions)` — 기존 기록
+   전체가 "이전 대화" 세션 하나가 된다(없는 세션을 가리키는 행도 함께 — DB 브라우저로 고친 값의 복구).
    서버는 과거의 "새 대화 시작" 지점을 기억하지 않으므로 과거를 여러 세션으로 되살리지는 못한다.
 3. `UPDATE memoryState SET current_session_id = <그 id> WHERE id = 1 AND COALESCE(current_session_id, 0) = 0`.
 
-보고(`report["migrated"]`)에 "대화 세션 이관: 로그 N건 → 세션 1" 한 줄을 남긴다. `PRAGMA user_version`은 올리지 않는다
+보고(`report["migrated"]`)에 "대화 세션 이관: 로그 N건 → 세션 <그 id>" 한 줄을 남긴다(세션을 새로 만들고 로그를 옮겼을 때만). `PRAGMA user_version`은 올리지 않는다
 (값 마이그레이션이 아니라 스키마 이관이고, 멱등 조건이 스스로 선다).
 
 ### 3-4. 현재 세션 보장
@@ -114,7 +115,7 @@
 | 메서드 | 변경 |
 |---|---|
 | `fetch_memory_state()` | `{current_session_id, window_start_log_id(현재 세션의), last_fact_log_id}`. `_MEMORY_STATE_DEFAULT`도 같은 세 키 |
-| `update_memory_window_start(log_id, session_id)` | `UPDATE sessions SET window_start_log_id = MAX(window_start_log_id, ?) WHERE id = ?` |
+| `update_memory_window_start(log_id, session_id)` | `UPDATE sessions SET window_start_log_id = MAX(window_start_log_id, ?) WHERE id = ?` — None이면 현재 세션, 없는 세션이면 아무것도 바꾸지 않는다(다른 세션 경계를 가리지 않게) |
 | `fetch_logs_after(log_id, session_id)` | `WHERE sessionId = ? AND id > ? AND assistant != ''` |
 | `insert_log(..., session_id=None, title_hint=None)` | None이면 `_ensure_current_session`. 같은 트랜잭션에서 `sessions.updated_at` 갱신, `title_hint`가 비어 있지 않고 세션 제목이 비어 있으면 제목으로(§4-3). DB 층은 관찰 표식 상수를 모른다 — 힌트는 호출자(`record_log`)가 만든다 |
 | `get_log(log_id)` / `query_logs(..., session_id)` | SELECT에 `sessionId AS session_id` 추가. `query_logs`는 `WHERE sessionId = ?`를 검색 조건과 AND |
@@ -167,7 +168,7 @@
   보인다. 지금 세션에서는 그 반대다. 평상시 턴에서 system이 바뀌지 않는 성질(KV 캐시 프리픽스)은 그대로다.
 
 **뷰 시작점.** `_pinned_view`의 키 문자열에 세션 id를 붙인다(`f"...:s{session_id}"`). 세션이 바뀌면 다른 키라 새로 잡고,
-지난 세션의 시작점은 LRU(`VIEW_ANCHOR_SLOTS`)에 남았다가 밀려난다. `_anchor_valid`는 그대로다.
+지난 세션의 시작점은 LRU(`VIEW_ANCHOR_SLOTS` = 16 — 세션 × 모드 키)에 남았다가 밀려난다. `_anchor_valid`는 그대로다.
 
 **추출 배치.** `run_pending_extraction`은 `fetch_logs_for_extraction` 결과를 **첫 행의 세션이 바뀌는 지점에서 자른다**
 (`rows = rows[:k]`, k = 세션이 달라지는 첫 인덱스). 워터마크는 자른 뒤의 마지막 행 id. 다른 세션의 쌍은 다음 배치에서

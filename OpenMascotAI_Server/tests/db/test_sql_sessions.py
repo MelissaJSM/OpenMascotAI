@@ -111,6 +111,28 @@ def test_migration_fills_only_null_session_rows(tmp_path):
     assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1
 
 
+def test_migration_repairs_rows_pointing_at_a_missing_session(tmp_path):
+    """DB 브라우저로 sessionId를 없는 값으로 고친 행도 ensure_schema가 가장 최근 세션으로 되돌린다."""
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("INSERT INTO logs (user, assistant, emotion, sessionId) VALUES ('u', 'a', 'neutral', 999)")
+    conn.commit()
+    ensure_schema(conn)
+    assert conn.execute("SELECT sessionId FROM logs").fetchall() == [(1,)]
+
+
+def test_migration_report_names_the_session_the_logs_moved_into(tmp_path):
+    """이관 보고 줄의 세션 번호는 실제로 만든 세션 id다(고정 1이 아니다) — 세션 행만 지워진 DB는 AUTOINCREMENT라 다음 id가 2다."""
+    conn = sqlite3.connect(tmp_path / "t.db")
+    ensure_schema(conn)
+    conn.execute("INSERT INTO logs (user, assistant, emotion, sessionId) VALUES ('u', 'a', 'neutral', 1)")
+    conn.execute("DELETE FROM sessions")
+    conn.commit()
+    report = ensure_schema(conn)
+    assert report["migrated"] == ["대화 세션 이관: 로그 1건 → 세션 2"]
+    assert conn.execute("SELECT sessionId FROM logs").fetchall() == [(2,)]
+
+
 def _make_session(db):
     """세션 하나를 더 만들어 현재로 둔다(SessionsMixin을 거치지 않는 원시 SQL — 로그 메서드만 시험한다). 새 세션 id 반환.
     updated_at은 먼 미래로 둬 '가장 최근 세션' 판정에서 항상 이긴다(복구 시험)."""
@@ -176,15 +198,15 @@ def test_session_exists_and_logs_exist(db):
 # ── 로그 기록·조회의 세션화(스펙 §4-1) ──────────────────────────────────────
 
 def test_insert_log_binds_the_current_session_and_bumps_updated_at(db):
-    log_id = db.insert_log("안녕", "반가워", "neutral", user_time="2026-10-08 10:00:00",
-                           assistant_time="2026-10-08 10:00:05")
+    log_id = db.insert_log("안녕", "반가워", "neutral", user_time="2025-01-01 10:00:00",
+                           assistant_time="2025-01-01 10:00:05")
     row = db.get_log(log_id)
     assert row["session_id"] == 1
     assert set(row) == {"id", "user", "assistant", "emotion", "userTime", "assistantTime", "session_id"}
     raw = _raw()
     assert raw.execute("SELECT sessionId FROM logs WHERE id = ?", (log_id,)).fetchone()[0] == 1
     updated = raw.execute("SELECT updated_at FROM sessions WHERE id = 1").fetchone()[0]
-    assert updated and len(updated) == 19 and updated != "2026-10-08 10:00:05"    # 기록 시각(지금)이지 클라 시각이 아니다
+    assert updated and len(updated) == 19 and updated != "2025-01-01 10:00:05"    # 기록 시각(지금)이지 클라 시각이 아니다
 
 
 def test_insert_log_with_explicit_session_and_fallback_for_a_missing_one(db):

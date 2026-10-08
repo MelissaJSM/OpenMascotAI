@@ -125,8 +125,10 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
             # ensure_schema를 건너뛴다 — 교체 주체가 invalidate_schema_cache()를
             # 호출해 캐시를 비워야 한다 (가져오기/복원 경로가 호출).
             if db_path not in _SCHEMA_ENSURED:
-                ensure_schema(self.connection)
+                report = ensure_schema(self.connection)
                 _SCHEMA_ENSURED.add(db_path)
+                if report["migrated"]:      # 값·구조 이관이 실제로 일어난 기동만 알린다(created/added/dropped는 조용히)
+                    print(f"🗂️ [DB 이관] {', '.join(report['migrated'])}")
             _LAST_CONNECT_ERROR = None
             return True
         except (sqlite3.Error, OSError) as e:
@@ -309,6 +311,8 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
                    user_time=None, assistant_time=None, tool_turn=None, session_id=None, title_hint=None):
         """대화 로그 1행을 기록한다. 시각 미지정 시 현재 로컬 시간. tool_turn은 자비스 턴의 도구 왕복 JSON(없으면 NULL).
         session_id(스펙 2026-10-08 §4-1): 턴이 시작 때 받은 세션 — None이거나 없는 세션이면 기록 시점의 현재 세션.
+        명시한 세션이 그사이 지워졌으면 현재 세션에 기록되고, 그 세션 제목이 비어 있으면 title_hint가 거기에 들어간다
+        (고아 행 방지의 대가).
         같은 트랜잭션에서 그 세션의 updated_at을 지금으로 찍고, title_hint가 비어 있지 않고 세션 제목이 비어 있으면 제목으로 쓴다
         (호출자 record_log가 관찰 행이 아닐 때만 힌트를 만든다 — DB 층은 관찰 표식을 모른다).
 

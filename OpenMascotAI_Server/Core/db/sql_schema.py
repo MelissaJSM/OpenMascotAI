@@ -329,9 +329,9 @@ def _migrate_sessions(conn, legacy_window_start) -> tuple:
 
     sessions가 비어 있으면 세션 하나를 만든다(제목 = 가장 오래된 관찰 아닌 사용자 말을 자동 제목 규칙(_auto_title)으로 자른 것,
     없으면 빈 제목; created_at = 가장 오래된 로그 시각, updated_at = 가장 최근 답 시각, 경계 = 옛 전역 경계 legacy_window_start).
-    그다음 sessionId가 NULL인 로그를 전부 가장 최근 세션에 넣고, 현재 세션 포인터가
+    그다음 sessionId가 NULL인 로그(없는 세션을 가리키는 행도 함께)를 전부 가장 최근 세션에 넣고, 현재 세션 포인터가
     비어 있으면(0/NULL) 그 세션으로 둔다. 새 DB에서도 돈다 — 현재 세션은 항상 존재한다.
-    반환 (세션을 만들었는가, 옮긴 로그 수).
+    반환 (세션을 만들었는가, 옮긴 로그 수, 가장 최근 세션 id).
     """
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     row = conn.execute("SELECT id FROM sessions ORDER BY updated_at DESC, id DESC LIMIT 1").fetchone()
@@ -348,10 +348,12 @@ def _migrate_sessions(conn, legacy_window_start) -> tuple:
         session_id = int(cur.lastrowid)
     else:
         session_id = int(row[0])
-    moved = conn.execute("UPDATE logs SET sessionId = ? WHERE sessionId IS NULL", (session_id,)).rowcount
+    moved = conn.execute(
+        "UPDATE logs SET sessionId = ? WHERE sessionId IS NULL OR sessionId NOT IN (SELECT id FROM sessions)",
+        (session_id,)).rowcount
     conn.execute("UPDATE memoryState SET current_session_id = ? WHERE id = 1 AND COALESCE(current_session_id, 0) = 0",
                  (session_id,))
-    return created, moved
+    return created, moved, session_id
 
 
 def apply_value_migrations(conn) -> list:
@@ -382,7 +384,7 @@ def ensure_schema(conn) -> dict:
       소멸 컬럼(REMOVED_COLUMNS)은 DROP COLUMN으로 정리
     - 컬럼 정의로 못 만드는 제약(유일 인덱스, _INDEX_SQL)은 IF NOT EXISTS로 보장
     - 기본 행(id=1)은 INSERT OR IGNORE로 시드
-    - 대화 세션 이관(_migrate_sessions) — 세션이 없으면 하나 만들고 sessionId가 NULL인 로그를 넣는다
+    - 대화 세션 이관(_migrate_sessions) — 세션이 없으면 하나 만들고 sessionId가 NULL이거나 없는 세션을 가리키는 로그를 넣는다
     - 마지막으로 값 마이그레이션(apply_value_migrations)을 DB당 1회 적용
     전체를 한 트랜잭션으로 묶어 마지막에 commit한다 — 예외로 빠져나가면 호출자가 연결을 버리거나
     rollback해 스키마·값 변경이 통째로 되돌아간다.
@@ -470,9 +472,9 @@ def ensure_schema(conn) -> dict:
     if moved:
         report["migrated"].append(f"롤링 요약 {moved}건 → 기억 항목")
 
-    created, moved_logs = _migrate_sessions(conn, legacy_window_start)
+    created, moved_logs, session_id = _migrate_sessions(conn, legacy_window_start)
     if created and moved_logs:
-        report["migrated"].append(f"대화 세션 이관: 로그 {moved_logs}건 → 세션 1")
+        report["migrated"].append(f"대화 세션 이관: 로그 {moved_logs}건 → 세션 {session_id}")
 
     report["migrated"] += apply_value_migrations(conn)
 

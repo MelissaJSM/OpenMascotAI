@@ -188,9 +188,11 @@ def _reensure_schema(db_path: str) -> str | None:
     try:
         conn = sqlite3.connect(db_path)
         try:
-            ensure_schema(conn)
+            report = ensure_schema(conn)
         finally:
             conn.close()
+        if report["migrated"]:      # 옛 백업을 복원했을 때 값·구조 이관이 실제로 일어난 경우만 남긴다
+            logger.info(f"교체본 DB 이관: {', '.join(report['migrated'])}")   # loc-ignore
         return None
     except (sqlite3.Error, OSError) as e:
         logger.warning(f"교체본 스키마 보강 실패(다음 연결에서 재시도): {e}")

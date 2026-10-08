@@ -70,8 +70,8 @@ def test_handler_reports_failure_without_request_id(quiet_manager, monkeypatch):
     monkeypatch.setattr(DatabaseManager, "start_new_conversation", lambda self: None)
     ws = FakeWebSocket()
     asyncio.run(conversation.handle_new_conversation(ws, {}))
-    assert ws.sent == [{"op": "new_conversation_result", "request_id": "", "ok": False, "boundary_log_id": None,
-                        "session_id": None, "created": False}]
+    assert ws.sent == [{"op": "new_conversation_result", "request_id": "", "ok": False, "boundary_log_id": 0,
+                        "session_id": 0, "created": False}]
 
 
 def test_op_is_wired_in_the_dispatch_table():
