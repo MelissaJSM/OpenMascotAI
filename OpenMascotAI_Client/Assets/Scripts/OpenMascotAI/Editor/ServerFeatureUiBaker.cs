@@ -95,7 +95,7 @@ namespace OpenMascotAI.EditorTools
             EnsureGreetingCard(etc, tm);
             EnsurePopup(dimmers);
 
-            SelfCheck(monitoring, etc, dimmers, tm);
+            SelfCheck(monitoring, dimmers);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
             Debug.Log("[ServerFeatureUiBaker] OK — 상태 값 폭·접속 토큰 행·하루 첫 인사 카드·새 대화 확인 카드");
@@ -107,10 +107,8 @@ namespace OpenMascotAI.EditorTools
         {
             var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             var monitoring = FindInScene(scene, MonitoringContentPath) ?? throw new Exception(MonitoringContentPath + " 없음");
-            var etc = FindInScene(scene, EtcContentPath) ?? throw new Exception(EtcContentPath + " 없음");
             var dimmers = FindInScene(scene, DimmersPath) ?? throw new Exception(DimmersPath + " 없음");
-            var tm = Object.FindFirstObjectByType<ToggleManager>(FindObjectsInactive.Include) ?? throw new Exception("ToggleManager 없음");
-            SelfCheck(monitoring, etc, dimmers, tm);
+            SelfCheck(monitoring, dimmers);
             Debug.Log("[ServerFeatureUiBaker] VERIFY OK");
         }
 
@@ -353,9 +351,9 @@ namespace OpenMascotAI.EditorTools
         /// <summary>
         /// 구운 결과 검사 — 상태 값 폭·말줄임, 접속 토큰 행(자리·라벨·가린 입력칸·최대 길이·[보기]가 입력칸과 겹치지 않음·영속 호출 없음)과 안내 줄
         /// (자리·글자 크기·클릭 투과), 새 대화 확인 카드(기본 꺼짐·문구·크기·버튼 둘과 ✕·영속 호출 없음), 새 요소의 글자 크기가 UiTheme 토큰인지.
-        /// 하루 첫 인사 카드 검사(②)는 2026-10-08부터 하지 않는다(설정 탭 재정리로 맞지 않음 — CheckGreetingCard에 보관). 어긋나면 예외.
+        /// 하루 첫 인사 카드 검사(②)는 2026-10-08부터 하지 않는다(설정 탭 재정리로 맞지 않음 — 옛 검사 본문은 3fac0331의 SelfCheck ②). 어긋나면 예외.
         /// </summary>
-        static void SelfCheck(Transform monitoring, Transform etc, Transform dimmers, ToggleManager tm)
+        static void SelfCheck(Transform monitoring, Transform dimmers)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
             var allowed = new HashSet<float> { UiTheme.FontHeading, UiTheme.FontDialog, UiTheme.FontBody, UiTheme.FontTitle, UiTheme.FontMedium, UiTheme.FontSmall };
@@ -421,7 +419,7 @@ namespace OpenMascotAI.EditorTools
             TokensOnly(hint);
 
             // ② 기타 탭 — 2026-10-07 설정 탭 재정리(SettingsLayoutBaker)가 RestoreLastStateCard·DailyGreetingCard를 StartupCard로 합쳐 이 검사는 더 이상 맞지 않는다.
-            // 기타 탭 배치는 SettingsLayoutBaker와 기동 자가 점검이 지키므로 여기서는 ①·③만 본다(2026-10-08).
+            // 기타 탭 배치는 SettingsLayoutBaker와 기동 자가 점검이 지키므로 여기서는 ①·③만 본다(2026-10-08). 옛 검사 본문은 3fac0331의 SelfCheck ②.
 
             // ③ 새 대화 확인 카드
             var popup = dimmers.Find(NewConversationPrompt.PopupName) as RectTransform;
@@ -444,37 +442,6 @@ namespace OpenMascotAI.EditorTools
             Must(alert.Find("DialogClose")?.GetComponent<Button>() != null, "카드 ✕(DialogClose) 없음");
             NoPersistentCalls(popup);
             TokensOnly(popup);
-
-            // 옛 ② 검사 — 보관용, 호출하지 않는다(위 ② 주석). 재정리 전 구조(RestoreLastStateCard 바로 아래 DailyGreetingCard, toggles[16]·[17])를 전제한다.
-#pragma warning disable CS8321   // 보관용 지역 함수 — 일부러 호출하지 않는다
-            void CheckGreetingCard(Transform etcContent, ToggleManager toggleManager)
-            {
-                var src = etcContent.Find(RestoreCardName);
-                var gcard = etcContent.Find(GreetingCardName);
-                Must(src != null && gcard != null, "하루 첫 인사 카드 또는 원본 카드 없음");
-                Must(gcard.GetSiblingIndex() == src.GetSiblingIndex() + 1, "하루 첫 인사 카드가 '마이크·리얼톡 복원' 바로 아래가 아님");
-                Must(TextOf(gcard.Find("CardHeader")) == GreetingHeader, "하루 첫 인사 카드 머리 문구");
-                var grow = gcard.Find(GreetingToggleName);
-                Must(grow != null && TextOf(grow.Find("Text (TMP)")) == GreetingRowLabel, "하루 첫 인사 행 라벨");
-                var gtoggle = grow.GetComponent<Toggle>();
-                Must(gtoggle != null && gtoggle.isOn, "하루 첫 인사는 기본 켬");
-                var list = new SerializedObject(toggleManager).FindProperty("toggles");
-                Must(list.arraySize >= GreetingToggleIndex + 1, $"toggles 길이 {list.arraySize}");
-                Must(list.GetArrayElementAtIndex(GreetingToggleIndex).objectReferenceValue == gtoggle, $"toggles[{GreetingToggleIndex}]이 하루 첫 인사 토글이 아님");
-                var restoreToggle = list.GetArrayElementAtIndex(RestoreToggleIndex).objectReferenceValue as Toggle;
-                Must(restoreToggle != null && restoreToggle.transform.parent == src, $"toggles[{RestoreToggleIndex}](마이크·리얼톡 복원)이 사라졌다");
-                var tv = grow.GetComponent<ToggleSwitchVisual>();
-                Must(tv != null, "하루 첫 인사 행에 ToggleSwitchVisual 없음");
-                var tso = new SerializedObject(tv);
-                foreach (var f in new[] { "_toggle", "_track", "_knob" })
-                {
-                    var obj = tso.FindProperty(f)?.objectReferenceValue as Component;
-                    Must(obj != null && obj.transform.IsChildOf(grow), "ToggleSwitchVisual." + f + " 참조가 복제 행 밖을 가리킴");
-                }
-                NoPersistentCalls(gcard);
-                TokensOnly(gcard);
-            }
-#pragma warning restore CS8321
         }
 
         // ── 유틸 ──────────────────────────────────────────────────────────────────

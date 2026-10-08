@@ -3,13 +3,13 @@
 // MainScene 로그창(LogPanel)에 대화 세션 패널(스펙 2026-10-08 chat-sessions §6-1)을 굽는 에디터 베이커 — 왼쪽에 SessionPane(폭 176, 세로 스트레치:
 // 위는 툴바 항목 띠 위·아래는 채팅 영역 아래)을 만들고 그 안에 NewButton("+ 새 대화", ToolBar/AllDeleteButton 복제)·SessionScroll(ChatScroll 복제, 행 없음,
 // 행 간격 4)·Divider(1px)를 두며, ToolBar·ChatScroll의 왼쪽을 패널 오른쪽 + 간격으로 민다. 정렬 규칙: 버튼 띠는 툴바 항목과, 목록 위는 채팅 영역 위와
-// 같은 높이. 창 최소 폭(DraggableWindow·WindowResizeGrip의 MinSize.x, 둘 다)은
-// 첫 베이크 때 "툴바가 밀린 만큼" 늘려(하한 744) LogToolbarBaker.Verify의 최소 폭 계산이 전과 같게 둔다. 배선은 런타임(WireLogWindow →
+// 같은 높이. 창 최소 폭(DraggableWindow·WindowResizeGrip의 MinSize.x, 둘 다)은 560 + 196 = 756 고정(툴바가 밀린 196px만큼 넓혀
+// LogToolbarBaker.Verify의 최소 폭 계산이 패널을 넣기 전과 같다). 새 대화 라벨은 TextPrimary(복제 원본의 Danger 빨강을 덮는다). 배선은 런타임(WireLogWindow →
 // LogController.BindSessionPane). 실행: 메뉴 Tools/OpenMascotAI/Bake Log Session Pane 또는 -executeMethod OpenMascotAI.EditorTools.LogSessionPaneBaker.Bake
 // (저장)·Verify(저장 없이 검사). 멱등. 베이크 뒤 LogToolbarBaker.Verify도 돌려 두 베이커가 서로를 깨지 않았는지 본다.
 // EN: Editor baker for the log window's session pane: left pane with the "+ New chat" button (cloned delete-all button, aligned with
 //     the toolbar items), the session scroll (cloned chat scroll, no rows, row spacing 4, top aligned with the chat area) and a divider;
-//     shifts the toolbar/chat area right and widens the window minimum by the same amount on the first bake. Idempotent; wired at
+//     shifts the toolbar/chat area right and pins the window minimum width to 756 (560 + the 196 px shift). Idempotent; wired at
 //     runtime by WireLogWindow.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
@@ -41,15 +41,15 @@ namespace OpenMascotAI.EditorTools
         /// <summary>목록 행 간격(px) — 복제 원본(ChatScroll)의 14는 44px 세션 행에 너무 성기다. 패딩은 원본 그대로.</summary>
         const float RowSpacing = 4f;
         /// <summary>새 대화 버튼 라벨(씬에 구워져 번역 키가 된다 — Editor 폴더라 스캐너는 씬에서 모은다).</summary>
-        public const string NewButtonLabel = "+ 새 대화";
+        public const string NewButtonLabel = "+ 새 대화";   // loc-key
         /// <summary>구분선 오브젝트 이름.</summary>
         public const string DividerName = "Divider";
-        /// <summary>창 최소 폭 하한 — 패널을 넣기 전 값(560) + 패널 폭 + 간격.</summary>
-        public const float MinWindowWidthFloor = 560f + PaneWidth + PaneGap;
+        /// <summary>로그 창 최소 폭(px) — DraggableWindow·WindowResizeGrip의 MinSize.x(둘 다). 툴바가 밀린 만큼 넓혀 LogToolbarBaker.Verify의 최소 폭 계산이 전과 같다.</summary>
+        public const float MinWindowWidth = 560f + 196f;   // 패널을 넣기 전 560 + 툴바가 밀린 폭(원래 왼쪽 0 → 196). 2026-10-08 첫 베이크 실측
         /// <summary>툴바·채팅 영역의 새 왼쪽 오프셋(px).</summary>
         static float ShiftedLeft => EdgeInset + PaneWidth + PaneGap;
 
-        /// <summary>진입점 — 패널·버튼·스크롤·구분선 → 툴바/채팅 영역 이동 → 창 최소 폭(첫 베이크만) → SelfCheck 통과 시 씬 저장.</summary>
+        /// <summary>진입점 — 패널·버튼·스크롤·구분선 → 툴바/채팅 영역 이동 → 창 최소 폭(MinWindowWidth) → SelfCheck 통과 시 씬 저장.</summary>
         [MenuItem("Tools/OpenMascotAI/Bake Log Session Pane")]
         public static void Bake()
         {
@@ -60,21 +60,17 @@ namespace OpenMascotAI.EditorTools
             var deleteButton = toolbar.Find("AllDeleteButton") as RectTransform ?? throw new Exception("ToolBar/AllDeleteButton 없음(복제 원본)");
             if (panel.GetComponent<LayoutGroup>() != null) throw new Exception("LogPanel에 LayoutGroup이 있다 — 앵커 배치 전제가 깨진다");
 
-            bool firstBake = panel.Find(LogController.SessionPaneName) == null;
-            float shift = ShiftedLeft - toolbar.offsetMin.x;   // 첫 베이크: 툴바가 밀리는 폭. 재실행: 0
-
             var pane = EnsurePane(panel, toolbar, chat);
             var newButton = EnsureNewButton(pane, deleteButton);
             var scroll = EnsureSessionScroll(pane, chat);
             EnsureDivider(pane);
             ShiftRight(toolbar, chat);
-            if (firstBake) WidenMinSize(panel, shift);
+            WidenMinSize(panel);
 
             SelfCheck(panel, pane, toolbar, chat, newButton, scroll);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
-            var win = panel.GetComponent<DraggableWindow>();
-            Debug.Log($"[LogSessionPaneBaker] OK — 패널 {PaneWidth}px, 툴바/채팅 왼쪽 {ShiftedLeft}px(밀림 {shift:F0}px, 첫 베이크 {firstBake}), 창 최소 폭 {win.MinSize.x:F0}px");
+            Debug.Log($"[LogSessionPaneBaker] OK — 패널 {PaneWidth}px, 툴바/채팅 왼쪽 {ShiftedLeft}px, 창 최소 폭 {MinWindowWidth:F0}px");
         }
 
         /// <summary>검증만(씬 저장 없음).</summary>
@@ -121,7 +117,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         /// <summary>"+ 새 대화" — AllDeleteButton을 복제·언팩(외관 공유), 패널 위(= 툴바 항목 띠 위)에 가로 스트레치·높이 ItemHeight라 툴바 항목과 같은 띠에
-        /// 놓인다. 라벨 교체, 영속 이벤트 제거.</summary>
+        /// 놓인다. 라벨 교체(색은 TextPrimary — 복제 원본 라벨의 Danger 빨강은 파괴적 동작 전용), 영속 이벤트 제거.</summary>
         static RectTransform EnsureNewButton(RectTransform pane, RectTransform deleteButton)
         {
             var btn = pane.Find(LogController.SessionNewButtonName) as RectTransform;
@@ -146,6 +142,7 @@ namespace OpenMascotAI.EditorTools
             label.textWrappingMode = TextWrappingModes.NoWrap;
             label.overflowMode = TextOverflowModes.Ellipsis;
             label.alignment = TextAlignmentOptions.Center;
+            label.color = UiTheme.TextPrimary;   // 툴바 '대화만 보기' 라벨과 같은 색 — 복제 원본('전체 삭제')의 Danger 빨강을 덮는다
             LogToolbarBaker.MarkChanged(label);
             LogToolbarBaker.ClearAllPersistentCalls(btn);   // 원본의 AlertDisplay 호출이 딸려 오면 누를 때마다 전체 삭제 카드가 뜬다
             return btn;
@@ -227,25 +224,24 @@ namespace OpenMascotAI.EditorTools
             }
         }
 
-        /// <summary>창 최소 폭을 툴바가 밀린 만큼 늘린다(하한 MinWindowWidthFloor) — DraggableWindow와 ResizeGrip 둘 다(씬에 각각 직렬화돼 있다).</summary>
-        static void WidenMinSize(RectTransform panel, float shift)
+        /// <summary>창 최소 폭을 MinWindowWidth(756)로 맞춘다(멱등 — 절대값) — DraggableWindow와 ResizeGrip 둘 다(씬에 각각 직렬화돼 있다). 높이는 그대로.</summary>
+        static void WidenMinSize(RectTransform panel)
         {
             var window = panel.GetComponent<DraggableWindow>() ?? throw new Exception("LogPanel에 DraggableWindow 없음");
-            float x = Mathf.Max(window.MinSize.x + Mathf.Max(0f, shift), MinWindowWidthFloor);
-            window.MinSize = new Vector2(x, window.MinSize.y);
+            window.MinSize = new Vector2(MinWindowWidth, window.MinSize.y);
             LogToolbarBaker.MarkChanged(window);
             var grip = panel.GetComponentInChildren<WindowResizeGrip>(true);
             if (grip != null)
             {
-                grip.MinSize = new Vector2(x, grip.MinSize.y);
+                grip.MinSize = new Vector2(MinWindowWidth, grip.MinSize.y);
                 LogToolbarBaker.MarkChanged(grip);
             }
         }
 
         /// <summary>
         /// 베이크 결과 검증 — 패널 앵커·여백·폭·CanvasGroup·위아래 정렬(위 = 툴바 항목 띠 위, 아래 = 채팅 영역 아래), 자식 순서(NewButton·SessionScroll·Divider),
-        /// 버튼(라벨·크기·Button·FontSmall), 스크롤(세로만·content가 안쪽·행 없음·행 간격·위가 채팅 영역 위와 같음), 구분선, 툴바·채팅 영역 왼쪽 = 패널 오른쪽 + 간격,
-        /// 창 최소 폭 하한·그립 일치, 패널 안 영속 이벤트 없음·글자 크기 토큰. 실패 시 예외.
+        /// 버튼(패널 위에 붙음·라벨·라벨 색 TextPrimary·크기·Button·FontSmall), 스크롤(세로만·content가 안쪽·행 없음·행 간격·위가 채팅 영역 위와 같음),
+        /// 구분선(간격 한가운데), 툴바·채팅 영역 왼쪽 = 패널 오른쪽 + 간격, 창 최소 폭 = MinWindowWidth·그립 일치, 패널 안 영속 이벤트 없음·글자 크기 토큰. 실패 시 예외.
         /// </summary>
         static void SelfCheck(RectTransform panel, RectTransform pane, RectTransform toolbar, RectTransform chat, RectTransform newButton, RectTransform scroll)
         {
@@ -267,9 +263,11 @@ namespace OpenMascotAI.EditorTools
             Must(Mathf.Approximately(newButton.anchorMin.y, 1f) && Mathf.Approximately(newButton.anchorMax.y, 1f), "NewButton이 위 앵커가 아님");
             Must(Mathf.Approximately(newButton.anchorMin.x, 0f) && Mathf.Approximately(newButton.anchorMax.x, 1f), "NewButton이 가로 스트레치가 아님");
             Must(Mathf.Approximately(newButton.offsetMax.y - newButton.offsetMin.y, ItemHeight), $"NewButton 높이가 {ItemHeight}px가 아님");
+            Must(Mathf.Approximately(newButton.offsetMax.y, 0f), "NewButton이 패널 위에 붙어 있지 않음");
             var label = newButton.GetComponentInChildren<TMP_Text>(true);
             Must(label != null && label.text == NewButtonLabel, $"NewButton 라벨이 '{NewButtonLabel}'이 아니다");
             Must(Mathf.Approximately(label.fontSize, UiTheme.FontSmall), "NewButton 라벨 글자 크기가 FontSmall이 아님");
+            Must(ColorClose(label.color, UiTheme.TextPrimary), "NewButton 라벨 색이 TextPrimary가 아님(복제 원본의 Danger 빨강)");
 
             var sr = scroll.GetComponent<ScrollRect>();
             Must(sr != null && sr.vertical && !sr.horizontal, "SessionScroll이 세로 전용 ScrollRect가 아님");
@@ -283,12 +281,13 @@ namespace OpenMascotAI.EditorTools
 
             var div = pane.Find(DividerName)?.GetComponent<Image>();
             Must(div != null && !div.raycastTarget && ColorClose(div.color, UiTheme.SurfaceBorder), "구분선(Image·클릭 투과·SurfaceBorder)");
+            Must(Mathf.Approximately(div.rectTransform.offsetMin.x, PaneGap * 0.5f - 0.5f), "구분선이 간격 한가운데가 아님");
 
             Must(Mathf.Approximately(toolbar.offsetMin.x, pane.offsetMax.x + PaneGap), $"툴바 왼쪽({toolbar.offsetMin.x:F0})이 패널 오른쪽 + {PaneGap}이 아님");
             Must(Mathf.Approximately(chat.offsetMin.x, pane.offsetMax.x + PaneGap), $"채팅 영역 왼쪽({chat.offsetMin.x:F0})이 패널 오른쪽 + {PaneGap}이 아님");
 
             var window = panel.GetComponent<DraggableWindow>() ?? throw new Exception("LogPanel에 DraggableWindow 없음");
-            Must(window.MinSize.x >= MinWindowWidthFloor, $"창 최소 폭 {window.MinSize.x:F0} < 하한 {MinWindowWidthFloor:F0}");
+            Must(Mathf.Approximately(window.MinSize.x, MinWindowWidth), $"창 최소 폭 {window.MinSize.x:F0}이 {MinWindowWidth:F0}이 아님");
             var grip = panel.GetComponentInChildren<WindowResizeGrip>(true);
             Must(grip == null || Mathf.Approximately(grip.MinSize.x, window.MinSize.x), "ResizeGrip.MinSize.x가 DraggableWindow.MinSize.x와 다름");
 

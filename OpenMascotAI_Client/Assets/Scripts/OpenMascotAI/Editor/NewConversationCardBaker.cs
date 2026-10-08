@@ -59,6 +59,7 @@ namespace OpenMascotAI.EditorTools
             Must(popup.Find(NewConversationPrompt.CancelPath)?.GetComponentInChildren<TMP_Text>(true)?.text == NewConversationRequest.ConfirmCancel, "취소 버튼 라벨");
         }
 
+        /// <summary>root 아래 path의 TMP 글자 컴포넌트(경로나 컴포넌트가 없으면 null).</summary>
         static TMP_Text TextOf(Transform root, string path) => root.Find(path)?.GetComponent<TMP_Text>();
     }
 }
