@@ -85,9 +85,9 @@ def test_log_query_returns_logs_with_request_id(db_env):
     # userTime DESC — 최신이 먼저
     assert res["logs"][0]["user"] == "둘째 질문"
     assert res["logs"][1]["user"] == "첫 질문"
-    # 계약 키 6종 정확히 (피드백 필드 3종은 기능 제거로 소멸)
+    # 계약 키 7종 정확히 (피드백 필드 3종은 기능 제거로 소멸, session_id는 대화 세션 2026-10-08)
     assert set(res["logs"][0]) == {
-        "id", "user", "assistant", "emotion", "userTime", "assistantTime",
+        "id", "user", "assistant", "emotion", "userTime", "assistantTime", "session_id",
     }
 
 

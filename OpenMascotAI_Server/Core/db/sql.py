@@ -11,18 +11,22 @@
 # - 설정 조회/저장 메서드는 Core/db/sql_settings.py의 SettingsMixin, 화자 프로필은
 #   Core/db/sql_speaker.py의 SpeakerProfileMixin, 항목별 사실 기억(memoryFacts)은
 #   Core/db/sql_memory.py의 MemoryFactsMixin, 캐릭터 프로필(characterProfiles, 보고서 F16)은
-#   Core/db/sql_profiles.py의 CharacterProfilesMixin에 있다.
+#   Core/db/sql_profiles.py의 CharacterProfilesMixin에 있다. 대화 세션(sessions)은 Core/db/sql_sessions.py의
+#   SessionsMixin에 있다.
 # - 호출자: 메인 서버 핸들러(handlers/common·logs·chat), 기억 워커(Core/memory), 관리 서버
 #   (Core/manager/db_service·db_backup). 모두 DatabaseManager()를 그때그때 만들어 쓴다.
 # - 되돌릴 수 없는 작업(delete_all_logs·reset_settings)은 맨 앞에서 자동 백업 스냅샷을 1회 남긴다(Core/db/auto_backup,
 #   보고서 D19/F4) — 관리 패널 경로와 메인 서버 WS 경로가 같이 지나는 공용 지점이다. 실패는 경고만.
-# - 대화 맥락 경계(memoryState.window_start_log_id)는 앞으로만 움직인다(update_memory_window_start·start_new_conversation,
-#   보고서 F3) — 되돌리는 곳은 delete_all_logs뿐이다. 로그창 조회(query_logs)는 선택 검색어 q로 부분 일치 검색을 한다.
+# - 대화 맥락 경계는 세션마다 하나(sessions.window_start_log_id, 스펙 2026-10-08 chat-sessions)이고 앞으로만 움직인다
+#   (update_memory_window_start) — 되돌리는 곳은 delete_all_logs(세션 전부 삭제 후 빈 세션)뿐이다. 세션 id 인자가 None인 메서드는
+#   "현재 세션"(memoryState.current_session_id, Core/db/sql_sessions)을 쓴다. 로그창 조회(query_logs)는 현재 세션 안에서 선택 검색어 q로
+#   부분 일치 검색을 한다.
 # - 연결 실패 사유는 print만 하지 않고 last_connect_error()로 남긴다 — 관리 패널 상태(db_error)가 읽는다(조사 A2 #16).
 # EN: SQLite connection + conversation-log/memory-state queries. Every public method opens the
 #     connection on demand and closes it afterwards (short-lived locks across two processes).
-#     Settings, speaker profile and memory facts live in the mixins imported below. Irreversible operations take an
-#     automatic backup snapshot first; the last connection failure reason is kept for the panel's db_error.
+#     Settings, speaker profile, memory facts, character profiles and conversation sessions live in the mixins imported
+#     below. Irreversible operations take an automatic backup snapshot first; the last connection failure reason is
+#     kept for the panel's db_error.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import sqlite3
@@ -33,6 +37,7 @@ from Core.db import auto_backup
 from Core.db.sql_memory import MemoryFactsMixin
 from Core.db.sql_profiles import CharacterProfilesMixin
 from Core.db.sql_schema import EXPECTED_SCHEMA, ensure_schema
+from Core.db.sql_sessions import SessionsMixin
 from Core.db.sql_settings import SettingsMixin
 from Core.db.sql_speaker import SpeakerProfileMixin
 
@@ -86,7 +91,7 @@ def invalidate_schema_cache(db_path: str | None = None):
         _SCHEMA_ENSURED.discard(os.path.abspath(db_path))
 
 
-class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, CharacterProfilesMixin):
+class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, CharacterProfilesMixin, SessionsMixin):
     """SQLite 연결 관리 + 메모리/로그 조회·기록 클래스.
 
     연결 시 스키마를 자동 보장한다. 각 메서드는 기존(MySQL 시절)과 동일하게
@@ -186,46 +191,47 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
     # ─────────────────────────────────────────────────────────────
     # 대화 기억(memoryState) 관련 메서드
     # ─────────────────────────────────────────────────────────────
-    # DB 연결·조회 실패 시 돌려주는 memoryState 기본값 — 경계·워터마크 0 = "처음부터".
-    _MEMORY_STATE_DEFAULT = {"window_start_log_id": 0, "last_fact_log_id": 0}
+    # DB 연결·조회 실패 시 돌려주는 memoryState 기본값 — 세션 0·경계·워터마크 0 = "처음부터".
+    _MEMORY_STATE_DEFAULT = {"current_session_id": 0, "window_start_log_id": 0, "last_fact_log_id": 0}
 
     def fetch_memory_state(self):
-        """윈도우 경계·사실 추출 워터마크를 조회한다. 실패 시 안전한 기본값을 돌려준다."""
+        """현재 세션 id·그 세션의 대화 맥락 경계·사실 추출 워터마크를 조회한다(스펙 2026-10-08 §4-1). 실패 시 안전한 기본값.
+        포인터가 깨져 있으면 _ensure_current_session이 복구한다(그때만 쓰기가 생긴다)."""
         cur = self._cursor()
         if cur is None:
             return dict(self._MEMORY_STATE_DEFAULT)
         try:
-            cur.execute(
-                "SELECT window_start_log_id, last_fact_log_id FROM memoryState WHERE id = 1"
-            )
+            session_id = self._ensure_current_session(cur)
+            cur.execute("SELECT s.window_start_log_id, m.last_fact_log_id FROM memoryState m "
+                        "JOIN sessions s ON s.id = ? WHERE m.id = 1", (session_id,))
             row = cur.fetchone()
+            self.connection.commit()
             cur.close()
             self.close()
             if row:
-                return dict(row)
+                return {"current_session_id": session_id, "window_start_log_id": int(row[0] or 0),
+                        "last_fact_log_id": int(row[1] or 0)}
         except sqlite3.Error as e:
             print(f"❌ memoryState 조회 실패: {e}")
             self.close()
         return dict(self._MEMORY_STATE_DEFAULT)
 
-    def update_memory_window_start(self, log_id: int):
-        """대화 컨텍스트 윈도우의 시작 경계(window_start_log_id)를 log_id로 옮긴다 — 앞으로만(지금 경계보다 작으면 그대로).
-        Core/memory/facts.fetch_chat_context가 토큰 예산을 넘긴 오래된 쌍을 잘라낼 때 호출한다. 트리밍은 늘 지금 경계 뒤의
-        쌍에서 새 경계를 고르므로 정상 경로에서는 같은 동작이고, 그사이 관리 패널(다른 프로세스)이 새 대화 시작으로 경계를
-        더 뒤로 옮겼으면 그 경계를 지킨다(보고서 F3). 되돌리는 경로는 delete_all_logs(0으로 리셋)뿐이다. 실패는 경고만."""
+    def update_memory_window_start(self, log_id: int, session_id=None):
+        """세션의 대화 맥락 경계(sessions.window_start_log_id)를 log_id로 옮긴다 — 앞으로만(지금 경계보다 작으면 그대로).
+        session_id가 None이거나 없는 세션이면 현재 세션. Core/memory/facts.fetch_chat_context가 토큰 예산을 넘긴 오래된 쌍을
+        잘라낼 때 턴 시작 때의 세션 id로 부른다. 되돌리는 경로는 delete_all_logs뿐이다. memoryState.updated_at도 함께 찍는다. 실패는 경고만."""
         cur = self._cursor()
         if cur is None:
             return
         try:
-            cur.execute(
-                "UPDATE memoryState SET window_start_log_id = MAX(COALESCE(window_start_log_id, 0), ?), "
-                "updated_at = ? WHERE id = 1",
-                (int(log_id), _now_str()),
-            )
+            sid = self._resolve_session(cur, session_id)
+            cur.execute("UPDATE sessions SET window_start_log_id = MAX(COALESCE(window_start_log_id, 0), ?) WHERE id = ?",
+                        (int(log_id), sid))
+            cur.execute("UPDATE memoryState SET updated_at = ? WHERE id = 1", (_now_str(),))
             self.connection.commit()
             cur.close()
         except sqlite3.Error as e:
-            print(f"❌ memoryState 경계 갱신 실패: {e}")
+            print(f"❌ 대화 맥락 경계 갱신 실패: {e}")
         finally:
             self.close()
 
@@ -262,20 +268,22 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
     # ─────────────────────────────────────────────────────────────
     # 로그(logs) 조회 메서드
     # ─────────────────────────────────────────────────────────────
-    def fetch_logs_after(self, log_id: int):
-        """id > log_id 인 대화 쌍(id·user·assistant·toolTurn)을 오래된 순으로 가져온다. 응답 없는 행은 제외.
-        toolTurn은 자비스 턴의 도구 왕복 JSON(없으면 None) — memory.pairs_to_messages(replay_tools=True)가 되살린다."""
+    def fetch_logs_after(self, log_id: int, session_id=None):
+        """한 세션 안에서 id > log_id 인 대화 쌍(id·user·assistant·toolTurn)을 오래된 순으로. 응답 없는 행은 제외.
+        session_id가 None이면 현재 세션, 없는 세션이면 []. toolTurn은 memory.pairs_to_messages(replay_tools=True)가 되살린다."""
         cur = self._cursor()
         if cur is None:
             return []
         try:
+            sid = int(session_id) if session_id else self._ensure_current_session(cur)
             cur.execute(
                 "SELECT id, user, assistant, toolTurn FROM logs "
-                "WHERE id > ? AND assistant IS NOT NULL AND assistant != '' "
+                "WHERE sessionId = ? AND id > ? AND assistant IS NOT NULL AND assistant != '' "
                 "ORDER BY id ASC",
-                (int(log_id),),
+                (sid, int(log_id)),
             )
             rows = [dict(r) for r in cur.fetchall()]
+            self.connection.commit()
             cur.close()
             self.close()
             return rows
@@ -288,9 +296,11 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
     # 로그(logs) 기록/삭제 메서드 — 서버 직접 기록 + 클라이언트 WS op용
     # ─────────────────────────────────────────────────────────────
     def insert_log(self, user, assistant, emotion,
-                   user_time=None, assistant_time=None, tool_turn=None):
-        """대화 로그 1행을 기록한다. 시각 미지정 시 현재 로컬 시간으로 채운다.
-        tool_turn은 자비스 턴의 도구 왕복 JSON(memory/tool_turn.serialize_tool_turn) — 없으면 NULL.
+                   user_time=None, assistant_time=None, tool_turn=None, session_id=None, title_hint=None):
+        """대화 로그 1행을 기록한다. 시각 미지정 시 현재 로컬 시간. tool_turn은 자비스 턴의 도구 왕복 JSON(없으면 NULL).
+        session_id(스펙 2026-10-08 §4-1): 턴이 시작 때 받은 세션 — None이거나 없는 세션이면 기록 시점의 현재 세션.
+        같은 트랜잭션에서 그 세션의 updated_at을 지금으로 찍고, title_hint가 비어 있지 않고 세션 제목이 비어 있으면 제목으로 쓴다
+        (호출자 record_log가 관찰 행이 아닐 때만 힌트를 만든다 — DB 층은 관찰 표식을 모른다).
 
         Returns:
             int | None: 생성된 로그 id (실패 시 None)
@@ -300,13 +310,17 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
             return None
         try:
             now = _now_str()
+            sid = self._resolve_session(cur, session_id)
             cur.execute(
-                "INSERT INTO logs (user, assistant, emotion, userTime, assistantTime, toolTurn) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (user, assistant, emotion, user_time or now, assistant_time or now, tool_turn),
+                "INSERT INTO logs (user, assistant, emotion, userTime, assistantTime, toolTurn, sessionId) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (user, assistant, emotion, user_time or now, assistant_time or now, tool_turn, sid),
             )
-            self.connection.commit()
             log_id = cur.lastrowid
+            cur.execute("UPDATE sessions SET updated_at = ? WHERE id = ?", (now, sid))
+            if title_hint:
+                cur.execute("UPDATE sessions SET title = ? WHERE id = ? AND title = ''", (title_hint, sid))
+            self.connection.commit()
             cur.close()
             return log_id
         except sqlite3.Error as e:
@@ -316,14 +330,14 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
             self.close()
 
     def get_log(self, log_id):
-        """로그 1행을 클라이언트 LogData 모양(query_logs 원소와 동일)으로 돌려준다. 없으면 None.
+        """로그 1행을 클라이언트 LogData 모양(query_logs 원소와 동일, session_id 포함)으로. 없으면 None.
         record_log가 insert 직후 log_added 푸시 페이로드로 쓴다(2026-09-11)."""
         cur = self._cursor()
         if cur is None:
             return None
         try:
             cur.execute(
-                "SELECT id, user, assistant, emotion, userTime, assistantTime FROM logs "
+                "SELECT id, user, assistant, emotion, userTime, assistantTime, sessionId AS session_id FROM logs "
                 "WHERE id = ?",
                 (int(log_id),),
             )
@@ -336,33 +350,33 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
         finally:
             self.close()
 
-    def query_logs(self, limit=0, offset=0, q=None, skip_user=None):
-        """클라이언트 로그 패널용 조회 — 최신순(userTime DESC, id DESC).
+    def query_logs(self, limit=0, offset=0, q=None, skip_user=None, session_id=None):
+        """클라이언트 로그 패널용 조회 — 한 세션 안에서 최신순(userTime DESC, id DESC). session_id가 None이면 현재 세션.
 
-        limit 0(이하)이면 전체를 돌려준다 (SQLite는 LIMIT -1이 무제한).
-        q(검색, K7 로그창): 문자열이고 공백만이 아니면 user·assistant 어느 쪽이든 부분 일치하는 행만 — LIKE의 %·_·\\는
-        글자 그대로 찾는다(이스케이프), 영문 대소문자는 구분하지 않는다(SQLite LIKE 기본). 없거나 비면 전체(기존 동작).
-        skip_user: 이 값과 같은 user 칸은 검색 대상에서 뺀다(관찰·알림 행의 표식 문자열 — 그 행의 assistant는 그대로 찾는다).
+        limit 0(이하)이면 전체(SQLite LIMIT -1). q(검색, K7 로그창): user·assistant 부분 일치(LIKE %·_·\\ 이스케이프, 대소문자
+        무시). skip_user: 이 값과 같은 user 칸은 검색 대상에서 뺀다(관찰·알림 행 표식 — assistant는 그대로 찾는다).
         """
         cur = self._cursor()
         if cur is None:
             return []
-        where, params = "", []
-        pattern = _like_pattern(q)
-        if pattern is not None:
-            if skip_user is not None:
-                where = "WHERE ((user LIKE ? ESCAPE '\\' AND user != ?) OR assistant LIKE ? ESCAPE '\\') "
-                params = [pattern, skip_user, pattern]
-            else:
-                where = "WHERE (user LIKE ? ESCAPE '\\' OR assistant LIKE ? ESCAPE '\\') "
-                params = [pattern, pattern]
         try:
+            sid = int(session_id) if session_id else self._ensure_current_session(cur)
+            clauses, params = ["sessionId = ?"], [sid]
+            pattern = _like_pattern(q)
+            if pattern is not None:
+                if skip_user is not None:
+                    clauses.append("((user LIKE ? ESCAPE '\\' AND user != ?) OR assistant LIKE ? ESCAPE '\\')")
+                    params += [pattern, skip_user, pattern]
+                else:
+                    clauses.append("(user LIKE ? ESCAPE '\\' OR assistant LIKE ? ESCAPE '\\')")
+                    params += [pattern, pattern]
             cur.execute(
-                "SELECT id, user, assistant, emotion, userTime, assistantTime FROM logs "
-                + where + "ORDER BY userTime DESC, id DESC LIMIT ? OFFSET ?",
+                "SELECT id, user, assistant, emotion, userTime, assistantTime, sessionId AS session_id FROM logs "
+                "WHERE " + " AND ".join(clauses) + " ORDER BY userTime DESC, id DESC LIMIT ? OFFSET ?",
                 (*params, int(limit) if int(limit) > 0 else -1, int(offset)),
             )
             rows = [dict(r) for r in cur.fetchall()]
+            self.connection.commit()
             cur.close()
             return rows
         except sqlite3.Error as e:
@@ -371,23 +385,26 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
         finally:
             self.close()
 
-    def fetch_logs_for_export(self, after_id=0, limit=500, *, id_from=None, id_to=None, time_from=None, time_to=None):
+    def fetch_logs_for_export(self, after_id=0, limit=500, *, id_from=None, id_to=None, time_from=None, time_to=None,
+                              session_id=None):
         """대화 내보내기(보고서 F9)의 한 쪽 — id > after_id인 행을 id 오름차순(기록된 순서)으로 최대 limit건.
 
         범위는 모두 선택: id_from~id_to(로그 번호, 양끝 포함), userTime이 time_from 이상·time_to 미만(문자열 비교 —
-        'YYYY-MM-DD HH:MM:SS'). 응답이 빈 행도 그대로 싣는다. DB를 열 수 없거나 조회가 실패하면 None(빈 쪽 []과 구분)."""
+        'YYYY-MM-DD HH:MM:SS'). session_id: 주어지면 그 세션만(None = 전체 — 세션 메서드 중 유일하게 None이 "전체"인 곳,
+        내보내기 기본값). 행마다 session_id를 싣는다. 응답이 빈 행도 그대로 싣는다. DB를 열 수 없거나 조회가 실패하면
+        None(빈 쪽 []과 구분)."""
         cur = self._cursor()
         if cur is None:
             return None
         where, params = ["id > ?"], [int(after_id)]
-        for clause, value in (("id >= ?", id_from), ("id <= ?", id_to),
+        for clause, value in (("sessionId = ?", session_id), ("id >= ?", id_from), ("id <= ?", id_to),
                               ("userTime >= ?", time_from), ("userTime < ?", time_to)):
             if value is not None:
                 where.append(clause)
                 params.append(value)
         try:
             cur.execute(
-                "SELECT id, user, assistant, emotion, userTime, assistantTime FROM logs WHERE "
+                "SELECT id, user, assistant, emotion, userTime, assistantTime, sessionId AS session_id FROM logs WHERE "
                 + " AND ".join(where) + " ORDER BY id ASC LIMIT ?",
                 (*params, max(1, int(limit))),
             )
@@ -474,7 +491,7 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
             cur.execute("DELETE FROM memoryFacts WHERE origin = 'extracted'")
             cur.execute("DELETE FROM memoryFactSources")
             cur.execute(
-                "UPDATE memoryState SET window_start_log_id = 0, last_fact_log_id = 0, "
+                "UPDATE memoryState SET last_fact_log_id = 0, "
                 "updated_at = ? WHERE id = 1",
                 (_now_str(),),
             )

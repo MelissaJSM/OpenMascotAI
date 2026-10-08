@@ -5,7 +5,7 @@
 # (MySQL 시절의 'SQL 테이블 등록' 버튼/원격 접속형 register_schema는 소멸)
 # EN: Source of truth for the SQLite schema (EXPECTED_SCHEMA) plus ensure_schema(), which creates
 #     missing tables/columns, drops retired columns, seeds singleton rows and runs one-shot value
-#     migrations. Called once per DB path by DatabaseManager.connect().
+#     migrations; it also runs the session migration (_migrate_sessions). Called once per DB path by DatabaseManager.connect().
 # ──────────────────────────────────────────────────────────────────────────────
 from datetime import datetime
 

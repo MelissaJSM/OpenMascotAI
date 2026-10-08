@@ -213,7 +213,7 @@ def test_delete_all_logs_clears_extracted_facts_and_keeps_user_facts(db):
     assert db.query_logs() == []
     facts = db.fetch_facts()
     assert [(f["content"], f["origin"], f["sources"]) for f in facts] == [("C", "user", [])]
-    assert db.fetch_memory_state() == {"window_start_log_id": 0, "last_fact_log_id": 0}
+    assert db.fetch_memory_state() == {"current_session_id": 1, "window_start_log_id": 0, "last_fact_log_id": 0}
 
 
 # ── apply_fact_patch 원자성·빈 패치·구DB 마이그레이션 (Task 3 리뷰) ──────────
@@ -268,8 +268,10 @@ def test_ensure_schema_adds_fact_watermark_column_to_old_db_and_keeps_values(tmp
     conn.commit()
     report = ensure_schema(conn)
     assert "last_fact_log_id" in report["added"]["memoryState"]
-    row = conn.execute("SELECT window_start_log_id, last_fact_log_id FROM memoryState WHERE id = 1").fetchone()
-    assert tuple(row) == (42, 0)
+    assert conn.execute("SELECT last_fact_log_id FROM memoryState WHERE id = 1").fetchone()[0] == 0
+    # 옛 전역 경계(42)는 세션 1의 경계로 옮겨지고 컬럼은 떨어진다(스펙 2026-10-08 §3-3)
+    assert conn.execute("SELECT window_start_log_id FROM sessions WHERE id = 1").fetchone()[0] == 42
+    assert "window_start_log_id" not in {r[1] for r in conn.execute("PRAGMA table_info(memoryState)")}
 
 
 # ── 사용자 메모(memoryState.user_note) ───────────────────────────────────────

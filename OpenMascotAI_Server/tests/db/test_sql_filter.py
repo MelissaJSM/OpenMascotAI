@@ -228,10 +228,10 @@ def test_save_command_reports_failure_without_raising(db, tmp_path, monkeypatch)
 # ── 메모리/로그 메서드 (실DB 왕복) ───────────────────────────────
 
 def test_memory_state_roundtrip(db):
-    assert db.fetch_memory_state() == {"window_start_log_id": 0, "last_fact_log_id": 0}
+    assert db.fetch_memory_state() == {"current_session_id": 1, "window_start_log_id": 0, "last_fact_log_id": 0}
     db.update_memory_window_start(7)
     db.advance_fact_watermark(5)
-    assert db.fetch_memory_state() == {"window_start_log_id": 7, "last_fact_log_id": 5}
+    assert db.fetch_memory_state() == {"current_session_id": 1, "window_start_log_id": 7, "last_fact_log_id": 5}
     for name in ("update_memory_summary", "fetch_logs_between"):
         assert not hasattr(db, name), f"{name} 잔존"
 
@@ -256,15 +256,15 @@ def test_insert_log_returns_rowid_and_defaults(db):
 
 def test_insert_log_stores_tool_turn_and_fetch_logs_after_returns_it(db):
     """자비스 턴의 도구 왕복 JSON은 로그 행에 함께 남고 히스토리 조회에 실려 온다(스펙 2026-09-24 §3).
-    로그 창 계약(get_log·query_logs의 6키)은 그대로다."""
+    로그 창 계약(get_log·query_logs의 7키 — session_id는 대화 세션 2026-10-08)은 그대로다."""
     turn = '{"v": 1, "messages": [], "final": "켰어요"}'
     log_id = db.insert_log("메모장 켜줘", "켰어요!\n[도구] launch_app(name_or_path=notepad) ok", "joy",
                            tool_turn=turn)
     assert db.fetch_logs_after(0) == [{"id": log_id, "user": "메모장 켜줘",
                                        "assistant": "켰어요!\n[도구] launch_app(name_or_path=notepad) ok",
                                        "toolTurn": turn}]
-    assert set(db.get_log(log_id)) == {"id", "user", "assistant", "emotion", "userTime", "assistantTime"}
-    assert set(db.query_logs()[0]) == {"id", "user", "assistant", "emotion", "userTime", "assistantTime"}
+    assert set(db.get_log(log_id)) == {"id", "user", "assistant", "emotion", "userTime", "assistantTime", "session_id"}
+    assert set(db.query_logs()[0]) == {"id", "user", "assistant", "emotion", "userTime", "assistantTime", "session_id"}
 
 
 def test_insert_log_uses_explicit_times_when_given(db):
@@ -295,7 +295,7 @@ def test_query_logs_orders_and_paginates(db):
     all_rows = db.query_logs()
     assert [r["user"] for r in all_rows] == ["u2", "u3", "u1"]  # userTime DESC
     assert set(all_rows[0]) == {"id", "user", "assistant", "emotion", "userTime",
-                                "assistantTime"}
+                                "assistantTime", "session_id"}
 
     page = db.query_logs(limit=1, offset=1)
     assert [r["user"] for r in page] == ["u3"]
@@ -309,7 +309,8 @@ def test_query_logs_search_matches_either_side_ignoring_case(db):
     db.insert_log("기타", "무관", "n", user_time="2026-08-03 10:00:00")
     assert [r["id"] for r in db.query_logs(q="hello")] == [2, 1]          # 정렬은 그대로(최신순)
     assert [r["id"] for r in db.query_logs(q="루시아")] == [1]
-    assert set(db.query_logs(q="hello")[0]) == {"id", "user", "assistant", "emotion", "userTime", "assistantTime"}
+    assert set(db.query_logs(q="hello")[0]) == {"id", "user", "assistant", "emotion", "userTime", "assistantTime",
+                                                "session_id"}
 
 
 def test_query_logs_search_treats_wildcards_literally(db):

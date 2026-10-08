@@ -3,7 +3,7 @@
 # 로그 기록 즉시 푸시(log_added) — 클라 로그창 실시간 갱신(2026-09-11).
 #
 # record_log(..., ws=websocket)가 DB insert 직후 저장된 행 그대로를
-#   {op:"log_added", log:{id, user, assistant, emotion, userTime, assistantTime}}
+#   {op:"log_added", log:{id, user, assistant, emotion, userTime, assistantTime, session_id}}
 # 로 그 연결에 보낸다. log 필드는 log_query_result.logs[] 원소와 같은 모양(클라 LogData).
 # ws 미지정(None)이면 기존처럼 기록만 한다. 푸시 실패·DB 실패는 기록·응답을 막지 않는다.
 # ──────────────────────────────────────────────────────────────────────────────
@@ -56,7 +56,7 @@ def test_get_log_returns_client_row_shape(db_env):
     row = DatabaseManager().get_log(log_id)
     assert row == {
         "id": log_id, "user": "질문", "assistant": "응답", "emotion": "Happy",
-        "userTime": "2026-01-01 10:00:00", "assistantTime": "2026-01-01 10:00:05",
+        "userTime": "2026-01-01 10:00:00", "assistantTime": "2026-01-01 10:00:05", "session_id": 1,
     }
 
 
@@ -77,7 +77,7 @@ def test_record_log_pushes_saved_row_as_log_added(db_env):
         "op": "log_added",
         "log": {
             "id": rows[0]["id"], "user": "안녕", "assistant": "반가워", "emotion": "Happy",
-            "userTime": "2026-01-01 10:00:00", "assistantTime": rows[0]["assistantTime"],
+            "userTime": "2026-01-01 10:00:00", "assistantTime": rows[0]["assistantTime"], "session_id": 1,
         },
     }]
     assert ws.sent[0]["log"]["assistantTime"]   # 서버가 채운 시각이 그대로 실려 온다
