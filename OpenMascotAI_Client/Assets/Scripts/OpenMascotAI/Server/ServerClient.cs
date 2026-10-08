@@ -4,13 +4,14 @@
 // chat 송신(SendMessageToServer → 캡처 첨부면 /upload/image 업로드 → SendChatPacket, 보내자마자 "생각 중…" 말풍선 — ✕로 취소, C1),
 // 사용자 중단(ForceStopResponse), 상태 줄 갱신. GameManager가 들고 있고 PanelManager(입력창)·ActionManager·설정창·JarvisHost가 부른다.
 // 다른 조각: Transport(ws 연결·수신·송신 펌프·/health) · Protocol(수신 op 분기) · Streaming(chat_segment/chat_end) ·
-// LogRpc(log_query/log_delete/log_delete_all) · Media(/asr·/asr/speaker·오디오 재생) · Observe(observe/notification) ·
+// LogRpc(log_query/log_delete/log_delete_all) · SessionRpc(session_list/session_switch/session_rename/session_delete) ·
+// Media(/asr·/asr/speaker·오디오 재생) · Observe(observe/notification) ·
 // Jarvis(tool_request/tool_result) · Restore(끊긴 턴의 마이크 억제 해제·재접속/시작 복원) · Access(접속 토큰 머리글·쿼리·거부 판정) ·
 // Features(외부 전송 표시·조용한 모드·하루 첫 인사·새 대화 시작·선톡 미루기, K8).
 // 스레드: WS 프레임은 ReceiveLoop(async 루프 — await 재개 지점을 메인 스레드로 가정하지 않는다)에서 HandleIncoming으로
 // op만 가르고, 상태를 바꾸는 처리는 전부 _main 큐에 넣어 Update(메인 스레드)에서 실행한다. 공개 메서드는 메인 스레드 전용.
 // EN: Core partial of the client's server hub: endpoint fields, manager refs, chat send (with capture upload),
-//     ForceStopResponse and status-line updates. Other partials own transport, op dispatch, streaming, log RPC,
+//     ForceStopResponse and status-line updates. Other partials own transport, op dispatch, streaming, log/session RPC,
 //     media, observe/notification and Jarvis tool round-trips. WS frames are received on an async loop and
 //     marshalled to the main thread through the _main queue drained in Update; public APIs are main-thread only.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -230,11 +231,11 @@ namespace OpenMascotAI.Server
         /// <summary>서버 로그와 같은 "yyyy-MM-dd HH:mm:ss" 형식의 현재 시각.</summary>
         private string NowString() => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
 
-        // 로그 RPC 요청-응답 상관: request_id → 성공(raw json) / 타임아웃 콜백
+        // 로그·세션 RPC 요청-응답 상관: request_id → 성공(raw json) / 타임아웃 콜백
         // 수신 스레드(ReceiveLoop)와 메인 스레드 양쪽에서 접근하므로 반드시 lock(_pendingLogOps)으로 보호합니다.
         private readonly Dictionary<string, Action<string>> _pendingLogOps = new();
         private readonly Dictionary<string, Action> _pendingLogTimeouts = new();
-        private const float LogOpTimeoutSec = 10f;      // 로그 RPC 응답 대기 상한(초) — 넘기면 빈 목록/false로 실패 처리.
+        private const float LogOpTimeoutSec = 10f;      // 로그·세션 RPC 응답 대기 상한(초) — 넘기면 빈 목록/false(세션은 TimedOut 응답)로 실패 처리.
 
         // 매니저 참조
         private TextManager _textManager;

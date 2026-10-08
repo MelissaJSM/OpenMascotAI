@@ -2,12 +2,13 @@
 // Server/ServerClient.LogRpc.cs
 // ServerClient의 로그 RPC 조각 — 요청 op log_query(검색어 q 선택, C12)/log_delete/log_delete_all을 request_id와 함께 보내고, 응답 op
 // log_query_result/log_delete_result/log_delete_all_result를 request_id로 짝지어 콜백한다(10초 타임아웃, 끊김 시 일괄 실패).
-// LogRpcClient(로그창)가 Request* 공개 메서드를 메인 스레드에서 부른다.
+// LogRpcClient(로그창)가 Request* 공개 메서드를 메인 스레드에서 부른다. 세션 RPC(ServerClient.SessionRpc)도 같은 RegisterPending·
+// ResolvePending·FlushPendingLogOps 표를 쓴다(세션 op는 타임아웃·끊김이면 TimedOut 응답).
 // 스레드: ResolvePending은 수신 루프에서 불려 lock(_pendingLogOps)으로 표를 만지고 실행은 _main 큐로 넘긴다.
 // 콜백은 항상 메인 스레드에서 정확히 한 번(성공·타임아웃·끊김 중 하나) 실행된다.
 // EN: Log RPC partial: sends log_query/log_delete/log_delete_all with a request_id and correlates the *_result
-//     replies back to callbacks with a 10 s timeout. ResolvePending runs on the receive loop under a lock;
-//     callbacks always fire exactly once on the main thread.
+//     replies back to callbacks with a 10 s timeout. The session RPC partial shares the same pending table. ResolvePending
+//     runs on the receive loop under a lock; callbacks always fire exactly once on the main thread.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
@@ -167,7 +168,7 @@ namespace OpenMascotAI.Server
         }
 
         /// <summary>
-        /// 연결 종료/재연결 시 pending 전부를 타임아웃 콜백(빈 목록/false)으로 실패 처리합니다.
+        /// 연결 종료/재연결 시 pending 전부를 타임아웃 콜백(빈 목록/false)으로 실패 처리합니다. 세션 op도 같은 표를 쓴다(TimedOut 응답).
         /// </summary>
         private void FlushPendingLogOps()
         {

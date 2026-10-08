@@ -48,8 +48,8 @@ namespace OpenMascotAI.Server
 
         /// <summary>
         /// 저장된 로그를 서버에 요청한다(limit=0이면 최신 2000건 — 서버 상한). query는 서버 log_query의 q(부분 일치, null·빈 문자열이면 전체, C12).
-        /// 응답(LogQueryReply)에는 목록·잘림 여부·대화 경계(window_start_log_id, 구버전 서버면 null)가 실려 메인 스레드에서 전달되며,
-        /// 미연결/타임아웃이면 빈 응답이 전달된다.
+        /// 응답(LogQueryReply)에는 목록·잘림 여부·대화 경계(window_start_log_id, 구버전 서버면 null)·현재 세션 id(SessionId, 구버전 서버면 0)가
+        /// 실려 메인 스레드에서 전달되며, 미연결/타임아웃이면 빈 응답이 전달된다.
         /// </summary>
         public void InQuiryLogData(int limit, int offset, string query, Action<LogQueryReply> onResult)
         {
@@ -76,31 +76,31 @@ namespace OpenMascotAI.Server
             _serverClient.RequestLogDeleteAll(onDone);
         }
 
-        /// <summary>세션 목록을 요청한다(session_list). ServerClient가 없거나 미연결이면 빈 응답(Ok=false)이 바로 전달된다.</summary>
+        /// <summary>세션 목록을 요청한다(session_list). ServerClient가 없거나 미연결이면 NotConnected 응답(Ok=false)이 바로 전달된다.</summary>
         public void ListSessions(Action<SessionListReply> onResult)
         {
-            if (_serverClient == null) { onResult?.Invoke(new SessionListReply()); return; }
+            if (_serverClient == null) { onResult?.Invoke(new SessionListReply { NotConnected = true }); return; }
             _serverClient.RequestSessionList(onResult);
         }
 
         /// <summary>현재 세션 전환을 요청한다(session_switch).</summary>
         public void SwitchSession(int sessionId, Action<SessionOpReply> onDone)
         {
-            if (_serverClient == null) { onDone?.Invoke(new SessionOpReply()); return; }
+            if (_serverClient == null) { onDone?.Invoke(new SessionOpReply { NotConnected = true }); return; }
             _serverClient.RequestSessionSwitch(sessionId, onDone);
         }
 
         /// <summary>세션 제목 변경을 요청한다(session_rename).</summary>
         public void RenameSession(int sessionId, string title, Action<SessionOpReply> onDone)
         {
-            if (_serverClient == null) { onDone?.Invoke(new SessionOpReply()); return; }
+            if (_serverClient == null) { onDone?.Invoke(new SessionOpReply { NotConnected = true }); return; }
             _serverClient.RequestSessionRename(sessionId, title, onDone);
         }
 
         /// <summary>세션 삭제를 요청한다(session_delete) — 로그와 거기서 추출한 기억까지 지워진다.</summary>
         public void DeleteSession(int sessionId, Action<SessionOpReply> onDone)
         {
-            if (_serverClient == null) { onDone?.Invoke(new SessionOpReply()); return; }
+            if (_serverClient == null) { onDone?.Invoke(new SessionOpReply { NotConnected = true }); return; }
             _serverClient.RequestSessionDelete(sessionId, onDone);
         }
 

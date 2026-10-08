@@ -177,13 +177,14 @@ namespace OpenMascotAI.Server
     /// 클라는 spoken·already_greeted일 때만 그날 인사를 마친 것으로 기록한다(DailyGreetingSession).</summary>
     [Serializable] public class GreetingResult { public string op; public bool spoken; public string reason; public string date; }
 
-    /// <summary>op new_conversation(클라→서버, 보고서 F3) — 서버가 진행 중인 턴 뒤에 대화 경계를 옮기고 request_id를 에코한다.</summary>
+    /// <summary>op new_conversation(클라→서버, 보고서 F3) — 서버가 진행 중인 턴 뒤에 새 세션을 열고(빈 세션이면 재사용) request_id를 에코한다.</summary>
     [Serializable] public class NewConversationPayload { public string request_id; }
 
-    /// <summary>new_conversation_result(서버→클라, 보고서 F3·세션 2026-10-08) — ok=false면 새 대화를 열지 못했다. session_id = 새(또는 재사용한) 세션,
-    /// created = 새로 만들었는가(빈 세션이면 false — "이미 새 대화예요"). 구 서버는 두 키가 없어 0/false로 읽히므로 created는 원문 JSON에서
-    /// 따로 판정한다(NewConversationRequest.ParseCreated). boundary_log_id는 로그창이 다시 조회해 받으므로 여기서는 읽지 않는다.</summary>
-    [Serializable] public class NewConversationResult { public string op; public string request_id; public bool ok; public int session_id; public bool created; }
+    /// <summary>new_conversation_result(서버→클라, 보고서 F3·세션 2026-10-08) — ok=false면 새 대화를 열지 못했다. session_id = 새(또는 재사용한) 세션 —
+    /// 현재 클라는 읽지 않는다(로그창이 다시 조회해 받는다). created(새로 만들었는가 — 빈 세션이면 false, "이미 새 대화예요")는 일부러 필드로 두지 않는다:
+    /// 구 서버는 키가 없어 JsonUtility가 false로 남기고 Started가 AlreadyNew로 바뀌어 버리므로, 원문 JSON에서 따로 판정한다(NewConversationRequest.ParseCreated).
+    /// boundary_log_id도 로그창이 다시 조회해 받으므로 여기서는 읽지 않는다.</summary>
+    [Serializable] public class NewConversationResult { public string op; public string request_id; public bool ok; public int session_id; }
 
     /// <summary>observe_result/notification_result(서버→클라, 비스트리밍 선톡) — should_speak이 false면 나머지는 reason만 의미 있다.</summary>
     [Serializable] public class ObserveResult
