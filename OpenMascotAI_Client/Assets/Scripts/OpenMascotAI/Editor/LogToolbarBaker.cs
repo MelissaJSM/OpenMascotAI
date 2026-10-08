@@ -5,10 +5,12 @@
 // 여백을 연다. 토글·검색 배선은 런타임(WireLogWindow → LogController.BindSearchField).
 // 실행: 메뉴 Tools/OpenMascotAI/Bake Log Toolbar 또는 -executeMethod OpenMascotAI.EditorTools.LogToolbarBaker.Bake(저장)·Verify(저장 없이 검사).
 // 멱등(있으면 제자리 정렬만). 씬만 저장한다(동적 폰트 아틀라스 — git 제외 사용자 파일 — 를 일부러 저장하지 않는다).
+// LogSessionPaneBaker·NewConversationCardBaker가 상수(EdgeInset·ToolBarGap·ItemHeight)·헬퍼(FindInScene·MarkChanged·ClearAllPersistentCalls)를 공유한다.
 // EN: Editor baker for the log window toolbar: right-anchors the "delete all" button, adds a "conversation only" switch cloned
 //     from the settings toggle row, puts a search field between them (cloned from the server-tab IP input, rich text off, C12),
 //     and opens a gap above the chat scroll. Menu item or -executeMethod ...LogToolbarBaker.Bake (saves) / Verify (checks only);
-//     idempotent; the toggle and the search field are wired at runtime by WireLogWindow.
+//     idempotent; the toggle and the search field are wired at runtime by WireLogWindow. Shares constants/helpers with
+//     LogSessionPaneBaker and NewConversationCardBaker.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using OpenMascotAI.GUI;
@@ -44,16 +46,18 @@ namespace OpenMascotAI.EditorTools
         const string ButtonPath = "GUI/TotalCanvas/LogPanel/ToolBar/AllDeleteButton";
 
         /// <summary>툴바 가장자리 여백(px). 옮기기 전 왼쪽 여백과 같은 값이라 시각적 무게가 유지된다.</summary>
-        const float EdgeInset = 12f;
+        public const float EdgeInset = 12f;
         /// <summary>툴바와 채팅 영역 사이 간격(px). 제목줄↔툴바 간격과 같은 값이다.</summary>
-        const float ToolBarGap = 8f;
+        public const float ToolBarGap = 8f;
 
         const string SwitchSrcName = "IsCaptureVisible";   // 설정창 기타 탭의 스위치 행 (복제 원본)
         /// <summary>'대화만 보기' 토글 오브젝트 이름 — 런타임 배선(WireLogWindow)과의 계약.</summary>
         public const string FilterToggleName = "ConversationOnly";
         const string FilterLabel = "대화만 보기";
-        /// <summary>토글 묶음(라벨 + 스위치)의 폭(px)과 툴바 항목 높이(px).</summary>
-        const float FilterWidth = 172f, ItemHeight = 28f;
+        /// <summary>토글 묶음(라벨 + 스위치)의 폭(px).</summary>
+        const float FilterWidth = 172f;
+        /// <summary>툴바 항목 높이(px) — LogSessionPaneBaker의 "+ 새 대화" 버튼도 같은 높이를 쓴다.</summary>
+        public const float ItemHeight = 28f;
         /// <summary>묶음 안 라벨 폭(px). 남는 자리는 스위치가 오른쪽 끝에서 쓴다.</summary>
         const float FilterLabelWidth = 104f;
         /// <summary>툴바 라벨 글자 크기(px) — '전체 삭제' 버튼 라벨과 같은 값(공통 소형 크기).</summary>
@@ -186,7 +190,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         /// <summary>서브트리 컴포넌트의 모든 UnityEvent 영속 호출을 지운다(입력칸 onEndEdit·onSubmit·onValueChanged 등 — 배선은 런타임 전용).</summary>
-        static void ClearAllPersistentCalls(Transform root)
+        internal static void ClearAllPersistentCalls(Transform root)
         {
             foreach (var c in root.GetComponentsInChildren<Component>(true))
             {
@@ -380,7 +384,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         /// <summary>"루트이름/자식/경로" 형식으로 씬 루트부터 Transform을 찾는다. 없으면 null.</summary>
-        static Transform FindInScene(Scene scene, string path)
+        internal static Transform FindInScene(Scene scene, string path)
         {
             int slash = path.IndexOf('/');
             string rootName = slash < 0 ? path : path.Substring(0, slash);
@@ -393,7 +397,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         /// <summary>프리팹 인스턴스 안의 변경은 Record를 불러야 씬에 오버라이드로 기록된다.</summary>
-        static void MarkChanged(Component c)
+        internal static void MarkChanged(Component c)
         {
             EditorUtility.SetDirty(c);
             if (PrefabUtility.IsPartOfPrefabInstance(c))

@@ -256,6 +256,11 @@
       "ctx": ""
     },
     {
+      "ko": "+ 새 대화",
+      "en": "+ New chat",
+      "ctx": ""
+    },
+    {
       "ko": ", 주",
       "en": ", primary",
       "ctx": ""
@@ -851,6 +856,16 @@
       "ctx": ""
     },
     {
+      "ko": "그 대화로 옮겨 가지 못했어요. 잠시 뒤 다시 해 주세요.",
+      "en": "Could not switch to that conversation. Please try again in a moment.",
+      "ctx": ""
+    },
+    {
+      "ko": "그 대화를 지우지 못했어요. 잠시 뒤 다시 해 주세요.",
+      "en": "Could not delete that conversation. Please try again in a moment.",
+      "ctx": ""
+    },
+    {
       "ko": "그날 처음 연결되면 캐릭터가 먼저 인사하기",
       "en": "Greet first on the day's first connection",
       "ctx": ""
@@ -1171,8 +1186,18 @@
       "ctx": ""
     },
     {
+      "ko": "대화 목록을 읽지 못했어요",
+      "en": "Could not load the conversation list",
+      "ctx": ""
+    },
+    {
       "ko": "대화 삭제",
       "en": "Delete this entry",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 제목을 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.",
+      "en": "Could not rename the conversation. Please try again in a moment.",
       "ctx": ""
     },
     {
@@ -2121,6 +2146,11 @@
       "ctx": ""
     },
     {
+      "ko": "새 대화",
+      "en": "New chat",
+      "ctx": ""
+    },
+    {
       "ko": "새 대화 시작",
       "en": "New conversation",
       "ctx": ""
@@ -2136,8 +2166,8 @@
       "ctx": ""
     },
     {
-      "ko": "새 대화를 시작했어요. 이제부터 나눈 대화만 이어서 기억해요.",
-      "en": "Started a new conversation. From now on, only what's said from here carries over.",
+      "ko": "새 대화를 시작했어요.",
+      "en": "Started a new conversation.",
       "ctx": ""
     },
     {
@@ -3041,6 +3071,16 @@
       "ctx": ""
     },
     {
+      "ko": "이 대화 삭제",
+      "en": "Delete this conversation",
+      "ctx": ""
+    },
+    {
+      "ko": "이 대화를 목록에서 지울까요?\n이 대화와 거기서 추출한 기억이 지워지며 되돌릴 수 없습니다.",
+      "en": "Delete this conversation from the list?\nThe conversation and the memories extracted from it will be deleted. This cannot be undone.",
+      "ctx": ""
+    },
+    {
       "ko": "이 대화를 삭제할까요?\n이 대화에서 추출한 기억도 함께 지워지며 되돌릴 수 없습니다.",
       "en": "Delete this conversation?\nMemories extracted from it will be deleted too, and this cannot be undone.",
       "ctx": ""
@@ -3053,6 +3093,11 @@
     {
       "ko": "이 모델에서 표준 ID/cdi3 이름 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다.",
       "en": "Couldn't find usable parameters in this model by standard ID or cdi3 name.",
+      "ctx": ""
+    },
+    {
+      "ko": "이 서버는 대화 목록을 지원하지 않아요",
+      "en": "This server does not support the conversation list",
       "ctx": ""
     },
     {
@@ -3096,6 +3141,11 @@
       "ctx": ""
     },
     {
+      "ko": "이름 바꾸기",
+      "en": "Rename",
+      "ctx": ""
+    },
+    {
       "ko": "이미 '{0}'에 쓰고 있는 조합이에요",
       "en": "This combination is already used for '{0}'",
       "ctx": ""
@@ -3103,6 +3153,11 @@
     {
       "ko": "이미 로드 중",
       "en": "Already loading",
+      "ctx": ""
+    },
+    {
+      "ko": "이미 새 대화예요.",
+      "en": "This is already a new conversation.",
       "ctx": ""
     },
     {
@@ -3626,6 +3681,11 @@
       "ctx": ""
     },
     {
+      "ko": "지금 대화는 목록에 남고 새 대화를 시작해요. 로그 창에서 언제든 돌아올 수 있어요.",
+      "en": "The current conversation stays in the list and a new one starts. You can return to it any time from the log window.",
+      "ctx": ""
+    },
+    {
       "ko": "지금 마스코트를 종료할까요? 다시 부르려면 바탕화면에서 직접 실행해야 해요.",
       "en": "Quit the mascot now? To bring it back, you'll need to launch it from the desktop.",
       "ctx": ""
@@ -3638,11 +3698,6 @@
     {
       "ko": "지금 업데이트",
       "en": "Update now",
-      "ctx": ""
-    },
-    {
-      "ko": "지금까지의 대화는 기록에 남지만, 캐릭터는 이 시점부터의 대화만 이어서 기억해요.",
-      "en": "Past conversations stay in the log, but the character only carries on from what is said from this point.",
       "ctx": ""
     },
     {
