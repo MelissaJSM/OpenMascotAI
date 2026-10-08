@@ -52,6 +52,18 @@ def test_session_routes_report_failures_as_json(client):
     assert client.post("/api/sessions/abc/switch").status_code == 422        # 경로 int 검증은 FastAPI가
 
 
+def test_deleting_the_current_session_reports_the_new_current_one(client):
+    DatabaseManager().insert_log("u", "a", "neutral")
+    assert client.post("/api/sessions").json()["session_id"] == 2            # 세션 2 = 현재
+    out = client.delete("/api/sessions/2").json()
+    assert out["ok"] is True and out["current_session_id"] == 1
+    assert client.get("/api/sessions").json()["current_session_id"] == 1
+
+
+def test_rename_rejects_a_non_object_body_before_the_service(client):
+    assert client.put("/api/sessions/1", json=[1, 2]).status_code == 422
+
+
 def test_db_browser_refuses_to_delete_session_rows(client):
     assert DatabaseManager().connect() is True
     out = db_service.browse_delete_row("sessions", 1)

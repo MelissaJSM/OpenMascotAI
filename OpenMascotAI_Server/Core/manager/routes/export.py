@@ -22,8 +22,9 @@ from Core.manager import chat_export
 from Core.runtime import ui_prefs
 from Core.runtime.ui_text import exc_text, ui_fields, ui_msgs, ui_value
 
-# session 인자 — ASCII 숫자 15자리까지(chat_export의 로그 번호 한도와 같다). 그보다 길면 SQLite 정수 범위를 넘어 바인딩이 예외를 내고,
-# str.isdigit은 "²" 같은 글자도 숫자로 봐서 int()가 실패하므로 쓰지 않는다 — 어느 쪽이든 500이 아니라 400 bad_session이어야 한다.
+# session 인자 — ASCII 숫자 15자리까지. 자릿수 한도(15)는 chat_export._LOG_ID와 같다 — 여기는 ASCII 숫자만(_LOG_ID의 \d는
+# "１" 같은 비ASCII 십진 숫자도 받는다). 15자리보다 길면 SQLite 정수 범위를 넘을 수 있어 바인딩이 예외를 내고, str.isdigit은 "²" 같은
+# 글자도 숫자로 봐서 int()가 실패하므로 쓰지 않는다 — 어느 쪽이든 500이 아니라 400 bad_session이어야 한다.
 _SESSION_ID = re.compile(r"[0-9]{1,15}")
 
 
@@ -70,18 +71,19 @@ def build_router(ctx) -> APIRouter:
             rng = chat_export.parse_range(from_, to)
         except chat_export.RangeError as e:
             return _error(400, "bad_range", [ui_value("msg", exc_text(e))])
+        # 세션 문법 검사는 형식·기간처럼 DB 상태와 무관하게 400 — DB 확인(503)보다 먼저
+        session_text = str(session or "").strip()
+        if session_text and not _SESSION_ID.fullmatch(session_text):
+            return _error(400, "bad_session", [ui_fields("msg", "없는 대화 세션입니다 — {0}", session_text[:16])])
         if lang not in chat_export.LANGUAGES:
             # 저장된 패널 언어 — 새 설치는 저장값이 없어 ""(브라우저가 정한다)일 수 있다: 그때는 한국어
             lang = (await asyncio.to_thread(ui_prefs.effective_language)) or "ko"
         if not await asyncio.to_thread(_db_opens):
             return _error(503, "db_error", [ui_fields("msg", "DB를 열 수 없어 대화를 내보내지 못했습니다")])
-        # 세션 판정은 DB를 열 수 있다고 확인한 뒤에 — 못 열 때 "없는 세션"(400)으로 잘못 알리지 않게
-        session_id = None
-        session_text = str(session or "").strip()
-        if session_text:
-            if not _SESSION_ID.fullmatch(session_text) or not await asyncio.to_thread(_session_exists, int(session_text)):
-                return _error(400, "bad_session", [ui_fields("msg", "없는 대화 세션입니다 — {0}", session_text[:20])])
-            session_id = int(session_text)
+        # 세션 존재 검사만 DB를 열 수 있다고 확인한 뒤에 — 못 열 때 "없는 세션"(400)으로 잘못 알리지 않게
+        session_id = int(session_text) if session_text else None
+        if session_id is not None and not await asyncio.to_thread(_session_exists, session_id):
+            return _error(400, "bad_session", [ui_fields("msg", "없는 대화 세션입니다 — {0}", session_text[:16])])
         rng = replace(rng, session_id=session_id)
         now = dt.datetime.now()
         media_type = chat_export.FORMATS[fmt][0]

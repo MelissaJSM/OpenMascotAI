@@ -264,6 +264,14 @@ def test_export_can_be_limited_to_one_session(client, logs):
         assert r.status_code == 400 and r.json()["code"] == "bad_session", bad
 
 
+def test_export_bad_session_syntax_is_400_even_when_db_is_unopenable(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path))          # 디렉터리 — 열 수 없다
+    r = client.get("/api/logs/export", params={"format": "json", "session": "abc"})
+    assert r.status_code == 400 and r.json()["code"] == "bad_session"
+    r = client.get("/api/logs/export", params={"format": "json", "session": "1"})
+    assert r.status_code == 503 and r.json()["code"] == "db_error"        # 존재 검사는 DB 뒤
+
+
 @pytest.mark.parametrize("bad", ["²", "9" * 30])
 def test_export_session_that_only_looks_like_a_number_is_400_not_500(client, logs, bad):
     """str.isdigit이 숫자로 치는 글자("²")나 SQLite 정수 범위를 넘는 자리수도 서버 오류가 아니라 400 bad_session이다."""

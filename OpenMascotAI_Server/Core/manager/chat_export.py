@@ -36,7 +36,7 @@ FORMATS = {
     "json": ("application/json; charset=utf-8", "json"),
 }
 PAGE_SIZE = 500                          # DB에서 한 번에 읽는 행 수(id 순 쪽 단위)
-JSON_FORMAT_NAME, JSON_FORMAT_VERSION = "openmascotai-chat-log", 1
+JSON_FORMAT_NAME, JSON_FORMAT_VERSION = "openmascotai-chat-log", 1  # 필드 추가(session_id 등)는 그대로 1 — 기존 필드의 뜻·모양이 바뀔 때만 올린다
 LANGUAGES = ("ko", "en")
 
 # 파일 문구 — 한국어·영어(파일 내용이라 이 표가 번역의 진본이다). 배경 캡션은 클라 ChatLogFilter.BackgroundCaption과 같은 문장.
