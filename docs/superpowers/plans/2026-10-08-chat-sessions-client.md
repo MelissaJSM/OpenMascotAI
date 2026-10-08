@@ -2379,6 +2379,8 @@ EditMode 건수(기준선 대비 +22·실패 1 기존), 빌드 결과, 캡처 �
 ---
 ### Task 6: 웹 — 기억 탭 "대화 세션" 카드·내보내기 세션 드롭다운·정적 계약·i18n(web)
 
+> 실행 완료(f163ab23). 코드가 아래 본문과 달라진 점(코드가 정본): 이름 버튼은 `t("이름", { ctx: "대화 이름 바꾸기" })`(맨 키 "이름"은 캐릭터 프로필 열 머리 "Name"이라 덮어쓰면 안 된다 — en은 "Rename"); `onRenameSession`은 `prompt()` 전에 `if (busy) return;`; 기존 테스트 `test_naming_is_unified`·`test_w3_memory_tab_starts_a_new_conversation_after_asking`를 새 계약(현재 대화의 경계·POST /api/sessions·created)으로 갱신; `sync`가 옛 새 대화 문구·히스토리 창 라벨 6키를 지움. tests/manager 1191 passed/1 skipped, i18n 44.
+
 **Files:**
 - Modify: `OpenMascotAI_Server/Ui/web/js/tabs/memory.js`, `OpenMascotAI_Server/Ui/web/js/tabs/sql/chat_export.js`
 - Modify: `OpenMascotAI_Server/tests/manager/test_web_ui_static.py`
@@ -2752,6 +2754,8 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 
 ---
 ### Task 7: 설명서 ko/en 6곳
+
+> 실행 완료(0ab99905) — 찾을 글 전부 1회 일치, 검사기 ko/en 통과, 10파일 +44/−30.
 
 **Files:**
 - Modify: `docs/manual/ko/client/guide.md`, `docs/manual/en/client/guide.md`
