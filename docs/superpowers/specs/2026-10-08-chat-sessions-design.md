@@ -197,14 +197,15 @@ WS 핸들러와 관리 라우트가 같이 쓰는 동기 함수. `memory/service
 
 ### 5-1. 메인 서버 WS (`Core/server/handlers/sessions.py` 새 모듈, `ws_loop.HANDLERS`에 배선)
 
-로그 op와 같은 규칙: `request_id`는 `common.echo_request_id`로 에코, DB 실패여도 반드시 응답, 즉시 처리.
+로그 op와 같은 규칙: `request_id`는 `common.echo_request_id`로 에코, DB 실패여도 반드시 응답, 연결 큐를 거쳐 진행 중 턴 뒤에
+응답(로그 op와 같다 — 즉시가 아니다). 실패면 `error`에 사유(ok면 null), int 필드는 0, 문자열 필드는 ""(클라 JsonUtility가 null을 못 가른다).
 
 | 요청 | 응답 |
 |---|---|
-| `session_list` {request_id} | `session_list_result` {request_id, ok, current_session_id, sessions:[{id, title, created_at, updated_at, count}]} |
-| `session_switch` {request_id, session_id} | `session_switch_result` {request_id, ok, session_id} |
-| `session_rename` {request_id, session_id, title} | `session_rename_result` {request_id, ok, title} |
-| `session_delete` {request_id, session_id} | `session_delete_result` {request_id, ok, current_session_id} |
+| `session_list` {request_id} | `session_list_result` {request_id, ok, current_session_id, sessions:[{id, title, created_at, updated_at, count}], error} |
+| `session_switch` {request_id, session_id} | `session_switch_result` {request_id, ok, session_id, error} |
+| `session_rename` {request_id, session_id, title} | `session_rename_result` {request_id, ok, title, error} |
+| `session_delete` {request_id, session_id} | `session_delete_result` {request_id, ok, current_session_id, error} |
 
 기존 op의 변화(필드 추가만, 응답 모양은 바꾸지 않는다):
 
@@ -304,9 +305,12 @@ WS 핸들러와 관리 라우트가 같이 쓰는 동기 함수. `memory/service
 
 ### 6-5. 구버전 서버
 
-`session_list`가 10초 타임아웃으로 돌아오면 패널에 안내 한 줄("이 서버는 대화 목록을 지원하지 않아요")만 보이고 `NewButton`을
-숨긴다. 로그 목록·검색·삭제·트레이 "새 대화 시작"은 지금과 같다. `/health` 확장은 하지 않는다(10초는 구버전 서버에서만 생기는
-지연이고, 서버와 클라는 함께 갱신된다).
+구버전 서버는 모르는 op를 조용히 버린다(`ws_loop._reader`). 세션 op는 로그 op처럼 연결 큐를 거치므로 턴이 도는 동안은 새 서버도
+수십 초 늦게 답할 수 있어, 고정 10초 타임아웃만으로 "구버전"을 가르면 오판한다. 판정은 **순서**로 한다: 로그 창을 열 때
+`log_query`와 `session_list`를 같이 보내면 같은 큐를 지나므로, `log_query_result`가 왔는데 `session_list_result`가 그 뒤 2초 안에
+안 오면 구버전으로 본다(그때만 패널에 안내 한 줄 "이 서버는 대화 목록을 지원하지 않아요"를 보이고 `NewButton`을 숨긴다; 10초
+RPC 타임아웃은 안전망). 로그 목록·검색·삭제·트레이 "새 대화 시작"은 지금과 같다. `/health` 확장은 하지 않는다(서버와 클라는
+함께 갱신된다).
 
 ## 7. 웹 관리 UI (`Ui/web/js/tabs/`)
 
