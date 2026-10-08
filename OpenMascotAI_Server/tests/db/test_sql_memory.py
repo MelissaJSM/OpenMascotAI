@@ -52,7 +52,7 @@ def test_fetch_logs_for_extraction_includes_background_rows_and_respects_limit(d
     db.insert_log("u4", "a4", "neutral")
     rows = db.fetch_logs_for_extraction(0, 2)
     assert [r["id"] for r in rows] == [1, 2]
-    assert set(rows[0]) == {"id", "user", "assistant", "userTime"}
+    assert set(rows[0]) == {"id", "user", "assistant", "userTime", "sessionId"}
     assert [r["id"] for r in db.fetch_logs_for_extraction(2, 10)] == [4]
 
 
@@ -249,6 +249,8 @@ def test_apply_fact_patch_cas_miss_rolls_back_and_keeps_watermark(db):
 
 
 def test_apply_fact_patch_cas_hit_applies_and_advances(db):
+    for i in range(1, 5):
+        db.insert_log(f"u{i}", f"a{i}", "neutral")      # CAS 모드는 출처 로그(4)가 있어야 적용한다(스펙 2026-10-08 §4-4)
     db.advance_fact_watermark(3)
     assert db.apply_fact_patch(_ADD, source_log_ids=[4], watermark=5, expected_watermark=3) is True
     assert [f["content"] for f in db.fetch_facts()] == ["추출된 사실"]

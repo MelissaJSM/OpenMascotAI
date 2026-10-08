@@ -33,11 +33,12 @@ def _list_fail(error: str) -> dict:
     """목록 실패 응답 — 성공 응답과 키 집합을 맞춘다(UI가 키 유무로 분기하지 않게)."""
     cfg = server_config.LLM
     return _fail(error, enabled=bool(cfg.MEMORY_ENABLE), count=0, max=cfg.MEMORY_FACTS_MAX_COUNT,
-                 window_start_log_id=0, last_fact_log_id=0, facts=[])
+                 current_session_id=0, window_start_log_id=0, last_fact_log_id=0, facts=[])
 
 
 def list_facts() -> dict:
-    """기억 탭 목록 — 전체 사실에 visible(현재 프롬프트 노출 여부)을 붙이고 상태(상한·경계·워터마크)를 함께 준다."""
+    """기억 탭 목록 — 전체 사실에 visible(현재 프롬프트 노출 여부)을 붙이고 상태(상한·현재 세션·경계·워터마크)를 함께 준다.
+    visible은 현재 세션 기준이다 — 출처가 현재 세션 창 안에 있는 사실만 숨는다(스펙 2026-10-08 chat-sessions §4-4)."""
     from Core.db.sql import DatabaseManager
     cfg = server_config.LLM
     try:
@@ -49,12 +50,15 @@ def list_facts() -> dict:
         db.close()
         state = db.fetch_memory_state()
         facts = db.fetch_facts()
-        # 노출 여부는 메인 서버가 프롬프트를 만들 때 쓰는 함수와 같은 것으로 판정한다
-        visible = {f["id"] for f in memory.select_visible_facts(facts, state["window_start_log_id"])}
+        # 노출 여부는 메인 서버가 프롬프트를 만들 때 쓰는 함수·같은 집합(현재 세션 창 안 로그)으로 판정한다
+        window_ids = {r["id"] for r in db.fetch_logs_after(state["window_start_log_id"],
+                                                             state["current_session_id"] or None)}
+        visible = {f["id"] for f in memory.select_visible_facts(facts, state["window_start_log_id"], window_ids)}
         for f in facts:
             f["visible"] = f["id"] in visible
         return {"ok": True, "error": None, "enabled": bool(cfg.MEMORY_ENABLE),
                 "count": len(facts), "max": cfg.MEMORY_FACTS_MAX_COUNT,
+                "current_session_id": state["current_session_id"],
                 "window_start_log_id": state["window_start_log_id"],
                 "last_fact_log_id": state["last_fact_log_id"], "facts": facts}
     except Exception as e:

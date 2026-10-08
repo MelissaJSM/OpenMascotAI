@@ -332,7 +332,7 @@ def test_fetch_chat_context_view_reserve_shrinks_view_but_not_db_boundary(db, mo
     _seed(db, n_logs=10)          # 80토큰; DB 예산 100 → 트리밍 없음
     calls = []
     real = db.update_memory_window_start
-    monkeypatch.setattr(db, "update_memory_window_start", lambda v: calls.append(v) or real(v))
+    monkeypatch.setattr(db, "update_memory_window_start", lambda v, s=None: calls.append(v) or real(v, s))
     # 뷰 예산 = (200-120)×0.5 = 40 → 넘치므로 예산의 VIEW_CHUNK_RATIO(75% → 30)까지 한 번에 줄여 3쌍(보고서 P1 청크 규칙)
     messages, _ = memory.fetch_chat_context(db, FakeTokenizer(), context_tokens=200, view_reserve_tokens=120)
     assert len(messages) == 6 and calls == []

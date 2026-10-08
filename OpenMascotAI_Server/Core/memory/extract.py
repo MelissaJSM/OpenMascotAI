@@ -3,9 +3,12 @@
 # 항목별 사실 기억 추출(쓰기) — 대화에서 사실 패치(add/update/delete)를 LLM에 요청하고 검증해 반영한다.
 # 상수·읽기 쪽 조회·블록 조립은 facts.py. 여기 함수들은 워커(memory/worker.py)에서 호출된다.
 # sanitize_fact_content는 관리 API(memory/service.py)도 같은 규칙으로 쓴다. DB·LLM 호출은 인자로 주입된다.
+# 배치는 세션이 바뀌는 지점에서 자르고, 근거 로그가 그사이 지워진(세션 삭제) 패치는 버린다(스펙 2026-10-08 chat-sessions §4-4).
 # EN: Write side of fact memory — builds the extraction prompt from new chat pairs, validates the
 #     model's JSON patch (unknown ids, duplicates, user-written items, count cap) and applies it with
-#     a watermark CAS. Called from memory/worker.py; sanitize_fact_content is shared with service.py.
+#     a watermark CAS. Batches stop where the conversation session changes, and a patch whose source logs were
+#     deleted meanwhile (session delete) is dropped. Called from memory/worker.py; sanitize_fact_content is shared
+#     with service.py.
 # ──────────────────────────────────────────────────────────────────────────────
 
 import json
@@ -222,11 +225,24 @@ def _parse_log_time(value):
         return None
 
 
+def _same_session_prefix(rows):
+    """배치를 첫 행의 세션이 바뀌는 지점에서 자른다(스펙 2026-10-08 chat-sessions §4-4) — 한 배치의 쌍은 한 대화여야 LLM이
+    흐름을 한 흐름으로 읽는다. 나머지 세션의 행은 다음 배치가 이어서 본다."""
+    if not rows:
+        return rows
+    first = rows[0].get("sessionId")
+    for i, row in enumerate(rows):
+        if row.get("sessionId") != first:
+            return rows[:i]
+    return rows
+
+
 def _attach_lead_ins(db, rows) -> None:
     """사용자 쌍 바로 앞 행이 관찰·알림 발화이고 LEAD_IN_MAX_GAP_SEC 이내면 그 발화를 쌍의 lead_in으로 붙인다.
 
     배치 첫 행이 사용자 쌍이면 직전 행을 DB에서 따로 찾는다(워터마크 이전이어도 된다 — 관찰 행만 쌓인 배치를
-    건너뛴 직후나, 직전 추출이 그 관찰 행까지 워터마크를 옮긴 경우). lead_in 행은 사실의 출처가 아니다 —
+    건너뛴 직후나, 직전 추출이 그 관찰 행까지 워터마크를 옮긴 경우). 같은 세션 안에서만 찾는다 — 다른 대화의 발화는 그 대답의
+    맥락이 아니다(스펙 2026-10-08 chat-sessions §4-4). lead_in 행은 사실의 출처가 아니다 —
     호출자는 여전히 사용자 쌍 id만 출처로 넘긴다(스펙 2026-09-11 observe-memory §3-4).
     """
     prev = None
@@ -235,7 +251,7 @@ def _attach_lead_ins(db, rows) -> None:
             prev = row
             continue
         if i == 0:
-            prev = db.fetch_log_before(row["id"])
+            prev = db.fetch_log_before(row["id"], row.get("sessionId"))
         if prev is not None and prev.get("user") == memory.BACKGROUND_EVENT_USER:
             text = memory.strip_tool_summary(prev.get("assistant") or "").strip()
             t_bg, t_user = _parse_log_time(prev.get("userTime")), _parse_log_time(row.get("userTime"))
@@ -249,16 +265,17 @@ def run_pending_extraction(db, llm_call, min_pairs: int = 1, meta=None) -> bool:
 
     채팅 응답 전송 후 백그라운드(memory_worker)에서 호출된다. 관찰·알림 발화(BackgroundEvent)만으로
     이루어진 배치는 LLM 없이 워터마크만 전진하며 연속으로 건너뛰어, 한 번의 호출로 실제 대화가 있는
-    배치까지 도달한다(호출당 LLM 호출은 최대 1회).
+    배치까지 도달한다(호출당 LLM 호출은 최대 1회). 배치는 첫 행의 세션이 바뀌는 지점에서 자른다(_same_session_prefix,
+    스펙 2026-10-08 chat-sessions §4-4) — 다른 세션의 쌍은 다음 배치가 이어서 본다.
 
     Args:
         db: DatabaseManager (fetch_memory_state/fetch_logs_for_extraction/fetch_facts/fetch_user_note/
-            apply_fact_patch/advance_fact_watermark 제공)
+            apply_fact_patch/advance_fact_watermark/logs_exist 제공)
         llm_call: callable(messages) -> str(JSON) | None — None은 양보(취소)로, 상태를 바꾸지 않고
             실패로도 세지 않는다.
         min_pairs: 이 배치의 사용자 쌍이 이만큼 모였을 때만 LLM을 부른다(API 모드 묶음 추출, 보고서 P4 —
-            워커가 정한다, 기본 1 = 턴마다). 배치 창(MEMORY_EXTRACT_MAX_PAIRS)이 꽉 찼으면 모자라도 부른다 —
-            창 밖의 쌍은 이 배치에 들어올 수 없어 기다려도 늘지 않는다.
+            워커가 정한다, 기본 1 = 턴마다). 배치 창(MEMORY_EXTRACT_MAX_PAIRS)이 꽉 찼거나 세션이 바뀌어 잘렸으면
+            모자라도 부른다 — 창 밖·다른 세션의 쌍은 이 배치에 들어올 수 없어 기다려도 늘지 않는다.
         meta: dict를 주면 쌍이 모자라 미뤘을 때 meta["deferred"] = True를 남긴다(워커가 다시 예약할 근거).
     Returns:
         bool: 패치가 반영되었는지
@@ -272,10 +289,14 @@ def run_pending_extraction(db, llm_call, min_pairs: int = 1, meta=None) -> bool:
         state = db.fetch_memory_state()
         after_id = state["last_fact_log_id"]
         pairs = []
+        batch_closed = False
         for _ in range(MEMORY_SKIP_BATCH_LIMIT):
-            rows = db.fetch_logs_for_extraction(after_id, cfg.MEMORY_EXTRACT_MAX_PAIRS)
-            if not rows:
+            raw_rows = db.fetch_logs_for_extraction(after_id, cfg.MEMORY_EXTRACT_MAX_PAIRS)
+            if not raw_rows:
                 return False
+            rows = _same_session_prefix(raw_rows)
+            # 창이 꽉 찼거나 세션이 바뀌어 잘렸으면 이 배치는 더 커질 수 없다 — 묶음 추출(min_pairs)도 기다리지 않는다
+            batch_closed = len(raw_rows) >= cfg.MEMORY_EXTRACT_MAX_PAIRS or len(rows) < len(raw_rows)
             watermark = rows[-1]["id"]
             pairs = [r for r in rows if r["user"] != memory.BACKGROUND_EVENT_USER]
             if pairs:
@@ -289,7 +310,7 @@ def run_pending_extraction(db, llm_call, min_pairs: int = 1, meta=None) -> bool:
             print(f"⚠️ [기억 갱신] 관찰 발화만인 배치를 {MEMORY_SKIP_BATCH_LIMIT}회 건너뛰어 중단 "
                   f"(log id {after_id}까지 전진)")
             return False
-        if len(pairs) < min_pairs and len(rows) < cfg.MEMORY_EXTRACT_MAX_PAIRS:
+        if len(pairs) < min_pairs and not batch_closed:
             # 묶음 추출(보고서 P4) — 쌍이 더 모이거나 조용한 시간이 지날 때까지 미룬다. 상태는 건드리지 않는다.
             if meta is not None:
                 meta["deferred"] = True
@@ -312,11 +333,13 @@ def run_pending_extraction(db, llm_call, min_pairs: int = 1, meta=None) -> bool:
         patch = validate_patch(parsed, facts, cfg.MEMORY_FACTS_MAX_COUNT, cfg.MEMORY_FACT_MAX_CHARS,
                                user_note=user_note)
         # after_id = 이 배치를 가져올 때의 워터마크(건너뛰기 루프가 전진시킨 최종값). LLM 호출 동안 그대로일 때만
-        # 적용한다(CAS) — 그 사이 로그 전체 삭제가 0으로 되돌렸으면 패치는 지워진 로그 기반이다.
+        # 적용한다(CAS) — 그 사이 로그 전체 삭제가 0으로 되돌렸으면 패치는 지워진 로그 기반이다. 그 사이 세션 삭제로 근거
+        # 로그만 사라졌으면(워터마크는 그대로) apply_fact_patch의 출처 가드가 막는다(§4-4).
         if not db.apply_fact_patch(patch, [p["id"] for p in pairs], watermark, expected_watermark=after_id):
-            if db.fetch_memory_state()["last_fact_log_id"] != after_id:
-                # CAS 미스 — 모델 결함이 아니므로 실패로 세지 않는다(다음 턴에 새 워터마크부터 다시 본다)
-                print(f"⚠️ [기억] 워터마크가 바뀜(로그 삭제 등) — 이번 패치 폐기 (기준 log id {after_id})")
+            if (db.fetch_memory_state()["last_fact_log_id"] != after_id
+                    or not db.logs_exist([p["id"] for p in pairs])):
+                # CAS 미스(로그 전체 삭제 등)거나 근거 로그가 지워졌다(세션 삭제) — 모델 결함이 아니므로 실패로 세지 않는다
+                print(f"⚠️ [기억] 워터마크가 바뀌었거나 근거 로그가 지워짐 — 이번 패치 폐기 (기준 log id {after_id})")
                 return False
             # 적용 실패도 같은 회계를 탄다 — 아니면 워터마크가 멈춘 채 매 턴 같은 배치로 LLM을 부른다
             _note_batch_failure(db, batch_key, watermark, "패치 적용 실패")

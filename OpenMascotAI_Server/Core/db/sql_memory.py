@@ -28,13 +28,14 @@ class MemoryFactsMixin:
     def fetch_logs_for_extraction(self, after_id: int, limit: int):
         """id > after_id인 로그를 오래된 순으로 최대 limit개. 응답 없는 행은 제외.
         관찰·알림 행(user = memory.BACKGROUND_EVENT_USER)은 **포함**한다 — 호출자가 걸러내되 워터마크는
-        그 행까지 전진해야 같은 행을 매 턴 다시 읽지 않는다."""
+        그 행까지 전진해야 같은 행을 매 턴 다시 읽지 않는다. 세션과 무관하게 전역 id 순이다 — sessionId는 추출기가
+        배치를 세션이 바뀌는 지점에서 자르는 데 쓴다(스펙 2026-10-08 chat-sessions §4-4)."""
         cur = self._cursor()
         if cur is None:
             return []
         try:
             cur.execute(
-                "SELECT id, user, assistant, userTime FROM logs "
+                "SELECT id, user, assistant, userTime, sessionId FROM logs "
                 "WHERE id > ? AND assistant IS NOT NULL AND assistant != '' "
                 "ORDER BY id ASC LIMIT ?",
                 (int(after_id), max(1, int(limit))),
@@ -48,16 +49,20 @@ class MemoryFactsMixin:
         finally:
             self.close()
 
-    def fetch_log_before(self, log_id: int):
-        """id가 log_id보다 작은 가장 최근 로그 1행(id·user·assistant·userTime) 또는 None.
-        추출기가 배치 첫 사용자 쌍 앞의 관찰·알림 발화(lead-in)를 찾을 때 쓴다 — 워터마크 이전 행이어도 된다
-        (스펙 2026-09-11 observe-memory §3-4)."""
+    def fetch_log_before(self, log_id: int, session_id=None):
+        """id가 log_id보다 작은 가장 최근 로그 1행(id·user·assistant·userTime) 또는 None. session_id가 주어지면 그 세션 안에서만
+        (lead-in은 같은 대화의 발화여야 한다, 스펙 2026-10-08 §4-4). 추출기가 배치 첫 사용자 쌍 앞의 관찰·알림 발화(lead-in)를
+        찾을 때 쓴다 — 워터마크 이전 행이어도 된다(스펙 2026-09-11 observe-memory §3-4)."""
         cur = self._cursor()
         if cur is None:
             return None
         try:
-            cur.execute("SELECT id, user, assistant, userTime FROM logs WHERE id < ? ORDER BY id DESC LIMIT 1",
-                        (int(log_id),))
+            if session_id is None:
+                cur.execute("SELECT id, user, assistant, userTime FROM logs WHERE id < ? ORDER BY id DESC LIMIT 1",
+                            (int(log_id),))
+            else:
+                cur.execute("SELECT id, user, assistant, userTime FROM logs WHERE id < ? AND sessionId = ? "
+                            "ORDER BY id DESC LIMIT 1", (int(log_id), int(session_id)))
             row = cur.fetchone()
             cur.close()
             return dict(row) if row else None
@@ -119,12 +124,22 @@ class MemoryFactsMixin:
         expected_watermark가 주어지면 워터마크 전진을 CAS로 한다: 현재 last_fact_log_id가 그 값일 때만
         갱신하고, 아니면(LLM 호출 중 delete_all_logs가 0으로 되돌렸거나 다른 프로세스가 전진시킨 경우 —
         패치가 지워진 로그를 근거로 삼는다) 전부 롤백하고 False. None이면 무조건 전진(종전 동작).
+
+        expected_watermark가 주어진 CAS 모드에서는 출처 로그가 전부 아직 있는지 먼저 본다 — 하나라도 없으면(LLM 호출 중
+        그 세션이 지워짐) 아무것도 쓰지 않고 False(스펙 2026-10-08 §4-4). None 모드(테스트·기억 도구의 빈 출처)는 검사하지 않는다.
         """
         cur = self._cursor()
         if cur is None:
             return False
         now = _now_str()
         try:
+            if expected_watermark is not None and source_log_ids:
+                ids = sorted({int(i) for i in source_log_ids})
+                marks = ",".join("?" * len(ids))
+                n = cur.execute(f"SELECT COUNT(*) FROM logs WHERE id IN ({marks})", ids).fetchone()[0]
+                if int(n) != len(ids):
+                    cur.close()
+                    return False
             for fact_id in patch.get("delete") or ():
                 cur.execute("DELETE FROM memoryFacts WHERE id = ? AND origin = 'extracted'", (int(fact_id),))
             for item in patch.get("update") or ():

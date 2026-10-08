@@ -10,14 +10,16 @@
 # fetch_background_memory_block, 관리 API(memory/service.py)의 select_visible_facts. 쓰기 쪽은 extract.py.
 # 자비스 턴(replay_tools=True)은 로그 행의 toolTurn(memory/tool_turn.py)을 되살려 이전 명령을 학습 데이터와 같은
 # user → assistant(tool_calls) → tool → assistant 구조로 보여 준다(스펙 2026-09-24 jarvis-history-replay §4).
-# 도구 정의만큼 줄인 프롬프트 뷰는 모드(도구 구성)별 시작점을 프로세스 메모리에 고정해 이어 쓴다(보고서 P1) — 매 턴 시작점이
+# 도구 정의만큼 줄인 프롬프트 뷰는 모드(도구 구성)·세션별 시작점을 프로세스 메모리에 고정해 이어 쓴다(보고서 P1) — 매 턴 시작점이
 # 밀려 KV 프리픽스가 깨지던 문제. 컨텍스트 가드(llm/context_guard)가 더 떨군 몫은 note_guard_drop으로 반영된다.
+# 대화 세션(스펙 2026-10-08 chat-sessions §4-4): 히스토리는 현재 세션만 읽고, 사실은 출처가 현재 세션 창 안에 있을 때만 숨긴다.
 # EN: Read side of fact memory — chunked history trimming that keeps the llama.cpp KV-cache prefix
 #     stable, the "[기억하고 있는 사실]" prompt block with visibility rules, and the prompt-only view
 #     that strips tool-summary/cancel marker lines (and, for Jarvis turns, replays stored tool round-trips).
-#     The reduced prompt view keeps a per-mode pinned start in process memory and only jumps (to 75% of
-#     its budget, VIEW_CHUNK_RATIO) on overflow or when the context guard drops more. All DB/tokenizer dependencies
-#     are injected.
+#     The reduced prompt view keeps a per-mode, per-session pinned start in process memory and only jumps (to 75% of
+#     its budget, VIEW_CHUNK_RATIO) on overflow or when the context guard drops more. History comes from the current
+#     conversation session only, and a fact is hidden only while a source log sits inside that session's window.
+#     All DB/tokenizer dependencies are injected.
 # ──────────────────────────────────────────────────────────────────────────────
 
 import os
@@ -103,17 +105,25 @@ def _date_label(date) -> str:
     return f"{date} ({_WEEKDAY_KO[parsed.weekday()]})"
 
 
-def select_visible_facts(facts, window_start_log_id):
-    """프롬프트에 노출할 사실 — 직접 작성(user)이거나, 출처가 없거나, 출처 로그가 전부 윈도우 밖.
+def select_visible_facts(facts, window_start_log_id, window_log_ids=None):
+    """프롬프트에 노출할 사실 — 직접 작성(user)이거나, 출처가 없거나, 출처 로그가 전부 창 밖.
 
-    아직 윈도우 안에 원문이 있는 사실은 숨긴다: 원문과 중복이고, 매 턴 system이 바뀌면
-    llama.cpp KV 캐시 프리픽스가 깨진다. 트리밍(경계 전진) 시점에만 노출 집합이 바뀐다.
+    아직 창 안에 원문이 있는 사실은 숨긴다: 원문과 중복이고, 매 턴 system이 바뀌면 llama.cpp KV 캐시 프리픽스가 깨진다.
+    window_log_ids(스펙 2026-10-08 chat-sessions §4-4): 현재 세션 창 안 로그 id 집합 — 주어지면 출처가 경계 뒤이면서 이 집합에
+    든 사실만 숨긴다(다른 세션의 원문은 창에 없으니 노출). None이면 종전 규칙(모든 로그를 한 줄기로 본다).
     정렬은 분류 순서(FACT_CATEGORIES) → id 오름차순.
     """
     visible = []
     for f in facts:
         sources = f.get("sources") or []
-        if f.get("origin") == "user" or not sources or max(sources) <= window_start_log_id:
+        if f.get("origin") == "user" or not sources:
+            visible.append(f)
+            continue
+        if window_log_ids is None:
+            hidden = max(sources) > window_start_log_id
+        else:
+            hidden = any(s > window_start_log_id and s in window_log_ids for s in sources)
+        if not hidden:
             visible.append(f)
     return sorted(visible, key=lambda f: (_category_rank(f.get("category")), f["id"]))
 
@@ -443,6 +453,8 @@ def _pinned_view(key, db_path, kept, window_start, limit, tokenizer, replay_tool
 
     시작점이 없거나 무효면 DB 경계에서 시작한다. 뷰가 limit을 넘을 때만 limit×VIEW_CHUNK_RATIO까지 한 번에 줄여 시작점을
     옮긴다. limit이 None이면(평문 뷰의 좁은 띠) 줄이지 않고 가드가 옮겨 둔 시작점만 따른다. 결과를 key로 기억한다.
+    key에는 세션 id가 들어 있어(fetch_chat_context) 세션이 바뀌면 새 시작점을 잡는다 — 지난 세션의 시작점은 LRU
+    (VIEW_ANCHOR_SLOTS)에 남았다가 밀려난다(스펙 2026-10-08 chat-sessions §4-4).
     max_pairs(자비스 뷰 쌍 수 상한, 묶음 S12)가 있으면 쌍 수가 넘칠 때도 같은 식으로 max_pairs×VIEW_CHUNK_RATIO쌍까지 한 번에 줄인다.
     """
     with _view_lock:
@@ -522,6 +534,10 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, 
     **그 턴의 유효 경계** 기준으로 노출 사실을 골라 조립한다(select_visible_facts). 장기기억이 꺼져 있으면
     메모까지 포함해 빈 문자열이다.
 
+    히스토리는 현재 세션(state["current_session_id"])만 읽고, 그 id를 view_info["session_id"]로 돌려준다 — 턴은 그 id로
+    record_log한다(스펙 2026-10-08 §4-2). 뷰 시작점 키와 사실 노출 집합도 세션별이다 — 사실은 출처가 현재 세션 창 안에
+    있을 때만 숨기므로 다른 세션에서 뽑힌 사실은 보인다(§4-4).
+
     메모 블록과 사실 블록은 system에 들어가므로 그 토큰만큼 히스토리 예산을 줄인다(하한 = 원 예산의 절반).
     사실 블록은 현 경계 기준으로 먼저 조립해 차감하고, 트리밍으로 경계가 전진하면 새 경계로 다시 조립한다
     (스펙 2026-09-07 §2-1 — 재조립로 늘어난 몫은 컨텍스트 가드가 흡수). 메모는 저장 시에만, 사실은
@@ -549,17 +565,20 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, 
         view_key: 뷰 시작점을 따로 기억할 모드 구분(도구 구성 서명) — 예약 토큰·replay와 함께 키가 된다
         persist: False면 DB 경계를 옮기지 않는다(기동 프리픽스 워밍업의 읽기 전용 경로, 보고서 P2) — 계산 결과는 같다
         view_info: dict를 주면 이번 뷰의 key·ids·sizes·boundary를 채운다 — 컨텍스트 가드가 더 떨구면 note_guard_drop에 넘긴다.
-            window_pairs에는 기록 위생(replay_keep) 전의 DB 창 쌍을 넣는다 — 허위 완료 가드가 재시도 말의 대상을 잇는다(G47)
+            window_pairs에는 기록 위생(replay_keep) 전의 DB 창 쌍을 넣는다 — 허위 완료 가드가 재시도 말의 대상을 잇는다(G47).
+            session_id에는 히스토리를 읽은 세션 id를 넣는다(턴이 기록까지 들고 간다, §4-2)
     """
     state = db.fetch_memory_state()
-    pairs = db.fetch_logs_after(state["window_start_log_id"])
+    session_id = int(state.get("current_session_id") or 0)
+    pairs = db.fetch_logs_after(state["window_start_log_id"], session_id or None)
+    window_ids = {p["id"] for p in pairs}        # 현재 세션 창 안 로그 — 사실 노출 판정(스펙 2026-10-08 §4-4), 추가 조회 없음
     note_block = ""
     facts = []
     deduction = 0
     if server_config.LLM.MEMORY_ENABLE:
         note_block = format_user_note_block(db.fetch_user_note())
         facts = db.fetch_facts()
-        facts_pre = format_memory_block(select_visible_facts(facts, state["window_start_log_id"]),
+        facts_pre = format_memory_block(select_visible_facts(facts, state["window_start_log_id"], window_ids),
                                         tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS)
         deduction = estimate_tokens(note_block, tokenizer) + estimate_tokens(facts_pre, tokenizer)
 
@@ -574,7 +593,7 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, 
     if new_start is not None:
         window_start = new_start
         if persist:
-            db.update_memory_window_start(new_start)
+            db.update_memory_window_start(new_start, session_id or None)
             print(f"✂️ [기억 트리밍] 윈도우 경계 → log id {new_start} (남은 {len(kept)}쌍)")
 
     effective_start = window_start
@@ -582,6 +601,7 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, 
         # 정리 전 DB 창의 쌍 — 허위 완료 가드가 대상 없는 재시도 말("다시 해 줘")의 대상을 여기서 잇는다(G47). 뷰는 메시지 꼴이라 앞
         # 발화를 읽을 수 없고, 기록 위생이 지금 쓸 수 있는 도구의 평문 거절 쌍을 빼면 앞 요청이 뷰에서 사라진다(실서버 F 재측정).
         view_info["window_pairs"] = list(kept)
+        view_info["session_id"] = session_id     # 턴이 기록까지 들고 가는 세션(스펙 2026-10-08 §4-2)
     if replay_tools:
         kept = [p for p in kept if replay_keep(p, replay_names)]
     if view_reserve_tokens > 0 or replay_tools:
@@ -589,28 +609,29 @@ def fetch_chat_context(db, tokenizer, context_tokens, *, view_reserve_tokens=0, 
         # 복원 뷰는 평문보다 크므로 뷰 예산이 DB 예산과 같아도 다시 잰다. 평문 뷰는 두 예산 차가 좁으면 줄이지 않는다.
         wide_band = budget - view_budget >= budget * VIEW_SKIP_BAND_RATIO
         limit = view_budget if (replay_tools or wide_band) else None
-        key = f"{'replay' if replay_tools else 'plain'}:{int(view_reserve_tokens)}:{view_key}"
+        key = f"{'replay' if replay_tools else 'plain'}:{int(view_reserve_tokens)}:{view_key}:s{session_id}"
         max_pairs = getattr(server_config.LLM, "JARVIS_HISTORY_MAX_PAIRS", None) if replay_tools else None
         kept, effective_start, sizes = _pinned_view(key, os.path.abspath(server_config.DB_PATH), kept,
                                                     window_start, limit, tokenizer, replay_tools, max_pairs=max_pairs)
         if view_info is not None:
             view_info.update(key=key, ids=[p["id"] for p in kept], sizes=sizes, boundary=effective_start)
 
-    memory_block = _assemble_memory_block(note_block, facts, effective_start, tokenizer)
+    memory_block = _assemble_memory_block(note_block, facts, effective_start, tokenizer, window_ids)
     if view_info is not None and "key" in view_info:
         # 컨텍스트 가드가 시작점을 옮기면(note_guard_drop) 그 기준 블록으로 같은 턴의 system을 고친다 — 다음 턴에야 사실
         # 노출이 바뀌어 system부터(자비스는 도구 정의까지) 다시 평가하는 일이 없게(S6 검토).
         view_info["memory_block"] = memory_block
-        view_info["memory_block_for"] = lambda start: _assemble_memory_block(note_block, facts, start, tokenizer)
+        view_info["memory_block_for"] = lambda start: _assemble_memory_block(note_block, facts, start, tokenizer, window_ids)
     return pairs_to_messages(kept, replay_tools=replay_tools), memory_block
 
 
-def _assemble_memory_block(note_block, facts, start, tokenizer) -> str:
+def _assemble_memory_block(note_block, facts, start, tokenizer, window_log_ids=None) -> str:
     """기억 블록 — 사용자 메모 블록이 앞, start 기준 노출 사실 블록이 뒤(빈 블록은 뺀다, 둘 다 비면 ""). 장기기억이 꺼져
-    있으면 "". fetch_chat_context와 note_guard_drop(시작점을 옮긴 같은 턴)이 같은 함수로 만들어 바이트 단위로 같다."""
+    있으면 "". window_log_ids는 현재 세션 창 안 로그 id(select_visible_facts). fetch_chat_context와 note_guard_drop(시작점을
+    옮긴 같은 턴)이 같은 함수로 만들어 바이트 단위로 같다."""
     if not server_config.LLM.MEMORY_ENABLE:
         return ""
-    visible = select_visible_facts(facts, start)
+    visible = select_visible_facts(facts, start, window_log_ids)
     blocks = (note_block, format_memory_block(visible, tokenizer, server_config.LLM.MEMORY_PROMPT_MAX_TOKENS))
     return "\n\n".join(b for b in blocks if b)
 
