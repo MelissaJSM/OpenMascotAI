@@ -192,6 +192,8 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 ---
 ### Task 1: 순수 규칙(Server.Protocol·Layout) + EditMode 테스트
 
+> 실행 완료(c0745aa5 + 품질 검토 후속 ca9e456e, 필터 EditMode 50/50). 후속에서 코드가 아래 본문과 달라진 점(코드가 정본): `TimeFormats` 배열 → 단일 `const string TimeFormat = "yyyy-MM-dd HH:mm:ss"`, `LogDeletePrompt.LastAnsweredSessionId`(세션 id 전용) 신설·`LastAnsweredId`는 로그 id 전용, `LogController.Deletion.DeleteAllLogs`에 `if (action != LogDeleteAction.DeleteAll) return;` 가드, 테스트 4건 추가.
+
 **Files:**
 - Create: `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/Protocol/SessionListView.cs`
 - Modify: `OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Server/Protocol/LogLiveView.cs`
