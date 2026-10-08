@@ -1751,6 +1751,11 @@
       "ctx": ""
     },
     {
+      "ko": "건수",
+      "en": "Messages",
+      "ctx": ""
+    },
+    {
       "ko": "검색 결과 0건 — 네트워크 또는 검색 엔진 차단 가능성",
       "en": "0 search results - the network or search engine may be blocked",
       "ctx": ""
@@ -2271,18 +2276,53 @@
       "ctx": ""
     },
     {
+      "ko": "대화",
+      "en": "Conversation",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 #{0} 삭제",
+      "en": "Delete conversation #{0}",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 #{0} 삭제 — 현재 대화는 #{1}",
+      "en": "Deleted conversation #{0} — current conversation is now #{1}",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 #{0} 이름 바꾸기",
+      "en": "Rename conversation #{0}",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 #{0} 제목 변경: {1}",
+      "en": "Conversation #{0} renamed: {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 #{0}(으)로 전환",
+      "en": "Switch to conversation #{0}",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 #{0}(으)로 전환했습니다 — 클라이언트의 다음 말부터 이 대화에서 이어집니다",
+      "en": "Switched to conversation #{0} — the client continues here from its next message",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 #{0}을(를) 지울까요?\n{1}\n이 대화와 거기서 추출한 기억이 지워집니다. 되돌릴 수 없습니다.",
+      "en": "Delete conversation #{0}?\n{1}\nThe conversation and the memories extracted from it will be deleted. This cannot be undone.",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 {0}개 · 현재 #{1}",
+      "en": "{0} conversations · current #{1}",
+      "ctx": ""
+    },
+    {
       "ko": "대화 기록과 기억, API 키·접속 토큰 값은 들어가지 않습니다. 로그 속 대화 문장은 <대화 가림>, 이름·컨셉 같은 개인 설정은 <설정됨>, 비밀값처럼 보이는 글은 <비밀값>, 경로 속 사용자 폴더 이름은 <사용자>로 가려집니다(노란 표시).",
       "en": "Chat history, memories and the values of API keys and the access token are not included. Conversation text in the logs becomes <대화 가림>, personal settings such as names and the concept become <설정됨>, secret-looking text becomes <비밀값>, and the user-folder name in paths becomes <사용자> (highlighted in yellow).",
-      "ctx": ""
-    },
-    {
-      "ko": "대화 기록과 기억은 그대로 두고, 캐릭터가 이어서 보는 최근 대화만 비웁니다. 다음 말부터 새로 시작합니다.",
-      "en": "Keeps chat history and memories and only clears the recent conversation the character follows. The next message starts fresh.",
-      "ctx": ""
-    },
-    {
-      "ko": "대화 기록과 기억은 그대로 두고, 캐릭터가 이어서 보는 최근 대화만 비웁니다. 다음 말부터 앞 대화에 끌려가지 않습니다.",
-      "en": "Chat history and memories stay; only the recent conversation the character follows is cleared. From the next message the character is no longer pulled along by the earlier conversation.",
       "ctx": ""
     },
     {
@@ -2331,13 +2371,58 @@
       "ctx": ""
     },
     {
+      "ko": "대화 목록 조회 실패: {0}",
+      "en": "Could not load the conversation list: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 목록 조회 요청 실패: {0}",
+      "en": "Conversation list request failed: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "대화 목록을 읽지 못했습니다",
       "en": "Could not read the conversation list",
       "ctx": ""
     },
     {
+      "ko": "대화 삭제 실패: {0}",
+      "en": "Could not delete the conversation: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 삭제 요청 실패: {0}",
+      "en": "Delete request failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 세션",
+      "en": "Conversation sessions",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 전환 실패: {0}",
+      "en": "Could not switch conversation: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 전환 요청 실패: {0}",
+      "en": "Switch request failed: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "대화가 끝날 때마다 사용자의 인적사항·취향·관계·약속·사건을 항목으로 뽑아 저장합니다. 출처 대화가 아직 히스토리 창 안에 있으면 \"윈도우 안(숨김)\", 밀려나면 \"노출 중\"으로 프롬프트에 들어갑니다. 직접 작성·편집한 항목은 로그 삭제와 무관하게 남습니다. 초기화 버튼은 각각 추출된 항목·직접 작성 항목만 지우며 메모는 건드리지 않습니다(메모는 빈 상태로 저장해 지웁니다). 사용 여부는 [설정 적용]으로 저장됩니다.",
       "en": "After each conversation, facts about the user (personal info, preferences, relationships, plans, events) are extracted and saved as items. While the source conversation is still inside the history window the item is \"In window (hidden)\"; once it scrolls out, it goes into the prompt as \"In prompt\". Items you write or edit yourself stay even when logs are deleted. Each reset button clears only extracted items or only manual items, and never touches the notes (save the notes empty to clear them). Whether memory is used is saved with [Apply settings].",
+      "ctx": ""
+    },
+    {
+      "ko": "대화가 없습니다.",
+      "en": "No conversations.",
+      "ctx": ""
+    },
+    {
+      "ko": "대화를 고르면 그 대화만, 전체를 고르면 여러 대화가 시간순으로 섞여 나옵니다.",
+      "en": "Pick a conversation to export only that one; All mixes every conversation in time order.",
       "ctx": ""
     },
     {
@@ -2493,6 +2578,11 @@
     {
       "ko": "마지막 확인입니다.",
       "en": "This is the final confirmation.",
+      "ctx": ""
+    },
+    {
+      "ko": "마지막 활동",
+      "en": "Last activity",
       "ctx": ""
     },
     {
@@ -2703,6 +2793,11 @@
     {
       "ko": "모든 설정을 기본값으로 되돌립니다.",
       "en": "This restores all settings to their defaults.",
+      "ctx": ""
+    },
+    {
+      "ko": "목록 새로고침",
+      "en": "Refresh list",
       "ctx": ""
     },
     {
@@ -3246,6 +3341,16 @@
       "ctx": ""
     },
     {
+      "ko": "새 대화",
+      "en": "New chat",
+      "ctx": ""
+    },
+    {
+      "ko": "새 대화 #{0}을(를) 시작했습니다 — 다음 말부터 이 대화에 기록됩니다",
+      "en": "Started new conversation #{0} — the next message is recorded there",
+      "ctx": ""
+    },
+    {
       "ko": "새 대화 시작",
       "en": "Start a new conversation",
       "ctx": ""
@@ -3271,16 +3376,6 @@
       "ctx": ""
     },
     {
-      "ko": "새 대화를 시작했습니다 — {0}번 대화까지는 캐릭터가 이어서 보지 않습니다",
-      "en": "Started a new conversation - the character no longer follows messages up to #{0}",
-      "ctx": ""
-    },
-    {
-      "ko": "새 대화를 시작했습니다 — 아직 이어서 볼 대화가 없었습니다",
-      "en": "Started a new conversation - there was no conversation to follow yet",
-      "ctx": ""
-    },
-    {
       "ko": "새 버전",
       "en": "New version",
       "ctx": ""
@@ -3293,6 +3388,11 @@
     {
       "ko": "새 접속 토큰",
       "en": "New access token",
+      "ctx": ""
+    },
+    {
+      "ko": "새 제목(1~40자)",
+      "en": "New title (1 to 40 characters)",
       "ctx": ""
     },
     {
@@ -3613,6 +3713,11 @@
     {
       "ko": "세션 번호가 올바르지 않습니다",
       "en": "Invalid session number",
+      "ctx": ""
+    },
+    {
+      "ko": "세션은 대화 흐름 하나의 묶음입니다. 캐릭터는 현재 세션의 대화만 이어서 보고, 기억(사실 항목·메모)은 모든 세션에 공통입니다. 전환하면 클라이언트의 다음 말부터 그 세션에서 이어지며, 열려 있던 로그 창은 다시 열어야 맞습니다. 삭제는 그 세션의 대화와 거기서 추출한 기억을 지웁니다(직접 작성 항목·메모는 남습니다).",
+      "en": "A session is one thread of conversation. The character carries on only from the current session, while memory (facts and notes) is shared by all sessions. After a switch, the client continues in that session from its next message; reopen an open log window to see it. Delete removes that session's conversation and the memories extracted from it (manual items and notes stay).",
       "ctx": ""
     },
     {
@@ -4161,6 +4266,11 @@
       "ctx": ""
     },
     {
+      "ko": "이름",
+      "en": "Rename",
+      "ctx": "대화 이름 바꾸기"
+    },
+    {
       "ko": "이름과 컨셉이 정해져 있습니다",
       "en": "Name and concept are set",
       "ctx": ""
@@ -4168,6 +4278,11 @@
     {
       "ko": "이미 받은 파일은 크기·해시를 확인해 건너뛰고, 빠지거나 깨진 파일만 다시 받습니다",
       "en": "Files already downloaded are checked by size and hash and skipped; only missing or damaged files are downloaded again",
+      "ctx": ""
+    },
+    {
+      "ko": "이미 새 대화입니다 — 현재 대화(#{0})가 비어 있어 그대로 씁니다",
+      "en": "Already a new conversation — the current one (#{0}) is empty, so it is reused",
       "ctx": ""
     },
     {
@@ -4556,6 +4671,16 @@
       "ctx": ""
     },
     {
+      "ko": "전체",
+      "en": "All",
+      "ctx": ""
+    },
+    {
+      "ko": "전환",
+      "en": "Switch",
+      "ctx": ""
+    },
+    {
       "ko": "전환하면 서버가 재시작됩니다.",
       "en": "Switching restarts the server.",
       "ctx": ""
@@ -4641,6 +4766,21 @@
       "ctx": ""
     },
     {
+      "ko": "제목",
+      "en": "Title",
+      "ctx": ""
+    },
+    {
+      "ko": "제목 변경 실패: {0}",
+      "en": "Could not rename: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "제목 변경 요청 실패: {0}",
+      "en": "Rename request failed: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "제목은 1~{0}자여야 합니다",
       "en": "The title must be 1 to {0} characters",
       "ctx": ""
@@ -4708,6 +4848,16 @@
     {
       "ko": "지금 관리 패널 경로로 다시 등록했습니다",
       "en": "Registered again with this control panel's path",
+      "ctx": ""
+    },
+    {
+      "ko": "지금 대화는 목록에 남고 새 대화가 열립니다. 기억은 그대로이고, 이전 대화로는 목록에서 언제든 돌아갈 수 있습니다.",
+      "en": "The current conversation stays in the list and a new one opens. Memory is unchanged, and you can return to an earlier conversation any time from the list.",
+      "ctx": ""
+    },
+    {
+      "ko": "지금 대화는 목록에 남고 새 대화를 시작합니다. 기억은 그대로이고, 이전 대화로는 아래 목록에서 언제든 돌아갈 수 있습니다.",
+      "en": "The current conversation stays in the list and a new one starts. Memory is unchanged, and you can return to an earlier conversation any time from the list below.",
       "ctx": ""
     },
     {
@@ -5591,8 +5741,28 @@
       "ctx": ""
     },
     {
+      "ko": "현재",
+      "en": "Current",
+      "ctx": ""
+    },
+    {
       "ko": "현재 DB를 교체합니다. 기존 DB는 data/ 안에 자동 백업됩니다.",
       "en": "This replaces the current DB. The existing DB is backed up automatically in data/.",
+      "ctx": ""
+    },
+    {
+      "ko": "현재 대화 #{0}",
+      "en": "Current conversation #{0}",
+      "ctx": ""
+    },
+    {
+      "ko": "현재 대화의 경계: {0}번 대화 다음부터",
+      "en": "Current conversation boundary: after message #{0}",
+      "ctx": ""
+    },
+    {
+      "ko": "현재 대화의 경계: 처음부터",
+      "en": "Current conversation boundary: from the start",
       "ctx": ""
     },
     {
@@ -5638,16 +5808,6 @@
     {
       "ko": "확인 중…",
       "en": "Checking...",
-      "ctx": ""
-    },
-    {
-      "ko": "히스토리 창: {0}번 대화 다음부터",
-      "en": "History window: after conversation {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "히스토리 창: 처음부터",
-      "en": "History window: from the start",
       "ctx": ""
     }
   ]

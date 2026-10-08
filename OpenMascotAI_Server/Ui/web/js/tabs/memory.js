@@ -3,7 +3,7 @@
 // 기억 탭 — 항목별 사실 기억(스펙 2026-09-03 §10).
 //   · 카드 1: 장기기억 사용 토글(설정 적용 시 MEMORY_ENABLE로 저장 — TTS/필터 탭에서 이사) + 현황 + 로그 영역
 //             + 직접 남기는 기억(사용자 메모, 스펙 2026-09-03 user-note §6) — textarea·글자 수·[메모 저장]
-//   · 카드 2: 목록 표(분류·내용·상태·출처·갱신) — 행별 [수정](인라인)·[삭제]
+//   · 카드 3: 목록 표(분류·내용·상태·출처·갱신) — 행별 [수정](인라인)·[삭제]
 //     (손으로 새 항목을 넣는 추가 폼은 2026-09-07에 제거 — 직접 기억시킬 내용은 카드 1의 메모가 맡는다.
 //      수정으로 '직접 작성'이 된 항목은 그대로 남는다)
 //   · 초기화는 범위별 두 버튼(카드 1 툴바): [추출된 기억 초기화](confirm 1중) / [직접 작성 항목 초기화](confirm 2중)
@@ -15,11 +15,13 @@
 //   · 메모는 사실 편집 뒤 refresh()마다 다시 읽지만, 저장 안 한 변경(noteLoaded와 다름)이 있으면 덮어쓰지 않는다
 //   · 편집은 메인 서버 재시작 없이 다음 턴부터 반영된다(메인 서버가 매 턴 DB를 읽는다)
 //   · DB 탭이 대화 로그를 초기화하면(window 이벤트 oma:db-changed) 목록을 다시 읽는다 — 옛 행이 남지 않게(보고서 N2)
-//   · [새 대화 시작](보고서 F3, 설명서 server/memory.md "새 대화 시작") — 확인 뒤 POST /api/memory/new-conversation. 기록·기억은
-//     그대로 두고 캐릭터가 이어서 보는 최근 대화만 비운다(다음 말부터, 재시작 없음). 결과 알림에 경계(boundary_log_id)를 싣고
-//     목록을 다시 읽는다(앞 대화에서 뽑힌 기억이 "노출 중"으로 바뀐다)
-// EN: Memory tab — long-term memory toggle, user note textarea, "start a new conversation" and the per-fact table
-//     (inline edit/delete, scoped clears) over /api/memory/*. main.js calls init/applyConfig/collectConfig.
+//   · 카드 2: "대화 세션"(스펙 2026-10-08 §7) — 표(제목·마지막 활동·건수·상태 "현재") + 행별 [전환][이름][삭제] + [새 대화 시작][목록 새로고침].
+//     GET/POST /api/sessions, POST /api/sessions/{id}/switch, PUT/DELETE /api/sessions/{id}. 이름은 prompt()(현재 제목 기본값, 취소·빈 값이면 무시),
+//     삭제는 confirm() 한 번("이 대화와 거기서 추출한 기억이 지워집니다"). 전환·새로·삭제 뒤 refresh()(기억 상태가 바뀐다). 편집 중이면 막는다.
+//     [새 대화 시작]은 새 세션을 연다(빈 세션이면 재사용 — created=false 안내). 기억(사실·메모)은 세션과 무관하게 공통.
+// EN: Memory tab — long-term memory toggle, user note textarea, a "Conversation sessions" card (list, new, switch, rename,
+//     delete over /api/sessions) and the per-fact table (inline edit/delete, scoped clears) over /api/memory/*.
+//     main.js calls init/applyConfig/collectConfig.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { notify } from "../notice.js";
@@ -40,6 +42,8 @@ let editingId = null;    // 인라인 편집 중인 사실 id (없으면 null)
 let busy = false;        // 요청 진행 중 — 재진입(더블클릭·Enter 반복) 차단
 let noteMax = 2000;      // 사용자 메모 최대 글자 수 — GET /api/memory/note의 max_chars로 갱신
 let noteLoaded = "";     // 마지막으로 서버에서 읽어 textarea에 넣은 값 — 타이핑 중(dirty) 판정 기준
+let sessions = [];        // GET /api/sessions 응답의 sessions(updated_at 내림차순)
+let currentSessionId = 0; // 현재 세션 id
 
 /** 탭 안 로그 영역(#mem-log)에 시각과 함께 한 줄 추가한다(textContent). */
 function tabLog(message, css) {
@@ -95,7 +99,6 @@ export function init(_state) {
         </fieldset>
         <span id="mem-stats" class="muted">${t("기억 {0} / {1}건", 0, 0)}</span>
         <span class="spacer"></span>
-        <button id="mem-new-conversation" title="${t("대화 기록과 기억은 그대로 두고, 캐릭터가 이어서 보는 최근 대화만 비웁니다. 다음 말부터 새로 시작합니다.")}">${t("새 대화 시작")}</button>
         <button id="mem-refresh">${t("새로고침")}</button>
         <button id="mem-clear-extracted" class="danger">${t("추출된 기억 초기화")}</button>
         <button id="mem-clear-user" class="danger">${t("직접 작성 항목 초기화")}</button>
@@ -122,12 +125,27 @@ export function init(_state) {
     </div>
 
     <div class="card">
+      <h3>${t("대화 세션")}</h3>
+      <div class="row">
+        <span id="mem-session-stats" class="muted"></span>
+        <span class="spacer"></span>
+        <button id="mem-new-conversation" title="${t("지금 대화는 목록에 남고 새 대화를 시작합니다. 기억은 그대로이고, 이전 대화로는 아래 목록에서 언제든 돌아갈 수 있습니다.")}">${t("새 대화 시작")}</button>
+        <button id="mem-session-refresh">${t("목록 새로고침")}</button>
+      </div>
+      <div class="row"><span class="muted">
+        ${t("세션은 대화 흐름 하나의 묶음입니다. 캐릭터는 현재 세션의 대화만 이어서 보고, 기억(사실 항목·메모)은 모든 세션에 공통입니다. 전환하면 클라이언트의 다음 말부터 그 세션에서 이어지며, 열려 있던 로그 창은 다시 열어야 맞습니다. 삭제는 그 세션의 대화와 거기서 추출한 기억을 지웁니다(직접 작성 항목·메모는 남습니다).")}
+      </span></div>
+      <div class="row"><div id="mem-session-grid" class="sqlb-grid grow"></div></div>
+    </div>
+
+    <div class="card">
       <h3>${t("기억 목록")}</h3>
       <div class="row"><div id="mem-grid" class="sqlb-grid grow"></div></div>
     </div>`;
 
   document.getElementById("mem-new-conversation").addEventListener("click", onNewConversation);
   document.getElementById("mem-refresh").addEventListener("click", onRefresh);
+  document.getElementById("mem-session-refresh").addEventListener("click", onSessionRefresh);
   document.getElementById("mem-clear-extracted").addEventListener("click", onClearExtracted);
   document.getElementById("mem-clear-user").addEventListener("click", onClearUser);
   document.getElementById("mem-note").addEventListener("input", updateNoteCount);
@@ -176,18 +194,21 @@ async function refresh() {
     log(t("기억 조회 요청 실패: {0}", tErr(err)), "log-error");
   } finally {
     await loadNote();     // 사실 조회 성공·실패와 무관하게 메모는 따로 읽는다
+    await loadSessions(); // 세션 목록도 — 전환·새로·삭제 뒤 기억 상태(노출/숨김)와 함께 바뀐다
   }
 }
 
-// 현황 줄의 두 경계(보고서 U15) — window_start_log_id: 히스토리 창에서 밀려난 마지막 대화(창은 그다음 대화부터 —
-// db.fetch_logs_after. 이 번호까지의 대화에서 나온 사실이 "노출 중"), last_fact_log_id: 사실 추출을 마친 마지막 대화.
-// 0은 "처음부터"·"아직 없음", 값이 없으면(구 서버) 생략.
-/** facts 응답의 경계 id 두 개를 사람 말 조각 목록으로("히스토리 창: n번 대화 다음부터"·"추출 완료: m번 대화까지"). */
+// 현황 줄의 두 경계(보고서 U15·세션 2026-10-08) — window_start_log_id: 현재 세션에서 캐릭터가 이어서 보는 범위의 시작(그다음 대화부터 —
+// db.fetch_logs_after. 창 안의 대화에서 나온 사실은 "윈도우 안(숨김)"), last_fact_log_id: 사실 추출을 마친 마지막 대화. 0은 "처음부터"·"아직 없음",
+// 값이 없으면(구 서버) 생략. current_session_id가 있으면 "현재 대화 #n"도 붙인다.
+/** facts 응답의 현재 세션 id와 경계 id 두 개를 사람 말 조각 목록으로("현재 대화 #n"·"현재 대화의 경계: n번 대화 다음부터"·"추출 완료: m번 대화까지"). */
 function memoryRangeText(out) {
   const parts = [];
+  const sid = out.current_session_id;
+  if (sid !== undefined && sid !== null && Number(sid) > 0) parts.push(t("현재 대화 #{0}", sid));
   const start = out.window_start_log_id;
   if (start !== undefined && start !== null) {
-    parts.push(Number(start) > 0 ? t("히스토리 창: {0}번 대화 다음부터", start) : t("히스토리 창: 처음부터"));
+    parts.push(Number(start) > 0 ? t("현재 대화의 경계: {0}번 대화 다음부터", start) : t("현재 대화의 경계: 처음부터"));
   }
   const done = out.last_fact_log_id;
   if (done !== undefined && done !== null) {
@@ -250,21 +271,21 @@ function onSaveNote() {
 }
 
 /**
- * [새 대화 시작](보고서 F3) — 확인 뒤 POST /api/memory/new-conversation. 대화 맥락 경계만 마지막 대화 뒤로 옮긴다(기록·기억 그대로,
- * 다음 말부터 반영 — 메인 서버가 턴마다 경계를 읽는다). 결과 알림에 경계 번호를 싣고 목록을 다시 읽는다. 편집 중이면 막는다.
+ * [새 대화 시작](보고서 F3·세션 2026-10-08) — 확인 뒤 POST /api/sessions. 새 세션을 열어 다음 말부터 거기에 기록한다(기록·기억 그대로, 재시작 없음).
+ * 현재 세션이 비어 있으면 서버가 새로 만들지 않는다(created=false → "이미 새 대화"). 결과 뒤 목록·기억을 다시 읽는다. 편집 중이면 막는다.
  */
 function onNewConversation() {
   if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
   return withBusy(document.getElementById("mem-new-conversation"), async () => {
     if (!confirm(t("새 대화를 시작합니다.") + "\n"
-        + t("대화 기록과 기억은 그대로 두고, 캐릭터가 이어서 보는 최근 대화만 비웁니다. 다음 말부터 앞 대화에 끌려가지 않습니다.") + "\n"
+        + t("지금 대화는 목록에 남고 새 대화가 열립니다. 기억은 그대로이고, 이전 대화로는 목록에서 언제든 돌아갈 수 있습니다.") + "\n"
         + t("계속할까요?"))) return;
     try {
-      const out = await api.post("/api/memory/new-conversation");
+      const out = await api.post("/api/sessions");
       if (!out.ok) { log(t("새 대화 시작 실패: {0}", out.error ? tMsg(out, "error") : t("알 수 없는 오류")), "log-error"); return; }
-      const boundary = Number(out.boundary_log_id) || 0;
-      log(boundary > 0 ? t("새 대화를 시작했습니다 — {0}번 대화까지는 캐릭터가 이어서 보지 않습니다", boundary)
-                       : t("새 대화를 시작했습니다 — 아직 이어서 볼 대화가 없었습니다"), "log-success");
+      const sid = Number(out.session_id) || 0;
+      log(out.created === false ? t("이미 새 대화입니다 — 현재 대화(#{0})가 비어 있어 그대로 씁니다", sid)
+                                : t("새 대화 #{0}을(를) 시작했습니다 — 다음 말부터 이 대화에 기록됩니다", sid), "log-success");
       await refresh();
     } catch (err) {
       log(t("새 대화 시작 요청 실패: {0}", tErr(err)), "log-error");
@@ -277,6 +298,143 @@ function onNewConversation() {
 function onRefresh() {
   if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
   return withBusy(document.getElementById("mem-refresh"), refresh);
+}
+
+// ── 대화 세션 카드(스펙 2026-10-08 §7) ────────────────────────────────────────
+/** 세션 제목 — 비어 있으면(아직 아무 말도 안 한 세션) "새 대화". 클라이언트 SessionListView.DisplayTitle과 같은 규칙. */
+function sessionTitle(s) {
+  const title = String(s.title || "").trim();
+  return title || t("새 대화");
+}
+
+/** GET /api/sessions로 목록·현재 세션을 읽어 그린다(내부 — 호출자의 busy 안에서 돈다). */
+async function loadSessions() {
+  const stats = document.getElementById("mem-session-stats");
+  if (!stats) return;
+  try {
+    const out = await api.get("/api/sessions");
+    if (!out.ok) {
+      stats.textContent = t("대화 목록을 읽지 못했습니다");
+      log(t("대화 목록 조회 실패: {0}", out.error ? tMsg(out, "error") : t("알 수 없는 오류")), "log-error");
+      return;
+    }
+    sessions = out.sessions || [];
+    currentSessionId = Number(out.current_session_id) || 0;
+    stats.textContent = t("대화 {0}개 · 현재 #{1}", sessions.length, currentSessionId);
+    renderSessions();
+  } catch (err) {
+    stats.textContent = t("대화 목록을 읽지 못했습니다");
+    log(t("대화 목록 조회 요청 실패: {0}", tErr(err)), "log-error");
+  }
+}
+
+/** [목록 새로고침] — 편집 중이면 막고 loadSessions를 busy로 감싼다. */
+function onSessionRefresh() {
+  if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
+  return withBusy(document.getElementById("mem-session-refresh"), loadSessions);
+}
+
+/** 세션 표를 전부 다시 그린다(textContent) — 행별 [전환](현재면 잠김)·[이름]·[삭제]. */
+function renderSessions() {
+  const grid = document.getElementById("mem-session-grid");
+  if (!grid) return;
+  grid.textContent = "";
+  const table = document.createElement("table");
+  const hr = table.createTHead().insertRow();
+  for (const h of ["#", t("제목"), t("마지막 활동"), t("건수"), t("상태"), t("작업")]) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = h;
+    hr.appendChild(th);
+  }
+  const tbody = table.createTBody();
+  if (sessions.length === 0) {
+    const td = tbody.insertRow().insertCell();
+    td.colSpan = 6;
+    td.className = "muted";
+    td.textContent = t("대화가 없습니다.");
+  }
+  for (const s of sessions) tbody.appendChild(sessionRow(s));
+  grid.appendChild(table);
+}
+
+/** 세션 한 행(tr). */
+function sessionRow(s) {
+  const tr = document.createElement("tr");
+  const isCurrent = Number(s.id) === currentSessionId;
+  cell(tr, String(s.id));
+  cell(tr, sessionTitle(s), sessionTitle(s));
+  cell(tr, s.updated_at || "");
+  cell(tr, String(s.count ?? 0));
+  cell(tr, isCurrent ? t("현재") : "");
+  const td = tr.insertCell();
+  const sw = document.createElement("button");
+  sw.textContent = t("전환");
+  sw.setAttribute("aria-label", t("대화 #{0}(으)로 전환", s.id));
+  sw.disabled = isCurrent;
+  sw.addEventListener("click", () => onSwitchSession(s, sw));
+  const rn = document.createElement("button");
+  rn.textContent = t("이름", { ctx: "대화 이름 바꾸기" });   // 캐릭터 프로필 표의 머리글 "이름"(Name)과 뜻이 달라 문맥을 나눈다 → Rename
+  rn.setAttribute("aria-label", t("대화 #{0} 이름 바꾸기", s.id));
+  rn.addEventListener("click", () => onRenameSession(s, rn));
+  const del = document.createElement("button");
+  del.textContent = t("삭제");
+  del.className = "danger";
+  del.setAttribute("aria-label", t("대화 #{0} 삭제", s.id));
+  del.addEventListener("click", () => onDeleteSession(s, del));
+  td.append(sw, " ", rn, " ", del);
+  return tr;
+}
+
+/** [전환] — POST /api/sessions/{id}/switch. 클라이언트의 다음 말부터 그 세션(열린 로그 창은 다시 열어야 맞다). 편집 중이면 막는다. */
+function onSwitchSession(s, button) {
+  if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
+  return withBusy(button, async () => {
+    try {
+      const out = await api.post(`/api/sessions/${s.id}/switch`);
+      if (!out.ok) { log(t("대화 전환 실패: {0}", out.error ? tMsg(out, "error") : t("알 수 없는 오류")), "log-error"); return; }
+      log(t("대화 #{0}(으)로 전환했습니다 — 클라이언트의 다음 말부터 이 대화에서 이어집니다", s.id), "log-success");
+      await refresh();
+    } catch (err) {
+      log(t("대화 전환 요청 실패: {0}", tErr(err)), "log-error");
+    }
+  });
+}
+
+/** [이름] — prompt()로 새 제목(현재 제목 기본값, 1~40자). 취소·빈 값이면 아무것도 안 한다. PUT /api/sessions/{id}. */
+function onRenameSession(s, button) {
+  if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
+  if (busy) return;   // 다른 요청이 도는 중이면 묻지도 않는다 — 묻고 나서 withBusy가 조용히 버리면 입력이 헛되다
+  const next = prompt(t("새 제목(1~40자)"), sessionTitle(s));
+  if (next === null) return;
+  const cleaned = next.trim();
+  if (!cleaned) return;
+  return withBusy(button, async () => {
+    try {
+      const out = await api.put(`/api/sessions/${s.id}`, { title: cleaned });
+      if (!out.ok) { log(t("제목 변경 실패: {0}", out.error ? tMsg(out, "error") : t("알 수 없는 오류")), "log-error"); return; }
+      log(t("대화 #{0} 제목 변경: {1}", s.id, out.title ?? cleaned), "log-success");
+      await loadSessions();
+    } catch (err) {
+      log(t("제목 변경 요청 실패: {0}", tErr(err)), "log-error");
+    }
+  });
+}
+
+/** [삭제] — confirm 한 번 뒤 DELETE /api/sessions/{id}. 그 세션의 대화와 거기서 추출한 기억이 지워진다. 편집 중이면 막는다. */
+function onDeleteSession(s, button) {
+  if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
+  return withBusy(button, async () => {
+    if (!confirm(t("대화 #{0}을(를) 지울까요?\n{1}\n이 대화와 거기서 추출한 기억이 지워집니다. 되돌릴 수 없습니다.", s.id, sessionTitle(s)))) return;
+    try {
+      const out = await api.del(`/api/sessions/${s.id}`);
+      if (!out.ok) { log(t("대화 삭제 실패: {0}", out.error ? tMsg(out, "error") : t("알 수 없는 오류")), "log-error"); return; }
+      log(t("대화 #{0} 삭제 — 현재 대화는 #{1}", s.id, out.current_session_id ?? ""), "log-warning");
+      await refresh();
+    } catch (err) {
+      log(t("대화 삭제 요청 실패: {0}", tErr(err)), "log-error");
+    }
+  });
 }
 
 /** 사실 항목의 상태 문구 — 직접 작성 / 노출 중 / 윈도우 안(숨김). */

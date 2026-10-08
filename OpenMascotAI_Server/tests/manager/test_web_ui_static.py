@@ -231,6 +231,10 @@ def test_memory_tab_contract():
                    "직접 작성", "노출 중", "윈도우 안(숨김)", "textContent",
                    "!ev.isComposing", "busy",          # IME 조합 Enter 이중 발화·요청 중 재진입 방지
                    'id="mem-note"', "mem-note-save", "mem-note-count",   # 직접 남기는 기억(사용자 메모)
+                   '"/api/sessions"', "`/api/sessions/${", "/switch`",                 # 대화 세션 카드(스펙 2026-10-08 §7)
+                   "mem-session-grid", "mem-session-refresh", "mem-session-stats", "current_session_id",
+                   "prompt(", "현재 대화의 경계",
+                   "mem-new-conversation", "created",                                   # 새 대화 시작은 카드로 이사, created=false 안내
                    '"/api/memory/note"', "api.put(", "noteLoaded"):      # 저장 안 한 변경 보호(dirty 가드)
         assert needle in src, f"{needle} 누락"
     assert 'id="mem-clear"' not in src              # 옛 전체 초기화 버튼은 남기지 않는다
@@ -250,6 +254,7 @@ def test_memory_tab_contract():
     assert html.index('data-tab="memory"') < html.index('data-tab="sql"')
     api = _read("api.js")
     assert 'del: (p) => req("DELETE", p)' in api
+    assert '"/api/memory/new-conversation"' not in src   # 별칭 대신 정식 POST /api/sessions
 
 
 def test_memory_tab_note_uses_textarea_value_only():
@@ -804,8 +809,9 @@ def test_naming_is_unified():
     assert mon.count('t("비우기")') == 2 and 't("삭제", { ctx: "로그창" })' not in mon
     mem = _read("tabs/memory.js")
     assert "윈도우 경계 log" not in mem
-    # window_start_log_id는 창에서 밀려난 마지막 대화다(창 = 그보다 뒤, db.fetch_logs_after) — "n번부터"가 아니라 "n번 다음부터"
-    assert "히스토리 창: {0}번 대화 다음부터" in mem and "히스토리 창: {0}번 대화부터" not in mem
+    # window_start_log_id는 창에서 밀려난 마지막 대화다(창 = 그보다 뒤, db.fetch_logs_after) — "n번부터"가 아니라 "n번 다음부터".
+    # 세션 도입(2026-10-08)으로 "히스토리 창" 라벨은 "현재 대화의 경계"가 됐다
+    assert "현재 대화의 경계: {0}번 대화 다음부터" in mem and "현재 대화의 경계: {0}번 대화부터" not in mem
     assert "추출 완료: {0}번 대화까지" in mem
 
 
@@ -1492,12 +1498,14 @@ def test_w3_db_auto_backup_controls_use_the_number_field_rules():
 
 
 def test_w3_memory_tab_starts_a_new_conversation_after_asking():
-    """F3: 기억 탭 [새 대화 시작] — 확인 → POST /api/memory/new-conversation → 결과 알림(boundary_log_id) → 목록 다시 읽기."""
+    """F3·세션(스펙 2026-10-08 §7): 기억 탭 [새 대화 시작] — 확인 → POST /api/sessions → 결과 알림(created=false면 '이미 새 대화')
+    → 목록·기억 다시 읽기. (옛 POST /api/memory/new-conversation·boundary_log_id 알림은 정식 세션 API로 바뀌었다)"""
     mem = _read("tabs/memory.js")
     assert 'id="mem-new-conversation"' in mem and 't("새 대화 시작")' in mem
     fn = _fn_body(mem, "function onNewConversation(")
-    assert fn.index("confirm(") < fn.index('"/api/memory/new-conversation"')
-    assert "boundary_log_id" in fn and "await refresh()" in fn
+    assert fn.index("confirm(") < fn.index('api.post("/api/sessions")')
+    assert "created" in fn and "await refresh()" in fn
+    assert "boundary_log_id" not in fn
 
 
 def test_w3_chat_export_fetches_then_saves_a_blob():
@@ -1662,3 +1670,12 @@ def test_s10_about_tab_lists_current_components():
     assert "DuckDuckGo 웹 검색" not in ddgs
     for engine in ("위키백과", "Grokipedia", "Brave", "DuckDuckGo", "Google", "Mojeek", "Startpage", "Yahoo"):
         assert engine in ddgs, f"ddgs 줄에 {engine} 누락"
+
+
+def test_chat_export_session_dropdown_contract():
+    """대화 내보내기 카드(스펙 2026-10-08 §7) — 세션 드롭다운은 GET /api/sessions로 채우고 고른 값을 session 인자로 보낸다."""
+    src = _read("tabs/sql/chat_export.js")
+    for needle in ('id="sql-chat-session"', '"/api/sessions"', 'query.set("session"', "textContent",
+                   "시간순으로 섞여", 'addEventListener("focus"'):
+        assert needle in src, f"{needle} 누락"
+    assert re.search(r"innerHTML\s*=.*\$\{(s|out|err)\.", src) is None   # 서버 문자열은 HTML로 해석하지 않는다(option도 textContent)
