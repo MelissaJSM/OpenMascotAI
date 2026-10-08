@@ -784,6 +784,8 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 ---
 ### Task 2: 와이어 DTO·세션 RPC·수신 분기·created 판정·오류 문구
 
+> 실행 완료(e2108ea7 + 품질 검토 후속). 후속에서 코드가 아래 본문과 달라진 점(코드가 정본): 세션 RPC 콜백의 `JsonUtility.FromJson`을 try/catch로 감쌈(파싱 예외 때도 Ok=false 콜백), `SessionListReply`/`SessionOpReply`에 `NotConnected`(미연결 합성 응답 표시) 추가, `NewConversationResult`에서 `created` 필드 제거(원문 JSON의 `ParseCreated`만 쓴다 — 구 서버의 false 함정 방지).
+
 **Files:**
 - Modify: `Assets/Scripts/OpenMascotAI/Server/WirePayloads.cs`, `Server/LogData.cs`
 - Create: `Assets/Scripts/OpenMascotAI/Server/SessionReply.cs`, `Server/ServerClient.SessionRpc.cs`
@@ -1459,6 +1461,14 @@ namespace OpenMascotAI.GUI.Log
             _logRpc.ListSessions(reply =>
             {
                 if (!_logsOpen || seq != _sessionLoadSeq) return;
+                if (reply.NotConnected)
+                {
+                    // 보내기 직전에 끊겼다(합성 응답 — 서버 답이 아니라 구버전 판정에 쓰지 않는다). 재연결 때 ReloadIfOpen이 다시 읽는다.
+                    _sessionProbe.Reset();
+                    ClearSessionRows();
+                    ShowSessionHint(LogLiveView.HintWaitingServer);
+                    return;
+                }
                 if (reply.TimedOut)
                 {
                     // 10초 안전망 — 구버전 판정은 순서 규칙(OnLogQueryReplied)이 했을 것이고, 여기는 목록만 못 읽은 것으로 안내한다.
