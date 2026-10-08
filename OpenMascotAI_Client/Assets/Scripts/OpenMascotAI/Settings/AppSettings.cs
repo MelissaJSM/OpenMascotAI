@@ -72,14 +72,18 @@ namespace OpenMascotAI.Settings
         public List<CharacterState> states = new List<CharacterState>();
     }
 
-    /// <summary>대화 UI 설정 — 키보드 입력·말풍선 글자 크기·말풍선 텍스트 모드·아이콘 표시 방식.</summary>
+    /// <summary>대화 UI 설정 — 말풍선 글자 크기·말풍선 텍스트 모드·입력창 표시 방식.</summary>
     [Serializable]
     public class ChatSettings
     {
-        public bool keyboardInput = true;      // 구 IsInputKeyboard
+        // ── v5 이관용(읽기 전용) ── "키보드 입력" 토글은 v6에서 입력창 표시의 "숨김"(iconFade=2)으로 합쳤다.
+        // 필드는 JsonUtility가 구 파일을 읽어 UpgradeSchema로 옮기기 위해서만 남긴다. 런타임 코드는 쓰지 않는다.
+        [Obsolete(V5Only)] public bool keyboardInput = true;      // 구 IsInputKeyboard
         public float talkingFontSize = 0.3f;   // 구 talkingFontSize (0~1)
         public int bubbleText = 2;             // 구 BubbleTextValue
-        public int iconFade = 1;               // 구 IconFade (2옵션: 0 항상, 1 근접)
+        public int iconFade = ChatInputModeModel.Default;   // 구 IconFade — 0 항상, 1 근접, 2 숨김(v6, ChatInputModeModel)
+
+        const string V5Only = "v5 이관 전용 — iconFade(ChatInputModeModel.Hidden)를 사용";   // loc-ignore — [Obsolete] 메시지(개발자용)
     }
 
     /// <summary>그래픽 설정 — 프리셋 선택(0~5 에셋, 6 커스텀)과 커스텀 값·프레임 제한. 적용은 GraphicsApplier.</summary>
@@ -462,7 +466,7 @@ namespace OpenMascotAI.Settings
     public class AppSettings
     {
         /// <summary>현재 스키마 버전 — 새 파일은 이 값으로 태어나 UpgradeSchema의 승격 블록을 타지 않는다.</summary>
-        public const int CurrentVersion = 5;
+        public const int CurrentVersion = 6;
         /// <summary>v2 이하 저장 위치(구 세계 z=-2000·루트 스케일 1000) → v3 미터 배율. Layout.CameraRig.LegacyPositionScale과 같은 값(0.001).</summary>
         public const float V2PositionScale = 0.001f;
         /// <summary>파일에 적힌 스키마 버전.</summary>
@@ -538,7 +542,7 @@ namespace OpenMascotAI.Settings
                && characters.states.RemoveAll(s => string.Equals(s.id, id, StringComparison.OrdinalIgnoreCase)) > 0;
 
         /// <summary>구 스키마 승격(멱등). v1: character.scaleFactor/pos* → characters.states["Lucia"]. v2: 저장 위치 ×0.001(미터).
-        /// v3: 리얼톡 해상도 Low·Medium → High(한 번). v4: 미정 UI 언어 → 한국어(기존 설치 유지).</summary>
+        /// v3: 리얼톡 해상도 Low·Medium → High(한 번). v4: 미정 UI 언어 → 한국어(기존 설치 유지). v5: 키보드 입력 끔 → 입력창 숨김.</summary>
         public void UpgradeSchema()
         {
             if (characters == null) characters = new CharactersSettings();
@@ -586,6 +590,19 @@ namespace OpenMascotAI.Settings
                 if (string.IsNullOrEmpty(misc.uiLanguage)) misc.uiLanguage = UiLanguageModel.Korean;
                 version = 5;
             }
+            if (version < 6)
+            {
+                // "키보드 입력" 토글을 입력창 표시 드롭다운의 세 번째 칸 "숨김"으로 합쳤다(2026-10-08 사용자 결정).
+                // v5까지 iconFade는 0·1뿐이었다(2 이상은 구 3옵션 잔재 → 근접, 예전 Normalize 규칙 그대로).
+                // 키보드 입력을 꺼 두었으면 숨김으로 옮기고, 옛 필드는 기본값으로 되돌려 다음 저장에 의미 없는 false를 남기지 않는다.
+                if (chat == null) chat = new ChatSettings();
+                if (chat.iconFade > ChatInputModeModel.Near) chat.iconFade = ChatInputModeModel.Near;
+#pragma warning disable 618   // v5 이관 전용 필드를 읽는 유일한 자리
+                if (!chat.keyboardInput) chat.iconFade = ChatInputModeModel.Hidden;
+                chat.keyboardInput = true;
+#pragma warning restore 618
+                version = 6;
+            }
         }
 
         /// <summary>NaN이면 기본값, 아니면 0..1로 자른다.</summary>
@@ -605,8 +622,7 @@ namespace OpenMascotAI.Settings
 #pragma warning restore 618
             chat.talkingFontSize = Clamp01OrDefault(chat.talkingFontSize, 0.3f);
             if (chat.bubbleText < 0) chat.bubbleText = 0;
-            if (chat.iconFade > 1) chat.iconFade = 1;   // 구 3옵션 값 2 → 1 흡수
-            if (chat.iconFade < 0) chat.iconFade = 0;
+            chat.iconFade = ChatInputModeModel.Clamp(chat.iconFade);   // 손으로 고친 범위 밖 값 → 근접
             graphics.presetId = Mathf.Clamp(graphics.presetId, 0, GraphicsSettings.CustomPresetId);
             graphics.frameLimit = Clamp01OrDefault(graphics.frameLimit, GraphicsRules.DefaultFrameLimit01);
             graphics.custom.Normalize();

@@ -3181,6 +3181,11 @@
       "ctx": ""
     },
     {
+      "ko": "입력창 숨김 (목소리로만)",
+      "en": "Hide input box (voice only)",
+      "ctx": ""
+    },
+    {
       "ko": "입력창 열기",
       "en": "Open input box",
       "ctx": ""
@@ -3198,6 +3203,11 @@
     {
       "ko": "입력창·음성 \"응/아니\"로 답하기 허용",
       "en": "Allow \"yes/no\" answers by text or voice",
+      "ctx": ""
+    },
+    {
+      "ko": "입력창을 숨겨 두어서 열 수 없어요 (설정 → 캐릭터 → 입력창 표시)",
+      "en": "The input box is hidden, so it can't be opened (Settings → Character → Input box)",
       "ctx": ""
     },
     {
@@ -3993,16 +4003,6 @@
     {
       "ko": "키를 누르세요…",
       "en": "Press keys…",
-      "ctx": ""
-    },
-    {
-      "ko": "키보드 입력",
-      "en": "Keyboard input",
-      "ctx": ""
-    },
-    {
-      "ko": "키보드 입력이 꺼져 있어서 입력창을 열 수 없어요",
-      "en": "Keyboard input is off, so the input box can't be opened",
       "ctx": ""
     },
     {

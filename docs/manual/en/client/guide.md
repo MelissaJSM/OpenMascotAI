@@ -142,8 +142,7 @@ The same **Character** tab continues with the **Character size** card and the **
 |---|---|
 | Size | Character size. Same as Ctrl+wheel, applied immediately |
 | Speech bubble | `All` / `Notifications only` / `Off`. Off means voice only, no bubble |
-| Input box | `Always show input box` or `Show input box when near` (only when the mouse is close to the character) |
-| Keyboard input | Off hides the input box and Enter no longer sends. For voice-only conversation |
+| Input box | `Always show input box`, `Show input box when near` (only when the mouse is close to the character) or `Hide input box (voice only)` (the input box disappears and Enter no longer sends; for voice-only conversation) |
 | Font size | Text size in the speech bubble |
 
 ## Character reaction settings
@@ -224,7 +223,7 @@ The **Frame limit** row only shows while VSync is `Off`. Every preset from `Very
 
 If you were on the `VeryLow`, `Low` or `Medium` preset before updating, the frame limit is set once to that preset's value (30, 45 or 60fps) the first time the new version starts. A frame limit you changed yourself stays as it was.
 
-When you switch monitors the character moves itself into the new screen. If it still does not appear, use **Bring to center** in the tray menu. Whether the input box is always shown or only when you are near is set in the [Speech bubble & input](#speech-bubble-and-input) card of the **Character** tab.
+When you switch monitors the character moves itself into the new screen. If it still does not appear, use **Bring to center** in the tray menu. Whether the input box is always shown, shown only when you are near, or hidden is set in the [Speech bubble & input](#speech-bubble-and-input) card of the **Character** tab.
 
 ## Talking
 
@@ -291,7 +290,7 @@ Click a row's button and it changes to `Press keys…`. Press the combination yo
 
 Changed keys apply when you press **Confirm** at the bottom. If Windows or another program (a screen capture tool, say) already uses the combination, that row shows `Windows or another app is using this combination`, and hovering over the server status light shows how many shortcuts could not be registered. If some keys cannot be registered when the program starts, it tells you once.
 
-While locked, the capture, microphone and open input box shortcuts do nothing. With keyboard input turned off, open input box only tells you so.
+While locked, the capture, microphone and open input box shortcuts do nothing. With the input box set to `Hide`, open input box only tells you so.
 
 ## Talking out loud
 

@@ -165,8 +165,6 @@ namespace OpenMascotAI.GUI.SettingsUi
             var settingController = ctx.SettingController;
 
             // ── Chat ───────────────────────────────────────────────────
-            AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsKeyboard, "IsKeyboard"),
-                () => S.chat.keyboardInput, v => S.chat.keyboardInput = v);
             AddScrollbar(Pick(sb, (int)UISettingEnums.ScrollbarEnum.TalkFontScrollbar, "TalkFontScrollbar"),
                 () => S.chat.talkingFontSize, v => S.chat.talkingFontSize = v,
                 t =>
@@ -184,6 +182,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                     if (settingController != null && settingController.FontSizeObject != null)
                         settingController.FontSizeObject.SetActive(v > 0);
                 });
+            // 입력창 표시 — 항상·근접·숨김(ChatInputModeModel). 숨김은 옛 "키보드 입력" 토글을 끈 것과 같다(스키마 v6에서 합침).
             AddDropdown(Pick(dd, (int)UISettingEnums.DropDownEnum.IconFade, "IconFade"),
                 () => S.chat.iconFade, v => S.chat.iconFade = v);
 

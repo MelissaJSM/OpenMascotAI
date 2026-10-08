@@ -70,14 +70,6 @@ namespace OpenMascotAI.GUI.Widgets
         #region Live2D & Input Settings (Live2D 및 입력 설정)
 
         /// <summary>
-        /// 키보드 입력 활성화 여부를 설정합니다.
-        /// </summary>
-        public void IsKeyboardInputController(bool isClick)
-        {
-            // 설정 재구축(Stage 3): 실배선은 SettingsBindingInstaller — 씬 이벤트 진입점만 유지
-        }
-
-        /// <summary>
         /// 마우스 추적(시선 처리) 활성화 여부를 설정합니다.
         /// </summary>
         public void IsMouseChaserController(bool isClick)

@@ -6,8 +6,8 @@ namespace OpenMascotAI.Layout.Tests
     /// <summary>채팅 입력 전송 판정(C2·C4) — 보내지 못하는 사유와 그때의 안내, 입력창 글을 남길지.</summary>
     public class ChatSendRulesTests
     {
-        static ChatSendVerdict Typed(string text, bool keyboard = true, bool locked = false, bool settingsOpen = false, bool connected = true)
-            => ChatSendRules.Decide(text, fromVoice: false, keyboardEnabled: keyboard, locked: locked, settingsOpen: settingsOpen, connected: connected);
+        static ChatSendVerdict Typed(string text, bool hidden = false, bool locked = false, bool settingsOpen = false, bool connected = true)
+            => ChatSendRules.Decide(text, fromVoice: false, inputHidden: hidden, locked: locked, settingsOpen: settingsOpen, connected: connected);
 
         [Test]
         public void Normal_Sends()
@@ -36,12 +36,12 @@ namespace OpenMascotAI.Layout.Tests
             => Assert.AreEqual(ChatSendVerdict.Locked, Typed("안녕", locked: true, settingsOpen: true, connected: false));
 
         [Test]
-        public void KeyboardOff_BlocksTypedText_ButNotVoice()
+        public void InputHidden_BlocksTypedText_ButNotVoice()
         {
-            Assert.AreEqual(ChatSendVerdict.KeyboardOff, Typed("안녕", keyboard: false));
+            Assert.AreEqual(ChatSendVerdict.InputHidden, Typed("안녕", hidden: true));
             Assert.AreEqual(ChatSendVerdict.Send,
-                ChatSendRules.Decide("안녕", fromVoice: true, keyboardEnabled: false, locked: false, settingsOpen: false, connected: true),
-                "키보드 입력을 꺼도 목소리로는 말할 수 있다(설명서: 목소리로만 대화할 때)");
+                ChatSendRules.Decide("안녕", fromVoice: true, inputHidden: true, locked: false, settingsOpen: false, connected: true),
+                "입력창을 숨겨도 목소리로는 말할 수 있다(설명서: 목소리로만 대화할 때)");
         }
 
         [Test]
@@ -52,7 +52,7 @@ namespace OpenMascotAI.Layout.Tests
             Assert.AreEqual("잠금을 푼 뒤에 보내 주세요", ChatSendRules.Notice(ChatSendVerdict.Locked));
             Assert.IsNull(ChatSendRules.Notice(ChatSendVerdict.Send));
             Assert.IsNull(ChatSendRules.Notice(ChatSendVerdict.Empty));
-            Assert.IsNull(ChatSendRules.Notice(ChatSendVerdict.KeyboardOff), "입력창이 숨어 있으니 안내할 대상이 없다");
+            Assert.IsNull(ChatSendRules.Notice(ChatSendVerdict.InputHidden), "입력창이 숨어 있으니 안내할 대상이 없다");
         }
 
         [Test]

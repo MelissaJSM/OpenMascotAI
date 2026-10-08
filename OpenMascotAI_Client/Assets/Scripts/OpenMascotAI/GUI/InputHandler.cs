@@ -319,7 +319,7 @@ namespace OpenMascotAI.GUI
 
         /// <summary>
         /// fromVoice=true면 음성 인식으로 들어온 발화 — 자비스 고위험 확인의 음성 답 제한(부록 S6)에 쓰인다.
-        /// 판정은 ChatSendRules(빈 글 &gt; 키보드 입력 끔 &gt; 잠금 &gt; 설정창 &gt; 미연결). 보내지 못하면 입력창의 글을 그대로 두고 사유를 안내한다(C2) —
+        /// 판정은 ChatSendRules(빈 글 &gt; 입력창 숨김 &gt; 잠금 &gt; 설정창 &gt; 미연결). 보내지 못하면 입력창의 글을 그대로 두고 사유를 안내한다(C2) —
         /// 전에는 잠금·설정창·미연결이어도 입력창을 무조건 비워 쓴 글이 사라졌다. 입력창은 실제로 보냈거나 확인 답으로 쓰였을 때만 비우고,
         /// 음성 발화(fromVoice)는 입력창에서 온 글이 아니라 입력창을 건드리지 않는다(쓰던 글이 지워지지 않게).
         /// </summary>
@@ -333,7 +333,7 @@ namespace OpenMascotAI.GUI
             if (lockPanel == null || lockPanel.gameObject == null) return;
 
             var verdict = ChatSendRules.Decide(input, fromVoice,
-                keyboardEnabled: S.Current == null || S.Current.chat.keyboardInput,
+                inputHidden: S.Current != null && ChatInputModeModel.IsHidden(S.Current.chat.iconFade),
                 locked: lockPanel.gameObject.activeSelf,
                 settingsOpen: _settingController.SettingsOpen,
                 connected: _serverClient.IsConnected);
@@ -347,8 +347,8 @@ namespace OpenMascotAI.GUI
                 _typedSubmitFrame = Time.frameCount;
             }
 
-            // 빈 글·키보드 입력 끔·잠금·설정창 — 자비스 확인 답으로도 쓰지 않는다(기존과 같다). 글은 남긴다.
-            if (verdict == ChatSendVerdict.Empty || verdict == ChatSendVerdict.KeyboardOff
+            // 빈 글·입력창 숨김·잠금·설정창 — 자비스 확인 답으로도 쓰지 않는다(기존과 같다). 글은 남긴다.
+            if (verdict == ChatSendVerdict.Empty || verdict == ChatSendVerdict.InputHidden
                 || verdict == ChatSendVerdict.Locked || verdict == ChatSendVerdict.SettingsOpen)
             {
                 RefuseSend(verdict, fromVoice);
@@ -427,7 +427,7 @@ namespace OpenMascotAI.GUI
 
         /// <summary>
         /// 다음 프레임에 입력창을 다시 선택·활성화한다 — TMP가 Enter를 처리하며 입력창을 끄는 일이 이번 프레임에 끝난 뒤여야 다시 켜진다.
-        /// 입력창이 꺼졌거나(키보드 입력 끔) 잠금·설정창이 그사이 열렸으면 켜지 않는다.
+        /// 입력창이 꺼졌거나(입력창 숨김) 잠금·설정창이 그사이 열렸으면 켜지 않는다.
         /// </summary>
         private System.Collections.IEnumerator ReactivateNextFrame(TMP_InputField inputField)
         {

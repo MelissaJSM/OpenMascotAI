@@ -207,7 +207,8 @@ namespace OpenMascotAI.GUI
         /// </summary>
         public enum TogglesEnum
         {
-            [Tooltip("키보드 입력 활성화")]
+            // 0번은 구 "키보드 입력" 토글 자리 — 입력창 표시 드롭다운의 "숨김"으로 합쳐 결번(씬 행은 SettingsLayoutBaker가 제거, toggles[0]은 null).
+            [Tooltip("(결번) 구 키보드 입력 토글")]
             IsKeyboard = 0,
             // 1번은 구 디버그 모드 토글 자리 — 디버그 탭으로 대체되어 결번(씬 행은 DebugTabBaker가 제거, toggles[1]은 null).
             [Tooltip("(결번) 구 디버그 모드 토글")]

@@ -2,7 +2,7 @@
 // GUI/Widgets/HotkeyActionRouter.cs
 // 전역 핫키 동작(보고서 F8/C9)을 기존 진입점으로 보내는 메인 씬 컴포넌트 — 화면 캡처·영역 캡처 = SnippingOverlay.HandleCaptureRequest(트레이 '화면 캡처'와 같다),
 // 마이크 켜기·끄기 = 트레이 '마이크' 액션(잠금 가드·마지막 상태 기록 포함), 말 멈추기 = 말풍선 ✕와 같은 ServerClient.ForceStopResponse(말하는 중이거나
-// 답을 기다릴 때·말풍선이 떠 있을 때만), 입력창 열기 = 창을 앞으로 가져와 채팅 입력창에 포커스(근접 표시로 숨어 있어도 잠깐 띄운다; 잠금 중·키보드 입력을 끈
+// 답을 기다릴 때·말풍선이 떠 있을 때만), 입력창 열기 = 창을 앞으로 가져와 채팅 입력창에 포커스(근접 표시로 숨어 있어도 잠깐 띄운다; 잠금 중·입력창을 숨긴
 // 경우는 하지 않는다). Capture/GlobalHotkey가 Current로 찾아 부른다 — 씬 수명 컴포넌트라 소프트 재시작 뒤 파괴된 참조를 붙들지 않는다(OnDisable에서 비운다).
 // UiRuntimeBootstrap.QuietHotkeys(InstallHotkeyRouter)가 호스트에 붙이고 Bind한다.
 // EN: Main-scene component that routes global hotkey actions to the existing entry points (capture, tray mic toggle, the balloon's
@@ -81,15 +81,15 @@ namespace OpenMascotAI.GUI.Widgets
         }
 
         /// <summary>
-        /// 입력창 열기 — 잠금 중이면 하지 않는다(보낼 수도 없다). 키보드 입력을 껐으면 이유를 안내한다. 아니면 근접 표시로 숨어 있던 입력창을 잠깐 띄우고,
+        /// 입력창 열기 — 잠금 중이면 하지 않는다(보낼 수도 없다). 입력창을 숨겨 두었으면 이유를 안내한다. 아니면 근접 표시로 숨어 있던 입력창을 잠깐 띄우고,
         /// 창을 앞으로 가져와(투명 창이 키보드를 받게) 다음 프레임에 입력창을 선택·활성화한다(띄운 프레임에는 상호작용이 아직 꺼져 있을 수 있다).
         /// </summary>
         void OpenInput()
         {
             if (_lockPanel != null && _lockPanel.activeSelf) return;
-            if (S.Current != null && !S.Current.chat.keyboardInput)
+            if (S.Current != null && OpenMascotAI.Settings.ChatInputModeModel.IsHidden(S.Current.chat.iconFade))
             {
-                _gm?.ActionManager?.AnnounceText(Loc.T("키보드 입력이 꺼져 있어서 입력창을 열 수 없어요"));
+                _gm?.ActionManager?.AnnounceText(Loc.T("입력창을 숨겨 두어서 열 수 없어요 (설정 → 캐릭터 → 입력창 표시)"));
                 return;
             }
             var input = ChatInput();

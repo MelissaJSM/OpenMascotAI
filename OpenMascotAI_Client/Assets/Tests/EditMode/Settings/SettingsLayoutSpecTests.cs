@@ -33,8 +33,21 @@ namespace OpenMascotAI.Settings.Tests
         public void CharacterTab_PutsEssentialsFirstAndEmotionImagesLast()
         {
             Assert.That(Ids("Menu"), Is.EqualTo(new[] { "CharacterCard", "SizeCard", "BubbleInputCard", "ReactionCard", "EmotionImageCard" }));
-            // 말풍선·입력 = 말풍선 표시 → 입력창 표시(그래픽 탭에서) → 키보드 입력 → 폰트 크기
-            Assert.That(Rows("Menu", "BubbleInputCard"), Is.EqualTo(new[] { "BubbleText", "IconFade", "IsKeyboard", "FontSize" }));
+            // 말풍선·입력 = 말풍선 표시 → 입력창 표시(그래픽 탭에서, 숨김 포함) → 폰트 크기. 키보드 입력 토글은 입력창 표시의 "숨김"으로 합쳤다.
+            Assert.That(Rows("Menu", "BubbleInputCard"), Is.EqualTo(new[] { "BubbleText", "IconFade", "FontSize" }));
+        }
+
+        [Test]
+        public void KeyboardToggle_IsRetired_AndFoldedIntoInputBoxDropdown()
+        {
+            Assert.That(SettingsLayoutSpec.RetiredRows, Does.Contain("IsKeyboard"));
+            foreach (var page in SettingsLayoutSpec.PageIds)
+                foreach (var card in SettingsLayoutSpec.CardsOf(page))
+                    if (card.Rows != null) Assert.That(card.Rows, Has.No.Member("IsKeyboard"), card.Id);
+            // 드롭다운 인덱스가 저장값 — ChatInputModeModel 순서(항상·근접·숨김)와 칸 수가 맞아야 한다.
+            var options = SettingsLayoutSpec.DropdownOptions["IconFade"];
+            Assert.AreEqual(ChatInputModeModel.Hidden + 1, options.Length);
+            StringAssert.Contains("숨김", options[ChatInputModeModel.Hidden]);
         }
 
         [Test]

@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Editor/SettingsLayoutBaker.cs
 // 설정 창 카드를 SettingsLayoutSpec(스펙 2026-10-07 settings-tab-reorder §2) 순서로 다시 쌓는 베이커 — 카드 이름 부여, 행 이동(그래픽 탭의
-// 입력창 표시 → 캐릭터 탭 말풍선·입력 카드 등), 재부팅 카드 분리, 빈 카드 삭제, 머리글 교체, 형제 순서 정렬, SelfCheck, 저장.
+// 입력창 표시 → 캐릭터 탭 말풍선·입력 카드 등), 없앤 행 삭제(위젯 배열 자리는 결번 null), 드롭다운 옵션 문구, 재부팅 카드 분리, 빈 카드 삭제,
+// 머리글 교체, 형제 순서 정렬, SelfCheck, 저장.
 // Content·카드가 VerticalLayoutGroup이라 순서는 형제 순서가 전부다(좌표 계산 없음). 멱등 — 이미 적용된 씬에 다시 돌려도 결과가 같다.
 // ⚠️ 이 베이커 뒤에 옛 행 베이커(RestoreLastStateRowBaker·DailyGreetingRowBaker·SpeakLevelRowBaker·RealTalkLookupRowBaker·CaptureViewBaker 등)를
 //    다시 돌리면 합쳐서 없앤 카드가 되살아난다 — 돌렸다면 이 베이커를 한 번 더 돌린다.
@@ -44,7 +45,6 @@ namespace OpenMascotAI.EditorTools
         static readonly (string row, string fromPage, string toPage, string toCard)[] RowMoves =
         {
             ("IconFade", "Graphic", "Menu", "BubbleInputCard"),
-            ("IsKeyboard", "Menu", "Menu", "BubbleInputCard"),
             ("IsRestoreLastState", "Etc", "Etc", "StartupCard"),
             ("IsDailyGreeting", "Etc", "Etc", "StartupCard"),
             ("SpeakLevel", "Etc", "Etc", "RealTalkCard"),
@@ -63,6 +63,9 @@ namespace OpenMascotAI.EditorTools
             var widgets = WidgetSnapshot.Take();
             foreach (var kv in pages) Debug.Log($"[SettingsLayoutBaker] 전 {kv.Key}: {Describe(kv.Value)}");
 
+            // 0) 없앤 행 삭제 — 위젯 배열의 그 자리를 먼저 비우고(결번) 행(프리팹 인스턴스면 루트째)을 지운다. 재실행이면 행이 없어 건너뜀.
+            var retired = RemoveRetiredRows(pages);
+
             // 1) 카드 아이디 부여(서명 행으로 식별)
             foreach (var (page, id, sig) in CardSignatures)
             {
@@ -78,6 +81,15 @@ namespace OpenMascotAI.EditorTools
                 var r = RowNamed(pages[fromPage], row) ?? RowNamed(pages[toPage], row)
                         ?? throw new Exception($"{fromPage}: 행 없음 — {row}");
                 if (r.parent != target) { r.SetParent(target, false); MarkDirty(r); }
+            }
+
+            // 2-1) 드롭다운 옵션 문구(스펙 DropdownOptions — 인덱스가 저장값)
+            foreach (var kv in SettingsLayoutSpec.DropdownOptions)
+            {
+                var dd = DropdownOfRow(pages, kv.Key);
+                if (dd.options.Select(o => o.text).SequenceEqual(kv.Value)) continue;
+                dd.options = kv.Value.Select(t => new TMP_Dropdown.OptionData(t)).ToList();
+                MarkDirty(dd);
             }
 
             // 3) 재부팅 카드 분리 — 상태 카드를 복제해 머리글만 남기고 ForceReset 행을 옮긴다
@@ -130,7 +142,7 @@ namespace OpenMascotAI.EditorTools
                     t.SetSiblingIndex(tail++);
             }
 
-            SelfCheck(pages, widgets);
+            SelfCheck(pages, widgets, retired);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
             AssetDatabase.SaveAssets();
@@ -199,6 +211,53 @@ namespace OpenMascotAI.EditorTools
             MarkDirty(clone);
         }
 
+        /// <summary>스펙 RetiredRows의 행을 지운다 — 그 행 아래 토글·드롭다운이 차지하던 위젯 배열 자리를 null로 비운 뒤 행을 파괴.
+        /// 비운 자리 수(토글, 드롭다운)를 돌려준다(SelfCheck가 null 증가를 그만큼 허용).</summary>
+        static (int toggles, int dropdowns) RemoveRetiredRows(Dictionary<string, RectTransform> pages)
+        {
+            int toggles = 0, dropdowns = 0;
+            var tm = Object.FindFirstObjectByType<ToggleManager>(FindObjectsInactive.Include) ?? throw new Exception("ToggleManager 없음");
+            var dm = Object.FindFirstObjectByType<DropdownManager>(FindObjectsInactive.Include) ?? throw new Exception("DropdownManager 없음");
+            foreach (var name in SettingsLayoutSpec.RetiredRows)
+            {
+                var row = pages.Values.Select(c => RowNamed(c, name)).FirstOrDefault(r => r != null);
+                if (row == null) continue;
+                toggles += ClearSlotsUnder(tm, "toggles", row);
+                dropdowns += ClearSlotsUnder(dm, "dropdowns", row);
+                var victim = PrefabUtility.GetOutermostPrefabInstanceRoot(row.gameObject) ?? row.gameObject;
+                if (victim != row.gameObject) throw new Exception($"없앨 행이 다른 프리팹 인스턴스 안에 있다: {PathOf(row)} (루트 {victim.name})");
+                Debug.Log($"[SettingsLayoutBaker] 없앤 행 삭제: {PathOf(row)}");
+                Object.DestroyImmediate(victim);
+            }
+            return (toggles, dropdowns);
+        }
+
+        /// <summary>owner의 리스트 필드(listField)에서 row 아래 오브젝트를 가리키는 자리를 null로 비운다. 비운 수.</summary>
+        static int ClearSlotsUnder(Component owner, string listField, Transform row)
+        {
+            var so = new SerializedObject(owner);
+            var list = so.FindProperty(listField) ?? throw new Exception($"{owner.GetType().Name}.{listField} 없음");
+            int cleared = 0;
+            for (int i = 0; i < list.arraySize; i++)
+            {
+                var el = list.GetArrayElementAtIndex(i);
+                if (el.objectReferenceValue is Component c && c != null && c.transform.IsChildOf(row))
+                {
+                    el.objectReferenceValue = null;
+                    cleared++;
+                }
+            }
+            if (cleared > 0) so.ApplyModifiedPropertiesWithoutUndo();
+            return cleared;
+        }
+
+        /// <summary>이름이 row인 행의 TMP_Dropdown(어느 페이지든). 없으면 예외.</summary>
+        static TMP_Dropdown DropdownOfRow(Dictionary<string, RectTransform> pages, string row)
+        {
+            var r = pages.Values.Select(c => RowNamed(c, row)).FirstOrDefault(x => x != null) ?? throw new Exception($"드롭다운 행 없음 — {row}");
+            return r.GetComponentInChildren<TMP_Dropdown>(true) ?? throw new Exception($"{row}: TMP_Dropdown 없음");
+        }
+
         static void MarkDirty(Component c)
         {
             EditorUtility.SetDirty(c);
@@ -231,8 +290,9 @@ namespace OpenMascotAI.EditorTools
             }
         }
 
-        /// <summary>저장 전 검증 — 카드 순서·행 순서·머리글·없어진 머리글·위젯 배열 null·옮긴 위젯의 소속 카드. 어긋나면 예외.</summary>
-        static void SelfCheck(Dictionary<string, RectTransform> pages, WidgetSnapshot before)
+        /// <summary>저장 전 검증 — 카드 순서·행 순서·머리글·없어진 머리글·없앤 행·드롭다운 옵션·위젯 배열 null·옮긴 위젯의 소속 카드. 어긋나면 예외.
+        /// retired = 이번 실행에 없앤 행 때문에 비운 위젯 자리 수(그만큼만 null이 늘어도 된다).</summary>
+        static void SelfCheck(Dictionary<string, RectTransform> pages, WidgetSnapshot before, (int toggles, int dropdowns) retired)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
 
@@ -256,9 +316,14 @@ namespace OpenMascotAI.EditorTools
                 }
             }
 
+            foreach (var name in SettingsLayoutSpec.RetiredRows)
+                Must(pages.Values.All(c => RowNamed(c, name) == null), $"없앤 행이 남아 있다 — {name}");
+            foreach (var kv in SettingsLayoutSpec.DropdownOptions)
+                Must(DropdownOfRow(pages, kv.Key).options.Select(o => o.text).SequenceEqual(kv.Value), $"{kv.Key} 드롭다운 옵션이 스펙과 다르다");
+
             var after = WidgetSnapshot.Take();
-            Must(after.Dropdowns == before.Dropdowns && after.NullDropdowns <= before.NullDropdowns, "드롭다운 배열이 달라졌다");
-            Must(after.Toggles == before.Toggles && after.NullToggles <= before.NullToggles, "토글 배열이 달라졌다");
+            Must(after.Dropdowns == before.Dropdowns && after.NullDropdowns <= before.NullDropdowns + retired.dropdowns, "드롭다운 배열이 달라졌다");
+            Must(after.Toggles == before.Toggles && after.NullToggles <= before.NullToggles + retired.toggles, "토글 배열이 달라졌다");
             Must(after.Texts == before.Texts && after.NullTexts <= before.NullTexts, "텍스트 배열이 달라졌다");
 
             // 옮긴 위젯이 바인딩 배열에서 그대로 보이고, 지금 소속 카드가 스펙과 같은가
@@ -267,7 +332,7 @@ namespace OpenMascotAI.EditorTools
             Must(CardOfWidget(dm.Dropdowns[(int)UISettingEnums.DropDownEnum.IconFade])?.name == "BubbleInputCard", "IconFade 드롭다운이 말풍선·입력 카드에 없다");
             Must(CardOfWidget(dm.Dropdowns[(int)UISettingEnums.DropDownEnum.SpeakLevel])?.name == "RealTalkCard", "SpeakLevel 드롭다운이 리얼톡 카드에 없다");
             Must(CardOfWidget(dm.Dropdowns[(int)UISettingEnums.DropDownEnum.Notification])?.name == "NotificationFilterCard", "알림 감지 드롭다운이 알림 카드에 없다");
-            Must(CardOfWidget(tm.Toggles[(int)UISettingEnums.TogglesEnum.IsKeyboard])?.name == "BubbleInputCard", "IsKeyboard 토글이 말풍선·입력 카드에 없다");
+            Must(tm.Toggles[(int)UISettingEnums.TogglesEnum.IsKeyboard] == null, "결번 toggles[0](구 키보드 입력)이 비어 있지 않다");
             Must(CardOfWidget(tm.Toggles[(int)UISettingEnums.TogglesEnum.IsCaptureVisible])?.name == "RealTalkCard", "IsCaptureVisible 토글이 리얼톡 카드에 없다");
             Must(CardOfWidget(tm.Toggles[(int)UISettingEnums.TogglesEnum.IsLaunchOnStartup])?.name == "StartupCard", "IsLaunchOnStartup 토글이 시작할 때 카드에 없다");
             foreach (var kv in SettingsLayoutSpec.RowLabels)

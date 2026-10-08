@@ -29,7 +29,7 @@ namespace OpenMascotAI.Settings
         }
 
         // 바뀐 머리글 — 씬 TMP 본문이 되므로 번역표(en.json)에도 같은 원문이 있어야 한다.
-        /// <summary>캐릭터 탭 통합 카드 — 말풍선 표시·입력창 표시·키보드 입력·폰트 크기.</summary>
+        /// <summary>캐릭터 탭 통합 카드 — 말풍선 표시·입력창 표시·폰트 크기.</summary>
         public const string BubbleInputHeader = "말풍선·입력";   // loc-key
         /// <summary>기타 탭 통합 카드 — 시작 시 자동 실행·마지막 상태 복원·하루 첫 인사.</summary>
         public const string StartupHeader = "시작할 때";   // loc-key
@@ -46,6 +46,26 @@ namespace OpenMascotAI.Settings
         public static readonly IReadOnlyDictionary<string, (string From, string To)> RowLabels = new Dictionary<string, (string, string)>
         {
             ["IsCaptureVisible"] = ("캐릭터·UI 포함", CaptureVisibleLabel),   // loc-ignore — 옛 문구는 비교용 원문
+        };
+
+        /// <summary>
+        /// 없앤 행(행 GameObject 이름) — 베이커가 씬에서 지우고 위젯 배열의 그 자리를 비운다(결번). 남아 있으면 베이커가 안 돈 것.
+        /// IsKeyboard = "키보드 입력" 토글 — 입력창 표시 드롭다운의 "숨김"으로 합쳤다(2026-10-08, 스키마 v6).
+        /// </summary>
+        public static readonly IReadOnlyList<string> RetiredRows = new[] { "IsKeyboard" };
+
+        /// <summary>
+        /// 베이커가 씬 드롭다운에 굽는 옵션 문구(행 이름 → 인덱스 순 문구). 인덱스가 곧 저장값이다. 씬 TMP 본문이 되므로 번역표에도 같은 원문이 있어야 한다.
+        /// IconFade = 입력창 표시(ChatInputModeModel 순서: 항상·근접·숨김).
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, string[]> DropdownOptions = new Dictionary<string, string[]>
+        {
+            ["IconFade"] = new[]
+            {
+                "입력창 항상 표시",            // loc-key
+                "입력창 근접 시 표시",         // loc-key
+                "입력창 숨김 (목소리로만)",    // loc-key
+            },
         };
 
         /// <summary>씬이 굽는 페이지(ContentArea 아래 이름) 순서 — 캐릭터·그래픽·서버·기타.</summary>
@@ -66,7 +86,7 @@ namespace OpenMascotAI.Settings
             {
                 new Card("CharacterCard"),
                 new Card("SizeCard"),
-                new Card("BubbleInputCard", BubbleInputHeader, new[] { "BubbleText", "IconFade", "IsKeyboard", "FontSize" }),
+                new Card("BubbleInputCard", BubbleInputHeader, new[] { "BubbleText", "IconFade", "FontSize" }),
                 new Card("ReactionCard"),
                 new Card("EmotionImageCard"),
             },

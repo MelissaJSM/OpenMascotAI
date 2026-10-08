@@ -34,6 +34,26 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void Migrate_KeyboardOff_ThenUpgrade_HidesInputBox()
+        {
+            // 키보드 입력을 꺼 둔 PlayerPrefs 시절 설치 → v2로 찍힌 뒤 v6 승격에서 입력창 숨김(2026-10-08 합침). 구 3옵션 값 2는 숨김이 아니다.
+            var src = new FakeLegacySource();
+            src.Data["IsInputKeyboard"] = 0;
+            src.Data["IconFade"] = 2;
+            var m = LegacyMigration.Migrate(src);
+            Assert.AreEqual(ChatInputModeModel.Near, m.chat.iconFade);
+            m.UpgradeSchema();
+            Assert.AreEqual(ChatInputModeModel.Hidden, m.chat.iconFade);
+
+            var on = new FakeLegacySource();
+            on.Data["IsInputKeyboard"] = 1;
+            on.Data["IconFade"] = 2;
+            var n = LegacyMigration.Migrate(on);
+            n.UpgradeSchema();
+            Assert.AreEqual(ChatInputModeModel.Near, n.chat.iconFade);
+        }
+
+        [Test]
         public void Migrate_EmptySource_EqualsDefaults()
         {
             var m = LegacyMigration.Migrate(new FakeLegacySource());
@@ -114,7 +134,9 @@ namespace OpenMascotAI.Settings.Tests
 
             var m = LegacyMigration.Migrate(src);
 
+#pragma warning disable 618   // v5 이관 전용 필드 — v6 승격 전 값 확인
             Assert.IsFalse(m.chat.keyboardInput);
+#pragma warning restore 618
             Assert.IsFalse(m.character.lookTarget);
             Assert.IsFalse(m.character.touchMotion);
             Assert.IsFalse(m.character.idleMotion);
@@ -131,7 +153,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(0.9f, m.graphics.frameLimit, 1e-5f);
             Assert.IsFalse(m.graphics.custom.dynamicResolution);
             Assert.AreEqual(2, m.graphics.custom.renderingPath);
-            Assert.AreEqual(1, m.chat.iconFade);        // Normalize 흡수 확인
+            Assert.AreEqual(1, m.chat.iconFade);        // 구 3옵션 값 2 → 근접 흡수(2는 v6부터 숨김)
             Assert.AreEqual(4, m.graphics.custom.antiMode);
             Assert.AreEqual(0, m.graphics.custom.vsync);
             Assert.IsFalse(m.graphics.custom.fxaaFastMode);
@@ -304,7 +326,7 @@ namespace OpenMascotAI.Settings.Tests
             var m = LegacyMigration.Migrate(src);
             Assert.AreEqual(2, m.version, "PlayerPrefs 위치는 구 세계(z=-2000) 단위 — v2로 찍어 v3 승격(÷1000)을 타야 한다");
             m.UpgradeSchema();
-            Assert.AreEqual(5, m.version);
+            Assert.AreEqual(6, m.version);
             var lucia = m.FindCharacterState("Lucia");
             Assert.AreEqual(1f, lucia.posX, 1e-6f);
             Assert.AreEqual(-0.5f, lucia.posY, 1e-6f);

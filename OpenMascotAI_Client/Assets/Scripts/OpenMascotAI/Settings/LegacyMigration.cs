@@ -5,6 +5,7 @@
 // EN: One-shot migration of the legacy PlayerPrefs settings into AppSettings (detect, convert, delete keys)
 //     behind the ILegacySource seam so it can be tested in memory. Driven by SettingsService.Init.
 // ──────────────────────────────────────────────────────────────────────────────
+using System;
 using System.Collections.Generic;
 
 namespace OpenMascotAI.Settings
@@ -91,10 +92,12 @@ namespace OpenMascotAI.Settings
             }
 
             // Chat
+#pragma warning disable 618   // v5 이관 전용 필드 — v6 승격(UpgradeSchema)이 입력창 숨김으로 옮긴다
             s.chat.keyboardInput   = B("IsInputKeyboard", true);
+#pragma warning restore 618
             s.chat.talkingFontSize = src.GetFloat("talkingFontSize", 0.3f);
             s.chat.bubbleText      = src.GetInt("BubbleTextValue", 2);
-            s.chat.iconFade        = src.GetInt("IconFade", 1);
+            s.chat.iconFade        = Math.Min(src.GetInt("IconFade", 1), ChatInputModeModel.Near);   // 구 3옵션 값 2 → 근접(2는 v6부터 숨김)
 
             // Graphics
             s.graphics.presetId   = src.GetInt("presetIndex", 3);

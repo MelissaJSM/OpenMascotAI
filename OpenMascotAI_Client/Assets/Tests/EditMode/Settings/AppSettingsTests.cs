@@ -20,7 +20,9 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(0f, s.character.scaleFactor);   // 0 = 미설정 센티널
             Assert.IsFalse(s.character.hasPosition);
 #pragma warning restore 618
+#pragma warning disable 618   // v5 이관 전용 필드의 기본값 확인
             Assert.IsTrue(s.chat.keyboardInput);
+#pragma warning restore 618
             Assert.AreEqual(0.3f, s.chat.talkingFontSize, 1e-5f);
             Assert.AreEqual(2, s.chat.bubbleText);
             Assert.AreEqual(1, s.chat.iconFade);
@@ -43,7 +45,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(0, s.windows.Count);
             Assert.IsTrue(!s.misc.statusDockLeft);
             Assert.AreEqual(0, s.misc.alertNotification);
-            Assert.AreEqual(5, s.version);
+            Assert.AreEqual(6, s.version);
         }
 
         [Test]
@@ -61,10 +63,10 @@ namespace OpenMascotAI.Settings.Tests
             var low = JsonUtility.FromJson<AppSettings>("{\"version\":3,\"desktop\":{\"realTalkPixel\":\"Low\"}}");
             low.UpgradeSchema();
             Assert.AreEqual("High", low.desktop.realTalkPixel);
-            Assert.AreEqual(5, low.version);
+            Assert.AreEqual(6, low.version);
             low.UpgradeSchema();                                   // 멱등 — 두 번 돌아도 값·버전이 그대로다
             Assert.AreEqual("High", low.desktop.realTalkPixel);
-            Assert.AreEqual(5, low.version);
+            Assert.AreEqual(6, low.version);
 
             var medium = JsonUtility.FromJson<AppSettings>("{\"version\":3,\"desktop\":{\"realTalkPixel\":\"Medium\"}}");
             medium.UpgradeSchema();
@@ -90,11 +92,11 @@ namespace OpenMascotAI.Settings.Tests
             var s = JsonUtility.FromJson<AppSettings>("{\"version\":4}");
             s.UpgradeSchema();
             Assert.AreEqual("ko", s.misc.uiLanguage);
-            Assert.AreEqual(5, s.version);
+            Assert.AreEqual(6, s.version);
             s.misc.uiLanguage = "en";
             s.UpgradeSchema();                                 // 멱등 — 이미 v5면 사용자가 고른 값을 덮지 않는다
             Assert.AreEqual("en", s.misc.uiLanguage);
-            Assert.AreEqual(5, s.version);
+            Assert.AreEqual(6, s.version);
         }
 
         [Test]
@@ -103,7 +105,48 @@ namespace OpenMascotAI.Settings.Tests
             var s = JsonUtility.FromJson<AppSettings>("{\"version\":4,\"misc\":{\"uiLanguage\":\"en\"}}");
             s.UpgradeSchema();
             Assert.AreEqual("en", s.misc.uiLanguage);          // 이미 고른 값이 있으면 그대로
-            Assert.AreEqual(5, s.version);
+            Assert.AreEqual(6, s.version);
+        }
+
+        [Test]
+        public void UpgradeSchema_V5ToV6_KeyboardOff_BecomesHiddenInput_Once()
+        {
+            // 2026-10-08: "키보드 입력" 토글을 입력창 표시 드롭다운의 "숨김"으로 합쳤다 — 꺼 두었던 사람은 숨김으로 옮긴다.
+            var s = JsonUtility.FromJson<AppSettings>("{\"version\":5,\"chat\":{\"keyboardInput\":false,\"iconFade\":0}}");
+            s.UpgradeSchema();
+            Assert.AreEqual(ChatInputModeModel.Hidden, s.chat.iconFade);
+            Assert.AreEqual(6, s.version);
+#pragma warning disable 618   // v5 이관 전용 필드 — 옮긴 뒤 기본값으로 되돌린다
+            Assert.IsTrue(s.chat.keyboardInput, "옛 필드는 다음 저장에 의미 없는 false를 남기지 않게 되돌린다");
+#pragma warning restore 618
+            s.chat.iconFade = ChatInputModeModel.Always;
+            s.UpgradeSchema();                                 // 멱등 — 이미 v6면 사용자가 고른 값을 덮지 않는다
+            Assert.AreEqual(ChatInputModeModel.Always, s.chat.iconFade);
+        }
+
+        [Test]
+        public void UpgradeSchema_V5ToV6_KeyboardOn_KeepsModeAndAbsorbsLegacyTwo()
+        {
+            var always = JsonUtility.FromJson<AppSettings>("{\"version\":5,\"chat\":{\"keyboardInput\":true,\"iconFade\":0}}");
+            always.UpgradeSchema();
+            Assert.AreEqual(ChatInputModeModel.Always, always.chat.iconFade);
+
+            // v5까지 2는 구 3옵션 잔재(근접과 같은 동작) — 숨김으로 오인하지 않고 근접으로 접는다.
+            var legacyTwo = JsonUtility.FromJson<AppSettings>("{\"version\":5,\"chat\":{\"keyboardInput\":true,\"iconFade\":2}}");
+            legacyTwo.UpgradeSchema();
+            Assert.AreEqual(ChatInputModeModel.Near, legacyTwo.chat.iconFade);
+        }
+
+        [Test]
+        public void Normalize_KeepsHiddenInputMode()
+        {
+            var s = new AppSettings();
+            s.chat.iconFade = ChatInputModeModel.Hidden;
+            s.Normalize();
+            Assert.AreEqual(ChatInputModeModel.Hidden, s.chat.iconFade);
+            s.chat.iconFade = -1;
+            s.Normalize();
+            Assert.AreEqual(ChatInputModeModel.Default, s.chat.iconFade);
         }
 
         [Test]
@@ -199,7 +242,7 @@ namespace OpenMascotAI.Settings.Tests
         public void Normalize_ClampsOutOfRangeAndNaN()
         {
             var s = new AppSettings();
-            s.chat.iconFade = 2;              // 구 3옵션 저장값 → 1로 흡수 (IconVisibilityController 규칙)
+            s.chat.iconFade = 7;              // 손으로 고친 범위 밖 값 → 근접(1). 2는 v6부터 숨김이라 유효하다
             s.graphics.presetId = 99;
             s.graphics.frameLimit = float.NaN;
             s.chat.talkingFontSize = -0.5f;

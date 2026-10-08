@@ -2,26 +2,27 @@
 // GUI/Widgets/IconVisibilityController.cs
 // 입력창(TextInput) 근접 표시 컨트롤러. 매 프레임 마우스가 캐릭터 바운드+마진이나 입력창 위에 있는지 보고
 // (판정은 Layout/IconVisibilityJudge, 순수) FadeControllerUser로 페이드 인/아웃한다.
-// 설정 "키보드 입력"(chat.keyboardInput)이 꺼져 있으면 입력창을 통째로 끈다(C4) — 부팅·설정 확인 직후 다음 프레임에 반영, 켜면 되살린다.
+// 설정 "입력창 표시"가 숨김(chat.iconFade=2, 옛 "키보드 입력" 끔)이면 입력창을 통째로 끈다(C4) — 부팅·설정 확인 직후 다음 프레임에 반영, 바꾸면 되살린다.
 // 입력창 열기 핫키(F8/C9)는 ShowForInput으로 근접과 무관하게 잠깐 띄운다(포커스가 들어가면 입력 중 판정이 이어 받는다).
 // UiRuntimeBootstrap.Tray(13)가 Host에 붙이고 BoundsProvider·Fade·InputGroup을 배선한다.
 // EN: Proximity-based show/hide for the chat input field. Reads mouse vs. character bounds each frame,
 //     delegates the hysteresis decision to IconVisibilityJudge and fades via FadeControllerUser. Turns the input off
-//     entirely while the "keyboard input" setting is off (C4).
+//     entirely while the input-box mode is "hidden" (C4).
 //     Installed and wired by UiRuntimeBootstrap.Tray.
 // ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Layout;
 using OpenMascotAI.Live2D;
 using TMPro;
 using UnityEngine;
+using OpenMascotAI.Settings;
 using S = OpenMascotAI.Settings.SettingsService;
 
 using OpenMascotAI.GUI.Window;
 namespace OpenMascotAI.GUI.Widgets
 {
     /// <summary>
-    /// 입력창(TextInput) 표시 정책 컨트롤러. chat.iconFade 모드:
-    /// 0 = 항상 표시, 1·2 = 근접 시 표시 (기존 저장값 호환 — 1과 2는 동작 동일).
+    /// 입력창(TextInput) 표시 정책 컨트롤러. chat.iconFade 모드(ChatInputModeModel):
+    /// 0 = 항상 표시, 1 = 근접 시 표시, 2 = 숨김(입력창 비활성 — 목소리로만).
     /// 액션 아이콘은 트레이 메뉴로 이관·퇴역(P6), 상태등은 StatusDock 상시 도킹으로
     /// 분리되어 이 컨트롤러의 관할은 입력창 하나로 축소되었다.
     /// 근접 = 캐릭터 바운드+마진 또는 입력창 rect 위.
@@ -51,7 +52,7 @@ namespace OpenMascotAI.GUI.Widgets
 
         /// <summary>
         /// 입력창 열기 핫키(보고서 F8/C9) — 마우스가 멀어 숨어 있던 입력창을 지금 띄우고 holdSec 동안 근접 판정과 무관하게 유지한다.
-        /// 그사이 입력창에 포커스가 들어가면 그다음은 입력 중 판정(HoldInput)이 이어 받는다. 키보드 입력을 껐으면(입력창 꺼짐) 아무것도 하지 않는다.
+        /// 그사이 입력창에 포커스가 들어가면 그다음은 입력 중 판정(HoldInput)이 이어 받는다. 입력창을 숨겨 두었으면(입력창 꺼짐) 아무것도 하지 않는다.
         /// </summary>
         public void ShowForInput(float holdSec)
         {
@@ -63,10 +64,10 @@ namespace OpenMascotAI.GUI.Widgets
         }
 
         /// <summary>매 프레임 근접 판정 → 표시 목표 계산 → 목표가 바뀐 프레임(또는 모드 변경·첫 프레임)에만 페이드를 건다.
-        /// 그 전에 "키보드 입력" 설정을 본다 — 꺼져 있으면 입력창을 끄고 근접 판정을 하지 않는다.</summary>
+        /// 그 전에 숨김 모드를 본다 — 숨김이면 입력창을 끄고 근접 판정을 하지 않는다.</summary>
         void Update()
         {
-            if (!ApplyKeyboardSetting()) return;
+            if (!ApplyHiddenMode()) return;
             if (BoundsProvider == null || !BoundsProvider.HasBounds) return;
 
             int mode = S.Current.chat.iconFade;
@@ -78,7 +79,7 @@ namespace OpenMascotAI.GUI.Widgets
             bool near = prox.Contains(mouse) || RectContains(InputGroup, mouse);
             bool visible = _judge.Update(near, Time.unscaledTime);
 
-            bool inputTarget = mode == 0 || visible || HoldInput() || Time.unscaledTime < _holdUntil;
+            bool inputTarget = mode == ChatInputModeModel.Always || visible || HoldInput() || Time.unscaledTime < _holdUntil;
 
             // 상태 변화 시에만 페이드 트리거. 모드가 바뀐 프레임엔 강제 재적용.
             bool force = !_initialized || mode != _lastMode;
@@ -92,22 +93,22 @@ namespace OpenMascotAI.GUI.Widgets
         }
 
         /// <summary>
-        /// 설정 "키보드 입력"(chat.keyboardInput)을 입력창에 반영한다(C4) — 설명서는 "끄면 입력창으로 글을 보낼 수 없습니다"인데 예전엔 바인딩만
-        /// 있고 읽는 곳이 없어 아무 일도 없었다. 끄면 입력창(TextInput)을 비활성으로(클릭 투과 등록·위성 배치도 비활성을 건너뛴다), 켜면 되살리고
-        /// 다음 판정에서 표시 정책을 다시 적용한다. 설정창 편집(Draft)이 아니라 확정값(Current)을 보므로 [확인] 뒤에 바뀐다.
-        /// Enter 전송 차단은 InputHandler(ChatSendRules.KeyboardOff)가 함께 맡는다(음성 입력은 그대로). 켜져 있으면 true.
+        /// 숨김 모드(chat.iconFade=2, 옛 "키보드 입력" 끔)를 입력창에 반영한다(C4). 숨김이면 입력창(TextInput)을 비활성으로(클릭 투과 등록·
+        /// 위성 배치도 비활성을 건너뛴다), 다른 모드로 바꾸면 되살리고 다음 판정에서 표시 정책을 다시 적용한다. 설정창 편집(Draft)이 아니라
+        /// 확정값(Current)을 보므로 [확인] 뒤에 바뀐다. Enter 전송 차단은 InputHandler(ChatSendRules.InputHidden)가 함께 맡는다(음성 입력은 그대로).
+        /// 입력창을 보여야 하면 true.
         /// </summary>
-        bool ApplyKeyboardSetting()
+        bool ApplyHiddenMode()
         {
-            bool keyboard = S.Current == null || S.Current.chat.keyboardInput;
-            if (InputGroup == null) return keyboard;
+            bool shown = S.Current == null || !ChatInputModeModel.IsHidden(S.Current.chat.iconFade);
+            if (InputGroup == null) return shown;
             var go = InputGroup.gameObject;
-            if (go.activeSelf != keyboard)
+            if (go.activeSelf != shown)
             {
-                go.SetActive(keyboard);
+                go.SetActive(shown);
                 _initialized = false;   // 되살린 프레임에 표시 정책을 강제로 다시 적용한다
             }
-            return keyboard;
+            return shown;
         }
 
         /// <summary>마우스가 해당 CanvasGroup의 RectTransform 위에 있는가. 비활성이면 false.</summary>

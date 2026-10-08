@@ -47,17 +47,17 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
-        public void Init_WithLegacyPosition_ScalesToMeters_AndWritesV5File()
+        public void Init_WithLegacyPosition_ScalesToMeters_AndWritesCurrentVersionFile()
         {
             var legacy = new FakeLegacySource();
             legacy.Data["Live2D_X"] = 1000f; legacy.Data["Live2D_Y"] = -500f; legacy.Data["Live2D_Z"] = 0f;
             SettingsService.Init(_path, legacy);
-            Assert.AreEqual(5, SettingsService.Current.version);
+            Assert.AreEqual(6, SettingsService.Current.version);
             var lucia = SettingsService.Current.FindCharacterState("Lucia");
             Assert.IsTrue(lucia.hasPosition);
             Assert.AreEqual(1f, lucia.posX, 1e-6f);
             Assert.AreEqual(-0.5f, lucia.posY, 1e-6f);
-            StringAssert.Contains("\"version\": 5", File.ReadAllText(_path));   // 마이그레이션 직후 저장된 파일도 v5
+            StringAssert.Contains("\"version\": 6", File.ReadAllText(_path));   // 마이그레이션 직후 저장된 파일도 현재 버전(v6)
             Assert.AreEqual("ko", SettingsService.Current.misc.uiLanguage);    // PlayerPrefs 이관도 기존 설치 — 한국어 유지
         }
 
@@ -75,11 +75,11 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
-        public void Init_V1File_UpgradesToV5_AndPersistsOnSave()
+        public void Init_V1File_UpgradesToCurrentVersion_AndPersistsOnSave()
         {
             File.WriteAllText(_path, "{\"version\":1,\"character\":{\"scaleFactor\":1.25,\"hasPosition\":true,\"posX\":1,\"posY\":2,\"posZ\":3}}");
             SettingsService.Init(_path, null);
-            Assert.AreEqual(5, SettingsService.Current.version);
+            Assert.AreEqual(6, SettingsService.Current.version);
             var st = SettingsService.Current.FindCharacterState("Lucia");
             Assert.IsNotNull(st);
             Assert.AreEqual(1.25f, st.scaleFactor, 1e-5f);
@@ -89,7 +89,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(0f, SettingsService.Current.character.scaleFactor);
 #pragma warning restore 618
             Assert.IsTrue(SettingsService.Save());
-            StringAssert.Contains("\"version\": 5", File.ReadAllText(_path));
+            StringAssert.Contains("\"version\": 6", File.ReadAllText(_path));
         }
 
         [Test]
@@ -165,7 +165,7 @@ namespace OpenMascotAI.Settings.Tests
             File.WriteAllText(_path, "{\"version\":4}");
             SettingsService.Init(_path, null);
             Assert.AreEqual("ko", SettingsService.Current.misc.uiLanguage);
-            Assert.AreEqual(5, SettingsService.Current.version);
+            Assert.AreEqual(6, SettingsService.Current.version);
         }
 
         [Test]
@@ -174,7 +174,7 @@ namespace OpenMascotAI.Settings.Tests
             File.WriteAllText(_path, "{\"version\":4,\"misc\":{\"uiLanguage\":\"en\"}}");
             SettingsService.Init(_path, null);
             Assert.AreEqual("en", SettingsService.Current.misc.uiLanguage);
-            Assert.AreEqual(5, SettingsService.Current.version);
+            Assert.AreEqual(6, SettingsService.Current.version);
         }
 
         [Test]
@@ -201,7 +201,7 @@ namespace OpenMascotAI.Settings.Tests
         {
             // 범위 밖 저장값(구식·수동 편집)은 로드 직후 클램프되어야 한다 — Store.Save는 정규화하지 않는다.
             var pre = new AppSettings();
-            pre.chat.iconFade = 2;
+            pre.chat.iconFade = 9;   // 범위 밖 → 근접(1)
             pre.graphics.presetId = 99;
 #pragma warning disable 618   // v1 이관 전용 필드를 일부러 검사하는 자리
             pre.character.posX = float.NaN; pre.character.hasPosition = true;
