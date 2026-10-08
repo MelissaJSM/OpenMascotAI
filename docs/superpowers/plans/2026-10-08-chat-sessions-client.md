@@ -1137,6 +1137,8 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 ---
 ### Task 3: 런타임 — 세션 행 빌더·`LogController.Sessions`·배선·`-logwindow`
 
+> 실행 완료(8a2a9ce7 + 스펙 검토 후속). 후속에서 코드가 아래 본문과 달라진 점(코드가 정본): `LogQueryReply.TimedOut`(log_query 10초 타임아웃·끊김 합성 응답 표시)을 두고 `LoadFromServer`는 `!reply.TimedOut`일 때만 `OnLogQueryReplied()`를 부르며, `LoadSessions`의 TimedOut 분기는 프로브를 무장 해제한다(서버가 바쁜 채 연 창을 구버전으로 오판하지 않게, §6-5); 세션 삭제 뒤 로그 재조회 조건은 `reply.CurrentSessionId`가 바뀌었는가; `_paneBusy`면 새 대화 버튼은 조용히 무시; 전환·이름·삭제 콜백에 `_sessionOpSeq` 늦은 응답 가드.
+
 **Files:**
 - Create: `Assets/Scripts/OpenMascotAI/GUI/Log/SessionRowBuilder.cs`, `GUI/Log/LogController.Sessions.cs`
 - Modify: `GUI/Log/LogController.cs`, `GUI/Log/LogController.Live.cs`, `GUI/Log/LogController.Deletion.cs`
