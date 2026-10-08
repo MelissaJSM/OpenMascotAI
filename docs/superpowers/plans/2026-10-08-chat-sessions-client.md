@@ -1861,6 +1861,8 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 ---
 ### Task 4: 씬 베이커 — `LogSessionPaneBaker`·`NewConversationCardBaker` + 베이크 실행 + i18n(client)
 
+> 실행 완료(9e060772 + 후속). 실측: 툴바 원래 왼쪽 0 → 밀림 196px, 창 최소 폭 560 → 756(DraggableWindow·WindowResizeGrip 둘 다). 후속에서 코드가 아래 본문과 달라진 점(코드가 정본): `EnsurePane`의 형제 순서는 재베이크 때 옮기지 않는다(멱등 — 씬 바이트 동일 확인); 패널 위 = 툴바 **항목 띠**(28px)의 위(툴바 32px 가운데 정렬 보정 2px), 목록(SessionScroll) 위 = 채팅 영역 위와 같은 높이(`ButtonGap` 상수 대신 `chat.offsetMax.y - pane.offsetMax.y`), 복제한 Content VLG `spacing`은 `RowSpacing = 4`; `ServerFeatureUiBaker.Verify`는 2026-10-07 설정 탭 재정리로 ②(기타 탭 카드) 검사가 더 이상 맞지 않아 ①·③만 본다(기타 탭은 SettingsLayoutBaker·기동 자가 점검이 지킨다).
+
 **Files:**
 - Modify: `Assets/Scripts/OpenMascotAI/Editor/LogToolbarBaker.cs` (상수·헬퍼 공개)
 - Create: `Assets/Scripts/OpenMascotAI/Editor/LogSessionPaneBaker.cs`, `Assets/Scripts/OpenMascotAI/Editor/NewConversationCardBaker.cs`
@@ -2923,7 +2925,7 @@ Invoke-Unity @("-quit", "-executeMethod", "OpenMascotAI.EditorTools.LogToolbarBa
 Invoke-Unity @("-quit", "-executeMethod", "OpenMascotAI.EditorTools.NewConversationCardBaker.Verify", "-logFile", "$proj\Logs\final_card_verify.log")
 Invoke-Unity @("-quit", "-executeMethod", "OpenMascotAI.EditorTools.ServerFeatureUiBaker.Verify", "-logFile", "$proj\Logs\final_feature_verify.log")
 ```
-Expected: 0 에러, 네 Verify 모두 `VERIFY OK`. (EditMode 전체·빌드는 Task 5 결과를 그대로 쓴다 — 그 뒤 클라 코드가 바뀌었으면 둘 다 다시.)
+Expected: 0 에러, 네 Verify 모두 `VERIFY OK`(`ServerFeatureUiBaker.Verify`는 ①·③만 검사한다 — Task 4 후속). (EditMode 전체·빌드는 Task 5 결과를 그대로 쓴다 — 그 뒤 클라 코드가 바뀌었으면 둘 다 다시.)
 
 - [ ] **Step 3: 작업 트리 확인**
 
