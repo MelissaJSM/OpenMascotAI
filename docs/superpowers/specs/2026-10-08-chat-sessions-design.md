@@ -86,9 +86,11 @@
 있으면 값을 읽어 둔 뒤(`legacy_window_start`) DROP하고, 루프가 끝난 뒤 `_migrate_sessions(conn, legacy_window_start)`가
 돈다.
 
-1. `SELECT COUNT(*) FROM sessions`가 0이면 세션을 하나 만든다: `title=''`, `created_at = COALESCE(MIN(logs.userTime), now)`,
-   `updated_at = COALESCE(MAX(logs.assistantTime), now)`, `window_start_log_id = legacy_window_start or 0`.
-   새 DB(로그 없음)에서도 만든다 — 현재 세션은 항상 존재한다.
+1. `SELECT COUNT(*) FROM sessions`가 0이면 세션을 하나 만든다: `title` = 가장 오래된 관찰 아닌 사용자 말을 §4-3 자동 제목
+   규칙으로 자른 것(없으면 ''), `created_at = COALESCE(MIN(logs.userTime), now)`, `updated_at = COALESCE(MAX(logs.assistantTime), now)`,
+   `window_start_log_id = legacy_window_start or 0`. 새 DB(로그 없음)에서도 만든다 — 현재 세션은 항상 존재한다.
+   (제목을 채우는 이유: 비워 두면 업그레이드 뒤 처음 보내는 말이 옛 기록 전체의 제목이 된다. db 층은 관찰 표식 상수를
+   복제해 쓰고 테스트가 `facts.BACKGROUND_EVENT_USER`와 같은지 본다.)
 2. `UPDATE logs SET sessionId = <그 id> WHERE sessionId IS NULL` — 기존 기록 전체가 "이전 대화" 세션 하나가 된다.
    서버는 과거의 "새 대화 시작" 지점을 기억하지 않으므로 과거를 여러 세션으로 되살리지는 못한다.
 3. `UPDATE memoryState SET current_session_id = <그 id> WHERE id = 1 AND COALESCE(current_session_id, 0) = 0`.
