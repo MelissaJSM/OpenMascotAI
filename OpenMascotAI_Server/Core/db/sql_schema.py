@@ -327,8 +327,9 @@ def _migrate_summary_bullets(conn, summary: str) -> int:
 def _migrate_sessions(conn, legacy_window_start) -> tuple:
     """대화 세션 이관(스펙 2026-10-08 chat-sessions §3-3) — 멱등.
 
-    sessions가 비어 있으면 세션 하나를 만든다(제목 없음, created_at = 가장 오래된 로그 시각, updated_at = 가장 최근 답 시각,
-    경계 = 옛 전역 경계 legacy_window_start). 그다음 sessionId가 NULL인 로그를 전부 가장 최근 세션에 넣고, 현재 세션 포인터가
+    sessions가 비어 있으면 세션 하나를 만든다(제목 = 가장 오래된 관찰 아닌 사용자 말을 자동 제목 규칙(_auto_title)으로 자른 것,
+    없으면 빈 제목; created_at = 가장 오래된 로그 시각, updated_at = 가장 최근 답 시각, 경계 = 옛 전역 경계 legacy_window_start).
+    그다음 sessionId가 NULL인 로그를 전부 가장 최근 세션에 넣고, 현재 세션 포인터가
     비어 있으면(0/NULL) 그 세션으로 둔다. 새 DB에서도 돈다 — 현재 세션은 항상 존재한다.
     반환 (세션을 만들었는가, 옮긴 로그 수).
     """
