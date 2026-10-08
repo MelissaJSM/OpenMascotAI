@@ -122,8 +122,9 @@ def test_window_start_moves_only_forward_and_follows_the_given_session(db):
     raw = _raw()
     assert raw.execute("SELECT window_start_log_id FROM sessions WHERE id = 1").fetchone()[0] == 7
     assert raw.execute("SELECT window_start_log_id FROM sessions WHERE id = ?", (second,)).fetchone()[0] == 0
-    db.update_memory_window_start(9, session_id=999)          # 없는 세션 — 현재 세션(second)으로 해석한다
-    assert db.fetch_memory_state() == {"current_session_id": second, "window_start_log_id": 9, "last_fact_log_id": 0}
+    db.update_memory_window_start(9, session_id=999)          # 없는 세션 — 아무것도 바꾸지 않는다
+    assert db.fetch_memory_state() == {"current_session_id": second, "window_start_log_id": 0, "last_fact_log_id": 0}
+    assert _raw().execute("SELECT window_start_log_id FROM sessions WHERE id = 1").fetchone()[0] == 7
 
 
 def test_broken_current_pointer_is_repaired(db):

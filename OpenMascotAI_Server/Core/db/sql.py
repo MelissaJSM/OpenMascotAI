@@ -15,7 +15,7 @@
 #   SessionsMixin에 있다.
 # - 호출자: 메인 서버 핸들러(handlers/common·logs·chat), 기억 워커(Core/memory), 관리 서버
 #   (Core/manager/db_service·db_backup). 모두 DatabaseManager()를 그때그때 만들어 쓴다.
-# - 되돌릴 수 없는 작업(delete_all_logs·reset_settings)은 맨 앞에서 자동 백업 스냅샷을 1회 남긴다(Core/db/auto_backup,
+# - 되돌릴 수 없는 작업(delete_all_logs·reset_settings·delete_session)은 맨 앞에서 자동 백업 스냅샷을 1회 남긴다(Core/db/auto_backup,
 #   보고서 D19/F4) — 관리 패널 경로와 메인 서버 WS 경로가 같이 지나는 공용 지점이다. 실패는 경고만.
 # - 대화 맥락 경계는 세션마다 하나(sessions.window_start_log_id, 스펙 2026-10-08 chat-sessions)이고 앞으로만 움직인다
 #   (update_memory_window_start) — 되돌리는 곳은 delete_all_logs(세션 전부 삭제 후 빈 세션)뿐이다. 세션 id 인자가 None인 메서드는
@@ -218,13 +218,19 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
 
     def update_memory_window_start(self, log_id: int, session_id=None):
         """세션의 대화 맥락 경계(sessions.window_start_log_id)를 log_id로 옮긴다 — 앞으로만(지금 경계보다 작으면 그대로).
-        session_id가 None이거나 없는 세션이면 현재 세션. Core/memory/facts.fetch_chat_context가 토큰 예산을 넘긴 오래된 쌍을
-        잘라낼 때 턴 시작 때의 세션 id로 부른다. 되돌리는 경로는 delete_all_logs뿐이다. memoryState.updated_at도 함께 찍는다. 실패는 경고만."""
+        session_id가 None이면 현재 세션, 없는 세션이면 아무것도 바꾸지 않는다. Core/memory/facts.fetch_chat_context가 토큰 예산을
+        넘긴 오래된 쌍을 잘라낼 때 턴 시작 때의 세션 id로 부른다. 되돌리는 경로는 delete_all_logs뿐이다. memoryState.updated_at도
+        함께 찍는다. 실패는 경고만."""
         cur = self._cursor()
         if cur is None:
             return
         try:
-            sid = self._resolve_session(cur, session_id)
+            if session_id:
+                if cur.execute("SELECT 1 FROM sessions WHERE id = ?", (int(session_id),)).fetchone() is None:
+                    return                      # 없는 세션의 경계는 옮기지 않는다 — 다른 세션의 맥락을 가리지 않게(스펙 §4-1)
+                sid = int(session_id)
+            else:
+                sid = self._ensure_current_session(cur)
             cur.execute("UPDATE sessions SET window_start_log_id = MAX(COALESCE(window_start_log_id, 0), ?) WHERE id = ?",
                         (int(log_id), sid))
             cur.execute("UPDATE memoryState SET updated_at = ? WHERE id = 1", (_now_str(),))
@@ -311,6 +317,8 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
         try:
             now = _now_str()
             sid = self._resolve_session(cur, session_id)
+            if session_id and sid != int(session_id):
+                print(f"⚠️ 로그 기록: 세션 {session_id} 없음 → 현재 세션 {sid}에 기록")
             cur.execute(
                 "INSERT INTO logs (user, assistant, emotion, userTime, assistantTime, toolTurn, sessionId) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?)",

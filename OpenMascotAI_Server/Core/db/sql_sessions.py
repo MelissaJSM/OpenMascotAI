@@ -150,8 +150,9 @@ class SessionsMixin:
     def delete_session(self, session_id):
         """세션 삭제(스펙 §4-1) — 한 트랜잭션: 그 세션 로그를 출처로 가진 extracted 사실 → 출처 → 고아 출처 → 로그 → 세션 행.
         현재 세션이었으면 _ensure_current_session이 가장 최근 세션(없으면 새 빈 세션)으로 옮긴다. 시작 전 자동 백업 스냅샷
-        1회(auto_backup "delete-session"). 없는 id면 아무것도 바꾸지 않고(백업도 없이) ok False. DB 실패는 None.
-        반환 {ok, current_session_id, deleted_logs, deleted_facts}."""
+        1회(auto_backup "delete-session"). 없는 id면 아무것도 바꾸지 않고(백업도 없이) ok False — 확인과 트랜잭션 사이에 세션이
+        사라졌으면(다른 연결이 먼저 지움) 롤백하고 ok False. DB를 열 수 없으면 session_exists가 False라 ok False로 끝난다(None이
+        아니다). 삭제 도중의 DB 실패는 None. 반환 {ok, current_session_id, deleted_logs, deleted_facts}."""
         try:
             sid = int(session_id)
         except (TypeError, ValueError):
@@ -172,6 +173,11 @@ class SessionsMixin:
             cur.execute("DELETE FROM logs WHERE sessionId = ?", (sid,))
             deleted_logs = cur.rowcount
             cur.execute("DELETE FROM sessions WHERE id = ?", (sid,))
+            if cur.rowcount == 0:
+                # 확인(session_exists)과 이 트랜잭션 사이에 세션 행이 사라졌다 — 이번 삭제는 없던 일로 한다
+                self.connection.rollback()
+                cur.close()
+                return {"ok": False, "current_session_id": None, "deleted_logs": 0, "deleted_facts": 0}
             current = self._ensure_current_session(cur)
             self.connection.commit()
             cur.close()
