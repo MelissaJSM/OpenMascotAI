@@ -5,8 +5,8 @@
 // 검색 중이면(C12) 조회에 검색어(q)를 싣고 결과·푸시를 같은 규칙으로 거르며, 응답의 대화 경계(window_start_log_id)를 받아 둔다.
 // 세션(2026-10-08): 응답의 session_id를 기억하고 다른 세션의 푸시는 거른다(붙인 푸시는 왼쪽 대화 목록에도 반영 — LogController.Sessions).
 // 순수 판정(안내 문구·중복 여부·검색 일치)은 Server.Protocol.LogLiveView·LogSearch에 있다.
-// EN: Live-update partial of LogController — reload on (re)connect, append server-pushed log_added rows,
-//     and the empty/truncated hint rows. Driven by ServerClient callbacks on the main thread.
+// EN: Live-update partial of LogController — reload on (re)connect, append server-pushed log_added rows, the empty/truncated
+//     hint rows, session-aware pushes and the old-server probe hook. Driven by ServerClient callbacks on the main thread.
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using System.Collections.Generic;

@@ -6,8 +6,8 @@
 // 세 번째 모드 = 세션 삭제(2026-10-08) — 왼쪽 대화 목록의 '이 대화 삭제'도 같은 카드를 세션 문구로 띄우고, [삭제]는 LogController.Sessions의 DeleteSessionNow로 간다.
 // 실제 삭제는 LogRpcClient가 서버에 보내고, UI 제거는 ok 콜백(메인 스레드)에서 한다.
 // EN: Deletion partial of LogController — the per-entry delete and "delete all" share one confirmation card (C5) whose answer
-//     is routed through LogDeletePrompt; both texts warn that extracted memories are deleted too. Server RPC first,
-//     UI removal only on the ok callback.
+//     is routed through LogDeletePrompt, plus a session delete mode (2026-10-08); all texts warn that extracted memories are
+//     deleted too. Server RPC first, UI removal only on the ok callback.
 // ──────────────────────────────────────────────────────────────────────────────
 using TMPro;
 using UnityEngine;
