@@ -1,21 +1,23 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/memory/service.py
 # 관리 앱의 사실 기억(memoryFacts) 동기 작업 — 목록(노출 여부 포함)·추가·수정·삭제·범위별 초기화(추출된 기억 / 직접 작성 항목)·사용자 메모·
-# 새 대화 시작(스펙 2026-10-08 — 현재 세션이 비어 있으면 재사용, 아니면 새 세션. 메인 서버 WS op new_conversation도 같은 함수).
+# 새 대화 시작(session_service.new_session 위임 — 스펙 2026-10-08: 현재 세션이 비어 있으면 재사용, 아니면 새 세션. 메인 서버
+# WS op new_conversation도 이 이름으로 같은 함수를 부른다).
 # 스펙 2026-09-03 §9. 전부 워커 스레드(asyncio.to_thread)에서 불린다. 라우트(routes/memory.py)는 배선만.
 # DatabaseManager는 함수 안에서 임포트한다 — DB 없는 환경에서도 앱이 뜨게(db_service와 같은 관례).
 # 메인 서버는 매 턴 DB를 다시 읽으므로 여기서의 편집은 재시작 없이 다음 턴부터 반영된다.
 # 실패는 500이 아니라 {ok:false, error}.
 # EN: Synchronous backend for the management panel's memory tab (list/add/update/delete/clear facts,
-#     get/save the user note, start a new conversation). Called via asyncio.to_thread from manager/routes/memory.py
-#     and the main server's new_conversation op; applies the same sanitize rules as the extractor and returns
-#     {ok, error[, error_i18n]} dicts, never raises.
+#     get/save the user note; start_new_conversation delegates to session_service.new_session). Called via
+#     asyncio.to_thread from manager/routes/memory.py and the main server's new_conversation op; applies the same
+#     sanitize rules as the extractor and returns {ok, error[, error_i18n]} dicts, never raises.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 
 import Core.memory.extract as extract
 import Core.memory.facts as memory
 import Core.runtime.server_config as server_config
+from Core.memory import session_service
 from Core.runtime.ui_text import UiText, ui_str, ui_text
 
 logger = logging.getLogger("system.manager.memory")
@@ -166,25 +168,9 @@ def clear_facts(scope) -> dict:
 # ── 새 대화 시작 (보고서 F3) ─────────────────────────────────────────────────
 
 def start_new_conversation() -> dict:
-    """현재 세션이 비어 있으면 재사용, 아니면 새 세션(스펙 2026-10-08 §4-1) — {ok, error, session_id, created, boundary_log_id}.
-    기록·사실·추출 워터마크는 그대로다.
-    관리 API(POST /api/memory/new-conversation, 기억 탭)와 메인 서버 WS op new_conversation(handlers/conversation)이 같이 쓴다.
-    메인 서버는 턴마다 현재 세션 포인터를 다시 읽으므로 어느 쪽에서 불러도 다음 턴부터 반영된다."""
-    from Core.db.sql import DatabaseManager
-    try:
-        db = DatabaseManager()
-        if not db.connect():
-            return _fail(ui_str("DB 파일을 열 수 없습니다"), boundary_log_id=None, session_id=None, created=False)
-        db.close()
-        result = db.start_new_conversation()
-        if result is None:
-            return _fail(ui_str("새 대화를 시작하지 못했습니다"), boundary_log_id=None, session_id=None, created=False)
-        logger.info(f"새 대화 시작 — 세션 {result['session_id']}({'새로 만듦' if result['created'] else '빈 세션 재사용'}), "
-                    f"마지막 로그 id {result['boundary_log_id']}")
-        return {"ok": True, "error": None, **result}
-    except Exception as e:
-        logger.exception("새 대화 시작 중 오류")
-        return _fail(str(e), boundary_log_id=None, session_id=None, created=False)
+    """새 대화 시작 — session_service.new_session과 같다(관리 API POST /api/memory/new-conversation과 메인 서버 WS op
+    new_conversation이 이 이름으로 부른다). 현재 세션이 비어 있으면 재사용, 아니면 새 세션(스펙 2026-10-08 §4-1)."""
+    return session_service.new_session()
 
 
 # ── 사용자 메모 (스펙 2026-09-03 user-note §5) ────────────────────────────────
