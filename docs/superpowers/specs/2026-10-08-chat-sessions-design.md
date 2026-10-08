@@ -143,10 +143,11 @@
 
 ### 4-3. 제목 규칙 (`Core/memory/session_service.py`, 순수 함수)
 
-- 자동 제목 `auto_title(user_text)`: 줄바꿈·연속 공백을 공백 하나로, 앞뒤 공백 제거, 앞 24자. 결과가 비면 제목을 채우지
+- 자동 제목 `auto_title(user_text)`: 제어 문자(C0·DEL) 제거, 줄바꿈·연속 공백을 공백 하나로, 앞뒤 공백 제거, 앞 24자. 결과가 비면 제목을 채우지
   않는다(그림만 보낸 턴 등 — 다음 사용자 말이 채운다). `record_log`가 user가 관찰 표식(`memory.BACKGROUND_EVENT_USER`)이
   아닐 때만 `title_hint = auto_title(user)`를 만들어 `insert_log`에 넘긴다. 관찰·알림 행은 힌트가 None이라 제목을 채우지 않는다.
-- 손 제목 `clean_title(title)`: 문자열이 아니면 거부, 줄바꿈→공백, strip, 1~40자(초과는 거부 — 사용자가 알아야 한다).
+- 손 제목 `clean_title(title)`: 문자열이 아니면 거부, 제어 문자(C0·DEL) 제거, 줄바꿈→공백, strip, 1~40자(초과는 거부 — 사용자가 알아야 한다).
+  세션 id 인자는 양의 64비트 정수만 받는다(bool·실수·문자열·SQLite INTEGER 범위 밖은 거부).
 - 자동 제목은 **제목이 비어 있을 때만** 채운다. 손으로 바꾼 제목은 덮지 않는다.
 - 화면 표시: 제목이 비면 "새 대화"(클라 `Loc.T`, 웹 `t()`).
 
