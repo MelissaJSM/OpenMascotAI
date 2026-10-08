@@ -1,10 +1,12 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/handlers/common.py
-# op 핸들러 공용 — 오류 응답, 대화 로그 기록, 임시 이미지 정리(temp_images 안쪽 파일만), 조용한 모드 판정(tts_requested),
-# request_id 에코(echo_request_id — 로그 op·새 대화 시작).
+# op 핸들러 공용 — 오류 응답, 대화 로그 기록(세션 고정·자동 제목 힌트 — 턴이 시작 때 읽은 세션에 남기고, 관찰·알림 행이
+# 아니면 첫 사용자 말로 빈 세션 제목을 채운다, 스펙 2026-10-08 chat-sessions §4-2·§4-3), 임시 이미지 정리(temp_images 안쪽
+# 파일만), 조용한 모드 판정(tts_requested), request_id 에코(echo_request_id — 로그 op·새 대화 시작).
 # 사용처: handlers/chat·chat_support, Core/jarvis/turn, Core/observe/handler·notification·greeting, ws_loop(superseded 프레임).
 # EN: Helpers shared by every WS op handler — error/superseded frames, recording a conversation log row
-#     (with the log_added push), deleting temporary upload images (only files inside temp_images) and the
+#     (pinned to the session the turn read at its start, auto-titling an untitled session from the first user line,
+#     with the log_added push), deleting temporary upload images (only files inside temp_images) and the
 #     quiet-mode flag (payload tts:false skips synthesis only).
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
@@ -13,8 +15,10 @@ import os
 
 from fastapi import WebSocket
 
+import Core.memory.facts as memory
 import Core.speech.audio_store as audio_store
 from Core.db.sql import DatabaseManager
+from Core.memory import session_service
 
 logger = logging.getLogger("server.handlers")
 
@@ -67,33 +71,39 @@ async def send_bg_superseded(ws: WebSocket, op: str):
         pass
 
 
-def _insert_and_fetch_log(user, assistant, emotion, user_time, assistant_time, tool_turn=None):
-    """스레드에서 insert → 저장된 행 재조회(서버가 채운 시각 포함). 실패 시 None."""
+def _insert_and_fetch_log(user, assistant, emotion, user_time, assistant_time, tool_turn=None, session_id=None):
+    """스레드에서 insert → 저장된 행 재조회(서버가 채운 시각·세션 포함). 실패 시 None.
+    관찰·알림 행(BACKGROUND_EVENT_USER)이 아니면 첫 사용자 말로 세션 제목 힌트를 만든다(session_service.auto_title —
+    DB 층은 표식을 모른다, 스펙 2026-10-08 §4-3)."""
     db = DatabaseManager()
-    log_id = db.insert_log(user, assistant, emotion, user_time, assistant_time, tool_turn=tool_turn)
+    title_hint = session_service.auto_title(user) if user != memory.BACKGROUND_EVENT_USER else ""
+    log_id = db.insert_log(user, assistant, emotion, user_time, assistant_time, tool_turn=tool_turn,
+                           session_id=session_id, title_hint=title_hint or None)
     if log_id is None:
         return None
     return db.get_log(log_id)
 
 
 async def record_log(user: str, assistant: str, emotion: str,
-                     user_time=None, assistant_time=None, ws: WebSocket = None, tool_turn: str = None):
+                     user_time=None, assistant_time=None, ws: WebSocket = None, tool_turn: str = None,
+                     session_id=None):
     """대화 로그 1행을 DB에 기록한다 (기존 Unity 클라이언트의 INSERT 이관).
 
-    ws가 있으면 저장된 행 그대로를 {op:"log_added", log:{...}}로 그 연결에 밀어
-    클라 로그창이 열려 있을 때 즉시 붙이게 한다(2026-09-11). log는 log_query_result의
-    logs[] 원소와 같은 모양(LogData).
+    session_id(스펙 2026-10-08 §4-2): 턴이 시작 때 읽은 세션(fetch_chat_context의 view_info["session_id"]) — 답하는 도중 세션이
+    바뀌어도 그 턴의 기록은 원래 세션에 남는다. None이면(관찰·알림·외부 트리거·첫 인사) 기록 시점의 현재 세션.
+
+    ws가 있으면 저장된 행 그대로를 {op:"log_added", log:{...}}로 그 연결에 밀어 클라 로그창이 열려 있을 때 즉시 붙이게
+    한다(2026-09-11). log는 log_query_result의 logs[] 원소와 같은 모양(LogData, session_id 포함).
 
     tool_turn은 자비스 턴의 도구 왕복 JSON(Core/memory/tool_turn.serialize_tool_turn) — 로그 창에는 보이지 않고
     다음 자비스 턴 히스토리 복원에만 쓰인다(스펙 2026-09-24 jarvis-history-replay §3). 없으면 NULL.
 
-    기록·푸시 실패는 응답 전송을 막지 않아야 하므로 예외를 여기서 전부 삼키고
-    경고만 남긴다. DB 호출은 스레드로 — 이벤트 루프를 블로킹하지 않는다.
+    기록·푸시 실패는 응답 전송을 막지 않아야 하므로 예외를 여기서 전부 삼키고 경고만 남긴다. DB 호출은 스레드로.
     """
     row = None
     try:
         row = await asyncio.to_thread(
-            _insert_and_fetch_log, user, assistant, emotion, user_time, assistant_time, tool_turn)
+            _insert_and_fetch_log, user, assistant, emotion, user_time, assistant_time, tool_turn, session_id)
     except Exception as e:
         logger.warning(f"⚠️ 대화 로그 기록 실패 (응답 전송에는 영향 없음): {e}")
     if ws is None or row is None:

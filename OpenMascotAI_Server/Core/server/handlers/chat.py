@@ -128,9 +128,10 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
 
     await websocket.send_json({"op": "status", "stage": "fetch_context"})
     db = DatabaseManager()
+    view_info = {}      # fetch_chat_context가 이번 턴의 세션 id를 적는다 — 기록까지 들고 간다(스펙 2026-10-08 §4-2)
     try:
         recent_logs, memory_block = await asyncio.to_thread(
-            memory.fetch_chat_context, db, llm_payload.GLOBAL_TOKENIZER, cs._context_tokens()
+            memory.fetch_chat_context, db, llm_payload.GLOBAL_TOKENIZER, cs._context_tokens(), view_info=view_info
         )
     except Exception as e:
         # 컨텍스트 조회 실패도 종결 프레임 1건으로 끝낸다 — 클라 대기 회계(req_id)가 TTL까지 막히지 않게
@@ -139,6 +140,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
         return
     finally:
         db.close()
+    session_id = view_info.get("session_id")
 
     valid_paths = cs._existing_image_paths(img_ids)
 
@@ -153,7 +155,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
             await _handle_chat_streaming(websocket, data, text, conn_key,
                                          use_think, is_emotion, valid_paths,
                                          recent_logs, memory_block, turn=turn, req_id=req_id,
-                                         activity_block=activity_block)
+                                         activity_block=activity_block, session_id=session_id)
         except Exception as e:
             logger.warning(f"⚠️ Chat(stream) Failed: {e}")
             await common.ws_error(websocket, str(e), req_id=req_id)
@@ -174,7 +176,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
             memory_block=memory_block,
             activity_block=activity_block
         )
-        await cs._finalize_chat(websocket, data, text, llm_res)
+        await cs._finalize_chat(websocket, data, text, llm_res, session_id=session_id)
     except Exception as e:
         logger.warning(f"⚠️ Chat Failed: {e}")
         await common.ws_error(websocket, str(e), req_id=req_id)
@@ -238,6 +240,7 @@ class _ChatStreamResult:
     stream_err: object
     raw_text: str
     emitter: object
+    session_id: object = None   # 턴 시작 때 읽은 세션(스펙 2026-10-08 §4-2)
 
 
 async def _finish_chat_stream(result: _ChatStreamResult) -> None:
@@ -278,14 +281,14 @@ async def _finish_chat_stream(result: _ChatStreamResult) -> None:
         # memory.strip_tool_summary가 걷어낸다 — [도구] 줄과 동일 취급.
         logged_text = f"{full_text}\n{CANCELLED_LOG_MARKER}" if was_cancelled else full_text
         await common.record_log(result.text, logged_text, final_emo,
-                         user_time=result.data.get("user_time"), ws=result.websocket)
+                         user_time=result.data.get("user_time"), ws=result.websocket, session_id=result.session_id)
         cs._start_memory_worker()
 
 
 async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, conn_key: str,
                                  use_think: bool, is_emotion: bool, valid_paths: list,
                                  recent_logs, memory_block: str, turn=None, req_id: str = "",
-                                 activity_block: str = ""):
+                                 activity_block: str = "", session_id=None):
     """채팅 스트리밍 종착점(스펙 2026-08-31 §3-1) — LLM 델타를 문장으로 잘라
     문장별 TTS→chat_segment, 종료 시 전문 재분석 감정과 함께 chat_end→로그·기억 추출.
 
@@ -293,6 +296,7 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
     chat_end.emotion은 전문 재분석 결과(클라가 표정만 갱신), DB 로그도 최종 감정.
     취소(§3-2): stream_sessions 이벤트 — LLM 중단·잔여 큐 폐기·방출분까지만 로그.
     조용한 모드(보고서 F10): 페이로드 tts:false면 방출기가 합성만 건너뛴다.
+    session_id: 턴 시작 때 읽은 세션 — 로그는 그 세션에 남긴다(스펙 2026-10-08 §4-2, None이면 기록 시점의 현재 세션).
     """
     turn_id, cancel_ev = turn if turn is not None else stream_sessions.begin(conn_key)
     q: queue.Queue = queue.Queue()
@@ -328,6 +332,6 @@ async def _handle_chat_streaming(websocket: WebSocket, data: dict, text: str, co
 
     await _finish_chat_stream(_ChatStreamResult(
         websocket=websocket, data=data, text=text, turn_id=turn_id, req_id=req_id,
-        cancel_ev=cancel_ev, stream_err=stream_err, raw_text=raw_text, emitter=emitter))
+        cancel_ev=cancel_ev, stream_err=stream_err, raw_text=raw_text, emitter=emitter, session_id=session_id))
 
 

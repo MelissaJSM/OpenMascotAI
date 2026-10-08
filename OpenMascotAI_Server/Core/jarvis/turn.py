@@ -805,6 +805,7 @@ async def _prepare_tool_context(websocket: WebSocket, text: str,
                            history_users=_recent_requests(window_pairs),
                            # 직전 주고받음의 답 — 말 되풀이 요청이 답 글 없이 끝나면 그대로 되풀이한다(G50)
                            previous_answer=_previous_answer(window_pairs),
+                           session_id=view_info.get("session_id"),   # 턴 시작 때 읽은 세션 — 기록까지(스펙 2026-10-08 §4-2)
                            tools=tools, tools_tokens=tools_tokens, replay_names=mode.replay_names,
                            valid_paths=valid_paths, messages=messages,
                            # 컨텍스트 가드가 떨굴 수 있는 히스토리 블록(user로 시작하는 묶음)별 메시지 수 —
@@ -1001,7 +1002,8 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
         # toolTurn(도구 왕복 원형)을 되살린다(스펙 2026-09-24 §3). toolTurn 마무리 본문에는 가드 표시를 넣지 않는다.
         await cs._finalize_chat(websocket, data, text, reply_text,
                              extra_log_line=jarvis_tools.summarize_calls(executed),
-                             tool_turn=tool_turn_codec.serialize_tool_turn(turn_msgs, final_text))
+                             tool_turn=tool_turn_codec.serialize_tool_turn(turn_msgs, final_text),
+                             session_id=getattr(ctx, "session_id", None))
 
     except ToolTurnPreempted:
         # 같은 연결에서 새 chat이 들어와 이 턴은 버려진다 — 응답도 로그도 남기지 않는다.
@@ -1373,7 +1375,8 @@ async def _stream_finalize(state: _StreamTurnState) -> None:
         final_text = " ".join(final_segments)
         await common.record_log(state.text, logged_text, final_emo,
                          user_time=state.data.get("user_time"), ws=state.websocket,
-                         tool_turn=tool_turn_codec.serialize_tool_turn(state.turn_msgs, final_text))
+                         tool_turn=tool_turn_codec.serialize_tool_turn(state.turn_msgs, final_text),
+                         session_id=getattr(state.ctx, "session_id", None))
         cs._start_memory_worker()
 
 

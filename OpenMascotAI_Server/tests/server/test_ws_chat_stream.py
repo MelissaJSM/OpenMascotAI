@@ -64,7 +64,7 @@ def env(monkeypatch):
     logged_ws = []
 
     async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None,
-                              tool_turn=None):
+                              tool_turn=None, session_id=None):
         logged.append((user, assistant, emotion))
         logged_ws.append(ws)
 
@@ -303,7 +303,7 @@ def test_missing_req_id_sends_empty_string(env):
 
 def test_cancel_during_context_fetch_skips_llm(env, monkeypatch):
     """스펙 §4-2 — 컨텍스트 준비 중 취소되면 LLM을 태우지 않고 superseded 종결 프레임만 낸다."""
-    def fetch_and_cancel(db, tok, ctx):
+    def fetch_and_cancel(db, tok, ctx, **kw):
         # 준비 단계(DB·RAG) 도중 chat_cancel/새 chat이 도착한 것과 같다 — 턴이 이미 등록돼 있어야 잡힌다
         assert stream_sessions.cancel("c1") is True
         return ([], "")
@@ -320,7 +320,7 @@ def test_cancel_during_context_fetch_skips_llm(env, monkeypatch):
 
 def test_prepare_failure_releases_turn_registry(env, monkeypatch):
     """handle_chat이 진입 즉시 begin한 턴은 준비 단계 예외에도 finally로 정리된다 — 레지스트리 누수 방지."""
-    def boom(db, tok, ctx):
+    def boom(db, tok, ctx, **kw):
         raise RuntimeError("db down")
 
     monkeypatch.setattr(chat.memory, "fetch_chat_context", boom)

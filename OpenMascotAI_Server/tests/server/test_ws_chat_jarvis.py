@@ -70,7 +70,7 @@ def env(monkeypatch):
     tool_turns = []
 
     async def fake_record_log(user, assistant, emotion, user_time=None, assistant_time=None, ws=None,
-                              tool_turn=None):
+                              tool_turn=None, session_id=None):
         logged.append((user, assistant, emotion))
         logged_ws.append(ws)
         tool_turns.append(tool_turn)
