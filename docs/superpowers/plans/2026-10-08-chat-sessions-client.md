@@ -1861,7 +1861,7 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 ---
 ### Task 4: 씬 베이커 — `LogSessionPaneBaker`·`NewConversationCardBaker` + 베이크 실행 + i18n(client)
 
-> 실행 완료(9e060772 + 후속). 실측: 툴바 원래 왼쪽 0 → 밀림 196px, 창 최소 폭 560 → 756(DraggableWindow·WindowResizeGrip 둘 다). 후속에서 코드가 아래 본문과 달라진 점(코드가 정본): `EnsurePane`의 형제 순서는 재베이크 때 옮기지 않는다(멱등 — 씬 바이트 동일 확인); 패널 위 = 툴바 **항목 띠**(28px)의 위(툴바 32px 가운데 정렬 보정 2px), 목록(SessionScroll) 위 = 채팅 영역 위와 같은 높이(`ButtonGap` 상수 대신 `chat.offsetMax.y - pane.offsetMax.y`), 복제한 Content VLG `spacing`은 `RowSpacing = 4`; `ServerFeatureUiBaker.Verify`는 2026-10-07 설정 탭 재정리로 ②(기타 탭 카드) 검사가 더 이상 맞지 않아 ①·③만 본다(기타 탭은 SettingsLayoutBaker·기동 자가 점검이 지킨다).
+> 실행 완료(9e060772 + 후속). 실측: 툴바 원래 왼쪽 0 → 밀림 196px, 창 최소 폭 560 → 756(DraggableWindow·WindowResizeGrip 둘 다). 후속에서 코드가 아래 본문과 달라진 점(코드가 정본): `EnsurePane`의 형제 순서는 재베이크 때 옮기지 않는다(멱등 — 씬 바이트 동일 확인); 패널 위 = 툴바 **항목 띠**(28px)의 위(툴바 32px 가운데 정렬 보정 2px), 목록(SessionScroll) 위 = 채팅 영역 위와 같은 높이(`ButtonGap` 상수 대신 `chat.offsetMax.y - pane.offsetMax.y`), 복제한 Content VLG `spacing`은 `RowSpacing = 4`; `ServerFeatureUiBaker.Verify`는 2026-10-07 설정 탭 재정리로 ②(기타 탭 카드) 검사가 더 이상 맞지 않아 ①·③만 본다(기타 탭은 SettingsLayoutBaker·기동 자가 점검이 지킨다, 옛 검사 본문은 3fac0331). 후속 2(b26b5410): 복제 원본(AllDeleteButton)의 Danger 빨강을 물려받은 "+ 새 대화" 라벨을 `UiTheme.TextPrimary`로(SelfCheck가 색을 못 박는다), 창 최소 폭은 `firstBake` 추정 대신 `MinWindowWidth = 560 + 196 = 756` 상수로 고정(등식 검사), 버튼이 패널 위에 붙음·구분선이 간격 한가운데 검사 추가.
 
 **Files:**
 - Modify: `Assets/Scripts/OpenMascotAI/Editor/LogToolbarBaker.cs` (상수·헬퍼 공개)
