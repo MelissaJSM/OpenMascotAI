@@ -52,7 +52,7 @@
 | 트레이·우클릭 "새 대화 시작" | 확인 카드 유지, 문구만 변경 | 자리 잡은 동선. 카드 삭제는 베이커까지 손대야 해 이득이 없다 |
 | 이름 바꾸기 | 목록 행이 입력칸으로 바뀜(Enter 확정, 포커스 잃으면 취소) | 팝업 하나 덜 만든다 |
 | 빈 세션 | 현재 세션에 로그가 없으면 "새 대화 시작"은 새로 만들지 않음 | 빈 세션 양산 방지 |
-| 세션 전환 처리 | 즉시(연결 큐를 거치지 않음). 진행 중 턴은 시작 때 세션에 기록 | 턴은 시작 때 세션을 들고 끝까지 간다(§4-2) |
+| 세션 전환 처리 | 로그 op와 같은 배선(`ws_loop.HANDLERS`, 연결 큐). 진행 중 턴은 시작 때 세션에 기록 | 리더가 즉답하는 op는 ping·monitoring·tool_result·chat_cancel뿐이고 `log_query`도 큐를 거친다(2026-10-08 코드 확인). 턴은 시작 때 세션을 들고 끝까지 간다(§4-2) |
 | 글래스 | 수정 없음 | 별도 프로젝트. "기록 지우기"가 전체 삭제인 점은 후속 |
 
 ## 3. 데이터 모델 (`Core/db/sql_schema.py`)
@@ -75,10 +75,10 @@
 
 | 테이블 | 변경 |
 |---|---|
-| `logs` | `sessionId INTEGER` 추가. 모든 행이 세션 하나에 속한다(이관 뒤 NULL 없음). 인덱스 `idx_logs_session ON logs(sessionId, id)` 추가(`_INDEX_SQL`) |
+| `logs` | `sessionId INTEGER` 추가. 모든 행이 세션 하나에 속한다(이관 뒤 NULL 없음). 인덱스 `idx_logs_session ON logs(sessionId, userTime DESC, id DESC)` 추가(`_INDEX_SQL`) — `query_logs`의 세션 조건과 최신순 정렬을 한 인덱스로 받는다 |
 | `memoryState` | `current_session_id INTEGER DEFAULT 0` 추가. `window_start_log_id`는 `sessions`로 옮기고 `REMOVED_COLUMNS["memoryState"]`에 넣어 떨어뜨린다(진실은 한 곳) |
 | 시드 | `_SEED_SQL`의 memoryState 시드를 `(id, last_fact_log_id, current_session_id) VALUES (1, 0, 0)`으로 |
-| 백업 | `Core/manager/db_backup.py`의 `_REQUIRED_TABLES`에 `sessions` 추가 |
+| 백업 | `Core/manager/db_backup.py`의 `_REQUIRED_TABLES`에는 넣지 **않는다** — 그 목록은 복원 때 존재를 요구하는 표라 넣으면 세션 이전 백업을 복원할 수 없다. 복원 뒤 `ensure_schema`가 표를 만들고 이관한다 |
 
 ### 3-3. 이관 (`ensure_schema` 안, 멱등, 같은 트랜잭션)
 
@@ -138,8 +138,8 @@
   `record_log`에 세션을 주지 않는다 → 기록 시점의 현재 세션.
 - 기동 프리픽스 워밍업(`prefix_warmup.py`, `persist=False`)은 현재 세션을 읽는다. 전환 뒤 첫 턴은 프리픽스가 맞지 않아
   다시 평가되는데, 지금의 "새 대화 시작" 뒤 첫 턴과 같다.
-- 세션 전환·이름·삭제·목록 op는 로그 op처럼 **즉시** 처리한다(연결 큐를 거치지 않는다). `new_conversation`은 지금처럼
-  큐를 거쳐 진행 중 턴 뒤에 처리한다(기존 테스트·클라 대기 로직 유지).
+- 세션 전환·이름·삭제·목록 op는 로그 op와 같은 배선이다(`ws_loop.HANDLERS` — 연결 큐를 거치므로 진행 중 턴 뒤에 처리된다.
+  리더가 즉답하는 op는 ping·monitoring·tool_result·chat_cancel뿐이다). `new_conversation`도 지금처럼 큐를 거친다.
 
 ### 4-3. 제목 규칙 (`Core/memory/session_service.py`, 순수 함수)
 
@@ -171,8 +171,9 @@
 이어진다. 관찰 행만인 배치 건너뛰기(`MEMORY_SKIP_BATCH_LIMIT`)는 그대로다. 세션을 자주 오가면 배치가 짧아져 LLM 호출이
 늘 수 있다 — 허용한다. lead-in(`_attach_lead_ins`)의 `fetch_log_before`는 같은 세션 안에서만 찾는다.
 
-**추출 중 세션 삭제 가드.** `apply_fact_patch`는 출처를 넣기 전에 `source_log_ids`가 전부 `logs`에 아직 있는지 확인하고
-(`SELECT COUNT(*) FROM logs WHERE id IN (...)`), 하나라도 없으면 롤백·False. 워터마크 CAS 실패와 같은 취급이다
+**추출 중 세션 삭제 가드.** `apply_fact_patch`는 CAS 모드(`expected_watermark`가 주어진 추출기 경로)에서 출처를 넣기 전에
+`source_log_ids`가 전부 `logs`에 아직 있는지 확인하고(`SELECT COUNT(*) FROM logs WHERE id IN (...)`), 하나라도 없으면 롤백·False.
+`expected_watermark=None`(테스트·기억 도구 — 빈 출처)이면 검사하지 않는다. 워터마크 CAS 실패와 같은 취급이다
 (호출부는 실패로 세지 않고 패치만 버린다). "세션을 지우면 거기서 나온 기억도 지워진다"는 약속을 LLM 호출 중의 삭제에도
 지키기 위해서다. 워터마크는 세션 삭제로 되돌리지 않는다(id는 전역 단조 — 지워진 구간은 그냥 건너뛴다).
 
