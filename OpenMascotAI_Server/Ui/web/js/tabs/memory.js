@@ -3,6 +3,10 @@
 // 기억 탭 — 항목별 사실 기억(스펙 2026-09-03 §10).
 //   · 카드 1: 장기기억 사용 토글(설정 적용 시 MEMORY_ENABLE로 저장 — TTS/필터 탭에서 이사) + 현황 + 로그 영역
 //             + 직접 남기는 기억(사용자 메모, 스펙 2026-09-03 user-note §6) — textarea·글자 수·[메모 저장]
+//   · 카드 2: "대화 세션"(스펙 2026-10-08 §7) — 표(제목·마지막 활동·건수·상태 "현재") + 행별 [전환][이름][삭제] + [새 대화 시작][목록 새로고침].
+//     GET/POST /api/sessions, POST /api/sessions/{id}/switch, PUT/DELETE /api/sessions/{id}. 이름은 prompt()(원제목 기본값 — 제목 없는 세션은 빈 칸,
+//     취소·빈 값·그대로면 무시), 삭제는 confirm() 한 번("이 대화와 거기서 추출한 기억이 지워집니다"). 전환·새로·삭제 뒤 refresh()(기억 상태가 바뀐다).
+//     편집 중이면 막는다. [새 대화 시작]은 새 세션을 연다(빈 세션이면 재사용 — created=false 안내). 기억(사실·메모)은 세션과 무관하게 공통.
 //   · 카드 3: 목록 표(분류·내용·상태·출처·갱신) — 행별 [수정](인라인)·[삭제]
 //     (손으로 새 항목을 넣는 추가 폼은 2026-09-07에 제거 — 직접 기억시킬 내용은 카드 1의 메모가 맡는다.
 //      수정으로 '직접 작성'이 된 항목은 그대로 남는다)
@@ -15,10 +19,6 @@
 //   · 메모는 사실 편집 뒤 refresh()마다 다시 읽지만, 저장 안 한 변경(noteLoaded와 다름)이 있으면 덮어쓰지 않는다
 //   · 편집은 메인 서버 재시작 없이 다음 턴부터 반영된다(메인 서버가 매 턴 DB를 읽는다)
 //   · DB 탭이 대화 로그를 초기화하면(window 이벤트 oma:db-changed) 목록을 다시 읽는다 — 옛 행이 남지 않게(보고서 N2)
-//   · 카드 2: "대화 세션"(스펙 2026-10-08 §7) — 표(제목·마지막 활동·건수·상태 "현재") + 행별 [전환][이름][삭제] + [새 대화 시작][목록 새로고침].
-//     GET/POST /api/sessions, POST /api/sessions/{id}/switch, PUT/DELETE /api/sessions/{id}. 이름은 prompt()(현재 제목 기본값, 취소·빈 값이면 무시),
-//     삭제는 confirm() 한 번("이 대화와 거기서 추출한 기억이 지워집니다"). 전환·새로·삭제 뒤 refresh()(기억 상태가 바뀐다). 편집 중이면 막는다.
-//     [새 대화 시작]은 새 세션을 연다(빈 세션이면 재사용 — created=false 안내). 기억(사실·메모)은 세션과 무관하게 공통.
 // EN: Memory tab — long-term memory toggle, user note textarea, a "Conversation sessions" card (list, new, switch, rename,
 //     delete over /api/sessions) and the per-fact table (inline edit/delete, scoped clears) over /api/memory/*.
 //     main.js calls init/applyConfig/collectConfig.
@@ -401,14 +401,16 @@ function onSwitchSession(s, button) {
   });
 }
 
-/** [이름] — prompt()로 새 제목(현재 제목 기본값, 1~40자). 취소·빈 값이면 아무것도 안 한다. PUT /api/sessions/{id}. */
+/** [이름] — prompt()로 새 제목(1~40자). 기본값은 원제목(제목 없는 세션은 빈 칸). 취소·빈 값·그대로면 아무것도 안 한다. PUT /api/sessions/{id}. */
 function onRenameSession(s, button) {
   if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
   if (busy) return;   // 다른 요청이 도는 중이면 묻지도 않는다 — 묻고 나서 withBusy가 조용히 버리면 입력이 헛되다
-  const next = prompt(t("새 제목(1~40자)"), sessionTitle(s));
+  // 원제목 — 서버는 title이 ''일 때만 자동 제목을 채운다. 표시용 "새 대화"를 기본값으로 주면 그냥 확인만 해도 손 제목으로 박혀 자동 제목이 막힌다
+  const raw = String(s.title || "").trim();
+  const next = prompt(t("새 제목(1~40자)"), raw);
   if (next === null) return;
   const cleaned = next.trim();
-  if (!cleaned) return;
+  if (!cleaned || cleaned === raw) return;   // 빈 값·바뀐 게 없으면 헛 PUT·헛 알림 없이 끝
   return withBusy(button, async () => {
     try {
       const out = await api.put(`/api/sessions/${s.id}`, { title: cleaned });

@@ -48,7 +48,7 @@ export function cardHtml() {
     </div>`;
 }
 
-/** [대화 내보내기]를 배선하고 세션 드롭다운을 채운다(열 때마다 다시 읽는다 — 새 세션이 생겼을 수 있다). opts.report(message, css) — 결과 한 줄. */
+/** [대화 내보내기]를 배선하고 세션 드롭다운을 채운다(포커스할 때마다 다시 읽는다 — 새 세션이 생겼을 수 있다). opts.report(message, css) — 결과 한 줄. */
 export function init(opts = {}) {
   if (typeof opts.report === "function") report = opts.report;
   document.getElementById("sql-chat-export").addEventListener("click", onExport);
@@ -57,14 +57,14 @@ export function init(opts = {}) {
   loadSessions();
 }
 
-/** GET /api/sessions로 드롭다운을 "전체" + 세션(최근 활동 순)으로 다시 채운다. 고른 값은 유지. 실패하면 "전체"만 남긴다(내보내기는 된다). */
+/** GET /api/sessions로 드롭다운을 "전체" + 세션(최근 활동 순)으로 다시 채운다. 고른 값은 유지. 첫 조회가 실패하면 "전체"만, 이후 실패는 이전 목록을 유지한다(내보내기는 된다). */
 async function loadSessions() {
   const sel = document.getElementById("sql-chat-session");
   if (!sel) return;
-  const keep = sel.value;
   try {
     const out = await api.get("/api/sessions");
     if (!out.ok) return;
+    const keep = sel.value;   // 응답이 온 뒤에 읽는다 — 요청이 도는 동안 사용자가 고른 값을 옛 값으로 되돌리지 않게
     sel.textContent = "";
     const all = document.createElement("option");
     all.value = "";
@@ -79,7 +79,7 @@ async function loadSessions() {
     }
     if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
   } catch (_err) {
-    /* 드롭다운은 "전체"만 — 내보내기 자체는 된다 */
+    /* 첫 조회면 "전체"만, 이후면 이전 목록 그대로 — 내보내기 자체는 된다 */
   }
 }
 

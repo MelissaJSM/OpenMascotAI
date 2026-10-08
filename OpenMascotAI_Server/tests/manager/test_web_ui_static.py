@@ -233,7 +233,7 @@ def test_memory_tab_contract():
                    'id="mem-note"', "mem-note-save", "mem-note-count",   # 직접 남기는 기억(사용자 메모)
                    '"/api/sessions"', "`/api/sessions/${", "/switch`",                 # 대화 세션 카드(스펙 2026-10-08 §7)
                    "mem-session-grid", "mem-session-refresh", "mem-session-stats", "current_session_id",
-                   "prompt(", "현재 대화의 경계",
+                   'prompt(t("새 제목(1~40자)")', "next === null", "현재 대화의 경계",
                    "mem-new-conversation", "created",                                   # 새 대화 시작은 카드로 이사, created=false 안내
                    '"/api/memory/note"', "api.put(", "noteLoaded"):      # 저장 안 한 변경 보호(dirty 가드)
         assert needle in src, f"{needle} 누락"
