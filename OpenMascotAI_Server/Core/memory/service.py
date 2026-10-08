@@ -165,7 +165,7 @@ def start_new_conversation() -> dict:
     """현재 세션이 비어 있으면 재사용, 아니면 새 세션(스펙 2026-10-08 §4-1) — {ok, error, session_id, created, boundary_log_id}.
     기록·사실·추출 워터마크는 그대로다.
     관리 API(POST /api/memory/new-conversation, 기억 탭)와 메인 서버 WS op new_conversation(handlers/conversation)이 같이 쓴다.
-    메인 서버는 다음 턴에 DB 경계를 다시 읽으므로 어느 쪽에서 불러도 다음 턴부터 반영된다(뷰 시작점도 그때 버린다)."""
+    메인 서버는 턴마다 현재 세션 포인터를 다시 읽으므로 어느 쪽에서 불러도 다음 턴부터 반영된다."""
     from Core.db.sql import DatabaseManager
     try:
         db = DatabaseManager()

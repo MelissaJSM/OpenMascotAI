@@ -243,12 +243,14 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
 
     def start_new_conversation(self):
         """새 대화 시작(스펙 2026-10-08 §4-1) — 현재 세션에 로그가 하나도 없으면 그대로 두고({created: False}), 아니면 빈 세션을
-        만들어 현재로 둔다. boundary_log_id는 호환용(그 시점 MAX(logs.id) — 구 클라·웹 알림 문구). 기록·사실·추출 워터마크·
-        옛 세션의 경계는 그대로다. 반환 {session_id, created, boundary_log_id}, 실패 None."""
+        만들어 현재로 둔다. 쓰기 잠금(BEGIN IMMEDIATE) 안에서 세어 겹친 요청이 빈 세션을 두 개 만들지 않는다. boundary_log_id는
+        호환용(그 시점 MAX(logs.id) — 구 클라·웹 알림 문구). 기록·사실·추출 워터마크·옛 세션의 경계는 그대로다.
+        반환 {session_id, created, boundary_log_id}, 실패 None."""
         cur = self._cursor()
         if cur is None:
             return None
         try:
+            cur.execute("BEGIN IMMEDIATE")   # COUNT→INSERT를 한 쓰기 잠금 안에 — 겹친 요청은 뒤에 와서 빈 세션을 재사용한다(스펙 §4-1)
             sid = self._ensure_current_session(cur)
             count = cur.execute("SELECT COUNT(*) FROM logs WHERE sessionId = ?", (sid,)).fetchone()[0]
             boundary = int(cur.execute("SELECT COALESCE(MAX(id), 0) FROM logs").fetchone()[0])

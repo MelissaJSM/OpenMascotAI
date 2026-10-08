@@ -326,3 +326,19 @@ def test_delete_all_logs_wipes_every_session_and_leaves_one_empty(db):
     assert [f["origin"] for f in db.fetch_facts()] == ["user"]
     assert db.fetch_memory_state() == {"current_session_id": 3, "window_start_log_id": 0, "last_fact_log_id": 0}
     assert _raw().execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1
+
+
+def test_pointer_repair_prefers_the_most_recently_used_session(db, ticking_clock, monkeypatch):
+    """현재 세션을 지우면 id가 큰 세션이 아니라 마지막에 기록한 세션으로 간다(updated_at DESC, id DESC)."""
+    monkeypatch.setattr("Core.db.sql_sessions.auto_backup.before_destructive", lambda reason: None)
+    db.insert_log("u1", "a1", "neutral")                          # 세션 1
+    db.start_new_conversation()
+    db.insert_log("u2", "a2", "neutral")                          # 세션 2
+    db.start_new_conversation()
+    db.insert_log("u3", "a3", "neutral")                          # 세션 3 = 현재
+    assert db.switch_session(1) is True
+    db.insert_log("u4", "a4", "neutral")                          # 세션 1이 가장 최근에 쓰였다
+    assert db.switch_session(3) is True
+    out = db.delete_session(3)
+    assert out["ok"] is True and out["current_session_id"] == 1    # 2(id가 더 큼)가 아니라 1
+    assert db.fetch_memory_state()["current_session_id"] == 1
