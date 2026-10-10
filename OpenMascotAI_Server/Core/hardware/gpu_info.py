@@ -11,6 +11,14 @@
 # (VK_PHYSICAL_DEVICE_TYPE_CPU, llvmpipe 등)는 목록에서 빼되 인덱스는
 # 건너뛴 채 유지한다.
 #
+# 같은 물리 GPU가 두 번 열거되면(그래픽 드라이버의 Vulkan ICD가 두 경로로 등록된 PC —
+# 2026-10-10 윈도우 서버 새 설치 실측: 모든 GPU 선택 칸에 같은 카드가 2개씩) 유효한
+# deviceUUID가 같은 뒤 장치는 빼고 먼저 열거된 인덱스만 남긴다(_duplicate_of). 그대로 두면
+# 첫 설치 기본값(외장 전부 체크)이 GGML_VK_VISIBLE_DEVICES=0,1처럼 한 카드를 두 장으로 넘겨
+# llama-server가 같은 카드에 층을 나누고, CUDA 판정은 두 ICD 중 낮은 드라이버 버전을 본다.
+# llama.cpp(ggml-vulkan)도 가시성 env 없이 뜰 때 같은 규칙(deviceUUID)으로 하나만 쓴다.
+# 뺀 사실은 (남긴, 뺀) 인덱스 쌍마다 한 번 System 로그에 남겨 드라이버 정리를 안내한다.
+#
 # 스레드 계약: 전역 세션 상태(_INSTANCE·vram_usage의 PDH/NVML 핸들)를 여러 스레드가
 # 공유한다 — 메인 서버는 to_thread 워커(monitoring·/hb/state)와 워밍업 스레드(onnx_device),
 # 관리 서버는 asyncio.to_thread 워커 여럿이 동시에 부른다. 그래서 get_all_vram_info
@@ -22,15 +30,18 @@
 # EN: Vulkan-based GPU enumeration and total VRAM via ctypes (vendor-neutral, Windows/Linux).
 #     gpu_id follows vkEnumeratePhysicalDevices order (same as GGML_VK_VISIBLE_DEVICES); live usage/load
 #     comes from vram_usage. get_all_vram_info() is the single entry point, serialized by _LOCK.
+#     A physical GPU enumerated twice (two registered ICD paths for one driver) is listed once — the first
+#     index wins, later devices with the same valid deviceUUID are dropped and logged once per pair.
 # ──────────────────────────────────────────────────────────────────────────────
 import ctypes
 import logging
 import sys
 import threading
 import uuid as _uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from Core.hardware import vram_usage
+from Core.hardware.nvidia_driver import NVIDIA_VENDOR_ID, decode_nvidia_driver
 from Core.runtime.ui_text import exc_text, ui_text
 
 logger = logging.getLogger("system.gpu_info")
@@ -198,6 +209,7 @@ if _HAS_VULKAN:
 # ── 세션 상태 ────────────────────────────────────────────────────────────────
 _LAST_GPU_ERROR: str | None = None
 _DEVICE_ERRORS: Dict[int, str] = {}
+_DUP_WARNED: Set[Tuple[int, int]] = set()  # 로그를 남긴 (남긴 인덱스, 뺀 인덱스) 중복 쌍 — 1초 폴링 도배 방지
 _PCI_EXT_CACHE: Dict[int, bool] = {}  # 장치별 VK_EXT_pci_bus_info 지원 여부 캐시
 _INSTANCE: Optional[ctypes.c_void_p] = None
 _PROPS2_FN = None  # vkGetPhysicalDeviceProperties2 포인터 (1.0 전용 환경이면 None)
@@ -297,6 +309,7 @@ def _reset_instance():
     _PROPS2_FN = None
     _PCI_EXT_CACHE.clear()
     _DEVICE_ERRORS.clear()
+    _DUP_WARNED.clear()
 
 
 def _enumerate_devices() -> List[ctypes.c_void_p]:
@@ -410,6 +423,43 @@ def _build_info(index: int, raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     }
 
 
+def _duplicate_of(raw: Dict[str, Any], index: int,
+                  seen: Dict[bytes, Tuple[int, Dict[str, Any]]]) -> Optional[Tuple[int, Dict[str, Any]]]:
+    """이 장치가 이미 목록에 있는 물리 GPU와 같은 것이면 먼저 열거된 (인덱스, 원시 정보)를, 아니면 None을 돌려주며
+    seen에 등록한다. 같은 장치 판정은 유효한(전부 0이 아닌) deviceUUID가 같은지로만 한다 — 같은 이름의 카드
+    두 장은 UUID가 다르고, UUID가 없는 장치(1.0 로더·일부 드라이버)는 판정할 수 없어 늘 다른 장치로 본다."""
+    dev_uuid = raw.get("uuid")
+    if not dev_uuid or not any(dev_uuid):
+        return None
+    key = bytes(dev_uuid)
+    first = seen.get(key)
+    if first is None:
+        seen[key] = (index, raw)
+    return first
+
+
+def _driver_label(raw: Dict[str, Any]) -> str:
+    """로그용 드라이버 버전 — NVIDIA는 "596.72"처럼 풀고, 그 외 벤더는 원시값(벤더별 인코딩이라 그대로)."""
+    ver = int(raw.get("driver_version") or 0)
+    if int(raw.get("vendor_id") or 0) == NVIDIA_VENDOR_ID:
+        major, minor = decode_nvidia_driver(ver)
+        return f"{major}.{minor:02d}"
+    return str(ver)
+
+
+def _warn_duplicate(index: int, raw: Dict[str, Any], first: int, first_raw: Dict[str, Any]) -> None:
+    """같은 물리 GPU가 두 번 열거된 사실을 (남긴, 뺀) 인덱스 쌍마다 한 번만 System 로그에 남긴다 — 관리 패널
+    모니터링 탭에 그대로 보이므로 확인 방법(vulkaninfo·로더 디버그)까지 적는다."""
+    key = (first, index)
+    if key in _DUP_WARNED:
+        return
+    _DUP_WARNED.add(key)
+    logger.warning(
+        f"GPU {index}({raw['name']}, 드라이버 {_driver_label(raw)})는 GPU {first}(드라이버 {_driver_label(first_raw)})와 "
+        f"같은 장치입니다(Vulkan deviceUUID 동일) — 그래픽 드라이버가 두 경로로 등록된 것 같습니다. 목록에는 GPU {first}만 둡니다. "
+        f"'vulkaninfo --summary'에 같은 카드가 두 번 보이면 VK_LOADER_DEBUG=driver 출력의 ICD 경로로 남은 등록을 찾아 지우세요")
+
+
 def get_all_vram_info() -> List[Dict[str, Any]]:
     """모든 GPU의 정보 dict 목록(_build_info 형식 + gpu_used/gpu_load)을 돌려준다 — 이 모듈의 유일한 진입점.
 
@@ -422,7 +472,8 @@ def get_all_vram_info() -> List[Dict[str, Any]]:
 
 def _get_all_vram_info_locked() -> List[Dict[str, Any]]:
     """get_all_vram_info의 본체(_LOCK 보유 상태). 장치별 조회 실패는 그 장치만 빼고 계속하며,
-    열거 자체가 실패하면 인스턴스를 닫아 다음 호출에서 재초기화한다."""
+    열거 자체가 실패하면 인스턴스를 닫아 다음 호출에서 재초기화한다. 같은 물리 GPU가 두 번 열거되면
+    먼저 나온 것만 남긴다(상단 인덱스 계약·_duplicate_of)."""
     global _LAST_GPU_ERROR
     infos: List[Dict[str, Any]] = []
     if not _HAS_VULKAN:
@@ -433,6 +484,7 @@ def _get_all_vram_info_locked() -> List[Dict[str, Any]]:
         devices = _enumerate_devices()
         failed = 0
         raws: List[Dict[str, Any]] = []
+        seen_uuid: Dict[bytes, Tuple[int, Dict[str, Any]]] = {}   # 유효한 deviceUUID → 먼저 열거된 (인덱스, 원시 정보)
         for i, dev in enumerate(devices):
             # GPU 하나가 이상 상태여도 나머지 GPU는 계속 나열한다 —
             # _build_info까지 같은 try에 넣어야 가공 단계 예외도 이 장치만
@@ -448,9 +500,14 @@ def _get_all_vram_info_locked() -> List[Dict[str, Any]]:
                 failed += 1
                 continue
             _DEVICE_ERRORS.pop(i, None)
-            if info is not None:
-                infos.append(info)
-                raws.append(raw)
+            if info is None:
+                continue
+            first = _duplicate_of(raw, i, seen_uuid)
+            if first is not None:
+                _warn_duplicate(i, raw, first[0], first[1])
+                continue
+            infos.append(info)
+            raws.append(raw)
         if infos:
             keys = [{"uuid": r.get("uuid"), "luid": r.get("luid"), "pci": r.get("pci")}
                     for r in raws]

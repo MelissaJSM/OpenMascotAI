@@ -11,6 +11,7 @@
 # 사용량 provider(vram_usage)를 monkeypatch로 대체한다. ctypes 실호출부는
 # 실 GPU 스모크로만 검증한다.
 # ──────────────────────────────────────────────────────────────────────────────
+import hashlib
 from types import SimpleNamespace
 
 import pytest
@@ -26,14 +27,17 @@ def _reset_vulkan_state(monkeypatch):
     monkeypatch.setattr(gpu_info, "_LAST_GPU_ERROR", None, raising=False)
     gpu_info._DEVICE_ERRORS.clear()
     gpu_info._PCI_EXT_CACHE.clear()
+    gpu_info._DUP_WARNED.clear()
 
 
 def _discrete(name="NVIDIA GeForce RTX 4090", total_mb=24576):
     """discrete GPU의 _query_device 원시 dict를 만든다.
-    두 번째 힙(공유 메모리)은 DEVICE_LOCAL이 아니므로 총량 후보에서 빠져야 한다."""
+    두 번째 힙(공유 메모리)은 DEVICE_LOCAL이 아니므로 총량 후보에서 빠져야 한다.
+    deviceUUID는 이름에서 만든다 — 같은 이름으로 두 번 부르면 '같은 카드가 두 번 열거된' 상황이고,
+    다른 이름은 다른 카드다(중복 제거가 UUID로만 판정하므로)."""
     return {"name": name, "device_type": 2,
             "heaps": [(total_mb * MB, True), (16384 * MB, False)],
-            "uuid": bytes(range(16)),
+            "uuid": hashlib.md5(name.encode("utf-8")).digest(),
             "luid": b"\x41\xf7\x00\x00\x00\x00\x00\x00",
             "pci": "0000:01:00.0",
             "vendor_id": 0x10DE, "device_id": 0x2684,
@@ -188,6 +192,66 @@ def test_cpu_software_device_filtered_but_index_kept(fake_vulkan):
     assert [g["gpu_id"] for g in infos] == [1]
     assert len(fake_vulkan.usage_keys) == 1  # 걸러진 장치는 사용량 조회 대상도 아니다
     assert gpu_info.get_gpu_status() is None  # 필터링은 실패가 아니다
+
+
+def test_same_physical_gpu_enumerated_twice_is_listed_once(fake_vulkan, caplog):
+    """실측 회귀(2026-10-10, 윈도우 서버 새 설치): 그래픽 드라이버의 Vulkan ICD가 두 경로로 등록돼 같은 카드가
+    두 번 열거되자 모든 GPU 선택 칸에 같은 카드가 2개씩 보였다. deviceUUID가 같은 뒤 장치는 빼고 먼저 열거된
+    인덱스만 남긴다 — llama.cpp(ggml-vulkan)도 가시성 env 없이 뜰 때 같은 규칙으로 하나만 쓴다."""
+    first = _discrete("NVIDIA GeForce RTX 4090")
+    again = _discrete("NVIDIA GeForce RTX 4090")
+    again["driver_version"] = (581 << 22) | (10 << 14)   # 다른 드라이버 빌드의 ICD가 같은 카드를 또 열거
+    other = _discrete("AMD Radeon RX 7900 XTX", total_mb=24560)
+    fake_vulkan.devices = [first, again, other]
+    fake_vulkan.usages = [1024, 512]
+
+    with caplog.at_level("WARNING", logger="system.gpu_info"):
+        infos = gpu_info.get_all_vram_info()
+
+    assert [g["gpu_id"] for g in infos] == [0, 2]       # 뒤 중복은 빠지고 gpu_id는 열거 인덱스 그대로(GGML_VK_VISIBLE_DEVICES 계약)
+    assert [g["gpu_used"] for g in infos] == [1024, 512]
+    assert len(fake_vulkan.usage_keys) == 2              # 사용량 조회도 남은 장치만
+    assert gpu_info.get_gpu_status() is None             # 중복 제거는 실패가 아니다
+    dup_logs = [r.message for r in caplog.records if "같은 장치" in r.message]
+    assert len(dup_logs) == 1
+    assert "GPU 1(" in dup_logs[0] and "GPU 0(" in dup_logs[0]
+    assert "581.10" in dup_logs[0] and "580.88" in dup_logs[0]   # 어느 드라이버 등록이 남았는지 알 수 있게 둘 다 적는다
+
+
+def test_duplicate_gpu_warning_logged_once_per_pair(fake_vulkan, caplog):
+    """1초 폴링이 같은 경고를 매 틱 남기지 않는다 — (남긴, 뺀) 인덱스 쌍마다 한 번."""
+    fake_vulkan.devices = [_discrete(), _discrete()]
+
+    with caplog.at_level("WARNING", logger="system.gpu_info"):
+        gpu_info.get_all_vram_info()
+        gpu_info.get_all_vram_info()
+
+    assert sum("같은 장치" in r.message for r in caplog.records) == 1
+    assert [g["gpu_id"] for g in gpu_info.get_all_vram_info()] == [0]
+
+
+def test_two_cards_of_the_same_model_are_both_listed(fake_vulkan):
+    """같은 모델 두 장(이름 같음, UUID 다름)은 중복이 아니다 — 이름으로 합치면 안 된다."""
+    a = _discrete("NVIDIA GeForce RTX 4090")
+    b = _discrete("NVIDIA GeForce RTX 4090")
+    b["uuid"] = bytes(range(16, 32))
+    b["luid"] = b"\x42\xf7\x00\x00\x00\x00\x00\x00"
+    fake_vulkan.devices = [a, b]
+
+    infos = gpu_info.get_all_vram_info()
+
+    assert [g["gpu_id"] for g in infos] == [0, 1]
+    assert gpu_info._DUP_WARNED == set()
+
+
+def test_devices_without_valid_uuid_are_never_merged(fake_vulkan):
+    """UUID가 없거나(1.0 로더) 전부 0인 드라이버는 같은 장치인지 알 수 없다 — 이름이 같아도 전부 나열한다(실제 두 장일 수 있다)."""
+    devices = [_discrete("NVIDIA GeForce RTX 3090") for _ in range(4)]
+    devices[0]["uuid"] = devices[1]["uuid"] = None
+    devices[2]["uuid"] = devices[3]["uuid"] = bytes(16)
+    fake_vulkan.devices = devices
+
+    assert [g["gpu_id"] for g in gpu_info.get_all_vram_info()] == [0, 1, 2, 3]
 
 
 def test_usage_provider_missing_reports_none(fake_vulkan):

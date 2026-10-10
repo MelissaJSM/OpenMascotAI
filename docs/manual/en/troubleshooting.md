@@ -72,6 +72,16 @@ Most likely **Estimated VRAM** in the LLM tab is close to or over your capacity.
 
 In a hurry, halve the context first. It is the fastest win. If it fails even though the estimate shows room, another program (a game, or hardware acceleration in a browser) is using the memory. Look at GPU usage in the Monitoring tab before starting the server.
 
+## The same graphics card is listed twice
+
+If the GPU pickers (LLM, voice, emotion and speech-recognition tabs) and the Monitoring tab show one card as two entries, the graphics driver is registered with Vulkan under two paths. It usually happens after a fresh Windows install where the driver was installed twice (Windows Update put one in first, then you installed over it). You do not actually have two cards.
+
+The server drops the later entry it has confirmed to be the same card and shows it once. When it does, a yellow line containing `같은 장치입니다` (same device) appears in the System log of the Monitoring tab. It is still worth cleaning up the driver registration.
+
+1. Run `vulkaninfo --summary` in a command prompt. If the same card appears as both `GPU0` and `GPU1` with the same `deviceUUID`, this is the case
+2. Reinstall the graphics driver with the **clean install** option (NVIDIA installer: Custom → Perform a clean installation). The old registration is removed with it
+3. If it still appears twice, type `set VK_LOADER_DEBUG=driver` in the same window and run `vulkaninfo --summary` again. Of the two paths in the `Found ICD manifest file` lines, find the one that is not the current driver and delete the value with that path as its name under `HKEY_LOCAL_MACHINE\SOFTWARE\Khronos\Vulkan\Drivers` in the registry, then restart the control panel
+
 ## No sound
 
 1. In the control panel's **Voice/Emotion/Search** tab, check **Use TTS** is not `No`. **On a fresh install it is `No`**
