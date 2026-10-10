@@ -74,13 +74,14 @@ In a hurry, halve the context first. It is the fastest win. If it fails even tho
 
 ## The same graphics card is listed twice
 
-If the GPU pickers (LLM, voice, emotion and speech-recognition tabs) and the Monitoring tab show one card as two entries, the graphics driver is registered with Vulkan under two paths. It usually happens after a fresh Windows install where the driver was installed twice (Windows Update put one in first, then you installed over it). You do not actually have two cards.
+If the GPU pickers (LLM, voice, emotion and speech-recognition tabs) and the Monitoring tab show one card as two entries, two graphics driver packages are installed and each is registered with Vulkan. Every package enumerates all cards again, so each card shows up twice. It happens after a fresh Windows install where the driver was installed twice (Windows Update put one in first, then you installed over it), or when you have several cards and Windows Update picked a different package for each. You do not actually have two cards.
 
-The server drops the later entry it has confirmed to be the same card and shows it once. When it does, a yellow line containing `같은 장치입니다` (same device) appears in the System log of the Monitoring tab. It is still worth cleaning up the driver registration.
+The server drops the later entry it has confirmed to be the same card and shows it once. When it does, a yellow line containing `같은 장치입니다` (same device) appears in the System log of the Monitoring tab. You can leave it like that; if you want to clean it up, follow these steps.
 
-1. Run `vulkaninfo --summary` in a command prompt. If the same card appears as both `GPU0` and `GPU1` with the same `deviceUUID`, this is the case
-2. Reinstall the graphics driver with the **clean install** option (NVIDIA installer: Custom → Perform a clean installation). The old registration is removed with it
-3. If it still appears twice, type `set VK_LOADER_DEBUG=driver` in the same window and run `vulkaninfo --summary` again. Of the two paths in the `Found ICD manifest file` lines, find the one that is not the current driver and delete the value with that path as its name under `HKEY_LOCAL_MACHINE\SOFTWARE\Khronos\Vulkan\Drivers` in the registry, then restart the control panel
+1. Run `vulkaninfo --summary` in a command prompt. If the same card appears as both `GPU0` and `GPU1` with the same `deviceUUID`, this is the case. A reboot does not change it
+2. Type `set VK_LOADER_DEBUG=driver` in the same window and run `vulkaninfo --summary` again. The `Found ICD manifest file` lines show the two registration paths
+3. If both paths are different driver folders under `DriverStore\FileRepository`, two packages are installed. Reinstall the graphics driver with the **clean install** option (NVIDIA installer: Custom → Perform a clean installation) so only one remains. If Windows Update brings the second package back, leave it. The server filters it
+4. If one path is an old registration under `HKEY_LOCAL_MACHINE\SOFTWARE\Khronos\Vulkan\Drivers` in the registry, delete the value with that path as its name and restart the control panel
 
 ## No sound
 
