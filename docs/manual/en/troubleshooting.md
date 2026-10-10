@@ -80,7 +80,7 @@ The server drops the later entry it has confirmed to be the same card and shows 
 
 1. Run `vulkaninfo --summary` in a command prompt. If the same card appears as both `GPU0` and `GPU1` with the same `deviceUUID`, this is the case. A reboot does not change it
 2. Type `set VK_LOADER_DEBUG=driver` in the same window and run `vulkaninfo --summary` again. The `Found ICD manifest file` lines show the two registration paths
-3. If both paths are different driver folders under `DriverStore\FileRepository`, two packages are installed. Reinstall the graphics driver with the **clean install** option (NVIDIA installer: Custom → Perform a clean installation) so only one remains. If Windows Update brings the second package back, leave it. The server filters it
+3. If both paths are different driver folders under `DriverStore\FileRepository`, two packages are installed. If the two folders hold different driver versions, an old install is left behind: reinstall the graphics driver with the **clean install** option (NVIDIA installer: Custom → Perform a clean installation). If the versions are the same, your cards differ in model or vendor and the installer picked a different setup file (INF) for each, so a reinstall gives the same result. Leave it. The server filters it
 4. If one path is an old registration under `HKEY_LOCAL_MACHINE\SOFTWARE\Khronos\Vulkan\Drivers` in the registry, delete the value with that path as its name and restart the control panel
 
 ## No sound
