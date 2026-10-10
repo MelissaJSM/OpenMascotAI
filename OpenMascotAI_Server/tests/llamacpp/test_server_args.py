@@ -263,10 +263,8 @@ def test_total_context_at_the_shipped_default():
     assert llm_total_context(sql_schema.DEFAULT_SLOT_CONTEXT) == 26624
 
 
-def test_main_gpu_flag_only_when_given():
-    """--main-gpu는 호출자가 넘길 때만 붙는다 (row 분할에서 KV 캐시를 둘 장치 지정)."""
-    base = _base_kwargs(split_mode="row")
-    args = build_server_args(**base, main_gpu=0)
-    assert args[args.index("--split-mode") + 1] == "row"
-    assert args[args.index("--main-gpu") + 1] == "0"
-    assert "--main-gpu" not in build_server_args(**base)
+def test_split_mode_tensor_passes_through_without_main_gpu():
+    """텐서 병렬은 --split-mode tensor 그대로 — 옛 row 분할이 KV를 둘 장치로 넘기던 --main-gpu는 더 붙이지 않는다."""
+    args = build_server_args(**_base_kwargs(split_mode="tensor"))
+    assert args[args.index("--split-mode") + 1] == "tensor"
+    assert "--main-gpu" not in args

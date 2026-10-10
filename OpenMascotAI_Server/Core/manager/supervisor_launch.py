@@ -325,16 +325,17 @@ class SupervisorLaunchMixin:
         tensor_split_str = gpu_config.select_active_tensor_split(
             str(server_config.LLM.GPU_INDEX), str(server_config.LLM.GPU_SPLIT)
         )
-        # 분할 모드: row(텐서 병렬)는 CUDA + 활성 GPU 2장 이상에서만 — Vulkan은 row 분할(split buffer)
-        # 미구현으로 즉사한다(RTX 3090 x2 실사례 "does not support split buffers"). 스펙 2026-09-07 §4-3.
+        # 분할 모드: tensor(텐서 병렬)는 CUDA + 활성 GPU 2장 이상에서만(스펙 2026-09-07 §4-3의 row 규칙을 이어받음).
+        # 옛 row는 b10903 CUDA 빌드가 카드 1장에서도 "does not support split buffers"로 즉사해(2026-10-10 윈도우 서버
+        # RTX 3090×2 실사례 + 개발 PC 재현) normalize가 tensor로 읽는다. tensor를 모르는 옛 빌드는 인자 거부로 멈추고
+        # 진단(failure_diagnosis _LLAMA_ARG_RULE)이 llama.cpp 갱신을 안내한다 — 자동 폴백은 두지 않는다(사용자 결정).
         if active_gpu_count is None:
             active_gpu_count = len({t.strip() for t in str(server_config.LLM.GPU_INDEX).split(",")
                                     if t.strip().isdecimal()})
         wanted = gpu_config.normalize_split_mode(getattr(server_config.LLM, "SPLIT_MODE", "layer"))
         split_mode = gpu_config.effective_split_mode(wanted, backend_name, active_gpu_count)
-        if wanted == "row" and split_mode != "row":
-            logger.warning("row 분할은 CUDA + GPU 2장 이상에서만 지원 — layer로 실행합니다")
-        main_gpu = 0 if split_mode == "row" else None
+        if wanted == "tensor" and split_mode != "tensor":
+            logger.warning("텐서 병렬은 CUDA + GPU 2장 이상에서만 지원 — 레이어 분할로 실행합니다")
         cache_type = gpu_config.normalize_cache_type(str(server_config.LLM.CACHE_QUANT))
         gpu_layers = int(getattr(server_config.LLM, "GPU_LAYERS", -1))
         n_threads = int(server_config.LLM.CPU_THREADS) if str(server_config.LLM.CPU_THREADS).isdigit() else 1
@@ -377,7 +378,6 @@ class SupervisorLaunchMixin:
             mtp_path=mtp_path,
             swa_full=bool(getattr(server_config.LLM, "SWA_FULL", False)),
             api_key=llm_api_key,
-            main_gpu=main_gpu,
         )
         return llama_args, llm_cwd
 

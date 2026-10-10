@@ -116,8 +116,9 @@ _RULES = (
     (_rx(r"no cuda-capable device is detected", r"cudaErrorNoDevice"),
      "CUDA에서 사용할 GPU를 찾지 못함",
      "LLM 탭의 GPU 선택이 NVIDIA인지, 드라이버가 정상인지 확인하거나 실행 백엔드를 Vulkan으로 바꾸세요"),
+    # 옛 row 분할의 split buffer — 서버는 2026-10-10부터 row를 넘기지 않지만(tensor로 대체) 옛 서버·수동 인자 대비로 남긴다.
     (_rx(r"does not support split buffers"),
-     "현재 백엔드는 행 분할(텐서 병렬)을 지원하지 않음",
+     "현재 백엔드는 이 분할 방식(split buffer)을 지원하지 않음",
      "LLM 탭에서 분할 방식을 레이어로 바꾸세요"),
     (_rx(r"failed to load model", r"gguf_init_from_file", r"invalid magic",
          r"failed to open gguf"),

@@ -77,33 +77,41 @@ def test_normalize_backend_defaults_to_auto_when_none():
 
 
 def test_normalize_split_mode_passthrough_valid():
-    assert normalize_split_mode("row") == "row"
+    assert normalize_split_mode("tensor") == "tensor"
 
 
 def test_normalize_split_mode_case_insensitive():
-    assert normalize_split_mode("ROW") == "row"
+    assert normalize_split_mode("TENSOR") == "tensor"
+
+
+def test_normalize_split_mode_reads_legacy_row_as_tensor():
+    """옛 행 분할(row)은 b10903 CUDA 빌드에서 카드 1장에서도 'does not support split buffers'로 즉사한다
+    (2026-10-10 윈도우 서버 RTX 3090×2 실사례 + 개발 PC 재현) — 저장된 row는 후속 방식인 tensor로 읽는다."""
+    assert normalize_split_mode("row") == "tensor"
+    assert normalize_split_mode(" Row ") == "tensor"
 
 
 def test_normalize_split_mode_defaults_to_layer_when_unknown():
-    assert normalize_split_mode("tensor") == "layer"
+    assert normalize_split_mode("none") == "layer"
 
 
 def test_normalize_split_mode_defaults_to_layer_when_empty():
     assert normalize_split_mode("") == "layer"
 
 
-def test_effective_split_mode_row_on_cuda_multi_gpu():
-    assert effective_split_mode("row", "cuda", 2) == "row"
-    assert effective_split_mode("row", "cuda", 3) == "row"
+def test_effective_split_mode_tensor_on_cuda_multi_gpu():
+    assert effective_split_mode("tensor", "cuda", 2) == "tensor"
+    assert effective_split_mode("tensor", "cuda", 3) == "tensor"
+    assert effective_split_mode("row", "cuda", 2) == "tensor"     # 옛 저장값도 같은 판정
 
 
-def test_effective_split_mode_demotes_row_on_single_gpu():
-    assert effective_split_mode("row", "cuda", 1) == "layer"
+def test_effective_split_mode_demotes_tensor_on_single_gpu():
+    assert effective_split_mode("tensor", "cuda", 1) == "layer"
 
 
-def test_effective_split_mode_demotes_row_on_vulkan():
-    """Vulkan은 row 분할(split buffer) 미구현이라 그대로 넘기면 기동이 즉사한다."""
-    assert effective_split_mode("row", "vulkan", 2) == "layer"
+def test_effective_split_mode_demotes_tensor_on_vulkan():
+    """Vulkan 2장 텐서 병렬은 실측이 없어 CUDA에서만 허용한다 — 그대로 넘기지 않고 layer로."""
+    assert effective_split_mode("tensor", "vulkan", 2) == "layer"
 
 
 def test_effective_split_mode_keeps_layer():

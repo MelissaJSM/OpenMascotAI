@@ -274,7 +274,7 @@ def test_ttsfilter_no_longer_owns_the_memory_toggle():
 def test_llm_tab_has_backend_and_split_mode_controls():
     src = _read("tabs/llm.js")
     for needle in ('id="llm-backend"', 'value="auto"', 'value="vulkan"', 'value="cuda"',
-                   'id="llm-split-mode"', 'value="layer"', 'value="row"',
+                   'id="llm-split-mode"', 'value="layer"', 'value="tensor"',
                    "BACKEND:", "SPLIT_MODE:", 'has("BACKEND")', 'has("SPLIT_MODE")',
                    "cuda_supported", "llm-backend-active", 'on("status"'):
         assert needle in src, f"{needle} 누락"

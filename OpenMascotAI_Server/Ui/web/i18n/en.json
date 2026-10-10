@@ -5471,6 +5471,26 @@
       "ctx": ""
     },
     {
+      "ko": "텐서 병렬(실험)",
+      "en": "Tensor parallel (experimental)",
+      "ctx": ""
+    },
+    {
+      "ko": "텐서 병렬(실험)은 CUDA + GPU 2장 이상에서만. 가중치와 KV 캐시를 카드들에 나눠 동시에 계산합니다. llama.cpp의 실험 기능이라 서버가 뜨지 않으면 레이어 분할로 두세요.",
+      "en": "Tensor parallel (experimental) needs CUDA and two or more GPUs. Weights and the KV cache are split across the cards and computed in parallel. It is an experimental llama.cpp feature; if the server fails to start, go back to layer split.",
+      "ctx": ""
+    },
+    {
+      "ko": "텐서 병렬: {0}",
+      "en": "Tensor parallel: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "텐서 병렬은 CUDA에서 카드가 두 장 이상일 때만 고를 수 있습니다. Vulkan에서는 레이어 분할로 돌아갑니다.",
+      "en": "Tensor parallel can only be chosen on CUDA with two or more cards. On Vulkan it falls back to layer split.",
+      "ctx": ""
+    },
+    {
       "ko": "토큰",
       "en": "tokens",
       "ctx": ""
@@ -5673,26 +5693,6 @@
     {
       "ko": "해당 행이 없습니다 (pk={0})",
       "en": "Row not found (pk={0})",
-      "ctx": ""
-    },
-    {
-      "ko": "행 분할(텐서 병렬)",
-      "en": "Row split (tensor parallel)",
-      "ctx": ""
-    },
-    {
-      "ko": "행 분할(텐서 병렬)은 CUDA + GPU 2장 이상에서만. PCIe 환경에서는 프롬프트 처리는 빨라지고 토큰 생성은 느려질 수 있습니다.",
-      "en": "Row split (tensor parallel) needs CUDA + 2 or more GPUs. Over PCIe, prompt processing may get faster while token generation gets slower.",
-      "ctx": ""
-    },
-    {
-      "ko": "행 분할: {0}",
-      "en": "Row split: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "행 분할은 CUDA에서 카드가 두 장 이상일 때만 고를 수 있습니다. Vulkan에서는 레이어 분할로 돌아갑니다.",
-      "en": "Row split can only be chosen on CUDA with two or more cards. On Vulkan it falls back to layer split.",
       "ctx": ""
     },
     {

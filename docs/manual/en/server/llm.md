@@ -88,14 +88,14 @@ The allowed ranges match the API mode screen: Temperature 0 to 2, Top K 0 to 200
 | Item | What it sets |
 |---|---|
 | Backend | Auto / Vulkan / CUDA |
-| Multi-GPU split mode | Layer split / Row split |
+| Multi-GPU split mode | Layer split / Tensor parallel (experimental) |
 | Use / Ratio | Whether to use each card, and how the work is shared |
 
 **Leave the backend on Auto.** On an NVIDIA card with the CUDA files downloaded from the Library tab it uses CUDA, otherwise Vulkan. In Auto mode, if CUDA fails to start it retries once with Vulkan, so the server never fails to come up for that reason alone.
 
 If you force CUDA, startup is refused when a non-NVIDIA card is mixed in or the CUDA files are missing.
 
-**Row split** can only be chosen on CUDA with two or more cards. With two cards it is usually faster than layer split. Vulkan does not support it and falls back to layer split automatically.
+**Tensor parallel** can only be chosen on CUDA with two or more cards. Layer split hands whole layers to each card and computes them in turn; tensor parallel splits the weights and the KV cache across the cards and computes them at the same time. It can be faster, but the gain depends heavily on the link between the cards (PCIe or NVLink). It is still an experimental llama.cpp feature, so if the server fails to start, go back to layer split. An old llama.cpp build does not know this mode and refuses to start; download llama.cpp again from the Library tab. A **Row split** setting saved by an earlier version is read as tensor parallel. Vulkan does not support it and falls back to layer split automatically.
 
 With several cards you can untick **Use** or share the load with **Ratio**. At least one card must stay on.
 

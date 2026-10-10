@@ -49,7 +49,7 @@ from Core.runtime.failure_diagnosis import Diagnosis, classify_line, diagnose
     ("ggml_cuda_init: failed to initialize CUDA: no CUDA-capable device is detected",
      "GPU를 찾지 못함", "Vulkan"),
     ("ggml_backend_cuda_split_buffer: backend does not support split buffers",
-     "행 분할", "레이어"),
+     "분할 방식", "레이어"),
 ])
 def test_diagnose_matches_signatures(line, summary_part, advice_part):
     d = diagnose("LLM", 1, ["시작 로그", line, "종료 로그"])

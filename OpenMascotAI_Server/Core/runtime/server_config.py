@@ -84,7 +84,7 @@ class LLM:
 
     # 모델 로드 옵션
     BACKEND: str = "auto"       # llama-server 실행 백엔드: auto / vulkan / cuda (스펙 2026-09-07)
-    SPLIT_MODE: str = "layer"   # 다중 GPU 분할: layer / row(텐서 병렬, CUDA + 2장 이상에서만 유효)
+    SPLIT_MODE: str = "layer"   # 다중 GPU 분할: layer / tensor(텐서 병렬, CUDA + 2장 이상에서만 유효; 옛 row는 tensor로 읽는다)
     CACHE_QUANT = ""            # KV 캐시 타입 (f16 / q8_0 / q4_0)
     GPU_INDEX = "0"             # 사용할 GPU 인덱스 (콤마로 구분)
     GPU_SPLIT = ""              # gpu_id 위치별 레이어 분배 비율(%) (콤마로 구분, 장치 수에 따라 5개를 넘을 수 있음)

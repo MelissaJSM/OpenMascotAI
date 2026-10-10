@@ -271,7 +271,7 @@ _TYPED_SENTINELS = {
     # CHARACTER_PROFILE은 dict 캐스트 대상 (GPU_DEVICES와 같은 정규화) — 문자열이면 JSON 파싱 실패로 {}가 된다
     "CHARACTER_PROFILE": {"traits": "센티널 특성", "speech": "존댓말"},
     "BACKEND": "cuda",       # 허용값 auto/vulkan/cuda 중 비기본값 — normalize_backend 통과
-    "SPLIT_MODE": "row",     # 허용값 layer/row 중 비기본값 — normalize_split_mode 통과
+    "SPLIT_MODE": "tensor",  # 허용값 layer/tensor 중 비기본값 — normalize_split_mode 통과
     "API_PRESET": "gemini",  # 허용값 API_PRESETS 중 비기본값 — normalize_api_preset 통과
     "LLM_PROVIDER_MODE": "api",  # 허용값 local/api 중 비기본값 — normalize_provider_mode 통과
     # 3차 단가 — float 캐스트 대상(음수·비수치는 0으로 정규화되므로 양수 센티널)
@@ -354,10 +354,12 @@ def test_apply_parses_swa_full(restore_config_after):
 
 
 def test_apply_normalizes_backend_and_split_mode(restore_config_after):
-    server_config._apply({"BACKEND": "CUDA", "SPLIT_MODE": "Row"})
-    assert server_config.LLM.BACKEND == "cuda" and server_config.LLM.SPLIT_MODE == "row"
-    server_config._apply({"BACKEND": "rocm", "SPLIT_MODE": "tensor"})
+    server_config._apply({"BACKEND": "CUDA", "SPLIT_MODE": "Tensor"})
+    assert server_config.LLM.BACKEND == "cuda" and server_config.LLM.SPLIT_MODE == "tensor"
+    server_config._apply({"BACKEND": "rocm", "SPLIT_MODE": "none"})
     assert server_config.LLM.BACKEND == "auto" and server_config.LLM.SPLIT_MODE == "layer"
+    server_config._apply({"SPLIT_MODE": "row"})      # 옛 행 분할 저장값은 텐서 병렬로 읽는다(2026-10-10)
+    assert server_config.LLM.SPLIT_MODE == "tensor"
     server_config._apply({})
     assert server_config.LLM.BACKEND == "auto" and server_config.LLM.SPLIT_MODE == "layer"
     assert server_config.DB_TO_APPLY["llm_backend"] == "BACKEND"

@@ -109,7 +109,9 @@ def _decode(entry: dict) -> Optional[str]:
         if scheme == "plain":
             return blob.decode("utf-8")
     except Exception as e:      # noqa: BLE001 — 손상·다른 계정 암호문: None으로 강등
-        _warn_once(f"API 키 복호화 실패: {e}")   # loc-ignore — 로그
+        # 윈도우 재설치·다른 PC로 옮긴 data/secrets.json이 가장 흔한 원인(2026-10-10 서버 포맷 실사례) — 할 일을 같이 적는다.
+        _warn_once(f"API 키 복호화 실패 — 다른 PC나 다른 Windows 계정에서 만든 data/secrets.json입니다. "   # loc-ignore — 로그
+                   f"관리 패널에서 API 키·접속 토큰을 다시 입력하세요 ({e})")
     return None
 
 

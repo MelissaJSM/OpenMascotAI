@@ -4,8 +4,8 @@
 //   · 모델 지정은 Models/LLM/ 폴더 드롭다운(llm/model_select.js) — 찾기/자동 선택/해제 없음(2026-09-02)
 //   · 순정 모드 라디오는 LoRA "(없음)"으로 흡수됐다
 //   · GPU 슬롯: 최소 1개 체크 유지 / 2개 이상일 때만 병렬 체크박스 활성
-//   · 실행 백엔드(BACKEND: 자동·Vulkan·CUDA)·다중 GPU 분할 방식(SPLIT_MODE: 레이어·행)
-//     드롭다운은 GPU 카드에 있다 — 행 분할은 CUDA + GPU 2장 이상에서만 활성이고,
+//   · 실행 백엔드(BACKEND: 자동·Vulkan·CUDA)·다중 GPU 분할 방식(SPLIT_MODE: 레이어·텐서 — 옛 row는 서버가 tensor로 읽는다)
+//     드롭다운은 GPU 카드에 있다 — 텐서 병렬은 CUDA + GPU 2장 이상에서만 활성이고,
 //     실행 중인 백엔드는 ws "status"의 llm_backend로 GPU 카드 머리에 표시한다
 //     (스펙 2026-09-07 §5-2)
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
@@ -202,15 +202,15 @@ export function init(state) {
       <div class="adv-group">
         <h4>${t("다중 GPU")}</h4>
         <div class="row">
-          <div class="field" title="${t("행 분할(텐서 병렬)은 CUDA + GPU 2장 이상에서만. PCIe 환경에서는 프롬프트 처리는 빨라지고 토큰 생성은 느려질 수 있습니다.")}">
+          <div class="field" title="${t("텐서 병렬(실험)은 CUDA + GPU 2장 이상에서만. 가중치와 KV 캐시를 카드들에 나눠 동시에 계산합니다. llama.cpp의 실험 기능이라 서버가 뜨지 않으면 레이어 분할로 두세요.")}">
             <label for="llm-split-mode">${t("다중 GPU 분할 방식")}</label>
             <select id="llm-split-mode">
               <option value="layer">${t("레이어 분할")}</option>
-              <option value="row">${t("행 분할(텐서 병렬)")}</option>
+              <option value="tensor">${t("텐서 병렬(실험)")}</option>
             </select></div>
           <span id="llm-split-note" class="muted"></span>
         </div>
-        <div class="card-note">${t("행 분할은 CUDA에서 카드가 두 장 이상일 때만 고를 수 있습니다. Vulkan에서는 레이어 분할로 돌아갑니다.")}</div>
+        <div class="card-note">${t("텐서 병렬은 CUDA에서 카드가 두 장 이상일 때만 고를 수 있습니다. Vulkan에서는 레이어 분할로 돌아갑니다.")}</div>
       </div>
       <div class="adv-group">
         <div class="row"><h4>${t("샘플링")}</h4><span class="spacer"></span>
@@ -368,7 +368,7 @@ function updateBackendControls() {
   const split = document.getElementById("llm-split-mode");
   const note = document.getElementById("llm-backend-note");
   // 자동은 CUDA 빌드가 실제로 설치돼 있어야 CUDA로 간다 — 미설치면 Vulkan으로 떨어지므로
-  // 행 분할도 못 쓴다. 강제 cuda는 그대로 두어 아래 "받으세요" 안내가 보이게 한다.
+  // 텐서 병렬도 못 쓴다. 강제 cuda는 그대로 두어 아래 "받으세요" 안내가 보이게 한다.
   const cudaLike = backend === "cuda"
     || (backend === "auto" && gpu.allCheckedNvidia() && Boolean(installedBuilds.cuda));
   const count = gpu.checkedGpus().length;
@@ -378,9 +378,9 @@ function updateBackendControls() {
   else if (count < 2) reason = t("GPU 2장 이상 필요");
   split.disabled = Boolean(reason);
   split.title = reason;
-  // 분할 방식은 고급 설정 안으로 옮겼다(보고서 U9) — 행 분할을 못 쓰는 사유는 그 옆에, 백엔드 옆에는 CUDA 설치 안내만
+  // 분할 방식은 고급 설정 안으로 옮겼다(보고서 U9) — 텐서 병렬을 못 쓰는 사유는 그 옆에, 백엔드 옆에는 CUDA 설치 안내만
   const splitNote = document.getElementById("llm-split-note");
-  if (splitNote) splitNote.textContent = reason ? t("행 분할: {0}", reason) : "";
+  if (splitNote) splitNote.textContent = reason ? t("텐서 병렬: {0}", reason) : "";
   note.textContent = (backend === "cuda" && cudaSupported && !installedBuilds.cuda)
     ? t("라이브러리 탭에서 llama.cpp (CUDA)를 받으세요. 재시작 후 반영됩니다") : "";
 }

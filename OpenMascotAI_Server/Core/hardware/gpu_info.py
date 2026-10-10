@@ -456,8 +456,8 @@ def _warn_duplicate(index: int, raw: Dict[str, Any], first: int, first_raw: Dict
     _DUP_WARNED.add(key)
     logger.warning(
         f"GPU {index}({raw['name']}, 드라이버 {_driver_label(raw)})는 GPU {first}(드라이버 {_driver_label(first_raw)})와 "
-        f"같은 장치입니다(Vulkan deviceUUID 동일) — 그래픽 드라이버가 두 경로로 등록된 것 같습니다. 목록에는 GPU {first}만 둡니다. "
-        f"'vulkaninfo --summary'에 같은 카드가 두 번 보이면 VK_LOADER_DEBUG=driver 출력의 ICD 경로로 남은 등록을 찾아 지우세요")
+        f"같은 장치입니다(Vulkan deviceUUID 동일) — 그래픽 드라이버 패키지가 두 개 등록된 PC입니다. 목록에는 GPU {first}만 둡니다. "
+        f"두 드라이버 버전이 같으면 카드마다 다른 설치 파일이 쓰인 것이라 그대로 두면 되고, 다르면 옛 드라이버가 남은 것이니 새로 설치하세요")
 
 
 def get_all_vram_info() -> List[Dict[str, Any]]:
