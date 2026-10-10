@@ -1933,3 +1933,28 @@ def test_main_clean_exit_outside_stop_only_marks_stopped(monkeypatch):
     sup, llm_alive_after_exit = asyncio.run(run())
     assert llm_alive_after_exit is True
     assert sup.snapshot()["error_hint"] is False
+
+
+def test_start_llm_refused_launch_logs_diagnosis_and_returns_false(monkeypatch):
+    """기동 인자 조립이 LlmLaunchRefused(텐서 병렬 + LoRA인데 합친 모델 없음 등)를 던지면 — 프로세스를 띄우지 않고
+    [진단] 두 줄(원인·해결)과 오류 상태로 끝난다(모델 파일 검증 실패와 같은 모양, 자동 폴백 없음)."""
+    async def run():
+        from Core.manager.supervisor_launch import LlmLaunchRefused
+        _stub_llm_resolvers(monkeypatch, lora_path="D:/m/l.lora.gguf")
+        bus = _bus_with_loop()
+        sup = Supervisor(bus, workdir=".")
+        calls = _capture_spawn(sup, monkeypatch)
+
+        def refuse(**kw):
+            raise LlmLaunchRefused("원인X — 합친 모델이 없습니다", "해결Y")
+
+        monkeypatch.setattr(sup, "_build_llm_invocation", refuse)
+        with _capture_system_log() as records:
+            assert await sup._start_llm({}, {}) is False
+        msgs = _messages(records)
+        assert "❌ LLM 서버 시작 실패" in msgs
+        assert "[진단] 원인: 원인X — 합친 모델이 없습니다" in msgs and "[진단] 해결: 해결Y" in msgs
+        assert calls == [], "거부되면 llama-server를 띄우지 않는다"
+        snap = sup.snapshot()
+        assert snap["error_hint"] is True and snap["overall"] == "오류 발생"
+    asyncio.run(run())

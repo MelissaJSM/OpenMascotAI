@@ -120,6 +120,20 @@ _RULES = (
     (_rx(r"does not support split buffers"),
      "현재 백엔드는 이 분할 방식(split buffer)을 지원하지 않음",
      "LLM 탭에서 분할 방식을 레이어로 바꾸세요"),
+    # 텐서 병렬(메타 백엔드) 단정 — 실사례(2026-10-10 윈도우 서버 RTX 3090×2): 런타임 LoRA(--lora-scaled)와 함께 쓰면
+    # "ggml-backend-meta.cpp:537: GGML_ASSERT(ret.axis != GGML_BACKEND_SPLIT_AXIS_UNKNOWN) failed" 한 줄만 남기고 abort(0xC0000409).
+    # 서버는 LoRA를 합친 모델(lora_merge)로 피하므로, 그래도 여기 오면 모델·옵션 조합이 메타 백엔드 밖이다. 아래 일반 단정 규칙보다 먼저.
+    (_rx(r"ggml-backend-meta\.cpp.*GGML_ASSERT", r"GGML_BACKEND_SPLIT_AXIS"),
+     "텐서 병렬이 이 조합을 처리하지 못함 (llama.cpp 메타 백엔드 단정 실패)",
+     "LLM 탭에서 분할 방식을 레이어로 바꾸거나, LoRA를 쓴다면 합친 모델을 만들어 쓰거나 LoRA를 (없음)으로 두세요"),
+    # llama.cpp 내부 단정(GGML_ASSERT) — 레벨 접두사가 없는 한 줄이라 classify_line도 따로 잡는다(_LINE_ERROR_PATTERNS).
+    (_rx(r"GGML_ASSERT\(.*\) failed"),
+     "llama.cpp 내부 단정 실패 (GGML_ASSERT)",
+     "근거의 파일·조건을 확인하고 LLM 탭의 분할 방식·캐시 양자화·MTP·LoRA를 기본값으로 되돌려 보세요"),
+    # CUDA 실행 오류(ggml-cuda "CUDA error: %s") — 메모리 부족("CUDA error: out of memory")은 위 규칙이 먼저 잡는다.
+    (_rx(r"\bCUDA error:"),
+     "CUDA 실행 오류",
+     "GPU 메모리·드라이버 상태를 확인하고, 계속되면 LLM 탭에서 분할 방식을 레이어로 바꾸거나 실행 백엔드를 Vulkan으로 바꿔 보세요"),
     (_rx(r"failed to load model", r"gguf_init_from_file", r"invalid magic",
          r"failed to open gguf"),
      "LLM 모델 로드 실패",
@@ -146,6 +160,10 @@ _EXIT_CODES = {
                  "그래픽 드라이버와 모델 파일 상태를 확인하세요"),
     0xC000013A: ("외부에서 강제 종료됨",
                  "작업 관리자나 백신이 프로세스를 종료했는지 확인하세요"),
+    # Windows의 abort()/__fastfail — llama.cpp의 GGML_ASSERT·GGML_ABORT·CUDA 오류가 전부 이 코드로 끝난다
+    # (실사례 2026-10-10: 텐서 병렬 + LoRA 단정). 원인 줄은 LLM 로그에만 남으므로 그쪽을 보라고 안내한다.
+    0xC0000409: ("프로그램 내부 오류로 강제 종료 (abort — 단정 실패·CUDA 오류)",
+                 "LLM 로그에서 GGML_ASSERT·CUDA error 줄을 확인하세요. 텐서 병렬이면 분할 방식을 레이어로 바꿔 보세요"),
 }
 
 # classify_line용 오류/경고 시그니처 (보수적 — 오탐이 누락보다 나쁘다)
@@ -156,6 +174,9 @@ _LINE_ERROR_PATTERNS = _rx(
     r"failed to load", r"failed to allocate", r"failed to open",
     r"address already in use", r"modulenotfounderror",
     r"^\s*\d+(?:\.\d+){3}\s+E\s",  # llama-server(b10186) 자체 로그의 E 접두사 줄
+    # ggml abort 계열 — 레벨 접두사 없이 한 줄만 남기고 프로세스가 죽는다(0xC0000409). INFO로 묻히면 시스템 로그·[진단] 근거에
+    # 안 올라 원인을 볼 수 없었다(실사례 2026-10-10 텐서 병렬 + LoRA 단정).
+    r"GGML_ASSERT\(", r"\bGGML_ABORT\b", r"\bggml_abort\b", r"\bCUDA error\b",
 )
 _LINE_WARNING_RE = re.compile(r"\bwarning\b|^\s*\d+(?:\.\d+){3}\s+W\s", re.IGNORECASE)
 

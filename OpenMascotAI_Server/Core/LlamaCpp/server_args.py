@@ -26,6 +26,10 @@ from Core.runtime.ui_text import ui_text
 # 13312로 오른 뒤(2026-09-11) 추정: -np 2 → 약 25.9GB, -np 4 → 약 31.1GB.
 LLM_N_SLOTS = 2
 
+# 런타임 LoRA 스케일(--lora-scaled FNAME:SCALE) — rslora(r=64, alpha=64) 학습의 유효 스케일(alpha/√r) 재현값.
+# lora_merge(텐서 병렬용 합친 모델)도 같은 값으로 가중치에 더한다 — 두 경로의 결과가 같아야 한다.
+LORA_SCALE = 8.0
+
 
 def llm_total_context(context: int) -> int:
     """llama-server에 넘길 -c: 슬롯별 독립 KV(--no-kv-unified)라 -c가 슬롯 수로 균등
@@ -49,7 +53,7 @@ def build_server_args(
     gen_params: Dict[str, Any],
     tensor_split: str = "",
     lora_filename: str = "",
-    lora_scale: float = 8.0,
+    lora_scale: float = LORA_SCALE,
     mtp_enabled: bool = False,
     mtp_path: str = "",
     swa_full: bool = False,

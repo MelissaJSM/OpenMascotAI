@@ -37,3 +37,6 @@ class ManagerContext:
     # 웹 패널이 알려 준 "미적용 설정 변경 있음"(POST /api/ui/dirty) — 파이썬은 폼을 모르므로 페이지가 알려 둔다.
     # 네이티브 창 X 확인(openmascotai.close_reasons)이 읽는다(보고서 U2). 메모리에만 두고, 패널을 다시 열면 기본 꺼짐.
     panel_dirty: threading.Event = field(default_factory=threading.Event)
+    # LLM 탭 "LoRA 합치기"(텐서 병렬용 합친 모델) 잡 — Core/manager/lora_merge_service.LoraMergeService. create_app이 채운다
+    # (기본 None은 라우터를 따로 만드는 테스트용). routes/lora_merge.py만 쓴다.
+    lora_merge: Any = None

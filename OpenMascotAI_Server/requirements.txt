@@ -49,6 +49,9 @@ onnxruntime-webgpu>=1.27.0
 tokenizers==0.23.2
 # numba(TTS 서버의 librosa 의존)가 numpy<2.6을 요구 — 상한 준수(numba 갱신 시 함께 올릴 것)
 numpy>=2,<2.6
+# LLM 탭 "LoRA 합치기"(텐서 병렬용 합친 모델, Core/LlamaCpp/lora_merge.py) — GGUF 읽기·쓰기·역/양자화(순수 파이썬 + numpy).
+# 관리 패널이 합칠 때만 지연 import — 없으면 합치기만 "사용 불가"로 안내하고 나머지는 그대로 동작한다(2026-10-10).
+gguf==0.19.0
 
 # 화자 검증(내 목소리만 듣기, 2026-09-02) — 화자 임베딩 추출(kaldi fbank 내장, CPU).
 # 자체 onnxruntime 네이티브를 동봉하지만 pip onnxruntime 패키지와 경로가 겹치지 않는다

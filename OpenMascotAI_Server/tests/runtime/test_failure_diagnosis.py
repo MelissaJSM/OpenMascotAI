@@ -140,6 +140,56 @@ def test_diagnose_exit_code_access_violation():
     assert "크래시" in d.summary or "접근 위반" in d.summary
 
 
+# ── llama.cpp abort 계열(2026-10-10 윈도우 서버 RTX 3090×2 실사례) ─────────────
+# 텐서 병렬 + 런타임 LoRA가 메타 백엔드 단정으로 죽을 때 llama-server는 레벨 접두사 없는 한 줄만 남기고 abort(0xC0000409)한다.
+
+META_ASSERT_LINE = ("D:/a/llama.cpp/llama.cpp/ggml/src/ggml-backend-meta.cpp:537: "
+                    "GGML_ASSERT(ret.axis != GGML_BACKEND_SPLIT_AXIS_UNKNOWN) failed")
+
+
+@pytest.mark.parametrize("line,summary_part,advice_part", [
+    (META_ASSERT_LINE, "텐서 병렬", "레이어"),
+    ("D:/a/llama.cpp/llama.cpp/ggml/src/ggml-cuda/ggml-cuda.cu:120: GGML_ASSERT(ggml_is_contiguous(src0)) failed",
+     "단정", "기본값"),
+    ("CUDA error: an illegal memory access was encountered", "CUDA 실행 오류", "드라이버"),
+])
+def test_diagnose_llama_abort_signatures(line, summary_part, advice_part):
+    d = diagnose("LLM", 3221226505, ["0.12.824.006 I cmn          init: llama threadpool init, n_threads = 8", line])
+    assert summary_part in d.summary
+    assert advice_part in d.advice
+    assert any(line in ev for ev in d.evidence)
+
+
+def test_diagnose_meta_assert_advice_mentions_lora_merge():
+    """텐서 병렬 단정의 해결 안내는 레이어 분할뿐 아니라 LoRA(합친 모델)도 짚는다 — 실사례 원인이 런타임 LoRA였다."""
+    d = diagnose("LLM", 3221226505, [META_ASSERT_LINE])
+    assert "LoRA" in d.advice
+
+
+def test_cuda_out_of_memory_stays_memory_rule():
+    """"CUDA error: out of memory"는 새 CUDA 실행 오류 규칙보다 메모리 부족 규칙이 먼저 잡아야 한다."""
+    d = diagnose("LLM", 1, ["CUDA error: out of memory"])
+    assert "메모리 부족" in d.summary
+
+
+def test_diagnose_exit_code_abort_without_lines():
+    """원인 줄을 못 건졌어도 0xC0000409(Windows abort)는 단정/CUDA 오류로 읽고 LLM 로그를 보라고 안내한다."""
+    for code in (3221226505, -1073740791):
+        d = diagnose("LLM", code, [])
+        assert "강제 종료" in d.summary and "0xC0000409" in d.summary
+        assert "GGML_ASSERT" in d.advice
+
+
+@pytest.mark.parametrize("line", [
+    META_ASSERT_LINE,
+    "CUDA error: an illegal memory access was encountered",
+    "ggml/src/ggml.c:1234: GGML_ABORT(\"fatal error\")",
+])
+def test_classify_llama_abort_lines_as_error(line):
+    """접두사 없는 abort 줄도 ERROR로 분류돼야 시스템 로그와 [진단] 근거에 오른다(실사례: INFO로 묻혀 원인이 안 보였다)."""
+    assert classify_line(line) == logging.ERROR
+
+
 def test_diagnose_fallback_collects_recent_error_lines():
     lines = ["normal line", "some FATAL thing happened", "another normal"]
     d = diagnose("TTS", 1, lines)

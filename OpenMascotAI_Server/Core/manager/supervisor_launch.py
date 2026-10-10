@@ -29,10 +29,10 @@ import sys
 import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
 from Core.hardware.nvidia_driver import is_nvidia
-from Core.LlamaCpp import backend_select, gpu_config
+from Core.LlamaCpp import backend_select, gpu_config, lora_merge
 from Core.LlamaCpp.backend_select import BackendDecision
 from Core.LlamaCpp.binaries import ServerBinary, resolve_server_binary
-from Core.LlamaCpp.server_args import (build_server_args, llm_total_context,
+from Core.LlamaCpp.server_args import (LORA_SCALE, build_server_args, llm_total_context,
                                        resolve_model_files)
 from Core.manager.managed_process import init_server_settings
 from Core.runtime.ui_text import ui_str, ui_text
@@ -58,6 +58,30 @@ CHILD_UTF8_ENV = {"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
 # 30초 발화도 500토큰 안쪽 → 2048·단일 슬롯이면 0.6b 1.9GB / 1.7b 3.2GB로 충분하다.
 ASR_CONTEXT = 2048
 ASR_PARALLEL = 1
+
+
+class LlmLaunchRefused(Exception):
+    """기동 전에 설정 조합으로 거부 — cause/advice는 [진단] 두 줄(_start_llm이 남긴다). 자동 폴백 없이 오류로 멈춘다(사용자 결정 2026-10-10)."""
+
+    def __init__(self, cause: str, advice: str):
+        super().__init__(cause)
+        self.cause = cause
+        self.advice = advice
+
+
+def _merge_refusal(state, lora_path: str) -> tuple[str, str]:
+    """텐서 병렬 + LoRA인데 합친 모델이 없거나(missing) 다르거나(stale) 못 읽을 때(broken)의 [진단] 원인·해결."""
+    lora = os.path.basename(lora_path)
+    head = "텐서 병렬은 런타임 LoRA를 못 씁니다(llama.cpp 제약)"   # loc-ignore — 로그([진단] 원인)
+    if state.status == "stale":
+        cause = f"{head} — 합친 모델이 지금 모델·LoRA({lora})와 다릅니다"   # loc-ignore — 로그([진단] 원인)
+    elif state.status == "broken":
+        cause = f"{head} — 합친 모델 파일을 읽을 수 없습니다({os.path.basename(state.path)})"   # loc-ignore — 로그([진단] 원인)
+    else:
+        cause = f"{head} — LoRA({lora})를 합친 모델이 없습니다"   # loc-ignore — 로그([진단] 원인)
+    advice = ("LLM 탭 → 모델 지정의 [합친 모델 만들기]로 만들거나, LoRA를 (없음)으로 두거나, "   # loc-ignore — 로그([진단] 해결)
+              "고급 설정의 분할 방식을 레이어로 바꾸세요")   # loc-ignore — 로그([진단] 해결)
+    return cause, advice
 
 
 # 메인 서버 env로 보조 서버 키를 넘기는 이름 — Core/speech/tts_launcher.KEY_ENV·Core/speech/asr.KEY_ENV와 같다(테스트가 대조).
@@ -153,10 +177,19 @@ class SupervisorLaunchMixin:
         for _ in range(2):
             self.llm_backend_decision = decision
             server_bin = decision.binary
-            llama_args, llm_cwd = self._build_llm_invocation(
-                server_bin=server_bin, mmproj_path=mmproj_path, lora_path=lora_path,
-                mtp_path=mtp_path, mtp_enabled=mtp_enabled, llm_api_key=llm_api_key,
-                backend_name=decision.backend.name, active_gpu_count=len(decision.gpus))
+            try:
+                llama_args, llm_cwd = self._build_llm_invocation(
+                    server_bin=server_bin, mmproj_path=mmproj_path, lora_path=lora_path,
+                    mtp_path=mtp_path, mtp_enabled=mtp_enabled, llm_api_key=llm_api_key,
+                    backend_name=decision.backend.name, active_gpu_count=len(decision.gpus))
+            except LlmLaunchRefused as e:
+                # 설정 조합 거부(텐서 병렬 + LoRA인데 합친 모델 없음 등) — 모델 파일 검증 실패와 같은 모양으로 멈춘다
+                logger.error("❌ LLM 서버 시작 실패")
+                logger.error(f"[진단] 원인: {e.cause}")
+                logger.error(f"[진단] 해결: {e.advice}")
+                self._mark_error_hint()
+                self._set_overall(ui_str("오류 발생"))
+                return False
             attempt_env = self._llm_attempt_env(env_llm, decision, server_bin)
 
             # 로그에 API 키가 남지 않도록 마스킹한 인자 목록으로 기록한다
@@ -336,6 +369,17 @@ class SupervisorLaunchMixin:
         split_mode = gpu_config.effective_split_mode(wanted, backend_name, active_gpu_count)
         if wanted == "tensor" and split_mode != "tensor":
             logger.warning("텐서 병렬은 CUDA + GPU 2장 이상에서만 지원 — 레이어 분할로 실행합니다")
+        # 텐서 병렬 + LoRA: llama.cpp 메타 백엔드는 런타임 LoRA(--lora-scaled)를 못 받는다(2026-10-10 실사례·재현:
+        # "GGML_ASSERT(ret.axis != GGML_BACKEND_SPLIT_AXIS_UNKNOWN)"로 abort). LoRA를 합친 모델(Core/LlamaCpp/lora_merge)이
+        # 지금 모델·LoRA와 맞으면 그 파일을 LoRA 인자 없이 쓰고, 없거나 다르면 기동 전에 오류로 멈춘다(자동 폴백 없음).
+        if split_mode == "tensor" and lora_path:
+            state = lora_merge.merge_state(llama_model_path, lora_path, LORA_SCALE)
+            if state.status != "ok":
+                raise LlmLaunchRefused(*_merge_refusal(state, lora_path))
+            logger.info(f"텐서 병렬: LoRA를 합친 모델을 씁니다 — {os.path.basename(state.path)} "
+                        f"({os.path.basename(lora_path)} 포함, LoRA 인자 없음)")
+            llama_model_path = state.path
+            lora_path = ""
         cache_type = gpu_config.normalize_cache_type(str(server_config.LLM.CACHE_QUANT))
         gpu_layers = int(getattr(server_config.LLM, "GPU_LAYERS", -1))
         n_threads = int(server_config.LLM.CPU_THREADS) if str(server_config.LLM.CPU_THREADS).isdigit() else 1

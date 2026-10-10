@@ -12,11 +12,16 @@
 //     전에 사용자가 이미 손댔으면 그 편집까지 삼키지 않도록 clean일 때만 다시 잡는다.
 //   · collect()는 선택이 없거나 invalid면 마지막으로 저장에 성공한 선택(markSaved)을 그대로 돌려준다 —
 //     LLM 탭 문제로 다른 탭 설정 저장까지 막지 않는다.
+//   · 합친 모델 줄(스펙 2026-10-10 lora-merge §2): LoRA를 고르면 LoRA 드롭다운 아래에 텐서 병렬용 합친 모델 상태
+//     (GET /api/llm/lora-merge/status)와 [합친 모델 만들기]/[취소]/[합친 모델 삭제]가 보인다. 진행은 ws "lora_merge"로 받고,
+//     상태가 바뀔 때마다 oma:lora-merge-changed를 쏴 llm.js가 분할 방식 옆 경고를 다시 그린다(mergeState·loraSelected).
 // EN: Model/LoRA dropdowns and the MTP radio for the LLM tab — loads GET /api/models/llm, defers applyConfig until the
-//     list arrives, and falls back to the last saved selection in collect(). llm.js calls
-//     html/mtpHtml/wire/refresh/applySelection/collect/markSaved.
+//     list arrives, and falls back to the last saved selection in collect(). Also owns the "merged model" line under the
+//     LoRA dropdown (status/start/cancel/delete of /api/llm/lora-merge, ws "lora_merge" progress). llm.js calls
+//     html/mtpHtml/wire/refresh/applySelection/collect/markSaved/mergeState/loraSelected.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
+import { on } from "../../ws.js";
 import { appendLog } from "../monitoring.js";
 import * as dirty from "../../dirty.js";
 import { notify } from "../../notice.js";
@@ -29,8 +34,13 @@ export const LORA_TITLE =
   "모델 폴더 안의 LoRA GGUF만 보입니다. 파일명 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-gemma4_31b.lora.gguf). 라이브러리 → LoRA 탭에서 받으면 자동으로 이 폴더에 저장됩니다."; // loc-key
 const EMPTY_TEXT = "(Models/LLM 에 모델 폴더가 없습니다 — 라이브러리 탭에서 다운로드)"; // loc-key
 const NONE_TEXT = "(없음)"; // loc-key
+export const MERGE_TITLE =
+  "텐서 병렬(고급 설정)은 llama.cpp 제약으로 LoRA 파일을 따로 얹어 실행할 수 없습니다. 대신 LoRA를 가중치에 더한 '합친 모델'을 모델 폴더의 merged/ 안에 만들어 텐서 병렬일 때 자동으로 씁니다. 모델 크기만큼 디스크가 더 필요하고 27B 모델 기준 10분 안팎 걸립니다. 레이어 분할에서는 필요 없습니다."; // loc-key
 
 let entries = [];        // 목록 응답 항목(외부 항목이 있으면 맨 앞). option value = entry.folder
+let mergeInfo = null;    // 현재 선택(모델+LoRA)의 합친 모델 상태 {state, running, ...} — llm.js가 mergeState()로 읽는다
+let mergeData = null;    // 마지막 GET /api/llm/lora-merge/status 응답(ws 진행 틱이 job만 바꿔 다시 그린다)
+let mergeSeq = 0;        // 상태 조회 일련번호 — 늦게 온 옛 응답이 새 선택의 줄을 덮지 않게 한다
 let loaded = false;      // 첫 목록 도착 여부
 let pending = null;      // 목록 도착 전에 온 applyConfig 값
 let inflight = 0;        // 조회 일련번호 — 늦게 온 옛 응답이 새 목록을 덮지 않게 한다
@@ -75,6 +85,13 @@ export function html() {
       <div class="row">
         <div class="field grow"><label for="llm-lora-select">LoRA</label>
           <select id="llm-lora-select" class="grow" title="${t(LORA_TITLE)}"></select></div>
+      </div>
+      <div class="row" id="llm-lora-merge-row" hidden title="${t(MERGE_TITLE)}">
+        <span id="llm-lora-merge-status" class="muted"></span>
+        <span class="spacer"></span>
+        <button id="llm-lora-merge-start">${t("합친 모델 만들기")}</button>
+        <button id="llm-lora-merge-cancel" hidden>${t("취소")}</button>
+        <button id="llm-lora-merge-delete" hidden title="${t("합친 모델 파일을 지웁니다. 텐서 병렬을 쓰지 않으면 필요 없는 파일입니다.")}">${t("합친 모델 삭제")}</button>
       </div>`;
 }
 
@@ -88,11 +105,184 @@ export function mtpHtml(radioHtml) {
         </fieldset>`;
 }
 
-/** 드롭다운 change·새로고침·폴더 열기 버튼을 배선한다. */
+/** 드롭다운 change·새로고침·폴더 열기·합친 모델 버튼을 배선하고 ws "lora_merge"를 구독한다. */
 export function wire() {
   document.getElementById("llm-model-select").addEventListener("change", () => onModelChange());
   document.getElementById("llm-model-refresh").addEventListener("click", () => refresh(true));
   document.getElementById("llm-model-open").addEventListener("click", openFolder);
+  document.getElementById("llm-lora-select").addEventListener("change", () => refreshMergeStatus());
+  document.getElementById("llm-lora-merge-start").addEventListener("click", startMerge);
+  document.getElementById("llm-lora-merge-cancel").addEventListener("click", cancelMerge);
+  document.getElementById("llm-lora-merge-delete").addEventListener("click", deleteMerged);
+  on("lora_merge", onMergeEvent);
+}
+
+// ── 합친 모델(텐서 병렬용) ───────────────────────────────────────────────────
+/** 지금 고른 LoRA 경로("" = (없음)). */
+function loraValue() {
+  const sel = document.getElementById("llm-lora-select");
+  return sel ? (sel.value || "") : "";
+}
+
+/** 모듈 계약(llm.js) — LoRA가 (없음)이 아닌가. */
+export function loraSelected() {
+  return Boolean(loraValue());
+}
+
+/** 모듈 계약(llm.js) — 현재 선택의 합친 모델 상태 {state: "ok"|"missing"|"stale"|"broken", running} 또는 null(LoRA 없음·미조회). */
+export function mergeState() {
+  return mergeInfo;
+}
+
+/** 상태 조회·시작에 쓰는 (폴더, 코어 파일, LoRA) — 선택이 성립하지 않거나 LoRA가 (없음)이면 null. */
+function mergeQuery() {
+  const e = currentEntry();
+  const lora = loraValue();
+  if (!e || e.status !== "ok" || !e.model_file || !lora) return null;
+  return { folder: e.folder, model_file: e.model_file, lora_path: lora };
+}
+
+/** 잡 payload가 지금 선택(모델+LoRA)의 것인가 — 서버는 os.path.join(폴더, 코어 파일)·LoRA 절대경로를 그대로 돌려준다. */
+function jobMatches(job, q) {
+  if (!job || !q) return false;
+  return normPath(job.base_path) === normPath(`${q.folder}\\${q.model_file}`) && normPath(job.lora_path) === normPath(q.lora_path);
+}
+
+/** mergeInfo를 바꾸고 llm.js(분할 방식 옆 경고)에 알린다. */
+function setMergeInfo(info) {
+  mergeInfo = info;
+  window.dispatchEvent(new CustomEvent("oma:lora-merge-changed", { detail: { state: info } }));
+}
+
+/** GET /api/llm/lora-merge/status로 현재 선택의 합친 모델 상태를 다시 읽어 줄을 그린다. LoRA가 (없음)이면 줄을 숨긴다. */
+async function refreshMergeStatus() {
+  const q = mergeQuery();
+  const row = document.getElementById("llm-lora-merge-row");
+  if (!row) return;
+  if (!q) {
+    row.hidden = true;
+    mergeData = null;
+    setMergeInfo(null);
+    return;
+  }
+  const seq = ++mergeSeq;
+  let data;
+  try {
+    data = await api.get(`/api/llm/lora-merge/status?${new URLSearchParams(q).toString()}`);
+  } catch (err) {
+    if (seq !== mergeSeq) return;
+    row.hidden = false;
+    document.getElementById("llm-lora-merge-status").textContent = t("합친 모델 상태 조회 실패: {0}", tErr(err));
+    setMergeInfo(null);
+    return;
+  }
+  if (seq !== mergeSeq) return;        // 더 새 조회가 나갔다 — 늦게 온 응답은 버린다
+  mergeData = data;
+  renderMerge(data, data.job);
+}
+
+/** 상태 줄·버튼을 그린다 — 진행 중(job이 이 선택의 것)이면 진행률, 아니면 파일 상태(ok/stale/broken/missing). */
+function renderMerge(data, job) {
+  const q = mergeQuery();
+  const row = document.getElementById("llm-lora-merge-row");
+  const status = document.getElementById("llm-lora-merge-status");
+  const start = document.getElementById("llm-lora-merge-start");
+  const cancel = document.getElementById("llm-lora-merge-cancel");
+  const del = document.getElementById("llm-lora-merge-delete");
+  if (!row || !q) return;
+  row.hidden = false;
+  const mine = jobMatches(job, q);
+  const running = Boolean(mine && job.running);
+  const state = running ? "running" : (data.state || "missing");
+  let text = "";
+  let showStart = false, showDelete = false;
+  if (running) {
+    text = t("합친 모델 만드는 중 {0}% — {1}", job.pct, tMsg(job, "status_text"));
+  } else if (state === "ok") {
+    text = t("텐서 병렬용 합친 모델 있음 ({0})", data.size_text || "");
+    showDelete = true;
+  } else if (state === "stale") {
+    text = t("합친 모델이 지금 모델·LoRA와 다릅니다 — 다시 만드세요 (예상 {0})", data.estimate_text || "-");
+    showStart = showDelete = true;
+  } else if (state === "broken") {
+    text = t("합친 모델 파일을 읽을 수 없습니다 — 지우고 다시 만드세요");
+    showStart = showDelete = true;
+  } else if (data.error) {
+    text = t("합칠 수 없음: {0}", tMsg(data, "error"));
+  } else {
+    text = t("텐서 병렬용 합친 모델 없음 — 텐서 병렬을 쓰려면 만드세요 (예상 {0})", data.estimate_text || "-");
+    showStart = true;
+  }
+  if (!running && state !== "ok" && Number(data.upgraded) > 0) {
+    text += " " + t("(K-양자 텐서 {0}개는 Q8_0으로 올라가 조금 커집니다)", data.upgraded);
+  }
+  if (!running && mine && job.error_code && job.error_code !== "cancelled") {
+    text += " · " + tMsg(job, "status_text");       // 방금 끝난 잡의 실패 사유(저장 공간 부족 등)
+  }
+  status.textContent = text;
+  start.hidden = !showStart;
+  start.textContent = state === "stale" || state === "broken" ? t("다시 만들기") : t("합친 모델 만들기");
+  cancel.hidden = !running;
+  del.hidden = !showDelete;
+  setMergeInfo({ state: running ? "running" : state, running });
+}
+
+/** [합친 모델 만들기] — POST /api/llm/lora-merge/start. 거부(400·409)는 사유를 로그·알림으로. */
+async function startMerge() {
+  const q = mergeQuery();
+  if (!q) return;
+  const btn = document.getElementById("llm-lora-merge-start");
+  btn.disabled = true;
+  try {
+    const res = await api.post("/api/llm/lora-merge/start", q);
+    // 파일명만 — 슬래시 정규식은 정적 문법 가드(줄 주석 제거)가 오해하므로 split으로 자른다(normPath와 같은 이유)
+    const fileName = String(res.path || "").split("/").join("\\").split("\\").pop();
+    log(t("[LoRA 합치기] 시작: {0} (예상 {1})", fileName, res.estimate_text || "-"));
+  } catch (err) {
+    log(t("[LoRA 합치기] 시작 실패: {0}", tErr(err)), "log-error");
+  } finally {
+    btn.disabled = false;
+  }
+  refreshMergeStatus();
+}
+
+/** [취소] — 잡은 다음 텐서 경계에서 멈추고 .part를 지운다. */
+async function cancelMerge() {
+  try {
+    await api.post("/api/llm/lora-merge/cancel", {});
+    log(t("[LoRA 합치기] 취소를 요청했습니다"));
+  } catch (err) {
+    log(t("[LoRA 합치기] 취소 실패: {0}", tErr(err)), "log-error");
+  }
+}
+
+/** [합친 모델 삭제] — POST /api/llm/lora-merge/delete 뒤 상태 재조회. */
+async function deleteMerged() {
+  const q = mergeQuery();
+  if (!q) return;
+  try {
+    const res = await api.post("/api/llm/lora-merge/delete", q);
+    log(t("[LoRA 합치기] {0}", tMsg(res, "message")));
+  } catch (err) {
+    log(t("[LoRA 합치기] 삭제 실패: {0}", tErr(err)), "log-error");
+  }
+  refreshMergeStatus();
+}
+
+/** ws "lora_merge" — 이 선택의 잡이면 진행률을 그리고, 끝났으면(running=false) 파일 상태를 다시 읽는다. */
+function onMergeEvent(p) {
+  if (!p) return;
+  const q = mergeQuery();
+  if (!jobMatches(p, q)) return;
+  if (p.running && mergeData) {
+    renderMerge(mergeData, p);
+    return;
+  }
+  if (p.done || p.error_code) {
+    const css = p.done ? "log-info" : (p.error_code === "cancelled" ? "log-warning" : "log-error");
+    log(t("[LoRA 합치기] {0}", tMsg(p, "status_text")), css);
+  }
+  refreshMergeStatus();
 }
 
 // ── 폴더 열기 ────────────────────────────────────────────────────────────────
@@ -199,12 +389,13 @@ function selectFolder(folder) {
 }
 
 // ── 선택 변경 → LoRA 목록·MTP 라디오·요약 줄 ───────────────────────────────────
-/** 모델 선택 변경 — LoRA 목록·MTP 라디오·요약 줄을 다시 계산한다. keepLora는 유지할 LoRA 경로. */
+/** 모델 선택 변경 — LoRA 목록·MTP 라디오·요약 줄·합친 모델 줄을 다시 계산한다. keepLora는 유지할 LoRA 경로. */
 function onModelChange(keepLora) {
   const e = currentEntry();
   renderLoraOptions(e, keepLora);
   syncMtp(e);
   renderSummary(e);
+  refreshMergeStatus();
 }
 
 /** 선택 폴더의 LoRA option을 다시 만들고 이전 선택(또는 저장값)을 경로·파일명 기준으로 되살린다. */

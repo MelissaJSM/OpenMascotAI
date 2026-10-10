@@ -7,7 +7,8 @@
 //   · 실행 백엔드(BACKEND: 자동·Vulkan·CUDA)·다중 GPU 분할 방식(SPLIT_MODE: 레이어·텐서 — 옛 row는 서버가 tensor로 읽는다)
 //     드롭다운은 GPU 카드에 있다 — 텐서 병렬은 CUDA + GPU 2장 이상에서만 활성이고,
 //     실행 중인 백엔드는 ws "status"의 llm_backend로 GPU 카드 머리에 표시한다
-//     (스펙 2026-09-07 §5-2)
+//     (스펙 2026-09-07 §5-2). 텐서 병렬 + LoRA는 합친 모델(model_select의 합친 모델 줄, 스펙 2026-10-10 lora-merge)이
+//     있어야 서버가 뜬다 — 없으면 분할 방식 옆에 경고(updateBackendControls, oma:lora-merge-changed).
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
 //   · 프로바이더 모드(LLM_PROVIDER_MODE: local·api, 스펙 2026-09-10 §7-2) — 로컬 화면(#llm-local-view)과
 //     API 화면(#llm-api-view, llm/api_view.js)이 둘 다 DOM에 있고 하나만 보인다. 모드 값은 숨은
@@ -236,6 +237,8 @@ export function init(state) {
   const cudaOpt = backendSel.querySelector('option[value="cuda"]');
   if (!cudaSupported) { cudaOpt.disabled = true; cudaOpt.title = t("이 OS는 Vulkan만 지원"); }
   backendSel.addEventListener("change", updateBackendControls);
+  document.getElementById("llm-split-mode").addEventListener("change", updateBackendControls);
+  window.addEventListener("oma:lora-merge-changed", updateBackendControls);   // 합친 모델 상태가 바뀌면 경고도 다시
   gpu.onSelectionChanged(updateBackendControls);
   on("status", (s) => applyBackendStatus(s));
   applyBackendStatus(state && state.status);
@@ -378,9 +381,25 @@ function updateBackendControls() {
   else if (count < 2) reason = t("GPU 2장 이상 필요");
   split.disabled = Boolean(reason);
   split.title = reason;
-  // 분할 방식은 고급 설정 안으로 옮겼다(보고서 U9) — 텐서 병렬을 못 쓰는 사유는 그 옆에, 백엔드 옆에는 CUDA 설치 안내만
+  // 분할 방식은 고급 설정 안으로 옮겼다(보고서 U9) — 텐서 병렬을 못 쓰는 사유는 그 옆에, 백엔드 옆에는 CUDA 설치 안내만.
+  // 텐서 병렬 + LoRA인데 합친 모델이 없으면(스펙 2026-10-10 lora-merge) 서버가 기동을 거부하므로 여기서 미리 경고한다.
   const splitNote = document.getElementById("llm-split-note");
-  if (splitNote) splitNote.textContent = reason ? t("텐서 병렬: {0}", reason) : "";
+  let noteText = reason ? t("텐서 병렬: {0}", reason) : "";
+  let warn = false;
+  if (!reason && split.value === "tensor" && modelSelect.loraSelected()) {
+    const m = modelSelect.mergeState();
+    if (m && m.running) {
+      noteText = t("텐서 병렬: 합친 모델을 만드는 중입니다 — 끝난 뒤 서버를 시작하세요");
+      warn = true;
+    } else if (!m || m.state !== "ok") {
+      noteText = t("텐서 병렬 + LoRA: 합친 모델이 필요합니다 — 모델 지정 카드의 [합친 모델 만들기]로 만드세요");
+      warn = true;
+    }
+  }
+  if (splitNote) {
+    splitNote.textContent = noteText;
+    splitNote.className = warn ? "num-reason warn" : "muted";
+  }
   note.textContent = (backend === "cuda" && cudaSupported && !installedBuilds.cuda)
     ? t("라이브러리 탭에서 llama.cpp (CUDA)를 받으세요. 재시작 후 반영됩니다") : "";
 }

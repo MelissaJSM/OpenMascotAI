@@ -96,6 +96,11 @@
       "ctx": ""
     },
     {
+      "ko": "(K-양자 텐서 {0}개는 Q8_0으로 올라가 조금 커집니다)",
+      "en": "({0} K-quant tensors are raised to Q8_0, so the file grows a little)",
+      "ctx": ""
+    },
+    {
       "ko": "(KV 미상)",
       "en": "(KV unknown)",
       "ctx": ""
@@ -486,6 +491,11 @@
       "ctx": ""
     },
     {
+      "ko": "GGUF를 읽을 수 없습니다: {0}",
+      "en": "Cannot read the GGUF: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "GPU 2장 이상 필요",
       "en": "Requires 2 or more GPUs",
       "ctx": ""
@@ -656,6 +666,36 @@
       "ctx": ""
     },
     {
+      "ko": "LoRA GGUF가 아닙니다: {0}",
+      "en": "Not a LoRA GGUF: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "LoRA 대상 가중치가 모델에 없습니다: {0}",
+      "en": "The LoRA target weight is not in the model: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "LoRA 모양이 모델과 맞지 않습니다: {0} — 다른 모델(크기)용 LoRA입니다",
+      "en": "LoRA shape does not match the model: {0} — this LoRA is for a different model (size)",
+      "ctx": ""
+    },
+    {
+      "ko": "LoRA 텐서 이름이 .lora_a/.lora_b 규칙이 아닙니다: {0}",
+      "en": "LoRA tensor name does not follow the .lora_a/.lora_b rule: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "LoRA 텐서 짝(lora_a·lora_b)이 맞지 않습니다: {0}",
+      "en": "LoRA tensor pair (lora_a/lora_b) is incomplete: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "LoRA 파일이 없습니다: {0}",
+      "en": "LoRA file not found: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "LoRA 파일이 없어 LoRA 설정은 그대로 둡니다 — {0}",
       "en": "The LoRA file is missing, so the LoRA setting was left unchanged: {0}",
       "ctx": ""
@@ -663,6 +703,16 @@
     {
       "ko": "LoRA 파일이 존재하지 않습니다: {0}",
       "en": "LoRA file not found: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "LoRA({0})와 모델({1})의 아키텍처가 다릅니다 — 다른 모델용 LoRA입니다",
+      "en": "The LoRA ({0}) and the model ({1}) have different architectures — this LoRA is for another model",
+      "ctx": ""
+    },
+    {
+      "ko": "LoRA는 모델 폴더 안의 파일이어야 합니다",
+      "en": "The LoRA must be a file inside the model folder",
       "ctx": ""
     },
     {
@@ -991,6 +1041,36 @@
       "ctx": ""
     },
     {
+      "ko": "[LoRA 합치기] {0}",
+      "en": "[LoRA merge] {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[LoRA 합치기] 삭제 실패: {0}",
+      "en": "[LoRA merge] Delete failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[LoRA 합치기] 시작 실패: {0}",
+      "en": "[LoRA merge] Could not start: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[LoRA 합치기] 시작: {0} (예상 {1})",
+      "en": "[LoRA merge] Started: {0} (est. {1})",
+      "ctx": ""
+    },
+    {
+      "ko": "[LoRA 합치기] 취소 실패: {0}",
+      "en": "[LoRA merge] Cancel failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[LoRA 합치기] 취소를 요청했습니다",
+      "en": "[LoRA merge] Cancel requested",
+      "ctx": ""
+    },
+    {
       "ko": "[OpenMascotAI 진단 정보] {0}",
       "en": "[OpenMascotAI diagnostics] {0}",
       "ctx": ""
@@ -1133,6 +1213,11 @@
     {
       "ko": "base_url 없음 — 사용자 정의 프리셋은 주소가 필요합니다",
       "en": "No base_url - the Custom preset needs an address",
+      "ctx": ""
+    },
+    {
+      "ko": "gguf 파이썬 패키지가 없습니다 — 서버 폴더에서 python -m pip install -r requirements.txt 를 실행하세요",
+      "en": "The gguf Python package is missing — run python -m pip install -r requirements.txt in the server folder",
       "ctx": ""
     },
     {
@@ -2206,6 +2291,11 @@
       "ctx": ""
     },
     {
+      "ko": "다시 만들기",
+      "en": "Rebuild",
+      "ctx": ""
+    },
+    {
       "ko": "다시 받기",
       "en": "Download again",
       "ctx": ""
@@ -2721,6 +2811,11 @@
       "ctx": ""
     },
     {
+      "ko": "모델 또는 LoRA 파일이 없습니다",
+      "en": "The model or LoRA file is missing",
+      "ctx": ""
+    },
+    {
       "ko": "모델 로드 중",
       "en": "Loading model",
       "ctx": ""
@@ -2761,8 +2856,18 @@
       "ctx": ""
     },
     {
+      "ko": "모델 파일이 없습니다: {0}",
+      "en": "Model file not found: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "모델 폴더 안의 LoRA GGUF만 보입니다. 파일명 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-gemma4_31b.lora.gguf). 라이브러리 → LoRA 탭에서 받으면 자동으로 이 폴더에 저장됩니다.",
       "en": "Only LoRA GGUFs inside the model folder are shown. File name rule: {character}-{model key in lowercase}.lora.gguf (e.g. lucia-gemma4_31b.lora.gguf). Downloads from Library > LoRA are saved to this folder automatically.",
+      "ctx": ""
+    },
+    {
+      "ko": "모델 폴더(Models/LLM 하위)나 현재 설정 경로만 쓸 수 있습니다",
+      "en": "Only a model folder (under Models/LLM) or the currently configured path can be used",
       "ctx": ""
     },
     {
@@ -2773,6 +2878,11 @@
     {
       "ko": "모델 폴더(Models/LLM/&lt;모델&gt;/) 안에 저장됩니다. 받은 뒤 LLM 탭의 LoRA 드롭다운에서 고르세요. 각 행에 마우스를 올리면 파일명 규칙이 보입니다.",
       "en": "Saved inside the model folder (Models/LLM/&lt;model&gt;/). After downloading, pick it from the LoRA dropdown in the LLM tab. Hover over a row to see the file name rule.",
+      "ctx": ""
+    },
+    {
+      "ko": "모델 폴더·코어 파일·LoRA가 모두 필요합니다",
+      "en": "Model folder, core file and LoRA are all required",
       "ctx": ""
     },
     {
@@ -3256,6 +3366,11 @@
       "ctx": ""
     },
     {
+      "ko": "상태: 완료 — {0} ({1}, {2}초)",
+      "en": "Status: done — {0} ({1}, {2}s)",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 이미 다운로드됨",
       "en": "Status: already downloaded",
       "ctx": ""
@@ -3291,6 +3406,11 @@
       "ctx": ""
     },
     {
+      "ko": "상태: 준비 중...",
+      "en": "Status: preparing...",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 최신 버전 확인 실패 — {0}",
       "en": "Status: couldn't check for the latest version - {0}",
       "ctx": ""
@@ -3323,6 +3443,11 @@
     {
       "ko": "상태: 파일 목록 조회 중...",
       "en": "Status: fetching file list...",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 합치는 중 {0}/{1} — {2}",
+      "en": "Status: merging {0}/{1} — {2}",
       "ctx": ""
     },
     {
@@ -3911,6 +4036,11 @@
       "ctx": ""
     },
     {
+      "ko": "양자화된 LoRA는 합칠 수 없습니다 ({0}: {1}) — F16/F32 LoRA를 쓰세요",
+      "en": "A quantized LoRA cannot be merged ({0}: {1}) — use an F16/F32 LoRA",
+      "ctx": ""
+    },
+    {
       "ko": "언어",
       "en": "Language",
       "ctx": ""
@@ -4306,6 +4436,11 @@
       "ctx": ""
     },
     {
+      "ko": "이미 합치는 중입니다 — 끝나거나 취소한 뒤 다시 시도하세요",
+      "en": "A merge is already running — try again after it finishes or is cancelled",
+      "ctx": ""
+    },
+    {
       "ko": "이번 릴리즈({0})에 CUDA {1} cudart 자산이 없습니다",
       "en": "This release ({0}) has no CUDA {1} cudart asset",
       "ctx": ""
@@ -4513,6 +4648,11 @@
     {
       "ko": "저장",
       "en": "Save",
+      "ctx": ""
+    },
+    {
+      "ko": "저장 공간 부족 — {0} 필요, {1} 남음",
+      "en": "Not enough disk space — {0} needed, {1} free",
       "ctx": ""
     },
     {
@@ -4888,6 +5028,11 @@
     {
       "ko": "지난 업데이트의 복구가 끝나지 않았습니다 — 되돌리지 못한 파일이 있습니다(System 로그 참고). 관리 패널을 다시 시작하면 다시 시도합니다",
       "en": "Recovery from the last update isn't finished - some files couldn't be restored (see the System log). Restarting the control panel tries again",
+      "ctx": ""
+    },
+    {
+      "ko": "지울 파일이 없습니다",
+      "en": "Nothing to delete",
       "ctx": ""
     },
     {
@@ -5401,6 +5546,11 @@
       "ctx": ""
     },
     {
+      "ko": "코어 파일은 파일명만 넘깁니다",
+      "en": "The core file must be given as a file name only",
+      "ctx": ""
+    },
+    {
       "ko": "코어: {0} · mmproj {1} · MTP {2}",
       "en": "Core: {0} · mmproj {1} · MTP {2}",
       "ctx": ""
@@ -5471,6 +5621,16 @@
       "ctx": ""
     },
     {
+      "ko": "텐서 병렬 + LoRA: 합친 모델이 필요합니다 — 모델 지정 카드의 [합친 모델 만들기]로 만드세요",
+      "en": "Tensor parallel + LoRA: a merged model is required — build it with [Build merged model] in the Model card",
+      "ctx": ""
+    },
+    {
+      "ko": "텐서 병렬(고급 설정)은 llama.cpp 제약으로 LoRA 파일을 따로 얹어 실행할 수 없습니다. 대신 LoRA를 가중치에 더한 '합친 모델'을 모델 폴더의 merged/ 안에 만들어 텐서 병렬일 때 자동으로 씁니다. 모델 크기만큼 디스크가 더 필요하고 27B 모델 기준 10분 안팎 걸립니다. 레이어 분할에서는 필요 없습니다.",
+      "en": "Because of a llama.cpp limitation, tensor parallel (Advanced settings) cannot apply a LoRA file at run time. Instead a 'merged model' with the LoRA added into the weights is built under merged/ in the model folder and used automatically in tensor parallel. It needs as much extra disk space as the model and takes around ten minutes for a 27B model. Layer split does not need it.",
+      "ctx": ""
+    },
+    {
       "ko": "텐서 병렬(실험)",
       "en": "Tensor parallel (experimental)",
       "ctx": ""
@@ -5483,6 +5643,21 @@
     {
       "ko": "텐서 병렬: {0}",
       "en": "Tensor parallel: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "텐서 병렬: 합친 모델을 만드는 중입니다 — 끝난 뒤 서버를 시작하세요",
+      "en": "Tensor parallel: the merged model is being built — start the server after it finishes",
+      "ctx": ""
+    },
+    {
+      "ko": "텐서 병렬용 합친 모델 없음 — 텐서 병렬을 쓰려면 만드세요 (예상 {0})",
+      "en": "No merged model for tensor parallel — build one to use tensor parallel (est. {0})",
+      "ctx": ""
+    },
+    {
+      "ko": "텐서 병렬용 합친 모델 있음 ({0})",
+      "en": "Merged model for tensor parallel ready ({0})",
       "ctx": ""
     },
     {
@@ -5673,6 +5848,66 @@
     {
       "ko": "합성 언어는 {0} 중 하나여야 합니다",
       "en": "The synthesis language must be one of {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "합치는 중인 파일은 지울 수 없습니다 — 먼저 취소하세요",
+      "en": "A file being merged cannot be deleted — cancel first",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델 만드는 중 {0}% — {1}",
+      "en": "Building merged model {0}% — {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델 만들기",
+      "en": "Build merged model",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델 삭제",
+      "en": "Delete merged model",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델 상태 조회 실패: {0}",
+      "en": "Could not read merged model status: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델 파일을 읽을 수 없습니다 — 지우고 다시 만드세요",
+      "en": "The merged model file cannot be read — delete it and rebuild",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델 파일을 지웁니다. 텐서 병렬을 쓰지 않으면 필요 없는 파일입니다.",
+      "en": "Deletes the merged model file. It is not needed unless you use tensor parallel.",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델을 지웠습니다",
+      "en": "Merged model deleted",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델이 지금 모델·LoRA와 다릅니다 — 다시 만드세요 (예상 {0})",
+      "en": "The merged model differs from the current model/LoRA — rebuild it (est. {0})",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 파일 검증 실패 — 텐서 목록이 모델과 다릅니다",
+      "en": "Merged file verification failed — the tensor list differs from the model",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 파일 검증 실패 — 표식이 없습니다",
+      "en": "Merged file verification failed — the marker is missing",
+      "ctx": ""
+    },
+    {
+      "ko": "합칠 수 없음: {0}",
+      "en": "Cannot merge: {0}",
       "ctx": ""
     },
     {

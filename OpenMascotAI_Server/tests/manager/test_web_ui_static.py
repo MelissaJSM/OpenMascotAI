@@ -1679,3 +1679,18 @@ def test_chat_export_session_dropdown_contract():
                    "시간순으로 섞여", 'addEventListener("focus"'):
         assert needle in src, f"{needle} 누락"
     assert re.search(r"innerHTML\s*=.*\$\{(s|out|err)\.", src) is None   # 서버 문자열은 HTML로 해석하지 않는다(option도 textContent)
+
+
+def test_llm_tab_has_lora_merge_controls():
+    """합친 모델 줄(스펙 2026-10-10 lora-merge §2): LoRA 아래 상태·만들기/취소/삭제, 네 API, ws "lora_merge", llm.js 경고 배선."""
+    sel = _read("tabs/llm/model_select.js")
+    llm = _read("tabs/llm.js")
+    for needle in ('id="llm-lora-merge-row"', 'id="llm-lora-merge-status"', 'id="llm-lora-merge-start"',
+                   'id="llm-lora-merge-cancel"', 'id="llm-lora-merge-delete"', "/api/llm/lora-merge/status",
+                   '"/api/llm/lora-merge/start"', '"/api/llm/lora-merge/cancel"', '"/api/llm/lora-merge/delete"',
+                   'on("lora_merge"', "oma:lora-merge-changed", "export function mergeState(",
+                   "export function loraSelected(", "MERGE_TITLE", "merged/"):
+        assert needle in sel, f"{needle} 누락"
+    for needle in ("modelSelect.mergeState()", "modelSelect.loraSelected()",
+                   'addEventListener("oma:lora-merge-changed"', '"num-reason warn"'):
+        assert needle in llm, f"{needle} 누락"

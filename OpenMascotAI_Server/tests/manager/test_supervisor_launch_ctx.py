@@ -1,9 +1,13 @@
-"""_build_llm_invocation — llama-server -c 가 슬롯 수 × CONTEXT(슬롯별 독립 KV 균등 분할)인지."""
+"""_build_llm_invocation — llama-server -c 가 슬롯 수 × CONTEXT(슬롯별 독립 KV 균등 분할)인지, 분할 방식·합친 모델 분기."""
 from types import SimpleNamespace
 
+import pytest
+
 import Core.runtime.server_config as server_config
+from Core.LlamaCpp import lora_merge
+from Core.LlamaCpp.lora_merge import MergeState
 from Core.LlamaCpp.server_args import LLM_N_SLOTS
-from Core.manager.supervisor_launch import SupervisorLaunchMixin
+from Core.manager.supervisor_launch import LlmLaunchRefused, SupervisorLaunchMixin
 
 
 def _pairs(args):
@@ -87,3 +91,63 @@ def test_split_mode_tensor_only_for_cuda_multi_gpu(monkeypatch, restore_config_a
     monkeypatch.setattr(server_config.LLM, "SPLIT_MODE", "row", raising=False)   # 옛 저장값
     args, _ = SupervisorLaunchMixin._build_llm_invocation(SimpleNamespace(), backend_name="cuda", active_gpu_count=2, **kw)
     assert _pairs(args)["--split-mode"] == "tensor" and "--main-gpu" not in args
+
+
+# ── 텐서 병렬 + LoRA → 합친 모델(스펙 2026-10-10 lora-merge §5) ──────────────────────────────
+
+MERGED = "D:/m/merged/model+l.lora.merged.gguf"
+
+
+def _tensor_lora_setup(monkeypatch):
+    _set_llm_config(monkeypatch, 4096)
+    monkeypatch.setattr(server_config.LLM, "GPU_INDEX", "0,1")
+    monkeypatch.setattr(server_config.LLM, "GPU_SPLIT", "50,50")
+    monkeypatch.setattr(server_config.LLM, "SPLIT_MODE", "tensor", raising=False)
+    server_bin = SimpleNamespace(exe_path="D:/bin/llama-server.exe", bin_dir="D:/bin", env={})
+    return dict(server_bin=server_bin, mmproj_path="D:/m/mmproj.gguf", lora_path="D:/m/l.lora.gguf",
+                mtp_path="", mtp_enabled=False, llm_api_key="k")
+
+
+def test_tensor_split_with_lora_uses_merged_model_without_lora_arg(monkeypatch, restore_config_after):
+    """텐서 병렬 + LoRA: 합친 모델이 맞으면(ok) -m을 그 파일로, --lora-scaled는 빼고, cwd는 bin_dir(LoRA 폴더가 아니다)."""
+    kw = _tensor_lora_setup(monkeypatch)
+    seen = {}
+
+    def fake_state(base, lora, scale):
+        seen.update(base=base, lora=lora, scale=scale)
+        return MergeState("ok", MERGED, 10)
+
+    monkeypatch.setattr(lora_merge, "merge_state", fake_state)
+    args, cwd = SupervisorLaunchMixin._build_llm_invocation(SimpleNamespace(), backend_name="cuda", **kw)
+    p = _pairs(args)
+    assert p["--split-mode"] == "tensor" and p["-m"] == MERGED and "--lora-scaled" not in args and cwd == "D:/bin"
+    assert seen == {"base": "D:/m/model.gguf", "lora": "D:/m/l.lora.gguf", "scale": 8.0}
+    # 레이어로 강등되는 경우(Vulkan)는 예전처럼 런타임 LoRA — 합친 모델을 찾지도 않는다
+    seen.clear()
+    args, cwd = SupervisorLaunchMixin._build_llm_invocation(SimpleNamespace(), backend_name="vulkan", **kw)
+    p = _pairs(args)
+    assert p["--split-mode"] == "layer" and p["-m"] == "D:/m/model.gguf" and p["--lora-scaled"] == "l.lora.gguf:8.0"
+    assert cwd == "D:/m" and seen == {}
+
+
+@pytest.mark.parametrize("status", ["missing", "stale", "broken"])
+def test_tensor_split_with_lora_refuses_without_valid_merged_model(monkeypatch, restore_config_after, status):
+    """합친 모델이 없거나 다르면 기동 전에 LlmLaunchRefused — 원인에 LoRA·합친 모델, 해결에 만들기·(없음)·레이어 세 길."""
+    kw = _tensor_lora_setup(monkeypatch)
+    monkeypatch.setattr(lora_merge, "merge_state", lambda base, lora, scale: MergeState(status, MERGED))
+    with pytest.raises(LlmLaunchRefused) as e:
+        SupervisorLaunchMixin._build_llm_invocation(SimpleNamespace(), backend_name="cuda", **kw)
+    assert "LoRA" in e.value.cause and "합친 모델" in e.value.cause
+    assert "합친 모델 만들기" in e.value.advice and "(없음)" in e.value.advice and "레이어" in e.value.advice
+    if status == "stale":
+        assert "다릅니다" in e.value.cause
+    if status == "broken":
+        assert "읽을 수 없습니다" in e.value.cause
+
+
+def test_tensor_split_without_lora_never_consults_merge_state(monkeypatch, restore_config_after):
+    kw = _tensor_lora_setup(monkeypatch)
+    kw["lora_path"] = ""
+    monkeypatch.setattr(lora_merge, "merge_state", lambda *a: (_ for _ in ()).throw(AssertionError("호출되면 안 된다")))
+    args, cwd = SupervisorLaunchMixin._build_llm_invocation(SimpleNamespace(), backend_name="cuda", **kw)
+    assert _pairs(args)["--split-mode"] == "tensor" and "--lora-scaled" not in args and cwd == "D:/bin"

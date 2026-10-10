@@ -35,6 +35,21 @@ Choosing `(None)` runs the plain model without LoRA. If the character sounds fla
 
 A LoRA must match the model it was made with. Forcing it onto a model of a different size makes the server fail to start, or talk nonsense.
 
+### Merged model for tensor parallel
+
+With **Multi-GPU split mode** set to **Tensor parallel** in Advanced settings, a llama.cpp limitation means a LoRA file cannot be applied at run time (the server dies right away if you try). Instead you build a **merged model**, the LoRA added into the weights ahead of time. Once a LoRA is selected, its merged-model status appears under the dropdown.
+
+| Shown | Meaning |
+|---|---|
+| No merged model for tensor parallel (est. N GB) | None yet. Press **Build merged model** |
+| Building merged model N% | In progress. Wait for it to finish, or **Cancel** |
+| Merged model for tensor parallel ready (N GB) | Ready. Starting the server in tensor parallel uses this file automatically |
+| The merged model differs from the current model/LoRA | The model or LoRA file changed. Press **Rebuild** |
+
+The merged file is created inside the model folder as `merged/<model>+<LoRA>.merged.gguf`. It needs as much extra disk space as the model and takes around ten minutes for a 27B model. K-quant tensors (Q4, Q5, Q6) are raised to Q8_0 and can make the file somewhat larger; the estimated size is shown before you build. The server may stay running while it builds.
+
+If tensor parallel is selected but the merged model is missing or differs from the current model/LoRA, the server does not start and the Monitoring tab shows a `[Diagnosis]` with the three ways out: build it, set LoRA to (None), or switch to layer split. Layer split needs no merged model and uses the LoRA file as before. When you no longer need it, remove it with **Delete merged model**.
+
 ## Advanced settings
 
 Items you rarely touch are only visible once you expand **Advanced settings** at the bottom of the screen: Use MTP, Full SWA cache, cache quantization, GPU layers, multi-GPU split mode and sampling. Each card also has a one-line explanation of what its fields do.
@@ -95,7 +110,7 @@ The allowed ranges match the API mode screen: Temperature 0 to 2, Top K 0 to 200
 
 If you force CUDA, startup is refused when a non-NVIDIA card is mixed in or the CUDA files are missing.
 
-**Tensor parallel** can only be chosen on CUDA with two or more cards. Layer split hands whole layers to each card and computes them in turn; tensor parallel splits the weights and the KV cache across the cards and computes them at the same time. It can be faster, but the gain depends heavily on the link between the cards (PCIe or NVLink). It is still an experimental llama.cpp feature, so if the server fails to start, go back to layer split. An old llama.cpp build does not know this mode and refuses to start; download llama.cpp again from the Library tab. A **Row split** setting saved by an earlier version is read as tensor parallel. Vulkan does not support it and falls back to layer split automatically.
+**Tensor parallel** can only be chosen on CUDA with two or more cards. Layer split hands whole layers to each card and computes them in turn; tensor parallel splits the weights and the KV cache across the cards and computes them at the same time. It can be faster, but the gain depends heavily on the link between the cards (PCIe or NVLink). It is still an experimental llama.cpp feature, so if the server fails to start, go back to layer split. An old llama.cpp build does not know this mode and refuses to start; download llama.cpp again from the Library tab. A **Row split** setting saved by an earlier version is read as tensor parallel. Vulkan does not support it and falls back to layer split automatically. If you use a LoRA, a **merged model** is required (see the LoRA section above); without one the server refuses to start and tells you to build it.
 
 With several cards you can untick **Use** or share the load with **Ratio**. At least one card must stay on.
 

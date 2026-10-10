@@ -72,6 +72,14 @@ Most likely **Estimated VRAM** in the LLM tab is close to or over your capacity.
 
 In a hurry, halve the context first. It is the fastest win. If it fails even though the estimate shows room, another program (a game, or hardware acceleration in a browser) is using the memory. Look at GPU usage in the Monitoring tab before starting the server.
 
+## The server dies after switching to tensor parallel
+
+If `LLM server exited abnormally (exit code=3221226505)` appears after setting the split mode in the LLM tab's Advanced settings to **Tensor parallel**, llama.cpp hit an internal assertion and stopped. The line that caused it is in the **LLM** log on the Monitoring tab as `GGML_ASSERT(...) failed`, and the `[Diagnosis]` lines interpret it.
+
+1. If that line mentions `ggml-backend-meta.cpp` and `GGML_BACKEND_SPLIT_AXIS_UNKNOWN`, tensor parallel could not handle the LoRA file. In the LLM tab, under Model, press **Build merged model** and start again (see "Merged model for tensor parallel" in Server → LLM settings). From this version on, the server refuses to start without the merged model and says so in a `[Diagnosis]`.
+2. If it dies on the same line even with the merged model, llama.cpp cannot yet run that model and option combination in tensor parallel. Switch the split mode back to **Layer split**.
+3. If the line starts with `CUDA error:`, check the graphics driver and free memory; if it keeps happening, switch to layer split or Vulkan.
+
 ## The same graphics card is listed twice
 
 If the GPU pickers (LLM, voice, emotion and speech-recognition tabs) and the Monitoring tab show one card as two entries, two graphics driver packages are installed and each is registered with Vulkan. Every package enumerates all cards again, so each card shows up twice. It happens after a fresh Windows install where the driver was installed twice (Windows Update put one in first, then you installed over it), or when you have several cards and Windows Update picked a different package for each. You do not actually have two cards.

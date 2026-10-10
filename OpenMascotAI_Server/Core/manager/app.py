@@ -38,6 +38,7 @@ from Core.manager.context import ManagerContext
 from Core.manager.downloads import DownloadManager
 from Core.manager.event_bus import EventBus
 from Core.manager.log_bus import setup_manager_loggers
+from Core.manager.lora_merge_service import LoraMergeService
 from Core.manager.supervisor import Supervisor
 from Core.manager.update.service import UpdateService
 from Core.runtime import origin_guard
@@ -163,6 +164,8 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
     # 다운로드 매니저(llama.cpp CUDA 항목 활성 판정)에 넘겨 쓴다.
     startup_gpus = gpu_info.get_all_vram_info()
     downloads = DownloadManager(bus, save_dir=save_dir, gpus=startup_gpus)
+    # LLM 탭 "LoRA 합치기"(텐서 병렬용 합친 모델) — 한 번에 하나, 진행은 WS "lora_merge"(routes/lora_merge.py)
+    lora_merge = LoraMergeService(bus)
     # 마지막 열거 결과 스냅샷 — _gpu_loop가 갱신하고 라우트(vram-estimate)가 ctx.latest_gpus로 읽는다.
     # 이벤트 버스는 gpu를 재생하지 않으므로(REPLAY_TYPES) 버스 대신 여기 보관한다.
     gpu_snapshot: dict = {"list": list(startup_gpus)}
@@ -330,6 +333,10 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
             except Exception:
                 logger.exception("다운로드 취소 중 오류")
             try:
+                lora_merge.cancel()          # 돌던 합치기는 다음 텐서 경계에서 멈추고 .part를 지운다
+            except Exception:
+                logger.exception("LoRA 합치기 취소 중 오류")
+            try:
                 await supervisor.stop()
             except Exception:
                 logger.exception("서버 정지 중 오류")
@@ -341,6 +348,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
     app.state.shutdown_event = shutdown_event
     app.state.update_service = update_service
     app.state.gpu_snapshot = gpu_snapshot
+    app.state.lora_merge = lora_merge
 
     # 관리 서버는 루프백 전용이다 — Host가 루프백 이름이 아닌 요청은 메서드와 무관하게 403, 쓰기 요청·WS는 Origin이
     # 있으면 루프백 오리진만 통과(아니면 403, WS는 1008).
@@ -350,7 +358,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
     ctx = ManagerContext(bus=bus, supervisor=supervisor, downloads=downloads,
                          update_service=update_service, shutdown_event=shutdown_event,
                          fire=_fire, gpu_payload=_gpu_payload,
-                         latest_gpus=lambda: list(gpu_snapshot["list"]))
+                         latest_gpus=lambda: list(gpu_snapshot["list"]), lora_merge=lora_merge)
     app.state.panel_dirty = ctx.panel_dirty     # 네이티브 창 X 확인(openmascotai.close_reasons)이 읽는다
     for build in routes.ALL_BUILDERS:
         app.include_router(build(ctx))
