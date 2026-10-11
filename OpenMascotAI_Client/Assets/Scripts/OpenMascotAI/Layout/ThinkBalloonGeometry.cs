@@ -1,9 +1,9 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Layout/ThinkBalloonGeometry.cs
-// 감정 카드(ThinkPanel) 기하 상수와 꼬리 배치 계산 — 순수. GUI/Satellite/ThinkBalloonView가 카드·꼬리·그림자를 그릴 때 읽는다.
+// 감정 카드(ThinkPanel) 기하 상수와 꼬리 배치 계산 — 순수. GUI/Satellite/ThinkBalloonView가 카드·꼬리를 그릴 때 읽는다.
 // TailHeight는 SatelliteLayoutSolver.DefaultSpacing과 짝이다.
 // EN: Geometry constants and tail placement for the emotion card. Read by ThinkBalloonView when laying out
-//     the card, tail and shadow; TailHeight is paired with SatelliteLayoutSolver.DefaultSpacing.
+//     the card and tail; TailHeight is paired with SatelliteLayoutSolver.DefaultSpacing.
 // ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 
@@ -31,10 +31,6 @@ namespace OpenMascotAI.Layout
         public const float BorderWidth = 2f;
         /// <summary>카드 아래 모서리에서 꼬리 중심까지.</summary>
         public const float TailBottomOffset = 36f;
-        /// <summary>그림자가 카드 밖으로 번지는 거리.</summary>
-        public const float ShadowSpread = 12f;
-        /// <summary>그림자를 아래로 내리는 거리.</summary>
-        public const float ShadowDrop = 3f;
 
         /// <summary>감정 이미지 영역 = 카드에서 Padding을 사방 뺀 크기.</summary>
         public static Vector2 ImageSize => new Vector2(CardSize.x - Padding * 2f, CardSize.y - Padding * 2f);

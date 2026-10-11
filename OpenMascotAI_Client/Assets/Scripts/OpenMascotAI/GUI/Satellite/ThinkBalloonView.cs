@@ -1,9 +1,9 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Satellite/ThinkBalloonView.cs
-// 감정 카드 뷰 — ThinkPanel에 붙어 그림자·테두리·채움·꼬리·감정 이미지 계층을 런타임에 조립(UiSprites)하고 Show/ApplyEmotion/Hide로
+// 감정 카드 뷰 — ThinkPanel에 붙어 테두리·채움·꼬리·감정 이미지 계층을 런타임에 조립(UiSprites)하고 Show/ApplyEmotion/Hide로
 // 표시·색·이미지·퇴장 페이드(WindowAnimator)를 관리한다. 기하 상수는 Layout/ThinkBalloonGeometry, 색은 EmotionCardPalette.
 // UiRuntimeBootstrap.Core가 붙여 EnsureBuilt를 부르고, EmotialController.Card가 감정 갱신에, PanelManager가 숨김에 쓴다.
-// EN: Emotion-card view on ThinkPanel: builds shadow/border/fill/tail/image at runtime from UiSprites and drives
+// EN: Emotion-card view on ThinkPanel: builds border/fill/tail/image at runtime from UiSprites and drives
 //     show/apply/hide with a WindowAnimator on the inner Card. Geometry in ThinkBalloonGeometry, colors in
 //     EmotionCardPalette. Installed by UiRuntimeBootstrap.Core; used by EmotialController and PanelManager.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -17,7 +17,7 @@ using OpenMascotAI.GUI.Widgets;
 namespace OpenMascotAI.GUI.Satellite
 {
     /// <summary>
-    /// 감정 카드(스펙 2026-09-16) — ThinkPanel에 붙어 배경 카드(그림자·테두리·채움·꼬리)를
+    /// 감정 카드(스펙 2026-09-16) — ThinkPanel에 붙어 배경 카드(테두리·채움·꼬리)를
     /// 런타임에 구성하고 표시/숨김·감정 적용을 담당한다.
     ///
     /// 두 가지 제약이 구조를 정한다:
@@ -94,9 +94,7 @@ namespace OpenMascotAI.GUI.Satellite
             Stretch(_card, 0f, 0f);
             _card.localScale = Vector3.one;
 
-            var shadow = MakeImage(_card, "Shadow", UiSprites.Shadow);
-            Stretch((RectTransform)shadow.transform, -ThinkBalloonGeometry.ShadowSpread, ThinkBalloonGeometry.ShadowDrop);
-            shadow.color = new Color(0f, 0f, 0f, 0.45f);
+            // 그림자는 두지 않는다(2026-10-12) — 반투명 블러가 캐릭터·배경과 따로 튀어 보여 제거.
 
             _border = MakeImage(_card, "Border", UiSprites.RoundedWindow);
             Stretch((RectTransform)_border.transform, 0f, 0f);

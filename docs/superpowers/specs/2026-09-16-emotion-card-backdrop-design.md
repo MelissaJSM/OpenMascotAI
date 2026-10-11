@@ -239,3 +239,4 @@ public bool IsShown { get; }
 | `IsShown` 신설 | `ThinkPanel.activeSelf`는 퇴장 페이드 동안 아직 true라 표시 판정으로 쓸 수 없다. `EmotialController.IsThinkPanelActive()`가 이를 쓴다 |
 | `BorderWidth` 이름 | 스펙 §3.1의 `TailBorderWidth`는 카드 본체 테두리에도 쓰이므로 `BorderWidth`로 부른다 |
 | 코너 테두리 두께 | `Border`/`Fill`이 같은 반경 12 9-slice라 직선 2px·코너 대각 2.83px이다. 정확히 맞추려면 Fill 전용 반경 10 스프라이트가 필요한데, 0.83px 차이는 수동 실측에서 눈에 띌 때 처리하기로 했다 |
+| 그림자 제거(2026-10-12) | 실측에서 카드 그림자(§3 `Shadow`, 사방 +12·y −3·알파 0.45)가 캐릭터·배경과 따로 튀어 보여 **그림자 계층을 뺐다**. `ThinkBalloonGeometry.ShadowSpread/ShadowDrop` 상수도 삭제. 그리기 순서는 테두리 → 채움 → 꼬리 → 이미지 |
