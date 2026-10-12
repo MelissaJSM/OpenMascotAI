@@ -3,6 +3,7 @@
 // 탭별 설명서 링크(스펙 2026-09-22 web-manual-links) — 사이드바 #docs-link의 href를 활성 탭에 맞는
 // 깃북 페이지(한/영)로 맞추고, About 탭의 #about-manual-link도 현재 언어의 사이트로 채운다.
 // 문구는 index.html의 정적 텍스트(localizeDom이 번역)라 여기서는 만들지 않는다. 탭 모듈을 import하지 않는다.
+// 탭 매핑 밖의 페이지(다른 기기 접속 카드의 [방화벽 여는 방법 ↗] → firewall)는 docUrl(page, lang)로 만든다.
 // EN: Per-tab manual link — keeps the sidebar #docs-link pointing at the GitBook page (ko/en) for the
 //     active tab and fixes the About tab's manual link for the current language. No text is built here.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -34,6 +35,11 @@ export function siteUrl(lang) {
 export function pageUrl(tab, lang) {
   const page = PAGES[tab];
   return page ? siteUrl(lang) + "/" + page : null;
+}
+
+/** 탭 매핑 밖의 설명서 페이지 URL — page는 파일 경로(확장자 없음, 예: "firewall"). 깃북이 실제 슬러그로 307 리다이렉트한다. */
+export function docUrl(page, lang) {
+  return siteUrl(lang) + "/" + page;
 }
 
 /** #docs-link를 탭에 맞춘다 — 매핑이 없으면 숨긴다. */

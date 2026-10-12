@@ -1694,3 +1694,18 @@ def test_llm_tab_has_lora_merge_controls():
     for needle in ("modelSelect.mergeState()", "modelSelect.loraSelected()",
                    'addEventListener("oma:lora-merge-changed"', '"num-reason warn"'):
         assert needle in llm, f"{needle} 누락"
+
+
+def test_firewall_guide_link_wiring():
+    """다른 기기 접속 카드의 [방화벽 여는 방법 ↗] — remote.js가 docs.docUrl("firewall")로 새 창 링크를 그리고,
+    그 페이지가 ko/en 설명서 파일로 있으며 두 목차(SUMMARY.md)에 올라 있다(깃북 경로 = 파일 경로)."""
+    assert "export function docUrl" in _read("docs.js")
+    remote = _read(os.path.join("tabs", "monitoring", "remote.js"))
+    assert 'docUrl("firewall"' in remote
+    assert re.search(r'<a class="docs-inline"[^>]*target="_blank"[^>]*rel="noopener"', remote, flags=re.S), \
+        "방화벽 링크 앵커 속성 누락"
+    assert ".docs-inline" in _read_css("style.css")
+    for lang in ("ko", "en"):
+        assert os.path.isfile(os.path.join(MANUAL, lang, "firewall.md")), f"{lang}/firewall.md 없음"
+        with open(os.path.join(MANUAL, lang, "SUMMARY.md"), encoding="utf-8") as f:
+            assert "(firewall.md)" in f.read(), f"{lang}/SUMMARY.md에 firewall.md 없음"
