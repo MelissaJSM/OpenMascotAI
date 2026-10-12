@@ -147,6 +147,9 @@ Name). 관리 패널 문구는 영어 UI 그대로(`Allow other devices`, `Apply
 - i18n: 새 키 2개("방화벽 여는 방법", title 문구)를 `scripts/i18n/i18n_scan.py missing` → `fill`로 영어 표에 채운다.
   영어: "How to open the firewall", "Opens the manual page on opening ports 3545 and 3546 in the server computer's firewall (Windows, Windows Server, Ubuntu)".
 - 카드 주석 머리(remote.js)에 링크 한 줄을 적고, 설명서 server/monitoring.md의 해당 절도 §4처럼 맞춘다.
+- 실측 보정(2026-10-12, 구현 중): 토글 줄 끝에 두면 긴 설명 문구 때문에 줄이 접혀 링크가 다음 줄 왼쪽으로 내려간다
+  (1280px 창, playwright). 카드 제목 줄 오른쪽(`row card-head` + `spacer`, 다른 카드의 머리 버튼과 같은 자리)으로 옮겼다 —
+  설명서의 "카드 오른쪽의 **방화벽 여는 방법**"은 그대로 맞다.
 
 ## 6. 검증
 

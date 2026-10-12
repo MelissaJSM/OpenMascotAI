@@ -5,7 +5,8 @@
 //     서버(config_service.apply_allow_remote)는 같은 요청에서 바꾼 주소가 토글보다 이기므로, 폼이 늘 토글과 같은 주소를 보내게
 //     한다 — 끄면 주소 칸을 비활성화하고 127.0.0.1로, 켜면 저장돼 있던 다른 기기용 주소(없으면 0.0.0.0)로 채운다. 켜 둔 동안
 //     직접 넣은 LAN 주소는 그대로 저장된다. 바꾼 주소가 IP·컴퓨터 이름 모양이 아니면 적용을 막는다(서버가 뜨지 못한다).
-//   · 토글 줄 끝 [방화벽 여는 방법 ↗]는 설명서 "방화벽 열기"(docs.docUrl("firewall") — 현재 언어의 깃북 페이지)를 새 창으로 연다.
+//   · 카드 제목 줄 오른쪽의 [방화벽 여는 방법 ↗]는 설명서 "방화벽 열기"(docs.docUrl("firewall") — 현재 언어의 깃북 페이지)를 새 창으로 연다
+//     (토글 줄 끝에 두면 긴 설명 문구 때문에 줄바꿈돼 왼쪽으로 내려간다 — 2026-10-12 playwright 실측).
 //     프로그램이 방화벽을 대신 등록하지는 않는다(사용자 결정 2026-10-12, 스펙 firewall-guide §1). 언어 전환은 페이지 새로 읽기라
 //     렌더 시점의 언어면 된다.
 //   · 접속 토큰은 [설정 적용]을 거치지 않는다(재시작 없음 — 메인 서버가 요청마다 읽는다). [만들기]는 브라우저 crypto로 32자
@@ -17,7 +18,7 @@
 //     always sends addresses that match the toggle; address fields are disabled while it is off), while the access token
 //     is created in the browser (crypto, 32 chars), PUT right away, shown once with a copy button and then reduced to its
 //     last-four hint; turning it off asks first. The token never goes into the settings body, logs, notices or the console log.
-//     A "How to open the firewall" link at the end of the toggle row opens the manual page (docs.docUrl) in a new window.
+//     A "How to open the firewall" link on the right of the card title opens the manual page (docs.docUrl) in a new window.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import * as dirty from "../../dirty.js";
@@ -102,12 +103,12 @@ export function cardHtml() {
     `<span id="${h.id}-port" class="field-unit"></span></div>`;
   return `
     <div class="card" id="mon-remote">
-      <h3>${t("다른 기기에서 접속")}</h3>
+      <div class="row card-head"><h3>${t("다른 기기에서 접속")}</h3><span class="spacer"></span>
+        <a class="docs-inline" href="${docUrl("firewall", language())}" target="_blank" rel="noopener"
+           title="${t("서버 컴퓨터의 방화벽에서 3545·3546 포트를 여는 방법(Windows·Windows 서버·우분투)을 설명서에서 봅니다")}">${t("방화벽 여는 방법")} ↗</a></div>
       <div class="row">
         <label><input type="checkbox" id="mon-allow-remote"> ${t("다른 기기에서 접속 허용")}</label>
         <span class="muted grow">${t("켜고 [설정 적용]을 누르면 서버가 다시 켜지면서 같은 네트워크의 다른 기기도 접속할 수 있습니다. 끄면 이 컴퓨터의 클라이언트만 받습니다.")}</span>
-        <a class="docs-inline" href="${docUrl("firewall", language())}" target="_blank" rel="noopener"
-           title="${t("서버 컴퓨터의 방화벽에서 3545·3546 포트를 여는 방법(Windows·Windows 서버·우분투)을 설명서에서 봅니다")}">${t("방화벽 여는 방법")} ↗</a>
       </div>
       <div class="row">${HOSTS.map(hostField).join("")}<span id="mon-host-reason" class="num-reason"></span></div>
       <div class="card-note">${t("0.0.0.0은 이 컴퓨터의 모든 네트워크에서 받는다는 뜻입니다. 다른 기기의 클라이언트 서버 탭에는 이 컴퓨터의 IP 주소와 포트를 넣으세요.")}</div>
