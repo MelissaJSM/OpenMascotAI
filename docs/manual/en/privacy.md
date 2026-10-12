@@ -40,7 +40,7 @@ In API mode the client shows an `Outbound` badge next to the status lights at th
 
 ## Traffic inside the computer
 
-The client and server talk over the network even on the same machine. Traffic inside one computer needs no firewall permission. If the firewall asks after you allow other devices, allow private networks only.
+The client and server talk over the network even on the same machine. Traffic inside one computer needs no firewall permission. If the firewall asks after you allow other devices, allow it. Windows often classifies a home network as public, so allowing private networks only can leave you blocked ([Opening the firewall](firewall.md)).
 
 | Port | Who | Reachable from outside |
 |---|---|---|

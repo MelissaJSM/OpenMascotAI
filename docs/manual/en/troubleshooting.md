@@ -9,7 +9,7 @@ By far the most common cause is that the server is not running.
 1. In the control panel's **Monitoring** tab, check the status lights are green. If red, press **Start**
 2. In the client settings window's **Server** tab, check that **Server status** reads `OK`
 3. Check the server IP and port. On the same machine they are `localhost` and `3545`
-4. If the server is on another computer, check that **Allow other devices** is on in that computer's control panel, that 3545 and 3546 are open in its firewall, and, if the server has an access token turned on, that the client's Server tab has the same value under **Access token**
+4. If the server is on another computer, check that **Allow other devices** is on in that computer's control panel, that 3545 and 3546 are open in its firewall ([Opening the firewall](firewall.md)), and, if the server has an access token turned on, that the client's Server tab has the same value under **Access token**
 5. Hover over the server status light at the bottom of the screen to see the current state. `Server: access token rejected` points at the token; `Server: disconnected` means going through steps 1 to 4 again
 
 If answers start and then break off, look at the **LLM log** in the Monitoring tab. When a conversation gets long enough to fill the context, the oldest turns are trimmed automatically so you can keep going.

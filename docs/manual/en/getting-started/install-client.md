@@ -26,7 +26,7 @@ If the server is on the **same computer**, there is nothing to do. The defaults 
 To reach a server on another machine, three things are needed.
 
 1. On the server machine, turn on **Allow other devices** in the Monitoring tab of the control panel and press **Apply settings** (a running server restarts to pick it up). A freshly installed server at first accepts only clients on its own computer ([Monitoring](../server/monitoring.md))
-2. Open ports 3545 and 3546 in the firewall on the server machine
+2. Open ports 3545 and 3546 in the firewall on the server machine ([Opening the firewall](../firewall.md))
 3. Enter that machine's IP in the **Server** tab of the settings window and press **Apply**. If the server has an access token turned on, put the token in the **Access token** field too
 
 ![Settings window, Server tab](../images/client/settings-server.png)

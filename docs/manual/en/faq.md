@@ -15,7 +15,7 @@ You only need it to install. Once the engine and models are downloaded, chat, vo
 The client is Windows only. The server runs on Linux too, but the control panel is built for Windows, and this manual assumes Windows.
 
 **Can the server and client be on different computers?**
-Yes. Put the server on the computer with the good graphics card, turn on **Allow other devices** in the Monitoring tab of its control panel and press **Apply settings** (a running server restarts), then enter that computer's IP in the **Server** tab of the client settings window. They must be on the same network, and ports 3545 and 3546 must be open in the firewall. Set an **Access token** on the server and only devices that know it can connect ([Monitoring](server/monitoring.md)).
+Yes. Put the server on the computer with the good graphics card, turn on **Allow other devices** in the Monitoring tab of its control panel and press **Apply settings** (a running server restarts), then enter that computer's IP in the **Server** tab of the client settings window. They must be on the same network, and ports 3545 and 3546 must be open in the firewall ([Opening the firewall](firewall.md)). Set an **Access token** on the server and only devices that know it can connect ([Monitoring](server/monitoring.md)).
 
 ## Conversation
 

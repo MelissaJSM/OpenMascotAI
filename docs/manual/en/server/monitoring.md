@@ -173,6 +173,8 @@ On a fresh install the server accepts **only clients on this computer**. To keep
 
 When it is on, the **Main server address** and **Voice file server address** fields below hold `0.0.0.0`, which means accepting on every network of this computer. To accept on one network only, you can type this computer's IP address on that network instead. Turning it off sets both fields back to `127.0.0.1` and locks them. In the client on the other device, enter this computer's IP address and the port shown next to the field.
 
+If the firewall on the server computer blocks the ports, other devices cannot get in even with the toggle on. Press **How to open the firewall** on the right of the card to open [Opening the firewall](../firewall.md) in a new window; it covers ports 3545 and 3546 on Windows, Windows Server and Ubuntu. Read it especially where no permission window appears, such as on Windows Server.
+
 When you leave other devices allowed, use an **access token** as well. With a token on, another device can connect only if it knows the token. Clients on this computer keep connecting without it.
 
 | To | How |

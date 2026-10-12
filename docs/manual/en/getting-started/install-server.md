@@ -131,7 +131,7 @@ When the status lights at the top turn green, you are ready. Loading the model i
 
 If it stops with a red line, find the `[진단] 원인:` line and see [Troubleshooting](../troubleshooting.md).
 
-On a fresh install the server accepts only clients on this computer, so Windows Firewall usually does not ask anything. If you turn on [Allow other devices](../server/monitoring.md) in the Monitoring tab, the firewall may ask for permission when the server starts. Allow it for private networks such as home or office. If you only use this computer, you do not have to allow it.
+On a fresh install the server accepts only clients on this computer, so Windows Firewall usually does not ask anything. If you turn on [Allow other devices](../server/monitoring.md) in the Monitoring tab, the firewall may ask for permission when the server starts. Allow it for both private and public networks; Windows often classifies a home network as public. Where no window appears, such as on Windows Server or Ubuntu, open the ports yourself as described in [Opening the firewall](../firewall.md). If you only use this computer, you do not have to allow it.
 
 **TTS and speech recognition are off at first.** To hear the voice, turn them on as described in [First run](first-run.md). We recommend confirming that text chat works before that.
 
