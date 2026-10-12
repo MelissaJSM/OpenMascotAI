@@ -34,5 +34,6 @@
 ## Reference
 
 * [Privacy and network](privacy.md)
+* [Opening the firewall](firewall.md)
 * [FAQ](faq.md)
 * [Troubleshooting](troubleshooting.md)
