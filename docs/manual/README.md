@@ -30,7 +30,7 @@ python scripts/docs/check_manual.py docs/manual/ko docs/manual/en
 python -m pytest scripts/docs
 ```
 
-다섯 가지를 잡습니다.
+여섯 가지를 잡습니다.
 
 | 검사 | 왜 |
 |---|---|
@@ -39,6 +39,18 @@ python -m pytest scripts/docs
 | 깨진 문서 링크 | 독자가 막힌다 |
 | 이모지 | **앱 가이드 파서가 지운다** — 깃북에서만 보이는 불일치가 생긴다 |
 | 4열 이상 표 | **앱 표는 내용 길이로 폭을 나눠** 열이 겹친다 |
+| `.gitbook.yaml` redirects에 없는 루트 페이지 | 깃북은 루트 페이지(`faq.md`)의 짧은 주소(`/faq`)를 만들어 주지 않는다 — 아래 "깃북 주소" |
+
+## 깃북 주소
+
+발행된 주소는 목차 묶음의 슬러그가 앞에 붙습니다. 한국어 묶음 제목은 슬러그가 되지 않아 `undefined-2/monitoring` 처럼 나오고,
+영어판은 `server-control-panel/monitoring` 입니다. 폴더 안 페이지는 파일 경로 주소(`/server/monitoring`, `/en/server/monitoring`)를
+깃북이 실제 주소로 알아서 보내 주므로 README·관리 패널(`Ui/web/js/docs.js`)은 파일 경로 주소만 씁니다. `undefined-N` 은 묶음 순서가
+바뀌면 달라지니 어디에도 적지 않습니다.
+
+**루트 페이지(`faq.md`·`privacy.md`·`troubleshooting.md`·`firewall.md`)는 이 자동 리다이렉트가 없어** `/faq` 가 404입니다(2026-10-12 실측).
+그래서 `ko/.gitbook.yaml`·`en/.gitbook.yaml` 의 `redirects:` 에 `faq: faq.md` 처럼 한 줄씩 두고, 루트 페이지를 더하면 거기에도 넣습니다.
+검사기가 빠진 것을 잡습니다.
 
 뒤의 두 가지는 취향이 아니라 제약입니다. `ko/client/guide.md` 는 깃북뿐 아니라
 **앱의 가이드 창이 그대로 받아 그리는 문서**라서 그렇습니다

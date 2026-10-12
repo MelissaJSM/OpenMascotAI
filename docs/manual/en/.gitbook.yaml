@@ -3,3 +3,12 @@ root: ./
 structure:
   readme: README.md
   summary: SUMMARY.md
+
+# Short URLs for root pages (/en/faq etc.). GitBook redirects pages inside folders (server/monitoring) from their file
+# path to the real URL automatically, but root pages 404 (measured 2026-10-12 - the real URL is /en/reference/faq).
+# Add a line here for every new root page - scripts/docs/check_manual.py reports missing ones.
+redirects:
+  firewall: firewall.md
+  faq: faq.md
+  privacy: privacy.md
+  troubleshooting: troubleshooting.md

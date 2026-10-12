@@ -1,9 +1,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # scripts/docs/check_manual.py
-# 사용설명서(docs/manual) 검사 — 목차·이미지 경로·이모지·표 열 수.
+# 사용설명서(docs/manual) 검사 — 목차·이미지 경로·문서 링크·이모지·표 열 수·루트 페이지의 .gitbook.yaml redirects.
 #
 # 왜 필요한가: 깃북은 SUMMARY가 없는 파일을 가리키면 동기화가 깨지고, 앱 가이드 파서는
-# 이모지를 지우고 표 폭을 내용 길이로 나눈다. 사람 눈으로 매번 확인할 수 없으니 기계가 본다.
+# 이모지를 지우고 표 폭을 내용 길이로 나눈다. 루트 페이지(faq.md 등)는 깃북이 짧은 주소(/faq)를 만들어 주지 않아
+# .gitbook.yaml redirects가 있어야 README·관리 패널 링크가 산다. 사람 눈으로 매번 확인할 수 없으니 기계가 본다.
 #
 #   python scripts/docs/check_manual.py docs/manual/ko
 # ──────────────────────────────────────────────────────────────────────────────
@@ -24,6 +25,8 @@ _EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿]")
 # 표 구분행 — 파이프·하이픈·콜론·공백만. 본문의 하이픈 든 칸과 구분하려고 fullmatch로 쓴다.
 _TABLE_SEPARATOR = re.compile(r"\|[\s:|-]+\|")
 _EXTERNAL = ("http://", "https://", "mailto:")
+# .gitbook.yaml redirects 묶음의 한 줄: `  옛/주소: 파일.md` (주석 줄 제외)
+_REDIRECT_LINE = re.compile(r"^[ \t]+([^\s#:][^:\n]*?)[ \t]*:[ \t]*(\S+\.md)[ \t]*$", re.MULTILINE)
 
 
 def summary_links(text: str) -> list:
@@ -70,6 +73,31 @@ def wide_table_lines(text: str, max_columns: int = 3) -> list:
     return offenders
 
 
+def gitbook_redirects(text: str) -> dict:
+    """.gitbook.yaml의 redirects 묶음(옛 주소 → 파일 경로). 묶음이 없으면 빈 dict.
+    PyYAML 없이 `redirects:` 아래 들여쓴 `키: 값.md` 줄만 읽는다(이 파일의 다른 묶음은 보지 않는다)."""
+    m = re.search(r"^redirects:[ \t]*$([\s\S]*?)(?=^\S|\Z)", text, re.MULTILINE)
+    if not m:
+        return {}
+    return {k.strip(): v for k, v in _REDIRECT_LINE.findall(m.group(1))}
+
+
+def root_pages_without_redirect(summary_text: str, yaml_text: str) -> list:
+    """목차의 루트 페이지(폴더 없는 *.md, README.md 제외) 중 .gitbook.yaml redirects에 `이름: 파일.md`가 없는 것.
+
+    깃북은 폴더 안 페이지(`server/monitoring`)는 파일 경로를 실제 주소(묶음 슬러그 포함)로 알아서 보내지만, 루트 페이지(`faq`)는
+    404를 낸다(2026-10-12 실측). README와 관리 패널이 쓰는 짧은 주소(/faq, /firewall)는 redirects가 있어야 산다.
+    """
+    redirects = gitbook_redirects(yaml_text)
+    out = []
+    for rel in summary_links(summary_text):
+        if "/" in rel or rel == "README.md" or not rel.endswith(".md"):
+            continue
+        if redirects.get(rel[:-3]) != rel:
+            out.append(rel)
+    return out
+
+
 def check_space(root: Path) -> list:
     """한 언어 폴더를 검사하고 문제 목록을 돌려준다. 빈 목록이면 통과."""
     problems = []
@@ -77,10 +105,16 @@ def check_space(root: Path) -> list:
     if not summary.exists():
         return [f"{summary} 없음"]
 
-    listed = summary_links(summary.read_text(encoding="utf-8"))
+    summary_text = summary.read_text(encoding="utf-8")
+    listed = summary_links(summary_text)
     for rel in listed:
         if not (root / rel).exists():
             problems.append(f"SUMMARY가 없는 파일을 가리킨다: {rel}")
+
+    gitbook_yaml = root / ".gitbook.yaml"
+    if gitbook_yaml.exists():
+        for rel in root_pages_without_redirect(summary_text, gitbook_yaml.read_text(encoding="utf-8")):
+            problems.append(f".gitbook.yaml redirects에 없는 루트 페이지: {rel} — '{rel[:-3]}: {rel}' 줄이 있어야 /{rel[:-3]} 주소가 산다")
 
     listed_abs = {(root / rel).resolve() for rel in listed}
     for page in sorted(p for p in root.rglob("*.md") if p.name != "SUMMARY.md"):

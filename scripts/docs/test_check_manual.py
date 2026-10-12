@@ -59,3 +59,20 @@ def test_content_row_with_hyphen_is_not_a_separator():
     # "| 가-나 | 다 | 라 | 마 |"를 구분행으로 오인하면 없는 문제를 만든다.
     text = "| 항목 | 값 |\n|---|---|\n| 가-나 | 다 |\n"
     assert c.wide_table_lines(text, max_columns=1) == [1]
+
+
+def test_gitbook_redirects_are_parsed_without_yaml_library():
+    text = ("root: ./\n\nstructure:\n  readme: README.md\n  summary: SUMMARY.md\n\n"
+            "# 주석\nredirects:\n  faq: faq.md\n  old/page: new/page.md\n")
+    assert c.gitbook_redirects(text) == {"faq": "faq.md", "old/page": "new/page.md"}
+    assert c.gitbook_redirects("root: ./\n\nstructure:\n  readme: README.md\n") == {}
+
+
+def test_root_pages_need_a_redirect_entry():
+    """깃북은 루트 페이지의 짧은 주소(/faq)를 만들어 주지 않는다 — 폴더 안 페이지와 README는 검사 대상이 아니다."""
+    summary = ("* [홈](README.md)\n* [서버 설치](getting-started/install-server.md)\n"
+               "* [FAQ](faq.md)\n* [방화벽 열기](firewall.md)\n")
+    assert c.root_pages_without_redirect(summary, "redirects:\n  faq: faq.md\n") == ["firewall.md"]
+    assert c.root_pages_without_redirect(summary, "redirects:\n  faq: faq.md\n  firewall: firewall.md\n") == []
+    # 값이 다른 파일을 가리키면 없는 것과 같다
+    assert c.root_pages_without_redirect(summary, "redirects:\n  faq: other.md\n  firewall: firewall.md\n") == ["faq.md"]

@@ -37,7 +37,8 @@ export function pageUrl(tab, lang) {
   return page ? siteUrl(lang) + "/" + page : null;
 }
 
-/** 탭 매핑 밖의 설명서 페이지 URL — page는 파일 경로(확장자 없음, 예: "firewall"). 깃북이 실제 슬러그로 307 리다이렉트한다. */
+/** 탭 매핑 밖의 설명서 페이지 URL — page는 파일 경로(확장자 없음, 예: "firewall"). 폴더 안 페이지는 깃북이 실제 슬러그로 307
+ *  리다이렉트하고, 루트 페이지(firewall·faq 등)는 docs/manual/{ko,en}/.gitbook.yaml의 redirects가 보낸다(없으면 404). */
 export function docUrl(page, lang) {
   return siteUrl(lang) + "/" + page;
 }

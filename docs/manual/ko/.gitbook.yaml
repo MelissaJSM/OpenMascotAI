@@ -3,3 +3,12 @@ root: ./
 structure:
   readme: README.md
   summary: SUMMARY.md
+
+# 루트 페이지의 짧은 주소(/faq 등). 깃북은 폴더 안 페이지(server/monitoring)는 파일 경로를 실제 주소로 알아서 보내지만,
+# 루트 페이지는 404를 낸다(2026-10-12 실측 — 묶음 제목이 한글이라 실제 주소는 /undefined-4/faq). 여기 적어야 /faq가 산다.
+# 루트 페이지를 더하면 한 줄 더 — scripts/docs/check_manual.py가 빠진 것을 잡는다.
+redirects:
+  firewall: firewall.md
+  faq: faq.md
+  privacy: privacy.md
+  troubleshooting: troubleshooting.md

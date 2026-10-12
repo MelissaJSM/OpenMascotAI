@@ -163,6 +163,11 @@ Name). 관리 패널 문구는 영어 UI 그대로(`Allow other devices`, `Apply
    ufw·firewalld 명령은 실물이 없어 공식 문법(ufw 0.35 이상의 `comment`)대로 쓰고, 실측은 사용자 우분투에서.
 6. 깃북 발행 확인은 푸시 뒤 사용자가 `https://melissa-industry.gitbook.io/openmascotai/firewall`(영어 `/en/firewall`)과
    관리 패널 링크로 본다. 푸시 전에는 링크가 404다.
+7. 발행 뒤 실측(2026-10-12): 실제 주소는 `/undefined-4/firewall`(한국어 묶음 "참고"의 슬러그)·`/en/reference/firewall`이고,
+   루트 페이지는 깃북이 파일 경로 주소를 자동으로 보내 주지 않아 `/firewall`·`/faq`·`/privacy`·`/troubleshooting`이 한·영 모두
+   404였다(README의 FAQ 링크도 전부터 깨져 있었다). 폴더 안 페이지(`/server/monitoring` → 307)만 자동이다.
+   → `docs/manual/{ko,en}/.gitbook.yaml`에 `redirects:`(옛 주소 → 파일)로 루트 페이지 4개를 등록하고, 검사기(check_manual.py)에
+   "목차의 루트 페이지는 redirects에 있어야 한다" 규칙을 추가했다. `undefined-N`은 코드·문서에 적지 않는다(묶음 순서에 따라 바뀜).
 
 ## 7. 작업 순서
 
