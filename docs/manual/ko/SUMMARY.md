@@ -34,5 +34,6 @@
 ## 참고
 
 * [개인정보와 네트워크](privacy.md)
+* [방화벽 열기](firewall.md)
 * [자주 묻는 질문](faq.md)
 * [문제 해결](troubleshooting.md)
