@@ -2986,6 +2986,11 @@
       "ctx": ""
     },
     {
+      "ko": "방화벽 여는 방법",
+      "en": "How to open the firewall",
+      "ctx": ""
+    },
+    {
       "ko": "백업 파일을 내려받았습니다: {0}",
       "en": "Downloaded the backup file: {0}",
       "ctx": ""
@@ -3643,6 +3648,11 @@
     {
       "ko": "서버 중지",
       "en": "Stop server",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 컴퓨터의 방화벽에서 3545·3546 포트를 여는 방법(Windows·Windows 서버·우분투)을 설명서에서 봅니다",
+      "en": "Opens the manual page on opening ports 3545 and 3546 in the server computer's firewall (Windows, Windows Server, Ubuntu)",
       "ctx": ""
     },
     {
