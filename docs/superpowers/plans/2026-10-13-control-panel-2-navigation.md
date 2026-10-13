@@ -5200,6 +5200,16 @@ Step 4에서 띄운 관리 서버를 끈다. 창 없이 띄운 `run_manager.py`�
 - 촬영 스크립트: 탭 목록을 `index.html`과 대조하는 테스트로 바꾸고, 주소창 `?view=simple`로 찍되 고급 전용 탭(`ADVANCED_TABS`)만 그 장면에서 `js/view.js` `setAdvanced`로 '고급 설정 보기'를 켰다 끈다(사이드바 스위치도 켜진 모습으로 찍힌다 — `?view=simple|advanced` 지정 창이라 저장되지 않고, 지정 창이 아니면 던져서 촬영을 멈춘다).
 - 영어 이름: 정적 HTML 번역에 문맥이 없어 '다운로드'(버튼 Download와 충돌)·묶음 '대화'(대화 내보내기 칸 Conversation과 충돌)는 `main.js` `localizeSidebar()`가 문맥 번역으로 다시 쓰고, '업데이트'는 웹 표에서 사이드바에만 쓰여 표의 영어를 Updates로 바꿨다. 카드 제목 영어: Diagnostics · Web search test · Currently connected · Where should conversations be processed? · Chat features.
 
+## 실행 뒤 덧붙임(검토 보강·마무리 정리, 2026-10-14)
+
+계획대로 Task 1~9를 커밋한 뒤 검토에서 나온 것을 따로 커밋했다(계획 본문의 Task 2·3·6·7·8 테스트 블록은 그 결과에 맞춰 고쳐 두었다).
+- 웹 정적 테스트에 '이름 import가 실제 export인지' 가드(aec843cd) — 위 수치는 이 테스트를 포함한 값.
+- 마무리 정리 65ee5637·f20d0f3d·9b822d14: 탭 목록 스크롤 안에서 지금 탭을 늘 보이게(showTab의 scrollIntoView + #nav-list·업데이트 배너
+  ResizeObserver), 포커스 테두리 안쪽, #nav-list 최소 높이 120px, localizeSidebar는 번역이 있을 때만 덮어씀, API 사용량은 '기록·진단'이
+  보일 때만 조회, 진단 버튼이 처리되지 않으면 오류 알림(detail.handled), 로그 구독을 usage.init보다 먼저, 기기 목록 첫 응답 전 '없음'
+  안 보임·창이 다시 보이면 바로 새로 읽기, 로컬/API 토글 접근성(aria-pressed·role="group"), 웹 검색 라디오는 VRAM 예상 다시 조회 안 함.
+- 영어 이름 변경: 탭 '기기 연결' = Devices, 카드 '연결된 기기' = Connected devices(위 본문의 "Connected devices"·"Currently connected"는 계획 당시 이름).
+
 ## 이 단계가 하지 않는 것(다음 단계)
 
 - 홈 다시 짜기(상태 카드·처음 설정·문제 카드·켜는 방법) — 3단계. 그때까지 홈(모니터링)에 표시등 6개·시작하기 카드·최근 진단·"접속:" 줄·진단 두 버튼·자동 시작 두 칸이 그대로 있다.
