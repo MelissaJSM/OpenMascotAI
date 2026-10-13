@@ -1565,7 +1565,7 @@ Co-Authored-By: {구현 모델 이름} <noreply@anthropic.com>"
     msgs = _messages(records)
     assert any("[진단] 원인:" in m and "foo.exe" in m and "PID" not in m for m in msgs)
     assert any("[진단] 자세히:" in m and "foo.exe(PID 4321)" in m and str(sup.port) in m for m in msgs)
-    assert any("[진단] 해결:" in m and "강제로 끄지 않" in m for m in msgs)
+    assert any("[진단] 해결:" in m and "대신 끄지 않" in m for m in msgs)
     snap = sup.snapshot()
     assert snap["overall"] == "오류 발생" and snap["diagnosis"]["code"] == "port_held"
 ```
@@ -2021,7 +2021,7 @@ def test_asr_backend_failure_reports_a_speech_engine_diagnosis(monkeypatch):
     d = e.value.diagnosis
     assert d.code == "merged_model_needed"
     assert "LoRA" in d.detail and "합친 모델" in d.detail
-    assert "합친 모델 만들기" in d.advice and "없음" in d.advice and "레이어" in d.advice
+    assert ("합친 모델 만들기" if status == "missing" else "[다시 만들기]") in d.advice and "없음" in d.advice and "레이어" in d.advice
     if status == "stale":
         assert "다릅니다" in d.detail
     if status == "broken":
