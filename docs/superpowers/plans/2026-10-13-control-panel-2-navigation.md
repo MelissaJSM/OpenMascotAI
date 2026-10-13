@@ -9,12 +9,12 @@
 **Tech Stack:** 바닐라 ES 모듈 JS·HTML·CSS(빌드 없음), pytest(웹 정적 계약 테스트 — 파일을 글로 읽는다), Python(`scripts/docs`·`scripts/i18n`), playwright(`uv run --with playwright`, 마지막 확인만).
 
 **작업 환경:**
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **1단계 계획(`docs/superpowers/plans/2026-10-13-control-panel-1-foundation.md`)이 끝난 뒤에 시작한다** — `js/levels.js`·`js/view.js`·사이드바 `#view-btn`·CSS `body:not(.show-advanced) [data-level="advanced"] { display: none !important; }`·`main.js`의 `oma:view-changed` 처리·주소창 `?view=`/`?lang=`·`scripts/ui/collect_panel.py`가 있어야 한다. 아래 '바꾸기 전' 글은 1단계 계획대로 끝난 파일을 기준으로, 각 단계 시점에 파일 안에서 줄 단위로 정확히 한 번 나오는 것을 스크립트로 확인했다(커밋 5b6109e7 — 1단계 Task 1~4 — 에 남은 Task 5·7을 계획대로 더한 복사본에서 Task마다 웹 계약 테스트·번역 게이트가 통과하고, 관리 서버를 띄워 브라우저로 모든 탭이 오류 없이 열리는 것까지 확인했다). 찾을 수 없으면 짐작해 고치지 말고 멈춰서 보고한다(1단계가 계획과 다르게 끝났을 수 있다).
+- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **1단계 계획(`docs/superpowers/plans/2026-10-13-control-panel-1-foundation.md`)이 끝난 뒤에 시작한다** — `js/levels.js`·`js/view.js`·사이드바 `#view-btn`·CSS `body:not(.show-advanced) [data-level="advanced"] { display: none !important; }`·`main.js`의 `oma:view-changed` 처리·주소창 `?view=`/`?lang=`·`scripts/ui/collect_panel.py`가 있어야 한다. 아래 '바꾸기 전' 글은 1단계가 실제로 끝난 커밋 03a03fe2(1단계 최종 검토 수정까지)의 파일을 기준으로, 각 단계 시점에 파일 안에서 줄 단위로 정확히 한 번 나오는 것을 스크립트로 확인했다(그 커밋을 `git archive`로 꺼낸 복사본에 Task를 차례로 적용해 Task마다 웹 계약 테스트·번역 게이트가 통과하고, 관리 서버를 띄워 브라우저로 모든 탭이 오류 없이 열리는 것까지 확인했다). 찾을 수 없으면 짐작해 고치지 말고 멈춰서 보고한다(03a03fe2 뒤에 그 파일이 바뀌었을 수 있다).
 - 파이썬은 반드시 `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다.
 - 웹 계약 테스트는 `OpenMascotAI_Server` 폴더에서 `$PY -m pytest tests/manager/test_web_ui_static.py -q`, 스크립트 테스트는 저장소 루트에서 `$PY -m pytest scripts/i18n -q`·`$PY -m pytest scripts/docs -q`.
 - 서버 규칙(`OpenMascotAI_Server/CLAUDE.md` 4번): 웹 JS의 새 한국어 문구는 `t()`로 감싸고, 상수로 두는 문구는 `// loc-key`를 단다. `index.html`의 한국어 글·`title`은 번역 표(`Ui/web/i18n/en.json`)에 영어가 있어야 한다. 한국어 문구를 더하거나 지우는 Task는 커밋 전에 번역 표를 도구로 맞추고(`sync` → 채움 파일 → `fill web` → `missing web`이 `[]`) 저장소 루트에서 `$PY -m pytest scripts/i18n -q`가 `44 passed`여야 한다. 문구를 옮기기만 하는 Task는 표가 바뀌지 않는다(그래도 게이트는 돌린다).
 - 한국어가 든 파일은 Edit(바꾸기 전 → 바꾼 뒤를 정확히 맞춰)·Write 도구로 고치고 heredoc을 쓰지 않는다. 이 환경의 Write/Edit는 `\uXXXX` 이스케이프를 풀어 저장한 사고가 있었다 — 새 코드에 `\u`를 쓰지 않고, 이미 `\u0001`이 든 줄(`js/tabs/monitoring.js`의 `renderClients` 안 `const sig = …` 줄, `js/i18n.js`의 `keyOf`)은 old_string에 넣지 않는다(아래 앵커는 모두 그 줄을 피한다). 채움 JSON도 한국어·기호를 글자 그대로 쓴다.
-- 웹 JS는 Node 없이 정적 계약 테스트(`OpenMascotAI_Server/tests/manager/test_web_ui_static.py`)로만 지킨다. 새 모듈은 그 파일의 괄호 균형 목록(`test_js_modules_have_balanced_brackets`)에 넣는다 — 각 Task에 그 Edit가 있다. 상대 import 경로는 `test_js_relative_imports_resolve`가 실제 파일과 대조한다.
+- 웹 JS는 Node 없이 정적 계약 테스트(`OpenMascotAI_Server/tests/manager/test_web_ui_static.py`)로만 지킨다. 새 모듈은 그 파일의 괄호 균형 목록(`test_js_modules_have_balanced_brackets`)에 넣는다 — 각 Task에 그 Edit가 있다. 상대 import 경로는 `test_js_relative_imports_resolve`가 실제 파일과 대조한다. 커밋 전 자체 점검으로 새로 만들거나 고친 모듈의 문법을 playwright에 딸린 Node로 볼 수 있다 — `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe --input-type=module --check < 파일.js`(출력 없이 종료 코드 0이면 통과). `node --check 파일.js`는 형식 표시 없는 ES 모듈에서 깨진 파일도 0으로 끝나므로 쓰지 않는다.
 - 탭 id 정책: 기존 `data-tab`·`#tab-<id>`는 그대로, 새 탭은 `devices`·`logs`, `asr`는 사이드바에서 없앤다. 옮기는 칸의 DOM id는 다른 코드·CSS·테스트가 쓰므로 그대로 둔다(`mon-sys-*`·`mon-llm-*`·`log-system`·`log-llm`·`mon-diag-log*`·`mon-gpu-*`·`mon-usage*`·`mon-allow-remote`·`mon-*-host`·`mon-token-*`). 이름을 바꾸는 것은 대화 모델 탭으로 가는 전환 칸(`mon-mode-*` → `llm-mode-*`, `mon-vram-presets`·`mon-low-vram`·`mon-vram-restore` → `llm-…`)과 '기록·진단'으로 가는 웹 검색 시험(`tf-rag-*` → `logs-rag-*`)뿐이다(쓰는 곳을 모두 같은 Task에서 고친다).
 - 추적하지 않는 `result.json`(저장소 루트)은 건드리지 않는다. `git add`는 각 Task의 파일만 적는다.
 - 커밋 메시지 끝에 `Co-Authored-By:` 한 줄 — 아래 예시의 모델 이름(`Claude Opus 5.5`)은 구현하는 모델의 이름으로 바꿔 쓴다.
@@ -319,14 +319,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ### Task 2: '기록·진단' 탭 — 로그 두 창·진단 로그 파일·`appendLog` 이사
 
-고급 전용 탭 `logs`를 만들고(사이드바 버튼과 '고급' 묶음 이름에 `data-level="advanced"`), 모니터링의 System 로그·LLM 로그 카드와 그 도구(진단 로그 파일·경고·오류만·복사·비우기)를 옮긴다. `appendLog`는 `logs.js`가 내보내고 `main.js`와 탭 모듈 12개가 그것을 import한다. `logs`는 탭 등록부 맨 앞이라 다른 탭이 안내를 남기기 전에 로그창이 생긴다. 숨은 탭 버튼(고급 끔)은 `showTab`이 열지 않는다(새로 읽은 뒤 복귀가 숨은 탭을 가리켜도 지금 탭에 머문다). 줄 문구·DOM id는 그대로다.
+고급 전용 탭 `logs`를 만들고(사이드바 버튼과 '고급' 묶음 이름에 `data-level="advanced"`), 모니터링의 System 로그·LLM 로그 카드와 그 도구(진단 로그 파일·경고·오류만·복사·비우기)를 옮긴다. `appendLog`는 `logs.js`가 내보내고 `main.js`와 탭 모듈 12개가 그것을 import한다. `logs`는 탭 등록부 맨 앞이라 다른 탭이 안내를 남기기 전에 로그창이 생긴다. 버튼이 숨은 탭(고급 끔)은 `showTab`이 열지 않고 `false`를 돌려준다 — `showTab`을 거치는 새로 읽은 뒤 복귀(`boot`)·적용을 막은 칸으로 옮기기(`blockedByInvalidFields`, 이때는 칸도 펼치지 않는다)가 숨은 탭을 가리켜도 지금 탭에 머문다. 줄 문구·DOM id는 그대로다.
 
 **Files:**
 - Create: `OpenMascotAI_Server/Ui/web/js/tabs/logs.js`
 - Create: `OpenMascotAI_Server/Ui/web/js/tabs/logs/diag_log.js`
 - Modify: `OpenMascotAI_Server/Ui/web/index.html` (사이드바 '고급' 묶음·`logs` 버튼, `#tab-logs`)
 - Modify: `OpenMascotAI_Server/Ui/web/css/style.css` (`.nav-cap`)
-- Modify: `OpenMascotAI_Server/Ui/web/js/main.js` (import·등록부·`appendLog` 네 곳·`showTab`)
+- Modify: `OpenMascotAI_Server/Ui/web/js/main.js` (import·등록부·`appendLog` 네 곳·`showTab`·`blockedByInvalidFields`)
 - Modify: `OpenMascotAI_Server/Ui/web/js/docs.js` (`PAGES.logs`)
 - Modify: `OpenMascotAI_Server/Ui/web/js/tabs/monitoring.js` (로그 카드·배선·함수 삭제, `appendLog` import)
 - Modify: `OpenMascotAI_Server/Ui/web/js/tabs/monitoring/panel_prefs.js` (진단 로그 파일 부분 삭제)
@@ -367,7 +367,14 @@ def test_logs_tab_owns_the_log_panes():
     assert 'import * as logs from "./tabs/logs.js";' in main and "monitoring.appendLog" not in main
     assert main.count("logs.appendLog(") == 4, "report·설정 경고·저장 결과·적용 막힘"
     assert re.search(r"const tabs = \{ logs, ", main), "로그창이 먼저 생기게 탭 등록부 맨 앞"
-    assert "btn.getClientRects().length === 0" in _fn_body(main, "function showTab("), "숨은 고급 탭은 열지 않는다"
+    show = _fn_body(main, "function showTab(")
+    assert "btn.getClientRects().length === 0" in show and "return false;" in show and "return true;" in show, \
+        "숨은 고급 탭은 열지 않고, 열었는지를 돌려준다"
+    blocked = _fn_body(main, "function blockedByInvalidFields(")
+    assert "if (showTab(" in blocked and "&& problems[0].reveal) problems[0].reveal();" in blocked, "막힌 칸이 숨은 탭이면 펼치지 않는다"
+    boot = main[main.index("async function boot()"):]
+    assert boot.index("await view.load()") < boot.index("if (back && back.tab) showTab(back.tab);"), \
+        "새로 읽은 뒤 복귀도 showTab(숨은 탭 막음)을 거치고, '고급 설정 보기'를 읽은 뒤라 숨김 판정이 맞다"
     for root, _dirs, names in os.walk(os.path.join(WEB, "tabs")):
         for n in names:
             if n.endswith(".js"):
@@ -768,7 +775,7 @@ export function appendLog(p) {
 
 - [ ] **Step 6: `main.js` — 등록부·`appendLog`·숨은 탭**
 
-`OpenMascotAI_Server/Ui/web/js/main.js`에 Edit 일곱 번.
+`OpenMascotAI_Server/Ui/web/js/main.js`에 Edit 여덟 번.
 
 (1) import —
 
@@ -843,7 +850,7 @@ function report(message, css = "log-info") {
       logs.appendLog({ channel: "system", css: "log-error", message: t("설정 적용 막힘: {0}", p.message) });
 ```
 
-(7) `showTab` — 버튼이 숨은 탭은 열지 않는다 —
+(7) `showTab` — 버튼이 숨은 탭은 열지 않고, 열었는지를 돌려준다(함수 전체) —
 
 바꾸기 전:
 ```js
@@ -852,16 +859,51 @@ function showTab(name) {
   const btn = document.querySelector(`.nav-btn[data-tab="${name}"]`);
   const section = document.getElementById(`tab-${name}`);
   if (!btn || !section) return;
+  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach((el) => el.classList.remove("active"));
+  btn.classList.add("active");
+  section.classList.add("active");
+  // 탭이 보이게 됐다 — 주기 조회를 하는 탭(모니터링 API 사용량 카드)이 타이머를 기다리지 않고 바로 새로고침한다
+  window.dispatchEvent(new CustomEvent("oma:tab-shown", { detail: { tab: name } }));
+}
 ```
 바꾼 뒤:
 ```js
-/** 사이드바 탭 name을 보이고 oma:tab-shown을 쏜다 — 버튼 클릭·새로 읽은 뒤 복귀·첫 API 전환 안내가 부른다.
- *  버튼이 숨은 탭(고급 전용인데 '고급 설정 보기'가 꺼짐 — 스펙 2026-10-13 control-panel-ui §7)은 열지 않고 지금 탭에 머문다. */
+/**
+ * 사이드바 탭 name을 보이고 oma:tab-shown을 쏜다 — 버튼 클릭·새로 읽은 뒤 복귀(boot의 reloadState)·첫 API 전환 안내·적용을 막은
+ * 칸으로 옮기기(blockedByInvalidFields)·부팅 실패 카드·'고급 설정 보기'를 끈 뒤 첫 탭으로가 부른다. 열었으면 true.
+ * 버튼이 숨은 탭(고급 전용인데 '고급 설정 보기'가 꺼짐 — 스펙 2026-10-13 control-panel-ui §7)은 열지 않고 지금 탭에 머문다(false) —
+ * 새로 읽은 뒤 복귀나 막힌 칸이 숨은 탭을 가리켜도 숨은 탭이 열리지 않는다.
+ */
 function showTab(name) {
   const btn = document.querySelector(`.nav-btn[data-tab="${name}"]`);
   const section = document.getElementById(`tab-${name}`);
-  if (!btn || !section || btn.getClientRects().length === 0) return;
+  if (!btn || !section || btn.getClientRects().length === 0) return false;
+  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach((el) => el.classList.remove("active"));
+  btn.classList.add("active");
+  section.classList.add("active");
+  // 탭이 보이게 됐다 — 주기 조회를 하는 탭(API 사용량 카드 등)이 타이머를 기다리지 않고 바로 새로고침한다
+  window.dispatchEvent(new CustomEvent("oma:tab-shown", { detail: { tab: name } }));
+  return true;
+}
 ```
+
+(8) 적용을 막은 칸으로 옮기기 — 숨은 탭이면 열리지 않으니 칸을 펼치지 않는다 —
+
+바꾸기 전:
+```js
+    showTab(name);
+    if (problems[0].reveal) problems[0].reveal();
+```
+바꾼 뒤:
+```js
+    // 숨은 탭(고급 끔)은 showTab이 열지 않는다 — 그때는 칸을 펼치지 않고 아래 로그·알림의 사유만 남긴다
+    // (고급 칸으로 바로 가기는 탭별 기본 화면 단계에서 — 스펙 2026-10-13 user-centered-ui §4-4)
+    if (showTab(name) && problems[0].reveal) problems[0].reveal();
+```
+
+새로 읽은 뒤 복귀(`boot`의 `if (back && back.tab) showTab(back.tab);`)는 고칠 것이 없다 — `showTab`을 거치므로 숨은 탭이면 지금 탭(index.html의 첫 활성 탭 홈)에 머문다. 부팅에서 `view.load()`가 `<body>.show-advanced`를 먼저 맞추므로 숨김 판정은 그 뒤 화면 기준이다.
 
 - [ ] **Step 7: `monitoring.js`에서 로그 부분 빼기**
 
@@ -4048,12 +4090,12 @@ function renderModeToggle() {
 바꾸기 전:
 ```js
 //     restart confirm), per-tab dirty dots and "discard changes", the local↔API provider-mode request from the
-//     monitoring tab, the language toggle, Exit (with a confirm when something would be lost), the boot-failure card
+//     monitoring tab, the language toggle, the "show advanced settings" switch (view.js), Exit (with a confirm when
 ```
 바꾼 뒤:
 ```js
 //     restart confirm), per-tab dirty dots and "discard changes", the local↔API provider-mode request from the
-//     chat-model tab's top card, the language toggle, Exit (with a confirm when something would be lost), the boot-failure card
+//     chat-model tab's top card, the language toggle, the "show advanced settings" switch (view.js), Exit (with a confirm when
 ```
 
 바꾸기 전:
@@ -4566,13 +4608,11 @@ function renderDirtyTabs(names) {
 
 바꾸기 전:
 ```js
-    showTab(name);
-    if (problems[0].reveal) problems[0].reveal();
+    if (showTab(name) && problems[0].reveal) problems[0].reveal();
 ```
 바꾼 뒤:
 ```js
-    showTab(navOf(name));
-    if (problems[0].reveal) problems[0].reveal();
+    if (showTab(navOf(name)) && problems[0].reveal) problems[0].reveal();
 ```
 
 (4) 초기화 실패 카드 자리 —
@@ -4711,11 +4751,11 @@ Expected: FAIL — 두 테스트 모두 `AssertionError`(지금 사이드바는 
 
 바꾸기 전:
 ```html
-  <!-- ── 사이드바: 로고·업데이트 배너(tabs/update.js)·탭 버튼(data-tab = section id 접미)·언어/적용/종료(main.js) ── -->
+  <!-- ── 사이드바: 로고·업데이트 배너(tabs/update.js)·탭 버튼(data-tab = section id 접미)·고급 설정 보기(view.js)·언어/적용/종료(main.js) ── -->
 ```
 바꾼 뒤:
 ```html
-  <!-- ── 사이드바: 로고·업데이트 배너(tabs/update.js)·묶음 이름(.nav-cap)·탭 버튼(data-tab = section id 접미)·고급 설정 보기/언어/적용/종료(main.js) ── -->
+  <!-- ── 사이드바: 로고·업데이트 배너(tabs/update.js)·묶음 이름(.nav-cap)·탭 버튼(data-tab = section id 접미)·고급 설정 보기(view.js)·언어/적용/종료(main.js) ── -->
 ```
 
 (2) 탭 버튼 — 순서·이름·묶음 —
@@ -4765,7 +4805,7 @@ Expected: FAIL — 두 테스트 모두 `AssertionError`(지금 사이드바는 
 
 - [ ] **Step 4: `main.js` — 문맥 번역**
 
-`OpenMascotAI_Server/Ui/web/js/main.js`에 Edit 두 번.
+`OpenMascotAI_Server/Ui/web/js/main.js`에 Edit 세 번.
 
 (1) `navOf` 아래에 `localizeSidebar` —
 
@@ -4809,6 +4849,17 @@ function localizeSidebar() {
 ```js
   await loadI18n();            // 탭 DOM이 그려지기 전에 표를 올린다(스펙 §5-3)
   localizeSidebar();           // 사이드바 '다운로드'·묶음 '대화'는 문맥 번역(정적 HTML 번역에는 문맥이 없다)
+```
+
+(3) `boot()` 설명의 부팅 순서 —
+
+바꾸기 전:
+```js
+ * 부팅 순서 — i18n 표 → 설명서 링크 → '고급 설정 보기'(view.load) → /api/state·/api/config → 탭 init/applyConfig →
+```
+바꾼 뒤:
+```js
+ * 부팅 순서 — i18n 표 → 사이드바 문맥 번역 → 설명서 링크 → '고급 설정 보기'(view.load) → /api/state·/api/config → 탭 init/applyConfig →
 ```
 
 - [ ] **Step 5: 촬영 순서**
@@ -4888,7 +4939,7 @@ Expected: PASS — 실패 0(실제 서버가 3545·3982에 떠 있으면 `test_s
 - [ ] **Step 3: 스크립트 게이트**
 
 Run(저장소 루트): `$PY -m pytest scripts/ui scripts/docs scripts/i18n -q`
-Expected: PASS — `156 passed`(scripts/ui 88 + scripts/docs 24 + scripts/i18n 44)
+Expected: PASS — `159 passed, 1 skipped`(scripts/ui 91 + scripts/docs 24 + scripts/i18n 44. 건너뜀 1은 conda 환경에 playwright가 없어 `scripts/ui/test_collect_panel.py`의 실제 브라우저 테스트가 빠진 것)
 
 - [ ] **Step 4: 관리 서버를 새 코드로 띄우고 손으로 확인**
 
@@ -4903,7 +4954,7 @@ Run(저장소 루트, 백그라운드): `$PY scripts/docs/run_manager.py --port 
 - 목소리·듣기: 목소리·감정 분석 카드 아래에 음성인식 카드 둘. '음성인식 사용'을 바꾸면 사이드바 '목소리·듣기'에 점이 붙는다.
 - 기기 연결: '다른 기기에서 접속' 카드(방화벽 여는 방법 ↗·접속 토큰)와 '연결된 기기'(캐릭터 앱이 붙어 있으면 이름·종류·접속 시각, 없으면 "연결된 기기 없음").
 - `http://127.0.0.1:3990/?view=advanced` — '고급'·'기록·진단'이 보이고, 그 탭에 진단·System 로그·LLM 로그·GPU 사용량·(API 모드면) API 사용량·웹 검색 시험이 있다. [진단 정보 복사]를 누르면 System 로그에 "진단 정보를 복사했습니다" 줄, [진단 묶음 저장]은 미리보기 창(Esc로 닫는다 — 저장하지 않는다). 결과 알림 글을 누르면 '기록·진단'으로 간다.
-- `http://127.0.0.1:3990/?view=advanced&lang=en` — Home · Character · Memory · Chat · Chat model · Voice & listening · Manage · Downloads · Connected devices · Data · Updates · About · Advanced · Logs & diagnostics.
+- `http://127.0.0.1:3990/?view=advanced&lang=en` — 사이드바가 Home · Character(묶음) Character · Memory · Chat(묶음) Chat model · Voice & listening · Manage(묶음) Downloads · Connected devices · Data · Updates · About · Advanced(묶음) Logs & diagnostics 순서이고, 아래 스위치 이름은 Show advanced(1단계).
 - 바꿔 본 칸이 있으면 [변경 취소]로 버린다. `curl -s http://127.0.0.1:3990/api/ui-view`는 여전히 처음 값(주소창 `?view=`는 저장하지 않는다).
 
 - [ ] **Step 5: 기준치 측정(정보용)**
@@ -4912,10 +4963,10 @@ Run(저장소 루트):
 `uv run --quiet --with playwright python scripts/ui/collect_panel.py --out .superpowers/ui-audit/baseline-phase2.json`
 (uv는 `C:/Users/RPIO_DEV_EX/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv` — PATH에 없으면 이 경로로)
 
-Expected: 종료 코드 1(위반 있음 — 탭 안 문구는 4·7단계에서 바뀐다). 마지막 줄 `검사 N개 · 위반 M건`과, 위반을 `where`·규칙별로 센 표를 보고에 적는다:
+Expected: 종료 코드 1(위반 있음 — 탭 안 문구는 4·7단계에서 바뀐다). 종료 코드 2(`수집 실패 (…)` 한 줄)는 검사를 못 한 것이다 — 3990 서버가 떠 있고 첫 화면이 다 그려지는지 확인해 한 번 더 돌리고, 그래도 2면 멈추고 그 줄을 보고한다. 1이면 마지막 줄 `검사 N개 · 위반 M건`과, 위반을 `where`·규칙별로 센 표를 보고에 적는다:
 `$PY -c "import json,collections,sys; sys.path.insert(0,'scripts/ui'); import check_simple_view as c; items=json.load(open('.superpowers/ui-audit/baseline-phase2.json',encoding='utf-8')); vs=c.check_items(items,c.load_terms()); print(collections.Counter(v.where for v in vs).most_common()); print(collections.Counter(v.rule_id for v in vs).most_common(15))"`
 
-참고(계획 작성 때 1단계를 적용한 복사본에서 잰 값 — 실제 값은 GPU·모델·설정에 따라 다르다): 1단계 끝 `검사 806개 · 위반 331건` → 이 단계 뒤 `검사 758개 · 위반 273건`. `sidebar` 8건(About Me·LLM·DB 등) → 0건, `tab/monitoring` 90건 → 27건(로그·GPU·API 사용량이 고급 탭으로), `tab/devices` 19건이 새로 생기고 `tab/asr` 8건은 `tab/ttsfilter`로 합쳐진다. 1단계 Task 8의 `baseline-phase1.json`이 있으면 두 파일의 `where`별 수를 나란히 적는다.
+참고 — 1단계 끝 실측(`.superpowers/ui-audit/baseline-phase1.json`, 이 PC의 실제 설정·모델): `검사 722개 · 위반 267건`. 계획을 검증할 때 03a03fe2 복사본(모델·설정이 없는 빈 데이터)에서 같은 수집기로 잰 값은 1단계 끝 `검사 754개 · 위반 285건` → 이 단계 뒤 `검사 710개 · 위반 227건`이었다 — `sidebar` 8건(About Me·LLM·DB 등) → 0건, `tab/monitoring` 90건 → 27건(로그·GPU·API 사용량이 고급 탭으로), `tab/devices` 19건이 새로 생기고, `tab/asr` 8건은 목소리 탭으로 합쳐지되 웹 검색 시험이 고급 탭으로 빠져 `tab/ttsfilter`는 23건 → 25건. 실제 값은 GPU·모델·설정에 따라 다르다 — `baseline-phase1.json`과 이 파일의 `where`별 수를 나란히 적는다. 모인 `where`에 `tab/devices`가 있고 `tab/asr`·`tab/logs`는 없어야 한다(묶음 이름 `.nav-cap`은 탭으로 세지 않고 사이드바 글로만 모인다 — 수집기는 `#sidebar .nav-btn`만 탭으로 돈다).
 
 - [ ] **Step 6: 관리 서버 끄기**
 
@@ -4935,7 +4986,7 @@ Step 4에서 띄운 관리 서버를 끈다. 창 없이 띄운 `run_manager.py`�
 - '연결된 기기' 카드는 이름·종류·접속 시각(주소는 줄 풍선), 기기 이름에 `data-user-text`. 홈 "접속:" 줄과 같은 `/api/server/runtime`을 이 탭이 보일 때만 5초마다 읽는다.
 - 로컬/API 카드는 대화 모델 탭 맨 위 하나(두 화면 위), '대화 기능' 카드는 두 화면 아래 하나. 카드 제목은 스펙 이름('어디서 대화를 처리할까요?'·'대화 기능'·'웹 검색 시험'·'연결된 기기'), 칸 문구와 버튼 이름('로컬'·'API'·'RAG 테스트' 등)은 4단계까지 그대로.
 - 음성 인식은 목소리 탭 구역 안 정적 자리 둘(`#ttsfilter-root`·`#asr-root`)에 그린다(등록 순서에 기대지 않는다). `main.js`의 `NAV_OF = { asr: "ttsfilter" }`가 탭 점·막힌 칸 옮기기·초기화 실패 보고를, 실패 카드는 `#<이름>-root`가 있으면 그 자리를 쓴다.
-- 버튼이 숨은 탭(고급 끔)은 `showTab`이 열지 않는다(새로 읽은 뒤 복귀가 `logs`를 가리켜도 지금 탭에 머문다). 결과 알림 글은 '기록·진단'이 보일 때만 그 탭으로, 아니면 예전처럼 모니터링으로 간다.
+- 버튼이 숨은 탭(고급 끔)은 `showTab`이 열지 않고 `false`를 돌려준다 — `showTab`을 거치는 길(새로 읽은 뒤 복귀·적용을 막은 칸으로 옮기기·첫 API 전환 안내·부팅 실패 카드)은 모두 숨은 탭을 열지 않는다. 새로 읽은 뒤 복귀가 `logs`를 가리키면 홈에 머물고, 적용을 막은 칸이 숨은 탭에 있으면 탭을 옮기지도 칸을 펼치지도 않고 사유만 로그·알림에 남긴다(이 단계에서는 숨은 탭에 `validateConfig`가 없어 대비용이다). 결과 알림 글은 '기록·진단'이 보일 때만 그 탭으로, 아니면 예전처럼 모니터링으로 간다.
 - 설명서 링크: `devices`·`logs` → `server/monitoring`(덩어리 3 전까지), `asr` 삭제(목소리 탭은 `server/tts-filter-rag`).
 - 촬영 스크립트: 탭 목록을 `index.html`과 대조하는 테스트로 바꾸고, 주소창 `?view=simple`로 찍되 고급 전용 탭(`ADVANCED_TABS`)만 그 장면에서 `<body>.show-advanced`를 붙였다 뗀다(사용자 설정은 저장하지 않는다).
 - 영어 이름: 정적 HTML 번역에 문맥이 없어 '다운로드'(버튼 Download와 충돌)·묶음 '대화'(대화 내보내기 칸 Conversation과 충돌)는 `main.js` `localizeSidebar()`가 문맥 번역으로 다시 쓰고, '업데이트'는 웹 표에서 사이드바에만 쓰여 표의 영어를 Updates로 바꿨다. 카드 제목 영어: Diagnostics · Web search test · Currently connected · Where should conversations be processed? · Chat features.
@@ -4946,3 +4997,4 @@ Step 4에서 띄운 관리 서버를 끈다. 창 없이 띄운 `run_manager.py`�
 - 탭 안 기본 화면(쉬운 이름·`data-level="advanced"`·`data-user-text` 붙이기, '서버 기록'·'대화 모델 기록' 같은 카드 이름, 버튼 이름) — 4단계. 저장 방식(로컬/API는 고르기만 하고 [설정 적용]) — 5단계, 패널 안 확인 창 — 6단계, 서버 문구 — 7단계.
 - 알고 두는 낡은 표현(그 단계들에서 고친다): 문구 속 예전 탭 이름 — 홈 시작하기 카드의 [라이브러리 탭]·[LLM 탭]·"라이브러리 탭의 [전부 다운로드]", 홈 DB 카드의 [DB 탭으로], `main.js`의 "LLM 탭에서 …"·"모니터링 탭에서 [재시작]하면 반영됩니다", `character/profiles.js`의 "모니터링 탭에서 [재시작]하면 …", `library.js`의 "LLM 탭의 LoRA 드롭다운", `llm.js`의 "라이브러리 탭에서 llama.cpp (CUDA)를 받으세요", `llm/model_select.js`의 "(… 라이브러리 탭에서 다운로드)", 그리고 서버(Core)가 보내는 문구의 탭 이름. 손대지 않은 파일의 주석(`service_state.js`·`ttsfilter.js`·`asr.js`의 저사양 설명 등)에도 "모니터링 탭"이 남는다.
 - 저사양·원래대로의 "이미 저사양 설정입니다" 같은 안내는 예전처럼 System 로그에만 남는다(사이드바 알림 없음) — 로그가 고급 탭으로 가서 기본 화면에서는 보이지 않는다. 4·5단계에서 그 카드 안에 결과를 보이도록 고친다.
+- 오류에서 고급 항목으로 바로 가기(user-centered-ui §4-4 — '고급 설정 보기'를 켜고 그 칸으로). 적용을 막은 칸이 숨은 고급 칸이나 고급 전용 탭에 있으면 `view.setAdvanced(true)` 뒤 보여 주자는 1단계 검토 의견도, 탭 안에 고급 칸(`data-level="advanced"`)이 처음 생기는 4단계에서 함께 다룬다 — 이 단계의 `blockedByInvalidFields`는 숨은 탭이면 머물고 사유만 남긴다.
