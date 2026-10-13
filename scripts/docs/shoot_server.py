@@ -14,11 +14,15 @@ from __future__ import annotations
 
 import os
 
-# 관리 UI 왼쪽 네비게이션 순서 (Ui/web/index.html:19~28의 button.nav-btn[data-tab])
+# 관리 UI 왼쪽 네비게이션 순서(Ui/web/index.html의 button.nav-btn[data-tab] — test_shoot_server가 대조한다)
 TABS = [
     "monitoring", "llm", "ttsfilter", "asr", "library",
-    "character", "memory", "sql", "update", "about",
+    "character", "memory", "sql", "update", "about", "logs",
 ]
+
+# 고급 전용 탭(사이드바 버튼에 data-level="advanced") — '고급 설정 보기'가 꺼진 기본 화면에서는 버튼이 숨어 누를 수 없다.
+# 그 탭을 찍는 동안만 <body>에 show-advanced를 붙인다(_SHOW_ADVANCED_JS — js/view.js와 같은 규칙, 저장하지 않는다).
+ADVANCED_TABS = {"logs"}
 
 DEFAULT_ACCOUNT = os.environ.get("USERNAME") or os.environ.get("USER") or ""
 
@@ -129,6 +133,9 @@ _HIDE_DIRTY_CSS = """() => {
   document.head.appendChild(style);
 }"""
 
+# 고급 전용 탭을 찍는 동안만 고급 항목을 보인다(ADVANCED_TABS) — <body>의 show-advanced(js/view.js)만 붙였다 뗀다.
+_SHOW_ADVANCED_JS = "(on) => document.body.classList.toggle('show-advanced', on)"
+
 MEMORY_SAMPLES = {
     "ko": [
         "사용자가 기르는 고양이 이름은 복실이다.",
@@ -154,10 +161,15 @@ _VISIBLE_JS = """() => {
 }"""
 
 
+def shot_url(base_url: str) -> str:
+    """촬영 주소 — 주소창 ?view=simple로 이 창에서만 기본 화면(고급 항목 숨김)을 고정한다. 저장되지 않는다(js/view.js)."""
+    return base_url.rstrip("/") + "/?view=simple"
+
+
 def set_language(page, base_url: str, lang: str) -> None:
-    """관리 패널 UI 언어를 바꾸고 다시 읽는다. data/ui_prefs.json에 저장된다."""
+    """관리 패널 UI 언어를 바꾸고 기본 화면 주소로 다시 읽는다. 언어는 data/ui_prefs.json에 저장된다(촬영 뒤 되돌린다)."""
     page.request.put(f"{base_url}/api/ui-language", data={"language": lang})
-    page.goto(base_url, wait_until="networkidle")
+    page.goto(shot_url(base_url), wait_until="networkidle")
 
 
 def read_language(page, base_url: str) -> str:
@@ -165,7 +177,7 @@ def read_language(page, base_url: str) -> str:
 
 
 def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT) -> list:
-    """탭 10종을 찍어 out_dir에 <tab>.png로 저장하고 경로 목록을 돌려준다.
+    """사이드바 탭(TABS)을 모두 찍어 out_dir에 <tab>.png로 저장하고 경로 목록을 돌려준다. 고급 전용 탭은 그 장면에서만 보인다.
 
     계정명이 마스킹 뒤에도 남아 있으면 그 탭에서 RuntimeError로 멈춘다 — 신상이 담긴
     그림을 만들고 나중에 찾느니 촬영을 실패시키는 편이 안전하다.
@@ -194,6 +206,8 @@ def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT
             print(f"[마스킹] 치환 항목 {len(terms)}개: {[src for src, _ in terms]}")
 
             for tab in TABS:
+                if tab in ADVANCED_TABS:
+                    page.evaluate(_SHOW_ADVANCED_JS, True)
                 page.click(f'button.nav-btn[data-tab="{tab}"]')
                 page.wait_for_timeout(700)
                 if tab == "memory":
@@ -207,6 +221,8 @@ def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT
                 path = out / f"{tab}.png"
                 page.screenshot(path=str(path))
                 saved.append(str(path))
+                if tab in ADVANCED_TABS:
+                    page.evaluate(_SHOW_ADVANCED_JS, False)
 
             for shot in EXTRA_SHOTS:
                 page.click(f'button.nav-btn[data-tab="{shot["tab"]}"]')

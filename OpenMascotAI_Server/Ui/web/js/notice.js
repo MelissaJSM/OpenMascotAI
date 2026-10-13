@@ -1,13 +1,14 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/notice.js
-// 사이드바 결과 알림(보고서 U1) — [설정 적용] 바로 위 한 줄(index.html #result-notice). 작업 결과가 모니터링 탭 로그에만
+// 사이드바 결과 알림(보고서 U1) — [설정 적용] 바로 위 한 줄(index.html #result-notice). 작업 결과가 로그창에만
 // 남아 다른 탭에서는 거부·실패가 보이지 않던 문제를 메운다. 성공 초록·경고 노랑·실패 빨강이고, 성공·경고는 잠시 뒤
-// 사라지며 실패는 [✕]로 닫을 때까지 남는다(새 알림이 오면 바뀐다). 글을 누르면 모니터링 탭으로 간다(로그에 자세한 줄).
+// 사라지며 실패는 [✕]로 닫을 때까지 남는다(새 알림이 오면 바뀐다). 글을 누르면 자세한 줄이 있는 '기록·진단' 탭으로 간다 —
+// 고급 전용 탭이라 '고급 설정 보기'가 꺼져 버튼이 숨어 있으면 모니터링 탭으로(스펙 2026-10-13 control-panel-ui §2).
 // 부르는 곳: 각 탭의 log() 래퍼·main.js(설정 적용 결과·새로 읽은 뒤 안내). 서버 WS 로그는 여기로 오지 않는다 —
-// 서버 경고마다 알림이 뜨지 않게(모니터링 appendLog는 그대로 로그창만 채운다). 탭 모듈을 import하지 않는다.
+// 서버 경고마다 알림이 뜨지 않게(logs.js appendLog는 그대로 로그창만 채운다). 탭 모듈을 import하지 않는다.
 // EN: Sidebar result notice above the Apply button — success/warning fade after a few seconds, failures stay until
-//     dismissed; clicking the text opens the monitoring tab. Called from each tab's log() wrapper and main.js only
-//     (never from the server log stream). Imports no tab module, so any module may import it.
+//     dismissed; clicking the text opens the logs tab (the monitoring tab while that advanced-only tab is hidden).
+//     Called from each tab's log() wrapper and main.js only (never from the server log stream). Imports no tab module.
 // ──────────────────────────────────────────────────────────────────────────────
 import { t } from "./i18n.js";
 
@@ -27,12 +28,18 @@ function parts() {
            close: box.querySelector(".notice-close") };
 }
 
-/** 글 클릭 → 모니터링 탭(자세한 줄은 System 로그에), [✕] → 닫기. 처음 알릴 때 한 번만 배선한다. */
+/** '기록·진단' 탭 버튼 — 지금 보이면('고급 설정 보기' 켬) 그 버튼, 숨었거나 없으면 null. */
+function logsButton() {
+  const btn = document.querySelector('.nav-btn[data-tab="logs"]');
+  return btn && btn.getClientRects().length > 0 ? btn : null;
+}
+
+/** 글 클릭 → '기록·진단' 탭(자세한 줄은 System 로그에 — 숨어 있으면 모니터링 탭), [✕] → 닫기. 처음 알릴 때 한 번만 배선한다. */
 function wire(p) {
   if (wired) return;
   wired = true;
   p.text.addEventListener("click", () => {
-    const btn = document.querySelector('.nav-btn[data-tab="monitoring"]');
+    const btn = logsButton() || document.querySelector('.nav-btn[data-tab="monitoring"]');
     if (btn) btn.click();
   });
   p.close.addEventListener("click", dismiss);
@@ -49,7 +56,7 @@ export function notify(message, css) {
   wire(p);
   const text = String(message);
   p.msg.textContent = text;
-  p.text.title = t("눌러서 모니터링 탭의 로그로 이동");
+  p.text.title = logsButton() ? t("눌러서 기록·진단 탭의 로그로 이동") : "";
   p.box.title = text;                 // 세 줄을 넘는 긴 문구도 마우스를 올리면 전부 보인다
   p.box.className = `result-notice notice-${kind}`;
   p.box.setAttribute("role", kind === "error" ? "alert" : "status");

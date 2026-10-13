@@ -1,7 +1,13 @@
 # 스크린샷 하네스의 순수 로직 테스트 — Playwright 없이 돈다(촬영부는 지연 import).
 # import 방식은 scripts/i18n의 기존 관례를 따른다(같은 디렉터리 모듈을 이름으로 직접 읽는다).
 # 실제 윈도우 계정명은 쓰지 않는다 — 히스토리 치환 도구가 테스트까지 바꿔 놓는다.
+import re
+from pathlib import Path
+
 import shoot_server as s
+
+# 관리 패널 사이드바(촬영 순서의 기준) — 저장소 루트 기준 경로
+INDEX_HTML = Path(__file__).resolve().parents[2] / "OpenMascotAI_Server" / "Ui" / "web" / "index.html"
 
 
 def test_contains_account_detects_leftover():
@@ -52,8 +58,20 @@ def test_leftover_terms_reports_only_what_remains():
     assert s.leftover_terms("김철수님 1990-01-01", terms) == ["김철수"]
 
 
-def test_tabs_match_admin_ui():
-    assert s.TABS == [
-        "monitoring", "llm", "ttsfilter", "asr", "library",
-        "character", "memory", "sql", "update", "about",
-    ]
+def test_tabs_follow_the_sidebar():
+    # 촬영 순서 = 관리 패널 사이드바 순서(index.html의 button.nav-btn[data-tab]) — 탭을 옮기거나 더하면 함께 고친다.
+    html = INDEX_HTML.read_text(encoding="utf-8")
+    assert s.TABS == re.findall(r'class="nav-btn[^"]*" data-tab="([a-z0-9_]+)"', html)
+
+
+def test_advanced_tabs_are_the_hidden_sidebar_tabs():
+    # 고급 전용 탭 = 사이드바에서 data-level="advanced"인 버튼 — 그 탭만 찍는 동안 show-advanced를 붙인다.
+    html = INDEX_HTML.read_text(encoding="utf-8")
+    advanced = set(re.findall(r'class="nav-btn[^"]*" data-tab="([a-z0-9_]+)" data-level="advanced"', html))
+    assert advanced and s.ADVANCED_TABS == advanced and advanced <= set(s.TABS)
+
+
+def test_shot_url_pins_the_simple_view():
+    # 주소창 ?view=simple — 그 창에서만 기본 화면(저장 안 함, js/view.js). 끝 빗금은 있어도 없어도 같다.
+    assert s.shot_url("http://127.0.0.1:3990/") == "http://127.0.0.1:3990/?view=simple"
+    assert s.shot_url("http://127.0.0.1:3990") == "http://127.0.0.1:3990/?view=simple"

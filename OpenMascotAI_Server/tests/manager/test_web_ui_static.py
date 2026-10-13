@@ -1927,3 +1927,13 @@ def test_logs_tab_owns_the_log_panes():
         specs = re.findall(r'from\s+"([^"]+)"', src)
         assert not [s for s in specs if "monitoring" in s], f"{rel}: monitoring을 import하지 않는다(monitoring.js가 logs.js를 import한다 — 순환 금지)"
     assert _docs_pages()["logs"] == "server/monitoring"
+
+
+def test_result_notice_opens_the_logs_tab_when_shown():
+    """결과 알림 글을 누르면 자세한 줄이 있는 '기록·진단' 탭으로 — 고급 전용 탭이라 버튼이 보일 때만, 숨어 있으면 모니터링 탭(2단계)."""
+    notice = _read("notice.js")
+    btn = _fn_body(notice, "function logsButton(")
+    assert 'nav-btn[data-tab="logs"]' in btn and "getClientRects().length > 0" in btn
+    wire = _fn_body(notice, "function wire(")
+    assert "logsButton() ||" in wire and 'nav-btn[data-tab="monitoring"]' in wire
+    assert 't("눌러서 기록·진단 탭의 로그로 이동")' in notice and "모니터링 탭의 로그" not in notice
