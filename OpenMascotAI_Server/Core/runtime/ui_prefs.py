@@ -146,7 +146,7 @@ def set_auto_start_server(enabled: bool) -> None:
     _update(auto_start_server=enabled)
 
 
-# ── '고급 설정 보기'(스펙 2026-10-13 control-panel-ui §7, 공통 설계 §4-2) ───────────
+# ── '고급 설정 보기'(스펙 2026-10-13 control-panel-ui §7, 스펙 2026-10-13 user-centered-ui §4-2) ───────────
 def show_advanced() -> bool:
     """관리 패널이 고급 항목(세부 조정·기록·진단·데이터 표 편집)을 보이는가 — 기본 꺼짐. 화면 표시만 바꾸고 설정값은 그대로다."""
     return _read_all().get("show_advanced") is True

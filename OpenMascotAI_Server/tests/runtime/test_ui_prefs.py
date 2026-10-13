@@ -117,6 +117,7 @@ def test_show_advanced_defaults_off_and_roundtrips():
 def test_set_show_advanced_rejects_non_bool(value):
     with pytest.raises(ValueError):
         ui_prefs.set_show_advanced(value)
+    assert not os.path.exists(ui_prefs.prefs_path())
     assert ui_prefs.show_advanced() is False
 
 
@@ -125,3 +126,11 @@ def test_show_advanced_keeps_other_prefs():
     ui_prefs.set_show_advanced(True)
     with open(ui_prefs.prefs_path(), encoding="utf-8") as f:
         assert json.load(f) == {"language": "en", "show_advanced": True}
+
+
+@pytest.mark.parametrize("stored", [1, "true", None, [], {}])
+def test_show_advanced_reads_only_literal_true(stored):
+    os.makedirs(os.path.dirname(ui_prefs.prefs_path()), exist_ok=True)
+    with open(ui_prefs.prefs_path(), "w", encoding="utf-8") as f:
+        json.dump({"show_advanced": stored}, f)
+    assert ui_prefs.show_advanced() is False
