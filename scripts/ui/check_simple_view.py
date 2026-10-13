@@ -128,3 +128,64 @@ def find_violations(text: str, lang: str, terms: Terms, where: str = "") -> list
             snippet = text[max(0, start - SNIPPET_RADIUS):end + SNIPPET_RADIUS].replace("\n", " ")
             found.append(Violation(where, lang, rule.id, text[start:end], snippet, rule.note))
     return found
+
+
+def check_items(items, terms: Terms) -> list:
+    """수집기 결과(글 묶음) 전체를 검사한다. 형식이 틀린 항목이 있으면 ValueError(몇 번 항목인지)."""
+    found = []
+    for index, item in enumerate(items):
+        if not isinstance(item, dict) or not isinstance(item.get("text"), str) or item.get("lang") not in LANGS:
+            raise ValueError(f"{index}번 항목 형식 오류 — "
+                             f"{{\"lang\": \"ko\"|\"en\", \"where\": \"…\", \"text\": \"…\"}} 이어야 합니다: {item!r}")
+        found.extend(find_violations(item["text"], item["lang"], terms, item.get("where") or f"#{index}"))
+    return found
+
+
+def format_violation(v: Violation) -> str:
+    """사람이 읽는 한 줄 — 어디서·어느 언어·무슨 규칙·찾은 말·앞뒤 글·(고치는 방향)."""
+    line = f"{v.where} [{v.lang}] {v.rule_id}: '{v.match}' — …{v.snippet}…"
+    return f"{line} ({v.note})" if v.note else line
+
+
+def _utf8_stdout() -> None:
+    # 윈도우 콘솔(cp949)에서 '—'·'…'·한국어 출력이 예외로 멈추지 않게 — 바꾸지 못해도 검사는 계속한다
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError, OSError):
+        pass
+
+
+def main(argv=None) -> int:
+    """명령줄 진입점 — 위반이 있으면 1, 없으면 0, 용어 파일·수집 파일이 잘못됐으면 2."""
+    parser = argparse.ArgumentParser(description="기본 화면(고급 끔) 금지어 검사 — 스펙 2026-10-13 user-centered-ui §5-3")
+    parser.add_argument("collected", nargs="?",
+                        help='수집기가 만든 JSON — [{"lang": "ko", "where": "panel/home", "text": "…"}]')
+    parser.add_argument("--terms", default=str(TERMS_PATH), help="용어 파일(기본: 같은 폴더의 terms.json)")
+    parser.add_argument("--self-check", action="store_true", help="terms.json만 검사한다")
+    args = parser.parse_args(argv)
+    _utf8_stdout()
+    try:
+        terms = load_terms(Path(args.terms))
+    except (ValueError, OSError) as e:
+        print(e)
+        return 2
+    if args.self_check:
+        print(f"terms.json 정상 — 금지 규칙 {len(terms.banned)}개 · 허용 문구 {len(terms.allow)}개 · "
+              f"용어 {len(terms.glossary)}개")
+        return 0
+    if not args.collected:
+        parser.error("검사할 JSON 파일이 필요합니다(또는 --self-check)")
+    try:
+        items = json.loads(Path(args.collected).read_text(encoding="utf-8"))
+        violations = check_items(items, terms)
+    except (ValueError, OSError) as e:
+        print(e)
+        return 2
+    for v in violations:
+        print(format_violation(v))
+    print(f"검사 {len(items)}개 · 위반 {len(violations)}건")
+    return 1 if violations else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

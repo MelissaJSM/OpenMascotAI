@@ -183,3 +183,70 @@ def test_violation_carries_where_match_snippet_and_note(terms):
 def test_unknown_language_is_rejected(terms):
     with pytest.raises(ValueError):
         c.find_violations("텍스트", "jp", terms)
+
+
+def test_check_items_collects_all(terms):
+    items = [
+        {"lang": "ko", "where": "a", "text": "LLM"},
+        {"lang": "en", "where": "b", "text": "Chat model"},
+        {"lang": "en", "where": "c", "text": "Access token"},
+    ]
+    got = [(v.where, v.rule_id) for v in c.check_items(items, terms)]
+    assert got == [("a", "acronym"), ("c", "token-en")]
+
+
+def test_check_items_names_items_without_where(terms):
+    got = c.check_items([{"lang": "ko", "text": "디버그"}], terms)
+    assert got[0].where == "#0"
+
+
+@pytest.mark.parametrize("item", [{"lang": "ko"}, {"lang": "jp", "text": "x"}, "LLM"])
+def test_check_items_rejects_bad_items(terms, item):
+    with pytest.raises(ValueError, match="0번 항목"):
+        c.check_items([item], terms)
+
+
+def test_format_violation_shows_note(terms):
+    v = c.find_violations("클라이언트 연결", "ko", terms, where="panel/home")[0]
+    line = c.format_violation(v)
+    assert line.startswith("panel/home [ko] g-character-app-ko: '클라이언트'")
+    assert line.endswith("(→ 캐릭터 앱)")
+
+
+def _write(tmp_path, items):
+    path = tmp_path / "collected.json"
+    path.write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
+    return str(path)
+
+
+def test_cli_returns_1_and_prints_violations(tmp_path, capsys):
+    path = _write(tmp_path, [{"lang": "ko", "where": "panel/llm", "text": "컨텍스트 13312"}])
+    assert c.main([path]) == 1
+    out = capsys.readouterr().out
+    assert "panel/llm [ko] context-ko" in out
+    assert "검사 1개 · 위반 1건" in out
+
+
+def test_cli_returns_0_when_clean(tmp_path, capsys):
+    path = _write(tmp_path, [{"lang": "ko", "where": "panel/home", "text": "준비됨"}])
+    assert c.main([path]) == 0
+    assert "검사 1개 · 위반 0건" in capsys.readouterr().out
+
+
+def test_cli_self_check(capsys):
+    assert c.main(["--self-check"]) == 0
+    assert "terms.json 정상" in capsys.readouterr().out
+
+
+def test_cli_reports_broken_terms_file(tmp_path, capsys):
+    bad = tmp_path / "terms.json"
+    bad.write_text(json.dumps({"version": 1, "glossary": [], "banned": [{"id": "x", "langs": ["ko"], "pattern": "("}],
+                               "allow": []}), encoding="utf-8")
+    assert c.main(["--terms", str(bad), "--self-check"]) == 2
+    assert "정규식 오류" in capsys.readouterr().out
+
+
+def test_cli_reports_bad_collected_file(tmp_path, capsys):
+    path = _write(tmp_path, [{"lang": "ko"}])
+    assert c.main([path]) == 2
+    assert "0번 항목" in capsys.readouterr().out
