@@ -1,0 +1,95 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# scripts/ui/check_simple_view.py
+# 기본 화면(고급 끔) 용어 검사기 — 화면에서 모은 글에 개발 용어(금지어)가 있는지 찾는다.
+# 단일 출처는 같은 폴더의 terms.json(용어 사전·금지 규칙·허용 문구). 스펙 2026-10-13 user-centered-ui §5·§7·§8.
+# 수집은 각 프로그램 쪽 수집기(관리 패널 playwright, 캐릭터 앱 글 쏟기)가 하고, 이 파일은 대조만 한다.
+#
+#   python scripts/ui/check_simple_view.py collected.json   # 위반이 있으면 1, 없으면 0, 파일 오류면 2
+#   python scripts/ui/check_simple_view.py --self-check      # terms.json만 검사
+#
+# collected.json = [{"lang": "ko"|"en", "where": "panel/home", "text": "화면에 보이는 글"}, ...]
+# EN: Simple-view vocabulary gate. Matches collected on-screen text against the banned rules in terms.json
+#     (after blanking allowed phrases such as "캐릭터 말투(LoRA)") and reports where/lang/rule/snippet.
+# ──────────────────────────────────────────────────────────────────────────────
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+TERMS_PATH = Path(__file__).with_name("terms.json")
+LANGS = ("ko", "en")
+# 위반 앞뒤로 보여 줄 글자 수 — 어디서 나왔는지 알아볼 만큼만
+SNIPPET_RADIUS = 15
+
+
+@dataclass(frozen=True)
+class Rule:
+    """금지 규칙 또는 허용 문구 하나 — terms.json의 banned/allow 항목을 컴파일한 것."""
+    id: str
+    langs: tuple
+    regex: re.Pattern
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class Terms:
+    """terms.json 전체 — glossary는 사람용 표(검사에는 안 씀), banned·allow는 검사 규칙."""
+    glossary: tuple
+    banned: tuple
+    allow: tuple
+
+
+def validate_terms(raw: dict) -> list:
+    """terms.json 내용의 문제 목록(빈 목록이면 정상). 판본·id 중복·언어·플래그·정규식·용어 사전 칸을 본다."""
+    problems = []
+    if raw.get("version") != 1:
+        problems.append("version은 1이어야 합니다")
+    seen = set()
+    for section in ("banned", "allow"):
+        for entry in raw.get(section, []):
+            rid = entry.get("id")
+            if not rid:
+                problems.append(f"{section}: id 없음 — {entry}")
+                continue
+            if rid in seen:
+                problems.append(f"{section}: id 중복 {rid}")
+            seen.add(rid)
+            langs = entry.get("langs") or []
+            if not langs or any(lang not in LANGS for lang in langs):
+                problems.append(f"{rid}: langs는 ko·en 중 하나 이상이어야 합니다")
+            if set(entry.get("flags", "")) - {"i"}:
+                problems.append(f"{rid}: flags는 'i'만 쓸 수 있습니다")
+            pattern = entry.get("pattern")
+            if not pattern:
+                problems.append(f"{rid}: pattern 없음")
+                continue
+            try:
+                re.compile(pattern)
+            except re.error as e:
+                problems.append(f"{rid}: 정규식 오류 {e}")
+    for entry in raw.get("glossary", []):
+        if not entry.get("ko") or not entry.get("en"):
+            problems.append(f"용어 사전 항목에 ko·en 없음: {entry}")
+    return problems
+
+
+def _compile(entry: dict) -> Rule:
+    flags = re.IGNORECASE if "i" in entry.get("flags", "") else 0
+    return Rule(entry["id"], tuple(entry["langs"]), re.compile(entry["pattern"], flags), entry.get("note", ""))
+
+
+def load_terms(path: Path = TERMS_PATH) -> Terms:
+    """terms.json을 읽어 검사 규칙으로 만든다. 문제가 있으면 ValueError(문제 목록)."""
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    problems = validate_terms(raw)
+    if problems:
+        raise ValueError("terms.json 오류:\n" + "\n".join(problems))
+    return Terms(
+        glossary=tuple(raw.get("glossary", [])),
+        banned=tuple(_compile(e) for e in raw.get("banned", [])),
+        allow=tuple(_compile(e) for e in raw.get("allow", [])),
+    )
