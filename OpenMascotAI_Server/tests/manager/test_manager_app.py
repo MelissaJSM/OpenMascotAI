@@ -2070,6 +2070,8 @@ def test_server_runtime_forwards_the_connected_client_list(tmp_path, monkeypatch
         assert body["client_list"][1]["kind"] == "glass" and body["client_list"][0]["local"] is True
         hb.pop("clients")                                                         # 옛 메인 서버(목록 없음)
         assert c.get("/api/server/runtime").json()["client_list"] == []
+        hb["clients"] = 5                                                         # 리스트가 아니면 빈 목록
+        assert c.get("/api/server/runtime").json()["client_list"] == []
 
 
 def test_update_check_route_logs_a_failure_in_plain_words(tmp_path, monkeypatch):
@@ -2150,18 +2152,22 @@ def test_server_runtime_falls_back_to_saved_settings_when_probes_fail(tmp_path, 
         monkeypatch.setattr(ManagedProcess, "alive", property(lambda self: True))
         body = c.get("/api/server/runtime").json()
     assert body["running"] is True and body["clients"] is None
+    assert body["client_list"] == []                                          # 조회 실패면 접속 기기 목록도 빈 목록(스펙 2026-10-13 §6)
     assert body["model"] == "core-q4.gguf" and body["context"] == 8192 and body["mode"] == "local"
 
 
 def test_server_runtime_in_api_mode_skips_the_health_probe(tmp_path, monkeypatch):
-    """API 모드는 llama-server가 없어 /health를 부르지 않는다 — 모델·컨텍스트는 API 설정, 연결 수만 /hb/state."""
+    """API 모드는 llama-server가 없어 /health를 부르지 않는다 — 모델·컨텍스트는 API 설정, 연결 수·접속 기기 목록만 /hb/state."""
     from Core.manager.routes import system as system_routes
     from Core.manager.supervisor import ManagedProcess
     urls = []
 
     async def fake_get_json(url):
         urls.append(url)
-        return {"ok": True, "active_count": 1} if url.endswith("/hb/state") else {"model_name": "local.gguf"}
+        if url.endswith("/hb/state"):
+            return {"ok": True, "active_count": 1, "clients": [
+                {"client_id": "a", "name": "SER8", "kind": "pc", "host": "192.168.0.12", "local": False, "connected_at": 1.0, "age_sec": 3}]}
+        return {"model_name": "local.gguf"}
 
     monkeypatch.setattr(system_routes, "_get_json", fake_get_json)
     with make_client(tmp_path, monkeypatch) as c:
@@ -2171,6 +2177,7 @@ def test_server_runtime_in_api_mode_skips_the_health_probe(tmp_path, monkeypatch
         monkeypatch.setattr(ManagedProcess, "alive", property(lambda self: True))
         body = c.get("/api/server/runtime").json()
     assert body["mode"] == "api" and body["clients"] == 1
+    assert [x["name"] for x in body["client_list"]] == ["SER8"]               # API 모드도 /hb/state를 읽으므로 목록이 전달된다
     assert body["model"] == "gpt-x" and body["context"] == 64000
     assert any(u.endswith("/hb/state") for u in urls)
     assert not any(u.endswith("/health") for u in urls)
