@@ -57,6 +57,15 @@ export function init() {
   // 재연결 시 서버가 로그 재생 버퍼를 통째로 다시 보낸다 — 먼저 비워야 같은 줄이
   // 중복 누적되지 않는다. 재생 버퍼가 최근 로그를 곧바로 다시 채우므로 손실은 없다.
   on("reconnect", clearLogPanes);
+
+  // 숨은 탭에서는 스크롤 값이 0이라 꼬리를 따라가지 못한다 — '기록·진단'을 열 때 두 창을 맨 아래로(main.js showTab이 쏜다)
+  window.addEventListener("oma:tab-shown", (e) => {
+    if (!e.detail || e.detail.tab !== "logs") return;
+    for (const id of ["log-system", "log-llm"]) {
+      const pane = document.getElementById(id);
+      if (pane) pane.scrollTop = pane.scrollHeight;
+    }
+  });
 }
 
 /** 로그창 하나를 비운다. */

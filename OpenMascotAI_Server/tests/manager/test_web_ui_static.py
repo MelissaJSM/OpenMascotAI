@@ -1893,6 +1893,7 @@ def test_logs_tab_owns_the_log_panes():
                    'on("reconnect", clearLogPanes)', "diagLog.toggleHtml()", "diagLog.init({ report })", "MAX_LOG_LINES",
                    'from "../clipboard.js"'):
         assert needle in logs, f"logs.js: {needle} 누락"
+    assert '"oma:tab-shown"' in logs, "'기록·진단'을 열 때 두 창을 맨 아래로 — 숨은 탭(display:none)에서는 꼬리를 따라가지 못한다"
     diag = _read("tabs/logs/diag_log.js")
     for needle in ('"/api/diagnostics/log-file"', 'id="mon-diag-log"', "export function toggleHtml(", "export function init("):
         assert needle in diag, f"diag_log.js: {needle} 누락"
@@ -1900,6 +1901,8 @@ def test_logs_tab_owns_the_log_panes():
     for gone in ("export function appendLog(", 'id="log-system"', 'id="log-llm"', "diagLogToggleHtml", "function copyPane("):
         assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 기록·진단 탭으로 옮겼다"
     assert 'import { appendLog } from "./logs.js";' in mon
+    for sub in ('on("log", appendLog)', 'on("reconnect", clearLogPanes)'):
+        assert sub not in mon, f"monitoring.js에 {sub} 잔존 — WS 로그창 주인은 logs.js 하나(두 곳이 구독하면 줄이 두 번 붙는다)"
     main = _read("main.js")
     assert 'import * as logs from "./tabs/logs.js";' in main and "monitoring.appendLog" not in main
     assert main.count("logs.appendLog(") == 4, "report·설정 경고·저장 결과·적용 막힘"
@@ -1907,6 +1910,7 @@ def test_logs_tab_owns_the_log_panes():
     show = _fn_body(main, "function showTab(")
     assert "btn.getClientRects().length === 0" in show and "return false;" in show and "return true;" in show, \
         "숨은 고급 탭은 열지 않고, 열었는지를 돌려준다"
+    assert show.index("getClientRects") < show.index('classList.remove("active")'), "숨김 판정이 DOM을 바꾸기 전 — 숨은 탭이면 아무것도 건드리지 않는다"
     blocked = _fn_body(main, "function blockedByInvalidFields(")
     assert "if (showTab(" in blocked and "&& problems[0].reveal) problems[0].reveal();" in blocked, "막힌 칸이 숨은 탭이면 펼치지 않는다"
     boot = main[main.index("async function boot()"):]
@@ -1917,4 +1921,9 @@ def test_logs_tab_owns_the_log_panes():
             if n.endswith(".js"):
                 src = _read(os.path.relpath(os.path.join(root, n), WEB))
                 assert not re.search(r'import \{ appendLog \} from "\.\.?/monitoring\.js"', src), f"{n}: appendLog는 logs.js에서"
+                specs = re.findall(r'from\s+"([^"]+)"', src)
+                assert not [s for s in specs if s.rsplit("/", 1)[-1] == "main.js"], f"{n}: 탭 모듈은 main.js를 import하지 않는다(의존은 한 방향)"
+    for rel, src in (("tabs/logs.js", logs), ("tabs/logs/diag_log.js", diag)):
+        specs = re.findall(r'from\s+"([^"]+)"', src)
+        assert not [s for s in specs if "monitoring" in s], f"{rel}: monitoring을 import하지 않는다(monitoring.js가 logs.js를 import한다 — 순환 금지)"
     assert _docs_pages()["logs"] == "server/monitoring"

@@ -438,7 +438,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
   min-height: 48px;
 }
 .log-pane > div { min-height: 1.45em; }
-/* "경고·오류만"(monitoring.js) — 정보·성공 줄을 숨긴다(지우지 않으므로 끄면 그대로 돌아온다) */
+/* "경고·오류만"(tabs/logs.js) — 정보·성공 줄을 숨긴다(지우지 않으므로 끄면 그대로 돌아온다) */
 .log-pane.only-problems > div:not(.log-warning):not(.log-error):not(.log-critical) { display: none; }
 
 /* ── DB 브라우저 그리드 (SQL 탭) ──────────────────────────────────────── */
