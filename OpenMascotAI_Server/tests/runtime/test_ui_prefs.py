@@ -102,3 +102,26 @@ def test_each_setting_keeps_the_others():
     assert ui_prefs.diag_log_enabled() is True and ui_prefs.get_language() == "en"
     ui_prefs.set_auto_backup(enabled=True)
     assert ui_prefs.get_language() == "en"
+
+
+# ── '고급 설정 보기'(스펙 2026-10-13 control-panel-ui §7) ─────────────────────
+def test_show_advanced_defaults_off_and_roundtrips():
+    assert ui_prefs.show_advanced() is False
+    ui_prefs.set_show_advanced(True)
+    assert ui_prefs.show_advanced() is True
+    ui_prefs.set_show_advanced(False)
+    assert ui_prefs.show_advanced() is False
+
+
+@pytest.mark.parametrize("value", [1, "true", None])
+def test_set_show_advanced_rejects_non_bool(value):
+    with pytest.raises(ValueError):
+        ui_prefs.set_show_advanced(value)
+    assert ui_prefs.show_advanced() is False
+
+
+def test_show_advanced_keeps_other_prefs():
+    ui_prefs.set_language("en")
+    ui_prefs.set_show_advanced(True)
+    with open(ui_prefs.prefs_path(), encoding="utf-8") as f:
+        assert json.load(f) == {"language": "en", "show_advanced": True}
