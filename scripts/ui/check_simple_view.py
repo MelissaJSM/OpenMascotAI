@@ -93,3 +93,38 @@ def load_terms(path: Path = TERMS_PATH) -> Terms:
         banned=tuple(_compile(e) for e in raw.get("banned", [])),
         allow=tuple(_compile(e) for e in raw.get("allow", [])),
     )
+
+
+@dataclass(frozen=True)
+class Violation:
+    """기본 화면에서 찾은 금지어 하나 — 어디서(where)·어느 언어·무슨 규칙·찾은 말·앞뒤 글·고치는 방향(note)."""
+    where: str
+    lang: str
+    rule_id: str
+    match: str
+    snippet: str
+    note: str = ""
+
+
+def _blank_allowed(text: str, lang: str, terms: Terms) -> str:
+    """허용 문구를 같은 길이의 공백으로 바꾼다 — 위치(앞뒤 글)는 그대로 두고 금지 규칙만 피하게."""
+    for rule in terms.allow:
+        if lang in rule.langs:
+            text = rule.regex.sub(lambda m: " " * len(m.group(0)), text)
+    return text
+
+
+def find_violations(text: str, lang: str, terms: Terms, where: str = "") -> list:
+    """글 하나에서 그 언어에 걸리는 금지어를 모두 찾는다(규칙 순서 → 글 안 위치 순서)."""
+    if lang not in LANGS:
+        raise ValueError(f"lang은 ko·en 중 하나여야 합니다: {lang!r}")
+    scan = _blank_allowed(text, lang, terms)
+    found = []
+    for rule in terms.banned:
+        if lang not in rule.langs:
+            continue
+        for m in rule.regex.finditer(scan):
+            start, end = m.start(), m.end()
+            snippet = text[max(0, start - SNIPPET_RADIUS):end + SNIPPET_RADIUS].replace("\n", " ")
+            found.append(Violation(where, lang, rule.id, text[start:end], snippet, rule.note))
+    return found

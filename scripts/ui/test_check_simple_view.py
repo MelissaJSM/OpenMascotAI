@@ -68,3 +68,118 @@ def test_glossary_records_user_decisions(terms):
     assert ("관리 패널", "control panel") in pairs
     assert ("대화 기록", "chat history") in pairs
     assert ("접속 코드", "access code") in pairs
+
+
+def rule_ids(text, lang, terms):
+    return [v.rule_id for v in c.find_violations(text, lang, terms)]
+
+
+@pytest.mark.parametrize("text, rule", [
+    ("LLM 로그", "acronym"),
+    ("TTS 사용", "acronym"),
+    ("GPU 선택", "acronym"),
+    ("VRAM 부족", "acronym"),
+    ("컨텍스트 13312", "context-ko"),
+    ("접속 토큰", "token-ko"),
+    ("캐시 양자화 f16", "quant-ko"),
+    ("Temperature 0.8", "sampling"),
+    ("Top K 40", "sampling"),
+    ("llama.cpp (Vulkan) — b10903 설치됨", "engine-names"),
+    ("DB 파일 경로", "data-terms"),
+    ("서버 IP localhost", "local-address"),
+    ("python -m pip install", "dev-tools"),
+    ("확인 실패 — HTTPError: HTTP Error 404: Not Found", "exception-name"),
+    ("확인 실패 — HTTPError: HTTP Error 404: Not Found", "http-status"),
+    ("[16:54:22][system][INFO] 관리 서버 초기화", "log-tag"),
+    ("oma_happy.exp3.json", "dev-file"),
+    ("About me", "about-me"),
+    ("LoRA 파일", "lora"),
+    ("클라이언트 연결 (1)", "g-character-app-ko"),
+    ("서버 {0} ≠ 클라 {1}", "g-character-app-ko"),
+    ("서버 관리 창에서 확인", "g-server-names-ko"),
+    ("장기기억 사용", "g-memory-ko"),
+    ("음성인식 사용", "g-asr-ko"),
+    ("서버 재부팅", "g-restart-ko"),
+    ("디버그", "g-debug-ko"),
+    ("매핑 편집", "g-mapping-ko"),
+    ("VSync 끄기", "vsync"),
+    ("분석 해상도 High", "g-preset-names-ko"),
+    ("안티앨리어싱 None", "g-preset-names-ko"),
+])
+def test_korean_banned_terms_are_reported(terms, text, rule):
+    assert rule in rule_ids(text, "ko", terms)
+
+
+@pytest.mark.parametrize("text", [
+    "캐릭터 말투(LoRA)",
+    "캐릭터 말투 (LoRA): 루시아",
+    "NVIDIA RTX A6000 (48GB)",
+    "Windows에 로그인하면 관리 패널 실행",
+    "Live2D · VRM 모델 가져오기",
+    "참조 음성 파일(wav)",
+    "로그인할 때 자동 실행",
+    "클라우드 저장",
+    "서버 주소 192.168.0.10",
+    "음성 인식 사용",
+    "대화 모델을 불러오는 중… 보통 30초 안팎",
+    "그래픽카드 메모리 36.6 / 47.4GB",
+    "볼륨 100%",
+    "사용한 라이브러리",
+])
+def test_plain_korean_passes(terms, text):
+    assert rule_ids(text, "ko", terms) == []
+
+
+@pytest.mark.parametrize("text, rule", [
+    ("Access token", "token-en"),
+    ("Context size 32000", "context-en"),
+    ("Quantization", "quant-en"),
+    ("Client connection", "g-character-app-en"),
+    ("Open the admin panel", "g-server-names-en"),
+    ("Debug", "g-debug-en"),
+    ("LLM log", "acronym"),
+    ("lucia.lora.gguf", "lora"),
+    ("lucia.lora.gguf", "dev-file"),
+    ("Preset VeryHigh", "g-preset-names-en"),
+])
+def test_english_banned_terms_are_reported(terms, text, rule):
+    assert rule in rule_ids(text, "en", terms)
+
+
+@pytest.mark.parametrize("text", [
+    "Character style (LoRA)",
+    "Right-click opens the context menu",
+    "Explorations of the floral garden",
+    "Volume 3 dB",
+    "Chat model",
+    "Control panel",
+    "Error",
+])
+def test_plain_english_passes(terms, text):
+    assert rule_ids(text, "en", terms) == []
+
+
+def test_rules_only_apply_to_their_language(terms):
+    # 한국어 전용 규칙(컨텍스트)은 영어 글에서 찾지 않는다
+    assert "context-ko" not in rule_ids("컨텍스트", "en", terms)
+
+
+def test_glossary_acronyms_are_banned_in_both_languages(terms):
+    # 용어 사전이 대신하는 약어(LLM·TTS·GPU·DB …)는 두 언어 모두 기본 화면에서 걸려야 한다
+    acronyms = {r for g in terms.glossary for r in g.get("replaces_en", []) if re.fullmatch(r"[A-Z]{2,5}", r)}
+    assert acronyms >= {"LLM", "TTS", "ASR", "RAG", "GPU", "VRAM", "DB", "VAD"}
+    for word in sorted(acronyms):
+        assert rule_ids(word, "ko", terms), word
+        assert rule_ids(word, "en", terms), word
+
+
+def test_violation_carries_where_match_snippet_and_note(terms):
+    v = c.find_violations("왼쪽 메뉴 맨 아래 LLM 로그 창을 엽니다", "ko", terms, where="panel/home")[0]
+    assert (v.where, v.lang, v.rule_id, v.match) == ("panel/home", "ko", "acronym", "LLM")
+    assert "LLM 로그" in v.snippet
+    assert v.note
+
+
+def test_unknown_language_is_rejected(terms):
+    with pytest.raises(ValueError):
+        c.find_violations("텍스트", "jp", terms)
