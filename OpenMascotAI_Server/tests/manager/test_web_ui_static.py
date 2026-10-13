@@ -1794,10 +1794,25 @@ def test_view_switch_contract():
 
 
 def test_lang_query_override_does_not_save():
-    """주소창 ?lang=ko|en은 그 창에서만 — 저장값 조회·저장(/api/ui-language)은 지정이 없을 때만
-    (스펙 2026-10-13 control-panel-ui §7, 검사·촬영용)."""
+    """주소창 ?lang=ko|en은 그 창에서만 — 저장값 조회·저장(/api/ui-language)은 지정이 없을 때만, 지정 창의 언어 토글은
+    저장하지 않고 주소창 지정만 바꾼다(스펙 2026-10-13 control-panel-ui §7, 검사·촬영용 — view.js ?view=와 같은 규칙)."""
     src = _read("i18n.js")
-    assert "export function langFromQuery" in src
+    fn = src[src.index("export function langFromQuery"):src.index("export async function loadI18n")]
+    assert '.get("lang");' in fn and 'v === "ko" || v === "en" ? v : ""' in fn
     body = src[src.index("export async function loadI18n"):]
-    assert body.index("langFromQuery(location.search)") < body.index('api.get("/api/ui-language")')
-    assert "if (!pref) {" in body
+    m = re.search(r"^\s*if \(!pref\) \{\s*$", body, re.M)
+    assert m, "지정 가드 없음"
+    assert body.index("langFromQuery(location.search)") < m.start()
+    inside = body[m.start():body.index("let data = null;")]
+    for call in ('api.get("/api/ui-language")', 'api.put("/api/ui-language"'):
+        assert body.count(call) == 1 and call in inside, f"{call}는 지정이 없을 때만(가드 안, 한 번)"
+    assert "setTable(pref, data);" in body
+    main = _read("main.js")
+    start = main.index('getElementById("lang-btn").addEventListener')
+    handler = main[start:main.index("\n});", start)]
+    assert handler.index("langFromQuery(location.search)") < handler.index('api.put("/api/ui-language"'), \
+        "지정 창의 언어 토글은 저장하지 않는다"
+    head, _, saving = handler.partition("} else {")
+    assert "if (langFromQuery(location.search)) {" in head and "api.put(" not in head, "지정 창 가지는 저장하지 않는다"
+    assert 'api.put("/api/ui-language"' in saving, "저장은 지정이 없는 가지(else)에서만"
+    assert 'searchParams.set("lang", next)' in handler and "history.replaceState(" in handler

@@ -122,7 +122,7 @@ export function localizeDom(root) {
 }
 
 /** 주소창 ?lang= 값 — "ko"·"en"이면 그 값, 그 밖(없음 포함)이면 "". 그 창에서만 쓰고 저장하지 않는다
- *  (스펙 2026-10-13 control-panel-ui §7 — 검사·촬영용. 지정 창에서 언어 토글을 누르면 저장값만 바뀌고 주소창 지정이 이긴다). */
+ *  (스펙 2026-10-13 control-panel-ui §7 — 검사·촬영용. 지정 창에서 언어 토글을 누르면 저장하지 않고 주소창 지정만 바꾼다 — view.js의 ?view=와 같다). */
 export function langFromQuery(search) {
   const v = new URLSearchParams(search || "").get("lang");
   return v === "ko" || v === "en" ? v : "";
@@ -131,7 +131,8 @@ export function langFromQuery(search) {
 // 부팅(main.js boot) — 주소창 ?lang=(저장 안 함) 또는 저장된 언어(없으면 브라우저 언어로 정해 저장) → 영어면 표 로드 →
 // 정적 HTML·제목 번역. 어느 단계가 실패해도 한국어로 계속 부팅한다.
 /**
- * 부팅 진입점(main.js boot의 첫 await). /api/ui-language → 필요하면 브라우저 언어로 정해 저장 →
+ * 부팅 진입점(main.js boot의 첫 await). 주소창 ?lang=이 있으면 그것(조회·저장 없이), 없으면
+ * /api/ui-language → 필요하면 브라우저 언어로 정해 저장 →
  * 영어면 i18n/en.json 로드 → setTable → <html lang>·제목·정적 DOM·언어 토글 표시까지 갱신한다.
  * 탭 DOM이 그려지기 전에 끝나야 탭의 t() 호출이 표를 본다.
  */

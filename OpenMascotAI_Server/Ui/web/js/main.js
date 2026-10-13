@@ -35,7 +35,7 @@ import * as character from "./tabs/character.js";
 import * as memory from "./tabs/memory.js";
 import * as sql from "./tabs/sql.js";
 import * as update from "./tabs/update.js";
-import { language, loadI18n, t, tErr, tMeta } from "./i18n.js";
+import { language, langFromQuery, loadI18n, t, tErr, tMeta } from "./i18n.js";
 
 // 탭 모듈 등록부 — 각 모듈은 init(state) 필수, collectConfig()/applyConfig(config)/onSaved(result)/validateConfig()는 선택.
 // 순서가 곧 부팅 순서. about 탭은 정적 HTML이라 여기 없다.
@@ -422,11 +422,18 @@ document.getElementById("lang-btn").addEventListener("click", async () => {
   if (applying) return;        // 설정 적용(PUT /api/config) 중에 새로고침하면 저장 결과 처리가 끊긴다
   const next = language() === "en" ? "ko" : "en";
   if (dirty.isDirty() && !confirm(t("적용하지 않은 설정 변경이 사라집니다. 언어를 바꿀까요?"))) return;
-  try {
-    await api.put("/api/ui-language", { language: next });
-  } catch (err) {
-    alert(t("언어를 저장하지 못했습니다: {0}", tErr(err)));
-    return;
+  if (langFromQuery(location.search)) {
+    // 주소창 ?lang= 지정 창(검사·촬영용) — 저장하지 않고 주소창 지정만 바꿔 새로 읽는다(view.js의 ?view= 지정 창과 같은 규칙)
+    const url = new URL(location.href);
+    url.searchParams.set("lang", next);
+    history.replaceState(null, "", url);
+  } else {
+    try {
+      await api.put("/api/ui-language", { language: next });
+    } catch (err) {
+      alert(t("언어를 저장하지 못했습니다: {0}", tErr(err)));
+      return;
+    }
   }
   reloadPage({ tab: activeTab() });   // 묻고 동의했으니 beforeunload 경고는 내지 않는다(reloadPage가 기준선을 다시 잡는다)
 });
