@@ -7,7 +7,7 @@
 # serverSettings(설정 적용·재시작 흐름, 3중 드리프트 가드)와 분리해 이 값들의 변경이 메인 서버 재시작을 부르지 않게 하고,
 # 창 제목(openmascotai.py)이 DB 초기화 없이 읽을 수 있게 한다. 한 파일을 여러 설정이 나눠 쓰므로 저장은 늘
 # 읽기 → 고칠 키만 바꾸기 → 원자 교체다(다른 설정을 지우지 않는다).
-# 부르는 곳: Core/manager/routes/ui_language.py(GET/PUT 언어)·openmascotai.py(window_title)·Core/db/auto_backup.py(백업 설정)·
+# 부르는 곳: Core/manager/routes/ui_language.py(GET/PUT 언어·고급 설정 보기)·openmascotai.py(window_title)·Core/db/auto_backup.py(백업 설정)·
 # Core/manager/diag_log.py·routes/maintenance.py(백업·진단 로그·자동 시작 설정 읽기·쓰기)·Core/manager/autostart.py(자동 시작).
 # EN: Control-panel preferences stored in data/ui_prefs.json, kept apart from serverSettings so changing them never
 #     triggers a main-server restart: UI language, DB auto-backup (on/keep, default on/7), the diagnostic

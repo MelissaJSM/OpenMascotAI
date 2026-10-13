@@ -48,3 +48,28 @@ def test_put_then_get_roundtrip(client):
 def test_put_rejects_unknown_language(client, body):
     assert client.put("/api/ui-language", json=body).status_code == 400
     assert ui_prefs.get_language() == ""
+
+
+# ── '고급 설정 보기'(스펙 2026-10-13 control-panel-ui §7) ─────────────────────
+def test_ui_view_defaults_off(client):
+    r = client.get("/api/ui-view")
+    assert r.status_code == 200 and r.json() == {"advanced": False}
+
+
+def test_ui_view_put_then_get_roundtrip(client):
+    r = client.put("/api/ui-view", json={"advanced": True})
+    assert r.status_code == 200 and r.json() == {"ok": True, "advanced": True}
+    assert client.get("/api/ui-view").json() == {"advanced": True}
+    assert ui_prefs.show_advanced() is True
+
+
+@pytest.mark.parametrize("body", [{"advanced": 1}, {"advanced": "yes"}, {}])
+def test_ui_view_rejects_non_bool(client, body):
+    assert client.put("/api/ui-view", json=body).status_code == 400
+    assert ui_prefs.show_advanced() is False
+
+
+def test_ui_view_does_not_touch_language(client):
+    client.put("/api/ui-language", json={"language": "en"})
+    client.put("/api/ui-view", json={"advanced": True})
+    assert client.get("/api/ui-language").json() == {"language": "en"}
