@@ -122,7 +122,7 @@ flowchart LR
 | 사용설명서 원본 | [`docs/manual/`](docs/manual/) | 마크다운 (깃북 Git Sync, 한국어·영어) |
 | 릴리스 점검표 | [`docs/release-checklist.md`](docs/release-checklist.md) | 실제 서버·빌드에서만 확인할 수 있는 항목 |
 | 브랜드 자산 | [`docs/brand/`](docs/brand/) | 아이콘·히어로 이미지와 생성 스크립트 |
-| 도구 | [`scripts/`](scripts/) | 릴리스 패키징, 설명서 검사·촬영, 번역 게이트 |
+| 도구 | [`scripts/`](scripts/) | 릴리스 패키징, 설명서 검사·촬영, 번역 게이트, 기본 화면 용어 검사(`scripts/ui`) |
 
 **저장소에 들어 있지 않은 것**이 있습니다. git에서 뺀 것들이라 저장소를 복제해 빌드하면 아래가 빠집니다.
 
