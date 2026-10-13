@@ -9,20 +9,23 @@
 # (evidence), 바로 가기(action), 규칙 이름(code)을 든다(스펙 2026-10-13 control-panel-ui §6-1). 문구는 ui_text라 웹이
 # 번역한다(to_payload의 *_i18n). summary·advice는 기본 화면 금지어 검사를 받는다(tests/manager/test_basic_view_copy.py)
 # — 명령·포트·설정 키·파일 이름·엔진 이름은 detail에만 쓴다. 로그에는 감독자가 원인·해결·자세히·근거를 모두 남긴다.
-# Qt 무관 순수 모듈. 어떤 입력에도 예외를 던지지 않는 것이 계약이다.
+# Qt 무관 순수 모듈. classify_line·diagnose는 어떤 입력에도 예외를 던지지 않는 것이 계약이다 — 아래 '기동 진단' 공장
+# 함수는 감독자가 만든 온전한 입력(포트 번호·holders 목록·사유 문구)을 받는다고 보고 입력을 검사하지 않는다.
 # 부르는 곳: Core/manager/output_pipeline.py(classify_line — 출력 줄마다)·
 # Core/manager/supervisor.py(diagnose — 자식 프로세스가 비정상 종료했을 때)·supervisor_launch.py(아래 '기동 진단' — 포트·
 # 엔진·모델 파일·기동 거부처럼 감독자가 직접 아는 실패).
 # EN: Turns child-process (main/LLM/TTS/ASR server) output into human-readable diagnoses. A Diagnosis carries a
 #     plain-language summary/advice for the basic view, technical detail and raw evidence for the "Details" fold,
 #     a jump target (action) and a stable rule code; to_payload() is the structured form the supervisor publishes.
-#     classify_line() tags live lines as error/warning for the log view (output_pipeline.py). Pure module; never raises.
+#     classify_line() tags live lines as error/warning for the log view (output_pipeline.py). Pure module: classify_line()
+#     and diagnose() never raise; the launch-diagnosis factories expect well-formed inputs and do not validate them.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import re
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
+from Core.runtime.process_utils import _UNKNOWN_NAME as _UNKNOWN_PROGRAM
 from Core.runtime.ui_text import UiText, ui_join, ui_text, ui_value
 
 # 바로 가기 대상 탭 — 관리 패널 사이드바의 data-tab id(스펙 2026-10-13 control-panel-ui §2의 탭 구성). Ui/web/index.html의
@@ -422,15 +425,27 @@ def _diagnose(server_name: str, exit_code: int, lines: List[str]) -> Diagnosis:
 # 기동 진단 — 출력 줄이 아니라 감독자가 직접 아는 실패(포트·엔진·모델 파일·기동 거부·프로세스 실행 실패)
 # (Core/manager/supervisor.py·supervisor_launch.py가 부른다). 문구 규칙은 위 표와 같다 — 기술 내용은 detail에만.
 # ──────────────────────────────────────────────────────────────
+def _is_known_name(name) -> bool:
+    """프로세스 이름을 읽었는가 — PortHolder는 이름을 못 읽으면 process_utils의 자리표시 이름('알 수 없는 프로그램')을 싣는다."""
+    return bool(str(name or "").strip()) and name != _UNKNOWN_PROGRAM
+
+
 def port_held(port, holders) -> Diagnosis:
     """기동 전 포트 검사 — 남의 프로그램(holders: name·pid를 가진 항목들, process_utils.PortHolder)이 서버 포트를 쥐었다.
-    관리 패널은 남의 프로그램을 끄지 않는다(보고서 D1). 이름은 중첩 문구로 실어 '알 수 없는 프로그램'만 웹이 번역한다."""
-    names = ui_join(", ", [UiText(h.name) for h in holders])
+    관리 패널은 남의 프로그램을 끄지 않는다(보고서 D1). 이름은 중첩 문구로 실어 '알 수 없는 프로그램'만 웹이 번역한다.
+    이름을 하나도 읽지 못했으면(자리표시 이름뿐이면) 원인에서 괄호를 뺀다 — '다른 프로그램(알 수 없는 프로그램)'은 어색하다.
+    그때 원인은 출력 줄 규칙 port_in_use와 같은 문장이다. holders는 아래에서 여러 번 돌므로 먼저 목록으로 만든다."""
+    holders = list(holders)
     owners = ui_join(", ", [ui_text("{0}(PID {1})", UiText(h.name), h.pid) for h in holders])
+    if any(_is_known_name(h.name) for h in holders):
+        names = ui_join(", ", [UiText(h.name) for h in holders])
+        summary = ui_text("다른 프로그램({0})이 서버가 쓰는 통로(포트)를 쓰고 있습니다", names)
+    else:
+        summary = ui_text("다른 프로그램이 서버가 쓰는 통로(포트)를 쓰고 있습니다")
     return Diagnosis(
-        summary=ui_text("다른 프로그램({0})이 서버가 쓰는 통로(포트)를 쓰고 있습니다", names),
-        advice=ui_text("그 프로그램을 끈 뒤 서버를 다시 켜세요 — 관리 패널은 다른 프로그램을 강제로 끄지 않습니다"),
-        detail=ui_text("포트 {0}를 쓰는 프로그램: {1}", port, owners),
+        summary=summary,
+        advice=ui_text("그 프로그램을 끈 뒤 서버를 다시 켜세요. 관리 패널은 다른 프로그램을 대신 끄지 않습니다"),
+        detail=ui_text("{0}번 포트를 쓰는 프로그램: {1}", port, owners),
         action=doc_action("troubleshooting"), code="port_held")
 
 
@@ -439,7 +454,7 @@ def port_stuck(port) -> Diagnosis:
     return Diagnosis(
         summary=ui_text("서버가 쓰는 통로(포트)를 비우지 못했습니다"),
         advice=ui_text("PC를 다시 시작한 뒤 서버를 다시 켜 보세요"),
-        detail=ui_text("포트 {0}를 비우지 못했습니다 — 그 포트를 쓰는 프로그램을 끄거나 PC를 다시 시작하세요",
+        detail=ui_text("{0}번 포트를 비우지 못했습니다 — 그 포트를 쓰는 프로그램을 끄거나 PC를 다시 시작하세요",
                        "?" if port is None else port),
         action=doc_action("troubleshooting"), code="port_stuck")
 
@@ -458,7 +473,8 @@ def asr_engine_unavailable(cause) -> Diagnosis:
     """음성 인식용 llama-server 준비 실패(대화가 외부 서비스라 음성 인식이 백엔드를 따로 고를 때) — cause는 원인 원문."""
     return Diagnosis(
         summary=ui_text("음성 인식에 쓰는 엔진을 준비하지 못했습니다"),
-        advice=ui_text("다운로드 탭에서 대화 엔진을 받으세요. 음성 인식을 쓰지 않는다면 목소리·듣기 탭에서 끄세요"),
+        advice=ui_text("다운로드 탭에서 대화 엔진을 받으세요(음성 인식도 이 엔진을 씁니다). 음성 인식을 쓰지 않는다면 "
+                       "목소리·듣기 탭에서 끄세요"),
         detail=ui_text("음성인식용 llama-server 준비 실패 — {0}", cause),
         action=tab_action("library"), code="asr_engine_unavailable")
 
@@ -467,7 +483,8 @@ def model_files_invalid(reason) -> Diagnosis:
     """대화 모델 파일 검증 실패(server_args.resolve_model_files — mmproj·LoRA·MTP 파일 없음) — reason은 그 사유 문구."""
     return Diagnosis(
         summary=ui_text("고른 대화 모델에 필요한 파일이 없습니다"),
-        advice=ui_text("대화 모델 탭에서 대화 모델과 캐릭터 말투(LoRA)를 다시 고른 뒤 [설정 적용]을 누르세요"),
+        advice=ui_text("대화 모델 탭에서 대화 모델과 캐릭터 말투(LoRA)를 다시 고르고 [설정 적용]을 누른 뒤 서버를 다시 "
+                       "켜세요. 같은 모델이면 '자세히'에서 빠진 파일을 확인하세요"),
         detail=ui_text("모델 파일 검증 실패 — {0}", reason),
         action=tab_action("llm"), code="model_files_invalid")
 
@@ -477,14 +494,16 @@ def asr_model_missing(path) -> Diagnosis:
     return Diagnosis(
         summary=ui_text("음성 인식 모델 파일이 없습니다"),
         advice=ui_text("다운로드 탭의 필수 파일에서 음성 인식 모델을 받으세요. 고급 설정에서 정확한 모델을 골랐다면 "
-                       "목소리·듣기 탭에서 그 모델을 받으세요"),
+                       "목소리·듣기 탭에서 그 모델을 받으세요. 음성 인식을 쓰지 않는다면 목소리·듣기 탭에서 끄세요"),
         detail=ui_text("음성인식 모델 파일 없음 — {0}", path),
         action=tab_action("library"), code="asr_model_missing")
 
 
 def merged_model_needed(status: str, lora_name: str, merged_name: str) -> Diagnosis:
     """텐서 병렬 + 캐릭터 말투(LoRA)인데 합친 모델이 없거나(missing) 지금 모델·LoRA와 다르거나(stale) 못 읽을 때(broken) —
-    기동 전에 거부한다(supervisor_launch.LlmLaunchRefused, 사용자 결정 2026-10-10: 자동 폴백 없음)."""
+    기동 전에 거부한다(supervisor_launch.LlmLaunchRefused, 사용자 결정 2026-10-10: 자동 폴백 없음).
+    원인(summary)은 세 경우 모두 같고, 해결(advice)만 웹 버튼 이름을 따른다 — 합친 모델이 없으면 [합친 모델 만들기], 이미 있으면
+    [다시 만들기](Ui/web/js/tabs/llm/model_select.js의 start 버튼). 없음·다름·손상 중 무엇인지는 기술 안내(detail)에 있다."""
     if status == "stale":
         detail = ui_text("텐서 병렬은 런타임 LoRA를 못 씁니다(llama.cpp 제약) — 합친 모델이 지금 모델·LoRA({0})와 "
                          "다릅니다", lora_name)
@@ -494,11 +513,15 @@ def merged_model_needed(status: str, lora_name: str, merged_name: str) -> Diagno
     else:
         detail = ui_text("텐서 병렬은 런타임 LoRA를 못 씁니다(llama.cpp 제약) — LoRA({0})를 합친 모델이 없습니다",
                          lora_name)
+    if status in ("stale", "broken"):
+        advice = ui_text("대화 모델 탭에서 합친 모델의 [다시 만들기]를 누르거나, 캐릭터 말투(LoRA)를 '없음'으로 두거나, "
+                         "고급 설정의 분할 방식을 '레이어 분할'로 바꾸세요")
+    else:
+        advice = ui_text("대화 모델 탭에서 [합친 모델 만들기]를 누르거나, 캐릭터 말투(LoRA)를 '없음'으로 두거나, "
+                         "고급 설정의 분할 방식을 '레이어 분할'로 바꾸세요")
     return Diagnosis(
-        summary=ui_text("텐서 병렬로 켜려면 캐릭터 말투(LoRA)를 합친 모델이 있어야 합니다"),
-        advice=ui_text("대화 모델 탭에서 [합친 모델 만들기]를 누르거나, 캐릭터 말투를 '없음'으로 두거나, 고급 설정의 "
-                       "분할 방식을 '레이어 분할'로 바꾸세요"),
-        detail=detail, action=tab_action("llm", "SPLIT_MODE"), code="merged_model_needed")
+        summary=ui_text("텐서 병렬로 켜려면 지금 대화 모델·캐릭터 말투(LoRA)로 만든 합친 모델이 필요합니다"),
+        advice=advice, detail=detail, action=tab_action("llm", "SPLIT_MODE"), code="merged_model_needed")
 
 
 def spawn_failed(name: str, error) -> Diagnosis:

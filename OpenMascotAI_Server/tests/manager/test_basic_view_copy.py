@@ -85,10 +85,25 @@ def _diagnoses() -> list:
         ("launch/asr_engine_unavailable", fd.asr_engine_unavailable("x")),
         ("launch/model_files_invalid", fd.model_files_invalid("x")),
         ("launch/asr_model_missing", fd.asr_model_missing("x")),
-        ("launch/merged_model_needed", fd.merged_model_needed("missing", "x", "y")),
+        ("launch/merged_model_needed/missing", fd.merged_model_needed("missing", "x", "y")),
+        ("launch/merged_model_needed/stale", fd.merged_model_needed("stale", "x", "y")),
+        ("launch/merged_model_needed/broken", fd.merged_model_needed("broken", "x", "y")),
         ("launch/spawn_failed", fd.spawn_failed("LLM", "x")),
     ]
     return out
+
+
+def test_bracketed_button_names_use_the_web_labels_in_english():
+    """해결 문구의 [버튼 이름]은 영어도 웹 화면의 영어 이름이다 — 한국어 이름의 번역(en.json)을 그대로 괄호 안에 쓴다. 한국어 이름이
+    웹에 있는지는 tests/runtime/test_failure_diagnosis.py가 본다."""
+    seen = set()
+    for where, d in _diagnoses():
+        english = _english(_meta(d.advice), [])
+        for label in re.findall(r"\[([^\]]+)\]", str(d.advice)):
+            seen.add(label)
+            assert label in EN, f"{where}/advice: [{label}]의 영어 이름이 en.json에 없다"
+            assert f"[{EN[label]}]" in english, f"{where}/advice: 영어 해결 문구에 [{EN[label]}]가 없다"
+    assert {"합친 모델 만들기", "다시 만들기", "설정 적용"} <= seen             # 검사가 비어 버리지 않게
 
 
 def test_diagnosis_basic_text_has_no_dev_terms():

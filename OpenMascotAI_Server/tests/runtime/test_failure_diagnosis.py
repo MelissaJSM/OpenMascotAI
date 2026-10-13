@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 import Core.runtime.failure_diagnosis as fd
+from Core.runtime import process_utils
 from Core.runtime.failure_diagnosis import Diagnosis, classify_line, diagnose
 
 REPO_DIR = Path(__file__).resolve().parents[3]
@@ -455,11 +456,14 @@ def test_llama_server_bind_failure_is_a_port_conflict():
 # ── 기동 진단(감독자가 직접 만든다) ──────────────────────────────────────
 
 def _launch_diagnoses():
+    """기동 진단 전부 — 이름을 아는·모르는 포트 점유와 합친 모델의 세 상태까지 변형별로 하나씩."""
     from types import SimpleNamespace
     holders = [SimpleNamespace(name="foo.exe", pid=4321)]
-    return [fd.port_held(3545, holders), fd.port_stuck(3545), fd.port_stuck(None), fd.engine_unavailable("x"),
-            fd.asr_engine_unavailable("y"), fd.model_files_invalid("z"), fd.asr_model_missing("C:/m.gguf"),
-            fd.merged_model_needed("missing", "a.lora.gguf", "m.gguf"), fd.spawn_failed("LLM", "OSError: boom")]
+    unnamed = [SimpleNamespace(name=process_utils._UNKNOWN_NAME, pid=77)]
+    return [fd.port_held(3545, holders), fd.port_held(3545, unnamed), fd.port_stuck(3545), fd.port_stuck(None),
+            fd.engine_unavailable("x"), fd.asr_engine_unavailable("y"), fd.model_files_invalid("z"),
+            fd.asr_model_missing("C:/m.gguf"), fd.spawn_failed("LLM", "OSError: boom"),
+            *(fd.merged_model_needed(s, "a.lora.gguf", "m.gguf") for s in ("missing", "stale", "broken"))]
 
 
 def test_launch_diagnoses_have_codes_and_known_actions():
@@ -480,16 +484,69 @@ def test_port_held_names_programs_plainly_and_pids_only_in_detail():
     from types import SimpleNamespace
     d = fd.port_held(3545, [SimpleNamespace(name="foo.exe", pid=4321)])
     assert "foo.exe" in d.summary and "PID" not in d.summary and "3545" not in d.summary
-    assert "foo.exe(PID 4321)" in d.detail and "3545" in d.detail
-    assert "강제로 끄지 않습니다" in d.advice
+    assert "foo.exe(PID 4321)" in d.detail and "3545번 포트를" in d.detail      # '3545번 포트를' — 숫자 뒤 조사가 어떤 번호든 맞게
+    assert "대신 끄지 않습니다" in d.advice and "서버를 다시 켜세요" in d.advice
     assert d.to_payload()["summary_i18n"]["args"] == [{"tpl": "{0}", "args": [{"tpl": "foo.exe", "args": []}]}]
-    assert "?" in fd.port_stuck(None).detail
+    assert "3545번 포트를" in fd.port_stuck(3545).detail and "?" in fd.port_stuck(None).detail
 
 
-@pytest.mark.parametrize("status,needle", [("missing", "합친 모델이 없습니다"), ("stale", "다릅니다"),
-                                           ("broken", "읽을 수 없습니다")])
-def test_merged_model_needed_keeps_the_reason_in_detail(status, needle):
+def test_port_held_without_a_known_name_drops_the_parenthetical():
+    """프로세스 이름을 하나도 못 읽었으면(PortHolder가 자리표시 이름 '알 수 없는 프로그램'을 싣는다) 원인이 '다른 프로그램(알 수 없는
+    프로그램)이'가 되지 않는다 — 괄호 없이 출력 줄 규칙 port_in_use와 같은 문장이다. 자리표시 이름은 기술 안내에 남고, 하나라도 이름을
+    알면 모두 늘어놓는다. 한 번만 도는 이터레이터를 받아도 두 번 쓸 수 있어야 한다(holders를 먼저 목록으로 만든다)."""
+    from types import SimpleNamespace
+    unknown = SimpleNamespace(name=process_utils._UNKNOWN_NAME, pid=77)
+    named = SimpleNamespace(name="foo.exe", pid=4321)
+    d = fd.port_held(3545, [unknown])
+    same = diagnose("Main", 1, ["[Errno 10048] error while attempting to bind on address ('0.0.0.0', 3545)"]).summary
+    assert d.summary == same and d.summary.i18n == same.i18n                  # 번역 키를 규칙과 나눠 쓴다
+    assert d.to_payload()["summary_i18n"]["args"] == []
+    assert "다른 프로그램(" not in d.summary and "알 수 없는" not in d.summary        # 통로(포트)의 괄호는 그대로
+    assert f"{process_utils._UNKNOWN_NAME}(PID 77)" in d.detail and "3545번 포트를" in d.detail
+    mixed = fd.port_held(3545, [named, unknown])
+    assert "foo.exe" in mixed.summary and process_utils._UNKNOWN_NAME in mixed.summary
+    once = fd.port_held(3545, iter([named]))
+    assert "foo.exe" in once.summary and "foo.exe(PID 4321)" in once.detail
+
+
+@pytest.mark.parametrize("status,needle,button", [("missing", "합친 모델이 없습니다", "[합친 모델 만들기]"),
+                                                  ("stale", "다릅니다", "[다시 만들기]"),
+                                                  ("broken", "읽을 수 없습니다", "[다시 만들기]")])
+def test_merged_model_needed_keeps_the_reason_in_detail(status, needle, button):
+    """이유(없음·다름·손상)는 기술 안내에, 해결은 웹 버튼 이름을 따른다 — 합친 모델이 이미 있으면(다름·손상) 웹 버튼은 [다시 만들기]다
+    (Ui/web/js/tabs/llm/model_select.js). 원인은 세 경우 모두 같고 '없다'고 하지 않는다(있는데 다르거나 손상일 수 있다)."""
     d = fd.merged_model_needed(status, "a.lora.gguf", "merged.gguf")
     assert d.code == "merged_model_needed" and needle in d.detail
-    assert "합친 모델 만들기" in d.advice and "없음" in d.advice and "레이어 분할" in d.advice
+    other = "[다시 만들기]" if button == "[합친 모델 만들기]" else "[합친 모델 만들기]"
+    assert button in d.advice and other not in d.advice                     # 상태에 맞는 버튼 이름 하나만
+    assert "캐릭터 말투(LoRA)를 '없음'" in d.advice and "'레이어 분할'" in d.advice
+    assert d.summary == fd.merged_model_needed("missing", "x", "y").summary
+    assert "(LoRA)" in d.summary and "합친 모델" in d.summary and "없" not in d.summary
     assert d.action == {"kind": "tab", "target": "llm", "key": "SPLIT_MODE"}
+
+
+def test_model_files_invalid_advice_starts_the_server_again_and_points_at_details():
+    """[설정 적용]은 멈춘 서버를 켜 주지 않고, 같은 폴더를 다시 골라도 같은 실패가 되풀이된다 — 서버를 다시 켜라고 안내하고, 같은
+    모델이면 '자세히'에서 빠진 파일을 보게 한다."""
+    d = fd.model_files_invalid("mmproj 없음")
+    assert "[설정 적용]을 누른 뒤 서버를 다시 켜세요" in d.advice and "'자세히'에서 빠진 파일을 확인" in d.advice
+    assert "mmproj 없음" in d.detail and d.action == {"kind": "tab", "target": "llm", "key": ""}
+
+
+def test_speech_recognition_launch_advice_offers_turning_it_off():
+    """음성 인식 엔진·모델을 준비하지 못하면 받는 길과 함께 '음성 인식을 안 쓰면 끄기'도 알려 준다(둘 다 목소리·듣기 탭)."""
+    for d in (fd.asr_engine_unavailable("x"), fd.asr_model_missing("C:/m.gguf")):
+        assert "음성 인식을 쓰지 않는다면 목소리·듣기 탭에서 끄세요" in d.advice
+    assert "음성 인식도 이 엔진을 씁니다" in fd.asr_engine_unavailable("x").advice
+
+
+def test_bracketed_button_names_exist_in_the_web_ui():
+    """진단 안내가 가리키는 [버튼 이름]은 웹에 실제로 있는 이름이다 — 버튼 이름을 바꾸면 안내도 함께 고친다. 웹은 고정 문구를
+    t("…")로 감싸고, 정적 HTML 버튼은 태그 사이 글자다. 영어 이름은 tests/manager/test_basic_view_copy.py가 본다."""
+    web = REPO_DIR / "OpenMascotAI_Server" / "Ui" / "web"
+    source = "\n".join(p.read_text(encoding="utf-8") for p in [web / "index.html", *sorted((web / "js").rglob("*.js"))])
+    texts = [t for d in (*_table_rules(), *_launch_diagnoses()) for t in (d.summary, d.advice)]
+    labels = {label for text in texts for label in re.findall(r"\[([^\]]+)\]", str(text))}
+    assert {"합친 모델 만들기", "다시 만들기", "설정 적용", "진단 묶음 저장"} <= labels      # 검사가 비어 버리지 않게
+    for label in sorted(labels):
+        assert f't("{label}")' in source or f">{label}<" in source, f"웹 화면에 [{label}] 버튼이 없다"
