@@ -450,3 +450,46 @@ def test_llama_server_bind_failure_is_a_port_conflict():
     d = diagnose("ASR", 1, ["srv    init: couldn't bind HTTP server socket, hostname: 127.0.0.1, port: 3983"])
     assert d.code == "port_in_use"
     assert "3983" in d.detail
+
+
+# ── 기동 진단(감독자가 직접 만든다) ──────────────────────────────────────
+
+def _launch_diagnoses():
+    from types import SimpleNamespace
+    holders = [SimpleNamespace(name="foo.exe", pid=4321)]
+    return [fd.port_held(3545, holders), fd.port_stuck(3545), fd.port_stuck(None), fd.engine_unavailable("x"),
+            fd.asr_engine_unavailable("y"), fd.model_files_invalid("z"), fd.asr_model_missing("C:/m.gguf"),
+            fd.merged_model_needed("missing", "a.lora.gguf", "m.gguf"), fd.spawn_failed("LLM", "OSError: boom")]
+
+
+def test_launch_diagnoses_have_codes_and_known_actions():
+    """기동 진단마다 이름·쉬운 원인·해결·기술 안내가 있고, 이름은 규칙 표와 겹치지 않으며, 바로 가기는 아는 곳만 가리킨다."""
+    from Core.manager import config_service
+    ds = _launch_diagnoses()
+    assert {d.code for d in ds} == {"port_held", "port_stuck", "engine_unavailable", "asr_engine_unavailable",
+                                    "model_files_invalid", "asr_model_missing", "merged_model_needed", "spawn_failed"}
+    assert not {r.code for r in _table_rules()} & {d.code for d in ds}, "기동 진단 이름이 규칙 표와 겹친다"
+    for d in ds:
+        assert d.summary and d.advice and d.detail
+        _assert_action_known(d.action, config_service.SETTING_APPLY)
+
+
+def test_port_held_names_programs_plainly_and_pids_only_in_detail():
+    """남의 프로그램 이름은 쉬운 원인에, PID·포트 번호는 기술 안내에만(PID는 기본 화면 금지어). 이름은 중첩 문구라 '알 수 없는
+    프로그램'도 웹이 번역한다."""
+    from types import SimpleNamespace
+    d = fd.port_held(3545, [SimpleNamespace(name="foo.exe", pid=4321)])
+    assert "foo.exe" in d.summary and "PID" not in d.summary and "3545" not in d.summary
+    assert "foo.exe(PID 4321)" in d.detail and "3545" in d.detail
+    assert "강제로 끄지 않습니다" in d.advice
+    assert d.to_payload()["summary_i18n"]["args"] == [{"tpl": "{0}", "args": [{"tpl": "foo.exe", "args": []}]}]
+    assert "?" in fd.port_stuck(None).detail
+
+
+@pytest.mark.parametrize("status,needle", [("missing", "합친 모델이 없습니다"), ("stale", "다릅니다"),
+                                           ("broken", "읽을 수 없습니다")])
+def test_merged_model_needed_keeps_the_reason_in_detail(status, needle):
+    d = fd.merged_model_needed(status, "a.lora.gguf", "merged.gguf")
+    assert d.code == "merged_model_needed" and needle in d.detail
+    assert "합친 모델 만들기" in d.advice and "없음" in d.advice and "레이어 분할" in d.advice
+    assert d.action == {"kind": "tab", "target": "llm", "key": "SPLIT_MODE"}

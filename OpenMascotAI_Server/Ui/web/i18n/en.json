@@ -1596,6 +1596,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0} 프로세스를 띄우지 못했습니다: {1}",
+      "en": "Could not launch the {0} process: {1}",
+      "ctx": ""
+    },
+    {
       "ko": "{0}/{1} 준비됨",
       "en": "{0}/{1} ready",
       "ctx": ""
@@ -1986,6 +1991,11 @@
       "ctx": ""
     },
     {
+      "ko": "고른 대화 모델에 필요한 파일이 없습니다",
+      "en": "Files the chosen chat model needs are missing",
+      "ctx": ""
+    },
+    {
       "ko": "고친 내용까지 넣으려면 먼저 [설정 적용]을 누르세요.",
       "en": "To include your edits, press [Apply settings] first.",
       "ctx": ""
@@ -2103,6 +2113,11 @@
     {
       "ko": "그 프로그램을 끈 뒤 서버를 다시 켜 보세요. 어떤 프로그램인지 모르면 PC를 다시 시작하세요",
       "en": "Close that program, then start the server again. If you don't know which program it is, restart the PC",
+      "ctx": ""
+    },
+    {
+      "ko": "그 프로그램을 끈 뒤 서버를 다시 켜세요 — 관리 패널은 다른 프로그램을 강제로 끄지 않습니다",
+      "en": "Close that program, then start the server again - the control panel does not force other programs to close",
       "ctx": ""
     },
     {
@@ -2456,6 +2471,11 @@
       "ctx": ""
     },
     {
+      "ko": "다른 프로그램({0})이 서버가 쓰는 통로(포트)를 쓰고 있습니다",
+      "en": "Another program ({0}) is using a port the server needs",
+      "ctx": ""
+    },
+    {
       "ko": "다른 프로그램이 서버가 쓰는 통로(포트)를 쓰고 있습니다",
       "en": "Another program is already using a port the server needs",
       "ctx": ""
@@ -2501,13 +2521,33 @@
       "ctx": ""
     },
     {
+      "ko": "다운로드 탭에서 대화 엔진을 다시 받으세요. 이미 받았다면 대화 모델 탭 고급 설정의 실행 백엔드를 '자동'으로 두세요",
+      "en": "Download the chat engine again in the Downloads tab. If you already have it, set the Backend to 'Auto' in the Chat model tab's advanced settings",
+      "ctx": ""
+    },
+    {
+      "ko": "다운로드 탭에서 대화 엔진을 받으세요. 음성 인식을 쓰지 않는다면 목소리·듣기 탭에서 끄세요",
+      "en": "Download the chat engine in the Downloads tab. If you don't use speech recognition, turn it off on the Voice & listening tab",
+      "ctx": ""
+    },
+    {
       "ko": "다운로드 탭에서 필수 파일을 다시 받으세요. 그래도 안 되면 Microsoft Visual C++ 재배포 패키지를 설치하세요",
       "en": "Download the required files again in the Downloads tab. If that doesn't help, install the Microsoft Visual C++ Redistributable",
       "ctx": ""
     },
     {
+      "ko": "다운로드 탭에서 필수 파일을 다시 받은 뒤 서버를 다시 켜 보세요. 백신 프로그램이 막았을 수도 있습니다",
+      "en": "Download the required files again in the Downloads tab, then start the server again. Antivirus software may also have blocked it",
+      "ctx": ""
+    },
+    {
       "ko": "다운로드 탭의 필수 파일 중 빠진 것이 있으면 다시 받으세요. 다 있다면 '자세히'에서 어떤 파일인지 확인하세요",
       "en": "If any required files are missing in the Downloads tab, download them again. If they're all there, open Details to see which file it is",
+      "ctx": ""
+    },
+    {
+      "ko": "다운로드 탭의 필수 파일에서 음성 인식 모델을 받으세요. 고급 설정에서 정확한 모델을 골랐다면 목소리·듣기 탭에서 그 모델을 받으세요",
+      "en": "Download the speech recognition model under Required files in the Downloads tab. If you chose the accurate model in the advanced settings, download it on the Voice & listening tab",
       "ctx": ""
     },
     {
@@ -2671,8 +2711,18 @@
       "ctx": ""
     },
     {
+      "ko": "대화 모델 탭에서 [합친 모델 만들기]를 누르거나, 캐릭터 말투를 '없음'으로 두거나, 고급 설정의 분할 방식을 '레이어 분할'로 바꾸세요",
+      "en": "Click [Build merged model] on the Chat model tab, set the character style to 'None', or change the split mode to 'Layer split' in the advanced settings",
+      "ctx": ""
+    },
+    {
       "ko": "대화 모델 탭에서 고른 그래픽카드가 NVIDIA인지, 그래픽카드 드라이버가 정상인지 확인하세요",
       "en": "Check that the graphics card chosen on the Chat model tab is an NVIDIA card and that its driver works",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델 탭에서 대화 모델과 캐릭터 말투(LoRA)를 다시 고른 뒤 [설정 적용]을 누르세요",
+      "en": "Choose the chat model and character style (LoRA) again on the Chat model tab, then click [Apply settings]",
       "ctx": ""
     },
     {
@@ -2758,6 +2808,11 @@
     {
       "ko": "대화 엔진 (NVIDIA 전용)이 쓸 그래픽카드를 찾지 못했습니다",
       "en": "The chat engine (NVIDIA only) could not find a graphics card to use",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 엔진을 준비하지 못했습니다",
+      "en": "The chat engine could not be prepared",
       "ctx": ""
     },
     {
@@ -3991,6 +4046,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버 프로그램 하나를 실행하지 못했습니다",
+      "en": "One of the server programs could not be started",
+      "ctx": ""
+    },
+    {
       "ko": "서버 프로그램이 예상하지 못한 오류로 멈췄습니다",
       "en": "The server program stopped because of an unexpected error",
       "ctx": ""
@@ -4008,6 +4068,11 @@
     {
       "ko": "서버가 바깥에서 강제로 꺼졌습니다",
       "en": "The server was closed from outside",
+      "ctx": ""
+    },
+    {
+      "ko": "서버가 쓰는 통로(포트)를 비우지 못했습니다",
+      "en": "The server could not free a port it needs",
       "ctx": ""
     },
     {
@@ -4671,6 +4736,16 @@
       "ctx": ""
     },
     {
+      "ko": "음성 인식 모델 파일이 없습니다",
+      "en": "The speech recognition model file is missing",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 인식에 쓰는 엔진을 준비하지 못했습니다",
+      "en": "The engine used for speech recognition could not be prepared",
+      "ctx": ""
+    },
+    {
       "ko": "음성 파일 서버 — 합성한 소리를 캐릭터 앱에 보냅니다",
       "en": "Audio file server - sends synthesized speech to the character app",
       "ctx": ""
@@ -4716,8 +4791,18 @@
       "ctx": ""
     },
     {
+      "ko": "음성인식 모델 파일 없음 — {0}",
+      "en": "Speech recognition model file missing - {0}",
+      "ctx": ""
+    },
+    {
       "ko": "음성인식 사용",
       "en": "Use speech recognition",
+      "ctx": ""
+    },
+    {
+      "ko": "음성인식용 llama-server 준비 실패 — {0}",
+      "en": "Failed to prepare llama-server for speech recognition - {0}",
       "ctx": ""
     },
     {
@@ -6086,6 +6171,11 @@
       "ctx": ""
     },
     {
+      "ko": "텐서 병렬로 켜려면 캐릭터 말투(LoRA)를 합친 모델이 있어야 합니다",
+      "en": "Tensor parallel needs a model merged with the character style (LoRA)",
+      "ctx": ""
+    },
+    {
       "ko": "텐서 병렬용 합친 모델 없음 — 텐서 병렬을 쓰려면 만드세요 (예상 {0})",
       "en": "No merged model for tensor parallel — build one to use tensor parallel (est. {0})",
       "ctx": ""
@@ -6098,6 +6188,21 @@
     {
       "ko": "텐서 병렬은 CUDA에서 카드가 두 장 이상일 때만 고를 수 있습니다. Vulkan에서는 레이어 분할로 돌아갑니다.",
       "en": "Tensor parallel can only be chosen on CUDA with two or more cards. On Vulkan it falls back to layer split.",
+      "ctx": ""
+    },
+    {
+      "ko": "텐서 병렬은 런타임 LoRA를 못 씁니다(llama.cpp 제약) — LoRA({0})를 합친 모델이 없습니다",
+      "en": "Tensor parallel cannot use a runtime LoRA (llama.cpp limitation) - there is no model merged with LoRA ({0})",
+      "ctx": ""
+    },
+    {
+      "ko": "텐서 병렬은 런타임 LoRA를 못 씁니다(llama.cpp 제약) — 합친 모델 파일을 읽을 수 없습니다({0})",
+      "en": "Tensor parallel cannot use a runtime LoRA (llama.cpp limitation) - the merged model file cannot be read ({0})",
+      "ctx": ""
+    },
+    {
+      "ko": "텐서 병렬은 런타임 LoRA를 못 씁니다(llama.cpp 제약) — 합친 모델이 지금 모델·LoRA({0})와 다릅니다",
+      "en": "Tensor parallel cannot use a runtime LoRA (llama.cpp limitation) - the merged model does not match the current model and LoRA ({0})",
       "ctx": ""
     },
     {
@@ -6153,6 +6258,16 @@
     {
       "ko": "포트 {0}를 다른 프로그램이 쓰고 있습니다 — {1}",
       "en": "Port {0} is used by another program - {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "포트 {0}를 비우지 못했습니다 — 그 포트를 쓰는 프로그램을 끄거나 PC를 다시 시작하세요",
+      "en": "Could not free port {0} - close the program using it or restart the PC",
+      "ctx": ""
+    },
+    {
+      "ko": "포트 {0}를 쓰는 프로그램: {1}",
+      "en": "Programs using port {0}: {1}",
       "ctx": ""
     },
     {

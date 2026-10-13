@@ -14,6 +14,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 from Core.runtime import failure_diagnosis as fd
 from Core.runtime.ui_text import UiText
@@ -75,6 +76,17 @@ def _diagnoses() -> list:
         ("diagnosis/voice_package_missing", fd.diagnose("TTS", 1, ["ModuleNotFoundError: No module named 'x'"])),
         ("diagnosis/python_exception", fd.diagnose("Main", 1, ["Traceback (most recent call last):",
                                                                 "RuntimeError: boom"])),
+    ]
+    holders = [SimpleNamespace(name="foo.exe", pid=4321)]        # 표본 값 — 프로그램 이름은 사용자 데이터라 검사 밖
+    out += [
+        ("launch/port_held", fd.port_held(3545, holders)),
+        ("launch/port_stuck", fd.port_stuck(3545)),
+        ("launch/engine_unavailable", fd.engine_unavailable("x")),
+        ("launch/asr_engine_unavailable", fd.asr_engine_unavailable("x")),
+        ("launch/model_files_invalid", fd.model_files_invalid("x")),
+        ("launch/asr_model_missing", fd.asr_model_missing("x")),
+        ("launch/merged_model_needed", fd.merged_model_needed("missing", "x", "y")),
+        ("launch/spawn_failed", fd.spawn_failed("LLM", "x")),
     ]
     return out
 
