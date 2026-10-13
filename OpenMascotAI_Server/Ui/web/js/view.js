@@ -19,6 +19,7 @@ let advanced = false;            // 지금 고급 항목을 보이는가(화면)
 let saved = false;               // 서버가 가진 값 — 부팅 때 읽은 값, 저장에 성공할 때마다 바뀐다. 저장 실패 때 여기로 되돌린다
 let pinned = false;              // 주소창 ?view=로 정해진 창인가 — 그 창에서는 저장하지 않는다
 let queue = Promise.resolve();   // 저장은 누른 순서대로 하나씩
+let latest = 0;                  // 가장 최근에 누른 차례 번호 — 실패한 저장이 더 새로 누른 값을 되돌리지 않게
 let report = () => {};           // 결과 한 줄(System 로그 + 사이드바 알림) — install이 받는다
 
 /** 주소창 ?view= 값 — "simple"이면 false, "advanced"이면 true, 그 밖(없음 포함)이면 null. */
@@ -67,26 +68,27 @@ export async function load() {
 }
 
 /** 스위치를 켜고 끈다 — 화면을 먼저 바꾸고, 저장은 누른 순서대로 하나씩. 주소창 지정 창은 저장하지 않는다.
- *  저장에 실패하면 그사이 더 새로 누른 게 없을 때만 서버가 가진 값으로 되돌리고, 실패는 늘 알린다. */
+ *  저장에 실패하면 그 뒤로 더 누른 게 없을 때만(누른 차례 번호로 판단) 서버가 가진 값으로 되돌리고, 실패는 늘 알린다. */
 export function setAdvanced(on) {
   advanced = Boolean(on);
   render();
   announce();
   if (pinned) return Promise.resolve();
   const want = advanced;
+  const mine = ++latest;
   queue = queue.then(async () => {
     try {
       await api.put("/api/ui-view", { advanced: want });
       saved = want;
     } catch (err) {
-      if (advanced === want) {
+      if (mine === latest) {
         advanced = saved;
         render();
         announce();
       }
       report(t("'고급 설정 보기'를 저장하지 못했습니다: {0}", tErr(err)), "log-error");
     }
-  });
+  }).catch(() => {});            // 알림이 예외를 내도 다음 저장이 멈추지 않게
   return queue;
 }
 

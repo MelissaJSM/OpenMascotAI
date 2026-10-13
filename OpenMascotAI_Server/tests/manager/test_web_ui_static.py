@@ -1767,11 +1767,18 @@ def test_view_switch_contract():
     assert re.search(r'if \(v === "simple"\) return false;\s*if \(v === "advanced"\) return true;', view), "?view= 해석"
     load = view[view.index("export async function load"):view.index("export function setAdvanced")]
     assert "pinned = true;" in load and "saved = advanced;" in load
+    assert '(await api.get("/api/ui-view")).advanced === true' in load
+    assert 'if (typeof opts.report === "function") report = opts.report;' in view
     body = view[view.index("export function setAdvanced"):view.index("export function install")]
     assert body.index("if (pinned) return") < body.index('api.put("/api/ui-view"'), "지정 창은 저장하지 않는다"
     assert re.search(r'api\.put\("/api/ui-view",\s*\{\s*advanced:\s*want\s*\}\)', body)
     assert "queue = queue.then(" in body, "저장은 누른 순서대로 하나씩"
-    assert "if (advanced === want)" in body and "advanced = saved;" in body, "실패하면 더 새 클릭이 없을 때만 서버 값으로"
+    assert "const mine = ++latest;" in body and "if (mine === latest)" in body and "advanced = saved;" in body, \
+        "실패하면 그 뒤로 더 누른 게 없을 때만(누른 차례 번호) 서버 값으로"
+    assert "saved = want;" in body and "report(t(" in body, "성공하면 서버 값을 갱신하고, 실패는 늘 알린다"
+    pre = body[:body.index("if (pinned) return")]
+    assert "render();" in pre and "announce();" in pre, "화면을 먼저 바꾸고 알린다"
+    assert ".catch(() => {})" in body, "알림이 예외를 내도 저장 줄이 멈추지 않는다"
     css = _read_css("style.css")
     assert re.search(r'body:not\(\.show-advanced\)\s*\[data-level="advanced"\]\s*\{\s*display:\s*none\s*!important;', css), \
         "고급 항목 숨김 CSS 누락"
