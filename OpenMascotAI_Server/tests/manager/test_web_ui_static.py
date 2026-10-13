@@ -178,6 +178,35 @@ def test_js_relative_imports_resolve():
             assert os.path.isfile(target), f"{rel} → {spec} (해석: {target})"
 
 
+def test_js_named_imports_resolve_to_exports():
+    """ES 모듈의 이름 import(`import { a, b as c } from "./x.js"`)가 대상 모듈이 실제로 내보내는 이름인지 — 이름을 잘못 쓰면
+    정적 계약 테스트는 통과한 채 모듈 연결 단계에서 패널 전체가 죽는다(Node 없는 CI 가드, 2단계 import 이사 대비)."""
+    def exports_of(src):
+        found = set(re.findall(r"^export\s+(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)", src, re.M))
+        for block in re.findall(r"^export\s*\{([^}]*)\}", src, re.M):
+            for part in block.split(","):
+                if part.strip():
+                    found.add(part.strip().split(" as ")[-1].strip())
+        return found
+
+    checked = 0
+    for root, _dirs, names in os.walk(WEB):
+        for n in names:
+            if not n.endswith(".js"):
+                continue
+            rel = os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
+            base = os.path.dirname(os.path.join(WEB, rel))
+            for imported, spec in re.findall(r'^import\s*\{([^}]*)\}\s*from\s+"(\.[^"]+)"', _read(rel), re.M):
+                with open(os.path.normpath(os.path.join(base, spec)), encoding="utf-8") as f:
+                    have = exports_of(f.read())
+                for part in imported.split(","):
+                    name = part.strip().split(" as ")[0].strip()
+                    if name:
+                        checked += 1
+                        assert name in have, f"{rel}: {spec}에 export {name} 없음"
+    assert checked > 100, f"이름 import를 {checked}개만 찾음 — 정규식이 빗나갔을 수 있음"
+
+
 def test_library_tab_lora_rows_use_server_title_and_tooltip():
     """LoRA 행 제목·툴팁은 서버 페이로드(title/tooltip)를 textContent/title 속성으로만 싣는다 — innerHTML 금지."""
     js = _read("tabs/library.js")
