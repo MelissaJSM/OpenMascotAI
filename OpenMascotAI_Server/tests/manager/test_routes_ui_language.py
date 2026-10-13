@@ -1,4 +1,4 @@
-"""GET/PUT /api/ui-language(스펙 2026-09-15 ui-i18n §5-4) — 설정 적용 흐름(PUT /api/config·재시작)과 무관한 전용 API."""
+"""GET/PUT /api/ui-language(스펙 2026-09-15 ui-i18n §5-4)·/api/ui-view('고급 설정 보기', 스펙 2026-10-13 control-panel-ui §7) — 설정 적용 흐름(PUT /api/config·재시작)과 무관한 전용 API."""
 import os
 
 import pytest
@@ -61,6 +61,10 @@ def test_ui_view_put_then_get_roundtrip(client):
     assert r.status_code == 200 and r.json() == {"ok": True, "advanced": True}
     assert client.get("/api/ui-view").json() == {"advanced": True}
     assert ui_prefs.show_advanced() is True
+    r = client.put("/api/ui-view", json={"advanced": False})
+    assert r.status_code == 200 and r.json() == {"ok": True, "advanced": False}
+    assert client.get("/api/ui-view").json() == {"advanced": False}
+    assert ui_prefs.show_advanced() is False
 
 
 @pytest.mark.parametrize("body", [{"advanced": 1}, {"advanced": "yes"}, {}])
@@ -73,3 +77,5 @@ def test_ui_view_does_not_touch_language(client):
     client.put("/api/ui-language", json={"language": "en"})
     client.put("/api/ui-view", json={"advanced": True})
     assert client.get("/api/ui-language").json() == {"language": "en"}
+    client.put("/api/ui-language", json={"language": "ko"})
+    assert client.get("/api/ui-view").json() == {"advanced": True}
