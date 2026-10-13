@@ -157,13 +157,13 @@ def _utf8_stdout() -> None:
 
 def main(argv=None) -> int:
     """명령줄 진입점 — 위반이 있으면 1, 없으면 0, 용어 파일·수집 파일이 잘못됐으면 2."""
+    _utf8_stdout()      # parse_args가 --help를 찍기 전에 — cp949 콘솔에서 '—'·한국어 도움말이 예외로 멈추지 않게
     parser = argparse.ArgumentParser(description="기본 화면(고급 끔) 금지어 검사 — 스펙 2026-10-13 user-centered-ui §5-3")
     parser.add_argument("collected", nargs="?",
                         help='수집기가 만든 JSON — [{"lang": "ko", "where": "panel/home", "text": "…"}]')
     parser.add_argument("--terms", default=str(TERMS_PATH), help="용어 파일(기본: 같은 폴더의 terms.json)")
     parser.add_argument("--self-check", action="store_true", help="terms.json만 검사한다")
     args = parser.parse_args(argv)
-    _utf8_stdout()
     try:
         terms = load_terms(Path(args.terms))
     except (ValueError, OSError) as e:
