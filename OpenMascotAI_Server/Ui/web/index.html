@@ -3,11 +3,11 @@
      Ui/web/index.html
      관리 패널의 유일한 페이지 — pywebview 창(Ui/)이 관리 서버(Core/manager)의 정적 파일로 연다.
      사이드바(탭 버튼 + 아래에 붙는 전역 컨트롤 묶음: 설명서 링크·'고급 설정 보기'·언어 토글·결과 알림·설정 적용·변경 취소·종료) + 탭별 빈
-     <section>(js/tabs/*.js가 init()에서 채운다) + About Me(정적, 여기 직접 둠) + #conn-banner(관리 서버 연결 끊김 알림)
+     <section>(js/tabs/*.js가 init()에서 채운다) + 정보 탭(About — 정적, 여기 직접 둠) + #conn-banner(관리 서버 연결 끊김 알림)
      + #modal-root(filepicker.js 모달). 진입 스크립트는 js/main.js.
      텍스트 노드·title/alt 등 속성은 i18n 추출기(scripts/i18n)가 키로 모으고 i18n.js localizeDom이 번역한다.
      EN: The single admin-panel page served to the pywebview window — sidebar, one empty <section>
-         per tab that js/tabs/*.js fills at boot, the static About Me tab, and the modal root.
+         per tab that js/tabs/*.js fills at boot, the static About tab (정보), and the modal root.
          Text nodes and title/alt attributes are i18n keys; keep them verbatim.
      ────────────────────────────────────────────────────────────────────────── -->
 <html lang="ko">
@@ -49,7 +49,8 @@
       <div class="nav-cap" data-level="advanced">고급</div>
       <button class="nav-btn" data-tab="logs" data-level="advanced">기록·진단</button>
     </div>
-    <!-- 하단 전역 컨트롤 묶음 — 창 높이가 낮아도 사이드바 아래에 붙어 보인다(position: sticky, 보고서 U3). -->
+    <!-- 하단 전역 컨트롤 묶음 — 늘 사이드바 아래에 붙어 다 보인다(보고서 U3). 평소에는 위 탭 목록(#nav-list)만 스크롤되고, 창이 아주
+         낮아 목록이 최소 높이에 닿으면 사이드바 전체가 스크롤되며 이 묶음은 sticky로 아래에 붙는다(style.css #nav-list·#sidebar-foot). -->
     <div id="sidebar-foot">
       <!-- 탭별 설명서 링크 — href는 js/docs.js가 활성 탭·언어에 맞춰 채운다(About 탭에서는 숨김).
            하단 전역 컨트롤 묶음의 맨 위에 둔다(묶음 순서: 설명서 링크 · '고급 설정 보기' · 언어 토글) — 탭 목록과 섞이지 않게(사용자 결정 2026-09-22). -->
@@ -84,7 +85,7 @@
     <section id="tab-update" class="tab"></section>
     <section id="tab-logs" class="tab"></section>
     <!-- ── 탭: 정보(About — 정적) ── -->
-    <!-- About Me — 정적 콘텐츠 (JS 모듈이 없는 유일한 탭이라 여기에 직접 둔다).
+    <!-- 정보 탭(About) — 정적 콘텐츠 (JS 모듈이 없는 유일한 탭이라 여기에 직접 둔다).
          외부 라이브러리/모델 목록은 requirements.txt·Core/manager/registry.py·Lib/ 기준으로 유지하고, 라이선스 표기는 저장소 루트
          THIRD_PARTY_NOTICES.md(구성요소별 버전·라이선스의 진본 — 서버·클라이언트 릴리스 zip에도 들어간다)와 맞춘다. -->
     <section id="tab-about" class="tab">

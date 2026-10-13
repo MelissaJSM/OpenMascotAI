@@ -54,16 +54,21 @@ function navOf(name) {
 
 // 사이드바 이름 중 같은 한국어가 다른 곳에서 다른 영어로 쓰이는 것(탭 '다운로드' ↔ 버튼 [다운로드], 묶음 '대화' ↔ 대화 내보내기 칸의
 // '대화')은 정적 HTML 번역(i18n.js localizeDom — 문맥 없음)으로 갈라지지 않는다 — 번역 표를 올린 직후 문맥(ctx)을 붙여 다시 쓴다.
-// 한국어 화면에서는 같은 글이 다시 들어갈 뿐이다.
-/** 사이드바 탭 '다운로드'와 묶음 '대화'를 문맥 번역으로 바꾼다. 부팅 때 loadI18n 바로 뒤에 한 번. */
+// 표에 문맥 번역이 없으면 t()는 한국어 원문을 돌려준다 — 그대로 쓰면 localizeDom이 문맥 없이 번역해 둔 글(Download 등)을
+// 한국어로 덮으므로 원문과 같으면 손대지 않는다(한국어 화면도 이 경우 — 이미 같은 글이다).
+/** 사이드바 탭 '다운로드'와 묶음 '대화'를 문맥 번역으로 바꾼다(번역이 있을 때만). 부팅 때 loadI18n 바로 뒤에 한 번. */
 function localizeSidebar() {
+  // [선택자, 문맥 번역, 한국어 원문] — 원문은 번역이 있는지 가리는 데만 쓴다(화면에 넣지 않는다). loc-ignore는 그 줄의 문자열을
+  // 모두 번역 키에서 빼므로 원문은 t() 줄과 나눠 다음 줄에 둔다
   const labels = [
-    ['.nav-btn[data-tab="library"]', t("다운로드", { ctx: "사이드바 탭" })],
-    ["#nav-cap-chat", t("대화", { ctx: "사이드바 묶음" })],
+    ['.nav-btn[data-tab="library"]', t("다운로드", { ctx: "사이드바 탭" }),
+     "다운로드"],   // loc-ignore — 비교용 원문
+    ["#nav-cap-chat", t("대화", { ctx: "사이드바 묶음" }),
+     "대화"],       // loc-ignore — 비교용 원문
   ];
-  for (const [selector, label] of labels) {
+  for (const [selector, label, source] of labels) {
     const el = document.querySelector(selector);
-    if (el) el.textContent = label;
+    if (el && label !== source) el.textContent = label;
   }
 }
 
@@ -108,6 +113,7 @@ function collectByTab() {
  * 칸으로 옮기기(blockedByInvalidFields)·부팅 실패 카드·'고급 설정 보기'를 끈 뒤 첫 탭으로가 부른다. 열었으면 true.
  * 버튼이 숨은 탭(고급 전용인데 '고급 설정 보기'가 꺼짐 — 스펙 2026-10-13 control-panel-ui §7)은 열지 않고 지금 탭에 머문다(false) —
  * 새로 읽은 뒤 복귀나 막힌 칸이 숨은 탭을 가리켜도 숨은 탭이 열리지 않는다.
+ * 연 탭의 버튼이 탭 목록(#nav-list) 스크롤 밖이면 보이는 데까지만 굴린다.
  */
 function showTab(name) {
   const btn = document.querySelector(`.nav-btn[data-tab="${name}"]`);
@@ -119,7 +125,27 @@ function showTab(name) {
   section.classList.add("active");
   // 탭이 보이게 됐다 — 주기 조회를 하는 탭(API 사용량 카드 등)이 타이머를 기다리지 않고 바로 새로고침한다
   window.dispatchEvent(new CustomEvent("oma:tab-shown", { detail: { tab: name } }));
+  // 탭 목록만 스크롤된다 — 버튼을 누르지 않고 온 길(새로 읽은 뒤 복귀·막힌 칸으로 옮기기·알림)이나, 위 이벤트로 설명서 링크가
+  // 다시 생겨(정보 → 다른 탭) 아래 묶음이 커지면 지금 탭 버튼이 목록 밖에 있을 수 있다. 이벤트 뒤에 불러 커진 크기로 잰다
+  btn.scrollIntoView({ block: "nearest" });
   return true;
+}
+
+/**
+ * 탭 목록(#nav-list)의 크기가 바뀌면 지금 탭 버튼을 다시 보이게 한다(목록 밖이면 보이는 데까지만 굴린다) — 결과 알림·설명서 링크·
+ * [변경 취소]로 아래 묶음(#sidebar-foot)이 커지면 목록이 줄고, 창 높이가 바뀌어도 그렇다. 목록 안 업데이트 배너는 목록 크기를
+ * 바꾸지 않고 탭 버튼만 밀어 내리므로 배너도 함께 지켜본다. 부팅 때 한 번.
+ */
+function keepActiveTabInView() {
+  const list = document.getElementById("nav-list");
+  if (!list || typeof ResizeObserver !== "function") return;
+  const observer = new ResizeObserver(() => {
+    const btn = document.querySelector(".nav-btn.active");
+    if (btn) btn.scrollIntoView({ block: "nearest" });
+  });
+  observer.observe(list);
+  const banner = document.getElementById("update-banner");
+  if (banner) observer.observe(banner);
 }
 
 /** 지금 보이는 사이드바 탭 이름(없으면 "monitoring"). */
@@ -570,7 +596,7 @@ function showTabFailure(name, err) {
 }
 
 /**
- * 부팅 순서 — i18n 표 → 사이드바 문맥 번역 → 설명서 링크 → '고급 설정 보기'(view.load) → /api/state·/api/config → 탭 init/applyConfig →
+ * 부팅 순서 — i18n 표 → 사이드바 문맥 번역 → 설명서 링크 → 탭 목록 크기 지켜보기 → '고급 설정 보기'(view.load) → /api/state·/api/config → 탭 init/applyConfig →
  * 상태 스냅샷 → dirty 기준선(전체·탭별) → VRAM 추정용 수집 함수 주입 → 새로 읽기 전 탭 복귀 → WS 연결. WS는 맨 끝에 열어
  * 첫 status 프레임이 탭 핸들러가 다 등록된 뒤 오게 한다. 상태·설정을 못 읽으면 실패 카드로 끝나고, 탭 하나의 init 예외는
  * 그 탭에만 카드를 띄운다.
@@ -579,6 +605,7 @@ async function boot() {
   await loadI18n();            // 탭 DOM이 그려지기 전에 표를 올린다(스펙 §5-3)
   localizeSidebar();           // 사이드바 '다운로드'·묶음 '대화'는 문맥 번역(정적 HTML 번역에는 문맥이 없다)
   docs.install();              // 탭별 설명서 링크 — 언어만 있으면 되므로 설정 조회보다 먼저(조회 실패에도 링크는 산다)
+  keepActiveTabInView();       // 알림·설명서 링크·배너로 탭 목록 크기가 바뀌어도 지금 탭 버튼이 목록 안에 보이게
   await view.load();           // '고급 설정 보기'(스펙 2026-10-13 control-panel-ui §7) — 저장값(또는 주소창 ?view=)으로 <body>.show-advanced를 맞춘다 — 탭을 그리기 전에
   view.install({ report });    // 스위치 배선 — 읽은 뒤에 받는다(읽는 중 누른 것이 덮이지 않게). 누르면 바로 저장
   let state;

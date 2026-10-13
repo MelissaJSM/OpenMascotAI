@@ -93,10 +93,12 @@ a { color: var(--accent); }
 
 /* 사이드바 위쪽(로고·업데이트 배너·탭 목록) — 이 목록만 스크롤된다. 탭 11개·묶음 이름 4개('고급 설정 보기' 켬)에 결과 알림까지
    뜨면 기본 창(1280×860)에서도 넘치는데, 사이드바 전체가 스크롤되면 아래 묶음(#sidebar-foot, sticky)이 마지막 탭들을 가렸다.
-   목록을 따로 스크롤시키면 아래 묶음은 늘 다 보이고 탭 버튼을 가리지 않는다. 좌우를 사이드바 끝까지 넓혀 스크롤 막대가 가장자리에 붙는다 */
+   목록을 따로 스크롤시키면 아래 묶음은 늘 다 보이고 탭 버튼을 가리지 않는다. 좌우를 사이드바 끝까지 넓혀 스크롤 막대가 가장자리에 붙는다.
+   지금 탭 버튼은 main.js(showTab·keepActiveTabInView)가 목록 안에 보이게 굴린다. 아주 낮은 창에서 목록이 0px로 접히지 않게
+   최소 높이를 두고, 그보다 낮으면 사이드바 전체가 스크롤된다(예전 동작 — 아래 묶음은 sticky로 붙는다) */
 #nav-list {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 120px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -210,6 +212,8 @@ body:not(.show-advanced) [data-level="advanced"] { display: none !important; }
   font-weight: 500;
 }
 .nav-btn:hover { background: var(--panel-hi); color: var(--text); }
+/* 포커스 테두리를 버튼 안쪽에 — 바깥(공통 1px)이면 탭 목록(#nav-list) 스크롤 끝에서 위아래가 잘린다 */
+.nav-btn:focus-visible { outline-offset: -2px; }
 .nav-btn.active {
   background: var(--panel-2);
   border-color: var(--border);
@@ -224,9 +228,10 @@ body:not(.show-advanced) [data-level="advanced"] { display: none !important; }
   font-weight: 700;
 }
 
-/* 하단 전역 컨트롤 묶음(설명서 링크·고급 설정 보기·언어·설정 적용·변경 취소·종료) — 사이드바가 넘쳐 스크롤돼도 아래에 붙어 보인다
-   (보고서 U3: 1366×768 노트북에서 두 버튼이 스크롤 아래로 가던 문제). 배경을 칠해 밑으로 지나가는 탭 버튼을 가린다.
-   사이드바 아래 안쪽 여백(14px)만큼 내려 붙이고 같은 만큼 안쪽 여백을 둬 스크롤 끝에서도 이음매가 보이지 않게 한다. */
+/* 하단 전역 컨트롤 묶음(설명서 링크·고급 설정 보기·언어·설정 적용·변경 취소·종료) — 늘 사이드바 아래에 붙어 다 보인다
+   (보고서 U3: 1366×768 노트북에서 두 버튼이 스크롤 아래로 가던 문제). 평소에는 위 탭 목록(#nav-list)만 스크롤되고 이 묶음은
+   제자리다. 창이 아주 낮아 목록이 최소 높이에 닿으면 사이드바 전체가 스크롤되는데, 그때는 sticky로 아래에 붙고 배경을 칠해
+   밑으로 지나가는 목록을 가린다. 사이드바 아래 안쪽 여백(14px)만큼 내려 붙이고 같은 만큼 안쪽 여백을 둬 이음매가 보이지 않게 한다. */
 #sidebar-foot {
   position: sticky;
   bottom: -14px;

@@ -2062,7 +2062,8 @@ def test_asr_draws_inside_the_voice_tab():
 def test_sidebar_groups_and_names_follow_the_spec():
     """사이드바(스펙 2026-10-13 control-panel-ui §2) — 홈 · [캐릭터] 캐릭터·기억 · [대화] 대화 모델·목소리·듣기 ·
     [관리] 다운로드·기기 연결·데이터·업데이트·정보 · [고급] 기록·진단. 묶음 이름은 누를 수 없는 머리글(.nav-cap)이고 탭 id는 그대로다.
-    탭 '다운로드'·묶음 '대화'는 다른 곳의 같은 말과 영어가 달라 main.js가 번역 표를 올린 직후 문맥 번역으로 다시 쓴다."""
+    탭 '다운로드'·묶음 '대화'는 다른 곳의 같은 말과 영어가 달라 main.js가 번역 표를 올린 직후 문맥 번역으로 다시 쓴다(번역이 있을 때만).
+    탭 목록(#nav-list)만 스크롤되고, 지금 탭 버튼은 탭을 열 때·목록 크기가 바뀔 때 목록 안에 보이게 굴린다."""
     html = _index_html()
     nav = html[html.index('<nav id="sidebar">'):html.index('<div id="sidebar-foot">')]
     items = re.findall(r'<(?:button class="nav-btn[^"]*" data-tab="([a-z0-9_]+)"[^>]*|div class="nav-cap"[^>]*)>([^<]+)<', nav)
@@ -2073,21 +2074,45 @@ def test_sidebar_groups_and_names_follow_the_spec():
         ("about", "정보"), ("", "고급"), ("logs", "기록·진단"),
     ]
     assert "About Me" not in nav and '<div class="nav-cap" id="nav-cap-chat">대화</div>' in nav
-    # 기본 창(1280×860)에서 아래 묶음이 탭을 가리지 않게 — 로고·탭 목록은 #nav-list 하나 안에 있고 그 목록만 스크롤된다
+    # 기본 창(1280×860)에서 아래 묶음이 탭을 가리지 않게 — 로고·탭 목록은 #nav-list 하나 안에 있고 그 목록만 스크롤된다.
+    # 아래 묶음(#sidebar-foot)은 목록 밖 형제 — 목록 조각의 <div 열기·닫기 수가 같아야 목록이 묶음 앞에서 닫힌다
     lst = html[html.index('<div id="nav-list">'):html.index('<div id="sidebar-foot">')]
     assert 'id="logo"' in lst and 'data-tab="monitoring"' in lst and 'data-tab="logs"' in lst and "nav-spacer" not in html
+    assert lst.count("<div") == lst.count("</div>"), "#sidebar-foot은 #nav-list 밖이다(목록이 묶음 앞에서 닫힌다)"
     css = _read_css("style.css")
 
     def rule(selector):
         return re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css).group(1)
 
-    assert "overflow-y: auto" in rule("#nav-list") and "min-height: 0" in rule("#nav-list") and ".nav-spacer" not in css
+    nav_list = rule("#nav-list")
+    assert "flex: 1 1 auto" in nav_list and "overflow-y: auto" in nav_list and ".nav-spacer" not in css
+    assert "min-height: 120px" in nav_list, "아주 낮은 창에서 목록이 0px로 접히지 않게(그보다 낮으면 사이드바 전체가 스크롤)"
+    assert re.search(r"#nav-list\s*>\s*\*\s*\{\s*flex-shrink:\s*0;?\s*\}", css), "목록 안 항목은 줄지 않고 넘치면 목록이 스크롤된다"
+    assert "outline-offset: -2px" in rule(".nav-btn:focus-visible"), "포커스 테두리는 버튼 안쪽 — 목록 스크롤 끝에서 잘리지 않게"
     pad = re.search(r"padding:\s*(\d+)px", rule(".nav-btn"))
     assert pad and int(pad.group(1)) >= 5 and "font-size: 13px" in rule(".nav-btn"), "탭 버튼은 글자 13px·높이 28px 이상(위아래 여백 5px 이상)"
     main = _read("main.js")
     body = _fn_body(main, "function localizeSidebar(")
-    for needle in ('t("다운로드", { ctx: "사이드바 탭" })', 't("대화", { ctx: "사이드바 묶음" })', '"#nav-cap-chat"',
-                   '.nav-btn[data-tab="library"]', "textContent"):
-        assert needle in body, f"localizeSidebar: {needle} 누락"
+    # [선택자, 문맥 번역, 비교용 원문]이 한 짝 — 원문은 t() 줄과 나눈 다음 줄(loc-ignore는 그 줄의 문자열을 모두 번역 키에서 뺀다)
+    for selector, label, source in (("""'.nav-btn[data-tab="library"]'""", 't("다운로드", { ctx: "사이드바 탭" })', '"다운로드"'),
+                                    ('"#nav-cap-chat"', 't("대화", { ctx: "사이드바 묶음" })', '"대화"')):
+        pair = (r"\[\s*" + re.escape(selector) + r"\s*,\s*" + re.escape(label) + r"\s*,[ \t]*\n\s*" + re.escape(source)
+                + r"\s*\],?[ \t]*//[ \t]*loc-ignore")
+        assert re.search(pair, body), f"localizeSidebar: [{selector}, {label}, {source}] 짝"
+    assert "for (const [selector, label, source] of labels)" in body and "if (el && label !== source) el.textContent = label;" in body, \
+        "문맥 번역이 표에 없으면(t()가 원문을 돌려준다) localizeDom이 번역해 둔 글을 한국어로 덮지 않는다"
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {(e["ko"], e.get("ctx") or ""): e["en"] for e in json.load(f)["entries"]}
+    for ko, ctx in (("다운로드", "사이드바 탭"), ("대화", "사이드바 묶음")):
+        assert en.get((ko, ctx)) and en[(ko, ctx)] != en.get((ko, "")), f"en.json: '{ko}'({ctx}) 문맥 번역이 문맥 없는 영어와 달라야 한다"
     boot = main[main.index("async function boot()"):]
-    assert boot.index("await loadI18n()") < boot.index("localizeSidebar()") < boot.index("mod.init(state)")
+    call = re.search(r"^\s*localizeSidebar\(\);", boot, re.M)       # 주석 처리된 호출은 걸러진다
+    assert call and boot.index("await loadI18n()") < call.start() < boot.index("mod.init(state)")
+    # 지금 탭 버튼이 목록 스크롤 밖에 남지 않게 — 탭을 열 때(oma:tab-shown 뒤: 설명서 링크가 다시 생긴 크기로)와 목록 크기가 바뀔 때
+    show = _fn_body(main, "function showTab(")
+    assert show.index('"oma:tab-shown"') < show.index('btn.scrollIntoView({ block: "nearest" });') < show.index("return true;")
+    keep = _fn_body(main, "function keepActiveTabInView(")
+    for needle in ('getElementById("nav-list")', "new ResizeObserver(", "observer.observe(list)", 'querySelector(".nav-btn.active")',
+                   'scrollIntoView({ block: "nearest" })', 'getElementById("update-banner")'):
+        assert needle in keep, f"keepActiveTabInView: {needle} 누락"
+    assert re.search(r"^\s*keepActiveTabInView\(\);", boot, re.M), "부팅 때 한 번 건다"
