@@ -23,6 +23,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
+import { clientDisplayName, clientKindLabel, connectedAgoText } from "../client_list.js";
+import { copyText } from "../clipboard.js";
 import { gpuLabel, listSignature, usagePercent, usageText } from "../gpu_util.js";
 import { notify } from "../notice.js";
 import { maskUserPaths } from "../redact.js";
@@ -604,29 +606,7 @@ function renderRuntime(d) {
 }
 
 // ── 접속 기기 줄(스펙 2026-10-13 §7) — /api/server/runtime client_list: [{name, kind, host, local, age_sec}] ──────────
-/** 접속 시간 문구 — age_sec(초)를 방금/N분 전/N시간 전/N일 전으로. */
-function connectedAgoText(sec) {
-  const s = Math.max(0, Number(sec) || 0);
-  if (s < 60) return t("방금 접속");
-  if (s < 3600) return t("{0}분 전 접속", Math.floor(s / 60));
-  if (s < 86400) return t("{0}시간 전 접속", Math.floor(s / 3600));
-  return t("{0}일 전 접속", Math.floor(s / 86400));
-}
-
-/** 기기 종류 라벨 — pc는 "PC"(한글 없음, 번역 불필요), glass는 글래스, 그 밖은 알 수 없는 기기. */
-function clientKindLabel(kind) {
-  if (kind === "pc") return "PC";
-  if (kind === "glass") return t("글래스");
-  return t("알 수 없는 기기");
-}
-
-/** 표시 이름 — 기기가 보낸 이름, 없으면 글래스는 "글래스"·그 밖은 접속 주소. 이 컴퓨터(루프백)면 "(이 컴퓨터)"를 붙인다. c는 객체(renderClients가 정규화). */
-function clientDisplayName(c) {
-  let name = (typeof c.name === "string" && c.name) ? c.name
-    : (c.kind === "glass") ? t("글래스") : (c.host || t("알 수 없는 기기"));
-  if (c.local) name += ` (${t("이 컴퓨터")})`;
-  return name;
-}
+// 이름·종류·접속 시간 문구는 client_list.js(기기 연결 탭과 같은 규칙)
 
 let clientsSig = "";   // 지금 그려진 "접속:" 줄의 서명 — 같으면 DOM을 건드리지 않는다(5초 갱신이 떠 있는 풍선을 지우지 않게, gpuSig와 같은 방식)
 
@@ -708,23 +688,6 @@ function renderDiagnosis() {
     box.appendChild(div);
   }
   document.getElementById("mon-diag-time").textContent = diagPinned.time;
-}
-
-/** 클립보드에 글을 넣는다 — navigator.clipboard가 막혀 있으면 숨긴 textarea + execCommand로. 둘 다 실패하면 던진다. */
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return;
-  } catch (_) { /* 아래 대체 경로 */ }
-  const ta = document.createElement("textarea");
-  ta.value = text;
-  ta.style.position = "fixed";
-  ta.style.opacity = "0";
-  document.body.appendChild(ta);
-  ta.select();
-  const ok = document.execCommand("copy");
-  ta.remove();
-  if (!ok) throw new Error(t("클립보드에 넣지 못했습니다"));
 }
 
 /** 로그창(id)의 보이는 줄(경고·오류만이면 그 줄만)을 복사한다. */

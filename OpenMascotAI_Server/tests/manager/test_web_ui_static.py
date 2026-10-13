@@ -143,6 +143,7 @@ def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
     for rel in ("api.js", "dirty.js", "docs.js", "main.js", "reload.js", "service_state.js", "notice.js", "num_field.js",
                 "filepicker.js", "gpu_util.js", "redact.js", "download.js", "modal.js", "levels.js", "view.js",
+                "clipboard.js", "client_list.js",
                 "tabs/asr.js", "tabs/character.js", "tabs/character/profiles.js", "tabs/library.js", "tabs/llm.js",
                 "tabs/llm/api_view.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
                 "tabs/memory.js", "tabs/monitoring.js", "tabs/monitoring/remote.js", "tabs/monitoring/panel_prefs.js",
@@ -1207,8 +1208,10 @@ def test_log_tools_and_diagnostics_copy_without_secrets():
     """U19: 로그창 [복사]·경고·오류만·세로 크기 조절, [진단 정보 복사](상태 API 값 요약 — API 키·대화 원문 없음)."""
     mon = _read("tabs/monitoring.js")
     for needle in ('id="mon-sys-copy"', 'id="mon-llm-copy"', 'id="mon-sys-problems"', '"only-problems"',
-                   'id="mon-diag-copy"', "navigator.clipboard.writeText", 'document.execCommand("copy")'):
+                   'id="mon-diag-copy"', 'from "../clipboard.js"'):
         assert needle in mon, f"monitoring.js: {needle} 누락"
+    clip = _read("clipboard.js")                                                # 클립보드 도우미는 공용 모듈(2단계)
+    assert "navigator.clipboard.writeText" in clip and 'document.execCommand("copy")' in clip
     text = _fn_body(mon, "function diagnosticsText(")
     for needle in ("state.version", "state.platform", "port_conflicts", "db_error", "diagLines", "llama_installed_builds"):
         assert needle in text, f"진단 정보에 {needle} 누락"
@@ -1246,13 +1249,14 @@ def test_monitoring_lists_connected_clients_under_the_lamps():
     rc = _fn_body(mon, "function renderClients(")
     assert "textContent" in rc and 'setAttribute("title"' in rc and "innerHTML" not in rc
     assert "row.hidden = true" in rc and "row.hidden = false" in rc and 't("접속:")' in rc
-    assert 't("이 컴퓨터")' in _fn_body(mon, "function clientDisplayName(")
-    assert 't("글래스")' in _fn_body(mon, "function clientKindLabel(")
-    ago = _fn_body(mon, "function connectedAgoText(")
+    cl = _read("client_list.js")                                               # 표시 규칙은 기기 연결 탭과 함께 쓴다(2단계)
+    assert 't("이 컴퓨터")' in _fn_body(cl, "export function clientDisplayName(")
+    assert 't("글래스")' in _fn_body(cl, "export function clientKindLabel(")
+    ago = _fn_body(cl, "export function connectedAgoText(")
     assert 't("방금 접속")' in ago and 't("{0}분 전 접속"' in ago and 't("{0}시간 전 접속"' in ago and 't("{0}일 전 접속"' in ago
     assert "clientsSig" in rc and "replaceChildren" in rc                     # 서명이 같으면 다시 안 그린다(풍선 유지)
-    for fn in ("function renderClients(", "function clientDisplayName("):
-        assert "client_id" not in _fn_body(mon, fn)                             # 기기 고유 식별자는 절대 그리지 않는다
+    assert "client_id" not in rc                                               # 기기 고유 식별자는 절대 그리지 않는다
+    assert "client_id" not in _fn_body(cl, "export function clientDisplayName(")
     assert "client_list" not in _fn_body(mon, "function diagnosticsText(")      # 진단 정보 복사 글에는 이름·주소가 들어가지 않는다(스펙 §7-2)
 
 
@@ -1816,3 +1820,20 @@ def test_lang_query_override_does_not_save():
     assert "if (langFromQuery(location.search)) {" in head and "api.put(" not in head, "지정 창 가지는 저장하지 않는다"
     assert 'api.put("/api/ui-language"' in saving, "저장은 지정이 없는 가지(else)에서만"
     assert 'searchParams.set("lang", next)' in handler and "history.replaceState(" in handler
+
+
+def test_shared_clipboard_and_client_list_helpers():
+    """관리 패널 2단계(스펙 2026-10-13 control-panel-ui §12-2) 준비 — 로그창 [복사]·[진단 정보 복사]가 함께 쓰는 클립보드 도우미와
+    접속한 기기 표시 규칙(이름·종류·접속 시간)을 탭 밖 공용 모듈로 뺀다. 탭 모듈을 import하지 않아 어느 탭이든 쓸 수 있다."""
+    clip = _read("clipboard.js")
+    assert "export async function copyText(" in clip and 't("클립보드에 넣지 못했습니다")' in clip
+    cl = _read("client_list.js")
+    for fn in ("export function connectedAgoText(", "export function clientKindLabel(", "export function clientDisplayName("):
+        assert fn in cl, f"client_list.js: {fn} 누락"
+    for rel in ("clipboard.js", "client_list.js"):
+        assert 'from "./tabs/' not in _read(rel), f"{rel}는 탭 모듈을 import하지 않는다"
+    mon = _read("tabs/monitoring.js")
+    assert 'from "../client_list.js"' in mon
+    for gone in ("async function copyText(", "function connectedAgoText(", "function clientKindLabel(",
+                 "function clientDisplayName("):
+        assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 공용 모듈로 옮겼다"
