@@ -1926,6 +1926,11 @@
       "ctx": ""
     },
     {
+      "ko": "관리",
+      "en": "Manage",
+      "ctx": ""
+    },
+    {
       "ko": "관리 서버가 응답하지 않습니다.",
       "en": "The management server is not responding.",
       "ctx": ""
@@ -2356,6 +2361,11 @@
       "ctx": ""
     },
     {
+      "ko": "다운로드",
+      "en": "Downloads",
+      "ctx": "사이드바 탭"
+    },
+    {
       "ko": "다음",
       "en": "Next",
       "ctx": ""
@@ -2414,6 +2424,11 @@
       "ko": "대화",
       "en": "Conversation",
       "ctx": ""
+    },
+    {
+      "ko": "대화",
+      "en": "Chat",
+      "ctx": "사이드바 묶음"
     },
     {
       "ko": "대화 #{0} 삭제",
@@ -2586,6 +2601,11 @@
       "ctx": ""
     },
     {
+      "ko": "데이터",
+      "en": "Data",
+      "ctx": ""
+    },
+    {
       "ko": "데이터베이스 (SQLite) · 백업/복원",
       "en": "Database (SQLite) · backup/restore",
       "ctx": ""
@@ -2613,11 +2633,6 @@
     {
       "ko": "등록된 실행 명령이 지금 설치와 다릅니다 — 설치 폴더를 옮겼거나 업데이트로 실행 방식이 바뀌었습니다. [다시 등록]을 누르세요.",
       "en": "The registered launch command differs from this install - the install folder moved or an update changed how it starts. Press [Register again].",
-      "ctx": ""
-    },
-    {
-      "ko": "라이브러리",
-      "en": "Library",
       "ctx": ""
     },
     {
@@ -2846,11 +2861,6 @@
       "ctx": ""
     },
     {
-      "ko": "모니터링",
-      "en": "Monitoring",
-      "ctx": ""
-    },
-    {
       "ko": "모니터링 탭에서 [재시작]하면 대화에 반영됩니다",
       "en": "Press [Restart] on the Monitoring tab to use it in conversations",
       "ctx": ""
@@ -2968,6 +2978,11 @@
     {
       "ko": "목록에서 고르기",
       "en": "Pick from list",
+      "ctx": ""
+    },
+    {
+      "ko": "목소리·듣기",
+      "en": "Voice & listening",
       "ctx": ""
     },
     {
@@ -4142,7 +4157,7 @@
     },
     {
       "ko": "업데이트",
-      "en": "Update",
+      "en": "Updates",
       "ctx": ""
     },
     {
@@ -4383,11 +4398,6 @@
     {
       "ko": "음성 합성(TTS)이 아직 준비되지 않았습니다 — 잠시 뒤 다시 누르세요",
       "en": "Speech synthesis (TTS) isn't ready yet. Press it again in a moment",
-      "ctx": ""
-    },
-    {
-      "ko": "음성·감정·검색",
-      "en": "Voice/Emotion/Search",
       "ctx": ""
     },
     {
@@ -4993,6 +5003,11 @@
     {
       "ko": "정말로 지웁니다. 되돌릴 수 없습니다.",
       "en": "This permanently deletes them. It can't be undone.",
+      "ctx": ""
+    },
+    {
+      "ko": "정보",
+      "en": "About",
       "ctx": ""
     },
     {
@@ -6138,6 +6153,11 @@
     {
       "ko": "호출",
       "en": "Calls",
+      "ctx": ""
+    },
+    {
+      "ko": "홈",
+      "en": "Home",
       "ctx": ""
     },
     {

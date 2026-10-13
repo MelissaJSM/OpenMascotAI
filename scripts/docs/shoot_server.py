@@ -16,8 +16,8 @@ import os
 
 # 관리 UI 왼쪽 네비게이션 순서(Ui/web/index.html의 button.nav-btn[data-tab] — test_shoot_server가 대조한다)
 TABS = [
-    "monitoring", "llm", "ttsfilter", "library", "devices",
-    "character", "memory", "sql", "update", "about", "logs",
+    "monitoring", "character", "memory", "llm", "ttsfilter",
+    "library", "devices", "sql", "update", "about", "logs",
 ]
 
 # 고급 전용 탭(사이드바 버튼에 data-level="advanced") — '고급 설정 보기'가 꺼진 기본 화면에서는 버튼이 숨어 누를 수 없다.

@@ -851,7 +851,7 @@ def test_small_display_fixes():
 def test_naming_is_unified():
     """U15: 메뉴 이름·예/아니오·로그 비우기·음성인식 상태·기억 탭 경계 문구."""
     html = _index_html()
-    assert 'data-tab="ttsfilter">음성·감정·검색</button>' in html and "TTS/필터/RAG" not in html
+    assert 'data-tab="ttsfilter">목소리·듣기</button>' in html and "TTS/필터/RAG" not in html   # 2단계 이름(스펙 §2)
     for root, _dirs, names in os.walk(WEB):
         for n in names:
             if n.endswith(".js"):
@@ -2057,3 +2057,37 @@ def test_asr_draws_inside_the_voice_tab():
             in _fn_body(main, "function showTabFailure("))
     assert "tabLabel(navOf(name))" in main[main.index("async function boot()"):]
     assert "asr" not in _docs_pages()
+
+
+def test_sidebar_groups_and_names_follow_the_spec():
+    """사이드바(스펙 2026-10-13 control-panel-ui §2) — 홈 · [캐릭터] 캐릭터·기억 · [대화] 대화 모델·목소리·듣기 ·
+    [관리] 다운로드·기기 연결·데이터·업데이트·정보 · [고급] 기록·진단. 묶음 이름은 누를 수 없는 머리글(.nav-cap)이고 탭 id는 그대로다.
+    탭 '다운로드'·묶음 '대화'는 다른 곳의 같은 말과 영어가 달라 main.js가 번역 표를 올린 직후 문맥 번역으로 다시 쓴다."""
+    html = _index_html()
+    nav = html[html.index('<nav id="sidebar">'):html.index('<div id="sidebar-foot">')]
+    items = re.findall(r'<(?:button class="nav-btn[^"]*" data-tab="([a-z0-9_]+)"[^>]*|div class="nav-cap"[^>]*)>([^<]+)<', nav)
+    assert items == [
+        ("monitoring", "홈"), ("", "캐릭터"), ("character", "캐릭터"), ("memory", "기억"),
+        ("", "대화"), ("llm", "대화 모델"), ("ttsfilter", "목소리·듣기"),
+        ("", "관리"), ("library", "다운로드"), ("devices", "기기 연결"), ("sql", "데이터"), ("update", "업데이트"),
+        ("about", "정보"), ("", "고급"), ("logs", "기록·진단"),
+    ]
+    assert "About Me" not in nav and '<div class="nav-cap" id="nav-cap-chat">대화</div>' in nav
+    # 기본 창(1280×860)에서 아래 묶음이 탭을 가리지 않게 — 로고·탭 목록은 #nav-list 하나 안에 있고 그 목록만 스크롤된다
+    lst = html[html.index('<div id="nav-list">'):html.index('<div id="sidebar-foot">')]
+    assert 'id="logo"' in lst and 'data-tab="monitoring"' in lst and 'data-tab="logs"' in lst and "nav-spacer" not in html
+    css = _read_css("style.css")
+
+    def rule(selector):
+        return re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css).group(1)
+
+    assert "overflow-y: auto" in rule("#nav-list") and "min-height: 0" in rule("#nav-list") and ".nav-spacer" not in css
+    pad = re.search(r"padding:\s*(\d+)px", rule(".nav-btn"))
+    assert pad and int(pad.group(1)) >= 5 and "font-size: 13px" in rule(".nav-btn"), "탭 버튼은 글자 13px·높이 28px 이상(위아래 여백 5px 이상)"
+    main = _read("main.js")
+    body = _fn_body(main, "function localizeSidebar(")
+    for needle in ('t("다운로드", { ctx: "사이드바 탭" })', 't("대화", { ctx: "사이드바 묶음" })', '"#nav-cap-chat"',
+                   '.nav-btn[data-tab="library"]', "textContent"):
+        assert needle in body, f"localizeSidebar: {needle} 누락"
+    boot = main[main.index("async function boot()"):]
+    assert boot.index("await loadI18n()") < boot.index("localizeSidebar()") < boot.index("mod.init(state)")

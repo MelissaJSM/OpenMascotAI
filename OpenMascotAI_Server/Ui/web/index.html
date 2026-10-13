@@ -20,28 +20,35 @@
 </head>
 <body>
 <div id="app">
-  <!-- ── 사이드바: 로고·업데이트 배너(tabs/update.js)·탭 버튼(data-tab = section id 접미)·고급 설정 보기(view.js)·언어/적용/종료(main.js) ── -->
+  <!-- ── 사이드바: 로고·업데이트 배너(tabs/update.js)·묶음 이름(.nav-cap)·탭 버튼(data-tab = section id 접미)·고급 설정 보기(view.js)·언어/적용/종료(main.js) ── -->
   <nav id="sidebar">
-    <img id="logo" src="img/openmascotai_mark.png" alt="OpenMascotAI">
-    <div id="update-banner" class="hidden">
-      <span>새 버전 <b id="update-banner-ver"></b></span>
-      <button id="update-banner-go" class="accent">업데이트 탭</button>
-      <button id="update-banner-close" title="이번 세션 동안 숨김">✕</button>
+    <!-- 위쪽(로고·업데이트 배너·탭 목록)만 스크롤된다 — 아래 묶음(#sidebar-foot)은 늘 다 보이고 탭 버튼을 가리지 않는다(style.css #nav-list) -->
+    <div id="nav-list">
+      <img id="logo" src="img/openmascotai_mark.png" alt="OpenMascotAI">
+      <div id="update-banner" class="hidden">
+        <span>새 버전 <b id="update-banner-ver"></b></span>
+        <button id="update-banner-go" class="accent">업데이트 탭</button>
+        <button id="update-banner-close" title="이번 세션 동안 숨김">✕</button>
+      </div>
+      <!-- 탭 구성(스펙 2026-10-13 control-panel-ui §2) — 묶음 이름(.nav-cap)은 누를 수 없는 머리글이다. 탭 id(data-tab)는 예전 그대로:
+           홈=monitoring, 대화 모델=llm, 목소리·듣기=ttsfilter(음성 인식 포함), 다운로드=library, 데이터=sql, 정보=about -->
+      <button class="nav-btn active" data-tab="monitoring">홈</button>
+      <div class="nav-cap">캐릭터</div>
+      <button class="nav-btn" data-tab="character">캐릭터</button>
+      <button class="nav-btn" data-tab="memory">기억</button>
+      <div class="nav-cap" id="nav-cap-chat">대화</div>
+      <button class="nav-btn" data-tab="llm">대화 모델</button>
+      <button class="nav-btn" data-tab="ttsfilter">목소리·듣기</button>
+      <div class="nav-cap">관리</div>
+      <button class="nav-btn" data-tab="library">다운로드</button>
+      <button class="nav-btn" data-tab="devices">기기 연결</button>
+      <button class="nav-btn" data-tab="sql">데이터</button>
+      <button class="nav-btn" data-tab="update">업데이트</button>
+      <button class="nav-btn" data-tab="about">정보</button>
+      <!-- 고급 전용 묶음 — '고급 설정 보기'를 켰을 때만 보인다(data-level="advanced" — js/view.js·style.css, 스펙 2026-10-13 control-panel-ui §2) -->
+      <div class="nav-cap" data-level="advanced">고급</div>
+      <button class="nav-btn" data-tab="logs" data-level="advanced">기록·진단</button>
     </div>
-    <button class="nav-btn active" data-tab="monitoring">모니터링</button>
-    <button class="nav-btn" data-tab="llm">LLM</button>
-    <button class="nav-btn" data-tab="ttsfilter">음성·감정·검색</button>
-    <button class="nav-btn" data-tab="library">라이브러리</button>
-    <button class="nav-btn" data-tab="devices">기기 연결</button>
-    <button class="nav-btn" data-tab="character">캐릭터</button>
-    <button class="nav-btn" data-tab="memory">기억</button>
-    <button class="nav-btn" data-tab="sql">DB</button>
-    <button class="nav-btn" data-tab="update">업데이트</button>
-    <button class="nav-btn" data-tab="about">About Me</button>
-    <!-- 고급 전용 묶음 — '고급 설정 보기'를 켰을 때만 보인다(data-level="advanced" — js/view.js·style.css, 스펙 2026-10-13 control-panel-ui §2) -->
-    <div class="nav-cap" data-level="advanced">고급</div>
-    <button class="nav-btn" data-tab="logs" data-level="advanced">기록·진단</button>
-    <div class="nav-spacer"></div>
     <!-- 하단 전역 컨트롤 묶음 — 창 높이가 낮아도 사이드바 아래에 붙어 보인다(position: sticky, 보고서 U3). -->
     <div id="sidebar-foot">
       <!-- 탭별 설명서 링크 — href는 js/docs.js가 활성 탭·언어에 맞춰 채운다(About 탭에서는 숨김).
@@ -76,7 +83,7 @@
     <section id="tab-sql" class="tab"></section>
     <section id="tab-update" class="tab"></section>
     <section id="tab-logs" class="tab"></section>
-    <!-- ── 탭: About Me(정적) ── -->
+    <!-- ── 탭: 정보(About — 정적) ── -->
     <!-- About Me — 정적 콘텐츠 (JS 모듈이 없는 유일한 탭이라 여기에 직접 둔다).
          외부 라이브러리/모델 목록은 requirements.txt·Core/manager/registry.py·Lib/ 기준으로 유지하고, 라이선스 표기는 저장소 루트
          THIRD_PARTY_NOTICES.md(구성요소별 버전·라이선스의 진본 — 서버·클라이언트 릴리스 zip에도 들어간다)와 맞춘다. -->

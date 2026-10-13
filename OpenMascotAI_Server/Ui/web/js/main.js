@@ -52,6 +52,21 @@ function navOf(name) {
   return NAV_OF[name] || name;
 }
 
+// 사이드바 이름 중 같은 한국어가 다른 곳에서 다른 영어로 쓰이는 것(탭 '다운로드' ↔ 버튼 [다운로드], 묶음 '대화' ↔ 대화 내보내기 칸의
+// '대화')은 정적 HTML 번역(i18n.js localizeDom — 문맥 없음)으로 갈라지지 않는다 — 번역 표를 올린 직후 문맥(ctx)을 붙여 다시 쓴다.
+// 한국어 화면에서는 같은 글이 다시 들어갈 뿐이다.
+/** 사이드바 탭 '다운로드'와 묶음 '대화'를 문맥 번역으로 바꾼다. 부팅 때 loadI18n 바로 뒤에 한 번. */
+function localizeSidebar() {
+  const labels = [
+    ['.nav-btn[data-tab="library"]', t("다운로드", { ctx: "사이드바 탭" })],
+    ["#nav-cap-chat", t("대화", { ctx: "사이드바 묶음" })],
+  ];
+  for (const [selector, label] of labels) {
+    const el = document.querySelector(selector);
+    if (el) el.textContent = label;
+  }
+}
+
 /** System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1 — 탭의 log() 래퍼와 같은 규칙). */
 function report(message, css = "log-info") {
   logs.appendLog({ channel: "system", css, message });
@@ -555,13 +570,14 @@ function showTabFailure(name, err) {
 }
 
 /**
- * 부팅 순서 — i18n 표 → 설명서 링크 → '고급 설정 보기'(view.load) → /api/state·/api/config → 탭 init/applyConfig →
+ * 부팅 순서 — i18n 표 → 사이드바 문맥 번역 → 설명서 링크 → '고급 설정 보기'(view.load) → /api/state·/api/config → 탭 init/applyConfig →
  * 상태 스냅샷 → dirty 기준선(전체·탭별) → VRAM 추정용 수집 함수 주입 → 새로 읽기 전 탭 복귀 → WS 연결. WS는 맨 끝에 열어
  * 첫 status 프레임이 탭 핸들러가 다 등록된 뒤 오게 한다. 상태·설정을 못 읽으면 실패 카드로 끝나고, 탭 하나의 init 예외는
  * 그 탭에만 카드를 띄운다.
  */
 async function boot() {
   await loadI18n();            // 탭 DOM이 그려지기 전에 표를 올린다(스펙 §5-3)
+  localizeSidebar();           // 사이드바 '다운로드'·묶음 '대화'는 문맥 번역(정적 HTML 번역에는 문맥이 없다)
   docs.install();              // 탭별 설명서 링크 — 언어만 있으면 되므로 설정 조회보다 먼저(조회 실패에도 링크는 산다)
   await view.load();           // '고급 설정 보기'(스펙 2026-10-13 control-panel-ui §7) — 저장값(또는 주소창 ?view=)으로 <body>.show-advanced를 맞춘다 — 탭을 그리기 전에
   view.install({ report });    // 스위치 배선 — 읽은 뒤에 받는다(읽는 중 누른 것이 덮이지 않게). 누르면 바로 저장
