@@ -2082,7 +2082,7 @@
     },
     {
       "ko": "기기 연결",
-      "en": "Connected devices",
+      "en": "Devices",
       "ctx": ""
     },
     {
@@ -4227,7 +4227,7 @@
     },
     {
       "ko": "연결된 기기",
-      "en": "Currently connected",
+      "en": "Connected devices",
       "ctx": ""
     },
     {

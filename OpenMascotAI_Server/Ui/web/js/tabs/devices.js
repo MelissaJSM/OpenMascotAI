@@ -6,8 +6,8 @@
 // 표시 규칙 client_list.js).
 // 기기 이름은 기기가 보낸 글이라 textContent·title로만 넣고 data-user-text를 붙인다(기본 화면 글 검사에서 뺀다 — 같은 스펙 §9-1).
 // main.js가 init·applyConfig·collectConfig·validateConfig·onSaved를 부른다(설정 키는 다른 기기 접속 몫 — ALLOW_REMOTE·두 주소).
-// EN: "Connected devices" tab — the remote-access card (moved from monitoring; Apply-saved toggle and addresses, instant
-//     access token) and the list of connected devices from /api/server/runtime, refreshed while the tab is visible.
+// EN: "Devices" tab — the remote-access card (moved from monitoring; Apply-saved toggle and addresses, instant
+//     access token) and the "Connected devices" list from /api/server/runtime, refreshed while the tab is visible.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { clientDisplayName, clientKindLabel, connectedAgoText } from "../client_list.js";

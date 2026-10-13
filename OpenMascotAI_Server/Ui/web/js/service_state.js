@@ -1,10 +1,12 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/service_state.js
 // 서비스 상태값(Supervisor 스냅샷의 in/out/llm/tts/asr/audio) → 표시등 색 클래스와 사람 말 낱말(보고서 U4·U15).
-// 모니터링 탭 표시등과 음성인식 탭 상태 줄이 함께 쓴다 — 탭끼리는 import하지 않으므로 gpu_util.js처럼 공용 모듈에 둔다.
+// 홈(모니터링) 탭 표시등과 목소리·듣기 탭 음성 인식 구역(tabs/asr.js)의 상태 줄이 함께 쓴다 — 탭끼리는 import하지 않으므로
+// gpu_util.js처럼 공용 모듈에 둔다.
 // 낱말은 원문(모듈 최상위 상수는 번역 표가 로드되기 전에 평가된다) — 쓰는 곳에서 t(). 모르는 값은 원문 그대로 돌려준다
 // (서버가 새 상태를 보내도 빈 칸이 되지 않게). 색 클래스는 style.css의 .st-*와 1:1.
-// EN: Maps supervisor service states to lamp colour classes and human words; shared by the monitoring lamps and the ASR tab.
+// EN: Maps supervisor service states to lamp colour classes and human words; shared by the home (monitoring) lamps and the
+//     speech-recognition part of the voice & listening tab.
 // ──────────────────────────────────────────────────────────────────────────────
 const READY = { cls: "st-running-ready", word: "실행 중" }; // loc-key
 const BOOTING = { cls: "st-running-booting", word: "준비 중" }; // loc-key

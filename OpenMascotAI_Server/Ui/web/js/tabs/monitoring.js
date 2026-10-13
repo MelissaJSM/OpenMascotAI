@@ -14,8 +14,9 @@
 // EN: Monitoring tab — server start/stop/restart and status lamps, the DB-failure card, the first-run "getting started"
 //     checklist (asks before [Start] when something is missing), pinned recent diagnosis lines and port conflicts, runtime
 //     info and the "Connected:" device line, "copy diagnostics" / "save diagnostics bundle" (also requested from the logs tab
-//     through window events) and the auto-start toggles. Logs, GPU/API usage, remote access and the local/API switch moved
-//     to their own tabs in phase 2. main.js calls init(state) and onSaved(result).
+//     through window events) and the auto-start toggles. Phase 2 moved the logs and GPU/API usage to the logs tab, remote
+//     access to the devices tab and the local/API switch to the chat-model tab's top card. main.js calls init(state) and
+//     onSaved(result).
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
@@ -399,7 +400,7 @@ function renderRuntime(d) {
 // ── 접속 기기 줄(스펙 2026-10-13 §7) — /api/server/runtime client_list: [{name, kind, host, local, age_sec}] ──────────
 // 이름·종류·접속 시간 문구는 client_list.js(기기 연결 탭과 같은 규칙)
 
-let clientsSig = "";   // 지금 그려진 "접속:" 줄의 서명 — 같으면 DOM을 건드리지 않는다(5초 갱신이 떠 있는 풍선을 지우지 않게, gpuSig와 같은 방식)
+let clientsSig = "";   // 지금 그려진 "접속:" 줄의 서명 — 같으면 DOM을 건드리지 않는다(5초 갱신이 떠 있는 풍선을 지우지 않게, tabs/logs/usage.js의 gpuSig와 같은 방식)
 
 /** "접속: 이름 · 이름 …" 줄 — 기기가 보낸 이름은 textContent·title로만 넣는다(LAN 기기 이름이 HTML로 해석되지 않게). 비면 행을 숨긴다.
  * 그릴 내용의 서명이 직전과 같으면 다시 만들지 않는다 — 5초 갱신마다 span을 갈아 끼우면 마우스를 올려 둔 풍선이 꺼진다. */

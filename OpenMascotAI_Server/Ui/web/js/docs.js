@@ -19,12 +19,13 @@ export const PAGES = {
   llm: "server/llm",
   ttsfilter: "server/tts-filter-rag",
   library: "server/library",
-  devices: "server/monitoring",
   character: "server/character",
   memory: "server/memory",
   sql: "server/maintenance",
   update: "server/maintenance",
-  // 새 탭은 설명서를 정리하는 덩어리 3 전까지 지금 있는 모니터링 페이지로 잇는다(스펙 2026-10-13 control-panel-ui §2)
+  // 임시 매핑 — 2단계 새 탭(기기 연결·기록·진단)은 설명서를 정리하는 덩어리 3 전까지 지금 있는 모니터링 페이지로 잇는다
+  // (스펙 2026-10-13 control-panel-ui §2 — 두 탭의 내용이 아직 그 페이지에 있다)
+  devices: "server/monitoring",
   logs: "server/monitoring",
 };
 

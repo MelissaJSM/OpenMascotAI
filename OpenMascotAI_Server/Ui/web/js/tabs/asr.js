@@ -20,11 +20,12 @@
 //     같은 service_state.js 규칙(monitoring 탭이 같은 이벤트로 표시등을 갱신하는 것과 동일 계약).
 //   · 1.7B 다운로드: POST /api/downloads/Asr17/start — 진행/완료/실패는
 //     ws "download_progress"(key="Asr17")가 소유한다 (library 탭과 같은 계약).
-//   · 저사양 프리셋(4차 §2) — 모니터링 탭 버튼의 window 이벤트 oma:apply-low-vram-preset를 받아
+//   · 저사양 프리셋(4차 §2) — 대화 모델 탭 맨 위 카드의 [저사양](tabs/llm/provider_mode.js)이 쏘는 window 이벤트 oma:apply-low-vram-preset를 받아
 //     음성인식을 끈다(detail.dryRun이면 세기만, detail.changed에 누적). 저장은 "설정 적용" 흐름.
 //     실제 적용이면 직전 값을 detail.prev.ASR_ENABLED에 남기고, 원래대로(§2-4)는 oma:apply-vram-restore의
 //     detail.values.ASR_ENABLED로 되돌린다(현재와 다를 때만 세고 적용).
-// EN: ASR tab — Qwen3-ASR on/off, model pick, aux GPU slot and the optional 1.7B download card.
+// EN: Speech-recognition part of the voice & listening tab (#asr-root) — Qwen3-ASR on/off, model pick, aux GPU slot and
+//     the optional 1.7B download card.
 //     main.js calls init/applyConfig/collectConfig; state arrives over ws status / gpu / download_progress.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
@@ -106,13 +107,13 @@ export function init(state) {
   on("download_progress", onDownloadProgress);
   on("gpu", onGpuTick);
 
-  // 저사양 프리셋(스펙 4차 §2, 모니터링 탭 버튼): dryRun이면 바뀔 항목만 센다, 아니면 실제로 끈다.
+  // 저사양 프리셋(스펙 4차 §2, 대화 모델 탭 맨 위 카드의 버튼 — tabs/llm/provider_mode.js): dryRun이면 바뀔 항목만 센다, 아니면 실제로 끈다.
   // 프로그램적 변경은 change 이벤트가 없으므로 종속 그룹을 명시 동기화한다 (ttsfilter와 같은 규칙).
   window.addEventListener("oma:apply-low-vram-preset", (e) => {
     if (!e.detail) return;              // detail 없는 디스패치는 계약 밖 — 세지도 바꾸지도 않는다
     if (getRadio("asr-enable")) {
       e.detail.changed = (e.detail.changed || 0) + 1;
-      // 실제 적용이면 바꾸기 직전 값을 detail.prev에 남긴다(§2-4) — 모니터링 탭이 기억한다
+      // 실제 적용이면 바꾸기 직전 값을 detail.prev에 남긴다(§2-4) — 대화 모델 탭 맨 위 카드(tabs/llm/provider_mode.js)가 기억한다
       if (!e.detail.dryRun && e.detail.prev && typeof e.detail.prev === "object") e.detail.prev.ASR_ENABLED = true;
       if (!e.detail.dryRun) { setRadio("asr-enable", false); updateAsrUiState(); }
     }

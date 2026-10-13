@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/ttsfilter.js
-// TTS/필터 탭 — TTS 모드·언어(장기기억 토글은 기억 탭으로 이동 2026-09-03, 웹 검색 사용은 대화 모델 탭으로 이동 2단계),
+// 목소리·듣기 탭의 목소리 구역(#ttsfilter-root — 예전 TTS/필터 탭) — TTS 모드·언어(장기기억 토글은 기억 탭으로 이동 2026-09-03,
+// 웹 검색 사용은 대화 모델 탭으로 이동 2단계),
 // TTS/필터 보조 GPU 슬롯 5개.
 // 기존 PyQt 위젯(Ui/config_binding.py + Ui/system_controller.py + Ui/gpu_panel.py)의
 // 규칙을 1:1로 옮겼다.
@@ -14,7 +15,7 @@
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
 //   · RAG 테스트(웹 검색 시험)는 '기록·진단' 탭(tabs/logs.js)으로 옮겼다(2단계, 스펙 2026-10-13 control-panel-ui §4-9)
 //   · 웹 검색 사용 칸은 대화 모델 탭 '대화 기능' 카드(tabs/llm/web_search.js)로 옮겼다(2단계 — 저장 키도 그쪽이 낸다)
-//   · 저사양 프리셋(4차 §2) — 모니터링 탭 버튼이 window 이벤트 oma:apply-low-vram-preset로 알리면
+//   · 저사양 프리셋(4차 §2) — 대화 모델 탭 맨 위 카드의 [저사양](tabs/llm/provider_mode.js)이 window 이벤트 oma:apply-low-vram-preset로 알리면
 //     TTS GPU→CPU(2, 꺼짐은 유지)·감정분석→CPU로 폼만 바꾼다(detail.dryRun이면 세기만, detail.changed에 누적).
 //     실제 적용이면 바꾼 항목의 직전 값을 detail.prev(TTS_MODE·FILTER_USE_GPU)에 남기고, 원래대로(§2-4)는
 //     oma:apply-vram-restore의 detail.values로 되돌린다(자기 키가 있고 현재와 다를 때만 세고 적용).
@@ -22,7 +23,8 @@
 //     라디오/셀렉트 소형 유틸은 ttsfilter/util.js (하위 모듈; UI·동작 불변)
 //   · 참조 음성 [미리 듣기](보고서 F18)와 말 속도(TTS_SPEED, F24 — 0.8~1.3 슬라이더·숫자 칸, 적용 전 검사)는 ttsfilter/preview.js.
 //     말 속도 묶음은 언어 묶음처럼 TTS가 꺼져 있으면 잠근다(값은 그대로 저장된다).
-// EN: TTS/filter tab — TTS mode/language, reference voices (with preview), speaking speed and emotion-filter GPU; aux GPU
+// EN: Voice part of the voice & listening tab (#ttsfilter-root, formerly the TTS/filter tab) — TTS mode/language, reference
+//     voices (with preview), speaking speed and emotion-filter GPU; aux GPU
 //     slots live in ttsfilter/aux_gpu.js, preview/speed in ttsfilter/preview.js (web search → tabs/llm/web_search.js,
 //     RAG test → tabs/logs.js).
 //     main.js calls init/applyConfig/collectConfig/validateConfig/onSaved.
@@ -115,15 +117,15 @@ export function init(state) {
 
   on("gpu", auxGpu.onGpuTick);
   // API 모드 안내(스펙 2026-09-10 §7-3) — LLM 탭 화면이 보여주는 모드(폼 모드)를 따른다. 전환 저장이
-  // 거부된 뒤에도 LLM 탭·모니터링 토글과 같은 모드를 보여야 혼동이 없다. 저장 모드는 "(아직 적용 전)" 판정에만 쓴다.
+  // 거부된 뒤에도 대화 모델 탭 화면·맨 위 카드 토글(tabs/llm/provider_mode.js)과 같은 모드를 보여야 혼동이 없다. 저장 모드는 "(아직 적용 전)" 판정에만 쓴다.
   window.addEventListener("oma:provider-mode-view", (e) => applyApiNote(e.detail.mode, savedProviderMode));
-  // 저사양 프리셋(스펙 4차 §2, 모니터링 탭 버튼): dryRun이면 바뀔 항목만 센다, 아니면 실제로 바꾼다.
+  // 저사양 프리셋(스펙 4차 §2, 대화 모델 탭 맨 위 카드의 버튼 — tabs/llm/provider_mode.js): dryRun이면 바뀔 항목만 센다, 아니면 실제로 바꾼다.
   // TTS는 GPU(1)일 때만 CPU(2)로 — 꺼짐(0)은 이미 CPU보다 낮은 상태라 그대로 둔다(리뷰 결정 2026-09-10).
   // 라디오를 프로그램적으로 바꾸면 change 이벤트가 오지 않으므로 종속 그룹(언어·GPU 슬롯)을 명시 동기화한다.
   // 저장·재시작은 여기서 하지 않는다 — 폼만 바뀌고 dirty 폴링(1초)이 "설정 적용"을 강조한다.
   window.addEventListener("oma:apply-low-vram-preset", (e) => {
     if (!e.detail) return;              // detail 없는 디스패치는 계약 밖 — 세지도 바꾸지도 않는다
-    // 실제 적용이면 바꾸기 직전 값을 detail.prev에 남긴다(§2-4, 바꾼 항목만) — 모니터링 탭이 기억한다
+    // 실제 적용이면 바꾸기 직전 값을 detail.prev에 남긴다(§2-4, 바꾼 항목만) — 대화 모델 탭 맨 위 카드(tabs/llm/provider_mode.js)가 기억한다
     const prev = (!e.detail.dryRun && e.detail.prev && typeof e.detail.prev === "object") ? e.detail.prev : null;
     if (currentTtsMode() === 1) {
       e.detail.changed = (e.detail.changed || 0) + 1;
@@ -137,7 +139,7 @@ export function init(state) {
     }
   });
   // 원래대로(§2-4) — detail.values에 자기 키가 있고 현재 값과 다를 때만 센다(dryRun 아니면 적용 + 종속 그룹 동기화).
-  // TTS_MODE는 0/1/2 정수, FILTER_USE_GPU는 boolean만 받는다(그 밖의 값은 무시 — 모니터링 탭이 정화해 보내지만
+  // TTS_MODE는 0/1/2 정수, FILTER_USE_GPU는 boolean만 받는다(그 밖의 값은 무시 — 대화 모델 탭 맨 위 카드(tabs/llm/provider_mode.js)가 정화해 보내지만
   // 이벤트 계약상 여기서도 한 번 더 지킨다).
   window.addEventListener("oma:apply-vram-restore", (e) => {
     if (!e.detail || !e.detail.values || typeof e.detail.values !== "object") return;

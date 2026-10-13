@@ -15,6 +15,7 @@
 //     끝 4자 힌트만 남는다(저장된 토큰을 다시 볼 API는 없다). [끄기]는 확인 뒤 DELETE. 이미 연결된 다른 기기는 다시 접속할
 //     때까지 그대로다. 토큰 원문은 설정 저장 본문(collect)·로그·알림·콘솔에 싣지 않는다.
 // 부르는 곳: tabs/devices.js(cardHtml·init, 모듈 계약 collectConfig/applyConfig/validateConfig/onSaved를 이리로 넘긴다).
+// DOM id는 mon-* 그대로 — 다른 코드·CSS·테스트가 쓴다(2단계에서 탭만 옮김).
 // EN: "Connecting from other devices" card — the Allow toggle and both bind addresses are settings saved by Apply (the form
 //     always sends addresses that match the toggle; address fields are disabled while it is off), while the access token
 //     is created in the browser (crypto, 32 chars), PUT right away, shown once with a copy button and then reduced to its

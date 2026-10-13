@@ -3,9 +3,9 @@
    외부 폰트·CDN 없이 동작한다(오프라인 필수). 시스템 폰트 스택만 사용.
    색상은 CSS 변수 한 곳에서만 정의하고, 컴포넌트는 변수만 참조한다.
    Ui/web/css/style.css — index.html이 유일하게 로드하는 스타일시트. 구역 순서: 팔레트 → 레이아웃(사이드바·하단 묶음·탭) →
-   공통 컴포넌트(카드·버튼·폼·진행 바) → 탭별 요소(모니터링 GPU·로그 창·DB 그리드·상태색) → 모달·파일 선택기 →
-   스크롤바 → 연결 끊김 배너·실패 카드·안내 카드 → 사이드바 배너 → 모니터링/라이브러리/LLM 탭 전용 →
-   사이드바 결과 알림·숫자 칸 사유·LLM 고급 설정·라이브러리 배지·모니터링 시작하기/진단 카드 →
+   공통 컴포넌트(카드·버튼·폼·진행 바) → 탭별 요소('기록·진단' GPU 사용량·로그 창·DB 그리드·상태색) → 모달·파일 선택기 →
+   스크롤바 → 연결 끊김 배너·실패 카드·안내 카드 → 사이드바 배너 → 모니터링/라이브러리 탭 전용·세그먼트 토글·API 사용량 카드·
+   LLM 예상 VRAM → 사이드바 결과 알림·숫자 칸 사유·LLM 고급 설정·라이브러리 배지·모니터링 시작하기/진단 카드 →
    W3 서버 기능 화면(바로 적용 배지·대화 상자·진단 묶음 미리보기·자동 시작·접속 토큰·캐릭터 프로필·대화 내보내기·미리 듣기).
    문자열 값(content: 등)에 한국어를 넣지 않는다(i18n 게이트).
    EN: The only stylesheet of the admin panel — palette tokens first, then layout, shared components,
@@ -640,6 +640,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 #mon-usage th:first-child, #mon-usage td:first-child { text-align: left; }
 #mon-usage th { color: var(--muted); font-weight: 400; border-bottom: 1px solid var(--border); }
 #mon-usage tr.mon-usage-model:hover { background: var(--panel-hi); }
+#mon-usage tr.mon-usage-model:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }   /* Tab으로 온 모델 행(보고서 U14) */
 #mon-usage tr.mon-usage-purpose td { color: var(--muted); }
 #mon-usage tr.mon-usage-purpose td:first-child { padding-left: 18px; }
 #mon-usage tr.mon-usage-total { font-weight: 600; border-top: 1px solid var(--border); }
@@ -735,7 +736,6 @@ details.advanced .adv-group > h4 { margin-bottom: 6px; }
 #mon-diag .diag-line { font-family: var(--mono); font-size: 12px; word-break: break-all; color: #ff8a87; }
 #mon-diag .diag-line.diag-port { color: var(--warn); }
 .mon-runtime:empty { display: none; }
-#mon-usage tr.mon-usage-model:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* ── W3: 서버 기능 화면(S4·S7·S8) ─────────────────────────────────────────── */
 /* 관리 패널만 읽는 설정 묶음의 "바로 적용" 배지(main.js markPanelOnlyFields, 보고서 F17) — 초록 글자 6.6:1 */
@@ -782,8 +782,9 @@ details.advanced .adv-group > h4 { margin-bottom: 6px; }
 .bundle-file pre:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bundle-file mark { padding: 0 2px; border-radius: 3px; background: rgba(240, 173, 78, .22); color: var(--warn); }
 
-/* 모니터링 — 자동 시작 두 칸(panel_prefs.js, F11)·다른 기기에서 접속 카드의 소제목 줄·토큰 원문 상자(remote.js) */
+/* 모니터링 — 자동 시작 두 칸(tabs/monitoring/panel_prefs.js, F11) */
 .mon-autostart { gap: 6px 18px; }
+/* 기기 연결 탭 — 다른 기기에서 접속 카드(tabs/devices/remote.js)의 소제목 줄·토큰 원문 상자·잘못된 주소 칸(.bad — 숫자 칸도 쓴다) */
 .card-sub { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .card-sub > h4 { margin: 0; color: var(--text); font-size: 13px; }
 .token-reveal { margin-top: 8px; padding: 10px; border: 1px solid var(--warn); border-radius: var(--radius-sm); background: #2b2416; }

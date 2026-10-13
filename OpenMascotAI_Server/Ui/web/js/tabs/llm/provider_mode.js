@@ -2,7 +2,7 @@
 // Ui/web/js/tabs/llm/provider_mode.js
 // 대화 모델 탭 맨 위 '어디서 대화를 처리할까요?' 카드(스펙 2026-10-13 control-panel-ui §2·§4-1) — 모니터링 상태 카드에서 옮겨 온
 // 로컬/API 토글과 저사양·원래대로 묶음(폼 모드가 API일 때만 보인다, 스펙 4차 §2·§2-4). 2단계는 자리만 옮기고 동작은 그대로다
-// (고르기만 하고 [설정 적용]으로 저장하는 방식은 같은 스펙 §5-2, 5단계).
+// (고르기만 하고 [설정 적용]으로 저장하는 방식으로 바꾸는 것은 같은 스펙 §5-2, 5단계).
 //   · [로컬]/[API]는 window 이벤트 oma:set-provider-mode를 쏜다 — 확인창·화면 전환·저장·재시작은 main.js가 맡는다.
 //   · 강조 = 폼 모드(llm.js setProviderMode가 쏘는 oma:provider-mode-view), 저장 모드(ws "status".provider_mode)와 다르면 "(미적용)".
 //   · 저사양·원래대로는 세 탭 폼만 바꾼다(oma:apply-low-vram-preset·oma:apply-vram-restore — ttsfilter.js·asr.js·llm.js가 받는다).
@@ -18,9 +18,6 @@ import { t } from "../../i18n.js";
 let savedMode = "local";     // 저장된 LLM 프로바이더 모드(status.provider_mode)
 let formMode = "local";      // 대화 모델 탭 화면이 보여주는 모드(llm.js setProviderMode → oma:provider-mode-view)
 let formModeKnown = false;   // oma:provider-mode-view를 한 번이라도 받았나 — 받기 전엔 저장 모드로 시드한다
-// 토글 강조는 폼 모드를 따른다 — 모델 ID 없이 처음 API로 바꿔 화면만 API인 동안(보고서 U6)이나 전환 저장이
-// 400(base_url 등)으로 거부된 뒤에도 탭은 API 화면이므로 토글도 API로 보여야 혼동이 없다.
-// 저장 모드와 다르면 "(미적용)"을 붙여 아직 저장 전임을 알린다.
 
 // 저사양 직전 값(스펙 4차 §2-4) — 저사양이 실제로 바꾼 항목의 바꾸기 전 값을 브라우저에 기억해 두고
 // "원래대로"가 되돌린다. 기억이 없으면 GPU 기본값. localStorage는 pywebview·프라이빗 모드에서 막힐 수 있어
@@ -156,8 +153,9 @@ function applyStatus(s) {
   renderModeToggle();
 }
 
-// 토글 강조 = 폼 모드. 저장 모드와 다르면 그 버튼에 "(미적용)"을 붙인다(설정 적용을 누르면 사라진다).
-// 저사양·원래대로 묶음도 같은 기준(폼 모드가 API)으로만 보인다(§2-4).
+// 토글 강조 = 폼 모드 — 모델 ID 없이 처음 API로 바꿔 화면만 API인 동안(보고서 U6)이나 전환 저장이 400(base_url 등)으로 거부된
+// 뒤에도 탭은 API 화면이므로 토글도 API로 보여야 혼동이 없다. 저장 모드와 다르면 그 버튼에 "(미적용)"을 붙여 아직 저장 전임을
+// 알린다(설정 적용을 누르면 사라진다). 저사양·원래대로 묶음도 같은 기준(폼 모드가 API)으로만 보인다(§2-4).
 /** 로컬/API 토글 강조(·aria-pressed)를 폼 모드로 맞추고 저장 모드와 다르면 "(미적용)"을 붙인다. 프리셋 묶음 표시 여부도 여기서. */
 function renderModeToggle() {
   const presets = document.getElementById("llm-vram-presets");

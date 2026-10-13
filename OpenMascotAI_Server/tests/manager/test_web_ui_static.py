@@ -459,7 +459,8 @@ def test_api_preset_change_clears_base_url_input():
 
 def test_phase3_usage_ui_contracts():
     """LLM API 모드 3차(사용량 집계·추정 비용·관찰 비용 가드) UI 계약: 단가·가드 설정 카드(api_view.js)와
-    모니터링 API 사용량 카드(monitoring.js, API 모드에서만 보이고 GET /api/usage를 오늘/이달로 조회)."""
+    '기록·진단' 탭 API 사용량 카드(logs/usage.js — 2단계에서 모니터링에서 옮겼다. API 모드에서만 보이고, 그 탭이 보이는 동안
+    GET /api/usage를 오늘/이달로 조회)."""
     api = _read("tabs/llm/api_view.js")
     for needle in ("api-price-input", "api-price-output", "api-price-cache", "api-observe-calls", "api-daily-budget",
                    "API_PRICE_INPUT", "API_PRICE_OUTPUT", "API_PRICE_CACHE", "OBSERVE_API_CALLS_PER_HOUR",
