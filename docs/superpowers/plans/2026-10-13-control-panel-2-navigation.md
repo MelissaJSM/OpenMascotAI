@@ -4268,14 +4268,27 @@ def test_ttsfilter_tab_wires_web_search_toggle():
 ```python
 def test_llm_tab_owns_the_web_search_toggle():
     """'웹 검색 사용' 토글(CHAT_WEB_TOOLS)은 대화 모델 탭 '대화 기능' 카드(스펙 2026-10-13 control-panel-ui §4-1, llm/web_search.js) —
-    llm.js가 applyConfig/collectConfig 양쪽에 배선한다. 한 키를 두 탭이 내지 않게 목소리 탭(ttsfilter.js)에는 남지 않는다."""
-    ws = _read("tabs/llm/web_search.js")
-    assert ws.count("CHAT_WEB_TOOLS") >= 2 and 'radioHtml("llm-web"' in ws and 't("대화 기능")' in ws
-    llm = _read("tabs/llm.js")
-    for needle in ('import * as webSearch from "./llm/web_search.js";', "webSearch.cardHtml()", "webSearch.apply(data)",
-                   "...webSearch.collect()"):
-        assert needle in llm, f"llm.js: {needle} 누락"
-    tf = _read("tabs/ttsfilter.js")
+    llm.js가 applyConfig/collectConfig 양쪽에 배선하고, 카드는 로컬·API 두 화면 아래 하나(어느 모드든 보인다). 한 키를 두 탭이 내지
+    않게 목소리 탭(ttsfilter.js)에는 남지 않는다. 바늘은 주석을 뺀 코드에서 찾는다(주석만 남은 배선을 통과시키지 않게)."""
+    def code(rel):
+        return re.sub(r"(?m)(^|\s)//[^\n]*", r"\1", _read(rel))
+
+    ws = code("tabs/llm/web_search.js")
+    assert 't("대화 기능")' in ws
+    assert ws.count('"llm-web"') == 4, "라디오 이름: radioHtml 둘 + setRadio + getRadio가 같아야"
+    assert re.search(r'radioHtml\("llm-web", .*?"yes", true\)', ws) and re.search(r'radioHtml\("llm-web", .*?"no", false\)', ws), \
+        "기본값은 '예'(서버 기본 켬)"
+    apply_ = _fn_body(ws, "export function apply(")
+    assert 'setRadio("llm-web", truthy(data.CHAT_WEB_TOOLS))' in apply_ and "!== undefined" in apply_ and "!== null" in apply_
+    assert 'CHAT_WEB_TOOLS: getRadio("llm-web")' in _fn_body(ws, "export function collect(")
+    llm = code("tabs/llm.js")
+    assert 'import * as webSearch from "./llm/web_search.js";' in llm
+    assert re.search(r"^\s*webSearch\.apply\(data\);", _fn_body(llm, "export function applyConfig("), re.M)
+    assert "...webSearch.collect()" in _fn_body(llm, "export function collectConfig(")
+    top = llm[llm.index('document.getElementById("tab-llm").innerHTML'):llm.index("modeCard.init(state)")]
+    assert top.count("webSearch.cardHtml()") == 1, "카드는 하나"
+    assert top.index('<div id="llm-api-view"') < top.index("webSearch.cardHtml()"), "두 화면 아래(로컬·API 어느 모드든 보인다)"
+    tf = code("tabs/ttsfilter.js")
     assert "CHAT_WEB_TOOLS" not in tf and "tf-web" not in tf
     assert "감정분석·검색분류" not in tf
 ```
