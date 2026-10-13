@@ -619,28 +619,38 @@ function clientKindLabel(kind) {
   return t("알 수 없는 기기");
 }
 
-/** 표시 이름 — 기기가 보낸 이름, 없으면 글래스는 "글래스"·그 밖은 접속 주소. 이 컴퓨터(루프백)면 "(이 컴퓨터)"를 붙인다. */
+/** 표시 이름 — 기기가 보낸 이름, 없으면 글래스는 "글래스"·그 밖은 접속 주소. 이 컴퓨터(루프백)면 "(이 컴퓨터)"를 붙인다. c는 객체(renderClients가 정규화). */
 function clientDisplayName(c) {
-  let name = (c && typeof c.name === "string" && c.name) ? c.name
-    : (c && c.kind === "glass") ? t("글래스") : ((c && c.host) || t("알 수 없는 기기"));
-  if (c && c.local) name += ` (${t("이 컴퓨터")})`;
+  let name = (typeof c.name === "string" && c.name) ? c.name
+    : (c.kind === "glass") ? t("글래스") : (c.host || t("알 수 없는 기기"));
+  if (c.local) name += ` (${t("이 컴퓨터")})`;
   return name;
 }
 
-/** "접속: 이름 · 이름 …" 줄 — 기기가 보낸 이름은 textContent·title로만 넣는다(LAN 기기 이름이 HTML로 해석되지 않게). 비면 행을 숨긴다. */
+let clientsSig = "";   // 지금 그려진 "접속:" 줄의 서명 — 같으면 DOM을 건드리지 않는다(5초 갱신이 떠 있는 풍선을 지우지 않게, gpuSig와 같은 방식)
+
+/** "접속: 이름 · 이름 …" 줄 — 기기가 보낸 이름은 textContent·title로만 넣는다(LAN 기기 이름이 HTML로 해석되지 않게). 비면 행을 숨긴다.
+ * 그릴 내용의 서명이 직전과 같으면 다시 만들지 않는다 — 5초 갱신마다 span을 갈아 끼우면 마우스를 올려 둔 풍선이 꺼진다. */
 function renderClients(list) {
   const row = document.getElementById("mon-clients-row");
   const el = document.getElementById("mon-clients");
   if (!row || !el) return;
+  const items = list.map((raw) => {
+    const c = raw && typeof raw === "object" ? raw : {};
+    return { name: clientDisplayName(c), title: `${clientKindLabel(c.kind)} · ${c.host || "-"} · ${connectedAgoText(c.age_sec)}` };
+  });
+  const sig = items.map((it) => `${it.name}\u0001${it.title}`).join("\u0002");
+  if (sig === clientsSig) return;
+  clientsSig = sig;
   el.replaceChildren();
-  if (!list.length) { row.hidden = true; return; }
+  if (!items.length) { row.hidden = true; return; }
   el.append(document.createTextNode(t("접속:") + " "));
-  list.forEach((c, i) => {
+  items.forEach((it, i) => {
     if (i > 0) el.append(document.createTextNode(" · "));
     const item = document.createElement("span");
     item.className = "mon-client";
-    item.textContent = clientDisplayName(c);
-    item.setAttribute("title", `${clientKindLabel(c.kind)} · ${c.host || "-"} · ${connectedAgoText(c.age_sec)}`);
+    item.textContent = it.name;
+    item.setAttribute("title", it.title);
     el.append(item);
   });
   row.hidden = false;
