@@ -126,6 +126,33 @@ def test_system_info_has_version_os_gpu_builds_and_essentials(seeded):
     assert "secret-uuid" not in _all_text(files)
 
 
+def test_status_diagnosis_rides_as_text_only_with_user_folders_masked(seeded):
+    """감독자 상태의 진단(status.diagnosis)은 system.json에 글자 값만 싣는다 — 번역 템플릿(*_i18n) 칸은 빼고, 사용자 폴더 이름은
+    JSON으로 쓰기 전에 가린다. 파이썬 예외 원문은 경로를 repr로(구분자마다 역슬래시 두 개) 싣는데, json.dumps가 그것을 네 개로
+    바꾸면 마지막 가림의 규칙이 맞지 않아 이름이 샜다(3a Task 3 검토). 자세히(detail)와 그 번역 템플릿의 인자에도 같은 원문이 실린다."""
+    import dataclasses
+
+    from Core.runtime import failure_diagnosis as fd
+
+    err = FileNotFoundError(2, "No such file or directory", r"C:\Users\Jane Doe\Documents\x.gguf")
+    line = f"FileNotFoundError: {err}"
+    assert r"'C:\\Users\\Jane Doe\\Documents\\x.gguf'" in line          # 파이썬 repr — 구분자마다 역슬래시 두 개
+    diagnosis = dataclasses.replace(fd.spawn_failed("Main", line), evidence=[line])
+    with seeded as c:
+        c.app.state.supervisor._report_diagnosis(diagnosis)
+        files = _zip_files(c.get("/api/diagnostics/bundle"))
+    text = files["system.json"]
+    assert "Jane Doe" not in text
+    diag = json.loads(text)["server_status"]["diagnosis"]
+    assert set(diag) == {"code", "summary", "advice", "detail", "evidence", "action"}
+    assert "_i18n" not in json.dumps(diag)
+    assert diag["code"] == "spawn_failed" and diag["action"] == {"kind": "tab", "target": "library", "key": ""}
+    masked = r"'C:\\Users\\<사용자>\\Documents\\x.gguf'"            # 사용자 폴더 이름만 가리고 나머지 경로는 남긴다
+    assert diag["evidence"] == [f"FileNotFoundError: [Errno 2] No such file or directory: {masked}"]
+    assert masked in diag["detail"]
+    assert "Jane Doe" not in _all_text(files)
+
+
 def test_diag_log_file_tail_is_added_when_the_file_log_is_on(seeded):
     path = diag_log.log_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)

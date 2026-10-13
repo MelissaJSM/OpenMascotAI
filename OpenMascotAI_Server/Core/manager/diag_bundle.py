@@ -144,10 +144,27 @@ def _gpu_rows(gpus) -> list:
     return [{name: gpu.get(name) for name in _GPU_FIELDS if name in gpu} for gpu in (gpus or []) if isinstance(gpu, dict)]
 
 
+def _diagnosis_payload(diagnosis) -> dict | None:
+    """감독자 상태의 진단(supervisor.snapshot()["diagnosis"]) → 글자 값만 — code·summary·advice·detail·evidence·action.
+    번역 템플릿(*_i18n — 인자에 원문이 그대로 실린다)과 보고 번호(seq)는 싣지 않는다. action은 바로 가기(탭 id·설정 키·
+    설명서 경로)라 사용자 글이 없다.
+
+    글마다 사용자 폴더 이름을 JSON으로 쓰기 '전에' 가린다 — 파이썬 예외 원문은 경로를 repr로(구분자마다 역슬래시 두 개)
+    싣는데, json.dumps가 그것을 네 개로 바꾸면 마지막 가림(build_files의 _clean)의 규칙에 맞지 않아 이름이 샌다."""
+    if not isinstance(diagnosis, dict):
+        return None
+    action = diagnosis.get("action")
+    texts = {name: redact.mask_user_paths(str(diagnosis.get(name) or "")) for name in ("summary", "advice", "detail")}
+    return {"code": str(diagnosis.get("code") or ""), **texts,
+            "evidence": [redact.mask_user_paths(str(line)) for line in diagnosis.get("evidence") or []],
+            "action": dict(action) if isinstance(action, dict) else None}
+
+
 def _status_payload(status: dict) -> dict:
-    """감독자 상태 → 글자 값만(번역 템플릿 칸은 뺀다)."""
-    out = {k: v for k, v in (status or {}).items() if k != "llm_backend"}
-    backend = (status or {}).get("llm_backend") or {}
+    """감독자 상태 → 글자 값만(번역 템플릿 칸은 뺀다). 진단(diagnosis)은 _diagnosis_payload — 글자 값만·사용자 폴더 이름 가림."""
+    status = status or {}
+    out = {k: (_diagnosis_payload(v) if k == "diagnosis" else v) for k, v in status.items() if k != "llm_backend"}
+    backend = status.get("llm_backend") or {}
     out["llm_backend"] = {"active": backend.get("active"), "label": str(backend.get("label") or ""),
                           "reason": str(backend.get("reason") or "")}
     return out

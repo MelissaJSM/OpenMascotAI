@@ -1749,23 +1749,81 @@ def test_diagnosis_rides_on_the_status_snapshot_and_clears_on_user_stop(monkeypa
 
 
 def test_new_start_clears_the_previous_diagnosis(monkeypatch):
-    """[시작]을 다시 누르면 지난 진단부터 지운다 — 이번 기동이 새 진단을 남기지 않으면 문제 카드가 사라진다."""
+    """[시작]을 다시 누르면 지난 진단부터 지우고 바로 알린다 — 기동 단계가 처음 상태를 내보낼 때까지 지난 문제 카드가 남지
+    않게(검토 보강). 이번 기동이 새 진단을 남기지 않으면 문제 카드가 사라진다."""
     from Core.runtime import failure_diagnosis as fd
 
     async def run():
-        sup = Supervisor(_bus_with_loop(), workdir=".")
+        bus = _bus_with_loop()
+        q = bus.subscribe()
+        sup = Supervisor(bus, workdir=".")
         sup._report_diagnosis(fd.port_stuck(3545))
         assert sup.snapshot()["diagnosis"]["code"] == "port_stuck"
+        order = []                                     # 기동 중 발행(status의 진단 code)과 환경 준비의 순서 — 동기 기록
+        real_publish = bus.publish
+
+        def recording_publish(type_, payload):
+            if type_ == "status":
+                order.append(payload["diagnosis"] and payload["diagnosis"]["code"])
+            real_publish(type_, payload)
+        monkeypatch.setattr(bus, "publish", recording_publish)
         monkeypatch.setattr(sup, "_check_and_free_startup_ports", lambda: True)
-        monkeypatch.setattr(sup, "_prepare_environment", lambda: {})
+        monkeypatch.setattr(sup, "_prepare_environment", lambda: order.append("env") or {})
 
         async def no_llm(env, env_llm):
             return False
         monkeypatch.setattr(sup, "_start_llm", no_llm)
         await asyncio.wait_for(sup._start_locked(), timeout=30)
+        assert order == [None, "env"]                  # 기동 첫머리 — 기동 단계가 상태를 바꾸기 전에 '진단 없음'을 알렸다
+        while True:                                    # 구독자는 실패 때의 진단 뒤에 '진단 없음' status 이벤트를 받는다
+            ev = await asyncio.wait_for(q.get(), timeout=1)
+            if ev["type"] == "status" and ev["payload"]["diagnosis"] is None:
+                break
         return sup
 
     assert asyncio.run(run()).snapshot()["diagnosis"] is None
+
+
+def test_each_report_gets_its_own_seq():
+    """보고마다 번호(seq)가 바뀐다 — 같은 실패가 두 번 나도 웹이 '닫은 그 진단'과 '새로 난 진단'을 가른다(검토 보강)."""
+    from Core.runtime import failure_diagnosis as fd
+
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        sup._report_diagnosis(fd.port_stuck(3545))
+        first = sup.snapshot()["diagnosis"]
+        sup._report_diagnosis(fd.port_stuck(3545))
+        second = sup.snapshot()["diagnosis"]
+        assert isinstance(first["seq"], int) and isinstance(second["seq"], int) and second["seq"] != first["seq"]
+        assert {k: v for k, v in first.items() if k != "seq"} == {k: v for k, v in second.items() if k != "seq"}
+    asyncio.run(run())
+
+
+def test_a_failing_report_never_blocks_the_error_path(monkeypatch):
+    """진단 보고 자체가 터져도 예외를 밖으로 내지 않는다 — 실행 실패 처리(_spawn) 안에서 불리므로, 터지면 오류 표시·형제 정리를
+    건너뛴다(검토 보강). 못 만든 진단은 싣지 않는다 — 뒤의 발행(상태 스냅샷)이 그 진단 때문에 터지지 않게."""
+    class _Broken:
+        summary = advice = detail = "broken"
+        evidence = []
+
+        def to_payload(self):
+            raise RuntimeError("payload exploded")
+
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        _set_tts_mode(monkeypatch, 1)
+        monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
+        monkeypatch.setattr("Core.runtime.failure_diagnosis.spawn_failed", lambda name, error: _Broken())
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        assert await sup._spawn("llm", sys.executable, SLEEPER, ".", None)
+        with _capture_system_log() as records:
+            ok = await asyncio.wait_for(sup._spawn("main", "___no_such_program___", [], ".", None), timeout=20)
+        assert ok is False
+        assert not sup.procs["llm"].alive                     # 형제 정리까지 갔다
+        snap = sup.snapshot()
+        assert snap["overall"] == "오류 발생" and snap["error_hint"] is True and snap["diagnosis"] is None
+        assert any("[진단] 보고 실패" in m for m in _messages(records))
+    asyncio.run(run())
 
 
 # ── TTS 기동 크래시 1회 재시도 (보고서 D4) ─────────────────────────────────────
