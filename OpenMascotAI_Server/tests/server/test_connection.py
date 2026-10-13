@@ -3,8 +3,9 @@
 # 같은 client_id 재접속 레이스(스펙 2026-09-02 §4-5) — 옛 소켓 close, 뒤늦은 옛 disconnect가 새 등록을 지우지 않음.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
+import types
 
-from Core.server.connection import ConnectionManager, client_states
+from Core.server.connection import ConnectionManager, client_states, clean_name, is_loopback, resolve_kind
 
 
 class FakeWS:
@@ -57,3 +58,63 @@ def test_disconnect_without_socket_removes_current():
     asyncio.run(m.connect(ws, "c2"))
     m.disconnect("c2")                          # heartbeat_tick 경로(소켓 미지정)
     assert "c2" not in m.active and "c2" not in m.last_seen
+
+
+# ── 접속별 정보·snapshot(스펙 2026-10-13 §5) ──────────────────────────────────
+class FakeWSWithClient(FakeWS):
+    """Starlette WebSocket.client(Address) 흉내 — 등록부는 host만 본다."""
+
+    def __init__(self, host):
+        super().__init__()
+        self.client = types.SimpleNamespace(host=host, port=50000)
+
+
+def test_connect_records_name_kind_host_and_snapshot_lists_them_in_order():
+    m = ConnectionManager()
+    asyncio.run(m.connect(FakeWSWithClient("192.168.0.12"), "c-pc", name="SER8", kind="pc"))
+    asyncio.run(m.connect(FakeWSWithClient("127.0.0.1"), "c-here", name="DESKTOP-ABC", kind="pc"))
+    snap = m.snapshot()
+    assert [s["client_id"] for s in snap] == ["c-pc", "c-here"]                    # 접속 순
+    first, second = snap
+    assert first["name"] == "SER8" and first["kind"] == "pc" and first["host"] == "192.168.0.12" and first["local"] is False
+    assert second["name"] == "DESKTOP-ABC" and second["local"] is True
+    assert all(isinstance(s["age_sec"], int) and s["age_sec"] >= 0 for s in snap)
+    assert all(isinstance(s["connected_at"], float) for s in snap)
+
+
+def test_name_is_cleaned_and_capped():
+    assert clean_name("  My\tPC\x00  name ") == "MyPC name"      # 제어문자 제거·연속 공백 한 칸·앞뒤 공백 제거
+    assert clean_name("가" * 50) == "가" * 40                      # 40자 제한
+    assert clean_name(None) == "" and clean_name("\x01\x7f") == ""
+
+
+def test_kind_falls_back_to_client_id_prefix():
+    assert resolve_kind("pc", "x") == "pc" and resolve_kind(" GLASS ", "x") == "glass"
+    assert resolve_kind("", "glass-abc") == "glass"                 # 글래스는 아직 kind를 안 보낸다 — 접두사로
+    assert resolve_kind(None, "0123abcd") == "pc"                   # 옛 PC 클라(deviceUniqueIdentifier)
+    assert resolve_kind("toaster", "glass-1") == "glass" and resolve_kind("toaster", "c1") == "pc"
+
+
+def test_loopback_detection():
+    assert is_loopback("127.0.0.1") and is_loopback("127.5.5.5") and is_loopback("::1") and is_loopback("localhost")
+    assert is_loopback("::ffff:127.0.0.1")
+    assert not is_loopback("192.168.0.12") and not is_loopback("") and not is_loopback(None)
+
+
+def test_socket_without_client_address_has_empty_host_and_pc_fallback():
+    m = ConnectionManager()
+    asyncio.run(m.connect(FakeWS(), "c1"))                          # 기존 2인자 호출 그대로 동작
+    (s,) = m.snapshot()
+    assert s["host"] == "" and s["local"] is False and s["name"] == "" and s["kind"] == "pc"
+
+
+def test_reconnect_replaces_info_and_disconnect_clears_it():
+    m = ConnectionManager()
+    old, new = FakeWSWithClient("192.168.0.12"), FakeWSWithClient("192.168.0.30")
+    asyncio.run(m.connect(old, "c1", name="A", kind="pc"))
+    asyncio.run(m.connect(new, "c1", name="B", kind="pc"))
+    assert m.info["c1"]["name"] == "B" and m.info["c1"]["host"] == "192.168.0.30"
+    m.disconnect("c1", old)                      # 뒤늦은 옛 disconnect — 새 정보를 지우지 않는다
+    assert "c1" in m.info
+    m.disconnect("c1", new)
+    assert "c1" not in m.info and m.snapshot() == []
