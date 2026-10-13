@@ -86,6 +86,11 @@
       "ctx": ""
     },
     {
+      "ko": "'고급 설정 보기'를 저장하지 못했습니다: {0}",
+      "en": "Could not save 'Show advanced settings': {0}",
+      "ctx": ""
+    },
+    {
       "ko": "(.wav 파일)",
       "en": "(.wav file)",
       "ctx": ""
@@ -1898,6 +1903,11 @@
     {
       "ko": "고급 설정",
       "en": "Advanced settings",
+      "ctx": ""
+    },
+    {
+      "ko": "고급 설정 보기",
+      "en": "Show advanced settings",
       "ctx": ""
     },
     {
@@ -3873,6 +3883,11 @@
     {
       "ko": "성별",
       "en": "Gender",
+      "ctx": ""
+    },
+    {
+      "ko": "세부 조정·기록·진단 같은 고급 항목을 보이거나 숨깁니다. 누르면 바로 저장됩니다",
+      "en": "Shows or hides advanced items such as fine-tuning, logs and diagnostics. Saved as soon as you click",
       "ctx": ""
     },
     {

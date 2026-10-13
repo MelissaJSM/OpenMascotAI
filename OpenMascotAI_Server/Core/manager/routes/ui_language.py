@@ -2,7 +2,7 @@
 # Core/manager/routes/ui_language.py
 # GET/PUT /api/ui-language — 관리 패널 UI 언어(스펙 2026-09-15 ui-i18n §5-4). 설정 적용 흐름과 무관 — 재시작 없음.
 # GET/PUT /api/ui-view — '고급 설정 보기'(스펙 2026-10-13 control-panel-ui §7). 화면 표시만 바꾸고 바로 저장한다.
-# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 i18n 부트스트랩(i18n.js)과 언어 토글.
+# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 i18n 부트스트랩(i18n.js)·언어 토글·'고급 설정 보기' 스위치(view.js).
 # 저장소는 Core/runtime/ui_prefs.py(serverSettings와 별개 파일) — 클라이언트 앱 언어와도 독립이다.
 # EN: Read/write the web panel's UI language ("ko"/"en") and its "show advanced settings" switch via ui_prefs.
 #     Independent of server settings and of the desktop client; no restart involved.

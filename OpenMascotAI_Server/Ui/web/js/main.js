@@ -21,6 +21,7 @@ import { api } from "./api.js";
 import { connect, on } from "./ws.js";
 import * as dirty from "./dirty.js";
 import * as docs from "./docs.js";
+import * as view from "./view.js";
 import { notify } from "./notice.js";
 import { reloadPage, reloadState } from "./reload.js";
 import * as monitoring from "./tabs/monitoring.js";
@@ -95,6 +96,12 @@ function activeTab() {
 
 document.querySelectorAll(".nav-btn").forEach((btn) => {
   btn.addEventListener("click", () => showTab(btn.dataset.tab));
+});
+
+// '고급 설정 보기'를 끄면 고급 전용 탭 버튼이 사라진다 — 그 탭을 보던 중이었으면 첫 탭으로 옮긴다(스펙 2026-10-13 control-panel-ui §7).
+window.addEventListener("oma:view-changed", () => {
+  const btn = document.querySelector(".nav-btn.active");
+  if (btn && btn.getClientRects().length === 0) showTab("monitoring");
 });
 
 // ── 설정 적용 버튼 (스펙 2026-09-07 apply-dirty-indicator §3-2·§3-3) ──────────
@@ -527,6 +534,8 @@ function showTabFailure(name, err) {
 async function boot() {
   await loadI18n();            // 탭 DOM이 그려지기 전에 표를 올린다(스펙 §5-3)
   docs.install();              // 탭별 설명서 링크 — 언어만 있으면 되므로 설정 조회보다 먼저(조회 실패에도 링크는 산다)
+  view.install();              // '고급 설정 보기' 스위치(스펙 2026-10-13 control-panel-ui §7) — 누르면 바로 저장
+  await view.load();           // 저장값(또는 주소창 ?view=)으로 <body>.show-advanced를 맞춘다 — 탭을 그리기 전에
   let state;
   let config;
   try {

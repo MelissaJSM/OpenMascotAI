@@ -142,7 +142,7 @@ def test_character_tab_has_no_legacy_variable_hint():
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
     for rel in ("api.js", "dirty.js", "docs.js", "main.js", "reload.js", "service_state.js", "notice.js", "num_field.js",
-                "filepicker.js", "gpu_util.js", "redact.js", "download.js", "modal.js", "levels.js",
+                "filepicker.js", "gpu_util.js", "redact.js", "download.js", "modal.js", "levels.js", "view.js",
                 "tabs/asr.js", "tabs/character.js", "tabs/character/profiles.js", "tabs/library.js", "tabs/llm.js",
                 "tabs/llm/api_view.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
                 "tabs/memory.js", "tabs/monitoring.js", "tabs/monitoring/remote.js", "tabs/monitoring/panel_prefs.js",
@@ -1745,3 +1745,23 @@ def test_levels_cover_every_setting_key():
     assert len(keys) == len(set(keys)), "LEVELS에 같은 키가 두 번 있음"
     expected = set(config_service.SETTING_APPLY)
     assert set(keys) == expected, (f"빠짐 {sorted(expected - set(keys))} / 남음 {sorted(set(keys) - expected)} — Ui/web/js/levels.js에 단계를 넣으세요")
+
+
+def test_view_switch_contract():
+    """'고급 설정 보기'(스펙 2026-10-13 control-panel-ui §7) — 스위치는 언어 토글 바로 위, 바로 저장(/api/ui-view),
+    주소창 ?view= 지정 창은 저장하지 않음, 꺼져 있으면 CSS가 data-level="advanced"를 숨김, 부팅은 번역 표 다음."""
+    with open(os.path.join(WEB, "..", "index.html"), encoding="utf-8") as f:
+        html = f.read()
+    assert html.index('id="view-btn"') < html.index('id="lang-btn"'), "스위치는 언어 토글 바로 위"
+    assert "고급 설정 보기" in html
+    view = _read("view.js")
+    for needle in ('"/api/ui-view"', "export function viewFromQuery", '"show-advanced"', '"oma:view-changed"',
+                   "if (pinned) return;", "export async function load", "export function install"):
+        assert needle in view, f"view.js에 {needle} 누락"
+    css = _read_css("style.css")
+    assert re.search(r'body:not\(\.show-advanced\)\s*\[data-level="advanced"\]\s*\{\s*display:\s*none\s*!important;', css), \
+        "고급 항목 숨김 CSS 누락"
+    main = _read("main.js")
+    assert 'import * as view from "./view.js";' in main
+    assert main.index("await loadI18n()") < main.index("await view.load()"), "번역 표가 먼저"
+    assert "view.install()" in main and '"oma:view-changed"' in main
