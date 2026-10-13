@@ -51,6 +51,8 @@ The client and server talk over the network even on the same machine. Traffic in
 
 **On a fresh install, 3545 and 3546 also accept only this computer.** To keep the server on one computer and show the character on another, allow other devices in the control panel; with an access token set, only devices that know the token can connect. Installs carried over from an earlier version keep their saved setting and stay open to the same network, so on public Wi-Fi turn the access token on or stop the server. The control panel only ever opens on this computer.
 
+When it connects, the client sends the server a device identifier together with the **computer name**. The computer name exists so the **Connected:** line on the control panel's Monitoring tab can show which device is attached; the server keeps it only while the connection is alive.
+
 A few more things are blocked.
 
 - **Requests sent by web pages.** If another site you opened in a browser sends a write request to the main server (3545) or tries to connect over WebSocket, it is refused. Such a request that states its origin (Origin) is accepted only from this computer's control panel. The control panel answers only when opened through this computer's address (`127.0.0.1`, `localhost`).
