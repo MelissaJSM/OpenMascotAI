@@ -21,8 +21,9 @@
 #     Created by downloads.DownloadManager; ArchiveJob is reused by update/service.py.
 #
 # download_progress 이벤트 payload (모든 잡이 같은 키 집합을 발행한다):
-#   key, running, done, error, error_code, pct, received, total, speed_bps, eta_s,
+#   key, running, done, error, error_code, tech, pct, received, total, speed_bps, eta_s,
 #   status_text, status_text_i18n, disabled, available, installed, size_bytes
+# tech는 실패 사유 원문(예외 이름·HTTP 상태 — 웹 '▸ 자세히', 스펙 2026-10-13 control-panel-ui §6-2) — 다음 실행이 지운다.
 # ──────────────────────────────────────────────────────────────────────────────
 import hashlib
 import logging
@@ -36,7 +37,7 @@ import Core.runtime.server_config as server_config
 from Core.LlamaCpp import binaries
 from Core.manager import verify_cache
 from Core.runtime import essential_check, fs_retry
-from Core.runtime.ui_text import exc_text, ui_fields, ui_str, ui_text
+from Core.runtime.ui_text import ui_fields, ui_str, ui_text
 # HTTP 헬퍼는 download_http.py에 있지만 여기 모듈 전역으로 다시 바인딩한다 — 잡 클래스가
 # bare 이름으로 호출하고, 테스트가 이 모듈의 이름(jobs.http_get_stream·free_bytes 등)을 monkeypatch한다.
 from Core.manager.download_http import (
@@ -52,30 +53,28 @@ HASH_CHUNK = 1 << 20                                   # 해시 계산 읽기 �
 MAX_RETRIES = 2                                        # 네트워크 오류 자동 재시도 횟수(보고서 D17)
 RETRY_BACKOFF_S = 2.0                                  # 첫 재시도 전 대기(초) — 다음은 두 배(지수 백오프)
 DISK_MARGIN = 32 * 1024 ** 2                           # 여유 공간 판정에 더하는 여유분 — 파일 시스템 오버헤드
-NOT_UPLOADED_TEXT = ui_str("상태: 미업로드 (아직 다운로드할 수 없습니다)")   # 리포 ID 미채움 항목 공통 안내
+NOT_UPLOADED_TEXT = ui_str("상태: 준비 중 — 아직 받을 수 있는 파일이 올라오지 않았습니다")   # 리포 ID 미채움 항목 공통 안내(웹 library.js와 같은 원문)
 _CANCELLED = "사용자에 의해 취소됨"   # loc-ignore — 내부 신호(InterruptedError 메시지, _on_cancelled가 보고)
 
 # 실패 코드 → 상태 줄(고정 문구). 앞 넷은 웹 library.js DOWNLOAD_ERROR_TEXT와 같은 원문이다(번역 키를 함께 쓴다).
-# 알 수 없는 오류(unknown)는 여기 없고 예외 이름을 끼운 "상태: 에러 ({0})"를 쓴다(error_status).
+# 알 수 없는 오류(unknown)는 _UNKNOWN_STATUS — 예외 이름은 기본 화면 문구에 넣지 않고 run()이 tech로 싣는다(스펙 §6-2).
 _ERROR_STATUS = {
     "network": ui_str("상태: 연결 실패 — 인터넷 연결을 확인하고 다시 시도하세요"),
     "timeout": ui_str("상태: 시간 초과 — 잠시 뒤 다시 시도하세요"),
     "disk_full": ui_str("상태: 저장 공간 부족 — 공간을 비운 뒤 다시 시도하세요"),
     "permission": ui_str("상태: 권한 없음 — 폴더 쓰기 권한을 확인하세요"),
     "not_found": ui_str("상태: 받을 파일을 찾지 못했습니다 — 잠시 뒤 다시 시도하거나 서버를 업데이트하세요"),
-    "verify_failed": ui_str("상태: 받은 파일 검증 실패 — 다시 시도하세요"),
+    "verify_failed": ui_str("상태: 받은 파일이 올바르지 않습니다 — 다시 시도하세요"),
 }
+_UNKNOWN_STATUS = ui_str("상태: 받지 못했습니다 — 잠시 뒤 다시 시도하세요")
 
 
 def error_status(code: str, exc: BaseException) -> dict:
     """실패 → 상태 줄 dict(status_text·status_text_i18n). DownloadError가 든 상태(숫자를 넣은 공간 부족 등)가 있으면
-    그것, 없으면 코드별 고정 문구, 알 수 없는 오류는 예외 이름을 끼운 "상태: 에러 ({0})"(문의할 때 단서)."""
+    그것, 없으면 코드별 고정 문구, 알 수 없는 오류는 _UNKNOWN_STATUS — 문의할 때 단서인 사유 원문은 run()이 tech로 싣는다."""
     if isinstance(exc, DownloadError) and exc.status:
         return dict(exc.status)
-    text = _ERROR_STATUS.get(code)
-    if text:
-        return {"status_text": text, "status_text_i18n": None}
-    return ui_fields("status_text", "상태: 에러 ({0})", type(exc).__name__)
+    return {"status_text": _ERROR_STATUS.get(code) or _UNKNOWN_STATUS, "status_text_i18n": None}
 
 
 def _log_reason(exc: BaseException) -> str:
@@ -201,7 +200,7 @@ class BaseJob:
         self.disabled = False          # 이 OS에서 받을 수 없는 항목 (원본의 버튼 비활성)
         # error_code: 실패 사유 코드(download_http.ERROR_CODES, 웹 문구 표). available: 받을 곳이 정해졌는가(리포 ID가
         # 빈 미업로드 항목은 False). installed·size_bytes: 설치 여부·용량(모르면 None) — DownloadManager.snapshot이 채운다.
-        self.last: dict = {"key": key, "running": False, "done": False, "error": None, "error_code": None,
+        self.last: dict = {"key": key, "running": False, "done": False, "error": None, "error_code": None, "tech": None,
                            "pct": 0, "received": 0, "total": 0, "speed_bps": None,
                            "eta_s": None, **ui_fields("status_text", "상태: 대기"), "disabled": False,
                            "available": True, "installed": None, "size_bytes": None}
@@ -265,7 +264,8 @@ class BaseJob:
         기동 핸드셰이크는 락으로 묶어 두 스레드가 같은 잡을 동시에 시작하지 못하게 한다.
         취소 플래그는 running=True보다 먼저 지운다 — 순서가 반대면 running을 보고
         들어온 cancel()이 곧바로 지워져 유실된다. 실패는 사람 말 상태 줄 + error_code(웹 문구 표)로 보고하고,
-        error에는 예외 이름을 남긴다(로그·문의용). 끝나면 설치 여부·용량을 다시 본다(웹 U5).
+        error에는 예외 이름, tech에는 사유 원문(_log_reason — HTTP 상태는 번호만)을 남긴다(로그·'▸ 자세히'·문의용).
+        끝나면 설치 여부·용량을 다시 본다(웹 U5).
         """
         with self._start_lock:
             if self.running or self.disabled:
@@ -277,7 +277,7 @@ class BaseJob:
         self._parts, self._made_dirs, self._made_files = set(), [], set()
         self._last_t = None
         self._last_bytes = 0
-        self.report(running=True, done=False, error=None, error_code=None, pct=0,
+        self.report(running=True, done=False, error=None, error_code=None, tech=None, pct=0,
                     received=0, total=0, speed_bps=None, eta_s=None)
         try:
             self._run()
@@ -290,7 +290,7 @@ class BaseJob:
             else:
                 logger.warning(f"[다운로드] '{self.key}' 실패 ({code}) — {_log_reason(e)}")
             self._on_error(e)
-            self.report(error=type(e).__name__, error_code=code, **error_status(code, e))
+            self.report(error=type(e).__name__, error_code=code, tech=_log_reason(e), **error_status(code, e))
         finally:
             self.running = False
             self.report(running=False, **self._safe_install_state())
@@ -309,8 +309,8 @@ class BaseJob:
                 self._cleanup_cancelled()
             self.report(**self._cancelled_status(), pct=0, received=0, speed_bps=None, eta_s=None)
         except Exception as e:
-            self.report(**ui_fields("status_text", "상태: 취소됨 (삭제 실패: {0})", e), pct=0, received=0,
-                        speed_bps=None, eta_s=None)
+            self.report(**ui_fields("status_text", "상태: 취소됨 — 받던 파일 일부를 지우지 못했습니다"),
+                        tech=f"{type(e).__name__}: {e}", pct=0, received=0, speed_bps=None, eta_s=None)
 
     def _cleanup_cancelled(self):
         """사용자 취소 정리 — 이번 실행이 만들거나 이어받던 .part를 지우고, 이번 실행이 만든 폴더가 비었으면 안쪽부터 치운다.
@@ -831,10 +831,12 @@ class ArchiveJob(BaseJob):
                     raise RuntimeError(ui_text("최신 릴리즈 URL을 얻지 못했습니다"))
             except Exception as e:
                 logger.warning(f"[다운로드] 최신 버전 확인 실패: {type(e).__name__}: {e}")
-                # RuntimeError는 우리 코드의 진단 메시지(자산 없음 등) — 그대로 노출.
-                # 그 외(네트워크 계열)는 일반 안내로 뭉뚱그린다.
-                reason = exc_text(e) if isinstance(e, RuntimeError) else ui_text("네트워크를 확인하세요")
-                self.report(**ui_fields("status_text", "상태: 최신 버전 확인 실패 — {0}", reason))
+                # RuntimeError는 우리 코드의 진단 메시지(릴리스에 자산 없음 등) — 아직 받을 새 버전이 없다는 뜻이다. 그 외(네트워크
+                # 계열)는 연결 문제다. 사유 원문은 기본 화면 문구에 넣지 않고 tech로 싣는다(스펙 2026-10-13 control-panel-ui §6-2).
+                status = (ui_fields("status_text", "상태: 지금 받을 수 있는 새 버전을 찾지 못했습니다 — 잠시 뒤 다시 시도하세요")
+                          if isinstance(e, RuntimeError)
+                          else ui_fields("status_text", "상태: 새 버전을 확인하지 못했습니다 — 인터넷 연결을 확인하세요"))
+                self.report(tech=_log_reason(e), **status)
                 return
             self.filename = self.url.rsplit("/", 1)[-1]
             self.archive_path = os.path.join(self.save_dir, self.filename)
@@ -1020,7 +1022,7 @@ class CudaReleaseJob(ArchiveJob):
         if not self._ready(self.cudart_path):
             self._cudart_phase = True
             self._last_t, self._last_bytes = None, 0       # 속도 계산을 두 번째 파일 기준으로
-            self.report(**ui_fields("status_text", "상태: CUDA 런타임(cudart) 다운로드 중..."),
+            self.report(**ui_fields("status_text", "상태: NVIDIA 전용 추가 파일 받는 중..."),
                         pct=0, received=0, total=0, speed_bps=None, eta_s=None)
             self._receive(cudart_url, self.cudart_path)
 

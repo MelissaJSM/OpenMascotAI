@@ -277,7 +277,7 @@ def test_hf_job_reports_missing_repo_id():
     job = HfRepoJob(bus=bus, key="Gemma4_e2b", repo_id="", save_dir="X:/nope")
     job.run()
     last = bus.events[-1][1]
-    assert last["running"] is False and "미업로드" in last["status_text"]
+    assert last["running"] is False and "준비 중" in last["status_text"]
 
 
 def test_hf_job_downloads_files(tmp_path, monkeypatch):
@@ -1069,7 +1069,8 @@ def test_hf_job_reports_error_when_raise_for_status_fails(tmp_path, monkeypatch)
 
     last = bus.events[-1][1]
     assert last["error"] == "HTTPStatusError"
-    assert "에러" in last["status_text"] and last["done"] is False
+    assert last["status_text"] == "상태: 받지 못했습니다 — 잠시 뒤 다시 시도하세요" and last["done"] is False
+    assert last["tech"] == "HTTPStatusError: 404"             # 사유 원문은 '▸ 자세히'로(스펙 2026-10-13 §6-2)
 
 
 def test_archive_job_reports_error_on_network_failure(tmp_path, monkeypatch):
@@ -1085,30 +1086,32 @@ def test_archive_job_reports_error_on_network_failure(tmp_path, monkeypatch):
     assert last["status_text"] == "상태: 연결 실패 — 인터넷 연결을 확인하고 다시 시도하세요"
 
 
-def test_status_text_i18n_template_then_reset_by_fixed_report(tmp_path, monkeypatch):
-    """값이 끼는 상태 문구는 status_text_i18n 템플릿을 싣고, 이어진 고정 문구 보고가 그것을 None으로 되돌린다
-    (report가 self.last에 병합하므로 옛 템플릿이 남으면 받는 쪽이 이전 문구로 번역한다 — 계획 Task 22).
-    알 수 없는 오류는 예외 이름을 끼운 "상태: 에러 ({0})"로 남는다."""
+def test_unknown_failure_keeps_the_reason_in_tech_and_the_next_run_clears_it(tmp_path, monkeypatch):
+    """알 수 없는 오류의 상태 줄은 쉬운 말(예외 이름 없음)이고 사유 원문은 tech로 싣는다(웹 '▸ 자세히', 스펙 2026-10-13
+    control-panel-ui §6-2). 다음 실행이 tech를 지우고, 고정 문구 보고는 status_text_i18n을 None으로 둔다(report가 self.last에
+    병합하므로 옛 값이 남으면 받는 쪽이 이전 문구를 보인다 — 계획 Task 22)."""
     def boom(url):
         raise ValueError("odd payload")
     monkeypatch.setattr(dl, "http_get_stream", boom)
     bus = FakeBus()
     job = ArchiveJob(bus=bus, key="G", url="http://x/a.zip", save_dir=str(tmp_path),
                      already_installed=lambda: False)
-    assert job.last["status_text_i18n"] is None          # 초기 "상태: 대기"
+    assert job.last["status_text_i18n"] is None and job.last["tech"] is None     # 초기 "상태: 대기"
     job.run()
     last = bus.events[-1][1]
-    assert last["status_text_i18n"] == {"tpl": "상태: 에러 ({0})", "args": ["ValueError"]}
-    assert last["error_code"] == "unknown"
+    assert last["status_text"] == "상태: 받지 못했습니다 — 잠시 뒤 다시 시도하세요" and last["status_text_i18n"] is None
+    assert last["error_code"] == "unknown" and last["tech"] == "ValueError: odd payload"
 
     job.already_installed = lambda: True
     job.run()
     last = bus.events[-1][1]
     assert last["status_text"] == "상태: 이미 설치됨" and last["status_text_i18n"] is None
+    assert last["tech"] is None
 
 
-def test_latest_release_failure_nests_reason_template(tmp_path):
-    """최신 버전 확인 실패 사유(ui_text RuntimeError)는 status_text_i18n args에 중첩 템플릿으로 실린다."""
+def test_latest_release_failure_says_what_happened_and_keeps_the_reason_in_tech(tmp_path):
+    """최신 버전 확인 실패 — 우리 진단(RuntimeError: 릴리스에 자산 없음 등)은 "지금 받을 새 버전이 없다", 그 밖(네트워크)은
+    "확인하지 못했다 — 인터넷 연결"로 가른다. 사유 원문(CUDA 줄 이름 등)은 기본 화면 문구가 아니라 tech에 싣는다."""
     from Core.runtime.ui_text import ui_text
 
     def provider():
@@ -1116,15 +1119,14 @@ def test_latest_release_failure_nests_reason_template(tmp_path):
     bus = FakeBus()
     ArchiveJob(bus=bus, key="L", save_dir=str(tmp_path), url_provider=provider).run()
     last = bus.events[-1][1]
-    assert last["status_text"] == "상태: 최신 버전 확인 실패 — 이번 릴리즈(b1)에 CUDA 13.3 자산이 없습니다"
-    assert last["status_text_i18n"] == {"tpl": "상태: 최신 버전 확인 실패 — {0}",
-                                        "args": [{"tpl": "이번 릴리즈({0})에 {1} 자산이 없습니다",
-                                                  "args": ["b1", "CUDA 13.3"]}]}
+    assert last["status_text"] == "상태: 지금 받을 수 있는 새 버전을 찾지 못했습니다 — 잠시 뒤 다시 시도하세요"
+    assert last["status_text_i18n"] is None
+    assert last["tech"] == "RuntimeError: 이번 릴리즈(b1)에 CUDA 13.3 자산이 없습니다"
     job = ArchiveJob(bus=FakeBus(), key="N", save_dir=str(tmp_path),
                      url_provider=lambda: (_ for _ in ()).throw(OSError("dns")))
     job.run()
-    assert job.last["status_text_i18n"] == {"tpl": "상태: 최신 버전 확인 실패 — {0}",
-                                            "args": [{"tpl": "네트워크를 확인하세요", "args": []}]}
+    assert job.last["status_text"] == "상태: 새 버전을 확인하지 못했습니다 — 인터넷 연결을 확인하세요"
+    assert job.last["tech"] == "OSError: dns"
 
 
 def test_archive_job_midstream_error_leaves_retryable_state(tmp_path, monkeypatch):

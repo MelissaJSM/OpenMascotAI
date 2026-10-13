@@ -39,6 +39,7 @@ def _load_script(name: str, rel: str):
 
 GATE = _load_script("check_simple_view", "scripts/ui/check_simple_view.py")
 TERMS = GATE.load_terms()
+SCAN = _load_script("i18n_scan", "scripts/i18n/i18n_scan.py")
 EN = {e["ko"]: e["en"] for e in json.loads(EN_TABLE.read_text(encoding="utf-8"))["entries"] if not e.get("ctx")}
 
 
@@ -112,4 +113,36 @@ def test_diagnosis_basic_text_has_no_dev_terms():
     for where, d in _diagnoses():
         problems += _check(f"{where}/summary", d.summary)
         problems += _check(f"{where}/advice", d.advice)
+    assert not problems, "\n".join(problems)
+
+
+# ── 파일 단위(스펙 §6-2) — 화면 문구(ui_str·ui_fields·ui_text 리터럴)를 번역 추출기와 같은 규칙으로 모은다 ──────────
+# BASIC_VIEW_FILES: 파일 → 기본 화면에 나오지 않아 빼는 문구(이유는 주석에). 나머지 화면 문구는 전부 검사한다.
+# BASIC_VIEW_ONLY: 화면 문구 대부분이 고급(개발자 도구 등)인 파일 → 검사할 기본 화면 문구만.
+BASIC_VIEW_FILES = {
+    "Core/manager/download_jobs.py": set(),
+    "Core/manager/downloads.py": set(),
+}
+BASIC_VIEW_ONLY: dict = {}
+
+
+def _file_keys(rel: str) -> set:
+    """서버 파일의 화면 문구 키 — i18n_scan.scan_python(번역 게이트와 같은 추출 규칙, 한글이 든 리터럴만)."""
+    path = SERVER_DIR / rel
+    scan = SCAN.scan_python(f"OpenMascotAI_Server/{rel}", path.read_text(encoding="utf-8"), False)
+    return {key.ko for key in scan.keys}
+
+
+def test_basic_view_files_have_no_dev_terms():
+    """기본 화면에 나오는 서버 문구(다운로드·업데이트·컨셉·데이터·연결 확인·준비 상태·메모리 예상)에 금지어가 없다 — 한국어·영어.
+    빼기·고르기 목록이 코드에 없는 문구를 가리키면 실패한다(문구를 고치며 목록을 빠뜨리지 않게)."""
+    problems = []
+    for rel, skip in BASIC_VIEW_FILES.items():
+        keys = _file_keys(rel)
+        problems += [f"{rel}: 빼기 목록에만 있는 문구 {k!r}" for k in sorted(skip - keys)]
+        problems += [p for k in sorted(keys - skip) for p in _check(rel, k)]
+    for rel, only in BASIC_VIEW_ONLY.items():
+        keys = _file_keys(rel)
+        problems += [f"{rel}: 고르기 목록에만 있는 문구 {k!r}" for k in sorted(only - keys)]
+        problems += [p for k in sorted(only & keys) for p in _check(rel, k)]
     assert not problems, "\n".join(problems)

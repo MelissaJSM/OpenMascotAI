@@ -2446,11 +2446,6 @@
       "ctx": ""
     },
     {
-      "ko": "네트워크를 확인하세요",
-      "en": "check your network connection",
-      "ctx": ""
-    },
-    {
       "ko": "노출 중",
       "en": "In prompt",
       "ctx": ""
@@ -3651,8 +3646,8 @@
       "ctx": ""
     },
     {
-      "ko": "상태: CUDA 런타임(cudart) 다운로드 중...",
-      "en": "Status: downloading CUDA runtime (cudart)...",
+      "ko": "상태: NVIDIA 전용 추가 파일 받는 중...",
+      "en": "Status: downloading the extra NVIDIA-only files...",
       "ctx": ""
     },
     {
@@ -3681,11 +3676,6 @@
       "ctx": ""
     },
     {
-      "ko": "상태: 다운로드 완료 — 설치 보류 (로그를 확인하세요)",
-      "en": "Status: download complete - installation on hold (check the log)",
-      "ctx": ""
-    },
-    {
       "ko": "상태: 다운로드 완료!",
       "en": "Status: download complete!",
       "ctx": ""
@@ -3706,23 +3696,33 @@
       "ctx": ""
     },
     {
-      "ko": "상태: 미업로드 (아직 다운로드할 수 없습니다)",
-      "en": "Status: not uploaded (can't be downloaded yet)",
-      "ctx": ""
-    },
-    {
-      "ko": "상태: 받은 파일 검증 실패 — 다시 시도하세요",
-      "en": "Status: the downloaded file failed verification - try again",
-      "ctx": ""
-    },
-    {
       "ko": "상태: 받은 파일 확인 중...",
       "en": "Status: checking the downloaded file...",
       "ctx": ""
     },
     {
+      "ko": "상태: 받은 파일을 확인하지 못해 설치를 미뤘습니다 — 다시 받아 보세요",
+      "en": "Status: couldn't verify the downloaded file, so installation was postponed - try downloading again",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 받은 파일이 올바르지 않습니다 — 다시 시도하세요",
+      "en": "Status: the downloaded file is not valid - please try again",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 받을 파일을 찾지 못했습니다 — 잠시 뒤 다시 시도하거나 서버를 업데이트하세요",
       "en": "Status: couldn't find the file to download - try again later or update the server",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 받지 못했습니다 — 잠시 뒤 다시 시도하세요",
+      "en": "Status: couldn't download - please try again in a moment",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 새 버전을 확인하지 못했습니다 — 인터넷 연결을 확인하세요",
+      "en": "Status: couldn't check for a new version - check your internet connection",
       "ctx": ""
     },
     {
@@ -3821,8 +3821,8 @@
       "ctx": ""
     },
     {
-      "ko": "상태: 최신 버전 확인 실패 — {0}",
-      "en": "Status: couldn't check for the latest version - {0}",
+      "ko": "상태: 지금 받을 수 있는 새 버전을 찾지 못했습니다 — 잠시 뒤 다시 시도하세요",
+      "en": "Status: no new version is available to download right now - please try again later",
       "ctx": ""
     },
     {
@@ -3841,8 +3841,8 @@
       "ctx": ""
     },
     {
-      "ko": "상태: 취소됨 (삭제 실패: {0})",
-      "en": "Status: canceled (couldn't delete: {0})",
+      "ko": "상태: 취소됨 — 받던 파일 일부를 지우지 못했습니다",
+      "en": "Status: canceled - some partly downloaded files couldn't be deleted",
       "ctx": ""
     },
     {

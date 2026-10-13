@@ -183,7 +183,7 @@ class DownloadManager:
                 logger.warning(
                     f"[다운로드] 즉시 해제 생략 — 받은 파일이 최신 빌드로 "
                     f"인식되지 않음 (기대 {build!r}, 인식 {found.build if found else None!r})")
-                job.report(**ui_fields("status_text", "상태: 다운로드 완료 — 설치 보류 (로그를 확인하세요)"))
+                job.report(**ui_fields("status_text", "상태: 받은 파일을 확인하지 못해 설치를 미뤘습니다 — 다시 받아 보세요"))
                 return
 
             job.report(**ui_fields("status_text", "상태: 해제 중..."))
@@ -261,7 +261,7 @@ class DownloadManager:
                 logger.warning(
                     f"[다운로드] 즉시 해제 생략 — 받은 파일이 최신 {backend.label} 빌드로 "
                     f"인식되지 않음 (기대 {resolved.get('build')!r}, 인식 {seen!r})")
-                job.report(**ui_fields("status_text", "상태: 다운로드 완료 — 설치 보류 (로그를 확인하세요)"))
+                job.report(**ui_fields("status_text", "상태: 받은 파일을 확인하지 못해 설치를 미뤘습니다 — 다시 받아 보세요"))
                 return
 
             job.report(**ui_fields("status_text", "상태: 해제 중..."))

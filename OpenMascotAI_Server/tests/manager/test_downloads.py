@@ -264,12 +264,12 @@ def test_hf_repo_job_cancel_never_touches_files_it_did_not_create(tmp_path):
 
 def test_snapshot_payloads_share_one_key_set(tmp_path):
     """행마다 필드가 다르면 프런트가 .get 방어를 강요당한다 — 키 집합을 균질하게 유지.
-    error_code(D17)·available·installed·size_bytes(R3, 웹 W2 U5)도 모든 행에 같이 실린다."""
+    error_code(D17)·available·installed·size_bytes(R3, 웹 W2 U5)·tech(실패 원문, 스펙 2026-10-13 §6-2)도 모든 행에 같이 실린다."""
     mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
     key_sets = {frozenset(payload) for payload in mgr.snapshot().values()}
 
     assert len(key_sets) == 1
-    assert {"key", "running", "done", "error", "error_code", "pct", "received", "total",
+    assert {"key", "running", "done", "error", "error_code", "tech", "pct", "received", "total",
             "speed_bps", "eta_s", "status_text", "status_text_i18n", "disabled",
             "available", "installed", "size_bytes"} == set(next(iter(key_sets)))
 
@@ -313,7 +313,7 @@ def test_latest_release_fetch_failure_reports_status(tmp_path, monkeypatch):
 
     mgr.get("LlamaCpp").run()
 
-    assert "최신 버전 확인 실패" in bus.events[-1][1]["status_text"]
+    assert "새 버전을 확인하지 못했습니다" in bus.events[-1][1]["status_text"]
 
 
 def test_latest_release_installs_immediately_and_cleans_old(tmp_path, monkeypatch):
@@ -357,7 +357,7 @@ def test_latest_release_holds_install_when_build_not_recognized(tmp_path, monkey
 
     assert os.path.exists(old)                                  # 구버전 보존
     assert not os.path.isdir(os.path.join(save_dir, "bin"))     # 해제도 하지 않는다
-    assert "설치 보류" in bus.events[-1][1]["status_text"]
+    assert "설치를 미뤘습니다" in bus.events[-1][1]["status_text"]
 
 
 def test_latest_release_holds_install_when_archive_corrupt(tmp_path, monkeypatch):
@@ -382,7 +382,7 @@ def test_latest_release_holds_install_when_archive_corrupt(tmp_path, monkeypatch
     assert os.path.exists(corrupt)                              # 받은 파일은 남는다
     assert os.path.exists(old)                                  # 구버전 보존
     assert not os.path.isdir(os.path.join(save_dir, "bin"))     # 해제도 하지 않는다
-    assert "설치 보류" in bus.events[-1][1]["status_text"]
+    assert "설치를 미뤘습니다" in bus.events[-1][1]["status_text"]
 
 
 def test_latest_release_keeps_archive_when_install_fails(tmp_path, monkeypatch):
@@ -789,8 +789,8 @@ def test_cuda_job_missing_cudart_asset_fails_before_download(tmp_path, monkeypat
 
     job.run()
 
-    text = bus.events[-1][1]["status_text"]
-    assert "최신 버전 확인 실패" in text and "cudart" in text
+    last = bus.events[-1][1]
+    assert "새 버전을 찾지 못했습니다" in last["status_text"] and "cudart" in last["tech"]
 
 
 def test_cuda_job_reuses_existing_cudart(tmp_path, monkeypatch):
@@ -860,7 +860,7 @@ def test_cuda_job_progress_resets_between_files(tmp_path, monkeypatch):
     job.run()
 
     payloads = [p for _, p in bus.events]
-    i = next(i for i, p in enumerate(payloads) if "cudart" in p["status_text"])
+    i = next(i for i, p in enumerate(payloads) if "추가 파일" in p["status_text"])
     assert any(p["total"] == len(_cuda_body()) for p in payloads[:i])   # 본체 단계는 본체 크기
     reset = payloads[i]
     assert (reset["total"], reset["received"], reset["pct"]) == (0, 0, 0)
