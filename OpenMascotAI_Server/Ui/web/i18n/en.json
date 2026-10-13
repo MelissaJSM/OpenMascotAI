@@ -2121,8 +2121,8 @@
       "ctx": ""
     },
     {
-      "ko": "그 파일을 쓰는 다른 프로그램(백신 포함)을 닫은 뒤 서버를 다시 켜 보세요. 계속되면 관리 패널을 관리자 권한으로 실행해 보세요",
-      "en": "Close other programs using the file (including antivirus), then start the server again. If it keeps happening, run the control panel as administrator",
+      "ko": "그 파일을 쓰는 다른 프로그램(백신 포함)을 닫은 뒤 서버를 다시 켜 보세요. 계속되면 관리 패널을 관리자 권한으로 실행해 보세요. 어떤 파일인지는 '자세히'에서 확인하세요",
+      "en": "Close other programs using the file (including antivirus), then start the server again. If it keeps happening, run the control panel as administrator. Open Details to see which file it is",
       "ctx": ""
     },
     {

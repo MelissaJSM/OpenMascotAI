@@ -459,7 +459,7 @@ def _launch_diagnoses():
     """기동 진단 전부 — 이름을 아는·모르는 포트 점유와 합친 모델의 세 상태까지 변형별로 하나씩."""
     from types import SimpleNamespace
     holders = [SimpleNamespace(name="foo.exe", pid=4321)]
-    unnamed = [SimpleNamespace(name=process_utils._UNKNOWN_NAME, pid=77)]
+    unnamed = [SimpleNamespace(name=process_utils.UNKNOWN_PROCESS_NAME, pid=77)]
     return [fd.port_held(3545, holders), fd.port_held(3545, unnamed), fd.port_stuck(3545), fd.port_stuck(None),
             fd.engine_unavailable("x"), fd.asr_engine_unavailable("y"), fd.model_files_invalid("z"),
             fd.asr_model_missing("C:/m.gguf"), fd.spawn_failed("LLM", "OSError: boom"),
@@ -491,20 +491,23 @@ def test_port_held_names_programs_plainly_and_pids_only_in_detail():
 
 
 def test_port_held_without_a_known_name_drops_the_parenthetical():
-    """프로세스 이름을 하나도 못 읽었으면(PortHolder가 자리표시 이름 '알 수 없는 프로그램'을 싣는다) 원인이 '다른 프로그램(알 수 없는
-    프로그램)이'가 되지 않는다 — 괄호 없이 출력 줄 규칙 port_in_use와 같은 문장이다. 자리표시 이름은 기술 안내에 남고, 하나라도 이름을
-    알면 모두 늘어놓는다. 한 번만 도는 이터레이터를 받아도 두 번 쓸 수 있어야 한다(holders를 먼저 목록으로 만든다)."""
+    """프로세스 이름을 하나도 못 읽었으면(PortHolder가 자리표시 이름 process_utils.UNKNOWN_PROCESS_NAME을 싣는다) 원인이 '다른
+    프로그램(알 수 없는 프로그램)이'가 되지 않는다 — 괄호 없이 출력 줄 규칙 port_in_use와 같은 문장이고, 끌 프로그램을 짚지 못하니
+    해결도 port_in_use와 같다(모르면 PC 다시 시작). 자리표시 이름은 기술 안내에 남고, 하나라도 이름을 알면 모두 늘어놓고 해결도
+    이름을 아는 경우의 것이다. 한 번만 도는 이터레이터를 받아도 두 번 쓸 수 있어야 한다(holders를 먼저 목록으로 만든다)."""
     from types import SimpleNamespace
-    unknown = SimpleNamespace(name=process_utils._UNKNOWN_NAME, pid=77)
+    unknown = SimpleNamespace(name=process_utils.UNKNOWN_PROCESS_NAME, pid=77)
     named = SimpleNamespace(name="foo.exe", pid=4321)
     d = fd.port_held(3545, [unknown])
-    same = diagnose("Main", 1, ["[Errno 10048] error while attempting to bind on address ('0.0.0.0', 3545)"]).summary
-    assert d.summary == same and d.summary.i18n == same.i18n                  # 번역 키를 규칙과 나눠 쓴다
+    same = diagnose("Main", 1, ["[Errno 10048] error while attempting to bind on address ('0.0.0.0', 3545)"])
+    assert d.summary == same.summary and d.summary.i18n == same.summary.i18n      # 번역 키를 규칙과 나눠 쓴다
+    assert d.advice == same.advice and d.advice.i18n == same.advice.i18n
     assert d.to_payload()["summary_i18n"]["args"] == []
     assert "다른 프로그램(" not in d.summary and "알 수 없는" not in d.summary        # 통로(포트)의 괄호는 그대로
-    assert f"{process_utils._UNKNOWN_NAME}(PID 77)" in d.detail and "3545번 포트를" in d.detail
+    assert f"{process_utils.UNKNOWN_PROCESS_NAME}(PID 77)" in d.detail and "3545번 포트를" in d.detail
     mixed = fd.port_held(3545, [named, unknown])
-    assert "foo.exe" in mixed.summary and process_utils._UNKNOWN_NAME in mixed.summary
+    assert "foo.exe" in mixed.summary and process_utils.UNKNOWN_PROCESS_NAME in mixed.summary
+    assert mixed.advice == fd.port_held(3545, [named]).advice and "대신 끄지 않습니다" in mixed.advice
     once = fd.port_held(3545, iter([named]))
     assert "foo.exe" in once.summary and "foo.exe(PID 4321)" in once.detail
 
@@ -531,6 +534,18 @@ def test_model_files_invalid_advice_starts_the_server_again_and_points_at_detail
     d = fd.model_files_invalid("mmproj 없음")
     assert "[설정 적용]을 누른 뒤 서버를 다시 켜세요" in d.advice and "'자세히'에서 빠진 파일을 확인" in d.advice
     assert "mmproj 없음" in d.detail and d.action == {"kind": "tab", "target": "llm", "key": ""}
+
+
+@pytest.mark.parametrize("line,code", [
+    ("FileNotFoundError: [Errno 2] No such file or directory: 'Models/LLM/x.gguf'", "file_missing"),
+    ("PermissionError: [Errno 13] Permission denied: 'data/lucia.db'", "file_access_denied"),
+])
+def test_file_rules_point_at_details_for_which_file(line, code):
+    """파일 없음·권한 없음은 어떤 파일인지(경로)를 기본 화면에 쓰지 않는다 — 경로는 근거 줄('▸ 자세히')에만 있으므로 해결이 '자세히'를
+    가리킨다."""
+    d = diagnose("Main", 1, [line])
+    assert d.code == code and d.evidence == [line]
+    assert "'자세히'에서" in d.advice and "어떤 파일인지" in d.advice
 
 
 def test_speech_recognition_launch_advice_offers_turning_it_off():

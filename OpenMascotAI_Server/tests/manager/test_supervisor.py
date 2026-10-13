@@ -2116,3 +2116,26 @@ def test_asr_backend_failure_reports_a_speech_engine_diagnosis(monkeypatch):
 
     diag = asyncio.run(run()).snapshot()["diagnosis"]
     assert diag["code"] == "asr_engine_unavailable" and "FileNotFoundError: no llama" in diag["detail"]
+
+
+@pytest.mark.parametrize("with_error", [False, True], ids=["no_binary", "decision_error"])
+def test_asr_backend_decision_without_binary_reports_its_reason_nested(monkeypatch, with_error):
+    """음성 인식이 백엔드를 따로 고른 결정이 바이너리 없이 오면 — 음성 인식 엔진 진단의 자세히에 결정의 오류(decision.error)를,
+    오류가 비었으면 'llama-server 바이너리 없음'을 중첩 문구로 싣는다(웹이 원문 대신 번역한다)."""
+    from Core.LlamaCpp.backend_select import BackendDecision
+    from Core.runtime.ui_text import ui_text
+    error = ui_text("Vulkan 바이너리 준비 실패 — {0}", "boom") if with_error else ""
+    monkeypatch.setattr("Core.manager.supervisor_launch.backend_select.decide",
+                        lambda *a, **kw: BackendDecision(VULKAN, None, ui_text("설정"), error=error))
+    monkeypatch.setattr("Core.manager.supervisor_launch.gpu_info.get_all_vram_info", lambda: [])
+
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        assert await sup._decide_asr_backend() is None
+        return sup
+
+    diag = asyncio.run(run()).snapshot()["diagnosis"]
+    reason = ({"tpl": "Vulkan 바이너리 준비 실패 — {0}", "args": ["boom"]} if with_error
+              else {"tpl": "llama-server 바이너리 없음", "args": []})
+    assert diag["code"] == "asr_engine_unavailable"
+    assert diag["detail_i18n"] == {"tpl": "음성인식용 llama-server 준비 실패 — {0}", "args": [reason]}

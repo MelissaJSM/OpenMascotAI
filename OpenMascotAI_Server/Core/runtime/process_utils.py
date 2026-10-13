@@ -38,7 +38,8 @@ _OUR_MODULES = ("core.server.app", "core.speech.tts_launcher")
 _OUR_SCRIPTS = ("api_v2.py", "tts_launcher.py")
 # 우리 고아를 끈 뒤 포트가 풀리기를 기다리는 간격(초) — 테스트가 0으로 바꾼다.
 PORT_RETRY_WAIT_S = 1.0
-_UNKNOWN_NAME = "알 수 없는 프로그램"   # loc-key — 로그·[진단]과 관리 패널 포트 충돌 줄(이름 자리 — 웹이 번역)
+# 이름을 못 읽은 프로세스의 자리표시 이름(PortHolder.name) — 공개 상수: failure_diagnosis.port_held가 이것으로 '이름 모름'을 가른다.
+UNKNOWN_PROCESS_NAME = "알 수 없는 프로그램"   # loc-key — 로그·[진단]과 관리 패널 포트 충돌 줄(이름 자리 — 웹이 번역)
 
 
 @dataclass(frozen=True)
@@ -217,8 +218,8 @@ def _holder(pid: int, server_dir: str | None) -> PortHolder | None:
     except psutil.NoSuchProcess:
         return None
     except (psutil.Error, OSError):
-        return PortHolder(pid, _UNKNOWN_NAME, False)
-    name = _safe_call(proc.name, "") or _UNKNOWN_NAME
+        return PortHolder(pid, UNKNOWN_PROCESS_NAME, False)
+    name = _safe_call(proc.name, "") or UNKNOWN_PROCESS_NAME
     ours = pid != os.getpid() and is_our_process(proc, server_dir)
     return PortHolder(pid, name, ours)
 

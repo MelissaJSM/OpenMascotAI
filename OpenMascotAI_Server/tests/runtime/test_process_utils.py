@@ -226,7 +226,8 @@ def test_unreadable_listener_is_treated_as_foreign_without_raising(fake_ps):
     assert force_free_port(PORT, 2) is False
     assert fake_ps.terminated == []
     holders = port_conflict(PORT)
-    assert [h.pid for h in holders] == [4] and holders[0].name     # 이름 대신 알 수 없음 표시
+    # 이름 대신 자리표시 이름(공개 상수 — failure_diagnosis.port_held가 이것으로 '이름 모름'을 가른다)
+    assert [h.pid for h in holders] == [4] and holders[0].name == process_utils.UNKNOWN_PROCESS_NAME
 
 
 def test_access_denied_while_killing_our_orphan_does_not_raise(fake_ps):

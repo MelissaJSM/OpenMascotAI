@@ -153,6 +153,42 @@ def test_status_diagnosis_rides_as_text_only_with_user_folders_masked(seeded):
     assert "Jane Doe" not in _all_text(files)
 
 
+def test_python_repr_paths_in_any_json_value_are_masked_before_writing(seeded, monkeypatch):
+    """system.json의 다른 글 칸도 파이썬 예외 원문을 싣는다 — DB 열기 실패(db_problem: Core/db/sql.py가 "예외 이름: 메시지"로
+    남긴다)와 백엔드 결정 이유(llm_backend.reason: backend_select._error_reason). 둘 다 경로를 repr로(구분자마다 역슬래시 두
+    개) 싣으므로, json.dumps가 그것을 네 개로 바꾸기 전에 JSON 값마다 사용자 폴더 이름을 가린다(칸마다 따로가 아니라 JSON 파일
+    전부 — 3a 마무리)."""
+    import Core.db.sql as sql
+    from Core.LlamaCpp import backend_select
+
+    err = PermissionError(13, "Permission denied", r"C:\Users\Jane Doe\AppData\x.db")
+    line = f"{type(err).__name__}: {err}"                    # sql.py가 남기는 모양 그대로
+    assert line == r"PermissionError: [Errno 13] Permission denied: 'C:\\Users\\Jane Doe\\AppData\\x.db'"
+
+    class _DeniedDB:
+        """DB 파일을 열지 못하는 DatabaseManager 대역 — 사유는 sql.py처럼 last_connect_error()에 남아 있다."""
+        def connect(self):
+            return False
+
+        def close(self):
+            pass
+
+    with seeded as c:
+        c.app.state.supervisor.llm_backend_decision = backend_select.select_backend(
+            "auto", [], {}, "Windows", {"cuda": backend_select._error_reason(err)})
+        with open(server_config.DB_PATH, "wb"):          # 파일이 있어야 연결해 본다(없으면 첫 실행 전이라 문제가 아니다)
+            pass
+        with monkeypatch.context() as m:
+            m.setattr(sql, "DatabaseManager", _DeniedDB)
+            m.setattr(sql, "_LAST_CONNECT_ERROR", line)
+            files = _zip_files(c.get("/api/diagnostics/bundle"))
+    assert "Jane Doe" not in _all_text(files)
+    info = json.loads(files["system.json"])
+    masked = r"'C:\\Users\\<사용자>\\AppData\\x.db'"          # 사용자 폴더 이름만 가리고 나머지 경로는 남긴다
+    assert "PermissionError" in info["db_problem"] and masked in info["db_problem"]
+    assert masked in info["server_status"]["llm_backend"]["reason"]
+
+
 def test_diag_log_file_tail_is_added_when_the_file_log_is_on(seeded):
     path = diag_log.log_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)

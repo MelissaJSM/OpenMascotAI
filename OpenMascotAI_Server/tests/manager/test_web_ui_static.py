@@ -1422,33 +1422,54 @@ def _mask_user_paths(text, placeholder="<사용자>"):
 
 
 def _real_diagnosis_lines():
-    """서버 코드가 실제로 만드는 [진단] 줄 표본 — 사용자 폴더 아래 설치(띄어 쓴 이름·한글 이름·점 든 이름·리눅스·macOS)."""
+    """서버가 실제로 남기는 [진단] 줄 표본 — 진단은 실제 함수(failure_diagnosis의 diagnose·기동 진단 공장 함수)로 만들고, 줄은
+    감독자 Supervisor._report_diagnosis가 감독자 로거에 남기는 원인·해결·자세히·근거를 웹 로그 줄 모양("[시각][로거][단계]
+    메시지" — Core/manager/log_bus.py)으로 받는다. 경로·예외 원문은 '자세히'·'근거' 줄에 실린다(3a부터 원인·해결은 쉬운 말).
+    사용자 폴더 아래 설치 — 띄어 쓴 이름·한글 이름·점 든 이름·리눅스·macOS 홈."""
+    import logging
     from pathlib import PureWindowsPath
     from Core.LlamaCpp import server_args
-    from Core.runtime.failure_diagnosis import diagnose
-    head = "[12:00:01][system.manager.supervisor][ERROR] "
-    lines = []
-    # supervisor._log_failure_diagnosis — 파이썬 예외 근거(FileNotFoundError 원문은 경로를 repr로 — 역슬래시 두 개)
+    from Core.manager.event_bus import EventBus
+    from Core.manager.supervisor import Supervisor
+    from Core.runtime import failure_diagnosis as fd
+    from Core.runtime.ui_text import exc_text
+    diagnoses = []
+    # 비정상 종료(supervisor._log_failure_diagnosis) — 규칙에 없는 파이썬 OS 오류. 예외 원문은 경로를 repr로(역슬래시 두 개)
     db = str(PureWindowsPath("C:/Users/Jane Doe/OneDrive/문서/OpenMascotAI/OpenMascotAI_Server/data/lucia.db"))
-    d = diagnose("main", 1, ["Traceback (most recent call last):",
-                             f"FileNotFoundError: {FileNotFoundError(2, 'No such file or directory', db)}"])
-    lines += [head + f"[진단] 원인: {d.summary}", head + f"[진단] 해결: {d.advice}"]
-    lines += [head + f"[진단] 근거: {ev}" for ev in d.evidence]
-    # supervisor_launch — 모델 파일 검증 실패(server_args.resolve_model_files의 mmproj 사유, 한글 사용자 이름)
+    diagnoses.append(fd.diagnose("Main", 1, ["Traceback (most recent call last):",
+                                             f"OSError: {OSError(22, 'Invalid argument', db)}"]))
+    # 기동 실패(supervisor_launch) — 모델 파일 검증 실패(server_args.resolve_model_files의 mmproj 사유, 한글 사용자 이름)
     model_dir = str(PureWindowsPath("C:/Users/김민지/Documents/GitHub/OpenMascotAI/OpenMascotAI_Server/Models/LLM/gemma4"))
     try:
         server_args.resolve_model_files(model_dir, "", "", True)
     except ValueError as e:
-        lines.append(head + f"[진단] 원인: 모델 파일 검증 실패 — {e}")
-    # supervisor_launch — 음성인식 모델 파일 없음(슬래시 표기·점 든 이름)
-    lines.append(head + "[진단] 원인: 음성인식 모델 파일 없음 — "
-                 "C:/Users/minji.kim/OpenMascotAI/OpenMascotAI_Server/Models/ASR/Qwen3-ASR-0.6B-Q8_0.gguf")
-    # llama-server 근거 줄 — 리눅스·macOS 홈
+        diagnoses.append(fd.model_files_invalid(exc_text(e)))
+    # 기동 실패(supervisor_launch) — 음성 인식 모델 파일 없음(슬래시 표기·점 든 이름)
+    diagnoses.append(fd.asr_model_missing(
+        "C:/Users/minji.kim/OpenMascotAI/OpenMascotAI_Server/Models/ASR/Qwen3-ASR-0.6B-Q8_0.gguf"))
+    # 비정상 종료 — llama-server 근거 줄(리눅스·macOS 홈)
     for raw in ("gguf_init_from_file: failed to open GGUF file "
                 "'/home/jane/OpenMascotAI/OpenMascotAI_Server/Models/LLM/gemma4/core.gguf'",
                 "llama_model_load: error loading model: failed to open /Users/jdoe/OpenMascotAI/Models/LLM/x/core.gguf"):
-        d = diagnose("llm", 1, [raw])
-        lines += [head + f"[진단] 근거: {ev}" for ev in d.evidence]
+        diagnoses.append(fd.diagnose("LLM", 1, [raw]))
+
+    lines = []
+
+    class _WebLine(logging.Handler):
+        def emit(self, record):
+            lines.append(f"[12:00:01][{record.name}][{record.levelname}] {record.getMessage()}")
+
+    lg, handler = logging.getLogger("system.server_control"), _WebLine()
+    level = lg.level
+    lg.addHandler(handler)
+    lg.setLevel(logging.DEBUG)
+    try:
+        sup = Supervisor(EventBus(), workdir=".")      # 루프 없는 버스 — 상태 발행은 재생 버퍼에만 쌓인다
+        for d in diagnoses:
+            sup._report_diagnosis(d)
+    finally:
+        lg.removeHandler(handler)
+        lg.setLevel(level)
     return lines
 
 
@@ -1456,6 +1477,8 @@ def test_user_path_mask_hides_names_in_real_diagnosis_lines():
     """U19 검토 후속: 진단 정보에 실리는 [진단] 줄(모델·mmproj 경로, 예외 근거)의 사용자 폴더 이름을 가린다 — Windows
     (띄어 쓴 이름·한글 이름·슬래시·repr의 역슬래시 두 개)와 리눅스·macOS 홈. 나머지 경로와 경로 없는 줄은 그대로."""
     text = "\n".join(_real_diagnosis_lines())
+    for kind in ("원인", "해결", "자세히", "근거"):
+        assert f"[진단] {kind}: " in text, f"표본에 [진단] {kind} 줄이 없다 — Supervisor._report_diagnosis가 바뀌었는지 확인"
     for name in ("Jane Doe", "김민지", "minji.kim", "/home/jane/", "/Users/jdoe/"):
         assert name in text, f"표본에 {name}이(가) 없다 — 서버 문구가 바뀌었는지 확인"
     masked = _mask_user_paths(text)
@@ -1463,7 +1486,7 @@ def test_user_path_mask_hides_names_in_real_diagnosis_lines():
         assert name not in masked, f"{name}이(가) 가려지지 않았다"
     assert masked.count("<사용자>") >= 5 and "OpenMascotAI_Server" in masked
     assert _mask_user_paths(masked) == masked                       # 두 번 가려도 같다
-    plain = "[진단] 해결: 라이브러리 탭 → 필수 파일에서 Asr을 다운로드하세요 · D:/Games/OpenMascotAI · http://127.0.0.1:3545/health"
+    plain = "[진단] 자세히: 음성인식 모델 파일 없음 — D:/Games/OpenMascotAI/Models/Asr/0.6b/x.gguf · http://127.0.0.1:3545/health"
     assert _mask_user_paths(plain) == plain                         # 사용자 폴더가 아닌 경로·URL은 그대로
 
 

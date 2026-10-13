@@ -6,7 +6,8 @@
 # settings.json(설정 전부 — 키 이름은 그대로, 이름·생년월일·컨셉·참조 음성 대사 같은 개인 값은 <설정됨>, API 키·접속 토큰은
 # 설정 여부만), essential_files.json(필수 파일 점검 결과), diagnosis.txt(최근 [진단] 줄), panel_log_tail.txt(관리 패널 로그의
 # system 채널 끝 300줄 — llm 채널은 대화라 싣지 않는다), server_log_tail.txt(진단 로그 파일을 켜 두었을 때만 그 끝 300줄).
-# 모든 글은 redact로 대화 문장·비밀값·사용자 폴더 이름을 가린다. GPU의 고유 식별자(UUID·LUID)는 싣지 않는다.
+# 모든 글은 redact로 대화 문장·비밀값·사용자 폴더 이름을 가린다 — JSON 파일은 쓰기 전에 값마다 사용자 폴더 이름부터(예외 원문의
+# repr 경로가 json.dumps로 역슬래시 네 개가 되기 전에). GPU의 고유 식별자(UUID·LUID)는 싣지 않는다.
 # 부르는 곳: Core/manager/routes/diagnostics.py — 이벤트 루프에서 재료(BundleInputs)를 떠서 build_files를 스레드에서 부른다.
 # EN: Builds the support diagnostics bundle in memory — version/OS/GPU/llama.cpp builds and backend, masked settings,
 #     essential-file check, recent [진단] lines and the last 300 system log lines (plus the optional diagnostic log
@@ -147,21 +148,18 @@ def _gpu_rows(gpus) -> list:
 def _diagnosis_payload(diagnosis) -> dict | None:
     """감독자 상태의 진단(supervisor.snapshot()["diagnosis"]) → 글자 값만 — code·summary·advice·detail·evidence·action.
     번역 템플릿(*_i18n — 인자에 원문이 그대로 실린다)과 보고 번호(seq)는 싣지 않는다. action은 바로 가기(탭 id·설정 키·
-    설명서 경로)라 사용자 글이 없다.
-
-    글마다 사용자 폴더 이름을 JSON으로 쓰기 '전에' 가린다 — 파이썬 예외 원문은 경로를 repr로(구분자마다 역슬래시 두 개)
-    싣는데, json.dumps가 그것을 네 개로 바꾸면 마지막 가림(build_files의 _clean)의 규칙에 맞지 않아 이름이 샌다."""
+    설명서 경로)라 사용자 글이 없다. 글 속 사용자 폴더 이름(예외 원문의 repr 경로 포함)은 _dump가 JSON으로 쓰기 전에 가린다."""
     if not isinstance(diagnosis, dict):
         return None
     action = diagnosis.get("action")
-    texts = {name: redact.mask_user_paths(str(diagnosis.get(name) or "")) for name in ("summary", "advice", "detail")}
+    texts = {name: str(diagnosis.get(name) or "") for name in ("summary", "advice", "detail")}
     return {"code": str(diagnosis.get("code") or ""), **texts,
-            "evidence": [redact.mask_user_paths(str(line)) for line in diagnosis.get("evidence") or []],
+            "evidence": [str(line) for line in diagnosis.get("evidence") or []],
             "action": dict(action) if isinstance(action, dict) else None}
 
 
 def _status_payload(status: dict) -> dict:
-    """감독자 상태 → 글자 값만(번역 템플릿 칸은 뺀다). 진단(diagnosis)은 _diagnosis_payload — 글자 값만·사용자 폴더 이름 가림."""
+    """감독자 상태 → 글자 값만(번역 템플릿 칸은 뺀다). 진단(diagnosis)은 _diagnosis_payload — 글자 값만."""
     status = status or {}
     out = {k: (_diagnosis_payload(v) if k == "diagnosis" else v) for k, v in status.items() if k != "llm_backend"}
     backend = status.get("llm_backend") or {}
@@ -240,9 +238,24 @@ def _diagnosis(lines: list) -> list:
     return [line for line in lines if DIAG_MARK in line][-DIAG_KEEP:]
 
 
+def _mask_paths_deep(data):
+    """JSON으로 쓸 값 → 모든 글(dict의 키·값, list·tuple의 원소)의 사용자 폴더 이름을 가린 사본. 글이 아닌 값은 그대로.
+
+    json.dumps '전에' 가려야 한다 — 파이썬 예외 원문(DB 열기 실패 db_problem·백엔드 결정 이유·진단 근거 등)은 경로를 repr로
+    (구분자마다 역슬래시 두 개) 싣는데, json.dumps가 그것을 네 개로 바꾸면 마지막 가림(build_files의 _clean)의 규칙에 맞지
+    않아 이름이 샌다. 칸마다 따로 막지 않고 JSON 파일 전부에 건다."""
+    if isinstance(data, str):
+        return redact.mask_user_paths(data)
+    if isinstance(data, dict):
+        return {(redact.mask_user_paths(k) if isinstance(k, str) else k): _mask_paths_deep(v) for k, v in data.items()}
+    if isinstance(data, (list, tuple)):
+        return [_mask_paths_deep(v) for v in data]
+    return data
+
+
 def _dump(data) -> str:
-    """JSON 파일 글(사람이 읽기 좋게 들여쓴 UTF-8)."""
-    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    """JSON 파일 글(사람이 읽기 좋게 들여쓴 UTF-8) — 쓰기 전에 모든 글의 사용자 폴더 이름을 가린다(_mask_paths_deep)."""
+    return json.dumps(_mask_paths_deep(data), ensure_ascii=False, indent=2) + "\n"
 
 
 def _section(build, *args):
@@ -257,7 +270,8 @@ def _section(build, *args):
 
 def build_files(inputs: BundleInputs) -> dict:
     """묶음에 넣을 파일 {이름: 글} — 순서가 zip 안의 순서다. 블로킹(디스크·DB·비밀값 복호화) — 워커 스레드에서 부른다.
-    부분마다 실패를 따로 담고(_section), 마지막에 모든 글을 한 번 더 가린다(비밀값·사용자 폴더 이름 — 두 번 가려도 같다)."""
+    부분마다 실패를 따로 담고(_section), JSON 파일은 쓰기 전에 모든 글의 사용자 폴더 이름을 가리며(_dump), 마지막에 모든 글을
+    한 번 더 가린다(비밀값·사용자 폴더 이름 — 두 번 가려도 같다)."""
     known = _section(known_secrets, inputs.runtime_secrets)
     known = known if isinstance(known, list) else []
     panel = redact.redact_log_lines(_panel_lines(inputs.log_events), known)

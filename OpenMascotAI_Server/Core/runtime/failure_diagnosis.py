@@ -25,7 +25,7 @@ import re
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
-from Core.runtime.process_utils import _UNKNOWN_NAME as _UNKNOWN_PROGRAM
+from Core.runtime.process_utils import UNKNOWN_PROCESS_NAME
 from Core.runtime.ui_text import UiText, ui_join, ui_text, ui_value
 
 # 바로 가기 대상 탭 — 관리 패널 사이드바의 data-tab id(스펙 2026-10-13 control-panel-ui §2의 탭 구성). Ui/web/index.html의
@@ -138,6 +138,10 @@ _LLAMA_ARG_RULE = _Rule(
     tab_action("library"),
 )
 _LLAMA_SERVERS = frozenset({"LLM", "ASR"})
+# 포트 충돌의 쉬운 원인·해결 — 출력 줄 규칙 port_in_use와, 쥔 프로그램의 이름을 하나도 못 읽은 기동 진단 port_held가 함께 쓴다
+# (끌 프로그램을 짚지 못하니 모르면 PC를 다시 시작하라는 안내까지 같다).
+_PORT_IN_USE_SUMMARY = ui_text("다른 프로그램이 서버가 쓰는 통로(포트)를 쓰고 있습니다")
+_PORT_IN_USE_ADVICE = ui_text("그 프로그램을 끈 뒤 서버를 다시 켜 보세요. 어떤 프로그램인지 모르면 PC를 다시 시작하세요")
 
 # 시그니처 규칙들 (MySQL 접속 실패 규칙은 SQLite 전환(2026-08-06)으로 소멸 — 서버가 더 이상
 #  MySQL에 접속하지 않아 해당 오류가 나올 수 없다)
@@ -159,8 +163,8 @@ _RULES = (
     _Rule("port_in_use",
           _rx(r"address already in use", r"error while attempting to bind", r"bind on address",
               r"\[winerror 10048\]", r"errno 10048", r"couldn't bind http server socket"),
-          ui_text("다른 프로그램이 서버가 쓰는 통로(포트)를 쓰고 있습니다"),
-          ui_text("그 프로그램을 끈 뒤 서버를 다시 켜 보세요. 어떤 프로그램인지 모르면 PC를 다시 시작하세요"),
+          _PORT_IN_USE_SUMMARY,
+          _PORT_IN_USE_ADVICE,
           ui_text("포트(3545/3546/3982/4595/3983)를 쓰는 다른 프로그램을 종료하세요 — 쓰는 프로그램이 없으면 "
                   "netsh interface ipv4 show excludedportrange protocol=tcp 로 Windows 예약 포트인지 확인하세요"),
           doc_action("troubleshooting")),
@@ -265,7 +269,7 @@ _RULES = (
               r"액세스가 거부"),   # loc-ignore — 한국어 Windows 오류 문구 매칭 패턴
           ui_text("파일을 읽거나 쓸 권한이 없습니다"),
           ui_text("그 파일을 쓰는 다른 프로그램(백신 포함)을 닫은 뒤 서버를 다시 켜 보세요. 계속되면 관리 패널을 관리자 "
-                  "권한으로 실행해 보세요"),
+                  "권한으로 실행해 보세요. 어떤 파일인지는 '자세히'에서 확인하세요"),
           ui_text("파일 접근 권한 문제(PermissionError·Access is denied) — 근거 줄의 경로를 다른 프로그램이 쥐고 있는지 "
                   "확인하세요")),
     _MTP_RULE,
@@ -426,25 +430,26 @@ def _diagnose(server_name: str, exit_code: int, lines: List[str]) -> Diagnosis:
 # (Core/manager/supervisor.py·supervisor_launch.py가 부른다). 문구 규칙은 위 표와 같다 — 기술 내용은 detail에만.
 # ──────────────────────────────────────────────────────────────
 def _is_known_name(name) -> bool:
-    """프로세스 이름을 읽었는가 — PortHolder는 이름을 못 읽으면 process_utils의 자리표시 이름('알 수 없는 프로그램')을 싣는다."""
-    return bool(str(name or "").strip()) and name != _UNKNOWN_PROGRAM
+    """프로세스 이름을 읽었는가 — PortHolder는 이름을 못 읽으면 자리표시 이름(process_utils.UNKNOWN_PROCESS_NAME)을 싣는다."""
+    return bool(str(name or "").strip()) and name != UNKNOWN_PROCESS_NAME
 
 
 def port_held(port, holders) -> Diagnosis:
     """기동 전 포트 검사 — 남의 프로그램(holders: name·pid를 가진 항목들, process_utils.PortHolder)이 서버 포트를 쥐었다.
     관리 패널은 남의 프로그램을 끄지 않는다(보고서 D1). 이름은 중첩 문구로 실어 '알 수 없는 프로그램'만 웹이 번역한다.
     이름을 하나도 읽지 못했으면(자리표시 이름뿐이면) 원인에서 괄호를 뺀다 — '다른 프로그램(알 수 없는 프로그램)'은 어색하다.
-    그때 원인은 출력 줄 규칙 port_in_use와 같은 문장이다. holders는 아래에서 여러 번 돌므로 먼저 목록으로 만든다."""
+    그때 원인·해결은 출력 줄 규칙 port_in_use와 같은 문장이다 — 끌 프로그램을 짚지 못하니 모르면 PC를 다시 시작하라고 한다.
+    holders는 아래에서 여러 번 돌므로 먼저 목록으로 만든다."""
     holders = list(holders)
     owners = ui_join(", ", [ui_text("{0}(PID {1})", UiText(h.name), h.pid) for h in holders])
     if any(_is_known_name(h.name) for h in holders):
         names = ui_join(", ", [UiText(h.name) for h in holders])
         summary = ui_text("다른 프로그램({0})이 서버가 쓰는 통로(포트)를 쓰고 있습니다", names)
+        advice = ui_text("그 프로그램을 끈 뒤 서버를 다시 켜세요. 관리 패널은 다른 프로그램을 대신 끄지 않습니다")
     else:
-        summary = ui_text("다른 프로그램이 서버가 쓰는 통로(포트)를 쓰고 있습니다")
+        summary, advice = _PORT_IN_USE_SUMMARY, _PORT_IN_USE_ADVICE
     return Diagnosis(
-        summary=summary,
-        advice=ui_text("그 프로그램을 끈 뒤 서버를 다시 켜세요. 관리 패널은 다른 프로그램을 대신 끄지 않습니다"),
+        summary=summary, advice=advice,
         detail=ui_text("{0}번 포트를 쓰는 프로그램: {1}", port, owners),
         action=doc_action("troubleshooting"), code="port_held")
 
