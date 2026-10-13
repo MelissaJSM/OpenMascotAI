@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/ttsfilter.js
-// TTS/필터 탭 — TTS 모드·언어·웹 검색 사용(장기기억 토글은 기억 탭으로 이동 2026-09-03), TTS/필터 보조 GPU 슬롯 5개.
+// TTS/필터 탭 — TTS 모드·언어(장기기억 토글은 기억 탭으로 이동 2026-09-03, 웹 검색 사용은 대화 모델 탭으로 이동 2단계),
+// TTS/필터 보조 GPU 슬롯 5개.
 // 기존 PyQt 위젯(Ui/config_binding.py + Ui/system_controller.py + Ui/gpu_panel.py)의
 // 규칙을 1:1로 옮겼다.
 //   · TTS 모드 0=끄기 / 1=GPU / 2=CPU  (원본 TTSModeOff/Gpu/CpuButton)
@@ -12,8 +13,7 @@
 //     (gpu_panel.setup_aux_gpu_slots · collect_aux_gpu_selection · apply_aux_gpu_selection)
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
 //   · RAG 테스트(웹 검색 시험)는 '기록·진단' 탭(tabs/logs.js)으로 옮겼다(2단계, 스펙 2026-10-13 control-panel-ui §4-9)
-//   · 웹 검색 사용(CHAT_WEB_TOOLS, 기본 네) — 일반 채팅에서 모델이 web_search/read_webpage 도구를
-//     스스로 부를지. 아니오면 도구 없는 순수 대화. (검색분류 ONNX 라우터는 2026-09-02 퇴역)
+//   · 웹 검색 사용 칸은 대화 모델 탭 '대화 기능' 카드(tabs/llm/web_search.js)로 옮겼다(2단계 — 저장 키도 그쪽이 낸다)
 //   · 저사양 프리셋(4차 §2) — 모니터링 탭 버튼이 window 이벤트 oma:apply-low-vram-preset로 알리면
 //     TTS GPU→CPU(2, 꺼짐은 유지)·감정분석→CPU로 폼만 바꾼다(detail.dryRun이면 세기만, detail.changed에 누적).
 //     실제 적용이면 바꾼 항목의 직전 값을 detail.prev(TTS_MODE·FILTER_USE_GPU)에 남기고, 원래대로(§2-4)는
@@ -22,8 +22,9 @@
 //     라디오/셀렉트 소형 유틸은 ttsfilter/util.js (하위 모듈; UI·동작 불변)
 //   · 참조 음성 [미리 듣기](보고서 F18)와 말 속도(TTS_SPEED, F24 — 0.8~1.3 슬라이더·숫자 칸, 적용 전 검사)는 ttsfilter/preview.js.
 //     말 속도 묶음은 언어 묶음처럼 TTS가 꺼져 있으면 잠근다(값은 그대로 저장된다).
-// EN: TTS/filter tab — TTS mode/language, reference voices (with preview), speaking speed, emotion-filter GPU and the web
-//     search toggle; aux GPU slots live in ttsfilter/aux_gpu.js, preview/speed in ttsfilter/preview.js (RAG test → tabs/logs.js).
+// EN: TTS/filter tab — TTS mode/language, reference voices (with preview), speaking speed and emotion-filter GPU; aux GPU
+//     slots live in ttsfilter/aux_gpu.js, preview/speed in ttsfilter/preview.js (web search → tabs/llm/web_search.js,
+//     RAG test → tabs/logs.js).
 //     main.js calls init/applyConfig/collectConfig/validateConfig/onSaved.
 // ──────────────────────────────────────────────────────────────────────────────
 import { on } from "../ws.js";
@@ -93,17 +94,6 @@ export function init(state) {
         <fieldset id="tf-filter-gpu-group" class="grow" disabled><legend>${t("GPU 선택")}</legend>
           ${auxGpu.auxSlotsHtml(auxGpu.AUX_FILTER)}
         </fieldset>
-      </div>
-    </div>
-
-    <div class="card">
-      <h3>${t("웹 검색")}</h3>
-      <div class="row">
-        <fieldset><legend>${t("웹 검색 사용")}</legend>
-          ${radioHtml("tf-web", t("예"), "yes", true)}
-          ${radioHtml("tf-web", t("아니오"), "no", false)}
-        </fieldset>
-        <span class="muted grow">${t("일반 채팅에서 모델이 필요할 때 스스로 웹을 검색합니다(자비스 모드는 항상 사용). 아니오면 검색 없이 대화만 합니다.")}</span>
       </div>
     </div>`;
 
@@ -219,14 +209,13 @@ function setTtsMode(mode) {
 // ── 모듈 계약 ────────────────────────────────────────────────────────────────
 // 키가 있을 때만 반영한다 (config_binding의 None 보존 규칙 — 백엔드 normalize가
 // None 컬럼을 이미 제거하므로 "없는 키 = 갱신 안 함"이 그대로 성립한다).
-/** 모듈 계약 — TTS·필터·웹 검색·참조 음성 저장 키를 폼에 반영한다(있는 키만). */
+/** 모듈 계약 — TTS·필터·참조 음성 저장 키를 폼에 반영한다(있는 키만). */
 export function applyConfig(data) {
   if (!data) return;
   /** data에 키가 실제 값으로 있는지(undefined·null 제외). */
   const has = (k) => data[k] !== undefined && data[k] !== null;
 
   if (has("TTS_LANGUAGE")) setSelect("tf-language", data.TTS_LANGUAGE);
-  if (has("CHAT_WEB_TOOLS")) setRadio("tf-web", truthy(data.CHAT_WEB_TOOLS));
   if (has("TTS_MODE")) setTtsMode(parseInt(data.TTS_MODE, 10) || 0);
   if (has("TTS_GPU_INDEX")) auxGpu.applyAuxGpu(auxGpu.AUX_TTS, parseInt(data.TTS_GPU_INDEX, 10));
   if (has("FILTER_USE_GPU")) setRadio("tf-filter-use", truthy(data.FILTER_USE_GPU));
@@ -240,11 +229,10 @@ export function applyConfig(data) {
   syncFilterGpuSlots();
 }
 
-/** 모듈 계약 — 이 탭의 저장 키 8개를 모은다. 순수 읽기. */
+/** 모듈 계약 — 이 탭의 저장 키 7개를 모은다. 순수 읽기. */
 export function collectConfig() {
   return {
     TTS_LANGUAGE: document.getElementById("tf-language").value,
-    CHAT_WEB_TOOLS: getRadio("tf-web"),
     TTS_MODE: currentTtsMode(),
     TTS_GPU_INDEX: auxGpu.collectAuxGpu(auxGpu.AUX_TTS),
     FILTER_USE_GPU: getRadio("tf-filter-use"),

@@ -125,11 +125,18 @@ def test_character_tab_has_no_search_directive_remnants():
         assert needle not in js, f"{needle} 잔여 발견"
 
 
-def test_ttsfilter_tab_wires_web_search_toggle():
-    """'웹 검색 사용' 토글 — CHAT_WEB_TOOLS 키를 applyConfig/collectConfig 양쪽에 배선."""
-    js = _read("tabs/ttsfilter.js")
-    assert js.count("CHAT_WEB_TOOLS") >= 2 and 'radioHtml("tf-web"' in js
-    assert "감정분석·검색분류" not in js
+def test_llm_tab_owns_the_web_search_toggle():
+    """'웹 검색 사용' 토글(CHAT_WEB_TOOLS)은 대화 모델 탭 '대화 기능' 카드(스펙 2026-10-13 control-panel-ui §4-1, llm/web_search.js) —
+    llm.js가 applyConfig/collectConfig 양쪽에 배선한다. 한 키를 두 탭이 내지 않게 목소리 탭(ttsfilter.js)에는 남지 않는다."""
+    ws = _read("tabs/llm/web_search.js")
+    assert ws.count("CHAT_WEB_TOOLS") >= 2 and 'radioHtml("llm-web"' in ws and 't("대화 기능")' in ws
+    llm = _read("tabs/llm.js")
+    for needle in ('import * as webSearch from "./llm/web_search.js";', "webSearch.cardHtml()", "webSearch.apply(data)",
+                   "...webSearch.collect()"):
+        assert needle in llm, f"llm.js: {needle} 누락"
+    tf = _read("tabs/ttsfilter.js")
+    assert "CHAT_WEB_TOOLS" not in tf and "tf-web" not in tf
+    assert "감정분석·검색분류" not in tf
 
 
 def test_character_tab_has_no_legacy_variable_hint():
@@ -151,7 +158,7 @@ def test_js_modules_have_balanced_brackets():
                 "tabs/sql/auto_backup.js", "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
                 "tabs/ttsfilter/util.js", "tabs/ttsfilter/preview.js", "tabs/update.js",
                 "tabs/logs.js", "tabs/logs/diag_log.js", "tabs/logs/usage.js", "tabs/devices.js",
-                "tabs/llm/provider_mode.js"):
+                "tabs/llm/provider_mode.js", "tabs/llm/web_search.js"):
         src = _read(rel)
         stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
         stripped = re.sub(r"/\*.*?\*/", "", stripped, flags=re.S)    # 블록 주석

@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/llm.js
-// LLM 탭 — 모델 지정(모델·LoRA 드롭다운, MTP·SWA 라디오), 파라미터, 샘플링, GPU 슬롯 5개.
+// LLM 탭 — 모델 지정(모델·LoRA 드롭다운, MTP·SWA 라디오), 파라미터, 샘플링, GPU 슬롯 5개, 맨 아래 '대화 기능'(웹 검색 사용 —
+// llm/web_search.js, 2단계에서 목소리 탭에서 옮김 — 로컬·API 두 화면 아래에 하나).
 //   · 모델 지정은 Models/LLM/ 폴더 드롭다운(llm/model_select.js) — 찾기/자동 선택/해제 없음(2026-09-02)
 //   · 순정 모드 라디오는 LoRA "(없음)"으로 흡수됐다
 //   · GPU 슬롯: 최소 1개 체크 유지 / 2개 이상일 때만 병렬 체크박스 활성
@@ -41,6 +42,7 @@ import * as gpu from "./llm/gpu.js";
 import * as modelSelect from "./llm/model_select.js";
 import * as apiView from "./llm/api_view.js";
 import * as modeCard from "./llm/provider_mode.js";
+import * as webSearch from "./llm/web_search.js";
 import { appendLog } from "./logs.js";
 import { t, tErr, tMeta, tMsg } from "../i18n.js";
 
@@ -224,7 +226,8 @@ export function init(state) {
       </div>
     </details>
     </div>
-    <div id="llm-api-view" hidden>${apiView.html()}</div>`;
+    <div id="llm-api-view" hidden>${apiView.html()}</div>
+    ${webSearch.cardHtml()}`;
 
   modeCard.init(state);                  // 맨 위 카드 — [로컬]/[API]는 main.js에 전환 요청, 저사양·원래대로는 폼만 바꾼다
   modelSelect.wire();
@@ -526,6 +529,7 @@ export function applyConfig(data) {
 
   if (has("LLM_PROVIDER_MODE")) setProviderMode(data.LLM_PROVIDER_MODE);
   apiView.apply(data);
+  webSearch.apply(data);             // 대화 기능 — 웹 검색 사용(CHAT_WEB_TOOLS)
 
   modelSelect.applySelection(data);
   if (has("SWA_FULL")) setRadio("llm-swa", truthy(data.SWA_FULL));
@@ -572,6 +576,7 @@ export function collectConfig() {
   return {
     LLM_PROVIDER_MODE: mode,
     ...apiView.collect(),
+    ...webSearch.collect(),
     ...modelSelect.collect(),
     SWA_FULL: getRadio("llm-swa"),
     CONTEXT: nums.CONTEXT,
