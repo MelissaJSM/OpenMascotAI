@@ -1791,3 +1791,13 @@ def test_view_switch_contract():
     assert "view.install({ report })" in main, "저장 실패를 알리도록 report를 넘긴다"
     at = main.index('"oma:view-changed"')
     assert 'showTab("monitoring")' in main[at:at + 300]
+
+
+def test_lang_query_override_does_not_save():
+    """주소창 ?lang=ko|en은 그 창에서만 — 저장값 조회·저장(/api/ui-language)은 지정이 없을 때만
+    (스펙 2026-10-13 control-panel-ui §7, 검사·촬영용)."""
+    src = _read("i18n.js")
+    assert "export function langFromQuery" in src
+    body = src[src.index("export async function loadI18n"):]
+    assert body.index("langFromQuery(location.search)") < body.index('api.get("/api/ui-language")')
+    assert "if (!pref) {" in body
