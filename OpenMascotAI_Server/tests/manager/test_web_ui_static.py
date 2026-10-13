@@ -142,7 +142,7 @@ def test_character_tab_has_no_legacy_variable_hint():
 def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
     for rel in ("api.js", "dirty.js", "docs.js", "main.js", "reload.js", "service_state.js", "notice.js", "num_field.js",
-                "filepicker.js", "gpu_util.js", "redact.js", "download.js", "modal.js",
+                "filepicker.js", "gpu_util.js", "redact.js", "download.js", "modal.js", "levels.js",
                 "tabs/asr.js", "tabs/character.js", "tabs/character/profiles.js", "tabs/library.js", "tabs/llm.js",
                 "tabs/llm/api_view.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
                 "tabs/memory.js", "tabs/monitoring.js", "tabs/monitoring/remote.js", "tabs/monitoring/panel_prefs.js",
@@ -1728,3 +1728,17 @@ def test_firewall_guide_link_wiring():
         assert os.path.isfile(os.path.join(MANUAL, lang, "firewall.md")), f"{lang}/firewall.md 없음"
         with open(os.path.join(MANUAL, lang, "SUMMARY.md"), encoding="utf-8") as f:
             assert "(firewall.md)" in f.read(), f"{lang}/SUMMARY.md에 firewall.md 없음"
+
+
+def test_levels_cover_every_setting_key():
+    """설정 키마다 화면 단계(basic·advanced·internal)가 꼭 하나 — 새 설정을 넣고 분류를 빼먹으면 실패한다
+    (스펙 2026-10-13 control-panel-ui §7·§9-2). 단계 값이 셋 밖이면 정규식에 안 잡혀 '빠짐'으로 보인다."""
+    from Core.manager import config_service
+    src = _read("levels.js")
+    m = re.search(r"export const LEVELS = \{(.*?)\n\};", src, flags=re.S)
+    assert m, "LEVELS 표를 찾을 수 없음"
+    body = re.sub(r"//[^\n]*", "", m.group(1))
+    keys = re.findall(r"([A-Z][A-Z0-9_]*)\s*:\s*\"(?:basic|advanced|internal)\"", body)
+    assert len(keys) == len(set(keys)), "LEVELS에 같은 키가 두 번 있음"
+    expected = set(config_service.SETTING_APPLY)
+    assert set(keys) == expected, (f"빠짐 {sorted(expected - set(keys))} / 남음 {sorted(set(keys) - expected)}")
