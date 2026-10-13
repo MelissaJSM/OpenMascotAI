@@ -4,8 +4,9 @@
 # 접속별 정보(기기 이름·종류·접속 IP·접속 시각)도 여기 둔다 — /hb/state clients → 관리 패널 "접속:" 줄(스펙 2026-10-13 §5).
 # app.websocket_endpoint가 manager.connect, ws_loop.run_connection의 finally가 manager.disconnect를 부른다.
 # heartbeat_loop는 app.lifespan이 태스크로 띄운다. client_states는 Core/observe/handler가 읽고 쓴다.
-# EN: ConnectionManager (accept/register/close + 1 Hz server_ping heartbeat with a 60 s timeout) and the
-#     per-client observe-state dict. Used by app.py, ws_loop.py and the observe handler.
+# EN: ConnectionManager (accept/register/close + 1 Hz server_ping heartbeat with a 60 s timeout), per-connection info
+#     (name/kind/remote host/connected-at — exposed by snapshot() as /hb/state "clients") and the per-client observe-state
+#     dict. Used by app.py, ws_loop.py and the observe handler.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging

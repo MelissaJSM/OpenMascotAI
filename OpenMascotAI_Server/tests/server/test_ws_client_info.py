@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/server/test_ws_client_info.py
-# /ws 진입점이 쿼리의 name·kind를 등록부에 넘기는지(스펙 2026-10-13 §5-4). 접속 토큰 가드는 token 키만 지우므로 두 값은 남는다.
-# name은 서비스 대기·accept·1013 거절보다 앞서 scope 쿼리에서 지워 uvicorn 수락/거절 로그에 남지 않는다(토큰과 같은 처리).
+# /ws 진입점이 쿼리의 name·kind를 등록부에 넘기는지(스펙 2026-10-13 §5-4). 접속 토큰 가드는 token만 지우고 name·kind는 진입점까지 온다;
+# 진입점이 name을 읽은 뒤 서비스 대기·accept·1013 거절보다 앞서 scope 쿼리에서 지워 uvicorn 수락/거절 로그에 남지 않는다(토큰과 같은 처리).
 # 순서까지 고정하려고, uvicorn이 로그 줄을 만드는 ASGI 메시지(websocket.accept·websocket.close)가 나가는 순간의 scope 쿼리를
 # 앱 바깥 스파이로 기록한다 — accept/close 뒤에 지우는 구현은 통과하지 못한다.
 # TestClient를 with 없이 써서 lifespan을 건너뛴다. run_connection은 바로 끝나는 가짜로 바꾼다(등록부 테스트는 그 안에서 등록 결과를 기록).

@@ -15,8 +15,9 @@
 // EN: Monitoring tab — server start/stop/restart, status lamps, local/API mode toggle, low-VRAM presets, System/LLM log
 //     panes (copy, problems-only filter, resizable), GPU usage (with load %), API usage. Above them: the DB-failure card,
 //     the first-run "getting started" checklist (asks before [Start] when something is missing), pinned recent
-//     diagnosis lines and port conflicts; runtime info (clients/model/context), "copy diagnostics" and "save diagnostics
-//     bundle" under the lamps, the auto-start toggles, the diagnostic-log-file toggle and the "other devices" card.
+//     diagnosis lines and port conflicts; runtime info (clients/model/context) and the "Connected:" device line,
+//     "copy diagnostics" and "save diagnostics bundle" under the lamps, the auto-start toggles,
+//     the diagnostic-log-file toggle and the "other devices" card.
 //     main.js calls init(state), applyConfig/collectConfig/validateConfig (remote-access keys) and onSaved(result);
 //     other tabs import appendLog.
 // ──────────────────────────────────────────────────────────────────────────────

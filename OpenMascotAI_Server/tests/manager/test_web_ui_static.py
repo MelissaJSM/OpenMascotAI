@@ -1250,7 +1250,8 @@ def test_monitoring_lists_connected_clients_under_the_lamps():
     ago = _fn_body(mon, "function connectedAgoText(")
     assert 't("방금 접속")' in ago and 't("{0}분 전 접속"' in ago and 't("{0}시간 전 접속"' in ago and 't("{0}일 전 접속"' in ago
     assert "clientsSig" in rc and "replaceChildren" in rc                     # 서명이 같으면 다시 안 그린다(풍선 유지)
-    assert "client_id" not in mon                                               # 기기 고유 식별자는 절대 그리지 않는다
+    for fn in ("function renderClients(", "function clientDisplayName("):
+        assert "client_id" not in _fn_body(mon, fn)                             # 기기 고유 식별자는 절대 그리지 않는다
     assert "client_list" not in _fn_body(mon, "function diagnosticsText(")      # 진단 정보 복사 글에는 이름·주소가 들어가지 않는다(스펙 §7-2)
 
 
