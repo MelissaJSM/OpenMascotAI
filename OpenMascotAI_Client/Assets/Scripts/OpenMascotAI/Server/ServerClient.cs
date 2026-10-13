@@ -59,7 +59,7 @@ namespace OpenMascotAI.Server
         #region Inspector Fields (인스펙터 설정)
 
         // 아래 Endpoints 그룹은 인스펙터 값이 아니라 BuildUrlsFromSettings가 ServerUrls.Build 결과로 매번 덮어쓴다(인스펙터는 확인용).
-        /// <summary>WebSocket 주소(ws://ip:port/ws?client_id=…). ConnectOnce가 쓴다.</summary>
+        /// <summary>WebSocket 주소(ws://ip:port/ws?client_id=…&amp;kind=pc&amp;name=컴퓨터 이름). ConnectOnce가 쓴다.</summary>
         [Header("Endpoints (자동 설정됨)")]
         [Tooltip("웹소켓 연결 URL")]
         [SerializeField] private string wsUrl;

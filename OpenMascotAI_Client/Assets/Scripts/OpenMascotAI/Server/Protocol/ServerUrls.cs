@@ -3,15 +3,15 @@
 // 설정의 ip/port(+client_id·kind·name)로 클라가 쓰는 엔드포인트 URL을 한 번에 조립하는 불변 값 객체 — ws://…/ws, /audio/(port+1),
 // /restart, /health, /upload/image, /asr, /asr/status, /asr/speaker/{enroll,calibrate,(DELETE)}.
 // ServerClient.BuildUrlsFromSettings가 Build를 부른다. 순수 C#(Server.Protocol asmdef) — EditMode 테스트 대상.
-// EN: Immutable bundle of every client-side endpoint URL derived from the configured ip/port and client id;
-//     built once by ServerClient.BuildUrlsFromSettings. Pure and unit-tested.
+// EN: Immutable bundle of every client-side endpoint URL derived from the configured ip/port and client id (plus the
+//     optional device kind/name query); built once by ServerClient.BuildUrlsFromSettings. Pure and unit-tested.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 
 namespace OpenMascotAI.Server.Protocol
 {
     /// <summary>
-    /// 서버 ip/port(+client id)로부터 클라이언트가 쓰는 엔드포인트 URL 묶음을 조립합니다(불변).
+    /// 서버 ip/port(+client id·기기 종류·이름)로부터 클라이언트가 쓰는 엔드포인트 URL 묶음을 조립합니다(불변).
     /// (ServerClient.BuildUrlsFromSettings의 문자열 조립 — 오디오 포트는 port+1, 숫자가 아니면 빈 문자열.
     ///  clientId가 null이면 빈 문자열로 취급한다.)
     /// </summary>

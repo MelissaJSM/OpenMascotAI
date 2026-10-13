@@ -55,6 +55,8 @@ namespace OpenMascotAI.Server.Protocol.Tests
         {
             Assert.That(ServerUrls.Build("h", "1", "cid", "pc", "My PC").Ws, Is.EqualTo("ws://h:1/ws?client_id=cid&kind=pc&name=My%20PC"));
             Assert.That(ServerUrls.Build("h", "1", "cid", " pc ", " DESKTOP-A&B ").Ws, Is.EqualTo("ws://h:1/ws?client_id=cid&kind=pc&name=DESKTOP-A%26B"));
+            Assert.That(ServerUrls.Build("h", "1", "cid", "pc", "a+b").Ws, Is.EqualTo("ws://h:1/ws?client_id=cid&kind=pc&name=a%2Bb"));          // 서버는 unquote_plus — +는 %2B로
+            Assert.That(ServerUrls.Build("h", "1", "cid", "pc", "서버 PC").Ws, Is.EqualTo("ws://h:1/ws?client_id=cid&kind=pc&name=%EC%84%9C%EB%B2%84%20PC")); // 한글은 UTF-8 퍼센트 인코딩
         }
 
         [Test]
