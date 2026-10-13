@@ -166,7 +166,7 @@ namespace OpenMascotAI.Server
         // chat_cancel → chat 순서가 뒤집히면 안 된다. 큐 + 단일 펌프로 순서·단일성을 보장한다.
         private readonly ConcurrentQueue<byte[]> _sendQueue = new();
         private int _sendPumpRunning;       // 0/1 (Interlocked)
-        private string _clientId;                       // ws URL의 client_id — deviceUniqueIdentifier(없으면 랜덤). 서버가 연결별 상태를 구분하는 키.
+        private string _clientId;                       // ws URL의 client_id — deviceUniqueIdentifier(없으면 랜덤). 서버가 연결별 상태를 구분하는 키. 접속 URL에는 kind=pc·name=컴퓨터 이름도 싣는다(스펙 2026-10-13).
         private float _lastServerPingAt = -999f;        // 마지막 server_ping 수신 시각(realtimeSinceStartup). -999 = 아직 없음(WatchdogLoop가 판정 보류).
         private bool _connecting;                       // ConnectOnce 진행 중 — ConnectLoop 재진입 방지.
         private bool _closing;                          // Close 진행 중 — 수신·감시·송신 루프의 동시 Close 요청 무시.
@@ -352,7 +352,11 @@ namespace OpenMascotAI.Server
             ConnectedHost = (S.Current.server.ip ?? "").Trim();   // 이 URL 묶음이 가리키는 서버 주소 — 자비스 원격 동의 판정 기준(검토 3)
             // 접속 토큰(보안 S2 2단계) — URL 묶음에는 넣지 않고(인스펙터·로그에 남는다) 요청마다 머리글·쿼리로 싣는다(Access 조각).
             _accessToken = AccessTokenRules.Normalize(S.Current.server.accessToken);
-            var u = ServerUrls.Build(S.Current.server.ip, S.Current.server.port, _clientId);
+            // 관리 패널 모니터링 탭 "접속:" 줄에 보일 기기 종류·이름(스펙 2026-10-13 §4-2). 컴퓨터 이름은 비밀값이 아니라
+            // 접속 토큰과 달리 URL 묶음에 실어도 된다. 빈 값·unsupportedIdentifier면 생략(서버가 접속 주소로 메운다).
+            var deviceName = SystemInfo.deviceName;
+            if (string.IsNullOrWhiteSpace(deviceName) || deviceName == SystemInfo.unsupportedIdentifier) deviceName = null;
+            var u = ServerUrls.Build(S.Current.server.ip, S.Current.server.port, _clientId, "pc", deviceName);
             wsUrl = u.Ws;
             httpAudioBase = u.AudioBase;
             httpRestartUrl = u.Restart;

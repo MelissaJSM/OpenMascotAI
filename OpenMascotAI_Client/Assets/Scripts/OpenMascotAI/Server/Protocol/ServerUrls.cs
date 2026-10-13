@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Server/Protocol/ServerUrls.cs
-// 설정의 ip/port(+client_id)로 클라가 쓰는 엔드포인트 URL을 한 번에 조립하는 불변 값 객체 — ws://…/ws, /audio/(port+1),
+// 설정의 ip/port(+client_id·kind·name)로 클라가 쓰는 엔드포인트 URL을 한 번에 조립하는 불변 값 객체 — ws://…/ws, /audio/(port+1),
 // /restart, /health, /upload/image, /asr, /asr/status, /asr/speaker/{enroll,calibrate,(DELETE)}.
 // ServerClient.BuildUrlsFromSettings가 Build를 부른다. 순수 C#(Server.Protocol asmdef) — EditMode 테스트 대상.
 // EN: Immutable bundle of every client-side endpoint URL derived from the configured ip/port and client id;
@@ -17,7 +17,7 @@ namespace OpenMascotAI.Server.Protocol
     /// </summary>
     public sealed class ServerUrls
     {
-        /// <summary>ws://ip:port/ws?client_id=… — WebSocket 접속 주소.</summary>
+        /// <summary>ws://ip:port/ws?client_id=…(&amp;kind=…&amp;name=…) — WebSocket 접속 주소.</summary>
         public string Ws { get; }
         /// <summary>http://ip:(port+1)/audio/ — TTS WAV 기본 URL. 포트가 숫자가 아니면 빈 문자열.</summary>
         public string AudioBase { get; }
@@ -95,8 +95,9 @@ namespace OpenMascotAI.Server.Protocol
             return t.Length == 0 ? null : "Bearer " + t;
         }
 
-        /// <summary>ip/port/clientId로 URL 묶음을 만든다. 빈 ip/port는 기본값으로, 앞뒤 공백은 잘라낸다. 예외를 던지지 않는다.</summary>
-        public static ServerUrls Build(string ip, string port, string clientId)
+        /// <summary>ip/port/clientId(+기기 종류·이름)로 URL 묶음을 만든다. 빈 ip/port는 기본값으로, 앞뒤 공백은 잘라낸다. 예외를 던지지 않는다.
+        /// kind·name이 공백이 아니면 ws 쿼리에 &amp;kind=·&amp;name=으로 덧붙인다 — 관리 패널 모니터링 탭 "접속:" 줄(스펙 2026-10-13 §4-1).</summary>
+        public static ServerUrls Build(string ip, string port, string clientId, string kind = null, string name = null)
         {
             // 신규 설치(빈 settings)에서 인트로 HealthUrl과 같은 규칙으로 로컬 서버에 폴백 — 빈 값이면 "ws://:/ws"가 되어
             // Uri 예외 → ConnectLoop가 조용히 재시도만 반복(메인 씬 영구 미연결)하던 불일치 방지.
@@ -111,8 +112,11 @@ namespace OpenMascotAI.Server.Protocol
             {
                 audioBase = "";
             }
+            var ws = $"ws://{ip}:{port}/ws?client_id={Uri.EscapeDataString(clientId ?? "")}";
+            if (!string.IsNullOrWhiteSpace(kind)) ws += "&kind=" + Uri.EscapeDataString(kind.Trim());
+            if (!string.IsNullOrWhiteSpace(name)) ws += "&name=" + Uri.EscapeDataString(name.Trim());
             return new ServerUrls(
-                ws: $"ws://{ip}:{port}/ws?client_id={Uri.EscapeDataString(clientId ?? "")}",
+                ws: ws,
                 audioBase: audioBase,
                 restart: $"http://{ip}:{port}/restart",
                 health: $"http://{ip}:{port}/health",
