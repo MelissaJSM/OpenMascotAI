@@ -49,6 +49,32 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.That(ServerUrls.Build("h", "1", null).Ws, Is.EqualTo("ws://h:1/ws?client_id="));
         }
 
+        // 스펙 2026-10-13 §4-1 — 관리 패널 모니터링 탭 "접속:" 줄에 보일 기기 종류·컴퓨터 이름. client_id 뒤에 kind, name 순.
+        [Test]
+        public void Build_WithKindAndName_AppendsEscapedQuery()
+        {
+            Assert.That(ServerUrls.Build("h", "1", "cid", "pc", "My PC").Ws, Is.EqualTo("ws://h:1/ws?client_id=cid&kind=pc&name=My%20PC"));
+            Assert.That(ServerUrls.Build("h", "1", "cid", " pc ", " DESKTOP-A&B ").Ws, Is.EqualTo("ws://h:1/ws?client_id=cid&kind=pc&name=DESKTOP-A%26B"));
+            Assert.That(ServerUrls.Build("h", "1", "cid", "pc", "a+b").Ws, Is.EqualTo("ws://h:1/ws?client_id=cid&kind=pc&name=a%2Bb"));          // 서버는 unquote_plus — +는 %2B로
+            Assert.That(ServerUrls.Build("h", "1", "cid", "pc", "서버 PC").Ws, Is.EqualTo("ws://h:1/ws?client_id=cid&kind=pc&name=%EC%84%9C%EB%B2%84%20PC")); // 한글은 UTF-8 퍼센트 인코딩
+        }
+
+        [Test]
+        public void Build_BlankKindOrName_IsOmitted()
+        {
+            Assert.That(ServerUrls.Build("h", "1", "cid", null, null).Ws, Is.EqualTo("ws://h:1/ws?client_id=cid"));
+            Assert.That(ServerUrls.Build("h", "1", "cid", "", "  ").Ws, Is.EqualTo("ws://h:1/ws?client_id=cid"));
+            Assert.That(ServerUrls.Build("h", "1", "cid", "pc", null).Ws, Is.EqualTo("ws://h:1/ws?client_id=cid&kind=pc"));
+            Assert.That(ServerUrls.Build("h", "1", "cid", null, "N").Ws, Is.EqualTo("ws://h:1/ws?client_id=cid&name=N"));
+        }
+
+        [Test]
+        public void WithToken_AppendsAfterKindAndName()
+        {
+            Assert.That(ServerUrls.WithToken("ws://h:1/ws?client_id=c&kind=pc&name=N", "Tok_abcdefghijklmnop"),
+                Is.EqualTo("ws://h:1/ws?client_id=c&kind=pc&name=N&token=Tok_abcdefghijklmnop"));
+        }
+
         // 부록 S14 ④ — 서버 주소가 이 PC(루프백)인지 판정(다른 기기면 자비스 켤 때 동의)
         [TestCase("", true)]
         [TestCase(null, true)]

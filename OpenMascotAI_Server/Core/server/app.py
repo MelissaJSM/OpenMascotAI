@@ -346,7 +346,7 @@ async def health():
 
 @app.get("/hb/state")
 async def hb_state(gpu: int = 0):
-    """기본 응답: ok/active_count/observe_guard/turn_active/tts_busy. ?gpu=1일 때만 gpus·auto_roles를 스레드에서 계산해 추가한다.
+    """기본 응답: ok/active_count/clients/observe_guard/turn_active/tts_busy. ?gpu=1일 때만 gpus·auto_roles를 스레드에서 계산해 추가한다.
     turn_active(채팅 턴이 큐에 있거나 처리 중)·tts_busy(지금 합성 중)는 관리 패널의 참조 음성 미리듣기(보고서 F18)가 대화와
     겹치지 않게 409로 거절할 때 읽는다(추가 필드)."""
     if not SERVER_IS_READY: return JSONResponse(status_code=503, content={"ok": False})
@@ -354,7 +354,8 @@ async def hb_state(gpu: int = 0):
     # 로컬 모드는 가드가 놀고 UI도 카드를 숨기므로 null — 원장(DB)도 건드리지 않는다.
     # snapshot()은 캐시 미스 때 원장 sqlite를 연다(타임아웃 5초) — 이벤트 루프를 막지 않게 스레드에서(보고서 A1 #14).
     guard = (await asyncio.to_thread(observe_handler.API_GUARD.snapshot)) if server_config.is_api_mode() else None
-    body = {"ok": True, "active_count": len(manager.active), "observe_guard": guard,
+    # clients: 접속별 기기 정보(이름·종류·접속 IP·접속 시간, 스펙 2026-10-13 §6) — 관리 서버 /api/server/runtime이 client_list로 전달.
+    body = {"ok": True, "active_count": len(manager.active), "clients": manager.snapshot(), "observe_guard": guard,
             "turn_active": turn_activity.active(), "tts_busy": tts_client.tts_lock.locked()}
     # gpu_report는 아무도 상시 폴링하는 /hb/state(1Hz)에서 읽지 않는다(GPU 카드는 monitoring op을
     # 따로 쓴다) — 요청 시(?gpu=1)에만, 이벤트 루프를 막지 않도록 스레드에서 계산한다.
@@ -630,8 +631,18 @@ async def speaker_delete():
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     """클라 WS 진입점. 보조 서비스가 준비될 때까지(최대 120s) 기다렸다가 accept — 안 되면 1013으로 거절.
-    client_id는 쿼리스트링(재접속에도 같은 값), 없으면 임의 생성. 이후 수명은 ws_loop.run_connection이 맡는다.
+    client_id는 쿼리스트링(재접속에도 같은 값), 없으면 임의 생성. name·kind(기기 이름·종류)도 쿼리에서 꺼내 등록부에 넘긴다 — 정리는
+    connection.clean_name·resolve_kind(스펙 2026-10-13 §5-4). name은 서비스 대기보다 앞서 scope 쿼리에서 지운다(1013 거절·accept
+    어느 쪽이든 uvicorn 로그에 남지 않게 — 토큰과 같은 처리). 이후 수명은 ws_loop.run_connection이 맡는다.
     교차 출처 핸드셰이크는 여기까지 오기 전에 OriginGuardMiddleware가 1008로 닫는다(대기 없이)."""
+    # 쿼리는 먼저 읽고 name은 바로 scope에서 지운다 — 1013 거절·accept 어느 쪽이든 uvicorn 수락/거절 로그에 이름이 남지 않게
+    # (스펙 2026-10-13 §3·§5-4; 접속 토큰과 같은 처리. System 로그 끝 300줄이 진단 묶음에 들어간다).
+    client_id = websocket.query_params.get("client_id") or f"client-{uuid.uuid4().hex[:8]}"
+    kind = websocket.query_params.get("kind") or ""
+    name, rest = access_guard.strip_query_key(websocket.scope.get("query_string") or b"", "name")
+    websocket.scope["query_string"] = rest
+    name = name or ""
+
     logger.info("⏳ Waiting for internal services to be ready before accepting WS...")
     is_ready = await wait_for_services(timeout=120)
 
@@ -640,6 +651,5 @@ async def websocket_endpoint(websocket: WebSocket):
         await websocket.close(code=status.WS_1013_TRY_AGAIN_LATER)
         return
 
-    client_id = websocket.query_params.get("client_id") or f"client-{uuid.uuid4().hex[:8]}"
-    await manager.connect(websocket, client_id)
+    await manager.connect(websocket, client_id, name=name, kind=kind)
     await run_connection(websocket, client_id)

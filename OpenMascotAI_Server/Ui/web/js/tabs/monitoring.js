@@ -4,8 +4,8 @@
 // System/LLM 로그창(복사·경고·오류만·세로 크기 조절), GPU 사용량 카드(부하 %), API 사용량 카드(API 모드에서만).
 // 그 위로 상황별 카드 셋 — DB 열기 실패(복원 안내), 시작하기(첫 실행 준비 ①~④, GET /api/setup-check — 보고서 U8),
 // 최근 진단(로그의 [진단] 원인·해결 두 줄과 포트 충돌 고정 — U20·S4a 후속). 상태 카드 아래 줄은 실행 정보(클라이언트 연결 수·
-// 올라간 모델·컨텍스트, GET /api/server/runtime를 몇 초마다)와 [진단 정보 복사](버전·OS·GPU·서비스·[진단]·포트 충돌·DB 요약,
-// 비밀값·대화 원문 없음, 경로 속 사용자 폴더 이름은 <사용자>로 가림 — U19).
+// 올라간 모델·컨텍스트, GET /api/server/runtime를 몇 초마다), 그 아래 "접속:" 줄(기기 이름·종류·주소·접속 시간 — 스펙 2026-10-13)과
+// [진단 정보 복사](버전·OS·GPU·서비스·[진단]·포트 충돌·DB 요약, 비밀값·대화 원문 없음, 경로 속 사용자 폴더 이름은 <사용자>로 가림 — U19).
 // [시작]은 같은 준비 점검으로 빠진 것이 있으면 먼저 묻는다.
 // W3(서버 기능 화면): [진단 정보 복사] 옆 [진단 묶음 저장](미리보기 창 → zip, monitoring/diag_bundle.js — 보고서 F12),
 // 상태 카드 아래 줄의 자동 시작 두 칸과 System 로그 머리의 [진단 로그 파일](바로 저장, monitoring/panel_prefs.js — F11·D18),
@@ -15,8 +15,9 @@
 // EN: Monitoring tab — server start/stop/restart, status lamps, local/API mode toggle, low-VRAM presets, System/LLM log
 //     panes (copy, problems-only filter, resizable), GPU usage (with load %), API usage. Above them: the DB-failure card,
 //     the first-run "getting started" checklist (asks before [Start] when something is missing), pinned recent
-//     diagnosis lines and port conflicts; runtime info (clients/model/context), "copy diagnostics" and "save diagnostics
-//     bundle" under the lamps, the auto-start toggles, the diagnostic-log-file toggle and the "other devices" card.
+//     diagnosis lines and port conflicts; runtime info (clients/model/context) and the "Connected:" device line,
+//     "copy diagnostics" and "save diagnostics bundle" under the lamps, the auto-start toggles,
+//     the diagnostic-log-file toggle and the "other devices" card.
 //     main.js calls init(state), applyConfig/collectConfig/validateConfig (remote-access keys) and onSaved(result);
 //     other tabs import appendLog.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -206,6 +207,8 @@ export function init(state) {
       <div class="row"><span id="mon-runtime" class="muted mon-runtime"></span><span class="spacer"></span>
         <button id="mon-diag-copy" title="${t("문의할 때 붙여 넣을 요약(버전·OS·GPU·서비스 상태·최근 진단·포트 충돌·DB 상태)을 클립보드에 복사합니다. API 키와 대화 내용은 들어가지 않습니다.")}">${t("진단 정보 복사")}</button>
         <button id="mon-diag-bundle" title="${t("문의에 필요한 자료를 zip 파일 하나로 저장합니다. 저장하기 전에 들어갈 내용을 파일별로 먼저 보여 줍니다.")}">${t("진단 묶음 저장")}</button></div>
+      <div class="row" id="mon-clients-row" hidden><span id="mon-clients" class="muted mon-runtime"
+        title="${t("메인 서버에 붙어 있는 기기 — 이름은 기기가 보낸 컴퓨터 이름, 없으면 접속 주소. 이름에 마우스를 올리면 종류·주소·접속 시간이 보입니다.")}"></span></div>
       ${panelPrefs.autostartRowHtml()}
     </div>
     <div class="card" id="mon-diag" hidden>
@@ -569,7 +572,7 @@ async function startServer() {
 }
 
 // ── 실행 정보(보고서 U20) ─────────────────────────────────────────────────────
-// GET /api/server/runtime — {running, clients, model, context, mode, port_conflicts}. 늦게 온 옛 응답은 버린다.
+// GET /api/server/runtime — {running, clients, client_list, model, context, mode, port_conflicts}. 늦게 온 옛 응답은 버린다.
 /** 실행 정보를 다시 읽어 상태 카드 아래 줄·클라이언트 수·포트 충돌을 갱신한다. 실패는 조용히 넘긴다(곁가지). */
 async function refreshRuntime() {
   const seq = ++runtimeSeq;
@@ -583,7 +586,7 @@ async function refreshRuntime() {
   renderRuntime(data);
 }
 
-/** 실행 정보 줄("모델: … · 컨텍스트 N 토큰")·클라이언트 연결 수·포트 충돌을 그린다. 서버가 꺼져 있으면 줄을 비운다. */
+/** 실행 정보 줄("모델: … · 컨텍스트 N 토큰")·클라이언트 연결 수·"접속:" 기기 줄·포트 충돌을 그린다. 서버가 꺼져 있으면 줄을 비운다. */
 function renderRuntime(d) {
   const line = document.getElementById("mon-runtime");
   const count = document.getElementById("st-out-count");
@@ -595,8 +598,63 @@ function renderRuntime(d) {
     line.textContent = parts.join(" · ");
   }
   if (count) count.textContent = up && d.clients !== null && d.clients !== undefined ? `(${d.clients})` : "";
+  renderClients(up && Array.isArray(d.client_list) ? d.client_list : []);
   portConflicts = (d && Array.isArray(d.port_conflicts)) ? d.port_conflicts : [];
   renderDiagnosis();
+}
+
+// ── 접속 기기 줄(스펙 2026-10-13 §7) — /api/server/runtime client_list: [{name, kind, host, local, age_sec}] ──────────
+/** 접속 시간 문구 — age_sec(초)를 방금/N분 전/N시간 전/N일 전으로. */
+function connectedAgoText(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  if (s < 60) return t("방금 접속");
+  if (s < 3600) return t("{0}분 전 접속", Math.floor(s / 60));
+  if (s < 86400) return t("{0}시간 전 접속", Math.floor(s / 3600));
+  return t("{0}일 전 접속", Math.floor(s / 86400));
+}
+
+/** 기기 종류 라벨 — pc는 "PC"(한글 없음, 번역 불필요), glass는 글래스, 그 밖은 알 수 없는 기기. */
+function clientKindLabel(kind) {
+  if (kind === "pc") return "PC";
+  if (kind === "glass") return t("글래스");
+  return t("알 수 없는 기기");
+}
+
+/** 표시 이름 — 기기가 보낸 이름, 없으면 글래스는 "글래스"·그 밖은 접속 주소. 이 컴퓨터(루프백)면 "(이 컴퓨터)"를 붙인다. c는 객체(renderClients가 정규화). */
+function clientDisplayName(c) {
+  let name = (typeof c.name === "string" && c.name) ? c.name
+    : (c.kind === "glass") ? t("글래스") : (c.host || t("알 수 없는 기기"));
+  if (c.local) name += ` (${t("이 컴퓨터")})`;
+  return name;
+}
+
+let clientsSig = "";   // 지금 그려진 "접속:" 줄의 서명 — 같으면 DOM을 건드리지 않는다(5초 갱신이 떠 있는 풍선을 지우지 않게, gpuSig와 같은 방식)
+
+/** "접속: 이름 · 이름 …" 줄 — 기기가 보낸 이름은 textContent·title로만 넣는다(LAN 기기 이름이 HTML로 해석되지 않게). 비면 행을 숨긴다.
+ * 그릴 내용의 서명이 직전과 같으면 다시 만들지 않는다 — 5초 갱신마다 span을 갈아 끼우면 마우스를 올려 둔 풍선이 꺼진다. */
+function renderClients(list) {
+  const row = document.getElementById("mon-clients-row");
+  const el = document.getElementById("mon-clients");
+  if (!row || !el) return;
+  const items = list.map((raw) => {
+    const c = raw && typeof raw === "object" ? raw : {};
+    return { name: clientDisplayName(c), title: `${clientKindLabel(c.kind)} · ${c.host || "-"} · ${connectedAgoText(c.age_sec)}` };
+  });
+  const sig = items.map((it) => `${it.name}\u0001${it.title}`).join("\u0002");
+  if (sig === clientsSig) return;
+  clientsSig = sig;
+  el.replaceChildren();
+  if (!items.length) { row.hidden = true; return; }
+  el.append(document.createTextNode(t("접속:") + " "));
+  items.forEach((it, i) => {
+    if (i > 0) el.append(document.createTextNode(" · "));
+    const item = document.createElement("span");
+    item.className = "mon-client";
+    item.textContent = it.name;
+    item.setAttribute("title", it.title);
+    el.append(item);
+  });
+  row.hidden = false;
 }
 
 // ── 최근 진단(보고서 U20)·진단 정보 복사(U19) ────────────────────────────────

@@ -76,7 +76,7 @@ The colour and the word tell you the same state.
 
 If you turn TTS or speech recognition off in settings, that light shows `disabled` in grey. That is not a problem.
 
-While the server is on, the number of attached character apps appears in brackets next to **Client connection**, and the line under the lights shows the loaded model file and the context size.
+While the server is on, the number of attached character apps appears in brackets next to **Client connection**, and the line under the lights shows the loaded model file and the context size. Below it, a **Connected:** line lists the attached devices by computer name. A device on this computer gets `(this computer)` after its name, and a device that sends no name shows its address (the glasses show as `Glasses`). The line is hidden while nothing is attached. Hover a name to see the kind, the address and how long ago it connected.
 
 ## Recent diagnosis
 

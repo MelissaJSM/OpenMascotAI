@@ -72,6 +72,15 @@ def test_strip_query_token_handles_encoded_key_and_absent_token():
     assert guard.strip_query_token(b"") == (None, b"")
 
 
+def test_strip_query_key_generalizes_token_stripping_to_other_keys():
+    """기기 이름(name=)도 토큰처럼 accept 전에 scope 쿼리에서 지운다(스펙 2026-10-13 §5-4) — 같은 규칙, 키만 다르다."""
+    value, rest = guard.strip_query_key(b"client_id=c1&kind=pc&name=My%20PC&name=second", "name")
+    assert value == "My PC" and rest == b"client_id=c1&kind=pc"
+    same = b"client_id=c1&kind=pc"
+    assert guard.strip_query_key(same, "name") == (None, same)
+    assert guard.strip_query_key(b"name=My+PC", "name")[0] == "My PC"        # '+'는 공백으로 풀린다
+
+
 def test_parse_bearer():
     assert guard.parse_bearer(f"Bearer {TOKEN}") == TOKEN
     assert guard.parse_bearer(f"bearer   {TOKEN}  ") == TOKEN

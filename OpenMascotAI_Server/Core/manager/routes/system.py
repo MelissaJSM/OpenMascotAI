@@ -112,15 +112,15 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 
     @router.get("/api/server/runtime")
     async def server_runtime():
-        """모니터링 실행 정보(웹 U20) — {"running", "clients", "model", "context", "mode", "port_conflicts"}.
+        """모니터링 실행 정보(웹 U20) — {"running", "clients", "client_list", "model", "context", "mode", "port_conflicts"}.
 
-        메인 서버가 꺼져 있으면 프로브 없이 꺼짐만. 켜져 있으면 /hb/state(클라이언트 연결 수)·/health(올라간 모델 파일, 로컬
+        메인 서버가 꺼져 있으면 프로브 없이 꺼짐만. 켜져 있으면 /hb/state(클라이언트 연결 수·접속 기기 목록)·/health(올라간 모델 파일, 로컬
         모드만)를 1초 제한으로 읽는다(워밍업·조회 실패면 연결 수는 None, 모델은 저장된 설정으로). 컨텍스트는 실행에 쓴 설정
         값(로컬: 슬롯당, API: 컨텍스트 크기).
         GPU·디스크를 만지지 않아 웹이 몇 초마다 불러도 된다.
         """
         api_mode = server_config.normalize_provider_mode(server_config.LLM.PROVIDER_MODE) == "api"
-        out = {"running": False, "clients": None, "model": None, "context": None,
+        out = {"running": False, "clients": None, "client_list": [], "model": None, "context": None,
                "mode": "api" if api_mode else "local", "port_conflicts": _port_conflict_items()}
         if not supervisor.procs["main"].alive:
             return out
@@ -136,6 +136,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
                 out["clients"] = int(hb["active_count"])
             except (TypeError, ValueError):
                 pass
+        # 접속 기기 목록(스펙 2026-10-13 §6) — 메인 서버 등록부 스냅샷을 그대로(dict 항목만). 없거나 형식이 다르면 [].
+        # hb 본문은 로그에 남기지 않는다(이름·LAN 주소가 들어 있고, 관리 패널 System 로그는 진단 묶음에 들어간다).
+        if isinstance(hb, dict) and isinstance(hb.get("clients"), list):
+            out["client_list"] = [c for c in hb["clients"] if isinstance(c, dict)]
         if api_mode:
             out["model"] = str(server_config.API.MODEL or "") or None
             out["context"] = server_config.API.CONTEXT_TOKENS

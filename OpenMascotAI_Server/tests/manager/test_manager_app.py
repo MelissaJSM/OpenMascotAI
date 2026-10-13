@@ -2045,6 +2045,35 @@ def test_server_runtime_reports_clients_model_and_context(tmp_path, monkeypatch)
         assert body["model"] == "core.gguf" and body["context"] == 13312 and body["mode"] == "local"
 
 
+def test_server_runtime_forwards_the_connected_client_list(tmp_path, monkeypatch):
+    """스펙 2026-10-13 §6 — /hb/state clients를 client_list로 그대로(dict 항목만), 없으면 []. 정수 clients는 그대로."""
+    from Core.manager.routes import system as system_routes
+    from Core.manager.supervisor import ManagedProcess
+    hb = {"ok": True, "active_count": 2, "clients": [
+        {"client_id": "a", "name": "DESKTOP-ABC", "kind": "pc", "host": "127.0.0.1", "local": True, "connected_at": 1.0, "age_sec": 5},
+        {"client_id": "g", "name": "", "kind": "glass", "host": "192.168.0.20", "local": False, "connected_at": 2.0, "age_sec": 1},
+        "garbage"]}
+
+    async def fake_get_json(url):
+        return hb if url.endswith("/hb/state") else {"status": "ok", "model_name": "core.gguf"}
+
+    monkeypatch.setattr(system_routes, "_get_json", fake_get_json)
+    with make_client(tmp_path, monkeypatch) as c:
+        snap = server_config.snapshot()
+        snap.update({"LLM_PROVIDER_MODE": "local", "CONTEXT": 13312})
+        server_config._apply(snap)
+        assert c.get("/api/server/runtime").json()["client_list"] == []           # 꺼져 있으면 빈 목록
+        monkeypatch.setattr(ManagedProcess, "alive", property(lambda self: True))
+        body = c.get("/api/server/runtime").json()
+        assert body["clients"] == 2
+        assert [x["name"] for x in body["client_list"]] == ["DESKTOP-ABC", ""]      # dict 항목만, 순서 그대로
+        assert body["client_list"][1]["kind"] == "glass" and body["client_list"][0]["local"] is True
+        hb.pop("clients")                                                         # 옛 메인 서버(목록 없음)
+        assert c.get("/api/server/runtime").json()["client_list"] == []
+        hb["clients"] = 5                                                         # 리스트가 아니면 빈 목록
+        assert c.get("/api/server/runtime").json()["client_list"] == []
+
+
 def test_update_check_route_logs_a_failure_in_plain_words(tmp_path, monkeypatch):
     """[최신 버전 확인] 실패를 System 로그에 사람 말 한 줄로 남긴다 — 웹 '알 수 없는 오류 — System 로그를 확인하세요'가
     가리킬 줄이 있어야 한다(W1 후속). 404는 원문 대신 '아직 받을 수 있는 서버 릴리스가 없습니다'."""
@@ -2123,18 +2152,22 @@ def test_server_runtime_falls_back_to_saved_settings_when_probes_fail(tmp_path, 
         monkeypatch.setattr(ManagedProcess, "alive", property(lambda self: True))
         body = c.get("/api/server/runtime").json()
     assert body["running"] is True and body["clients"] is None
+    assert body["client_list"] == []                                          # 조회 실패면 접속 기기 목록도 빈 목록(스펙 2026-10-13 §6)
     assert body["model"] == "core-q4.gguf" and body["context"] == 8192 and body["mode"] == "local"
 
 
 def test_server_runtime_in_api_mode_skips_the_health_probe(tmp_path, monkeypatch):
-    """API 모드는 llama-server가 없어 /health를 부르지 않는다 — 모델·컨텍스트는 API 설정, 연결 수만 /hb/state."""
+    """API 모드는 llama-server가 없어 /health를 부르지 않는다 — 모델·컨텍스트는 API 설정, 연결 수·접속 기기 목록만 /hb/state."""
     from Core.manager.routes import system as system_routes
     from Core.manager.supervisor import ManagedProcess
     urls = []
 
     async def fake_get_json(url):
         urls.append(url)
-        return {"ok": True, "active_count": 1} if url.endswith("/hb/state") else {"model_name": "local.gguf"}
+        if url.endswith("/hb/state"):
+            return {"ok": True, "active_count": 1, "clients": [
+                {"client_id": "a", "name": "SER8", "kind": "pc", "host": "192.168.0.12", "local": False, "connected_at": 1.0, "age_sec": 3}]}
+        return {"model_name": "local.gguf"}
 
     monkeypatch.setattr(system_routes, "_get_json", fake_get_json)
     with make_client(tmp_path, monkeypatch) as c:
@@ -2144,6 +2177,7 @@ def test_server_runtime_in_api_mode_skips_the_health_probe(tmp_path, monkeypatch
         monkeypatch.setattr(ManagedProcess, "alive", property(lambda self: True))
         body = c.get("/api/server/runtime").json()
     assert body["mode"] == "api" and body["clients"] == 1
+    assert [x["name"] for x in body["client_list"]] == ["SER8"]               # API 모드도 /hb/state를 읽으므로 목록이 전달된다
     assert body["model"] == "gpt-x" and body["context"] == 64000
     assert any(u.endswith("/hb/state") for u in urls)
     assert not any(u.endswith("/health") for u in urls)

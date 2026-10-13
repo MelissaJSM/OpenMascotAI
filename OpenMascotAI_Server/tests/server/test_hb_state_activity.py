@@ -44,3 +44,34 @@ def test_warming_up_answer_is_unchanged(monkeypatch):
     monkeypatch.setattr(app_mod, "SERVER_IS_READY", False)
     resp = asyncio.run(app_mod.hb_state())
     assert resp.status_code == 503 and json.loads(resp.body) == {"ok": False}
+
+
+class _WS:
+    """등록부 테스트용 가짜 소켓 — client.host만 본다."""
+
+    def __init__(self, host):
+        import types
+        self.client = types.SimpleNamespace(host=host, port=1)
+
+    async def accept(self):
+        pass
+
+    async def send_json(self, obj):
+        pass
+
+    async def close(self, code=1000):
+        pass
+
+
+def test_connected_clients_are_listed(monkeypatch):
+    """스펙 2026-10-13 §6 — clients 목록(이름·종류·주소·접속 시간)이 active_count 옆에 덧붙는다. 기존 필드는 그대로."""
+    m = app_mod.manager
+    asyncio.run(m.connect(_WS("192.168.0.12"), "hb-c1", name="SER8", kind="pc"))
+    try:
+        body = _hb(monkeypatch)
+        (c,) = [x for x in body["clients"] if x["client_id"] == "hb-c1"]
+        assert c["name"] == "SER8" and c["kind"] == "pc" and c["host"] == "192.168.0.12" and c["local"] is False
+        assert isinstance(c["age_sec"], int) and body["active_count"] >= 1
+    finally:
+        m.disconnect("hb-c1")
+    assert not any(x["client_id"] == "hb-c1" for x in _hb(monkeypatch)["clients"])
