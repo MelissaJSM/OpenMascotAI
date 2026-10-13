@@ -16,7 +16,7 @@ import os
 
 # 관리 UI 왼쪽 네비게이션 순서(Ui/web/index.html의 button.nav-btn[data-tab] — test_shoot_server가 대조한다)
 TABS = [
-    "monitoring", "llm", "ttsfilter", "asr", "library",
+    "monitoring", "llm", "ttsfilter", "asr", "library", "devices",
     "character", "memory", "sql", "update", "about", "logs",
 ]
 

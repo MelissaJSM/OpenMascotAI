@@ -146,11 +146,11 @@ def test_js_modules_have_balanced_brackets():
                 "clipboard.js", "client_list.js",
                 "tabs/asr.js", "tabs/character.js", "tabs/character/profiles.js", "tabs/library.js", "tabs/llm.js",
                 "tabs/llm/api_view.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
-                "tabs/memory.js", "tabs/monitoring.js", "tabs/monitoring/remote.js", "tabs/monitoring/panel_prefs.js",
+                "tabs/memory.js", "tabs/monitoring.js", "tabs/devices/remote.js", "tabs/monitoring/panel_prefs.js",
                 "tabs/monitoring/diag_bundle.js", "tabs/sql.js", "tabs/sql/browser.js", "tabs/sql/chat_export.js",
                 "tabs/sql/auto_backup.js", "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
                 "tabs/ttsfilter/util.js", "tabs/ttsfilter/preview.js", "tabs/update.js",
-                "tabs/logs.js", "tabs/logs/diag_log.js", "tabs/logs/usage.js"):
+                "tabs/logs.js", "tabs/logs/diag_log.js", "tabs/logs/usage.js", "tabs/devices.js"):
         src = _read(rel)
         stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
         stripped = re.sub(r"/\*.*?\*/", "", stripped, flags=re.S)    # 블록 주석
@@ -1470,7 +1470,7 @@ def test_w3_remote_access_card_toggle_addresses_and_token():
     접속 토큰은 [만들기](브라우저 crypto 32자 → PUT /api/access-token → 그 자리에서만 원문·복사, 닫으면 끝 4자 힌트만)·
     [끄기](확인 → DELETE)로 바로 바뀐다. 토큰 원문은 설정 저장 본문·로그·알림·콘솔에 싣지 않는다."""
     from Core.manager import config_service
-    remote = _read("tabs/monitoring/remote.js")
+    remote = _read("tabs/devices/remote.js")                                   # 2단계에서 '기기 연결' 탭으로 옮겼다
     for needle in ('id="mon-allow-remote"', 'id: "mon-main-host"', 'id: "mon-audio-host"', 't("다른 기기에서 접속 허용")',
                    "SERVER_ACCESS_TOKEN_SET", "SERVER_ACCESS_TOKEN_HINT", "crypto.getRandomValues",
                    'api.put("/api/access-token"', 'api.del("/api/access-token")', 'id="mon-token-reveal"',
@@ -1498,17 +1498,18 @@ def test_w3_remote_access_card_toggle_addresses_and_token():
     assert '.value = ""' in _fn_body(remote, "function closeReveal("), "닫으면 원문을 화면에서 지운다"
     off = _fn_body(remote, "async function turnTokenOff(")
     assert off.index("window.confirm(") < off.index('api.del("/api/access-token")')
-    mon = _read("tabs/monitoring.js")
+    dev = _read("tabs/devices.js")                                             # 모듈 계약은 '기기 연결' 탭이 넘긴다(2단계)
     for needle in ("remote.cardHtml()", "remote.init(", "export function collectConfig()", "export function applyConfig(",
-                   "export function validateConfig()", "remote.collect()", "remote.validate()", "remote.applyConfig(data)"):
-        assert needle in mon, f"monitoring.js: {needle} 누락"
+                   "export function validateConfig()", "remote.collect()", "remote.validate()", "remote.applyConfig(data)",
+                   "remote.onSaved(result)"):
+        assert needle in dev, f"devices.js: {needle} 누락"
 
 
 def test_w3_remote_loopback_rule_matches_the_server():
     """'이 컴퓨터만' 주소 판정은 서버 access_guard.bind_allows_remote와 같다(검토 W3 #3) — localhost, 127.0.0.0/8 전체(앞자리 0 금지),
     ::1의 모든 표기와 IPv4 대응(::ffff:127.x.x.x), 대괄호·영역 표기(%n). 이름 몇 개만 보면 127.0.0.2 같은 저장값이 토글과 어긋난다.
     실제 판정 대조는 브라우저 확인(scratch probe)이 서버 표본으로 한다."""
-    remote = _read("tabs/monitoring/remote.js")
+    remote = _read("tabs/devices/remote.js")
     body = _fn_body(remote, "export function isLoopback(")
     for needle in ('.trim().toLowerCase()', 'v.startsWith("[") && v.endsWith("]")', '"localhost"', "isLoopbackIPv4(v)",
                    "isLoopbackIPv6(v)"):
@@ -1762,7 +1763,7 @@ def test_firewall_guide_link_wiring():
     """다른 기기 접속 카드의 [방화벽 여는 방법 ↗] — remote.js가 docs.docUrl("firewall")로 새 창 링크를 그리고,
     그 페이지가 ko/en 설명서 파일로 있으며 두 목차(SUMMARY.md)에 올라 있다(깃북 경로 = 파일 경로)."""
     assert "export function docUrl" in _read("docs.js")
-    remote = _read(os.path.join("tabs", "monitoring", "remote.js"))
+    remote = _read(os.path.join("tabs", "devices", "remote.js"))
     assert 'docUrl("firewall"' in remote
     assert re.search(r'<a class="docs-inline"[^>]*target="_blank"[^>]*rel="noopener"', remote, flags=re.S), \
         "방화벽 링크 앵커 속성 누락"
@@ -1965,3 +1966,26 @@ def test_logs_tab_has_diagnostics_usage_and_web_search_test():
     assert "opts.button ||" in _fn_body(_read("tabs/monitoring/diag_bundle.js"), "export async function openBundlePreview(")
     tf = _read("tabs/ttsfilter.js")
     assert "/api/rag/test" not in tf and "tf-rag" not in tf and "onRagTest" not in tf
+
+
+def test_devices_tab_owns_remote_access_and_lists_clients():
+    """'기기 연결' 탭(스펙 2026-10-13 control-panel-ui §2·§4-4) — 모니터링의 "다른 기기에서 접속" 카드(devices/remote.js)와 모듈 계약
+    (설정 키 ALLOW_REMOTE·두 바인드 주소)을 옮기고, '연결된 기기' 카드는 /api/server/runtime의 client_list를 이 탭이 보이는 동안
+    다시 읽는다. 기기 이름은 textContent로만 넣고 data-user-text를 붙인다(기본 화면 글 검사에서 뺀다 — 같은 스펙 §9-1)."""
+    html = _index_html()
+    assert '<button class="nav-btn" data-tab="devices">' in html and '<section id="tab-devices" class="tab"></section>' in html
+    dev = _read("tabs/devices.js")
+    for needle in ('getElementById("tab-devices")', 'from "./devices/remote.js"', '"/api/server/runtime"', "client_list",
+                   'e.detail.tab === "devices"', "document.hidden", "dataset.userText", 't("연결된 기기 없음")',
+                   'from "../client_list.js"', "export function onSaved("):
+        assert needle in dev, f"devices.js: {needle} 누락"
+    rc = _fn_body(dev, "function renderClients(")
+    assert "innerHTML" not in rc and "textContent" in rc and "client_id" not in rc
+    assert not os.path.exists(os.path.join(WEB, "tabs", "monitoring", "remote.js")), "remote.js는 tabs/devices/로 옮겼다"
+    mon = _read("tabs/monitoring.js")
+    for gone in ("remote.cardHtml", "remote.init(", 'from "./monitoring/remote.js"', "export function collectConfig(",
+                 "export function applyConfig(", "export function validateConfig("):
+        assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 기기 연결 탭으로 옮겼다"
+    main = _read("main.js")
+    assert 'import * as devices from "./tabs/devices.js";' in main and re.search(r"const tabs = \{[^}]*\bdevices\b", main)
+    assert _docs_pages()["devices"] == "server/monitoring"

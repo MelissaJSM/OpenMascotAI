@@ -32,6 +32,7 @@ import * as llm from "./tabs/llm.js";
 import * as ttsfilter from "./tabs/ttsfilter.js";
 import * as asr from "./tabs/asr.js";
 import * as library from "./tabs/library.js";
+import * as devices from "./tabs/devices.js";
 import * as character from "./tabs/character.js";
 import * as memory from "./tabs/memory.js";
 import * as sql from "./tabs/sql.js";
@@ -40,7 +41,7 @@ import { language, langFromQuery, loadI18n, t, tErr, tMeta } from "./i18n.js";
 
 // 탭 모듈 등록부 — 각 모듈은 init(state) 필수, collectConfig()/applyConfig(config)/onSaved(result)/validateConfig()는 선택.
 // 순서가 곧 부팅 순서. about 탭은 정적 HTML이라 여기 없다. 기록·진단(logs)이 맨 앞 — 다른 탭이 안내를 남기기 전에 로그창을 만든다.
-const tabs = { logs, monitoring, llm, ttsfilter, asr, library, character, memory, sql, update };
+const tabs = { logs, monitoring, llm, ttsfilter, asr, library, devices, character, memory, sql, update };
 
 /** System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1 — 탭의 log() 래퍼와 같은 규칙). */
 function report(message, css = "log-info") {

@@ -20,6 +20,7 @@ export const PAGES = {
   ttsfilter: "server/tts-filter-rag",
   asr: "server/asr",
   library: "server/library",
+  devices: "server/monitoring",
   character: "server/character",
   memory: "server/memory",
   sql: "server/maintenance",

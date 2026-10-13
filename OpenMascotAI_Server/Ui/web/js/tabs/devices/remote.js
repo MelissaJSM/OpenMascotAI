@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
-// Ui/web/js/tabs/monitoring/remote.js
-// 모니터링 탭 "다른 기기에서 접속" 카드(보안 S2 2단계, 결정 G4) — 설명서 server/monitoring.md "다른 기기에서 접속" 절의 화면.
+// Ui/web/js/tabs/devices/remote.js
+// '기기 연결' 탭 "다른 기기에서 접속" 카드(보안 S2 2단계, 결정 G4 — 관리 패널 2단계에서 모니터링 탭에서 옮김) — 설명서
+// server/monitoring.md "다른 기기에서 접속" 절의 화면.
 //   · [다른 기기에서 접속 허용] 토글과 두 바인드 주소(메인 서버·음성 파일 서버)는 설정 키라 [설정 적용]으로 저장된다(재시작 필요).
 //     서버(config_service.apply_allow_remote)는 같은 요청에서 바꾼 주소가 토글보다 이기므로, 폼이 늘 토글과 같은 주소를 보내게
 //     한다 — 끄면 주소 칸을 비활성화하고 127.0.0.1로, 켜면 저장돼 있던 다른 기기용 주소(없으면 0.0.0.0)로 채운다. 켜 둔 동안
@@ -13,7 +14,7 @@
 //     (영문·숫자·. _ ~ -)를 만들어 PUT /api/access-token하고, 원문은 그 자리에서만 보여 준다([복사]). 닫으면 화면에서 지우고
 //     끝 4자 힌트만 남는다(저장된 토큰을 다시 볼 API는 없다). [끄기]는 확인 뒤 DELETE. 이미 연결된 다른 기기는 다시 접속할
 //     때까지 그대로다. 토큰 원문은 설정 저장 본문(collect)·로그·알림·콘솔에 싣지 않는다.
-// 부르는 곳: tabs/monitoring.js(cardHtml·init, 모듈 계약 collectConfig/applyConfig/validateConfig를 이리로 넘긴다).
+// 부르는 곳: tabs/devices.js(cardHtml·init, 모듈 계약 collectConfig/applyConfig/validateConfig/onSaved를 이리로 넘긴다).
 // EN: "Connecting from other devices" card — the Allow toggle and both bind addresses are settings saved by Apply (the form
 //     always sends addresses that match the toggle; address fields are disabled while it is off), while the access token
 //     is created in the browser (crypto, 32 chars), PUT right away, shown once with a copy button and then reduced to its
@@ -217,7 +218,7 @@ function renderHostReason() {
   reason.textContent = problems.map((p) => t("{0}: {1}", t(p.h.label), p.problem)).join(" · ");
 }
 
-// ── 모듈 계약(tabs/monitoring.js가 그대로 넘긴다) ──────────────────────────────────
+// ── 모듈 계약(tabs/devices.js가 그대로 넘긴다) ─────────────────────────────────────
 /** 설정 로드 값 → 토글·주소·포트·토큰 상태(있는 키만). 토글은 서버가 계산한 ALLOW_REMOTE를 따른다. */
 export function applyConfig(data) {
   if (!data) return;

@@ -2076,6 +2076,11 @@
       "ctx": ""
     },
     {
+      "ko": "기기 연결",
+      "en": "Connected devices",
+      "ctx": ""
+    },
+    {
       "ko": "기록 없음",
       "en": "No records",
       "ctx": ""
@@ -4193,6 +4198,16 @@
     {
       "ko": "연결 테스트 뒤 목록에서 고르거나 직접 입력",
       "en": "Pick from the list after testing the connection, or type it in",
+      "ctx": ""
+    },
+    {
+      "ko": "연결된 기기",
+      "en": "Currently connected",
+      "ctx": ""
+    },
+    {
+      "ko": "연결된 기기 없음",
+      "en": "No devices connected",
       "ctx": ""
     },
     {
