@@ -4316,6 +4316,11 @@
       "ctx": ""
     },
     {
+      "ko": "웹 검색 시험",
+      "en": "Web search test",
+      "ctx": ""
+    },
+    {
       "ko": "위로",
       "en": "Up",
       "ctx": ""
@@ -5163,6 +5168,11 @@
     {
       "ko": "직접 작성·편집한 항목 {0}건을 지울까요? 위의 메모는 남습니다.",
       "en": "Delete the items you wrote or edited ({0})? The notes above will stay.",
+      "ctx": ""
+    },
+    {
+      "ko": "진단",
+      "en": "Diagnostics",
       "ctx": ""
     },
     {

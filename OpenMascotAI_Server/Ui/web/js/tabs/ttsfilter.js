@@ -11,8 +11,7 @@
 //     (없으면 -1=자동) / 복원은 gpu_id→슬롯, 목록에 없으면 슬롯 0 폴백
 //     (gpu_panel.setup_aux_gpu_slots · collect_aux_gpu_selection · apply_aux_gpu_selection)
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
-//   · RAG 테스트 → POST /api/rag/test — ddgs 웹 검색 1회 실행 (검색 차단 진단,
-//     2026-08-07 SQL 탭에서 이사 — 기능 진단이라 이 탭이 소속에 맞다)
+//   · RAG 테스트(웹 검색 시험)는 '기록·진단' 탭(tabs/logs.js)으로 옮겼다(2단계, 스펙 2026-10-13 control-panel-ui §4-9)
 //   · 웹 검색 사용(CHAT_WEB_TOOLS, 기본 네) — 일반 채팅에서 모델이 web_search/read_webpage 도구를
 //     스스로 부를지. 아니오면 도구 없는 순수 대화. (검색분류 ONNX 라우터는 2026-09-02 퇴역)
 //   · 저사양 프리셋(4차 §2) — 모니터링 탭 버튼이 window 이벤트 oma:apply-low-vram-preset로 알리면
@@ -23,17 +22,16 @@
 //     라디오/셀렉트 소형 유틸은 ttsfilter/util.js (하위 모듈; UI·동작 불변)
 //   · 참조 음성 [미리 듣기](보고서 F18)와 말 속도(TTS_SPEED, F24 — 0.8~1.3 슬라이더·숫자 칸, 적용 전 검사)는 ttsfilter/preview.js.
 //     말 속도 묶음은 언어 묶음처럼 TTS가 꺼져 있으면 잠근다(값은 그대로 저장된다).
-// EN: TTS/filter tab — TTS mode/language, reference voices (with preview), speaking speed, emotion-filter GPU, web search
-//     toggle and RAG test; aux GPU slots live in ttsfilter/aux_gpu.js, preview/speed in ttsfilter/preview.js.
+// EN: TTS/filter tab — TTS mode/language, reference voices (with preview), speaking speed, emotion-filter GPU and the web
+//     search toggle; aux GPU slots live in ttsfilter/aux_gpu.js, preview/speed in ttsfilter/preview.js (RAG test → tabs/logs.js).
 //     main.js calls init/applyConfig/collectConfig/validateConfig/onSaved.
 // ──────────────────────────────────────────────────────────────────────────────
-import { api } from "../api.js";
 import { on } from "../ws.js";
 import * as auxGpu from "./ttsfilter/aux_gpu.js";
 import * as preview from "./ttsfilter/preview.js";
 import * as refAudio from "./ttsfilter/ref_audio.js";
 import { radioHtml, optionsHtml, radios, getRadio, setRadio, setSelect, truthy } from "./ttsfilter/util.js";
-import { t, tErr, tMsg } from "../i18n.js";
+import { t } from "../i18n.js";
 
 // 언어 콤보 항목 — ONNX 프론트엔드 SUPPORTED_LANGUAGES 기준("cn"은 없다, "zh"가 맞다 — 2026-08-20)
 const LANGUAGES = ["auto", "ko", "ja", "zh", "en"];
@@ -107,10 +105,6 @@ export function init(state) {
         </fieldset>
         <span class="muted grow">${t("일반 채팅에서 모델이 필요할 때 스스로 웹을 검색합니다(자비스 모드는 항상 사용). 아니오면 검색 없이 대화만 합니다.")}</span>
       </div>
-      <div class="row">
-        <button id="tf-rag-test">${t("RAG 테스트")}</button>
-        <span id="tf-rag-result" class="muted">${t("결과 : (버튼을 누르면 ddgs 웹 검색을 1회 실행합니다)")}</span>
-      </div>
     </div>`;
 
   refAudio.renderRefRows();
@@ -123,7 +117,6 @@ export function init(state) {
 
   radios("tf-mode").forEach((r) => r.addEventListener("change", updateTtsUiState));
   radios("tf-filter-use").forEach((r) => r.addEventListener("change", syncFilterGpuSlots));
-  document.getElementById("tf-rag-test").addEventListener("click", onRagTest);
 
   // .ui 기본 체크(끄기 / CPU 모드)에 맞춰 종속 그룹 상태를 명시적으로 세워 출발한다
   // — 라디오가 이미 그 값이면 change 이벤트가 오지 않기 때문이다.
@@ -189,34 +182,6 @@ function applyApiNote(formMode, savedMode) {
   const pending = formProviderMode === "api" && savedMode !== "api";
   const text = t("LLM은 외부 API를 쓰지만 TTS·감정분석·음성인식은 이 PC에서 돌아갑니다. 그래픽카드 메모리가 부족하면 CPU 모드나 끄기를 선택하세요.");
   note.textContent = pending ? t("(아직 적용 전) {0}", text) : text;
-}
-
-// ── RAG 진단 ─────────────────────────────────────────────────────────────────
-// ddgs 웹 검색 1회를 실제로 실행해 검색 차단 환경(방화벽·네트워크)을 진단한다.
-// 첫 실행은 ddgs 지연 import 때문에 몇 초 걸릴 수 있다 (서버가 20초 타임아웃 보유).
-/** [RAG 테스트] — POST /api/rag/test로 ddgs 검색 1회를 실행해 결과를 표시한다. */
-async function onRagTest() {
-  const button = document.getElementById("tf-rag-test");
-  const result = document.getElementById("tf-rag-result");
-  button.disabled = true;
-  result.textContent = t("결과 : 검색 중... (첫 실행은 몇 초 걸립니다)");
-  result.className = "muted";
-  try {
-    const out = await api.post("/api/rag/test");
-    if (out && out.ok) {
-      result.textContent =
-        t("결과 : OK — {0}건, {1}ms (첫 결과: {2})", out.count ?? "", out.elapsed_ms ?? "", out.first_title ?? "");
-      result.className = "log-success";
-    } else {
-      result.textContent = t("결과 : FAIL — {0}", (out && out.error) ? tMsg(out, "error") : t("알 수 없는 오류"));
-      result.className = "log-error";
-    }
-  } catch (err) {
-    result.textContent = t("결과 : FAIL — {0}", tErr(err));
-    result.className = "log-error";
-  } finally {
-    button.disabled = false;
-  }
 }
 
 // ── TTS 종속 위젯 활성화 (_update_tts_ui_state 줄 204~221) ───────────────────

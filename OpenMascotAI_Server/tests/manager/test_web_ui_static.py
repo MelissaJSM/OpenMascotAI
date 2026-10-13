@@ -150,7 +150,7 @@ def test_js_modules_have_balanced_brackets():
                 "tabs/monitoring/diag_bundle.js", "tabs/sql.js", "tabs/sql/browser.js", "tabs/sql/chat_export.js",
                 "tabs/sql/auto_backup.js", "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
                 "tabs/ttsfilter/util.js", "tabs/ttsfilter/preview.js", "tabs/update.js",
-                "tabs/logs.js", "tabs/logs/diag_log.js"):
+                "tabs/logs.js", "tabs/logs/diag_log.js", "tabs/logs/usage.js"):
         src = _read(rel)
         stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
         stripped = re.sub(r"/\*.*?\*/", "", stripped, flags=re.S)    # 블록 주석
@@ -444,19 +444,19 @@ def test_phase3_usage_ui_contracts():
                    "API_DAILY_TOKEN_BUDGET"):
         assert needle in api, f"api_view.js: {needle} 누락"
     assert "|| 20" not in api, "관찰 상한 0=무제한이 유효값 — `|| 20` 금지"
-    mon = _read("tabs/monitoring.js")
+    usage = _read("tabs/logs/usage.js")                                        # 2단계에서 '기록·진단' 탭으로 옮겼다
     for needle in ("mon-usage", "/api/usage", "mon-usage-guard", "data-range", 'provider_mode === "api"',
                    "usageSeq",                                        # 늦게 온 응답이 다른 범위의 표를 덮지 않게
                    "if (!usageVisible && apiMode) refreshUsage()",    # 보이게 되는 전이에서 즉시 1회
                    "if (usageVisible) refreshUsage()",                # 30초 타이머는 보일 때만
                    "PURPOSE_LABELS", "mon-usage-scroll"):
-        assert needle in mon, f"monitoring.js: {needle} 누락"
-    # 탭 표시 시 즉시 1회(§2-4) — main.js가 쏘고 monitoring.js가 받는다
-    assert "oma:tab-shown" in _read("main.js") and "oma:tab-shown" in mon
+        assert needle in usage, f"logs/usage.js: {needle} 누락"
+    # 탭 표시 시 즉시 1회(§2-4) — main.js가 쏘고 logs/usage.js가 받는다('기록·진단' 탭을 열 때)
+    assert "oma:tab-shown" in _read("main.js") and "oma:tab-shown" in usage and 'e.detail.tab === "logs"' in usage
     # 모델명·프리셋은 서버 값 — refreshUsage 본문에서 innerHTML 금지
-    start = mon.index("async function refreshUsage()")
-    end = mon.index("\nfunction ", start + 1)
-    assert "innerHTML" not in mon[start:end], "refreshUsage: innerHTML 금지"
+    start = usage.index("async function refreshUsage()")
+    end = usage.index("\nfunction ", start + 1)
+    assert "innerHTML" not in usage[start:end], "refreshUsage: innerHTML 금지"
     css = _read_css("style.css")
     assert "#mon-usage" in css and ".mon-usage-scroll" in css, "style.css: #mon-usage/.mon-usage-scroll 누락"
 
@@ -635,9 +635,8 @@ def test_gpu_selection_slots_follow_actual_gpu_count():
         assert "gpu_name" not in row_fn and "labelText" not in row_fn, f"{rel}: rowHtml에 GPU 이름 삽입 금지"
         assert "label.textContent = labelText(info)" in src, f"{rel}: 라벨은 textContent로"
 
-    # 모니터링 탭도 같은 서명 규칙을 쓴다
-    mon = _read("tabs/monitoring.js")
-    assert "listSignature(" in mon
+    # GPU 사용량 카드('기록·진단' 탭 — 2단계에서 모니터링에서 옮김)도 같은 서명 규칙을 쓴다
+    assert "listSignature(" in _read("tabs/logs/usage.js")
     # llm/gpu.js: 선택 보존은 gpu_id 키 스냅샷
     gpu = _read("tabs/llm/gpu.js")
     assert "snapshotSelection" in gpu and "gpu_id" in gpu
@@ -859,11 +858,11 @@ def test_boot_failure_ws_banner_and_hidden_polling():
     emit = ws[ws.index("function emit("):ws.index("export function connect")]
     assert "try {" in emit and "catch (err)" in emit, "핸들러 하나의 예외가 다른 핸들러를 막지 않게"
     assert "emit(DISCONNECT)" in ws and "JSON.parse(e.data)" in ws
-    mon = _read("tabs/monitoring.js")
-    timer = mon[mon.index("usageTimer = setInterval("):]
+    usage = _read("tabs/logs/usage.js")                                        # API 사용량 카드는 '기록·진단' 탭(2단계)
+    timer = usage[usage.index("usageTimer = setInterval("):]
     timer = timer[:timer.index("USAGE_REFRESH_MS")]
     assert "document.hidden" in timer and "refreshUsage()" in timer, "가려진 동안 사용량 폴링은 건너뛴다"
-    assert '"visibilitychange"' in mon
+    assert '"visibilitychange"' in usage
     # 관리 서버 GPU 루프는 받을 사람(WS 구독자)이 없으면 쉰다
     app = _read_core(os.path.join("manager", "app.py"))
     loop = app[app.index("async def _gpu_loop"):app.index("def _startup_checks")]
@@ -1226,8 +1225,7 @@ def test_accessibility_labels_keyboard_escape_and_contrast():
     browser = _read("tabs/sql/browser.js")
     grid = _fn_body(browser, "function renderGrid(")
     assert "td.tabIndex = 0" in grid and 'ev.key === "Enter"' in grid and 'ev.key === " "' in grid
-    mon = _read("tabs/monitoring.js")
-    rows = _fn_body(mon, "function renderUsageRows(")
+    rows = _fn_body(_read("tabs/logs/usage.js"), "function renderUsageRows(")
     assert "modelRow.tabIndex = 0" in rows and '"aria-expanded"' in rows and 'e.key === "Enter"' in rows
     css = _read_css("style.css")
     active = re.search(r"\.seg button\.active\s*\{([^}]*)\}", css).group(1)
@@ -1261,7 +1259,8 @@ def test_log_tools_and_diagnostics_copy_without_secrets():
 def test_monitoring_shows_gpu_load_clients_model_and_pinned_diagnosis():
     """U20: GPU 부하 %(없으면 "—"), 클라이언트 연결 수, 올라간 모델·컨텍스트, 최근 [진단] 두 줄 고정, 캐시 쓰기 칸(S2 후속)."""
     mon = _read("tabs/monitoring.js")
-    tick = _fn_body(mon, "function onGpuTick(")
+    usage = _read("tabs/logs/usage.js")                                        # GPU·API 사용량 카드는 '기록·진단' 탭(2단계)
+    tick = _fn_body(usage, "function onGpuTick(")
     assert "gpu_load" in tick and "mon-gpu-load-" in tick and '"—"' in tick
     assert 'id="st-out-count"' in mon and "/api/server/runtime" in mon and "RUNTIME_REFRESH_MS" in mon
     rt = _fn_body(mon, "function renderRuntime(")
@@ -1269,7 +1268,7 @@ def test_monitoring_shows_gpu_load_clients_model_and_pinned_diagnosis():
     diag = _fn_body(mon, "function trackDiagnosis(")
     assert '"[진단] 원인"' in diag and '"[진단] 해결"' in diag
     assert 'id="mon-diag"' in mon and 'on("log", trackDiagnosis)' in mon and 'on("reconnect", resetDiagnosis)' in mon
-    assert "cache_write_tokens" in _fn_body(mon, "function usageRow(") and 't("캐시 쓰기")' in mon
+    assert "cache_write_tokens" in _fn_body(usage, "function usageRow(") and 't("캐시 쓰기")' in usage
 
 
 def test_monitoring_lists_connected_clients_under_the_lamps():
@@ -1942,3 +1941,27 @@ def test_result_notice_opens_the_logs_tab_when_shown():
     notify = _fn_body(notice, "export function notify(")
     assert "syncHint(p)" in notify and "p.text.title" not in notify, "알림을 띄울 때 글 풍선은 syncHint 하나로 맞춘다"
     assert "syncHint(" in wire, "알림이 떠 있는 채로 '고급 설정 보기'를 전환해도 풍선이 맞는다(oma:view-changed)"
+
+
+def test_logs_tab_has_diagnostics_usage_and_web_search_test():
+    """'기록·진단' 탭 나머지(스펙 2026-10-13 control-panel-ui §4-9) — [진단 정보 복사]·[진단 묶음 저장](홈의 같은 버튼과 같은 동작 —
+    window 이벤트로 모니터링에 넘긴다, 누른 버튼을 잠근다), GPU·API 사용량 카드(logs/usage.js), 웹 검색 시험(목소리 탭의 RAG 테스트)."""
+    logs = _read("tabs/logs.js")
+    for needle in ('id="logs-diag-copy"', 'id="logs-diag-bundle"', '"oma:diag-copy"', '"oma:diag-bundle"', "detail: { button }",
+                   "usage.gpuCardHtml()", "usage.apiCardHtml()", "usage.init(state)", 'id="logs-rag-test"',
+                   '"/api/rag/test"', 't("웹 검색 시험")'):
+        assert needle in logs, f"logs.js: {needle} 누락"
+    usage = _read("tabs/logs/usage.js")
+    for needle in ('id="mon-gpu-body"', 'id="mon-usage" hidden', 'on("gpu", onGpuTick)', 'on("status", applyStatus)',
+                   "export function gpuCardHtml(", "export function apiCardHtml(", "export function init("):
+        assert needle in usage, f"logs/usage.js: {needle} 누락"
+    mon = _read("tabs/monitoring.js")
+    for needle in ('window.addEventListener("oma:diag-copy"', 'window.addEventListener("oma:diag-bundle"',
+                   "copyDiagnostics(e.detail && e.detail.button)", "() => copyDiagnostics()",
+                   "async function copyDiagnostics(button)"):
+        assert needle in mon, f"monitoring.js: {needle} 누락"
+    for gone in ('id="mon-gpu-body"', 'id="mon-usage"', "function refreshUsage(", "function onGpuTick(", "usageVisible"):
+        assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 기록·진단 탭으로 옮겼다"
+    assert "opts.button ||" in _fn_body(_read("tabs/monitoring/diag_bundle.js"), "export async function openBundlePreview(")
+    tf = _read("tabs/ttsfilter.js")
+    assert "/api/rag/test" not in tf and "tf-rag" not in tf and "onRagTest" not in tf

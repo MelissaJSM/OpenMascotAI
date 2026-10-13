@@ -1,19 +1,27 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/logs.js
 // '기록·진단' 탭(고급 전용 — 사이드바 버튼·묶음 이름에 data-level="advanced", 스펙 2026-10-13 control-panel-ui §2·§4-9).
-// 모니터링 탭에서 옮겨 온 System 로그·LLM 로그 두 창(경고·오류만·복사·비우기·세로 크기 조절)과 System 로그 머리의
-// [진단 로그 파일](바로 저장, logs/diag_log.js). 줄은 ws "log"가 채우고(재연결이면 먼저 비운다 — 서버가 재생 버퍼를 다시 보낸다),
-// 다른 탭과 main.js는 appendLog를 import해 System 로그창에 안내를 남긴다. main.js 탭 등록부 맨 앞이라 다른 탭이 그리기 전에
-// 창이 생긴다. 설정 키는 없다(main.js는 init만 부른다).
-// EN: "Logs & diagnostics" tab (advanced only) — the System / LLM log panes (problems-only filter, copy, clear, resizable)
-//     and the diagnostic-log-file toggle, moved from the monitoring tab. Other modules import appendLog; main.js boots this
-//     module first so the panes exist before anyone logs.
+// 위에서부터 진단([진단 정보 복사]·[진단 묶음 저장]) · System 로그 · LLM 로그 · GPU 사용량 · API 사용량(API 모드에서만) · 웹 검색
+// 시험 — 모두 다른 탭에서 옮겨 왔다(2단계, 동작 그대로).
+//   · 로그 두 창(경고·오류만·복사·비우기·세로 크기 조절)과 System 로그 머리의 [진단 로그 파일](바로 저장, logs/diag_log.js).
+//     줄은 ws "log"가 채우고(재연결이면 먼저 비운다 — 서버가 재생 버퍼를 다시 보낸다), 다른 탭과 main.js는 appendLog를 import해
+//     System 로그창에 안내를 남긴다. main.js 탭 등록부 맨 앞이라 다른 탭이 그리기 전에 창이 생긴다.
+//   · 진단 두 버튼 — 홈(모니터링) 상태 카드의 같은 버튼과 같은 동작이다. 진단 줄·준비 점검을 모으는 쪽이 모니터링이고 모니터링이
+//     이 모듈을 import하므로, 반대로 부르지 않고 window 이벤트(oma:diag-copy·oma:diag-bundle, detail.button = 누른 버튼)로 넘긴다.
+//   · GPU·API 사용량 카드 — logs/usage.js.
+//   · 웹 검색 시험(버튼 이름은 아직 'RAG 테스트') — POST /api/rag/test로 ddgs 검색 1회(목소리 탭에서 옮김).
+// 설정 키는 없다(main.js는 init만 부른다).
+// EN: "Logs & diagnostics" tab (advanced only) — diagnostics buttons (handled by the monitoring module through window events),
+//     the System / LLM log panes with the diagnostic-log-file toggle, GPU / API usage cards and the web-search test, all moved
+//     from other tabs without behaviour changes. Other modules import appendLog; main.js boots this module first.
 // ──────────────────────────────────────────────────────────────────────────────
+import { api } from "../api.js";
 import { on } from "../ws.js";
 import { copyText } from "../clipboard.js";
 import { notify } from "../notice.js";
 import * as diagLog from "./logs/diag_log.js";
-import { t, tErr } from "../i18n.js";
+import * as usage from "./logs/usage.js";
+import { t, tErr, tMsg } from "../i18n.js";
 
 const MAX_LOG_LINES = 2000;   // 로그창 하나에 남기는 줄 수 상한 — 넘으면 오래된 줄부터 지운다
 
@@ -23,9 +31,14 @@ function report(message, css = "log-info") {
   notify(message, css);
 }
 
-/** 탭 DOM을 조립하고 로그 도구·진단 로그 파일·ws log/reconnect를 배선한다. main.js가 부팅 때 맨 먼저 한 번 부른다. */
-export function init() {
+/** 탭 DOM을 조립하고 진단 버튼·로그 도구·사용량 카드·웹 검색 시험·ws log/reconnect를 배선한다. main.js가 부팅 때 맨 먼저 부른다. */
+export function init(state) {
   document.getElementById("tab-logs").innerHTML = `
+    <div class="card" id="logs-diag">
+      <div class="row"><h3>${t("진단")}</h3><span class="spacer"></span>
+        <button id="logs-diag-copy" title="${t("문의할 때 붙여 넣을 요약(버전·OS·GPU·서비스 상태·최근 진단·포트 충돌·DB 상태)을 클립보드에 복사합니다. API 키와 대화 내용은 들어가지 않습니다.")}">${t("진단 정보 복사")}</button>
+        <button id="logs-diag-bundle" title="${t("문의에 필요한 자료를 zip 파일 하나로 저장합니다. 저장하기 전에 들어갈 내용을 파일별로 먼저 보여 줍니다.")}">${t("진단 묶음 저장")}</button></div>
+    </div>
     <div class="card">
       <div class="row card-head"><h3>${t("System 로그")}</h3><span class="spacer"></span>
         ${diagLog.toggleHtml()}
@@ -39,8 +52,22 @@ export function init() {
         <button id="mon-llm-copy">${t("복사")}</button>
         <button id="mon-llm-clear">${t("비우기")}</button></div>
       <div id="log-llm" class="log-pane"></div>
+    </div>
+    ${usage.gpuCardHtml()}
+    ${usage.apiCardHtml()}
+    <div class="card" id="logs-rag">
+      <h3>${t("웹 검색 시험")}</h3>
+      <div class="row">
+        <button id="logs-rag-test">${t("RAG 테스트")}</button>
+        <span id="logs-rag-result" class="muted">${t("결과 : (버튼을 누르면 ddgs 웹 검색을 1회 실행합니다)")}</span>
+      </div>
     </div>`;
 
+  // 진단 두 버튼 → 모니터링(window 이벤트, 순환 import 금지) — 누른 버튼을 실어 보내 그 버튼을 잠근다
+  for (const [id, type] of [["logs-diag-copy", "oma:diag-copy"], ["logs-diag-bundle", "oma:diag-bundle"]]) {
+    const button = document.getElementById(id);
+    button.addEventListener("click", () => window.dispatchEvent(new CustomEvent(type, { detail: { button } })));
+  }
   document.getElementById("mon-sys-clear").addEventListener("click", () => clearPane("log-system"));
   document.getElementById("mon-llm-clear").addEventListener("click", () => clearPane("log-llm"));
   // 로그창 도구(보고서 U19) — 경고·오류만(정보 줄 숨김, 지우지 않는다)·복사(보이는 줄만)
@@ -52,6 +79,8 @@ export function init() {
   document.getElementById("mon-sys-copy").addEventListener("click", () => copyPane("log-system"));
   document.getElementById("mon-llm-copy").addEventListener("click", () => copyPane("log-llm"));
   diagLog.init({ report });          // 진단 로그 파일(바로 저장)
+  usage.init(state);                 // GPU·API 사용량 카드(ws gpu·status, 30초 주기)
+  document.getElementById("logs-rag-test").addEventListener("click", onRagTest);
 
   on("log", appendLog);
   // 재연결 시 서버가 로그 재생 버퍼를 통째로 다시 보낸다 — 먼저 비워야 같은 줄이
@@ -92,6 +121,34 @@ async function copyPane(id) {
     report(t("로그 {0}줄을 복사했습니다", lines.length), "log-success");
   } catch (err) {
     report(t("로그를 복사하지 못했습니다: {0}", tErr(err)), "log-error");
+  }
+}
+
+// ── 웹 검색 시험(스펙 §4-9 — 버튼 이름은 아직 'RAG 테스트') ───────────────────────
+// ddgs 웹 검색 1회를 실제로 실행해 검색 차단 환경(방화벽·네트워크)을 진단한다.
+// 첫 실행은 ddgs 지연 import 때문에 몇 초 걸릴 수 있다 (서버가 20초 타임아웃 보유).
+/** [RAG 테스트] — POST /api/rag/test로 ddgs 검색 1회를 실행해 결과를 표시한다. */
+async function onRagTest() {
+  const button = document.getElementById("logs-rag-test");
+  const result = document.getElementById("logs-rag-result");
+  button.disabled = true;
+  result.textContent = t("결과 : 검색 중... (첫 실행은 몇 초 걸립니다)");
+  result.className = "muted";
+  try {
+    const out = await api.post("/api/rag/test");
+    if (out && out.ok) {
+      result.textContent =
+        t("결과 : OK — {0}건, {1}ms (첫 결과: {2})", out.count ?? "", out.elapsed_ms ?? "", out.first_title ?? "");
+      result.className = "log-success";
+    } else {
+      result.textContent = t("결과 : FAIL — {0}", (out && out.error) ? tMsg(out, "error") : t("알 수 없는 오류"));
+      result.className = "log-error";
+    }
+  } catch (err) {
+    result.textContent = t("결과 : FAIL — {0}", tErr(err));
+    result.className = "log-error";
+  } finally {
+    button.disabled = false;
   }
 }
 

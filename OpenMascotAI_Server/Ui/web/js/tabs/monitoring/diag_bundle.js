@@ -6,7 +6,7 @@
 // GET /api/diagnostics/bundle(zip)을 fetch로 받아 상태를 확인한 뒤 blob으로 저장한다(download.js — 오류 JSON이 파일이 되지 않게).
 // 미리보기 뒤에는 바로 저장하라고 안내한다(그 사이 새 로그 줄이 더 들어갈 수 있고, 그 줄도 같은 규칙으로 가려진다).
 // 파일 내용은 서버 글이라 textContent·텍스트 노드로만 넣는다.
-// 부르는 곳: tabs/monitoring.js([진단 묶음 저장] 버튼 → openBundlePreview).
+// 부르는 곳: tabs/monitoring.js([진단 묶음 저장] 버튼 → openBundlePreview — '기록·진단' 탭의 같은 버튼은 window 이벤트로 모니터링을 거친다).
 // EN: "Save diagnostics bundle" — previews the bundle files first (collapsible per file, masked spots highlighted), then the
 //     dialog's Save fetches the zip, checks the status and saves it as a blob.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -21,11 +21,12 @@ const MASK_RE = new RegExp(MASKS.map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\
 
 /**
  * [진단 묶음 저장] — 미리보기를 받아 창을 연다. 창의 [저장]이 zip을 받아 저장하고, [닫기]·Esc는 아무것도 저장하지 않는다.
- * opts.report(message, css) — 결과 한 줄(System 로그 + 사이드바 알림). 미리보기를 못 받으면 사유만 알린다.
+ * opts.report(message, css) — 결과 한 줄(System 로그 + 사이드바 알림). opts.button — 누른 버튼(미리보기를 받는 동안 잠근다,
+ * 없으면 모니터링 상태 카드의 버튼). 미리보기를 못 받으면 사유만 알린다.
  */
 export async function openBundlePreview(opts = {}) {
   const report = typeof opts.report === "function" ? opts.report : () => {};
-  const button = document.getElementById("mon-diag-bundle");
+  const button = opts.button || document.getElementById("mon-diag-bundle");
   if (button) button.disabled = true;
   let data;
   try {

@@ -86,7 +86,7 @@ function log(message, css = "log-info") {
 // ── 예상 VRAM(스펙 2026-09-10 4차 §3-4) ─────────────────────────────────────
 // main.js가 주입한 전체 폼 수집 함수(collectAll)로 /api/llm/vram-estimate를 0.5초 디바운스 조회한다.
 // 탭 모듈은 main.js를 import하지 않으므로(순환 금지) 수집 함수는 주입받는다. 응답 순번(estimateSeq)은
-// 3차 사용량 카드(monitoring.js refreshUsage)와 같은 패턴 — 늦게 온 옛 응답이 새 줄을 덮지 않게 한다.
+// 3차 사용량 카드(logs/usage.js refreshUsage)와 같은 패턴 — 늦게 온 옛 응답이 새 줄을 덮지 않게 한다.
 const ESTIMATE_DEBOUNCE_MS = 500;
 let collectAllConfig = null;
 let estimateTimer = null;

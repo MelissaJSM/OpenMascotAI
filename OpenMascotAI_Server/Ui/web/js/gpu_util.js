@@ -1,11 +1,11 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/gpu_util.js
-// GPU 사용량 표기 공통 규칙 — LLM 탭 · TTS/필터 탭 · 모니터링 탭이 같은 문구를 쓴다.
+// GPU 사용량 표기 공통 규칙 — LLM 탭 · TTS/필터 탭 · 기록·진단 탭이 같은 문구를 쓴다.
 // ws "gpu" 이벤트 항목 형태: {gpu_id, gpu_name, gpu_total, gpu_used, gpu_load, integrated, …}
 //   · gpu_used·gpu_load는 사용량 provider(PDH/NVML/sysfs)가 값을 못 주면 null로 온다
 //   · integrated는 Vulkan 장치 종류가 내장 그래픽인지 — 이름 뒤 "(내장)"(gpuLabel)
 //   · 원본 규칙은 Ui/gpu_panel.py update_gpu_usage(줄 128~161)
-// 호출처: tabs/llm/gpu.js · tabs/ttsfilter/aux_gpu.js · tabs/asr.js(선택 슬롯) · tabs/monitoring.js(GPU 카드).
+// 호출처: tabs/llm/gpu.js · tabs/ttsfilter/aux_gpu.js · tabs/asr.js(선택 슬롯) · tabs/logs/usage.js(GPU 카드) · tabs/monitoring.js(진단 정보).
 // EN: Shared GPU-usage formatting for the LLM / TTS-filter / ASR slot pickers and the monitoring card —
 //     percent, usage text, the row name (marking integrated GPUs) and a config signature (id:name:total) used to
 //     rebuild rows only when the GPU list itself changes. Input is one item of the ws "gpu" event.

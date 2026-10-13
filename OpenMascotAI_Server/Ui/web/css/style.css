@@ -407,7 +407,7 @@ progress::-webkit-progress-bar { background: var(--panel-2); border-radius: 4px;
 progress::-webkit-progress-value { background: var(--accent); border-radius: 4px; }
 progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 
-/* ── GPU 사용량 행 (모니터링 탭) ──────────────────────────────────────── */
+/* ── GPU 사용량 행 ('기록·진단' 탭 — tabs/logs/usage.js) ──────────────────────── */
 .gpu-usage + .gpu-usage { margin-top: 10px; }
 .gpu-usage > progress { margin-top: 4px; }
 
@@ -612,7 +612,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 /* 저사양·원래대로 묶음(모니터링, API 모드에서만 보인다) — 묶음 안 버튼 간격은 .row의 gap과 같게 */
 #mon-vram-presets:not([hidden]) { display: inline-flex; align-items: center; gap: var(--gap); }
 
-/* API 사용량 카드(모니터링, API 모드에서만) — 모델 행 클릭으로 용도별 행이 펼쳐진다 */
+/* API 사용량 카드('기록·진단' 탭 — tabs/logs/usage.js, API 모드에서만) — 모델 행 클릭으로 용도별 행이 펼쳐진다 */
 #mon-usage .mon-usage-scroll { overflow-x: auto; }
 #mon-usage table { width: 100%; border-collapse: collapse; }
 #mon-usage th, #mon-usage td { padding: 2px 6px; text-align: right; white-space: nowrap; }
