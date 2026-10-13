@@ -1566,6 +1566,16 @@
       "ctx": ""
     },
     {
+      "ko": "{0}분 전 접속",
+      "en": "connected {0} min ago",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}시간 전 접속",
+      "en": "connected {0} h ago",
+      "ctx": ""
+    },
+    {
       "ko": "{0}에서는 CUDA 빌드를 받지 않습니다 (Windows 전용)",
       "en": "CUDA builds are not downloaded on {0} (Windows only)",
       "ctx": ""
@@ -1573,6 +1583,11 @@
     {
       "ko": "{0}에서는 {1} 빌드를 쓰지 않습니다",
       "en": "{1} builds are not used on {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}일 전 접속",
+      "en": "connected {0} d ago",
       "ctx": ""
     },
     {
@@ -2013,6 +2028,11 @@
     {
       "ko": "그만두려면 모니터링 탭에서 [로컬]을 누르세요.",
       "en": "To cancel, press [Local] in the Monitoring tab.",
+      "ctx": ""
+    },
+    {
+      "ko": "글래스",
+      "en": "Glasses",
       "ctx": ""
     },
     {
@@ -2786,6 +2806,11 @@
       "ctx": ""
     },
     {
+      "ko": "메인 서버에 붙어 있는 기기 — 이름은 기기가 보낸 컴퓨터 이름, 없으면 접속 주소. 이름에 마우스를 올리면 종류·주소·접속 시간이 보입니다.",
+      "en": "Devices attached to the main server — the name is the computer name the device sent, or its address if none. Hover a name for the kind, address and connection time.",
+      "ctx": ""
+    },
+    {
       "ko": "메인 서버에 붙어 있는 캐릭터 앱 수",
       "en": "Number of character apps attached to the main server",
       "ctx": ""
@@ -2983,6 +3008,11 @@
     {
       "ko": "받은 파일 검증에 실패했습니다 — 다시 시도하세요",
       "en": "The downloaded file failed verification - try again",
+      "ctx": ""
+    },
+    {
+      "ko": "방금 접속",
+      "en": "connected just now",
       "ctx": ""
     },
     {
@@ -4006,6 +4036,11 @@
       "ctx": ""
     },
     {
+      "ko": "알 수 없는 기기",
+      "en": "unknown device",
+      "ctx": ""
+    },
+    {
       "ko": "알 수 없는 분류입니다",
       "en": "Unknown category",
       "ctx": ""
@@ -4363,6 +4398,11 @@
     {
       "ko": "이 칸을 저장하면 페이지를 새로 읽어 저장된 설정을 다시 불러옵니다.",
       "en": "Saving this cell reloads the page with the saved settings.",
+      "ctx": ""
+    },
+    {
+      "ko": "이 컴퓨터",
+      "en": "this computer",
       "ctx": ""
     },
     {
@@ -4883,6 +4923,11 @@
     {
       "ko": "접속 토큰을 새로 만듭니다. 지금 토큰을 쓰는 다른 기기는 다시 접속할 때 새 토큰이 필요합니다.",
       "en": "Create a new access token. Other devices using the current token will need the new one when they reconnect.",
+      "ctx": ""
+    },
+    {
+      "ko": "접속:",
+      "en": "Connected:",
       "ctx": ""
     },
     {

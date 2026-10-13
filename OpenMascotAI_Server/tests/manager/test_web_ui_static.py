@@ -1236,6 +1236,21 @@ def test_monitoring_shows_gpu_load_clients_model_and_pinned_diagnosis():
     assert "cache_write_tokens" in _fn_body(mon, "function usageRow(") and 't("캐시 쓰기")' in mon
 
 
+def test_monitoring_lists_connected_clients_under_the_lamps():
+    """스펙 2026-10-13 §7: 실행 정보 줄 아래 "접속:" 행 — client_list를 그리고, 기기 이름은 textContent·title로만(innerHTML 금지),
+    비면 행을 숨긴다. 시간 문구는 방금/N분/N시간/N일."""
+    mon = _read("tabs/monitoring.js")
+    assert 'id="mon-clients-row" hidden' in mon and 'id="mon-clients"' in mon
+    assert "d.client_list" in _fn_body(mon, "function renderRuntime(")
+    rc = _fn_body(mon, "function renderClients(")
+    assert "textContent" in rc and 'setAttribute("title"' in rc and "innerHTML" not in rc
+    assert "row.hidden = true" in rc and "row.hidden = false" in rc and 't("접속:")' in rc
+    assert 't("이 컴퓨터")' in _fn_body(mon, "function clientDisplayName(")
+    assert 't("글래스")' in _fn_body(mon, "function clientKindLabel(")
+    ago = _fn_body(mon, "function connectedAgoText(")
+    assert 't("방금 접속")' in ago and 't("{0}분 전 접속"' in ago and 't("{0}시간 전 접속"' in ago and 't("{0}일 전 접속"' in ago
+
+
 def test_integrated_gpu_is_unchecked_on_first_install_only():
     """조사 A8 #9: 저장된 GPU 구성이 없는 첫 설치에서 외장 GPU가 있으면 내장은 기본 해제, 이름 뒤 "(내장)", 내장만 있으면 API 안내."""
     util = _read("gpu_util.js")
