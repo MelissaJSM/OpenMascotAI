@@ -1025,7 +1025,10 @@ Expected: 종료 코드 1(위반 있음 — 탭 내용은 2~6단계에서 바뀐
 
 - [ ] **Step 5: 관리 서버 끄기**
 
-Step 3에서 띄운 관리 서버를 끈다(`curl -s -X POST http://127.0.0.1:3990/api/shutdown`).
+Step 3에서 띄운 관리 서버를 끈다. 창 없이 띄운 `run_manager.py`는 `/api/shutdown`에 `{"ok":true}`로 답하고도 프로세스가 남는다
+(종료를 받아 줄 창이 없다) — 그 프로세스를 직접 끈다. PowerShell:
+`Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like '*run_manager.py*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`
+그 뒤 3990 포트가 비었는지 확인한다(`Get-NetTCPConnection -LocalPort 3990 -State Listen` 결과 없음).
 
 ---
 
