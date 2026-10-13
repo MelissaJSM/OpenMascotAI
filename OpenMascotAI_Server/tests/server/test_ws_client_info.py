@@ -1,0 +1,42 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/server/test_ws_client_info.py
+# /ws 진입점이 쿼리의 name·kind를 등록부에 넘기는지(스펙 2026-10-13 §5-4). 접속 토큰 가드는 token 키만 지우므로 두 값은 남는다.
+# TestClient를 with 없이 써서 lifespan을 건너뛴다. run_connection은 등록 결과만 기록하고 바로 끝낸다.
+# ──────────────────────────────────────────────────────────────────────────────
+import pytest
+from fastapi.testclient import TestClient
+
+import Core.server.app as app_mod
+
+
+@pytest.fixture()
+def seen(monkeypatch):
+    """/ws 수락 직후의 등록부 스냅샷을 기록한다(서비스 대기 없음)."""
+    out = []
+
+    async def ready(timeout=120):
+        return True
+
+    async def fake_run(websocket, client_id):
+        out.extend(app_mod.manager.snapshot())
+        app_mod.manager.disconnect(client_id, websocket)
+
+    monkeypatch.setattr(app_mod, "wait_for_services", ready)
+    monkeypatch.setattr(app_mod, "run_connection", fake_run)
+    return out
+
+
+def test_ws_query_name_and_kind_reach_the_registry(seen):
+    c = TestClient(app_mod.app, client=("192.168.0.9", 50000))
+    with c.websocket_connect("/ws?client_id=t1&kind=pc&name=My%20PC") as ws:
+        assert ws.receive_json() == {"op": "hello", "client_id": "t1"}
+    (s,) = [x for x in seen if x["client_id"] == "t1"]
+    assert s["name"] == "My PC" and s["kind"] == "pc" and s["host"] == "192.168.0.9" and s["local"] is False
+
+
+def test_ws_without_name_or_kind_falls_back(seen):
+    c = TestClient(app_mod.app, client=("127.0.0.1", 50000))
+    with c.websocket_connect("/ws?client_id=glass-abc") as ws:
+        ws.receive_json()
+    (s,) = [x for x in seen if x["client_id"] == "glass-abc"]
+    assert s["name"] == "" and s["kind"] == "glass" and s["local"] is True
