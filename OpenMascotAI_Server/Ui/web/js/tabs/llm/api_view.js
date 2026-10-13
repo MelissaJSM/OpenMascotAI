@@ -75,7 +75,7 @@ export function html() {
       <h3>${t("API 모드로 바꾸는 중")}</h3>
       <div>${t("서비스를 고르고 API 키를 저장한 뒤 모델 ID를 정하고, 왼쪽 아래 [설정 적용]을 누르세요. 적용하기 전까지는 지금 모드 그대로입니다.")}</div>
       <div class="muted">${t("TTS·감정분석·음성인식은 계속 이 PC에서 돌아갑니다.")} ${t("리얼톡(화면 관찰)이 켜져 있으면 이미지 비용이 계속 발생합니다. 클라이언트의 리얼톡 설정을 확인하세요.")}</div>
-      <div class="muted">${t("그만두려면 모니터링 탭에서 [로컬]을 누르세요.")}</div>
+      <div class="muted">${t("그만두려면 이 탭 맨 위에서 [로컬]을 누르세요.")}</div>
     </div>
     <div class="card">
       <div class="row"><h3>${t("연결")}</h3><span class="muted">${t("그래픽카드 메모리가 부족할 때 외부 LLM 서비스를 씁니다")}</span></div>

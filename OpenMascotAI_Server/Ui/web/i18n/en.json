@@ -2041,8 +2041,8 @@
       "ctx": ""
     },
     {
-      "ko": "그만두려면 모니터링 탭에서 [로컬]을 누르세요.",
-      "en": "To cancel, press [Local] in the Monitoring tab.",
+      "ko": "그만두려면 이 탭 맨 위에서 [로컬]을 누르세요.",
+      "en": "To cancel, press [Local] at the top of this tab.",
       "ctx": ""
     },
     {
@@ -2281,8 +2281,8 @@
       "ctx": ""
     },
     {
-      "ko": "내장 그래픽만 있습니다 — 대화 모델이 느리거나 메모리가 모자랄 수 있습니다. 모니터링 탭의 [API]로 외부 서비스를 쓰는 API 모드를 권합니다.",
-      "en": "Only integrated graphics found - the chat model may be slow or run out of memory. API mode, which uses an outside service ([API] in the monitoring tab), is recommended.",
+      "ko": "내장 그래픽만 있습니다 — 대화 모델이 느리거나 메모리가 모자랄 수 있습니다. 이 탭 맨 위의 [API]로 외부 서비스를 쓰는 API 모드를 권합니다.",
+      "en": "Only integrated graphics found - the chat model may be slow or run out of memory. API mode, which uses an outside service ([API] at the top of this tab), is recommended.",
       "ctx": ""
     },
     {
@@ -4113,6 +4113,11 @@
     {
       "ko": "양자화된 LoRA는 합칠 수 없습니다 ({0}: {1}) — F16/F32 LoRA를 쓰세요",
       "en": "A quantized LoRA cannot be merged ({0}: {1}) — use an F16/F32 LoRA",
+      "ctx": ""
+    },
+    {
+      "ko": "어디서 대화를 처리할까요?",
+      "en": "Where should conversations be processed?",
       "ctx": ""
     },
     {

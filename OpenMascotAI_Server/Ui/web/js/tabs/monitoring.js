@@ -1,25 +1,21 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/monitoring.js
-// 모니터링 탭 — 서버 시작/중지/재시작 버튼·상태 표시등(이름 ■ 낱말 + 설명 툴팁)·로컬/API 모드 토글·저사양/원래대로 프리셋,
-// System/LLM 로그창(복사·경고·오류만·세로 크기 조절), GPU 사용량 카드(부하 %), API 사용량 카드(API 모드에서만).
+// 모니터링 탭 — 서버 시작/중지/재시작 버튼·상태 표시등(이름 ■ 낱말 + 설명 툴팁).
 // 그 위로 상황별 카드 셋 — DB 열기 실패(복원 안내), 시작하기(첫 실행 준비 ①~④, GET /api/setup-check — 보고서 U8),
 // 최근 진단(로그의 [진단] 원인·해결 두 줄과 포트 충돌 고정 — U20·S4a 후속). 상태 카드 아래 줄은 실행 정보(클라이언트 연결 수·
-// 올라간 모델·컨텍스트, GET /api/server/runtime를 몇 초마다), 그 아래 "접속:" 줄(기기 이름·종류·주소·접속 시간 — 스펙 2026-10-13)과
-// [진단 정보 복사](버전·OS·GPU·서비스·[진단]·포트 충돌·DB 요약, 비밀값·대화 원문 없음, 경로 속 사용자 폴더 이름은 <사용자>로 가림 — U19).
-// [시작]은 같은 준비 점검으로 빠진 것이 있으면 먼저 묻는다.
-// W3(서버 기능 화면): [진단 정보 복사] 옆 [진단 묶음 저장](미리보기 창 → zip, monitoring/diag_bundle.js — 보고서 F12),
-// 상태 카드 아래 줄의 자동 시작 두 칸과 System 로그 머리의 [진단 로그 파일](바로 저장, monitoring/panel_prefs.js — F11·D18),
-// "다른 기기에서 접속" 카드와 그 설정 키는 '기기 연결' 탭(tabs/devices.js)으로 옮겼다(2단계).
-// main.js가 init(state)·onSaved(result)를 부른다(설정 키 없음).
-// System/LLM 로그창과 appendLog는 '기록·진단' 탭(tabs/logs.js)으로 옮겼다(2단계) — 이 탭의 안내 줄도 그 appendLog로 남긴다.
-// EN: Monitoring tab — server start/stop/restart, status lamps, local/API mode toggle, low-VRAM presets, System/LLM log
-//     panes (copy, problems-only filter, resizable), GPU usage (with load %), API usage. Above them: the DB-failure card,
-//     the first-run "getting started" checklist (asks before [Start] when something is missing), pinned recent
-//     diagnosis lines and port conflicts; runtime info (clients/model/context) and the "Connected:" device line,
-//     "copy diagnostics" and "save diagnostics bundle" under the lamps, the auto-start toggles,
-//     the diagnostic-log-file toggle and the "other devices" card.
-//     main.js calls init(state), applyConfig/collectConfig/validateConfig (remote-access keys) and onSaved(result);
-//     the log panes and appendLog now live in tabs/logs.js.
+// 올라간 모델·컨텍스트, GET /api/server/runtime를 몇 초마다), 그 아래 "접속:" 줄(기기 이름·종류·주소·접속 시간 — 스펙 2026-10-13,
+// 표시 규칙은 client_list.js)과 [진단 정보 복사](버전·OS·GPU·서비스·[진단]·포트 충돌·DB 요약, 비밀값·대화 원문 없음, 경로 속
+// 사용자 폴더 이름은 <사용자>로 가림 — U19)·[진단 묶음 저장](미리보기 창 → zip, monitoring/diag_bundle.js — F12), 자동 시작 두 칸
+// (바로 저장, monitoring/panel_prefs.js — F11). [시작]은 같은 준비 점검으로 빠진 것이 있으면 먼저 묻는다.
+// 관리 패널 2단계(스펙 2026-10-13 control-panel-ui §2)에서 옮긴 것 — System/LLM 로그·진단 로그 파일·GPU·API 사용량은 '기록·진단'
+// (tabs/logs.js), 다른 기기에서 접속은 '기기 연결'(tabs/devices.js), 로컬/API 전환·저사양은 대화 모델 탭 맨 위
+// (tabs/llm/provider_mode.js). '기록·진단' 탭의 진단 두 버튼은 window 이벤트(oma:diag-copy·oma:diag-bundle)로 이 모듈이 처리한다.
+// main.js가 init(state)·onSaved(result)를 부른다(설정 키 없음). 안내 줄은 logs.js의 appendLog로 System 로그창에 남긴다.
+// EN: Monitoring tab — server start/stop/restart and status lamps, the DB-failure card, the first-run "getting started"
+//     checklist (asks before [Start] when something is missing), pinned recent diagnosis lines and port conflicts, runtime
+//     info and the "Connected:" device line, "copy diagnostics" / "save diagnostics bundle" (also requested from the logs tab
+//     through window events) and the auto-start toggles. Logs, GPU/API usage, remote access and the local/API switch moved
+//     to their own tabs in phase 2. main.js calls init(state) and onSaved(result).
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
@@ -56,62 +52,6 @@ const BTN_MAP = {
 };
 
 let running = false;
-let savedMode = "local";     // 저장된 LLM 프로바이더 모드(status.provider_mode)
-let formMode = "local";      // LLM 탭 화면이 보여주는 모드(llm.js setProviderMode → oma:provider-mode-view)
-let formModeKnown = false;   // oma:provider-mode-view를 한 번이라도 받았나 — 받기 전엔 저장 모드로 시드한다
-// 토글 강조는 폼 모드를 따른다 — 모델 ID 없이 처음 API로 바꿔 화면만 API인 동안(보고서 U6)이나 전환 저장이
-// 400(base_url 등)으로 거부된 뒤에도 LLM 탭은 API 화면이므로 토글도 API로 보여야 탭 사이에 혼동이 없다.
-// 저장 모드와 다르면 "(미적용)"을 붙여 아직 저장 전임을 알린다.
-
-// 저사양 직전 값(스펙 4차 §2-4) — 저사양이 실제로 바꾼 항목의 바꾸기 전 값을 브라우저에 기억해 두고
-// "원래대로"가 되돌린다. 기억이 없으면 GPU 기본값. localStorage는 pywebview·프라이빗 모드에서 막힐 수 있어
-// 모든 접근을 try/catch로 감싼다(실패해도 버튼 동작 자체는 막지 않는다).
-const LOW_VRAM_PREV_KEY = "oma.lowVramPrev";
-const VRAM_RESTORE_DEFAULTS = { TTS_MODE: 1, FILTER_USE_GPU: true, ASR_ENABLED: true };
-// localStorage가 막힌 환경(pywebview 일부·프라이빗 모드)용 세션 메모리 미러 — 저장이 실패해도 이 세션 안에서는
-// 기억이 유지된다. 읽기는 localStorage 값 || memPrev, 삭제는 둘 다.
-let memPrev = null;
-
-// 알려진 3키만 골라 형을 검사한다(TTS_MODE ∈ {0,1,2}, 나머지는 boolean). 유효 키가 하나도 없으면 null —
-// 깨진 저장값(손으로 고친 JSON·옛 형식)이 되돌리기 값으로 새지 않게 하고, null이면 GPU 기본값으로 폴백한다.
-/** 저사양 직전 값 객체를 알려진 3키·형 검사로 정화한다. 유효 키가 없으면 null. */
-function sanitizeLowVramPrev(obj) {
-  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
-  const out = {};
-  if (obj.TTS_MODE === 0 || obj.TTS_MODE === 1 || obj.TTS_MODE === 2) out.TTS_MODE = obj.TTS_MODE;
-  if (typeof obj.FILTER_USE_GPU === "boolean") out.FILTER_USE_GPU = obj.FILTER_USE_GPU;
-  if (typeof obj.ASR_ENABLED === "boolean") out.ASR_ENABLED = obj.ASR_ENABLED;
-  return Object.keys(out).length ? out : null;
-}
-
-/** 기억된 저사양 직전 값 — localStorage 우선, 막혀 있으면 세션 메모리(memPrev). */
-function readLowVramPrev() {
-  let fromStorage = null;
-  try {
-    const raw = window.localStorage.getItem(LOW_VRAM_PREV_KEY);
-    if (raw) fromStorage = sanitizeLowVramPrev(JSON.parse(raw));
-  } catch (_) {
-    fromStorage = null;
-  }
-  return fromStorage || memPrev;
-}
-
-// 이미 저장된 키는 덮지 않는다 — 저사양을 두 번 눌러도 최초 원값이 남아야 한다. 정화를 거친 값만 저장한다.
-/** 새 직전 값을 기존 기억에 합쳐 저장한다(이미 있는 키는 유지). */
-function mergeLowVramPrev(prev) {
-  const merged = sanitizeLowVramPrev(Object.assign({}, sanitizeLowVramPrev(prev) || {}, readLowVramPrev() || {}));
-  if (!merged) return;
-  memPrev = merged;
-  try {
-    window.localStorage.setItem(LOW_VRAM_PREV_KEY, JSON.stringify(merged));
-  } catch (_) { /* 저장 불가 환경 — memPrev만으로 이 세션 안에서 기억한다 */ }
-}
-
-/** 저사양 직전 값 기억을 localStorage·메모리 양쪽에서 지운다. */
-function clearLowVramPrev() {
-  memPrev = null;
-  try { window.localStorage.removeItem(LOW_VRAM_PREV_KEY); } catch (_) { /* 무시 */ }
-}
 
 // ── 시작하기 카드(보고서 U8) ──────────────────────────────────────────────────
 // 필수 파일 키 → 표시 이름(라이브러리 탭 행 제목과 같은 원문 — 같은 번역을 쓴다). 그릴 때 t()
@@ -188,14 +128,6 @@ export function init(state) {
       <div class="row">
         <button id="mon-startstop">${t("시작")}</button>
         <button id="mon-restart" disabled>${t("재시작")}</button>
-        <div class="seg" id="mon-mode" title="${t("로컬: 이 PC의 llama-server. API: 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)")}">
-          <button id="mon-mode-local" class="active">${t("로컬")}</button>
-          <button id="mon-mode-api">API</button>
-        </div>
-        <span id="mon-vram-presets" hidden>
-          <button id="mon-low-vram" title="${t("TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다. 설정 적용을 눌러야 반영됩니다.")}">${t("저사양")}</button>
-          <button id="mon-vram-restore" title="${t("저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 TTS GPU·감정분석 GPU·음성인식 켜기). 설정 적용을 눌러야 반영됩니다.")}">${t("원래대로")}</button>
-        </span>
       </div>
       <div class="row mon-lamps">${LAMPS.map(lampHtml).join("")}</div>
       <div class="row"><span id="mon-runtime" class="muted mon-runtime"></span><span class="spacer"></span>
@@ -225,51 +157,6 @@ export function init(state) {
   });
   document.getElementById("mon-restart").addEventListener("click", () =>
     callServerApi("/api/server/restart", t("서버 재시작")));
-  // 로컬/API 토글 — 탭끼리는 import하지 않으므로 window 이벤트로 main.js에 넘긴다(확인창·저장·재시작은 그쪽).
-  // 강조는 폼 모드를 따른다(llm.js가 oma:provider-mode-view로 알린다) — 여기서 직접 바꾸지 않는다.
-  // 여기서 "이미 그 모드"를 걸러내지 않는다 — 저장 모드와 LLM 탭 화면이 어긋난 상태(모델 ID 없이 처음 API로 바꿔
-  // 화면만 API인 동안 등, 보고서 U6)에서 저장 모드 버튼을 눌러 화면만 되돌리는 경로가 필요하다. 판정은 main.js가 한다.
-  for (const mode of ["local", "api"]) {
-    document.getElementById(`mon-mode-${mode}`).addEventListener("click", () => {
-      window.dispatchEvent(new CustomEvent("oma:set-provider-mode", { detail: { mode } }));
-    });
-  }
-  // 저사양 프리셋(스펙 4차 §2) — 보조 모델만 CPU/끄기로. 폼만 바꾸고 저장·재시작은 기존 "설정 적용"에 맡긴다.
-  // 탭끼리는 import하지 않으므로 window 이벤트로 넘기고, 동기 디스패치라 detail.changed를 핸들러가 채운다.
-  // dryRun으로 먼저 "바뀔 게 있나"를 세어 이미 저사양이면 확인창 없이 로그만 남긴다. llm.js도 같은 이벤트를
-  // 구독해(dryRun이 아니면) 예상 VRAM을 다시 조회한다 — 이름·detail 계약을 바꾸면 그쪽도 함께 봐야 한다.
-  // TTS는 GPU일 때만 CPU로 바꾸고 꺼짐은 그대로 둔다(ttsfilter.js가 판정) — 문구도 그 취지.
-  // 실제 디스패치의 detail.prev에 각 탭이 "바꾸기 직전 값"을 넣어 주면(§2-4) localStorage에 합쳐 둔다.
-  document.getElementById("mon-low-vram").addEventListener("click", () => {
-    const probe = new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: true, changed: 0 } });
-    window.dispatchEvent(probe);
-    if (probe.detail.changed === 0) {
-      appendLog({ channel: "system", css: "log-info", message: t("이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)") });
-      return;
-    }
-    if (!window.confirm(t("TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로). 설정 적용을 누르면 반영됩니다. 계속할까요?"))) return;
-    const apply = new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: false, changed: 0, prev: {} } });
-    window.dispatchEvent(apply);
-    mergeLowVramPrev(apply.detail.prev);
-    appendLog({ channel: "system", css: "log-info", message: t("저사양 프리셋을 적용했습니다 — 설정 적용을 누르면 반영됩니다") });
-  });
-  // 원래대로(스펙 4차 §2-4) — 기억된 직전 값(없으면 GPU 기본값)으로 세 탭 폼을 되돌린다. 저사양과 같은
-  // dryRun 선검사 → 확인창 → 실제 디스패치 순서이고, 각 탭은 values에 자기 키가 있고 현재와 다를 때만 센다.
-  // 되돌린 뒤 기억을 지운다 — 다음 저사양이 새 직전 값을 기억하게.
-  document.getElementById("mon-vram-restore").addEventListener("click", () => {
-    const saved = readLowVramPrev();
-    const values = Object.assign({}, saved || VRAM_RESTORE_DEFAULTS);
-    const probe = new CustomEvent("oma:apply-vram-restore", { detail: { dryRun: true, values, changed: 0 } });
-    window.dispatchEvent(probe);
-    if (probe.detail.changed === 0) {
-      appendLog({ channel: "system", css: "log-info", message: t("이미 원래 설정입니다") });
-      return;
-    }
-    if (!window.confirm(t("TTS·감정분석·음성인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 GPU 기본값). 설정 적용을 누르면 반영됩니다. 계속할까요?"))) return;
-    window.dispatchEvent(new CustomEvent("oma:apply-vram-restore", { detail: { dryRun: false, values, changed: 0 } }));
-    appendLog({ channel: "system", css: "log-info", message: t("원래 설정으로 되돌렸습니다 — 설정 적용을 누르면 반영됩니다") });
-    clearLowVramPrev();
-  });
   document.getElementById("mon-diag-copy").addEventListener("click", () => copyDiagnostics());
   // 진단 묶음(보고서 F12) — 먼저 미리보기 창, 저장은 그 창의 [저장]이 한다
   document.getElementById("mon-diag-bundle").addEventListener("click", () => diagBundle.openBundlePreview({ report }));
@@ -284,11 +171,6 @@ export function init(state) {
   });
   wireSetupCard();
   document.getElementById("mon-db-error-go").addEventListener("click", () => goTab("sql"));
-  window.addEventListener("oma:provider-mode-view", (e) => {
-    formMode = e.detail.mode === "api" ? "api" : "local";
-    formModeKnown = true;
-    renderModeToggle();
-  });
 
   on("status", applyStatus);
   on("log", trackDiagnosis);         // [진단] 줄을 따로 모은다(고정 표시·진단 정보) — 로그창은 logs.js appendLog가 채운다
@@ -658,7 +540,7 @@ function diagnosticsText(state, setup, runtime) {
   return maskUserPaths(lines.join("\n"), t("<사용자>"));
 }
 
-/** ws "status" 핸들러 — 버튼 사양·상태 표시등(색·낱말·툴팁)·모드 토글·LLM 백엔드 라벨을 갱신한다. */
+/** ws "status" 핸들러 — 버튼 사양·상태 표시등(색·낱말·툴팁)·LLM 백엔드 라벨을 갱신한다. */
 function applyStatus(s) {
   running = s.running;
   // 상태가 바뀌면 실행 정보(클라이언트 수·모델·포트 충돌)를 곧바로 다시 읽는다. 메인 서버가 준비(수신 running(ready))까지
@@ -695,13 +577,6 @@ function applyStatus(s) {
   // 지원·선택 GPU 없음)는 정상 동작의 설명일 뿐이라 "CUDA를 깔라"는 재촉으로 읽힌다.
   // LLM 탭에도 같은 취지의 억제 규칙이 있다 (Ui/web/js/tabs/llm.js applyBackendStatus —
   // 탭끼리는 서로 import하지 않으므로 각 파일이 자기 목록을 갖는다).
-  // 프로바이더 모드 토글 — 저장 모드는 status에서, 강조는 폼 모드에서(renderModeToggle)
-  savedMode = s.provider_mode === "api" ? "api" : "local";
-  // 첫 프레임 시드(§2-4): 모니터링 탭이 LLM 탭보다 먼저 init되어 oma:provider-mode-view가 아직 오지 않았다.
-  // 그 전까지는 저장 모드를 폼 모드로 본다(이벤트가 오면 그쪽이 이긴다 — 이후 status 프레임은 덮지 않는다).
-  if (!formModeKnown) formMode = savedMode;
-  renderModeToggle();
-
   const lb = document.getElementById("st-llm-backend");
   if (!lb) return;
   const b = s.llm_backend;
@@ -714,24 +589,6 @@ function applyStatus(s) {
   lb.textContent = (b && b.active && s.llm !== "stopped" && s.llm !== "error")
     ? `${tMsg(b, "label")}${showReason ? " · " + tMsg(b, "reason") : ""}`
     : "";
-}
-
-// 토글 강조 = 폼 모드. 저장 모드와 다르면 그 버튼에 "(미적용)"을 붙인다(설정 적용을 누르면 사라진다).
-// 저사양·원래대로 묶음도 같은 기준(폼 모드가 API)으로만 보인다(§2-4).
-/** 로컬/API 토글 강조를 폼 모드로 맞추고 저장 모드와 다르면 "(미적용)"을 붙인다. 프리셋 묶음 표시 여부도 여기서. */
-function renderModeToggle() {
-  const presets = document.getElementById("mon-vram-presets");
-  if (presets) presets.hidden = formMode !== "api";
-  for (const mode of ["local", "api"]) {
-    const btn = document.getElementById(`mon-mode-${mode}`);
-    if (!btn) continue;
-    const active = formMode === mode;
-    btn.classList.toggle("active", active);
-    btn.classList.toggle("pending", active && formMode !== savedMode);
-    btn.dataset.pendingLabel = t(" (미적용)");   // style.css .seg button.pending::after가 attr()로 읽는다
-    btn.title = (active && formMode !== savedMode)
-      ? t("아직 저장되지 않은 선택입니다 — 설정 적용을 누르면 반영됩니다") : "";
-  }
 }
 
 // ── 숫자 표기 ─────────────────────────────────────────────────────────────────

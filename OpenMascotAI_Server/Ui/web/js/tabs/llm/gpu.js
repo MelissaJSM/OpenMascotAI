@@ -147,7 +147,7 @@ function renderIntegratedNote() {
   const onlyIntegrated = gpuList.length > 0 && gpuList.every((g) => g.integrated);
   el.hidden = !onlyIntegrated;
   el.textContent = onlyIntegrated
-    ? t("내장 그래픽만 있습니다 — 대화 모델이 느리거나 메모리가 모자랄 수 있습니다. 모니터링 탭의 [API]로 외부 서비스를 쓰는 API 모드를 권합니다.")
+    ? t("내장 그래픽만 있습니다 — 대화 모델이 느리거나 메모리가 모자랄 수 있습니다. 이 탭 맨 위의 [API]로 외부 서비스를 쓰는 API 모드를 권합니다.")
     : "";
 }
 

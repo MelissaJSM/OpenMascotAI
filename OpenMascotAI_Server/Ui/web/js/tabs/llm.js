@@ -13,7 +13,8 @@
 //   · 프로바이더 모드(LLM_PROVIDER_MODE: local·api, 스펙 2026-09-10 §7-2) — 로컬 화면(#llm-local-view)과
 //     API 화면(#llm-api-view, llm/api_view.js)이 둘 다 DOM에 있고 하나만 보인다. 모드 값은 숨은
 //     #llm-provider-mode에 있으며 collectConfig는 양쪽 키를 항상 낸다(샘플링 4종만 보이는 화면 값).
-//     화면 전환(setProviderMode)은 모니터링 토글·설정 로드가 부르고, 저장은 main.js의 적용 흐름.
+//     화면 전환(setProviderMode)은 맨 위 '어디서 대화를 처리할까요?' 카드(llm/provider_mode.js — 2단계에서 모니터링에서 옮김)의
+//     전환 요청(main.js)·설정 로드가 부르고, 저장은 main.js의 적용 흐름. 그 카드에 저사양·원래대로 묶음도 있다(폼이 API일 때).
 //     모델 ID가 빈 첫 API 전환은 main.js가 저장하지 않고 화면만 바꾼 뒤 안내 카드를 켠다(apiModelId·showApiSetupNote, 보고서 U6).
 //   · 예상 VRAM(스펙 2026-09-10 4차 §3-4) — GPU 카드 슬롯마다 "예상 N / M GB (LLM · TTS · 감정 · ASR)" 줄.
 //     main.js가 setConfigCollector(collectAll)로 주입한 전체 폼 수집 함수로 POST /api/llm/vram-estimate를
@@ -39,6 +40,7 @@ import { problemOf, rawOf, renderReason, revealField, sameValue } from "../num_f
 import * as gpu from "./llm/gpu.js";
 import * as modelSelect from "./llm/model_select.js";
 import * as apiView from "./llm/api_view.js";
+import * as modeCard from "./llm/provider_mode.js";
 import { appendLog } from "./logs.js";
 import { t, tErr, tMeta, tMsg } from "../i18n.js";
 
@@ -138,6 +140,7 @@ export function init(state) {
 
   document.getElementById("tab-llm").innerHTML = `
     <input type="hidden" id="llm-provider-mode" value="local">
+    ${modeCard.cardHtml()}
     <div id="llm-local-view">
     <div class="card">
       <div class="row"><h3>${t("모델 지정")}</h3></div>
@@ -223,6 +226,7 @@ export function init(state) {
     </div>
     <div id="llm-api-view" hidden>${apiView.html()}</div>`;
 
+  modeCard.init(state);                  // 맨 위 카드 — [로컬]/[API]는 main.js에 전환 요청, 저사양·원래대로는 폼만 바꾼다
   modelSelect.wire();
   apiView.wire();                        // 비동기 — 프리셋 목록이 오면 보류한 프리셋을 적용한다
   gpu.renderGpuSlots();
@@ -618,7 +622,7 @@ function truthy(v) {
 }
 
 // ── 프로바이더 모드 ──────────────────────────────────────────────────────────
-// 모니터링 토글·설정 로드가 부른다 — 화면만 바꾼다(저장은 main.js의 적용 흐름).
+// 맨 위 카드의 전환 요청(main.js)·설정 로드가 부른다 — 화면만 바꾼다(저장은 main.js의 적용 흐름).
 /** 로컬/API 화면을 전환하고 oma:provider-mode-view로 다른 탭에 알린다. 저장은 하지 않는다. */
 export function setProviderMode(mode) {
   const m = mode === "api" ? "api" : "local";
@@ -626,7 +630,7 @@ export function setProviderMode(mode) {
   document.getElementById("llm-local-view").hidden = (m === "api");
   document.getElementById("llm-api-view").hidden = (m !== "api");
   if (m !== "api") apiView.showSetupNote(false);   // 첫 API 전환을 그만두고 로컬로 돌아왔다
-  // 다른 탭(모니터링 토글·TTS 탭 안내)이 "폼에서 고른 모드"를 따라가도록 알린다 — 첫 API 전환이 화면만 바꿨거나
+  // 맨 위 카드(llm/provider_mode.js)·TTS 탭 안내가 "폼에서 고른 모드"를 따라가도록 알린다 — 첫 API 전환이 화면만 바꿨거나
   // 저장이 거부돼 저장 모드와 어긋난 동안에도 화면끼리는 일관되게 보여야 한다(탭끼리는 import하지 않는다).
   window.dispatchEvent(new CustomEvent("oma:provider-mode-view", { detail: { mode: m } }));
   scheduleEstimate();                // API 모드는 LLM 몫이 빠진다(§3-4) — 모드 전환도 폼 변경이다

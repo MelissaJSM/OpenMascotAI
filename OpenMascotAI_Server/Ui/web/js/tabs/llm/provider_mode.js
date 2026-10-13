@@ -1,0 +1,174 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Ui/web/js/tabs/llm/provider_mode.js
+// 대화 모델 탭 맨 위 '어디서 대화를 처리할까요?' 카드(스펙 2026-10-13 control-panel-ui §2·§4-1) — 모니터링 상태 카드에서 옮겨 온
+// 로컬/API 토글과 저사양·원래대로 묶음(폼 모드가 API일 때만 보인다, 스펙 4차 §2·§2-4). 2단계는 자리만 옮기고 동작은 그대로다
+// (고르기만 하고 [설정 적용]으로 저장하는 방식은 같은 스펙 §5-2, 5단계).
+//   · [로컬]/[API]는 window 이벤트 oma:set-provider-mode를 쏜다 — 확인창·화면 전환·저장·재시작은 main.js가 맡는다.
+//   · 강조 = 폼 모드(llm.js setProviderMode가 쏘는 oma:provider-mode-view), 저장 모드(ws "status".provider_mode)와 다르면 "(미적용)".
+//   · 저사양·원래대로는 세 탭 폼만 바꾼다(oma:apply-low-vram-preset·oma:apply-vram-restore — ttsfilter.js·asr.js·llm.js가 받는다).
+//     저사양이 바꾼 항목의 직전 값은 브라우저(localStorage oma.lowVramPrev, 막히면 세션 메모리)에 기억했다가 원래대로가 되돌린다.
+// 부르는 곳: tabs/llm.js(cardHtml을 탭 맨 위에 넣고 init(state)을 부른다 — applyConfig보다 먼저라 첫 폼 모드 알림을 받는다).
+// EN: Top card of the chat-model tab — the local/API switch (dispatches oma:set-provider-mode for main.js) and the low-VRAM /
+//     restore presets, moved from the monitoring status card without behaviour changes.
+// ──────────────────────────────────────────────────────────────────────────────
+import { on } from "../../ws.js";
+import { appendLog } from "../logs.js";
+import { t } from "../../i18n.js";
+
+let savedMode = "local";     // 저장된 LLM 프로바이더 모드(status.provider_mode)
+let formMode = "local";      // 대화 모델 탭 화면이 보여주는 모드(llm.js setProviderMode → oma:provider-mode-view)
+let formModeKnown = false;   // oma:provider-mode-view를 한 번이라도 받았나 — 받기 전엔 저장 모드로 시드한다
+// 토글 강조는 폼 모드를 따른다 — 모델 ID 없이 처음 API로 바꿔 화면만 API인 동안(보고서 U6)이나 전환 저장이
+// 400(base_url 등)으로 거부된 뒤에도 탭은 API 화면이므로 토글도 API로 보여야 혼동이 없다.
+// 저장 모드와 다르면 "(미적용)"을 붙여 아직 저장 전임을 알린다.
+
+// 저사양 직전 값(스펙 4차 §2-4) — 저사양이 실제로 바꾼 항목의 바꾸기 전 값을 브라우저에 기억해 두고
+// "원래대로"가 되돌린다. 기억이 없으면 GPU 기본값. localStorage는 pywebview·프라이빗 모드에서 막힐 수 있어
+// 모든 접근을 try/catch로 감싼다(실패해도 버튼 동작 자체는 막지 않는다).
+const LOW_VRAM_PREV_KEY = "oma.lowVramPrev";
+const VRAM_RESTORE_DEFAULTS = { TTS_MODE: 1, FILTER_USE_GPU: true, ASR_ENABLED: true };
+// localStorage가 막힌 환경(pywebview 일부·프라이빗 모드)용 세션 메모리 미러 — 저장이 실패해도 이 세션 안에서는
+// 기억이 유지된다. 읽기는 localStorage 값 || memPrev, 삭제는 둘 다.
+let memPrev = null;
+
+// 알려진 3키만 골라 형을 검사한다(TTS_MODE ∈ {0,1,2}, 나머지는 boolean). 유효 키가 하나도 없으면 null —
+// 깨진 저장값(손으로 고친 JSON·옛 형식)이 되돌리기 값으로 새지 않게 하고, null이면 GPU 기본값으로 폴백한다.
+/** 저사양 직전 값 객체를 알려진 3키·형 검사로 정화한다. 유효 키가 없으면 null. */
+function sanitizeLowVramPrev(obj) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
+  const out = {};
+  if (obj.TTS_MODE === 0 || obj.TTS_MODE === 1 || obj.TTS_MODE === 2) out.TTS_MODE = obj.TTS_MODE;
+  if (typeof obj.FILTER_USE_GPU === "boolean") out.FILTER_USE_GPU = obj.FILTER_USE_GPU;
+  if (typeof obj.ASR_ENABLED === "boolean") out.ASR_ENABLED = obj.ASR_ENABLED;
+  return Object.keys(out).length ? out : null;
+}
+
+/** 기억된 저사양 직전 값 — localStorage 우선, 막혀 있으면 세션 메모리(memPrev). */
+function readLowVramPrev() {
+  let fromStorage = null;
+  try {
+    const raw = window.localStorage.getItem(LOW_VRAM_PREV_KEY);
+    if (raw) fromStorage = sanitizeLowVramPrev(JSON.parse(raw));
+  } catch (_) {
+    fromStorage = null;
+  }
+  return fromStorage || memPrev;
+}
+
+// 이미 저장된 키는 덮지 않는다 — 저사양을 두 번 눌러도 최초 원값이 남아야 한다. 정화를 거친 값만 저장한다.
+/** 새 직전 값을 기존 기억에 합쳐 저장한다(이미 있는 키는 유지). */
+function mergeLowVramPrev(prev) {
+  const merged = sanitizeLowVramPrev(Object.assign({}, sanitizeLowVramPrev(prev) || {}, readLowVramPrev() || {}));
+  if (!merged) return;
+  memPrev = merged;
+  try {
+    window.localStorage.setItem(LOW_VRAM_PREV_KEY, JSON.stringify(merged));
+  } catch (_) { /* 저장 불가 환경 — memPrev만으로 이 세션 안에서 기억한다 */ }
+}
+
+/** 저사양 직전 값 기억을 localStorage·메모리 양쪽에서 지운다. */
+function clearLowVramPrev() {
+  memPrev = null;
+  try { window.localStorage.removeItem(LOW_VRAM_PREV_KEY); } catch (_) { /* 무시 */ }
+}
+
+/** 카드 HTML — 고정 문구뿐. llm.js가 탭 맨 위(로컬·API 두 화면 위)에 넣는다. */
+export function cardHtml() {
+  return `
+    <div class="card" id="llm-mode-card">
+      <div class="row"><h3>${t("어디서 대화를 처리할까요?")}</h3>
+        <div class="seg" id="llm-mode" title="${t("로컬: 이 PC의 llama-server. API: 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)")}">
+          <button id="llm-mode-local" class="active">${t("로컬")}</button>
+          <button id="llm-mode-api">API</button>
+        </div>
+        <span id="llm-vram-presets" hidden>
+          <button id="llm-low-vram" title="${t("TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다. 설정 적용을 눌러야 반영됩니다.")}">${t("저사양")}</button>
+          <button id="llm-vram-restore" title="${t("저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 TTS GPU·감정분석 GPU·음성인식 켜기). 설정 적용을 눌러야 반영됩니다.")}">${t("원래대로")}</button>
+        </span>
+      </div>
+    </div>`;
+}
+
+/** 버튼·저사양/원래대로·폼 모드 알림·ws status를 배선하고 첫 화면을 그린다. llm.js init이 탭을 그린 직후 부른다(state = /api/state). */
+export function init(state) {
+  // 로컬/API 토글 — 탭끼리는 import하지 않으므로 window 이벤트로 main.js에 넘긴다(확인창·저장·재시작은 그쪽).
+  // 강조는 폼 모드를 따른다(llm.js가 oma:provider-mode-view로 알린다) — 여기서 직접 바꾸지 않는다.
+  // 여기서 "이미 그 모드"를 걸러내지 않는다 — 저장 모드와 탭 화면이 어긋난 상태(모델 ID 없이 처음 API로 바꿔
+  // 화면만 API인 동안 등, 보고서 U6)에서 저장 모드 버튼을 눌러 화면만 되돌리는 경로가 필요하다. 판정은 main.js가 한다.
+  for (const mode of ["local", "api"]) {
+    document.getElementById(`llm-mode-${mode}`).addEventListener("click", () => {
+      window.dispatchEvent(new CustomEvent("oma:set-provider-mode", { detail: { mode } }));
+    });
+  }
+  // 저사양 프리셋(스펙 4차 §2) — 보조 모델만 CPU/끄기로. 폼만 바꾸고 저장·재시작은 기존 "설정 적용"에 맡긴다.
+  // 탭끼리는 import하지 않으므로 window 이벤트로 넘기고, 동기 디스패치라 detail.changed를 핸들러가 채운다.
+  // dryRun으로 먼저 "바뀔 게 있나"를 세어 이미 저사양이면 확인창 없이 로그만 남긴다. llm.js도 같은 이벤트를
+  // 구독해(dryRun이 아니면) 예상 VRAM을 다시 조회한다 — 이름·detail 계약을 바꾸면 그쪽도 함께 봐야 한다.
+  // TTS는 GPU일 때만 CPU로 바꾸고 꺼짐은 그대로 둔다(ttsfilter.js가 판정) — 문구도 그 취지.
+  // 실제 디스패치의 detail.prev에 각 탭이 "바꾸기 직전 값"을 넣어 주면(§2-4) localStorage에 합쳐 둔다.
+  document.getElementById("llm-low-vram").addEventListener("click", () => {
+    const probe = new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: true, changed: 0 } });
+    window.dispatchEvent(probe);
+    if (probe.detail.changed === 0) {
+      appendLog({ channel: "system", css: "log-info", message: t("이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)") });
+      return;
+    }
+    if (!window.confirm(t("TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로). 설정 적용을 누르면 반영됩니다. 계속할까요?"))) return;
+    const apply = new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: false, changed: 0, prev: {} } });
+    window.dispatchEvent(apply);
+    mergeLowVramPrev(apply.detail.prev);
+    appendLog({ channel: "system", css: "log-info", message: t("저사양 프리셋을 적용했습니다 — 설정 적용을 누르면 반영됩니다") });
+  });
+  // 원래대로(스펙 4차 §2-4) — 기억된 직전 값(없으면 GPU 기본값)으로 세 탭 폼을 되돌린다. 저사양과 같은
+  // dryRun 선검사 → 확인창 → 실제 디스패치 순서이고, 각 탭은 values에 자기 키가 있고 현재와 다를 때만 센다.
+  // 되돌린 뒤 기억을 지운다 — 다음 저사양이 새 직전 값을 기억하게.
+  document.getElementById("llm-vram-restore").addEventListener("click", () => {
+    const saved = readLowVramPrev();
+    const values = Object.assign({}, saved || VRAM_RESTORE_DEFAULTS);
+    const probe = new CustomEvent("oma:apply-vram-restore", { detail: { dryRun: true, values, changed: 0 } });
+    window.dispatchEvent(probe);
+    if (probe.detail.changed === 0) {
+      appendLog({ channel: "system", css: "log-info", message: t("이미 원래 설정입니다") });
+      return;
+    }
+    if (!window.confirm(t("TTS·감정분석·음성인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 GPU 기본값). 설정 적용을 누르면 반영됩니다. 계속할까요?"))) return;
+    window.dispatchEvent(new CustomEvent("oma:apply-vram-restore", { detail: { dryRun: false, values, changed: 0 } }));
+    appendLog({ channel: "system", css: "log-info", message: t("원래 설정으로 되돌렸습니다 — 설정 적용을 누르면 반영됩니다") });
+    clearLowVramPrev();
+  });
+  window.addEventListener("oma:provider-mode-view", (e) => {
+    formMode = e.detail.mode === "api" ? "api" : "local";
+    formModeKnown = true;
+    renderModeToggle();
+  });
+  on("status", applyStatus);
+  applyStatus((state && state.status) || {});   // 첫 WS 프레임 전에도 "(미적용)" 판정이 맞도록 스냅샷으로 시드
+}
+
+/** ws "status" — 저장 모드를 받아 토글 강조·"(미적용)"·저사양 묶음을 다시 그린다. */
+function applyStatus(s) {
+  // 프로바이더 모드 토글 — 저장 모드는 status에서, 강조는 폼 모드에서(renderModeToggle)
+  savedMode = s && s.provider_mode === "api" ? "api" : "local";
+  // 첫 프레임 시드(§2-4): 폼 모드 알림(oma:provider-mode-view)이 아직 오지 않았으면 저장 모드를 폼 모드로 본다
+  // (알림이 오면 그쪽이 이긴다 — 이후 status 프레임은 덮지 않는다).
+  if (!formModeKnown) formMode = savedMode;
+  renderModeToggle();
+}
+
+// 토글 강조 = 폼 모드. 저장 모드와 다르면 그 버튼에 "(미적용)"을 붙인다(설정 적용을 누르면 사라진다).
+// 저사양·원래대로 묶음도 같은 기준(폼 모드가 API)으로만 보인다(§2-4).
+/** 로컬/API 토글 강조를 폼 모드로 맞추고 저장 모드와 다르면 "(미적용)"을 붙인다. 프리셋 묶음 표시 여부도 여기서. */
+function renderModeToggle() {
+  const presets = document.getElementById("llm-vram-presets");
+  if (presets) presets.hidden = formMode !== "api";
+  for (const mode of ["local", "api"]) {
+    const btn = document.getElementById(`llm-mode-${mode}`);
+    if (!btn) continue;
+    const active = formMode === mode;
+    btn.classList.toggle("active", active);
+    btn.classList.toggle("pending", active && formMode !== savedMode);
+    btn.dataset.pendingLabel = t(" (미적용)");   // style.css .seg button.pending::after가 attr()로 읽는다
+    btn.title = (active && formMode !== savedMode)
+      ? t("아직 저장되지 않은 선택입니다 — 설정 적용을 누르면 반영됩니다") : "";
+  }
+}

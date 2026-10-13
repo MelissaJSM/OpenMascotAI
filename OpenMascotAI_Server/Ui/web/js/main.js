@@ -12,7 +12,7 @@
 // EN: Entry module of the web admin panel — boots every tab module (init/applyConfig), wires the
 //     sidebar tab switch, the Apply button (number-field check, then PUT /api/config with dirty highlight and
 //     restart confirm), per-tab dirty dots and "discard changes", the local↔API provider-mode request from the
-//     monitoring tab, the language toggle, the "show advanced settings" switch (view.js), Exit (with a confirm when
+//     chat-model tab's top card, the language toggle, the "show advanced settings" switch (view.js), Exit (with a confirm when
 //     something would be lost), the boot-failure card and the connection-lost banner. Apply results and post-reload
 //     notices also go to the sidebar notice.
 //     Panel-only settings (panel_only_keys) apply without a restart: the button says so, saves without asking and
@@ -155,7 +155,7 @@ function restartConfirmText() {
   return t("설정을 저장하고 메인 서버를 재시작합니다.") + "\n" + restartCostText() + "\n" + t("계속할까요?");
 }
 
-// 로컬↔API 전환 확인창(모니터링 토글) — 무엇이 바뀌고 무엇이 그대로인지·비용·재시작 여부를 한 번에.
+// 로컬↔API 전환 확인창(대화 모델 탭 맨 위 카드) — 무엇이 바뀌고 무엇이 그대로인지·비용·재시작 여부를 한 번에.
 // API로 가는 확인창은 모델 ID가 이미 정해져 있을 때만 뜬다(비어 있으면 아래 첫 전환 경로가 LLM 탭으로 안내한다).
 /** mode("api" | "local")로 전환할 때의 confirm 문구 — 모드 설명 + (API면) 쓸 모델·비용 경고 + 미적용 변경 동반 저장 안내 + 재시작 여부. */
 function modeConfirmText(mode) {
@@ -174,9 +174,9 @@ function modeConfirmText(mode) {
   return base + cost + dirtyNote + restart + "\n" + t("계속할까요?");
 }
 
-// 모니터링 탭 토글(tabs/monitoring.js)이 보내는 전환 요청 — 확인 → LLM 탭 화면 전환 → 평소의 적용 흐름
-// (collectAll()에 새 모드가 실려 다른 탭의 미적용 변경과 함께 저장·재시작된다). 토글 강조는 저장이 끝나
-// status.provider_mode가 바뀌면 모니터링 탭이 옮긴다.
+// 대화 모델 탭 맨 위 카드(tabs/llm/provider_mode.js)가 보내는 전환 요청 — 확인 → LLM 탭 화면 전환 → 평소의 적용 흐름
+// (collectAll()에 새 모드가 실려 다른 탭의 미적용 변경과 함께 저장·재시작된다). "(미적용)" 표시는 저장이 끝나
+// status.provider_mode가 바뀌면 그 카드가 거둔다.
 //   · 폼(LLM 탭 화면)이 이미 그 모드면 할 일 없음.
 //   · 저장된 모드로 되돌리는 요청은 화면만 되돌린다(확인·저장 없음) — 첫 API 전환에서 화면만 API로 바꾼 뒤
 //     그만두는 길이기도 하다.

@@ -602,15 +602,15 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 /* ── 탭: 라이브러리 — 실패 행(tabs/library.js, 보고서 U12) ───────────────── */
 .card.lib-row-error { border-color: var(--err); }
 
-/* ── 탭: 모니터링 — 모드 토글·저사양 묶음·API 사용량 카드(tabs/monitoring.js) ── */
-/* LLM 프로바이더 모드 세그먼트 토글(모니터링 상단) */
+/* ── 세그먼트 토글·저사양 묶음·API 사용량 카드(tabs/llm/provider_mode.js·tabs/logs/usage.js) ── */
+/* 세그먼트 토글 — 대화 모델 탭 맨 위 [로컬]/[API], API 사용량 카드의 [오늘]/[이달] */
 .seg { display: inline-flex; margin-left: auto; border: 1px solid var(--border, #444); border-radius: 6px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; padding: 4px 12px; opacity: .7; }
 /* 켜진 쪽 글자는 accent 단추와 같은 짙은 색 — 흰 글자(3.2:1)는 대비가 모자랐다(5.8:1, 보고서 U14) */
 .seg button.active { opacity: 1; font-weight: 600; background: var(--accent, #3a6ea5); color: #0d1220; }
 .seg button.pending::after { content: attr(data-pending-label);font-size: .85em; font-weight: 400; opacity: .85; }
-/* 저사양·원래대로 묶음(모니터링, API 모드에서만 보인다) — 묶음 안 버튼 간격은 .row의 gap과 같게 */
-#mon-vram-presets:not([hidden]) { display: inline-flex; align-items: center; gap: var(--gap); }
+/* 저사양·원래대로 묶음(대화 모델 탭 맨 위, 폼이 API 모드일 때만 보인다) — 묶음 안 버튼 간격은 .row의 gap과 같게 */
+#llm-vram-presets:not([hidden]) { display: inline-flex; align-items: center; gap: var(--gap); }
 
 /* API 사용량 카드('기록·진단' 탭 — tabs/logs/usage.js, API 모드에서만) — 모델 행 클릭으로 용도별 행이 펼쳐진다 */
 #mon-usage .mon-usage-scroll { overflow-x: auto; }

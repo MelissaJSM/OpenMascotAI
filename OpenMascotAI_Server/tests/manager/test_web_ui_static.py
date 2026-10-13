@@ -150,7 +150,8 @@ def test_js_modules_have_balanced_brackets():
                 "tabs/monitoring/diag_bundle.js", "tabs/sql.js", "tabs/sql/browser.js", "tabs/sql/chat_export.js",
                 "tabs/sql/auto_backup.js", "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
                 "tabs/ttsfilter/util.js", "tabs/ttsfilter/preview.js", "tabs/update.js",
-                "tabs/logs.js", "tabs/logs/diag_log.js", "tabs/logs/usage.js", "tabs/devices.js"):
+                "tabs/logs.js", "tabs/logs/diag_log.js", "tabs/logs/usage.js", "tabs/devices.js",
+                "tabs/llm/provider_mode.js"):
         src = _read(rel)
         stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
         stripped = re.sub(r"/\*.*?\*/", "", stripped, flags=re.S)    # 블록 주석
@@ -507,14 +508,14 @@ def test_phase4_vram_estimate_ui_contracts():
 def test_phase4_low_vram_preset_contracts():
     """4차 §2: 저사양 버튼 — dryRun 선검사 → 확인창 → 세 탭 폼 변경(서버 호출 없음).
     TTS는 GPU일 때만 CPU로(꺼짐 유지). 프로그램적 변경 뒤 종속 그룹 동기화. llm.js는 실제 적용에만 재조회."""
-    mon = _read("tabs/monitoring.js")
-    assert 'id="mon-low-vram"' in mon and '"oma:apply-low-vram-preset"' in mon
-    assert "이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)" in mon
-    assert "TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로)" in mon
-    assert 'title="${t("TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다.' in mon
-    # 버튼 핸들러 본문만 잘라 본다 — 핸들러 등록부터 바로 다음 등록(mon-vram-restore, §2-4)까지
-    start = mon.index('getElementById("mon-low-vram")')
-    handler = mon[start:mon.index('getElementById("mon-vram-restore")', start)]
+    pm = _read("tabs/llm/provider_mode.js")                                    # 2단계에서 대화 모델 탭 맨 위 카드로 옮겼다
+    assert 'id="llm-low-vram"' in pm and '"oma:apply-low-vram-preset"' in pm
+    assert "이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)" in pm
+    assert "TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로)" in pm
+    assert 'title="${t("TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다.' in pm
+    # 버튼 핸들러 본문만 잘라 본다 — 핸들러 등록부터 바로 다음 등록(llm-vram-restore, §2-4)까지
+    start = pm.index('getElementById("llm-low-vram")')
+    handler = pm[start:pm.index('getElementById("llm-vram-restore")', start)]
     assert "api." not in handler and "fetch(" not in handler, "버튼 핸들러는 서버를 부르지 않는다"
     assert "dryRun: true" in handler and "dryRun: false" in handler and "window.confirm(" in handler
     assert "probe.detail.changed === 0" in handler
@@ -535,21 +536,21 @@ def test_phase4_low_vram_preset_contracts():
 def test_low_vram_restore_contracts():
     """4차 §2-4: 원래대로 버튼 — 저사양 직전 값을 localStorage에 기억·복원(없으면 GPU 기본값), 두 버튼은
     폼 모드(oma:provider-mode-view)가 API일 때만 보인다. 핸들러는 서버를 부르지 않고 dryRun 선검사 → 확인창."""
-    mon = _read("tabs/monitoring.js")
+    mon = _read("tabs/llm/provider_mode.js")                                   # 2단계에서 대화 모델 탭 맨 위 카드로 옮겼다
     tf = _read("tabs/ttsfilter.js")
     asr = _read("tabs/asr.js")
     llm = _read("tabs/llm.js")
     # 두 버튼 묶음 + 표시 조건 = 폼 모드가 API (renderModeToggle이 토글 강조와 같은 기준으로 갱신)
-    assert '<span id="mon-vram-presets" hidden>' in mon
-    assert 'id="mon-low-vram"' in mon and 'id="mon-vram-restore"' in mon
-    span_start = mon.index('<span id="mon-vram-presets"')
+    assert '<span id="llm-vram-presets" hidden>' in mon
+    assert 'id="llm-low-vram"' in mon and 'id="llm-vram-restore"' in mon
+    span_start = mon.index('<span id="llm-vram-presets"')
     span = mon[span_start:mon.index("</span>", span_start)]
-    assert 'id="mon-low-vram"' in span and 'id="mon-vram-restore"' in span, "두 버튼은 묶음 안에서 hidden을 함께 받는다"
+    assert 'id="llm-low-vram"' in span and 'id="llm-vram-restore"' in span, "두 버튼은 묶음 안에서 hidden을 함께 받는다"
     assert 'title="${t("저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 TTS GPU·감정분석 GPU·음성인식 켜기). 설정 적용을 눌러야 반영됩니다.")}"' in mon
     assert 'presets.hidden = formMode !== "api"' in mon, "표시 조건은 폼 모드(provider-mode-view)를 따른다"
     render_start = mon.index("function renderModeToggle()")
     render = mon[render_start:mon.index("\n}\n", render_start)]
-    assert 'getElementById("mon-vram-presets")' in render and 'formMode !== "api"' in render
+    assert 'getElementById("llm-vram-presets")' in render and 'formMode !== "api"' in render
     assert "if (!formModeKnown) formMode = savedMode;" in mon, "첫 프레임은 status.provider_mode로 시드한다"
     assert "formModeKnown = true;" in mon
     # localStorage 기억 — 키·기존 키 보존·try/catch
@@ -577,8 +578,8 @@ def test_low_vram_restore_contracts():
     assert "memPrev = null;" in clear, "삭제는 localStorage와 메모리 미러 둘 다"
     assert "let memPrev = null;" in mon
     # 원래대로 핸들러 슬라이스 — 서버 호출 없음·dryRun 선검사·확인창·성공 로그·키 삭제
-    start = mon.index('getElementById("mon-vram-restore")')
-    handler = mon[start:mon.index('getElementById("mon-diag-copy")', start)]
+    start = mon.index('getElementById("llm-vram-restore")')
+    handler = mon[start:mon.index('"oma:provider-mode-view"', start)]
     assert "api." not in handler and "fetch(" not in handler, "원래대로 핸들러는 서버를 부르지 않는다"
     assert '"oma:apply-vram-restore"' in handler
     assert "dryRun: true, values, changed: 0" in handler and "dryRun: false, values, changed: 0" in handler
@@ -1989,3 +1990,25 @@ def test_devices_tab_owns_remote_access_and_lists_clients():
     main = _read("main.js")
     assert 'import * as devices from "./tabs/devices.js";' in main and re.search(r"const tabs = \{[^}]*\bdevices\b", main)
     assert _docs_pages()["devices"] == "server/monitoring"
+
+
+def test_llm_tab_top_card_chooses_where_conversations_run():
+    """대화 모델 탭 맨 위 '어디서 대화를 처리할까요?'(스펙 2026-10-13 control-panel-ui §2·§4-1) — 모니터링 상태 카드의 로컬/API 토글과
+    저사양·원래대로를 옮겨 온다. 동작은 그대로 — 누르면 oma:set-provider-mode(main.js가 확인·저장), 강조는 폼 모드, 저장 모드와
+    다르면 "(미적용)". 2단계는 자리만 옮긴다(고르기만 하고 [설정 적용]으로 저장하는 방식은 같은 스펙 §5-2, 5단계)."""
+    pm = _read("tabs/llm/provider_mode.js")
+    for needle in ('t("어디서 대화를 처리할까요?")', 'id="llm-mode-local"', 'id="llm-mode-api"', '"oma:set-provider-mode"',
+                   '"oma:provider-mode-view"', 'on("status", applyStatus)', 't(" (미적용)")', "export function cardHtml(",
+                   "export function init(", 'from "../logs.js"'):
+        assert needle in pm, f"provider_mode.js: {needle} 누락"
+    llm = _read("tabs/llm.js")
+    assert 'import * as modeCard from "./llm/provider_mode.js";' in llm and "modeCard.init(state)" in llm
+    top = llm[llm.index('document.getElementById("tab-llm").innerHTML'):]
+    assert top.index("modeCard.cardHtml()") < top.index('<div id="llm-local-view">'), "로컬·API 두 화면 위(어느 모드든 보인다)"
+    mon = _read("tabs/monitoring.js")
+    for gone in ("mon-mode", "mon-vram-presets", "mon-low-vram", "oma:set-provider-mode", "LOW_VRAM_PREV_KEY", "formMode"):
+        assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 대화 모델 탭으로 옮겼다"
+    css = _read_css("style.css")
+    assert "#llm-vram-presets:not([hidden])" in css and "#mon-vram-presets" not in css
+    assert "모니터링 탭에서 [로컬]" not in _read("tabs/llm/api_view.js")
+    assert "모니터링 탭의 [API]" not in _read("tabs/llm/gpu.js")
