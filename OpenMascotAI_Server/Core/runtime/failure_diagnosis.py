@@ -24,7 +24,8 @@ from typing import List, Optional, Tuple
 
 from Core.runtime.ui_text import ui_text, ui_value
 
-# 바로 가기 대상 탭 — 관리 패널 사이드바의 data-tab id(스펙 2026-10-13 control-panel-ui §2의 탭 구성).
+# 바로 가기 대상 탭 — 관리 패널 사이드바의 data-tab id(스펙 2026-10-13 control-panel-ui §2의 탭 구성). Ui/web/index.html의
+# data-tab과 같은지 tests/runtime/test_failure_diagnosis.py가 대조한다. 'logs'(기록·진단)는 고급 전용 탭이다(tab_action).
 ACTION_TABS = ("monitoring", "character", "memory", "llm", "ttsfilter", "library", "devices", "sql", "update", "about",
                "logs")
 
@@ -33,7 +34,9 @@ def tab_action(target: str, key: str = "") -> dict:
     """탭 바로 가기 {"kind": "tab", "target": 탭 id, "key": 설정 키 또는 ""}.
 
     key는 고급 칸으로 보낼 때만 채운다(Core/manager/config_service.SETTING_APPLY의 키) — 웹이 '고급 설정 보기'를 켜고 그
-    칸으로 옮긴다(공통 설계 §4-4). 버튼 이름은 웹이 탭 이름으로 붙인다."""
+    칸으로 옮긴다(공통 설계 §4-4). target이 고급 전용 탭이면(지금은 'logs' 기록·진단 — 사이드바 버튼이
+    data-level="advanced"라 '고급 설정 보기'가 꺼져 있으면 숨는다) key가 비어도 웹이 '고급 설정 보기'를 먼저 켠 뒤
+    그 탭을 보여 줘야 한다. 버튼 이름은 웹이 탭 이름으로 붙인다."""
     return {"kind": "tab", "target": target, "key": key}
 
 
@@ -71,9 +74,9 @@ class _Rule:
 
 
 def _diagnosis(rule: _Rule, evidence: List[str]) -> Diagnosis:
-    """규칙 → 진단(근거 줄을 붙인다)."""
+    """규칙 → 진단(근거 줄을 붙인다). action은 사본이다 — 받은 쪽이 고쳐도 규칙 표에 번지지 않는다."""
     return Diagnosis(summary=rule.summary, advice=rule.advice, evidence=list(evidence), detail=rule.detail,
-                     action=rule.action, code=rule.code)
+                     action=dict(rule.action) if rule.action else None, code=rule.code)
 
 
 # ──────────────────────────────────────────────────────────────
@@ -106,7 +109,7 @@ _MTP_RULE = _Rule(
         r"spec(?:ulative)?\b.*(?:unsupported|not\s*supported|incompatib\w*|mismatch|fail\w*)",
         r"draft[- ]?model.*(?:incompatib\w*|mismatch|vocab|must\s*match)"),
     ui_text("대화 모델의 빠른 생성 기능을 켜지 못했습니다"),
-    ui_text("대화 모델 탭 고급 설정에서 빠른 생성 기능을 끈 뒤 다시 켜 보세요"),
+    ui_text("대화 모델 탭 고급 설정에서 빠른 생성 기능을 끈 뒤 서버를 다시 켜 보세요"),
     ui_text("MTP/speculative decoding 초기화 실패 — 모델이 MTP를 지원하지 않거나 MTP GGUF가 잘못됐습니다. "
             "MTP 사용을 끄거나 올바른 MTP GGUF를 지정하세요"),
     tab_action("llm", "MTP_ENABLED"),
@@ -162,7 +165,7 @@ _RULES = (
           ui_text("그래픽카드 메모리가 모자랍니다"),
           ui_text("더 작은 대화 모델을 고르거나 외부 서비스(API)로 바꾸세요"),
           ui_text("GPU 레이어 수·컨텍스트 길이를 줄이거나 더 작은 양자화(Q4_K_M 등) 모델을 쓰세요 — 대화 모델 탭 고급 "
-                  "설정의 '성능·메모리'에서 바꿉니다"),
+                  "설정의 '성능·메모리'에서 바꿉니다. PC 메모리(RAM)가 모자랄 때도 같은 진단이 나올 수 있습니다"),
           tab_action("llm")),
     # CUDA 백엔드(Task 9) 진단 규칙 — 스펙 2026-09-07 §5-4.
     # 반드시 위 GPU/메모리 부족 규칙 뒤에 둔다: "CUDA out of memory" 같은 줄은
@@ -178,7 +181,8 @@ _RULES = (
           _rx(r"cuda driver version is insufficient", r"cudaErrorInsufficientDriver",
               r"unsupported display driver"),
           ui_text("NVIDIA 그래픽카드 드라이버가 대화 엔진이 요구하는 것보다 오래됐습니다"),
-          ui_text("그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요"),
+          ui_text("그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요. 당장 업데이트할 수 없으면 대화 "
+                  "모델 탭 고급 설정에서 실행 백엔드를 바꾸세요"),
           ui_text("드라이버가 CUDA 빌드보다 오래됐습니다 — 드라이버를 업데이트하거나 대화 모델 탭 고급 설정의 실행 "
                   "백엔드를 Vulkan으로 바꾸세요"),
           tab_action("llm", "BACKEND")),
@@ -202,9 +206,9 @@ _RULES = (
     # 서버는 LoRA를 합친 모델(lora_merge)로 피하므로, 그래도 여기 오면 모델·옵션 조합이 메타 백엔드 밖이다. 아래 일반 단정 규칙보다 먼저.
     _Rule("tensor_parallel_failed",
           _rx(r"ggml-backend-meta\.cpp.*GGML_ASSERT", r"GGML_BACKEND_SPLIT_AXIS"),
-          ui_text("그래픽카드 여러 장에 나눠 싣는 방식(텐서 병렬)이 지금 대화 모델 조합을 처리하지 못했습니다"),
-          ui_text("분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 쓴다면 합친 모델을 만들거나 캐릭터 말투를 "
-                  "'없음'으로 두세요"),
+          ui_text("그래픽카드 여러 장에 나눠 싣는 방식(텐서 병렬)이 지금 대화 모델과 설정을 처리하지 못했습니다"),
+          ui_text("대화 모델 탭 고급 설정에서 분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 쓴다면 합친 모델을 "
+                  "만들거나 '없음'으로 두세요"),
           ui_text("llama.cpp 메타 백엔드 단정 실패(ggml-backend-meta.cpp GGML_ASSERT) — 텐서 병렬은 런타임 LoRA"
                   "(--lora-scaled)를 처리하지 못합니다. 합친 모델(대화 모델 탭 → [합친 모델 만들기])을 쓰거나 분할 방식을 "
                   "레이어로 바꾸세요"),
@@ -213,8 +217,8 @@ _RULES = (
     _Rule("engine_assert",
           _rx(r"GGML_ASSERT\(.*\) failed"),
           ui_text("대화 엔진이 내부 오류로 멈췄습니다"),
-          ui_text("대화 모델 탭 고급 설정의 분할 방식 등을 기본값으로 되돌리고 캐릭터 말투(LoRA)를 '없음'으로 둔 뒤 "
-                  "다시 켜 보세요"),
+          ui_text("대화 모델 탭에서 캐릭터 말투(LoRA)를 '없음'으로 두고 고급 설정에서 바꾼 값을 기본값으로 되돌린 뒤 "
+                  "서버를 다시 켜 보세요"),
           ui_text("llama.cpp 내부 단정 실패(GGML_ASSERT) — 근거 줄의 파일·조건을 확인하고 분할 방식·캐시 양자화·MTP·LoRA를 "
                   "기본값으로 되돌려 보세요"),
           tab_action("llm", "SPLIT_MODE")),
@@ -222,8 +226,8 @@ _RULES = (
     _Rule("cuda_error",
           _rx(r"\bCUDA error:"),
           ui_text("대화 엔진 (NVIDIA 전용)이 실행 중 오류로 멈췄습니다"),
-          ui_text("그래픽카드 드라이버를 업데이트한 뒤 다시 켜 보세요. 계속되면 대화 모델 탭 고급 설정의 실행 백엔드를 "
-                  "바꿔 보세요"),
+          ui_text("그래픽카드 드라이버를 업데이트한 뒤 서버를 다시 켜 보세요. 계속되면 대화 모델 탭 고급 설정의 실행 "
+                  "백엔드를 바꿔 보세요"),
           ui_text("CUDA 실행 오류 — 그래픽카드 메모리·드라이버 상태를 확인하고, 계속되면 분할 방식을 레이어로 바꾸거나 "
                   "실행 백엔드를 Vulkan으로 바꿔 보세요"),
           tab_action("llm", "BACKEND")),
@@ -238,7 +242,8 @@ _RULES = (
     _Rule("graphics_init_failed",
           _rx(r"vk::.*error", r"vulkan.*(failed|error|no device)", r"errorinitializationfailed"),
           ui_text("대화 엔진이 그래픽카드를 쓸 준비를 하지 못했습니다"),
-          ui_text("그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요"),
+          ui_text("그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요. 계속되면 대화 모델 탭 고급 설정에서 "
+                  "고른 그래픽카드를 확인하세요"),
           ui_text("Vulkan GPU 초기화 실패 — 드라이버를 업데이트하고 대화 모델 탭 고급 설정의 그래픽카드 선택"
                   "(GPU_INDEX)을 확인하세요"),
           tab_action("llm", "GPU_INDEX")),
@@ -246,7 +251,8 @@ _RULES = (
           _rx(r"filenotfounderror", r"no such file or directory", r"cannot find the file",
               r"지정된 파일을 찾을 수 없습니다"),   # loc-ignore — 한국어 Windows 오류 문구 매칭 패턴
           ui_text("필요한 파일이 없습니다"),
-          ui_text("다운로드 탭의 필수 파일에서 빠진 것을 다시 받으세요"),
+          ui_text("다운로드 탭의 필수 파일 중 빠진 것이 있으면 다시 받으세요. 다 있다면 '자세히'에서 어떤 파일인지 "
+                  "확인하세요"),
           ui_text("근거 줄의 경로를 확인하세요 — 필수 파일이면 다운로드 탭 → 필수 파일에서 다시 받고, 대화 모델 파일이면 "
                   "대화 모델 탭에서 다시 고르세요"),
           tab_action("library")),
@@ -254,8 +260,8 @@ _RULES = (
           _rx(r"permissionerror", r"access is denied",
               r"액세스가 거부"),   # loc-ignore — 한국어 Windows 오류 문구 매칭 패턴
           ui_text("파일을 읽거나 쓸 권한이 없습니다"),
-          ui_text("그 파일을 쓰는 다른 프로그램(백신 포함)을 닫은 뒤 다시 켜 보세요. 계속되면 관리 패널을 관리자 권한으로 "
-                  "실행해 보세요"),
+          ui_text("그 파일을 쓰는 다른 프로그램(백신 포함)을 닫은 뒤 서버를 다시 켜 보세요. 계속되면 관리 패널을 관리자 "
+                  "권한으로 실행해 보세요"),
           ui_text("파일 접근 권한 문제(PermissionError·Access is denied) — 근거 줄의 경로를 다른 프로그램이 쥐고 있는지 "
                   "확인하세요")),
     _MTP_RULE,
@@ -265,7 +271,7 @@ _RULES = (
 _EXIT_CODES = {
     0xC0000135: _Rule(
         "dll_missing", (),
-        ui_text("실행에 필요한 Windows 구성 요소가 없습니다"),
+        ui_text("실행에 필요한 파일(DLL)이 없습니다"),
         ui_text("다운로드 탭에서 필수 파일을 다시 받으세요. 그래도 안 되면 Microsoft Visual C++ 재배포 패키지를 "
                 "설치하세요"),
         ui_text("필요한 DLL을 찾지 못해 끝났습니다(종료 코드 0xC0000135) — VC++ 재배포 패키지를 설치하거나 필수 파일을 "
@@ -274,20 +280,20 @@ _EXIT_CODES = {
     0xC0000005: _Rule(
         "crashed", (),
         ui_text("프로그램이 갑자기 멈췄습니다"),
-        ui_text("그래픽카드 드라이버를 업데이트하고 대화 모델 파일이 온전한지 확인한 뒤 다시 켜 보세요"),
+        ui_text("그래픽카드 드라이버를 업데이트하고 대화 모델 파일이 온전한지 확인한 뒤 서버를 다시 켜 보세요"),
         ui_text("메모리 접근 위반으로 끝났습니다(종료 코드 0xC0000005) — 그래픽 드라이버와 모델 파일 상태를 확인하세요")),
     0xC000013A: _Rule(
         "killed", (),
-        ui_text("다른 프로그램이 서버를 강제로 껐습니다"),
-        ui_text("작업 관리자나 백신 프로그램이 끄지 않았는지 확인한 뒤 다시 켜 보세요"),
+        ui_text("서버가 바깥에서 강제로 꺼졌습니다"),
+        ui_text("작업 관리자나 백신 프로그램이 끄지 않았는지 확인한 뒤 서버를 다시 켜 보세요"),
         ui_text("외부에서 강제 종료됐습니다(종료 코드 0xC000013A — Ctrl+C·작업 끝내기)")),
     # Windows의 abort()/__fastfail — llama.cpp의 GGML_ASSERT·GGML_ABORT·CUDA 오류가 전부 이 코드로 끝난다
     # (실사례 2026-10-10: 텐서 병렬 + LoRA 단정). 원인 줄은 대화 모델 기록(LLM 로그)에만 남으므로 그쪽을 보라고 안내한다.
     0xC0000409: _Rule(
         "engine_aborted", (),
         ui_text("대화 엔진이 내부 오류로 강제 종료됐습니다"),
-        ui_text("대화 모델 탭 고급 설정에서 분할 방식을 '레이어 분할'로 바꾸고 캐릭터 말투(LoRA)를 '없음'으로 둔 뒤 "
-                "다시 켜 보세요"),
+        ui_text("대화 모델 탭에서 캐릭터 말투(LoRA)를 '없음'으로 두고 서버를 다시 켜 보세요. 그래픽카드 여러 장을 텐서 "
+                "병렬로 쓰고 있다면 고급 설정의 분할 방식을 '레이어 분할'로 바꾸세요"),
         ui_text("프로그램 내부 오류로 강제 종료됐습니다(abort — 단정 실패·CUDA 오류, 종료 코드 0xC0000409) — 기록·진단 "
                 "탭의 대화 모델 기록에서 GGML_ASSERT·CUDA error 줄을 확인하세요. 텐서 병렬이면 분할 방식을 레이어로 바꿔 "
                 "보세요"),

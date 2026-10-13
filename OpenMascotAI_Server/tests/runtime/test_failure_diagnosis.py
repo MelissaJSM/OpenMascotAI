@@ -4,6 +4,7 @@
 # 종료 코드)은 detail에 있는지 본다. 기본 화면 금지어 검사는 tests/manager/test_basic_view_copy.py.
 import json
 import logging
+import re
 from pathlib import Path
 
 import pytest
@@ -269,6 +270,24 @@ def _assert_action_known(action, setting_keys):
     assert action["kind"] == "doc" and set(action) == {"kind", "page"}
     for lang in ("ko", "en"):
         assert (REPO_DIR / "docs" / "manual" / lang / f"{action['page']}.md").is_file(), action["page"]
+
+
+def test_diagnosis_action_is_a_copy_of_the_rule_table():
+    """진단의 바로 가기는 규칙 표의 사본이다 — 받은 쪽(감독자·웹 페이로드)이 고쳐도 규칙 표와 다음 진단에 번지지 않는다."""
+    line = "ggml_vulkan: failed to allocate device memory"
+    first = diagnose("LLM", 1, [line])
+    first.action["target"] = "about"
+    assert diagnose("LLM", 1, [line]).action == {"kind": "tab", "target": "llm", "key": ""}
+    rule = next(r for r in fd._RULES if r.code == "out_of_memory")
+    assert rule.action == {"kind": "tab", "target": "llm", "key": ""} and first.action is not rule.action
+
+
+def test_action_tabs_match_the_panel_sidebar():
+    """바로 가기 탭 id(ACTION_TABS)는 관리 패널 사이드바의 data-tab과 같다 — 탭을 더하거나 이름을 바꾸면 함께 고친다."""
+    html = (REPO_DIR / "OpenMascotAI_Server" / "Ui" / "web" / "index.html").read_text(encoding="utf-8")
+    tabs = re.findall(r'data-tab="([^"]+)"', html)
+    assert tabs and set(tabs) == set(fd.ACTION_TABS)
+    assert len(fd.ACTION_TABS) == len(set(fd.ACTION_TABS))
 
 
 # ── classify_line: 실시간 분류 ────────────────────────────────────────

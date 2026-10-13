@@ -546,8 +546,8 @@
       "ctx": ""
     },
     {
-      "ko": "GPU 레이어 수·컨텍스트 길이를 줄이거나 더 작은 양자화(Q4_K_M 등) 모델을 쓰세요 — 대화 모델 탭 고급 설정의 '성능·메모리'에서 바꿉니다",
-      "en": "Lower the GPU layer count or the context length, or use a smaller quantization (e.g. Q4_K_M) - change these under 'Performance & memory' in the Chat model tab's advanced settings",
+      "ko": "GPU 레이어 수·컨텍스트 길이를 줄이거나 더 작은 양자화(Q4_K_M 등) 모델을 쓰세요 — 대화 모델 탭 고급 설정의 '성능·메모리'에서 바꿉니다. PC 메모리(RAM)가 모자랄 때도 같은 진단이 나올 수 있습니다",
+      "en": "Lower the GPU layer count or the context length, or use a smaller quantization (e.g. Q4_K_M) - change these under 'Performance & memory' in the Chat model tab's advanced settings. The same diagnosis can also appear when the PC itself is short of memory (RAM)",
       "ctx": ""
     },
     {
@@ -987,7 +987,7 @@
     },
     {
       "ko": "Windows가 서버가 쓰는 통로(포트)를 다른 용도로 잡아 두었습니다",
-      "en": "Windows has reserved a channel (port) the server uses for something else",
+      "en": "Windows has reserved a port the server needs",
       "ctx": ""
     },
     {
@@ -2096,8 +2096,8 @@
       "ctx": ""
     },
     {
-      "ko": "그 파일을 쓰는 다른 프로그램(백신 포함)을 닫은 뒤 다시 켜 보세요. 계속되면 관리 패널을 관리자 권한으로 실행해 보세요",
-      "en": "Close other programs using the file (including antivirus) and start again. If it keeps happening, run the control panel as administrator",
+      "ko": "그 파일을 쓰는 다른 프로그램(백신 포함)을 닫은 뒤 서버를 다시 켜 보세요. 계속되면 관리 패널을 관리자 권한으로 실행해 보세요",
+      "en": "Close other programs using the file (including antivirus), then start the server again. If it keeps happening, run the control panel as administrator",
       "ctx": ""
     },
     {
@@ -2116,18 +2116,23 @@
       "ctx": ""
     },
     {
-      "ko": "그래픽카드 드라이버를 업데이트하고 대화 모델 파일이 온전한지 확인한 뒤 다시 켜 보세요",
-      "en": "Update the graphics driver and check that the chat model file is intact, then start again",
+      "ko": "그래픽카드 드라이버를 업데이트하고 대화 모델 파일이 온전한지 확인한 뒤 서버를 다시 켜 보세요",
+      "en": "Update the graphics driver and check that the chat model file is intact, then start the server again",
       "ctx": ""
     },
     {
-      "ko": "그래픽카드 드라이버를 업데이트한 뒤 다시 켜 보세요. 계속되면 대화 모델 탭 고급 설정의 실행 백엔드를 바꿔 보세요",
-      "en": "Update the graphics driver and start again. If it keeps happening, change the Backend in the Chat model tab's advanced settings",
+      "ko": "그래픽카드 드라이버를 업데이트한 뒤 서버를 다시 켜 보세요. 계속되면 대화 모델 탭 고급 설정의 실행 백엔드를 바꿔 보세요",
+      "en": "Update the graphics driver, then start the server again. If it keeps happening, change the Backend in the Chat model tab's advanced settings",
       "ctx": ""
     },
     {
-      "ko": "그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요",
-      "en": "Update the graphics driver to the latest version, then start the server again",
+      "ko": "그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요. 계속되면 대화 모델 탭 고급 설정에서 고른 그래픽카드를 확인하세요",
+      "en": "Update the graphics driver to the latest version, then start the server again. If it keeps happening, check the graphics cards selected in the Chat model tab's advanced settings",
+      "ctx": ""
+    },
+    {
+      "ko": "그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요. 당장 업데이트할 수 없으면 대화 모델 탭 고급 설정에서 실행 백엔드를 바꾸세요",
+      "en": "Update the graphics driver to the latest version, then start the server again. If you can't update now, change the Backend in the Chat model tab's advanced settings",
       "ctx": ""
     },
     {
@@ -2141,8 +2146,8 @@
       "ctx": ""
     },
     {
-      "ko": "그래픽카드 여러 장에 나눠 싣는 방식(텐서 병렬)이 지금 대화 모델 조합을 처리하지 못했습니다",
-      "en": "Tensor parallel (splitting the model across graphics cards) could not handle the current chat model combination",
+      "ko": "그래픽카드 여러 장에 나눠 싣는 방식(텐서 병렬)이 지금 대화 모델과 설정을 처리하지 못했습니다",
+      "en": "Tensor parallel (splitting the model across graphics cards) could not handle the current chat model and settings",
       "ctx": ""
     },
     {
@@ -2452,12 +2457,7 @@
     },
     {
       "ko": "다른 프로그램이 서버가 쓰는 통로(포트)를 쓰고 있습니다",
-      "en": "Another program is using a channel (port) the server needs",
-      "ctx": ""
-    },
-    {
-      "ko": "다른 프로그램이 서버를 강제로 껐습니다",
-      "en": "Another program forced the server to close",
+      "en": "Another program is already using a port the server needs",
       "ctx": ""
     },
     {
@@ -2506,8 +2506,8 @@
       "ctx": ""
     },
     {
-      "ko": "다운로드 탭의 필수 파일에서 빠진 것을 다시 받으세요",
-      "en": "Download the missing item again under Required files in the Downloads tab",
+      "ko": "다운로드 탭의 필수 파일 중 빠진 것이 있으면 다시 받으세요. 다 있다면 '자세히'에서 어떤 파일인지 확인하세요",
+      "en": "If any required files are missing in the Downloads tab, download them again. If they're all there, open Details to see which file it is",
       "ctx": ""
     },
     {
@@ -2656,23 +2656,18 @@
       "ctx": ""
     },
     {
-      "ko": "대화 모델 탭 고급 설정에서 분할 방식을 '레이어 분할'로 바꾸고 캐릭터 말투(LoRA)를 '없음'으로 둔 뒤 다시 켜 보세요",
-      "en": "Set the split mode to 'Layer split' in the Chat model tab's advanced settings, set the character style (LoRA) to 'None', then start again",
-      "ctx": ""
-    },
-    {
       "ko": "대화 모델 탭 고급 설정에서 분할 방식을 '레이어 분할'로 바꾸세요",
       "en": "Set the split mode to 'Layer split' in the Chat model tab's advanced settings",
       "ctx": ""
     },
     {
-      "ko": "대화 모델 탭 고급 설정에서 빠른 생성 기능을 끈 뒤 다시 켜 보세요",
-      "en": "Turn off fast generation in the Chat model tab's advanced settings, then start again",
+      "ko": "대화 모델 탭 고급 설정에서 분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 쓴다면 합친 모델을 만들거나 '없음'으로 두세요",
+      "en": "Set the split mode to 'Layer split' in the Chat model tab's advanced settings. If you use a character style (LoRA), build a merged model or set it to 'None'",
       "ctx": ""
     },
     {
-      "ko": "대화 모델 탭 고급 설정의 분할 방식 등을 기본값으로 되돌리고 캐릭터 말투(LoRA)를 '없음'으로 둔 뒤 다시 켜 보세요",
-      "en": "Reset the split mode and other advanced settings on the Chat model tab to their defaults, set the character style (LoRA) to 'None', then start again",
+      "ko": "대화 모델 탭 고급 설정에서 빠른 생성 기능을 끈 뒤 서버를 다시 켜 보세요",
+      "en": "Turn off fast generation in the Chat model tab's advanced settings, then start the server again",
       "ctx": ""
     },
     {
@@ -2683,6 +2678,16 @@
     {
       "ko": "대화 모델 탭에서 모델을 다시 고르세요. 파일이 망가졌다면 다운로드 탭에서 다시 받으세요",
       "en": "Choose the model again on the Chat model tab. If the file is damaged, download it again in the Downloads tab",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델 탭에서 캐릭터 말투(LoRA)를 '없음'으로 두고 고급 설정에서 바꾼 값을 기본값으로 되돌린 뒤 서버를 다시 켜 보세요",
+      "en": "On the Chat model tab, set the character style (LoRA) to 'None' and reset any advanced settings you changed, then start the server again",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델 탭에서 캐릭터 말투(LoRA)를 '없음'으로 두고 서버를 다시 켜 보세요. 그래픽카드 여러 장을 텐서 병렬로 쓰고 있다면 고급 설정의 분할 방식을 '레이어 분할'로 바꾸세요",
+      "en": "Set the character style (LoRA) to 'None' on the Chat model tab and start the server again. If you split the model across graphics cards with tensor parallel, set the split mode to 'Layer split' in the advanced settings",
       "ctx": ""
     },
     {
@@ -3406,11 +3411,6 @@
       "ctx": ""
     },
     {
-      "ko": "분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 쓴다면 합친 모델을 만들거나 캐릭터 말투를 '없음'으로 두세요",
-      "en": "Set the split mode to 'Layer split'. If you use a character style (LoRA), build a merged model or set the character style to 'None'",
-      "ctx": ""
-    },
-    {
       "ko": "불러오기",
       "en": "Load",
       "ctx": ""
@@ -4006,6 +4006,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버가 바깥에서 강제로 꺼졌습니다",
+      "en": "The server was closed from outside",
+      "ctx": ""
+    },
+    {
       "ko": "서버가 아직 준비 중입니다 — 준비가 끝난 뒤 다시 누르세요",
       "en": "The server is still getting ready. Press it again once it's ready",
       "ctx": ""
@@ -4311,8 +4316,8 @@
       "ctx": ""
     },
     {
-      "ko": "실행에 필요한 Windows 구성 요소가 없습니다",
-      "en": "A Windows component needed to run is missing",
+      "ko": "실행에 필요한 파일(DLL)이 없습니다",
+      "en": "A file (DLL) needed to run is missing",
       "ctx": ""
     },
     {
@@ -4996,8 +5001,8 @@
       "ctx": ""
     },
     {
-      "ko": "작업 관리자나 백신 프로그램이 끄지 않았는지 확인한 뒤 다시 켜 보세요",
-      "en": "Check that Task Manager or antivirus software did not close it, then start again",
+      "ko": "작업 관리자나 백신 프로그램이 끄지 않았는지 확인한 뒤 서버를 다시 켜 보세요",
+      "en": "Check that Task Manager or antivirus software did not close it, then start the server again",
       "ctx": ""
     },
     {
