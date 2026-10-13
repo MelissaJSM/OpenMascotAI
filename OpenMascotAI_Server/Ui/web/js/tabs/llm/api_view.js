@@ -18,7 +18,7 @@ import { api } from "../../api.js";
 import * as dirty from "../../dirty.js";
 import { notify } from "../../notice.js";
 import { renderReason } from "../../num_field.js";
-import { appendLog } from "../monitoring.js";
+import { appendLog } from "../logs.js";
 import { t, tErr, tMeta, tMsg } from "../../i18n.js";
 
 let presets = [];          // /api/llm/presets
@@ -48,7 +48,7 @@ const GUARDS = [
   { key: "API_DAILY_TOKEN_BUDGET", id: "api-daily-budget", label: "하루 토큰 예산(0=무제한)", min: 0, step: 1000, def: 0, int: true }, // loc-key
 ];
 
-/** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
+/** 기록·진단 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
   notify(message, css);

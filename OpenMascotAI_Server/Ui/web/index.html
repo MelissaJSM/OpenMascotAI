@@ -38,6 +38,9 @@
     <button class="nav-btn" data-tab="sql">DB</button>
     <button class="nav-btn" data-tab="update">업데이트</button>
     <button class="nav-btn" data-tab="about">About Me</button>
+    <!-- 고급 전용 묶음 — '고급 설정 보기'를 켰을 때만 보인다(data-level="advanced" — js/view.js·style.css, 스펙 2026-10-13 control-panel-ui §2) -->
+    <div class="nav-cap" data-level="advanced">고급</div>
+    <button class="nav-btn" data-tab="logs" data-level="advanced">기록·진단</button>
     <div class="nav-spacer"></div>
     <!-- 하단 전역 컨트롤 묶음 — 창 높이가 낮아도 사이드바 아래에 붙어 보인다(position: sticky, 보고서 U3). -->
     <div id="sidebar-foot">
@@ -71,6 +74,7 @@
     <section id="tab-memory" class="tab"></section>
     <section id="tab-sql" class="tab"></section>
     <section id="tab-update" class="tab"></section>
+    <section id="tab-logs" class="tab"></section>
     <!-- ── 탭: About Me(정적) ── -->
     <!-- About Me — 정적 콘텐츠 (JS 모듈이 없는 유일한 탭이라 여기에 직접 둔다).
          외부 라이브러리/모델 목록은 requirements.txt·Core/manager/registry.py·Lib/ 기준으로 유지하고, 라이선스 표기는 저장소 루트

@@ -149,7 +149,8 @@ def test_js_modules_have_balanced_brackets():
                 "tabs/memory.js", "tabs/monitoring.js", "tabs/monitoring/remote.js", "tabs/monitoring/panel_prefs.js",
                 "tabs/monitoring/diag_bundle.js", "tabs/sql.js", "tabs/sql/browser.js", "tabs/sql/chat_export.js",
                 "tabs/sql/auto_backup.js", "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
-                "tabs/ttsfilter/util.js", "tabs/ttsfilter/preview.js", "tabs/update.js"):
+                "tabs/ttsfilter/util.js", "tabs/ttsfilter/preview.js", "tabs/update.js",
+                "tabs/logs.js", "tabs/logs/diag_log.js"):
         src = _read(rel)
         stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
         stripped = re.sub(r"/\*.*?\*/", "", stripped, flags=re.S)    # 블록 주석
@@ -577,7 +578,7 @@ def test_low_vram_restore_contracts():
     assert "let memPrev = null;" in mon
     # 원래대로 핸들러 슬라이스 — 서버 호출 없음·dryRun 선검사·확인창·성공 로그·키 삭제
     start = mon.index('getElementById("mon-vram-restore")')
-    handler = mon[start:mon.index('getElementById("mon-sys-clear")', start)]
+    handler = mon[start:mon.index('getElementById("mon-diag-copy")', start)]
     assert "api." not in handler and "fetch(" not in handler, "원래대로 핸들러는 서버를 부르지 않는다"
     assert '"oma:apply-vram-restore"' in handler
     assert "dryRun: true, values, changed: 0" in handler and "dryRun: false, values, changed: 0" in handler
@@ -836,8 +837,8 @@ def test_naming_is_unified():
             if n.endswith(".js"):
                 rel = os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
                 assert 't("네")' not in _read(rel), f"{rel}: 불리언 선택지는 예/아니오로 통일"
-    mon = _read("tabs/monitoring.js")
-    assert mon.count('t("비우기")') == 2 and 't("삭제", { ctx: "로그창" })' not in mon
+    logs = _read("tabs/logs.js")                                               # 로그창 [비우기]는 '기록·진단' 탭(2단계)
+    assert logs.count('t("비우기")') == 2 and 't("삭제", { ctx: "로그창" })' not in logs
     mem = _read("tabs/memory.js")
     assert "윈도우 경계 log" not in mem
     # window_start_log_id는 창에서 밀려난 마지막 대화다(창 = 그보다 뒤, db.fetch_logs_after) — "n번부터"가 아니라 "n번 다음부터".
@@ -1059,13 +1060,13 @@ def test_result_notice_sits_above_apply_and_fails_stay_until_closed():
 
 
 def test_tab_log_wrappers_notify_but_server_log_stream_does_not():
-    """U1: 각 탭의 log() 래퍼가 알림으로 분기한다. 서버 WS 로그 핸들러(monitoring appendLog)는 알림을 띄우지 않는다."""
+    """U1: 각 탭의 log() 래퍼가 알림으로 분기한다. 서버 WS 로그 핸들러(logs.js appendLog — 2단계)는 알림을 띄우지 않는다."""
     for rel in _LOG_WRAPPER_MODULES:
         body = _fn_body(_read(rel), "function log(")
         assert "notify(message, css)" in body, f"{rel}: log() 래퍼가 알림으로 분기하지 않는다"
-    mon = _read("tabs/monitoring.js")
-    assert "notify(" not in _fn_body(mon, "export function appendLog("), "서버 로그 줄마다 알림이 뜨면 안 된다"
-    assert 'on("log", appendLog)' in mon
+    logs = _read("tabs/logs.js")
+    assert "notify(" not in _fn_body(logs, "export function appendLog("), "서버 로그 줄마다 알림이 뜨면 안 된다"
+    assert 'on("log", appendLog)' in logs
     main = _read("main.js")
     assert 'from "./notice.js"' in main
     save = _fn_body(main, "async function applyConfig(")
@@ -1236,9 +1237,11 @@ def test_accessibility_labels_keyboard_escape_and_contrast():
 def test_log_tools_and_diagnostics_copy_without_secrets():
     """U19: 로그창 [복사]·경고·오류만·세로 크기 조절, [진단 정보 복사](상태 API 값 요약 — API 키·대화 원문 없음)."""
     mon = _read("tabs/monitoring.js")
+    logs = _read("tabs/logs.js")                                               # 로그창 도구는 '기록·진단' 탭(2단계)
     for needle in ('id="mon-sys-copy"', 'id="mon-llm-copy"', 'id="mon-sys-problems"', '"only-problems"',
-                   'id="mon-diag-copy"', 'from "../clipboard.js"'):
-        assert needle in mon, f"monitoring.js: {needle} 누락"
+                   'from "../clipboard.js"'):
+        assert needle in logs, f"logs.js: {needle} 누락"
+    assert 'id="mon-diag-copy"' in mon and 'from "../clipboard.js"' in mon
     clip = _read("clipboard.js")                                                # 클립보드 도우미는 공용 모듈(2단계)
     assert "navigator.clipboard.writeText" in clip and 'document.execCommand("copy")' in clip
     text = _fn_body(mon, "function diagnosticsText(")
@@ -1521,20 +1524,27 @@ def test_w3_remote_loopback_rule_matches_the_server():
 
 def test_w3_autostart_and_diagnostic_log_toggles_save_right_away():
     """F11·D18: 모니터링 탭 — [관리 패널을 켜면 서버도 시작]·[Windows에 로그인하면 관리 패널 실행](등록 명령이 지금과 다르면
-    다시 등록 안내 — 옮긴 설치·업데이트 전의 python.exe 등록)과 System 로그 카드의 [진단 로그 파일]은 [설정 적용]을 거치지 않고
-    바로 저장하고, 실패하면 체크를 되돌린다."""
+    다시 등록 안내 — 옮긴 설치·업데이트 전의 python.exe 등록)과 '기록·진단' 탭 System 로그 카드의 [진단 로그 파일](2단계에서
+    logs/diag_log.js로 옮김)은 [설정 적용]을 거치지 않고 바로 저장하고, 실패하면 체크를 되돌린다."""
     prefs = _read("tabs/monitoring/panel_prefs.js")
     for needle in ('"/api/autostart"', 'id="mon-autostart-server"', 'id="mon-autostart-login"', 'id="mon-autostart-stale"',
-                   "login_stale", "login_supported", '"/api/diagnostics/log-file"', 'id="mon-diag-log"'):
+                   "login_stale", "login_supported"):
         assert needle in prefs, f"panel_prefs.js: {needle} 누락"
     stale = prefs[prefs.index('id="mon-autostart-stale"'):].split("</span>", 1)[0]
     assert "옮겼거나" in stale and "업데이트" in stale, "안내는 폴더 이동만이 아니라 업데이트(예전 python.exe 등록)도 말한다"
-    for fn in ("async function saveAutostart(", "async function saveDiagLog("):
-        body = _fn_body(prefs, fn)
+    assert "mon-diag-log" not in prefs, "진단 로그 파일은 logs/diag_log.js로 옮겼다"
+    diag = _read("tabs/logs/diag_log.js")
+    for needle in ('"/api/diagnostics/log-file"', 'id="mon-diag-log"'):
+        assert needle in diag, f"diag_log.js: {needle} 누락"
+    for src, fn in ((prefs, "async function saveAutostart("), (diag, "async function saveDiagLog(")):
+        body = _fn_body(src, fn)
         assert "catch" in body and ".checked = !" in body, f"{fn}: 저장 실패하면 체크를 되돌린다"
     mon = _read("tabs/monitoring.js")
-    for needle in ("panelPrefs.autostartRowHtml()", "panelPrefs.diagLogToggleHtml()", "panelPrefs.init("):
+    for needle in ("panelPrefs.autostartRowHtml()", "panelPrefs.init("):
         assert needle in mon, f"monitoring.js: {needle} 누락"
+    logs = _read("tabs/logs.js")
+    for needle in ("diagLog.toggleHtml()", "diagLog.init("):
+        assert needle in logs, f"logs.js: {needle} 누락"
 
 
 def test_w3_db_auto_backup_controls_use_the_number_field_rules():
@@ -1680,9 +1690,9 @@ def test_s10_diag_log_tooltip_matches_the_rotation():
     """진단 로그 칸 설명은 실제 회전(지금 파일 + 이전 파일 BACKUP_COUNT개, 파일 하나 MAX_BYTES)과 같다."""
     from Core.manager import diag_log
     assert diag_log.MAX_BYTES == 1024 * 1024 and diag_log.BACKUP_COUNT == 3
-    prefs = _read("tabs/monitoring/panel_prefs.js")
-    assert "1MB씩 세 개까지" not in prefs
-    assert prefs.count("1MB가 차면 새 파일로 넘기고 이전 파일은 세 개까지 둡니다") == 2, "칸 HTML과 상태 갱신 두 곳"
+    diag = _read("tabs/logs/diag_log.js")                                      # 2단계에서 '기록·진단' 탭으로 옮겼다
+    assert "1MB씩 세 개까지" not in diag
+    assert diag.count("1MB가 차면 새 파일로 넘기고 이전 파일은 세 개까지 둡니다") == 2, "칸 HTML과 상태 갱신 두 곳"
 
 
 def test_s10_exit_confirm_says_partial_downloads_are_kept():
@@ -1866,3 +1876,45 @@ def test_shared_clipboard_and_client_list_helpers():
     for gone in ("async function copyText(", "function connectedAgoText(", "function clientKindLabel(",
                  "function clientDisplayName("):
         assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 공용 모듈로 옮겼다"
+
+
+def test_logs_tab_owns_the_log_panes():
+    """'기록·진단' 탭(스펙 2026-10-13 control-panel-ui §2·§4-9) — 고급 전용(사이드바 버튼·'고급' 묶음 이름에 data-level="advanced"),
+    System·LLM 로그 두 창과 [진단 로그 파일]을 모니터링에서 옮겨 온다. appendLog는 logs.js가 내보내고 다른 탭·main.js는 그것을
+    import한다. 다른 탭이 안내를 남기기 전에 창이 있도록 탭 등록부 맨 앞이고, 숨은 탭(고급 끔)은 showTab이 열지 않는다."""
+    html = _index_html()
+    assert '<button class="nav-btn" data-tab="logs" data-level="advanced">' in html
+    cap = '<div class="nav-cap" data-level="advanced">'
+    assert cap in html and html.index(cap) < html.index('data-tab="logs"'), "'고급' 묶음 이름이 탭 버튼 바로 위"
+    assert '<section id="tab-logs" class="tab"></section>' in html
+    assert re.search(r"\.nav-cap\s*\{", _read_css("style.css")), "묶음 이름 모양(.nav-cap)"
+    logs = _read("tabs/logs.js")
+    for needle in ('getElementById("tab-logs")', "export function appendLog(", 'on("log", appendLog)',
+                   'on("reconnect", clearLogPanes)', "diagLog.toggleHtml()", "diagLog.init({ report })", "MAX_LOG_LINES",
+                   'from "../clipboard.js"'):
+        assert needle in logs, f"logs.js: {needle} 누락"
+    diag = _read("tabs/logs/diag_log.js")
+    for needle in ('"/api/diagnostics/log-file"', 'id="mon-diag-log"', "export function toggleHtml(", "export function init("):
+        assert needle in diag, f"diag_log.js: {needle} 누락"
+    mon = _read("tabs/monitoring.js")
+    for gone in ("export function appendLog(", 'id="log-system"', 'id="log-llm"', "diagLogToggleHtml", "function copyPane("):
+        assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 기록·진단 탭으로 옮겼다"
+    assert 'import { appendLog } from "./logs.js";' in mon
+    main = _read("main.js")
+    assert 'import * as logs from "./tabs/logs.js";' in main and "monitoring.appendLog" not in main
+    assert main.count("logs.appendLog(") == 4, "report·설정 경고·저장 결과·적용 막힘"
+    assert re.search(r"const tabs = \{ logs, ", main), "로그창이 먼저 생기게 탭 등록부 맨 앞"
+    show = _fn_body(main, "function showTab(")
+    assert "btn.getClientRects().length === 0" in show and "return false;" in show and "return true;" in show, \
+        "숨은 고급 탭은 열지 않고, 열었는지를 돌려준다"
+    blocked = _fn_body(main, "function blockedByInvalidFields(")
+    assert "if (showTab(" in blocked and "&& problems[0].reveal) problems[0].reveal();" in blocked, "막힌 칸이 숨은 탭이면 펼치지 않는다"
+    boot = main[main.index("async function boot()"):]
+    assert boot.index("await view.load()") < boot.index("if (back && back.tab) showTab(back.tab);"), \
+        "새로 읽은 뒤 복귀도 showTab(숨은 탭 막음)을 거치고, '고급 설정 보기'를 읽은 뒤라 숨김 판정이 맞다"
+    for root, _dirs, names in os.walk(os.path.join(WEB, "tabs")):
+        for n in names:
+            if n.endswith(".js"):
+                src = _read(os.path.relpath(os.path.join(root, n), WEB))
+                assert not re.search(r'import \{ appendLog \} from "\.\.?/monitoring\.js"', src), f"{n}: appendLog는 logs.js에서"
+    assert _docs_pages()["logs"] == "server/monitoring"

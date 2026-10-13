@@ -19,7 +19,7 @@
 //     selection by gpu_id, collects GPU_INDEX/GPU_SPLIT/GPU_DEVICES and draws the per-slot VRAM estimate. On a first
 //     install (no saved GPU layout) integrated GPUs start unchecked when a discrete one exists. Driven by llm.js.
 // ──────────────────────────────────────────────────────────────────────────────
-import { appendLog } from "../monitoring.js";
+import { appendLog } from "../logs.js";
 import { notify } from "../../notice.js";
 import { gpuLabel, listSignature, usageText } from "../../gpu_util.js";
 import { t, tMsg } from "../../i18n.js";
@@ -61,9 +61,9 @@ export function allCheckedNvidia() {
   return list.length > 0 && list.every((g) => Number(g.gpu_vendor_id) === NVIDIA_VENDOR_ID);
 }
 
-// 사용자에게 보여야 하는 안내는 콘솔이 아니라 모니터링 탭의 System 로그창에 남긴다
+// 사용자에게 보여야 하는 안내는 콘솔이 아니라 기록·진단 탭의 System 로그창에 남긴다
 // (tabs/llm.js의 log와 같은 래퍼 — llm.js에서 import하면 순환이 생겨 여기서 다시 감쌌다).
-/** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
+/** 기록·진단 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
   notify(message, css);

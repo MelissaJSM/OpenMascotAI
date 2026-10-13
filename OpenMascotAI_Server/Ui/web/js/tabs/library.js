@@ -24,7 +24,7 @@
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { notify } from "../notice.js";
-import { appendLog } from "./monitoring.js";
+import { appendLog } from "./logs.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
 // 필수 파일 7행 — 제목은 Ui/untitled.ui의 해당 QGroupBox title 그대로 (Asr·Speaker는 신규).
@@ -58,7 +58,7 @@ const DOWNLOAD_ERROR_TEXT = {
 
 const lastRowState = new Map();   // 행 키 → 마지막 download_progress 페이로드([취소] 확인의 받은 양 판정)
 
-/** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
+/** 기록·진단 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
   notify(message, css);

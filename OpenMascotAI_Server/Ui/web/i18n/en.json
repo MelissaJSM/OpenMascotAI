@@ -1901,6 +1901,11 @@
       "ctx": ""
     },
     {
+      "ko": "고급",
+      "en": "Advanced",
+      "ctx": ""
+    },
+    {
       "ko": "고급 설정",
       "en": "Advanced settings",
       "ctx": ""
@@ -2073,6 +2078,11 @@
     {
       "ko": "기록 없음",
       "en": "No records",
+      "ctx": ""
+    },
+    {
+      "ko": "기록·진단",
+      "en": "Logs & diagnostics",
       "ctx": ""
     },
     {

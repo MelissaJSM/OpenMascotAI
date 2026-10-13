@@ -10,8 +10,8 @@
 // W3(서버 기능 화면): [진단 정보 복사] 옆 [진단 묶음 저장](미리보기 창 → zip, monitoring/diag_bundle.js — 보고서 F12),
 // 상태 카드 아래 줄의 자동 시작 두 칸과 System 로그 머리의 [진단 로그 파일](바로 저장, monitoring/panel_prefs.js — F11·D18),
 // 맨 아래 "다른 기기에서 접속" 카드(허용 토글·주소는 [설정 적용], 접속 토큰은 바로 — monitoring/remote.js, 보안 S2 2단계).
-// main.js가 init(state)·applyConfig·collectConfig·validateConfig·onSaved(result)를 부르고(설정 키는 다른 기기 접속 몫뿐)
-// 다른 탭은 appendLog를 import해 System 로그창에 안내를 남긴다.
+// main.js가 init(state)·applyConfig·collectConfig·validateConfig·onSaved(result)를 부른다(설정 키는 다른 기기 접속 몫뿐).
+// System/LLM 로그창과 appendLog는 '기록·진단' 탭(tabs/logs.js)으로 옮겼다(2단계) — 이 탭의 안내 줄도 그 appendLog로 남긴다.
 // EN: Monitoring tab — server start/stop/restart, status lamps, local/API mode toggle, low-VRAM presets, System/LLM log
 //     panes (copy, problems-only filter, resizable), GPU usage (with load %), API usage. Above them: the DB-failure card,
 //     the first-run "getting started" checklist (asks before [Start] when something is missing), pinned recent
@@ -19,7 +19,7 @@
 //     "copy diagnostics" and "save diagnostics bundle" under the lamps, the auto-start toggles,
 //     the diagnostic-log-file toggle and the "other devices" card.
 //     main.js calls init(state), applyConfig/collectConfig/validateConfig (remote-access keys) and onSaved(result);
-//     other tabs import appendLog.
+//     the log panes and appendLog now live in tabs/logs.js.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
@@ -29,6 +29,7 @@ import { gpuLabel, listSignature, usagePercent, usageText } from "../gpu_util.js
 import { notify } from "../notice.js";
 import { maskUserPaths } from "../redact.js";
 import { serviceState } from "../service_state.js";
+import { appendLog } from "./logs.js";
 import * as diagBundle from "./monitoring/diag_bundle.js";
 import * as panelPrefs from "./monitoring/panel_prefs.js";
 import * as remote from "./monitoring/remote.js";
@@ -62,7 +63,6 @@ let formModeKnown = false;   // oma:provider-mode-view를 한 번이라도 받�
 // 토글 강조는 폼 모드를 따른다 — 모델 ID 없이 처음 API로 바꿔 화면만 API인 동안(보고서 U6)이나 전환 저장이
 // 400(base_url 등)으로 거부된 뒤에도 LLM 탭은 API 화면이므로 토글도 API로 보여야 탭 사이에 혼동이 없다.
 // 저장 모드와 다르면 "(미적용)"을 붙여 아직 저장 전임을 알린다.
-const MAX_LOG_LINES = 2000;
 
 // 저사양 직전 값(스펙 4차 §2-4) — 저사양이 실제로 바꾼 항목의 바꾸기 전 값을 브라우저에 기억해 두고
 // "원래대로"가 되돌린다. 기억이 없으면 GPU 기본값. localStorage는 pywebview·프라이빗 모드에서 막힐 수 있어
@@ -219,20 +219,6 @@ export function init(state) {
       <div id="mon-diag-lines"></div>
     </div>
     <div class="card">
-      <div class="row card-head"><h3>${t("System 로그")}</h3><span class="spacer"></span>
-        ${panelPrefs.diagLogToggleHtml()}
-        <label title="${t("정보·성공 줄을 숨기고 노란 경고와 빨간 오류만 봅니다")}"><input type="checkbox" id="mon-sys-problems"> ${t("경고·오류만")}</label>
-        <button id="mon-sys-copy">${t("복사")}</button>
-        <button id="mon-sys-clear">${t("비우기")}</button></div>
-      <div id="log-system" class="log-pane"></div>
-    </div>
-    <div class="card">
-      <div class="row card-head"><h3>${t("LLM 로그")}</h3><span class="spacer"></span>
-        <button id="mon-llm-copy">${t("복사")}</button>
-        <button id="mon-llm-clear">${t("비우기")}</button></div>
-      <div id="log-llm" class="log-pane"></div>
-    </div>
-    <div class="card">
       <h3>${t("GPU 사용량")}</h3>
       <div id="mon-gpu-body"></div>
     </div>
@@ -327,20 +313,10 @@ export function init(state) {
     appendLog({ channel: "system", css: "log-info", message: t("원래 설정으로 되돌렸습니다 — 설정 적용을 누르면 반영됩니다") });
     clearLowVramPrev();
   });
-  document.getElementById("mon-sys-clear").addEventListener("click", () => clearPane("log-system"));
-  document.getElementById("mon-llm-clear").addEventListener("click", () => clearPane("log-llm"));
-  // 로그창 도구(보고서 U19) — 경고·오류만(정보 줄 숨김, 지우지 않는다)·복사(보이는 줄만)
-  document.getElementById("mon-sys-problems").addEventListener("change", (e) => {
-    const pane = document.getElementById("log-system");
-    pane.classList.toggle("only-problems", e.target.checked);
-    pane.scrollTop = pane.scrollHeight;
-  });
-  document.getElementById("mon-sys-copy").addEventListener("click", () => copyPane("log-system"));
-  document.getElementById("mon-llm-copy").addEventListener("click", () => copyPane("log-llm"));
   document.getElementById("mon-diag-copy").addEventListener("click", copyDiagnostics);
   // 진단 묶음(보고서 F12) — 먼저 미리보기 창, 저장은 그 창의 [저장]이 한다
   document.getElementById("mon-diag-bundle").addEventListener("click", () => diagBundle.openBundlePreview({ report }));
-  panelPrefs.init({ report });       // 자동 시작 두 칸·진단 로그 파일(바로 저장)
+  panelPrefs.init({ report });       // 자동 시작 두 칸(바로 저장)
   remote.init({ report });           // 다른 기기에서 접속 — 토글·주소는 [설정 적용], 접속 토큰은 바로
   document.getElementById("mon-diag-close").addEventListener("click", () => {
     diagDismissedSig = diagSignature();
@@ -355,13 +331,9 @@ export function init(state) {
   });
 
   on("status", applyStatus);
-  on("log", appendLog);
-  on("log", trackDiagnosis);         // [진단] 줄을 따로 모은다(고정 표시·진단 정보) — appendLog는 그대로 로그창만 채운다
+  on("log", trackDiagnosis);         // [진단] 줄을 따로 모은다(고정 표시·진단 정보) — 로그창은 logs.js appendLog가 채운다
   on("gpu", onGpuTick);
-  // 재연결 시 서버가 로그 재생 버퍼를 통째로 다시 보낸다 — 먼저 비워야 같은 줄이
-  // 중복 누적되지 않는다. 재생 버퍼가 최근 로그를 곧바로 다시 채우므로 손실은 없다.
-  on("reconnect", clearLogPanes);
-  on("reconnect", resetDiagnosis);   // [진단] 줄도 재생분으로 다시 모인다
+  on("reconnect", resetDiagnosis);   // 재연결 — 서버가 로그를 다시 보내므로 [진단] 줄도 재생분으로 다시 모인다
   // 다운로드가 끝나면 필수 파일·모델 준비가 바뀌었을 수 있다 — 시작하기 카드를 다시 점검한다
   on("download_progress", (p) => { if (p && !p.running && (p.done || p.error)) scheduleSetupCheck(); });
 
@@ -421,18 +393,6 @@ export function collectConfig() {
 /** 모듈 계약 — 적용 전 검사(바꾼 바인드 주소가 주소 모양인가). 문제면 [{message, reveal}]. */
 export function validateConfig() {
   return remote.validate();
-}
-
-/** 로그창 하나를 비운다. */
-function clearPane(id) {
-  const pane = document.getElementById(id);
-  if (pane) pane.innerHTML = "";
-}
-
-/** System·LLM 로그창을 모두 비운다(재연결 시 재생 버퍼 중복 방지). */
-function clearLogPanes() {
-  clearPane("log-system");
-  clearPane("log-llm");
 }
 
 // 서버 제어 REST 호출 — 실패를 콘솔에만 남기지 않고 System 로그창에 붉은 줄로 보고한다
@@ -688,21 +648,6 @@ function renderDiagnosis() {
     box.appendChild(div);
   }
   document.getElementById("mon-diag-time").textContent = diagPinned.time;
-}
-
-/** 로그창(id)의 보이는 줄(경고·오류만이면 그 줄만)을 복사한다. */
-async function copyPane(id) {
-  const pane = document.getElementById(id);
-  if (!pane) return;
-  const lines = Array.from(pane.children).filter((div) => div.offsetParent !== null || !pane.classList.contains("only-problems"))
-    .map((div) => div.textContent);
-  if (!lines.length) { report(t("복사할 로그가 없습니다"), "log-warning"); return; }
-  try {
-    await copyText(lines.join("\n"));
-    report(t("로그 {0}줄을 복사했습니다", lines.length), "log-success");
-  } catch (err) {
-    report(t("로그를 복사하지 못했습니다: {0}", tErr(err)), "log-error");
-  }
 }
 
 /** [진단 정보 복사] — 상태·준비 점검·실행 정보를 새로 읽어 요약 글을 만들어 복사한다(비밀값·대화 원문 없음). */
@@ -1048,19 +993,4 @@ function guardText(g) {
   const limit = g.limit_per_hour ? String(g.limit_per_hour) : "∞";
   const budget = g.budget ? fmtInt(g.budget) : "∞";
   return t("관찰 정상 · 최근 1시간 {0}/{1}회 · 오늘 {2}/{3} 토큰", g.calls_last_hour || 0, limit, fmtInt(g.used_today), budget);
-}
-
-// 다른 탭도 사용자 안내를 같은 System 로그창에 남길 수 있도록 내보낸다
-// (기존 PyQt판에서 각 컨트롤러가 같은 logger로 남기던 문구들).
-/** ws "log" 핸들러이자 다른 탭의 안내 출구 — {channel, css, message}를 해당 로그창에 한 줄 추가한다(2000줄 상한·자동 스크롤). */
-export function appendLog(p) {
-  const pane = document.getElementById(p.channel === "llm" ? "log-llm" : "log-system");
-  if (!pane) return;
-  const atBottom = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 8;
-  const div = document.createElement("div");
-  div.className = p.css;
-  div.textContent = p.message;
-  pane.appendChild(div);
-  while (pane.childNodes.length > MAX_LOG_LINES) pane.removeChild(pane.firstChild);
-  if (atBottom) pane.scrollTop = pane.scrollHeight;   // 기존 QTextBrowser 자동 스크롤 재현
 }

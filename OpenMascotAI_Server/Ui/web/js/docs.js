@@ -24,6 +24,8 @@ export const PAGES = {
   memory: "server/memory",
   sql: "server/maintenance",
   update: "server/maintenance",
+  // 새 탭은 설명서를 정리하는 덩어리 3 전까지 지금 있는 모니터링 페이지로 잇는다(스펙 2026-10-13 control-panel-ui §2)
+  logs: "server/monitoring",
 };
 
 /** 현재 언어의 깃북 사이트 루트. "en"이면 /en, 그 외는 한국어. */

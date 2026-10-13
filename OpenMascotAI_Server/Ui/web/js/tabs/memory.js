@@ -25,7 +25,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { notify } from "../notice.js";
-import { appendLog } from "./monitoring.js";
+import { appendLog } from "./logs.js";
 import { radioHtml, getRadio, setRadio, truthy } from "./ttsfilter/util.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
@@ -56,7 +56,7 @@ function tabLog(message, css) {
   pane.scrollTop = pane.scrollHeight;
 }
 
-/** 모니터링 System 로그창과 탭 로그 영역 양쪽에 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
+/** 기록·진단 탭 System 로그창과 이 탭 로그 영역 양쪽에 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
   tabLog(message, css);

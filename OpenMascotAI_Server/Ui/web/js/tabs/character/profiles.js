@@ -20,7 +20,7 @@ import { api } from "../../api.js";
 import * as dirty from "../../dirty.js";
 import { notify } from "../../notice.js";
 import { reloadPage } from "../../reload.js";
-import { appendLog } from "../monitoring.js";
+import { appendLog } from "../logs.js";
 import { t, tErr, tMeta } from "../../i18n.js";
 
 // 프로필에 들어가는 설정 키 — 서버 Core/db/sql_profiles.PROFILE_FIELDS의 값과 같다(정적 테스트가 대조한다)
@@ -30,7 +30,7 @@ const NAME_MAX = 40;         // 서버 profile_service.PROFILE_NAME_MAX와 같�
 
 let busy = false;            // 요청 하나가 도는 중 — 더블클릭·연타로 같은 요청이 겹치지 않게
 
-/** 모니터링 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
+/** 기록·진단 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
   notify(message, css);

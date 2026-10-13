@@ -11,7 +11,7 @@
 //     JSON이 화면에 그대로 뜬다. Content-Type으로 파일/오류를 구분해 로그로 남긴다.
 //   · [DB 가져오기(복원)] → 숨긴 file input + confirm → POST /api/db/import
 //     (multipart) — 결과·경고·pre-restore 백업 파일명을 탭 로그 영역에 표시
-//   · 결과는 탭 내 로그 영역과 모니터링 로그 양쪽에 남긴다
+//   · 결과는 탭 내 로그 영역과 System 로그(기록·진단 탭) 양쪽에 남긴다
 //   · 설정 초기화·DB 복원이 성공하면 페이지를 새로 읽어 모든 탭 폼을 저장된 설정으로 다시 채운다(reload.js, 보고서 D6)
 //     — 옛 폼 그대로 [설정 적용]을 누르면 초기화·복원 전 설정이 다시 저장되고, 복원 뒤 DB 브라우저·기억 탭의 옛 행
 //     번호로 편집하면 새 DB의 같은 번호 행이 바뀐다(N2). 새로 읽은 뒤에도 DB 탭으로 돌아와 결과 줄을 남긴다.
@@ -31,13 +31,13 @@ import * as dirty from "../dirty.js";
 import { filenameFrom, saveBlob } from "../download.js";
 import { notify } from "../notice.js";
 import { reloadPage, reloadState } from "../reload.js";
-import { appendLog } from "./monitoring.js";
+import { appendLog } from "./logs.js";
 import * as autoBackup from "./sql/auto_backup.js";
 import * as browser from "./sql/browser.js";
 import * as chatExport from "./sql/chat_export.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
-/** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
+/** 기록·진단 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
   notify(message, css);

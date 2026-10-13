@@ -26,6 +26,7 @@ import * as docs from "./docs.js";
 import * as view from "./view.js";
 import { notify } from "./notice.js";
 import { reloadPage, reloadState } from "./reload.js";
+import * as logs from "./tabs/logs.js";
 import * as monitoring from "./tabs/monitoring.js";
 import * as llm from "./tabs/llm.js";
 import * as ttsfilter from "./tabs/ttsfilter.js";
@@ -38,12 +39,12 @@ import * as update from "./tabs/update.js";
 import { language, langFromQuery, loadI18n, t, tErr, tMeta } from "./i18n.js";
 
 // 탭 모듈 등록부 — 각 모듈은 init(state) 필수, collectConfig()/applyConfig(config)/onSaved(result)/validateConfig()는 선택.
-// 순서가 곧 부팅 순서. about 탭은 정적 HTML이라 여기 없다.
-const tabs = { monitoring, llm, ttsfilter, asr, library, character, memory, sql, update };
+// 순서가 곧 부팅 순서. about 탭은 정적 HTML이라 여기 없다. 기록·진단(logs)이 맨 앞 — 다른 탭이 안내를 남기기 전에 로그창을 만든다.
+const tabs = { logs, monitoring, llm, ttsfilter, asr, library, character, memory, sql, update };
 
 /** System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1 — 탭의 log() 래퍼와 같은 규칙). */
 function report(message, css = "log-info") {
-  monitoring.appendLog({ channel: "system", css, message });
+  logs.appendLog({ channel: "system", css, message });
   notify(message, css);
 }
 
@@ -77,17 +78,23 @@ function collectByTab() {
 }
 
 // ── 탭 전환 ──────────────────────────────────────────────────────────────────
-/** 사이드바 탭 name을 보이고 oma:tab-shown을 쏜다 — 버튼 클릭·새로 읽은 뒤 복귀·첫 API 전환 안내가 부른다. */
+/**
+ * 사이드바 탭 name을 보이고 oma:tab-shown을 쏜다 — 버튼 클릭·새로 읽은 뒤 복귀(boot의 reloadState)·첫 API 전환 안내·적용을 막은
+ * 칸으로 옮기기(blockedByInvalidFields)·부팅 실패 카드·'고급 설정 보기'를 끈 뒤 첫 탭으로가 부른다. 열었으면 true.
+ * 버튼이 숨은 탭(고급 전용인데 '고급 설정 보기'가 꺼짐 — 스펙 2026-10-13 control-panel-ui §7)은 열지 않고 지금 탭에 머문다(false) —
+ * 새로 읽은 뒤 복귀나 막힌 칸이 숨은 탭을 가리켜도 숨은 탭이 열리지 않는다.
+ */
 function showTab(name) {
   const btn = document.querySelector(`.nav-btn[data-tab="${name}"]`);
   const section = document.getElementById(`tab-${name}`);
-  if (!btn || !section) return;
+  if (!btn || !section || btn.getClientRects().length === 0) return false;
   document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
   document.querySelectorAll(".tab").forEach((el) => el.classList.remove("active"));
   btn.classList.add("active");
   section.classList.add("active");
-  // 탭이 보이게 됐다 — 주기 조회를 하는 탭(모니터링 API 사용량 카드)이 타이머를 기다리지 않고 바로 새로고침한다
+  // 탭이 보이게 됐다 — 주기 조회를 하는 탭(API 사용량 카드 등)이 타이머를 기다리지 않고 바로 새로고침한다
   window.dispatchEvent(new CustomEvent("oma:tab-shown", { detail: { tab: name } }));
+  return true;
 }
 
 /** 지금 보이는 사이드바 탭 이름(없으면 "monitoring"). */
@@ -300,7 +307,7 @@ async function applyConfig({ askBeforeRestart = false } = {}) {
     const m = result.warnings_i18n && result.warnings_i18n[i];
     const txt = m && m.tpl ? tMeta(m) : t(w);
     const line = t("설정 경고: {0}", txt);
-    monitoring.appendLog({ channel: "system", css: "log-warning", message: line });
+    logs.appendLog({ channel: "system", css: "log-warning", message: line });
     return line;
   });
   // 결과 한 줄(보고서 F17) — 재시작함 / 재시작을 웹에 맡김(아래에서 묻는다) / 관리 전용만 바뀌어 바로 적용 / 꺼진 서버라 다음 시작 때.
@@ -317,7 +324,7 @@ async function applyConfig({ askBeforeRestart = false } = {}) {
   } else {
     saved = t("설정 저장됨 — 다음 서버 시작 시 반영됩니다");
   }
-  monitoring.appendLog({ channel: "system", css: "log-success", message: saved });
+  logs.appendLog({ channel: "system", css: "log-success", message: saved });
   if (warned.length) notify(saved + " · " + warned[0], "log-warning");
   else notify(saved, "log-success");
   for (const [, mod] of liveTabs()) {     // 부팅 실패 탭은 저장에 끼지 않았으니 결과 훅도 부르지 않는다
@@ -373,10 +380,11 @@ function blockedByInvalidFields() {
   for (const [name, mod] of liveTabs()) {
     const problems = (mod.validateConfig && mod.validateConfig()) || [];
     if (!problems.length) continue;
-    showTab(name);
-    if (problems[0].reveal) problems[0].reveal();
+    // 숨은 탭(고급 끔)은 showTab이 열지 않는다 — 그때는 칸을 펼치지 않고 아래 로그·알림의 사유만 남긴다
+    // (고급 칸으로 바로 가기는 탭별 기본 화면 단계에서 — 스펙 2026-10-13 user-centered-ui §4-4)
+    if (showTab(name) && problems[0].reveal) problems[0].reveal();
     for (const p of problems) {
-      monitoring.appendLog({ channel: "system", css: "log-error", message: t("설정 적용 막힘: {0}", p.message) });
+      logs.appendLog({ channel: "system", css: "log-error", message: t("설정 적용 막힘: {0}", p.message) });
     }
     notify(t("설정을 적용하지 않았습니다 — {0}", problems[0].message), "log-error");
     return true;

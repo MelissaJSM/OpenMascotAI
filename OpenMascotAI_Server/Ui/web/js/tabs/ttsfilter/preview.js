@@ -20,7 +20,7 @@
 import { fetchFile } from "../../download.js";
 import { notify } from "../../notice.js";
 import { problemOf, rawOf, renderReason, revealField, sameValue } from "../../num_field.js";
-import { appendLog } from "../monitoring.js";
+import { appendLog } from "../logs.js";
 import { t, tErr } from "../../i18n.js";
 
 // 말 속도 칸 — 서버 config_service.NUMBER_RULES["TTS_SPEED"](server_config.TTS_SPEED_MIN~MAX)와 같다(정적 테스트가 대조한다)

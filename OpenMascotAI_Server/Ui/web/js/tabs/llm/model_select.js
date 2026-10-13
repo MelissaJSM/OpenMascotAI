@@ -22,7 +22,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { on } from "../../ws.js";
-import { appendLog } from "../monitoring.js";
+import { appendLog } from "../logs.js";
 import * as dirty from "../../dirty.js";
 import { notify } from "../../notice.js";
 import { t, tErr, tMsg } from "../../i18n.js";
@@ -48,7 +48,7 @@ let inflight = 0;        // 조회 일련번호 — 늦게 온 옛 응답이 새
 let last = { LOCATION: "", LOCATION_MODEL: "", MMPROJ_PATH: "", LORA_PATH: "",
              MTP_PATH: "", MTP_ENABLED: false };
 
-/** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
+/** 기록·진단 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
   notify(message, css);

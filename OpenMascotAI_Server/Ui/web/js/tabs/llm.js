@@ -39,7 +39,7 @@ import { problemOf, rawOf, renderReason, revealField, sameValue } from "../num_f
 import * as gpu from "./llm/gpu.js";
 import * as modelSelect from "./llm/model_select.js";
 import * as apiView from "./llm/api_view.js";
-import { appendLog } from "./monitoring.js";
+import { appendLog } from "./logs.js";
 import { t, tErr, tMeta, tMsg } from "../i18n.js";
 
 // 숫자 입력 — 범위는 API 화면(api_view.js)·서버 검증(config_service.NUMBER_RULES)과 같다(보고서 U7, 정적 테스트가 대조한다).
@@ -76,8 +76,8 @@ const CACHE_QUANTS = ["f16", "q8_0", "q4_0"];
 let cudaSupported = false;      // /api/state.cuda_supported
 let installedBuilds = {};       // /api/state.llama_installed_builds — {vulkan, cuda, cuda_version}
 
-// 사용자 안내는 모니터링 탭의 System 로그창에 남긴다 (llm/gpu.js의 log와 같은 래퍼)
-/** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
+// 사용자 안내는 기록·진단 탭의 System 로그창에 남긴다 (llm/gpu.js의 log와 같은 래퍼)
+/** 기록·진단 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
   notify(message, css);

@@ -17,7 +17,7 @@ import { api } from "../api.js";
 import * as dirty from "../dirty.js";
 import { notify } from "../notice.js";
 import { on } from "../ws.js";
-import { appendLog } from "./monitoring.js";
+import { appendLog } from "./logs.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
 const KEY = "ServerUpdate";
@@ -43,7 +43,7 @@ const BUSY_PHASES = ["downloading", "staged", "applying"];
 // 검증(verifying) 중에는 서버가 단계 사이마다 취소를 본다(서버 update/service.py, 보고서 D12).
 const CANCEL_LOCKED_STAGES = ["staged", "applying"];
 
-/** 모니터링 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
+/** 기록·진단 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
   notify(message, css);
