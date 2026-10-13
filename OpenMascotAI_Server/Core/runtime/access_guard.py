@@ -6,7 +6,8 @@
 #     음성 파일 서버는 쿼리 token=(헤더도 받는다). 루프백 요청은 토큰 없이 통과한다(같은 컴퓨터의 클라이언트·관리 패널).
 #   · 비교는 hmac.compare_digest(상수 시간). 주소별로 FAILURE_WINDOW_SEC 안에 FAILURE_LIMIT번 틀리면 창이 지날 때까지 거부한다.
 #   · 거부 로그에는 주소와 횟수만 남긴다. 쿼리의 token=은 판정 전에 scope에서 지운다 — uvicorn 접근 로그가 같은 scope로
-#     주소를 찍으므로 토큰 값이 로그에 남지 않는다(토큰을 꺼 둔 서버도 지운다).
+#     주소를 찍으므로 토큰 값이 로그에 남지 않는다(토큰을 꺼 둔 서버도 지운다). 같은 지우기 함수(strip_query_key)를 /ws 진입점도
+#     쓴다 — 기기 이름(name=)을 accept 전에 scope 쿼리에서 지워 수락/거절 로그에 남기지 않는다(스펙 2026-10-13 §5-4).
 #   · 항목은 있는데 풀 수 없는 토큰(다른 계정의 파일 등)은 꺼짐으로 보지 않는다 — 다른 기기를 모두 거부한다.
 # Origin 가드(Core/runtime/origin_guard)를 대신하지 않고 그 바깥에 하나 더 둔다. 부르는 곳: Core/server/app.py(미들웨어),
 # Core/speech/audio_store.py(음성 파일 요청), Core/server/notify_trigger.py(외부 트리거의 루프백 판정),
@@ -14,7 +15,8 @@
 # EN: Optional access token for the main server and the audio file server. When set (secrets.json access_token),
 #     non-loopback requests must present it (HTTP Bearer; WebSocket Bearer or ?token=; audio ?token=). Loopback stays
 #     exempt. Constant-time compare, per-address failure window, logs carry only address and count, and ?token= is
-#     stripped from the ASGI scope before anything (including uvicorn's access log) sees it.
+#     stripped from the ASGI scope before anything (including uvicorn's access log) sees it. The same helper
+#     (strip_query_key) scrubs the device name (?name=) at the /ws entry point before accept.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 

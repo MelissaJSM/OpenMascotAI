@@ -638,10 +638,10 @@ async def websocket_endpoint(websocket: WebSocket):
     # 쿼리는 먼저 읽고 name은 바로 scope에서 지운다 — 1013 거절·accept 어느 쪽이든 uvicorn 수락/거절 로그에 이름이 남지 않게
     # (스펙 2026-10-13 §3·§5-4; 접속 토큰과 같은 처리. System 로그 끝 300줄이 진단 묶음에 들어간다).
     client_id = websocket.query_params.get("client_id") or f"client-{uuid.uuid4().hex[:8]}"
-    name = websocket.query_params.get("name") or ""
     kind = websocket.query_params.get("kind") or ""
-    _, rest = access_guard.strip_query_key(websocket.scope.get("query_string") or b"", "name")
+    name, rest = access_guard.strip_query_key(websocket.scope.get("query_string") or b"", "name")
     websocket.scope["query_string"] = rest
+    name = name or ""
 
     logger.info("⏳ Waiting for internal services to be ready before accepting WS...")
     is_ready = await wait_for_services(timeout=120)

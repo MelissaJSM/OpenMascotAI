@@ -78,6 +78,7 @@ def test_strip_query_key_generalizes_token_stripping_to_other_keys():
     assert value == "My PC" and rest == b"client_id=c1&kind=pc"
     same = b"client_id=c1&kind=pc"
     assert guard.strip_query_key(same, "name") == (None, same)
+    assert guard.strip_query_key(b"name=My+PC", "name")[0] == "My PC"        # '+'는 공백으로 풀린다
 
 
 def test_parse_bearer():

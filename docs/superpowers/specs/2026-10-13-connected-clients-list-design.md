@@ -89,10 +89,10 @@
 
 ### 5-4. 진입점(`Core/server/app.py` `websocket_endpoint`)
 
-- `name = websocket.query_params.get("name") or ""`, `kind = websocket.query_params.get("kind") or ""`를 `manager.connect`에 넘긴다. 정리는
+- `kind = websocket.query_params.get("kind") or ""`와 `name`(아래 bullet의 `strip_query_key`가 돌려주는 값, 없으면 `""`)을 `manager.connect`에 넘긴다. 정리는
   등록부가 한다(진입점은 꺼내 넘기기만).
-- `name`은 읽은 직후, 서비스 대기(`wait_for_services`)보다 앞서 `websocket.scope["query_string"]`에서 지운다(`access_guard.strip_query_key` — 토큰 제거 함수 `strip_query_token`을 일반화). 그래야 1013 거절이든 accept든 uvicorn의 수락/거절 로그(`"WebSocket /ws?…" [accepted]`·`… 403`)가 scope 쿼리를 그대로 찍어도 이름이 남지 않는다 — 그 줄이 System 로그 → 진단 묶음(끝 300줄)에 들어가기 때문이다. `client_id`·`kind`는 남긴다(전부터 찍히던 값·비밀 아님).
-- 예외: 접속 토큰이 켜져 있을 때 토큰이 없거나 틀린 다른 기기의 핸드셰이크는 미들웨어가 진입점 전에 거절하므로 그 403 줄에는 쿼리(이름 포함)가 그대로 남는다. 어느 기기가 잘못된 토큰으로 두드렸는지는 서버 주인에게 유용한 정보이고 드문 사건이라 그대로 둔다(사용자 결정 2026-10-13).
+- `name`은 읽은 직후, 서비스 대기(`wait_for_services`)보다 앞서 `websocket.scope["query_string"]`에서 지운다(`access_guard.strip_query_key` — 토큰 제거 함수 `strip_query_token`을 일반화). 그래야 1013 거절이든 accept든 uvicorn의 수락/거절 로그(`"WebSocket /ws?…" [accepted]`·`… 403`)가 scope 쿼리를 그대로 찍어도 이름이 남지 않는다 — 그 줄이 System 로그 → 진단 묶음(끝 300줄)에 들어가기 때문이다. `client_id`·`kind`는 남긴다(전부터 찍히던 값·비밀 아님). 줄 앞머리의 접속 IP:포트(전부터 찍히던 값)도 그대로다.
+- 예외: 접속 토큰이 켜져 있을 때 토큰이 없거나 틀린 다른 기기의 핸드셰이크는 미들웨어가 진입점 전에 거절하므로 그 403 줄에는 쿼리(이름 포함)가 그대로 남는다. 어느 기기가 잘못된 토큰으로 두드렸는지는 서버 주인에게 유용한 정보이고 드문 사건이라 그대로 둔다(사용자 결정 2026-10-13). 교차 출처 거절(Origin 가드가 진입점 전에 1008로 닫음 → uvicorn 403 줄)도 마찬가지로 원래 쿼리가 그대로 남는다. 다만 우리 PC·글래스 클라이언트는 Origin 머리글을 보내지 않아(Origin 가드는 Origin이 없으면 언제나 통과시킨다) 그 줄에 이름이 실릴 일이 없다.
 - `{op:"hello"}` 응답과 `run_connection` 호출은 그대로.
 
 ## 6. 전달 경로
