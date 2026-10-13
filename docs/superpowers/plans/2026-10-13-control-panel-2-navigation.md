@@ -9,7 +9,7 @@
 **Tech Stack:** 바닐라 ES 모듈 JS·HTML·CSS(빌드 없음), pytest(웹 정적 계약 테스트 — 파일을 글로 읽는다), Python(`scripts/docs`·`scripts/i18n`), playwright(`uv run --with playwright`, 마지막 확인만).
 
 **작업 환경:**
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **1단계 계획(`docs/superpowers/plans/2026-10-13-control-panel-1-foundation.md`)이 끝난 뒤에 시작한다** — `js/levels.js`·`js/view.js`·사이드바 `#view-btn`·CSS `body:not(.show-advanced) [data-level="advanced"] { display: none !important; }`·`main.js`의 `oma:view-changed` 처리·주소창 `?view=`/`?lang=`·`scripts/ui/collect_panel.py`가 있어야 한다. 아래 '바꾸기 전' 글은 1단계가 실제로 끝난 커밋 03a03fe2(1단계 최종 검토 수정까지)의 파일을 기준으로, 각 단계 시점에 파일 안에서 줄 단위로 정확히 한 번 나오는 것을 스크립트로 확인했다(그 커밋을 `git archive`로 꺼낸 복사본에 Task를 차례로 적용해 Task마다 웹 계약 테스트·번역 게이트가 통과하고, 관리 서버를 띄워 브라우저로 모든 탭이 오류 없이 열리는 것까지 확인했다). 찾을 수 없으면 짐작해 고치지 말고 멈춰서 보고한다(03a03fe2 뒤에 그 파일이 바뀌었을 수 있다).
+- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **1단계 계획(`docs/superpowers/plans/2026-10-13-control-panel-1-foundation.md`)이 끝난 뒤에 시작한다** — `js/levels.js`·`js/view.js`·사이드바 `#view-btn`·CSS `body:not(.show-advanced) [data-level="advanced"] { display: none !important; }`·`main.js`의 `oma:view-changed` 처리·주소창 `?view=`/`?lang=`·`scripts/ui/collect_panel.py`가 있어야 한다. Task 1~3은 이미 들어갔다 — Task 1 = 5ef10ca6, 그 뒤 이름 import 검사 테스트(`test_js_named_imports_resolve_to_exports`, aec843cd — 이후 웹 계약 테스트 수는 이 계획 처음 판보다 1 많다), Task 2 = 34423e98 + 검토 보강 ec937854('기록·진단'을 열 때 로그창을 맨 아래로·테스트 단언 보강·CSS 주석), Task 3 = 0765dc8c + 검토 보강 cc437e95·bbc548ef(알림 글 풍선 `syncHint`·보기 전환에 따라가기, 촬영은 `js/view.js` `setAdvanced`로 고급 보기를 켜고 지정 창인지 확인, 테스트 단언·설명). 검토 보강은 Task 2·3 본문에 넣어 두었다 — 1단계 끝 03a03fe2에 이름 import 검사 테스트를 더하고 Task 1~3을 적용하면 bbc548ef와 바이트까지 같다. Task 4부터의 '바꾸기 전' 글은 bbc548ef를 `git archive`로 꺼낸 복사본에 Task 4부터 차례로 적용하며, 각 단계 시점에 파일 안에서 줄 단위로 정확히 한 번 나오는 것을 스크립트로 확인했다 — Task마다 웹 계약 테스트·번역 게이트가 통과하고, 관리 서버를 띄워 브라우저로 모든 탭이 오류 없이 열리는 것까지 확인했다. 찾을 수 없으면 짐작해 고치지 말고 멈춰서 보고한다(bbc548ef 뒤에 그 파일이 바뀌었을 수 있다).
 - 파이썬은 반드시 `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다.
 - 웹 계약 테스트는 `OpenMascotAI_Server` 폴더에서 `$PY -m pytest tests/manager/test_web_ui_static.py -q`, 스크립트 테스트는 저장소 루트에서 `$PY -m pytest scripts/i18n -q`·`$PY -m pytest scripts/docs -q`.
 - 서버 규칙(`OpenMascotAI_Server/CLAUDE.md` 4번): 웹 JS의 새 한국어 문구는 `t()`로 감싸고, 상수로 두는 문구는 `// loc-key`를 단다. `index.html`의 한국어 글·`title`은 번역 표(`Ui/web/i18n/en.json`)에 영어가 있어야 한다. 한국어 문구를 더하거나 지우는 Task는 커밋 전에 번역 표를 도구로 맞추고(`sync` → 채움 파일 → `fill web` → `missing web`이 `[]`) 저장소 루트에서 `$PY -m pytest scripts/i18n -q`가 `44 passed`여야 한다. 문구를 옮기기만 하는 Task는 표가 바뀌지 않는다(그래도 게이트는 돌린다).
@@ -319,13 +319,13 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ### Task 2: '기록·진단' 탭 — 로그 두 창·진단 로그 파일·`appendLog` 이사
 
-고급 전용 탭 `logs`를 만들고(사이드바 버튼과 '고급' 묶음 이름에 `data-level="advanced"`), 모니터링의 System 로그·LLM 로그 카드와 그 도구(진단 로그 파일·경고·오류만·복사·비우기)를 옮긴다. `appendLog`는 `logs.js`가 내보내고 `main.js`와 탭 모듈 12개가 그것을 import한다. `logs`는 탭 등록부 맨 앞이라 다른 탭이 안내를 남기기 전에 로그창이 생긴다. 버튼이 숨은 탭(고급 끔)은 `showTab`이 열지 않고 `false`를 돌려준다 — `showTab`을 거치는 새로 읽은 뒤 복귀(`boot`)·적용을 막은 칸으로 옮기기(`blockedByInvalidFields`, 이때는 칸도 펼치지 않는다)가 숨은 탭을 가리켜도 지금 탭에 머문다. 줄 문구·DOM id는 그대로다.
+고급 전용 탭 `logs`를 만들고(사이드바 버튼과 '고급' 묶음 이름에 `data-level="advanced"`), 모니터링의 System 로그·LLM 로그 카드와 그 도구(진단 로그 파일·경고·오류만·복사·비우기)를 옮긴다. `appendLog`는 `logs.js`가 내보내고 `main.js`와 탭 모듈 12개가 그것을 import한다. `logs`는 탭 등록부 맨 앞이라 다른 탭이 안내를 남기기 전에 로그창이 생긴다. 숨은 탭(`display: none`)에서는 로그창이 꼬리를 따라가지 못하므로 '기록·진단'을 열 때(`oma:tab-shown`) 두 창을 맨 아래로 내린다. WS 로그 구독(`on("log")`·`on("reconnect")`)의 주인은 `logs.js` 하나이고, `logs.js`·`logs/diag_log.js`는 모니터링을, 탭 모듈은 `main.js`를 import하지 않는다(테스트가 지킨다). 버튼이 숨은 탭(고급 끔)은 `showTab`이 열지 않고 `false`를 돌려준다 — `showTab`을 거치는 새로 읽은 뒤 복귀(`boot`)·적용을 막은 칸으로 옮기기(`blockedByInvalidFields`, 이때는 칸도 펼치지 않는다)가 숨은 탭을 가리켜도 지금 탭에 머문다. 줄 문구·DOM id는 그대로다.
 
 **Files:**
 - Create: `OpenMascotAI_Server/Ui/web/js/tabs/logs.js`
 - Create: `OpenMascotAI_Server/Ui/web/js/tabs/logs/diag_log.js`
 - Modify: `OpenMascotAI_Server/Ui/web/index.html` (사이드바 '고급' 묶음·`logs` 버튼, `#tab-logs`)
-- Modify: `OpenMascotAI_Server/Ui/web/css/style.css` (`.nav-cap`)
+- Modify: `OpenMascotAI_Server/Ui/web/css/style.css` (`.nav-cap`, '경고·오류만' 규칙 주석)
 - Modify: `OpenMascotAI_Server/Ui/web/js/main.js` (import·등록부·`appendLog` 네 곳·`showTab`·`blockedByInvalidFields`)
 - Modify: `OpenMascotAI_Server/Ui/web/js/docs.js` (`PAGES.logs`)
 - Modify: `OpenMascotAI_Server/Ui/web/js/tabs/monitoring.js` (로그 카드·배선·함수 삭제, `appendLog` import)
@@ -356,6 +356,7 @@ def test_logs_tab_owns_the_log_panes():
                    'on("reconnect", clearLogPanes)', "diagLog.toggleHtml()", "diagLog.init({ report })", "MAX_LOG_LINES",
                    'from "../clipboard.js"'):
         assert needle in logs, f"logs.js: {needle} 누락"
+    assert '"oma:tab-shown"' in logs, "'기록·진단'을 열 때 두 창을 맨 아래로 — 숨은 탭(display:none)에서는 꼬리를 따라가지 못한다"
     diag = _read("tabs/logs/diag_log.js")
     for needle in ('"/api/diagnostics/log-file"', 'id="mon-diag-log"', "export function toggleHtml(", "export function init("):
         assert needle in diag, f"diag_log.js: {needle} 누락"
@@ -363,6 +364,8 @@ def test_logs_tab_owns_the_log_panes():
     for gone in ("export function appendLog(", 'id="log-system"', 'id="log-llm"', "diagLogToggleHtml", "function copyPane("):
         assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 기록·진단 탭으로 옮겼다"
     assert 'import { appendLog } from "./logs.js";' in mon
+    for sub in ('on("log", appendLog)', 'on("reconnect", clearLogPanes)'):
+        assert sub not in mon, f"monitoring.js에 {sub} 잔존 — WS 로그창 주인은 logs.js 하나(두 곳이 구독하면 줄이 두 번 붙는다)"
     main = _read("main.js")
     assert 'import * as logs from "./tabs/logs.js";' in main and "monitoring.appendLog" not in main
     assert main.count("logs.appendLog(") == 4, "report·설정 경고·저장 결과·적용 막힘"
@@ -370,6 +373,7 @@ def test_logs_tab_owns_the_log_panes():
     show = _fn_body(main, "function showTab(")
     assert "btn.getClientRects().length === 0" in show and "return false;" in show and "return true;" in show, \
         "숨은 고급 탭은 열지 않고, 열었는지를 돌려준다"
+    assert show.index("getClientRects") < show.index('classList.remove("active")'), "숨김 판정이 DOM을 바꾸기 전 — 숨은 탭이면 아무것도 건드리지 않는다"
     blocked = _fn_body(main, "function blockedByInvalidFields(")
     assert "if (showTab(" in blocked and "&& problems[0].reveal) problems[0].reveal();" in blocked, "막힌 칸이 숨은 탭이면 펼치지 않는다"
     boot = main[main.index("async function boot()"):]
@@ -380,6 +384,11 @@ def test_logs_tab_owns_the_log_panes():
             if n.endswith(".js"):
                 src = _read(os.path.relpath(os.path.join(root, n), WEB))
                 assert not re.search(r'import \{ appendLog \} from "\.\.?/monitoring\.js"', src), f"{n}: appendLog는 logs.js에서"
+                specs = re.findall(r'from\s+"([^"]+)"', src)
+                assert not [s for s in specs if s.rsplit("/", 1)[-1] == "main.js"], f"{n}: 탭 모듈은 main.js를 import하지 않는다(의존은 한 방향)"
+    for rel, src in (("tabs/logs.js", logs), ("tabs/logs/diag_log.js", diag)):
+        specs = re.findall(r'from\s+"([^"]+)"', src)
+        assert not [s for s in specs if "monitoring" in s], f"{rel}: monitoring을 import하지 않는다(monitoring.js가 logs.js를 import한다 — 순환 금지)"
     assert _docs_pages()["logs"] == "server/monitoring"
 ```
 
@@ -662,6 +671,15 @@ export function init() {
   // 재연결 시 서버가 로그 재생 버퍼를 통째로 다시 보낸다 — 먼저 비워야 같은 줄이
   // 중복 누적되지 않는다. 재생 버퍼가 최근 로그를 곧바로 다시 채우므로 손실은 없다.
   on("reconnect", clearLogPanes);
+
+  // 숨은 탭에서는 스크롤 값이 0이라 꼬리를 따라가지 못한다 — '기록·진단'을 열 때 두 창을 맨 아래로(main.js showTab이 쏜다)
+  window.addEventListener("oma:tab-shown", (e) => {
+    if (!e.detail || e.detail.tab !== "logs") return;
+    for (const id of ["log-system", "log-llm"]) {
+      const pane = document.getElementById(id);
+      if (pane) pane.scrollTop = pane.scrollHeight;
+    }
+  });
 }
 
 /** 로그창 하나를 비운다. */
@@ -756,6 +774,17 @@ export function appendLog(p) {
   font-weight: 600;
   letter-spacing: .3px;
 }
+```
+
+같은 파일 — 로그창 '경고·오류만' 규칙 주석이 가리키는 모듈:
+
+바꾸기 전:
+```css
+/* "경고·오류만"(monitoring.js) — 정보·성공 줄을 숨긴다(지우지 않으므로 끄면 그대로 돌아온다) */
+```
+바꾼 뒤:
+```css
+/* "경고·오류만"(tabs/logs.js) — 정보·성공 줄을 숨긴다(지우지 않으므로 끄면 그대로 돌아온다) */
 ```
 
 `OpenMascotAI_Server/Ui/web/js/docs.js` — 설명서 링크(덩어리 3 전까지는 모니터링 페이지):
@@ -1291,7 +1320,7 @@ Expected: `[]`
 - [ ] **Step 11: 테스트가 통과하는지 확인**
 
 Run(`OpenMascotAI_Server` 폴더에서): `$PY -m pytest tests/manager/test_web_ui_static.py -q`
-Expected: PASS — `104 passed`
+Expected: PASS — `105 passed`(1단계 끝 102 + Task 1의 1 + Task 1 뒤에 더한 이름 import 검사 `test_js_named_imports_resolve_to_exports` 1 + 이 Task 1)
 
 Run(저장소 루트): `$PY -m pytest scripts/i18n -q`
 Expected: PASS — `44 passed`
@@ -1309,14 +1338,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ### Task 3: 결과 알림·설명서 촬영이 '기록·진단'을 따르게
 
-사이드바 결과 알림의 글을 누르면 지금은 모니터링 탭(로그가 있던 곳)으로 간다. 로그가 '기록·진단' 탭으로 갔으니 그 탭이 보일 때('고급 설정 보기' 켬)는 그 탭으로, 숨어 있으면 지금처럼 모니터링 탭으로 간다. 설명서 촬영 스크립트(`scripts/docs/shoot_server.py`)는 탭 목록을 사이드바와 맞추고(테스트가 `index.html`과 대조), 주소창 `?view=simple`로 기본 화면을 고정한 채 고급 전용 탭만 그 장면에서 `<body>.show-advanced`를 잠깐 붙여 찍는다(사용자 설정은 저장하지 않는다).
+사이드바 결과 알림의 글을 누르면 지금은 모니터링 탭(로그가 있던 곳)으로 간다. 로그가 '기록·진단' 탭으로 갔으니 그 탭이 보일 때('고급 설정 보기' 켬)는 그 탭으로, 숨어 있으면 지금처럼 모니터링 탭으로 간다. 설명서 촬영 스크립트(`scripts/docs/shoot_server.py`)는 탭 목록을 사이드바와 맞추고(테스트가 `index.html`과 대조), 주소창 `?view=simple`로 기본 화면을 고정한 채 고급 전용 탭만 그 장면에서 '고급 설정 보기'를 잠깐 켜서(`js/view.js` `setAdvanced` — 지정 창이라 저장되지 않는다) 찍는다. 알림 글의 풍선은 '기록·진단'이 보일 때만 이동 안내를 달고, 숨었으면 `title`을 지워 `#result-notice`의 전체 문구 풍선이 보이게 한다(빈 `title`은 부모 풍선을 막는다) — 알림이 떠 있는 채로 보기를 전환해도 따라간다.
 
 **Files:**
 - Modify: `OpenMascotAI_Server/Ui/web/js/notice.js`
 - Modify: `OpenMascotAI_Server/Ui/web/index.html` (결과 알림 주석 한 줄)
 - Modify: `scripts/docs/shoot_server.py`
 - Modify: `OpenMascotAI_Server/Ui/web/i18n/en.json` (도구)
-- Test: `OpenMascotAI_Server/tests/manager/test_web_ui_static.py`, `scripts/docs/test_shoot_server.py`
+- Test: `OpenMascotAI_Server/tests/manager/test_web_ui_static.py`(새 테스트, 예전 알림 테스트 설명 한 줄), `scripts/docs/test_shoot_server.py`
 
 - [ ] **Step 1: 실패하는 테스트 작성**
 
@@ -1333,6 +1362,22 @@ def test_result_notice_opens_the_logs_tab_when_shown():
     wire = _fn_body(notice, "function wire(")
     assert "logsButton() ||" in wire and 'nav-btn[data-tab="monitoring"]' in wire
     assert 't("눌러서 기록·진단 탭의 로그로 이동")' in notice and "모니터링 탭의 로그" not in notice
+    # 글 풍선: 숨었을 땐 빈 title("")이 아니라 속성을 지운다("" 은 #result-notice의 전체 문구 풍선을 막는다) — 보기 전환에도 따라간다
+    assert 'removeAttribute("title")' in notice and '"oma:view-changed"' in notice
+    notify = _fn_body(notice, "export function notify(")
+    assert "syncHint(p)" in notify and "p.text.title" not in notify, "알림을 띄울 때 글 풍선은 syncHint 하나로 맞춘다"
+    assert "syncHint(" in wire, "알림이 떠 있는 채로 '고급 설정 보기'를 전환해도 풍선이 맞는다(oma:view-changed)"
+```
+
+같은 파일 — 예전 알림 테스트의 설명 한 줄:
+
+바꾸기 전:
+```python
+    """U1: 사이드바 [설정 적용] 위 한 줄 알림 — 성공·경고는 잠시 뒤 사라지고 실패는 닫을 때까지 남는다. 누르면 모니터링 탭."""
+```
+바꾼 뒤:
+```python
+    """U1: 사이드바 [설정 적용] 위 한 줄 알림 — 성공·경고는 잠시 뒤 사라지고 실패는 닫을 때까지 남는다. 누르면 기록·진단이 보이면 그 탭, 아니면 모니터링."""
 ```
 
 `scripts/docs/test_shoot_server.py`의 머리(import)와 탭 목록 테스트를 바꾼다(Edit 두 번).
@@ -1369,10 +1414,11 @@ def test_tabs_follow_the_sidebar():
 
 
 def test_advanced_tabs_are_the_hidden_sidebar_tabs():
-    # 고급 전용 탭 = 사이드바에서 data-level="advanced"인 버튼 — 그 탭만 찍는 동안 show-advanced를 붙인다.
+    # 고급 전용 탭 = 사이드바에서 data-level="advanced"인 버튼 — 그 탭만 찍는 동안 '고급 설정 보기'를 켠다(view.js setAdvanced, 저장 안 함).
     html = INDEX_HTML.read_text(encoding="utf-8")
     advanced = set(re.findall(r'class="nav-btn[^"]*" data-tab="([a-z0-9_]+)" data-level="advanced"', html))
-    assert advanced and s.ADVANCED_TABS == advanced and advanced <= set(s.TABS)
+    assert advanced and s.ADVANCED_TABS == advanced and advanced <= set(s.TABS), \
+        f"index.html의 고급 전용 탭 {sorted(advanced)} vs ADVANCED_TABS {sorted(s.ADVANCED_TABS)} — 같아야 하고 모두 TABS 안에 있어야 한다"
 
 
 def test_shot_url_pins_the_simple_view():
@@ -1419,7 +1465,7 @@ Expected: FAIL — `test_tabs_follow_the_sidebar`(TABS에 `logs` 없음), `test_
 //     Called from each tab's log() wrapper and main.js only (never from the server log stream). Imports no tab module.
 ```
 
-(2) 글 클릭 배선 —
+(2) '기록·진단' 버튼 찾기·글 풍선(`syncHint` — 숨었으면 `title`을 지워 `#result-notice`의 전체 문구 풍선이 보이게)·글 클릭 배선(보기 전환 `oma:view-changed`에도 풍선을 다시 맞춘다) —
 
 바꾸기 전:
 ```js
@@ -1431,16 +1477,28 @@ function wire(p) {
     const btn = document.querySelector('.nav-btn[data-tab="monitoring"]');
     if (btn) btn.click();
   });
+  p.close.addEventListener("click", dismiss);
+}
 ```
 바꾼 뒤:
 ```js
 /** '기록·진단' 탭 버튼 — 지금 보이면('고급 설정 보기' 켬) 그 버튼, 숨었거나 없으면 null. */
 function logsButton() {
   const btn = document.querySelector('.nav-btn[data-tab="logs"]');
+  // main.js showTab과 같은 판정(getClientRects) — notice.js는 main.js를 import하지 않는 말단 모듈
   return btn && btn.getClientRects().length > 0 ? btn : null;
 }
 
-/** 글 클릭 → '기록·진단' 탭(자세한 줄은 System 로그에 — 숨어 있으면 모니터링 탭), [✕] → 닫기. 처음 알릴 때 한 번만 배선한다. */
+/** 결과 알림 글의 풍선 — '기록·진단'이 보일 때만 "눌러서 … 이동", 아니면 속성을 지워 #result-notice의 전체 문구 풍선이 보이게("" 은 부모 풍선을 막는다). */
+function syncHint(p) {
+  if (logsButton()) p.text.title = t("눌러서 기록·진단 탭의 로그로 이동");
+  else p.text.removeAttribute("title");
+}
+
+/**
+ * 글 클릭 → '기록·진단' 탭(자세한 줄은 System 로그에 — 숨어 있으면 모니터링 탭), [✕] → 닫기. 처음 알릴 때 한 번만 배선한다.
+ * '고급 설정 보기'를 켜고 끌 때(window의 oma:view-changed, view.js)는 풍선을 다시 맞춘다 — 알림이 떠 있는 채로 전환해도 낡은 풍선이 남지 않게.
+ */
 function wire(p) {
   if (wired) return;
   wired = true;
@@ -1448,9 +1506,15 @@ function wire(p) {
     const btn = logsButton() || document.querySelector('.nav-btn[data-tab="monitoring"]');
     if (btn) btn.click();
   });
+  p.close.addEventListener("click", dismiss);
+  window.addEventListener("oma:view-changed", () => {
+    const now = parts();            // 매번 다시 찾는다 — 처음 배선한 요소가 사라졌어도 죽지 않게
+    if (now && now.text) syncHint(now);
+  });
+}
 ```
 
-(3) 풍선 도움말 —
+(3) 풍선 도움말 — 알림을 띄울 때마다 `syncHint`로 맞춘다 —
 
 바꾸기 전:
 ```js
@@ -1458,7 +1522,7 @@ function wire(p) {
 ```
 바꾼 뒤:
 ```js
-  p.text.title = logsButton() ? t("눌러서 기록·진단 탭의 로그로 이동") : "";
+  syncHint(p);                        // 글 풍선 — '기록·진단'이 보일 때만 이동 안내, 숨었으면 속성을 지워 아래 전체 문구 풍선이 보이게
 ```
 
 `OpenMascotAI_Server/Ui/web/index.html`의 결과 알림 주석 —
@@ -1495,11 +1559,11 @@ TABS = [
 ]
 
 # 고급 전용 탭(사이드바 버튼에 data-level="advanced") — '고급 설정 보기'가 꺼진 기본 화면에서는 버튼이 숨어 누를 수 없다.
-# 그 탭을 찍는 동안만 <body>에 show-advanced를 붙인다(_SHOW_ADVANCED_JS — js/view.js와 같은 규칙, 저장하지 않는다).
+# 그 탭을 찍는 동안만 '고급 설정 보기'를 켠다(_SHOW_ADVANCED_JS — js/view.js를 ?view= 지정 창에서 불러 스위치 표시까지 켜지고, 저장하지 않는다).
 ADVANCED_TABS = {"logs"}
 ```
 
-(2) 고급 항목 보이기 스크립트 —
+(2) 고급 항목 보이기 스크립트 — 관리 패널의 `js/view.js` `setAdvanced`를 그대로 불러 사이드바 스위치도 켜진 모습으로 찍는다. `?view=simple|advanced` 지정 창에서만(그 창에서는 view.js가 저장하지 않는다 — 아니면 던져서 촬영을 멈춘다) —
 
 바꾸기 전:
 ```python
@@ -1511,8 +1575,15 @@ ADVANCED_TABS = {"logs"}
   document.head.appendChild(style);
 }"""
 
-# 고급 전용 탭을 찍는 동안만 고급 항목을 보인다(ADVANCED_TABS) — <body>의 show-advanced(js/view.js)만 붙였다 뗀다.
-_SHOW_ADVANCED_JS = "(on) => document.body.classList.toggle('show-advanced', on)"
+# 고급 전용 탭을 찍는 동안만 '고급 설정 보기'를 켜고 끈다(ADVANCED_TABS) — 관리 패널이 쓰는 js/view.js의 setAdvanced를 그대로 불러
+# <body>.show-advanced뿐 아니라 사이드바 스위치(#view-btn)도 켜진 모습으로 찍힌다. set_language가 연 ?view= 지정 창에서는 view.js가
+# 저장하지 않으므로 사용자 설정은 그대로다 — 지정 창이 아니면 저장될 테니 던져서 촬영을 멈춘다. 끄면 oma:view-changed로 main.js가
+# 고급 전용 탭을 보던 화면을 모니터링으로 옮긴다(다음 장면이 탭 버튼을 누르므로 상관없다).
+_SHOW_ADVANCED_JS = """async (on) => {
+  if (!['simple', 'advanced'].includes(new URLSearchParams(location.search).get('view'))) throw new Error('not a ?view= pinned window - would be saved');
+  const v = await import('/js/view.js');
+  await v.setAdvanced(on);
+}"""
 ```
 
 (3) 촬영 주소 — 주소창 `?view=simple`로 기본 화면 고정 —
@@ -1610,7 +1681,7 @@ Expected: `[]`
 - [ ] **Step 6: 테스트가 통과하는지 확인**
 
 Run(`OpenMascotAI_Server` 폴더에서): `$PY -m pytest tests/manager/test_web_ui_static.py -q`
-Expected: PASS — `105 passed`
+Expected: PASS — `106 passed`
 
 Run(저장소 루트): `$PY -m pytest scripts/docs scripts/i18n -q`
 Expected: PASS — `68 passed`(scripts/docs 24 — 탭 목록 테스트 1개가 3개로 + scripts/i18n 44)
@@ -2083,7 +2154,7 @@ function guardText(g) {
 
 - [ ] **Step 4: `logs.js`를 다시 쓴다**
 
-`OpenMascotAI_Server/Ui/web/js/tabs/logs.js`를 아래 내용으로 바꾼다(Write 도구, 덮어쓰기). Task 2의 로그 두 창 부분은 그대로이고, 위에 진단 카드·아래에 사용량 카드 둘과 웹 검색 시험 카드가 붙는다. `onRagTest`는 `ttsfilter.js`의 것을 id만 `logs-rag-*`로 바꿔 옮겼다.
+`OpenMascotAI_Server/Ui/web/js/tabs/logs.js`를 아래 내용으로 바꾼다(Write 도구, 덮어쓰기). Task 2의 로그 두 창 부분(탭을 열 때 맨 아래로 내리는 `oma:tab-shown` 처리 포함)은 그대로이고, 위에 진단 카드·아래에 사용량 카드 둘과 웹 검색 시험 카드가 붙는다. `onRagTest`는 `ttsfilter.js`의 것을 id만 `logs-rag-*`로 바꿔 옮겼다.
 
 ```js
 // ──────────────────────────────────────────────────────────────────────────────
@@ -2174,6 +2245,15 @@ export function init(state) {
   // 재연결 시 서버가 로그 재생 버퍼를 통째로 다시 보낸다 — 먼저 비워야 같은 줄이
   // 중복 누적되지 않는다. 재생 버퍼가 최근 로그를 곧바로 다시 채우므로 손실은 없다.
   on("reconnect", clearLogPanes);
+
+  // 숨은 탭에서는 스크롤 값이 0이라 꼬리를 따라가지 못한다 — '기록·진단'을 열 때 두 창을 맨 아래로(main.js showTab이 쏜다)
+  window.addEventListener("oma:tab-shown", (e) => {
+    if (!e.detail || e.detail.tab !== "logs") return;
+    for (const id of ["log-system", "log-llm"]) {
+      const pane = document.getElementById(id);
+      if (pane) pane.scrollTop = pane.scrollHeight;
+    }
+  });
 }
 
 /** 로그창 하나를 비운다. */
@@ -2868,7 +2948,7 @@ Expected: `[]`
 - [ ] **Step 10: 테스트가 통과하는지 확인**
 
 Run(`OpenMascotAI_Server` 폴더에서): `$PY -m pytest tests/manager/test_web_ui_static.py -q`
-Expected: PASS — `106 passed`
+Expected: PASS — `107 passed`
 
 Run(저장소 루트): `$PY -m pytest scripts/i18n -q`
 Expected: PASS — `44 passed`
@@ -3360,7 +3440,7 @@ Expected: `[]`
 - [ ] **Step 8: 테스트가 통과하는지 확인**
 
 Run(`OpenMascotAI_Server` 폴더에서): `$PY -m pytest tests/manager/test_web_ui_static.py -q`
-Expected: PASS — `107 passed`
+Expected: PASS — `108 passed`
 
 Run(저장소 루트): `$PY -m pytest scripts/docs scripts/i18n -q`
 Expected: PASS — `68 passed`
@@ -4143,7 +4223,7 @@ Expected: `[]`
 - [ ] **Step 8: 테스트가 통과하는지 확인**
 
 Run(`OpenMascotAI_Server` 폴더에서): `$PY -m pytest tests/manager/test_web_ui_static.py -q`
-Expected: PASS — `108 passed`
+Expected: PASS — `109 passed`
 
 Run(저장소 루트): `$PY -m pytest scripts/i18n -q`
 Expected: PASS — `44 passed`
@@ -4451,7 +4531,7 @@ Expected: `[]`
 - [ ] **Step 7: 테스트가 통과하는지 확인**
 
 Run(`OpenMascotAI_Server` 폴더에서): `$PY -m pytest tests/manager/test_web_ui_static.py -q`
-Expected: PASS — `108 passed`(테스트 하나를 바꿔 썼다 — 개수는 그대로)
+Expected: PASS — `109 passed`(테스트 하나를 바꿔 썼다 — 개수는 그대로)
 
 Run(저장소 루트): `$PY -m pytest scripts/i18n -q`
 Expected: PASS — `44 passed`
@@ -4670,7 +4750,7 @@ function showTabFailure(name, err) {
 - [ ] **Step 7: 테스트가 통과하는지 확인**
 
 Run(`OpenMascotAI_Server` 폴더에서): `$PY -m pytest tests/manager/test_web_ui_static.py -q`
-Expected: PASS — `109 passed`
+Expected: PASS — `110 passed`
 
 Run(저장소 루트): `$PY -m pytest scripts/docs scripts/i18n -q`
 Expected: PASS — `68 passed`(새 한국어 문구 없음 — 사이드바의 `음성인식`은 모니터링 표시등 이름으로 여전히 쓰여 번역 표에서 빠지지 않는다)
@@ -4690,8 +4770,11 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 사이드바를 스펙 순서로 다시 놓고 묶음 이름(누를 수 없는 `.nav-cap`)과 새 이름을 단다 — 홈 · [캐릭터] 캐릭터·기억 · [대화] 대화 모델·목소리·듣기 · [관리] 다운로드·기기 연결·데이터·업데이트·정보 · [고급] 기록·진단. 탭 id(`data-tab`)는 그대로다. 영어 이름은 Home · Character · Memory · Chat model · Voice & listening · Downloads · Connected devices · Data · Updates · About · Logs & diagnostics, 묶음은 Character · Chat · Manage · Advanced. 정적 HTML 번역(`i18n.js` `localizeDom`)에는 문맥이 없어서, 같은 한국어가 다른 곳에서 다른 영어로 쓰이는 둘(탭 '다운로드' ↔ 버튼 [다운로드] = Download, 묶음 '대화' ↔ 대화 내보내기 칸의 '대화' = Conversation)은 `main.js`의 `localizeSidebar()`가 번역 표를 올린 직후 문맥(`ctx`)을 붙여 다시 쓴다. '업데이트'는 웹 번역 표에서 사이드바 탭에만 쓰여 표의 영어를 Updates로 바꾼다.
 
+탭 11개·묶음 이름 4개가 되면 기본 창(1280×860 — 화면 높이 약 820px)에서 '고급 설정 보기'를 켰을 때 사이드바가 넘쳐, 아래 묶음(`#sidebar-foot`, sticky)이 마지막 탭들을 가린다(결과 알림이 뜨면 더). 탭 버튼·묶음 이름의 세로 여백을 줄이고(버튼 높이 37 → 29px, 글자 13px 그대로), 로고·업데이트 배너·탭 목록을 `#nav-list` 하나로 묶어 그 목록만 스크롤되게 한다 — 아래 묶음은 늘 다 보이고 탭을 가리지 않는다. 여백만 줄여서는 2줄 알림이 뜬 상태가 들어가지 않는다(Step 3의 측정값).
+
 **Files:**
-- Modify: `OpenMascotAI_Server/Ui/web/index.html` (사이드바 순서·이름·묶음, 주석 두 줄)
+- Modify: `OpenMascotAI_Server/Ui/web/index.html` (사이드바 순서·이름·묶음, 로고·탭 목록을 `#nav-list`로 묶기, `.nav-spacer` 삭제, 주석 두 줄)
+- Modify: `OpenMascotAI_Server/Ui/web/css/style.css` (`#nav-list` — 탭 목록만 스크롤, 탭 버튼·묶음 이름 세로 여백)
 - Modify: `OpenMascotAI_Server/Ui/web/js/main.js` (`localizeSidebar`, 부팅)
 - Modify: `scripts/docs/shoot_server.py` (`TABS` 순서)
 - Modify: `OpenMascotAI_Server/Ui/web/i18n/en.json` (도구)
@@ -4709,7 +4792,7 @@ def test_sidebar_groups_and_names_follow_the_spec():
     [관리] 다운로드·기기 연결·데이터·업데이트·정보 · [고급] 기록·진단. 묶음 이름은 누를 수 없는 머리글(.nav-cap)이고 탭 id는 그대로다.
     탭 '다운로드'·묶음 '대화'는 다른 곳의 같은 말과 영어가 달라 main.js가 번역 표를 올린 직후 문맥 번역으로 다시 쓴다."""
     html = _index_html()
-    nav = html[html.index('<nav id="sidebar">'):html.index('<div class="nav-spacer">')]
+    nav = html[html.index('<nav id="sidebar">'):html.index('<div id="sidebar-foot">')]
     items = re.findall(r'<(?:button class="nav-btn[^"]*" data-tab="([a-z0-9_]+)"[^>]*|div class="nav-cap"[^>]*)>([^<]+)<', nav)
     assert items == [
         ("monitoring", "홈"), ("", "캐릭터"), ("character", "캐릭터"), ("memory", "기억"),
@@ -4718,6 +4801,17 @@ def test_sidebar_groups_and_names_follow_the_spec():
         ("about", "정보"), ("", "고급"), ("logs", "기록·진단"),
     ]
     assert "About Me" not in nav and '<div class="nav-cap" id="nav-cap-chat">대화</div>' in nav
+    # 기본 창(1280×860)에서 아래 묶음이 탭을 가리지 않게 — 로고·탭 목록은 #nav-list 하나 안에 있고 그 목록만 스크롤된다
+    lst = html[html.index('<div id="nav-list">'):html.index('<div id="sidebar-foot">')]
+    assert 'id="logo"' in lst and 'data-tab="monitoring"' in lst and 'data-tab="logs"' in lst and "nav-spacer" not in html
+    css = _read_css("style.css")
+
+    def rule(selector):
+        return re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css).group(1)
+
+    assert "overflow-y: auto" in rule("#nav-list") and "min-height: 0" in rule("#nav-list") and ".nav-spacer" not in css
+    pad = re.search(r"padding:\s*(\d+)px", rule(".nav-btn"))
+    assert pad and int(pad.group(1)) >= 5 and "font-size: 13px" in rule(".nav-btn"), "탭 버튼은 글자 13px·높이 28px 이상(위아래 여백 5px 이상)"
     main = _read("main.js")
     body = _fn_body(main, "function localizeSidebar(")
     for needle in ('t("다운로드", { ctx: "사이드바 탭" })', 't("대화", { ctx: "사이드바 묶음" })', '"#nav-cap-chat"',
@@ -4758,10 +4852,17 @@ Expected: FAIL — 두 테스트 모두 `AssertionError`(지금 사이드바는 
   <!-- ── 사이드바: 로고·업데이트 배너(tabs/update.js)·묶음 이름(.nav-cap)·탭 버튼(data-tab = section id 접미)·고급 설정 보기(view.js)·언어/적용/종료(main.js) ── -->
 ```
 
-(2) 탭 버튼 — 순서·이름·묶음 —
+(2) 탭 목록 — 로고·업데이트 배너·탭 버튼을 `#nav-list`로 묶고(이 목록만 스크롤된다), 순서·이름·묶음을 바꾸고, 빈 간격 `.nav-spacer`는 지운다(남는 높이는 `#nav-list`가 채운다) —
 
 바꾸기 전:
 ```html
+  <nav id="sidebar">
+    <img id="logo" src="img/openmascotai_mark.png" alt="OpenMascotAI">
+    <div id="update-banner" class="hidden">
+      <span>새 버전 <b id="update-banner-ver"></b></span>
+      <button id="update-banner-go" class="accent">업데이트 탭</button>
+      <button id="update-banner-close" title="이번 세션 동안 숨김">✕</button>
+    </div>
     <button class="nav-btn active" data-tab="monitoring">모니터링</button>
     <button class="nav-btn" data-tab="llm">LLM</button>
     <button class="nav-btn" data-tab="ttsfilter">음성·감정·검색</button>
@@ -4772,24 +4873,41 @@ Expected: FAIL — 두 테스트 모두 `AssertionError`(지금 사이드바는 
     <button class="nav-btn" data-tab="sql">DB</button>
     <button class="nav-btn" data-tab="update">업데이트</button>
     <button class="nav-btn" data-tab="about">About Me</button>
+    <!-- 고급 전용 묶음 — '고급 설정 보기'를 켰을 때만 보인다(data-level="advanced" — js/view.js·style.css, 스펙 2026-10-13 control-panel-ui §2) -->
+    <div class="nav-cap" data-level="advanced">고급</div>
+    <button class="nav-btn" data-tab="logs" data-level="advanced">기록·진단</button>
+    <div class="nav-spacer"></div>
 ```
 바꾼 뒤:
 ```html
-    <!-- 탭 구성(스펙 2026-10-13 control-panel-ui §2) — 묶음 이름(.nav-cap)은 누를 수 없는 머리글이다. 탭 id(data-tab)는 예전 그대로:
-         홈=monitoring, 대화 모델=llm, 목소리·듣기=ttsfilter(음성 인식 포함), 다운로드=library, 데이터=sql, 정보=about -->
-    <button class="nav-btn active" data-tab="monitoring">홈</button>
-    <div class="nav-cap">캐릭터</div>
-    <button class="nav-btn" data-tab="character">캐릭터</button>
-    <button class="nav-btn" data-tab="memory">기억</button>
-    <div class="nav-cap" id="nav-cap-chat">대화</div>
-    <button class="nav-btn" data-tab="llm">대화 모델</button>
-    <button class="nav-btn" data-tab="ttsfilter">목소리·듣기</button>
-    <div class="nav-cap">관리</div>
-    <button class="nav-btn" data-tab="library">다운로드</button>
-    <button class="nav-btn" data-tab="devices">기기 연결</button>
-    <button class="nav-btn" data-tab="sql">데이터</button>
-    <button class="nav-btn" data-tab="update">업데이트</button>
-    <button class="nav-btn" data-tab="about">정보</button>
+  <nav id="sidebar">
+    <!-- 위쪽(로고·업데이트 배너·탭 목록)만 스크롤된다 — 아래 묶음(#sidebar-foot)은 늘 다 보이고 탭 버튼을 가리지 않는다(style.css #nav-list) -->
+    <div id="nav-list">
+      <img id="logo" src="img/openmascotai_mark.png" alt="OpenMascotAI">
+      <div id="update-banner" class="hidden">
+        <span>새 버전 <b id="update-banner-ver"></b></span>
+        <button id="update-banner-go" class="accent">업데이트 탭</button>
+        <button id="update-banner-close" title="이번 세션 동안 숨김">✕</button>
+      </div>
+      <!-- 탭 구성(스펙 2026-10-13 control-panel-ui §2) — 묶음 이름(.nav-cap)은 누를 수 없는 머리글이다. 탭 id(data-tab)는 예전 그대로:
+           홈=monitoring, 대화 모델=llm, 목소리·듣기=ttsfilter(음성 인식 포함), 다운로드=library, 데이터=sql, 정보=about -->
+      <button class="nav-btn active" data-tab="monitoring">홈</button>
+      <div class="nav-cap">캐릭터</div>
+      <button class="nav-btn" data-tab="character">캐릭터</button>
+      <button class="nav-btn" data-tab="memory">기억</button>
+      <div class="nav-cap" id="nav-cap-chat">대화</div>
+      <button class="nav-btn" data-tab="llm">대화 모델</button>
+      <button class="nav-btn" data-tab="ttsfilter">목소리·듣기</button>
+      <div class="nav-cap">관리</div>
+      <button class="nav-btn" data-tab="library">다운로드</button>
+      <button class="nav-btn" data-tab="devices">기기 연결</button>
+      <button class="nav-btn" data-tab="sql">데이터</button>
+      <button class="nav-btn" data-tab="update">업데이트</button>
+      <button class="nav-btn" data-tab="about">정보</button>
+      <!-- 고급 전용 묶음 — '고급 설정 보기'를 켰을 때만 보인다(data-level="advanced" — js/view.js·style.css, 스펙 2026-10-13 control-panel-ui §2) -->
+      <div class="nav-cap" data-level="advanced">고급</div>
+      <button class="nav-btn" data-tab="logs" data-level="advanced">기록·진단</button>
+    </div>
 ```
 
 (3) 정보 탭 구역 주석 —
@@ -4801,6 +4919,74 @@ Expected: FAIL — 두 테스트 모두 `AssertionError`(지금 사이드바는 
 바꾼 뒤:
 ```html
     <!-- ── 탭: 정보(About — 정적) ── -->
+```
+
+`OpenMascotAI_Server/Ui/web/css/style.css` 두 군데 — 탭 목록만 스크롤, 탭 버튼·묶음 이름 세로 여백.
+
+측정(Chromium, 화면 1280×820 = 기본 창 1280×860의 안쪽, '고급 설정 보기' 켬 — 계획 검증 때 ec937854 복사본에 Task 3~9를 적용해 쟀다. '가림'은 '기록·진단' 버튼 아래 끝이 아래 묶음 위 끝보다 내려간 길이):
+
+| 상태 | 고치기 전(사이드바 전체가 스크롤, 아래 묶음 sticky) | 고친 뒤 |
+|---|---|---|
+| 알림 없음 | ko 141px·en 159px 넘침 — 가림 121·139px | 넘침 없음, 탭 목록도 스크롤 없음(ko 21.8px·en 3.8px 남음) |
+| 실패 알림 2줄 | ko 199px·en 217px 넘침 — 가림 179·197px | 사이드바는 넘치지 않고 아래 묶음(ko 296px·en 314px)이 다 보인다. 탭 목록만 ko 40px·en 58px 스크롤 |
+| 실패 알림 2줄 + [변경 취소] | ko 242px·en 260px 넘침 | 탭 목록만 ko 83px·en 101px 스크롤 |
+
+탭 버튼 37 → 29px(글자 13px 그대로), 묶음 이름 16.5 → 14.3px(위 여백 10 → 6px), 탭 사이 4 → 2px. 여백만 줄이고 목록을 따로 스크롤시키지 않으면 2줄 알림에서 ko 52px·en 70px가 여전히 넘치고(버튼을 27px까지 줄여도 30·48px), 그만큼 아래 묶음이 탭을 가린다 — 그래서 탭 목록만 스크롤되게 한다. '고급 설정 보기'를 끄면(탭 10개·묶음 이름 3개) 2줄 알림까지 ko는 다 들어가고 en은 목록이 5px 스크롤된다.
+
+(4) 빈 간격 규칙 자리에 `#nav-list`, 묶음 이름 여백 —
+
+바꾸기 전:
+```css
+.nav-spacer { flex: 1 1 auto; min-height: 12px; }
+
+/* 사이드바 묶음 이름(스펙 2026-10-13 control-panel-ui §2 — 캐릭터·대화·관리·고급) — 누를 수 없는 작은 머리글.
+   '고급' 묶음은 data-level="advanced"라 '고급 설정 보기'를 켰을 때만 보인다 */
+.nav-cap {
+  margin: 10px 12px 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .3px;
+}
+```
+바꾼 뒤:
+```css
+/* 사이드바 위쪽(로고·업데이트 배너·탭 목록) — 이 목록만 스크롤된다. 탭 11개·묶음 이름 4개('고급 설정 보기' 켬)에 결과 알림까지
+   뜨면 기본 창(1280×860)에서도 넘치는데, 사이드바 전체가 스크롤되면 아래 묶음(#sidebar-foot, sticky)이 마지막 탭들을 가렸다.
+   목록을 따로 스크롤시키면 아래 묶음은 늘 다 보이고 탭 버튼을 가리지 않는다. 좌우를 사이드바 끝까지 넓혀 스크롤 막대가 가장자리에 붙는다 */
+#nav-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -10px;
+  padding: 0 10px;
+  overflow-y: auto;
+}
+#nav-list > * { flex-shrink: 0; }
+
+/* 사이드바 묶음 이름(스펙 2026-10-13 control-panel-ui §2 — 캐릭터·대화·관리·고급) — 누를 수 없는 작은 머리글.
+   '고급' 묶음은 data-level="advanced"라 '고급 설정 보기'를 켰을 때만 보인다 */
+.nav-cap {
+  margin: 6px 12px 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .3px;
+  line-height: 1.3;
+}
+```
+
+(5) 탭 버튼 높이 —
+
+바꾸기 전:
+```css
+  padding: 9px 12px;
+```
+바꾼 뒤:
+```css
+  padding: 5px 12px;               /* 높이 29px(글자 13px) — 누르기 쉬운 28px 이상을 지키면서 탭 11개·묶음 이름 4개가 기본 창에 들어가게 */
 ```
 
 - [ ] **Step 4: `main.js` — 문맥 번역**
@@ -4906,7 +5092,7 @@ Expected: `[]`
 - [ ] **Step 7: 테스트가 통과하는지 확인**
 
 Run(`OpenMascotAI_Server` 폴더에서): `$PY -m pytest tests/manager/test_web_ui_static.py -q`
-Expected: PASS — `110 passed`
+Expected: PASS — `111 passed`
 
 Run(저장소 루트): `$PY -m pytest scripts/docs scripts/i18n -q`
 Expected: PASS — `68 passed`
@@ -4914,8 +5100,8 @@ Expected: PASS — `68 passed`
 - [ ] **Step 8: 커밋**
 
 ```bash
-git add OpenMascotAI_Server/Ui/web/index.html OpenMascotAI_Server/Ui/web/js/main.js scripts/docs/shoot_server.py OpenMascotAI_Server/Ui/web/i18n/en.json OpenMascotAI_Server/tests/manager/test_web_ui_static.py
-git commit -m "feat(web): 사이드바 묶음·새 탭 이름(홈·대화 모델·목소리·듣기·다운로드·데이터·정보) — 스펙 2026-10-13 control-panel-ui §2, 다운로드·대화는 문맥 번역
+git add OpenMascotAI_Server/Ui/web/index.html OpenMascotAI_Server/Ui/web/css/style.css OpenMascotAI_Server/Ui/web/js/main.js scripts/docs/shoot_server.py OpenMascotAI_Server/Ui/web/i18n/en.json OpenMascotAI_Server/tests/manager/test_web_ui_static.py
+git commit -m "feat(web): 사이드바 묶음·새 탭 이름(홈·대화 모델·목소리·듣기·다운로드·데이터·정보) — 스펙 2026-10-13 control-panel-ui §2, 다운로드·대화는 문맥 번역, 탭 목록만 스크롤(기본 창에서 아래 묶음이 탭을 가리지 않게)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
@@ -4929,7 +5115,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 - [ ] **Step 1: 웹 계약 테스트**
 
 Run(`OpenMascotAI_Server` 폴더에서): `$PY -m pytest tests/manager/test_web_ui_static.py -q`
-Expected: PASS — `110 passed`(1단계 끝 102 + 이 단계 새 테스트 8)
+Expected: PASS — `111 passed`(1단계 끝 102 + Task 1 뒤에 더한 이름 import 검사 1(aec843cd) + 이 단계 새 테스트 8)
 
 - [ ] **Step 2: 서버 테스트 전체**
 
@@ -4955,6 +5141,7 @@ Run(저장소 루트, 백그라운드): `$PY scripts/docs/run_manager.py --port 
 - 기기 연결: '다른 기기에서 접속' 카드(방화벽 여는 방법 ↗·접속 토큰)와 '연결된 기기'(캐릭터 앱이 붙어 있으면 이름·종류·접속 시각, 없으면 "연결된 기기 없음").
 - `http://127.0.0.1:3990/?view=advanced` — '고급'·'기록·진단'이 보이고, 그 탭에 진단·System 로그·LLM 로그·GPU 사용량·(API 모드면) API 사용량·웹 검색 시험이 있다. [진단 정보 복사]를 누르면 System 로그에 "진단 정보를 복사했습니다" 줄, [진단 묶음 저장]은 미리보기 창(Esc로 닫는다 — 저장하지 않는다). 결과 알림 글을 누르면 '기록·진단'으로 간다.
 - `http://127.0.0.1:3990/?view=advanced&lang=en` — 사이드바가 Home · Character(묶음) Character · Memory · Chat(묶음) Chat model · Voice & listening · Manage(묶음) Downloads · Connected devices · Data · Updates · About · Advanced(묶음) Logs & diagnostics 순서이고, 아래 스위치 이름은 Show advanced(1단계).
+- 창 크기 1280×860(기본)·`?view=advanced`: 사이드바 아래 묶음(설명서 링크~[프로그램 종료])이 늘 다 보이고 탭 버튼을 가리지 않는다. 범위 밖 숫자를 넣고 [설정 적용]을 눌러 빨간 알림을 띄워도(저장되지 않는다) 아래 묶음은 그대로이고 탭 목록만 스크롤된다.
 - 바꿔 본 칸이 있으면 [변경 취소]로 버린다. `curl -s http://127.0.0.1:3990/api/ui-view`는 여전히 처음 값(주소창 `?view=`는 저장하지 않는다).
 
 - [ ] **Step 5: 기준치 측정(정보용)**
@@ -4966,7 +5153,7 @@ Run(저장소 루트):
 Expected: 종료 코드 1(위반 있음 — 탭 안 문구는 4·7단계에서 바뀐다). 종료 코드 2(`수집 실패 (…)` 한 줄)는 검사를 못 한 것이다 — 3990 서버가 떠 있고 첫 화면이 다 그려지는지 확인해 한 번 더 돌리고, 그래도 2면 멈추고 그 줄을 보고한다. 1이면 마지막 줄 `검사 N개 · 위반 M건`과, 위반을 `where`·규칙별로 센 표를 보고에 적는다:
 `$PY -c "import json,collections,sys; sys.path.insert(0,'scripts/ui'); import check_simple_view as c; items=json.load(open('.superpowers/ui-audit/baseline-phase2.json',encoding='utf-8')); vs=c.check_items(items,c.load_terms()); print(collections.Counter(v.where for v in vs).most_common()); print(collections.Counter(v.rule_id for v in vs).most_common(15))"`
 
-참고 — 1단계 끝 실측(`.superpowers/ui-audit/baseline-phase1.json`, 이 PC의 실제 설정·모델): `검사 722개 · 위반 267건`. 계획을 검증할 때 03a03fe2 복사본(모델·설정이 없는 빈 데이터)에서 같은 수집기로 잰 값은 1단계 끝 `검사 754개 · 위반 285건` → 이 단계 뒤 `검사 710개 · 위반 227건`이었다 — `sidebar` 8건(About Me·LLM·DB 등) → 0건, `tab/monitoring` 90건 → 27건(로그·GPU·API 사용량이 고급 탭으로), `tab/devices` 19건이 새로 생기고, `tab/asr` 8건은 목소리 탭으로 합쳐지되 웹 검색 시험이 고급 탭으로 빠져 `tab/ttsfilter`는 23건 → 25건. 실제 값은 GPU·모델·설정에 따라 다르다 — `baseline-phase1.json`과 이 파일의 `where`별 수를 나란히 적는다. 모인 `where`에 `tab/devices`가 있고 `tab/asr`·`tab/logs`는 없어야 한다(묶음 이름 `.nav-cap`은 탭으로 세지 않고 사이드바 글로만 모인다 — 수집기는 `#sidebar .nav-btn`만 탭으로 돈다).
+참고 — 1단계 끝 실측(`.superpowers/ui-audit/baseline-phase1.json`, 이 PC의 실제 설정·모델): `검사 722개 · 위반 267건`. 계획을 검증할 때 모델·설정이 없는 빈 데이터로 같은 수집기를 돌린 값은 1단계 끝(03a03fe2 복사본) `검사 754개 · 위반 285건` → 이 단계 뒤(ec937854 복사본에 Task 3~9) `검사 710개 · 위반 227건`이었다 — `sidebar` 8건(About Me·LLM·DB 등) → 0건, `tab/monitoring` 90건 → 27건(로그·GPU·API 사용량이 고급 탭으로), `tab/devices` 19건이 새로 생기고, `tab/asr` 8건은 목소리 탭으로 합쳐지되 웹 검색 시험이 고급 탭으로 빠져 `tab/ttsfilter`는 23건 → 25건. 실제 값은 GPU·모델·설정에 따라 다르다 — `baseline-phase1.json`과 이 파일의 `where`별 수를 나란히 적는다. 모인 `where`에 `tab/devices`가 있고 `tab/asr`·`tab/logs`는 없어야 한다(묶음 이름 `.nav-cap`은 탭으로 세지 않고 사이드바 글로만 모인다 — 수집기는 `#sidebar .nav-btn`만 탭으로 돈다).
 
 - [ ] **Step 6: 관리 서버 끄기**
 
@@ -4986,9 +5173,10 @@ Step 4에서 띄운 관리 서버를 끈다. 창 없이 띄운 `run_manager.py`�
 - '연결된 기기' 카드는 이름·종류·접속 시각(주소는 줄 풍선), 기기 이름에 `data-user-text`. 홈 "접속:" 줄과 같은 `/api/server/runtime`을 이 탭이 보일 때만 5초마다 읽는다.
 - 로컬/API 카드는 대화 모델 탭 맨 위 하나(두 화면 위), '대화 기능' 카드는 두 화면 아래 하나. 카드 제목은 스펙 이름('어디서 대화를 처리할까요?'·'대화 기능'·'웹 검색 시험'·'연결된 기기'), 칸 문구와 버튼 이름('로컬'·'API'·'RAG 테스트' 등)은 4단계까지 그대로.
 - 음성 인식은 목소리 탭 구역 안 정적 자리 둘(`#ttsfilter-root`·`#asr-root`)에 그린다(등록 순서에 기대지 않는다). `main.js`의 `NAV_OF = { asr: "ttsfilter" }`가 탭 점·막힌 칸 옮기기·초기화 실패 보고를, 실패 카드는 `#<이름>-root`가 있으면 그 자리를 쓴다.
-- 버튼이 숨은 탭(고급 끔)은 `showTab`이 열지 않고 `false`를 돌려준다 — `showTab`을 거치는 길(새로 읽은 뒤 복귀·적용을 막은 칸으로 옮기기·첫 API 전환 안내·부팅 실패 카드)은 모두 숨은 탭을 열지 않는다. 새로 읽은 뒤 복귀가 `logs`를 가리키면 홈에 머물고, 적용을 막은 칸이 숨은 탭에 있으면 탭을 옮기지도 칸을 펼치지도 않고 사유만 로그·알림에 남긴다(이 단계에서는 숨은 탭에 `validateConfig`가 없어 대비용이다). 결과 알림 글은 '기록·진단'이 보일 때만 그 탭으로, 아니면 예전처럼 모니터링으로 간다.
+- 버튼이 숨은 탭(고급 끔)은 `showTab`이 열지 않고 `false`를 돌려준다 — `showTab`을 거치는 길(새로 읽은 뒤 복귀·적용을 막은 칸으로 옮기기·첫 API 전환 안내·부팅 실패 카드)은 모두 숨은 탭을 열지 않는다. 새로 읽은 뒤 복귀가 `logs`를 가리키면 홈에 머물고, 적용을 막은 칸이 숨은 탭에 있으면 탭을 옮기지도 칸을 펼치지도 않고 사유만 로그·알림에 남긴다(이 단계에서는 숨은 탭에 `validateConfig`가 없어 대비용이다). 결과 알림 글은 '기록·진단'이 보일 때만 그 탭으로, 아니면 예전처럼 모니터링으로 간다. 글 풍선도 같은 판정이다 — 보일 때만 이동 안내, 숨었으면 `title`을 지워 `#result-notice`의 전체 문구 풍선이 보이고, 알림이 떠 있는 채로 보기를 전환해도(`oma:view-changed`) 따라간다.
 - 설명서 링크: `devices`·`logs` → `server/monitoring`(덩어리 3 전까지), `asr` 삭제(목소리 탭은 `server/tts-filter-rag`).
-- 촬영 스크립트: 탭 목록을 `index.html`과 대조하는 테스트로 바꾸고, 주소창 `?view=simple`로 찍되 고급 전용 탭(`ADVANCED_TABS`)만 그 장면에서 `<body>.show-advanced`를 붙였다 뗀다(사용자 설정은 저장하지 않는다).
+- 사이드바: 로고·업데이트 배너·탭 목록을 `#nav-list` 하나로 묶어 그 목록만 스크롤된다(아래 묶음은 늘 보이고 탭을 가리지 않는다). 탭 버튼 29px(글자 13px)·묶음 이름 위 여백 6px·탭 사이 2px. 여백만 줄여서는 기본 창(1280×860)에 2줄 알림까지 들어가지 않아(Task 9의 측정값) 스크롤을 택했다 — 로고를 64px로 줄이고 아래 묶음 줄 간격(설명서 링크·스위치·언어 토글의 아래 여백 8 → 2px)까지 좁히면 2줄 알림도 들어가지만(ko 24px·en 6px 남음) 디자인 결정이라 하지 않았다.
+- 촬영 스크립트: 탭 목록을 `index.html`과 대조하는 테스트로 바꾸고, 주소창 `?view=simple`로 찍되 고급 전용 탭(`ADVANCED_TABS`)만 그 장면에서 `js/view.js` `setAdvanced`로 '고급 설정 보기'를 켰다 끈다(사이드바 스위치도 켜진 모습으로 찍힌다 — `?view=simple|advanced` 지정 창이라 저장되지 않고, 지정 창이 아니면 던져서 촬영을 멈춘다).
 - 영어 이름: 정적 HTML 번역에 문맥이 없어 '다운로드'(버튼 Download와 충돌)·묶음 '대화'(대화 내보내기 칸 Conversation과 충돌)는 `main.js` `localizeSidebar()`가 문맥 번역으로 다시 쓰고, '업데이트'는 웹 표에서 사이드바에만 쓰여 표의 영어를 Updates로 바꿨다. 카드 제목 영어: Diagnostics · Web search test · Currently connected · Where should conversations be processed? · Chat features.
 
 ## 이 단계가 하지 않는 것(다음 단계)
