@@ -751,10 +751,11 @@ def test_exit_button_confirms_what_would_be_lost_before_rebase():
 
 
 def test_sidebar_footer_sticks_to_the_bottom():
-    """U3: 설명서 링크·언어·설정 적용·변경 취소·종료 묶음은 창이 낮아도 보이게 사이드바 아래에 붙는다."""
+    """U3: 설명서 링크·고급 설정 보기·언어·설정 적용·변경 취소·종료 묶음은 창이 낮아도 보이게 사이드바 아래에 붙는다."""
     html = _index_html()
     foot = html[html.index('<div id="sidebar-foot">'):html.index("</nav>")]
-    for needle in ('id="docs-link"', 'id="lang-btn"', 'id="apply-btn"', 'id="revert-btn"', 'id="exit-btn"'):
+    for needle in ('id="docs-link"', 'id="view-btn"', 'id="lang-btn"', 'id="apply-btn"', 'id="revert-btn"',
+                   'id="exit-btn"'):
         assert needle in foot, f"하단 묶음에 {needle} 누락"
     css = _read_css("style.css")
     m = re.search(r"#sidebar-foot\s*\{([^}]*)\}", css)
@@ -1748,20 +1749,38 @@ def test_levels_cover_every_setting_key():
 
 
 def test_view_switch_contract():
-    """'고급 설정 보기'(스펙 2026-10-13 control-panel-ui §7) — 스위치는 언어 토글 바로 위, 바로 저장(/api/ui-view),
-    주소창 ?view= 지정 창은 저장하지 않음, 꺼져 있으면 CSS가 data-level="advanced"를 숨김, 부팅은 번역 표 다음."""
-    with open(os.path.join(WEB, "..", "index.html"), encoding="utf-8") as f:
-        html = f.read()
-    assert html.index('id="view-btn"') < html.index('id="lang-btn"'), "스위치는 언어 토글 바로 위"
-    assert "고급 설정 보기" in html
+    """'고급 설정 보기'(스펙 2026-10-13 control-panel-ui §7) — 스위치는 사이드바 맨 아래 묶음에서 설명서 링크와 언어 토글 사이,
+    바로 저장(/api/ui-view, 누른 순서대로 하나씩 — 실패하면 더 새 클릭이 없을 때만 서버가 가진 값으로 되돌림), 주소창 ?view=
+    지정 창은 저장하지 않음, 꺼져 있으면 CSS가 data-level="advanced"를 숨김, 부팅은 번역 표 다음·탭을 그리기 전."""
+    html = _index_html()
+    foot = html[html.index('<div id="sidebar-foot">'):html.index("</nav>")]
+    assert foot.index('id="docs-link"') < foot.index('id="view-btn"') < foot.index('id="lang-btn"'), \
+        "스위치는 설명서 링크와 언어 토글 사이"
+    start = foot.index('id="view-btn"')
+    btn = foot[start:foot.index("</button>", start)]
+    assert 'type="button"' in btn and 'aria-pressed="false"' in btn and "고급 설정 보기" in btn
     view = _read("view.js")
-    for needle in ('"/api/ui-view"', "export function viewFromQuery", '"show-advanced"', '"oma:view-changed"',
-                   "if (pinned) return;", "export async function load", "export function install"):
+    for needle in ("export function viewFromQuery", '"show-advanced"', '"oma:view-changed"', '"aria-pressed"',
+                   "export async function load", "export function install",
+                   'addEventListener("click", () => setAdvanced(!advanced))'):
         assert needle in view, f"view.js에 {needle} 누락"
+    assert re.search(r'if \(v === "simple"\) return false;\s*if \(v === "advanced"\) return true;', view), "?view= 해석"
+    load = view[view.index("export async function load"):view.index("export function setAdvanced")]
+    assert "pinned = true;" in load and "saved = advanced;" in load
+    body = view[view.index("export function setAdvanced"):view.index("export function install")]
+    assert body.index("if (pinned) return") < body.index('api.put("/api/ui-view"'), "지정 창은 저장하지 않는다"
+    assert re.search(r'api\.put\("/api/ui-view",\s*\{\s*advanced:\s*want\s*\}\)', body)
+    assert "queue = queue.then(" in body, "저장은 누른 순서대로 하나씩"
+    assert "if (advanced === want)" in body and "advanced = saved;" in body, "실패하면 더 새 클릭이 없을 때만 서버 값으로"
     css = _read_css("style.css")
     assert re.search(r'body:not\(\.show-advanced\)\s*\[data-level="advanced"\]\s*\{\s*display:\s*none\s*!important;', css), \
         "고급 항목 숨김 CSS 누락"
     main = _read("main.js")
     assert 'import * as view from "./view.js";' in main
-    assert main.index("await loadI18n()") < main.index("await view.load()"), "번역 표가 먼저"
-    assert "view.install()" in main and '"oma:view-changed"' in main
+    assert main.index("await loadI18n()") < main.index("await view.load()") < main.index("mod.init(state)"), \
+        "번역 표 다음, 탭을 그리기 전"
+    assert re.search(r"^\s*await view\.load\(\);", main, re.M) and re.search(r"^\s*view\.install\(", main, re.M)
+    assert main.index("await view.load()") < main.index("view.install("), "저장값을 읽은 뒤에 스위치를 받는다"
+    assert "view.install({ report })" in main, "저장 실패를 알리도록 report를 넘긴다"
+    at = main.index('"oma:view-changed"')
+    assert 'showTab("monitoring")' in main[at:at + 300]

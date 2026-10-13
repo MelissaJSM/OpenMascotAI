@@ -2,8 +2,9 @@
 // Ui/web/js/main.js
 // 관리 패널 웹 UI의 진입 모듈(index.html이 type="module"로 로드) — 탭 모듈 부팅, 사이드바 탭 전환,
 // 설정 적용 버튼(숫자 칸 검사 → PUT /api/config + 미적용 강조 + 재시작 확인창), 미적용 탭 점·변경 취소, 로컬↔API 모드 전환 요청,
-// 언어 토글, 프로그램 종료(확인창), 부팅 실패 카드·관리 서버 연결 끊김 배너. 설정 적용 결과와 새로 읽은 뒤의 안내는
-// 사이드바 결과 알림(notice.js, 보고서 U1)으로도 보인다. 탭 모듈은 main.js를 import하지 않는다(의존은 한 방향).
+// 언어 토글, '고급 설정 보기' 스위치 부팅(view.js), 프로그램 종료(확인창), 부팅 실패 카드·관리 서버 연결 끊김 배너.
+// 설정 적용 결과와 새로 읽은 뒤의 안내는 사이드바 결과 알림(notice.js, 보고서 U1)으로도 보인다. 탭 모듈은 main.js를
+// import하지 않는다(의존은 한 방향).
 // 재시작이 필요 없는 설정(보고서 F17): GET /api/config의 panel_only_keys로 바뀐 키(dirty.changedKeys)가 전부 관리 패널
 // 전용이면 [설정 적용] 둘째 줄을 "변경 있음 (바로 적용)"으로 보이고 재시작을 묻지 않는다 — 그때는 ?defer_restart=1로 저장해
 // 서버가 그래도 재시작을 요구하면(기동 시점 설정과 다른 키 등, restart_deferred) 저장 뒤에 묻는다. 관리 전용 칸 묶음
@@ -11,8 +12,9 @@
 // EN: Entry module of the web admin panel — boots every tab module (init/applyConfig), wires the
 //     sidebar tab switch, the Apply button (number-field check, then PUT /api/config with dirty highlight and
 //     restart confirm), per-tab dirty dots and "discard changes", the local↔API provider-mode request from the
-//     monitoring tab, the language toggle, Exit (with a confirm when something would be lost), the boot-failure card
-//     and the connection-lost banner. Apply results and post-reload notices also go to the sidebar notice.
+//     monitoring tab, the language toggle, the "show advanced settings" switch (view.js), Exit (with a confirm when
+//     something would be lost), the boot-failure card and the connection-lost banner. Apply results and post-reload
+//     notices also go to the sidebar notice.
 //     Panel-only settings (panel_only_keys) apply without a restart: the button says so, saves without asking and
 //     asks afterwards only when the server still reports a deferred restart; panel-only field groups get a badge.
 //     Tabs never import main.js; shared collectors are injected downward (dirty.install/trackTabs, llm.setConfigCollector).
@@ -527,15 +529,16 @@ function showTabFailure(name, err) {
 }
 
 /**
- * 부팅 순서 — i18n 표 → /api/state·/api/config → 탭 init/applyConfig → 상태 스냅샷 → dirty 기준선(전체·탭별) →
- * VRAM 추정용 수집 함수 주입 → 새로 읽기 전 탭 복귀 → WS 연결. WS는 맨 끝에 열어 첫 status 프레임이 탭 핸들러가
- * 다 등록된 뒤 오게 한다. 상태·설정을 못 읽으면 실패 카드로 끝나고, 탭 하나의 init 예외는 그 탭에만 카드를 띄운다.
+ * 부팅 순서 — i18n 표 → 설명서 링크 → '고급 설정 보기'(view.load) → /api/state·/api/config → 탭 init/applyConfig →
+ * 상태 스냅샷 → dirty 기준선(전체·탭별) → VRAM 추정용 수집 함수 주입 → 새로 읽기 전 탭 복귀 → WS 연결. WS는 맨 끝에 열어
+ * 첫 status 프레임이 탭 핸들러가 다 등록된 뒤 오게 한다. 상태·설정을 못 읽으면 실패 카드로 끝나고, 탭 하나의 init 예외는
+ * 그 탭에만 카드를 띄운다.
  */
 async function boot() {
   await loadI18n();            // 탭 DOM이 그려지기 전에 표를 올린다(스펙 §5-3)
   docs.install();              // 탭별 설명서 링크 — 언어만 있으면 되므로 설정 조회보다 먼저(조회 실패에도 링크는 산다)
-  view.install();              // '고급 설정 보기' 스위치(스펙 2026-10-13 control-panel-ui §7) — 누르면 바로 저장
-  await view.load();           // 저장값(또는 주소창 ?view=)으로 <body>.show-advanced를 맞춘다 — 탭을 그리기 전에
+  await view.load();           // '고급 설정 보기'(스펙 2026-10-13 control-panel-ui §7) — 저장값(또는 주소창 ?view=)으로 <body>.show-advanced를 맞춘다 — 탭을 그리기 전에
+  view.install({ report });    // 스위치 배선 — 읽은 뒤에 받는다(읽는 중 누른 것이 덮이지 않게). 누르면 바로 저장
   let state;
   let config;
   try {

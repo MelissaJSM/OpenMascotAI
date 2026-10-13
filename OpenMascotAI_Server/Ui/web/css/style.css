@@ -171,7 +171,7 @@ a { color: var(--accent); }
 .view-toggle.on .view-switch { background: var(--accent); border-color: var(--accent); }
 .view-toggle.on .view-switch::after { left: 13px; background: #fff; }
 
-/* 고급 항목 — '고급 설정 보기'가 꺼져 있으면 숨긴다(스펙 2026-10-13 user-centered-ui §4-2). 탭 버튼·카드·칸 어디에나 data-level="advanced"를 붙인다 */
+/* 고급 항목 — '고급 설정 보기'가 꺼져 있으면 숨긴다(스펙 2026-10-13 user-centered-ui §4-2). 탭 버튼·카드·칸 어디에나 data-level="advanced"를 붙인다. 인라인 display를 쓰는 요소도 숨도록 !important. */
 body:not(.show-advanced) [data-level="advanced"] { display: none !important; }
 
 .nav-btn {
@@ -200,7 +200,7 @@ body:not(.show-advanced) [data-level="advanced"] { display: none !important; }
   font-weight: 700;
 }
 
-/* 하단 전역 컨트롤 묶음(설명서 링크·언어·설정 적용·변경 취소·종료) — 사이드바가 넘쳐 스크롤돼도 아래에 붙어 보인다
+/* 하단 전역 컨트롤 묶음(설명서 링크·고급 설정 보기·언어·설정 적용·변경 취소·종료) — 사이드바가 넘쳐 스크롤돼도 아래에 붙어 보인다
    (보고서 U3: 1366×768 노트북에서 두 버튼이 스크롤 아래로 가던 문제). 배경을 칠해 밑으로 지나가는 탭 버튼을 가린다.
    사이드바 아래 안쪽 여백(14px)만큼 내려 붙이고 같은 만큼 안쪽 여백을 둬 스크롤 끝에서도 이음매가 보이지 않게 한다. */
 #sidebar-foot {
