@@ -1732,13 +1732,16 @@ def test_firewall_guide_link_wiring():
 
 def test_levels_cover_every_setting_key():
     """설정 키마다 화면 단계(basic·advanced·internal)가 꼭 하나 — 새 설정을 넣고 분류를 빼먹으면 실패한다
-    (스펙 2026-10-13 control-panel-ui §7·§9-2). 단계 값이 셋 밖이면 정규식에 안 잡혀 '빠짐'으로 보인다."""
+    (스펙 2026-10-13 control-panel-ui §7·§9-2). 단계 값이 셋 밖이거나 쉼표가 빠지면 표 형식 검사가 먼저 실패한다."""
     from Core.manager import config_service
     src = _read("levels.js")
     m = re.search(r"export const LEVELS = \{(.*?)\n\};", src, flags=re.S)
     assert m, "LEVELS 표를 찾을 수 없음"
     body = re.sub(r"//[^\n]*", "", m.group(1))
-    keys = re.findall(r"([A-Z][A-Z0-9_]*)\s*:\s*\"(?:basic|advanced|internal)\"", body)
+    entry = r"([A-Z][A-Z0-9_]*)\s*:\s*\"(?:basic|advanced|internal)\""
+    assert re.fullmatch(rf"\s*(?:{entry}\s*,\s*)*(?:{entry}\s*)?", body), (
+        "LEVELS 표 형식 오류 — 항목마다 KEY: \"basic|advanced|internal\", 꼴(쉼표 빠짐·따옴표·소문자 접두·/* */ 주석 확인)")
+    keys = re.findall(entry, body)
     assert len(keys) == len(set(keys)), "LEVELS에 같은 키가 두 번 있음"
     expected = set(config_service.SETTING_APPLY)
-    assert set(keys) == expected, (f"빠짐 {sorted(expected - set(keys))} / 남음 {sorted(set(keys) - expected)}")
+    assert set(keys) == expected, (f"빠짐 {sorted(expected - set(keys))} / 남음 {sorted(set(keys) - expected)} — Ui/web/js/levels.js에 단계를 넣으세요")

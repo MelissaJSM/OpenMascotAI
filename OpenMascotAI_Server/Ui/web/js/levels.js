@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/levels.js
-// 서버 설정 키의 화면 단계(스펙 2026-10-13 control-panel-ui §7) — "basic"(기본 화면에서 고친다)·"advanced"('고급 설정 보기'를
+// 서버 설정 키의 화면 단계(스펙 2026-10-13 control-panel-ui §7) — "basic"(기본 화면의 칸·스위치·목록이 바꾸는 값)·"advanced"('고급 설정 보기'를
 // 켜야 보이는 칸이거나 데이터 표에서만 고치는 값)·"internal"(프로그램이 스스로 기록하는 값, 화면에 칸이 없다).
 // 키는 Core/manager/config_service.py의 SETTING_APPLY와 1:1이다 — 웹 계약 테스트 test_levels_cover_every_setting_key가
 // 대조하므로 새 설정을 넣으면 여기에도 단계를 넣는다. 카드·칸을 숨기는 일은 이 표가 아니라 DOM의 data-level="advanced"와
@@ -19,7 +19,7 @@ export const LEVELS = {
   LOCATION: "basic", LOCATION_MODEL: "basic", MMPROJ_PATH: "basic", MTP_PATH: "basic", LORA_PATH: "basic",
   MTP_ENABLED: "advanced", SWA_FULL: "advanced", BACKEND: "advanced", SPLIT_MODE: "advanced", CACHE_QUANT: "advanced",
   GPU_INDEX: "advanced", GPU_SPLIT: "advanced", GPU_LAYERS: "advanced", CPU_THREADS: "advanced", CONTEXT: "advanced",
-  GPU_DEVICES: "internal",
+  GPU_DEVICES: "internal",  // 저장 시점의 그래픽카드 목록 기록 — 관리 패널이 스스로 쓴다
   // 샘플링
   LLM_TEMPERATURE: "advanced", LLM_TOP_K: "advanced", LLM_TOP_P: "advanced", LLM_MIN_P: "advanced",
   LLM_REPETITION_PENALTY: "advanced", LLM_PRESENCE_PENALTY: "advanced", LLM_FREQUENCY_PENALTY: "advanced",
@@ -31,7 +31,7 @@ export const LEVELS = {
   LLM_PROVIDER_MODE: "basic", API_PRESET: "basic", API_MODEL: "basic",
   API_BASE_URL: "advanced", API_CONTEXT_TOKENS: "advanced", API_PRICE_INPUT: "advanced", API_PRICE_OUTPUT: "advanced",
   API_PRICE_CACHE: "advanced", API_DAILY_TOKEN_BUDGET: "advanced",
-  // 화면 관찰(리얼톡) 조정값 — 데이터 표에서만 고친다
+  // 화면 관찰(리얼톡) 조정값 — 시간당 호출 상한만 외부 서비스 '관찰 비용 가드' 칸, 나머지는 데이터 표에서만 고친다
   OBSERVE_API_CALLS_PER_HOUR: "advanced", OBSERVE_HASH_THRESHOLD: "advanced", OBSERVE_TEMPERATURE: "advanced",
   OBSERVE_SPEAK_COOLDOWN_SEC: "advanced", OBSERVE_SPEAK_MAX_PER_HOUR: "advanced", OBSERVE_DYNAMIC_PASS_COUNT: "advanced",
   OBSERVE_DYNAMIC_COOLDOWN_SEC: "advanced",
@@ -43,5 +43,5 @@ export const LEVELS = {
 
 /** key의 화면 단계 — 표에 없으면 "advanced"(모르는 칸은 기본 화면에 내지 않는다). */
 export function levelOf(key) {
-  return LEVELS[key] || "advanced";
+  return Object.prototype.hasOwnProperty.call(LEVELS, key) ? LEVELS[key] : "advanced";
 }
