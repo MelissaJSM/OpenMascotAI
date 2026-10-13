@@ -87,7 +87,7 @@
     },
     {
       "ko": "'고급 설정 보기'를 저장하지 못했습니다: {0}",
-      "en": "Could not save 'Advanced settings': {0}",
+      "en": "Could not save 'Show advanced': {0}",
       "ctx": ""
     },
     {
@@ -1907,7 +1907,7 @@
     },
     {
       "ko": "고급 설정 보기",
-      "en": "Advanced settings",
+      "en": "Show advanced",
       "ctx": ""
     },
     {

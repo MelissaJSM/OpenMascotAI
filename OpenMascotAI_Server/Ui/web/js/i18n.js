@@ -122,7 +122,7 @@ export function localizeDom(root) {
 }
 
 /** 주소창 ?lang= 값 — "ko"·"en"이면 그 값, 그 밖(없음 포함)이면 "". 그 창에서만 쓰고 저장하지 않는다
- *  (스펙 2026-10-13 control-panel-ui §7 — 검사·촬영용. 지정 창에서 언어 토글을 누르면 저장하지 않고 주소창 지정만 바꾼다 — view.js의 ?view=와 같다). */
+ *  (스펙 2026-10-13 control-panel-ui §7 — 검사·촬영용. 지정 창에서 언어 토글을 누르면 저장하지 않고 주소창 지정만 바꾼다 — 저장하지 않는 점은 view.js의 ?view=와 같다). */
 export function langFromQuery(search) {
   const v = new URLSearchParams(search || "").get("lang");
   return v === "ko" || v === "en" ? v : "";

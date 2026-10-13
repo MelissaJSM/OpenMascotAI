@@ -423,7 +423,7 @@ document.getElementById("lang-btn").addEventListener("click", async () => {
   const next = language() === "en" ? "ko" : "en";
   if (dirty.isDirty() && !confirm(t("적용하지 않은 설정 변경이 사라집니다. 언어를 바꿀까요?"))) return;
   if (langFromQuery(location.search)) {
-    // 주소창 ?lang= 지정 창(검사·촬영용) — 저장하지 않고 주소창 지정만 바꿔 새로 읽는다(view.js의 ?view= 지정 창과 같은 규칙)
+    // 주소창 ?lang= 지정 창(검사·촬영용) — 저장하지 않고 주소창 지정만 바꿔 새로 읽는다(저장하지 않는 점은 view.js의 ?view= 지정 창과 같다)
     const url = new URL(location.href);
     url.searchParams.set("lang", next);
     history.replaceState(null, "", url);
