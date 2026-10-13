@@ -78,23 +78,29 @@ def parse_bearer(value) -> Optional[str]:
     return rest.strip() or None
 
 
-def strip_query_token(query: bytes) -> tuple:
-    """쿼리 문자열(바이트)에서 token= 항목을 모두 뺀다 → (첫 token 값 또는 None, 나머지 쿼리). 다른 항목은 원래 바이트
-    그대로 둔다(인코딩을 다시 하지 않는다). token 항목이 없으면 입력을 그대로 돌려준다."""
+def strip_query_key(query: bytes, key: str) -> tuple:
+    """쿼리 문자열(바이트)에서 key= 항목을 모두 뺀다 → (첫 값(unquote) 또는 None, 나머지 쿼리). 다른 항목은 원래 바이트 그대로
+    둔다(인코딩을 다시 하지 않는다). 항목이 없으면 입력 객체를 그대로 돌려준다. 접속 토큰(token=)과 기기 이름(name=)처럼
+    uvicorn 접근 로그에 찍히면 안 되는 값을 accept 전에 scope에서 지울 때 쓴다(스펙 2026-10-13 §5-4)."""
     if not query:
         return None, query or b""
     parts = query.split(b"&")
-    token, kept = None, []
+    first, kept = None, []
     for part in parts:
-        key, sep, value = part.partition(b"=")
-        if unquote_plus(key.decode("latin-1")) == TOKEN_QUERY_KEY:
-            if token is None:
-                token = unquote_plus(value.decode("latin-1")) if sep else ""
+        item_key, sep, item_value = part.partition(b"=")
+        if unquote_plus(item_key.decode("latin-1")) == key:
+            if first is None:
+                first = unquote_plus(item_value.decode("latin-1")) if sep else ""
             continue
         kept.append(part)
     if len(kept) == len(parts):
         return None, query
-    return token, b"&".join(kept)
+    return first, b"&".join(kept)
+
+
+def strip_query_token(query: bytes) -> tuple:
+    """쿼리 문자열(바이트)에서 token= 항목을 모두 뺀다 → (첫 token 값 또는 None, 나머지 쿼리) — strip_query_key(TOKEN_QUERY_KEY)."""
+    return strip_query_key(query, TOKEN_QUERY_KEY)
 
 
 def query_token(target) -> Optional[str]:

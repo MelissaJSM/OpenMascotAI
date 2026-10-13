@@ -632,7 +632,8 @@ async def speaker_delete():
 async def websocket_endpoint(websocket: WebSocket):
     """클라 WS 진입점. 보조 서비스가 준비될 때까지(최대 120s) 기다렸다가 accept — 안 되면 1013으로 거절.
     client_id는 쿼리스트링(재접속에도 같은 값), 없으면 임의 생성. name·kind(기기 이름·종류)도 쿼리에서 꺼내 등록부에 넘긴다 — 정리는
-    connection.clean_name·resolve_kind(스펙 2026-10-13 §5-4). 이후 수명은 ws_loop.run_connection이 맡는다.
+    connection.clean_name·resolve_kind(스펙 2026-10-13 §5-4). name은 accept 전에 scope 쿼리에서 지운다(uvicorn 접근 로그에 남지
+    않게 — 토큰과 같은 처리). 이후 수명은 ws_loop.run_connection이 맡는다.
     교차 출처 핸드셰이크는 여기까지 오기 전에 OriginGuardMiddleware가 1008로 닫는다(대기 없이)."""
     logger.info("⏳ Waiting for internal services to be ready before accepting WS...")
     is_ready = await wait_for_services(timeout=120)
@@ -643,7 +644,11 @@ async def websocket_endpoint(websocket: WebSocket):
         return
 
     client_id = websocket.query_params.get("client_id") or f"client-{uuid.uuid4().hex[:8]}"
-    await manager.connect(websocket, client_id,
-                          name=websocket.query_params.get("name") or "",
-                          kind=websocket.query_params.get("kind") or "")
+    name = websocket.query_params.get("name") or ""
+    kind = websocket.query_params.get("kind") or ""
+    # 기기 이름은 uvicorn 접근 로그('"WebSocket /ws?…" [accepted]'가 scope 쿼리를 그대로 찍는다)에 남지 않게 accept 전에 지운다 —
+    # 접속 토큰과 같은 처리. System 로그 끝 300줄이 진단 묶음에 들어가므로 이름을 로그에 남기지 않는다(스펙 2026-10-13 §3·§5-4).
+    _, rest = access_guard.strip_query_key(websocket.scope.get("query_string") or b"", "name")
+    websocket.scope["query_string"] = rest
+    await manager.connect(websocket, client_id, name=name, kind=kind)
     await run_connection(websocket, client_id)

@@ -1,6 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/server/test_ws_client_info.py
 # /ws 진입점이 쿼리의 name·kind를 등록부에 넘기는지(스펙 2026-10-13 §5-4). 접속 토큰 가드는 token 키만 지우므로 두 값은 남는다.
+# name은 accept 전에 scope 쿼리에서 지워 uvicorn 수락 로그에 남지 않는다(토큰과 같은 처리).
 # TestClient를 with 없이 써서 lifespan을 건너뛴다. run_connection은 등록 결과만 기록하고 바로 끝낸다.
 # ──────────────────────────────────────────────────────────────────────────────
 import pytest
@@ -40,3 +41,29 @@ def test_ws_without_name_or_kind_falls_back(seen):
         ws.receive_json()
     (s,) = [x for x in seen if x["client_id"] == "glass-abc"]
     assert s["name"] == "" and s["kind"] == "glass" and s["local"] is True
+
+
+@pytest.fixture()
+def queries(monkeypatch):
+    """run_connection이 받는 시점의 scope 쿼리 문자열을 기록한다 — uvicorn 접근 로그가 찍는 것과 같은 값."""
+    out = []
+
+    async def ready(timeout=120):
+        return True
+
+    async def fake_run(websocket, client_id):
+        out.append(websocket.scope.get("query_string", b"").decode())
+        app_mod.manager.disconnect(client_id, websocket)
+
+    monkeypatch.setattr(app_mod, "wait_for_services", ready)
+    monkeypatch.setattr(app_mod, "run_connection", fake_run)
+    return out
+
+
+def test_ws_name_is_removed_from_the_scope_query_before_accept(queries):
+    """기기 이름은 uvicorn 접근 로그('"WebSocket /ws?…" [accepted]')에 남지 않게 accept 전에 scope 쿼리에서 지운다(토큰과 같은 처리).
+    client_id·kind는 남는다."""
+    c = TestClient(app_mod.app, client=("127.0.0.1", 50000))
+    with c.websocket_connect("/ws?client_id=t3&kind=pc&name=My%20PC") as ws:
+        ws.receive_json()
+    assert queries == ["client_id=t3&kind=pc"]

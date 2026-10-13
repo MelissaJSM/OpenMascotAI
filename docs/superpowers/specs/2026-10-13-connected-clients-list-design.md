@@ -44,7 +44,7 @@
 - 글래스 쪽 URL 보강(`&kind=glass&name=…`) — 글래스는 공개 저장소 밖(로컬 전용 번외 프로젝트)이라 그쪽 작업 때 한 줄로 붙인다.
   이 스펙에서는 서버 폴백(`glass-` 접두사 → 글래스)으로 보인다.
 - `(N)` 숫자와 "진단 정보 복사"의 "실행 정보: 클라이언트 N" 문구 변경 — 그대로 둔다(문의 글에 기기 이름·LAN 주소가 섞이지 않게).
-- 서버 로그 `[WS] connected: {client_id}` 줄 변경 — 그대로 둔다(진단 묶음에 System 로그 끝 300줄이 들어가므로 이름·주소를 찍지 않는다).
+- 서버 로그 `[WS] connected: {client_id}` 줄 변경 — 그대로 둔다(진단 묶음에 System 로그 끝 300줄이 들어가므로 이름·주소를 찍지 않는다). uvicorn 접근 로그(`"WebSocket /ws?…" [accepted]`)는 scope 쿼리를 그대로 찍으므로, 진입점이 accept 전에 `name`을 scope 쿼리에서 지운다(접속 토큰과 같은 처리 — §5-4).
 - 접속 기기별 조작(끊기·이름 바꾸기), 접속 이력 저장, 동시 출력 대책.
 
 ## 4. PC 클라(Unity)
@@ -91,6 +91,7 @@
 
 - `name = websocket.query_params.get("name") or ""`, `kind = websocket.query_params.get("kind") or ""`를 `manager.connect`에 넘긴다. 정리는
   등록부가 한다(진입점은 꺼내 넘기기만).
+- `name`은 읽은 뒤 accept 전에 `websocket.scope["query_string"]`에서 지운다(`access_guard.strip_query_key` — 토큰 제거 함수 `strip_query_token`을 일반화). uvicorn이 수락 로그에 scope 쿼리를 그대로 찍고 그 줄이 System 로그 → 진단 묶음(끝 300줄)에 들어가기 때문이다. `client_id`·`kind`는 남긴다(전부터 찍히던 값·비밀 아님).
 - `{op:"hello"}` 응답과 `run_connection` 호출은 그대로.
 
 ## 6. 전달 경로
