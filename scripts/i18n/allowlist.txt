@@ -63,7 +63,6 @@ keep OpenMascotAI_Server/Core/hardware/vram_usage.py   # VRAM·부하 조회 실
 keep OpenMascotAI_Server/Core/manager/update/applier.py   # 적용기 진행 로그(apply.log — 별도 프로세스 콘솔·로그 전용, 웹은 마지막 줄 원문만)
 keep OpenMascotAI_Server/Core/manager/update/manifest.py   # stage 파일별 검증 사유(경로 진단 — 적용기 로그·서비스 오류 인자로만 전달)
 keep OpenMascotAI_Server/Core/runtime/essential_check.py   # 기동 필수 파일 점검 결과 — 로그 전용(startup_checks가 로그로만 남긴다)
-keep OpenMascotAI_Server/Core/runtime/failure_diagnosis.py   # 비정상 종료 진단 — 서버 로그 전용(스펙 §2 로그 범위 밖)·OS 오류 문구 매칭 패턴
 keep OpenMascotAI_Server/Core/observe/guard.py   # 관찰 정지 콘솔 로그(웹은 사유 코드로 자체 문구)
 keep OpenMascotAI_Server/Core/observe/handler.py   # 관찰 프롬프트(LLM 전용)
 keep OpenMascotAI_Server/Core/observe/lookup.py   # 관찰 검색 프롬프트·응답 매칭 문구(LLM 전용)

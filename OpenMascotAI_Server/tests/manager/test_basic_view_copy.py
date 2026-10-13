@@ -1,0 +1,88 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# tests/manager/test_basic_view_copy.py
+# 관리 패널 기본 화면(고급 끔)에 나오는 서버 문구의 금지어 검사(스펙 2026-10-13 control-panel-ui §6·§9-2, 공통 설계 §5-3).
+# 용어 규칙의 단일 출처 scripts/ui/terms.json과 검사기 scripts/ui/check_simple_view.py를 그대로 불러, 한국어 원문과
+# Ui/web/i18n/en.json의 영어 번역을 함께 본다. '▸ 자세히'로 가는 것(진단 detail·근거 evidence)은 검사하지 않는다.
+# 값 자리({0})에는 표본 값을 넣는다 — 프로그램 이름·경로 같은 사용자 데이터는 검사 범위 밖이다(스펙 §9-1).
+# 서버 테스트로 두는 까닭: 문구를 만드는 서버 모듈을 불러야 하고(테스트 격리 conftest가 필요하다), 검사기는 표준 라이브러리만
+# 쓰는 단일 파일이라 경로로 바로 불러올 수 있다. 서버 전체 pytest에 들어가 문구를 고칠 때마다 함께 돈다.
+# EN: Simple-view vocabulary gate for server-made strings — Korean source plus the English from en.json, using the
+#     shared checker (scripts/ui). Technical detail and raw evidence (the "Details" fold) are out of scope.
+# ──────────────────────────────────────────────────────────────────────────────
+import importlib.util
+import json
+import re
+import sys
+from pathlib import Path
+
+from Core.runtime import failure_diagnosis as fd
+from Core.runtime.ui_text import UiText
+
+SERVER_DIR = Path(__file__).resolve().parents[2]
+REPO_DIR = SERVER_DIR.parent
+EN_TABLE = SERVER_DIR / "Ui" / "web" / "i18n" / "en.json"
+_HANGUL = re.compile(r"[가-힣]")
+_SLOT = re.compile(r"\{(\d+)\}")
+
+
+def _load_script(name: str, rel: str):
+    """저장소 scripts/ 아래 단일 파일 모듈을 경로로 불러온다 — sys.modules에 먼저 넣는다(dataclass가 모듈을 찾는다)."""
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, REPO_DIR / rel)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+GATE = _load_script("check_simple_view", "scripts/ui/check_simple_view.py")
+TERMS = GATE.load_terms()
+EN = {e["ko"]: e["en"] for e in json.loads(EN_TABLE.read_text(encoding="utf-8"))["entries"] if not e.get("ctx")}
+
+
+def _meta(text) -> dict:
+    """문구 → {tpl, args} — ui_text가 만든 UiText면 그 템플릿, 아니면 원문 자체(인자 없음)."""
+    return dict(text.i18n) if isinstance(text, UiText) else {"tpl": str(text), "args": []}
+
+
+def _english(meta: dict, missing: list) -> str:
+    """{tpl, args}를 en.json으로 옮긴 글(중첩 인자도). 한국어인데 번역이 없는 템플릿은 missing에 모은다."""
+    tpl = EN.get(meta["tpl"]) or ""
+    if not tpl:
+        if _HANGUL.search(meta["tpl"]):
+            missing.append(meta["tpl"])
+        tpl = meta["tpl"]
+    args = [_english(a, missing) if isinstance(a, dict) else str(a) for a in meta.get("args") or []]
+    return _SLOT.sub(lambda m: args[int(m.group(1))] if int(m.group(1)) < len(args) else m.group(0), tpl)
+
+
+def _check(where: str, text) -> list:
+    """문구 하나의 문제 — 한국어 원문과 영어 번역의 금지어, 빠진 번역. 사람이 읽는 줄 목록."""
+    missing: list = []
+    english = _english(_meta(text), missing)
+    found = GATE.find_violations(str(text), "ko", TERMS, where) + GATE.find_violations(english, "en", TERMS, where)
+    return [GATE.format_violation(v) for v in found] + [f"{where} [en] 번역 없음: {m!r}" for m in missing]
+
+
+# ── 진단(스펙 §6-1) — 규칙 표·종료 코드·패키지 누락·예외·폴백 ───────────────────
+def _diagnoses() -> list:
+    """기본 화면(홈 '문제' 카드)에 나올 수 있는 진단 전부 — (어디, Diagnosis 또는 규칙)."""
+    rules = (fd._LLAMA_ARG_RULE,) + fd._RULES + tuple(fd._EXIT_CODES.values()) + (fd._FALLBACK,)
+    out = [(f"diagnosis/{r.code}", r) for r in rules]
+    out += [
+        ("diagnosis/server_package_missing", fd.diagnose("Main", 1, ["ModuleNotFoundError: No module named 'x'"])),
+        ("diagnosis/voice_package_missing", fd.diagnose("TTS", 1, ["ModuleNotFoundError: No module named 'x'"])),
+        ("diagnosis/python_exception", fd.diagnose("Main", 1, ["Traceback (most recent call last):",
+                                                                "RuntimeError: boom"])),
+    ]
+    return out
+
+
+def test_diagnosis_basic_text_has_no_dev_terms():
+    """진단의 쉬운 원인·해결(summary·advice)에 금지어가 없다 — 한국어와 영어 둘 다. detail·evidence는 '▸ 자세히'라 뺀다."""
+    problems = []
+    for where, d in _diagnoses():
+        problems += _check(f"{where}/summary", d.summary)
+        problems += _check(f"{where}/advice", d.advice)
+    assert not problems, "\n".join(problems)

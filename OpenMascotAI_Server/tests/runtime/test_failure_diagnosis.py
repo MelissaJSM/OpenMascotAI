@@ -1,89 +1,86 @@
 # Core/runtime/failure_diagnosis.py 커버: 실시간 오류 줄 분류(classify_line)와
-# 비정상 종료 진단(diagnose)의 시그니처 매칭·우선순위·폴백.
+# 비정상 종료 진단(diagnose)의 시그니처 매칭·우선순위·폴백, 진단 구조(쉬운 원인·해결 + 기술 안내 detail·바로 가기 action·
+# 규칙 이름 code — 스펙 2026-10-13 control-panel-ui §6-1). 문구는 바뀔 수 있으므로 규칙은 code로 가르고, 기술 내용(명령·포트·
+# 종료 코드)은 detail에 있는지 본다. 기본 화면 금지어 검사는 tests/manager/test_basic_view_copy.py.
+import json
 import logging
+from pathlib import Path
 
 import pytest
 
+import Core.runtime.failure_diagnosis as fd
 from Core.runtime.failure_diagnosis import Diagnosis, classify_line, diagnose
+
+REPO_DIR = Path(__file__).resolve().parents[3]
 
 
 # ── diagnose: 시그니처별 진단 ─────────────────────────────────────────
 
-@pytest.mark.parametrize("line,summary_part,advice_part", [
-    ("[Errno 10048] error while attempting to bind on address ('0.0.0.0', 3545)",
-     "포트 충돌", "다른 프로그램"),
-    ("OSError: [Errno 98] Address already in use",
-     "포트 충돌", "다른 프로그램"),
-    ("ggml_vulkan: failed to allocate device memory",
-     "메모리 부족", "양자화"),
-    ("torch.cuda.OutOfMemoryError: CUDA out of memory",
-     "메모리 부족", "양자화"),
-    ("llama_model_load: error loading model: failed to load model",
-     "모델 로드 실패", "다시 다운로드"),
-    ("gguf_init_from_file: invalid magic characters",
-     "모델 로드 실패", "다시 다운로드"),
-    ("ggml_vulkan: vk::PhysicalDevice error: ErrorInitializationFailed",
-     "Vulkan", "드라이버"),
-    ("FileNotFoundError: [Errno 2] No such file or directory: 'Models/LLM/x.gguf'",
-     "파일 누락", "필수 파일"),
-    ("PermissionError: [WinError 5] Access is denied",
-     "권한", "관리자"),
-    ("common_speculative: speculative decoding failed: draft vocab mismatch",
-     "MTP", "MTP 사용"),
-    ("srv  load_model: MTP head tensors not found in model",
-     "MTP", "MTP 사용"),
-    ("srv  load_model: failed to create MTP context",
-     "MTP", "MTP 사용"),
-    ("srv  load_model: failed to initialize speculative decoding context",
-     "MTP", "MTP 사용"),
-    ("spec  update_slots: draft model vocab must match target model to use speculation",
-     "MTP", "MTP 사용"),
-    ("ggml_cuda_init: failed to load cudart64_13.dll",
-     "CUDA 런타임 DLL", "llama.cpp (CUDA)"),
-    ("cuBLAS error: cublasLt64_12.dll not found",
-     "CUDA 런타임 DLL", "llama.cpp (CUDA)"),
-    ("ggml_cuda_init: CUDA driver version is insufficient for CUDA runtime version",
-     "드라이버", "Vulkan"),
+@pytest.mark.parametrize("line,code", [
+    ("[Errno 10048] error while attempting to bind on address ('0.0.0.0', 3545)", "port_in_use"),
+    ("OSError: [Errno 98] Address already in use", "port_in_use"),
+    ("ggml_vulkan: failed to allocate device memory", "out_of_memory"),
+    ("torch.cuda.OutOfMemoryError: CUDA out of memory", "out_of_memory"),
+    ("llama_model_load: error loading model: failed to load model", "model_load_failed"),
+    ("gguf_init_from_file: invalid magic characters", "model_load_failed"),
+    ("ggml_vulkan: vk::PhysicalDevice error: ErrorInitializationFailed", "graphics_init_failed"),
+    ("FileNotFoundError: [Errno 2] No such file or directory: 'Models/LLM/x.gguf'", "file_missing"),
+    ("PermissionError: [WinError 5] Access is denied", "file_access_denied"),
+    ("common_speculative: speculative decoding failed: draft vocab mismatch", "mtp_failed"),
+    ("srv  load_model: MTP head tensors not found in model", "mtp_failed"),
+    ("srv  load_model: failed to create MTP context", "mtp_failed"),
+    ("srv  load_model: failed to initialize speculative decoding context", "mtp_failed"),
+    ("spec  update_slots: draft model vocab must match target model to use speculation", "mtp_failed"),
+    ("ggml_cuda_init: failed to load cudart64_13.dll", "cuda_runtime_missing"),
+    ("cuBLAS error: cublasLt64_12.dll not found", "cuda_runtime_missing"),
+    ("ggml_cuda_init: CUDA driver version is insufficient for CUDA runtime version", "nvidia_driver_old"),
     ("ggml_cuda_init: failed to initialize CUDA: system has unsupported display driver / cuda driver combination",
-     "드라이버", "Vulkan"),
-    ("ggml_cuda_init: failed to initialize CUDA: no CUDA-capable device is detected",
-     "GPU를 찾지 못함", "Vulkan"),
-    ("ggml_backend_cuda_split_buffer: backend does not support split buffers",
-     "분할 방식", "레이어"),
+     "nvidia_driver_old"),
+    ("ggml_cuda_init: failed to initialize CUDA: no CUDA-capable device is detected", "cuda_no_device"),
+    ("ggml_backend_cuda_split_buffer: backend does not support split buffers", "split_unsupported"),
 ])
-def test_diagnose_matches_signatures(line, summary_part, advice_part):
+def test_diagnose_matches_signatures(line, code):
     d = diagnose("LLM", 1, ["시작 로그", line, "종료 로그"])
-    assert summary_part in d.summary
-    assert advice_part in d.advice
+    assert d.code == code
+    assert d.summary and d.advice and d.detail          # 쉬운 원인·해결과 기술 안내가 늘 함께 있다
     assert any(line in ev for ev in d.evidence)
+
+
+def test_technical_guidance_lives_in_detail():
+    """명령·포트·설정 키·양자화 이름은 기본 화면 문구(summary·advice)가 아니라 detail에 있다(스펙 §6-1·§6-2)."""
+    oom = diagnose("LLM", 1, ["ggml_vulkan: failed to allocate device memory"])
+    assert "Q4_K_M" in oom.detail and "Q4_K_M" not in oom.advice
+    assert oom.action == {"kind": "tab", "target": "llm", "key": ""}
+    gpu = diagnose("LLM", 1, ["ggml_vulkan: vk::PhysicalDevice error"])
+    assert "GPU_INDEX" in gpu.detail and gpu.action["key"] == "GPU_INDEX"
 
 
 def test_cuda_oom_still_diagnosed_as_memory():
     """CUDA OOM 줄은 CUDA DLL/드라이버 규칙보다 먼저 나오는 메모리 부족 규칙에 잡혀야 한다."""
     d = diagnose("LLM", 1, ["ggml_cuda_init: CUDA out of memory"])
-    assert "메모리 부족" in d.summary
+    assert d.code == "out_of_memory"
 
 
 def test_cuda_dll_rule_beats_generic_file_missing():
     """cudart64_*.dll을 못 찾는다는 문구는 일반 파일 누락이 아니라 CUDA DLL 규칙으로 잡혀야 한다."""
     d = diagnose("LLM", 1, ["...cannot find the file cudart64_13.dll"])
-    assert "CUDA 런타임 DLL" in d.summary
-    assert "필요한 파일 누락" not in d.summary
+    assert d.code == "cuda_runtime_missing"
 
 
 def test_vulkan_line_still_hits_vulkan_rule():
     """CUDA 규칙 추가 이후에도 기존 Vulkan 시그니처는 여전히 Vulkan 규칙으로 잡혀야 한다."""
     d = diagnose("LLM", 1, ["ggml_vulkan: vk::PhysicalDevice error"])
-    assert "Vulkan" in d.summary
+    assert d.code == "graphics_init_failed"
 
 
 def test_diagnose_extracts_missing_module_name():
-    """메인 서버의 패키지 누락 — 요약에 모듈 이름, 해결은 서버 꾸러미 목록 전체를 다시 설치(모듈 이름과 꾸러미 이름이 다른
-    경우가 있다 — PIL/Pillow 등). 사용설명서 문제 해결의 '파이썬 패키지 누락' 줄과 같은 명령이다(묶음 S10)."""
+    """메인 서버의 패키지 누락 — 모듈 이름과 명령은 detail에, 해결은 서버 꾸러미 목록 전체를 다시 설치(모듈 이름과 꾸러미 이름이
+    다른 경우가 있다 — PIL/Pillow 등). 사용설명서 문제 해결의 '파이썬 패키지 누락' 줄과 같은 명령이다(묶음 S10)."""
     d = diagnose("Main", 1, ["ModuleNotFoundError: No module named 'fastapi'"])
-    assert "fastapi" in d.summary and d.summary.startswith("파이썬 패키지 누락")
-    assert "python -m pip install -r requirements.txt" in d.advice
-    assert "requirements_onnx" not in d.advice
+    assert d.code == "server_package_missing"
+    assert "fastapi" in d.detail and "python -m pip install -r requirements.txt" in d.detail
+    assert "requirements_onnx" not in d.detail
+    assert d.action == {"kind": "doc", "page": "getting-started/install-server"}
 
 
 @pytest.mark.parametrize("module", ["librosa", "pyopenjtalk", "g2p_en.expand", "onnxruntime", "fastapi"])
@@ -92,13 +89,13 @@ def test_tts_missing_module_points_to_the_voice_engine_package_list(module):
     프로세스가 쓰는 꾸러미는 전부 그 목록에 있고(공용 onnxruntime-webgpu·fastapi 포함), 모듈 이름으로 pip install 하면 틀린
     꾸러미를 받는다(pyopenjtalk → pyopenjtalk-plus). 사용설명서 서버 설치의 '목소리 엔진 꾸러미 설치' 명령과 같다(묶음 S10)."""
     d = diagnose("TTS", 1, ["Traceback (most recent call last):", f"ModuleNotFoundError: No module named '{module}'"])
-    assert d.summary == f"파이썬 패키지 누락: {module}"
-    assert "python -m pip install -r Lib/GptSoVits/requirements_onnx.txt" in d.advice
-    assert f"pip install {module}" not in d.advice
+    assert d.code == "voice_package_missing" and module in d.detail
+    assert "python -m pip install -r Lib/GptSoVits/requirements_onnx.txt" in d.detail
+    assert f"pip install {module}" not in d.detail
 
 
 def test_diagnose_traceback_fallback_uses_last_exception_line():
-    """알려진 시그니처가 없는 traceback은 마지막 예외 줄을 요약으로 쓴다."""
+    """알려진 시그니처가 없는 traceback은 마지막 예외 줄을 기술 안내(detail)와 근거로 쓴다 — 기본 화면 문구에는 넣지 않는다."""
     lines = [
         "Traceback (most recent call last):",
         '  File "Core/server/app.py", line 10, in boot',
@@ -106,7 +103,9 @@ def test_diagnose_traceback_fallback_uses_last_exception_line():
         "RuntimeError: something exploded badly",
     ]
     d = diagnose("Main", 1, lines)
-    assert "RuntimeError: something exploded badly" in d.summary
+    assert d.code == "python_exception"
+    assert "RuntimeError: something exploded badly" in d.detail
+    assert "RuntimeError" not in d.summary
     assert any("RuntimeError" in ev for ev in d.evidence)
 
 
@@ -118,26 +117,27 @@ def test_diagnose_priority_known_signature_beats_generic_traceback():
         "OSError: [Errno 98] Address already in use",
     ]
     d = diagnose("Main", 1, lines)
-    assert "포트 충돌" in d.summary
+    assert d.code == "port_in_use"
 
 
 def test_diagnose_exit_code_dll_missing_signed_and_unsigned():
-    """QProcess는 NTSTATUS를 음수로 줄 수 있다 — 부호 정규화 확인."""
+    """QProcess는 NTSTATUS를 음수로 줄 수 있다 — 부호 정규화 확인. 종료 코드 번호는 detail에만."""
     for code in (0xC0000135, -1073741515):
         d = diagnose("LLM", code, [])
-        assert "DLL" in d.summary
-        assert "0xC0000135" in d.summary
+        assert d.code == "dll_missing"
+        assert "0xC0000135" in d.detail and "0xC0000135" not in d.summary
 
 
-def test_diagnose_exit_code_dll_missing_advice_mentions_cuda():
-    """DLL 누락 종료 코드 안내는 CUDA 백엔드 재다운로드 경로도 함께 안내해야 한다."""
+def test_diagnose_exit_code_dll_missing_detail_mentions_cuda():
+    """DLL 누락 종료 코드 안내는 CUDA 백엔드 재다운로드 경로도 함께 안내해야 한다(기술 안내)."""
     d = diagnose("LLM", 0xC0000135, [])
-    assert "llama.cpp (CUDA)" in d.advice
+    assert "llama.cpp (CUDA)" in d.detail
+    assert d.action == {"kind": "tab", "target": "library", "key": ""}
 
 
 def test_diagnose_exit_code_access_violation():
     d = diagnose("LLM", -1073741819, [])  # 0xC0000005
-    assert "크래시" in d.summary or "접근 위반" in d.summary
+    assert d.code == "crashed" and "0xC0000005" in d.detail
 
 
 # ── llama.cpp abort 계열(2026-10-10 윈도우 서버 RTX 3090×2 실사례) ─────────────
@@ -147,37 +147,37 @@ META_ASSERT_LINE = ("D:/a/llama.cpp/llama.cpp/ggml/src/ggml-backend-meta.cpp:537
                     "GGML_ASSERT(ret.axis != GGML_BACKEND_SPLIT_AXIS_UNKNOWN) failed")
 
 
-@pytest.mark.parametrize("line,summary_part,advice_part", [
-    (META_ASSERT_LINE, "텐서 병렬", "레이어"),
+@pytest.mark.parametrize("line,code", [
+    (META_ASSERT_LINE, "tensor_parallel_failed"),
     ("D:/a/llama.cpp/llama.cpp/ggml/src/ggml-cuda/ggml-cuda.cu:120: GGML_ASSERT(ggml_is_contiguous(src0)) failed",
-     "단정", "기본값"),
-    ("CUDA error: an illegal memory access was encountered", "CUDA 실행 오류", "드라이버"),
+     "engine_assert"),
+    ("CUDA error: an illegal memory access was encountered", "cuda_error"),
 ])
-def test_diagnose_llama_abort_signatures(line, summary_part, advice_part):
+def test_diagnose_llama_abort_signatures(line, code):
     d = diagnose("LLM", 3221226505, ["0.12.824.006 I cmn          init: llama threadpool init, n_threads = 8", line])
-    assert summary_part in d.summary
-    assert advice_part in d.advice
+    assert d.code == code
+    assert d.action["target"] == "llm" and d.action["key"] in ("SPLIT_MODE", "BACKEND")
     assert any(line in ev for ev in d.evidence)
 
 
 def test_diagnose_meta_assert_advice_mentions_lora_merge():
-    """텐서 병렬 단정의 해결 안내는 레이어 분할뿐 아니라 LoRA(합친 모델)도 짚는다 — 실사례 원인이 런타임 LoRA였다."""
+    """텐서 병렬 단정의 해결 안내는 레이어 분할뿐 아니라 캐릭터 말투(LoRA)(합친 모델)도 짚는다 — 실사례 원인이 런타임 LoRA였다."""
     d = diagnose("LLM", 3221226505, [META_ASSERT_LINE])
-    assert "LoRA" in d.advice
+    assert "LoRA" in d.advice and "합친 모델" in d.advice
 
 
 def test_cuda_out_of_memory_stays_memory_rule():
     """"CUDA error: out of memory"는 새 CUDA 실행 오류 규칙보다 메모리 부족 규칙이 먼저 잡아야 한다."""
     d = diagnose("LLM", 1, ["CUDA error: out of memory"])
-    assert "메모리 부족" in d.summary
+    assert d.code == "out_of_memory"
 
 
 def test_diagnose_exit_code_abort_without_lines():
-    """원인 줄을 못 건졌어도 0xC0000409(Windows abort)는 단정/CUDA 오류로 읽고 LLM 로그를 보라고 안내한다."""
+    """원인 줄을 못 건졌어도 0xC0000409(Windows abort)는 단정/CUDA 오류로 읽고 대화 모델 기록을 보라고 안내한다(기술 안내)."""
     for code in (3221226505, -1073740791):
         d = diagnose("LLM", code, [])
-        assert "강제 종료" in d.summary and "0xC0000409" in d.summary
-        assert "GGML_ASSERT" in d.advice
+        assert d.code == "engine_aborted" and "강제 종료" in d.summary
+        assert "0xC0000409" in d.detail and "GGML_ASSERT" in d.detail
 
 
 @pytest.mark.parametrize("line", [
@@ -193,19 +193,82 @@ def test_classify_llama_abort_lines_as_error(line):
 def test_diagnose_fallback_collects_recent_error_lines():
     lines = ["normal line", "some FATAL thing happened", "another normal"]
     d = diagnose("TTS", 1, lines)
-    assert "특정하지 못했습니다" in d.summary
+    assert d.code == "unknown"
     assert any("FATAL" in ev for ev in d.evidence)
+    assert d.action == {"kind": "tab", "target": "logs", "key": ""}
 
 
 def test_diagnose_fallback_without_any_error_lines():
     d = diagnose("TTS", 1, ["quiet line one", "quiet line two"])
-    assert "특정하지 못했습니다" in d.summary
-    assert d.advice  # 안내는 항상 존재
+    assert d.code == "unknown"
+    assert d.advice and d.detail  # 안내는 항상 존재
 
 
 def test_diagnose_never_raises_on_weird_input():
     assert isinstance(diagnose("X", 0, []), Diagnosis)
     assert isinstance(diagnose("X", None if False else 999999, ["\x00\x01", " "]), Diagnosis)
+
+
+def test_diagnose_internal_failure_falls_back(monkeypatch):
+    """본체가 예외를 내도 폴백 진단(code unknown)을 돌려준다 — 어떤 입력에도 예외를 던지지 않는 계약."""
+    def boom(*a):
+        raise RuntimeError("x")
+    monkeypatch.setattr(fd, "_diagnose", boom)
+    d = diagnose("LLM", 1, ["a"])
+    assert d.code == "unknown" and d.evidence == []
+
+
+# ── 진단 구조: to_payload·바로 가기 ─────────────────────────────────────
+
+def test_to_payload_carries_templates_for_the_web():
+    """상태 이벤트로 나가는 구조 — 문구 셋은 {필드, 필드_i18n}(웹 tMsg가 번역), 값이 끼는 문구는 인자까지, JSON으로 그대로 직렬화된다."""
+    d = diagnose("LLM", 1, ["ggml_vulkan: failed to allocate device memory"])
+    p = d.to_payload()
+    assert set(p) == {"code", "summary", "summary_i18n", "advice", "advice_i18n", "detail", "detail_i18n",
+                      "action", "evidence"}
+    assert p["code"] == "out_of_memory"
+    assert p["summary"] == str(d.summary) and p["summary_i18n"] == {"tpl": str(d.summary), "args": []}
+    assert p["advice_i18n"]["tpl"] == str(d.advice) and p["detail_i18n"]["tpl"] == str(d.detail)
+    assert p["action"] == {"kind": "tab", "target": "llm", "key": ""} and p["action"] is not d.action
+    assert p["evidence"] == ["ggml_vulkan: failed to allocate device memory"]
+    json.dumps(p)
+    pkg = diagnose("Main", 1, ["ModuleNotFoundError: No module named 'fastapi'"]).to_payload()
+    assert pkg["detail_i18n"]["args"] == ["fastapi"]
+    assert pkg["action"] == {"kind": "doc", "page": "getting-started/install-server"}
+
+
+def test_plain_diagnosis_still_builds_with_defaults():
+    """옛 호출 모양(summary·advice만)도 그대로 만들어진다 — 새 칸은 기본값(빈 detail·바로 가기 없음·이름 없음)."""
+    d = Diagnosis(summary="a", advice="b")
+    assert (d.evidence, d.detail, d.action, d.code) == ([], "", None, "")
+    assert d.to_payload()["detail_i18n"] is None and d.to_payload()["action"] is None
+
+
+def _table_rules():
+    return (fd._LLAMA_ARG_RULE,) + fd._RULES + tuple(fd._EXIT_CODES.values()) + (fd._FALLBACK,)
+
+
+def test_rule_codes_are_unique_and_actions_point_at_known_places():
+    """규칙 이름은 겹치지 않고, 바로 가기는 패널 탭 id(ACTION_TABS)·서버 설정 키(SETTING_APPLY)·있는 설명서 페이지(ko·en)만 가리킨다."""
+    from Core.manager import config_service
+    rules = _table_rules()
+    codes = [r.code for r in rules]
+    assert all(codes) and len(codes) == len(set(codes))
+    for r in rules:
+        _assert_action_known(r.action, config_service.SETTING_APPLY)
+
+
+def _assert_action_known(action, setting_keys):
+    if action is None:
+        return
+    if action["kind"] == "tab":
+        assert set(action) == {"kind", "target", "key"}
+        assert action["target"] in fd.ACTION_TABS
+        assert action["key"] == "" or action["key"] in setting_keys
+        return
+    assert action["kind"] == "doc" and set(action) == {"kind", "page"}
+    for lang in ("ko", "en"):
+        assert (REPO_DIR / "docs" / "manual" / lang / f"{action['page']}.md").is_file(), action["page"]
 
 
 # ── classify_line: 실시간 분류 ────────────────────────────────────────
@@ -263,8 +326,7 @@ def test_diagnose_ignores_benign_fitting_noise_lines():
     크래시(0xC0000005)가 MTP 실패로 오진되는 회귀 방지."""
     lines = ["W srv load_model: [spec] failed to measure draft model memory: x"]
     d = diagnose("LLM", -1073741819, lines)
-    assert "MTP" not in d.summary
-    assert "메모리 접근 위반" in d.summary
+    assert d.code == "crashed"
 
 
 def test_diagnose_benign_line_still_matches_other_rules():
@@ -272,7 +334,7 @@ def test_diagnose_benign_line_still_matches_other_rules():
     (OOM 등)는 여전히 해당 규칙으로 진단돼야 한다."""
     lines = ["ggml_vulkan: [spec] failed to measure draft model memory: out of memory"]
     d = diagnose("LLM", 1, lines)
-    assert "메모리 부족" in d.summary
+    assert d.code == "out_of_memory"
 
 
 # ── llama.cpp 인자 거부·예약 포트·포트 안내 (조사 A8 #13·#7) ─────────────────
@@ -292,8 +354,9 @@ def test_diagnose_benign_line_still_matches_other_rules():
 ])
 def test_llama_server_argument_rejection_points_to_llama_cpp_update(server, line):
     d = diagnose(server, 1, ["build: 10903 (abc) with MSVC", line])
-    assert "옵션을 모릅니다" in d.summary
-    assert "llama.cpp를 다시 받거나" in d.advice and "업데이트" in d.advice
+    assert d.code == "engine_option_rejected"
+    assert "옵션을 모릅니다" in d.detail and "업데이트" in d.advice
+    assert d.action == {"kind": "tab", "target": "library", "key": ""}
     assert any(line in ev for ev in d.evidence)
 
 
@@ -314,7 +377,7 @@ def test_gpu_runtime_invalid_argument_is_not_an_option_rejection(server, lines):
     """GPU 실행 오류의 'invalid argument'(잘못된 값)는 서버가 넘긴 옵션 문제가 아니다 — 인자 거부로 오진하면 원인·안내가
     둘 다 틀린다. llama.cpp 인자 거부는 "error: invalid argument: <넘긴 인자>"처럼 콜론 뒤에 인자가 온다."""
     d = diagnose(server, 1, lines)
-    assert "옵션을 모릅니다" not in d.summary
+    assert d.code != "engine_option_rejected"
 
 
 @pytest.mark.parametrize("line", [
@@ -325,7 +388,7 @@ def test_gpu_runtime_invalid_argument_is_not_an_option_rejection(server, lines):
 def test_unknown_or_unrecognized_words_without_an_option_are_not_rejection(line):
     """'unknown argument'·'unrecognized option'은 뒤에 옵션(-·--로 시작)이 올 때만 인자 거부다 — 템플릿·스키마 오류 등은 아니다."""
     d = diagnose("LLM", 1, [line])
-    assert "옵션을 모릅니다" not in d.summary
+    assert d.code != "engine_option_rejected"
 
 
 @pytest.mark.parametrize("server,line", [
@@ -336,7 +399,7 @@ def test_unknown_or_unrecognized_words_without_an_option_are_not_rejection(line)
 def test_python_invalid_argument_is_not_the_llama_rule(server, line):
     """파이썬 프로세스(메인·TTS)의 EINVAL·argparse 오류를 llama.cpp 빌드 문제로 오진하지 않는다."""
     d = diagnose(server, 1, [line])
-    assert "옵션을 모릅니다" not in d.summary
+    assert d.code != "engine_option_rejected"
 
 
 @pytest.mark.parametrize("line", [
@@ -347,22 +410,24 @@ def test_python_invalid_argument_is_not_the_llama_rule(server, line):
     "OSError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions",
 ])
 def test_reserved_port_is_not_reported_as_another_program(line):
-    """Windows 예약 포트(WinError 10013)는 '다른 프로그램' 충돌이 아니다 — netsh로 예약 범위를 확인하게 안내한다.
+    """Windows 예약 포트(WinError 10013)는 '다른 프로그램' 충돌이 아니다 — PC를 다시 시작하라고 하고, netsh 확인은 기술 안내에.
     uvicorn 줄은 일반 포트 충돌 패턴(error while attempting to bind)에도 걸리므로 이 규칙이 먼저여야 한다."""
     d = diagnose("Main", 1, [line])
-    assert "예약" in d.summary
-    assert "netsh interface ipv4 show excludedportrange protocol=tcp" in d.advice
+    assert d.code == "port_reserved"
+    assert "netsh interface ipv4 show excludedportrange protocol=tcp" in d.detail
+    assert "netsh" not in d.advice
 
 
-def test_port_conflict_advice_lists_every_service_port_including_asr():
+def test_port_conflict_detail_lists_every_service_port_including_asr():
     d = diagnose("Main", 1, ["[Errno 10048] error while attempting to bind on address ('0.0.0.0', 3545)"])
-    assert "포트 충돌" in d.summary
+    assert d.code == "port_in_use"
     for port in ("3545", "3546", "3982", "4595", "3983"):
-        assert port in d.advice
+        assert port in d.detail
+        assert port not in d.summary and port not in d.advice
 
 
 def test_llama_server_bind_failure_is_a_port_conflict():
     """llama-server는 바인드 실패를 errno 없이 이 한 줄로 남긴다(b10903 llama-server-impl.dll 실측 문자열)."""
     d = diagnose("ASR", 1, ["srv    init: couldn't bind HTTP server socket, hostname: 127.0.0.1, port: 3983"])
-    assert "포트 충돌" in d.summary
-    assert "3983" in d.advice
+    assert d.code == "port_in_use"
+    assert "3983" in d.detail
