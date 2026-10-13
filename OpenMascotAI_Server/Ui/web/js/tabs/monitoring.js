@@ -105,7 +105,7 @@ function stepHtml(id, mark, name, go, goLabel) {
     `</div>`;
 }
 
-/** 탭 DOM을 조립하고 버튼·모드 토글·프리셋 이벤트·ws status/log/gpu/reconnect를 배선한다. main.js가 부팅 때 한 번 부른다. */
+/** 탭 DOM을 조립하고 버튼·진단 이벤트·ws status/log([진단] 줄)/reconnect/download_progress를 배선한다. main.js가 부팅 때 한 번 부른다. */
 export function init(state) {
   const el = document.getElementById("tab-monitoring");
   el.innerHTML = `

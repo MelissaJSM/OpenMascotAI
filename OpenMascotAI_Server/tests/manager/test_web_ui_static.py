@@ -2005,6 +2005,8 @@ def test_llm_tab_top_card_chooses_where_conversations_run():
     assert 'import * as modeCard from "./llm/provider_mode.js";' in llm and "modeCard.init(state)" in llm
     top = llm[llm.index('document.getElementById("tab-llm").innerHTML'):]
     assert top.index("modeCard.cardHtml()") < top.index('<div id="llm-local-view">'), "로컬·API 두 화면 위(어느 모드든 보인다)"
+    assert llm.index('document.getElementById("tab-llm").innerHTML') < llm.index("modeCard.init(state)") < llm.index("modelSelect.wire()"), \
+        "카드 배선은 탭 DOM을 그린 뒤(먼저 부르면 getElementById가 null — 탭이 죽는다)"
     mon = _read("tabs/monitoring.js")
     for gone in ("mon-mode", "mon-vram-presets", "mon-low-vram", "oma:set-provider-mode", "LOW_VRAM_PREV_KEY", "formMode"):
         assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 대화 모델 탭으로 옮겼다"
