@@ -31,10 +31,20 @@ function parts() {
 /** '기록·진단' 탭 버튼 — 지금 보이면('고급 설정 보기' 켬) 그 버튼, 숨었거나 없으면 null. */
 function logsButton() {
   const btn = document.querySelector('.nav-btn[data-tab="logs"]');
+  // main.js showTab과 같은 판정(getClientRects) — notice.js는 main.js를 import하지 않는 말단 모듈
   return btn && btn.getClientRects().length > 0 ? btn : null;
 }
 
-/** 글 클릭 → '기록·진단' 탭(자세한 줄은 System 로그에 — 숨어 있으면 모니터링 탭), [✕] → 닫기. 처음 알릴 때 한 번만 배선한다. */
+/** 결과 알림 글의 풍선 — '기록·진단'이 보일 때만 "눌러서 … 이동", 아니면 속성을 지워 #result-notice의 전체 문구 풍선이 보이게("" 은 부모 풍선을 막는다). */
+function syncHint(p) {
+  if (logsButton()) p.text.title = t("눌러서 기록·진단 탭의 로그로 이동");
+  else p.text.removeAttribute("title");
+}
+
+/**
+ * 글 클릭 → '기록·진단' 탭(자세한 줄은 System 로그에 — 숨어 있으면 모니터링 탭), [✕] → 닫기. 처음 알릴 때 한 번만 배선한다.
+ * '고급 설정 보기'를 켜고 끌 때(window의 oma:view-changed, view.js)는 풍선을 다시 맞춘다 — 알림이 떠 있는 채로 전환해도 낡은 풍선이 남지 않게.
+ */
 function wire(p) {
   if (wired) return;
   wired = true;
@@ -43,6 +53,10 @@ function wire(p) {
     if (btn) btn.click();
   });
   p.close.addEventListener("click", dismiss);
+  window.addEventListener("oma:view-changed", () => {
+    const now = parts();            // 매번 다시 찾는다 — 처음 배선한 요소가 사라졌어도 죽지 않게
+    if (now && now.text) syncHint(now);
+  });
 }
 
 /**
@@ -56,7 +70,7 @@ export function notify(message, css) {
   wire(p);
   const text = String(message);
   p.msg.textContent = text;
-  p.text.title = logsButton() ? t("눌러서 기록·진단 탭의 로그로 이동") : "";
+  syncHint(p);                        // 글 풍선 — '기록·진단'이 보일 때만 이동 안내, 숨었으면 속성을 지워 아래 전체 문구 풍선이 보이게
   p.box.title = text;                 // 세 줄을 넘는 긴 문구도 마우스를 올리면 전부 보인다
   p.box.className = `result-notice notice-${kind}`;
   p.box.setAttribute("role", kind === "error" ? "alert" : "status");

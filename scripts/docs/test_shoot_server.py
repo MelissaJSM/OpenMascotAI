@@ -65,10 +65,11 @@ def test_tabs_follow_the_sidebar():
 
 
 def test_advanced_tabs_are_the_hidden_sidebar_tabs():
-    # 고급 전용 탭 = 사이드바에서 data-level="advanced"인 버튼 — 그 탭만 찍는 동안 show-advanced를 붙인다.
+    # 고급 전용 탭 = 사이드바에서 data-level="advanced"인 버튼 — 그 탭만 찍는 동안 '고급 설정 보기'를 켠다(view.js setAdvanced, 저장 안 함).
     html = INDEX_HTML.read_text(encoding="utf-8")
     advanced = set(re.findall(r'class="nav-btn[^"]*" data-tab="([a-z0-9_]+)" data-level="advanced"', html))
-    assert advanced and s.ADVANCED_TABS == advanced and advanced <= set(s.TABS)
+    assert advanced and s.ADVANCED_TABS == advanced and advanced <= set(s.TABS), \
+        f"index.html의 고급 전용 탭 {sorted(advanced)} vs ADVANCED_TABS {sorted(s.ADVANCED_TABS)} — 같아야 하고 모두 TABS 안에 있어야 한다"
 
 
 def test_shot_url_pins_the_simple_view():

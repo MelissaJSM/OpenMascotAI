@@ -21,7 +21,7 @@ TABS = [
 ]
 
 # 고급 전용 탭(사이드바 버튼에 data-level="advanced") — '고급 설정 보기'가 꺼진 기본 화면에서는 버튼이 숨어 누를 수 없다.
-# 그 탭을 찍는 동안만 <body>에 show-advanced를 붙인다(_SHOW_ADVANCED_JS — js/view.js와 같은 규칙, 저장하지 않는다).
+# 그 탭을 찍는 동안만 '고급 설정 보기'를 켠다(_SHOW_ADVANCED_JS — js/view.js를 ?view= 지정 창에서 불러 스위치 표시까지 켜지고, 저장하지 않는다).
 ADVANCED_TABS = {"logs"}
 
 DEFAULT_ACCOUNT = os.environ.get("USERNAME") or os.environ.get("USER") or ""
@@ -133,8 +133,15 @@ _HIDE_DIRTY_CSS = """() => {
   document.head.appendChild(style);
 }"""
 
-# 고급 전용 탭을 찍는 동안만 고급 항목을 보인다(ADVANCED_TABS) — <body>의 show-advanced(js/view.js)만 붙였다 뗀다.
-_SHOW_ADVANCED_JS = "(on) => document.body.classList.toggle('show-advanced', on)"
+# 고급 전용 탭을 찍는 동안만 '고급 설정 보기'를 켜고 끈다(ADVANCED_TABS) — 관리 패널이 쓰는 js/view.js의 setAdvanced를 그대로 불러
+# <body>.show-advanced뿐 아니라 사이드바 스위치(#view-btn)도 켜진 모습으로 찍힌다. set_language가 연 ?view= 지정 창에서는 view.js가
+# 저장하지 않으므로 사용자 설정은 그대로다 — 지정 창이 아니면 저장될 테니 던져서 촬영을 멈춘다. 끄면 oma:view-changed로 main.js가
+# 고급 전용 탭을 보던 화면을 모니터링으로 옮긴다(다음 장면이 탭 버튼을 누르므로 상관없다).
+_SHOW_ADVANCED_JS = """async (on) => {
+  if (!new URLSearchParams(location.search).get('view')) throw new Error('not a ?view= pinned window - would be saved');
+  const v = await import('/js/view.js');
+  await v.setAdvanced(on);
+}"""
 
 MEMORY_SAMPLES = {
     "ko": [

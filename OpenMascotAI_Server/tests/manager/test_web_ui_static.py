@@ -1041,7 +1041,7 @@ _LOG_WRAPPER_MODULES = ("tabs/llm.js", "tabs/llm/gpu.js", "tabs/llm/model_select
 
 
 def test_result_notice_sits_above_apply_and_fails_stay_until_closed():
-    """U1: 사이드바 [설정 적용] 위 한 줄 알림 — 성공·경고는 잠시 뒤 사라지고 실패는 닫을 때까지 남는다. 누르면 모니터링 탭."""
+    """U1: 사이드바 [설정 적용] 위 한 줄 알림 — 성공·경고는 잠시 뒤 사라지고 실패는 닫을 때까지 남는다. 누르면 기록·진단이 보이면 그 탭, 아니면 모니터링."""
     html = _index_html()
     foot = html[html.index('<div id="sidebar-foot">'):html.index("</nav>")]
     assert 'id="result-notice"' in foot and foot.index('id="result-notice"') < foot.index('id="apply-btn"')
@@ -1937,3 +1937,8 @@ def test_result_notice_opens_the_logs_tab_when_shown():
     wire = _fn_body(notice, "function wire(")
     assert "logsButton() ||" in wire and 'nav-btn[data-tab="monitoring"]' in wire
     assert 't("눌러서 기록·진단 탭의 로그로 이동")' in notice and "모니터링 탭의 로그" not in notice
+    # 글 풍선: 숨었을 땐 빈 title("")이 아니라 속성을 지운다("" 은 #result-notice의 전체 문구 풍선을 막는다) — 보기 전환에도 따라간다
+    assert 'removeAttribute("title")' in notice and '"oma:view-changed"' in notice
+    notify = _fn_body(notice, "export function notify(")
+    assert "syncHint(p)" in notify and "p.text.title" not in notify, "알림을 띄울 때 글 풍선은 syncHint 하나로 맞춘다"
+    assert "syncHint(" in wire, "알림이 떠 있는 채로 '고급 설정 보기'를 전환해도 풍선이 맞는다(oma:view-changed)"
