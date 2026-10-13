@@ -1,8 +1,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/server/test_connection.py
 # 같은 client_id 재접속 레이스(스펙 2026-09-02 §4-5) — 옛 소켓 close, 뒤늦은 옛 disconnect가 새 등록을 지우지 않음.
+# + 접속별 정보(이름·종류·접속 IP·접속 시각)·snapshot()·이름 정리·종류 폴백·루프백 판정·이름/주소 미기록(스펙 2026-10-13 §5).
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
+import logging
 import types
 
 from Core.server.connection import ConnectionManager, client_states, clean_name, is_loopback, resolve_kind
@@ -85,6 +87,7 @@ def test_connect_records_name_kind_host_and_snapshot_lists_them_in_order():
 def test_name_is_cleaned_and_capped():
     assert clean_name("  My\tPC\x00  name ") == "MyPC name"      # 제어문자 제거·연속 공백 한 칸·앞뒤 공백 제거
     assert clean_name("가" * 50) == "가" * 40                      # 40자 제한
+    assert clean_name("a" * 39 + " b") == "a" * 39                  # 자른 뒤 끝 공백도 제거
     assert clean_name(None) == "" and clean_name("\x01\x7f") == ""
 
 
@@ -118,3 +121,14 @@ def test_reconnect_replaces_info_and_disconnect_clears_it():
     assert "c1" in m.info
     m.disconnect("c1", new)
     assert "c1" not in m.info and m.snapshot() == []
+
+
+def test_connect_does_not_log_name_or_host(caplog):
+    """스펙 2026-10-13 §3 — 기기 이름·접속 주소는 로그에 남기지 않는다(진단 묶음에 System 로그 끝 300줄이 들어간다)."""
+    m = ConnectionManager()
+    with caplog.at_level(logging.INFO, logger="server.connection"):
+        asyncio.run(m.connect(FakeWSWithClient("192.168.0.12"), "c-log", name="SER8", kind="pc"))
+        m.disconnect("c-log")
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert "c-log" in text                                           # 캡처가 실제로 됐다는 확인(빈 통과 방지)
+    assert "SER8" not in text and "192.168.0.12" not in text

@@ -15,6 +15,8 @@ from typing import Any, Dict
 
 from fastapi import WebSocket
 
+from Core.runtime import access_guard
+
 logger = logging.getLogger("server.connection")
 
 # server_ping 주기(초)와 마지막 수신 뒤 연결을 끊는 한도(초). 클라는 어떤 프레임이든 보내면 mark_seen된다.
@@ -32,9 +34,9 @@ _WS_RUN = re.compile(r"\s+")
 
 
 def clean_name(name) -> str:
-    """기기가 보낸 이름 정리 — 제어문자(코드 32 미만·127) 제거 → 연속 공백 한 칸 → 앞뒤 공백 제거 → 40자 제한. 비면 ""."""
+    """기기가 보낸 이름 정리 — 제어문자(코드 32 미만·127) 제거 → 연속 공백 한 칸 → 앞뒤 공백 제거 → 40자 제한 → 끝 공백 제거. 비면 ""."""
     s = "".join(ch for ch in str(name or "") if ord(ch) >= 32 and ord(ch) != 127)
-    return _WS_RUN.sub(" ", s).strip()[:NAME_MAX_LEN]
+    return _WS_RUN.sub(" ", s).strip()[:NAME_MAX_LEN].rstrip()
 
 
 def resolve_kind(kind, client_id: str) -> str:
@@ -46,9 +48,10 @@ def resolve_kind(kind, client_id: str) -> str:
 
 
 def is_loopback(host) -> bool:
-    """접속 IP가 이 컴퓨터인지 — 127.x·::1·localhost·IPv4 사상 ::ffff:127.x."""
+    """접속 IP가 이 컴퓨터인지 — 접속 토큰 면제와 같은 판정(access_guard.is_loopback: 127.x·::1·IPv4 사상 ::ffff:127.x)에
+    스펙 §5-2의 localhost만 더한다. 두 정의가 갈라지면 '이 컴퓨터'로 보이는데 토큰을 요구하는 식의 어긋남이 생긴다."""
     h = str(host or "").strip().lower()
-    return h.startswith("127.") or h in ("::1", "localhost") or h.startswith("::ffff:127.")
+    return h == "localhost" or access_guard.is_loopback(h)
 
 
 def _remote_host(websocket) -> str:
