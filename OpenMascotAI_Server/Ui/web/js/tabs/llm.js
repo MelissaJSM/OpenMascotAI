@@ -255,10 +255,11 @@ export function init(state) {
   // 탭 표시(다른 탭의 TTS·ASR 값이 바뀌었을 수 있다), 저사양 프리셋 적용(dryRun은 미리보기라 제외),
   // GPU 목록 서명 변경. 첫 조회는 main.js의 setConfigCollector가 잡는다.
   // API 키 입력칸(#api-key)은 예상 VRAM과 무관하고 글자마다 input이 오므로 제외(키 입력마다 POST 방지).
+  // '대화 기능' 카드의 웹 검색 사용 라디오(name="llm-web", llm/web_search.js)도 그래픽카드 메모리와 무관하다 — 제외.
   const tab = document.getElementById("tab-llm");
-  /** 탭 안 input/change — API 키 입력칸만 빼고 예상 VRAM 재조회를 예약한다. */
+  /** 탭 안 input/change — API 키 입력칸·웹 검색 라디오만 빼고 예상 VRAM 재조회를 예약한다. */
   const onFormChange = (e) => {
-    if (e.target && e.target.id === "api-key") return;
+    if (e.target && (e.target.id === "api-key" || e.target.name === "llm-web")) return;
     scheduleEstimate();
   };
   tab.addEventListener("input", onFormChange);

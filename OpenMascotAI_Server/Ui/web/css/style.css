@@ -628,6 +628,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 /* 켜진 쪽 글자는 accent 단추와 같은 짙은 색 — 흰 글자(3.2:1)는 대비가 모자랐다(5.8:1, 보고서 U14) */
 .seg button.active { opacity: 1; font-weight: 600; background: var(--accent, #3a6ea5); color: #0d1220; }
 .seg button.pending::after { content: attr(data-pending-label);font-size: .85em; font-weight: 400; opacity: .85; }
+/* 키보드 포커스 테두리 — .seg가 overflow: hidden이라 바깥(공통 1px)이면 잘린다. 버튼 안쪽에, 켜진 쪽(accent 바탕)에서도 보이게 글자색으로 */
+.seg button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
 /* 저사양·원래대로 묶음(대화 모델 탭 맨 위, 폼이 API 모드일 때만 보인다) — 묶음 안 버튼 간격은 .row의 gap과 같게 */
 #llm-vram-presets:not([hidden]) { display: inline-flex; align-items: center; gap: var(--gap); }
 

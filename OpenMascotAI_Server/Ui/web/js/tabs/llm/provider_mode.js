@@ -77,7 +77,8 @@ export function cardHtml() {
   return `
     <div class="card" id="llm-mode-card">
       <div class="row"><h3>${t("어디서 대화를 처리할까요?")}</h3>
-        <div class="seg" id="llm-mode" title="${t("로컬: 이 PC의 llama-server. API: 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)")}">
+        <div class="seg" id="llm-mode" role="group" aria-label="${t("어디서 대화를 처리할까요?")}"
+             title="${t("로컬: 이 PC의 llama-server. API: 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)")}">
           <button id="llm-mode-local" class="active">${t("로컬")}</button>
           <button id="llm-mode-api">API</button>
         </div>
@@ -157,7 +158,7 @@ function applyStatus(s) {
 
 // 토글 강조 = 폼 모드. 저장 모드와 다르면 그 버튼에 "(미적용)"을 붙인다(설정 적용을 누르면 사라진다).
 // 저사양·원래대로 묶음도 같은 기준(폼 모드가 API)으로만 보인다(§2-4).
-/** 로컬/API 토글 강조를 폼 모드로 맞추고 저장 모드와 다르면 "(미적용)"을 붙인다. 프리셋 묶음 표시 여부도 여기서. */
+/** 로컬/API 토글 강조(·aria-pressed)를 폼 모드로 맞추고 저장 모드와 다르면 "(미적용)"을 붙인다. 프리셋 묶음 표시 여부도 여기서. */
 function renderModeToggle() {
   const presets = document.getElementById("llm-vram-presets");
   if (presets) presets.hidden = formMode !== "api";
@@ -165,10 +166,13 @@ function renderModeToggle() {
     const btn = document.getElementById(`llm-mode-${mode}`);
     if (!btn) continue;
     const active = formMode === mode;
+    const pending = active && formMode !== savedMode;
     btn.classList.toggle("active", active);
-    btn.classList.toggle("pending", active && formMode !== savedMode);
+    btn.setAttribute("aria-pressed", String(active));    // 색만으로 말하지 않게 — 화면 읽기 프로그램도 고른 쪽을 안다
+    btn.classList.toggle("pending", pending);
     btn.dataset.pendingLabel = t(" (미적용)");   // style.css .seg button.pending::after가 attr()로 읽는다
-    btn.title = (active && formMode !== savedMode)
-      ? t("아직 저장되지 않은 선택입니다 — 설정 적용을 누르면 반영됩니다") : "";
+    // 미적용이 아니면 속성을 지운다 — 빈 title("")은 부모 #llm-mode의 풍선(로컬·API 설명)을 막는다
+    if (pending) btn.title = t("아직 저장되지 않은 선택입니다 — 설정 적용을 누르면 반영됩니다");
+    else btn.removeAttribute("title");
   }
 }

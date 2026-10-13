@@ -63,10 +63,15 @@ export function init(state) {
       </div>
     </div>`;
 
-  // 진단 두 버튼 → 모니터링(window 이벤트, 순환 import 금지) — 누른 버튼을 실어 보내 그 버튼을 잠근다
+  // 진단 두 버튼 → 모니터링(window 이벤트, 순환 import 금지) — 누른 버튼을 실어 보내 그 버튼을 잠근다. 받는 쪽(monitoring.js)이
+  // detail.handled를 남긴다 — 홈 탭이 부팅에 실패해 받을 리스너가 없으면 눌러도 아무 일이 없으므로 그때는 알린다
   for (const [id, type] of [["logs-diag-copy", "oma:diag-copy"], ["logs-diag-bundle", "oma:diag-bundle"]]) {
     const button = document.getElementById(id);
-    button.addEventListener("click", () => window.dispatchEvent(new CustomEvent(type, { detail: { button } })));
+    button.addEventListener("click", () => {
+      const detail = { button, handled: false };
+      window.dispatchEvent(new CustomEvent(type, { detail }));
+      if (!detail.handled) report(t("홈 탭을 불러오지 못해 진단 기능을 쓸 수 없습니다 — 페이지를 새로 읽어 보세요"), "log-error");
+    });
   }
   document.getElementById("mon-sys-clear").addEventListener("click", () => clearPane("log-system"));
   document.getElementById("mon-llm-clear").addEventListener("click", () => clearPane("log-llm"));
@@ -78,10 +83,9 @@ export function init(state) {
   });
   document.getElementById("mon-sys-copy").addEventListener("click", () => copyPane("log-system"));
   document.getElementById("mon-llm-copy").addEventListener("click", () => copyPane("log-llm"));
-  diagLog.init({ report });          // 진단 로그 파일(바로 저장)
-  usage.init(state);                 // GPU·API 사용량 카드(ws gpu·status, 30초 주기)
   document.getElementById("logs-rag-test").addEventListener("click", onRagTest);
 
+  // 로그 구독은 사용량 카드·진단 로그 파일 배선보다 먼저 — 그쪽이 예외를 내 이 탭이 초기화 실패로 끝나도 로그창은 계속 채워진다
   on("log", appendLog);
   // 재연결 시 서버가 로그 재생 버퍼를 통째로 다시 보낸다 — 먼저 비워야 같은 줄이
   // 중복 누적되지 않는다. 재생 버퍼가 최근 로그를 곧바로 다시 채우므로 손실은 없다.
@@ -95,6 +99,9 @@ export function init(state) {
       if (pane) pane.scrollTop = pane.scrollHeight;
     }
   });
+
+  diagLog.init({ report });          // 진단 로그 파일(바로 저장)
+  usage.init(state);                 // GPU·API 사용량 카드(ws gpu·status, 이 탭이 보이는 동안 30초 주기)
 }
 
 /** 로그창 하나를 비운다. */

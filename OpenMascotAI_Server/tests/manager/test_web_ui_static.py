@@ -150,6 +150,7 @@ def test_llm_tab_owns_the_web_search_toggle():
     tf = code("tabs/ttsfilter.js")
     assert "CHAT_WEB_TOOLS" not in tf and "tf-web" not in tf
     assert "감정분석·검색분류" not in tf
+    assert "웹 검색" not in tf, "목소리 탭 코드(주석 밖)에 웹 검색 칸·문구가 남지 않는다"
 
 
 def test_character_tab_has_no_legacy_variable_hint():
@@ -468,12 +469,20 @@ def test_phase3_usage_ui_contracts():
     usage = _read("tabs/logs/usage.js")                                        # 2단계에서 '기록·진단' 탭으로 옮겼다
     for needle in ("mon-usage", "/api/usage", "mon-usage-guard", "data-range", 'provider_mode === "api"',
                    "usageSeq",                                        # 늦게 온 응답이 다른 범위의 표를 덮지 않게
-                   "if (!usageVisible && apiMode) refreshUsage()",    # 보이게 되는 전이에서 즉시 1회
-                   "if (usageVisible) refreshUsage()",                # 30초 타이머는 보일 때만
                    "PURPOSE_LABELS", "mon-usage-scroll"):
         assert needle in usage, f"logs/usage.js: {needle} 누락"
+    # 조회는 API 모드이고 '기록·진단'이 보일 때만(logsShown — 탭 구역이 활성이고 창이 가려지지 않음) — 다른 탭을 보는 동안 30초마다 돌지 않는다
+    assert "usageVisible" not in usage, "이름은 apiMode(뜻: 저장 모드가 API) — 보이는지는 logsShown()이 본다"
+    shown = _fn_body(usage, "function logsShown(")
+    assert 'getElementById("tab-logs")' in shown and 'classList.contains("active")' in shown and "!document.hidden" in shown
+    timer = usage[usage.index("usageTimer = setInterval("):]
+    assert "apiMode && logsShown()" in timer[:timer.index("USAGE_REFRESH_MS")], "30초 타이머는 탭이 보일 때만"
+    vis = usage[usage.index('addEventListener("visibilitychange"'):]
+    assert "apiMode && logsShown()" in vis[:vis.index("\n")], "창이 다시 보일 때도 탭이 보일 때만"
+    assert "if (!apiMode && nowApi && logsShown()) refreshUsage();" in _fn_body(usage, "function applyStatus("), \
+        "API 모드가 된 전이에서 즉시 1회 — 탭이 보일 때만(안 보이면 탭을 열 때 읽는다)"
     # 탭 표시 시 즉시 1회(§2-4) — main.js가 쏘고 logs/usage.js가 받는다('기록·진단' 탭을 열 때)
-    assert "oma:tab-shown" in _read("main.js") and "oma:tab-shown" in usage and 'e.detail.tab === "logs"' in usage
+    assert "oma:tab-shown" in _read("main.js") and "oma:tab-shown" in usage and 'e.detail.tab === "logs" && apiMode' in usage
     # 모델명·프리셋은 서버 값 — refreshUsage 본문에서 innerHTML 금지
     start = usage.index("async function refreshUsage()")
     end = usage.index("\nfunction ", start + 1)
@@ -515,6 +524,10 @@ def test_phase4_vram_estimate_ui_contracts():
     assert "gpu.onListChanged(scheduleEstimate)" in llm     # GPU 목록 서명 변경 → 재조회
     assert "detail.dryRun" in llm                            # 저사양 프리셋 dryRun(선검사)은 조회하지 않는다
     assert 'e.target.id === "api-key"' in llm                # API 키 입력은 예상 VRAM과 무관 — 글자마다 POST 금지
+    on_change = llm[llm.index("const onFormChange = (e) => {"):]
+    on_change = on_change[:on_change.index("scheduleEstimate();")]
+    assert 'e.target.id === "api-key"' in on_change and 'e.target.name === "llm-web"' in on_change, \
+        "웹 검색 사용 라디오(llm/web_search.js)도 그래픽카드 메모리와 무관 — 바꿔도 예상 VRAM을 다시 묻지 않는다"
     assert "가중치+KV 캐시 기준 근사치입니다" in llm
     # 모델 목록 도착 뒤 재조회 — 합성 change(untrusted라 dirty.js는 무시, #tab-llm 리스너만 받는다)
     assert 'new Event("change", { bubbles: true })' in _read("tabs/llm/model_select.js")
@@ -882,7 +895,8 @@ def test_boot_failure_ws_banner_and_hidden_polling():
     usage = _read("tabs/logs/usage.js")                                        # API 사용량 카드는 '기록·진단' 탭(2단계)
     timer = usage[usage.index("usageTimer = setInterval("):]
     timer = timer[:timer.index("USAGE_REFRESH_MS")]
-    assert "document.hidden" in timer and "refreshUsage()" in timer, "가려진 동안 사용량 폴링은 건너뛴다"
+    assert "logsShown()" in timer and "refreshUsage()" in timer, "가려진 동안 사용량 폴링은 건너뛴다(logsShown이 창 가림도 본다)"
+    assert "!document.hidden" in _fn_body(usage, "function logsShown(")
     assert '"visibilitychange"' in usage
     # 관리 서버 GPU 루프는 받을 사람(WS 구독자)이 없으면 쉰다
     app = _read_core(os.path.join("manager", "app.py"))
@@ -1915,6 +1929,10 @@ def test_logs_tab_owns_the_log_panes():
                    'from "../clipboard.js"'):
         assert needle in logs, f"logs.js: {needle} 누락"
     assert '"oma:tab-shown"' in logs, "'기록·진단'을 열 때 두 창을 맨 아래로 — 숨은 탭(display:none)에서는 꼬리를 따라가지 못한다"
+    init = _fn_body(logs, "export function init(")
+    for sub in ('on("log", appendLog)', 'on("reconnect", clearLogPanes)', '"oma:tab-shown"'):
+        assert init.index(sub) < init.index("usage.init(state)") and init.index(sub) < init.index("diagLog.init({ report })"), \
+            f"logs.js init: {sub}는 사용량 카드·진단 로그 파일 배선보다 먼저(그쪽이 예외를 내도 로그창은 산다)"
     diag = _read("tabs/logs/diag_log.js")
     for needle in ('"/api/diagnostics/log-file"', 'id="mon-diag-log"', "export function toggleHtml(", "export function init("):
         assert needle in diag, f"diag_log.js: {needle} 누락"
@@ -1944,8 +1962,10 @@ def test_logs_tab_owns_the_log_panes():
                 assert not re.search(r'import \{ appendLog \} from "\.\.?/monitoring\.js"', src), f"{n}: appendLog는 logs.js에서"
                 specs = re.findall(r'from\s+"([^"]+)"', src)
                 assert not [s for s in specs if s.rsplit("/", 1)[-1] == "main.js"], f"{n}: 탭 모듈은 main.js를 import하지 않는다(의존은 한 방향)"
-    for rel, src in (("tabs/logs.js", logs), ("tabs/logs/diag_log.js", diag)):
-        specs = re.findall(r'from\s+"([^"]+)"', src)
+    logs_modules = ["tabs/logs.js"] + sorted("tabs/logs/" + n for n in os.listdir(os.path.join(WEB, "tabs", "logs")) if n.endswith(".js"))
+    assert {"tabs/logs/diag_log.js", "tabs/logs/usage.js"} <= set(logs_modules)
+    for rel in logs_modules:
+        specs = re.findall(r'from\s+"([^"]+)"', _read(rel))
         assert not [s for s in specs if "monitoring" in s], f"{rel}: monitoring을 import하지 않는다(monitoring.js가 logs.js를 import한다 — 순환 금지)"
     assert _docs_pages()["logs"] == "server/monitoring"
 
@@ -1969,10 +1989,15 @@ def test_logs_tab_has_diagnostics_usage_and_web_search_test():
     """'기록·진단' 탭 나머지(스펙 2026-10-13 control-panel-ui §4-9) — [진단 정보 복사]·[진단 묶음 저장](홈의 같은 버튼과 같은 동작 —
     window 이벤트로 모니터링에 넘긴다, 누른 버튼을 잠근다), GPU·API 사용량 카드(logs/usage.js), 웹 검색 시험(목소리 탭의 RAG 테스트)."""
     logs = _read("tabs/logs.js")
-    for needle in ('id="logs-diag-copy"', 'id="logs-diag-bundle"', '"oma:diag-copy"', '"oma:diag-bundle"', "detail: { button }",
+    for needle in ('id="logs-diag-copy"', 'id="logs-diag-bundle"', '"oma:diag-copy"', '"oma:diag-bundle"',
+                   "const detail = { button, handled: false };", "new CustomEvent(type, { detail })",
                    "usage.gpuCardHtml()", "usage.apiCardHtml()", "usage.init(state)", 'id="logs-rag-test"',
                    '"/api/rag/test"', 't("웹 검색 시험")'):
         assert needle in logs, f"logs.js: {needle} 누락"
+    # 받는 쪽(모니터링)이 없으면(홈 탭 부팅 실패) 눌러도 조용히 끝나지 않게 — 쏜 뒤 handled가 없으면 알린다
+    send = logs[logs.index("new CustomEvent(type, { detail })"):]
+    assert re.match(r"new CustomEvent\(type, \{ detail \}\)\);\s*if \(!detail\.handled\) report\(", send) and \
+        't("홈 탭을 불러오지 못해 진단 기능을 쓸 수 없습니다 — 페이지를 새로 읽어 보세요"), "log-error")' in send[:300]
     usage = _read("tabs/logs/usage.js")
     for needle in ('id="mon-gpu-body"', 'id="mon-usage" hidden', 'on("gpu", onGpuTick)', 'on("status", applyStatus)',
                    "export function gpuCardHtml(", "export function apiCardHtml(", "export function init("):
@@ -1984,7 +2009,14 @@ def test_logs_tab_has_diagnostics_usage_and_web_search_test():
         assert needle in mon, f"monitoring.js: {needle} 누락"
     for gone in ('id="mon-gpu-body"', 'id="mon-usage"', "function refreshUsage(", "function onGpuTick(", "usageVisible"):
         assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 기록·진단 탭으로 옮겼다"
-    assert "opts.button ||" in _fn_body(_read("tabs/monitoring/diag_bundle.js"), "export async function openBundlePreview(")
+    for ev in ("oma:diag-copy", "oma:diag-bundle"):
+        assert mon.count(f'window.addEventListener("{ev}"') == 1, f"monitoring.js: {ev} 리스너는 정확히 하나(둘이면 한 번 눌러 두 번 돈다)"
+        start = mon.index(f'window.addEventListener("{ev}"')
+        assert "e.detail.handled = true" in mon[start:mon.index("\n  });", start)], f"{ev}: 받았다는 표시(detail.handled)를 남긴다"
+    # 누른 버튼의 잠금은 성공·실패 모두 끝에 푼다(finally)
+    assert re.search(r"finally\s*\{\s*btn\.disabled = false;\s*\}", _fn_body(mon, "async function copyDiagnostics("))
+    bundle = _fn_body(_read("tabs/monitoring/diag_bundle.js"), "export async function openBundlePreview(")
+    assert "opts.button ||" in bundle and re.search(r"finally\s*\{\s*if \(button\) button\.disabled = false;\s*\}", bundle)
     tf = _read("tabs/ttsfilter.js")
     assert "/api/rag/test" not in tf and "tf-rag" not in tf and "onRagTest" not in tf
 
@@ -1998,10 +2030,15 @@ def test_devices_tab_owns_remote_access_and_lists_clients():
     dev = _read("tabs/devices.js")
     for needle in ('getElementById("tab-devices")', 'from "./devices/remote.js"', '"/api/server/runtime"', "client_list",
                    'e.detail.tab === "devices"', "document.hidden", "dataset.userText", 't("연결된 기기 없음")',
-                   'from "../client_list.js"', "export function onSaved("):
+                   'from "../client_list.js"', "export function onSaved(",
+                   "setInterval(", "devicesShown()", "seq !== refreshSeq", "row.title", "data.running"):
         assert needle in dev, f"devices.js: {needle} 누락"
+    # 가려졌던 창이 다시 보이면 바로 한 번(이 탭이 보일 때만), 첫 응답 전에는 '없음'을 그리지 않는다(빈 칸 — 탭을 열 때 깜박임 없음)
+    vis = dev[dev.index('addEventListener("visibilitychange"'):]
+    assert "!document.hidden && devicesShown()" in vis[:vis.index("\n")] and "refreshClients()" in vis[:vis.index("\n")]
+    assert "renderClients(" not in _fn_body(dev, "export function init("), "첫 응답 전에 빈 목록('연결된 기기 없음')을 그리지 않는다"
     rc = _fn_body(dev, "function renderClients(")
-    assert "innerHTML" not in rc and "textContent" in rc and "client_id" not in rc
+    assert not re.search(r"innerHTML|insertAdjacentHTML|outerHTML", rc) and "textContent" in rc and "client_id" not in rc
     assert not os.path.exists(os.path.join(WEB, "tabs", "monitoring", "remote.js")), "remote.js는 tabs/devices/로 옮겼다"
     mon = _read("tabs/monitoring.js")
     for gone in ("remote.cardHtml", "remote.init(", 'from "./monitoring/remote.js"', "export function collectConfig(",
@@ -2021,6 +2058,14 @@ def test_llm_tab_top_card_chooses_where_conversations_run():
                    '"oma:provider-mode-view"', 'on("status", applyStatus)', 't(" (미적용)")', "export function cardHtml(",
                    "export function init(", 'from "../logs.js"'):
         assert needle in pm, f"provider_mode.js: {needle} 누락"
+    # 토글 접근성 — 묶음 이름(카드 제목 재사용)·고른 쪽 aria-pressed·안쪽 포커스 테두리(.seg는 overflow: hidden), 빈 title 금지
+    assert re.search(r'<div class="seg" id="llm-mode" role="group" aria-label="\$\{t\("어디서 대화를 처리할까요\?"\)\}"', pm)
+    render = _fn_body(pm, "function renderModeToggle(")
+    assert 'btn.setAttribute("aria-pressed", String(active))' in render
+    assert 'btn.removeAttribute("title")' in render and 'btn.title = ""' not in pm and ': "";' not in render, \
+        "미적용이 아니면 title 속성을 지운다(빈 title은 부모 #llm-mode의 풍선을 막는다)"
+    seg_focus = re.search(r"\.seg button:focus-visible\s*\{([^}]*)\}", _read_css("style.css"))
+    assert seg_focus and "outline: 2px solid var(--text)" in seg_focus.group(1) and "outline-offset: -3px" in seg_focus.group(1)
     llm = _read("tabs/llm.js")
     assert 'import * as modeCard from "./llm/provider_mode.js";' in llm and "modeCard.init(state)" in llm
     top = llm[llm.index('document.getElementById("tab-llm").innerHTML'):]

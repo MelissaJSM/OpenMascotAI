@@ -1,24 +1,27 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/logs/usage.js
-// '기록·진단' 탭의 사용량 카드 두 장 — 모니터링 탭에서 옮겨 왔다(2단계, 스펙 2026-10-13 control-panel-ui §4-9, 동작 그대로).
+// '기록·진단' 탭의 사용량 카드 두 장 — 모니터링 탭에서 옮겨 왔다(2단계, 스펙 2026-10-13 control-panel-ui §4-9, 동작 그대로 —
+// API 사용량 주기 조회만 이 탭이 보일 때로 좁혔다).
 //   · GPU 사용량 — 실제로 있는 GPU만 한 줄씩(이름·부하 %·사용량·막대). ws "gpu"(1초)와 /api/state 스냅샷으로 그리고, 목록 구성이
 //     바뀐 틱에만 행을 다시 만든다(gpu_util.listSignature — 선택 슬롯 세 탭과 같은 규칙).
 //   · API 사용량(3차 스펙 §2-2) — 저장 모드가 API일 때만 보인다(ws "status".provider_mode). GET /api/usage?range=today|month를
-//     30초마다(창이 가려져 있으면 쉰다)·보이게 되는 순간·이 탭을 열 때·범위 토글에 다시 읽고, 늦게 온 옛 응답은 버린다.
+//     이 탭이 보이는 동안(창이 가려지면 쉰다 — logsShown) 30초마다·API 모드가 된 순간·이 탭을 열 때·범위 토글에 다시 읽고,
+//     늦게 온 옛 응답은 버린다. 다른 탭을 보는 동안은 조회하지 않는다(탭을 열 때 바로 새로 읽는다).
 // 모델명·프리셋·GPU 이름은 서버·드라이버 값이라 createElement/textContent로만 넣는다(HTML 주입 차단).
 // 부르는 곳: tabs/logs.js(gpuCardHtml·apiCardHtml을 탭에 넣고 init(state)을 부른다).
 // EN: Usage cards on the logs tab — per-GPU load/memory bars and the API token/cost table (API mode only), moved from the
-//     monitoring tab unchanged.
+//     monitoring tab. The API usage table is polled only while this tab is visible (and re-read when it is opened).
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { on } from "../../ws.js";
 import { gpuLabel, listSignature, usagePercent, usageText } from "../../gpu_util.js";
 import { t, tErr, tMsg } from "../../i18n.js";
 
-// API 사용량 카드(3차 스펙 §2-2) — API 모드에서만 보인다. 30초 주기 + 보이게 되는 순간 + 범위 토글에 새로고침.
+// API 사용량 카드(3차 스펙 §2-2) — API 모드에서만 보인다. 이 탭이 보이는 동안 30초 주기 + API 모드가 된 순간 + 탭을 열 때 +
+// 범위 토글에 새로고침.
 let usageRange = "today";
 let usageTimer = null;
-let usageVisible = false;
+let apiMode = false;         // 저장 모드가 API인가(ws "status".provider_mode) — 카드가 보이는 조건
 let usageSeq = 0;            // 응답 순번 — 타이머 응답이 토글 뒤에 늦게 와서 다른 범위의 표를 덮지 않게 한다
 const USAGE_REFRESH_MS = 30_000;
 
@@ -63,13 +66,13 @@ export function init(state) {
     });
   }
   if (usageTimer === null) {
-    // 창이 가려져 있으면(document.hidden) 쉬고, 다시 보이면 바로 1회(보고서 U16)
-    usageTimer = setInterval(() => { if (document.hidden) return; if (usageVisible) refreshUsage(); }, USAGE_REFRESH_MS);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden && usageVisible) refreshUsage(); });
+    // 이 탭이 보일 때만 — 다른 탭을 보거나 창이 가려져 있으면(document.hidden, 보고서 U16) 쉬고, 창이 다시 보이면 바로 1회
+    usageTimer = setInterval(() => { if (apiMode && logsShown()) refreshUsage(); }, USAGE_REFRESH_MS);
+    document.addEventListener("visibilitychange", () => { if (apiMode && logsShown()) refreshUsage(); });
   }
   // 탭 표시 시 즉시 1회(스펙 §2-4) — main.js가 탭 전환마다 쏜다
   window.addEventListener("oma:tab-shown", (e) => {
-    if (e.detail && e.detail.tab === "logs" && usageVisible) refreshUsage();
+    if (e.detail && e.detail.tab === "logs" && apiMode) refreshUsage();
   });
   on("status", applyStatus);
   on("gpu", onGpuTick);
@@ -77,13 +80,20 @@ export function init(state) {
   onGpuTick(state && state.gpu);     // 첫 ws 틱(1초)까지 빈 카드로 두지 않는다
 }
 
-/** ws "status" — API 사용량 카드는 저장 모드가 API일 때만. 방금 보이게 됐으면 30초를 기다리지 않고 바로 채운다. */
+/** '기록·진단' 탭이 지금 보이는가 — 탭 구역(#tab-logs)이 활성이고 창이 가려지지 않았다(monitoring.js monitoringShown과 같은 판정 + document.hidden). */
+function logsShown() {
+  const section = document.getElementById("tab-logs");
+  return Boolean(section && section.classList.contains("active")) && !document.hidden;
+}
+
+/** ws "status" — API 사용량 카드는 저장 모드가 API일 때만. 방금 API 모드가 됐고 이 탭이 보이면 30초를 기다리지 않고 바로 채운다
+ *  (안 보이면 탭을 열 때 oma:tab-shown이 읽는다). */
 function applyStatus(s) {
-  const apiMode = Boolean(s) && s.provider_mode === "api";
+  const nowApi = Boolean(s) && s.provider_mode === "api";
   const usageCard = document.getElementById("mon-usage");
-  if (usageCard) usageCard.hidden = !apiMode;
-  if (!usageVisible && apiMode) refreshUsage();
-  usageVisible = apiMode;
+  if (usageCard) usageCard.hidden = !nowApi;
+  if (!apiMode && nowApi && logsShown()) refreshUsage();
+  apiMode = nowApi;
 }
 
 // ── GPU 사용량 카드 ──────────────────────────────────────────────────────────

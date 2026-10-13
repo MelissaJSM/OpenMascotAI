@@ -161,9 +161,16 @@ export function init(state) {
   // 진단 묶음(보고서 F12) — 먼저 미리보기 창, 저장은 그 창의 [저장]이 한다
   document.getElementById("mon-diag-bundle").addEventListener("click", () => diagBundle.openBundlePreview({ report }));
   // '기록·진단' 탭의 같은 두 버튼(tabs/logs.js)은 window 이벤트로 이리로 온다 — 누른 버튼(detail.button)을 잠근다.
-  // logs.js는 이 모듈이 import하는 쪽이라 거꾸로 부르지 않는다(순환 import 금지)
-  window.addEventListener("oma:diag-copy", (e) => copyDiagnostics(e.detail && e.detail.button));
-  window.addEventListener("oma:diag-bundle", (e) => diagBundle.openBundlePreview({ report, button: e.detail && e.detail.button }));
+  // logs.js는 이 모듈이 import하는 쪽이라 거꾸로 부르지 않는다(순환 import 금지). 받았다는 표시(detail.handled)를 남긴다 —
+  // 이 탭이 부팅에 실패해 리스너가 없으면 logs.js가 그 표시가 없는 것을 보고 알린다
+  window.addEventListener("oma:diag-copy", (e) => {
+    if (e.detail) e.detail.handled = true;
+    copyDiagnostics(e.detail && e.detail.button);
+  });
+  window.addEventListener("oma:diag-bundle", (e) => {
+    if (e.detail) e.detail.handled = true;
+    diagBundle.openBundlePreview({ report, button: e.detail && e.detail.button });
+  });
   panelPrefs.init({ report });       // 자동 시작 두 칸(바로 저장)
   document.getElementById("mon-diag-close").addEventListener("click", () => {
     diagDismissedSig = diagSignature();

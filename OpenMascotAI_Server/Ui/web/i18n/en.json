@@ -6161,6 +6161,11 @@
       "ctx": ""
     },
     {
+      "ko": "홈 탭을 불러오지 못해 진단 기능을 쓸 수 없습니다 — 페이지를 새로 읽어 보세요",
+      "en": "Diagnostics are unavailable because the Home tab failed to load - reload the page",
+      "ctx": ""
+    },
+    {
       "ko": "화자 인식 모델 (내 목소리만 듣기)",
       "en": "Speaker recognition model (Respond to my voice only)",
       "ctx": ""

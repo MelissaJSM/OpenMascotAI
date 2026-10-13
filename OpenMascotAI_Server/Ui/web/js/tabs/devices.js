@@ -2,7 +2,8 @@
 // Ui/web/js/tabs/devices.js
 // '기기 연결' 탭(스펙 2026-10-13 control-panel-ui §2·§4-4) — 모니터링 탭에서 옮겨 온 "다른 기기에서 접속" 카드(devices/remote.js —
 // 허용 토글·두 바인드 주소는 [설정 적용], 접속 토큰은 바로)와 '연결된 기기' 카드(GET /api/server/runtime의 client_list — 이 탭이
-// 보이는 동안 5초마다, 탭을 열 때 바로 읽는다. 홈의 "접속:" 줄과 같은 자료·같은 표시 규칙 client_list.js).
+// 보이는 동안 5초마다, 탭을 열 때·가려졌던 창이 다시 보일 때 바로 읽는다. 첫 응답 전엔 빈 칸. 홈의 "접속:" 줄과 같은 자료·같은
+// 표시 규칙 client_list.js).
 // 기기 이름은 기기가 보낸 글이라 textContent·title로만 넣고 data-user-text를 붙인다(기본 화면 글 검사에서 뺀다 — 같은 스펙 §9-1).
 // main.js가 init·applyConfig·collectConfig·validateConfig·onSaved를 부른다(설정 키는 다른 기기 접속 몫 — ALLOW_REMOTE·두 주소).
 // EN: "Connected devices" tab — the remote-access card (moved from monitoring; Apply-saved toggle and addresses, instant
@@ -35,13 +36,14 @@ export function init() {
       <div id="dev-clients"></div>
     </div>`;
   remote.init({ report });           // 토글·주소는 [설정 적용], 접속 토큰은 바로
-  renderClients([]);
-  // 탭을 열면 바로 한 번, 보이는 동안은 5초마다(창이 가려져 있으면 쉰다) — main.js가 탭 전환마다 oma:tab-shown을 쏜다
+  // 목록은 첫 응답이 올 때까지 빈 칸으로 둔다 — 미리 "연결된 기기 없음"을 그리면 탭을 열 때마다 잠깐 '없음'이 깜박인다
+  // 탭을 열면 바로 한 번, 보이는 동안은 5초마다(창이 가려져 있으면 쉬고, 다시 보이면 바로 한 번) — main.js가 탭 전환마다 oma:tab-shown을 쏜다
   window.addEventListener("oma:tab-shown", (e) => {
     if (e.detail && e.detail.tab === "devices") refreshClients();
   });
   if (refreshTimer === null) {
     refreshTimer = setInterval(() => { if (!document.hidden && devicesShown()) refreshClients(); }, REFRESH_MS);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && devicesShown()) refreshClients(); });
   }
 }
 
@@ -64,7 +66,8 @@ async function refreshClients() {
   renderClients(data && data.running && Array.isArray(data.client_list) ? data.client_list : []);
 }
 
-/** 연결된 기기 줄들 — 이름(사용자 데이터)·종류·접속 시각, 주소는 줄의 풍선 도움말. 비면 "연결된 기기 없음". 서명이 같으면 다시 만들지 않는다. */
+/** 연결된 기기 줄들 — 이름(사용자 데이터)·종류·접속 시각, 주소는 줄의 풍선 도움말. 비면 "연결된 기기 없음". 서명이 같으면 다시 만들지 않는다.
+ *  첫 응답 전에는 부르지 않는다(빈 칸 — listSig ""는 어떤 목록과도 달라 첫 응답은 빈 목록이어도 그린다). */
 function renderClients(list) {
   const box = document.getElementById("dev-clients");
   if (!box) return;
