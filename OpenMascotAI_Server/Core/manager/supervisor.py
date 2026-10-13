@@ -1,7 +1,9 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/supervisor.py
 # 메인/LLM/TTS/ASR 자식 프로세스 기동·감시 (Ui/server_control.py 포팅, asyncio).
-# 상태 문자열·[진단] 문구·기동 인자 구성은 기존과 동일하게 유지한다.
+# 상태 문자열·기동 인자 구성은 기존과 동일하게 유지한다. 진단(Core/runtime/failure_diagnosis.Diagnosis)은 _report_diagnosis
+# 하나로 [진단] 원인·해결·자세히·근거 줄을 남기고 상태 스냅샷의 diagnosis에 싣는다(스펙 2026-10-13 control-panel-ui §6-1 —
+# 웹 홈 '문제' 카드). 새 기동과 사용자 정지가 지운다.
 # 이 파일은 Supervisor 코어(상태 관리·start/stop/restart·감시·오류 처리)만 담고,
 #   - 개별 프로세스 래퍼는 Core/manager/managed_process.py (재export됨),
 #   - 헬스 폴링/프로브는 Core/manager/supervisor_health.py (믹스인),
@@ -28,11 +30,12 @@ import logging
 import os
 
 import Core.runtime.server_config as server_config
+from Core.runtime import failure_diagnosis as fd
 from Core.runtime.failure_diagnosis import diagnose
 from Core.manager.managed_process import ManagedProcess
 from Core.manager.supervisor_health import SupervisorHealthMixin
 from Core.manager.supervisor_launch import TTS_KEY_ENV, SupervisorLaunchMixin
-from Core.runtime.process_utils import describe_holders, force_free_port
+from Core.runtime.process_utils import force_free_port
 from Core.runtime.runtime_control import RESTART_EXIT_CODE
 from Core.runtime.ui_text import ui_fields, ui_str, ui_text, ui_value
 
@@ -133,6 +136,9 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         self._tts_retry_task: asyncio.Task | None = None
         # 기동 전 포트 검사가 남긴 충돌 — (포트, 그 포트를 쥔 남의 프로세스 목록) 또는 None. [진단]에 이름을 싣는다(D1).
         self._port_conflict: tuple | None = None
+        # 마지막 진단(failure_diagnosis.Diagnosis) — 상태 스냅샷의 diagnosis(웹 홈 '문제' 카드, 스펙 2026-10-13
+        # control-panel-ui §6-1). _report_diagnosis가 채우고, 새 기동(_start_locked)과 사용자 정지(_stop_locked)가 지운다.
+        self._diagnosis = None
         # API 모드(스펙 2026-09-10) — llama-server 없이 외부 API 도달성으로 llm 램프를 정한다.
         self._llm_api_hint = ""          # 램프가 error일 때의 사유(키 미설정·거부·연결 실패)
         self._api_probe_tick = 0         # 60틱마다 1회 GET /models
@@ -144,11 +150,13 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
 
     # ── 상태 관리 ────────────────────────────────────────────────
     def snapshot(self) -> dict:
-        """status 이벤트 payload — overall·서비스별 램프·error_hint·running(메인 생존)·provider_mode·llm_backend."""
+        """status 이벤트 payload — overall·서비스별 램프·error_hint·running(메인 생존)·provider_mode·llm_backend·
+        diagnosis(마지막 진단의 구조 Diagnosis.to_payload — 없으면 None, 웹 홈 '문제' 카드가 그린다)."""
         return {"overall": self._overall, **self._service,
                 "error_hint": self._error_hint, "running": self.procs["main"].alive,
                 "provider_mode": server_config.LLM.PROVIDER_MODE,
-                "llm_backend": self._llm_backend_payload()}
+                "llm_backend": self._llm_backend_payload(),
+                "diagnosis": self._diagnosis.to_payload() if self._diagnosis is not None else None}
 
     def _llm_backend_payload(self) -> dict:
         """상태 스냅샷의 llm_backend — 로컬은 백엔드 결정(전이면 active None), API 모드는 프리셋·모델."""
@@ -235,9 +243,10 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         # 새 세션 세대 — 여기서 올려야 위 정리로 깨어난 구세대 이벤트까지 무시된다.
         self._generation += 1
 
-        # 재기동이므로 지난 오류 흔적을 먼저 해제한다.
+        # 재기동이므로 지난 오류 흔적(오류 표시·진단)을 먼저 해제한다.
         self._intentional_stop = False
         self._error_hint = False
+        self._diagnosis = None
 
         # 1. 포트 점유 확인 및 정리
         if not await asyncio.to_thread(self._check_and_free_startup_ports):
@@ -294,6 +303,7 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
             await mp.spawn(program, args, cwd=cwd, env=env)
         except Exception as e:
             logger.error(f"{prefix} 프로세스 오류 발생: {e}")
+            self._report_diagnosis(fd.spawn_failed(mp.name, f"{type(e).__name__}: {e}"))
             self._mark_error_hint()
             self._set_overall(ui_str("오류 발생"))
             await self._error_teardown_locked()
@@ -491,15 +501,13 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         """기동 전 포트 검사 실패의 [진단] — 남의 프로그램이 쥔 것을 알면 그 이름·PID·포트를 싣는다(보고서 D1).
 
         관리 패널은 남의 프로그램을 강제로 끄지 않는다 — 해결은 사용자가 그 프로그램을 끄는 것이다. 누가 쥐었는지 모르면
-        (우리 고아를 끝내 못 끈 경우 등) 예전 일반 문구를 남긴다.
+        (우리 고아를 끝내 못 끈 경우 등) '포트를 비우지 못했다'는 진단(port_stuck)을 남긴다.
         """
         port, holders = self._port_conflict or (None, [])
         if port is not None and holders:
-            logger.error(f"[진단] 원인: 포트 충돌 — 포트 {port}를 다른 프로그램이 쓰고 있습니다: {describe_holders(holders)}")
-            logger.error("[진단] 해결: 그 프로그램을 종료한 뒤 다시 시작하세요 (관리 패널은 다른 프로그램을 강제로 끄지 않습니다)")
+            self._report_diagnosis(fd.port_held(port, holders))
             return
-        logger.error("[진단] 원인: 포트 충돌 — 다른 프로그램이 서버 포트를 계속 점유하고 있습니다")
-        logger.error("[진단] 해결: 해당 포트를 쓰는 프로그램을 종료하거나 PC를 재부팅한 뒤 다시 시작하세요")
+        self._report_diagnosis(fd.port_stuck(port))
 
     async def _handle_unexpected_exit(self, generation: int | None = None):
         """서브 프로세스 비정상 종료 시 전체 중단 (감시 태스크에서 온다 — 락을 잡는다)"""
@@ -536,16 +544,25 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         self._set_overall(ui_str("오류 발생"))
 
     def _log_failure_diagnosis(self, name: str, mp: ManagedProcess, exit_code: int):
-        """비정상 종료 원인을 진단해 [진단] 블록으로 남긴다. 실패해도 조용히 넘어간다."""
+        """비정상 종료 원인을 진단해 남긴다(_report_diagnosis). 실패해도 조용히 넘어간다."""
         try:
             # recent 스냅샷은 동기 컨텍스트에서 뜬다 (to_thread 안 순회 금지 계약)
-            d = diagnose(name, exit_code, list(mp.pipeline.recent))
-            logger.error(f"[진단] 원인: {d.summary}")
-            logger.error(f"[진단] 해결: {d.advice}")
-            for ev in d.evidence:
-                logger.error(f"[진단] 근거: {ev}")
+            self._report_diagnosis(diagnose(name, exit_code, list(mp.pipeline.recent)))
         except Exception:
             logger.exception("[진단] 원인 분석 실패")
+
+    def _report_diagnosis(self, d) -> None:
+        """진단 하나를 [진단] 줄(원인·해결·자세히·근거)로 남기고 상태 스냅샷의 diagnosis로 발행한다(스펙 2026-10-13
+        control-panel-ui §6-1). 원인·해결은 쉬운 말, 자세히는 기술 안내(명령·포트·파일 이름)다. 기동 실패(supervisor_launch
+        믹스인)도 이 길로 남긴다. 다음 기동·사용자 정지가 지운다."""
+        logger.error(f"[진단] 원인: {d.summary}")
+        logger.error(f"[진단] 해결: {d.advice}")
+        if d.detail:
+            logger.error(f"[진단] 자세히: {d.detail}")
+        for ev in d.evidence:
+            logger.error(f"[진단] 근거: {ev}")
+        self._diagnosis = d
+        self._publish()
 
     async def stop(self, timeout: float = 2.0, reset_status: bool = True):
         """모든 서버 프로세스를 종료합니다 (다른 기동/정지와 직렬화된다)."""
@@ -611,6 +628,7 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         # 자세한 사유는 _error_teardown_locked 주석 참조.
         if reset_status:
             self._error_hint = False
+            self._diagnosis = None
             for k in self._service:
                 self._service[k] = "stopped"
             self._set_overall("stopped")

@@ -86,7 +86,8 @@ def test_snapshot_initial_state():
                         "llm": "stopped", "tts": "stopped", "asr": "stopped",
                         "audio": "stopped", "error_hint": False, "running": False,
                         "provider_mode": "local",
-                        "llm_backend": {"active": None, "label": "", "reason": "", "reason_i18n": None}}
+                        "llm_backend": {"active": None, "label": "", "reason": "", "reason_i18n": None},
+                        "diagnosis": None}
     asyncio.run(run())
 
 
@@ -114,7 +115,9 @@ def test_unexpected_llm_exit_keeps_error_state(monkeypatch, tts_mode, tts_state)
         await mp.spawn(sys.executable, ["-c", "import sys; sys.exit(3)"], cwd=".", env=None)
         await asyncio.wait_for(mp.wait(), timeout=15)
         await asyncio.wait_for(sup._on_finished("llm", 3, attempt=sup._llm_attempt), timeout=20)
-        assert sup.snapshot() == {
+        snap = sup.snapshot()
+        assert snap.pop("diagnosis")["code"] == "unknown"     # 출력 없이 코드 3 — 원인을 못 찾은 진단이 남는다
+        assert snap == {
             "overall": "오류 발생", "in": "stopped", "out": "stopped",
             "llm": "error", "tts": tts_state, "asr": "disabled", "audio": "error",
             "error_hint": True, "running": False,
@@ -189,7 +192,9 @@ def test_spawn_failure_tears_down_siblings(monkeypatch):
             sup._spawn("main", "___no_such_program___", [], ".", None), timeout=20)
         assert ok is False
         assert not sup.procs["llm"].alive
-        assert sup.snapshot() == {
+        snap = sup.snapshot()
+        assert snap.pop("diagnosis")["code"] == "spawn_failed"
+        assert snap == {
             "overall": "오류 발생", "in": "stopped", "out": "stopped",
             "llm": "error", "tts": "error", "asr": "error", "audio": "error",
             "error_hint": True, "running": False,
@@ -698,9 +703,11 @@ def test_failure_diagnosis_logged_on_abnormal_exit():
 
         msgs = [m for r, m in zip(records, _messages(records))
                 if r.levelno >= logging.ERROR]
-        assert any("[진단] 원인:" in m and "메모리 부족" in m for m in msgs)
+        assert any("[진단] 원인:" in m and "그래픽카드 메모리" in m for m in msgs)
         assert any("[진단] 해결:" in m for m in msgs)
+        assert any("[진단] 자세히:" in m and "Q4_K_M" in m for m in msgs)
         assert any("[진단] 근거:" in m and "failed to allocate" in m for m in msgs)
+        assert sup.snapshot()["diagnosis"]["code"] == "out_of_memory"
     asyncio.run(run())
 
 
@@ -1690,13 +1697,15 @@ def test_startup_port_conflict_diagnosis_names_the_program(monkeypatch):
 
     sup, records = asyncio.run(run())
     msgs = _messages(records)
-    assert any("[진단] 원인:" in m and "foo.exe(PID 4321)" in m and str(sup.port) in m for m in msgs)
-    assert any("[진단] 해결:" in m and "강제로 끄지 않" in m for m in msgs)
-    assert sup.snapshot()["overall"] == "오류 발생"
+    assert any("[진단] 원인:" in m and "foo.exe" in m and "PID" not in m for m in msgs)
+    assert any("[진단] 자세히:" in m and "foo.exe(PID 4321)" in m and str(sup.port) in m for m in msgs)
+    assert any("[진단] 해결:" in m and "대신 끄지 않" in m for m in msgs)
+    snap = sup.snapshot()
+    assert snap["overall"] == "오류 발생" and snap["diagnosis"]["code"] == "port_held"
 
 
 def test_startup_port_failure_without_known_program_keeps_generic_diagnosis(monkeypatch):
-    """누가 쥐었는지 모르면(우리 고아를 끝내 못 끈 경우 등) 예전 일반 [진단]을 그대로 남긴다."""
+    """누가 쥐었는지 모르면(우리 고아를 끝내 못 끈 경우 등) '통로(포트)를 비우지 못했다'는 진단(port_stuck)을 남긴다."""
     _port_stubs(monkeypatch, free=False, can_free=False)
     monkeypatch.setattr("Core.manager.supervisor_launch.port_conflict", lambda port: [])
 
@@ -1704,10 +1713,59 @@ def test_startup_port_failure_without_known_program_keeps_generic_diagnosis(monk
         sup = Supervisor(_bus_with_loop(), workdir=".")
         with _capture_system_log() as records:
             await asyncio.wait_for(sup._start_locked(), timeout=30)
-        return records
+        return sup, records
 
-    msgs = _messages(asyncio.run(run()))
-    assert any("[진단] 원인: 포트 충돌" in m for m in msgs)
+    sup, records = asyncio.run(run())
+    msgs = _messages(records)
+    assert any("[진단] 원인:" in m and "비우지 못했습니다" in m for m in msgs)
+    assert any("[진단] 자세히:" in m and str(sup.port) in m for m in msgs)
+    assert sup.snapshot()["diagnosis"]["code"] == "port_stuck"
+
+
+def test_diagnosis_rides_on_the_status_snapshot_and_clears_on_user_stop(monkeypatch):
+    """진단은 상태 스냅샷(status 이벤트·/api/state.status)의 diagnosis로 나간다 — 웹 홈 '문제' 카드가 로그 줄 대신 이것을
+    그린다(스펙 2026-10-13 control-panel-ui §6-1). 사용자가 [중지]하면 오류 표시와 함께 지운다."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        bus = _bus_with_loop()
+        q = bus.subscribe()
+        sup = Supervisor(bus, workdir=".")
+        mp = sup.procs["llm"]
+        mp.pipeline.recent.extend(["ggml_vulkan: failed to allocate device memory"])
+        sup._log_failure_diagnosis("LLM", mp, 1)
+        diag = sup.snapshot()["diagnosis"]
+        assert diag["code"] == "out_of_memory"
+        assert diag["action"] == {"kind": "tab", "target": "llm", "key": ""}
+        assert diag["summary_i18n"]["tpl"] == diag["summary"] and "Q4_K_M" in diag["detail"]
+        assert diag["evidence"] == ["ggml_vulkan: failed to allocate device memory"]
+        while True:                                    # 진단을 실은 status 이벤트가 나간다
+            ev = await asyncio.wait_for(q.get(), timeout=1)
+            if ev["type"] == "status":
+                break
+        assert ev["payload"]["diagnosis"]["code"] == "out_of_memory"
+        await asyncio.wait_for(sup.stop(), timeout=30)
+        assert sup.snapshot()["diagnosis"] is None
+    asyncio.run(run())
+
+
+def test_new_start_clears_the_previous_diagnosis(monkeypatch):
+    """[시작]을 다시 누르면 지난 진단부터 지운다 — 이번 기동이 새 진단을 남기지 않으면 문제 카드가 사라진다."""
+    from Core.runtime import failure_diagnosis as fd
+
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        sup._report_diagnosis(fd.port_stuck(3545))
+        assert sup.snapshot()["diagnosis"]["code"] == "port_stuck"
+        monkeypatch.setattr(sup, "_check_and_free_startup_ports", lambda: True)
+        monkeypatch.setattr(sup, "_prepare_environment", lambda: {})
+
+        async def no_llm(env, env_llm):
+            return False
+        monkeypatch.setattr(sup, "_start_llm", no_llm)
+        await asyncio.wait_for(sup._start_locked(), timeout=30)
+        return sup
+
+    assert asyncio.run(run()).snapshot()["diagnosis"] is None
 
 
 # ── TTS 기동 크래시 1회 재시도 (보고서 D4) ─────────────────────────────────────
