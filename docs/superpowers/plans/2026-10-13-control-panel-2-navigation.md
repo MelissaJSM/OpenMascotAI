@@ -4586,14 +4586,20 @@ def test_asr_draws_inside_the_voice_tab():
     음성인식 탭이 없어지고, main.js가 모듈 → 탭 표(NAV_OF)로 탭 점·막힌 칸 옮기기·초기화 실패 카드 자리를 찾는다."""
     html = _index_html()
     assert 'data-tab="asr"' not in html and 'id="tab-asr"' not in html
-    assert '<section id="tab-ttsfilter" class="tab"><div id="ttsfilter-root"></div><div id="asr-root"></div></section>' in html
-    assert 'getElementById("ttsfilter-root").innerHTML' in _read("tabs/ttsfilter.js")
-    assert 'getElementById("asr-root").innerHTML' in _read("tabs/asr.js")
+    assert re.search(r'<section id="tab-ttsfilter" class="tab">\s*<div id="ttsfilter-root"></div>\s*<div id="asr-root"></div>\s*</section>',
+                     html), "목소리·듣기 구역 = 자리 둘(목소리 → 음성 인식 순서)"
+    tf, asr = _read("tabs/ttsfilter.js"), _read("tabs/asr.js")
+    assert 'getElementById("ttsfilter-root").innerHTML' in tf and 'getElementById("tab-ttsfilter")' not in tf
+    assert 'getElementById("asr-root").innerHTML' in asr and 'getElementById("tab-asr")' not in asr
     main = _read("main.js")
-    assert 'const NAV_OF = { asr: "ttsfilter" };' in main
+    assert re.search(r'const NAV_OF = \{[^}]*\basr:\s*"ttsfilter"', main)
+    assert "return NAV_OF[name] || name;" in _fn_body(main, "function navOf(")
+    reg = re.search(r"const tabs = \{([^}]*)\};", main).group(1)
+    assert re.search(r"\bttsfilter\b", reg) and re.search(r"\basr\b", reg), "음성 인식 모듈은 등록부에 남는다(사이드바엔 없어도 목소리 탭 안에 그린다)"
     assert "names.map(navOf)" in _fn_body(main, "function renderDirtyTabs(")
     assert "showTab(navOf(name))" in _fn_body(main, "function blockedByInvalidFields(")
-    assert "`${name}-root`" in _fn_body(main, "function showTabFailure(")
+    assert ("getElementById(`${name}-root`) || document.getElementById(`tab-${navOf(name)}`)"
+            in _fn_body(main, "function showTabFailure("))
     assert "tabLabel(navOf(name))" in main[main.index("async function boot()"):]
     assert "asr" not in _docs_pages()
 ```
