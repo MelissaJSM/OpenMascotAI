@@ -31,7 +31,6 @@
     <button class="nav-btn active" data-tab="monitoring">모니터링</button>
     <button class="nav-btn" data-tab="llm">LLM</button>
     <button class="nav-btn" data-tab="ttsfilter">음성·감정·검색</button>
-    <button class="nav-btn" data-tab="asr">음성인식</button>
     <button class="nav-btn" data-tab="library">라이브러리</button>
     <button class="nav-btn" data-tab="devices">기기 연결</button>
     <button class="nav-btn" data-tab="character">캐릭터</button>
@@ -68,8 +67,8 @@
   <main id="content">
     <section id="tab-monitoring" class="tab active"></section>
     <section id="tab-llm" class="tab"></section>
-    <section id="tab-ttsfilter" class="tab"></section>
-    <section id="tab-asr" class="tab"></section>
+    <!-- 목소리·감정 분석(js/tabs/ttsfilter.js)과 음성 인식(js/tabs/asr.js)이 한 탭 안 각자 자리에 그린다(스펙 2026-10-13 control-panel-ui §2) -->
+    <section id="tab-ttsfilter" class="tab"><div id="ttsfilter-root"></div><div id="asr-root"></div></section>
     <section id="tab-library" class="tab"></section>
     <section id="tab-devices" class="tab"></section>
     <section id="tab-character" class="tab"></section>

@@ -49,7 +49,7 @@ const TTS_MODES = [
 export function init(state) {
   auxGpu.initGpuState(state);
 
-  document.getElementById("tab-ttsfilter").innerHTML = `
+  document.getElementById("ttsfilter-root").innerHTML = `
     <div id="tf-api-note" class="muted" hidden>${t("LLM은 외부 API를 쓰지만 TTS·감정분석·음성인식은 이 PC에서 돌아갑니다. 그래픽카드 메모리가 부족하면 CPU 모드나 끄기를 선택하세요.")}</div>
     <div class="card">
       <div class="row"><h3>TTS</h3></div>

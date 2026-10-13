@@ -43,6 +43,15 @@ import { language, langFromQuery, loadI18n, t, tErr, tMeta } from "./i18n.js";
 // 순서가 곧 부팅 순서. about 탭은 정적 HTML이라 여기 없다. 기록·진단(logs)이 맨 앞 — 다른 탭이 안내를 남기기 전에 로그창을 만든다.
 const tabs = { logs, monitoring, llm, ttsfilter, asr, library, devices, character, memory, sql, update };
 
+// 모듈 이름 → 그 화면이 있는 사이드바 탭(data-tab). 표에 없으면 같은 이름 — 음성 인식(asr)은 목소리 탭(ttsfilter) 안에 그린다
+// (스펙 2026-10-13 control-panel-ui §2). 탭 점(바뀐 탭)·적용을 막은 칸으로 옮기기·초기화 실패 보고가 이 표로 탭을 찾는다.
+const NAV_OF = { asr: "ttsfilter" };
+
+/** 모듈 이름 → 사이드바 탭 이름(NAV_OF, 없으면 그대로). */
+function navOf(name) {
+  return NAV_OF[name] || name;
+}
+
 /** System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1 — 탭의 log() 래퍼와 같은 규칙). */
 function report(message, css = "log-info") {
   logs.appendLog({ channel: "system", css, message });
@@ -255,7 +264,7 @@ dirty.onChange(reportDirty);
 
 /** 바뀐 탭 버튼에 점(•)을 달고 설정 적용 버튼 툴팁에 쓸 탭 이름을 모은다(보고서 U18). names = dirty.onTabsChange 목록. */
 function renderDirtyTabs(names) {
-  const changed = new Set(names);
+  const changed = new Set(names.map(navOf));     // 모듈 이름 → 사이드바 탭(음성 인식이 바뀌면 목소리 탭에 점)
   const labels = [];
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     const on = changed.has(btn.dataset.tab);
@@ -383,7 +392,7 @@ function blockedByInvalidFields() {
     if (!problems.length) continue;
     // 숨은 탭(고급 끔)은 showTab이 열지 않는다 — 그때는 칸을 펼치지 않고 아래 로그·알림의 사유만 남긴다
     // (고급 칸으로 바로 가기는 탭별 기본 화면 단계에서 — 스펙 2026-10-13 user-centered-ui §4-4)
-    if (showTab(name) && problems[0].reveal) problems[0].reveal();
+    if (showTab(navOf(name)) && problems[0].reveal) problems[0].reveal();
     for (const p of problems) {
       logs.appendLog({ channel: "system", css: "log-error", message: t("설정 적용 막힘: {0}", p.message) });
     }
@@ -536,9 +545,10 @@ function showBootFailure(reason, network = false) {
                                            network ? t("관리 패널 창(openmascotai.py)이 켜져 있는지 확인한 뒤 [다시 시도]를 누르세요.") : ""));
 }
 
-/** 탭 하나의 초기화 실패 — 그 탭에만 사유와 [다시 시도]를 보이고 나머지 탭은 계속 쓴다(그 탭은 저장에서 빠진다). */
+/** 탭 하나의 초기화 실패 — 그 탭에만 사유와 [다시 시도]를 보이고 나머지 탭은 계속 쓴다(그 탭은 저장에서 빠진다).
+ *  다른 탭 안 자기 자리(#<이름>-root — 목소리 탭의 ttsfilter-root·asr-root)가 있으면 거기에, 없으면 탭 구역 맨 위에. */
 function showTabFailure(name, err) {
-  const section = document.getElementById(`tab-${name}`);
+  const section = document.getElementById(`${name}-root`) || document.getElementById(`tab-${navOf(name)}`);
   if (section) section.prepend(failureCard(`tab-error-${name}`, t("이 탭을 불러오지 못했습니다"),
                                            t("사유: {0}", (err && err.message) || String(err)),
                                            t("이 탭의 설정은 저장에서 제외되고, 저장된 값은 그대로 둡니다.")));
@@ -578,7 +588,7 @@ async function boot() {
     }
   }
   for (const name of failedTabs) {
-    report(t("{0} 탭 초기화 실패로 이 탭의 설정은 저장에서 제외됩니다(저장된 값은 그대로 둡니다)", tabLabel(name)), "log-error");
+    report(t("{0} 탭 초기화 실패로 이 탭의 설정은 저장에서 제외됩니다(저장된 값은 그대로 둡니다)", tabLabel(navOf(name))), "log-error");
   }
   markPanelOnlyFields();       // 탭 DOM이 그려진 뒤 — 관리 전용 칸 묶음에 "바로 적용" 배지
   // about 탭은 정적 — index에서 직접 렌더

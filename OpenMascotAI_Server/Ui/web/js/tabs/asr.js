@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/asr.js
-// 음성인식 탭 — Qwen3-ASR 온오프·모델 선택·보조 GPU 슬롯 + 1.7B 선택 다운로드.
+// 음성인식 — Qwen3-ASR 온오프·모델 선택·보조 GPU 슬롯 + 1.7B 선택 다운로드. 2단계부터 따로인 탭이 아니라 목소리 탭(ttsfilter) 안
+// 자기 자리(index.html #asr-root, 목소리 카드들 아래)에 그린다 — main.js NAV_OF가 탭 점·막힌 칸 옮기기를 그 탭으로 잇는다.
 // 클라 Whisper → 서버 Qwen3-ASR 전환(2026-08-13)의 관리 UI.
 //   · 온오프 라디오(예/아니오, 기본 아니오) — 꺼짐이면 모델/GPU 그룹 disabled
 //     (ttsfilter의 updateTtsUiState와 같은 규칙 — 잠겨도 체크/선택 상태는 보존)
@@ -54,7 +55,7 @@ export function init(state) {
   gpuError = tMsg(state && state.gpu, "error") || "";     // 서버 error_i18n으로 번역(Vulkan 조회 실패 사유)
   listSig = listSignature(gpuList);
 
-  document.getElementById("tab-asr").innerHTML = `
+  document.getElementById("asr-root").innerHTML = `
     <div class="card">
       <div class="row"><h3>${t("음성인식 (Qwen3-ASR)")}</h3>
         <span id="asr-status" class="muted">${t("상태 : {0}", "-")}</span></div>

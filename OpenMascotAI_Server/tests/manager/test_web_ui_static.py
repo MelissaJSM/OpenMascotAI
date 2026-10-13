@@ -2034,3 +2034,20 @@ def test_llm_tab_top_card_chooses_where_conversations_run():
     assert "#llm-vram-presets:not([hidden])" in css and "#mon-vram-presets" not in css
     assert "모니터링 탭에서 [로컬]" not in _read("tabs/llm/api_view.js")
     assert "모니터링 탭의 [API]" not in _read("tabs/llm/gpu.js")
+
+
+def test_asr_draws_inside_the_voice_tab():
+    """음성 인식은 '목소리·듣기'(ttsfilter) 탭 안 자기 자리(#asr-root)에 그린다(스펙 2026-10-13 control-panel-ui §2) — 사이드바·구역에서
+    음성인식 탭이 없어지고, main.js가 모듈 → 탭 표(NAV_OF)로 탭 점·막힌 칸 옮기기·초기화 실패 카드 자리를 찾는다."""
+    html = _index_html()
+    assert 'data-tab="asr"' not in html and 'id="tab-asr"' not in html
+    assert '<section id="tab-ttsfilter" class="tab"><div id="ttsfilter-root"></div><div id="asr-root"></div></section>' in html
+    assert 'getElementById("ttsfilter-root").innerHTML' in _read("tabs/ttsfilter.js")
+    assert 'getElementById("asr-root").innerHTML' in _read("tabs/asr.js")
+    main = _read("main.js")
+    assert 'const NAV_OF = { asr: "ttsfilter" };' in main
+    assert "names.map(navOf)" in _fn_body(main, "function renderDirtyTabs(")
+    assert "showTab(navOf(name))" in _fn_body(main, "function blockedByInvalidFields(")
+    assert "`${name}-root`" in _fn_body(main, "function showTabFailure(")
+    assert "tabLabel(navOf(name))" in main[main.index("async function boot()"):]
+    assert "asr" not in _docs_pages()
