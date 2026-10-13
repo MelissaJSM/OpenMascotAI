@@ -138,7 +138,7 @@ _HIDE_DIRTY_CSS = """() => {
 # 저장하지 않으므로 사용자 설정은 그대로다 — 지정 창이 아니면 저장될 테니 던져서 촬영을 멈춘다. 끄면 oma:view-changed로 main.js가
 # 고급 전용 탭을 보던 화면을 모니터링으로 옮긴다(다음 장면이 탭 버튼을 누르므로 상관없다).
 _SHOW_ADVANCED_JS = """async (on) => {
-  if (!new URLSearchParams(location.search).get('view')) throw new Error('not a ?view= pinned window - would be saved');
+  if (!['simple', 'advanced'].includes(new URLSearchParams(location.search).get('view'))) throw new Error('not a ?view= pinned window - would be saved');
   const v = await import('/js/view.js');
   await v.setAdvanced(on);
 }"""
