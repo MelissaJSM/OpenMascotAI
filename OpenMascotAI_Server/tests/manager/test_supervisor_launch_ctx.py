@@ -132,17 +132,20 @@ def test_tensor_split_with_lora_uses_merged_model_without_lora_arg(monkeypatch, 
 
 @pytest.mark.parametrize("status", ["missing", "stale", "broken"])
 def test_tensor_split_with_lora_refuses_without_valid_merged_model(monkeypatch, restore_config_after, status):
-    """합친 모델이 없거나 다르면 기동 전에 LlmLaunchRefused — 원인에 LoRA·합친 모델, 해결에 만들기·(없음)·레이어 세 길."""
+    """합친 모델이 없거나 다르면 기동 전에 LlmLaunchRefused(진단 merged_model_needed) — 기술 안내에 LoRA·합친 모델,
+    해결에 만들기·없음·레이어 세 길."""
     kw = _tensor_lora_setup(monkeypatch)
     monkeypatch.setattr(lora_merge, "merge_state", lambda base, lora, scale: MergeState(status, MERGED))
     with pytest.raises(LlmLaunchRefused) as e:
         SupervisorLaunchMixin._build_llm_invocation(SimpleNamespace(), backend_name="cuda", **kw)
-    assert "LoRA" in e.value.cause and "합친 모델" in e.value.cause
-    assert "합친 모델 만들기" in e.value.advice and "(없음)" in e.value.advice and "레이어" in e.value.advice
+    d = e.value.diagnosis
+    assert d.code == "merged_model_needed"
+    assert "LoRA" in d.detail and "합친 모델" in d.detail
+    assert ("합친 모델 만들기" if status == "missing" else "[다시 만들기]") in d.advice and "없음" in d.advice and "레이어" in d.advice
     if status == "stale":
-        assert "다릅니다" in e.value.cause
+        assert "다릅니다" in d.detail
     if status == "broken":
-        assert "읽을 수 없습니다" in e.value.cause
+        assert "읽을 수 없습니다" in d.detail
 
 
 def test_tensor_split_without_lora_never_consults_merge_state(monkeypatch, restore_config_after):

@@ -1296,6 +1296,11 @@
       "ctx": ""
     },
     {
+      "ko": "llama-server 바이너리 없음",
+      "en": "No llama-server binary",
+      "ctx": ""
+    },
+    {
       "ko": "llama-server 바이너리 준비 실패 — {0}",
       "en": "Couldn't prepare the llama-server binary - {0}",
       "ctx": ""

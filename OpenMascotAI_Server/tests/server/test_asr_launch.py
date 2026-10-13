@@ -222,7 +222,7 @@ def test_start_asr_missing_model_aborts_with_diagnosis(tmp_path, monkeypatch):
         _stub_decision(sup)
         calls = _capture_spawn(sup, monkeypatch)
 
-        lg = logging.getLogger("system.server_control.launch")
+        lg = logging.getLogger("system.server_control")     # 진단 줄은 감독자 코어 로거 — 기동 로거(.launch)의 부모
         handler = _Catcher()
         lg.addHandler(handler)
         try:
@@ -231,12 +231,34 @@ def test_start_asr_missing_model_aborts_with_diagnosis(tmp_path, monkeypatch):
             lg.removeHandler(handler)
 
         assert calls == [], "모델 없음인데 ASR 프로세스가 기동되었습니다"
-        assert any("[진단] 원인: 음성인식 모델 파일 없음" in m for m in handler.msgs)
+        assert any("[진단] 자세히: 음성인식 모델 파일 없음" in m for m in handler.msgs)
         assert any("[진단] 해결:" in m and "다운로드" in m for m in handler.msgs)
+        assert sup.snapshot()["diagnosis"]["code"] == "asr_model_missing"
         snap = sup.snapshot()
         assert snap["overall"] == "오류 발생"
         assert snap["asr"] == "error" and snap["error_hint"] is True
     asyncio.run(run())
+
+
+def test_start_asr_missing_mmproj_names_the_missing_file(tmp_path, monkeypatch):
+    """모델 GGUF는 있고 mmproj만 없으면 — 진단의 자세히에 빠진 그 파일(mmproj) 경로를 싣는다(있는 모델 파일이 아니라)."""
+    async def run():
+        _no_port_cleanup(monkeypatch)     # 실패 시 teardown이 돌므로 실포트 정리를 막는다
+        monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
+        monkeypatch.setattr(server_config.ASR, "ASR_MODEL", "0.6b")
+        model_path, mmproj_path = _make_asr_models(tmp_path, monkeypatch)
+        os.remove(mmproj_path)
+        sup = _make_sup()
+        _stub_decision(sup)
+        calls = _capture_spawn(sup, monkeypatch)
+
+        assert await sup._start_asr({}) is False
+        assert calls == [], "mmproj 없음인데 ASR 프로세스가 기동되었습니다"
+        return sup.snapshot()["diagnosis"], model_path, mmproj_path
+
+    diag, model_path, mmproj_path = asyncio.run(run())
+    assert diag["code"] == "asr_model_missing"
+    assert mmproj_path in diag["detail"] and model_path not in diag["detail"]
 
 
 def test_start_asr_model_failure_tears_down_siblings(tmp_path, monkeypatch):

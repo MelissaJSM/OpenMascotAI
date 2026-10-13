@@ -9,7 +9,8 @@
 # 루프백 보조 서버 키(보안 부록 S9): LLM과 같이 TTS·ASR도 기동마다 비밀값을 만든다 — TTS는 런처(Core/speech/tts_launcher.py)
 #   env의 TTS_API_KEY로, ASR(llama-server)은 --api-key 인자로 받고, 메인 서버 env에 같은 값(TTS_API_KEY·ASR_API_KEY)이 실린다.
 # 전제 메서드(Supervisor 코어 제공): _spawn / _mark_error_hint / _set_overall /
-#   _set_service / _publish / _error_teardown_locked
+#   _set_service / _publish / _error_teardown_locked / _report_diagnosis(진단 — [진단] 줄·상태 스냅샷의 diagnosis)
+# 기동 실패의 진단 문구는 Core/runtime/failure_diagnosis.py의 '기동 진단' 공장 함수가 만든다(스펙 2026-10-13 control-panel-ui §6-1).
 # 진입점: Supervisor._start_locked이 _prepare_environment → _check_and_free_startup_ports →
 #   _start_llm[_api] → _start_tts → _start_asr → _start_main 순으로 부른다.
 # 서비스 포트 규칙(_service_ports — 로컬 LLM·켠 TTS·켠 ASR만)은 기동 검사와 정지 정리(Supervisor._stop_locked)가 함께 쓴다 —
@@ -35,7 +36,8 @@ from Core.LlamaCpp.binaries import ServerBinary, resolve_server_binary
 from Core.LlamaCpp.server_args import (LORA_SCALE, build_server_args, llm_total_context,
                                        resolve_model_files)
 from Core.manager.managed_process import init_server_settings
-from Core.runtime.ui_text import ui_str, ui_text
+from Core.runtime import failure_diagnosis as fd
+from Core.runtime.ui_text import exc_text, ui_str, ui_text
 from Core.runtime.process_utils import (console_interpreter, force_free_port, is_port_free,
                                         port_conflict, probe_host)
 from Core.runtime.runtime_control import SUPERVISOR_ENV
@@ -61,27 +63,17 @@ ASR_PARALLEL = 1
 
 
 class LlmLaunchRefused(Exception):
-    """기동 전에 설정 조합으로 거부 — cause/advice는 [진단] 두 줄(_start_llm이 남긴다). 자동 폴백 없이 오류로 멈춘다(사용자 결정 2026-10-10)."""
+    """기동 전에 설정 조합으로 거부 — diagnosis(failure_diagnosis.Diagnosis)를 _start_llm이 [진단] 줄·상태로 남긴다.
+    자동 폴백 없이 오류로 멈춘다(사용자 결정 2026-10-10)."""
 
-    def __init__(self, cause: str, advice: str):
-        super().__init__(cause)
-        self.cause = cause
-        self.advice = advice
+    def __init__(self, diagnosis):
+        super().__init__(str(diagnosis.summary))
+        self.diagnosis = diagnosis
 
 
-def _merge_refusal(state, lora_path: str) -> tuple[str, str]:
-    """텐서 병렬 + LoRA인데 합친 모델이 없거나(missing) 다르거나(stale) 못 읽을 때(broken)의 [진단] 원인·해결."""
-    lora = os.path.basename(lora_path)
-    head = "텐서 병렬은 런타임 LoRA를 못 씁니다(llama.cpp 제약)"   # loc-ignore — 로그([진단] 원인)
-    if state.status == "stale":
-        cause = f"{head} — 합친 모델이 지금 모델·LoRA({lora})와 다릅니다"   # loc-ignore — 로그([진단] 원인)
-    elif state.status == "broken":
-        cause = f"{head} — 합친 모델 파일을 읽을 수 없습니다({os.path.basename(state.path)})"   # loc-ignore — 로그([진단] 원인)
-    else:
-        cause = f"{head} — LoRA({lora})를 합친 모델이 없습니다"   # loc-ignore — 로그([진단] 원인)
-    advice = ("LLM 탭 → 모델 지정의 [합친 모델 만들기]로 만들거나, LoRA를 (없음)으로 두거나, "   # loc-ignore — 로그([진단] 해결)
-              "고급 설정의 분할 방식을 레이어로 바꾸세요")   # loc-ignore — 로그([진단] 해결)
-    return cause, advice
+def _merge_refusal(state, lora_path: str):
+    """텐서 병렬 + LoRA인데 합친 모델이 없거나(missing) 다르거나(stale) 못 읽을 때(broken)의 진단(merged_model_needed)."""
+    return fd.merged_model_needed(state.status, os.path.basename(lora_path), os.path.basename(state.path))
 
 
 # 메인 서버 env로 보조 서버 키를 넘기는 이름 — Core/speech/tts_launcher.KEY_ENV·Core/speech/asr.KEY_ENV와 같다(테스트가 대조).
@@ -135,11 +127,10 @@ class SupervisorLaunchMixin:
                 str(getattr(server_config.LLM, "BACKEND", "auto")), gpu_csv, self._llm_gpus,
                 resolve_server_binary)
         except Exception as e:
-            logger.error(f"[진단] 원인: 음성인식용 llama-server 준비 실패 — {type(e).__name__}: {e}")
+            self._report_diagnosis(fd.asr_engine_unavailable(f"{type(e).__name__}: {e}"))
             return None
         if decision.error or decision.binary is None:
-            logger.error(f"[진단] 원인: {decision.error or 'llama-server 바이너리 없음'}")
-            logger.error("[진단] 해결: 라이브러리 탭 → 필수 파일에서 llama.cpp를 받으세요")
+            self._report_diagnosis(fd.asr_engine_unavailable(decision.error or ui_text("llama-server 바이너리 없음")))
             return None
         return decision
 
@@ -185,8 +176,7 @@ class SupervisorLaunchMixin:
             except LlmLaunchRefused as e:
                 # 설정 조합 거부(텐서 병렬 + LoRA인데 합친 모델 없음 등) — 모델 파일 검증 실패와 같은 모양으로 멈춘다
                 logger.error("❌ LLM 서버 시작 실패")
-                logger.error(f"[진단] 원인: {e.cause}")
-                logger.error(f"[진단] 해결: {e.advice}")
+                self._report_diagnosis(e.diagnosis)
                 self._mark_error_hint()
                 self._set_overall(ui_str("오류 발생"))
                 return False
@@ -261,9 +251,7 @@ class SupervisorLaunchMixin:
     def _fail_llm_binary(self, cause: str) -> None:
         """바이너리/백엔드 준비 실패 — [진단] 블록을 남기고 오류 상태로 칠한다."""
         logger.error("❌ LLM 서버 시작 실패")
-        logger.error(f"[진단] 원인: llama-server 바이너리 준비 실패 — {cause}")
-        logger.error("[진단] 해결: 라이브러리 탭 → 필수 파일에서 llama.cpp를 다시 다운로드하거나 "
-                     "LLM 탭의 실행 백엔드를 확인하세요")
+        self._report_diagnosis(fd.engine_unavailable(cause))
         self._mark_error_hint()
         self._set_overall(ui_str("오류 발생"))
 
@@ -329,8 +317,7 @@ class SupervisorLaunchMixin:
             )
         except ValueError as e:
             logger.error("❌ LLM 서버 시작 실패")
-            logger.error(f"[진단] 원인: 모델 파일 검증 실패 — {e}")
-            logger.error("[진단] 해결: LLM 탭에서 모델 파일을 다시 지정하세요")
+            self._report_diagnosis(fd.model_files_invalid(exc_text(e)))
             self._mark_error_hint()
             self._set_overall(ui_str("오류 발생"))
             return None
@@ -375,7 +362,7 @@ class SupervisorLaunchMixin:
         if split_mode == "tensor" and lora_path:
             state = lora_merge.merge_state(llama_model_path, lora_path, LORA_SCALE)
             if state.status != "ok":
-                raise LlmLaunchRefused(*_merge_refusal(state, lora_path))
+                raise LlmLaunchRefused(_merge_refusal(state, lora_path))
             logger.info(f"텐서 병렬: LoRA를 합친 모델을 씁니다 — {os.path.basename(state.path)} "
                         f"({os.path.basename(lora_path)} 포함, LoRA 인자 없음)")
             llama_model_path = state.path
@@ -506,11 +493,10 @@ class SupervisorLaunchMixin:
         server_bin = decision.binary   # LLM 결정(로컬 모드) 또는 ASR 독자 결정(API 모드)의 바이너리
 
         model_path, mmproj_path = asr_core.model_paths(server_config.ASR.ASR_MODEL)
-        if not (os.path.exists(model_path) and os.path.exists(mmproj_path)):
+        missing = [p for p in (model_path, mmproj_path) if not os.path.exists(p)]
+        if missing:
             logger.error("❌ ASR 서버 시작 실패")
-            logger.error(f"[진단] 원인: 음성인식 모델 파일 없음 — {model_path}")
-            logger.error("[진단] 해결: 라이브러리 탭 → 필수 파일에서 Asr을 다운로드하세요"
-                         " (1.7B는 음성인식 탭)")
+            self._report_diagnosis(fd.asr_model_missing(missing[0]))   # 빠진 파일 — 모델이 있고 mmproj만 없으면 mmproj
             self._mark_error_hint()
             self._set_overall(ui_str("오류 발생"))
             await self._error_teardown_locked()   # 이미 뜬 LLM/TTS 정리 (위와 동일 이유)

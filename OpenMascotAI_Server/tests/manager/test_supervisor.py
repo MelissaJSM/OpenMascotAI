@@ -805,11 +805,13 @@ def test_start_llm_binary_resolve_failure_aborts_with_diagnosis(monkeypatch):
 
         assert calls == [], "바이너리 준비 실패 시 어떤 프로세스도 기동되어서는 안 된다"
         msgs = _messages(records)
-        assert any("[진단] 원인: llama-server 바이너리 준비 실패" in m for m in msgs)
-        assert any("[진단] 해결:" in m and "다시 다운로드" in m for m in msgs)
+        assert any("[진단] 자세히: llama-server 바이너리 준비 실패" in m for m in msgs)
+        assert any("[진단] 해결:" in m and "다운로드 탭" in m for m in msgs)
         snap = sup.snapshot()
         assert snap["overall"] == "오류 발생"
         assert snap["llm"] == "error" and snap["error_hint"] is True
+        assert snap["diagnosis"]["code"] == "engine_unavailable"
+        assert snap["diagnosis"]["action"] == {"kind": "tab", "target": "library", "key": ""}
     asyncio.run(run())
 
 
@@ -924,7 +926,8 @@ def test_forced_cuda_with_mixed_gpus_fails_with_diagnosis(monkeypatch):
             assert await _start_llm_only(sup) is False
         assert calls == []
         msgs = _messages(records)
-        assert any("[진단] 원인: llama-server 바이너리 준비 실패 — CUDA는 NVIDIA GPU만" in m for m in msgs)
+        assert any("[진단] 자세히: llama-server 바이너리 준비 실패 — CUDA는 NVIDIA GPU만" in m for m in msgs)
+        assert sup.snapshot()["diagnosis"]["code"] == "engine_unavailable"
         assert sup.snapshot()["overall"] == "오류 발생"
     asyncio.run(run())
 
@@ -2053,24 +2056,63 @@ def test_main_clean_exit_outside_stop_only_marks_stopped(monkeypatch):
 
 def test_start_llm_refused_launch_logs_diagnosis_and_returns_false(monkeypatch):
     """기동 인자 조립이 LlmLaunchRefused(텐서 병렬 + LoRA인데 합친 모델 없음 등)를 던지면 — 프로세스를 띄우지 않고
-    [진단] 두 줄(원인·해결)과 오류 상태로 끝난다(모델 파일 검증 실패와 같은 모양, 자동 폴백 없음)."""
+    [진단] 줄(원인·해결·자세히)·상태의 diagnosis와 오류 상태로 끝난다(모델 파일 검증 실패와 같은 모양, 자동 폴백 없음)."""
     async def run():
         from Core.manager.supervisor_launch import LlmLaunchRefused
+        from Core.runtime.failure_diagnosis import Diagnosis
         _stub_llm_resolvers(monkeypatch, lora_path="D:/m/l.lora.gguf")
         bus = _bus_with_loop()
         sup = Supervisor(bus, workdir=".")
         calls = _capture_spawn(sup, monkeypatch)
 
         def refuse(**kw):
-            raise LlmLaunchRefused("원인X — 합친 모델이 없습니다", "해결Y")
+            raise LlmLaunchRefused(Diagnosis(summary="원인X", advice="해결Y", detail="자세히Z", code="merged_model_needed"))
 
         monkeypatch.setattr(sup, "_build_llm_invocation", refuse)
         with _capture_system_log() as records:
             assert await sup._start_llm({}, {}) is False
         msgs = _messages(records)
         assert "❌ LLM 서버 시작 실패" in msgs
-        assert "[진단] 원인: 원인X — 합친 모델이 없습니다" in msgs and "[진단] 해결: 해결Y" in msgs
+        assert "[진단] 원인: 원인X" in msgs and "[진단] 해결: 해결Y" in msgs and "[진단] 자세히: 자세히Z" in msgs
         assert calls == [], "거부되면 llama-server를 띄우지 않는다"
         snap = sup.snapshot()
         assert snap["error_hint"] is True and snap["overall"] == "오류 발생"
+        assert snap["diagnosis"]["code"] == "merged_model_needed"
     asyncio.run(run())
+
+
+def test_model_file_check_failure_reports_a_model_diagnosis(tmp_path, monkeypatch):
+    """고른 모델 폴더에 필요한 파일(mmproj 등)이 없으면 대화 모델 탭으로 가는 진단(model_files_invalid) — 사유 원문은 자세히."""
+    monkeypatch.setattr(server_config.LLM, "LOCATION", str(tmp_path))
+    monkeypatch.setattr(server_config.LLM, "MMPROJ_PATH", "", raising=False)
+    monkeypatch.setattr(server_config.LLM, "LORA_PATH", "", raising=False)
+    monkeypatch.setattr(server_config.LLM, "MTP_ENABLED", False, raising=False)
+
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        with _capture_system_log() as records:
+            assert sup._resolve_llm_models() is None
+        return sup, _messages(records)
+
+    sup, msgs = asyncio.run(run())
+    diag = sup.snapshot()["diagnosis"]
+    assert diag["code"] == "model_files_invalid"
+    assert diag["action"] == {"kind": "tab", "target": "llm", "key": ""}
+    assert diag["detail_i18n"]["tpl"] == "모델 파일 검증 실패 — {0}"
+    assert any(m.startswith("[진단] 자세히: 모델 파일 검증 실패 — ") for m in msgs)
+
+
+def test_asr_backend_failure_reports_a_speech_engine_diagnosis(monkeypatch):
+    """대화가 외부 서비스라 음성 인식이 백엔드를 따로 고르다 실패하면 — 음성 인식 엔진 진단(예외 원문은 자세히)."""
+    def boom(*a, **kw):
+        raise FileNotFoundError("no llama")
+    monkeypatch.setattr("Core.manager.supervisor_launch.backend_select.decide", boom)
+    monkeypatch.setattr("Core.manager.supervisor_launch.gpu_info.get_all_vram_info", lambda: [])
+
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        assert await sup._decide_asr_backend() is None
+        return sup
+
+    diag = asyncio.run(run()).snapshot()["diagnosis"]
+    assert diag["code"] == "asr_engine_unavailable" and "FileNotFoundError: no llama" in diag["detail"]
