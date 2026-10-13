@@ -51,7 +51,7 @@ The client and server talk over the network even on the same machine. Traffic in
 
 **On a fresh install, 3545 and 3546 also accept only this computer.** To keep the server on one computer and show the character on another, allow other devices in the control panel; with an access token set, only devices that know the token can connect. Installs carried over from an earlier version keep their saved setting and stay open to the same network, so on public Wi-Fi turn the access token on or stop the server. The control panel only ever opens on this computer.
 
-When it connects, the client sends the server a device identifier together with the **computer name**. The computer name exists so the **Connected:** line on the control panel's Monitoring tab can show which device is attached; the server keeps it only while the connection is alive.
+When it connects, the client sends the server a device identifier together with the **computer name**. The computer name exists so the **Connected:** line on the control panel's Monitoring tab can show which device is attached; the server keeps it only while the connection is alive. One exception: with the access token set, a device that tries to connect without a valid token is refused, and the refusal line in the System log keeps the computer name that device sent. The last 300 System log lines go into a diagnostics bundle, so open the file once before sending it.
 
 A few more things are blocked.
 
