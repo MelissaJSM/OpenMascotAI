@@ -174,7 +174,7 @@ def test_js_modules_have_balanced_brackets():
                 "tabs/logs.js", "tabs/logs/diag_log.js", "tabs/logs/usage.js", "tabs/devices.js",
                 "tabs/llm/provider_mode.js", "tabs/llm/web_search.js",
                 "tabs/monitoring/problem_card.js", "tabs/monitoring/diag_copy.js", "tabs/monitoring/status_card.js",
-                "tabs/logs/server_state.js", "client_screens.js"):
+                "tabs/logs/server_state.js", "client_screens.js", "tabs/monitoring/resources.js"):
         src = _read(rel)
         stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
         stripped = re.sub(r"/\*.*?\*/", "", stripped, flags=re.S)    # 블록 주석
@@ -1325,10 +1325,10 @@ def test_monitoring_lists_connected_clients_under_the_lamps():
     assert "d.client_list" in _fn_body(mon, "function renderRuntime(")
     rc = _fn_body(mon, "function renderClients(")
     assert "textContent" in rc and 'setAttribute("title"' in rc and "innerHTML" not in rc
-    assert "row.hidden = true" in rc and "row.hidden = false" in rc and 't("접속:")' in rc
+    assert "row.hidden = true" in rc and "row.hidden = false" in rc and 't("연결된 캐릭터 앱:")' in rc
     cl = _read("client_list.js")                                               # 표시 규칙은 기기 연결 탭과 함께 쓴다(2단계)
     assert 't("이 컴퓨터")' in _fn_body(cl, "export function clientDisplayName(")
-    assert 't("글래스")' in _fn_body(cl, "export function clientKindLabel(")
+    assert 't("안경")' in _fn_body(cl, "export function clientKindLabel(")
     ago = _fn_body(cl, "export function connectedAgoText(")
     assert 't("방금 접속")' in ago and 't("{0}분 전 접속"' in ago and 't("{0}시간 전 접속"' in ago and 't("{0}일 전 접속"' in ago
     assert "clientsSig" in rc and "replaceChildren" in rc                     # 서명이 같으면 다시 안 그린다(풍선 유지)
@@ -2374,4 +2374,36 @@ def test_home_status_card_headline_buttons_and_parts():
     css = _read_css("style.css")
     for needle in (".status-dot.dot-ready", ".status-dot.dot-failed", ".status-card .status-line", ".save-badge",
                    ".status-card:focus-visible"):
+        assert needle in css, f"style.css: {needle} 누락"
+
+
+def test_home_status_card_info_apps_and_resources():
+    """홈 상태 카드 아래쪽(스펙 2026-10-13 control-panel-ui §3-1) — 정보 줄("대화 모델: 폴더 이름 · 캐릭터 말투(LoRA): 이름 · 처리: 이 컴퓨터 /
+    외부 서비스(이름)" — 이름은 data-user-text), "연결된 캐릭터 앱:" 줄(지금 '접속:' 줄 — 기기 이름은 data-user-text), 그래픽카드 메모리
+    (카드마다 한 줄·막대 — 공용 gpu_meter.js, 이름은 data-user-text), 외부 서비스 모드면 "오늘 약 $… · 이번 달 약 $…"(단가가 없으면
+    호출 횟수 — 공용 usage_summary.js, 홈이 보일 때만 조회). 2단계 최종 검토: 기본 보기에 그래픽카드 메모리·외부 서비스 요금이 없으면 배포 금지."""
+    card = _read("tabs/monitoring/status_card.js")
+    for needle in ('id="mon-info"', "export function renderInfo(", 't("대화 모델:")', 't("캐릭터 말투(LoRA):")', 't("처리:")',
+                   't("이 컴퓨터")', 't("외부 서비스 ({0})", info.service)', 't("없음 (원래 말투)")', 't("고르지 않음")',
+                   "val.dataset.userText"):
+        assert needle in card, f"status_card.js: {needle} 누락"
+    assert "innerHTML" not in _fn_body(card, "export function renderInfo(") + _fn_body(card, "function addItem(")
+    res = _read("tabs/monitoring/resources.js")
+    for needle in ('id="mon-gpu-mem"', 'id="mon-api-cost-row" hidden', "createGpuMeter(", 'idPrefix: "mon-gpu-mem"',
+                   "userText: true", 'fetchUsage("today")', 'fetchUsage("month")', "costSummary(", "usdText(",
+                   't("외부 서비스 요금: 오늘 {0} · 이번 달 {1}"', 't("외부 서비스 사용: 오늘 {0}회 · 이번 달 {1}회"',
+                   "homeShown()", "seq !== costSeq", 'provider_mode === "api"', '"oma:tab-shown"'):
+        assert needle in res, f"resources.js: {needle} 누락"
+    timer = res[res.index("costTimer = setInterval("):]
+    assert "apiMode && homeShown()" in timer[:timer.index("COST_REFRESH_MS")], "요금은 홈이 보이고 API 모드일 때만 30초마다"
+    assert "logs/usage.js" not in res and "/logs.js" not in res, "탭 모듈을 import하지 않는다(공용 도우미만)"
+    mon = _read("tabs/monitoring.js")
+    for needle in ("resources.html()", "resources.init(state)", "statusCard.renderInfo(", '"/api/llm/presets"', "LORA_PATH",
+                   "API_PRESET", 't("연결된 캐릭터 앱:")', "item.dataset.userText"):
+        assert needle in mon, f"monitoring.js: {needle} 누락"
+    assert 't("접속:")' not in mon
+    cl = _read("client_list.js")
+    assert 't("안경")' in cl and "글래스" not in cl, "기기 종류는 용어대로 '안경'(스펙 §4-4)"
+    css = _read_css("style.css")
+    for needle in (".status-card .info-row", ".status-card .res"):
         assert needle in css, f"style.css: {needle} 누락"

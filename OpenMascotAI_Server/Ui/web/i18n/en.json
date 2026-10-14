@@ -1596,6 +1596,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0}GB · 사용량을 알 수 없음",
+      "en": "{0} GB · usage unknown",
+      "ctx": ""
+    },
+    {
       "ko": "{0}대 연결됨",
       "en": "{0} connected",
       "ctx": ""
@@ -1956,6 +1961,11 @@
       "ctx": ""
     },
     {
+      "ko": "고르지 않음",
+      "en": "not chosen",
+      "ctx": ""
+    },
+    {
       "ko": "고른 대화 모델 폴더에 필요한 파일이 없습니다",
       "en": "The chosen chat model folder is missing files it needs",
       "ctx": ""
@@ -2121,6 +2131,11 @@
       "ctx": ""
     },
     {
+      "ko": "그래픽카드 메모리",
+      "en": "Graphics memory",
+      "ctx": ""
+    },
+    {
       "ko": "그래픽카드 메모리 예상을 계산하지 못했습니다",
       "en": "Couldn't estimate graphics memory use",
       "ctx": ""
@@ -2146,6 +2161,11 @@
       "ctx": ""
     },
     {
+      "ko": "그래픽카드를 찾지 못했습니다",
+      "en": "No graphics card found",
+      "ctx": ""
+    },
+    {
       "ko": "그리드를 다시 그려 진행 중이던 셀 편집을 취소했습니다.",
       "en": "The grid was redrawn, so the cell edit in progress was cancelled.",
       "ctx": ""
@@ -2158,11 +2178,6 @@
     {
       "ko": "근거 줄의 경로를 확인하세요 — 필수 파일이면 다운로드 탭 → 필수 파일에서 다시 받고, 대화 모델 파일이면 대화 모델 탭에서 다시 고르세요",
       "en": "Check the path in the evidence line - download required files again under Downloads tab → Required files, and choose chat model files again on the Chat model tab",
-      "ctx": ""
-    },
-    {
-      "ko": "글래스",
-      "en": "Glasses",
       "ctx": ""
     },
     {
@@ -2601,6 +2616,11 @@
       "ctx": ""
     },
     {
+      "ko": "단가로 계산한 추정 금액입니다 — 실제 청구는 서비스 사이트에서 확인하세요",
+      "en": "An estimate from the prices you set - check the service's site for the actual bill",
+      "ctx": ""
+    },
+    {
       "ko": "단일 PK 테이블만 편집할 수 있습니다",
       "en": "Only tables with a single PK can be edited",
       "ctx": ""
@@ -2783,6 +2803,11 @@
     {
       "ko": "대화 모델(이 PC의 llama-server 또는 외부 API)",
       "en": "Chat model (llama-server on this PC or an external API)",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델:",
+      "en": "Chat model:",
       "ctx": ""
     },
     {
@@ -3266,11 +3291,6 @@
       "ctx": ""
     },
     {
-      "ko": "메인 서버에 붙어 있는 기기 — 이름은 기기가 보낸 컴퓨터 이름, 없으면 접속 주소. 이름에 마우스를 올리면 종류·주소·접속 시간이 보입니다.",
-      "en": "Devices attached to the main server — the name is the computer name the device sent, or its address if none. Hover a name for the kind, address and connection time.",
-      "ctx": ""
-    },
-    {
       "ko": "메인 서버에 붙어 있는 캐릭터 앱 수",
       "en": "Number of character apps attached to the main server",
       "ctx": ""
@@ -3683,6 +3703,11 @@
     {
       "ko": "사용",
       "en": "Use",
+      "ctx": ""
+    },
+    {
+      "ko": "사용 {0} / {1}GB",
+      "en": "{0} / {1} GB used",
       "ctx": ""
     },
     {
@@ -4281,6 +4306,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버에 연결된 캐릭터 앱 — 이름은 그 기기가 보낸 컴퓨터 이름(없으면 주소)입니다. 이름에 마우스를 올리면 종류·주소·접속 시간이 보입니다.",
+      "en": "Character apps connected to the server - the name is the computer name the device sent (or its address). Hover over a name to see its type, address and when it connected.",
+      "ctx": ""
+    },
+    {
       "ko": "서버에 필요한 구성 요소가 설치되지 않았습니다",
       "en": "A component the server needs is not installed",
       "ctx": ""
@@ -4661,6 +4691,11 @@
       "ctx": ""
     },
     {
+      "ko": "안경",
+      "en": "Glasses",
+      "ctx": ""
+    },
+    {
       "ko": "안전하지 않은 zip 경로: {0}",
       "en": "Unsafe zip path: {0}",
       "ctx": ""
@@ -4796,6 +4831,11 @@
       "ctx": ""
     },
     {
+      "ko": "없음 (원래 말투)",
+      "en": "None (original style)",
+      "ctx": ""
+    },
+    {
       "ko": "여성",
       "en": "Female",
       "ctx": ""
@@ -4833,6 +4873,11 @@
     {
       "ko": "연결된 기기 없음",
       "en": "No devices connected",
+      "ctx": ""
+    },
+    {
+      "ko": "연결된 캐릭터 앱:",
+      "en": "Connected character apps:",
       "ctx": ""
     },
     {
@@ -4918,6 +4963,31 @@
     {
       "ko": "외부 API 호출 중…",
       "en": "Calling external API...",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스",
+      "en": "external service",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스 ({0})",
+      "en": "external service ({0})",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스 사용: 오늘 {0}회 · 이번 달 {1}회",
+      "en": "External service use: {0} calls today · {1} this month",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스 사용량을 불러오지 못했습니다",
+      "en": "Couldn't load the external service usage",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스 요금: 오늘 {0} · 이번 달 {1}",
+      "en": "External service cost: {0} today · {1} this month",
       "ctx": ""
     },
     {
@@ -5656,11 +5726,6 @@
       "ctx": ""
     },
     {
-      "ko": "접속:",
-      "en": "Connected:",
-      "ctx": ""
-    },
-    {
       "ko": "정말 삭제합니다. 되돌릴 수 없습니다.",
       "en": "This permanently deletes them. It can't be undone.",
       "ctx": ""
@@ -6066,6 +6131,11 @@
       "ctx": ""
     },
     {
+      "ko": "처리:",
+      "en": "Runs on:",
+      "ctx": ""
+    },
+    {
       "ko": "처음 쓸 때 필요한 준비입니다. 위에서부터 차례로 마친 뒤 [시작]을 누르세요.",
       "en": "What you need before first use. Work through it from the top, then press [Start].",
       "ctx": ""
@@ -6193,6 +6263,11 @@
     {
       "ko": "캐릭터 LoRA",
       "en": "Character LoRA",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 말투(LoRA):",
+      "en": "Character style (LoRA):",
       "ctx": ""
     },
     {

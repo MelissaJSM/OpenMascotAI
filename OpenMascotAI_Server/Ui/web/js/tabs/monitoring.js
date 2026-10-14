@@ -2,11 +2,13 @@
 // Ui/web/js/tabs/monitoring.js
 // 홈(사이드바 data-tab="monitoring") — 위에서부터 DB 열기 실패 카드(복원 안내), 시작하기(첫 실행 준비 ①~④, GET /api/setup-check —
 // 보고서 U8), 상태 카드(monitoring/status_card.js — 큰 문장·점 색·[시작]/[중지]/[다시 시도]·[다시 시작]·부품 줄, 스펙 2026-10-13
-// control-panel-ui §3-1)와 그 안 "접속:" 줄(기기 이름·종류·주소·접속 시간 — 표시 규칙은 client_list.js), '문제' 카드
+// control-panel-ui §3-1 — 정보 줄 "대화 모델 · 캐릭터 말투(LoRA) · 처리"), 그 안 "연결된 캐릭터 앱:" 줄(기기 이름·종류·주소·접속 시간 —
+// 표시 규칙은 client_list.js)과 자원 줄(그래픽카드 메모리·외부 서비스 요금 — monitoring/resources.js), '문제' 카드
 // (monitoring/problem_card.js — 상태 스냅샷의 구조화된 진단 status.diagnosis, §3-3 — [진단 정보 복사](monitoring/diag_copy.js — U19)·
 // [진단 묶음 저장](monitoring/diag_bundle.js — F12)), '켜는 방법' 카드(자동 시작 두 칸 — 바로 저장, monitoring/panel_prefs.js — F11).
 // 실행 정보(GET /api/server/runtime — 연결 수·접속 기기)는 홈이 보이는 동안 몇 초마다 읽는다. 저장된 설정은 읽기만 한다(applyConfig —
-// 목소리·음성 인식을 끈 설정이면 부품 줄에 '사용 안 함', [설정 적용] 뒤 GET /api/config로 다시 읽는다).
+// 목소리·음성 인식을 끈 설정이면 부품 줄에 '사용 안 함', 정보 줄의 캐릭터 말투·외부 서비스 이름 — [설정 적용] 뒤 GET /api/config로
+// 다시 읽는다). 외부 서비스 이름표는 GET /api/llm/presets를 외부 서비스 모드일 때 한 번 읽는다.
 // [시작]은 같은 준비 점검으로 빠진 것이 있으면 먼저 묻는다. 다른 탭으로 가는 버튼은 goto.js(main.js가 연다).
 // 관리 패널 2단계·홈 단계에서 옮긴 것 — System/LLM 로그·진단 로그 파일·GPU·API 사용량·표시등 6개·실행 백엔드·실행 정보 줄은
 // '기록·진단'(tabs/logs.js), 다른 기기에서 접속은 '기기 연결'(tabs/devices.js), 로컬/API 전환·저사양은 대화 모델 탭 맨 위
@@ -29,14 +31,18 @@ import * as diagBundle from "./monitoring/diag_bundle.js";
 import * as diagCopy from "./monitoring/diag_copy.js";
 import * as panelPrefs from "./monitoring/panel_prefs.js";
 import * as problemCard from "./monitoring/problem_card.js";
+import * as resources from "./monitoring/resources.js";
 import * as statusCard from "./monitoring/status_card.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
 let running = false;             // 켜져 있거나 켜는 중인가(statusCard.active — 메인 생존·다시 시작·메인이 뜨기 전 기동) — [시작]/[중지]를 가른다
 let lastStatus = null;           // 마지막 상태 스냅샷 — 저장된 설정·연결 수가 바뀌면 상태 카드를 다시 그린다
 let lastClients = null;          // 실행 정보의 캐릭터 앱 연결 수(모르면 null) — 부품 줄 '캐릭터 앱'
-// 저장된 설정 중 홈이 쓰는 값(applyConfig·저장 뒤 GET /api/config) — 모르면 undefined(켜져 있는 것으로 본다)
-const savedCfg = { voiceOn: undefined, asrOn: undefined };
+// 저장된 설정 중 홈이 쓰는 값(applyConfig·저장 뒤 GET /api/config) — voiceOn·asrOn은 모르면 undefined(켜져 있는 것으로 본다),
+// lora는 캐릭터 말투(LoRA) 표시 이름("" = 없음, null = 모름), preset은 외부 서비스 키("" = 모름)
+const savedCfg = { voiceOn: undefined, asrOn: undefined, lora: null, preset: "" };
+let presetLabels = null;         // 외부 서비스 키 → 이름(원문, GET /api/llm/presets) — 외부 서비스 모드일 때 처음 한 번 읽는다
+let presetsLoading = false;
 
 // ── 시작하기 카드(보고서 U8) ──────────────────────────────────────────────────
 // 필수 파일 키 → 표시 이름(라이브러리 탭 행 제목과 같은 원문 — 같은 번역을 쓴다). 그릴 때 t()
@@ -94,7 +100,7 @@ export function init(state) {
       ${stepHtml("character", "③", t("캐릭터"), "character", t("캐릭터 탭"))}
       ${stepHtml("start", "④", t("시작"), "", "")}
     </div>
-    ${statusCard.cardHtml(clientsRowHtml())}
+    ${statusCard.cardHtml(clientsRowHtml() + resources.html())}
     ${problemCard.cardHtml()}
     ${panelPrefs.cardHtml()}`;
 
@@ -130,6 +136,7 @@ export function init(state) {
   });
   panelPrefs.init({ report });       // 자동 시작 두 칸(바로 저장)
   problemCard.init();                // '문제' 카드 — 바로 가기·[닫기](진단의 보고 번호를 메모리에만)
+  resources.init(state);             // 그래픽카드 메모리·외부 서비스 요금(ws gpu·status, 요금은 홈이 보이는 동안 30초 주기)
   // [닫기] 뒤 — 큰 문장의 "아래 안내" 꼬리를 거두고 포커스를 상태 카드 틀로(주 버튼이 아니다 — 누르고 있던 Enter가 그 버튼을 누른다)
   problemCard.onDismiss(() => { renderStatus(); statusCard.focusCard(); });
   statusCard.init({ problemShown: problemCard.shown });   // 큰 문장의 "아래 안내" 꼬리는 '문제' 카드가 보일 때만
@@ -233,6 +240,7 @@ async function refreshSetup() {
   if (seq !== setupSeq) return data;     // 더 새 조회가 나갔다 — 화면은 그쪽이 그린다
   setupData = data;
   renderSetup();
+  renderStatus();                        // 정보 줄의 대화 모델 이름은 준비 점검에서 온다
   return data;
 }
 
@@ -340,16 +348,17 @@ function renderRuntime(d) {
 // ── 접속 기기 줄(스펙 2026-10-13 §7) — /api/server/runtime client_list: [{name, kind, host, local, age_sec}] ──────────
 // 이름·종류·접속 시간 문구는 client_list.js(기기 연결 탭과 같은 규칙)
 
-/** "접속:" 줄 자리(처음엔 숨김) — 상태 카드(status_card.js)가 부품 줄 아래에 넣는다. 고정 문구뿐. */
+/** "연결된 캐릭터 앱:" 줄 자리(처음엔 숨김) — 상태 카드(status_card.js)가 정보 줄 아래에 넣는다. 고정 문구뿐. */
 function clientsRowHtml() {
   return `
-      <div class="row" id="mon-clients-row" hidden><span id="mon-clients" class="muted mon-runtime"
-        title="${t("메인 서버에 붙어 있는 기기 — 이름은 기기가 보낸 컴퓨터 이름, 없으면 접속 주소. 이름에 마우스를 올리면 종류·주소·접속 시간이 보입니다.")}"></span></div>`;
+      <div class="row" id="mon-clients-row" hidden><span id="mon-clients" class="mon-runtime"
+        title="${t("서버에 연결된 캐릭터 앱 — 이름은 그 기기가 보낸 컴퓨터 이름(없으면 주소)입니다. 이름에 마우스를 올리면 종류·주소·접속 시간이 보입니다.")}"></span></div>`;
 }
 
 let clientsSig = "";   // 지금 그려진 "접속:" 줄의 서명 — 같으면 DOM을 건드리지 않는다(5초 갱신이 떠 있는 풍선을 지우지 않게, gpu_meter.js와 같은 방식)
 
-/** "접속: 이름 · 이름 …" 줄 — 기기가 보낸 이름은 textContent·title로만 넣는다(LAN 기기 이름이 HTML로 해석되지 않게). 비면 행을 숨긴다.
+/** "연결된 캐릭터 앱: 이름 · 이름 …" 줄 — 기기가 보낸 이름은 textContent·title로만, data-user-text 칸에 넣는다(LAN 기기 이름이 HTML로
+ * 해석되지 않게, 기본 화면 글 검사에서 빠지게 — 스펙 §9-1). 비면 행을 숨긴다.
  * 그릴 내용의 서명이 직전과 같으면 다시 만들지 않는다 — 5초 갱신마다 span을 갈아 끼우면 마우스를 올려 둔 풍선이 꺼진다. */
 function renderClients(list) {
   const row = document.getElementById("mon-clients-row");
@@ -364,11 +373,15 @@ function renderClients(list) {
   clientsSig = sig;
   el.replaceChildren();
   if (!items.length) { row.hidden = true; return; }
-  el.append(document.createTextNode(t("접속:") + " "));
+  const head = document.createElement("span");
+  head.className = "muted";
+  head.textContent = t("연결된 캐릭터 앱:") + " ";
+  el.append(head);
   items.forEach((it, i) => {
     if (i > 0) el.append(document.createTextNode(" · "));
     const item = document.createElement("span");
     item.className = "mon-client";
+    item.dataset.userText = "";
     item.textContent = it.name;
     item.setAttribute("title", it.title);
     el.append(item);
@@ -394,9 +407,44 @@ function applyStatus(s) {
   renderStatus();
 }
 
-/** 상태 카드를 마지막 상태·저장된 설정·연결 수로 다시 그린다(status_card.js). */
+/** 상태 카드를 마지막 상태·저장된 설정·연결 수·준비 점검으로 다시 그린다(status_card.js — 큰 문장·부품 줄·정보 줄). */
 function renderStatus() {
   statusCard.render(lastStatus, { voiceOn: savedCfg.voiceOn, asrOn: savedCfg.asrOn, clients: lastClients });
+  statusCard.renderInfo(infoView());
+}
+
+/** 정보 줄 값 — 처리 방식(준비 점검의 mode, 아직 없으면 저장 모드)·대화 모델 이름(준비 점검 — 아직 없으면 undefined)·
+ *  캐릭터 말투(LoRA) 이름·외부 서비스 이름(저장된 설정 + 이름표). 외부 서비스 모드인데 이름표가 없으면 읽기 시작한다. */
+function infoView() {
+  const m = (setupData && setupData.model) || {};
+  const mode = m.mode || ((lastStatus && lastStatus.provider_mode) === "api" ? "api" : "local");
+  if (mode === "api" && !presetLabels) loadPresets();
+  const preset = savedCfg.preset;
+  const service = preset ? t((presetLabels && presetLabels[preset]) || preset) : null;
+  return { mode, model: setupData ? (m.name || null) : undefined, lora: savedCfg.lora, service };
+}
+
+/** 외부 서비스 이름표(GET /api/llm/presets)를 한 번 읽는다 — 실패하면 빈 표(서비스 키를 그대로 보인다, 다시 읽지 않는다). */
+async function loadPresets() {
+  if (presetLabels || presetsLoading) return;
+  presetsLoading = true;
+  const labels = {};
+  try {
+    const out = await api.get("/api/llm/presets");
+    for (const p of (out && Array.isArray(out.presets)) ? out.presets : []) {
+      if (p && typeof p.key === "string") labels[p.key] = String(p.label || p.key);
+    }
+  } catch (_) { /* 빈 표 — 서비스 키를 그대로 보인다 */ }
+  presetLabels = labels;
+  presetsLoading = false;
+  renderStatus();
+}
+
+/** 캐릭터 말투(LoRA) 파일 경로 → 표시 이름(파일 이름에서 .lora.gguf·.gguf를 뺀다). 비면 ""(없음). 다운로드 목록의 캐릭터 이름으로
+ *  바꿔 보이는 것은 대화 모델 탭 단계(스펙 §4-1)에서 함께 한다. */
+function loraName(path) {
+  const file = String(path || "").split("\\").join("/").split("/").pop() || "";
+  return file.replace(/\.lora\.gguf$/i, "").replace(/\.gguf$/i, "");
 }
 
 // ── 저장된 설정(읽기만 한다) ─────────────────────────────────────────────────
@@ -419,6 +467,8 @@ function rememberConfig(c) {
   const has = (k) => Object.prototype.hasOwnProperty.call(c, k);
   if (has("TTS_MODE")) savedCfg.voiceOn = Number(c.TTS_MODE) !== 0;
   if (has("ASR_ENABLED")) savedCfg.asrOn = flag(c.ASR_ENABLED);
+  if (has("LORA_PATH")) savedCfg.lora = loraName(c.LORA_PATH);
+  if (has("API_PRESET")) savedCfg.preset = String(c.API_PRESET || "");
 }
 
 /** [설정 적용] 뒤 저장된 설정을 다시 읽어 상태 카드를 다시 그린다. 실패는 조용히 넘긴다(다음 저장·새로 읽기 때 맞춰진다). */

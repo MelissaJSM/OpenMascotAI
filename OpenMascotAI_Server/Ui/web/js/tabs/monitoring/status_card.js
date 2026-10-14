@@ -5,6 +5,8 @@
 // [다시 시작](mon-restart), 부품 줄(대화 모델 · 목소리 · 음성 인식 · 캐릭터 앱 — 상태어는 꺼짐·켜는 중·준비됨·문제 있음·사용 안 함,
 // service_state.plainState. 저장된 설정에서 끈 목소리·음성 인식은 서버가 꺼져 있어도 '사용 안 함'). '수신'·'오디오'는 부품 줄에
 // 없고 문제일 때만 큰 문장이 '문제'가 된다(스펙 §2 표). 원래 표시등 6개는 '기록·진단' 탭(tabs/logs/server_state.js).
+// 부품 줄 아래 정보 줄 — "대화 모델: (폴더 이름) · 캐릭터 말투(LoRA): (이름) · 처리: 이 컴퓨터 / 외부 서비스(이름)"(renderInfo — 이름은
+// 사용자 데이터라 data-user-text 칸). 그 아래는 부르는 쪽이 넣는 줄(연결된 캐릭터 앱·자원 줄 — tabs/monitoring.js·resources.js).
 // 켜는 중은 메인 프로세스가 뜨기 전부터다(launching) — 감독자는 기동 단계에서 llm·tts·asr을 booting으로, 메인 직전 overall을
 // "running(process)"로 내지만 running(메인 생존)은 첫 폴링 틱까지 거짓이고, [다시 시도]는 먼저 오류 표시(error_hint)만 지운다(overall은
 // 아직 "오류 발생"). 그동안 주 버튼은 [중지]다 — 잠그지 않는다(정지 요청은 기동이 끝나기를 기다렸다가 멈춘다, active). 켜지 못함은
@@ -60,7 +62,8 @@ export function cardHtml(rows = "") {
         <button id="mon-restart" hidden>${t("다시 시작")}</button>
         <button id="mon-startstop" class="accent">${t("시작")}</button>
       </div>
-      <div class="row parts" id="mon-parts">${PARTS.map(partHtml).join("")}</div>${extra}
+      <div class="row parts" id="mon-parts">${PARTS.map(partHtml).join("")}</div>
+      <div class="info-row" id="mon-info"></div>${extra}
     </div>`;
 }
 
@@ -216,4 +219,38 @@ function isStarting(v) {
 /** 글이 바뀔 때만 쓴다 — 같은 글을 다시 쓰지 않는다(role=status 큰 문장은 다시 쓰면 화면 낭독기가 또 읽는다). */
 function setText(el, text) {
   if (el && el.textContent !== text) el.textContent = text;
+}
+
+/**
+ * 정보 줄 — "대화 모델: (폴더 이름) · 캐릭터 말투(LoRA): (이름) · 처리: 이 컴퓨터"(외부 서비스면 "대화 모델: (모델) · 처리: 외부 서비스
+ * (서비스 이름)" — 말투 칸 없음). info = {mode: "local" | "api", model: 이름(null = 고르지 않음, undefined = 아직 모름 — 칸을 빼고 그린다),
+ * lora: 이름("" = 없음, null·undefined = 모름 — 칸을 뺀다), service: 서비스 이름 또는 null}. 폴더·파일 이름은 사용자 데이터라
+ * data-user-text 칸에 textContent로만 넣는다(기본 화면 글 검사에서 뺀다 — 스펙 §9-1).
+ */
+export function renderInfo(info) {
+  const el = document.getElementById("mon-info");
+  if (!el) return;
+  el.replaceChildren();
+  const api = info.mode === "api";
+  if (info.model !== undefined) {
+    if (info.model) addItem(el, t("대화 모델:"), info.model, true);
+    else addItem(el, t("대화 모델:"), t("고르지 않음"));
+  }
+  if (!api && info.lora !== null && info.lora !== undefined) {
+    if (info.lora) addItem(el, t("캐릭터 말투(LoRA):"), info.lora, true);
+    else addItem(el, t("캐릭터 말투(LoRA):"), t("없음 (원래 말투)"));
+  }
+  addItem(el, t("처리:"), api ? (info.service ? t("외부 서비스 ({0})", info.service) : t("외부 서비스")) : t("이 컴퓨터"));
+}
+
+/** 정보 줄 항목 하나 — 이름표(흐리게) + 값. userText면 값 칸에 data-user-text(폴더·파일 이름 — 기본 화면 글 검사에서 뺀다). */
+function addItem(el, label, value, userText = false) {
+  if (el.childNodes.length) el.append(document.createTextNode(" · "));
+  const name = document.createElement("span");
+  name.className = "muted";
+  name.textContent = `${label} `;
+  const val = document.createElement("span");
+  if (userText) val.dataset.userText = "";
+  val.textContent = value;
+  el.append(name, val);
 }
