@@ -745,6 +745,9 @@ details.advanced .adv-group > h4 { margin-bottom: 6px; }
 .status-card .parts { gap: 6px 18px; }
 .status-card .part { white-space: nowrap; }
 .status-card .part-word { color: var(--muted); font-size: 12px; }
+/* 대화 모델 이유 줄(외부 서비스 모드 — 부품 줄 바로 아래, 쉬운 문장·[대화 모델로 가기], 서버 원문은 '▸ 자세히') */
+.status-card .llm-reason { margin-top: 8px; }
+.status-card .llm-reason details.more { margin-top: 4px; }
 /* 정보 줄·자원 줄(tabs/monitoring/status_card.js·resources.js) — 이름 칸은 사용자 데이터(data-user-text). 정보 줄은 글 한 줄이라 flex가 아니다 */
 .status-card .info-row { margin-top: 8px; }
 .status-card .res { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }

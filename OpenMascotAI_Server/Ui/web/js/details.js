@@ -3,7 +3,7 @@
 // '▸ 자세히' 접힘 상자 공용(공통 설계 2026-10-13 user-centered-ui §5-4 — 기술 원문·코드는 여기에만, 스펙 control-panel-ui §9-1) —
 // <details class="more" data-detail>. data-detail 안은 기본 화면 글 검사(scripts/ui/collect_panel.py)가 모으지 않는다. 글은
 // textContent로만 넣는다(서버 원문·경로·근거 줄). 펼침 표시(▸/▾)는 style.css가 그린다. 탭 모듈을 import하지 않는다.
-// 부르는 곳: tabs/monitoring/problem_card.js('문제' 카드).
+// 부르는 곳: tabs/monitoring/problem_card.js('문제' 카드), tabs/monitoring/status_card.js(대화 모델 이유 줄 — 서버 원문).
 // EN: Shared "Details" fold (<details class="more" data-detail>) — technical text lives only here and the simple-view collector
 //     skips it. Text is inserted with textContent only.
 // ──────────────────────────────────────────────────────────────────────────────

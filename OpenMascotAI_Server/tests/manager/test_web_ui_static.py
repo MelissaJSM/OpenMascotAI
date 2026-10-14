@@ -2291,7 +2291,8 @@ def test_home_status_card_headline_buttons_and_parts():
     다섯 가지, 저장된 설정에서 끈 것은 '사용 안 함'). '수신'·'오디오'는 부품 줄에 없고 문제일 때만 큰 문장이 '문제'가 된다(§2 표).
     원래 표시등 6개·실행 백엔드·실행 정보 줄은 '기록·진단' 탭 '서버 상태' 카드(§4-9)로 옮기고, 자동 시작 두 칸은 '켜는 방법' 카드.
     품질 검토: 켜는 중은 메인이 뜨기 전부터(감독자 기록 — booting·"running(process)"·[다시 시도] 직후의 "오류 발생"), 켜지 못함은
-    error_hint만, 준비됨을 본 뒤의 오류는 "문제로 멈췄습니다", '문제' 카드를 닫으면 큰 문장 꼬리·포커스, 외부 서비스 모드 이유 줄."""
+    error_hint 또는 메인이 내려간 뒤의 진단(재검토 — 메인이 죽으면 진단이 먼저 온다), 준비됨을 본 뒤의 오류는 "문제로 멈췄습니다",
+    '문제' 카드를 닫으면 큰 문장 꼬리·포커스, 외부 서비스 모드 이유 줄(재검토 항목은 바로 다음 테스트)."""
     card = _read("tabs/monitoring/status_card.js")
     for needle in ('id="mon-status-dot"', 'id="mon-status-line"', 'id="mon-startstop"', 'id="mon-restart" hidden',
                    'id="mon-parts"', "export function cardHtml(", "export function render(", "plainState(",
@@ -2301,20 +2302,21 @@ def test_home_status_card_headline_buttons_and_parts():
     parts = re.search(r"const PARTS = \[([\s\S]*?)\n\];", card).group(1)
     assert re.findall(r'id: "([a-z]+)"', parts) == ["llm", "tts", "asr", "apps"], "부품 줄 = 대화 모델·목소리·음성 인식·캐릭터 앱"
     head = _fn_body(card, "function headline(")
-    for needle in ("if (s.error_hint)", "failedText(s)", '"restarting"', "launching(s)", "isProblem(s.in)", "isProblem(s.audio)",
-                   '"problem"', '"starting"', '"ready"', "opts.voiceOn !== false", "opts.asrOn !== false"):
+    for needle in ("if (s.error_hint || (s.diagnosis && !s.running))", "failedText(s)", '"restarting"', "launching(s)",
+                   "isProblem(s.in)", "isProblem(s.audio)", '"problem"', '"starting"', '"ready"', "opts.voiceOn !== false",
+                   "opts.asrOn !== false"):
         assert needle in head, f"headline: {needle} 누락"
-    assert "s.overall === FAILED" not in head, "켜지 못함은 error_hint만 본다 — [다시 시도] 직후에도 overall은 '오류 발생'이다"
+    assert "s.overall === FAILED" not in head, "켜지 못함은 overall로 보지 않는다 — [다시 시도] 직후에도 overall은 '오류 발생'이다"
     assert "innerHTML" not in _fn_body(card, "export function render(")
     # 켜는 중은 메인 프로세스가 뜨기 전부터 — 감독자는 llm·tts·asr을 booting, 메인 직전 overall을 "running(process)"로 내지만 running은
     # 첫 폴링 틱까지 거짓이고, [다시 시도]는 error_hint만 먼저 지운다. 그동안 주 버튼은 잠그지 않은 [중지](monitoring.js도 같은 판정)
     launch = _fn_body(card, "function launching(")
-    for needle in ("!s.running", "!s.error_hint", "s.overall === FAILED", '"running(process)"', '.includes("booting")'):
+    for needle in ("!s.running", "!s.error_hint", "!s.diagnosis", "s.overall === FAILED", '"running(process)"', '.includes("booting")'):
         assert needle in launch, f"launching: {needle} 누락"
     active = _fn_body(card, "export function active(")
     assert "launching(st)" in active and '"restarting"' in active and "st.running" in active
     buttons = _fn_body(card, "function renderButtons(")
-    assert "active(s)" in buttons and 'classList.toggle("accent", !on)' in buttons and "main.disabled = restarting;" in buttons
+    assert "active(s)" in buttons and 'classList.toggle("accent", !on)' in buttons and "main.disabled = restarting || cleanup;" in buttons
     # 켜지 못함·멈춤 — 준비됨을 본 뒤(wasReady)면 "문제로 멈췄습니다", 꼬리는 '문제' 카드가 보일 때만 "아래 안내", 켜져 있는 동안은
     # [다시 시도]를 가리키지 않는다(그 버튼은 메인이 내려간 뒤에 생긴다)
     failed = _fn_body(card, "function failedText(")
@@ -2323,7 +2325,7 @@ def test_home_status_card_headline_buttons_and_parts():
                    's.running ? t("서버를 켜지 못했습니다") :'):
         assert needle in failed, f"failedText: {needle} 누락"
     render = _fn_body(card, "export function render(")
-    assert 'head.kind === "ready") wasReady = true' in render and "wasReady = false" in render
+    assert 'if (head.kind === "ready" ||' in render and "wasReady = true" in render and "wasReady = false" in render
     assert 'setText(document.getElementById("mon-status-line"), head.text)' in render
     assert "el.textContent !== text" in _fn_body(card, "function setText("), "role=status 큰 문장은 바뀔 때만 쓴다(5초 갱신)"
     assert '!s.running && st.key === "problem" ? plainState("stopped")' in _fn_body(card, "function partView("), \
@@ -2332,7 +2334,7 @@ def test_home_status_card_headline_buttons_and_parts():
     assert 'if (!s.running) return viewOf(plainState("stopped"))' in apps and "opts.clients > 0" in apps, "0대 연결됨 대신 연결됨"
     assert 'id="mon-status" tabindex="-1"' in card and 'getElementById("mon-status")' in _fn_body(card, "export function focusCard(")
     reason = _fn_body(card, "function renderReason(")                          # 외부 서비스 모드 대화 모델 문제 이유 줄
-    for needle in ('b.active === "api"', 'tMsg(b, "reason")', '.key === "problem"', "row.hidden = !show"):
+    for needle in ("apiMode(s)", 'tMsg(b, "reason")', '.key === "problem"', "row.hidden = !show"):
         assert needle in reason, f"renderReason: {needle} 누락"
     assert 'id="mon-llm-reason" hidden' in card and 'goLabel("llm")' in card and "innerHTML" not in reason
     problem = _read("tabs/monitoring/problem_card.js")
@@ -2375,6 +2377,63 @@ def test_home_status_card_headline_buttons_and_parts():
     for needle in (".status-dot.dot-ready", ".status-dot.dot-failed", ".status-card .status-line", ".save-badge",
                    ".status-card:focus-visible"):
         assert needle in css, f"style.css: {needle} 누락"
+
+
+def test_home_status_card_crash_wording_reason_sentences_and_label():
+    """Task 3 재검토 — ① 메인이 준비 뒤 죽으면 감독자는 진단을 먼저 내보낸다(running 거짓·error_hint 아직 없음·overall은
+    "running(process)" 그대로): 켜지 못함·멈춤 = error_hint 또는 메인이 내려간 뒤의 진단, 기동(launching)은 진단이 없을 때만, wasReady는
+    기동이 시작되거나 깨끗이 멈출 때만 지운다(메인만 사라진 "stopped" — 폴러가 먼저 본 충돌 — 에서는 남긴다), 외부 서비스 모드의
+    '문제'(서버는 응답)도 켜진 상태. ② 외부 서비스 모드 이유 줄은 서버 이유 템플릿으로 고른 쉬운 문장, 원문(HTTP 번호·예외)은
+    '▸ 자세히'(data-detail) — 보이는 문장은 기본 화면 용어 검사(scripts/ui) 통과. ③ 포커스를 받는 카드 틀의 이름표는 큰 문장.
+    ④ 오류 정리 중(멈춤인데 메인이 아직 살아 있다)은 주 버튼 잠금·[다시 시작] 숨김. ⑦ 이유 줄은 부품 줄 바로 아래.
+    ⑨ '문제' 카드를 먼저 그린 뒤 상태 카드(큰 문장 꼬리의 shown()이 그려진 카드를 본다)."""
+    import importlib.util
+    import sys
+
+    card = _read("tabs/monitoring/status_card.js")
+    assert "!s.diagnosis" in _fn_body(card, "function launching("), "진단이 있으면 기동이 아니다(메인이 죽은 직후에도 'running(process)')"
+    render = _fn_body(card, "export function render(")
+    assert "else if (launching(st) || cleanStop(st)) wasReady = false;" in render
+    assert '(head.kind === "problem" && apiMode(st) && st.in === "running(ready)")) wasReady = true;' in render
+    clean = _fn_body(card, "function cleanStop(")
+    assert 's.overall === "stopped"' in clean and "[s.llm, s.tts, s.asr].every(" in clean, "깨끗한 정지 = 부품까지 모두 꺼짐"
+    buttons = _fn_body(card, "function renderButtons(")
+    assert 'const cleanup = kind === "failed" && Boolean(s.running);' in buttons and 'kind !== "failed"' in buttons
+    # ② 서버 이유 템플릿 → 쉬운 문장(원문은 '▸ 자세히')
+    sentence = _fn_body(card, "function reasonSentence(")
+    for name in ("REASON_KEY_MISSING", "REASON_KEY_REJECTED", "REASON_NO_ADDRESS"):
+        assert f"tpl === {name}" in sentence, f"reasonSentence: {name} 누락"
+    for tpl in ('"API 키 미설정 — 대화 모델 탭에서 입력하세요"', '"API 키 거부(HTTP {0})"',
+                '"base_url 없음 — 사용자 정의 프리셋은 주소가 필요합니다"'):
+        assert tpl in card, f"서버 이유 템플릿 {tpl} 누락(Core/manager/supervisor_launch.py·Core/llm/providers health)"
+    reason = _fn_body(card, "function renderReason(")
+    assert 'fillMore("mon-llm-reason-more"' in reason and "reasonSentence(b)" in reason and "raw === sentence" in reason
+    assert 'moreHtml("mon-llm-reason-more")' in card and 'from "../../details.js"' in card
+    shown = re.findall(r't\("([^"]+)"\)', sentence)
+    assert len(shown) == 4, shown
+    gate = sys.modules.get("check_simple_view")
+    if gate is None:                                                   # test_basic_view_copy.py와 같은 이름으로 한 번만 불러온다
+        spec = importlib.util.spec_from_file_location(
+            "check_simple_view", os.path.join(os.path.dirname(__file__), "..", "..", "..", "scripts", "ui", "check_simple_view.py"))
+        gate = importlib.util.module_from_spec(spec)
+        sys.modules["check_simple_view"] = gate
+        spec.loader.exec_module(gate)
+    terms = gate.load_terms()
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+    for ko in shown:
+        assert en.get(ko), f"en.json: '{ko}' 번역 없음"
+        for lang, text in (("ko", ko), ("en", en[ko])):
+            assert not gate.find_violations(text, lang, terms), f"이유 문장 [{lang}]에 기본 화면 금지어: {text}"
+    # ③ 카드 틀 이름표 · ⑦ 이유 줄은 부품 줄 바로 아래(정보 줄 위), 부르는 쪽 줄은 맨 아래
+    html = _fn_body(card, "export function cardHtml(")
+    assert 'id="mon-status" tabindex="-1" role="group" aria-labelledby="mon-status-line"' in html
+    assert html.index('id="mon-parts"') < html.index("${reasonRowHtml()}") < html.index('id="mon-info"') < html.index("${rows}")
+    goto = _read("goto.js")
+    assert "tabs/monitoring/status_card.js" in goto[:goto.index("import ")], "goto.js 머리 주석: 부르는 곳에 status_card.js(goLabel)"
+    # ⑨ '문제' 카드를 먼저 그린다 — 상태 카드 큰 문장의 꼬리가 shown()(그려진 카드)을 본다
+    handler = _fn_body(_read("tabs/monitoring.js"), "function applyStatus(")
+    assert handler.index("problemCard.render(") < handler.index("renderStatus();"), "applyStatus: problemCard.render가 먼저"
 
 
 def test_home_status_card_info_apps_and_resources():
