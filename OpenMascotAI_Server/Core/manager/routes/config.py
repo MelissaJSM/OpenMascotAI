@@ -27,6 +27,7 @@ import Core.runtime.server_config as server_config
 from Core.llm.providers import presets
 from Core.manager import config_service, db_service
 from Core.manager.context import ManagerContext
+from Core.runtime import lan_addresses
 from Core.runtime.ui_text import exc_text, ui_fields, ui_msgs, ui_value
 
 
@@ -58,6 +59,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         data["ALLOW_REMOTE"] = config_service.allows_remote(data)
         data["SERVER_ACCESS_TOKEN_SET"] = bool(secrets.access_token_status()[0])
         data["SERVER_ACCESS_TOKEN_HINT"] = secrets.access_token_hint()
+        # 이 PC의 사설 IPv4 — '기기 연결'의 "캐릭터 앱에 넣을 주소"(스펙 2026-10-13 control-panel-ui §8, 읽기 전용 — PUT은 버린다)
+        data["LAN_ADDRESSES"] = await asyncio.to_thread(lan_addresses.private_ipv4_addresses)
         current = await asyncio.to_thread(gpu_info.get_all_vram_info)
         return {"config": data,
                 "gpu_valid": config_service.validate_gpu_config(
@@ -108,6 +111,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
                 [ui_fields("msg", "접속 토큰은 /api/access-token으로 저장합니다")]))
         data.pop("SERVER_ACCESS_TOKEN_SET", None)
         data.pop("SERVER_ACCESS_TOKEN_HINT", None)
+        data.pop("LAN_ADDRESSES", None)          # GET이 실은 읽기 전용 주소 목록(스펙 2026-10-13 §8) — 설정이 아니다
         before = server_config.snapshot()        # 재시작 계획의 기준(F17) — merged는 아래에서 고쳐지므로 따로 뜬다
         merged = server_config.snapshot()
         # 다른 기기에서 접속 허용(보안 S2 2단계) — 바뀐 경우에만 두 바인드 주소를 바꾼다. 참·거짓이 아니면 거부(전역·DB 불변).

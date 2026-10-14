@@ -223,3 +223,17 @@ def test_config_put_refuses_a_token_value(tmp_path, monkeypatch):
     assert TOKEN not in r.text
     assert secrets.access_token_status() == (False, None)
     assert server_config.API.MODEL == before
+
+
+def test_config_lists_this_pcs_private_addresses_read_only(tmp_path, monkeypatch):
+    """GET /api/config의 config.LAN_ADDRESSES — 이 PC의 사설 IPv4('기기 연결'의 넣을 주소, 스펙 2026-10-13 control-panel-ui §8).
+    GET 응답을 그대로 PUT에 돌려보내도 설정으로 저장하지 않고 버린다."""
+    from Core.runtime import lan_addresses
+    rows = [{"address": "192.168.0.10", "interface": "Wi-Fi", "primary": True}]
+    monkeypatch.setattr(lan_addresses, "private_ipv4_addresses", lambda: [dict(r) for r in rows])
+    c = make_client(tmp_path, monkeypatch)
+    full = c.get("/api/config").json()["config"]
+    assert full["LAN_ADDRESSES"] == rows
+    r = c.put("/api/config", json=full)
+    assert r.status_code == 200 and "LAN_ADDRESSES" not in r.json()["changed_keys"]
+    assert "LAN_ADDRESSES" not in server_config.snapshot()
