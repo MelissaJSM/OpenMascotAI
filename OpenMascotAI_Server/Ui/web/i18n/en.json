@@ -91,6 +91,16 @@
       "ctx": ""
     },
     {
+      "ko": "'고급 설정 보기'를 켜고 기록·진단 탭의 서버 기록에서 마지막 오류 줄을 확인하세요",
+      "en": "Turn on 'Show advanced' and check the last error lines in the server log on the Logs & diagnostics tab",
+      "ctx": ""
+    },
+    {
+      "ko": "'자세히'에 나온 파일을 쓰는 다른 프로그램(백신 포함)을 닫은 뒤 서버를 다시 켜 보세요. 계속되면 관리 패널을 관리자 권한으로 실행해 보세요",
+      "en": "Close other programs (including antivirus) that use the file shown in Details, then start the server again. If it keeps happening, run the control panel as administrator",
+      "ctx": ""
+    },
+    {
       "ko": "(.wav 파일)",
       "en": "(.wav file)",
       "ctx": ""
@@ -2056,11 +2066,6 @@
       "ctx": ""
     },
     {
-      "ko": "그 파일을 쓰는 다른 프로그램(백신 포함)을 닫은 뒤 서버를 다시 켜 보세요. 계속되면 관리 패널을 관리자 권한으로 실행해 보세요. 어떤 파일인지는 '자세히'에서 확인하세요",
-      "en": "Close other programs using the file (including antivirus), then start the server again. If it keeps happening, run the control panel as administrator. Open Details to see which file it is",
-      "ctx": ""
-    },
-    {
       "ko": "그 프로그램을 끈 뒤 서버를 다시 켜 보세요. 어떤 프로그램인지 모르면 PC를 다시 시작하세요",
       "en": "Close that program, then start the server again. If you don't know which program it is, restart the PC",
       "ctx": ""
@@ -2098,6 +2103,11 @@
     {
       "ko": "그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요. 당장 업데이트할 수 없으면 대화 모델 탭 고급 설정에서 실행 백엔드를 바꾸세요",
       "en": "Update the graphics driver to the latest version, then start the server again. If you can't update now, change the Backend in the Chat model tab's advanced settings",
+      "ctx": ""
+    },
+    {
+      "ko": "그래픽카드 메모리 예상을 계산하지 못했습니다",
+      "en": "Couldn't estimate graphics memory use",
       "ctx": ""
     },
     {
@@ -2178,11 +2188,6 @@
     {
       "ko": "기록·진단",
       "en": "Logs & diagnostics",
-      "ctx": ""
-    },
-    {
-      "ko": "기록·진단 탭의 서버 기록에서 마지막 오류 줄을 확인하세요",
-      "en": "Check the last error lines in the server log on the Logs & diagnostics tab",
       "ctx": ""
     },
     {
@@ -5961,11 +5966,6 @@
       "ctx": ""
     },
     {
-      "ko": "추정 실패: {0}: {1}",
-      "en": "Estimate failed: {0}: {1}",
-      "ctx": ""
-    },
-    {
       "ko": "추천: Claude Haiku 4.5(빠름)·Sonnet 5(균형). 키는 platform.claude.com에서 발급합니다. 응답 깊이는 자비스 medium·나머지 low입니다.",
       "en": "Recommended: Claude Haiku 4.5 (fast), Sonnet 5 (balanced). Get a key at platform.claude.com. Response depth is medium for Jarvis and low for everything else.",
       "ctx": ""
@@ -6361,8 +6361,8 @@
       "ctx": ""
     },
     {
-      "ko": "파이썬 예외: {0} — traceback 마지막 줄이 실제 원인입니다",
-      "en": "Python exception: {0} - the last line of the traceback is the actual cause",
+      "ko": "파이썬 예외: {0} — traceback 마지막 줄이 실제 원인입니다. 전체 traceback은 '고급 설정 보기'를 켜고 기록·진단 탭의 서버 기록에서 볼 수 있습니다",
+      "en": "Python exception: {0} - the last line of the traceback is the actual cause. To see the full traceback, turn on 'Show advanced' and check the server log on the Logs & diagnostics tab",
       "ctx": ""
     },
     {
@@ -6436,8 +6436,8 @@
       "ctx": ""
     },
     {
-      "ko": "프로그램 내부 오류로 강제 종료됐습니다(abort — 단정 실패·CUDA 오류, 종료 코드 0xC0000409) — 기록·진단 탭의 대화 모델 기록에서 GGML_ASSERT·CUDA error 줄을 확인하세요. 텐서 병렬이면 분할 방식을 레이어로 바꿔 보세요",
-      "en": "Aborted by an internal error (assertion failure or CUDA error, exit code 0xC0000409) - look for GGML_ASSERT or CUDA error lines in the chat model log on the Logs & diagnostics tab. With tensor parallel, switch the split mode to layer",
+      "ko": "프로그램 내부 오류로 강제 종료됐습니다(abort: 단정 실패·CUDA 오류, 종료 코드 0xC0000409). '고급 설정 보기'를 켜고 기록·진단 탭의 대화 모델 기록에서 GGML_ASSERT·CUDA error 줄을 확인하세요. 텐서 병렬이면 분할 방식을 레이어로 바꿔 보세요",
+      "en": "Aborted by an internal error (abort: assertion failure or CUDA error, exit code 0xC0000409). Turn on 'Show advanced' and look for GGML_ASSERT or CUDA error lines in the chat model log on the Logs & diagnostics tab. With tensor parallel, switch the split mode to layer",
       "ctx": ""
     },
     {

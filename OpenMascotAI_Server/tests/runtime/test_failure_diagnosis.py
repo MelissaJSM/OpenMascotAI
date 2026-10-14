@@ -536,16 +536,42 @@ def test_model_files_invalid_advice_starts_the_server_again_and_points_at_detail
     assert "mmproj 없음" in d.detail and d.action == {"kind": "tab", "target": "llm", "key": ""}
 
 
-@pytest.mark.parametrize("line,code", [
-    ("FileNotFoundError: [Errno 2] No such file or directory: 'Models/LLM/x.gguf'", "file_missing"),
-    ("PermissionError: [Errno 13] Permission denied: 'data/lucia.db'", "file_access_denied"),
+@pytest.mark.parametrize("line,code,pointer", [
+    ("FileNotFoundError: [Errno 2] No such file or directory: 'Models/LLM/x.gguf'", "file_missing",
+     "'자세히'에서 어떤 파일인지 확인하세요"),
+    ("PermissionError: [Errno 13] Permission denied: 'data/lucia.db'", "file_access_denied",
+     "'자세히'에 나온 파일을 쓰는 다른 프로그램(백신 포함)을 닫은 뒤"),
 ])
-def test_file_rules_point_at_details_for_which_file(line, code):
+def test_file_rules_point_at_details_for_which_file(line, code, pointer):
     """파일 없음·권한 없음은 어떤 파일인지(경로)를 기본 화면에 쓰지 않는다 — 경로는 근거 줄('▸ 자세히')에만 있으므로 해결이 '자세히'를
-    가리킨다."""
+    가리킨다. 권한 없음은 '자세히'에 나온 그 파일을 쓰는 프로그램부터 닫게 한다(두 문장 — 닫고 다시 켜기, 계속되면 관리자 권한)."""
     d = diagnose("Main", 1, [line])
     assert d.code == code and d.evidence == [line]
-    assert "'자세히'에서" in d.advice and "어떤 파일인지" in d.advice
+    assert pointer in d.advice
+    if code == "file_access_denied":
+        assert d.advice.endswith("계속되면 관리 패널을 관리자 권한으로 실행해 보세요")
+
+
+def _every_diagnosis():
+    """규칙 표·기동 진단에 파이썬 패키지 누락(서버·목소리 엔진)·파이썬 예외까지 — 문구 규칙 검사용."""
+    built = [diagnose("Main", 1, ["ModuleNotFoundError: No module named 'x'"]),
+             diagnose("TTS", 1, ["ModuleNotFoundError: No module named 'x'"]),
+             diagnose("Main", 1, ["Traceback (most recent call last):", "RuntimeError: boom"])]
+    return [*_table_rules(), *_launch_diagnoses(), *built]
+
+
+def test_texts_pointing_at_the_logs_tab_say_how_to_reach_it():
+    """기록·진단은 고급 전용 탭이다(사이드바 버튼 data-level="advanced" — '고급 설정 보기'가 꺼져 있으면 숨는다). 그 탭을 가리키는
+    문구는 원인·해결·기술 안내 어디에 있든 가는 길('고급 설정 보기'를 켜고)까지 말한다 — 폴백·파이썬 예외·강제 종료 등."""
+    pointing = {}
+    for d in _every_diagnosis():
+        for field in ("summary", "advice", "detail"):
+            text = str(getattr(d, field))
+            if "기록·진단" in text:
+                pointing[f"{d.code}/{field}"] = text
+    assert {"unknown/detail", "python_exception/detail", "engine_aborted/detail"} <= set(pointing)   # 검사가 비지 않게
+    for where, text in sorted(pointing.items()):
+        assert "'고급 설정 보기'를 켜고 기록·진단 탭" in text, where
 
 
 def test_speech_recognition_launch_advice_offers_turning_it_off():

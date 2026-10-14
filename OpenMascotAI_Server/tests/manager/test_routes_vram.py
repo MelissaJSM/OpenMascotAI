@@ -1,6 +1,6 @@
 """POST /api/llm/vram-estimate(스펙 4차 §3-3) — 폼 config → GPU별 예상 VRAM.
 GPU 목록은 관리 서버 GPU 루프 스냅샷(app.state.gpu_snapshot → ctx.latest_gpus)만 쓴다(gpu_info 단일 스레드
-계약 — 라우트는 직접 열거하지 않는다). 추정 실패는 500이 아니라 notes에 사유(UI가 줄을 지운다); 본문이 객체가
+계약 — 라우트는 직접 열거하지 않는다). 추정 실패는 500이 아니라 notes에 쉬운 문장(UI가 줄을 지운다)·원문은 tech; 본문이 객체가
 아니면 400. 스냅샷 갱신 규칙(app._update_gpu_snapshot: 조회 실패 틱은 이전 값 유지)도 여기서 본다."""
 import pytest
 
@@ -82,7 +82,8 @@ def test_vram_estimate_empty_body_is_ok_with_model_note(client, monkeypatch):
     assert r.status_code == 200
     data = r.json()
     assert data["llm"] is None and data["gpus"][0]["gpu_id"] == 0
-    assert any("대화 모델을 고르지 않았거나 그 파일이 없어" in n for n in data["notes"]) and not any("추정 실패" in n for n in data["notes"])
+    assert any("대화 모델을 고르지 않았거나 그 파일이 없어" in n for n in data["notes"])
+    assert not any("계산하지 못했습니다" in n for n in data["notes"]) and "tech" not in data       # 실패 note·원문 없음
     # notes_i18n은 notes와 같은 순서의 {tpl, args} — llm.js가 번역
     assert len(data["notes_i18n"]) == len(data["notes"])
     assert {"tpl": "대화 모델을 고르지 않았거나 그 파일이 없어 대화 모델 몫은 빼고 계산했습니다 — 대화 모델을 고르면 함께 계산합니다",
@@ -90,6 +91,8 @@ def test_vram_estimate_empty_body_is_ok_with_model_note(client, monkeypatch):
 
 
 def test_vram_estimate_never_500(client, monkeypatch):
+    """추정이 실패해도 500이 아니다 — 비고 줄(기본 화면)에는 쉬운 문장 하나, 예외 이름·메시지는 tech·tech_i18n('▸ 자세히' 자리)에만
+    (스펙 2026-10-13 control-panel-ui §6-2)."""
     def boom(cfg, gpus):
         raise RuntimeError("vulkan down")
     monkeypatch.setattr(vram_estimate, "estimate_per_gpu", boom)     # 라우트 모듈이 참조하는 이름 기준
@@ -97,8 +100,11 @@ def test_vram_estimate_never_500(client, monkeypatch):
     assert r.status_code == 200
     data = r.json()
     assert data["gpus"] == [] and data["llm"] is None
-    assert any("추정 실패" in n and "vulkan down" in n for n in data["notes"])
-    assert data["notes_i18n"] == [{"tpl": "추정 실패: {0}: {1}", "args": ["RuntimeError", "vulkan down"]}]
+    assert data["notes"] == ["그래픽카드 메모리 예상을 계산하지 못했습니다"]
+    assert data["notes_i18n"] == [{"tpl": "그래픽카드 메모리 예상을 계산하지 못했습니다", "args": []}]
+    assert not any("RuntimeError" in n or "vulkan down" in n for n in data["notes"])
+    assert data["tech"] == "RuntimeError: vulkan down"
+    assert data["tech_i18n"] == {"tpl": "{0}: {1}", "args": ["RuntimeError", "vulkan down"]}
 
 
 @pytest.mark.parametrize("body", [[1, 2], "x", 3])

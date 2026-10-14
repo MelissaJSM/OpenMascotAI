@@ -141,6 +141,7 @@ BASIC_VIEW_FILES = {
     "Core/manager/routes/llm_api.py": set(),
     "Core/manager/readiness.py": set(),
     "Core/hardware/vram_estimate.py": set(),
+    "Core/manager/routes/vram.py": set(),       # 메모리 예상이 실패했을 때의 비고 줄(원문은 tech)
 }
 BASIC_VIEW_ONLY: dict = {
     # DB 브라우저(개발자 도구)·SQL 탭 상태 문구는 고급 — 데이터 파일 열기 실패 카드와 초기화 결과만 기본 화면

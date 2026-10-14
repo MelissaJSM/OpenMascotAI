@@ -268,8 +268,8 @@ _RULES = (
           _rx(r"permissionerror", r"access is denied",
               r"액세스가 거부"),   # loc-ignore — 한국어 Windows 오류 문구 매칭 패턴
           ui_text("파일을 읽거나 쓸 권한이 없습니다"),
-          ui_text("그 파일을 쓰는 다른 프로그램(백신 포함)을 닫은 뒤 서버를 다시 켜 보세요. 계속되면 관리 패널을 관리자 "
-                  "권한으로 실행해 보세요. 어떤 파일인지는 '자세히'에서 확인하세요"),
+          ui_text("'자세히'에 나온 파일을 쓰는 다른 프로그램(백신 포함)을 닫은 뒤 서버를 다시 켜 보세요. 계속되면 관리 패널을 "
+                  "관리자 권한으로 실행해 보세요"),
           ui_text("파일 접근 권한 문제(PermissionError·Access is denied) — 근거 줄의 경로를 다른 프로그램이 쥐고 있는지 "
                   "확인하세요")),
     _MTP_RULE,
@@ -302,20 +302,21 @@ _EXIT_CODES = {
         ui_text("대화 엔진이 내부 오류로 강제 종료됐습니다"),
         ui_text("대화 모델 탭에서 캐릭터 말투(LoRA)를 '없음'으로 두고 서버를 다시 켜 보세요. 그래픽카드 여러 장을 텐서 "
                 "병렬로 쓰고 있다면 고급 설정의 분할 방식을 '레이어 분할'로 바꾸세요"),
-        ui_text("프로그램 내부 오류로 강제 종료됐습니다(abort — 단정 실패·CUDA 오류, 종료 코드 0xC0000409) — 기록·진단 "
-                "탭의 대화 모델 기록에서 GGML_ASSERT·CUDA error 줄을 확인하세요. 텐서 병렬이면 분할 방식을 레이어로 바꿔 "
-                "보세요"),
+        ui_text("프로그램 내부 오류로 강제 종료됐습니다(abort: 단정 실패·CUDA 오류, 종료 코드 0xC0000409). "
+                "'고급 설정 보기'를 켜고 기록·진단 탭의 대화 모델 기록에서 GGML_ASSERT·CUDA error 줄을 확인하세요. 텐서 병렬이면 "
+                "분할 방식을 레이어로 바꿔 보세요"),
         tab_action("llm", "SPLIT_MODE")),
 }
 
-# 시그니처·종료 코드로 못 가른 경우 — 파이썬 예외(마지막 예외 줄)와 폴백
+# 시그니처·종료 코드로 못 가른 경우 — 파이썬 예외(마지막 예외 줄)와 폴백. 둘 다 앞뒤 기록이 서버 기록에 있다 — 기록·진단은
+# 고급 전용 탭이라(tab_action) 그 탭을 가리키는 문구는 가는 길('고급 설정 보기'를 켜고)까지 말한다.
 _ASK_FOR_HELP = ui_text("서버를 다시 켜 보세요. 계속되면 [진단 묶음 저장]으로 자료를 모아 문의하세요")
 _EXCEPTION_SUMMARY = ui_text("서버 프로그램이 예상하지 못한 오류로 멈췄습니다")
 _FALLBACK = _Rule(
     "unknown", (),
     ui_text("원인을 자동으로 찾지 못했습니다"),
     _ASK_FOR_HELP,
-    ui_text("기록·진단 탭의 서버 기록에서 마지막 오류 줄을 확인하세요"),
+    ui_text("'고급 설정 보기'를 켜고 기록·진단 탭의 서버 기록에서 마지막 오류 줄을 확인하세요"),
     tab_action("logs"))
 
 # classify_line용 오류/경고 시그니처 (보수적 — 오탐이 누락보다 나쁘다)
@@ -412,7 +413,8 @@ def _diagnose(server_name: str, exit_code: int, lines: List[str]) -> Diagnosis:
         if exc_line:
             return Diagnosis(
                 summary=_EXCEPTION_SUMMARY, advice=_ASK_FOR_HELP, evidence=[exc_line],
-                detail=ui_text("파이썬 예외: {0} — traceback 마지막 줄이 실제 원인입니다", exc_line),
+                detail=ui_text("파이썬 예외: {0} — traceback 마지막 줄이 실제 원인입니다. 전체 traceback은 "
+                               "'고급 설정 보기'를 켜고 기록·진단 탭의 서버 기록에서 볼 수 있습니다", exc_line),
                 code="python_exception")
 
     # 종료 코드 해석
