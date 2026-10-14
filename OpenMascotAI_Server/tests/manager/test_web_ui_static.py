@@ -2289,7 +2289,9 @@ def test_home_status_card_headline_buttons_and_parts():
     """홈 상태 카드(스펙 2026-10-13 control-panel-ui §3-1) — 큰 문장 하나와 점 색(준비됨·켜는 중·꺼짐·켜지 못함·켜졌지만 문제), 주 버튼
     [시작]/[중지]/[다시 시도](켜지 못한 뒤)와 켜져 있을 때만 [다시 시작], 부품 줄(대화 모델·목소리·음성 인식·캐릭터 앱 — 쉬운 상태어
     다섯 가지, 저장된 설정에서 끈 것은 '사용 안 함'). '수신'·'오디오'는 부품 줄에 없고 문제일 때만 큰 문장이 '문제'가 된다(§2 표).
-    원래 표시등 6개·실행 백엔드·실행 정보 줄은 '기록·진단' 탭 '서버 상태' 카드(§4-9)로 옮기고, 자동 시작 두 칸은 '켜는 방법' 카드."""
+    원래 표시등 6개·실행 백엔드·실행 정보 줄은 '기록·진단' 탭 '서버 상태' 카드(§4-9)로 옮기고, 자동 시작 두 칸은 '켜는 방법' 카드.
+    품질 검토: 켜는 중은 메인이 뜨기 전부터(감독자 기록 — booting·"running(process)"·[다시 시도] 직후의 "오류 발생"), 켜지 못함은
+    error_hint만, 준비됨을 본 뒤의 오류는 "문제로 멈췄습니다", '문제' 카드를 닫으면 큰 문장 꼬리·포커스, 외부 서비스 모드 이유 줄."""
     card = _read("tabs/monitoring/status_card.js")
     for needle in ('id="mon-status-dot"', 'id="mon-status-line"', 'id="mon-startstop"', 'id="mon-restart" hidden',
                    'id="mon-parts"', "export function cardHtml(", "export function render(", "plainState(",
@@ -2299,10 +2301,43 @@ def test_home_status_card_headline_buttons_and_parts():
     parts = re.search(r"const PARTS = \[([\s\S]*?)\n\];", card).group(1)
     assert re.findall(r'id: "([a-z]+)"', parts) == ["llm", "tts", "asr", "apps"], "부품 줄 = 대화 모델·목소리·음성 인식·캐릭터 앱"
     head = _fn_body(card, "function headline(")
-    for needle in ("s.error_hint", "s.diagnosis", '"restarting"', "isProblem(s.in)", "isProblem(s.audio)", '"problem"',
-                   '"starting"', '"ready"', "opts.voiceOn !== false", "opts.asrOn !== false"):
+    for needle in ("if (s.error_hint)", "failedText(s)", '"restarting"', "launching(s)", "isProblem(s.in)", "isProblem(s.audio)",
+                   '"problem"', '"starting"', '"ready"', "opts.voiceOn !== false", "opts.asrOn !== false"):
         assert needle in head, f"headline: {needle} 누락"
+    assert "s.overall === FAILED" not in head, "켜지 못함은 error_hint만 본다 — [다시 시도] 직후에도 overall은 '오류 발생'이다"
     assert "innerHTML" not in _fn_body(card, "export function render(")
+    # 켜는 중은 메인 프로세스가 뜨기 전부터 — 감독자는 llm·tts·asr을 booting, 메인 직전 overall을 "running(process)"로 내지만 running은
+    # 첫 폴링 틱까지 거짓이고, [다시 시도]는 error_hint만 먼저 지운다. 그동안 주 버튼은 잠그지 않은 [중지](monitoring.js도 같은 판정)
+    launch = _fn_body(card, "function launching(")
+    for needle in ("!s.running", "!s.error_hint", "s.overall === FAILED", '"running(process)"', '.includes("booting")'):
+        assert needle in launch, f"launching: {needle} 누락"
+    active = _fn_body(card, "export function active(")
+    assert "launching(st)" in active and '"restarting"' in active and "st.running" in active
+    buttons = _fn_body(card, "function renderButtons(")
+    assert "active(s)" in buttons and 'classList.toggle("accent", !on)' in buttons and "main.disabled = restarting;" in buttons
+    # 켜지 못함·멈춤 — 준비됨을 본 뒤(wasReady)면 "문제로 멈췄습니다", 꼬리는 '문제' 카드가 보일 때만 "아래 안내", 켜져 있는 동안은
+    # [다시 시도]를 가리키지 않는다(그 버튼은 메인이 내려간 뒤에 생긴다)
+    failed = _fn_body(card, "function failedText(")
+    for needle in ("wasReady", "problemShown ? problemShown() : Boolean(s.diagnosis)",
+                   't("서버가 문제로 멈췄습니다 — 아래 안내를 확인하세요")', 's.running ? t("서버가 문제로 멈췄습니다") :',
+                   's.running ? t("서버를 켜지 못했습니다") :'):
+        assert needle in failed, f"failedText: {needle} 누락"
+    render = _fn_body(card, "export function render(")
+    assert 'head.kind === "ready") wasReady = true' in render and "wasReady = false" in render
+    assert 'setText(document.getElementById("mon-status-line"), head.text)' in render
+    assert "el.textContent !== text" in _fn_body(card, "function setText("), "role=status 큰 문장은 바뀔 때만 쓴다(5초 갱신)"
+    assert '!s.running && st.key === "problem" ? plainState("stopped")' in _fn_body(card, "function partView("), \
+        "메인이 내려가 있으면 '문제 있음'은 꺼짐(원인은 '문제' 카드)"
+    apps = _fn_body(card, "function appsView(")
+    assert 'if (!s.running) return viewOf(plainState("stopped"))' in apps and "opts.clients > 0" in apps, "0대 연결됨 대신 연결됨"
+    assert 'id="mon-status" tabindex="-1"' in card and 'getElementById("mon-status")' in _fn_body(card, "export function focusCard(")
+    reason = _fn_body(card, "function renderReason(")                          # 외부 서비스 모드 대화 모델 문제 이유 줄
+    for needle in ('b.active === "api"', 'tMsg(b, "reason")', '.key === "problem"', "row.hidden = !show"):
+        assert needle in reason, f"renderReason: {needle} 누락"
+    assert 'id="mon-llm-reason" hidden' in card and 'goLabel("llm")' in card and "innerHTML" not in reason
+    problem = _read("tabs/monitoring/problem_card.js")
+    for needle in ("export function onDismiss(", "export function shown(", "if (dismissHandler) dismissHandler();"):
+        assert needle in problem, f"problem_card.js: {needle} 누락"
     state = _read("service_state.js")
     assert "export function plainState(" in state
     for word in ("꺼짐", "켜는 중", "준비됨", "문제 있음", "사용 안 함"):
@@ -2322,6 +2357,13 @@ def test_home_status_card_headline_buttons_and_parts():
     for needle in ("statusCard.cardHtml(", "statusCard.render(", "export function applyConfig(", '"/api/config"',
                    "panelPrefs.cardHtml()"):
         assert needle in mon, f"monitoring.js: {needle} 누락"
+    handler = _fn_body(mon, "function applyStatus(")
+    assert "running = statusCard.active(s);" in handler, "켜는 중(메인이 뜨기 전)도 [중지] — [시작]/[중지] 판정은 상태 카드와 같게"
+    assert "`${s.overall}|${s.in}|${s.out}`" in handler, "첫 앱이 붙으면(out) 실행 정보(연결 수)를 다시 읽는다"
+    for needle in ("problemCard.onDismiss(() => { renderStatus(); statusCard.focusCard(); });",   # [닫기] 뒤 큰 문장·포커스
+                   "statusCard.init({ problemShown: problemCard.shown });",
+                   'getElementById("mon-llm-reason-go").addEventListener("click", () => goTab("llm"));'):
+        assert needle in mon, f"monitoring.js: {needle} 누락"
     assert "export function collectConfig(" not in mon, "홈은 설정을 읽기만 한다(저장 키 없음)"
     prefs = _read("tabs/monitoring/panel_prefs.js")
     for needle in ("export function cardHtml(", 'id="mon-startup"', 't("켜는 방법")', 't("바로 저장")', "autostartRowHtml()",
@@ -2330,5 +2372,6 @@ def test_home_status_card_headline_buttons_and_parts():
     screens = _read("client_screens.js")
     assert "export const CLIENT_SCREENS" in screens and '"시작 시 자동 실행"' in screens and "import " not in screens
     css = _read_css("style.css")
-    for needle in (".status-dot.dot-ready", ".status-dot.dot-failed", ".status-card .status-line", ".save-badge"):
+    for needle in (".status-dot.dot-ready", ".status-dot.dot-failed", ".status-card .status-line", ".save-badge",
+                   ".status-card:focus-visible"):
         assert needle in css, f"style.css: {needle} 누락"

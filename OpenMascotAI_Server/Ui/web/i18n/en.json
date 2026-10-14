@@ -4221,6 +4221,21 @@
       "ctx": ""
     },
     {
+      "ko": "서버가 문제로 멈췄습니다",
+      "en": "The server stopped because of a problem",
+      "ctx": ""
+    },
+    {
+      "ko": "서버가 문제로 멈췄습니다 — [다시 시도]를 눌러 보세요",
+      "en": "The server stopped because of a problem - click [Try again]",
+      "ctx": ""
+    },
+    {
+      "ko": "서버가 문제로 멈췄습니다 — 아래 안내를 확인하세요",
+      "en": "The server stopped because of a problem - see the note below",
+      "ctx": ""
+    },
+    {
       "ko": "서버가 바깥에서 강제로 꺼졌습니다",
       "en": "The server was closed from outside",
       "ctx": ""
@@ -4248,6 +4263,11 @@
     {
       "ko": "서버를 멈춘 뒤 되돌릴 수 있습니다 — 홈에서 [중지]를 누르세요",
       "en": "You can restore after stopping the server - click [Stop] on Home",
+      "ctx": ""
+    },
+    {
+      "ko": "서버를 켜지 못했습니다",
+      "en": "The server couldn't start",
       "ctx": ""
     },
     {

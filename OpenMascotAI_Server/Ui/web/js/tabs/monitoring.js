@@ -32,7 +32,7 @@ import * as problemCard from "./monitoring/problem_card.js";
 import * as statusCard from "./monitoring/status_card.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
-let running = false;             // 메인 서버 프로세스가 살아 있는가(ws "status".running) — [시작]/[중지]를 가른다
+let running = false;             // 켜져 있거나 켜는 중인가(statusCard.active — 메인 생존·다시 시작·메인이 뜨기 전 기동) — [시작]/[중지]를 가른다
 let lastStatus = null;           // 마지막 상태 스냅샷 — 저장된 설정·연결 수가 바뀌면 상태 카드를 다시 그린다
 let lastClients = null;          // 실행 정보의 캐릭터 앱 연결 수(모르면 null) — 부품 줄 '캐릭터 앱'
 // 저장된 설정 중 홈이 쓰는 값(applyConfig·저장 뒤 GET /api/config) — 모르면 undefined(켜져 있는 것으로 본다)
@@ -62,7 +62,7 @@ let setupIncompleteSeen = false; // 이번 세션에 준비가 덜 된 것을 �
 const RUNTIME_REFRESH_MS = 5000;  // 홈이 보이는 동안 실행 정보(클라이언트 수·모델) 조회 주기
 let runtimeSeq = 0;
 let runtimeTimer = null;
-let lastOverall = "";             // 직전 status의 "overall|in" — 바뀔 때만 실행 정보를 다시 읽는다
+let lastOverall = "";             // 직전 status의 "overall|in|out" — 바뀔 때만 실행 정보를 다시 읽는다(첫 앱이 붙을 때도)
 
 /**
  * 시작하기 카드 한 단계 행 HTML — 표시(번호/✓)·이름·상태 글·이동 버튼(data-go = 사이드바 탭, 없으면 [시작]).
@@ -112,6 +112,8 @@ export function init(state) {
   });
   document.getElementById("mon-restart").addEventListener("click", () =>
     callServerApi("/api/server/restart", t("서버 재시작")));
+  // 상태 카드의 대화 모델 문제 이유 줄(외부 서비스 모드 — 키 없음 등) 옆 [대화 모델로 가기]
+  document.getElementById("mon-llm-reason-go").addEventListener("click", () => goTab("llm"));
   // '문제' 카드의 두 버튼 — [진단 정보 복사](monitoring/diag_copy.js)·[진단 묶음 저장](보고서 F12 — 먼저 미리보기 창, 저장은 그 창의 [저장])
   document.getElementById("mon-diag-copy").addEventListener("click", () => diagCopy.copyDiagnostics());
   document.getElementById("mon-diag-bundle").addEventListener("click", () => diagBundle.openBundlePreview({ report }));
@@ -128,6 +130,9 @@ export function init(state) {
   });
   panelPrefs.init({ report });       // 자동 시작 두 칸(바로 저장)
   problemCard.init();                // '문제' 카드 — 바로 가기·[닫기](진단의 보고 번호를 메모리에만)
+  // [닫기] 뒤 — 큰 문장의 "아래 안내" 꼬리를 거두고 포커스를 상태 카드 틀로(주 버튼이 아니다 — 누르고 있던 Enter가 그 버튼을 누른다)
+  problemCard.onDismiss(() => { renderStatus(); statusCard.focusCard(); });
+  statusCard.init({ problemShown: problemCard.shown });   // 큰 문장의 "아래 안내" 꼬리는 '문제' 카드가 보일 때만
   diagCopy.init({ report });         // [진단] 줄 모으기(진단 정보 복사 글) — 로그창은 logs.js appendLog가 채운다
   wireSetupCard();
   document.getElementById("mon-db-error-go").addEventListener("click", () => goTab("sql"));
@@ -373,12 +378,13 @@ function renderClients(list) {
 
 /** ws "status" 핸들러 — 상태 카드(큰 문장·버튼·부품 줄)·'문제' 카드·시작하기 카드를 다시 그린다. */
 function applyStatus(s) {
-  running = s.running;
+  // 켜는 중(메인이 뜨기 전 — running은 첫 폴링 틱까지 거짓)도 [중지] — 정지 요청은 기동이 끝나기를 기다렸다가 멈춘다
+  running = statusCard.active(s);
   lastStatus = s;
   problemCard.render(s.diagnosis);   // 구조화된 진단 — 새 기동·사용자 정지 때 서버가 지운다(카드도 사라진다)
-  // 상태가 바뀌면 실행 정보(연결 수·접속 기기)를 곧바로 다시 읽는다. 메인 서버가 준비(수신 running(ready))까지
-  // 간 세션은 시작하기 카드를 끝낸다(다시 꺼도 이번 세션에는 띄우지 않는다)
-  const phase = `${s.overall}|${s.in}`;
+  // 상태가 바뀌면 실행 정보(연결 수·접속 기기)를 곧바로 다시 읽는다 — 클라이언트 연결(out)도 본다(첫 앱이 붙으면 수를 다시 읽는다).
+  // 메인 서버가 준비(수신 running(ready))까지 간 세션은 시작하기 카드를 끝낸다(다시 꺼도 이번 세션에는 띄우지 않는다)
+  const phase = `${s.overall}|${s.in}|${s.out}`;
   if (phase !== lastOverall) {
     lastOverall = phase;
     refreshRuntime();
