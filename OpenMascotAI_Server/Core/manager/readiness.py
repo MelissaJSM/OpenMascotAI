@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/readiness.py
 # 서버를 띄울 준비 점검 — 필수 파일 수·대화 모델·캐릭터(저장된 설정 기준, GPU를 다시 열거하지 않는다).
-# 부르는 곳: routes/system.py(GET /api/setup-check — 모니터링 탭 시작하기 카드·[시작] 확인창, 보고서 U8)와
+# 부르는 곳: routes/system.py(GET /api/setup-check — 홈 '처음 설정'·[시작] 확인 창, 보고서 U8)와
 # autostart.py(관리 패널을 켤 때 서버 자동 시작 — 준비가 덜 됐으면 시작하지 않는다, 보고서 F11). 둘이 같은 판정을 쓰도록
 # 라우트 모듈에서 이리로 옮겼다. 전부 동기 함수(디스크를 본다) — 부르는 쪽이 스레드에서 부른다.
 # 필수 파일 판정은 모드를 가린다(묶음 S10, 조사 A8 #20 API 모드 최소 설치): 로컬은 필수 파일 전부, API는 감정분석 모델과
@@ -26,27 +26,32 @@ API_WITH_ASR = ("LlamaCpp", "Asr")
 
 
 def model_readiness() -> dict:
-    """대화 모델 준비 여부(첫 실행 카드 ②) — {"ok", "mode", "name", "problem", "problem_i18n"}. 저장된 설정 기준이다.
-    로컬: 모델 폴더가 정해졌고 코어·mmproj GGUF가 있다. API: 모델 ID가 있고(사용자 정의가 아니면) 키가 저장돼 있다."""
+    """대화 모델 준비 여부('처음 설정' ②) — {"ok", "mode", "name", "problem", "problem_i18n", "tech", "tech_i18n"}. 저장된
+    설정 기준이다. 로컬: 모델 폴더가 정해졌고 코어·mmproj GGUF가 있다. API: 모델 ID가 있고(사용자 정의가 아니면) 키가 저장돼
+    있다. problem은 쉬운 말, tech는 모델 폴더 판정 사유 원문(웹 '▸ 자세히', 스펙 2026-10-13 control-panel-ui §6-2)."""
     mode = server_config.normalize_provider_mode(server_config.LLM.PROVIDER_MODE)
+    no_tech = {"tech": None, "tech_i18n": None}
     if mode == "api":
         preset = server_config.normalize_api_preset(server_config.API.PRESET)
         model = str(server_config.API.MODEL or "").strip()
         has_key = preset == "custom" or bool(secrets.key_hint(presets.key_preset_for(preset)))
         if not model:
-            problem = ui_str("API 모델 ID가 정해지지 않았습니다")
+            problem = ui_str("외부 서비스의 모델을 고르지 않았습니다")
         elif not has_key:
-            problem = ui_str("API 키가 저장돼 있지 않습니다")
+            problem = ui_str("외부 서비스의 API 키가 저장돼 있지 않습니다")
         else:
             problem = None
-        return {"ok": problem is None, "mode": mode, "name": model or None, **ui_value("problem", problem)}
+        return {"ok": problem is None, "mode": mode, "name": model or None, **ui_value("problem", problem), **no_tech}
     location = str(server_config.LLM.LOCATION or "").strip()
     if not location:
         return {"ok": False, "mode": mode, "name": None,
-                **ui_value("problem", ui_str("대화 모델 폴더가 정해지지 않았습니다"))}
+                **ui_value("problem", ui_str("대화 모델을 고르지 않았습니다")), **no_tech}
     entry = describe_model_folder(location)
-    ok = entry["status"] == "ok"
-    return {"ok": ok, "mode": mode, "name": entry["id"] or None, **ui_value("problem", None if ok else entry["problem"])}
+    if entry["status"] == "ok":
+        return {"ok": True, "mode": mode, "name": entry["id"] or None, **ui_value("problem", None), **no_tech}
+    return {"ok": False, "mode": mode, "name": entry["id"] or None,
+            **ui_value("problem", ui_str("고른 대화 모델 폴더에 필요한 파일이 없습니다")),
+            **ui_value("tech", entry["problem"])}
 
 
 def required_essentials(mode: str) -> set[str] | None:

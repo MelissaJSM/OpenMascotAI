@@ -227,3 +227,30 @@ def test_startup_log_still_warns_in_local_mode_and_for_features_turned_on(lib, t
     lines = _essential_log(monkeypatch, caplog)
     assert ("[필수 파일] 점검: 1/2 정상 (API 모드 기준) — 문제 1건", logging.WARNING) in lines
     assert any("GptSoVits" in m and "누락" in m and lv == logging.WARNING for m, lv in lines)
+
+
+# ── 준비 문구(스펙 2026-10-13 control-panel-ui §3-2·§6-2) — 쉬운 말, 모델 폴더 판정 사유는 tech로 ──────────────
+def test_model_problem_is_plain_and_the_folder_reason_goes_to_tech(lib, tmp_path, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "PROVIDER_MODE", "local")
+    monkeypatch.setattr(server_config.LLM, "LOCATION", "")
+    m = readiness.model_readiness()
+    assert m["ok"] is False and m["problem"] == "대화 모델을 고르지 않았습니다" and m["tech"] is None
+    empty = tmp_path / "Models" / "LLM" / "Empty"
+    empty.mkdir(parents=True)
+    monkeypatch.setattr(server_config.LLM, "LOCATION", str(empty))
+    m = readiness.model_readiness()
+    assert m["ok"] is False and m["problem"] == "고른 대화 모델 폴더에 필요한 파일이 없습니다"
+    assert m["tech"] == "코어 GGUF 없음" and m["tech_i18n"] is None      # LLM 탭 목록과 같은 autoselect 원문
+    _local_model(monkeypatch, tmp_path)
+    m = readiness.model_readiness()
+    assert m["ok"] is True and m["problem"] == "" and m["tech"] is None
+
+
+def test_api_model_problems_are_plain(lib, monkeypatch):
+    monkeypatch.setattr(server_config.LLM, "PROVIDER_MODE", "api")
+    monkeypatch.setattr(server_config.API, "PRESET", "openai")
+    monkeypatch.setattr(server_config.API, "MODEL", "")
+    assert readiness.model_readiness()["problem"] == "외부 서비스의 모델을 고르지 않았습니다"
+    monkeypatch.setattr(server_config.API, "MODEL", "gpt-x")
+    m = readiness.model_readiness()
+    assert m["problem"] == "외부 서비스의 API 키가 저장돼 있지 않습니다" and m["tech"] is None

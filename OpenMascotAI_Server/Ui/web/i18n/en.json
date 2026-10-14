@@ -216,11 +216,6 @@
       "ctx": ""
     },
     {
-      "ko": "API 모델 ID가 정해지지 않았습니다",
-      "en": "No API model ID is set",
-      "ctx": ""
-    },
-    {
       "ko": "API 모델 {0} — 준비됨",
       "en": "API model {0} - ready",
       "ctx": ""
@@ -313,11 +308,6 @@
     {
       "ko": "API 키가 비어 있습니다",
       "en": "API key is empty",
-      "ctx": ""
-    },
-    {
-      "ko": "API 키가 저장돼 있지 않습니다",
-      "en": "No API key is saved",
       "ctx": ""
     },
     {
@@ -1951,6 +1941,11 @@
       "ctx": ""
     },
     {
+      "ko": "고른 대화 모델 폴더에 필요한 파일이 없습니다",
+      "en": "The chosen chat model folder is missing files it needs",
+      "ctx": ""
+    },
+    {
       "ko": "고른 대화 모델에 필요한 파일이 없습니다",
       "en": "Files the chosen chat model needs are missing",
       "ctx": ""
@@ -2726,11 +2721,6 @@
       "ctx": ""
     },
     {
-      "ko": "대화 모델 폴더가 정해지지 않았습니다",
-      "en": "No chat model folder is chosen",
-      "ctx": ""
-    },
-    {
       "ko": "대화 모델({0}): {1}",
       "en": "Chat model ({0}): {1}",
       "ctx": ""
@@ -2743,6 +2733,11 @@
     {
       "ko": "대화 모델을 {0}초 안에 불러오지 못했습니다 — 더 작은 대화 모델을 골라 보세요",
       "en": "Couldn't load the chat model within {0} seconds - try a smaller chat model",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델을 고르지 않았습니다",
+      "en": "No chat model is chosen",
       "ctx": ""
     },
     {
@@ -4763,6 +4758,16 @@
     {
       "ko": "외부 서비스의 API 키가 없거나 맞지 않습니다 — 대화 모델 탭에서 키를 확인하세요",
       "en": "The external service's API key is missing or wrong - check the key on the Chat model tab",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스의 API 키가 저장돼 있지 않습니다",
+      "en": "No API key is saved for the external service",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스의 모델을 고르지 않았습니다",
+      "en": "No model is chosen for the external service",
       "ctx": ""
     },
     {

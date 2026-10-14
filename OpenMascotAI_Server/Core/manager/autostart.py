@@ -125,7 +125,7 @@ def maybe_auto_start(supervisor, downloads, schedule, ready=None) -> str:
     check = ready() if ready is not None else readiness.setup_check(downloads)
     if not check.get("ready"):
         logger.warning("[자동 시작] 필수 파일이나 대화 모델이 준비되지 않아 서버를 자동으로 시작하지 않았습니다 — "
-                       "모니터링 탭 시작하기 카드를 확인하세요")
+                       "홈에서 빠진 것을 확인하세요")
         return "not_ready"
     logger.info("[자동 시작] 관리 패널과 함께 메인 서버를 시작합니다")
     schedule(supervisor.start)

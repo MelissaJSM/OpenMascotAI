@@ -289,7 +289,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
         try:
             autostart.maybe_auto_start(supervisor, downloads, _schedule_auto_start)
         except Exception:
-            logger.exception("[자동 시작] 판정 중 오류 — 서버는 모니터링 탭 [시작]으로 띄우세요")
+            logger.exception("[자동 시작] 판정 중 오류 — 서버는 홈의 [시작]으로 켜세요")
         startup_checks.log_llamacpp_update_check()
         startup_checks.log_server_update_check(update_service)
 
