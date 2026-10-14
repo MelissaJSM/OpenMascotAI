@@ -301,6 +301,22 @@ def test_request_completion_failure_is_plain_and_keeps_only_the_status_in_tech(m
     assert e.value.tech == "HTTP 500"
 
 
+def test_spawn_llama_missing_model_files_says_to_apply_and_keeps_the_reason_in_tech(monkeypatch, tmp_path):
+    """모델 파일 검증 실패 — 컨셉 만들기는 저장된 설정을 읽으므로 다시 고른 뒤 [설정 적용]까지 안내하고, 같은 모델이면 빠진
+    파일은 '자세히'(tech — 검증 사유 원문)에서 본다."""
+    import Core.LlamaCpp.server_args as server_args
+    _spawn_env(monkeypatch, tmp_path)
+
+    def missing(*a, **kw):
+        raise ValueError("mmproj 없음")
+    monkeypatch.setattr(server_args, "resolve_model_files", missing)
+    with pytest.raises(concept_gen.ConceptGenError) as e:
+        asyncio.run(concept_gen._spawn_llama("k"))
+    msg = str(e.value)
+    assert "[설정 적용]" in msg and "'자세히'" in msg and "mmproj" not in msg
+    assert e.value.tech == "mmproj 없음"
+
+
 def test_spawn_llama_hides_the_console_window_when_the_panel_has_none(monkeypatch, tmp_path):
     """로그인으로 뜬 패널(pythonw — 묶음 S11 사용자 결정)은 콘솔 창이 없어 임시 llama-server도 창 없이 띄운다. 콘솔이 있으면
     creationflags를 넘기지 않는다(지금과 같다)."""

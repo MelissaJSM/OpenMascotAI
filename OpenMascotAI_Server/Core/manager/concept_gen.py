@@ -75,7 +75,8 @@ API_GEN_MAX_TOKENS = 2048
 LOAD_TIMEOUT_S = 300      # 모델 로드 대기 상한 (대형 모델 + 첫 압축 해제 여유)
 COMPLETE_TIMEOUT_S = 180  # 생성 자체의 상한
 # 대화 엔진(llama-server 바이너리·백엔드) 준비 실패 — 예외·decision.error 두 갈래가 같은 쉬운 문구를 쓴다(원문은 tech)
-_ENGINE_UNAVAILABLE = ui_text("대화 엔진을 준비하지 못했습니다 — 다운로드 탭에서 대화 엔진을 받으세요")
+_ENGINE_UNAVAILABLE = ui_text("대화 엔진을 준비하지 못했습니다 — 다운로드 탭에서 대화 엔진을 받으세요. 이미 받았다면 대화 모델 탭 "
+                              "고급 설정의 실행 백엔드를 '자동'으로 두세요")
 
 # 대기 경로 금지 불변식: generate()가 locked() 선검사로 즉시 거부하므로 이 락은
 # 절대 대기(waiter) 경로에 들어가지 않는다 — 대기 경로는 이벤트 루프에 바인딩되므로
@@ -258,8 +259,9 @@ async def _spawn_llama(api_key: str):
             server_config.LLM.LOCATION,
             getattr(server_config.LLM, "MMPROJ_PATH", ""), "", True, "")
     except ValueError as e:
-        raise ConceptGenError(ui_text("고른 대화 모델에 필요한 파일이 없습니다 — 대화 모델 탭에서 다시 고르세요"),
-                              tech=exc_text(e))
+        # 컨셉 만들기는 저장된 설정을 읽는다 — 다시 고르기만 하고 적용하지 않으면 그대로라 [설정 적용]까지 안내한다
+        raise ConceptGenError(ui_text("고른 대화 모델에 필요한 파일이 없습니다 — 대화 모델 탭에서 다시 고르고 [설정 적용]을 "
+                                      "누르세요. 같은 모델이면 '자세히'에서 빠진 파일을 확인하세요"), tech=exc_text(e))
 
     host = server_config.PORTS.LLAMA_HOST
     port = int(server_config.PORTS.LLAMA_PORT)
@@ -316,8 +318,8 @@ async def _spawn_llama(api_key: str):
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
             **({"creationflags": flags} if flags else {}))
     except OSError as e:
-        raise ConceptGenError(ui_text("대화 엔진을 켜지 못했습니다 — 다운로드 탭에서 대화 엔진을 다시 받아 보세요"),
-                              tech=exc_tech(e))
+        raise ConceptGenError(ui_text("대화 엔진을 켜지 못했습니다 — 다운로드 탭에서 대화 엔진을 다시 받아 보세요. 백신 프로그램이 "
+                                      "막았을 수도 있습니다"), tech=exc_tech(e))
     # 생성 중 패널이 강제 종료돼도 VRAM을 쥔 임시 서버가 남지 않게 감독자 자식과 같은 잡에 넣는다(조사 A2 #15).
     job_object.assign_child(getattr(proc, "pid", None))
     return proc, decision

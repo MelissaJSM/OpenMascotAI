@@ -1986,8 +1986,8 @@
       "ctx": ""
     },
     {
-      "ko": "고른 대화 모델에 필요한 파일이 없습니다 — 대화 모델 탭에서 다시 고르세요",
-      "en": "Files the chosen chat model needs are missing - choose it again on the Chat model tab",
+      "ko": "고른 대화 모델에 필요한 파일이 없습니다 — 대화 모델 탭에서 다시 고르고 [설정 적용]을 누르세요. 같은 모델이면 '자세히'에서 빠진 파일을 확인하세요",
+      "en": "Files the chosen chat model needs are missing - choose it again on the Chat model tab and click [Apply settings]. If it's the same model, open Details to see which file is missing",
       "ctx": ""
     },
     {
@@ -2846,13 +2846,13 @@
       "ctx": ""
     },
     {
-      "ko": "대화 엔진을 준비하지 못했습니다 — 다운로드 탭에서 대화 엔진을 받으세요",
-      "en": "The chat engine could not be prepared - download it in the Downloads tab",
+      "ko": "대화 엔진을 준비하지 못했습니다 — 다운로드 탭에서 대화 엔진을 받으세요. 이미 받았다면 대화 모델 탭 고급 설정의 실행 백엔드를 '자동'으로 두세요",
+      "en": "The chat engine could not be prepared - download it in the Downloads tab. If you already have it, set the Backend to 'Auto' in the Chat model tab's advanced settings",
       "ctx": ""
     },
     {
-      "ko": "대화 엔진을 켜지 못했습니다 — 다운로드 탭에서 대화 엔진을 다시 받아 보세요",
-      "en": "The chat engine couldn't start - try downloading it again in the Downloads tab",
+      "ko": "대화 엔진을 켜지 못했습니다 — 다운로드 탭에서 대화 엔진을 다시 받아 보세요. 백신 프로그램이 막았을 수도 있습니다",
+      "en": "The chat engine couldn't start - try downloading it again in the Downloads tab. Antivirus software may also have blocked it",
       "ctx": ""
     },
     {
