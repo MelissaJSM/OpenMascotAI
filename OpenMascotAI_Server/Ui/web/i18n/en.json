@@ -471,11 +471,6 @@
       "ctx": ""
     },
     {
-      "ko": "GGUF 헤더를 읽지 못해 KV 캐시를 뺀 값입니다",
-      "en": "Couldn't read the GGUF header, so this excludes the KV cache",
-      "ctx": ""
-    },
-    {
       "ko": "GGUF를 읽을 수 없습니다: {0}",
       "en": "Cannot read the GGUF: {0}",
       "ctx": ""
@@ -576,18 +571,8 @@
       "ctx": ""
     },
     {
-      "ko": "LLM GPU 지정 없음/목록에 없음 — 모든 GPU 균등 분할로 가정했습니다",
-      "en": "No LLM GPU selected (or not in the list) - assumed an even split across all GPUs",
-      "ctx": ""
-    },
-    {
       "ko": "LLM 로그",
       "en": "LLM log",
-      "ctx": ""
-    },
-    {
-      "ko": "LLM 모델 미지정 — LLM 탭에서 모델을 고르면 LLM 몫이 계산됩니다",
-      "en": "No LLM model selected - choose a model in the LLM tab to include the LLM share",
       "ctx": ""
     },
     {
@@ -1311,11 +1296,6 @@
       "ctx": ""
     },
     {
-      "ko": "mmproj 경로 없음 — 기동 시 실패합니다(LLM 탭에서 경로 확인)",
-      "en": "mmproj path not found - startup will fail (check the path in the LLM tab)",
-      "ctx": ""
-    },
-    {
       "ko": "netsh interface ipv4 show excludedportrange protocol=tcp 로 예약 범위를 확인하세요 — 서버 포트(3545/3546/3982/4595/3983)가 그 안에 있으면 PC를 다시 시작하면 대개 풀립니다(Hyper-V·WSL·Docker가 범위를 잡아 둡니다)",
       "en": "Check the reserved ranges with netsh interface ipv4 show excludedportrange protocol=tcp - if a server port (3545/3546/3982/4595/3983) is inside one, restarting the PC usually frees it (Hyper-V, WSL and Docker reserve ranges)",
       "ctx": ""
@@ -1838,6 +1818,11 @@
     {
       "ko": "감정 {0}개",
       "en": "{0} emotions",
+      "ctx": ""
+    },
+    {
+      "ko": "감정 분석",
+      "en": "Emotion analysis",
       "ctx": ""
     },
     {
@@ -2731,8 +2716,18 @@
       "ctx": ""
     },
     {
+      "ko": "대화 모델에 쓸 그래픽카드를 정하지 않아(또는 목록에 없어) 모든 그래픽카드에 고르게 나눠 계산했습니다",
+      "en": "No graphics card is chosen for the chat model (or it isn't in the list), so it was estimated as split evenly across all graphics cards",
+      "ctx": ""
+    },
+    {
       "ko": "대화 모델을 {0}초 안에 불러오지 못했습니다 — 더 작은 대화 모델을 골라 보세요",
       "en": "Couldn't load the chat model within {0} seconds - try a smaller chat model",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델을 고르지 않아 대화 모델 몫은 빼고 계산했습니다",
+      "en": "No chat model is chosen, so the chat model's share was left out",
       "ctx": ""
     },
     {
@@ -2758,6 +2753,11 @@
     {
       "ko": "대화 모델을 불러오다 멈췄습니다 — 대화 모델 탭 고급 설정에서 실행 백엔드를 바꿔 보거나 더 작은 대화 모델을 골라 보세요",
       "en": "The chat model stopped while loading - try another Backend in the Chat model tab's advanced settings, or choose a smaller chat model",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델의 그림 이해용 파일이 지정한 곳에 없어 서버가 켜지지 않습니다 — 대화 모델 탭에서 모델을 다시 고르세요",
+      "en": "The chat model's image-understanding file isn't where it was set, so the server won't start - choose the model again on the Chat model tab",
       "ctx": ""
     },
     {
@@ -3251,6 +3251,11 @@
       "ctx": ""
     },
     {
+      "ko": "모델 파일 정보를 읽지 못해 대화 내용을 담는 메모리는 빼고 계산했습니다",
+      "en": "Couldn't read the model file details, so the memory that holds the conversation was left out",
+      "ctx": ""
+    },
+    {
       "ko": "모델 파일이 없습니다: {0}",
       "en": "Model file not found: {0}",
       "ctx": ""
@@ -3308,6 +3313,11 @@
     {
       "ko": "목록에서 고르기",
       "en": "Pick from list",
+      "ctx": ""
+    },
+    {
+      "ko": "목소리",
+      "en": "Voice",
       "ctx": ""
     },
     {
@@ -4836,6 +4846,11 @@
       "ctx": ""
     },
     {
+      "ko": "음성 인식",
+      "en": "Speech recognition",
+      "ctx": ""
+    },
+    {
       "ko": "음성 인식 모델 파일이 없습니다",
       "en": "The speech recognition model file is missing",
       "ctx": ""
@@ -5116,11 +5131,6 @@
       "ctx": ""
     },
     {
-      "ko": "자동 배정 항목({0})은 첫 GPU에 올라간다고 가정했습니다",
-      "en": "Assumed auto-assigned items ({0}) go on the first GPU",
-      "ctx": ""
-    },
-    {
       "ko": "자동 백업",
       "en": "Automatic backup",
       "ctx": ""
@@ -5173,6 +5183,11 @@
     {
       "ko": "자동: 선택 GPU가 전부 NVIDIA이고 llama.cpp (CUDA)가 설치돼 있으면 CUDA, 아니면 Vulkan. CUDA 기동에 실패하면 자동 모드에서만 Vulkan으로 한 번 재시도합니다.",
       "en": "Auto: CUDA if all selected GPUs are NVIDIA and llama.cpp (CUDA) is installed, otherwise Vulkan. If CUDA fails to start, only Auto mode retries once with Vulkan.",
+      "ctx": ""
+    },
+    {
+      "ko": "자동으로 정해지는 부품({0})은 첫 번째 그래픽카드에 올라간다고 보고 계산했습니다",
+      "en": "Parts placed automatically ({0}) were estimated on the first graphics card",
       "ctx": ""
     },
     {

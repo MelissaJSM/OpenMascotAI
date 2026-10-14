@@ -137,6 +137,7 @@ BASIC_VIEW_FILES = {
     "Core/manager/routes/db.py": set(),
     "Core/manager/routes/llm_api.py": set(),
     "Core/manager/readiness.py": set(),
+    "Core/hardware/vram_estimate.py": set(),
 }
 BASIC_VIEW_ONLY: dict = {
     # DB 브라우저(개발자 도구)·SQL 탭 상태 문구는 고급 — 데이터 파일 열기 실패 카드와 초기화 결과만 기본 화면

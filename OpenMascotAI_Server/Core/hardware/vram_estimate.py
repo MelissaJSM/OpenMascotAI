@@ -36,6 +36,10 @@ TTS_GPU_MB = 1950
 EMOTION_GPU_MB = 600
 ASR_MB = {"0.6b": 1900, "1.7b": 3200}
 SPEAKER_MB = 0
+# 메모 문구에 끼우는 부품 이름(용어 사전, 스펙 2026-10-13 control-panel-ui §6-2) — gpu_roles의 역할 값(LLM·TTS·감정분석·ASR)은
+# 캐릭터 앱 GPU 카드도 쓰는 식별자라 그대로 두고 여기서만 바꿔 부른다.
+_ROLE_NAMES = {gpu_roles.ROLE_LLM: ui_text("대화 모델"), gpu_roles.ROLE_TTS: ui_text("목소리"),
+               gpu_roles.ROLE_EMOTION: ui_text("감정 분석"), gpu_roles.ROLE_ASR: ui_text("음성 인식")}
 CUDA_CONTEXT_MB = 250          # CUDA 백엔드일 때 프로세스당 컨텍스트 고정비(Vulkan 대비 추가분)
 COMPUTE_OVERHEAD_MB = 512      # ≈ n_ubatch × (n_embd + n_vocab) × 4B (상단 주석)
 MMPROJ_COMPUTE_MB = 1024       # clip 컴퓨트 버퍼(mmproj 로드 시) — 상단 주석
@@ -378,7 +382,7 @@ def estimate_per_gpu(cfg: dict, gpus: list) -> dict:
         model_dir = str(cfg.get("LOCATION") or "")
         model_path = os.path.join(model_dir, str(cfg.get("LOCATION_MODEL") or ""))
         if not cfg.get("LOCATION") or not cfg.get("LOCATION_MODEL") or not os.path.isfile(model_path):
-            notes.append(ui_text("LLM 모델 미지정 — LLM 탭에서 모델을 고르면 LLM 몫이 계산됩니다"))
+            notes.append(ui_text("대화 모델을 고르지 않아 대화 모델 몫은 빼고 계산했습니다"))
         else:
             try:
                 n_ctx_total = llm_total_context(int(cfg.get("CONTEXT") or 0))
@@ -391,7 +395,8 @@ def estimate_per_gpu(cfg: dict, gpus: list) -> dict:
             # mmproj 폴백은 기동(resolve_model_files)과 같다: 지정이 비면 모델 폴더에서 *mmproj*.gguf 탐색.
             mmproj_path = str(cfg.get("MMPROJ_PATH") or "") or (find_mmproj_file(model_dir) or "")
             if cfg.get("MMPROJ_PATH") and not os.path.isfile(mmproj_path):
-                notes.append(ui_text("mmproj 경로 없음 — 기동 시 실패합니다(LLM 탭에서 경로 확인)"))
+                notes.append(ui_text("대화 모델의 그림 이해용 파일이 지정한 곳에 없어 서버가 켜지지 않습니다 — 대화 모델 "
+                                     "탭에서 모델을 다시 고르세요"))
             llm_est = estimate_llm_mb(
                 model_path=model_path, mmproj_path=mmproj_path,
                 mtp_path=str(cfg.get("MTP_PATH") or "") if _truthy(cfg.get("MTP_ENABLED")) else "",
@@ -399,7 +404,7 @@ def estimate_per_gpu(cfg: dict, gpus: list) -> dict:
                 cache_type=str(cfg.get("CACHE_QUANT") or "f16"), n_gpu_layers=n_gpu_layers,
                 backend=backend, swa_full=_truthy(cfg.get("SWA_FULL", False)))
             if not llm_est["meta_ok"]:
-                notes.append(ui_text("GGUF 헤더를 읽지 못해 KV 캐시를 뺀 값입니다"))
+                notes.append(ui_text("모델 파일 정보를 읽지 못해 대화 내용을 담는 메모리는 빼고 계산했습니다"))
 
     requests = gpu_roles.role_requests(
         llm_csv=cfg.get("GPU_INDEX", "0"), tts_mode=cfg.get("TTS_MODE", 0), tts_idx=cfg.get("TTS_GPU_INDEX", -1),
@@ -410,13 +415,15 @@ def estimate_per_gpu(cfg: dict, gpus: list) -> dict:
     if auto and gpu_ids:
         for role in auto:
             by_gpu[gpu_ids[0]].append(role)
-        notes.append(ui_text("자동 배정 항목({0})은 첫 GPU에 올라간다고 가정했습니다", ui_join("·", auto)))
+        notes.append(ui_text("자동으로 정해지는 부품({0})은 첫 번째 그래픽카드에 올라간다고 보고 계산했습니다",
+                             ui_join("·", [_ROLE_NAMES.get(role, role) for role in auto])))
 
     llm_gpus = [g for g in gpu_ids if gpu_roles.ROLE_LLM in by_gpu.get(g, [])]
     if llm_est is not None and not llm_gpus and gpu_ids:
         # 기동(backend_select.visibility_env)과 같은 취지: 지정이 비거나 목록에 없으면 제한 없이 모든 GPU가 보인다.
         llm_gpus = list(gpu_ids)
-        notes.append(ui_text("LLM GPU 지정 없음/목록에 없음 — 모든 GPU 균등 분할로 가정했습니다"))
+        notes.append(ui_text("대화 모델에 쓸 그래픽카드를 정하지 않아(또는 목록에 없어) 모든 그래픽카드에 고르게 나눠 "
+                             "계산했습니다"))
     ratios = dict(zip(llm_gpus, _split_ratios(cfg.get("GPU_SPLIT", ""), len(llm_gpus))))
     asr_mb = ASR_MB.get(str(cfg.get("ASR_MODEL") or "0.6b"), ASR_MB["0.6b"]) + (CUDA_CONTEXT_MB if backend == "cuda" else 0)
 

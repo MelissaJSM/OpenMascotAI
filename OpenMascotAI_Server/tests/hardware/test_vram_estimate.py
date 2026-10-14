@@ -289,16 +289,17 @@ def test_estimate_per_gpu_api_mode_has_no_llm(tmp_path):
 
 def test_estimate_per_gpu_model_missing_note(tmp_path):
     out = ve.estimate_per_gpu(_cfg(tmp_path, LOCATION_MODEL="nope.gguf"), GPUS)
-    assert out["llm"] is None and any("LLM 모델" in n for n in out["notes"])
+    assert out["llm"] is None and any("대화 모델을 고르지 않아" in n for n in out["notes"])
 
 
 def test_estimate_per_gpu_auto_roles_go_to_first_gpu_with_note(tmp_path):
     out = ve.estimate_per_gpu(_cfg(tmp_path, TTS_GPU_INDEX=-1, FILTER_GPU_INDEX=-1, ASR_GPU_INDEX=-1), GPUS)
     assert out["gpus"][0]["items"]["tts"] == ve.TTS_GPU_MB and out["gpus"][0]["items"]["asr"] == ve.ASR_MB["0.6b"]
     assert any("자동" in n for n in out["notes"])
-    auto = next(m for m in out["notes_i18n"] if m["tpl"].startswith("자동 배정 항목"))
-    assert auto["args"][0]["tpl"].count("{") >= 2          # 역할 목록은 원소별 중첩 인자(감정분석 번역)
-    assert {"tpl": "감정분석", "args": []} in auto["args"][0]["args"]
+    auto = next(m for m in out["notes_i18n"] if m["tpl"].startswith("자동으로 정해지는 부품"))
+    assert auto["args"][0]["tpl"].count("{") >= 2          # 부품 목록은 원소별 중첩 인자(용어 사전 이름 — 웹이 번역)
+    assert {"tpl": "감정 분석", "args": []} in auto["args"][0]["args"]
+    assert {"tpl": "목소리", "args": []} in auto["args"][0]["args"]
 
 
 def test_estimate_per_gpu_asr_cuda_adds_context_overhead(tmp_path):
@@ -318,7 +319,7 @@ def test_estimate_per_gpu_llm_without_assigned_gpu_falls_back_to_all(tmp_path):
         llm0, llm1 = out["gpus"][0]["items"]["llm"], out["gpus"][1]["items"]["llm"]
         assert llm0 is not None and llm0 == pytest.approx(llm1, abs=1)
         assert llm0 + llm1 == pytest.approx(out["llm"]["total"], abs=1)
-        assert any("LLM GPU 지정" in n for n in out["notes"])
+        assert any("고르게 나눠 계산했습니다" in n for n in out["notes"])
 
 
 def test_estimate_per_gpu_mmproj_fallback_from_model_dir(tmp_path):
@@ -326,14 +327,14 @@ def test_estimate_per_gpu_mmproj_fallback_from_model_dir(tmp_path):
     out = ve.estimate_per_gpu(_cfg(tmp_path, MMPROJ_PATH=""), GPUS)
     assert out["llm"]["overhead"] == ve.COMPUTE_OVERHEAD_MB + ve.MMPROJ_COMPUTE_MB
     assert out["llm"]["weights"] == pytest.approx(12, abs=1)
-    assert not any("mmproj 경로 없음" in n for n in out["notes"])
+    assert not any("그림 이해용 파일" in n for n in out["notes"])
 
 
 def test_estimate_per_gpu_missing_mmproj_path_notes(tmp_path):
     """지정한 mmproj 경로가 파일이 아니면 note로 알린다(기동 resolve_model_files가 mmproj를 필수로 봄) —
     LLM 추정은 그대로 계산하고 clip 컴퓨트 버퍼는 가산하지 않는다."""
     out = ve.estimate_per_gpu(_cfg(tmp_path, MMPROJ_PATH=str(tmp_path / "nope-mmproj.gguf")), GPUS)
-    assert any("mmproj 경로 없음" in n for n in out["notes"])
+    assert any("그림 이해용 파일" in n for n in out["notes"])
     assert out["llm"] is not None and out["llm"]["overhead"] == ve.COMPUTE_OVERHEAD_MB
 
 
