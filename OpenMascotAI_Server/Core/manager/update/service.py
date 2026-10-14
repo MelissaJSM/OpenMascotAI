@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/update/service.py
 # 서버 자체 업데이트 상태기계(UpdateService) — phase: idle → downloading → staged → applying / failed.
-# 상태에는 세부 단계 stage(phase + checking·verifying)와 웹 문구용 error_code(ERROR_CODES)도 싣는다
+# 상태에는 세부 단계 stage(phase + checking·verifying)와 웹 문구용 error_code(ERROR_CODES)·error_text(그 쉬운 사유)도 싣는다
 # (보고서 U11·N3 — 웹이 예외 원문 대신 사람 말을 쓰고, 취소를 보지 않는 단계에서 [취소]를 끈다).
 # 최신 릴리스 페이지(notes_url)도 싣는다 — 웹 "변경 내용 보기" 링크(조사 A8 #14).
 # 받은 뒤의 검증(verifying)도 단계 사이마다 취소를 본다 — 준비 완료(staged)부터만 취소를 받지 않는다(보고서 D12).
@@ -47,7 +47,7 @@ from Core.manager.update import feed, journal, manifest as mf
 from Core.manager.update.applier import LOCK_NAME, lock_pid, pid_alive
 from Core.manager.update.semver import SemVer
 from Core.runtime.process_utils import pid_started_after
-from Core.runtime.ui_text import UiText, exc_text, tech_value, ui_fields, ui_text
+from Core.runtime.ui_text import UiText, exc_tech, exc_text, tech_value, ui_fields, ui_text, ui_value
 
 logger = logging.getLogger("system.manager.update")
 # downloads.jobs 키 — 웹 라이브러리 탭 진행률 카드·/api/downloads/{key}/cancel이 이 이름으로 잡을 찾는다.
@@ -66,9 +66,10 @@ _CHECK_FAILURE_LOG = {
     "rate_limited": "GitHub 요청 한도를 넘었습니다 — 잠시 뒤(길어도 1시간) 다시 확인하세요",   # loc-ignore — 로그
     "network": "GitHub에 연결하지 못했습니다 — 인터넷 연결을 확인하세요(오프라인으로 쓰는 중이면 무시해도 됩니다)",   # loc-ignore — 로그
 }
-# 실패 코드 → 기본 화면에 보일 쉬운 사유(진행 카드 상태 줄·[지금 업데이트] 거부 알림 — 스펙 2026-10-13 control-panel-ui
-# §4-8·§6-2). disk_full·permission은 웹 update.js ERROR_TEXT와 같은 원문(번역 키를 함께 쓴다). 예외 원문은 status.error와
-# 잡의 tech에만 남는다.
+# 실패 코드 → 기본 화면에 보일 쉬운 사유 한 문장(진행 카드 상태 줄·[지금 업데이트] 거부 알림·상태의 error_text — 스펙
+# 2026-10-13 control-panel-ui §4-8·§6-2). 문장 자체가 실패를 말하므로 "실패 —"를 앞에 붙이지 않는다. disk_full·permission은
+# 웹 update.js ERROR_TEXT와 같은 원문(번역 키를 함께 쓴다). 고급 전용인 기록·진단 탭은 가는 길('고급 설정 보기'를 켜고)까지
+# 말한다. 예외 원문은 status.error와 잡의 tech에만 남는다.
 _FAILURE_TEXT = {
     "no_release": ui_text("아직 올라온 새 버전이 없습니다"),
     "rate_limited": ui_text("새 버전 확인 요청이 너무 많았습니다 — 잠시 뒤(길어도 1시간) 다시 시도하세요"),
@@ -76,7 +77,8 @@ _FAILURE_TEXT = {
     "disk_full": ui_text("저장 공간이 부족합니다 — 서버 폴더가 있는 드라이브의 공간을 비운 뒤 다시 시도하세요"),
     "permission": ui_text("서버 폴더에 쓸 권한이 없습니다 — 폴더 권한을 확인하거나 다른 위치에 설치하세요"),
     "verify_failed": ui_text("받은 파일이 올바르지 않습니다 — 다시 시도하세요"),
-    "unknown": ui_text("알 수 없는 문제로 멈췄습니다 — 기록·진단 탭의 서버 기록을 확인하세요"),
+    "unknown": ui_text("알 수 없는 문제가 생겼습니다 — 잠시 뒤 다시 시도하세요. 계속되면 '고급 설정 보기'를 켜고 "
+                       "기록·진단 탭의 서버 기록을 확인하세요"),
 }
 
 
@@ -194,10 +196,12 @@ class UpdateService:
         self._pending = None                          # 진행 중인 적용의 정보 스냅샷 — 이후 check()에 흔들리지 않는다
         self._lock = threading.Lock()
         # stage는 phase를 따르되 두 단계를 더 잘게 싣는다 — checking(확인 중)·verifying(받은 뒤 검증·해제 중).
-        # verifying까지는 단계 사이마다 취소를 보고(보고서 D12), 웹은 staged부터 [취소]를 끈다(N3). error_code는 U11 문구 코드.
+        # verifying까지는 단계 사이마다 취소를 보고(보고서 D12), 웹은 staged부터 [취소]를 끈다(N3). error_code는 U11 문구 코드,
+        # error_text(+_i18n)는 그 코드의 쉬운 사유(failure_text — 웹이 자기 ERROR_TEXT 표 대신 쓸 원문, 스펙 2026-10-13 §4-8).
         # notes_url: 마지막으로 확인한 최신 릴리스의 페이지(https) — 웹 업데이트 탭 "변경 내용 보기" 링크(조사 A8 #14).
         self.status = {"current": current_version, "latest": None, "available": False, "checked_at": None,
                        "size_bytes": None, "notes_url": None, "error": None, "error_i18n": None, "error_code": None,
+                       "error_text": None, "error_text_i18n": None,
                        "phase": "idle", "stage": "idle", "last_result": self._last_summary()}
         self.job = _UpdateJob(bus, KEY, self.update_dir, url="", url_provider=self._provider,
                               on_complete=self._on_downloaded)
@@ -229,7 +233,8 @@ class UpdateService:
 
     # ── 확인 ────────────────────────────────────────────────────────────────
     def check(self) -> dict:
-        """latest 조회 → 비교. 절대 던지지 않는다 — 실패는 status.error(원문)·error_code(웹 문구 코드)에 기록.
+        """latest 조회 → 비교. 절대 던지지 않는다 — 실패는 status.error(원문 — exc_tech, HTTP 오류는 상태 번호만)·
+        error_code(웹 문구 코드)·error_text(그 쉬운 사유)에 기록.
 
         적용이 진행 중이 아니면 stage를 checking으로 한 번 알리고 끝나면 idle로 돌아온다(직전 적용 실패 failed도 이
         확인 결과로 덮는다 — 웹이 확인 실패를 "업데이트 실패"로 읽지 않게). 새 버전이면 zip 용량을 싣는다.
@@ -250,8 +255,8 @@ class UpdateService:
                       notes_url=info.html_url or None, error=None, checked_at=time.time(), **after)
         except Exception as e:
             self._info = None
-            self._set(available=False, size_bytes=None, notes_url=None,
-                      error=ui_text("{0}: {1}", type(e).__name__, exc_text(e)),
+            # 원문은 exc_tech — HTTP 오류는 상태 번호만(메시지의 서명 붙은 주소가 웹 툴팁에 새지 않게), 우리 문장은 템플릿째
+            self._set(available=False, size_bytes=None, notes_url=None, error=exc_tech(e),
                       error_code=error_code_of(e), checked_at=time.time(), **after)
         return self.snapshot()
 
@@ -274,14 +279,14 @@ class UpdateService:
                     self._note_recovery(rec)
                     if rec.failed:
                         return False, ui_text("지난 업데이트를 되돌리지 못한 파일이 있습니다 — 관리 패널을 다시 시작하면 "
-                                              "다시 시도합니다(자세한 내용은 기록·진단 탭의 서버 기록)")
+                                              "다시 시도합니다(자세한 내용: '고급 설정 보기'를 켜고 기록·진단 탭의 서버 기록)")
             if self._info is None:
                 self.check()
             if self._info is None:
-                # 확인이 실패했으면 그 오류 코드의 쉬운 사유(예외 원문은 status.error — 웹 툴팁), 아니면 최신 버전이다(409 detail_i18n)
+                # 확인이 실패했으면 그 오류 코드의 쉬운 사유 한 문장(웹이 "[업데이트] 시작 실패:"를 앞에 붙인다 — 예외 원문은
+                # status.error, 웹 툴팁), 아니면 최신 버전이다(409 detail_i18n)
                 if self.status.get("error"):
-                    return False, ui_text("새 버전 정보를 가져오지 못했습니다 — {0}",
-                                          failure_text(self.status.get("error_code")))
+                    return False, failure_text(self.status.get("error_code"))
                 return False, ui_text("최신 버전입니다 — 적용할 업데이트가 없습니다")
             url, override = feed.feed_url(self.env)
             for u in (self._info.zip_url, self._info.sha_url):
@@ -392,11 +397,12 @@ class UpdateService:
             code = error_code_of(e)
             if code not in ("network", "disk_full", "permission"):
                 code = "verify_failed"
-            self._set(phase="failed", error=ui_text("{0}: {1}", type(e).__name__, exc_text(e)), error_code=code)
-            # 진행 카드 상태 줄은 코드별 쉬운 사유(failure_text), 예외 원문은 status.error(웹 툴팁)와 잡의 tech('▸ 자세히') —
-            # tech_value는 우리 검증 사유(ui_text)를 템플릿째 실어 tech_i18n으로 번역되게 한다(다운로드 잡의 tech와 같은 모양).
+            self._set(phase="failed", error=exc_tech(e), error_code=code)
+            # 진행 카드 상태 줄은 코드별 쉬운 사유 한 문장(failure_text — 그 자체가 실패를 말해 "실패 —"를 붙이지 않는다), 예외
+            # 원문은 status.error(웹 툴팁)와 잡의 tech('▸ 자세히') — exc_tech·tech_value는 HTTP 오류를 상태 번호만 싣고 우리 검증
+            # 사유(ui_text)는 템플릿째 실어 tech_i18n으로 번역되게 한다(다운로드 잡의 tech와 같은 모양).
             job.report(done=False, error=type(e).__name__, error_code=code, **tech_value(e),
-                       **ui_fields("status_text", "상태: 실패 — {0}", failure_text(code)))
+                       **ui_fields("status_text", "상태: {0}", failure_text(code)))
 
     def launch_applier(self) -> bool:
         """Supervisor.stop 뒤 호출(app.py). 적용기를 분리 프로세스로 띄운다. True면 호출부가 shutdown을 진행한다."""
@@ -509,7 +515,8 @@ class UpdateService:
         """status를 갱신하고 update_status를 발행한다. error는 UiText면 평문+error_i18n으로 나눠 저장.
 
         phase를 바꾸면 stage도 같은 값으로 맞춘다(stage를 따로 주지 않았을 때). error를 주고 error_code를 안 주면
-        오류는 unknown, 오류 없음(None)은 None으로 맞춘다 — 예전 코드가 새 상태에 남지 않게.
+        오류는 unknown, 오류 없음(None)은 None으로 맞춘다 — 예전 코드가 새 상태에 남지 않게. error_code가 정해지면
+        error_text(+error_text_i18n)도 그 코드의 쉬운 사유(failure_text)로 맞춘다(오류 없음이면 None).
         """
         if "phase" in fields and "stage" not in fields:
             fields["stage"] = fields["phase"]
@@ -520,6 +527,10 @@ class UpdateService:
                 fields["error"] = str.__str__(err)
             if "error_code" not in fields:
                 fields["error_code"] = "unknown" if err else None
+        if "error_code" in fields:   # error_text — 웹이 자기 ERROR_TEXT 표 대신 쓸 쉬운 사유(스펙 2026-10-13 control-panel-ui §4-8)
+            code = fields["error_code"]
+            fields.update(ui_value("error_text", failure_text(code)) if code
+                          else {"error_text": None, "error_text_i18n": None})
         self.status.update(fields)
         self.bus.publish("update_status", dict(self.status))
 

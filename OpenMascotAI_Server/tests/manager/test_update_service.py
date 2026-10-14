@@ -139,17 +139,19 @@ def test_start_apply_refuses_while_busy_or_not_newer(tmp_path, monkeypatch):
 
 
 def test_start_apply_after_failed_check_keeps_error_template(tmp_path, monkeypatch):
-    """확인 실패 뒤 적용 거부 사유는 예외 원문이 아니라 오류 코드의 쉬운 사유를 든 템플릿(UiText) — 409 detail_i18n으로
-    번역된다. 예외 원문은 status.error(웹 툴팁·'▸ 자세히')에 그대로 남는다(스펙 2026-10-13 control-panel-ui §6-2)."""
+    """확인 실패 뒤 적용 거부 사유는 예외 원문이 아니라 오류 코드의 쉬운 사유 한 문장(UiText — 웹이 "[업데이트] 시작 실패:"를
+    앞에 붙인다)이라 409 detail_i18n으로 번역된다. 예외 원문은 status.error(웹 툴팁·'▸ 자세히')에 남는다(스펙 2026-10-13
+    control-panel-ui §6-2)."""
     from Core.runtime.ui_text import UiText, ui_msgs, ui_text, ui_value
 
     svc, _, _, _ = _service(tmp_path, monkeypatch)
     err = ui_text("허용되지 않는 피드 URL 스킴")
     monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: (_ for _ in ()).throw(RuntimeError(err)))
     ok, reason = svc.start_apply()
-    expected = {"tpl": "새 버전 정보를 가져오지 못했습니다 — {0}",
-                "args": [{"tpl": "알 수 없는 문제로 멈췄습니다 — 기록·진단 탭의 서버 기록을 확인하세요", "args": []}]}
+    expected = {"tpl": "알 수 없는 문제가 생겼습니다 — 잠시 뒤 다시 시도하세요. 계속되면 '고급 설정 보기'를 켜고 "
+                       "기록·진단 탭의 서버 기록을 확인하세요", "args": []}
     assert not ok and isinstance(reason, UiText) and reason.i18n == expected
+    assert reason is service_mod.failure_text("unknown")
     assert svc.status["error"] == "RuntimeError: 허용되지 않는 피드 URL 스킴"
     body = ui_msgs([ui_value("msg", reason)])      # routes/update.py 409 본문
     assert body["detail_i18n"] == [expected]
@@ -399,8 +401,10 @@ def test_staging_failure_is_reported_on_job(tmp_path, monkeypatch):
     assert svc.start_apply()[0]
     svc.run_job()
     last = svc.job.last
-    assert last["done"] is False and last["error"] == "RuntimeError" and "실패" in last["status_text"]
-    assert last["status_text_i18n"] == {"tpl": "상태: 실패 — {0}",
+    assert last["done"] is False and last["error"] == "RuntimeError"
+    # 상태 줄은 쉬운 사유 한 문장(그 자체가 실패를 말한다) — "상태: 실패 — …"처럼 실패를 두 번 말하지 않는다
+    assert last["status_text"] == "상태: 받은 파일이 올바르지 않습니다 — 다시 시도하세요"
+    assert last["status_text_i18n"] == {"tpl": "상태: {0}",
                                         "args": [{"tpl": "받은 파일이 올바르지 않습니다 — 다시 시도하세요", "args": []}]}
     assert last["tech"] == "RuntimeError: sha256 불일치"            # 검증 사유 원문은 '▸ 자세히'로
     # 우리 검증 사유는 템플릿째(tech_i18n) 실려 받는 쪽이 번역한다(ui_text.tech_value — 다운로드 잡의 tech와 같은 모양)
@@ -694,3 +698,42 @@ def test_failure_text_covers_every_error_code():
         assert service_mod.failure_text(code) is service_mod._FAILURE_TEXT[code]
     assert service_mod.failure_text("zzz") is service_mod._FAILURE_TEXT["unknown"]
     assert service_mod.failure_text(None) is service_mod._FAILURE_TEXT["unknown"]
+
+
+def test_failed_check_carries_the_plain_failure_text(tmp_path, monkeypatch):
+    """확인 실패 상태에는 오류 코드의 쉬운 사유(error_text + error_text_i18n)도 싣는다 — 웹이 자기 ERROR_TEXT 표 대신 서버의
+    원문을 그리게 될 자리(스펙 2026-10-13 control-panel-ui §4-8). 확인이 성공하면 지운다."""
+    svc, bus, _, _ = _service(tmp_path, monkeypatch)
+    monkeypatch.setattr(feed, "fetch_latest", _raising(ConnectionResetError("reset")))
+    st = svc.check()
+    network = "인터넷에 연결하지 못했습니다 — 연결을 확인하세요"
+    assert st["error_code"] == "network" and st["error_text"] == network and type(st["error_text"]) is str
+    assert st["error_text_i18n"] == {"tpl": network, "args": []}
+    assert ("update_status", st) in bus.events                     # 발행 페이로드(/api/state·WS update_status)에도
+    monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: feed.ReleaseInfo("v1.2.5", "https://e/s.zip", "s.zip", 10, ""))
+    st = svc.check()
+    assert st["error_code"] is None and st["error_text"] is None and st["error_text_i18n"] is None
+
+
+def test_status_error_and_tech_keep_only_the_http_status(tmp_path, monkeypatch):
+    """status.error(웹 툴팁)와 잡의 tech('▸ 자세히')는 예외 원문이되 HTTP 오류는 상태 번호만 — 메시지에 든 서명 붙은 다운로드
+    주소가 화면에 새지 않게(ui_text.exc_tech). 확인 실패와 받은 뒤 검증 실패 둘 다 본다."""
+    import httpx
+    svc, bus, dl, staged = _service(tmp_path, monkeypatch)
+    url = "https://objects.githubusercontent.com/a.zip?X-Amz-Signature=secret"
+    req = httpx.Request("GET", url)
+    err = httpx.HTTPStatusError(f"Client error '404 Not Found' for url '{url}'", request=req,
+                                response=httpx.Response(404, request=req))
+    monkeypatch.setattr(feed, "fetch_latest", _raising(err))
+    st = svc.check()
+    assert st["error_code"] == "no_release" and st["error"] == "HTTP 404" and st["error_i18n"] is None
+
+    data = _zip_of_stage({"openmascotai.py": "new"})
+    _newer(monkeypatch, data, sha_url="https://e/s.zip.sha256")
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _Resp(data))
+    monkeypatch.setattr(svc, "_fetch_text", lambda url: (_ for _ in ()).throw(err))
+    assert svc.start_apply()[0]
+    svc.run_job()
+    st = svc.snapshot()
+    assert st["error_code"] == "verify_failed" and st["error"] == "HTTP 404"
+    assert svc.job.last["tech"] == "HTTP 404" and svc.job.last["tech_i18n"] is None
