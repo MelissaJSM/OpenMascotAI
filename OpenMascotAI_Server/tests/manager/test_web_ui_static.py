@@ -174,7 +174,8 @@ def test_js_modules_have_balanced_brackets():
                 "tabs/logs.js", "tabs/logs/diag_log.js", "tabs/logs/usage.js", "tabs/devices.js",
                 "tabs/llm/provider_mode.js", "tabs/llm/web_search.js",
                 "tabs/monitoring/problem_card.js", "tabs/monitoring/diag_copy.js", "tabs/monitoring/status_card.js",
-                "tabs/logs/server_state.js", "client_screens.js", "tabs/monitoring/resources.js"):
+                "tabs/logs/server_state.js", "client_screens.js", "tabs/monitoring/resources.js",
+                "essentials.js", "tabs/monitoring/setup_card.js"):
         src = _read(rel)
         stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
         stripped = re.sub(r"/\*.*?\*/", "", stripped, flags=re.S)    # 블록 주석
@@ -1212,19 +1213,45 @@ def test_number_fields_explain_on_change_and_block_apply():
 
 
 def test_getting_started_card_and_start_check():
-    """U8: 준비가 끝나기 전까지 시작하기 카드(① 필수 파일 ② 대화 모델 ③ 캐릭터 ④ 시작, 탭 이동 버튼), [시작]은 같은 점검으로
-    빠진 것을 확인창에 나열한다. 점검은 GPU 재열거 없는 /api/setup-check."""
+    """홈 '처음 설정'(스펙 2026-10-13 control-panel-ui §3-2, 옛 U8 시작하기 카드) — 여섯 단계(필요한 파일·대화 모델·캐릭터·목소리(선택)·
+    서버 시작·캐릭터 앱 — 안내만, 캐릭터 앱을 대신 실행하지 않는다), 상태(✓·할 차례·대기·선택)와 바로 가기(goto.js — 새 탭 이름),
+    ②는 받을 수 있는 모델이 아직 없으면 방법 보기 링크·판정 원문(model.tech)은 '▸ 자세히', ⑤ [시작]은 ①·②가 끝나야 누를 수 있다,
+    ⑥은 캐릭터 앱이 하나라도 연결되면 ✓. ①~③이 덜 됐을 때 뜨고 다 마치면 저절로 접히며, [닫기]는 이 창 세션 동안만, 홈 맨 아래
+    "처음 설정 다시 보기"가 다시 연다. [시작]은 같은 점검(/api/setup-check — GPU 재열거 없음)으로 빠진 것을 확인창에 나열한다."""
+    card = _read("tabs/monitoring/setup_card.js")
+    steps = re.search(r"const STEPS = \[([\s\S]*?)\n\];", card).group(1)
+    assert re.findall(r'id: "([a-z]+)"', steps) == ["files", "model", "character", "voice", "start", "apps"]
+    assert re.findall(r'go: "([a-z]*)"', steps) == ["library", "llm", "character", "ttsfilter", "", "devices"]
+    for needle in ('id="mon-setup" hidden', 'id="mon-setup-close"', 'id="mon-setup-reopen" hidden', 't("처음 설정 다시 보기")',
+                   't("직접 구한 모델을 넣거나 외부 서비스를 쓸 수 있습니다")', 't("방법 보기 ↗")', 'pageUrl("llm", language())',
+                   'moreHtml("mon-step-model-more")', 'tMsg(model, "tech")', 'tMsg(model, "problem")', "essentialNames(missing)",
+                   "v.modelsAvailable !== false", "v.appsSeen", "v.voiceOn === true", 't("할 차례")', 't("대기")',
+                   't("선택", { ctx: "처음 설정 단계" })', "goLabel(s.go)", "goTab(go.dataset.go)", "sessionStorage",
+                   "removeItem(OLD_CLOSED_KEY)", "name.dataset.userText"):
+        assert needle in card, f"setup_card.js: {needle} 누락"
+    assert "localStorage.setItem" not in card and "localStorage.getItem" not in card, "[닫기]는 영구 숨김이 아니다(스펙 §3-2)"
+    paint = _fn_body(card, "function paint(")
+    for needle in ("incompleteSeen", "reopened", "isClosed()", "allDone", "s.optional"):
+        assert needle in paint, f"paint: {needle} 누락"
+    start_btn = _fn_body(card, "function paintStart(")
+    assert "steps.files.done && steps.model.done" in start_btn and "v.running" in start_btn, "⑤ [시작]은 ①·②가 끝나고 꺼져 있을 때만"
+    for old in ("라이브러리 탭", "LLM 탭", "Gemma4_QAT", "모델 ID", "API 모드"):
+        assert old not in card, f"setup_card.js에 옛 이름 {old!r} — 새 탭 이름·쉬운 말로(3b 후속)"
     mon = _read("tabs/monitoring.js")
-    for needle in ('id="mon-setup"', "/api/setup-check", 'stepHtml("files"', 'stepHtml("model"', 'stepHtml("character"',
-                   'stepHtml("start"', 'data-go="${go}"', "setupStarted", "SETUP_CLOSED_KEY"):
+    for needle in ("setupCard.cardHtml()", "setupCard.reopenHtml()", "setupCard.init(", "setupCard.render(", "appsSeen",
+                   "MODEL_DOWNLOAD_PREFIX", 'from "../essentials.js"', "/api/setup-check", "setupStarted"):
         assert needle in mon, f"monitoring.js: {needle} 누락"
+    for gone in ("SETUP_CLOSED_KEY", "function stepHtml(", "function setupSteps(", "ESSENTIAL_LABELS", "function wireSetupCard(",
+                 "라이브러리 탭", "LLM 탭"):
+        assert gone not in mon, f"monitoring.js에 {gone} 잔존 — setup_card.js·essentials.js로 옮겼다"
     start = _fn_body(mon, "async function startServer(")
     assert "await refreshSetup()" in start and "window.confirm(" in start
     assert start.index("window.confirm(") < start.index('"/api/server/start"')
+    assert "(다운로드 탭)" in start
     handler = mon[mon.index('getElementById("mon-startstop").addEventListener'):]
     handler = handler[:handler.index("});")]
     assert "startServer()" in handler and '"/api/server/stop"' in handler
-    assert 's.in === "running(ready)"' in _fn_body(mon, "function applyStatus("), "준비까지 간 세션은 카드를 끝낸다"
+    assert 's.in === "running(ready)"' in _fn_body(mon, "function applyStatus("), "준비까지 간 세션은 ⑤를 마친다"
     assert "export function onSaved(" in mon, "설정 저장 뒤 다시 점검한다"
 
 
@@ -1372,8 +1399,8 @@ def test_db_open_failure_card_points_to_restore():
     for needle in ('id="mon-db-error"', 'tMsg(state, "db_error")', 'goTab("sql")', "data/backups"):
         assert needle in mon, f"monitoring.js: {needle} 누락"
     tpl = mon[mon.index('id="mon-db-error"'):]
-    assert mon.index('id="mon-db-error"') < mon.index('id="mon-setup"') < mon.index("statusCard.cardHtml("), "탭 맨 위 카드들"
-    assert "textContent" in tpl[:tpl.index("wireSetupCard")] or 'getElementById("mon-db-error-reason").textContent' in mon
+    assert mon.index('id="mon-db-error"') < mon.index("setupCard.cardHtml()") < mon.index("statusCard.cardHtml("), "탭 맨 위 카드들"
+    assert 'getElementById("mon-db-error-reason").textContent' in mon, "사유(서버 문구)는 textContent로만"
 
 
 def test_api_save_rejection_is_shown_on_the_connection_card():
@@ -1748,13 +1775,13 @@ def test_w3_tts_speed_slider_matches_the_server_rule():
 
 # ── 묶음 S10: 사용설명서(D1)와 맞춘 화면 문구 ─────────────────────────────────────
 def test_s10_setup_card_counts_only_what_api_mode_needs():
-    """API 모드의 ① 필수 파일 줄은 그 모드에 필요한 것만 센다고 밝히고, 빠진 것은 그 항목만 받으라고 한다
-    ([전부 다운로드]는 API 모드에 필요 없는 엔진까지 받는다). 로컬 모드 문구는 그대로."""
-    steps = _fn_body(_read("tabs/monitoring.js"), "function setupSteps(")
-    api = [line for line in steps.splitlines() if "API 모드에 필요한 것만" in line]
-    assert len(api) == 2, "API 모드 문구 둘(다 됨·빠진 것 있음)"
+    """외부 서비스(API) 모드의 ① 필요한 파일 줄은 그 모드에 필요한 것만 센다고 밝히고, 빠진 것은 그 항목만 받으라고 한다
+    ([전부 다운로드]는 외부 서비스 모드에 필요 없는 엔진까지 받는다). 이 컴퓨터 모드는 [전부 다운로드](홈 단계 — '처음 설정')."""
+    steps = _fn_body(_read("tabs/monitoring/setup_card.js"), "function computeSteps(")
+    api = [line for line in steps.splitlines() if "외부 서비스에 필요한 것만" in line]
+    assert len(api) == 2, "외부 서비스 모드 문구 둘(다 됨·빠진 것 있음)"
     assert not any("[전부 다운로드]" in line for line in api)
-    assert '"{0}/{1} 준비됨 — 빠진 것: {2}. 라이브러리 탭의 [전부 다운로드]로 받으세요"' in steps, "로컬 문구 유지"
+    assert '"{0}/{1}개 받음 — 빠진 것: {2}. 다운로드 탭의 [전부 다운로드]로 받으세요"' in steps, "이 컴퓨터 모드 문구"
 
 
 def test_s10_diag_log_tooltip_matches_the_rotation():
@@ -2466,3 +2493,16 @@ def test_home_status_card_info_apps_and_resources():
     css = _read_css("style.css")
     for needle in (".status-card .info-row", ".status-card .res"):
         assert needle in css, f"style.css: {needle} 누락"
+
+
+def test_essential_plain_names_cover_the_registry():
+    """필수 파일 쉬운 이름(js/essentials.js — 스펙 2026-10-13 control-panel-ui §4-3)은 서버 필수 파일 등록부의 키와 같다 — 키가 늘면 쉬운
+    이름도 더해야 한다(빠지면 '처음 설정'에 영어 키가 그대로 보인다). 엔진 원래 이름은 쓰지 않는다(공통 설계 §5-3)."""
+    from Core.manager.registry import build_essential_registry
+    src = _read("essentials.js")
+    block = re.search(r"export const ESSENTIAL_NAMES = \{([\s\S]*?)\n\};", src).group(1)
+    assert re.findall(r"^\s*([A-Za-z]+):", block, re.M) == [i.key for i in build_essential_registry(system="Windows")]
+    names = " ".join(re.findall(r':\s*"([^"]*)"', block))
+    for engine in ("llama.cpp", "GptSoVits", "FFmpeg", "Vulkan", "CUDA", "TTS", "ASR", "Qwen"):
+        assert engine not in names, f"쉬운 이름에 {engine}"
+    assert "export function essentialNames(" in src and 'from "./tabs/' not in src

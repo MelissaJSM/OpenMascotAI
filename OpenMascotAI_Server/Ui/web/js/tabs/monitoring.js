@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/monitoring.js
-// 홈(사이드바 data-tab="monitoring") — 위에서부터 DB 열기 실패 카드(복원 안내), 시작하기(첫 실행 준비 ①~④, GET /api/setup-check —
-// 보고서 U8), 상태 카드(monitoring/status_card.js — 큰 문장·점 색·[시작]/[중지]/[다시 시도]·[다시 시작]·부품 줄, 스펙 2026-10-13
+// 홈(사이드바 data-tab="monitoring") — 위에서부터 DB 열기 실패 카드(복원 안내), '처음 설정'(여섯 단계 — monitoring/setup_card.js,
+// GET /api/setup-check, 스펙 2026-10-13 control-panel-ui §3-2 — 맨 아래 "처음 설정 다시 보기"가 다시 연다), 상태 카드
+// (monitoring/status_card.js — 큰 문장·점 색·[시작]/[중지]/[다시 시도]·[다시 시작]·부품 줄, 스펙 2026-10-13
 // control-panel-ui §3-1 — 정보 줄 "대화 모델 · 캐릭터 말투(LoRA) · 처리"), 그 안 "연결된 캐릭터 앱:" 줄(기기 이름·종류·주소·접속 시간 —
 // 표시 규칙은 client_list.js)과 자원 줄(그래픽카드 메모리·외부 서비스 요금 — monitoring/resources.js), '문제' 카드
 // (monitoring/problem_card.js — 상태 스냅샷의 구조화된 진단 status.diagnosis, §3-3 — [진단 정보 복사](monitoring/diag_copy.js — U19)·
@@ -15,7 +16,7 @@
 // (tabs/llm/provider_mode.js). '기록·진단' 탭의 진단 두 버튼은 window 이벤트(oma:diag-copy·oma:diag-bundle)로 이 모듈이 처리한다
 // (받았다는 표시 detail.handled를 남긴다 — 없으면 logs.js가 알린다).
 // main.js가 init(state)·applyConfig(config)·onSaved(result)를 부른다(저장할 설정 키 없음). 안내 줄은 logs.js의 appendLog로 System 로그창에.
-// EN: Home tab (data-tab "monitoring") — the DB-failure card, the first-run "getting started" checklist (asks before [Start] when
+// EN: Home tab (data-tab "monitoring") — the DB-failure card, the six-step "First-time setup" card ([Start] asks first when
 //     something is missing), the status card (headline, start/stop/retry/restart, plain-word parts row, connected devices),
 //     the "Problem" card for status.diagnosis with "copy diagnostics" / "save diagnostics bundle" (also requested from the logs
 //     tab through window events) and the "How it starts" auto-start card. Reads (never saves) the saved settings it needs.
@@ -24,6 +25,7 @@
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { clientDisplayName, clientKindLabel, connectedAgoText } from "../client_list.js";
+import { essentialNames } from "../essentials.js";
 import { goTab } from "../goto.js";
 import { notify } from "../notice.js";
 import { appendLog } from "./logs.js";
@@ -32,6 +34,7 @@ import * as diagCopy from "./monitoring/diag_copy.js";
 import * as panelPrefs from "./monitoring/panel_prefs.js";
 import * as problemCard from "./monitoring/problem_card.js";
 import * as resources from "./monitoring/resources.js";
+import * as setupCard from "./monitoring/setup_card.js";
 import * as statusCard from "./monitoring/status_card.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
@@ -44,42 +47,24 @@ const savedCfg = { voiceOn: undefined, asrOn: undefined, lora: null, preset: "" 
 let presetLabels = null;         // 외부 서비스 키 → 이름(원문, GET /api/llm/presets) — 외부 서비스 모드일 때 처음 한 번 읽는다
 let presetsLoading = false;
 
-// ── 시작하기 카드(보고서 U8) ──────────────────────────────────────────────────
-// 필수 파일 키 → 표시 이름(라이브러리 탭 행 제목과 같은 원문 — 같은 번역을 쓴다). 그릴 때 t()
-const ESSENTIAL_LABELS = {
-  LlamaCpp: "llama.cpp (Vulkan)", LlamaCppCuda: "llama.cpp (CUDA)",
-  GptSoVits: "GptSoVits (TTS 구동/모델)", // loc-key
-  Ffmpeg: "FFmpeg (윈도우 전용 · 오디오 처리)", // loc-key
-  Emotion: "감정분석 모델", // loc-key
-  Asr: "음성인식 모델 (Qwen3-ASR 0.6B)", // loc-key
-  Speaker: "화자 인식 모델 (내 목소리만 듣기)", // loc-key
-};
-// 카드를 닫았다는 기억(브라우저마다) — 막힌 환경(pywebview 일부·프라이빗)이면 이 세션 동안만 닫힌다
-const SETUP_CLOSED_KEY = "oma.setupCardClosed";
+// ── '처음 설정'(스펙 2026-10-13 control-panel-ui §3-2 — 그리기는 monitoring/setup_card.js) ──────────────────────
 const SETUP_REFRESH_DEBOUNCE_MS = 500;
 let setupData = null;            // 마지막 GET /api/setup-check 응답
 let setupTimer = null;           // 디바운스 타이머
 let setupSeq = 0;                // 응답 순번 — 늦게 온 옛 응답이 새 결과를 덮지 않게
-let setupDismissed = false;      // [✕]로 닫음(기억 포함)
-let setupStarted = false;        // 이번 세션에 서버가 준비(running(ready))까지 갔거나 처음부터 실행 중이었다 — 카드는 할 일을 다 했다
-let setupIncompleteSeen = false; // 이번 세션에 준비가 덜 된 것을 본 적이 있다 — 다 마치면 ④(시작)만 남은 카드를 계속 보인다
+let setupStarted = false;        // 이번 세션에 서버가 준비(running(ready))까지 갔거나 처음부터 실행 중이었다 — ⑤ 서버 시작 ✓
+let appsSeen = false;            // 이번 세션에 캐릭터 앱이 하나라도 연결됐다 — ⑥ 캐릭터 앱 켜기 ✓
+// 다운로드 탭 '대화 모델' 줄의 키 — 서버 등록부(Core/manager/registry.py build_default_registry)의 키는 모두 이 접두사다
+// (tests/manager/test_registry.py가 고정한다 — 캐릭터 말투(LoRA) 줄은 "Lora_"로 시작해 섞이지 않는다). 받을 곳이 정해진 것
+// (available)이 하나도 없으면 ②에 "직접 구한 모델을 넣거나 외부 서비스를 쓸 수 있습니다" 안내를 보인다.
+const MODEL_DOWNLOAD_PREFIX = "Gemma4_";
+const modelAvailability = new Map();   // 대화 모델 다운로드 키 → available(/api/state.downloads·ws download_progress)
 
 // ── 실행 정보(보고서 U20) ─────────────────────────────────────────────────────
 const RUNTIME_REFRESH_MS = 5000;  // 홈이 보이는 동안 실행 정보(클라이언트 수·모델) 조회 주기
 let runtimeSeq = 0;
 let runtimeTimer = null;
 let lastOverall = "";             // 직전 status의 "overall|in|out" — 바뀔 때만 실행 정보를 다시 읽는다(첫 앱이 붙을 때도)
-
-/**
- * 시작하기 카드 한 단계 행 HTML — 표시(번호/✓)·이름·상태 글·이동 버튼(data-go = 사이드바 탭, 없으면 [시작]).
- * name·goLabel은 이미 번역된 고정 문구(서버 문자열은 넣지 않는다 — 상태 글은 textContent로 따로 채운다).
- */
-function stepHtml(id, mark, name, go, goLabel) {
-  return `<div class="row setup-step" id="mon-step-${id}"><span class="step-mark" data-mark="${mark}">${mark}</span>` +
-    `<span class="step-name">${name}</span><span class="step-text" id="mon-step-${id}-text"></span>` +
-    (go ? `<button data-go="${go}">${goLabel}</button>` : `<button id="mon-setup-start" class="accent">${t("시작")}</button>`) +
-    `</div>`;
-}
 
 /** 탭 DOM을 조립하고 버튼·진단 이벤트·ws status/log([진단] 줄)/reconnect/download_progress를 배선한다. main.js가 부팅 때 한 번 부른다. */
 export function init(state) {
@@ -91,18 +76,11 @@ export function init(state) {
       <p class="muted">${t("DB 탭의 [DB 가져오기(복원)]로 백업 파일을 고르면 되돌릴 수 있습니다. 자동 백업은 서버 폴더의 data/backups 안에 있습니다.")}</p>
       <button id="mon-db-error-go" class="accent">${t("DB 탭으로")}</button>
     </div>
-    <div class="card notice" id="mon-setup" hidden>
-      <div class="row card-head"><h3>${t("시작하기")}</h3><span class="spacer"></span>
-        <button id="mon-setup-close" title="${t("이 안내를 닫습니다")}" aria-label="${t("이 안내를 닫습니다")}">✕</button></div>
-      <div class="muted">${t("처음 쓸 때 필요한 준비입니다. 위에서부터 차례로 마친 뒤 [시작]을 누르세요.")}</div>
-      ${stepHtml("files", "①", t("필수 파일"), "library", t("라이브러리 탭"))}
-      ${stepHtml("model", "②", t("대화 모델"), "llm", t("LLM 탭"))}
-      ${stepHtml("character", "③", t("캐릭터"), "character", t("캐릭터 탭"))}
-      ${stepHtml("start", "④", t("시작"), "", "")}
-    </div>
+    ${setupCard.cardHtml()}
     ${statusCard.cardHtml(clientsRowHtml() + resources.html())}
     ${problemCard.cardHtml()}
-    ${panelPrefs.cardHtml()}`;
+    ${panelPrefs.cardHtml()}
+    ${setupCard.reopenHtml()}`;
 
   // 탭 표시 시 실행 정보·준비 점검을 바로 다시 읽는다 — main.js가 탭 전환마다 쏜다
   window.addEventListener("oma:tab-shown", (e) => {
@@ -141,12 +119,16 @@ export function init(state) {
   problemCard.onDismiss(() => { renderStatus(); statusCard.focusCard(); });
   statusCard.init({ problemShown: problemCard.shown });   // 큰 문장의 "아래 안내" 꼬리는 '문제' 카드가 보일 때만
   diagCopy.init({ report });         // [진단] 줄 모으기(진단 정보 복사 글) — 로그창은 logs.js appendLog가 채운다
-  wireSetupCard();
+  setupCard.init({ onStart: () => { if (!running) startServer(); } });   // '처음 설정' ⑤ [시작]은 [시작] 버튼과 같은 점검을 거친다
   document.getElementById("mon-db-error-go").addEventListener("click", () => goTab("sql"));
 
   on("status", applyStatus);
-  // 다운로드가 끝나면 필수 파일·모델 준비가 바뀌었을 수 있다 — 시작하기 카드를 다시 점검한다
-  on("download_progress", (p) => { if (p && !p.running && (p.done || p.error)) scheduleSetupCheck(); });
+  // 다운로드가 끝나면 필수 파일·모델 준비가 바뀌었을 수 있다 — '처음 설정'을 다시 점검한다. 대화 모델 줄은 받을 수 있는지도 기억한다
+  on("download_progress", (p) => {
+    trackModelDownload(p);
+    if (p && !p.running && (p.done || p.error)) scheduleSetupCheck();
+  });
+  for (const p of Object.values((state && state.downloads) || {})) trackModelDownload(p);
 
   // DB 열기 실패(조사 A2 #16) — 사유(서버 문구)는 textContent로만
   const dbError = state && state.db_error ? tMsg(state, "db_error") : "";
@@ -154,7 +136,6 @@ export function init(state) {
   document.getElementById("mon-db-error-reason").textContent = dbError ? t("사유: {0}", dbError) : "";
 
   setupStarted = Boolean(state && state.status && state.status.running);
-  setupDismissed = readSetupClosed();
   applyStatus(state.status);
   scheduleSetupCheck();
   if (runtimeTimer === null) {
@@ -194,34 +175,9 @@ async function callServerApi(path, label) {
   }
 }
 
-// ── 시작하기 카드·시작 전 점검(보고서 U8) ───────────────────────────────────
-// GET /api/setup-check — {essentials: {ok, total, missing[키]}, model: {ok, mode, name, problem(_i18n)},
+// ── '처음 설정'·시작 전 점검(보고서 U8, 스펙 §3-2) ─────────────────────────────
+// GET /api/setup-check — {essentials: {ok, total, missing[키]}, model: {ok, mode, name, problem(_i18n), tech(_i18n)},
 // character: {ok, name, concept}, ready}. 저장된 설정 기준이다(미적용 폼 변경은 [설정 적용] 뒤에 반영된다).
-/** 카드를 닫았다는 기억을 읽는다(막힌 환경이면 false). */
-function readSetupClosed() {
-  try { return window.localStorage.getItem(SETUP_CLOSED_KEY) === "1"; } catch (_) { return false; }
-}
-
-/** 카드를 닫았다는 기억을 남긴다(막힌 환경이면 이 세션만). */
-function writeSetupClosed() {
-  try { window.localStorage.setItem(SETUP_CLOSED_KEY, "1"); } catch (_) { /* 이 세션 동안만 닫힌다 */ }
-}
-
-/** 시작하기 카드의 이동 버튼(data-go)·[시작]·[✕]를 배선한다. */
-function wireSetupCard() {
-  const card = document.getElementById("mon-setup");
-  card.addEventListener("click", (e) => {
-    const go = e.target && e.target.closest && e.target.closest("button[data-go]");
-    if (go) goTab(go.dataset.go);
-  });
-  document.getElementById("mon-setup-start").addEventListener("click", () => { if (!running) startServer(); });
-  document.getElementById("mon-setup-close").addEventListener("click", () => {
-    setupDismissed = true;
-    writeSetupClosed();
-    renderSetup();
-  });
-}
-
 /** 준비 점검을 0.5초 디바운스로 예약한다(다운로드 완료·설정 저장·탭 표시가 몰려도 한 번만 읽는다). */
 function scheduleSetupCheck() {
   clearTimeout(setupTimer);
@@ -244,64 +200,22 @@ async function refreshSetup() {
   return data;
 }
 
-/** 필수 파일 키 목록을 표시 이름으로 이은 글(번역). */
-function essentialNames(keys) {
-  return (keys || []).map((k) => (ESSENTIAL_LABELS[k] ? t(ESSENTIAL_LABELS[k]) : k)).join(", ");
-}
-
-/** 점검 결과 → 단계별 {done, text}. 문구는 번역된 사람 말(서버 사유는 tMsg). */
-function setupSteps(d) {
-  const ess = d.essentials || { ok: 0, total: 0, missing: [] };
-  const model = d.model || {};
-  const ch = d.character || {};
-  const filesDone = !(ess.missing || []).length;
-  let modelText;
-  if (model.ok) modelText = model.mode === "api" ? t("API 모델 {0} — 준비됨", model.name || "") : t("{0} — 준비됨", model.name || "");
-  else if (model.mode === "api") modelText = t("{0} — LLM 탭에서 서비스·키·모델 ID를 정하고 [설정 적용]을 누르세요", tMsg(model, "problem"));
-  else modelText = t("{0} — 라이브러리 탭 Gemma4_QAT에서 모델을 받은 뒤 LLM 탭에서 고르고 [설정 적용]을 누르세요", tMsg(model, "problem"));
-  const chText = ch.ok ? t("이름과 컨셉이 정해져 있습니다")
-    : t("캐릭터 탭에서 이름과 컨셉을 정하고 [설정 적용]을 누르세요(서버를 켜기 전에 하는 편이 편합니다)");
-  // API 모드는 그 모드에 필요한 것(감정분석 + 켠 기능의 엔진)만 센다(서버 readiness.required_essentials) — [전부 다운로드]는
-  // 쓰지 않는 엔진까지 받으므로 빠진 항목만 받으라고 한다
-  let filesText;
-  if (model.mode === "api") {
-    filesText = filesDone ? t("{0}/{1} 준비됨 (API 모드에 필요한 것만)", ess.ok, ess.total)
-      : t("{0}/{1} 준비됨 — 빠진 것: {2}. 라이브러리 탭에서 그 항목만 받으세요 (API 모드에 필요한 것만)",
-          ess.ok, ess.total, essentialNames(ess.missing));
-  } else {
-    filesText = filesDone ? t("{0}/{1} 준비됨", ess.ok, ess.total)
-      : t("{0}/{1} 준비됨 — 빠진 것: {2}. 라이브러리 탭의 [전부 다운로드]로 받으세요", ess.ok, ess.total, essentialNames(ess.missing));
-  }
-  return {
-    files: { done: filesDone, text: filesText },
-    model: { done: Boolean(model.ok), text: modelText },
-    character: { done: Boolean(ch.ok), text: chText },
-    start: { done: false, text: d.ready ? t("준비가 끝났습니다 — [시작]을 누르세요. 모델을 올리는 데 수십 초 걸릴 수 있습니다")
-      : t("①·② 준비가 끝나면 시작할 수 있습니다") },
-  };
-}
-
-/** 시작하기 카드를 그린다 — 닫았거나 이번 세션에 서버를 이미 띄웠으면 숨긴다. 준비가 처음부터 끝나 있던 경우도 숨긴다. */
+/** '처음 설정' 카드를 지금 점검 결과·상태로 다시 그린다(setup_card.js — 보이는 규칙도 그쪽). */
 function renderSetup() {
-  const card = document.getElementById("mon-setup");
-  if (!card) return;
-  const d = setupData;
-  const complete = Boolean(d && d.ready && d.character && d.character.ok);
-  if (d && !complete) setupIncompleteSeen = true;
-  card.hidden = !d || setupDismissed || setupStarted || (complete && !setupIncompleteSeen);
-  if (card.hidden) return;
-  const steps = setupSteps(d);
-  for (const [id, step] of Object.entries(steps)) {
-    const row = document.getElementById(`mon-step-${id}`);
-    const text = document.getElementById(`mon-step-${id}-text`);
-    if (!row || !text) continue;
-    row.classList.toggle("done", step.done);
-    const mark = row.querySelector(".step-mark");
-    if (mark) mark.textContent = step.done ? "✓" : mark.dataset.mark;
-    text.textContent = step.text;
-  }
-  const start = document.getElementById("mon-setup-start");
-  if (start) start.disabled = running;
+  setupCard.render({ setup: setupData, voiceOn: savedCfg.voiceOn, started: setupStarted, running, appsSeen,
+                     modelsAvailable: modelsAvailable() });
+}
+
+/** 다운로드 줄 상태(/api/state.downloads 한 항목·ws download_progress)에서 대화 모델 줄이 받을 수 있는지 기억한다. */
+function trackModelDownload(p) {
+  if (!p || typeof p.key !== "string" || !p.key.startsWith(MODEL_DOWNLOAD_PREFIX) || p.available === undefined) return;
+  modelAvailability.set(p.key, p.available !== false);
+}
+
+/** 다운로드 탭에 받을 수 있는 대화 모델이 있는가 — 모르면 null. */
+function modelsAvailable() {
+  if (!modelAvailability.size) return null;
+  return [...modelAvailability.values()].some(Boolean);
 }
 
 /** [시작] 전 점검(보고서 U8) — 서버가 뜨지 못할 것(필수 파일·대화 모델)이 빠졌으면 목록을 보여 묻는다. 캐릭터만 빠졌으면 묻지 않는다
@@ -312,7 +226,7 @@ async function startServer() {
     const ess = d.essentials || { ok: 0, total: 0, missing: [] };
     const lines = [t("아직 준비되지 않은 것이 있습니다 — 이대로 시작하면 실패할 수 있습니다.")];
     if ((ess.missing || []).length) {
-      lines.push(t("· 필수 파일 {0}/{1} — 빠진 것: {2} (라이브러리 탭)", ess.ok, ess.total, essentialNames(ess.missing)));
+      lines.push(t("· 필요한 파일 {0}/{1} — 빠진 것: {2} (다운로드 탭)", ess.ok, ess.total, essentialNames(ess.missing)));
     }
     if (d.model && !d.model.ok) lines.push(t("· 대화 모델: {0}", tMsg(d.model, "problem")));
     if (d.character && !d.character.ok) lines.push(t("· 캐릭터 이름·컨셉이 비어 있습니다 (캐릭터 탭)"));
@@ -341,8 +255,11 @@ async function refreshRuntime() {
 function renderRuntime(d) {
   const up = Boolean(d && d.running);
   lastClients = up && Number.isInteger(d.clients) ? d.clients : null;
-  renderClients(up && Array.isArray(d.client_list) ? d.client_list : []);
+  const list = up && Array.isArray(d.client_list) ? d.client_list : [];
+  if ((lastClients || 0) > 0 || list.length) appsSeen = true;   // '처음 설정' ⑥ — 이번 세션에 한 번이라도 연결됐다
+  renderClients(list);
   renderStatus();
+  renderSetup();
 }
 
 // ── 접속 기기 줄(스펙 2026-10-13 §7) — /api/server/runtime client_list: [{name, kind, host, local, age_sec}] ──────────
@@ -454,6 +371,7 @@ function loraName(path) {
 export function applyConfig(config) {
   rememberConfig(config);
   renderStatus();
+  renderSetup();
 }
 
 /** 켜고 끄는 설정값 — true·1·"1"·"true"면 켬. */
@@ -481,4 +399,5 @@ async function refreshConfig() {
   }
   rememberConfig(cfg && cfg.config);
   renderStatus();
+  renderSetup();
 }

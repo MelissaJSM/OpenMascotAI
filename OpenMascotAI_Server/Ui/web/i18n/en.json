@@ -236,11 +236,6 @@
       "ctx": ""
     },
     {
-      "ko": "API 모델 {0} — 준비됨",
-      "en": "API model {0} - ready",
-      "ctx": ""
-    },
-    {
       "ko": "API 모드 준비 — LLM 탭에서 서비스·키·모델 ID를 고른 뒤 [설정 적용]을 누르세요",
       "en": "Preparing API mode - in the LLM tab, choose a service, key and model ID, then press [Apply settings]",
       "ctx": ""
@@ -608,11 +603,6 @@
     {
       "ko": "LLM 요청이 {0}회 재시도 뒤에도 거부됐습니다",
       "en": "LLM request was still rejected after {0} retries",
-      "ctx": ""
-    },
-    {
-      "ko": "LLM 탭",
-      "en": "LLM tab",
       "ctx": ""
     },
     {
@@ -1381,13 +1371,13 @@
       "ctx": ""
     },
     {
-      "ko": "{0} — LLM 탭에서 서비스·키·모델 ID를 정하고 [설정 적용]을 누르세요",
-      "en": "{0} - choose the service, key and model ID in the LLM tab, then press [Apply settings]",
+      "ko": "{0} — 대화 모델 탭에서 고른 뒤 [설정 적용]을 누르세요",
+      "en": "{0} - choose one on the Chat model tab, then click [Apply settings]",
       "ctx": ""
     },
     {
-      "ko": "{0} — 라이브러리 탭 Gemma4_QAT에서 모델을 받은 뒤 LLM 탭에서 고르고 [설정 적용]을 누르세요",
-      "en": "{0} - download a model under Gemma4_QAT in the Library tab, pick it in the LLM tab, then press [Apply settings]",
+      "ko": "{0} — 대화 모델 탭에서 서비스·API 키·모델을 정하고 [설정 적용]을 누르세요",
+      "en": "{0} - choose the service, API key and model on the Chat model tab, then click [Apply settings]",
       "ctx": ""
     },
     {
@@ -1403,11 +1393,6 @@
     {
       "ko": "{0} — 저장돼 있던 값이라 그대로 둡니다",
       "en": "{0} - kept because it is the saved value",
-      "ctx": ""
-    },
-    {
-      "ko": "{0} — 준비됨",
-      "en": "{0} - ready",
       "ctx": ""
     },
     {
@@ -1531,23 +1516,23 @@
       "ctx": ""
     },
     {
-      "ko": "{0}/{1} 준비됨",
-      "en": "{0}/{1} ready",
+      "ko": "{0}/{1}개 받음",
+      "en": "{0}/{1} downloaded",
       "ctx": ""
     },
     {
-      "ko": "{0}/{1} 준비됨 (API 모드에 필요한 것만)",
-      "en": "{0}/{1} ready (only what API mode needs)",
+      "ko": "{0}/{1}개 받음 (외부 서비스에 필요한 것만)",
+      "en": "{0}/{1} downloaded (only what the external service needs)",
       "ctx": ""
     },
     {
-      "ko": "{0}/{1} 준비됨 — 빠진 것: {2}. 라이브러리 탭에서 그 항목만 받으세요 (API 모드에 필요한 것만)",
-      "en": "{0}/{1} ready - missing: {2}. Download just those items in the Library tab (only what API mode needs)",
+      "ko": "{0}/{1}개 받음 — 빠진 것: {2}. 다운로드 탭에서 그 항목만 받으세요 (외부 서비스에 필요한 것만)",
+      "en": "{0}/{1} downloaded - missing: {2}. Download just those on the Downloads tab (only what the external service needs)",
       "ctx": ""
     },
     {
-      "ko": "{0}/{1} 준비됨 — 빠진 것: {2}. 라이브러리 탭의 [전부 다운로드]로 받으세요",
-      "en": "{0}/{1} ready - missing: {2}. Get them with [Download all] in the Library tab",
+      "ko": "{0}/{1}개 받음 — 빠진 것: {2}. 다운로드 탭의 [전부 다운로드]로 받으세요",
+      "en": "{0}/{1} downloaded - missing: {2}. Get them with [Download all] on the Downloads tab",
       "ctx": ""
     },
     {
@@ -1701,8 +1686,8 @@
       "ctx": ""
     },
     {
-      "ko": "· 필수 파일 {0}/{1} — 빠진 것: {2} (라이브러리 탭)",
-      "en": "· Required files {0}/{1} - missing: {2} (Library tab)",
+      "ko": "· 필요한 파일 {0}/{1} — 빠진 것: {2} (다운로드 탭)",
+      "en": "· Required files {0}/{1} - missing: {2} (Downloads tab)",
       "ctx": ""
     },
     {
@@ -1816,8 +1801,8 @@
       "ctx": ""
     },
     {
-      "ko": "①·② 준비가 끝나면 시작할 수 있습니다",
-      "en": "You can start once ① and ② are done",
+      "ko": "①·②를 마치면 시작할 수 있습니다",
+      "en": "You can start once steps 1 and 2 are done",
       "ctx": ""
     },
     {
@@ -1863,6 +1848,11 @@
     {
       "ko": "감정 분석",
       "en": "Emotion analysis",
+      "ctx": ""
+    },
+    {
+      "ko": "감정 분석 모델",
+      "en": "Emotion analysis model",
       "ctx": ""
     },
     {
@@ -2396,6 +2386,11 @@
       "ctx": ""
     },
     {
+      "ko": "내 목소리 인식 모델",
+      "en": "My-voice recognition model",
+      "ctx": ""
+    },
+    {
       "ko": "내보내기 실패: {0}",
       "en": "Couldn't export: {0}",
       "ctx": ""
@@ -2641,6 +2636,11 @@
       "ctx": ""
     },
     {
+      "ko": "대기",
+      "en": "waiting",
+      "ctx": ""
+    },
+    {
       "ko": "대부분은 기본값 그대로 두면 됩니다. 같은 말을 반복하면 Repetition Penalty를 1.1 정도로 올리고, 엉뚱한 소리를 하면 Temperature를 0.6 정도로 낮춰 보세요.",
       "en": "The defaults suit most people. If the character repeats itself, raise Repetition Penalty to about 1.1; if it talks nonsense, lower Temperature to about 0.6.",
       "ctx": ""
@@ -2743,6 +2743,11 @@
     {
       "ko": "대화 모델",
       "en": "Chat model",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델 고르기",
+      "en": "Choose a chat model",
       "ctx": ""
     },
     {
@@ -2916,6 +2921,16 @@
       "ctx": ""
     },
     {
+      "ko": "대화 엔진 (NVIDIA 전용, 선택)",
+      "en": "Chat engine (NVIDIA only, optional)",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 엔진 (모든 그래픽카드)",
+      "en": "Chat engine (any graphics card)",
+      "ctx": ""
+    },
+    {
       "ko": "대화 엔진을 준비하지 못했습니다",
       "en": "The chat engine could not be prepared",
       "ctx": ""
@@ -3078,11 +3093,6 @@
     {
       "ko": "등록된 실행 명령이 지금 설치와 다릅니다 — 설치 폴더를 옮겼거나 업데이트로 실행 방식이 바뀌었습니다. [다시 등록]을 누르세요.",
       "en": "The registered launch command differs from this install - the install folder moved or an update changed how it starts. Press [Register again].",
-      "ctx": ""
-    },
-    {
-      "ko": "라이브러리 탭",
-      "en": "Library tab",
       "ctx": ""
     },
     {
@@ -3421,8 +3431,18 @@
       "ctx": ""
     },
     {
+      "ko": "목소리 엔진",
+      "en": "Voice engine",
+      "ctx": ""
+    },
+    {
       "ko": "목소리 엔진에 필요한 구성 요소가 설치되지 않았습니다",
       "en": "A component the voice engine needs is not installed",
+      "ctx": ""
+    },
+    {
+      "ko": "목소리 켜기 (선택)",
+      "en": "Turn on the voice (optional)",
       "ctx": ""
     },
     {
@@ -3538,6 +3558,11 @@
     {
       "ko": "방금 접속",
       "en": "connected just now",
+      "ctx": ""
+    },
+    {
+      "ko": "방법 보기 ↗",
+      "en": "See how ↗",
       "ctx": ""
     },
     {
@@ -4286,6 +4311,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버가 켜졌습니다",
+      "en": "The server is on",
+      "ctx": ""
+    },
+    {
       "ko": "서버를 다시 켜 보세요. 계속되면 [진단 묶음 저장]으로 자료를 모아 문의하세요",
       "en": "Start the server again. If it keeps happening, use [Save diagnostics bundle] and contact us",
       "ctx": ""
@@ -4379,6 +4409,11 @@
       "ko": "선택",
       "en": "Select",
       "ctx": ""
+    },
+    {
+      "ko": "선택",
+      "en": "optional",
+      "ctx": "처음 설정 단계"
     },
     {
       "ko": "선택 GPU 없음",
@@ -4551,6 +4586,11 @@
       "ctx": ""
     },
     {
+      "ko": "소리 변환 도구",
+      "en": "Audio converter",
+      "ctx": ""
+    },
+    {
       "ko": "속도: {0}",
       "en": "Speed: {0}",
       "ctx": ""
@@ -4593,11 +4633,6 @@
     {
       "ko": "시작 시 자동 실행",
       "en": "Run on startup",
-      "ctx": ""
-    },
-    {
-      "ko": "시작하기",
-      "en": "Getting started",
       "ctx": ""
     },
     {
@@ -5101,6 +5136,11 @@
       "ctx": ""
     },
     {
+      "ko": "음성 인식 모델",
+      "en": "Speech recognition model",
+      "ctx": ""
+    },
+    {
       "ko": "음성 인식 모델 파일이 없습니다",
       "en": "The speech recognition model file is missing",
       "ctx": ""
@@ -5186,8 +5226,8 @@
       "ctx": ""
     },
     {
-      "ko": "이 안내를 닫습니다",
-      "en": "Close this guide",
+      "ko": "이 안내를 닫습니다 — 홈 맨 아래 '처음 설정 다시 보기'로 다시 열 수 있습니다",
+      "en": "Closes this guide - reopen it with 'Show first-time setup again' at the bottom of Home",
       "ctx": ""
     },
     {
@@ -5213,6 +5253,11 @@
     {
       "ko": "이 컴퓨터",
       "en": "this computer",
+      "ctx": ""
+    },
+    {
+      "ko": "이 컴퓨터: OpenMascotAI를 실행하세요 · 다른 컴퓨터: [기기 연결]에서 접속을 허용하세요",
+      "en": "This computer: run OpenMascotAI · Another computer: allow access on [Devices]",
       "ctx": ""
     },
     {
@@ -5266,8 +5311,8 @@
       "ctx": "대화 이름 바꾸기"
     },
     {
-      "ko": "이름과 컨셉이 정해져 있습니다",
-      "en": "Name and concept are set",
+      "ko": "이름과 성격이 정해져 있습니다",
+      "en": "The name and personality are set",
       "ctx": ""
     },
     {
@@ -5851,8 +5896,8 @@
       "ctx": "업로드 전"
     },
     {
-      "ko": "준비가 끝났습니다 — [시작]을 누르세요. 모델을 올리는 데 수십 초 걸릴 수 있습니다",
-      "en": "Everything is ready - press [Start]. Loading the model can take tens of seconds",
+      "ko": "준비가 끝났습니다 — [시작]을 누르세요. 대화 모델을 불러오는 데 수십 초 걸릴 수 있습니다",
+      "en": "Ready - click [Start]. Loading the chat model can take up to a minute",
       "ctx": ""
     },
     {
@@ -5863,6 +5908,11 @@
     {
       "ko": "준비됨",
       "en": "ready",
+      "ctx": ""
+    },
+    {
+      "ko": "준비됨 (외부 서비스)",
+      "en": "ready (external service)",
       "ctx": ""
     },
     {
@@ -5958,6 +6008,11 @@
     {
       "ko": "직업·배경",
       "en": "Occupation / background",
+      "ctx": ""
+    },
+    {
+      "ko": "직접 구한 모델을 넣거나 외부 서비스를 쓸 수 있습니다",
+      "en": "You can add a model you got yourself or use an external service",
       "ctx": ""
     },
     {
@@ -6151,8 +6206,18 @@
       "ctx": ""
     },
     {
-      "ko": "처음 쓸 때 필요한 준비입니다. 위에서부터 차례로 마친 뒤 [시작]을 누르세요.",
-      "en": "What you need before first use. Work through it from the top, then press [Start].",
+      "ko": "처음 설정",
+      "en": "First-time setup",
+      "ctx": ""
+    },
+    {
+      "ko": "처음 설정 다시 보기",
+      "en": "Show first-time setup again",
+      "ctx": ""
+    },
+    {
+      "ko": "처음 쓸 때 필요한 준비입니다. 위에서부터 차례로 마치세요.",
+      "en": "What you need before the first use. Work through it from the top.",
       "ctx": ""
     },
     {
@@ -6291,6 +6356,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 앱 켜기",
+      "en": "Open the character app",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 앱은 따로 켭니다 — 캐릭터 앱 설정 '{0}' 탭의 '{1}'을 켜 두면 Windows에 로그인할 때 함께 켜집니다",
       "en": "The character app starts separately - turn on '{1}' on the '{0}' tab of its settings to open it when you sign in to Windows",
       "ctx": ""
@@ -6298,6 +6368,11 @@
     {
       "ko": "캐릭터 앱이 메인 서버에 연결돼 있는지",
       "en": "Whether the character app is connected to the main server",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 앱이 연결됐습니다",
+      "en": "A character app is connected",
       "ctx": ""
     },
     {
@@ -6316,18 +6391,18 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 정하기",
+      "en": "Set up your character",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 컨셉",
       "en": "Character concept",
       "ctx": ""
     },
     {
-      "ko": "캐릭터 탭",
-      "en": "Character tab",
-      "ctx": ""
-    },
-    {
-      "ko": "캐릭터 탭에서 이름과 컨셉을 정하고 [설정 적용]을 누르세요(서버를 켜기 전에 하는 편이 편합니다)",
-      "en": "Set a name and concept in the Character tab, then press [Apply settings] (easier before the server is on)",
+      "ko": "캐릭터 탭에서 이름과 성격을 정하고 [설정 적용]을 누르세요(서버를 켜기 전에 하는 편이 편합니다)",
+      "en": "Set the name and personality on the Character tab, then click [Apply settings] (easier before you start the server)",
       "ctx": ""
     },
     {
@@ -6488,6 +6563,16 @@
     {
       "ko": "켜는 중… 음성 인식을 준비하고 있습니다",
       "en": "Starting… getting speech recognition ready",
+      "ctx": ""
+    },
+    {
+      "ko": "켜면 캐릭터가 소리 내어 말합니다 — 목소리·듣기 탭에서 켜고 [설정 적용]을 누르세요",
+      "en": "Turn it on and your character speaks out loud - switch it on on the Voice & listening tab, then click [Apply settings]",
+      "ctx": ""
+    },
+    {
+      "ko": "켜져 있습니다",
+      "en": "On",
       "ctx": ""
     },
     {
@@ -6856,6 +6941,11 @@
       "ctx": ""
     },
     {
+      "ko": "필요한 파일 받기",
+      "en": "Download the required files",
+      "ctx": ""
+    },
+    {
       "ko": "필요한 파일이 없습니다",
       "en": "A required file is missing",
       "ctx": ""
@@ -6873,6 +6963,11 @@
     {
       "ko": "한국어",
       "en": "한국어",
+      "ctx": ""
+    },
+    {
+      "ko": "할 차례",
+      "en": "up next",
       "ctx": ""
     },
     {
