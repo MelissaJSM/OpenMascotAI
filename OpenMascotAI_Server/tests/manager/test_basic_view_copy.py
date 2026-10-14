@@ -132,6 +132,7 @@ BASIC_VIEW_FILES = {
         "매니페스트 검증 실패: {0}", "매니페스트 버전({0})이 릴리스 태그({1})와 다릅니다", "release-manifest.json 없음",
         "안전하지 않은 zip 경로: {0}", "허용되지 않는 피드 URL 스킴", "적용할 업데이트 정보가 없습니다", "적용기 기동 실패: {0}",
     },
+    "Core/manager/concept_gen.py": set(),
 }
 BASIC_VIEW_ONLY: dict = {}
 

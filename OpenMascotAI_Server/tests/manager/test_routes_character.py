@@ -28,7 +28,8 @@ def test_concept_route_allows_api_mode(client, monkeypatch):
 
 
 def test_concept_route_error_carries_detail_i18n(client, monkeypatch):
-    """거부 사유는 HTTPException과 같은 detail에 detail_i18n 템플릿 목록을 덧붙인다(웹 api.js → tErr)."""
+    """거부 사유는 HTTPException과 같은 detail에 detail_i18n 템플릿 목록을 덧붙인다(웹 api.js → tErr). 원문은 tech·tech_i18n
+    ('▸ 자세히'), 409는 웹이 바로 가기를 고를 code도 싣는다(스펙 2026-10-13 control-panel-ui §4-5·§6-2)."""
     from Core.manager import concept_gen
     from Core.runtime.ui_text import ui_text
 
@@ -38,10 +39,12 @@ def test_concept_route_error_carries_detail_i18n(client, monkeypatch):
     r = client.post("/api/character/generate", json={})
     assert r.status_code == 409
     assert r.json() == {"detail": "이미 컨셉 생성이 진행 중입니다",
-                        "detail_i18n": [{"tpl": "이미 컨셉 생성이 진행 중입니다", "args": []}]}
+                        "detail_i18n": [{"tpl": "이미 컨셉 생성이 진행 중입니다", "args": []}],
+                        "code": "busy", "tech": "", "tech_i18n": None}
 
     async def plain(fields, supervisor, bus):
         raise concept_gen.ConceptGenError("평문")
     monkeypatch.setattr(concept_gen, "generate", plain)
     r = client.post("/api/character/generate", json={})
-    assert r.status_code == 400 and r.json() == {"detail": "평문", "detail_i18n": [{"tpl": "평문", "args": []}]}
+    assert r.status_code == 400 and r.json() == {"detail": "평문", "detail_i18n": [{"tpl": "평문", "args": []}],
+                                                 "tech": "", "tech_i18n": None}

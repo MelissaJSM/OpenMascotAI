@@ -4,13 +4,18 @@
 # llama-server를 임시 기동해 컨셉을 1회 생성하고 종료한다. API 모드는 활성 프로바이더로
 # 1회 호출(providers/oneshot)하며 서버 실행 여부와 무관하다(스펙 4차 §4-2, 2026-09-10).
 # (검색 지시어 2회차 생성은 검색분류 라우터 퇴역과 함께 제거 — 2026-09-02)
-# 진행 상태는 이벤트 버스 type="concept_gen" {stage}로 흐른다. (스펙 §3.4, 2026-08-27)
+# 진행 상태는 이벤트 버스 type="concept_gen" {stage, detail(+_i18n), tech(+_i18n)}로 흐른다. (스펙 §3.4, 2026-08-27)
 #   로컬: loading → generating → done/error, API: api → done/error
+# 실패 문구는 쉬운 말(무슨 일 + 할 일)이고 예외·포트·백엔드 이름 같은 원문은 tech(웹 '▸ 자세히')로 싣는다 — 라우트 응답도 같다.
+# 예외 원문은 ui_text.exc_tech(HTTP 오류는 상태 번호만, 우리 문장은 템플릿째 — tech_i18n으로 번역된다).
+# 서버가 켜져 있어 못 만들 때는 ConceptGenBusy.code "server_running"(웹이 [서버 잠시 멈추기]를 붙인다, 스펙 2026-10-13
+# control-panel-ui §4-5·§6-2).
 # 진입점: routes/character.py(POST 컨셉 생성)가 generate()를, routes/system.py(서버 시작 가드)가 is_running()을 부른다.
 # EN: One-shot character-concept generation. Local mode spins up a stock (no-LoRA) llama-server only while
 #     the Supervisor is stopped, calls /v1/chat/completions once and always tears it down; API mode calls the
-#     active provider via providers/oneshot. Progress flows as "concept_gen" bus events. Entered from
-#     routes/character.py; routes/system.py consults is_running().
+#     active provider via providers/oneshot. Progress flows as "concept_gen" bus events. Failures are plain-language
+#     text; the raw cause rides along as tech/tech_i18n (the web's "Details" fold), and a 409 carries code
+#     server_running/busy. Entered from routes/character.py; routes/system.py consults is_running().
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -18,17 +23,27 @@ import os
 import secrets
 
 import Core.runtime.server_config as server_config
-from Core.runtime.ui_text import exc_text, ui_text, ui_value
+from Core.runtime.ui_text import UiText, exc_tech, exc_text, ui_join, ui_text, ui_value
 
 logger = logging.getLogger("system.concept_gen")
 
 
 class ConceptGenError(Exception):
-    """생성 불가(모델 미설정·기동 실패·타임아웃) — 사용자에게 그대로 보여줄 메시지(ui_text — 웹이 번역)."""
+    """생성 불가(모델 미설정·기동 실패·타임아웃) — args[0]은 사용자에게 보여 줄 쉬운 문구(ui_text — 웹이 번역),
+    tech는 '▸ 자세히'에 둘 원문(예외·포트·백엔드 이름 — 없으면 ""). 템플릿을 든 원문(exc_tech·우리 문장의 UiText)은 그대로
+    둔다 — 응답·이벤트가 ui_value로 tech_i18n을 함께 싣는다(str()로 벗기면 템플릿이 사라진다)."""
+
+    def __init__(self, message, tech: str = ""):
+        super().__init__(message)
+        self.tech = tech if isinstance(tech, str) else str(tech or "")
 
 
 class ConceptGenBusy(ConceptGenError):
-    """지금은 생성할 수 없음(서버 구동 중 / 이미 생성 중)."""
+    """지금은 생성할 수 없음 — code는 웹이 고를 바로 가기("server_running": 서버가 켜져 있다, "busy": 이미 만드는 중)."""
+
+    def __init__(self, message, code: str = "busy"):
+        super().__init__(message)
+        self.code = code
 
 
 # 입력 필드 → 한국어 라벨. 순서 = 프롬프트에 나열되는 순서.
@@ -59,6 +74,8 @@ GEN_MAX_TOKENS = 1024
 API_GEN_MAX_TOKENS = 2048
 LOAD_TIMEOUT_S = 300      # 모델 로드 대기 상한 (대형 모델 + 첫 압축 해제 여유)
 COMPLETE_TIMEOUT_S = 180  # 생성 자체의 상한
+# 대화 엔진(llama-server 바이너리·백엔드) 준비 실패 — 예외·decision.error 두 갈래가 같은 쉬운 문구를 쓴다(원문은 tech)
+_ENGINE_UNAVAILABLE = ui_text("대화 엔진을 준비하지 못했습니다 — 다운로드 탭에서 대화 엔진을 받으세요")
 
 # 대기 경로 금지 불변식: generate()가 locked() 선검사로 즉시 거부하므로 이 락은
 # 절대 대기(waiter) 경로에 들어가지 않는다 — 대기 경로는 이벤트 루프에 바인딩되므로
@@ -86,29 +103,33 @@ def build_messages(character_name: str, user_name: str, profile: dict) -> list:
             {"role": "user", "content": "\n".join(lines)}]
 
 
-def _publish(bus, stage: str, detail: str = ""):
-    """진행 스테이지를 concept_gen 이벤트로 발행한다. bus가 None(테스트·직접 호출)이면 아무것도 안 한다."""
+def _publish(bus, stage: str, detail: str = "", tech: str = ""):
+    """진행 스테이지를 concept_gen 이벤트로 발행한다 — detail은 화면 문구, tech는 실패 원문(웹 '▸ 자세히'). 둘 다 ui_value라
+    템플릿이 있으면 detail_i18n·tech_i18n이 함께 간다(character.js tMsg). bus가 None(테스트·직접 호출)이면 아무것도 안 한다."""
     if bus is not None:
-        bus.publish("concept_gen", {"stage": stage, **ui_value("detail", detail)})   # detail_i18n — character.js tMsg
+        bus.publish("concept_gen", {"stage": stage, **ui_value("detail", detail), **ui_value("tech", tech)})
 
 
 async def generate(fields: dict, supervisor, bus) -> dict:
     """게이트 검사 후 컨셉을 생성해 {'concept': ...} 를 돌려준다. 로컬 모드 = 임시 llama-server(서버 정지 상태에서만),
     API 모드 = 활성 프로바이더 1회 호출(서버 실행 여부 무관, 스펙 4차 §4-2). _lock은 두 모드 공통(중복 생성 방지)."""
     if _lock.locked():
-        raise ConceptGenBusy(ui_text("이미 컨셉 생성이 진행 중입니다"))
+        raise ConceptGenBusy(ui_text("이미 컨셉을 만들고 있습니다 — 끝날 때까지 기다려 주세요"), code="busy")
     api_mode = server_config.is_api_mode()
     if not api_mode and any(mp.alive for mp in supervisor.procs.values()):
-        raise ConceptGenBusy(ui_text("서버 구동 중에는 생성할 수 없습니다 — 서버를 정지한 뒤 시도하세요"))
+        raise ConceptGenBusy(ui_text("서버가 켜져 있으면 컨셉을 만들 수 없습니다 — 서버를 잠시 멈춘 뒤 다시 누르세요"),
+                             code="server_running")
     async with _lock:
         if api_mode:
             if not str(server_config.API.MODEL or "").strip():
-                raise ConceptGenError(ui_text("LLM 탭에서 모델 ID를 고르세요"))
+                raise ConceptGenError(ui_text("외부 서비스의 모델을 고르지 않았습니다 — 대화 모델 탭에서 고른 뒤 "
+                                              "[설정 적용]을 누르세요"))
         else:
             model_dir = str(server_config.LLM.LOCATION or "").strip()
             model_file = str(server_config.LLM.LOCATION_MODEL or "").strip()
             if not model_dir or not model_file:
-                raise ConceptGenError(ui_text("LLM 모델이 설정되지 않았습니다 — LLM 탭에서 모델을 지정하세요"))
+                raise ConceptGenError(ui_text("대화 모델을 고르지 않았습니다 — 대화 모델 탭에서 고른 뒤 [설정 적용]을 "
+                                              "누르세요"))
         fields = fields if isinstance(fields, dict) else {}
         messages = build_messages(
             fields.get("character_name") or server_config.LLM.LLM_CHARACTER_NAME,
@@ -134,22 +155,25 @@ async def _run_generation_api(messages: list, bus) -> dict:
             asyncio.to_thread(oneshot.complete_once, messages, max_tokens=API_GEN_MAX_TOKENS,
                               timeout=COMPLETE_TIMEOUT_S, temperature=GEN_TEMPERATURE),
             COMPLETE_TIMEOUT_S + 5)
-    except (TimeoutError, requests.Timeout):
+    except (TimeoutError, requests.Timeout) as e:
         # TimeoutError 하나로 wait_for(asyncio.TimeoutError — 3.11+에선 builtin과 같은 클래스)와 own_transport 어댑터의
         # 시간 초과(Anthropic APITimeoutError → TimeoutError)를 모두 받는다. HTTP 경로는 requests.Timeout.
-        err = ConceptGenError(ui_text("컨셉 생성이 {0}초 안에 끝나지 않았습니다", COMPLETE_TIMEOUT_S))
+        err = ConceptGenError(ui_text("컨셉을 {0}초 안에 만들지 못했습니다 — 다시 시도해 보세요", COMPLETE_TIMEOUT_S),
+                              tech=exc_tech(e))
     except LLMUnauthorized as e:
-        err = ConceptGenError(ui_text("API 키를 먼저 저장하세요 (LLM 탭) — {0}", exc_text(e)))
-    except Exception as e:      # noqa: BLE001 — HTTP·연결 오류 등은 메시지째로 사용자에게
-        err = ConceptGenError(ui_text("API 호출 실패 — {0}", exc_text(e)))
+        err = ConceptGenError(ui_text("외부 서비스의 API 키가 없거나 맞지 않습니다 — 대화 모델 탭에서 키를 확인하세요"),
+                              tech=exc_text(e))
+    except Exception as e:      # noqa: BLE001 — HTTP·연결 오류 등 — 쉬운 문구, 원문은 tech로(HTTP 오류는 상태 번호만)
+        err = ConceptGenError(ui_text("외부 서비스에 요청하지 못했습니다 — 잠시 뒤 다시 시도해 보세요"),
+                              tech=exc_tech(e))
     except BaseException:
         # 취소(CancelledError) 등 — 로컬 경로와 같이 스트림만 터미널로 닫고 그대로 올린다
-        _publish(bus, "error", ui_text("생성이 중단됐습니다"))
+        _publish(bus, "error", ui_text("컨셉 만들기를 멈췄습니다"))
         raise
     else:
         err = None if text.strip() else ConceptGenError(ui_text("모델 응답이 비었습니다 — 다시 시도해 보세요"))
     if err is not None:
-        _publish(bus, "error", exc_text(err))
+        _publish(bus, "error", exc_text(err), err.tech)
         raise err
     _publish(bus, "done", "")
     return {"concept": text.strip()}
@@ -162,24 +186,25 @@ async def _run_generation(messages: list, bus) -> dict:
     스폰 실패·취소 포함. 버스 구독 UI가 '로드 중'에 영구히 멈추지 않게."""
     proc = None
     api_key = secrets.token_hex(32)
-    _publish(bus, "loading", ui_text("모델 로드 중"))
+    _publish(bus, "loading", ui_text("대화 모델을 불러오는 중"))
     try:
         proc, decision = await _spawn_llama(api_key)
         await _wait_ready(proc, decision.backend.label, decision.fallback_allowed)
-        _publish(bus, "generating", ui_text("컨셉 생성 중"))
+        _publish(bus, "generating", ui_text("컨셉을 만드는 중"))
         text = await asyncio.wait_for(
             asyncio.to_thread(_request_completion, messages, api_key), COMPLETE_TIMEOUT_S)
         _publish(bus, "done", "")
         return {"concept": text}
     except asyncio.TimeoutError:
-        _publish(bus, "error", ui_text("컨셉 생성 시간 초과"))
-        raise ConceptGenError(ui_text("컨셉 생성이 {0}초 안에 끝나지 않았습니다", COMPLETE_TIMEOUT_S))
+        err = ConceptGenError(ui_text("컨셉을 {0}초 안에 만들지 못했습니다 — 다시 시도해 보세요", COMPLETE_TIMEOUT_S))
+        _publish(bus, "error", exc_text(err))
+        raise err
     except ConceptGenError as e:
-        _publish(bus, "error", exc_text(e))
+        _publish(bus, "error", exc_text(e), e.tech)
         raise
     except BaseException:
         # 취소(CancelledError) 등 — 정리는 finally가 하고, 스트림만 터미널로 닫는다.
-        _publish(bus, "error", ui_text("생성이 중단됐습니다"))
+        _publish(bus, "error", ui_text("컨셉 만들기를 멈췄습니다"))
         raise
     finally:
         if proc is not None:
@@ -222,9 +247,9 @@ async def _spawn_llama(api_key: str):
             str(getattr(server_config.LLM, "BACKEND", "auto")), str(server_config.LLM.GPU_INDEX),
             gpus, binaries.resolve_server_binary)
     except Exception as e:
-        raise ConceptGenError(ui_text("llama-server 바이너리 준비 실패 — {0}", exc_text(e)))
+        raise ConceptGenError(_ENGINE_UNAVAILABLE, tech=exc_tech(e))
     if decision.error:
-        raise ConceptGenError(ui_text("llama-server 바이너리 준비 실패 — {0}", decision.error))
+        raise ConceptGenError(_ENGINE_UNAVAILABLE, tech=decision.error)
     server_bin = decision.binary
 
     try:
@@ -233,19 +258,27 @@ async def _spawn_llama(api_key: str):
             server_config.LLM.LOCATION,
             getattr(server_config.LLM, "MMPROJ_PATH", ""), "", True, "")
     except ValueError as e:
-        raise ConceptGenError(ui_text("모델 파일 검증 실패 — {0}", exc_text(e)))
+        raise ConceptGenError(ui_text("고른 대화 모델에 필요한 파일이 없습니다 — 대화 모델 탭에서 다시 고르세요"),
+                              tech=exc_text(e))
 
     host = server_config.PORTS.LLAMA_HOST
     port = int(server_config.PORTS.LLAMA_PORT)
     # 포트 정리(프로세스 조회·종료 대기로 수 초)는 이벤트 루프를 막지 않게 스레드에서. 남의 프로그램은 끄지 않으므로(S4 D1)
-    # 그 이름·PID를 문구에 실어 무엇을 닫으면 되는지 보이게 한다.
+    # 그 이름을 문구에 실어 무엇을 닫으면 되는지 보이게 한다(포트·PID는 tech).
     if not process_utils.is_port_free(host, port) and not await asyncio.to_thread(
             process_utils.force_free_port, port, 3):
         holders = process_utils.port_conflict(port)
-        if holders:
-            raise ConceptGenError(ui_text("LLM 포트 {0}를 다른 프로그램이 쓰고 있습니다 — {1}을(를) 닫은 뒤 다시 시도하세요",
-                                          port, process_utils.describe_holders(holders)))
-        raise ConceptGenError(ui_text("LLM 포트 {0}를 확보할 수 없습니다", port))
+        # 이름은 중첩 문구 — 자리표시 이름('알 수 없는 프로그램')도 웹이 번역한다(진단 port_held와 같은 모양)
+        owners = ui_join(", ", [ui_text("{0}(PID {1})", UiText(h.name), h.pid) for h in holders])
+        tech = ui_text("port {0}: {1}", port, owners) if holders else f"port {port}"
+        # 이름을 하나도 읽지 못했으면(자리표시 이름뿐) '다른 프로그램(알 수 없는 프로그램)' 대신 통로를 비우지 못했다는 문구로
+        # — 닫을 프로그램을 짚지 못하니 PC를 다시 시작하라고 한다(진단 port_held와 같은 규칙)
+        if any(str(h.name or "").strip() and h.name != process_utils.UNKNOWN_PROCESS_NAME for h in holders):
+            raise ConceptGenError(
+                ui_text("다른 프로그램({0})이 대화 엔진이 쓰는 통로(포트)를 쓰고 있습니다 — 그 프로그램을 닫은 뒤 다시 "
+                        "시도하세요", ui_join(", ", [UiText(h.name) for h in holders])), tech=tech)
+        raise ConceptGenError(ui_text("대화 엔진이 쓰는 통로(포트)를 비우지 못했습니다 — PC를 다시 시작한 뒤 다시 "
+                                      "시도하세요"), tech=tech)
 
     args = build_server_args(
         model_path=f"{server_config.LLM.LOCATION}/{server_config.LLM.LOCATION_MODEL}",
@@ -269,7 +302,8 @@ async def _spawn_llama(api_key: str):
     try:
         env.update(backend_select.visibility_env(decision, str(server_config.LLM.GPU_INDEX), gpus))
     except ValueError as e:
-        raise ConceptGenError(ui_text("GPU 지정 실패 — {0}", exc_text(e)))
+        raise ConceptGenError(ui_text("그래픽카드 선택이 맞지 않아 대화 엔진을 켜지 못했습니다 — 대화 모델 탭 고급 설정의 "
+                                      "그래픽카드 선택을 확인하세요"), tech=exc_text(e))
     for key, value in server_bin.env.items():
         prev = env.get(key, "")
         env[key] = value + (os.pathsep + prev if prev else "")
@@ -282,7 +316,8 @@ async def _spawn_llama(api_key: str):
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
             **({"creationflags": flags} if flags else {}))
     except OSError as e:
-        raise ConceptGenError(ui_text("llama-server 기동 실패 — {0}", exc_text(e)))
+        raise ConceptGenError(ui_text("대화 엔진을 켜지 못했습니다 — 다운로드 탭에서 대화 엔진을 다시 받아 보세요"),
+                              tech=exc_tech(e))
     # 생성 중 패널이 강제 종료돼도 VRAM을 쥔 임시 서버가 남지 않게 감독자 자식과 같은 잡에 넣는다(조사 A2 #15).
     job_object.assign_child(getattr(proc, "pid", None))
     return proc, decision
@@ -291,24 +326,26 @@ async def _spawn_llama(api_key: str):
 async def _wait_ready(proc, label: str = "", auto: bool = False):
     """/health 200까지 폴링. 프로세스가 먼저 죽거나 시간 초과면 실패.
 
-    label은 실행 백엔드 표시(CUDA 13.3 등), auto는 자동 모드 CUDA 여부다 — 임시
-    구성은 폴백하지 않으므로(스펙 §4-5) 대신 사용자가 직접 백엔드를 바꿀 수 있게 안내한다.
+    label은 실행 백엔드 표시(CUDA 13.3 등), auto는 자동 모드 CUDA 여부다 — 라벨·종료 코드는 tech에만 싣고, 임시
+    구성은 폴백하지 않으므로(스펙 §4-5) 자동 모드면 쉬운 문구가 실행 백엔드를 직접 바꿔 보라고 안내한다.
     """
     url = (f"http://{server_config.PORTS.LLAMA_HOST}:"
            f"{server_config.PORTS.LLAMA_PORT}/health")
     deadline = asyncio.get_running_loop().time() + LOAD_TIMEOUT_S
     while asyncio.get_running_loop().time() < deadline:
         if proc.returncode is not None:
+            tech = f"llama-server({label}) exit {proc.returncode}" + (" (auto backend)" if auto else "")
             if auto:
-                raise ConceptGenError(ui_text(
-                    "llama-server({0})가 로드 중 종료됐습니다 — 모델·VRAM을 확인하세요"
-                    " (자동 모드입니다 — LLM 탭에서 실행 백엔드를 Vulkan으로 바꿔 보세요)", label))
-            raise ConceptGenError(ui_text("llama-server({0})가 로드 중 종료됐습니다 — 모델·VRAM을 확인하세요", label))
+                raise ConceptGenError(ui_text("대화 모델을 불러오다 멈췄습니다 — 대화 모델 탭 고급 설정에서 실행 백엔드를 "
+                                              "바꿔 보거나 더 작은 대화 모델을 골라 보세요"), tech=tech)
+            raise ConceptGenError(ui_text("대화 모델을 불러오다 멈췄습니다 — 그래픽카드 메모리가 모자랄 수 있습니다. 더 "
+                                          "작은 대화 모델을 골라 보세요"), tech=tech)
         ok = await asyncio.to_thread(_health_ok, url)
         if ok:
             return
         await asyncio.sleep(1.0)
-    raise ConceptGenError(ui_text("모델 로드가 {0}초 안에 끝나지 않았습니다", LOAD_TIMEOUT_S))
+    raise ConceptGenError(ui_text("대화 모델을 {0}초 안에 불러오지 못했습니다 — 더 작은 대화 모델을 골라 보세요",
+                                  LOAD_TIMEOUT_S))
 
 
 def _health_ok(url) -> bool:
@@ -334,7 +371,8 @@ def _request_completion(messages: list, api_key: str, max_tokens: int = GEN_MAX_
         res.raise_for_status()
         text = (res.json()["choices"][0]["message"].get("content") or "").strip()
     except (requests.RequestException, KeyError, IndexError, ValueError) as e:
-        raise ConceptGenError(ui_text("생성 요청 실패 — {0}", exc_text(e)))
+        # 원문은 exc_tech — HTTP 오류(raise_for_status)는 상태 번호만, 나머지는 예외 이름과 메시지
+        raise ConceptGenError(ui_text("컨셉을 만들지 못했습니다 — 다시 시도해 보세요"), tech=exc_tech(e))
     if not text:
         raise ConceptGenError(ui_text("모델이 빈 응답을 돌려줬습니다 — 다시 시도해 보세요"))
     return text

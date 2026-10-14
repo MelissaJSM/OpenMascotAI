@@ -321,16 +321,6 @@
       "ctx": ""
     },
     {
-      "ko": "API 키를 먼저 저장하세요 (LLM 탭) — {0}",
-      "en": "Save your API key first (LLM tab) - {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "API 호출 실패 — {0}",
-      "en": "API call failed - {0}",
-      "ctx": ""
-    },
-    {
       "ko": "Anthropic 스트림 오류: {0}",
       "en": "Anthropic stream error: {0}",
       "ctx": ""
@@ -576,11 +566,6 @@
       "ctx": ""
     },
     {
-      "ko": "GPU 지정 실패 — {0}",
-      "en": "Couldn't assign the GPU - {0}",
-      "ctx": ""
-    },
-    {
       "ko": "GitHub Release에서 서버 zip을 내려받아 적용하고 관리 패널을 다시 시작합니다. 적용 중에는 서버가 잠시 멈춥니다.",
       "en": "Downloads the server zip from GitHub Releases, applies it and restarts the Control Panel. The server stops briefly while it is applied.",
       "ctx": ""
@@ -631,11 +616,6 @@
       "ctx": ""
     },
     {
-      "ko": "LLM 모델이 설정되지 않았습니다 — LLM 탭에서 모델을 지정하세요",
-      "en": "No LLM model is set - choose one in the LLM tab",
-      "ctx": ""
-    },
-    {
       "ko": "LLM 백엔드: {0}",
       "en": "LLM backend: {0}",
       "ctx": ""
@@ -656,23 +636,8 @@
       "ctx": ""
     },
     {
-      "ko": "LLM 탭에서 모델 ID를 고르세요",
-      "en": "Choose a model ID in the LLM tab",
-      "ctx": ""
-    },
-    {
       "ko": "LLM 탭을 불러오지 못해 로컬·API 모드를 바꿀 수 없습니다 — 페이지를 새로 읽어 보세요",
       "en": "The LLM tab failed to load, so the Local/API mode can't be changed - try reloading the page",
-      "ctx": ""
-    },
-    {
-      "ko": "LLM 포트 {0}를 다른 프로그램이 쓰고 있습니다 — {1}을(를) 닫은 뒤 다시 시도하세요",
-      "en": "LLM port {0} is used by another program - close {1} and try again",
-      "ctx": ""
-    },
-    {
-      "ko": "LLM 포트 {0}를 확보할 수 없습니다",
-      "en": "Couldn't free LLM port {0}",
       "ctx": ""
     },
     {
@@ -1291,11 +1256,6 @@
       "ctx": ""
     },
     {
-      "ko": "llama-server 기동 실패 — {0}",
-      "en": "Couldn't start llama-server - {0}",
-      "ctx": ""
-    },
-    {
       "ko": "llama-server 바이너리 없음",
       "en": "No llama-server binary",
       "ctx": ""
@@ -1303,16 +1263,6 @@
     {
       "ko": "llama-server 바이너리 준비 실패 — {0}",
       "en": "Couldn't prepare the llama-server binary - {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "llama-server({0})가 로드 중 종료됐습니다 — 모델·VRAM을 확인하세요",
-      "en": "llama-server ({0}) exited while loading - check the model and VRAM",
-      "ctx": ""
-    },
-    {
-      "ko": "llama-server({0})가 로드 중 종료됐습니다 — 모델·VRAM을 확인하세요 (자동 모드입니다 — LLM 탭에서 실행 백엔드를 Vulkan으로 바꿔 보세요)",
-      "en": "llama-server ({0}) exited while loading - check the model and VRAM (auto mode - try switching the backend to Vulkan in the LLM tab)",
       "ctx": ""
     },
     {
@@ -2036,6 +1986,11 @@
       "ctx": ""
     },
     {
+      "ko": "고른 대화 모델에 필요한 파일이 없습니다 — 대화 모델 탭에서 다시 고르세요",
+      "en": "Files the chosen chat model needs are missing - choose it again on the Chat model tab",
+      "ctx": ""
+    },
+    {
       "ko": "고친 내용까지 넣으려면 먼저 [설정 적용]을 누르세요.",
       "en": "To include your edits, press [Apply settings] first.",
       "ctx": ""
@@ -2198,6 +2153,11 @@
     {
       "ko": "그래픽카드 메모리가 부족할 때 외부 LLM 서비스를 씁니다",
       "en": "Uses an external LLM service when your graphics card is low on memory",
+      "ctx": ""
+    },
+    {
+      "ko": "그래픽카드 선택이 맞지 않아 대화 엔진을 켜지 못했습니다 — 대화 모델 탭 고급 설정의 그래픽카드 선택을 확인하세요",
+      "en": "The chat engine couldn't start because the graphics card selection doesn't fit - check the graphics card selection in the Chat model tab's advanced settings",
       "ctx": ""
     },
     {
@@ -2506,6 +2466,11 @@
       "ctx": ""
     },
     {
+      "ko": "다른 프로그램({0})이 대화 엔진이 쓰는 통로(포트)를 쓰고 있습니다 — 그 프로그램을 닫은 뒤 다시 시도하세요",
+      "en": "Another program ({0}) is using a port the chat engine needs - close it and try again",
+      "ctx": ""
+    },
+    {
       "ko": "다른 프로그램({0})이 서버가 쓰는 통로(포트)를 쓰고 있습니다",
       "en": "Another program ({0}) is using a port the server needs",
       "ctx": ""
@@ -2801,6 +2766,31 @@
       "ctx": ""
     },
     {
+      "ko": "대화 모델을 {0}초 안에 불러오지 못했습니다 — 더 작은 대화 모델을 골라 보세요",
+      "en": "Couldn't load the chat model within {0} seconds - try a smaller chat model",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델을 고르지 않았습니다 — 대화 모델 탭에서 고른 뒤 [설정 적용]을 누르세요",
+      "en": "No chat model is chosen - choose one on the Chat model tab and click [Apply settings]",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델을 불러오는 중",
+      "en": "Loading the chat model",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델을 불러오다 멈췄습니다 — 그래픽카드 메모리가 모자랄 수 있습니다. 더 작은 대화 모델을 골라 보세요",
+      "en": "The chat model stopped while loading - graphics memory may be too low. Try a smaller chat model",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델을 불러오다 멈췄습니다 — 대화 모델 탭 고급 설정에서 실행 백엔드를 바꿔 보거나 더 작은 대화 모델을 골라 보세요",
+      "en": "The chat model stopped while loading - try another Backend in the Chat model tab's advanced settings, or choose a smaller chat model",
+      "ctx": ""
+    },
+    {
       "ko": "대화 모델의 빠른 생성 기능을 켜지 못했습니다",
       "en": "The chat model's fast generation feature could not be turned on",
       "ctx": ""
@@ -2856,6 +2846,16 @@
       "ctx": ""
     },
     {
+      "ko": "대화 엔진을 준비하지 못했습니다 — 다운로드 탭에서 대화 엔진을 받으세요",
+      "en": "The chat engine could not be prepared - download it in the Downloads tab",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 엔진을 켜지 못했습니다 — 다운로드 탭에서 대화 엔진을 다시 받아 보세요",
+      "en": "The chat engine couldn't start - try downloading it again in the Downloads tab",
+      "ctx": ""
+    },
+    {
       "ko": "대화 엔진이 그래픽카드를 쓸 준비를 하지 못했습니다",
       "en": "The chat engine could not get the graphics card ready",
       "ctx": ""
@@ -2873,6 +2873,11 @@
     {
       "ko": "대화 엔진이 서버가 넘긴 설정을 알아듣지 못했습니다",
       "en": "The chat engine did not recognize a setting the server passed to it",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 엔진이 쓰는 통로(포트)를 비우지 못했습니다 — PC를 다시 시작한 뒤 다시 시도하세요",
+      "en": "Couldn't free a port the chat engine needs - restart the PC and try again",
       "ctx": ""
     },
     {
@@ -3221,18 +3226,8 @@
       "ctx": ""
     },
     {
-      "ko": "모델 로드 중",
-      "en": "Loading model",
-      "ctx": ""
-    },
-    {
       "ko": "모델 로드 중…(수십 초 걸릴 수 있습니다)",
       "en": "Loading model... (may take tens of seconds)",
-      "ctx": ""
-    },
-    {
-      "ko": "모델 로드가 {0}초 안에 끝나지 않았습니다",
-      "en": "Model didn't finish loading within {0} seconds",
       "ctx": ""
     },
     {
@@ -4006,11 +4001,6 @@
       "ctx": ""
     },
     {
-      "ko": "생성 요청 실패 — {0}",
-      "en": "Generation request failed - {0}",
-      "ctx": ""
-    },
-    {
       "ko": "생성 파라미터",
       "en": "Generation parameters",
       "ctx": ""
@@ -4026,11 +4016,6 @@
       "ctx": ""
     },
     {
-      "ko": "생성이 중단됐습니다",
-      "en": "Generation was interrupted",
-      "ctx": ""
-    },
-    {
       "ko": "서버 / 유틸리티",
       "en": "Server / utilities",
       "ctx": ""
@@ -4043,11 +4028,6 @@
     {
       "ko": "서버 구동 중에는 생성할 수 없습니다 — 서버 정지 후 사용",
       "en": "Can't generate while the server is running - stop the server first",
-      "ctx": ""
-    },
-    {
-      "ko": "서버 구동 중에는 생성할 수 없습니다 — 서버를 정지한 뒤 시도하세요",
-      "en": "Can't generate while the server is running - stop the server and try again",
       "ctx": ""
     },
     {
@@ -4128,6 +4108,11 @@
     {
       "ko": "서버가 아직 준비 중입니다 — 준비가 끝난 뒤 다시 누르세요",
       "en": "The server is still getting ready. Press it again once it's ready",
+      "ctx": ""
+    },
+    {
+      "ko": "서버가 켜져 있으면 컨셉을 만들 수 없습니다 — 서버를 잠시 멈춘 뒤 다시 누르세요",
+      "en": "A concept can't be made while the server is running - pause the server, then try again",
       "ctx": ""
     },
     {
@@ -4741,6 +4726,21 @@
       "ctx": ""
     },
     {
+      "ko": "외부 서비스에 요청하지 못했습니다 — 잠시 뒤 다시 시도해 보세요",
+      "en": "Couldn't reach the external service - please try again in a moment",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스의 API 키가 없거나 맞지 않습니다 — 대화 모델 탭에서 키를 확인하세요",
+      "en": "The external service's API key is missing or wrong - check the key on the Chat model tab",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스의 모델을 고르지 않았습니다 — 대화 모델 탭에서 고른 뒤 [설정 적용]을 누르세요",
+      "en": "No model is chosen for the external service - choose one on the Chat model tab and click [Apply settings]",
+      "ctx": ""
+    },
+    {
       "ko": "외부에서 강제 종료됐습니다(종료 코드 0xC000013A — Ctrl+C·작업 끝내기)",
       "en": "Terminated from outside (exit code 0xC000013A - Ctrl+C or End task)",
       "ctx": ""
@@ -4991,8 +4991,8 @@
       "ctx": ""
     },
     {
-      "ko": "이미 컨셉 생성이 진행 중입니다",
-      "en": "Concept generation is already in progress",
+      "ko": "이미 컨셉을 만들고 있습니다 — 끝날 때까지 기다려 주세요",
+      "en": "A concept is already being made - please wait until it finishes",
       "ctx": ""
     },
     {
@@ -6051,18 +6051,13 @@
       "ctx": ""
     },
     {
+      "ko": "컨셉 만들기를 멈췄습니다",
+      "en": "Concept making was stopped",
+      "ctx": ""
+    },
+    {
       "ko": "컨셉 생성",
       "en": "Generate concept",
-      "ctx": ""
-    },
-    {
-      "ko": "컨셉 생성 시간 초과",
-      "en": "Concept generation timed out",
-      "ctx": ""
-    },
-    {
-      "ko": "컨셉 생성 중",
-      "en": "Generating concept",
       "ctx": ""
     },
     {
@@ -6071,13 +6066,23 @@
       "ctx": ""
     },
     {
-      "ko": "컨셉 생성이 {0}초 안에 끝나지 않았습니다",
-      "en": "Concept generation didn't finish within {0} seconds",
+      "ko": "컨셉 생성이 진행 중입니다 — 끝난 뒤 서버를 시작하세요",
+      "en": "Concept generation is in progress - start the server after it finishes",
       "ctx": ""
     },
     {
-      "ko": "컨셉 생성이 진행 중입니다 — 끝난 뒤 서버를 시작하세요",
-      "en": "Concept generation is in progress - start the server after it finishes",
+      "ko": "컨셉을 {0}초 안에 만들지 못했습니다 — 다시 시도해 보세요",
+      "en": "Couldn't make the concept within {0} seconds - please try again",
+      "ctx": ""
+    },
+    {
+      "ko": "컨셉을 만드는 중",
+      "en": "Making the concept",
+      "ctx": ""
+    },
+    {
+      "ko": "컨셉을 만들지 못했습니다 — 다시 시도해 보세요",
+      "en": "Couldn't make the concept - please try again",
       "ctx": ""
     },
     {

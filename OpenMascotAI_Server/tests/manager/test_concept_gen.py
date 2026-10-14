@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from Core.manager import concept_gen
+from Core.runtime.ui_text import UiText, exc_tech
 
 
 def test_build_messages_includes_only_filled_fields():
@@ -39,8 +40,9 @@ class _Sup:
 
 
 def test_generate_rejects_while_server_running():
-    with pytest.raises(concept_gen.ConceptGenBusy):
+    with pytest.raises(concept_gen.ConceptGenBusy) as e:
         asyncio.run(concept_gen.generate({}, _Sup(alive=True), bus=None))
+    assert e.value.code == "server_running" and "서버가 켜져 있으면" in str(e.value)
 
 
 def test_generate_rejects_when_model_unset(monkeypatch):
@@ -151,12 +153,13 @@ def test_generate_spawn_failure_publishes_error_stage(monkeypatch, tmp_path):
     assert stages[0] == "loading" and stages[-1] == "error"
     # 진행 문구는 detail_i18n을 싣는다(character.js tMsg) — 평문 예외는 None
     first = [p for t, p in bus.events if t == "concept_gen"][0]
-    assert first["detail_i18n"] == {"tpl": "모델 로드 중", "args": []}
+    assert first["detail_i18n"] == {"tpl": "대화 모델을 불러오는 중", "args": []} and first["tech"] == ""
     assert [p for t, p in bus.events if t == "concept_gen"][-1]["detail_i18n"] is None
 
 
-def test_wait_ready_exit_message_carries_template(monkeypatch):
-    """자동 모드 CUDA 로드 실패 문구는 백엔드 라벨을 인자로 한 템플릿(웹 tErr·tMsg가 번역)."""
+def test_wait_ready_exit_message_is_plain_and_keeps_the_backend_in_tech(monkeypatch):
+    """자동 모드 로드 실패 — 쉬운 문구(실행 백엔드를 바꿔 보라는 할 일)는 템플릿(웹 tErr·tMsg가 번역), 백엔드 라벨·종료 코드는
+    tech('▸ 자세히')에만(스펙 2026-10-13 control-panel-ui §6-2)."""
     from Core.runtime.ui_text import UiText, exc_text
 
     class _Dead:
@@ -164,8 +167,8 @@ def test_wait_ready_exit_message_carries_template(monkeypatch):
     with pytest.raises(concept_gen.ConceptGenError) as ei:
         asyncio.run(concept_gen._wait_ready(_Dead(), "CUDA 13.3", auto=True))
     msg = exc_text(ei.value)
-    assert isinstance(msg, UiText) and "CUDA 13.3" in msg and "자동 모드" in msg
-    assert msg.i18n["args"] == ["CUDA 13.3"]
+    assert isinstance(msg, UiText) and "실행 백엔드" in msg and "CUDA" not in msg
+    assert ei.value.tech == "llama-server(CUDA 13.3) exit 1 (auto backend)"
 
 
 def test_spawn_llama_uses_full_context_and_api_key(monkeypatch, tmp_path):
@@ -252,8 +255,10 @@ def test_spawn_llama_names_the_program_holding_the_port(monkeypatch, tmp_path):
     with pytest.raises(concept_gen.ConceptGenError) as e:
         asyncio.run(concept_gen._spawn_llama("k"))
     msg = str(e.value)
-    assert "other.exe(PID 4321)" in msg and "3982" in msg
-    assert e.value.args[0].i18n["tpl"] == "LLM 포트 {0}를 다른 프로그램이 쓰고 있습니다 — {1}을(를) 닫은 뒤 다시 시도하세요"
+    assert "other.exe" in msg and "PID" not in msg and "3982" not in msg      # 이름만 쉬운 문구에
+    assert e.value.tech == "port 3982: other.exe(PID 4321)"                  # PID·포트는 '▸ 자세히'로
+    assert e.value.args[0].i18n["tpl"] == ("다른 프로그램({0})이 대화 엔진이 쓰는 통로(포트)를 쓰고 있습니다 — 그 프로그램을 "
+                                           "닫은 뒤 다시 시도하세요")
 
 
 def test_spawn_llama_port_failure_without_known_holder_keeps_old_message(monkeypatch, tmp_path):
@@ -262,8 +267,38 @@ def test_spawn_llama_port_failure_without_known_holder_keeps_old_message(monkeyp
     monkeypatch.setattr(process_utils, "is_port_free", lambda host, port: False)
     monkeypatch.setattr(process_utils, "force_free_port", lambda port, retries=2: False)
     monkeypatch.setattr(process_utils, "port_conflict", lambda port: [])
-    with pytest.raises(concept_gen.ConceptGenError, match="확보할 수 없습니다"):
+    with pytest.raises(concept_gen.ConceptGenError, match="비우지 못했습니다") as e:
         asyncio.run(concept_gen._spawn_llama("k"))
+    assert e.value.tech == "port 3982"
+
+
+def test_spawn_llama_port_held_by_an_unnamed_program_does_not_name_it(monkeypatch, tmp_path):
+    """포트를 쥔 프로그램의 이름을 하나도 읽지 못했으면(자리표시 이름뿐) '다른 프로그램(알 수 없는 프로그램)' 대신 통로를 비우지
+    못했다는 문구로 — 진단 port_held와 같은 규칙. 자리표시 이름·PID는 tech에 템플릿째 남는다(웹이 이름을 번역)."""
+    import Core.runtime.process_utils as process_utils
+    from Core.runtime.process_utils import UNKNOWN_PROCESS_NAME, PortHolder
+    _spawn_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(process_utils, "is_port_free", lambda host, port: False)
+    monkeypatch.setattr(process_utils, "force_free_port", lambda port, retries=2: False)
+    monkeypatch.setattr(process_utils, "port_conflict", lambda port: [PortHolder(4321, UNKNOWN_PROCESS_NAME, False)])
+    with pytest.raises(concept_gen.ConceptGenError, match="비우지 못했습니다") as e:
+        asyncio.run(concept_gen._spawn_llama("k"))
+    assert UNKNOWN_PROCESS_NAME not in str(e.value)
+    assert e.value.tech == f"port 3982: {UNKNOWN_PROCESS_NAME}(PID 4321)"
+    assert e.value.tech.i18n == {"tpl": "port {0}: {1}", "args": ["3982", {"tpl": "{0}", "args": [
+        {"tpl": "{0}(PID {1})", "args": [{"tpl": UNKNOWN_PROCESS_NAME, "args": []}, "4321"]}]}]}
+
+
+def test_request_completion_failure_is_plain_and_keeps_only_the_status_in_tech(monkeypatch):
+    """생성 요청 실패 — 쉬운 문구, 원문은 tech(exc_tech: HTTP 오류는 상태 번호만 — 요청 주소를 싣지 않는다)."""
+    import requests
+    resp = requests.Response()
+    resp.status_code = 500
+    resp.url = "http://127.0.0.1:3982/v1/chat/completions"
+    monkeypatch.setattr(requests, "post", lambda *a, **k: resp)
+    with pytest.raises(concept_gen.ConceptGenError, match="컨셉을 만들지 못했습니다") as e:
+        concept_gen._request_completion([], "k")
+    assert e.value.tech == "HTTP 500"
 
 
 def test_spawn_llama_hides_the_console_window_when_the_panel_has_none(monkeypatch, tmp_path):
@@ -303,13 +338,20 @@ def test_generate_route_maps_errors(monkeypatch):
     app.include_router(character_routes.build_router(ctx))
     client = TestClient(app)
     res = client.post("/api/character/generate", json={"profile": {}})
-    assert res.status_code == 409
+    assert res.status_code == 409 and res.json()["code"] == "busy" and res.json()["tech"] == ""
+
+    async def server_on(fields, supervisor, bus):
+        raise concept_gen.ConceptGenBusy("서버가 켜져 있습니다", code="server_running")
+    monkeypatch.setattr(character_routes.concept_gen, "generate", server_on)
+    res = client.post("/api/character/generate", json={"profile": {}})
+    assert res.status_code == 409 and res.json()["code"] == "server_running"     # 웹이 [서버 잠시 멈추기]를 붙일 열쇠
 
     async def fail(fields, supervisor, bus):
-        raise concept_gen.ConceptGenError("모델 미설정")
+        raise concept_gen.ConceptGenError("모델 미설정", tech=exc_tech(ValueError("x")))
     monkeypatch.setattr(character_routes.concept_gen, "generate", fail)
     res = client.post("/api/character/generate", json={"profile": {}})
-    assert res.status_code == 400
+    assert res.status_code == 400 and res.json()["detail"] == "모델 미설정" and res.json()["tech"] == "ValueError: x"
+    assert res.json()["tech_i18n"] == {"tpl": "{0}: {1}", "args": ["ValueError", "x"]}   # 원문 템플릿도(웹 '▸ 자세히' 번역)
 
     async def ok(fields, supervisor, bus):
         return {"concept": "당신은 루시아입니다."}
@@ -397,23 +439,28 @@ def test_generate_api_mode_error_mapping(api_mode_cfg, monkeypatch):
             asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus))
         last = [p for t, p in bus.events if t == "concept_gen"][-1]
         assert last["stage"] == "error" and last["detail"] == str(ei.value)   # detail = 사용자 문구 전체(로컬과 동일)
-        return str(ei.value)
+        assert last["tech"] == ei.value.tech                                   # 원문은 이벤트에도 같이
+        # 원문이 템플릿(exc_tech·우리 문장)이면 tech_i18n으로 함께 간다(웹이 '▸ 자세히'를 번역) — 평문이면 None
+        assert last["tech_i18n"] == (ei.value.tech.i18n if isinstance(ei.value.tech, UiText) else None)
+        return ei.value
 
-    # 키 없음/거부 — 원인이 덧붙는다(401·403 구분 가능)
-    msg = run(base.LLMUnauthorized("API 키가 거부되었습니다(HTTP 403)"), "API 키를 먼저 저장하세요")
-    assert msg.endswith("— API 키가 거부되었습니다(HTTP 403)")
+    # 키 없음/거부 — 쉬운 문구, 원인(401·403 구분)은 tech
+    err = run(base.LLMUnauthorized("API 키가 거부되었습니다(HTTP 403)"), "API 키가 없거나 맞지 않습니다")
+    assert err.tech == "API 키가 거부되었습니다(HTTP 403)" and "HTTP" not in str(err)
     run("", "비었")
-    run(RuntimeError("HTTP 500 — boom"), "API 호출 실패 — HTTP 500 — boom")
+    err = run(RuntimeError("HTTP 500 — boom"), "외부 서비스에 요청하지 못했습니다")
+    assert err.tech == "RuntimeError: HTTP 500 — boom"
+    assert err.tech.i18n == {"tpl": "{0}: {1}", "args": ["RuntimeError", "HTTP 500 — boom"]}   # exc_tech
     # HTTP 경로 requests.Timeout(180s)은 시간 초과 문구로
-    run(requests.Timeout("read timed out"), f"{concept_gen.COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")
-    # own_transport(Anthropic) 어댑터의 시간 초과는 builtin TimeoutError — HTTP 경로와 같은 문구(API 호출 실패 아님)
-    msg = run(TimeoutError("Anthropic 요청 시간 초과"), f"{concept_gen.COMPLETE_TIMEOUT_S}초 안에 끝나지 않았습니다")
-    assert "API 호출 실패" not in msg
+    run(requests.Timeout("read timed out"), f"{concept_gen.COMPLETE_TIMEOUT_S}초 안에 만들지 못했습니다")
+    # own_transport(Anthropic) 어댑터의 시간 초과는 builtin TimeoutError — HTTP 경로와 같은 문구(요청 실패 아님)
+    err = run(TimeoutError("Anthropic 요청 시간 초과"), f"{concept_gen.COMPLETE_TIMEOUT_S}초 안에 만들지 못했습니다")
+    assert "요청하지 못했습니다" not in str(err)
 
 
 def test_generate_api_mode_requires_model_id(api_mode_cfg, monkeypatch):
     api_mode_cfg._apply({**api_mode_cfg.snapshot(), "API_MODEL": ""})
-    with pytest.raises(concept_gen.ConceptGenError, match="모델 ID"):
+    with pytest.raises(concept_gen.ConceptGenError, match="모델을 고르지 않았습니다"):
         asyncio.run(concept_gen.generate({}, _Sup(alive=False), _Bus()))
 
 

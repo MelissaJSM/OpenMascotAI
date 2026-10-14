@@ -49,14 +49,20 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 
         요청 본문: {"character_name": str, "user_name": str, "profile": {...}}
         저장은 하지 않는다 — 결과는 UI가 컨셉 칸에 채우고 사용자가 검토 후 저장한다.
+        실패: 400 {detail, detail_i18n(쉬운 문구), tech, tech_i18n('▸ 자세히' 원문)}, 409는 같은 모양 + code
+        ("server_running": 서버가 켜져 있다 — 웹이 [서버 잠시 멈추기]를 붙인다, "busy": 이미 만드는 중).
         """
         try:
             result = await concept_gen.generate(data or {}, ctx.supervisor, ctx.bus)
         except concept_gen.ConceptGenBusy as e:
-            # {"detail", "detail_i18n"} — HTTPException과 같은 detail에 템플릿을 덧붙인다(웹 tErr가 번역)
-            return JSONResponse(status_code=409, content=ui_msgs([ui_value("msg", exc_text(e))]))
+            # {"detail", "detail_i18n"} — HTTPException과 같은 detail에 템플릿을 덧붙인다(웹 tErr가 번역). code는 웹이 바로 가기를
+            # 고르는 값(server_running → [서버 잠시 멈추기]), tech(+tech_i18n)는 '▸ 자세히' 원문(스펙 2026-10-13
+            # control-panel-ui §4-5)
+            return JSONResponse(status_code=409, content={**ui_msgs([ui_value("msg", exc_text(e))]), "code": e.code,
+                                                          **ui_value("tech", e.tech)})
         except concept_gen.ConceptGenError as e:
-            return JSONResponse(status_code=400, content=ui_msgs([ui_value("msg", exc_text(e))]))
+            return JSONResponse(status_code=400, content={**ui_msgs([ui_value("msg", exc_text(e))]),
+                                                          **ui_value("tech", e.tech)})
         return {"ok": True, **result}
 
     # ── 캐릭터 프로필 (보고서 F16 1단계) ─────────────────────────────────
