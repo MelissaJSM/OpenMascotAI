@@ -18,7 +18,7 @@ from Core.runtime.ui_text import UiText, exc_tech
 # 흔한 키 모양(sk-…·xai-…·AIza…), 가린 키의 되비춤(영숫자 2자 이상 + *** + 영숫자 2자 이상 — xAI "xa***Ab").
 # 연결 오류 메시지는 요청 경로·쿼리를 그대로 싣는다.
 _KEY_TRACE = re.compile(r"header value|bearer\s|x-api-key|[?&][\w.-]*(?:key|token|secret)[\w.-]*=|\b(?:sk|xai)-\w|\bAIza\w"
-                        r"|[A-Za-z0-9]{2,}\*{3,}[A-Za-z0-9]{2,}",
+                        r"|(?<![A-Za-z0-9])[A-Za-z0-9]{2,}\*{3,}[A-Za-z0-9]{2,}",   # 앞을 막아 긴 영숫자 줄에서도 선형
                         re.IGNORECASE)
 
 
