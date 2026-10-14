@@ -86,6 +86,7 @@ def test_connection_test_without_key(tmp_path, monkeypatch):
     r = c.post("/api/llm/test", json={"preset": "openai", "base_url": ""})
     assert r.json()["ok"] is False and "키" in r.json()["error"]
     assert r.json()["error_i18n"] is None      # 고정 문구 — 웹 tMsg가 error 원문으로 번역
+    assert r.json()["error_code"] == "no_key" and r.json()["tech"] == ""
 
 
 def test_connection_test_unauthorized(tmp_path, monkeypatch):
@@ -94,7 +95,9 @@ def test_connection_test_unauthorized(tmp_path, monkeypatch):
     def boom(self): raise PermissionError("API 키 거부(HTTP 401)")
     monkeypatch.setattr("Core.llm.providers.openai_compat.OpenAICompatProvider.list_models", boom)
     r = c.post("/api/llm/test", json={"preset": "openai", "base_url": ""})
-    assert r.json()["ok"] is False and "401" in r.json()["error"]
+    body = r.json()
+    assert body["ok"] is False and body["error_code"] == "key_rejected"
+    assert "401" not in body["error"] and "401" in body["tech"]          # 상태 번호는 '▸ 자세히' 원문에만
 
 
 def test_config_put_rejects_custom_without_base_url(tmp_path, monkeypatch):
@@ -201,7 +204,80 @@ def test_connection_test_refuses_unsafe_base_url_without_sending_the_key(tmp_pat
                         lambda self: called.append("anthropic") or ["m"])
     r = c.post("/api/llm/test", json={"preset": preset, "base_url": base_url}).json()
     assert r["ok"] is False and r["models"] == [] and r["error"]
+    assert r["error_code"] == "address" and r["tech"].startswith("API 설정")    # 저장 검사 문구는 원문으로
     assert called == []
+
+
+@pytest.mark.parametrize("exc_name,code", [
+    ("timeout", "timeout"), ("connection", "network"), ("http", "service_error"), ("json", "bad_response"),
+])
+def test_connection_test_classifies_failures_plainly(tmp_path, monkeypatch, exc_name, code):
+    """연결 확인 실패는 서비스 예외 원문 대신 쉬운 분류(error_code·error) — 원문은 tech로(스펙 2026-10-13 control-panel-ui §6-2)."""
+    import requests
+    exc = {"timeout": requests.exceptions.ReadTimeout("read timed out"),
+           "connection": ConnectionError("refused"),
+           "http": RuntimeError("HTTP 500"),
+           "json": RuntimeError("응답이 JSON이 아닙니다 — base_url을 확인하세요")}[exc_name]
+    c = make_client(tmp_path, monkeypatch)
+    secrets.set_api_key("openai", "k")
+
+    def boom(self):
+        raise exc
+    monkeypatch.setattr("Core.llm.providers.openai_compat.OpenAICompatProvider.list_models", boom)
+    body = c.post("/api/llm/test", json={"preset": "openai", "base_url": ""}).json()
+    assert body["ok"] is False and body["models"] == [] and body["error_code"] == code
+    assert str(exc) in body["tech"] and str(exc) not in body["error"]
+
+
+@pytest.mark.parametrize("failure,code", [
+    ("HTTP 400", "key_rejected"),          # Gemini·xAI는 틀린 키를 400으로 답한다 — GET /models에는 키 말고 보내는 값이 없다
+    ("HTTP 404", "address"),               # 주소의 경로가 틀렸다(예: 끝의 /v1이 빠짐)
+    ("HTTP 402", "quota"), ("HTTP 429", "quota"),
+    ("HTTP 503", "service_error"),
+    ("unencodable key", "key_rejected"),   # 헤더에 실을 수 없는 글자(한글 등)가 든 키
+])
+def test_connection_test_picks_advice_by_status_and_key_shape(tmp_path, monkeypatch, failure, code):
+    """HTTP 상태 번호와 키 모양 오류로 할 일이 맞는 쉬운 사유를 고른다 — 번호·예외 원문은 tech에만(스펙 2026-10-13 §6-2)."""
+    exc = (UnicodeEncodeError("latin-1", "sk-키", 3, 4, "ordinal not in range(256)") if failure == "unencodable key"
+           else RuntimeError(failure))      # 프로바이더 list_models는 비200을 RuntimeError("HTTP nnn")로 올린다
+    c = make_client(tmp_path, monkeypatch)
+    secrets.set_api_key("openai", "k")
+
+    def boom(self):
+        raise exc
+    monkeypatch.setattr("Core.llm.providers.openai_compat.OpenAICompatProvider.list_models", boom)
+    body = c.post("/api/llm/test", json={"preset": "openai", "base_url": ""}).json()
+    assert body["ok"] is False and body["models"] == [] and body["error_code"] == code
+    assert str(exc) in body["tech"] and str(exc) not in body["error"]
+
+
+@pytest.mark.parametrize("failure,code", [
+    ("header", "key_rejected"),     # 예전에 저장된 공백 섞인 키 — requests InvalidHeader가 헤더 값(Bearer 키)을 되비춘다
+    ("query", "network"),           # 주소 쿼리에 넣은 키 — 연결 오류가 요청 경로·쿼리를 되비춘다
+    ("echo", "service_error"),      # 모양을 모르는 키라도 저장된 키가 그대로 보이면 가린다
+])
+def test_connection_test_never_puts_a_key_into_tech(tmp_path, monkeypatch, failure, code):
+    """키나 그 조각이 보이는 예외 메시지는 '▸ 자세히'(tech)에도 싣지 않는다 — 예외 이름만 남긴다."""
+    import requests
+    key = "zzPLAINsecret42"
+    exc = {"header": requests.exceptions.InvalidHeader(
+               "Invalid leading whitespace, reserved character(s), or return character(s) in header value: "
+               f"'Bearer {key}'"),
+           "query": requests.exceptions.ConnectionError(
+               "HTTPSConnectionPool(host='api.openai.com', port=443): Max retries exceeded with url: "
+               "/v1?key=AIzaOTHERsecret77/models"),
+           "echo": RuntimeError(f"upstream refused {key}")}[failure]
+    c = make_client(tmp_path, monkeypatch)
+    secrets.set_api_key("openai", key)
+
+    def boom(self):
+        raise exc
+    monkeypatch.setattr("Core.llm.providers.openai_compat.OpenAICompatProvider.list_models", boom)
+    r = c.post("/api/llm/test", json={"preset": "openai", "base_url": ""})
+    body = r.json()
+    assert body["ok"] is False and body["error_code"] == code
+    assert body["tech"] == type(exc).__name__ and body["tech_i18n"] is None
+    assert "secret" not in r.text.lower()
 
 
 def test_config_put_rejects_api_mode_without_model(tmp_path, monkeypatch):

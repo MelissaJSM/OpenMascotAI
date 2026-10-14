@@ -3,12 +3,20 @@
 # LLM API 모드 보조 라우트(스펙 2026-09-10 §3-2·§7-2): 프리셋 목록, API 키 저장/삭제(재시작 없음),
 # 연결 테스트(GET /models → 모델 목록). 키는 절대 응답에 싣지 않는다 — 힌트(뒤 4자)만.
 # 연결 테스트는 저장과 같은 base_url 검사(config_service.api_base_url_problem)를 먼저 통과해야 저장된 키로 요청한다.
+# 실패는 쉬운 분류(error_code·error)로 답하고 서비스 예외 원문은 tech로 싣는다(스펙 2026-10-13 control-panel-ui §4-1·§6-2).
+# error_code — 웹이 도움말·바로 가기를 고를 열쇠이고 외부 서비스 호출 실패에 두루 쓴다(코드를 더할 수는 있어도 있는 코드의
+# 뜻은 바꾸지 않는다): address 주소(저장 검사에 걸림·404) · no_key 저장된 키 없음 · key_rejected 키 거부(401·403·400·헤더에
+# 실을 수 없는 키) · quota 사용 한도·잔액(402·429) · timeout 제때 답 없음 · network 연결 실패 · bad_response 알아볼 수 없는 답 ·
+# service_error 그 밖의 서비스 오류(5xx 등). tech에는 키나 그 조각을 싣지 않는다(_key_safe_tech).
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 LLM 탭 API 모드 카드(tabs/llm/api_view.js).
 # 키 저장소는 Core/runtime/secrets.py, 프리셋 표는 Core/llm/providers/presets.py.
 # EN: /api/llm/presets, PUT/DELETE /api/llm/api-key, POST /api/llm/test — API-mode helpers for the web
-#     LLM tab. Keys go through secrets.py and never appear in responses (masked hint only).
+#     LLM tab. Keys go through secrets.py and never appear in responses (masked hint only). A failed connection test
+#     answers with a plain reason (error) and a stable error_code (address, no_key, key_rejected, quota, timeout, network,
+#     bad_response, service_error); the raw cause goes to tech, never with the key in it.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
+import re
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
@@ -18,7 +26,7 @@ from Core.llm.providers import presets
 from Core.manager import config_service
 from Core.manager.context import ManagerContext
 from Core.runtime import secrets
-from Core.runtime.ui_text import exc_text, ui_fields, ui_msgs, ui_str, ui_value
+from Core.runtime.ui_text import exc_tech, exc_text, ui_fields, ui_msgs, ui_str, ui_value
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
@@ -70,10 +78,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             return _bad_preset(preset)
         base_url = str((data or {}).get("base_url") or "")
         problem = await asyncio.to_thread(config_service.api_base_url_problem, preset, base_url, "error")
-        if problem:
-            return {"ok": False, "models": [], **problem}
+        if problem:      # 저장 검사와 같은 base_url 문구는 원문(tech·tech_i18n)으로, 기본 화면에는 쉬운 사유
+            return {**_test_failure("address", ""), "tech": problem["error"], "tech_i18n": problem["error_i18n"]}
         if not secrets.has_api_key(presets.key_preset_for(preset)):
-            return {"ok": False, "models": [], **ui_fields("error", "이 프리셋의 API 키가 없습니다 — 먼저 저장하세요")}
+            return _test_failure("no_key", "")
         if presets.kind_for(preset) == "anthropic":
             from Core.llm.providers.anthropic_native import AnthropicProvider as provider_cls
         else:
@@ -82,9 +90,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         try:
             models = await asyncio.wait_for(asyncio.to_thread(provider.list_models), timeout=15.0)
         except asyncio.TimeoutError:
-            return {"ok": False, "models": [], **ui_fields("error", "{0}초 안에 응답이 없습니다 — base_url·네트워크를 확인하세요", 15)}
-        except Exception as e:      # noqa: BLE001 — 사유를 그대로 보여준다
-            return {"ok": False, "models": [], **ui_value("error", exc_text(e))}
+            return _test_failure("timeout", "no response within 15 s")
+        except Exception as e:      # noqa: BLE001 — 쉬운 분류 + 원문(tech — 키 흔적이 보이면 예외 이름만)
+            key = secrets.get_api_key(presets.key_preset_for(preset))
+            return _test_failure(_failure_code(e), _key_safe_tech(e, key))
         return {"ok": True, "models": models, "error": None, "error_i18n": None}
 
     return router
@@ -93,3 +102,78 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 def _bad_preset(preset: str) -> JSONResponse:
     """400 {"detail", "detail_i18n"} — HTTPException(400, 문구)와 같은 detail에 템플릿을 덧붙인다(웹 tErr)."""
     return JSONResponse(status_code=400, content=ui_msgs([ui_fields("msg", "알 수 없는 프리셋: {0}", preset)]))
+
+
+# 연결 확인 실패 분류 → 기본 화면에 보일 쉬운 사유(웹 api_view.js "실패: {0}"). error_code는 웹이 도움말·바로 가기를 고를 열쇠다
+# (코드 목록과 뜻은 머리 주석). 주소 칸(base_url)은 고급 전용이라 가는 길('고급 설정 보기'를 켜고)까지 말한다.
+_TEST_FAILURES = {
+    "address": ui_str("외부 서비스 주소가 올바르지 않습니다 — '고급 설정 보기'를 켜고 주소 칸을 확인하세요"),
+    "no_key": ui_str("API 키가 저장돼 있지 않습니다 — 키를 넣어 저장한 뒤 다시 확인하세요"),
+    "key_rejected": ui_str("서비스가 API 키를 받아들이지 않았습니다 — 키를 다시 확인하세요"),
+    "quota": ui_str("서비스 사용 한도에 걸렸습니다 — 잠시 뒤 다시 시도하고, 계속되면 서비스 계정의 잔액과 사용 한도를 확인하세요"),
+    "timeout": ui_str("서비스가 제때 답하지 않았습니다 — 인터넷 연결을 확인하고 잠시 뒤 다시 시도하세요"),
+    "network": ui_str("서비스에 연결하지 못했습니다 — 인터넷 연결과 주소를 확인하세요"),
+    "bad_response": ui_str("서비스가 알아볼 수 없는 답을 보냈습니다 — 고른 서비스와 주소가 맞는지 확인하세요"),
+    "service_error": ui_str("서비스에서 오류가 났습니다 — 잠시 뒤 다시 시도하세요"),
+}
+
+
+def _test_failure(code: str, tech) -> dict:
+    """연결 확인 실패 응답 — {"ok": False, "models": [], "error_code", "error"(쉬운 사유)·error_i18n, "tech"(원문)·tech_i18n}."""
+    return {"ok": False, "models": [], "error_code": code, **ui_value("error", _TEST_FAILURES[code]),
+            **ui_value("tech", tech)}
+
+
+def _failure_code(exc: BaseException) -> str:
+    """list_models 예외 → 실패 분류. GET /models라 요청에 실리는 값은 주소와 키뿐이다.
+
+    키 거부: 401·403(PermissionError), 틀린 키를 400으로 답하는 서비스(Gemini·xAI), 헤더에 실을 수 없는 키(예전에 저장된 공백
+    섞인 키 → requests InvalidHeader, 한글 같은 글자 → UnicodeEncodeError). 그다음 시간 초과·연결 실패. 프로바이더가 올린
+    RuntimeError("HTTP nnn")의 404는 주소의 경로(예: 끝의 /v1이 빠짐), 402·429는 사용 한도·잔액. JSON이 아닌 응답(프로바이더
+    문구)은 bad_response, 나머지(HTTP 5xx 등)는 서비스 오류."""
+    import requests            # 프로바이더가 이미 불러온 뒤다(관리 서버 지연 import 원칙 — 모듈 머리에 두지 않는다)
+    if isinstance(exc, (PermissionError, requests.exceptions.InvalidHeader, UnicodeEncodeError)):
+        return "key_rejected"
+    if isinstance(exc, (requests.exceptions.Timeout, TimeoutError)):
+        return "timeout"
+    if isinstance(exc, (requests.exceptions.ConnectionError, ConnectionError)):
+        return "network"
+    status = _http_status(exc)
+    if status in (400, 401, 403):
+        return "key_rejected"
+    if status == 404:
+        return "address"
+    if status in (402, 429):
+        return "quota"
+    if "JSON" in str(exc):
+        return "bad_response"
+    return "service_error"
+
+
+_HTTP_STATUS = re.compile(r"HTTP (\d{3})")
+
+
+def _http_status(exc: BaseException) -> int | None:
+    """예외의 HTTP 상태 번호 — e.response.status_code(requests HTTPError 등), 아니면 프로바이더 list_models가 비200에 올리는
+    RuntimeError("HTTP nnn") 문구 그대로일 때. 없으면 None."""
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    if isinstance(status, int):
+        return status
+    m = _HTTP_STATUS.fullmatch(str(exc))
+    return int(m.group(1)) if m else None
+
+
+# 키 흔적 — 헤더 값을 되비추는 오류(requests InvalidHeader "… header value: 'Bearer …'"), 주소 쿼리에 넣은 키(?key=…),
+# 흔한 키 모양(sk-…·xai-…·AIza…). 연결 오류 메시지는 요청 경로·쿼리를 그대로 싣는다.
+_KEY_TRACE = re.compile(r"header value|bearer\s|x-api-key|[?&][\w.-]*(?:key|token|secret)[\w.-]*=|\b(?:sk|xai)-\w|\bAIza\w",
+                        re.IGNORECASE)
+
+
+def _key_safe_tech(exc: BaseException, key) -> str:
+    """예외 → tech 원문(exc_tech — HTTP 오류는 상태 번호만, 우리 문장은 템플릿째). 메시지에 키 흔적(저장된 키나 6자 이상
+    조각·_KEY_TRACE)이 보이면 메시지를 버리고 예외 이름만 돌려준다 — 키는 '▸ 자세히'에도, 템플릿 인자로도 싣지 않는다."""
+    tech = exc_tech(exc)
+    seen = f"{tech} {getattr(tech, 'i18n', '')}"     # 템플릿까지 — 자리표시자에 안 쓰인 인자도 tech_i18n으로 나간다
+    if _KEY_TRACE.search(seen) or any(len(p) >= 6 and p in seen for p in str(key or "").split()):
+        return type(exc).__name__
+    return tech
