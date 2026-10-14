@@ -47,7 +47,7 @@ from Core.manager.update import feed, journal, manifest as mf
 from Core.manager.update.applier import LOCK_NAME, lock_pid, pid_alive
 from Core.manager.update.semver import SemVer
 from Core.runtime.process_utils import pid_started_after
-from Core.runtime.ui_text import UiText, exc_text, ui_fields, ui_of, ui_text
+from Core.runtime.ui_text import UiText, exc_text, tech_value, ui_fields, ui_text
 
 logger = logging.getLogger("system.manager.update")
 # downloads.jobs 키 — 웹 라이브러리 탭 진행률 카드·/api/downloads/{key}/cancel이 이 이름으로 잡을 찾는다.
@@ -66,6 +66,25 @@ _CHECK_FAILURE_LOG = {
     "rate_limited": "GitHub 요청 한도를 넘었습니다 — 잠시 뒤(길어도 1시간) 다시 확인하세요",   # loc-ignore — 로그
     "network": "GitHub에 연결하지 못했습니다 — 인터넷 연결을 확인하세요(오프라인으로 쓰는 중이면 무시해도 됩니다)",   # loc-ignore — 로그
 }
+# 실패 코드 → 기본 화면에 보일 쉬운 사유(진행 카드 상태 줄·[지금 업데이트] 거부 알림 — 스펙 2026-10-13 control-panel-ui
+# §4-8·§6-2). disk_full·permission은 웹 update.js ERROR_TEXT와 같은 원문(번역 키를 함께 쓴다). 예외 원문은 status.error와
+# 잡의 tech에만 남는다.
+_FAILURE_TEXT = {
+    "no_release": ui_text("아직 올라온 새 버전이 없습니다"),
+    "rate_limited": ui_text("새 버전 확인 요청이 너무 많았습니다 — 잠시 뒤(길어도 1시간) 다시 시도하세요"),
+    "network": ui_text("인터넷에 연결하지 못했습니다 — 연결을 확인하세요"),
+    "disk_full": ui_text("저장 공간이 부족합니다 — 서버 폴더가 있는 드라이브의 공간을 비운 뒤 다시 시도하세요"),
+    "permission": ui_text("서버 폴더에 쓸 권한이 없습니다 — 폴더 권한을 확인하거나 다른 위치에 설치하세요"),
+    "verify_failed": ui_text("받은 파일이 올바르지 않습니다 — 다시 시도하세요"),
+    "unknown": ui_text("알 수 없는 문제로 멈췄습니다 — 기록·진단 탭의 서버 기록을 확인하세요"),
+}
+
+
+def failure_text(code) -> UiText:
+    """실패 코드 → 쉬운 사유(_FAILURE_TEXT) — 표에 없는 코드는 unknown."""
+    return _FAILURE_TEXT.get(code) or _FAILURE_TEXT["unknown"]
+
+
 # 연결 자체가 안 된 예외 — 피드 조회(urllib)·자산 다운로드(httpx)·소켓. HTTP 상태가 있는 오류(HTTPError·
 # HTTPStatusError)는 연결은 된 것이라 _http_status로 먼저 가른다(HTTPError는 URLError의 하위다).
 _NETWORK_ERRORS = (urllib.error.URLError, ConnectionError, TimeoutError, socket.gaierror, socket.herror,
@@ -246,25 +265,29 @@ class UpdateService:
         """
         with self._lock:
             if self.status["phase"] in BUSY_PHASES or self.job.running:
-                return False, ui_text("이미 진행 중")
+                return False, ui_text("이미 업데이트를 진행하고 있습니다")
             if self.applier_running():
-                return False, ui_text("적용기가 아직 실행 중입니다")
+                return False, ui_text("지난 업데이트를 아직 적용하고 있습니다 — 잠시 뒤 다시 시도하세요")
             if journal.pending(self.update_dir):
                 rec = journal.recover(self.root, self.update_dir)
                 if rec is not None:
                     self._note_recovery(rec)
                     if rec.failed:
-                        return False, ui_text("지난 업데이트의 복구가 끝나지 않았습니다 — 되돌리지 못한 파일이 있습니다"
-                                              "(System 로그 참고). 관리 패널을 다시 시작하면 다시 시도합니다")
+                        return False, ui_text("지난 업데이트를 되돌리지 못한 파일이 있습니다 — 관리 패널을 다시 시작하면 "
+                                              "다시 시도합니다(자세한 내용은 기록·진단 탭의 서버 기록)")
             if self._info is None:
                 self.check()
             if self._info is None:
-                # _set이 error를 평문+error_i18n으로 나눠 두므로 ui_of로 템플릿을 되살린다(409 detail_i18n)
-                return False, ui_of(self.status, "error") or ui_text("최신 버전입니다 — 적용할 업데이트가 없습니다")
+                # 확인이 실패했으면 그 오류 코드의 쉬운 사유(예외 원문은 status.error — 웹 툴팁), 아니면 최신 버전이다(409 detail_i18n)
+                if self.status.get("error"):
+                    return False, ui_text("새 버전 정보를 가져오지 못했습니다 — {0}",
+                                          failure_text(self.status.get("error_code")))
+                return False, ui_text("최신 버전입니다 — 적용할 업데이트가 없습니다")
             url, override = feed.feed_url(self.env)
             for u in (self._info.zip_url, self._info.sha_url):
                 if u and not feed.url_allowed(u, override):
-                    return False, ui_text("허용되지 않는 자산 URL 스킴: {0}", u)
+                    logger.warning(f"[업데이트] 허용되지 않는 자산 주소라 받지 않습니다: {u}")
+                    return False, ui_text("업데이트 파일 주소가 안전하지 않아 받지 않았습니다")
             self._pending = self._info
             shutil.rmtree(self.update_dir, ignore_errors=True)
             os.makedirs(self.update_dir, exist_ok=True)
@@ -321,7 +344,7 @@ class UpdateService:
         try:
             self._check_cancel()
             if info and info.sha_url:
-                job.report(**ui_fields("status_text", "상태: 검증 중(sha256)..."))
+                job.report(**ui_fields("status_text", "상태: 받은 파일 확인 중..."))
                 expected = self._first_token(self._fetch_text(info.sha_url))
                 if not expected or len(expected) != 64:
                     raise RuntimeError(ui_text("sha256 사이드카 형식 오류"))
@@ -329,7 +352,7 @@ class UpdateService:
                 if mf.sha256_file(archive_path) != expected:
                     raise RuntimeError(ui_text("sha256 불일치"))
             self._check_cancel()
-            job.report(**ui_fields("status_text", "상태: 압축 해제 중..."))
+            job.report(**ui_fields("status_text", "상태: 압축 푸는 중..."))
             self._extract(archive_path, self.stage_dir)
             self._check_cancel()
             m = mf.load(os.path.join(self.stage_dir, mf.MANIFEST_NAME))
@@ -370,8 +393,10 @@ class UpdateService:
             if code not in ("network", "disk_full", "permission"):
                 code = "verify_failed"
             self._set(phase="failed", error=ui_text("{0}: {1}", type(e).__name__, exc_text(e)), error_code=code)
-            job.report(done=False, error=type(e).__name__, error_code=code,
-                       **ui_fields("status_text", "상태: 실패 — {0}", exc_text(e)))
+            # 진행 카드 상태 줄은 코드별 쉬운 사유(failure_text), 예외 원문은 status.error(웹 툴팁)와 잡의 tech('▸ 자세히') —
+            # tech_value는 우리 검증 사유(ui_text)를 템플릿째 실어 tech_i18n으로 번역되게 한다(다운로드 잡의 tech와 같은 모양).
+            job.report(done=False, error=type(e).__name__, error_code=code, **tech_value(e),
+                       **ui_fields("status_text", "상태: 실패 — {0}", failure_text(code)))
 
     def launch_applier(self) -> bool:
         """Supervisor.stop 뒤 호출(app.py). 적용기를 분리 프로세스로 띄운다. True면 호출부가 shutdown을 진행한다."""

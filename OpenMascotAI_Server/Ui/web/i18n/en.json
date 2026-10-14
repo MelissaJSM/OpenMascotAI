@@ -3401,6 +3401,11 @@
       "ctx": ""
     },
     {
+      "ko": "받은 파일이 올바르지 않습니다 — 다시 시도하세요",
+      "en": "The downloaded file is not valid - please try again",
+      "ctx": ""
+    },
+    {
       "ko": "방금 접속",
       "en": "connected just now",
       "ctx": ""
@@ -3686,11 +3691,6 @@
       "ctx": ""
     },
     {
-      "ko": "상태: 검증 중(sha256)...",
-      "en": "Status: verifying (sha256)...",
-      "ctx": ""
-    },
-    {
       "ko": "상태: 권한 없음 — 폴더 쓰기 권한을 확인하세요",
       "en": "Status: permission denied - check write access to the folder",
       "ctx": ""
@@ -3783,11 +3783,6 @@
     {
       "ko": "상태: 압축 푸는 중... ({0}/{1})",
       "en": "Status: unpacking... ({0}/{1})",
-      "ctx": ""
-    },
-    {
-      "ko": "상태: 압축 해제 중...",
-      "en": "Status: extracting...",
       "ctx": ""
     },
     {
@@ -3943,6 +3938,16 @@
     {
       "ko": "새 버전",
       "en": "New version",
+      "ctx": ""
+    },
+    {
+      "ko": "새 버전 정보를 가져오지 못했습니다 — {0}",
+      "en": "Couldn't get the new version information - {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "새 버전 확인 요청이 너무 많았습니다 — 잠시 뒤(길어도 1시간) 다시 시도하세요",
+      "en": "Too many update checks - try again a little later (within an hour at most)",
       "ctx": ""
     },
     {
@@ -4461,6 +4466,11 @@
       "ctx": ""
     },
     {
+      "ko": "아직 올라온 새 버전이 없습니다",
+      "en": "No new version has been released yet",
+      "ctx": ""
+    },
+    {
       "ko": "아직 저장되지 않은 선택입니다 — 설정 적용을 누르면 반영됩니다",
       "en": "Not saved yet - press Apply settings to take effect",
       "ctx": ""
@@ -4493,6 +4503,11 @@
     {
       "ko": "알 수 없는 기기",
       "en": "unknown device",
+      "ctx": ""
+    },
+    {
+      "ko": "알 수 없는 문제로 멈췄습니다 — 기록·진단 탭의 서버 기록을 확인하세요",
+      "en": "Stopped because of an unknown problem - check the server log on the Logs & diagnostics tab",
       "ctx": ""
     },
     {
@@ -4573,6 +4588,11 @@
     {
       "ko": "업데이트 탭",
       "en": "Updates tab",
+      "ctx": ""
+    },
+    {
+      "ko": "업데이트 파일 주소가 안전하지 않아 받지 않았습니다",
+      "en": "The update file address is not safe, so it was not downloaded",
       "ctx": ""
     },
     {
@@ -4961,6 +4981,11 @@
       "ctx": ""
     },
     {
+      "ko": "이미 업데이트를 진행하고 있습니다",
+      "en": "An update is already in progress",
+      "ctx": ""
+    },
+    {
       "ko": "이미 원래 설정입니다",
       "en": "Already on the previous settings",
       "ctx": ""
@@ -4968,11 +4993,6 @@
     {
       "ko": "이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)",
       "en": "Already on low VRAM settings (TTS on CPU or off · emotion analysis on CPU · speech recognition off)",
-      "ctx": ""
-    },
-    {
-      "ko": "이미 진행 중",
-      "en": "Already in progress",
       "ctx": ""
     },
     {
@@ -5033,6 +5053,11 @@
     {
       "ko": "인적사항",
       "en": "Personal info",
+      "ctx": ""
+    },
+    {
+      "ko": "인터넷에 연결하지 못했습니다 — 연결을 확인하세요",
+      "en": "Couldn't connect to the internet - check your connection",
       "ctx": ""
     },
     {
@@ -5298,11 +5323,6 @@
     {
       "ko": "적용기 기동 실패: {0}",
       "en": "Couldn't start the updater: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "적용기가 아직 실행 중입니다",
-      "en": "The updater is still running",
       "ctx": ""
     },
     {
@@ -5591,8 +5611,13 @@
       "ctx": ""
     },
     {
-      "ko": "지난 업데이트의 복구가 끝나지 않았습니다 — 되돌리지 못한 파일이 있습니다(System 로그 참고). 관리 패널을 다시 시작하면 다시 시도합니다",
-      "en": "Recovery from the last update isn't finished - some files couldn't be restored (see the System log). Restarting the control panel tries again",
+      "ko": "지난 업데이트를 되돌리지 못한 파일이 있습니다 — 관리 패널을 다시 시작하면 다시 시도합니다(자세한 내용은 기록·진단 탭의 서버 기록)",
+      "en": "Some files from the last update could not be rolled back - restarting the control panel tries again (details in the server log on the Logs & diagnostics tab)",
+      "ctx": ""
+    },
+    {
+      "ko": "지난 업데이트를 아직 적용하고 있습니다 — 잠시 뒤 다시 시도하세요",
+      "en": "The last update is still being applied - try again in a moment",
       "ctx": ""
     },
     {
@@ -6598,11 +6623,6 @@
     {
       "ko": "행 조회 요청 실패: {0}",
       "en": "Row load request failed: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "허용되지 않는 자산 URL 스킴: {0}",
-      "en": "Asset URL scheme not allowed: {0}",
       "ctx": ""
     },
     {

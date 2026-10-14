@@ -139,16 +139,18 @@ def test_start_apply_refuses_while_busy_or_not_newer(tmp_path, monkeypatch):
 
 
 def test_start_apply_after_failed_check_keeps_error_template(tmp_path, monkeypatch):
-    """확인 실패 뒤 적용 거부 사유는 _set이 벗긴 평문이 아니라 템플릿을 든 UiText — 409 detail_i18n으로 번역된다."""
+    """확인 실패 뒤 적용 거부 사유는 예외 원문이 아니라 오류 코드의 쉬운 사유를 든 템플릿(UiText) — 409 detail_i18n으로
+    번역된다. 예외 원문은 status.error(웹 툴팁·'▸ 자세히')에 그대로 남는다(스펙 2026-10-13 control-panel-ui §6-2)."""
     from Core.runtime.ui_text import UiText, ui_msgs, ui_text, ui_value
 
     svc, _, _, _ = _service(tmp_path, monkeypatch)
     err = ui_text("허용되지 않는 피드 URL 스킴")
     monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: (_ for _ in ()).throw(RuntimeError(err)))
     ok, reason = svc.start_apply()
-    expected = {"tpl": "{0}: {1}", "args": ["RuntimeError", {"tpl": "허용되지 않는 피드 URL 스킴", "args": []}]}
-    assert not ok and reason == "RuntimeError: 허용되지 않는 피드 URL 스킴"
-    assert isinstance(reason, UiText) and reason.i18n == expected
+    expected = {"tpl": "새 버전 정보를 가져오지 못했습니다 — {0}",
+                "args": [{"tpl": "알 수 없는 문제로 멈췄습니다 — 기록·진단 탭의 서버 기록을 확인하세요", "args": []}]}
+    assert not ok and isinstance(reason, UiText) and reason.i18n == expected
+    assert svc.status["error"] == "RuntimeError: 허용되지 않는 피드 URL 스킴"
     body = ui_msgs([ui_value("msg", reason)])      # routes/update.py 409 본문
     assert body["detail_i18n"] == [expected]
 
@@ -173,7 +175,7 @@ def test_cleanup_and_apply_respect_live_applier_lock(tmp_path, monkeypatch):
     assert os.path.isdir(upd)
     monkeypatch.setattr(feed, "fetch_latest", lambda url, timeout=5.0: feed.ReleaseInfo("v1.2.6", "https://e/s.zip", "s.zip", 1, ""))
     ok, reason = svc.start_apply()
-    assert not ok and "적용기" in reason
+    assert not ok and "아직 적용하고 있습니다" in reason
     # pid가 죽었으면(또는 파일 손상) 잔재로 취급해 기존대로 지운다
     # service.py가 applier.pid_alive를 직접 import해 쓰므로(재사용) service_mod 쪽을 패치한다.
     monkeypatch.setattr(service_mod, "pid_alive", lambda pid: False)
@@ -305,7 +307,7 @@ def test_start_apply_retries_pending_restore_before_wiping_update_dir(tmp_path, 
     svc, _, _, _ = _service(tmp_path, monkeypatch)
     _newer(monkeypatch, b"x")
     ok, reason = svc.start_apply()
-    assert not ok and "복구" in reason
+    assert not ok and "되돌리지 못한 파일" in reason
     assert os.path.isfile(os.path.join(upd, "backup", "Core", "a.py"))
     os.rmdir(os.path.join(root, "Core", "a.py"))             # 막던 것이 풀리면
     ok, reason = svc.start_apply()
@@ -398,7 +400,11 @@ def test_staging_failure_is_reported_on_job(tmp_path, monkeypatch):
     svc.run_job()
     last = svc.job.last
     assert last["done"] is False and last["error"] == "RuntimeError" and "실패" in last["status_text"]
-    assert last["status_text_i18n"] == {"tpl": "상태: 실패 — {0}", "args": [{"tpl": "sha256 불일치", "args": []}]}
+    assert last["status_text_i18n"] == {"tpl": "상태: 실패 — {0}",
+                                        "args": [{"tpl": "받은 파일이 올바르지 않습니다 — 다시 시도하세요", "args": []}]}
+    assert last["tech"] == "RuntimeError: sha256 불일치"            # 검증 사유 원문은 '▸ 자세히'로
+    # 우리 검증 사유는 템플릿째(tech_i18n) 실려 받는 쪽이 번역한다(ui_text.tech_value — 다운로드 잡의 tech와 같은 모양)
+    assert last["tech_i18n"] == {"tpl": "{0}: {1}", "args": ["RuntimeError", {"tpl": "sha256 불일치", "args": []}]}
 
 
 def test_fetch_text_reads_bounded(monkeypatch):
@@ -547,7 +553,7 @@ def test_start_apply_refuses_in_every_busy_phase_from_one_list(tmp_path, monkeyp
     for phase in service_mod.BUSY_PHASES:
         svc.status["phase"] = phase
         ok, reason = svc.start_apply()
-        assert not ok and "이미 진행 중" in reason, phase
+        assert not ok and "이미 업데이트를 진행하고 있습니다" in reason, phase
 
 
 def test_download_failure_is_coded_from_the_exception(tmp_path, monkeypatch):
@@ -680,3 +686,11 @@ def test_launch_applier_sets_applying_stage_and_failure_is_unknown(tmp_path, mon
     assert st["stage"] == "failed" and st["error_code"] == "unknown"
     svc.mark_failed("이벤트 루프 없음")
     assert svc.snapshot()["error_code"] == "unknown"
+
+
+def test_failure_text_covers_every_error_code():
+    """실패 코드마다 기본 화면용 쉬운 사유가 있다(스펙 2026-10-13 control-panel-ui §6-2) — 표에 없는 코드는 unknown."""
+    for code in service_mod.ERROR_CODES:
+        assert service_mod.failure_text(code) is service_mod._FAILURE_TEXT[code]
+    assert service_mod.failure_text("zzz") is service_mod._FAILURE_TEXT["unknown"]
+    assert service_mod.failure_text(None) is service_mod._FAILURE_TEXT["unknown"]

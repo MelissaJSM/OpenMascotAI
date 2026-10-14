@@ -126,6 +126,12 @@ BASIC_VIEW_FILES = {
         "{0}: 크기·해시 불일치", "필요 {0} 바이트, 남은 {1} 바이트", "리포에 없는 파일: {0}", "최신 릴리즈 URL을 얻지 못했습니다",
     },
     "Core/manager/downloads.py": set(),
+    # 업데이트 검증 단계 사유 — RuntimeError로 status.error(웹 툴팁)와 잡의 tech에만 실린다
+    "Core/manager/update/service.py": {
+        "sha256 불일치", "sha256 사이드카 형식 오류", "zip 경로 탈출: {0}", "zip 루트에 openmascotai.py 없음",
+        "매니페스트 검증 실패: {0}", "매니페스트 버전({0})이 릴리스 태그({1})와 다릅니다", "release-manifest.json 없음",
+        "안전하지 않은 zip 경로: {0}", "허용되지 않는 피드 URL 스킴", "적용할 업데이트 정보가 없습니다", "적용기 기동 실패: {0}",
+    },
 }
 BASIC_VIEW_ONLY: dict = {}
 

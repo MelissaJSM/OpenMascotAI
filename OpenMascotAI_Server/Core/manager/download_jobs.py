@@ -39,7 +39,7 @@ import Core.runtime.server_config as server_config
 from Core.LlamaCpp import binaries
 from Core.manager import verify_cache
 from Core.runtime import essential_check, fs_retry
-from Core.runtime.ui_text import exc_text, ui_fields, ui_str, ui_text, ui_value
+from Core.runtime.ui_text import exc_tech, ui_fields, ui_str, ui_text, ui_value
 # HTTP 헬퍼는 download_http.py에 있지만 여기 모듈 전역으로 다시 바인딩한다 — 잡 클래스가
 # bare 이름으로 호출하고, 테스트가 이 모듈의 이름(jobs.http_get_stream·free_bytes 등)을 monkeypatch한다.
 from Core.manager.download_http import (
@@ -80,15 +80,12 @@ def error_status(code: str, exc: BaseException) -> dict:
 
 
 def failure_reason(exc: BaseException) -> str:
-    """실패 사유 원문(로그와 잡의 tech) — HTTP 상태 오류는 상태 번호만(메시지에 서명 붙은 CDN 주소가 들어 있다),
-    DownloadError는 코드와 설명, 나머지는 예외 이름과 메시지. 우리 문장(ui_text로 만든 DownloadError 설명·RuntimeError
-    진단)은 템플릿을 든 UiText로 남겨 tech_i18n으로 번역되게 하고(exc_text), 남의 예외 메시지는 원문 그대로 인자로 싣는다."""
-    status = getattr(getattr(exc, "response", None), "status_code", None)
-    if isinstance(status, int):
-        return f"HTTP {status}"
+    """실패 사유 원문(로그와 잡의 tech) — DownloadError는 코드와 설명(우리 설명은 ui_text 템플릿째 남아 tech_i18n으로
+    번역된다), 나머지는 ui_text.exc_tech(HTTP 상태 오류는 상태 번호만 — 메시지에 서명 붙은 CDN 주소가 들어 있다, 그 밖은
+    예외 이름과 메시지 — 우리 RuntimeError 진단은 템플릿째, 남의 예외 메시지는 원문 그대로 인자로)."""
     if isinstance(exc, DownloadError):
         return ui_text("{0}: {1}", exc.code, exc.detail) if exc.detail else exc.code
-    return ui_text("{0}: {1}", type(exc).__name__, exc_text(exc)) if str(exc) else type(exc).__name__
+    return exc_tech(exc)
 
 
 def failure_tech(exc: BaseException) -> dict:

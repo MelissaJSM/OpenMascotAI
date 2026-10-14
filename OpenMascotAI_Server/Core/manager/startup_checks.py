@@ -60,18 +60,18 @@ def log_essential_check(gpus=None) -> None:
                     extra = f" ({r.detail})" if r.detail else ""
                     logger.warning(
                         f"[필수 파일] {r.label}: 누락{extra} — "
-                        f"라이브러리 탭 → 필수 파일에서 다운로드하세요.")
+                        f"다운로드 탭 → 필수 파일에서 받으세요.")
                 else:
                     logger.error(
                         f"[필수 파일] {r.label}: 손상 의심 ({r.detail}) — "
-                        f"필수 파일 탭에서 다시 다운로드하면 복구됩니다.")
+                        f"다운로드 탭 → 필수 파일에서 다시 받으면 복구됩니다.")
 
         # API 모드에서 쓰지 않는 항목이 빠졌거나 상했으면 — 막는 것이 아니므로 정보 줄로만(그 기능을 켤 때 받으면 된다)
         for r in results:
             if not in_use(r) and r.status in ("missing", "damaged"):
                 state = "누락" if r.status == "missing" else f"손상 의심 ({r.detail})"   # loc-ignore — 로그 문구
                 logger.info(f"[필수 파일] {r.label}: {state} — API 모드에서 지금은 쓰지 않습니다"
-                            f"(그 기능을 켤 때 라이브러리 탭 → 필수 파일에서 받으세요)")
+                            f"(그 기능을 켤 때 다운로드 탭 → 필수 파일에서 받으세요)")
 
         # 부가 안내: 비활성 항목의 경고(리눅스 ffmpeg 부재), 정상 항목의 잔재 알림.
         # CUDA는 선택 항목이라 건너뛴 사유(NVIDIA 없음/구 드라이버/미설치)가 정상 상태다 — INFO. API 모드에서 쓰지 않는 항목도 INFO.
@@ -127,8 +127,8 @@ def log_llamacpp_update_check() -> None:
                 continue
             if newest > current:
                 logger.warning(f"[업데이트] llama.cpp ({label}) 새 버전 {latest.build} 출시 "
-                               f"(현재 {installed.build}) — 라이브러리 탭 → 필수 파일에서 "
-                               f"다운로드하세요{note}")
+                               f"(현재 {installed.build}) — 다운로드 탭 → 필수 파일에서 "
+                               f"받으세요{note}")
             else:
                 # SUCCESS 레벨 — 로그창에서 초록 계열로 표시된다 (필수 파일 점검 요약과 동일)
                 logger.log(SUCCESS_LEVEL,

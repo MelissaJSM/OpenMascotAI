@@ -118,3 +118,39 @@ def test_ui_join_nests_each_item():
     v = ui_join("·", ["LLM", ui_text("감정분석")])
     assert v == "LLM·감정분석"
     assert v.i18n == {"tpl": "{0}·{1}", "args": [{"tpl": "LLM", "args": []}, {"tpl": "감정분석", "args": []}]}
+
+
+# ── 예외 → '▸ 자세히'(tech) 원문 — exc_tech·tech_value(스펙 2026-10-13 control-panel-ui §6-2) ─────────────────
+def test_exc_tech_keeps_our_template_and_passes_foreign_messages_through():
+    """우리 문장(ui_text 메시지)은 템플릿째 남아 받는 쪽이 번역하고, 남의 메시지는 원문 그대로 인자로 — 메시지가 비면 예외 이름만."""
+    from Core.runtime.ui_text import exc_tech
+    ours = exc_tech(RuntimeError(ui_text("이번 릴리즈({0})에 {1} 자산이 없습니다", "b1", "cudart")))
+    assert ours == "RuntimeError: 이번 릴리즈(b1)에 cudart 자산이 없습니다"
+    assert isinstance(ours, UiText) and ours.i18n == {"tpl": "{0}: {1}", "args": [
+        "RuntimeError", {"tpl": "이번 릴리즈({0})에 {1} 자산이 없습니다", "args": ["b1", "cudart"]}]}
+    foreign = exc_tech(OSError("dns"))
+    assert foreign == "OSError: dns" and foreign.i18n == {"tpl": "{0}: {1}", "args": ["OSError", "dns"]}
+    assert exc_tech(TimeoutError()) == "TimeoutError" and not isinstance(exc_tech(TimeoutError()), UiText)
+
+
+def test_exc_tech_gives_only_the_http_status():
+    """HTTP 상태가 붙은 예외(e.response.status_code)는 "HTTP {번호}"만 — 메시지에 든 서명 붙은 주소가 '▸ 자세히'로 새지 않게.
+    응답이 없는 상태 오류는 예외 이름과 메시지로."""
+    import httpx
+    from Core.runtime.ui_text import exc_tech
+    url = "https://cdn.example/a.zip?X-Amz-Signature=secret"
+    req = httpx.Request("GET", url)
+    e = httpx.HTTPStatusError(f"Client error '404 Not Found' for url '{url}'", request=req,
+                              response=httpx.Response(404, request=req))
+    assert exc_tech(e) == "HTTP 404" and not isinstance(exc_tech(e), UiText)
+    assert exc_tech(httpx.HTTPStatusError("404", request=None, response=None)) == "HTTPStatusError: 404"
+
+
+def test_tech_value_is_the_tech_field_pair():
+    """tech_value(e) = ui_value("tech", exc_tech(e)) — 응답·이벤트에 **tech_value(e)로 싣는다(tech_i18n은 템플릿 또는 None)."""
+    from Core.runtime.ui_text import tech_value
+    assert tech_value(RuntimeError(ui_text("sha256 불일치"))) == {
+        "tech": "RuntimeError: sha256 불일치",
+        "tech_i18n": {"tpl": "{0}: {1}", "args": ["RuntimeError", {"tpl": "sha256 불일치", "args": []}]}}
+    assert tech_value(TimeoutError()) == {"tech": "TimeoutError", "tech_i18n": None}
+    assert type(tech_value(ValueError("x"))["tech"]) is str          # JSON에는 평범한 문자열로
