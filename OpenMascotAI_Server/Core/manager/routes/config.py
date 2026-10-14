@@ -42,7 +42,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     async def get_config():
         """현재 설정 스냅샷 + API 키 유무/힌트 + GPU 설정 유효성 + 관리 패널 전용 키 목록을 돌려준다.
 
-        반환: {"config": 스냅샷(API_KEY_SET·API_KEY_HINT 포함), "gpu_valid": bool, "panel_only_keys": [키…]}.
+        반환: {"config": 스냅샷(API_KEY_SET·API_KEY_HINT·LAN_ADDRESSES 포함), "gpu_valid": bool, "panel_only_keys": [키…],
+        "defaults": {키: 기본값}, "defaults_ignore": [키…]}. defaults·defaults_ignore는 숨긴 값 알림용(스펙 2026-10-13 §7).
         panel_only_keys(보고서 F17)는 바뀌어도 재시작이 필요 없는 설정 키 — 웹이 [설정 적용] 전에 재시작 여부를 미리 안다.
         GPU 열거는 디스크·드라이버를 만지므로 스레드로 뺀다.
         """
@@ -65,7 +66,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         return {"config": data,
                 "gpu_valid": config_service.validate_gpu_config(
                     data.get("GPU_DEVICES", []), current),
-                "panel_only_keys": sorted(config_service.PANEL_ONLY_KEYS)}
+                "panel_only_keys": sorted(config_service.PANEL_ONLY_KEYS),
+                # 서버 설정 기본값과 비교에서 뺄 키 — 숨긴 값 알림(스펙 2026-10-13 control-panel-ui §7, 읽기 전용)
+                "defaults": await asyncio.to_thread(config_service.setting_defaults),
+                "defaults_ignore": list(config_service.DEFAULTS_IGNORE)}
 
     @router.put("/api/config")
     async def put_config(data: dict, defer_restart: bool = False):

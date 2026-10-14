@@ -180,6 +180,15 @@ def test_get_config_lists_the_panel_only_keys_for_the_web(tmp_path, monkeypatch)
     assert "panel_only_keys" not in body["config"]
 
 
+def test_get_config_carries_setting_defaults_and_the_keys_to_ignore(tmp_path, monkeypatch):
+    """숨긴 값 알림(스펙 2026-10-13 control-panel-ui §7)용 읽기 전용 표 — config 밖 최상위의 defaults·defaults_ignore."""
+    with make_client(tmp_path, monkeypatch) as c:
+        body = c.get("/api/config").json()
+    assert body["defaults"] == config_service.setting_defaults()
+    assert body["defaults_ignore"] == list(config_service.DEFAULTS_IGNORE)
+    assert "defaults" not in body["config"] and "defaults_ignore" not in body["config"]
+
+
 # ── 웹이 재시작을 묻지 않은 저장(W3) — ?defer_restart=1이면 저장만 하고 재시작은 웹이 물은 뒤로 미룬다 ────────────
 def test_deferred_put_saves_but_leaves_the_restart_to_the_panel(tmp_path, monkeypatch, running):
     """웹은 관리 전용 값만 바뀐 것 같으면 확인 없이 저장한다 — 그래도 서버 판정(기동 시점 설정·정규화)이 재시작을 요구하면

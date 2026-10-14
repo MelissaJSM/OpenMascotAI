@@ -356,3 +356,30 @@ def test_normalize_numbers_stores_numeric_strings_as_numbers():
     assert data["LLM_TEMPERATURE"] == 0.8 and type(data["LLM_TEMPERATURE"]) is float
     assert data["LLM_TOP_K"] == 40 and type(data["LLM_TOP_K"]) is int
     assert data["CPU_THREADS"] == "abc" and data["LOCATION"] == "C:/m"
+
+
+# ── 서버 설정 기본값(스펙 2026-10-13 control-panel-ui §7 숨긴 값 알림) ─────────────────────
+def test_setting_defaults_match_a_fresh_reset_row():
+    """기본값은 '서버 설정 처음으로'가 만드는 DDL 기본값 — 켜기·끄기 칸은 bool, JSON 칸은 객체·목록, 나머지는 SQLite 값
+    그대로(int·float·str). DDL 기본값이 없는 캐릭터 이름·컨셉(비면 코드 기본값)만 빠진다."""
+    import Core.runtime.server_config as server_config
+    d = config_service.setting_defaults()
+    assert set(config_service.SETTING_APPLY) - set(d) == {"CHARACTER_NAME", "CHARACTER_CONCEPT"}
+    assert set(d) <= set(config_service.SETTING_APPLY)
+    assert d["CONTEXT"] == 13312 and d["CPU_THREADS"] == 1 and d["LLM_TEMPERATURE"] == 0.8
+    assert d["SPLIT_MODE"] == "layer" and d["BACKEND"] == "auto" and d["MAIN_SERVER_HOST"] == "127.0.0.1"
+    assert d["MEMORY_ENABLE"] is True and d["MTP_ENABLED"] is False and d["ASR_ENABLED"] is False
+    assert d["TTS_REF_AUDIO_OVERRIDES"] == {} and d["CHARACTER_PROFILE"] == {} and d["GPU_DEVICES"] == []
+    snap = server_config.snapshot()
+    for key, value in d.items():
+        if isinstance(snap[key], (bool, dict, list)):
+            assert type(value) is type(snap[key]), key
+        else:
+            assert type(value) in (int, float, str), key
+
+
+def test_defaults_ignore_lists_the_graphics_card_keys():
+    """그래픽카드 구성에 따라 정해지는 키 — 숨긴 값 알림이 비교에서 뺀다(웹이 [설정 적용]마다 이 PC의 카드 목록에서 다시 만든다)."""
+    assert set(config_service.DEFAULTS_IGNORE) == {"GPU_DEVICES", "GPU_INDEX", "GPU_SPLIT", "TTS_GPU_INDEX",
+                                                   "FILTER_GPU_INDEX", "ASR_GPU_INDEX"}
+    assert set(config_service.DEFAULTS_IGNORE) <= set(config_service.SETTING_APPLY)

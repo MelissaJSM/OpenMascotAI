@@ -32,6 +32,7 @@ import logging
 import math
 import os
 import re
+import sqlite3
 import wave
 from dataclasses import dataclass
 
@@ -430,6 +431,54 @@ def running_settings(supervisor) -> dict | None:
         return None
     getter = getattr(supervisor, "launch_settings", None)
     return getter() if callable(getter) else None
+
+
+# ── 서버 설정 기본값(스펙 2026-10-13 control-panel-ui §7 숨긴 값 알림) ─────────────────────────────
+# 출처는 서버 설정 스키마(Core/db/sql_schema.EXPECTED_SCHEMA의 serverSettings DDL DEFAULT) — '서버 설정 처음으로'
+# (DatabaseManager.reset_settings: 행을 지우고 (id)만 다시 넣는다)가 만드는 값과 같다. GET /api/config가 읽기 전용으로 싣는다.
+# 그래픽카드 구성에 따라 정해지는 키(DEFAULTS_IGNORE)는 기본값과 비교해도 뜻이 없다 — 웹은 [설정 적용] 때마다 이 PC의 카드
+# 목록에서 이 값들을 다시 만들어 저장하므로(웹 tabs/llm/gpu.js collectGpuSettings·tabs/ttsfilter/aux_gpu.js collectAuxGpu)
+# 그대로 비교하면 늘 '바뀐 값'으로 보인다.
+DEFAULTS_IGNORE = ("GPU_DEVICES", "GPU_INDEX", "GPU_SPLIT", "TTS_GPU_INDEX", "FILTER_GPU_INDEX", "ASR_GPU_INDEX")
+
+
+def setting_defaults() -> dict:
+    """설정 키 → 기본값. 빈 메모리 DB에 serverSettings 표를 DDL 그대로 만들고 (id)만 넣어 DDL DEFAULT를 읽는다
+    (reset_settings와 같은 원리). DDL 기본값이 없는 칸(캐릭터 이름·컨셉 — 비면 코드 기본값을 쓴다)은 싣지 않는다. 켜기·끄기 칸은
+    bool, JSON 칸은 객체·목록, 나머지는 SQLite 값 그대로(INTEGER는 int, REAL은 float, TEXT는 str). 웹은 저장 판정(_same_setting)과
+    같이 숫자를 수로 비교해야 한다 — 샘플링 값은 "0.8" 글자로 저장돼 있을 수 있다."""
+    from Core.db.sql_schema import EXPECTED_SCHEMA   # 함수 안 import — db_service와 같은 규칙(관리 앱 기동 경로를 가볍게)
+    columns = EXPECTED_SCHEMA["serverSettings"]["columns"]
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("CREATE TABLE serverSettings (" + ", ".join(f"{name} {ddl}" for name, ddl in columns.items()) + ")")
+        conn.execute("INSERT INTO serverSettings (id) VALUES (1)")
+        row = conn.execute("SELECT * FROM serverSettings WHERE id = 1").fetchone()
+    finally:
+        conn.close()
+    current = server_config.snapshot()
+    out = {}
+    for column in row.keys():
+        key = server_config.DB_TO_APPLY.get(column)
+        if key is None or key not in SETTING_APPLY or row[column] is None:
+            continue
+        out[key] = _default_value(current.get(key), row[column])
+    return out
+
+
+def _default_value(sample, raw):
+    """DDL 기본값(raw — SQLite가 준 int·float·str)을 화면 판정용 값으로. 형은 지금 스냅샷 값(sample)에서 늘 같은 것만 본다 —
+    켜기·끄기 칸(_as_flag라 늘 bool)과 JSON 칸(늘 dict·list). 나머지는 그대로."""
+    if isinstance(sample, bool):
+        return bool(int(raw))
+    if isinstance(sample, (dict, list)):
+        try:
+            value = json.loads(raw) if str(raw).strip() else type(sample)()
+        except ValueError:
+            value = type(sample)()
+        return value if isinstance(value, type(sample)) else type(sample)()
+    return raw
 
 
 # ── 자비스 컨텍스트 하한 (웹 LLM 탭 경고, 보고서 U7) ───────────────────────────
