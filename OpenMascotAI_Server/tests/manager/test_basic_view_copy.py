@@ -6,9 +6,12 @@
 # 값 자리({0})에는 표본 값을 넣는다 — 프로그램 이름·경로 같은 사용자 데이터는 검사 범위 밖이다(스펙 §9-1).
 # 서버 테스트로 두는 까닭: 문구를 만드는 서버 모듈을 불러야 하고(테스트 격리 conftest가 필요하다), 검사기는 표준 라이브러리만
 # 쓰는 단일 파일이라 경로로 바로 불러올 수 있다. 서버 전체 pytest에 들어가 문구를 고칠 때마다 함께 돈다.
+# 옛 탭 이름 검사(test_server_strings_do_not_name_old_screens)는 기본 화면에 한정하지 않고 Core·openmascotai.py의 문자열
+# 리터럴 전부(화면·예외·로그 — 로그도 기록·진단 탭에 보인다)를 ast로 본다. 독스트링·주석은 뺀다.
 # EN: Simple-view vocabulary gate for server-made strings — Korean source plus the English from en.json, using the
 #     shared checker (scripts/ui). Technical detail and raw evidence (the "Details" fold) are out of scope.
 # ──────────────────────────────────────────────────────────────────────────────
+import ast
 import importlib.util
 import json
 import re
@@ -170,3 +173,33 @@ def test_basic_view_files_have_no_dev_terms():
         problems += [f"{rel}: 고르기 목록에만 있는 문구 {k!r}" for k in sorted(only - keys)]
         problems += [p for k in sorted(only & keys) for p in _check(rel, k)]
     assert not problems, "\n".join(problems)
+
+
+# ── 옛 탭 이름(스펙 2026-10-13 control-panel-ui §2·§6-2) — 2단계에서 이름이 바뀐 탭을 서버 문구가 가리키지 않는다 ─────────
+# 새 이름: 라이브러리 탭 → 다운로드 탭(필수 파일), LLM 탭 → 대화 모델 탭, 모니터링 탭 → 홈, TTS 탭·음성·감정·검색 탭·
+# 음성인식 탭 → 목소리·듣기 탭(웹 검색은 대화 모델 탭), DB 탭 → 데이터 탭, About Me 탭 → 정보 탭, 시작하기 카드 → 홈의 '처음 설정'.
+OLD_SCREEN_NAMES = ("라이브러리 탭", "필수 파일 탭", "LLM 탭", "모니터링 탭", "TTS 탭", "음성·감정·검색 탭", "음성인식 탭",
+                    "음성 인식 탭", "DB 탭", "About Me 탭", "시작하기 카드")
+
+
+def _string_literals(path: Path) -> list:
+    """파이썬 파일의 문자열 리터럴(f-문자열 조각 포함, 독스트링 제외) → [(줄, 값)]."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    docstrings = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+                docstrings.add(id(first.value))
+    return [(n.lineno, n.value) for n in ast.walk(tree)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docstrings]
+
+
+def test_server_strings_do_not_name_old_screens():
+    """서버 문구(화면·예외·로그)가 옛 탭 이름을 쓰지 않는다 — 다운로드 탭·대화 모델 탭·홈으로 쓴다."""
+    problems = []
+    for path in sorted((SERVER_DIR / "Core").rglob("*.py")) + [SERVER_DIR / "openmascotai.py"]:
+        for line, text in _string_literals(path):
+            problems += [f"{path.relative_to(SERVER_DIR).as_posix()}:{line}: {old!r} — {text[:60]!r}"
+                         for old in OLD_SCREEN_NAMES if old in text]
+    assert not problems, "\n".join(sorted(problems))

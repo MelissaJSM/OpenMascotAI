@@ -413,7 +413,7 @@ class OpenAICompatProvider(LlmProvider):
         if not self.base_url:
             return {"status": "error", **ui_fields("detail", "base_url 없음 — 사용자 정의 프리셋은 주소가 필요합니다")}
         if not self._key():
-            return {"status": "unauthorized", **ui_fields("detail", "API 키 미설정 — LLM 탭에서 입력하세요")}
+            return {"status": "unauthorized", **ui_fields("detail", "API 키 미설정 — 대화 모델 탭에서 입력하세요")}
         start = time.time()
         try:
             r = requests.get(self.models_url(), headers=self.headers(), timeout=HEALTH_TIMEOUT)

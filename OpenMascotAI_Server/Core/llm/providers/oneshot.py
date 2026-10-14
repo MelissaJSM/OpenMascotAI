@@ -47,7 +47,7 @@ def _post(p, payload: dict, headers: dict, timeout) -> dict:
     resp = requests.post(p.chat_url(), json=body, headers=headers, timeout=timeout)
     code = getattr(resp, "status_code", 200)
     if code in (401, 403):
-        raise LLMUnauthorized(ui_text("API 키가 거부되었습니다(HTTP {0}) — LLM 탭에서 API 키를 확인하세요", code))
+        raise LLMUnauthorized(ui_text("API 키가 거부되었습니다(HTTP {0}) — 대화 모델 탭에서 API 키를 확인하세요", code))
     resp.raise_for_status()
     try:
         return resp.json()
@@ -68,7 +68,7 @@ def complete_once(messages: List[dict], *, max_tokens: int, purpose: str = PURPO
     p = registry.active()
     headers = p.headers()
     if p.requires_key() and not headers:
-        raise LLMUnauthorized(ui_text("API 키 미설정 — LLM 탭에서 입력하세요"))
+        raise LLMUnauthorized(ui_text("API 키 미설정 — 대화 모델 탭에서 입력하세요"))
     initial = {"model": p.model_name(), "messages": messages, "max_tokens": int(max_tokens), "stream": False}
     if temperature is not None:
         initial["temperature"] = float(temperature)

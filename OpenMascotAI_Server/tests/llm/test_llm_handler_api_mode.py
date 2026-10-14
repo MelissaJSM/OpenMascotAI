@@ -416,9 +416,11 @@ def test_api_mode_without_key_raises_before_http(monkeypatch):
     monkeypatch.setattr(secrets, "get_api_key", lambda preset: None)
     registry.reset()
     calls = _patch_post(monkeypatch, [])
-    with pytest.raises(base.LLMUnauthorized, match="API 키 미설정 — LLM 탭에서 입력하세요"):
+    with pytest.raises(base.LLMUnauthorized, match="API 키 미설정 — 대화 모델 탭에서 입력하세요") as excinfo:
         llm_handler._call_llama_server({"messages": []})
     assert calls == []
+    # 문구는 ui_text 템플릿째 — exc_text·exc_tech를 거쳐도 받는 쪽(웹 tMeta)이 번역한다
+    assert excinfo.value.args[0].i18n == {"tpl": "API 키 미설정 — 대화 모델 탭에서 입력하세요", "args": []}
 
 
 def test_local_mode_without_auth_header_still_posts(monkeypatch):
@@ -443,12 +445,16 @@ def test_post_checked_timeout_by_mode(monkeypatch):
 
 def test_unauthorized_message_by_mode(monkeypatch):
     _patch_post(monkeypatch, [_FakeResp(401)])
-    with pytest.raises(base.LLMUnauthorized, match="llama-server가 내부 API 키를 거부했습니다\(HTTP 401\) — 서버를 재시작하세요"):
+    with pytest.raises(base.LLMUnauthorized, match=r"llama-server가 내부 API 키를 거부했습니다\(HTTP 401\) — 서버를 재시작하세요") as excinfo:
         llm_handler._post_checked({"messages": []}, stream=False)
+    assert excinfo.value.args[0].i18n == {"tpl": "llama-server가 내부 API 키를 거부했습니다(HTTP {0}) — 서버를 재시작하세요",
+                                          "args": ["401"]}
     _api_mode(monkeypatch)
     _patch_post(monkeypatch, [_FakeResp(403)])
-    with pytest.raises(base.LLMUnauthorized, match="API 키가 거부되었습니다\(HTTP 403\) — LLM 탭에서 API 키를 확인하세요"):
+    with pytest.raises(base.LLMUnauthorized, match=r"API 키가 거부되었습니다\(HTTP 403\) — 대화 모델 탭에서 API 키를 확인하세요") as excinfo:
         llm_handler._post_checked({"messages": []}, stream=False)
+    assert excinfo.value.args[0].i18n == {"tpl": "API 키가 거부되었습니다(HTTP {0}) — 대화 모델 탭에서 API 키를 확인하세요",
+                                          "args": ["403"]}
 
 
 # ── 프로바이더 재시도 연쇄(최대 3회)·도구 호출 불가 모델(2026-09-10 gpt-6-astra 실측) ──────────────

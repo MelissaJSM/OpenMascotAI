@@ -19,6 +19,7 @@ import requests
 import contextlib
 
 import Core.runtime.server_config as server_config
+from Core.runtime.ui_text import ui_text
 
 logger = logging.getLogger("server.llm")
 
@@ -148,7 +149,7 @@ def _post_checked(payload: dict, stream: bool, cancel=None):
     p = _provider()                      # 한 호출 안에서는 같은 프로바이더만 쓴다(설정 변경 경합 방지)
     headers = p.headers()
     if p.requires_key() and not headers.get("Authorization"):
-        raise LLMUnauthorized("API 키 미설정 — LLM 탭에서 입력하세요")
+        raise LLMUnauthorized(ui_text("API 키 미설정 — 대화 모델 탭에서 입력하세요"))
     api_mode = p.capabilities.http_retry
     timeout = _API_TIMEOUT if api_mode else _LOCAL_TIMEOUT
     attempts = len(_RETRY_DELAYS) + 1 if api_mode else 1
@@ -169,8 +170,8 @@ def _post_checked(payload: dict, stream: bool, cancel=None):
         if code in (401, 403):
             _close_response(resp)
             if api_mode:
-                raise LLMUnauthorized(f"API 키가 거부되었습니다(HTTP {code}) — LLM 탭에서 API 키를 확인하세요")
-            raise LLMUnauthorized(f"llama-server가 내부 API 키를 거부했습니다(HTTP {code}) — 서버를 재시작하세요")
+                raise LLMUnauthorized(ui_text("API 키가 거부되었습니다(HTTP {0}) — 대화 모델 탭에서 API 키를 확인하세요", code))
+            raise LLMUnauthorized(ui_text("llama-server가 내부 API 키를 거부했습니다(HTTP {0}) — 서버를 재시작하세요", code))
         if (code == 429 or code >= 500) and i + 1 < attempts:
             _close_response(resp)
             print(f"⚠️ LLM HTTP {code} — {_RETRY_DELAYS[i]}s 뒤 재시도 ({i + 1}/{attempts - 1})")

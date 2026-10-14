@@ -385,7 +385,7 @@ def test_resolve_corrupt_archive_raises_with_recovery_hint(tmp_path):
         binaries.resolve_server_binary(base, system="Windows", backend=VULKAN)
     msg = str(excinfo.value)
     assert "b10300" in msg
-    assert "다시 다운로드" in msg
+    assert "다시 받으세요" in msg and "다운로드 탭" in msg
 
 
 def test_resolve_archive_without_server_keeps_old_build(tmp_path):
@@ -427,7 +427,7 @@ def test_resolve_linux_truncated_targz_raises_recovery_hint(tmp_path):
 
     with pytest.raises(RuntimeError) as excinfo:
         binaries.resolve_server_binary(base, system="Linux", backend=VULKAN)
-    assert "다시 다운로드" in str(excinfo.value)
+    assert "다시 받으세요" in str(excinfo.value)
 
 
 def test_cleanup_old_builds_rejects_malformed_keep_build(tmp_path):
@@ -507,7 +507,7 @@ def test_install_from_archive_corrupt_keeps_archive_and_old(tmp_path):
     with pytest.raises(RuntimeError) as excinfo:
         binaries.install_from_archive(base, corrupt, system="Windows", backend=VULKAN)
 
-    assert "다시 다운로드" in str(excinfo.value)
+    assert "다시 받으세요" in str(excinfo.value)
     assert os.path.exists(corrupt)
     assert os.path.exists(old)
 
@@ -970,7 +970,7 @@ def test_effective_installed_reports_old_install_while_cudart_pending(tmp_path):
     assert (state.installed.build, state.installed.cuda_version) == ("b10903", "13.3")
     assert state.installed.exe_path == os.path.join(old, "llama-server.exe")
     assert (state.pending.build, state.pending.cuda_version, state.pending.archive_path) == ("b11312", "13.4", body)
-    assert state.pending_note == "b11312(CUDA 13.4) 본체만 받음, cudart 대기 — 라이브러리 탭에서 다시 받으세요"
+    assert state.pending_note == "b11312(CUDA 13.4) 본체만 받음, cudart 대기 — 다운로드 탭에서 다시 받으세요"
     assert (sorted(os.listdir(base)), sorted(os.listdir(os.path.join(base, "bin")))) == before   # 해제·정리 없음
     result = binaries.resolve_server_binary(base, system="Windows", backend=LINE13)
     assert result.exe_path == state.installed.exe_path and result.backend.label == "CUDA 13.3"   # 기동도 같은 설치본

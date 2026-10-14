@@ -319,7 +319,7 @@ def install_from_archive(base_dir: str, archive_path: str,
         if backend.companion_re is not None and not companion_path:
             raise FileNotFoundError(ui_text(
                 "{0} 런타임 아카이브(cudart)가 없습니다 — "
-                "라이브러리 탭 → 필수 파일에서 llama.cpp ({0})를 다시 다운로드하세요.", backend.label))
+                "다운로드 탭 → 필수 파일에서 llama.cpp ({0})를 다시 받으세요.", backend.label))
         if companion_path:
             _require_archive(companion_path)
 
@@ -347,12 +347,12 @@ def install_from_archive(base_dir: str, archive_path: str,
             if failing["path"] == companion_path:
                 raise RuntimeError(ui_text(
                     "{0} 런타임 아카이브(cudart)가 손상된 것 같습니다: {1}\n"
-                    "이 파일을 지우고 라이브러리 탭에서 llama.cpp ({0})를 다시 다운로드하세요. ({2})",
+                    "이 파일을 지우고 다운로드 탭에서 llama.cpp ({0})를 다시 받으세요. ({2})",
                     backend.label, companion_path, e)
                 ) from e
             raise RuntimeError(ui_text(
                 "llama.cpp 아카이브({0}, {1})가 손상된 것 같습니다: {2}\n"
-                "필수 파일 탭에서 다시 다운로드하세요. ({3})",
+                "다운로드 탭 → 필수 파일에서 다시 받으세요. ({3})",
                 build, backend.label, archive_path, e)
             ) from e
 
@@ -361,11 +361,11 @@ def install_from_archive(base_dir: str, archive_path: str,
             # 아래 삭제·정리가 정상 구버전을 건드리지 않는다.
             raise RuntimeError(ui_text(
                 "llama.cpp 아카이브({0})에 llama-server가 없습니다: {1}\n"
-                "필수 파일 탭에서 다시 다운로드하세요.", build, archive_path))
+                "다운로드 탭 → 필수 파일에서 다시 받으세요.", build, archive_path))
         if not _companion_marker_present(bin_dir, backend):
             raise RuntimeError(ui_text(
                 "{0} 런타임 DLL({1})이 없습니다: {2}\n"
-                "라이브러리 탭에서 llama.cpp ({0})를 다시 다운로드하세요.",
+                "다운로드 탭에서 llama.cpp ({0})를 다시 받으세요.",
                 backend.label, backend.companion_marker_glob, companion_path))
 
     # 검증 통과 — 본체 아카이브는 더 필요 없다 (설치 판정·기동 모두 해제본 기준).
@@ -413,7 +413,7 @@ def resolve_server_binary(base_dir: str, system: Optional[str] = None, *,
         # ui_text — 기동 결정 사유(backend_select)를 거쳐 웹 화면(컨셉 생성 등)에 번역돼 보인다
         raise FileNotFoundError(ui_text(
             "llama.cpp {0} 프리빌드가 없습니다: {1}\n"
-            "라이브러리 탭 → 필수 파일에서 llama.cpp ({0})을 다운로드하거나, "
+            "다운로드 탭 → 필수 파일에서 llama.cpp ({0})을 받거나, "
             "https://github.com/ggml-org/llama.cpp/releases 의 "
             "{2} 형식(b10245는 예시 빌드) 아카이브를 Lib/LlamaCpp/ 에 두세요.",
             backend.label, base_dir, backend.archive_name('b10245', system)))
@@ -450,7 +450,7 @@ class EffectiveInstall:
         if self.pending is None:
             return ""
         return (f"{self.pending.build}({self.pending_label}) 본체만 받음, cudart 대기 — "   # loc-ignore — 로그 문구
-                f"라이브러리 탭에서 다시 받으세요")
+                f"다운로드 탭에서 다시 받으세요")
 
 
 def effective_installed(base_dir: str, system: str, backend: Backend) -> EffectiveInstall:
@@ -482,7 +482,7 @@ def _require_archive(archive: str) -> None:
     if not archive or not os.path.isfile(archive):
         raise FileNotFoundError(ui_text(
             "llama.cpp 프리빌드 아카이브가 없습니다: {0}\n"
-            "라이브러리 탭 → 필수 파일에서 다시 다운로드하세요.",
+            "다운로드 탭 → 필수 파일에서 다시 받으세요.",
             archive or ui_text("(미발견)")))
 
 

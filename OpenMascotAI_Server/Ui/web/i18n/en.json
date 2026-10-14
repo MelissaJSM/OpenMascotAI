@@ -291,18 +291,18 @@
       "ctx": ""
     },
     {
-      "ko": "API 키 권한이 없습니다(HTTP {0}) — LLM 탭에서 API 키를 확인하세요",
-      "en": "API key lacks permission (HTTP {0}) - check your API key in the LLM tab",
+      "ko": "API 키 권한이 없습니다(HTTP {0}) — 대화 모델 탭에서 API 키를 확인하세요",
+      "en": "API key lacks permission (HTTP {0}) - check your API key in the Chat model tab",
       "ctx": ""
     },
     {
-      "ko": "API 키 미설정 — LLM 탭에서 입력하세요",
-      "en": "No API key set - enter it in the LLM tab",
+      "ko": "API 키 미설정 — 대화 모델 탭에서 입력하세요",
+      "en": "No API key set - enter it in the Chat model tab",
       "ctx": ""
     },
     {
-      "ko": "API 키가 거부되었습니다(HTTP {0}) — LLM 탭에서 API 키를 확인하세요",
-      "en": "API key was rejected (HTTP {0}) - check your API key in the LLM tab",
+      "ko": "API 키가 거부되었습니다(HTTP {0}) — 대화 모델 탭에서 API 키를 확인하세요",
+      "en": "API key was rejected (HTTP {0}) - check your API key in the Chat model tab",
       "ctx": ""
     },
     {
@@ -376,13 +376,13 @@
       "ctx": ""
     },
     {
-      "ko": "CUDA 바이너리가 설치되지 않았습니다. 라이브러리 탭에서 llama.cpp (CUDA)를 받으세요",
-      "en": "CUDA binary isn't installed. Download llama.cpp (CUDA) in the Library tab",
+      "ko": "CUDA 바이너리가 설치되지 않았습니다. 다운로드 탭에서 llama.cpp (CUDA)를 받으세요",
+      "en": "CUDA binary isn't installed. Download llama.cpp (CUDA) in the Downloads tab",
       "ctx": ""
     },
     {
-      "ko": "CUDA 바이너리가 설치되지 않았습니다. 라이브러리 탭에서 llama.cpp (CUDA)를 받으세요 ({0})",
-      "en": "CUDA binary isn't installed. Download llama.cpp (CUDA) in the Library tab ({0})",
+      "ko": "CUDA 바이너리가 설치되지 않았습니다. 다운로드 탭에서 llama.cpp (CUDA)를 받으세요 ({0})",
+      "en": "CUDA binary isn't installed. Download llama.cpp (CUDA) in the Downloads tab ({0})",
       "ctx": ""
     },
     {
@@ -1216,6 +1216,11 @@
       "ctx": ""
     },
     {
+      "ko": "llama-server가 내부 API 키를 거부했습니다(HTTP {0}) — 서버를 재시작하세요",
+      "en": "llama-server rejected the internal API key (HTTP {0}) - restart the server",
+      "ctx": ""
+    },
+    {
       "ko": "llama.cpp (CUDA {0}) — {1} 설치됨",
       "en": "llama.cpp (CUDA {0}) - {1} installed",
       "ctx": ""
@@ -1236,8 +1241,8 @@
       "ctx": ""
     },
     {
-      "ko": "llama.cpp {0} 프리빌드가 없습니다: {1}\n라이브러리 탭 → 필수 파일에서 llama.cpp ({0})을 다운로드하거나, https://github.com/ggml-org/llama.cpp/releases 의 {2} 형식(b10245는 예시 빌드) 아카이브를 Lib/LlamaCpp/ 에 두세요.",
-      "en": "No prebuilt llama.cpp {0} build found: {1}\nDownload llama.cpp ({0}) from the Library tab -> Required files, or put a {2}-style archive (b10245 is an example build) from https://github.com/ggml-org/llama.cpp/releases in Lib/LlamaCpp/.",
+      "ko": "llama.cpp {0} 프리빌드가 없습니다: {1}\n다운로드 탭 → 필수 파일에서 llama.cpp ({0})을 받거나, https://github.com/ggml-org/llama.cpp/releases 의 {2} 형식(b10245는 예시 빌드) 아카이브를 Lib/LlamaCpp/ 에 두세요.",
+      "en": "No prebuilt llama.cpp {0} build found: {1}\nDownload llama.cpp ({0}) from the Downloads tab -> Required files, or put a {2}-style archive (b10245 is an example build) from https://github.com/ggml-org/llama.cpp/releases in Lib/LlamaCpp/.",
       "ctx": ""
     },
     {
@@ -1261,18 +1266,18 @@
       "ctx": ""
     },
     {
-      "ko": "llama.cpp 아카이브({0})에 llama-server가 없습니다: {1}\n필수 파일 탭에서 다시 다운로드하세요.",
-      "en": "llama.cpp archive ({0}) has no llama-server: {1}\nDownload it again from Required files.",
+      "ko": "llama.cpp 아카이브({0})에 llama-server가 없습니다: {1}\n다운로드 탭 → 필수 파일에서 다시 받으세요.",
+      "en": "llama.cpp archive ({0}) has no llama-server: {1}\nDownload it again from the Downloads tab -> Required files.",
       "ctx": ""
     },
     {
-      "ko": "llama.cpp 아카이브({0}, {1})가 손상된 것 같습니다: {2}\n필수 파일 탭에서 다시 다운로드하세요. ({3})",
-      "en": "llama.cpp archive ({0}, {1}) seems to be damaged: {2}\nDownload it again from Required files. ({3})",
+      "ko": "llama.cpp 아카이브({0}, {1})가 손상된 것 같습니다: {2}\n다운로드 탭 → 필수 파일에서 다시 받으세요. ({3})",
+      "en": "llama.cpp archive ({0}, {1}) seems to be damaged: {2}\nDownload it again from the Downloads tab -> Required files. ({3})",
       "ctx": ""
     },
     {
-      "ko": "llama.cpp 프리빌드 아카이브가 없습니다: {0}\n라이브러리 탭 → 필수 파일에서 다시 다운로드하세요.",
-      "en": "No prebuilt llama.cpp archive found: {0}\nDownload it again from the Library tab -> Required files.",
+      "ko": "llama.cpp 프리빌드 아카이브가 없습니다: {0}\n다운로드 탭 → 필수 파일에서 다시 받으세요.",
+      "en": "No prebuilt llama.cpp archive found: {0}\nDownload it again from the Downloads tab -> Required files.",
       "ctx": ""
     },
     {
@@ -1391,18 +1396,18 @@
       "ctx": ""
     },
     {
-      "ko": "{0} 런타임 DLL({1})이 없습니다: {2}\n라이브러리 탭에서 llama.cpp ({0})를 다시 다운로드하세요.",
-      "en": "{0} runtime DLL ({1}) is missing: {2}\nDownload llama.cpp ({0}) again from the Library tab.",
+      "ko": "{0} 런타임 DLL({1})이 없습니다: {2}\n다운로드 탭에서 llama.cpp ({0})를 다시 받으세요.",
+      "en": "{0} runtime DLL ({1}) is missing: {2}\nDownload llama.cpp ({0}) again from the Downloads tab.",
       "ctx": ""
     },
     {
-      "ko": "{0} 런타임 아카이브(cudart)가 손상된 것 같습니다: {1}\n이 파일을 지우고 라이브러리 탭에서 llama.cpp ({0})를 다시 다운로드하세요. ({2})",
-      "en": "{0} runtime archive (cudart) seems to be damaged: {1}\nDelete this file and download llama.cpp ({0}) again from the Library tab. ({2})",
+      "ko": "{0} 런타임 아카이브(cudart)가 손상된 것 같습니다: {1}\n이 파일을 지우고 다운로드 탭에서 llama.cpp ({0})를 다시 받으세요. ({2})",
+      "en": "{0} runtime archive (cudart) seems to be damaged: {1}\nDelete this file and download llama.cpp ({0}) again from the Downloads tab. ({2})",
       "ctx": ""
     },
     {
-      "ko": "{0} 런타임 아카이브(cudart)가 없습니다 — 라이브러리 탭 → 필수 파일에서 llama.cpp ({0})를 다시 다운로드하세요.",
-      "en": "{0} runtime archive (cudart) is missing - download llama.cpp ({0}) again from the Library tab -> Required files.",
+      "ko": "{0} 런타임 아카이브(cudart)가 없습니다 — 다운로드 탭 → 필수 파일에서 llama.cpp ({0})를 다시 받으세요.",
+      "en": "{0} runtime archive (cudart) is missing - download llama.cpp ({0}) again from the Downloads tab -> Required files.",
       "ctx": ""
     },
     {
@@ -2461,6 +2466,11 @@
       "ctx": "사이드바 탭"
     },
     {
+      "ko": "다운로드 탭 → 필수 파일에서 llama.cpp (Vulkan)을 받으세요",
+      "en": "download llama.cpp (Vulkan) from the Downloads tab -> Required files",
+      "ctx": ""
+    },
+    {
       "ko": "다운로드 탭에서 대화 엔진 (NVIDIA 전용)을 다시 받으세요",
       "en": "Download the chat engine (NVIDIA only) again in the Downloads tab",
       "ctx": ""
@@ -2973,11 +2983,6 @@
     {
       "ko": "라이브러리 탭",
       "en": "Library tab",
-      "ctx": ""
-    },
-    {
-      "ko": "라이브러리 탭 → 필수 파일에서 llama.cpp (Vulkan)을 다운로드하세요",
-      "en": "download llama.cpp (Vulkan) from the Library tab -> Required files",
       "ctx": ""
     },
     {
@@ -4101,8 +4106,8 @@
       "ctx": ""
     },
     {
-      "ko": "서버가 꺼져 있습니다 — 모니터링 탭에서 서버를 시작한 뒤 미리 들어 보세요",
-      "en": "The server is off. Start it on the Monitoring tab, then try the preview",
+      "ko": "서버가 꺼져 있습니다 — 홈에서 [시작]을 누른 뒤 미리 들어 보세요",
+      "en": "The server is off. Press [Start] on Home, then try the preview",
       "ctx": ""
     },
     {

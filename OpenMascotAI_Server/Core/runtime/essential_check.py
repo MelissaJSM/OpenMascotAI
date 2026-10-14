@@ -175,7 +175,7 @@ def _check_llamacpp(item, label: str, system: str, backend, optional: bool = Fal
             return CheckResult(item.key, label, "damaged", "받다 만 파일(.part)만 있습니다")
         if optional:
             return CheckResult(item.key, label, "skipped",
-                               "선택 항목 — 미설치 (NVIDIA면 라이브러리 탭에서 받을 수 있습니다)")
+                               "선택 항목 — 미설치 (NVIDIA면 다운로드 탭에서 받을 수 있습니다)")
         return CheckResult(item.key, label, "missing")
 
     detail = " — ".join(x for x in (f"설치 빌드: {installed.build}", state.pending_note, residue) if x)
@@ -208,7 +208,7 @@ def _check_gptsovits(item, label: str) -> CheckResult:
         return CheckResult(item.key, label, "missing", residue)
     if not os.path.isdir(os.path.join(item.extract_dir, *_GPTSOVITS_ZIP_MARKER)):
         # Lib/는 git 밖이라 폴더가 있는데 zip 해제본 표식이 없으면 파일 몇 개만 남은 상태(수동 복사·옛 잔재)다
-        note = "다운로드 산출물 없음 (일부 파일만 남아 있음) — 필수 파일 탭에서 받으세요"
+        note = "다운로드 산출물 없음 (일부 파일만 남아 있음) — 다운로드 탭 → 필수 파일에서 받으세요"
         return CheckResult(item.key, label, "missing",
                            " ".join(x for x in (note, residue) if x))
     if not os.path.isfile(os.path.join(item.extract_dir, _GPTSOVITS_KEY_FILE)):

@@ -427,7 +427,7 @@ class AnthropicProvider(LlmProvider):
         requests.Timeout과 같은 문구로 매핑되도록 — concept_gen), 흡수 못 한 400·그 외 상태 오류·연결 실패는
         RuntimeError(429/5xx 재시도는 SDK max_retries=2가 먼저 한다). cache_history는 _build_kwargs로 넘긴다."""
         if not self._key():
-            raise LLMUnauthorized(ui_text("API 키 미설정 — LLM 탭에서 입력하세요"))
+            raise LLMUnauthorized(ui_text("API 키 미설정 — 대화 모델 탭에서 입력하세요"))
         import anthropic
         schema_present = bool(payload.get("json_schema"))
         forced = self._forced(payload)
@@ -438,9 +438,9 @@ class AnthropicProvider(LlmProvider):
             try:
                 return fn(**kw)
             except anthropic.AuthenticationError as e:
-                raise LLMUnauthorized(ui_text("API 키가 거부되었습니다(HTTP {0}) — LLM 탭에서 API 키를 확인하세요", 401)) from e
+                raise LLMUnauthorized(ui_text("API 키가 거부되었습니다(HTTP {0}) — 대화 모델 탭에서 API 키를 확인하세요", 401)) from e
             except anthropic.PermissionDeniedError as e:
-                raise LLMUnauthorized(ui_text("API 키 권한이 없습니다(HTTP {0}) — LLM 탭에서 API 키를 확인하세요", 403)) from e
+                raise LLMUnauthorized(ui_text("API 키 권한이 없습니다(HTTP {0}) — 대화 모델 탭에서 API 키를 확인하세요", 403)) from e
             except anthropic.BadRequestError as e:
                 message = _error_message(e)
                 if self._climb_ladder(message, schema_present, forced):
@@ -561,7 +561,7 @@ class AnthropicProvider(LlmProvider):
         """도달성 판정(base.health 계약) — 키 없음은 unauthorized, 연결 실패는 down, 그 외 비200은 error.
         SDK 없이 requests로만 GET하므로 관리 프로세스에서 안전하다."""
         if not self._key():
-            return {"status": "unauthorized", **ui_fields("detail", "API 키 미설정 — LLM 탭에서 입력하세요")}
+            return {"status": "unauthorized", **ui_fields("detail", "API 키 미설정 — 대화 모델 탭에서 입력하세요")}
         start = time.time()
         try:
             r = requests.get(self.models_url(), headers=self.headers(), timeout=HEALTH_TIMEOUT)

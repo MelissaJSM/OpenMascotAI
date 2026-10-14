@@ -240,7 +240,7 @@ def _get_extractor():
     # 라이브러리 탭에서 받은 뒤 재시작 없이 쓰이게 하려는 의도.
     if _extractor is None:
         if not is_ready():
-            raise SpeakerModelError("화자 모델 미설치 — 라이브러리 탭에서 다운로드: " + model_path())
+            raise SpeakerModelError("화자 모델 미설치 — 다운로드 탭에서 받으세요: " + model_path())
         try:
             _extractor = _load_extractor()
         except SpeakerModelError:

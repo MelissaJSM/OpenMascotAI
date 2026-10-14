@@ -4,7 +4,7 @@
 # (Ui/system_controller.py의 _log_essential_check / _log_llamacpp_update_check 이관.
 #  결과는 logger로만 남고, 로그는 log_bus를 타고 웹 UI 로그창으로 흘러간다.)
 # 어떤 실패도 밖으로 전파하지 않는다 — 점검이 기동을 막아서는 안 된다.
-# 필수 파일 점검은 시작하기 카드·자동 시작과 같은 기준(readiness.required_essentials)으로 센다 — API 모드는 그 모드에 필요한
+# 필수 파일 점검은 홈의 '처음 설정'·자동 시작과 같은 기준(readiness.required_essentials)으로 센다 — API 모드는 그 모드에 필요한
 # 것만 요약에 넣고, 쓰지 않는 항목이 빠졌으면 경고가 아니라 정보 줄로 남긴다(검토 S10 후속).
 # app.create_app()의 startup 훅이 워커 스레드에서 세 함수를 순서대로 부른다(필수 파일 → llama.cpp → 서버 자체).
 # EN: One-shot startup checks for the management server — essential-file status, newer llama.cpp

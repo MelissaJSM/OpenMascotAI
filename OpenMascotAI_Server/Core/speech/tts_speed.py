@@ -111,7 +111,7 @@ def apply_speed(wav: bytes, speed, *, run=subprocess.run) -> bytes:
         return wav
     exe = ffmpeg_path()
     if not exe:
-        _warn_once("missing", "⚠️ [말 속도] ffmpeg를 찾지 못해 원래 속도로 재생합니다 — 라이브러리 탭에서 FFmpeg를 받으세요")   # loc-ignore — 로그
+        _warn_once("missing", "⚠️ [말 속도] ffmpeg를 찾지 못해 원래 속도로 재생합니다 — 다운로드 탭에서 FFmpeg를 받으세요")   # loc-ignore — 로그
         return wav
     channels, width, rate = params
     kwargs = {"input": wav, "capture_output": True, "timeout": FFMPEG_TIMEOUT_SEC}

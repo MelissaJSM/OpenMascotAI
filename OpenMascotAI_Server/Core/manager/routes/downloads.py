@@ -49,7 +49,7 @@ def log_batch_summary(results: list) -> None:
         return
     listing = ", ".join(f"{key}({_SUMMARY_REASON.get(code, _SUMMARY_REASON['unknown'])})" for key, code in failed)
     logger.warning(f"[다운로드] 일괄 다운로드 끝 — 실패 {len(failed)}/{len(results)}건: {listing} "
-                   f"— 라이브러리 탭에서 [다시 시도]를 누르세요")
+                   f"— 다운로드 탭에서 [다시 시도]를 누르세요")
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:

@@ -30,7 +30,7 @@ def _unavailable(ctx: ManagerContext):
     """메인 서버·TTS가 미리듣기를 받을 수 없으면 503 응답, 받을 수 있으면 None(감독자 상태만 본다 — 메인 서버는 묻지 않는다)."""
     sup = ctx.supervisor
     if not sup.procs["main"].alive:
-        return _error(503, "server_off", ui_fields("msg", "서버가 꺼져 있습니다 — 모니터링 탭에서 서버를 시작한 뒤 미리 들어 보세요"))
+        return _error(503, "server_off", ui_fields("msg", "서버가 꺼져 있습니다 — 홈에서 [시작]을 누른 뒤 미리 들어 보세요"))
     if not sup.procs["tts"].alive:
         if int(getattr(server_config.TTS, "TTS_MODE", 0)) == 0:
             return _error(503, "tts_off", ui_fields("msg", "음성 합성(TTS)이 꺼져 있습니다 — TTS 사용을 GPU 모드나 CPU 모드로 "

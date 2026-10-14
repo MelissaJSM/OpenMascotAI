@@ -107,7 +107,7 @@ def select_backend(setting: str, gpus: List[dict], installed: Dict[str, Optional
         error = ""
         if vulkan_bin is None:
             error = ui_text("Vulkan 바이너리 준비 실패 — {0}", errors.get("vulkan") or ui_text(
-                "라이브러리 탭 → 필수 파일에서 llama.cpp (Vulkan)을 다운로드하세요"))
+                "다운로드 탭 → 필수 파일에서 llama.cpp (Vulkan)을 받으세요"))
         return BackendDecision(backends.VULKAN, vulkan_bin, reason, False, error, vulkan_bin,
                                selected)
 
@@ -126,9 +126,9 @@ def select_backend(setting: str, gpus: List[dict], installed: Dict[str, Optional
         if cuda_bin is None:
             detail = _brief(errors.get("cuda"))
             return _cuda(backends.newest_cuda(), None, ui_text("설정"), False,
-                         ui_text("CUDA 바이너리가 설치되지 않았습니다. 라이브러리 탭에서 llama.cpp (CUDA)를 받으세요 ({0})",
+                         ui_text("CUDA 바이너리가 설치되지 않았습니다. 다운로드 탭에서 llama.cpp (CUDA)를 받으세요 ({0})",
                                  detail) if detail else
-                         ui_text("CUDA 바이너리가 설치되지 않았습니다. 라이브러리 탭에서 llama.cpp (CUDA)를 받으세요"))
+                         ui_text("CUDA 바이너리가 설치되지 않았습니다. 다운로드 탭에서 llama.cpp (CUDA)를 받으세요"))
         if non_nvidia:
             names = ", ".join(str(g.get("gpu_name")) for g in gpus)
             return _cuda(cuda_bin.backend, cuda_bin, ui_text("설정"), False,
