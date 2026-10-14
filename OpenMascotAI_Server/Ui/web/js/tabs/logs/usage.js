@@ -2,20 +2,21 @@
 // Ui/web/js/tabs/logs/usage.js
 // '기록·진단' 탭의 사용량 카드 두 장 — 모니터링 탭에서 옮겨 왔다(2단계, 스펙 2026-10-13 control-panel-ui §4-9, 동작 그대로 —
 // API 사용량 주기 조회만 이 탭이 보일 때로 좁혔다).
-//   · GPU 사용량 — 실제로 있는 GPU만 한 줄씩(이름·부하 %·사용량·막대). ws "gpu"(1초)와 /api/state 스냅샷으로 그리고, 목록 구성이
-//     바뀐 틱에만 행을 다시 만든다(gpu_util.listSignature — 선택 슬롯 세 탭과 같은 규칙).
-//   · API 사용량(3차 스펙 §2-2) — 저장 모드가 API일 때만 보인다(ws "status".provider_mode). GET /api/usage?range=today|month를
-//     이 탭이 보이는 동안(창이 가려지면 쉰다 — logsShown) 30초마다·API 모드가 된 순간·이 탭을 열 때·범위 토글에 다시 읽고,
-//     늦게 온 옛 응답은 버린다. 다른 탭을 보는 동안은 조회하지 않는다(탭을 열 때 바로 새로 읽는다).
+//   · GPU 사용량 — 실제로 있는 GPU만 한 줄씩(이름·부하 %·사용량·막대). ws "gpu"(1초)와 /api/state 스냅샷으로 그린다 — 줄 그리기는
+//     공용 gpu_meter.js(홈 상태 카드의 그래픽카드 메모리 줄도 같은 도우미 — 목록 구성이 바뀐 틱에만 행을 다시 만든다).
+//   · API 사용량(3차 스펙 §2-2) — 저장 모드가 API일 때만 보인다(ws "status".provider_mode). 공용 usage_summary.fetchUsage
+//     (GET /api/usage?range=today|month — 홈 요금 줄과 같은 조회)로 이 탭이 보이는 동안(창이 가려지면 쉰다 — logsShown) 30초마다·
+//     API 모드가 된 순간·이 탭을 열 때·범위 토글에 다시 읽고, 늦게 온 옛 응답은 버린다. 다른 탭을 보는 동안은 조회하지 않는다.
 // 모델명·프리셋·GPU 이름은 서버·드라이버 값이라 createElement/textContent로만 넣는다(HTML 주입 차단).
 // 부르는 곳: tabs/logs.js(gpuCardHtml·apiCardHtml을 탭에 넣고 init(state)을 부른다).
 // EN: Usage cards on the logs tab — per-GPU load/memory bars and the API token/cost table (API mode only), moved from the
 //     monitoring tab. The API usage table is polled only while this tab is visible (and re-read when it is opened).
 // ──────────────────────────────────────────────────────────────────────────────
-import { api } from "../../api.js";
 import { on } from "../../ws.js";
-import { gpuLabel, listSignature, usagePercent, usageText } from "../../gpu_util.js";
-import { t, tErr, tMsg } from "../../i18n.js";
+import { createGpuMeter } from "../../gpu_meter.js";
+import { usageText } from "../../gpu_util.js";
+import { fetchUsage } from "../../usage_summary.js";
+import { t, tErr } from "../../i18n.js";
 
 // API 사용량 카드(3차 스펙 §2-2) — API 모드에서만 보인다. 이 탭이 보이는 동안 30초 주기 + API 모드가 된 순간 + 탭을 열 때 +
 // 범위 토글에 새로고침.
@@ -56,6 +57,10 @@ export function apiCardHtml() {
 
 /** 범위 토글·주기 조회·탭 표시·ws status/gpu를 배선하고 첫 화면을 그린다. logs.js init이 탭을 그린 뒤 부른다(state = /api/state). */
 export function init(state) {
+  gpuMeter = createGpuMeter(document.getElementById("mon-gpu-body"), {
+    idPrefix: "mon-gpu", load: true, text: usageText,
+    empty: (error) => (error ? t("GPU 감지 실패 — {0}", error) : t("GPU 감지 실패")),
+  });
   for (const btn of document.querySelectorAll("#mon-usage-range button")) {
     btn.addEventListener("click", () => {
       usageRange = btn.dataset.range === "month" ? "month" : "today";
@@ -97,79 +102,12 @@ function applyStatus(s) {
 }
 
 // ── GPU 사용량 카드 ──────────────────────────────────────────────────────────
-// 실제로 있는 GPU만 한 줄씩 그린다(선택 슬롯 세 탭도 2026-09-11부터 같은 방식).
-// 표기 규칙(usageText)·목록 서명(listSignature)은 gpu_util이 소유한다.
-let gpuSig = "";     // 지금 그려진 GPU 구성의 서명 — 바뀔 때만 행을 다시 만든다
+// 실제로 있는 GPU만 한 줄씩 그린다 — 줄 그리기·구성 서명은 공용 gpu_meter.js, 표기 규칙(usageText)은 gpu_util. 이름·사유는 textContent로만.
+let gpuMeter = null;   // 이 카드의 meter(init이 만든다 — 홈 상태 카드는 자기 meter를 따로 가진다)
 
-// ws "gpu" 이벤트(1초 주기) + init의 state.gpu
-/** ws "gpu" 핸들러(1초) — 구성 서명이 바뀌면 행을 다시 짓고, 평소엔 막대·문구만 갱신한다. */
+/** ws "gpu" 핸들러(1초) + init의 state.gpu — meter가 구성이 바뀐 틱에만 행을 다시 짓고 평소엔 막대·글만 바꾼다. */
 function onGpuTick(payload) {
-  const body = document.getElementById("mon-gpu-body");
-  if (!body) return;
-  const list = (payload && payload.list) || [];
-  const error = tMsg(payload, "error") || "";      // Vulkan 조회 실패 사유(error_i18n)
-
-  // 1초마다 DOM을 통째로 새로 만들면 progress가 매 틱 깜빡인다 — 구성이 바뀐
-  // 틱에서만 행을 다시 짓고, 평소에는 막대 값과 문구만 갱신한다.
-  const sig = list.length ? listSignature(list) : `none:${error}`;
-  if (sig !== gpuSig) {
-    gpuSig = sig;
-    buildGpuRows(body, list, error);
-  }
-
-  list.forEach((info, i) => {
-    const bar = document.getElementById(`mon-gpu-bar-${i}`);
-    const pct = document.getElementById(`mon-gpu-pct-${i}`);
-    if (!bar || !pct) return;
-    const value = usagePercent(info);
-    bar.value = value === null ? 0 : value;    // 사용량 미지원이면 빈 막대
-    pct.textContent = usageText(info);
-    // 부하(보고서 U20) — gpu_load(0~100), 측정할 수 없는 GPU·플랫폼은 null이라 "—"
-    const load = document.getElementById(`mon-gpu-load-${i}`);
-    if (load) {
-      const v = info.gpu_load;
-      load.textContent = t("부하 {0}", v === null || v === undefined ? "—" : `${Math.round(v)}%`);
-    }
-  });
-}
-
-// GPU 이름/오류 문구는 드라이버가 주는 값이라 textContent로만 넣는다(HTML 주입 차단).
-/** GPU 사용량 카드의 행(이름·비율·progress)을 새로 만든다. 목록이 비면 사유 문구만. */
-function buildGpuRows(body, list, error) {
-  body.replaceChildren();
-  if (!list.length) {
-    // GPU가 없는 것과 Vulkan 조회가 실패한 것을 사유로 구분해 보여준다
-    const msg = document.createElement("div");
-    msg.className = "muted";
-    msg.textContent = error ? t("GPU 감지 실패 — {0}", error) : t("GPU 감지 실패");
-    body.appendChild(msg);
-    return;
-  }
-  list.forEach((info, i) => {
-    const row = document.createElement("div");
-    row.className = "gpu-usage";
-
-    const head = document.createElement("div");
-    head.className = "row";
-    const name = document.createElement("span");
-    name.className = "grow";
-    name.textContent = gpuLabel(info);         // 이름 (용량MB) + 내장 그래픽이면 "(내장)"
-    const load = document.createElement("span");
-    load.className = "muted";
-    load.id = `mon-gpu-load-${i}`;
-    const pct = document.createElement("span");
-    pct.className = "muted";
-    pct.id = `mon-gpu-pct-${i}`;
-    head.append(name, load, pct);
-
-    const bar = document.createElement("progress");
-    bar.id = `mon-gpu-bar-${i}`;
-    bar.max = 100;
-    bar.value = 0;
-
-    row.append(head, bar);
-    body.appendChild(row);
-  });
+  if (gpuMeter) gpuMeter(payload);
 }
 
 // ── API 사용량 카드 ─────────────────────────────────────────────────────────
@@ -225,7 +163,7 @@ async function refreshUsage() {
   const seq = ++usageSeq;
   let data;
   try {
-    data = await api.get(`/api/usage?range=${usageRange}`);
+    data = await fetchUsage(usageRange);
   } catch (err) {
     if (seq !== usageSeq) return;
     guard.textContent = t("사용량 조회 실패: {0}", tErr(err));

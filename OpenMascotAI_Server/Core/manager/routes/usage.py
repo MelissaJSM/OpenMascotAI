@@ -4,7 +4,8 @@
 # 관리 프로세스는 Core.llm.handler를 절대 import하지 않는다 — 원장 테이블을 sqlite3로 직접(읽기 전용) 읽고,
 # 가드 상태는 메인 서버 /hb/state에서 가져온다(꺼져 있거나 실패하면 null).
 # DB 파일이 없거나(첫 기동 전) 구 DB라 apiUsage 테이블이 없으면 빈 결과 — 파일을 만들지 않는다.
-# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 모니터링 탭 사용량 카드(monitoring.js).
+# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 공용 조회 usage_summary.js — '기록·진단' 탭 사용량 표
+# (tabs/logs/usage.js)와 홈 상태 카드의 요금 한 줄(tabs/monitoring/resources.js).
 # 원장을 쓰는 쪽은 메인 서버 Core/llm/usage_ledger(프로바이더 호출마다 upsert) — 여기서는 집계만 한다.
 # EN: GET /api/usage — read-only aggregation of the apiUsage ledger (per preset/model/purpose) with
 #     price-based cost estimates, plus the main server's observe-guard state fetched from /hb/state.
@@ -127,7 +128,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         try:
             data = await asyncio.to_thread(aggregate, server_config.DB_PATH, since, prices)
         except sqlite3.Error as e:
-            # 사유만 보낸다 — 웹 monitoring.js가 "사용량 조회 실패: {0}"를 앞에 붙인다(접두어 중복 방지)
+            # 사유만 보낸다 — 웹 '기록·진단' 탭(tabs/logs/usage.js)이 "사용량 조회 실패: {0}"를 앞에 붙인다(접두어 중복 방지)
             return JSONResponse(status_code=500, content={"detail": str(e) or type(e).__name__})
         guard = None
         if ctx.supervisor.procs["main"].alive:

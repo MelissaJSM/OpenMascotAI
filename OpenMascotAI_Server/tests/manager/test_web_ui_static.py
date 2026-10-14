@@ -164,7 +164,7 @@ def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
     for rel in ("api.js", "dirty.js", "docs.js", "main.js", "reload.js", "service_state.js", "notice.js", "num_field.js",
                 "filepicker.js", "gpu_util.js", "redact.js", "download.js", "modal.js", "levels.js", "view.js",
-                "clipboard.js", "client_list.js",
+                "clipboard.js", "client_list.js", "gpu_meter.js", "usage_summary.js",
                 "tabs/asr.js", "tabs/character.js", "tabs/character/profiles.js", "tabs/library.js", "tabs/llm.js",
                 "tabs/llm/api_view.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
                 "tabs/memory.js", "tabs/monitoring.js", "tabs/devices/remote.js", "tabs/monitoring/panel_prefs.js",
@@ -468,7 +468,7 @@ def test_phase3_usage_ui_contracts():
         assert needle in api, f"api_view.js: {needle} 누락"
     assert "|| 20" not in api, "관찰 상한 0=무제한이 유효값 — `|| 20` 금지"
     usage = _read("tabs/logs/usage.js")                                        # 2단계에서 '기록·진단' 탭으로 옮겼다
-    for needle in ("mon-usage", "/api/usage", "mon-usage-guard", "data-range", 'provider_mode === "api"',
+    for needle in ("mon-usage", "fetchUsage(usageRange)", "mon-usage-guard", "data-range", 'provider_mode === "api"',
                    "usageSeq",                                        # 늦게 온 응답이 다른 범위의 표를 덮지 않게
                    "PURPOSE_LABELS", "mon-usage-scroll"):
         assert needle in usage, f"logs/usage.js: {needle} 누락"
@@ -670,8 +670,8 @@ def test_gpu_selection_slots_follow_actual_gpu_count():
         assert "gpu_name" not in row_fn and "labelText" not in row_fn, f"{rel}: rowHtml에 GPU 이름 삽입 금지"
         assert "label.textContent = labelText(info)" in src, f"{rel}: 라벨은 textContent로"
 
-    # GPU 사용량 카드('기록·진단' 탭 — 2단계에서 모니터링에서 옮김)도 같은 서명 규칙을 쓴다
-    assert "listSignature(" in _read("tabs/logs/usage.js")
+    # GPU 줄 공용 도우미(gpu_meter.js — '기록·진단' 탭 GPU 사용량 카드·홈 그래픽카드 메모리 줄)도 같은 서명 규칙을 쓴다
+    assert "listSignature(" in _read("gpu_meter.js") and "createGpuMeter(" in _read("tabs/logs/usage.js")
     # llm/gpu.js: 선택 보존은 gpu_id 키 스냅샷
     gpu = _read("tabs/llm/gpu.js")
     assert "snapshotSelection" in gpu and "gpu_id" in gpu
@@ -1296,8 +1296,9 @@ def test_monitoring_shows_gpu_load_clients_model_and_pinned_diagnosis():
     """U20: GPU 부하 %(없으면 "—"), 클라이언트 연결 수, 올라간 모델·컨텍스트, 최근 [진단] 두 줄 고정, 캐시 쓰기 칸(S2 후속)."""
     mon = _read("tabs/monitoring.js")
     usage = _read("tabs/logs/usage.js")                                        # GPU·API 사용량 카드는 '기록·진단' 탭(2단계)
-    tick = _fn_body(usage, "function onGpuTick(")
-    assert "gpu_load" in tick and "mon-gpu-load-" in tick and '"—"' in tick
+    meter = _fn_body(_read("gpu_meter.js"), "export function createGpuMeter(")  # 줄 그리기는 공용 gpu_meter.js(홈 단계)
+    assert "gpu_load" in meter and "-load-${i}" in meter and '"—"' in meter
+    assert 'idPrefix: "mon-gpu", load: true' in usage
     assert 'id="st-out-count"' in mon and "/api/server/runtime" in mon and "RUNTIME_REFRESH_MS" in mon
     rt = _fn_body(mon, "function renderRuntime(")
     assert "d.clients" in rt and "d.model" in rt and "d.context" in rt
@@ -2185,3 +2186,29 @@ def test_sidebar_groups_and_names_follow_the_spec():
                    'scrollIntoView({ block: "nearest" })', 'getElementById("update-banner")'):
         assert needle in keep, f"keepActiveTabInView: {needle} 누락"
     assert re.search(r"^\s*keepActiveTabInView\(\);", boot, re.M), "부팅 때 한 번 건다"
+
+
+def test_shared_gpu_meter_and_usage_summary_helpers():
+    """홈 단계(스펙 2026-10-13 control-panel-ui §3-1) 준비 — 그래픽카드 줄과 외부 서비스 사용량 조회를 탭 밖 공용 모듈로 뺀다.
+    '기록·진단' 탭 카드와 홈 상태 카드가 같은 규칙으로 그린다 — meter마다 그릴 자리·id 접두사·구성 서명을 따로 가진다(고정 id·
+    모듈 상태 하나로는 두 곳에 못 그린다 — 2단계 최종 검토). 이름·조회 실패 사유는 textContent로만."""
+    meter = _read("gpu_meter.js")
+    assert "export function createGpuMeter(body, opts)" in meter
+    update = _fn_body(meter, "export function createGpuMeter(")
+    for needle in ("listSignature(list)", "opts.idPrefix", "usagePercent(info)", "opts.text(info)", "gpu_load", '"—"',
+                   "buildRows("):
+        assert needle in update, f"createGpuMeter: {needle} 누락"
+    rows = _fn_body(meter, "function buildRows(")
+    assert "opts.empty(error)" in rows and "name.dataset.userText" in rows and "textContent" in rows
+    assert not re.search(r"innerHTML|insertAdjacentHTML|outerHTML", meter), "GPU 이름은 드라이버 값 — textContent로만"
+    summary = _read("usage_summary.js")
+    for needle in ("export function fetchUsage(range)", "/api/usage?range=", "export function costSummary(data)",
+                   "export function usdText(usd)", 't("$0.01 미만")'):
+        assert needle in summary, f"usage_summary.js: {needle} 누락"
+    for rel in ("gpu_meter.js", "usage_summary.js"):
+        assert 'from "./tabs/' not in _read(rel), f"{rel}는 탭 모듈을 import하지 않는다"
+    usage = _read("tabs/logs/usage.js")
+    assert re.search(r'createGpuMeter\(document\.getElementById\("mon-gpu-body"\), \{\s*idPrefix: "mon-gpu", load: true', usage)
+    assert "fetchUsage(usageRange)" in usage and "api.get(" not in usage
+    for gone in ("function buildGpuRows(", "let gpuSig"):
+        assert gone not in usage, f"logs/usage.js에 {gone} 잔존 — gpu_meter.js로 옮겼다"
