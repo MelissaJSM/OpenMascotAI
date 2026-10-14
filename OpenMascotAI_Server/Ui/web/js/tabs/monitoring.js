@@ -119,7 +119,8 @@ export function init(state) {
   problemCard.onDismiss(() => { renderStatus(); statusCard.focusCard(); });
   statusCard.init({ problemShown: problemCard.shown });   // 큰 문장의 "아래 안내" 꼬리는 '문제' 카드가 보일 때만
   diagCopy.init({ report });         // [진단] 줄 모으기(진단 정보 복사 글) — 로그창은 logs.js appendLog가 채운다
-  setupCard.init({ onStart: () => { if (!running) startServer(); } });   // '처음 설정' ⑤ [시작]은 [시작] 버튼과 같은 점검을 거친다
+  // '처음 설정' ⑤ [시작]은 [시작] 버튼과 같은 점검을 거친다. [닫기]로 카드가 숨으면 포커스는 상태 카드 틀로(body로 떨어지지 않게)
+  setupCard.init({ onStart: () => { if (!running) startServer(); }, focusStatus: statusCard.focusCard });
   document.getElementById("mon-db-error-go").addEventListener("click", () => goTab("sql"));
 
   on("status", applyStatus);

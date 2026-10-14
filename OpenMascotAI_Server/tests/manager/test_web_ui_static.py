@@ -1214,15 +1214,15 @@ def test_number_fields_explain_on_change_and_block_apply():
 
 def test_getting_started_card_and_start_check():
     """홈 '처음 설정'(스펙 2026-10-13 control-panel-ui §3-2, 옛 U8 시작하기 카드) — 여섯 단계(필요한 파일·대화 모델·캐릭터·목소리(선택)·
-    서버 시작·캐릭터 앱 — 안내만, 캐릭터 앱을 대신 실행하지 않는다), 상태(✓·할 차례·대기·선택)와 바로 가기(goto.js — 새 탭 이름),
+    서버 시작·캐릭터 앱 — 안내만, 캐릭터 앱을 대신 실행하지 않는다), 상태 글 칩(완료·할 차례·대기·선택)과 바로 가기(goto.js — 새 탭 이름),
     ②는 받을 수 있는 모델이 아직 없으면 방법 보기 링크·판정 원문(model.tech)은 '▸ 자세히', ⑤ [시작]은 ①·②가 끝나야 누를 수 있다,
-    ⑥은 캐릭터 앱이 하나라도 연결되면 ✓. ①~③이 덜 됐을 때 뜨고 다 마치면 저절로 접히며, [닫기]는 이 창 세션 동안만, 홈 맨 아래
+    ⑥은 캐릭터 앱이 하나라도 연결되면 완료. ①~③이 덜 됐을 때 뜨고 다 마치면 저절로 접히며, [닫기]는 이 창 세션 동안만, 홈 맨 아래
     "처음 설정 다시 보기"가 다시 연다. [시작]은 같은 점검(/api/setup-check — GPU 재열거 없음)으로 빠진 것을 확인창에 나열한다."""
     card = _read("tabs/monitoring/setup_card.js")
     steps = re.search(r"const STEPS = \[([\s\S]*?)\n\];", card).group(1)
     assert re.findall(r'id: "([a-z]+)"', steps) == ["files", "model", "character", "voice", "start", "apps"]
     assert re.findall(r'go: "([a-z]*)"', steps) == ["library", "llm", "character", "ttsfilter", "", "devices"]
-    for needle in ('id="mon-setup" hidden', 'id="mon-setup-close"', 'id="mon-setup-reopen" hidden', 't("처음 설정 다시 보기")',
+    for needle in ('id="mon-setup"', 'tabindex="-1" hidden>', 'id="mon-setup-close"', 'id="mon-setup-reopen" hidden', 't("처음 설정 다시 보기")',
                    't("직접 구한 모델을 넣거나 외부 서비스를 쓸 수 있습니다")', 't("방법 보기 ↗")', 'pageUrl("llm", language())',
                    'moreHtml("mon-step-model-more")', 'tMsg(model, "tech")', 'tMsg(model, "problem")', "essentialNames(missing)",
                    "v.modelsAvailable !== false", "v.appsSeen", "v.voiceOn === true", 't("할 차례")', 't("대기")',
@@ -1231,7 +1231,7 @@ def test_getting_started_card_and_start_check():
         assert needle in card, f"setup_card.js: {needle} 누락"
     assert "localStorage.setItem" not in card and "localStorage.getItem" not in card, "[닫기]는 영구 숨김이 아니다(스펙 §3-2)"
     paint = _fn_body(card, "function paint(")
-    for needle in ("incompleteSeen", "reopened", "isClosed()", "allDone", "s.optional"):
+    for needle in ("flagOn(SEEN_KEY)", "reopened", "isClosed()", "allDone", "s.optional"):
         assert needle in paint, f"paint: {needle} 누락"
     start_btn = _fn_body(card, "function paintStart(")
     assert "steps.files.done && steps.model.done" in start_btn and "v.running" in start_btn, "⑤ [시작]은 ①·②가 끝나고 꺼져 있을 때만"
@@ -1253,6 +1253,78 @@ def test_getting_started_card_and_start_check():
     assert "startServer()" in handler and '"/api/server/stop"' in handler
     assert 's.in === "running(ready)"' in _fn_body(mon, "function applyStatus("), "준비까지 간 세션은 ⑤를 마친다"
     assert "export function onSaved(" in mon, "설정 저장 뒤 다시 점검한다"
+
+
+def test_home_setup_card_focus_redraw_list_and_wording():
+    """홈 Task 5 품질 검토 — ① [닫기]·"처음 설정 다시 보기"를 키보드로 눌러도 포커스를 잃지 않는다: 닫으면 상태 카드 틀로(부르는 쪽이 focusStatus로
+    넘긴다), 다시 열면 카드 틀로(role=group·tabindex=-1·aria-labelledby=제목), 포커스를 든 채 저절로 접혀도 상태 카드 틀로. ② 5초 실행
+    정보 갱신·상태 틀·설정 다시 읽기마다 부르는 render가 안 바뀐 것을 갈아 끼우지 않는다(단계 서명, ②의 '▸ 자세히'는 원문이 바뀔 때만 —
+    끌어 잡은 글자 선택·펼침·화면 낭독기 위치 유지). ③ 단계는 <ol>/<li>(role=list·listitem), 번호는 끝까지 보이고 끝낸 단계는 색이 아니라
+    글 칩 '완료'가 말한다. ④ ①~③에서 빠진 것을 본 적이 있다는 표시는 sessionStorage(새로 읽거나 언어를 바꿔도 카드가 사라지지 않게 —
+    막힌 환경이면 이 페이지 동안만)에 두고 다 마치면 지운다. ⑤ 문구 — ② 받을 곳이 있으면 다운로드 먼저·⑥ 탭 이름(대괄호는 버튼에만)·④
+    '선택'은 칩에만·⑤는 '이번에'·③ 괄호 앞 띄어쓰기, 영어 ⑤ 단계 이름은 "Start the server"(같은 원문을 쓰는 다른 곳은 그대로)."""
+    card = _read("tabs/monitoring/setup_card.js")
+    # ① 포커스
+    html = _fn_body(card, "export function cardHtml(")
+    for needle in ('id="mon-setup"', 'role="group"', 'aria-labelledby="mon-setup-title"', 'tabindex="-1"', '<h3 id="mon-setup-title">',
+                   '<ol class="setup-steps" role="list">'):
+        assert needle in html, f"cardHtml: {needle} 누락"
+    init = _fn_body(card, "export function init(")
+    close = init[init.index('getElementById("mon-setup-close")'):init.index('getElementById("mon-setup-reopen-btn")')]
+    assert "focusStatus()" in close and close.index("paint()") < close.index("focusStatus()"), "[닫기] 뒤 포커스는 상태 카드 틀로"
+    reopen = init[init.index('getElementById("mon-setup-reopen-btn")'):]
+    assert "card.focus(" in reopen and reopen.index("paint()") < reopen.index("card.focus("), "다시 열면 포커스는 카드 틀로"
+    paint = _fn_body(card, "function paint(")
+    for needle in ("flagOn(SEEN_KEY)", "setFlag(SEEN_KEY, true)", "setFlag(SEEN_KEY, false)", 't("완료")', "focusStatus()"):
+        assert needle in paint, f"paint: {needle} 누락"
+    assert paint.index("card.contains(document.activeElement)") < paint.index("card.hidden = isClosed()"), "숨기기 전에 포커스가 카드 안에 있었는지 본다"
+    mon = _read("tabs/monitoring.js")
+    assert "focusStatus: statusCard.focusCard" in mon[mon.index("setupCard.init("):], "부르는 쪽이 상태 카드 틀로 포커스를 옮기는 함수를 넘긴다"
+    assert "export function focusCard(" in _read("tabs/monitoring/status_card.js")
+    # ② 안 바뀐 것은 다시 그리지 않는다
+    paint_step = _fn_body(card, "function paintStep(")
+    assert "stepSigs.get(s.id) === sig" in paint_step, "paintStep: 서명이 같으면 건드리지 않는다 — 서명 비교 누락"
+    guard = paint_step.index("stepSigs.get(s.id) === sig")
+    assert guard < paint_step.index("textContent") and guard < paint_step.index("replaceChildren()"), "서명이 같으면 글 칸을 건드리지 않는다"
+    extra = _fn_body(card, "function paintModelExtra(")
+    assert "tech !== shownTech" in extra, "paintModelExtra: '▸ 자세히'는 원문이 바뀔 때만 다시 채운다 — 원문 비교 누락"
+    assert extra.count("fillMore(") == 1 and extra.index("tech !== shownTech") < extra.index("fillMore("), "fillMore는 원문 비교 뒤에 한 번만"
+    # ③ 목록 구조 — 번호는 끝까지, 상태는 글 칩
+    step = _fn_body(card, "function stepHtml(")
+    for needle in ('<li class="setup-step" id="mon-step-${s.id}" role="listitem">', '<span class="step-mark">${s.mark}</span>', "</li>"):
+        assert needle in step, f"stepHtml: {needle} 누락"
+    assert "data-mark" not in card and '"✓"' not in card, "끝낸 단계도 번호를 ✓로 바꾸지 않는다 — 글 칩 '완료'가 말한다"
+    css = _read_css("style.css")
+    for needle in (".setup-steps { margin: 4px 0 0; padding: 0; list-style: none; }",
+                   ".setup-step.done .step-state { border-color: var(--ok); color: var(--ok); }",
+                   '.setup-step.done .step-state::before { content: "✓ "; content: "✓ " / ""; }',
+                   ".setup-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }"):
+        assert needle in css, f"style.css: {needle} 누락"
+    # ④ 빠진 것을 본 적이 있다는 표시 — 이 창 세션 동안(새로 읽어도), 막힌 환경이면 이 페이지 동안만
+    assert 'const SEEN_KEY = "oma.setupSeen";' in card, "빠진 것을 본 표시의 저장 키(sessionStorage)"
+    assert "localStorage.setItem" not in card, "이 창 세션 동안만 — 영구 저장은 아니다"
+    flags =_fn_body(card, "function flagOn(") + _fn_body(card, "function setFlag(")
+    for needle in ("if (here[key]) return true;", "window.sessionStorage.getItem(key)", "here[key] = on;", "window.sessionStorage.setItem(key",
+                   "window.sessionStorage.removeItem(key)"):
+        assert needle in flags, f"flagOn/setFlag: {needle} 누락"
+    # ⑤ 문구
+    compute = _fn_body(card, "function computeSteps(")
+    for needle in ('t("다운로드 탭에서 대화 모델을 받은 뒤 대화 모델 탭에서 고르고 [설정 적용]을 누르세요")', "!model.name && v.modelsAvailable !== false",
+                   't("이번에 서버를 켰습니다")', "다른 컴퓨터: 기기 연결 탭에서 접속을 허용하세요", "[설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)"):
+        assert needle in compute, f"computeSteps: {needle} 누락"
+    for old in ("[기기 연결]", "하는 편이 편합니다", "(선택)", "서버가 켜졌습니다"):
+        assert old not in card, f"setup_card.js에 옛 문구 {old!r}"
+    assert 't("서버 시작", { ctx: "처음 설정 단계" })' in card, "⑤ 단계 이름은 문맥 키(같은 원문을 쓰는 다른 곳의 영어는 그대로)"
+    assert 't("목소리 켜기")' in card, "④ 단계 이름 — '선택'은 칩에만"
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {(e["ko"], e.get("ctx") or ""): e["en"] for e in json.load(f)["entries"]}
+    assert en[("서버 시작", "처음 설정 단계")] == "Start the server" and en[("서버 시작", "")] == "Start server", "같은 원문을 쓰는 다른 곳은 그대로"
+    assert en[("완료", "")] == "Done" and "optional" not in en[("목소리 켜기", "")].lower()
+    download_first = en[("다운로드 탭에서 대화 모델을 받은 뒤 대화 모델 탭에서 고르고 [설정 적용]을 누르세요", "")]
+    assert f"[{en[('설정 적용', '')]}]" in download_first, "영어 단추 이름 그대로"
+    assert "Downloads tab" in download_first and "Chat model tab" in download_first
+    devices = en[("이 컴퓨터: OpenMascotAI를 실행하세요 · 다른 컴퓨터: 기기 연결 탭에서 접속을 허용하세요", "")]
+    assert devices.endswith("on the Devices tab") and "[" not in devices, "탭 이름에는 대괄호를 쓰지 않는다(대괄호는 버튼 이름)"
 
 
 def test_llm_tab_folds_advanced_settings_and_keeps_ids():

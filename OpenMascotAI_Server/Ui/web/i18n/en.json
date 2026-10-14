@@ -2551,6 +2551,11 @@
       "ctx": ""
     },
     {
+      "ko": "다운로드 탭에서 대화 모델을 받은 뒤 대화 모델 탭에서 고르고 [설정 적용]을 누르세요",
+      "en": "Download a chat model on the Downloads tab, then choose it on the Chat model tab and click [Apply settings]",
+      "ctx": ""
+    },
+    {
       "ko": "다운로드 탭에서 대화 엔진 (NVIDIA 전용)을 다시 받으세요",
       "en": "Download the chat engine (NVIDIA only) again in the Downloads tab",
       "ctx": ""
@@ -3451,8 +3456,8 @@
       "ctx": ""
     },
     {
-      "ko": "목소리 켜기 (선택)",
-      "en": "Turn on the voice (optional)",
+      "ko": "목소리 켜기",
+      "en": "Turn on the voice",
       "ctx": ""
     },
     {
@@ -4231,6 +4236,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버 시작",
+      "en": "Start the server",
+      "ctx": "처음 설정 단계"
+    },
+    {
       "ko": "서버 업데이트",
       "en": "Server update",
       "ctx": ""
@@ -4318,11 +4328,6 @@
     {
       "ko": "서버가 켜져 있으면 컨셉을 만들 수 없습니다 — 서버를 잠시 멈춘 뒤 다시 누르세요",
       "en": "A concept can't be made while the server is running - pause the server, then try again",
-      "ctx": ""
-    },
-    {
-      "ko": "서버가 켜졌습니다",
-      "en": "The server is on",
       "ctx": ""
     },
     {
@@ -5266,8 +5271,8 @@
       "ctx": ""
     },
     {
-      "ko": "이 컴퓨터: OpenMascotAI를 실행하세요 · 다른 컴퓨터: [기기 연결]에서 접속을 허용하세요",
-      "en": "This computer: run OpenMascotAI · Another computer: allow access on [Devices]",
+      "ko": "이 컴퓨터: OpenMascotAI를 실행하세요 · 다른 컴퓨터: 기기 연결 탭에서 접속을 허용하세요",
+      "en": "This computer: run OpenMascotAI · Another computer: allow access on the Devices tab",
       "ctx": ""
     },
     {
@@ -5378,6 +5383,11 @@
     {
       "ko": "이번 세션 동안 숨김",
       "en": "Hide for this session",
+      "ctx": ""
+    },
+    {
+      "ko": "이번에 서버를 켰습니다",
+      "en": "The server was started this session",
       "ctx": ""
     },
     {
@@ -6411,8 +6421,8 @@
       "ctx": ""
     },
     {
-      "ko": "캐릭터 탭에서 이름과 성격을 정하고 [설정 적용]을 누르세요(서버를 켜기 전에 하는 편이 편합니다)",
-      "en": "Set the name and personality on the Character tab, then click [Apply settings] (easier before you start the server)",
+      "ko": "캐릭터 탭에서 이름과 성격을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)",
+      "en": "Set the name and personality on the Character tab, then click [Apply settings] (best done before you start the server)",
       "ctx": ""
     },
     {
