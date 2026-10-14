@@ -204,3 +204,27 @@ def test_server_strings_do_not_name_old_screens():
             problems += [f"{path.relative_to(SERVER_DIR).as_posix()}:{line}: {old!r} — {text[:60]!r}"
                          for old in OLD_SCREEN_NAMES if old in text]
     assert not problems, "\n".join(sorted(problems))
+
+
+# ── 웹 홈(스펙 2026-10-13 control-panel-ui §3·§9-1) — 기본 화면 홈 모듈의 고정 문구 ────────────────────────────────────
+# 홈 단계에서 다시 쓴 모듈의 t() 원문·loc-key 상수(번역 추출기 i18n_scan.scan_js와 같은 규칙)를 같은 검사기로 본다 — 한국어와 en.json의
+# 영어. 브라우저 수집기(scripts/ui/collect_panel.py)는 CI에서 못 돌려 이 게이트가 회귀를 먼저 잡는다. 사용자 데이터(모델·기기·그래픽카드
+# 이름)·'▸ 자세히' 원문은 값으로만 들어와 여기 없다. 빼는 모듈: 진단 정보 복사 글(tabs/monitoring/diag_copy.js — 문의용 원문)·진단 묶음
+# 미리보기(tabs/monitoring/diag_bundle.js — 묶음에 든 파일을 설명하는 창, 패널 안 창 단계에서 다시 본다)·그래픽카드 줄 공용
+# (gpu_meter.js — 부하 줄은 '기록·진단' 탭만).
+WEB_JS = SERVER_DIR / "Ui" / "web" / "js"
+HOME_WEB_FILES = ("tabs/monitoring.js", "tabs/monitoring/status_card.js", "tabs/monitoring/problem_card.js",
+                  "tabs/monitoring/setup_card.js", "tabs/monitoring/resources.js", "tabs/monitoring/panel_prefs.js",
+                  "goto.js", "details.js", "essentials.js", "client_screens.js", "usage_summary.js", "client_list.js")
+
+
+def test_home_web_strings_have_no_dev_terms():
+    """홈 기본 화면 모듈(상태 카드·'처음 설정'·'문제' 카드·자원 줄·'켜는 방법'과 그 공용 도우미)의 고정 문구에 금지어가 없다 — 한국어·영어
+    (스펙 2026-10-13 control-panel-ui §3·§9-1). 문구를 고치며 개발 용어(LLM·GPU·토큰·엔진 이름 등)가 다시 들어오면 실패한다."""
+    problems = []
+    for rel in HOME_WEB_FILES:
+        scan = SCAN.scan_js(f"OpenMascotAI_Server/Ui/web/js/{rel}", (WEB_JS / rel).read_text(encoding="utf-8"))
+        keys = sorted({key.ko for key in scan.keys})
+        assert keys, f"{rel}: 고정 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
+        problems += [p for k in keys for p in _check(f"web/{rel}", k)]
+    assert not problems, "\n".join(problems)

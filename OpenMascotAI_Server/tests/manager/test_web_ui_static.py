@@ -161,23 +161,14 @@ def test_character_tab_has_no_legacy_variable_hint():
 
 
 def test_js_modules_have_balanced_brackets():
-    """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
-    for rel in ("api.js", "dirty.js", "docs.js", "main.js", "reload.js", "service_state.js", "notice.js", "num_field.js",
-                "filepicker.js", "gpu_util.js", "redact.js", "download.js", "modal.js", "levels.js", "view.js",
-                "clipboard.js", "client_list.js", "gpu_meter.js", "usage_summary.js", "goto.js", "details.js",
-                "tabs/asr.js", "tabs/character.js", "tabs/character/profiles.js", "tabs/library.js", "tabs/llm.js",
-                "tabs/llm/api_view.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
-                "tabs/memory.js", "tabs/monitoring.js", "tabs/devices/remote.js", "tabs/monitoring/panel_prefs.js",
-                "tabs/monitoring/diag_bundle.js", "tabs/sql.js", "tabs/sql/browser.js", "tabs/sql/chat_export.js",
-                "tabs/sql/auto_backup.js", "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
-                "tabs/ttsfilter/util.js", "tabs/ttsfilter/preview.js", "tabs/update.js",
-                "tabs/logs.js", "tabs/logs/diag_log.js", "tabs/logs/usage.js", "tabs/devices.js",
-                "tabs/llm/provider_mode.js", "tabs/llm/web_search.js",
-                "tabs/monitoring/problem_card.js", "tabs/monitoring/diag_copy.js", "tabs/monitoring/status_card.js",
-                "tabs/logs/server_state.js", "client_screens.js", "tabs/monitoring/resources.js",
-                "essentials.js", "tabs/monitoring/setup_card.js"):
+    """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다. 모듈 목록은 js/ 폴더를 훑는다(홈 단계 —
+    손으로 적던 목록은 새 모듈을 빠뜨리기 쉬웠다. i18n.js·ws.js가 빠져 있었다, 2단계 최종 검토)."""
+    modules = sorted(os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
+                     for root, _dirs, names in os.walk(WEB) for n in names if n.endswith(".js"))
+    assert len(modules) > 50, f"JS 모듈을 {len(modules)}개만 찾음 — 경로 확인"
+    for rel in modules:
         src = _read(rel)
-        stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
+        stripped = re.sub(r"(?<!:)//[^\n]*", "", src)                # 줄 주석(주소의 "ws://"·"https://"는 주석이 아니다 — ws.js)
         stripped = re.sub(r"/\*.*?\*/", "", stripped, flags=re.S)    # 블록 주석
         stripped = re.sub(r"`(?:\\.|[^`\\])*`", "``", stripped, flags=re.S)   # 템플릿 리터럴
         stripped = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', stripped)
