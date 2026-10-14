@@ -22,7 +22,7 @@ const MASK_RE = new RegExp(MASKS.map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\
 /**
  * [진단 묶음 저장] — 미리보기를 받아 창을 연다. 창의 [저장]이 zip을 받아 저장하고, [닫기]·Esc는 아무것도 저장하지 않는다.
  * opts.report(message, css) — 결과 한 줄(System 로그 + 사이드바 알림). opts.button — 누른 버튼(미리보기를 받는 동안 잠근다,
- * 없으면 모니터링 상태 카드의 버튼). 미리보기를 못 받으면 사유만 알린다.
+ * 없으면 홈 '문제' 카드의 버튼). 미리보기를 못 받으면 사유만 알린다.
  */
 export async function openBundlePreview(opts = {}) {
   const report = typeof opts.report === "function" ? opts.report : () => {};

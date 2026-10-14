@@ -164,6 +164,15 @@ window.addEventListener("oma:view-changed", () => {
   if (btn && btn.getClientRects().length === 0) showTab("monitoring");
 });
 
+// 탭 모듈의 바로 가기 요청(js/goto.js — 홈 '문제' 카드·시작하기 카드·DB 카드). 고급 전용 탭·고급 칸을 가리키면(detail.advanced)
+// '고급 설정 보기'를 먼저 켠다(공통 설계 2026-10-13 user-centered-ui §4-4 — 버튼 이름이 그렇게 말한다. 이미 켜져 있으면 다시 저장하지
+// 않는다). 칸(detail.key)까지 옮기는 것은 탭별 기본 화면 단계 — 지금은 그 탭을 연다. 열었는지를 detail.handled로 돌려준다.
+window.addEventListener("oma:go-tab", (e) => {
+  const d = e.detail || {};
+  if (d.advanced && !view.isAdvanced()) view.setAdvanced(true);
+  d.handled = showTab(d.tab);
+});
+
 // ── 설정 적용 버튼 (스펙 2026-09-07 apply-dirty-indicator §3-2·§3-3) ──────────
 // 실행 중에도 탭·버튼을 잠그지 않는다. 대신 "폼 ≠ 마지막 저장"을 버튼 강조로 알리고,
 // 실행 중 적용(= 전 프로세스 재시작)은 확인창을 거친다. clean이어도 버튼은 눌린다 —

@@ -726,16 +726,40 @@ details.advanced .adv-group > h4 { margin-bottom: 6px; }
 .lib-badge.pending { color: var(--muted); }
 .lib-size:empty { display: none; }
 
-/* ── 탭: 모니터링 — 시작하기 카드·DB 카드·최근 진단·실행 정보(보고서 U8·U19·U20) ──────── */
+/* ── 탭: 홈(모니터링) — 시작하기 카드·DB 카드·실행 정보(보고서 U8·U20) ─────────────── */
 .setup-step { align-items: center; flex-wrap: nowrap; }       /* 긴 안내 글은 그 칸 안에서 줄을 바꾸고 버튼은 오른쪽에 둔다 */
 .setup-step > button { flex: 0 0 auto; }
 .setup-step .step-mark { width: 1.4em; flex: 0 0 auto; text-align: center; font-weight: 700; color: var(--muted); }
 .setup-step.done .step-mark { color: var(--ok); }
 .setup-step .step-name { min-width: 92px; flex: 0 0 auto; font-weight: 600; }
 .setup-step .step-text { flex: 1 1 auto; min-width: 0; color: var(--muted); }
-#mon-diag .diag-line { font-family: var(--mono); font-size: 12px; word-break: break-all; color: #ff8a87; }
-#mon-diag .diag-line.diag-port { color: var(--warn); }
 .mon-runtime:empty { display: none; }
+
+/* 홈 '문제' 카드(tabs/monitoring/problem_card.js, 스펙 2026-10-13 control-panel-ui §3-3) — 빨간 테두리, 원인 굵게·해결 한 줄 */
+.card.problem-card { border-color: var(--err); }
+.problem-card .card-head > h3 { color: var(--err); }
+.problem-card .problem-cause { margin: 0 0 4px; font-weight: 600; }
+.problem-card .problem-fix { margin: 0 0 10px; }
+
+/* '▸ 자세히' 접힘 상자(js/details.js — 기술 원문·근거 줄은 여기에만, 공통 설계 §5-4). 펼침 표시는 기본 삼각형 대신 글자 하나 */
+details.more { margin-top: 10px; }
+details.more > summary { cursor: pointer; color: var(--muted); font-size: 12px; list-style: none; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::before { content: "▸"; display: inline-block; width: 1.1em; }
+details.more[open] > summary::before { content: "▾"; }
+details.more .more-body { margin-top: 6px; font-size: 12px; color: var(--muted); word-break: break-all; }
+details.more .more-raw {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  background: #12141a;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono);
+  white-space: pre-wrap;
+  -webkit-user-select: text;          /* pywebview가 끄는 글자 선택을 되살린다(.log-pane과 같은 이유 — 근거 줄을 복사해 문의할 수 있게) */
+  user-select: text;
+  cursor: text;
+}
 
 /* ── W3: 서버 기능 화면(S4·S7·S8) ─────────────────────────────────────────── */
 /* 관리 패널만 읽는 설정 묶음의 "바로 적용" 배지(main.js markPanelOnlyFields, 보고서 F17) — 초록 글자 6.6:1 */

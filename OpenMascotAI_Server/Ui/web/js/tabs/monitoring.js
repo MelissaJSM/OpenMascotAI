@@ -1,35 +1,36 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/monitoring.js
-// 모니터링 탭 — 서버 시작/중지/재시작 버튼·상태 표시등(이름 ■ 낱말 + 설명 툴팁).
-// 그 위로 상황별 카드 셋 — DB 열기 실패(복원 안내), 시작하기(첫 실행 준비 ①~④, GET /api/setup-check — 보고서 U8),
-// 최근 진단(로그의 [진단] 원인·해결 두 줄과 포트 충돌 고정 — U20·S4a 후속). 상태 카드 아래 줄은 실행 정보(클라이언트 연결 수·
-// 올라간 모델·컨텍스트, GET /api/server/runtime를 몇 초마다), 그 아래 "접속:" 줄(기기 이름·종류·주소·접속 시간 — 스펙 2026-10-13,
-// 표시 규칙은 client_list.js)과 [진단 정보 복사](버전·OS·GPU·서비스·[진단]·포트 충돌·DB 요약, 비밀값·대화 원문 없음, 경로 속
-// 사용자 폴더 이름은 <사용자>로 가림 — U19)·[진단 묶음 저장](미리보기 창 → zip, monitoring/diag_bundle.js — F12), 자동 시작 두 칸
-// (바로 저장, monitoring/panel_prefs.js — F11). [시작]은 같은 준비 점검으로 빠진 것이 있으면 먼저 묻는다.
+// 홈(사이드바 data-tab="monitoring") — 서버 시작/중지/재시작 버튼·상태 표시등(이름 ■ 낱말 + 설명 툴팁).
+// 그 위로 상황별 카드 둘 — DB 열기 실패(복원 안내), 시작하기(첫 실행 준비 ①~④, GET /api/setup-check — 보고서 U8). 상태 카드 아래 줄은
+// 실행 정보(클라이언트 연결 수·올라간 모델·컨텍스트, GET /api/server/runtime를 몇 초마다), 그 아래 "접속:" 줄(기기 이름·종류·주소·
+// 접속 시간 — 스펙 2026-10-13, 표시 규칙은 client_list.js)과 자동 시작 두 칸(바로 저장, monitoring/panel_prefs.js — F11).
+// 상태 카드 바로 아래 '문제' 카드(monitoring/problem_card.js — 상태 스냅샷의 구조화된 진단 status.diagnosis, 스펙 2026-10-13
+// control-panel-ui §3-3)에 [진단 정보 복사](monitoring/diag_copy.js — U19)·[진단 묶음 저장](monitoring/diag_bundle.js — F12)이 있다.
+// [시작]은 같은 준비 점검으로 빠진 것이 있으면 먼저 묻는다. 다른 탭으로 가는 버튼은 goto.js(main.js가 연다).
 // 관리 패널 2단계(스펙 2026-10-13 control-panel-ui §2)에서 옮긴 것 — System/LLM 로그·진단 로그 파일·GPU·API 사용량은 '기록·진단'
 // (tabs/logs.js), 다른 기기에서 접속은 '기기 연결'(tabs/devices.js), 로컬/API 전환·저사양은 대화 모델 탭 맨 위
-// (tabs/llm/provider_mode.js). '기록·진단' 탭의 진단 두 버튼은 window 이벤트(oma:diag-copy·oma:diag-bundle)로 이 모듈이 처리한다.
+// (tabs/llm/provider_mode.js). '기록·진단' 탭의 진단 두 버튼은 window 이벤트(oma:diag-copy·oma:diag-bundle)로 이 모듈이 처리한다
+// (받았다는 표시 detail.handled를 남긴다 — 없으면 logs.js가 알린다).
 // main.js가 init(state)·onSaved(result)를 부른다(설정 키 없음). 안내 줄은 logs.js의 appendLog로 System 로그창에 남긴다.
-// EN: Monitoring tab — server start/stop/restart and status lamps, the DB-failure card, the first-run "getting started"
-//     checklist (asks before [Start] when something is missing), pinned recent diagnosis lines and port conflicts, runtime
-//     info and the "Connected:" device line, "copy diagnostics" / "save diagnostics bundle" (also requested from the logs tab
-//     through window events) and the auto-start toggles. Phase 2 moved the logs and GPU/API usage to the logs tab, remote
-//     access to the devices tab and the local/API switch to the chat-model tab's top card. main.js calls init(state) and
-//     onSaved(result).
+// EN: Home tab (data-tab "monitoring") — server start/stop/restart and status lamps, the DB-failure card, the first-run
+//     "getting started" checklist (asks before [Start] when something is missing), runtime info and the "Connected:" device
+//     line, the auto-start toggles and the "Problem" card for status.diagnosis with "copy diagnostics" / "save diagnostics
+//     bundle" (also requested from the logs tab through window events). Phase 2 moved the logs and GPU/API usage to the logs
+//     tab, remote access to the devices tab and the local/API switch to the chat-model tab's top card. main.js calls
+//     init(state) and onSaved(result).
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { clientDisplayName, clientKindLabel, connectedAgoText } from "../client_list.js";
-import { copyText } from "../clipboard.js";
-import { gpuLabel } from "../gpu_util.js";
+import { goTab } from "../goto.js";
 import { notify } from "../notice.js";
-import { maskUserPaths } from "../redact.js";
 import { serviceState } from "../service_state.js";
 import { appendLog } from "./logs.js";
 import * as diagBundle from "./monitoring/diag_bundle.js";
+import * as diagCopy from "./monitoring/diag_copy.js";
 import * as panelPrefs from "./monitoring/panel_prefs.js";
-import { language, t, tErr, tMsg } from "../i18n.js";
+import * as problemCard from "./monitoring/problem_card.js";
+import { t, tErr, tMsg } from "../i18n.js";
 
 // 상태 표시등(보고서 U4) — 서버 스냅샷 키·라벨·설명. 색만으로 말하지 않게 옆에 낱말(실행 중·준비 중·꺼짐·오류 등)을
 // 붙이고 설명은 툴팁으로. "out"은 캐릭터 앱이 메인 서버에 붙어 있는지라 "클라이언트 연결"(연결됨/없음)로 부른다.
@@ -74,15 +75,10 @@ let setupDismissed = false;      // [✕]로 닫음(기억 포함)
 let setupStarted = false;        // 이번 세션에 서버가 준비(running(ready))까지 갔거나 처음부터 실행 중이었다 — 카드는 할 일을 다 했다
 let setupIncompleteSeen = false; // 이번 세션에 준비가 덜 된 것을 본 적이 있다 — 다 마치면 ④(시작)만 남은 카드를 계속 보인다
 
-// ── 실행 정보·최근 진단(보고서 U19·U20) ──────────────────────────────────────
-const RUNTIME_REFRESH_MS = 5000;  // 모니터링 탭이 보이는 동안 실행 정보(클라이언트 수·모델·포트 충돌) 조회 주기
-const DIAG_KEEP = 12;             // 진단 정보에 실을 최근 [진단] 줄 수
+// ── 실행 정보(보고서 U20) ─────────────────────────────────────────────────────
+const RUNTIME_REFRESH_MS = 5000;  // 홈이 보이는 동안 실행 정보(클라이언트 수·모델) 조회 주기
 let runtimeSeq = 0;
 let runtimeTimer = null;
-let portConflicts = [];           // /api/state·/api/server/runtime의 port_conflicts
-let diagLines = [];               // 최근 [진단] 줄(System 로그, 최신이 끝) — 진단 정보 복사용
-let diagPinned = { cause: "", fix: "", time: "" };   // 고정해 보일 마지막 원인·해결 두 줄
-let diagDismissedSig = "";        // [✕]로 닫은 내용의 서명 — 새 진단이 오면 다시 보인다
 let lastOverall = "";             // 직전 status의 "overall|in" — 바뀔 때만 실행 정보를 다시 읽는다
 
 /** 표시등 하나의 HTML — 라벨 ■ 낱말(초기값 꺼짐). LLM은 옆에 실행 백엔드 라벨, 클라이언트 연결은 연결 수 자리를 둔다.
@@ -131,18 +127,12 @@ export function init(state) {
         <button id="mon-restart" disabled>${t("재시작")}</button>
       </div>
       <div class="row mon-lamps">${LAMPS.map(lampHtml).join("")}</div>
-      <div class="row"><span id="mon-runtime" class="muted mon-runtime"></span><span class="spacer"></span>
-        <button id="mon-diag-copy" title="${t("문의할 때 붙여 넣을 요약(버전·OS·GPU·서비스 상태·최근 진단·포트 충돌·DB 상태)을 클립보드에 복사합니다. API 키와 대화 내용은 들어가지 않습니다.")}">${t("진단 정보 복사")}</button>
-        <button id="mon-diag-bundle" title="${t("문의에 필요한 자료를 zip 파일 하나로 저장합니다. 저장하기 전에 들어갈 내용을 파일별로 먼저 보여 줍니다.")}">${t("진단 묶음 저장")}</button></div>
+      <div class="row"><span id="mon-runtime" class="muted mon-runtime"></span></div>
       <div class="row" id="mon-clients-row" hidden><span id="mon-clients" class="muted mon-runtime"
         title="${t("메인 서버에 붙어 있는 기기 — 이름은 기기가 보낸 컴퓨터 이름, 없으면 접속 주소. 이름에 마우스를 올리면 종류·주소·접속 시간이 보입니다.")}"></span></div>
       ${panelPrefs.autostartRowHtml()}
     </div>
-    <div class="card" id="mon-diag" hidden>
-      <div class="row card-head"><h3>${t("최근 진단")}</h3><span id="mon-diag-time" class="muted"></span><span class="spacer"></span>
-        <button id="mon-diag-close" title="${t("새 진단이 나올 때까지 숨깁니다")}" aria-label="${t("새 진단이 나올 때까지 숨깁니다")}">✕</button></div>
-      <div id="mon-diag-lines"></div>
-    </div>`;
+    ${problemCard.cardHtml()}`;
 
   // 탭 표시 시 실행 정보·준비 점검을 바로 다시 읽는다 — main.js가 탭 전환마다 쏜다
   window.addEventListener("oma:tab-shown", (e) => {
@@ -158,31 +148,27 @@ export function init(state) {
   });
   document.getElementById("mon-restart").addEventListener("click", () =>
     callServerApi("/api/server/restart", t("서버 재시작")));
-  document.getElementById("mon-diag-copy").addEventListener("click", () => copyDiagnostics());
-  // 진단 묶음(보고서 F12) — 먼저 미리보기 창, 저장은 그 창의 [저장]이 한다
+  // '문제' 카드의 두 버튼 — [진단 정보 복사](monitoring/diag_copy.js)·[진단 묶음 저장](보고서 F12 — 먼저 미리보기 창, 저장은 그 창의 [저장])
+  document.getElementById("mon-diag-copy").addEventListener("click", () => diagCopy.copyDiagnostics());
   document.getElementById("mon-diag-bundle").addEventListener("click", () => diagBundle.openBundlePreview({ report }));
   // '기록·진단' 탭의 같은 두 버튼(tabs/logs.js)은 window 이벤트로 이리로 온다 — 누른 버튼(detail.button)을 잠근다.
   // logs.js는 이 모듈이 import하는 쪽이라 거꾸로 부르지 않는다(순환 import 금지). 받았다는 표시(detail.handled)를 남긴다 —
   // 이 탭이 부팅에 실패해 리스너가 없으면 logs.js가 그 표시가 없는 것을 보고 알린다
   window.addEventListener("oma:diag-copy", (e) => {
     if (e.detail) e.detail.handled = true;
-    copyDiagnostics(e.detail && e.detail.button);
+    diagCopy.copyDiagnostics(e.detail && e.detail.button);
   });
   window.addEventListener("oma:diag-bundle", (e) => {
     if (e.detail) e.detail.handled = true;
     diagBundle.openBundlePreview({ report, button: e.detail && e.detail.button });
   });
   panelPrefs.init({ report });       // 자동 시작 두 칸(바로 저장)
-  document.getElementById("mon-diag-close").addEventListener("click", () => {
-    diagDismissedSig = diagSignature();
-    renderDiagnosis();
-  });
+  problemCard.init();                // '문제' 카드 — 바로 가기·[닫기](진단의 보고 번호를 메모리에만)
+  diagCopy.init({ report });         // [진단] 줄 모으기(진단 정보 복사 글) — 로그창은 logs.js appendLog가 채운다
   wireSetupCard();
   document.getElementById("mon-db-error-go").addEventListener("click", () => goTab("sql"));
 
   on("status", applyStatus);
-  on("log", trackDiagnosis);         // [진단] 줄을 따로 모은다(고정 표시·진단 정보) — 로그창은 logs.js appendLog가 채운다
-  on("reconnect", resetDiagnosis);   // 재연결 — 서버가 로그를 다시 보내므로 [진단] 줄도 재생분으로 다시 모인다
   // 다운로드가 끝나면 필수 파일·모델 준비가 바뀌었을 수 있다 — 시작하기 카드를 다시 점검한다
   on("download_progress", (p) => { if (p && !p.running && (p.done || p.error)) scheduleSetupCheck(); });
 
@@ -193,9 +179,7 @@ export function init(state) {
 
   setupStarted = Boolean(state && state.status && state.status.running);
   setupDismissed = readSetupClosed();
-  portConflicts = (state && Array.isArray(state.port_conflicts)) ? state.port_conflicts : [];
   applyStatus(state.status);
-  renderDiagnosis();
   scheduleSetupCheck();
   if (runtimeTimer === null) {
     // 모니터링 탭이 보이고 창이 가려지지 않았을 때만 — 가벼운 조회(GPU·디스크를 만지지 않는다). 첫 조회는 위 applyStatus가 했다
@@ -207,12 +191,6 @@ export function init(state) {
 function monitoringShown() {
   const section = document.getElementById("tab-monitoring");
   return Boolean(section && section.classList.contains("active"));
-}
-
-/** 사이드바 탭 name으로 옮긴다(탭 버튼 클릭과 같다 — 탭 모듈끼리는 import하지 않는다). */
-function goTab(name) {
-  const btn = document.querySelector(`.nav-btn[data-tab="${name}"]`);
-  if (btn) btn.click();
 }
 
 /** System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1 — 다른 탭 log() 래퍼와 같은 규칙). */
@@ -367,7 +345,7 @@ async function startServer() {
 
 // ── 실행 정보(보고서 U20) ─────────────────────────────────────────────────────
 // GET /api/server/runtime — {running, clients, client_list, model, context, mode, port_conflicts}. 늦게 온 옛 응답은 버린다.
-/** 실행 정보를 다시 읽어 상태 카드 아래 줄·클라이언트 수·포트 충돌을 갱신한다. 실패는 조용히 넘긴다(곁가지). */
+/** 실행 정보를 다시 읽어 상태 카드 아래 줄·클라이언트 수를 갱신한다. 실패는 조용히 넘긴다(곁가지). */
 async function refreshRuntime() {
   const seq = ++runtimeSeq;
   let data;
@@ -380,7 +358,7 @@ async function refreshRuntime() {
   renderRuntime(data);
 }
 
-/** 실행 정보 줄("모델: … · 컨텍스트 N 토큰")·클라이언트 연결 수·"접속:" 기기 줄·포트 충돌을 그린다. 서버가 꺼져 있으면 줄을 비운다. */
+/** 실행 정보 줄("모델: … · 컨텍스트 N 토큰")·클라이언트 연결 수·"접속:" 기기 줄을 그린다. 서버가 꺼져 있으면 줄을 비운다. */
 function renderRuntime(d) {
   const line = document.getElementById("mon-runtime");
   const count = document.getElementById("st-out-count");
@@ -393,8 +371,6 @@ function renderRuntime(d) {
   }
   if (count) count.textContent = up && d.clients !== null && d.clients !== undefined ? `(${d.clients})` : "";
   renderClients(up && Array.isArray(d.client_list) ? d.client_list : []);
-  portConflicts = (d && Array.isArray(d.port_conflicts)) ? d.port_conflicts : [];
-  renderDiagnosis();
 }
 
 // ── 접속 기기 줄(스펙 2026-10-13 §7) — /api/server/runtime client_list: [{name, kind, host, local, age_sec}] ──────────
@@ -429,128 +405,10 @@ function renderClients(list) {
   row.hidden = false;
 }
 
-// ── 최근 진단(보고서 U20)·진단 정보 복사(U19) ────────────────────────────────
-// 서버 로그의 "[진단] 원인:"·"[진단] 해결:" 줄을 모아 마지막 원인·해결 두 줄을 고정해 보인다(근거 줄은 진단 정보에만).
-/** ws "log" 두 번째 핸들러 — System 채널의 [진단] 줄을 모은다. 로그창 표시는 appendLog가 따로 한다. */
-function trackDiagnosis(p) {
-  if (!p || p.channel === "llm" || typeof p.message !== "string" || !p.message.includes("[진단]")) return; // loc-ignore — 서버 로그 원문 비교
-  diagLines.push(p.message);
-  if (diagLines.length > DIAG_KEEP) diagLines.splice(0, diagLines.length - DIAG_KEEP);
-  const time = (p.message.match(/^\[(\d{2}:\d{2}:\d{2})\]/) || [])[1] || "";
-  if (p.message.includes("[진단] 원인")) diagPinned = { cause: p.message, fix: "", time }; // loc-ignore — 서버 로그 원문 비교
-  else if (p.message.includes("[진단] 해결") && diagPinned.cause) diagPinned.fix = p.message; // loc-ignore — 서버 로그 원문 비교
-  renderDiagnosis();
-}
-
-/** 재연결 — 서버가 로그를 다시 보내므로 모은 [진단] 줄을 비운다(같은 줄이 두 번 쌓이지 않게). */
-function resetDiagnosis() {
-  diagLines = [];
-  diagPinned = { cause: "", fix: "", time: "" };
-  renderDiagnosis();
-}
-
-/** 지금 보일 진단 내용의 서명 — [✕]로 닫은 것과 같으면 숨긴다(새 진단·새 포트 충돌이 오면 다시 보인다). */
-function diagSignature() {
-  return [diagPinned.cause, diagPinned.fix, ...portConflicts.map((c) => c.text)].filter(Boolean).join("\n");
-}
-
-/** 최근 진단 카드 — 원인·해결 두 줄과 포트 충돌(남의 프로그램 이름·PID)을 textContent로 그린다. 없거나 닫았으면 숨긴다. */
-function renderDiagnosis() {
-  const card = document.getElementById("mon-diag");
-  const box = document.getElementById("mon-diag-lines");
-  if (!card || !box) return;
-  const sig = diagSignature();
-  card.hidden = !sig || sig === diagDismissedSig;
-  if (card.hidden) return;
-  box.replaceChildren();
-  for (const text of [diagPinned.cause, diagPinned.fix]) {
-    if (!text) continue;
-    const div = document.createElement("div");
-    div.className = "diag-line";
-    // "[시각][로거][레벨] " 머리는 떼고 "[진단] …"부터 보인다(시각은 카드 제목 옆). 원문 전체는 툴팁·진단 정보에
-    const at = text.indexOf("[진단]"); // loc-ignore — 서버 로그 원문 비교
-    div.textContent = at > 0 ? text.slice(at) : text;
-    div.title = text;
-    box.appendChild(div);
-  }
-  for (const c of portConflicts) {
-    const div = document.createElement("div");
-    div.className = "diag-line diag-port";
-    div.textContent = tMsg(c, "text");
-    box.appendChild(div);
-  }
-  document.getElementById("mon-diag-time").textContent = diagPinned.time;
-}
-
-/** [진단 정보 복사] — 상태·준비 점검·실행 정보를 새로 읽어 요약 글을 만들어 복사한다(비밀값·대화 원문 없음).
- *  button — 누른 버튼(복사하는 동안 잠근다). 없으면 상태 카드의 버튼('기록·진단' 탭의 버튼은 oma:diag-copy로 온다). */
-async function copyDiagnostics(button) {
-  const btn = button || document.getElementById("mon-diag-copy");
-  btn.disabled = true;
-  try {
-    const [state, setup, runtime] = await Promise.all([
-      api.get("/api/state"),
-      api.get("/api/setup-check").catch(() => null),
-      api.get("/api/server/runtime").catch(() => null),
-    ]);
-    await copyText(diagnosticsText(state, setup, runtime));
-    report(t("진단 정보를 복사했습니다 — 문의할 때 붙여 넣으세요(API 키·대화 내용은 들어 있지 않습니다)"), "log-success");
-  } catch (err) {
-    report(t("진단 정보를 복사하지 못했습니다: {0}", tErr(err)), "log-error");
-  } finally {
-    btn.disabled = false;
-  }
-}
-
-/**
- * 진단 정보 글 — 버전·OS·서버/서비스 상태·백엔드·실행 정보·llama.cpp 빌드·GPU·필수 파일·대화 모델·DB·포트 충돌·업데이트·
- * 최근 [진단] 줄. 상태 API 값만 쓴다 — API 키(상태에 없다)·대화 원문(LLM 로그)은 넣지 않는다. 경로 속 사용자 폴더 이름
- * (C:\Users\이름·/home/이름 — [진단] 줄의 모델 경로·예외 근거에 실린다)은 redact.maskUserPaths로 가린다(W2 검토 후속).
- */
-function diagnosticsText(state, setup, runtime) {
-  const s = (state && state.status) || {};
-  const b = s.llm_backend || {};
-  const builds = (state && state.llama_installed_builds) || {};
-  const gpus = ((state && state.gpu && state.gpu.list) || []).map((g) => {
-    const load = g.gpu_load === null || g.gpu_load === undefined ? "—" : `${Math.round(g.gpu_load)}%`;
-    const used = g.gpu_used === null || g.gpu_used === undefined ? "?" : `${g.gpu_used}MB`;
-    return t("{0} — 사용 {1} · 부하 {2}", gpuLabel(g), used, load);
-  });
-  const conflicts = ((state && state.port_conflicts) || []).map((c) => tMsg(c, "text"));
-  const upd = (state && state.update) || {};
-  const lines = [
-    t("[OpenMascotAI 진단 정보] {0}", new Date().toLocaleString()),
-    t("버전: {0} · OS: {1} · CPU 코어: {2} · 패널 언어: {3}", (state && state.version) || "?", (state && state.platform) || "?",
-      (state && state.cpu_count) || "?", language()),
-    t("서버: {0} · 모드: {1}", s.overall || "?", s.provider_mode || "?"),
-    t("서비스: {0}", LAMPS.map((l) => `${l.key}=${s[l.key] || "-"}`).join(", ")),
-    t("LLM 백엔드: {0}", b.active ? `${tMsg(b, "label")}${b.reason ? ` (${tMsg(b, "reason")})` : ""}` : "-"),
-    runtime && runtime.running
-      ? t("실행 정보: 클라이언트 {0} · 모델 {1} · 컨텍스트 {2}", runtime.clients ?? "?", runtime.model || "-", runtime.context ?? "-")
-      : t("실행 정보: 서버 꺼짐"),
-    t("llama.cpp: Vulkan {0} · CUDA {1}", builds.vulkan || "-",
-      builds.cuda ? `${builds.cuda_version || ""} ${builds.cuda}`.trim() : "-"),
-    t("GPU: {0}", gpus.length ? gpus.join(" | ") : (tMsg(state && state.gpu, "error") || "-")),
-  ];
-  if (setup) {
-    const ess = setup.essentials || {};
-    lines.push(t("필수 파일: {0}/{1}{2}", ess.ok ?? "?", ess.total ?? "?",
-                 (ess.missing || []).length ? " — " + t("빠진 것: {0}", essentialNames(ess.missing)) : ""));
-    const m = setup.model || {};
-    lines.push(t("대화 모델({0}): {1}", m.mode || "?", m.ok ? (m.name || "-") : tMsg(m, "problem")));
-  }
-  lines.push(t("DB: {0}", state && state.db_error ? tMsg(state, "db_error") : t("정상")));
-  lines.push(t("포트 충돌: {0}", conflicts.length ? conflicts.join(" / ") : t("없음")));
-  lines.push(t("업데이트: 현재 {0} · 최신 {1}", upd.current || "?", upd.latest || "-"));
-  lines.push(t("최근 [진단] 줄:"));
-  if (diagLines.length) lines.push(...diagLines.map((line) => "  " + line));
-  else lines.push("  " + t("(없음)"));
-  return maskUserPaths(lines.join("\n"), t("<사용자>"));
-}
-
 /** ws "status" 핸들러 — 버튼 사양·상태 표시등(색·낱말·툴팁)·LLM 백엔드 라벨을 갱신한다. */
 function applyStatus(s) {
   running = s.running;
+  problemCard.render(s.diagnosis);   // 구조화된 진단 — 새 기동·사용자 정지 때 서버가 지운다(카드도 사라진다)
   // 상태가 바뀌면 실행 정보(클라이언트 수·모델·포트 충돌)를 곧바로 다시 읽는다. 메인 서버가 준비(수신 running(ready))까지
   // 간 세션은 시작하기 카드를 끝낸다(다시 꺼도 이번 세션에는 띄우지 않는다)
   const phase = `${s.overall}|${s.in}`;

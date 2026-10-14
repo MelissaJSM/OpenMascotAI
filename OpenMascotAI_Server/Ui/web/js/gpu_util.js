@@ -6,7 +6,7 @@
 //   · integrated는 Vulkan 장치 종류가 내장 그래픽인지 — 이름 뒤 "(내장)"(gpuLabel)
 //   · 원본 규칙은 Ui/gpu_panel.py update_gpu_usage(줄 128~161)
 // 호출처: tabs/llm/gpu.js · tabs/ttsfilter/aux_gpu.js · tabs/asr.js(선택 슬롯) · gpu_meter.js('기록·진단' GPU 카드·홈 그래픽카드 메모리 줄)
-//         · tabs/logs/usage.js(GPU 카드 표기) · tabs/monitoring.js(진단 정보).
+//         · tabs/logs/usage.js(GPU 카드 표기) · tabs/monitoring/diag_copy.js(진단 정보).
 // EN: Shared GPU-usage formatting for the LLM / TTS-filter / ASR slot pickers and the logs tab's GPU usage card —
 //     percent, usage text, the row name (marking integrated GPUs) and a config signature (id:name:total) used to
 //     rebuild rows only when the GPU list itself changes. Input is one item of the ws "gpu" event.

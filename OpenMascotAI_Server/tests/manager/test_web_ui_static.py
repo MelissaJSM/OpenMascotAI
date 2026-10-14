@@ -164,7 +164,7 @@ def test_js_modules_have_balanced_brackets():
     """Node가 없는 환경의 최소 문법 가드 — 문자열·템플릿·주석을 걷어낸 뒤 괄호 균형만 본다."""
     for rel in ("api.js", "dirty.js", "docs.js", "main.js", "reload.js", "service_state.js", "notice.js", "num_field.js",
                 "filepicker.js", "gpu_util.js", "redact.js", "download.js", "modal.js", "levels.js", "view.js",
-                "clipboard.js", "client_list.js", "gpu_meter.js", "usage_summary.js",
+                "clipboard.js", "client_list.js", "gpu_meter.js", "usage_summary.js", "goto.js", "details.js",
                 "tabs/asr.js", "tabs/character.js", "tabs/character/profiles.js", "tabs/library.js", "tabs/llm.js",
                 "tabs/llm/api_view.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/model_paths.js",
                 "tabs/memory.js", "tabs/monitoring.js", "tabs/devices/remote.js", "tabs/monitoring/panel_prefs.js",
@@ -172,7 +172,8 @@ def test_js_modules_have_balanced_brackets():
                 "tabs/sql/auto_backup.js", "tabs/ttsfilter.js", "tabs/ttsfilter/aux_gpu.js", "tabs/ttsfilter/ref_audio.js",
                 "tabs/ttsfilter/util.js", "tabs/ttsfilter/preview.js", "tabs/update.js",
                 "tabs/logs.js", "tabs/logs/diag_log.js", "tabs/logs/usage.js", "tabs/devices.js",
-                "tabs/llm/provider_mode.js", "tabs/llm/web_search.js"):
+                "tabs/llm/provider_mode.js", "tabs/llm/web_search.js",
+                "tabs/monitoring/problem_card.js", "tabs/monitoring/diag_copy.js"):
         src = _read(rel)
         stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
         stripped = re.sub(r"/\*.*?\*/", "", stripped, flags=re.S)    # 블록 주석
@@ -1269,22 +1270,25 @@ def test_accessibility_labels_keyboard_escape_and_contrast():
 
 
 def test_log_tools_and_diagnostics_copy_without_secrets():
-    """U19: 로그창 [복사]·경고·오류만·세로 크기 조절, [진단 정보 복사](상태 API 값 요약 — API 키·대화 원문 없음)."""
-    mon = _read("tabs/monitoring.js")
+    """U19: 로그창 [복사]·경고·오류만·세로 크기 조절, [진단 정보 복사](상태 API 값 요약 — API 키·대화 원문 없음). 진단 정보 글은
+    홈 단계에서 monitoring/diag_copy.js로 옮겼고 지금 진단(status.diagnosis)·판정 원문(model.tech·db_error_tech)을 더한다."""
+    card = _read("tabs/monitoring/problem_card.js")                            # 진단 두 버튼은 홈 '문제' 카드(홈 단계)
+    dc = _read("tabs/monitoring/diag_copy.js")
     logs = _read("tabs/logs.js")                                               # 로그창 도구는 '기록·진단' 탭(2단계)
     for needle in ('id="mon-sys-copy"', 'id="mon-llm-copy"', 'id="mon-sys-problems"', '"only-problems"',
                    'from "../clipboard.js"'):
         assert needle in logs, f"logs.js: {needle} 누락"
-    assert 'id="mon-diag-copy"' in mon and 'from "../clipboard.js"' in mon
+    assert 'id="mon-diag-copy"' in card and 'from "../../clipboard.js"' in dc
     clip = _read("clipboard.js")                                                # 클립보드 도우미는 공용 모듈(2단계)
     assert "navigator.clipboard.writeText" in clip and 'document.execCommand("copy")' in clip
-    text = _fn_body(mon, "function diagnosticsText(")
-    for needle in ("state.version", "state.platform", "port_conflicts", "db_error", "diagLines", "llama_installed_builds"):
+    text = _fn_body(dc, "function diagnosticsText(")
+    for needle in ("state.version", "state.platform", "port_conflicts", "db_error", "diagLines", "llama_installed_builds",
+                   "s.diagnosis", 'tMsg(d, "summary")', 'tMsg(m, "tech")', 'tMsg(state, "db_error_tech")'):
         assert needle in text, f"진단 정보에 {needle} 누락"
     for secret in ("API_KEY", "log-llm", "api-key"):
         assert secret not in text, f"진단 정보에 {secret}이(가) 들어가면 안 된다"
-    assert 'p.channel === "llm"' in _fn_body(mon, "function trackDiagnosis("), "대화(LLM 채널) 줄은 모으지 않는다"
-    copy = _fn_body(mon, "async function copyDiagnostics(")
+    assert 'p.channel === "llm"' in _fn_body(dc, "function trackDiagnosis("), "대화(LLM 채널) 줄은 모으지 않는다"
+    copy = _fn_body(dc, "export async function copyDiagnostics(")
     for path in ('"/api/state"', '"/api/setup-check"', '"/api/server/runtime"'):
         assert path in copy
     rule = re.search(r"\.log-pane\s*\{([^}]*)\}", _read_css("style.css")).group(1)
@@ -1303,9 +1307,9 @@ def test_monitoring_shows_gpu_load_clients_model_and_pinned_diagnosis():
     assert 'id="st-out-count"' in mon and "/api/server/runtime" in mon and "RUNTIME_REFRESH_MS" in mon
     rt = _fn_body(mon, "function renderRuntime(")
     assert "d.clients" in rt and "d.model" in rt and "d.context" in rt
-    diag = _fn_body(mon, "function trackDiagnosis(")
-    assert '"[진단] 원인"' in diag and '"[진단] 해결"' in diag
-    assert 'id="mon-diag"' in mon and 'on("log", trackDiagnosis)' in mon and 'on("reconnect", resetDiagnosis)' in mon
+    dc = _read("tabs/monitoring/diag_copy.js")    # [진단] 줄은 진단 정보 글에만 모은다(홈 단계 — 화면은 구조화된 진단의 '문제' 카드)
+    assert '"[진단]"' in _fn_body(dc, "function trackDiagnosis(")
+    assert 'on("log", trackDiagnosis)' in dc and 'on("reconnect", resetDiagnosis)' in dc
     assert "cache_write_tokens" in _fn_body(usage, "function usageRow(") and 't("캐시 쓰기")' in usage
 
 
@@ -1326,7 +1330,8 @@ def test_monitoring_lists_connected_clients_under_the_lamps():
     assert "clientsSig" in rc and "replaceChildren" in rc                     # 서명이 같으면 다시 안 그린다(풍선 유지)
     assert "client_id" not in rc                                               # 기기 고유 식별자는 절대 그리지 않는다
     assert "client_id" not in _fn_body(cl, "export function clientDisplayName(")
-    assert "client_list" not in _fn_body(mon, "function diagnosticsText(")      # 진단 정보 복사 글에는 이름·주소가 들어가지 않는다(스펙 §7-2)
+    dc = _read("tabs/monitoring/diag_copy.js")                                 # 진단 정보 글은 monitoring/diag_copy.js(홈 단계)
+    assert "client_list" not in _fn_body(dc, "function diagnosticsText(")       # 진단 정보 복사 글에는 이름·주소가 들어가지 않는다(스펙 §7-2)
 
 
 def test_integrated_gpu_is_unchecked_on_first_install_only():
@@ -1400,9 +1405,9 @@ def test_diagnostics_copy_masks_user_folder_names():
     red = _read("redact.js")
     assert "export function maskUserPaths(" in red and "export const USER_DIR_PATTERNS" in red
     assert not re.search(r"^\s*import\b", red, re.M) and "document." not in red and "window." not in red
-    mon = _read("tabs/monitoring.js")
-    assert 'from "../redact.js"' in mon
-    body = _fn_body(mon, "function diagnosticsText(")
+    dc = _read("tabs/monitoring/diag_copy.js")                                 # 진단 정보 글은 monitoring/diag_copy.js(홈 단계)
+    assert 'from "../../redact.js"' in dc
+    body = _fn_body(dc, "function diagnosticsText(")
     assert "maskUserPaths(" in body and 't("<사용자>")' in body
 
 
@@ -1662,7 +1667,8 @@ def test_w3_diagnostics_bundle_previews_before_saving():
     preview = _fn_body(bundle, "export async function openBundlePreview(")
     assert preview.index('"/api/diagnostics/bundle/preview"') < preview.index("openModal(")
     mon = _read("tabs/monitoring.js")
-    assert 'id="mon-diag-bundle"' in mon and "diagBundle.openBundlePreview" in mon and "saveBundle" not in mon
+    assert 'id="mon-diag-bundle"' in _read("tabs/monitoring/problem_card.js")   # 버튼은 홈 '문제' 카드(홈 단계)
+    assert "diagBundle.openBundlePreview" in mon and "saveBundle" not in mon
     modal = _read("modal.js")
     for needle in ('role="dialog"', 'aria-modal="true"', '"Escape"', 'document.addEventListener("keydown", onKey)',
                    'document.removeEventListener("keydown", onKey)', "export function openModal("):
@@ -2030,8 +2036,7 @@ def test_logs_tab_has_diagnostics_usage_and_web_search_test():
         assert needle in usage, f"logs/usage.js: {needle} 누락"
     mon = _read("tabs/monitoring.js")
     for needle in ('window.addEventListener("oma:diag-copy"', 'window.addEventListener("oma:diag-bundle"',
-                   "copyDiagnostics(e.detail && e.detail.button)", "() => copyDiagnostics()",
-                   "async function copyDiagnostics(button)"):
+                   "diagCopy.copyDiagnostics(e.detail && e.detail.button)", "() => diagCopy.copyDiagnostics()"):
         assert needle in mon, f"monitoring.js: {needle} 누락"
     for gone in ('id="mon-gpu-body"', 'id="mon-usage"', "function refreshUsage(", "function onGpuTick(", "usageVisible"):
         assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 기록·진단 탭으로 옮겼다"
@@ -2039,8 +2044,10 @@ def test_logs_tab_has_diagnostics_usage_and_web_search_test():
         assert mon.count(f'window.addEventListener("{ev}"') == 1, f"monitoring.js: {ev} 리스너는 정확히 하나(둘이면 한 번 눌러 두 번 돈다)"
         start = mon.index(f'window.addEventListener("{ev}"')
         assert "e.detail.handled = true" in mon[start:mon.index("\n  });", start)], f"{ev}: 받았다는 표시(detail.handled)를 남긴다"
-    # 누른 버튼의 잠금은 성공·실패 모두 끝에 푼다(finally)
-    assert re.search(r"finally\s*\{\s*btn\.disabled = false;\s*\}", _fn_body(mon, "async function copyDiagnostics("))
+    # 누른 버튼의 잠금은 성공·실패 모두 끝에 푼다(finally) — 진단 정보 글은 monitoring/diag_copy.js(홈 단계), 버튼이 없어도 죽지 않는다
+    copy = _fn_body(_read("tabs/monitoring/diag_copy.js"), "export async function copyDiagnostics(")
+    assert 'button || document.getElementById("mon-diag-copy")' in copy
+    assert re.search(r"finally\s*\{\s*if \(btn\) btn\.disabled = false;\s*\}", copy)
     bundle = _fn_body(_read("tabs/monitoring/diag_bundle.js"), "export async function openBundlePreview(")
     assert "opts.button ||" in bundle and re.search(r"finally\s*\{\s*if \(button\) button\.disabled = false;\s*\}", bundle)
     tf = _read("tabs/ttsfilter.js")
@@ -2221,3 +2228,47 @@ def test_shared_gpu_meter_and_usage_summary_helpers():
     assert "fetchUsage(usageRange)" in usage and "api.get(" not in usage
     for gone in ("function buildGpuRows(", "let gpuSig"):
         assert gone not in usage, f"logs/usage.js에 {gone} 잔존 — gpu_meter.js로 옮겼다"
+
+
+def test_home_problem_card_draws_the_structured_diagnosis():
+    """홈 '문제' 카드(스펙 2026-10-13 control-panel-ui §3-3·§6-1) — 감독자 상태 스냅샷의 status.diagnosis가 있을 때만 상태 카드 바로
+    아래에 뜬다. 원인·해결은 쉬운 말(tMsg summary·advice), 바로 가기는 action(탭이면 goto.js — 고급 전용 탭·고급 칸이면 '고급 설정
+    보기'를 먼저 켠다, 설명서면 새 창 링크), [진단 정보 복사]·[진단 묶음 저장]·[닫기](보고 번호 seq를 메모리에만 — 관리 패널을 다시
+    켜면 1부터), 맨 아래 '▸ 자세히'(detail·근거). 로그 줄을 베끼던 '최근 진단' 카드는 없앤다. 서버 문구는 textContent로만."""
+    from Core.runtime.failure_diagnosis import ACTION_TABS
+    card = _read("tabs/monitoring/problem_card.js")
+    for needle in ('id="mon-problem" hidden', 'id="mon-diag-copy"', 'id="mon-diag-bundle"', 'id="mon-problem-close"',
+                   'moreHtml("mon-problem-more")', 'tMsg(d, "summary")', 'tMsg(d, "advice")', 'tMsg(d, "detail")',
+                   "d.evidence", 'a.kind === "tab"', 'a.kind === "doc"', "goLabel(a.target", "goTab(a.target",
+                   "docUrl(a.page, language())", "dismissedSeq = current.seq", "d.seq === dismissedSeq", '"oma:view-changed"'):
+        assert needle in card, f"problem_card.js: {needle} 누락"
+    assert "localStorage" not in card and "sessionStorage" not in card, "[닫기]는 메모리에만(관리 패널을 다시 켜면 seq가 1부터)"
+    paint = _fn_body(card, "function paint(")
+    assert "innerHTML" not in paint and "textContent" in paint
+    goto = _read("goto.js")
+    for needle in ('"oma:go-tab"', "export function goTab(", "export function goLabel(", "export function needsAdvanced(",
+                   'levelOf(key) === "advanced"', 'btn.dataset.level === "advanced"', "!isAdvanced()",
+                   """t("'고급 설정 보기'를 켜고 {0}", base)"""):
+        assert needle in goto, f"goto.js: {needle} 누락"
+    assert 'from "./tabs/' not in goto, "goto.js는 탭 모듈을 import하지 않는다"
+    labels = re.search(r"const GO_LABELS = \{([\s\S]*?)\n\};", goto).group(1)
+    assert set(re.findall(r"^\s*([a-z]+):", labels, re.M)) == set(ACTION_TABS), "진단 바로 가기 대상 탭마다 버튼 이름"
+    main = _read("main.js")
+    start = main.index('window.addEventListener("oma:go-tab"')
+    handler = main[start:main.index("\n});", start)]
+    assert "if (d.advanced && !view.isAdvanced()) view.setAdvanced(true);" in handler and "d.handled = showTab(d.tab);" in handler
+    assert handler.index("view.setAdvanced(true)") < handler.index("showTab(d.tab)"), "고급 전용 탭은 스위치를 켠 뒤에야 보인다"
+    det = _read("details.js")
+    for needle in ("export function moreHtml(", "export function fillMore(", "data-detail", 't("자세히")', "textContent"):
+        assert needle in det, f"details.js: {needle} 누락"
+    assert "innerHTML" not in _fn_body(det, "export function fillMore(")
+    mon = _read("tabs/monitoring.js")
+    assert "problemCard.cardHtml()" in mon and "problemCard.render(s.diagnosis)" in mon and "problemCard.init()" in mon
+    for gone in ('id="mon-diag"', "function renderDiagnosis(", "diagPinned", "diagDismissedSig", "function goTab(",
+                 "function diagnosticsText("):
+        assert gone not in mon, f"monitoring.js에 {gone} 잔존 — '문제' 카드·goto.js·diag_copy.js로 바꿨다"
+    assert 'from "../goto.js"' in mon and 'goTab("sql")' in mon
+    css = _read_css("style.css")
+    for needle in (".card.problem-card", "details.more > summary", "details.more[open] > summary::before"):
+        assert needle in css, f"style.css: {needle} 누락"
+    assert "#mon-diag " not in css

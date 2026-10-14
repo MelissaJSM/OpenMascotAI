@@ -96,6 +96,11 @@
       "ctx": ""
     },
     {
+      "ko": "'고급 설정 보기'를 켜고 {0}",
+      "en": "{0} (turns on 'Show advanced')",
+      "ctx": ""
+    },
+    {
       "ko": "'고급 설정 보기'를 켜고 기록·진단 탭의 서버 기록에서 마지막 오류 줄을 확인하세요",
       "en": "Turn on 'Show advanced' and check the last error lines in the server log on the Logs & diagnostics tab",
       "ctx": ""
@@ -2186,6 +2191,11 @@
       "ctx": ""
     },
     {
+      "ko": "기기 연결로 가기",
+      "en": "Go to Devices",
+      "ctx": ""
+    },
+    {
       "ko": "기록 없음",
       "en": "No records",
       "ctx": ""
@@ -2193,6 +2203,11 @@
     {
       "ko": "기록·진단",
       "en": "Logs & diagnostics",
+      "ctx": ""
+    },
+    {
+      "ko": "기록·진단으로 가기",
+      "en": "Go to Logs & diagnostics",
       "ctx": ""
     },
     {
@@ -2308,6 +2323,11 @@
     {
       "ko": "기억 추출",
       "en": "Memory extraction",
+      "ctx": ""
+    },
+    {
+      "ko": "기억으로 가기",
+      "en": "Go to Memory",
       "ctx": ""
     },
     {
@@ -2518,6 +2538,11 @@
     {
       "ko": "다운로드 탭의 필수 파일에서 음성 인식 모델을 받으세요. 고급 설정에서 정확한 모델을 골랐다면 목소리·듣기 탭에서 그 모델을 받으세요. 음성 인식을 쓰지 않는다면 목소리·듣기 탭에서 끄세요",
       "en": "Download the speech recognition model under Required files in the Downloads tab. If you chose the accurate model in the advanced settings, download it on the Voice & listening tab. If you don't use speech recognition, turn it off on the Voice & listening tab",
+      "ctx": ""
+    },
+    {
+      "ko": "다운로드로 가기",
+      "en": "Go to Downloads",
       "ctx": ""
     },
     {
@@ -2736,6 +2761,11 @@
       "ctx": ""
     },
     {
+      "ko": "대화 모델로 가기",
+      "en": "Go to Chat model",
+      "ctx": ""
+    },
+    {
       "ko": "대화 모델에 쓸 그래픽카드가 정해지지 않았거나 찾을 수 없어 모든 그래픽카드에 고르게 나눠 계산했습니다",
       "en": "No graphics card is set for the chat model (or it can't be found), so the estimate splits it evenly across all cards",
       "ctx": ""
@@ -2938,6 +2968,11 @@
     {
       "ko": "데이터 파일이 손상돼 백업 파일을 만들지 못했습니다 — 예전 백업 파일이 있으면 데이터 탭에서 되돌리세요",
       "en": "The data file is damaged, so a backup couldn't be made - if you have an older backup file, restore it on the Data tab",
+      "ctx": ""
+    },
+    {
+      "ko": "데이터로 가기",
+      "en": "Go to Data",
       "ctx": ""
     },
     {
@@ -3346,6 +3381,11 @@
       "ctx": ""
     },
     {
+      "ko": "목소리·듣기로 가기",
+      "en": "Go to Voice & listening",
+      "ctx": ""
+    },
+    {
       "ko": "문의에 필요한 자료를 zip 파일 하나로 저장합니다. 저장하기 전에 들어갈 내용을 파일별로 먼저 보여 줍니다.",
       "en": "Saves what a support request needs as one zip file. Before saving, it shows what will go in, file by file.",
       "ctx": ""
@@ -3356,8 +3396,18 @@
       "ctx": ""
     },
     {
+      "ko": "문의할 때 붙여 넣을 요약(버전·그래픽카드·서버 상태·지금 문제·데이터 상태)을 복사합니다. API 키와 대화 내용은 들어가지 않습니다.",
+      "en": "Copies a summary to paste when you ask for help (version, graphics cards, server state, the current problem, data status). API keys and conversations are not included.",
+      "ctx": ""
+    },
+    {
       "ko": "문제: {0}",
       "en": "Problem: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "문제가 생겼습니다",
+      "en": "Something went wrong",
       "ctx": ""
     },
     {
@@ -3398,6 +3448,11 @@
     {
       "ko": "바뀐 탭: {0}",
       "en": "Changed tabs: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "바로 가기",
+      "en": "Go there",
       "ctx": ""
     },
     {
@@ -3951,6 +4006,11 @@
       "ctx": ""
     },
     {
+      "ko": "새 문제가 생길 때까지 이 안내를 숨깁니다",
+      "en": "Hides this until a new problem comes up",
+      "ctx": ""
+    },
+    {
       "ko": "새 버전",
       "en": "New version",
       "ctx": ""
@@ -3973,11 +4033,6 @@
     {
       "ko": "새 제목(1~40자)",
       "en": "New title (1 to 40 characters)",
-      "ctx": ""
-    },
-    {
-      "ko": "새 진단이 나올 때까지 숨깁니다",
-      "en": "Hide until a new diagnosis arrives",
       "ctx": ""
     },
     {
@@ -4233,6 +4288,11 @@
     {
       "ko": "선택한 모델 폴더를 탐색기로 엽니다(LoRA GGUF도 이 폴더에 넣습니다). 선택이 없으면 Models/LLM 루트를 엽니다.",
       "en": "Opens the selected model folder in Explorer (LoRA GGUFs go in this folder too). Opens the Models/LLM root if nothing is selected.",
+      "ctx": ""
+    },
+    {
+      "ko": "설명서 보기 ↗",
+      "en": "Open the manual ↗",
       "ctx": ""
     },
     {
@@ -4628,6 +4688,11 @@
     {
       "ko": "업데이트: 현재 {0} · 최신 {1}",
       "en": "Update: current {0} · latest {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "업데이트로 가기",
+      "en": "Go to Update",
       "ctx": ""
     },
     {
@@ -5221,6 +5286,11 @@
       "ctx": ""
     },
     {
+      "ko": "자세히",
+      "en": "Details",
+      "ctx": ""
+    },
+    {
       "ko": "작업",
       "en": "Actions",
       "ctx": ""
@@ -5541,6 +5611,11 @@
       "ctx": ""
     },
     {
+      "ko": "정보로 가기",
+      "en": "Go to About",
+      "ctx": ""
+    },
+    {
       "ko": "정상",
       "en": "OK",
       "ctx": ""
@@ -5668,6 +5743,11 @@
     {
       "ko": "지금 재시작할까요?",
       "en": "Restart now?",
+      "ctx": ""
+    },
+    {
+      "ko": "지금 진단: {0} — {1} / {2}",
+      "en": "Current diagnosis: {0} - {1} / {2}",
       "ctx": ""
     },
     {
@@ -5806,6 +5886,11 @@
       "ctx": ""
     },
     {
+      "ko": "진단 자세히: {0}",
+      "en": "Diagnosis details: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "진단 정보 복사",
       "en": "Copy diagnostics",
       "ctx": ""
@@ -5923,11 +6008,6 @@
     {
       "ko": "최근 [진단] 줄:",
       "en": "Recent [진단] lines:",
-      "ctx": ""
-    },
-    {
-      "ko": "최근 진단",
-      "en": "Recent diagnosis",
       "ctx": ""
     },
     {
@@ -6083,6 +6163,11 @@
     {
       "ko": "캐릭터가 말할 목소리를 만드는 중입니다 — 잠시 뒤 다시 누르세요",
       "en": "The character's voice is being generated. Press it again in a moment",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터로 가기",
+      "en": "Go to Character",
       "ctx": ""
     },
     {
@@ -6763,6 +6848,11 @@
     {
       "ko": "홈 탭을 불러오지 못해 진단 기능을 쓸 수 없습니다 — 페이지를 새로 읽어 보세요",
       "en": "Diagnostics are unavailable because the Home tab failed to load - reload the page",
+      "ctx": ""
+    },
+    {
+      "ko": "홈으로 가기",
+      "en": "Go to Home",
       "ctx": ""
     },
     {
