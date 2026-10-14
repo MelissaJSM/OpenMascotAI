@@ -17,12 +17,14 @@
 # 정지는 기동 검사와 같은 포트 규칙(꺼진 서비스 포트는 건드리지 않음)을 쓰고, 서비스 하나가 터져도 끝까지 간다(D1).
 # 기동할 때의 설정 스냅샷(launch_settings)을 기억한다 — 설정 저장·프로필 불러오기의 재시작 판정이 "지금 떠 있는 서버"와
 # 비교한다(보고서 F17, 검토 S8 #5). 이번 기동의 비밀값(보조 서버 키·메인 llama-server 키)은 child_secret_values로 준다.
+# 데이터 되돌리기(routes/db.py POST /api/db/import)는 run_while_idle로 돈다 — 자식 프로세스가 하나도 없을 때만, 수명 잠금을 쥔 채.
 # EN: Supervisor core — owns the four ManagedProcess wrappers (main/llm/tts/asr), the status snapshot
 #     published on the event bus, start/stop/restart serialized by one asyncio.Lock, exit watchers with
 #     generation/attempt guards, and error teardown. Created in app.create_app; driven by routes/system.py.
 #     A main exit with RESTART_EXIT_CODE (the main server's /restart) schedules a full restart; any other
 #     non-zero main exit tears the siblings down. A TTS crash before it is ready is retried once (same key).
 #     Remembers the settings snapshot each launch used (for restart decisions) and this launch's secrets.
+#     run_while_idle runs a blocking job (the DB restore) under the lifecycle lock, only while no child is alive.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import copy
@@ -684,3 +686,23 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         await self._stop_locked()
         await asyncio.sleep(delay)
         await self._start_locked()
+
+    async def run_while_idle(self, fn, *args):
+        """자식 프로세스가 하나도 떠 있지 않을 때만 블로킹 fn(*args)를 수명 잠금을 쥔 채 스레드에서 돌린다 — 그동안
+        start/stop/restart는 끝날 때까지 기다린다(데이터 되돌리기가 막 시작한 기동과 같은 DB 파일을 함께 열지 않게).
+
+        overall 글자가 아니라 실제로 떠 있는 자식으로 가른다 — 오류로 멈춘 뒤(자식은 모두 내려갔는데 overall은 "오류 발생")
+        에도 돌고, 기동 첫 단계(자식이 아직 없을 때)는 기동이 쥔 잠금이 막는다.
+        반환: (True, fn의 결과) 또는 자식이 하나라도 떠 있으면 (False, None). 기다리던 쪽이 취소돼도 스레드는 멈추지 않으므로
+        끝날 때까지 잠금을 쥔 채 기다린 뒤 취소를 올린다.
+        부르는 곳: routes/db.py(POST /api/db/import).
+        """
+        async with self._lock:
+            if any(mp.alive for mp in self.procs.values()):
+                return False, None
+            work = asyncio.ensure_future(asyncio.to_thread(fn, *args))
+            try:
+                return True, await asyncio.shield(work)
+            except asyncio.CancelledError:
+                await asyncio.wait({work})      # 스레드가 끝날 때까지 잠금 유지 — 그 뒤 취소를 그대로 올린다
+                raise

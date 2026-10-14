@@ -757,18 +757,41 @@ def test_db_export_route_error_is_json(tmp_path, monkeypatch):
 
 
 def test_db_import_route_rejects_when_running(tmp_path, monkeypatch):
-    """Supervisor overall이 stopped가 아니면 서비스까지 내려가지 않고 즉시 거부."""
+    """자식 프로세스가 하나라도 떠 있으면 서비스까지 내려가지 않고 즉시 거부 — 확인은 수명 잠금 안(supervisor.run_while_idle)."""
     from Core.manager import db_service
+
+    class _Alive:                          # 떠 있는 메인 서버 프로세스 대역(returncode 없음 = 실행 중)
+        returncode = None
 
     called = []
     with make_client(tmp_path, monkeypatch) as c:
         monkeypatch.setattr(db_service, "import_db",
                             lambda data: called.append(data) or {"ok": True})
-        c.app.state.supervisor.snapshot = lambda: {"overall": "running"}
-        body = c.post("/api/db/import",
-                      files={"file": ("b.db", b"x", "application/octet-stream")}).json()
+        main = c.app.state.supervisor.procs["main"]
+        main.proc = _Alive()
+        try:
+            body = c.post("/api/db/import",
+                          files={"file": ("b.db", b"x", "application/octet-stream")}).json()
+        finally:
+            main.proc = None               # 앱 종료 정리가 대역을 끄려 하지 않게
         assert body["ok"] is False and "서버를 멈춘 뒤" in body["error"]
         assert called == []
+
+
+def test_db_import_route_allows_restore_after_an_error_shutdown(tmp_path, monkeypatch):
+    """오류로 멈춘 뒤(overall "오류 발생", 자식은 모두 내려감)에도 되돌릴 수 있다 — 손상된 데이터 파일로 기동이 실패했을 때가
+    되돌리기가 가장 필요한 때다(예전엔 overall == "stopped"만 받아 막혔다)."""
+    from Core.manager import db_service
+
+    received = []
+    with make_client(tmp_path, monkeypatch) as c:
+        monkeypatch.setattr(db_service, "import_db",
+                            lambda data: received.append(data) or {"ok": True, "error": None, "backup": None})
+        c.app.state.supervisor._overall = "오류 발생"
+        body = c.post("/api/db/import",
+                      files={"file": ("b.db", b"SQLite format 3\x00data", "application/octet-stream")}).json()
+        assert body["ok"] is True
+        assert received == [b"SQLite format 3\x00data"]
 
 
 def test_db_import_route_replaces_db(tmp_path, monkeypatch):

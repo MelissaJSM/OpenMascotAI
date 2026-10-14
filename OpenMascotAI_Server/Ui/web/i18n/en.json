@@ -2916,8 +2916,13 @@
       "ctx": ""
     },
     {
-      "ko": "데이터 파일을 열지 못했습니다",
-      "en": "Couldn't open the data file",
+      "ko": "데이터 파일을 열지 못했습니다 — 손상됐을 수 있습니다. 백업 파일이 있으면 데이터 탭에서 되돌리세요",
+      "en": "Couldn't open the data file - it may be damaged. If you have a backup file, restore it on the Data tab",
+      "ctx": ""
+    },
+    {
+      "ko": "데이터 파일이 손상돼 백업 파일을 만들지 못했습니다 — 예전 백업 파일이 있으면 데이터 탭에서 되돌리세요",
+      "en": "The data file is damaged, so a backup couldn't be made - if you have an older backup file, restore it on the Data tab",
       "ctx": ""
     },
     {

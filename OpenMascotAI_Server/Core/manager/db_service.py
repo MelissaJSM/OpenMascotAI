@@ -69,7 +69,8 @@ def db_problem():
     finally:
         db.close()
     if not ok:
-        return DbProblem(ui_str("데이터 파일을 열지 못했습니다"), last_connect_error() or "?")
+        return DbProblem(ui_str("데이터 파일을 열지 못했습니다 — 손상됐을 수 있습니다. 백업 파일이 있으면 데이터 탭에서 되돌리세요"),
+                         last_connect_error() or "?")
     load_error = server_config.last_load_error()
     if not load_error:
         return None

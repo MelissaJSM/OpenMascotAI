@@ -4,7 +4,9 @@ import logging
 import os
 import subprocess
 import sys
+import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -2139,3 +2141,75 @@ def test_asr_backend_decision_without_binary_reports_its_reason_nested(monkeypat
               else {"tpl": "llama-server 바이너리 없음", "args": []})
     assert diag["code"] == "asr_engine_unavailable"
     assert diag["detail_i18n"] == {"tpl": "음성인식용 llama-server 준비 실패 — {0}", "args": [reason]}
+
+
+# ── 수명 잠금 안의 블로킹 작업(run_while_idle — 데이터 되돌리기) ──────────────────────────
+def test_run_while_idle_runs_after_an_error_shutdown_when_nothing_is_alive():
+    """오류로 멈춘 뒤(overall "오류 발생", 자식은 모두 내려감)에도 돈다 — overall 글자가 아니라 떠 있는 자식으로 가른다."""
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        sup._overall = "오류 발생"
+        assert await sup.run_while_idle(lambda a, b: a + b, 2, 3) == (True, 5)
+        assert not sup._lock.locked()
+    asyncio.run(run())
+
+
+def test_run_while_idle_refuses_while_any_child_is_alive():
+    """자식이 하나라도 떠 있으면(메인이 아니어도 — 기동 중인 목소리 서버 등) 작업을 돌리지 않고 (False, None)."""
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        sup.procs["tts"].proc = SimpleNamespace(returncode=None)       # 떠 있는 자식(대역)
+        called = []
+        assert await sup.run_while_idle(called.append, "x") == (False, None)
+        assert called == [] and not sup._lock.locked()
+    asyncio.run(run())
+
+
+def test_start_waits_until_run_while_idle_finishes():
+    """되돌리기(스레드)가 도는 동안 [시작]은 수명 잠금에서 기다린다 — 기동이 같은 DB 파일을 함께 열지 않게."""
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        started, release, order = threading.Event(), threading.Event(), []
+
+        def work():
+            started.set()
+            release.wait(10)
+            order.append("restore")
+            return "done"
+
+        async def fake_start_locked():
+            order.append("start")
+
+        sup._start_locked = fake_start_locked
+        job = asyncio.create_task(sup.run_while_idle(work))
+        assert await asyncio.to_thread(started.wait, 10)
+        start = asyncio.create_task(sup.start())
+        await asyncio.sleep(0.05)
+        assert order == [] and not start.done()            # 되돌리기가 끝나기 전에는 기동하지 않는다
+        release.set()
+        assert await asyncio.wait_for(job, 10) == (True, "done")
+        await asyncio.wait_for(start, 10)
+        assert order == ["restore", "start"]
+    asyncio.run(run())
+
+
+def test_run_while_idle_keeps_the_lock_until_the_thread_ends_even_if_cancelled():
+    """기다리던 요청이 취소돼도 스레드는 멈추지 않는다 — 끝날 때까지 잠금을 쥔 채 기다린 뒤 취소를 올린다(그 사이 기동 금지)."""
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        started, release = threading.Event(), threading.Event()
+
+        def work():
+            started.set()
+            release.wait(10)
+
+        job = asyncio.create_task(sup.run_while_idle(work))
+        assert await asyncio.to_thread(started.wait, 10)
+        job.cancel()
+        await asyncio.sleep(0.05)
+        assert sup._lock.locked() and not job.done()
+        release.set()
+        done, _ = await asyncio.wait({job}, timeout=10)
+        assert job in done and job.cancelled()
+        assert not sup._lock.locked()
+    asyncio.run(run())

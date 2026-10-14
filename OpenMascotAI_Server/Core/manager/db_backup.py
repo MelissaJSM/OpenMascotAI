@@ -3,18 +3,23 @@
 # 관리 앱 DB 백업(내보내기 스냅샷)·복원(가져오기 검증→원자 교체→WAL 정리→스키마 보강→설정 다시 읽기).
 # 전부 워커 스레드(asyncio.to_thread)에서 불린다. DatabaseManager·ensure_schema는 함수 안에서
 # 임포트한다 — DB 없는 환경에서도 관리 앱이 뜨게(db_service와 같은 규칙).
-# 라우트(routes/db.py)는 db_service가 재export한 export_snapshot/import_db를 부른다.
+# 라우트(routes/db.py)는 db_service가 재export한 export_snapshot/import_db를 부른다 — import_db는 supervisor.run_while_idle
+# 안에서(자식 프로세스가 하나도 없을 때만, 수명 잠금을 쥔 채) 돈다.
 # 복원 전 백업(lucia-pre-restore-*.db)이 복원의 "되돌릴 수 없는 작업 직전 백업"을 겸한다(보고서 D19 — 자동 백업을 따로 두지 않는다).
+# 지금 DB가 손상돼 스냅샷(backup API)이 열지 못하면 복원 전 백업은 파일을 그대로 복사한다(-wal·-shm이 남아 있으면 함께) —
+# 되돌리기가 가장 필요한 때다. 손상된 DB의 내보내기는 저장 공간 안내 대신 예전 백업으로 되돌리기를 안내한다.
 # 패널이 꺼지며 남긴 내보내기·가져오기 임시 파일은 기동 때 cleanup_stale_temp_files가 지운다(조사 A2 #16).
 # EN: DB backup/restore for the management app — export_snapshot() writes a WAL-consistent copy to a
-#     temp file for download; import_db() validates an upload, takes a pre-restore backup, swaps the
-#     file atomically, repairs WAL leftovers/schema and reloads server_config from the restored DB.
+#     temp file for download; import_db() validates an upload, takes a pre-restore backup (a raw file copy when a
+#     damaged DB can't be snapshotted), swaps the file atomically, repairs WAL leftovers/schema and reloads
+#     server_config from the restored DB.
 #     cleanup_stale_temp_files() removes export/import temp copies left by a previous run at panel start.
 #     Reached through db_service from routes/db.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import os
 import re
+import shutil
 import sqlite3
 import time
 import uuid
@@ -33,6 +38,7 @@ _SQLITE_MAGIC = b"SQLite format 3\x00"
 _REQUIRED_TABLES = ("logs", "memoryState", "serverSettings")
 # 기본 화면 문구(스펙 2026-10-13 control-panel-ui §4-7·§6-2) — 원문(예외·빠진 표)은 응답의 tech로 따로 싣는다.
 _EXPORT_FAILED = ui_str("백업 파일을 만들지 못했습니다 — 저장 공간과 서버 폴더의 쓰기 권한을 확인하세요")
+_EXPORT_DAMAGED = ui_str("데이터 파일이 손상돼 백업 파일을 만들지 못했습니다 — 예전 백업 파일이 있으면 데이터 탭에서 되돌리세요")
 _NOT_A_BACKUP = ui_str("이 파일은 OpenMascotAI 백업 파일이 아닙니다 — 백업으로 받은 파일을 고르세요")
 
 
@@ -75,6 +81,17 @@ def cleanup_stale_temp_files(max_age_s: float = STALE_TEMP_AGE_S) -> list:
     return removed
 
 
+def _damaged_db_reason() -> str | None:
+    """마지막 DB 연결 실패가 파일 손상이면 그 원문(Core/db/sql.py가 남긴 "DatabaseError: …"), 아니면 None.
+
+    손상('file is not a database'·'database disk image is malformed')은 sqlite3.DatabaseError 그 자체로 난다 — 하위의
+    OperationalError(잠김·열기 실패)와 OSError(권한·디스크)는 손상이 아니라 저장 공간·권한 안내가 맞다."""
+    from Core.db.sql import last_connect_error
+
+    reason = last_connect_error()
+    return reason if reason and reason.startswith("DatabaseError:") else None
+
+
 def export_snapshot() -> dict:
     """현재 DB의 WAL 반영 스냅샷을 data/ 안 임시 파일로 만든다 (내보내기 1/2).
 
@@ -98,6 +115,9 @@ def export_snapshot() -> dict:
     try:
         if not DatabaseManager().snapshot_to(tmp_path):
             _remove_quiet(tmp_path)
+            damaged = _damaged_db_reason()
+            if damaged:         # 손상돼 열리지 않는 DB — 저장 공간·권한 안내는 틀린 말이라 예전 백업으로 되돌리기를 안내한다
+                return {"ok": False, "path": None, "filename": None, "error": _EXPORT_DAMAGED, "tech": damaged}
             return {"ok": False, "path": None, "filename": None, "error": _EXPORT_FAILED,
                     "tech": "snapshot_to failed"}
         # 파일명 타임스탬프는 로컬 시간 — DB 기록 시각과 같은 의미론
@@ -106,7 +126,9 @@ def export_snapshot() -> dict:
     except Exception as e:
         logger.exception("DB 내보내기 중 오류")
         _remove_quiet(tmp_path)
-        return {"ok": False, "path": None, "filename": None, "error": _EXPORT_FAILED, "tech": exc_tech(e)}
+        # 손상은 sqlite3.DatabaseError 그 자체(_damaged_db_reason와 같은 기준) — 그 밖은 저장 공간·권한 안내
+        error = _EXPORT_DAMAGED if type(e) is sqlite3.DatabaseError else _EXPORT_FAILED
+        return {"ok": False, "path": None, "filename": None, "error": error, "tech": exc_tech(e)}
 
 
 def _import_fail(error: str, backup: str | None = None, tech: str = "") -> dict:
@@ -140,23 +162,48 @@ def _validate_upload(upload_bytes: bytes, tmp_path: str) -> tuple[str, str] | No
     return None
 
 
-def _pre_restore_backup(db_path: str, data_dir: str) -> tuple[str | None, str | None]:
+def _raw_copy(db_path: str, dest: str):
+    """DB 파일과 (있으면) -wal·-shm을 그대로 복사한다 — 손상돼 스냅샷(backup API)이 열지 못하는 DB용. 사본 이름은 dest와
+    dest-wal·dest-shm(SQLite가 짝으로 찾는 이름). 실패하면 만든 사본을 지우고 예외를 그대로 올린다.
+    손상 DB를 열다 실패한 연결을 닫을 때 SQLite가 -wal을 지우므로(스냅샷 시도·상태 확인) 손상 DB에서는 대개 이미 없다."""
+    try:
+        shutil.copy2(db_path, dest)
+        for suffix in ("-wal", "-shm"):
+            if os.path.exists(db_path + suffix):
+                shutil.copy2(db_path + suffix, dest + suffix)
+    except OSError:
+        for path in (dest, dest + "-wal", dest + "-shm"):
+            _remove_quiet(path)
+        raise
+
+
+def _pre_restore_backup(db_path: str, data_dir: str) -> tuple[str | None, str | None, str]:
     """현 DB를 data/lucia-pre-restore-타임스탬프.db로 백업한다 (backup API).
 
-    현 DB가 없으면 생략하고 진행 — 첫 실행 전 복원을 허용한다.
+    현 DB가 없으면 생략하고 진행 — 첫 실행 전 복원을 허용한다. 스냅샷이 실패하면(손상돼 열리지 않는 DB — 되돌리기가 가장
+    필요한 때) 같은 이름으로 파일을 그대로 복사해 두고 진행한다(_raw_copy). 그 복사마저 실패할 때만 멈춘다.
 
     Returns:
-        (error, backup_name): 실패 시 (사유, None), 성공/생략 시 (None, 파일명|None)
+        (error, backup_name, tech): 실패 시 (사유, None, 원문 — 복사 실패 예외), 성공/생략 시 (None, 파일명|None, 원문 —
+        파일을 그대로 복사했으면 그 까닭, 아니면 "")
     """
-    from Core.db.sql import DatabaseManager
+    from Core.db.sql import DatabaseManager, last_connect_error
 
     if not os.path.exists(db_path):
-        return None, None
+        return None, None, ""
     backup_name = datetime.now().strftime("lucia-pre-restore-%Y%m%d-%H%M%S.db")
-    if not DatabaseManager().snapshot_to(os.path.join(data_dir, backup_name)):
-        return ui_text("지금 데이터를 먼저 따로 저장하지 못해 되돌리기를 멈췄습니다 — 저장 공간과 서버 폴더의 쓰기 "
-                       "권한을 확인하세요"), None
-    return None, backup_name
+    dest = os.path.join(data_dir, backup_name)
+    if DatabaseManager().snapshot_to(dest):
+        return None, backup_name, ""
+    reason = last_connect_error()       # 연결부터 실패(손상 등)면 그 원문 — 스냅샷 도중 실패는 sql.py가 출력만 남긴다
+    try:
+        _raw_copy(db_path, dest)
+    except OSError as e:
+        logger.warning(f"복원 전 백업 실패 — 스냅샷({reason or '?'})도 파일 그대로 복사({e})도 하지 못했습니다")
+        return (ui_text("지금 데이터를 먼저 따로 저장하지 못해 되돌리기를 멈췄습니다 — 저장 공간과 서버 폴더의 쓰기 "
+                        "권한을 확인하세요"), None, exc_tech(e))
+    logger.warning(f"복원 전 스냅샷 실패({reason or '?'}) — 파일을 그대로 복사해 두었습니다: {backup_name}")
+    return None, backup_name, "pre-restore snapshot failed; raw copy kept" + (f" ({reason})" if reason else "")
 
 
 def _replace_db(tmp_path: str, db_path: str):
@@ -221,9 +268,10 @@ def _reload_settings(_db_path: str) -> str | None:
 def import_db(upload_bytes: bytes) -> dict:
     """업로드된 DB 파일로 현재 DB를 교체한다 — 스펙 5단계 중 2~5.
 
-    (1단계 '메인 서버 실행 중 거부'는 라우트가 supervisor 상태로 판단한다.)
+    (1단계 '서버 실행 중 거부'는 라우트가 supervisor.run_while_idle로 한다 — 자식 프로세스가 하나라도 떠 있으면 거부, 아니면
+    수명 잠금을 쥔 채 이 함수를 돌린다.)
     2. 검증: 매직 헤더 + 임시 파일로 쓰고 필수 테이블 확인 (_validate_upload)
-    3. 자동 안전 백업: 현 DB → pre-restore 파일 (_pre_restore_backup)
+    3. 자동 안전 백업: 현 DB → pre-restore 파일 (_pre_restore_backup — 스냅샷이 안 되는 손상 DB는 파일 그대로 복사)
     4. 원자 교체: os.replace (_replace_db)
     5. 교체 후 처리: -wal/-shm 잔재 정리 + 스키마 보강 + 설정 다시 읽기 + 캐시 무효화
 
@@ -233,8 +281,8 @@ def import_db(upload_bytes: bytes) -> dict:
     경로에서도 정리된다.
 
     Returns:
-        dict: {ok, error, warning, backup(pre-restore 파일명 | None), tech(실패 원문 — 웹 '▸ 자세히', 성공이면 "")}
-        + error_i18n·warning_i18n·tech_i18n
+        dict: {ok, error, warning, backup(pre-restore 파일명 | None), tech(실패 원문 — 웹 '▸ 자세히'. 성공이면 "" 또는
+        복원 전 백업을 파일 그대로 복사한 까닭)} + error_i18n·warning_i18n·tech_i18n
     """
     from Core.db.sql import invalidate_schema_cache
 
@@ -253,10 +301,10 @@ def import_db(upload_bytes: bytes) -> dict:
         if rejected:
             return _import_fail(rejected[0], tech=rejected[1])
 
-        # ── 3단계: 자동 안전 백업 (현 DB가 있을 때만) ────────────
-        error, backup_name = _pre_restore_backup(db_path, data_dir)
+        # ── 3단계: 자동 안전 백업 (현 DB가 있을 때만 — 손상 DB는 파일 그대로 복사) ─
+        error, backup_name, backup_tech = _pre_restore_backup(db_path, data_dir)
         if error:
-            return _import_fail(error)
+            return _import_fail(error, tech=backup_tech)
 
         # ── 4단계: 원자 교체 — 여기까지 실패는 원본 무손상 ───────
         try:
@@ -291,4 +339,4 @@ def import_db(upload_bytes: bytes) -> dict:
     return {"ok": True, "error": None, "error_i18n": None,
             "warning": str.__str__(warning) if isinstance(warning, UiText) else None,
             "warning_i18n": dict(warning.i18n) if isinstance(warning, UiText) else None, "backup": backup_name,
-            "tech": "", "tech_i18n": None}
+            **ui_value("tech", backup_tech)}

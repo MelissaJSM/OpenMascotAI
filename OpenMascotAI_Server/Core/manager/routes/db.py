@@ -87,12 +87,14 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 
     @router.post("/api/db/import")
     async def db_import(file: UploadFile):
-        """업로드한 DB 파일로 교체(복원). 서버가 완전히 멈춘 상태(overall == "stopped")에서만 허용."""
+        """업로드한 DB 파일로 교체(복원). 자식 프로세스가 하나도 떠 있지 않을 때만 — 그 확인과 교체를 수명 잠금 안에서 한 번에
+        한다(supervisor.run_while_idle — 그동안 [시작]은 기다린다). 오류로 멈춘 뒤(overall "오류 발생")에도 된다."""
+        data = await file.read()            # 업로드는 잠금 밖에서 받는다 — 잠금은 확인·교체 동안만 쥔다
         # 실행 중 프로세스가 열고 있는 DB는 교체 금지 (스펙 1단계 — 라우트 담당)
-        if ctx.supervisor.snapshot()["overall"] != "stopped":
+        ran, result = await ctx.supervisor.run_while_idle(db_service.import_db, data)
+        if not ran:
             return {"ok": False,
                     "error": ui_str("서버를 멈춘 뒤 되돌릴 수 있습니다 — 홈에서 [중지]를 누르세요")}
-        data = await file.read()
-        return await asyncio.to_thread(db_service.import_db, data)
+        return result
 
     return router

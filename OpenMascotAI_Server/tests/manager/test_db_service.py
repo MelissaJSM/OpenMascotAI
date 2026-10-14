@@ -176,6 +176,32 @@ def test_export_snapshot_creates_file(data_dir, monkeypatch):
     assert rows == [("u",)]
 
 
+def test_export_of_a_damaged_db_points_to_restore_instead_of_storage(data_dir):
+    """손상돼 열리지 않는 DB의 백업 실패는 저장 공간·권한 안내가 아니라 예전 백업으로 되돌리기 안내 — 원문은 tech."""
+    (data_dir / "lucia.db").write_bytes(b"this is not an sqlite database at all" * 50)
+    result = db_service.export_snapshot()
+    assert result["ok"] is False
+    assert result["error"] == ("데이터 파일이 손상돼 백업 파일을 만들지 못했습니다 — 예전 백업 파일이 있으면 데이터 탭에서 "
+                               "되돌리세요")
+    assert result["tech"].startswith("DatabaseError")
+    assert _leftover_tmps(data_dir) == []
+
+
+def test_export_snapshot_failure_on_a_healthy_db_keeps_the_storage_advice(data_dir, monkeypatch):
+    """연결은 되는데 스냅샷만 실패(쓰기 실패 등)하면 지금처럼 저장 공간·권한 안내."""
+    _seed_current_db([("u", "a")])
+
+    class NoSnapshot:
+        def snapshot_to(self, dest):
+            return False
+
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", NoSnapshot)
+    monkeypatch.setattr("Core.db.sql._LAST_CONNECT_ERROR", None)
+    result = db_service.export_snapshot()
+    assert result["error"] == "백업 파일을 만들지 못했습니다 — 저장 공간과 서버 폴더의 쓰기 권한을 확인하세요"
+    assert result["tech"] == "snapshot_to failed"
+
+
 def test_export_without_db_returns_error(data_dir, monkeypatch):
     result = db_service.export_snapshot()
     assert result["ok"] is False and result["error"]
@@ -343,7 +369,7 @@ def test_import_unexpected_failure_before_swap_keeps_data_and_says_what_to_do(da
 
 
 def test_import_aborts_when_pre_restore_backup_fails(data_dir, tmp_path, monkeypatch):
-    """자동 백업이 실패하면 교체하지 않는다 — 안전 우선."""
+    """자동 백업이 스냅샷도, 파일 그대로 복사도 실패하면 교체하지 않는다 — 안전 우선. 사유는 저장 공간·권한, 원문은 tech."""
     _seed_current_db([("old", "o")])
     upload = _upload_bytes(tmp_path, rows=[("new", "n")])
 
@@ -351,11 +377,43 @@ def test_import_aborts_when_pre_restore_backup_fails(data_dir, tmp_path, monkeyp
         def snapshot_to(self, dest):
             return False
 
+    def no_space(src, dst, *args, **kwargs):
+        raise OSError(28, "No space left on device")
+
     monkeypatch.setattr("Core.db.sql.DatabaseManager", NoSnapshot)
+    monkeypatch.setattr(db_backup.shutil, "copy2", no_space)
     result = db_service.import_db(upload)
-    assert result["ok"] is False and result["error"]
+    assert result["ok"] is False and "지금 데이터를 먼저 따로 저장하지 못해" in result["error"]
+    assert result["tech"] == "OSError: [Errno 28] No space left on device"
     assert _current_users() == ["old"]
     assert _leftover_tmps(data_dir) == []
+    assert glob.glob(str(data_dir / "lucia-pre-restore-*")) == []      # 반쯤 만든 사본도 남기지 않는다
+
+
+def test_import_over_a_damaged_db_keeps_a_raw_copy_and_restores(data_dir, tmp_path):
+    """지금 DB가 손상돼 스냅샷(backup API)이 열지 못해도 되돌리기는 된다 — 복원 전 백업은 파일을 그대로 복사해 둔다.
+    까닭은 tech에(언어 없는 원문)."""
+    broken = b"this is not an sqlite database at all" * 50
+    (data_dir / "lucia.db").write_bytes(broken)
+    result = db_service.import_db(_upload_bytes(tmp_path, rows=[("new", "n")]))
+    assert result["ok"] is True and result["error"] is None
+    assert result["backup"].startswith("lucia-pre-restore-")
+    assert (data_dir / result["backup"]).read_bytes() == broken           # 손상된 지금 데이터를 그대로 보관
+    assert result["tech"].startswith("pre-restore snapshot failed; raw copy kept") and "DatabaseError" in result["tech"]
+    assert _current_users() == ["new"]
+    assert _leftover_tmps(data_dir) == []
+
+
+def test_raw_copy_takes_the_wal_and_shm_along(tmp_path):
+    """파일 그대로 복사는 -wal·-shm이 남아 있으면 SQLite가 짝으로 찾는 이름(사본-wal·사본-shm)으로 함께 복사한다.
+    (손상 DB를 열다 실패한 연결을 닫을 때 SQLite가 -wal을 지우므로 손상 DB에서는 대개 이미 없다 — 있으면 남긴다.)"""
+    src = tmp_path / "lucia.db"
+    src.write_bytes(b"main")
+    (tmp_path / "lucia.db-wal").write_bytes(b"wal")
+    dest = tmp_path / "copy.db"
+    db_backup._raw_copy(str(src), str(dest))
+    assert dest.read_bytes() == b"main" and (tmp_path / "copy.db-wal").read_bytes() == b"wal"
+    assert not (tmp_path / "copy.db-shm").exists()
 
 
 def _upload_with_context(tmp_path, context: int) -> bytes:
