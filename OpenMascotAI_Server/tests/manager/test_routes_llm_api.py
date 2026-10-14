@@ -6,6 +6,7 @@ import pytest
 import Core.runtime.server_config as server_config
 from Core.llm import url_guard
 from Core.runtime import secrets
+from Core.runtime.ui_text import ui_text
 from .test_manager_app import make_client, restore_server_config_globals, reset_manager_loggers  # noqa: F401
 
 
@@ -217,7 +218,7 @@ def test_connection_test_classifies_failures_plainly(tmp_path, monkeypatch, exc_
     exc = {"timeout": requests.exceptions.ReadTimeout("read timed out"),
            "connection": ConnectionError("refused"),
            "http": RuntimeError("HTTP 500"),
-           "json": RuntimeError("응답이 JSON이 아닙니다 — base_url을 확인하세요")}[exc_name]
+           "json": RuntimeError(ui_text("응답이 JSON이 아닙니다 — base_url을 확인하세요"))}[exc_name]   # 프로바이더처럼 템플릿째
     c = make_client(tmp_path, monkeypatch)
     secrets.set_api_key("openai", "k")
 
@@ -235,11 +236,18 @@ def test_connection_test_classifies_failures_plainly(tmp_path, monkeypatch, exc_
     ("HTTP 402", "quota"), ("HTTP 429", "quota"),
     ("HTTP 503", "service_error"),
     ("unencodable key", "key_rejected"),   # 헤더에 실을 수 없는 글자(한글 등)가 든 키
+    ("missing schema", "address"), ("invalid url", "address"), ("invalid schema", "address"),   # 주소 형식 오류
+    ("JSON in another message", "service_error"),   # 'JSON이 아닌 응답'은 프로바이더 템플릿으로만 가린다(부분 문자열 아님)
 ])
-def test_connection_test_picks_advice_by_status_and_key_shape(tmp_path, monkeypatch, failure, code):
-    """HTTP 상태 번호와 키 모양 오류로 할 일이 맞는 쉬운 사유를 고른다 — 번호·예외 원문은 tech에만(스펙 2026-10-13 §6-2)."""
-    exc = (UnicodeEncodeError("latin-1", "sk-키", 3, 4, "ordinal not in range(256)") if failure == "unencodable key"
-           else RuntimeError(failure))      # 프로바이더 list_models는 비200을 RuntimeError("HTTP nnn")로 올린다
+def test_connection_test_picks_advice_by_failure_kind(tmp_path, monkeypatch, failure, code):
+    """HTTP 상태 번호·키 모양·주소 형식 오류로 할 일이 맞는 쉬운 사유를 고른다 — 번호·예외 원문은 tech에만(스펙 2026-10-13 §6-2)."""
+    import requests
+    exc = {"unencodable key": UnicodeEncodeError("latin-1", "sk-키", 3, 4, "ordinal not in range(256)"),
+           "missing schema": requests.exceptions.MissingSchema("Invalid URL 'api.example.com/v1/models': No scheme supplied."),
+           "invalid url": requests.exceptions.InvalidURL("Failed to parse: https://[::1/v1/models"),
+           "invalid schema": requests.exceptions.InvalidSchema("No connection adapters were found for 'htps://x/v1/models'"),
+           "JSON in another message": RuntimeError("upstream JSON gateway failed"),
+           }.get(failure) or RuntimeError(failure)      # 프로바이더 list_models는 비200을 RuntimeError("HTTP nnn")로 올린다
     c = make_client(tmp_path, monkeypatch)
     secrets.set_api_key("openai", "k")
 
@@ -278,6 +286,39 @@ def test_connection_test_never_puts_a_key_into_tech(tmp_path, monkeypatch, failu
     assert body["ok"] is False and body["error_code"] == code
     assert body["tech"] == type(exc).__name__ and body["tech_i18n"] is None
     assert "secret" not in r.text.lower()
+
+
+@pytest.mark.parametrize("module_name,cls_name,preset", [
+    ("Core.llm.providers.openai_compat", "OpenAICompatProvider", "openai"),
+    ("Core.llm.providers.anthropic_native", "AnthropicProvider", "anthropic"),
+])
+def test_connection_test_recognizes_the_providers_non_json_error(monkeypatch, module_name, cls_name, preset):
+    """프로바이더가 JSON이 아닌 200 응답에 올리는 예외를 bad_response로 본다 — llm_api의 대조 열쇠(_NOT_JSON_TPL)가
+    프로바이더 문구(ui_text 템플릿)와 어긋나면 여기서 잡힌다."""
+    import importlib
+
+    from Core.manager.routes import llm_api
+    module = importlib.import_module(module_name)
+
+    class NotJson:
+        status_code = 200
+
+        def json(self):
+            raise ValueError("Expecting value: line 1 column 1 (char 0)")
+    monkeypatch.setattr(module.requests, "get", lambda *a, **k: NotJson())
+    provider = getattr(module, cls_name)(preset=preset, base_url="", model="", context_tokens=1)
+    with pytest.raises(RuntimeError) as info:
+        provider.list_models()
+    assert llm_api._failure_code(info.value) == "bad_response"
+
+
+def test_connection_failures_that_point_at_the_address_field_say_how_to_reach_it():
+    """주소 칸(base_url)은 고급 전용(web levels.js API_BASE_URL) — 주소 칸을 가리키는 사유는 '고급 설정 보기'를 켜는 길까지
+    말한다. 키 거부는 앞뒤 빈칸 없이 다시 넣으라고 안내한다(스펙 2026-10-13 control-panel-ui §4-1·§7)."""
+    from Core.manager.routes import llm_api
+    for code in ("address", "network", "bad_response"):
+        assert "'고급 설정 보기'를 켜고" in llm_api._TEST_FAILURES[code], code
+    assert "앞뒤 빈칸 없이" in llm_api._TEST_FAILURES["key_rejected"]
 
 
 def test_config_put_rejects_api_mode_without_model(tmp_path, monkeypatch):

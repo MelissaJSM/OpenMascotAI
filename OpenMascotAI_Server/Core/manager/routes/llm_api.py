@@ -5,9 +5,9 @@
 # 연결 테스트는 저장과 같은 base_url 검사(config_service.api_base_url_problem)를 먼저 통과해야 저장된 키로 요청한다.
 # 실패는 쉬운 분류(error_code·error)로 답하고 서비스 예외 원문은 tech로 싣는다(스펙 2026-10-13 control-panel-ui §4-1·§6-2).
 # error_code — 웹이 도움말·바로 가기를 고를 열쇠이고 외부 서비스 호출 실패에 두루 쓴다(코드를 더할 수는 있어도 있는 코드의
-# 뜻은 바꾸지 않는다): address 주소(저장 검사에 걸림·404) · no_key 저장된 키 없음 · key_rejected 키 거부(401·403·400·헤더에
-# 실을 수 없는 키) · quota 사용 한도·잔액(402·429) · timeout 제때 답 없음 · network 연결 실패 · bad_response 알아볼 수 없는 답 ·
-# service_error 그 밖의 서비스 오류(5xx 등). tech에는 키나 그 조각을 싣지 않는다(_key_safe_tech).
+# 뜻은 바꾸지 않는다): address 주소(저장 검사에 걸림·형식 오류·404) · no_key 저장된 키 없음 · key_rejected 키 거부(401·403·
+# 400·헤더에 실을 수 없는 키) · quota 사용 한도·잔액(402·429) · timeout 제때 답 없음 · network 연결 실패 · bad_response 알아볼
+# 수 없는 답 · service_error 그 밖의 서비스 오류(5xx 등). tech에는 키나 그 조각을 싣지 않는다(_key_safe_tech).
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 LLM 탭 API 모드 카드(tabs/llm/api_view.js).
 # 키 저장소는 Core/runtime/secrets.py, 프리셋 표는 Core/llm/providers/presets.py.
 # EN: /api/llm/presets, PUT/DELETE /api/llm/api-key, POST /api/llm/test — API-mode helpers for the web
@@ -26,7 +26,7 @@ from Core.llm.providers import presets
 from Core.manager import config_service
 from Core.manager.context import ManagerContext
 from Core.runtime import secrets
-from Core.runtime.ui_text import exc_tech, exc_text, ui_fields, ui_msgs, ui_str, ui_value
+from Core.runtime.ui_text import UiText, exc_tech, exc_text, ui_fields, ui_msgs, ui_str, ui_value
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
@@ -109,11 +109,11 @@ def _bad_preset(preset: str) -> JSONResponse:
 _TEST_FAILURES = {
     "address": ui_str("외부 서비스 주소가 올바르지 않습니다 — '고급 설정 보기'를 켜고 주소 칸을 확인하세요"),
     "no_key": ui_str("API 키가 저장돼 있지 않습니다 — 키를 넣어 저장한 뒤 다시 확인하세요"),
-    "key_rejected": ui_str("서비스가 API 키를 받아들이지 않았습니다 — 키를 다시 확인하세요"),
+    "key_rejected": ui_str("서비스가 API 키를 받아들이지 않았습니다 — 키를 다시 확인하세요(앞뒤 빈칸 없이)"),
     "quota": ui_str("서비스 사용 한도에 걸렸습니다 — 잠시 뒤 다시 시도하고, 계속되면 서비스 계정의 잔액과 사용 한도를 확인하세요"),
     "timeout": ui_str("서비스가 제때 답하지 않았습니다 — 인터넷 연결을 확인하고 잠시 뒤 다시 시도하세요"),
-    "network": ui_str("서비스에 연결하지 못했습니다 — 인터넷 연결과 주소를 확인하세요"),
-    "bad_response": ui_str("서비스가 알아볼 수 없는 답을 보냈습니다 — 고른 서비스와 주소가 맞는지 확인하세요"),
+    "network": ui_str("서비스에 연결하지 못했습니다 — 인터넷 연결을 확인하세요. 계속되면 '고급 설정 보기'를 켜고 주소 칸을 확인하세요"),
+    "bad_response": ui_str("서비스가 알아볼 수 없는 답을 보냈습니다 — 고른 서비스가 맞는지 확인하고, '고급 설정 보기'를 켜고 주소 칸도 확인하세요"),
     "service_error": ui_str("서비스에서 오류가 났습니다 — 잠시 뒤 다시 시도하세요"),
 }
 
@@ -128,15 +128,19 @@ def _failure_code(exc: BaseException) -> str:
     """list_models 예외 → 실패 분류. GET /models라 요청에 실리는 값은 주소와 키뿐이다.
 
     키 거부: 401·403(PermissionError), 틀린 키를 400으로 답하는 서비스(Gemini·xAI), 헤더에 실을 수 없는 키(예전에 저장된 공백
-    섞인 키 → requests InvalidHeader, 한글 같은 글자 → UnicodeEncodeError). 그다음 시간 초과·연결 실패. 프로바이더가 올린
-    RuntimeError("HTTP nnn")의 404는 주소의 경로(예: 끝의 /v1이 빠짐), 402·429는 사용 한도·잔액. JSON이 아닌 응답(프로바이더
-    문구)은 bad_response, 나머지(HTTP 5xx 등)는 서비스 오류."""
+    섞인 키 → requests InvalidHeader, 한글 같은 글자 → UnicodeEncodeError). 주소 형식 오류(requests MissingSchema·InvalidURL·
+    InvalidSchema)는 address. 그다음 시간 초과·연결 실패. 프로바이더가 올린 RuntimeError("HTTP nnn")의 404는 주소의 경로(예: 끝의
+    /v1이 빠짐), 402·429는 사용 한도·잔액. 프로바이더의 'JSON이 아닌 응답' 예외(_is_not_json)는 bad_response, 나머지(HTTP 5xx
+    등)는 서비스 오류."""
     import requests            # 프로바이더가 이미 불러온 뒤다(관리 서버 지연 import 원칙 — 모듈 머리에 두지 않는다)
-    if isinstance(exc, (PermissionError, requests.exceptions.InvalidHeader, UnicodeEncodeError)):
+    errors = requests.exceptions
+    if isinstance(exc, (PermissionError, errors.InvalidHeader, UnicodeEncodeError)):
         return "key_rejected"
-    if isinstance(exc, (requests.exceptions.Timeout, TimeoutError)):
+    if isinstance(exc, (errors.MissingSchema, errors.InvalidURL, errors.InvalidSchema)):
+        return "address"
+    if isinstance(exc, (errors.Timeout, TimeoutError)):
         return "timeout"
-    if isinstance(exc, (requests.exceptions.ConnectionError, ConnectionError)):
+    if isinstance(exc, (errors.ConnectionError, ConnectionError)):
         return "network"
     status = _http_status(exc)
     if status in (400, 401, 403):
@@ -145,9 +149,21 @@ def _failure_code(exc: BaseException) -> str:
         return "address"
     if status in (402, 429):
         return "quota"
-    if "JSON" in str(exc):
+    if _is_not_json(exc):
         return "bad_response"
     return "service_error"
+
+
+# 프로바이더 list_models(openai_compat·anthropic_native)가 JSON이 아닌 응답에 올리는 RuntimeError(ui_text(…))의 템플릿 —
+# 화면 문구가 아니라 대조 열쇠다. 프로바이더 문구가 바뀌어 어긋나면 test_connection_test_recognizes_the_providers_non_json_error가
+# 잡는다(부분 문자열 "JSON"은 다른 예외 메시지에도 들어갈 수 있어 쓰지 않는다).
+_NOT_JSON_TPL = "응답이 JSON이 아닙니다 — base_url을 확인하세요"   # loc-ignore — 프로바이더 ui_text 템플릿과 대조하는 열쇠
+
+
+def _is_not_json(exc: BaseException) -> bool:
+    """프로바이더의 'JSON이 아닌 응답' 예외인지 — 메시지(args[0])가 _NOT_JSON_TPL 템플릿을 든 UiText일 때만."""
+    arg = exc.args[0] if exc.args else None
+    return isinstance(arg, UiText) and arg.i18n.get("tpl") == _NOT_JSON_TPL
 
 
 _HTTP_STATUS = re.compile(r"HTTP (\d{3})")
