@@ -2269,6 +2269,13 @@ def test_home_problem_card_draws_the_structured_diagnosis():
         assert gone not in mon, f"monitoring.js에 {gone} 잔존 — '문제' 카드·goto.js·diag_copy.js로 바꿨다"
     assert 'from "../goto.js"' in mon and 'goTab("sql")' in mon
     css = _read_css("style.css")
-    for needle in (".card.problem-card", "details.more > summary", "details.more[open] > summary::before"):
+    for needle in (".card.problem-card", "details.more > summary", "details.more[open] > summary::before",
+                   'content: "▸" / "";', 'content: "▾" / "";'):   # 펼침 표시는 대체 글 "" — 화면 낭독기는 "자세히"만 읽는다
         assert needle in css, f"style.css: {needle} 누락"
+    # '▸ 자세히'를 펼친 글 전체(설명 줄·근거 원문)는 끌어서 복사할 수 있다(공통 설계 §5-4 '복사 가능') — pywebview가 body에 주입하는
+    # user-select: none을 요소 규칙으로 되돌린다(.log-pane과 같은 방식). 주석을 걷어낸 규칙마다 선택자 목록을 본다
+    rules = re.findall(r"([^{}]+)\{([^}]*)\}", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
+    for target in ("details.more .more-body", "details.more .more-raw"):
+        assert any(target in [s.strip() for s in sel.split(",")] and "-webkit-user-select: text;" in body
+                   and re.search(r"(^|[^-])user-select: text;", body, re.M) for sel, body in rules), f"style.css: {target} 글자 선택 누락"
     assert "#mon-diag " not in css

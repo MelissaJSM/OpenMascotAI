@@ -741,12 +741,13 @@ details.advanced .adv-group > h4 { margin-bottom: 6px; }
 .problem-card .problem-cause { margin: 0 0 4px; font-weight: 600; }
 .problem-card .problem-fix { margin: 0 0 10px; }
 
-/* '▸ 자세히' 접힘 상자(js/details.js — 기술 원문·근거 줄은 여기에만, 공통 설계 §5-4). 펼침 표시는 기본 삼각형 대신 글자 하나 */
+/* '▸ 자세히' 접힘 상자(js/details.js — 기술 원문·근거 줄은 여기에만, 공통 설계 §5-4). 펼침 표시는 기본 삼각형 대신 글자 하나 —
+   대체 글을 ""로 둬(content: "▸" / "") 화면 낭독기는 이름을 "자세히"로만 읽는다. 앞의 content: "▸"는 대체 글 문법을 모르는 엔진용 */
 details.more { margin-top: 10px; }
 details.more > summary { cursor: pointer; color: var(--muted); font-size: 12px; list-style: none; }
 details.more > summary::-webkit-details-marker { display: none; }
-details.more > summary::before { content: "▸"; display: inline-block; width: 1.1em; }
-details.more[open] > summary::before { content: "▾"; }
+details.more > summary::before { content: "▸"; content: "▸" / ""; display: inline-block; width: 1.1em; }
+details.more[open] > summary::before { content: "▾"; content: "▾" / ""; }
 details.more .more-body { margin-top: 6px; font-size: 12px; color: var(--muted); word-break: break-all; }
 details.more .more-raw {
   margin: 6px 0 0;
@@ -756,7 +757,12 @@ details.more .more-raw {
   border-radius: var(--radius-sm);
   font-family: var(--mono);
   white-space: pre-wrap;
-  -webkit-user-select: text;          /* pywebview가 끄는 글자 선택을 되살린다(.log-pane과 같은 이유 — 근거 줄을 복사해 문의할 수 있게) */
+}
+/* 펼친 글 전체(설명 줄·근거 원문)는 끌어서 복사할 수 있게 한다(공통 설계 §5-4 '복사 가능' — 명령·경로를 그대로 붙여 넣어 쓰거나
+   문의할 수 있게). pywebview가 body에 주입하는 user-select: none을 요소 규칙으로 되돌린다(.log-pane과 같은 이유). 요약 줄은 누르는 자리라 그대로 */
+details.more .more-body,
+details.more .more-raw {
+  -webkit-user-select: text;
   user-select: text;
   cursor: text;
 }
