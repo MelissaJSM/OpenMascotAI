@@ -173,7 +173,8 @@ def test_js_modules_have_balanced_brackets():
                 "tabs/ttsfilter/util.js", "tabs/ttsfilter/preview.js", "tabs/update.js",
                 "tabs/logs.js", "tabs/logs/diag_log.js", "tabs/logs/usage.js", "tabs/devices.js",
                 "tabs/llm/provider_mode.js", "tabs/llm/web_search.js",
-                "tabs/monitoring/problem_card.js", "tabs/monitoring/diag_copy.js"):
+                "tabs/monitoring/problem_card.js", "tabs/monitoring/diag_copy.js", "tabs/monitoring/status_card.js",
+                "tabs/logs/server_state.js", "client_screens.js"):
         src = _read(rel)
         stripped = re.sub(r"//[^\n]*", "", src)                      # 줄 주석
         stripped = re.sub(r"/\*.*?\*/", "", stripped, flags=re.S)    # 블록 주석
@@ -352,7 +353,7 @@ def test_library_tab_has_cuda_row():
 
 
 def test_monitoring_tab_shows_llm_backend_label():
-    src = _read("tabs/monitoring.js")
+    src = _read("tabs/logs/server_state.js")                                   # 실행 백엔드 라벨은 '기록·진단' 서버 상태 카드(홈 단계)
     assert 'id="st-llm-backend"' in src and "llm_backend" in src
     # 사유 접미는 폴백(사용자가 알아야 할 일)일 때만 — 비NVIDIA PC의 "CUDA 미설치" 등은 감춘다
     assert "CUDA 실패로 폴백" in src
@@ -831,8 +832,9 @@ def test_sidebar_footer_sticks_to_the_bottom():
 
 
 def test_monitoring_lamps_have_words_titles_and_asr():
-    """U4: 표시등은 색만으로 말하지 않는다 — 낱말·툴팁, 꺼짐은 회색(오류만 빨강), 음성인식 추가, "발신" → "클라이언트 연결"."""
-    mon = _read("tabs/monitoring.js")
+    """U4: 표시등은 색만으로 말하지 않는다 — 낱말·툴팁, 꺼짐은 회색(오류만 빨강), 음성인식 추가, "발신" → "클라이언트 연결".
+    표시등 6개는 홈 단계에서 '기록·진단' 탭 서버 상태 카드(tabs/logs/server_state.js)로 옮겼다."""
+    mon = _read("tabs/logs/server_state.js")
     m = re.search(r"const LAMPS = \[([\s\S]*?)\n\];", mon)
     assert m, "LAMPS 상수를 찾을 수 없음"
     assert re.findall(r'key: "([a-z]+)"', m.group(1)) == ["in", "out", "llm", "tts", "asr", "audio"]
@@ -1304,9 +1306,11 @@ def test_monitoring_shows_gpu_load_clients_model_and_pinned_diagnosis():
     assert "gpu_load" in meter and "row.load" in meter and '"—"' in meter
     assert "-load-${i}" in _fn_body(_read("gpu_meter.js"), "function buildRows(")      # 부하 칸 id는 줄을 만들 때 달고, 틱마다 그 요소의 글만 바꾼다
     assert 'idPrefix: "mon-gpu", load: true' in usage
-    assert 'id="st-out-count"' in mon and "/api/server/runtime" in mon and "RUNTIME_REFRESH_MS" in mon
-    rt = _fn_body(mon, "function renderRuntime(")
+    srv = _read("tabs/logs/server_state.js")          # 연결 수 자리·모델·컨텍스트 줄은 '기록·진단' 서버 상태 카드(홈 단계)
+    assert 'id="st-out-count"' in srv and "/api/server/runtime" in mon and "RUNTIME_REFRESH_MS" in mon
+    rt = _fn_body(srv, "function renderRuntime(")
     assert "d.clients" in rt and "d.model" in rt and "d.context" in rt
+    assert "d.clients" in _fn_body(mon, "function renderRuntime("), "홈 부품 줄 '캐릭터 앱'은 연결 수를 쓴다"
     dc = _read("tabs/monitoring/diag_copy.js")    # [진단] 줄은 진단 정보 글에만 모은다(홈 단계 — 화면은 구조화된 진단의 '문제' 카드)
     assert '"[진단]"' in _fn_body(dc, "function trackDiagnosis(")
     assert 'on("log", trackDiagnosis)' in dc and 'on("reconnect", resetDiagnosis)' in dc
@@ -1368,7 +1372,7 @@ def test_db_open_failure_card_points_to_restore():
     for needle in ('id="mon-db-error"', 'tMsg(state, "db_error")', 'goTab("sql")', "data/backups"):
         assert needle in mon, f"monitoring.js: {needle} 누락"
     tpl = mon[mon.index('id="mon-db-error"'):]
-    assert mon.index('id="mon-db-error"') < mon.index('id="mon-setup"') < mon.index('id="mon-startstop"'), "탭 맨 위 카드들"
+    assert mon.index('id="mon-db-error"') < mon.index('id="mon-setup"') < mon.index("statusCard.cardHtml("), "탭 맨 위 카드들"
     assert "textContent" in tpl[:tpl.index("wireSetupCard")] or 'getElementById("mon-db-error-reason").textContent' in mon
 
 
@@ -1606,7 +1610,7 @@ def test_w3_autostart_and_diagnostic_log_toggles_save_right_away():
         body = _fn_body(src, fn)
         assert "catch" in body and ".checked = !" in body, f"{fn}: 저장 실패하면 체크를 되돌린다"
     mon = _read("tabs/monitoring.js")
-    for needle in ("panelPrefs.autostartRowHtml()", "panelPrefs.init("):
+    for needle in ("panelPrefs.cardHtml()", "panelPrefs.init("):
         assert needle in mon, f"monitoring.js: {needle} 누락"
     logs = _read("tabs/logs.js")
     for needle in ("diagLog.toggleHtml()", "diagLog.init("):
@@ -2075,8 +2079,8 @@ def test_devices_tab_owns_remote_access_and_lists_clients():
     assert not os.path.exists(os.path.join(WEB, "tabs", "monitoring", "remote.js")), "remote.js는 tabs/devices/로 옮겼다"
     mon = _read("tabs/monitoring.js")
     for gone in ("remote.cardHtml", "remote.init(", 'from "./monitoring/remote.js"', "export function collectConfig(",
-                 "export function applyConfig(", "export function validateConfig("):
-        assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 기기 연결 탭으로 옮겼다"
+                 "ALLOW_REMOTE", "export function validateConfig("):
+        assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 기기 연결 탭으로 옮겼다(홈의 applyConfig는 저장값을 읽기만 한다)"
     main = _read("main.js")
     assert 'import * as devices from "./tabs/devices.js";' in main and re.search(r"const tabs = \{[^}]*\bdevices\b", main)
     assert _docs_pages()["devices"] == "server/monitoring"
@@ -2279,3 +2283,52 @@ def test_home_problem_card_draws_the_structured_diagnosis():
         assert any(target in [s.strip() for s in sel.split(",")] and "-webkit-user-select: text;" in body
                    and re.search(r"(^|[^-])user-select: text;", body, re.M) for sel, body in rules), f"style.css: {target} 글자 선택 누락"
     assert "#mon-diag " not in css
+
+
+def test_home_status_card_headline_buttons_and_parts():
+    """홈 상태 카드(스펙 2026-10-13 control-panel-ui §3-1) — 큰 문장 하나와 점 색(준비됨·켜는 중·꺼짐·켜지 못함·켜졌지만 문제), 주 버튼
+    [시작]/[중지]/[다시 시도](켜지 못한 뒤)와 켜져 있을 때만 [다시 시작], 부품 줄(대화 모델·목소리·음성 인식·캐릭터 앱 — 쉬운 상태어
+    다섯 가지, 저장된 설정에서 끈 것은 '사용 안 함'). '수신'·'오디오'는 부품 줄에 없고 문제일 때만 큰 문장이 '문제'가 된다(§2 표).
+    원래 표시등 6개·실행 백엔드·실행 정보 줄은 '기록·진단' 탭 '서버 상태' 카드(§4-9)로 옮기고, 자동 시작 두 칸은 '켜는 방법' 카드."""
+    card = _read("tabs/monitoring/status_card.js")
+    for needle in ('id="mon-status-dot"', 'id="mon-status-line"', 'id="mon-startstop"', 'id="mon-restart" hidden',
+                   'id="mon-parts"', "export function cardHtml(", "export function render(", "plainState(",
+                   't("준비됐습니다 — 캐릭터와 대화할 수 있습니다")', 't("서버가 꺼져 있습니다")',
+                   't("서버를 켜지 못했습니다 — 아래 안내를 확인하세요")', 't("다시 시도")', 't("다시 시작")', 't("중지")'):
+        assert needle in card, f"status_card.js: {needle} 누락"
+    parts = re.search(r"const PARTS = \[([\s\S]*?)\n\];", card).group(1)
+    assert re.findall(r'id: "([a-z]+)"', parts) == ["llm", "tts", "asr", "apps"], "부품 줄 = 대화 모델·목소리·음성 인식·캐릭터 앱"
+    head = _fn_body(card, "function headline(")
+    for needle in ("s.error_hint", "s.diagnosis", '"restarting"', "isProblem(s.in)", "isProblem(s.audio)", '"problem"',
+                   '"starting"', '"ready"', "opts.voiceOn !== false", "opts.asrOn !== false"):
+        assert needle in head, f"headline: {needle} 누락"
+    assert "innerHTML" not in _fn_body(card, "export function render(")
+    state = _read("service_state.js")
+    assert "export function plainState(" in state
+    for word in ("꺼짐", "켜는 중", "준비됨", "문제 있음", "사용 안 함"):
+        assert f'word: "{word}"' in state, f"쉬운 상태어 {word} 누락"
+    srv = _read("tabs/logs/server_state.js")                                   # 원래 표시등은 '기록·진단'(고급, §4-9)
+    for needle in ("const LAMPS = [", 'id="st-llm-backend"', 'id="st-out-count"', 'id="logs-runtime"', '"/api/server/runtime"',
+                   "export function cardHtml(", "export function init(", "logsShown()"):
+        assert needle in srv, f"logs/server_state.js: {needle} 누락"
+    logs = _read("tabs/logs.js")
+    assert "serverState.cardHtml()" in logs and "serverState.init(state)" in logs
+    init = _fn_body(logs, "export function init(")
+    assert init.index('on("log", appendLog)') < init.index("serverState.init(state)"), "로그 구독이 먼저(카드가 예외를 내도 로그창은 산다)"
+    mon = _read("tabs/monitoring.js")
+    for gone in ("const LAMPS", "function lampHtml(", "BTN_MAP", "mon-lamps", 'id="st-llm-backend"', "function fmtInt(",
+                 'id="mon-runtime"'):
+        assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 상태 카드(status_card.js)·'기록·진단' 서버 상태 카드로 옮겼다"
+    for needle in ("statusCard.cardHtml(", "statusCard.render(", "export function applyConfig(", '"/api/config"',
+                   "panelPrefs.cardHtml()"):
+        assert needle in mon, f"monitoring.js: {needle} 누락"
+    assert "export function collectConfig(" not in mon, "홈은 설정을 읽기만 한다(저장 키 없음)"
+    prefs = _read("tabs/monitoring/panel_prefs.js")
+    for needle in ("export function cardHtml(", 'id="mon-startup"', 't("켜는 방법")', 't("바로 저장")', "autostartRowHtml()",
+                   "t(CLIENT_SCREENS.etcTab)", "t(CLIENT_SCREENS.autostart)"):
+        assert needle in prefs, f"panel_prefs.js: {needle} 누락"
+    screens = _read("client_screens.js")
+    assert "export const CLIENT_SCREENS" in screens and '"시작 시 자동 실행"' in screens and "import " not in screens
+    css = _read_css("style.css")
+    for needle in (".status-dot.dot-ready", ".status-dot.dot-failed", ".status-card .status-line", ".save-badge"):
+        assert needle in css, f"style.css: {needle} 누락"

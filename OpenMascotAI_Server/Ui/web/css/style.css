@@ -613,7 +613,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 #update-banner > div, #update-banner > span { display: block; }
 #update-banner #update-banner-close { align-self: flex-end; padding: 0 6px; }
 
-/* ── 탭: 모니터링 — 상태 표시등(이름 ■ 낱말, 보고서 U4) ───────────────────── */
+/* ── '기록·진단' 서버 상태 카드 — 상태 표시등(이름 ■ 낱말, 보고서 U4 — tabs/logs/server_state.js) ─────── */
 .mon-lamps { gap: 6px 18px; }
 .lamp { white-space: nowrap; }
 .lamp-word { color: var(--muted); font-size: 12px; }
@@ -735,6 +735,27 @@ details.advanced .adv-group > h4 { margin-bottom: 6px; }
 .setup-step .step-text { flex: 1 1 auto; min-width: 0; color: var(--muted); }
 .mon-runtime:empty { display: none; }
 
+/* 홈 상태 카드(tabs/monitoring/status_card.js, 스펙 2026-10-13 control-panel-ui §3-1) — 큰 문장·점 색·부품 줄 */
+.status-card .status-line { font-size: 16px; font-weight: 600; }
+.status-dot { width: 12px; height: 12px; flex: 0 0 auto; border-radius: 50%; background: var(--idle); }
+.status-dot.dot-ready { background: var(--ok); }
+.status-dot.dot-starting { background: var(--warn); }
+.status-dot.dot-stopped { background: var(--idle); }
+.status-dot.dot-failed, .status-dot.dot-problem { background: var(--err); }
+.status-card .parts { gap: 6px 18px; }
+.status-card .part { white-space: nowrap; }
+.status-card .part-word { color: var(--muted); font-size: 12px; }
+/* '바로 저장' 표시(공통 설계 §6-1 — [설정 적용] 없이 누르는 즉시 저장되는 칸 묶음, 홈 '켜는 방법' 카드) */
+.save-badge {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  color: #8fb4ff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
 /* 홈 '문제' 카드(tabs/monitoring/problem_card.js, 스펙 2026-10-13 control-panel-ui §3-3) — 빨간 테두리, 원인 굵게·해결 한 줄 */
 .card.problem-card { border-color: var(--err); }
 .problem-card .card-head > h3 { color: var(--err); }
@@ -812,7 +833,7 @@ details.more .more-raw {
 .bundle-file pre:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bundle-file mark { padding: 0 2px; border-radius: 3px; background: rgba(240, 173, 78, .22); color: var(--warn); }
 
-/* 모니터링 — 자동 시작 두 칸(tabs/monitoring/panel_prefs.js, F11) */
+/* 홈 '켜는 방법' 카드 — 자동 시작 두 칸(tabs/monitoring/panel_prefs.js, F11) */
 .mon-autostart { gap: 6px 18px; }
 /* 기기 연결 탭 — 다른 기기에서 접속 카드(tabs/devices/remote.js)의 소제목 줄·토큰 원문 상자·잘못된 주소 칸(.bad — 숫자 칸도 쓴다) */
 .card-sub { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }

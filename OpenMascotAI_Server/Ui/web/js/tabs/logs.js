@@ -1,25 +1,27 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/logs.js
 // '기록·진단' 탭(고급 전용 — 사이드바 버튼·묶음 이름에 data-level="advanced", 스펙 2026-10-13 control-panel-ui §2·§4-9).
-// 위에서부터 진단([진단 정보 복사]·[진단 묶음 저장]) · System 로그 · LLM 로그 · GPU 사용량 · API 사용량(API 모드에서만) · 웹 검색
-// 시험 — 모두 다른 탭에서 옮겨 왔다(2단계, 동작 그대로).
+// 위에서부터 서버 상태(표시등 6개·실행 백엔드·실행 정보 — logs/server_state.js) · 진단([진단 정보 복사]·[진단 묶음 저장]) · System 로그 ·
+// LLM 로그 · GPU 사용량 · API 사용량(API 모드에서만) · 웹 검색 시험 — 모두 다른 탭에서 옮겨 왔다(2단계·홈 단계, 동작 그대로).
 //   · 로그 두 창(경고·오류만·복사·비우기·세로 크기 조절)과 System 로그 머리의 [진단 로그 파일](바로 저장, logs/diag_log.js).
 //     줄은 ws "log"가 채우고(재연결이면 먼저 비운다 — 서버가 재생 버퍼를 다시 보낸다), 다른 탭과 main.js는 appendLog를 import해
 //     System 로그창에 안내를 남긴다. main.js 탭 등록부 맨 앞이라 다른 탭이 그리기 전에 창이 생긴다.
-//   · 진단 두 버튼 — 홈(모니터링) 상태 카드의 같은 버튼과 같은 동작이다. 진단 줄·준비 점검을 모으는 쪽이 모니터링이고 모니터링이
+//   · 진단 두 버튼 — 홈 '문제' 카드의 같은 버튼과 같은 동작이다. 진단 줄·준비 점검을 모으는 쪽이 모니터링(홈)이고 모니터링이
 //     이 모듈을 import하므로, 반대로 부르지 않고 window 이벤트(oma:diag-copy·oma:diag-bundle, detail.button = 누른 버튼)로 넘긴다.
 //   · GPU·API 사용량 카드 — logs/usage.js.
 //   · 웹 검색 시험(버튼 이름은 아직 'RAG 테스트') — POST /api/rag/test로 ddgs 검색 1회(목소리 탭에서 옮김).
 // 설정 키는 없다(main.js는 init만 부른다).
 // EN: "Logs & diagnostics" tab (advanced only) — diagnostics buttons (handled by the monitoring module through window events),
 //     the System / LLM log panes with the diagnostic-log-file toggle, GPU / API usage cards and the web-search test, all moved
-//     from other tabs without behaviour changes. Other modules import appendLog; main.js boots this module first.
+//     from other tabs without behaviour changes, under the server-state card (six raw lamps, backend, runtime line — moved from
+//     the home tab). Other modules import appendLog; main.js boots this module first.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { copyText } from "../clipboard.js";
 import { notify } from "../notice.js";
 import * as diagLog from "./logs/diag_log.js";
+import * as serverState from "./logs/server_state.js";
 import * as usage from "./logs/usage.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
@@ -34,6 +36,7 @@ function report(message, css = "log-info") {
 /** 탭 DOM을 조립하고 진단 버튼·로그 도구·사용량 카드·웹 검색 시험·ws log/reconnect를 배선한다. main.js가 부팅 때 맨 먼저 부른다. */
 export function init(state) {
   document.getElementById("tab-logs").innerHTML = `
+    ${serverState.cardHtml()}
     <div class="card" id="logs-diag">
       <div class="row"><h3>${t("진단")}</h3><span class="spacer"></span>
         <button id="logs-diag-copy" title="${t("문의할 때 붙여 넣을 요약(버전·OS·GPU·서비스 상태·최근 진단·포트 충돌·DB 상태)을 클립보드에 복사합니다. API 키와 대화 내용은 들어가지 않습니다.")}">${t("진단 정보 복사")}</button>
@@ -102,6 +105,7 @@ export function init(state) {
 
   diagLog.init({ report });          // 진단 로그 파일(바로 저장)
   usage.init(state);                 // GPU·API 사용량 카드(ws gpu·status, 이 탭이 보이는 동안 30초 주기)
+  serverState.init(state);           // 서버 상태 카드(표시등·실행 백엔드 — ws status, 실행 정보는 이 탭이 보이는 동안 5초 주기)
 }
 
 /** 로그창 하나를 비운다. */

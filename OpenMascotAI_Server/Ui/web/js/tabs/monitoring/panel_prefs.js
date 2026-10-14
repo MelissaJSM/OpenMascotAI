@@ -1,30 +1,43 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/monitoring/panel_prefs.js
-// 모니터링 탭의 자동 시작 두 칸 — [설정 적용]을 거치지 않고 누르는 즉시 저장한다(서버 재시작 없음, data/ui_prefs.json).
-//   · 자동 시작(보고서 F11, 결정 G10 — 둘 다 기본 꺼짐): 상태 카드 아래 줄의 [관리 패널을 켜면 서버도 시작]·[Windows에 로그인하면
+// 홈 '켜는 방법' 카드(스펙 2026-10-13 control-panel-ui §3-1) — 자동 시작 두 칸은 [설정 적용]을 거치지 않고 누르는 즉시 저장한다
+// ('바로 저장' 표시 — 서버 재시작 없음, data/ui_prefs.json). 아래 한 줄은 캐릭터 앱은 따로 켠다는 안내(화면 이름은 client_screens.js).
+//   · 자동 시작(보고서 F11, 결정 G10 — 둘 다 기본 꺼짐): [관리 패널을 켜면 서버도 시작]·[Windows에 로그인하면
 //     관리 패널 실행] — GET/PUT /api/autostart. 로그인 시 실행은 Windows 시작 프로그램(HKCU Run)에 지금 명령으로 등록한다 —
 //     등록된 명령이 지금과 다르면(설치 폴더를 옮김·업데이트 전의 python.exe 등록, 묶음 S11) 안내 줄과 [다시 등록]을 보인다.
 //     Windows가 아니면 그 칸을 끈다.
 //   · System 로그 카드 머리의 [진단 로그 파일]은 로그창과 함께 '기록·진단' 탭(tabs/logs/diag_log.js)으로 옮겼다(2단계).
 //   저장이 실패하면 체크를 되돌리고 사유를 알린다. 결과 한 줄은 init이 받은 report(System 로그 + 사이드바 알림)로.
-// 부르는 곳: tabs/monitoring.js(autostartRowHtml을 카드에 넣고 init을 부른다).
-// EN: Auto-start preferences on the monitoring tab that save on click (no Apply, no restart) — start the server with the panel
+// 부르는 곳: tabs/monitoring.js(cardHtml을 홈에 넣고 init을 부른다).
+// EN: The home's "How it starts" card — auto-start preferences that save on click (no Apply, no restart) — start the server with the panel
 //     and launch the panel at Windows sign-in (re-register hint when the registered command differs - moved install or an
 //     entry from before an update). A failed save reverts the checkbox. The diagnostic log file toggle moved to
 //     tabs/logs/diag_log.js.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
+import { CLIENT_SCREENS } from "../../client_screens.js";
 import { t, tErr } from "../../i18n.js";
 
 let report = () => {};          // 결과 한 줄(System 로그 + 사이드바 알림) — init이 받는다
 let saving = false;             // 자동 시작 저장 중 — 연타로 요청이 겹치지 않게
 let loginSupported = true;      // 로그인 시 실행을 설정할 수 있는 OS인가(GET /api/autostart의 login_supported)
 
-/** 상태 카드 아래 줄 — 자동 시작 두 칸과 다시 등록 안내(처음엔 숨김). 고정 문구뿐. */
+/** 홈 '켜는 방법' 카드 — '바로 저장' 표시·자동 시작 두 칸·캐릭터 앱은 따로 켠다는 안내(스펙 2026-10-13 control-panel-ui §3-1). 고정 문구뿐. */
+export function cardHtml() {
+  return `
+    <div class="card" id="mon-startup">
+      <div class="row card-head"><h3>${t("켜는 방법")}</h3>
+        <span class="save-badge" title="${t("누르는 즉시 저장됩니다 — [설정 적용]을 누르지 않아도 됩니다")}">${t("바로 저장")}</span></div>
+      ${autostartRowHtml()}
+      <p class="card-note">${t("캐릭터 앱은 따로 켭니다 — 캐릭터 앱 설정 '{0}' 탭의 '{1}'을 켜 두면 Windows에 로그인할 때 함께 켜집니다", t(CLIENT_SCREENS.etcTab), t(CLIENT_SCREENS.autostart))}</p>
+    </div>`;
+}
+
+/** 자동 시작 두 칸과 다시 등록 안내(처음엔 숨김) — cardHtml이 넣는다. 고정 문구뿐. */
 export function autostartRowHtml() {
   return `
       <div class="row mon-autostart">
-        <label title="${t("관리 패널을 켤 때 필수 파일과 대화 모델이 준비돼 있으면 메인 서버도 함께 시작합니다. 바로 저장됩니다.")}"><input type="checkbox" id="mon-autostart-server"> ${t("관리 패널을 켜면 서버도 시작")}</label>
+        <label title="${t("관리 패널을 켤 때 필요한 파일과 대화 모델이 준비돼 있으면 서버도 함께 시작합니다. 바로 저장됩니다.")}"><input type="checkbox" id="mon-autostart-server"> ${t("관리 패널을 켜면 서버도 시작")}</label>
         <label title="${t("Windows 시작 프로그램에 관리 패널을 등록합니다. 바로 저장됩니다.")}"><input type="checkbox" id="mon-autostart-login"> ${t("Windows에 로그인하면 관리 패널 실행")}</label>
         <span id="mon-autostart-stale" class="log-warning" hidden>${t("등록된 실행 명령이 지금 설치와 다릅니다 — 설치 폴더를 옮겼거나 업데이트로 실행 방식이 바뀌었습니다. [다시 등록]을 누르세요.")}</span>
         <button id="mon-autostart-reregister" hidden>${t("다시 등록")}</button>

@@ -1,59 +1,42 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/monitoring.js
-// 홈(사이드바 data-tab="monitoring") — 서버 시작/중지/재시작 버튼·상태 표시등(이름 ■ 낱말 + 설명 툴팁).
-// 그 위로 상황별 카드 둘 — DB 열기 실패(복원 안내), 시작하기(첫 실행 준비 ①~④, GET /api/setup-check — 보고서 U8). 상태 카드 아래 줄은
-// 실행 정보(클라이언트 연결 수·올라간 모델·컨텍스트, GET /api/server/runtime를 몇 초마다), 그 아래 "접속:" 줄(기기 이름·종류·주소·
-// 접속 시간 — 스펙 2026-10-13, 표시 규칙은 client_list.js)과 자동 시작 두 칸(바로 저장, monitoring/panel_prefs.js — F11).
-// 상태 카드 바로 아래 '문제' 카드(monitoring/problem_card.js — 상태 스냅샷의 구조화된 진단 status.diagnosis, 스펙 2026-10-13
-// control-panel-ui §3-3)에 [진단 정보 복사](monitoring/diag_copy.js — U19)·[진단 묶음 저장](monitoring/diag_bundle.js — F12)이 있다.
+// 홈(사이드바 data-tab="monitoring") — 위에서부터 DB 열기 실패 카드(복원 안내), 시작하기(첫 실행 준비 ①~④, GET /api/setup-check —
+// 보고서 U8), 상태 카드(monitoring/status_card.js — 큰 문장·점 색·[시작]/[중지]/[다시 시도]·[다시 시작]·부품 줄, 스펙 2026-10-13
+// control-panel-ui §3-1)와 그 안 "접속:" 줄(기기 이름·종류·주소·접속 시간 — 표시 규칙은 client_list.js), '문제' 카드
+// (monitoring/problem_card.js — 상태 스냅샷의 구조화된 진단 status.diagnosis, §3-3 — [진단 정보 복사](monitoring/diag_copy.js — U19)·
+// [진단 묶음 저장](monitoring/diag_bundle.js — F12)), '켜는 방법' 카드(자동 시작 두 칸 — 바로 저장, monitoring/panel_prefs.js — F11).
+// 실행 정보(GET /api/server/runtime — 연결 수·접속 기기)는 홈이 보이는 동안 몇 초마다 읽는다. 저장된 설정은 읽기만 한다(applyConfig —
+// 목소리·음성 인식을 끈 설정이면 부품 줄에 '사용 안 함', [설정 적용] 뒤 GET /api/config로 다시 읽는다).
 // [시작]은 같은 준비 점검으로 빠진 것이 있으면 먼저 묻는다. 다른 탭으로 가는 버튼은 goto.js(main.js가 연다).
-// 관리 패널 2단계(스펙 2026-10-13 control-panel-ui §2)에서 옮긴 것 — System/LLM 로그·진단 로그 파일·GPU·API 사용량은 '기록·진단'
-// (tabs/logs.js), 다른 기기에서 접속은 '기기 연결'(tabs/devices.js), 로컬/API 전환·저사양은 대화 모델 탭 맨 위
+// 관리 패널 2단계·홈 단계에서 옮긴 것 — System/LLM 로그·진단 로그 파일·GPU·API 사용량·표시등 6개·실행 백엔드·실행 정보 줄은
+// '기록·진단'(tabs/logs.js), 다른 기기에서 접속은 '기기 연결'(tabs/devices.js), 로컬/API 전환·저사양은 대화 모델 탭 맨 위
 // (tabs/llm/provider_mode.js). '기록·진단' 탭의 진단 두 버튼은 window 이벤트(oma:diag-copy·oma:diag-bundle)로 이 모듈이 처리한다
 // (받았다는 표시 detail.handled를 남긴다 — 없으면 logs.js가 알린다).
-// main.js가 init(state)·onSaved(result)를 부른다(설정 키 없음). 안내 줄은 logs.js의 appendLog로 System 로그창에 남긴다.
-// EN: Home tab (data-tab "monitoring") — server start/stop/restart and status lamps, the DB-failure card, the first-run
-//     "getting started" checklist (asks before [Start] when something is missing), runtime info and the "Connected:" device
-//     line, the auto-start toggles and the "Problem" card for status.diagnosis with "copy diagnostics" / "save diagnostics
-//     bundle" (also requested from the logs tab through window events). Phase 2 moved the logs and GPU/API usage to the logs
-//     tab, remote access to the devices tab and the local/API switch to the chat-model tab's top card. main.js calls
-//     init(state) and onSaved(result).
+// main.js가 init(state)·applyConfig(config)·onSaved(result)를 부른다(저장할 설정 키 없음). 안내 줄은 logs.js의 appendLog로 System 로그창에.
+// EN: Home tab (data-tab "monitoring") — the DB-failure card, the first-run "getting started" checklist (asks before [Start] when
+//     something is missing), the status card (headline, start/stop/retry/restart, plain-word parts row, connected devices),
+//     the "Problem" card for status.diagnosis with "copy diagnostics" / "save diagnostics bundle" (also requested from the logs
+//     tab through window events) and the "How it starts" auto-start card. Reads (never saves) the saved settings it needs.
+//     main.js calls init(state), applyConfig(config) and onSaved(result).
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { clientDisplayName, clientKindLabel, connectedAgoText } from "../client_list.js";
 import { goTab } from "../goto.js";
 import { notify } from "../notice.js";
-import { serviceState } from "../service_state.js";
 import { appendLog } from "./logs.js";
 import * as diagBundle from "./monitoring/diag_bundle.js";
 import * as diagCopy from "./monitoring/diag_copy.js";
 import * as panelPrefs from "./monitoring/panel_prefs.js";
 import * as problemCard from "./monitoring/problem_card.js";
+import * as statusCard from "./monitoring/status_card.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
-// 상태 표시등(보고서 U4) — 서버 스냅샷 키·라벨·설명. 색만으로 말하지 않게 옆에 낱말(실행 중·준비 중·꺼짐·오류 등)을
-// 붙이고 설명은 툴팁으로. "out"은 캐릭터 앱이 메인 서버에 붙어 있는지라 "클라이언트 연결"(연결됨/없음)로 부른다.
-// 라벨·설명은 원문 — 그릴 때 t()
-const LAMPS = [
-  { key: "in", label: "수신", desc: "메인 서버 — 캐릭터 앱의 요청을 받습니다" }, // loc-key
-  { key: "out", label: "클라이언트 연결", desc: "캐릭터 앱이 메인 서버에 연결돼 있는지" }, // loc-key
-  { key: "llm", label: "LLM", desc: "대화 모델(이 PC의 llama-server 또는 외부 API)" }, // loc-key
-  { key: "tts", label: "TTS", desc: "음성 합성" }, // loc-key
-  { key: "asr", label: "음성인식", desc: "음성인식 (Qwen3-ASR)" }, // loc-key
-  { key: "audio", label: "오디오", desc: "음성 파일 서버 — 합성한 소리를 캐릭터 앱에 보냅니다" }, // loc-key
-];
-// overall → 버튼 사양 (ServerStatusView.update_controls mapping 그대로). 라벨은 원문 — 그릴 때 t(spec.label)
-const BTN_MAP = {
-  "stopped":            { label: "시작",      startEnabled: true,  restartEnabled: false }, // loc-key
-  "running(process)":   { label: "중지",      startEnabled: true,  restartEnabled: true }, // loc-key
-  "running(booting)":   { label: "중지",      startEnabled: true,  restartEnabled: false }, // loc-key
-  "running(ready)":     { label: "중지",      startEnabled: true,  restartEnabled: true }, // loc-key
-  "restarting":         { label: "재시작중…", startEnabled: false, restartEnabled: false }, // loc-key
-  "오류 발생":          { label: "시작",      startEnabled: true,  restartEnabled: false }, // loc-ignore — 서버 상태값 키(라벨 "시작"은 위 줄의 키)
-};
-
-let running = false;
+let running = false;             // 메인 서버 프로세스가 살아 있는가(ws "status".running) — [시작]/[중지]를 가른다
+let lastStatus = null;           // 마지막 상태 스냅샷 — 저장된 설정·연결 수가 바뀌면 상태 카드를 다시 그린다
+let lastClients = null;          // 실행 정보의 캐릭터 앱 연결 수(모르면 null) — 부품 줄 '캐릭터 앱'
+// 저장된 설정 중 홈이 쓰는 값(applyConfig·저장 뒤 GET /api/config) — 모르면 undefined(켜져 있는 것으로 본다)
+const savedCfg = { voiceOn: undefined, asrOn: undefined };
 
 // ── 시작하기 카드(보고서 U8) ──────────────────────────────────────────────────
 // 필수 파일 키 → 표시 이름(라이브러리 탭 행 제목과 같은 원문 — 같은 번역을 쓴다). 그릴 때 t()
@@ -80,16 +63,6 @@ const RUNTIME_REFRESH_MS = 5000;  // 홈이 보이는 동안 실행 정보(클�
 let runtimeSeq = 0;
 let runtimeTimer = null;
 let lastOverall = "";             // 직전 status의 "overall|in" — 바뀔 때만 실행 정보를 다시 읽는다
-
-/** 표시등 하나의 HTML — 라벨 ■ 낱말(초기값 꺼짐). LLM은 옆에 실행 백엔드 라벨, 클라이언트 연결은 연결 수 자리를 둔다.
- * 문구는 고정 목록(LAMPS)뿐. */
-function lampHtml(l) {
-  return `<span class="lamp" id="lamp-${l.key}">${t(l.label)} <b id="st-${l.key}" class="st-stopped">■</b> ` +
-    `<span id="st-${l.key}-word" class="lamp-word">${t(serviceState("stopped").word)}</span>` +
-    (l.key === "llm" ? ` <span id="st-llm-backend" class="muted"></span>` : "") +
-    (l.key === "out" ? ` <span id="st-out-count" class="lamp-word" title="${t("메인 서버에 붙어 있는 캐릭터 앱 수")}"></span>` : "") +
-    `</span>`;
-}
 
 /**
  * 시작하기 카드 한 단계 행 HTML — 표시(번호/✓)·이름·상태 글·이동 버튼(data-go = 사이드바 탭, 없으면 [시작]).
@@ -121,18 +94,9 @@ export function init(state) {
       ${stepHtml("character", "③", t("캐릭터"), "character", t("캐릭터 탭"))}
       ${stepHtml("start", "④", t("시작"), "", "")}
     </div>
-    <div class="card">
-      <div class="row">
-        <button id="mon-startstop">${t("시작")}</button>
-        <button id="mon-restart" disabled>${t("재시작")}</button>
-      </div>
-      <div class="row mon-lamps">${LAMPS.map(lampHtml).join("")}</div>
-      <div class="row"><span id="mon-runtime" class="muted mon-runtime"></span></div>
-      <div class="row" id="mon-clients-row" hidden><span id="mon-clients" class="muted mon-runtime"
-        title="${t("메인 서버에 붙어 있는 기기 — 이름은 기기가 보낸 컴퓨터 이름, 없으면 접속 주소. 이름에 마우스를 올리면 종류·주소·접속 시간이 보입니다.")}"></span></div>
-      ${panelPrefs.autostartRowHtml()}
-    </div>
-    ${problemCard.cardHtml()}`;
+    ${statusCard.cardHtml(clientsRowHtml())}
+    ${problemCard.cardHtml()}
+    ${panelPrefs.cardHtml()}`;
 
   // 탭 표시 시 실행 정보·준비 점검을 바로 다시 읽는다 — main.js가 탭 전환마다 쏜다
   window.addEventListener("oma:tab-shown", (e) => {
@@ -199,10 +163,12 @@ function report(message, css = "log-info") {
   notify(message, css);
 }
 
-/** 모듈 계약 — 설정 저장 결과(main.js). 저장에 성공했으면 모델·캐릭터 준비가 바뀌었을 수 있어 시작하기 카드를 다시 점검한다.
- * 이 탭에는 설정 키가 없다(다른 기기 접속 카드와 그 키는 '기기 연결' 탭 — tabs/devices.js). */
+/** 모듈 계약 — 설정 저장 결과(main.js). 저장에 성공했으면 모델·캐릭터 준비와 홈이 쓰는 저장값(목소리·음성 인식 사용 등)이 바뀌었을 수
+ * 있어 시작하기 카드를 다시 점검하고 저장된 설정을 다시 읽는다. 이 탭에는 저장할 설정 키가 없다(collectConfig 없음). */
 export function onSaved(result) {
-  if (result && result.ok) scheduleSetupCheck();
+  if (!result || !result.ok) return;
+  scheduleSetupCheck();
+  refreshConfig();
 }
 
 // 서버 제어 REST 호출 — 실패를 콘솔에만 남기지 않고 System 로그창에 붉은 줄로 보고한다
@@ -345,7 +311,7 @@ async function startServer() {
 
 // ── 실행 정보(보고서 U20) ─────────────────────────────────────────────────────
 // GET /api/server/runtime — {running, clients, client_list, model, context, mode, port_conflicts}. 늦게 온 옛 응답은 버린다.
-/** 실행 정보를 다시 읽어 상태 카드 아래 줄·클라이언트 수를 갱신한다. 실패는 조용히 넘긴다(곁가지). */
+/** 실행 정보를 다시 읽어 캐릭터 앱 연결 수·"접속:" 줄을 갱신한다. 실패는 조용히 넘긴다(곁가지). */
 async function refreshRuntime() {
   const seq = ++runtimeSeq;
   let data;
@@ -358,25 +324,25 @@ async function refreshRuntime() {
   renderRuntime(data);
 }
 
-/** 실행 정보 줄("모델: … · 컨텍스트 N 토큰")·클라이언트 연결 수·"접속:" 기기 줄을 그린다. 서버가 꺼져 있으면 줄을 비운다. */
+/** 실행 정보 — 캐릭터 앱 연결 수(부품 줄)와 "접속:" 기기 줄을 그린다. 서버가 꺼져 있으면 비운다(올라간 모델·컨텍스트 줄은 '기록·진단' 탭). */
 function renderRuntime(d) {
-  const line = document.getElementById("mon-runtime");
-  const count = document.getElementById("st-out-count");
   const up = Boolean(d && d.running);
-  if (line) {
-    const parts = [];
-    if (up && d.model) parts.push(t("모델: {0}", d.model));
-    if (up && d.context) parts.push(t("컨텍스트 {0} 토큰", fmtInt(d.context)));
-    line.textContent = parts.join(" · ");
-  }
-  if (count) count.textContent = up && d.clients !== null && d.clients !== undefined ? `(${d.clients})` : "";
+  lastClients = up && Number.isInteger(d.clients) ? d.clients : null;
   renderClients(up && Array.isArray(d.client_list) ? d.client_list : []);
+  renderStatus();
 }
 
 // ── 접속 기기 줄(스펙 2026-10-13 §7) — /api/server/runtime client_list: [{name, kind, host, local, age_sec}] ──────────
 // 이름·종류·접속 시간 문구는 client_list.js(기기 연결 탭과 같은 규칙)
 
-let clientsSig = "";   // 지금 그려진 "접속:" 줄의 서명 — 같으면 DOM을 건드리지 않는다(5초 갱신이 떠 있는 풍선을 지우지 않게, tabs/logs/usage.js의 gpuSig와 같은 방식)
+/** "접속:" 줄 자리(처음엔 숨김) — 상태 카드(status_card.js)가 부품 줄 아래에 넣는다. 고정 문구뿐. */
+function clientsRowHtml() {
+  return `
+      <div class="row" id="mon-clients-row" hidden><span id="mon-clients" class="muted mon-runtime"
+        title="${t("메인 서버에 붙어 있는 기기 — 이름은 기기가 보낸 컴퓨터 이름, 없으면 접속 주소. 이름에 마우스를 올리면 종류·주소·접속 시간이 보입니다.")}"></span></div>`;
+}
+
+let clientsSig = "";   // 지금 그려진 "접속:" 줄의 서명 — 같으면 DOM을 건드리지 않는다(5초 갱신이 떠 있는 풍선을 지우지 않게, gpu_meter.js와 같은 방식)
 
 /** "접속: 이름 · 이름 …" 줄 — 기기가 보낸 이름은 textContent·title로만 넣는다(LAN 기기 이름이 HTML로 해석되지 않게). 비면 행을 숨긴다.
  * 그릴 내용의 서명이 직전과 같으면 다시 만들지 않는다 — 5초 갱신마다 span을 갈아 끼우면 마우스를 올려 둔 풍선이 꺼진다. */
@@ -405,11 +371,12 @@ function renderClients(list) {
   row.hidden = false;
 }
 
-/** ws "status" 핸들러 — 버튼 사양·상태 표시등(색·낱말·툴팁)·LLM 백엔드 라벨을 갱신한다. */
+/** ws "status" 핸들러 — 상태 카드(큰 문장·버튼·부품 줄)·'문제' 카드·시작하기 카드를 다시 그린다. */
 function applyStatus(s) {
   running = s.running;
+  lastStatus = s;
   problemCard.render(s.diagnosis);   // 구조화된 진단 — 새 기동·사용자 정지 때 서버가 지운다(카드도 사라진다)
-  // 상태가 바뀌면 실행 정보(클라이언트 수·모델·포트 충돌)를 곧바로 다시 읽는다. 메인 서버가 준비(수신 running(ready))까지
+  // 상태가 바뀌면 실행 정보(연결 수·접속 기기)를 곧바로 다시 읽는다. 메인 서버가 준비(수신 running(ready))까지
   // 간 세션은 시작하기 카드를 끝낸다(다시 꺼도 이번 세션에는 띄우지 않는다)
   const phase = `${s.overall}|${s.in}`;
   if (phase !== lastOverall) {
@@ -418,45 +385,44 @@ function applyStatus(s) {
   }
   if (s.in === "running(ready)") setupStarted = true;
   renderSetup();
-  const spec = BTN_MAP[s.overall] || BTN_MAP["stopped"];
-  const btn = document.getElementById("mon-startstop");
-  btn.textContent = t(spec.label);
-  btn.disabled = !spec.startEnabled;
-  document.getElementById("mon-restart").disabled = !spec.restartEnabled;
-  for (const lamp of LAMPS) {
-    const b = document.getElementById(`st-${lamp.key}`);
-    if (!b) continue;
-    // error_hint면 정지 전이라도 수신·클라이언트 연결을 오류로 (mark_error_hint 재현)
-    const raw = (s.error_hint && (lamp.key === "in" || lamp.key === "out")) ? "error" : s[lamp.key];
-    const info = serviceState(raw, lamp.key === "out");
-    const word = t(info.word);
-    b.className = info.cls;
-    const wordEl = document.getElementById(`st-${lamp.key}-word`);
-    if (wordEl) wordEl.textContent = word;
-    const box = document.getElementById(`lamp-${lamp.key}`);
-    if (box) box.title = `${t(lamp.desc)} — ${word}`;
-  }
-
-  // 실행 중인 LLM 백엔드 라벨 (스펙 2026-09-07 §5-3).
-  // 여기는 한 줄짜리 상태 표시라 사용자가 할 일이 있는 사유만 붙인다 — 폴백은 CUDA로
-  // 뜨려다 실패했다는 뜻이라 알려야 하고, 나머지(설정·자동·CUDA 미설치·이 OS는 Vulkan만
-  // 지원·선택 GPU 없음)는 정상 동작의 설명일 뿐이라 "CUDA를 깔라"는 재촉으로 읽힌다.
-  // LLM 탭에도 같은 취지의 억제 규칙이 있다 (Ui/web/js/tabs/llm.js applyBackendStatus —
-  // 탭끼리는 서로 import하지 않으므로 각 파일이 자기 목록을 갖는다).
-  const lb = document.getElementById("st-llm-backend");
-  if (!lb) return;
-  const b = s.llm_backend;
-  // API 모드는 error여도 라벨을 보인다 — 사유(키 없음·인증 실패·도달 불가)가 곧 힌트다
-  if (b && b.active === "api") {
-    lb.textContent = tMsg(b, "label") + (b.reason && s.llm === "error" ? ` · ${tMsg(b, "reason")}` : "");
-    return;
-  }
-  const showReason = Boolean(b && b.reason && b.reason.startsWith("CUDA 실패로 폴백")); // loc-ignore — 서버 원문 비교
-  lb.textContent = (b && b.active && s.llm !== "stopped" && s.llm !== "error")
-    ? `${tMsg(b, "label")}${showReason ? " · " + tMsg(b, "reason") : ""}`
-    : "";
+  renderStatus();
 }
 
-// ── 숫자 표기 ─────────────────────────────────────────────────────────────────
-/** 정수를 천 단위 구분 문자열로(실행 정보 줄의 컨텍스트 토큰 수). */
-function fmtInt(n) { return Number(n || 0).toLocaleString("ko-KR"); }
+/** 상태 카드를 마지막 상태·저장된 설정·연결 수로 다시 그린다(status_card.js). */
+function renderStatus() {
+  statusCard.render(lastStatus, { voiceOn: savedCfg.voiceOn, asrOn: savedCfg.asrOn, clients: lastClients });
+}
+
+// ── 저장된 설정(읽기만 한다) ─────────────────────────────────────────────────
+// 이 탭은 설정을 저장하지 않는다(collectConfig 없음) — 부팅 때 main.js가 applyConfig로 저장값을 주고, [설정 적용]이 성공하면 onSaved가
+// GET /api/config로 다시 읽는다(미적용 폼 변경은 들어가지 않는다 — 부품 줄은 서버가 실제로 쓰는 저장값을 따른다).
+/** 모듈 계약 — 부팅 때 저장된 설정(main.js). 홈이 쓰는 값을 기억하고 상태 카드를 다시 그린다. */
+export function applyConfig(config) {
+  rememberConfig(config);
+  renderStatus();
+}
+
+/** 켜고 끄는 설정값 — true·1·"1"·"true"면 켬. */
+function flag(v) {
+  return v === true || v === 1 || v === "1" || String(v).toLowerCase() === "true";
+}
+
+/** 설정 객체에서 홈이 쓰는 값을 기억한다 — 키가 없으면(옛 서버) 그 값은 그대로 둔다. */
+function rememberConfig(c) {
+  if (!c || typeof c !== "object") return;
+  const has = (k) => Object.prototype.hasOwnProperty.call(c, k);
+  if (has("TTS_MODE")) savedCfg.voiceOn = Number(c.TTS_MODE) !== 0;
+  if (has("ASR_ENABLED")) savedCfg.asrOn = flag(c.ASR_ENABLED);
+}
+
+/** [설정 적용] 뒤 저장된 설정을 다시 읽어 상태 카드를 다시 그린다. 실패는 조용히 넘긴다(다음 저장·새로 읽기 때 맞춰진다). */
+async function refreshConfig() {
+  let cfg;
+  try {
+    cfg = await api.get("/api/config");
+  } catch (_) {
+    return;
+  }
+  rememberConfig(cfg && cfg.config);
+  renderStatus();
+}
