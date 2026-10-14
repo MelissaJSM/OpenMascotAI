@@ -1297,7 +1297,8 @@ def test_monitoring_shows_gpu_load_clients_model_and_pinned_diagnosis():
     mon = _read("tabs/monitoring.js")
     usage = _read("tabs/logs/usage.js")                                        # GPU·API 사용량 카드는 '기록·진단' 탭(2단계)
     meter = _fn_body(_read("gpu_meter.js"), "export function createGpuMeter(")  # 줄 그리기는 공용 gpu_meter.js(홈 단계)
-    assert "gpu_load" in meter and "-load-${i}" in meter and '"—"' in meter
+    assert "gpu_load" in meter and "row.load" in meter and '"—"' in meter
+    assert "-load-${i}" in _fn_body(_read("gpu_meter.js"), "function buildRows(")      # 부하 칸 id는 줄을 만들 때 달고, 틱마다 그 요소의 글만 바꾼다
     assert 'idPrefix: "mon-gpu", load: true' in usage
     assert 'id="st-out-count"' in mon and "/api/server/runtime" in mon and "RUNTIME_REFRESH_MS" in mon
     rt = _fn_body(mon, "function renderRuntime(")
@@ -2190,21 +2191,29 @@ def test_sidebar_groups_and_names_follow_the_spec():
 
 def test_shared_gpu_meter_and_usage_summary_helpers():
     """홈 단계(스펙 2026-10-13 control-panel-ui §3-1) 준비 — 그래픽카드 줄과 외부 서비스 사용량 조회를 탭 밖 공용 모듈로 뺀다.
-    '기록·진단' 탭 카드와 홈 상태 카드가 같은 규칙으로 그린다 — meter마다 그릴 자리·id 접두사·구성 서명을 따로 가진다(고정 id·
-    모듈 상태 하나로는 두 곳에 못 그린다 — 2단계 최종 검토). 이름·조회 실패 사유는 textContent로만."""
+    '기록·진단' 탭 카드와 홈 상태 카드가 같은 규칙으로 그린다 — meter마다 그릴 자리·id 접두사·구성 서명·만든 줄의 요소를 따로 가진다
+    (고정 id·모듈 상태 하나로는 두 곳에 못 그린다 — 2단계 최종 검토. 틱마다 전역 id로 줄을 다시 찾지 않는다). 이름·조회 실패 사유는
+    textContent로만, 막대는 aria-labelledby로 이름 칸을 가리킨다. 금액 글은 모르는 값(null·NaN)이면 '—'(품질 검토)."""
     meter = _read("gpu_meter.js")
     assert "export function createGpuMeter(body, opts)" in meter
     update = _fn_body(meter, "export function createGpuMeter(")
-    for needle in ("listSignature(list)", "opts.idPrefix", "usagePercent(info)", "opts.text(info)", "gpu_load", '"—"',
-                   "buildRows("):
+    for needle in ("listSignature(list)", "usagePercent(info)", "opts.text(info)", "gpu_load", '"—"',
+                   "rows = buildRows(", "rows[i]"):
         assert needle in update, f"createGpuMeter: {needle} 누락"
+    assert "getElementById" not in update, "틱마다 전역 id로 줄을 다시 찾지 않는다 — buildRows가 돌려준 요소를 기억해 고친다"
     rows = _fn_body(meter, "function buildRows(")
     assert "opts.empty(error)" in rows and "name.dataset.userText" in rows and "textContent" in rows
+    for needle in ("opts.idPrefix", "-name-${i}", "-bar-${i}", "-pct-${i}", "-load-${i}", "return refs;", "return [];"):
+        assert needle in rows, f"buildRows: {needle} 누락"          # id는 그대로 달고, 만든 요소를 돌려준다
+    assert 'bar.setAttribute("aria-labelledby", name.id)' in rows, "막대의 이름표 = 이름 칸(화면 낭독기)"
     assert not re.search(r"innerHTML|insertAdjacentHTML|outerHTML", meter), "GPU 이름은 드라이버 값 — textContent로만"
     summary = _read("usage_summary.js")
     for needle in ("export function fetchUsage(range)", "/api/usage?range=", "export function costSummary(data)",
                    "export function usdText(usd)", 't("$0.01 미만")'):
         assert needle in summary, f"usage_summary.js: {needle} 누락"
+    for fn in ("export function costSummary(", "export function usdText("):       # 숫자가 아닌 금액(null·NaN)은 걸러 낸다
+        assert "Number.isFinite(usd)" in _fn_body(summary, fn), f"{fn}: Number.isFinite(usd) 누락"
+    assert 'return "—"' in _fn_body(summary, "export function usdText("), "모르는 금액은 줄표 — '$0.01 미만'·'약 $NaN'이 아니다"
     for rel in ("gpu_meter.js", "usage_summary.js"):
         assert 'from "./tabs/' not in _read(rel), f"{rel}는 탭 모듈을 import하지 않는다"
     usage = _read("tabs/logs/usage.js")
