@@ -378,6 +378,16 @@ def test_setting_defaults_match_a_fresh_reset_row():
             assert type(value) in (int, float, str), key
 
 
+@pytest.mark.parametrize("sample,raw,expected", [
+    (False, 1, True), (True, 0, False), (False, "1", True), (True, "0", False),
+    (False, "true", True), (True, "off", False), (False, "on", True),   # bool(int(raw))였다면 ValueError로 표 전체가 실패한다
+    (True, "maybe", True), (False, "maybe", False),                       # 알아볼 수 없는 글자 — 지금 값과 같다고 본다
+])
+def test_flag_defaults_use_the_same_parser_as_applying_settings(sample, raw, expected):
+    """켜기·끄기 칸의 DDL 기본값은 설정 적용과 같은 해석기(server_config._as_flag)로 읽는다 — 글자로 된 기본값도 bool."""
+    assert config_service._default_value(sample, raw) is expected
+
+
 def test_defaults_ignore_lists_the_graphics_card_keys():
     """그래픽카드 구성에 따라 정해지는 키 — 숨긴 값 알림이 비교에서 뺀다(웹이 [설정 적용]마다 이 PC의 카드 목록에서 다시 만든다)."""
     assert set(config_service.DEFAULTS_IGNORE) == {"GPU_DEVICES", "GPU_INDEX", "GPU_SPLIT", "TTS_GPU_INDEX",

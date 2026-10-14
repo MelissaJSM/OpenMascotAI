@@ -4,7 +4,8 @@
 # 클라 Loc.T)이 자기 영어 표로 번역한다. scripts/i18n/i18n_scan.py가 ui_str·ui_fields·ui_text의 문구 리터럴을 번역 키로
 # 모으므로 문구 인자는 반드시 문자열 리터럴이다(f-string 금지 — 값은 {0} 자리표시자 + 인자).
 # ui_text는 사유·예외 메시지처럼 다른 문구의 인자로 넘어가는 문구용 — args에 중첩 {tpl, args}로 실려 웹 tMeta가 번역한다.
-# exc_tech·tech_value는 예외를 웹 '▸ 자세히'(tech) 원문으로 바꾼다(HTTP 상태는 번호만) — 다운로드 잡·서버 업데이트가 함께 쓴다.
+# exc_tech·tech_value는 예외를 웹 '▸ 자세히'(tech) 원문으로 바꾼다(HTTP 상태는 번호만 — httpx·requests·urllib) — 다운로드 잡·
+# 서버 업데이트가 함께 쓴다.
 # 부르는 곳: 화면에 보이는 문자열을 만드는 서버 모듈 전부(Core/hardware·LlamaCpp·manager/routes·llm/providers 등).
 # 의존이 없는 말단 모듈이라 어디서든 import해도 순환이 생기지 않는다.
 # EN: i18n wrappers for server-generated UI strings. The server always emits Korean; ui_fields/ui_text
@@ -109,12 +110,17 @@ def exc_tech(e: BaseException) -> str | UiText:
     """예외 → 웹 '▸ 자세히'(tech)에 보일 기술 원문(스펙 2026-10-13 control-panel-ui §6-2) — 기본 화면 문장에는 넣지 않는다.
 
     HTTP 상태가 붙은 예외(e.response.status_code가 정수 — httpx·huggingface_hub)는 "HTTP {번호}"만 싣는다(메시지에 서명
-    붙은 다운로드 주소가 들어 있다). 나머지는 "예외 이름: 메시지" 템플릿 — 우리 문장(ui_text 메시지)은 exc_text로 템플릿째
-    남아 받는 쪽이 번역하고, 남의 메시지는 원문 그대로 인자로 간다. 메시지가 비면 예외 이름만.
+    붙은 다운로드 주소가 들어 있다). urllib의 HTTPError(업데이트 피드 등 — 상태 번호는 e.code)도 같다 — code 속성은 다른 예외도
+    가질 수 있어 HTTPError인지 isinstance로만 가른다. 나머지는 "예외 이름: 메시지" 템플릿 — 우리 문장(ui_text 메시지)은
+    exc_text로 템플릿째 남아 받는 쪽이 번역하고, 남의 메시지는 원문 그대로 인자로 간다. 메시지가 비면 예외 이름만.
     부르는 곳: tech_value, download_jobs.failure_reason(DownloadError 밖의 실패)."""
+    import urllib.error         # 실패를 옮길 때만 — tempfile까지 끌어오는 import를 모든 프로세스의 기동 경로에 얹지 않는다
+
     status = getattr(getattr(e, "response", None), "status_code", None)
     if isinstance(status, int):
         return f"HTTP {status}"
+    if isinstance(e, urllib.error.HTTPError):
+        return f"HTTP {e.code}"
     return ui_text("{0}: {1}", type(e).__name__, exc_text(e)) if str(e) else type(e).__name__
 
 

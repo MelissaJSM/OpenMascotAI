@@ -7,7 +7,8 @@
 # error_code — 웹이 도움말·바로 가기를 고를 열쇠이고 외부 서비스 호출 실패에 두루 쓴다(코드를 더할 수는 있어도 있는 코드의
 # 뜻은 바꾸지 않는다): address 주소(저장 검사에 걸림·형식 오류·404) · no_key 저장된 키 없음 · key_rejected 키 거부(401·403·
 # 400·헤더에 실을 수 없는 키) · quota 사용 한도·잔액(402·429) · timeout 제때 답 없음 · network 연결 실패 · bad_response 알아볼
-# 수 없는 답 · service_error 그 밖의 서비스 오류(5xx 등). tech에는 키나 그 조각을 싣지 않는다(_key_safe_tech).
+# 수 없는 답 · service_error 그 밖의 서비스 오류(5xx 등). tech에는 키나 그 조각을 싣지 않는다(Core/llm/key_safety.key_safe_tech
+# — API 모드 컨셉 만들기와 같은 규칙).
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 LLM 탭 API 모드 카드(tabs/llm/api_view.js).
 # 키 저장소는 Core/runtime/secrets.py, 프리셋 표는 Core/llm/providers/presets.py.
 # EN: /api/llm/presets, PUT/DELETE /api/llm/api-key, POST /api/llm/test — API-mode helpers for the web
@@ -22,11 +23,12 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
 import Core.runtime.server_config as server_config
+from Core.llm.key_safety import key_safe_tech
 from Core.llm.providers import presets
 from Core.manager import config_service
 from Core.manager.context import ManagerContext
 from Core.runtime import secrets
-from Core.runtime.ui_text import UiText, exc_tech, exc_text, ui_fields, ui_msgs, ui_str, ui_value
+from Core.runtime.ui_text import UiText, exc_text, ui_fields, ui_msgs, ui_str, ui_value
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
@@ -93,7 +95,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             return _test_failure("timeout", "no response within 15 s")
         except Exception as e:      # noqa: BLE001 — 쉬운 분류 + 원문(tech — 키 흔적이 보이면 예외 이름만)
             key = secrets.get_api_key(presets.key_preset_for(preset))
-            return _test_failure(_failure_code(e), _key_safe_tech(e, key))
+            return _test_failure(_failure_code(e), key_safe_tech(e, key))
         return {"ok": True, "models": models, "error": None, "error_i18n": None}
 
     return router
@@ -177,19 +179,3 @@ def _http_status(exc: BaseException) -> int | None:
         return status
     m = _HTTP_STATUS.fullmatch(str(exc))
     return int(m.group(1)) if m else None
-
-
-# 키 흔적 — 헤더 값을 되비추는 오류(requests InvalidHeader "… header value: 'Bearer …'"), 주소 쿼리에 넣은 키(?key=…),
-# 흔한 키 모양(sk-…·xai-…·AIza…). 연결 오류 메시지는 요청 경로·쿼리를 그대로 싣는다.
-_KEY_TRACE = re.compile(r"header value|bearer\s|x-api-key|[?&][\w.-]*(?:key|token|secret)[\w.-]*=|\b(?:sk|xai)-\w|\bAIza\w",
-                        re.IGNORECASE)
-
-
-def _key_safe_tech(exc: BaseException, key) -> str:
-    """예외 → tech 원문(exc_tech — HTTP 오류는 상태 번호만, 우리 문장은 템플릿째). 메시지에 키 흔적(저장된 키나 6자 이상
-    조각·_KEY_TRACE)이 보이면 메시지를 버리고 예외 이름만 돌려준다 — 키는 '▸ 자세히'에도, 템플릿 인자로도 싣지 않는다."""
-    tech = exc_tech(exc)
-    seen = f"{tech} {getattr(tech, 'i18n', '')}"     # 템플릿까지 — 자리표시자에 안 쓰인 인자도 tech_i18n으로 나간다
-    if _KEY_TRACE.search(seen) or any(len(p) >= 6 and p in seen for p in str(key or "").split()):
-        return type(exc).__name__
-    return tech

@@ -455,6 +455,23 @@ def test_snapshot_to_failure_returns_false(db, tmp_path):
     assert db.connection is None  # 실패 경로에서도 연결은 닫힌다
 
 
+def test_snapshot_to_records_why_the_snapshot_itself_failed(db, tmp_path):
+    """연결한 뒤 스냅샷 도중 실패하면 그 사유("예외 이름: 메시지")를 last_snapshot_error()에 남긴다 — 예외 이름까지 남아 내보내기가
+    손상(DatabaseError 그 자체)을 가른다. 다음 스냅샷이 성공하면 지운다. 연결부터 실패하면 그 사유는 last_connect_error 몫이다."""
+    import Core.db.sql as sql
+
+    db.insert_log("u", "a", "neutral")
+    garbage = tmp_path / "garbage.db"
+    garbage.write_bytes(b"not a database at all" * 64)        # 데이터베이스가 아닌 대상 — backup API가 DatabaseError를 낸다
+    assert db.snapshot_to(str(garbage)) is False
+    assert sql.last_snapshot_error() == "DatabaseError: file is not a database"
+    assert sql.last_connect_error() is None                    # 연결은 됐다
+    assert db.snapshot_to(str(tmp_path / "no_such_dir" / "snap.db")) is False
+    assert sql.last_snapshot_error().startswith("OperationalError: ")
+    assert db.snapshot_to(str(tmp_path / "snap.db")) is True
+    assert sql.last_snapshot_error() is None
+
+
 def test_invalidate_schema_cache_forces_reensure(tmp_path, monkeypatch):
     """파일 교체(가져오기) 후 캐시를 비우면 다음 connect가 스키마를 다시 보장한다."""
     import Core.db.sql as sql_module

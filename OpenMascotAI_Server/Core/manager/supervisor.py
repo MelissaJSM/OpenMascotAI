@@ -694,7 +694,7 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         overall 글자가 아니라 실제로 떠 있는 자식으로 가른다 — 오류로 멈춘 뒤(자식은 모두 내려갔는데 overall은 "오류 발생")
         에도 돌고, 기동 첫 단계(자식이 아직 없을 때)는 기동이 쥔 잠금이 막는다.
         반환: (True, fn의 결과) 또는 자식이 하나라도 떠 있으면 (False, None). 기다리던 쪽이 취소돼도 스레드는 멈추지 않으므로
-        끝날 때까지 잠금을 쥔 채 기다린 뒤 취소를 올린다.
+        끝날 때까지 잠금을 쥔 채 기다린 뒤 취소를 올린다 — 기다리는 동안 거듭 취소돼도 잠금을 먼저 놓지 않는다.
         부르는 곳: routes/db.py(POST /api/db/import).
         """
         async with self._lock:
@@ -704,5 +704,12 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
             try:
                 return True, await asyncio.shield(work)
             except asyncio.CancelledError:
-                await asyncio.wait({work})      # 스레드가 끝날 때까지 잠금 유지 — 그 뒤 취소를 그대로 올린다
+                # 스레드가 끝날 때까지 잠금 유지 — 기다리는 자리에 닿은 두 번째 취소도 삼키고 계속 기다린 뒤 처음 취소를 올린다
+                while not work.done():
+                    try:
+                        await asyncio.wait({work})
+                    except asyncio.CancelledError:
+                        pass
+                if not work.cancelled():
+                    work.exception()    # 결과를 읽었다고 표시 — "exception was never retrieved" 경고 방지
                 raise

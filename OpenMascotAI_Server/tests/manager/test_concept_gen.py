@@ -474,6 +474,34 @@ def test_generate_api_mode_error_mapping(api_mode_cfg, monkeypatch):
     assert "요청하지 못했습니다" not in str(err)
 
 
+def test_generate_api_mode_failure_never_puts_a_key_into_tech(api_mode_cfg, monkeypatch):
+    """API 모드 실패의 원문(tech)도 연결 확인과 같은 규칙(Core/llm/key_safety)으로 키를 가린다 — oneshot이 싣는 서비스 오류
+    본문의 가린 키(xa***Ab 꼴)나, 요청 주소에 그대로 보이는 저장된 키(연결 확인과 같은 자리에서 읽는다)가 있으면 예외 이름만.
+    이벤트의 tech도 같다."""
+    import requests
+
+    from Core.llm.providers import oneshot
+    from Core.runtime import secrets as key_store
+    key = "zzPLAINsecret42"                                   # 흔한 키 모양이 아니다 — 저장된 키를 읽어야 가려진다
+    key_store.set_api_key("openai", key)
+    cases = [
+        (RuntimeError('HTTP 400 — {"error":"Incorrect API key provided: zz***42. You can obtain an API key from the '
+                      'console."}'), "외부 서비스에 요청하지 못했습니다"),
+        (requests.ConnectTimeout("HTTPSConnectionPool(host='api.example.com', port=443): Max retries exceeded with url: "
+                                 f"/v1/chat/completions?k={key}"), f"{concept_gen.COMPLETE_TIMEOUT_S}초 안에 만들지 못했습니다"),
+    ]
+    for exc, match in cases:
+        def boom(*args, _exc=exc, **kwargs):
+            raise _exc
+        monkeypatch.setattr(oneshot, "complete_once", boom)
+        bus = _Bus()
+        with pytest.raises(concept_gen.ConceptGenError, match=match) as ei:
+            asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus))
+        assert ei.value.tech == type(exc).__name__
+        last = [p for t, p in bus.events if t == "concept_gen"][-1]
+        assert last["stage"] == "error" and last["tech"] == type(exc).__name__ and last["tech_i18n"] is None
+
+
 def test_generate_api_mode_requires_model_id(api_mode_cfg, monkeypatch):
     api_mode_cfg._apply({**api_mode_cfg.snapshot(), "API_MODEL": ""})
     with pytest.raises(concept_gen.ConceptGenError, match="모델을 고르지 않았습니다"):

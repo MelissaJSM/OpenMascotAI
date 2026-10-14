@@ -22,11 +22,13 @@
 #   "현재 세션"(memoryState.current_session_id, Core/db/sql_sessions)을 쓴다. 로그창 조회(query_logs)는 현재 세션 안에서 선택 검색어 q로
 #   부분 일치 검색을 한다.
 # - 연결 실패 사유는 print만 하지 않고 last_connect_error()로 남긴다 — 관리 패널 상태(db_error)가 읽는다(조사 A2 #16).
+#   스냅샷(snapshot_to) 도중 실패 사유는 last_snapshot_error()로 남긴다 — 내보내기(Core/manager/db_backup)가 손상(머리는 멀쩡해
+#   연결은 되는데 깊은 쪽 페이지가 망가진 파일)을 저장 공간·권한 문제와 가른다.
 # EN: SQLite connection + conversation-log/memory-state queries. Every public method opens the
 #     connection on demand and closes it afterwards (short-lived locks across two processes).
 #     Settings, speaker profile, memory facts, character profiles and conversation sessions live in the mixins imported
 #     below. Irreversible operations take an automatic backup snapshot first; the last connection failure reason is
-#     kept for the panel's db_error.
+#     kept for the panel's db_error, and the last snapshot failure reason for the export's damage check.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import sqlite3
@@ -42,15 +44,24 @@ from Core.db.sql_settings import SettingsMixin
 from Core.db.sql_speaker import SpeakerProfileMixin
 
 # EXPECTED_SCHEMA re-export는 기존 테스트 호환용 — 새 코드는 Core.db.sql_schema에서 직접 import할 것
-__all__ = ["DatabaseManager", "EXPECTED_SCHEMA", "invalidate_schema_cache", "last_connect_error"]
+__all__ = ["DatabaseManager", "EXPECTED_SCHEMA", "invalidate_schema_cache", "last_connect_error", "last_snapshot_error"]
 
 # 이 프로세스의 마지막 연결 실패 사유("예외 이름: 메시지") — 연결이 성공하면 None으로 돌아온다.
 _LAST_CONNECT_ERROR: str | None = None
+# 이 프로세스의 마지막 snapshot_to가 연결한 뒤 스냅샷 도중 만난 실패 사유("예외 이름: 메시지") — 스냅샷마다 처음에 지운다.
+_LAST_SNAPSHOT_ERROR: str | None = None
 
 
 def last_connect_error() -> str | None:
     """마지막 DB 연결 실패 사유 — 그 뒤로 연결이 성공했으면 None(관리 패널 db_error 재료)."""
     return _LAST_CONNECT_ERROR
+
+
+def last_snapshot_error() -> str | None:
+    """마지막 snapshot_to의 스냅샷 도중 실패 사유 — 그 스냅샷이 성공했거나 연결부터 실패했으면(그 사유는 last_connect_error)
+    None. 파일 머리는 멀쩡해 연결은 되는데 backup API가 망가진 페이지를 만나면 여기에 "DatabaseError: …"가 남는다 —
+    내보내기(Core/manager/db_backup)가 손상 안내를 고르는 재료."""
+    return _LAST_SNAPSHOT_ERROR
 
 
 def _now_str() -> str:
@@ -148,10 +159,13 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
         WAL 모드에서 파일 단순 복사는 -wal 미반영분을 유실할 수 있으므로
         backup API를 쓴다 — 다른 연결이 열려 있어도 정합성이 보장된다.
         대상 파일이 이미 있으면 덮어쓴다.
+        연결한 뒤 스냅샷 도중의 실패 사유는 last_snapshot_error()로 남긴다(연결 실패는 last_connect_error()).
 
         Returns:
             bool: 스냅샷 성공 여부 (실패 시 경고 출력 후 False)
         """
+        global _LAST_SNAPSHOT_ERROR
+        _LAST_SNAPSHOT_ERROR = None
         dst_conn = None
         try:
             if not self.connect():
@@ -161,6 +175,7 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
             return True
         except (sqlite3.Error, OSError) as e:
             print(f"⚠️ DB 스냅샷 실패: {e}")
+            _LAST_SNAPSHOT_ERROR = f"{type(e).__name__}: {e}"
             return False
         finally:
             if dst_conn is not None:

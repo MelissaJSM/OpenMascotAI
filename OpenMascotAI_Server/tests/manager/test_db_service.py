@@ -197,9 +197,45 @@ def test_export_snapshot_failure_on_a_healthy_db_keeps_the_storage_advice(data_d
 
     monkeypatch.setattr("Core.db.sql.DatabaseManager", NoSnapshot)
     monkeypatch.setattr("Core.db.sql._LAST_CONNECT_ERROR", None)
+    monkeypatch.setattr("Core.db.sql._LAST_SNAPSHOT_ERROR", None)
     result = db_service.export_snapshot()
     assert result["error"] == "백업 파일을 만들지 못했습니다 — 저장 공간과 서버 폴더의 쓰기 권한을 확인하세요"
     assert result["tech"] == "snapshot_to failed"
+
+
+def _backup_api_raises(monkeypatch, exc: Exception):
+    """연결·스키마 확인은 정상이고 backup API만 exc를 내는 연결로 바꾼다 — 파일 머리는 멀쩡한데 깊은 쪽 페이지가 망가진 DB
+    (손상)나 스냅샷 도중 디스크가 찬 경우를 흉내 낸다."""
+    real_connect = sqlite3.connect
+
+    class BackupFails(sqlite3.Connection):
+        def backup(self, *args, **kwargs):
+            raise exc
+
+    monkeypatch.setattr(sqlite3, "connect", lambda *args, **kwargs: real_connect(*args, factory=BackupFails, **kwargs))
+
+
+def test_export_of_a_db_damaged_past_its_header_points_to_restore(data_dir, monkeypatch):
+    """파일 머리는 멀쩡해 연결은 되는데 스냅샷 도중 망가진 페이지를 만나도(DatabaseError 그 자체) 손상 안내 — 저장 공간·권한
+    안내가 아니다. 원문은 tech."""
+    _seed_current_db([("u", "a")])
+    _backup_api_raises(monkeypatch, sqlite3.DatabaseError("database disk image is malformed"))
+    result = db_service.export_snapshot()
+    assert result["ok"] is False
+    assert result["error"] == ("데이터 파일이 손상돼 백업 파일을 만들지 못했습니다 — 예전 백업 파일이 있으면 데이터 탭에서 "
+                               "되돌리세요")
+    assert result["tech"] == "DatabaseError: database disk image is malformed"
+    assert _leftover_tmps(data_dir) == []
+
+
+def test_export_snapshot_failure_that_is_not_damage_keeps_the_storage_advice_with_its_reason(data_dir, monkeypatch):
+    """스냅샷 도중 실패라도 손상이 아니면(하위 OperationalError — 디스크 가득 등) 저장 공간·권한 안내 — 원문은 tech."""
+    _seed_current_db([("u", "a")])
+    _backup_api_raises(monkeypatch, sqlite3.OperationalError("database or disk is full"))
+    result = db_service.export_snapshot()
+    assert result["error"] == "백업 파일을 만들지 못했습니다 — 저장 공간과 서버 폴더의 쓰기 권한을 확인하세요"
+    assert result["tech"] == "OperationalError: database or disk is full"
+    assert _leftover_tmps(data_dir) == []
 
 
 def test_export_without_db_returns_error(data_dir, monkeypatch):

@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import gc
 import logging
 import os
 import subprocess
@@ -2212,4 +2213,54 @@ def test_run_while_idle_keeps_the_lock_until_the_thread_ends_even_if_cancelled()
         done, _ = await asyncio.wait({job}, timeout=10)
         assert job in done and job.cancelled()
         assert not sup._lock.locked()
+    asyncio.run(run())
+
+
+def test_run_while_idle_keeps_the_lock_even_if_cancelled_again_while_waiting():
+    """취소가 거듭돼도(첫 취소 뒤 스레드를 기다리는 자리에 또 취소가 닿아도) 잠금을 놓지 않는다 — 스레드가 끝나야 잠금을 놓고
+    취소를 올린다(그 사이 [시작]이 같은 데이터 파일을 열지 않게)."""
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        started, release = threading.Event(), threading.Event()
+
+        def work():
+            started.set()
+            release.wait(10)
+
+        job = asyncio.create_task(sup.run_while_idle(work))
+        assert await asyncio.to_thread(started.wait, 10)
+        for _ in range(3):              # 첫 취소는 shield를 기다리던 자리, 나머지는 스레드를 기다리는 자리에 닿는다
+            job.cancel()
+            await asyncio.sleep(0.05)
+            assert sup._lock.locked() and not job.done()
+        release.set()
+        done, _ = await asyncio.wait({job}, timeout=10)
+        assert job in done and job.cancelled()
+        assert not sup._lock.locked()
+    asyncio.run(run())
+
+
+def test_run_while_idle_marks_a_failed_job_as_read_after_a_cancel():
+    """취소된 뒤 스레드가 예외로 끝나도 그 예외를 읽었다고 표시한다 — 'Task exception was never retrieved' 경고가 남지 않는다."""
+    async def run():
+        reported = []
+        asyncio.get_running_loop().set_exception_handler(lambda loop, context: reported.append(context.get("message")))
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        started, release = threading.Event(), threading.Event()
+
+        def work():
+            started.set()
+            release.wait(10)
+            raise OSError("restore failed")
+
+        job = asyncio.create_task(sup.run_while_idle(work))
+        assert await asyncio.to_thread(started.wait, 10)
+        job.cancel()
+        await asyncio.sleep(0.05)
+        release.set()
+        done, _ = await asyncio.wait({job}, timeout=10)
+        assert job in done and job.cancelled() and not sup._lock.locked()
+        del job, done                   # 스레드 작업(Task)을 붙든 마지막 참조(취소 예외의 traceback)까지 놓는다
+        gc.collect()
+        assert not [m for m in reported if "never retrieved" in str(m)]
     asyncio.run(run())

@@ -469,9 +469,11 @@ def setting_defaults() -> dict:
 
 def _default_value(sample, raw):
     """DDL 기본값(raw — SQLite가 준 int·float·str)을 화면 판정용 값으로. 형은 지금 스냅샷 값(sample)에서 늘 같은 것만 본다 —
-    켜기·끄기 칸(_as_flag라 늘 bool)과 JSON 칸(늘 dict·list). 나머지는 그대로."""
+    켜기·끄기 칸(늘 bool)과 JSON 칸(늘 dict·list). 나머지는 그대로. 켜기·끄기 칸은 설정 적용과 같은 해석기
+    (server_config._as_flag — 0/1·"0"/"1"·"true"/"off" 등)로 읽고, 알아볼 수 없는 글자면 지금 값과 같다고 본다(숨긴 값 알림을
+    잘못 띄우지도, 표를 만들다 실패하지도 않게)."""
     if isinstance(sample, bool):
-        return bool(int(raw))
+        return server_config._as_flag(raw, sample)
     if isinstance(sample, (dict, list)):
         try:
             value = json.loads(raw) if str(raw).strip() else type(sample)()

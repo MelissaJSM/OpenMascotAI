@@ -263,9 +263,10 @@ def test_connection_test_picks_advice_by_failure_kind(tmp_path, monkeypatch, fai
     ("header", "key_rejected"),     # 예전에 저장된 공백 섞인 키 — requests InvalidHeader가 헤더 값(Bearer 키)을 되비춘다
     ("query", "network"),           # 주소 쿼리에 넣은 키 — 연결 오류가 요청 경로·쿼리를 되비춘다
     ("echo", "service_error"),      # 모양을 모르는 키라도 저장된 키가 그대로 보이면 가린다
+    ("masked", "service_error"),    # 서비스가 가린 키를 되비추는 문구(xAI "Incorrect API key provided: xa***Ab")
 ])
 def test_connection_test_never_puts_a_key_into_tech(tmp_path, monkeypatch, failure, code):
-    """키나 그 조각이 보이는 예외 메시지는 '▸ 자세히'(tech)에도 싣지 않는다 — 예외 이름만 남긴다."""
+    """키나 그 조각이 보이는 예외 메시지는 '▸ 자세히'(tech)에도 싣지 않는다 — 예외 이름만 남긴다(Core/llm/key_safety)."""
     import requests
     key = "zzPLAINsecret42"
     exc = {"header": requests.exceptions.InvalidHeader(
@@ -274,7 +275,9 @@ def test_connection_test_never_puts_a_key_into_tech(tmp_path, monkeypatch, failu
            "query": requests.exceptions.ConnectionError(
                "HTTPSConnectionPool(host='api.openai.com', port=443): Max retries exceeded with url: "
                "/v1?key=AIzaOTHERsecret77/models"),
-           "echo": RuntimeError(f"upstream refused {key}")}[failure]
+           "echo": RuntimeError(f"upstream refused {key}"),
+           "masked": RuntimeError(f"Incorrect API key provided: {key[:2]}***{key[-2:]}. You can obtain an API key "
+                                  "from the console.")}[failure]
     c = make_client(tmp_path, monkeypatch)
     secrets.set_api_key("openai", key)
 

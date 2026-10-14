@@ -18,6 +18,7 @@
 #     one-shot ddgs search probe. Mounted by app.py through ALL_BUILDERS.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
+import logging
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
@@ -29,6 +30,21 @@ from Core.manager import config_service, db_service
 from Core.manager.context import ManagerContext
 from Core.runtime import lan_addresses
 from Core.runtime.ui_text import exc_text, ui_fields, ui_msgs, ui_value
+
+logger = logging.getLogger("system.manager.config")
+
+# GET이 config 밖 최상위에 싣는 읽기 전용 표(서버 설정 기본값·비교에서 뺄 키) — PUT에 섞여 와도 설정이 아니다
+_READ_ONLY_TABLES = ("defaults", "defaults_ignore")
+
+
+def _setting_defaults_or_empty() -> dict:
+    """서버 설정 기본값(config_service.setting_defaults — 스키마 DDL을 읽는다). 스키마 표 실수로 실패해도 GET /api/config 전체가
+    깨지지 않게 로그를 남기고 {}를 준다 — 숨긴 값 알림만 빠지고 설정 화면은 그대로 뜬다(워커 스레드에서 부른다)."""
+    try:
+        return config_service.setting_defaults()
+    except Exception:       # noqa: BLE001 — 곁가지 표 하나 때문에 설정 응답 전체를 실패로 만들지 않는다
+        logger.exception("서버 설정 기본값을 만들지 못했습니다 — 숨긴 값 알림 없이 설정을 보냅니다")
+        return {}
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
@@ -43,7 +59,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         """현재 설정 스냅샷 + API 키 유무/힌트 + GPU 설정 유효성 + 관리 패널 전용 키 목록을 돌려준다.
 
         반환: {"config": 스냅샷(API_KEY_SET·API_KEY_HINT·LAN_ADDRESSES 포함), "gpu_valid": bool, "panel_only_keys": [키…],
-        "defaults": {키: 기본값}, "defaults_ignore": [키…]}. defaults·defaults_ignore는 숨긴 값 알림용(스펙 2026-10-13 §7).
+        "defaults": {키: 기본값}, "defaults_ignore": [키…]}. defaults·defaults_ignore는 숨긴 값 알림용(스펙 2026-10-13 §7) —
+        기본값 표를 만들지 못하면 defaults는 {}(로그만 남기고 응답은 그대로 준다).
         panel_only_keys(보고서 F17)는 바뀌어도 재시작이 필요 없는 설정 키 — 웹이 [설정 적용] 전에 재시작 여부를 미리 안다.
         GPU 열거는 디스크·드라이버를 만지므로 스레드로 뺀다.
         """
@@ -68,14 +85,15 @@ def build_router(ctx: ManagerContext) -> APIRouter:
                     data.get("GPU_DEVICES", []), current),
                 "panel_only_keys": sorted(config_service.PANEL_ONLY_KEYS),
                 # 서버 설정 기본값과 비교에서 뺄 키 — 숨긴 값 알림(스펙 2026-10-13 control-panel-ui §7, 읽기 전용)
-                "defaults": await asyncio.to_thread(config_service.setting_defaults),
+                "defaults": await asyncio.to_thread(_setting_defaults_or_empty),
                 "defaults_ignore": list(config_service.DEFAULTS_IGNORE)}
 
     @router.put("/api/config")
     async def put_config(data: dict, defer_restart: bool = False):
         """설정을 검증·머지·적용·DB 저장하고, 재시작이 필요한 키가 바뀌었고 메인 서버가 떠 있으면 백그라운드로 재시작한다.
 
-        순서: 참조 음성 검증(400) → API_KEY_* 제거 → 접속 토큰 값 거부(400)·마스킹 필드 제거 → 다른 기기 접속 허용 반영(400)
+        순서: 참조 음성 검증(400) → API_KEY_* 제거 → 접속 토큰 값 거부(400)·마스킹 필드·GET의 읽기 전용 값(LAN_ADDRESSES·
+        defaults·defaults_ignore) 제거 → 다른 기기 접속 허용 반영(400)
         → 숫자 설정 검증(400) → 현 스냅샷 위 얕은 머지 → API base_url 검사·정규화
         → API 모드 검증(400) → server_config._apply → 재시작 계획 → db_service.save_command → 재시작 또는 status 재발행.
         거부(400)는 전역·DB를 건드리지 않는다. 응답 restarted는 재시작을 "예약"했다는 뜻이며 완료를 기다리지 않는다.
@@ -116,6 +134,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         data.pop("SERVER_ACCESS_TOKEN_SET", None)
         data.pop("SERVER_ACCESS_TOKEN_HINT", None)
         data.pop("LAN_ADDRESSES", None)          # GET이 실은 읽기 전용 주소 목록(스펙 2026-10-13 §8) — 설정이 아니다
+        for table in _READ_ONLY_TABLES:          # GET이 config 밖에 싣는 기본값 표(스펙 2026-10-13 §7) — 섞여 와도 버린다
+            data.pop(table, None)
         before = server_config.snapshot()        # 재시작 계획의 기준(F17) — merged는 아래에서 고쳐지므로 따로 뜬다
         merged = server_config.snapshot()
         # 다른 기기에서 접속 허용(보안 S2 2단계) — 바뀐 경우에만 두 바인드 주소를 바꾼다. 참·거짓이 아니면 거부(전역·DB 불변).

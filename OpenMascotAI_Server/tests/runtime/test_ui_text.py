@@ -146,6 +146,21 @@ def test_exc_tech_gives_only_the_http_status():
     assert exc_tech(httpx.HTTPStatusError("404", request=None, response=None)) == "HTTPStatusError: 404"
 
 
+def test_exc_tech_gives_only_the_status_of_a_urllib_http_error():
+    """urllib의 HTTPError(업데이트 피드 등 — 상태 번호는 e.code)도 "HTTP {번호}"만. code 속성은 다른 예외도 가질 수 있어
+    HTTPError인지 isinstance로만 가른다 — code만 있는 다른 예외는 "예외 이름: 메시지" 그대로."""
+    import urllib.error
+    from Core.runtime.ui_text import exc_tech
+    e = urllib.error.HTTPError("https://api.example/repos/x/releases/latest", 403, "rate limit exceeded", {}, None)
+    assert exc_tech(e) == "HTTP 403" and not isinstance(exc_tech(e), UiText)
+
+    class Coded(Exception):
+        code = 403
+
+    assert exc_tech(Coded("not http")) == "Coded: not http"
+    assert exc_tech(SystemExit(2)) == "SystemExit: 2"
+
+
 def test_tech_value_is_the_tech_field_pair():
     """tech_value(e) = ui_value("tech", exc_tech(e)) — 응답·이벤트에 **tech_value(e)로 싣는다(tech_i18n은 템플릿 또는 None)."""
     from Core.runtime.ui_text import tech_value

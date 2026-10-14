@@ -8,7 +8,8 @@ import pytest
 
 import Core.runtime.server_config as server_config
 from Core.manager import config_service
-from .test_manager_app import _pump, make_client, restore_server_config_globals, reset_manager_loggers  # noqa: F401
+from .test_manager_app import (_capture_system_records, _pump, make_client, restore_server_config_globals,  # noqa: F401
+                               reset_manager_loggers)
 
 
 # ── 분류표 ────────────────────────────────────────────────────────────────────
@@ -187,6 +188,41 @@ def test_get_config_carries_setting_defaults_and_the_keys_to_ignore(tmp_path, mo
     assert body["defaults"] == config_service.setting_defaults()
     assert body["defaults_ignore"] == list(config_service.DEFAULTS_IGNORE)
     assert "defaults" not in body["config"] and "defaults_ignore" not in body["config"]
+
+
+def test_get_config_still_answers_when_the_defaults_table_fails(tmp_path, monkeypatch):
+    """기본값 표(스키마 DDL을 읽는다)가 스키마 실수로 실패해도 GET /api/config는 깨지지 않는다 — 로그를 남기고 defaults는 {}
+    (숨긴 값 알림만 빠지고 설정 화면은 그대로 뜬다)."""
+    import sqlite3
+
+    def broken():
+        raise sqlite3.OperationalError('near "DEFAULT": syntax error')
+
+    monkeypatch.setattr(config_service, "setting_defaults", broken)
+    with make_client(tmp_path, monkeypatch) as c:
+        records = _capture_system_records()
+        r = c.get("/api/config")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["defaults"] == {} and body["defaults_ignore"] == list(config_service.DEFAULTS_IGNORE)
+    assert body["config"]["CONTEXT"] == server_config.snapshot()["CONTEXT"]          # 설정은 그대로 온다
+    assert [rec for rec in records if "서버 설정 기본값을 만들지 못했습니다" in rec.getMessage() and rec.exc_info]
+
+
+def test_put_config_ignores_the_read_only_defaults_tables(tmp_path, monkeypatch):
+    """GET이 config 밖에 싣는 읽기 전용 표(defaults·defaults_ignore)가 PUT에 섞여 와도 설정으로 다루지 않는다 — 표 안의 값은
+    아무 설정도 바꾸지 않고 같이 온 보통 키만 저장된다(200)."""
+    before = server_config.snapshot()
+    price = before["API_PRICE_INPUT"] + 1.5
+    with make_client(tmp_path, monkeypatch) as c:
+        r = c.put("/api/config", json={"API_PRICE_INPUT": price,
+                                       "defaults": {"CONTEXT": before["CONTEXT"] + 1024, "API_PRICE_INPUT": price + 1},
+                                       "defaults_ignore": ["GPU_INDEX", "CONTEXT"]})
+    assert r.status_code == 200
+    assert r.json()["changed_keys"] == ["API_PRICE_INPUT"]
+    after = server_config.snapshot()
+    assert after["API_PRICE_INPUT"] == price and after["CONTEXT"] == before["CONTEXT"]
+    assert "defaults" not in after and "defaults_ignore" not in after
 
 
 # ── 웹이 재시작을 묻지 않은 저장(W3) — ?defer_restart=1이면 저장만 하고 재시작은 웹이 물은 뒤로 미룬다 ────────────

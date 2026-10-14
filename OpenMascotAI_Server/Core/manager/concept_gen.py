@@ -7,7 +7,8 @@
 # 진행 상태는 이벤트 버스 type="concept_gen" {stage, detail(+_i18n), tech(+_i18n)}로 흐른다. (스펙 §3.4, 2026-08-27)
 #   로컬: loading → generating → done/error, API: api → done/error
 # 실패 문구는 쉬운 말(무슨 일 + 할 일)이고 예외·포트·백엔드 이름 같은 원문은 tech(웹 '▸ 자세히')로 싣는다 — 라우트 응답도 같다.
-# 예외 원문은 ui_text.exc_tech(HTTP 오류는 상태 번호만, 우리 문장은 템플릿째 — tech_i18n으로 번역된다).
+# 예외 원문은 ui_text.exc_tech(HTTP 오류는 상태 번호만, 우리 문장은 템플릿째 — tech_i18n으로 번역된다). API 모드 실패의 원문은
+# 연결 확인과 같은 규칙(Core/llm/key_safety)으로 저장된 키나 키 흔적이 보이면 예외 이름만 싣는다.
 # 서버가 켜져 있어 못 만들 때는 ConceptGenBusy.code "server_running"(웹이 [서버 잠시 멈추기]를 붙인다, 스펙 2026-10-13
 # control-panel-ui §4-5·§6-2).
 # 진입점: routes/character.py(POST 컨셉 생성)가 generate()를, routes/system.py(서버 시작 가드)가 is_running()을 부른다.
@@ -158,15 +159,15 @@ async def _run_generation_api(messages: list, bus) -> dict:
             COMPLETE_TIMEOUT_S + 5)
     except (TimeoutError, requests.Timeout) as e:
         # TimeoutError 하나로 wait_for(asyncio.TimeoutError — 3.11+에선 builtin과 같은 클래스)와 own_transport 어댑터의
-        # 시간 초과(Anthropic APITimeoutError → TimeoutError)를 모두 받는다. HTTP 경로는 requests.Timeout.
+        # 시간 초과(Anthropic APITimeoutError → TimeoutError)를 모두 받는다. HTTP 경로는 requests.Timeout(메시지에 요청 주소).
         err = ConceptGenError(ui_text("컨셉을 {0}초 안에 만들지 못했습니다 — 다시 시도해 보세요", COMPLETE_TIMEOUT_S),
-                              tech=exc_tech(e))
-    except LLMUnauthorized as e:
+                              tech=_api_failure_tech(e))
+    except LLMUnauthorized as e:        # 원문은 우리 문장(상태 번호만 낀다)이라 키가 실릴 수 없다
         err = ConceptGenError(ui_text("외부 서비스의 API 키가 없거나 맞지 않습니다 — 대화 모델 탭에서 키를 확인하세요"),
                               tech=exc_text(e))
     except Exception as e:      # noqa: BLE001 — HTTP·연결 오류 등 — 쉬운 문구, 원문은 tech로(HTTP 오류는 상태 번호만)
         err = ConceptGenError(ui_text("외부 서비스에 요청하지 못했습니다 — 잠시 뒤 다시 시도해 보세요"),
-                              tech=exc_tech(e))
+                              tech=_api_failure_tech(e))
     except BaseException:
         # 취소(CancelledError) 등 — 로컬 경로와 같이 스트림만 터미널로 닫고 그대로 올린다
         _publish(bus, "error", ui_text("컨셉 만들기를 멈췄습니다"))
@@ -178,6 +179,16 @@ async def _run_generation_api(messages: list, bus) -> dict:
         raise err
     _publish(bus, "done", "")
     return {"concept": text.strip()}
+
+
+def _api_failure_tech(e: BaseException):
+    """API 모드 실패 → tech 원문. 연결 확인(routes/llm_api)과 같은 규칙(Core/llm/key_safety.key_safe_tech) — 저장된 키나 키
+    흔적(oneshot이 싣는 서비스 오류 본문 "HTTP nnn — …"의 가린 키 xa***Ab, 요청 주소의 키 등)이 보이면 예외 이름만. 키는 연결
+    확인과 같은 자리(지금 고른 프리셋의 key_preset)에서 읽는다."""
+    from Core.llm.key_safety import key_safe_tech
+    from Core.llm.providers import presets
+    from Core.runtime import secrets as key_store      # 이 모듈의 secrets는 표준 라이브러리(token_hex)다
+    return key_safe_tech(e, key_store.get_api_key(presets.key_preset_for(server_config.API.PRESET)))
 
 
 async def _run_generation(messages: list, bus) -> dict:

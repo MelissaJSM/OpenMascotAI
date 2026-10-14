@@ -7,7 +7,8 @@
 # 안에서(자식 프로세스가 하나도 없을 때만, 수명 잠금을 쥔 채) 돈다.
 # 복원 전 백업(lucia-pre-restore-*.db)이 복원의 "되돌릴 수 없는 작업 직전 백업"을 겸한다(보고서 D19 — 자동 백업을 따로 두지 않는다).
 # 지금 DB가 손상돼 스냅샷(backup API)이 열지 못하면 복원 전 백업은 파일을 그대로 복사한다(-wal·-shm이 남아 있으면 함께) —
-# 되돌리기가 가장 필요한 때다. 손상된 DB의 내보내기는 저장 공간 안내 대신 예전 백업으로 되돌리기를 안내한다.
+# 되돌리기가 가장 필요한 때다. 손상된 DB의 내보내기는 저장 공간 안내 대신 예전 백업으로 되돌리기를 안내한다 — 열리지 않는 DB
+# (연결 실패)도, 열리는데 스냅샷 도중 망가진 페이지를 만난 DB(Core/db/sql.last_snapshot_error)도 같다.
 # 패널이 꺼지며 남긴 내보내기·가져오기 임시 파일은 기동 때 cleanup_stale_temp_files가 지운다(조사 A2 #16).
 # EN: DB backup/restore for the management app — export_snapshot() writes a WAL-consistent copy to a
 #     temp file for download; import_db() validates an upload, takes a pre-restore backup (a raw file copy when a
@@ -82,14 +83,18 @@ def cleanup_stale_temp_files(max_age_s: float = STALE_TEMP_AGE_S) -> list:
 
 
 def _damaged_db_reason() -> str | None:
-    """마지막 DB 연결 실패가 파일 손상이면 그 원문(Core/db/sql.py가 남긴 "DatabaseError: …"), 아니면 None.
+    """마지막 DB 연결 실패나 스냅샷 도중 실패가 파일 손상이면 그 원문(Core/db/sql.py가 남긴 "DatabaseError: …"), 아니면 None.
 
     손상('file is not a database'·'database disk image is malformed')은 sqlite3.DatabaseError 그 자체로 난다 — 하위의
-    OperationalError(잠김·열기 실패)와 OSError(권한·디스크)는 손상이 아니라 저장 공간·권한 안내가 맞다."""
-    from Core.db.sql import last_connect_error
+    OperationalError(잠김·열기 실패·디스크 가득)와 OSError(권한·디스크)는 손상이 아니라 저장 공간·권한 안내가 맞다.
+    파일 머리는 멀쩡해 연결은 되는데 backup API가 깊은 쪽의 망가진 페이지를 만나면 연결 사유는 비고 스냅샷 사유
+    (last_snapshot_error)에 남는다."""
+    from Core.db.sql import last_connect_error, last_snapshot_error
 
-    reason = last_connect_error()
-    return reason if reason and reason.startswith("DatabaseError:") else None
+    for reason in (last_connect_error(), last_snapshot_error()):
+        if reason and reason.startswith("DatabaseError:"):
+            return reason
+    return None
 
 
 def export_snapshot() -> dict:
@@ -103,7 +108,7 @@ def export_snapshot() -> dict:
         dict: {ok, path(임시 파일 경로), filename(다운로드용 이름), error(쉬운 말), tech(원문 — 웹 '▸ 자세히')}.
         예외 원문은 exc_tech(우리 문장이면 템플릿을 든 UiText) — 라우트가 ui_value로 tech·tech_i18n을 싣는다.
     """
-    from Core.db.sql import DatabaseManager
+    from Core.db.sql import DatabaseManager, last_connect_error, last_snapshot_error
 
     db_path = os.path.abspath(server_config.DB_PATH)
     if not os.path.exists(db_path):
@@ -116,10 +121,10 @@ def export_snapshot() -> dict:
         if not DatabaseManager().snapshot_to(tmp_path):
             _remove_quiet(tmp_path)
             damaged = _damaged_db_reason()
-            if damaged:         # 손상돼 열리지 않는 DB — 저장 공간·권한 안내는 틀린 말이라 예전 백업으로 되돌리기를 안내한다
+            if damaged:         # 손상된 DB(열리지 않거나 스냅샷 도중 망가진 페이지) — 저장 공간·권한 안내는 틀린 말이라 되돌리기를 안내한다
                 return {"ok": False, "path": None, "filename": None, "error": _EXPORT_DAMAGED, "tech": damaged}
             return {"ok": False, "path": None, "filename": None, "error": _EXPORT_FAILED,
-                    "tech": "snapshot_to failed"}
+                    "tech": last_connect_error() or last_snapshot_error() or "snapshot_to failed"}
         # 파일명 타임스탬프는 로컬 시간 — DB 기록 시각과 같은 의미론
         filename = datetime.now().strftime("lucia-backup-%Y%m%d-%H%M%S.db")
         return {"ok": True, "path": tmp_path, "filename": filename, "error": None, "tech": ""}
@@ -187,7 +192,7 @@ def _pre_restore_backup(db_path: str, data_dir: str) -> tuple[str | None, str | 
         (error, backup_name, tech): 실패 시 (사유, None, 원문 — 복사 실패 예외), 성공/생략 시 (None, 파일명|None, 원문 —
         파일을 그대로 복사했으면 그 까닭, 아니면 "")
     """
-    from Core.db.sql import DatabaseManager, last_connect_error
+    from Core.db.sql import DatabaseManager, last_connect_error, last_snapshot_error
 
     if not os.path.exists(db_path):
         return None, None, ""
@@ -195,7 +200,7 @@ def _pre_restore_backup(db_path: str, data_dir: str) -> tuple[str | None, str | 
     dest = os.path.join(data_dir, backup_name)
     if DatabaseManager().snapshot_to(dest):
         return None, backup_name, ""
-    reason = last_connect_error()       # 연결부터 실패(손상 등)면 그 원문 — 스냅샷 도중 실패는 sql.py가 출력만 남긴다
+    reason = last_connect_error() or last_snapshot_error()   # 연결부터 실패(손상 등)든 스냅샷 도중 실패든 그 원문
     try:
         _raw_copy(db_path, dest)
     except OSError as e:
