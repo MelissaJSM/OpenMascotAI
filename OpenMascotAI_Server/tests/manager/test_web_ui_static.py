@@ -2470,7 +2470,7 @@ def test_home_status_card_info_apps_and_resources():
     호출 횟수 — 공용 usage_summary.js, 홈이 보일 때만 조회). 2단계 최종 검토: 기본 보기에 그래픽카드 메모리·외부 서비스 요금이 없으면 배포 금지."""
     card = _read("tabs/monitoring/status_card.js")
     for needle in ('id="mon-info"', "export function renderInfo(", 't("대화 모델:")', 't("캐릭터 말투(LoRA):")', 't("처리:")',
-                   't("이 컴퓨터")', 't("외부 서비스 ({0})", info.service)', 't("없음 (원래 말투)")', 't("고르지 않음")',
+                   't("이 컴퓨터")', 't("외부 서비스 {0}", info.service)', 't("없음 (원래 말투)")', 't("고르지 않음")',
                    "val.dataset.userText"):
         assert needle in card, f"status_card.js: {needle} 누락"
     assert "innerHTML" not in _fn_body(card, "export function renderInfo(") + _fn_body(card, "function addItem(")
@@ -2493,6 +2493,39 @@ def test_home_status_card_info_apps_and_resources():
     css = _read_css("style.css")
     for needle in (".status-card .info-row", ".status-card .res"):
         assert needle in css, f"style.css: {needle} 누락"
+
+
+def test_home_status_card_info_row_redraw_and_resource_wording():
+    """홈 Task 4 품질 검토 — ① 정보 줄은 보이는 칸이 바뀔 때만 다시 그린다(renderStatus는 5초 실행 정보 갱신·상태 틀·설정 다시 읽기마다
+    불러, 그때마다 줄을 갈아 끼우면 끌어 잡은 글자 선택·화면 낭독기 위치가 풀린다 — monitoring.js의 clientsSig와 같은 방식).
+    ② '처리' 칸은 서비스 이름에 바깥 괄호를 두지 않는다("외부 서비스 xAI (Grok)" — 이름이 이미 괄호를 가진다). ③ 요금 줄 풍선은 금액일
+    때만 '추정 금액' 안내, 호출 횟수면 단가를 넣는 길, 읽기 실패면 풍선 없이 줄에 다음 할 일. ④ 그래픽카드 줄은 조회 실패(목록이
+    비고 사유가 있음)면 "읽지 못했습니다", 내장 그래픽은 이름 뒤 "(내장)"(gpu_util.gpuLabel과 같은 판정). ⑤ 영어 정보 줄 값은 소문자."""
+    card = _read("tabs/monitoring/status_card.js")
+    info = _fn_body(card, "export function renderInfo(")
+    assert "let infoSig" in card and "JSON.stringify(items)" in info
+    assert "if (sig === infoSig && el.firstChild) return;" in info, "서명이 같고 줄에 이미 내용이 있으면 다시 그리지 않는다"
+    assert info.count("replaceChildren") == 1 and info.index("sig === infoSig") < info.index("el.replaceChildren()"), "그리기는 서명 비교 뒤"
+    assert 't("외부 서비스 {0}", info.service)' in info and 't("외부 서비스 ({0})"' not in card, "서비스 이름에 바깥 괄호를 두지 않는다"
+    res = _read("tabs/monitoring/resources.js")
+    assert 'id="mon-api-cost"' in _fn_body(res, "export function html(") and "title=" not in _fn_body(res, "export function html("), \
+        "요금 줄 풍선은 읽을 때마다 정한다(고정 title 없음)"
+    refresh = _fn_body(res, "async function refreshCost(")
+    for needle in ("el.title = view.hint;", 'el.removeAttribute("title");',
+                   't("외부 서비스 사용량을 불러오지 못했습니다 — 잠시 뒤 다시 읽습니다")'):
+        assert needle in refresh, f"refreshCost: {needle} 누락"
+    view = _fn_body(res, "function costView(")
+    assert view.index('t("단가로 계산한 추정 금액입니다') < view.index('t("금액을 보려면 대화 모델 탭에서 단가를 넣으세요")'), \
+        "금액이면 '추정 금액' 안내, 호출 횟수면 단가 안내"
+    assert "label: gpuName," in res and 'info.integrated ? " " + t("(내장)") : ""' in _fn_body(res, "function gpuName(")
+    assert 'error ? t("그래픽카드 정보를 읽지 못했습니다") : t("그래픽카드를 찾지 못했습니다")' in res
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+    for ko in ("외부 서비스 {0}", "금액을 보려면 대화 모델 탭에서 단가를 넣으세요", "그래픽카드 정보를 읽지 못했습니다",
+               "외부 서비스 사용량을 불러오지 못했습니다 — 잠시 뒤 다시 읽습니다", "없음 (원래 말투)"):
+        assert en.get(ko), f"en.json: '{ko}' 번역 없음"
+    assert "(" not in en["외부 서비스 {0}"], "영어도 바깥 괄호 없이"
+    assert en["없음 (원래 말투)"].startswith("none"), "정보 줄 값은 소문자로 시작('Character style (LoRA): none …')"
 
 
 def test_essential_plain_names_cover_the_registry():

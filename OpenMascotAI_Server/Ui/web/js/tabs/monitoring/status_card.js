@@ -6,7 +6,8 @@
 // service_state.plainState. 저장된 설정에서 끈 목소리·음성 인식은 서버가 꺼져 있어도 '사용 안 함'). '수신'·'오디오'는 부품 줄에
 // 없고 문제일 때만 큰 문장이 '문제'가 된다(스펙 §2 표). 원래 표시등 6개는 '기록·진단' 탭(tabs/logs/server_state.js).
 // 부품 줄 바로 아래 대화 모델 이유 줄(외부 서비스 모드 — 아래), 그 아래 정보 줄 — "대화 모델: (폴더 이름) · 캐릭터 말투(LoRA): (이름) ·
-// 처리: 이 컴퓨터 / 외부 서비스(이름)"(renderInfo — 이름은 사용자 데이터라 data-user-text 칸). 그 아래는 부르는 쪽이 넣는 줄(연결된
+// 처리: 이 컴퓨터 / 외부 서비스 xAI (Grok)"(renderInfo — 이름은 사용자 데이터라 data-user-text 칸이고, 보이는 칸이 바뀔 때만 다시 그린다 —
+// 5초 실행 정보 갱신마다 줄을 갈아 끼우면 끌어 잡은 글자 선택과 화면 낭독기 위치가 풀린다). 그 아래는 부르는 쪽이 넣는 줄(연결된
 // 캐릭터 앱·자원 줄 — tabs/monitoring.js·resources.js).
 // 켜는 중은 메인 프로세스가 뜨기 전부터다(launching) — 감독자는 기동 단계에서 llm·tts·asr을 booting으로, 메인 직전 overall을
 // "running(process)"로 내지만 running(메인 생존)은 첫 폴링 틱까지 거짓이고, [다시 시도]는 먼저 오류 표시(error_hint)·진단만 지운다
@@ -47,6 +48,7 @@ const REASON_NO_ADDRESS = "base_url 없음 — 사용자 정의 프리셋은 주
 let wasReady = false;      // 이 창에서 준비됨까지 본 서버인가(메모리에만) — 그 뒤의 오류는 "문제로 멈췄습니다". 기동이 시작되거나 깨끗이 멈추면 지운다
 let problemShown = null;   // '문제' 카드가 지금 보이는가(init이 받는다 — 없으면 진단이 있는지로 본다)
 let shownReasonDetail = "";   // 이유 줄 '▸ 자세히'에 지금 들어 있는 서버 원문 — 같으면 다시 채우지 않는다(펼친 글·선택이 5초마다 지워지지 않게)
+let infoSig = "";             // 지금 그려진 정보 줄의 서명(보이는 칸 목록) — 같으면 다시 그리지 않는다(renderInfo — 글자 선택·화면 낭독기 위치가 5초마다 풀리지 않게)
 
 /** 부품 하나의 HTML — 이름 ● 상태어(처음엔 꺼짐). 고정 문구뿐. */
 function partHtml(p) {
@@ -274,24 +276,32 @@ function setText(el, text) {
 
 /**
  * 정보 줄 — "대화 모델: (폴더 이름) · 캐릭터 말투(LoRA): (이름) · 처리: 이 컴퓨터"(외부 서비스면 "대화 모델: (모델) · 처리: 외부 서비스
- * (서비스 이름)" — 말투 칸 없음). info = {mode: "local" | "api", model: 이름(null = 고르지 않음, undefined = 아직 모름 — 칸을 빼고 그린다),
- * lora: 이름("" = 없음, null·undefined = 모름 — 칸을 뺀다), service: 서비스 이름 또는 null}. 폴더·파일 이름은 사용자 데이터라
- * data-user-text 칸에 textContent로만 넣는다(기본 화면 글 검사에서 뺀다 — 스펙 §9-1).
+ * xAI (Grok)" — 말투 칸 없음, 서비스 이름이 이미 괄호를 가질 수 있어 바깥 괄호는 두지 않는다). info = {mode: "local" | "api",
+ * model: 이름(null = 고르지 않음, undefined = 아직 모름 — 칸을 빼고 그린다), lora: 이름("" = 없음, null·undefined = 모름 — 칸을 뺀다),
+ * service: 서비스 이름 또는 null}. 폴더·파일 이름은 사용자 데이터라 data-user-text 칸에 textContent로만 넣는다(기본 화면 글 검사에서
+ * 뺀다 — 스펙 §9-1). 보이는 칸 목록의 서명이 직전과 같고 줄에 이미 내용이 있으면 다시 그리지 않는다 — 부르는 쪽(renderStatus)은 5초
+ * 실행 정보 갱신·상태 틀·저장된 설정 다시 읽기마다 부르는데, 그때마다 줄을 갈아 끼우면 끌어 잡은 글자 선택과 화면 낭독기 위치가
+ * 풀린다(tabs/monitoring.js의 clientsSig와 같은 방식).
  */
 export function renderInfo(info) {
   const el = document.getElementById("mon-info");
   if (!el) return;
-  el.replaceChildren();
   const api = info.mode === "api";
+  const items = [];   // 보일 칸 [이름표, 값, 사용자 데이터인가] — 그릴 내용이자 서명
   if (info.model !== undefined) {
-    if (info.model) addItem(el, t("대화 모델:"), info.model, true);
-    else addItem(el, t("대화 모델:"), t("고르지 않음"));
+    if (info.model) items.push([t("대화 모델:"), info.model, true]);
+    else items.push([t("대화 모델:"), t("고르지 않음"), false]);
   }
   if (!api && info.lora !== null && info.lora !== undefined) {
-    if (info.lora) addItem(el, t("캐릭터 말투(LoRA):"), info.lora, true);
-    else addItem(el, t("캐릭터 말투(LoRA):"), t("없음 (원래 말투)"));
+    if (info.lora) items.push([t("캐릭터 말투(LoRA):"), info.lora, true]);
+    else items.push([t("캐릭터 말투(LoRA):"), t("없음 (원래 말투)"), false]);
   }
-  addItem(el, t("처리:"), api ? (info.service ? t("외부 서비스 ({0})", info.service) : t("외부 서비스")) : t("이 컴퓨터"));
+  items.push([t("처리:"), api ? (info.service ? t("외부 서비스 {0}", info.service) : t("외부 서비스")) : t("이 컴퓨터"), false]);
+  const sig = JSON.stringify(items);
+  if (sig === infoSig && el.firstChild) return;
+  infoSig = sig;
+  el.replaceChildren();
+  for (const [label, value, userText] of items) addItem(el, label, value, userText);
 }
 
 /** 정보 줄 항목 하나 — 이름표(흐리게) + 값. userText면 값 칸에 data-user-text(폴더·파일 이름 — 기본 화면 글 검사에서 뺀다). */

@@ -2156,6 +2156,11 @@
       "ctx": ""
     },
     {
+      "ko": "그래픽카드 정보를 읽지 못했습니다",
+      "en": "Couldn't read the graphics card info",
+      "ctx": ""
+    },
+    {
       "ko": "그래픽카드를 찾지 못했습니다",
       "en": "No graphics card found",
       "ctx": ""
@@ -2173,6 +2178,11 @@
     {
       "ko": "근거 줄의 경로를 확인하세요 — 필수 파일이면 다운로드 탭 → 필수 파일에서 다시 받고, 대화 모델 파일이면 대화 모델 탭에서 다시 고르세요",
       "en": "Check the path in the evidence line - download required files again under Downloads tab → Required files, and choose chat model files again on the Chat model tab",
+      "ctx": ""
+    },
+    {
+      "ko": "금액을 보려면 대화 모델 탭에서 단가를 넣으세요",
+      "en": "To see amounts, enter prices on the Chat model tab",
       "ctx": ""
     },
     {
@@ -4877,7 +4887,7 @@
     },
     {
       "ko": "없음 (원래 말투)",
-      "en": "None (original style)",
+      "en": "none (original style)",
       "ctx": ""
     },
     {
@@ -5016,8 +5026,8 @@
       "ctx": ""
     },
     {
-      "ko": "외부 서비스 ({0})",
-      "en": "external service ({0})",
+      "ko": "외부 서비스 {0}",
+      "en": "external service {0}",
       "ctx": ""
     },
     {
@@ -5026,8 +5036,8 @@
       "ctx": ""
     },
     {
-      "ko": "외부 서비스 사용량을 불러오지 못했습니다",
-      "en": "Couldn't load the external service usage",
+      "ko": "외부 서비스 사용량을 불러오지 못했습니다 — 잠시 뒤 다시 읽습니다",
+      "en": "Couldn't load the external service usage - will try again shortly",
       "ctx": ""
     },
     {

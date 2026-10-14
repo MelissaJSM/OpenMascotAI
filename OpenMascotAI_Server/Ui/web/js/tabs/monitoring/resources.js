@@ -1,9 +1,11 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/monitoring/resources.js
 // 홈 상태 카드 아래쪽 자원 줄(스펙 2026-10-13 control-panel-ui §3-1) — 그래픽카드 메모리(카드마다 이름·"사용 5.2 / 24.0GB"·막대 — 공용
-// gpu_meter.js, 부하·사용률·MB는 '기록·진단' 탭 카드)와, 외부 서비스(API) 모드일 때 "외부 서비스 요금: 오늘 약 $… · 이번 달 약 $…"
-// (입력·출력 단가가 없으면 호출 횟수 — 공용 usage_summary.js). 요금은 홈이 보이는 동안(창이 가려지면 쉰다) 30초마다·API 모드가 된
-// 순간·홈을 열 때 읽고, 늦게 온 옛 응답은 버린다. 그래픽카드 이름은 드라이버 값이라 data-user-text 칸에 textContent로만 넣는다.
+// gpu_meter.js, 부하·사용률·MB는 '기록·진단' 탭 카드. 내장 그래픽은 이름 뒤 "(내장)", 조회가 실패했으면 "읽지 못했습니다")와, 외부
+// 서비스(API) 모드일 때 "외부 서비스 요금: 오늘 약 $… · 이번 달 약 $…"(입력·출력 단가가 없으면 호출 횟수 — 공용 usage_summary.js).
+// 요금 줄 풍선은 금액이면 '추정 금액' 안내, 호출 횟수면 단가를 넣는 길, 읽지 못하면 풍선 없이 줄에 다음 할 일(잠시 뒤 다시 읽는다).
+// 요금은 홈이 보이는 동안(창이 가려지면 쉰다) 30초마다·API 모드가 된 순간·홈을 열 때 읽고, 늦게 온 옛 응답은 버린다. 그래픽카드 이름은
+// 드라이버 값이라 data-user-text 칸에 textContent로만 넣는다.
 // 부르는 곳: tabs/monitoring.js(html()을 상태 카드에 넣고 init(state)을 부른다).
 // EN: The home status card's resource lines — graphics memory per card (shared gpu_meter.js) and, in API mode, today's and this
 //     month's estimated cost (or call counts) from the shared usage fetch, polled while the home tab is visible.
@@ -25,8 +27,7 @@ export function html() {
       <div class="res" id="mon-res">
         <div class="res-title muted">${t("그래픽카드 메모리")}</div>
         <div id="mon-gpu-mem"></div>
-        <div class="row" id="mon-api-cost-row" hidden><span id="mon-api-cost"
-          title="${t("단가로 계산한 추정 금액입니다 — 실제 청구는 서비스 사이트에서 확인하세요")}"></span></div>
+        <div class="row" id="mon-api-cost-row" hidden><span id="mon-api-cost"></span></div>
       </div>`;
 }
 
@@ -34,8 +35,8 @@ export function html() {
 export function init(state) {
   meter = createGpuMeter(document.getElementById("mon-gpu-mem"), {
     idPrefix: "mon-gpu-mem", text: memoryText, userText: true,
-    label: (info) => String(info.gpu_name || ""),
-    empty: () => t("그래픽카드를 찾지 못했습니다"),
+    label: gpuName,
+    empty: (error) => (error ? t("그래픽카드 정보를 읽지 못했습니다") : t("그래픽카드를 찾지 못했습니다")),   // error = 조회 실패 사유(없으면 정말 없음)
   });
   on("gpu", (payload) => meter(payload));   // 1초마다 — 구성이 바뀐 틱에만 줄을 다시 만든다
   meter(state && state.gpu);                // 첫 ws 틱(1초)까지 빈 줄로 두지 않는다
@@ -77,7 +78,13 @@ function memoryText(info) {
   return t("사용 {0} / {1}GB", gb(info.gpu_used), gb(info.gpu_total));
 }
 
-/** 오늘·이번 달 사용량을 읽어 요금 줄을 그린다. 실패하면 한 줄 안내(다음 주기에 다시 읽는다). */
+/** 그래픽카드 이름 칸 — 드라이버가 준 이름, 내장 그래픽이면 뒤에 "(내장)"(gpu_util.gpuLabel과 같은 판정 — info.integrated). 용량은
+ *  오른쪽 글에 있어 붙이지 않는다. */
+function gpuName(info) {
+  return String(info.gpu_name || "") + (info.integrated ? " " + t("(내장)") : "");
+}
+
+/** 오늘·이번 달 사용량을 읽어 요금 줄과 풍선을 그린다. 실패하면 풍선 없이 한 줄 안내(잠시 뒤 — 다음 주기나 홈을 다시 열 때 — 다시 읽는다). */
 async function refreshCost() {
   const el = document.getElementById("mon-api-cost");
   if (!el) return;
@@ -87,17 +94,31 @@ async function refreshCost() {
   try {
     [today, month] = await Promise.all([fetchUsage("today"), fetchUsage("month")]);
   } catch (_) {
-    if (seq === costSeq) el.textContent = t("외부 서비스 사용량을 불러오지 못했습니다");
+    if (seq === costSeq) {
+      el.textContent = t("외부 서비스 사용량을 불러오지 못했습니다 — 잠시 뒤 다시 읽습니다");
+      el.removeAttribute("title");
+    }
     return;
   }
   if (seq !== costSeq) return;
-  el.textContent = costLine(costSummary(today), costSummary(month));
+  const view = costView(costSummary(today), costSummary(month));
+  el.textContent = view.text;
+  el.title = view.hint;
 }
 
-/** 요금 한 줄 — 둘 다 금액을 알면 "오늘 약 $… · 이번 달 약 $…"(usdText가 '약'을 붙인다), 아니면 호출 횟수. */
-function costLine(a, b) {
+/**
+ * 요금 한 줄과 풍선 — 둘 다 금액을 알면 "오늘 약 $… · 이번 달 약 $…"(usdText가 '약'을 붙인다)와 '추정 금액' 안내, 아니면 호출 횟수와
+ * 금액을 보는 길(대화 모델 탭에서 단가 입력) — 추정 금액 안내는 금액이 보일 때만 맞는 말이다.
+ */
+function costView(a, b) {
   if (a.usd !== null && b.usd !== null) {
-    return t("외부 서비스 요금: 오늘 {0} · 이번 달 {1}", usdText(a.usd), usdText(b.usd));
+    return {
+      text: t("외부 서비스 요금: 오늘 {0} · 이번 달 {1}", usdText(a.usd), usdText(b.usd)),
+      hint: t("단가로 계산한 추정 금액입니다 — 실제 청구는 서비스 사이트에서 확인하세요"),
+    };
   }
-  return t("외부 서비스 사용: 오늘 {0}회 · 이번 달 {1}회", a.calls.toLocaleString(), b.calls.toLocaleString());
+  return {
+    text: t("외부 서비스 사용: 오늘 {0}회 · 이번 달 {1}회", a.calls.toLocaleString(), b.calls.toLocaleString()),
+    hint: t("금액을 보려면 대화 모델 탭에서 단가를 넣으세요"),
+  };
 }
