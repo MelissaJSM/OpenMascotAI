@@ -4,7 +4,8 @@
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. /api/state는 웹 첫 로드·재연결 시 한 번 읽는 전체 스냅샷
 # (이후 갱신은 WS status/download_progress/update_status로), start/stop/restart는 헤더 버튼, shutdown은 기동 스크립트가
 # ctx.shutdown_event로 앱을 닫게 하는 유일한 경로. /api/state는 라이브러리 행별 설치 여부·용량(downloads[*].installed·
-# size_bytes·available)과 DB 열기 실패 사유(db_error)·포트 충돌(port_conflicts)·자비스 컨텍스트 하한(jarvis_context)도 싣는다.
+# size_bytes·available)과 DB 열기 실패 사유(db_error — 원문은 db_error_tech)·포트 충돌(port_conflicts)·자비스 컨텍스트
+# 하한(jarvis_context)도 싣는다.
 # 모니터링 탭이 자주 부르는 가벼운 조회 둘 — /api/setup-check(첫 실행 카드·[시작] 확인창의 준비 점검, GPU 재열거 없음)와
 # /api/server/runtime(클라이언트 연결 수·올라간 모델·컨텍스트·포트 충돌, GPU·디스크를 만지지 않는다).
 # EN: /api/state (full snapshot for the web UI incl. per-row install state, the DB open-failure reason, port
@@ -81,7 +82,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         return {
             "status": supervisor.snapshot(),
             "downloads": rows,
-            **(ui_value("db_error", db_problem) if db_problem else {"db_error": None, "db_error_i18n": None}),
+            **(ui_value("db_error", db_problem.message) if db_problem else {"db_error": None, "db_error_i18n": None}),
+            # 원문(예외 이름·메시지) — 웹 '▸ 자세히'. 다른 tech 칸처럼 _i18n을 짝으로 싣는다(평문 원문이면 None)
+            **(ui_value("db_error_tech", db_problem.tech) if db_problem
+               else {"db_error_tech": None, "db_error_tech_i18n": None}),
             "gpu": ctx.gpu_payload(infos),
             "llama_installed_build": builds["vulkan"],     # 기존 호환 (Vulkan)
             "llama_installed_builds": builds,

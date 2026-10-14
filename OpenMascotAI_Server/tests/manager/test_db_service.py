@@ -87,7 +87,7 @@ def test_clear_logs_delegates_to_delete_all_logs(monkeypatch):
             return True
 
     monkeypatch.setattr("Core.db.sql.DatabaseManager", FakeClear)
-    assert db_service.clear_logs() == {"ok": True, "error": None}
+    assert db_service.clear_logs() == {"ok": True, "error": None, "tech": ""}
     assert FakeClear.called == 1
 
 
@@ -106,7 +106,8 @@ def test_clear_logs_reports_failure_and_swallows_errors(monkeypatch):
 
     monkeypatch.setattr("Core.db.sql.DatabaseManager", Boom)
     report = db_service.clear_logs()
-    assert report["ok"] is False and "locked" in report["error"]
+    assert report["ok"] is False and "locked" in report["tech"] and "locked" not in report["error"]
+    assert report["tech_i18n"] == {"tpl": "{0}: {1}", "args": ["RuntimeError", "locked"]}     # exc_tech 템플릿(tech_value)
 
 
 def test_mysql_era_stub_functions_are_removed():
@@ -276,7 +277,8 @@ def test_import_rejects_empty_upload(data_dir, tmp_path):
     """0바이트 업로드(빈 파일 선택 등)는 매직 헤더 단계에서 조기 거부된다."""
     _seed_current_db([("old", "o")])
     result = db_service.import_db(b"")
-    assert result["ok"] is False and "SQLite DB 파일이 아닙니다" in result["error"]
+    assert result["ok"] is False and result["error"] == "이 파일은 OpenMascotAI 백업 파일이 아닙니다 — 백업으로 받은 파일을 고르세요"
+    assert result["tech"] == "not a SQLite database file"
     assert _current_users() == ["old"]
     assert _leftover_tmps(data_dir) == []
 
@@ -296,7 +298,7 @@ def test_import_post_replace_failure_reports_ok_with_warning(data_dir, tmp_path,
     result = db_service.import_db(upload)
 
     assert result["ok"] is True and result["error"] is None
-    assert result["warning"] and "스키마 보강 실패" in result["warning"]
+    assert result["warning"] and "데이터 정리가 덜 됐습니다" in result["warning"]
     assert result["backup"]                     # pre-restore 백업은 이미 만들어졌다
     assert _current_users() == ["new"]          # 교체 자체는 완료된 상태
     # 캐시 무효화는 finally로 보장 — 다음 connect가 ensure_schema를 재시도한다
@@ -314,7 +316,28 @@ def test_import_reports_busy_db_on_permission_error(data_dir, tmp_path, monkeypa
 
     monkeypatch.setattr(db_backup.os, "replace", busy)
     result = db_service.import_db(_upload_bytes(tmp_path, rows=[("new", "n")]))
-    assert result["ok"] is False and "사용 중" in result["error"]
+    assert result["ok"] is False and "다른 프로그램이 쓰고 있습니다" in result["error"]
+    assert result["tech"].startswith("PermissionError")
+    assert result["tech_i18n"] == {"tpl": "{0}: {1}", "args": ["PermissionError", "in use"]}
+    assert _current_users() == ["old"]
+    assert _leftover_tmps(data_dir) == []
+
+
+def test_import_unexpected_failure_before_swap_keeps_data_and_says_what_to_do(data_dir, tmp_path, monkeypatch):
+    """교체 전의 예상 밖 실패(임시 파일을 못 씀 등)는 쉬운 말 + 다음 할 일, 원문은 tech(exc_tech)·tech_i18n — 원본 무손상."""
+    _seed_current_db([("old", "o")])
+    upload = _upload_bytes(tmp_path, rows=[("new", "n")])
+
+    def no_space(upload_bytes, tmp_path):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(db_backup, "_validate_upload", no_space)
+    result = db_service.import_db(upload)
+    assert result["ok"] is False
+    assert result["error"] == ("되돌리지 못했지만 지금 데이터는 그대로입니다 — 저장 공간과 서버 폴더의 쓰기 권한을 확인한 뒤 "
+                               "다시 시도하세요")
+    assert result["tech"] == "OSError: [Errno 28] No space left on device"
+    assert result["tech_i18n"]["tpl"] == "{0}: {1}"
     assert _current_users() == ["old"]
     assert _leftover_tmps(data_dir) == []
 
@@ -570,7 +593,7 @@ def test_reset_settings_delegates_and_reloads(monkeypatch):
     reloads = []
     monkeypatch.setattr("Core.db.sql.DatabaseManager", FakeReset)
     monkeypatch.setattr(server_config, "reload", lambda *a, **kw: reloads.append(1) or True)
-    assert db_service.reset_settings() == {"ok": True, "error": None}
+    assert db_service.reset_settings() == {"ok": True, "error": None, "tech": ""}
     assert FakeReset.called == 1
     assert reloads == [1]
 

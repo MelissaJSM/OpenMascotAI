@@ -16,9 +16,10 @@
 import logging
 import math
 import os
+from typing import NamedTuple
 
 import Core.runtime.server_config as server_config
-from Core.runtime.ui_text import ui_fields, ui_str, ui_text
+from Core.runtime.ui_text import tech_value, ui_fields, ui_str, ui_text
 from Core.manager.db_backup import export_snapshot, import_db  # 라우트·테스트가 db_service 경유로 호출 (관리 DB 작업 퍼사드)
 
 __all__ = ["export_snapshot", "import_db"]
@@ -45,8 +46,14 @@ def save_command() -> bool:
         return False
 
 
+class DbProblem(NamedTuple):
+    """데이터 파일 열기·설정 읽기 실패 — message는 쉬운 말(/api/state.db_error), tech는 원문(db_error_tech, '▸ 자세히')."""
+    message: str
+    tech: str
+
+
 def db_problem():
-    """DB 열기·설정 읽기 실패 사유(ui_text) 또는 None — 관리 패널 상태 db_error(조사 A2 #16, 웹 W2가 카드로 보인다).
+    """DB 열기·설정 읽기 실패(DbProblem — 쉬운 말 + 원문) 또는 None — 관리 패널 상태 db_error(조사 A2 #16, 웹 W2가 카드로 보인다).
 
     DB 파일이 아직 없으면(첫 실행 전) 문제가 아니다 — 확인하느라 파일을 새로 만들지도 않는다. 있으면 연결을 한 번 열어
     손상 여부를 보고(실패 사유는 Core/db/sql.last_connect_error), 열리는데 설정 읽기가 실패했으면 그 사유를 알린다
@@ -62,13 +69,13 @@ def db_problem():
     finally:
         db.close()
     if not ok:
-        return ui_text("DB 파일을 열 수 없습니다 — {0}", last_connect_error() or "?")
+        return DbProblem(ui_str("데이터 파일을 열지 못했습니다"), last_connect_error() or "?")
     load_error = server_config.last_load_error()
     if not load_error:
         return None
     if server_config.ever_loaded():
-        return ui_text("설정을 다시 읽지 못해 앞서 읽은 값으로 동작 중입니다 — {0}", load_error)
-    return ui_text("저장된 설정을 읽지 못해 기본값으로 동작 중입니다 — {0}", load_error)
+        return DbProblem(ui_str("설정을 다시 읽지 못해 앞서 읽은 값으로 동작하고 있습니다"), load_error)
+    return DbProblem(ui_str("저장된 설정을 읽지 못해 기본값으로 동작하고 있습니다"), load_error)
 
 
 def status() -> dict:
@@ -330,6 +337,12 @@ def browse_delete_row(table: str, pk) -> dict:
         return {"ok": False, "error": str(e)}
 
 
+# 초기화 실패의 쉬운 말(스펙 2026-10-13 control-panel-ui §4-7 '초기화' 카드) — 원문은 결과의 tech로 따로 싣는다
+# (예외면 tech_value — exc_tech 원문과 그 템플릿 tech_i18n).
+_RESET_FAILED = ui_str("서버 설정을 처음으로 되돌리지 못했습니다 — 잠시 뒤 다시 시도하세요")
+_CLEAR_FAILED = ui_str("대화 기록을 지우지 못했습니다 — 잠시 뒤 다시 시도하세요")
+
+
 def reset_settings() -> dict:
     """서버 설정을 스키마 기본값으로 초기화 — 성공 시 관리 서버 전역도 즉시 반영.
 
@@ -341,10 +354,10 @@ def reset_settings() -> dict:
         ok = DatabaseManager().reset_settings()
         if ok and not server_config.reload():   # 초기화된 기본값을 관리 서버 전역에 반영
             logger.warning("설정 초기화 후 reload 실패 — 전역은 다음 reload까지 이전 값 유지")
-        return {"ok": bool(ok), "error": None if ok else ui_str("설정 초기화 실패")}
+        return {"ok": bool(ok), "error": None if ok else _RESET_FAILED, "tech": "" if ok else "reset_settings returned False"}
     except Exception as e:
         logger.exception("설정 초기화 중 오류")
-        return {"ok": False, "error": str(e)}
+        return {"ok": False, "error": _RESET_FAILED, **tech_value(e)}
 
 
 def clear_logs() -> dict:
@@ -353,7 +366,7 @@ def clear_logs() -> dict:
     from Core.db.sql import DatabaseManager
     try:
         ok = DatabaseManager().delete_all_logs()
-        return {"ok": bool(ok), "error": None if ok else ui_str("로그 초기화 실패")}
+        return {"ok": bool(ok), "error": None if ok else _CLEAR_FAILED, "tech": "" if ok else "delete_all_logs returned False"}
     except Exception as e:
         logger.exception("로그 초기화 중 오류")
-        return {"ok": False, "error": str(e)}
+        return {"ok": False, "error": _CLEAR_FAILED, **tech_value(e)}

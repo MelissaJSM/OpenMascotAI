@@ -21,7 +21,7 @@ import uuid
 from datetime import datetime
 
 import Core.runtime.server_config as server_config
-from Core.runtime.ui_text import UiText, ui_join, ui_str, ui_text, ui_value
+from Core.runtime.ui_text import UiText, exc_tech, ui_join, ui_str, ui_text, ui_value
 
 logger = logging.getLogger("system.manager.db")
 
@@ -31,6 +31,9 @@ _SQLITE_MAGIC = b"SQLite format 3\x00"
 # 가져오기 시 존재를 요구하는 테이블 (Core/db/sql_schema.EXPECTED_SCHEMA의 핵심 3종
 # — speakerProfile은 구 백업 호환을 위해 제외. 교체 후 ensure_schema가 생성한다)
 _REQUIRED_TABLES = ("logs", "memoryState", "serverSettings")
+# 기본 화면 문구(스펙 2026-10-13 control-panel-ui §4-7·§6-2) — 원문(예외·빠진 표)은 응답의 tech로 따로 싣는다.
+_EXPORT_FAILED = ui_str("백업 파일을 만들지 못했습니다 — 저장 공간과 서버 폴더의 쓰기 권한을 확인하세요")
+_NOT_A_BACKUP = ui_str("이 파일은 OpenMascotAI 백업 파일이 아닙니다 — 백업으로 받은 파일을 고르세요")
 
 
 def _remove_quiet(path: str):
@@ -80,41 +83,44 @@ def export_snapshot() -> dict:
     단순하고, 시스템 임시 폴더의 권한·용량 문제를 피한다.
 
     Returns:
-        dict: {ok, path(임시 파일 경로), filename(다운로드용 이름), error}
+        dict: {ok, path(임시 파일 경로), filename(다운로드용 이름), error(쉬운 말), tech(원문 — 웹 '▸ 자세히')}.
+        예외 원문은 exc_tech(우리 문장이면 템플릿을 든 UiText) — 라우트가 ui_value로 tech·tech_i18n을 싣는다.
     """
     from Core.db.sql import DatabaseManager
 
     db_path = os.path.abspath(server_config.DB_PATH)
     if not os.path.exists(db_path):
         return {"ok": False, "path": None, "filename": None,
-                "error": ui_str("DB 파일이 아직 없습니다 (서버 첫 실행 전)")}
+                "error": ui_str("아직 백업할 데이터가 없습니다 — 서버를 한 번 켠 뒤 다시 시도하세요"), "tech": ""}
 
     tmp_path = os.path.join(os.path.dirname(db_path),
                             f"lucia-export-{uuid.uuid4().hex}.tmp")
     try:
         if not DatabaseManager().snapshot_to(tmp_path):
             _remove_quiet(tmp_path)
-            return {"ok": False, "path": None, "filename": None,
-                    "error": ui_str("DB 스냅샷 생성에 실패했습니다")}
+            return {"ok": False, "path": None, "filename": None, "error": _EXPORT_FAILED,
+                    "tech": "snapshot_to failed"}
         # 파일명 타임스탬프는 로컬 시간 — DB 기록 시각과 같은 의미론
         filename = datetime.now().strftime("lucia-backup-%Y%m%d-%H%M%S.db")
-        return {"ok": True, "path": tmp_path, "filename": filename, "error": None}
+        return {"ok": True, "path": tmp_path, "filename": filename, "error": None, "tech": ""}
     except Exception as e:
         logger.exception("DB 내보내기 중 오류")
         _remove_quiet(tmp_path)
-        return {"ok": False, "path": None, "filename": None, "error": str(e)}
+        return {"ok": False, "path": None, "filename": None, "error": _EXPORT_FAILED, "tech": exc_tech(e)}
 
 
-def _import_fail(error: str, backup: str | None = None) -> dict:
-    """import_db 실패 응답 한 벌 — 반환 키를 성공 경로와 동일하게 유지한다(error_i18n·warning_i18n 포함)."""
-    return {"ok": False, **ui_value("error", error), "warning": None, "warning_i18n": None, "backup": backup}
+def _import_fail(error: str, backup: str | None = None, tech: str = "") -> dict:
+    """import_db 실패 응답 한 벌 — 반환 키를 성공 경로와 동일하게 유지한다(error_i18n·warning_i18n·tech·tech_i18n 포함).
+    error는 쉬운 말, tech는 원문(예외는 exc_tech·빠진 표 이름 — 웹 '▸ 자세히', 스펙 2026-10-13 control-panel-ui §6-2)."""
+    return {"ok": False, **ui_value("error", error), "warning": None, "warning_i18n": None, "backup": backup,
+            **ui_value("tech", tech)}
 
 
-def _validate_upload(upload_bytes: bytes, tmp_path: str) -> str | None:
+def _validate_upload(upload_bytes: bytes, tmp_path: str) -> tuple[str, str] | None:
     """업로드 내용을 임시 파일에 완전히 쓰고 SQLite/필수 테이블을 검증한다.
 
     Returns:
-        str | None: 거부 사유 (통과 시 None)
+        tuple | None: (쉬운 거부 사유, 원문) — 통과 시 None
     """
     with open(tmp_path, "wb") as f:
         f.write(upload_bytes)
@@ -126,10 +132,11 @@ def _validate_upload(upload_bytes: bytes, tmp_path: str) -> str | None:
         finally:
             conn.close()
     except sqlite3.Error as e:
-        return ui_text("업로드 파일을 DB로 열 수 없습니다: {0} — 내보내기로 받은 .db 파일을 선택하세요", e)
+        return _NOT_A_BACKUP, exc_tech(e)
     missing = [t for t in _REQUIRED_TABLES if t not in tables]
     if missing:
-        return ui_text("필수 테이블 누락({0}) — Lucia 백업 파일이 맞는지 확인하세요", ", ".join(missing))
+        return (ui_str("이 파일에는 필요한 데이터가 없습니다 — OpenMascotAI 백업 파일이 맞는지 확인하세요"),
+                "missing tables: " + ", ".join(missing))
     return None
 
 
@@ -147,8 +154,8 @@ def _pre_restore_backup(db_path: str, data_dir: str) -> tuple[str | None, str | 
         return None, None
     backup_name = datetime.now().strftime("lucia-pre-restore-%Y%m%d-%H%M%S.db")
     if not DatabaseManager().snapshot_to(os.path.join(data_dir, backup_name)):
-        return ui_text("복원 전 자동 백업 실패로 중단했습니다 — data/ 폴더의 "
-                       "쓰기 권한과 디스크 공간을 확인하세요"), None
+        return ui_text("지금 데이터를 먼저 따로 저장하지 못해 되돌리기를 멈췄습니다 — 저장 공간과 서버 폴더의 쓰기 "
+                       "권한을 확인하세요"), None
     return None, backup_name
 
 
@@ -173,7 +180,7 @@ def _cleanup_wal_leftovers(db_path: str) -> str | None:
             logger.warning(f"WAL 잔재 정리 실패(무시 가능): {leftover}")
             failed.append(os.path.basename(leftover))
     if failed:
-        return ui_text("WAL 잔재 정리 실패(무시 가능): {0}", ", ".join(failed))
+        return ui_text("되돌리기는 끝났지만 남은 임시 파일 일부를 지우지 못했습니다(그대로 둬도 됩니다)")
     return None
 
 
@@ -196,7 +203,7 @@ def _reensure_schema(db_path: str) -> str | None:
         return None
     except (sqlite3.Error, OSError) as e:
         logger.warning(f"교체본 스키마 보강 실패(다음 연결에서 재시도): {e}")
-        return ui_text("스키마 보강 실패(다음 연결에서 재시도됩니다): {0}", e)
+        return ui_text("되돌리기는 끝났지만 데이터 정리가 덜 됐습니다 — 서버를 켤 때 다시 정리합니다")
 
 
 def _reload_settings(_db_path: str) -> str | None:
@@ -226,14 +233,14 @@ def import_db(upload_bytes: bytes) -> dict:
     경로에서도 정리된다.
 
     Returns:
-        dict: {ok, error, warning, backup(pre-restore 파일명 | None)}
+        dict: {ok, error, warning, backup(pre-restore 파일명 | None), tech(실패 원문 — 웹 '▸ 자세히', 성공이면 "")}
+        + error_i18n·warning_i18n·tech_i18n
     """
     from Core.db.sql import invalidate_schema_cache
 
     # ── 2단계: 검증 — 매직 헤더 (0바이트 업로드 포함 조기 거부) ──
     if not upload_bytes.startswith(_SQLITE_MAGIC):
-        return _import_fail(ui_text("SQLite DB 파일이 아닙니다 — "
-                                    "내보내기로 받은 .db 파일을 선택하세요"))
+        return _import_fail(_NOT_A_BACKUP, tech="not a SQLite database file")
 
     db_path = os.path.abspath(server_config.DB_PATH)
     data_dir = os.path.dirname(db_path)
@@ -242,9 +249,9 @@ def import_db(upload_bytes: bytes) -> dict:
     tmp_path = os.path.join(data_dir, f"lucia-import-{uuid.uuid4().hex}.tmp")
     try:
         # ── 2단계: 검증 — 임시 파일로 쓰고 필수 테이블 확인 ─────
-        error = _validate_upload(upload_bytes, tmp_path)
-        if error:
-            return _import_fail(error)
+        rejected = _validate_upload(upload_bytes, tmp_path)
+        if rejected:
+            return _import_fail(rejected[0], tech=rejected[1])
 
         # ── 3단계: 자동 안전 백업 (현 DB가 있을 때만) ────────────
         error, backup_name = _pre_restore_backup(db_path, data_dir)
@@ -254,12 +261,14 @@ def import_db(upload_bytes: bytes) -> dict:
         # ── 4단계: 원자 교체 — 여기까지 실패는 원본 무손상 ───────
         try:
             _replace_db(tmp_path, db_path)
-        except PermissionError:
-            return _import_fail(ui_text("DB 파일이 사용 중입니다 — 메인 서버와 다른 "
-                                        "프로그램을 닫고 다시 시도하세요"), backup=backup_name)
+        except PermissionError as e:
+            return _import_fail(ui_text("데이터 파일을 다른 프로그램이 쓰고 있습니다 — 서버와 데이터 파일을 연 프로그램을 "
+                                        "닫고 다시 시도하세요"), backup=backup_name, tech=exc_tech(e))
     except Exception as e:
         logger.exception("DB 가져오기 중 오류 (교체 전 — 원본 무손상)")
-        return _import_fail(str(e))
+        # 교체 전 실패는 대개 data/에 임시 파일을 쓰지 못한 것(저장 공간·쓰기 권한 — snapshot_to는 예외 대신 False)
+        return _import_fail(ui_str("되돌리지 못했지만 지금 데이터는 그대로입니다 — 저장 공간과 서버 폴더의 쓰기 권한을 "
+                                   "확인한 뒤 다시 시도하세요"), tech=exc_tech(e))
     finally:
         # 교체 성공 시엔 os.replace가 임시 파일을 소모 — 남은 경우만 지워진다
         _remove_quiet(tmp_path)
@@ -281,4 +290,5 @@ def import_db(upload_bytes: bytes) -> dict:
                 + (f" — 경고: {warning}" if warning else ""))
     return {"ok": True, "error": None, "error_i18n": None,
             "warning": str.__str__(warning) if isinstance(warning, UiText) else None,
-            "warning_i18n": dict(warning.i18n) if isinstance(warning, UiText) else None, "backup": backup_name}
+            "warning_i18n": dict(warning.i18n) if isinstance(warning, UiText) else None, "backup": backup_name,
+            "tech": "", "tech_i18n": None}

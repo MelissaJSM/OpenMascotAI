@@ -187,7 +187,7 @@ def system_payload(inputs: BundleInputs) -> dict:
                       "cuda_version": builds.get("cuda_version", "")},
         "gpus": _gpu_rows(inputs.gpus),
         "gpu_error": str(inputs.gpu_error or ""),
-        "db_problem": None if problem is None else str(problem),
+        "db_problem": None if problem is None else f"{problem.message} — {problem.tech}",
         "port_conflicts": [{"port": port, "holders": [{"name": h.name, "pid": h.pid} for h in holders]}
                            for port, holders in sorted(process_utils.port_conflicts().items())],
         "update": {name: (inputs.update or {}).get(name) for name in _UPDATE_FIELDS},

@@ -142,18 +142,22 @@ def test_state_endpoint(tmp_path, monkeypatch):
 
 
 def test_state_reports_db_error_field(tmp_path, monkeypatch):
-    """DB 열기·설정 읽기 실패 사유를 상태에 싣는다(조사 A2 #16) — 문제 없으면 null, 있으면 문구 + 번역 템플릿(웹 W2 카드)."""
+    """DB 열기·설정 읽기 실패를 상태에 싣는다(조사 A2 #16) — 문제 없으면 null, 있으면 쉬운 말(db_error, 웹 W2 카드)과
+    원문(db_error_tech·db_error_tech_i18n — 웹 '▸ 자세히')."""
     from Core.manager import db_service
-    from Core.runtime.ui_text import ui_text
+    from Core.runtime.ui_text import ui_str
     with make_client(tmp_path, monkeypatch) as c:
         monkeypatch.setattr(db_service, "db_problem", lambda: None)
         body = c.get("/api/state").json()
-        assert body["db_error"] is None and body["db_error_i18n"] is None
+        assert body["db_error"] is None and body["db_error_i18n"] is None and body["db_error_tech"] is None
+        assert body["db_error_tech_i18n"] is None
         monkeypatch.setattr(db_service, "db_problem",
-                            lambda: ui_text("DB 파일을 열 수 없습니다 — {0}", "DatabaseError: file is not a database"))
+                            lambda: db_service.DbProblem(ui_str("데이터 파일을 열지 못했습니다"),
+                                                         "DatabaseError: file is not a database"))
         body = c.get("/api/state").json()
-        assert body["db_error"] == "DB 파일을 열 수 없습니다 — DatabaseError: file is not a database"
-        assert body["db_error_i18n"]["tpl"] == "DB 파일을 열 수 없습니다 — {0}"
+        assert body["db_error"] == "데이터 파일을 열지 못했습니다" and body["db_error_i18n"] is None
+        assert body["db_error_tech"] == "DatabaseError: file is not a database"
+        assert body["db_error_tech_i18n"] is None                 # 평문 원문 — 다른 tech 칸처럼 _i18n 짝은 늘 싣는다
 
 
 def test_state_rows_carry_install_fields(tmp_path, monkeypatch):
@@ -638,7 +642,8 @@ def test_db_clear_logs_failure_is_reported(tmp_path, monkeypatch):
         r = c.post("/api/db/clear-logs")
         assert r.status_code == 200
         body = r.json()
-        assert body["ok"] is False and "locked" in body["error"]
+        assert body["ok"] is False and body["error"] == "대화 기록을 지우지 못했습니다 — 잠시 뒤 다시 시도하세요"
+        assert body["tech"] == "RuntimeError: locked"
 
 
 # ── DB 브라우저 라우트 (SQL 탭) ──────────────────────────────────────────────
@@ -748,6 +753,7 @@ def test_db_export_route_error_is_json(tmp_path, monkeypatch):
         assert r.status_code == 200
         body = r.json()
         assert body["ok"] is False and "아직 없습니다" in body["error"]
+        assert body["tech"] == "" and body["tech_i18n"] is None      # 원문이 없는 실패(대역)도 tech 칸은 싣는다
 
 
 def test_db_import_route_rejects_when_running(tmp_path, monkeypatch):
@@ -761,7 +767,7 @@ def test_db_import_route_rejects_when_running(tmp_path, monkeypatch):
         c.app.state.supervisor.snapshot = lambda: {"overall": "running"}
         body = c.post("/api/db/import",
                       files={"file": ("b.db", b"x", "application/octet-stream")}).json()
-        assert body["ok"] is False and "먼저 중지" in body["error"]
+        assert body["ok"] is False and "서버를 멈춘 뒤" in body["error"]
         assert called == []
 
 

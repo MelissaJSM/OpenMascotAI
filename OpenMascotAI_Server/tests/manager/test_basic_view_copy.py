@@ -133,8 +133,17 @@ BASIC_VIEW_FILES = {
         "안전하지 않은 zip 경로: {0}", "허용되지 않는 피드 URL 스킴", "적용할 업데이트 정보가 없습니다", "적용기 기동 실패: {0}",
     },
     "Core/manager/concept_gen.py": set(),
+    "Core/manager/db_backup.py": set(),
+    "Core/manager/routes/db.py": set(),
 }
-BASIC_VIEW_ONLY: dict = {}
+BASIC_VIEW_ONLY: dict = {
+    # DB 브라우저(개발자 도구)·SQL 탭 상태 문구는 고급 — 데이터 파일 열기 실패 카드와 초기화 결과만 기본 화면
+    "Core/manager/db_service.py": {
+        "데이터 파일을 열지 못했습니다", "설정을 다시 읽지 못해 앞서 읽은 값으로 동작하고 있습니다",
+        "저장된 설정을 읽지 못해 기본값으로 동작하고 있습니다", "서버 설정을 처음으로 되돌리지 못했습니다 — 잠시 뒤 다시 시도하세요",
+        "대화 기록을 지우지 못했습니다 — 잠시 뒤 다시 시도하세요",
+    },
+}
 
 
 def _file_keys(rel: str) -> set:

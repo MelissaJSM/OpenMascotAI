@@ -15,7 +15,7 @@ from starlette.background import BackgroundTask
 
 from Core.manager import db_service
 from Core.manager.context import ManagerContext
-from Core.runtime.ui_text import ui_str
+from Core.runtime.ui_text import ui_str, ui_value
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
@@ -73,12 +73,13 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     # ── DB 백업(내보내기)·복원(가져오기) (SQL 탭) ────────────────
     @router.get("/api/db/export")
     async def db_export():
-        """DB 스냅샷 파일을 내려보낸다(백업). 성공이면 FileResponse, 실패면 JSON {"ok": False, "error"}."""
+        """DB 스냅샷 파일을 내려보낸다(백업). 성공이면 FileResponse, 실패면 JSON {"ok": False, "error", "tech", "tech_i18n"}."""
         # 스냅샷(backup API)이라 메인 서버 실행 중에도 안전 — 상태 검사 없음
         out = await asyncio.to_thread(db_service.export_snapshot)
         if not out["ok"]:
             # 실패는 JSON — 프런트가 Content-Type으로 파일/오류를 구분한다
-            return {"ok": False, "error": out["error"]}      # 고정 문구(ui_str) — sql.js tMsg
+            # error는 고정 문구(ui_str) — sql.js tMsg. tech는 원문(exc_tech면 템플릿을 tech_i18n으로)
+            return {"ok": False, "error": out["error"], **ui_value("tech", out.get("tech", ""))}
         # 임시 파일은 전송 완료 후 BackgroundTask가 지운다 (export_snapshot 계약)
         return FileResponse(out["path"], filename=out["filename"],
                             media_type="application/octet-stream",
@@ -90,7 +91,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         # 실행 중 프로세스가 열고 있는 DB는 교체 금지 (스펙 1단계 — 라우트 담당)
         if ctx.supervisor.snapshot()["overall"] != "stopped":
             return {"ok": False,
-                    "error": ui_str("서버를 먼저 중지하세요 — 실행 중에는 DB를 교체할 수 없습니다")}
+                    "error": ui_str("서버를 멈춘 뒤 되돌릴 수 있습니다 — 홈에서 [중지]를 누르세요")}
         data = await file.read()
         return await asyncio.to_thread(db_service.import_db, data)
 

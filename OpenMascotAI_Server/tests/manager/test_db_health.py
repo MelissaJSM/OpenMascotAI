@@ -13,7 +13,7 @@ import Core.runtime.server_config as server_config
 from Core.db import sql
 from Core.db.sql import DatabaseManager
 from Core.manager import db_backup, db_service
-from Core.runtime.ui_text import UiText
+from Core.runtime.ui_text import ui_str
 
 
 @pytest.fixture
@@ -59,8 +59,8 @@ def test_settings_read_failure_reason_is_recorded(tmp_path, monkeypatch, keep_co
 def test_db_problem_reports_reason_for_panel_state(tmp_path, monkeypatch, keep_config):
     _broken_db(tmp_path, monkeypatch)
     problem = db_service.db_problem()
-    assert isinstance(problem, UiText) and problem.i18n["tpl"] == "DB 파일을 열 수 없습니다 — {0}"
-    assert "not a database" in problem
+    assert problem.message == "데이터 파일을 열지 못했습니다"        # 쉬운 말 — /api/state.db_error
+    assert "not a database" in problem.tech                           # 원문 — /api/state.db_error_tech('▸ 자세히')
 
 
 def test_db_problem_none_for_healthy_or_missing_db(tmp_path, monkeypatch, keep_config):
@@ -82,9 +82,10 @@ def test_db_problem_reports_settings_read_failure_when_connect_works(tmp_path, m
     db.close()
     monkeypatch.setattr(server_config, "last_load_error", lambda: "no such table: serverSettings")
     monkeypatch.setattr(server_config, "_EVER_LOADED", False)
-    assert db_service.db_problem().i18n["tpl"] == "저장된 설정을 읽지 못해 기본값으로 동작 중입니다 — {0}"
+    assert db_service.db_problem() == (ui_str("저장된 설정을 읽지 못해 기본값으로 동작하고 있습니다"),
+                                       "no such table: serverSettings")
     monkeypatch.setattr(server_config, "_EVER_LOADED", True)
-    assert db_service.db_problem().i18n["tpl"] == "설정을 다시 읽지 못해 앞서 읽은 값으로 동작 중입니다 — {0}"
+    assert db_service.db_problem().message == "설정을 다시 읽지 못해 앞서 읽은 값으로 동작하고 있습니다"
 
 
 def test_ever_loaded_tracks_a_successful_read(tmp_path, monkeypatch, keep_config):
