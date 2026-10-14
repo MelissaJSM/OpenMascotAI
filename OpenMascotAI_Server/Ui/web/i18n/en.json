@@ -2716,8 +2716,8 @@
       "ctx": ""
     },
     {
-      "ko": "대화 모델에 쓸 그래픽카드를 정하지 않아(또는 목록에 없어) 모든 그래픽카드에 고르게 나눠 계산했습니다",
-      "en": "No graphics card is chosen for the chat model (or it isn't in the list), so it was estimated as split evenly across all graphics cards",
+      "ko": "대화 모델에 쓸 그래픽카드가 정해지지 않았거나 찾을 수 없어 모든 그래픽카드에 고르게 나눠 계산했습니다",
+      "en": "No graphics card is set for the chat model (or it can't be found), so the estimate splits it evenly across all cards",
       "ctx": ""
     },
     {
@@ -2726,8 +2726,8 @@
       "ctx": ""
     },
     {
-      "ko": "대화 모델을 고르지 않아 대화 모델 몫은 빼고 계산했습니다",
-      "en": "No chat model is chosen, so the chat model's share was left out",
+      "ko": "대화 모델을 고르지 않았거나 그 파일이 없어 대화 모델 몫은 빼고 계산했습니다 — 대화 모델을 고르면 함께 계산합니다",
+      "en": "No chat model is chosen (or its file is missing), so it is left out of the estimate - choose one to include it",
       "ctx": ""
     },
     {
@@ -2756,8 +2756,8 @@
       "ctx": ""
     },
     {
-      "ko": "대화 모델의 그림 이해용 파일이 지정한 곳에 없어 서버가 켜지지 않습니다 — 대화 모델 탭에서 모델을 다시 고르세요",
-      "en": "The chat model's image-understanding file isn't where it was set, so the server won't start - choose the model again on the Chat model tab",
+      "ko": "대화 모델의 그림 이해용 파일이 지정한 곳에 없어 서버가 켜지지 않습니다 — 대화 모델 탭에서 모델을 다시 고른 뒤 [설정 적용]을 누르세요",
+      "en": "The chat model's image-understanding file isn't where it was set, so the server won't start - choose the model again on the Chat model tab and click [Apply settings]",
       "ctx": ""
     },
     {
@@ -3251,8 +3251,8 @@
       "ctx": ""
     },
     {
-      "ko": "모델 파일 정보를 읽지 못해 대화 내용을 담는 메모리는 빼고 계산했습니다",
-      "en": "Couldn't read the model file details, so the memory that holds the conversation was left out",
+      "ko": "모델 파일 정보를 읽지 못해 대화 내용을 담는 메모리는 빼고 계산했습니다 (실제로는 더 필요합니다)",
+      "en": "Couldn't read the model file details, so the memory that holds the conversation was left out (it will need more)",
       "ctx": ""
     },
     {

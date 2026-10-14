@@ -289,7 +289,7 @@ def test_estimate_per_gpu_api_mode_has_no_llm(tmp_path):
 
 def test_estimate_per_gpu_model_missing_note(tmp_path):
     out = ve.estimate_per_gpu(_cfg(tmp_path, LOCATION_MODEL="nope.gguf"), GPUS)
-    assert out["llm"] is None and any("대화 모델을 고르지 않아" in n for n in out["notes"])
+    assert out["llm"] is None and any("대화 모델을 고르지 않았거나 그 파일이 없어" in n for n in out["notes"])
 
 
 def test_estimate_per_gpu_auto_roles_go_to_first_gpu_with_note(tmp_path):
@@ -319,7 +319,7 @@ def test_estimate_per_gpu_llm_without_assigned_gpu_falls_back_to_all(tmp_path):
         llm0, llm1 = out["gpus"][0]["items"]["llm"], out["gpus"][1]["items"]["llm"]
         assert llm0 is not None and llm0 == pytest.approx(llm1, abs=1)
         assert llm0 + llm1 == pytest.approx(out["llm"]["total"], abs=1)
-        assert any("고르게 나눠 계산했습니다" in n for n in out["notes"])
+        assert any("정해지지 않았거나 찾을 수 없어" in n for n in out["notes"])
 
 
 def test_estimate_per_gpu_mmproj_fallback_from_model_dir(tmp_path):
@@ -335,6 +335,7 @@ def test_estimate_per_gpu_missing_mmproj_path_notes(tmp_path):
     LLM 추정은 그대로 계산하고 clip 컴퓨트 버퍼는 가산하지 않는다."""
     out = ve.estimate_per_gpu(_cfg(tmp_path, MMPROJ_PATH=str(tmp_path / "nope-mmproj.gguf")), GPUS)
     assert any("그림 이해용 파일" in n for n in out["notes"])
+    assert any("다시 고른 뒤 [설정 적용]을 누르세요" in n for n in out["notes"])      # 경고에는 다음 할 일을 붙인다
     assert out["llm"] is not None and out["llm"]["overhead"] == ve.COMPUTE_OVERHEAD_MB
 
 

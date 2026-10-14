@@ -82,10 +82,11 @@ def test_vram_estimate_empty_body_is_ok_with_model_note(client, monkeypatch):
     assert r.status_code == 200
     data = r.json()
     assert data["llm"] is None and data["gpus"][0]["gpu_id"] == 0
-    assert any("대화 모델을 고르지 않아" in n for n in data["notes"]) and not any("추정 실패" in n for n in data["notes"])
+    assert any("대화 모델을 고르지 않았거나 그 파일이 없어" in n for n in data["notes"]) and not any("추정 실패" in n for n in data["notes"])
     # notes_i18n은 notes와 같은 순서의 {tpl, args} — llm.js가 번역
     assert len(data["notes_i18n"]) == len(data["notes"])
-    assert {"tpl": "대화 모델을 고르지 않아 대화 모델 몫은 빼고 계산했습니다", "args": []} in data["notes_i18n"]
+    assert {"tpl": "대화 모델을 고르지 않았거나 그 파일이 없어 대화 모델 몫은 빼고 계산했습니다 — 대화 모델을 고르면 함께 계산합니다",
+            "args": []} in data["notes_i18n"]
 
 
 def test_vram_estimate_never_500(client, monkeypatch):

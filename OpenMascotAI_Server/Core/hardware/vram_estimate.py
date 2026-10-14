@@ -382,7 +382,8 @@ def estimate_per_gpu(cfg: dict, gpus: list) -> dict:
         model_dir = str(cfg.get("LOCATION") or "")
         model_path = os.path.join(model_dir, str(cfg.get("LOCATION_MODEL") or ""))
         if not cfg.get("LOCATION") or not cfg.get("LOCATION_MODEL") or not os.path.isfile(model_path):
-            notes.append(ui_text("대화 모델을 고르지 않아 대화 모델 몫은 빼고 계산했습니다"))
+            notes.append(ui_text("대화 모델을 고르지 않았거나 그 파일이 없어 대화 모델 몫은 빼고 계산했습니다 — "
+                                 "대화 모델을 고르면 함께 계산합니다"))
         else:
             try:
                 n_ctx_total = llm_total_context(int(cfg.get("CONTEXT") or 0))
@@ -396,7 +397,7 @@ def estimate_per_gpu(cfg: dict, gpus: list) -> dict:
             mmproj_path = str(cfg.get("MMPROJ_PATH") or "") or (find_mmproj_file(model_dir) or "")
             if cfg.get("MMPROJ_PATH") and not os.path.isfile(mmproj_path):
                 notes.append(ui_text("대화 모델의 그림 이해용 파일이 지정한 곳에 없어 서버가 켜지지 않습니다 — 대화 모델 "
-                                     "탭에서 모델을 다시 고르세요"))
+                                     "탭에서 모델을 다시 고른 뒤 [설정 적용]을 누르세요"))
             llm_est = estimate_llm_mb(
                 model_path=model_path, mmproj_path=mmproj_path,
                 mtp_path=str(cfg.get("MTP_PATH") or "") if _truthy(cfg.get("MTP_ENABLED")) else "",
@@ -404,7 +405,7 @@ def estimate_per_gpu(cfg: dict, gpus: list) -> dict:
                 cache_type=str(cfg.get("CACHE_QUANT") or "f16"), n_gpu_layers=n_gpu_layers,
                 backend=backend, swa_full=_truthy(cfg.get("SWA_FULL", False)))
             if not llm_est["meta_ok"]:
-                notes.append(ui_text("모델 파일 정보를 읽지 못해 대화 내용을 담는 메모리는 빼고 계산했습니다"))
+                notes.append(ui_text("모델 파일 정보를 읽지 못해 대화 내용을 담는 메모리는 빼고 계산했습니다 (실제로는 더 필요합니다)"))
 
     requests = gpu_roles.role_requests(
         llm_csv=cfg.get("GPU_INDEX", "0"), tts_mode=cfg.get("TTS_MODE", 0), tts_idx=cfg.get("TTS_GPU_INDEX", -1),
@@ -422,7 +423,7 @@ def estimate_per_gpu(cfg: dict, gpus: list) -> dict:
     if llm_est is not None and not llm_gpus and gpu_ids:
         # 기동(backend_select.visibility_env)과 같은 취지: 지정이 비거나 목록에 없으면 제한 없이 모든 GPU가 보인다.
         llm_gpus = list(gpu_ids)
-        notes.append(ui_text("대화 모델에 쓸 그래픽카드를 정하지 않아(또는 목록에 없어) 모든 그래픽카드에 고르게 나눠 "
+        notes.append(ui_text("대화 모델에 쓸 그래픽카드가 정해지지 않았거나 찾을 수 없어 모든 그래픽카드에 고르게 나눠 "
                              "계산했습니다"))
     ratios = dict(zip(llm_gpus, _split_ratios(cfg.get("GPU_SPLIT", ""), len(llm_gpus))))
     asr_mb = ASR_MB.get(str(cfg.get("ASR_MODEL") or "0.6b"), ASR_MB["0.6b"]) + (CUDA_CONTEXT_MB if backend == "cuda" else 0)
