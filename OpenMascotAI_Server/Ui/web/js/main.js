@@ -404,7 +404,7 @@ async function offerRestart() {
   const ask = t("저장한 설정 중에 메인 서버를 다시 띄워야 반영되는 것이 있습니다.") + "\n" + restartCostText() + "\n"
     + t("지금 재시작할까요?");
   if (!window.confirm(ask)) {
-    report(t("설정 저장됨 — 모니터링 탭에서 [재시작]하면 반영됩니다"), "log-warning");
+    report(t("설정 저장됨 — 홈에서 [다시 시작]을 누르면 반영됩니다"), "log-warning");
     return;
   }
   try {
@@ -583,7 +583,7 @@ function tabLabel(name) {
 }
 
 /**
- * 부팅 실패 — 상태·설정을 못 읽으면 탭이 빈 채로 남으므로 모니터링 탭에 사유와 [다시 시도]를 보인다.
+ * 부팅 실패 — 상태·설정을 못 읽으면 탭이 빈 채로 남으므로 홈(모니터링 탭) 맨 위에 사유와 [다시 시도]를 보인다.
  * 관리 서버에 닿지도 못했으면(network) 사유는 api.js의 사람 말("관리 서버에 연결하지 못했습니다")이고 할 일을 한 줄 덧붙인다.
  */
 function showBootFailure(reason, network = false) {

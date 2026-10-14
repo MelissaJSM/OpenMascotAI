@@ -451,16 +451,6 @@
       "ctx": ""
     },
     {
-      "ko": "DB 탭으로",
-      "en": "Go to the DB tab",
-      "ctx": ""
-    },
-    {
-      "ko": "DB 탭의 [DB 가져오기(복원)]로 백업 파일을 고르면 되돌릴 수 있습니다. 자동 백업은 서버 폴더의 data/backups 안에 있습니다.",
-      "en": "You can roll back by choosing a backup with [Import DB (restore)] in the DB tab. Automatic backups are in data/backups inside the server folder.",
-      "ctx": ""
-    },
-    {
       "ko": "DB 파일 경로",
       "en": "DB file path",
       "ctx": ""
@@ -3041,6 +3031,11 @@
       "ctx": ""
     },
     {
+      "ko": "데이터 파일에 문제가 있습니다",
+      "en": "There's a problem with the data file",
+      "ctx": ""
+    },
+    {
       "ko": "데이터 파일을 다른 프로그램이 쓰고 있습니다 — 서버와 데이터 파일을 연 프로그램을 닫고 다시 시도하세요",
       "en": "Another program is using the data file - close the server and any program that has the data file open, then try again",
       "ctx": ""
@@ -3063,11 +3058,6 @@
     {
       "ko": "데이터베이스 (SQLite) · 백업/복원",
       "en": "Database (SQLite) · backup/restore",
-      "ctx": ""
-    },
-    {
-      "ko": "데이터베이스를 열지 못했습니다",
-      "en": "Couldn't open the database",
       "ctx": ""
     },
     {
@@ -3323,11 +3313,6 @@
     {
       "ko": "메인 서버에 붙어 있는 캐릭터 앱 수",
       "en": "Number of character apps attached to the main server",
-      "ctx": ""
-    },
-    {
-      "ko": "모니터링 탭에서 [재시작]하면 대화에 반영됩니다",
-      "en": "Press [Restart] on the Monitoring tab to use it in conversations",
       "ctx": ""
     },
     {
@@ -3593,6 +3578,11 @@
     {
       "ko": "백업 파일을 만들지 못했습니다 — 저장 공간과 서버 폴더의 쓰기 권한을 확인하세요",
       "en": "Couldn't create the backup file - check free space and write permission for the server folder",
+      "ctx": ""
+    },
+    {
+      "ko": "백업 파일이 있으면 데이터 탭에서 되돌릴 수 있습니다. 자동 백업은 서버 폴더의 data/backups 안에 있습니다.",
+      "en": "If you have a backup file, you can restore it on the Data tab. Automatic backups are in data/backups in the server folder.",
       "ctx": ""
     },
     {
@@ -4496,13 +4486,13 @@
       "ctx": ""
     },
     {
-      "ko": "설정 저장됨 — 모니터링 탭에서 [재시작]하면 반영됩니다",
-      "en": "Settings saved - press [Restart] on the Monitoring tab to apply them",
+      "ko": "설정 저장됨 — 바로 적용됐습니다",
+      "en": "Settings saved - applied right away",
       "ctx": ""
     },
     {
-      "ko": "설정 저장됨 — 바로 적용됐습니다",
-      "en": "Settings saved - applied right away",
+      "ko": "설정 저장됨 — 홈에서 [다시 시작]을 누르면 반영됩니다",
+      "en": "Settings saved - click [Restart] on Home to apply them",
       "ctx": ""
     },
     {
@@ -7188,6 +7178,11 @@
     {
       "ko": "홈 탭을 불러오지 못해 진단 기능을 쓸 수 없습니다 — 페이지를 새로 읽어 보세요",
       "en": "Diagnostics are unavailable because the Home tab failed to load - reload the page",
+      "ctx": ""
+    },
+    {
+      "ko": "홈에서 [다시 시작]을 누르면 대화에 반영됩니다",
+      "en": "Click [Restart] on Home to use it in conversations",
       "ctx": ""
     },
     {

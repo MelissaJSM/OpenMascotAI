@@ -690,7 +690,10 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 .result-notice.notice-warn .notice-text  { color: var(--warn); }
 .result-notice.notice-error .notice-text { color: #ff8a87; }
 .result-notice .notice-close { flex: 0 0 auto; padding: 0 4px; border: 0; background: transparent; color: var(--muted); }
-.result-notice .notice-text:hover:not(:disabled) { background: transparent; text-decoration: underline; }
+/* 누를 수 있는 모양은 '기록·진단'이 보일 때만(.linked — notice.js syncHint). 기본 보기에서는 보통 글이다 */
+.result-notice .notice-text:not(.linked) { cursor: default; }
+.result-notice .notice-text:hover:not(:disabled) { background: transparent; }
+.result-notice .notice-text.linked:hover:not(:disabled) { text-decoration: underline; }
 
 /* ── 숫자 칸 옆 사유·단위(tabs/llm.js·llm/api_view.js, 보고서 U7) ─────────────── */
 .field-unit { color: var(--muted); }

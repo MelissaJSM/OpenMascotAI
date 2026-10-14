@@ -1080,14 +1080,14 @@ _LOG_WRAPPER_MODULES = ("tabs/llm.js", "tabs/llm/gpu.js", "tabs/llm/model_select
 
 
 def test_result_notice_sits_above_apply_and_fails_stay_until_closed():
-    """U1: 사이드바 [설정 적용] 위 한 줄 알림 — 성공·경고는 잠시 뒤 사라지고 실패는 닫을 때까지 남는다. 누르면 기록·진단이 보이면 그 탭, 아니면 모니터링."""
+    """U1: 사이드바 [설정 적용] 위 한 줄 알림 — 성공·경고는 잠시 뒤 사라지고 실패는 닫을 때까지 남는다. 누르면 기록·진단이 보일 때만 그 탭(홈 단계)."""
     html = _index_html()
     foot = html[html.index('<div id="sidebar-foot">'):html.index("</nav>")]
     assert 'id="result-notice"' in foot and foot.index('id="result-notice"') < foot.index('id="apply-btn"')
     assert 'class="notice-close"' in foot and 'class="notice-text"' in foot
     notice = _read("notice.js")
     for needle in ("export function notify(", "export function dismiss(", '"log-success"', '"log-warning"',
-                   '"log-error"', 'nav-btn[data-tab="monitoring"]'):
+                   '"log-error"', 'nav-btn[data-tab="logs"]'):
         assert needle in notice, f"notice.js: {needle} 누락"
     lifetime = re.search(r"const LIFETIME_MS = \{([^}]*)\}", notice)
     assert lifetime and "ok" in lifetime.group(1) and "warn" in lifetime.group(1)
@@ -2106,12 +2106,13 @@ def test_logs_tab_owns_the_log_panes():
 
 
 def test_result_notice_opens_the_logs_tab_when_shown():
-    """결과 알림 글을 누르면 자세한 줄이 있는 '기록·진단' 탭으로 — 고급 전용 탭이라 버튼이 보일 때만, 숨어 있으면 모니터링 탭(2단계)."""
+    """결과 알림 글을 누르면 자세한 줄이 있는 '기록·진단' 탭으로 — 고급 전용 탭이라 버튼이 보일 때만, 숨어 있으면 아무 데도 가지 않는다
+    (2단계에는 모니터링 탭으로 갔지만 홈 단계부터 홈엔 로그가 없다)."""
     notice = _read("notice.js")
     btn = _fn_body(notice, "function logsButton(")
     assert 'nav-btn[data-tab="logs"]' in btn and "getClientRects().length > 0" in btn
     wire = _fn_body(notice, "function wire(")
-    assert "logsButton() ||" in wire and 'nav-btn[data-tab="monitoring"]' in wire
+    assert "logsButton()" in wire and "logsButton() ||" not in wire and 'nav-btn[data-tab="monitoring"]' not in wire
     assert 't("눌러서 기록·진단 탭의 로그로 이동")' in notice and "모니터링 탭의 로그" not in notice
     # 글 풍선: 숨었을 땐 빈 title("")이 아니라 속성을 지운다("" 은 #result-notice의 전체 문구 풍선을 막는다) — 보기 전환에도 따라간다
     assert 'removeAttribute("title")' in notice and '"oma:view-changed"' in notice
@@ -2611,3 +2612,27 @@ def test_essential_plain_names_cover_the_registry():
     for engine in ("llama.cpp", "GptSoVits", "FFmpeg", "Vulkan", "CUDA", "TTS", "ASR", "Qwen"):
         assert engine not in names, f"쉬운 이름에 {engine}"
     assert "export function essentialNames(" in src and 'from "./tabs/' not in src
+
+
+def test_home_db_card_notice_click_and_restart_wording():
+    """홈 단계 마무리(스펙 2026-10-13 control-panel-ui §3) — DB 열기 실패 카드는 쉬운 말·데이터 탭 바로 가기·원문(db_error_tech)은
+    '▸ 자세히'(3b 후속). 결과 알림 글은 '기록·진단'(고급)이 보일 때만 그 탭으로 — 기본 보기에서는 아무 데도 가지 않고 누를 수 있는
+    모양도 뺀다(홈엔 로그가 없다 — 2단계 최종 검토). 재시작을 미룬 안내는 홈의 새 버튼 이름 [다시 시작]."""
+    mon = _read("tabs/monitoring.js")
+    for needle in ('moreHtml("mon-db-error-more")', 'tMsg(state, "db_error_tech")', 'goLabel("sql")', 'goTab("sql")',
+                   't("데이터 파일에 문제가 있습니다")'):
+        assert needle in mon, f"monitoring.js: {needle} 누락"
+    card = mon[mon.index('id="mon-db-error"'):mon.index("setupCard.cardHtml()")]
+    for old in ("DB 탭", "DB 가져오기", "데이터베이스"):
+        assert old not in card, f"DB 카드에 옛 이름 {old!r}"
+    notice = _read("notice.js")
+    wire = _fn_body(notice, "function wire(")
+    assert 'nav-btn[data-tab="monitoring"]' not in notice, "기본 보기에서 홈으로 보내지 않는다(홈엔 로그가 없다)"
+    assert "const btn = logsButton();" in wire and "if (btn) btn.click();" in wire
+    assert 'classList.toggle("linked", linked)' in _fn_body(notice, "function syncHint(")
+    css = _read_css("style.css")
+    assert ".result-notice .notice-text.linked:hover" in css and ".result-notice .notice-text:not(.linked)" in css
+    assert 't("설정 저장됨 — 홈에서 [다시 시작]을 누르면 반영됩니다")' in _read("main.js")
+    assert 't("홈에서 [다시 시작]을 누르면 대화에 반영됩니다")' in _read("tabs/character/profiles.js")
+    for rel in ("main.js", "tabs/character/profiles.js"):
+        assert "[재시작]하면" not in _read(rel), f"{rel}: 홈 버튼 이름은 이제 [다시 시작]"

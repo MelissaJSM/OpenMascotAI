@@ -235,7 +235,7 @@ async function loadProfile(name) {
         notes.push(t("[{0} 실패] {1}", t("서버 재시작"), tErr(err)));
       }
     } else {
-      tail = t("모니터링 탭에서 [재시작]하면 대화에 반영됩니다");
+      tail = t("홈에서 [다시 시작]을 누르면 대화에 반영됩니다");
     }
   }
   const parts = [t("'{0}' 프로필을 불러왔습니다", name)];

@@ -25,8 +25,9 @@
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import { clientDisplayName, clientKindLabel, connectedAgoText } from "../client_list.js";
+import { fillMore, moreHtml } from "../details.js";
 import { essentialNames } from "../essentials.js";
-import { goTab } from "../goto.js";
+import { goLabel, goTab } from "../goto.js";
 import { notify } from "../notice.js";
 import { appendLog } from "./logs.js";
 import * as diagBundle from "./monitoring/diag_bundle.js";
@@ -71,10 +72,11 @@ export function init(state) {
   const el = document.getElementById("tab-monitoring");
   el.innerHTML = `
     <div class="card boot-error" id="mon-db-error" hidden>
-      <h3>${t("데이터베이스를 열지 못했습니다")}</h3>
+      <h3>${t("데이터 파일에 문제가 있습니다")}</h3>
       <p class="muted" id="mon-db-error-reason"></p>
-      <p class="muted">${t("DB 탭의 [DB 가져오기(복원)]로 백업 파일을 고르면 되돌릴 수 있습니다. 자동 백업은 서버 폴더의 data/backups 안에 있습니다.")}</p>
-      <button id="mon-db-error-go" class="accent">${t("DB 탭으로")}</button>
+      <p class="muted">${t("백업 파일이 있으면 데이터 탭에서 되돌릴 수 있습니다. 자동 백업은 서버 폴더의 data/backups 안에 있습니다.")}</p>
+      <button id="mon-db-error-go" class="accent">${goLabel("sql")}</button>
+      ${moreHtml("mon-db-error-more")}
     </div>
     ${setupCard.cardHtml()}
     ${statusCard.cardHtml(clientsRowHtml() + resources.html())}
@@ -131,10 +133,11 @@ export function init(state) {
   });
   for (const p of Object.values((state && state.downloads) || {})) trackModelDownload(p);
 
-  // DB 열기 실패(조사 A2 #16) — 사유(서버 문구)는 textContent로만
+  // DB 열기 실패(조사 A2 #16) — 사유(서버의 쉬운 문구)는 textContent로만, 원문(db_error_tech — 예외·경로)은 '▸ 자세히'(3b)
   const dbError = state && state.db_error ? tMsg(state, "db_error") : "";
   document.getElementById("mon-db-error").hidden = !dbError;
   document.getElementById("mon-db-error-reason").textContent = dbError ? t("사유: {0}", dbError) : "";
+  fillMore("mon-db-error-more", dbError ? [tMsg(state, "db_error_tech")] : []);
 
   setupStarted = Boolean(state && state.status && state.status.running);
   applyStatus(state.status);
