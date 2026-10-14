@@ -375,10 +375,10 @@ async function applyConfig({ askBeforeRestart = false } = {}) {
   let saved;
   if (result && result.restarted) {
     saved = formProviderMode() === "api"
-      ? t("설정 저장됨 — 메인 서버를 재시작합니다 (API 모드는 모델 로딩이 없어 빠릅니다)")
-      : t("설정 저장됨 — 메인 서버를 재시작합니다");
+      ? t("설정 저장됨 — 서버를 다시 시작합니다 (API 모드는 모델 로딩이 없어 빠릅니다)")
+      : t("설정 저장됨 — 서버를 다시 시작합니다");
   } else if (result && result.restart_deferred) {
-    saved = t("설정 저장됨 — 메인 서버를 재시작해야 반영되는 변경이 있습니다");
+    saved = t("설정 저장됨 — 서버를 다시 시작해야 반영되는 변경이 있습니다");
   } else if (result && result.restart_required === false) {
     saved = t("설정 저장됨 — 바로 적용됐습니다");
   } else {
@@ -409,7 +409,7 @@ async function offerRestart() {
   }
   try {
     await api.post("/api/server/restart");
-    report(t("메인 서버를 재시작합니다"), "log-success");
+    report(t("서버를 다시 시작합니다"), "log-success");
   } catch (err) {
     report(t("[{0} 실패] {1}", t("서버 재시작"), tErr(err)), "log-error");
   }

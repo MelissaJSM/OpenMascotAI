@@ -400,7 +400,7 @@ def test_main_wires_dirty_indicator_and_restart_confirm():
     # boot 직후 + 저장 성공 직후 두 곳에서 기준선을 다시 잡는다
     assert src.count("dirty.rebase()") >= 2, "boot·저장 성공에서 dirty.rebase()"
     for needle in ("dirty.install(collectAll)", "dirty.onChange(updateApplyButton)",
-                   'on("status"', "window.confirm(restartConfirmText())", "메인 서버를 재시작합니다",
+                   'on("status"', "window.confirm(restartConfirmText())", "서버를 다시 시작합니다",
                    "변경 있음 (재시작)", "재시작 중…", "저장 중…",
                    'classList.toggle("dirty"', "result.restarted", "다음 서버 시작 시 반영",
                    '"beforeunload"', 'createElement("small")', "state.status.running",
@@ -2616,11 +2616,14 @@ def test_essential_plain_names_cover_the_registry():
 
 def test_home_db_card_notice_click_and_restart_wording():
     """홈 단계 마무리(스펙 2026-10-13 control-panel-ui §3) — DB 열기 실패 카드는 쉬운 말·데이터 탭 바로 가기·원문(db_error_tech)은
-    '▸ 자세히'(3b 후속). 결과 알림 글은 '기록·진단'(고급)이 보일 때만 그 탭으로 — 기본 보기에서는 아무 데도 가지 않고 누를 수 있는
-    모양도 뺀다(홈엔 로그가 없다 — 2단계 최종 검토). 재시작을 미룬 안내는 홈의 새 버튼 이름 [다시 시작]."""
+    '▸ 자세히'(3b 후속)이고 되돌리기 안내는 카드 문단 하나뿐. 결과 알림 글은 '기록·진단'(고급)이 보일 때만 그 탭으로 — 기본 보기에서는
+    아무 데도 가지 않고 누를 수 있는 모양도 Tab 순서도 뺀다(홈엔 로그가 없다 — 2단계 최종 검토, 품질 검토: tabindex -1·aria-disabled).
+    재시작을 미룬 안내는 홈의 새 버튼 이름 [다시 시작], 재시작 알림은 "서버를 다시 시작합니다"(용어 사전)."""
     mon = _read("tabs/monitoring.js")
     for needle in ('moreHtml("mon-db-error-more")', 'tMsg(state, "db_error_tech")', 'goLabel("sql")', 'goTab("sql")',
-                   't("데이터 파일에 문제가 있습니다")'):
+                   't("데이터 파일에 문제가 있습니다")',
+                   # 되돌리기 안내는 카드의 고정 문단 하나뿐 — 서버의 사유 문구(db_service.db_problem)는 원인만 적는다(같은 말이 두 번 나오지 않게)
+                   't("백업 파일이 있으면 데이터 탭에서 되돌릴 수 있습니다. 자동 백업은 서버 폴더의 data/backups 안에 있습니다.")'):
         assert needle in mon, f"monitoring.js: {needle} 누락"
     card = mon[mon.index('id="mon-db-error"'):mon.index("setupCard.cardHtml()")]
     for old in ("DB 탭", "DB 가져오기", "데이터베이스"):
@@ -2629,13 +2632,34 @@ def test_home_db_card_notice_click_and_restart_wording():
     wire = _fn_body(notice, "function wire(")
     assert 'nav-btn[data-tab="monitoring"]' not in notice, "기본 보기에서 홈으로 보내지 않는다(홈엔 로그가 없다)"
     assert "const btn = logsButton();" in wire and "if (btn) btn.click();" in wire
-    assert 'classList.toggle("linked", linked)' in _fn_body(notice, "function syncHint(")
+    m = re.search(r"function syncHint\(p\) \{(.*?)\n\}\n", notice, flags=re.S)
+    assert m, "notice.js: syncHint를 찾을 수 없음"
+    hint = m.group(1)
+    assert 'classList.toggle("linked", linked)' in hint
+    # 기본 보기: 누를 곳이 아닌 글은 Tab 순서에서 빠지고(tabindex -1) 화면 낭독기에는 쓸 수 없는 버튼(aria-disabled)으로 읽힌다 — 눌러도 아무
+    # 일이 없는 버튼이 포커스를 받거나 "버튼"으로 읽히지 않게. disabled는 쓰지 않는다(button:disabled가 글을 흐리게 한다 — 글은 알림 영역이
+    # 읽는다). 기록·진단이 보이면(고급) 둘 다 되돌린다
+    branches = re.search(r"if \(linked\) \{(.*?)\} else \{(.*?)\}", hint, flags=re.S)
+    assert branches, "syncHint: 'linked'일 때와 아닐 때 두 갈래(if (linked) { … } else { … })"
+    if_linked, if_plain = branches.groups()
+    assert 'removeAttribute("tabindex")' in if_linked and 'removeAttribute("aria-disabled")' in if_linked
+    assert 'setAttribute("tabindex", "-1")' in if_plain and 'setAttribute("aria-disabled", "true")' in if_plain
+    assert "disabled =" not in hint and 'setAttribute("disabled"' not in hint, "disabled는 글을 흐리게 한다 — aria-disabled만"
     css = _read_css("style.css")
     assert ".result-notice .notice-text.linked:hover" in css and ".result-notice .notice-text:not(.linked)" in css
     assert 't("설정 저장됨 — 홈에서 [다시 시작]을 누르면 반영됩니다")' in _read("main.js")
     assert 't("홈에서 [다시 시작]을 누르면 대화에 반영됩니다")' in _read("tabs/character/profiles.js")
     for rel in ("main.js", "tabs/character/profiles.js"):
         assert "[재시작]하면" not in _read(rel), f"{rel}: 홈 버튼 이름은 이제 [다시 시작]"
+    # 기본 보기 사이드바 알림은 "메인 서버"(→ 서버)·"재시작"(→ 다시 시작)을 쓰지 않는다(용어 사전 — 확인창 문구는 창 단계에서 고친다)
+    main, profiles = _read("main.js"), _read("tabs/character/profiles.js")
+    assert 'report(t("서버를 다시 시작합니다"), "log-success")' in main and 'tail = t("서버를 다시 시작합니다")' in profiles
+    for text in ("설정 저장됨 — 서버를 다시 시작합니다 (API 모드는 모델 로딩이 없어 빠릅니다)", "설정 저장됨 — 서버를 다시 시작합니다",
+                 "설정 저장됨 — 서버를 다시 시작해야 반영되는 변경이 있습니다"):
+        assert f't("{text}")' in main, f"main.js: {text}"
+    for src in (main, profiles):
+        for old in ('t("메인 서버를 재시작합니다")', 't("설정 저장됨 — 메인 서버'):
+            assert old not in src, f"알림에 옛 이름 {old}"
 
 
 def test_basic_view_results_reach_the_sidebar_notice():

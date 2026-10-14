@@ -58,7 +58,8 @@ def db_problem():
     DB 파일이 아직 없으면(첫 실행 전) 문제가 아니다 — 확인하느라 파일을 새로 만들지도 않는다. 있으면 연결을 한 번 열어
     손상 여부를 보고(실패 사유는 Core/db/sql.last_connect_error), 열리는데 설정 읽기가 실패했으면 그 사유를 알린다
     (server_config는 읽기 실패를 기본값으로 버티므로 그대로 두면 "설정이 초기화됐다"로만 보인다). 문구는 상황별 —
-    한 번도 못 읽었으면 기본값으로 동작 중, 앞서 읽은 적이 있으면 그 값을 그대로 쓰는 중이다.
+    한 번도 못 읽었으면 기본값으로 동작 중, 앞서 읽은 적이 있으면 그 값을 그대로 쓰는 중이다. message는 원인만 적는다 — 되돌리기 안내
+    (백업 파일·데이터 탭)는 홈 DB 카드(웹 tabs/monitoring.js)의 고정 문단이 맡아 같은 말이 두 번 나오지 않는다.
     """
     from Core.db.sql import DatabaseManager, last_connect_error
     if not os.path.isfile(server_config.DB_PATH):
@@ -69,8 +70,7 @@ def db_problem():
     finally:
         db.close()
     if not ok:
-        return DbProblem(ui_str("데이터 파일을 열지 못했습니다 — 손상됐을 수 있습니다. 백업 파일이 있으면 데이터 탭에서 되돌리세요"),
-                         last_connect_error() or "?")
+        return DbProblem(ui_str("데이터 파일을 열지 못했습니다 — 손상됐을 수 있습니다"), last_connect_error() or "?")
     load_error = server_config.last_load_error()
     if not load_error:
         return None

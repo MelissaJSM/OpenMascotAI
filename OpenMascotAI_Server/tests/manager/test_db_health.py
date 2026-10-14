@@ -59,8 +59,7 @@ def test_settings_read_failure_reason_is_recorded(tmp_path, monkeypatch, keep_co
 def test_db_problem_reports_reason_for_panel_state(tmp_path, monkeypatch, keep_config):
     _broken_db(tmp_path, monkeypatch)
     problem = db_service.db_problem()
-    assert problem.message == ("데이터 파일을 열지 못했습니다 — 손상됐을 수 있습니다. 백업 파일이 있으면 데이터 탭에서 "
-                               "되돌리세요")                         # 쉬운 말 + 할 일 — /api/state.db_error
+    assert problem.message == "데이터 파일을 열지 못했습니다 — 손상됐을 수 있습니다"    # 쉬운 말, 원인만 — /api/state.db_error (되돌리기 안내는 홈 카드 문단)
     assert "not a database" in problem.tech                           # 원문 — /api/state.db_error_tech('▸ 자세히')
 
 

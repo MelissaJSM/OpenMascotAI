@@ -3,12 +3,14 @@
 // 사이드바 결과 알림(보고서 U1) — [설정 적용] 바로 위 한 줄(index.html #result-notice). 작업 결과가 로그창에만
 // 남아 다른 탭에서는 거부·실패가 보이지 않던 문제를 메운다. 성공 초록·경고 노랑·실패 빨강이고, 성공·경고는 잠시 뒤
 // 사라지며 실패는 [✕]로 닫을 때까지 남는다(새 알림이 오면 바뀐다). 글을 누르면 자세한 줄이 있는 '기록·진단' 탭으로 간다 —
-// 고급 전용 탭이라 '고급 설정 보기'가 꺼져 버튼이 숨어 있으면 아무 데도 가지 않고 누를 수 있는 모양도 뺀다(홈 단계 — 홈에는 로그가
-// 없다. 서버 문제는 홈 '문제' 카드가 따로 보인다, 스펙 2026-10-13 control-panel-ui §2·§3-3).
+// 고급 전용 탭이라 '고급 설정 보기'가 꺼져 버튼이 숨어 있으면 아무 데도 가지 않고 누를 수 있는 모양도 Tab 순서도 뺀다(tabindex -1 ·
+// aria-disabled — 화면 낭독기에 쓸 수 없는 버튼으로 읽힌다. 홈 단계 — 홈에는 로그가 없다. 서버 문제는 홈 '문제' 카드가 따로 보인다,
+// 스펙 2026-10-13 control-panel-ui §2·§3-3).
 // 부르는 곳: 각 탭의 log() 래퍼·main.js(설정 적용 결과·새로 읽은 뒤 안내). 서버 WS 로그는 여기로 오지 않는다 —
 // 서버 경고마다 알림이 뜨지 않게(logs.js appendLog는 그대로 로그창만 채운다). 탭 모듈을 import하지 않는다.
 // EN: Sidebar result notice above the Apply button — success/warning fade after a few seconds, failures stay until
-//     dismissed; clicking the text opens the logs tab (does nothing while that advanced-only tab is hidden).
+//     dismissed; clicking the text opens the logs tab (while that advanced-only tab is hidden the text does nothing, is skipped
+//     by Tab and is marked aria-disabled - never `disabled`, which would dim it).
 //     Called from each tab's log() wrapper and main.js only (never from the server log stream). Imports no tab module.
 // ──────────────────────────────────────────────────────────────────────────────
 import { t } from "./i18n.js";
@@ -36,13 +38,22 @@ function logsButton() {
   return btn && btn.getClientRects().length > 0 ? btn : null;
 }
 
-/** 결과 알림 글의 풍선·모양 — '기록·진단'이 보일 때만 "눌러서 … 이동"과 누를 수 있는 모양(.linked — 밑줄·손가락), 아니면 속성을 지워
- *  #result-notice의 전체 문구 풍선이 보이게("" 은 부모 풍선을 막는다) 하고 보통 글 모양으로. */
+/** 결과 알림 글의 풍선·모양·접근성 — '기록·진단'이 보일 때만 "눌러서 … 이동"과 누를 수 있는 모양(.linked — 밑줄·손가락)을 주고 Tab
+ *  순서·버튼 읽기는 그대로 둔다. 아니면 속성을 지워 #result-notice의 전체 문구 풍선이 보이게("" 은 부모 풍선을 막는다) 하고 보통 글
+ *  모양으로 — 누를 곳이 아니므로 Tab 순서에서 빼고(tabindex -1) 화면 낭독기에는 쓸 수 없는 버튼(aria-disabled)으로 읽히게 한다.
+ *  disabled는 쓰지 않는다(button:disabled가 글을 흐리게 한다) — 글 자체는 #result-notice의 알림 영역(role)이 읽어 준다. */
 function syncHint(p) {
   const linked = Boolean(logsButton());
   p.text.classList.toggle("linked", linked);
-  if (linked) p.text.title = t("눌러서 기록·진단 탭의 로그로 이동");
-  else p.text.removeAttribute("title");
+  if (linked) {
+    p.text.title = t("눌러서 기록·진단 탭의 로그로 이동");
+    p.text.removeAttribute("tabindex");
+    p.text.removeAttribute("aria-disabled");
+  } else {
+    p.text.removeAttribute("title");
+    p.text.setAttribute("tabindex", "-1");
+    p.text.setAttribute("aria-disabled", "true");
+  }
 }
 
 /**

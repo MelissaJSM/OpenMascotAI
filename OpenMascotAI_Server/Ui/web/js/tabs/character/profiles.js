@@ -230,7 +230,7 @@ async function loadProfile(name) {
     if (window.confirm(t("프로필을 불러왔습니다. 메인 서버를 재시작해야 대화에 반영됩니다.") + "\n" + t("지금 재시작할까요?"))) {
       try {
         await api.post("/api/server/restart");
-        tail = t("메인 서버를 재시작합니다");
+        tail = t("서버를 다시 시작합니다");
       } catch (err) {
         notes.push(t("[{0} 실패] {1}", t("서버 재시작"), tErr(err)));
       }

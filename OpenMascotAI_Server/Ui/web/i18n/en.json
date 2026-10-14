@@ -3041,8 +3041,8 @@
       "ctx": ""
     },
     {
-      "ko": "데이터 파일을 열지 못했습니다 — 손상됐을 수 있습니다. 백업 파일이 있으면 데이터 탭에서 되돌리세요",
-      "en": "Couldn't open the data file - it may be damaged. If you have a backup file, restore it on the Data tab",
+      "ko": "데이터 파일을 열지 못했습니다 — 손상됐을 수 있습니다",
+      "en": "Couldn't open the data file - it may be damaged",
       "ctx": ""
     },
     {
@@ -3303,11 +3303,6 @@
     {
       "ko": "메인 서버는 재시작 시 반영됩니다",
       "en": "Takes effect on the main server after a restart",
-      "ctx": ""
-    },
-    {
-      "ko": "메인 서버를 재시작합니다",
-      "en": "Restarting the main server",
       "ctx": ""
     },
     {
@@ -4321,6 +4316,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버를 다시 시작합니다",
+      "en": "Restarting the server",
+      "ctx": ""
+    },
+    {
       "ko": "서버를 다시 켜 보세요. 계속되면 [진단 묶음 저장]으로 자료를 모아 문의하세요",
       "en": "Start the server again. If it keeps happening, use [Save diagnostics bundle] and contact us",
       "ctx": ""
@@ -4471,23 +4471,23 @@
       "ctx": ""
     },
     {
-      "ko": "설정 저장됨 — 메인 서버를 재시작합니다",
-      "en": "Settings saved - restarting the main server",
-      "ctx": ""
-    },
-    {
-      "ko": "설정 저장됨 — 메인 서버를 재시작합니다 (API 모드는 모델 로딩이 없어 빠릅니다)",
-      "en": "Settings saved - restarting the main server (quick in API mode, no model loading)",
-      "ctx": ""
-    },
-    {
-      "ko": "설정 저장됨 — 메인 서버를 재시작해야 반영되는 변경이 있습니다",
-      "en": "Settings saved - some changes take effect only after the main server restarts",
-      "ctx": ""
-    },
-    {
       "ko": "설정 저장됨 — 바로 적용됐습니다",
       "en": "Settings saved - applied right away",
+      "ctx": ""
+    },
+    {
+      "ko": "설정 저장됨 — 서버를 다시 시작합니다",
+      "en": "Settings saved - restarting the server",
+      "ctx": ""
+    },
+    {
+      "ko": "설정 저장됨 — 서버를 다시 시작합니다 (API 모드는 모델 로딩이 없어 빠릅니다)",
+      "en": "Settings saved - restarting the server (quick in API mode, no model loading)",
+      "ctx": ""
+    },
+    {
+      "ko": "설정 저장됨 — 서버를 다시 시작해야 반영되는 변경이 있습니다",
+      "en": "Settings saved - some changes take effect only after the server restarts",
       "ctx": ""
     },
     {
