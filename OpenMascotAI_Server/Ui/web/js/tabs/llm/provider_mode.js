@@ -12,12 +12,20 @@
 //     restore presets, moved from the monitoring status card without behaviour changes.
 // ──────────────────────────────────────────────────────────────────────────────
 import { on } from "../../ws.js";
+import { notify } from "../../notice.js";
 import { appendLog } from "../logs.js";
 import { t } from "../../i18n.js";
 
 let savedMode = "local";     // 저장된 LLM 프로바이더 모드(status.provider_mode)
 let formMode = "local";      // 대화 모델 탭 화면이 보여주는 모드(llm.js setProviderMode → oma:provider-mode-view)
 let formModeKnown = false;   // oma:provider-mode-view를 한 번이라도 받았나 — 받기 전엔 저장 모드로 시드한다
+
+/** 결과 한 줄 — System 로그창에 남기고 사이드바 알림에도 보인다(보고서 U1 — 다른 탭 log() 래퍼와 같은 규칙). 기본 보기에는 로그창이
+ *  없어(2단계) 정보 줄로만 남기면 버튼이 죽은 것처럼 보인다 — 저사양·원래대로 결과는 성공·경고로 남긴다(홈 단계). */
+function report(message, css) {
+  appendLog({ channel: "system", css, message });
+  notify(message, css);
+}
 
 // 저사양 직전 값(스펙 4차 §2-4) — 저사양이 실제로 바꾼 항목의 바꾸기 전 값을 브라우저에 기억해 두고
 // "원래대로"가 되돌린다. 기억이 없으면 GPU 기본값. localStorage는 pywebview·프라이빗 모드에서 막힐 수 있어
@@ -108,14 +116,14 @@ export function init(state) {
     const probe = new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: true, changed: 0 } });
     window.dispatchEvent(probe);
     if (probe.detail.changed === 0) {
-      appendLog({ channel: "system", css: "log-info", message: t("이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)") });
+      report(t("이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)"), "log-warning");
       return;
     }
     if (!window.confirm(t("TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로). 설정 적용을 누르면 반영됩니다. 계속할까요?"))) return;
     const apply = new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: false, changed: 0, prev: {} } });
     window.dispatchEvent(apply);
     mergeLowVramPrev(apply.detail.prev);
-    appendLog({ channel: "system", css: "log-info", message: t("저사양 프리셋을 적용했습니다 — 설정 적용을 누르면 반영됩니다") });
+    report(t("저사양 프리셋을 적용했습니다 — 설정 적용을 누르면 반영됩니다"), "log-success");
   });
   // 원래대로(스펙 4차 §2-4) — 기억된 직전 값(없으면 GPU 기본값)으로 세 탭 폼을 되돌린다. 저사양과 같은
   // dryRun 선검사 → 확인창 → 실제 디스패치 순서이고, 각 탭은 values에 자기 키가 있고 현재와 다를 때만 센다.
@@ -126,12 +134,12 @@ export function init(state) {
     const probe = new CustomEvent("oma:apply-vram-restore", { detail: { dryRun: true, values, changed: 0 } });
     window.dispatchEvent(probe);
     if (probe.detail.changed === 0) {
-      appendLog({ channel: "system", css: "log-info", message: t("이미 원래 설정입니다") });
+      report(t("이미 원래 설정입니다"), "log-warning");
       return;
     }
     if (!window.confirm(t("TTS·감정분석·음성인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 GPU 기본값). 설정 적용을 누르면 반영됩니다. 계속할까요?"))) return;
     window.dispatchEvent(new CustomEvent("oma:apply-vram-restore", { detail: { dryRun: false, values, changed: 0 } }));
-    appendLog({ channel: "system", css: "log-info", message: t("원래 설정으로 되돌렸습니다 — 설정 적용을 누르면 반영됩니다") });
+    report(t("원래 설정으로 되돌렸습니다 — 설정 적용을 누르면 반영됩니다"), "log-success");
     clearLowVramPrev();
   });
   window.addEventListener("oma:provider-mode-view", (e) => {

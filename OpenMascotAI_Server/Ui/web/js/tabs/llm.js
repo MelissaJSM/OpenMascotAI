@@ -356,7 +356,7 @@ function resetSamplingDefaults() {
   for (const f of SAMPLING_NUMS) document.getElementById(`llm-${f.id}`).value = String(f.def);
   for (const f of localFields()) if (SAMPLING_NUMS.some((s) => s.key === f.key)) renderFieldReason(f);
   dirty.recheck();
-  log(t("샘플링을 기본값으로 되돌렸습니다 — [설정 적용]을 누르면 저장됩니다"));
+  log(t("샘플링을 기본값으로 되돌렸습니다 — [설정 적용]을 누르면 저장됩니다"), "log-success");
 }
 
 // ws "download_progress" — 모델 목록과 CUDA 설치 상태를 한 핸들러에서 갱신한다

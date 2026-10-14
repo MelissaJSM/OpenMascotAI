@@ -253,7 +253,7 @@ export function applyGpuErrorLabel(err) {
 function onGpuCheckboxChanged(clicked) {
   if (checkedGpuCount() === 0) {
     clicked.checked = true;                     // 최소 하나의 GPU는 선택되어야 한다
-    log(t("최소 하나의 GPU는 선택되어야 합니다."));
+    log(t("최소 하나의 GPU는 선택되어야 합니다."), "log-warning");
   }
   notifySelection();                            // 선택이 바뀌면 백엔드·분할 드롭다운을 다시 계산한다
 }

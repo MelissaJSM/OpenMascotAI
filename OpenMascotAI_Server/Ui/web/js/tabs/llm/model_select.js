@@ -237,7 +237,7 @@ async function startMerge() {
     const res = await api.post("/api/llm/lora-merge/start", q);
     // 파일명만 — 슬래시 정규식은 정적 문법 가드(줄 주석 제거)가 오해하므로 split으로 자른다(normPath와 같은 이유)
     const fileName = String(res.path || "").split("/").join("\\").split("\\").pop();
-    log(t("[LoRA 합치기] 시작: {0} (예상 {1})", fileName, res.estimate_text || "-"));
+    log(t("[LoRA 합치기] 시작: {0} (예상 {1})", fileName, res.estimate_text || "-"), "log-success");
   } catch (err) {
     log(t("[LoRA 합치기] 시작 실패: {0}", tErr(err)), "log-error");
   } finally {
@@ -250,7 +250,7 @@ async function startMerge() {
 async function cancelMerge() {
   try {
     await api.post("/api/llm/lora-merge/cancel", {});
-    log(t("[LoRA 합치기] 취소를 요청했습니다"));
+    log(t("[LoRA 합치기] 취소를 요청했습니다"), "log-success");
   } catch (err) {
     log(t("[LoRA 합치기] 취소 실패: {0}", tErr(err)), "log-error");
   }

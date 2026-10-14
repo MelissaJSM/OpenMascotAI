@@ -2636,3 +2636,25 @@ def test_home_db_card_notice_click_and_restart_wording():
     assert 't("홈에서 [다시 시작]을 누르면 대화에 반영됩니다")' in _read("tabs/character/profiles.js")
     for rel in ("main.js", "tabs/character/profiles.js"):
         assert "[재시작]하면" not in _read(rel), f"{rel}: 홈 버튼 이름은 이제 [다시 시작]"
+
+
+def test_basic_view_results_reach_the_sidebar_notice():
+    """기본 보기에는 로그창이 없다(2단계 — '기록·진단'은 고급 전용). 버튼을 누른 결과를 정보 줄(log-info)로 System 로그에만 남기면 기본
+    보기에서는 버튼이 죽은 것처럼 보인다(2단계 최종 검토) — 결과 안내는 사이드바 알림이 뜨는 종류(성공·경고)로 남긴다. 문구는 그대로,
+    카드 안 상태 줄은 탭별 기본 화면 단계."""
+    pm = _read("tabs/llm/provider_mode.js")
+    assert 'from "../../notice.js"' in pm and "notify(message, css)" in _fn_body(pm, "function report(")
+    for text, css in (("이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)", "log-warning"),
+                      ("저사양 프리셋을 적용했습니다 — 설정 적용을 누르면 반영됩니다", "log-success"),
+                      ("이미 원래 설정입니다", "log-warning"),
+                      ("원래 설정으로 되돌렸습니다 — 설정 적용을 누르면 반영됩니다", "log-success")):
+        assert f'report(t("{text}"), "{css}")' in pm, f"provider_mode.js: {text}"
+    assert '"log-info"' not in pm, "결과 안내를 로그에만 남기지 않는다"
+    for rel, text, css in (("tabs/llm/gpu.js", "최소 하나의 GPU는 선택되어야 합니다.", "log-warning"),
+                           ("tabs/llm.js", "샘플링을 기본값으로 되돌렸습니다 — [설정 적용]을 누르면 저장됩니다", "log-success"),
+                           ("tabs/llm/api_view.js", "생성 파라미터를 기본값으로 되돌렸습니다 — [설정 적용]을 누르면 저장됩니다", "log-success"),
+                           ("tabs/memory.js", "직접 작성 항목이 없습니다", "log-warning")):
+        assert f'log(t("{text}"), "{css}")' in _read(rel), f"{rel}: {text}"
+    sel = _read("tabs/llm/model_select.js")
+    assert 'log(t("[LoRA 합치기] 시작: {0} (예상 {1})", fileName, res.estimate_text || "-"), "log-success")' in sel
+    assert 'log(t("[LoRA 합치기] 취소를 요청했습니다"), "log-success")' in sel

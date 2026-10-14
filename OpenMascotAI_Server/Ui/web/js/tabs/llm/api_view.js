@@ -377,7 +377,7 @@ function resetSamplingDefaults() {
     renderReason(f, input, document.getElementById(`${f.id}-reason`), undefined);
   }
   dirty.recheck();
-  log(t("생성 파라미터를 기본값으로 되돌렸습니다 — [설정 적용]을 누르면 저장됩니다"));
+  log(t("생성 파라미터를 기본값으로 되돌렸습니다 — [설정 적용]을 누르면 저장됩니다"), "log-success");
 }
 
 // 샘플링 4종은 로컬 화면과 같은 DB 컬럼을 쓴다 — 어느 화면이 보이느냐로 어느 값을 보낼지 정한다(llm.js).

@@ -608,7 +608,7 @@ function onClearUser() {
   if (editingId !== null) { log(t(EDITING_WARN), "log-warning"); return; }
   return withBusy(document.getElementById("mem-clear-user"), async () => {
     const n = facts.filter((f) => f.origin === "user").length;
-    if (n === 0) { log(t("직접 작성 항목이 없습니다")); return; }
+    if (n === 0) { log(t("직접 작성 항목이 없습니다"), "log-warning"); return; }
     if (!confirm(t("직접 작성·편집한 항목 {0}건을 지울까요? 위의 메모는 남습니다.", n))) return;
     if (!confirm(t("정말로 지웁니다. 되돌릴 수 없습니다."))) return;
     await clearScope({ scope: "user" }, t("직접 작성 항목 초기화"));
