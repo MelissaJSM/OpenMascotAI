@@ -25,6 +25,7 @@ from Core.manager.download_jobs import (  # noqa: F401 — 기존 경로 호환 
     CudaReleaseJob,
     HfFilesJob,
     HfRepoJob,
+    failure_tech,
 )
 from Core.manager.registry import (
     build_asr_optional_item,
@@ -58,6 +59,21 @@ def _archive_installed_check(item):
     if item.key == "Ffmpeg":
         return lambda: essential_check.ffmpeg_installed(item.extract_dir)
     return None
+
+
+# 받은 llama.cpp 아카이브를 이번 빌드로 확인하지 못해 설치를 미룰 때의 상태 줄(Vulkan·CUDA 공통) — 까닭 원문은 tech로
+_DEFERRED_TEXT = ui_str("상태: 받은 파일을 확인하지 못해 설치를 미뤘습니다 — 다시 받아 보세요. 계속되면 '자세히'를 확인하세요")
+
+
+def _install_deferred(expected, seen, *archives) -> dict:
+    """설치를 미룰 때의 보고 필드 — 쉬운 상태 줄 + 까닭 원문(tech, 웹 '▸ 자세히', 스펙 2026-10-13 control-panel-ui §6-2).
+
+    원문은 기대·인식한 빌드와 열리지 않는 아카이브 이름이다 — 값뿐이라 번역하지 않는다(tech_i18n 없음)."""
+    unreadable = [os.path.basename(p) for p in archives if not binaries.archive_readable(p)]
+    tech = f"expected build {expected!r}, found {seen!r}"
+    if unreadable:
+        tech += f"; unreadable: {', '.join(unreadable)}"
+    return {"status_text": _DEFERRED_TEXT, "status_text_i18n": None, **ui_value("tech", tech)}
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -180,21 +196,23 @@ class DownloadManager:
                                             backends.VULKAN)
             if not (build and found is not None and found.build == build
                     and binaries.archive_readable(archive_path)):
+                seen = found.build if found else None
                 logger.warning(
                     f"[다운로드] 즉시 해제 생략 — 받은 파일이 최신 빌드로 "
-                    f"인식되지 않음 (기대 {build!r}, 인식 {found.build if found else None!r})")
-                job.report(**ui_fields("status_text", "상태: 받은 파일을 확인하지 못해 설치를 미뤘습니다 — 다시 받아 보세요"))
+                    f"인식되지 않음 (기대 {build!r}, 인식 {seen!r})")
+                job.report(**_install_deferred(build, seen, archive_path))
                 return
 
-            job.report(**ui_fields("status_text", "상태: 해제 중..."))
+            job.report(**ui_fields("status_text", "상태: 압축 푸는 중..."))
             try:
                 binaries.install_from_archive(item.save_dir, archive_path,
                                               platform.system(),
                                               backend=backends.VULKAN)
-            except Exception:
-                # 아카이브는 install_from_archive 규약상 남아 있다 — 기동 폴백이 재시도.
+            except Exception as e:
+                # 아카이브는 install_from_archive 규약상 남아 있다 — 기동 폴백이 재시도. 사유 원문은 tech('▸ 자세히')로.
                 logger.exception("[다운로드] llama.cpp 즉시 해제 실패")
-                job.report(**ui_fields("status_text", "상태: 해제 실패 — 서버 시작 시 재시도됩니다"))
+                job.report(**ui_fields("status_text", "상태: 압축을 풀지 못했습니다 — 서버를 켤 때 다시 시도합니다"),
+                           **failure_tech(e))
                 return
             job.report(**ui_fields("status_text", "상태: 다운로드·설치 완료!"))
 
@@ -224,7 +242,7 @@ class DownloadManager:
             """클릭 시점에 최신 릴리즈를 조회해 줄의 가장 높은 소수 버전 본체 URL을 돌려주고, 빌드·백엔드·cudart URL을 resolved에 남긴다."""
             # cudart URL도 여기서 함께 확정한다 — 자산 업로드가 진행 중인 나이틀리처럼
             # cudart가 없는 릴리즈를 본체 250MB를 받은 뒤가 아니라 조회 단계에서
-            # 걸러내야 "최신 버전 확인 실패" 안내로 끝난다.
+            # 걸러내야 "지금 받을 수 있는 버전을 찾지 못했습니다" 안내로 끝난다(사유 원문은 tech).
             rel = releases.fetch_latest_release()
             backend = line.with_version(rel.cuda_version_for(line.cuda_line))
             resolved["build"], resolved["backend"] = rel.build, backend
@@ -261,18 +279,21 @@ class DownloadManager:
                 logger.warning(
                     f"[다운로드] 즉시 해제 생략 — 받은 파일이 최신 {backend.label} 빌드로 "
                     f"인식되지 않음 (기대 {resolved.get('build')!r}, 인식 {seen!r})")
-                job.report(**ui_fields("status_text", "상태: 받은 파일을 확인하지 못해 설치를 미뤘습니다 — 다시 받아 보세요"))
+                want = resolved.get("build")
+                expected = f"{want} {backend.cuda_version}".strip() if want else None
+                job.report(**_install_deferred(expected, seen, archive_path, cudart_path))
                 return
 
-            job.report(**ui_fields("status_text", "상태: 해제 중..."))
+            job.report(**ui_fields("status_text", "상태: 압축 푸는 중..."))
             try:
                 binaries.install_from_archive(item.save_dir, archive_path,
                                               platform.system(),
                                               backend=backend,
                                               companion_path=cudart_path)
-            except Exception:
+            except Exception as e:
                 logger.exception(f"[다운로드] llama.cpp ({backend.label}) 즉시 해제 실패")
-                job.report(**ui_fields("status_text", "상태: 해제 실패 — 서버 시작 시 재시도됩니다"))
+                job.report(**ui_fields("status_text", "상태: 압축을 풀지 못했습니다 — 서버를 켤 때 다시 시도합니다"),
+                           **failure_tech(e))
                 return
             job.report(**ui_fields("status_text", "상태: 다운로드·설치 완료!"))
 

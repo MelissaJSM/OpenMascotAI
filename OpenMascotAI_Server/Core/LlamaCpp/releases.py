@@ -90,7 +90,7 @@ class LatestRelease:
 
         소수 자리는 숫자로 비교한다(13.10 > 13.4). 그 줄의 본체가 하나도 없으면 줄 라벨("CUDA 13.x")로,
         본체는 있는데 cudart가 하나도 없으면(업로드가 덜 끝난 나이틀리) cudart_url_for와 같은 문구로
-        RuntimeError(ui_text)를 낸다 — 다운로드 잡이 "최신 버전 확인 실패 — …"로 보여 준다.
+        RuntimeError(ui_text)를 낸다 — 다운로드 잡은 "지금 받을 수 있는 버전을 찾지 못했습니다"로 알리고 이 문구는 tech로 싣는다.
         """
         versions = sorted((v for v in self.cuda_urls if v.split(".")[0] == line),
                           key=backends.cuda_version_key, reverse=True)

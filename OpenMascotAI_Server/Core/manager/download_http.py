@@ -39,12 +39,13 @@ _WIN_DISK_FULL = (39, 112)
 class DownloadError(Exception):
     """사람 말 오류 코드(code, ERROR_CODES)를 든 다운로드 실패 — 잡이 상태 dict의 error_code·status_text로 옮긴다.
 
-    detail: 로그용 설명(화면에 안 보인다). status: 상태 줄에 쓸 ui_fields("status_text", …) dict — 없으면 잡이
-    코드별 기본 문구를 쓴다(공간 부족처럼 숫자를 넣어 알릴 때만 준다).
+    detail: 원문 설명 — 로그와 잡의 tech(웹 '▸ 자세히')에 실린다. 우리 문장은 ui_text로 만들어 tech_i18n으로 번역되게
+    한다(download_jobs.failure_tech). status: 상태 줄에 쓸 ui_fields("status_text", …) dict — 없으면 잡이 코드별 기본
+    문구를 쓴다(공간 부족처럼 숫자를 넣어 알릴 때만 준다).
     """
 
     def __init__(self, code: str, detail: str = "", status: dict | None = None):
-        """code는 ERROR_CODES 중 하나, detail은 로그용, status는 선택 상태 줄 dict."""
+        """code는 ERROR_CODES 중 하나, detail은 원문 설명(ui_text — 로그·tech), status는 선택 상태 줄 dict."""
         super().__init__(detail or code)
         self.code = code
         self.detail = detail
@@ -55,7 +56,7 @@ class IncompleteDownload(DownloadError):
     """응답 본문이 기대 크기보다 일찍 끝났다 — 연결 끊김과 같게 보고(network), 이어받기로 다시 시도한다."""
 
     def __init__(self, detail: str = ""):
-        """detail은 로그용 설명(받은 크기·기대 크기)."""
+        """detail은 원문 설명(받은 크기·기대 크기 — ui_text, 로그·tech)."""
         super().__init__("network", detail)
 
 

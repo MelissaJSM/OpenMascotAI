@@ -21,9 +21,11 @@
 #     Created by downloads.DownloadManager; ArchiveJob is reused by update/service.py.
 #
 # download_progress 이벤트 payload (모든 잡이 같은 키 집합을 발행한다):
-#   key, running, done, error, error_code, tech, pct, received, total, speed_bps, eta_s,
+#   key, running, done, error, error_code, tech, tech_i18n, pct, received, total, speed_bps, eta_s,
 #   status_text, status_text_i18n, disabled, available, installed, size_bytes
-# tech는 실패 사유 원문(예외 이름·HTTP 상태 — 웹 '▸ 자세히', 스펙 2026-10-13 control-panel-ui §6-2) — 다음 실행이 지운다.
+# tech(+tech_i18n)는 지금 상태 줄의 원문 — 웹 '▸ 자세히'(스펙 2026-10-13 control-panel-ui §6-2). 실패면 사유(예외 이름·
+# HTTP 상태·우리 설명 — failure_tech), 여러 파일을 받거나 확인하는 중이면 그 파일 이름. 우리 설명은 ui_text 템플릿이라
+# tech_i18n으로 번역된다. status_text를 바꾸는 보고가 tech를 주지 않으면 지우고(report), 다음 실행도 지운다.
 # ──────────────────────────────────────────────────────────────────────────────
 import hashlib
 import logging
@@ -37,7 +39,7 @@ import Core.runtime.server_config as server_config
 from Core.LlamaCpp import binaries
 from Core.manager import verify_cache
 from Core.runtime import essential_check, fs_retry
-from Core.runtime.ui_text import ui_fields, ui_str, ui_text
+from Core.runtime.ui_text import exc_text, ui_fields, ui_str, ui_text, ui_value
 # HTTP 헬퍼는 download_http.py에 있지만 여기 모듈 전역으로 다시 바인딩한다 — 잡 클래스가
 # bare 이름으로 호출하고, 테스트가 이 모듈의 이름(jobs.http_get_stream·free_bytes 등)을 monkeypatch한다.
 from Core.manager.download_http import (
@@ -77,14 +79,22 @@ def error_status(code: str, exc: BaseException) -> dict:
     return {"status_text": _ERROR_STATUS.get(code) or _UNKNOWN_STATUS, "status_text_i18n": None}
 
 
-def _log_reason(exc: BaseException) -> str:
-    """로그용 실패 사유 — HTTP 상태 오류는 상태 번호만(메시지에 서명 붙은 CDN 주소가 들어 있다), 나머지는 예외 이름과 메시지."""
+def failure_reason(exc: BaseException) -> str:
+    """실패 사유 원문(로그와 잡의 tech) — HTTP 상태 오류는 상태 번호만(메시지에 서명 붙은 CDN 주소가 들어 있다),
+    DownloadError는 코드와 설명, 나머지는 예외 이름과 메시지. 우리 문장(ui_text로 만든 DownloadError 설명·RuntimeError
+    진단)은 템플릿을 든 UiText로 남겨 tech_i18n으로 번역되게 하고(exc_text), 남의 예외 메시지는 원문 그대로 인자로 싣는다."""
     status = getattr(getattr(exc, "response", None), "status_code", None)
     if isinstance(status, int):
         return f"HTTP {status}"
     if isinstance(exc, DownloadError):
-        return f"{exc.code}: {exc.detail}" if exc.detail else exc.code
-    return f"{type(exc).__name__}: {exc}"
+        return ui_text("{0}: {1}", exc.code, exc.detail) if exc.detail else exc.code
+    return ui_text("{0}: {1}", type(exc).__name__, exc_text(exc)) if str(exc) else type(exc).__name__
+
+
+def failure_tech(exc: BaseException) -> dict:
+    """실패 → {"tech", "tech_i18n"}(ui_value) — 웹 '▸ 자세히'에 보일 사유 원문(스펙 2026-10-13 control-panel-ui §6-2).
+    잡은 report(**failure_tech(e))로 싣고, downloads.py(llama.cpp 즉시 해제 실패)도 같은 모양으로 쓴다."""
+    return ui_value("tech", failure_reason(exc))
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -198,10 +208,11 @@ class BaseJob:
         self._known_size = None        # 이 항목의 다운로드 크기(알게 되면) — 상태 size_bytes(R3·웹 U5)
         self.running = False
         self.disabled = False          # 이 OS에서 받을 수 없는 항목 (원본의 버튼 비활성)
-        # error_code: 실패 사유 코드(download_http.ERROR_CODES, 웹 문구 표). available: 받을 곳이 정해졌는가(리포 ID가
-        # 빈 미업로드 항목은 False). installed·size_bytes: 설치 여부·용량(모르면 None) — DownloadManager.snapshot이 채운다.
-        self.last: dict = {"key": key, "running": False, "done": False, "error": None, "error_code": None, "tech": None,
-                           "pct": 0, "received": 0, "total": 0, "speed_bps": None,
+        # error_code: 실패 사유 코드(download_http.ERROR_CODES, 웹 문구 표). tech·tech_i18n: 지금 상태 줄의 원문(실패 사유·
+        # 받는 파일 이름 — 웹 '▸ 자세히'). available: 받을 곳이 정해졌는가(리포 ID가 빈 미업로드 항목은 False).
+        # installed·size_bytes: 설치 여부·용량(모르면 None) — DownloadManager.snapshot이 채운다.
+        self.last: dict = {"key": key, "running": False, "done": False, "error": None, "error_code": None,
+                           "tech": None, "tech_i18n": None, "pct": 0, "received": 0, "total": 0, "speed_bps": None,
                            "eta_s": None, **ui_fields("status_text", "상태: 대기"), "disabled": False,
                            "available": True, "installed": None, "size_bytes": None}
         # 속도 계산용 — _last_t가 None이면 아직 기준 시각을 안 잡은 상태
@@ -230,8 +241,16 @@ class BaseJob:
         return True
 
     def report(self, **fields):
-        """진행 상태(last)를 fields로 갱신하고 download_progress 이벤트로 전체 스냅샷을 발행한다."""
+        """진행 상태(last)를 fields로 갱신하고 download_progress 이벤트로 전체 스냅샷을 발행한다.
+
+        tech(+tech_i18n)는 그 상태 줄의 원문이다 — status_text를 바꾸는 보고가 tech를 주지 않으면 지운다(새 상태 줄 밑에
+        옛 원문이 남지 않게). 진행률만 바꾸는 보고는 그대로 두고, 평문 tech(tech_i18n 없이)는 옛 템플릿을 물려받지 않는다.
+        """
         # status_text는 **ui_fields("status_text", …)로 status_text_i18n과 함께 준다 — 병합 상태에 옛 템플릿이 남지 않게
+        if "tech" in fields:
+            fields.setdefault("tech_i18n", None)
+        elif "status_text" in fields:
+            fields.update(tech=None, tech_i18n=None)
         self.last.update(fields)
         self.bus.publish("download_progress", dict(self.last))
 
@@ -264,7 +283,7 @@ class BaseJob:
         기동 핸드셰이크는 락으로 묶어 두 스레드가 같은 잡을 동시에 시작하지 못하게 한다.
         취소 플래그는 running=True보다 먼저 지운다 — 순서가 반대면 running을 보고
         들어온 cancel()이 곧바로 지워져 유실된다. 실패는 사람 말 상태 줄 + error_code(웹 문구 표)로 보고하고,
-        error에는 예외 이름, tech에는 사유 원문(_log_reason — HTTP 상태는 번호만)을 남긴다(로그·'▸ 자세히'·문의용).
+        error에는 예외 이름, tech·tech_i18n에는 사유 원문(failure_tech — HTTP 상태는 번호만)을 남긴다(로그·'▸ 자세히'·문의용).
         끝나면 설치 여부·용량을 다시 본다(웹 U5).
         """
         with self._start_lock:
@@ -277,7 +296,7 @@ class BaseJob:
         self._parts, self._made_dirs, self._made_files = set(), [], set()
         self._last_t = None
         self._last_bytes = 0
-        self.report(running=True, done=False, error=None, error_code=None, tech=None, pct=0,
+        self.report(running=True, done=False, error=None, error_code=None, tech=None, tech_i18n=None, pct=0,
                     received=0, total=0, speed_bps=None, eta_s=None)
         try:
             self._run()
@@ -288,9 +307,9 @@ class BaseJob:
             if code == "unknown":
                 logger.exception(f"[다운로드] '{self.key}' 실패")
             else:
-                logger.warning(f"[다운로드] '{self.key}' 실패 ({code}) — {_log_reason(e)}")
+                logger.warning(f"[다운로드] '{self.key}' 실패 ({code}) — {failure_reason(e)}")
             self._on_error(e)
-            self.report(error=type(e).__name__, error_code=code, tech=_log_reason(e), **error_status(code, e))
+            self.report(error=type(e).__name__, error_code=code, **failure_tech(e), **error_status(code, e))
         finally:
             self.running = False
             self.report(running=False, **self._safe_install_state())
@@ -310,7 +329,7 @@ class BaseJob:
             self.report(**self._cancelled_status(), pct=0, received=0, speed_bps=None, eta_s=None)
         except Exception as e:
             self.report(**ui_fields("status_text", "상태: 취소됨 — 받던 파일 일부를 지우지 못했습니다"),
-                        tech=f"{type(e).__name__}: {e}", pct=0, received=0, speed_bps=None, eta_s=None)
+                        **failure_tech(e), pct=0, received=0, speed_bps=None, eta_s=None)
 
     def _cleanup_cancelled(self):
         """사용자 취소 정리 — 이번 실행이 만들거나 이어받던 .part를 지우고, 이번 실행이 만든 폴더가 비었으면 안쪽부터 치운다.
@@ -383,10 +402,10 @@ class BaseJob:
                     raise InterruptedError(_CANCELLED) from e
                 attempt += 1
                 delay = RETRY_BACKOFF_S * (2 ** (attempt - 1))
-                logger.warning(f"[다운로드] '{self.key}' 연결 문제({_log_reason(e)}) — "
+                logger.warning(f"[다운로드] '{self.key}' 연결 문제({failure_reason(e)}) — "
                                f"{delay:g}초 뒤 다시 시도 ({attempt}/{MAX_RETRIES})")
                 self.report(**ui_fields("status_text", "상태: 연결이 끊겨 다시 시도하는 중... ({0}/{1})",
-                                        attempt, MAX_RETRIES))
+                                        attempt, MAX_RETRIES), **failure_tech(e))
                 if self._cancel.wait(delay):
                     raise InterruptedError(_CANCELLED) from e
 
@@ -408,7 +427,7 @@ class BaseJob:
                     lambda: self._fetch_once(url, part_path, size, digest, base, total, reuse, start_status))
             except _StalePart as e:
                 if restarted:
-                    detail = f"{os.path.basename(part_path)}: 다시 받아도 맞지 않음"   # loc-ignore — 로그용 설명
+                    detail = ui_text("{0}: 다시 받아도 맞지 않음", os.path.basename(part_path))
                     raise DownloadError("verify_failed", detail) from e
                 restarted = True
                 logger.info(f"[다운로드] '{self.key}' 남은 조각이 맞지 않아 처음부터 다시 받습니다 "
@@ -472,17 +491,18 @@ class BaseJob:
         finally:
             close_quietly(response)
 
+        # 실패 설명은 ui_text 템플릿 — 로그와 잡의 tech('▸ 자세히', tech_i18n으로 번역)에 실린다
         name = os.path.basename(part_path)
         if expected is not None and got < expected:
-            raise IncompleteDownload(f"{name}: {got}/{expected} 바이트에서 끊김")   # loc-ignore — 로그용 설명
+            raise IncompleteDownload(ui_text("{0}: {1}/{2} 바이트에서 끊김", name, got, expected))
         if expected is not None and got > expected:
             _remove_file(part_path)
-            raise DownloadError("verify_failed", f"{name}: 기대보다 큼 ({got}/{expected})")   # loc-ignore — 로그용 설명
+            raise DownloadError("verify_failed", ui_text("{0}: 기대보다 큼 ({1}/{2})", name, got, expected))
         if hasher is not None and hasher.hexdigest() != digest[1]:
             _remove_file(part_path)          # 손상 조각은 이어받지 않게 지운다
             if resumed:
                 raise _StalePart("hash mismatch after resume")
-            raise DownloadError("verify_failed", f"{name}: 해시 불일치")   # loc-ignore — 로그용 설명
+            raise DownloadError("verify_failed", ui_text("{0}: 해시 불일치", name))
         return _Fetched(got)
 
     def _verify_file(self, path: str, size: int, digest, resumed: bool) -> None:
@@ -493,7 +513,7 @@ class BaseJob:
         _remove_file(path)
         if resumed:
             raise _StalePart("verification failed")
-        raise DownloadError("verify_failed", f"{os.path.basename(path)}: 크기·해시 불일치")   # loc-ignore — 로그용 설명
+        raise DownloadError("verify_failed", ui_text("{0}: 크기·해시 불일치", os.path.basename(path)))
 
     def _hash_into(self, hasher, path: str) -> None:
         """파일 내용을 hasher에 넣는다 — HASH_CHUNK마다 취소를 본다(수 GB 파일 검사가 취소를 막지 않게)."""
@@ -543,7 +563,7 @@ class BaseJob:
         free = free_bytes(path)
         if free is None or need + DISK_MARGIN <= free:
             return
-        raise DownloadError("disk_full", f"필요 {need} 바이트, 남은 {free} 바이트",   # loc-ignore — 로그용 설명
+        raise DownloadError("disk_full", ui_text("필요 {0} 바이트, 남은 {1} 바이트", need, free),
                             status=ui_fields("status_text", "상태: 저장 공간 부족 — {0} 필요, {1} 남음",
                                              human_bytes(need), human_bytes(free)))
 
@@ -570,8 +590,9 @@ class BaseJob:
                 continue
             digest = hf_digest(info)
             if digest is not None:
-                checking = ui_fields("status_text", "상태: [{0}/{1}] 확인 중 — {2}",
-                                     i + 1, len(entries), os.path.basename(local_path))
+                # 파일 이름(.gguf 등)은 기본 화면 상태 줄이 아니라 tech('▸ 자세히')로 싣는다(스펙 2026-10-13 §6-2)
+                checking = {**ui_fields("status_text", "상태: 확인 중 ({0}/{1}번째 파일)", i + 1, len(entries)),
+                            **ui_value("tech", os.path.basename(local_path))}
                 if self._cached_digest(local_path, digest, size, status=checking) != digest[1]:
                     logger.warning(f"[다운로드] '{self.key}' {os.path.basename(local_path)}: "
                                    f"크기는 같지만 내용이 달라 다시 받습니다")
@@ -597,8 +618,8 @@ class BaseJob:
                 received += size or 0
                 self.progress(received, total)
                 continue
-            self.report(total=total, **ui_fields("status_text", "상태: [{0}/{1}] {2}",
-                                                 i + 1, len(entries), os.path.basename(local_path)))
+            self.report(total=total, **ui_fields("status_text", "상태: 받는 중 ({0}/{1}번째 파일)", i + 1, len(entries)),
+                        **ui_value("tech", os.path.basename(local_path)))
             self._makedirs(os.path.dirname(local_path))
             part_path = local_path + ".part"
             digest = hf_digest(info)
@@ -758,8 +779,8 @@ class HfFilesJob(BaseJob):
             else:
                 targets.append((by_name[remote], local))
         if missing:
-            # 조용히 건너뛰면 "완료!"가 거짓말이 된다 — not_found로 보고한다(상태 줄은 사람 말, 이름은 로그)
-            raise DownloadError("not_found", f"리포에 없는 파일: {', '.join(missing)}")   # loc-ignore — 로그용 설명
+            # 조용히 건너뛰면 "완료!"가 거짓말이 된다 — not_found로 보고한다(상태 줄은 사람 말, 이름은 로그·tech)
+            raise DownloadError("not_found", ui_text("리포에 없는 파일: {0}", ", ".join(missing)))
 
         total = sum((info.size if info.size is not None else 0) for info, _ in targets)
         self._known_size = total or None
@@ -831,12 +852,13 @@ class ArchiveJob(BaseJob):
                     raise RuntimeError(ui_text("최신 릴리즈 URL을 얻지 못했습니다"))
             except Exception as e:
                 logger.warning(f"[다운로드] 최신 버전 확인 실패: {type(e).__name__}: {e}")
-                # RuntimeError는 우리 코드의 진단 메시지(릴리스에 자산 없음 등) — 아직 받을 새 버전이 없다는 뜻이다. 그 외(네트워크
-                # 계열)는 연결 문제다. 사유 원문은 기본 화면 문구에 넣지 않고 tech로 싣는다(스펙 2026-10-13 control-panel-ui §6-2).
-                status = (ui_fields("status_text", "상태: 지금 받을 수 있는 새 버전을 찾지 못했습니다 — 잠시 뒤 다시 시도하세요")
+                # RuntimeError는 우리 코드의 진단 메시지(릴리스에 자산 없음 등) — 지금 받을 수 있는 버전이 없다는 뜻이다. 그 외
+                # (네트워크 계열)는 연결 문제다. 사유 원문은 기본 화면 문구에 넣지 않고 tech로 싣는다(스펙 2026-10-13
+                # control-panel-ui §6-2) — 우리 진단은 템플릿째(tech_i18n) 실려 받는 쪽이 번역한다.
+                status = (ui_fields("status_text", "상태: 지금 받을 수 있는 버전을 찾지 못했습니다 — 잠시 뒤 다시 시도하세요")
                           if isinstance(e, RuntimeError)
-                          else ui_fields("status_text", "상태: 새 버전을 확인하지 못했습니다 — 인터넷 연결을 확인하세요"))
-                self.report(tech=_log_reason(e), **status)
+                          else ui_fields("status_text", "상태: 받을 버전을 확인하지 못했습니다 — 인터넷 연결을 확인하세요"))
+                self.report(**failure_tech(e), **status)
                 return
             self.filename = self.url.rsplit("/", 1)[-1]
             self.archive_path = os.path.join(self.save_dir, self.filename)
@@ -971,7 +993,7 @@ class ArchiveJob(BaseJob):
             for i, member in enumerate(members):
                 zf.extract(member, tmp_dir)
                 if i % 20 == 0:
-                    self.report(**ui_fields("status_text", "상태: 해제 중... ({0}/{1})", i + 1, len(members)))
+                    self.report(**ui_fields("status_text", "상태: 압축 푸는 중... ({0}/{1})", i + 1, len(members)))
 
         if os.path.isdir(self.extract_dir):
             fs_retry.rmtree(self.extract_dir)

@@ -120,7 +120,11 @@ def test_diagnosis_basic_text_has_no_dev_terms():
 # BASIC_VIEW_FILES: 파일 → 기본 화면에 나오지 않아 빼는 문구(이유는 주석에). 나머지 화면 문구는 전부 검사한다.
 # BASIC_VIEW_ONLY: 화면 문구 대부분이 고급(개발자 도구 등)인 파일 → 검사할 기본 화면 문구만.
 BASIC_VIEW_FILES = {
-    "Core/manager/download_jobs.py": set(),
+    # 받기 실패의 원문 설명(DownloadError·IncompleteDownload)과 최신 버전 확인 사유 — 잡의 tech('▸ 자세히')로만 간다
+    "Core/manager/download_jobs.py": {
+        "{0}: 다시 받아도 맞지 않음", "{0}: {1}/{2} 바이트에서 끊김", "{0}: 기대보다 큼 ({1}/{2})", "{0}: 해시 불일치",
+        "{0}: 크기·해시 불일치", "필요 {0} 바이트, 남은 {1} 바이트", "리포에 없는 파일: {0}", "최신 릴리즈 URL을 얻지 못했습니다",
+    },
     "Core/manager/downloads.py": set(),
 }
 BASIC_VIEW_ONLY: dict = {}

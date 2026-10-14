@@ -264,12 +264,13 @@ def test_hf_repo_job_cancel_never_touches_files_it_did_not_create(tmp_path):
 
 def test_snapshot_payloads_share_one_key_set(tmp_path):
     """행마다 필드가 다르면 프런트가 .get 방어를 강요당한다 — 키 집합을 균질하게 유지.
-    error_code(D17)·available·installed·size_bytes(R3, 웹 W2 U5)·tech(실패 원문, 스펙 2026-10-13 §6-2)도 모든 행에 같이 실린다."""
+    error_code(D17)·available·installed·size_bytes(R3, 웹 W2 U5)·tech·tech_i18n(상태 줄의 원문, 스펙 2026-10-13 §6-2)도
+    모든 행에 같이 실린다."""
     mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
     key_sets = {frozenset(payload) for payload in mgr.snapshot().values()}
 
     assert len(key_sets) == 1
-    assert {"key", "running", "done", "error", "error_code", "tech", "pct", "received", "total",
+    assert {"key", "running", "done", "error", "error_code", "tech", "tech_i18n", "pct", "received", "total",
             "speed_bps", "eta_s", "status_text", "status_text_i18n", "disabled",
             "available", "installed", "size_bytes"} == set(next(iter(key_sets)))
 
@@ -313,7 +314,7 @@ def test_latest_release_fetch_failure_reports_status(tmp_path, monkeypatch):
 
     mgr.get("LlamaCpp").run()
 
-    assert "새 버전을 확인하지 못했습니다" in bus.events[-1][1]["status_text"]
+    assert "받을 버전을 확인하지 못했습니다" in bus.events[-1][1]["status_text"]
 
 
 def test_latest_release_installs_immediately_and_cleans_old(tmp_path, monkeypatch):
@@ -357,7 +358,9 @@ def test_latest_release_holds_install_when_build_not_recognized(tmp_path, monkey
 
     assert os.path.exists(old)                                  # 구버전 보존
     assert not os.path.isdir(os.path.join(save_dir, "bin"))     # 해제도 하지 않는다
-    assert "설치를 미뤘습니다" in bus.events[-1][1]["status_text"]
+    last = bus.events[-1][1]
+    assert "설치를 미뤘습니다" in last["status_text"] and "'자세히'" in last["status_text"]
+    assert last["tech"].startswith("expected build 'b10300', found ") and last["tech_i18n"] is None   # 미룬 까닭 원문
 
 
 def test_latest_release_holds_install_when_archive_corrupt(tmp_path, monkeypatch):
@@ -382,7 +385,9 @@ def test_latest_release_holds_install_when_archive_corrupt(tmp_path, monkeypatch
     assert os.path.exists(corrupt)                              # 받은 파일은 남는다
     assert os.path.exists(old)                                  # 구버전 보존
     assert not os.path.isdir(os.path.join(save_dir, "bin"))     # 해제도 하지 않는다
-    assert "설치를 미뤘습니다" in bus.events[-1][1]["status_text"]
+    last = bus.events[-1][1]
+    assert "설치를 미뤘습니다" in last["status_text"]
+    assert last["tech"] == "expected build 'b10300', found 'b10300'; unreadable: llama-b10300-bin-win-vulkan-x64.zip"
 
 
 def test_latest_release_keeps_archive_when_install_fails(tmp_path, monkeypatch):
@@ -403,7 +408,9 @@ def test_latest_release_keeps_archive_when_install_fails(tmp_path, monkeypatch):
     assert os.path.exists(
         os.path.join(save_dir, "llama-b10300-bin-win-vulkan-x64.zip"))   # 아카이브 보존
     assert os.path.exists(old)                                           # 구버전 보존
-    assert "재시도" in bus.events[-1][1]["status_text"]
+    last = bus.events[-1][1]
+    assert last["status_text"] == "상태: 압축을 풀지 못했습니다 — 서버를 켤 때 다시 시도합니다"
+    assert last["tech_i18n"]["tpl"] == "{0}: {1}" and isinstance(last["tech_i18n"]["args"][1], dict)   # 우리 진단 — 번역됨
 
 
 def test_latest_release_skips_download_when_build_installed(tmp_path, monkeypatch):
@@ -790,7 +797,41 @@ def test_cuda_job_missing_cudart_asset_fails_before_download(tmp_path, monkeypat
     job.run()
 
     last = bus.events[-1][1]
-    assert "새 버전을 찾지 못했습니다" in last["status_text"] and "cudart" in last["tech"]
+    assert "받을 수 있는 버전을 찾지 못했습니다" in last["status_text"] and "cudart" in last["tech"]
+    assert last["tech_i18n"]["args"][1]["tpl"] == "이번 릴리즈({0})에 CUDA {1} cudart 자산이 없습니다"   # 번역되는 원문
+
+
+def test_cuda_job_holds_install_when_cudart_corrupt(tmp_path, monkeypatch):
+    """CUDA도 받은 두 아카이브가 다 열려야 설치한다 — 미룬 까닭(열리지 않는 아카이브 이름)은 tech('▸ 자세히')로."""
+    bus = FakeBus()
+    _, job = _cuda_job(tmp_path, monkeypatch, bus)
+    _serve(monkeypatch, {
+        "https://example.com/llama-b10300-bin-win-cuda-13.3-x64.zip": _cuda_body(),
+        "https://example.com/cudart-llama-bin-win-cuda-13.3-x64.zip": b"not a zip",
+    }, [])
+
+    job.run()
+
+    last = bus.events[-1][1]
+    assert "설치를 미뤘습니다" in last["status_text"] and not os.path.isdir(os.path.join(job.save_dir, "bin"))
+    assert last["tech"] == ("expected build 'b10300 13.3', found 'b10300 13.3'; "
+                            "unreadable: cudart-llama-bin-win-cuda-13.3-x64.zip")
+
+
+def test_cuda_job_unpack_failure_keeps_the_reason_in_tech(tmp_path, monkeypatch):
+    """두 아카이브가 열려도 풀기에 실패하면(본체에 llama-server 없음) 서버를 켤 때 다시 시도한다고 알리고 사유 원문은 tech로."""
+    bus = FakeBus()
+    _, job = _cuda_job(tmp_path, monkeypatch, bus)
+    _serve(monkeypatch, {
+        "https://example.com/llama-b10300-bin-win-cuda-13.3-x64.zip": _zip_bytes({"README.md": "no server"}),
+        "https://example.com/cudart-llama-bin-win-cuda-13.3-x64.zip": _cudart(),
+    }, [])
+
+    job.run()
+
+    last = bus.events[-1][1]
+    assert last["status_text"] == "상태: 압축을 풀지 못했습니다 — 서버를 켤 때 다시 시도합니다"
+    assert last["tech_i18n"]["tpl"] == "{0}: {1}" and isinstance(last["tech_i18n"]["args"][1], dict)
 
 
 def test_cuda_job_reuses_existing_cudart(tmp_path, monkeypatch):

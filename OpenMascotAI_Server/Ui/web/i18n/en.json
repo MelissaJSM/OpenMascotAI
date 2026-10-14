@@ -1631,6 +1631,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0}: {1}/{2} 바이트에서 끊김",
+      "en": "{0}: cut off at {1}/{2} bytes",
+      "ctx": ""
+    },
+    {
       "ko": "{0}: {1}건 삭제",
       "en": "{0}: {1} deleted",
       "ctx": ""
@@ -1648,6 +1653,26 @@
     {
       "ko": "{0}: {1}은(는) 정수여야 합니다",
       "en": "{0}: {1} must be a whole number",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}: 기대보다 큼 ({1}/{2})",
+      "en": "{0}: larger than expected ({1}/{2})",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}: 다시 받아도 맞지 않음",
+      "en": "{0}: still doesn't match after downloading again",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}: 크기·해시 불일치",
+      "en": "{0}: size or hash mismatch",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}: 해시 불일치",
+      "en": "{0}: hash mismatch",
       "ctx": ""
     },
     {
@@ -3011,6 +3036,11 @@
       "ctx": ""
     },
     {
+      "ko": "리포에 없는 파일: {0}",
+      "en": "files not in the repository: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "릴리스 응답이 객체가 아닙니다(latest 엔드포인트인지 확인)",
       "en": "Release response isn't an object (check that it's the latest endpoint)",
       "ctx": ""
@@ -3651,16 +3681,6 @@
       "ctx": ""
     },
     {
-      "ko": "상태: [{0}/{1}] {2}",
-      "en": "Status: [{0}/{1}] {2}",
-      "ctx": ""
-    },
-    {
-      "ko": "상태: [{0}/{1}] 확인 중 — {2}",
-      "en": "Status: [{0}/{1}] verifying - {2}",
-      "ctx": ""
-    },
-    {
       "ko": "상태: {0}",
       "en": "Status: {0}",
       "ctx": ""
@@ -3696,18 +3716,28 @@
       "ctx": ""
     },
     {
+      "ko": "상태: 받는 중 ({0}/{1}번째 파일)",
+      "en": "Status: downloading (file {0} of {1})",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 받은 파일 확인 중...",
       "en": "Status: checking the downloaded file...",
       "ctx": ""
     },
     {
-      "ko": "상태: 받은 파일을 확인하지 못해 설치를 미뤘습니다 — 다시 받아 보세요",
-      "en": "Status: couldn't verify the downloaded file, so installation was postponed - try downloading again",
+      "ko": "상태: 받은 파일을 확인하지 못해 설치를 미뤘습니다 — 다시 받아 보세요. 계속되면 '자세히'를 확인하세요",
+      "en": "Status: couldn't verify the downloaded file, so installation was postponed - try downloading again. If it keeps happening, open Details",
       "ctx": ""
     },
     {
       "ko": "상태: 받은 파일이 올바르지 않습니다 — 다시 시도하세요",
       "en": "Status: the downloaded file is not valid - please try again",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 받을 버전을 확인하지 못했습니다 — 인터넷 연결을 확인하세요",
+      "en": "Status: couldn't check which version to download - check your internet connection",
       "ctx": ""
     },
     {
@@ -3718,11 +3748,6 @@
     {
       "ko": "상태: 받지 못했습니다 — 잠시 뒤 다시 시도하세요",
       "en": "Status: couldn't download - please try again in a moment",
-      "ctx": ""
-    },
-    {
-      "ko": "상태: 새 버전을 확인하지 못했습니다 — 인터넷 연결을 확인하세요",
-      "en": "Status: couldn't check for a new version - check your internet connection",
       "ctx": ""
     },
     {
@@ -3751,8 +3776,23 @@
       "ctx": ""
     },
     {
+      "ko": "상태: 압축 푸는 중...",
+      "en": "Status: unpacking...",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 압축 푸는 중... ({0}/{1})",
+      "en": "Status: unpacking... ({0}/{1})",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 압축 해제 중...",
       "en": "Status: extracting...",
+      "ctx": ""
+    },
+    {
+      "ko": "상태: 압축을 풀지 못했습니다 — 서버를 켤 때 다시 시도합니다",
+      "en": "Status: couldn't unpack - will retry when the server starts",
       "ctx": ""
     },
     {
@@ -3821,8 +3861,8 @@
       "ctx": ""
     },
     {
-      "ko": "상태: 지금 받을 수 있는 새 버전을 찾지 못했습니다 — 잠시 뒤 다시 시도하세요",
-      "en": "Status: no new version is available to download right now - please try again later",
+      "ko": "상태: 지금 받을 수 있는 버전을 찾지 못했습니다 — 잠시 뒤 다시 시도하세요",
+      "en": "Status: no version is available to download right now - please try again later",
       "ctx": ""
     },
     {
@@ -3861,18 +3901,8 @@
       "ctx": ""
     },
     {
-      "ko": "상태: 해제 실패 — 서버 시작 시 재시도됩니다",
-      "en": "Status: couldn't extract - will retry when the server starts",
-      "ctx": ""
-    },
-    {
-      "ko": "상태: 해제 중...",
-      "en": "Status: extracting...",
-      "ctx": ""
-    },
-    {
-      "ko": "상태: 해제 중... ({0}/{1})",
-      "en": "Status: extracting... ({0}/{1})",
+      "ko": "상태: 확인 중 ({0}/{1}번째 파일)",
+      "en": "Status: checking (file {0} of {1})",
       "ctx": ""
     },
     {
@@ -6413,6 +6443,11 @@
     {
       "ko": "필수 파일: {0}/{1}{2}",
       "en": "Required files: {0}/{1}{2}",
+      "ctx": ""
+    },
+    {
+      "ko": "필요 {0} 바이트, 남은 {1} 바이트",
+      "en": "{0} bytes needed, {1} bytes free",
       "ctx": ""
     },
     {

@@ -14,6 +14,7 @@ import pytest
 import Core.manager.download_http as dh
 import Core.manager.download_jobs as dl
 from Core.manager.download_jobs import ArchiveJob, BaseJob, HfRepoJob
+from Core.runtime.ui_text import ui_fields, ui_text, ui_value
 
 
 class FakeBus:
@@ -1101,32 +1102,87 @@ def test_unknown_failure_keeps_the_reason_in_tech_and_the_next_run_clears_it(tmp
     last = bus.events[-1][1]
     assert last["status_text"] == "상태: 받지 못했습니다 — 잠시 뒤 다시 시도하세요" and last["status_text_i18n"] is None
     assert last["error_code"] == "unknown" and last["tech"] == "ValueError: odd payload"
+    assert last["tech_i18n"] == {"tpl": "{0}: {1}", "args": ["ValueError", "odd payload"]}   # 남의 메시지는 원문 그대로 인자로
 
     job.already_installed = lambda: True
     job.run()
     last = bus.events[-1][1]
     assert last["status_text"] == "상태: 이미 설치됨" and last["status_text_i18n"] is None
-    assert last["tech"] is None
+    assert last["tech"] is None and last["tech_i18n"] is None
 
 
 def test_latest_release_failure_says_what_happened_and_keeps_the_reason_in_tech(tmp_path):
-    """최신 버전 확인 실패 — 우리 진단(RuntimeError: 릴리스에 자산 없음 등)은 "지금 받을 새 버전이 없다", 그 밖(네트워크)은
-    "확인하지 못했다 — 인터넷 연결"로 가른다. 사유 원문(CUDA 줄 이름 등)은 기본 화면 문구가 아니라 tech에 싣는다."""
-    from Core.runtime.ui_text import ui_text
-
+    """최신 버전 확인 실패 — 우리 진단(RuntimeError: 릴리스에 자산 없음 등)은 "지금 받을 수 있는 버전이 없다", 그 밖
+    (네트워크)은 "확인하지 못했다 — 인터넷 연결"로 가른다. 사유 원문(CUDA 줄 이름 등)은 기본 화면 문구가 아니라 tech에
+    싣는다 — 우리 진단은 템플릿째(tech_i18n) 실려 받는 쪽이 번역하고, 남의 예외 메시지(OSError)는 원문 그대로 인자로 간다."""
     def provider():
         raise RuntimeError(ui_text("이번 릴리즈({0})에 {1} 자산이 없습니다", "b1", "CUDA 13.3"))
     bus = FakeBus()
     ArchiveJob(bus=bus, key="L", save_dir=str(tmp_path), url_provider=provider).run()
     last = bus.events[-1][1]
-    assert last["status_text"] == "상태: 지금 받을 수 있는 새 버전을 찾지 못했습니다 — 잠시 뒤 다시 시도하세요"
+    assert last["status_text"] == "상태: 지금 받을 수 있는 버전을 찾지 못했습니다 — 잠시 뒤 다시 시도하세요"
     assert last["status_text_i18n"] is None
-    assert last["tech"] == "RuntimeError: 이번 릴리즈(b1)에 CUDA 13.3 자산이 없습니다"
+    assert last["tech_i18n"] == {"tpl": "{0}: {1}", "args": [
+        "RuntimeError", {"tpl": "이번 릴리즈({0})에 {1} 자산이 없습니다", "args": ["b1", "CUDA 13.3"]}]}
     job = ArchiveJob(bus=FakeBus(), key="N", save_dir=str(tmp_path),
                      url_provider=lambda: (_ for _ in ()).throw(OSError("dns")))
     job.run()
-    assert job.last["status_text"] == "상태: 새 버전을 확인하지 못했습니다 — 인터넷 연결을 확인하세요"
+    assert job.last["status_text"] == "상태: 받을 버전을 확인하지 못했습니다 — 인터넷 연결을 확인하세요"
     assert job.last["tech"] == "OSError: dns"
+    assert job.last["tech_i18n"] == {"tpl": "{0}: {1}", "args": ["OSError", "dns"]}
+
+
+def test_status_line_change_clears_the_previous_tech():
+    """tech(+tech_i18n)는 그 상태 줄의 원문 — tech 없이 상태 줄만 바꾸면 지우고, 진행률만 바꾸면 그대로 둔다. 평문 tech는
+    앞선 보고의 템플릿을 물려받지 않는다(병합 상태 last에 옛 tech_i18n이 남지 않게)."""
+    job = BaseJob(FakeBus(), "K")
+    job.report(**ui_fields("status_text", "상태: 연결 중..."), **ui_value("tech", ui_text("{0}: 해시 불일치", "a.bin")))
+    assert job.last["tech"] == "a.bin: 해시 불일치" and job.last["tech_i18n"]["tpl"] == "{0}: 해시 불일치"
+    job.report(pct=50)
+    assert job.last["tech"] == "a.bin: 해시 불일치"
+    job.report(tech="HTTP 404")
+    assert job.last["tech"] == "HTTP 404" and job.last["tech_i18n"] is None
+    job.report(**ui_fields("status_text", "상태: 다운로드 완료!"))
+    assert job.last["tech"] is None and job.last["tech_i18n"] is None
+
+
+def test_our_failure_details_reach_tech_as_templates(tmp_path, monkeypatch):
+    """받기 실패의 우리 설명(DownloadError — 해시 불일치·공간 부족)은 ui_text 템플릿이라 tech_i18n으로 번역된다."""
+    good = b"model-bytes" * 100
+    _fake_hf_meta(monkeypatch, {"m.onnx": (len(good), _sha256(b"other" * 220), "ptr")},
+                  _RangeServer({"m.onnx": good}))
+    job = HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path))
+    job.run()
+    assert job.last["tech"] == "verify_failed: m.onnx.part: 해시 불일치"
+    assert job.last["tech_i18n"] == {"tpl": "{0}: {1}", "args": [
+        "verify_failed", {"tpl": "{0}: 해시 불일치", "args": ["m.onnx.part"]}]}
+
+    _fake_hf(monkeypatch, {"model.gguf": 5 * 1024 ** 3}, _never)
+    monkeypatch.setattr(dl, "free_bytes", lambda path: 1024 ** 3)
+    job = HfRepoJob(bus=FakeBus(), key="Custom", repo_id="me/repo", save_dir=str(tmp_path / "full"))
+    job.run()
+    assert job.last["tech_i18n"]["args"][1] == {"tpl": "필요 {0} 바이트, 남은 {1} 바이트",
+                                                "args": [str(5 * 1024 ** 3), str(1024 ** 3)]}
+
+
+def test_file_status_lines_count_files_and_keep_the_name_in_tech(tmp_path, monkeypatch):
+    """여러 파일을 받거나 확인하는 상태 줄은 'n번째 파일'만 말하고, 파일 이름(.gguf 등)은 tech('▸ 자세히')로 싣는다.
+    끝난 상태 줄에는 옛 파일 이름이 남지 않는다."""
+    bus = FakeBus()
+    _fake_hf(monkeypatch, {"a.gguf": 3, "b.gguf": 3}, lambda url, headers=None: _Resp(b"abc"))
+    HfRepoJob(bus=bus, key="Custom", repo_id="me/repo", save_dir=str(tmp_path)).run()
+    lines = [(p["status_text"], p["tech"]) for _, p in bus.events]
+    assert ("상태: 받는 중 (1/2번째 파일)", "a.gguf") in lines and ("상태: 받는 중 (2/2번째 파일)", "b.gguf") in lines
+    assert not any("gguf" in text for text, _ in lines)
+    assert lines[-1] == ("상태: 다운로드 완료!", None)
+
+    good = b"g" * 64
+    (tmp_path / "kept" / "Custom").mkdir(parents=True)
+    (tmp_path / "kept" / "Custom" / "m.gguf").write_bytes(good)
+    _fake_hf_meta(monkeypatch, {"m.gguf": (len(good), _sha256(good), "ptr")}, _never)
+    bus = FakeBus()
+    HfRepoJob(bus=bus, key="Custom", repo_id="me/repo", save_dir=str(tmp_path / "kept")).run()
+    assert ("상태: 확인 중 (1/1번째 파일)", "m.gguf") in [(p["status_text"], p["tech"]) for _, p in bus.events]
 
 
 def test_archive_job_midstream_error_leaves_retryable_state(tmp_path, monkeypatch):
