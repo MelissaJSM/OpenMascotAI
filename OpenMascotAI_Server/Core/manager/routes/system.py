@@ -3,9 +3,9 @@
 # 상태 조회·서버 제어·파일 선택기·LLM 모델 목록·미적용 변경 보고·종료 (Core/manager/app.py에서 분리).
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. /api/state는 웹 첫 로드·재연결 시 한 번 읽는 전체 스냅샷
 # (이후 갱신은 WS status/download_progress/update_status로), start/stop/restart는 헤더 버튼, shutdown은 기동 스크립트가
-# ctx.shutdown_event로 앱을 닫게 하는 유일한 경로. /api/state는 라이브러리 행별 설치 여부·용량(downloads[*].installed·
-# size_bytes·available)과 DB 열기 실패 사유(db_error — 원문은 db_error_tech)·포트 충돌(port_conflicts)·자비스 컨텍스트
-# 하한(jarvis_context)도 싣는다.
+# ctx.shutdown_event로 앱을 닫게 하는 유일한 경로. /api/state는 다운로드 탭 행별 설치 여부·용량(downloads[*].installed·
+# size_bytes·available)·대화 엔진 새 버전(llama_update)과 DB 열기 실패 사유(db_error — 원문은 db_error_tech)·포트 충돌(port_conflicts)·
+# 자비스 컨텍스트 하한(jarvis_context)도 싣는다.
 # 모니터링 탭이 자주 부르는 가벼운 조회 둘 — /api/setup-check(첫 실행 카드·[시작] 확인창의 준비 점검, GPU 재열거 없음)와
 # /api/server/runtime(클라이언트 연결 수·올라간 모델·컨텍스트·포트 충돌, GPU·디스크를 만지지 않는다).
 # EN: /api/state (full snapshot for the web UI incl. per-row install state, the DB open-failure reason, port
@@ -89,6 +89,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             "gpu": ctx.gpu_payload(infos),
             "llama_installed_build": builds["vulkan"],     # 기존 호환 (Vulkan)
             "llama_installed_builds": builds,
+            # 기동 점검이 찾은 llama.cpp 최신 빌드와 줄별 '새 버전 있음' — 다운로드 탭 대화 엔진 두 줄(스펙 2026-10-13 control-panel-ui §4-3)
+            "llama_update": downloads.llama_update_payload(builds),
             # cuda_supported/cuda_availability/llama_installed_builds는 LLM 탭 백엔드
             # 드롭다운과 라이브러리 탭 CUDA 행 표시용 (스펙 2026-09-07 §5-2·§5-3).
             "cuda_supported": platform.system() == "Windows",

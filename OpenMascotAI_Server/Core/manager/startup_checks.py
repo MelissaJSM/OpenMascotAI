@@ -7,9 +7,12 @@
 # 필수 파일 점검은 홈의 '처음 설정'·자동 시작과 같은 기준(readiness.required_essentials)으로 센다 — API 모드는 그 모드에 필요한
 # 것만 요약에 넣고, 쓰지 않는 항목이 빠졌으면 경고가 아니라 정보 줄로 남긴다(검토 S10 후속).
 # app.create_app()의 startup 훅이 워커 스레드에서 세 함수를 순서대로 부른다(필수 파일 → llama.cpp → 서버 자체).
+# llama.cpp 확인은 찾은 최신 빌드를 돌려준다 — app.py가 다운로드 매니저에 기억시켜 다운로드 탭 대화 엔진 줄의 '새 버전 있음'이 된다
+# (/api/state.llama_update, 스펙 2026-10-13 control-panel-ui §4-3). 로그 줄은 고급('기록·진단' 서버 기록)에 그대로 남는다.
 # EN: One-shot startup checks for the management server — essential-file status, newer llama.cpp
 #     release, newer server release. Run on a worker thread from app.py's startup hook; results go
-#     to the logger only (and thus to the web log panel), and no failure ever propagates.
+#     to the logger only (and thus to the web log panel), and no failure ever propagates. The llama.cpp
+#     check also returns the latest build it saw, which feeds the Downloads tab's "update available" state.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import os
@@ -86,18 +89,19 @@ def log_essential_check(gpus=None) -> None:
         logger.exception("[필수 파일] 기동 점검 실패 (기동은 계속합니다)")
 
 
-def log_llamacpp_update_check() -> None:
-    """(워커 스레드) 최신 릴리즈 조회 → 설치본과 비교해 로그로 안내.
+def log_llamacpp_update_check() -> str | None:
+    """(워커 스레드) 최신 릴리즈 조회 → 설치본과 비교해 로그로 안내하고, 찾은 최신 빌드(예 "b10950")를 돌려준다.
 
     logger 호출은 BusLogHandler가 스레드 안전한 EventBus.publish로 넘기므로
-    워커 스레드에서 안전하다. 어떤 실패도 밖으로 전파하지 않는다.
+    워커 스레드에서 안전하다. 어떤 실패도 밖으로 전파하지 않는다 — 조회에 실패하면 None, 설치본 비교가 터져도
+    조회한 빌드는 돌려준다(app.py가 DownloadManager.remember_llama_latest로 넘긴다 — 다운로드 탭 '새 버전 있음').
     """
     try:
         latest = releases.fetch_latest_release()
     except Exception as e:
         logger.info(f"[업데이트] llama.cpp 업데이트 확인 실패 — "
                     f"오프라인이면 무시하세요 ({type(e).__name__})")
-        return
+        return None
     try:
         system = platform.system()
         check_system = system if system == "Windows" else "Linux"  # essential_check와 동일 규칙
@@ -135,6 +139,7 @@ def log_llamacpp_update_check() -> None:
                            f"[업데이트] llama.cpp ({label}) 최신 버전입니다 ({installed.build}){note}")
     except Exception:
         logger.exception("[업데이트] llama.cpp 업데이트 확인 중 오류")
+    return getattr(latest, "build", None)
 
 
 def _installed_label(backend, installed) -> str:

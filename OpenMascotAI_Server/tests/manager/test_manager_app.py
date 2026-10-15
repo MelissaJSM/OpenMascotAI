@@ -2210,3 +2210,62 @@ def test_server_runtime_in_api_mode_skips_the_health_probe(tmp_path, monkeypatch
     assert body["model"] == "gpt-x" and body["context"] == 64000
     assert any(u.endswith("/hb/state") for u in urls)
     assert not any(u.endswith("/health") for u in urls)
+
+
+# ── 다운로드 탭 대화 엔진 '새 버전 있음'(스펙 2026-10-13 control-panel-ui §4-3) ─────────────────────────────────
+def test_llamacpp_update_check_returns_the_latest_build(monkeypatch):
+    """기동 점검은 찾은 최신 빌드를 돌려준다(다운로드 탭 '새 버전 있음'의 재료) — 조회에 실패하면 None, 설치본 비교가 터져도
+    조회한 빌드는 준다."""
+    from types import SimpleNamespace
+
+    from Core.manager import startup_checks
+
+    monkeypatch.setattr(startup_checks.releases, "fetch_latest_release", lambda: SimpleNamespace(build="b9999"))
+    monkeypatch.setattr(startup_checks.binaries, "find_installed",
+                        lambda d, s, backend: SimpleNamespace(build="b1000", exe_path="x"))
+    assert startup_checks.log_llamacpp_update_check() == "b9999"
+
+    def boom(d, s, backend):
+        raise RuntimeError("scan exploded")
+    monkeypatch.setattr(startup_checks.binaries, "find_installed", boom)
+    assert startup_checks.log_llamacpp_update_check() == "b9999"
+
+    def offline():
+        raise OSError("offline")
+    monkeypatch.setattr(startup_checks.releases, "fetch_latest_release", offline)
+    assert startup_checks.log_llamacpp_update_check() is None
+
+
+def test_state_reports_llama_update_for_engine_rows(tmp_path, monkeypatch):
+    """/api/state.llama_update — 기동 점검 전에는 checked False, 기억한 최신 빌드보다 설치 빌드가 낮은 줄만 True(설치 안 됨·번호를
+    읽지 못함은 False). 설치본은 요청 때마다 다시 보므로 [업데이트]로 새로 받으면 꺼진다."""
+    with make_client(tmp_path, monkeypatch) as c:
+        body = c.get("/api/state").json()
+        assert body["llama_update"] == {"checked": False, "latest": None, "vulkan": False, "cuda": False}
+        downloads = c.app.state.downloads
+        downloads.remember_llama_latest("b9999")
+        monkeypatch.setattr(downloads, "llama_installed_builds",
+                            lambda: {"vulkan": "b1000", "cuda": "weird", "cuda_version": "13.3"})
+        body = c.get("/api/state").json()
+        assert body["llama_update"] == {"checked": True, "latest": "b9999", "vulkan": True, "cuda": False}
+        monkeypatch.setattr(downloads, "llama_installed_builds",
+                            lambda: {"vulkan": "b9999", "cuda": None, "cuda_version": ""})
+        assert c.get("/api/state").json()["llama_update"]["vulkan"] is False
+        downloads.remember_llama_latest(None)               # 조회 실패 — 점검은 끝났지만 비교할 빌드가 없다
+        assert c.get("/api/state").json()["llama_update"] == {"checked": True, "latest": None, "vulkan": False, "cuda": False}
+
+
+def test_startup_checks_hand_the_latest_llama_build_to_the_download_rows(tmp_path, monkeypatch):
+    """실제 기동 경로(app.py 기동 점검 스레드) — llama.cpp 확인이 돌려준 최신 빌드를 다운로드 매니저가 기억한다(/api/state.llama_update)."""
+    import threading
+
+    from Core.manager import autostart, startup_checks
+    app = _startup_app(tmp_path, monkeypatch)
+    monkeypatch.setattr(startup_checks, "log_llamacpp_update_check", lambda: "b1234")
+    monkeypatch.setattr(autostart, "maybe_auto_start", lambda *a, **kw: None)
+    with TestClient(app, base_url=PANEL_BASE_URL) as c:
+        for t in threading.enumerate():
+            if t.name == "manager-startup-checks":
+                t.join(timeout=5)
+        assert c.get("/api/state").json()["llama_update"]["latest"] == "b1234"
+    _join_maintenance()

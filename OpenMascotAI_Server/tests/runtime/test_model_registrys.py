@@ -178,7 +178,9 @@ def test_lora_items_payload_has_title_and_tooltip_from_rule():
     assert "hiyori-gemma4_31b.lora.gguf" in last["tooltip"]
     assert "(미업로드)" in last["tooltip"]            # LORA_REPOS가 비어 있는 동안
     assert "{캐릭터}-{모델키 소문자}.lora.gguf" in last["tooltip"]
-    assert set(payload[0]) == {"key", "title", "title_i18n", "tooltip", "tooltip_i18n", "character", "file"}
+    assert set(payload[0]) == {"key", "title", "title_i18n", "tooltip", "tooltip_i18n", "character", "file", "model"}
+    # 짝이 되는 대화 모델의 다운로드 키 — 다운로드 탭이 캐릭터별로 묶은 줄에 그 모델의 쉬운 이름을 붙인다(스펙 2026-10-13 control-panel-ui §4-3)
+    assert [p["model"] for p in payload[:5]] == _QAT_KEYS and [p["model"] for p in payload[5:]] == _QAT_KEYS
     # 받은 파일을 캐릭터 이름으로 보이는 재료(웹 js/lora_names.js — 스펙 2026-10-13 control-panel-ui §4-1·§8): 규칙 이름과 캐릭터 이름
     assert (payload[0]["character"], payload[0]["file"]) == ("루시아", "lucia-gemma4_e2b.lora.gguf")
     assert (last["character"], last["file"]) == ("히요리", "hiyori-gemma4_31b.lora.gguf")

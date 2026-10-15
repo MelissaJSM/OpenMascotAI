@@ -278,7 +278,9 @@ def lora_items_payload() -> list:
     """관리 UI(/api/state.lora_items)가 행을 그릴 재료 — 키·제목·툴팁을 서버가 만든다
     (JS에 파일명 규칙을 중복 기재하지 않는다). 순서는 build_lora_items와 같다.
     character(캐릭터 이름 — 번역하지 않는 값)·file(받으면 저장되는 규칙 이름)은 읽기 전용 덧붙임 — 대화 모델 탭의 캐릭터 말투(LoRA)
-    드롭다운과 홈 정보 줄이 받은 파일을 캐릭터 이름으로 보인다(웹 js/lora_names.js, 스펙 2026-10-13 control-panel-ui §4-1·§8)."""
+    드롭다운과 홈 정보 줄이 받은 파일을 캐릭터 이름으로 보인다(웹 js/lora_names.js, 스펙 2026-10-13 control-panel-ui §4-1·§8).
+    model(짝이 되는 대화 모델의 다운로드 키 — Gemma4_31b 등)도 읽기 전용 — 다운로드 탭이 캐릭터별로 묶은 줄에 그 모델의 쉬운 이름을
+    붙인다(웹 tabs/library/catalog.js, 같은 스펙 §4-3)."""
     out = []
     for (character, label, size_key), item in zip(_lora_pairs(), build_lora_items()):
         repo = item.source or ui_text("(미업로드)")
@@ -289,5 +291,6 @@ def lora_items_payload() -> list:
                         size_key, item.files[0], repo, ui_text("{캐릭터}-{모델키 소문자}.lora.gguf")),
             "character": label,
             "file": item.files[0],
+            "model": size_key,
         })
     return out

@@ -3,7 +3,7 @@
 # 다운로드 매니저 + 설치 판정 (잡 클래스는 download_jobs.py, HTTP 헬퍼는 download_http.py로 분리).
 # 잡은 워커 스레드에서 동기로 돌고, 진행 상황은 이벤트 버스로만 보고한다.
 # app.create_app()이 DownloadManager를 하나 만들어 ManagerContext.downloads로 넘기고,
-# routes/downloads.py(기동·취소·일괄)와 routes/system.py(/api/state의 설치 빌드·CUDA 행·행별 설치 여부)가 쓴다.
+# routes/downloads.py(기동·취소·일괄)와 routes/system.py(/api/state의 설치 빌드·CUDA 행·행별 설치 여부·llama.cpp 새 버전)가 쓴다.
 # 사용자 [취소]와 패널 종료 취소를 가른다 — 종료는 받다 만 .part를 남겨 다음에 이어받는다(보고서 D17).
 # EN: DownloadManager — builds one job per registry item (models, essential files, ASR 1.7B, LoRA),
 #     resolves llama.cpp releases at click time and reports installed builds. Jobs run synchronously
@@ -92,6 +92,9 @@ class DownloadManager:
         self.bus = bus
         self.save_dir = save_dir
         self.jobs: dict[str, BaseJob] = {}
+        # 기동 점검(startup_checks.log_llamacpp_update_check)이 찾은 llama.cpp 최신 빌드 — 다운로드 탭 '새 버전 있음'(llama_update_payload)
+        self._llama_checked = False
+        self._llama_latest: str | None = None
 
         reg = build_default_registry()
         for key in reg.items:
@@ -347,6 +350,27 @@ class DownloadManager:
         return {"enabled": bool(item.enabled),
                 **ui_value("reason", item.disabled_reason),     # 사유 템플릿(reason_i18n) — library.js tMsg
                 "version": backends.cuda_line_text(item.cuda_version) if item.cuda_version else ""}
+
+    def remember_llama_latest(self, build) -> None:
+        """기동 점검이 찾은 llama.cpp 최신 빌드(예 "b10950", 조회 실패면 None)를 기억한다 — app.py의 기동 점검 스레드가 부른다."""
+        self._llama_latest = build if isinstance(build, str) and build else None
+        self._llama_checked = True
+
+    def llama_update_payload(self, builds: dict) -> dict:
+        """다운로드 탭 대화 엔진 두 줄의 '새 버전 있음'(스펙 2026-10-13 control-panel-ui §4-3) — {"checked", "latest", "vulkan", "cuda"}.
+
+        checked: 기동 점검이 끝났는가(웹은 아직이면 탭을 열 때 다시 읽는다). vulkan·cuda: 설치된 빌드(builds — llama_installed_builds)가
+        최신보다 낮은가 — 설치하지 않았거나 빌드 번호를 읽지 못하면 False. 설치본을 요청 때 다시 보므로 [업데이트]로 새로 받으면 꺼진다.
+        """
+        newest = releases.build_number(self._llama_latest) if self._llama_latest else None
+
+        def older(build) -> bool:
+            """설치 빌드가 최신보다 낮은가 — 둘 다 번호를 읽을 수 있을 때만."""
+            current = releases.build_number(build) if isinstance(build, str) and build else None
+            return newest is not None and current is not None and newest > current
+
+        return {"checked": self._llama_checked, "latest": self._llama_latest,
+                "vulkan": older((builds or {}).get("vulkan")), "cuda": older((builds or {}).get("cuda"))}
 
     def get(self, key: str) -> BaseJob | None:
         """키에 해당하는 잡(없으면 None) — 라우트가 기동 전 존재 확인과 run() 호출에 쓴다."""

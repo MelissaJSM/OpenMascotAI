@@ -290,7 +290,8 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
             autostart.maybe_auto_start(supervisor, downloads, _schedule_auto_start)
         except Exception:
             logger.exception("[자동 시작] 판정 중 오류 — 서버는 홈의 [시작]으로 켜세요")
-        startup_checks.log_llamacpp_update_check()
+        # 찾은 최신 빌드는 다운로드 매니저가 기억한다 — 다운로드 탭 대화 엔진 줄의 '새 버전 있음'(/api/state.llama_update)
+        downloads.remember_llama_latest(startup_checks.log_llamacpp_update_check())
         startup_checks.log_server_update_check(update_service)
 
     def _startup_maintenance():
