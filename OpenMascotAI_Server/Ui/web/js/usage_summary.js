@@ -17,12 +17,13 @@ export function fetchUsage(range) {
 /**
  * 응답 하나의 요약 — {usd: 추정 금액(달러, 모르면 null), calls: 호출 수}. 서버는 기록이 없으면 금액을 null로 주므로, 입력·출력 단가가
  * 둘 다 있고 호출이 0번이면 0달러로 본다(단가가 없으면 null 그대로 — 부르는 쪽이 호출 횟수를 보인다). 금액이 숫자가 아니면
- * (NaN·무한대·글자) 모르는 값이라 null이다.
+ * (NaN·무한대·글자) 모르는 값이라 null이다. 호출 수가 숫자가 아니면 0으로 본다(서버는 정수만 보내지만 "NaN회"가 보이지 않게).
  */
 export function costSummary(data) {
   const totals = (data && data.totals) || {};
   const cost = (data && data.cost) || {};
-  const calls = Number(totals.calls || 0);
+  let calls = Number(totals.calls || 0);
+  if (!Number.isFinite(calls)) calls = 0;                     // 글자·NaN·무한대 — 호출 수를 모르면 0
   const priced = Number(cost.input_per_m) > 0 && Number(cost.output_per_m) > 0;
   let usd = cost.estimated_usd === null || cost.estimated_usd === undefined ? null : Number(cost.estimated_usd);
   if (usd !== null && !Number.isFinite(usd)) usd = null;      // NaN·무한대는 금액을 모르는 것

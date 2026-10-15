@@ -11,17 +11,18 @@
 // 이 페이지 동안만) ④를 뺀 다섯 단계를 다 마칠 때까지 홈 맨 위에 남는다 — 다 마치면 저절로 접히고(숨김) 그 기억도 지운다. [닫기]는 이 창
 // 세션 동안만 닫는다(같은 방식으로 기억). 접히거나 닫혀 있으면 홈 맨 아래 "처음 설정 다시 보기"가 다시 연다(다시 연 카드는 다 마쳐도
 // [닫기] 전까지 남는다). 예전의 영구 숨김(localStorage oma.setupCardClosed)은 읽지 않고 지운다.
-// 포커스: [닫기]를 누르면 부르는 쪽이 준 focusStatus()로 상태 카드 틀에, 다시 열면 카드 틀에 둔다 — 누른 버튼이 숨으면 포커스가 body로 떨어져
-// 키보드 사용자가 맨 위부터 다시 탭해야 한다. 카드가 포커스를 든 채 저절로 접혀도 같다.
+// 포커스: [닫기]를 누르면 부르는 쪽이 준 focusStatus()로 상태 카드 틀에(카드가 포커스를 든 채 숨으면 paint가 옮긴다 — 저절로 접힐
+// 때도 같다), 다시 열면 카드 틀에 둔다 — 누른 버튼이 숨으면 포커스가 body로 떨어져 키보드 사용자가 맨 위부터 다시 탭해야 한다.
+// ⑤ [시작]이 포커스를 든 채 꺼져도(서버가 켜지는 순간) 먼저 상태 카드 틀로 옮긴다.
 // 다시 그리기: render는 5초 실행 정보 갱신·상태 틀·설정 다시 읽기마다 불린다 — 안 바뀐 단계와 '▸ 자세히'는 건드리지 않는다(끌어 잡은 글자
 // 선택·펼침·화면 낭독기 위치가 풀리지 않게 — status_card.js의 shownReasonDetail·renderInfo와 같은 방식).
 // 그리기·배선만 한다 — 준비 점검(GET /api/setup-check)·서버 상태·연결 기기·저장된 설정은 tabs/monitoring.js가 render(view)로 준다.
 // 서버 문구(대화 모델 문제·판정 원문)는 tMsg, 사용자 데이터(모델 이름)는 data-user-text 칸에 textContent로만.
-// EN: Home "First-time setup" card — six steps in an <ol>, each with a text status chip (Done / Up next / Waiting / Optional) and a jump
+// EN: Home "First-time setup" card — six steps in an <ol>, each with a text status chip (done / up next / waiting / optional) and a jump
 //     button; shows itself while steps 1–3 were seen incomplete (remembered for the window session), folds away when everything is
 //     done, [Close] hides it for this browser session and the "Show first-time setup again" link at the bottom reopens it. Focus moves to
-//     the status card after [Close] and to the card after reopening; unchanged steps and the Details fold are not redrawn on the
-//     5-second refreshes, so a text selection survives.
+//     the status card after [Close] (and when step 5's focused [Start] gets disabled) and to the card after reopening; unchanged steps
+//     and the Details fold are not redrawn on the 5-second refreshes, so a text selection survives.
 // ──────────────────────────────────────────────────────────────────────────────
 import { fillMore, moreHtml } from "../../details.js";
 import { pageUrl } from "../../docs.js";
@@ -91,8 +92,8 @@ export function reopenHtml() {
     </div>`;
 }
 
-/** 버튼을 배선한다. opts.onStart() — ⑤ [시작](tabs/monitoring.js의 시작 — 준비 점검 확인 창 포함), opts.focusStatus() — [닫기] 뒤 포커스를
- *  둘 상태 카드 틀(status_card.js focusCard). 부팅 때 한 번. */
+/** 버튼을 배선한다. opts.onStart() — ⑤ [시작](tabs/monitoring.js의 시작 — 준비 점검 확인 창 포함), opts.focusStatus() — 카드가 포커스를
+ *  든 채 숨거나([닫기]·저절로 접힘) ⑤ [시작]이 포커스를 든 채 꺼질 때 포커스를 둘 상태 카드 틀(status_card.js focusCard). 부팅 때 한 번. */
 export function init(opts = {}) {
   if (typeof opts.onStart === "function") onStart = opts.onStart;
   if (typeof opts.focusStatus === "function") focusStatus = opts.focusStatus;
@@ -103,11 +104,11 @@ export function init(opts = {}) {
     if (go) goTab(go.dataset.go);
   });
   document.getElementById("mon-setup-start").addEventListener("click", () => onStart());
+  // 누른 [닫기]가 카드와 함께 숨는다 — 포커스는 paint가 상태 카드 틀로 옮긴다([닫기]는 카드 안이라 숨기기 전에 포커스를 든 것으로 본다)
   document.getElementById("mon-setup-close").addEventListener("click", () => {
     reopened = false;
     setFlag(CLOSED_KEY, true);
     paint();
-    focusStatus();   // 누른 [닫기]가 카드와 함께 숨는다 — 포커스를 body로 떨어뜨리지 않고 상태 카드 틀로
   });
   document.getElementById("mon-setup-reopen-btn").addEventListener("click", () => {
     reopened = true;
@@ -178,14 +179,15 @@ function paint() {
   card.hidden = isClosed() || !(reopened || (seen && !allDone));
   reopen.hidden = !card.hidden;
   if (card.hidden) {
-    if (hadFocus) focusStatus();              // 포커스를 든 채 접혔다(저절로 접힘) — 상태 카드 틀로
+    if (hadFocus) focusStatus();              // 포커스를 든 채 숨었다([닫기]·저절로 접힘) — 상태 카드 틀로
     return;
   }
   let current = null;                        // 할 차례 = 순서대로 처음 덜 된 단계(선택 단계는 세지 않는다)
   for (const s of STEPS) {
     const step = steps[s.id];
     if (!current && !s.optional && !step.done) current = s.id;
-    const state = step.done ? t("완료") : s.optional ? t("선택", { ctx: "처음 설정 단계" })
+    // 칩 글 — '완료'·'선택'은 다른 곳의 같은 원문(영어 Done·Select)과 따로 옮긴다(영어 칩은 모두 소문자: done·optional·up next·waiting)
+    const state = step.done ? t("완료", { ctx: "처음 설정 단계" }) : s.optional ? t("선택", { ctx: "처음 설정 단계" })
       : current === s.id ? t("할 차례") : t("대기");
     paintStep(s, step, state, current === s.id);
   }
@@ -274,8 +276,12 @@ function paintModelExtra(v, step) {
   }
 }
 
-/** ⑤ [시작] — ①·②가 끝났고 서버가 꺼져 있을 때만 누를 수 있다(스펙 §3-2). */
+/** ⑤ [시작] — ①·②가 끝났고 서버가 꺼져 있을 때만 누를 수 있다(스펙 §3-2). 키보드로 누른 [시작]이 포커스를 든 채 꺼지면(서버가
+ *  켜지는 순간) 포커스가 body로 떨어진다 — 끄기 전에 상태 카드 틀로 옮긴다(숨을 때의 paint 안전장치와 같은 꼴). */
 function paintStart(v, steps) {
   const btn = document.getElementById("mon-setup-start");
-  if (btn) btn.disabled = !(steps.files.done && steps.model.done) || Boolean(v.running);
+  if (!btn) return;
+  const off = !(steps.files.done && steps.model.done) || Boolean(v.running);
+  if (off && document.activeElement === btn) focusStatus();
+  btn.disabled = off;
 }

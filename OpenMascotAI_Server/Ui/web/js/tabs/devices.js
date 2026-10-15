@@ -2,8 +2,8 @@
 // Ui/web/js/tabs/devices.js
 // '기기 연결' 탭(스펙 2026-10-13 control-panel-ui §2·§4-4) — 모니터링 탭에서 옮겨 온 "다른 기기에서 접속" 카드(devices/remote.js —
 // 허용 토글·두 바인드 주소는 [설정 적용], 접속 토큰은 바로)와 '연결된 기기' 카드(GET /api/server/runtime의 client_list — 이 탭이
-// 보이는 동안 5초마다, 탭을 열 때·가려졌던 창이 다시 보일 때 바로 읽는다. 첫 응답 전엔 빈 칸. 홈의 "접속:" 줄과 같은 자료·같은
-// 표시 규칙 client_list.js).
+// 보이는 동안 5초마다, 탭을 열 때·가려졌던 창이 다시 보일 때 바로 읽는다. 첫 응답 전엔 빈 칸. 홈 상태 카드의 "연결된 캐릭터 앱:" 줄과
+// 같은 자료·같은 표시 규칙 client_list.js).
 // 기기 이름은 기기가 보낸 글이라 textContent·title로만 넣고 data-user-text를 붙인다(기본 화면 글 검사에서 뺀다 — 같은 스펙 §9-1).
 // main.js가 init·applyConfig·collectConfig·validateConfig·onSaved를 부른다(설정 키는 다른 기기 접속 몫 — ALLOW_REMOTE·두 주소).
 // EN: "Devices" tab — the remote-access card (moved from monitoring; Apply-saved toggle and addresses, instant

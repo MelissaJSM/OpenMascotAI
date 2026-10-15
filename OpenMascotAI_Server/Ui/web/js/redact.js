@@ -4,7 +4,7 @@
 // 예외 근거 줄이 그대로 실려 Windows 사용자 이름(C:\Users\이름)·리눅스/macOS 홈(/home/이름, /Users/이름)이 새던 것을 막는다.
 // 경로의 나머지(설치 폴더·파일 이름)는 그대로 둔다 — 문의를 받는 쪽은 어느 파일이 문제인지 봐야 한다.
 // 순수 모듈(DOM·import 없음)이라 어느 모듈이든 쓸 수 있다. 규칙(USER_DIR_PATTERNS)은 정적 테스트가 서버 코드로 만든 실제
-// [진단] 줄 표본에 같은 글자 그대로 돌려 본다. 부르는 곳: tabs/monitoring.js(진단 정보 글).
+// [진단] 줄 표본에 같은 글자 그대로 돌려 본다. 부르는 곳: tabs/monitoring/diag_copy.js(진단 정보 글).
 // EN: Masks the user-folder name in text meant for support requests — Windows C:\Users\<name> (slash and doubled-
 //     backslash forms included) and POSIX /home/<name>, /Users/<name> — keeping the rest of each path. Pure (no DOM, no
 //     imports); the static test runs these exact patterns over diagnosis lines produced by the server code.

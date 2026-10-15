@@ -4,12 +4,14 @@
 // '기록·진단' 탭 GPU 사용량 카드(tabs/logs/usage.js — 사용률·MB·부하)와 홈 상태 카드의 그래픽카드 메모리 줄(tabs/monitoring/
 // resources.js — GB, 부하 없음)이 함께 쓴다. 부르는 곳마다 meter를 하나씩 만든다 — 그릴 자리·id 접두사·구성 서명(구성이 바뀐 틱에만
 // 행을 다시 만든다 — gpu_util.listSignature)·만든 줄의 요소를 meter가 따로 가진다(고정 id·모듈 상태 하나로는 두 곳에 못 그린다).
-// 틱마다 전역 id로 줄을 다시 찾지 않고 줄을 만들 때 받아 둔 요소를 그대로 고친다. 막대에는 이름 칸을 가리키는 aria-labelledby를 달아
-// 화면 낭독기가 어느 카드의 막대인지 읽게 한다(알림 영역은 두지 않는다 — 1초마다 바뀌는 값이다).
+// 틱마다 전역 id로 줄을 다시 찾지 않고 줄을 만들 때 받아 둔 요소를 그대로 고친다. 막대에는 이름 칸을 가리키는 aria-labelledby와
+// 오른쪽 글(사용량 표기 — "사용 5.2 / 24.0GB" 등)을 가리키는 aria-describedby를 달아 화면 낭독기가 어느 카드의 막대인지와 그 값을 글로
+// 함께 읽게 한다(알림 영역은 두지 않는다 — 1초마다 바뀌는 값이다).
 // GPU 이름·조회 실패 사유는 드라이버 값이라 textContent로만 넣는다. 탭 모듈을 import하지 않는다.
 // EN: Shared per-GPU rows (name, text, bar, optional load) for the logs tab's GPU usage card and the home's graphics-memory
 //     lines. Each caller owns one meter (its container, id prefix, rebuild signature and the row elements it built, so a tick
-//     never looks rows up by global id). Each bar is labelled by its name span (aria-labelledby); no live region.
+//     never looks rows up by global id). Each bar is labelled by its name span (aria-labelledby) and described by its usage
+//     text (aria-describedby); no live region.
 // ──────────────────────────────────────────────────────────────────────────────
 import { gpuLabel, listSignature, usagePercent } from "./gpu_util.js";
 import { t, tMsg } from "./i18n.js";
@@ -53,7 +55,7 @@ export function createGpuMeter(body, opts) {
 /**
  * 줄을 새로 만들고 갱신에 쓸 요소를 돌려준다 — [{bar, text, load}] (load는 부하 칸이 없으면 null). 카드가 없으면
  * opts.empty(error) 글 한 줄만 그리고 []. 요소 id는 그대로 단다(`-name-`·`-bar-`·`-pct-`·`-load-`), 막대(progress)는
- * aria-labelledby로 이름 칸을 가리킨다.
+ * aria-labelledby로 이름 칸을, aria-describedby로 오른쪽 글(사용량 표기)을 가리킨다.
  */
 function buildRows(body, list, error, opts) {
   body.replaceChildren();
@@ -90,6 +92,7 @@ function buildRows(body, list, error, opts) {
     const bar = document.createElement("progress");
     bar.id = `${opts.idPrefix}-bar-${i}`;
     bar.setAttribute("aria-labelledby", name.id);     // 막대의 이름표 = 이름 칸 — 화면 낭독기가 카드 이름과 함께 읽는다
+    bar.setAttribute("aria-describedby", text.id);    // 설명 = 오른쪽 글(사용량 표기) — 막대의 퍼센트만이 아니라 "사용 5.2 / 24.0GB"도 읽는다
     bar.max = 100;
     bar.value = 0;
     row.append(head, bar);

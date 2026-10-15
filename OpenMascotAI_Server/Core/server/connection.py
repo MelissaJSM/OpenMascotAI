@@ -1,7 +1,8 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/connection.py
 # WebSocket 연결 수명 관리(등록/해제/하트비트)와 클라이언트별 관찰 상태 저장소.
-# 접속별 정보(기기 이름·종류·접속 IP·접속 시각)도 여기 둔다 — /hb/state clients → 관리 패널 "접속:" 줄(스펙 2026-10-13 §5).
+# 접속별 정보(기기 이름·종류·접속 IP·접속 시각)도 여기 둔다 — /hb/state clients → 관리 패널 홈의 "연결된 캐릭터 앱:" 줄·
+# '기기 연결' 탭(스펙 2026-10-13 §5).
 # app.websocket_endpoint가 manager.connect, ws_loop.run_connection의 finally가 manager.disconnect를 부른다.
 # heartbeat_loop는 app.lifespan이 태스크로 띄운다. client_states는 Core/observe/handler가 읽고 쓴다.
 # EN: ConnectionManager (accept/register/close + 1 Hz server_ping heartbeat with a 60 s timeout), per-connection info

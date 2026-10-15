@@ -729,7 +729,7 @@ details.advanced .adv-group > h4 { margin-bottom: 6px; }
 .lib-badge.pending { color: var(--muted); }
 .lib-size:empty { display: none; }
 
-/* ── 탭: 홈(모니터링) — 시작하기 카드·DB 카드·실행 정보(보고서 U8·U20) ─────────────── */
+/* ── 탭: 홈(모니터링) — '처음 설정'·상태 카드(연결된 캐릭터 앱 줄·자원 줄)·'바로 저장' 표시·'문제' 카드·'▸ 자세히'(보고서 U8·U20) ── */
 /* '처음 설정'(tabs/monitoring/setup_card.js, 스펙 §3-2) — 단계 목록(<ol role="list">)의 한 칸(<li>) = 머리 줄(번호·이름·상태 글 칩·안내 글·버튼) + ②의 덧붙임 */
 .setup-steps { margin: 4px 0 0; padding: 0; list-style: none; }   /* 번호는 칸의 ①~⑥ 표시가 그린다 — 글머리 없음(role=list가 목록으로 읽히게 한다) */
 .setup-step { padding: 2px 0; }

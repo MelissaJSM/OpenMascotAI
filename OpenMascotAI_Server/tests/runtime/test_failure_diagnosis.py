@@ -517,14 +517,19 @@ def test_port_held_without_a_known_name_drops_the_parenthetical():
                                                   ("broken", "읽을 수 없습니다", "[다시 만들기]")])
 def test_merged_model_needed_keeps_the_reason_in_detail(status, needle, button):
     """이유(없음·다름·손상)는 기술 안내에, 해결은 웹 버튼 이름을 따른다 — 합친 모델이 이미 있으면(다름·손상) 웹 버튼은 [다시 만들기]다
-    (Ui/web/js/tabs/llm/model_select.js). 원인은 세 경우 모두 같고 '없다'고 하지 않는다(있는데 다르거나 손상일 수 있다)."""
+    (Ui/web/js/tabs/llm/model_select.js). 원인은 세 경우 모두 같고 '없다'고 하지 않는다(있는데 다르거나 손상일 수 있다).
+    홈 마무리 — 원인은 쉬운 말(텐서 병렬은 '그래픽카드 여러 장이 함께 계산하는 방식' 뒤 괄호 속 이름으로만), 해결은 분할 방식 칸·합친
+    모델 줄이 고급 칸이라 가는 길('고급 설정 보기'를 켜고)부터 — 옛 접기 상자 이름('고급 설정의')이 아니라 스위치 이름. 기술 이름은 detail에만."""
     d = fd.merged_model_needed(status, "a.lora.gguf", "merged.gguf")
     assert d.code == "merged_model_needed" and needle in d.detail
     other = "[다시 만들기]" if button == "[합친 모델 만들기]" else "[합친 모델 만들기]"
     assert button in d.advice and other not in d.advice                     # 상태에 맞는 버튼 이름 하나만
     assert "캐릭터 말투(LoRA)를 '없음'" in d.advice and "'레이어 분할'" in d.advice
+    assert d.advice.startswith("'고급 설정 보기'를 켜고 대화 모델 탭에서") and "고급 설정의" not in d.advice
     assert d.summary == fd.merged_model_needed("missing", "x", "y").summary
     assert "(LoRA)" in d.summary and "합친 모델" in d.summary and "없" not in d.summary
+    assert d.summary.startswith("그래픽카드 여러 장이 함께 계산하는 방식(텐서 병렬)")    # 기술 이름은 쉬운 말 뒤 괄호 속에만
+    assert "llama.cpp" in d.detail and "llama.cpp" not in d.summary + d.advice and "런타임" not in d.summary + d.advice
     assert d.action == {"kind": "tab", "target": "llm", "key": "SPLIT_MODE"}
 
 

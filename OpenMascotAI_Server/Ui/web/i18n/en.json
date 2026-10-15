@@ -106,6 +106,16 @@
       "ctx": ""
     },
     {
+      "ko": "'고급 설정 보기'를 켜고 대화 모델 탭에서 [합친 모델 만들기]를 누르거나 분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 '없음'으로 두어도 됩니다",
+      "en": "Turn on 'Show advanced', then on the Chat model tab click [Build merged model] or set the split mode to 'Layer split'. Setting the character style (LoRA) to 'None' also works",
+      "ctx": ""
+    },
+    {
+      "ko": "'고급 설정 보기'를 켜고 대화 모델 탭에서 합친 모델의 [다시 만들기]를 누르거나 분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 '없음'으로 두어도 됩니다",
+      "en": "Turn on 'Show advanced', then on the Chat model tab click [Rebuild] for the merged model or set the split mode to 'Layer split'. Setting the character style (LoRA) to 'None' also works",
+      "ctx": ""
+    },
+    {
       "ko": "'자세히'에 나온 파일을 쓰는 다른 프로그램(백신 포함)을 닫은 뒤 서버를 다시 켜 보세요. 계속되면 관리 패널을 관리자 권한으로 실행해 보세요",
       "en": "Close other programs (including antivirus) that use the file shown in Details, then start the server again. If it keeps happening, run the control panel as administrator",
       "ctx": ""
@@ -328,6 +338,11 @@
     {
       "ko": "API 키가 비어 있습니다",
       "en": "API key is empty",
+      "ctx": ""
+    },
+    {
+      "ko": "API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣으세요",
+      "en": "No API key is saved - enter the key in the Chat model tab",
       "ctx": ""
     },
     {
@@ -907,7 +922,7 @@
     },
     {
       "ko": "Windows가 서버가 쓰는 통로(포트)를 다른 용도로 잡아 두었습니다",
-      "en": "Windows has reserved a port the server needs",
+      "en": "Windows has reserved a network channel (port) the server needs",
       "ctx": ""
     },
     {
@@ -1666,8 +1681,8 @@
       "ctx": ""
     },
     {
-      "ko": "· 캐릭터 이름·컨셉이 비어 있습니다 (캐릭터 탭)",
-      "en": "· The character name or concept is empty (Character tab)",
+      "ko": "· 캐릭터 이름과 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요",
+      "en": "· The character name or concept is empty - fill it in on the Character tab",
       "ctx": ""
     },
     {
@@ -2146,8 +2161,13 @@
       "ctx": ""
     },
     {
-      "ko": "그래픽카드 정보를 읽지 못했습니다",
-      "en": "Couldn't read the graphics card info",
+      "ko": "그래픽카드 여러 장이 함께 계산하는 방식(텐서 병렬)에서 캐릭터 말투(LoRA)를 쓰려면 합친 모델이 필요합니다",
+      "en": "To use a character style (LoRA) with several graphics cards computing together (tensor parallel), you need a merged model",
+      "ctx": ""
+    },
+    {
+      "ko": "그래픽카드 정보를 읽지 못했습니다 — 그래픽 드라이버를 확인하세요",
+      "en": "Couldn't read the graphics card info - check the graphics driver",
       "ctx": ""
     },
     {
@@ -2168,6 +2188,11 @@
     {
       "ko": "근거 줄의 경로를 확인하세요 — 필수 파일이면 다운로드 탭 → 필수 파일에서 다시 받고, 대화 모델 파일이면 대화 모델 탭에서 다시 고르세요",
       "en": "Check the path in the evidence line - download required files again under Downloads tab → Required files, and choose chat model files again on the Chat model tab",
+      "ctx": ""
+    },
+    {
+      "ko": "금액을 보려면 '고급 설정 보기'를 켜고 대화 모델 탭에서 단가를 넣으세요",
+      "en": "To see amounts, turn on 'Show advanced' and enter prices on the Chat model tab",
       "ctx": ""
     },
     {
@@ -2477,17 +2502,17 @@
     },
     {
       "ko": "다른 프로그램({0})이 대화 엔진이 쓰는 통로(포트)를 쓰고 있습니다 — 그 프로그램을 닫은 뒤 다시 시도하세요",
-      "en": "Another program ({0}) is using a port the chat engine needs - close it and try again",
+      "en": "Another program ({0}) is using a network channel (port) the chat engine needs - close it and try again",
       "ctx": ""
     },
     {
       "ko": "다른 프로그램({0})이 서버가 쓰는 통로(포트)를 쓰고 있습니다",
-      "en": "Another program ({0}) is using a port the server needs",
+      "en": "Another program ({0}) is using a network channel (port) the server needs",
       "ctx": ""
     },
     {
       "ko": "다른 프로그램이 서버가 쓰는 통로(포트)를 쓰고 있습니다",
-      "en": "Another program is already using a port the server needs",
+      "en": "Another program is already using a network channel (port) the server needs",
       "ctx": ""
     },
     {
@@ -2771,11 +2796,6 @@
       "ctx": ""
     },
     {
-      "ko": "대화 모델 탭에서 [합친 모델 만들기]를 누르거나, 캐릭터 말투(LoRA)를 '없음'으로 두거나, 고급 설정의 분할 방식을 '레이어 분할'로 바꾸세요",
-      "en": "Click [Build merged model] on the Chat model tab, set the character style (LoRA) to 'None', or change the split mode to 'Layer split' in the advanced settings",
-      "ctx": ""
-    },
-    {
       "ko": "대화 모델 탭에서 고른 그래픽카드가 NVIDIA인지, 그래픽카드 드라이버가 정상인지 확인하세요",
       "en": "Check that the graphics card chosen on the Chat model tab is an NVIDIA card and that its driver works",
       "ctx": ""
@@ -2798,11 +2818,6 @@
     {
       "ko": "대화 모델 탭에서 캐릭터 말투(LoRA)를 '없음'으로 두고 서버를 다시 켜 보세요. 그래픽카드 여러 장을 텐서 병렬로 쓰고 있다면 고급 설정의 분할 방식을 '레이어 분할'로 바꾸세요",
       "en": "Set the character style (LoRA) to 'None' on the Chat model tab and start the server again. If you split the model across graphics cards with tensor parallel, set the split mode to 'Layer split' in the advanced settings",
-      "ctx": ""
-    },
-    {
-      "ko": "대화 모델 탭에서 합친 모델의 [다시 만들기]를 누르거나, 캐릭터 말투(LoRA)를 '없음'으로 두거나, 고급 설정의 분할 방식을 '레이어 분할'로 바꾸세요",
-      "en": "Click [Rebuild] for the merged model on the Chat model tab, set the character style (LoRA) to 'None', or change the split mode to 'Layer split' in the advanced settings",
       "ctx": ""
     },
     {
@@ -2972,7 +2987,7 @@
     },
     {
       "ko": "대화 엔진이 쓰는 통로(포트)를 비우지 못했습니다 — PC를 다시 시작한 뒤 다시 시도하세요",
-      "en": "Couldn't free a port the chat engine needs - restart the PC and try again",
+      "en": "Couldn't free a network channel (port) the chat engine needs - restart the PC and try again",
       "ctx": ""
     },
     {
@@ -4302,7 +4317,7 @@
     },
     {
       "ko": "서버가 쓰는 통로(포트)를 비우지 못했습니다",
-      "en": "The server could not free a port it needs",
+      "en": "The server could not free a network channel (port) it needs",
       "ctx": ""
     },
     {
@@ -5004,6 +5019,11 @@
       "ko": "완료",
       "en": "Done",
       "ctx": ""
+    },
+    {
+      "ko": "완료",
+      "en": "done",
+      "ctx": "처음 설정 단계"
     },
     {
       "ko": "완료 — 컨셉을 확인하고 왼쪽 아래 [설정 적용]으로 저장하세요",
@@ -6718,11 +6738,6 @@
     {
       "ko": "텐서 병렬: 합친 모델을 만드는 중입니다 — 끝난 뒤 서버를 시작하세요",
       "en": "Tensor parallel: the merged model is being built — start the server after it finishes",
-      "ctx": ""
-    },
-    {
-      "ko": "텐서 병렬로 켜려면 지금 대화 모델·캐릭터 말투(LoRA)로 만든 합친 모델이 필요합니다",
-      "en": "Tensor parallel needs a merged model built from the current chat model and character style (LoRA)",
       "ctx": ""
     },
     {

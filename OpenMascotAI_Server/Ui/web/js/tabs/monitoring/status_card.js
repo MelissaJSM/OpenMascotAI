@@ -15,16 +15,21 @@
 // 켜지 못함·멈춤은 error_hint, 또는 메인이 내려간 뒤의 진단으로 본다 — 메인이 죽으면 감독자는 진단을 먼저 내보낸다(running 거짓·
 // error_hint 아직 없음·overall은 "running(process)" 그대로). 이 창에서 준비됨까지 본 서버면 "문제로 멈췄습니다"(wasReady, 메모리에만 —
 // 기동이 시작되거나 깨끗이 멈추면 지운다), 꼬리는 '문제' 카드가 보일 때만 "아래 안내", 아니면 메인이 내려간 뒤의 [다시 시도]. 메인이
-// 아직 살아 있는 오류 정리 중에는 주 버튼을 잠그고 [다시 시작]을 숨긴다([중지]는 진단까지 지운다). 메인이 내려가 있으면 부품의
-// '문제 있음'(지난 기동의 흔적)은 꺼짐으로 그린다 — 원인은 '문제' 카드가 말한다. 외부 서비스 모드에서 대화 모델이 '문제 있음'이면
-// 서버 이유 템플릿으로 고른 쉬운 문장 한 줄과 [대화 모델로 가기], 서버 원문은 '▸ 자세히'(js/details.js — data-detail)에.
+// 아직 살아 있는 오류 정리 중에는 주 버튼을 잠그고 [다시 시작]을 숨긴다([중지]는 진단까지 지운다) — 잠금은 정리가 시작된 뒤 15초까지만
+// (CLEANUP_LOCK_MS — 메인이 강제 종료에도 살아남아 running이 계속 참이면 그 뒤로는 [중지]를 다시 누를 수 있다, 막다른 상태 방지).
+// 잠기거나 숨는 버튼이 포커스를 들고 있으면 먼저 카드 틀로 옮긴다(꺼지거나 숨은 버튼에서는 포커스가 body로 떨어진다). 메인이 내려가
+// 있으면 부품의 '문제 있음'(지난 기동의 흔적)은 꺼짐으로 그린다 — 원인은 '문제' 카드가 말한다. 외부 서비스 모드에서 대화 모델이
+// '문제 있음'이면 서버 이유 템플릿으로 고른 이 카드의 쉬운 문장 한 줄과 [대화 모델로 가기], 서버 원문은 '▸ 자세히'(js/details.js —
+// data-detail)에.
 // 카드 틀은 role=group·aria-labelledby(큰 문장) — '문제' 카드를 닫으면 포커스를 받는다(tabindex=-1).
 // 그리기만 한다 — 버튼 배선·서버 호출·준비 점검은 tabs/monitoring.js. 문구는 고정 목록뿐이고 textContent로 넣는다.
 // EN: Home status card — one headline with a coloured dot, the primary start/stop/retry button, restart while running and the
 //     plain-word parts row (chat model, voice, speech recognition, character apps). Rendering only; monitoring.js wires actions.
 //     "Starting" begins before the main process exists (launching, stop stays available); a failed start or a crash is keyed on
-//     error_hint or a diagnosis once the main process is gone ("stopped because of a problem" once this window saw it ready); an
-//     API-mode chat-model problem shows a plain sentence picked by the server's reason template (raw reason in a Details fold).
+//     error_hint or a diagnosis once the main process is gone ("stopped because of a problem" once this window saw it ready); the
+//     crash clean-up locks the main button for at most 15 s; a focused button that gets locked or hidden hands focus to the card
+//     first; an API-mode chat-model problem shows this card's plain sentence picked by the server's reason template (raw reason
+//     in a Details fold).
 // ──────────────────────────────────────────────────────────────────────────────
 import { plainState } from "../../service_state.js";
 import { fillMore, moreHtml } from "../../details.js";
@@ -41,11 +46,16 @@ const PARTS = [
 const FAILED = "오류 발생"; // loc-ignore — 서버 상태값(overall) 비교
 // 외부 서비스 모드 대화 모델 문제 이유 템플릿(llm_backend.reason_i18n.tpl — 고르는 데만 쓰고 화면에 그대로 쓰지 않는다). 만드는 곳:
 // Core/manager/supervisor_launch.py _start_llm_api(키 미설정), Core/llm/providers의 health(openai_compat·anthropic_native — 키 미설정·
-// 거부·주소 없음). 그 밖(연결 실패·HTTP 오류 번호·예외 원문)은 템플릿이 없거나 원문이라 "연결하지 못했습니다"로 본다.
+// 거부·주소 없음). 그 밖(연결 실패·HTTP 오류 번호·예외 원문)은 템플릿이 없거나 원문이라 "연결하지 못했습니다"로 본다. 서버 원문이
+// 바뀌면 카드가 말없이 "연결하지 못했습니다"로 떨어지므로 tests/manager/test_web_ui_static.py가 그 서버 파일들에 아직 있는지 대조한다.
 const REASON_KEY_MISSING = "API 키 미설정 — 대화 모델 탭에서 입력하세요"; // loc-ignore — 서버 이유 템플릿 비교
 const REASON_KEY_REJECTED = "API 키 거부(HTTP {0})"; // loc-ignore — 서버 이유 템플릿 비교
 const REASON_NO_ADDRESS = "base_url 없음 — 사용자 정의 프리셋은 주소가 필요합니다"; // loc-ignore — 서버 이유 템플릿 비교
+// 오류 정리 중(켜지 못함·멈춤인데 메인이 아직 살아 있다) 주 버튼을 잠가 두는 최대 시간 — 감독자는 보통 몇 초 안에 모두 내린다. 메인이
+// 강제 종료에도 살아남아 running이 계속 참이면 이 뒤로는 [중지]를 다시 누를 수 있다(영영 잠긴 막다른 상태가 되지 않게)
+const CLEANUP_LOCK_MS = 15_000;
 let wasReady = false;      // 이 창에서 준비됨까지 본 서버인가(메모리에만) — 그 뒤의 오류는 "문제로 멈췄습니다". 기동이 시작되거나 깨끗이 멈추면 지운다
+let cleanupSince = 0;      // 오류 정리가 시작된 시각(Date.now() — 그 상태를 처음 그린 때), 정리 중이 아니면 0
 let problemShown = null;   // '문제' 카드가 지금 보이는가(init이 받는다 — 없으면 진단이 있는지로 본다)
 let shownReasonDetail = "";   // 이유 줄 '▸ 자세히'에 지금 들어 있는 서버 원문 — 같으면 다시 채우지 않는다(펼친 글·선택이 5초마다 지워지지 않게)
 let infoSig = "";             // 지금 그려진 정보 줄의 서명(보이는 칸 목록) — 같으면 다시 그리지 않는다(renderInfo — 글자 선택·화면 낭독기 위치가 5초마다 풀리지 않게)
@@ -114,8 +124,9 @@ export function render(s, opts = {}) {
   renderReason(st, opts);
 }
 
-/** 상태 카드 틀로 포커스를 옮긴다('문제' 카드를 닫은 뒤 — tabs/monitoring.js). 주 버튼이 아니다(누르고 있던 Enter가 그 버튼을 누른다),
- *  role=status 큰 문장도 아니다(카드 틀은 role=group — 이름표가 큰 문장이라 화면 낭독기가 지금 상태를 읽는다). */
+/** 상태 카드 틀로 포커스를 옮긴다 — '문제' 카드를 닫은 뒤(tabs/monitoring.js), '처음 설정'이 닫히거나 그 ⑤ [시작]이 꺼질 때
+ *  (setup_card.js — focusStatus로 받는다), 이 카드의 버튼이 잠기거나 숨을 때(renderButtons). 주 버튼이 아니다(누르고 있던 Enter가 그
+ *  버튼을 누른다), role=status 큰 문장도 아니다(카드 틀은 role=group — 이름표가 큰 문장이라 화면 낭독기가 지금 상태를 읽는다). */
 export function focusCard() {
   const card = document.getElementById("mon-status");
   if (card) card.focus();
@@ -186,23 +197,40 @@ function failedText(s) {
 
 /** 주 버튼(시작·중지·다시 시도·다시 시작하는 중…)과 [다시 시작](켜져 있고 서버가 응답할 때만 — 예전 버튼 사양 표와 같은 조건).
  *  켜는 중(메인이 뜨기 전 포함)은 [중지]이고 잠그지 않는다. 잠그는 것은 다시 시작하는 동안과 오류 정리 중(켜지 못함·멈춤인데 메인이
- *  아직 살아 있다 — 감독자가 곧 모두 내린다. 그때 [중지]를 누르면 사용자 정지가 되어 진단까지 지운다)뿐이고, 그때 [다시 시작]도 숨긴다. */
+ *  아직 살아 있다 — 감독자가 곧 모두 내린다. 그때 [중지]를 누르면 사용자 정지가 되어 진단까지 지운다 — 정리가 시작된 뒤 15초까지만,
+ *  cleanupLocked)뿐이고, 그때 [다시 시작]도 숨긴다. 잠기거나 숨는 버튼이 포커스를 들고 있으면(키보드로 [다시 시작]·[중지]를 누른 뒤)
+ *  바꾸기 전에 카드 틀로 옮긴다 — 꺼지거나 숨은 버튼에서는 포커스가 body로 떨어진다('처음 설정'이 저절로 접힐 때와 같은 안전장치). */
 function renderButtons(s, kind) {
   const main = document.getElementById("mon-startstop");
   const restart = document.getElementById("mon-restart");
   if (!main || !restart) return;
   const restarting = s.overall === "restarting";
-  const cleanup = kind === "failed" && Boolean(s.running);
+  const cleanup = cleanupLocked(kind === "failed" && Boolean(s.running));
   const on = active(s);
   let label;
   if (restarting) label = t("다시 시작하는 중…");
   else if (on) label = t("중지");
   else label = kind === "failed" ? t("다시 시도") : t("시작");
-  setText(main, label);
-  main.disabled = restarting || cleanup;
-  main.classList.toggle("accent", !on);   // 켜기·다시 시도는 파란 주 버튼, 중지는 보통 버튼
-  restart.hidden = !(s.running && !restarting && kind !== "failed" &&
+  const lock = restarting || cleanup;
+  const hideRestart = !(s.running && !restarting && kind !== "failed" &&
     (s.overall === "running(process)" || s.overall === "running(ready)"));
+  if ((lock && document.activeElement === main) || (hideRestart && document.activeElement === restart)) focusCard();
+  setText(main, label);
+  main.disabled = lock;
+  main.classList.toggle("accent", !on);   // 켜기·다시 시도는 파란 주 버튼, 중지는 보통 버튼
+  restart.hidden = hideRestart;
+}
+
+/** 오류 정리 잠금 — failedRunning(켜지 못함·멈춤인데 메인이 아직 살아 있다)을 처음 그린 시각을 기억하고 그 뒤 CLEANUP_LOCK_MS 동안만
+ *  참이다. 정리 상태를 벗어나면 시각을 지운다. render는 상태가 올 때와 홈이 보이는 동안 5초 실행 정보 갱신마다 불리므로 시각 비교로
+ *  충분하다 — 한도가 지난 뒤의 첫 다시 그리기에서 [중지]가 풀린다. */
+function cleanupLocked(failedRunning) {
+  if (!failedRunning) {
+    cleanupSince = 0;
+    return false;
+  }
+  if (!cleanupSince) cleanupSince = Date.now();
+  return Date.now() - cleanupSince < CLEANUP_LOCK_MS;
 }
 
 /** 부품 하나의 모양 — {key(plainState의 key, 캐릭터 앱이 연결 없음이면 "idle"), cls(색 — style.css .st-*), text(번역된 상태어)}.
@@ -244,11 +272,12 @@ function renderReason(s, opts) {
   row.hidden = !show;
 }
 
-/** 이유 → 쉬운 문장(번역됨) — 서버 이유 템플릿(reason_i18n.tpl, 없으면 원문)으로 고른다. 키 미설정·키 거부·주소 없음 말고는(연결 실패·
- *  HTTP 오류·예외 원문) 연결하지 못했다는 문장. */
+/** 이유 → 이 카드의 쉬운 문장(번역됨) — 서버 이유 템플릿(reason_i18n.tpl, 없으면 원문)으로 고른다. 넷 다 같은 꼴(무엇이 문제인지 —
+ *  어디서 무엇을 할지)이고 서버 문구는 그대로 쓰지 않는다(원문은 '▸ 자세히'). 키 미설정·키 거부·주소 없음 말고는(연결 실패·HTTP 오류·
+ *  예외 원문) 연결하지 못했다는 문장. */
 function reasonSentence(b) {
   const tpl = (b.reason_i18n && b.reason_i18n.tpl) || b.reason;
-  if (tpl === REASON_KEY_MISSING) return t("API 키 미설정 — 대화 모델 탭에서 입력하세요");
+  if (tpl === REASON_KEY_MISSING) return t("API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣으세요");
   if (tpl === REASON_KEY_REJECTED) return t("API 키가 거부됐습니다 — 대화 모델 탭에서 키를 확인하세요");
   if (tpl === REASON_NO_ADDRESS) return t("서비스 주소가 비어 있습니다 — 대화 모델 탭에서 주소를 넣으세요");
   return t("외부 서비스에 연결하지 못했습니다 — 인터넷 연결과 대화 모델 탭의 설정을 확인하세요");

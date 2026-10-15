@@ -5,8 +5,9 @@
 // 버튼이 data-level="advanced" — 지금은 '기록·진단')이나 고급 설정 칸(levels.js — 진단 action.key)을 가리키면 advanced = true라
 // main.js가 '고급 설정 보기'를 먼저 켠다(꺼져 있을 때만 — 바로 저장된다). 그래서 버튼 이름도 그렇게 말한다(goLabel).
 // 칸(key)까지 옮기는 것은 탭에 고급 칸 표시(data-level)가 생기는 탭별 기본 화면 단계에서 한다 — 지금은 그 탭까지.
-// 부르는 곳: tabs/monitoring.js(DB 카드·시작하기 카드·상태 카드 대화 모델 이유 줄의 [대화 모델로 가기]), tabs/monitoring/problem_card.js
-// ('문제' 카드), tabs/monitoring/status_card.js(그 이유 줄 버튼 이름 — goLabel). 탭 모듈을 import하지 않는다.
+// 부르는 곳: tabs/monitoring.js(DB 카드·상태 카드 대화 모델 이유 줄의 [대화 모델로 가기]), tabs/monitoring/setup_card.js
+// ('처음 설정'), tabs/monitoring/problem_card.js('문제' 카드), tabs/monitoring/status_card.js(그 이유 줄 버튼 이름 — goLabel),
+// tabs/monitoring/resources.js(요금 줄의 단가 안내 — needsAdvanced). 탭 모듈을 import하지 않는다.
 // EN: Jump to another tab from a tab module — dispatches oma:go-tab for main.js, which turns "Show advanced" on first when the
 //     target tab or setting is advanced; also names the jump button ("Go to …", plus a note when it turns "Show advanced" on).
 // ──────────────────────────────────────────────────────────────────────────────

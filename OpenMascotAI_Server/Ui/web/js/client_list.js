@@ -4,8 +4,8 @@
 // {name, kind, host, local, age_sec}를 사람 말로 바꾼다. 기기가 보낸 이름은 사용자 데이터라 부르는 쪽이 textContent·title로만 넣는다.
 // 부르는 곳: tabs/monitoring.js(상태 카드 "연결된 캐릭터 앱:" 줄), tabs/devices.js('연결된 기기' 카드 — 2단계). 탭 모듈을 import하지 않는다.
 // 기기 종류 이름은 용어대로 PC·안경(스펙 2026-10-13 control-panel-ui §4-4).
-// EN: Display rules for connected clients (name, kind, "connected … ago") shared by the monitoring "Connected:" line and the
-//     devices tab. Callers must insert device names as text only.
+// EN: Display rules for connected clients (name, kind, "connected … ago") shared by the home status card's "Connected character
+//     apps:" line and the devices tab. Callers must insert device names as text only.
 // ──────────────────────────────────────────────────────────────────────────────
 import { t } from "./i18n.js";
 

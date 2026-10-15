@@ -509,8 +509,10 @@ def asr_model_missing(path) -> Diagnosis:
 def merged_model_needed(status: str, lora_name: str, merged_name: str) -> Diagnosis:
     """텐서 병렬 + 캐릭터 말투(LoRA)인데 합친 모델이 없거나(missing) 지금 모델·LoRA와 다르거나(stale) 못 읽을 때(broken) —
     기동 전에 거부한다(supervisor_launch.LlmLaunchRefused, 사용자 결정 2026-10-10: 자동 폴백 없음).
-    원인(summary)은 세 경우 모두 같고, 해결(advice)만 웹 버튼 이름을 따른다 — 합친 모델이 없으면 [합친 모델 만들기], 이미 있으면
-    [다시 만들기](Ui/web/js/tabs/llm/model_select.js의 start 버튼). 없음·다름·손상 중 무엇인지는 기술 안내(detail)에 있다."""
+    원인(summary)은 세 경우 모두 같고 쉬운 말이다(텐서 병렬은 '그래픽카드 여러 장이 함께 계산하는 방식' 뒤 괄호 속 이름으로만).
+    해결(advice)은 가는 길('고급 설정 보기'를 켜고 — 분할 방식 칸과 합친 모델 줄은 대화 모델 탭의 고급 칸이다)부터 말하고, 버튼 이름은
+    웹을 따른다 — 합친 모델이 없으면 [합친 모델 만들기], 이미 있으면 [다시 만들기](Ui/web/js/tabs/llm/model_select.js의 start 버튼).
+    없음·다름·손상 중 무엇인지와 기술 이름(런타임 LoRA·llama.cpp)은 기술 안내(detail — '▸ 자세히')에만 있다."""
     if status == "stale":
         detail = ui_text("텐서 병렬은 런타임 LoRA를 못 씁니다(llama.cpp 제약) — 합친 모델이 지금 모델·LoRA({0})와 "
                          "다릅니다", lora_name)
@@ -521,13 +523,14 @@ def merged_model_needed(status: str, lora_name: str, merged_name: str) -> Diagno
         detail = ui_text("텐서 병렬은 런타임 LoRA를 못 씁니다(llama.cpp 제약) — LoRA({0})를 합친 모델이 없습니다",
                          lora_name)
     if status in ("stale", "broken"):
-        advice = ui_text("대화 모델 탭에서 합친 모델의 [다시 만들기]를 누르거나, 캐릭터 말투(LoRA)를 '없음'으로 두거나, "
-                         "고급 설정의 분할 방식을 '레이어 분할'로 바꾸세요")
+        advice = ui_text("'고급 설정 보기'를 켜고 대화 모델 탭에서 합친 모델의 [다시 만들기]를 누르거나 "
+                         "분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 '없음'으로 두어도 됩니다")
     else:
-        advice = ui_text("대화 모델 탭에서 [합친 모델 만들기]를 누르거나, 캐릭터 말투(LoRA)를 '없음'으로 두거나, "
-                         "고급 설정의 분할 방식을 '레이어 분할'로 바꾸세요")
+        advice = ui_text("'고급 설정 보기'를 켜고 대화 모델 탭에서 [합친 모델 만들기]를 누르거나 "
+                         "분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 '없음'으로 두어도 됩니다")
     return Diagnosis(
-        summary=ui_text("텐서 병렬로 켜려면 지금 대화 모델·캐릭터 말투(LoRA)로 만든 합친 모델이 필요합니다"),
+        summary=ui_text("그래픽카드 여러 장이 함께 계산하는 방식(텐서 병렬)에서 캐릭터 말투(LoRA)를 쓰려면 합친 모델이 "
+                        "필요합니다"),
         advice=advice, detail=detail, action=tab_action("llm", "SPLIT_MODE"), code="merged_model_needed")
 
 

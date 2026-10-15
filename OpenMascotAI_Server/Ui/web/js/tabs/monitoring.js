@@ -17,9 +17,11 @@
 // (받았다는 표시 detail.handled를 남긴다 — 없으면 logs.js가 알린다).
 // main.js가 init(state)·applyConfig(config)·onSaved(result)를 부른다(저장할 설정 키 없음). 안내 줄은 logs.js의 appendLog로 System 로그창에.
 // EN: Home tab (data-tab "monitoring") — the DB-failure card, the six-step "First-time setup" card ([Start] asks first when
-//     something is missing), the status card (headline, start/stop/retry/restart, plain-word parts row, connected devices),
-//     the "Problem" card for status.diagnosis with "copy diagnostics" / "save diagnostics bundle" (also requested from the logs
-//     tab through window events) and the "How it starts" auto-start card. Reads (never saves) the saved settings it needs.
+//     something is missing), the status card (headline, start/stop/retry/restart, plain-word parts row, the info row — chat
+//     model, character style, where it runs — then the "Connected character apps:" line and the resource lines: graphics
+//     memory per card and, in API mode, the external-service cost), the "Problem" card for status.diagnosis with "copy
+//     diagnostics" / "save diagnostics bundle" (also requested from the logs tab through window events) and the "How it
+//     starts" auto-start card. Reads (never saves) the saved settings it needs.
 //     main.js calls init(state), applyConfig(config) and onSaved(result).
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
@@ -121,7 +123,8 @@ export function init(state) {
   problemCard.onDismiss(() => { renderStatus(); statusCard.focusCard(); });
   statusCard.init({ problemShown: problemCard.shown });   // 큰 문장의 "아래 안내" 꼬리는 '문제' 카드가 보일 때만
   diagCopy.init({ report });         // [진단] 줄 모으기(진단 정보 복사 글) — 로그창은 logs.js appendLog가 채운다
-  // '처음 설정' ⑤ [시작]은 [시작] 버튼과 같은 점검을 거친다. [닫기]로 카드가 숨으면 포커스는 상태 카드 틀로(body로 떨어지지 않게)
+  // '처음 설정' ⑤ [시작]은 [시작] 버튼과 같은 점검을 거친다. 카드가 포커스를 든 채 숨거나([닫기]·저절로 접힘) ⑤ [시작]이 포커스를 든 채
+  // 꺼지면(서버가 켜지는 순간) 포커스는 상태 카드 틀로(body로 떨어지지 않게)
   setupCard.init({ onStart: () => { if (!running) startServer(); }, focusStatus: statusCard.focusCard });
   document.getElementById("mon-db-error-go").addEventListener("click", () => goTab("sql"));
 
@@ -161,7 +164,7 @@ function report(message, css = "log-info") {
 }
 
 /** 모듈 계약 — 설정 저장 결과(main.js). 저장에 성공했으면 모델·캐릭터 준비와 홈이 쓰는 저장값(목소리·음성 인식 사용 등)이 바뀌었을 수
- * 있어 시작하기 카드를 다시 점검하고 저장된 설정을 다시 읽는다. 이 탭에는 저장할 설정 키가 없다(collectConfig 없음). */
+ * 있어 '처음 설정'을 다시 점검하고 저장된 설정을 다시 읽는다. 이 탭에는 저장할 설정 키가 없다(collectConfig 없음). */
 export function onSaved(result) {
   if (!result || !result.ok) return;
   scheduleSetupCheck();
@@ -233,7 +236,7 @@ async function startServer() {
       lines.push(t("· 필요한 파일 {0}/{1} — 빠진 것: {2} (다운로드 탭)", ess.ok, ess.total, essentialNames(ess.missing)));
     }
     if (d.model && !d.model.ok) lines.push(t("· 대화 모델: {0}", tMsg(d.model, "problem")));
-    if (d.character && !d.character.ok) lines.push(t("· 캐릭터 이름·컨셉이 비어 있습니다 (캐릭터 탭)"));
+    if (d.character && !d.character.ok) lines.push(t("· 캐릭터 이름과 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요"));
     lines.push(t("그래도 시작할까요?"));
     if (!window.confirm(lines.join("\n"))) return;
   }
@@ -242,7 +245,7 @@ async function startServer() {
 
 // ── 실행 정보(보고서 U20) ─────────────────────────────────────────────────────
 // GET /api/server/runtime — {running, clients, client_list, model, context, mode, port_conflicts}. 늦게 온 옛 응답은 버린다.
-/** 실행 정보를 다시 읽어 캐릭터 앱 연결 수·"접속:" 줄을 갱신한다. 실패는 조용히 넘긴다(곁가지). */
+/** 실행 정보를 다시 읽어 캐릭터 앱 연결 수·"연결된 캐릭터 앱:" 줄을 갱신한다. 실패는 조용히 넘긴다(곁가지). */
 async function refreshRuntime() {
   const seq = ++runtimeSeq;
   let data;
@@ -255,7 +258,7 @@ async function refreshRuntime() {
   renderRuntime(data);
 }
 
-/** 실행 정보 — 캐릭터 앱 연결 수(부품 줄)와 "접속:" 기기 줄을 그린다. 서버가 꺼져 있으면 비운다(올라간 모델·컨텍스트 줄은 '기록·진단' 탭). */
+/** 실행 정보 — 캐릭터 앱 연결 수(부품 줄)와 "연결된 캐릭터 앱:" 줄을 그린다. 서버가 꺼져 있으면 비운다(올라간 모델·컨텍스트 줄은 '기록·진단' 탭). */
 function renderRuntime(d) {
   const up = Boolean(d && d.running);
   lastClients = up && Number.isInteger(d.clients) ? d.clients : null;
@@ -266,7 +269,7 @@ function renderRuntime(d) {
   renderSetup();
 }
 
-// ── 접속 기기 줄(스펙 2026-10-13 §7) — /api/server/runtime client_list: [{name, kind, host, local, age_sec}] ──────────
+// ── "연결된 캐릭터 앱:" 줄(스펙 2026-10-13 §7) — /api/server/runtime client_list: [{name, kind, host, local, age_sec}] ──────
 // 이름·종류·접속 시간 문구는 client_list.js(기기 연결 탭과 같은 규칙)
 
 /** "연결된 캐릭터 앱:" 줄 자리(처음엔 숨김) — 상태 카드(status_card.js)가 정보 줄 아래에 넣는다. 고정 문구뿐. */
@@ -276,7 +279,7 @@ function clientsRowHtml() {
         title="${t("서버에 연결된 캐릭터 앱 — 이름은 그 기기가 보낸 컴퓨터 이름(없으면 주소)입니다. 이름에 마우스를 올리면 종류·주소·접속 시간이 보입니다.")}"></span></div>`;
 }
 
-let clientsSig = "";   // 지금 그려진 "접속:" 줄의 서명 — 같으면 DOM을 건드리지 않는다(5초 갱신이 떠 있는 풍선을 지우지 않게, gpu_meter.js와 같은 방식)
+let clientsSig = "";   // 지금 그려진 "연결된 캐릭터 앱:" 줄의 서명 — 같으면 DOM을 건드리지 않는다(5초 갱신이 떠 있는 풍선을 지우지 않게, gpu_meter.js와 같은 방식)
 
 /** "연결된 캐릭터 앱: 이름 · 이름 …" 줄 — 기기가 보낸 이름은 textContent·title로만, data-user-text 칸에 넣는다(LAN 기기 이름이 HTML로
  * 해석되지 않게, 기본 화면 글 검사에서 빠지게 — 스펙 §9-1). 비면 행을 숨긴다.
@@ -310,14 +313,14 @@ function renderClients(list) {
   row.hidden = false;
 }
 
-/** ws "status" 핸들러 — 상태 카드(큰 문장·버튼·부품 줄)·'문제' 카드·시작하기 카드를 다시 그린다. */
+/** ws "status" 핸들러 — 상태 카드(큰 문장·버튼·부품 줄)·'문제' 카드·'처음 설정'을 다시 그린다. */
 function applyStatus(s) {
   // 켜는 중(메인이 뜨기 전 — running은 첫 폴링 틱까지 거짓)도 [중지] — 정지 요청은 기동이 끝나기를 기다렸다가 멈춘다
   running = statusCard.active(s);
   lastStatus = s;
   problemCard.render(s.diagnosis);   // 구조화된 진단 — 새 기동·사용자 정지 때 서버가 지운다(카드도 사라진다)
-  // 상태가 바뀌면 실행 정보(연결 수·접속 기기)를 곧바로 다시 읽는다 — 클라이언트 연결(out)도 본다(첫 앱이 붙으면 수를 다시 읽는다).
-  // 메인 서버가 준비(수신 running(ready))까지 간 세션은 시작하기 카드를 끝낸다(다시 꺼도 이번 세션에는 띄우지 않는다)
+  // 상태가 바뀌면 실행 정보(연결 수·연결된 캐릭터 앱)를 곧바로 다시 읽는다 — 캐릭터 앱 연결(out)도 본다(첫 앱이 붙으면 수를 다시 읽는다).
+  // 메인 서버가 준비(수신 running(ready))까지 간 세션은 '처음 설정' ⑤ 서버 시작을 마친다(다시 꺼도 이번 세션에는 마친 채로 둔다)
   const phase = `${s.overall}|${s.in}|${s.out}`;
   if (phase !== lastOverall) {
     lastOverall = phase;

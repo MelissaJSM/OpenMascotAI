@@ -1239,6 +1239,8 @@ def test_getting_started_card_and_start_check():
     assert "await refreshSetup()" in start and "window.confirm(" in start
     assert start.index("window.confirm(") < start.index('"/api/server/start"')
     assert "(다운로드 탭)" in start
+    # 캐릭터 줄은 무엇이 비었는지 — 어디서 무엇을 할지(홈 마무리 — 괄호 속 탭 이름이 아니라 할 일까지)
+    assert 't("· 캐릭터 이름과 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")' in start and "(캐릭터 탭)" not in start
     handler = mon[mon.index('getElementById("mon-startstop").addEventListener'):]
     handler = handler[:handler.index("});")]
     assert "startServer()" in handler and '"/api/server/stop"' in handler
@@ -1248,7 +1250,8 @@ def test_getting_started_card_and_start_check():
 
 def test_home_setup_card_focus_redraw_list_and_wording():
     """홈 Task 5 품질 검토 — ① [닫기]·"처음 설정 다시 보기"를 키보드로 눌러도 포커스를 잃지 않는다: 닫으면 상태 카드 틀로(부르는 쪽이 focusStatus로
-    넘긴다), 다시 열면 카드 틀로(role=group·tabindex=-1·aria-labelledby=제목), 포커스를 든 채 저절로 접혀도 상태 카드 틀로. ② 5초 실행
+    넘긴다), 다시 열면 카드 틀로(role=group·tabindex=-1·aria-labelledby=제목), 포커스를 든 채 저절로 접혀도·⑤ [시작]이 포커스를 든 채 꺼져도
+    상태 카드 틀로(홈 마무리). ② 5초 실행
     정보 갱신·상태 틀·설정 다시 읽기마다 부르는 render가 안 바뀐 것을 갈아 끼우지 않는다(단계 서명, ②의 '▸ 자세히'는 원문이 바뀔 때만 —
     끌어 잡은 글자 선택·펼침·화면 낭독기 위치 유지). ③ 단계는 <ol>/<li>(role=list·listitem), 번호는 끝까지 보이고 끝낸 단계는 색이 아니라
     글 칩 '완료'가 말한다. ④ ①~③에서 빠진 것을 본 적이 있다는 표시는 sessionStorage(새로 읽거나 언어를 바꿔도 카드가 사라지지 않게 —
@@ -1262,13 +1265,20 @@ def test_home_setup_card_focus_redraw_list_and_wording():
         assert needle in html, f"cardHtml: {needle} 누락"
     init = _fn_body(card, "export function init(")
     close = init[init.index('getElementById("mon-setup-close")'):init.index('getElementById("mon-setup-reopen-btn")')]
-    assert "focusStatus()" in close and close.index("paint()") < close.index("focusStatus()"), "[닫기] 뒤 포커스는 상태 카드 틀로"
+    # [닫기] 뒤 포커스는 상태 카드 틀로 — 누른 [닫기]는 카드 안이라 paint의 안전장치(숨기기 전에 본 포커스)가 한 번만 옮긴다(홈 마무리 —
+    # 처리기에서 또 부르면 두 번)
+    assert "paint()" in close and "focusStatus()" not in close, "[닫기] 뒤 포커스는 paint가 상태 카드 틀로 — 처리기에서 다시 부르지 않는다"
     reopen = init[init.index('getElementById("mon-setup-reopen-btn")'):]
     assert "card.focus(" in reopen and reopen.index("paint()") < reopen.index("card.focus("), "다시 열면 포커스는 카드 틀로"
     paint = _fn_body(card, "function paint(")
-    for needle in ("flagOn(SEEN_KEY)", "setFlag(SEEN_KEY, true)", "setFlag(SEEN_KEY, false)", 't("완료")', "focusStatus()"):
+    for needle in ("flagOn(SEEN_KEY)", "setFlag(SEEN_KEY, true)", "setFlag(SEEN_KEY, false)", 't("완료", { ctx: "처음 설정 단계" })',
+                   "focusStatus()"):
         assert needle in paint, f"paint: {needle} 누락"
     assert paint.index("card.contains(document.activeElement)") < paint.index("card.hidden = isClosed()"), "숨기기 전에 포커스가 카드 안에 있었는지 본다"
+    # ⑤ [시작]이 포커스를 든 채 꺼지면(서버가 켜지는 순간) 끄기 전에 상태 카드 틀로 — 꺼진 버튼에서는 포커스가 body로 떨어진다(홈 마무리)
+    start_btn = _fn_body(card, "function paintStart(")
+    assert "if (off && document.activeElement === btn) focusStatus();" in start_btn
+    assert start_btn.index("focusStatus()") < start_btn.index("btn.disabled = off;"), "포커스를 옮긴 뒤에 끈다"
     mon = _read("tabs/monitoring.js")
     assert "focusStatus: statusCard.focusCard" in mon[mon.index("setupCard.init("):], "부르는 쪽이 상태 카드 틀로 포커스를 옮기는 함수를 넘긴다"
     assert "export function focusCard(" in _read("tabs/monitoring/status_card.js")
@@ -1310,7 +1320,10 @@ def test_home_setup_card_focus_redraw_list_and_wording():
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
         en = {(e["ko"], e.get("ctx") or ""): e["en"] for e in json.load(f)["entries"]}
     assert en[("서버 시작", "처음 설정 단계")] == "Start the server" and en[("서버 시작", "")] == "Start server", "같은 원문을 쓰는 다른 곳은 그대로"
-    assert en[("완료", "")] == "Done" and "optional" not in en[("목소리 켜기", "")].lower()
+    # 상태 칩 영어는 모두 소문자(done · up next · waiting · optional) — '완료'·'선택'은 다른 곳의 같은 원문과 따로 옮긴다(홈 마무리)
+    chips = [en[("완료", "처음 설정 단계")], en[("할 차례", "")], en[("대기", "")], en[("선택", "처음 설정 단계")]]
+    assert chips == ["done", "up next", "waiting", "optional"], chips
+    assert "optional" not in en[("목소리 켜기", "")].lower()
     download_first = en[("다운로드 탭에서 대화 모델을 받은 뒤 대화 모델 탭에서 고르고 [설정 적용]을 누르세요", "")]
     assert f"[{en[('설정 적용', '')]}]" in download_first, "영어 단추 이름 그대로"
     assert "Downloads tab" in download_first and "Chat model tab" in download_first
@@ -1408,8 +1421,8 @@ def test_monitoring_shows_gpu_load_clients_model_and_pinned_diagnosis():
 
 
 def test_monitoring_lists_connected_clients_under_the_lamps():
-    """스펙 2026-10-13 §7: 실행 정보 줄 아래 "접속:" 행 — client_list를 그리고, 기기 이름은 textContent·title로만(innerHTML 금지),
-    비면 행을 숨긴다. 시간 문구는 방금/N분/N시간/N일."""
+    """스펙 2026-10-13 §7: 상태 카드 정보 줄 아래 "연결된 캐릭터 앱:" 행 — client_list를 그리고, 기기 이름은 textContent·title로만
+    (innerHTML 금지), 비면 행을 숨긴다. 시간 문구는 방금/N분/N시간/N일."""
     mon = _read("tabs/monitoring.js")
     assert 'id="mon-clients-row" hidden' in mon and 'id="mon-clients"' in mon
     assert "d.client_list" in _fn_body(mon, "function renderRuntime(")
@@ -2295,7 +2308,8 @@ def test_shared_gpu_meter_and_usage_summary_helpers():
     """홈 단계(스펙 2026-10-13 control-panel-ui §3-1) 준비 — 그래픽카드 줄과 외부 서비스 사용량 조회를 탭 밖 공용 모듈로 뺀다.
     '기록·진단' 탭 카드와 홈 상태 카드가 같은 규칙으로 그린다 — meter마다 그릴 자리·id 접두사·구성 서명·만든 줄의 요소를 따로 가진다
     (고정 id·모듈 상태 하나로는 두 곳에 못 그린다 — 2단계 최종 검토. 틱마다 전역 id로 줄을 다시 찾지 않는다). 이름·조회 실패 사유는
-    textContent로만, 막대는 aria-labelledby로 이름 칸을 가리킨다. 금액 글은 모르는 값(null·NaN)이면 '—'(품질 검토)."""
+    textContent로만, 막대는 aria-labelledby로 이름 칸을, aria-describedby로 사용량 글을 가리킨다(홈 마무리). 금액 글은 모르는
+    값(null·NaN)이면 '—'(품질 검토), 호출 수가 숫자가 아니면 0(홈 마무리 — "NaN회"가 보이지 않게)."""
     meter = _read("gpu_meter.js")
     assert "export function createGpuMeter(body, opts)" in meter
     update = _fn_body(meter, "export function createGpuMeter(")
@@ -2308,6 +2322,7 @@ def test_shared_gpu_meter_and_usage_summary_helpers():
     for needle in ("opts.idPrefix", "-name-${i}", "-bar-${i}", "-pct-${i}", "-load-${i}", "return refs;", "return [];"):
         assert needle in rows, f"buildRows: {needle} 누락"          # id는 그대로 달고, 만든 요소를 돌려준다
     assert 'bar.setAttribute("aria-labelledby", name.id)' in rows, "막대의 이름표 = 이름 칸(화면 낭독기)"
+    assert 'bar.setAttribute("aria-describedby", text.id)' in rows, "막대의 설명 = 오른쪽 사용량 글(화면 낭독기가 값도 글로 읽는다)"
     assert not re.search(r"innerHTML|insertAdjacentHTML|outerHTML", meter), "GPU 이름은 드라이버 값 — textContent로만"
     summary = _read("usage_summary.js")
     for needle in ("export function fetchUsage(range)", "/api/usage?range=", "export function costSummary(data)",
@@ -2315,6 +2330,7 @@ def test_shared_gpu_meter_and_usage_summary_helpers():
         assert needle in summary, f"usage_summary.js: {needle} 누락"
     for fn in ("export function costSummary(", "export function usdText("):       # 숫자가 아닌 금액(null·NaN)은 걸러 낸다
         assert "Number.isFinite(usd)" in _fn_body(summary, fn), f"{fn}: Number.isFinite(usd) 누락"
+    assert "if (!Number.isFinite(calls)) calls = 0;" in _fn_body(summary, "export function costSummary("), "숫자가 아닌 호출 수는 0"
     assert 'return "—"' in _fn_body(summary, "export function usdText("), "모르는 금액은 줄표 — '$0.01 미만'·'약 $NaN'이 아니다"
     for rel in ("gpu_meter.js", "usage_summary.js"):
         assert 'from "./tabs/' not in _read(rel), f"{rel}는 탭 모듈을 import하지 않는다"
@@ -2407,7 +2423,8 @@ def test_home_status_card_headline_buttons_and_parts():
     active = _fn_body(card, "export function active(")
     assert "launching(st)" in active and '"restarting"' in active and "st.running" in active
     buttons = _fn_body(card, "function renderButtons(")
-    assert "active(s)" in buttons and 'classList.toggle("accent", !on)' in buttons and "main.disabled = restarting || cleanup;" in buttons
+    assert "active(s)" in buttons and 'classList.toggle("accent", !on)' in buttons
+    assert "const lock = restarting || cleanup;" in buttons and "main.disabled = lock;" in buttons
     # 켜지 못함·멈춤 — 준비됨을 본 뒤(wasReady)면 "문제로 멈췄습니다", 꼬리는 '문제' 카드가 보일 때만 "아래 안내", 켜져 있는 동안은
     # [다시 시도]를 가리키지 않는다(그 버튼은 메인이 내려간 뒤에 생긴다)
     failed = _fn_body(card, "function failedText(")
@@ -2477,7 +2494,9 @@ def test_home_status_card_crash_wording_reason_sentences_and_label():
     '문제'(서버는 응답)도 켜진 상태. ② 외부 서비스 모드 이유 줄은 서버 이유 템플릿으로 고른 쉬운 문장, 원문(HTTP 번호·예외)은
     '▸ 자세히'(data-detail) — 보이는 문장은 기본 화면 용어 검사(scripts/ui) 통과. ③ 포커스를 받는 카드 틀의 이름표는 큰 문장.
     ④ 오류 정리 중(멈춤인데 메인이 아직 살아 있다)은 주 버튼 잠금·[다시 시작] 숨김. ⑦ 이유 줄은 부품 줄 바로 아래.
-    ⑨ '문제' 카드를 먼저 그린 뒤 상태 카드(큰 문장 꼬리의 shown()이 그려진 카드를 본다)."""
+    ⑨ '문제' 카드를 먼저 그린 뒤 상태 카드(큰 문장 꼬리의 shown()이 그려진 카드를 본다).
+    홈 마무리 — ④의 잠금은 정리가 시작된 뒤 15초까지만(메인이 강제 종료에도 살아남으면 [중지]가 영영 잠기는 막다른 상태), 잠기거나
+    숨는 버튼이 포커스를 들고 있으면 먼저 카드 틀로, ②의 템플릿 셋은 서버 원문에 아직 있고 키 미설정도 이 카드의 문장으로."""
     import importlib.util
     import sys
 
@@ -2489,19 +2508,44 @@ def test_home_status_card_crash_wording_reason_sentences_and_label():
     clean = _fn_body(card, "function cleanStop(")
     assert 's.overall === "stopped"' in clean and "[s.llm, s.tts, s.asr].every(" in clean, "깨끗한 정지 = 부품까지 모두 꺼짐"
     buttons = _fn_body(card, "function renderButtons(")
-    assert 'const cleanup = kind === "failed" && Boolean(s.running);' in buttons and 'kind !== "failed"' in buttons
-    # ② 서버 이유 템플릿 → 쉬운 문장(원문은 '▸ 자세히')
+    assert 'const cleanup = cleanupLocked(kind === "failed" && Boolean(s.running));' in buttons and 'kind !== "failed"' in buttons
+    # ④ 정리 잠금은 정리가 시작된 뒤 CLEANUP_LOCK_MS(15초)까지만 — 그 뒤로는 [중지]를 다시 누를 수 있다(5초 실행 정보 갱신이 다시 그린다)
+    assert "const CLEANUP_LOCK_MS = 15_000;" in card
+    lock = _fn_body(card, "function cleanupLocked(")
+    for needle in ("if (!failedRunning) {", "cleanupSince = 0;", "if (!cleanupSince) cleanupSince = Date.now();",
+                   "return Date.now() - cleanupSince < CLEANUP_LOCK_MS;"):
+        assert needle in lock, f"cleanupLocked: {needle} 누락"
+    # 잠기거나 숨는 버튼이 포커스를 들고 있으면 바꾸기 전에 카드 틀로 — 꺼지거나 숨은 버튼에서는 포커스가 body로 떨어진다
+    assert ("if ((lock && document.activeElement === main) || (hideRestart && document.activeElement === restart)) focusCard();"
+            in buttons)
+    assert buttons.index("focusCard();") < buttons.index("main.disabled = lock;") < buttons.index("restart.hidden = hideRestart;")
+    # ② 서버 이유 템플릿 → 이 카드의 쉬운 문장(원문은 '▸ 자세히')
     sentence = _fn_body(card, "function reasonSentence(")
     for name in ("REASON_KEY_MISSING", "REASON_KEY_REJECTED", "REASON_NO_ADDRESS"):
         assert f"tpl === {name}" in sentence, f"reasonSentence: {name} 누락"
     for tpl in ('"API 키 미설정 — 대화 모델 탭에서 입력하세요"', '"API 키 거부(HTTP {0})"',
                 '"base_url 없음 — 사용자 정의 프리셋은 주소가 필요합니다"'):
         assert tpl in card, f"서버 이유 템플릿 {tpl} 누락(Core/manager/supervisor_launch.py·Core/llm/providers health)"
+    # 템플릿 셋이 서버 원문(만드는 곳)에 아직 있다 — 서버 문구가 바뀌면 카드가 말없이 "연결하지 못했습니다"로 떨어진다(홈 마무리).
+    # 키 미설정은 감독자 기동(API 모드 키 없음)과 두 프로바이더 health, 키 거부는 두 프로바이더, 주소 없음은 openai_compat만 낸다
+    consts = dict(re.findall(r'^const (REASON_[A-Z_]+) = ("[^"\n]+");', card, re.M))
+    assert set(consts) == {"REASON_KEY_MISSING", "REASON_KEY_REJECTED", "REASON_NO_ADDRESS"}, consts
+    makers = {"supervisor_launch": os.path.join("manager", "supervisor_launch.py"),
+              "openai_compat": os.path.join("llm", "providers", "openai_compat.py"),
+              "anthropic_native": os.path.join("llm", "providers", "anthropic_native.py")}
+    sources = {name: _read_core(rel) for name, rel in makers.items()}
+    for name, where in (("REASON_KEY_MISSING", ("supervisor_launch", "openai_compat", "anthropic_native")),
+                        ("REASON_KEY_REJECTED", ("openai_compat", "anthropic_native")),
+                        ("REASON_NO_ADDRESS", ("openai_compat",))):
+        for maker in where:
+            assert consts[name] in sources[maker], f"{makers[maker]}에 이유 템플릿 {consts[name]}이 없다 — status_card.js {name}도 함께"
     reason = _fn_body(card, "function renderReason(")
     assert 'fillMore("mon-llm-reason-more"' in reason and "reasonSentence(b)" in reason and "raw === sentence" in reason
     assert 'moreHtml("mon-llm-reason-more")' in card and 'from "../../details.js"' in card
     shown = re.findall(r't\("([^"]+)"\)', sentence)
     assert len(shown) == 4, shown
+    # 키 미설정도 다른 셋과 같은 꼴(무엇이 문제인지 — 어디서 무엇을 할지) — 서버 문구("API 키 미설정 — …")를 그대로 쓰지 않는다
+    assert "API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣으세요" in shown and "API 키 미설정 — 대화 모델 탭에서 입력하세요" not in shown
     gate = sys.modules.get("check_simple_view")
     if gate is None:                                                   # test_basic_view_copy.py와 같은 이름으로 한 번만 불러온다
         spec = importlib.util.spec_from_file_location(
@@ -2529,7 +2573,7 @@ def test_home_status_card_crash_wording_reason_sentences_and_label():
 
 def test_home_status_card_info_apps_and_resources():
     """홈 상태 카드 아래쪽(스펙 2026-10-13 control-panel-ui §3-1) — 정보 줄("대화 모델: 폴더 이름 · 캐릭터 말투(LoRA): 이름 · 처리: 이 컴퓨터 /
-    외부 서비스(이름)" — 이름은 data-user-text), "연결된 캐릭터 앱:" 줄(지금 '접속:' 줄 — 기기 이름은 data-user-text), 그래픽카드 메모리
+    외부 서비스(이름)" — 이름은 data-user-text), "연결된 캐릭터 앱:" 줄(기기 이름은 data-user-text), 그래픽카드 메모리
     (카드마다 한 줄·막대 — 공용 gpu_meter.js, 이름은 data-user-text), 외부 서비스 모드면 "오늘 약 $… · 이번 달 약 $…"(단가가 없으면
     호출 횟수 — 공용 usage_summary.js, 홈이 보일 때만 조회). 2단계 최종 검토: 기본 보기에 그래픽카드 메모리·외부 서비스 요금이 없으면 배포 금지."""
     card = _read("tabs/monitoring/status_card.js")
@@ -2563,8 +2607,10 @@ def test_home_status_card_info_row_redraw_and_resource_wording():
     """홈 Task 4 품질 검토 — ① 정보 줄은 보이는 칸이 바뀔 때만 다시 그린다(renderStatus는 5초 실행 정보 갱신·상태 틀·설정 다시 읽기마다
     불러, 그때마다 줄을 갈아 끼우면 끌어 잡은 글자 선택·화면 낭독기 위치가 풀린다 — monitoring.js의 clientsSig와 같은 방식).
     ② '처리' 칸은 서비스 이름에 바깥 괄호를 두지 않는다("외부 서비스 xAI (Grok)" — 이름이 이미 괄호를 가진다). ③ 요금 줄 풍선은 금액일
-    때만 '추정 금액' 안내, 호출 횟수면 단가를 넣는 길, 읽기 실패면 풍선 없이 줄에 다음 할 일. ④ 그래픽카드 줄은 조회 실패(목록이
-    비고 사유가 있음)면 "읽지 못했습니다", 내장 그래픽은 이름 뒤 "(내장)"(gpu_util.gpuLabel과 같은 판정). ⑤ 영어 정보 줄 값은 소문자."""
+    때만 '추정 금액' 안내, 호출 횟수면 단가를 넣는 길(단가 칸은 고급 칸 — 고급이 꺼져 있으면 "'고급 설정 보기'를 켜고"부터, 켜고 끌
+    때마다 풍선만 다시 — 홈 마무리), 읽기 실패면 풍선 없이 줄에 다음 할 일. ④ 그래픽카드 줄은 조회 실패(목록이 비고 사유가 있음)면
+    "읽지 못했습니다 — 그래픽 드라이버를 확인하세요"(막다른 글이 아니게 — 홈 마무리), 내장 그래픽은 이름 뒤 "(내장)"(gpu_util.gpuLabel과
+    같은 판정). ⑤ 영어 정보 줄 값은 소문자."""
     card = _read("tabs/monitoring/status_card.js")
     info = _fn_body(card, "export function renderInfo(")
     assert "let infoSig" in card and "JSON.stringify(items)" in info
@@ -2581,13 +2627,24 @@ def test_home_status_card_info_row_redraw_and_resource_wording():
     view = _fn_body(res, "function costView(")
     assert view.index('t("단가로 계산한 추정 금액입니다') < view.index('t("금액을 보려면 대화 모델 탭에서 단가를 넣으세요")'), \
         "금액이면 '추정 금액' 안내, 호출 횟수면 단가 안내"
+    # 단가 칸(API_PRICE_*)은 고급 칸 — 고급이 꺼져 있으면 가는 길부터(바로 가기 버튼 이름과 같은 판정, goto.js needsAdvanced)
+    advanced_hint = 't("금액을 보려면 \'고급 설정 보기\'를 켜고 대화 모델 탭에서 단가를 넣으세요")'
+    assert 'needsAdvanced("llm", "API_PRICE_INPUT") && !isAdvanced()' in view and advanced_hint in view
+    assert view.index('needsAdvanced("llm", "API_PRICE_INPUT")') < view.index(advanced_hint) \
+        < view.index('t("금액을 보려면 대화 모델 탭에서 단가를 넣으세요")'), "고급이 꺼져 있을 때의 안내가 먼저"
+    assert 'window.addEventListener("oma:view-changed", repaintCostHint);' in res, "'고급 설정 보기'를 켜고 끌 때 풍선을 다시 정한다"
+    repaint = _fn_body(res, "function repaintCostHint(")
+    assert "costView(lastCost[0], lastCost[1]).hint" in repaint and "textContent" not in repaint, "풍선만 — 줄 글은 그대로(선택 유지)"
     assert "label: gpuName," in res and 'info.integrated ? " " + t("(내장)") : ""' in _fn_body(res, "function gpuName(")
-    assert 'error ? t("그래픽카드 정보를 읽지 못했습니다") : t("그래픽카드를 찾지 못했습니다")' in res
+    assert 'error ? t("그래픽카드 정보를 읽지 못했습니다 — 그래픽 드라이버를 확인하세요") : t("그래픽카드를 찾지 못했습니다")' in res
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
         en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
-    for ko in ("외부 서비스 {0}", "금액을 보려면 대화 모델 탭에서 단가를 넣으세요", "그래픽카드 정보를 읽지 못했습니다",
+    for ko in ("외부 서비스 {0}", "금액을 보려면 대화 모델 탭에서 단가를 넣으세요",
+               "금액을 보려면 '고급 설정 보기'를 켜고 대화 모델 탭에서 단가를 넣으세요",
+               "그래픽카드 정보를 읽지 못했습니다 — 그래픽 드라이버를 확인하세요",
                "외부 서비스 사용량을 불러오지 못했습니다 — 잠시 뒤 다시 읽습니다", "없음 (원래 말투)"):
         assert en.get(ko), f"en.json: '{ko}' 번역 없음"
+    assert f"'{en['고급 설정 보기']}'" in en["금액을 보려면 '고급 설정 보기'를 켜고 대화 모델 탭에서 단가를 넣으세요"], "스위치 이름은 영어 화면 이름 그대로"
     assert "(" not in en["외부 서비스 {0}"], "영어도 바깥 괄호 없이"
     assert en["없음 (원래 말투)"].startswith("none"), "정보 줄 값은 소문자로 시작('Character style (LoRA): none …')"
 

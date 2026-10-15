@@ -100,7 +100,7 @@ def test_local_mode_does_not_skip_files_for_features_that_are_off(lib, tmp_path,
 
 # ── API 모드: 감정분석 + 켠 기능의 파일만 ─────────────────────────────────────
 def test_api_mode_minimal_install_is_ready_with_the_emotion_model_only(lib, monkeypatch):
-    """조사 A8 #20: API 모드 최소 설치(감정분석 모델만, TTS·음성인식 꺼짐)면 시작하기 카드가 준비됨이다."""
+    """조사 A8 #20: API 모드 최소 설치(감정분석 모델만, TTS·음성인식 꺼짐)면 '처음 설정'이 준비됨이다."""
     _api_model(monkeypatch)
     _install_emotion(lib)
     body = readiness.setup_check(_downloads())
