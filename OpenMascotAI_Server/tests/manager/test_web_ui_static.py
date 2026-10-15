@@ -506,13 +506,14 @@ def test_phase4_concept_api_mode_ui_contract():
     ch = _read("tabs/character.js")
     assert "컨셉 자동 생성은 로컬 모드에서만 지원합니다" not in ch
     assert "API_ONLY_NOTE" not in ch
-    assert "API 모드: 외부 서비스로 생성합니다(토큰 과금)" in ch
-    assert "btn.disabled = serverRunning" in ch or "btn.disabled = (!apiMode && serverRunning)" in ch
-    assert 'api: "외부 API 호출 중…"' in ch
+    # 요금 안내는 쉬운 말('토큰'은 기본 화면 금지어 — 탭별 기본 화면 5c), 로컬 모드만 서버 게이트
+    assert 'const API_NOTE = "외부 서비스로 만듭니다 — 만들 때마다 쓴 만큼 요금이 나갑니다"; // loc-key' in ch
+    assert "const blocked = !apiMode && serverRunning;" in ch and "btn.disabled = blocked && !generating;" in ch
+    assert 'api: "외부 서비스에 요청하는 중…"' in ch
     # 저장 위치 안내는 실제 버튼 위치대로(보고서 U13) — "상단 '적용'"은 없는 버튼이었다
     assert "상단 '적용'" not in ch and "'적용'으로 저장" not in ch
     assert "직접 고치거나 위 [컨셉 만들기]로 새로 만든 뒤 왼쪽 아래 [설정 적용]으로 저장합니다." in ch   # '캐릭터 컨셉' 카드 아래 한 줄(5c)
-    assert "완료 — 컨셉을 확인하고 왼쪽 아래 [설정 적용]으로 저장하세요" in ch
+    assert "완료 — 아래 '캐릭터 컨셉' 글을 확인하고 왼쪽 아래 [설정 적용]으로 저장하세요" in ch
     assert "클라이언트에서 이관됨" not in ch
 
 
@@ -4015,3 +4016,54 @@ def test_character_tab_cards_follow_the_spec():
         "[컨셉 만들기] 줄은 위 접기와 띄운다"
     assert 'placeholder: "캐릭터가 나를 부를 이름"' in ch, "'내 이름' 칸 안내 글"
     assert 'f.placeholder ? ` placeholder="${t(f.placeholder)}"` : ""' in _fn_body(ch, "function inputHtml(")
+
+
+def test_concept_generation_flow_speaks_plainly_and_offers_to_pause_the_server():
+    """[컨셉 만들기](스펙 2026-10-13 control-panel-ui §4-5·§6-2, 3b 후속) — ① api.js가 오류 본문의 tech·tech_i18n을 err.tech·err.techI18n으로
+    싣는다. ② 진행 줄은 단계 이름 한 줄(서버 detail을 겹쳐 붙이지 않는다 — 이 화면이 요청한 동안만), 결과는 요청 응답으로: 실패면 서버의 쉬운
+    사유(사유가 없는 응답이면 일반 문장)와 '▸ 자세히'(err.tech, 사유 없는 응답의 요청 원문). ③ 로컬 모드에서 서버가 켜져 있거나(상태) 서버가
+    409 code "server_running"으로 거절하면 "서버가 켜져 있으면 만들 수 없습니다" + [서버 잠시 멈추기](홈 [중지]와 같은 POST /api/server/stop).
+    ④ 바쁜 버튼은 js/busy.js setBusy, 꺼지거나 숨는 버튼이 포커스를 들고 있으면 짝 버튼·글 상자로(body로 떨어지지 않게). ⑤ 진행·결과 줄은
+    role="status"이고 게이트(막힘·외부 서비스)가 바뀔 때만 안내를 다시 쓴다 — 같은 상태 프레임이 방금 결과 줄을 지우지 않는다."""
+    req = _fn_body(_read("api.js"), "async function req(")
+    for needle in ('if (j && typeof j.tech === "string") tech = j.tech;',
+                   'if (j && j.tech_i18n && typeof j.tech_i18n.tpl === "string") techI18n = j.tech_i18n;',
+                   "err.tech = tech;", "err.techI18n = techI18n;"):
+        assert needle in req, f"api.js req: {needle} 누락"
+    ch = _read("tabs/character.js")
+    for needle in ('import { isBusy, setBusy } from "../busy.js";', 'import { fillMore, moreHtml } from "../details.js";',
+                   '<span id="ch-generate-status" class="muted" role="status"></span>',
+                   '<button id="ch-stop-server" hidden>${t("서버 잠시 멈추기")}</button>', 'moreHtml("ch-generate-more")',
+                   'const SERVER_ON_NOTE = "서버가 켜져 있으면 만들 수 없습니다"; // loc-key'):
+        assert needle in ch, f"character.js: {needle} 누락"
+    stages = re.search(r"const STAGE_TEXT = \{([\s\S]*?)\};", ch).group(1)
+    assert set(re.findall(r'(\w+): "', stages)) == {"loading", "generating", "api"}, "진행 단계만 — 끝 단계는 요청 응답이 알린다"
+    progress = ch[ch.index('on("concept_gen"'):]
+    progress = progress[:progress.index("});")]
+    assert "if (!generating" in progress and "say(t(STAGE_TEXT[p.stage]))" in progress and "detail" not in progress, \
+        "진행 줄은 단계 이름만(서버 detail을 겹쳐 붙이지 않는다), 이 화면이 요청한 동안만"
+    click = ch[ch.index('btn.addEventListener("click", async () => {'):]
+    click = click[:click.index("\n  });")]
+    for needle in ("if (generating || btn.disabled) return;", "setBusy(btn, true);", "setBusy(btn, false);",
+                   'err.code === "server_running"', "serverRunning = true;", 'say(failureText(err), "log-error", techLines(err));'):
+        assert needle in click, f"[컨셉 만들기]: {needle} 누락"
+    assert "btn.disabled = true" not in click, "만드는 중은 disabled가 아니라 바쁨 표시(포커스를 지킨다)"
+    assert "tErr(err)" in _fn_body(ch, "function failureText(")
+    lines = _fn_body(ch, "function techLines(")
+    assert 'tMsg({ tech: err.tech, tech_i18n: err.techI18n }, "tech")' in lines and "err.message" in lines
+    stop = ch[ch.index('stopBtn.addEventListener("click", async () => {'):]
+    stop = stop[:stop.index("\n  });")]
+    assert stop.index("if (isBusy(stopBtn)) return;") < stop.index("setBusy(stopBtn, true);") < stop.index('api.post("/api/server/stop")')
+    assert "serverRunning = false;" in stop and "refreshGate();" in stop and "setBusy(stopBtn, false);" in stop
+    gate = ch[ch.index("const refreshGate = () => {"):]
+    gate = gate[:gate.index("\n  };")]
+    for needle in ("const blocked = !apiMode && serverRunning;", "stopBtn.hidden = !blocked || generating;",
+                   "if (btnFocused && btn.disabled) stopBtn.focus();", "else if (stopFocused && stopBtn.hidden) btn.focus();",
+                   "if (generating || sig === gateSig) return;", "say(t(SERVER_ON_NOTE))", "say(t(API_NOTE))"):
+        assert needle in gate, f"refreshGate: {needle} 누락"
+    undo = ch[ch.index('undo.addEventListener("click"'):]
+    undo = undo[:undo.index("});")]
+    assert "concept.focus();" in undo, "숨는 [이전 글로 되돌리기] 대신 되돌린 글 상자에 포커스"
+    for old in ("토큰", "API 모드:", "모델 로드 중", "외부 API 호출", "서버 구동 중에는", 't("실패: {0}"'):
+        assert old not in ch, f"character.js에 옛 문구 {old!r}"
+    assert "tabs/character.js([컨셉 만들기]·[서버 잠시 멈추기])" in _read("busy.js"), "busy.js 머리 주석의 부르는 곳"

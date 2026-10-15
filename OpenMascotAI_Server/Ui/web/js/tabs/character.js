@@ -4,8 +4,13 @@
 // '▸ 더 알려 주기'), '컨셉 재료' 카드(컨셉 글을 만드는 재료 CHARACTER_PROFILE — 성격·말투·나와의 관계·호칭·하지 말 것, 나머지는 '▸ 더 자세히
 // 적기', [컨셉 만들기]), '캐릭터 컨셉 — 대화에 실제로 쓰이는 설명 글' 카드(글 상자·[이전 글로 되돌리기]), 맨 아래 '저장해 둔 캐릭터(프로필)'
 // 카드(character/profiles.js — 보고서 F16).
-//   · 로컬 모드 생성은 서버(Supervisor) 정지 상태에서만, API 모드는 서버 실행 여부와 무관(외부 서비스 1회 호출·토큰 과금)
-//     — 버튼 활성·안내는 WS status(running·provider_mode)로 따라간다(스펙 4차 §4-3)
+//   · 로컬 모드 생성은 서버(Supervisor) 정지 상태에서만, API 모드는 서버 실행 여부와 무관(외부 서비스 1회 호출·요금)
+//     — 버튼 활성·안내는 WS status(running·provider_mode)로 따라간다(스펙 4차 §4-3). 로컬 모드에서 서버가 켜져 있으면 "서버가 켜져 있으면
+//     만들 수 없습니다" + [서버 잠시 멈추기](홈 [중지]와 같은 POST /api/server/stop). 상태가 늦어 서버가 409 code "server_running"으로
+//     거절해도 같은 줄과 버튼을 보인다(서버를 켠 채 만들기는 2단계 — 스펙 §10)
+//   · 진행 줄은 한 줄 — 단계 이름만(서버 이벤트의 같은 뜻 문구를 겹쳐 붙이지 않는다, 3b 후속). 결과는 요청 응답으로: 완료, 또는 서버의 쉬운
+//     사유 + '▸ 자세히'(err.tech — 서버 원문). 진행·결과 줄은 role="status"
+//   · 바쁜 버튼은 js/busy.js setBusy(포커스를 지킨다). 포커스를 든 버튼이 꺼지거나 숨으면 짝 버튼·글 상자로 옮긴다 — body로 떨어지지 않게
 //   · 생성 결과는 컨셉 textarea에 채우기만 한다(저장은 왼쪽 아래 [설정 적용] 버튼)
 //   · 컨셉 칸이 비어 있지 않으면 덮기 전에 묻고, 생성 뒤에는 [이전 글로 되돌리기]로 한 번 되돌릴 수 있다(보고서 U13)
 //   · {characterName}/{userName} 변수 체계는 폐기 — 실명이 그대로 들어간다
@@ -14,11 +19,14 @@
 //     기본 화면이라 숨긴 값 알림(hidden_values.js)이 셀 고급 칸이 없다
 // EN: Character tab — a "Names" card (your name and the character name, used in the chat as written; your gender and birthday
 //     under a fold), a "Concept material" card (the fields the concept is generated from — main four visible, the rest under a
-//     fold — plus the generate button), the "Character concept" card (the text the chat actually uses, one-shot undo) and the
-//     saved character profiles at the bottom. main.js calls init/applyConfig/collectConfig; POST /api/character/generate fills
-//     the concept textarea.
+//     fold — plus the generate button; in local mode a running server blocks it and a "Pause the server" button stops it), the
+//     "Character concept" card (the text the chat actually uses, one-shot undo) and the saved character profiles at the bottom.
+//     Progress is one plain line, failures are the server's plain reason with the raw cause in a "Details" fold.
+//     main.js calls init/applyConfig/collectConfig; POST /api/character/generate fills the concept textarea.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
+import { isBusy, setBusy } from "../busy.js";
+import { fillMore, moreHtml } from "../details.js";
 import * as dirty from "../dirty.js";
 import { settingAttrs } from "../levels.js";
 import { on } from "../ws.js";
@@ -52,8 +60,17 @@ const PROFILE_FIELDS = [
 const MATERIAL_BASIC = ["traits", "speech", "relation", "taboo"];
 const MATERIAL_MORE = ["gender", "birth", "first_person", "job", "likes", "dislikes"];
 
-let serverRunning = false;   // WS status.running — 생성 버튼 게이트 표시용
-let apiMode = false;         // WS status.provider_mode === "api" — API 모드는 서버 게이트 없이 과금 안내만(스펙 4차 §4-3)
+// 진행 줄(원문 — 그릴 때 t()) — 서버 이벤트 concept_gen의 진행 단계마다 한 줄. 끝 단계(done·error)는 요청 응답이 알린다
+const STAGE_TEXT = { loading: "대화 모델을 불러오는 중… 보통 수십 초 걸립니다", // loc-key
+                     generating: "컨셉을 만드는 중…", // loc-key
+                     api: "외부 서비스에 요청하는 중…" }; // loc-key
+const API_NOTE = "외부 서비스로 만듭니다 — 만들 때마다 쓴 만큼 요금이 나갑니다"; // loc-key
+const SERVER_ON_NOTE = "서버가 켜져 있으면 만들 수 없습니다"; // loc-key
+
+let serverRunning = false;   // WS status.running — 로컬 모드 생성 게이트(409 server_running을 받으면 상태 프레임 전에도 참으로 둔다)
+let apiMode = false;         // WS status.provider_mode === "api" — API 모드는 서버 게이트 없이 요금 안내만(스펙 4차 §4-3)
+let generating = false;      // [컨셉 만들기] 요청이 도는 중 — 진행 이벤트는 이때만 그린다(다른 창이 만든 것은 그 창이 알린다)
+let pausedHere = false;      // 이 화면의 [서버 잠시 멈추기]로 서버를 멈췄다 — 다 만든 뒤 홈에서 다시 켜라고 덧붙인다
 let previousConcept = null;  // 생성 결과로 덮기 직전의 컨셉 — [이전 글로 되돌리기] 한 번용(쓰면 null)
 
 /** 필드 정의(f.type: select·textarea·text·date, f.placeholder — 입력 칸 안내 글 원문)에 맞는 입력 요소 HTML. id = idPrefix + (f.id 또는 f.key). */
@@ -86,7 +103,22 @@ function materialRowHtml(key) {
   return rowHtml(PROFILE_FIELDS.find((x) => x.key === key), "cp-");
 }
 
-/** 탭 DOM을 조립하고 생성 버튼·ws status/concept_gen 이벤트를 배선한다. main.js가 부팅 때 한 번 부른다. */
+/** 오류 → 기본 화면 한 줄 — 서버의 쉬운 사유(detail·detail_i18n — 관리 서버에 닿지 못했으면 그 사유). 사유가 없는 응답(본문 없는 500 등)이면
+ *  일반 문장 — "POST /api/… → 500" 같은 원문은 '▸ 자세히'로(techLines). */
+function failureText(err) {
+  return err && (err.detail || Array.isArray(err.detailI18n)) ? tErr(err)
+    : t("컨셉을 만들지 못했습니다 — 잠시 뒤 다시 시도해 보세요");
+}
+
+/** 오류 → '▸ 자세히' 줄 — 서버 기술 원문(tech·tech_i18n — api.js가 옮긴다), 사유가 없는 응답이면 요청 원문(err.message). 빈 줄은 fillMore가 뺀다. */
+function techLines(err) {
+  if (!err) return [];
+  const lines = [tMsg({ tech: err.tech, tech_i18n: err.techI18n }, "tech")];
+  if (!err.detail && !Array.isArray(err.detailI18n) && err.message) lines.push(err.message);
+  return lines;
+}
+
+/** 탭 DOM을 조립하고 생성 버튼·[서버 잠시 멈추기]·ws status/concept_gen 이벤트를 배선한다. main.js가 부팅 때 한 번 부른다. */
 export function init(state) {
   document.getElementById("tab-character").innerHTML = `
     <div class="card" id="ch-name-card">
@@ -110,8 +142,10 @@ export function init(state) {
       </div>
       <div class="row" id="ch-generate-row">
         <button id="ch-generate" class="accent">${t("컨셉 만들기")}</button>
-        <span id="ch-generate-status" class="muted"></span>
+        <span id="ch-generate-status" class="muted" role="status"></span>
+        <button id="ch-stop-server" hidden>${t("서버 잠시 멈추기")}</button>
       </div>
+      ${moreHtml("ch-generate-more")}
     </div>
     <div class="card" id="ch-concept-card">
       <div class="row card-head"><h3>${t("캐릭터 컨셉")}<span class="muted"> — ${t("대화에 실제로 쓰이는 설명 글")}</span></h3>
@@ -123,57 +157,92 @@ export function init(state) {
     ${profiles.cardHtml()}`;
 
   const btn = document.getElementById("ch-generate");
+  const stopBtn = document.getElementById("ch-stop-server");
   const status = document.getElementById("ch-generate-status");
   const concept = document.getElementById("ch-concept");
   const undo = document.getElementById("ch-concept-undo");
+  let gateSig = null;        // 마지막으로 안내 줄을 그린 게이트(막힘·외부 서비스) — 같은 게이트의 상태 프레임은 결과 줄을 덮지 않는다
+
+  /** 진행·결과 한 줄 — css는 muted·log-success·log-error, tech(원문 줄 목록)는 '▸ 자세히'에(없으면 접기를 숨긴다). */
+  const say = (text, css = "muted", tech = []) => {
+    status.className = css;
+    status.textContent = text;
+    fillMore("ch-generate-more", tech);
+  };
 
   // [이전 글로 되돌리기] — 생성 결과로 덮기 직전의 글을 한 번 되살린다(보고서 U13). 프로그램적 변경이라 dirty를 바로 다시 본다.
+  // 누른 버튼이 숨으므로 포커스는 되돌린 글 상자로(body로 떨어지지 않게)
   undo.addEventListener("click", () => {
     if (previousConcept === null) return;
     concept.value = previousConcept;
     previousConcept = null;
     undo.hidden = true;
+    concept.focus();
     dirty.recheck();
-    status.textContent = t("이전 컨셉으로 되돌렸습니다");
+    say(t("이전 글로 되돌렸습니다"));
   });
 
-  const API_NOTE = "API 모드: 외부 서비스로 생성합니다(토큰 과금)"; // loc-key
-  /** 생성 버튼 활성 여부와 안내 문구를 현재 모드·서버 상태로 다시 계산한다. keepText면 문구는 건드리지 않는다. */
-  const refreshGate = (keepText = false) => {
-    // 생성 요청 중(busy)에는 status 재수신이 와도 버튼을 다시 켜지 않는다. API 모드는 서버 실행 여부와 무관(스펙 4차 §4-3).
-    btn.disabled = (!apiMode && serverRunning) || !!btn.dataset.busy;
-    btn.title = "";
-    if (btn.dataset.busy || keepText) return;   // keepText: 요청 직후의 완료/실패 문구를 안내로 덮지 않는다
-    if (apiMode) status.textContent = t(API_NOTE);
-    else if (serverRunning) status.textContent = t("서버 구동 중에는 생성할 수 없습니다 — 서버 정지 후 사용");
-    else status.textContent = "";
+  /** 버튼 둘과 안내 줄을 지금 모드·서버 상태로 맞춘다. 로컬 모드에서 서버가 켜져 있으면 [컨셉 만들기]를 끄고 [서버 잠시 멈추기]를 보인다 —
+   *  만드는 중에는 바쁨 표시(setBusy)가 맡는다. 포커스를 든 버튼이 꺼지거나 숨으면 짝 버튼으로 옮긴다. 안내 줄은 게이트가 바뀔 때만 다시
+   *  쓴다(같은 상태 프레임이 와도 방금 결과 줄을 지우지 않는다 — 화면 낭독기가 같은 글을 다시 읽지 않게). */
+  const refreshGate = () => {
+    const blocked = !apiMode && serverRunning;
+    const btnFocused = document.activeElement === btn;
+    const stopFocused = document.activeElement === stopBtn;
+    btn.disabled = blocked && !generating;
+    stopBtn.hidden = !blocked || generating;
+    if (btnFocused && btn.disabled) stopBtn.focus();
+    else if (stopFocused && stopBtn.hidden) btn.focus();
+    const sig = `${blocked}|${apiMode}`;
+    if (generating || sig === gateSig) return;
+    gateSig = sig;
+    if (blocked) say(t(SERVER_ON_NOTE));
+    else if (apiMode) say(t(API_NOTE));
+    else say("");
   };
-  /** ws "status" 페이로드에서 running·provider_mode를 읽어 게이트를 갱신한다. */
+  /** ws "status" 페이로드에서 running·provider_mode를 읽어 게이트를 갱신한다. 서버가 다시 켜지면 '이 화면에서 멈춤' 표시를 거둔다. */
   const applyStatus = (payload) => {
     if (!payload) return;
     serverRunning = !!payload.running;
     apiMode = payload.provider_mode === "api";
+    if (serverRunning) pausedHere = false;
     refreshGate();
   };
   on("status", applyStatus);
   applyStatus(state && state.status);     // 첫 WS 프레임 전에도 맞도록 /api/state 스냅샷으로 먼저 세운다(ttsfilter와 같은 순서)
 
-  // 스테이지 문구는 원문 키 — 표시할 때 t(STAGE_TEXT[p.stage] || p.stage)
-  const STAGE_TEXT = { loading: "모델 로드 중…(수십 초 걸릴 수 있습니다)", // loc-key
-                       generating: "컨셉 생성 중…", // loc-key
-                       api: "외부 API 호출 중…", // loc-key
-                       done: "완료", error: "실패" }; // loc-key
+  // 진행 단계 — 이 화면이 요청한 동안만 한 줄로(서버 detail은 같은 뜻이라 붙이지 않는다). 끝 단계는 요청 응답이 알린다
   on("concept_gen", (p) => {
-    const stage = t(STAGE_TEXT[p.stage] || p.stage);
-    status.textContent = p.detail ? `${stage} — ${tMsg(p, "detail")}` : stage;
+    if (!generating || !p || !Object.prototype.hasOwnProperty.call(STAGE_TEXT, p.stage)) return;
+    say(t(STAGE_TEXT[p.stage]));
+  });
+
+  // [서버 잠시 멈추기] — 홈 [중지]와 같은 요청(서버가 다 멈출 때까지 기다린다). 바쁜 동안의 누름은 무시하고 포커스는 그대로 둔다
+  stopBtn.addEventListener("click", async () => {
+    if (isBusy(stopBtn)) return;
+    setBusy(stopBtn, true);
+    say(t("서버를 멈추는 중…"));
+    try {
+      await api.post("/api/server/stop");
+      pausedHere = true;
+      serverRunning = false;     // 멈춤이 끝났다 — 상태 프레임을 기다리지 않고 [컨셉 만들기]를 연다(포커스도 그리로)
+      refreshGate();
+      say(t("서버를 멈췄습니다 — 이제 [컨셉 만들기]를 누를 수 있습니다. 다 만든 뒤 홈에서 [시작]을 누르세요"));
+    } catch (err) {
+      say(t("서버를 멈추지 못했습니다 — 홈에서 [중지]를 눌러 보세요"), "log-error", [tErr(err)]);
+    } finally {
+      setBusy(stopBtn, false);
+    }
   });
 
   btn.addEventListener("click", async () => {
+    if (generating || btn.disabled) return;     // 만드는 중의 누름(Enter·Space 포함)은 무시한다
     // 다듬어 둔 컨셉을 버튼 한 번에 잃지 않게 — 비어 있지 않으면 먼저 묻는다(보고서 U13)
-    if (concept.value.trim() && !window.confirm(t("지금 컨셉을 새로 생성한 글로 바꿉니다.") + "\n"
-        + t("생성 뒤 [이전 글로 되돌리기]로 한 번 되돌릴 수 있습니다.") + "\n" + t("계속할까요?"))) return;
-    btn.disabled = true; btn.dataset.busy = "1";
-    status.textContent = t("요청 중…");
+    if (concept.value.trim() && !window.confirm(t("지금 '캐릭터 컨셉' 글을 새로 만든 글로 바꿉니다.") + "\n"
+        + t("만든 뒤 [이전 글로 되돌리기]로 한 번 되돌릴 수 있습니다.") + "\n" + t("계속할까요?"))) return;
+    generating = true;
+    setBusy(btn, true);
+    say(t("요청 중…"));
     try {
       const res = await api.post("/api/character/generate", {
         character_name: document.getElementById("ch-name").value,
@@ -185,13 +254,20 @@ export function init(state) {
       concept.value = res.concept;
       undo.hidden = previousConcept === null;
       dirty.recheck();
-      status.textContent = t("완료 — 컨셉을 확인하고 왼쪽 아래 [설정 적용]으로 저장하세요");
+      say(pausedHere && !apiMode
+        ? t("완료 — 아래 '캐릭터 컨셉' 글을 확인하고 왼쪽 아래 [설정 적용]으로 저장한 뒤 홈에서 [시작]을 누르세요")
+        : t("완료 — 아래 '캐릭터 컨셉' 글을 확인하고 왼쪽 아래 [설정 적용]으로 저장하세요"), "log-success");
     } catch (err) {
-      // 서버가 준 사유(detail)만 보여준다 — "POST /api/... → 400" 프리픽스는 소음
-      status.textContent = t("실패: {0}", tErr(err));
+      if (err && err.code === "server_running") {
+        serverRunning = true;    // 상태 프레임이 아직 오지 않았다 — 서버 판정을 따른다(다음 상태 프레임이 바로잡는다)
+        gateSig = null;          // 아래 refreshGate가 "서버가 켜져 있으면 …" 줄과 [서버 잠시 멈추기]를 그린다
+      } else {
+        say(failureText(err), "log-error", techLines(err));
+      }
     } finally {
-      delete btn.dataset.busy;
-      refreshGate(true);      // 버튼 게이트만 갱신 — 결과 문구는 다음 status 프레임까지 남긴다
+      generating = false;
+      setBusy(btn, false);
+      refreshGate();
     }
   });
   refreshGate();

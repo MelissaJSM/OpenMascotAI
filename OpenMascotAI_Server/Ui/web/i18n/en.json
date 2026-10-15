@@ -281,11 +281,6 @@
       "ctx": ""
     },
     {
-      "ko": "API 모드: 외부 서비스로 생성합니다(토큰 과금)",
-      "en": "API mode: generates with an external service (tokens are billed)",
-      "ctx": ""
-    },
-    {
       "ko": "API 사용량",
       "en": "API usage",
       "ctx": ""
@@ -2981,6 +2976,11 @@
       "ctx": ""
     },
     {
+      "ko": "대화 모델을 불러오는 중… 보통 수십 초 걸립니다",
+      "en": "Loading the chat model... this usually takes a few dozen seconds",
+      "ctx": ""
+    },
+    {
       "ko": "대화 모델을 불러오다 멈췄습니다 — '고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 실행 백엔드를 바꾸거나 더 작은 대화 모델을 고르고 [설정 적용]을 누른 뒤 다시 시도해 보세요",
       "en": "The chat model stopped while loading - turn on 'Show advanced' and change the Backend under 'Graphics card details' on the Chat model tab or choose a smaller chat model, then click [Apply settings] and try again",
       "ctx": ""
@@ -3351,6 +3351,11 @@
       "ctx": ""
     },
     {
+      "ko": "만든 뒤 [이전 글로 되돌리기]로 한 번 되돌릴 수 있습니다.",
+      "en": "Afterwards you can undo it once with [Restore previous text].",
+      "ctx": ""
+    },
+    {
       "ko": "만들기",
       "en": "Create",
       "ctx": ""
@@ -3478,11 +3483,6 @@
     {
       "ko": "모델 또는 LoRA 파일이 없습니다",
       "en": "The model or LoRA file is missing",
-      "ctx": ""
-    },
-    {
-      "ko": "모델 로드 중…(수십 초 걸릴 수 있습니다)",
-      "en": "Loading model... (may take tens of seconds)",
       "ctx": ""
     },
     {
@@ -4431,11 +4431,6 @@
       "ctx": ""
     },
     {
-      "ko": "생성 뒤 [이전 글로 되돌리기]로 한 번 되돌릴 수 있습니다.",
-      "en": "After generating, you can undo it once with [Restore previous text].",
-      "ctx": ""
-    },
-    {
       "ko": "생성 파라미터",
       "en": "Generation parameters",
       "ctx": ""
@@ -4468,11 +4463,6 @@
     {
       "ko": "서버 data 폴더의 파일은 참조 음성으로 쓸 수 없습니다",
       "en": "Files in the server's data folder can't be used as reference audio",
-      "ctx": ""
-    },
-    {
-      "ko": "서버 구동 중에는 생성할 수 없습니다 — 서버 정지 후 사용",
-      "en": "Can't generate while the server is running - stop the server first",
       "ctx": ""
     },
     {
@@ -4513,6 +4503,11 @@
     {
       "ko": "서버 자동 시작 값은 켬·끔(true·false)이어야 합니다",
       "en": "The server auto-start value must be on or off (true/false)",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 잠시 멈추기",
+      "en": "Pause the server",
       "ctx": ""
     },
     {
@@ -4606,6 +4601,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버가 켜져 있으면 만들 수 없습니다",
+      "en": "Can't create one while the server is running",
+      "ctx": ""
+    },
+    {
       "ko": "서버가 켜져 있으면 컨셉을 만들 수 없습니다 — 서버를 잠시 멈춘 뒤 다시 누르세요",
       "en": "A concept can't be made while the server is running - pause the server, then try again",
       "ctx": ""
@@ -4621,8 +4621,23 @@
       "ctx": ""
     },
     {
+      "ko": "서버를 멈추는 중…",
+      "en": "Stopping the server...",
+      "ctx": ""
+    },
+    {
+      "ko": "서버를 멈추지 못했습니다 — 홈에서 [중지]를 눌러 보세요",
+      "en": "Couldn't stop the server - try [Stop] on Home",
+      "ctx": ""
+    },
+    {
       "ko": "서버를 멈춘 뒤 되돌릴 수 있습니다 — 홈에서 [중지]를 누르세요",
       "en": "You can restore after stopping the server - click [Stop] on Home",
+      "ctx": ""
+    },
+    {
+      "ko": "서버를 멈췄습니다 — 이제 [컨셉 만들기]를 누를 수 있습니다. 다 만든 뒤 홈에서 [시작]을 누르세요",
+      "en": "The server is stopped - you can press [Create concept] now. When you're done, press [Start] on Home",
       "ctx": ""
     },
     {
@@ -5357,22 +5372,17 @@
     },
     {
       "ko": "완료",
-      "en": "Done",
-      "ctx": ""
-    },
-    {
-      "ko": "완료",
       "en": "done",
       "ctx": "처음 설정 단계"
     },
     {
-      "ko": "완료 — 컨셉을 확인하고 왼쪽 아래 [설정 적용]으로 저장하세요",
-      "en": "Done - review the concept and save it with [Apply settings] at the bottom left",
+      "ko": "완료 — 아래 '캐릭터 컨셉' 글을 확인하고 왼쪽 아래 [설정 적용]으로 저장하세요",
+      "en": "Done - check the 'Character concept' text below and save it with [Apply settings] at the bottom left",
       "ctx": ""
     },
     {
-      "ko": "외부 API 호출 중…",
-      "en": "Calling external API...",
+      "ko": "완료 — 아래 '캐릭터 컨셉' 글을 확인하고 왼쪽 아래 [설정 적용]으로 저장한 뒤 홈에서 [시작]을 누르세요",
+      "en": "Done - check the 'Character concept' text below, save it with [Apply settings] at the bottom left, then press [Start] on Home",
       "ctx": ""
     },
     {
@@ -5446,6 +5456,11 @@
       "ctx": ""
     },
     {
+      "ko": "외부 서비스로 만듭니다 — 만들 때마다 쓴 만큼 요금이 나갑니다",
+      "en": "Made with the external service - each time costs what it uses",
+      "ctx": ""
+    },
+    {
       "ko": "외부 서비스로 바꾸는 중",
       "en": "Switching to an external service",
       "ctx": ""
@@ -5458,6 +5473,11 @@
     {
       "ko": "외부 서비스에 연결하지 못했습니다 — 인터넷 연결과 대화 모델 탭의 설정을 확인하세요",
       "en": "Couldn't connect to the external service - check your internet connection and the settings in the Chat model tab",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스에 요청하는 중…",
+      "en": "Asking the external service...",
       "ctx": ""
     },
     {
@@ -5851,13 +5871,13 @@
       "ctx": ""
     },
     {
-      "ko": "이전 글로 되돌리기",
-      "en": "Restore previous text",
+      "ko": "이전 글로 되돌렸습니다",
+      "en": "Restored the previous text",
       "ctx": ""
     },
     {
-      "ko": "이전 컨셉으로 되돌렸습니다",
-      "en": "Restored the previous concept",
+      "ko": "이전 글로 되돌리기",
+      "en": "Restore previous text",
       "ctx": ""
     },
     {
@@ -6456,6 +6476,11 @@
       "ctx": ""
     },
     {
+      "ko": "지금 '캐릭터 컨셉' 글을 새로 만든 글로 바꿉니다.",
+      "en": "The current 'Character concept' text will be replaced with the new one.",
+      "ctx": ""
+    },
+    {
       "ko": "지금 관리 패널 경로로 다시 등록했습니다",
       "en": "Registered again with this control panel's path",
       "ctx": ""
@@ -6498,11 +6523,6 @@
     {
       "ko": "지금 진단: {0} — {1} / {2}",
       "en": "Current diagnosis: {0} - {1} / {2}",
-      "ctx": ""
-    },
-    {
-      "ko": "지금 컨셉을 새로 생성한 글로 바꿉니다.",
-      "en": "The current concept will be replaced with the newly generated text.",
       "ctx": ""
     },
     {
@@ -7111,11 +7131,6 @@
       "ctx": ""
     },
     {
-      "ko": "컨셉 생성 중…",
-      "en": "Generating concept...",
-      "ctx": ""
-    },
-    {
       "ko": "컨셉 생성이 진행 중입니다 — 끝난 뒤 서버를 시작하세요",
       "en": "Concept generation is in progress - start the server after it finishes",
       "ctx": ""
@@ -7136,8 +7151,18 @@
       "ctx": ""
     },
     {
+      "ko": "컨셉을 만드는 중…",
+      "en": "Creating the concept...",
+      "ctx": ""
+    },
+    {
       "ko": "컨셉을 만들지 못했습니다 — 다시 시도해 보세요",
       "en": "Couldn't make the concept - please try again",
+      "ctx": ""
+    },
+    {
+      "ko": "컨셉을 만들지 못했습니다 — 잠시 뒤 다시 시도해 보세요",
+      "en": "Couldn't create the concept - please try again in a moment",
       "ctx": ""
     },
     {

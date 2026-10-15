@@ -4,9 +4,11 @@
 // 모든 탭 모듈·i18n.js·filepicker.js가 `api.get/post/put/del`로 관리 서버(Core/manager)를 부른다.
 // 관리 서버에 닿지도 못한 실패(fetch 자체의 거부 — 브라우저 원문 "Failed to fetch")는 사람 말 사유로 바꿔 던진다
 // (err.network = true) — tErr가 그대로 번역해 부팅 실패 카드·각 탭 로그가 원문 대신 이 문장을 보인다(W1 후속).
+// 오류 본문의 기술 원문(tech·tech_i18n — 서버 ui_value("tech", …), 예: 컨셉 만들기 400·409)도 err.tech·err.techI18n으로 옮긴다 —
+// 기본 화면에는 쉬운 사유(detail)만 두고 원문은 '▸ 자세히'에 보인다(스펙 2026-10-13 control-panel-ui §4-5·§6-2, 3b 후속).
 // EN: Thin REST wrapper over fetch for the management server — JSON bodies, and on non-2xx
-//     an Error carrying FastAPI's `detail` / `detail_i18n` for tErr() to translate (plus the server's machine `code`
-//     and the HTTP `status`). A request that never reached the
+//     an Error carrying FastAPI's `detail` / `detail_i18n` for tErr() to translate (plus the server's machine `code`,
+//     the raw `tech` / `tech_i18n` for a "Details" fold and the HTTP `status`). A request that never reached the
 //     server becomes an Error with a plain-language message (err.network) instead of the browser's "Failed to fetch".
 //     Imported by every tab module, i18n.js and filepicker.js.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -15,7 +17,7 @@ const NETWORK_FAILURE = "관리 서버에 연결하지 못했습니다"; // loc-
 
 /**
  * fetch 한 번 — body가 있으면 JSON으로 직렬화해 보내고, 응답도 JSON으로 푼다.
- * 비-2xx면 `${method} ${path} → ${status}` 메시지의 Error를 던진다(err.detail·err.detailI18n 동봉).
+ * 비-2xx면 `${method} ${path} → ${status}` 메시지의 Error를 던진다(err.detail·err.detailI18n·err.code·err.tech·err.techI18n 동봉).
  * 연결 자체가 안 되면 NETWORK_FAILURE를 detail로 든 Error(err.network = true)를 던진다.
  */
 async function req(method, path, body) {
@@ -32,25 +34,33 @@ async function req(method, path, body) {
     const err = new Error(NETWORK_FAILURE);
     err.detail = NETWORK_FAILURE;
     err.detailI18n = null;
+    err.tech = "";
+    err.techI18n = null;
     err.network = true;
     err.cause = cause;
     throw err;
   }
   if (!r.ok) {
-    // FastAPI는 거부 사유를 {"detail": ...}에 담는다 — 문자열이면 메시지에 붙인다. 서버가 붙인 기계 코드(code)도 받아 둔다
+    // FastAPI는 거부 사유를 {"detail": ...}에 담는다 — 문자열이면 메시지에 붙인다. 서버가 붙인 기계 코드(code)·기술 원문(tech)도 받아 둔다
     let detail = "";
     let detailI18n = null;
     let code = "";
+    let tech = "";
+    let techI18n = null;
     try {
       const j = await r.json();
       if (j && typeof j.detail === "string") detail = j.detail;
       if (j && Array.isArray(j.detail_i18n)) detailI18n = j.detail_i18n;
       if (j && typeof j.code === "string") code = j.code;
+      if (j && typeof j.tech === "string") tech = j.tech;
+      if (j && j.tech_i18n && typeof j.tech_i18n.tpl === "string") techI18n = j.tech_i18n;
     } catch (_) { /* 본문이 JSON이 아니면 상태 코드만 */ }
     const err = new Error(`${method} ${path} → ${r.status}${detail ? ` (${detail})` : ""}`);
     err.detail = detail;   // 사용자向 문구만 쓰고 싶은 소비자용 (없으면 빈 문자열)
     err.detailI18n = detailI18n;   // 검증 메시지 조각별 {tpl, args} — i18n.js tErr가 번역(없으면 null)
     err.code = code;       // 서버 기계 코드(예: 캐릭터 프로필 409 "exists" — 덮어쓰기 확인, 보고서 F16). 없으면 빈 문자열
+    err.tech = tech;       // '▸ 자세히'에 둘 기술 원문(예외 이름·종료 코드 등). 없으면 빈 문자열
+    err.techI18n = techI18n;   // 그 원문에 든 우리 문장의 번역 틀 {tpl, args}(없으면 null) — tMsg({ tech, tech_i18n }, "tech")로 옮긴다
     err.status = r.status;
     throw err;
   }
