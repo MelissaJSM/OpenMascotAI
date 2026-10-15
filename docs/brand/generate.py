@@ -89,9 +89,10 @@ TAGLINE_KO = "바탕화면 위의 Live2D / VRM 컴패니언 · 모든 AI 추론�
 # 영어판 슬로건: 같은 틀(1280×400, font-size 26, x=402)에 들어가야 해서 한 줄로 짧게 유지한다.
 TAGLINE_EN = "Live2D / VRM desktop companion · all AI inference on your local GPU"
 # 서버 About 배너(관리 패널 정보 탭 — 기본 화면, 스펙 2026-10-13 control-panel-ui §4-8)의 슬로건과 칩: 개발 용어(GPU·FastAPI·llama.cpp)를 쓰지
-# 않고, 대화는 외부 서비스로도 할 수 있으니 "모든 AI 추론은 로컬"이라 하지 않는다(정보 탭 소개 줄과 같은 뜻). README 히어로·클라 배너는 그대로.
-TAGLINE_SERVER_KO = "바탕화면 위의 Live2D / VRM 캐릭터 · 대화와 목소리를 이 컴퓨터에서"
-TAGLINE_SERVER_EN = "Live2D / VRM desktop companion · chat and voice on this computer"
+# 않고, 대화는 외부 서비스로도 할 수 있으니 "모든 AI 추론은 로컬"이나 "대화와 목소리를 이 컴퓨터에서"라 하지 않는다 — 외부 서비스 모드에서도
+# 참인 말("이 컴퓨터에서 돌아가는 서버", 5d 마무리). 무엇을 어디서 처리하는지는 정보 탭 소개 줄이 말한다. README 히어로·클라 배너는 그대로.
+TAGLINE_SERVER_KO = "바탕화면 위의 Live2D / VRM 캐릭터 · 이 컴퓨터에서 돌아가는 서버"
+TAGLINE_SERVER_EN = "Live2D / VRM desktop companion · a server on your own computer"
 CHIP_SERVER_KO = ("서버", "관리 패널")
 CHIP_SERVER_EN = ("Server", "control panel")
 

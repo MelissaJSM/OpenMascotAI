@@ -37,7 +37,8 @@ const STEPS = [
   { id: "model", mark: "②", name: () => t("대화 모델 고르기"), go: "llm" },
   { id: "character", mark: "③", name: () => t("캐릭터 정하기"), go: "character" },
   { id: "voice", mark: "④", name: () => t("목소리 켜기"), go: "ttsfilter", optional: true },
-  // 같은 원문 "서버 시작"을 서버 시작 실패 알림의 동작 이름도 쓴다(tabs/monitoring.js — 영어 "Start server") — 문맥을 붙여 따로 옮긴다
+  // 문맥을 붙인 원문 — 예전에 같은 원문 "서버 시작"을 쓰던 서버 시작 실패 알림(영어 "Start server")과 따로 옮겼다. 그 알림은 이제
+  // 한 문장("서버를 켜지 못했습니다: {0}" — tabs/monitoring.js)이라 이 단계 이름만 남았다
   { id: "start", mark: "⑤", name: () => t("서버 시작", { ctx: "처음 설정 단계" }), go: "" },
   { id: "apps", mark: "⑥", name: () => t("캐릭터 앱 켜기"), go: "devices" },
 ];

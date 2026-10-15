@@ -8,8 +8,8 @@
 //   · loadFailedSay·loadOk: 불러오기 실패 줄은 다음에 잘 읽히면 지우고, 그사이 동작 결과가 덮었으면(say) 그대로 둔다(say가 그 표시를 먼저
 //     거두고, loadFailedSay는 say 뒤에 표시를 단다 — 기억 탭 5c 마무리와 같은 순서).
 //   · failure: 요청 실패 → [기본 화면 한 줄, '▸ 자세히' 줄 목록]. 서버가 준 쉬운 사유(detail·detail_i18n)가 있으면 그 글, 관리 패널에 닿지
-//     못했으면(err.network) 쉬운 한 줄(api.js의 원문은 '▸ 자세히'), 사유 없는 응답(본문 없는 500, download.js의 "HTTP 500" 대체 글)이면
-//     fallback — 요청 줄·상태 번호·tech는 '▸ 자세히'.
+//     못했으면(err.network) api.js networkError의 공용 한 줄(업데이트 탭·다른 탭의 알림과 같은 글 — 브라우저 원문 err.tech는 '▸ 자세히'),
+//     사유 없는 응답(본문 없는 500, download.js의 "HTTP 500" 대체 글)이면 fallback — 요청 줄·상태 번호·tech는 '▸ 자세히'.
 // 부르는 곳: tabs/sql.js('백업'·'초기화'·'데이터 파일' 카드), tabs/sql/auto_backup.js, tabs/sql/chat_export.js, tabs/sql/browser.js.
 // 다른 탭 모듈은 import하지 않는다(로그 창 tabs/logs.js의 appendLog만).
 // EN: Shared result line for the Data tab's cards — one role="status" line per card plus a "Details" fold for raw server text.
@@ -19,10 +19,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { fillMore, moreHtml } from "../../details.js";
 import { appendLog } from "../logs.js";
-import { t, tErr, tMsg } from "../../i18n.js";
-
-// 관리 패널(이 화면을 띄운 프로그램)에 닿지 못했을 때의 쉬운 한 줄 — 원문 키(쓰는 곳에서 t()). api.js의 사유 원문은 '▸ 자세히'로 간다
-const NETWORK_TEXT = "관리 패널과 연결이 끊겼습니다 — 잠시 뒤 다시 해 보세요"; // loc-key
+import { tErr, tMsg } from "../../i18n.js";
 
 const loadFailed = new Set();     // 불러오기 실패를 보이고 있는 결과 줄 id — 다음에 잘 읽히면 그 줄만 지운다(loadOk)
 
@@ -58,11 +55,12 @@ export function loadOk(id) {
   if (loadFailed.delete(id)) say(id, "");
 }
 
-/** 요청 실패(api.js·download.js가 던진 Error 또는 fetch의 TypeError) → [기본 화면 한 줄, '▸ 자세히' 줄 목록]. 서버의 쉬운 사유가 있으면
- *  그 글이 한 줄이고, 관리 패널에 닿지 못했으면 NETWORK_TEXT, 사유가 없으면 fallback. 원문(tech·요청 줄·상태 번호)은 '▸ 자세히'. */
+/** 요청 실패(api.js·download.js가 던진 Error — fetch를 직접 쓰는 곳도 networkError로 바꿔 던진다) → [기본 화면 한 줄, '▸ 자세히' 줄 목록].
+ *  서버의 쉬운 사유가 있으면 그 글이 한 줄이고, 관리 패널에 닿지 못했으면 api.js의 공용 한 줄(tErr — 브라우저 원문 err.tech는 '▸ 자세히'),
+ *  사유가 없으면 fallback. 원문(tech·요청 줄·상태 번호)은 '▸ 자세히'. */
 export function failure(err, fallback) {
   if (!err) return [fallback, []];
-  if (err.network) return [t(NETWORK_TEXT), [tErr(err)]];
+  if (err.network) return [tErr(err), [err.tech || ""]];
   const tech = [tMsg({ tech: err.tech, tech_i18n: err.techI18n }, "tech")];
   const detail = typeof err.detail === "string" ? err.detail : "";
   if (Array.isArray(err.detailI18n) || (detail && !/^HTTP \d{3}$/.test(detail))) return [tErr(err), tech];

@@ -96,11 +96,11 @@ export function init(state) {
 
   // [시작]은 준비 점검으로 빠진 것이 있으면 먼저 묻는다(보고서 U8). [중지]는 그대로.
   document.getElementById("mon-startstop").addEventListener("click", () => {
-    if (running) callServerApi("/api/server/stop", t("서버 중지"));
+    if (running) callServerApi("/api/server/stop", STOP_FAILED);
     else startServer();
   });
   document.getElementById("mon-restart").addEventListener("click", () =>
-    callServerApi("/api/server/restart", t("서버 재시작")));
+    callServerApi("/api/server/restart", RESTART_FAILED));
   // 상태 카드의 대화 모델 문제 이유 줄(외부 서비스 모드 — 키 없음 등) 옆 [대화 모델로 가기]
   document.getElementById("mon-llm-reason-go").addEventListener("click", () => goTab("llm"));
   // '문제' 카드의 두 버튼 — [진단 정보 복사](monitoring/diag_copy.js)·[진단 묶음 저장](보고서 F12 — 먼저 미리보기 창, 저장은 그 창의 [저장])
@@ -173,13 +173,19 @@ export function onSaved(result) {
 }
 
 // 서버 제어 REST 호출 — 실패를 콘솔에만 남기지 않고 System 로그창에 붉은 줄로 보고한다
-// (진단 도구가 이미 켜져 있으니 관리 서버 자체의 요청 실패도 같은 창에서 보여야 한다).
-/** 서버 제어 REST(POST)를 부르고 실패를 System 로그창에 붉은 줄로 남긴다. */
-async function callServerApi(path, label) {
+// (진단 도구가 이미 켜져 있으니 관리 서버 자체의 요청 실패도 같은 창에서 보여야 한다). 사이드바 알림에도 보이므로 쉬운 문장 하나로
+// 쓴다(대괄호는 버튼 이름에만 — 예전 "[서버 재시작 실패] …"). 원문 키(쓰는 곳에서 t()), {0}은 사유(tErr) — 다시 시작 문장은 main.js
+// offerRestart(저장 뒤 재시작 확인)와 같다.
+const START_FAILED = "서버를 켜지 못했습니다: {0}"; // loc-key
+const STOP_FAILED = "서버를 멈추지 못했습니다: {0}"; // loc-key
+const RESTART_FAILED = "서버를 다시 시작하지 못했습니다: {0}"; // loc-key
+
+/** 서버 제어 REST(POST)를 부르고 실패를 System 로그창·사이드바 알림에 한 문장으로 남긴다 — failed는 위 원문 키({0} = 사유). */
+async function callServerApi(path, failed) {
   try {
     await api.post(path);
   } catch (err) {
-    report(t("[{0} 실패] {1}", label, tErr(err)), "log-error");
+    report(t(failed, tErr(err)), "log-error");
   }
 }
 
@@ -248,7 +254,7 @@ async function startServer() {
     lines.push(t("그래도 시작할까요?"));
     if (!window.confirm(lines.join("\n"))) return;
   }
-  callServerApi("/api/server/start", t("서버 시작"));
+  callServerApi("/api/server/start", START_FAILED);
 }
 
 // ── 실행 정보(보고서 U20) ─────────────────────────────────────────────────────

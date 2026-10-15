@@ -1191,11 +1191,17 @@ def test_post_reload_notice_goes_to_the_sidebar_not_the_log_top():
 def test_unreachable_manager_is_reported_in_plain_words():
     """W1 후속: 관리 서버에 닿지도 못하면 브라우저 원문("Failed to fetch") 대신 사람 말 — 부팅 실패 카드가 할 일을 덧붙인다."""
     api = _read("api.js")
-    assert '"관리 서버에 연결하지 못했습니다"' in api and "err.network = true" in api
-    assert "err.network = true;" in _fn_body(api, "export function networkError(cause)"), \
-        "fetch를 직접 쓰는 곳(tabs/sql.js)도 같은 꼴로 던지게 내보낸다"
+    # 문장은 용어 사전의 '관리 패널' + 다음 할 일(5c 최종 검토 → 5d 마무리 — 예전 "관리 서버에 연결하지 못했습니다"), 브라우저 원문은 err.tech('▸ 자세히')
+    assert 'const NETWORK_FAILURE = "관리 패널과 연결이 끊겼습니다 — 관리 패널 창을 다시 열어 보세요"; // loc-key' in api
+    assert "관리 서버에 연결하지 못했습니다" not in api
+    network = _fn_body(api, "export function networkError(cause)")
+    assert "err.network = true;" in network and 'err.tech = cause ? String(cause) : "";' in network, \
+        "fetch를 직접 쓰는 곳(download.js·tabs/sql.js)도 같은 꼴로 던지게 내보낸다"
     req = _fn_body(api, "async function req(")
     assert "try {" in req and "await fetch(path, opt)" in req and "throw networkError(cause);" in req
+    dl = _read("download.js")
+    assert 'import { networkError } from "./api.js";' in dl and "throw networkError(cause);" in _fn_body(dl, "export async function fetchFile(")
+    assert "NETWORK_FAILURE" not in dl, "끊김 문장은 api.js 한 곳"
     main = _read("main.js")
     assert "err.network" in main
     boot_fail = _fn_body(main, "function showBootFailure(")
@@ -1343,6 +1349,14 @@ def test_getting_started_card_and_start_check():
     handler = mon[mon.index('getElementById("mon-startstop").addEventListener'):]
     handler = handler[:handler.index("});")]
     assert "startServer()" in handler and '"/api/server/stop"' in handler
+    # 서버 제어([시작]·[중지]·[다시 시작]) 실패는 사이드바 알림에도 보이는 쉬운 문장 하나 — 대괄호는 버튼 이름에만(예전 "[서버 재시작 실패] …",
+    # 5c 최종 검토 → 5d 마무리). 다시 시작 문장은 main.js offerRestart와 같다
+    assert 'callServerApi("/api/server/stop", STOP_FAILED)' in handler
+    assert 'report(t(failed, tErr(err)), "log-error");' in _fn_body(mon, "async function callServerApi(") and "실패] {1}" not in mon
+    for name, ko in (("START_FAILED", "서버를 켜지 못했습니다: {0}"), ("STOP_FAILED", "서버를 멈추지 못했습니다: {0}"),
+                     ("RESTART_FAILED", "서버를 다시 시작하지 못했습니다: {0}")):
+        assert f'const {name} = "{ko}"; // loc-key' in mon, f"monitoring.js: {name}"
+    assert 'callServerApi("/api/server/start", START_FAILED);' in start
     assert 's.in === "running(ready)"' in _fn_body(mon, "function applyStatus("), "준비까지 간 세션은 ⑤를 마친다"
     assert "export function onSaved(" in mon, "설정 저장 뒤 다시 점검한다"
 
@@ -1434,7 +1448,8 @@ def test_home_setup_card_focus_redraw_list_and_wording():
     assert 't("목소리 켜기")' in card, "④ 단계 이름 — '선택'은 칩에만"
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
         en = {(e["ko"], e.get("ctx") or ""): e["en"] for e in json.load(f)["entries"]}
-    assert en[("서버 시작", "처음 설정 단계")] == "Start the server" and en[("서버 시작", "")] == "Start server", "같은 원문을 쓰는 다른 곳은 그대로"
+    # 예전에 같은 원문을 쓰던 서버 시작 실패 알림("[서버 시작 실패] …")은 한 문장이 됐다(5d 마무리 — "서버를 켜지 못했습니다: {0}")
+    assert en[("서버 시작", "처음 설정 단계")] == "Start the server", "⑤ 단계 이름은 문맥 키"
     # 상태 칩 영어는 모두 소문자(done · up next · waiting · optional) — '완료'·'선택'은 다른 곳의 같은 원문과 따로 옮긴다(홈 마무리)
     chips = [en[("완료", "처음 설정 단계")], en[("할 차례", "")], en[("대기", "")], en[("선택", "처음 설정 단계")]]
     assert chips == ["done", "up next", "waiting", "optional"], chips
@@ -1680,6 +1695,10 @@ def test_update_tab_links_release_notes_and_names_disk_and_permission():
     for needle in ('id="upd-notes"', 'target="_blank"', 'rel="noopener"', "st.notes_url", 'protocol === "https:"', 't("바뀐 점 보기 ↗")'):
         assert needle in upd, f"update.js: {needle} 누락"
     assert "renderNotesLink(lastStatus)" in _fn_body(upd, "function applyStatus(")
+    # 확인 중·확인 실패일 때만 숨긴다 — 업데이트(적용)가 실패한 뒤(phase failed)에도 확인한 새 버전의 바뀐 점은 볼 수 있다(5d 마무리)
+    notes = _fn_body(upd, "function renderNotesLink(")
+    assert 'const checkFailed = Boolean(st.error) && st.phase !== "failed";' in notes
+    assert 'const ok = Boolean(url) && Boolean(st.latest) && !checkFailed && st.stage !== "checking";' in notes
     assert str(failure_text("disk_full")).startswith("저장 공간이 부족합니다")
     assert str(failure_text("permission")).startswith("서버 폴더에 쓸 권한이 없습니다")
     feed = _read_core(os.path.join("manager", "update", "feed.py"))
@@ -1849,6 +1868,8 @@ def test_w3_apply_button_tells_a_restart_from_an_immediate_apply():
     assert apply.index("dirty.rebase()") < apply.index("await offerRestart()"), "저장이 끝난 뒤에 재시작을 묻는다"
     offer = _fn_body(main, "async function offerRestart(")
     assert offer.index("window.confirm(") < offer.index('"/api/server/restart"')
+    assert 'report(t("서버를 다시 시작하지 못했습니다: {0}", tErr(err)), "log-error");' in offer and "실패]" not in offer, \
+        "실패는 쉬운 문장 하나(대괄호는 버튼 이름에만 — 홈 [다시 시작] 실패와 같은 문장)"
     badge = _fn_body(main, "function markPanelOnlyFields(")
     assert "[data-apply-keys]" in badge and "keys.every((k) => panelOnlyKeys.has(k))" in badge and 't("재시작 없음")' in badge
     # 표시 풍선은 '재시작하지 않는다'만 말한다(저장은 [설정 적용]이 한다 — "바로 저장됩니다"가 아니다), 제목과는 빈칸 하나(화면 낭독·글 복사에서
@@ -4469,13 +4490,17 @@ def test_character_and_memory_tabs_hold_only_basic_settings():
 def test_data_tab_card_lines_are_shared_and_quiet():
     """데이터 탭 카드의 결과 줄 공용(tabs/sql/lines.js — 탭별 기본 화면 5d): 줄마다 role="status"와 '▸ 자세히'(details.js — data-detail), 같은
     글은 다시 쓰지 않고, 사이드바 알림 없이 System 로그에만 남긴다(같은 결과를 두 번 읽지 않게). 불러오기 실패 줄은 기억 탭 5c 마무리와 같은
-    순서(say가 표시를 먼저 거두고, loadFailedSay는 say 뒤에 표시를 단다). 실패 한 줄은 서버의 쉬운 사유·'관리 패널과 연결이 끊겼습니다'·
-    fallback 셋 중 하나이고, 원문(api.js의 '관리 서버 …'·"HTTP 500"·tech)은 '▸ 자세히'로만 간다."""
+    순서(say가 표시를 먼저 거두고, loadFailedSay는 say 뒤에 표시를 단다). 실패 한 줄은 서버의 쉬운 사유·api.js의 공용 끊김 문장('관리 패널과
+    연결이 끊겼습니다 — …' — 업데이트 탭·다른 탭과 같은 글, 5d 마무리)·fallback 셋 중 하나이고, 원문(브라우저의 "Failed to fetch"·"HTTP 500"·
+    tech)은 '▸ 자세히'로만 간다."""
     lines = _read("tabs/sql/lines.js")
     for needle in ("export function lineHtml(", "export function say(", "export function loadFailedSay(", "export function loadOk(",
-                   "export function failure(", 'role="status"', "moreHtml(`${id}-more`)", 'import { appendLog } from "../logs.js";',
-                   'const NETWORK_TEXT = "관리 패널과 연결이 끊겼습니다 — 잠시 뒤 다시 해 보세요"; // loc-key'):
+                   "export function failure(", 'role="status"', "moreHtml(`${id}-more`)", 'import { appendLog } from "../logs.js";'):
         assert needle in lines, f"lines.js: {needle} 누락"
+    assert "NETWORK_TEXT" not in lines, "끊김 문장은 api.js 한 곳(networkError)"
+    for rel, fn in (("tabs/sql/lines.js", "export function failure("), ("tabs/update.js", "function failureOf(")):
+        assert 'if (err.network) return [tErr(err), [err.tech || ""]];' in _fn_body(_read(rel), fn), \
+            f"{rel}: 끊김은 api.js 공용 한 줄, 브라우저 원문(err.tech)은 '▸ 자세히'"
     assert "notify(" not in lines and "notice.js" not in lines, "사이드바 알림은 쓰지 않는다"
     say = _fn_body(lines, "export function say(")
     assert say.index("loadFailed.delete(id);") < say.index("line.textContent = text"), "새 글은 불러오기 실패 표시를 먼저 거둔다"
@@ -4701,6 +4726,14 @@ def test_update_tab_basic_view_follows_the_spec():
     assert 'setText(document.getElementById("about-version"), disp(lastStatus.current));' in _fn_body(upd, "function applyStatus(")
     for fn in ("async function onCheck()", "async function onApply()", "async function onCancel()"):
         assert "if (isBusy(btn) || btn.disabled) return;" in _fn_body(upd, fn), f"{fn}: 바쁜 동안의 누름은 무시"
+    # 5d 마무리 — 조사는 괄호 뒤("새 버전(v1.0.2)이 있습니다" — 버전 끝 글자에 따라 '이/가'가 틀리지 않게), '▸ 자세히'는 같은 원문을 한 번만
+    # (받기 잡의 tech와 status.error가 같을 때가 많다), 사이드바 배너 [✕]는 화면 낭독용 이름을 갖고 닫히면 포커스가 지금 탭 버튼으로 간다
+    assert 't("새 버전({0})이 있습니다", disp(st.latest))' in _fn_body(upd, "function latestText(") and "새 버전 {0}이" not in upd
+    assert "const extra = [...new Set(tech.filter(" in _fn_body(upd, "function say(")
+    banner = _fn_body(upd, "function renderBanner(")
+    assert banner.index("const lostFocus = !show && b.contains(document.activeElement);") < banner.index('b.classList.toggle("hidden", !show);')
+    assert 'const tab = document.querySelector(".nav-btn.active");' in banner and "tab.focus();" in banner
+    assert '<button id="update-banner-close" title="이번 세션 동안 숨김" aria-label="업데이트 알림 닫기">✕</button>' in _index_html()
     check = _fn_body(upd, "async function onCheck()")
     assert check.index("const seq = ++checkSeq;") < check.index('api.post("/api/update/check")') and "if (seq !== checkSeq) return;" in check
     assert 'btn.setAttribute("aria-expanded", "true");' in _fn_body(upd, "async function toggleLog(")
@@ -4723,6 +4756,11 @@ def test_about_tab_basic_view_follows_the_spec():
         assert needle in basic, f"정보 탭 기본 화면: {needle} 누락"
     for gone in ("로컬 GPU", "Vulkan", ">Releases</a>", ">E-Mail</a>", "LLM", "TTS", "ASR", "RAG", "로컬 백엔드"):
         assert gone not in basic, f"정보 탭 기본 화면에 {gone!r}가 남아 있다"
+    # 이름 줄은 제목(h3 — 화면 낭독기의 제목 이동), 모양은 예전 문단 그대로. 소개 줄은 고르게 줄바꿈(영어가 둘째 줄에 낱말 하나만 남지 않게)하되
+    # 한국어는 띄어쓰기에서만 끊는다(고르게 나누면 "분석 / 을"처럼 낱말 가운데서 끊긴다) — 5d 마무리
+    assert ('<h3 style="margin:12px 0 0;font-size:16px;font-weight:600;letter-spacing:normal">OpenMascotAI '
+            '<span id="about-version" class="muted"></span></h3>') in basic
+    assert '<p style="margin:6px 0 0;font-size:14px;color:var(--muted);text-wrap:balance;word-break:keep-all">' in basic
     assert "<summary>사용한 라이브러리와 모델</summary>" in about[fold_at:]
     for name in ("ggml-org / llama.cpp", "RVC-Boss / GPT-SoVITS", "Microsoft / ONNX Runtime", "FFmpeg", "SQLite", "deedy5/ddgs"):
         assert about.index(name) > fold_at, f"{name}: 기술 이름은 접기 안에만"
@@ -4730,7 +4768,9 @@ def test_about_tab_basic_view_follows_the_spec():
     brand = open(os.path.join(WEB, "..", "..", "..", "..", "docs", "brand", "generate.py"), encoding="utf-8").read()
     body = brand[brand.index("def svg_about_server("):brand.index("def find_chrome(")]
     assert "chip_server_about(*chip)" in body and "CHIP_SERVER)" not in body, "서버 About 배너 칩에 기술 이름(FastAPI·llama.cpp)을 넣지 않는다"
-    assert 'TAGLINE_SERVER_KO = "바탕화면 위의 Live2D / VRM 캐릭터 · 대화와 목소리를 이 컴퓨터에서"' in brand
+    # 외부 서비스 모드에서도 참인 말(5d 마무리 — 예전 "대화와 목소리를 이 컴퓨터에서"는 외부 서비스로 대화할 때 틀렸다)
+    assert 'TAGLINE_SERVER_KO = "바탕화면 위의 Live2D / VRM 캐릭터 · 이 컴퓨터에서 돌아가는 서버"' in brand
+    assert 'TAGLINE_SERVER_EN = "Live2D / VRM desktop companion · a server on your own computer"' in brand
     assert '"about-server": render_about_server' in brand
 
 

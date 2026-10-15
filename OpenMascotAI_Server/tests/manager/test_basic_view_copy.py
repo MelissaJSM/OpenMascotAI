@@ -368,12 +368,13 @@ def test_character_and_memory_tab_strings_have_no_dev_terms():
 
 
 # ── 웹 데이터·업데이트·정보 탭(스펙 2026-10-13 control-panel-ui §4-7·§4-8·§9-1) — 기본 화면 문구 ─────────────────────────────────────
-# 데이터 탭 모듈(카드 결과 줄 공용 lines.js 포함)과 업데이트 탭 모듈은 통째로 본다 — 고급 카드('데이터 파일'·'마지막 적용 기록')도 금지어 없이
-# 썼다. 고급 '개발자 도구 — 데이터 표 직접 편집'(tabs/sql/browser.js)은 표·열 이름(logs·PK·NULL)을 그대로 두는 개발자 도구라 뺀다(공통 설계
-# §4-1). 정보 탭은 정적 HTML(index.html)의 #tab-about 가운데 '▸ 사용한 라이브러리와 모델' 접기(data-detail — 엔진·모델·패키지 이름) 앞까지를
-# 번역 추출기와 같은 규칙(i18n_scan.scan_html_texts)으로 보고 풍선 도움말(title)은 뺀다. 정보 탭 배너 이미지에 구워 넣는 서버 About 배너의
-# 슬로건·칩(docs/brand/generate.py)도 본다 — 수집기는 이미지 속 글을 못 읽는다.
-DATA_UPDATE_WEB_FILES = ("tabs/sql.js", "tabs/sql/lines.js", "tabs/sql/auto_backup.js", "tabs/sql/chat_export.js", "tabs/update.js")
+# 데이터 탭 모듈과 업데이트 탭 모듈은 통째로 본다 — 고급 카드('데이터 파일'·'마지막 적용 기록')도 금지어 없이 썼다. 카드 결과 줄 공용
+# (tabs/sql/lines.js)은 제 고정 문구가 없다 — 관리 패널과 끊겼을 때의 한 줄은 api.js의 공용 문장(networkError — 두 탭의 결과 줄과 다른 탭의
+# 알림이 같은 글, 5d 마무리)이라 api.js를 본다. 고급 '개발자 도구 — 데이터 표 직접 편집'(tabs/sql/browser.js)은 표·열 이름(logs·PK·NULL)을
+# 그대로 두는 개발자 도구라 뺀다(공통 설계 §4-1). 정보 탭은 정적 HTML(index.html)의 #tab-about 가운데 '▸ 사용한 라이브러리와 모델'
+# 접기(data-detail — 엔진·모델·패키지 이름) 앞까지를 번역 추출기와 같은 규칙(i18n_scan.scan_html_texts)으로 보고 풍선 도움말(title)은 뺀다.
+# 정보 탭 배너 이미지에 구워 넣는 서버 About 배너의 슬로건·칩(docs/brand/generate.py)도 본다 — 수집기는 이미지 속 글을 못 읽는다.
+DATA_UPDATE_WEB_FILES = ("api.js", "tabs/sql.js", "tabs/sql/auto_backup.js", "tabs/sql/chat_export.js", "tabs/update.js")
 _HTML_TITLE = re.compile(r'\stitle="[^"]*"')
 
 
@@ -399,4 +400,9 @@ def test_data_update_about_tab_strings_have_no_dev_terms():
         for text in re.findall(r'"([^"]*)"', m.group(1)):
             found = GATE.find_violations(text, lang, TERMS, f"docs/brand/generate.py:{name}")
             problems += [GATE.format_violation(v) for v in found]
+    # 배너 슬로건은 외부 서비스 모드에서도 참이어야 한다 — 대화·목소리를 이 컴퓨터에서 처리한다는 약속(예전 "대화와 목소리를 이 컴퓨터에서",
+    # 클라 배너의 "모든 AI 추론은 로컬 GPU에서")을 하지 않는다(5d 마무리 — "이 컴퓨터에서 돌아가는 서버"). 어디서 처리하는지는 정보 탭 소개 줄
+    for name, words in (("TAGLINE_SERVER_KO", ("대화", "목소리", "추론", "로컬")), ("TAGLINE_SERVER_EN", ("chat", "voice", "inference", "local"))):
+        tagline = re.search(r'^%s = "([^"]*)"$' % name, brand, re.M).group(1)
+        problems += [f"docs/brand/generate.py:{name}: {w!r} — 외부 서비스 모드에서는 틀린 약속" for w in words if w in tagline.lower()]
     assert not problems, "\n".join(problems)

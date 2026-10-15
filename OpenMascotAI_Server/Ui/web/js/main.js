@@ -415,7 +415,7 @@ async function offerRestart() {
     await api.post("/api/server/restart");
     report(t("서버를 다시 시작합니다"), "log-success");
   } catch (err) {
-    report(t("[{0} 실패] {1}", t("서버 재시작"), tErr(err)), "log-error");
+    report(t("서버를 다시 시작하지 못했습니다: {0}", tErr(err)), "log-error");   // 홈 [다시 시작] 실패와 같은 문장(tabs/monitoring.js)
   }
 }
 
@@ -590,7 +590,7 @@ function tabLabel(name) {
 
 /**
  * 부팅 실패 — 상태·설정을 못 읽으면 탭이 빈 채로 남으므로 홈(모니터링 탭) 맨 위에 사유와 [다시 시도]를 보인다.
- * 관리 서버에 닿지도 못했으면(network) 사유는 api.js의 사람 말("관리 서버에 연결하지 못했습니다")이고 할 일을 한 줄 덧붙인다.
+ * 관리 서버에 닿지도 못했으면(network) 사유는 api.js의 사람 말("관리 패널과 연결이 끊겼습니다 — …")이고 할 일을 한 줄 덧붙인다.
  */
 function showBootFailure(reason, network = false) {
   if (document.getElementById("boot-error")) return;

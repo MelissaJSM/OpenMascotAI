@@ -3,29 +3,33 @@
 // 관리 서버 REST 래퍼 — fetch를 감싸 JSON 본문·오류(detail/detail_i18n) 처리를 한 곳에 모은다.
 // 모든 탭 모듈·i18n.js·filepicker.js가 `api.get/post/put/del`로 관리 서버(Core/manager)를 부른다.
 // 관리 서버에 닿지도 못한 실패(fetch 자체의 거부 — 브라우저 원문 "Failed to fetch")는 사람 말 사유로 바꿔 던진다
-// (err.network = true) — tErr가 그대로 번역해 부팅 실패 카드·각 탭 로그가 원문 대신 이 문장을 보인다(W1 후속). 그 Error를 만드는
-// networkError는 내보낸다 — fetch를 직접 쓰는 곳(tabs/sql.js의 백업 파일 받기·되돌리기)도 같은 꼴로 던진다.
+// (err.network = true) — tErr가 그대로 번역해 부팅 실패 카드·각 탭의 결과 줄·사이드바 알림이 원문 대신 이 문장을 보인다(W1 후속).
+// 문장은 용어 사전의 '관리 패널'과 다음 할 일 — "관리 패널과 연결이 끊겼습니다 — 관리 패널 창을 다시 열어 보세요"(5c 최종 검토), 브라우저
+// 원문은 err.tech('▸ 자세히'). 그 Error를 만드는 networkError는 내보낸다 — fetch를 직접 쓰는 곳(download.js fetchFile, tabs/sql.js의
+// 백업 파일 받기·되돌리기)도 같은 꼴로 던진다.
 // 오류 본문의 기술 원문(tech·tech_i18n — 서버 ui_value("tech", …), 예: 컨셉 만들기 400·409)도 err.tech·err.techI18n으로 옮긴다 —
 // 기본 화면에는 쉬운 사유(detail)만 두고 원문은 '▸ 자세히'에 보인다(스펙 2026-10-13 control-panel-ui §4-5·§6-2, 3b 후속).
 // EN: Thin REST wrapper over fetch for the management server — JSON bodies, and on non-2xx
 //     an Error carrying FastAPI's `detail` / `detail_i18n` for tErr() to translate (plus the server's machine `code`,
 //     the raw `tech` / `tech_i18n` for a "Details" fold and the HTTP `status`). A request that never reached the
-//     server becomes an Error with a plain-language message (err.network — built by the exported networkError, which raw
-//     fetch callers such as tabs/sql.js reuse) instead of the browser's "Failed to fetch".
+//     server becomes an Error with a plain-language message ("the connection to the control panel was lost - reopen the
+//     control panel window"; err.network, the browser's own text in err.tech for a "Details" fold) — built by the exported
+//     networkError, which raw fetch callers (download.js, tabs/sql.js) reuse.
 //     Imported by every tab module, i18n.js and filepicker.js.
 // ──────────────────────────────────────────────────────────────────────────────
-// 관리 서버에 연결하지 못했을 때의 사유 — 원문 키(tErr가 t()로 번역한다)
-const NETWORK_FAILURE = "관리 서버에 연결하지 못했습니다"; // loc-key
+// 관리 패널(이 화면을 띄운 프로그램)에 닿지 못했을 때의 사유 — 원문 키(tErr가 t()로 번역한다). 데이터·업데이트 탭의 결과 줄도 이 글이다
+const NETWORK_FAILURE = "관리 패널과 연결이 끊겼습니다 — 관리 패널 창을 다시 열어 보세요"; // loc-key
 
 /**
- * 관리 서버에 닿지도 못한 fetch 실패(cause — 브라우저의 TypeError) → 사람 말 사유를 든 Error(err.network = true, err.cause = 원문).
- * req()와, fetch를 직접 쓰는 곳(tabs/sql.js — 백업 파일 받기·multipart 되돌리기)이 같은 꼴로 던진다 — 받는 쪽은 err.network만 본다.
+ * 관리 서버에 닿지도 못한 fetch 실패(cause — 브라우저의 TypeError) → 사람 말 사유를 든 Error(err.network = true, err.cause = 원문,
+ * err.tech = 원문 글 — '▸ 자세히'). req()와, fetch를 직접 쓰는 곳(download.js fetchFile·tabs/sql.js — 백업 파일 받기·multipart 되돌리기)이
+ * 같은 꼴로 던진다 — 받는 쪽은 err.network만 본다.
  */
 export function networkError(cause) {
   const err = new Error(NETWORK_FAILURE);
   err.detail = NETWORK_FAILURE;
   err.detailI18n = null;
-  err.tech = "";
+  err.tech = cause ? String(cause) : "";
   err.techI18n = null;
   err.network = true;
   err.cause = cause;

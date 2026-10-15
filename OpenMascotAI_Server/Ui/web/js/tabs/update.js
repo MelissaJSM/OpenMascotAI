@@ -15,7 +15,9 @@
 //   · '최신 버전' 줄과 결과 줄은 role="status" — 글이 바뀔 때만 쓴다(화면 낭독기가 같은 글을 또 읽지 않게). 진행 줄(0.5초마다 바뀐다)은 알림
 //     영역이 아니다. 사이드바 알림은 쓰지 않는다 — 기록은 System 로그(고급 '기록·진단')에만.
 //   · 바쁜 버튼은 js/busy.js setBusy(포커스를 지킨다). 포커스를 든 버튼이 꺼지거나 그 카드가 숨으면 다음 쓸 수 있는 버튼이나 카드 제목으로
-//     옮긴다(body로 떨어지지 않게).
+//     옮긴다(body로 떨어지지 않게). 사이드바 업데이트 배너가 숨을 때([✕] — 화면 낭독용 이름 "업데이트 알림 닫기")는 지금 탭 버튼으로.
+//   · '▸ 자세히'는 같은 원문을 한 번만 보인다(받기 잡의 tech와 status.error가 같을 때가 많다). '바뀐 점 보기 ↗'는 확인 중·확인 실패일 때만
+//     숨긴다 — 업데이트가 실패한 뒤에도 확인한 새 버전의 바뀐 점은 볼 수 있다.
 //   · 정보 탭의 버전(#about-version — 정적 HTML)도 여기서 채운다(업데이트·정보는 한 묶음 — 스펙 §4-8).
 // EN: Update tab — current/latest version (plain check result; the server's error_text, raw error under "Details"), check and
 //     update-now (confirm, download, verify, applier, restart), a "What's new" link, a result line and a note; a progress card
@@ -37,8 +39,7 @@ const BUSY_PHASES = ["downloading", "staged", "applying"];
 // 서버가 이 단계부터는 취소를 받지 않는다(준비 완료 뒤 — 서버를 멈추고 적용기로 넘긴다) — [취소]를 끈다(보고서 N3).
 // 검증(verifying) 중에는 서버가 단계 사이마다 취소를 본다(서버 update/service.py, 보고서 D12).
 const CANCEL_LOCKED_STAGES = ["staged", "applying"];
-// 쉬운 한 줄(원문 키 — 쓰는 곳에서 t()). 관리 패널에 닿지 못했을 때의 줄은 데이터 탭(tabs/sql/lines.js)과 같은 글이다
-const NETWORK_TEXT = "관리 패널과 연결이 끊겼습니다 — 잠시 뒤 다시 해 보세요"; // loc-key
+// 쉬운 한 줄(원문 키 — 쓰는 곳에서 t()). 관리 패널에 닿지 못했을 때의 줄은 api.js networkError의 공용 한 줄(데이터 탭과 같은 글 — failureOf)
 const CHECK_FAILED = "새 버전을 확인하지 못했습니다 — 잠시 뒤 다시 [새 버전 확인]을 눌러 보세요"; // loc-key
 const START_FAILED = "업데이트를 시작하지 못했습니다 — 잠시 뒤 다시 해 보세요"; // loc-key
 const UNKNOWN_FAILURE = "알 수 없는 문제가 생겼습니다 — 잠시 뒤 다시 시도하세요"; // loc-key
@@ -63,15 +64,15 @@ function setText(el, text) {
   if (el && el.textContent !== text) el.textContent = text;
 }
 
-/** 결과 줄(#upd-result) — css는 muted·log-success·log-warning·log-error, tech(원문 줄 — 빈 줄은 뺀다)는 '▸ 자세히'. 글이 바뀌었고 비우는 것이
- *  아니면 System 로그에도 남긴다. */
+/** 결과 줄(#upd-result) — css는 muted·log-success·log-warning·log-error, tech(원문 줄 — 빈 줄과 같은 줄은 한 번만)는 '▸ 자세히'. 글이 바뀌었고
+ *  비우는 것이 아니면 System 로그에도 남긴다. 받기 잡의 tech와 status.error는 같은 원문일 때가 많다(업데이트 실패). */
 function say(text, css = "muted", tech = []) {
   const line = document.getElementById("upd-result");
   if (!line) return;
   const changed = line.textContent !== text;
   line.className = css;
   setText(line, text);
-  const extra = tech.filter((x) => typeof x === "string" && x.trim());
+  const extra = [...new Set(tech.filter((x) => typeof x === "string" && x.trim()))];
   fillMore("upd-result-more", extra);
   if (changed && text && css !== "muted") record(extra.length ? `${text} (${extra.join(" / ")})` : text, css);
 }
@@ -82,11 +83,11 @@ function setLatest(text, tech = []) {
   fillMore("upd-latest-more", tech.filter((x) => typeof x === "string" && x.trim()));
 }
 
-/** 요청 실패 → [기본 화면 한 줄, '▸ 자세히' 줄 목록] — 서버의 쉬운 사유(409 detail 등)가 있으면 그 글, 관리 패널에 닿지 못했으면 NETWORK_TEXT,
- *  사유가 없으면 fallback. 원문(요청 줄·상태 번호)은 '▸ 자세히'. */
+/** 요청 실패 → [기본 화면 한 줄, '▸ 자세히' 줄 목록] — 서버의 쉬운 사유(409 detail 등)가 있으면 그 글, 관리 패널에 닿지 못했으면 api.js의
+ *  공용 한 줄(tErr — 브라우저 원문 err.tech는 '▸ 자세히'), 사유가 없으면 fallback. 원문(요청 줄·상태 번호)은 '▸ 자세히'. */
 function failureOf(err, fallback) {
   if (!err) return [fallback, []];
-  if (err.network) return [t(NETWORK_TEXT), [tErr(err)]];
+  if (err.network) return [tErr(err), [err.tech || ""]];
   if (err.detail || Array.isArray(err.detailI18n)) return [tErr(err), []];
   return [fallback, [err.message || ""]];
 }
@@ -167,7 +168,7 @@ function latestText(st) {
     return [st.error_text ? tMsg(st, "error_text") : t(CHECK_FAILED), [tMsg(st, "error")]];
   }
   if (!st.latest) return [t("아직 확인하지 않았습니다 — [새 버전 확인]을 누르세요"), []];
-  return [st.available ? t("새 버전 {0}이 있습니다", disp(st.latest)) : t("지금 버전이 최신입니다"), []];
+  return [st.available ? t("새 버전({0})이 있습니다", disp(st.latest)) : t("지금 버전이 최신입니다"), []];
 }
 
 /** /api/state.update·ws update_status·[새 버전 확인] 응답을 버전·버튼·결과 줄·진행 카드·고급 기록·배너·[취소]·정보 탭 버전에 반영한다. */
@@ -218,12 +219,14 @@ function httpsUrl(value) {
   }
 }
 
-/** '바뀐 점 보기 ↗' 링크 — 서버가 준 릴리스 페이지(notes_url)가 https 주소일 때만 보인다(조사 A8 #14). 확인 중·실패면 숨긴다. */
+/** '바뀐 점 보기 ↗' 링크 — 서버가 준 릴리스 페이지(notes_url)가 https 주소일 때만 보인다(조사 A8 #14). 확인 중이거나 확인이 실패했으면
+ *  숨긴다 — 업데이트(적용)가 실패한 뒤(phase failed)에는 확인한 새 버전이 그대로라 남긴다. */
 function renderNotesLink(st) {
   const a = document.getElementById("upd-notes");
   if (!a) return;
   const url = httpsUrl(st.notes_url);
-  const ok = Boolean(url) && Boolean(st.latest) && !st.error && st.stage !== "checking";
+  const checkFailed = Boolean(st.error) && st.phase !== "failed";
+  const ok = Boolean(url) && Boolean(st.latest) && !checkFailed && st.stage !== "checking";
   a.hidden = !ok;
   if (ok) a.href = url;
   else a.removeAttribute("href");
@@ -258,12 +261,18 @@ function renderButtons() {
   keepFocus(before);
 }
 
-/** 상단 업데이트 배너 표시 여부 — 새 버전이 있고, 닫지 않았고, 적용 중이 아닐 때만. */
+/** 상단 업데이트 배너 표시 여부 — 새 버전이 있고, 닫지 않았고, 적용 중이 아닐 때만. 배너가 숨을 때 그 안에 포커스가 있었으면([✕]을 눌러
+ *  닫았거나 적용이 시작됐다) 지금 탭의 사이드바 버튼으로 옮긴다 — body로 떨어지지 않게. */
 function renderBanner() {
   const b = document.getElementById("update-banner");
   const show = Boolean(lastStatus && lastStatus.available) && !bannerDismissed && lastStatus.phase !== "applying";
+  const lostFocus = !show && b.contains(document.activeElement);
   b.classList.toggle("hidden", !show);
   if (show) document.getElementById("update-banner-ver").textContent = disp(lastStatus.latest);
+  if (lostFocus) {
+    const tab = document.querySelector(".nav-btn.active");
+    if (tab) tab.focus();
+  }
 }
 
 /** 진행 카드 — 업데이트하는 동안에만 보이고, [취소]는 받는 중·검증 중일 때만(서버가 취소를 받지 않는 준비 완료·적용 단계에서는 끈다, N3·D12).

@@ -866,11 +866,6 @@
       "ctx": ""
     },
     {
-      "ko": "[{0} 실패] {1}",
-      "en": "[{0} failed] {1}",
-      "ctx": ""
-    },
-    {
       "ko": "[모델 목록] {0}개 폴더",
       "en": "[Model list] Folders: {0}",
       "ctx": ""
@@ -1821,23 +1816,18 @@
       "ctx": ""
     },
     {
-      "ko": "관리 서버에 연결하지 못했습니다",
-      "en": "Couldn't connect to the management server",
-      "ctx": ""
-    },
-    {
-      "ko": "관리 서버와 연결이 끊겼습니다 — 다시 연결하는 중…",
-      "en": "Lost connection to the management server - reconnecting...",
-      "ctx": ""
-    },
-    {
       "ko": "관리 패널 창(openmascotai.py)이 켜져 있는지 확인한 뒤 [다시 시도]를 누르세요.",
       "en": "Make sure the control panel (openmascotai.py) is still running, then press [Retry].",
       "ctx": ""
     },
     {
-      "ko": "관리 패널과 연결이 끊겼습니다 — 잠시 뒤 다시 해 보세요",
-      "en": "Lost the connection to the control panel - please try again in a moment",
+      "ko": "관리 패널과 연결이 끊겼습니다 — 관리 패널 창을 다시 열어 보세요",
+      "en": "Lost the connection to the control panel - reopen the control panel window",
+      "ctx": ""
+    },
+    {
+      "ko": "관리 패널과 연결이 끊겼습니다 — 다시 연결하는 중…",
+      "en": "Lost the connection to the control panel - reconnecting...",
       "ctx": ""
     },
     {
@@ -4236,11 +4226,6 @@
       "ctx": ""
     },
     {
-      "ko": "새 버전 {0}이 있습니다",
-      "en": "New version {0} is available",
-      "ctx": ""
-    },
-    {
       "ko": "새 버전 받기",
       "en": "Get the new version",
       "ctx": ""
@@ -4258,6 +4243,11 @@
     {
       "ko": "새 버전 확인 요청이 너무 많았습니다 — 잠시 뒤(길어도 1시간) 다시 시도하세요",
       "en": "Too many update checks - try again a little later (within an hour at most)",
+      "ctx": ""
+    },
+    {
+      "ko": "새 버전({0})이 있습니다",
+      "en": "New version {0} is available",
       "ctx": ""
     },
     {
@@ -4387,11 +4377,6 @@
     },
     {
       "ko": "서버 시작",
-      "en": "Start server",
-      "ctx": ""
-    },
-    {
-      "ko": "서버 시작",
       "en": "Start the server",
       "ctx": "처음 설정 단계"
     },
@@ -4408,16 +4393,6 @@
     {
       "ko": "서버 잠시 멈추기",
       "en": "Pause the server",
-      "ctx": ""
-    },
-    {
-      "ko": "서버 재시작",
-      "en": "Restart server",
-      "ctx": ""
-    },
-    {
-      "ko": "서버 중지",
-      "en": "Stop server",
       "ctx": ""
     },
     {
@@ -4526,6 +4501,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버를 다시 시작하지 못했습니다: {0}",
+      "en": "Couldn't restart the server: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "서버를 다시 시작합니다",
       "en": "Restarting the server",
       "ctx": ""
@@ -4548,6 +4528,11 @@
     {
       "ko": "서버를 멈추지 못했습니다 — 홈에서 [중지]를 눌러 보세요",
       "en": "Couldn't stop the server - try [Stop] on Home",
+      "ctx": ""
+    },
+    {
+      "ko": "서버를 멈추지 못했습니다: {0}",
+      "en": "Couldn't stop the server: {0}",
       "ctx": ""
     },
     {
@@ -4578,6 +4563,11 @@
     {
       "ko": "서버를 켜지 못했습니다 — 아래 안내를 확인하세요",
       "en": "The server couldn't start - see the note below",
+      "ctx": ""
+    },
+    {
+      "ko": "서버를 켜지 못했습니다: {0}",
+      "en": "Couldn't start the server: {0}",
       "ctx": ""
     },
     {
@@ -5089,6 +5079,11 @@
       "ko": "업데이트",
       "en": "Update",
       "ctx": "다운로드 버튼"
+    },
+    {
+      "ko": "업데이트 알림 닫기",
+      "en": "Close the update notice",
+      "ctx": ""
     },
     {
       "ko": "업데이트 탭",
