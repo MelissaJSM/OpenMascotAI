@@ -225,11 +225,14 @@ def test_js_named_imports_resolve_to_exports():
 
 
 def test_library_tab_lora_rows_use_server_title_and_tooltip():
-    """LoRA 행 제목·툴팁은 서버 페이로드(title/tooltip)를 textContent/title 속성으로만 싣는다 — innerHTML 금지."""
+    """캐릭터 말투(LoRA) 줄(스펙 2026-10-13 control-panel-ui §4-3) — 서버 lora_items를 캐릭터별로 묶고(character — 값이라 번역하지 않는다)
+    줄 이름은 짝이 되는 대화 모델 이름("Gemma4 31B용" — 서버 model 키), 저장 위치·파일 이름 규칙(서버 tooltip)은 그 줄의 '▸ 자세히'.
+    서버 글은 textContent·tMsg로만 — innerHTML 금지. 서버 제목("… LoRA — …")은 LoRA 단독 표기라 쓰지 않는다."""
     js = _read("tabs/library.js")
-    assert "item.tooltip" in js and "item.title" in js
-    assert "row.title = item.tooltip" in js
+    assert 'tMsg(item, "tooltip")' in js and "item.title" not in js and "row.title = item.tooltip" not in js
+    assert 't("{0}용", modelName(item.model))' in js and "heads[i].textContent = name" in js
     assert "${item.title}" not in js and "${item.tooltip}" not in js   # innerHTML 경유 금지
+    assert '<h4 class="lib-group" data-user-text></h4>' in js, "캐릭터 이름 머리글은 비워 두고 textContent로 넣는다"
 
 
 def test_llm_tab_uses_model_dropdowns_and_has_no_path_pickers():
@@ -342,13 +345,17 @@ def test_gpu_module_exposes_nvidia_selection_helpers():
 
 
 def test_library_tab_has_cuda_row():
+    """대화 엔진 (NVIDIA 전용, 선택) 줄(스펙 2026-10-13 control-panel-ui §4-3) — 받을 판·설치된 빌드는 '▸ 자세히'(원래 이름 llama.cpp
+    (CUDA 13.x)), 이 컴퓨터에서 받을 수 없으면 '받을 수 없음'과 쉬운 안내 한 줄, 서버 사유는 '▸ 자세히'(rows.js). cuda_item은 기동 때 정한
+    필수 항목(줄의 실제 활성 여부와 같은 근거). 예전 제목 규칙(setLlamaTitles — 엔진 이름·빌드 번호가 제목에)은 없앴다."""
     src = _read("tabs/library.js")
-    # cuda_item은 기동 시 확정한 항목(행 활성 여부와 같은 근거), cuda_supported(OS 게이트)는
-    # 구버전 응답 폴백에서 리눅스 '선택 · NVIDIA 전용' 문구가 새지 않게 하는 조건이다
-    for needle in ('"LlamaCppCuda"', "llama_installed_builds", "cuda_availability",
-                   "cuda_supported", "cuda_item", "setLlamaTitles", "llama.cpp (CUDA"):
+    for needle in ('"LlamaCppCuda"', "llama_installed_builds", "cuda_item", "builds.cuda_version || item.version",
+                   't("NVIDIA 그래픽카드와 새 드라이버가 있어야 받을 수 있습니다")', 't("설치된 빌드: {0}", installed)'):
         assert needle in src, f"{needle} 누락"
-    assert "TODO(Task 12)" not in src
+    for gone in ("setLlamaTitles", "cuda_supported", "cuda_availability", "TODO(Task 12)"):
+        assert gone not in src, f"{gone} 잔존"
+    rows = _read("tabs/library/rows.js")
+    assert 't("받을 수 없는 까닭: {0}", statusWords(p))' in rows and 't("받을 수 없음")' in rows
 
 
 def test_monitoring_tab_shows_llm_backend_label():
@@ -1031,17 +1038,18 @@ def test_update_tab_confirms_and_speaks_plainly():
 
 
 def test_library_cancel_confirm_and_failed_rows():
-    """U12: 받은 양이 있으면 취소 전에 묻고, 실패 행은 빨강 + [다시 시도](같은 항목 재요청)."""
+    """U12: 받은 양이 있으면 취소 전에 묻고, 실패 줄은 빨강(상태 칸·상태 줄 — '실패'라는 글자로도 말한다) + [다시 시도](같은 항목을
+    다시 요청). 서버 상태 글이 없을 때만 코드별 문구(DOWNLOAD_ERROR_TEXT)로 대신한다(줄 그리기 — tabs/library/rows.js)."""
     lib = _read("tabs/library.js")
-    start = lib.index("getElementById(`lib-cancel-${key}`).addEventListener")
+    start = lib.index('cancel.addEventListener("click"')
     cancel = lib[start:lib.index("});", start)]
     assert "received > 0" in cancel and "window.confirm(" in cancel
     assert cancel.index("window.confirm(") < cancel.index("/cancel`")
-    row = _fn_body(lib, "function applyRowState(")
-    assert "failed" in row and '"log-error"' in row and '"lib-row-error"' in row, "실패 행은 빨강(글자·테두리)"
-    assert 't("다시 시도")' in row and 't("다운로드")' in row and "start.textContent" in row, "실패 행 버튼은 [다시 시도]"
-    assert "DOWNLOAD_ERROR_TEXT[payload.error_code]" in row
-    assert ".card.lib-row-error" in _read_css("style.css")
+    row = _fn_body(_read("tabs/library/rows.js"), "export function paintRow(")
+    assert 'state = t("실패")' in row and '"lib-status log-error"' in row and "row.dataset.state = kind" in row
+    assert 't("다시 시도")' in row and 't("받기")' in row and "setText(start," in row, "실패 줄 버튼은 [다시 시도]"
+    assert "DOWNLOAD_ERROR_TEXT[p.error_code]" in row
+    assert '.lib-row[data-state="failed"] .lib-state' in _read_css("style.css")
 
 
 def test_library_error_codes_match_server_download_codes():
@@ -1049,7 +1057,7 @@ def test_library_error_codes_match_server_download_codes():
     문구가 같다 — 서버 문구와 웹 문구가 같은 번역 키를 쓴다(보고서 D17·U12)."""
     from Core.manager.download_http import ERROR_CODES
     from Core.manager.download_jobs import _ERROR_STATUS
-    lib = _read("tabs/library.js")
+    lib = _read("tabs/library/rows.js")                                       # 줄 그리기 모듈(탭별 기본 화면 5b)
     m = re.search(r"const DOWNLOAD_ERROR_TEXT = \{([\s\S]*?)\n\};", lib)
     texts = dict(re.findall(r'\b([a-z_]+): "([^"]+)"', m.group(1)))
     assert texts and set(texts) <= set(ERROR_CODES)
@@ -1131,17 +1139,23 @@ def test_unreachable_manager_is_reported_in_plain_words():
 
 
 def test_library_rows_show_install_state_size_and_coming_soon():
-    """U5: 행에 설치됨 배지·용량·[다시 받기], 리포 ID가 빈 항목은 처음부터 비활성 + 준비 중. 서버 사람 말 상태 줄이 우선."""
-    lib = _read("tabs/library.js")
-    for needle in ("lib-badge-${key}", "lib-size-${key}", "payload.installed === true", "payload.available === false",
-                   't("설치됨")', 't("준비 중", { ctx: "업로드 전" })', 't("다시 받기")', "payload.size_bytes"):
-        assert needle in lib, f"library.js: {needle} 누락"
-    row = _fn_body(lib, "function applyRowState(")
-    assert "unavailable" in _fn_body(lib, "function applyRowState(").split("start.disabled")[1].split(";")[0]
-    # S4 후속: 서버의 사람 말("{0} 필요, {1} 남음")이 있으면 그것, 코드별 고정 문구는 서버 문구가 없을 때만
-    assert row.index("payload.status_text") < row.index("DOWNLOAD_ERROR_TEXT[payload.error_code]")
+    """U5 → 스펙 2026-10-13 control-panel-ui §4-3: 줄의 상태 칸은 쉬운 말 — "받지 않음 · 약 89MB" · "받는 중 42% · 12MB/s · 1분 남음" ·
+    "설치됨 · 689MB" · "새 버전 있음" · "실패" · "준비 중"(리포 ID가 빈 항목 — 처음부터 [받기]가 꺼진다) · "받을 수 없음". 진행 막대는 받는
+    동안만(전체 크기를 모르면 값 없는 막대). 상태 줄은 서버 사람 말(머리 "상태: "를 뗀다)이 우선이고 코드별 문구는 서버 글이 없을 때만."""
+    rows = _read("tabs/library/rows.js")
+    row = _fn_body(rows, "export function paintRow(")
+    for needle in ("p.installed === true", "p.available === false", 't("설치됨 · {0}", size)', 't("받지 않음 · 약 {0}", size)',
+                   't("준비 중", { ctx: "업로드 전" })', 't("새 버전 있음")', 't("다시 받기")', "sizeText(p.size_bytes)",
+                   'start.disabled = kind === "off" || pending', "bar.hidden = !running", 'bar.removeAttribute("value")'):
+        assert needle in row, f"rows.js paintRow: {needle} 누락"
+    assert row.index("statusWords(p)") < row.index("DOWNLOAD_ERROR_TEXT[p.error_code]"), "서버 사람 말이 먼저"
+    run = _fn_body(rows, "function runningText(")
+    assert 't("받는 중 {0}%", pct)' in run and "`${speed}/s`" in run and "remainingText(p.eta_s)" in run
+    assert 'const head = t("상태: {0}", "");' in _fn_body(rows, "export function statusWords(")
     css = _read_css("style.css")
-    assert ".lib-badge.installed" in css
+    assert '.lib-row[data-state="installed"] .lib-state' in css and ".lib-desc:empty, .lib-status:empty" in css
+    for gone in (".lib-badge", ".card.lib-row-error"):
+        assert gone not in css, f"style.css: 없앤 줄 모양 {gone} 잔존"
 
 
 def test_asr_large_model_is_disabled_until_installed():
@@ -2011,13 +2025,15 @@ def test_s10_exit_confirm_says_partial_downloads_are_kept():
 
 def test_s10_cuda_row_reason_is_true_for_linux():
     """llama.cpp 릴리스에는 우분투 CUDA 빌드도 있다(tests/llamacpp/llama_release_fixture) — 이 프로그램이 CUDA를 Windows에서만
-    받는다는 사실만 말한다. 라이브러리 탭 폴백 문구와 서버 사유가 같은 문장이다."""
+    받는다는 사실만 말한다. 다운로드 탭은 그 서버 사유를 '▸ 자세히'에 그대로(tMsg) 보인다 — 웹에 같은 문장을 따로 두지 않는다
+    (예전 라이브러리 탭 폴백 제목은 없앴다, 탭별 기본 화면 5b)."""
     from Core.manager.registry import build_essential_registry
     linux = {i.key: i for i in build_essential_registry(system="Linux", gpus=[])}["LlamaCppCuda"]
     reason = str(linux.disabled_reason)
     assert "프리빌드 없음" not in reason and reason.startswith("Windows 전용")
     lib = _read("tabs/library.js")
-    assert "CUDA 프리빌드 없음" not in lib and f't("{reason}")' in lib
+    assert "CUDA 프리빌드 없음" not in lib and reason not in lib
+    assert 't("받을 수 없는 까닭: {0}", statusWords(p))' in _read("tabs/library/rows.js")
 
 
 def test_s10_about_tab_lists_current_components():
@@ -3662,3 +3678,40 @@ def test_hidden_values_notice_names_every_advanced_field():
     assert en["답 시작 지연 줄이기"] == "Shorter wait before replies" and en["감정 분석 처리 장치"] == "Emotion analysis device"
     assert en["대화 길이"] == "Chat length" and en["외부 서비스 대화 길이"].endswith("chat length")
     assert en["대화 캐시 압축"] == "Chat cache compression" and not [n for n in names.values() if "memory" in en[n].lower()]
+
+
+# ── 탭별 기본 화면 5b(다운로드·기기 연결 — 스펙 2026-10-13 control-panel-ui §4-3·§4-4) ─────────────────────────────
+def test_downloads_tab_plain_rows_subtabs_and_focus():
+    """다운로드 탭(스펙 2026-10-13 control-panel-ui §4-3) — 하위 탭 셋 "필수 파일 · 대화 모델 · 캐릭터 말투(LoRA)"(세그먼트 버튼,
+    aria-pressed). 필수 파일 줄 이름은 홈과 같은 쉬운 이름(essentials.js), 줄마다 하는 일 한 줄(catalog.js ROLES), 원래 이름(llama.cpp·
+    GptSoVits·FFmpeg…·"(QAT)")은 '▸ 자세히'에만(catalog.js ORIGINAL_NAMES — 키 대조는 tests/manager/test_registry.py). 대화 모델 줄 이름은
+    "(QAT)" 없이 + 필요한 그래픽카드 메모리(설명서 표). 버튼 짝([받기]↔[취소])은 포커스를 든 쪽이 숨으면 짝으로 옮기고, 요청 중인 버튼은
+    공용 js/busy.js로 바쁨(aria-disabled — 포커스 유지). 줄은 알림 영역이 아니다(받는 중에는 0.5초마다 바뀐다)."""
+    from Core.manager.registry import build_default_registry, build_essential_registry
+    lib = _read("tabs/library.js")
+    for needle in ('id="lib-subtab-essential" class="active" aria-pressed="true"', 'class="seg" id="lib-subtabs" role="group"',
+                   'btn.setAttribute("aria-pressed", String(active))', "t(ESSENTIAL_NAMES[key])", "roleText(key)",
+                   't("필요한 그래픽카드 메모리: {0}", t(m.need))', 't("전부 받기")', 'from "./library/rows.js"',
+                   'from "./library/catalog.js"', 'from "../essentials.js"', 'import { isBusy, setBusy } from "../busy.js";',
+                   "if (isBusy(start) || start.disabled) return;", "setBusy(start, true)", "if (isBusy(cancel)) return;",
+                   "setBusy(cancel, true)", "if (isBusy(btn)) return;", "setBusy(btn, true)"):
+        assert needle in lib, f"library.js: {needle} 누락"
+    assert ".disabled = true" not in lib and "function setBusy(" not in lib, "바쁨은 공용 js/busy.js — disabled가 아니다(포커스가 body로 떨어지지 않게)"
+    for old in ("Gemma4_QAT", '"전부 다운로드"', "진행률:", "남은시간", "LLM 탭", "ROW_TITLES", "humanTime"):
+        assert old not in lib, f"library.js에 옛 문구·이름 {old!r}"
+    rows = _read("tabs/library/rows.js")
+    row = _fn_body(rows, "export function paintRow(")
+    assert "if (running && hadStart) cancel.focus();" in row and "else if (!running && hadCancel) start.focus();" in row
+    assert "lastDetail.get(key) !== sig" in row and "fillMore(`lib-more-${key}`, lines, raw)" in row
+    assert "moreHtml(`lib-more-${key}`)" in _fn_body(rows, "export function rowHtml(")
+    assert "aria-live" not in rows and 'role="status"' not in rows, "받는 중에는 0.5초마다 바뀐다 — 알림 영역에 두지 않는다"
+    assert "el.textContent !== text" in _fn_body(rows, "function setText(")
+    cat = _read("tabs/library/catalog.js")
+    block = cat[cat.index("export const ROLES = {"):]
+    roles = dict(re.findall(r'^\s*([A-Za-z]+): "([^"]+)", // loc-key', block[:block.index("\n};")], re.M))
+    assert list(roles) == [i.key for i in build_essential_registry(system="Windows")], "하는 일 한 줄은 필수 파일마다(등록부 순서)"
+    models = re.findall(r'\{ key: "([A-Za-z0-9_]+)", name: "([^"]+)", need: "([^"]+)" \}', cat)
+    assert [m[0] for m in models] == list(build_default_registry().items), "대화 모델 줄은 등록부와 같은 키·순서"
+    for word in ("llama.cpp", "GptSoVits", "GPT-SoVITS", "FFmpeg", "Vulkan", "CUDA", "QAT", "ONNX", "Qwen"):
+        assert not any(word in text for text in list(roles.values()) + [m[1] for m in models]), f"줄 이름·하는 일에 {word}"
+    assert 'from "' not in cat, "catalog.js는 아무것도 import하지 않는다"

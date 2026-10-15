@@ -251,6 +251,21 @@
       "ctx": ""
     },
     {
+      "ko": "24GB 안팎",
+      "en": "around 24GB",
+      "ctx": ""
+    },
+    {
+      "ko": "24GB 이상",
+      "en": "24GB or more",
+      "ctx": ""
+    },
+    {
+      "ko": "8GB 안팎",
+      "en": "around 8GB",
+      "ctx": ""
+    },
+    {
       "ko": "<사용자>",
       "en": "<user>",
       "ctx": ""
@@ -511,11 +526,6 @@
       "ctx": ""
     },
     {
-      "ko": "FFmpeg (윈도우 전용 · 오디오 처리)",
-      "en": "FFmpeg (Windows only · audio processing)",
-      "ctx": ""
-    },
-    {
       "ko": "GGUF를 읽을 수 없습니다: {0}",
       "en": "Cannot read the GGUF: {0}",
       "ctx": ""
@@ -583,11 +593,6 @@
     {
       "ko": "GitHub에 연결하지 못했습니다 — 인터넷 연결을 확인하세요",
       "en": "Couldn't reach GitHub - check your internet connection",
-      "ctx": ""
-    },
-    {
-      "ko": "GptSoVits (TTS 구동/모델)",
-      "en": "GptSoVits (TTS runtime/models)",
       "ctx": ""
     },
     {
@@ -703,6 +708,16 @@
     {
       "ko": "NVIDIA 그래픽카드 드라이버가 대화 엔진이 요구하는 것보다 오래됐습니다",
       "en": "The NVIDIA graphics driver is older than the chat engine needs",
+      "ctx": ""
+    },
+    {
+      "ko": "NVIDIA 그래픽카드에서 대화를 더 빠르게 합니다 — 받지 않아도 됩니다",
+      "en": "Makes chatting faster on NVIDIA graphics cards - optional",
+      "ctx": ""
+    },
+    {
+      "ko": "NVIDIA 그래픽카드와 새 드라이버가 있어야 받을 수 있습니다",
+      "en": "Needs an NVIDIA graphics card with a recent driver",
       "ctx": ""
     },
     {
@@ -981,16 +996,6 @@
       "ctx": ""
     },
     {
-      "ko": "[다운로드 시작 실패: {0}] {1}",
-      "en": "[Couldn't start download: {0}] {1}",
-      "ctx": ""
-    },
-    {
-      "ko": "[다운로드 취소 실패: {0}] {1}",
-      "en": "[Couldn't cancel download: {0}] {1}",
-      "ctx": ""
-    },
-    {
       "ko": "[대화 로그 초기화]를 사용하세요",
       "en": "Use [Reset chat logs]",
       "ctx": ""
@@ -1086,11 +1091,6 @@
       "ctx": ""
     },
     {
-      "ko": "[전부 다운로드 실패] {0}",
-      "en": "[Couldn't download all] {0}",
-      "ctx": ""
-    },
-    {
       "ko": "[정확한 모델 받기]로 받은 뒤 고를 수 있습니다",
       "en": "Available after you get it with [Get the accurate model]",
       "ctx": ""
@@ -1148,26 +1148,6 @@
     {
       "ko": "llama-server가 내부 API 키를 거부했습니다(HTTP {0}) — 서버를 재시작하세요",
       "en": "llama-server rejected the internal API key (HTTP {0}) - restart the server",
-      "ctx": ""
-    },
-    {
-      "ko": "llama.cpp (CUDA {0}) — {1} 설치됨",
-      "en": "llama.cpp (CUDA {0}) - {1} installed",
-      "ctx": ""
-    },
-    {
-      "ko": "llama.cpp (CUDA {0}) — 선택 · NVIDIA 전용, 항상 최신 버전을 받습니다",
-      "en": "llama.cpp (CUDA {0}) - optional · NVIDIA only, always downloads the latest version",
-      "ctx": ""
-    },
-    {
-      "ko": "llama.cpp (Vulkan) — {0} 설치됨",
-      "en": "llama.cpp (Vulkan) - {0} installed",
-      "ctx": ""
-    },
-    {
-      "ko": "llama.cpp (Vulkan) — 항상 최신 버전을 받습니다",
-      "en": "llama.cpp (Vulkan) - always downloads the latest version",
       "ctx": ""
     },
     {
@@ -1316,11 +1296,6 @@
       "ctx": ""
     },
     {
-      "ko": "{0} 다운로드를 취소할까요?",
-      "en": "Cancel the {0} download?",
-      "ctx": ""
-    },
-    {
       "ko": "{0} 런타임 DLL({1})이 없습니다: {2}\n다운로드 탭에서 llama.cpp ({0})를 다시 받으세요.",
       "en": "{0} runtime DLL ({1}) is missing: {2}\nDownload llama.cpp ({0}) again from the Downloads tab.",
       "ctx": ""
@@ -1373,6 +1348,21 @@
     {
       "ko": "{0} 미리 듣기를 마쳤습니다",
       "en": "Finished previewing {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 받기를 시작하지 못했습니다: {1}",
+      "en": "Couldn't start downloading {0}: {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 받기를 취소하지 못했습니다: {1}",
+      "en": "Couldn't cancel downloading {0}: {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 받기를 취소할까요?",
+      "en": "Cancel downloading {0}?",
       "ctx": ""
     },
     {
@@ -1536,8 +1526,23 @@
       "ctx": ""
     },
     {
+      "ko": "{0}분 남음",
+      "en": "{0} min left",
+      "ctx": ""
+    },
+    {
       "ko": "{0}분 전 접속",
       "en": "connected {0} min ago",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}시간 {1}분 남음",
+      "en": "{0} h {1} min left",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}시간 남음",
+      "en": "{0} h left",
       "ctx": ""
     },
     {
@@ -1553,6 +1558,11 @@
     {
       "ko": "{0}에서는 {1} 빌드를 쓰지 않습니다",
       "en": "{1} builds are not used on {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}용",
+      "en": "For {0}",
       "ctx": ""
     },
     {
@@ -1573,6 +1583,11 @@
     {
       "ko": "{0}줄 · 가린 자리 {1}곳",
       "en": "{0} lines · {1} masked",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}초 남음",
+      "en": "{0} s left",
       "ctx": ""
     },
     {
@@ -1746,6 +1761,11 @@
       "ctx": ""
     },
     {
+      "ko": "가장 새 버전을 받아 바꿉니다 — 서버를 다시 시작하면 새 버전을 씁니다",
+      "en": "Downloads the newest version - the server uses it after a restart",
+      "ctx": ""
+    },
+    {
       "ko": "가장 최근 {0}",
       "en": "latest {0}",
       "ctx": ""
@@ -1793,11 +1813,6 @@
     {
       "ko": "감정분석",
       "en": "Emotion analysis",
-      "ctx": ""
-    },
-    {
-      "ko": "감정분석 모델",
-      "en": "Emotion analysis model",
       "ctx": ""
     },
     {
@@ -2386,11 +2401,6 @@
       "ctx": ""
     },
     {
-      "ko": "남은시간: {0}",
-      "en": "Time left: {0}",
-      "ctx": ""
-    },
-    {
       "ko": "내 목소리 인식 모델",
       "en": "My-voice recognition model",
       "ctx": ""
@@ -2553,6 +2563,11 @@
     {
       "ko": "다운로드 탭 → 필수 파일에서 llama.cpp (Vulkan)을 받으세요",
       "en": "download llama.cpp (Vulkan) from the Downloads tab -> Required files",
+      "ctx": ""
+    },
+    {
+      "ko": "다운로드 탭: 설치 상태를 다시 읽지 못했습니다 — {0}",
+      "en": "Downloads tab: couldn't re-read the install state - {0}",
       "ctx": ""
     },
     {
@@ -2794,6 +2809,11 @@
       "ko": "대화 모델",
       "en": "Chat model",
       "ctx": ""
+    },
+    {
+      "ko": "대화 모델",
+      "en": "Chat models",
+      "ctx": "다운로드 하위 탭"
     },
     {
       "ko": "대화 모델 고르기",
@@ -3221,6 +3241,11 @@
       "ctx": "캐릭터 앱 화면"
     },
     {
+      "ko": "마이크로 한 말을 글자로 바꿉니다",
+      "en": "Turns what you say into the microphone into text",
+      "ctx": ""
+    },
+    {
       "ko": "마지막 적용",
       "en": "Last applied update",
       "ctx": ""
@@ -3416,11 +3441,6 @@
       "ctx": ""
     },
     {
-      "ko": "모델 폴더(Models/LLM/&lt;모델&gt;/) 안에 저장됩니다. 받은 뒤 LLM 탭의 LoRA 드롭다운에서 고르세요. 각 행에 마우스를 올리면 파일명 규칙이 보입니다.",
-      "en": "Saved inside the model folder (Models/LLM/&lt;model&gt;/). After downloading, pick it from the LoRA dropdown in the LLM tab. Hover over a row to see the file name rule.",
-      "ctx": ""
-    },
-    {
       "ko": "모델 폴더·코어 파일·LoRA가 모두 필요합니다",
       "en": "Model folder, core file and LoRA are all required",
       "ctx": ""
@@ -3488,6 +3508,11 @@
     {
       "ko": "목소리 켜기",
       "en": "Turn on the voice",
+      "ctx": ""
+    },
+    {
+      "ko": "목소리 파일을 변환하고 말 속도를 맞춥니다",
+      "en": "Converts voice audio and adjusts the speaking speed",
       "ctx": ""
     },
     {
@@ -3641,6 +3666,21 @@
       "ctx": ""
     },
     {
+      "ko": "받기",
+      "en": "Download",
+      "ctx": ""
+    },
+    {
+      "ko": "받는 중",
+      "en": "Downloading",
+      "ctx": ""
+    },
+    {
+      "ko": "받는 중 {0}%",
+      "en": "Downloading {0}%",
+      "ctx": ""
+    },
+    {
       "ko": "받은 뒤 서버를 멈추고 새 버전을 적용한 다음 관리 패널을 다시 시작합니다.",
       "en": "After downloading, the server stops, the new version is applied and the control panel restarts.",
       "ctx": ""
@@ -3653,6 +3693,31 @@
     {
       "ko": "받은 파일이 올바르지 않습니다 — 다시 시도하세요",
       "en": "The downloaded file is not valid - please try again",
+      "ctx": ""
+    },
+    {
+      "ko": "받을 것 고르기",
+      "en": "Choose what to download",
+      "ctx": ""
+    },
+    {
+      "ko": "받을 수 없는 까닭: {0}",
+      "en": "Why it can't be downloaded: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "받을 수 없음",
+      "en": "Not available",
+      "ctx": ""
+    },
+    {
+      "ko": "받지 않음",
+      "en": "Not downloaded",
+      "ctx": ""
+    },
+    {
+      "ko": "받지 않음 · 약 {0}",
+      "en": "Not downloaded · about {0}",
       "ctx": ""
     },
     {
@@ -3876,11 +3941,6 @@
       "ctx": ""
     },
     {
-      "ko": "사용 불가",
-      "en": "Unavailable",
-      "ctx": ""
-    },
-    {
       "ko": "사용 안 함",
       "en": "disabled",
       "ctx": ""
@@ -4038,11 +4098,6 @@
     {
       "ko": "상태: 받지 못했습니다 — 잠시 뒤 다시 시도하세요",
       "en": "Status: couldn't download - please try again in a moment",
-      "ctx": ""
-    },
-    {
-      "ko": "상태: 설치됨",
-      "en": "Status: installed",
       "ctx": ""
     },
     {
@@ -4233,6 +4288,11 @@
     {
       "ko": "새 버전",
       "en": "New version",
+      "ctx": ""
+    },
+    {
+      "ko": "새 버전 있음",
+      "en": "Update available",
       "ctx": ""
     },
     {
@@ -4433,6 +4493,11 @@
     {
       "ko": "서버가 바깥에서 강제로 꺼졌습니다",
       "en": "The server was closed from outside",
+      "ctx": ""
+    },
+    {
+      "ko": "서버가 쓰는 엔진과 모델입니다. 처음 한 번 [전부 받기]로 한꺼번에 받으면 됩니다 — 이미 받은 것은 확인만 하고 건너뜁니다.",
+      "en": "Engines and models the server uses. Press [Download all] once to get them all - anything already downloaded is only checked and skipped.",
       "ctx": ""
     },
     {
@@ -4691,8 +4756,18 @@
       "ctx": ""
     },
     {
+      "ko": "설치된 빌드: {0}",
+      "en": "Installed build: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "설치됨",
       "en": "Installed",
+      "ctx": ""
+    },
+    {
+      "ko": "설치됨 · {0}",
+      "en": "Installed · {0}",
       "ctx": ""
     },
     {
@@ -4974,6 +5049,11 @@
       "ko": "업데이트",
       "en": "Updates",
       "ctx": ""
+    },
+    {
+      "ko": "업데이트",
+      "en": "Update",
+      "ctx": "다운로드 버튼"
     },
     {
       "ko": "업데이트 실패 — {0}",
@@ -5316,6 +5396,11 @@
       "ctx": ""
     },
     {
+      "ko": "원래 이름: {0}",
+      "en": "Original name: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "원래대로",
       "en": "Restore",
       "ctx": ""
@@ -5426,11 +5511,6 @@
       "ctx": ""
     },
     {
-      "ko": "음성인식 모델 (Qwen3-ASR 0.6B)",
-      "en": "Speech recognition model (Qwen3-ASR 0.6B)",
-      "ctx": ""
-    },
-    {
       "ko": "음성인식 모델 파일 없음 — {0}",
       "en": "Speech recognition model file missing - {0}",
       "ctx": ""
@@ -5506,6 +5586,11 @@
       "ctx": ""
     },
     {
+      "ko": "이 컴퓨터에서는 받지 않습니다",
+      "en": "Not downloaded on this computer",
+      "ctx": ""
+    },
+    {
       "ko": "이 탭 설명서 ↗",
       "en": "Open manual for this tab ↗",
       "ctx": ""
@@ -5561,8 +5646,8 @@
       "ctx": ""
     },
     {
-      "ko": "이미 받은 파일은 크기·해시를 확인해 건너뛰고, 빠지거나 깨진 파일만 다시 받습니다",
-      "en": "Files already downloaded are checked by size and hash and skipped; only missing or damaged files are downloaded again",
+      "ko": "이미 받은 파일은 확인만 하고 건너뛰며, 빠지거나 깨진 파일만 다시 받습니다",
+      "en": "Files already downloaded are only checked and skipped; only missing or broken files are downloaded again",
       "ctx": ""
     },
     {
@@ -5981,7 +6066,7 @@
       "ctx": ""
     },
     {
-      "ko": "전부 다운로드",
+      "ko": "전부 받기",
       "en": "Download all",
       "ctx": ""
     },
@@ -6646,11 +6731,6 @@
       "ctx": ""
     },
     {
-      "ko": "캐릭터 LoRA",
-      "en": "Character LoRA",
-      "ctx": ""
-    },
-    {
       "ko": "캐릭터 말투(LoRA)",
       "en": "Character style (LoRA)",
       "ctx": ""
@@ -6678,6 +6758,11 @@
     {
       "ko": "캐릭터 앱은 따로 켭니다 — 캐릭터 앱 설정 '{0}' 탭의 '{1}'을 켜 두면 Windows에 로그인할 때 함께 켜집니다",
       "en": "The character app starts separately - turn on '{1}' on the '{0}' tab of its settings to open it when you sign in to Windows",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 앱의 '{0}'에서 내 목소리를 알아봅니다",
+      "en": "Recognizes your voice for '{0}' in the character app",
       "ctx": ""
     },
     {
@@ -6751,6 +6836,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터가 대화할 때 쓰는 엔진입니다 — 어느 그래픽카드에서나 돌아가고, 받을 때마다 가장 새 버전을 받습니다",
+      "en": "The engine the character chats with - runs on any graphics card and always downloads the newest version",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터가 말할 목소리를 만드는 중입니다 — 잠시 뒤 다시 누르세요",
       "en": "The character's voice is being generated. Press it again in a moment",
       "ctx": ""
@@ -6766,6 +6856,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터가 한 말의 감정을 읽어 표정과 목소리 느낌을 고릅니다",
+      "en": "Reads the feeling in what the character says to pick its expression and tone of voice",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터로 가기",
       "en": "Go to Character",
       "ctx": ""
@@ -6778,6 +6873,11 @@
     {
       "ko": "캐릭터와 대화하는 중에는 미리 들을 수 없습니다 — 대답이 끝난 뒤 다시 누르세요",
       "en": "You can't preview while chatting with the character. Press it again after the reply ends",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터의 목소리를 만듭니다",
+      "en": "Creates the character's voice",
       "ctx": ""
     },
     {
@@ -7281,6 +7381,11 @@
       "ctx": ""
     },
     {
+      "ko": "필수 파일을 한꺼번에 받지 못했습니다: {0}",
+      "en": "Couldn't download the required files: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "필요 {0} 바이트, 남은 {1} 바이트",
       "en": "{0} bytes needed, {1} bytes free",
       "ctx": ""
@@ -7288,6 +7393,11 @@
     {
       "ko": "필요한 DLL을 찾지 못해 끝났습니다(종료 코드 0xC0000135) — VC++ 재배포 패키지를 설치하거나 필수 파일을 다시 받으세요(CUDA 백엔드면 llama.cpp (CUDA)를 다시 받으세요)",
       "en": "Ended because a required DLL was not found (exit code 0xC0000135) - install the VC++ Redistributable or download the required files again (for the CUDA backend, download llama.cpp (CUDA) again)",
+      "ctx": ""
+    },
+    {
+      "ko": "필요한 그래픽카드 메모리: {0}",
+      "en": "Graphics memory needed: {0}",
       "ctx": ""
     },
     {
@@ -7543,11 +7653,6 @@
     {
       "ko": "홈으로 가기",
       "en": "Go to Home",
-      "ctx": ""
-    },
-    {
-      "ko": "화자 인식 모델 (내 목소리만 듣기)",
-      "en": "Speaker recognition model (Respond to my voice only)",
       "ctx": ""
     },
     {

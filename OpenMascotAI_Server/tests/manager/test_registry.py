@@ -1,11 +1,12 @@
 # tests/manager/test_registry.py
-# 레지스트리(Core.manager.registry)와 그 키를 하드코딩한 프런트(Ui/web/js/tabs/library.js)의
-# 정합을 함께 본다 — 구 tests/test_ui_layout.py의 "탭 행 == 레지스트리 항목" 검증 대체.
+# 레지스트리(Core.manager.registry)와 그 키를 하드코딩한 프런트(Ui/web/js/tabs/library.js — 줄 키, tabs/library/catalog.js — 줄 이름·
+# 원래 이름 표)의 정합을 함께 본다 — 구 tests/test_ui_layout.py의 "탭 행 == 레지스트리 항목" 검증 대체.
 import os
 import re
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LIBRARY_JS = os.path.join(REPO_ROOT, "Ui", "web", "js", "tabs", "library.js")
+CATALOG_JS = os.path.join(REPO_ROOT, "Ui", "web", "js", "tabs", "library", "catalog.js")
 
 
 def _js_string_array(source: str, name: str) -> list[str]:
@@ -45,43 +46,42 @@ def test_frontend_row_keys_match_registry():
 
 
 def test_speaker_label_and_web_row():
-    """essential_check._LABELS와 library.js ROW_TITLES에 Speaker 행이 빠짐없이 반영됐는지 확인.
+    """essential_check._LABELS와 다운로드 탭 표(catalog.js ORIGINAL_NAMES — '▸ 자세히'의 원래 이름)에 Speaker 줄이 빠짐없이 반영됐는지 확인.
 
-    ROW_TITLES 키 누락은 화면에 "undefined"가 찍히는 조용한 실패라 (제목이 동적인
-    LlamaCpp·LlamaCppCuda를 뺀) ESSENTIAL_KEYS+QAT_KEYS 전체와 키 집합까지 맞춰본다."""
+    원래 이름 키가 빠지면 그 줄의 '▸ 자세히'가 비는 조용한 실패라 ESSENTIAL_KEYS+QAT_KEYS 전체와 키 집합까지 맞춰 본다(줄 이름은
+    js/essentials.js·catalog.js MODELS — 웹 계약 테스트가 본다)."""
     from Core.runtime.essential_check import _LABELS
 
     assert _LABELS["Speaker"] == "화자 인식 모델"
 
     with open(LIBRARY_JS, encoding="utf-8") as f:
         source = f.read()
+    with open(CATALOG_JS, encoding="utf-8") as f:
+        catalog = f.read()
 
     essential_keys = _js_string_array(source, "ESSENTIAL_KEYS")
     qat_keys = _js_string_array(source, "QAT_KEYS")
-    expected_row_title_keys = set(essential_keys + qat_keys) - {"LlamaCpp", "LlamaCppCuda"}
+    m = re.search(r"export const ORIGINAL_NAMES = \{(.*?)\n\};", catalog, re.S)
+    assert m, "catalog.js에서 ORIGINAL_NAMES 선언을 찾지 못했습니다"
+    assert set(re.findall(r'(\w+):\s*"', m.group(1))) == set(essential_keys + qat_keys)
 
-    m = re.search(r"const\s+ROW_TITLES\s*=\s*\{(.*?)\n\};", source, re.S)
-    assert m, "library.js에서 ROW_TITLES 선언을 찾지 못했습니다"
-    row_title_keys = set(re.findall(r'(\w+):\s*"', m.group(1)))
-
-    assert row_title_keys == expected_row_title_keys
-
-    speaker_title = re.search(r'Speaker:\s*"([^"]+)"', m.group(1))
-    assert speaker_title and speaker_title.group(1) == "화자 인식 모델 (내 목소리만 듣기)"
+    speaker = re.search(r'Speaker:\s*"([^"]+)"', m.group(1))
+    assert speaker and speaker.group(1) == "3D-Speaker CAM++"
 
 
 def test_qat_size_labels_match_library_row_titles():
-    """LoRA 행 제목(_QAT_SIZE_LABELS)과 QAT 행 제목(ROW_TITLES)은 '(QAT)' 접미만 달라야 한다 —
-    JS 쪽 라벨만 고치면 LoRA 행이 옛 이름을 달고 나온다."""
+    """대화 모델 줄 이름(catalog.js MODELS — "(QAT)" 없이)은 서버 라벨(_QAT_SIZE_LABELS)과 같고, '▸ 자세히'의 원래 이름(ORIGINAL_NAMES)만
+    '(QAT)'를 붙인다(스펙 2026-10-13 control-panel-ui §4-3). JS 쪽 이름만 고치면 캐릭터 말투 줄("… 용")과 어긋난다."""
     from Core.manager.registry import _QAT_SIZE_LABELS
 
-    with open(LIBRARY_JS, encoding="utf-8") as f:
+    with open(CATALOG_JS, encoding="utf-8") as f:
         source = f.read()
-    m = re.search(r"const\s+ROW_TITLES\s*=\s*\{(.*?)\n\};", source, re.S)
-    assert m, "library.js에서 ROW_TITLES 선언을 찾지 못했습니다"
-    titles = dict(re.findall(r'(\w+):\s*"([^"]+)"', m.group(1)))
+    names = dict(re.findall(r'\{ key: "(\w+)", name: "([^"]+)"', source))
+    m = re.search(r"export const ORIGINAL_NAMES = \{(.*?)\n\};", source, re.S)
+    assert names and m, "catalog.js에서 MODELS·ORIGINAL_NAMES 선언을 찾지 못했습니다"
+    originals = dict(re.findall(r'(\w+):\s*"([^"]+)"', m.group(1)))
     for key, label in _QAT_SIZE_LABELS.items():
-        assert titles[key] == f"{label} (QAT)", key
+        assert names[key] == label and originals[key] == f"{label} (QAT)", key
 
 
 def test_lora_rows_come_from_state_not_hardcoded_keys():
