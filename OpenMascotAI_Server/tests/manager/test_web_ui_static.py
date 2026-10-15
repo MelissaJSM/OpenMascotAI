@@ -2919,7 +2919,7 @@ def test_setting_markers_come_from_levels():
 def test_llm_estimate_speaks_plainly():
     """그래픽카드 메모리 예상(스펙 2026-10-13 control-panel-ui §4-1) — 기본 화면 '대화 모델' 카드에 쉬운 말 묶음(tabs/llm/estimate.js):
     메모리를 쓰는 카드마다 "예상 a / b GB — 여유 있음 / 부족할 수 있음 / 켜지지 않을 가능성이 높음"(그래픽카드가 둘 이상이면 카드 이름 —
-    gpuLabel·data-user-text, 같은 이름표엔 번호 — test_llm_estimate_names_cards_…), 부품 쉬운 이름 합계와 "대략적인 값" 한 문장, 서버 비고(3b의
+    이름만·내장은 "(내장)"·data-user-text, 같은 이름엔 번호 "(1번)" — test_llm_estimate_names_cards_…), 부품 쉬운 이름 합계와 "대략적인 값" 한 문장, 서버 비고(3b의
     쉬운 문장)는 그대로, 계산 실패 원문(tech)·요청 실패 사유는 '▸ 자세히'. 고급 카드의 슬롯별 줄도 같은 이름표를 쓰고, 예전
     'LLM · TTS · 감정 · ASR'·'(KV 미상)'·'⚠ 기동 실패 가능성 높음'은 없앤다."""
     est = _read("tabs/llm/estimate.js")
@@ -2931,7 +2931,7 @@ def test_llm_estimate_speaks_plainly():
                    'moreHtml("llm-est-more")', 't("그래픽카드 메모리")'):
         assert needle in _fn_body(est, "export function html("), f"estimate.js html(): {needle} 누락"
     render = _fn_body(est, "export function render(")
-    for needle in ("estimateHead(row)", "estimateLevel(row)", "Number(r.total_mb) > 0", "cardNames(gpus, cards)", 't("{0}번", card.nth)',
+    for needle in ("estimateHead(row)", "estimateLevel(row)", "Number(r.total_mb) > 0", "cardNames(gpus, cards)", "numberTag(card)",
                    't("대략적인 값이며 다른 프로그램이 쓰는 메모리는 빠져 있습니다.")', "tMeta(metas[i])", 'tMsg(data, "tech")',
                    't("그래픽카드를 찾지 못해 예상할 수 없습니다")', 't("아직 그래픽카드 메모리를 쓰는 부품이 없습니다")'):
         assert needle in render, f"estimate.js render(): {needle} 누락"
@@ -2947,7 +2947,7 @@ def test_llm_estimate_speaks_plainly():
     for gone in ("llm-gpu-est-notes", "function setEstimateNotes(", "가중치+KV", "예상 VRAM 조회 실패"):
         assert gone not in llm, f"llm.js에 {gone} 잔존"
     gpu = _read("tabs/llm/gpu.js")
-    assert 'import { LEVEL_WORDS, PART_KEYS, PART_NAMES, estimateHead, estimateLevel, gb } from "./estimate.js";' in gpu
+    assert 'import { LEVEL_WORDS, PART_KEYS, PART_NAMES, cardNumbers, estimateHead, estimateLevel, gb, numberTag } from "./estimate.js";' in gpu
     assert "t(LEVEL_WORDS[level])" in _fn_body(gpu, "export function renderEstimate(")
     for gone in ("EST_LABELS", "KV 미상", "기동 실패 가능성", "부족 예상", "[API]"):
         assert gone not in gpu, f"gpu.js에 {gone} 잔존 — 쉬운 이름표(estimate.js)로"
@@ -2980,19 +2980,23 @@ def test_llm_estimate_lines_are_a_status_region_redrawn_only_on_change():
 
 
 def test_llm_estimate_names_cards_numbers_repeats_and_never_claims_unknown_room():
-    """예상 줄의 이름·번호·모름 처리(5a Task 2 품질 검토) — 그래픽카드가 둘 이상 꽂혀 있으면 메모리를 쓰는 카드가 하나여도 줄마다 이름(고급 카드 줄과 같은
-    gpuLabel — 내장 그래픽은 "(내장)", data-user-text), 이름표가 같은 카드가 둘 이상이면 고급 카드 줄 순서대로 1번·2번(영어 #1·#2). 용량을 모르면
-    (0 이하) "예상 aGB"만 — 낱말 없음, 서버가 모르는 수준을 주어도 낱말 없음(거짓 '여유 있음' 금지) — 고급 카드 줄도 같다."""
+    """예상 줄의 이름·번호·모름 처리(5a Task 2 품질 검토·재검토) — 그래픽카드가 둘 이상 꽂혀 있으면 메모리를 쓰는 카드가 하나여도 줄마다 이름(이름만 —
+    내장 그래픽은 "이름 (내장)", 용량 MB는 넣지 않는다, data-user-text), 이름이 같은 카드가 둘 이상이면 고급 카드 줄 순서대로 "(1번)"·"(2번)"(영어 #1·#2)이고
+    고급 카드 줄 이름표(gpuLabel — 용량 포함)에도 같은 번호가 붙는다. 용량을 모르면(0 이하) "예상 aGB"만 — 낱말 없음, 서버가 모르는 수준을 주어도 낱말
+    없음(거짓 '여유 있음' 금지) — 고급 카드 줄도 같다."""
     est = _read("tabs/llm/estimate.js")
-    assert 'import { gpuLabel } from "../../gpu_util.js";' in est
+    assert "gpu_util.js" not in est, "기본 화면 줄 이름에는 용량(MB)이 든 gpuLabel을 쓰지 않는다 — 이름·(내장)만"
+    numbers = _fn_body(est, "export function cardNumbers(")
+    assert 'String(c.gpu_name || "") + (c.integrated ? " " + t("(내장)") : "")' in numbers and "gpu_total" not in numbers
+    assert 'card && card.same > 1 ? t("({0}번)", card.nth) : ""' in _fn_body(est, "export function numberTag(")
     names = _fn_body(est, "function cardNames(")
-    for needle in ("gpuLabel(info)", "Boolean(card && card.integrated)", "cards.findIndex((c) => c.gpu_id === g.gpu_id)",
+    for needle in ("cardNumbers(roster)", "Boolean(card && card.integrated)", "cards.findIndex((c) => c.gpu_id === g.gpu_id)",
                    ".sort((a, b) => a.rank - b.rank)", "multi: roster.length > 1"):
         assert needle in names, f"cardNames: {needle} 누락"
     render = _fn_body(est, "export function render(")
     assert "const card = multi ? byId.get(row.gpu_id) : null;" in render, "이름은 꽂힌 카드 수로 정한다(메모리를 쓰는 카드 수가 아니라)"
     assert ".sort((a, b) => byId.get(a.gpu_id).rank - byId.get(b.gpu_id).rank)" in render, "줄도 고급 카드 줄 순서로"
-    assert 'tag: card && card.same > 1 ? t("{0}번", card.nth) : ""' in render
+    assert "tag: numberTag(card)," in render
     assert "rows.length > 1" not in est
     level = _fn_body(est, "export function estimateLevel(")
     assert "Number(row.capacity_mb) > 0" in level and 'hasOwnProperty.call(LEVEL_WORDS, row.level) ? row.level : ""' in level
@@ -3005,6 +3009,9 @@ def test_llm_estimate_names_cards_numbers_repeats_and_never_claims_unknown_room(
     assert 'row.level : "ok"' not in est and 'row.level : "ok"' not in gpu, "모르는 수준을 '여유 있음'으로 치지 않는다"
     assert "export function gpuInfos()" in gpu
     assert "estimate.render(data, gpu.gpuInfos())" in _fn_body(_read("tabs/llm.js"), "async function refreshEstimate(")
+    label = _fn_body(gpu, "function labelText(")
+    assert "gpuLabel(info)" in label and "numberTag(cardNumbers(gpuList).get(info.gpu_id))" in label, \
+        "고급 카드 줄 이름표는 gpuLabel(용량 포함) 뒤에 기본 화면 줄과 같은 번호"
 
 
 def _contrast_ratio(a, b):

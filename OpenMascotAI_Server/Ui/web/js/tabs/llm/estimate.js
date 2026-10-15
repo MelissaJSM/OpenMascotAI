@@ -2,23 +2,24 @@
 // Ui/web/js/tabs/llm/estimate.js
 // 대화 모델 탭 '대화 모델' 카드의 그래픽카드 메모리 예상(스펙 2026-10-13 control-panel-ui §4-1) — POST /api/llm/vram-estimate 응답을 쉬운
 // 말로 그린다: 메모리를 쓰는 카드마다 "예상 18.9 / 24.0GB — 여유 있음 / 부족할 수 있음 / 켜지지 않을 가능성이 높음"(그래픽카드가 둘 이상
-// 꽂혀 있으면 줄 앞에 카드 이름 — 고급 카드 줄과 같은 이름표 gpuLabel·data-user-text, 이름표가 같은 카드가 둘 이상이면 고급 카드 줄 순서대로
-// 1번·2번), 부품별 쉬운 이름 합계("대화 모델 16.4 · 목소리 1.9 · 감정 분석 0.6GB")와 "대략적인 값" 한 문장, 서버 비고(notes — 3b에서
+// 꽂혀 있으면 줄 앞에 카드 이름 — 이름만, 내장 그래픽은 "이름 (내장)"(용량 MB는 기본 화면에 넣지 않는다)·data-user-text. 이름이 같은 카드가 둘
+// 이상이면 이름 뒤에 "(1번)"·"(2번)"(영어 "#1") — 고급 카드 줄 순서이고 고급 카드 줄 이름표(llm/gpu.js)에도 같은 번호가 붙는다),
+// 부품별 쉬운 이름 합계("대화 모델 16.4 · 목소리 1.9 · 감정 분석 0.6GB")와 "대략적인 값" 한 문장, 서버 비고(notes — 3b에서
 // 쉬운 문장이 됐다) 한 줄씩. 카드 용량을 모르면(0 이하) "예상 18.9GB"만, 서버가 모르는 수준을 주면 낱말 없이 — 거짓으로 '여유 있음'이라 하지
 // 않는다(estimateHead·estimateLevel — 고급 카드 줄도 같이 쓴다). 계산 실패 원문(tech)과 요청 실패 사유는 '▸ 자세히'(js/details.js)에만.
 // 줄 자리(#llm-est-lines)는 role="status" — 화면 읽기 프로그램이 바뀔 때만 읽어 주도록 보이는 글이 같으면 다시 그리지 않는다(서명). 부품 합계·
 // 비고·'▸ 자세히'는 그 밖에 둔다. 내장 그래픽만 있을 때의 외부 서비스 권유 줄(#llm-gpu-igpu-note — llm/gpu.js가 채운다)도 이 묶음에 둔다.
 // 고급 '그래픽카드 세부' 카드의 카드별 예상 줄(llm/gpu.js renderEstimate)은 같은 이름표(PART_NAMES·LEVEL_WORDS)를 쓴다. 조회·디바운스는 llm.js가 한다.
 // 부르는 곳: tabs/llm.js(html을 '대화 모델' 카드에 넣고 응답마다 render(data, GPU 목록), 요청 실패면 renderError),
-//           tabs/llm/gpu.js(이름표·gb·estimateHead·estimateLevel).
+//           tabs/llm/gpu.js(부품 이름표·gb·estimateHead·estimateLevel, 카드 번호 cardNumbers·numberTag).
 // EN: Plain-language graphics-memory estimate on the chat-model card — "estimated used / total GB — level word" per loaded card
-//     (prefixed with the card name once more than one card is installed, numbered #1/#2 when the labels repeat), a per-part
-//     breakdown with plain names, an "approximate" sentence and the server's plain notes; the raw failure text goes to a Details
-//     fold. Unknown capacity drops the "/ total" and the level word; an unknown level never shows "enough room". The lines box is a
-//     role="status" live region that is rebuilt only when its visible text changes. The advanced per-card lines (llm/gpu.js)
-//     share the part names, level words and those rules.
+//     (prefixed with the card name once more than one card is installed — the name only, plus "(integrated)" for integrated
+//     graphics, no memory size — and numbered "#1", "#2" (Korean "(1번)") when the names repeat; the advanced row labels in
+//     llm/gpu.js carry the same numbers), a per-part breakdown with plain names, an "approximate" sentence and the server's plain
+//     notes; the raw failure text goes to a Details fold. Unknown capacity drops the "/ total" and the level word; an unknown level
+//     never shows "enough room". The lines box is a role="status" live region that is rebuilt only when its visible text changes.
+//     The advanced per-card lines (llm/gpu.js) share the part names, level words and those rules.
 // ──────────────────────────────────────────────────────────────────────────────
-import { gpuLabel } from "../../gpu_util.js";
 import { fillMore, moreHtml } from "../../details.js";
 import { t, tErr, tMeta, tMsg } from "../../i18n.js";
 
@@ -54,6 +55,28 @@ export function estimateHead(row) {
   return Number(row.capacity_mb) > 0
     ? t("예상 {0} / {1}GB", gb(row.total_mb), gb(row.capacity_mb))
     : t("예상 {0}GB", gb(row.total_mb));
+}
+
+/**
+ * 카드 이름표와 번호 — 이름표는 "이름", 내장 그래픽이면 "이름 (내장)"(gpu_util.gpuLabel과 같은 "(내장)" 문구 — 용량 MB는 넣지 않는다). 같은 이름표가
+ * 둘 이상이면 infos({gpu_id, gpu_name, integrated}를 고급 카드 줄 순서로)에 나온 차례대로 nth(몇 번째)·same(몇 장). 기본 화면 예상 줄(cardNames)과
+ * 고급 카드 줄 이름표(llm/gpu.js labelText)가 같은 번호를 쓴다. 반환: gpu_id → {label, nth, same}.
+ */
+export function cardNumbers(infos) {
+  const labels = infos.map((c) => String(c.gpu_name || "") + (c.integrated ? " " + t("(내장)") : ""));
+  const seen = new Map();
+  const byId = new Map();
+  infos.forEach((c, i) => {
+    const nth = (seen.get(labels[i]) || 0) + 1;
+    seen.set(labels[i], nth);
+    byId.set(c.gpu_id, { label: labels[i], nth, same: labels.filter((l) => l === labels[i]).length });
+  });
+  return byId;
+}
+
+/** 같은 이름표가 둘 이상인 카드의 번호 글 — "(1번)"(영어 "#1"). 하나뿐이거나 card가 없으면 "". */
+export function numberTag(card) {
+  return card && card.same > 1 ? t("({0}번)", card.nth) : "";
 }
 
 /** '대화 모델' 카드에 넣는 예상 묶음 HTML — 고정 문구뿐(값은 render가 textContent로 넣는다). 줄 자리만 role="status"(바뀔 때만 읽는다). */
@@ -136,24 +159,18 @@ function clearDetail() {
 }
 
 /**
- * 줄 앞에 붙일 카드 이름 — 응답의 카드(꽂힌 카드 전부, 메모리를 안 쓰는 카드도 들어 있다)마다 gpuLabel(고급 카드 줄과 같은 이름표 — 내장 그래픽
- * 표시는 브라우저의 GPU 목록 cards에서), 이름표가 같은 카드가 둘 이상이면 고급 카드 줄 순서(cards 순서, 목록에 없는 카드는 뒤에 응답 순서)대로
- * 번호(nth). rank는 그 순서 — 줄도 이 순서로 그린다. 카드가 둘 이상이면(multi) 메모리를 쓰는 카드가 하나여도 줄마다 이름을 붙인다(어느 카드인지 알려야 한다).
+ * 줄 앞에 붙일 카드 이름 — 응답의 카드(꽂힌 카드 전부, 메모리를 안 쓰는 카드도 들어 있다)마다 이름표·번호(cardNumbers — 내장 그래픽 표시는 브라우저의
+ * GPU 목록 cards에서). rank는 고급 카드 줄 순서(cards 순서, 목록에 없는 카드는 뒤에 응답 순서) — 번호도 줄도 이 순서다. 카드가 둘 이상이면(multi)
+ * 메모리를 쓰는 카드가 하나여도 줄마다 이름을 붙인다(어느 카드인지 알려야 한다).
  */
 function cardNames(gpus, cards) {
   const roster = gpus.map((g, k) => {
     const at = cards.findIndex((c) => c.gpu_id === g.gpu_id);
     const card = at >= 0 ? cards[at] : null;
-    const info = { gpu_name: String(g.gpu_name || ""), gpu_total: g.capacity_mb, integrated: Boolean(card && card.integrated) };
-    return { id: g.gpu_id, rank: at >= 0 ? at : cards.length + k, label: gpuLabel(info) };
+    return { gpu_id: g.gpu_id, gpu_name: g.gpu_name, integrated: Boolean(card && card.integrated), rank: at >= 0 ? at : cards.length + k };
   }).sort((a, b) => a.rank - b.rank);
-  const seen = new Map();
-  const byId = new Map();
-  for (const r of roster) {
-    const nth = (seen.get(r.label) || 0) + 1;
-    seen.set(r.label, nth);
-    byId.set(r.id, { label: r.label, nth, same: roster.filter((o) => o.label === r.label).length, rank: r.rank });
-  }
+  const names = cardNumbers(roster);
+  const byId = new Map(roster.map((r) => [r.gpu_id, { ...names.get(r.gpu_id), rank: r.rank }]));
   return { multi: roster.length > 1, byId };
 }
 
@@ -191,7 +208,7 @@ export function render(data, cards = []) {
     const level = estimateLevel(row);
     entries.push({
       name: card ? card.label : "",
-      tag: card && card.same > 1 ? t("{0}번", card.nth) : "",
+      tag: numberTag(card),
       text: estimateHead(row),
       level,
       word: level ? t(LEVEL_WORDS[level]) : "",

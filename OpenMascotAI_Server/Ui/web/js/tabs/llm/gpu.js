@@ -8,7 +8,8 @@
 // GPU 목록 서명(gpu_id·이름·용량)이 바뀌면 onListChanged 콜백을 부른다 — llm.js가 예상 VRAM을
 // 다시 조회한다(스펙 2026-09-10 4차 §3-4). 슬롯별 예상 VRAM 줄(renderEstimate)도 이 모듈이 그린다 — 부품 이름·수준 낱말은
 // 기본 화면 예상 묶음(llm/estimate.js)과 같은 쉬운 말이고, 용량·수준을 모를 때의 처리(estimateHead·estimateLevel)도 같다. 그 묶음이
-// 카드 이름·번호를 이 목록의 순서대로 붙이도록 gpuInfos로 목록을 내준다.
+// 카드 이름·번호를 이 목록의 순서대로 붙이도록 gpuInfos로 목록을 내주고, 행 이름표(labelText)에도 같은 번호("(1번)")를 붙인다 —
+// 같은 이름의 카드가 둘 이상일 때 기본 화면 줄과 이 행이 어느 카드인지 이어진다.
 //
 // 슬롯 개수는 실제 GPU 수를 따른다(스펙 2026-09-11) — 옛 .ui 위젯 5세트 상한은 없다.
 //   · 행 = gpuList 순번(슬롯 i ↔ gpuList[i]), 컨테이너 #llm-gpu-slots를 renderGpuSlots가 채운다
@@ -26,7 +27,7 @@
 import { appendLog } from "../logs.js";
 import { notify } from "../../notice.js";
 import { gpuLabel, listSignature, usageText } from "../../gpu_util.js";
-import { LEVEL_WORDS, PART_KEYS, PART_NAMES, estimateHead, estimateLevel, gb } from "./estimate.js";
+import { LEVEL_WORDS, PART_KEYS, PART_NAMES, cardNumbers, estimateHead, estimateLevel, gb, numberTag } from "./estimate.js";
 import { t, tMsg } from "../../i18n.js";
 
 const NVIDIA_VENDOR_ID = 0x10DE;
@@ -88,9 +89,12 @@ export function initGpuState(state) {
   listSig = listSignature(gpuList);   // 초기 스냅샷은 알리지 않는다 — 첫 조회는 setConfigCollector가 잡는다
 }
 
-/** GPU 행 라벨 문자열("이름 (총메모리MB)", 내장 그래픽이면 "(내장)" — gpu_util.gpuLabel) — info가 없으면 "No GPU". */
+/** GPU 행 라벨 문자열("이름 (총메모리MB)", 내장 그래픽이면 "(내장)" — gpu_util.gpuLabel, 같은 이름의 카드가 둘 이상이면 끝에 "(1번)" — 기본 화면 예상 줄과 같은 번호)
+ *  — info가 없으면 "No GPU". */
 function labelText(info) {
-  return info ? gpuLabel(info) : "No GPU";
+  if (!info) return "No GPU";
+  const tag = numberTag(cardNumbers(gpuList).get(info.gpu_id));
+  return gpuLabel(info) + (tag ? " " + tag : "");
 }
 
 // 행 HTML — 정적 구조와 슬롯 순번만 넣는다. GPU 이름은 드라이버 문자열이라 textContent로 따로 채운다(HTML 주입 차단).
