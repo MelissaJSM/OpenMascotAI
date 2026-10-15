@@ -262,6 +262,8 @@ def test_export_can_be_limited_to_one_session(client, logs):
     for bad in ("abc", "99", "-1"):
         r = client.get("/api/logs/export", params={"format": "json", "session": bad})
         assert r.status_code == 400 and r.json()["code"] == "bad_session", bad
+        # 화면 이름은 '대화'(기억 탭 '대화 목록' — 옛 '대화 세션'이 아니다, 5c Task 5 메모). 문법·존재 두 갈래가 같은 문구
+        assert r.json()["detail"] == f"없는 대화입니다 — {bad}", r.json()
 
 
 def test_export_bad_session_syntax_is_400_even_when_db_is_unopenable(client, tmp_path, monkeypatch):

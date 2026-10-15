@@ -36,6 +36,9 @@ class _Proc:
 
 
 class _Sup:
+    """감독자 대역 — procs(생존 여부)와 수명 잠금 여부(lifecycle_busy — 켜는 중·멈추는 중·다시 시작 중)."""
+    lifecycle_busy = False
+
     def __init__(self, alive): self.procs = {"main": _Proc(alive), "llm": _Proc(False)}
 
 
@@ -55,6 +58,37 @@ def test_generate_rejects_while_any_supervised_process_is_alive(name):
     with pytest.raises(concept_gen.ConceptGenBusy) as e:
         asyncio.run(concept_gen.generate({}, sup, bus=None))
     assert e.value.code == "server_running"
+
+
+def test_generate_rejects_while_the_supervisor_holds_its_lifecycle_lock(monkeypatch):
+    """로컬 모드 컨셉 만들기는 감독자가 수명 잠금을 쥔 동안(켜는 중·멈추는 중·다시 시작 중)에도 거절한다 — 다시 시작의 멈춤과 켜기 사이에는
+    프로세스가 하나도 없어, 프로세스만 보면 그 틈에 임시 대화 엔진이 같은 LLAMA_PORT로 뜬다(5c Task 2 보강 재검토). 거절 모양은 서버가 켜져
+    있을 때와 같다(웹이 [서버 잠시 멈추기]를 붙이고, 깨끗이 멈춘 프레임까지 막아 둔다). 생성은 시작하지 않는다."""
+    monkeypatch.setattr(concept_gen, "_run_generation", lambda *a, **k: pytest.fail("수명 잠금 중에는 생성하지 않는다"))
+    sup = _Sup(alive=False)
+    sup.lifecycle_busy = True
+    with pytest.raises(concept_gen.ConceptGenBusy) as e:
+        asyncio.run(concept_gen.generate({}, sup, bus=None))
+    assert e.value.code == "server_running" and "서버가 켜져 있으면" in str(e.value)
+    assert not concept_gen.is_running()
+
+
+def test_generate_rejects_in_the_restart_gap_of_a_real_supervisor(monkeypatch):
+    """실제 감독자로 — 수명 잠금을 쥐었지만 프로세스는 하나도 없는 때(다시 시작의 정지 뒤·기동 전)에 로컬 컨셉 만들기가 거절되고, 잠금이
+    풀리면 lifecycle_busy도 풀린다."""
+    from Core.manager.supervisor import Supervisor
+    monkeypatch.setattr(concept_gen, "_run_generation", lambda *a, **k: pytest.fail("다시 시작의 틈에는 생성하지 않는다"))
+
+    async def run():
+        sup = Supervisor(_Bus(), workdir=".")
+        assert sup.lifecycle_busy is False
+        async with sup._lock:
+            assert sup.lifecycle_busy is True and not any(mp.alive for mp in sup.procs.values())
+            with pytest.raises(concept_gen.ConceptGenBusy) as e:
+                await concept_gen.generate({}, sup, bus=None)
+            assert e.value.code == "server_running"
+        assert sup.lifecycle_busy is False
+    asyncio.run(run())
 
 
 def test_generate_rejects_when_model_unset(monkeypatch):
@@ -410,7 +444,7 @@ def test_generate_route_maps_errors(monkeypatch):
 
 
 def test_server_start_route_rejects_while_generating(monkeypatch):
-    """컨셉 생성 중에는 /api/server/start가 409로 거부돼야 한다 (상호배타 가드)."""
+    """로컬 모드 컨셉 생성 중에는 /api/server/start가 409로 거부돼야 한다 (상호배타 가드 — 임시 llama-server가 LLAMA_PORT를 쥔다)."""
     from types import SimpleNamespace
 
     from fastapi import FastAPI
@@ -418,7 +452,7 @@ def test_server_start_route_rejects_while_generating(monkeypatch):
 
     from Core.manager.routes import system as system_routes
 
-    monkeypatch.setattr(system_routes.concept_gen, "is_running", lambda: True)
+    monkeypatch.setattr(system_routes.concept_gen, "local_running", lambda: True)
 
     calls = {"fire": 0}
 
@@ -463,24 +497,74 @@ def _system_client():
 
 
 def test_server_restart_route_rejects_while_generating(monkeypatch):
-    """컨셉 생성 중에는 /api/server/restart도 409 — 재시작은 정지와 기동 사이(수백 ms)에 감독자의 프로세스가 하나도 없어, 그 틈의 컨셉 생성이
-    '서버가 켜져 있으면 거절' 검사를 지나 같은 LLAMA_PORT에 임시 llama-server를 띄울 수 있다. /api/server/start와 같은 가드·같은 쉬운 문구다.
-    생성이 아닐 때는 그대로 재시작을 예약한다(5c Task 2 품질 검토)."""
+    """로컬 모드 컨셉 생성 중에는 /api/server/restart도 409 — 꺼진 서버의 다시 시작은 곧 기동이라 임시 llama-server와 같은 LLAMA_PORT를 두고
+    겹친다. /api/server/start와 같은 가드·같은 쉬운 문구이고, 문구는 시작·다시 시작 어느 쪽에도 맞게 쓴다("컨셉을 만드는 중입니다 — 끝난 뒤 다시
+    해 보세요" — 예전 "끝난 뒤 서버를 시작하세요"는 다시 시작에 맞지 않았다). API 모드 생성(is_running만 참)은 그 포트를 쓰지 않아 막지 않고,
+    생성이 아닐 때도 그대로 예약한다(5c Task 2 품질 검토·보강 재검토)."""
     from Core.manager.routes import system as system_routes
 
     monkeypatch.setattr(system_routes.concept_gen, "is_running", lambda: True)
+    monkeypatch.setattr(system_routes.concept_gen, "local_running", lambda: True)
     client, labels = _system_client()
     restart = client.post("/api/server/restart")
     start = client.post("/api/server/start")
     assert restart.status_code == 409 and restart.json() == start.json(), "시작과 같은 문구"
-    assert "컨셉 생성이 진행 중입니다" in restart.json()["detail"]
+    assert restart.json()["detail"] == "컨셉을 만드는 중입니다 — 끝난 뒤 다시 해 보세요"
     assert labels == [], "거절한 요청은 재시작·시작을 예약하지 않는다"
+
+    monkeypatch.setattr(system_routes.concept_gen, "local_running", lambda: False)    # API 모드 생성 중(is_running은 참)
+    client, labels = _system_client()
+    assert client.post("/api/server/restart").json() == {"ok": True}
+    assert client.post("/api/server/start").json() == {"ok": True}
+    assert labels == ["서버 재시작", "서버 시작"], "API 모드 생성은 서버 시작·다시 시작을 막지 않는다"
 
     monkeypatch.setattr(system_routes.concept_gen, "is_running", lambda: False)
     client, labels = _system_client()
     assert client.post("/api/server/restart").json() == {"ok": True}
     assert client.post("/api/server/start").json() == {"ok": True}
     assert labels == ["서버 재시작", "서버 시작"]
+
+
+def test_local_running_is_set_only_while_a_local_generation_runs(monkeypatch, tmp_path):
+    """local_running()은 로컬 모드 생성이 도는 동안만 참이다 — generate가 생성 잠금 안에서 모드를 기록하고, 끝나면(실패해도) 내린다.
+    서버 시작·다시 시작 가드(routes/system.py)가 이것을 본다(5c Task 2 보강 재검토)."""
+    import Core.runtime.server_config as sc
+    monkeypatch.setattr(sc.LLM, "LOCATION", str(tmp_path))
+    monkeypatch.setattr(sc.LLM, "LOCATION_MODEL", "m.gguf")
+    seen = []
+
+    async def local_ok(messages, bus):
+        seen.append((concept_gen.is_running(), concept_gen.local_running()))
+        return {"concept": "x"}
+
+    async def local_fail(messages, bus):
+        seen.append((concept_gen.is_running(), concept_gen.local_running()))
+        raise concept_gen.ConceptGenError("실패")
+
+    monkeypatch.setattr(concept_gen, "_run_generation", local_ok)
+    assert asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus=None)) == {"concept": "x"}
+    monkeypatch.setattr(concept_gen, "_run_generation", local_fail)
+    with pytest.raises(concept_gen.ConceptGenError):
+        asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus=None))
+    assert seen == [(True, True), (True, True)]
+    assert (concept_gen.is_running(), concept_gen.local_running()) == (False, False), "끝나면(실패해도) 내린다"
+
+
+def test_local_running_stays_false_during_an_api_mode_generation(api_mode_cfg, monkeypatch):
+    """API 모드 생성은 is_running()만 참이고 local_running()은 거짓 — 외부 서비스 호출은 LLAMA_PORT를 쓰지 않아 서버 시작·다시 시작을
+    막지 않는다. 서버가 켜져 있거나 다시 시작 중(수명 잠금)이어도 API 모드는 만든다(스펙 4차 §4-2)."""
+    from Core.llm.providers import oneshot
+    seen = []
+
+    def fake_once(messages, *, max_tokens, purpose="concept", timeout=60, temperature=None):
+        seen.append((concept_gen.is_running(), concept_gen.local_running()))
+        return "생성된 컨셉"
+    monkeypatch.setattr(oneshot, "complete_once", fake_once)
+    sup = _Sup(alive=True)
+    sup.lifecycle_busy = True
+    assert asyncio.run(concept_gen.generate({}, sup, bus=None)) == {"concept": "생성된 컨셉"}
+    assert seen == [(True, False)]
+    assert (concept_gen.is_running(), concept_gen.local_running()) == (False, False)
 
 
 # ── API 모드(스펙 4차 §4-2): 임시 llama-server 없이 활성 프로바이더 1회 호출 ──────

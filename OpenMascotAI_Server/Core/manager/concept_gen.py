@@ -10,13 +10,16 @@
 # 예외 원문은 ui_text.exc_tech(HTTP 오류는 상태 번호만, 우리 문장은 템플릿째 — tech_i18n으로 번역된다). API 모드 실패의 원문은
 # 연결 확인과 같은 규칙(Core/llm/key_safety)으로 저장된 키나 키 흔적이 보이면 예외 이름만 싣는다.
 # 서버가 켜져 있어 못 만들 때는 ConceptGenBusy.code "server_running"(웹이 [서버 잠시 멈추기]를 붙인다, 스펙 2026-10-13
-# control-panel-ui §4-5·§6-2).
-# 진입점: routes/character.py(POST 컨셉 생성)가 generate()를, routes/system.py(서버 시작 가드)가 is_running()을 부른다.
+# control-panel-ui §4-5·§6-2). 로컬 모드의 '서버가 켜져 있다'는 감독자의 프로세스가 하나라도 떠 있거나 감독자가 수명 잠금을 쥔 때
+# (Supervisor.lifecycle_busy — 켜는 중·멈추는 중·다시 시작의 멈춤과 켜기 사이처럼 프로세스가 하나도 없는 틈 포함)다.
+# 진입점: routes/character.py(POST 컨셉 생성)가 generate()를, routes/system.py(서버 시작·다시 시작 가드)가 local_running()을,
+# autostart.py(자동 시작)가 is_running()을 부른다.
 # EN: One-shot character-concept generation. Local mode spins up a stock (no-LoRA) llama-server only while
-#     the Supervisor is stopped, calls /v1/chat/completions once and always tears it down; API mode calls the
-#     active provider via providers/oneshot. Progress flows as "concept_gen" bus events. Failures are plain-language
-#     text; the raw cause rides along as tech/tech_i18n (the web's "Details" fold), and a 409 carries code
-#     server_running/busy. Entered from routes/character.py; routes/system.py consults is_running().
+#     the Supervisor is stopped and idle (no child process, lifecycle lock free), calls /v1/chat/completions once and
+#     always tears it down; API mode calls the active provider via providers/oneshot. Progress flows as "concept_gen"
+#     bus events. Failures are plain-language text; the raw cause rides along as tech/tech_i18n (the web's "Details"
+#     fold), and a 409 carries code server_running/busy. Entered from routes/character.py; routes/system.py consults
+#     local_running() (a local run holds LLAMA_PORT), autostart.py is_running().
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -86,11 +89,19 @@ _ENGINE_UNAVAILABLE = ui_text("대화 엔진을 준비하지 못했습니다 —
 # 절대 대기(waiter) 경로에 들어가지 않는다 — 대기 경로는 이벤트 루프에 바인딩되므로
 # (asyncio.run을 여러 번 도는 테스트에서 RuntimeError) 선검사를 제거하지 말 것.
 _lock = asyncio.Lock()
+# 지금 도는 생성이 로컬 모드(임시 llama-server가 LLAMA_PORT를 쥔다)인가 — _lock 안에서만 세우고 내린다(local_running)
+_local_generation = False
 
 
 def is_running() -> bool:
-    """생성 진행 중 여부 — /api/server/start 가드가 소비한다."""
+    """생성 진행 중 여부(모드 무관) — 자동 시작(autostart.py)이 소비한다."""
     return _lock.locked()
+
+
+def local_running() -> bool:
+    """로컬 모드 생성이 도는 중인가 — 임시 llama-server가 서버와 같은 LLAMA_PORT를 쥐므로 서버 시작·다시 시작이 거절한다
+    (routes/system.py). API 모드 생성은 그 통로를 쓰지 않아 막지 않는다."""
+    return _lock.locked() and _local_generation
 
 
 def build_messages(character_name: str, user_name: str, profile: dict) -> list:
@@ -116,32 +127,39 @@ def _publish(bus, stage: str, detail: str = "", tech: str = ""):
 
 
 async def generate(fields: dict, supervisor, bus) -> dict:
-    """게이트 검사 후 컨셉을 생성해 {'concept': ...} 를 돌려준다. 로컬 모드 = 임시 llama-server(서버 정지 상태에서만),
-    API 모드 = 활성 프로바이더 1회 호출(서버 실행 여부 무관, 스펙 4차 §4-2). _lock은 두 모드 공통(중복 생성 방지)."""
+    """게이트 검사 후 컨셉을 생성해 {'concept': ...} 를 돌려준다. 로컬 모드 = 임시 llama-server(서버 정지 상태에서만 — 감독자의
+    프로세스가 하나도 없고 수명 잠금도 비었을 때. 다시 시작은 멈춤과 켜기 사이에 프로세스가 하나도 없는 틈이 있어 lifecycle_busy로 막는다),
+    API 모드 = 활성 프로바이더 1회 호출(서버 실행 여부 무관, 스펙 4차 §4-2). _lock은 두 모드 공통(중복 생성 방지)이고, 로컬 여부를
+    그 안에서 기록한다(local_running — 서버 시작·다시 시작 가드)."""
+    global _local_generation
     if _lock.locked():
         raise ConceptGenBusy(ui_text("이미 컨셉을 만들고 있습니다 — 끝날 때까지 기다려 주세요"), code="busy")
     api_mode = server_config.is_api_mode()
-    if not api_mode and any(mp.alive for mp in supervisor.procs.values()):
+    if not api_mode and (supervisor.lifecycle_busy or any(mp.alive for mp in supervisor.procs.values())):
         raise ConceptGenBusy(ui_text("서버가 켜져 있으면 컨셉을 만들 수 없습니다 — 서버를 잠시 멈춘 뒤 다시 누르세요"),
                              code="server_running")
     async with _lock:
-        if api_mode:
-            if not str(server_config.API.MODEL or "").strip():
-                raise ConceptGenError(ui_text("외부 서비스의 모델을 고르지 않았습니다 — 대화 모델 탭에서 고른 뒤 "
-                                              "[설정 적용]을 누르세요"))
-        else:
-            model_dir = str(server_config.LLM.LOCATION or "").strip()
-            model_file = str(server_config.LLM.LOCATION_MODEL or "").strip()
-            if not model_dir or not model_file:
-                raise ConceptGenError(ui_text("대화 모델을 고르지 않았습니다 — 대화 모델 탭에서 고른 뒤 [설정 적용]을 "
-                                              "누르세요"))
-        fields = fields if isinstance(fields, dict) else {}
-        messages = build_messages(
-            fields.get("character_name") or server_config.LLM.LLM_CHARACTER_NAME,
-            fields.get("user_name") or server_config.LLM.LLM_USER_NAME,
-            fields.get("profile") or server_config.LLM.CHARACTER_PROFILE,
-        )
-        return await (_run_generation_api(messages, bus) if api_mode else _run_generation(messages, bus))
+        _local_generation = not api_mode
+        try:
+            if api_mode:
+                if not str(server_config.API.MODEL or "").strip():
+                    raise ConceptGenError(ui_text("외부 서비스의 모델을 고르지 않았습니다 — 대화 모델 탭에서 고른 뒤 "
+                                                  "[설정 적용]을 누르세요"))
+            else:
+                model_dir = str(server_config.LLM.LOCATION or "").strip()
+                model_file = str(server_config.LLM.LOCATION_MODEL or "").strip()
+                if not model_dir or not model_file:
+                    raise ConceptGenError(ui_text("대화 모델을 고르지 않았습니다 — 대화 모델 탭에서 고른 뒤 [설정 적용]을 "
+                                                  "누르세요"))
+            fields = fields if isinstance(fields, dict) else {}
+            messages = build_messages(
+                fields.get("character_name") or server_config.LLM.LLM_CHARACTER_NAME,
+                fields.get("user_name") or server_config.LLM.LLM_USER_NAME,
+                fields.get("profile") or server_config.LLM.CHARACTER_PROFILE,
+            )
+            return await (_run_generation_api(messages, bus) if api_mode else _run_generation(messages, bus))
+        finally:
+            _local_generation = False
 
 
 async def _run_generation_api(messages: list, bus) -> dict:

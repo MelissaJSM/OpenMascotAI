@@ -30,7 +30,7 @@ In the System log of the **Monitoring** tab, find the line that starts with `[�
 | `포트 충돌` (port conflict) | Another program is using a server port. The control panel does not close other programs; it shows that program's name and PID under **Recent diagnosis** in the Monitoring tab. Close it and start again |
 | `포트 예약 충돌` (port reservation conflict) | Windows has reserved that port. Check the reserved ranges with `netsh interface ipv4 show excludedportrange protocol=tcp`; if a server port is inside one, restart the PC and try again |
 | `llama.cpp 빌드가 서버가 넘긴 옵션을 모릅니다` (the llama.cpp build does not know an option) | Download llama.cpp again in the Library tab, or update the server |
-| `Concept generation is in progress` | Wait for the generation in the Character tab to finish |
+| `A concept is being created` | Wait for the concept creation in the Character tab to finish, then try again |
 | Memory related error, or it dies while loading | See [Fitting into VRAM](tuning/vram.md) |
 
 In Auto mode, if CUDA fails it retries once with Vulkan. If you see `CUDA 기동 실패 — Vulkan으로 재시도합니다` (CUDA failed to start, retrying with Vulkan) and the light ends up green, that is normal.

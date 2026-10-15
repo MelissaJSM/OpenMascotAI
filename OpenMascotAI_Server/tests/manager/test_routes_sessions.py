@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/manager/test_routes_sessions.py
-# 관리 API /api/sessions/*(스펙 2026-10-08 chat-sessions §5-2) — 웹 기억 탭 "대화 세션" 카드가 부른다. 라우터만 붙인 앱 + 실 tmp DB.
+# 관리 API /api/sessions/*(스펙 2026-10-08 chat-sessions §5-2) — 웹 기억 탭 "대화 목록" 카드가 부른다. 라우터만 붙인 앱 + 실 tmp DB.
 # DB 브라우저는 sessions 행 삭제를 막고 기억 탭으로 안내한다.
 # ──────────────────────────────────────────────────────────────────────────────
 from types import SimpleNamespace

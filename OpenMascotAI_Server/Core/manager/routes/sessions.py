@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/routes/sessions.py
-# 대화 세션 API(스펙 2026-10-08 chat-sessions §5-2) — 목록·새 대화·전환·이름·삭제. 웹 기억 탭 "대화 세션" 카드가 부른다.
+# 대화 세션 API(스펙 2026-10-08 chat-sessions §5-2) — 목록·새 대화·전환·이름·삭제. 웹 기억 탭 "대화 목록" 카드가 부른다.
 # 규칙은 Core/memory/session_service(메인 서버 WS op session_*와 같은 함수), 라우트는 배선만. 기존 POST /api/memory/new-conversation은
 # routes/memory.py에 별칭으로 남아 같은 new_session을 부른다.
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트.

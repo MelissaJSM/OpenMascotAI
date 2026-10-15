@@ -18,13 +18,15 @@
 # 기동할 때의 설정 스냅샷(launch_settings)을 기억한다 — 설정 저장·프로필 불러오기의 재시작 판정이 "지금 떠 있는 서버"와
 # 비교한다(보고서 F17, 검토 S8 #5). 이번 기동의 비밀값(보조 서버 키·메인 llama-server 키)은 child_secret_values로 준다.
 # 데이터 되돌리기(routes/db.py POST /api/db/import)는 run_while_idle로 돈다 — 자식 프로세스가 하나도 없을 때만, 수명 잠금을 쥔 채.
+# 수명 잠금을 누가 쥐고 있는지는 lifecycle_busy로 알린다 — 컨셉 만들기(concept_gen.generate 로컬 모드)가 다시 시작의 틈을 막는 데 쓴다.
 # EN: Supervisor core — owns the four ManagedProcess wrappers (main/llm/tts/asr), the status snapshot
 #     published on the event bus, start/stop/restart serialized by one asyncio.Lock, exit watchers with
 #     generation/attempt guards, and error teardown. Created in app.create_app; driven by routes/system.py.
 #     A main exit with RESTART_EXIT_CODE (the main server's /restart) schedules a full restart; any other
 #     non-zero main exit tears the siblings down. A TTS crash before it is ready is retried once (same key).
 #     Remembers the settings snapshot each launch used (for restart decisions) and this launch's secrets.
-#     run_while_idle runs a blocking job (the DB restore) under the lifecycle lock, only while no child is alive.
+#     run_while_idle runs a blocking job (the DB restore) under the lifecycle lock, only while no child is alive;
+#     lifecycle_busy tells whether that lock is held (local concept generation stays out of the restart gap).
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import copy
@@ -58,6 +60,13 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
     def host(self) -> str:
         """메인 서버 바인드 주소 — 생성 때 넘긴 값, 없으면 지금의 PORTS.MAIN_SERVER_HOST(설정 변경을 다음 기동에 반영)."""
         return self._host if self._host is not None else server_config.PORTS.MAIN_SERVER_HOST
+
+    @property
+    def lifecycle_busy(self) -> bool:
+        """수명 잠금(_lock — start·stop·restart·데이터 되돌리기가 쥔다)을 누가 쥐고 있는가. 켜는 중·멈추는 중·다시 시작 중이면 참이고,
+        다시 시작의 멈춤과 켜기 사이(프로세스가 하나도 없는 틈)도 참이다 — 컨셉 만들기(concept_gen.generate 로컬 모드)가 그 틈에 같은
+        LLAMA_PORT로 임시 대화 엔진을 띄우지 않게 이것도 본다."""
+        return self._lock.locked()
 
     def tts_api_key(self) -> str:
         """이번 기동에서 TTS 서버에 준 키(없으면 "") — 관리 패널 미리듣기(보고서 F18)가 TTS 서버를 직접 부를 때 싣는다."""

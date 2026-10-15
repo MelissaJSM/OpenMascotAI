@@ -37,9 +37,9 @@ import * as profiles from "./character/profiles.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
 // 내 정보(설정 키 1:1). 라벨·성별 옵션은 원문 키(옵션 값은 저장값 그대로) — 그릴 때 t(). 내 이름은 '이름' 카드에, 성별·생년월일은 그 카드의
-// '▸ 더 알려 주기' 안에(USER_MORE) 그린다
+// '▸ 더 알려 주기' 안에(USER_MORE) 그린다. 이름 칸은 브라우저 자동 완성을 끈다(캐릭터 이름 칸과 같다 — 다른 곳에서 적은 이름이 끼어들지 않게)
 const USER_FIELDS = [
-  { key: "USER_NAME", id: "user-name", label: "내 이름", type: "text", placeholder: "캐릭터가 나를 부를 이름" }, // loc-key
+  { key: "USER_NAME", id: "user-name", label: "내 이름", type: "text", placeholder: "캐릭터가 나를 부를 이름", autocomplete: "off" }, // loc-key
   { key: "USER_GENDER", id: "user-gender", label: "내 성별", type: "select", // loc-key
     options: ["", "남성", "여성"] }, // loc-key
   { key: "USER_BIRTH", id: "user-birth", label: "내 생년월일", type: "date" }, // loc-key
@@ -47,7 +47,8 @@ const USER_FIELDS = [
 const USER_MORE = ["USER_GENDER", "USER_BIRTH"];
 
 // 컨셉 재료(CHARACTER_PROFILE JSON 키 1:1 — 서버 concept_gen.FIELD_LABELS와 키·순서 동일). 카드에 보이는 칸은 MATERIAL_BASIC, 나머지는
-// '▸ 더 자세히 적기' 안에 MATERIAL_MORE 순서로(스펙 §4-5)
+// '▸ 더 자세히 적기' 안에 MATERIAL_MORE 순서로(스펙 §4-5). 화면 이름은 쉬운 말이고 키·저장 형식은 그대로다(first_person은 '1인칭' 대신
+// '자기를 부르는 말' + 예시 안내 글 — 서버 생성 프롬프트의 라벨은 서버 몫)
 const PROFILE_FIELDS = [
   { key: "gender", label: "성별", type: "select", options: ["", "남성", "여성"] }, // loc-key
   { key: "birth", label: "생년월일", type: "date" }, // loc-key
@@ -58,7 +59,7 @@ const PROFILE_FIELDS = [
   { key: "likes", label: "좋아하는 것", type: "text" }, // loc-key
   { key: "dislikes", label: "싫어하는 것", type: "text" }, // loc-key
   { key: "taboo", label: "하지 말 것", type: "text" }, // loc-key
-  { key: "first_person", label: "1인칭", type: "text" }, // loc-key
+  { key: "first_person", label: "자기를 부르는 말", type: "text", placeholder: "예: 나, 저" }, // loc-key
 ];
 const MATERIAL_BASIC = ["traits", "speech", "relation", "taboo"];
 const MATERIAL_MORE = ["gender", "birth", "first_person", "job", "likes", "dislikes"];
@@ -77,7 +78,8 @@ let generating = false;      // [컨셉 만들기] 요청이 도는 중 — 진�
 let pausedHere = false;      // 이 화면의 [서버 잠시 멈추기]로 서버를 멈췄다 — 다 만든 뒤 홈에서 다시 켜라고 덧붙인다
 let previousConcept = null;  // 생성 결과로 덮기 직전의 컨셉 — [이전 글로 되돌리기] 한 번용(쓰면 null)
 
-/** 필드 정의(f.type: select·textarea·text·date, f.placeholder — 입력 칸 안내 글 원문)에 맞는 입력 요소 HTML. id = idPrefix + (f.id 또는 f.key). */
+/** 필드 정의(f.type: select·textarea·text·date, f.placeholder — 입력 칸 안내 글 원문, f.autocomplete — 입력 칸 autocomplete 값)에 맞는
+ *  입력 요소 HTML. id = idPrefix + (f.id 또는 f.key). */
 function inputHtml(f, idPrefix) {
   const id = `${idPrefix}${f.id || f.key}`;
   if (f.type === "select")
@@ -85,14 +87,16 @@ function inputHtml(f, idPrefix) {
       f.options.map((o) => `<option value="${o}">${o ? t(o) : t("선택 안 함")}</option>`).join("") +
       `</select>`;
   if (f.type === "textarea") return `<textarea id="${id}" class="grow" rows="4"></textarea>`;
-  return `<input type="${f.type}" id="${id}" class="grow"${f.placeholder ? ` placeholder="${t(f.placeholder)}"` : ""}>`;
+  return `<input type="${f.type}" id="${id}" class="grow"${f.autocomplete ? ` autocomplete="${f.autocomplete}"` : ""}` +
+    `${f.placeholder ? ` placeholder="${t(f.placeholder)}"` : ""}>`;
 }
 
-/** 라벨 + 입력 요소 한 행의 HTML — label for로 칸과 묶는다(보고서 U14, 화면 읽기·라벨 클릭으로 칸 이동). attrs는 칸 묶음 표시
- *  (levels.js settingAttrs — 설정 키 하나에 1:1인 칸만. 컨셉 재료 칸들은 한 키를 함께 저장해 바깥 묶음이 표시를 단다). */
+/** 라벨 + 입력 요소 한 행의 HTML — label for로 칸과 묶는다(보고서 U14, 화면 읽기·라벨 클릭으로 칸 이동). 라벨은 160px 칸(.field-label —
+ *  영어처럼 긴 이름은 그 안에서 줄을 바꿔 입력 칸이 줄마다 같은 자리에서 시작한다). attrs는 칸 묶음 표시(levels.js settingAttrs — 설정 키
+ *  하나에 1:1인 칸만. 컨셉 재료 칸들은 한 키를 함께 저장해 바깥 묶음이 표시를 단다). */
 function rowHtml(f, idPrefix, attrs = "") {
   const id = `${idPrefix}${f.id || f.key}`;
-  return `<div class="row"${attrs ? ` ${attrs}` : ""}><label for="${id}" style="min-width:160px">${t(f.label)}</label>` +
+  return `<div class="row"${attrs ? ` ${attrs}` : ""}><label for="${id}" class="field-label">${t(f.label)}</label>` +
     `${inputHtml(f, idPrefix)}</div>`;
 }
 
@@ -128,7 +132,7 @@ export function init(state) {
     <div class="card" id="ch-name-card">
       <h3>${t("이름", { ctx: "캐릭터 탭 카드" })}</h3>
       ${userRowHtml("USER_NAME")}
-      <div class="row" ${settingAttrs("CHARACTER_NAME")}><label for="ch-name" style="min-width:160px">${t("캐릭터 이름")}</label>
+      <div class="row" ${settingAttrs("CHARACTER_NAME")}><label for="ch-name" class="field-label">${t("캐릭터 이름")}</label>
         <input type="text" id="ch-name" class="grow" autocomplete="off" placeholder="${t("캐릭터를 부를 이름")}"></div>
       <div class="card-note">${t("두 이름은 대화에 그대로 쓰입니다.")}</div>
       <details class="fold" id="ch-user-more"><summary>${t("더 알려 주기")}</summary>

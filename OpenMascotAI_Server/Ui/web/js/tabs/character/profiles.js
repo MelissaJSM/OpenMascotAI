@@ -2,11 +2,12 @@
 // Ui/web/js/tabs/character/profiles.js
 // 캐릭터 탭 맨 아래 '저장해 둔 캐릭터(프로필)' 카드(보고서 F16 1단계, 스펙 2026-10-13 control-panel-ui §4-5) — 설명서 server/character.md
 // "캐릭터 프로필" 절의 화면.
-//   · 목록: GET /api/character-profiles → 표(이름·사용 중·캐릭터 이름·컨셉 앞부분·목소리(바꾼 감정 수)·캐릭터 말투(LoRA)·저장 시각 — 열 이름은
-//     용어 사전대로)와 행마다 [불러오기]·[삭제]. 개수/상한(max — 50)을 제목 옆에 보인다. 이름·캐릭터 이름·컨셉·말투 이름 칸은 사용자 데이터
-//     (data-user-text — 기본 화면 글 검사에서 뺀다). 말투 이름은 lora_names.js(받은 것은 캐릭터 이름, 원래 파일 경로는 풍선 도움말).
+//   · 목록: GET /api/character-profiles → 표(이름·사용 중·캐릭터 이름·컨셉 앞부분·목소리(바꾼 감정 수 — 풍선은 감정 이름)·캐릭터 말투(LoRA)·
+//     저장 시각 — 열 이름은 용어 사전대로)와 행마다 [불러오기]·[삭제](좁은 창에서도 오른쪽에 붙은 열 — style.css). 개수/상한(max — 50)을
+//     제목 옆에 보인다. 이름·캐릭터 이름·컨셉·말투 이름 칸은 사용자 데이터(data-user-text — 기본 화면 글 검사에서 뺀다). 말투 이름은
+//     lora_names.js(받은 것은 캐릭터 이름, 풍선은 파일 이름만 — 전체 경로는 보이지 않는다).
 //     목록은 탭을 열 때마다 다시 읽고(요청 번호로 늦은 응답은 버린다), 내용이 같으면 다시 그리지 않는다(서명). 못 읽으면 그 자리에 쉬운
-//     한 줄과 '▸ 자세히'(서버 사유).
+//     한 줄과 '▸ 자세히'(서버 사유, 사유 없는 응답이면 요청 원문) — 다시 그려도 포커스는 제목으로(body로 떨어지지 않게).
 //   · [프로필로 저장]: 서버는 "지금 적용된" 설정으로 저장한다 — 프로필 몫(PROFILE_KEYS)에 적용하지 않은 변경이 있으면 먼저
 //     [설정 적용]을 안내하고 그래도 저장할지 묻는다. 같은 이름이면 409 code "exists" → 덮어쓸지 묻고 overwrite: true로 다시.
 //     꽉 차면(409 full)·이름이 잘못되면(400) 서버의 사람 말 사유.
@@ -27,7 +28,7 @@ import { api } from "../../api.js";
 import { setBusy } from "../../busy.js";
 import { fillMore, moreHtml } from "../../details.js";
 import * as dirty from "../../dirty.js";
-import { loraLabel } from "../../lora_names.js";
+import { loraFileName, loraLabel } from "../../lora_names.js";
 import { notify } from "../../notice.js";
 import { reloadPage } from "../../reload.js";
 import { rememberFocus, restoreFocus } from "../../row_focus.js";
@@ -38,6 +39,15 @@ import { t, tErr, tMeta } from "../../i18n.js";
 const PROFILE_KEYS = ["CHARACTER_NAME", "CHARACTER_CONCEPT", "CHARACTER_PROFILE", "USER_NAME", "TTS_REF_AUDIO_OVERRIDES",
                       "LORA_PATH"];
 const NAME_MAX = 40;         // 서버 profile_service.PROFILE_NAME_MAX와 같다(입력 칸 maxlength)
+// 목소리 칸 풍선의 감정 이름(원문 — 그릴 때 t()) — 서버 Core/speech/tts_client.EMOTION_LABELS와 같다(정적 테스트가 대조한다). 표에는
+// 바꾼 감정 수만, 풍선에는 "기쁨, 슬픔"처럼 이름으로(목록 응답 ref_audio는 감정 키 happy·sad…)
+const EMOTION_NAMES = {
+  neutral: "보통", // loc-key
+  happy: "기쁨", // loc-key
+  sad: "슬픔", // loc-key
+  angry: "분노", // loc-key
+  surprise: "당황", // loc-key
+};
 
 let busy = false;            // 요청 하나가 도는 중 — 더블클릭·연타로 같은 요청이 겹치지 않게
 let listSeq = 0;             // 목록 요청 번호 — 늦게 온 앞 응답이 새 목록을 덮지 않게
@@ -49,10 +59,24 @@ function log(message, css = "log-info") {
   notify(message, css);
 }
 
-/** 오류 → 사유 한 줄 — 서버의 사람 말 사유(detail·detail_i18n — 관리 서버에 닿지 못했으면 그 사유). 사유 없는 응답이면 일반 문장
- *  ("POST /api/… → 500" 같은 요청 원문을 기본 화면에 내지 않는다). */
+/** 서버의 사람 말 사유가 든 오류인가(detail·detail_i18n — 관리 패널에 닿지 못했으면 api.js가 그 사유를 싣는다). */
+function hasReason(err) {
+  return Boolean(err && (err.detail || Array.isArray(err.detailI18n)));
+}
+
+/** 오류 → 사유 한 줄 — 서버의 사람 말 사유, 사유 없는 응답이면 일반 문장("POST /api/… → 500" 같은 요청 원문을 기본 화면에 내지 않는다). */
 function reasonOf(err) {
-  return err && (err.detail || Array.isArray(err.detailI18n)) ? tErr(err) : t("관리 서버가 처리하지 못했습니다 — 잠시 뒤 다시 해 보세요");
+  return hasReason(err) ? tErr(err) : t("관리 패널이 처리하지 못했습니다 — 잠시 뒤 다시 해 보세요");
+}
+
+/** 목록을 못 읽었을 때 '▸ 자세히' 줄 — 서버 사유, 사유 없는 응답(본문 없는 500 등)이면 요청 원문(err.message — "GET … → 500"). */
+function detailLines(err) {
+  return [hasReason(err) ? tErr(err) : String((err && err.message) || "")];
+}
+
+/** 감정 키 목록 → 풍선에 보일 감정 이름("기쁨, 슬픔" — 모르는 키는 그대로). */
+function emotionNames(keys) {
+  return keys.map((k) => (EMOTION_NAMES[k] ? t(EMOTION_NAMES[k]) : String(k))).join(", ");
 }
 
 /** 카드 HTML — 제목·개수, 안내 한 줄, 이름 칸·[프로필로 저장], 목록 자리, 목록을 못 읽었을 때의 '▸ 자세히'. 고정 문구뿐(목록은 refresh가 그린다). */
@@ -99,8 +123,9 @@ async function withBusy(button, fn) {
   }
 }
 
-/** GET /api/character-profiles로 목록을 다시 읽어 그린다. 실패(데이터 파일을 열 수 없음 등)는 목록 자리에 쉬운 한 줄과 '▸ 자세히'(사유).
- *  늦게 온 앞 요청의 응답은 버린다(listSeq). */
+/** GET /api/character-profiles로 목록을 다시 읽어 그린다. 실패(데이터 파일을 열 수 없음 등)는 목록 자리에 쉬운 한 줄과 '▸ 자세히'(사유 —
+ *  사유 없는 응답이면 요청 원문). 표가 사라져도 포커스는 카드 제목으로(삭제 직후 실패 등 — body로 떨어지지 않게). 늦게 온 앞 요청의
+ *  응답은 버린다(listSeq). */
 async function refresh() {
   const list = document.getElementById("ch-profile-list");
   const count = document.getElementById("ch-profile-count");
@@ -113,8 +138,10 @@ async function refresh() {
     if (seq !== listSeq) return;
     count.textContent = "";
     listSig = null;
+    const mark = rememberFocus(list);
     list.replaceChildren(messageLine(t("저장해 둔 캐릭터 목록을 불러오지 못했습니다 — 잠시 뒤 이 탭을 다시 열어 보세요")));
-    fillMore("ch-profile-more", [reasonOf(err)]);
+    restoreFocus(list, mark, document.getElementById("ch-profiles-title"));
+    fillMore("ch-profile-more", detailLines(err));
     return;
   }
   if (seq !== listSeq) return;
@@ -181,8 +208,8 @@ function renderList(profiles) {
     cell(p.character_name || "—", p.character_name || "", true);
     cell(p.concept_preview || "—", p.concept_chars ? t("{0}자 — {1}", p.concept_chars, p.concept_preview) : "", true);
     const refs = Array.isArray(p.ref_audio) ? p.ref_audio.length : 0;
-    cell(refs ? t("감정 {0}개 바꿈", refs) : t("기본 목소리"), refs ? p.ref_audio.join(", ") : "");
-    cell(loraLabel(p.lora_path) || "—", p.lora_path || "", true);
+    cell(refs ? t("감정 {0}개 바꿈", refs) : t("기본 목소리"), refs ? emotionNames(p.ref_audio) : "");
+    cell(loraLabel(p.lora_path) || "—", loraFileName(p.lora_path), true);   // 풍선은 파일 이름만(전체 경로 아님)
     cell(p.saved_at || "");
     const actions = tr.insertCell();
     actions.className = "profile-actions";
@@ -277,7 +304,7 @@ async function loadProfile(name) {
         await api.post("/api/server/restart");
         tail = t("서버를 다시 시작합니다");
       } catch (err) {
-        notes.push(t("[{0} 실패] {1}", t("서버 다시 시작"), reasonOf(err)));
+        notes.push(t("서버를 다시 시작하지 못했습니다 — {0}", reasonOf(err)));
       }
     } else {
       tail = t("홈에서 [다시 시작]을 누르면 대화에 반영됩니다");

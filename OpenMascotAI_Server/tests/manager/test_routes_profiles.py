@@ -217,7 +217,10 @@ def test_loading_the_current_profile_changes_nothing(client, tmp_path):
     assert body["changed_keys"] == [] and body["restart_required"] is False and body["restart_keys"] == []
 
 
-def test_load_skips_missing_lora_and_reference_audio_with_warnings(client, tmp_path):
+def test_load_skips_missing_lora_and_reference_audio_with_warnings(client, tmp_path, monkeypatch):
+    from Core.manager import profile_service
+    logged = []
+    monkeypatch.setattr(profile_service.logger, "warning", lambda msg, *a, **k: logged.append(msg))
     lora, happy = _lucia(tmp_path)
     client.post("/api/character-profiles", json={"name": "루시아"})
     os.remove(lora)
@@ -235,6 +238,27 @@ def test_load_skips_missing_lora_and_reference_audio_with_warnings(client, tmp_p
     assert "캐릭터 말투(LoRA) 파일이 없어 캐릭터 말투는 그대로 둡니다 — {0}" in tpls   # 용어 사전(탭별 기본 화면 5c)
     assert "{0} — 이 감정은 기본 목소리를 씁니다" in tpls
     assert any("happy" in w for w in body["warnings"])
+    # 없는 말투 경고(기본 화면 — 사이드바 알림)에는 확장자를 뺀 파일 이름만, 전체 경로는 System 로그에(5c Task 3 품질 검토)
+    lora_meta = next(m for m in body["warnings_i18n"] if m["tpl"].startswith("캐릭터 말투(LoRA) 파일이 없어"))
+    assert lora_meta["args"] == ["lucia"]
+    lora_warn = body["warnings"][body["warnings_i18n"].index(lora_meta)]
+    assert lora_warn.endswith("— lucia") and str(tmp_path) not in lora_warn, "알림에 전체 경로를 내지 않는다"
+    assert any(lora in m for m in logged), "전체 경로는 System 로그에 남긴다"
+
+
+@pytest.mark.parametrize("path, label", [
+    ("C:\\Models\\LLM\\Gemma4_e2b\\lucia-gemma4_e2b.lora.gguf", "lucia-gemma4_e2b"),
+    ("D:/loras/example-style.LORA.GGUF", "example-style"),
+    ("/home/me/style.gguf", "style"),
+    ("adapter.bin", "adapter"),
+    ("plain-name", "plain-name"),
+    ("", ""),
+])
+def test_lora_file_label_is_the_file_name_without_the_extension(path, label):
+    """불러오기 경고에 보일 말투 이름 — 폴더를 떼고(/·\\ 둘 다) 확장자(.lora.gguf, 아니면 마지막 확장자)를 뺀 파일 이름(웹 lora_names.js가 직접
+    넣은 파일에 쓰는 이름과 같은 꼴)."""
+    from Core.manager import profile_service
+    assert profile_service.lora_file_label(path) == label
 
 
 def test_load_unknown_profile_is_404(client):

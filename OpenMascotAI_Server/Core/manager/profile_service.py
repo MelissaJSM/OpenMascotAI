@@ -4,7 +4,8 @@
 # LoRA)을 이름 붙여 저장하고, 불러오면 그 값을 설정에 덮는다. 참조 음성은 경로·대사·언어만 저장한다(파일 복사 없음).
 # 불러오기는 쓸 수 없는 값을 건너뛴다: 없는 LoRA 파일이면 LoRA는 그대로 두고, 파일이 없거나 읽을 수 없는 감정의 참조 음성은
 # 빼서(그 감정은 기본 목소리) 경고로 알린다 — 그대로 덮으면 다음 [설정 적용]이 참조 음성 검증에서 막히거나 서버가 LoRA 파일
-# 검증에서 못 뜬다. API 키·접속 토큰은 설정 스냅샷에 없으므로 프로필에도 들어가지 않는다.
+# 검증에서 못 뜬다. 없는 LoRA의 경고(기본 화면 — 사이드바 알림)에는 확장자를 뺀 파일 이름만, 전체 경로는 System 로그에 남긴다.
+# API 키·접속 토큰은 설정 스냅샷에 없으므로 프로필에도 들어가지 않는다.
 # 부르는 곳: Core/manager/routes/character.py(목록·저장·불러오기·삭제 API). DB는 Core/db/sql_profiles(DatabaseManager 믹스인).
 # 전부 동기 함수 — 라우트가 asyncio.to_thread로 부른다(DB·디스크).
 # EN: Character profiles — save the character-related part of the saved settings under a name and load it back
@@ -12,15 +13,28 @@
 #     unusable reference-audio entries with warnings. Used by routes/character.py; storage is Core/db/sql_profiles.
 # ──────────────────────────────────────────────────────────────────────────────
 import json
+import logging
 import os
+import re
 
 import Core.runtime.server_config as server_config
 from Core.db.sql_profiles import JSON_FIELDS, PROFILE_FIELDS
 from Core.manager import config_service
 from Core.runtime.ui_text import ui_fields, ui_of
 
+logger = logging.getLogger("system.manager.profiles")
+
 PROFILE_NAME_MAX = 40          # 프로필 이름 글자 수 상한(앞뒤 공백 제외)
 CONCEPT_PREVIEW_CHARS = 80     # 목록에 보일 컨셉 앞부분 글자 수
+
+
+def lora_file_label(path: str) -> str:
+    """캐릭터 말투(LoRA) 경로 → 화면에 보일 파일 이름 — 폴더를 떼고(/·\\ 둘 다) 확장자(.lora.gguf, 아니면 마지막 확장자)를 뺀다.
+    웹 js/lora_names.js가 직접 넣은 파일에 쓰는 이름과 같은 꼴이다. 전체 경로는 기본 화면에 내지 않는다."""
+    name = re.split(r"[\\/]", str(path or "").strip())[-1]
+    if name.lower().endswith(".lora.gguf"):
+        return name[:-len(".lora.gguf")]
+    return os.path.splitext(name)[0] or name
 
 
 def clean_name(raw):
@@ -88,7 +102,8 @@ def summary(row: dict, current: dict) -> dict:
 def load_changes(row: dict):
     """불러올 프로필 → (설정에 덮을 값, 경고 목록 ui_fields("msg", …)). 디스크를 본다(스레드에서 부른다).
 
-    LoRA: 경로가 있는데 파일이 없으면 LoRA 설정은 바꾸지 않는다(서버가 LoRA 파일 검증에서 못 뜨지 않게).
+    LoRA: 경로가 있는데 파일이 없으면 LoRA 설정은 바꾸지 않는다(서버가 LoRA 파일 검증에서 못 뜨지 않게). 경고에는 확장자를 뺀
+    파일 이름(lora_file_label)만 싣고 전체 경로는 System 로그에 남긴다.
     참조 음성: 감정마다 config_service.validate_ref_audio로 본다 — 오류(파일 없음·WAV 아님 등)인 감정은 빼서 기본 목소리로
     두고 알린다(그대로 두면 다음 [설정 적용]이 400으로 막힌다). 경고(길이·대사 비어 있음)는 그대로 전한다."""
     data = to_settings(row)
@@ -96,7 +111,8 @@ def load_changes(row: dict):
     lora = data["LORA_PATH"].strip()
     if lora and not os.path.isfile(lora):
         data.pop("LORA_PATH")
-        warnings.append(ui_fields("msg", "캐릭터 말투(LoRA) 파일이 없어 캐릭터 말투는 그대로 둡니다 — {0}", lora))
+        logger.warning(f"[프로필 불러오기] 캐릭터 말투(LoRA) 파일이 없어 건너뜀: {lora}")   # loc-ignore — System 로그(전체 경로)
+        warnings.append(ui_fields("msg", "캐릭터 말투(LoRA) 파일이 없어 캐릭터 말투는 그대로 둡니다 — {0}", lora_file_label(lora)))
     kept = {}
     for key, item in data["TTS_REF_AUDIO_OVERRIDES"].items():
         errors, notes = config_service.validate_ref_audio({key: item})

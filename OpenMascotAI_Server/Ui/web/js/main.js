@@ -421,7 +421,8 @@ async function offerRestart() {
 
 /**
  * 관리 패널 전용 설정(panel_only_keys)만 담은 칸 묶음에 '재시작 없음' 표시를 단다(보고서 F17) — 탭이 제목 등에 data-apply-keys
- * (공백으로 이은 설정 키)로 표시해 두고, 그 키가 전부 관리 전용일 때만 단다(서버 분류가 바뀌면 배지도 따라간다).
+ * (공백으로 이은 설정 키)로 표시해 두고, 그 키가 전부 관리 전용일 때만 단다(서버 분류가 바뀌면 배지도 따라간다). 제목과 표시 사이에
+ * 빈칸을 하나 넣는다 — 화면 낭독·글 복사에서 "컨셉 재료재시작 없음"처럼 붙어 읽히지 않게.
  */
 function markPanelOnlyFields() {
   for (const el of document.querySelectorAll("[data-apply-keys]")) {
@@ -430,8 +431,8 @@ function markPanelOnlyFields() {
     const badge = document.createElement("span");
     badge.className = "apply-badge";
     badge.textContent = t("재시작 없음");
-    badge.title = t("이 칸만 바꿨다면 [설정 적용]을 눌러도 서버를 다시 시작하지 않고 바로 저장됩니다");
-    el.appendChild(badge);
+    badge.title = t("이 칸만 바꿨다면 [설정 적용]을 눌러도 서버를 다시 시작하지 않습니다");
+    el.append(" ", badge);
   }
 }
 

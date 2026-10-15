@@ -1513,6 +1513,31 @@ def test_manual_restart_still_publishes_restarting(monkeypatch):
     asyncio.run(run())
 
 
+def test_lifecycle_busy_covers_the_restart_gap(monkeypatch):
+    """lifecycle_busy는 수명 잠금을 쥔 동안 참이다 — 다시 시작의 정지 뒤·기동 전(프로세스가 하나도 없는 틈)도 참이라, 컨셉 만들기(로컬)가 그 틈에
+    같은 LLAMA_PORT로 임시 대화 엔진을 띄우지 않는다(concept_gen.generate, 5c Task 2 보강 재검토). 끝나면 풀린다."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        seen = []
+        real_stop = sup._stop_locked
+
+        async def stop_locked(*args, **kwargs):
+            await real_stop(*args, **kwargs)
+            seen.append(("stopped", sup.lifecycle_busy, any(mp.alive for mp in sup.procs.values())))
+
+        async def start_locked():
+            seen.append(("start", sup.lifecycle_busy))
+
+        monkeypatch.setattr(sup, "_stop_locked", stop_locked)
+        monkeypatch.setattr(sup, "_start_locked", start_locked)
+        assert sup.lifecycle_busy is False
+        await sup.restart(delay=0)
+        assert seen == [("stopped", True, False), ("start", True)], "정지와 기동 사이 — 프로세스는 없지만 수명 잠금은 쥐어져 있다"
+        assert sup.lifecycle_busy is False
+    asyncio.run(run())
+
+
 def test_restart_request_does_not_tear_down_a_newer_session(monkeypatch):
     """예약 뒤 새 세션이 먼저 떴다면(세대 변경) 구세대 요청은 아무것도 하지 않는다 — 세대 토큰 규칙."""
     async def run():

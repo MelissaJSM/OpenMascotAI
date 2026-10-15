@@ -251,11 +251,6 @@
       "ctx": ""
     },
     {
-      "ko": "1인칭",
-      "en": "First-person pronoun",
-      "ctx": ""
-    },
-    {
       "ko": "24GB 안팎",
       "en": "around 24GB",
       "ctx": ""
@@ -1782,7 +1777,7 @@
     },
     {
       "ko": "감정 {0}개 바꿈",
-      "en": "{0} emotions changed",
+      "en": "Emotions changed: {0}",
       "ctx": ""
     },
     {
@@ -1976,11 +1971,6 @@
       "ctx": ""
     },
     {
-      "ko": "관리 서버가 처리하지 못했습니다 — 잠시 뒤 다시 해 보세요",
-      "en": "The control panel couldn't handle it - please try again in a moment",
-      "ctx": ""
-    },
-    {
       "ko": "관리 서버에 연결하지 못했습니다",
       "en": "Couldn't connect to the management server",
       "ctx": ""
@@ -2028,6 +2018,11 @@
     {
       "ko": "관리 패널을 켤 때 하루 한 번, 그리고 대화 로그 초기화·서버 설정 초기화 직전에 데이터베이스를 data/backups 폴더에 복사해 두고 최근 것부터 보관 개수만큼 남깁니다. 백업 파일에도 대화 기록이 들어 있습니다. 바로 저장됩니다.",
       "en": "Once a day when the control panel opens, and right before resetting chat logs or server settings, the database is copied to the data/backups folder and the newest copies are kept up to the number set here. Backup files contain your chat history too. Saved right away.",
+      "ctx": ""
+    },
+    {
+      "ko": "관리 패널이 처리하지 못했습니다 — 잠시 뒤 다시 해 보세요",
+      "en": "The control panel couldn't handle it - please try again in a moment",
       "ctx": ""
     },
     {
@@ -3132,7 +3127,7 @@
     },
     {
       "ko": "더 알려 주기",
-      "en": "Tell more about me",
+      "en": "More about me",
       "ctx": ""
     },
     {
@@ -4411,11 +4406,6 @@
       "ctx": ""
     },
     {
-      "ko": "서버 다시 시작",
-      "en": "Restart the server",
-      "ctx": ""
-    },
-    {
       "ko": "서버 상태",
       "en": "Server state",
       "ctx": ""
@@ -4558,6 +4548,11 @@
     {
       "ko": "서버가 켜져 있으면 컨셉을 만들 수 없습니다 — 서버를 잠시 멈춘 뒤 다시 누르세요",
       "en": "A concept can't be made while the server is running - pause the server, then try again",
+      "ctx": ""
+    },
+    {
+      "ko": "서버를 다시 시작하지 못했습니다 — {0}",
+      "en": "Couldn't restart the server - {0}",
       "ctx": ""
     },
     {
@@ -5166,13 +5161,13 @@
       "ctx": ""
     },
     {
-      "ko": "없는 대화 세션입니다 — {0}",
-      "en": "No such conversation session — {0}",
+      "ko": "없는 대화입니다 (id={0})",
+      "en": "No such conversation (id={0})",
       "ctx": ""
     },
     {
-      "ko": "없는 대화입니다 (id={0})",
-      "en": "No such conversation (id={0})",
+      "ko": "없는 대화입니다 — {0}",
+      "en": "No such conversation - {0}",
       "ctx": ""
     },
     {
@@ -5283,6 +5278,11 @@
     {
       "ko": "예: 고양이 이름은 복실이다. 다음 달 3일에 이사한다.",
       "en": "e.g. My cat's name is Boksil. I'm moving on the 3rd of next month.",
+      "ctx": ""
+    },
+    {
+      "ko": "예: 나, 저",
+      "en": "e.g. I, or its own name",
       "ctx": ""
     },
     {
@@ -5656,8 +5656,8 @@
       "ctx": ""
     },
     {
-      "ko": "이 칸만 바꿨다면 [설정 적용]을 눌러도 서버를 다시 시작하지 않고 바로 저장됩니다",
-      "en": "If you changed only these fields, [Apply settings] saves them right away without restarting the server",
+      "ko": "이 칸만 바꿨다면 [설정 적용]을 눌러도 서버를 다시 시작하지 않습니다",
+      "en": "If you changed only these fields, [Apply settings] won't restart the server",
       "ctx": ""
     },
     {
@@ -5898,6 +5898,11 @@
     {
       "ko": "있음",
       "en": "set",
+      "ctx": ""
+    },
+    {
+      "ko": "자기를 부르는 말",
+      "en": "What the character calls itself",
       "ctx": ""
     },
     {
@@ -7131,11 +7136,6 @@
       "ctx": ""
     },
     {
-      "ko": "컨셉 생성이 진행 중입니다 — 끝난 뒤 서버를 시작하세요",
-      "en": "Concept generation is in progress - start the server after it finishes",
-      "ctx": ""
-    },
-    {
       "ko": "컨셉 재료",
       "en": "Concept material",
       "ctx": ""
@@ -7153,6 +7153,11 @@
     {
       "ko": "컨셉을 만드는 중…",
       "en": "Creating the concept...",
+      "ctx": ""
+    },
+    {
+      "ko": "컨셉을 만드는 중입니다 — 끝난 뒤 다시 해 보세요",
+      "en": "A concept is being created - try again when it's done",
       "ctx": ""
     },
     {

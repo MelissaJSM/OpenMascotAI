@@ -118,6 +118,34 @@ def test_character_tab_user_fields_are_fixed_set():
     assert keys == {"USER_NAME", "USER_GENDER", "USER_BIRTH"}
 
 
+def test_character_tab_visible_and_folded_fields_cover_every_field():
+    """캐릭터 탭은 칸을 보이는 칸과 접기 안 칸으로 나눠 그린다(스펙 2026-10-13 control-panel-ui §4-5) — 나눈 두 목록을 합치면 칸 정의와 꼭
+    같다: 컨셉 재료는 MATERIAL_BASIC + MATERIAL_MORE == PROFILE_FIELDS의 키(빠진 칸은 화면에 없어 collectProfile이 null을 읽고, 겹친 칸은
+    id가 둘이 된다), 내 정보는 '이름' 카드의 USER_NAME + USER_MORE == USER_FIELDS의 키(5c Task 1 품질 검토)."""
+    js = _read("tabs/character.js")
+
+    def keys_of(name, pattern):
+        m = re.search(r"const %s = \[([\s\S]*?)\n\];" % name, js)
+        assert m, f"{name} 상수를 찾을 수 없음"
+        return re.findall(pattern, m.group(1))
+
+    def listed(name):
+        m = re.search(r"const %s = \[([^\]]*)\];" % name, js)
+        assert m, f"{name} 상수를 찾을 수 없음"
+        return re.findall(r'"([A-Za-z_]+)"', m.group(1))
+
+    profile = keys_of("PROFILE_FIELDS", r'\{\s*key:\s*"([a-z_]+)"')
+    material = listed("MATERIAL_BASIC") + listed("MATERIAL_MORE")
+    assert len(material) == len(set(material)) and sorted(material) == sorted(profile), \
+        f"컨셉 재료: 보이는 칸 + 접기 안 칸 {material} ≠ 칸 정의 {profile}"
+    user = keys_of("USER_FIELDS", r'key:\s*"([A-Z_]+)"')
+    shown = ["USER_NAME"] + listed("USER_MORE")
+    assert len(shown) == len(set(shown)) and sorted(shown) == sorted(user), f"내 정보: 그린 칸 {shown} ≠ 칸 정의 {user}"
+    tpl = _template(js, 'document.getElementById("tab-character").innerHTML')
+    assert tpl.count('userRowHtml("USER_NAME")') == 1 and "USER_MORE.map(userRowHtml)" in tpl
+    assert "MATERIAL_BASIC.map(materialRowHtml)" in tpl and "MATERIAL_MORE.map(materialRowHtml)" in tpl
+
+
 def test_character_tab_has_no_search_directive_remnants():
     """검색 지시어(command_search)는 검색분류 라우터 퇴역(2026-09-02)과 함께 제거 — 칸·배선·스테이지 잔여 금지."""
     js = _read("tabs/character.js")
@@ -1128,6 +1156,9 @@ def test_result_notice_sits_above_apply_and_fails_stay_until_closed():
     css = _read_css("style.css")
     for needle in (".result-notice.notice-ok", ".result-notice.notice-warn", ".result-notice.notice-error"):
         assert needle in css, f"style.css: {needle} 누락"
+    msg = re.search(r"\.result-notice \.notice-msg \{([^}]*)\}", css).group(1)
+    assert "word-break: normal;" in msg and "overflow-wrap: anywhere;" in msg and "break-all" not in msg, \
+        "알림 글은 낱말 중간에서 끊지 않는다(영어) — 칸보다 긴 낱말·경로만 아무 데서나(5c Task 1 품질 검토)"
 
 
 def test_tab_log_wrappers_notify_but_server_log_stream_does_not():
@@ -1389,7 +1420,7 @@ def test_home_setup_card_focus_redraw_list_and_wording():
         assert old not in card, f"③은 '성격'이 아니라 캐릭터 컨셉 — 준비 점검은 이름과 컨셉을 본다({old!r})"
     character_tab = _read("tabs/character.js")
     # 캐릭터 탭의 칸 이름 — '이름' 카드의 '캐릭터 이름' 칸, '캐릭터 컨셉 — 대화에 실제로 쓰이는 설명 글' 카드(탭별 기본 화면 5c)
-    assert '<label for="ch-name" style="min-width:160px">${t("캐릭터 이름")}</label>' in character_tab, "캐릭터 탭의 칸 이름"
+    assert '<label for="ch-name" class="field-label">${t("캐릭터 이름")}</label>' in character_tab, "캐릭터 탭의 칸 이름"
     assert '<h3>${t("캐릭터 컨셉")}<span class="muted">' in character_tab, "캐릭터 탭의 칸 이름"
     assert '<button id="apply-btn" class="accent">설정 적용</button>' in _index_html()
     assert 't("서버 시작", { ctx: "처음 설정 단계" })' in card, "⑤ 단계 이름은 문맥 키(같은 원문을 쓰는 다른 곳의 영어는 그대로)"
@@ -1811,6 +1842,10 @@ def test_w3_apply_button_tells_a_restart_from_an_immediate_apply():
     assert offer.index("window.confirm(") < offer.index('"/api/server/restart"')
     badge = _fn_body(main, "function markPanelOnlyFields(")
     assert "[data-apply-keys]" in badge and "keys.every((k) => panelOnlyKeys.has(k))" in badge and 't("재시작 없음")' in badge
+    # 표시 풍선은 '재시작하지 않는다'만 말한다(저장은 [설정 적용]이 한다 — "바로 저장됩니다"가 아니다), 제목과는 빈칸 하나(화면 낭독·글 복사에서
+    # "컨셉 재료재시작 없음"으로 붙어 읽히지 않게, 5c Task 1 품질 검토)
+    assert 'badge.title = t("이 칸만 바꿨다면 [설정 적용]을 눌러도 서버를 다시 시작하지 않습니다");' in badge
+    assert 'el.append(" ", badge);' in badge and "appendChild(badge)" not in badge
     assert "바로 적용" not in "".join(_t_literals(main)), "예전 이름 '바로 적용'이 [설정 적용] 둘째 줄·결과 줄·표시에 남았다"
     assert 'data-apply-keys="CHARACTER_PROFILE"' in _read("tabs/character.js")
     assert 'data-apply-keys="API_PRICE_INPUT API_PRICE_OUTPUT API_PRICE_CACHE"' in _read("tabs/llm/api_view.js")
@@ -4013,6 +4048,9 @@ def test_character_tab_cards_follow_the_spec():
     labels = dict(re.findall(r'key: "(\w+)",(?: id: "[\w-]+",)? label: "([^"]+)"', ch))
     assert (labels["USER_NAME"], labels["USER_GENDER"], labels["USER_BIRTH"]) == ("내 이름", "내 성별", "내 생년월일")
     assert (labels["traits"], labels["relation"], labels["taboo"]) == ("성격", "나와의 관계·호칭", "하지 말 것")
+    # '1인칭' 대신 쉬운 이름과 예시 안내 글(키 first_person·저장 형식은 그대로 — 5c Task 5 메모)
+    assert labels["first_person"] == "자기를 부르는 말" and "1인칭" not in labels.values()
+    assert '{ key: "first_person", label: "자기를 부르는 말", type: "text", placeholder: "예: 나, 저" }, // loc-key' in ch
     assert 'rowHtml(f, "ch-", settingAttrs(f.key))' in _fn_body(ch, "function userRowHtml(")
     for old in ("사용자 정보", "캐릭터 정보", "금지사항", "사용자와의 관계·호칭", "성격·특성", "사용자 이름", 't("컨셉 생성")',
                 "원하시는 캐릭터의 이름"):
@@ -4023,6 +4061,14 @@ def test_character_tab_cards_follow_the_spec():
         "[컨셉 만들기] 줄은 위 접기와 띄운다"
     assert 'placeholder: "캐릭터가 나를 부를 이름"' in ch, "'내 이름' 칸 안내 글"
     assert 'f.placeholder ? ` placeholder="${t(f.placeholder)}"` : ""' in _fn_body(ch, "function inputHtml(")
+    # 5c Task 1 품질 검토 — 안내 줄과 첫 칸(성격) 사이 간격, '내 이름'도 캐릭터 이름처럼 브라우저 자동 완성 끔, 칸 이름은 160px 칸(영어처럼 긴
+    # 이름은 그 안에서 줄을 바꿔 입력 칸이 줄마다 같은 자리에서 시작한다 — 예전 min-width는 긴 이름이 그 줄의 칸만 밀었다)
+    assert "#ch-material-card > [data-setting] { margin-top: 8px; }" in css, "'컨셉 재료' 안내 줄과 첫 칸 사이 간격"
+    assert re.search(r'key: "USER_NAME",[^\n]*autocomplete: "off"', ch) and \
+        'f.autocomplete ? ` autocomplete="${f.autocomplete}"` : ""' in _fn_body(ch, "function inputHtml(")
+    assert 'id="ch-name" class="grow" autocomplete="off"' in ch
+    assert '<label for="${id}" class="field-label">${t(f.label)}</label>' in _fn_body(ch, "function rowHtml(")
+    assert ".field-label { flex: 0 0 160px; }" in css and "min-width:160px" not in ch
 
 
 def test_concept_generation_flow_speaks_plainly_and_offers_to_pause_the_server():
@@ -4121,7 +4167,9 @@ def test_server_on_rule_matches_the_supervisors_state_words():
     """공용 판정(service_state.serverBusy·launching·cleanStop)이 기대는 감독자 상태 낱말 — 감독자(Core/manager/supervisor*.py)가 보조 서버 램프
     (llm·tts·asr)나 overall에 새 낱말을 내면 이 테스트가 실패해 판정을 다시 보게 한다. 램프: stopped·disabled·booting·running·error — 켜졌거나 켜지는
     중은 booting·running뿐이다(error는 프로세스가 남았는지 램프만으로 알 수 없어 세지 않는다 — 서버의 409 거절이 그 틈을 메운다). overall: stopped·
-    running(process)·running(booting)·restarting·오류 발생. 컨셉 만들기의 서버 쪽 거절은 감독자의 프로세스 전부(메인·llm·tts·asr)가 기준이다."""
+    running(process)·running(booting)·restarting·오류 발생. 컨셉 만들기의 서버 쪽 거절은 감독자의 프로세스 전부(메인·llm·tts·asr)와 수명 잠금
+    (Supervisor.lifecycle_busy — 다시 시작의 멈춤과 켜기 사이처럼 프로세스가 하나도 없는 틈. 웹은 그 틈의 '멈춤' 프레임에 버튼을 열지만 서버가 409로
+    거절하고, 그 거절은 깨끗이 멈춘 다음 프레임까지 남는다)가 기준이다."""
     sources = "\n".join(_read_core(os.path.join("manager", name))
                         for name in ("supervisor.py", "supervisor_launch.py", "supervisor_health.py"))
     lamps = set()
@@ -4141,16 +4189,20 @@ def test_server_on_rule_matches_the_supervisors_state_words():
     assert 'const FAILED = "오류 발생";' in state and '"running(process)"' in _fn_body(state, "export function launching(")
     assert 'v === "booting" || String(v || "").startsWith("running")' in _fn_body(state, "export function serverBusy(")
     assert 'v === "stopped" || v === "disabled"' in _fn_body(state, "export function cleanStop(")
-    assert "any(mp.alive for mp in supervisor.procs.values())" in _read_core(os.path.join("manager", "concept_gen.py")), \
-        "컨셉 만들기의 서버 쪽 거절 기준(감독자의 프로세스 전부)이 바뀌었다 — 웹 판정(serverBusy의 helpers)을 다시 본다"
+    assert "supervisor.lifecycle_busy or any(mp.alive for mp in supervisor.procs.values())" in \
+        _read_core(os.path.join("manager", "concept_gen.py")), \
+        "컨셉 만들기의 서버 쪽 거절 기준(감독자의 프로세스 전부·수명 잠금)이 바뀌었다 — 웹 판정(serverBusy의 helpers)을 다시 본다"
 
 
 def test_saved_character_profiles_card_follows_the_glossary_and_keeps_focus():
     """'저장해 둔 캐릭터(프로필)' 카드(스펙 2026-10-13 control-panel-ui §4-5, 3b 후속) — 제목, 열 이름은 용어 사전대로(참조 음성 → 목소리,
-    LoRA → 캐릭터 말투(LoRA)), 말투 칸은 lora_names.js 이름(받은 것은 캐릭터 이름 — 원래 경로는 풍선), 사용자 데이터 칸(이름·캐릭터 이름·컨셉·
-    말투 이름)은 data-user-text. 목록은 탭을 열 때 다시 읽고(요청 번호로 늦은 응답은 버린다) 내용이 같으면 다시 그리지 않으며(서명), 다시
-    그려도 포커스는 그 자리 행의 버튼(js/row_focus.js — 없으면 카드 제목)으로. 못 읽으면 쉬운 한 줄과 '▸ 자세히'(서버 사유) — 요청 원문
-    ("POST … → 500")은 기본 화면에 내지 않는다(reasonOf). 누른 버튼은 바쁨 표시(js/busy.js — disabled가 아니다)."""
+    LoRA → 캐릭터 말투(LoRA)), 말투 칸은 lora_names.js 이름(받은 것은 캐릭터 이름 — 풍선은 파일 이름만, 전체 경로 아님), 목소리 칸 풍선은 감정
+    이름(happy 같은 키가 아니다 — 서버 tts_client.EMOTION_LABELS와 같은 표), 사용자 데이터 칸(이름·캐릭터 이름·컨셉·말투 이름)은 data-user-text.
+    목록은 탭을 열 때 다시 읽고(요청 번호로 늦은 응답은 버린다) 내용이 같으면 다시 그리지 않으며(서명), 다시 그려도 포커스는 그 자리 행의
+    버튼(js/row_focus.js — 없으면 카드 제목)으로 — 목록을 못 읽어 표가 사라질 때도. 못 읽으면 쉬운 한 줄과 '▸ 자세히'(서버 사유, 사유 없는
+    응답이면 요청 원문 — 기본 화면에는 내지 않는다, reasonOf). 다시 시작 실패는 "서버를 다시 시작하지 못했습니다 — 사유", 사유 없는 응답의
+    일반 문장은 용어 사전의 '관리 패널'. 작업 열은 좁은 창에서도 오른쪽에 붙어 있다. 누른 버튼은 바쁨 표시(js/busy.js — disabled가 아니다)
+    (5c Task 3 품질 검토)."""
     pf = _read("tabs/character/profiles.js")
     card = _fn_body(pf, "export function cardHtml(")
     for needle in ('<h3 id="ch-profiles-title">${t("저장해 둔 캐릭터(프로필)")}</h3>', 'moreHtml("ch-profile-more")',
@@ -4160,15 +4212,38 @@ def test_saved_character_profiles_card_follows_the_glossary_and_keeps_focus():
     render = _fn_body(pf, "function renderList(")
     assert '[t("이름"), t("캐릭터 이름"), t("컨셉"), t("목소리"), t("캐릭터 말투(LoRA)"), t("저장 시각"), t("작업")]' in render
     for needle in ("if (sig === listSig) return;", "const mark = rememberFocus(list);", 'name.dataset.userText = "";',
-                   'cell(p.character_name || "—", p.character_name || "", true);', 'cell(loraLabel(p.lora_path) || "—", p.lora_path || "", true);',
-                   't("감정 {0}개 바꿈", refs)', 'load.dataset.act = "load";', 'del.dataset.act = "delete";', "tr.dataset.row = String(p.name);"):
+                   'cell(p.character_name || "—", p.character_name || "", true);',
+                   'cell(loraLabel(p.lora_path) || "—", loraFileName(p.lora_path), true);',
+                   't("감정 {0}개 바꿈", refs)', 'refs ? emotionNames(p.ref_audio) : ""', 'load.dataset.act = "load";',
+                   'del.dataset.act = "delete";', "tr.dataset.row = String(p.name);"):
         assert needle in render, f"renderList: {needle} 누락"
+    assert "p.lora_path || \"\"" not in render and "p.ref_audio.join(" not in render, "풍선에 전체 경로·감정 키를 내지 않는다"
     assert render.count('restoreFocus(list, mark, document.getElementById("ch-profiles-title"));') == 2, \
         "빈 목록·표 두 갈래 모두 포커스를 돌려준다(없으면 카드 제목)"
+    names = re.search(r"const EMOTION_NAMES = \{([\s\S]*?)\n\};", pf).group(1)
+    js_names = dict(re.findall(r'(\w+): "([^"]+)", // loc-key', names))
+    py_names = dict(re.findall(r'"(\w+)": ui_str\("([^"]+)"\)',
+                               re.search(r"EMOTION_LABELS = \{([^}]*)\}", _read_core(os.path.join("speech", "tts_client.py"))).group(1)))
+    assert js_names == py_names and py_names, f"감정 이름 표가 서버(tts_client.EMOTION_LABELS)와 다르다: {js_names} ≠ {py_names}"
+    assert "t(EMOTION_NAMES[k])" in _fn_body(pf, "function emotionNames(")
     refresh = _fn_body(pf, "async function refresh(")
     assert refresh.index("const seq = ++listSeq;") < refresh.index('api.get("/api/character-profiles")')
     assert refresh.count("if (seq !== listSeq) return;") == 2, "늦게 온 성공·실패 응답 모두 버린다"
-    assert 'fillMore("ch-profile-more", [reasonOf(err)])' in refresh and 'fillMore("ch-profile-more", [])' in refresh
+    assert 'fillMore("ch-profile-more", detailLines(err))' in refresh and 'fillMore("ch-profile-more", [])' in refresh
+    failed = refresh[refresh.index("} catch (err) {"):refresh.index('fillMore("ch-profile-more", detailLines(err));')]
+    assert failed.index("const mark = rememberFocus(list);") < failed.index("list.replaceChildren(") < \
+        failed.index('restoreFocus(list, mark, document.getElementById("ch-profiles-title"));'), \
+        "목록을 못 읽어 표가 사라져도 포커스는 카드 제목으로(삭제 직후 실패 — body로 떨어지지 않게)"
+    detail = _fn_body(pf, "function detailLines(")
+    assert "hasReason(err) ? tErr(err)" in detail and "err.message" in detail, "사유 없는 응답이면 '▸ 자세히'에 요청 원문"
+    assert 't("관리 패널이 처리하지 못했습니다 — 잠시 뒤 다시 해 보세요")' in _fn_body(pf, "function reasonOf(")
+    assert 't("서버를 다시 시작하지 못했습니다 — {0}", reasonOf(err))' in _fn_body(pf, "async function loadProfile(")
+    assert "관리 서버" not in "\n".join(_t_literals(pf)) and "[{0} 실패]" not in pf, "용어 사전 밖 이름·옛 '[… 실패]' 꼴"
+    css = _read_css("style.css")
+    for needle in (".profile-grid td.profile-actions { position: sticky; right: 0;", ".profile-grid th:last-child { z-index: 2; }",
+                   ".profile-grid td.profile-actions { background: var(--panel); }",
+                   ".profile-grid tbody tr:hover td.profile-actions { background: var(--panel-hi); }"):
+        assert needle in css, f"style.css: {needle} 누락 — 좁은 창에서도 작업 열이 보인다"
     init = _fn_body(pf, "export function init(")
     assert '"oma:tab-shown"' in init and 'e.detail.tab === "character"' in init, "탭을 열 때 다시 읽는다"
     busy = _fn_body(pf, "async function withBusy(")
