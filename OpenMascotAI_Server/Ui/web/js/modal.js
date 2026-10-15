@@ -4,7 +4,8 @@
 // role="dialog"·aria-modal·aria-labelledby를 달고, 열면 첫 버튼에 초점을 주고 닫으면 연 자리로 초점을 돌려준다.
 // 본문은 부르는 쪽이 만든 Element다(서버 문자열은 textContent로 넣어 온다) — 여기서 innerHTML에 섞는 것은 고정 틀과 번역된
 // 닫기 라벨뿐이다. 한 번에 하나만 연다(파일 선택기 filepicker.js도 같은 #modal-root를 쓰지만 둘이 겹쳐 뜨지 않는다).
-// 부르는 곳: tabs/monitoring/diag_bundle.js(진단 묶음 미리보기).
+// 부르는 곳: tabs/monitoring/diag_bundle.js(진단 묶음 미리보기). 확인·입력(예전 브라우저 기본 창)은 이 모듈이 아니라 dialog.js의 패널 안 창이다 —
+// 창이 떠 있는 동안 바탕을 잠그는(inert)·Tab을 창 안에 가두는 규칙은 아직 dialog.js에만 있다(후속).
 // EN: Shared dialog — draws a titled body and action buttons into #modal-root, closes on Esc, the ✕ button or a backdrop
 //     click, sets role="dialog"/aria-modal, focuses the first action and returns focus to the opener on close.
 // ──────────────────────────────────────────────────────────────────────────────

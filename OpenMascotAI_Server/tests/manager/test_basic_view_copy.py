@@ -218,7 +218,7 @@ def test_server_strings_do_not_name_old_screens():
 # 홈 단계에서 다시 쓴 모듈의 t() 원문·loc-key 상수(번역 추출기 i18n_scan.scan_js와 같은 규칙)를 같은 검사기로 본다 — 한국어와 en.json의
 # 영어. 브라우저 수집기(scripts/ui/collect_panel.py)는 CI에서 못 돌려 이 게이트가 회귀를 먼저 잡는다. 사용자 데이터(모델·기기·그래픽카드
 # 이름)·'▸ 자세히' 원문은 값으로만 들어와 여기 없다. 빼는 모듈: 진단 정보 복사 글(tabs/monitoring/diag_copy.js — 문의용 원문)·진단 묶음
-# 미리보기(tabs/monitoring/diag_bundle.js — 묶음에 든 파일을 설명하는 창, 패널 안 창 단계에서 다시 본다)·그래픽카드 줄 공용
+# 미리보기(tabs/monitoring/diag_bundle.js — 묶음에 든 파일을 설명하는 창, 계획 6부터 아래 패널 안 창 게이트가 본다)·그래픽카드 줄 공용
 # (gpu_meter.js — 부하 줄은 '기록·진단' 탭만).
 WEB_JS = SERVER_DIR / "Ui" / "web" / "js"
 HOME_WEB_FILES = ("tabs/monitoring.js", "tabs/monitoring/status_card.js", "tabs/monitoring/problem_card.js",
@@ -468,4 +468,21 @@ def test_dialog_texts_have_no_dev_terms():
         problems += _check(where, ko)
         if "관리 서버" in ko or "management server" in EN.get(ko, "").lower():
             problems.append(f"{where}: '관리 서버' — 용어 사전은 '관리 패널'·'서버'만: {ko!r}")
+    assert not problems, "\n".join(problems)
+
+
+# 다른 패널 안 창(계획 6) — 진단 묶음 미리보기(tabs/monitoring/diag_bundle.js — modal.js의 창에 그린다)와 파일 고르기(filepicker.js)는 확인·입력 창이
+# 아니지만 같은 패널 안 창이라 같은 규칙으로 본다(홈 게이트가 '패널 안 창 단계에서 다시 본다'고 미뤄 둔 것). 모듈을 통째로 — 한국어·영어.
+OTHER_WINDOW_FILES = ("modal.js", "filepicker.js", "tabs/monitoring/diag_bundle.js")
+
+
+def test_other_panel_windows_have_no_dev_terms():
+    """진단 묶음 미리보기·파일 고르기 창(스펙 2026-10-13 control-panel-ui §5-1·§9-1)의 고정 문구에 금지어가 없다 — 한국어·영어(예전 미리보기의
+    '접속 토큰' → 용어 사전의 '접속 코드')."""
+    problems = []
+    for rel in OTHER_WINDOW_FILES:
+        scan = SCAN.scan_js(f"OpenMascotAI_Server/Ui/web/js/{rel}", (WEB_JS / rel).read_text(encoding="utf-8"))
+        keys = sorted({key.ko for key in scan.keys})
+        assert keys, f"{rel}: 고정 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
+        problems += [p for k in keys for p in _check(f"web/{rel}", k)]
     assert not problems, "\n".join(problems)

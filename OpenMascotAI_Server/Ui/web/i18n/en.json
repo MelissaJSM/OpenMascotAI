@@ -2701,8 +2701,8 @@
       "ctx": ""
     },
     {
-      "ko": "대화 기록과 기억, API 키·접속 토큰 값은 들어가지 않습니다. 로그 속 대화 문장은 <대화 가림>, 이름·컨셉 같은 개인 설정은 <설정됨>, 비밀값처럼 보이는 글은 <비밀값>, 경로 속 사용자 폴더 이름은 <사용자>로 가려집니다(노란 표시).",
-      "en": "Chat history, memories and the values of API keys and the access token are not included. Conversation text in the logs becomes <대화 가림>, personal settings such as names and the concept become <설정됨>, secret-looking text becomes <비밀값>, and the user-folder name in paths becomes <사용자> (highlighted in yellow).",
+      "ko": "대화 기록과 기억, API 키·접속 코드 값은 들어가지 않습니다. 로그 속 대화 문장은 <대화 가림>, 이름·컨셉 같은 개인 설정은 <설정됨>, 비밀값처럼 보이는 글은 <비밀값>, 경로 속 사용자 폴더 이름은 <사용자>로 가려집니다(노란 표시).",
+      "en": "Chat history, memories and the values of API keys and the access code are not included. Conversation text in the logs becomes <대화 가림>, personal settings such as names and the concept become <설정됨>, secret-looking text becomes <비밀값>, and the user-folder name in paths becomes <사용자> (highlighted in yellow).",
       "ctx": ""
     },
     {

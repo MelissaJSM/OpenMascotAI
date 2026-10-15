@@ -5133,3 +5133,58 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
     ask = _fn_body(upd, "function applyDialog()")
     assert 'title: t("지금 업데이트할까요?")' in ask and 'confirm: t("지금 업데이트")' in ask and "danger" not in ask
     assert "[취소]" in ask, "받는 동안 멈추는 길(진행 카드의 [취소])"
+
+
+# 패널 안 창으로 묻는 곳(계획 6) — 파일마다 창을 여는 수. 새 창을 더하거나 빼면 이 표와 실측 점검표를 함께 고친다(브라우저 기본 창 34곳을 바꾸고 합친
+# 모델 삭제 확인을 더한 것 — main.js의 언어 저장 실패 alert는 창이 아니라 사이드바 알림이 됐다)
+DIALOG_SITES = {"main.js": 6, "tabs/monitoring.js": 1, "tabs/llm/provider_mode.js": 2, "tabs/llm/api_view.js": 1, "tabs/llm/model_select.js": 1,
+                "tabs/character.js": 1, "tabs/character/profiles.js": 5, "tabs/memory.js": 6, "tabs/library.js": 1, "tabs/devices/remote.js": 2,
+                "tabs/sql.js": 5, "tabs/sql/browser.js": 2, "tabs/update.js": 1}
+
+
+def _js_code(src):
+    """주석과 글자열을 걷어낸 JS — 호출만 남긴다(괄호 균형 검사와 같은 규칙: 주소의 "https://"는 주석이 아니다)."""
+    code = re.sub(r"(?<!:)//[^\n]*", "", src)
+    code = re.sub(r"/\*.*?\*/", "", code, flags=re.S)
+    code = re.sub(r"`(?:\\.|[^`\\])*`", "``", code, flags=re.S)
+    code = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', code)
+    return re.sub(r"'(?:\\.|[^'\\\n])*'", "''", code)
+
+
+def test_no_native_browser_dialogs_left():
+    """스펙 2026-10-13 control-panel-ui §9-2 — 브라우저 기본 창 0건: Ui/web/js 어디에도 confirm(·prompt(·alert( 호출이 없다(window. 붙은 것 포함,
+    주석·글자열은 빼고 본다). 확인·입력은 패널 안 창(dialog.js confirmDialog·promptDialog)이고, 페이지를 떠날 때의 브라우저 자체 경고
+    (beforeunload)는 그대로다(main.js — 브라우저가 띄우는 창이라 대신할 수 없다)."""
+    found = []
+    for root, _dirs, names in os.walk(WEB):
+        for n in names:
+            if n.endswith(".js"):
+                rel = os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
+                for m in re.finditer(r"(?<![\w$.])(?:window\s*\.\s*)?(confirm|prompt|alert)\s*\(", _js_code(_read(rel))):
+                    found.append(f"{rel}: {m.group(0)}")
+    assert not found, "브라우저 기본 창이 남았다 — dialog.js의 패널 안 창으로:\n" + "\n".join(found)
+    main = _read("main.js")
+    assert 'window.addEventListener("beforeunload", (e) => {' in main and 'e.returnValue = "";' in main, "떠날 때 경고는 브라우저 것 그대로"
+
+
+def test_every_dialog_site_is_counted_and_every_builder_used():
+    """패널 안 창을 여는 곳은 파일마다 위 표(DIALOG_SITES)만큼 — 다른 파일에 새 창이 생기거나 수가 바뀌면 여기서 알고 실측 점검표·문구 게이트를
+    함께 본다. 창 글 만들기 함수(…Dialog)는 모두 어딘가에서 창으로 열린다(쓰이지 않는 창 글이 남지 않게)."""
+    counts = {}
+    builders = {}
+    for root, _dirs, names in os.walk(WEB):
+        for n in names:
+            if not n.endswith(".js") or n == "dialog.js":
+                continue
+            rel = os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
+            src = _read(rel)
+            sites = len(re.findall(r"\bawait (?:confirmDialog|promptDialog)\(", src))
+            if sites:
+                counts[rel] = sites
+            for name in re.findall(r"^function (\w+Dialog)\(", src, re.M):
+                builders[name] = (rel, src)
+    assert counts == DIALOG_SITES, f"창을 여는 곳이 바뀌었다 — {counts}"
+    assert sum(counts.values()) == 34
+    for name, (rel, src) in builders.items():
+        assert re.search(r"(?:confirmDialog|promptDialog)\(%s\(" % name, src), f"{rel}: {name}()을 여는 곳이 없다"
+    assert len(builders) == 34, sorted(builders)
