@@ -3,8 +3,9 @@
 docs/brand/*.svg 를 원본으로 두고, Chrome 헤드리스로 PNG를 뽑아
 클라이언트(Unity 아이콘·About 배너)와 서버(창 ICO·파비콘·사이드바 마크·About 배너)에 배치한다.
 
-    python docs/brand/generate.py             # 전체
-    python docs/brand/generate.py about-en    # About 배너 영어판만(기존 PNG는 그대로)
+    python docs/brand/generate.py               # 전체
+    python docs/brand/generate.py about-en      # About 배너 영어판만(기존 PNG는 그대로)
+    python docs/brand/generate.py about-server  # 서버 About 배너만(한국어·영어 — 관리 패널 정보 탭)
 
 - 색: 클라이언트 UiTheme.Accent #7C5CFF, 서버 --accent #4F8CFF (각 프로젝트의 단일 출처 토큰과 일치)
 - 공통 마크 = 보라→파랑 그라데이션 말풍선 + 두 눈 ("말하는 마스코트", 클라+서버가 합쳐진 하나)
@@ -87,6 +88,12 @@ CHIP_SERVER = (f'<g transform="scale(0.22)"><rect width="256" height="256" rx="5
 TAGLINE_KO = "바탕화면 위의 Live2D / VRM 컴패니언 · 모든 AI 추론은 로컬 GPU에서"
 # 영어판 슬로건: 같은 틀(1280×400, font-size 26, x=402)에 들어가야 해서 한 줄로 짧게 유지한다.
 TAGLINE_EN = "Live2D / VRM desktop companion · all AI inference on your local GPU"
+# 서버 About 배너(관리 패널 정보 탭 — 기본 화면, 스펙 2026-10-13 control-panel-ui §4-8)의 슬로건과 칩: 개발 용어(GPU·FastAPI·llama.cpp)를 쓰지
+# 않고, 대화는 외부 서비스로도 할 수 있으니 "모든 AI 추론은 로컬"이라 하지 않는다(정보 탭 소개 줄과 같은 뜻). README 히어로·클라 배너는 그대로.
+TAGLINE_SERVER_KO = "바탕화면 위의 Live2D / VRM 캐릭터 · 대화와 목소리를 이 컴퓨터에서"
+TAGLINE_SERVER_EN = "Live2D / VRM desktop companion · chat and voice on this computer"
+CHIP_SERVER_KO = ("서버", "관리 패널")
+CHIP_SERVER_EN = ("Server", "control panel")
 
 
 def svg_banner(bg: str, chips: str, tagline: str = TAGLINE_KO) -> str:
@@ -115,9 +122,16 @@ def svg_about_client(tagline: str = TAGLINE_KO) -> str:
     return svg_banner("#262939", CHIP_CLIENT, tagline)
 
 
-def svg_about_server(tagline: str = TAGLINE_KO) -> str:
-    """서버 About me 배너: 배경 = --panel(#1E2128, .card 배경), Server 칩만."""
-    return svg_banner(DARK_TILE, CHIP_SERVER, tagline)
+def chip_server_about(name: str, sub: str) -> str:
+    """서버 About 배너의 칩 — 서버 아이콘 + 이름(밝게) · 하는 일(흐리게). 기술 이름(FastAPI·llama.cpp)은 넣지 않는다."""
+    return (f'<g transform="scale(0.22)"><rect width="256" height="256" rx="58" fill="#262A33"/>'
+            f'<path d="{BUBBLE}" fill="none" stroke="{BLUE}" stroke-width="14" stroke-linejoin="round"/>{EYES.format(c=BLUE)}</g>'
+            f'<text x="72" y="38" font-family="{FONT}" font-size="24" fill="{TEXT}">{name} <tspan fill="{MUTED}">· {sub}</tspan></text>')
+
+
+def svg_about_server(tagline: str = TAGLINE_SERVER_KO, chip: tuple = CHIP_SERVER_KO) -> str:
+    """서버 About 배너(관리 패널 정보 탭): 배경 = --panel(#1E2128, .card 배경), 서버 칩만(기술 이름 없이)."""
+    return svg_banner(DARK_TILE, chip_server_about(*chip), tagline)
 
 
 def find_chrome() -> str:
@@ -182,16 +196,25 @@ def render_about_en(chrome: str) -> None:
     한국어판 PNG는 건드리지 않는다(`generate.py about-en`으로 이것만 다시 뽑을 수 있다).
     """
     (BRAND / "about-client-en.svg").write_text(svg_about_client(TAGLINE_EN), encoding="utf-8")
-    (BRAND / "about-server-en.svg").write_text(svg_about_server(TAGLINE_EN), encoding="utf-8")
+    (BRAND / "about-server-en.svg").write_text(svg_about_server(TAGLINE_SERVER_EN, CHIP_SERVER_EN), encoding="utf-8")
     render(svg_about_client(TAGLINE_EN), 1280, 400, CLIENT_LOC_DIR / "openmascotai_about_en.png", chrome)
-    render(svg_about_server(TAGLINE_EN), 1280, 400, SERVER_DIR / "openmascotai_about_en.png", chrome)
+    render(svg_about_server(TAGLINE_SERVER_EN, CHIP_SERVER_EN), 1280, 400, SERVER_DIR / "openmascotai_about_en.png", chrome)
+
+
+def render_about_server(chrome: str) -> None:
+    """서버 About 배너만(한국어·영어) — 관리 패널 정보 탭(web/img). 클라 배너·히어로·아이콘은 건드리지 않는다."""
+    (BRAND / "about-server.svg").write_text(svg_about_server(), encoding="utf-8")
+    (BRAND / "about-server-en.svg").write_text(svg_about_server(TAGLINE_SERVER_EN, CHIP_SERVER_EN), encoding="utf-8")
+    render(svg_about_server(), 1280, 400, SERVER_DIR / "openmascotai_about.png", chrome)
+    render(svg_about_server(TAGLINE_SERVER_EN, CHIP_SERVER_EN), 1280, 400, SERVER_DIR / "openmascotai_about_en.png", chrome)
 
 
 def main() -> None:
     if len(sys.argv) > 1:
-        if sys.argv[1] != "about-en":
-            sys.exit("사용법: generate.py [about-en]")
-        render_about_en(find_chrome())
+        modes = {"about-en": render_about_en, "about-server": render_about_server}
+        if sys.argv[1] not in modes:
+            sys.exit("사용법: generate.py [about-en | about-server]")
+        modes[sys.argv[1]](find_chrome())
         print("OK")
         return
     chrome = find_chrome()

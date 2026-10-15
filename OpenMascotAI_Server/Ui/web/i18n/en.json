@@ -561,11 +561,6 @@
       "ctx": ""
     },
     {
-      "ko": "Live2D / VRM 데스크톱 컴패니언",
-      "en": "Local backend for the Live2D / VRM desktop companion",
-      "ctx": ""
-    },
-    {
       "ko": "LoRA GGUF가 아닙니다: {0}",
       "en": "Not a LoRA GGUF: {0}",
       "ctx": ""
@@ -663,6 +658,11 @@
     {
       "ko": "OpenMascotAI — 관리 패널",
       "en": "OpenMascotAI - Control Panel",
+      "ctx": ""
+    },
+    {
+      "ko": "OpenMascotAI는 MIT 라이선스로 공개합니다 — 상업적으로 써도 되지만, 출처(개발자 표기)는 바꾸지 말고 그대로 밝혀야 합니다.",
+      "en": "OpenMascotAI is released under the MIT License - you may use it commercially, but you must keep the credit (the developer's name) as it is.",
       "ctx": ""
     },
     {
@@ -1473,11 +1473,6 @@
     {
       "ko": "· 캐릭터 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요",
       "en": "· The character concept is empty - fill it in on the Character tab",
-      "ctx": ""
-    },
-    {
-      "ko": "· 프로젝트에 사용된 외부 라이브러리 / 모델은 다음과 같습니다.",
-      "en": "· This project uses the following external libraries / models.",
       "ctx": ""
     },
     {
@@ -3136,6 +3131,11 @@
       "ctx": ""
     },
     {
+      "ko": "라이선스",
+      "en": "License",
+      "ctx": ""
+    },
+    {
       "ko": "레이어 분할",
       "en": "Layer split",
       "ctx": ""
@@ -3486,6 +3486,11 @@
       "ctx": ""
     },
     {
+      "ko": "문의",
+      "en": "Contact",
+      "ctx": ""
+    },
+    {
       "ko": "문의에 필요한 자료를 zip 파일 하나로 저장합니다. 저장하기 전에 들어갈 내용을 파일별로 먼저 보여 줍니다.",
       "en": "Saves what a support request needs as one zip file. Before saving, it shows what will go in, file by file.",
       "ctx": ""
@@ -3573,6 +3578,11 @@
     {
       "ko": "바로 저장",
       "en": "Saves instantly",
+      "ctx": ""
+    },
+    {
+      "ko": "바탕화면 위의 Live2D / VRM 캐릭터를 위한 서버입니다. 대화·목소리·감정 분석을 이 컴퓨터에서 처리하고, 원하면 대화는 외부 서비스로 처리할 수도 있습니다.",
+      "en": "The server for your Live2D / VRM desktop character. Chat, voice and emotion analysis run on this computer, and if you like, the chat can run on an external service instead.",
       "ctx": ""
     },
     {
@@ -3951,6 +3961,11 @@
       "ctx": ""
     },
     {
+      "ko": "사용한 라이브러리와 모델",
+      "en": "Libraries and models used",
+      "ctx": ""
+    },
+    {
       "ko": "사유: {0}",
       "en": "Reason: {0}",
       "ctx": ""
@@ -3958,11 +3973,6 @@
     {
       "ko": "삭제",
       "en": "Delete",
-      "ctx": ""
-    },
-    {
-      "ko": "상업적 허용, 대신 반드시 출처 표기 / 개발자를 위변조하여 표기 금지",
-      "en": "Commercial use allowed, but attribution is required / Do not misrepresent the developer",
       "ctx": ""
     },
     {
@@ -4223,6 +4233,11 @@
     {
       "ko": "새 버전 {0}이 있습니다",
       "en": "New version {0} is available",
+      "ctx": ""
+    },
+    {
+      "ko": "새 버전 받기",
+      "en": "Get the new version",
       "ctx": ""
     },
     {
@@ -5573,11 +5588,6 @@
     {
       "ko": "응답이 JSON이 아닙니다 — base_url을 확인하세요",
       "en": "Response isn't JSON - check base_url",
-      "ctx": ""
-    },
-    {
-      "ko": "의 로컬 백엔드 — LLM 대화 · 음성인식(ASR) · 음성합성(TTS) · 감정 분석 · 화면 관찰 · 웹 검색(RAG)을 모두 로컬 GPU(Vulkan)에서 처리합니다.",
-      "en": ". Runs LLM chat, speech recognition (ASR), speech synthesis (TTS), emotion analysis, screen observation and web search (RAG) entirely on the local GPU (Vulkan).",
       "ctx": ""
     },
     {
@@ -7718,11 +7728,6 @@
     {
       "ko": "해당 기억이 없습니다 (id={0})",
       "en": "Memory not found (id={0})",
-      "ctx": ""
-    },
-    {
-      "ko": "해당 프로젝트는 MIT 라이선스의 효과를 받습니다.",
-      "en": "This project is licensed under the MIT License.",
       "ctx": ""
     },
     {

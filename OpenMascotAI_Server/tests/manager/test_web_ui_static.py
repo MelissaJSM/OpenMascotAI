@@ -4655,3 +4655,30 @@ def test_update_tab_basic_view_follows_the_spec():
     assert check.index("const seq = ++checkSeq;") < check.index('api.post("/api/update/check")') and "if (seq !== checkSeq) return;" in check
     assert 'btn.setAttribute("aria-expanded", "true");' in _fn_body(upd, "async function toggleLog(")
     assert "renderResult(lastStatus);" in _fn_body(upd, "function applyProgress("), "진행이 먼저 끝나도 취소 결과를 놓치지 않는다"
+
+
+def test_about_tab_basic_view_follows_the_spec():
+    """정보 탭(스펙 2026-10-13 control-panel-ui §4-8) — 소개 한 줄(대화·목소리·감정 분석을 이 컴퓨터에서, 원하면 외부 서비스 — 예전 "모두 로컬
+    GPU(Vulkan)에서"), 링크 넷(사용설명서·GitHub·새 버전 받기·문의), 라이선스 요약, 엔진·모델·패키지 이름은 접힌 '▸ 사용한 라이브러리와 모델'
+    (data-detail — 기본 화면 글 검사가 모으지 않는다) 안에만. 버전은 tabs/update.js가 #about-version에 채운다. 배너 이미지의 문구도 같은
+    뜻이다(docs/brand/generate.py의 서버 About 배너 — 개발 용어 없이)."""
+    html = _index_html()
+    start = html.index('<section id="tab-about"')
+    about = html[start:html.index("</section>", start)]
+    fold_at = about.index('<details class="fold" id="about-libs" data-detail>')
+    basic = about[:fold_at]
+    for needle in ('<span id="about-version" class="muted"></span>',
+                   "대화·목소리·감정 분석을 이 컴퓨터에서 처리하고, 원하면 대화는 외부 서비스로 처리할 수도 있습니다.",
+                   ">사용설명서</a>", ">GitHub</a>", ">새 버전 받기</a>", ">문의</a>", "<h3>라이선스</h3>", "MIT 라이선스로 공개합니다"):
+        assert needle in basic, f"정보 탭 기본 화면: {needle} 누락"
+    for gone in ("로컬 GPU", "Vulkan", ">Releases</a>", ">E-Mail</a>", "LLM", "TTS", "ASR", "RAG", "로컬 백엔드"):
+        assert gone not in basic, f"정보 탭 기본 화면에 {gone!r}가 남아 있다"
+    assert "<summary>사용한 라이브러리와 모델</summary>" in about[fold_at:]
+    for name in ("ggml-org / llama.cpp", "RVC-Boss / GPT-SoVITS", "Microsoft / ONNX Runtime", "FFmpeg", "SQLite", "deedy5/ddgs"):
+        assert about.index(name) > fold_at, f"{name}: 기술 이름은 접기 안에만"
+    assert 'setText(document.getElementById("about-version")' in _read("tabs/update.js"), "버전은 업데이트 탭 모듈이 채운다"
+    brand = open(os.path.join(WEB, "..", "..", "..", "..", "docs", "brand", "generate.py"), encoding="utf-8").read()
+    body = brand[brand.index("def svg_about_server("):brand.index("def find_chrome(")]
+    assert "chip_server_about(*chip)" in body and "CHIP_SERVER)" not in body, "서버 About 배너 칩에 기술 이름(FastAPI·llama.cpp)을 넣지 않는다"
+    assert 'TAGLINE_SERVER_KO = "바탕화면 위의 Live2D / VRM 캐릭터 · 대화와 목소리를 이 컴퓨터에서"' in brand
+    assert '"about-server": render_about_server' in brand
