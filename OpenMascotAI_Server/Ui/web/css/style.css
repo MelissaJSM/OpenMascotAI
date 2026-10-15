@@ -928,3 +928,6 @@ details.fold > fieldset { margin-top: 8px; }
 .lib-row[data-state="off"] .lib-status { color: var(--muted); }
 .lib-row details.more { margin-top: 4px; }
 .lib-group { margin: 14px 0 2px; }
+/* 대화 모델 하위 탭 맨 위 그래픽카드 메모리 줄·받을 것이 아직 없을 때의 길 안내(tabs/library.js) */
+.lib-pc { margin-bottom: 2px; }
+.lib-hint { margin-top: 8px; }

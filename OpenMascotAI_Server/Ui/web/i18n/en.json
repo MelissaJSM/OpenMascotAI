@@ -1766,6 +1766,11 @@
       "ctx": ""
     },
     {
+      "ko": "가장 새 빌드: {0}",
+      "en": "Newest build: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "가장 최근 {0}",
       "en": "latest {0}",
       "ctx": ""
@@ -2116,6 +2121,11 @@
       "ctx": ""
     },
     {
+      "ko": "그래픽카드 메모리에 맞는 크기를 받으세요. 필요한 메모리는 대략적인 값입니다 — 받은 뒤 대화 모델 탭의 예상이 더 정확합니다.",
+      "en": "Pick a size that fits your graphics memory. The memory needed is a rough figure - the estimate on the Chat model tab is more accurate once downloaded.",
+      "ctx": ""
+    },
+    {
       "ko": "그래픽카드 선택이 맞지 않아 대화 엔진을 켜지 못했습니다 — '고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 '사용'에 체크한 그래픽카드를 확인하고, 바꿨다면 [설정 적용]을 누른 뒤 다시 시도해 보세요",
       "en": "The chat engine couldn't start because the graphics card selection doesn't fit - turn on 'Show advanced' and check which graphics cards are ticked 'Use' under 'Graphics card details' on the Chat model tab; if you change them, click [Apply settings] and try again",
       "ctx": ""
@@ -2148,6 +2158,11 @@
     {
       "ko": "그래픽카드를 찾지 못했습니다",
       "en": "No graphics card found",
+      "ctx": ""
+    },
+    {
+      "ko": "그래픽카드를 찾지 못했습니다 — 대화 모델 탭에서 외부 서비스를 쓸 수 있습니다",
+      "en": "No graphics card found - you can use an external service on the Chat model tab",
       "ctx": ""
     },
     {
@@ -4926,8 +4941,18 @@
       "ctx": ""
     },
     {
+      "ko": "아직 받을 수 있는 대화 모델이 없습니다 — 직접 구한 모델을 넣거나 외부 서비스를 쓸 수 있습니다",
+      "en": "No chat model can be downloaded yet - you can add a model you got yourself or use an external service",
+      "ctx": ""
+    },
+    {
       "ko": "아직 받을 수 있는 서버 릴리스가 없습니다",
       "en": "No server release is available yet",
+      "ctx": ""
+    },
+    {
+      "ko": "아직 받을 수 있는 캐릭터 말투(LoRA)가 없습니다 — 고르지 않으면 원래 말투로 대화합니다",
+      "en": "No character style (LoRA) can be downloaded yet - without one, the character talks in its original style",
       "ctx": ""
     },
     {
@@ -5588,6 +5613,11 @@
     {
       "ko": "이 컴퓨터에서는 받지 않습니다",
       "en": "Not downloaded on this computer",
+      "ctx": ""
+    },
+    {
+      "ko": "이 컴퓨터의 그래픽카드 메모리:",
+      "en": "Graphics memory on this computer:",
       "ctx": ""
     },
     {
@@ -6876,6 +6906,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터의 말투를 입히는 파일입니다. 받은 대화 모델과 같은 크기의 것을 받으세요 — 받은 뒤 대화 모델 탭의 '캐릭터 말투(LoRA)'에서 고릅니다.",
+      "en": "Files that give the character its way of talking. Download the one made for the same size as your chat model, then pick it under 'Character style (LoRA)' on the Chat model tab.",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터의 목소리를 만듭니다",
       "en": "Creates the character's voice",
       "ctx": ""
@@ -7443,6 +7478,11 @@
     {
       "ko": "함께 쓰이는 외부 라이브러리·모델은 각자의 라이선스(MIT · Apache-2.0 · BSD · GPL · LGPL · Gemma 이용약관 등)를 따릅니다.",
       "en": "The external libraries and models used alongside it follow their own licenses (MIT · Apache-2.0 · BSD · GPL · LGPL · Gemma Terms of Use, etc.).",
+      "ctx": ""
+    },
+    {
+      "ko": "합계 {0}",
+      "en": "total {0}",
       "ctx": ""
     },
     {

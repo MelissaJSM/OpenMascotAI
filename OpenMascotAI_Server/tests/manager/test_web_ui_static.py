@@ -3715,3 +3715,33 @@ def test_downloads_tab_plain_rows_subtabs_and_focus():
     for word in ("llama.cpp", "GptSoVits", "GPT-SoVITS", "FFmpeg", "Vulkan", "CUDA", "QAT", "ONNX", "Qwen"):
         assert not any(word in text for text in list(roles.values()) + [m[1] for m in models]), f"줄 이름·하는 일에 {word}"
     assert 'from "' not in cat, "catalog.js는 아무것도 import하지 않는다"
+
+
+def test_downloads_tab_engine_update_pc_memory_and_hints():
+    """다운로드 탭(스펙 2026-10-13 control-panel-ui §4-3) — 대화 엔진 줄의 '새 버전 있음 [업데이트]'는 서버 /api/state.llama_update(기동 점검이
+    찾은 최신 빌드와 설치 빌드를 비교 — 로그 경고 줄 대신이고 로그 줄은 고급에 그대로)를 따르고, 점검이 아직이면(checked false) 이 탭을 열 때
+    다시 읽는다(20초에 한 번까지, 늦게 온 옛 응답은 버린다). 대화 모델 하위 탭 맨 위에 이 컴퓨터의 그래픽카드 메모리(카드 이름은 data-user-text,
+    목록 구성이 같으면 다시 그리지 않는다), 받을 수 있는 모델·말투가 아직 없으면 길 안내(막다른 글 금지). 캐릭터 말투 안내는 "받은 대화 모델과
+    같은 크기의 것을 받으세요"(예전 "LLM 탭의 LoRA 드롭다운" 안내를 바꿨다)."""
+    lib = _read("tabs/library.js")
+    eng = _fn_body(lib, "function engineExtras(")
+    assert "state.llama_update" in eng and "update: Boolean(cuda ? upd.cuda : upd.vulkan)" in eng
+    assert 't("가장 새 빌드: {0}", upd.latest)' in eng
+    shown = lib[lib.index('window.addEventListener("oma:tab-shown"'):]
+    shown = shown[:shown.index("});")]
+    for needle in ('e.detail.tab === "library"', "!checked", "STATE_RETRY_MS", "refreshState()"):
+        assert needle in shown, f"탭을 열 때 다시 읽기: {needle} 누락"
+    ref = _fn_body(lib, "async function refreshState(")
+    assert "seq !== stateSeq" in ref and "stateReadAt = Date.now()" in ref
+    pc = _fn_body(lib, "function renderPcMemory(")
+    for needle in ("listSignature(list)", "if (sig === pcSig) return;", "name.dataset.userText", 't("합계 {0}"',
+                   't("그래픽카드 정보를 읽지 못했습니다 — 그래픽 드라이버를 확인하세요")', 't("(내장)")'):
+        assert needle in pc, f"renderPcMemory: {needle} 누락"
+    assert 'on("gpu", renderPcMemory)' in lib and "renderPcMemory(state.gpu)" in lib
+    for needle in ('id="lib-model-none" hidden', 'id="lib-lora-none" hidden', 'pageUrl("llm", language())', 't("방법 보기 ↗")',
+                   't("캐릭터의 말투를 입히는 파일입니다. 받은 대화 모델과 같은 크기의 것을 받으세요'):
+        assert needle in lib, f"library.js: {needle} 누락"
+    hints = _fn_body(lib, "function paintHints(")
+    assert ".available === false" in hints and "none(QAT_KEYS)" in hints
+    assert "if (before.available !== payload.available) paintHints();" in _fn_body(lib, "function onDownloadProgress(")
+    assert "LoRA 드롭다운" not in lib and "LLM 탭" not in lib
