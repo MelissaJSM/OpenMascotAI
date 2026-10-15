@@ -241,7 +241,8 @@ def test_home_web_strings_have_no_dev_terms():
 # 이름을 그대로 두고, 숨긴 값 알림(hidden_values.js — 통째로 검사)이 쉬운 이름으로 가리킨다. 고급 카드 모듈이라도 기본 화면에 글을 내는
 # 함수는 조각으로 본다 — 외부 서비스 모델 고르기의 묶음 머리(renderModelPick), 내장 그래픽만 있을 때 '대화 모델' 카드에 붙는 권유 줄
 # (llm/gpu.js renderIntegratedNote). 이름 붙인 문장 표(객체 상수 — 값마다 // loc-key)는 표째로 본다 — 사용자 정의 서비스의 연결 실패 문장.
-TAB_WEB_FILES = ("hidden_values.js", "tabs/llm/estimate.js", "tabs/llm/provider_mode.js", "tabs/llm/web_search.js",
+# 공용 상태어(service_state.js — 통째로)도 본다 — '듣기' 카드 상태 줄이 홈 부품 줄과 같은 쉬운 상태어를 기본 화면에 보인다(5a 최종 검토).
+TAB_WEB_FILES = ("hidden_values.js", "service_state.js", "tabs/llm/estimate.js", "tabs/llm/provider_mode.js", "tabs/llm/web_search.js",
                  "tabs/ttsfilter/preview.js", "tabs/ttsfilter/ref_audio.js", "tabs/ttsfilter/util.js")
 TAB_WEB_SLICES = (
     ("tabs/llm.js", 'id="llm-model-card"', 'id="llm-perf"'),

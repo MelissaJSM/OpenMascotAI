@@ -12,7 +12,8 @@
 //   · 연결 확인(POST /api/llm/test)은 폼의 프리셋·base_url + 저장된 키로 GET /models. 서비스나 주소를 바꾸면 앞 확인의 결과(결과 줄·
 //     '▸ 자세히'·모델 목록)를 지우고 아직 안 온 답은 요청 번호로 알아봐 버린다(resetCheck·testSeq) — 앞 서비스의 모델이 새 서비스 것처럼
 //     고르기 칸에 남아 저장되지 않게. 사용자 정의 서비스는 주소 칸이 기본 화면에 있어서 서버 실패 문장의 '고급 설정 보기를 켜고' 안내
-//     대신 웹 문장(CUSTOM_FAILURES)을 보이고, 서버 문장은 '▸ 자세히'에 둔다.
+//     대신 웹 문장(CUSTOM_FAILURES)을 보이고, 서버 문장은 '▸ 자세히'에 둔다. 확인하는 동안 [연결 확인]은 disabled가 아니라 바쁨(공용
+//     busy.js — 누른 키보드 사용자의 포커스가 남는다, 바쁜 동안의 누름은 무시).
 //   · 프리셋을 바꾸면 base_url 입력을 비운다(빈 값 = 그 서비스 기본 주소 — 안내 글은 서비스의 기본 주소, 사용자 정의는 예시) — 옛 주소에
 //     새 서비스의 키가 실리지 않게.
 //   · collect()는 순수 함수(폴링이 매초 부른다) — 네트워크·DOM 변경 없음.
@@ -25,10 +26,12 @@
 //     (plain reason + Details), model pick and a pricing note (the address field joins it for the custom service); advanced:
 //     service details (manual model ID, context size), prices, RealTalk cost guards and sampling cards with a reset button.
 //     Changing the service or address clears the last connection check and drops an answer that arrives late (request counter);
-//     a key save/delete answer that arrives after the service changed leaves the new service's key state alone.
+//     a key save/delete answer that arrives after the service changed leaves the new service's key state alone. While checking,
+//     the button is marked busy (shared busy.js — aria-disabled, never disabled, so keyboard focus stays) and presses are ignored.
 //     llm.js embeds html() and calls wire/apply/collect/collectSampling/numFields/showSaveProblems.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
+import { isBusy, setBusy } from "../../busy.js";
 import * as dirty from "../../dirty.js";
 import { fillMore, moreHtml } from "../../details.js";
 import { settingAttrs } from "../../levels.js";
@@ -320,7 +323,7 @@ function renderModelPick() {
 
 /**
  * [연결 확인] 결과를 지운다 — 결과 줄·'▸ 자세히'·받은 모델 목록을 비우고(고르기 칸은 지금 모델 하나로), 아직 안 온 앞 요청의 답은
- * 요청 번호를 올려 버리게 하고(testConnection이 번호를 비교한다), 기다리느라 잠겨 있던 [연결 확인]을 다시 연다. 서비스나 주소를 바꾼
+ * 요청 번호를 올려 버리게 하고(testConnection이 번호를 비교한다), 기다리느라 바쁨이던 [연결 확인]을 푼다. 서비스나 주소를 바꾼
  * 뒤에는 앞 서비스의 결과가 새 서비스 것처럼 남아 있으면 안 된다 — 다른 서비스의 모델이 고르기 칸에 떠서 저장될 수 있다.
  */
 function resetCheck() {
@@ -333,7 +336,7 @@ function resetCheck() {
   }
   fillMore("api-test-more", []);
   const btn = document.getElementById("api-test");
-  if (btn) btn.disabled = false;
+  setBusy(btn, false);
   renderModelPick();
 }
 
@@ -414,14 +417,16 @@ async function deleteKey() {
  * (error_code별 error — Core/manager/routes/llm_api.py)만 보이고 서비스 원문(tech)은 '▸ 자세히'에. 요청 자체가 실패하면 쉬운
  * 한 줄과 '▸ 자세히'의 사유. 사용자 정의 서비스는 서버 문장의 '고급 설정 보기' 안내가 맞지 않는 분류만 CUSTOM_FAILURES 문장으로
  * 보이고 서버 문장은 '▸ 자세히'에 둔다. 답을 기다리는 사이 서비스·주소를 바꿨으면(resetCheck가 요청 번호를 올렸다) 그 답은 버린다 —
- * 앞 서비스의 결과 줄·모델 목록이 새 서비스 것처럼 보이면 안 된다.
+ * 앞 서비스의 결과 줄·모델 목록이 새 서비스 것처럼 보이면 안 된다. 기다리는 동안 버튼은 disabled가 아니라 바쁨(공용 busy.js — aria-disabled +
+ * .is-busy)이라 Enter로 누른 키보드 사용자의 포커스가 버튼에 남고, 바쁜 동안의 누름은 무시한다(5a 최종 검토).
  */
 async function testConnection() {
   const status = document.getElementById("api-test-status");
   const btn = document.getElementById("api-test");
+  if (isBusy(btn)) return;                 // 확인 중의 누름(Enter·Space 포함)은 무시한다 — 요청이 겹치지 않게
   const preset = document.getElementById("api-preset").value;
   const seq = ++testSeq;
-  btn.disabled = true;
+  setBusy(btn, true);
   status.className = "muted";
   status.textContent = t("확인 중…");
   fillMore("api-test-more", []);
@@ -451,7 +456,7 @@ async function testConnection() {
     status.textContent = t("실패: {0}", err && err.network ? tErr(err) : t("연결 확인을 마치지 못했습니다"));
     fillMore("api-test-more", [tErr(err)]);
   } finally {
-    if (seq === testSeq) btn.disabled = false;     // 버려진 요청은 단추를 건드리지 않는다(resetCheck가 이미 열었고, 새 요청이 잠갔을 수 있다)
+    if (seq === testSeq) setBusy(btn, false);      // 버려진 요청은 단추를 건드리지 않는다(resetCheck가 이미 풀었고, 새 요청이 바쁨으로 뒀을 수 있다)
   }
 }
 

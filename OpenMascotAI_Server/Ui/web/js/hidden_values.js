@@ -27,12 +27,12 @@ import { isAdvanced } from "./view.js";
 import { t } from "./i18n.js";
 
 // 고급 설정 키 → 알림에 쓰는 쉬운 이름(원문 — 모듈 최상위 상수는 번역 표가 로드되기 전에 평가된다, 쓰는 곳에서 t()).
-// 컨텍스트 크기는 이 컴퓨터·외부 서비스 화면 모두 '대화 길이'다(외부 서비스 쪽은 '외부 서비스 주소'처럼 그 접두어를 붙인다 — 예전
-// '대화 기억 길이'는 '기억' 탭과 헷갈렸다).
+// 컨텍스트 크기는 이 컴퓨터·외부 서비스 화면 모두 '대화 길이'다(외부 서비스 쪽은 '외부 서비스 주소'처럼 그 접두어를 붙인다). 이름에
+// '기억'은 쓰지 않는다 — '기억' 탭과 헷갈린다(예전 '대화 기억 길이'·'대화 기억 압축' → '대화 길이'·'대화 캐시 압축').
 export const NOTICE_NAMES = {
   CONTEXT: "대화 길이", // loc-key
   CPU_THREADS: "CPU 스레드 수", // loc-key
-  CACHE_QUANT: "대화 기억 압축", // loc-key
+  CACHE_QUANT: "대화 캐시 압축", // loc-key
   GPU_LAYERS: "그래픽카드에 올릴 층 수", // loc-key
   MTP_ENABLED: "빠른 생성", // loc-key
   SWA_FULL: "답 시작 지연 줄이기", // loc-key

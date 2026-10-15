@@ -2761,11 +2761,6 @@
       "ctx": ""
     },
     {
-      "ko": "대화 기억 압축",
-      "en": "Chat memory compression",
-      "ctx": ""
-    },
-    {
       "ko": "대화 길이",
       "en": "Chat length",
       "ctx": ""
@@ -3023,6 +3018,11 @@
     {
       "ko": "대화 전환 요청 실패: {0}",
       "en": "Switch request failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 캐시 압축",
+      "en": "Chat cache compression",
       "ctx": ""
     },
     {

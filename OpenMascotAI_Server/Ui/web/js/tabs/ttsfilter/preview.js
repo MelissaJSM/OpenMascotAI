@@ -20,6 +20,7 @@
 //     preview sentence, the chosen TTS language and the current speed; plays the wav, blocks overlapping previews and shows the
 //     server's plain-language refusal. The 0.8–1.3 speed slider mirrors a number field validated like the server rule.
 // ──────────────────────────────────────────────────────────────────────────────
+import { setBusy } from "../../busy.js";
 import { fetchFile } from "../../download.js";
 import { settingAttrs } from "../../levels.js";
 import { notify } from "../../notice.js";
@@ -31,9 +32,9 @@ import { t, tErr } from "../../i18n.js";
 const SPEED = { key: "TTS_SPEED", id: "tf-speed-value", label: "말 속도", min: 0.8, max: 1.3, step: 0.05, def: 1.0 }; // loc-key
 
 // 겹치는 미리듣기를 막는 두 표시 — 요청 중(requesting)은 요청 수명에 묶여 응답이 끝날 때만 풀리고, 재생 중(playing)은 재생기의
-// 재생·멈춤·끝·오류를 따른다. 둘 중 하나라도 켜져 있으면 모든 [미리 듣기]를 '바쁨'(aria-disabled)으로 둔다 — 요청을 기다리는 동안
-// 재생기로 옛 소리를 틀었다 멈춰도 요청 중 표시는 그대로라 새 요청이 겹치지 않는다(검토 W3 #4). disabled가 아니라 aria-disabled인 까닭:
-// 방금 누른 버튼이 disabled가 되면 키보드 사용자의 포커스가 body로 떨어진다(바쁜 동안의 누름은 playPreview가 무시한다).
+// 재생·멈춤·끝·오류를 따른다. 둘 중 하나라도 켜져 있으면 모든 [미리 듣기]를 '바쁨'(공용 busy.js setBusy — aria-disabled + .is-busy)으로
+// 둔다 — 요청을 기다리는 동안 재생기로 옛 소리를 틀었다 멈춰도 요청 중 표시는 그대로라 새 요청이 겹치지 않는다(검토 W3 #4). disabled가
+// 아닌 까닭: 방금 누른 버튼이 disabled가 되면 키보드 사용자의 포커스가 body로 떨어진다(바쁜 동안의 누름은 playPreview가 무시한다).
 let requesting = false;
 let playing = false;
 let audioUrl = "";           // 지금 <audio>에 물린 객체 URL — 새 소리를 받으면 놓는다
@@ -116,15 +117,12 @@ function setPlaying(on) {
   refreshButtons();
 }
 
-/** 모든 [미리 듣기]를 요청 중이거나 재생 중이면 '바쁨'(aria-disabled — style.css가 흐리게)으로 두고, 둘 다 아니면 푼다. 겹치는 요청은
- *  playPreview가 막는다(바쁜 동안의 누름은 무시). disabled는 쓰지 않는다 — 방금 누른 버튼이 disabled가 되면 키보드 사용자의 포커스가
- *  body로 떨어져, 요청·재생이 끝난 뒤에도 Tab을 처음부터 다시 눌러야 한다. */
+/** 모든 [미리 듣기]를 요청 중이거나 재생 중이면 '바쁨'(busy.js setBusy — aria-disabled + .is-busy, style.css가 흐리게)으로 두고, 둘 다
+ *  아니면 푼다. 겹치는 요청은 playPreview가 막는다(바쁜 동안의 누름은 무시). disabled는 쓰지 않는다 — 방금 누른 버튼이 disabled가 되면
+ *  키보드 사용자의 포커스가 body로 떨어져, 요청·재생이 끝난 뒤에도 Tab을 처음부터 다시 눌러야 한다. */
 function refreshButtons() {
   const busy = requesting || playing;
-  for (const b of document.querySelectorAll(".tf-ref-preview")) {
-    if (busy) b.setAttribute("aria-disabled", "true");
-    else b.removeAttribute("aria-disabled");
-  }
+  for (const b of document.querySelectorAll(".tf-ref-preview")) setBusy(b, busy);
 }
 
 /** 상태 줄 한 줄(css: muted·log-warning·log-error 등). */

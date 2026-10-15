@@ -26,7 +26,7 @@
 //   · 정확한 모델(1.7B) 다운로드: POST /api/downloads/Asr17/start — 진행/완료/실패는
 //     ws "download_progress"(key="Asr17")가 소유한다 (library 탭과 같은 계약). [정확한 모델 받기]와 상태 줄은 음성 인식을 끄면
 //     잠기는 모델 목록 밖 자기 줄에 둔다(꺼 둔 채로도 받을 수 있게 — 다운로드 탭에는 이 항목이 없다). 받는 중에는 disabled가 아니라
-//     aria-disabled(style.css가 흐리게) — 방금 누른 키보드 사용자의 포커스가 남고, 바쁜 동안의 누름은 무시한다.
+//     공용 busy.js setBusy(aria-disabled + .is-busy — style.css가 흐리게) — 방금 누른 키보드 사용자의 포커스가 남고, 바쁜 동안의 누름은 무시한다.
 //   · 저사양 프리셋(4차 §2) — 대화 모델 탭 맨 위 카드의 [저사양](tabs/llm/provider_mode.js)이 쏘는 window 이벤트 oma:apply-low-vram-preset를 받아
 //     음성인식을 끈다(detail.dryRun이면 세기만, detail.changed에 누적). 저장은 "설정 적용" 흐름.
 //     실제 적용이면 직전 값을 detail.prev.ASR_ENABLED에 남기고, 원래대로(§2-4)는 oma:apply-vram-restore의
@@ -34,10 +34,11 @@
 // EN: Speech-recognition part of the voice & listening tab (#asr-root) — basic: the "Listening" card (on/off, status, how to
 //     talk from the character app); advanced: the details card (model size, accurate-model download, graphics card).
 //     The status line uses the same plain words as the home parts row (service_state.partState), the download button sits outside the
-//     locked model list and goes aria-disabled while busy.
+//     locked model list and is marked busy (shared busy.js — aria-disabled, never disabled) while a download runs.
 //     main.js calls init/applyConfig/collectConfig/onSaved; state arrives over ws status / gpu / download_progress.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
+import { setBusy } from "../busy.js";
 import { CLIENT_SCREENS, wordScreens } from "../client_screens.js";
 import { on } from "../ws.js";
 import { cardNumbers, gpuLabel, listSignature, numberTag, usageText } from "../gpu_util.js";
@@ -61,7 +62,7 @@ let listSig = "";               // 지금 그려진 목록의 서명 — 틱마�
 let selectedId;                 // 선택된 gpu_id (없으면 undefined) — 행을 다시 만들 때 되살린다
 let savedAsrOn;                 // 저장된 설정의 음성 인식 사용(모르면 undefined — 켜져 있는 것으로 본다) — 상태 줄의 '사용 안 함' 판정(홈 부품 줄과 같다)
 let lastStatus = null;          // 마지막으로 받은 상태 스냅샷 — 저장된 사용 여부가 바뀌면 상태 줄을 다시 쓴다
-let downloadBusy = false;       // [정확한 모델 받기]가 요청 중이거나 받는 중이다 — 누름을 무시한다(aria-disabled)
+let downloadBusy = false;       // [정확한 모델 받기]가 요청 중이거나 받는 중이다 — 누름을 무시한다(버튼은 busy.js 바쁨)
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
 /** 탭 DOM을 조립하고 ws 이벤트·저사양 프리셋 이벤트를 배선한다. main.js가 부팅 때 한 번 부른다(state = /api/state 스냅샷). */
@@ -180,14 +181,11 @@ function updateAsrUiState() {
 }
 
 // ── 정확한 모델(1.7B) 선택 다운로드 ──────────────────────────────────────────
-/** [정확한 모델 받기]를 '바쁨'(요청 중·받는 중)으로 두거나 푼다 — disabled가 아니라 aria-disabled라 방금 누른 키보드 사용자의 포커스가
- *  그대로 남는다(disabled가 되면 포커스가 body로 떨어진다). 모양은 style.css가 흐리게 하고, 바쁜 동안의 누름은 onDownloadStart가 무시한다. */
+/** [정확한 모델 받기]를 '바쁨'(요청 중·받는 중)으로 두거나 푼다 — 공용 busy.js setBusy(disabled가 아니라 aria-disabled + .is-busy)라 방금
+ *  누른 키보드 사용자의 포커스가 그대로 남는다(disabled가 되면 포커스가 body로 떨어진다). 바쁜 동안의 누름은 onDownloadStart가 무시한다. */
 function setDownloadBusy(busy) {
   downloadBusy = busy;
-  const button = document.getElementById("asr-dl-start");
-  if (!button) return;
-  if (busy) button.setAttribute("aria-disabled", "true");
-  else button.removeAttribute("aria-disabled");
+  setBusy(document.getElementById("asr-dl-start"), busy);
 }
 
 /** [정확한 모델 받기] 클릭 — POST /api/downloads/Asr17/start. 이후 표시는 download_progress가 잇는다. 요청 중이거나 받는 중이면 무시한다. */
@@ -228,7 +226,7 @@ function applyDownloadState(p) {
   const payload = p || {};
 
   button.disabled = Boolean(payload.disabled);       // 이 OS에서 받을 수 없는 항목만 진짜 disabled(눌러 볼 일이 없다)
-  setDownloadBusy(Boolean(payload.running));         // 받는 중은 aria-disabled — 방금 누른 키보드 사용자의 포커스를 지킨다
+  setDownloadBusy(Boolean(payload.running));         // 받는 중은 바쁨(aria-disabled) — 방금 누른 키보드 사용자의 포커스를 지킨다
   label.textContent = payload.status_text
     ? tMsg(payload, "status_text") + (payload.running ? ` (${payload.pct || 0}%)` : "")
     : t("상태: 대기");

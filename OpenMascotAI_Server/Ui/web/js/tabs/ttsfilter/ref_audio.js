@@ -10,7 +10,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { pickFile } from "../../filepicker.js";
-import { basename, dirOf } from "../llm/model_paths.js";
+import { basename, dirOf } from "../../paths.js";
 import { notify } from "../../notice.js";
 import { appendLog } from "../logs.js";
 import * as preview from "./preview.js";

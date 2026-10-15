@@ -3,7 +3,7 @@
    외부 폰트·CDN 없이 동작한다(오프라인 필수). 시스템 폰트 스택만 사용.
    색상은 CSS 변수 한 곳에서만 정의하고, 컴포넌트는 변수만 참조한다.
    Ui/web/css/style.css — index.html이 유일하게 로드하는 스타일시트. 구역 순서: 팔레트 → 레이아웃(사이드바·하단 묶음·탭) →
-   공통 컴포넌트(카드·버튼·폼·진행 바) → 탭별 요소('기록·진단' GPU 사용량·로그 창·DB 그리드·상태색) → 모달·파일 선택기 →
+   공통 컴포넌트(카드·버튼·바쁜 버튼 .is-busy·폼·진행 바) → 탭별 요소('기록·진단' GPU 사용량·로그 창·DB 그리드·상태색) → 모달·파일 선택기 →
    스크롤바 → 연결 끊김 배너·실패 카드·안내 카드 → 사이드바 배너 → '기록·진단' 서버 상태 카드·다운로드 탭 실패 행·세그먼트 토글·
    API 사용량 카드·대화 모델 '그래픽카드 세부' 카드별 메모리 예상 줄 → 사이드바 결과 알림·숫자 칸 사유·카드 아래 쉬운 설명 줄·
    다운로드 탭 배지·홈('처음 설정'·상태 카드·'문제' 카드·'▸ 자세히') →
@@ -324,9 +324,15 @@ button {
   cursor: pointer;
   transition: background .12s ease, border-color .12s ease;
 }
-button:hover:not(:disabled) { background: var(--panel-hi); border-color: #3a4150; }
-button:active:not(:disabled) { background: #1b1e25; }
+/* 올리고 누를 때의 반응 — 꺼진 버튼과 바쁜 버튼(.is-busy)은 뺀다(:not(…, …)의 무게는 가장 무거운 하나라 예전 :not(:disabled)와 같다) */
+button:hover:not(:disabled, .is-busy) { background: var(--panel-hi); border-color: #3a4150; }
+button:active:not(:disabled, .is-busy) { background: #1b1e25; }
 button:disabled { opacity: .45; cursor: default; }
+/* 바쁜 버튼(js/busy.js setBusy — [미리 듣기]·[정확한 모델 받기]·[연결 확인]): disabled가 아니라 aria-disabled + .is-busy라 방금 누른 키보드
+   사용자의 포커스가 그대로 남는다(바쁜 동안의 누름은 부르는 쪽이 무시한다). 모양만 disabled처럼 흐리게 하고 '일하는 중' 커서, 올리고 눌러도
+   바뀌지 않는다(위 반응 규칙이 뺀다 — 강조·위험 버튼도 제 색 그대로). 포커스 테두리는 아래 공통 규칙 그대로. .is-busy에만 건다 — 알림의 글자
+   버튼(js/notice.js)도 aria-disabled를 쓰지만 뜻이 달라(누를 곳이 아님) button[aria-disabled] 전체 규칙은 두지 않는다 */
+.is-busy { opacity: .45; cursor: progress; }
 button:focus-visible,
 input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline: 2px solid var(--accent);
@@ -339,7 +345,7 @@ button.accent {
   color: #0d1220;
   font-weight: 600;
 }
-button.accent:hover:not(:disabled) { background: #6a9dff; border-color: #6a9dff; }
+button.accent:hover:not(:disabled, .is-busy) { background: #6a9dff; border-color: #6a9dff; }
 
 button.danger {
   background: var(--err);
@@ -347,7 +353,7 @@ button.danger {
   color: #1a0c0c;
   font-weight: 600;
 }
-button.danger:hover:not(:disabled) { background: #ee7a76; border-color: #ee7a76; }
+button.danger:hover:not(:disabled, .is-busy) { background: #ee7a76; border-color: #ee7a76; }
 
 /* 설정 적용 버튼 — 미적용 변경 강조 (스펙 2026-09-07 apply-dirty-indicator §3-2).
    배경은 accent 그대로, 밝은 테두리 + 느린 펄스만 얹는다. disabled면 main.js가 클래스를 뗀다. */
@@ -910,19 +916,6 @@ details.fold > summary::-webkit-details-marker { display: none; }
 details.fold > summary::before { content: "▸"; content: "▸" / ""; display: inline-block; width: 1.1em; }
 details.fold[open] > summary::before { content: "▾"; content: "▾" / ""; }
 details.fold > fieldset { margin-top: 8px; }
-
-/* 요청·재생 중인 [미리 듣기](tabs/ttsfilter/preview.js refreshButtons) — disabled가 아니라 aria-disabled라 방금 누른 키보드 사용자의 포커스가
-   그대로 남는다(바쁜 동안의 누름은 playPreview가 무시한다). 모양만 disabled처럼 흐리게 하고, 올려도 바뀌지 않으며 '일하는 중' 커서 */
-.tf-ref-preview[aria-disabled="true"] { opacity: .45; cursor: progress; }
-.tf-ref-preview[aria-disabled="true"]:hover { background: var(--panel-2); border-color: var(--border); }
-.tf-ref-preview[aria-disabled="true"]:active { background: var(--panel-2); }
-
-/* 받는 중인 [정확한 모델 받기](tabs/asr.js setDownloadBusy) — [미리 듣기]와 같은 방식: disabled가 아니라 aria-disabled라 방금 누른 키보드
-   사용자의 포커스가 그대로 남는다(바쁜 동안의 누름은 onDownloadStart가 무시한다). 이 버튼에만 건다 — 알림의 글자 버튼(js/notice.js)도
-   aria-disabled를 쓰지만 뜻이 달라 button[aria-disabled] 전체 규칙은 두지 않는다 */
-#asr-dl-start[aria-disabled="true"] { opacity: .45; cursor: progress; }
-#asr-dl-start[aria-disabled="true"]:hover { background: var(--panel-2); border-color: var(--border); }
-#asr-dl-start[aria-disabled="true"]:active { background: var(--panel-2); }
 
 /* 숨긴 값 알림(js/hidden_values.js — 스펙 2026-10-13 control-panel-ui §7): 고급 칸에 기본값과 다른 값이 숨어 있으면 탭 맨 아래 한 줄 */
 .hidden-values { margin-top: 12px; padding: 8px 12px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }

@@ -257,13 +257,20 @@ def test_llm_tab_uses_model_dropdowns_and_has_no_path_pickers():
     assert 'id="llm-model-open"' in sel and "/api/models/open-folder" in sel
 
 
-def test_model_paths_module_keeps_only_path_utils():
-    """model_paths.js는 참조 음성 탭이 쓰는 경로 유틸만 남긴다 — 라디오·자동 선택 헬퍼 잔재 금지."""
-    src = _read("tabs/llm/model_paths.js")
+def test_path_utils_module_is_shared_and_keeps_only_path_utils():
+    """경로 유틸(basename·dirOf)은 공용 모듈 js/paths.js에 있고 그것만 남긴다 — 라디오·자동 선택 헬퍼 잔재 금지. 예전에는 대화 모델 탭의
+    tabs/llm/model_paths.js였고 목소리 탭(ttsfilter/ref_audio.js)이 다른 탭 모듈을 가져다 썼다 — 탭 모듈끼리는 서로 import하지 않는다(5a 최종 검토)."""
+    src = _read("paths.js")
     for needle in ("export function basename", "export function dirOf"):
         assert needle in src
     for needle in ("setModelPath", "applyAutoSelect", "syncStockModeControls", "setMtpEnabled", "appendLog"):
         assert needle not in src, f"{needle} 잔재"
+    assert "import " not in src, "paths.js는 아무것도 import하지 않는다"
+    assert not os.path.exists(os.path.join(WEB, "tabs", "llm", "model_paths.js")), "옛 자리(대화 모델 탭 모듈)에 남기지 않는다"
+    ref = _read("tabs/ttsfilter/ref_audio.js")
+    assert 'import { basename, dirOf } from "../../paths.js";' in ref
+    sources = re.findall(r'^import [^;]* from "([^"]+)";', ref, re.M)
+    assert sources and not [s for s in sources if s.startswith("../llm/")], f"목소리 탭이 대화 모델 탭 모듈을 import한다 — {sources}"
 
 
 def test_memory_tab_contract():
@@ -3065,7 +3072,7 @@ def test_error_colour_has_aa_text_contrast_on_the_panel_surfaces():
         assert _contrast_ratio(palette["err"], palette[surface]) >= 4.5, f"--err가 --{surface} 위에서 4.5:1 미만"
     danger = re.search(r"button\.danger\s*\{([^}]*)\}", css).group(1)
     text = re.search(r"color:\s*(#[0-9a-fA-F]{6})", danger).group(1)
-    hover = re.search(r"button\.danger:hover:not\(:disabled\)\s*\{\s*background:\s*(#[0-9a-fA-F]{6})", css).group(1)
+    hover = re.search(r"button\.danger:hover:not\(:disabled(?:, \.is-busy)?\)\s*\{\s*background:\s*(#[0-9a-fA-F]{6})", css).group(1)
     for fill in (palette["err"], hover):
         assert _contrast_ratio(text, fill) >= 4.5, f"[프로그램 종료] 글자 {text}가 {fill} 위에서 4.5:1 미만"
     assert css.count("--err:") == 1, "팔레트 값은 한 곳에서만 정의한다"
@@ -3260,17 +3267,23 @@ def test_external_service_view_basic_card_and_advanced_cards():
                    'fillMore("api-test-more", [tErr(err)])'):
         assert needle in test, f"testConnection: {needle} 누락"
     # 늦게 온 답은 버린다 — 요청 번호는 요청 때 올리고(서비스·주소를 바꾸면 resetCheck도 올린다), 답이 왔을 때 번호가 달라졌으면 성공·실패 어느
-    # 쪽도 화면을 건드리지 않는다. 단추는 번호가 같을 때만 연다(버려진 요청이 새 요청의 잠금을 풀지 않게).
-    assert test.index("const seq = ++testSeq;") < test.index("btn.disabled = true;") < test.index("await api.post(") < test.index("if (seq !== testSeq) return;"), \
-        "testConnection: 요청 번호는 요청 전에 올리고, 답을 받은 직후 비교한다"
+    # 쪽도 화면을 건드리지 않는다. 단추는 번호가 같을 때만 연다(버려진 요청이 새 요청의 바쁨을 풀지 않게).
+    # 5a 최종 검토 — 기다리는 동안 단추는 disabled가 아니라 바쁨(공용 busy.js setBusy — aria-disabled + .is-busy): Enter로 누른 키보드 사용자의
+    # 포커스가 단추에 남는다. 바쁜 동안의 누름은 번호를 올리기 전에 무시한다(요청이 겹치지 않게)
+    assert 'import { isBusy, setBusy } from "../../busy.js";' in api
+    assert (test.index("if (isBusy(btn)) return;") < test.index("const seq = ++testSeq;") < test.index("setBusy(btn, true);")
+            < test.index("await api.post(") < test.index("if (seq !== testSeq) return;")), \
+        "testConnection: 바쁘면 무시하고, 요청 번호는 요청 전에 올리고, 답을 받은 직후 비교한다"
     assert test.count("if (seq !== testSeq) return;") == 2 and test.index("} catch (err) {") < test.rindex("if (seq !== testSeq) return;"), \
         "testConnection: 성공 갈래와 실패(catch) 갈래 모두 번호를 비교한다"
-    assert "if (seq === testSeq) btn.disabled = false;" in test[test.index("} finally {"):], "testConnection: 단추는 번호가 같을 때만 연다"
+    assert "if (seq === testSeq) setBusy(btn, false);" in test[test.index("} finally {"):], "testConnection: 단추는 번호가 같을 때만 연다"
+    assert ".disabled" not in test, "testConnection: disabled는 방금 누른 단추의 포커스를 body로 떨어뜨린다 — 바쁨(aria-disabled)만"
     assert "let testSeq = 0;" in api
     reset = _fn_body(api, "function resetCheck(")
     for needle in ("testSeq += 1;", "modelList = [];", 'status.className = "muted";', 'status.textContent = "";', 'fillMore("api-test-more", []);',
-                   "btn.disabled = false;", "renderModelPick();"):
+                   "setBusy(btn, false);", "renderModelPick();"):
         assert needle in reset, f"resetCheck: {needle} 누락"
+    assert ".disabled" not in reset
     wire = _fn_body(api, "export async function wire(")
     change = wire[wire.index('sel.addEventListener("change"'):wire.index('document.getElementById("api-base-url").addEventListener("input", resetCheck);')]
     assert "resetCheck();" in change and "modelList = [];" not in change, "서비스를 바꾸면 앞 [연결 확인] 결과를 지운다"
@@ -3376,17 +3389,19 @@ def test_voice_card_basic_and_advanced_cards():
 
 
 def test_voice_card_review_followups():
-    """5a Task 7 품질 검토 — ① [미리 듣기]는 요청·재생 중에도 disabled가 아니라 aria-disabled(+ 흐린 모양)라 방금 누른 키보드 사용자의 포커스가
-    body로 떨어지지 않는다 ② 서버 거절 안내의 [ ]는 버튼([설정 적용])만 — '예'는 선택지라 따옴표 ③ 외부 서비스 안내는 그래픽카드 메모리를
+    """5a Task 7 품질 검토 — ① [미리 듣기]는 요청·재생 중에도 disabled가 아니라 aria-disabled(+ 흐린 모양 — 5a 최종 검토부터 공용 busy.js·.is-busy)라
+    방금 누른 키보드 사용자의 포커스가 body로 떨어지지 않는다 ② 서버 거절 안내의 [ ]는 버튼([설정 적용])만 — '예'는 선택지라 따옴표 ③ 외부 서비스 안내는 그래픽카드 메모리를
     아끼는 길로 대화 모델 탭의 [저사양]을 가리킨다 ④ 목소리가 꺼진 채 저사양을 실제로 적용하면 기억한 처리 장치만 조용히 CPU로(저장값 0·세는 수·
     직전 값은 그대로) ⑤ 말 속도 슬라이더는 "1.00배"로 읽힌다 ⑥ 접기 삼각형은 대체 글 문법을 모르는 엔진용 앞줄을 둔다(details.more처럼)
     ⑦ 문구·낡은 주석·안 쓰는 도우미 ⑧ 기본 목소리 파일 칸의 풍선은 파일 이름만(5a 마무리)."""
     pv = _read("tabs/ttsfilter/preview.js")
     refresh = _fn_body(pv, "function refreshButtons(")
-    assert 'setAttribute("aria-disabled", "true")' in refresh and 'removeAttribute("aria-disabled")' in refresh
+    # 바쁨은 공용 도우미(busy.js setBusy — aria-disabled + .is-busy, 모양은 style.css의 .is-busy 한 규칙 — 5a 최종 검토)
+    assert 'import { setBusy } from "../../busy.js";' in pv and "setBusy(b, busy)" in refresh
     assert ".disabled" not in refresh and 'setAttribute("disabled"' not in refresh, "disabled는 방금 누른 버튼의 포커스를 body로 떨어뜨린다"
     css = _read_css("style.css")
-    assert '.tf-ref-preview[aria-disabled="true"] { opacity: .45;' in css, "disabled처럼 흐리게(포커스는 그대로)"
+    assert ".is-busy { opacity: .45; cursor: progress; }" in css and ".tf-ref-preview[aria-disabled" not in css, \
+        "disabled처럼 흐리게(포커스는 그대로) — 버튼마다 따로 두던 규칙 대신 공용 .is-busy"
     assert 'details.fold > summary::before { content: "▸"; content: "▸" / ""; display' in css
     assert 'details.fold[open] > summary::before { content: "▾"; content: "▾" / ""; }' in css
     # 서버 거절 안내 — 대괄호는 버튼 이름에만('예'는 선택지)
@@ -3493,23 +3508,25 @@ def test_listen_card_basic_and_advanced_details():
 
 def test_listen_card_review_followups():
     """5a Task 8 품질 검토 — ① [정확한 모델 받기]·상태 줄은 잠기는 모델 목록 밖이라 음성 인식이 꺼져 있어도 누를 수 있다(경고가 "받으세요"라 해 놓고
-    못 누르는 막다른 상태 방지 — 바로 위 테스트가 자리를 본다) ② 받는 중·요청 중에는 disabled가 아니라 aria-disabled(+ 이 버튼에만 거는 흐린 모양)라
-    방금 누른 키보드 사용자의 포커스가 남고 바쁜 동안의 누름은 무시한다 ③ 듣기 카드 상태 줄은 홈 부품 줄과 같은 쉬운 상태어 — 판정을 공용
+    못 누르는 막다른 상태 방지 — 바로 위 테스트가 자리를 본다) ② 받는 중·요청 중에는 disabled가 아니라 aria-disabled(+ 흐린 모양 — 5a 최종 검토부터
+    공용 busy.js·.is-busy)라 방금 누른 키보드 사용자의 포커스가 남고 바쁜 동안의 누름은 무시한다 ③ 듣기 카드 상태 줄은 홈 부품 줄과 같은 쉬운 상태어 — 판정을 공용
     service_state.partState 한 곳에 두고 두 화면이 쓰며, 음성 인식을 저장에서 껐으면 서버가 꺼져 있어도 '사용 안 함'(저장된 값은 applyConfig로 받고
     저장에 성공하면 onSaved가 맞춘다) ④ 문구 — 영어 경고 "(if you turn it on like this, …)", 상태 줄 띄어쓰기 한 가지('상태: …'), 그래픽카드 칸 이름표."""
     asr = _read("tabs/asr.js")
-    # ② 바쁨 = aria-disabled. 요청 중에도 받는 중에도 disabled를 쓰지 않는다(진짜 disabled는 이 OS에서 못 받는 항목뿐)
+    # ② 바쁨 = aria-disabled(5a 최종 검토부터 공용 busy.js setBusy — .is-busy). 요청 중에도 받는 중에도 disabled를 쓰지 않는다(진짜 disabled는
+    # 이 OS에서 못 받는 항목뿐)
     busy = _fn_body(asr, "function setDownloadBusy(")
-    assert 'setAttribute("aria-disabled", "true")' in busy and 'removeAttribute("aria-disabled")' in busy and ".disabled" not in busy
+    assert 'import { setBusy } from "../busy.js";' in asr and 'setBusy(document.getElementById("asr-dl-start"), busy);' in busy and ".disabled" not in busy
     click = _fn_body(asr, "async function onDownloadStart(")
     assert click.index("if (downloadBusy) return;") < click.index("setDownloadBusy(true);"), "바쁜 동안의 누름은 무시"
     assert "setDownloadBusy(false);" in click and ".disabled" not in click, "실패하면 바쁨을 풀고, 스스로 disabled가 되지 않는다"
     shown = _fn_body(asr, "function applyDownloadState(")
     assert "button.disabled = Boolean(payload.disabled);" in shown and "setDownloadBusy(Boolean(payload.running));" in shown
     css = _read_css("style.css")
-    assert '#asr-dl-start[aria-disabled="true"] { opacity: .45;' in css, "disabled처럼 흐리게(포커스는 그대로)"
+    assert ".is-busy { opacity: .45; cursor: progress; }" in css and "#asr-dl-start[aria-disabled" not in css, \
+        "disabled처럼 흐리게(포커스는 그대로) — 버튼마다 따로 두던 규칙 대신 공용 .is-busy"
     rules = re.sub(r"/\*.*?\*/", "", css, flags=re.S)                  # 주석 속 말은 규칙이 아니다
-    assert not re.search(r"(^|[\s,}])button\[aria-disabled", rules), "알림의 글자 버튼(notice.js)도 aria-disabled라 전체 규칙은 두지 않는다 — 이 버튼에만"
+    assert not re.search(r"(^|[\s,}])button\[aria-disabled", rules), "알림의 글자 버튼(notice.js)도 aria-disabled라 전체 규칙은 두지 않는다 — .is-busy에만"
     # ③ 상태 줄 — 홈과 같은 판정(공용 partState), 저장된 켜짐/꺼짐 추적
     state = _read("service_state.js")
     part = _fn_body(state, "export function partState(")
@@ -3534,6 +3551,46 @@ def test_listen_card_review_followups():
     warn = "정확한 음성 인식 모델이 아직 설치되지 않았습니다 — '고급 설정 보기'를 켜고 '음성 인식 세부'에서 받거나 기본 모델로 바꾸세요(이대로 켜면 서버가 시작되지 않습니다)"
     assert en[warn].endswith("(if you turn it on like this, the server won't start)"), en[warn]
     assert en["음성 인식에 쓸 그래픽카드"] == "Graphics card for speech recognition" and en["목소리에 쓸 그래픽카드"] == "Graphics card for the voice"
+
+
+def test_busy_buttons_share_one_helper_and_keep_focus():
+    """바쁜 버튼 공용 도우미(5a 최종 검토) — js/busy.js setBusy(btn, on)·isBusy(btn). 바쁨은 aria-disabled="true" + .is-busy이고 disabled는
+    건드리지 않는다(방금 누른 버튼이 disabled가 되면 키보드 사용자의 포커스가 body로 떨어진다). 모양은 style.css의 .is-busy 한 규칙(흐리게 .45 ·
+    '일하는 중' 커서)이고, 올리고 누를 때의 공통 반응 규칙은 .is-busy를 뺀다(강조·위험 버튼도 제 색 그대로), 포커스 테두리 규칙은 그대로다.
+    버튼마다 두던 [aria-disabled] 규칙은 없고 button[aria-disabled] 전체 규칙도 없다 — 알림의 글자 버튼(notice.js)은 aria-disabled를 다른 뜻(누를
+    곳이 아님)으로 쓰고 이 도우미를 쓰지 않는다. [미리 듣기]·[정확한 모델 받기]·[연결 확인]이 이 도우미를 쓰고, 바쁜 동안의 누름은 무시한다."""
+    busy = _read("busy.js")
+    assert "import " not in busy, "busy.js는 아무것도 import하지 않는다"
+    set_busy = _fn_body(busy, "export function setBusy(")
+    for needle in ("if (!btn) return;", 'btn.classList.toggle("is-busy", Boolean(on));', 'if (on) btn.setAttribute("aria-disabled", "true");',
+                   'else btn.removeAttribute("aria-disabled");'):
+        assert needle in set_busy, f"setBusy: {needle} 누락"
+    assert ".disabled" not in busy and 'setAttribute("disabled"' not in busy, "바쁨은 disabled가 아니다"
+    assert 'return Boolean(btn) && btn.classList.contains("is-busy");' in _fn_body(busy, "export function isBusy(")
+    # 부르는 곳 — 세 버튼 모두 도우미로(손으로 aria-disabled를 다는 곳이 남지 않게), 바쁜 동안의 누름은 무시
+    callers = {"tabs/ttsfilter/preview.js": ("../../busy.js", "if (requesting || playing) return;"),
+               "tabs/asr.js": ("../busy.js", "if (downloadBusy) return;"),
+               "tabs/llm/api_view.js": ("../../busy.js", "if (isBusy(btn)) return;")}
+    for rel, (path, ignore) in callers.items():
+        src = _read(rel)
+        assert re.search(r'^import \{[^}]*\bsetBusy\b[^}]*\} from "%s";' % re.escape(path), src, re.M), f"{rel}: busy.js를 import하지 않는다"
+        code = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", "", src)
+        assert "aria-disabled" not in code, f"{rel}: aria-disabled를 손으로 단다 — setBusy로"
+        assert ignore in code, f"{rel}: 바쁜 동안의 누름을 무시하는 검사 누락"
+    # notice.js는 다른 뜻의 aria-disabled(누를 곳이 아닌 글) — 도우미도 .is-busy도 쓰지 않는다
+    notice = _read("notice.js")
+    assert 'p.text.setAttribute("aria-disabled", "true");' in notice and "is-busy" not in notice and "busy.js" not in notice
+    # 모양 — .is-busy 한 규칙(흐리게·커서, 테두리·누름 막기 없음), 공통 반응 규칙은 .is-busy를 빼고, 포커스 테두리는 바쁜 버튼에도 그대로
+    css = _read_css("style.css")
+    rules = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    own = re.findall(r"^\.is-busy\b[^{]*\{([^}]*)\}", rules, re.M)
+    assert own == [" opacity: .45; cursor: progress; "], f".is-busy 자체를 꾸미는 규칙은 하나 — {own}"
+    for sel in ("button:hover", "button:active", "button.accent:hover", "button.danger:hover"):
+        assert f"{sel}:not(:disabled, .is-busy) {{" in rules, f"{sel}: 바쁜 버튼은 올리고 눌러도 반응하지 않는다"
+    assert not re.search(r"(^|[\s,}])button:(hover|active):not\(:disabled\)", rules), "바쁜 버튼을 빼지 않은 반응 규칙이 남았다"
+    assert "[aria-disabled" not in rules, "버튼마다 두던 aria-disabled 모양 규칙 대신 .is-busy"
+    focus = re.search(r"^button:focus-visible,[^{]*\{([^}]*)\}", rules, re.M)
+    assert focus and "outline: 2px solid var(--accent)" in focus.group(1), "포커스 테두리 규칙은 바쁜 버튼도 빼지 않는다"
 
 
 # 칸이 없는 고급 키 — 데이터 탭의 표에서만 고친다(받는 주소·포트, 리얼톡 조정값, 음성 인식 포트 — levels.js 주석과 같다)
@@ -3596,10 +3653,12 @@ def test_hidden_values_notice_names_every_advanced_field():
     compared = marked - set(config_service.DEFAULTS_IGNORE)
     assert set(names) == compared, f"알림 이름 — 빠짐: {sorted(compared - set(names))}, 칸 없는 이름: {sorted(set(names) - compared)}"
     # 이름 다듬기(5a Task 9 품질 검토) — 컨텍스트 크기는 두 화면 모두 '대화 길이'(외부 서비스 쪽은 접두어 — '기억' 탭과 헷갈리던 '대화 기억 길이'가
-    # 아니다), SWA는 하는 일로
+    # 아니다), SWA는 하는 일로. 5a 최종 검토: 캐시 양자화도 '기억' 대신 '캐시'(사용자를 대신해 정함) — 알림 이름에는 '기억'을 쓰지 않는다
     assert names["CONTEXT"] == "대화 길이" and names["API_CONTEXT_TOKENS"] == "외부 서비스 대화 길이", names
     assert names["SWA_FULL"] == "답 시작 지연 줄이기", names["SWA_FULL"]
+    assert names["CACHE_QUANT"] == "대화 캐시 압축" and not [n for n in names.values() if "기억" in n], names
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
         en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
     assert en["답 시작 지연 줄이기"] == "Shorter wait before replies" and en["감정 분석 처리 장치"] == "Emotion analysis device"
     assert en["대화 길이"] == "Chat length" and en["외부 서비스 대화 길이"].endswith("chat length")
+    assert en["대화 캐시 압축"] == "Chat cache compression" and not [n for n in names.values() if "memory" in en[n].lower()]
