@@ -8,7 +8,7 @@
 //     파라미터 카드. 칸마다 levels.js settingAttrs로 설정 키 표시를 단다(숨긴 값 알림·칸까지 옮기기).
 //   · 맨 위 안내 카드(#api-setup-note)는 모델 없이 처음 외부 서비스로 바꿀 때만 보인다(보고서 U6 — main.js가 켜고 llm.js가 끈다).
 //   · 키 저장/삭제는 설정 적용과 별개로 즉시(PUT/DELETE /api/llm/api-key). 폼에는 키가 남지 않는다([설정 적용] 때 함께 저장하는
-//     방식은 스펙 §5-2 — 저장 방식 단계).
+//     방식은 스펙 §5-2 — 저장 방식 단계). 답을 기다리는 사이 서비스를 바꿨으면 그 답은 지금 서비스의 키 상태에 달지 않는다(stillPreset).
 //   · 연결 확인(POST /api/llm/test)은 폼의 프리셋·base_url + 저장된 키로 GET /models. 서비스나 주소를 바꾸면 앞 확인의 결과(결과 줄·
 //     '▸ 자세히'·모델 목록)를 지우고 아직 안 온 답은 요청 번호로 알아봐 버린다(resetCheck·testSeq) — 앞 서비스의 모델이 새 서비스 것처럼
 //     고르기 칸에 남아 저장되지 않게. 사용자 정의 서비스는 주소 칸이 기본 화면에 있어서 서버 실패 문장의 '고급 설정 보기를 켜고' 안내
@@ -24,7 +24,8 @@
 // EN: External-service (API) view of the chat-model tab — basic: one card with service, key page link, API key, connection check
 //     (plain reason + Details), model pick and a pricing note (the address field joins it for the custom service); advanced:
 //     service details (manual model ID, context size), prices, RealTalk cost guards and sampling cards with a reset button.
-//     Changing the service or address clears the last connection check and drops an answer that arrives late (request counter).
+//     Changing the service or address clears the last connection check and drops an answer that arrives late (request counter);
+//     a key save/delete answer that arrives after the service changed leaves the new service's key state alone.
 //     llm.js embeds html() and calls wire/apply/collect/collectSampling/numFields/showSaveProblems.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
@@ -310,7 +311,7 @@ function renderModelPick() {
     if (!current) opts.push(optionEl("", t(PICK_MODEL), true));
     else if (!modelList.includes(current)) opts.push(optionEl(current, current));
     opts.push(optionEl("", chat.length ? t("— 대화용 모델 —") : t("— 모델 —"), true), ...chat.map((m) => optionEl(m, m)));
-    if (chat.length && rest.length) opts.push(optionEl("", t("— 그 외(임베딩·음성·이미지 등) —"), true));
+    if (chat.length && rest.length) opts.push(optionEl("", t("— 그 외(대화용이 아닌 모델) —"), true));
     opts.push(...rest.map((m) => optionEl(m, m)));
   }
   pick.replaceChildren(...opts);
@@ -374,7 +375,15 @@ async function refreshKeyHint() {
   } catch (_) { /* 힌트는 덤이다 */ }
 }
 
-/** [키 저장] — PUT /api/llm/api-key로 키를 즉시 저장하고 입력칸을 비운다(설정 적용과 무관). */
+/** 키 저장·삭제를 보낸 서비스(preset)가 아직 지금 서비스인가 — 답을 기다리는 사이 서비스를 바꿨으면 그 답(저장됨 힌트·[삭제] 활성)은
+ *  앞 서비스의 것이라 지금 서비스의 키 칸에 달면 안 된다(서비스를 바꿀 때 힌트는 이미 새 서비스 기준으로 다시 읽었다 — refreshKeyHint).
+ *  [연결 확인]의 요청 번호(testSeq)와 같은 목적이고, 보낸 서비스를 기억해 비교한다 — 바꿨다가 같은 서비스로 돌아왔으면 그 답이 맞다. */
+function stillPreset(preset) {
+  return document.getElementById("api-preset").value === preset;
+}
+
+/** [키 저장] — PUT /api/llm/api-key로 키를 즉시 저장하고 입력칸을 비운다(설정 적용과 무관). 기다리는 사이 서비스를 바꿨으면 키는 보낸
+ *  서비스에 저장됐다고 알리기만 하고 지금 서비스의 키 상태는 건드리지 않는다(stillPreset). 입력칸은 보낸 키 그대로일 때만 비운다. */
 async function saveKey() {
   const preset = document.getElementById("api-preset").value;
   const input = document.getElementById("api-key");
@@ -382,19 +391,20 @@ async function saveKey() {
   if (!key) { log(t("API 키를 넣은 뒤 [키 저장]을 누르세요"), "log-warning"); return; }
   try {
     const r = await api.put("/api/llm/api-key", { preset, key });
-    input.value = "";
-    setKeyState(true, r.hint);
+    if (input.value.trim() === key) input.value = "";        // 기다리는 사이 새로 넣은 키는 지우지 않는다
+    if (stillPreset(preset)) setKeyState(true, r.hint);
     log(t("{0} 키를 저장했습니다 ({1}) — 다시 시작하지 않아도 다음 대화부터 씁니다", presetName(preset), r.hint ?? ""), "log-success");
   } catch (err) { log(t("API 키를 저장하지 못했습니다: {0}", tErr(err)), "log-error"); }
 }
 
-/** [삭제] — confirm 뒤 DELETE /api/llm/api-key로 현재 프리셋의 저장 키를 지운다. */
+/** [삭제] — confirm 뒤 DELETE /api/llm/api-key로 현재 프리셋의 저장 키를 지운다. 기다리는 사이 서비스를 바꿨으면 지금 서비스의 키 상태는
+ *  건드리지 않는다(stillPreset — [키 저장]과 같은 규칙). */
 async function deleteKey() {
   const preset = document.getElementById("api-preset").value;
   if (!window.confirm(t("{0} 서비스의 저장된 API 키를 삭제할까요?", presetName(preset)))) return;
   try {
     await api.del(`/api/llm/api-key?preset=${encodeURIComponent(preset)}`);
-    setKeyState(false, "");
+    if (stillPreset(preset)) setKeyState(false, "");
     log(t("{0} 키를 지웠습니다", presetName(preset)), "log-success");
   } catch (err) { log(t("API 키를 지우지 못했습니다: {0}", tErr(err)), "log-error"); }
 }

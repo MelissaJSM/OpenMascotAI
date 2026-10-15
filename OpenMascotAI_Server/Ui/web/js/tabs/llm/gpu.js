@@ -26,8 +26,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { appendLog } from "../logs.js";
 import { notify } from "../../notice.js";
-import { gpuLabel, listSignature, usageText } from "../../gpu_util.js";
-import { LEVEL_WORDS, PART_KEYS, PART_NAMES, cardNumbers, estimateHead, estimateLevel, gb, numberTag } from "./estimate.js";
+import { cardNumbers, gpuLabel, listSignature, numberTag, usageText } from "../../gpu_util.js";
+import { LEVEL_WORDS, PART_KEYS, PART_NAMES, estimateHead, estimateLevel, gb } from "./estimate.js";
 import { t, tMsg } from "../../i18n.js";
 
 const NVIDIA_VENDOR_ID = 0x10DE;

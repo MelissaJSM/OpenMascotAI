@@ -6,8 +6,8 @@
 //     항목 이름에는 쉬운 말만, 서버 사유(코어·mmproj 파일 없음)는 그 항목의 풍선 도움말과 고급 화면 요약 줄의 '고를 수 없는 폴더'
 //     목록에(renderSummary). 목록이 비면 안내 항목 하나를 골라 둔다(비활성 항목뿐이면 브라우저가 아무것도 고르지 않아 빈 칸이 된다).
 //   · 캐릭터 말투(LoRA) 드롭다운: 선택한 폴더 안의 *lora*.gguf + "없음 (원래 말투)"(= 순정, LORA_PATH 빈 값). 다운로드 탭에서 받은
-//     파일은 캐릭터 이름, 직접 넣은 파일은 확장자를 뺀 이름(js/lora_names.js), 원래 파일 이름은 풍선 도움말. 두 드롭다운의 항목 글은
-//     폴더·파일 이름(사용자 데이터 — data-user-text, 기본 화면 글 검사에서 빠진다).
+//     파일은 캐릭터 이름, 직접 넣은 파일은 확장자를 뺀 이름(js/lora_names.js), 원래 파일 이름은 풍선 도움말 — 한 목록에 같은 이름이 둘
+//     이상이면 이름 뒤 괄호에 파일 이름. 두 드롭다운의 항목 글은 폴더·파일 이름(사용자 데이터 — data-user-text, 기본 화면 글 검사에서 빠진다).
 //   · MTP 라디오('빠른 생성'): 폴더에 MTP GGUF가 없으면 비활성 + 아니오. 라디오 HTML(mtpHtml)은 llm.js가 고급 '성능·메모리' 카드에 둔다.
 //   · 요약 줄("코어: … · mmproj ✓ · MTP ✓"와 고를 수 없는 폴더·사유)은 고급 화면에만(data-level="advanced"). 합친 모델 줄(mergeHtml)은
 //     llm.js가 고급 '그래픽카드 세부' 카드의 분할 방식 아래에 둔다(분할 방식이 텐서 병렬이거나 합친 모델 파일이 있거나 만드는 중일 때
@@ -23,12 +23,14 @@
 //   · 합친 모델 줄(스펙 2026-10-10 lora-merge §2): 캐릭터 말투(LoRA)를 고르면 텐서 병렬용 합친 모델 상태(GET /api/llm/lora-merge/status)와
 //     [합친 모델 만들기]·[다시 만들기]/[취소]/[합친 모델 삭제]가 고급 '그래픽카드 세부' 카드의 감싼 칸(#llm-merge-wrap — 보일지는 llm.js가
 //     정한다) 안에 보인다. 진행은 ws "lora_merge"로 받고, 상태가 바뀔 때마다 oma:lora-merge-changed를 쏴 llm.js가 분할 방식 옆 경고(합치기
-//     상태별 할 일)와 감싼 칸을 다시 그린다(mergeState — state·running·blocked, loraSelected).
+//     상태별 할 일)와 감싼 칸을 다시 그린다(mergeState — state·running·blocked, loraSelected). 분할 방식은 llm.js가 알려 준다(setSplitMode) —
+//     레이어 분할은 합친 모델을 쓰지 않으므로 낡거나 손상된 합친 모델에도 다시 만들라고 하지 않고 [합친 모델 삭제]로 지우는 길만 보인다.
 // EN: Model/LoRA dropdowns and the MTP ("fast generation") radio for the chat-model tab — loads GET /api/models/llm, defers
 //     applyConfig until the list arrives, and falls back to the last saved selection in collect(). Also owns the "merged
 //     model" line (status/start/cancel/delete of /api/llm/lora-merge, ws "lora_merge" progress) that llm.js places in the
-//     advanced graphics-card card. llm.js calls html/mtpHtml/mergeHtml/wire/refresh/applySelection/collect/markSaved/
-//     mergeState/loraSelected.
+//     advanced graphics-card card (with layer split a stale/broken merged file only offers deleting it). Repeated
+//     character-style names in one list get the file name in brackets. llm.js calls html/mtpHtml/mergeHtml/wire/refresh/
+//     applySelection/collect/markSaved/mergeState/loraSelected/setSplitMode.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { on } from "../../ws.js";
@@ -56,6 +58,7 @@ let entries = [];        // 목록 응답 항목(외부 항목이 있으면 맨 
 let mergeInfo = null;    // 현재 선택(모델+LoRA)의 합친 모델 상태 {state, running, ...} — llm.js가 mergeState()로 읽는다
 let mergeData = null;    // 마지막 GET /api/llm/lora-merge/status 응답(ws 진행 틱이 job만 바꿔 다시 그린다)
 let mergeSeq = 0;        // 상태 조회 일련번호 — 늦게 온 옛 응답이 새 선택의 줄을 덮지 않게 한다
+let splitMode = "layer"; // 다중 GPU 분할 방식(llm.js updateBackendControls가 setSplitMode로 알린다) — 합친 모델은 텐서 병렬에서만 쓴다
 let loaded = false;      // 첫 목록 도착 여부
 let pending = null;      // 목록 도착 전에 온 applyConfig 값
 let inflight = 0;        // 조회 일련번호 — 늦게 온 옛 응답이 새 목록을 덮지 않게 한다
@@ -157,6 +160,17 @@ export function mergeState() {
   return mergeInfo;
 }
 
+/** 모듈 계약(llm.js updateBackendControls) — 지금 분할 방식("layer"·"tensor")을 알린다. 바뀌었고 캐릭터 말투(LoRA)를 골랐으면 합친 모델
+ *  상태를 다시 읽어 줄을 그린다(레이어 분할에서는 낡거나 손상된 합친 모델에 다시 만들라고 하지 않는다 — renderMerge). 앞 응답을 다시 쓰지
+ *  않고 다시 읽는다 — 조회 실패 뒤나 선택을 바꾼 직후의 앞 응답은 지금 선택의 것이 아닐 수 있다. 같은 값이면 아무것도 하지 않는다 — 줄을
+ *  그리면 oma:lora-merge-changed가 나가 llm.js가 이 함수를 또 부르므로, 바뀔 때만 움직여야 되돌아 부르기가 멈춘다. */
+export function setSplitMode(mode) {
+  const next = mode === "tensor" ? "tensor" : "layer";
+  if (next === splitMode) return;
+  splitMode = next;
+  if (mergeQuery()) refreshMergeStatus();
+}
+
 /** 상태 조회·시작에 쓰는 (폴더, 코어 파일, LoRA) — 선택이 성립하지 않거나 LoRA가 (없음)이면 null. */
 function mergeQuery() {
   const e = currentEntry();
@@ -204,7 +218,8 @@ async function refreshMergeStatus() {
   renderMerge(data, data.job);
 }
 
-/** 상태 줄·버튼을 그린다 — 진행 중(job이 이 선택의 것)이면 진행률, 아니면 파일 상태(ok/stale/broken/missing). */
+/** 상태 줄·버튼을 그린다 — 진행 중(job이 이 선택의 것)이면 진행률, 아니면 파일 상태(ok/stale/broken/missing). 레이어 분할에서 낡거나
+ *  손상된 합친 모델은 쓰지 않는 파일이라 다시 만들라고 하지 않고(크기·K-양자 안내도 없이) [합친 모델 삭제]로 지우는 길만 보인다. */
 function renderMerge(data, job) {
   const q = mergeQuery();
   const row = document.getElementById("llm-lora-merge-row");
@@ -217,12 +232,16 @@ function renderMerge(data, job) {
   const mine = jobMatches(job, q);
   const running = Boolean(mine && job.running);
   const state = running ? "running" : (data.state || "missing");
+  const unused = !running && splitMode !== "tensor" && (state === "stale" || state === "broken");   // 레이어 분할 — 쓰지 않는 합친 모델
   let text = "";
   let showStart = false, showDelete = false;
   if (running) {
     text = t("합친 모델 만드는 중 {0}% — {1}", job.pct, tMsg(job, "status_text"));
   } else if (state === "ok") {
     text = t("텐서 병렬용 합친 모델 있음 ({0})", data.size_text || "");
+    showDelete = true;
+  } else if (unused) {
+    text = t("합친 모델은 레이어 분할에서는 쓰지 않습니다 — 필요 없으면 [합친 모델 삭제]로 지우세요");
     showDelete = true;
   } else if (state === "stale") {
     text = t("합친 모델이 지금 모델·LoRA와 다릅니다 — 다시 만드세요 (예상 {0})", data.estimate_text || "-");
@@ -236,7 +255,7 @@ function renderMerge(data, job) {
     text = t("텐서 병렬용 합친 모델 없음 — 텐서 병렬을 쓰려면 만드세요 (예상 {0})", data.estimate_text || "-");
     showStart = true;
   }
-  if (!running && state !== "ok" && Number(data.upgraded) > 0) {
+  if (!running && !unused && state !== "ok" && Number(data.upgraded) > 0) {
     text += " " + t("(K-양자 텐서 {0}개는 Q8_0으로 올라가 조금 커집니다)", data.upgraded);
   }
   if (!running && mine && job.error_code && job.error_code !== "cancelled") {
@@ -442,12 +461,16 @@ function renderLoraOptions(entry, keepLora) {
   const wanted = keepLora !== undefined ? keepLora : (sel.value || last.LORA_PATH);
   sel.textContent = "";
   sel.add(new Option(t(NONE_TEXT), ""));
-  for (const l of (entry && entry.loras) || []) {
-    // 받은 것은 캐릭터 이름, 직접 넣은 것은 확장자를 뺀 파일 이름(js/lora_names.js) — 원래 파일 이름은 풍선 도움말
-    const opt = new Option(loraLabel(l.path) || l.name, l.path);
+  // 받은 것은 캐릭터 이름, 직접 넣은 것은 확장자를 뺀 파일 이름(js/lora_names.js) — 원래 파일 이름은 풍선 도움말. 한 목록에 같은 이름이
+  // 둘 이상이면(받은 루시아 + 직접 넣은 '루시아.lora.gguf', 크기가 다른 루시아 둘) 이름 뒤 괄호에 파일 이름을 붙여 가른다
+  const loras = (entry && entry.loras) || [];
+  const names = loras.map((l) => loraLabel(l.path) || l.name);
+  loras.forEach((l, i) => {
+    const repeated = names.indexOf(names[i]) !== names.lastIndexOf(names[i]);
+    const opt = new Option(repeated ? `${names[i]} (${l.name})` : names[i], l.path);
     opt.title = l.name;
     sel.add(opt);
-  }
+  });
   // 이전 선택(또는 저장값)이 새 목록에 있으면 유지. 경로가 통째로 달라도(폴더 이동) 파일명이 같으면 같은 LoRA로 본다.
   /** 정규화 경로의 파일명 부분. */
   const base = (p) => normPath(p).split("\\").pop();

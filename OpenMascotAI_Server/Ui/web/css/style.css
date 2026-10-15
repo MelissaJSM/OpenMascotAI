@@ -4,8 +4,9 @@
    색상은 CSS 변수 한 곳에서만 정의하고, 컴포넌트는 변수만 참조한다.
    Ui/web/css/style.css — index.html이 유일하게 로드하는 스타일시트. 구역 순서: 팔레트 → 레이아웃(사이드바·하단 묶음·탭) →
    공통 컴포넌트(카드·버튼·폼·진행 바) → 탭별 요소('기록·진단' GPU 사용량·로그 창·DB 그리드·상태색) → 모달·파일 선택기 →
-   스크롤바 → 연결 끊김 배너·실패 카드·안내 카드 → 사이드바 배너 → 모니터링/라이브러리 탭 전용·세그먼트 토글·API 사용량 카드·
-   LLM 예상 VRAM → 사이드바 결과 알림·숫자 칸 사유·LLM 고급 설정·라이브러리 배지·홈('처음 설정'·상태 카드·'문제' 카드·'▸ 자세히') →
+   스크롤바 → 연결 끊김 배너·실패 카드·안내 카드 → 사이드바 배너 → '기록·진단' 서버 상태 카드·다운로드 탭 실패 행·세그먼트 토글·
+   API 사용량 카드·대화 모델 '그래픽카드 세부' 카드별 메모리 예상 줄 → 사이드바 결과 알림·숫자 칸 사유·카드 아래 쉬운 설명 줄·
+   다운로드 탭 배지·홈('처음 설정'·상태 카드·'문제' 카드·'▸ 자세히') →
    W3 서버 기능 화면(바로 적용 배지·대화 상자·진단 묶음 미리보기·자동 시작·접속 토큰·캐릭터 프로필·대화 내보내기·미리 듣기) →
    탭별 기본 화면 5a(대화 모델 메모리 예상·바로 가기 칸 강조·목소리 접기·숨긴 값 알림).
    문자열 값(content: 등)에 한국어를 넣지 않는다(i18n 게이트).
@@ -619,7 +620,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 .lamp { white-space: nowrap; }
 .lamp-word { color: var(--muted); font-size: 12px; }
 
-/* ── 탭: 라이브러리 — 실패 행(tabs/library.js, 보고서 U12) ───────────────── */
+/* ── 탭: 다운로드 — 실패 행(tabs/library.js, 보고서 U12) ───────────────── */
 .card.lib-row-error { border-color: var(--err); }
 
 /* ── 세그먼트 토글·저사양 묶음·API 사용량 카드(tabs/llm/provider_mode.js·tabs/logs/usage.js) ── */
@@ -647,8 +648,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 #mon-usage tr.mon-usage-total { font-weight: 600; border-top: 1px solid var(--border); }
 #mon-usage-guard { margin-top: 8px; }
 
-/* ── 탭: LLM — GPU 카드 예상 VRAM 줄(tabs/llm/gpu.js) ─────────────────── */
-/* LLM 탭 GPU 카드 — 슬롯 아래 예상 VRAM 줄(스펙 2026-09-10 4차 §3-4). 왼쪽 여백 = GPU 아이콘 26px + 행 gap */
+/* ── 탭: 대화 모델 — '그래픽카드 세부' 카드별 메모리 예상 줄(tabs/llm/gpu.js) ─────────────────── */
+/* 고급 '그래픽카드 세부' 카드 — 카드 줄 아래 메모리 예상 줄(스펙 2026-09-10 4차 §3-4). 왼쪽 여백 = 그래픽카드 아이콘 26px + 행 gap */
 .gpu-est { font-size: 12px; margin: 2px 0 6px calc(26px + var(--gap)); min-height: 1em; }
 .gpu-est:empty { display: none; }
 .gpu-est + .row { margin-top: 8px; }        /* .row + .row 간격이 est 줄 삽입으로 끊기지 않게 */
@@ -708,7 +709,7 @@ input[type="number"].bad { border-color: var(--err); }
 /* ── 카드 아래 쉬운 설명 한 줄(보고서 U9) — 대화 모델 탭의 예전 '고급 설정' 접기는 '고급 설정 보기' 카드로 바뀌었다 ─────────────── */
 .card-note { margin-top: 8px; font-size: 12px; color: var(--muted); }
 
-/* ── 탭: 라이브러리 — 설치됨 배지·용량(tabs/library.js, 보고서 U5) ───────────────── */
+/* ── 탭: 다운로드 — 설치됨 배지·용량(tabs/library.js, 보고서 U5) ───────────────── */
 .lib-badge {
   padding: 1px 8px;
   border-radius: 10px;
@@ -925,4 +926,5 @@ details.fold > fieldset { margin-top: 8px; }
 
 /* 숨긴 값 알림(js/hidden_values.js — 스펙 2026-10-13 control-panel-ui §7): 고급 칸에 기본값과 다른 값이 숨어 있으면 탭 맨 아래 한 줄 */
 .hidden-values { margin-top: 12px; padding: 8px 12px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
-.hidden-values > span { flex: 1 1 auto; }
+/* 알림 글은 남은 폭을 차지하고 그 안에서 줄을 바꾼다(기준 폭 0·최소 폭 0) — 바뀐 값 이름이 길어도 [보기]가 아래 줄로 밀리지 않고 글 옆에 남는다 */
+.hidden-values > span { flex: 1 1 0; min-width: 0; }

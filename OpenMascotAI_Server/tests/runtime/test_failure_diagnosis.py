@@ -619,11 +619,12 @@ def test_advice_that_changes_chat_model_settings_says_apply_then_start():
     """[시작]은 저장된 설정으로 서버를 켠다 — 대화 모델 탭의 칸을 바꾸거나 고르라는 해결은 [설정 적용]까지 말한다(바꾸기만 하고 다시
     켜면 같은 실패가 되풀이된다 — 5a Task 1 품질 검토·홈 최종 후속 검토). 해결(advice)이 대화 모델 탭을 가리키면 '[설정 적용]을 누른 뒤
     서버를 다시 켜'가 들어 있다(합친 모델을 만드는 길은 다 만들어지면 그대로 켜면 되지만, 함께 말하는 설정 바꾸기 길에 그 단계를 둔다).
-    MTP 기술 안내('▸ 자세히')는 칸 이름(빠른 생성(MTP))과 할 일로 말한다."""
+    API 키 안내는 뺀다 — 키는 [설정 적용]이 아니라 키 칸 옆 [키 저장]으로 저장한다(컨셉 오류 문구 검사와 같은 예외 —
+    tests/manager/test_concept_gen.py). MTP 기술 안내('▸ 자세히')는 칸 이름(빠른 생성(MTP))과 할 일로 말한다."""
     checked = set()
     for d in _every_diagnosis():
         advice = str(d.advice)
-        if "대화 모델 탭" in advice:
+        if "대화 모델 탭" in advice and "API 키" not in advice:
             checked.add(d.code)
             assert "[설정 적용]을 누른 뒤 서버를 다시 켜" in advice, f"{d.code}: [설정 적용] 단계가 없다 — {advice}"
     assert {"mtp_failed", "split_unsupported", "tensor_parallel_failed", "engine_assert", "engine_aborted", "nvidia_driver_old",
@@ -634,10 +635,16 @@ def test_advice_that_changes_chat_model_settings_says_apply_then_start():
 
 
 def test_speech_recognition_launch_advice_offers_turning_it_off():
-    """음성 인식 엔진·모델을 준비하지 못하면 받는 길과 함께 '음성 인식을 안 쓰면 끄기'도 알려 준다(둘 다 목소리·듣기 탭)."""
+    """음성 인식 엔진·모델을 준비하지 못하면 받는 길과 함께 '음성 인식을 안 쓰면 끄기'도 알려 준다(둘 다 목소리·듣기 탭). 정확한 모델을 받는
+    곳은 그 탭의 고급 카드 '음성 인식 세부'라 가는 길('고급 설정 보기'를 켜고)과 카드 이름을 함께 말한다 — 그 카드가 탭에 정말 있다(5a 마무리)."""
     for d in (fd.asr_engine_unavailable("x"), fd.asr_model_missing("C:/m.gguf")):
         assert "음성 인식을 쓰지 않는다면 목소리·듣기 탭에서 끄세요" in d.advice
     assert "음성 인식도 이 엔진을 씁니다" in fd.asr_engine_unavailable("x").advice
+    advice = str(fd.asr_model_missing("C:/m.gguf").advice)
+    assert "정확한 모델을 골랐다면 '고급 설정 보기'를 켜고 목소리·듣기 탭의 '음성 인식 세부'에서 그 모델을 받으세요" in advice, advice
+    asr = (REPO_DIR / "OpenMascotAI_Server" / "Ui" / "web" / "js" / "tabs" / "asr.js").read_text(encoding="utf-8")
+    card = asr[asr.index('<div class="card" id="asr-detail-card" data-level="advanced">'):]
+    assert card.index('<h3>${t("음성 인식 세부")}</h3>') < card.index('t("정확한 모델 받기")'), "'음성 인식 세부'는 정확한 모델을 받는 고급 카드"
 
 
 def test_bracketed_button_names_exist_in_the_web_ui():

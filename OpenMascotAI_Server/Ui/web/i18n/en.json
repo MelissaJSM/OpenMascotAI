@@ -1666,8 +1666,8 @@
       "ctx": ""
     },
     {
-      "ko": "— 그 외(임베딩·음성·이미지 등) —",
-      "en": "- Other (embedding, audio, image, etc.) -",
+      "ko": "— 그 외(대화용이 아닌 모델) —",
+      "en": "- Other (non-chat models) -",
       "ctx": ""
     },
     {
@@ -1777,7 +1777,7 @@
     },
     {
       "ko": "감정 분석 처리 장치",
-      "en": "Emotion analysis runs on",
+      "en": "Emotion analysis device",
       "ctx": ""
     },
     {
@@ -2601,8 +2601,8 @@
       "ctx": ""
     },
     {
-      "ko": "다운로드 탭의 필수 파일에서 음성 인식 모델을 받으세요. 정확한 모델을 골랐다면 '고급 설정 보기'를 켜고 목소리·듣기 탭에서 그 모델을 받으세요. 음성 인식을 쓰지 않는다면 목소리·듣기 탭에서 끄세요",
-      "en": "Download the speech recognition model under Required files in the Downloads tab. If you chose the accurate model, turn on 'Show advanced' and download it on the Voice & listening tab. If you don't use speech recognition, turn it off on the Voice & listening tab",
+      "ko": "다운로드 탭의 필수 파일에서 음성 인식 모델을 받으세요. 정확한 모델을 골랐다면 '고급 설정 보기'를 켜고 목소리·듣기 탭의 '음성 인식 세부'에서 그 모델을 받으세요. 음성 인식을 쓰지 않는다면 목소리·듣기 탭에서 끄세요",
+      "en": "Download the speech recognition model under Required files in the Downloads tab. If you chose the accurate model, turn on 'Show advanced' and download it in 'Speech recognition details' on the Voice & listening tab. If you don't use speech recognition, turn it off on the Voice & listening tab",
       "ctx": ""
     },
     {
@@ -2658,6 +2658,11 @@
     {
       "ko": "닫기",
       "en": "Close",
+      "ctx": ""
+    },
+    {
+      "ko": "답 시작 지연 줄이기",
+      "en": "Shorter wait before replies",
       "ctx": ""
     },
     {
@@ -2756,13 +2761,13 @@
       "ctx": ""
     },
     {
-      "ko": "대화 기억 길이",
-      "en": "Chat memory length",
+      "ko": "대화 기억 압축",
+      "en": "Chat memory compression",
       "ctx": ""
     },
     {
-      "ko": "대화 기억 압축",
-      "en": "Chat memory compression",
+      "ko": "대화 길이",
+      "en": "Chat length",
       "ctx": ""
     },
     {
@@ -6511,11 +6516,6 @@
       "ctx": ""
     },
     {
-      "ko": "첫 응답 빨리 받기",
-      "en": "Faster first reply",
-      "ctx": ""
-    },
-    {
       "ko": "초기화 범위는 extracted 또는 user여야 합니다",
       "en": "Reset scope must be extracted or user",
       "ctx": ""
@@ -7373,6 +7373,11 @@
     {
       "ko": "합친 모델 파일을 지웁니다. 텐서 병렬을 쓰지 않으면 필요 없는 파일입니다.",
       "en": "Deletes the merged model file. It is not needed unless you use tensor parallel.",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델은 레이어 분할에서는 쓰지 않습니다 — 필요 없으면 [합친 모델 삭제]로 지우세요",
+      "en": "Layer split does not use the merged model - if you don't need it, delete it with [Delete merged model]",
       "ctx": ""
     },
     {

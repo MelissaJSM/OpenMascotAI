@@ -10,8 +10,9 @@
 // 줄 자리(#llm-est-lines)는 role="status" — 화면 읽기 프로그램이 바뀔 때만 읽어 주도록 보이는 글이 같으면 다시 그리지 않는다(서명). 부품 합계·
 // 비고·'▸ 자세히'는 그 밖에 둔다. 내장 그래픽만 있을 때의 외부 서비스 권유 줄(#llm-gpu-igpu-note — llm/gpu.js가 채운다)도 이 묶음에 둔다.
 // 고급 '그래픽카드 세부' 카드의 카드별 예상 줄(llm/gpu.js renderEstimate)은 같은 이름표(PART_NAMES·LEVEL_WORDS)를 쓴다. 조회·디바운스는 llm.js가 한다.
+// 카드 번호(cardNumbers·numberTag)는 공용 gpu_util.js에 있다 — 목소리·듣기 탭의 그래픽카드 줄도 같은 번호를 쓴다.
 // 부르는 곳: tabs/llm.js(html을 '대화 모델' 카드에 넣고 응답마다 render(data, GPU 목록), 요청 실패면 renderError),
-//           tabs/llm/gpu.js(부품 이름표·gb·estimateHead·estimateLevel, 카드 번호 cardNumbers·numberTag).
+//           tabs/llm/gpu.js(부품 이름표·gb·estimateHead·estimateLevel).
 // EN: Plain-language graphics-memory estimate on the chat-model card — "estimated used / total GB — level word" per loaded card
 //     (prefixed with the card name once more than one card is installed — the name only, plus "(integrated)" for integrated
 //     graphics, no memory size — and numbered "#1", "#2" (Korean "(1번)") when the names repeat; the advanced row labels in
@@ -21,6 +22,7 @@
 //     The advanced per-card lines (llm/gpu.js) share the part names, level words and those rules.
 // ──────────────────────────────────────────────────────────────────────────────
 import { fillMore, moreHtml } from "../../details.js";
+import { cardNumbers, numberTag } from "../../gpu_util.js";
 import { t, tErr, tMeta, tMsg } from "../../i18n.js";
 
 // 부품 이름·수준 낱말 — 원문(모듈 최상위 상수는 번역 표가 로드되기 전에 평가된다, 쓰는 곳에서 t()). 키는 서버 응답(Core/hardware/
@@ -55,28 +57,6 @@ export function estimateHead(row) {
   return Number(row.capacity_mb) > 0
     ? t("예상 {0} / {1}GB", gb(row.total_mb), gb(row.capacity_mb))
     : t("예상 {0}GB", gb(row.total_mb));
-}
-
-/**
- * 카드 이름표와 번호 — 이름표는 "이름", 내장 그래픽이면 "이름 (내장)"(gpu_util.gpuLabel과 같은 "(내장)" 문구 — 용량 MB는 넣지 않는다). 같은 이름표가
- * 둘 이상이면 infos({gpu_id, gpu_name, integrated}를 고급 카드 줄 순서로)에 나온 차례대로 nth(몇 번째)·same(몇 장). 기본 화면 예상 줄(cardNames)과
- * 고급 카드 줄 이름표(llm/gpu.js labelText)가 같은 번호를 쓴다. 반환: gpu_id → {label, nth, same}.
- */
-export function cardNumbers(infos) {
-  const labels = infos.map((c) => String(c.gpu_name || "") + (c.integrated ? " " + t("(내장)") : ""));
-  const seen = new Map();
-  const byId = new Map();
-  infos.forEach((c, i) => {
-    const nth = (seen.get(labels[i]) || 0) + 1;
-    seen.set(labels[i], nth);
-    byId.set(c.gpu_id, { label: labels[i], nth, same: labels.filter((l) => l === labels[i]).length });
-  });
-  return byId;
-}
-
-/** 같은 이름표가 둘 이상인 카드의 번호 글 — "(1번)"(영어 "#1"). 하나뿐이거나 card가 없으면 "". */
-export function numberTag(card) {
-  return card && card.same > 1 ? t("({0}번)", card.nth) : "";
 }
 
 /** '대화 모델' 카드에 넣는 예상 묶음 HTML — 고정 문구뿐(값은 render가 textContent로 넣는다). 줄 자리만 role="status"(바뀔 때만 읽는다). */

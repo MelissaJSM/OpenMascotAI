@@ -8,10 +8,12 @@
 //   · 행 = gpuList 순번(슬롯 i ↔ gpuList[i]), 컨테이너 #tf-{prefix}-slots를 renderAuxSlots가 채운다
 //   · 목록 서명이 바뀐 틱에만 행을 다시 만들고, 선택은 gpu_id로 기억해 되살린다(selectedId)
 //   · 목록이 비면 자리표시 1행("No GPU" / "GPU 감지 실패")만 남긴다
+//   · 이름이 같은 카드가 둘 이상이면 행 이름표 끝에 "(1번)"·"(2번)" — 대화 모델 탭 그래픽카드 줄과 같은 번호(gpu_util.cardNumbers·numberTag)
 // EN: Aux GPU slot rows (TTS and filter groups) for the TTS/filter tab — owns the gpu list state, re-renders on
-//     list-signature change and keeps the single selection by gpu_id. Driven by ttsfilter.js.
+//     list-signature change and keeps the single selection by gpu_id. Cards with the same name get the same "#1"/"#2"
+//     numbers as on the chat-model tab. Driven by ttsfilter.js.
 // ──────────────────────────────────────────────────────────────────────────────
-import { gpuLabel, listSignature, usageText } from "../../gpu_util.js";
+import { cardNumbers, gpuLabel, listSignature, numberTag, usageText } from "../../gpu_util.js";
 import { t, tMsg } from "../../i18n.js";
 
 // 보조 GPU 슬롯 그룹 — 원본 prefix(TtsGpu/FilterGpu)와 1:1
@@ -39,9 +41,12 @@ export function auxSlotsHtml(prefix) {
   return `<div id="tf-${prefix}-slots"></div>`;
 }
 
-/** GPU 행 라벨 문자열("이름 (총메모리MB)", 내장 그래픽이면 "(내장)" — gpu_util.gpuLabel) — info가 없으면 "No GPU". */
+/** GPU 행 라벨 문자열("이름 (총메모리MB)", 내장 그래픽이면 "(내장)" — gpu_util.gpuLabel, 같은 이름의 카드가 둘 이상이면 끝에 "(1번)" —
+ *  대화 모델 탭 그래픽카드 줄과 같은 번호) — info가 없으면 "No GPU". */
 function labelText(info) {
-  return info ? gpuLabel(info) : "No GPU";
+  if (!info) return "No GPU";
+  const tag = numberTag(cardNumbers(gpuList).get(info.gpu_id));
+  return gpuLabel(info) + (tag ? " " + tag : "");
 }
 
 // 행 HTML — 정적 구조와 슬롯 순번만 넣는다. GPU 이름은 드라이버 문자열이라 textContent로 따로 채운다(HTML 주입 차단).

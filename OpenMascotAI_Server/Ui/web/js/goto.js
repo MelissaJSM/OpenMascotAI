@@ -66,15 +66,27 @@ function flash(el) {
 }
 
 /** 입력 요소가 꺼져 칸 묶음(div) 자체가 초점을 받을 때 바로 아래 이름표(label)로 이름을 붙인다 — role=group·aria-labelledby(홈
- *  '처음 설정' 카드 틀과 같은 꼴), 화면 낭독기가 "다중 GPU 분할 방식, 그룹"으로 읽는다. fieldset은 legend가 이름이라 건너뛴다. */
+ *  '처음 설정' 카드 틀과 같은 꼴), 화면 낭독기가 "다중 GPU 분할 방식, 그룹"으로 읽는다. fieldset은 legend가 이름이라 건너뛴다.
+ *  이름은 바로 가기로 온 그 한 번만 — 초점이 떠나면(blur, 한 번) 단 role·aria-labelledby를 거둔다(tabindex는 둔다). 입력 요소가 다시
+ *  켜진 뒤에도 묶음에 이름이 남으면 그 안의 칸으로 들어갈 때 이름을 두 번 읽는다(5a Task 3 재검토). 이름을 달았으면 거두는 함수
+ *  (초점이 가지 않았을 때 부르는 쪽이 바로 부른다 — 떠나는 blur가 오지 않는다), 아니면 null. */
 function nameFromLabel(el) {
   const label = el.querySelector(":scope > label[for]");
-  if (!label || el.matches("fieldset") || el.hasAttribute("aria-labelledby")) return;
+  if (!label || el.matches("fieldset") || el.hasAttribute("aria-labelledby")) return null;
   const id = label.id || `${label.htmlFor}-label`;
-  if (!label.id && document.getElementById(id)) return;   // 같은 id가 이미 있다 — 이름을 엉뚱한 곳에 묶지 않는다
+  if (!label.id && document.getElementById(id)) return null;   // 같은 id가 이미 있다 — 이름을 엉뚱한 곳에 묶지 않는다
   label.id = id;
-  if (!el.hasAttribute("role")) el.setAttribute("role", "group");
+  const addedRole = !el.hasAttribute("role");
+  if (addedRole) el.setAttribute("role", "group");
   el.setAttribute("aria-labelledby", id);
+  /** 단 이름을 거둔다 — 원래 있던 role은 두고, tabindex(focusQuietly가 단 것)도 둔다. */
+  const unname = () => {
+    el.removeEventListener("blur", unname);
+    if (addedRole) el.removeAttribute("role");
+    el.removeAttribute("aria-labelledby");
+  };
+  el.addEventListener("blur", unname, { once: true });
+  return unname;
 }
 
 /**
@@ -106,8 +118,9 @@ export function revealSetting(tab, key) {
     if (el.getBoundingClientRect().height <= room) el.scrollIntoView({ block: "center" });
     else target.scrollIntoView({ block: target === el ? "start" : "center" });
     flash(el);
-    if (target === el) nameFromLabel(el);
+    const unname = target === el ? nameFromLabel(el) : null;
     if (focusQuietly(target)) return true;
+    if (unname) unname();                              // 초점이 가지 않았다 — 단 이름을 바로 거둔다
     // 초점이 가지 않았다(꺼진 fieldset — 브라우저마다 다르다) — 화면은 칸에 둔 채 그 칸이 든 카드의 제목에 준다
     const card = el.closest(".card");
     const heading = card && Array.from(card.querySelectorAll("h2, h3")).find((h) => h.getClientRects().length > 0);

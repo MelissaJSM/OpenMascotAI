@@ -131,7 +131,8 @@ function setRefRow(key, item, custom) {
   const pathEl = document.getElementById(`tf-ref-path-${key}`);
   pathEl.dataset.fullPath = path;
   pathEl.value = path ? basename(path) : "";
-  pathEl.title = path;
+  // 풍선 도움말 — 기본 목소리는 프로그램 안 파일이라 파일 이름만(내부 경로 …\Lib\GptSoVits\…를 보이지 않는다), 직접 고른 파일은 그 전체 경로
+  pathEl.title = custom ? path : basename(path);
   document.getElementById(`tf-ref-text-${key}`).value = item.text ? String(item.text) : "";
   setSelect(`tf-ref-lang-${key}`, item.lang || "ko");
   row.dataset.custom = custom ? "1" : "";

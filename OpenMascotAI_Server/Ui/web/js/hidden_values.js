@@ -8,13 +8,17 @@
 //   · 같다는 판정은 서버 저장 판정(Core/manager/config_service._same_setting)과 같다 — 켜기·끄기는 형까지, 숫자는 수로(0.8 == "0.8"),
 //     나머지(목록·객체 포함)는 내용으로. 캐시 양자화는 빈 값(기본 — llama.cpp가 f16으로 쓴다)과 화면이 저장하는 f16을 같게 본다(NORMALIZE).
 //   · 이름은 NOTICE_NAMES의 쉬운 말(고급 칸의 이름표는 기술 용어를 그대로 둔다). 칸이 있는 고급 키는 모두 여기 있어야 한다(웹 계약 테스트).
-//   · 저장된 값 기준이다 — 폼에서 바꾸고 아직 적용하지 않은 값은 [설정 적용]이 끝난 뒤 refresh가 다시 읽어 반영한다.
+//     이름이 없는 키는 세지 않는다 — 서버가 defaults_ignore를 비워 보내도 GPU_INDEX 같은 원래 키 이름이 기본 화면에 나오지 않는다.
+//   · 저장된 값 기준이다 — 폼에서 바꾸고 아직 적용하지 않은 값은 [설정 적용]이 끝난 뒤 refresh가 다시 읽어 반영한다. [설정 적용]을 잇달아
+//     누르면 늦게 온 앞 응답(옛 저장값)은 요청 번호로 버린다(refreshSeq).
+//   · [보기]는 알림 글을 설명으로 가리킨다(aria-describedby) — 화면 낭독기가 버튼에서 무엇을 보러 가는지 함께 읽는다.
 // 부르는 곳: main.js(boot — 설정을 읽으면 remember, 탭을 그린 뒤 install, [설정 적용] 성공 뒤 refresh). 다시 그리는 때:
 // oma:view-changed(view.js)·oma:provider-mode-view(대화 모델 탭 화면 전환)·oma:levels-changed(칸 단계가 바뀜 — 외부 서비스
 // '사용자 정의'의 주소 칸, tabs/llm/api_view.js).
 // EN: Hidden-values notice — while "Show advanced" is off, each tab section whose advanced setting fields hold saved values that
 //     differ from the server defaults gets one line ("N values changed in advanced settings (names)") and a [Show] button that
-//     turns the advanced view on and jumps to the first field. Same equality rule as the server's _same_setting.
+//     turns the advanced view on and jumps to the first field (described by the notice text). Same equality rule as the
+//     server's _same_setting; keys without a plain name are never listed and a late /api/config answer is dropped.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "./api.js";
 import { goTab } from "./goto.js";
@@ -23,13 +27,15 @@ import { isAdvanced } from "./view.js";
 import { t } from "./i18n.js";
 
 // 고급 설정 키 → 알림에 쓰는 쉬운 이름(원문 — 모듈 최상위 상수는 번역 표가 로드되기 전에 평가된다, 쓰는 곳에서 t()).
+// 컨텍스트 크기는 이 컴퓨터·외부 서비스 화면 모두 '대화 길이'다(외부 서비스 쪽은 '외부 서비스 주소'처럼 그 접두어를 붙인다 — 예전
+// '대화 기억 길이'는 '기억' 탭과 헷갈렸다).
 export const NOTICE_NAMES = {
-  CONTEXT: "대화 기억 길이", // loc-key
+  CONTEXT: "대화 길이", // loc-key
   CPU_THREADS: "CPU 스레드 수", // loc-key
   CACHE_QUANT: "대화 기억 압축", // loc-key
   GPU_LAYERS: "그래픽카드에 올릴 층 수", // loc-key
   MTP_ENABLED: "빠른 생성", // loc-key
-  SWA_FULL: "첫 응답 빨리 받기", // loc-key
+  SWA_FULL: "답 시작 지연 줄이기", // loc-key
   BACKEND: "대화 엔진 종류", // loc-key
   SPLIT_MODE: "여러 그래픽카드 나누기 방식", // loc-key
   LLM_TEMPERATURE: "창의성", // loc-key
@@ -59,6 +65,7 @@ let saved = {};              // 저장된 값(GET /api/config의 config)
 let defaults = {};           // 서버 기본값(GET /api/config의 defaults)
 let ignore = new Set();      // 비교하지 않는 키(GET /api/config의 defaults_ignore)
 let pending = false;         // 다시 그리기가 잡혀 있나 — 같은 순간의 알림 여럿을 한 번으로
+let refreshSeq = 0;          // refresh 요청 번호 — 늦게 온 앞 요청의 응답(옛 저장값)이 새 응답을 덮지 않게
 
 /** 설정 값 → 유한한 수, 숫자로 못 읽으면 null(서버 _as_number와 같은 규칙 — 불리언·빈 글자·목록은 숫자가 아니다). */
 function asNumber(v) {
@@ -94,10 +101,11 @@ function normalize(key, v) {
   return Object.prototype.hasOwnProperty.call(NORMALIZE, key) ? NORMALIZE[key](v) : v;
 }
 
-/** 저장값이 기본값과 다른 고급 키인가 — 기본값이 없거나 비교에서 빼는 키는 거짓. */
+/** 저장값이 기본값과 다른 고급 키인가 — 기본값이 없거나 비교에서 빼는 키, 알림 이름(NOTICE_NAMES)이 없는 키는 거짓(이름 없는 키를 세면
+ *  원래 키 이름이 기본 화면에 나온다 — defaults_ignore가 비어 와도 GPU_INDEX 같은 키가 새지 않게). */
 function differs(key) {
   const has = (o) => Object.prototype.hasOwnProperty.call(o, key);
-  if (ignore.has(key) || levelOf(key) !== "advanced" || !has(defaults) || !has(saved)) return false;
+  if (!has(NOTICE_NAMES) || ignore.has(key) || levelOf(key) !== "advanced" || !has(defaults) || !has(saved)) return false;
   return !sameSetting(normalize(key, saved[key]), normalize(key, defaults[key]));
 }
 
@@ -134,12 +142,14 @@ function render() {
     const tab = section.id.replace(/^tab-/, "");
     const text = document.createElement("span");
     text.className = "muted";
+    text.id = `hidden-values-${tab}`;
     text.textContent = t("고급 설정에서 바꾼 값이 {0}개 있습니다 ({1})", keys.length,
-                         keys.map((k) => t(NOTICE_NAMES[k] || k)).join(", "));
+                         keys.map((k) => t(NOTICE_NAMES[k])).join(", "));
     const show = document.createElement("button");
     show.type = "button";
     show.textContent = t("보기");
     show.title = t("'고급 설정 보기'를 켜고 그 칸으로 갑니다");
+    show.setAttribute("aria-describedby", text.id);       // 화면 낭독기가 "보기" 다음에 무엇을 보러 가는지(알림 글)를 읽는다
     show.addEventListener("click", () => goTab(tab, keys[0]));
     box.replaceChildren(text, show);
     box.hidden = false;
@@ -167,12 +177,17 @@ export function install() {
   render();
 }
 
-/** [설정 적용]이 성공한 뒤(main.js) — 저장된 값을 다시 읽어 알림을 맞춘다. 읽지 못하면 지난 판정을 둔다. */
+/** [설정 적용]이 성공한 뒤(main.js) — 저장된 값을 다시 읽어 알림을 맞춘다. 읽지 못하면 지난 판정을 둔다. [설정 적용]을 잇달아 눌러
+ *  요청이 겹치면 마지막 요청의 응답만 쓴다 — 늦게 온 앞 응답(옛 저장값)은 버린다(refreshSeq). */
 export async function refresh() {
+  const seq = ++refreshSeq;
+  let cfg;
   try {
-    remember(await api.get("/api/config"));
+    cfg = await api.get("/api/config");
   } catch (_) {
     return;
   }
+  if (seq !== refreshSeq) return;        // 더 나중 요청이 나갔다 — 이 응답은 옛 저장값일 수 있다
+  remember(cfg);
   render();
 }

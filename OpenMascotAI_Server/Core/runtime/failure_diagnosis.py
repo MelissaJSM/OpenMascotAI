@@ -513,12 +513,13 @@ def model_files_invalid(reason) -> Diagnosis:
 
 def asr_model_missing(path) -> Diagnosis:
     """음성 인식 모델 파일(GGUF·mmproj)이 없다 — path는 찾던 모델 파일 경로. 정확한 모델(1.7B)을 고르고 받는 곳은 목소리·듣기 탭의
-    고급 칸이라 가는 길('고급 설정 보기'를 켜고)을 말한다 — 카드 이름은 그 탭의 고급 카드가 생긴 뒤의 이름에 묶이지 않게 쓰지 않는다."""
+    고급 카드 '음성 인식 세부'(Ui/web/js/tabs/asr.js — [정확한 모델 받기])라 가는 길('고급 설정 보기'를 켜고)과 그 카드 이름을 말한다
+    (듣기 카드의 미설치 경고와 같은 말)."""
     return Diagnosis(
         summary=ui_text("음성 인식 모델 파일이 없습니다"),
         advice=ui_text("다운로드 탭의 필수 파일에서 음성 인식 모델을 받으세요. 정확한 모델을 골랐다면 "
-                       "'고급 설정 보기'를 켜고 목소리·듣기 탭에서 그 모델을 받으세요. 음성 인식을 쓰지 않는다면 목소리·듣기 탭에서 "
-                       "끄세요"),
+                       "'고급 설정 보기'를 켜고 목소리·듣기 탭의 '음성 인식 세부'에서 그 모델을 받으세요. 음성 인식을 쓰지 않는다면 "
+                       "목소리·듣기 탭에서 끄세요"),
         detail=ui_text("음성인식 모델 파일 없음 — {0}", path),
         action=tab_action("library"), code="asr_model_missing")
 

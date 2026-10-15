@@ -15,7 +15,8 @@
 //     실행 중인 백엔드는 ws "status"의 llm_backend로 그 카드 머리에 표시한다
 //     (스펙 2026-09-07 §5-2). 텐서 병렬 + 캐릭터 말투(LoRA)는 합친 모델(model_select의 합친 모델 줄, 스펙 2026-10-10 lora-merge)이
 //     있어야 서버가 뜬다 — 없거나 다르면 분할 방식 옆에 합치기 상태에 맞는 경고(mergeWarning — 합친 모델 줄의 버튼 이름으로,
-//     updateBackendControls, oma:lora-merge-changed).
+//     updateBackendControls, oma:lora-merge-changed). 분할 방식은 합친 모델 줄에도 알린다(setSplitMode — 레이어 분할이면 그 줄은 쓰지 않는
+//     합친 모델을 지우라고만 한다).
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
 //   · 프로바이더 모드(LLM_PROVIDER_MODE: local·api, 스펙 2026-09-10 §7-2) — 로컬 화면(#llm-local-view)과
 //     API 화면(#llm-api-view, llm/api_view.js)이 둘 다 DOM에 있고 하나만 보인다. 모드 값은 숨은
@@ -382,6 +383,8 @@ function updateBackendControls() {
   // 텐서 병렬 + 캐릭터 말투(LoRA)인데 합친 모델이 없거나 다르면(스펙 2026-10-10 lora-merge) 서버가 기동을 거부하므로 여기서 미리
   // 경고한다 — 할 일은 합친 모델 줄의 상태·버튼 이름에 맞춘다(mergeWarning).
   const splitNote = document.getElementById("llm-split-note");
+  // 합친 모델 줄이 분할 방식에 맞는 할 일을 말하도록 알린다(레이어 분할이면 낡은 합친 모델도 지우라고만 — 바뀔 때만 줄을 다시 읽는다)
+  modelSelect.setSplitMode(split.value);
   const merge = modelSelect.mergeState();
   let noteText = reason ? t("텐서 병렬: {0}", reason) : "";
   let warn = false;

@@ -1364,7 +1364,7 @@ def test_llm_tab_basic_model_card_and_advanced_cards():
     사용/비율·분할 방식·합친 모델 줄 — 텐서 병렬이거나 합친 모델 파일이 있거나 만드는 중일 때), '샘플링'([기본값으로]). 예전 <details>
     '고급 설정' 접기는 없앤다. 칸마다 설정 키 표시(settingAttrs), id와 #tab-llm 이벤트 위임은 그대로(U9). 품질 검토(5a Task 1): 모델 넣는
     곳 안내는 버튼에 기대지 않는다([모델 폴더 열기]는 고른 모델의 폴더를 연다), 분할 방식 옆 경고는 합치기 상태별 버튼 이름, 고를 수 없는
-    폴더의 사유는 고급 요약 줄에도, 기본 카드 풍선 도움말은 쉬운 이름."""
+    폴더의 사유는 고급 요약 줄에도, 기본 카드 풍선 도움말은 쉬운 이름. 5a 마무리: 레이어 분할에서 낡거나 손상된 합친 모델 줄은 지우는 길만."""
     llm = _read("tabs/llm.js")
     assert '<details class="card advanced"' not in llm and 'id="llm-advanced"' not in llm
     tpl = llm[llm.index('document.getElementById("tab-llm").innerHTML'):llm.index("modeCard.init(state)")]
@@ -1433,6 +1433,21 @@ def test_llm_tab_basic_model_card_and_advanced_cards():
     for needle in ('entries.filter((e) => e.status !== "ok")', 'tMsg(e, "problem")', 't("고를 수 없는 폴더: {0}"'):
         assert needle in summary, f"renderSummary: {needle} 누락"
     assert "blocked" in _fn_body(sel, "function renderMerge("), "합칠 수 없음(만들기 버튼 없음)을 llm.js 경고에 넘긴다"
+    # 레이어 분할에서 낡은·손상 합친 모델(5a 마무리) — 쓰지 않는 파일이라 다시 만들라고 하지 않고([다시 만들기]·예상 크기·K-양자 안내 없이)
+    # [합친 모델 삭제]로 지우는 길만. 분할 방식은 llm.js가 알리고(setSplitMode — 바뀔 때만 상태를 다시 읽는다, 되돌아 부르기가 멈추게)
+    merge = _fn_body(sel, "function renderMerge(")
+    unused = 'const unused = !running && splitMode !== "tensor" && (state === "stale" || state === "broken");'
+    layer = 't("합친 모델은 레이어 분할에서는 쓰지 않습니다 — 필요 없으면 [합친 모델 삭제]로 지우세요")'
+    assert unused in merge and layer in merge and 't("합친 모델 삭제")' in _fn_body(sel, "export function mergeHtml(")
+    branch = merge[merge.index("} else if (unused) {"):merge.index('} else if (state === "stale") {')]
+    assert "showDelete = true;" in branch and "showStart" not in branch and "estimate_text" not in branch, "지우는 길만, 크기 안내 없이"
+    assert merge.index('state === "ok"') < merge.index("} else if (unused) {") < merge.index('} else if (state === "stale") {')
+    assert 'if (!running && !unused && state !== "ok" && Number(data.upgraded) > 0)' in merge, "K-양자 안내도 뺀다"
+    split_mode = _fn_body(sel, "export function setSplitMode(")
+    assert "if (next === splitMode) return;" in split_mode and "if (mergeQuery()) refreshMergeStatus();" in split_mode
+    assert 'let splitMode = "layer";' in sel
+    assert upd.index("modelSelect.setSplitMode(split.value);") < upd.index("const merge = modelSelect.mergeState();"), \
+        "분할 방식은 합친 모델 상태를 읽기 전에 알린다"
     mtp = _fn_body(sel, "export function mtpHtml(")
     assert 'id="llm-mtp-group"' in mtp and 'settingAttrs("MTP_ENABLED")' in mtp and 't("빠른 생성 (MTP)")' in mtp
     assert 'id="llm-lora-merge-row"' in _fn_body(sel, "export function mergeHtml(") and "llm-lora-merge-row" not in html
@@ -2948,7 +2963,9 @@ def test_llm_estimate_speaks_plainly():
     for gone in ("llm-gpu-est-notes", "function setEstimateNotes(", "가중치+KV", "예상 VRAM 조회 실패"):
         assert gone not in llm, f"llm.js에 {gone} 잔존"
     gpu = _read("tabs/llm/gpu.js")
-    assert 'import { LEVEL_WORDS, PART_KEYS, PART_NAMES, cardNumbers, estimateHead, estimateLevel, gb, numberTag } from "./estimate.js";' in gpu
+    assert 'import { LEVEL_WORDS, PART_KEYS, PART_NAMES, estimateHead, estimateLevel, gb } from "./estimate.js";' in gpu
+    assert 'import { cardNumbers, gpuLabel, listSignature, numberTag, usageText } from "../../gpu_util.js";' in gpu, \
+        "카드 번호는 공용 gpu_util.js에서(목소리·듣기 탭도 같이 쓴다)"
     assert "t(LEVEL_WORDS[level])" in _fn_body(gpu, "export function renderEstimate(")
     for gone in ("EST_LABELS", "KV 미상", "기동 실패 가능성", "부족 예상", "[API]"):
         assert gone not in gpu, f"gpu.js에 {gone} 잔존 — 쉬운 이름표(estimate.js)로"
@@ -2984,12 +3001,16 @@ def test_llm_estimate_names_cards_numbers_repeats_and_never_claims_unknown_room(
     """예상 줄의 이름·번호·모름 처리(5a Task 2 품질 검토·재검토) — 그래픽카드가 둘 이상 꽂혀 있으면 메모리를 쓰는 카드가 하나여도 줄마다 이름(이름만 —
     내장 그래픽은 "이름 (내장)", 용량 MB는 넣지 않는다, data-user-text), 이름이 같은 카드가 둘 이상이면 고급 카드 줄 순서대로 "(1번)"·"(2번)"(영어 #1·#2)이고
     고급 카드 줄 이름표(gpuLabel — 용량 포함)에도 같은 번호가 붙는다. 용량을 모르면(0 이하) "예상 aGB"만 — 낱말 없음, 서버가 모르는 수준을 주어도 낱말
-    없음(거짓 '여유 있음' 금지) — 고급 카드 줄도 같다."""
+    없음(거짓 '여유 있음' 금지) — 고급 카드 줄도 같다. 5a 마무리: 번호 도우미(cardNumbers·numberTag)는 공용 gpu_util.js로 옮겨(탭 모듈끼리는 서로
+    import하지 않는다) 목소리·듣기 탭의 그래픽카드 줄(목소리·감정 분석·음성 인식)도 같은 번호를 붙인다."""
     est = _read("tabs/llm/estimate.js")
-    assert "gpu_util.js" not in est, "기본 화면 줄 이름에는 용량(MB)이 든 gpuLabel을 쓰지 않는다 — 이름·(내장)만"
-    numbers = _fn_body(est, "export function cardNumbers(")
+    assert "gpuLabel" not in est, "기본 화면 줄 이름에는 용량(MB)이 든 gpuLabel을 쓰지 않는다 — 이름·(내장)만"
+    assert 'import { cardNumbers, numberTag } from "../../gpu_util.js";' in est
+    assert "function cardNumbers(" not in est and "function numberTag(" not in est, "번호 도우미는 한 곳(gpu_util.js)에만"
+    util = _read("gpu_util.js")
+    numbers = _fn_body(util, "export function cardNumbers(")
     assert 'String(c.gpu_name || "") + (c.integrated ? " " + t("(내장)") : "")' in numbers and "gpu_total" not in numbers
-    assert 'card && card.same > 1 ? t("({0}번)", card.nth) : ""' in _fn_body(est, "export function numberTag(")
+    assert 'card && card.same > 1 ? t("({0}번)", card.nth) : ""' in _fn_body(util, "export function numberTag(")
     names = _fn_body(est, "function cardNames(")
     for needle in ("cardNumbers(roster)", "Boolean(card && card.integrated)", "cards.findIndex((c) => c.gpu_id === g.gpu_id)",
                    ".sort((a, b) => a.rank - b.rank)", "multi: roster.length > 1"):
@@ -3013,6 +3034,15 @@ def test_llm_estimate_names_cards_numbers_repeats_and_never_claims_unknown_room(
     label = _fn_body(gpu, "function labelText(")
     assert "gpuLabel(info)" in label and "numberTag(cardNumbers(gpuList).get(info.gpu_id))" in label, \
         "고급 카드 줄 이름표는 gpuLabel(용량 포함) 뒤에 기본 화면 줄과 같은 번호"
+    # 목소리·듣기 탭의 그래픽카드 줄(목소리·감정 분석 — ttsfilter/aux_gpu.js, 음성 인식 — asr.js)도 같은 카드 두 장이면 같은 번호 — 공용 도우미로
+    for rel, util_import in (("tabs/ttsfilter/aux_gpu.js", '"../../gpu_util.js"'), ("tabs/asr.js", '"../gpu_util.js"')):
+        src = _read(rel)
+        assert f"import {{ cardNumbers, gpuLabel, listSignature, numberTag, usageText }} from {util_import};" in src, rel
+        sources = re.findall(r'^import [^;]* from "([^"]+)";', src, re.M)
+        assert sources and not [s for s in sources if "llm" in s], f"{rel}: 대화 모델 탭 모듈을 import하지 않는다 — {sources}"
+        other = _fn_body(src, "function labelText(")
+        assert 'if (!info) return "No GPU";' in other and "numberTag(cardNumbers(gpuList).get(info.gpu_id))" in other, rel
+        assert 'gpuLabel(info) + (tag ? " " + tag : "")' in other, f"{rel}: 이름표 뒤에 번호(대화 모델 탭 줄과 같은 꼴)"
 
 
 def _contrast_ratio(a, b):
@@ -3087,11 +3117,20 @@ def test_goto_reveals_the_setting_field_and_moves_focus():
     assert room in reveal and 'else target.scrollIntoView({ block: target === el ? "start" : "center" });' in reveal
     assert reveal.index(room) < reveal.index("flash(el)") < reveal.index("if (focusQuietly(target)) return true;")
     assert 'el.closest(".card")' in reveal and "return Boolean(heading) && focusQuietly(heading);" in reveal
-    assert "if (target === el) nameFromLabel(el);" in reveal
+    assert "const unname = target === el ? nameFromLabel(el) : null;" in reveal
     named = _fn_body(goto, "function nameFromLabel(")
     for needle in ('el.querySelector(":scope > label[for]")', 'el.matches("fieldset")', 'el.setAttribute("role", "group")',
                    'el.setAttribute("aria-labelledby", id)'):
         assert needle in named, f"goto.js nameFromLabel: {needle} 누락"
+    # 5a 마무리 — 그 이름은 바로 가기로 온 그 한 번만: 초점이 떠나면(blur, 한 번) 단 role(원래 있던 role은 둔다)·aria-labelledby를 거두고 tabindex는
+    # 둔다(입력 요소가 다시 켜진 뒤 묶음 이름과 칸 이름을 두 번 읽지 않게). 초점이 가지 않았으면 떠나는 blur가 오지 않으니 그 자리에서 거둔다
+    unname = named[named.index("const unname = () => {"):]
+    unname = unname[:unname.index("};")]
+    assert 'if (addedRole) el.removeAttribute("role");' in unname and 'el.removeAttribute("aria-labelledby");' in unname
+    assert "tabindex" not in unname, "tabindex는 그대로 둔다"
+    assert 'el.addEventListener("blur", unname, { once: true });' in named and "return unname;" in named
+    assert 'const addedRole = !el.hasAttribute("role");' in named
+    assert reveal.index("if (focusQuietly(target)) return true;") < reveal.index("if (unname) unname();"), "초점이 가지 않았으면 바로 거둔다"
     assert "/^[A-Z][A-Z0-9_]*$/" in _fn_body(goto, "function validKey("), "서버가 준 키는 모양을 본 뒤에 선택자에 넣는다"
     assert ":not(:disabled)" in goto, "꺼진 칸(부모 fieldset이 꺼진 것 포함)에는 초점을 주지 않는다"
     quiet = _fn_body(goto, "function focusQuietly(")
@@ -3120,7 +3159,8 @@ def test_goto_reveals_the_setting_field_and_moves_focus():
 def test_character_style_names_come_from_the_download_registry():
     """캐릭터 말투(LoRA) 이름(스펙 2026-10-13 control-panel-ui §4-1·§8) — 다운로드 탭에서 받은 파일(등록부 규칙 이름 — /api/state.lora_items의
     file)은 캐릭터 이름(character), 직접 넣은 파일은 확장자(.lora.gguf)를 뺀 파일 이름, 없음은 "없음 (원래 말투)". 원래 파일 이름은 풍선
-    도움말. 대화 모델 탭 드롭다운과 홈 정보 줄이 같은 도우미(js/lora_names.js)를 쓰고, main.js가 탭을 그리기 전에 등록부를 넘긴다."""
+    도움말. 대화 모델 탭 드롭다운과 홈 정보 줄이 같은 도우미(js/lora_names.js)를 쓰고, main.js가 탭을 그리기 전에 등록부를 넘긴다. 드롭다운
+    한 목록에 같은 이름이 둘 이상이면 이름 뒤 괄호에 파일 이름을 붙여 가른다(5a 마무리)."""
     names = _read("lora_names.js")
     for needle in ("export function setLoraItems(", "export function loraLabel(", "export function loraFileName(",
                    "item.file.toLowerCase()", "item.character", "byFile.get(file.toLowerCase())",
@@ -3132,7 +3172,10 @@ def test_character_style_names_come_from_the_download_registry():
     assert 'import { setLoraItems } from "./lora_names.js";' in main
     assert boot.index("setLoraItems(state.lora_items);") < boot.index("mod.init(state)"), "탭이 그리기 전에 넘긴다"
     lora = _fn_body(_read("tabs/llm/model_select.js"), "function renderLoraOptions(")
-    assert "new Option(loraLabel(l.path) || l.name, l.path)" in lora and "opt.title = l.name;" in lora
+    assert "const names = loras.map((l) => loraLabel(l.path) || l.name);" in lora and "opt.title = l.name;" in lora
+    # 한 목록에 같은 이름이 둘 이상이면(받은 루시아 + 직접 넣은 '루시아.lora.gguf', 크기가 다른 루시아 둘) 이름 뒤 괄호에 파일 이름(5a 마무리)
+    assert "const repeated = names.indexOf(names[i]) !== names.lastIndexOf(names[i]);" in lora
+    assert "new Option(repeated ? `${names[i]} (${l.name})` : names[i], l.path)" in lora
     mon = _read("tabs/monitoring.js")
     assert "savedCfg.lora = loraLabel(c.LORA_PATH)" in mon and "function loraName(" not in mon, "홈 정보 줄도 같은 이름"
 
@@ -3178,7 +3221,8 @@ def test_external_service_view_basic_card_and_advanced_cards():
     품질 검토 후속 — [연결 확인]의 늦게 온 답은 버린다(요청 번호 testSeq: 서비스·주소를 바꾸면 resetCheck가 올리고 결과 줄·'▸ 자세히'·
     모델 목록을 비운다). 서버 거부 문장은 화면의 [연결 확인] 이름으로 안내한다. 주소 칸 안내 글은 사용자 정의면 예시(불러올 때·바꿀 때
     같은 글). 사용자 정의의 실패 문장은 '고급 설정 보기' 안내 대신 웹 문장(서버 문장은 '▸ 자세히'). 서비스 목록은 Option, 키 칸은
-    new-password."""
+    new-password. 5a 마무리: 키 저장·삭제의 늦은 답은 서비스를 바꿨으면 지금 서비스의 키 상태에 달지 않는다, 모델 고르기 뒤쪽 묶음 머리는
+    '대화용이 아닌 모델'."""
     from Core.llm.providers.presets import ORDER
     api = _read("tabs/llm/api_view.js")
     tpl = _fn_body(api, "export function html(")
@@ -3237,9 +3281,19 @@ def test_external_service_view_basic_card_and_advanced_cards():
     # 서비스 목록은 Option으로 — 이름이 HTML로 읽히지 않는다
     assert "sel.replaceChildren(...presets.map((p) => new Option(t(p.label), p.key)));" in wire and "innerHTML" not in api
     pick = _fn_body(api, "function renderModelPick(")
-    for needle in ("chatLikeModels(modelList)", "t(PICK_AFTER_TEST)", "t(PICK_MODEL)", "pick.replaceChildren(", "pick.value = current;"):
+    for needle in ("chatLikeModels(modelList)", "t(PICK_AFTER_TEST)", "t(PICK_MODEL)", "pick.replaceChildren(", "pick.value = current;",
+                   't("— 그 외(대화용이 아닌 모델) —")'):
         assert needle in pick, f"renderModelPick: {needle} 누락"
+    assert not [s for s in _t_literals(api) if "임베딩" in s], "뒤쪽 묶음 머리는 쉬운 말('대화용이 아닌 모델') — 기술 분류 이름(임베딩…)을 늘어놓지 않는다"
     assert "renderModelPick();" in _fn_body(api, "export function apply(")
+    # 키 저장·삭제의 늦은 답(5a 마무리) — 기다리는 사이 서비스를 바꿨으면 지금 서비스의 키 상태(저장됨 힌트·[삭제])를 건드리지 않는다. 보낸 서비스를
+    # 기억해 비교한다(바꿨다가 같은 서비스로 돌아왔으면 그 답이 맞다). 입력칸은 보낸 키 그대로일 때만 비운다
+    assert 'return document.getElementById("api-preset").value === preset;' in _fn_body(api, "function stillPreset(")
+    save = _fn_body(api, "async function saveKey(")
+    assert save.index('await api.put("/api/llm/api-key"') < save.index("if (stillPreset(preset)) setKeyState(true, r.hint);")
+    assert 'if (input.value.trim() === key) input.value = "";' in save and save.count("setKeyState(") == 1
+    delete = _fn_body(api, "async function deleteKey(")
+    assert delete.index("await api.del(") < delete.index('if (stillPreset(preset)) setKeyState(false, "");') and delete.count("setKeyState(") == 1
     # 사용자 정의 서비스는 주소 칸이 기본 화면에 있다 — 서버 실패 문장 가운데 '고급 설정 보기를 켜고 주소 칸을…' 안내가 붙은 분류만 웹 문장으로
     # 바꿔 보인다(그 목록이 서버와 같아야 한다 — 서버가 다른 분류에 같은 안내를 붙이면 여기서 잡힌다). 웹 문장에는 그 안내·base_url이 없다.
     from Core.manager.routes.llm_api import _TEST_FAILURES
@@ -3326,7 +3380,7 @@ def test_voice_card_review_followups():
     body로 떨어지지 않는다 ② 서버 거절 안내의 [ ]는 버튼([설정 적용])만 — '예'는 선택지라 따옴표 ③ 외부 서비스 안내는 그래픽카드 메모리를
     아끼는 길로 대화 모델 탭의 [저사양]을 가리킨다 ④ 목소리가 꺼진 채 저사양을 실제로 적용하면 기억한 처리 장치만 조용히 CPU로(저장값 0·세는 수·
     직전 값은 그대로) ⑤ 말 속도 슬라이더는 "1.00배"로 읽힌다 ⑥ 접기 삼각형은 대체 글 문법을 모르는 엔진용 앞줄을 둔다(details.more처럼)
-    ⑦ 문구·낡은 주석·안 쓰는 도우미."""
+    ⑦ 문구·낡은 주석·안 쓰는 도우미 ⑧ 기본 목소리 파일 칸의 풍선은 파일 이름만(5a 마무리)."""
     pv = _read("tabs/ttsfilter/preview.js")
     refresh = _fn_body(pv, "function refreshButtons(")
     assert 'setAttribute("aria-disabled", "true")' in refresh and 'removeAttribute("aria-disabled")' in refresh
@@ -3365,6 +3419,10 @@ def test_voice_card_review_followups():
     # 문구 — 짝이 맞는 영어(빠름/느림)·읽을 언어 이름표·'목소리를 켜 두어야'·그래픽카드 칸 이름표·목소리 그래픽카드 안내
     ref = _read("tabs/ttsfilter/ref_audio.js")
     assert 't("{0} 목소리 파일의 언어", label)' in ref and "말한 언어" not in ref
+    # 읽기 전용 파일 칸의 풍선(5a 마무리) — 기본 목소리는 프로그램 안 파일이라 파일 이름만(내부 경로를 보이지 않는다), 직접 고른 파일은 전체 경로
+    row = _fn_body(ref, "function setRefRow(")
+    assert "pathEl.title = custom ? path : basename(path);" in row and "pathEl.title = path;" not in row
+    assert "pathEl.title = picked;" in _fn_body(ref, "async function onRefBrowse("), "직접 고른 파일은 전체 경로 그대로"
     listen = _fn_body(pv, "export function listenHtml(")
     assert "서버가 켜져 있고 목소리를 켜 두어야 하며" in listen and "쓰는 중" not in listen
     assert 't("목소리를 켜 두고 처리 장치가 그래픽카드일 때만 고를 수 있습니다.")' in tf
@@ -3490,7 +3548,8 @@ def test_hidden_values_notice_names_every_advanced_field():
     서버 기본값(GET /api/config defaults)과 다르면 구역 맨 아래 한 줄 "고급 설정에서 바꾼 값이 N개 있습니다 (이름…)" + [보기](goto.js
     goTab — '고급 설정 보기'를 켜고 첫 칸으로). 비교는 서버 저장 판정(_same_setting)과 같은 규칙, 그래픽카드 구성 키(defaults_ignore)는
     빼고, 캐시 양자화 빈 값은 f16과 같다. 칸이 있는 고급 키는 모두 쉬운 이름이 있고(NOTICE_NAMES), 칸이 없는 고급 키는 데이터 표에서만
-    고치는 값뿐이다."""
+    고치는 값뿐이다. 5a 마무리: 이름 없는 키는 세지 않고, 늦게 온 GET /api/config 응답은 버리고, [보기]는 알림 글을 설명으로 가리키고,
+    긴 글에도 [보기]가 글 옆에 남는다."""
     from Core.manager import config_service
     hv = _read("hidden_values.js")
     for needle in ("export function remember(", "export function install(", "export async function refresh(",
@@ -3504,6 +3563,18 @@ def test_hidden_values_notice_names_every_advanced_field():
     assert "CACHE_QUANT: (v) =>" in hv and config_service.setting_defaults()["CACHE_QUANT"] in ("", "f16"), "캐시 양자화 빈 값 = f16"
     differs = _fn_body(hv, "function differs(")
     assert "ignore.has(key)" in differs and 'levelOf(key) !== "advanced"' in differs
+    # 5a 마무리 — 이름(NOTICE_NAMES)이 없는 키는 세지 않는다(defaults_ignore가 비어 와도 GPU_INDEX 같은 원래 키 이름이 기본 화면에 나오지 않게),
+    # 그래서 글에는 이름만 쓴다(키 이름으로 물러서지 않는다)
+    assert "!has(NOTICE_NAMES)" in differs
+    render = _fn_body(hv, "function render(")
+    assert "keys.map((k) => t(NOTICE_NAMES[k]))" in render and "|| k" not in render
+    # [보기]는 알림 글을 설명으로 가리킨다(화면 낭독기가 버튼과 함께 읽는다) — 글 칸 id는 탭마다 하나
+    assert "text.id = `hidden-values-${tab}`;" in render and 'show.setAttribute("aria-describedby", text.id);' in render
+    # 늦게 온 앞 GET /api/config 응답은 버린다 — 요청 번호를 요청 전에 올리고, 응답을 받은 뒤 비교한 다음에만 기억·그리기
+    refresh = _fn_body(hv, "export async function refresh(")
+    assert "let refreshSeq = 0;" in hv
+    assert (refresh.index("const seq = ++refreshSeq;") < refresh.index('await api.get("/api/config")')
+            < refresh.index("if (seq !== refreshSeq) return;") < refresh.index("remember(cfg);") < refresh.index("render();"))
     main = _read("main.js")
     boot = main[main.index("async function boot()"):]
     assert 'import * as hiddenValues from "./hidden_values.js";' in main
@@ -3511,7 +3582,9 @@ def test_hidden_values_notice_names_every_advanced_field():
             < boot.index("connect();")), "설정을 읽으면 기억하고, 탭을 그린 뒤 그린다"
     save = _fn_body(main, "async function applyConfig(")
     assert save.index("dirty.rebase();") < save.index("hiddenValues.refresh();"), "저장이 끝난 뒤 다시 읽는다"
-    assert ".hidden-values" in _read_css("style.css")
+    css = _read_css("style.css")
+    assert ".hidden-values" in css
+    assert ".hidden-values > span { flex: 1 1 0; min-width: 0; }" in css, "글이 길어도 [보기]가 아래 줄로 밀리지 않고 글 옆에"
     # 드리프트: 칸이 있는 고급 키 = 표시(settingAttrs)된 고급 키, 그 밖의 고급 키는 데이터 표에서만 — 비교하는 키는 모두 이름이 있다
     table = _levels_table()
     advanced = {k for k, v in table.items() if v == "advanced"}
@@ -3522,3 +3595,11 @@ def test_hidden_values_notice_names_every_advanced_field():
     names = dict(re.findall(r'^\s*([A-Z][A-Z0-9_]*): "([^"]+)", // loc-key', block, re.M))
     compared = marked - set(config_service.DEFAULTS_IGNORE)
     assert set(names) == compared, f"알림 이름 — 빠짐: {sorted(compared - set(names))}, 칸 없는 이름: {sorted(set(names) - compared)}"
+    # 이름 다듬기(5a Task 9 품질 검토) — 컨텍스트 크기는 두 화면 모두 '대화 길이'(외부 서비스 쪽은 접두어 — '기억' 탭과 헷갈리던 '대화 기억 길이'가
+    # 아니다), SWA는 하는 일로
+    assert names["CONTEXT"] == "대화 길이" and names["API_CONTEXT_TOKENS"] == "외부 서비스 대화 길이", names
+    assert names["SWA_FULL"] == "답 시작 지연 줄이기", names["SWA_FULL"]
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+    assert en["답 시작 지연 줄이기"] == "Shorter wait before replies" and en["감정 분석 처리 장치"] == "Emotion analysis device"
+    assert en["대화 길이"] == "Chat length" and en["외부 서비스 대화 길이"].endswith("chat length")
