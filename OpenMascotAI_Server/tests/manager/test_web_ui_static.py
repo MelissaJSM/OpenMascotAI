@@ -2918,19 +2918,20 @@ def test_setting_markers_come_from_levels():
 
 def test_llm_estimate_speaks_plainly():
     """그래픽카드 메모리 예상(스펙 2026-10-13 control-panel-ui §4-1) — 기본 화면 '대화 모델' 카드에 쉬운 말 묶음(tabs/llm/estimate.js):
-    메모리를 쓰는 카드마다 "예상 a / b GB — 여유 있음 / 부족할 수 있음 / 켜지지 않을 가능성이 높음"(여럿이면 카드 이름 — data-user-text),
-    부품 쉬운 이름 합계와 "대략적인 값" 한 문장, 서버 비고(3b의 쉬운 문장)는 그대로, 계산 실패 원문(tech)·요청 실패 사유는 '▸ 자세히'.
-    고급 카드의 슬롯별 줄도 같은 이름표를 쓰고, 예전 'LLM · TTS · 감정 · ASR'·'(KV 미상)'·'⚠ 기동 실패 가능성 높음'은 없앤다."""
+    메모리를 쓰는 카드마다 "예상 a / b GB — 여유 있음 / 부족할 수 있음 / 켜지지 않을 가능성이 높음"(그래픽카드가 둘 이상이면 카드 이름 —
+    gpuLabel·data-user-text, 같은 이름표엔 번호 — test_llm_estimate_names_cards_…), 부품 쉬운 이름 합계와 "대략적인 값" 한 문장, 서버 비고(3b의
+    쉬운 문장)는 그대로, 계산 실패 원문(tech)·요청 실패 사유는 '▸ 자세히'. 고급 카드의 슬롯별 줄도 같은 이름표를 쓰고, 예전
+    'LLM · TTS · 감정 · ASR'·'(KV 미상)'·'⚠ 기동 실패 가능성 높음'은 없앤다."""
     est = _read("tabs/llm/estimate.js")
     names = re.search(r"export const PART_NAMES = \{([\s\S]*?)\n\};", est).group(1)
     assert dict(re.findall(r'(\w+): "([^"]+)"', names)) == {"llm": "대화 모델", "tts": "목소리", "emotion": "감정 분석", "asr": "음성 인식"}
     words = re.search(r"export const LEVEL_WORDS = \{([\s\S]*?)\n\};", est).group(1)
     assert dict(re.findall(r'(\w+): "([^"]+)"', words)) == {"ok": "여유 있음", "warn": "부족할 수 있음", "over": "켜지지 않을 가능성이 높음"}
-    for needle in ('id="llm-est"', 'id="llm-est-lines"', 'id="llm-est-parts"', 'id="llm-est-notes"', 'id="llm-gpu-igpu-note"',
+    for needle in ('id="llm-est"', 'id="llm-est-lines" role="status"', 'id="llm-est-parts"', 'id="llm-est-notes"', 'id="llm-gpu-igpu-note"',
                    'moreHtml("llm-est-more")', 't("그래픽카드 메모리")'):
         assert needle in _fn_body(est, "export function html("), f"estimate.js html(): {needle} 누락"
     render = _fn_body(est, "export function render(")
-    for needle in ('t("예상 {0} / {1}GB"', "Number(r.total_mb) > 0", 'rows.length > 1 ? String(row.gpu_name || "") : ""',
+    for needle in ("estimateHead(row)", "estimateLevel(row)", "Number(r.total_mb) > 0", "cardNames(gpus, cards)", 't("{0}번", card.nth)',
                    't("대략적인 값이며 다른 프로그램이 쓰는 메모리는 빠져 있습니다.")', "tMeta(metas[i])", 'tMsg(data, "tech")',
                    't("그래픽카드를 찾지 못해 예상할 수 없습니다")', 't("아직 그래픽카드 메모리를 쓰는 부품이 없습니다")'):
         assert needle in render, f"estimate.js render(): {needle} 누락"
@@ -2942,17 +2943,94 @@ def test_llm_estimate_speaks_plainly():
     model = llm[llm.index('id="llm-model-card"'):llm.index('id="llm-perf"')]
     assert "estimate.html()" in model, "예상 묶음은 기본 화면 '대화 모델' 카드에"
     refresh = _fn_body(llm, "async function refreshEstimate(")
-    assert "estimate.render(data)" in refresh and "estimate.renderError(err)" in refresh
+    assert "estimate.render(data, gpu.gpuInfos())" in refresh and "estimate.renderError(err)" in refresh
     for gone in ("llm-gpu-est-notes", "function setEstimateNotes(", "가중치+KV", "예상 VRAM 조회 실패"):
         assert gone not in llm, f"llm.js에 {gone} 잔존"
     gpu = _read("tabs/llm/gpu.js")
-    assert 'import { LEVEL_WORDS, PART_KEYS, PART_NAMES, gb } from "./estimate.js";' in gpu
+    assert 'import { LEVEL_WORDS, PART_KEYS, PART_NAMES, estimateHead, estimateLevel, gb } from "./estimate.js";' in gpu
     assert "t(LEVEL_WORDS[level])" in _fn_body(gpu, "export function renderEstimate(")
     for gone in ("EST_LABELS", "KV 미상", "기동 실패 가능성", "부족 예상", "[API]"):
         assert gone not in gpu, f"gpu.js에 {gone} 잔존 — 쉬운 이름표(estimate.js)로"
     css = _read_css("style.css")
     for needle in (".est {", ".est-sub:empty", ".est-ok"):
         assert needle in css, f"style.css: {needle} 누락"
+
+
+def test_llm_estimate_lines_are_a_status_region_redrawn_only_on_change():
+    """예상 줄 자리(#llm-est-lines)는 role="status"라 화면 읽기 프로그램이 바뀔 때만 읽는다(5a Task 2 품질 검토) — 그러려면 읽는 영역엔 수준 줄만 두고
+    (부품 합계·비고·'▸ 자세히'·내장 그래픽 권유 줄은 뒤 형제 칸), 보이는 글이 같으면(서명) 줄을 다시 그리지 않으며, 나머지 칸도 같은 글이면 건드리지
+    않는다 — 편집·탭 방문마다 같은 응답이 와도 DOM이 바뀌지 않는다."""
+    est = _read("tabs/llm/estimate.js")
+    box = _fn_body(est, "export function html(")
+    live = re.search(r'<div class="est-lines grow" id="llm-est-lines" role="status"></div>', box)
+    assert live and box.count('role="status"') == 1, "role=status는 줄 자리 하나뿐 — 비어 있는 채로 둔다(줄은 render가 채운다)"
+    for later in ('id="llm-est-parts"', 'id="llm-est-notes"', 'id="llm-gpu-igpu-note"', 'moreHtml("llm-est-more")'):
+        assert box.index(later) > live.end(), f"{later}는 읽는 영역 밖(뒤 형제 칸)에"
+    set_lines = _fn_body(est, "function setLines(")
+    assert "JSON.stringify(entries)" in set_lines and "box.dataset.sig === sig" in set_lines
+    assert set_lines.index("return;") < set_lines.index("box.replaceChildren()"), "서명이 같으면 지우기 전에 돌아간다"
+    assert est.count("addLine(") == 2 and "addLine(box, entry)" in set_lines, "줄은 setLines만 그린다(서명을 건너뛰지 않게)"
+    assert est.count("replaceChildren()") == 2, "지우기는 setLines·setNotes 둘뿐 — 둘 다 같은 글이면 먼저 돌아간다"
+    for head, guard in (("function setText(", "el.textContent !== text"), ("function setNotes(", "kids[i].textContent === text"),
+                        ("function setDetail(", "body.textContent === detail"), ("function clearDetail(", "!more.hidden")):
+        assert guard in _fn_body(est, head), f"estimate.js {head}: 같은 글이면 건드리지 않는 검사 누락"
+    render = _fn_body(est, "export function render(")
+    assert "setLines(lines, entries)" in render and "setText(parts," in render and "clearDetail();" in render
+    assert "textContent =" not in render and "fillMore(" not in render, "render는 글 비교 도우미로만 쓴다"
+
+
+def test_llm_estimate_names_cards_numbers_repeats_and_never_claims_unknown_room():
+    """예상 줄의 이름·번호·모름 처리(5a Task 2 품질 검토) — 그래픽카드가 둘 이상 꽂혀 있으면 메모리를 쓰는 카드가 하나여도 줄마다 이름(고급 카드 줄과 같은
+    gpuLabel — 내장 그래픽은 "(내장)", data-user-text), 이름표가 같은 카드가 둘 이상이면 고급 카드 줄 순서대로 1번·2번(영어 #1·#2). 용량을 모르면
+    (0 이하) "예상 aGB"만 — 낱말 없음, 서버가 모르는 수준을 주어도 낱말 없음(거짓 '여유 있음' 금지) — 고급 카드 줄도 같다."""
+    est = _read("tabs/llm/estimate.js")
+    assert 'import { gpuLabel } from "../../gpu_util.js";' in est
+    names = _fn_body(est, "function cardNames(")
+    for needle in ("gpuLabel(info)", "Boolean(card && card.integrated)", "cards.findIndex((c) => c.gpu_id === g.gpu_id)",
+                   ".sort((a, b) => a.rank - b.rank)", "multi: roster.length > 1"):
+        assert needle in names, f"cardNames: {needle} 누락"
+    render = _fn_body(est, "export function render(")
+    assert "const card = multi ? byId.get(row.gpu_id) : null;" in render, "이름은 꽂힌 카드 수로 정한다(메모리를 쓰는 카드 수가 아니라)"
+    assert ".sort((a, b) => byId.get(a.gpu_id).rank - byId.get(b.gpu_id).rank)" in render, "줄도 고급 카드 줄 순서로"
+    assert 'tag: card && card.same > 1 ? t("{0}번", card.nth) : ""' in render
+    assert "rows.length > 1" not in est
+    level = _fn_body(est, "export function estimateLevel(")
+    assert "Number(row.capacity_mb) > 0" in level and 'hasOwnProperty.call(LEVEL_WORDS, row.level) ? row.level : ""' in level
+    head = _fn_body(est, "export function estimateHead(")
+    assert 't("예상 {0} / {1}GB", gb(row.total_mb), gb(row.capacity_mb))' in head and 't("예상 {0}GB", gb(row.total_mb))' in head
+    gpu = _read("tabs/llm/gpu.js")
+    draw = _fn_body(gpu, "export function renderEstimate(")
+    assert "const level = estimateLevel(row);" in draw and "let text = estimateHead(row);" in draw
+    assert 'if (level) text += " — " + t(LEVEL_WORDS[level]);' in draw
+    assert 'row.level : "ok"' not in est and 'row.level : "ok"' not in gpu, "모르는 수준을 '여유 있음'으로 치지 않는다"
+    assert "export function gpuInfos()" in gpu
+    assert "estimate.render(data, gpu.gpuInfos())" in _fn_body(_read("tabs/llm.js"), "async function refreshEstimate(")
+
+
+def _contrast_ratio(a, b):
+    """WCAG 대비 비율 — 두 #rrggbb 색(1 이상, 글자 AA는 4.5)."""
+    def luminance(hex_color):
+        lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+               for c in (int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5))]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_error_colour_has_aa_text_contrast_on_the_panel_surfaces():
+    """오류색(--err)은 글자로도 쓴다(.gpu-est-over·.st-error·문제 카드 제목) — 어두운 면(--bg·--panel·--panel-2) 위에서 WCAG AA 글자 대비 4.5:1 이상
+    (예전 #d9534f는 --panel 위 4.07:1이었다, 5a Task 2 품질 검토). 바탕으로 쓰는 [프로그램 종료] 버튼(button.danger)의 글자도 마찬가지."""
+    css = _read_css("style.css")
+    root = re.search(r":root\s*\{([\s\S]*?)\n\}", css).group(1)
+    palette = dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6})", root))
+    for surface in ("bg", "panel", "panel-2"):
+        assert _contrast_ratio(palette["err"], palette[surface]) >= 4.5, f"--err가 --{surface} 위에서 4.5:1 미만"
+    danger = re.search(r"button\.danger\s*\{([^}]*)\}", css).group(1)
+    text = re.search(r"color:\s*(#[0-9a-fA-F]{6})", danger).group(1)
+    hover = re.search(r"button\.danger:hover:not\(:disabled\)\s*\{\s*background:\s*(#[0-9a-fA-F]{6})", css).group(1)
+    for fill in (palette["err"], hover):
+        assert _contrast_ratio(text, fill) >= 4.5, f"[프로그램 종료] 글자 {text}가 {fill} 위에서 4.5:1 미만"
+    assert css.count("--err:") == 1, "팔레트 값은 한 곳에서만 정의한다"
 
 
 def test_llm_model_select_prompts_when_nothing_is_chosen():

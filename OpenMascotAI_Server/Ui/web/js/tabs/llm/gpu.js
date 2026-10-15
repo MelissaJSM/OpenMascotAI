@@ -7,7 +7,8 @@
 // 드롭다운의 활성 상태를 다시 계산한다(스펙 2026-09-07 §5-2).
 // GPU 목록 서명(gpu_id·이름·용량)이 바뀌면 onListChanged 콜백을 부른다 — llm.js가 예상 VRAM을
 // 다시 조회한다(스펙 2026-09-10 4차 §3-4). 슬롯별 예상 VRAM 줄(renderEstimate)도 이 모듈이 그린다 — 부품 이름·수준 낱말은
-// 기본 화면 예상 묶음(llm/estimate.js)과 같은 쉬운 말이다.
+// 기본 화면 예상 묶음(llm/estimate.js)과 같은 쉬운 말이고, 용량·수준을 모를 때의 처리(estimateHead·estimateLevel)도 같다. 그 묶음이
+// 카드 이름·번호를 이 목록의 순서대로 붙이도록 gpuInfos로 목록을 내준다.
 //
 // 슬롯 개수는 실제 GPU 수를 따른다(스펙 2026-09-11) — 옛 .ui 위젯 5세트 상한은 없다.
 //   · 행 = gpuList 순번(슬롯 i ↔ gpuList[i]), 컨테이너 #llm-gpu-slots를 renderGpuSlots가 채운다
@@ -25,7 +26,7 @@
 import { appendLog } from "../logs.js";
 import { notify } from "../../notice.js";
 import { gpuLabel, listSignature, usageText } from "../../gpu_util.js";
-import { LEVEL_WORDS, PART_KEYS, PART_NAMES, gb } from "./estimate.js";
+import { LEVEL_WORDS, PART_KEYS, PART_NAMES, estimateHead, estimateLevel, gb } from "./estimate.js";
 import { t, tMsg } from "../../i18n.js";
 
 const NVIDIA_VENDOR_ID = 0x10DE;
@@ -63,6 +64,12 @@ export function checkedGpus() {
 export function allCheckedNvidia() {
   const list = checkedGpus();
   return list.length > 0 && list.every((g) => Number(g.gpu_vendor_id) === NVIDIA_VENDOR_ID);
+}
+
+// 지금 GPU 목록(슬롯 순서) — 기본 화면 예상 줄(llm/estimate.js)이 내장 그래픽 표시와 번호 순서(1번·2번)를 여기서 읽는다
+/** 지금 GPU 목록의 복사본(고급 카드 줄 순서와 같다). llm.js가 estimate.render에 넘긴다. */
+export function gpuInfos() {
+  return gpuList.slice();
 }
 
 // 사용자에게 보여야 하는 안내는 콘솔이 아니라 기록·진단 탭의 System 로그창에 남긴다
@@ -207,7 +214,7 @@ export function renderGpuSlots() {
 // null(조회 실패)이나 행이 없는 슬롯은 줄을 비운다 — 추정은 곁가지라 실패해도 카드를 깨지 않는다. 부품 이름·수준 낱말은 기본 화면
 // 예상 묶음(llm/estimate.js)과 같은 쉬운 말, 대화 내용을 담는 메모리를 못 셌다는 안내는 그 묶음의 서버 비고가 한다.
 
-/** vram-estimate 응답을 슬롯별 예상 줄에 그린다("예상 a / b GB (부품 …) — 낱말"). null이면 줄을 비운다. */
+/** vram-estimate 응답을 슬롯별 예상 줄에 그린다("예상 a / bGB (부품 …) — 낱말", 용량을 모르면 "예상 aGB (부품 …)"). null이면 줄을 비운다. */
 export function renderEstimate(data) {
   const rows = (data && Array.isArray(data.gpus)) ? data.gpus : [];
   const count = Math.max(gpuList.length, 1);
@@ -225,10 +232,10 @@ export function renderEstimate(data) {
       if (v === null || v === undefined) continue;
       parts.push(`${t(PART_NAMES[key])} ${gb(v)}`);
     }
-    const level = Object.prototype.hasOwnProperty.call(LEVEL_WORDS, row.level) ? row.level : "ok";
-    let text = t("예상 {0} / {1}GB", gb(row.total_mb), gb(row.capacity_mb));
+    const level = estimateLevel(row);       // 용량·수준을 모르면 ""(낱말 없음)
+    let text = estimateHead(row);
     if (parts.length) text += ` (${parts.join(" · ")})`;
-    text += " — " + t(LEVEL_WORDS[level]);
+    if (level) text += " — " + t(LEVEL_WORDS[level]);
     if (level === "over") el.classList.add("gpu-est-over");
     else if (level === "warn") el.classList.add("gpu-est-warn");
     el.textContent = text;

@@ -1601,6 +1601,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0}번",
+      "en": "#{0}",
+      "ctx": ""
+    },
+    {
       "ko": "{0}번 포트를 비우지 못했습니다 — 그 포트를 쓰는 프로그램을 끄거나 PC를 다시 시작하세요",
       "en": "Could not free port {0} - close the program using it or restart the PC",
       "ctx": ""
@@ -4993,6 +4998,11 @@
     {
       "ko": "예상 {0} / {1}GB",
       "en": "Estimated {0} / {1}GB",
+      "ctx": ""
+    },
+    {
+      "ko": "예상 {0}GB",
+      "en": "Estimated {0}GB",
       "ctx": ""
     },
     {

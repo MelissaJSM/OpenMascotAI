@@ -133,7 +133,7 @@ async function refreshEstimate() {
   }
   if (seq !== estimateSeq) return;   // 더 새 요청이 나갔다 — 늦게 온 응답은 버린다
   gpu.renderEstimate(data);
-  estimate.render(data);
+  estimate.render(data, gpu.gpuInfos());   // 카드 이름·번호는 고급 카드 줄과 같은 목록 순서로
 }
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────

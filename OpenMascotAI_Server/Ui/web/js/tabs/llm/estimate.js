@@ -1,16 +1,24 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/llm/estimate.js
 // 대화 모델 탭 '대화 모델' 카드의 그래픽카드 메모리 예상(스펙 2026-10-13 control-panel-ui §4-1) — POST /api/llm/vram-estimate 응답을 쉬운
-// 말로 그린다: 메모리를 쓰는 카드마다 "예상 18.9 / 24.0GB — 여유 있음 / 부족할 수 있음 / 켜지지 않을 가능성이 높음"(카드가 여럿이면 줄
-// 앞에 카드 이름 — data-user-text), 부품별 쉬운 이름 합계("대화 모델 16.4 · 목소리 1.9 · 감정 분석 0.6GB")와 "대략적인 값" 한 문장,
-// 서버 비고(notes — 3b에서 쉬운 문장이 됐다) 한 줄씩. 계산 실패 원문(tech)과 요청 실패 사유는 '▸ 자세히'(js/details.js)에만.
-// 내장 그래픽만 있을 때의 외부 서비스 권유 줄(#llm-gpu-igpu-note — llm/gpu.js가 채운다)도 이 묶음에 둔다. 고급 '그래픽카드 세부'
-// 카드의 카드별 예상 줄(llm/gpu.js renderEstimate)은 같은 이름표(PART_NAMES·LEVEL_WORDS)를 쓴다. 조회·디바운스는 llm.js가 한다.
-// 부르는 곳: tabs/llm.js(html을 '대화 모델' 카드에 넣고 응답마다 render, 요청 실패면 renderError), tabs/llm/gpu.js(이름표·gb).
-// EN: Plain-language graphics-memory estimate on the chat-model card — "estimated used / total GB — level word" per loaded card,
-//     a per-part breakdown with plain names, an "approximate" sentence and the server's plain notes; the raw failure text goes
-//     to a Details fold. The advanced per-card lines (llm/gpu.js) share the part names and level words.
+// 말로 그린다: 메모리를 쓰는 카드마다 "예상 18.9 / 24.0GB — 여유 있음 / 부족할 수 있음 / 켜지지 않을 가능성이 높음"(그래픽카드가 둘 이상
+// 꽂혀 있으면 줄 앞에 카드 이름 — 고급 카드 줄과 같은 이름표 gpuLabel·data-user-text, 이름표가 같은 카드가 둘 이상이면 고급 카드 줄 순서대로
+// 1번·2번), 부품별 쉬운 이름 합계("대화 모델 16.4 · 목소리 1.9 · 감정 분석 0.6GB")와 "대략적인 값" 한 문장, 서버 비고(notes — 3b에서
+// 쉬운 문장이 됐다) 한 줄씩. 카드 용량을 모르면(0 이하) "예상 18.9GB"만, 서버가 모르는 수준을 주면 낱말 없이 — 거짓으로 '여유 있음'이라 하지
+// 않는다(estimateHead·estimateLevel — 고급 카드 줄도 같이 쓴다). 계산 실패 원문(tech)과 요청 실패 사유는 '▸ 자세히'(js/details.js)에만.
+// 줄 자리(#llm-est-lines)는 role="status" — 화면 읽기 프로그램이 바뀔 때만 읽어 주도록 보이는 글이 같으면 다시 그리지 않는다(서명). 부품 합계·
+// 비고·'▸ 자세히'는 그 밖에 둔다. 내장 그래픽만 있을 때의 외부 서비스 권유 줄(#llm-gpu-igpu-note — llm/gpu.js가 채운다)도 이 묶음에 둔다.
+// 고급 '그래픽카드 세부' 카드의 카드별 예상 줄(llm/gpu.js renderEstimate)은 같은 이름표(PART_NAMES·LEVEL_WORDS)를 쓴다. 조회·디바운스는 llm.js가 한다.
+// 부르는 곳: tabs/llm.js(html을 '대화 모델' 카드에 넣고 응답마다 render(data, GPU 목록), 요청 실패면 renderError),
+//           tabs/llm/gpu.js(이름표·gb·estimateHead·estimateLevel).
+// EN: Plain-language graphics-memory estimate on the chat-model card — "estimated used / total GB — level word" per loaded card
+//     (prefixed with the card name once more than one card is installed, numbered #1/#2 when the labels repeat), a per-part
+//     breakdown with plain names, an "approximate" sentence and the server's plain notes; the raw failure text goes to a Details
+//     fold. Unknown capacity drops the "/ total" and the level word; an unknown level never shows "enough room". The lines box is a
+//     role="status" live region that is rebuilt only when its visible text changes. The advanced per-card lines (llm/gpu.js)
+//     share the part names, level words and those rules.
 // ──────────────────────────────────────────────────────────────────────────────
+import { gpuLabel } from "../../gpu_util.js";
 import { fillMore, moreHtml } from "../../details.js";
 import { t, tErr, tMeta, tMsg } from "../../i18n.js";
 
@@ -35,12 +43,25 @@ export function gb(mb) {
   return (Number(mb) / 1024).toFixed(1);
 }
 
-/** '대화 모델' 카드에 넣는 예상 묶음 HTML — 고정 문구뿐(값은 render가 textContent로 넣는다). */
+/** 카드 한 장의 수준 키(ok·warn·over) — 용량을 모르거나(0 이하) 서버가 모르는 수준을 주면 ""(낱말을 붙이지 않는다 — 거짓 '여유 있음' 금지). */
+export function estimateLevel(row) {
+  const known = Number(row.capacity_mb) > 0;
+  return known && Object.prototype.hasOwnProperty.call(LEVEL_WORDS, row.level) ? row.level : "";
+}
+
+/** "예상 a / bGB" — 용량을 모르면(0 이하) "예상 aGB". 줄 앞의 이름·뒤의 낱말은 부르는 쪽이 붙인다. */
+export function estimateHead(row) {
+  return Number(row.capacity_mb) > 0
+    ? t("예상 {0} / {1}GB", gb(row.total_mb), gb(row.capacity_mb))
+    : t("예상 {0}GB", gb(row.total_mb));
+}
+
+/** '대화 모델' 카드에 넣는 예상 묶음 HTML — 고정 문구뿐(값은 render가 textContent로 넣는다). 줄 자리만 role="status"(바뀔 때만 읽는다). */
 export function html() {
   return `
       <div class="est" id="llm-est">
         <div class="row est-head"><span class="est-title">${t("그래픽카드 메모리")}</span>
-          <div class="est-lines grow" id="llm-est-lines"></div></div>
+          <div class="est-lines grow" id="llm-est-lines" role="status"></div></div>
         <div class="est-sub muted" id="llm-est-parts"></div>
         <div class="est-sub muted" id="llm-est-notes"></div>
         <div id="llm-gpu-igpu-note" class="num-reason warn" hidden></div>
@@ -48,29 +69,50 @@ export function html() {
       </div>`;
 }
 
-/** 줄 자리에 글 한 줄(div)을 더한다 — name이 있으면 카드 이름(사용자 데이터)을 앞에, level이 있으면 뒤에 낱말(색). 전부 textContent. */
-function addLine(box, text, name = "", level = "") {
+/** 줄 자리에 글 한 줄(div)을 더한다 — 이름(name — 사용자 데이터)과 번호(tag)가 있으면 앞에, 수준 낱말(word)이 있으면 뒤에(색). 전부 textContent. */
+function addLine(box, entry) {
   const line = document.createElement("div");
-  if (name) {
+  if (entry.name) {
     const who = document.createElement("span");
     who.dataset.userText = "";                 // 그래픽카드 이름은 드라이버 값 — 기본 화면 글 검사에서 뺀다
-    who.textContent = name;
-    line.append(who, ": ");
+    who.textContent = entry.name;
+    line.append(who);
+    if (entry.tag) line.append(" ", entry.tag);
+    line.append(": ");
   }
-  line.append(text);
-  if (level) {
+  line.append(entry.text);
+  if (entry.word) {
     const word = document.createElement("span");
-    word.className = LEVEL_CLASS[level] || "";
-    word.textContent = t(LEVEL_WORDS[level]);
+    word.className = LEVEL_CLASS[entry.level] || "";
+    word.textContent = entry.word;
     line.append(" — ", word);
   }
   box.appendChild(line);
 }
 
-/** 비고 자리를 문장 목록으로 채운다(한 줄에 하나). */
+/**
+ * 줄 자리(role="status")를 entries로 채운다 — 보이는 글(entries의 서명)이 지금과 같으면 건드리지 않는다: 편집·탭 방문마다 오는 같은 응답으로
+ * DOM이 바뀌면 화면 읽기 프로그램이 같은 말을 다시 읽어 준다.
+ */
+function setLines(box, entries) {
+  const sig = JSON.stringify(entries);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.replaceChildren();
+  for (const entry of entries) addLine(box, entry);
+}
+
+/** el의 글을 다를 때만 바꾼다 — 같은 글로 다시 쓰면 글 선택이 풀리고 DOM이 바뀐 것으로 잡힌다. */
+function setText(el, text) {
+  if (el && el.textContent !== text) el.textContent = text;
+}
+
+/** 비고 자리를 문장 목록으로 채운다(한 줄에 하나) — 같은 글이면 건드리지 않는다. */
 function setNotes(texts) {
   const notes = document.getElementById("llm-est-notes");
   if (!notes) return;
+  const kids = notes.children;
+  if (kids.length === texts.length && texts.every((text, i) => kids[i].textContent === text)) return;
   notes.replaceChildren();
   for (const text of texts) {
     const div = document.createElement("div");
@@ -79,22 +121,58 @@ function setNotes(texts) {
   }
 }
 
+/** '▸ 자세히'에 사유 원문을 넣는다 — 같은 사유가 이미 보이고 있으면 건드리지 않는다. */
+function setDetail(detail) {
+  const more = document.getElementById("llm-est-more");
+  const body = document.getElementById("llm-est-more-body");
+  if (more && body && !more.hidden && body.textContent === detail) return;
+  fillMore("llm-est-more", [detail]);
+}
+
+/** '▸ 자세히'를 비워 숨긴다 — 이미 숨어 있으면 건드리지 않는다. */
+function clearDetail() {
+  const more = document.getElementById("llm-est-more");
+  if (more && !more.hidden) fillMore("llm-est-more", []);
+}
+
+/**
+ * 줄 앞에 붙일 카드 이름 — 응답의 카드(꽂힌 카드 전부, 메모리를 안 쓰는 카드도 들어 있다)마다 gpuLabel(고급 카드 줄과 같은 이름표 — 내장 그래픽
+ * 표시는 브라우저의 GPU 목록 cards에서), 이름표가 같은 카드가 둘 이상이면 고급 카드 줄 순서(cards 순서, 목록에 없는 카드는 뒤에 응답 순서)대로
+ * 번호(nth). rank는 그 순서 — 줄도 이 순서로 그린다. 카드가 둘 이상이면(multi) 메모리를 쓰는 카드가 하나여도 줄마다 이름을 붙인다(어느 카드인지 알려야 한다).
+ */
+function cardNames(gpus, cards) {
+  const roster = gpus.map((g, k) => {
+    const at = cards.findIndex((c) => c.gpu_id === g.gpu_id);
+    const card = at >= 0 ? cards[at] : null;
+    const info = { gpu_name: String(g.gpu_name || ""), gpu_total: g.capacity_mb, integrated: Boolean(card && card.integrated) };
+    return { id: g.gpu_id, rank: at >= 0 ? at : cards.length + k, label: gpuLabel(info) };
+  }).sort((a, b) => a.rank - b.rank);
+  const seen = new Map();
+  const byId = new Map();
+  for (const r of roster) {
+    const nth = (seen.get(r.label) || 0) + 1;
+    seen.set(r.label, nth);
+    byId.set(r.id, { label: r.label, nth, same: roster.filter((o) => o.label === r.label).length, rank: r.rank });
+  }
+  return { multi: roster.length > 1, byId };
+}
+
 /** 계산·조회 실패 — 쉬운 한 줄만 보이고 원문은 '▸ 자세히'. */
 function renderFailure(detail) {
   const lines = document.getElementById("llm-est-lines");
   if (!lines) return;
-  lines.replaceChildren();
-  addLine(lines, t("예상을 계산하지 못했습니다"));
-  document.getElementById("llm-est-parts").textContent = "";
+  setLines(lines, [{ text: t("예상을 계산하지 못했습니다") }]);
+  setText(document.getElementById("llm-est-parts"), "");
   setNotes([]);
-  fillMore("llm-est-more", [detail]);
+  setDetail(detail);
 }
 
 /**
- * vram-estimate 응답을 그린다 — 메모리를 쓰는 카드(total_mb > 0)마다 한 줄, 부품별 합계와 "대략적인 값" 한 문장, 서버 비고. 서버가
- * 계산에 실패해 원문(tech)을 실었으면 실패 한 줄과 '▸ 자세히'.
+ * vram-estimate 응답을 그린다 — 메모리를 쓰는 카드(total_mb > 0)마다 한 줄(그래픽카드가 둘 이상이면 이름·같은 이름표엔 번호 — cards는 브라우저의
+ * GPU 목록, llm/gpu.js gpuInfos), 부품별 합계와 "대략적인 값" 한 문장, 서버 비고. 서버가 계산에 실패해 원문(tech)을 실었으면 실패 한 줄과 '▸ 자세히'.
+ * 같은 응답을 다시 그려도 DOM은 바뀌지 않는다(줄은 서명, 나머지는 글 비교).
  */
-export function render(data) {
+export function render(data, cards = []) {
   const lines = document.getElementById("llm-est-lines");
   const parts = document.getElementById("llm-est-parts");
   if (!lines || !parts) return;
@@ -103,23 +181,32 @@ export function render(data) {
     return;
   }
   const gpus = data && Array.isArray(data.gpus) ? data.gpus : [];
-  const rows = gpus.filter((r) => Number(r.total_mb) > 0);
-  lines.replaceChildren();
-  if (!gpus.length) addLine(lines, t("그래픽카드를 찾지 못해 예상할 수 없습니다"));
-  else if (!rows.length) addLine(lines, t("아직 그래픽카드 메모리를 쓰는 부품이 없습니다"));
+  const { multi, byId } = cardNames(gpus, cards);
+  const rows = gpus.filter((r) => Number(r.total_mb) > 0).sort((a, b) => byId.get(a.gpu_id).rank - byId.get(b.gpu_id).rank);
+  const entries = [];
+  if (!gpus.length) entries.push({ text: t("그래픽카드를 찾지 못해 예상할 수 없습니다") });
+  else if (!rows.length) entries.push({ text: t("아직 그래픽카드 메모리를 쓰는 부품이 없습니다") });
   for (const row of rows) {
-    const level = Object.prototype.hasOwnProperty.call(LEVEL_WORDS, row.level) ? row.level : "ok";
-    addLine(lines, t("예상 {0} / {1}GB", gb(row.total_mb), gb(row.capacity_mb)), rows.length > 1 ? String(row.gpu_name || "") : "", level);
+    const card = multi ? byId.get(row.gpu_id) : null;
+    const level = estimateLevel(row);
+    entries.push({
+      name: card ? card.label : "",
+      tag: card && card.same > 1 ? t("{0}번", card.nth) : "",
+      text: estimateHead(row),
+      level,
+      word: level ? t(LEVEL_WORDS[level]) : "",
+    });
   }
+  setLines(lines, entries);
   const sums = PART_KEYS.map((key) => [key, rows.reduce((s, r) => s + (Number((r.items || {})[key]) || 0), 0)]).filter(([, mb]) => mb > 0);
-  parts.textContent = sums.length
+  setText(parts, sums.length
     ? `${sums.map(([key, mb]) => `${t(PART_NAMES[key])} ${gb(mb)}`).join(" · ")}GB. ${t("대략적인 값이며 다른 프로그램이 쓰는 메모리는 빠져 있습니다.")}`
-    : "";
+    : "");
   // 서버 비고는 쉬운 문장(notes), notes_i18n은 같은 순서의 {tpl, args} — 있으면 템플릿으로 번역
   const notes = (data && data.notes) || [];
   const metas = (data && data.notes_i18n) || [];
   setNotes(notes.map((n, i) => (metas[i] ? tMeta(metas[i]) : t(n))));
-  fillMore("llm-est-more", []);
+  clearDetail();
 }
 
 /** 조회 요청 자체가 실패했을 때(관리 서버 응답 없음 등) — 쉬운 한 줄과 '▸ 자세히'의 사유. */
