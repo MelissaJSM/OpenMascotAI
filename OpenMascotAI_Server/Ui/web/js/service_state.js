@@ -7,8 +7,12 @@
 // '사용 안 함', 메인이 내려가 있으면 지난 기동의 '문제 있음'은 꺼짐)도 여기 한 곳에 둔다 — 탭끼리는 import하지 않으므로 gpu_util.js처럼 공용
 // 모듈에 둔다. 낱말은 원문(모듈 최상위 상수는 번역 표가 로드되기 전에 평가된다) — 쓰는 곳에서 t(). 모르는 값은 원문 그대로 돌려준다
 // (서버가 새 상태를 보내도 빈 칸이 되지 않게). 색 클래스는 style.css의 .st-*와 1:1.
+// '서버가 켜져 있는가'의 판정(launching·serverBusy·cleanStop — 감독자 스냅샷의 overall·메인 생존·보조 서버 램프로 본다)도 여기 한 곳이다:
+// 홈 상태 카드의 주 버튼(tabs/monitoring/status_card.js active)과 캐릭터 탭 [컨셉 만들기]의 막힘(tabs/character.js)이 같은 말을 쓴다.
 // EN: Maps supervisor service states to lamp colour classes and human words (the logs tab's lamps) and to the five plain words that the
 //     home status card's parts row and the speech-recognition status line of the voice & listening tab share (plainState, partState).
+//     The "is the server on?" rule (launching, serverBusy, cleanStop) lives here too: the home card's main button and the character
+//     tab's [Create concept] gate share it.
 // ──────────────────────────────────────────────────────────────────────────────
 const READY = { cls: "st-running-ready", word: "실행 중" }; // loc-key
 const BOOTING = { cls: "st-running-booting", word: "준비 중" }; // loc-key
@@ -81,4 +85,38 @@ export function partState(s, id, opts = {}) {
   if ((id === "tts" && opts.voiceOn === false) || (id === "asr" && opts.asrOn === false)) return plainState("disabled");
   const st = plainState(s && s[id]);
   return !(s && s.running) && st.key === "problem" ? plainState("stopped") : st;
+}
+
+// ── 서버가 켜져 있는가(공용 판정) ────────────────────────────────────────────────
+// 감독자(Core/manager/supervisor*.py)가 상태 스냅샷에 싣는 값 — overall: stopped · running(process)(메인을 띄우기 직전부터) · running(booting) ·
+// restarting · 오류 발생, running: 메인 프로세스 생존, 보조 서버 램프(llm·tts·asr): stopped · disabled · booting · running · error.
+// tests/manager/test_web_ui_static.py가 감독자 소스에서 이 낱말들을 대조한다 — 감독자가 새 낱말을 내면 그 테스트가 이 판정을 다시 보게 한다.
+const FAILED = "오류 발생"; // loc-ignore — 서버 상태값(overall) 비교
+
+/** 메인 프로세스가 뜨기 전의 기동 단계인가 — 오류 표시(error_hint)·진단 없이 [다시 시도]가 막 시작했거나(overall은 아직 "오류 발생"),
+ *  메인 직전(overall "running(process)")이거나, 자식 하나라도 booting이다. 이때 running(메인 생존)은 아직 거짓이다. 진단이 있으면
+ *  기동이 아니다 — 메인이 죽은 직후에도 overall은 "running(process)"로 남아 있다. */
+export function launching(s) {
+  return !s.running && !s.error_hint && !s.diagnosis &&
+    (s.overall === FAILED || s.overall === "running(process)" || [s.llm, s.tts, s.asr].includes("booting"));
+}
+
+/** 깨끗이 멈췄는가 — 메인도 부품(대화 모델·목소리·음성 인식)도 모두 꺼짐(사용자 정지·다시 시작의 정지 단계). 메인만 스스로 끝나
+ *  자식이 남은 "stopped"는 아니다. */
+export function cleanStop(s) {
+  return !s.running && s.overall === "stopped" && [s.llm, s.tts, s.asr].every((v) => v === "stopped" || v === "disabled");
+}
+
+/**
+ * 서버가 켜져 있거나 켜지는 중인가 — 메인이 살아 있거나, 다시 시작 중이거나, 메인이 뜨기 전 기동 단계(launching)이거나, (helpers가 참이면 —
+ * 기본) 메인 없이 보조 서버(llm·tts·asr)가 하나라도 뜨는 중(booting)이거나 떠 있다(running…). 홈 상태 카드 주 버튼이 [중지]인 때(status_card.js의
+ * active — 홈은 메인 없이 남은 보조 서버를 예전처럼 꺼짐으로 두므로 helpers: false)와 캐릭터 탭 [컨셉 만들기]를 막는 때(기본값)가 같은 판정이다.
+ * 컨셉 만들기는 로컬 모드에서 감독자의 프로세스(메인·llm·tts·asr)가 하나라도 떠 있으면 서버가 거절한다(Core/manager/concept_gen.py generate).
+ * 오류 램프(error)는 세지 않는다 — 램프만으로는 프로세스가 아직 떠 있는지 모른다(오류 정리 중에는 error 램프 뒤에 프로세스가 남아 있다).
+ * 그 틈은 서버의 409 거절(code "server_running")이 메우고, 거절은 깨끗이 멈춘 프레임(cleanStop)이 올 때까지 둔다(tabs/character.js).
+ */
+export function serverBusy(s, { helpers = true } = {}) {
+  const st = s || {};
+  if (Boolean(st.running) || st.overall === "restarting" || launching(st)) return true;
+  return helpers && [st.llm, st.tts, st.asr].some((v) => v === "booting" || String(v || "").startsWith("running"));
 }

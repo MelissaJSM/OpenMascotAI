@@ -45,6 +45,18 @@ def test_generate_rejects_while_server_running():
     assert e.value.code == "server_running" and "서버가 켜져 있으면" in str(e.value)
 
 
+@pytest.mark.parametrize("name", ["main", "llm", "tts", "asr"])
+def test_generate_rejects_while_any_supervised_process_is_alive(name):
+    """로컬 모드 컨셉 만들기는 메인뿐 아니라 감독자의 프로세스(llm·tts·asr)가 하나라도 떠 있으면 거절한다 — 메인이 먼저 끝나 보조 서버만 남은 때도
+    같다. 웹의 '서버가 켜져 있는가' 판정(js/service_state.js serverBusy)이 이 기준을 따른다(5c Task 2 품질 검토)."""
+    sup = _Sup(alive=False)
+    sup.procs["tts"], sup.procs["asr"] = _Proc(False), _Proc(False)
+    sup.procs[name] = _Proc(True)
+    with pytest.raises(concept_gen.ConceptGenBusy) as e:
+        asyncio.run(concept_gen.generate({}, sup, bus=None))
+    assert e.value.code == "server_running"
+
+
 def test_generate_rejects_when_model_unset(monkeypatch):
     import Core.runtime.server_config as sc
     monkeypatch.setattr(sc.LLM, "LOCATION", "")
@@ -422,6 +434,53 @@ def test_server_start_route_rejects_while_generating(monkeypatch):
     res = client.post("/api/server/start")
     assert res.status_code == 409
     assert calls["fire"] == 0
+
+
+class _RoutedSup(_Sup):
+    """시스템 라우터가 부르는 start/restart 코루틴을 가진 감독자 대역."""
+
+    async def start(self): pass
+    async def restart(self): pass
+
+
+def _system_client():
+    """/api/server/* 라우터만 올린 TestClient — 컨셉 생성 중 여부는 호출 쪽이 monkeypatch로 정하고, 예약된 일(ctx.fire)의 이름을 모은다."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from Core.manager.routes import system as system_routes
+
+    labels = []
+
+    def fire(coro, label):
+        labels.append(label)
+        coro.close()
+
+    ctx = SimpleNamespace(supervisor=_RoutedSup(alive=False), downloads=None, update_service=None, fire=fire)
+    app = FastAPI()
+    app.include_router(system_routes.build_router(ctx))
+    return TestClient(app), labels
+
+
+def test_server_restart_route_rejects_while_generating(monkeypatch):
+    """컨셉 생성 중에는 /api/server/restart도 409 — 재시작은 정지와 기동 사이(수백 ms)에 감독자의 프로세스가 하나도 없어, 그 틈의 컨셉 생성이
+    '서버가 켜져 있으면 거절' 검사를 지나 같은 LLAMA_PORT에 임시 llama-server를 띄울 수 있다. /api/server/start와 같은 가드·같은 쉬운 문구다.
+    생성이 아닐 때는 그대로 재시작을 예약한다(5c Task 2 품질 검토)."""
+    from Core.manager.routes import system as system_routes
+
+    monkeypatch.setattr(system_routes.concept_gen, "is_running", lambda: True)
+    client, labels = _system_client()
+    restart = client.post("/api/server/restart")
+    start = client.post("/api/server/start")
+    assert restart.status_code == 409 and restart.json() == start.json(), "시작과 같은 문구"
+    assert "컨셉 생성이 진행 중입니다" in restart.json()["detail"]
+    assert labels == [], "거절한 요청은 재시작·시작을 예약하지 않는다"
+
+    monkeypatch.setattr(system_routes.concept_gen, "is_running", lambda: False)
+    client, labels = _system_client()
+    assert client.post("/api/server/restart").json() == {"ok": True}
+    assert client.post("/api/server/start").json() == {"ok": True}
+    assert labels == ["서버 재시작", "서버 시작"]
 
 
 # ── API 모드(스펙 4차 §4-2): 임시 llama-server 없이 활성 프로바이더 1회 호출 ──────

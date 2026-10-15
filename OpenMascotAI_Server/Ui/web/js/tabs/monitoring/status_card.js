@@ -24,15 +24,19 @@
 // data-detail)에(키 미설정은 원문이 같은 말이라 '▸ 자세히'를 두지 않는다).
 // 카드 틀은 role=group·aria-labelledby(큰 문장) — '문제' 카드를 닫으면 포커스를 받는다(tabindex=-1).
 // 그리기만 한다 — 버튼 배선·서버 호출·준비 점검은 tabs/monitoring.js. 문구는 고정 목록뿐이고 textContent로 넣는다.
+// '서버가 켜져 있는가'(주 버튼 active — 켜는 중 launching·깨끗한 정지 cleanStop)는 공용 service_state.js의 판정이다 — 캐릭터 탭 [컨셉 만들기]의
+// 막힘(serverBusy)과 같은 규칙이고, 홈은 거기서 메인 없이 남은 보조 서버만 세지 않는다(helpers: false — 그 상태의 홈은 예전처럼 꺼짐).
 // EN: Home status card — one headline with a coloured dot, the primary start/stop/retry button, restart while running and the
 //     plain-word parts row (chat model, voice, speech recognition, character apps). Rendering only; monitoring.js wires actions.
 //     "Starting" begins before the main process exists (launching, stop stays available); a failed start or a crash is keyed on
 //     error_hint or a diagnosis once the main process is gone ("stopped because of a problem" once this window saw it ready); the
 //     crash clean-up locks the main button for at most 15 s; a focused button that gets locked or hidden hands focus to the card
 //     first; an API-mode chat-model problem shows this card's plain sentence picked by the server's reason template (raw reason
-//     in a Details fold, none for a missing key).
+//     in a Details fold, none for a missing key). Whether the server is on (the main button's active, launching, cleanStop) is the
+//     shared rule in service_state.js, the same one the character tab's [Create concept] gate uses (Home leaves out helper servers
+//     that outlive the main process, as before).
 // ──────────────────────────────────────────────────────────────────────────────
-import { partState, plainState } from "../../service_state.js";
+import { cleanStop, launching, partState, plainState, serverBusy } from "../../service_state.js";
 import { fillMore, moreHtml } from "../../details.js";
 import { goLabel } from "../../goto.js";
 import { t, tMsg } from "../../i18n.js";
@@ -44,7 +48,6 @@ const PARTS = [
   { id: "asr", name: "음성 인식" }, // loc-key
   { id: "apps", name: "캐릭터 앱" }, // loc-key
 ];
-const FAILED = "오류 발생"; // loc-ignore — 서버 상태값(overall) 비교
 // 외부 서비스 모드 대화 모델 문제 이유 템플릿(llm_backend.reason_i18n.tpl — 고르는 데만 쓰고 화면에 그대로 쓰지 않는다). 만드는 곳:
 // Core/manager/supervisor_launch.py _start_llm_api(키 미설정), Core/llm/providers의 health(openai_compat·anthropic_native — 키 미설정·
 // 거부·주소 없음). 그 밖(연결 실패·HTTP 오류 번호·예외 원문)은 템플릿이 없거나 원문이라 "연결하지 못했습니다"로 본다. 서버 원문이
@@ -134,24 +137,10 @@ export function focusCard() {
 }
 
 /** 켜져 있거나 켜는 중인가(메인 생존·다시 시작·메인이 뜨기 전 기동 단계) — 주 버튼이 [중지]이고, tabs/monitoring.js의 [시작]/[중지]를
- *  가른다. */
+ *  가른다. 공용 판정 service_state.serverBusy에서 메인 없이 남은 보조 서버만 뺀다(helpers: false) — 그 상태의 홈은 예전처럼 꺼짐·[시작]이다
+ *  (캐릭터 탭 [컨셉 만들기]는 그 서버도 막는다). 기동 단계(launching)·깨끗한 정지(cleanStop)도 공용 모듈의 판정이다. */
 export function active(s) {
-  const st = s || {};
-  return Boolean(st.running) || st.overall === "restarting" || launching(st);
-}
-
-/** 메인 프로세스가 뜨기 전의 기동 단계인가 — 오류 표시(error_hint)·진단 없이 [다시 시도]가 막 시작했거나(overall은 아직 "오류 발생"),
- *  메인 직전(overall "running(process)")이거나, 자식 하나라도 booting이다. 이때 running(메인 생존)은 아직 거짓이다. 진단이 있으면
- *  기동이 아니다 — 메인이 죽은 직후에도 overall은 "running(process)"로 남아 있다. */
-function launching(s) {
-  return !s.running && !s.error_hint && !s.diagnosis &&
-    (s.overall === FAILED || s.overall === "running(process)" || [s.llm, s.tts, s.asr].includes("booting"));
-}
-
-/** 깨끗이 멈췄는가 — 메인도 부품(대화 모델·목소리·음성 인식)도 모두 꺼짐(사용자 정지·다시 시작의 정지 단계). 메인만 스스로 끝나
- *  자식이 남은 "stopped"는 아니다. */
-function cleanStop(s) {
-  return !s.running && s.overall === "stopped" && [s.llm, s.tts, s.asr].every((v) => v === "stopped" || v === "disabled");
+  return serverBusy(s, { helpers: false });
 }
 
 /** 외부 서비스 모드 스냅샷인가(llm_backend.active "api"). */

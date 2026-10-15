@@ -508,7 +508,7 @@ def test_phase4_concept_api_mode_ui_contract():
     assert "API_ONLY_NOTE" not in ch
     # 요금 안내는 쉬운 말('토큰'은 기본 화면 금지어 — 탭별 기본 화면 5c), 로컬 모드만 서버 게이트
     assert 'const API_NOTE = "외부 서비스로 만듭니다 — 만들 때마다 쓴 만큼 요금이 나갑니다"; // loc-key' in ch
-    assert "const blocked = !apiMode && serverRunning;" in ch and "btn.disabled = blocked && !generating;" in ch
+    assert "const blocked = !apiMode && (serverOn || refused);" in ch and "btn.disabled = blocked && !generating;" in ch
     assert 'api: "외부 서비스에 요청하는 중…"' in ch
     # 저장 위치 안내는 실제 버튼 위치대로(보고서 U13) — "상단 '적용'"은 없는 버튼이었다
     assert "상단 '적용'" not in ch and "'적용'으로 저장" not in ch
@@ -2599,11 +2599,15 @@ def test_home_status_card_headline_buttons_and_parts():
     assert "innerHTML" not in _fn_body(card, "export function render(")
     # 켜는 중은 메인 프로세스가 뜨기 전부터 — 감독자는 llm·tts·asr을 booting, 메인 직전 overall을 "running(process)"로 내지만 running은
     # 첫 폴링 틱까지 거짓이고, [다시 시도]는 error_hint만 먼저 지운다. 그동안 주 버튼은 잠그지 않은 [중지](monitoring.js도 같은 판정)
-    launch = _fn_body(card, "function launching(")
+    # (켜는 중·깨끗한 정지·서버 켜짐 판정은 공용 service_state.js — 캐릭터 탭 [컨셉 만들기] 막힘과 같은 규칙. 아래 test_server_on_rule_…)
+    state = _read("service_state.js")
+    launch = _fn_body(state, "export function launching(")
     for needle in ("!s.running", "!s.error_hint", "!s.diagnosis", "s.overall === FAILED", '"running(process)"', '.includes("booting")'):
         assert needle in launch, f"launching: {needle} 누락"
     active = _fn_body(card, "export function active(")
-    assert "launching(st)" in active and '"restarting"' in active and "st.running" in active
+    assert "serverBusy(s, { helpers: false })" in active, "홈 주 버튼 = 공용 서버 켜짐 판정에서 메인 없이 남은 보조 서버만 뺀 것"
+    busy = _fn_body(state, "export function serverBusy(")
+    assert "launching(st)" in busy and '"restarting"' in busy and "st.running" in busy
     buttons = _fn_body(card, "function renderButtons(")
     assert "active(s)" in buttons and 'classList.toggle("accent", !on)' in buttons
     assert "const lock = restarting || cleanup;" in buttons and "main.disabled = lock;" in buttons
@@ -2684,11 +2688,12 @@ def test_home_status_card_crash_wording_reason_sentences_and_label():
     import sys
 
     card = _read("tabs/monitoring/status_card.js")
-    assert "!s.diagnosis" in _fn_body(card, "function launching("), "진단이 있으면 기동이 아니다(메인이 죽은 직후에도 'running(process)')"
+    state = _read("service_state.js")      # 켜는 중(launching)·깨끗한 정지(cleanStop) 판정은 공용 모듈 — 홈 큰 문장·wasReady가 같은 것을 쓴다
+    assert "!s.diagnosis" in _fn_body(state, "export function launching("), "진단이 있으면 기동이 아니다(메인이 죽은 직후에도 'running(process)')"
     render = _fn_body(card, "export function render(")
     assert "else if (launching(st) || cleanStop(st)) wasReady = false;" in render
     assert '(head.kind === "problem" && apiMode(st) && st.in === "running(ready)")) wasReady = true;' in render
-    clean = _fn_body(card, "function cleanStop(")
+    clean = _fn_body(state, "export function cleanStop(")
     assert 's.overall === "stopped"' in clean and "[s.llm, s.tts, s.asr].every(" in clean, "깨끗한 정지 = 부품까지 모두 꺼짐"
     buttons = _fn_body(card, "function renderButtons(")
     assert 'const cleanup = cleanupLocked(kind === "failed" && Boolean(s.running));' in buttons and 'kind !== "failed"' in buttons
@@ -4024,7 +4029,8 @@ def test_concept_generation_flow_speaks_plainly_and_offers_to_pause_the_server()
     사유(사유가 없는 응답이면 일반 문장)와 '▸ 자세히'(err.tech, 사유 없는 응답의 요청 원문). ③ 로컬 모드에서 서버가 켜져 있거나(상태) 서버가
     409 code "server_running"으로 거절하면 "서버가 켜져 있으면 만들 수 없습니다" + [서버 잠시 멈추기](홈 [중지]와 같은 POST /api/server/stop).
     ④ 바쁜 버튼은 js/busy.js setBusy, 꺼지거나 숨는 버튼이 포커스를 들고 있으면 짝 버튼·글 상자로(body로 떨어지지 않게). ⑤ 진행·결과 줄은
-    role="status"이고 게이트(막힘·외부 서비스)가 바뀔 때만 안내를 다시 쓴다 — 같은 상태 프레임이 방금 결과 줄을 지우지 않는다."""
+    role="status"이고 게이트(막힘·외부 서비스)가 바뀔 때만 안내를 다시 쓴다 — 같은 상태 프레임이 방금 결과 줄을 지우지 않는다. 첫 줄은 첫 단계
+    이름이고('요청 중…'을 따로 내지 않는다) 같은 글은 다시 쓰지 않는다. 서버가 켜져 있다는 판정은 바로 아래 두 테스트가 지킨다."""
     req = _fn_body(_read("api.js"), "async function req(")
     for needle in ('if (j && typeof j.tech === "string") tech = j.tech;',
                    'if (j && j.tech_i18n && typeof j.tech_i18n.tpl === "string") techI18n = j.tech_i18n;',
@@ -4045,19 +4051,25 @@ def test_concept_generation_flow_speaks_plainly_and_offers_to_pause_the_server()
     click = ch[ch.index('btn.addEventListener("click", async () => {'):]
     click = click[:click.index("\n  });")]
     for needle in ("if (generating || btn.disabled) return;", "setBusy(btn, true);", "setBusy(btn, false);",
-                   'err.code === "server_running"', "serverRunning = true;", 'say(failureText(err), "log-error", techLines(err));'):
+                   'err.code === "server_running"', "refused = true;", 'say(failureText(err), "log-error", techLines(err));',
+                   'say(t(STAGE_TEXT[apiMode ? "api" : "loading"]));'):
         assert needle in click, f"[컨셉 만들기]: {needle} 누락"
     assert "btn.disabled = true" not in click, "만드는 중은 disabled가 아니라 바쁨 표시(포커스를 지킨다)"
+    assert "요청 중" not in ch, "첫 줄은 첫 단계 이름 — 곧 바뀔 '요청 중…'을 따로 내지 않는다(화면 낭독기가 두 번 읽는다)"
+    say = ch[ch.index('const say = (text, css = "muted", tech = []) => {'):]
+    say = say[:say.index("\n  };")]
+    assert "if (status.textContent !== text) status.textContent = text;" in say, "같은 글은 다시 쓰지 않는다(role=status)"
     assert "tErr(err)" in _fn_body(ch, "function failureText(")
     lines = _fn_body(ch, "function techLines(")
     assert 'tMsg({ tech: err.tech, tech_i18n: err.techI18n }, "tech")' in lines and "err.message" in lines
     stop = ch[ch.index('stopBtn.addEventListener("click", async () => {'):]
     stop = stop[:stop.index("\n  });")]
     assert stop.index("if (isBusy(stopBtn)) return;") < stop.index("setBusy(stopBtn, true);") < stop.index('api.post("/api/server/stop")')
-    assert "serverRunning = false;" in stop and "refreshGate();" in stop and "setBusy(stopBtn, false);" in stop
+    assert ("serverOn = false;" in stop and "refused = false;" in stop and "refreshGate();" in stop
+            and "setBusy(stopBtn, false);" in stop), "멈춤이 끝나면 상태 프레임을 기다리지 않고 막힘(서버 거절 포함)을 푼다"
     gate = ch[ch.index("const refreshGate = () => {"):]
     gate = gate[:gate.index("\n  };")]
-    for needle in ("const blocked = !apiMode && serverRunning;", "stopBtn.hidden = !blocked || generating;",
+    for needle in ("const blocked = !apiMode && (serverOn || refused);", "stopBtn.hidden = !blocked || generating;",
                    "if (btnFocused && btn.disabled) stopBtn.focus();", "else if (stopFocused && stopBtn.hidden) btn.focus();",
                    "if (generating || sig === gateSig) return;", "say(t(SERVER_ON_NOTE))", "say(t(API_NOTE))"):
         assert needle in gate, f"refreshGate: {needle} 누락"
@@ -4067,6 +4079,68 @@ def test_concept_generation_flow_speaks_plainly_and_offers_to_pause_the_server()
     for old in ("토큰", "API 모드:", "모델 로드 중", "외부 API 호출", "서버 구동 중에는", 't("실패: {0}"'):
         assert old not in ch, f"character.js에 옛 문구 {old!r}"
     assert "tabs/character.js([컨셉 만들기]·[서버 잠시 멈추기])" in _read("busy.js"), "busy.js 머리 주석의 부르는 곳"
+
+
+def test_server_on_rule_is_shared_by_the_home_card_and_the_character_tab():
+    """'서버가 켜져 있는가'는 한 곳(service_state.js)의 판정이다 — 홈 상태 카드 주 버튼(active)과 캐릭터 탭 [컨셉 만들기] 막힘이 같은 규칙을 쓴다
+    (5c Task 2 품질 검토). 예전에는 캐릭터 탭이 status.running(메인 생존)만 봐서 켜는 중·다시 시작 중·메인만 내려가고 보조 서버가 남은 때 버튼이
+    켜진 것처럼 보였고, 눌러서 서버가 409로 거절하면 다음 상태 프레임(여전히 running 거짓)이 막힘을 곧바로 풀었다([서버 잠시 멈추기]에 닿지 못한다).
+    판정: 메인 생존 · 다시 시작 중 · 기동 단계(launching) · (캐릭터 탭만) 메인 없이 남은 보조 서버. 서버 거절(409)은 깨끗이 멈춘 프레임(cleanStop)이나
+    [서버 잠시 멈추기]가 끝날 때까지 둔다."""
+    state = _read("service_state.js")
+    for needle in ("export function launching(", "export function cleanStop(", "export function serverBusy(s, { helpers = true } = {}) {"):
+        assert needle in state, f"service_state.js: {needle} 누락"
+    busy = _fn_body(state, "export function serverBusy(")
+    for needle in ("Boolean(st.running)", '"restarting"', "launching(st)", '"booting"', 'startsWith("running")',
+                   "[st.llm, st.tts, st.asr].some("):
+        assert needle in busy, f"serverBusy: {needle} 누락"
+    assert "helpers &&" in busy, "보조 서버 줄은 helpers가 참일 때만(홈 주 버튼은 거기서 뺀다 — 홈 보이는 동작은 그대로)"
+    # 홈 — 공용 모듈의 판정을 가져다 쓰고 자기 사본을 두지 않는다
+    card = _read("tabs/monitoring/status_card.js")
+    assert 'import { cleanStop, launching, partState, plainState, serverBusy } from "../../service_state.js";' in card
+    assert "return serverBusy(s, { helpers: false });" in _fn_body(card, "export function active(")
+    for own in ("function launching(", "function cleanStop(", "const FAILED"):
+        assert own not in card, f"status_card.js에 {own} 자기 사본 — 공용 service_state.js 것을 쓴다"
+    # 캐릭터 탭 — 상태 프레임은 공용 판정으로만 본다(status.running 단독 판정 금지), 서버 거절은 깨끗한 정지·[서버 잠시 멈추기] 성공에서만 푼다
+    ch = _read("tabs/character.js")
+    assert 'import { cleanStop, serverBusy } from "../service_state.js";' in ch
+    assert ".running" not in ch, "캐릭터 탭은 status.running 하나로 서버 켜짐을 판단하지 않는다 — service_state.serverBusy"
+    apply_status = ch[ch.index("const applyStatus = (payload) => {"):]
+    apply_status = apply_status[:apply_status.index("\n  };")]
+    for needle in ("serverOn = serverBusy(payload);", "if (cleanStop(payload)) refused = false;", "if (serverOn) pausedHere = false;"):
+        assert needle in apply_status, f"applyStatus: {needle} 누락"
+    assert "refused = false" not in apply_status.replace("if (cleanStop(payload)) refused = false;", ""), \
+        "서버 거절은 깨끗이 멈춘 프레임에서만 푼다 — 켜는 중·메인만 내려간·오류 램프 프레임이 풀면 서버가 또 거절한다"
+    assert "let refused = false;" in ch and ch.count("refused = true;") == 1 and ch.count("refused = false;") == 3, \
+        "거절은 409에서 서고, 풀리는 곳은 깨끗한 정지 프레임과 [서버 잠시 멈추기] 성공 둘뿐(선언 하나 포함 refused = false; 셋)"
+
+
+def test_server_on_rule_matches_the_supervisors_state_words():
+    """공용 판정(service_state.serverBusy·launching·cleanStop)이 기대는 감독자 상태 낱말 — 감독자(Core/manager/supervisor*.py)가 보조 서버 램프
+    (llm·tts·asr)나 overall에 새 낱말을 내면 이 테스트가 실패해 판정을 다시 보게 한다. 램프: stopped·disabled·booting·running·error — 켜졌거나 켜지는
+    중은 booting·running뿐이다(error는 프로세스가 남았는지 램프만으로 알 수 없어 세지 않는다 — 서버의 409 거절이 그 틈을 메운다). overall: stopped·
+    running(process)·running(booting)·restarting·오류 발생. 컨셉 만들기의 서버 쪽 거절은 감독자의 프로세스 전부(메인·llm·tts·asr)가 기준이다."""
+    sources = "\n".join(_read_core(os.path.join("manager", name))
+                        for name in ("supervisor.py", "supervisor_launch.py", "supervisor_health.py"))
+    lamps = set()
+    for call in re.findall(r'_set_service(?:_quiet)?\(\s*(?:"(?:llm|tts|asr)"|name)\s*,([^\n]*)\)', sources):
+        lamps |= set(re.findall(r'"([a-z]+)"', call))
+    for rhs in re.findall(r'self\._service\["(?:llm|tts|asr)"\]\s*=([^\n]*)', sources):
+        lamps |= set(re.findall(r'"([a-z]+)"', rhs))
+    known_lamps = {"stopped", "disabled", "booting", "running", "error"}
+    assert known_lamps >= lamps >= {"stopped", "booting", "running", "error"}, \
+        f"감독자의 보조 서버 램프 낱말이 바뀌었다 {sorted(lamps)} — service_state.serverBusy·cleanStop을 다시 본다"
+    overall = set(re.findall(r'_set_overall(?:_quiet)?\(\s*"([^"]+)"', sources))
+    overall |= set(re.findall(r'_set_overall(?:_quiet)?\(\s*ui_str\("([^"]+)"\)', sources))
+    known_overall = {"stopped", "running(process)", "running(booting)", "restarting", "오류 발생"}
+    assert known_overall >= overall >= {"stopped", "running(process)", "restarting", "오류 발생"}, \
+        f"감독자의 overall 낱말이 바뀌었다 {sorted(overall)} — service_state.launching·serverBusy·cleanStop을 다시 본다"
+    state = _read("service_state.js")
+    assert 'const FAILED = "오류 발생";' in state and '"running(process)"' in _fn_body(state, "export function launching(")
+    assert 'v === "booting" || String(v || "").startsWith("running")' in _fn_body(state, "export function serverBusy(")
+    assert 'v === "stopped" || v === "disabled"' in _fn_body(state, "export function cleanStop(")
+    assert "any(mp.alive for mp in supervisor.procs.values())" in _read_core(os.path.join("manager", "concept_gen.py")), \
+        "컨셉 만들기의 서버 쪽 거절 기준(감독자의 프로세스 전부)이 바뀌었다 — 웹 판정(serverBusy의 helpers)을 다시 본다"
 
 
 def test_saved_character_profiles_card_follows_the_glossary_and_keeps_focus():

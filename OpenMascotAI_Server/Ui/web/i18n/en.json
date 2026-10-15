@@ -2972,7 +2972,7 @@
     },
     {
       "ko": "대화 모델을 불러오는 중… 보통 수십 초 걸립니다",
-      "en": "Loading the chat model... this usually takes a few dozen seconds",
+      "en": "Loading the chat model... this usually takes up to a minute",
       "ctx": ""
     },
     {
@@ -4607,7 +4607,7 @@
     },
     {
       "ko": "서버가 켜져 있으면 만들 수 없습니다",
-      "en": "Can't create one while the server is running",
+      "en": "Can't create a concept while the server is running",
       "ctx": ""
     },
     {
@@ -5462,7 +5462,7 @@
     },
     {
       "ko": "외부 서비스로 만듭니다 — 만들 때마다 쓴 만큼 요금이 나갑니다",
-      "en": "Made with the external service - each time costs what it uses",
+      "en": "Creates it with the external service - each run is billed for what it uses",
       "ctx": ""
     },
     {
@@ -5513,11 +5513,6 @@
     {
       "ko": "외부에서 강제 종료됐습니다(종료 코드 0xC000013A — Ctrl+C·작업 끝내기)",
       "en": "Terminated from outside (exit code 0xC000013A - Ctrl+C or End task)",
-      "ctx": ""
-    },
-    {
-      "ko": "요청 중…",
-      "en": "Requesting...",
       "ctx": ""
     },
     {

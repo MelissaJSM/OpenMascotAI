@@ -4,10 +4,12 @@
 // '▸ 더 알려 주기'), '컨셉 재료' 카드(컨셉 글을 만드는 재료 CHARACTER_PROFILE — 성격·말투·나와의 관계·호칭·하지 말 것, 나머지는 '▸ 더 자세히
 // 적기', [컨셉 만들기]), '캐릭터 컨셉 — 대화에 실제로 쓰이는 설명 글' 카드(글 상자·[이전 글로 되돌리기]), 맨 아래 '저장해 둔 캐릭터(프로필)'
 // 카드(character/profiles.js — 보고서 F16).
-//   · 로컬 모드 생성은 서버(Supervisor) 정지 상태에서만, API 모드는 서버 실행 여부와 무관(외부 서비스 1회 호출·요금)
-//     — 버튼 활성·안내는 WS status(running·provider_mode)로 따라간다(스펙 4차 §4-3). 로컬 모드에서 서버가 켜져 있으면 "서버가 켜져 있으면
-//     만들 수 없습니다" + [서버 잠시 멈추기](홈 [중지]와 같은 POST /api/server/stop). 상태가 늦어 서버가 409 code "server_running"으로
-//     거절해도 같은 줄과 버튼을 보인다(서버를 켠 채 만들기는 2단계 — 스펙 §10)
+//   · 로컬 모드 생성은 서버(Supervisor)의 프로세스가 하나도 떠 있지 않을 때만, API 모드는 서버 실행 여부와 무관(외부 서비스 1회 호출·요금)
+//     — 버튼 활성·안내는 WS status로 따라간다(스펙 4차 §4-3). 서버가 켜져 있는지는 홈과 같은 공용 판정 service_state.serverBusy다(메인 생존·
+//     켜는 중·다시 시작 중·메인 없이 남은 보조 서버 — 메인 생존(running)만 보지 않는다). 로컬 모드에서 서버가 켜져 있으면 "서버가 켜져
+//     있으면 만들 수 없습니다" + [서버 잠시 멈추기](홈 [중지]와 같은 POST /api/server/stop). 램프로 알 수 없는 틈(오류 정리 중에 남은
+//     프로세스)은 서버가 409 code "server_running"으로 거절한다 — 그 거절은 깨끗이 멈춘 상태 프레임(service_state.cleanStop)이나
+//     [서버 잠시 멈추기]가 끝날 때까지 막아 둔다(켜는 중·메인만 내려간 다음 프레임이 곧바로 풀지 않는다). 서버를 켠 채 만들기는 2단계 — 스펙 §10
 //   · 진행 줄은 한 줄 — 단계 이름만(서버 이벤트의 같은 뜻 문구를 겹쳐 붙이지 않는다, 3b 후속). 결과는 요청 응답으로: 완료, 또는 서버의 쉬운
 //     사유 + '▸ 자세히'(err.tech — 서버 원문). 진행·결과 줄은 role="status"
 //   · 바쁜 버튼은 js/busy.js setBusy(포커스를 지킨다). 포커스를 든 버튼이 꺼지거나 숨으면 짝 버튼·글 상자로 옮긴다 — body로 떨어지지 않게
@@ -29,6 +31,7 @@ import { isBusy, setBusy } from "../busy.js";
 import { fillMore, moreHtml } from "../details.js";
 import * as dirty from "../dirty.js";
 import { settingAttrs } from "../levels.js";
+import { cleanStop, serverBusy } from "../service_state.js";
 import { on } from "../ws.js";
 import * as profiles from "./character/profiles.js";
 import { t, tErr, tMsg } from "../i18n.js";
@@ -67,7 +70,8 @@ const STAGE_TEXT = { loading: "대화 모델을 불러오는 중… 보통 수�
 const API_NOTE = "외부 서비스로 만듭니다 — 만들 때마다 쓴 만큼 요금이 나갑니다"; // loc-key
 const SERVER_ON_NOTE = "서버가 켜져 있으면 만들 수 없습니다"; // loc-key
 
-let serverRunning = false;   // WS status.running — 로컬 모드 생성 게이트(409 server_running을 받으면 상태 프레임 전에도 참으로 둔다)
+let serverOn = false;        // 마지막 상태 프레임이 서버가 켜져 있거나 켜지는 중이라 한다(service_state.serverBusy — 홈과 같은 판정) — 로컬 모드 생성 게이트
+let refused = false;         // 서버가 409 server_running으로 거절했다(램프가 아직 못 본 프로세스) — 깨끗이 멈춘 프레임(cleanStop)이나 [서버 잠시 멈추기]가 끝날 때까지 막는다
 let apiMode = false;         // WS status.provider_mode === "api" — API 모드는 서버 게이트 없이 요금 안내만(스펙 4차 §4-3)
 let generating = false;      // [컨셉 만들기] 요청이 도는 중 — 진행 이벤트는 이때만 그린다(다른 창이 만든 것은 그 창이 알린다)
 let pausedHere = false;      // 이 화면의 [서버 잠시 멈추기]로 서버를 멈췄다 — 다 만든 뒤 홈에서 다시 켜라고 덧붙인다
@@ -163,10 +167,11 @@ export function init(state) {
   const undo = document.getElementById("ch-concept-undo");
   let gateSig = null;        // 마지막으로 안내 줄을 그린 게이트(막힘·외부 서비스) — 같은 게이트의 상태 프레임은 결과 줄을 덮지 않는다
 
-  /** 진행·결과 한 줄 — css는 muted·log-success·log-error, tech(원문 줄 목록)는 '▸ 자세히'에(없으면 접기를 숨긴다). */
+  /** 진행·결과 한 줄 — css는 muted·log-success·log-error, tech(원문 줄 목록)는 '▸ 자세히'에(없으면 접기를 숨긴다). 같은 글은 다시 쓰지
+   *  않는다 — role=status 줄을 같은 글로 다시 쓰면 화면 낭독기가 또 읽는다(홈 큰 문장의 setText와 같은 규칙). */
   const say = (text, css = "muted", tech = []) => {
     status.className = css;
-    status.textContent = text;
+    if (status.textContent !== text) status.textContent = text;
     fillMore("ch-generate-more", tech);
   };
 
@@ -186,7 +191,7 @@ export function init(state) {
    *  만드는 중에는 바쁨 표시(setBusy)가 맡는다. 포커스를 든 버튼이 꺼지거나 숨으면 짝 버튼으로 옮긴다. 안내 줄은 게이트가 바뀔 때만 다시
    *  쓴다(같은 상태 프레임이 와도 방금 결과 줄을 지우지 않는다 — 화면 낭독기가 같은 글을 다시 읽지 않게). */
   const refreshGate = () => {
-    const blocked = !apiMode && serverRunning;
+    const blocked = !apiMode && (serverOn || refused);
     const btnFocused = document.activeElement === btn;
     const stopFocused = document.activeElement === stopBtn;
     btn.disabled = blocked && !generating;
@@ -200,12 +205,15 @@ export function init(state) {
     else if (apiMode) say(t(API_NOTE));
     else say("");
   };
-  /** ws "status" 페이로드에서 running·provider_mode를 읽어 게이트를 갱신한다. 서버가 다시 켜지면 '이 화면에서 멈춤' 표시를 거둔다. */
+  /** ws "status" 페이로드로 게이트를 갱신한다. 서버가 켜져 있는지는 홈과 같은 공용 판정(service_state.serverBusy — 메인 생존·켜는 중·다시 시작
+   *  중·메인 없이 남은 보조 서버)이다. 409 거절(refused)은 깨끗이 멈춘 프레임(cleanStop)이 와야 풀린다 — 켜는 중·다시 시작 중·메인만 내려간
+   *  프레임이나 오류 램프 프레임이 막을 풀면 서버가 또 거절한다. 서버가 다시 켜지면 '이 화면에서 멈춤' 표시를 거둔다. */
   const applyStatus = (payload) => {
     if (!payload) return;
-    serverRunning = !!payload.running;
+    serverOn = serverBusy(payload);
+    if (cleanStop(payload)) refused = false;
     apiMode = payload.provider_mode === "api";
-    if (serverRunning) pausedHere = false;
+    if (serverOn) pausedHere = false;
     refreshGate();
   };
   on("status", applyStatus);
@@ -225,7 +233,8 @@ export function init(state) {
     try {
       await api.post("/api/server/stop");
       pausedHere = true;
-      serverRunning = false;     // 멈춤이 끝났다 — 상태 프레임을 기다리지 않고 [컨셉 만들기]를 연다(포커스도 그리로)
+      serverOn = false;          // 멈춤이 끝났다 — 상태 프레임을 기다리지 않고 [컨셉 만들기]를 연다(포커스도 그리로). 서버가 거절한 막힘도 푼다
+      refused = false;
       refreshGate();
       say(t("서버를 멈췄습니다 — 이제 [컨셉 만들기]를 누를 수 있습니다. 다 만든 뒤 홈에서 [시작]을 누르세요"));
     } catch (err) {
@@ -242,7 +251,9 @@ export function init(state) {
         + t("만든 뒤 [이전 글로 되돌리기]로 한 번 되돌릴 수 있습니다.") + "\n" + t("계속할까요?"))) return;
     generating = true;
     setBusy(btn, true);
-    say(t("요청 중…"));
+    // 첫 줄은 첫 단계 이름이다(로컬은 모델 불러오기, 외부 서비스는 요청 — 서버의 첫 진행 프레임과 같은 글) — 곧 바뀔 임시 문구를 먼저
+    // 내면 화면 낭독기가 두 번 읽는다. 같은 글은 say가 다시 쓰지 않는다
+    say(t(STAGE_TEXT[apiMode ? "api" : "loading"]));
     try {
       const res = await api.post("/api/character/generate", {
         character_name: document.getElementById("ch-name").value,
@@ -259,7 +270,7 @@ export function init(state) {
         : t("완료 — 아래 '캐릭터 컨셉' 글을 확인하고 왼쪽 아래 [설정 적용]으로 저장하세요"), "log-success");
     } catch (err) {
       if (err && err.code === "server_running") {
-        serverRunning = true;    // 상태 프레임이 아직 오지 않았다 — 서버 판정을 따른다(다음 상태 프레임이 바로잡는다)
+        refused = true;          // 램프가 아직 못 본 프로세스 — 서버 판정을 따른다. 깨끗이 멈춘 프레임(cleanStop)이나 [서버 잠시 멈추기]가 끝날 때까지 둔다
         gateSig = null;          // 아래 refreshGate가 "서버가 켜져 있으면 …" 줄과 [서버 잠시 멈추기]를 그린다
       } else {
         say(failureText(err), "log-error", techLines(err));

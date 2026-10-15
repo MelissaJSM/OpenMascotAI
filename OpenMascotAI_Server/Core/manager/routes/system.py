@@ -2,7 +2,8 @@
 # Core/manager/routes/system.py
 # 상태 조회·서버 제어·파일 선택기·LLM 모델 목록·미적용 변경 보고·종료 (Core/manager/app.py에서 분리).
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. /api/state는 웹 첫 로드·재연결 시 한 번 읽는 전체 스냅샷
-# (이후 갱신은 WS status/download_progress/update_status로), start/stop/restart는 헤더 버튼, shutdown은 기동 스크립트가
+# (이후 갱신은 WS status/download_progress/update_status로), start/stop/restart는 헤더 버튼(start·restart는 컨셉 생성이 도는 중이면
+# 409 — 임시 llama-server가 같은 포트를 쥐고 있다), shutdown은 기동 스크립트가
 # ctx.shutdown_event로 앱을 닫게 하는 유일한 경로. /api/state는 다운로드 탭 행별 설치 여부·용량(downloads[*].installed·
 # size_bytes·available)·대화 엔진 새 버전(llama_update)과 DB 열기 실패 사유(db_error — 원문은 db_error_tech)·포트 충돌(port_conflicts)·
 # 자비스 컨텍스트 하한(jarvis_context)도 싣는다.
@@ -156,13 +157,18 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             out["context"] = server_config.LLM.CONTEXT
         return out
 
+    def refuse_while_generating():
+        """컨셉 생성(임시 llama-server)이 도는 중이면 409 — 서버 시작·재시작이 같은 LLAMA_PORT를 두고 임시 서버와 겹치지 않게 한다.
+        재시작은 정지와 기동 사이(수백 ms)에 감독자의 프로세스가 하나도 없어 컨셉 생성의 '서버가 켜져 있으면 거절' 검사를 지나갈 수 있다."""
+        if concept_gen.is_running():
+            raise HTTPException(409, ui_str("컨셉 생성이 진행 중입니다 — 끝난 뒤 서버를 시작하세요"))
+
     # start/restart는 수십 초가 걸리므로 응답을 붙잡지 않는다. 진행 상황은 WS의
     # status/log 이벤트로 흐르고, 중복 호출은 Supervisor의 락이 직렬화한다.
     @router.post("/api/server/start")
     async def server_start():
         """메인 서버 기동을 백그라운드로 예약한다. 컨셉 생성(임시 llama-server)이 도는 중이면 409."""
-        if concept_gen.is_running():
-            raise HTTPException(409, ui_str("컨셉 생성이 진행 중입니다 — 끝난 뒤 서버를 시작하세요"))
+        refuse_while_generating()
         ctx.fire(supervisor.start(), "서버 시작")   # loc-ignore — 백그라운드 작업 이름(로그)
         return {"ok": True}
 
@@ -174,7 +180,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
 
     @router.post("/api/server/restart")
     async def server_restart():
-        """메인 서버 재시작을 백그라운드로 예약한다."""
+        """메인 서버 재시작을 백그라운드로 예약한다. 컨셉 생성(임시 llama-server)이 도는 중이면 409 — 시작과 같은 가드."""
+        refuse_while_generating()
         ctx.fire(supervisor.restart(), "서버 재시작")   # loc-ignore — 백그라운드 작업 이름(로그)
         return {"ok": True}
 
