@@ -364,3 +364,38 @@ def test_character_and_memory_tab_strings_have_no_dev_terms():
         assert keys, f"{rel}: 고정 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
         problems += [p for k in keys for p in _check(f"web/{rel}", k)]
     assert not problems, "\n".join(problems)
+
+
+# ── 웹 데이터·업데이트·정보 탭(스펙 2026-10-13 control-panel-ui §4-7·§4-8·§9-1) — 기본 화면 문구 ─────────────────────────────────────
+# 데이터 탭 모듈(카드 결과 줄 공용 lines.js 포함)과 업데이트 탭 모듈은 통째로 본다 — 고급 카드('데이터 파일'·'마지막 적용 기록')도 금지어 없이
+# 썼다. 고급 '개발자 도구 — 데이터 표 직접 편집'(tabs/sql/browser.js)은 표·열 이름(logs·PK·NULL)을 그대로 두는 개발자 도구라 뺀다(공통 설계
+# §4-1). 정보 탭은 정적 HTML(index.html)의 #tab-about 가운데 '▸ 사용한 라이브러리와 모델' 접기(data-detail — 엔진·모델·패키지 이름) 앞까지를
+# 번역 추출기와 같은 규칙(i18n_scan.scan_html_texts)으로 보고 풍선 도움말(title)은 뺀다. 정보 탭 배너 이미지에 구워 넣는 서버 About 배너의
+# 슬로건·칩(docs/brand/generate.py)도 본다 — 수집기는 이미지 속 글을 못 읽는다.
+DATA_UPDATE_WEB_FILES = ("tabs/sql.js", "tabs/sql/lines.js", "tabs/sql/auto_backup.js", "tabs/sql/chat_export.js", "tabs/update.js")
+_HTML_TITLE = re.compile(r'\stitle="[^"]*"')
+
+
+def test_data_update_about_tab_strings_have_no_dev_terms():
+    """데이터·업데이트·정보 탭(스펙 2026-10-13 control-panel-ui §4-7·§4-8)의 기본 화면 문구에 금지어가 없다 — 한국어·영어. 문구를 고치며 개발
+    용어(DB·SQLite·GitHub Release·zip·GPU·Vulkan·LLM·메인 서버 등)가 다시 들어오면 실패한다."""
+    problems = []
+    for rel in DATA_UPDATE_WEB_FILES:
+        scan = SCAN.scan_js(f"OpenMascotAI_Server/Ui/web/js/{rel}", (WEB_JS / rel).read_text(encoding="utf-8"))
+        keys = sorted({key.ko for key in scan.keys})
+        assert keys, f"{rel}: 고정 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
+        problems += [p for k in keys for p in _check(f"web/{rel}", k)]
+    html = (SERVER_DIR / "Ui" / "web" / "index.html").read_text(encoding="utf-8")
+    start = html.index('<section id="tab-about"')
+    basic = _HTML_TITLE.sub("", html[start:html.index('<details class="fold" id="about-libs" data-detail>', start)])
+    texts = sorted({text for _, text in SCAN.scan_html_texts(basic)})
+    assert "라이선스" in texts and len(texts) >= 6, f"정보 탭 기본 화면 글을 못 찾음 — {texts}"
+    problems += [p for k in texts for p in _check("web/index.html#tab-about", k)]
+    brand = (REPO_DIR / "docs" / "brand" / "generate.py").read_text(encoding="utf-8")
+    for name, lang in (("TAGLINE_SERVER_KO", "ko"), ("TAGLINE_SERVER_EN", "en"), ("CHIP_SERVER_KO", "ko"), ("CHIP_SERVER_EN", "en")):
+        m = re.search(r"^%s = (.+)$" % name, brand, re.M)
+        assert m, f"generate.py: {name} 없음"
+        for text in re.findall(r'"([^"]*)"', m.group(1)):
+            found = GATE.find_violations(text, lang, TERMS, f"docs/brand/generate.py:{name}")
+            problems += [GATE.format_violation(v) for v in found]
+    assert not problems, "\n".join(problems)

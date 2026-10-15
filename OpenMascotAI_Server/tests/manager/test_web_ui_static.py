@@ -4682,3 +4682,22 @@ def test_about_tab_basic_view_follows_the_spec():
     assert "chip_server_about(*chip)" in body and "CHIP_SERVER)" not in body, "서버 About 배너 칩에 기술 이름(FastAPI·llama.cpp)을 넣지 않는다"
     assert 'TAGLINE_SERVER_KO = "바탕화면 위의 Live2D / VRM 캐릭터 · 대화와 목소리를 이 컴퓨터에서"' in brand
     assert '"about-server": render_about_server' in brand
+
+
+def test_data_update_about_tabs_hold_no_setting_fields():
+    """숨긴 값 알림(스펙 2026-10-13 control-panel-ui §4 공통·§7)은 데이터·업데이트·정보 탭에 뜨지 않는다 — 세 탭에는 서버 설정 칸(levels.js
+    settingAttrs 표시)이 없다: 자동 백업의 켜기·보관 개수는 서버 설정(SETTING_APPLY)이 아니라 바로 저장되는 관리 패널 값(data/ui_prefs.json —
+    '바로 저장' 표시)이고, 고급 화면의 '데이터 파일'·'개발자 도구'·'마지막 적용 기록'은 설정 값이 아니라 data-level="advanced" 표시뿐이다.
+    데이터 표에서 고치는 설정(serverSettings)은 칸이 아니라 표라 알림 대상이 아니다. 세 탭에 설정 칸이 새로 생기면 이 검사가 먼저 알리고,
+    고급 키의 알림 이름(hidden_values.js NOTICE_NAMES)은 test_hidden_values_notice_names_every_advanced_field가 요구한다."""
+    marks = _setting_marks()
+    for rel in ("tabs/sql.js", "tabs/sql/lines.js", "tabs/sql/auto_backup.js", "tabs/sql/chat_export.js", "tabs/sql/browser.js",
+                "tabs/update.js"):
+        assert rel not in marks, f"{rel}: 설정 칸이 생겼다 — 기본/고급 단계와 숨긴 값 알림 이름을 정한다"
+        assert "data-setting" not in _read(rel)
+    html = _index_html()
+    start = html.index('<section id="tab-about"')
+    assert "data-setting" not in html[start:html.index("</section>", start)]
+    assert '<div class="card" id="sql-file-card" data-level="advanced">' in _read("tabs/sql.js")
+    assert '<div class="card" id="sql-dev-card" data-level="advanced">' in _read("tabs/sql/browser.js")
+    assert '<div class="card" id="upd-last-card" data-level="advanced">' in _read("tabs/update.js")
