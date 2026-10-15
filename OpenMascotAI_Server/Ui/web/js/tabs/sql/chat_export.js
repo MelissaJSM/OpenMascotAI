@@ -10,7 +10,8 @@
 // 판정과 무관하다. 누른 버튼은 받는 동안 바쁨 표시(busy.js — 포커스가 남는다).
 // 대화 드롭다운(스펙 2026-10-08 §7) — GET /api/sessions로 "전체"+세션(최근 활동 순)을 채우고(포커스할 때마다 다시 읽는다) 고른 값을 session=<id> 인자로
 // 보낸다. "전체"는 인자 없음 = 여러 대화가 시간순으로 섞여 나온다. 서버/DB 문자열(제목)은 option의 textContent로만 싣고, 드롭다운은 사용자
-// 데이터(data-user-text — 기본 화면 글 검사에서 뺀다)다.
+// 데이터(data-user-text — 기본 화면 글 검사에서 뺀다)다. 다시 읽은 목록이 그려 둔 것과 같으면 다시 만들지 않는다(포커스할 때마다 고른 줄을
+// 지웠다 다시 달면 화면 낭독기가 목록을 또 읽는다), 늦게 온 앞 응답은 버린다(요청 번호).
 // 부르는 곳: tabs/sql.js(cardHtml을 '자동 백업' 카드 아래에 넣고 init을 부른다).
 // EN: "Export conversation" card on the Data tab — pick a format, an optional conversation (session) and an optional date range,
 //     fetch /api/logs/export in the current panel language, check the status and save the file as a blob; the result (or the
@@ -29,6 +30,9 @@ const FORMATS = [
   { value: "json", label: "JSON (.json)" },
 ];
 const LINE = "sql-chat";     // 이 카드의 결과 줄(lines.js)
+
+let sessionsSeq = 0;         // GET /api/sessions 요청 번호 — 늦게 온 앞 응답이 새 목록을 덮지 않게
+let sessionsSig = null;      // 마지막으로 그린 대화 목록([id, 제목, 수] 목록) — 같으면 드롭다운을 다시 만들지 않는다
 
 /** 카드 HTML — 형식·기간·[대화 내보내기]·결과 줄과 안내·개인정보 경고. 고정 문구뿐. */
 export function cardHtml() {
@@ -61,24 +65,29 @@ export function init() {
   loadSessions();
 }
 
-/** GET /api/sessions로 드롭다운을 "전체" + 세션(최근 활동 순)으로 다시 채운다. 고른 값은 유지. 첫 조회가 실패하면 "전체"만, 이후 실패는 이전 목록을 유지한다(내보내기는 된다). */
+/** GET /api/sessions로 드롭다운을 "전체" + 세션(최근 활동 순)으로 다시 채운다. 고른 값은 유지. 그려 둔 목록과 같으면 그대로 두고, 늦게 온 앞
+ *  응답은 버린다. 첫 조회가 실패하면 "전체"만, 이후 실패는 이전 목록을 유지한다(내보내기는 된다). */
 async function loadSessions() {
   const sel = document.getElementById("sql-chat-session");
   if (!sel) return;
+  const seq = ++sessionsSeq;
   try {
     const out = await api.get("/api/sessions");
-    if (!out.ok) return;
+    if (seq !== sessionsSeq || !out.ok) return;
+    const items = (out.sessions || []).map((s) => [String(s.id), String(s.title || "").trim(), s.count ?? 0]);
+    const sig = JSON.stringify(items);
+    if (sig === sessionsSig) return;
+    sessionsSig = sig;
     const keep = sel.value;   // 응답이 온 뒤에 읽는다 — 요청이 도는 동안 사용자가 고른 값을 옛 값으로 되돌리지 않게
     sel.textContent = "";
     const all = document.createElement("option");
     all.value = "";
     all.textContent = t("전체");
     sel.appendChild(all);
-    for (const s of out.sessions || []) {
+    for (const [id, title, count] of items) {
       const opt = document.createElement("option");
-      opt.value = String(s.id);
-      const title = String(s.title || "").trim() || t("새 대화");
-      opt.textContent = `#${s.id} ${title} · ${s.count ?? 0}`;   // 서버 문자열은 textContent로만
+      opt.value = id;
+      opt.textContent = `#${id} ${title || t("새 대화")} · ${count}`;   // 서버 문자열은 textContent로만
       sel.appendChild(opt);
     }
     if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;

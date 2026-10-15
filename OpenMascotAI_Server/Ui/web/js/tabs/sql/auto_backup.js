@@ -7,9 +7,10 @@
 //     없음). 보관 개수는 숫자 칸 규칙(num_field — 1~keep_max 정수)으로 보고, 바꾼 값이 범위 밖이면 칸 옆에 사유만 보이고 저장하지 않는다.
 //     저장이 실패하면 칸을 마지막 저장값으로 되돌린다. 저장하는 동안 칸을 끄지 않는다(Enter로 저장한 키보드 사용자의 포커스가 body로
 //     떨어지지 않게) — 저장 중에 또 누른 켜기는 되돌리고, 또 바꾼 보관 개수는 저장이 끝난 뒤 그 칸의 마지막 값으로 한 번 더 저장한다
-//     (saving·keepAgain — 마지막 값이 이긴다).
+//     (saving·keepAgain — 마지막 값이 이긴다). 그 값은 칸을 떠났어도(Tab) 앞 저장의 응답·실패가 덮지 않는다.
 //   · "가장 최근: 오늘 17:29 · 5개 보관 중" + [폴더 열기](POST /api/backup/open-folder — 서버가 정한 자동 백업 폴더를 연다, 폴더 경로는 버튼의
-//     풍선 도움말, 백업 이름 목록은 그 줄의 풍선 도움말).
+//     풍선 도움말, 백업 이름 목록은 그 줄의 풍선 도움말). 열리면 결과 줄이 아직 지난 [폴더 열기] 실패를 보이고 있을 때만 거둔다(다른 결과는
+//     그대로). 그 실패 줄을 두고 다시 누르면 먼저 "폴더를 여는 중…"으로 바꾼다 — 같은 실패가 또 나도 화면 낭독기가 다시 읽는다.
 //   · 결과는 카드 안 결과 줄(lines.js — role="status", 서버 원문은 '▸ 자세히', System 로그에도). 사이드바 알림은 쓰지 않는다.
 //   · 탭을 열 때(oma:tab-shown)와 refresh()(데이터 탭이 지운 뒤 — 지우기 전 백업이 하나 늘었다) 다시 읽는다. 요청 번호로 늦게 온 응답은
 //     버리고(저장 중에 온 읽기 응답도 — 저장 응답이 그린다), 보관 개수 칸을 고치는 중(포커스)이면 그 칸 값은 덮지 않는다. 글이 같으면 다시
@@ -38,8 +39,9 @@ let onSettings = () => {};   // 켜기·보관 개수가 정해질 때마다 —
 let saved = { enabled: true, keep: 7 };   // 마지막으로 읽거나 저장한 값 — 실패하면 되돌릴 기준
 let loaded = false;          // 한 번이라도 읽었다 — 그 전에는 칸을 끈 채 둔다(모르는 값을 저장하지 않게)
 let saving = false;          // 저장 중 — 겹친 바꿈을 받지 않는다(같은 값을 두 번 보내거나 앞 응답이 뒤 값을 덮지 않게)
-let keepAgain = false;       // 저장하는 동안 보관 개수 칸을 또 바꿨다 — 끝나면 그 칸의 마지막 값으로 한 번 더 저장한다
+let keepAgain = false;       // 저장하는 동안 보관 개수 칸을 또 바꿨다 — 끝나면 그 칸의 마지막 값으로 한 번 더 저장한다(그때까지 칸 값을 덮지 않는다)
 let loadSeq = 0;             // 읽기 요청 번호 — 늦게 온 앞 응답이 새 값을 덮지 않게
+let folderFailure = "";      // [폴더 열기] 실패로 결과 줄에 쓴 글 — 결과 줄이 아직 이 글일 때만 다음 누름이 "여는 중…"으로 바꾸고, 열리면 거둔다
 
 /** 카드 HTML — '바로 저장' 표시·켜기·보관 개수(사유 줄)·가장 최근 백업과 [폴더 열기]·결과 줄·안내. 고정 문구뿐. */
 export function cardHtml() {
@@ -91,7 +93,8 @@ function whenOf(name) {
   return `${y}${mo}${d}` === today ? t("오늘 {0}", `${h}:${mi}`) : `${y}-${mo}-${d} ${h}:${mi}`;
 }
 
-/** 응답({enabled, keep, keep_min, keep_max, folder, backups — 최신부터})을 칸·안내 줄에 그린다. 고치는 중인 보관 개수 칸은 덮지 않는다. */
+/** 응답({enabled, keep, keep_min, keep_max, folder, backups — 최신부터})을 칸·안내 줄에 그린다. 고치는 중인 보관 개수 칸(포커스)과 저장하는
+ *  동안 또 바꿔 다시 저장을 기다리는 값(keepAgain — 칸을 Tab으로 떠났어도)은 덮지 않는다. */
 function render(s) {
   if (!s) return;
   saved = { enabled: Boolean(s.enabled), keep: Number(s.keep) };
@@ -102,7 +105,7 @@ function render(s) {
   box.disabled = false;
   box.checked = saved.enabled;
   const keep = document.getElementById("sql-backup-keep");
-  if (document.activeElement !== keep) keep.value = String(saved.keep);
+  if (document.activeElement !== keep && !keepAgain) keep.value = String(saved.keep);
   keep.min = String(KEEP.min);
   keep.max = String(KEEP.max);
   keep.disabled = !saved.enabled;
@@ -147,11 +150,13 @@ async function load() {
   }
 }
 
-/** 저장 실패의 결과 줄 — 관리 패널에 닿지 못했으면 그 한 줄, 아니면 SAVE_FAILED. 서버 거절 사유·원문은 '▸ 자세히'. */
+/** 저장 실패의 결과 줄 — 관리 패널에 닿지 못했으면 그 한 줄, 아니면 SAVE_FAILED. 서버 거절 사유(있을 때만 — 없으면 plain이 곧 SAVE_FAILED라
+ *  같은 글을 되풀이하지 않는다)·원문은 '▸ 자세히'. */
 function saveFailed(err) {
   const [plain, tech] = failure(err, t(SAVE_FAILED));
   const network = Boolean(err && err.network);
-  say(LINE, network ? plain : t(SAVE_FAILED), "log-error", network ? tech : [plain, ...tech]);
+  const reason = network || plain === t(SAVE_FAILED) ? [] : [plain];
+  say(LINE, network ? plain : t(SAVE_FAILED), "log-error", [...reason, ...tech]);
 }
 
 /** 저장이 끝났다 — 저장하는 동안 보관 개수 칸을 또 바꿨으면(keepAgain) 그 칸의 마지막 값으로 한 번 더 저장한다(마지막 값이 이긴다). */
@@ -183,7 +188,8 @@ async function saveEnabled(e) {
   }
 }
 
-/** 보관 개수를 바로 저장한다 — 바꾼 값이 범위 밖·정수 아님이면 사유만 보이고 저장하지 않는다. 실패하면 저장값으로 되돌린다. */
+/** 보관 개수를 바로 저장한다 — 바꾼 값이 범위 밖·정수 아님이면 사유만 보이고 저장하지 않는다. 실패하면 저장값으로 되돌린다 — 저장하는 동안
+ *  또 바꾼 값이 있으면(keepAgain) 되돌리지 않고 곧 그 값으로 한 번 더 저장한다(afterSave). */
 async function saveKeep() {
   const input = document.getElementById("sql-backup-keep");
   const raw = rawOf(input);                       // 숫자가 아닌 글을 쳤으면 "?"(브라우저가 value를 비운다)
@@ -203,24 +209,33 @@ async function saveKeep() {
     render(await api.put("/api/backup/settings", { keep }));
     say(LINE, t("자동 백업 보관 개수를 {0}개로 바꿨습니다", keep), "log-success");
   } catch (err) {
-    input.value = String(saved.keep);
-    renderKeepReason();
+    if (!keepAgain) {                             // 또 바꾼 값이 기다리면 되돌리지 않는다 — 곧 그 값으로 한 번 더 저장한다
+      input.value = String(saved.keep);
+      renderKeepReason();
+    }
     saveFailed(err);
   } finally {
     afterSave();
   }
 }
 
-/** [폴더 열기] — 서버가 정한 자동 백업 폴더를 파일 관리자로 연다. 바쁜 동안의 누름은 무시하고 포커스는 그대로 둔다. 열리면 지난 실패 줄을 거둔다. */
+/** [폴더 열기] — 서버가 정한 자동 백업 폴더를 파일 관리자로 연다. 바쁜 동안의 누름은 무시하고 포커스는 그대로 둔다. 결과 줄이 아직 지난
+ *  [폴더 열기] 실패를 보이고 있으면 먼저 "폴더를 여는 중…"으로 바꾸고(같은 실패가 또 나도 다시 읽히게) 열리면 그 줄만 거둔다 — 다른 결과
+ *  (보관 개수를 바꿨다 등 — 여는 동안 새로 쓴 것도)는 그대로 둔다. */
 async function openFolder(e) {
   const btn = e.currentTarget;
   if (isBusy(btn)) return;
+  const status = document.getElementById(`${LINE}-status`);
+  const opening = t("폴더를 여는 중…");
+  const retry = Boolean(folderFailure) && Boolean(status) && status.textContent === folderFailure;
   setBusy(btn, true);
+  if (retry) say(LINE, opening);
   try {
     await api.post("/api/backup/open-folder");
-    say(LINE, "");
+    if (retry && status.textContent === opening) say(LINE, "");
   } catch (err) {
     const [plain, tech] = failure(err, t("백업 폴더를 열지 못했습니다 — 잠시 뒤 다시 해 보세요"));
+    folderFailure = plain;
     say(LINE, plain, "log-error", tech);
   } finally {
     setBusy(btn, false);

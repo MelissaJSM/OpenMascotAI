@@ -15,6 +15,8 @@
 //     옛 폼으로 [설정 적용]하면 방금 고친 칸이 덮인다. 미적용 폼 변경이 있으면 저장 전에 묻는다.
 //     새로 읽은 뒤에도 같은 테이블로 돌아오고(reloadState().sqlTable) 결과는 이 카드의 결과 줄에 다시 보인다(sqlLine).
 //   · 데이터 탭이 되돌리는 동안(opts.locked())은 셀 편집·행 삭제를 받지 않는다 — 되돌린 데이터와 섞이지 않게.
+//   · 테이블 목록·행 조회는 요청 번호로 늦게 온 앞 응답을 버린다(드롭다운을 바꾼 뒤 옛 표의 행이 새 표 이름 아래 그려지지 않게). 셀 저장·행
+//     삭제는 지금 그리드에 그린 행의 테이블(gridTable)로 보낸다 — 드롭다운을 바꾼 뒤 새 행이 오기 전에 끝낸 편집도 엉뚱한 표를 고치지 않는다.
 // EN: Advanced "Developer tools - edit data tables directly" card of the Data tab (with a warning) — table dropdown, paged grid
 //     (50 rows), inline cell edit and logs-row delete over /api/db/browse/*. sql.js embeds browserCardHtml() and calls init();
 //     refreshTables/currentTableName are exported for sql.js (reload after clearing the chat history, keep the table across a
@@ -35,6 +37,9 @@ const LOCKED_TEXT = "데이터를 되돌리는 중에는 고칠 수 없습니다
 const PAGE_SIZE = 50;
 
 let currentTable = "";      // 드롭다운에서 선택된 테이블 이름
+let gridTable = "";         // 지금 그리드에 그린 행(columns·rows)의 테이블 — 셀 저장·행 삭제는 이 이름으로
+let tablesSeq = 0;          // 테이블 목록 요청 번호 — 늦게 온 앞 응답은 버린다
+let rowsSeq = 0;            // 행 조회 요청 번호 — 늦게 온 앞 응답(옛 표·옛 쪽)은 버린다
 let columns = [];           // [{name, pk}] — /rows 응답의 컬럼 메타
 let rows = [];              // 현재 페이지의 행 (원시 값 2차원 배열)
 let total = 0;              // 테이블 전체 행 수
@@ -98,11 +103,13 @@ export function currentTableName() {
 }
 
 // ── 테이블 목록 ──────────────────────────────────────────────────────────────
-/** GET /api/db/browse/tables로 드롭다운을 다시 채우고 첫 페이지를 읽는다. sql.js가 대화 기록을 지운 뒤에도 부른다(N2). */
+/** GET /api/db/browse/tables로 드롭다운을 다시 채우고 첫 페이지를 읽는다. sql.js가 대화 기록을 지운 뒤에도 부른다(N2). 늦게 온 앞 응답은 버린다. */
 export async function refreshTables() {
   const select = document.getElementById("sqlb-table");
+  const seq = ++tablesSeq;
   try {
     const out = await api.get("/api/db/browse/tables");
+    if (seq !== tablesSeq) return;
     if (!out.ok) {
       say(LINE, t("테이블 목록 조회 실패"), "log-error", [out.error ? tMsg(out, "error") : ""]);
       return;
@@ -120,23 +127,29 @@ export async function refreshTables() {
     select.value = currentTable;
     await loadRows(0);
   } catch (err) {
+    if (seq !== tablesSeq) return;
     const [, tech] = failure(err, "");
     say(LINE, t("테이블 목록 조회 실패"), "log-error", tech);
   }
 }
 
 // ── 행 조회 (페이지 단위) ────────────────────────────────────────────────────
-/** 현재 테이블의 한 페이지(50행)를 GET /api/db/browse/rows로 읽어 그린다. 빈 마지막 페이지면 한 페이지 뒤로. */
+/** 현재 테이블의 한 페이지(50행)를 GET /api/db/browse/rows로 읽어 그린다. 빈 마지막 페이지면 한 페이지 뒤로. 늦게 온 앞 응답(드롭다운을
+ *  바꾸기 전 표·이전 쪽)은 버린다 — 옛 표의 행이 새 표 이름 아래 그려지면 셀 저장이 엉뚱한 표로 간다. */
 async function loadRows(newOffset) {
-  if (!currentTable) {
+  const seq = ++rowsSeq;
+  const table = currentTable;
+  if (!table) {
+    gridTable = "";
     columns = []; rows = []; total = 0; offset = 0;
     renderGrid();
     return;
   }
   try {
     const out = await api.get(
-      `/api/db/browse/rows?table=${encodeURIComponent(currentTable)}`
+      `/api/db/browse/rows?table=${encodeURIComponent(table)}`
       + `&limit=${PAGE_SIZE}&offset=${newOffset}`);
+    if (seq !== rowsSeq) return;
     if (!out.ok) {
       say(LINE, t("행 조회 실패"), "log-error", [out.error ? tMsg(out, "error") : ""]);
       return;
@@ -145,6 +158,7 @@ async function loadRows(newOffset) {
     if (out.rows.length === 0 && newOffset > 0 && out.total > 0) {
       return loadRows(Math.max(0, newOffset - PAGE_SIZE));
     }
+    gridTable = table;
     columns = out.columns;
     rows = out.rows;
     total = out.total;
@@ -152,6 +166,7 @@ async function loadRows(newOffset) {
     selectedPk = null;                          // 페이지가 바뀌면 선택 해제
     renderGrid();
   } catch (err) {
+    if (seq !== rowsSeq) return;
     const [, tech] = failure(err, "");
     say(LINE, t("행 조회 실패"), "log-error", tech);
   }
@@ -238,7 +253,7 @@ function updateControls() {
   document.getElementById("sqlb-prev").disabled = offset <= 0;
   document.getElementById("sqlb-next").disabled = offset + PAGE_SIZE >= total;
   document.getElementById("sqlb-delete").disabled =
-    !(currentTable === "logs" && selectedPk !== null);
+    !(gridTable === "logs" && selectedPk !== null);
   if (focused && focused.disabled && ["sqlb-prev", "sqlb-next", "sqlb-delete"].includes(focused.id)) {
     document.getElementById("sqlb-table").focus();
   }
@@ -281,7 +296,7 @@ function beginEdit(td, rowIdx, colIdx) {
   const ta = document.createElement("textarea");
   ta.value = original === null || original === undefined ? "" : String(original);
   ta.rows = 3;
-  ta.setAttribute("aria-label", t("{0} 편집 — Enter 저장 · Esc 취소", `${currentTable}.${columns[colIdx].name}`));
+  ta.setAttribute("aria-label", t("{0} 편집 — Enter 저장 · Esc 취소", `${gridTable}.${columns[colIdx].name}`));
   td.textContent = "";
   td.appendChild(ta);
   ta.focus();
@@ -302,7 +317,7 @@ function beginEdit(td, rowIdx, colIdx) {
       return;
     }
     // 설정 칸은 저장 뒤 페이지를 새로 읽는다 — 미적용 폼 변경이 있으면 사라지므로 먼저 묻는다(취소하면 편집 계속)
-    if (currentTable === SETTINGS_TABLE && dirty.isDirty()
+    if (gridTable === SETTINGS_TABLE && dirty.isDirty()
         && !window.confirm(t("이 칸을 저장하면 페이지를 새로 읽어 저장된 설정을 다시 불러옵니다.") + "\n"
                            + t("적용하지 않은 설정 변경도 사라집니다.") + "\n" + t("계속할까요?"))) {
       ta.focus();
@@ -313,25 +328,31 @@ function beginEdit(td, rowIdx, colIdx) {
   });
 }
 
-/** POST /api/db/browse/update로 셀 값을 저장한다. 실패하면 cancel로 원복. */
+/** POST /api/db/browse/update로 셀 값을 저장한다 — 이 편집을 연 그리드의 테이블(gridTable)·행·열로 보낸다. 실패하면 cancel로 원복.
+ *  저장하는 동안 그리드를 다시 그렸으면(다른 표·다른 쪽 — 새 행은 서버에서 막 읽었다) 옛 칸은 고쳐 그리지 않는다. */
 async function saveCell(td, rowIdx, colIdx, value, cancel) {
-  const name = `${currentTable}.${columns[colIdx].name}`;
+  const table = gridTable;
+  const shown = rows;
+  const column = columns[colIdx].name;
+  const name = `${table}.${column}`;
   try {
     const out = await api.post("/api/db/browse/update", {
-      table: currentTable,
-      pk: rows[rowIdx][pkIndex()],
-      column: columns[colIdx].name,
+      table,
+      pk: shown[rowIdx][pkIndex()],
+      column,
       value,
     });
     if (out && out.ok) {
-      rows[rowIdx][colIdx] = value;
-      editing = false;
-      paintCell(td, value);
-      td.focus();                                    // 키보드로 이어서 다른 칸을 고칠 수 있게
+      if (rows === shown) {
+        rows[rowIdx][colIdx] = value;
+        editing = false;
+        paintCell(td, value);
+        td.focus();                                  // 키보드로 이어서 다른 칸을 고칠 수 있게
+      }
       const saved = t("저장됨: {0}", name) + (out.hint ? ` — ${tMsg(out, "hint")}` : "");
-      if (currentTable === SETTINGS_TABLE) {
+      if (table === SETTINGS_TABLE) {
         // 관리 서버 설정이 바뀌었다 — 모든 탭 폼을 새 값으로 다시 채운다(옛 폼으로 적용하면 이 칸이 덮인다, D6)
-        reloadPage({ tab: "sql", sqlTable: currentTable, notice: saved, sqlLine: LINE });
+        reloadPage({ tab: "sql", sqlTable: table, notice: saved, sqlLine: LINE });
         return;
       }
       say(LINE, saved, "log-success");
@@ -350,7 +371,7 @@ async function saveCell(td, rowIdx, colIdx, value, cancel) {
 /** [선택 행 삭제] — logs 테이블만, confirm 뒤 POST /api/db/browse/delete-row. 누른 버튼은 바쁨 표시(포커스가 남는다). */
 async function onDeleteRow() {
   const button = document.getElementById("sqlb-delete");
-  if (selectedPk === null || currentTable !== "logs" || isBusy(button)) return;
+  if (selectedPk === null || gridTable !== "logs" || isBusy(button)) return;
   if (locked()) {
     say(LINE, t(LOCKED_TEXT), "log-warning", [], { log: false });
     return;
@@ -360,7 +381,7 @@ async function onDeleteRow() {
   setBusy(button, true);                             // 요청 중 중복 클릭 방지
   try {
     const out = await api.post("/api/db/browse/delete-row",
-                               { table: currentTable, pk: selectedPk });
+                               { table: gridTable, pk: selectedPk });
     if (out && out.ok) {
       say(LINE, t("행 삭제 완료: logs pk={0}", selectedPk), "log-success");
       selectedPk = null;

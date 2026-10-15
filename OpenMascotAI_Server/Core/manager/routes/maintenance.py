@@ -4,9 +4,10 @@
 # 자동 시작(F11: 관리 패널을 켤 때 서버 자동 시작·Windows 로그인 시 관리 패널 실행), 자동 백업 폴더 열기(데이터 탭 '자동 백업' 카드의
 # [폴더 열기] — 탭별 기본 화면 5d, 스펙 2026-10-13 control-panel-ui §4-7: 열 폴더는 서버가 정한다, 요청은 경로를 받지 않는다).
 # 값은 data/ui_prefs.json(Core/runtime/ui_prefs)에 두고 재시작 없이 바로 반영한다(진단 로그는 핸들러를 곧바로 붙이거나 뗀다).
-# 로그인 시 실행은 HKCU Run 값 하나가 곧 상태다(autostart). 잘못된 값은 400, 레지스트리 쓰기 실패는 500 — 둘 다
-# 사람 말 사유({"detail", "detail_i18n"} — 웹 api.js가 tErr로 번역한다).
-# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 화면은 웹 모니터링 탭(진단 로그·자동 시작)과 DB 탭(자동 백업).
+# 로그인 시 실행은 HKCU Run 값 하나가 곧 상태다(autostart). 잘못된 값은 400, 레지스트리 쓰기·폴더 열기 실패는 500 — 모두
+# 사람 말 사유({"detail", "detail_i18n"} — 웹 api.js가 tErr로 번역한다; 폴더 열기 실패는 원문 tech·tech_i18n도 — 웹 '▸ 자세히').
+# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 화면은 웹 홈(관리 패널 자동 시작 — tabs/monitoring/panel_prefs.js),
+# 고급 '기록·진단' 탭(진단 로그 파일 — tabs/logs/diag_log.js), 데이터 탭(자동 백업·[폴더 열기] — tabs/sql/auto_backup.js).
 # EN: Maintenance settings API — DB auto-backup (enabled/keep + list of auto snapshots), the optional diagnostic log
 #     file (enabled) and auto start (start the main server with the panel; launch the panel at Windows sign-in via
 #     HKCU Run), plus opening the automatic-backup folder in the file manager (the server picks the folder). Applied

@@ -669,7 +669,8 @@ async function boot() {
   updateApplyButton();
   reportDirty(false);          // 새 페이지 — 이전 페이지가 남긴 "미적용 있음"을 지운다(새로 읽기 직전 보고가 끊겼을 수 있다)
   // 새로 읽기(초기화·복원·변경 취소·언어 전환) 뒤 — 보던 탭으로 돌아가고 안내 한 줄은 사이드바 결과 알림으로 보인다.
-  // System 로그에 넣으면 WS 연결 뒤 서버 재생분보다 앞(맨 위)에 붙어 묻혔다(W1 후속). DB 탭 결과 줄은 sql.js가 탭 로그에 남긴다.
+  // System 로그에 넣으면 WS 연결 뒤 서버 재생분보다 앞(맨 위)에 붙어 묻혔다(W1 후속). 데이터 탭 결과(sqlLine을 넘긴 새로 읽기)는
+  // tabs/sql.js가 같은 글을 그 카드의 결과 줄에 로그 없이 다시 두고 그 카드 제목으로 포커스를 옮긴다.
   const back = reloadState();
   if (back && back.tab) showTab(back.tab);
   if (back && back.notice) notify(String(back.notice), back.noticeCss || "log-success");

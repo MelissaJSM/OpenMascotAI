@@ -2396,6 +2396,11 @@
       "ctx": ""
     },
     {
+      "ko": "다른 데이터 작업이 끝난 뒤 다시 누르세요",
+      "en": "Another data task is running - press again when it finishes",
+      "ctx": ""
+    },
+    {
       "ko": "다른 셀을 편집 중입니다 — 저장(Enter)하거나 취소(Esc)한 뒤 시도하세요.",
       "en": "Another cell is being edited - save (Enter) or cancel (Esc) it first.",
       "ctx": ""
@@ -7478,6 +7483,11 @@
     {
       "ko": "폴더가 없습니다",
       "en": "Folder not found",
+      "ctx": ""
+    },
+    {
+      "ko": "폴더를 여는 중…",
+      "en": "Opening the folder...",
       "ctx": ""
     },
     {

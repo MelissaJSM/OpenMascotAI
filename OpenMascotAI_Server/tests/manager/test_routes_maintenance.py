@@ -76,6 +76,32 @@ def test_backup_open_folder_failure_is_a_plain_500_with_details(client, monkeypa
     assert body["tech"] == "OSError: no file manager"
 
 
+def test_backup_open_folder_makes_the_folder_before_opening_it(client, monkeypatch):
+    """자동 백업이 아직 하나도 없어 data/backups가 없을 때도 [폴더 열기]는 빈 폴더를 연다 — 폴더를 먼저 만들고 그다음에 파일 관리자를
+    부른다(가짜 opener가 부를 때의 폴더 있음을 기록한다)."""
+    seen = []
+    monkeypatch.setattr(maintenance.browse, "open_folder", lambda folder: seen.append((folder, os.path.isdir(folder))))
+    assert not os.path.exists(auto_backup.backups_dir())
+    assert client.post("/api/backup/open-folder").status_code == 200
+    assert seen == [(auto_backup.backups_dir(), True)]
+
+
+def test_backup_open_folder_refuses_when_a_file_is_in_the_way(client, monkeypatch):
+    """data/backups 자리에 같은 이름의 파일이 있으면 폴더를 만들 수 없다 — 500(쉬운 사유 + 원문 tech), 파일 관리자는 부르지 않고 그 파일도
+    그대로 둔다."""
+    opened = []
+    monkeypatch.setattr(maintenance.browse, "open_folder", opened.append)
+    folder = auto_backup.backups_dir()
+    os.makedirs(os.path.dirname(folder), exist_ok=True)
+    with open(folder, "wb") as f:
+        f.write(b"x")
+    r = client.post("/api/backup/open-folder")
+    assert r.status_code == 500 and opened == []
+    body = r.json()
+    assert [m["tpl"] for m in body["detail_i18n"]] == ["백업 폴더를 열지 못했습니다 — 서버 폴더의 data/backups를 직접 열어 보세요"]
+    assert body["tech"].startswith("FileExistsError") and os.path.isfile(folder)
+
+
 def test_diag_log_toggle_takes_effect_without_restart(client):
     body = client.get("/api/diagnostics/log-file").json()
     assert body == {"enabled": False, "active": False, "path": diag_log.log_path()}

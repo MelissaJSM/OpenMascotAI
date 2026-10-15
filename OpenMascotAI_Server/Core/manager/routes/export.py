@@ -6,10 +6,11 @@
 # 파일 이름에 내보낸 날짜·시각)이고, 본문은 chat_export.stream이 DB를 쪽 단위로 읽어 흘려보낸다(큰 기록도 메모리에 다 올리지
 # 않는다). 형식·기간·세션이 잘못되면 400, 데이터 파일을 열 수 없으면 503 — 둘 다 {"detail", "detail_i18n", "code"}.
 # 거절 문구는 데이터 탭 '대화 내보내기' 카드의 결과 줄에 그대로 보인다(기본 화면 — 스펙 2026-10-13 control-panel-ui §4-7·§6-2).
-# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 화면([대화 내보내기] 버튼)은 웹 W3 몫.
+# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 화면([대화 내보내기] 버튼)은 웹 tabs/sql/chat_export.js.
 # EN: GET /api/logs/export — streams the conversation log as Markdown, plain text or JSON (plain-language markers,
 #     optional date / log-id range, optional single conversation session, file-download headers). 400 for a bad
-#     format, range or session, 503 when the DB cannot be opened. Mounted by app.py through ALL_BUILDERS.
+#     format, range or session, 503 when the data file cannot be opened. Mounted by app.py through ALL_BUILDERS;
+#     the screen is the Data tab's "Export conversation" card (web tabs/sql/chat_export.js).
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import datetime as dt

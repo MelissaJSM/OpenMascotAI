@@ -7,10 +7,12 @@
 # 네트워크(UNC)·장치 이름 공간 경로는 파일 시스템을 건드리기 전에 글자로 거부한다(path_guard, 검토 W3 #1) — GET /api/browse는
 # 쓰기가 아니라 Origin을 보지 않으므로, 패널 밖 요청이 \\서버\공유를 주면 원격 SMB 접속(계정 정보 전송)이 생길 수 있었다.
 # 드라이브 문자로 연결한 네트워크 드라이브(Z:\)는 예전처럼 연다.
-# routes/system.py(GET /api/browse, POST /api/models/open-folder)가 asyncio.to_thread로 부른다 — 전부 동기 함수.
+# routes/system.py(GET /api/browse, POST /api/models/open-folder)와 routes/maintenance.py(POST /api/backup/open-folder — 데이터 탭
+# '자동 백업' 카드의 [폴더 열기], 서버가 정한 자동 백업 폴더)가 asyncio.to_thread로 부른다 — 전부 동기 함수.
 # EN: Backend for the web file picker — lists drives/directories (long path names, starting in the user folder) and
 #     opens a folder in the OS file manager. Network (UNC) and device paths are refused by their text before any
-#     file-system call. Called synchronously (via to_thread) from routes/system.py; local-only.
+#     file-system call. Called synchronously (via to_thread) from routes/system.py and routes/maintenance.py (the
+#     automatic-backup folder); local-only.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import string
@@ -89,7 +91,8 @@ def list_dir(path: str, exts: list[str] | None) -> dict:
 
 def open_folder(path: str) -> None:
     """OS 파일 관리자로 폴더를 연다 — 관리 UI는 서버와 같은 PC에서 뜨므로 서버가 직접 띄운다.
-    호출자가 경로 허용 범위를 먼저 검사한다(routes/system.py /api/models/open-folder)."""
+    호출자가 경로를 정하거나 허용 범위를 먼저 검사한다 — routes/system.py /api/models/open-folder(허용 범위 검사),
+    routes/maintenance.py /api/backup/open-folder(서버가 정한 자동 백업 폴더 — 요청은 경로를 받지 않는다)."""
     if os.name == "nt":
         os.startfile(path)  # noqa: S606 — 로컬 관리자 자신의 폴더
     else:

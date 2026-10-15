@@ -1017,7 +1017,7 @@ def test_reset_restore_and_settings_cell_reload_the_page():
     browser = _read("tabs/sql/browser.js")
     assert "export async function refreshTables()" in browser and "export function currentTableName()" in browser
     save = _fn_body(browser, "async function saveCell(")
-    assert "currentTable === SETTINGS_TABLE" in save and "reloadPage(" in save
+    assert "table === SETTINGS_TABLE" in save and "reloadPage(" in save     # table = 이 편집을 연 그리드의 테이블(gridTable, 5d 마무리)
     assert 'const SETTINGS_TABLE = "serverSettings";' in browser
     assert '"oma:db-changed"' in _read("tabs/memory.js")
 
@@ -1192,8 +1192,10 @@ def test_unreachable_manager_is_reported_in_plain_words():
     """W1 후속: 관리 서버에 닿지도 못하면 브라우저 원문("Failed to fetch") 대신 사람 말 — 부팅 실패 카드가 할 일을 덧붙인다."""
     api = _read("api.js")
     assert '"관리 서버에 연결하지 못했습니다"' in api and "err.network = true" in api
+    assert "err.network = true;" in _fn_body(api, "export function networkError(cause)"), \
+        "fetch를 직접 쓰는 곳(tabs/sql.js)도 같은 꼴로 던지게 내보낸다"
     req = _fn_body(api, "async function req(")
-    assert "try {" in req and "await fetch(path, opt)" in req
+    assert "try {" in req and "await fetch(path, opt)" in req and "throw networkError(cause);" in req
     main = _read("main.js")
     assert "err.network" in main
     boot_fail = _fn_body(main, "function showBootFailure(")
@@ -2135,12 +2137,16 @@ def test_s10_about_tab_lists_current_components():
 
 
 def test_chat_export_session_dropdown_contract():
-    """대화 내보내기 카드(스펙 2026-10-08 §7) — 세션 드롭다운은 GET /api/sessions로 채우고 고른 값을 session 인자로 보낸다."""
+    """대화 내보내기 카드(스펙 2026-10-08 §7) — 세션 드롭다운은 GET /api/sessions로 채우고 고른 값을 session 인자로 보낸다. 포커스할 때마다
+    다시 읽되 그려 둔 목록과 같으면 다시 만들지 않고(화면 낭독기가 목록을 또 읽지 않게), 늦게 온 앞 응답은 버린다(5d 마무리)."""
     src = _read("tabs/sql/chat_export.js")
     for needle in ('id="sql-chat-session"', '"/api/sessions"', 'query.set("session"', "textContent",
                    "시간순으로 섞여", 'addEventListener("focus"'):
         assert needle in src, f"{needle} 누락"
     assert re.search(r"innerHTML\s*=.*\$\{(s|out|err)\.", src) is None   # 서버 문자열은 HTML로 해석하지 않는다(option도 textContent)
+    load = _fn_body(src, "async function loadSessions(")
+    assert load.index("const seq = ++sessionsSeq;") < load.index("await api.get(") < load.index("if (seq !== sessionsSeq || !out.ok) return;")
+    assert load.index("if (sig === sessionsSig) return;") < load.index('sel.textContent = "";'), "같은 목록이면 드롭다운을 다시 만들지 않는다"
 
 
 def test_llm_tab_has_lora_merge_controls():
@@ -4480,13 +4486,24 @@ def test_data_tab_card_lines_are_shared_and_quiet():
     fail = _fn_body(lines, "export function failure(")
     assert fail.index("err.network") < fail.index("err.detailI18n"), "관리 패널에 닿지 못한 실패가 먼저 — api.js 원문은 '▸ 자세히'로"
     assert "^HTTP" in fail and "return [fallback, [...tech, err.message" in fail, "download.js의 'HTTP 500' 대체 글은 기본 화면에 쓰지 않는다"
+    # fetch를 직접 쓰는 곳(백업 파일 받기·multipart 되돌리기)도 관리 패널에 닿지 못하면 api.js와 같은 꼴(networkError — err.network) —
+    # 결과 줄은 공용 한 줄, 브라우저 원문("Failed to fetch")은 '▸ 자세히'(5d 마무리)
+    sql = _read("tabs/sql.js")
+    send = _fn_body(sql, "async function send(")
+    assert "return await fetch(path, init);" in send and "throw networkError(cause);" in send
+    assert 'import { api, networkError } from "../api.js";' in sql
+    for fn in ("async function onExport()", "async function onImportFile(ev)"):
+        assert "fetch(" not in _fn_body(sql, fn) and "await send(" in _fn_body(sql, fn), f"{fn}: fetch 대신 send"
 
 
 def test_data_tab_auto_backup_card_saves_instantly_and_opens_the_folder():
     """'자동 백업' 카드(스펙 2026-10-13 control-panel-ui §4-7·§5-2 — '바로 저장'): 표시·하루 한 번·보관 개수, "가장 최근: … · N개 보관 중"과
     [폴더 열기](서버가 정한 폴더 — POST /api/backup/open-folder), 결과는 카드 결과 줄(사이드바 알림 없음). 저장하는 동안 칸을 끄지 않는다
     (Enter로 저장한 키보드 사용자의 포커스 — 겹친 바꿈은 되돌린다). 탭을 열 때 다시 읽되 늦게 온 응답·저장 중에 온 응답은 버리고 고치는 중인
-    칸은 덮지 않는다. 켜짐 여부는 데이터 탭에 알린다('초기화' 카드의 지우기 전 백업 안내)."""
+    칸은 덮지 않는다 — 저장하는 동안 또 바꿔 다시 저장을 기다리는 보관 개수는 칸을 Tab으로 떠났어도 앞 저장의 응답·실패가 덮지 않는다(5d 마무리).
+    [폴더 열기]가 열리면 지난 [폴더 열기] 실패 줄만 거두고(다른 결과는 그대로), 그 실패 줄을 두고 다시 누르면 "폴더를 여는 중…"으로 바꿔 같은
+    실패도 다시 읽힌다. 서버 사유 없는 저장 실패는 같은 문장을 '▸ 자세히'·로그에 되풀이하지 않는다. 켜짐 여부는 데이터 탭에 알린다('초기화'
+    카드의 지우기 전 백업 안내)."""
     ab = _read("tabs/sql/auto_backup.js")
     card = _fn_body(ab, "export function cardHtml(")
     for needle in ('id="sql-auto-card"', 'class="save-badge"', 't("바로 저장")', 'id="sql-backup-open"', 't("폴더 열기")',
@@ -4494,7 +4511,8 @@ def test_data_tab_auto_backup_card_saves_instantly_and_opens_the_folder():
         assert needle in card, f"auto_backup.js 카드: {needle} 누락"
     assert 'const LINE = "sql-auto";' in ab and "report(" not in ab and "notify(" not in ab
     render = _fn_body(ab, "function render(")
-    assert "if (document.activeElement !== keep) keep.value = String(saved.keep);" in render, "고치는 중인 칸은 덮지 않는다"
+    assert "if (document.activeElement !== keep && !keepAgain) keep.value = String(saved.keep);" in render, \
+        "고치는 중인 칸·다시 저장을 기다리는 값(Tab으로 칸을 떠났어도)은 덮지 않는다"
     assert "onSettings({ ...saved });" in render
     assert 't("가장 최근: {0} · {1}개 보관 중", whenOf(backups[0]), backups.length)' in render and 't("아직 자동 백업이 없습니다")' in render
     assert 't("오늘 {0}"' in _fn_body(ab, "function whenOf(")
@@ -4507,9 +4525,21 @@ def test_data_tab_auto_backup_card_saves_instantly_and_opens_the_folder():
     keep = _fn_body(ab, "async function saveKeep(")
     assert keep.index("if (saving) { keepAgain = true; return; }") < keep.index("api.put("), \
         "저장하는 동안 또 바꾼 값은 되돌리지 않고 끝난 뒤 한 번 더 저장한다(마지막 값이 이긴다)"
+    failed_at = keep.index("} catch (err) {")
+    assert keep.index("if (!keepAgain) {", failed_at) < keep.index("input.value = String(saved.keep);", failed_at), \
+        "저장 실패의 되돌리기도 다시 저장을 기다리는 값은 덮지 않는다"
     assert "if (keepAgain) {" in _fn_body(ab, "function afterSave(")
+    failed = _fn_body(ab, "function saveFailed(")
+    assert "const reason = network || plain === t(SAVE_FAILED) ? [] : [plain];" in failed and "[...reason, ...tech]" in failed, \
+        "서버 사유가 없으면 줄과 같은 문장을 '▸ 자세히'·로그에 되풀이하지 않는다"
     opener = _fn_body(ab, "async function openFolder(")
     assert 'api.post("/api/backup/open-folder")' in opener and "if (isBusy(btn)) return;" in opener and "setBusy(btn, true);" in opener
+    assert "const retry = Boolean(folderFailure) && Boolean(status) && status.textContent === folderFailure;" in opener
+    assert opener.index("if (retry) say(LINE, opening);") < opener.index('api.post("/api/backup/open-folder")'), \
+        "지난 [폴더 열기] 실패 줄을 두고 다시 누르면 먼저 '여는 중'으로 — 같은 실패도 다시 읽힌다"
+    assert 'if (retry && status.textContent === opening) say(LINE, "");' in opener and opener.count('say(LINE, "")') == 1, \
+        "열리면 [폴더 열기]가 남긴 줄만 거둔다(다른 결과 줄은 그대로)"
+    assert "folderFailure = plain;" in opener
     assert 'e.detail.tab === "sql"' in _fn_body(ab, "export function init(")
     assert "export function refresh()" in ab
 
@@ -4559,6 +4589,9 @@ def test_data_tab_cards_follow_the_spec():
     assert "autoBackup.init({ onSettings: (s) => { autoBackupOn = Boolean(s.enabled); renderBackupNote(); } });" in init
     assert 'say(line, String(back.notice)' in init and "{ log: false }" in init, \
         "새로 읽은 뒤의 결과는 그 카드 결과 줄에 로그 없이(사이드바 알림은 main.js)"
+    assert 'if (back && back.tab === "sql" && back.notice && back.sqlLine) {' in init and "const line = String(back.sqlLine);" in init \
+        and 'back.sqlLine || "sql-reset"' not in init, \
+        "결과 줄 자리(sqlLine)를 넘긴 새로 읽기만 — 이 탭에서 누른 [변경 취소]의 안내가 빨간 '초기화' 카드에 들어가거나 그 제목으로 포커스가 가지 않게"
     assert "setTimeout(() => focusCardOf(line), 0);" in init and 'title.setAttribute("tabindex", "-1");' in _fn_body(sql, "function focusCardOf("), \
         "새로 읽은 뒤 포커스는 그 카드 제목으로(body에 머물지 않게)"
     assert 'sqlLine: line,' in _fn_body(sql, "function reloadWithNotice(")
@@ -4569,7 +4602,17 @@ def test_data_tab_cards_follow_the_spec():
                    '<select id="sqlb-table" data-user-text></select>', "lineHtml(LINE)"):
         assert needle in card, f"개발자 도구 카드: {needle} 누락"
     assert "sql-clear-logs" not in browser and "sql-reset-settings" not in browser, "초기화 두 버튼은 '초기화' 카드로 옮겼다"
-    assert 'reloadPage({ tab: "sql", sqlTable: currentTable, notice: saved, sqlLine: LINE });' in _fn_body(browser, "async function saveCell(")
+    cell = _fn_body(browser, "async function saveCell(")
+    assert 'reloadPage({ tab: "sql", sqlTable: table, notice: saved, sqlLine: LINE });' in cell
+    # 늦게 온 앞 응답은 버리고(요청 번호), 셀 저장·행 삭제는 지금 그리드에 그린 행의 테이블로 — 드롭다운을 바꾼 뒤 옛 표의 행이 새 표 이름
+    # 아래 그려지거나, 새 행이 오기 전에 끝낸 편집이 엉뚱한 표를 고치지 않게(5d 마무리)
+    tables = _fn_body(browser, "export async function refreshTables(")
+    assert tables.index("const seq = ++tablesSeq;") < tables.index("await api.get(") < tables.index("if (seq !== tablesSeq) return;")
+    rows = _fn_body(browser, "async function loadRows(")
+    assert rows.index("const seq = ++rowsSeq;") < rows.index("await api.get(") < rows.index("if (seq !== rowsSeq) return;") \
+        < rows.index("gridTable = table;")
+    assert "const table = gridTable;" in cell and "currentTable" not in cell
+    assert "table: gridTable, pk: selectedPk" in _fn_body(browser, "async function onDeleteRow(")
     for rel in ("tabs/sql.js", "tabs/sql/browser.js"):
         src = _read(rel)
         assert "notify(" not in src and "notice.js" not in src and "function log(" not in src and "tabLog(" not in src, \
@@ -4597,13 +4640,20 @@ def test_data_tab_restore_waits_for_a_stopped_server():
         "막힌 버튼을 누르면 할 일(서버 잠시 멈추기)을 말한다 — 까닭 줄과 같은 글을 되풀이하지 않는다"
     assert "browser.init({ locked: () => restoring });" in init and 'on("status", applyStatus);' in init
     imp = _fn_body(sql, "async function onImportFile(ev)")
-    assert imp.index("window.confirm(") < imp.index("restoring = true;") < imp.index('fetch("/api/db/import"')
+    assert imp.index("window.confirm(") < imp.index("restoring = true;") < imp.index('send("/api/db/import"')
     assert "lockResets(true);" in imp and "lockResets(false);" in imp and 'out.code === "server_running"' in imp
     assert imp.index("setBusy(importBtn, false);") < imp.index("refreshGate();"), "바쁨을 푼 뒤 막힘(aria-disabled)을 다시 단다"
     stop = _fn_body(sql, "async function onStopServer(")
     assert 'api.post("/api/server/stop")' in stop and "refused = false;" in stop and "if (isBusy(stopBtn)) return;" in stop
-    for fn in ("async function onClearLogs()", "async function onResetSettings()", "async function onExport()"):
-        assert "if (busy || isBusy(button)) return;" in _fn_body(sql, fn), f"{fn}: 데이터 작업은 한 번에 하나"
+    # 데이터 작업은 한 번에 하나 — 다른 작업이 도는 동안 누른 버튼은 그 카드 결과 줄에 까닭(조용히 무시하지 않는다, 5d 마무리)
+    refuse = _fn_body(sql, "function refuseWhileBusy(")
+    assert refuse.index("if (isBusy(button)) return true;") < refuse.index("if (!busy) return false;") \
+        < refuse.index('say(line, t(OTHER_JOB), "log-warning", [], { log: false });')
+    assert 'const OTHER_JOB = "다른 데이터 작업이 끝난 뒤 다시 누르세요"; // loc-key' in sql
+    for fn, line in (("async function onClearLogs()", "sql-reset"), ("async function onResetSettings()", "sql-reset"),
+                     ("async function onExport()", "sql-backup")):
+        assert f'if (refuseWhileBusy(button, "{line}")) return;' in _fn_body(sql, fn), f"{fn}: 데이터 작업은 한 번에 하나"
+    assert 'if (refuseWhileBusy(importBtn, "sql-backup")) return;' in init
     browser = _read("tabs/sql/browser.js")
     for fn in ("function beginEdit(", "async function onDeleteRow("):
         assert "if (locked()) {" in _fn_body(browser, fn), f"browser.js {fn}: 되돌리는 동안은 고치지 않는다"

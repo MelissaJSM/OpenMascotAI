@@ -3,22 +3,39 @@
 // 관리 서버 REST 래퍼 — fetch를 감싸 JSON 본문·오류(detail/detail_i18n) 처리를 한 곳에 모은다.
 // 모든 탭 모듈·i18n.js·filepicker.js가 `api.get/post/put/del`로 관리 서버(Core/manager)를 부른다.
 // 관리 서버에 닿지도 못한 실패(fetch 자체의 거부 — 브라우저 원문 "Failed to fetch")는 사람 말 사유로 바꿔 던진다
-// (err.network = true) — tErr가 그대로 번역해 부팅 실패 카드·각 탭 로그가 원문 대신 이 문장을 보인다(W1 후속).
+// (err.network = true) — tErr가 그대로 번역해 부팅 실패 카드·각 탭 로그가 원문 대신 이 문장을 보인다(W1 후속). 그 Error를 만드는
+// networkError는 내보낸다 — fetch를 직접 쓰는 곳(tabs/sql.js의 백업 파일 받기·되돌리기)도 같은 꼴로 던진다.
 // 오류 본문의 기술 원문(tech·tech_i18n — 서버 ui_value("tech", …), 예: 컨셉 만들기 400·409)도 err.tech·err.techI18n으로 옮긴다 —
 // 기본 화면에는 쉬운 사유(detail)만 두고 원문은 '▸ 자세히'에 보인다(스펙 2026-10-13 control-panel-ui §4-5·§6-2, 3b 후속).
 // EN: Thin REST wrapper over fetch for the management server — JSON bodies, and on non-2xx
 //     an Error carrying FastAPI's `detail` / `detail_i18n` for tErr() to translate (plus the server's machine `code`,
 //     the raw `tech` / `tech_i18n` for a "Details" fold and the HTTP `status`). A request that never reached the
-//     server becomes an Error with a plain-language message (err.network) instead of the browser's "Failed to fetch".
+//     server becomes an Error with a plain-language message (err.network — built by the exported networkError, which raw
+//     fetch callers such as tabs/sql.js reuse) instead of the browser's "Failed to fetch".
 //     Imported by every tab module, i18n.js and filepicker.js.
 // ──────────────────────────────────────────────────────────────────────────────
 // 관리 서버에 연결하지 못했을 때의 사유 — 원문 키(tErr가 t()로 번역한다)
 const NETWORK_FAILURE = "관리 서버에 연결하지 못했습니다"; // loc-key
 
 /**
+ * 관리 서버에 닿지도 못한 fetch 실패(cause — 브라우저의 TypeError) → 사람 말 사유를 든 Error(err.network = true, err.cause = 원문).
+ * req()와, fetch를 직접 쓰는 곳(tabs/sql.js — 백업 파일 받기·multipart 되돌리기)이 같은 꼴로 던진다 — 받는 쪽은 err.network만 본다.
+ */
+export function networkError(cause) {
+  const err = new Error(NETWORK_FAILURE);
+  err.detail = NETWORK_FAILURE;
+  err.detailI18n = null;
+  err.tech = "";
+  err.techI18n = null;
+  err.network = true;
+  err.cause = cause;
+  return err;
+}
+
+/**
  * fetch 한 번 — body가 있으면 JSON으로 직렬화해 보내고, 응답도 JSON으로 푼다.
  * 비-2xx면 `${method} ${path} → ${status}` 메시지의 Error를 던진다(err.detail·err.detailI18n·err.code·err.tech·err.techI18n 동봉).
- * 연결 자체가 안 되면 NETWORK_FAILURE를 detail로 든 Error(err.network = true)를 던진다.
+ * 연결 자체가 안 되면 networkError(NETWORK_FAILURE를 detail로 든 Error, err.network = true)를 던진다.
  */
 async function req(method, path, body) {
   const opt = { method, headers: {} };
@@ -31,14 +48,7 @@ async function req(method, path, body) {
     r = await fetch(path, opt);
   } catch (cause) {
     // 관리 서버가 꺼졌거나 재기동 중 — 브라우저 원문(TypeError: Failed to fetch) 대신 사람 말로
-    const err = new Error(NETWORK_FAILURE);
-    err.detail = NETWORK_FAILURE;
-    err.detailI18n = null;
-    err.tech = "";
-    err.techI18n = null;
-    err.network = true;
-    err.cause = cause;
-    throw err;
+    throw networkError(cause);
   }
   if (!r.ok) {
     // FastAPI는 거부 사유를 {"detail": ...}에 담는다 — 문자열이면 메시지에 붙인다. 서버가 붙인 기계 코드(code)·기술 원문(tech)도 받아 둔다
