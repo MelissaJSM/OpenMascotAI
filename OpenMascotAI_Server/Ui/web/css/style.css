@@ -4,11 +4,12 @@
    색상은 CSS 변수 한 곳에서만 정의하고, 컴포넌트는 변수만 참조한다.
    Ui/web/css/style.css — index.html이 유일하게 로드하는 스타일시트. 구역 순서: 팔레트 → 레이아웃(사이드바·하단 묶음·탭) →
    공통 컴포넌트(카드·버튼·바쁜 버튼 .is-busy·폼·진행 바) → 탭별 요소('기록·진단' GPU 사용량·로그 창·DB 그리드·상태색) → 모달·파일 선택기 →
-   스크롤바 → 연결 끊김 배너·실패 카드·안내 카드 → 사이드바 배너 → '기록·진단' 서버 상태 카드·다운로드 탭 실패 행·세그먼트 토글·
+   스크롤바 → 연결 끊김 배너·실패 카드·안내 카드 → 사이드바 배너 → '기록·진단' 서버 상태 카드·세그먼트 토글·
    API 사용량 카드·대화 모델 '그래픽카드 세부' 카드별 메모리 예상 줄 → 사이드바 결과 알림·숫자 칸 사유·카드 아래 쉬운 설명 줄·
-   다운로드 탭 배지·홈('처음 설정'·상태 카드·'문제' 카드·'▸ 자세히') →
+   홈('처음 설정'·상태 카드·'문제' 카드·'▸ 자세히') →
    W3 서버 기능 화면(바로 적용 배지·대화 상자·진단 묶음 미리보기·자동 시작·접속 토큰·캐릭터 프로필·대화 내보내기·미리 듣기) →
-   탭별 기본 화면 5a(대화 모델 메모리 예상·바로 가기 칸 강조·목소리 접기·숨긴 값 알림).
+   탭별 기본 화면 5a(대화 모델 메모리 예상·바로 가기 칸 강조·목소리 접기·숨긴 값 알림) →
+   탭별 기본 화면 5b(다운로드 줄·하위 탭·그래픽카드 메모리 줄 → 기기 연결 넣을 주소·접속 코드).
    문자열 값(content: 등)에 한국어를 넣지 않는다(i18n 게이트).
    EN: The only stylesheet of the admin panel — palette tokens first, then layout, shared components,
        per-tab elements, modal/file picker, and tab-specific additions at the end. No external fonts or CDNs.
@@ -328,7 +329,7 @@ button {
 button:hover:not(:disabled, .is-busy) { background: var(--panel-hi); border-color: #3a4150; }
 button:active:not(:disabled, .is-busy) { background: #1b1e25; }
 button:disabled { opacity: .45; cursor: default; }
-/* 바쁜 버튼(js/busy.js setBusy — [미리 듣기]·[정확한 모델 받기]·[연결 확인]): disabled가 아니라 aria-disabled + .is-busy라 방금 누른 키보드
+/* 바쁜 버튼(js/busy.js setBusy — [미리 듣기]·[정확한 모델 받기]·[연결 확인]·다운로드 줄·접속 코드 등, 부르는 곳은 busy.js 머리 주석): disabled가 아니라 aria-disabled + .is-busy라 방금 누른 키보드
    사용자의 포커스가 그대로 남는다(바쁜 동안의 누름은 부르는 쪽이 무시한다). 모양만 disabled처럼 흐리게 하고 '일하는 중' 커서, 올리고 눌러도
    바뀌지 않는다(위 반응 규칙이 뺀다 — 강조·위험 버튼도 제 색 그대로). 포커스 테두리는 아래 공통 규칙 그대로. .is-busy에만 건다 — 알림의 글자
    버튼(js/notice.js)도 aria-disabled를 쓰지만 뜻이 달라(누를 곳이 아님) button[aria-disabled] 전체 규칙은 두지 않는다 */

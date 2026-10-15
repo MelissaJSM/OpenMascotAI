@@ -295,3 +295,35 @@ def test_chat_model_and_voice_tab_strings_have_no_dev_terms():
             assert texts, f"{rel}: {name} 표에서 문장을 못 찾음 — 값마다 // loc-key인지 확인"
             problems += [p for s in texts for p in _check(f"web/{rel}:{name}", s)]
     assert not problems, "\n".join(problems)
+
+
+# ── 웹 다운로드·기기 연결 탭(스펙 2026-10-13 control-panel-ui §4-3·§4-4·§9-1) — 기본 화면 문구 ───────────────────────────────────
+# 기본 화면에만 쓰는 모듈은 통째로(다운로드 탭 셋·연결된 기기 목록), '다른 기기에서 접속' 모듈(tabs/devices/remote.js)은 기본 카드·넣을 주소·접속
+# 코드 조각만 본다 — 고급 '받을 주소' 카드(hostsCardHtml — 0.0.0.0 안내·메인 서버 주소 칸)와 그 칸의 형식 사유(hostProblem)는 기술 이름을 그대로
+# 둔다. 엔진·모델 원래 이름(catalog.js ORIGINAL_NAMES — 한글이 없어 번역 키가 아니다)은 '▸ 자세히'에만 들어가 여기서 보지 않는다. 조각의
+# 풍선 도움말(title 속성)은 뺀다(5a 게이트와 같은 규칙). 조각 끝 표시가 None이면 파일 끝까지.
+DOWNLOADS_DEVICES_FILES = ("tabs/library.js", "tabs/library/rows.js", "tabs/library/catalog.js", "tabs/devices.js")
+DOWNLOADS_DEVICES_SLICES = (
+    ("tabs/devices/remote.js", "export function cardHtml(", "export function hostsCardHtml("),
+    ("tabs/devices/remote.js", "// ── 캐릭터 앱에 넣을 주소", "// ── 모듈 계약"),
+    ("tabs/devices/remote.js", "// ── 접속 코드", None),
+)
+
+
+def test_downloads_and_devices_tab_strings_have_no_dev_terms():
+    """다운로드·기기 연결 탭 기본 화면(스펙 2026-10-13 control-panel-ui §4-3·§4-4)의 고정 문구에 금지어가 없다 — 한국어·영어. 모듈을 통째로
+    보거나 기본 화면 조각만 본다(위 표). 문구를 고치며 엔진 이름(llama.cpp·GptSoVits·FFmpeg)·QAT·토큰·0.0.0.0·클라이언트가 다시 들어오면 실패한다."""
+    problems = []
+    for rel in DOWNLOADS_DEVICES_FILES:
+        scan = SCAN.scan_js(f"OpenMascotAI_Server/Ui/web/js/{rel}", (WEB_JS / rel).read_text(encoding="utf-8"))
+        keys = sorted({key.ko for key in scan.keys})
+        assert keys, f"{rel}: 고정 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
+        problems += [p for k in keys for p in _check(f"web/{rel}", k)]
+    for rel, start, end in DOWNLOADS_DEVICES_SLICES:
+        src = (WEB_JS / rel).read_text(encoding="utf-8")
+        i = src.index(start)
+        part = _TITLE_ATTR.sub("", src[i:src.index(end, i + len(start)) if end else len(src)])
+        keys = sorted(set(_T_CALL.findall(part)))
+        assert keys, f"{rel}: {start!r} 조각에서 문구를 못 찾음 — 표시 확인"
+        problems += [p for k in keys for p in _check(f"web/{rel}", k)]
+    assert not problems, "\n".join(problems)
