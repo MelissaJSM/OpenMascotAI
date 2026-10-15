@@ -207,7 +207,7 @@ def validate_api_settings(merged: dict) -> list[dict]:
         return []
     errors: list[dict] = []
     if not str(merged.get("API_MODEL") or "").strip():
-        errors.append(ui_fields("msg", "API 설정: 모델 ID가 비어 있습니다 — 연결 테스트 뒤 모델을 고르세요"))
+        errors.append(ui_fields("msg", "API 설정: 모델이 비어 있습니다 — [연결 확인]을 누른 뒤 모델을 고르세요"))
     return errors
 
 

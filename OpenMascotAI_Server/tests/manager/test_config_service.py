@@ -229,6 +229,8 @@ def test_validate_api_settings_checks_model_only_not_base_url():
     items = cs.validate_api_settings({"LLM_PROVIDER_MODE": "api", "API_PRESET": "custom", "API_BASE_URL": "ftp://x", "API_MODEL": ""})
     errs = [e["msg"] for e in items]
     assert len(items) == 1 and any("모델" in e for e in errs)
+    # 모델이 비어 있는 저장 거부는 화면의 단추 이름 [연결 확인]으로 안내한다(웹 외부 서비스 카드의 단추) — 옛 이름 '연결 테스트'가 아니다
+    assert "모델이 비어 있습니다" in errs[0] and "[연결 확인]" in errs[0] and "연결 테스트" not in errs[0], errs
     assert all(set(e) == {"msg", "msg_i18n"} for e in items)
 
 

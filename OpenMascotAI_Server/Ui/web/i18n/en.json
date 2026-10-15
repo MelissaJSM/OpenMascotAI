@@ -301,8 +301,8 @@
       "ctx": ""
     },
     {
-      "ko": "API 설정: 모델 ID가 비어 있습니다 — 연결 테스트 뒤 모델을 고르세요",
-      "en": "API settings: model ID is empty - run the connection test and choose a model",
+      "ko": "API 설정: 모델이 비어 있습니다 — [연결 확인]을 누른 뒤 모델을 고르세요",
+      "en": "API settings: the model is empty - click [Check connection], then choose a model",
       "ctx": ""
     },
     {
@@ -3671,11 +3671,6 @@
       "ctx": ""
     },
     {
-      "ko": "비우면 서비스 기본 주소",
-      "en": "Leave empty for the service's default address",
-      "ctx": ""
-    },
-    {
       "ko": "비우면 정해 둔 인사말을 읽습니다",
       "en": "Leave empty to hear a set greeting",
       "ctx": ""
@@ -4381,6 +4376,11 @@
       "ctx": ""
     },
     {
+      "ko": "서비스가 알아볼 수 없는 답을 보냈습니다 — 주소 칸이 맞는지 확인하세요",
+      "en": "The service sent a reply that couldn't be understood - check that the address is right",
+      "ctx": ""
+    },
+    {
       "ko": "서비스가 제때 답하지 않았습니다 — 인터넷 연결을 확인하고 잠시 뒤 다시 시도하세요",
       "en": "The service didn't answer in time - check your internet connection and try again in a moment",
       "ctx": ""
@@ -4393,6 +4393,11 @@
     {
       "ko": "서비스에 연결하지 못했습니다 — 인터넷 연결을 확인하세요. 계속되면 '고급 설정 보기'를 켜고 주소 칸을 확인하세요",
       "en": "Couldn't connect to the service - check your internet connection. If it keeps happening, turn on 'Show advanced' and check the address field",
+      "ctx": ""
+    },
+    {
+      "ko": "서비스에 연결하지 못했습니다 — 주소 칸이 맞는지, 그 서비스가 켜져 있는지 확인하세요",
+      "en": "Couldn't connect to the service - check that the address is right and that the service is running",
       "ctx": ""
     },
     {
@@ -4961,6 +4966,11 @@
       "ctx": ""
     },
     {
+      "ko": "예: http://192.168.0.10:8000/v1",
+      "en": "e.g. http://192.168.0.10:8000/v1",
+      "ctx": ""
+    },
+    {
       "ko": "예: 루시아 기본",
       "en": "e.g. Lucia default",
       "ctx": ""
@@ -5078,6 +5088,11 @@
     {
       "ko": "외부 서비스 주소가 올바르지 않습니다 — '고급 설정 보기'를 켜고 주소 칸을 확인하세요",
       "en": "The external service address is not valid - turn on 'Show advanced' and check the address field",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스 주소가 올바르지 않습니다 — 주소 칸을 확인하세요",
+      "en": "The external service address is not valid - check the address field",
       "ctx": ""
     },
     {

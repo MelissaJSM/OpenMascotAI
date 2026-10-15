@@ -9,8 +9,12 @@
 //   · 맨 위 안내 카드(#api-setup-note)는 모델 없이 처음 외부 서비스로 바꿀 때만 보인다(보고서 U6 — main.js가 켜고 llm.js가 끈다).
 //   · 키 저장/삭제는 설정 적용과 별개로 즉시(PUT/DELETE /api/llm/api-key). 폼에는 키가 남지 않는다([설정 적용] 때 함께 저장하는
 //     방식은 스펙 §5-2 — 저장 방식 단계).
-//   · 연결 확인(POST /api/llm/test)은 폼의 프리셋·base_url + 저장된 키로 GET /models.
-//   · 프리셋을 바꾸면 base_url 입력을 비운다(빈 값 = 그 서비스 기본 주소) — 옛 주소에 새 서비스의 키가 실리지 않게.
+//   · 연결 확인(POST /api/llm/test)은 폼의 프리셋·base_url + 저장된 키로 GET /models. 서비스나 주소를 바꾸면 앞 확인의 결과(결과 줄·
+//     '▸ 자세히'·모델 목록)를 지우고 아직 안 온 답은 요청 번호로 알아봐 버린다(resetCheck·testSeq) — 앞 서비스의 모델이 새 서비스 것처럼
+//     고르기 칸에 남아 저장되지 않게. 사용자 정의 서비스는 주소 칸이 기본 화면에 있어서 서버 실패 문장의 '고급 설정 보기를 켜고' 안내
+//     대신 웹 문장(CUSTOM_FAILURES)을 보이고, 서버 문장은 '▸ 자세히'에 둔다.
+//   · 프리셋을 바꾸면 base_url 입력을 비운다(빈 값 = 그 서비스 기본 주소 — 안내 글은 서비스의 기본 주소, 사용자 정의는 예시) — 옛 주소에
+//     새 서비스의 키가 실리지 않게.
 //   · collect()는 순수 함수(폴링이 매초 부른다) — 네트워크·DOM 변경 없음.
 //   · 숫자 칸(보고서 U7) — 범위는 서버 검증(config_service.NUMBER_RULES)과 같다. 칸 정의는 numFields()로 llm.js에 넘겨 같은
 //     검사·사유 줄(num_field.js)을 쓴다. 생성 파라미터 카드에 [기본값으로].
@@ -20,6 +24,7 @@
 // EN: External-service (API) view of the chat-model tab — basic: one card with service, key page link, API key, connection check
 //     (plain reason + Details), model pick and a pricing note (the address field joins it for the custom service); advanced:
 //     service details (manual model ID, context size), prices, RealTalk cost guards and sampling cards with a reset button.
+//     Changing the service or address clears the last connection check and drops an answer that arrives late (request counter).
 //     llm.js embeds html() and calls wire/apply/collect/collectSampling/numFields/showSaveProblems.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
@@ -36,6 +41,7 @@ let pendingPreset = null;  // 프리셋 목록이 오기 전에 applyConfig가 �
 let keySet = false;        // 현재 프리셋에 키가 저장돼 있는가(/api/config의 API_KEY_SET)
 let keyHint = "";
 let modelList = [];        // 마지막 [연결 확인]이 받은 모델 목록(없으면 빈 목록) — 기본 화면 모델 고르기
+let testSeq = 0;           // [연결 확인] 요청 번호 — 서비스·주소를 바꾸면 올려(resetCheck) 늦게 온 앞 요청의 답을 버린다(testConnection)
 
 // 서비스별 API 키를 받는 곳(새 창) — '사용자 정의'는 없다(링크를 숨긴다)
 const KEY_PAGES = {
@@ -49,6 +55,16 @@ const KEY_PAGES = {
 // 기본 화면 모델 고르기 안내 항목(웹 계약 테스트가 금지어를 본다) — 연결 확인 전·고르기 전
 const PICK_AFTER_TEST = "[연결 확인]을 누르면 고를 수 있습니다"; // loc-key
 const PICK_MODEL = "모델을 고르세요"; // loc-key
+// 사용자 정의 서비스의 주소 칸 안내 글 — 기본 주소가 없는 서비스라 예시를 보인다(불러올 때·서비스를 바꿀 때 같은 글, renderAddressPlaceholder)
+const CUSTOM_ADDRESS_EXAMPLE = "예: http://192.168.0.10:8000/v1"; // loc-key
+// 사용자 정의 서비스의 연결 실패 문장 — 서버 문장 가운데 '고급 설정 보기'를 켜고 주소 칸을 보라고 안내하는 분류(address·network·
+// bad_response)는, 주소 칸이 기본 화면에 있는 이 서비스에는 맞지 않는다. 그 분류만 이 문장으로 바꿔 보이고 서버 문장은 '▸ 자세히'로
+// 옮긴다. 서버 문장에서 안내가 붙은 분류와 같은 목록이어야 한다(웹 계약 테스트가 대조한다).
+const CUSTOM_FAILURES = {
+  address: "외부 서비스 주소가 올바르지 않습니다 — 주소 칸을 확인하세요", // loc-key
+  network: "서비스에 연결하지 못했습니다 — 주소 칸이 맞는지, 그 서비스가 켜져 있는지 확인하세요", // loc-key
+  bad_response: "서비스가 알아볼 수 없는 답을 보냈습니다 — 주소 칸이 맞는지 확인하세요", // loc-key
+};
 
 const SAMPLING = [
   { key: "LLM_TEMPERATURE", id: "api-temperature", label: "Temperature", min: 0, max: 2, step: 0.1, def: 0.8 },
@@ -111,11 +127,11 @@ export function html() {
       </div>
       <div class="row" id="api-base-url-field" ${settingAttrs("API_BASE_URL")}>
         <div class="field grow"><label for="api-base-url">${t("주소")}</label>
-          <input type="text" id="api-base-url" class="grow" placeholder="${t("비우면 서비스 기본 주소")}"></div>
+          <input type="text" id="api-base-url" class="grow"></div>
       </div>
       <div class="row">
         <div class="field grow"><label for="api-key">${t("API 키")}</label>
-          <input type="password" id="api-key" class="grow" autocomplete="off" placeholder="${t("키를 넣고 [키 저장]을 누르세요")}"></div>
+          <input type="password" id="api-key" class="grow" autocomplete="new-password" placeholder="${t("키를 넣고 [키 저장]을 누르세요")}"></div>
         <button id="api-key-save">${t("키 저장")}</button>
         <button id="api-key-delete">${t("삭제")}</button>
         <span id="api-key-hint" class="muted"></span>
@@ -199,7 +215,7 @@ export async function wire() {
     presets = (await api.get("/api/llm/presets")).presets;
   } catch (err) { log(t("외부 서비스 목록을 불러오지 못했습니다: {0}", tErr(err)), "log-error"); presets = []; }
   const sel = document.getElementById("api-preset");
-  sel.innerHTML = presets.map((p) => `<option value="${p.key}">${t(p.label)}</option>`).join("");
+  sel.replaceChildren(...presets.map((p) => new Option(t(p.label), p.key)));   // 이름은 글로만(HTML로 읽지 않는다)
   // 목록이 늦게 왔다 — applyConfig가 보류해 둔 프리셋을 지금 적용하고, 사용자가 아직 아무것도
   // 안 건드렸으면 기준선을 다시 잡는다(목록 도착으로 collect() 값이 ""→"openai"로 바뀌어 dirty가 되면 안 된다)
   const wasClean = !dirty.isDirty();
@@ -213,7 +229,7 @@ export async function wire() {
     // 옛 서비스 주소에 새 서비스의 키가 실리지 않게 한다(서버도 저장·연결 확인에서 호스트를 대조한다).
     const baseUrl = document.getElementById("api-base-url");
     baseUrl.value = "";
-    baseUrl.placeholder = presetUrl(sel.value) || "http://host:port/v1";
+    renderAddressPlaceholder();
     baseUrl.dispatchEvent(new Event("input", { bubbles: true }));   // dirty 판정 즉시
     // 프리셋별로 키가 따로 저장된다 — 힌트는 다음 /api/config 로드 때 정확해진다. 우선 비운다.
     setKeyState(false, "");
@@ -221,20 +237,31 @@ export async function wire() {
     renderPresetNote();
     renderKeyPage();
     syncAddressLevel();
-    modelList = [];                  // 다른 서비스의 모델 목록은 쓸 수 없다 — [연결 확인]을 다시
-    renderModelPick();
+    resetCheck();                    // 앞 서비스의 [연결 확인] 결과·모델 목록·아직 안 온 답은 쓸 수 없다 — [연결 확인]을 다시
   });
+  document.getElementById("api-base-url").addEventListener("input", resetCheck);   // 주소를 고쳐도 앞 주소로 확인한 결과는 맞지 않는다
   document.getElementById("api-key-save").addEventListener("click", saveKey);
   document.getElementById("api-key-delete").addEventListener("click", deleteKey);
   document.getElementById("api-test").addEventListener("click", testConnection);
   document.getElementById("api-sampling-defaults").addEventListener("click", resetSamplingDefaults);
-  document.getElementById("api-base-url").placeholder = presetUrl(sel.value) || "";
+  renderAddressPlaceholder();
 }
 
 /** 프리셋 키의 기본 base_url(없으면 빈 문자열). */
 function presetUrl(key) {
   const p = presets.find((x) => x.key === key);
   return p ? p.base_url : "";
+}
+
+/**
+ * 주소 칸의 안내 글(placeholder)을 지금 서비스에 맞춘다 — 기본 주소가 있는 서비스는 그 주소(비워 두면 쓰이는 값), 기본 주소가 없는
+ * 사용자 정의 서비스는 예시(CUSTOM_ADDRESS_EXAMPLE). 불러올 때·서비스를 바꿀 때 모두 이 한 곳에서 맞춘다.
+ */
+function renderAddressPlaceholder() {
+  const sel = document.getElementById("api-preset");
+  const input = document.getElementById("api-base-url");
+  if (!sel || !input) return;
+  input.placeholder = presetUrl(sel.value) || t(CUSTOM_ADDRESS_EXAMPLE);
 }
 
 /** 프리셋 키 → 화면 이름(목록이 없으면 키 그대로). */
@@ -290,18 +317,39 @@ function renderModelPick() {
   pick.value = current;
 }
 
+/**
+ * [연결 확인] 결과를 지운다 — 결과 줄·'▸ 자세히'·받은 모델 목록을 비우고(고르기 칸은 지금 모델 하나로), 아직 안 온 앞 요청의 답은
+ * 요청 번호를 올려 버리게 하고(testConnection이 번호를 비교한다), 기다리느라 잠겨 있던 [연결 확인]을 다시 연다. 서비스나 주소를 바꾼
+ * 뒤에는 앞 서비스의 결과가 새 서비스 것처럼 남아 있으면 안 된다 — 다른 서비스의 모델이 고르기 칸에 떠서 저장될 수 있다.
+ */
+function resetCheck() {
+  testSeq += 1;
+  modelList = [];
+  const status = document.getElementById("api-test-status");
+  if (status) {
+    status.className = "muted";
+    status.textContent = "";
+  }
+  fillMore("api-test-more", []);
+  const btn = document.getElementById("api-test");
+  if (btn) btn.disabled = false;
+  renderModelPick();
+}
+
 // 보류된 프리셋을 드롭다운에 반영한다 — 해당 option이 있을 때만(목록 전이면 그대로 보류).
-/** 보류된 프리셋 값을 드롭다운에 반영한다(해당 option이 있을 때만). */
+/** 보류된 프리셋 값을 드롭다운에 반영한다(해당 option이 있을 때만). 서비스가 실제로 바뀌면 앞 [연결 확인] 결과를 지운다. */
 function applyPendingPreset() {
   if (pendingPreset === null) return;
   const sel = document.getElementById("api-preset");
   if (!sel || !Array.from(sel.options).some((o) => o.value === pendingPreset)) return;
+  const changed = sel.value !== pendingPreset;
   sel.value = pendingPreset;
-  document.getElementById("api-base-url").placeholder = presetUrl(sel.value) || "";
+  renderAddressPlaceholder();
   pendingPreset = null;
   renderPresetNote();
   renderKeyPage();
   syncAddressLevel();
+  if (changed) resetCheck();
 }
 
 /** 키 저장 여부·힌트를 기억하고 힌트 라벨과 [삭제] 버튼 활성에 반영한다. */
@@ -354,24 +402,30 @@ async function deleteKey() {
 /**
  * [연결 확인] — POST /api/llm/test로 모델 목록을 받아 기본 화면 모델 고르기(대화용이 앞)를 채운다. 실패는 서버의 쉬운 사유
  * (error_code별 error — Core/manager/routes/llm_api.py)만 보이고 서비스 원문(tech)은 '▸ 자세히'에. 요청 자체가 실패하면 쉬운
- * 한 줄과 '▸ 자세히'의 사유.
+ * 한 줄과 '▸ 자세히'의 사유. 사용자 정의 서비스는 서버 문장의 '고급 설정 보기' 안내가 맞지 않는 분류만 CUSTOM_FAILURES 문장으로
+ * 보이고 서버 문장은 '▸ 자세히'에 둔다. 답을 기다리는 사이 서비스·주소를 바꿨으면(resetCheck가 요청 번호를 올렸다) 그 답은 버린다 —
+ * 앞 서비스의 결과 줄·모델 목록이 새 서비스 것처럼 보이면 안 된다.
  */
 async function testConnection() {
   const status = document.getElementById("api-test-status");
   const btn = document.getElementById("api-test");
+  const preset = document.getElementById("api-preset").value;
+  const seq = ++testSeq;
   btn.disabled = true;
   status.className = "muted";
   status.textContent = t("확인 중…");
   fillMore("api-test-more", []);
   try {
     const r = await api.post("/api/llm/test", {
-      preset: document.getElementById("api-preset").value,
+      preset,
       base_url: document.getElementById("api-base-url").value.trim(),
     });
+    if (seq !== testSeq) return;          // 기다리는 사이 서비스·주소가 바뀌었다 — 이 답은 지금 화면의 것이 아니다
     if (!r.ok) {
+      const customText = preset === "custom" ? CUSTOM_FAILURES[r.error_code] : undefined;
       status.className = "log-error";
-      status.textContent = t("실패: {0}", tMsg(r, "error"));
-      fillMore("api-test-more", [tMsg(r, "tech")]);
+      status.textContent = t("실패: {0}", customText ? t(customText) : tMsg(r, "error"));
+      fillMore("api-test-more", customText ? [tMsg(r, "error"), tMsg(r, "tech")] : [tMsg(r, "tech")]);
       return;
     }
     // 자동으로 첫 항목을 고르지 않는다 — 고른 모델은 사용자가 정한다(목록에 지금 모델이 있으면 그대로 고른 채)
@@ -382,11 +436,12 @@ async function testConnection() {
       ? t("연결됨 · 모델 {0}개 (대화용 {1}개)", modelList.length, chat.length)
       : t("연결됨 · 모델 {0}개", modelList.length);
   } catch (err) {
+    if (seq !== testSeq) return;
     status.className = "log-error";
     status.textContent = t("실패: {0}", err && err.network ? tErr(err) : t("연결 확인을 마치지 못했습니다"));
     fillMore("api-test-more", [tErr(err)]);
   } finally {
-    btn.disabled = false;
+    if (seq === testSeq) btn.disabled = false;     // 버려진 요청은 단추를 건드리지 않는다(resetCheck가 이미 열었고, 새 요청이 잠갔을 수 있다)
   }
 }
 

@@ -3173,7 +3173,11 @@ def test_external_service_view_basic_card_and_advanced_cards():
     (서비스별 키 페이지, 사용자 정의는 숨김)·API 키·[연결 확인](실패는 서버의 쉬운 사유, 서비스 원문 tech는 '▸ 자세히')·모델 고르기(연결
     확인으로 받은 목록, 대화용이 앞 — 모델 이름은 data-user-text)·요금 안내. 주소(base_url) 칸은 고급이지만 '사용자 정의' 서비스면 기본
     화면에도 보인다(그 서비스는 주소가 꼭 있어야 한다 — 후속 '대화 모델 탭'). 고급 카드: '외부 서비스 세부'(모델 ID 직접 입력·컨텍스트
-    크기·서비스별 안내)·단가·관찰 비용 가드·생성 파라미터. 결과 안내는 쉬운 말(옛 '[API] …'·'연결 테스트'·'base_url' 이름표 없음)."""
+    크기·서비스별 안내)·단가·관찰 비용 가드·생성 파라미터. 결과 안내는 쉬운 말(옛 '[API] …'·'연결 테스트'·'base_url' 이름표 없음).
+    품질 검토 후속 — [연결 확인]의 늦게 온 답은 버린다(요청 번호 testSeq: 서비스·주소를 바꾸면 resetCheck가 올리고 결과 줄·'▸ 자세히'·
+    모델 목록을 비운다). 서버 거부 문장은 화면의 [연결 확인] 이름으로 안내한다. 주소 칸 안내 글은 사용자 정의면 예시(불러올 때·바꿀 때
+    같은 글). 사용자 정의의 실패 문장은 '고급 설정 보기' 안내 대신 웹 문장(서버 문장은 '▸ 자세히'). 서비스 목록은 Option, 키 칸은
+    new-password."""
     from Core.llm.providers.presets import ORDER
     api = _read("tabs/llm/api_view.js")
     tpl = _fn_body(api, "export function html(")
@@ -3184,6 +3188,9 @@ def test_external_service_view_basic_card_and_advanced_cards():
                    'moreHtml("api-test-more")', 'settingAttrs("API_MODEL")', '<select id="api-model-pick" class="grow" data-user-text>',
                    't("쓴 만큼 요금이 나갑니다 — 홈에서 오늘·이번 달 사용량을 볼 수 있습니다.")', 'id="api-save-note"'):
         assert needle in svc, f"'외부 서비스' 카드: {needle} 누락"
+    assert 'id="api-key" class="grow" autocomplete="new-password"' in svc and 'autocomplete="off"' not in svc, \
+        "키 칸은 브라우저가 저장된 비밀번호를 끌어오지 않게 new-password"
+    assert '<input type="text" id="api-base-url" class="grow">' in svc, "주소 칸 안내 글은 템플릿이 아니라 renderAddressPlaceholder가 단다"
     adv = tpl[tpl.index('id="api-detail-card"'):]
     assert adv.startswith('id="api-detail-card" data-level="advanced">') and adv.count('<div class="card" data-level="advanced">') == 3, \
         "고급 카드 넷(세부·단가·가드·생성 파라미터)"
@@ -3202,12 +3209,58 @@ def test_external_service_view_basic_card_and_advanced_cards():
     for fn in ("export async function wire(", "function applyPendingPreset("):
         assert "syncAddressLevel();" in _fn_body(api, fn) and "renderKeyPage();" in _fn_body(api, fn), f"{fn}: 주소 칸·키 링크 맞추기"
     test = _fn_body(api, "async function testConnection(")
-    for needle in ('t("실패: {0}", tMsg(r, "error"))', 'fillMore("api-test-more", [tMsg(r, "tech")])', "renderModelPick();",
+    for needle in ('preset === "custom" ? CUSTOM_FAILURES[r.error_code] : undefined',
+                   't("실패: {0}", customText ? t(customText) : tMsg(r, "error"))',
+                   'fillMore("api-test-more", customText ? [tMsg(r, "error"), tMsg(r, "tech")] : [tMsg(r, "tech")])', "renderModelPick();",
                    'fillMore("api-test-more", [tErr(err)])'):
         assert needle in test, f"testConnection: {needle} 누락"
+    # 늦게 온 답은 버린다 — 요청 번호는 요청 때 올리고(서비스·주소를 바꾸면 resetCheck도 올린다), 답이 왔을 때 번호가 달라졌으면 성공·실패 어느
+    # 쪽도 화면을 건드리지 않는다. 단추는 번호가 같을 때만 연다(버려진 요청이 새 요청의 잠금을 풀지 않게).
+    assert test.index("const seq = ++testSeq;") < test.index("btn.disabled = true;") < test.index("await api.post(") < test.index("if (seq !== testSeq) return;"), \
+        "testConnection: 요청 번호는 요청 전에 올리고, 답을 받은 직후 비교한다"
+    assert test.count("if (seq !== testSeq) return;") == 2 and test.index("} catch (err) {") < test.rindex("if (seq !== testSeq) return;"), \
+        "testConnection: 성공 갈래와 실패(catch) 갈래 모두 번호를 비교한다"
+    assert "if (seq === testSeq) btn.disabled = false;" in test[test.index("} finally {"):], "testConnection: 단추는 번호가 같을 때만 연다"
+    assert "let testSeq = 0;" in api
+    reset = _fn_body(api, "function resetCheck(")
+    for needle in ("testSeq += 1;", "modelList = [];", 'status.className = "muted";', 'status.textContent = "";', 'fillMore("api-test-more", []);',
+                   "btn.disabled = false;", "renderModelPick();"):
+        assert needle in reset, f"resetCheck: {needle} 누락"
+    wire = _fn_body(api, "export async function wire(")
+    change = wire[wire.index('sel.addEventListener("change"'):wire.index('document.getElementById("api-base-url").addEventListener("input", resetCheck);')]
+    assert "resetCheck();" in change and "modelList = [];" not in change, "서비스를 바꾸면 앞 [연결 확인] 결과를 지운다"
+    assert 'document.getElementById("api-base-url").addEventListener("input", resetCheck);' in wire, "주소를 고쳐도 앞 결과를 지운다"
+    pending = _fn_body(api, "function applyPendingPreset(")
+    assert "const changed = sel.value !== pendingPreset;" in pending and "if (changed) resetCheck();" in pending, \
+        "불러오며 서비스가 실제로 바뀔 때만 앞 결과를 지운다(같은 서비스를 다시 적용해도 받은 목록은 남는다)"
+    # 서비스 목록은 Option으로 — 이름이 HTML로 읽히지 않는다
+    assert "sel.replaceChildren(...presets.map((p) => new Option(t(p.label), p.key)));" in wire and "innerHTML" not in api
     pick = _fn_body(api, "function renderModelPick(")
     for needle in ("chatLikeModels(modelList)", "t(PICK_AFTER_TEST)", "t(PICK_MODEL)", "pick.replaceChildren(", "pick.value = current;"):
         assert needle in pick, f"renderModelPick: {needle} 누락"
     assert "renderModelPick();" in _fn_body(api, "export function apply(")
+    # 사용자 정의 서비스는 주소 칸이 기본 화면에 있다 — 서버 실패 문장 가운데 '고급 설정 보기를 켜고 주소 칸을…' 안내가 붙은 분류만 웹 문장으로
+    # 바꿔 보인다(그 목록이 서버와 같아야 한다 — 서버가 다른 분류에 같은 안내를 붙이면 여기서 잡힌다). 웹 문장에는 그 안내·base_url이 없다.
+    from Core.manager.routes.llm_api import _TEST_FAILURES
+    custom = re.search(r"const CUSTOM_FAILURES = \{([\s\S]*?)\n\};", api).group(1)
+    advised = {code for code, msg in _TEST_FAILURES.items() if "고급 설정 보기" in msg}
+    assert set(re.findall(r"^\s*([a-z_]+): ", custom, re.M)) == advised == {"address", "network", "bad_response"}, \
+        "사용자 정의 실패 문장 = 서버 문장에서 '고급 설정 보기' 안내가 붙은 분류"
+    sentences = re.findall(r'"([^"]+)", // loc-key', custom)
+    assert len(sentences) == len(advised) and all("주소 칸" in s and "고급" not in s and "base_url" not in s for s in sentences), sentences
+    # 주소 칸 안내 글 — 기본 주소가 있는 서비스는 그 주소, 없는 사용자 정의는 예시. 한 곳(renderAddressPlaceholder)에서만 달고, 불러올 때·서비스를
+    # 바꿀 때 같은 글이다(옛 "http://host:port/v1"·"비우면 서비스 기본 주소" 갈래는 없다)
+    assert re.search(r'^const CUSTOM_ADDRESS_EXAMPLE = "예: http://[^"]+"; // loc-key$', api, re.M)
+    assert "presetUrl(sel.value) || t(CUSTOM_ADDRESS_EXAMPLE)" in _fn_body(api, "function renderAddressPlaceholder(")
+    assert api.count(".placeholder =") == 1 and "http://host:port" not in api and "비우면 서비스 기본 주소" not in api
+    assert "renderAddressPlaceholder();" in change and "renderAddressPlaceholder();" in pending and wire.count("renderAddressPlaceholder();") == 2, \
+        "주소 칸 안내 글 — 서비스를 바꿀 때·불러올 때(보류 적용·목록 도착 뒤) 모두 같은 도우미"
+    # 서버의 모델 거부 문장은 화면의 단추 이름 [연결 확인]으로 안내한다(옛 '연결 테스트'가 아니다) — 영어 문장도 영어 단추 이름
+    from Core.manager import config_service
+    errs = [e["msg"] for e in config_service.validate_api_settings({"LLM_PROVIDER_MODE": "api", "API_PRESET": "openai", "API_MODEL": ""})]
+    assert len(errs) == 1 and "[연결 확인]" in errs[0] and "연결 테스트" not in errs[0] and 't("연결 확인")' in api, errs
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+    assert f"[{en['연결 확인']}]" in en[errs[0]], f"en.json: 모델 거부 문장의 영어에 영어 단추 이름이 있어야 한다 — {en.get(errs[0])!r}"
     for old in ("[API]", "연결 테스트", '<label for="api-base-url">base_url', "api-model-pick-field", "목록에서 고르기", "LLM 서비스"):
         assert old not in api, f"api_view.js에 옛 문구·자리 {old!r}"
