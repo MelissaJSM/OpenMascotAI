@@ -175,6 +175,23 @@ def test_wait_ready_exit_message_is_plain_and_keeps_the_backend_in_tech(monkeypa
         assert "'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 실행 백엔드" in text and "고급 설정의" not in text
 
 
+def test_concept_errors_that_send_you_to_change_settings_say_apply_first():
+    """컨셉 만들기는 저장된 설정으로 임시 대화 엔진을 띄운다 — 대화 모델 탭에서 무언가 바꾸라는 오류 문구는 [설정 적용]을 누른 뒤 다시
+    해 보라고까지 말한다(바꾸기만 하고 다시 누르면 같은 오류가 되풀이된다 — 5a Task 1 품질 검토). API 키 문구는 뺀다 — 키는 [설정 적용]이
+    아니라 키 칸 옆 [키 저장]으로 저장한다."""
+    import ast
+    from pathlib import Path
+
+    tree = ast.parse(Path(concept_gen.__file__).read_text(encoding="utf-8"))
+    texts = [n.args[0].value for n in ast.walk(tree)
+             if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "ui_text" and n.args
+             and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str)]
+    pointing = [s for s in texts if "대화 모델 탭" in s and "API 키" not in s]
+    assert len(pointing) >= 8, pointing     # 검사가 비지 않게 — 모델 고르기 둘·파일·그래픽카드 선택·엔진·불러오다 멈춤 둘·시간 초과
+    for s in pointing:
+        assert "[설정 적용]을 누" in s, f"[설정 적용] 단계가 없다 — {s}"
+
+
 def test_spawn_llama_uses_full_context_and_api_key(monkeypatch, tmp_path):
     """-np 슬롯 분할 보정: -c는 llm_total_context(4096)로, --api-key는 요청 키로."""
     import Core.LlamaCpp.binaries as binaries

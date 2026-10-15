@@ -5,8 +5,8 @@
 // 로컬·API 두 화면 아래에 하나). 이 컴퓨터 화면의 기본 화면은 '대화 모델' 카드 하나(대화 모델·캐릭터 말투(LoRA) 드롭다운·
 // [목록 새로고침]·[모델 폴더 열기] — llm/model_select.js). 고급 화면('고급 설정 보기' — 카드에 data-level="advanced")에 '성능·메모리'
 // (컨텍스트·CPU 스레드·캐시 양자화·GPU 레이어·빠른 생성(MTP)·SWA), '그래픽카드 세부'(실행 백엔드·카드별 사용/비율 — llm/gpu.js·분할
-// 방식·합친 모델 줄 — 분할 방식이 텐서 병렬일 때만), '샘플링'([기본값으로]) 카드. 칸마다 levels.js settingAttrs로 설정 키 표시
-// (data-setting, 고급 키면 data-level)를 단다 — 숨긴 값 알림·칸까지 옮기기가 그 표시로 칸을 찾는다.
+// 방식·합친 모델 줄 — 텐서 병렬이거나 합친 모델 파일이 있거나 만드는 중일 때), '샘플링'([기본값으로]) 카드. 칸마다 levels.js
+// settingAttrs로 설정 키 표시(data-setting, 고급 키면 data-level)를 단다 — 숨긴 값 알림·칸까지 옮기기가 그 표시로 칸을 찾는다.
 //   · 대화 모델 고르기는 Models/LLM/ 폴더 드롭다운(llm/model_select.js) — 찾기/자동 선택/해제 없음(2026-09-02)
 //   · 순정 모드 라디오는 캐릭터 말투(LoRA) "없음 (원래 말투)"로 흡수됐다
 //   · GPU 슬롯: 최소 1개 체크 유지 / 2개 이상일 때만 병렬 체크박스 활성
@@ -14,7 +14,8 @@
 //     드롭다운은 '그래픽카드 세부' 카드에 있다 — 텐서 병렬은 CUDA + GPU 2장 이상에서만 활성이고,
 //     실행 중인 백엔드는 ws "status"의 llm_backend로 그 카드 머리에 표시한다
 //     (스펙 2026-09-07 §5-2). 텐서 병렬 + 캐릭터 말투(LoRA)는 합친 모델(model_select의 합친 모델 줄, 스펙 2026-10-10 lora-merge)이
-//     있어야 서버가 뜬다 — 없으면 분할 방식 옆에 경고(updateBackendControls, oma:lora-merge-changed).
+//     있어야 서버가 뜬다 — 없거나 다르면 분할 방식 옆에 합치기 상태에 맞는 경고(mergeWarning — 합친 모델 줄의 버튼 이름으로,
+//     updateBackendControls, oma:lora-merge-changed).
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
 //   · 프로바이더 모드(LLM_PROVIDER_MODE: local·api, 스펙 2026-09-10 §7-2) — 로컬 화면(#llm-local-view)과
 //     API 화면(#llm-api-view, llm/api_view.js)이 둘 다 DOM에 있고 하나만 보인다. 모드 값은 숨은
@@ -150,7 +151,7 @@ export function init(state) {
       <h3>${t("대화 모델")}</h3>
       ${modelSelect.html()}
       ${estimate.html()}
-      <div class="card-note">${t("직접 받은 모델은 [모델 폴더 열기]로 연 폴더에 모델마다 폴더 하나씩 넣으세요. 캐릭터 말투(LoRA)는 캐릭터의 말버릇을 입히는 파일입니다 — 없음이면 모델의 원래 말투로 대화합니다.")}</div>
+      <div class="card-note">${t("직접 구한 대화 모델은 모델마다 폴더 하나에 담아 다른 대화 모델 폴더들 옆에 넣으세요 — [모델 폴더 열기]는 고른 모델의 폴더를 엽니다(고른 모델이 없으면 모델 폴더들이 있는 곳을 엽니다). 캐릭터 말투(LoRA)는 캐릭터의 말버릇을 입히는 파일입니다 — '없음 (원래 말투)'를 고르면 모델의 원래 말투로 대화합니다.")}</div>
     </div>
 
     <div class="card" id="llm-perf" data-level="advanced">
@@ -378,30 +379,45 @@ function updateBackendControls() {
   split.disabled = Boolean(reason);
   split.title = reason;
   // 분할 방식은 고급 '그래픽카드 세부' 카드에 있다 — 텐서 병렬을 못 쓰는 사유는 그 옆에, 백엔드 옆에는 엔진 받기 안내만.
-  // 텐서 병렬 + 캐릭터 말투(LoRA)인데 합친 모델이 없으면(스펙 2026-10-10 lora-merge) 서버가 기동을 거부하므로 여기서 미리 경고한다.
+  // 텐서 병렬 + 캐릭터 말투(LoRA)인데 합친 모델이 없거나 다르면(스펙 2026-10-10 lora-merge) 서버가 기동을 거부하므로 여기서 미리
+  // 경고한다 — 할 일은 합친 모델 줄의 상태·버튼 이름에 맞춘다(mergeWarning).
   const splitNote = document.getElementById("llm-split-note");
+  const merge = modelSelect.mergeState();
   let noteText = reason ? t("텐서 병렬: {0}", reason) : "";
   let warn = false;
   if (!reason && split.value === "tensor" && modelSelect.loraSelected()) {
-    const m = modelSelect.mergeState();
-    if (m && m.running) {
-      noteText = t("텐서 병렬: 합친 모델을 만드는 중입니다 — 끝난 뒤 서버를 시작하세요");
-      warn = true;
-    } else if (!m || m.state !== "ok") {
-      noteText = t("텐서 병렬 + 캐릭터 말투(LoRA): 합친 모델이 필요합니다 — 아래 [합친 모델 만들기]로 만드세요");
-      warn = true;
-    }
+    noteText = mergeWarning(merge);
+    warn = Boolean(noteText);
   }
   if (splitNote) {
     splitNote.textContent = noteText;
     splitNote.className = warn ? "num-reason warn" : "muted";
   }
-  // 합친 모델 줄은 분할 방식이 텐서 병렬일 때만(스펙 2026-10-13 control-panel-ui §4-1) — 줄 자체(캐릭터 말투(LoRA)를 골랐을 때만)는
-  // model_select가 정하고, 여기서는 감싼 칸을 숨긴다
+  // 합친 모델 줄은 분할 방식이 텐서 병렬일 때, 그리고 합친 모델 파일이 있거나(ok·stale·broken) 만드는 중일 때 보인다 — 레이어 분할로
+  // 바꾼 뒤나 분할 드롭다운이 잠겨도 수 GB 파일을 지우고 만드는 중인 것을 취소할 수 있게(스펙 2026-10-13 control-panel-ui §4-1,
+  // 2026-10-15 변경). 줄 자체(캐릭터 말투(LoRA)를 골랐을 때만)는 model_select가 정하고, 여기서는 감싼 칸을 보이거나 숨긴다
+  const hasMerged = Boolean(merge && (merge.running || ["ok", "stale", "broken"].includes(merge.state)));
   const mergeWrap = document.getElementById("llm-merge-wrap");
-  if (mergeWrap) mergeWrap.hidden = split.value !== "tensor";
+  if (mergeWrap) mergeWrap.hidden = split.value !== "tensor" && !hasMerged;
   note.textContent = (backend === "cuda" && cudaSupported && !installedBuilds.cuda)
     ? t("다운로드 탭에서 '{0}'을 받으세요 — 받은 뒤 서버를 다시 시작하면 반영됩니다", t(ESSENTIAL_NAMES.LlamaCppCuda)) : "";
+}
+
+/** 텐서 병렬 + 캐릭터 말투(LoRA)일 때 분할 방식 옆 경고 — 합친 모델 상태(model_select mergeState)에 맞춰, 합친 모델 줄에 실제로 있는
+ *  버튼 이름으로 할 일을 말한다(model_select renderMerge와 같은 갈래: 만드는 중 → 끝나길 기다림, 다름·손상 → [다시 만들기], 합칠 수
+ *  없음(blocked — 만들기 버튼이 없다) → 레이어 분할이나 말투 없음, 없음 → [합친 모델 만들기], 상태 모름(조회 전·실패) → 그 줄을 보라).
+ *  합친 모델이 맞으면 "". */
+function mergeWarning(m) {
+  if (!m) return t("텐서 병렬 + 캐릭터 말투(LoRA): 합친 모델이 필요합니다 — 아래 합친 모델 줄의 상태를 확인하세요");
+  if (m.running) return t("텐서 병렬: 합친 모델을 만드는 중입니다 — 끝난 뒤 서버를 시작하세요");
+  if (m.state === "ok") return "";
+  if (m.state === "stale" || m.state === "broken") {
+    return t("텐서 병렬 + 캐릭터 말투(LoRA): 합친 모델을 다시 만들어야 합니다 — 아래 [다시 만들기]를 누르세요");
+  }
+  if (m.blocked) {
+    return t("텐서 병렬 + 캐릭터 말투(LoRA): 이 모델과 말투로는 합친 모델을 만들 수 없습니다 — 분할 방식을 '레이어 분할'로 두거나 캐릭터 말투(LoRA)를 '없음 (원래 말투)'로 두세요");
+  }
+  return t("텐서 병렬 + 캐릭터 말투(LoRA): 합친 모델이 필요합니다 — 아래 [합친 모델 만들기]로 만드세요");
 }
 
 // 상태 라벨에서 감출 사유 — 비NVIDIA PC·리눅스에서는 이게 정상이라 괄호로 붙이면

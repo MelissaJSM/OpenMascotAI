@@ -76,9 +76,11 @@ API_GEN_MAX_TOKENS = 2048
 LOAD_TIMEOUT_S = 300      # 모델 로드 대기 상한 (대형 모델 + 첫 압축 해제 여유)
 COMPLETE_TIMEOUT_S = 180  # 생성 자체의 상한
 # 대화 엔진(llama-server 바이너리·백엔드) 준비 실패 — 예외·decision.error 두 갈래가 같은 쉬운 문구를 쓴다(원문은 tech).
-# 대화 모델 탭의 고급 칸은 가는 길과 카드 이름으로 말한다(Core/runtime/failure_diagnosis.py 머리 주석과 같은 규칙)
+# 대화 모델 탭의 고급 칸은 가는 길과 카드 이름으로 말한다(Core/runtime/failure_diagnosis.py 머리 주석과 같은 규칙). 컨셉 만들기는 저장된
+# 설정을 읽으므로 칸을 바꾸라는 문구는 [설정 적용]을 누른 뒤 다시 해 보라고까지 말한다(5a Task 1 품질 검토)
 _ENGINE_UNAVAILABLE = ui_text("대화 엔진을 준비하지 못했습니다 — 다운로드 탭에서 대화 엔진을 받으세요. 이미 받았다면 "
-                              "'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 실행 백엔드를 '자동'으로 두세요")
+                              "'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 실행 백엔드를 '자동'으로 두고 "
+                              "[설정 적용]을 누른 뒤 다시 시도해 보세요")
 
 # 대기 경로 금지 불변식: generate()가 locked() 선검사로 즉시 거부하므로 이 락은
 # 절대 대기(waiter) 경로에 들어가지 않는다 — 대기 경로는 이벤트 루프에 바인딩되므로
@@ -317,7 +319,8 @@ async def _spawn_llama(api_key: str):
         env.update(backend_select.visibility_env(decision, str(server_config.LLM.GPU_INDEX), gpus))
     except ValueError as e:
         raise ConceptGenError(ui_text("그래픽카드 선택이 맞지 않아 대화 엔진을 켜지 못했습니다 — '고급 설정 보기'를 켜고 "
-                                      "대화 모델 탭의 '그래픽카드 세부'에서 '사용'에 체크한 그래픽카드를 확인하세요"),
+                                      "대화 모델 탭의 '그래픽카드 세부'에서 '사용'에 체크한 그래픽카드를 확인하고, 바꿨다면 "
+                                      "[설정 적용]을 누른 뒤 다시 시도해 보세요"),
                               tech=exc_text(e))
     for key, value in server_bin.env.items():
         prev = env.get(key, "")
@@ -352,16 +355,17 @@ async def _wait_ready(proc, label: str = "", auto: bool = False):
             tech = f"llama-server({label}) exit {proc.returncode}" + (" (auto backend)" if auto else "")
             if auto:
                 raise ConceptGenError(ui_text("대화 모델을 불러오다 멈췄습니다 — '고급 설정 보기'를 켜고 대화 모델 탭의 "
-                                              "'그래픽카드 세부'에서 실행 백엔드를 바꿔 보거나 더 작은 대화 모델을 골라 보세요"),
+                                              "'그래픽카드 세부'에서 실행 백엔드를 바꾸거나 더 작은 대화 모델을 고르고 [설정 적용]을 "
+                                              "누른 뒤 다시 시도해 보세요"),
                                       tech=tech)
-            raise ConceptGenError(ui_text("대화 모델을 불러오다 멈췄습니다 — 그래픽카드 메모리가 모자랄 수 있습니다. 더 "
-                                          "작은 대화 모델을 골라 보세요"), tech=tech)
+            raise ConceptGenError(ui_text("대화 모델을 불러오다 멈췄습니다 — 그래픽카드 메모리가 모자랄 수 있습니다. 대화 모델 "
+                                          "탭에서 더 작은 대화 모델을 고르고 [설정 적용]을 누른 뒤 다시 시도해 보세요"), tech=tech)
         ok = await asyncio.to_thread(_health_ok, url)
         if ok:
             return
         await asyncio.sleep(1.0)
-    raise ConceptGenError(ui_text("대화 모델을 {0}초 안에 불러오지 못했습니다 — 더 작은 대화 모델을 골라 보세요",
-                                  LOAD_TIMEOUT_S))
+    raise ConceptGenError(ui_text("대화 모델을 {0}초 안에 불러오지 못했습니다 — 대화 모델 탭에서 더 작은 대화 모델을 고르고 "
+                                  "[설정 적용]을 누른 뒤 다시 시도해 보세요", LOAD_TIMEOUT_S))
 
 
 def _health_ok(url) -> bool:

@@ -606,11 +606,31 @@ def test_texts_pointing_at_the_chat_model_advanced_cards_say_how_to_reach_them()
         key = (d.action or {}).get("key")
         advice_cards = [card for card in cards if f"'{card}'" in str(d.advice)]
         if key and advice_cards:
-            assert card_of_key[key] in advice_cards, f"{d.code}: 바로 가기 칸 {key}는 '{card_of_key[key]}' 카드 — 해결은 {advice_cards}"
+            card = card_of_key.get(key)
+            assert card, f"{d.code}: 바로 가기 칸 {key}가 위 card_of_key 표에 없다 — 그 칸이 있는 카드 이름을 표에 더하세요"
+            assert card in advice_cards, f"{d.code}: 바로 가기 칸 {key}는 '{card}' 카드 — 해결은 {advice_cards}"
     assert {"mtp_failed/advice", "out_of_memory/detail", "nvidia_driver_old/advice", "cuda_no_device/advice",
             "split_unsupported/advice", "tensor_parallel_failed/advice", "engine_assert/advice", "cuda_error/advice",
             "graphics_init_failed/advice", "engine_aborted/advice", "engine_unavailable/advice",
             "merged_model_needed/advice"} <= named   # 검사가 비지 않게
+
+
+def test_advice_that_changes_chat_model_settings_says_apply_then_start():
+    """[시작]은 저장된 설정으로 서버를 켠다 — 대화 모델 탭의 칸을 바꾸거나 고르라는 해결은 [설정 적용]까지 말한다(바꾸기만 하고 다시
+    켜면 같은 실패가 되풀이된다 — 5a Task 1 품질 검토·홈 최종 후속 검토). 해결(advice)이 대화 모델 탭을 가리키면 '[설정 적용]을 누른 뒤
+    서버를 다시 켜'가 들어 있다(합친 모델을 만드는 길은 다 만들어지면 그대로 켜면 되지만, 함께 말하는 설정 바꾸기 길에 그 단계를 둔다).
+    MTP 기술 안내('▸ 자세히')는 칸 이름(빠른 생성(MTP))과 할 일로 말한다."""
+    checked = set()
+    for d in _every_diagnosis():
+        advice = str(d.advice)
+        if "대화 모델 탭" in advice:
+            checked.add(d.code)
+            assert "[설정 적용]을 누른 뒤 서버를 다시 켜" in advice, f"{d.code}: [설정 적용] 단계가 없다 — {advice}"
+    assert {"mtp_failed", "split_unsupported", "tensor_parallel_failed", "engine_assert", "engine_aborted", "nvidia_driver_old",
+            "cuda_error", "cuda_no_device", "graphics_init_failed", "model_load_failed", "engine_unavailable",
+            "model_files_invalid", "merged_model_needed"} <= checked, checked      # 검사가 비지 않게
+    detail = str(fd._MTP_RULE.detail)
+    assert "빠른 생성(MTP)을 '아니오'로 두거나" in detail and "MTP 사용을 끄거나" not in detail
 
 
 def test_speech_recognition_launch_advice_offers_turning_it_off():

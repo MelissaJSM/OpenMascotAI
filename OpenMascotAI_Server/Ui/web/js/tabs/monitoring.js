@@ -236,8 +236,14 @@ async function startServer() {
       lines.push(t("· 필요한 파일 {0}/{1} — 빠진 것: {2} (다운로드 탭)", ess.ok, ess.total, essentialNames(ess.missing)));
     }
     if (d.model && !d.model.ok) lines.push(t("· 대화 모델: {0}", tMsg(d.model, "problem")));
-    // 캐릭터 점검은 이름과 컨셉이 둘 다 있어야 통과한다(readiness) — 하나만 비어도 이 줄이 나오므로 '이나'
-    if (d.character && !d.character.ok) lines.push(t("· 캐릭터 이름이나 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요"));
+    // 캐릭터 점검은 이름과 컨셉이 둘 다 있어야 통과한다(readiness) — 점검이 두 칸을 따로 알려 주므로(character.name·concept) 비어 있는
+    // 쪽만 말한다(처음 설정 ③과 같은 규칙)
+    const ch = d.character;
+    if (ch && !ch.ok) {
+      lines.push(ch.name === true ? t("· 캐릭터 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")
+        : ch.concept === true ? t("· 캐릭터 이름이 비어 있습니다 — 캐릭터 탭에서 채우세요")
+        : t("· 캐릭터 이름과 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요"));
+    }
     lines.push(t("그래도 시작할까요?"));
     if (!window.confirm(lines.join("\n"))) return;
   }

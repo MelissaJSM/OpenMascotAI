@@ -3,12 +3,14 @@
 // 대화 모델 탭 — 모델·캐릭터 말투(LoRA) 드롭다운 (GET /api/models/llm, 스펙 2026-09-02 llm-model-dropdown §4,
 // 기본 화면 이름은 스펙 2026-10-13 control-panel-ui §4-1).
 //   · 모델 드롭다운('대화 모델'): Models/LLM/ 바로 아래 폴더(+ 설정이 그 밖이면 "(외부)" 항목). 고를 수 없는 폴더는 비활성 —
-//     항목 이름에는 쉬운 말만, 서버 사유(코어·mmproj 파일 없음)는 풍선 도움말과 고급 화면의 요약 줄에.
+//     항목 이름에는 쉬운 말만, 서버 사유(코어·mmproj 파일 없음)는 그 항목의 풍선 도움말과 고급 화면 요약 줄의 '고를 수 없는 폴더'
+//     목록에(renderSummary). 목록이 비면 안내 항목 하나를 골라 둔다(비활성 항목뿐이면 브라우저가 아무것도 고르지 않아 빈 칸이 된다).
 //   · 캐릭터 말투(LoRA) 드롭다운: 선택한 폴더 안의 *lora*.gguf + "없음 (원래 말투)"(= 순정, LORA_PATH 빈 값). 두 드롭다운의 항목 글은
 //     폴더·파일 이름(사용자 데이터 — data-user-text, 기본 화면 글 검사에서 빠진다).
 //   · MTP 라디오('빠른 생성'): 폴더에 MTP GGUF가 없으면 비활성 + 아니오. 라디오 HTML(mtpHtml)은 llm.js가 고급 '성능·메모리' 카드에 둔다.
-//   · 요약 줄("코어: … · mmproj ✓ · MTP ✓")은 고급 화면에만(data-level="advanced"). 합친 모델 줄(mergeHtml)은 llm.js가 고급 '그래픽카드
-//     세부' 카드의 분할 방식 아래에 둔다(분할 방식이 텐서 병렬일 때만 보인다 — llm.js updateBackendControls).
+//   · 요약 줄("코어: … · mmproj ✓ · MTP ✓"와 고를 수 없는 폴더·사유)은 고급 화면에만(data-level="advanced"). 합친 모델 줄(mergeHtml)은
+//     llm.js가 고급 '그래픽카드 세부' 카드의 분할 방식 아래에 둔다(분할 방식이 텐서 병렬이거나 합친 모델 파일이 있거나 만드는 중일 때
+//     보인다 — llm.js updateBackendControls).
 //   · applyConfig가 목록보다 먼저 오면 보류했다가 목록 도착 후 적용한다(boot 순서: init → applyConfig).
 //     적용 뒤 dirty.rebase()로 기준선을 다시 잡는다 — boot 기준선은 저장된 문자열 그대로(목록 전엔
 //     collect()가 last를 돌려준다)인데 목록이 오면 collect()가 폴더 스캔 값(구분자·대소문자 정규화,
@@ -17,9 +19,10 @@
 //     전에 사용자가 이미 손댔으면 그 편집까지 삼키지 않도록 clean일 때만 다시 잡는다.
 //   · collect()는 선택이 없거나 invalid면 마지막으로 저장에 성공한 선택(markSaved)을 그대로 돌려준다 —
 //     LLM 탭 문제로 다른 탭 설정 저장까지 막지 않는다.
-//   · 합친 모델 줄(스펙 2026-10-10 lora-merge §2): LoRA를 고르면 LoRA 드롭다운 아래에 텐서 병렬용 합친 모델 상태
-//     (GET /api/llm/lora-merge/status)와 [합친 모델 만들기]/[취소]/[합친 모델 삭제]가 보인다. 진행은 ws "lora_merge"로 받고,
-//     상태가 바뀔 때마다 oma:lora-merge-changed를 쏴 llm.js가 분할 방식 옆 경고를 다시 그린다(mergeState·loraSelected).
+//   · 합친 모델 줄(스펙 2026-10-10 lora-merge §2): 캐릭터 말투(LoRA)를 고르면 텐서 병렬용 합친 모델 상태(GET /api/llm/lora-merge/status)와
+//     [합친 모델 만들기]·[다시 만들기]/[취소]/[합친 모델 삭제]가 고급 '그래픽카드 세부' 카드의 감싼 칸(#llm-merge-wrap — 보일지는 llm.js가
+//     정한다) 안에 보인다. 진행은 ws "lora_merge"로 받고, 상태가 바뀔 때마다 oma:lora-merge-changed를 쏴 llm.js가 분할 방식 옆 경고(합치기
+//     상태별 할 일)와 감싼 칸을 다시 그린다(mergeState — state·running·blocked, loraSelected).
 // EN: Model/LoRA dropdowns and the MTP ("fast generation") radio for the chat-model tab — loads GET /api/models/llm, defers
 //     applyConfig until the list arrives, and falls back to the last saved selection in collect(). Also owns the "merged
 //     model" line (status/start/cancel/delete of /api/llm/lora-merge, ws "lora_merge" progress) that llm.js places in the
@@ -36,7 +39,7 @@ import { t, tErr, tMsg } from "../../i18n.js";
 
 // 문구 상수는 원문(모듈 최상위는 표 로드 전에 평가된다) — 쓰는 곳에서 t(상수)
 export const MODEL_TITLE =
-  "Models/LLM/ 바로 아래 폴더를 나열합니다. 직접 넣은 모델도 폴더째 두면 보입니다(코어 GGUF + mmproj GGUF 필수, MTP·LoRA 선택)."; // loc-key
+  "Models/LLM/ 바로 아래 폴더를 하나씩 대화 모델로 나열합니다. 직접 구한 모델도 폴더째 넣으면 보입니다(코어 GGUF + mmproj GGUF 필수, 빠른 생성 파일(MTP)·캐릭터 말투(LoRA) 파일은 선택)."; // loc-key
 export const LORA_TITLE =
   "모델 폴더 안의 캐릭터 말투(LoRA) 파일만 보입니다. 다운로드 탭의 캐릭터 말투(LoRA)에서 받으면 이 폴더에 저장됩니다. 직접 넣는 파일의 이름 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-gemma4_31b.lora.gguf)"; // loc-key
 // 기본 화면에 보이는 드롭다운 글(웹 계약 테스트가 금지어를 본다) — 모델이 없을 때·말투 없음·고를 수 없는 폴더
@@ -45,7 +48,7 @@ const NONE_TEXT = "없음 (원래 말투)"; // loc-key
 const INVALID_TEXT = "{0} (필요한 파일이 없어 고를 수 없음)"; // loc-key
 const PICK_TEXT = "대화 모델을 고르세요"; // loc-key
 export const MERGE_TITLE =
-  "텐서 병렬(고급 설정)은 llama.cpp 제약으로 LoRA 파일을 따로 얹어 실행할 수 없습니다. 대신 LoRA를 가중치에 더한 '합친 모델'을 모델 폴더의 merged/ 안에 만들어 텐서 병렬일 때 자동으로 씁니다. 모델 크기만큼 디스크가 더 필요하고 27B 모델 기준 10분 안팎 걸립니다. 레이어 분할에서는 필요 없습니다."; // loc-key
+  "텐서 병렬은 llama.cpp 제약으로 캐릭터 말투(LoRA) 파일을 따로 얹어 실행할 수 없습니다. 대신 말투를 가중치에 더한 '합친 모델'을 모델 폴더의 merged/ 안에 만들어 텐서 병렬일 때 자동으로 씁니다. 모델 크기만큼 디스크가 더 필요하고 27B 모델 기준 10분 안팎 걸립니다. 레이어 분할에서는 필요 없습니다 — 쓰지 않는 합친 모델은 [합친 모델 삭제]로 지우세요."; // loc-key
 
 let entries = [];        // 목록 응답 항목(외부 항목이 있으면 맨 앞). option value = entry.folder
 let mergeInfo = null;    // 현재 선택(모델+LoRA)의 합친 모델 상태 {state, running, ...} — llm.js가 mergeState()로 읽는다
@@ -90,7 +93,7 @@ export function html() {
         <div class="field grow" ${settingAttrs("LOCATION", "LOCATION_MODEL", "MMPROJ_PATH", "MTP_PATH")}><label for="llm-model-select">${t("대화 모델")}</label>
           <select id="llm-model-select" class="grow" data-user-text title="${t(MODEL_TITLE)}"></select></div>
         <button id="llm-model-refresh" title="${t("Models/LLM 폴더를 다시 읽습니다")}">${t("목록 새로고침")}</button>
-        <button id="llm-model-open" title="${t("선택한 모델 폴더를 탐색기로 엽니다(캐릭터 말투(LoRA) 파일도 이 폴더에 넣습니다). 선택이 없으면 Models/LLM 루트를 엽니다.")}">${t("모델 폴더 열기")}</button>
+        <button id="llm-model-open" title="${t("고른 대화 모델의 폴더를 탐색기로 엽니다(캐릭터 말투(LoRA) 파일도 이 폴더에 넣습니다). 고른 모델이 없으면 모델 폴더들이 있는 곳(Models/LLM)을 엽니다.")}">${t("모델 폴더 열기")}</button>
       </div>
       <div class="row" data-level="advanced"><span id="llm-model-summary" class="muted"></span></div>
       <div class="row">
@@ -146,7 +149,8 @@ export function loraSelected() {
   return Boolean(loraValue());
 }
 
-/** 모듈 계약(llm.js) — 현재 선택의 합친 모델 상태 {state: "ok"|"missing"|"stale"|"broken", running} 또는 null(LoRA 없음·미조회). */
+/** 모듈 계약(llm.js) — 현재 선택의 합친 모델 상태 {state: "running"|"ok"|"missing"|"stale"|"broken", running, blocked} 또는
+ *  null(LoRA 없음·미조회·조회 실패). blocked = 합칠 수 없음(서버 판정 — 합친 모델 줄에 만들기 버튼이 없다). */
 export function mergeState() {
   return mergeInfo;
 }
@@ -241,7 +245,9 @@ function renderMerge(data, job) {
   start.textContent = state === "stale" || state === "broken" ? t("다시 만들기") : t("합친 모델 만들기");
   cancel.hidden = !running;
   del.hidden = !showDelete;
-  setMergeInfo({ state: running ? "running" : state, running });
+  // blocked = 위 갈래의 '합칠 수 없음'(만들기 버튼 없음) — llm.js가 분할 방식 옆 경고의 할 일을 이 줄에 맞춘다(mergeWarning)
+  const blocked = !running && !["ok", "stale", "broken"].includes(state) && Boolean(data.error);
+  setMergeInfo({ state: running ? "running" : state, running, blocked });
 }
 
 /** [합친 모델 만들기] — POST /api/llm/lora-merge/start. 거부(400·409)는 사유를 로그·알림으로. */
@@ -303,8 +309,8 @@ function onMergeEvent(p) {
 }
 
 // ── 폴더 열기 ────────────────────────────────────────────────────────────────
-// 선택한 모델 폴더(없으면 Models/LLM 루트)를 서버가 탐색기로 연다 — 관리 UI와 서버는 같은 PC.
-/** [폴더 열기] — POST /api/models/open-folder로 선택 폴더(없으면 루트)를 탐색기로 연다. */
+// 고른 모델의 폴더(고른 것이 없으면 모델 폴더들이 있는 Models/LLM)를 서버가 탐색기로 연다 — 관리 UI와 서버는 같은 PC.
+/** [모델 폴더 열기] — POST /api/models/open-folder로 고른 모델의 폴더(없으면 모델 폴더들이 있는 Models/LLM)를 탐색기로 연다. */
 async function openFolder() {
   const btn = document.getElementById("llm-model-open");
   btn.disabled = true;
@@ -363,7 +369,7 @@ export async function refresh(byUser = false) {
   if (sel) sel.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-/** entries로 모델 드롭다운 option을 다시 만든다(빈 목록이면 안내 항목 + disabled). */
+/** entries로 모델 드롭다운 option을 다시 만든다(빈 목록이면 안내 항목을 골라 두고 드롭다운을 잠근다). */
 function renderModelOptions() {
   const sel = document.getElementById("llm-model-select");
   sel.textContent = "";
@@ -371,6 +377,9 @@ function renderModelOptions() {
     const opt = new Option(t(EMPTY_TEXT), "");
     opt.disabled = true;
     sel.add(opt);
+    // 비활성 항목 하나뿐이면 브라우저가 아무것도 고르지 않아(selectedIndex -1) 빈 칸으로 보인다 — 안내 글이 보이게 직접 고른다.
+    // 값은 ""라 collect()의 폴백·[모델 폴더 열기](고른 것 없음 → Models/LLM)는 그대로다
+    opt.selected = true;
     sel.disabled = true;
     return;
   }
@@ -382,7 +391,8 @@ function renderModelOptions() {
   sel.add(pick);
   for (const e of entries) {
     const name = e.id_i18n ? tMsg(e, "id") : e.id;     // 폴더 이름은 값 — 외부 항목의 "(외부) …" 접두만 id_i18n으로 번역
-    // 고를 수 없는 폴더는 쉬운 말만 — 서버 사유(코어·mmproj 파일 없음)는 풍선 도움말과 고급 화면의 요약 줄에
+    // 고를 수 없는 폴더는 쉬운 말만 — 서버 사유(코어·mmproj 파일 없음)는 풍선 도움말과 고급 화면 요약 줄의 '고를 수 없는 폴더' 목록에
+    // (renderSummary)
     const label = e.status === "ok" ? name : t(INVALID_TEXT, name);
     const opt = new Option(label, e.folder);     // Option은 textContent로 넣는다 — 서버 문자열 innerHTML 금지
     opt.disabled = e.status !== "ok";
@@ -449,19 +459,27 @@ function syncMtp(entry) {
   if (entry && !entry.mtp) setRadio("llm-mtp", false);
 }
 
-/** 요약 줄 — 코어 파일·mmproj·MTP 유무, 문제 항목이면 사유, 선택 없음이면 저장값 유지 안내. */
+/** 요약 줄(고급 화면) — 고른 폴더의 코어 파일·mmproj·MTP 유무(문제 항목이면 사유, 선택 없음이면 저장값 유지 안내), 그리고 목록에서
+ *  고를 수 없는 폴더와 그 사유(서버 판정 — 드롭다운 항목 이름에는 쉬운 말만 두므로 사유는 여기와 그 항목의 풍선 도움말에). */
 function renderSummary(entry) {
   const el = document.getElementById("llm-model-summary");
+  let text = "";
   if (!entry) {
     // 저장된 폴더를 고를 수 없어 아무것도 선택되지 않은 상태 — 저장값은 collect()가 그대로 유지한다고 알린다
-    el.textContent = last.LOCATION
-      ? t("저장된 설정 유지(목록에서 다시 선택 전까지) — LoRA {0} · MTP {1}",
-          last.LORA_PATH ? t("있음") : t("없음"), last.MTP_ENABLED ? t("켜짐") : t("꺼짐"))
-      : "";
-    return;
+    if (last.LOCATION) {
+      text = t("저장된 설정 유지(목록에서 다시 선택 전까지) — LoRA {0} · MTP {1}",
+               last.LORA_PATH ? t("있음") : t("없음"), last.MTP_ENABLED ? t("켜짐") : t("꺼짐"));
+    }
+  } else if (entry.status !== "ok") {
+    text = t("문제: {0}", tMsg(entry, "problem"));
+  } else {
+    text = t("코어: {0} · mmproj {1} · MTP {2}", entry.model_file, entry.mmproj ? "✓" : t("없음"), entry.mtp ? "✓" : t("없음"));
   }
-  if (entry.status !== "ok") { el.textContent = t("문제: {0}", tMsg(entry, "problem")); return; }
-  el.textContent = t("코어: {0} · mmproj {1} · MTP {2}", entry.model_file, entry.mmproj ? "✓" : t("없음"), entry.mtp ? "✓" : t("없음"));
+  // 폴더 이름은 값(외부 항목의 "(외부) …" 접두만 번역 — renderModelOptions와 같다), 사유는 서버 문구(tMsg)
+  const invalid = entries.filter((e) => e.status !== "ok")
+    .map((e) => `${e.id_i18n ? tMsg(e, "id") : e.id} (${tMsg(e, "problem")})`);
+  if (invalid.length) text += (text ? " · " : "") + t("고를 수 없는 폴더: {0}", invalid.join(", "));
+  el.textContent = text;
 }
 
 // ── 라디오 유틸 (llm.js와 같은 규칙) ─────────────────────────────────────────

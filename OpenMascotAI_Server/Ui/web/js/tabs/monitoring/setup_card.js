@@ -227,12 +227,17 @@ function computeSteps(v) {
   else if (d.ready) startText = t("준비가 끝났습니다 — [시작]을 누르세요. 대화 모델을 불러오는 데 수십 초 걸릴 수 있습니다");
   else startText = t("①·②를 마치면 시작할 수 있습니다");
   // ③은 준비 점검(readiness — 이름과 컨셉이 둘 다 있어야 완료)과 같은 두 칸을 캐릭터 탭의 칸 이름 그대로 말한다 — '성격·특성'은 컨셉을
-  // 만드는 재료일 뿐이고 대화는 '캐릭터 컨셉' 글을 쓴다(스펙 §4-5). [설정 적용]은 사이드바 왼쪽 아래의 그 버튼
+  // 만드는 재료일 뿐이고 대화는 '캐릭터 컨셉' 글을 쓴다(스펙 §4-5). 점검이 두 칸을 따로 알려 주므로(character.name·concept) 하나만
+  // 비었으면 그 칸만 말한다. [설정 적용]은 사이드바 왼쪽 아래의 그 버튼
+  let characterText;
+  if (ch.ok) characterText = t("이름과 컨셉이 정해져 있습니다");
+  else if (ch.name === true) characterText = t("캐릭터 탭에서 캐릭터 컨셉을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)");
+  else if (ch.concept === true) characterText = t("캐릭터 탭에서 캐릭터 이름을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)");
+  else characterText = t("캐릭터 탭에서 캐릭터 이름과 캐릭터 컨셉을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)");
   return {
     files: { done: !missing.length, text: filesText },
     model: { done: Boolean(model.ok), text: modelText, name: model.ok ? (model.name || "") : "" },
-    character: { done: Boolean(ch.ok), text: ch.ok ? t("이름과 컨셉이 정해져 있습니다")
-      : t("캐릭터 탭에서 캐릭터 이름과 캐릭터 컨셉을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)") },
+    character: { done: Boolean(ch.ok), text: characterText },
     voice: { done: v.voiceOn === true, text: v.voiceOn === true ? t("켜져 있습니다")
       : t("켜면 캐릭터가 소리 내어 말합니다 — 목소리·듣기 탭에서 켜고 [설정 적용]을 누르세요") },
     start: { done: Boolean(v.started), text: startText },

@@ -1240,9 +1240,13 @@ def test_getting_started_card_and_start_check():
     assert start.index("window.confirm(") < start.index('"/api/server/start"')
     assert "(다운로드 탭)" in start
     # 캐릭터 줄은 무엇이 비었는지 — 어디서 무엇을 할지(홈 마무리 — 괄호 속 탭 이름이 아니라 할 일까지). 준비 점검은 이름과 컨셉이 둘 다
-    # 있어야 통과라(readiness) 하나만 비어도 이 줄이 나온다 — '이나'(홈 최종 검토 후속)
-    assert 't("· 캐릭터 이름이나 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")' in start and "(캐릭터 탭)" not in start
-    assert '"character": {"ok": name and concept' in _read_core(os.path.join("manager", "readiness.py"))
+    # 있어야 통과이고 두 칸을 따로 알려 주므로(readiness character.name·concept) 비어 있는 쪽만 말한다(5a Task 1 품질 검토 — 홈 최종 후속)
+    for needle in ('t("· 캐릭터 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")', 't("· 캐릭터 이름이 비어 있습니다 — 캐릭터 탭에서 채우세요")',
+                   't("· 캐릭터 이름과 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")', "ch.name === true", "ch.concept === true"):
+        assert needle in start, f"startServer: {needle} 누락"
+    assert "이름이나 컨셉" not in start and "(캐릭터 탭)" not in start
+    readiness = _read_core(os.path.join("manager", "readiness.py"))
+    assert '"character": {"ok": name and concept, "name": name, "concept": concept}' in readiness
     handler = mon[mon.index('getElementById("mon-startstop").addEventListener'):]
     handler = handler[:handler.index("});")]
     assert "startServer()" in handler and '"/api/server/stop"' in handler
@@ -1318,9 +1322,13 @@ def test_home_setup_card_focus_redraw_list_and_wording():
     for old in ("[기기 연결]", "하는 편이 편합니다", "(선택)", "서버가 켜졌습니다"):
         assert old not in card, f"setup_card.js에 옛 문구 {old!r}"
     # ③은 준비 점검(readiness — 이름과 컨셉)과 같은 두 칸을 캐릭터 탭의 칸 이름 그대로 — '성격'은 컨셉을 만드는 재료라 말하지 않는다
-    # (홈 최종 검토 후속). [설정 적용]은 사이드바의 그 버튼(index.html #apply-btn)
+    # (홈 최종 검토 후속). 점검이 두 칸을 따로 알려 주므로 하나만 비었으면 그 칸만 말한다(5a Task 1 품질 검토).
+    # [설정 적용]은 사이드바의 그 버튼(index.html #apply-btn)
     for needle in ('t("이름과 컨셉이 정해져 있습니다")',
-                   't("캐릭터 탭에서 캐릭터 이름과 캐릭터 컨셉을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)")'):
+                   't("캐릭터 탭에서 캐릭터 이름과 캐릭터 컨셉을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)")',
+                   't("캐릭터 탭에서 캐릭터 컨셉을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)")',
+                   't("캐릭터 탭에서 캐릭터 이름을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)")',
+                   "ch.name === true", "ch.concept === true"):
         assert needle in compute, f"computeSteps: {needle} 누락"
     for old in ("이름과 성격을 정하고", "이름과 성격이 정해져"):
         assert old not in card, f"③은 '성격'이 아니라 캐릭터 컨셉 — 준비 점검은 이름과 컨셉을 본다({old!r})"
@@ -1344,26 +1352,37 @@ def test_home_setup_card_focus_redraw_list_and_wording():
     character_step = en[("캐릭터 탭에서 캐릭터 이름과 캐릭터 컨셉을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)", "")]
     for name in (en[("캐릭터 이름", "")], en[("캐릭터 컨셉", "")], f"[{en[('설정 적용', '')]}]"):
         assert name in character_step, f"영어 ③도 캐릭터 탭의 칸 이름·단추 이름 그대로 — {name!r}"
+    for field in ("이름", "컨셉"):     # 하나만 빈 ③ — 그 칸 이름과 단추 이름 그대로
+        one = en[(f"캐릭터 탭에서 캐릭터 {field}을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)", "")]
+        assert en[(f"캐릭터 {field}", "")] in one and f"[{en[('설정 적용', '')]}]" in one, f"영어 ③({field}만 빔): {one!r}"
 
 
 def test_llm_tab_basic_model_card_and_advanced_cards():
     """대화 모델 탭 이 컴퓨터 화면(스펙 2026-10-13 control-panel-ui §4-1) — 기본 화면은 '대화 모델' 카드 하나(대화 모델·캐릭터 말투(LoRA)
     드롭다운 — 항목 글은 폴더·파일 이름이라 data-user-text, [목록 새로고침]·[모델 폴더 열기]). 나머지는 '고급 설정 보기'를 켜야 보이는
     카드 셋 — '성능·메모리'(컨텍스트·CPU 스레드·캐시 양자화·GPU 레이어·빠른 생성(MTP)·SWA), '그래픽카드 세부'(실행 백엔드·카드별
-    사용/비율·분할 방식·합친 모델 줄 — 텐서 병렬일 때만), '샘플링'([기본값으로]). 예전 <details> '고급 설정' 접기는 없앤다. 칸마다
-    설정 키 표시(settingAttrs), id와 #tab-llm 이벤트 위임은 그대로(U9)."""
+    사용/비율·분할 방식·합친 모델 줄 — 텐서 병렬이거나 합친 모델 파일이 있거나 만드는 중일 때), '샘플링'([기본값으로]). 예전 <details>
+    '고급 설정' 접기는 없앤다. 칸마다 설정 키 표시(settingAttrs), id와 #tab-llm 이벤트 위임은 그대로(U9). 품질 검토(5a Task 1): 모델 넣는
+    곳 안내는 버튼에 기대지 않는다([모델 폴더 열기]는 고른 모델의 폴더를 연다), 분할 방식 옆 경고는 합치기 상태별 버튼 이름, 고를 수 없는
+    폴더의 사유는 고급 요약 줄에도, 기본 카드 풍선 도움말은 쉬운 이름."""
     llm = _read("tabs/llm.js")
     assert '<details class="card advanced"' not in llm and 'id="llm-advanced"' not in llm
     tpl = llm[llm.index('document.getElementById("tab-llm").innerHTML'):llm.index("modeCard.init(state)")]
 
     def card(card_id):
-        start = tpl.index(f'id="{card_id}"')
-        nxt = tpl.find('<div class="card"', start)
+        """그 카드의 여는 태그부터 다음 카드 앞까지 — 여는 태그를 통째로 잡아 속성 순서(id·data-level)와 무관하게 본다."""
+        at = tpl.index(f'id="{card_id}"')
+        start = tpl.rindex("<div", 0, at)
+        nxt = tpl.find('<div class="card"', at)
         return tpl[start:nxt if nxt > 0 else len(tpl)]
 
     model = card("llm-model-card")
     assert "data-level" not in model[:model.index(">")], "'대화 모델' 카드는 기본 화면"
     assert 't("대화 모델")' in model and "modelSelect.html()" in model and 'class="card-note"' in model
+    # 모델 넣는 곳 안내는 버튼에 기대지 않는다 — [모델 폴더 열기]는 고른 모델의 폴더를 연다(model_select.js openFolder → currentFolder()).
+    # 기본 화면 글이라 폴더 경로(Models/LLM)는 풍선 도움말에만 둔다('LLM'은 기본 화면 금지어)
+    assert "[모델 폴더 열기]로 연 폴더" not in model and "[모델 폴더 열기]는 고른 모델의 폴더를 엽니다" in model
+    assert "'없음 (원래 말투)'를 고르면" in model and "없음이면" not in model
     for card_id, title, needles in (
         ("llm-perf", "성능·메모리", ("numFieldHtml(PARAM_NUMS[0])", 'id="llm-threads"', 'settingAttrs("CPU_THREADS")',
                                     'id="llm-cache-quant"', 'settingAttrs("CACHE_QUANT")', "numFieldHtml(PARAM_NUMS[1])",
@@ -1380,8 +1399,18 @@ def test_llm_tab_basic_model_card_and_advanced_cards():
             assert needle in body, f"{card_id}: {needle} 누락"
     assert "settingAttrs(f.key)" in _fn_body(llm, "function numFieldHtml("), "숫자 칸도 설정 키 표시"
     upd = _fn_body(llm, "function updateBackendControls(")
-    assert 'mergeWrap.hidden = split.value !== "tensor"' in upd, "합친 모델 줄은 분할 방식이 텐서 병렬일 때만"
-    assert "아래 [합친 모델 만들기]" in upd and "t(ESSENTIAL_NAMES.LlamaCppCuda)" in upd
+    # 합친 모델 줄은 텐서 병렬일 때, 그리고 합친 모델 파일이 있거나 만드는 중일 때 — 레이어 분할로 바꾼 뒤에도 지우고 취소할 수 있게
+    # (5a Task 1 품질 검토 — 대신 정한 결정)
+    for needle in ('merge.running || ["ok", "stale", "broken"].includes(merge.state)',
+                   'mergeWrap.hidden = split.value !== "tensor" && !hasMerged', "noteText = mergeWarning(merge)",
+                   "t(ESSENTIAL_NAMES.LlamaCppCuda)"):
+        assert needle in upd, f"updateBackendControls: {needle} 누락"
+    # 분할 방식 옆 경고는 합치기 상태별 — 합친 모델 줄에 실제로 있는 버튼 이름으로(model_select renderMerge와 같은 갈래 순서)
+    warn = _fn_body(llm, "function mergeWarning(")
+    for needle in ("m.running", 'm.state === "ok"', 'm.state === "stale" || m.state === "broken"', "아래 [다시 만들기]를 누르세요",
+                   "m.blocked", "아래 [합친 모델 만들기]로 만드세요", "아래 합친 모델 줄의 상태를 확인하세요"):
+        assert needle in warn, f"mergeWarning: {needle} 누락"
+    assert warn.index("[다시 만들기]") < warn.index("m.blocked") < warn.index("[합친 모델 만들기]")
     for old in ("라이브러리 탭", "모델 지정", 'getElementById("llm-advanced")'):
         assert old not in llm, f"llm.js에 옛 이름·자리 {old!r}"
     assert "function resetSamplingDefaults()" in llm and "dirty.recheck()" in _fn_body(llm, "function resetSamplingDefaults()")
@@ -1395,6 +1424,15 @@ def test_llm_tab_basic_model_card_and_advanced_cards():
     for select_id in ("llm-model-select", "llm-lora-select"):
         tag = re.search(r'<select id="%s"[^>]*>' % select_id, html).group(0)
         assert "data-user-text" in tag, f"{select_id}: 항목 글은 폴더·파일 이름(사용자 데이터 — 기본 화면 글 검사에서 뺀다)"
+    # 기본 카드 풍선 도움말은 쉬운 이름 — 맨 "LoRA"·"MTP"·"루트" 대신(파일·폴더 이름 Models/LLM·GGUF·mmproj는 그대로)
+    assert "MTP·LoRA 선택" not in sel and "빠른 생성 파일(MTP)·캐릭터 말투(LoRA) 파일은 선택" in sel
+    assert "Models/LLM 루트" not in sel and "고른 모델이 없으면 모델 폴더들이 있는 곳(Models/LLM)을 엽니다" in html
+    assert "텐서 병렬(고급 설정)" not in sel, "합친 모델 풍선 도움말 — 없어진 '고급 설정' 접기 이름"
+    # 고를 수 없는 폴더의 사유는 풍선 도움말에만 두지 않는다 — 고급 요약 줄에 폴더·사유 목록(renderSummary)
+    summary = _fn_body(sel, "function renderSummary(")
+    for needle in ('entries.filter((e) => e.status !== "ok")', 'tMsg(e, "problem")', 't("고를 수 없는 폴더: {0}"'):
+        assert needle in summary, f"renderSummary: {needle} 누락"
+    assert "blocked" in _fn_body(sel, "function renderMerge("), "합칠 수 없음(만들기 버튼 없음)을 llm.js 경고에 넘긴다"
     mtp = _fn_body(sel, "export function mtpHtml(")
     assert 'id="llm-mtp-group"' in mtp and 'settingAttrs("MTP_ENABLED")' in mtp and 't("빠른 생성 (MTP)")' in mtp
     assert 'id="llm-lora-merge-row"' in _fn_body(sel, "export function mergeHtml(") and "llm-lora-merge-row" not in html
@@ -1403,6 +1441,19 @@ def test_llm_tab_basic_model_card_and_advanced_cards():
         assert old not in sel, f"model_select.js에 옛 문구 {old!r}"
     css = _read_css("style.css")
     assert "details.advanced" not in css and ".adv-group" not in css, "없앤 접기 상자의 스타일이 남았다"
+
+
+def test_web_strings_do_not_name_the_old_advanced_fold():
+    """대화 모델 탭의 예전 '고급 설정' 접기 상자(<details>)는 없어졌다(5a Task 1) — 고급 칸은 '고급 설정 보기'를 켜야 보이는 카드에 있다.
+    번역 표(en.json — 웹과 서버의 화면 문구 전부)의 원문이 옛 접기 상자("고급 설정에서/의 …", "텐서 병렬(고급 설정)")를 가리키지 않는다.
+    예외는 숨긴 값 알림 한 줄(5a Task 9 — 아직 없을 수 있다)뿐: 그 '고급 설정'은 접기 상자가 아니라 '고급 설정 보기'로 보이는 칸들이다."""
+    allowed = {"고급 설정에서 바꾼 값이 {0}개 있습니다 ({1})"}      # 5a Task 9 숨긴 값 알림(hidden_values.js)
+    old_fold = re.compile(r"고급\s*설정(?!\s*보기)")
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        sources = {e["ko"] for e in json.load(f)["entries"]}
+    assert any("고급 설정 보기" in ko for ko in sources), "en.json 원문을 못 읽음 — 경로 확인"
+    hits = sorted(ko for ko in sources if old_fold.search(ko) and ko not in allowed)
+    assert not hits, "없어진 '고급 설정' 접기 상자를 가리키는 문구 — '고급 설정 보기'와 카드 이름으로:\n" + "\n".join(hits)
 
 
 def test_accessibility_labels_keyboard_escape_and_contrast():
@@ -2843,7 +2894,11 @@ def test_setting_markers_come_from_levels():
         for n in names:
             rel = os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
             if n.endswith(".js") and rel != "levels.js":
-                assert 'data-setting="' not in _read(rel), f"{rel}: data-setting은 손으로 쓰지 않는다 — settingAttrs(…)"
+                src = _read(rel)
+                assert 'data-setting="' not in src, f"{rel}: data-setting은 손으로 쓰지 않는다 — settingAttrs(…)"
+                # 스크립트로 다는 길도 막는다(읽기 el.dataset.setting은 된다 — 숨긴 값 알림·칸까지 옮기기가 읽는다)
+                assert not re.search(r"""setAttribute\(\s*["']data-setting["']""", src), f"{rel}: data-setting을 setAttribute로 달지 않는다"
+                assert not re.search(r"\.dataset\.setting\s*=(?!=)", src), f"{rel}: dataset.setting에 쓰지 않는다 — settingAttrs(…)"
     assert "data-setting" not in _index_html()
     table = _levels_table()
     marks = _setting_marks()
@@ -2911,3 +2966,7 @@ def test_llm_model_select_prompts_when_nothing_is_chosen():
     assert render.index("pick.hidden = true;") < render.index("for (const e of entries)"), "안내 항목이 맨 앞"
     assert 'else if (!sel.disabled) sel.value = "";' in _fn_body(sel, "function selectFolder(")
     assert "sel.selectedIndex = -1" not in sel
+    # 새 설치(목록이 빔) — 비활성 안내 항목 하나뿐이면 브라우저가 아무것도 고르지 않아(selectedIndex -1) 빈 칸이 된다: 직접 골라 둔다
+    # (값 "" — collect()의 폴백·[모델 폴더 열기]의 Models/LLM은 그대로, 5a Task 1 품질 검토)
+    empty = render[:render.index("sel.disabled = false;")]
+    assert 'new Option(t(EMPTY_TEXT), "")' in empty and empty.index("sel.add(opt);") < empty.index("opt.selected = true;")
