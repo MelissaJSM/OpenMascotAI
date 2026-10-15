@@ -1039,17 +1039,27 @@ def test_update_tab_confirms_and_speaks_plainly():
 
 def test_library_cancel_confirm_and_failed_rows():
     """U12: 받은 양이 있으면 취소 전에 묻고, 실패 줄은 빨강(상태 칸·상태 줄 — '실패'라는 글자로도 말한다) + [다시 시도](같은 항목을
-    다시 요청). 서버 상태 글이 없을 때만 코드별 문구(DOWNLOAD_ERROR_TEXT)로 대신한다(줄 그리기 — tabs/library/rows.js)."""
+    다시 요청). 서버 상태 글이 없을 때만 코드별 문구(DOWNLOAD_ERROR_TEXT)로 대신한다(줄 그리기 — tabs/library/rows.js).
+    5b 마무리: 다시 받기·업데이트가 실패해도 받아 둔 것(실패 뒤 서버가 다시 본 installed)은 그대로 쓸 수 있다는 안내 줄, 확인 창·알림의
+    캐릭터 말투 줄 이름은 캐릭터 이름까지("루시아(Gemma4 31B용)" — 줄에 보이는 "Gemma4 31B용"만으로는 어느 캐릭터인지 모른다)."""
     lib = _read("tabs/library.js")
     start = lib.index('cancel.addEventListener("click"')
     cancel = lib[start:lib.index("});", start)]
     assert "received > 0" in cancel and "window.confirm(" in cancel
     assert cancel.index("window.confirm(") < cancel.index("/cancel`")
+    assert "rowTitle(key)" in cancel
+    title = _fn_body(lib, "function rowTitle(")
+    assert 't("{0}({1}용)", item.character, modelName(item.model))' in title and "loraItems(state)" in title
     row = _fn_body(_read("tabs/library/rows.js"), "export function paintRow(")
     assert 'state = t("실패")' in row and '"lib-status log-error"' in row and "row.dataset.state = kind" in row
     assert 't("다시 시도")' in row and 't("받기")' in row and "setText(start," in row, "실패 줄 버튼은 [다시 시도]"
     assert "DOWNLOAD_ERROR_TEXT[p.error_code]" in row
+    assert 'kind === "failed" ? (installed ? t("이전에 받은 것은 그대로 있어 계속 쓸 수 있습니다") : "")' in row
+    assert 'setText(document.getElementById(`lib-note-${key}`), note);' in row
     assert '.lib-row[data-state="failed"] .lib-state' in _read_css("style.css")
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+    assert en["{0}({1}용)"] == "{0} for {1}", "영어 확인 창도 'Cancel downloading Lucia for Gemma4 31B?' 꼴"
 
 
 def test_library_error_codes_match_server_download_codes():
@@ -1063,6 +1073,21 @@ def test_library_error_codes_match_server_download_codes():
     assert texts and set(texts) <= set(ERROR_CODES)
     for code, text in texts.items():
         assert _ERROR_STATUS[code] == text, code
+
+
+def test_library_quiet_status_texts_match_server_download_jobs():
+    """상태 줄에 따로 보이지 않는 서버 원문(rows.js QUIET_STATUS — 쉬는 줄의 첫 상태, 받는 동안의 일반 글)은 서버 download_jobs.py가 실제로
+    보내는 글과 같다 — 서버 문구가 바뀌면 웹이 그 글을 상태 줄에 그대로 내보이게 되므로 여기서 잡는다(5b Task 2 품질 검토)."""
+    import inspect
+
+    from Core.manager import download_jobs
+    m = re.search(r"const QUIET_STATUS = new Set\(\[([^\]]*)\]\);", _read("tabs/library/rows.js"))
+    quiet = re.findall(r'"([^"]+)"', m.group(1))
+    assert quiet == ["상태: 대기", "상태: 다운로드 중..."]
+    assert download_jobs.BaseJob(bus=None, key="probe").last["status_text"] == quiet[0], "잡의 첫 상태 글"
+    src = inspect.getsource(download_jobs)
+    for text in quiet:
+        assert f'ui_fields("status_text", "{text}")' in src, f"download_jobs.py가 보내지 않는 글: {text}"
 
 
 def test_concept_generation_asks_before_overwriting_and_can_undo_once():
@@ -1141,21 +1166,29 @@ def test_unreachable_manager_is_reported_in_plain_words():
 def test_library_rows_show_install_state_size_and_coming_soon():
     """U5 → 스펙 2026-10-13 control-panel-ui §4-3: 줄의 상태 칸은 쉬운 말 — "받지 않음 · 약 89MB" · "받는 중 42% · 12MB/s · 1분 남음" ·
     "설치됨 · 689MB" · "새 버전 있음" · "실패" · "준비 중"(리포 ID가 빈 항목 — 처음부터 [받기]가 꺼진다) · "받을 수 없음". 진행 막대는 받는
-    동안만(전체 크기를 모르면 값 없는 막대). 상태 줄은 서버 사람 말(머리 "상태: "를 뗀다)이 우선이고 코드별 문구는 서버 글이 없을 때만."""
+    동안만(전체 크기를 모르면 값 없는 막대). 상태 줄은 서버 사람 말(머리 "상태: "를 뗀다)이 우선이고 코드별 문구는 서버 글이 없을 때만.
+    5b 마무리: 받을 곳이 없는데 설치된 줄(직접 넣은 모델·말투)은 까닭 없는 흐린 [다시 받기] 대신 버튼을 숨기고, 크기를 모르는 동안의 값 없는
+    막대는 빈 막대(0%)처럼 보이지 않게 흐르는 띠(움직임 줄이기면 멈춘 빗금)."""
     rows = _read("tabs/library/rows.js")
     row = _fn_body(rows, "export function paintRow(")
     for needle in ("p.installed === true", "p.available === false", 't("설치됨 · {0}", size)', 't("받지 않음 · 약 {0}", size)',
                    't("준비 중", { ctx: "업로드 전" })', 't("새 버전 있음")', 't("다시 받기")', "sizeText(p.size_bytes)",
-                   'start.disabled = kind === "off" || pending', "bar.hidden = !running", 'bar.removeAttribute("value")'):
+                   'start.disabled = kind === "off" || pending', "bar.hidden = !running", 'bar.removeAttribute("value")',
+                   'const noSource = kind === "installed" && pending;', "start.hidden = running || noSource;"):
         assert needle in row, f"rows.js paintRow: {needle} 누락"
     assert row.index("statusWords(p)") < row.index("DOWNLOAD_ERROR_TEXT[p.error_code]"), "서버 사람 말이 먼저"
     run = _fn_body(rows, "function runningText(")
     assert 't("받는 중 {0}%", pct)' in run and "`${speed}/s`" in run and "remainingText(p.eta_s)" in run
     assert 'const head = t("상태: {0}", "");' in _fn_body(rows, "export function statusWords(")
     css = _read_css("style.css")
-    assert '.lib-row[data-state="installed"] .lib-state' in css and ".lib-desc:empty, .lib-status:empty" in css
+    assert '.lib-row[data-state="installed"] .lib-state' in css and ".lib-desc:empty, .lib-status:empty, .lib-note:empty" in css
     for gone in (".lib-badge", ".card.lib-row-error"):
         assert gone not in css, f"style.css: 없앤 줄 모양 {gone} 잔존"
+    flow = re.search(r"^\.lib-bar:indeterminate \{([^}]*)\}", css, re.M)
+    assert flow and "animation: lib-bar-flow" in flow.group(1) and "@keyframes lib-bar-flow" in css
+    assert ".lib-bar:indeterminate::-webkit-progress-bar" in css, "크롬 계열은 막대 바탕(--panel-2)이 띠를 가리지 않게"
+    calm = css[css.index("@media (prefers-reduced-motion: reduce) {\n  .lib-bar:indeterminate"):]
+    assert "animation: none;" in calm[:calm.index("\n}")] and "repeating-linear-gradient" in calm[:calm.index("\n}")]
 
 
 def test_asr_large_model_is_disabled_until_installed():
@@ -3687,7 +3720,9 @@ def test_downloads_tab_plain_rows_subtabs_and_focus():
     aria-pressed). 필수 파일 줄 이름은 홈과 같은 쉬운 이름(essentials.js), 줄마다 하는 일 한 줄(catalog.js ROLES), 원래 이름(llama.cpp·
     GptSoVits·FFmpeg…·"(QAT)")은 '▸ 자세히'에만(catalog.js ORIGINAL_NAMES — 키 대조는 tests/manager/test_registry.py). 대화 모델 줄 이름은
     "(QAT)" 없이 + 필요한 그래픽카드 메모리(설명서 표). 버튼 짝([받기]↔[취소])은 포커스를 든 쪽이 숨으면 짝으로 옮기고, 요청 중인 버튼은
-    공용 js/busy.js로 바쁨(aria-disabled — 포커스 유지). 줄은 알림 영역이 아니다(받는 중에는 0.5초마다 바뀐다)."""
+    공용 js/busy.js로 바쁨(aria-disabled — 포커스 유지). 줄은 알림 영역이 아니다(받는 중에는 0.5초마다 바뀐다).
+    5b 마무리: 두 버튼은 줄 이름을 설명으로 가리키고(aria-describedby — 같은 [받기]가 줄마다 있다), [전부 받기]는 필수 파일 줄이 하나라도
+    받는 중인 동안에도 바쁨(일괄 받기가 도는 동안 다시 눌러 같은 일을 겹쳐 시키지 않게)."""
     from Core.manager.registry import build_default_registry, build_essential_registry
     lib = _read("tabs/library.js")
     for needle in ('id="lib-subtab-essential" class="active" aria-pressed="true"', 'class="seg" id="lib-subtabs" role="group"',
@@ -3695,16 +3730,25 @@ def test_downloads_tab_plain_rows_subtabs_and_focus():
                    't("필요한 그래픽카드 메모리: {0}", t(m.need))', 't("전부 받기")', 'from "./library/rows.js"',
                    'from "./library/catalog.js"', 'from "../essentials.js"', 'import { isBusy, setBusy } from "../busy.js";',
                    "if (isBusy(start) || start.disabled) return;", "setBusy(start, true)", "if (isBusy(cancel)) return;",
-                   "setBusy(cancel, true)", "if (isBusy(btn)) return;", "setBusy(btn, true)"):
+                   "setBusy(cancel, true)"):
         assert needle in lib, f"library.js: {needle} 누락"
     assert ".disabled = true" not in lib and "function setBusy(" not in lib, "바쁨은 공용 js/busy.js — disabled가 아니다(포커스가 body로 떨어지지 않게)"
+    every = _fn_body(lib, "async function onDownloadAll(")
+    assert "if (isBusy(btn)) return;" in every and every.count("paintDownloadAll();") == 2
+    assert every.index("allRequesting = true;") < every.index("await api.post") < every.index("allRequesting = false;")
+    assert "setBusy(btn, allRequesting || ESSENTIAL_KEYS.some((key) => (rowState.get(key) || {}).running));" in \
+        _fn_body(lib, "function paintDownloadAll(")
+    assert "ESSENTIAL_KEYS.includes(payload.key)) paintDownloadAll();" in _fn_body(lib, "function onDownloadProgress(")
     for old in ("Gemma4_QAT", '"전부 다운로드"', "진행률:", "남은시간", "LLM 탭", "ROW_TITLES", "humanTime"):
         assert old not in lib, f"library.js에 옛 문구·이름 {old!r}"
     rows = _read("tabs/library/rows.js")
     row = _fn_body(rows, "export function paintRow(")
     assert "if (running && hadStart) cancel.focus();" in row and "else if (!running && hadCancel) start.focus();" in row
     assert "lastDetail.get(key) !== sig" in row and "fillMore(`lib-more-${key}`, lines, raw)" in row
-    assert "moreHtml(`lib-more-${key}`)" in _fn_body(rows, "export function rowHtml(")
+    html = _fn_body(rows, "export function rowHtml(")
+    assert "moreHtml(`lib-more-${key}`)" in html
+    assert '<button type="button" id="lib-start-${key}" aria-describedby="lib-title-${key}">' in html
+    assert '<button type="button" id="lib-cancel-${key}" aria-describedby="lib-title-${key}" hidden>' in html
     assert "aria-live" not in rows and 'role="status"' not in rows, "받는 중에는 0.5초마다 바뀐다 — 알림 영역에 두지 않는다"
     assert "el.textContent !== text" in _fn_body(rows, "function setText(")
     cat = _read("tabs/library/catalog.js")
@@ -3723,22 +3767,46 @@ def test_downloads_tab_engine_update_pc_memory_and_hints():
     찾은 최신 빌드와 설치 빌드를 비교 — 로그 경고 줄 대신이고 로그 줄은 고급에 그대로)를 따르고, 점검이 아직이면(checked false) 이 탭을 열 때
     다시 읽는다(20초에 한 번까지, 늦게 온 옛 응답은 버린다). 대화 모델 하위 탭 맨 위에 이 컴퓨터의 그래픽카드 메모리(카드 이름은 data-user-text,
     목록 구성이 같으면 다시 그리지 않는다), 받을 수 있는 모델·말투가 아직 없으면 길 안내(막다른 글 금지). 캐릭터 말투 안내는 "받은 대화 모델과
-    같은 크기의 것을 받으세요"(예전 "LLM 탭의 LoRA 드롭다운" 안내를 바꿨다)."""
+    같은 크기의 것을 받으세요"(예전 "LLM 탭의 LoRA 드롭다운" 안내를 바꿨다).
+    5b 마무리: 막 받기를 마친 엔진 줄(done)은 다시 읽기 답이 오기 전의 옛 '새 버전 있음'을 보이지 않고(rows.js — "완료" 옆 [업데이트]·그쪽으로
+    가는 포커스 없음), 이미 있던 설치본이 새 빌드로 바뀌면 그 줄에 다시 시작 안내. 부팅 때 읽은 것은 20초 간격에 세지 않고, 탭이 그대로 보이면
+    10초 뒤 한 번 더, 다시 읽기가 실패하면 간격을 되돌려 다음에 탭을 열 때 다시 읽는다. 리눅스의 NVIDIA 줄 안내는 'Windows 전용'. 그래픽카드
+    메모리 줄은 합계를 내장 그래픽 앞에(내장은 합계에 들지 않는다), 조회 한두 번 실패에는 마지막 정상 목록을 둔다."""
     lib = _read("tabs/library.js")
     eng = _fn_body(lib, "function engineExtras(")
     assert "state.llama_update" in eng and "update: Boolean(cuda ? upd.cuda : upd.vulkan)" in eng
     assert 't("가장 새 빌드: {0}", upd.latest)' in eng
+    assert 'restartNote.has(key) && done ? t("서버가 켜져 있으면 다시 시작해야 새 버전을 씁니다")' in eng
+    assert "const update = installed && !running && !failed && !p.done && Boolean(opts.update);" in \
+        _fn_body(_read("tabs/library/rows.js"), "export function paintRow(")
+    off = _fn_body(lib, "function cudaOffHint(")
+    assert 'state.platform !== "Windows"' in off and 't("Windows에서만 받을 수 있습니다' in off
+    assert 't("NVIDIA 그래픽카드와 새 드라이버가 있어야 받을 수 있습니다")' in off
     shown = lib[lib.index('window.addEventListener("oma:tab-shown"'):]
     shown = shown[:shown.index("});")]
-    for needle in ('e.detail.tab === "library"', "!checked", "STATE_RETRY_MS", "refreshState()"):
-        assert needle in shown, f"탭을 열 때 다시 읽기: {needle} 누락"
+    assert 'e.detail.tab === "library"' in shown and "onTabShown()" in shown
+    tab = _fn_body(lib, "function onTabShown(")
+    for needle in ("if (!needsReread()) return;", "Date.now() - stateReadAt > STATE_RETRY_MS", "STATE_RECHECK_MS",
+                   "needsReread() && libraryShown() && !document.hidden"):
+        assert needle in tab, f"탭을 열 때 다시 읽기: {needle} 누락"
+    assert "return !checked || stateStale;" in _fn_body(lib, "function needsReread(")
+    assert "stateReadAt = Date.now()" not in _fn_body(lib, "export function init("), "부팅 때 읽은 것은 20초 간격에 세지 않는다"
     ref = _fn_body(lib, "async function refreshState(")
     assert "seq !== stateSeq" in ref and "stateReadAt = Date.now()" in ref
+    fail = ref[ref.index("} catch (err) {"):ref.index("return;")]
+    assert "stateReadAt = 0;" in fail and "stateStale = true;" in fail, "실패하면 다음에 탭을 열 때 다시 읽는다"
+    assert "before && after && before !== after) restartNote.add(key);" in ref
     pc = _fn_body(lib, "function renderPcMemory(")
     for needle in ("listSignature(list)", "if (sig === pcSig) return;", "name.dataset.userText", 't("합계 {0}"',
-                   't("그래픽카드 정보를 읽지 못했습니다 — 그래픽 드라이버를 확인하세요")', 't("(내장)")'):
+                   't("그래픽카드 정보를 읽지 못했습니다 — 그래픽 드라이버를 확인하세요")', 't("(내장)")',
+                   "if (pcFails && pcFails < PC_FAIL_TICKS && pcListed) return;"):
         assert needle in pc, f"renderPcMemory: {needle} 누락"
+    assert pc.index("dedicated.forEach(card);") < pc.index('t("합계 {0}"') < pc.index("list.filter((g) => g.integrated).forEach(card);"), \
+        "합계는 내장 그래픽 앞"
     assert 'on("gpu", renderPcMemory)' in lib and "renderPcMemory(state.gpu)" in lib
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+    assert en["합계 {0}"] == "Total {0}" and en["이 컴퓨터에서는 받지 않습니다"] == "Not needed on this computer"
     for needle in ('id="lib-model-none" hidden', 'id="lib-lora-none" hidden', 'pageUrl("llm", language())', 't("방법 보기 ↗")',
                    't("캐릭터의 말투를 입히는 파일입니다. 받은 대화 모델과 같은 크기의 것을 받으세요'):
         assert needle in lib, f"library.js: {needle} 누락"
@@ -3746,6 +3814,27 @@ def test_downloads_tab_engine_update_pc_memory_and_hints():
     assert ".available === false" in hints and "none(QAT_KEYS)" in hints
     assert "if (before.available !== payload.available) paintHints();" in _fn_body(lib, "function onDownloadProgress(")
     assert "LoRA 드롭다운" not in lib and "LLM 탭" not in lib
+
+
+def test_downloads_tab_resyncs_rows_when_the_socket_opens():
+    """다운로드 줄 다시 맞추기(5b Task 2 품질 검토) — ws가 열릴 때마다 ws.js가 로컬 "open"을 쏘고(처음 연결 포함, 재연결이면 "reconnect" 다음),
+    다운로드 탭은 /api/state를 다시 읽어 줄을 맞춘다. 끊긴 동안이나 부팅 때 /api/state를 읽은 뒤 연결되기까지의 틈에 놓친 진행 메시지가 있을 수
+    있다 — 첫 연결은 그 틈에 받는 중이던 줄이 있을 때만(끝났다는 메시지를 놓쳤을 수 있다), 재연결은 늘. 요청을 보낸 뒤 진행 메시지를 받은 줄은
+    그 메시지가 더 새것이라 서버 스냅샷으로 덮지 않는다(줄마다 받은 순번)."""
+    ws = _read("ws.js")
+    assert 'const OPEN = "open";' in ws
+    opened = ws[ws.index("ws.onopen = () => {"):]
+    opened = opened[:opened.index("};")]
+    assert opened.index("emit(RECONNECT)") < opened.index("emit(OPEN);"), "재연결이면 reconnect 다음에 open"
+    lib = _read("tabs/library.js")
+    assert 'on("open", onSocketOpen);' in _fn_body(lib, "export function init(")
+    sock = _fn_body(lib, "function onSocketOpen(")
+    assert "if (first && !allRowKeys().some((key) => (rowState.get(key) || {}).running)) return;" in sock and "refreshState();" in sock
+    assert "rowSeen.set(payload.key, ++progressSeq);" in _fn_body(lib, "function onDownloadProgress(")
+    ref = _fn_body(lib, "async function refreshState(")
+    assert ref.index("const since = progressSeq;") < ref.index('await api.get("/api/state")')
+    assert "(rowSeen.get(key) || 0) <= since) rowState.set(key, p);" in ref
+    assert ref.index("rowState.set(key, p)") < ref.index("paintHints();") < ref.index("paintDownloadAll();")
 
 
 def test_devices_remote_card_addresses_and_access_code():

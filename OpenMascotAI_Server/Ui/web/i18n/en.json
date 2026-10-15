@@ -896,6 +896,11 @@
       "ctx": ""
     },
     {
+      "ko": "Windows에서만 받을 수 있습니다 — 이 컴퓨터는 위의 대화 엔진으로 대화합니다",
+      "en": "Windows only - this computer chats with the engine above",
+      "ctx": ""
+    },
+    {
       "ko": "[DB 가져오기] 실패: {0}",
       "en": "[DB import] Failed: {0}",
       "ctx": ""
@@ -1448,6 +1453,11 @@
     {
       "ko": "{0} 프로세스를 띄우지 못했습니다: {1}",
       "en": "Could not launch the {0} process: {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}({1}용)",
+      "en": "{0} for {1}",
       "ctx": ""
     },
     {
@@ -4581,6 +4591,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버가 켜져 있으면 다시 시작해야 새 버전을 씁니다",
+      "en": "If the server is running, restart it to use the new version",
+      "ctx": ""
+    },
+    {
       "ko": "서버가 켜져 있으면 컨셉을 만들 수 없습니다 — 서버를 잠시 멈춘 뒤 다시 누르세요",
       "en": "A concept can't be made while the server is running - pause the server, then try again",
       "ctx": ""
@@ -5672,7 +5687,7 @@
     },
     {
       "ko": "이 컴퓨터에서는 받지 않습니다",
-      "en": "Not downloaded on this computer",
+      "en": "Not needed on this computer",
       "ctx": ""
     },
     {
@@ -5823,6 +5838,11 @@
     {
       "ko": "이전 컨셉으로 되돌렸습니다",
       "en": "Restored the previous concept",
+      "ctx": ""
+    },
+    {
+      "ko": "이전에 받은 것은 그대로 있어 계속 쓸 수 있습니다",
+      "en": "The copy you already had is still installed and usable",
       "ctx": ""
     },
     {
@@ -7567,7 +7587,7 @@
     },
     {
       "ko": "합계 {0}",
-      "en": "total {0}",
+      "en": "Total {0}",
       "ctx": ""
     },
     {

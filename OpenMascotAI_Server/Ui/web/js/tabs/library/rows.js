@@ -2,16 +2,20 @@
 // Ui/web/js/tabs/library/rows.js
 // 다운로드 탭 줄 하나(스펙 2026-10-13 control-panel-ui §4-3) — 쉬운 이름·하는 일 한 줄·상태 칸("받지 않음 · 약 89MB" · "받는 중 42% ·
 // 12MB/s · 1분 남음" · "설치됨" · "새 버전 있음" · "실패" · "준비 중" · "받을 수 없음")·버튼 짝([받기]/[다시 받기]/[업데이트]/[다시 시도] ↔
-// 받는 동안만 [취소])·진행 막대(받는 동안만)·상태 줄(서버 상태 글에서 머리 "상태: "를 뗀 단계·실패 사유·결과)·'▸ 자세히'(원래 이름·
-// 빌드 번호·실패 원문 tech — 기본 화면 글 검사 밖).
+// 받는 동안만 [취소])·진행 막대(받는 동안만 — 전체 크기를 모르면 값 없는 막대, 모양은 style.css가 흐르는 띠로)·상태 줄(서버 상태 글에서 머리
+// "상태: "를 뗀 단계·실패 사유·결과)·안내 줄(다시 받기·업데이트가 실패해도 받아 둔 것은 그대로 쓸 수 있다는 것, 부르는 쪽 안내 — 대화 엔진을 새
+// 빌드로 바꾼 뒤의 다시 시작)·'▸ 자세히'(원래 이름·빌드 번호·실패 원문 tech — 기본 화면 글 검사 밖). 두 버튼은 줄 이름을 설명으로 가리킨다
+// (aria-describedby — 화면 낭독기가 "받기 — 목소리 엔진"처럼 읽는다). 받을 곳이 없는데 설치된 줄(직접 넣은 모델·말투)은 [다시 받기]를 숨긴다.
 // 그리기만 한다 — 받기·취소 요청과 자료(/api/state.downloads·ws download_progress)는 tabs/library.js가 준다. 글이 같으면 다시 쓰지 않는다
 // (끌어 잡은 글자 선택·화면 낭독기 위치를 지킨다). 포커스를 든 버튼이 숨으면 짝 버튼으로 옮긴다(키보드 사용자가 body로 떨어지지 않게).
 // 서버 글은 tMsg로, 이름·글은 textContent로만 넣는다. 상태 칸·상태 줄은 알림 영역(live region)이 아니다 — 받는 중에는 0.5초마다 바뀐다.
 // 실패 사유 코드(error_code)별 문구 DOWNLOAD_ERROR_TEXT는 서버 상태 글이 없을 때만 쓴다 — 서버(download_jobs._ERROR_STATUS)와 같은
-// 원문(같은 번역 키)이다(웹 계약 테스트가 대조).
-// EN: One Downloads-tab row — plain name, one-line role, a state cell, the action/cancel button pair (focus moves between them),
-//     a progress bar only while downloading, the server's step/failure line without its "Status:" prefix and a Details fold
-//     (original name, build, raw failure). Rendering only; tabs/library.js owns data and requests. Not a live region.
+// 원문(같은 번역 키)이다(웹 계약 테스트가 대조). 따로 보이지 않는 서버 원문 QUIET_STATUS도 download_jobs.py와 같은 글이다(같은 테스트 파일이 대조).
+// EN: One Downloads-tab row — plain name, one-line role, a state cell, the action/cancel button pair (focus moves between them;
+//     both are described by the row name), a progress bar only while downloading (an animated band when the size is unknown),
+//     the server's step/failure line without its "Status:" prefix, a note line (a failed re-download keeps the installed copy;
+//     the caller's restart note) and a Details fold (original name, build, raw failure). An installed row with no download
+//     source hides its re-download button. Rendering only; tabs/library.js owns data and requests. Not a live region.
 // ──────────────────────────────────────────────────────────────────────────────
 import { fillMore, moreHtml } from "../../details.js";
 import { t, tMsg } from "../../i18n.js";
@@ -24,12 +28,14 @@ const DOWNLOAD_ERROR_TEXT = {
   disk_full: "상태: 저장 공간 부족 — 공간을 비운 뒤 다시 시도하세요", // loc-key
   permission: "상태: 권한 없음 — 폴더 쓰기 권한을 확인하세요", // loc-key
 };
-// 상태 줄에 따로 보이지 않는 서버 원문 — 쉬는 줄의 첫 상태 글과 받는 동안의 일반 글(상태 칸의 "받는 중 42% …"와 같은 말)
+// 상태 줄에 따로 보이지 않는 서버 원문 — 쉬는 줄의 첫 상태 글과 받는 동안의 일반 글(상태 칸의 "받는 중 42% …"와 같은 말). 서버
+// Core/manager/download_jobs.py(BaseJob 첫 상태·_receive 시작 상태)와 같은 글이다(웹 계약 테스트가 대조)
 const QUIET_STATUS = new Set(["상태: 대기", "상태: 다운로드 중..."]);   // loc-ignore — 서버 원문 비교
 const KIB = 1024;
 const lastDetail = new Map();       // 줄 키 → 지금 '▸ 자세히'에 든 글의 서명 — 같으면 다시 채우지 않는다(펼침·글자 선택 유지)
 
-/** 줄 HTML — 이름·하는 일·상태는 비워 두고 부르는 쪽(setRowText)·paintRow가 textContent로 채운다. 고정 문구뿐. */
+/** 줄 HTML — 이름·하는 일·상태·안내는 비워 두고 부르는 쪽(setRowText)·paintRow가 textContent로 채운다. 고정 문구뿐. 두 버튼은 줄 이름을
+ *  설명으로 가리킨다(같은 [받기]가 줄마다 있다 — 화면 낭독기가 어느 줄의 버튼인지 읽게). */
 export function rowHtml(key) {
   return `
     <li class="lib-row" id="lib-row-${key}">
@@ -37,12 +43,13 @@ export function rowHtml(key) {
         <span class="lib-title" id="lib-title-${key}"></span>
         <span class="lib-state" id="lib-state-${key}"></span>
         <span class="spacer"></span>
-        <button type="button" id="lib-start-${key}">${t("받기")}</button>
-        <button type="button" id="lib-cancel-${key}" hidden>${t("취소")}</button>
+        <button type="button" id="lib-start-${key}" aria-describedby="lib-title-${key}">${t("받기")}</button>
+        <button type="button" id="lib-cancel-${key}" aria-describedby="lib-title-${key}" hidden>${t("취소")}</button>
       </div>
       <div class="lib-desc muted" id="lib-desc-${key}"></div>
       <progress id="lib-bar-${key}" class="lib-bar" max="100" value="0" aria-labelledby="lib-title-${key}" hidden></progress>
       <div class="lib-status" id="lib-status-${key}"></div>
+      <div class="lib-note muted" id="lib-note-${key}"></div>
       ${moreHtml(`lib-more-${key}`)}
     </li>`;
 }
@@ -103,8 +110,10 @@ function runningText(p) {
 /**
  * 줄을 페이로드(download_progress — key, running, done, error, error_code, tech, pct, received, total, speed_bps, eta_s,
  * status_text, disabled, available, installed, size_bytes)대로 그린다. opts:
- *   update   — 설치돼 있는데 새 버전이 있다(대화 엔진 줄 — /api/state.llama_update)
+ *   update   — 설치돼 있는데 새 버전이 있다(대화 엔진 줄 — /api/state.llama_update). 막 받기를 마친 줄(done)에는 쓰지 않는다 — 부르는 쪽이
+ *              /api/state를 다시 읽어 답이 오기 전의 옛 판정이라, "완료" 옆에 '새 버전 있음 [업데이트]'가 남고 포커스가 [업데이트]로 간다
  *   offHint  — 이 컴퓨터에서 받을 수 없는 줄(disabled)의 안내 한 줄(없으면 "이 컴퓨터에서는 받지 않습니다")
+ *   note     — 상태 줄 아래 흐린 안내 한 줄(대화 엔진을 새 빌드로 바꾼 뒤의 다시 시작 안내). 받는 동안·실패한 줄은 쓰지 않는다
  *   detail   — '▸ 자세히' 글 줄(원래 이름·빌드 번호 등). 받을 수 없는 까닭(서버 상태 글)·실패 원문(tech)은 여기서 더한다.
  */
 export function paintRow(key, payload, opts = {}) {
@@ -116,11 +125,12 @@ export function paintRow(key, payload, opts = {}) {
   const off = Boolean(p.disabled) && !running;              // 이 컴퓨터에서 받을 수 없는 항목(OS·NVIDIA 조건)
   const pending = p.available === false && !running;        // 받을 파일이 아직 올라오지 않은 항목
   const installed = p.installed === true;
-  const update = installed && !running && !failed && Boolean(opts.update);
+  const update = installed && !running && !failed && !p.done && Boolean(opts.update);
   const size = sizeText(p.size_bytes);
-  // 설치돼 있으면 받을 곳이 아직 없어도(직접 넣은 모델 폴더) '설치됨' — [다시 받기]는 받을 곳이 생길 때까지 꺼 둔다
+  // 설치돼 있으면 받을 곳이 아직 없어도(직접 넣은 모델·말투) '설치됨' — 그때 [다시 받기]는 숨긴다(누를 수 없는 흐린 버튼을 까닭 없이 두지 않는다)
   const kind = running ? "running" : failed ? "failed" : off ? "off"
     : update ? "update" : installed ? "installed" : pending ? "pending" : "missing";
+  const noSource = kind === "installed" && pending;
   row.dataset.state = kind;
 
   let state;
@@ -143,6 +153,11 @@ export function paintRow(key, payload, opts = {}) {
   setText(status, line);
   status.className = kind === "failed" ? "lib-status log-error" : (p.done && kind !== "running" && kind !== "off" ? "lib-status log-success" : "lib-status");
 
+  // 안내 줄 — 다시 받기·업데이트가 실패해도 받아 둔 것(installed — 실패 뒤 서버가 다시 본 값)은 그대로 쓸 수 있다는 것, 아니면 부르는 쪽 안내
+  const note = kind === "failed" ? (installed ? t("이전에 받은 것은 그대로 있어 계속 쓸 수 있습니다") : "")
+    : (kind === "running" ? "" : (opts.note || ""));
+  setText(document.getElementById(`lib-note-${key}`), note);
+
   // 버튼 짝 — 받는 동안만 [취소]. 포커스를 든 버튼이 숨으면 짝으로 옮긴다
   const start = document.getElementById(`lib-start-${key}`);
   const cancel = document.getElementById(`lib-cancel-${key}`);
@@ -155,12 +170,12 @@ export function paintRow(key, payload, opts = {}) {
   start.disabled = kind === "off" || pending;               // 처음부터 받을 수 없는 줄 — 포커스를 든 채 바뀌는 일은 없다
   const hadStart = document.activeElement === start;
   const hadCancel = document.activeElement === cancel;
-  start.hidden = running;
+  start.hidden = running || noSource;                       // 받을 곳 없이 설치된 줄은 버튼 없이 '설치됨'만(받을 곳은 바뀌지 않는다 — 받는 중일 수 없다)
   cancel.hidden = !running;
   if (running && hadStart) cancel.focus();
   else if (!running && hadCancel) start.focus();
 
-  // 진행 막대 — 받는 동안만. 전체 크기를 모르면(목록 조회·압축 풀기) 값 없는 막대(움직이는 모양)
+  // 진행 막대 — 받는 동안만. 전체 크기를 모르면(목록 조회·압축 풀기) 값 없는 막대(:indeterminate — style.css가 흐르는 띠로, 움직임 줄이기면 멈춘 빗금)
   const bar = document.getElementById(`lib-bar-${key}`);
   bar.hidden = !running;
   if (running && Number(p.total) > 0) bar.value = Math.max(0, Math.min(100, Number(p.pct) || 0));

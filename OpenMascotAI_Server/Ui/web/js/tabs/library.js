@@ -3,22 +3,29 @@
 // 다운로드 탭(스펙 2026-10-13 control-panel-ui §4-3 — 예전 '라이브러리', 탭 id·DOM id는 그대로) — 하위 탭 셋 "필수 파일 · 대화 모델 ·
 // 캐릭터 말투(LoRA)"(세그먼트 버튼, aria-pressed). 줄 그리기는 tabs/library/rows.js(쉬운 상태 칸·버튼 짝·받는 동안만 진행 막대·'▸ 자세히'),
 // 이름·하는 일·원래 이름 표는 tabs/library/catalog.js와 홈과 같은 js/essentials.js. 이 파일은 자료와 요청만 맡는다:
-//   · 진행 상황은 서버가 소유한다 — /api/state.downloads(부팅 스냅샷)와 ws download_progress를 줄에 그대로 넘긴다.
+//   · 진행 상황은 서버가 소유한다 — /api/state.downloads(부팅 스냅샷)와 ws download_progress를 줄에 그대로 넘긴다. ws가 열릴 때마다(js/ws.js
+//     로컬 "open") /api/state를 다시 읽어 줄을 맞춘다 — 끊긴 동안이나 부팅 때 읽은 뒤 연결되기까지의 틈에 놓친 메시지가 있을 수 있다(첫 연결은
+//     그 틈에 받는 중이던 줄이 있을 때만). 요청을 보낸 뒤 진행 메시지를 받은 줄은 그 메시지가 더 새것이라 그대로 둔다.
 //   · 대화 엔진 두 줄은 /api/state의 설치 빌드(llama_installed_builds)·새 버전(llama_update — 관리 서버 기동 점검이 찾은 최신 빌드와
 //     비교한 '새 버전 있음 [업데이트]', 로그 경고 줄은 고급 '기록·진단'에 그대로)·NVIDIA 판정(cuda_item)을 함께 본다. 설치가 끝나면 /api/state를
-//     다시 읽어 맞추고, 기동 점검이 아직이면(checked false) 이 탭을 열 때 다시 읽는다(20초에 한 번까지 — 늦게 온 옛 응답은 버린다).
-//   · 대화 모델 하위 탭 맨 위에 이 컴퓨터의 그래픽카드 메모리(/api/state.gpu·ws gpu — 목록 구성이 같으면 다시 그리지 않는다). 받을 수 있는
-//     대화 모델·캐릭터 말투가 아직 없으면 그 하위 탭에 길 안내(직접 구한 모델 넣기·외부 서비스 — 설명서 링크).
+//     다시 읽어 맞추고(답이 오기 전에는 '새 버전 있음'을 보이지 않는다 — rows.js), 이미 있던 설치본이 새 빌드로 바뀌었으면 그 줄에 다시 시작
+//     안내 한 줄. 기동 점검이 아직이거나(checked false) 지난 다시 읽기가 실패했으면 이 탭을 열 때 다시 읽고(20초에 한 번까지 — 부팅 때 읽은 것은
+//     세지 않는다), 탭이 그대로 보이면 10초 뒤 한 번 더 읽는다. 늦게 온 옛 응답은 버린다.
+//   · 대화 모델 하위 탭 맨 위에 이 컴퓨터의 그래픽카드 메모리(/api/state.gpu·ws gpu — 목록 구성이 같으면 다시 그리지 않고, 조회가 한두 번
+//     실패해도 마지막 정상 목록을 둔다). 받을 수 있는 대화 모델·캐릭터 말투가 아직 없으면 그 하위 탭에 길 안내(직접 구한 모델 넣기·외부 서비스 —
+//     설명서 링크).
 //   · 캐릭터 말투(LoRA) 줄은 /api/state.lora_items(서버 등록부)로 캐릭터별로 묶어 그린다 — 줄 이름은 짝이 되는 대화 모델 이름("Gemma4 31B용"),
-//     저장 위치·파일 이름 규칙(서버 tooltip)은 그 줄의 '▸ 자세히'.
+//     확인 창·알림에서는 캐릭터 이름까지("루시아(Gemma4 31B용)"), 저장 위치·파일 이름 규칙(서버 tooltip)은 그 줄의 '▸ 자세히'.
 //   · [받기]/[다시 받기]/[업데이트]/[다시 시도]는 POST /api/downloads/{key}/start, [취소]는 받은 양이 있으면 먼저 묻고(취소하면 받던 파일이 지워질 수
 //     있다) POST …/cancel, [전부 받기]는 POST /api/downloads/essentials. 요청이 도는 동안 누른 버튼은 공용 js/busy.js로
-//     바쁨(aria-disabled — 포커스 유지, 바쁜 동안의 누름은 무시한다).
+//     바쁨(aria-disabled — 포커스 유지, 바쁜 동안의 누름은 무시한다). [전부 받기]는 필수 파일 줄이 하나라도 받는 중인 동안에도 바쁨이다.
 // 모듈 계약: init(state)만 — 설정과 무관해 applyConfig/collectConfig는 두지 않는다.
 // EN: Downloads tab — three sub-tabs (essential files, chat models, character styles). Rows are drawn by tabs/library/rows.js from
-//     the server-owned progress (/api/state.downloads + ws download_progress); the chat-engine rows also show "update available"
-//     from the startup check's latest build. The chat-model sub-tab shows this PC's graphics memory and a way forward when nothing
-//     can be downloaded yet. Busy buttons use the shared js/busy.js (aria-disabled, focus stays). main.js calls init(state) only.
+//     the server-owned progress (/api/state.downloads + ws download_progress, re-synced from /api/state whenever the socket opens);
+//     the chat-engine rows also show "update available" from the startup check's latest build and a restart note after an update.
+//     The chat-model sub-tab shows this PC's graphics memory and a way forward when nothing can be downloaded yet. Busy buttons use
+//     the shared js/busy.js (aria-disabled, focus stays); "Download all" stays busy while any essential row downloads.
+//     main.js calls init(state) only.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { isBusy, setBusy } from "../busy.js";
@@ -36,6 +43,7 @@ import { paintRow, rowHtml, setRowText, sizeText } from "./library/rows.js";
 // 필수 파일 7줄·대화 모델 5줄 — 서버 등록부(build_essential_registry·build_default_registry)와 같은 순서(tests/manager/test_registry.py가 대조)
 const ESSENTIAL_KEYS = ["LlamaCpp", "LlamaCppCuda", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker"];
 const QAT_KEYS = ["Gemma4_e2b", "Gemma4_e4b", "Gemma4_12b", "Gemma4_26b_a4b", "Gemma4_31b"];
+const ENGINE_KEYS = ["LlamaCpp", "LlamaCppCuda"];   // 대화 엔진 두 줄 — 설치 빌드·새 버전을 /api/state에서 본다
 
 // 하위 탭 이름 — 버튼 id(lib-subtab-<name>)·화면 id(lib-view-<name>) 접미와 같다
 const SUBTABS = ["essential", "qat", "lora"];
@@ -43,13 +51,24 @@ const SUBTABS = ["essential", "qat", "lora"];
 // /api/state.lora_items — {key, character, file, model, tooltip, …} 목록(서버 등록부 순서). 키는 rowHtml의 id 속성(innerHTML)에
 // 들어가므로 영숫자·밑줄만 통과시킨다 — 그리기와 조회가 늘 같은 id를 보게.
 const LORA_KEY_RE = /^[A-Za-z0-9_]+$/;
-const STATE_RETRY_MS = 20_000;  // 기동 점검(대화 엔진 새 버전)이 아직일 때 이 탭을 열며 /api/state를 다시 읽는 최소 간격
+const STATE_RETRY_MS = 20_000;    // 기동 점검(대화 엔진 새 버전)이 아직이거나 지난 다시 읽기가 실패했을 때 이 탭을 열며 /api/state를 다시 읽는 최소 간격
+const STATE_RECHECK_MS = 10_000;  // 그런 채 탭이 그대로 보이면 한 번 더 읽기까지
+const PC_FAIL_TICKS = 3;          // 그래픽카드 조회가 이만큼 잇달아 실패해야 마지막 정상 목록 대신 실패 안내를 그린다(ws gpu는 1초마다 — 한 번 실패에 깜박이지 않게)
 
 const rowState = new Map();     // 줄 키 → 마지막 download_progress 페이로드([취소] 확인의 받은 양·다시 그리기)
+const rowSeen = new Map();      // 줄 키 → 그 줄의 마지막 download_progress를 받았을 때의 progressSeq — 다시 읽은 /api/state가 더 새 메시지를 덮지 않게
+const restartNote = new Set();  // 이미 있던 설치본을 새 빌드로 바꾼 대화 엔진 줄 — 다시 시작 안내(그 줄을 다시 받기 시작하면 지운다)
+let progressSeq = 0;            // 지금까지 받은 download_progress 수
 let state = {};                 // 마지막 /api/state(부팅·다시 읽기) — 대화 엔진 줄의 빌드·새 버전·NVIDIA 판정, 캐릭터 말투 목록
 let stateSeq = 0;               // /api/state 다시 읽기 순번 — 늦게 온 옛 응답은 버린다
-let stateReadAt = 0;            // /api/state를 마지막으로 읽은 때(ms — 부팅 포함)
+let stateReadAt = 0;            // /api/state를 마지막으로 다시 읽은 때(ms) — 부팅 때 읽은 것은 세지 않는다(0)
+let stateStale = false;         // 지난 다시 읽기가 실패했다 — 다음에 이 탭을 열 때 다시 읽는다
+let recheckTimer = null;        // 탭을 연 뒤 한 번 더 읽는 타이머
+let socketOpened = false;       // ws가 한 번이라도 열렸는가 — 첫 연결과 재연결을 가른다
+let allRequesting = false;      // [전부 받기] 요청이 도는 중
 let pcSig = null;               // 그래픽카드 메모리 줄에 지금 그려진 목록의 서명 — 같으면 다시 그리지 않는다
+let pcListed = false;           // 그래픽카드 메모리 줄에 지금 정상 목록이 그려져 있는가
+let pcFails = 0;                // 그래픽카드 조회가 잇달아 실패한 수
 
 /** 기록·진단 탭 서버 기록 창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
@@ -131,8 +150,7 @@ export function init(s) {
   for (const item of lora) setRowText(item.key, t("{0}용", modelName(item.model)));
   document.getElementById("lib-model-doc").href = pageUrl("llm", language());   // 설명서 '대화 모델' — 모델 폴더에 직접 넣는 법·외부 서비스
 
-  // 첫 상태 — /api/state.downloads 스냅샷(Core/manager/downloads.snapshot)
-  stateReadAt = Date.now();
+  // 첫 상태 — /api/state.downloads 스냅샷(Core/manager/downloads.snapshot). 부팅 때 읽은 것은 다시 읽기 간격에 세지 않는다(stateReadAt 0)
   const downloads = state.downloads || {};
   for (const key of allRowKeys()) {
     rowState.set(key, downloads[key] || {});
@@ -140,6 +158,7 @@ export function init(s) {
     wireRow(key);
   }
   paintHints();
+  paintDownloadAll();
   renderPcMemory(state.gpu);
   document.getElementById("lib-download-all").addEventListener("click", onDownloadAll);
   for (const name of SUBTABS) {
@@ -147,10 +166,10 @@ export function init(s) {
   }
   on("download_progress", onDownloadProgress);
   on("gpu", renderPcMemory);          // 1초마다 — 목록 구성이 바뀐 틱에만 다시 그린다
-  // 기동 점검(대화 엔진 새 버전)이 아직이었으면 이 탭을 열 때 다시 읽는다 — 패널이 점검보다 먼저 떴을 수 있다
+  on("open", onSocketOpen);           // 처음 연결·재연결 — 놓친 진행 메시지를 /api/state로 맞춘다
+  // 기동 점검(대화 엔진 새 버전)이 아직이었거나 지난 다시 읽기가 실패했으면 이 탭을 열 때 다시 읽는다 — 패널이 점검보다 먼저 떴을 수 있다
   window.addEventListener("oma:tab-shown", (e) => {
-    const checked = Boolean(state.llama_update && state.llama_update.checked);
-    if (e.detail && e.detail.tab === "library" && !checked && Date.now() - stateReadAt > STATE_RETRY_MS) refreshState();
+    if (e.detail && e.detail.tab === "library") onTabShown();
   });
 }
 
@@ -167,14 +186,21 @@ function repaint(key) {
 
 /** 줄 종류별 paintRow 덧붙임 — '▸ 자세히' 글 줄과 받을 수 없을 때의 안내. */
 function rowExtras(key) {
-  if (key === "LlamaCpp" || key === "LlamaCppCuda") return engineExtras(key);
+  if (ENGINE_KEYS.includes(key)) return engineExtras(key);
   const item = loraItems(state).find((x) => x.key === key);
   if (item) return { detail: item.tooltip ? [tMsg(item, "tooltip")] : [] };
   return { detail: ORIGINAL_NAMES[key] ? [t("원래 이름: {0}", ORIGINAL_NAMES[key])] : [] };
 }
 
+/** 대화 엔진 줄의 설치 빌드(s — /api/state: llama_installed_builds의 NVIDIA 쪽 cuda, 아니면 vulkan·옛 llama_installed_build). 없으면 "". */
+function installedBuild(s, key) {
+  const builds = (s && s.llama_installed_builds) || {};
+  const build = key === "LlamaCppCuda" ? builds.cuda : (builds.vulkan || (s && s.llama_installed_build));
+  return typeof build === "string" ? build : "";
+}
+
 /** 대화 엔진 두 줄 — '새 버전 있음'(서버 llama_update — 설치 빌드가 기동 점검의 최신 빌드보다 낮다), 원래 이름(NVIDIA 쪽은 받을 판 13.x 또는
- *  설치된 판)·설치된 빌드·가장 새 빌드, NVIDIA 쪽을 받을 수 없을 때의 안내. */
+ *  설치된 판)·설치된 빌드·가장 새 빌드, NVIDIA 쪽을 받을 수 없을 때의 안내, 새 빌드로 바꾼 뒤(받기를 마친 동안)의 다시 시작 안내. */
 function engineExtras(key) {
   const builds = state.llama_installed_builds || {};
   const upd = state.llama_update || {};
@@ -182,11 +208,20 @@ function engineExtras(key) {
   const item = state.cuda_item || {};
   const version = cuda ? (builds.cuda_version || item.version || "") : "";
   const detail = [t("원래 이름: {0}", cuda && version ? `llama.cpp (CUDA ${version})` : ORIGINAL_NAMES[key])];
-  const installed = cuda ? builds.cuda : (builds.vulkan || state.llama_installed_build);
+  const installed = installedBuild(state, key);
   if (installed) detail.push(t("설치된 빌드: {0}", installed));
   if (installed && upd.latest) detail.push(t("가장 새 빌드: {0}", upd.latest));
-  return { update: Boolean(cuda ? upd.cuda : upd.vulkan), detail,
-           offHint: cuda ? t("NVIDIA 그래픽카드와 새 드라이버가 있어야 받을 수 있습니다") : "" };
+  const done = Boolean((rowState.get(key) || {}).done);
+  return { update: Boolean(cuda ? upd.cuda : upd.vulkan), detail, offHint: cuda ? cudaOffHint() : "",
+           note: restartNote.has(key) && done ? t("서버가 켜져 있으면 다시 시작해야 새 버전을 씁니다") : "" };
+}
+
+/** NVIDIA 쪽 줄을 받을 수 없을 때의 안내 — Windows가 아니면(/api/state.platform) Windows에서만 받는다는 것과 이 컴퓨터가 쓰는 줄, 아니면
+ *  그래픽카드·드라이버 조건. 서버 사유 원문은 '▸ 자세히'(rows.js). */
+function cudaOffHint() {
+  return typeof state.platform === "string" && state.platform && state.platform !== "Windows"
+    ? t("Windows에서만 받을 수 있습니다 — 이 컴퓨터는 위의 대화 엔진으로 대화합니다")
+    : t("NVIDIA 그래픽카드와 새 드라이버가 있어야 받을 수 있습니다");
 }
 
 /** 받을 수 있는 대화 모델·캐릭터 말투가 하나도 없으면(모두 올라오기 전) 그 하위 탭에 길 안내를 보인다. */
@@ -202,50 +237,115 @@ function gbText(mb) {
   return `${Math.abs(gb - Math.round(gb)) < 0.05 ? Math.round(gb) : gb.toFixed(1)}GB`;
 }
 
-/** 대화 모델 하위 탭 맨 위 "이 컴퓨터의 그래픽카드 메모리:" 줄 — 카드마다 이름(드라이버 값 — data-user-text·textContent)과 용량, 내장 그래픽은
- *  "(내장)", 내장이 아닌 카드가 둘 이상이면 합계. 목록이 비면 까닭과 할 일. ws gpu는 1초마다 오므로 구성이 같으면 다시 그리지 않는다. */
+/** 대화 모델 하위 탭 맨 위 "이 컴퓨터의 그래픽카드 메모리:" 줄 — 카드마다 이름(드라이버 값 — data-user-text·textContent)과 용량. 내장이 아닌
+ *  카드를 먼저, 그런 카드가 둘 이상이면 그 합계, 내장 그래픽은 맨 뒤에 "(내장)"으로(합계는 내장 앞 — 내장은 합계에 들지 않는다). 목록이 비면
+ *  까닭과 할 일 — 조회 실패(error)는 PC_FAIL_TICKS번 잇달아 실패할 때까지 그려 둔 정상 목록을 둔다. ws gpu는 1초마다 오므로 구성이 같으면
+ *  다시 그리지 않는다. */
 function renderPcMemory(payload) {
   const box = document.getElementById("lib-pc-mem");
   if (!box) return;
   const list = (payload && Array.isArray(payload.list)) ? payload.list : [];
   const error = Boolean(payload && payload.error);
+  pcFails = !list.length && error ? pcFails + 1 : 0;
+  if (pcFails && pcFails < PC_FAIL_TICKS && pcListed) return;     // 한두 번 실패로는 그려 둔 정상 목록을 바꾸지 않는다
   const sig = listSignature(list) + (list.length ? "" : (error ? "|error" : "|none"));
   if (sig === pcSig) return;
   pcSig = sig;
+  pcListed = list.length > 0;
   box.replaceChildren();
   if (!list.length) {
     box.textContent = error ? t("그래픽카드 정보를 읽지 못했습니다 — 그래픽 드라이버를 확인하세요")
       : t("그래픽카드를 찾지 못했습니다 — 대화 모델 탭에서 외부 서비스를 쓸 수 있습니다");
     return;
   }
-  list.forEach((g, i) => {
-    if (i) box.append(" · ");
+  const parts = [];
+  const card = (g) => {
     const name = document.createElement("span");
     name.dataset.userText = "";          // 그래픽카드 이름은 드라이버 값 — 기본 화면 글 검사에서 뺀다(스펙 §9-1)
     name.textContent = String(g.gpu_name || "");
-    box.append(name, ` ${gbText(g.gpu_total)}` + (g.integrated ? ` ${t("(내장)")}` : ""));
-  });
+    parts.push([name, ` ${gbText(g.gpu_total)}` + (g.integrated ? ` ${t("(내장)")}` : "")]);
+  };
   const dedicated = list.filter((g) => !g.integrated);
+  dedicated.forEach(card);
   if (dedicated.length > 1) {
-    box.append(" · " + t("합계 {0}", gbText(dedicated.reduce((sum, g) => sum + (Number(g.gpu_total) || 0), 0))));
+    parts.push([t("합계 {0}", gbText(dedicated.reduce((sum, g) => sum + (Number(g.gpu_total) || 0), 0)))]);
   }
+  list.filter((g) => g.integrated).forEach(card);
+  parts.forEach((nodes, i) => {
+    if (i) box.append(" · ");
+    box.append(...nodes);
+  });
 }
 
-/** GET /api/state를 다시 읽어 대화 엔진 줄(설치 빌드·새 버전)을 맞춘다 — 설치가 끝난 뒤, 기동 점검이 아직이던 채 이 탭을 열 때.
- *  늦게 온 옛 응답은 버린다. 실패는 서버 기록에만(다음에 탭을 열 때 다시 읽는다). */
+// ── /api/state 다시 읽기 ─────────────────────────────────────────────────────
+/** 이 탭이 열렸다 — 기동 점검이 아직이거나 지난 다시 읽기가 실패했으면 /api/state를 다시 읽는다(20초에 한 번까지 — 부팅 때 읽은 것은 세지
+ *  않는다). 그런 채 탭이 그대로 보이면 10초 뒤 한 번 더 읽는다(탭을 연 직후에 점검이 끝나도 '새 버전 있음'이 보이게). */
+function onTabShown() {
+  if (!needsReread()) return;
+  if (Date.now() - stateReadAt > STATE_RETRY_MS) refreshState();
+  clearTimeout(recheckTimer);
+  recheckTimer = setTimeout(() => {
+    recheckTimer = null;
+    if (needsReread() && libraryShown() && !document.hidden) refreshState();
+  }, STATE_RECHECK_MS);
+}
+
+/** /api/state를 다시 읽어야 하는가 — 기동 점검이 아직이거나(llama_update.checked false) 지난 다시 읽기가 실패했다. */
+function needsReread() {
+  const checked = Boolean(state.llama_update && state.llama_update.checked);
+  return !checked || stateStale;
+}
+
+/** 다운로드 탭이 지금 보이는가(사이드바 활성 탭). */
+function libraryShown() {
+  const section = document.getElementById("tab-library");
+  return Boolean(section && section.classList.contains("active"));
+}
+
+/** ws가 열렸다(js/ws.js 로컬 "open" — 처음 연결·재연결). 끊긴 동안이나 부팅 때 /api/state를 읽은 뒤 연결되기까지의 틈에 놓친 download_progress가
+ *  있을 수 있어 /api/state를 다시 읽어 줄을 맞춘다 — 첫 연결은 그 틈에 받는 중이던 줄이 있을 때만(끝났다는 메시지를 놓쳤을 수 있다), 재연결은 늘. */
+function onSocketOpen() {
+  const first = !socketOpened;
+  socketOpened = true;
+  if (first && !allRowKeys().some((key) => (rowState.get(key) || {}).running)) return;
+  refreshState();
+}
+
+/** GET /api/state를 다시 읽어 줄을 맞춘다 — ws가 열릴 때(놓친 진행 메시지), 대화 엔진 설치가 끝난 뒤(설치 빌드·새 버전), 기동 점검이 아직이던 채
+ *  이 탭을 열 때. 다운로드 줄은 요청을 보낸 뒤 진행 메시지를 받지 않은 줄에만 서버 스냅샷을 넣는다(받은 줄은 그 메시지가 더 새것이다). 이미 있던
+ *  대화 엔진 설치본이 새 빌드로 바뀌었으면 그 줄에 다시 시작 안내. 늦게 온 옛 응답은 버린다. 실패는 서버 기록에만 남기고, 다음에 이 탭을 열 때
+ *  다시 읽는다(간격 제한을 되돌린다). */
 async function refreshState() {
   const seq = ++stateSeq;
+  const since = progressSeq;
   stateReadAt = Date.now();
   let fresh;
   try {
     fresh = await api.get("/api/state");
   } catch (err) {
+    if (seq === stateSeq) {
+      stateReadAt = 0;
+      stateStale = true;
+    }
     appendLog({ channel: "system", css: "log-error", message: t("다운로드 탭: 설치 상태를 다시 읽지 못했습니다 — {0}", tErr(err)) });
     return;
   }
   if (seq !== stateSeq || !fresh) return;
+  stateStale = false;
+  for (const key of ENGINE_KEYS) {
+    const before = installedBuild(state, key);
+    const after = installedBuild(fresh, key);
+    if (before && after && before !== after) restartNote.add(key);
+  }
   state = { ...state, ...fresh, lora_items: state.lora_items };   // 줄 목록(캐릭터 말투)은 부팅 때 그린 그대로
-  for (const key of ["LlamaCpp", "LlamaCppCuda"]) repaint(key);
+  const rows = (fresh.downloads && typeof fresh.downloads === "object") ? fresh.downloads : {};
+  for (const key of allRowKeys()) {
+    const p = rows[key];
+    if (p && typeof p === "object" && (rowSeen.get(key) || 0) <= since) rowState.set(key, p);
+    repaint(key);
+  }
+  paintHints();
+  paintDownloadAll();
 }
 
 // ── 버튼 ─────────────────────────────────────────────────────────────────────
@@ -283,22 +383,33 @@ function wireRow(key) {
   });
 }
 
-/** 줄 이름(화면에 보이는 그대로 — 확인 창·알림용). */
+/** 줄 이름(확인 창·알림용) — 화면에 보이는 그대로. 캐릭터 말투 줄은 묶음 제목(캐릭터 이름)이 줄 밖에 있어 캐릭터 이름까지 붙인다
+ *  ("루시아(Gemma4 31B용)" — 줄에 보이는 이름 "Gemma4 31B용"만으로는 어느 캐릭터인지 모른다). */
 function rowTitle(key) {
+  const item = loraItems(state).find((x) => x.key === key);
+  if (item && typeof item.character === "string" && item.character) return t("{0}({1}용)", item.character, modelName(item.model));
   return (document.getElementById(`lib-title-${key}`) || {}).textContent || key;
 }
 
-/** [전부 받기] — POST /api/downloads/essentials(서버가 빠진 필수 파일을 차례로 받는다). */
+/** [전부 받기] 바쁨 — 요청이 도는 동안과 필수 파일 줄이 하나라도 받는 중인 동안(일괄 받기가 도는 동안 다시 눌러 같은 일을 겹쳐 시키지 않게). */
+function paintDownloadAll() {
+  const btn = document.getElementById("lib-download-all");
+  setBusy(btn, allRequesting || ESSENTIAL_KEYS.some((key) => (rowState.get(key) || {}).running));
+}
+
+/** [전부 받기] — POST /api/downloads/essentials(서버가 빠진 필수 파일을 차례로 받는다). 바쁜 동안의 누름은 무시한다. */
 async function onDownloadAll() {
   const btn = document.getElementById("lib-download-all");
   if (isBusy(btn)) return;
-  setBusy(btn, true);
+  allRequesting = true;
+  paintDownloadAll();
   try {
     await api.post("/api/downloads/essentials");
   } catch (err) {
     log(t("필수 파일을 한꺼번에 받지 못했습니다: {0}", tErr(err)), "log-error");
   } finally {
-    setBusy(btn, false);
+    allRequesting = false;
+    paintDownloadAll();
   }
 }
 
@@ -315,13 +426,16 @@ function switchSubtab(which) {
 }
 
 // ── ws "download_progress" ──────────────────────────────────────────────────
-/** ws "download_progress" — 줄 상태 반영, 대화 엔진 설치가 끝났으면 /api/state를 다시 읽어 빌드를 맞춘다. */
+/** ws "download_progress" — 줄 상태 반영([전부 받기] 바쁨 포함), 대화 엔진 설치가 끝났으면 /api/state를 다시 읽어 빌드를 맞춘다. */
 function onDownloadProgress(payload) {
   if (!payload || !payload.key || !rowState.has(payload.key)) return;   // 이 탭이 그리지 않는 줄(예: 정확한 음성 인식 모델)
   const before = rowState.get(payload.key) || {};
   rowState.set(payload.key, payload);
+  rowSeen.set(payload.key, ++progressSeq);
+  if (payload.running && !before.running) restartNote.delete(payload.key);   // 다시 받기 시작 — 다시 시작 안내는 끝난 뒤 다시 판정한다
   repaint(payload.key);
   if (before.available !== payload.available) paintHints();
+  if (Boolean(before.running) !== Boolean(payload.running) && ESSENTIAL_KEYS.includes(payload.key)) paintDownloadAll();
   // 대화 엔진 줄이 받기를 마쳤다 — 설치된 빌드는 파일을 다시 훑어야 알 수 있어 /api/state를 다시 읽는다
-  if ((payload.key === "LlamaCpp" || payload.key === "LlamaCppCuda") && before.running && !payload.running) refreshState();
+  if (ENGINE_KEYS.includes(payload.key) && before.running && !payload.running) refreshState();
 }
