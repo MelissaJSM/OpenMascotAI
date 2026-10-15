@@ -96,7 +96,7 @@ def load_changes(row: dict):
     lora = data["LORA_PATH"].strip()
     if lora and not os.path.isfile(lora):
         data.pop("LORA_PATH")
-        warnings.append(ui_fields("msg", "LoRA 파일이 없어 LoRA 설정은 그대로 둡니다 — {0}", lora))
+        warnings.append(ui_fields("msg", "캐릭터 말투(LoRA) 파일이 없어 캐릭터 말투는 그대로 둡니다 — {0}", lora))
     kept = {}
     for key, item in data["TTS_REF_AUDIO_OVERRIDES"].items():
         errors, notes = config_service.validate_ref_audio({key: item})

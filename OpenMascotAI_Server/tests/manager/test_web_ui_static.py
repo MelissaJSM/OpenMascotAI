@@ -4067,3 +4067,45 @@ def test_concept_generation_flow_speaks_plainly_and_offers_to_pause_the_server()
     for old in ("토큰", "API 모드:", "모델 로드 중", "외부 API 호출", "서버 구동 중에는", 't("실패: {0}"'):
         assert old not in ch, f"character.js에 옛 문구 {old!r}"
     assert "tabs/character.js([컨셉 만들기]·[서버 잠시 멈추기])" in _read("busy.js"), "busy.js 머리 주석의 부르는 곳"
+
+
+def test_saved_character_profiles_card_follows_the_glossary_and_keeps_focus():
+    """'저장해 둔 캐릭터(프로필)' 카드(스펙 2026-10-13 control-panel-ui §4-5, 3b 후속) — 제목, 열 이름은 용어 사전대로(참조 음성 → 목소리,
+    LoRA → 캐릭터 말투(LoRA)), 말투 칸은 lora_names.js 이름(받은 것은 캐릭터 이름 — 원래 경로는 풍선), 사용자 데이터 칸(이름·캐릭터 이름·컨셉·
+    말투 이름)은 data-user-text. 목록은 탭을 열 때 다시 읽고(요청 번호로 늦은 응답은 버린다) 내용이 같으면 다시 그리지 않으며(서명), 다시
+    그려도 포커스는 그 자리 행의 버튼(js/row_focus.js — 없으면 카드 제목)으로. 못 읽으면 쉬운 한 줄과 '▸ 자세히'(서버 사유) — 요청 원문
+    ("POST … → 500")은 기본 화면에 내지 않는다(reasonOf). 누른 버튼은 바쁨 표시(js/busy.js — disabled가 아니다)."""
+    pf = _read("tabs/character/profiles.js")
+    card = _fn_body(pf, "export function cardHtml(")
+    for needle in ('<h3 id="ch-profiles-title">${t("저장해 둔 캐릭터(프로필)")}</h3>', 'moreHtml("ch-profile-more")',
+                   't("캐릭터 이름·컨셉·컨셉 재료·내 이름·캐릭터 목소리·캐릭터 말투(LoRA)를 캐릭터마다 이름 붙여 저장해 두고 골라 씁니다. '
+                   '저장은 지금 적용된 설정으로 합니다.")'):
+        assert needle in card, f"cardHtml: {needle} 누락"
+    render = _fn_body(pf, "function renderList(")
+    assert '[t("이름"), t("캐릭터 이름"), t("컨셉"), t("목소리"), t("캐릭터 말투(LoRA)"), t("저장 시각"), t("작업")]' in render
+    for needle in ("if (sig === listSig) return;", "const mark = rememberFocus(list);", 'name.dataset.userText = "";',
+                   'cell(p.character_name || "—", p.character_name || "", true);', 'cell(loraLabel(p.lora_path) || "—", p.lora_path || "", true);',
+                   't("감정 {0}개 바꿈", refs)', 'load.dataset.act = "load";', 'del.dataset.act = "delete";', "tr.dataset.row = String(p.name);"):
+        assert needle in render, f"renderList: {needle} 누락"
+    assert render.count('restoreFocus(list, mark, document.getElementById("ch-profiles-title"));') == 2, \
+        "빈 목록·표 두 갈래 모두 포커스를 돌려준다(없으면 카드 제목)"
+    refresh = _fn_body(pf, "async function refresh(")
+    assert refresh.index("const seq = ++listSeq;") < refresh.index('api.get("/api/character-profiles")')
+    assert refresh.count("if (seq !== listSeq) return;") == 2, "늦게 온 성공·실패 응답 모두 버린다"
+    assert 'fillMore("ch-profile-more", [reasonOf(err)])' in refresh and 'fillMore("ch-profile-more", [])' in refresh
+    init = _fn_body(pf, "export function init(")
+    assert '"oma:tab-shown"' in init and 'e.detail.tab === "character"' in init, "탭을 열 때 다시 읽는다"
+    busy = _fn_body(pf, "async function withBusy(")
+    assert "setBusy(button, true);" in busy and "setBusy(button, false);" in busy and ".disabled" not in busy
+    for needle in ('t("프로필 저장 실패: {0}", reasonOf(err))', 't("프로필 저장 실패: {0}", reasonOf(err2))',
+                   't("프로필 불러오기 실패: {0}", reasonOf(err))', 't("프로필 삭제 실패: {0}", reasonOf(err))'):
+        assert needle in pf, f"profiles.js: {needle} 누락 — 사유는 reasonOf(요청 원문 대신 일반 문장)"
+    for old in ("참조 음성", '"LoRA"', "LoRA를", "baseName(", "메인 서버", "설정을 DB에", 't("캐릭터 프로필")', "b.disabled = true"):
+        assert old not in pf, f"profiles.js에 옛 문구·방식 {old!r}"
+    rf = _read("row_focus.js")
+    assert "import " not in rf, "row_focus.js는 아무것도 import하지 않는다"
+    for needle in ("export function rememberFocus(", "export function restoreFocus(", 'el.closest("tr[data-row]")',
+                   "if (now && now !== document.body && document.contains(now)) return;", 'tr.querySelectorAll("button[data-act]")',
+                   "buttons.find((b) => b.dataset.act === act && usable(b)) || buttons.find(usable)"):
+        assert needle in rf, f"row_focus.js: {needle} 누락"
+    assert "tabs/character/profiles.js('저장해 둔 캐릭터' 표의 캐릭터 말투 칸)" in _read("lora_names.js"), "lora_names.js 부르는 곳"

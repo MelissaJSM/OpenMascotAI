@@ -29,8 +29,9 @@ def _error(status: int, code: str, problems: list) -> JSONResponse:
 
 
 def _db_error() -> JSONResponse:
-    """DB를 열 수 없을 때(503) — 모니터링 탭 DB 카드가 같은 사유를 따로 보인다."""
-    return _error(503, "db_error", [ui_fields("msg", "DB를 열 수 없어 프로필을 다루지 못했습니다")])
+    """DB를 열 수 없을 때(503) — 홈의 데이터 파일 카드가 같은 사유를 따로 보인다. 문구는 기본 화면(캐릭터 탭 '저장해 둔 캐릭터'의
+    목록 줄·사이드바 알림)에 그대로 보이므로 쉬운 말로('DB' 대신 '데이터 파일', 스펙 2026-10-13 control-panel-ui §4-5·§6)."""
+    return _error(503, "db_error", [ui_fields("msg", "데이터 파일을 열지 못해 저장해 둔 캐릭터를 다루지 못했습니다 — 잠시 뒤 다시 해 보세요")])
 
 
 def _not_found(name: str) -> JSONResponse:

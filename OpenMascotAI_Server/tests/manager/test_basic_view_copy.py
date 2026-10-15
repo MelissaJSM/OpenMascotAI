@@ -327,3 +327,18 @@ def test_downloads_and_devices_tab_strings_have_no_dev_terms():
         assert keys, f"{rel}: {start!r} 조각에서 문구를 못 찾음 — 표시 확인"
         problems += [p for k in keys for p in _check(f"web/{rel}", k)]
     assert not problems, "\n".join(problems)
+
+
+# ── 캐릭터 탭 '저장해 둔 캐릭터(프로필)'(스펙 2026-10-13 control-panel-ui §4-5) — 서버 프로필 문구 ─────────────────────────────
+# 프로필 목록·저장·불러오기·삭제의 사유와 불러오기 경고는 기본 화면(목록 줄·사이드바 알림)에 그대로 보인다 — 두 파일의 화면 문구 전부를 본다.
+PROFILE_SERVER_FILES = ("Core/manager/routes/character.py", "Core/manager/profile_service.py")
+
+
+def test_character_profile_server_strings_have_no_dev_terms():
+    """저장해 둔 캐릭터(프로필) 서버 문구에 금지어가 없다 — 한국어·영어(예전 'DB를 열 수 없어 …'·'LoRA 파일이 없어 LoRA 설정은 …')."""
+    problems = []
+    for rel in PROFILE_SERVER_FILES:
+        keys = _file_keys(rel)
+        assert keys, f"{rel}: 화면 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
+        problems += [p for k in sorted(keys) for p in _check(rel, k)]
+    assert not problems, "\n".join(problems)

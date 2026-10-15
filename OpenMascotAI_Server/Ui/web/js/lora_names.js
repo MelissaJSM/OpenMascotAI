@@ -3,7 +3,8 @@
 // 캐릭터 말투(LoRA) 표시 이름(스펙 2026-10-13 control-panel-ui §4-1·§8) — 다운로드 탭에서 받은 파일(다운로드 등록부 규칙 이름
 // {캐릭터}-{모델키 소문자}.lora.gguf — /api/state.lora_items의 file)은 캐릭터 이름(같은 항목의 character — 예: 루시아), 직접 넣은 파일은
 // 확장자(.lora.gguf)를 뺀 파일 이름. 원래 파일 이름은 부르는 쪽이 풍선 도움말로 보인다. 캐릭터 이름은 값이라 번역하지 않는다.
-// 부르는 곳: main.js(boot — setLoraItems), tabs/llm/model_select.js(캐릭터 말투 드롭다운), tabs/monitoring.js(홈 정보 줄).
+// 부르는 곳: main.js(boot — setLoraItems), tabs/llm/model_select.js(캐릭터 말투 드롭다운), tabs/monitoring.js(홈 정보 줄),
+// tabs/character/profiles.js('저장해 둔 캐릭터' 표의 캐릭터 말투 칸).
 // 아무것도 import하지 않는다.
 // EN: Display names for character-style (LoRA) files — the character name for files saved by the Downloads tab (matched by the
 //     registry's file name from /api/state.lora_items), otherwise the file name without .lora.gguf.

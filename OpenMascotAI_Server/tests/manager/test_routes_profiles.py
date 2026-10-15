@@ -232,7 +232,7 @@ def test_load_skips_missing_lora_and_reference_audio_with_warnings(client, tmp_p
     assert snap["TTS_REF_AUDIO_OVERRIDES"] == {}                   # 쓸 수 없는 감정은 기본 목소리
     assert snap["CHARACTER_NAME"] == "루시아"                       # 나머지는 그대로 불러온다
     tpls = [m["tpl"] for m in body["warnings_i18n"]]
-    assert "LoRA 파일이 없어 LoRA 설정은 그대로 둡니다 — {0}" in tpls
+    assert "캐릭터 말투(LoRA) 파일이 없어 캐릭터 말투는 그대로 둡니다 — {0}" in tpls   # 용어 사전(탭별 기본 화면 5c)
     assert "{0} — 이 감정은 기본 목소리를 씁니다" in tpls
     assert any("happy" in w for w in body["warnings"])
 

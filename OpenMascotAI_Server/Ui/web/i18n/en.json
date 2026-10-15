@@ -521,11 +521,6 @@
       "ctx": ""
     },
     {
-      "ko": "DB를 열 수 없어 프로필을 다루지 못했습니다",
-      "en": "Couldn't use profiles because the database couldn't be opened",
-      "ctx": ""
-    },
-    {
       "ko": "GGUF를 읽을 수 없습니다: {0}",
       "en": "Cannot read the GGUF: {0}",
       "ctx": ""
@@ -658,11 +653,6 @@
     {
       "ko": "LoRA 파일이 없습니다: {0}",
       "en": "LoRA file not found: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "LoRA 파일이 없어 LoRA 설정은 그대로 둡니다 — {0}",
-      "en": "The LoRA file is missing, so the LoRA setting was left unchanged: {0}",
       "ctx": ""
     },
     {
@@ -1816,8 +1806,8 @@
       "ctx": ""
     },
     {
-      "ko": "감정 {0}개",
-      "en": "{0} emotions",
+      "ko": "감정 {0}개 바꿈",
+      "en": "{0} emotions changed",
       "ctx": ""
     },
     {
@@ -1988,6 +1978,11 @@
     {
       "ko": "관리 서버가 응답하지 않습니다.",
       "en": "The management server is not responding.",
+      "ctx": ""
+    },
+    {
+      "ko": "관리 서버가 처리하지 못했습니다 — 잠시 뒤 다시 해 보세요",
+      "en": "The control panel couldn't handle it - please try again in a moment",
       "ctx": ""
     },
     {
@@ -3193,6 +3188,11 @@
     {
       "ko": "데이터 파일을 다른 프로그램이 쓰고 있습니다 — 서버와 데이터 파일을 연 프로그램을 닫고 다시 시도하세요",
       "en": "Another program is using the data file - close the server and any program that has the data file open, then try again",
+      "ctx": ""
+    },
+    {
+      "ko": "데이터 파일을 열지 못해 저장해 둔 캐릭터를 다루지 못했습니다 — 잠시 뒤 다시 해 보세요",
+      "en": "Couldn't open the data file, so the saved characters couldn't be used - please try again in a moment",
       "ctx": ""
     },
     {
@@ -4466,6 +4466,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버 다시 시작",
+      "en": "Restart the server",
+      "ctx": ""
+    },
+    {
       "ko": "서버 상태",
       "en": "Server state",
       "ctx": ""
@@ -4831,11 +4836,6 @@
       "ctx": ""
     },
     {
-      "ko": "설정을 DB에 저장하지 못했습니다 — 관리 패널을 다시 켜면 이전 설정으로 돌아갈 수 있습니다",
-      "en": "Could not save the settings to the DB - they may go back to the previous ones when the control panel restarts",
-      "ctx": ""
-    },
-    {
       "ko": "설정을 다시 읽지 못해 앞서 읽은 값으로 동작하고 있습니다",
       "en": "Couldn't reread the settings, so the previous values are in use",
       "ctx": ""
@@ -4843,6 +4843,11 @@
     {
       "ko": "설정을 다시 읽지 못했습니다 — 관리 패널을 다시 시작하면 반영됩니다",
       "en": "Couldn't reload the settings - restart the control panel to apply them",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 데이터 파일에 저장하지 못했습니다 — 관리 패널을 다시 켜면 이전 설정으로 돌아갈 수 있습니다",
+      "en": "Couldn't save the settings to the data file - reopening the control panel may bring back the previous settings",
       "ctx": ""
     },
     {
@@ -6166,6 +6171,16 @@
       "ctx": ""
     },
     {
+      "ko": "저장해 둔 캐릭터 목록을 불러오지 못했습니다 — 잠시 뒤 이 탭을 다시 열어 보세요",
+      "en": "Couldn't load the saved characters - open this tab again in a moment",
+      "ctx": ""
+    },
+    {
+      "ko": "저장해 둔 캐릭터(프로필)",
+      "en": "Saved characters (profiles)",
+      "ctx": ""
+    },
+    {
       "ko": "적용 준비 중 오류",
       "en": "Error while preparing the update",
       "ctx": ""
@@ -6486,6 +6501,11 @@
       "ctx": ""
     },
     {
+      "ko": "지금 다시 시작할까요?",
+      "en": "Restart now?",
+      "ctx": ""
+    },
+    {
       "ko": "지금 대화는 목록에 남고 새 대화가 열립니다. 기억은 그대로이고, 이전 대화로는 목록에서 언제든 돌아갈 수 있습니다.",
       "en": "The current conversation stays in the list and a new one opens. Memory is unchanged, and you can return to an earlier conversation any time from the list.",
       "ctx": ""
@@ -6726,11 +6746,6 @@
       "ctx": ""
     },
     {
-      "ko": "참조 음성",
-      "en": "Reference voice",
-      "ctx": ""
-    },
-    {
       "ko": "참조 음성 대사 언어는 {0} 중 하나여야 합니다",
       "en": "The reference line's language must be one of {0}",
       "ctx": ""
@@ -6931,6 +6946,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 말투(LoRA) 파일이 없어 캐릭터 말투는 그대로 둡니다 — {0}",
+      "en": "The character style (LoRA) file is missing, so the character style stays as it is - {0}",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 말투(LoRA):",
       "en": "Character style (LoRA):",
       "ctx": ""
@@ -6986,8 +7006,13 @@
       "ctx": ""
     },
     {
-      "ko": "캐릭터 이름·컨셉·캐릭터 정보·사용자 이름·참조 음성·LoRA가 이 프로필 값으로 바뀌고 바로 저장됩니다.",
-      "en": "The character name, concept, character info, user name, reference voices and LoRA change to this profile's values and are saved right away.",
+      "ko": "캐릭터 이름·컨셉·컨셉 재료·내 이름·캐릭터 목소리·캐릭터 말투(LoRA)가 이 프로필 값으로 바뀌고 바로 저장됩니다.",
+      "en": "The character name, concept, concept material, your name, character voice and character style (LoRA) change to this profile's values and are saved right away.",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 이름·컨셉·컨셉 재료·내 이름·캐릭터 목소리·캐릭터 말투(LoRA)를 캐릭터마다 이름 붙여 저장해 두고 골라 씁니다. 저장은 지금 적용된 설정으로 합니다.",
+      "en": "Save each character's name, concept, concept material, your name, character voice and character style (LoRA) under a name and switch between them. Saving uses the settings applied now.",
       "ctx": ""
     },
     {
@@ -7016,13 +7041,8 @@
       "ctx": ""
     },
     {
-      "ko": "캐릭터 탭이나 참조 음성에 적용하지 않은 변경이 있습니다 — 프로필에는 지금 적용된 설정이 저장됩니다.",
-      "en": "The Character tab or the reference voices have unapplied changes - the profile stores the settings applied now.",
-      "ctx": ""
-    },
-    {
-      "ko": "캐릭터 프로필",
-      "en": "Character profiles",
+      "ko": "캐릭터 탭이나 캐릭터 목소리에 적용하지 않은 변경이 있습니다 — 프로필에는 지금 적용된 설정이 저장됩니다.",
+      "en": "The Character tab or the character voice has unapplied changes - the profile stores the settings applied now.",
       "ctx": ""
     },
     {
@@ -7068,11 +7088,6 @@
     {
       "ko": "캐릭터를 부를 이름",
       "en": "The name you call the character",
-      "ctx": ""
-    },
-    {
-      "ko": "캐릭터마다 이름·컨셉·캐릭터 정보·사용자 이름·참조 음성·LoRA를 이름 붙여 저장해 두고 골라 씁니다. 저장은 지금 적용된 설정으로 합니다.",
-      "en": "Save each character's name, concept, character info, user name, reference voices and LoRA under a name and switch between them. Saving uses the settings applied now.",
       "ctx": ""
     },
     {
@@ -7531,11 +7546,6 @@
       "ctx": ""
     },
     {
-      "ko": "프로필 목록을 불러오지 못했습니다: {0}",
-      "en": "Could not load the profile list: {0}",
-      "ctx": ""
-    },
-    {
       "ko": "프로필 불러오기 실패: {0}",
       "en": "Loading the profile failed: {0}",
       "ctx": ""
@@ -7581,8 +7591,8 @@
       "ctx": ""
     },
     {
-      "ko": "프로필을 불러왔습니다. 메인 서버를 재시작해야 대화에 반영됩니다.",
-      "en": "Profile loaded. The main server must restart for conversations to use it.",
+      "ko": "프로필을 불러왔습니다. 서버를 다시 시작해야 대화에 반영됩니다.",
+      "en": "Profile loaded. Restart the server for the chat to use it.",
       "ctx": ""
     },
     {
