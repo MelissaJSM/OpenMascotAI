@@ -650,7 +650,11 @@ def test_browse_delete_row_whitelists_logs_only(browse_db):
     out = db_service.browse_delete_row("memoryState", 1)
     assert out["ok"] is False and "대화 로그 초기화" in out["error"]
     out = db_service.browse_delete_row("memoryFacts", 1)
-    assert out["ok"] is False and "[기억] 탭" in out["error"]
+    assert out["ok"] is False and "기억 탭의 '기억 목록'" in out["error"]   # 카드 이름(탭별 기본 화면 5c)
+    out = db_service.browse_delete_row("sessions", 1)
+    assert out["ok"] is False and "기억 탭의 '대화 목록'" in out["error"]
+    out = db_service.browse_delete_row("characterProfiles", 1)
+    assert out["ok"] is False and "캐릭터 탭의 '저장해 둔 캐릭터(프로필)'" in out["error"]
     out = db_service.browse_delete_row("unknown", 1)
     assert out["ok"] is False and out["error"]
 

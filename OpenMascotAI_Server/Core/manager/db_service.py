@@ -112,10 +112,11 @@ _BROWSE_DELETABLE = frozenset({"logs"})
 _BROWSE_DELETE_GUIDE = {
     "serverSettings": ui_text("[서버 설정 초기화]를 사용하세요"),
     "memoryState": ui_text("[대화 로그 초기화]를 사용하세요"),
-    "memoryFacts": ui_text("[기억] 탭을 사용하세요"),
-    "memoryFactSources": ui_text("[기억] 탭을 사용하세요"),
-    "characterProfiles": ui_text("[캐릭터] 탭의 프로필 목록에서 지우세요"),     # 보고서 F16
-    "sessions": ui_text("[기억] 탭의 대화 세션 카드를 사용하세요"),   # 스펙 2026-10-08 chat-sessions §7
+    # 기억·캐릭터 탭의 카드 이름(스펙 2026-10-13 control-panel-ui §4-5·§4-6 — 탭별 기본 화면 5c). 탭 이름에는 대괄호를 쓰지 않는다(대괄호는 버튼 이름)
+    "memoryFacts": ui_text("기억 탭의 '기억 목록'에서 지우세요"),
+    "memoryFactSources": ui_text("기억 탭의 '기억 목록'에서 지우세요"),
+    "characterProfiles": ui_text("캐릭터 탭의 '저장해 둔 캐릭터(프로필)'에서 지우세요"),     # 보고서 F16
+    "sessions": ui_text("기억 탭의 '대화 목록'에서 지우세요"),   # 스펙 2026-10-08 chat-sessions §7
 }
 _BROWSE_LIMIT_MAX = 500          # 한 페이지 상한 (UI는 50 고정 — 방어적 클램프)
 

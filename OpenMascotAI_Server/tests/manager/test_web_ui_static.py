@@ -4316,3 +4316,21 @@ def test_memory_tab_results_focus_and_late_answers():
                    "#mem-session-grid tbody tr { cursor: default; }"):
         assert needle in css, f"style.css: {needle} 누락"
     assert "tabs/memory.js(기억 탭의 누른 버튼)" in _read("busy.js"), "busy.js 머리 주석의 부르는 곳"
+
+
+def test_character_and_memory_tabs_hold_only_basic_settings():
+    """숨긴 값 알림(스펙 2026-10-13 control-panel-ui §4 공통·§7)은 캐릭터·기억 탭에 뜨지 않는다 — 두 탭의 설정 칸(settingAttrs 표시)은 모두
+    기본 단계다(캐릭터 이름·컨셉·컨셉 재료·내 이름·성별·생년월일 / 기억 사용). 고급 화면에만 있는 것(기억 탭 번호·상태·출처 열, '처리 기록'
+    카드)은 설정 값이 아니라 data-level="advanced" 표시뿐이다. 두 탭에 고급 설정 칸이 새로 생기면 이 검사가 먼저 알리고, 그 키의 알림
+    이름(hidden_values.js NOTICE_NAMES)은 test_hidden_values_notice_names_every_advanced_field가 요구한다."""
+    table = _levels_table()
+    marks = _setting_marks()
+    char_keys = {k for keys in marks["tabs/character.js"] for k in keys}
+    assert char_keys == {"USER_NAME", "USER_GENDER", "USER_BIRTH", "CHARACTER_NAME", "CHARACTER_PROFILE", "CHARACTER_CONCEPT"}, char_keys
+    assert {k for keys in marks["tabs/memory.js"] for k in keys} == {"MEMORY_ENABLE"}
+    for key in char_keys | {"MEMORY_ENABLE"}:
+        assert table[key] == "basic", f"{key}: 캐릭터·기억 탭의 칸은 기본 화면"
+    names = re.search(r"export const NOTICE_NAMES = \{([\s\S]*?)\n\};", _read("hidden_values.js")).group(1)
+    assert not [k for k in char_keys | {"MEMORY_ENABLE"} if f"{k}:" in names], "기본 칸은 숨긴 값 알림 이름이 없다"
+    mem = _read("tabs/memory.js")
+    assert '<div class="card" id="mem-log-card" data-level="advanced">' in mem and "data-setting" not in mem

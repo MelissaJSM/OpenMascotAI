@@ -986,16 +986,6 @@
       "ctx": ""
     },
     {
-      "ko": "[기억] 탭을 사용하세요",
-      "en": "Use the [Memory] tab",
-      "ctx": ""
-    },
-    {
-      "ko": "[기억] 탭의 대화 세션 카드를 사용하세요",
-      "en": "Use the Conversation sessions card on the [Memory] tab",
-      "ctx": ""
-    },
-    {
       "ko": "[대화 로그 초기화]를 사용하세요",
       "en": "Use [Reset chat logs]",
       "ctx": ""
@@ -1108,11 +1098,6 @@
     {
       "ko": "[정확한 모델 받기]로 받은 뒤 고를 수 있습니다",
       "en": "Available after you get it with [Get the accurate model]",
-      "ctx": ""
-    },
-    {
-      "ko": "[캐릭터] 탭의 프로필 목록에서 지우세요",
-      "en": "Delete it from the profile list on the [Character] tab",
       "ctx": ""
     },
     {
@@ -2373,6 +2358,16 @@
     {
       "ko": "기억 추출",
       "en": "Memory extraction",
+      "ctx": ""
+    },
+    {
+      "ko": "기억 탭의 '기억 목록'에서 지우세요",
+      "en": "Delete them in 'Memory list' on the Memory tab",
+      "ctx": ""
+    },
+    {
+      "ko": "기억 탭의 '대화 목록'에서 지우세요",
+      "en": "Delete them in 'Conversations' on the Memory tab",
       "ctx": ""
     },
     {
@@ -7008,6 +7003,11 @@
     {
       "ko": "캐릭터 탭에서 캐릭터 컨셉을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)",
       "en": "Fill in the Character concept on the Character tab, then click [Apply settings] (best done before you start the server)",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 탭의 '저장해 둔 캐릭터(프로필)'에서 지우세요",
+      "en": "Delete them in 'Saved characters (profiles)' on the Character tab",
       "ctx": ""
     },
     {

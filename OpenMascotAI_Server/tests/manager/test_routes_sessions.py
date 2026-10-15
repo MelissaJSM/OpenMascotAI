@@ -67,5 +67,5 @@ def test_rename_rejects_a_non_object_body_before_the_service(client):
 def test_db_browser_refuses_to_delete_session_rows(client):
     assert DatabaseManager().connect() is True
     out = db_service.browse_delete_row("sessions", 1)
-    assert out["ok"] is False and "대화 세션" in out["error"]
+    assert out["ok"] is False and "'대화 목록'" in out["error"]   # 기억 탭 카드 이름(탭별 기본 화면 5c)
     assert "sessions" in db_service._BROWSE_DELETE_GUIDE and "sessions" not in db_service._BROWSE_DELETABLE

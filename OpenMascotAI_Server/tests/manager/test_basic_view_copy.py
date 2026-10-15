@@ -342,3 +342,22 @@ def test_character_profile_server_strings_have_no_dev_terms():
         assert keys, f"{rel}: 화면 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
         problems += [p for k in sorted(keys) for p in _check(rel, k)]
     assert not problems, "\n".join(problems)
+
+
+# ── 웹 캐릭터·기억 탭(스펙 2026-10-13 control-panel-ui §4-5·§4-6·§9-1) — 기본 화면 문구 ─────────────────────────────────────
+# 두 탭의 모듈은 통째로 본다 — 캐릭터 탭은 고급 칸이 없고, 기억 탭의 고급 화면(번호·상태·출처 열, '처리 기록' 카드)도 금지어 없이 썼다.
+# 사용자 데이터(기억 내용·대화 제목·프로필 이름·캐릭터 이름·컨셉·말투 이름)는 값으로만 들어와 여기 없다. 서버 프로필 문구는 위
+# test_character_profile_server_strings_have_no_dev_terms, 컨셉 만들기 서버 문구는 BASIC_VIEW_FILES(concept_gen.py)가 본다.
+CHARACTER_MEMORY_WEB_FILES = ("tabs/character.js", "tabs/character/profiles.js", "tabs/memory.js")
+
+
+def test_character_and_memory_tab_strings_have_no_dev_terms():
+    """캐릭터·기억 탭(스펙 2026-10-13 control-panel-ui §4-5·§4-6)의 고정 문구에 금지어가 없다 — 한국어·영어. 문구를 고치며 개발 용어
+    (LoRA 단독·DB·토큰·클라이언트·장기기억 등)가 다시 들어오면 실패한다."""
+    problems = []
+    for rel in CHARACTER_MEMORY_WEB_FILES:
+        scan = SCAN.scan_js(f"OpenMascotAI_Server/Ui/web/js/{rel}", (WEB_JS / rel).read_text(encoding="utf-8"))
+        keys = sorted({key.ko for key in scan.keys})
+        assert keys, f"{rel}: 고정 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
+        problems += [p for k in keys for p in _check(f"web/{rel}", k)]
+    assert not problems, "\n".join(problems)
