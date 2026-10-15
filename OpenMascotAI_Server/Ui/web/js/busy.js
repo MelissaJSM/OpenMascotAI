@@ -9,7 +9,7 @@
 // 부르는 곳: tabs/ttsfilter/preview.js([미리 듣기]), tabs/asr.js([정확한 모델 받기]), tabs/llm/api_view.js([연결 확인]),
 // tabs/library.js(다운로드 줄 [받기]·[취소]·[전부 받기]), tabs/devices/remote.js(넣을 주소 [복사]·접속 코드 [만들기]·[끄기]·[복사]).
 // 탭별 기본 화면 5c부터 tabs/character.js([컨셉 만들기]·[서버 잠시 멈추기])·tabs/character/profiles.js(누른 [프로필로 저장]·[불러오기]·
-// [삭제])도 부른다.
+// [삭제])·tabs/memory.js(기억 탭의 누른 버튼)도 부른다.
 // 아무것도 import하지 않는다.
 // EN: Shared busy-button helper — marks a button busy with aria-disabled="true" plus the .is-busy class (dimmed, progress cursor,
 //     no hover/press feedback, focus ring kept) instead of `disabled`, so keyboard focus stays on the button just pressed. Callers

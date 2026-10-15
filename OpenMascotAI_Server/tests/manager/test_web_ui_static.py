@@ -285,12 +285,12 @@ def test_memory_tab_contract():
                    "mem-clear-extracted", "mem-clear-user",
                    'scope: "extracted"', 'scope: "user"',   # 초기화는 범위별 두 버튼 — 전체 삭제 경로 없음
                    "mem-refresh", "mem-grid",
-                   "직접 작성", "노출 중", "윈도우 안(숨김)", "textContent",
+                   'user: "직접 적음"', 'visible: "노출"', 'hidden: "숨김"', "textContent",   # 고급 '상태' 열(탭별 기본 화면 5c)
                    "!ev.isComposing", "busy",          # IME 조합 Enter 이중 발화·요청 중 재진입 방지
                    'id="mem-note"', "mem-note-save", "mem-note-count",   # 직접 남기는 기억(사용자 메모)
                    '"/api/sessions"', "`/api/sessions/${", "/switch`",                 # 대화 세션 카드(스펙 2026-10-08 §7)
                    "mem-session-grid", "mem-session-refresh", "mem-session-stats", "current_session_id",
-                   'prompt(t("새 제목(1~40자)")', "next === null", "현재 대화의 경계",
+                   'prompt(t("새 이름(1~{0}자)", TITLE_MAX), raw)', "next === null", "현재 대화의 경계",
                    "mem-new-conversation", "created",                                   # 새 대화 시작은 카드로 이사, created=false 안내
                    '"/api/memory/note"', "api.put(", "noteLoaded"):      # 저장 안 한 변경 보호(dirty 가드)
         assert needle in src, f"{needle} 누락"
@@ -298,7 +298,7 @@ def test_memory_tab_contract():
     # 손으로 새 항목을 넣는 추가 폼은 제거됐다(2026-09-07) — 직접 기억은 메모(mem-note)가 맡는다
     for gone in ("mem-add-content", "mem-add-category", 'id="mem-add"', "function onAdd", 'api.post("/api/memory/facts"'):
         assert gone not in src, f"{gone} 잔존"
-    assert "직접 기억시키고 싶은 내용은 여기에 적으세요" in src
+    assert "나에 관해 꼭 기억했으면 하는 것을 적습니다." in src   # '직접 남기는 기억' 카드 안내(5c)
     # 서버 문자열은 textContent로만 — innerHTML은 정적 템플릿 + 고정 분류 option 두 곳뿐
     assert src.count("innerHTML") == 2
     assert re.search(r"innerHTML\s*=.*\$\{(f|out|err)\.", src) is None
@@ -1108,7 +1108,7 @@ def test_concept_generation_asks_before_overwriting_and_can_undo_once():
 # ── 2026-09-29 점검 반영 W2(관리 패널 2) ─────────────────────────────────────
 # W1 교훈: 코드 조각을 통째로 고정하지 않고 계약이 되는 토큰(id·API 경로·함수 이름·문구)만 본다.
 _LOG_WRAPPER_MODULES = ("tabs/llm.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/api_view.js",
-                        "tabs/library.js", "tabs/update.js", "tabs/sql.js", "tabs/sql/browser.js", "tabs/memory.js")
+                        "tabs/library.js", "tabs/update.js", "tabs/sql.js", "tabs/sql/browser.js")   # 기억 탭은 카드 안 결과 줄(5c)
 
 
 def test_result_notice_sits_above_apply_and_fails_stay_until_closed():
@@ -1912,13 +1912,14 @@ def test_w3_db_auto_backup_controls_use_the_number_field_rules():
     assert "chatExport.cardHtml()" in sql and "chatExport.init({ report })" in sql
 
 
-def test_w3_memory_tab_starts_a_new_conversation_after_asking():
-    """F3·세션(스펙 2026-10-08 §7): 기억 탭 [새 대화 시작] — 확인 → POST /api/sessions → 결과 알림(created=false면 '이미 새 대화')
-    → 목록·기억 다시 읽기. (옛 POST /api/memory/new-conversation·boundary_log_id 알림은 정식 세션 API로 바뀌었다)"""
+def test_w3_memory_tab_starts_a_new_conversation_without_asking():
+    """F3·세션(스펙 2026-10-08 §7): 기억 탭 [새 대화 시작] — 묻지 않고 POST /api/sessions(지난 대화는 목록에 남아 지워지는 것이 없다 —
+    공통 설계 2026-10-13 user-centered-ui §6-2, 탭별 기본 화면 5c) → '대화 목록' 결과 줄(created=false면 '이미 새 대화') → 목록·기억 다시
+    읽기. (옛 POST /api/memory/new-conversation·boundary_log_id 알림은 정식 세션 API로 바뀌었다)"""
     mem = _read("tabs/memory.js")
     assert 'id="mem-new-conversation"' in mem and 't("새 대화 시작")' in mem
     fn = _fn_body(mem, "function onNewConversation(")
-    assert fn.index("confirm(") < fn.index('api.post("/api/sessions")')
+    assert "confirm(" not in fn and 'api.post("/api/sessions")' in fn
     assert "created" in fn and "await refresh()" in fn
     assert "boundary_log_id" not in fn
 
@@ -2922,8 +2923,7 @@ def test_basic_view_results_reach_the_sidebar_notice():
     assert '"log-info"' not in pm, "결과 안내를 로그에만 남기지 않는다"
     for rel, text, css in (("tabs/llm/gpu.js", "최소 하나의 GPU는 선택되어야 합니다.", "log-warning"),
                            ("tabs/llm.js", "샘플링을 기본값으로 되돌렸습니다 — [설정 적용]을 누르면 저장됩니다", "log-success"),
-                           ("tabs/llm/api_view.js", "생성 파라미터를 기본값으로 되돌렸습니다 — [설정 적용]을 누르면 저장됩니다", "log-success"),
-                           ("tabs/memory.js", "직접 작성 항목이 없습니다", "log-warning")):
+                           ("tabs/llm/api_view.js", "생성 파라미터를 기본값으로 되돌렸습니다 — [설정 적용]을 누르면 저장됩니다", "log-success")):
         assert f'log(t("{text}"), "{css}")' in _read(rel), f"{rel}: {text}"
     sel = _read("tabs/llm/model_select.js")
     assert 'log(t("[LoRA 합치기] 시작: {0} (예상 {1})", fileName, res.estimate_text || "-"), "log-success")' in sel
@@ -3551,7 +3551,9 @@ def test_listen_card_basic_and_advanced_details():
     # 표에서 다른 곳의 같은 낱말과 섞이지 않게 문맥('캐릭터 앱 화면')을 달아 wordScreens(t)가 번역한다 — 번역 표 도구는 문맥을 리터럴 t() 호출에서만
     # 뽑고 // loc-key 상수에는 달 수 없어서다. 그래서 그 둘은 상수 목록에 없고, 표에는 (원문, 문맥) 키로 들어 있다
     screens_src = _read("client_screens.js")
-    screens = {(ko, "") for ko in re.findall(r'\w+: "([^"]+)", // loc-key', screens_src)}
+    # 캐릭터 앱이 아직 쓰지 않는 새 이름(NEXT_CLIENT_SCREENS — 덩어리 2에서 바뀐다)은 캐릭터 앱 번역 표와 맞추지 않는다 — 이 표만 본다(5c)
+    block = re.search(r"export const CLIENT_SCREENS = \{([\s\S]*?)\n\};", screens_src).group(1)
+    screens = {(ko, "") for ko in re.findall(r'\w+: "([^"]+)", // loc-key', block)}
     screens |= set(re.findall(r't\("([^"]+)", \{ ctx: "([^"]+)" \}\)', screens_src))
     assert screens == {("기타", ""), ("시작 시 자동 실행", ""), ("내 목소리만 듣기", ""), ("마이크", "캐릭터 앱 화면"), ("음성", "캐릭터 앱 화면"),
                        ("서버 IP", ""), ("서버", "캐릭터 앱 화면")}       # 서버 IP·서버 탭 — 기기 연결 탭(5b)
@@ -4183,3 +4185,134 @@ def test_saved_character_profiles_card_follows_the_glossary_and_keeps_focus():
                    "buttons.find((b) => b.dataset.act === act && usable(b)) || buttons.find(usable)"):
         assert needle in rf, f"row_focus.js: {needle} 누락"
     assert "tabs/character/profiles.js('저장해 둔 캐릭터' 표의 캐릭터 말투 칸)" in _read("lora_names.js"), "lora_names.js 부르는 곳"
+
+
+def test_memory_tab_cards_follow_the_spec():
+    """기억 탭(스펙 2026-10-13 control-panel-ui §4-6) — 위에서부터 '기억'(기억 사용·"기억 N개 (최대 80개)"·한 줄 설명·[새로고침]),
+    '직접 남기는 기억'(글 상자·[저장]·"캐릭터의 말투·행동은 캐릭터 탭에서 정합니다"), '기억 목록'(내용·분류·날짜·[수정]·[삭제] — 번호·상태·출처
+    열은 고급), '대화 목록'(제목·마지막 대화·[이어서 하기]·[이름 바꾸기]·[삭제]·[새 대화 시작] — 번호·기록 수는 고급, 안내는 '캐릭터 앱의 대화
+    기록 창' — client_screens.js NEXT_CLIENT_SCREENS), 고급 '처리 기록'(경계·추출 위치 줄과 처리 기록 창), 맨 아래 빨간 '초기화'(뽑아낸 기억
+    모두 지우기·직접 적은 기억 모두 지우기). 기억 내용·손으로 붙인 대화 제목은 사용자 데이터(data-user-text)."""
+    mem = _read("tabs/memory.js")
+    tpl = _template(mem, 'document.getElementById("tab-memory").innerHTML')
+    ids = ('id="mem-card"', 'id="mem-note-card"', 'id="mem-list-card"', 'id="mem-sessions-card"', 'id="mem-log-card"',
+           'id="mem-reset-card"')
+    order = [tpl.index(i) for i in ids]
+    assert order == sorted(order), "카드 순서: 기억 → 직접 남기는 기억 → 기억 목록 → 대화 목록 → (고급) 처리 기록 → 초기화(맨 아래)"
+    assert tpl.count("<div") == tpl.count("</div>")
+
+    def card(start, end=None):
+        i = tpl.index(start)
+        return tpl[i:tpl.index(end)] if end else tpl[i:]
+
+    first = card('id="mem-card"', 'id="mem-note-card"')
+    for needle in ('<h3>${t("기억")}</h3>', 'settingAttrs("MEMORY_ENABLE")', '<legend>${t("기억 사용")}</legend>', 'id="mem-stats"',
+                   '<button id="mem-refresh">${t("새로고침")}</button>',
+                   't("캐릭터가 대화에서 알게 된 나에 관한 것(이름·취향·약속 같은 것)을 뽑아 두었다가 다음 대화에 씁니다. '
+                   '켜고 끄기는 [설정 적용]으로 저장합니다.")'):
+        assert needle in first, f"'기억' 카드: {needle} 누락"
+    assert 't("기억 {0}개 (최대 {1}개)", out.count ?? facts.length, out.max ?? "-")' in _fn_body(mem, "async function refresh(")
+    note = card('id="mem-note-card"', 'id="mem-list-card"')
+    for needle in ('<h3 id="mem-note-title">${t("직접 남기는 기억")}</h3>', 'aria-labelledby="mem-note-title"',
+                   '<button id="mem-note-save" class="accent">${t("저장")}</button>',
+                   '<span id="mem-note-status" class="muted" role="status"></span>', 'moreHtml("mem-note-more")',
+                   "캐릭터의 말투·행동은 캐릭터 탭에서 정합니다."):
+        assert needle in note, f"'직접 남기는 기억' 카드: {needle} 누락"
+    listing = card('id="mem-list-card"', 'id="mem-sessions-card"')
+    assert '<span id="mem-list-status" class="muted" role="status"></span>' in listing and 'moreHtml("mem-list-more")' in listing
+    sessions = card('id="mem-sessions-card"', 'id="mem-log-card"')
+    for needle in ('${t("대화 목록")}</h3>', '<button id="mem-new-conversation">${t("새 대화 시작")}</button>',
+                   "t(NEXT_CLIENT_SCREENS.chatHistory)", '<span id="mem-session-status" class="muted" role="status"></span>',
+                   'moreHtml("mem-session-more")'):
+        assert needle in sessions, f"'대화 목록' 카드: {needle} 누락"
+    log_card = card('id="mem-log-card"', 'id="mem-reset-card"')
+    assert '<div class="card" id="mem-log-card" data-level="advanced">' in tpl and 'id="mem-range"' in log_card and 'id="mem-log"' in log_card
+    assert '<div class="card danger-card" id="mem-reset-card">' in tpl, "'초기화' 카드는 빨간 카드"
+    reset = card('id="mem-reset-card"')
+    for needle in ('<h3>${t("초기화")}</h3>',
+                   '<button id="mem-clear-extracted" class="danger">${t("뽑아낸 기억 모두 지우기")}</button>',
+                   '<button id="mem-clear-user" class="danger">${t("직접 적은 기억 모두 지우기")}</button>',
+                   '<span id="mem-clear-status" class="muted" role="status"></span>', 'moreHtml("mem-clear-more")'):
+        assert needle in reset, f"'초기화' 카드: {needle} 누락"
+    assert "mem-refresh" not in reset and "mem-clear" not in first, "위험한 두 버튼은 [새로고침]과 떨어진 카드에"
+    # 표 열 — 기본 화면은 내용·분류·날짜·작업 / 제목·마지막 대화·작업, 나머지 열은 고급(칸 data-level)
+    grid = _fn_body(mem, "function renderGrid(")
+    assert '[["#", true], [t("내용"), false], [t("분류"), false], [t("날짜"), false],' in grid
+    assert '[t("상태"), true], [t("출처"), true], [t("작업"), false]]' in grid and 'th.dataset.level = "advanced"' in grid
+    assert '[["#", true], [t("제목"), false], [t("마지막 대화"), false], [t("기록 수"), true], [t("작업"), false]]' in \
+        _fn_body(mem, "function renderSessions(")
+    assert 'td.dataset.level = "advanced"' in _fn_body(mem, "function cell(")
+    view = _fn_body(mem, "function viewRow(")
+    for needle in ('cell(tr, f.content, f.content).dataset.userText = "";', 'actionButton("edit", t("수정")',
+                   'actionButton("delete", t("삭제")', "t(STATUS_WORDS[status]), t(STATUS_TIPS[status]), true"):
+        assert needle in view, f"viewRow: {needle} 누락"
+    row = _fn_body(mem, "function sessionRow(")
+    for needle in ('actionButton("switch", t("이어서 하기")', 'actionButton("rename", t("이름 바꾸기")', 'actionButton("delete", t("삭제")',
+                   "sw.disabled = isCurrent;", 'badge.textContent = t("지금 대화");',
+                   'if (String(s.title || "").trim()) name.dataset.userText = "";'):
+        assert needle in row, f"sessionRow: {needle} 누락"
+    literals = "\n".join(_t_literals(mem))
+    for old in ("장기기억", "사실 기억", "클라이언트", "로그 창", "윈도우", "프롬프트", "대화 세션", "추출된 기억 초기화", "직접 작성",
+                "메모 저장", "건수", "마지막 활동"):
+        assert old not in literals, f"memory.js 문구에 옛 이름 {old!r}"
+    for old in ('t("전환")', 't("이름", { ctx: "대화 이름 바꾸기" })', 'statusOf(f) {\n  if (f.origin === "user") return t('):
+        assert old not in mem, f"memory.js에 옛 단추·문구 {old!r}"
+    screens = _read("client_screens.js")
+    assert "export const NEXT_CLIENT_SCREENS = {" in screens and 'chatHistory: "대화 기록", // loc-key' in screens
+    terms_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "scripts", "ui", "terms.json")
+    with open(terms_path, encoding="utf-8") as f:
+        glossary = {g["ko"]: g["en"] for g in json.load(f)["glossary"]}
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+    assert en["대화 기록"].lower() == glossary["대화 기록"].lower(), "캐릭터 앱이 아직 쓰지 않는 새 이름의 영어는 용어 사전 그대로"
+
+
+def test_memory_tab_results_focus_and_late_answers():
+    """기억 탭 동작(스펙 2026-10-13 control-panel-ui §4-6, 공통 설계 §5-4·§6-2) — 결과는 그 카드 안 결과 줄(role="status")에 쉬운 한 줄로 쓰고
+    서버 사유·원문은 '▸ 자세히'(why — 'DB 파일을 열 수 없습니다'·예외 글이 기본 화면에 나오지 않는다), 같은 줄을 System 로그·'처리 기록'
+    (고급)에 남긴다 — 사이드바 알림은 쓰지 않는다(같은 결과를 두 번 읽지 않게). 누른 버튼은 바쁨 표시(js/busy.js), 표는 서명이 같으면 다시
+    그리지 않고 다시 그려도 포커스는 그 자리 행으로(js/row_focus.js — 없으면 카드 제목), 고치는 줄을 열면 그 입력 칸으로. 조회 셋(기억
+    목록·메모·대화 목록)은 요청 번호로 늦은 응답을 버리고, 불러오기 실패 줄은 다음에 잘 읽히면 지운다. [새 대화 시작]은 묻지 않고(지워지는
+    것이 없다), 대화·기억 삭제와 초기화 두 버튼의 확인 창은 그대로(패널 안 창은 다음 단계). 대화 이름이 너무 길면 보내기 전에 알린다."""
+    mem = _read("tabs/memory.js")
+    for needle in ('import { setBusy } from "../busy.js";', 'import { rememberFocus, restoreFocus } from "../row_focus.js";',
+                   'import { fillMore, moreHtml } from "../details.js";', 'import { NEXT_CLIENT_SCREENS } from "../client_screens.js";'):
+        assert needle in mem, f"memory.js: {needle} 누락"
+    assert "notify(" not in mem and "function log(" not in mem, "결과는 카드 안 줄로(사이드바 알림·log 래퍼 없음)"
+    say = _fn_body(mem, "function say(")
+    assert "fillMore(`mem-${where}-more`, tech);" in say and "record(" in say
+    record = _fn_body(mem, "function record(")
+    assert 'appendLog({ channel: "system", css, message });' in record and "tabLog(message, css);" in record
+    why = _fn_body(mem, "function why(")
+    assert 'tMsg(outOrErr, "error")' in why and "tErr(outOrErr)" in why
+    assert "loadFailed.delete(where)" in _fn_body(mem, "function loadOk(")
+    busy = _fn_body(mem, "async function withBusy(")
+    assert "setBusy(button, true);" in busy and "setBusy(button, false);" in busy and ".disabled" not in busy
+    for fn, seq in (("async function refresh(", "factsSeq"), ("async function loadNote(", "noteSeq"),
+                    ("async function loadSessions(", "sessionsSeq")):
+        body = _fn_body(mem, fn)
+        assert f"const seq = ++{seq};" in body and body.count(f"if (seq !== {seq}) return;") == 2, f"{fn}: 늦게 온 성공·실패 응답을 버린다"
+    for fn, sig, title in (("function renderGrid(", "factsSig", "mem-list-title"),
+                           ("function renderSessions(", "sessionsSig", "mem-sessions-title")):
+        body = _fn_body(mem, fn)
+        assert f"if (sig === {sig}) return;" in body and "const mark = rememberFocus(grid);" in body
+        assert f'restoreFocus(grid, mark, document.getElementById("{title}"));' in body
+    assert "if (editing) editing.focus();" in _fn_body(mem, "function renderGrid(")
+    new = _fn_body(mem, "function onNewConversation(")
+    assert "confirm(" not in new and 'api.post("/api/sessions")' in new, "[새 대화 시작]은 묻지 않는다"
+    for fn, call in (("function onDeleteSession(", "api.del("), ("function onDelete(", "api.del("),
+                     ("function onClearExtracted(", "clearScope(")):
+        body = _fn_body(mem, fn)
+        assert body.index("confirm(") < body.index(call), f"{fn}: 확인 뒤에 지운다"
+    user = _fn_body(mem, "function onClearUser(")
+    assert user.count("confirm(") == 2 and 'say("clear", t("직접 적은 기억이 없습니다"), "log-warning");' in user
+    rename = _fn_body(mem, "function onRenameSession(")
+    assert 'prompt(t("새 이름(1~{0}자)", TITLE_MAX), raw)' in rename
+    assert rename.index("cleaned.length > TITLE_MAX") < rename.index("api.put("), "너무 긴 이름은 보내기 전에 알린다"
+    init = _fn_body(mem, "export function init(")
+    assert '"oma:tab-shown"' in init and 'e.detail.tab === "memory"' in init and '"oma:db-changed"' in init
+    css = _read_css("style.css")
+    for needle in (".card.danger-card { border-color: var(--err); }", ".danger-card > h3 { color: var(--err); }", ".session-current {",
+                   "#mem-session-grid tbody tr { cursor: default; }"):
+        assert needle in css, f"style.css: {needle} 누락"
+    assert "tabs/memory.js(기억 탭의 누른 버튼)" in _read("busy.js"), "busy.js 머리 주석의 부르는 곳"

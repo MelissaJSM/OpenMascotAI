@@ -968,3 +968,18 @@ details.fold > fieldset { margin-top: 8px; }
 details.fold > .row { margin-top: 8px; }
 /* '컨셉 재료' 카드의 [컨셉 만들기] 줄 — 바로 위 '▸ 더 자세히 적기' 접기와 띄운다(접기는 .row가 아니라 .row + .row 간격이 없다) */
 #ch-generate-row { margin-top: 12px; }
+/* 기억 탭(tabs/memory.js) '초기화' 카드 — 빨간 테두리·제목(위험한 동작은 [새로고침] 같은 버튼과 떨어진 빨간 카드에, 공통 설계 §6-2).
+   제목 글자 대비는 --err 그대로(--panel 위 5.1:1) */
+.card.danger-card { border-color: var(--err); }
+.danger-card > h3 { color: var(--err); }
+/* 대화 목록의 '지금 대화' 표시 — '저장해 둔 캐릭터' 표의 '사용 중'(.profile-current)과 같은 모양 */
+.session-current {
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  color: #8fb4ff;
+  font-size: 11px;
+  font-weight: 600;
+}
+/* 대화 목록 표의 줄은 누르는 곳이 아니다(버튼만) — 기억 목록(#mem-grid)과 같다 */
+#mem-session-grid tbody tr { cursor: default; }
