@@ -356,6 +356,21 @@
       "ctx": ""
     },
     {
+      "ko": "API 키를 넣은 뒤 [키 저장]을 누르세요",
+      "en": "Enter the API key, then press [Save key]",
+      "ctx": ""
+    },
+    {
+      "ko": "API 키를 저장하지 못했습니다: {0}",
+      "en": "Couldn't save the API key: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "API 키를 지우지 못했습니다: {0}",
+      "en": "Couldn't delete the API key: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "Anthropic 스트림 오류: {0}",
       "en": "Anthropic stream error: {0}",
       "ctx": ""
@@ -896,36 +911,6 @@
       "ctx": ""
     },
     {
-      "ko": "[API] {0} 키 삭제됨",
-      "en": "[API] {0} key deleted",
-      "ctx": ""
-    },
-    {
-      "ko": "[API] {0} 키 저장됨 ({1}) — 재시작 없이 다음 호출부터 적용",
-      "en": "[API] {0} key saved ({1}) - applies from the next call, no restart needed",
-      "ctx": ""
-    },
-    {
-      "ko": "[API] 키 삭제 실패: {0}",
-      "en": "[API] Couldn't delete the key: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "[API] 키 저장 실패: {0}",
-      "en": "[API] Couldn't save the key: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "[API] 키가 비어 있습니다",
-      "en": "[API] The key is empty",
-      "ctx": ""
-    },
-    {
-      "ko": "[API] 프리셋 목록 조회 실패: {0}",
-      "en": "[API] Couldn't load the service list: {0}",
-      "ctx": ""
-    },
-    {
       "ko": "[DB 가져오기] 실패: {0}",
       "en": "[DB import] Failed: {0}",
       "ctx": ""
@@ -1136,8 +1121,8 @@
       "ctx": ""
     },
     {
-      "ko": "[연결 확인] 뒤 목록에서 고르거나 직접 입력",
-      "en": "Pick from the list after [Check connection], or type one",
+      "ko": "[연결 확인]을 누르면 고를 수 있습니다",
+      "en": "Press [Check connection] to choose",
       "ctx": ""
     },
     {
@@ -1468,6 +1453,16 @@
     {
       "ko": "{0} 칸은 글이어야 합니다",
       "en": "The {0} field must be text",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 키를 저장했습니다 ({1}) — 다시 시작하지 않아도 다음 대화부터 씁니다",
+      "en": "Saved the {0} key ({1}) - it's used from the next message, no restart needed",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 키를 지웠습니다",
+      "en": "Deleted the {0} key",
       "ctx": ""
     },
     {
@@ -2106,8 +2101,8 @@
       "ctx": ""
     },
     {
-      "ko": "그래픽카드 메모리가 부족할 때 외부 LLM 서비스를 씁니다",
-      "en": "Uses an external LLM service when your graphics card is low on memory",
+      "ko": "그래픽카드 메모리가 부족할 때 외부 서비스를 빌려 대화합니다",
+      "en": "Chats through an external service when graphics memory is short",
       "ctx": ""
     },
     {
@@ -3051,11 +3046,6 @@
       "ctx": ""
     },
     {
-      "ko": "도구 호출 안정성을 위해 소형 모델보다 Claude Haiku 4.5·GPT-4.1 mini급 이상을 권장합니다.",
-      "en": "For reliable tool calls, Claude Haiku 4.5 / GPT-4.1 mini class or better is recommended over small models.",
-      "ctx": ""
-    },
-    {
       "ko": "되돌리기는 끝났지만 남은 임시 파일 일부를 지우지 못했습니다(그대로 둬도 됩니다)",
       "en": "Restore finished, but some leftover temporary files couldn't be deleted (you can leave them)",
       "ctx": ""
@@ -3281,8 +3271,8 @@
       "ctx": ""
     },
     {
-      "ko": "모델 ID",
-      "en": "Model ID",
+      "ko": "모델 ID 직접 입력",
+      "en": "Enter model ID",
       "ctx": ""
     },
     {
@@ -3356,6 +3346,11 @@
       "ctx": ""
     },
     {
+      "ko": "모델을 고르세요",
+      "en": "Choose a model",
+      "ctx": ""
+    },
+    {
       "ko": "모델이 빈 응답을 돌려줬습니다 — 다시 시도해 보세요",
       "en": "The model returned an empty response - try again",
       "ctx": ""
@@ -3376,8 +3371,8 @@
       "ctx": ""
     },
     {
-      "ko": "목록에서 고르기",
-      "en": "Pick from list",
+      "ko": "목록에 없는 모델은 ID를 직접 넣으세요",
+      "en": "For a model that isn't listed, type its ID",
       "ctx": ""
     },
     {
@@ -3673,6 +3668,11 @@
     {
       "ko": "비우면 기본값 {0}",
       "en": "Empty uses the default {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "비우면 서비스 기본 주소",
+      "en": "Leave empty for the service's default address",
       "ctx": ""
     },
     {
@@ -4681,6 +4681,11 @@
       "ctx": ""
     },
     {
+      "ko": "쓴 만큼 요금이 나갑니다 — 홈에서 오늘·이번 달 사용량을 볼 수 있습니다.",
+      "en": "You pay for what you use - Home shows today's and this month's usage.",
+      "ctx": ""
+    },
+    {
       "ko": "아니오",
       "en": "No",
       "ctx": ""
@@ -4896,11 +4901,6 @@
       "ctx": ""
     },
     {
-      "ko": "연결",
-      "en": "Connection",
-      "ctx": ""
-    },
-    {
       "ko": "연결 실패",
       "en": "Connection failed",
       "ctx": ""
@@ -4913,6 +4913,11 @@
     {
       "ko": "연결 확인",
       "en": "Check connection",
+      "ctx": ""
+    },
+    {
+      "ko": "연결 확인을 마치지 못했습니다",
+      "en": "The connection check didn't finish",
       "ctx": ""
     },
     {
@@ -5031,6 +5036,11 @@
       "ctx": ""
     },
     {
+      "ko": "외부 서비스",
+      "en": "External service",
+      "ctx": "카드 제목"
+    },
+    {
       "ko": "외부 서비스 (API)",
       "en": "External service (API)",
       "ctx": ""
@@ -5041,6 +5051,11 @@
       "ctx": ""
     },
     {
+      "ko": "외부 서비스 목록을 불러오지 못했습니다: {0}",
+      "en": "Couldn't load the list of external services: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "외부 서비스 사용: 오늘 {0}회 · 이번 달 {1}회",
       "en": "External service use: {0} calls today · {1} this month",
       "ctx": ""
@@ -5048,6 +5063,11 @@
     {
       "ko": "외부 서비스 사용량을 불러오지 못했습니다 — 잠시 뒤 다시 읽습니다",
       "en": "Couldn't load the external service usage - will try again shortly",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스 세부",
+      "en": "External service details",
       "ctx": ""
     },
     {
@@ -5541,6 +5561,11 @@
       "ctx": ""
     },
     {
+      "ko": "자비스 모드까지 쓰려면 Claude Haiku 4.5·GPT-4.1 mini 정도 이상의 모델을 권합니다.",
+      "en": "For Jarvis mode too, we recommend a model at least as capable as Claude Haiku 4.5 or GPT-4.1 mini.",
+      "ctx": ""
+    },
+    {
       "ko": "자비스를 쓰려면 적어도 {0} 토큰이 필요합니다(도구 설명 약 {1} + 대화 기록 3,000). 이보다 작으면 도구를 제대로 못 쓸 수 있습니다.",
       "en": "Jarvis needs at least {0} tokens (tool descriptions about {1} + 3,000 of chat history). Below that, tools may not work reliably.",
       "ctx": ""
@@ -5923,6 +5948,11 @@
     {
       "ko": "좋아하는 것",
       "en": "Likes",
+      "ctx": ""
+    },
+    {
+      "ko": "주소",
+      "en": "Address",
       "ctx": ""
     },
     {
@@ -6711,13 +6741,18 @@
       "ctx": ""
     },
     {
+      "ko": "키 받는 곳 ↗",
+      "en": "Get a key ↗",
+      "ctx": ""
+    },
+    {
       "ko": "키 저장",
       "en": "Save key",
       "ctx": ""
     },
     {
-      "ko": "키를 입력하고 저장",
-      "en": "Enter a key and save",
+      "ko": "키를 넣고 [키 저장]을 누르세요",
+      "en": "Enter the key and press [Save key]",
       "ctx": ""
     },
     {
@@ -6993,11 +7028,6 @@
     {
       "ko": "프로필을 불러왔습니다. 메인 서버를 재시작해야 대화에 반영됩니다.",
       "en": "Profile loaded. The main server must restart for conversations to use it.",
-      "ctx": ""
-    },
-    {
-      "ko": "프리셋 기본값",
-      "en": "Preset default",
       "ctx": ""
     },
     {

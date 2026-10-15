@@ -3162,3 +3162,48 @@ def test_llm_top_card_and_chat_features_speak_plainly():
         for text in _t_literals(_read(rel)):
             for word in old:
                 assert word not in text, f"{rel}: 옛 이름 {word!r} — {text[:60]}"
+
+
+def test_external_service_view_basic_card_and_advanced_cards():
+    """대화 모델 탭 외부 서비스 화면(스펙 2026-10-13 control-panel-ui §4-1) — 기본 화면은 '외부 서비스' 카드 하나: 서비스·키 받는 곳 ↗
+    (서비스별 키 페이지, 사용자 정의는 숨김)·API 키·[연결 확인](실패는 서버의 쉬운 사유, 서비스 원문 tech는 '▸ 자세히')·모델 고르기(연결
+    확인으로 받은 목록, 대화용이 앞 — 모델 이름은 data-user-text)·요금 안내. 주소(base_url) 칸은 고급이지만 '사용자 정의' 서비스면 기본
+    화면에도 보인다(그 서비스는 주소가 꼭 있어야 한다 — 후속 '대화 모델 탭'). 고급 카드: '외부 서비스 세부'(모델 ID 직접 입력·컨텍스트
+    크기·서비스별 안내)·단가·관찰 비용 가드·생성 파라미터. 결과 안내는 쉬운 말(옛 '[API] …'·'연결 테스트'·'base_url' 이름표 없음)."""
+    from Core.llm.providers.presets import ORDER
+    api = _read("tabs/llm/api_view.js")
+    tpl = _fn_body(api, "export function html(")
+    svc = tpl[tpl.index('id="api-service-card"'):tpl.index('id="api-detail-card"')]
+    assert "data-level" not in svc[:svc.index(">")], "'외부 서비스' 카드는 기본 화면"
+    for needle in ('t("외부 서비스", { ctx: "카드 제목" })', 'settingAttrs("API_PRESET")', 'id="api-key-page"', 't("키 받는 곳 ↗")',
+                   'id="api-base-url-field" ${settingAttrs("API_BASE_URL")}', 't("주소")', 'id="api-key"', 't("키 저장")', 't("연결 확인")',
+                   'moreHtml("api-test-more")', 'settingAttrs("API_MODEL")', '<select id="api-model-pick" class="grow" data-user-text>',
+                   't("쓴 만큼 요금이 나갑니다 — 홈에서 오늘·이번 달 사용량을 볼 수 있습니다.")', 'id="api-save-note"'):
+        assert needle in svc, f"'외부 서비스' 카드: {needle} 누락"
+    adv = tpl[tpl.index('id="api-detail-card"'):]
+    assert adv.startswith('id="api-detail-card" data-level="advanced">') and adv.count('<div class="card" data-level="advanced">') == 3, \
+        "고급 카드 넷(세부·단가·가드·생성 파라미터)"
+    for needle in ('t("외부 서비스 세부")', 't("모델 ID 직접 입력")', 'id="api-model"', 'settingAttrs("API_CONTEXT_TOKENS")',
+                   'id="api-preset-note"', 'data-apply-keys="API_PRICE_INPUT API_PRICE_OUTPUT API_PRICE_CACHE"',
+                   "GUARDS.map((g) => numField(g, 110))", "SAMPLING.map((f) => numField(f))", 'id="api-sampling-defaults"'):
+        assert needle in adv, f"고급 카드: {needle} 누락"
+    assert "settingAttrs(f.key)" in _fn_body(api, "function numField(")
+    pages = re.search(r"const KEY_PAGES = \{([\s\S]*?)\n\};", api).group(1)
+    assert set(re.findall(r"^\s*([a-z_]+):", pages, re.M)) == set(ORDER) - {"custom"}, "서비스마다 키 받는 곳(사용자 정의는 없음)"
+    assert all(url.startswith("https://") for url in re.findall(r'"(\w+://[^"]+)"', pages))
+    level = _fn_body(api, "function syncAddressLevel(")
+    for needle in ('sel.value === "custom"', 'field.removeAttribute("data-level")', 'field.setAttribute("data-level", "advanced")',
+                   '"oma:levels-changed"'):
+        assert needle in level, f"syncAddressLevel: {needle} 누락"
+    for fn in ("export async function wire(", "function applyPendingPreset("):
+        assert "syncAddressLevel();" in _fn_body(api, fn) and "renderKeyPage();" in _fn_body(api, fn), f"{fn}: 주소 칸·키 링크 맞추기"
+    test = _fn_body(api, "async function testConnection(")
+    for needle in ('t("실패: {0}", tMsg(r, "error"))', 'fillMore("api-test-more", [tMsg(r, "tech")])', "renderModelPick();",
+                   'fillMore("api-test-more", [tErr(err)])'):
+        assert needle in test, f"testConnection: {needle} 누락"
+    pick = _fn_body(api, "function renderModelPick(")
+    for needle in ("chatLikeModels(modelList)", "t(PICK_AFTER_TEST)", "t(PICK_MODEL)", "pick.replaceChildren(", "pick.value = current;"):
+        assert needle in pick, f"renderModelPick: {needle} 누락"
+    assert "renderModelPick();" in _fn_body(api, "export function apply(")
+    for old in ("[API]", "연결 테스트", '<label for="api-base-url">base_url', "api-model-pick-field", "목록에서 고르기", "LLM 서비스"):
+        assert old not in api, f"api_view.js에 옛 문구·자리 {old!r}"

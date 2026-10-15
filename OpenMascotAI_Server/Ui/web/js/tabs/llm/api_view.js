@@ -1,21 +1,31 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/llm/api_view.js
-// LLM 탭의 API 모드 화면(스펙 2026-09-10 §7-2) — 연결·모델·단가·관찰 비용 가드·생성 파라미터 카드 5개.
-//   · 맨 위 안내 카드(#api-setup-note)는 모델 ID 없이 처음 API로 바꿀 때만 보인다(보고서 U6 — main.js가 켜고 llm.js가 끈다).
-//   · 키 저장/삭제는 설정 적용과 별개로 즉시(PUT/DELETE /api/llm/api-key). 폼에는 키가 남지 않는다.
-//   · 연결 테스트(POST /api/llm/test)는 폼의 프리셋·base_url + 저장된 키로 GET /models.
+// 대화 모델 탭의 외부 서비스(API) 화면(스펙 2026-09-10 §7-2, 기본/고급은 스펙 2026-10-13 control-panel-ui §4-1).
+//   · 기본 화면은 '외부 서비스' 카드 하나 — 서비스·키 받는 곳 링크·API 키([키 저장]·[삭제])·[연결 확인](결과는 서버의 쉬운 사유,
+//     원문은 '▸ 자세히')·모델 고르기(연결 확인으로 받은 목록, 대화용이 앞 — 모델 이름은 서비스가 준 값이라 data-user-text)·요금 안내.
+//     주소(base_url) 칸은 고급이지만 '사용자 정의' 서비스는 주소가 꼭 있어야 해서 그때는 기본 화면에도 보인다(syncAddressLevel).
+//   · 고급 화면('고급 설정 보기')에 '외부 서비스 세부'(모델 ID 직접 입력·컨텍스트 크기·서비스별 안내)·단가·관찰 비용 가드·생성
+//     파라미터 카드. 칸마다 levels.js settingAttrs로 설정 키 표시를 단다(숨긴 값 알림·칸까지 옮기기).
+//   · 맨 위 안내 카드(#api-setup-note)는 모델 없이 처음 외부 서비스로 바꿀 때만 보인다(보고서 U6 — main.js가 켜고 llm.js가 끈다).
+//   · 키 저장/삭제는 설정 적용과 별개로 즉시(PUT/DELETE /api/llm/api-key). 폼에는 키가 남지 않는다([설정 적용] 때 함께 저장하는
+//     방식은 스펙 §5-2 — 저장 방식 단계).
+//   · 연결 확인(POST /api/llm/test)은 폼의 프리셋·base_url + 저장된 키로 GET /models.
 //   · 프리셋을 바꾸면 base_url 입력을 비운다(빈 값 = 그 서비스 기본 주소) — 옛 주소에 새 서비스의 키가 실리지 않게.
 //   · collect()는 순수 함수(폴링이 매초 부른다) — 네트워크·DOM 변경 없음.
 //   · 숫자 칸(보고서 U7) — 범위는 서버 검증(config_service.NUMBER_RULES)과 같다. 칸 정의는 numFields()로 llm.js에 넘겨 같은
 //     검사·사유 줄(num_field.js)을 쓴다. 생성 파라미터 카드에 [기본값으로].
-//   · 저장 거부 사유 중 "API 설정: …"(base_url 등)은 연결 카드 아래 한 줄(#api-save-note)로도 보인다 — 내부망 이름이
+//   · 저장 거부 사유 중 "API 설정: …"(base_url 등)은 '외부 서비스' 카드 아래 한 줄(#api-save-note)로도 보인다 — 내부망 이름이
 //     공인 주소로도 풀려 http://가 거부되면 서버 사유에 "IP 주소로 입력" 힌트가 들어 있다(S3 후속).
 //   · 단가 카드 제목의 data-apply-keys — 관리 패널만 읽는 값이라 main.js가 "바로 적용" 배지를 단다(보고서 F17).
-// EN: API-mode view of the LLM tab — connection/key, model, prices, observe cost guards and sampling cards (with a reset
-//     button). llm.js embeds html() and calls wire/apply/collect/collectSampling/numFields/showSaveProblems.
+// EN: External-service (API) view of the chat-model tab — basic: one card with service, key page link, API key, connection check
+//     (plain reason + Details), model pick and a pricing note (the address field joins it for the custom service); advanced:
+//     service details (manual model ID, context size), prices, RealTalk cost guards and sampling cards with a reset button.
+//     llm.js embeds html() and calls wire/apply/collect/collectSampling/numFields/showSaveProblems.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import * as dirty from "../../dirty.js";
+import { fillMore, moreHtml } from "../../details.js";
+import { settingAttrs } from "../../levels.js";
 import { notify } from "../../notice.js";
 import { renderReason } from "../../num_field.js";
 import { appendLog } from "../logs.js";
@@ -25,6 +35,20 @@ let presets = [];          // /api/llm/presets
 let pendingPreset = null;  // 프리셋 목록이 오기 전에 applyConfig가 준 값 — 목록이 오면 적용(model_select와 같은 보류 패턴)
 let keySet = false;        // 현재 프리셋에 키가 저장돼 있는가(/api/config의 API_KEY_SET)
 let keyHint = "";
+let modelList = [];        // 마지막 [연결 확인]이 받은 모델 목록(없으면 빈 목록) — 기본 화면 모델 고르기
+
+// 서비스별 API 키를 받는 곳(새 창) — '사용자 정의'는 없다(링크를 숨긴다)
+const KEY_PAGES = {
+  openai: "https://platform.openai.com/api-keys",
+  openai_responses: "https://platform.openai.com/api-keys",
+  anthropic: "https://platform.claude.com/settings/keys",
+  gemini: "https://aistudio.google.com/apikey",
+  xai: "https://console.x.ai",
+  openrouter: "https://openrouter.ai/settings/keys",
+};
+// 기본 화면 모델 고르기 안내 항목(웹 계약 테스트가 금지어를 본다) — 연결 확인 전·고르기 전
+const PICK_AFTER_TEST = "[연결 확인]을 누르면 고를 수 있습니다"; // loc-key
+const PICK_MODEL = "모델을 고르세요"; // loc-key
 
 const SAMPLING = [
   { key: "LLM_TEMPERATURE", id: "api-temperature", label: "Temperature", min: 0, max: 2, step: 0.1, def: 0.8 },
@@ -54,9 +78,10 @@ function log(message, css = "log-info") {
   notify(message, css);
 }
 
-/** 숫자 입력 필드 HTML — label(for)·input(data-num = 설정 키, 상한이 없으면 max 생략)·사유 줄(보고서 U7·U14). width는 칸 폭(px). */
+/** 숫자 입력 필드 HTML — 칸 묶음(설정 키 표시 settingAttrs)·label(for)·input(data-num = 설정 키, 상한이 없으면 max 생략)·사유 줄
+ *  (보고서 U7·U14). width는 칸 폭(px). */
 function numField(f, width = 96) {
-  return `<div class="field"><label for="${f.id}">${t(f.label)}</label>` +
+  return `<div class="field" ${settingAttrs(f.key)}><label for="${f.id}">${t(f.label)}</label>` +
     `<input type="number" id="${f.id}" data-num="${f.key}" min="${f.min}"` +
     (f.max !== undefined ? ` max="${f.max}"` : "") +
     ` step="${f.step || 0.001}" style="width:${width}px" value="${f.def}" aria-describedby="${f.id}-reason">` +
@@ -68,7 +93,7 @@ export function numFields() {
   return [...SAMPLING, CONTEXT, ...PRICES, ...GUARDS].map((f) => ({ ...f, el: f.id, view: "api" }));
 }
 
-/** API 화면 카드 5개(+ 첫 전환 안내 카드)의 HTML — llm.js가 #llm-api-view 안에 넣는다. */
+/** 외부 서비스 화면 HTML — 첫 전환 안내 카드 + 기본 '외부 서비스' 카드 + 고급 카드 넷. llm.js가 #llm-api-view 안에 넣는다. */
 export function html() {
   return `
     <div class="card notice" id="api-setup-note" hidden>
@@ -77,52 +102,61 @@ export function html() {
       <div class="muted">${t("목소리·감정 분석·음성 인식은 계속 이 컴퓨터에서 처리합니다.")} ${t("리얼톡(화면을 보고 먼저 말 걸기)이 켜져 있으면 화면 사진을 보내는 요금이 계속 나갑니다. 캐릭터 앱의 리얼톡 설정을 확인하세요.")}</div>
       <div class="muted">${t("그만두려면 이 탭 맨 위에서 [이 컴퓨터 (그래픽카드)]를 누르세요.")}</div>
     </div>
-    <div class="card">
-      <div class="row"><h3>${t("연결")}</h3><span class="muted">${t("그래픽카드 메모리가 부족할 때 외부 LLM 서비스를 씁니다")}</span></div>
+    <div class="card" id="api-service-card">
+      <div class="row card-head"><h3>${t("외부 서비스", { ctx: "카드 제목" })}</h3>
+        <span class="muted">${t("그래픽카드 메모리가 부족할 때 외부 서비스를 빌려 대화합니다")}</span></div>
       <div class="row">
-        <div class="field"><label for="api-preset">${t("서비스")}</label><select id="api-preset"></select></div>
-        <div class="field grow"><label for="api-base-url">base_url</label><input type="text" id="api-base-url" class="grow" placeholder="${t("프리셋 기본값")}"></div>
+        <div class="field" ${settingAttrs("API_PRESET")}><label for="api-preset">${t("서비스")}</label><select id="api-preset"></select></div>
+        <a id="api-key-page" class="docs-inline" target="_blank" rel="noopener" hidden>${t("키 받는 곳 ↗")}</a>
+      </div>
+      <div class="row" id="api-base-url-field" ${settingAttrs("API_BASE_URL")}>
+        <div class="field grow"><label for="api-base-url">${t("주소")}</label>
+          <input type="text" id="api-base-url" class="grow" placeholder="${t("비우면 서비스 기본 주소")}"></div>
       </div>
       <div class="row">
         <div class="field grow"><label for="api-key">${t("API 키")}</label>
-          <input type="password" id="api-key" class="grow" autocomplete="off" placeholder="${t("키를 입력하고 저장")}"></div>
+          <input type="password" id="api-key" class="grow" autocomplete="off" placeholder="${t("키를 넣고 [키 저장]을 누르세요")}"></div>
         <button id="api-key-save">${t("키 저장")}</button>
         <button id="api-key-delete">${t("삭제")}</button>
         <span id="api-key-hint" class="muted"></span>
       </div>
       <div class="row">
         <button id="api-test">${t("연결 확인")}</button>
-        <span id="api-test-status" class="muted"></span>
+        <span id="api-test-status" class="muted" role="status"></span>
       </div>
-      <div class="muted" id="api-preset-note"></div>
+      ${moreHtml("api-test-more")}
+      <div class="row">
+        <div class="field grow" ${settingAttrs("API_MODEL")}><label for="api-model-pick">${t("모델")}</label>
+          <select id="api-model-pick" class="grow" data-user-text></select></div>
+      </div>
+      <div class="card-note">${t("자비스 모드까지 쓰려면 Claude Haiku 4.5·GPT-4.1 mini 정도 이상의 모델을 권합니다.")}</div>
+      <div class="card-note">${t("쓴 만큼 요금이 나갑니다 — 홈에서 오늘·이번 달 사용량을 볼 수 있습니다.")}</div>
       <div class="num-reason bad" id="api-save-note" role="alert"></div>
     </div>
-    <div class="card">
-      <h3>${t("모델")}</h3>
+    <div class="card" id="api-detail-card" data-level="advanced">
+      <h3>${t("외부 서비스 세부")}</h3>
       <div class="row">
-        <div class="field grow"><label for="api-model">${t("모델 ID")}</label>
-          <input type="text" id="api-model" class="grow" placeholder="${t("[연결 확인] 뒤 목록에서 고르거나 직접 입력")}"></div>
-        <div class="field" id="api-model-pick-field" hidden><label for="api-model-pick">${t("목록에서 고르기")}</label>
-          <select id="api-model-pick"></select></div>
-        <div class="field"><label for="api-context">${t("컨텍스트 크기")}</label>
+        <div class="field grow"><label for="api-model">${t("모델 ID 직접 입력")}</label>
+          <input type="text" id="api-model" class="grow" placeholder="${t("목록에 없는 모델은 ID를 직접 넣으세요")}"></div>
+        <div class="field" ${settingAttrs("API_CONTEXT_TOKENS")}><label for="api-context">${t("컨텍스트 크기")}</label>
           <input type="number" id="api-context" data-num="API_CONTEXT_TOKENS" min="1024" max="2000000" step="1024" style="width:110px"
                  value="32000" aria-describedby="api-context-reason"><span class="field-unit">${t("토큰")}</span>
           <span class="num-reason" id="api-context-reason"></span></div>
       </div>
       <div class="muted">${t("컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다.")}</div>
-      <div class="muted">${t("도구 호출 안정성을 위해 소형 모델보다 Claude Haiku 4.5·GPT-4.1 mini급 이상을 권장합니다.")}</div>
+      <div class="muted" id="api-preset-note"></div>
     </div>
-    <div class="card">
+    <div class="card" data-level="advanced">
       <h3 data-apply-keys="API_PRICE_INPUT API_PRICE_OUTPUT API_PRICE_CACHE">${t("단가(선택)")}</h3>
       <div class="row">${PRICES.map((p) => numField(p)).join("")}</div>
       <div class="muted">${t("현재 모델의 1M 토큰당 USD. 모델을 바꾸면 다시 입력하세요. 비어 있으면 사용량 카드에 토큰만 표시됩니다.")}</div>
     </div>
-    <div class="card">
+    <div class="card" data-level="advanced">
       <h3>${t("관찰 비용 가드")}</h3>
       <div class="row">${GUARDS.map((g) => numField(g, 110)).join("")}</div>
       <div class="muted">${t("관찰(리얼톡) LLM 호출만 제한합니다. 넘으면 관찰만 멈추고 채팅·자비스는 계속됩니다. 설정 적용 후 반영.")}</div>
     </div>
-    <div class="card">
+    <div class="card" data-level="advanced">
       <div class="row card-head"><h3>${t("생성 파라미터")}</h3><span class="spacer"></span>
         <button id="api-sampling-defaults" title="${t("생성 파라미터 네 칸을 기본값으로 되돌립니다. [설정 적용]을 눌러야 저장됩니다.")}">${t("기본값으로")}</button></div>
       <div class="row">${SAMPLING.map((f) => numField(f)).join("")}</div>
@@ -130,7 +164,7 @@ export function html() {
     </div>`;
 }
 
-// 프리셋별 안내(2차 §7-2 최종 리뷰) — 연결 카드 끝(#api-preset-note)에 표시. wire()의 프리셋 change와
+// 프리셋별 안내(2차 §7-2 최종 리뷰) — 고급 '외부 서비스 세부' 카드 끝(#api-preset-note)에 표시. wire()의 프리셋 change와
 // applyPendingPreset()에서 호출한다. anthropic은 temperature·top_p를 받지 않으므로 생성 파라미터
 // 카드에 별도 안내(#api-sampling-note)를 붙인다 — 필드는 그대로 두고(collect()는 계속 보내되 서버가 무시).
 const PRESET_NOTES = {
@@ -152,9 +186,18 @@ function renderPresetNote() {
 
 /** 프리셋 목록(GET /api/llm/presets)을 받아 드롭다운을 채우고 버튼·change를 배선한다. 비동기 — 보류된 프리셋은 목록 도착 뒤 적용한다. */
 export async function wire() {
+  // 모델 고르기·모델 ID 칸은 목록을 기다리지 않고 먼저 배선한다(설정 로드가 목록보다 먼저 올 수 있다)
+  document.getElementById("api-model-pick").addEventListener("change", (e) => {
+    if (!e.target.value) return;
+    const model = document.getElementById("api-model");
+    model.value = e.target.value;
+    model.dispatchEvent(new Event("input", { bubbles: true }));   // dirty 판정 즉시
+  });
+  document.getElementById("api-model").addEventListener("input", renderModelPick);   // 직접 넣은 모델 ID도 고르기 칸에 보인다
+  renderModelPick();
   try {
     presets = (await api.get("/api/llm/presets")).presets;
-  } catch (err) { log(t("[API] 프리셋 목록 조회 실패: {0}", tErr(err)), "log-error"); presets = []; }
+  } catch (err) { log(t("외부 서비스 목록을 불러오지 못했습니다: {0}", tErr(err)), "log-error"); presets = []; }
   const sel = document.getElementById("api-preset");
   sel.innerHTML = presets.map((p) => `<option value="${p.key}">${t(p.label)}</option>`).join("");
   // 목록이 늦게 왔다 — applyConfig가 보류해 둔 프리셋을 지금 적용하고, 사용자가 아직 아무것도
@@ -163,9 +206,11 @@ export async function wire() {
   applyPendingPreset();
   if (wasClean) dirty.rebase();
   renderPresetNote();
+  renderKeyPage();
+  syncAddressLevel();
   sel.addEventListener("change", () => {
     // 프리셋을 바꾸면 base_url 입력을 비운다(보안 부록 S10) — 빈 값은 그 서비스의 기본 주소이고 회색 안내로 보인다.
-    // 옛 서비스 주소에 새 서비스의 키가 실리지 않게 한다(서버도 저장·연결 테스트에서 호스트를 대조한다).
+    // 옛 서비스 주소에 새 서비스의 키가 실리지 않게 한다(서버도 저장·연결 확인에서 호스트를 대조한다).
     const baseUrl = document.getElementById("api-base-url");
     baseUrl.value = "";
     baseUrl.placeholder = presetUrl(sel.value) || "http://host:port/v1";
@@ -174,17 +219,15 @@ export async function wire() {
     setKeyState(false, "");
     refreshKeyHint();
     renderPresetNote();
+    renderKeyPage();
+    syncAddressLevel();
+    modelList = [];                  // 다른 서비스의 모델 목록은 쓸 수 없다 — [연결 확인]을 다시
+    renderModelPick();
   });
   document.getElementById("api-key-save").addEventListener("click", saveKey);
   document.getElementById("api-key-delete").addEventListener("click", deleteKey);
   document.getElementById("api-test").addEventListener("click", testConnection);
   document.getElementById("api-sampling-defaults").addEventListener("click", resetSamplingDefaults);
-  document.getElementById("api-model-pick").addEventListener("change", (e) => {
-    if (!e.target.value) return;
-    const model = document.getElementById("api-model");
-    model.value = e.target.value;
-    model.dispatchEvent(new Event("input", { bubbles: true }));   // dirty 판정 즉시
-  });
   document.getElementById("api-base-url").placeholder = presetUrl(sel.value) || "";
 }
 
@@ -192,6 +235,59 @@ export async function wire() {
 function presetUrl(key) {
   const p = presets.find((x) => x.key === key);
   return p ? p.base_url : "";
+}
+
+/** 프리셋 키 → 화면 이름(목록이 없으면 키 그대로). */
+function presetName(key) {
+  const p = presets.find((x) => x.key === key);
+  return p ? t(p.label) : key;
+}
+
+/** '키 받는 곳 ↗' 링크를 지금 서비스의 키 페이지로 맞춘다 — 사용자 정의(없음)면 숨긴다. */
+function renderKeyPage() {
+  const link = document.getElementById("api-key-page");
+  const sel = document.getElementById("api-preset");
+  if (!link || !sel) return;
+  const url = KEY_PAGES[sel.value] || "";
+  link.hidden = !url;
+  if (url) link.href = url;
+}
+
+/**
+ * 주소(base_url) 칸은 고급이지만 '사용자 정의' 서비스는 주소가 꼭 있어야 한다 — 그때만 기본 화면에도 보인다(칸 묶음의 data-level을
+ * 뗀다, 다른 서비스로 바꾸면 다시 고급). 숨긴 값 알림이 다시 세도록 oma:levels-changed를 쏜다.
+ */
+function syncAddressLevel() {
+  const field = document.getElementById("api-base-url-field");
+  const sel = document.getElementById("api-preset");
+  if (!field || !sel) return;
+  if (sel.value === "custom") field.removeAttribute("data-level");
+  else field.setAttribute("data-level", "advanced");
+  window.dispatchEvent(new CustomEvent("oma:levels-changed"));
+}
+
+/**
+ * 기본 화면 모델 고르기(#api-model-pick)를 다시 그린다 — [연결 확인] 전에는 지금 모델 하나(없으면 안내 항목), 그 뒤에는 받은 목록
+ * (대화용을 앞에). 지금 모델(고급 '모델 ID 직접 입력' 칸 — 저장되는 값)이 목록에 없으면 맨 앞에 더한다. 모델 이름은 textContent로만.
+ */
+function renderModelPick() {
+  const pick = document.getElementById("api-model-pick");
+  if (!pick) return;
+  const current = modelId();
+  const chat = chatLikeModels(modelList);
+  const rest = modelList.filter((m) => !chat.includes(m));
+  const opts = [];
+  if (!modelList.length) {
+    opts.push(current ? optionEl(current, current) : optionEl("", t(PICK_AFTER_TEST), true));
+  } else {
+    if (!current) opts.push(optionEl("", t(PICK_MODEL), true));
+    else if (!modelList.includes(current)) opts.push(optionEl(current, current));
+    opts.push(optionEl("", chat.length ? t("— 대화용 모델 —") : t("— 모델 —"), true), ...chat.map((m) => optionEl(m, m)));
+    if (chat.length && rest.length) opts.push(optionEl("", t("— 그 외(임베딩·음성·이미지 등) —"), true));
+    opts.push(...rest.map((m) => optionEl(m, m)));
+  }
+  pick.replaceChildren(...opts);
+  pick.value = current;
 }
 
 // 보류된 프리셋을 드롭다운에 반영한다 — 해당 option이 있을 때만(목록 전이면 그대로 보류).
@@ -204,6 +300,8 @@ function applyPendingPreset() {
   document.getElementById("api-base-url").placeholder = presetUrl(sel.value) || "";
   pendingPreset = null;
   renderPresetNote();
+  renderKeyPage();
+  syncAddressLevel();
 }
 
 /** 키 저장 여부·힌트를 기억하고 힌트 라벨과 [삭제] 버튼 활성에 반영한다. */
@@ -233,53 +331,60 @@ async function saveKey() {
   const preset = document.getElementById("api-preset").value;
   const input = document.getElementById("api-key");
   const key = input.value.trim();
-  if (!key) { log(t("[API] 키가 비어 있습니다"), "log-warning"); return; }
+  if (!key) { log(t("API 키를 넣은 뒤 [키 저장]을 누르세요"), "log-warning"); return; }
   try {
     const r = await api.put("/api/llm/api-key", { preset, key });
     input.value = "";
     setKeyState(true, r.hint);
-    log(t("[API] {0} 키 저장됨 ({1}) — 재시작 없이 다음 호출부터 적용", preset, r.hint ?? ""), "log-success");
-  } catch (err) { log(t("[API] 키 저장 실패: {0}", tErr(err)), "log-error"); }
+    log(t("{0} 키를 저장했습니다 ({1}) — 다시 시작하지 않아도 다음 대화부터 씁니다", presetName(preset), r.hint ?? ""), "log-success");
+  } catch (err) { log(t("API 키를 저장하지 못했습니다: {0}", tErr(err)), "log-error"); }
 }
 
 /** [삭제] — confirm 뒤 DELETE /api/llm/api-key로 현재 프리셋의 저장 키를 지운다. */
 async function deleteKey() {
   const preset = document.getElementById("api-preset").value;
-  if (!window.confirm(t("{0} 서비스의 저장된 API 키를 삭제할까요?", preset))) return;
+  if (!window.confirm(t("{0} 서비스의 저장된 API 키를 삭제할까요?", presetName(preset)))) return;
   try {
     await api.del(`/api/llm/api-key?preset=${encodeURIComponent(preset)}`);
     setKeyState(false, "");
-    log(t("[API] {0} 키 삭제됨", preset), "log-success");
-  } catch (err) { log(t("[API] 키 삭제 실패: {0}", tErr(err)), "log-error"); }
+    log(t("{0} 키를 지웠습니다", presetName(preset)), "log-success");
+  } catch (err) { log(t("API 키를 지우지 못했습니다: {0}", tErr(err)), "log-error"); }
 }
 
-/** [연결 테스트] — POST /api/llm/test로 모델 목록을 받아 대화용 모델을 앞에 둔 드롭다운을 채운다. */
+/**
+ * [연결 확인] — POST /api/llm/test로 모델 목록을 받아 기본 화면 모델 고르기(대화용이 앞)를 채운다. 실패는 서버의 쉬운 사유
+ * (error_code별 error — Core/manager/routes/llm_api.py)만 보이고 서비스 원문(tech)은 '▸ 자세히'에. 요청 자체가 실패하면 쉬운
+ * 한 줄과 '▸ 자세히'의 사유.
+ */
 async function testConnection() {
   const status = document.getElementById("api-test-status");
   const btn = document.getElementById("api-test");
   btn.disabled = true;
+  status.className = "muted";
   status.textContent = t("확인 중…");
+  fillMore("api-test-more", []);
   try {
     const r = await api.post("/api/llm/test", {
       preset: document.getElementById("api-preset").value,
       base_url: document.getElementById("api-base-url").value.trim(),
     });
-    if (!r.ok) { status.textContent = t("실패: {0}", tMsg(r, "error")); return; }
-    // 자동으로 첫 항목을 채우지 않는다 — datalist 자동완성은 "입력된 글자로 시작하는 항목"만 보여줘
-    // 알파벳순 첫 모델(babbage-002)만 보이는 착시가 있었다(2026-09-10). 대신 드롭다운을 따로 둔다.
-    const chat = chatLikeModels(r.models);
-    const pick = document.getElementById("api-model-pick");
-    pick.replaceChildren(
-      optionEl("", chat.length ? t("— 대화용 모델 —") : t("— 모델 —"), true),
-      ...chat.map((m) => optionEl(m, m)),
-      ...(chat.length && chat.length < r.models.length ? [optionEl("", t("— 그 외(임베딩·음성·이미지 등) —"), true)] : []),
-      ...r.models.filter((m) => !chat.includes(m)).map((m) => optionEl(m, m)));
-    document.getElementById("api-model-pick-field").hidden = false;
-    status.textContent = chat.length && chat.length < r.models.length
-      ? t("연결됨 · 모델 {0}개 (대화용 {1}개)", r.models.length, chat.length)
-      : t("연결됨 · 모델 {0}개", r.models.length);
+    if (!r.ok) {
+      status.className = "log-error";
+      status.textContent = t("실패: {0}", tMsg(r, "error"));
+      fillMore("api-test-more", [tMsg(r, "tech")]);
+      return;
+    }
+    // 자동으로 첫 항목을 고르지 않는다 — 고른 모델은 사용자가 정한다(목록에 지금 모델이 있으면 그대로 고른 채)
+    modelList = Array.isArray(r.models) ? r.models : [];
+    renderModelPick();
+    const chat = chatLikeModels(modelList);
+    status.textContent = chat.length && chat.length < modelList.length
+      ? t("연결됨 · 모델 {0}개 (대화용 {1}개)", modelList.length, chat.length)
+      : t("연결됨 · 모델 {0}개", modelList.length);
   } catch (err) {
-    status.textContent = t("실패: {0}", tErr(err));
+    status.className = "log-error";
+    status.textContent = t("실패: {0}", err && err.network ? tErr(err) : t("연결 확인을 마치지 못했습니다"));
+    fillMore("api-test-more", [tErr(err)]);
   } finally {
     btn.disabled = false;
   }
@@ -314,7 +419,10 @@ export function apply(data) {
     applyPendingPreset();          // 목록이 이미 있으면 즉시, 아니면 wire()가 목록을 받은 뒤 적용
   }
   if (has("API_BASE_URL")) document.getElementById("api-base-url").value = String(data.API_BASE_URL);
-  if (has("API_MODEL")) document.getElementById("api-model").value = String(data.API_MODEL);
+  if (has("API_MODEL")) {
+    document.getElementById("api-model").value = String(data.API_MODEL);
+    renderModelPick();               // 기본 화면 모델 고르기도 저장된 모델로
+  }
   if (has("API_CONTEXT_TOKENS")) document.getElementById("api-context").value = String(data.API_CONTEXT_TOKENS);
   for (const f of [...SAMPLING, ...PRICES, ...GUARDS]) {
     if (has(f.key)) document.getElementById(f.id).value = String(data[f.key]);
@@ -355,7 +463,7 @@ export function showSetupNote(show) {
 }
 
 /**
- * 저장 결과(llm.js onSaved가 넘긴다) 중 "API 설정: …" 거부 사유를 연결 카드 아래 한 줄(#api-save-note)에 보인다 — base_url 등
+ * 저장 결과(llm.js onSaved가 넘긴다) 중 "API 설정: …" 거부 사유를 '외부 서비스' 카드 아래 한 줄(#api-save-note)에 보인다 — base_url 등
  * 어느 칸이 막혔는지 그 자리에서 보이게(S3 후속 — 내부망 이름이 거부되면 서버 사유에 "IP 주소로 입력" 힌트가 있다).
  * 성공이면 줄을 지운다. 사유는 서버 템플릿(error_i18n)으로 번역한다.
  */
