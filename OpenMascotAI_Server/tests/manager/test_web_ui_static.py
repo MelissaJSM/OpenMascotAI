@@ -318,7 +318,7 @@ def test_memory_tab_contract():
                    'id="mem-note"', "mem-note-save", "mem-note-count",   # 직접 남기는 기억(사용자 메모)
                    '"/api/sessions"', "`/api/sessions/${", "/switch`",                 # 대화 세션 카드(스펙 2026-10-08 §7)
                    "mem-session-grid", "mem-session-refresh", "mem-session-stats", "current_session_id",
-                   'prompt(t("새 이름(1~{0}자)", TITLE_MAX), raw)', "next === null", "현재 대화의 경계",
+                   "await promptDialog(renameDialog(raw))", "next === null", "현재 대화의 경계",
                    "mem-new-conversation", "created",                                   # 새 대화 시작은 카드로 이사, created=false 안내
                    '"/api/memory/note"', "api.put(", "noteLoaded"):      # 저장 안 한 변경 보호(dirty 가드)
         assert needle in src, f"{needle} 누락"
@@ -1132,8 +1132,8 @@ def test_concept_generation_asks_before_overwriting_and_can_undo_once():
     ch = _read("tabs/character.js")
     start = ch.index('btn.addEventListener("click", async () => {')
     handler = ch[start:ch.index("\n  });", start)]
-    assert "concept.value.trim() && !window.confirm(" in handler
-    assert handler.index("window.confirm(") < handler.index('"/api/character/generate"')
+    assert "if (concept.value.trim()) {" in handler and "await confirmDialog(conceptDialog(stopBtn))" in handler
+    assert handler.index("await confirmDialog(") < handler.index('"/api/character/generate"')
     assert "previousConcept = concept.value.trim() ? concept.value : null;" in handler
     assert 'id="ch-concept-undo" hidden' in ch
     undo = ch[ch.index('undo.addEventListener("click"'):]
@@ -2046,11 +2046,11 @@ def test_w3_character_profiles_save_load_and_delete():
     assert save.index("dirty.changedKeys()") < save.index("api.post("), "미적용 변경이 있으면 먼저 [설정 적용]을 안내"
     assert save.index('code === "exists"') < save.index("overwrite: true")
     load = _fn_body(pf, "async function loadProfile(")
-    assert load.index("window.confirm(") < load.index('"/api/character-profiles/load"')
+    assert load.index("await confirmDialog(loadDialog(name))") < load.index('"/api/character-profiles/load"')
     assert "out.restart_required && out.running" in load
     assert load.index('"/api/server/restart"') < load.index("reloadPage(")
     delete = _fn_body(pf, "async function deleteProfile(")
-    assert delete.index("window.confirm(") < delete.index("api.del(")
+    assert delete.index("await confirmDialog(deleteProfileDialog(name))") < delete.index("api.del(")
     ch = _read("tabs/character.js")
     # 탭 맨 아래(스펙 2026-10-13 control-panel-ui §4-5 — 예전에는 맨 위) — '캐릭터 컨셉' 카드 뒤
     assert "profiles.cardHtml()" in ch and ch.index("profiles.cardHtml()") > ch.index('id="ch-concept-card"'), "탭 맨 아래"
@@ -4391,8 +4391,8 @@ def test_memory_tab_results_focus_and_late_answers():
     목록·메모·대화 목록)은 요청 번호로 늦은 응답을 버리고, 불러오기 실패 줄은 다음에 잘 읽히면 지운다 — 그 뒤 같은 줄에 쓴 동작 결과는 지우지
     않는다(say가 표시를 거둔다, 5c Task 4 품질 검토). 배경 다시 읽기(탭 열기·데이터 탭 초기화)는 busy를 잡지 않는다 — 그동안 누른 [저장]이
     조용히 버려지지 않게(고치는 중에는 건너뛴다). '기억' 카드 [새로고침]의 막힘·실패는 그 카드의 결과 줄에. [새 대화 시작]은 묻지 않고(지워지는
-    것이 없다), 대화·기억 삭제와 초기화 두 버튼의 확인 창은 그대로(패널 안 창은 다음 단계) — 제목 없는 대화는 "이 대화를 지울까요?"("'새 대화'
-    대화를 …"가 아니다). 대화 이름이 너무 길면 보내기 전에 알린다."""
+    것이 없다), 대화·기억 삭제와 초기화 두 버튼은 패널 안 창으로 묻는다(계획 6) — 제목 없는 대화는 "이 대화를 지울까요?"("'새 대화'
+    대화를 …"가 아니다). 대화 이름은 입력 창의 칸이 글자 수 상한을 지킨다(maxlength — 예전에는 보내기 전에 알렸다)."""
     mem = _read("tabs/memory.js")
     for needle in ('import { setBusy } from "../busy.js";', 'import { rememberFocus, restoreFocus } from "../row_focus.js";',
                    'import { fillMore, moreHtml } from "../details.js";', 'import { NEXT_CLIENT_SCREENS } from "../client_screens.js";'):
@@ -4433,17 +4433,17 @@ def test_memory_tab_results_focus_and_late_answers():
     for fn, call in (("function onDeleteSession(", "api.del("), ("function onDelete(", "api.del("),
                      ("function onClearExtracted(", "clearScope(")):
         body = _fn_body(mem, fn)
-        assert body.index("confirm(") < body.index(call), f"{fn}: 확인 뒤에 지운다"
-    for fn in ("function onDeleteSession(", "function onSwitchSession("):
+        assert body.index("await confirmDialog(") < body.index(call), f"{fn}: 확인 뒤에 지운다"
+    for fn in ("function deleteSessionDialog(", "function onSwitchSession("):
         assert "const own = ownTitle(s);" in _fn_body(mem, fn) and "sessionTitle(" not in _fn_body(mem, fn), \
             f"{fn}: 문장에는 붙은 제목만 — 표시용 '새 대화'를 넣으면 \"'새 대화' 대화를 …\"가 된다"
-    assert 't("이 대화를 지울까요?")' in _fn_body(mem, "function onDeleteSession(")
+    assert 't("이 대화를 지울까요?")' in _fn_body(mem, "function deleteSessionDialog(")
     assert 't("고른 대화를 이어서 합니다 — 캐릭터 앱의 다음 말부터 이 대화로 이어집니다")' in _fn_body(mem, "function onSwitchSession(")
     user = _fn_body(mem, "function onClearUser(")
-    assert user.count("confirm(") == 2 and 'say("clear", t("직접 적은 기억이 없습니다"), "log-warning");' in user
+    assert user.count("await confirmDialog(") == 2 and 'say("clear", t("직접 적은 기억이 없습니다"), "log-warning");' in user
     rename = _fn_body(mem, "function onRenameSession(")
-    assert 'prompt(t("새 이름(1~{0}자)", TITLE_MAX), raw)' in rename
-    assert rename.index("cleaned.length > TITLE_MAX") < rename.index("api.put("), "너무 긴 이름은 보내기 전에 알린다"
+    assert "await promptDialog(renameDialog(raw))" in rename
+    assert "maxLength: TITLE_MAX" in _fn_body(mem, "function renameDialog("), "글자 수 상한은 입력 칸이 지킨다"
     init = _fn_body(mem, "export function init(")
     assert '"oma:tab-shown"' in init and 'e.detail.tab === "memory"' in init and '"oma:db-changed"' in init
     assert "withBusy(null" not in mem and init.count("editingId === null) refresh();") == 2, \
@@ -4989,3 +4989,62 @@ def test_chat_model_tab_dialogs_and_merged_model_delete_confirm():
     upd = _fn_body(_read("tabs/llm.js"), "function updateBackendControls(")
     assert upd.index("const had = mergeWrap.contains(document.activeElement);") < upd.index("if (had && mergeWrap.hidden) {")
     assert "if (!split.disabled) split.focus();" in upd
+
+
+def test_character_and_memory_dialogs_say_what_goes_and_recheck():
+    """계획 6 Task 4 — 캐릭터 탭(컨셉 덮기·프로필 저장·같은 이름 덮어쓰기·불러오기·불러온 뒤 다시 시작·프로필 삭제)과 기억 탭(대화 이름 바꾸기 —
+    입력 창·대화 삭제·기억 삭제·초기화 두 버튼)은 패널 안 창이다. 지우거나 덮는 창은 빨강·지워지는 것과 남는 것·되돌릴 수 없음, 기억 내용은
+    사용자 데이터(data-user-text). 기억 탭은 배경 다시 읽기가 busy를 잡지 않아 창이 열린 동안 목록이 바뀔 수 있다 — 답을 받은 뒤 그 대화·기억이
+    아직 목록에 있는지 다시 보고 없으면 그 카드 결과 줄에 알리고 그만둔다. 컨셉 덮기는 창이 열린 동안 서버가 켜져 [컨셉 만들기]가 꺼지면 만들지
+    않는다(까닭 줄은 이미 보인다). 프로필을 불러온 뒤 다시 시작은 창이 열린 동안 서버가 꺼졌거나 이미 다시 시작 중이면 보내지 않는다(main.js
+    offerRestart와 같다 — 상태 프레임으로 다시 본다)."""
+    ch = _read("tabs/character.js")
+    assert 'import { confirmDialog } from "../dialog.js";' in ch and "window.confirm(" not in ch
+    start = ch.index('btn.addEventListener("click", async () => {')
+    handler = ch[start:ch.index("\n  });", start)]
+    order = ["await confirmDialog(conceptDialog(stopBtn))", "if (generating || btn.disabled) return;\n    }", "generating = true;"]
+    assert [handler.index(x) for x in order] == sorted(handler.index(x) for x in order)
+    concept = _fn_body(ch, "function conceptDialog(")
+    assert 'title: t("캐릭터 컨셉 글을 새로 만들까요?")' in concept and "apiMode && t(API_NOTE)" in concept and "danger" not in concept
+    pf = _read("tabs/character/profiles.js")
+    assert 'import { confirmDialog } from "../../dialog.js";' in pf and "window.confirm(" not in pf and "confirm(tErr(" not in pf
+    for fn, title, verb, danger in (("saveAppliedDialog", "지금 적용된 설정으로 저장할까요?", "적용된 설정으로 저장", False),
+                                    ("overwriteDialog", "'{0}' 프로필을 덮어쓸까요?", "덮어쓰기", True),
+                                    ("loadDialog", "'{0}' 프로필을 불러올까요?", "불러오기", True),
+                                    ("loadRestartDialog", "서버를 지금 다시 시작할까요?", "지금 다시 시작", False),
+                                    ("deleteProfileDialog", "'{0}' 프로필을 지울까요?", "삭제", True)):
+        body = _fn_body(pf, f"function {fn}(")
+        assert f'title: t("{title}"' in body and f'confirm: t("{verb}")' in body, fn
+        assert ("danger: true" in body) == danger, f"{fn}: 덮거나 지우는 창만 빨강"
+    assert 'dirty.isDirty() && t("페이지를 새로 읽으므로 [설정 적용]을 누르지 않은 설정 변경도 사라집니다.")' in _fn_body(pf, "function loadDialog(")
+    load = _fn_body(pf, "async function loadProfile(")
+    order = ["await confirmDialog(loadRestartDialog())", 'svc && svc.overall === "restarting"', "svc && !svc.running",
+             'api.post("/api/server/restart")']
+    assert [load.index(x) for x in order] == sorted(load.index(x) for x in order), "불러온 뒤 다시 시작 — 묻고, 서버를 다시 보고, 보낸다"
+    assert 'import { on } from "../../ws.js";' in pf and 'on("status", (s) => { svc = ' in _fn_body(pf, "export function init(")
+    for fn in ("async function saveProfile(", "async function loadProfile(", "async function deleteProfile("):
+        assert "// 창이 열린 동안" in _fn_body(pf, fn), f"{fn}: 다시 볼 것이 없는 까닭(busy가 목록 다시 읽기를 막는다)"
+    mem = _read("tabs/memory.js")
+    assert 'import { confirmDialog, promptDialog } from "../dialog.js";' in mem
+    for gone in ("confirm(t(", "confirm((", "prompt(t(", "cleaned.length > TITLE_MAX"):
+        assert gone not in mem, f"memory.js: {gone} 남음"
+    rename = _fn_body(mem, "function onRenameSession(")
+    order = ["await promptDialog(renameDialog(raw))", "if (next === null) return;", "if (!sessions.some((x) => x.id === s.id)) {",
+             "withBusy(button"]
+    assert [rename.index(x) for x in order] == sorted(rename.index(x) for x in order)
+    assert "async function onRenameSession(" in mem
+    for fn, check, line in (("function onDeleteSession(", "if (!sessions.some((x) => x.id === s.id)) {", "그 대화는 이미 목록에 없습니다 — 지우지 않았습니다"),
+                            ("function onDelete(", "if (!facts.some((x) => x.id === f.id)) {", "그 기억은 이미 목록에 없습니다 — 지우지 않았습니다")):
+        body = _fn_body(mem, fn)
+        assert body.index("await confirmDialog(") < body.index(check) < body.index("api.del("), f"{fn}: 묻고, 다시 보고, 지운다"
+        assert line in body
+    user = _fn_body(mem, "function onClearUser(")
+    assert user.index("await confirmDialog(clearUserFinalDialog())") < user.index('if (!facts.some((f) => f.origin === "user")) {') \
+        < user.index('clearScope({ scope: "user" })')
+    fact = _fn_body(mem, "function deleteFactDialog(")
+    assert '{ label: t("지워지는 기억:"), text: f.content, user: true }' in fact and "danger: true" in fact, "기억 내용은 사용자 데이터"
+    session = _fn_body(mem, "function deleteSessionDialog(")
+    assert "s.id === currentSessionId && t(" in session and "danger: true" in session
+    for fn in ("clearExtractedDialog", "clearUserDialog", "clearUserFinalDialog"):
+        assert "danger: true" in _fn_body(mem, f"function {fn}("), fn
+    assert 'confirm: t("계속하기")' in _fn_body(mem, "function clearUserDialog(") and 'confirm: t("모두 지우기")' in _fn_body(mem, "function clearUserFinalDialog(")

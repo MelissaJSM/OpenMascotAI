@@ -9,8 +9,9 @@
 //     남아 지워지는 것이 없다, 공통 설계 §6-2)·[목록 새로고침]. 안내 글의 캐릭터 앱 창 이름은 client_screens.js(덩어리 2에서 바뀌는 이름)
 //   · 고급 '처리 기록' 카드 — 현재 대화의 경계·추출 완료 위치 한 줄과 처리 기록 창(#mem-log)
 //   · '초기화' 카드(맨 아래, 빨강 — [새로고침] 같은 버튼과 떨어진 카드, 공통 설계 §6-2) — [뽑아낸 기억 모두 지우기](확인 1번)·[직접 적은 기억
-//     모두 지우기](확인 2번). 각각 그 범위만 지우고 '직접 남기는 기억'은 건드리지 않는다. 전체 삭제 경로는 없다. 확인 창은 아직 브라우저
-//     기본 창이다(패널 안 창은 다음 단계 — 스펙 §5-1)
+//     모두 지우기](확인 2번). 각각 그 범위만 지우고 '직접 남기는 기억'은 건드리지 않는다. 전체 삭제 경로는 없다. 확인·이름 바꾸기는 패널 안
+//     창(dialog.js — 창 글은 이 파일의 …Dialog 함수). 창이 열린 동안에도 배경 다시 읽기(탭 열기·데이터 탭의 대화 기록 지우기)가 목록을 바꿀 수
+//     있어, 답을 받은 뒤 그 대화·기억이 아직 목록에 있는지 다시 보고 없으면 그 카드 결과 줄에 알리고 그만둔다
 //   · 결과는 그 카드 안 결과 줄(role="status")에 쉬운 한 줄로, 서버 사유·원문('DB 파일을 열 수 없습니다'·예외 글 등)은 '▸ 자세히'에. 같은
 //     줄을 System 로그·'처리 기록'(둘 다 고급)에도 남긴다. 사이드바 알림은 쓰지 않는다(같은 결과를 두 곳에서 두 번 읽지 않게)
 //   · 렌더는 전부 textContent — 서버/DB 문자열을 HTML로 해석하지 않는다(XSS 차단, sql/browser.js 관례). 기억 내용·대화 제목은 사용자
@@ -30,6 +31,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { setBusy } from "../busy.js";
+import { confirmDialog, promptDialog } from "../dialog.js";
 import { NEXT_CLIENT_SCREENS } from "../client_screens.js";
 import { fillMore, moreHtml } from "../details.js";
 import { settingAttrs } from "../levels.js";
@@ -557,21 +559,23 @@ function onSwitchSession(s, button) {
   });
 }
 
-/** [이름 바꾸기] — prompt()로 새 이름(1~TITLE_MAX자, 기본값은 원제목 — 제목 없는 대화는 빈 칸). 취소·빈 값·그대로면 아무것도 안 하고,
- *  너무 길면 묻지 않고 알린다. PUT /api/sessions/{id}. */
-function onRenameSession(s, button) {
+/** [이름 바꾸기] — 입력 창(promptDialog — 입력 칸 maxlength TITLE_MAX라 그보다 길게 넣을 수 없다, 기본값은 원제목 — 제목 없는 대화는 빈 칸)으로
+ *  새 이름을 받는다. 취소·빈 값·그대로면 아무것도 안 한다. 창이 열린 동안 목록이 바뀌어 그 대화가 없어졌으면 알리고 그만둔다.
+ *  PUT /api/sessions/{id}. */
+async function onRenameSession(s, button) {
   if (blockedByEditing("session")) return;
   if (busy) return;   // 다른 요청이 도는 중이면 묻지도 않는다 — 묻고 나서 withBusy가 조용히 버리면 입력이 헛되다
   // 원제목 — 서버는 title이 ''일 때만 자동 제목을 채운다. 표시용 "새 대화"를 기본값으로 주면 그냥 확인만 해도 손 제목으로 박혀 자동 제목이 막힌다
   const raw = ownTitle(s);
-  const next = prompt(t("새 이름(1~{0}자)", TITLE_MAX), raw);
+  const next = await promptDialog(renameDialog(raw));
   if (next === null) return;
-  const cleaned = next.trim();
-  if (!cleaned || cleaned === raw) return;   // 빈 값·바뀐 게 없으면 헛 요청·헛 알림 없이 끝
-  if (cleaned.length > TITLE_MAX) {
-    say("session", t("대화 이름은 {0}자까지 쓸 수 있습니다 — [이름 바꾸기]를 다시 눌러 줄여 주세요", TITLE_MAX), "log-warning");
+  // 창이 열린 동안 배경 다시 읽기(탭 열기·데이터 탭의 대화 기록 지우기 — busy를 잡지 않는다)로 그 대화가 없어졌으면 바꾸지 않는다
+  if (!sessions.some((x) => x.id === s.id)) {
+    say("session", t("그 대화는 이미 목록에 없습니다 — 이름을 바꾸지 않았습니다"), "log-warning");
     return;
   }
+  const cleaned = next.trim();
+  if (!cleaned || cleaned === raw) return;   // 빈 값·바뀐 게 없으면 헛 요청·헛 알림 없이 끝
   return withBusy(button, async () => {
     try {
       const out = await api.put(`/api/sessions/${s.id}`, { title: cleaned });
@@ -587,13 +591,17 @@ function onRenameSession(s, button) {
   });
 }
 
-/** [삭제] — 확인 한 번 뒤 DELETE /api/sessions/{id}. 그 대화와 거기서 뽑아낸 기억이 지워진다. 고치는 중이면 막는다. */
+/** [삭제] — 창으로 한 번 물은 뒤 DELETE /api/sessions/{id}. 그 대화와 거기서 뽑아낸 기억이 지워진다. 고치는 중이면 막는다. 창이 열린 동안
+ *  목록이 바뀌어 그 대화가 없어졌으면 지우지 않는다. */
 function onDeleteSession(s, button) {
   if (blockedByEditing("session")) return;
   return withBusy(button, async () => {
-    const own = ownTitle(s);
-    if (!confirm((own ? t("'{0}' 대화를 지울까요?", own) : t("이 대화를 지울까요?")) + "\n"
-        + t("이 대화와 이 대화에서 뽑아낸 기억이 지워집니다. 되돌릴 수 없습니다."))) return;
+    if (!(await confirmDialog(deleteSessionDialog(s)))) return;
+    // 창이 열린 동안 배경 다시 읽기(탭 열기 등 — busy를 잡지 않는다)로 그 대화가 없어졌으면 지우지 않는다
+    if (!sessions.some((x) => x.id === s.id)) {
+      say("session", t("그 대화는 이미 목록에 없습니다 — 지우지 않았습니다"), "log-warning");
+      return;
+    }
     try {
       const out = await api.del(`/api/sessions/${s.id}`);
       if (!out.ok) {
@@ -606,6 +614,31 @@ function onDeleteSession(s, button) {
       say("session", t("대화를 지우지 못했습니다 — 잠시 뒤 다시 해 보세요"), "log-error", why(err));
     }
   });
+}
+
+/** [이름 바꾸기] 입력 창 — 이름표는 글자 수 범위, 칸은 원제목(제목 없는 대화는 빈 칸)과 글자 수 상한(서버 TITLE_MAX_CHARS). */
+function renameDialog(raw) {
+  return {
+    title: t("대화 이름 바꾸기"),
+    label: t("새 이름(1~{0}자)", TITLE_MAX),
+    value: raw,
+    maxLength: TITLE_MAX,
+    confirm: t("이름 바꾸기"),
+  };
+}
+
+/** 대화 [삭제] 창 — 지워지는 것(그 대화의 기록과 거기서 뽑아낸 기억), 지금 대화면 다음 말이 이어질 곳, 되돌릴 수 없다. 문장에는 붙은 제목만
+ *  (표시용 '새 대화'를 넣으면 "'새 대화' 대화를 …"이 된다 — 제목이 없으면 "이 대화"). */
+function deleteSessionDialog(s) {
+  const own = ownTitle(s);
+  return {
+    title: own ? t("'{0}' 대화를 지울까요?", own) : t("이 대화를 지울까요?"),
+    items: [t("지워지는 것: 이 대화의 기록과 이 대화에서 뽑아낸 기억"),
+            s.id === currentSessionId && t("지금 대화입니다 — 지우면 캐릭터 앱의 다음 말부터 가장 최근 대화(없으면 새 대화)로 이어집니다."),
+            t("되돌릴 수 없습니다.")],
+    confirm: t("삭제"),
+    danger: true,
+  };
 }
 
 // ── 기억 목록 ────────────────────────────────────────────────────────────────
@@ -743,11 +776,16 @@ function onSave(id, content, category, button) {
   });
 }
 
-/** [삭제] — 확인 뒤 DELETE /api/memory/facts/{id}. */
+/** [삭제] — 창으로 물은 뒤 DELETE /api/memory/facts/{id}. 창이 열린 동안 목록이 바뀌어 그 기억이 없어졌으면 지우지 않는다. */
 function onDelete(f, button) {
   if (blockedByEditing("list")) return;
   return withBusy(button, async () => {
-    if (!confirm(t("이 기억을 지울까요? 되돌릴 수 없습니다.") + "\n" + f.content)) return;
+    if (!(await confirmDialog(deleteFactDialog(f)))) return;
+    // 창이 열린 동안 배경 다시 읽기(탭 열기·데이터 탭의 대화 기록 지우기 — busy를 잡지 않는다)로 그 기억이 없어졌으면 지우지 않는다
+    if (!facts.some((x) => x.id === f.id)) {
+      say("list", t("그 기억은 이미 목록에 없습니다 — 지우지 않았습니다"), "log-warning");
+      return;
+    }
     try {
       const out = await api.del(`/api/memory/facts/${f.id}`);
       if (!out.ok) {
@@ -760,6 +798,16 @@ function onDelete(f, button) {
       say("list", t("기억을 지우지 못했습니다 — 잠시 뒤 다시 해 보세요"), "log-error", why(err));
     }
   });
+}
+
+/** 기억 [삭제] 창 — 지워지는 기억(내용 — 사용자 데이터라 data-user-text)과 되돌릴 수 없다는 것. */
+function deleteFactDialog(f) {
+  return {
+    title: t("이 기억을 지울까요?"),
+    items: [{ label: t("지워지는 기억:"), text: f.content, user: true }, t("되돌릴 수 없습니다.")],
+    confirm: t("삭제"),
+    danger: true,
+  };
 }
 
 // ── 초기화(맨 아래 빨간 카드) ──────────────────────────────────────────────────
@@ -784,8 +832,8 @@ async function clearScope(body) {
 function onClearExtracted() {
   if (blockedByEditing("clear")) return;
   return withBusy(document.getElementById("mem-clear-extracted"), async () => {
-    if (!confirm(t("대화에서 뽑아낸 기억을 모두 지울까요?") + "\n"
-        + t("직접 적은 기억과 '직접 남기는 기억' 글은 남습니다. 되돌릴 수 없습니다."))) return;
+    if (!(await confirmDialog(clearExtractedDialog()))) return;
+    // 창이 열린 동안 목록이 다시 그려져도 지우는 범위(뽑아낸 기억 전부)는 같다 — 다시 볼 것 없음
     const out = await clearScope({ scope: "extracted" });
     if (out) say("clear", t("뽑아낸 기억 {0}개를 지웠습니다", out.deleted ?? 0), "log-success");
   });
@@ -800,9 +848,45 @@ function onClearUser() {
       say("clear", t("직접 적은 기억이 없습니다"), "log-warning");
       return;
     }
-    if (!confirm(t("직접 적거나 고친 기억 {0}개를 지울까요?", n) + "\n" + t("'직접 남기는 기억' 글은 남습니다."))) return;
-    if (!confirm(t("정말로 지웁니다. 되돌릴 수 없습니다."))) return;
+    if (!(await confirmDialog(clearUserDialog(n)))) return;
+    // 창이 열린 동안 바뀌는 것은 다음 창 뒤에 한 번에 본다
+    if (!(await confirmDialog(clearUserFinalDialog()))) return;
+    // 창이 열린 동안 배경 다시 읽기로 직접 적은 기억이 없어졌으면 지울 것이 없다
+    if (!facts.some((f) => f.origin === "user")) {
+      say("clear", t("직접 적은 기억이 없습니다"), "log-warning");
+      return;
+    }
     const out = await clearScope({ scope: "user" });
     if (out) say("clear", t("직접 적은 기억 {0}개를 지웠습니다", out.deleted ?? 0), "log-success");
   });
+}
+
+/** [뽑아낸 기억 모두 지우기] 창 — 남는 것(직접 적거나 고친 기억·'직접 남기는 기억' 글), 되돌릴 수 없다. */
+function clearExtractedDialog() {
+  return {
+    title: t("대화에서 뽑아낸 기억을 모두 지울까요?"),
+    items: [t("남는 것: 직접 적거나 고친 기억과 '직접 남기는 기억' 글"), t("되돌릴 수 없습니다.")],
+    confirm: t("모두 지우기"),
+    danger: true,
+  };
+}
+
+/** [직접 적은 기억 모두 지우기] 첫 창 — 몇 개가 지워지는지, 남는 것, 한 번 더 묻는다는 것. */
+function clearUserDialog(n) {
+  return {
+    title: t("직접 적거나 고친 기억 {0}개를 지울까요?", n),
+    items: [t("남는 것: 대화에서 뽑아낸 기억과 '직접 남기는 기억' 글"), t("되돌릴 수 없어 한 번 더 묻습니다.")],
+    confirm: t("계속하기"),
+    danger: true,
+  };
+}
+
+/** [직접 적은 기억 모두 지우기] 마지막 창 — 되돌릴 수 없다는 것만. */
+function clearUserFinalDialog() {
+  return {
+    title: t("정말 지울까요?"),
+    items: [t("직접 적거나 고친 기억을 모두 지웁니다 — 되돌릴 수 없습니다.")],
+    confirm: t("모두 지우기"),
+    danger: true,
+  };
 }

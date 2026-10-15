@@ -16,7 +16,9 @@
 //     않는다). 끝나면 페이지를 새로 읽어 모든 탭 폼을 저장된 설정으로 다시 채운다(reload.js — 결과·경고는 사이드바 알림으로).
 //   · [삭제]: 확인 뒤 DELETE ?name=. 지금 설정은 그대로다. 표를 다시 그려도 포커스는 그 자리 행의 버튼으로(row_focus.js — body로 떨어지지 않게).
 //   · 이름·컨셉·경로는 서버 문자열이라 textContent·title로만 넣는다. 요청은 busy로 한 번에 하나, 누른 버튼은 바쁨 표시(js/busy.js — 포커스 유지).
-//   · 확인 창은 아직 브라우저 기본 창이다(패널 안 창은 다음 단계 — 스펙 §5-1) — 글만 용어 사전대로.
+//   · 확인은 패널 안 창(dialog.js — 창 글은 이 파일의 …Dialog 함수). 요청이 도는 동안(busy — 창이 열린 동안 포함) 목록을 다시 읽지 않아
+//     창이 묻는 프로필이 그사이 바뀌지 않는다 — 다른 창이 지운 프로필은 서버의 사유가 결과다. 불러온 뒤 다시 시작 창은 답을 받은 뒤
+//     상태 프레임(ws status)으로 서버를 다시 본다 — 그사이 꺼졌거나 이미 다시 시작 중이면 보내지 않는다(main.js offerRestart와 같다).
 // 부르는 곳: tabs/character.js(cardHtml을 탭 맨 아래에 넣고 init을 부른다).
 // EN: Saved character profiles card at the bottom of the Character tab — list with "in use" marks (voice and character-style
 //     columns named as in the glossary, user data marked data-user-text, re-read when the tab is shown and redrawn only when it
@@ -26,12 +28,14 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { setBusy } from "../../busy.js";
+import { confirmDialog } from "../../dialog.js";
 import { fillMore, moreHtml } from "../../details.js";
 import * as dirty from "../../dirty.js";
 import { loraFileName, loraLabel } from "../../lora_names.js";
 import { notify } from "../../notice.js";
 import { reloadPage } from "../../reload.js";
 import { rememberFocus, restoreFocus } from "../../row_focus.js";
+import { on } from "../../ws.js";
 import { appendLog } from "../logs.js";
 import { t, tErr, tMeta } from "../../i18n.js";
 
@@ -52,6 +56,7 @@ const EMOTION_NAMES = {
 let busy = false;            // 요청 하나가 도는 중 — 더블클릭·연타로 같은 요청이 겹치지 않게
 let listSeq = 0;             // 목록 요청 번호 — 늦게 온 앞 응답이 새 목록을 덮지 않게
 let listSig = null;          // 마지막으로 그린 목록의 서명 — 같으면 다시 그리지 않는다(포커스·화면 낭독 위치를 지킨다)
+let svc = null;              // 마지막 상태 프레임의 서버(running·overall — ws status) — 불러온 뒤 다시 시작 창이 열린 동안 바뀌었는지 본다(모르면 null)
 
 /** 기록·진단 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
@@ -107,6 +112,8 @@ export function init() {
   window.addEventListener("oma:tab-shown", (e) => {
     if (e.detail && e.detail.tab === "character" && !busy) refresh();
   });
+  // 불러온 뒤 다시 시작 창의 답을 받은 뒤 서버를 다시 본다(loadProfile) — 이 카드는 상태를 그리지 않고 마지막 값만 둔다
+  on("status", (s) => { svc = { running: Boolean(s.running), overall: s.overall || "stopped" }; });
   refresh();
 }
 
@@ -244,16 +251,18 @@ async function saveProfile() {
     return;
   }
   const pending = dirty.changedKeys().filter((k) => PROFILE_KEYS.includes(k));
-  if (pending.length && !window.confirm(
-    t("캐릭터 탭이나 캐릭터 목소리에 적용하지 않은 변경이 있습니다 — 프로필에는 지금 적용된 설정이 저장됩니다.") + "\n"
-    + t("고친 내용까지 넣으려면 먼저 [설정 적용]을 누르세요.") + "\n" + t("그래도 지금 적용된 설정으로 저장할까요?"))) return;
+  if (pending.length) {
+    if (!(await confirmDialog(saveAppliedDialog()))) return;
+    // 창이 열린 동안 바뀌는 것 없음 — 칸은 창이 막고(바탕 inert) 목록 다시 읽기는 busy가 막는다
+  }
   let out;
   try {
     out = await api.post("/api/character-profiles", { name });
   } catch (err) {
     if (err.code === "exists") {
-      // 서버 사유가 곧 질문이다("'이름' 프로필이 이미 있습니다 — 덮어쓸까요?")
-      if (!window.confirm(tErr(err))) return;
+      // 같은 이름의 프로필이 있다(서버 사유는 질문 꼴 — 창은 덮어쓰면 무엇이 바뀌는지를 말한다)
+      if (!(await confirmDialog(overwriteDialog(name)))) return;
+      // 창이 열린 동안 바뀌는 것 없음 — 그사이 다른 창이 그 프로필을 지웠어도 덮어쓰기 요청은 같은 이름으로 새로 저장한다
       try {
         out = await api.post("/api/character-profiles", { name, overwrite: true });
       } catch (err2) {
@@ -270,6 +279,62 @@ async function saveProfile() {
   await refresh();
 }
 
+/** [프로필로 저장] 창(프로필 몫에 적용하지 않은 변경이 있을 때) — 저장되는 것은 지금 적용된 설정이고 고친 내용은 들어가지 않는다는 것,
+ *  넣는 길([취소] 뒤 [설정 적용]). */
+function saveAppliedDialog() {
+  return {
+    title: t("지금 적용된 설정으로 저장할까요?"),
+    items: [t("캐릭터 탭이나 캐릭터 목소리에 적용하지 않은 변경이 있습니다 — 프로필에는 지금 적용된 설정이 저장되고, 고친 내용은 들어가지 않습니다."),
+            t("고친 내용까지 넣으려면 [취소]를 누르고 먼저 [설정 적용]을 누르세요.")],
+    confirm: t("적용된 설정으로 저장"),
+  };
+}
+
+/** 같은 이름 덮어쓰기 창(409 code "exists") — 그 프로필의 값이 지금 적용된 설정으로 바뀌고 되돌릴 수 없다. */
+function overwriteDialog(name) {
+  return {
+    title: t("'{0}' 프로필을 덮어쓸까요?", name),
+    items: [t("같은 이름의 프로필이 이미 있습니다 — 덮어쓰면 그 프로필의 값이 지금 적용된 설정으로 바뀝니다."),
+            t("덮어쓴 프로필은 되돌릴 수 없습니다.")],
+    confirm: t("덮어쓰기"),
+    danger: true,
+  };
+}
+
+/** [불러오기] 창 — 바뀌는 것(캐릭터 몫 설정 — 바로 저장된다), 지금 값을 남기는 길([프로필로 저장] 먼저 — 아니면 되돌릴 수 없다), 새로 읽기라
+ *  사라지는 적용하지 않은 설정 변경(dirty가 아는 것). */
+function loadDialog(name) {
+  return {
+    title: t("'{0}' 프로필을 불러올까요?", name),
+    items: [t("캐릭터 이름·컨셉·컨셉 재료·내 이름·캐릭터 목소리·캐릭터 말투(LoRA)가 이 프로필 값으로 바뀌고 바로 저장됩니다."),
+            t("지금 값을 남기려면 먼저 [프로필로 저장]으로 저장해 두세요 — 저장해 두지 않으면 되돌릴 수 없습니다."),
+            dirty.isDirty() && t("페이지를 새로 읽으므로 [설정 적용]을 누르지 않은 설정 변경도 사라집니다.")],
+    confirm: t("불러오기"),
+    danger: true,
+  };
+}
+
+/** 불러온 뒤 다시 시작 창(실행 중이고 다시 시작이 필요할 때) — main.js 저장 뒤 다시 시작 창과 같은 제목·버튼. */
+function loadRestartDialog() {
+  return {
+    title: t("서버를 지금 다시 시작할까요?"),
+    items: [t("프로필을 불러왔습니다 — 서버를 다시 시작해야 대화에 반영됩니다."), t("진행 중인 대화·음성이 끊깁니다."),
+            t("나중에 홈에서 [다시 시작]을 눌러도 됩니다.")],
+    confirm: t("지금 다시 시작"),
+    cancel: t("나중에 하기"),
+  };
+}
+
+/** [삭제] 창 — 지우는 것은 저장해 둔 이 프로필뿐(지금 설정은 그대로), 되돌릴 수 없다. */
+function deleteProfileDialog(name) {
+  return {
+    title: t("'{0}' 프로필을 지울까요?", name),
+    items: [t("저장해 둔 이 프로필만 지웁니다 — 지금 설정은 그대로입니다."), t("지운 프로필은 되돌릴 수 없습니다.")],
+    confirm: t("삭제"),
+    danger: true,
+  };
+}
+
 /** 응답의 경고 목록 → 번역된 글 목록(warnings_i18n이 있으면 템플릿으로, 없으면 원문). */
 function warningTexts(out) {
   return ((out && out.warnings) || []).map((w, i) => {
@@ -283,11 +348,8 @@ function warningTexts(out) {
  * 묻는다. 끝나면 페이지를 새로 읽어(캐릭터 탭으로 돌아옴) 결과·경고를 사이드바 알림으로 보인다.
  */
 async function loadProfile(name) {
-  const lines = [t("'{0}' 프로필을 불러옵니다.", name),
-                 t("캐릭터 이름·컨셉·컨셉 재료·내 이름·캐릭터 목소리·캐릭터 말투(LoRA)가 이 프로필 값으로 바뀌고 바로 저장됩니다.")];
-  if (dirty.isDirty()) lines.push(t("적용하지 않은 설정 변경은 사라집니다."));
-  lines.push(t("계속할까요?"));
-  if (!window.confirm(lines.join("\n"))) return;
+  if (!(await confirmDialog(loadDialog(name)))) return;
+  // 창이 열린 동안 바뀌는 것 없음 — 목록 다시 읽기는 busy가 막고, 그사이 다른 창이 지운 프로필은 서버가 사유로 거절한다
   let out;
   try {
     out = await api.post("/api/character-profiles/load", { name });
@@ -299,12 +361,19 @@ async function loadProfile(name) {
   if (out.db_saved === false) notes.push(t("설정을 데이터 파일에 저장하지 못했습니다 — 관리 패널을 다시 켜면 이전 설정으로 돌아갈 수 있습니다"));
   let tail = "";
   if (out.restart_required && out.running) {
-    if (window.confirm(t("프로필을 불러왔습니다. 서버를 다시 시작해야 대화에 반영됩니다.") + "\n" + t("지금 다시 시작할까요?"))) {
-      try {
-        await api.post("/api/server/restart");
-        tail = t("서버를 다시 시작합니다");
-      } catch (err) {
-        notes.push(t("서버를 다시 시작하지 못했습니다 — {0}", reasonOf(err)));
+    if (await confirmDialog(loadRestartDialog())) {
+      // 창이 열린 동안 다시 시작이 시작됐으면 그것이 반영하고, 서버가 꺼졌으면 다음에 켤 때 반영된다 — 다시 시작을 보내지 않는다(main.js offerRestart와 같다)
+      if (svc && svc.overall === "restarting") {
+        tail = t("서버가 이미 다시 시작하는 중입니다 — 끝나면 불러온 설정이 반영됩니다");
+      } else if (svc && !svc.running) {
+        tail = t("묻는 사이 서버가 꺼졌습니다 — 다음에 켤 때 불러온 설정이 반영됩니다");
+      } else {
+        try {
+          await api.post("/api/server/restart");
+          tail = t("서버를 다시 시작합니다");
+        } catch (err) {
+          notes.push(t("서버를 다시 시작하지 못했습니다 — {0}", reasonOf(err)));
+        }
       }
     } else {
       tail = t("홈에서 [다시 시작]을 누르면 대화에 반영됩니다");
@@ -317,9 +386,10 @@ async function loadProfile(name) {
   reloadPage({ tab: "character", notice: parts.join(" · "), noticeCss: notes.length ? "log-warning" : "log-success" });
 }
 
-/** 프로필을 지운다 — 확인 뒤 DELETE /api/character-profiles?name=. 지금 설정은 그대로다. */
+/** 프로필을 지운다 — 창으로 물은 뒤 DELETE /api/character-profiles?name=. 지금 설정은 그대로다. */
 async function deleteProfile(name) {
-  if (!window.confirm(t("'{0}' 프로필을 지울까요? 지금 설정은 그대로입니다.", name))) return;
+  if (!(await confirmDialog(deleteProfileDialog(name)))) return;
+  // 창이 열린 동안 바뀌는 것 없음 — 목록 다시 읽기는 busy가 막고, 그사이 다른 창이 지웠으면 서버 사유가 결과다
   try {
     await api.del(`/api/character-profiles?name=${encodeURIComponent(name)}`);
     log(t("'{0}' 프로필을 지웠습니다", name), "log-success");

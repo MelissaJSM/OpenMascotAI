@@ -14,7 +14,8 @@
 //     사유 + '▸ 자세히'(err.tech — 서버 원문). 진행·결과 줄은 role="status"
 //   · 바쁜 버튼은 js/busy.js setBusy(포커스를 지킨다). 포커스를 든 버튼이 꺼지거나 숨으면 짝 버튼·글 상자로 옮긴다 — body로 떨어지지 않게
 //   · 생성 결과는 컨셉 textarea에 채우기만 한다(저장은 왼쪽 아래 [설정 적용] 버튼)
-//   · 컨셉 칸이 비어 있지 않으면 덮기 전에 묻고, 생성 뒤에는 [이전 글로 되돌리기]로 한 번 되돌릴 수 있다(보고서 U13)
+//   · 컨셉 칸이 비어 있지 않으면 덮기 전에 패널 안 창으로 묻고(conceptDialog — 창이 열린 동안 서버가 켜져 막히면 만들지 않는다), 생성 뒤에는
+//     [이전 글로 되돌리기]로 한 번 되돌릴 수 있다(보고서 U13)
 //   · {characterName}/{userName} 변수 체계는 폐기 — 실명이 그대로 들어간다
 //   · '컨셉 재료' 칸들은 관리 패널만 읽는다(CHARACTER_PROFILE) — 제목의 data-apply-keys로 main.js가 '재시작 없음' 표시를 단다(보고서 F17)
 //   · 칸 묶음의 설정 키 표시(data-setting)는 levels.js settingAttrs가 단다 — 바로 가기(goto.js)가 그 칸을 찾는다. 이 탭의 설정 키는 모두
@@ -32,6 +33,7 @@ import { fillMore, moreHtml } from "../details.js";
 import * as dirty from "../dirty.js";
 import { settingAttrs } from "../levels.js";
 import { cleanStop, serverBusy } from "../service_state.js";
+import { confirmDialog } from "../dialog.js";
 import { on } from "../ws.js";
 import * as profiles from "./character/profiles.js";
 import { t, tErr, tMsg } from "../i18n.js";
@@ -251,8 +253,11 @@ export function init(state) {
   btn.addEventListener("click", async () => {
     if (generating || btn.disabled) return;     // 만드는 중의 누름(Enter·Space 포함)은 무시한다
     // 다듬어 둔 컨셉을 버튼 한 번에 잃지 않게 — 비어 있지 않으면 먼저 묻는다(보고서 U13)
-    if (concept.value.trim() && !window.confirm(t("지금 '캐릭터 컨셉' 글을 새로 만든 글로 바꿉니다.") + "\n"
-        + t("만든 뒤 [이전 글로 되돌리기]로 한 번 되돌릴 수 있습니다.") + "\n" + t("계속할까요?"))) return;
+    if (concept.value.trim()) {
+      if (!(await confirmDialog(conceptDialog(stopBtn)))) return;
+      // 창이 열린 동안 서버가 켜지면(로컬 모드 — 상태 프레임) [컨셉 만들기]가 꺼지고 그 까닭 줄과 [서버 잠시 멈추기]가 이미 보인다 — 만들지 않는다
+      if (generating || btn.disabled) return;
+    }
     generating = true;
     setBusy(btn, true);
     // 첫 줄은 첫 단계 이름이다(로컬은 모델 불러오기, 외부 서비스는 요청 — 서버의 첫 진행 프레임과 같은 글) — 곧 바뀔 임시 문구를 먼저
@@ -287,6 +292,19 @@ export function init(state) {
   });
   refreshGate();
   profiles.init();            // '저장해 둔 캐릭터(프로필)' 카드(맨 아래) — 목록 첫 조회
+}
+
+/** [컨셉 만들기] 창(컨셉 글이 비어 있지 않을 때) — 지금 글이 새 글로 바뀌고 [이전 글로 되돌리기]로 한 번 되돌릴 수 있다는 것, 외부 서비스로
+ *  만들면 그 요금(안내 줄 API_NOTE와 같은 글). 창이 열린 동안 서버가 켜져 [컨셉 만들기]가 꺼지면 닫은 뒤 포커스는 [서버 잠시 멈추기](stopBtn —
+ *  막혔을 때 보이는 다음 할 일, refreshGate와 같은 자리). */
+function conceptDialog(stopBtn) {
+  return {
+    title: t("캐릭터 컨셉 글을 새로 만들까요?"),
+    items: [t("지금 '캐릭터 컨셉' 글을 새로 만든 글로 바꿉니다."), t("만든 뒤 [이전 글로 되돌리기]로 한 번 되돌릴 수 있습니다."),
+            apiMode && t(API_NOTE)],
+    confirm: t("새로 만들기"),
+    fallback: stopBtn,
+  };
 }
 
 /** 컨셉 재료 입력 10칸을 CHARACTER_PROFILE JSON 객체로 모은다. */
