@@ -39,6 +39,8 @@ def test_access_token_put_rejects_bad_values_without_saving(tmp_path, monkeypatc
     c = make_client(tmp_path, monkeypatch)
     r = c.put("/api/access-token", json={"token": bad})
     assert r.status_code == 400 and r.json()["detail"] and r.json()["detail_i18n"]
+    # 화면 문구는 관리 패널의 이름 '접속 코드'(용어 사전) — 예전 '접속 토큰'이 사이드바 알림에 나오지 않게(5b 마무리)
+    assert r.json()["detail"].startswith("접속 코드는 16~128자") and "토큰" not in r.json()["detail"]
     assert secrets.access_token_status() == (False, None)
 
 

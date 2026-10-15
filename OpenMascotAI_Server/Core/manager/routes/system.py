@@ -8,8 +8,9 @@
 # 자비스 컨텍스트 하한(jarvis_context)도 싣는다.
 # 모니터링 탭이 자주 부르는 가벼운 조회 둘 — /api/setup-check(첫 실행 카드·[시작] 확인창의 준비 점검, GPU 재열거 없음)와
 # /api/server/runtime(클라이언트 연결 수·올라간 모델·컨텍스트·포트 충돌, GPU·디스크를 만지지 않는다).
-# EN: /api/state (full snapshot for the web UI incl. per-row install state, the DB open-failure reason, port
-#     conflicts and the Jarvis context floor), main-server start/stop/restart, the readiness check for the first-run
+# EN: /api/state (full snapshot for the web UI incl. per-row install state, the chat engine's "update available" state
+#     (llama_update — from the startup check's latest release), the DB open-failure reason, port conflicts and the
+#     Jarvis context floor), main-server start/stop/restart, the readiness check for the first-run
 #     card, the lightweight runtime info (clients/model/context), the reference-audio file browser, LLM model folder
 #     listing/opening, the panel's unapplied-changes report (/api/ui/dirty) and /api/shutdown.
 # ──────────────────────────────────────────────────────────────────────────────

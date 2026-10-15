@@ -3842,15 +3842,21 @@ def test_devices_remote_card_addresses_and_access_code():
     주소"(GET /api/config LAN_ADDRESSES — 주소마다 어댑터 이름(data-user-text)과 [복사], 둘 이상이면 primary에 '보통 이것'과 VPN 안내, 받을 주소를
     특정 주소로 정해 두었으면 그 주소만, 저장된 설정이 이 컴퓨터만이면 할 일 한 줄, 주소를 못 찾으면 할 일) · 접속 코드(예전 '접속 토큰' — 꺼져
     있는데 접속 허용(폼)이 켜져 있으면 "같은 네트워크의 누구나 접속할 수 있습니다" 경고, 요청 중인 버튼은 aria-disabled, 누른 버튼이 숨으면 짝으로
-    포커스) · 방화벽 여는 방법 ↗. 두 바인드 주소 칸은 고급 '받을 주소' 카드(0.0.0.0 안내). 캐릭터 앱 화면 이름은 client_screens.js."""
+    포커스) · 방화벽 여는 방법 ↗. 두 바인드 주소 칸은 고급 '받을 주소' 카드(0.0.0.0 안내). 캐릭터 앱 화면 이름은 client_screens.js.
+    5b 마무리: 적용 전에 허용을 켜면 두 줄이 같은 때(적용 뒤)를 말하고(예전 "지금은 이 컴퓨터만" + "누구나 접속"이 같이 떴다), 코드 경고는 저장된
+    허용 또는 토글로(서버가 아직 받는 동안 사라지지 않게) — 늘 있는 알림 영역(role=status) 안. 새 코드 상자는 role=group·이름, [복사]는 안내를
+    설명으로, 대체 복사 경로는 공용 clipboard.js(성공이면 포커스를 [복사]로, 실패일 때만 칸 선택). 정해 둔 받을 주소는 배지 대신 안내 한 줄
+    ("'고급 설정 보기'를 켜고 '받을 주소' 카드" — 고급을 켜 두었으면 "아래 …"), 그 주소가 이 컴퓨터에 없으면 경고. 두 코드 버튼은 요청 중 서로 잠근다."""
     remote = _read("tabs/devices/remote.js")
     card = _fn_body(remote, "export function cardHtml(")
     card = card[:card.index("\n/**")]                                         # 다음 함수(hostsCardHtml)의 머리 주석은 뺀다
     for needle in ('settingAttrs("MAIN_SERVER_HOST", "AUDIO_SERVER_HOST")', 't("캐릭터 앱에 넣을 주소")', 'id="dev-addresses"',
-                   'id="dev-vpn-hint" class="card-note" hidden', 'id="dev-address-off" class="card-note card-warn" hidden',
-                   't("접속 코드")', 'id="dev-code-warn" class="card-note card-warn" hidden',
-                   't("같은 네트워크의 누구나 접속할 수 있습니다 — 접속 코드를 만들어 두세요")', "t(CLIENT_SCREENS.serverIp)",
-                   "screens.serverTab", 'docUrl("firewall", language())'):
+                   'id="dev-vpn-hint" class="card-note" hidden', 'id="dev-address-off" class="card-note card-warn" hidden></div>',
+                   'id="dev-address-fixed" class="card-note" hidden></div>', 't("접속 코드")',
+                   '<div id="dev-code-warn-live" role="status"><div id="dev-code-warn" class="card-note card-warn" hidden></div></div>',
+                   'id="mon-token-reveal" class="token-reveal" role="group" aria-label="${t("새 접속 코드")}" hidden',
+                   'id="mon-token-copy" class="accent" aria-describedby="mon-token-reveal-note"',
+                   "t(CLIENT_SCREENS.serverIp)", "screens.serverTab", 'docUrl("firewall", language())'):
         assert needle in card, f"remote.js cardHtml: {needle} 누락"
     for old in ("토큰", "클라이언트", "0.0.0.0", "메인 서버", 'id="mon-main-host"'):
         assert old not in card, f"기본 카드에 {old!r} — 고급 '받을 주소' 카드나 쉬운 말로"
@@ -3859,37 +3865,70 @@ def test_devices_remote_card_addresses_and_access_code():
     assert "0.0.0.0" in hosts, "고급 카드는 0.0.0.0 안내를 그대로"
     addr = _fn_body(remote, "function renderAddresses(")
     for needle in ("if (sig !== addressSig)", "addr.dataset.userText", "iface.dataset.userText", 't("보통 이것")',
-                   't("받을 주소로 정해 둠")', "a.primary && list.length > 1", '"dev-vpn-hint").hidden = list.length < 2',
-                   "savedAllow !== false", 't("이 컴퓨터의 네트워크 주소를 찾지 못했습니다'):
+                   "if (a.primary && list.length > 1) {", '"dev-vpn-hint").hidden = list.length < 2', "savedAllow !== false",
+                   't("이 컴퓨터의 네트워크 주소를 찾지 못했습니다', "lanKnown && !found && isPrivateIPv4(fixed)", "isAdvanced()",
+                   "t(\"받을 주소를 이 주소로 정해 두었습니다 — 바꾸려면 '고급 설정 보기'를 켜고 '받을 주소' 카드에서 고치세요\")",
+                   "t(\"받을 주소를 이 주소로 정해 두었습니다 — 바꾸려면 아래 '받을 주소' 카드에서 고치세요\")",
+                   "t(\"정해 둔 받을 주소를 이 컴퓨터에서 찾지 못했습니다 — 네트워크가 바뀌었으면 '고급 설정 보기'를 켜고",
+                   't("[설정 적용]을 누르면 다른 기기에서 위 주소로 접속할 수 있습니다")',
+                   't("지금은 이 컴퓨터만 접속할 수 있습니다 — 위에서 접속을 허용하고 [설정 적용]을 누르세요")'):
         assert needle in addr, f"renderAddresses: {needle} 누락"
+    assert 't("받을 주소로 정해 둠")' not in remote, "고급 전용 칸을 가리키는 배지 대신 바꾸는 곳을 말하는 안내 줄"
+    assert 'window.addEventListener("oma:view-changed", () => renderAddresses());' in _fn_body(remote, "export function init(")
+    assert 'import { isAdvanced } from "../../view.js";' in remote
+    priv = _fn_body(remote, "function isPrivateIPv4(")
+    assert "p[0] === 10" in priv and "p[1] >= 16 && p[1] <= 31" in priv and "p[1] === 168" in priv, "서버 lan_addresses와 같은 사설 범위"
     copy = _fn_body(remote, "async function copyAddress(")
     assert "copyText(address)" in copy and "button.focus()" in copy and "if (isBusy(button)) return;" in copy
     assert 'import { isBusy, setBusy } from "../../busy.js";' in remote and "function setBusy(" not in remote, "바쁨은 공용 js/busy.js"
     tok = _fn_body(remote, "function renderToken(")
-    assert 'warn.hidden = tokenSet || !document.getElementById("mon-allow-remote").checked' in tok
+    assert "setText(warn, codeWarning());" in tok and "warn.hidden = !warn.textContent;" in tok
     assert "if (hadOff && off.hidden) create.focus();" in tok
-    assert "renderToken();" in _fn_body(remote, "function onToggle(")
+    warn = _fn_body(remote, "function codeWarning(")
+    for needle in ("if (tokenSet) return \"\";", "const saved = savedAllow === null ? toggle : savedAllow;",
+                   't("같은 네트워크의 누구나 접속할 수 있습니다 — 접속 코드를 만들어 두세요")',
+                   't("지금은 같은 네트워크의 누구나 접속할 수 있습니다 — [설정 적용]을 누르면 이 컴퓨터만 접속합니다")',
+                   't("[설정 적용]을 누르면 같은 네트워크의 누구나 접속할 수 있게 됩니다 — 접속 코드를 먼저 만들어 두세요")'):
+        assert needle in warn, f"codeWarning: {needle} 누락"
+    toggle = _fn_body(remote, "function onToggle(")
+    assert "renderToken();" in toggle and "renderAddresses();" in toggle
+    assert "renderToken();" in _fn_body(remote, "export function onSaved("), "저장 뒤에는 '지금'의 일로"
+    assert 'setBusy(document.getElementById(id), on)' in _fn_body(remote, "function lockCodeButtons(")
     for fn in ("async function createToken(", "async function turnTokenOff("):
         body = _fn_body(remote, fn)
-        assert "if (isBusy(button)) return;" in body and "setBusy(button, true)" in body and ".disabled = " not in body, fn
+        assert "if (isBusy(button)) return;" in body and "lockCodeButtons(true);" in body and "lockCodeButtons(false);" in body, fn
+        assert ".disabled = " not in body and "setBusy(button" not in body, fn
+    assert "savedAllow === true ||" in _fn_body(remote, "async function turnTokenOff(")
+    tc = _fn_body(remote, "async function copyToken(")
+    assert "await copyText(input.value);" in tc and "execCommand" not in tc
+    assert tc.index("} catch (_) {") < tc.index("input.select();"), "칸 선택은 복사에 실패했을 때만"
     assert 'document.getElementById("mon-token-create").focus()' in _fn_body(remote, "function closeReveal(")
     for text in _t_literals(remote):
         assert "토큰" not in text, f"접속 코드(용어 사전) — {text[:50]}"
     apply = _fn_body(remote, "export function applyConfig(")
     assert "data.LAN_ADDRESSES" in apply and "renderAddresses();" in apply and "savedAllow = data.ALLOW_REMOTE" in apply
+    assert "lanKnown = true;" in apply
     dev = _read("tabs/devices.js")
     assert dev.index("remote.cardHtml()") < dev.index("remote.hostsCardHtml()") < dev.index('id="dev-clients-card"')
-    clip = _fn_body(_read("clipboard.js"), "export async function copyText(")
-    assert "const before = document.activeElement;" in clip and "before.focus(" in clip, "대체 경로 뒤 포커스를 누른 버튼으로"
+    clip = _read("clipboard.js")
+    body = _fn_body(clip, "export async function copyText(")
+    assert "const before = document.activeElement;" in body and "before.focus(" in body, "대체 경로 뒤 포커스를 누른 버튼으로"
+    assert "새 접속 코드 [복사]" in clip, "clipboard.js 머리 주석의 부르는 곳"
     assert "LAN_ADDRESSES" not in _read("tabs/monitoring/diag_copy.js"), "주소·어댑터 이름은 진단 정보 복사에 싣지 않는다"
     css = _read_css("style.css")
     assert ".dev-usual" in css and "#mon-token-create[aria-disabled" not in css, "바쁜 모양은 공용 .is-busy(버튼마다 규칙을 두지 않는다)"
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+    assert en["보통 이것"] == "Usually this one", "영어 배지는 대문자로 시작"
 
 
 def test_devices_connected_list_states_and_local_mark():
     """'연결된 기기' 카드(스펙 2026-10-13 control-panel-ui §4-4) — 기기 이름(기기가 보낸 글 — data-user-text)·"(이 컴퓨터)"(우리 글 — 기본 화면 글
     검사에 들어가게 이름 칸 밖)·종류(PC·안경)·접속 시각. 서버가 꺼져 있으면 그 사실과 할 일 한 줄, 첫 응답 전에 읽지 못하면 "불러오지 못했습니다"
-    한 줄(2단계 마무리 뒤 남은 것 — 제목만 남던 문제). 안내 줄도 서명이 같으면 다시 쓰지 않는다(5초마다 불린다)."""
+    한 줄(2단계 마무리 뒤 남은 것 — 제목만 남던 문제). 안내 줄도 서명이 같으면 다시 쓰지 않는다(5초마다 불린다).
+    5b 마무리: 이름 없는 이 컴퓨터는 "이 컴퓨터"(우리 글 — 따로 표시 없이, 예전 "127.0.0.1 (이 컴퓨터)"), 이 컴퓨터에서 붙은 줄의 풍선에는 주소를
+    쓰지 않는다(홈 줄도 같은 규칙 — client_list.js). 서명은 이름·종류·주소·이 컴퓨터 여부만 — 분마다 바뀌는 접속 시각은 그 칸만 제자리에서
+    바꾼다(떠 있는 풍선을 지우지 않게). 목록은 <ul>/<li>."""
     dev = _read("tabs/devices.js")
     ref = _fn_body(dev, "async function refreshClients(")
     assert 'if (seq === refreshSeq && !listSig) renderNote(t("연결된 기기를 불러오지 못했습니다 — 잠시 뒤 다시 읽습니다"));' in ref
@@ -3900,5 +3939,21 @@ def test_devices_connected_list_states_and_local_mark():
     rc = _fn_body(dev, "function renderClients(")
     assert "clientBaseName(c)" in rc and 't("이 컴퓨터")' in rc and "name.dataset.userText" in rc
     assert "here.dataset" not in rc, "'(이 컴퓨터)'는 우리 글 — 이름 칸(data-user-text) 밖"
+    assert "if (!it.ours) name.dataset.userText" in rc and "clientNameIsOurs(c)" in rc and "clientHere(c)" in rc
+    assert "const sig = JSON.stringify(items.map((it) => [it.name, it.ours, it.kind, it.host, it.local]));" in rc, "접속 시각은 서명에 넣지 않는다"
+    same = rc[rc.index("if (sig === listSig) {"):rc.index("listSig = sig;")]
+    assert 'row.querySelector(".dev-client-ago")' in same and "row.title = it.title" in same and "replaceChildren" not in same
+    assert 'document.createElement("ul")' in rc and 'document.createElement("li")' in rc and "row.title = it.title;" in rc
+    assert ".dev-client-list { list-style: none; margin: 0; padding: 0; }" in _read_css("style.css")
     cl = _read("client_list.js")
     assert "export function clientBaseName(" in cl and "clientBaseName(c)" in _fn_body(cl, "export function clientDisplayName(")
+    base = _fn_body(cl, "export function clientBaseName(")
+    assert base.index('c.kind === "glass"') < base.index('if (c.local) return t("이 컴퓨터", { ctx: "기기 이름" });'), \
+        "이 컴퓨터를 거쳐 붙은 안경은 '안경'으로"
+    assert "if (clientHere(c))" in _fn_body(cl, "export function clientDisplayName(")
+    tip = _fn_body(cl, "export function clientTooltip(")
+    assert 'if (!c.local) parts.push(c.host || "-");' in tip
+    assert "title: clientTooltip(c)" in _fn_body(_read("tabs/monitoring.js"), "function renderClients("), "홈 줄도 같은 풍선 규칙"
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        ctx = {(e["ko"], e.get("ctx") or ""): e["en"] for e in json.load(f)["entries"]}
+    assert ctx[("이 컴퓨터", "기기 이름")] == "This computer" and ctx[("이 컴퓨터", "")] == "this computer"

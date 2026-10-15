@@ -681,6 +681,28 @@ def test_cuda_job_is_disabled_without_nvidia(tmp_path, monkeypatch):
     assert "LlamaCppCuda" not in mgr.essential_keys()
 
 
+def test_llama_update_nvidia_row_needs_nvidia_files_in_the_release(tmp_path, monkeypatch):
+    """다운로드 탭 NVIDIA 줄의 '새 버전 있음'(llama_update_payload cuda)은 기동 점검이 찾은 릴리스에 이 PC의 CUDA 줄 본체와 cudart가 다 있을
+    때만 — 다운로드 잡이 클릭 때 고르는 규칙(cuda_version_for)과 같다. 업로드가 덜 끝난 나이틀리(NVIDIA 파일 없음·본체만 있음)에서는 꺼 둔다
+    ([업데이트]가 '받을 수 있는 버전을 찾지 못했습니다'로 끝나지 않게). 이 PC가 NVIDIA 줄을 받지 않으면(그래픽카드 없음) 늘 False."""
+    monkeypatch.setattr(dl.platform, "system", lambda: "Windows")
+    mgr = _make_manager(tmp_path, monkeypatch, gpus=[NV_GPU])
+    builds = {"vulkan": "b10000", "cuda": "b10000", "cuda_version": "13.3"}
+    assert mgr.llama_update_payload(builds) == {"checked": False, "latest": None, "vulkan": False, "cuda": False}
+    mgr.remember_llama_latest(_fake_latest("b10300"))                               # 13.3 본체·cudart 둘 다 있다
+    assert mgr.llama_update_payload(builds) == {"checked": True, "latest": "b10300", "vulkan": True, "cuda": True}
+    mgr.remember_llama_latest(dl.releases.LatestRelease(build="b10400", win_url="w", linux_url="l"))   # NVIDIA 파일이 아직 없다
+    assert mgr.llama_update_payload(builds) == {"checked": True, "latest": "b10400", "vulkan": True, "cuda": False}
+    body_only = dl.releases.LatestRelease(build="b10500", win_url="w", linux_url="l", cuda_urls={"13.4": "body"})
+    mgr.remember_llama_latest(body_only)                                           # 본체만 있고 cudart가 없다
+    assert mgr.llama_update_payload(builds)["cuda"] is False
+    mgr.remember_llama_latest(None)                                                # 조회 실패 — 점검은 끝났다
+    assert mgr.llama_update_payload(builds) == {"checked": True, "latest": None, "vulkan": False, "cuda": False}
+    plain = _make_manager(tmp_path / "plain", monkeypatch, gpus=[])
+    plain.remember_llama_latest(_fake_latest("b10300"))
+    assert plain.llama_update_payload(builds) == {"checked": True, "latest": "b10300", "vulkan": True, "cuda": False}
+
+
 def test_cuda_job_downloads_body_then_cudart_and_installs(tmp_path, monkeypatch):
     bus = FakeBus()
     mgr, job = _cuda_job(tmp_path, monkeypatch, bus)

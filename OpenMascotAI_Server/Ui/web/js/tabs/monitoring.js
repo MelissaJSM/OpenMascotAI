@@ -26,7 +26,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
-import { clientDisplayName, clientKindLabel, connectedAgoText } from "../client_list.js";
+import { clientDisplayName, clientTooltip } from "../client_list.js";
 import { fillMore, moreHtml } from "../details.js";
 import { essentialNames } from "../essentials.js";
 import { goLabel, goTab } from "../goto.js";
@@ -298,7 +298,7 @@ function renderClients(list) {
   if (!row || !el) return;
   const items = list.map((raw) => {
     const c = raw && typeof raw === "object" ? raw : {};
-    return { name: clientDisplayName(c), title: `${clientKindLabel(c.kind)} · ${c.host || "-"} · ${connectedAgoText(c.age_sec)}` };
+    return { name: clientDisplayName(c), title: clientTooltip(c) };   // 이 컴퓨터에서 붙은 기기는 풍선에 주소 없이(client_list.js)
   });
   const sig = items.map((it) => `${it.name}\u0001${it.title}`).join("\u0002");
   if (sig === clientsSig) return;

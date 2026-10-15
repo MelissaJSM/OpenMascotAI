@@ -519,10 +519,11 @@ _ACCESS_TOKEN_RE = re.compile(r"[A-Za-z0-9._~-]+")
 
 
 def access_token_problem(token):
-    """접속 토큰 쓰기 검증 — 길이(16~128자)·문자 집합(영문·숫자·. _ ~ -). 문제면 ui_fields("msg", …), 통과면 None."""
+    """접속 토큰 쓰기 검증 — 길이(16~128자)·문자 집합(영문·숫자·. _ ~ -). 문제면 ui_fields("msg", …), 통과면 None.
+    화면 문구는 관리 패널의 이름 '접속 코드'(용어 사전 — scripts/ui/terms.json)로 쓴다."""
     if (not isinstance(token, str) or not ACCESS_TOKEN_MIN_CHARS <= len(token) <= ACCESS_TOKEN_MAX_CHARS
             or not _ACCESS_TOKEN_RE.fullmatch(token)):
-        return ui_fields("msg", "접속 토큰은 {0}~{1}자의 영문·숫자와 . _ ~ - 만 쓸 수 있습니다",
+        return ui_fields("msg", "접속 코드는 {0}~{1}자의 영문·숫자와 . _ ~ - 만 쓸 수 있습니다",
                          ACCESS_TOKEN_MIN_CHARS, ACCESS_TOKEN_MAX_CHARS)
     return None
 

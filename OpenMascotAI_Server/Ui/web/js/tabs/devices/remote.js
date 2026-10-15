@@ -10,7 +10,9 @@
 //     바꿔 쓰는 값)이라 숨긴 값 알림에는 세지 않고, 직접 정한 주소는 아래 '캐릭터 앱에 넣을 주소'가 그 주소만 보여 준다.
 //   · "캐릭터 앱에 넣을 주소" — GET /api/config의 LAN_ADDRESSES(이 PC의 사설 IPv4 — [{address, interface, primary}], 서버가 기본 경로 주소를
 //     맨 앞에 primary로)를 주소마다 어댑터 이름(Wi-Fi·이더넷·VPN 이름 — data-user-text)과 [복사]로 보인다. 둘 이상이면 primary에 '보통 이것'과
-//     VPN 안내 한 줄. 받을 주소를 특정 주소로 정해 두었으면(고급) 그 주소만. 저장된 설정이 아직 이 컴퓨터만 받으면 그 사실과 할 일 한 줄.
+//     VPN 안내 한 줄. 받을 주소를 특정 주소로 정해 두었으면(고급) 그 주소만 — 그 사실과 바꾸는 곳 한 줄("'고급 설정 보기'를 켜고 '받을 주소'
+//     카드에서", 고급을 켜 두었으면 "아래 '받을 주소' 카드에서"), 그 주소가 이 컴퓨터의 주소 목록에 없으면 찾지 못했다는 경고로. 저장된 설정이
+//     아직 이 컴퓨터만 받으면 그 사실과 할 일 한 줄(토글을 켜 두었으면 "[설정 적용]을 누르면 …").
 //     주소·어댑터 이름은 진단 정보 복사·진단 묶음에 싣지 않는다(이 화면에서만).
 //   · 카드 제목 줄 오른쪽의 [방화벽 여는 방법 ↗]는 설명서 "방화벽 열기"(docs.docUrl("firewall") — 현재 언어의 깃북 페이지)를 새 창으로 연다
 //     (토글 줄 끝에 두면 긴 설명 문구 때문에 줄바꿈돼 왼쪽으로 내려간다 — 2026-10-12 playwright 실측).
@@ -18,17 +20,22 @@
 //     렌더 시점의 언어면 된다.
 //   · 접속 코드(예전 이름 '접속 토큰' — 서버 키·DOM id는 그대로)는 [설정 적용]을 거치지 않는다(재시작 없음 — 메인 서버가 요청마다 읽는다).
 //     [만들기]는 브라우저 crypto로 32자(영문·숫자·. _ ~ -)를 만들어 PUT /api/access-token하고, 원문은 그 자리에서만 보여 준다([복사]).
-//     닫으면 화면에서 지우고 끝 4자 힌트만 남는다(저장된 코드를 다시 볼 API는 없다). [끄기]는 확인 뒤 DELETE. 꺼져 있는데 접속 허용이
-//     켜져 있으면(폼 기준) "같은 네트워크의 누구나 접속할 수 있습니다" 경고. 이미 연결된 다른 기기는 다시 접속할 때까지 그대로다.
-//     코드 원문은 설정 저장 본문(collect)·로그·알림·콘솔에 싣지 않는다. 요청 중인 버튼은 공용 js/busy.js로 바쁨(aria-disabled — 포커스 유지), 누른 버튼이 숨으면
-//     짝 버튼으로 포커스를 옮긴다(키보드 사용자가 body로 떨어지지 않게).
+//     닫으면 화면에서 지우고 끝 4자 힌트만 남는다(저장된 코드를 다시 볼 API는 없다). [끄기]는 확인 뒤 DELETE. 꺼져 있는데 서버가 다른 기기를
+//     받거나(저장된 허용) 적용하면 받게 되면(토글) 경고 — 지금 받는지·[설정 적용]을 누르면 어떻게 되는지를 저장값과 토글로 가려 말한다(둘이
+//     어긋난 말을 하지 않게). 경고는 늘 있는 알림 영역(role=status) 안이라 화면 낭독기가 바뀔 때 읽는다. 이미 연결된 다른 기기는 다시 접속할
+//     때까지 그대로다. 코드 원문은 설정 저장 본문(collect)·로그·알림·콘솔에 싣지 않는다. 요청 중에는 두 코드 버튼([만들기]·[끄기])을 함께
+//     공용 js/busy.js로 바쁨(aria-disabled — 포커스 유지 — 요청이 겹치지 않게), 누른 버튼이 숨으면 짝 버튼으로 포커스를 옮긴다(키보드 사용자가
+//     body로 떨어지지 않게). 원문 [복사]는 공용 js/clipboard.js — 막혀 있으면 대체 경로 뒤 포커스를 [복사]로 되돌리고, 그것도 실패할 때만 칸을
+//     골라 둔다(Ctrl+C).
 // 부르는 곳: tabs/devices.js(cardHtml·hostsCardHtml·init, 모듈 계약 collectConfig/applyConfig/validateConfig/onSaved를 이리로 넘긴다).
 // DOM id는 mon-* 그대로 — 다른 코드·CSS·테스트가 쓴다(2단계에서 탭만 옮김). 새 칸만 dev-*.
 // EN: "Connecting from other devices" card — the Allow toggle (Apply-saved; the two bind addresses live in the advanced "Listening
 //     addresses" card and always follow the toggle), the addresses to enter in the character app (LAN_ADDRESSES with adapter names,
-//     a copy button each, "usually this one" and a VPN hint), and the access code: created in the browser (crypto, 32 chars), PUT
-//     right away, shown once with a copy button and then reduced to its last-four hint; off + remote allowed shows a warning; turning
-//     it off asks first. The code never goes into the settings body, logs, notices or the console log. A "How to open the firewall"
+//     a copy button each, "usually this one", a VPN hint, a note when a fixed listening address is set — or missing on this PC),
+//     and the access code: created in the browser (crypto, 32 chars), PUT right away, shown once with a copy button and then reduced
+//     to its last-four hint; with no code, a warning in an always-present status region says whether anyone can connect now or
+//     after [Apply settings] (saved value vs. toggle); turning it off asks first, and the two code buttons lock each other while a
+//     request runs. The code never goes into the settings body, logs, notices or the console log. A "How to open the firewall"
 //     link on the right of the card title opens the manual page (docs.docUrl) in a new window.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
@@ -40,6 +47,7 @@ import { settingAttrs } from "../../levels.js";
 import { revealField } from "../../num_field.js";
 import { language, t, tErr } from "../../i18n.js";
 import { docUrl } from "../../docs.js";
+import { isAdvanced } from "../../view.js";
 
 // 접속 코드 문자 집합 — 서버 config_service._ACCESS_TOKEN_RE([A-Za-z0-9._~-])와 같다(URL 쿼리·Bearer 머리글에 그대로 실린다)
 const TOKEN_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._~-";
@@ -58,7 +66,8 @@ let remoteHosts = {};              // 다른 기기용으로 저장돼 있던 �
 let tokenSet = false;              // GET /api/config의 SERVER_ACCESS_TOKEN_SET(이번 세션의 만들기·끄기로 갱신)
 let tokenHint = "";                // 끝 4자 힌트(••••abcd)
 let lanAddresses = [];             // GET /api/config의 LAN_ADDRESSES — [{address, interface, primary}]
-let savedAllow = null;             // 저장된 ALLOW_REMOTE(불러오기·저장 뒤) — 주소 줄의 "지금은 이 컴퓨터만" 안내
+let lanKnown = false;              // LAN_ADDRESSES를 받았는가(옛 서버는 싣지 않는다) — 정해 둔 받을 주소가 목록에 없다는 경고는 받았을 때만
+let savedAllow = null;             // 저장된 ALLOW_REMOTE(불러오기·저장 뒤) — 주소 줄의 "지금은 이 컴퓨터만" 안내·접속 코드 경고
 let mainPort = "";                 // 저장된 MAIN_SERVER_PORT — 캐릭터 앱에 넣을 포트
 let addressSig = "";               // 지금 그려진 주소 목록의 서명 — 같으면 다시 만들지 않는다(글자 선택·포커스 유지)
 
@@ -85,6 +94,12 @@ function ipv4Parts(v) {
 function isLoopbackIPv4(v) {
   const p = ipv4Parts(v);
   return Boolean(p) && p[0] === 127;
+}
+
+/** 사설 IPv4(10/8·172.16/12·192.168/16)인가 — 서버 lan_addresses.is_private_ipv4와 같은 범위(LAN_ADDRESSES가 고르는 주소). */
+function isPrivateIPv4(v) {
+  const p = ipv4Parts(String(v ?? "").trim());
+  return Boolean(p) && (p[0] === 10 || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 192 && p[1] === 168));
 }
 
 /** IPv6 글 → 16비트 묶음 8개, 아니면 null — ::·끝의 IPv4 표기(::ffff:127.0.0.1)를 펼친다. */
@@ -132,7 +147,8 @@ export function cardHtml() {
         <div id="dev-addresses" class="dev-addresses"></div>
         <div id="dev-address-note" class="card-note">${t("캐릭터 앱 설정 창 '{0}' 탭의 '{1}' 칸에 넣으세요", screens.serverTab, t(CLIENT_SCREENS.serverIp))}<span id="dev-address-port"></span></div>
         <div id="dev-vpn-hint" class="card-note" hidden>${t("VPN을 쓰고 있다면 VPN이 아닌 Wi-Fi나 이더넷 쪽 주소를 넣으세요")}</div>
-        <div id="dev-address-off" class="card-note card-warn" hidden>${t("지금은 이 컴퓨터만 접속할 수 있습니다 — 위에서 접속을 허용하고 [설정 적용]을 누르세요")}</div>
+        <div id="dev-address-fixed" class="card-note" hidden></div>
+        <div id="dev-address-off" class="card-note card-warn" hidden></div>
       </div>
       <div class="row card-sub">
         <h4>${t("접속 코드")}</h4>
@@ -140,12 +156,12 @@ export function cardHtml() {
         <button type="button" id="mon-token-create">${t("만들기")}</button>
         <button type="button" id="mon-token-off" class="danger" hidden>${t("끄기")}</button>
       </div>
-      <div id="dev-code-warn" class="card-note card-warn" hidden>${t("같은 네트워크의 누구나 접속할 수 있습니다 — 접속 코드를 만들어 두세요")}</div>
-      <div id="mon-token-reveal" class="token-reveal" hidden>
+      <div id="dev-code-warn-live" role="status"><div id="dev-code-warn" class="card-note card-warn" hidden></div></div>
+      <div id="mon-token-reveal" class="token-reveal" role="group" aria-label="${t("새 접속 코드")}" hidden>
         <div class="row">
           <input type="text" id="mon-token-value" class="grow" readonly spellcheck="false" autocomplete="off"
                  aria-label="${t("새 접속 코드")}" aria-describedby="mon-token-reveal-note">
-          <button type="button" id="mon-token-copy" class="accent">${t("복사")}</button>
+          <button type="button" id="mon-token-copy" class="accent" aria-describedby="mon-token-reveal-note">${t("복사")}</button>
           <button type="button" id="mon-token-close">${t("닫기")}</button>
         </div>
         <div id="mon-token-reveal-note" class="muted">${t("이 코드는 지금만 볼 수 있습니다 — 복사해서 다른 기기의 캐릭터 앱 설정 창 '{0}' 탭에 넣으세요. 닫으면 끝 네 글자만 남습니다.", screens.serverTab)}</div>
@@ -182,11 +198,13 @@ export function init(opts = {}) {
   document.getElementById("mon-token-reveal").addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); closeReveal(true); }
   });
+  // '고급 설정 보기'를 켜고 끄면 정해 둔 받을 주소 안내가 가리키는 곳("'고급 설정 보기'를 켜고 …"·"아래 …")이 달라진다
+  window.addEventListener("oma:view-changed", () => renderAddresses());
   renderToken();
   renderAddresses();
 }
 
-/** 토글을 사용자가 바꿨다 — 주소 칸을 토글에 맞춰 채우고(서버 규칙과 같게) 미적용 판정·코드 경고를 다시 본다. */
+/** 토글을 사용자가 바꿨다 — 주소 칸을 토글에 맞춰 채우고(서버 규칙과 같게) 미적용 판정·주소 줄 안내·코드 경고를 다시 본다. */
 function onToggle() {
   const allow = document.getElementById("mon-allow-remote").checked;
   for (const h of HOSTS) {
@@ -200,6 +218,7 @@ function onToggle() {
   }
   syncHostFields();
   renderHostReason();
+  renderAddresses();
   renderToken();
   dirty.recheck();
 }
@@ -265,16 +284,15 @@ function fixedHost() {
 
 /**
  * 주소 목록을 그린다 — 주소마다 주소·어댑터 이름(사용자 데이터 — textContent)·(둘 이상이면 첫 줄에)'보통 이것'·[복사]. 받을 주소를 특정
- * 주소로 정해 두었으면 그 주소만('받을 주소로 정해 둠'). 서명이 같으면 다시 만들지 않는다. 주소가 없으면 할 일 한 줄. 아래 안내 줄
- * (포트·VPN·이 컴퓨터만)은 매번 맞춘다.
+ * 주소로 정해 두었으면 그 주소만(아래 안내 줄이 그 사실과 바꾸는 곳을 말한다). 서명이 같으면 다시 만들지 않는다. 주소가 없으면 할 일 한 줄.
+ * 아래 안내 줄(포트·VPN·정해 둔 받을 주소·이 컴퓨터만)은 매번 맞춘다.
  */
 function renderAddresses() {
   const box = document.getElementById("dev-addresses");
   if (!box) return;
   const fixed = fixedHost();
-  const list = fixed
-    ? [{ address: fixed, interface: (lanAddresses.find((a) => a.address === fixed) || {}).interface || "", primary: true }]
-    : lanAddresses;
+  const found = lanAddresses.find((a) => a.address === fixed);
+  const list = fixed ? [{ address: fixed, interface: (found || {}).interface || "", primary: true }] : lanAddresses;
   const sig = JSON.stringify([fixed, list]);
   if (sig !== addressSig) {
     addressSig = sig;
@@ -296,10 +314,10 @@ function renderAddresses() {
       iface.dataset.userText = "";
       iface.textContent = a.interface || "";
       row.append(addr, iface);
-      if (fixed || (a.primary && list.length > 1)) {
+      if (a.primary && list.length > 1) {
         const usual = document.createElement("span");
         usual.className = "dev-usual";
-        usual.textContent = fixed ? t("받을 주소로 정해 둠") : t("보통 이것");
+        usual.textContent = t("보통 이것");
         row.append(usual);
       }
       const spacer = document.createElement("span");
@@ -315,7 +333,34 @@ function renderAddresses() {
   }
   document.getElementById("dev-address-port").textContent = mainPort ? " " + t("(포트 {0})", mainPort) : "";
   document.getElementById("dev-vpn-hint").hidden = list.length < 2;
-  document.getElementById("dev-address-off").hidden = savedAllow !== false;
+  // 정해 둔 받을 주소 — 그 사실과 바꾸는 곳(고급 '받을 주소' 카드). 사설 IPv4인데 이 컴퓨터의 주소 목록(LAN_ADDRESSES)에 없으면 찾지 못했다는
+  // 경고로(네트워크가 바뀌었으면 서버가 그 주소로 뜨지 못한다). 이름·공인 주소·IPv6는 목록과 비교할 수 없어 경고하지 않는다
+  const missing = Boolean(fixed) && lanKnown && !found && isPrivateIPv4(fixed);
+  const advanced = isAdvanced();          // '받을 주소' 카드는 고급 전용 — 꺼져 있으면 "'고급 설정 보기'를 켜고"부터
+  let fixedText = "";
+  if (missing) {
+    fixedText = advanced ? t("정해 둔 받을 주소를 이 컴퓨터에서 찾지 못했습니다 — 네트워크가 바뀌었으면 아래 '받을 주소' 카드에서 고치세요")
+      : t("정해 둔 받을 주소를 이 컴퓨터에서 찾지 못했습니다 — 네트워크가 바뀌었으면 '고급 설정 보기'를 켜고 '받을 주소' 카드에서 고치세요");
+  } else if (fixed) {
+    fixedText = advanced ? t("받을 주소를 이 주소로 정해 두었습니다 — 바꾸려면 아래 '받을 주소' 카드에서 고치세요")
+      : t("받을 주소를 이 주소로 정해 두었습니다 — 바꾸려면 '고급 설정 보기'를 켜고 '받을 주소' 카드에서 고치세요");
+  }
+  const fixedNote = document.getElementById("dev-address-fixed");
+  setText(fixedNote, fixedText);
+  fixedNote.classList.toggle("card-warn", missing);
+  fixedNote.hidden = !fixedText;
+  // 저장된 설정이 아직 이 컴퓨터만 받는다 — 토글을 켜 두었으면 [설정 적용]을 누른 뒤의 일로 말한다(코드 경고와 같은 때를 말하게)
+  const allow = document.getElementById("mon-allow-remote").checked;
+  const off = document.getElementById("dev-address-off");
+  setText(off, savedAllow !== false ? ""
+    : allow ? t("[설정 적용]을 누르면 다른 기기에서 위 주소로 접속할 수 있습니다")
+      : t("지금은 이 컴퓨터만 접속할 수 있습니다 — 위에서 접속을 허용하고 [설정 적용]을 누르세요"));
+  off.hidden = !off.textContent;
+}
+
+/** el의 글이 text와 다를 때만 바꾼다(같은 글을 다시 넣으면 끌어 잡은 선택·화면 낭독기 위치가 풀린다). */
+function setText(el, text) {
+  if (el && el.textContent !== text) el.textContent = text;
 }
 
 /** 주소 [복사] — 클립보드로(막혀 있으면 공용 도우미의 대체 경로). 복사하는 동안 바쁨(js/busy.js — 누름 무시), 결과는 사이드바 알림,
@@ -359,6 +404,7 @@ export function applyConfig(data) {
   if (Array.isArray(data.LAN_ADDRESSES)) {
     lanAddresses = data.LAN_ADDRESSES.filter((a) => a && typeof a.address === "string" && a.address)
       .map((a) => ({ address: a.address, interface: typeof a.interface === "string" ? a.interface : "", primary: Boolean(a.primary) }));
+    lanKnown = true;
   }
   if (data.MAIN_SERVER_PORT !== undefined && data.MAIN_SERVER_PORT !== null) mainPort = String(data.MAIN_SERVER_PORT);
   syncHostFields();
@@ -380,13 +426,14 @@ export function validate() {
   return hostProblems().map((p) => ({ message: t("{0}: {1}", t(p.h.label), p.problem), reveal: () => revealField(p.input) }));
 }
 
-/** 저장이 끝난 뒤 — 이번에 저장한 주소·허용을 새 기준으로(바꾼 값만 검사하는 규칙, 넣을 주소 줄의 안내). */
+/** 저장이 끝난 뒤 — 이번에 저장한 주소·허용을 새 기준으로(바꾼 값만 검사하는 규칙, 넣을 주소 줄의 안내, 접속 코드 경고 — 이제 '지금'의 일). */
 export function onSaved(result) {
   if (!result || !result.ok) return;
   for (const h of HOSTS) savedHosts[h.key] = document.getElementById(h.id).value.trim();
   savedAllow = document.getElementById("mon-allow-remote").checked;
   renderHostReason();
   renderAddresses();
+  renderToken();
 }
 
 // ── 접속 코드 ─────────────────────────────────────────────────────────────────
@@ -409,7 +456,7 @@ export function makeToken(length = TOKEN_LENGTH, rand = (n) => crypto.getRandomV
 
 /**
  * 코드 상태 줄·버튼·경고 — 켜짐이면 끝 4자 힌트와 [새로 만들기]·[끄기], 꺼짐이면 [만들기], 항목은 있는데 이 계정이 못 읽으면 그 사유.
- * 꺼져 있는데 접속 허용 토글(폼)이 켜져 있으면 "같은 네트워크의 누구나 접속할 수 있습니다" 경고. [끄기]가 포커스를 든 채 숨으면 [만들기]로.
+ * 꺼져 있으면 codeWarning(지금·[설정 적용] 뒤 누구나 접속할 수 있는가)을 늘 있는 알림 영역 안의 경고 줄에. [끄기]가 포커스를 든 채 숨으면 [만들기]로.
  */
 function renderToken() {
   const state = document.getElementById("mon-token-state");
@@ -424,7 +471,32 @@ function renderToken() {
   const hadOff = document.activeElement === off;
   off.hidden = !tokenSet;
   if (hadOff && off.hidden) create.focus();
-  if (warn) warn.hidden = tokenSet || !document.getElementById("mon-allow-remote").checked;
+  if (warn) {
+    setText(warn, codeWarning());
+    warn.hidden = !warn.textContent;
+  }
+}
+
+/**
+ * 접속 코드가 꺼져 있을 때의 경고 한 줄(없으면 "") — 서버가 지금 다른 기기를 받는가(저장된 허용 savedAllow)와 [설정 적용]을 누르면 받게 되는가
+ * (토글)를 함께 본다. 둘 다 켜짐: 지금 누구나 접속할 수 있다. 저장은 켜짐인데 토글을 끔: 지금은 누구나 — [설정 적용]을 누르면 이 컴퓨터만.
+ * 저장은 꺼짐인데 토글을 켬: [설정 적용]을 누르면 누구나 접속하게 된다(코드를 먼저). 주소 줄의 "지금은 이 컴퓨터만" 안내와 같은 때를 말한다.
+ * 저장값을 아직 모르면 토글만 본다.
+ */
+function codeWarning() {
+  if (tokenSet) return "";
+  const toggle = document.getElementById("mon-allow-remote").checked;
+  const saved = savedAllow === null ? toggle : savedAllow;
+  if (saved && toggle) return t("같은 네트워크의 누구나 접속할 수 있습니다 — 접속 코드를 만들어 두세요");
+  if (saved) return t("지금은 같은 네트워크의 누구나 접속할 수 있습니다 — [설정 적용]을 누르면 이 컴퓨터만 접속합니다");
+  if (toggle) return t("[설정 적용]을 누르면 같은 네트워크의 누구나 접속할 수 있게 됩니다 — 접속 코드를 먼저 만들어 두세요");
+  return "";
+}
+
+/** 접속 코드 두 버튼([만들기]·[끄기])을 함께 바쁨으로 두거나 푼다(js/busy.js — 포커스 유지) — 한 요청이 도는 동안 다른 쪽을 눌러 요청이
+ *  겹치지 않게(누름은 각 함수의 isBusy 검사가 무시한다). */
+function lockCodeButtons(on) {
+  for (const id of ["mon-token-create", "mon-token-off"]) setBusy(document.getElementById(id), on);
 }
 
 /**
@@ -436,7 +508,7 @@ async function createToken() {
   if (isBusy(button)) return;
   if (tokenSet && !window.confirm(t("접속 코드를 새로 만듭니다. 지금 코드를 쓰는 다른 기기는 다시 접속할 때 새 코드가 필요합니다.") + "\n"
       + t("계속할까요?"))) return;
-  setBusy(button, true);
+  lockCodeButtons(true);
   const token = makeToken();
   try {
     const out = await api.put("/api/access-token", { token });
@@ -448,7 +520,7 @@ async function createToken() {
   } catch (err) {
     report(t("접속 코드를 만들지 못했습니다: {0}", tErr(err)), "log-error");
   } finally {
-    setBusy(button, false);
+    lockCodeButtons(false);
   }
 }
 
@@ -473,35 +545,34 @@ function closeReveal(focusBack = false) {
   if (focusBack && inside) document.getElementById("mon-token-create").focus();
 }
 
-/** [복사] — 원문 칸의 글을 클립보드로(막혀 있으면 선택해 둔 채 Ctrl+C 안내). 복사하는 동안 바쁨(js/busy.js). 원문은 알림에 싣지 않는다. */
+/** [복사] — 원문 칸의 글을 클립보드로(공용 js/clipboard.js — 막혀 있으면 대체 경로, 끝나면 포커스를 [복사]로 되돌린다). 그것도 실패할 때만
+ *  칸을 골라 두고 Ctrl+C 안내. 복사하는 동안 바쁨(js/busy.js). 원문은 알림에 싣지 않는다. */
 async function copyToken() {
   const input = document.getElementById("mon-token-value");
   const button = document.getElementById("mon-token-copy");
   if (!input.value || isBusy(button)) return;
   setBusy(button, true);
   try {
-    await navigator.clipboard.writeText(input.value);
+    await copyText(input.value);
     report(t("접속 코드를 복사했습니다"), "log-success");
   } catch (_) {
     input.select();
-    const ok = document.execCommand("copy");
-    report(ok ? t("접속 코드를 복사했습니다") : t("복사하지 못했습니다 — 칸을 선택한 뒤 Ctrl+C로 복사하세요"),
-           ok ? "log-success" : "log-warning");
+    report(t("복사하지 못했습니다 — 칸을 선택한 뒤 Ctrl+C로 복사하세요"), "log-warning");
   } finally {
     setBusy(button, false);
   }
 }
 
-/** [끄기] — 확인 뒤 DELETE /api/access-token. 다른 기기 접속이 열려 있으면 코드 없이 들어올 수 있게 된다는 것을 알린다. */
+/** [끄기] — 확인 뒤 DELETE /api/access-token. 다른 기기 접속이 열려 있거나(저장값) 열 참이면(토글) 코드 없이 들어올 수 있게 된다는 것을 알린다. */
 async function turnTokenOff() {
   const button = document.getElementById("mon-token-off");
   if (isBusy(button)) return;
-  const allow = document.getElementById("mon-allow-remote").checked;
+  const allow = savedAllow === true || document.getElementById("mon-allow-remote").checked;
   const lines = [t("접속 코드를 끕니다.")];
   if (allow) lines.push(t("다른 기기에서 접속이 허용돼 있으면 같은 네트워크의 기기가 코드 없이 들어올 수 있습니다."));
   lines.push(t("계속할까요?"));
   if (!window.confirm(lines.join("\n"))) return;
-  setBusy(button, true);
+  lockCodeButtons(true);
   try {
     await api.del("/api/access-token");
     tokenSet = false;
@@ -512,6 +583,6 @@ async function turnTokenOff() {
   } catch (err) {
     report(t("접속 코드를 끄지 못했습니다: {0}", tErr(err)), "log-error");
   } finally {
-    setBusy(button, false);
+    lockCodeButtons(false);
   }
 }

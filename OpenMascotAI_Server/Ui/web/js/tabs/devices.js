@@ -5,13 +5,15 @@
 // 보이는 동안 5초마다, 탭을 열 때·가려졌던 창이 다시 보일 때 바로 읽는다. 첫 응답 전엔 빈 칸, 그때 읽지 못하면 "불러오지 못했습니다" 한 줄,
 // 서버가 꺼져 있으면 그 사실과 할 일 한 줄. 홈 상태 카드의 "연결된 캐릭터 앱:" 줄과 같은 자료·같은 표시 규칙 client_list.js).
 // 기기 이름은 기기가 보낸 글이라 textContent·title로만 넣고 data-user-text를 붙인다(기본 화면 글 검사에서 뺀다 — 같은 스펙 §9-1). 이름 뒤
-// "(이 컴퓨터)"는 우리 글이라 이름 칸 밖에 따로 둔다(글 검사에 들어가게).
+// "(이 컴퓨터)"는 우리 글이라 이름 칸 밖에 따로 둔다(글 검사에 들어가게). 이름 없는 이 컴퓨터는 이름 칸에 우리 글 "이 컴퓨터"(따로 표시 없이),
+// 이 컴퓨터에서 붙은 줄의 풍선에는 주소를 쓰지 않는다(client_list.js). 목록은 <ul>(줄마다 <li>)이고, 이름·종류·주소·이 컴퓨터 여부가 같으면
+// 다시 만들지 않고 분마다 바뀌는 접속 시각 칸과 풍선만 제자리에서 바꾼다(떠 있는 풍선·글자 선택을 지우지 않게).
 // main.js가 init·applyConfig·collectConfig·validateConfig·onSaved를 부른다(설정 키는 다른 기기 접속 몫 — ALLOW_REMOTE·두 주소).
 // EN: "Devices" tab — the remote-access card (moved from monitoring; Apply-saved toggle and addresses, instant
 //     access token) and the "Connected devices" list from /api/server/runtime, refreshed while the tab is visible.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
-import { clientBaseName, clientKindLabel, connectedAgoText } from "../client_list.js";
+import { clientBaseName, clientHere, clientKindLabel, clientNameIsOurs, clientTooltip, connectedAgoText } from "../client_list.js";
 import { notify } from "../notice.js";
 import { appendLog } from "./logs.js";
 import * as remote from "./devices/remote.js";
@@ -87,18 +89,32 @@ function renderNote(text) {
   box.replaceChildren(note);
 }
 
-/** 연결된 기기 줄들 — 이름(사용자 데이터)·"(이 컴퓨터)"·종류(PC·안경)·접속 시각, 주소는 줄의 풍선 도움말. 비면 "연결된 기기 없음". 서명이 같으면
- *  다시 만들지 않는다. 첫 응답 전에는 부르지 않는다(빈 칸 — listSig ""는 어떤 목록과도 달라 첫 응답은 빈 목록이어도 그린다). */
+/** 연결된 기기 목록(<ul> — 줄마다 <li>) — 이름·"(이 컴퓨터)"·종류(PC·안경)·접속 시각, 주소는 줄의 풍선 도움말(이 컴퓨터에서 붙은 줄은 주소
+ *  없이). 이름은 기기가 보낸 글·접속 주소면 data-user-text(기본 화면 글 검사에서 뺀다), 우리 글("이 컴퓨터"·"안경")이면 그대로. 서명은 이름·
+ *  종류·주소·이 컴퓨터 여부만 — 같으면 다시 만들지 않고 접속 시각 칸과 풍선만 제자리에서 바꾼다(5초마다 불리고 시각은 분마다 바뀐다 — 떠 있는
+ *  풍선·글자 선택을 지우지 않게). 비면 "연결된 기기 없음". 첫 응답 전에는 부르지 않는다(빈 칸 — listSig ""는 어떤 목록과도 달라 첫 응답은
+ *  빈 목록이어도 그린다). */
 function renderClients(list) {
   const box = document.getElementById("dev-clients");
   if (!box) return;
   const items = list.map((raw) => {
     const c = raw && typeof raw === "object" ? raw : {};
-    return { name: clientBaseName(c), local: Boolean(c.local), kind: clientKindLabel(c.kind), host: c.host || "-",
-             ago: connectedAgoText(c.age_sec) };
+    const local = Boolean(c.local);
+    return { name: clientBaseName(c), ours: clientNameIsOurs(c), here: clientHere(c), local, kind: clientKindLabel(c.kind),
+             host: local ? "" : (c.host || "-"), ago: connectedAgoText(c.age_sec), title: clientTooltip(c) };
   });
-  const sig = JSON.stringify(items);
-  if (sig === listSig) return;
+  const sig = JSON.stringify(items.map((it) => [it.name, it.ours, it.kind, it.host, it.local]));
+  if (sig === listSig) {
+    const rows = box.querySelectorAll(".dev-client");
+    items.forEach((it, i) => {
+      const row = rows[i];
+      if (!row) return;
+      const ago = row.querySelector(".dev-client-ago");
+      if (ago && ago.textContent !== it.ago) ago.textContent = it.ago;
+      if (row.title !== it.title) row.title = it.title;
+    });
+    return;
+  }
   listSig = sig;
   box.replaceChildren();
   if (!items.length) {
@@ -108,25 +124,28 @@ function renderClients(list) {
     box.append(empty);
     return;
   }
+  const ul = document.createElement("ul");
+  ul.className = "dev-client-list";
   for (const it of items) {
-    const row = document.createElement("div");
+    const row = document.createElement("li");
     row.className = "row dev-client";
-    row.title = `${it.kind} · ${it.host} · ${it.ago}`;
+    row.title = it.title;
     const name = document.createElement("span");
-    name.dataset.userText = "";        // 기기가 보낸 이름 — 기본 화면 글 검사에서 뺀다(스펙 §9-1)
+    if (!it.ours) name.dataset.userText = "";   // 기기가 보낸 이름·접속 주소 — 기본 화면 글 검사에서 뺀다(스펙 §9-1)
     name.textContent = it.name;
     const here = document.createElement("span");
     here.className = "muted grow";     // "(이 컴퓨터)"는 우리 글 — 이름 칸 밖(글 검사에 들어간다). 아니면 빈 칸이 줄을 민다
-    here.textContent = it.local ? `(${t("이 컴퓨터")})` : "";
+    here.textContent = it.here ? `(${t("이 컴퓨터")})` : "";
     const kind = document.createElement("span");
     kind.className = "muted";
     kind.textContent = it.kind;
     const ago = document.createElement("span");
-    ago.className = "muted";
+    ago.className = "muted dev-client-ago";
     ago.textContent = it.ago;
     row.append(name, here, kind, ago);
-    box.append(row);
+    ul.append(row);
   }
+  box.append(ul);
 }
 
 // ── 모듈 계약(main.js) — 다른 기기 접속 카드(devices/remote.js)로 넘긴다 ──────────────

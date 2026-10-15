@@ -1066,6 +1066,16 @@
       "ctx": ""
     },
     {
+      "ko": "[설정 적용]을 누르면 같은 네트워크의 누구나 접속할 수 있게 됩니다 — 접속 코드를 먼저 만들어 두세요",
+      "en": "Once you press [Apply settings], anyone on the same network can connect - create an access code first",
+      "ctx": ""
+    },
+    {
+      "ko": "[설정 적용]을 누르면 다른 기기에서 위 주소로 접속할 수 있습니다",
+      "en": "Press [Apply settings] and other devices can connect at the address above",
+      "ctx": ""
+    },
+    {
       "ko": "[설정 초기화] 실패",
       "en": "[Settings reset] Failed",
       "ctx": ""
@@ -3761,8 +3771,13 @@
       "ctx": ""
     },
     {
-      "ko": "받을 주소로 정해 둠",
-      "en": "set as the listening address",
+      "ko": "받을 주소를 이 주소로 정해 두었습니다 — 바꾸려면 '고급 설정 보기'를 켜고 '받을 주소' 카드에서 고치세요",
+      "en": "The server is set to listen on this address only - to change it, turn on 'Show advanced' and edit the 'Listening addresses' card",
+      "ctx": ""
+    },
+    {
+      "ko": "받을 주소를 이 주소로 정해 두었습니다 — 바꾸려면 아래 '받을 주소' 카드에서 고치세요",
+      "en": "The server is set to listen on this address only - to change it, edit the 'Listening addresses' card below",
       "ctx": ""
     },
     {
@@ -3867,7 +3882,7 @@
     },
     {
       "ko": "보통 이것",
-      "en": "usually this one",
+      "en": "Usually this one",
       "ctx": ""
     },
     {
@@ -5666,6 +5681,11 @@
       "ctx": ""
     },
     {
+      "ko": "이 컴퓨터",
+      "en": "This computer",
+      "ctx": "기기 이름"
+    },
+    {
       "ko": "이 컴퓨터 (그래픽카드)",
       "en": "This computer (graphics card)",
       "ctx": ""
@@ -6206,6 +6226,11 @@
       "ctx": ""
     },
     {
+      "ko": "접속 코드는 {0}~{1}자의 영문·숫자와 . _ ~ - 만 쓸 수 있습니다",
+      "en": "The access code must be {0}-{1} characters of letters, digits and . _ ~ - only",
+      "ctx": ""
+    },
+    {
       "ko": "접속 코드를 껐습니다",
       "en": "Access code turned off",
       "ctx": ""
@@ -6251,11 +6276,6 @@
       "ctx": ""
     },
     {
-      "ko": "접속 토큰은 {0}~{1}자의 영문·숫자와 . _ ~ - 만 쓸 수 있습니다",
-      "en": "The access token must be {0}-{1} characters of letters, digits and . _ ~ - only",
-      "ctx": ""
-    },
-    {
       "ko": "정말 삭제합니다. 되돌릴 수 없습니다.",
       "en": "This permanently deletes them. It can't be undone.",
       "ctx": ""
@@ -6293,6 +6313,16 @@
     {
       "ko": "정수로 넣으세요",
       "en": "Enter a whole number",
+      "ctx": ""
+    },
+    {
+      "ko": "정해 둔 받을 주소를 이 컴퓨터에서 찾지 못했습니다 — 네트워크가 바뀌었으면 '고급 설정 보기'를 켜고 '받을 주소' 카드에서 고치세요",
+      "en": "The listening address you set wasn't found on this computer - if the network changed, turn on 'Show advanced' and fix it in the 'Listening addresses' card",
+      "ctx": ""
+    },
+    {
+      "ko": "정해 둔 받을 주소를 이 컴퓨터에서 찾지 못했습니다 — 네트워크가 바뀌었으면 아래 '받을 주소' 카드에서 고치세요",
+      "en": "The listening address you set wasn't found on this computer - if the network changed, fix it in the 'Listening addresses' card below",
       "ctx": ""
     },
     {
@@ -6473,6 +6503,11 @@
     {
       "ko": "지금까지 받은 {0}은(는) 지워질 수 있습니다.",
       "en": "The {0} downloaded so far may be deleted.",
+      "ctx": ""
+    },
+    {
+      "ko": "지금은 같은 네트워크의 누구나 접속할 수 있습니다 — [설정 적용]을 누르면 이 컴퓨터만 접속합니다",
+      "en": "Right now anyone on the same network can connect - press [Apply settings] to allow only this computer",
       "ctx": ""
     },
     {

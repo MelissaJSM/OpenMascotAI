@@ -9,6 +9,8 @@
 #     resolves llama.cpp releases at click time and reports installed builds. Jobs run synchronously
 #     on worker threads started by the routes; progress flows only through the EventBus. snapshot(refresh=True)
 #     re-reads each idle job's installed/size state for /api/state; cancel_all keeps partial files for resume.
+#     It also remembers the latest llama.cpp release found by the startup check (remember_llama_latest) and turns it
+#     into /api/state.llama_update — "update available" per chat-engine row (llama_update_payload).
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import os
@@ -92,9 +94,10 @@ class DownloadManager:
         self.bus = bus
         self.save_dir = save_dir
         self.jobs: dict[str, BaseJob] = {}
-        # 기동 점검(startup_checks.log_llamacpp_update_check)이 찾은 llama.cpp 최신 빌드 — 다운로드 탭 '새 버전 있음'(llama_update_payload)
-        self._llama_checked = False
-        self._llama_latest: str | None = None
+        # 기동 점검(startup_checks.log_llamacpp_update_check)이 찾은 llama.cpp 최신 릴리스 — 다운로드 탭 '새 버전 있음'(llama_update_payload).
+        # (점검을 마쳤는가, 최신 빌드 태그, 그 릴리스에 NVIDIA 줄이 받을 파일이 다 있는가) 한 묶음 — 기동 점검 스레드가 한 번에 대입하고 요청이
+        # 한 번에 읽는다(값을 따로 두면 그 사이에서 반쯤 바뀐 것을 읽을 수 있다)
+        self._llama: tuple[bool, str | None, bool] = (False, None, False)
 
         reg = build_default_registry()
         for key in reg.items:
@@ -351,26 +354,45 @@ class DownloadManager:
                 **ui_value("reason", item.disabled_reason),     # 사유 템플릿(reason_i18n) — library.js tMsg
                 "version": backends.cuda_line_text(item.cuda_version) if item.cuda_version else ""}
 
-    def remember_llama_latest(self, build) -> None:
-        """기동 점검이 찾은 llama.cpp 최신 빌드(예 "b10950", 조회 실패면 None)를 기억한다 — app.py의 기동 점검 스레드가 부른다."""
-        self._llama_latest = build if isinstance(build, str) and build else None
-        self._llama_checked = True
+    def remember_llama_latest(self, release: "releases.LatestRelease | None") -> None:
+        """기동 점검이 찾은 llama.cpp 최신 릴리스(조회 실패면 None)를 기억한다 — app.py의 기동 점검 스레드가 부른다.
+
+        빌드 태그(예 "b10950")와 함께 그 릴리스에 NVIDIA 줄이 받을 파일(이 PC의 CUDA 줄 본체와 cudart — 다운로드 잡이 클릭 때 고르는 것과 같은
+        규칙 cuda_version_for)이 다 있는지를 한 묶음으로 한 번에 대입한다 — NVIDIA 쪽 '새 버전 있음'은 그 파일이 있을 때만 보인다(업로드가
+        덜 끝난 나이틀리에서 [업데이트]가 '받을 수 있는 버전을 찾지 못했습니다'로 끝나지 않게)."""
+        build = getattr(release, "build", None)
+        build = build if isinstance(build, str) and build else None
+        self._llama = (True, build, build is not None and self._release_has_cuda(release))
+
+    def _release_has_cuda(self, release) -> bool:
+        """릴리스에 NVIDIA 줄이 받을 본체·cudart가 다 있는가 — CUDA 항목이 꺼져 있거나(이 PC에서 받지 않는다) 그 줄의 자산이 없으면 False."""
+        item = next((i for i in self.essential_items if i.key == "LlamaCppCuda"), None)
+        if item is None or not item.enabled or not item.cuda_version:
+            return False
+        try:
+            release.cuda_version_for(backends.cuda(item.cuda_version).cuda_line)
+        except Exception:      # noqa: BLE001 — 그 줄의 자산 없음(RuntimeError)·모양이 다른 값 — 받을 수 없는 것으로 본다
+            return False
+        return True
 
     def llama_update_payload(self, builds: dict) -> dict:
         """다운로드 탭 대화 엔진 두 줄의 '새 버전 있음'(스펙 2026-10-13 control-panel-ui §4-3) — {"checked", "latest", "vulkan", "cuda"}.
 
-        checked: 기동 점검이 끝났는가(웹은 아직이면 탭을 열 때 다시 읽는다). vulkan·cuda: 설치된 빌드(builds — llama_installed_builds)가
-        최신보다 낮은가 — 설치하지 않았거나 빌드 번호를 읽지 못하면 False. 설치본을 요청 때 다시 보므로 [업데이트]로 새로 받으면 꺼진다.
+        checked: 기동 점검이 끝났는가(웹은 아직이면 탭을 열 때 다시 읽는다) — 기동 점검을 끈 실행(create_app(run_startup_checks=False) —
+        테스트·설명서 촬영 서버)에서는 내내 False다. vulkan·cuda: 설치된 빌드(builds — llama_installed_builds)가 최신보다 낮은가 — 설치하지
+        않았거나 빌드 번호를 읽지 못하면 False, cuda는 그 릴리스에 NVIDIA 줄이 받을 파일이 있을 때만. 설치본을 요청 때 다시 보므로 [업데이트]로
+        새로 받으면 꺼진다. 기억(self._llama)은 한 번만 읽는다 — 기동 점검 스레드가 그 사이에 바꿔도 한 묶음의 값으로 답한다.
         """
-        newest = releases.build_number(self._llama_latest) if self._llama_latest else None
+        checked, latest, cuda_files = self._llama
+        newest = releases.build_number(latest) if latest else None
 
         def older(build) -> bool:
             """설치 빌드가 최신보다 낮은가 — 둘 다 번호를 읽을 수 있을 때만."""
             current = releases.build_number(build) if isinstance(build, str) and build else None
             return newest is not None and current is not None and newest > current
 
-        return {"checked": self._llama_checked, "latest": self._llama_latest,
-                "vulkan": older((builds or {}).get("vulkan")), "cuda": older((builds or {}).get("cuda"))}
+        return {"checked": checked, "latest": latest,
+                "vulkan": older((builds or {}).get("vulkan")), "cuda": cuda_files and older((builds or {}).get("cuda"))}
 
     def get(self, key: str) -> BaseJob | None:
         """키에 해당하는 잡(없으면 None) — 라우트가 기동 전 존재 확인과 run() 호출에 쓴다."""
