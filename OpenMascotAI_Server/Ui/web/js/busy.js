@@ -9,7 +9,11 @@
 // 부르는 곳: tabs/ttsfilter/preview.js([미리 듣기]), tabs/asr.js([정확한 모델 받기]), tabs/llm/api_view.js([연결 확인]),
 // tabs/library.js(다운로드 줄 [받기]·[취소]·[전부 받기]), tabs/devices/remote.js(넣을 주소 [복사]·접속 코드 [만들기]·[끄기]·[복사]).
 // 탭별 기본 화면 5c부터 tabs/character.js([컨셉 만들기]·[서버 잠시 멈추기])·tabs/character/profiles.js(누른 [프로필로 저장]·[불러오기]·
-// [삭제])·tabs/memory.js(기억 탭의 누른 버튼)도, 5d부터 tabs/sql/auto_backup.js([폴더 열기])·tabs/sql/chat_export.js([대화 내보내기])도 부른다.
+// [삭제])·tabs/memory.js(기억 탭의 누른 버튼)도, 5d부터 tabs/sql/auto_backup.js([폴더 열기])·tabs/sql/chat_export.js([대화 내보내기])·
+// tabs/sql.js(데이터 탭 누른 버튼)·tabs/sql/browser.js([선택 행 삭제])도 부른다.
+// 지금은 누를 수 없는 버튼(setBlocked·isBlocked — 탭별 기본 화면 5d): 일하는 중이 아니라 조건이 맞지 않는 것(서버가 켜져 있을 때의 데이터 탭
+// [백업에서 되돌리기])도 같은 aria-disabled에 .is-blocked(흐리게·'안 됨' 커서)를 단다 — 포커스가 남고, 까닭은 부르는 쪽이 보이는 글로 두고
+// aria-describedby로 잇는다. 부르는 곳: tabs/sql.js.
 // 아무것도 import하지 않는다.
 // EN: Shared busy-button helper — marks a button busy with aria-disabled="true" plus the .is-busy class (dimmed, progress cursor,
 //     no hover/press feedback, focus ring kept) instead of `disabled`, so keyboard focus stays on the button just pressed. Callers
@@ -27,4 +31,18 @@ export function setBusy(btn, on) {
 /** 버튼이 바쁨인가(.is-busy) — 바쁜 동안의 누름을 무시할 때 본다. btn이 없으면 false. */
 export function isBusy(btn) {
   return Boolean(btn) && btn.classList.contains("is-busy");
+}
+
+/** 버튼을 지금은 누를 수 없음으로 두거나(on) 푼다 — aria-disabled="true"와 .is-blocked. 풀 때 바쁨(.is-busy) 중이면 aria-disabled는 남긴다
+ *  (setBusy(btn, false)는 aria-disabled를 늘 거두므로 바쁨을 푼 뒤에 다시 부른다). disabled는 건드리지 않는다. btn이 없으면 아무것도 안 한다. */
+export function setBlocked(btn, on) {
+  if (!btn) return;
+  btn.classList.toggle("is-blocked", Boolean(on));
+  if (on) btn.setAttribute("aria-disabled", "true");
+  else if (!btn.classList.contains("is-busy")) btn.removeAttribute("aria-disabled");
+}
+
+/** 버튼이 지금은 누를 수 없음인가(.is-blocked) — 누름을 받아 까닭을 알릴 때 본다. btn이 없으면 false. */
+export function isBlocked(btn) {
+  return Boolean(btn) && btn.classList.contains("is-blocked");
 }

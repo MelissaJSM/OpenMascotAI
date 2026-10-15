@@ -1,266 +1,423 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/sql.js
-// DB 탭 — SQLite 상태·백업/복원 + DB 브라우저. (RAG 진단은 TTS/필터/RAG 탭으로 이사)
-// MySQL 시절의 접속 정보 5필드/연결 테스트/테이블 등록은 SQLite 전환으로 소멸했다
-// (경로는 서버 고정 상수, 스키마는 연결 시 ensure_schema가 자동 보장).
-//   · 탭 진입 시 GET /api/db/status 로 DB 파일 경로·열기 성공 여부를 보여준다
-//   · [대화 로그 초기화] → confirm 2중 확인 → POST /api/db/clear-logs
-//     (logs 전체 삭제 + memoryState 리셋을 서버가 한 트랜잭션으로 수행)
-//   · [DB 내보내기(백업)] → GET /api/db/export — fetch→blob→a[download] 방식.
-//     location.href를 쓰지 않는 이유: 실패 시 서버가 JSON을 주는데 그 방식이면
-//     JSON이 화면에 그대로 뜬다. Content-Type으로 파일/오류를 구분해 로그로 남긴다.
-//   · [DB 가져오기(복원)] → 숨긴 file input + confirm → POST /api/db/import
-//     (multipart) — 결과·경고·pre-restore 백업 파일명을 탭 로그 영역에 표시
-//   · 결과는 탭 내 로그 영역과 System 로그(기록·진단 탭) 양쪽에 남긴다
-//   · 설정 초기화·DB 복원이 성공하면 페이지를 새로 읽어 모든 탭 폼을 저장된 설정으로 다시 채운다(reload.js, 보고서 D6)
-//     — 옛 폼 그대로 [설정 적용]을 누르면 초기화·복원 전 설정이 다시 저장되고, 복원 뒤 DB 브라우저·기억 탭의 옛 행
-//     번호로 편집하면 새 DB의 같은 번호 행이 바뀐다(N2). 새로 읽은 뒤에도 DB 탭으로 돌아와 결과 줄을 남긴다.
-//     미적용 변경이 있으면 확인창에 "함께 사라진다"를 덧붙인다.
-//   · 대화 로그 초기화는 설정과 무관하므로 새로 읽지 않고 DB 브라우저 표와 기억 탭만 다시 읽는다(oma:db-changed, N2)
-//   · DB 브라우저(구조화 뷰어·셀 편집·행 삭제)는 sql/browser.js가 담당한다
-//   · 대화 내보내기(sql/chat_export.js — 보고서 F9)·자동 백업(sql/auto_backup.js — D19) 카드는 각 모듈이 그리고, 결과 줄은
-//     이 탭의 작업 로그·System 로그·사이드바 알림에 함께 남긴다(report). 파일 받기는 download.js(파일 이름·blob 저장 공용).
-//   · 카드 순서: 데이터베이스(경로·상태+백업/복원+공용 작업 로그 — DB 파일 수준 작업) → 자동 백업 → 대화 내보내기
-//     → DB 브라우저(행 삭제·초기화 버튼 2개 — 데이터 수준 파괴 작업).
-//     초기화 버튼의 배선은 여전히 이 파일이 담당.
-// EN: DB tab — SQLite status, export/import backup, automatic backup, conversation export and the log/settings reset
-//     handlers; the DB browser card lives in sql/browser.js. main.js calls init(state) only.
+// 데이터 탭(사이드바 data-tab="sql", 스펙 2026-10-13 control-panel-ui §4-7) — 위에서부터:
+//   · '백업' 카드 — [지금 백업 파일 만들기](GET /api/db/export — fetch로 받아 상태를 본 뒤에만 blob으로 저장, 실패는 200 + JSON {ok:false,
+//     error, tech}로도 온다)·[백업에서 되돌리기](숨긴 file input → 확인 창 → multipart POST /api/db/import) + 안내 두 줄. 되돌리기는 서버가
+//     켜져 있거나 켜지는 중이면 막는다 — 판정은 홈·캐릭터 탭과 같은 service_state.serverBusy(서버 run_while_idle의 '떠 있는 프로세스가 없을
+//     때'와 같은 뜻): 버튼은 aria-disabled(busy.js setBlocked — 포커스가 남고, 화면 낭독기가 까닭 줄을 함께 읽는다 — aria-describedby는
+//     막혔을 때만 단다) + 까닭 한 줄 + [서버 잠시 멈추기](홈 [중지]와 같은 POST /api/server/stop). 램프가 아직 못 본 프로세스는 서버가
+//     code "server_running"으로 거절한다 — 그 거절은 깨끗이 멈춘 상태 프레임(service_state.cleanStop)이나 [서버 잠시 멈추기]가 끝날
+//     때까지 막아 둔다(tabs/character.js와 같은 규칙).
+//   · '자동 백업'(sql/auto_backup.js — 바로 저장)·'대화 내보내기'(sql/chat_export.js) 카드
+//   · '초기화' 카드(빨강, 따로 떨어진 카드 — 공통 설계 §6-2, 예전 데이터 표 도구줄의 두 버튼) — [대화 기록 모두 지우기](POST
+//     /api/db/clear-logs — 대화 기록·대화 목록과 대화에서 뽑아낸 기억, 직접 적은 기억은 남는다)·[서버 설정 처음으로](POST
+//     /api/db/reset-settings — 대화·기억·API 키는 남는다), 확인 창 두 번(아직 브라우저 기본 창 — 패널 안 창은 다음 단계, 스펙 §5-1).
+//     "지우기 전에 자동으로 백업합니다"는 자동 백업이 켜져 있을 때만 그렇게 말하고, 꺼져 있으면 먼저 백업하라고 한다(auto_backup.js가 알린다).
+//   · 고급(data-level="advanced"): '데이터 파일'(위치·열 수 있는지 — GET /api/db/status, 탭을 열 때 다시 읽는다), '개발자 도구 — 데이터 표
+//     직접 편집'(sql/browser.js — 경고 한 줄)
+//   · 결과는 카드마다 결과 줄(sql/lines.js — role="status", 서버 사유 원문은 '▸ 자세히', 같은 줄을 System 로그에도). 사이드바 알림은 쓰지
+//     않는다. 단, 페이지를 새로 읽는 결과(서버 설정 처음으로·되돌리기·데이터 표 설정 칸 저장)는 main.js가 새로 읽은 뒤 사이드바 알림으로
+//     알리고, 이 탭은 같은 글을 그 카드의 결과 줄에 로그 없이 다시 둔다 — 줄은 init이 만들면서 채우므로 바뀜으로 읽히지 않는다(한 번만 읽힌다).
+//   · 설정 처음으로·되돌리기가 성공하면 페이지를 새로 읽어 모든 탭 폼을 저장된 설정으로 다시 채운다(reload.js, 보고서 D6) — 옛 폼 그대로
+//     [설정 적용]을 누르면 그 전 설정이 다시 저장되고, 되돌린 뒤 데이터 표·기억 탭의 옛 행 번호로 편집하면 새 데이터의 같은 번호 행이
+//     바뀐다(N2). 미적용 변경이 있으면 확인 창에 "함께 사라진다"를 덧붙인다.
+//   · 대화 기록 지우기는 설정과 무관하므로 새로 읽지 않고 데이터 표와 기억 탭만 다시 읽는다(window 이벤트 oma:db-changed, N2).
+//   · 데이터 작업(백업·되돌리기·지우기·처음으로)은 한 번에 하나(busy). 누른 버튼은 바쁨 표시(busy.js setBusy — 포커스가 남는다). 되돌리는
+//     동안은 '초기화' 두 버튼과 데이터 표 편집도 막는다(restoring — 되돌린 데이터와 섞이지 않게).
+//   · 렌더는 전부 textContent — 서버 문자열을 HTML로 해석하지 않는다.
+// EN: Data tab — a "Backup" card (create a backup file now / restore from a backup; restore is blocked with a reason and a
+//     "Pause the server" button while the server is on or starting, using the shared service_state.serverBusy rule), the
+//     "Automatic backup" and "Export conversation" cards, a separate red "Reset" card (delete all chat history / reset server
+//     settings, double-confirmed, auto-backed-up first when automatic backup is on) and advanced cards for the data file and the
+//     developer table editor. Results stay in each card's status line with raw reasons in a "Details" fold; a restore locks the
+//     resets and table edits. main.js calls init(state) only.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
+import { isBlocked, isBusy, setBlocked, setBusy } from "../busy.js";
 import * as dirty from "../dirty.js";
 import { filenameFrom, saveBlob } from "../download.js";
-import { notify } from "../notice.js";
 import { reloadPage, reloadState } from "../reload.js";
-import { appendLog } from "./logs.js";
+import { cleanStop, serverBusy } from "../service_state.js";
+import { on } from "../ws.js";
 import * as autoBackup from "./sql/auto_backup.js";
 import * as browser from "./sql/browser.js";
 import * as chatExport from "./sql/chat_export.js";
-import { t, tErr, tMsg } from "../i18n.js";
+import { failure, lineHtml, say } from "./sql/lines.js";
+import { t, tMsg } from "../i18n.js";
 
-/** 기록·진단 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
-function log(message, css = "log-info") {
-  appendLog({ channel: "system", css, message });
-  notify(message, css);
-}
+// 원문 키 — 모듈 최상위 상수는 번역 표가 로드되기 전에 평가된다(쓰는 곳에서 t())
+const GATE_TEXT = "서버가 켜져 있으면 되돌릴 수 없습니다 — 먼저 서버를 멈추세요"; // loc-key
+const GATE_CLICK = "먼저 [서버 잠시 멈추기]를 누르세요 — 서버가 멈추면 되돌릴 수 있습니다"; // loc-key
+const EXPORT_FAILED = "백업 파일을 만들지 못했습니다 — 잠시 뒤 다시 해 보세요"; // loc-key
+const IMPORT_FAILED = "되돌리지 못했습니다 — 잠시 뒤 다시 해 보세요"; // loc-key
+const CLEAR_FAILED = "대화 기록을 지우지 못했습니다 — 잠시 뒤 다시 시도하세요"; // loc-key
+const RESET_FAILED = "서버 설정을 처음으로 되돌리지 못했습니다 — 잠시 뒤 다시 시도하세요"; // loc-key
 
-/** 결과 한 줄을 이 탭의 작업 로그와 System 로그·사이드바 알림 양쪽에 — 자동 백업·대화 내보내기 카드가 받는 출구. */
-function report(message, css = "log-info") {
-  tabLog(message, css);
-  log(message, css);
-}
+let serverOn = false;        // 마지막 상태 프레임이 서버가 켜져 있거나 켜지는 중이라 한다(service_state.serverBusy) — 되돌리기 게이트
+let refused = false;         // 서버가 code server_running으로 거절했다 — 깨끗이 멈춘 프레임(cleanStop)이나 [서버 잠시 멈추기]가 끝날 때까지 막는다
+let busy = false;            // 데이터 작업(백업·되돌리기·지우기·처음으로)이 도는 중 — 한 번에 하나
+let restoring = false;       // 되돌리는 중 — '초기화' 두 버튼과 데이터 표 편집을 막는다
+let pausedHere = false;      // 이 화면의 [서버 잠시 멈추기]로 서버를 멈췄다 — 되돌린 뒤 홈에서 다시 켜라고 덧붙인다
+let autoBackupOn = null;     // 자동 백업이 켜져 있나(auto_backup.js가 알린다 — 모르면 null) — '초기화' 카드의 지우기 전 백업 안내
+let statusSeq = 0;           // GET /api/db/status 요청 번호 — 늦게 온 앞 응답이 새 결과를 덮지 않게
+let statusSig = null;        // 마지막으로 그린 '데이터 파일' 상태 — 같으면 다시 쓰지 않는다(화면 낭독기·로그가 같은 줄을 되풀이하지 않게)
 
-/** 미적용 변경이 있으면 확인창에 덧붙일 한 줄(끝에 줄바꿈 포함), 없으면 "" — 새로 읽기가 그 변경을 버린다. */
+/** 미적용 변경이 있으면 확인 창에 덧붙일 한 줄(끝에 줄바꿈 포함), 없으면 "" — 새로 읽기가 그 변경을 버린다. */
 function dirtyLossNote() {
   return dirty.isDirty() ? t("적용하지 않은 설정 변경도 사라집니다.") + "\n" : "";
 }
 
-/** 성공 뒤 페이지를 새로 읽는다 — DB 탭·지금 보던 테이블로 돌아와 notice를 탭 로그에 남기고 사이드바 알림으로 띄운다(알림은 main.js). */
-function reloadWithNotice(notice, css = "log-success") {
-  reloadPage({ tab: "sql", notice, noticeCss: css, sqlTable: browser.currentTableName() });
+/** '초기화' 카드·확인 창의 지우기 전 백업 한 줄 — 자동 백업이 꺼져 있으면 먼저 백업하라고 한다. 아직 모르면 "". */
+function backupNote() {
+  if (autoBackupOn === null) return "";
+  return autoBackupOn ? t("지우기 전에 자동으로 백업합니다.")
+    : t("자동 백업이 꺼져 있어 지우기 전에 백업하지 않습니다 — 필요하면 먼저 위 [지금 백업 파일 만들기]를 누르세요.");
+}
+
+/** 확인 창 줄 — 지우기 전 백업 안내가 있으면 끝에 줄바꿈을 붙여, 없으면 "". */
+function backupLine() {
+  const note = backupNote();
+  return note ? note + "\n" : "";
+}
+
+/** 성공 뒤 페이지를 새로 읽는다 — 데이터 탭·지금 보던 표로 돌아와 결과를 그 카드(line)의 결과 줄에 다시 두고, 사이드바 알림은 main.js가
+ *  띄운다. tech는 '▸ 자세히'에 둘 원문(빈 줄은 뺀다). */
+function reloadWithNotice(notice, css = "log-success", line = "sql-reset", tech = []) {
+  reloadPage({ tab: "sql", notice, noticeCss: css, sqlTable: browser.currentTableName(), sqlLine: line,
+               sqlTech: tech.filter((x) => typeof x === "string" && x.trim()) });
 }
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
-/** 탭 DOM(데이터베이스 카드 + 브라우저 카드)을 조립하고 버튼을 배선한 뒤 상태를 조회한다. main.js가 부팅 때 한 번 부른다. */
-export function init(_state) {
+/** 탭 DOM(백업·자동 백업·대화 내보내기·초기화 + 고급 데이터 파일·개발자 도구)을 조립하고 배선한 뒤 상태를 읽는다. main.js가 부팅 때 한 번 부른다. */
+export function init(state) {
   document.getElementById("tab-sql").innerHTML = `
-    <div class="card">
-      <h3>${t("데이터베이스 (SQLite) · 백업/복원")}</h3>
+    <div class="card" id="sql-backup-card">
+      <h3>${t("백업")}</h3>
       <div class="row">
-        <div class="field grow"><label for="sql-db-path" style="min-width:80px">${t("DB 파일 경로")}</label>
-          <input type="text" id="sql-db-path" class="grow" readonly
-                 placeholder="${t("서버에서 경로를 불러오는 중...")}"></div>
-        <button id="sql-export">${t("DB 내보내기(백업)")}</button>
-        <button id="sql-import" class="danger">${t("DB 가져오기(복원)")}</button>
+        <button id="sql-export" class="accent">${t("지금 백업 파일 만들기")}</button>
+        <button id="sql-import">${t("백업에서 되돌리기")}</button>
         <input type="file" id="sql-import-file" accept=".db" hidden>
       </div>
-      <div class="row"><span id="sql-db-status" class="muted">${t("상태 : 확인 중...")}</span></div>
-      <div class="row"><span class="muted">
-        ${t("내보내기는 언제든 안전합니다. 가져오기는 메인 서버를 중지한 뒤에만 되고, 기존 DB는 data/ 안에 자동 백업됩니다.")}
-      </span></div>
-      <div class="row"><div id="sql-clear-log" class="log-pane grow" style="height:96px"></div></div>
+      <div class="row" id="sql-import-gate" hidden>
+        <span id="sql-import-reason" class="muted">${t(GATE_TEXT)}</span>
+        <button id="sql-stop-server">${t("서버 잠시 멈추기")}</button>
+      </div>
+      ${lineHtml("sql-backup")}
+      <div class="card-note">${t("백업 파일에는 대화·기억·설정이 모두 들어 있습니다(외부 서비스 API 키와 접속 코드는 빼고). 되돌리기는 서버를 멈춘 뒤 할 수 있고, 지금 데이터는 먼저 따로 저장됩니다.")}</div>
     </div>
 
     ${autoBackup.cardHtml()}
     ${chatExport.cardHtml()}
+
+    <div class="card danger-card" id="sql-reset-card">
+      <h3>${t("초기화")}</h3>
+      <div class="row"><span class="muted">${t("대화 기록을 지우면 대화에서 뽑아낸 기억도 함께 지워집니다(직접 적은 기억은 남습니다). 서버 설정을 처음으로 되돌려도 대화와 기억은 남습니다.")}</span></div>
+      <div class="row">
+        <button id="sql-clear-logs" class="danger">${t("대화 기록 모두 지우기")}</button>
+        <button id="sql-reset-settings" class="danger">${t("서버 설정 처음으로")}</button>
+      </div>
+      <div class="row"><span id="sql-reset-backup" class="muted"></span></div>
+      ${lineHtml("sql-reset")}
+    </div>
+
+    <div class="card" id="sql-file-card" data-level="advanced">
+      <h3>${t("데이터 파일")}</h3>
+      <div class="row"><div class="field grow"><label for="sql-db-path">${t("위치")}</label>
+        <input type="text" id="sql-db-path" class="grow" readonly placeholder="${t("서버에서 경로를 불러오는 중...")}"></div></div>
+      ${lineHtml("sql-db")}
+    </div>
     ${browser.browserCardHtml()}`;
 
-  document.getElementById("sql-clear-logs").addEventListener("click", onClearLogs);
-  document.getElementById("sql-reset-settings").addEventListener("click", onResetSettings);
+  const importBtn = document.getElementById("sql-import");
   document.getElementById("sql-export").addEventListener("click", onExport);
-  // 가져오기 버튼은 숨긴 file input을 여는 트리거 — 실제 처리는 change에서
-  document.getElementById("sql-import").addEventListener("click", () => {
+  // 되돌리기 버튼은 숨긴 file input을 여는 트리거 — 실제 처리는 change에서. 막혀 있으면 까닭을 결과 줄로 알린다(포커스는 그대로)
+  importBtn.addEventListener("click", () => {
+    if (busy || isBusy(importBtn)) return;
+    if (isBlocked(importBtn)) {
+      say("sql-backup", t(GATE_CLICK), "log-warning", [], { log: false });
+      return;
+    }
     document.getElementById("sql-import-file").click();
   });
   document.getElementById("sql-import-file").addEventListener("change", onImportFile);
-  autoBackup.init({ report });                  // 자동 백업 — 켜기·보관 개수는 바로 저장
-  chatExport.init({ report });                  // 대화 내보내기 — 형식·기간을 골라 파일로
-  browser.init();                               // DB 브라우저 카드 배선 + 첫 조회
+  document.getElementById("sql-stop-server").addEventListener("click", onStopServer);
+  document.getElementById("sql-clear-logs").addEventListener("click", onClearLogs);
+  document.getElementById("sql-reset-settings").addEventListener("click", onResetSettings);
+  autoBackup.init({ onSettings: (s) => { autoBackupOn = Boolean(s.enabled); renderBackupNote(); } });
+  chatExport.init();                            // 대화 내보내기 — 형식·기간을 골라 파일로
+  browser.init({ locked: () => restoring });    // 개발자 도구 카드 배선 + 첫 조회 — 되돌리는 동안은 고치지 않는다
 
-  // 초기화·복원·설정 셀 편집 뒤 새로 읽은 페이지 — 그 결과 줄을 탭 로그에 다시 남긴다(사이드바 알림은 main.js가 띄우고,
-  // System 로그에는 남기지 않는다 — 서버 재생분보다 앞 맨 위에 끼던 W1 문제)
+  on("status", applyStatus);
+  applyStatus(state && state.status);          // 첫 WS 프레임 전에도 맞도록 /api/state 스냅샷으로 먼저 세운다
+  // 탭을 열 때 '데이터 파일' 상태를 다시 읽는다(자동 백업 카드는 auto_backup.js가 스스로 다시 읽는다)
+  window.addEventListener("oma:tab-shown", (e) => {
+    if (e.detail && e.detail.tab === "sql") refreshStatus();
+  });
+
+  // 설정 처음으로·되돌리기·설정 칸 저장 뒤 새로 읽은 페이지 — 그 결과를 그 카드의 결과 줄에 다시 둔다(사이드바 알림은 main.js가 띄우고,
+  // System 로그에는 다시 남기지 않는다 — 서버 재생분보다 앞 맨 위에 끼던 W1 문제)
   const back = reloadState();
-  if (back && back.tab === "sql" && back.notice) tabLog(String(back.notice), back.noticeCss || "log-success");
-
+  if (back && back.tab === "sql" && back.notice) {
+    const line = String(back.sqlLine || "sql-reset");
+    say(line, String(back.notice), back.noticeCss || "log-success", Array.isArray(back.sqlTech) ? back.sqlTech : [], { log: false });
+    setTimeout(() => focusCardOf(line), 0);       // main.js가 이 탭을 연 뒤에(부팅의 나머지가 끝난 다음) — 포커스가 body에 머물지 않게
+  }
   refreshStatus();
 }
 
-// ── DB 상태 ──────────────────────────────────────────────────────────────────
-/** GET /api/db/status로 DB 파일 경로와 열기 성공 여부를 표시한다. */
+/** 결과 줄이 든 카드의 제목에 포커스(tabindex="-1") — 새로 읽은 뒤(그 결과는 사이드바 알림이 읽는다) 키보드 사용자가 body에서 시작하지
+ *  않게. 보이지 않는 카드(고급 카드인데 '고급 설정 보기'가 꺼짐)면 그대로 둔다. */
+function focusCardOf(line) {
+  const status = document.getElementById(`${line}-status`);
+  const card = status ? status.closest(".card") : null;
+  const title = card ? card.querySelector("h3") : null;
+  if (!title || !title.checkVisibility()) return;
+  title.setAttribute("tabindex", "-1");
+  title.focus();
+}
+
+// ── 되돌리기 게이트 ───────────────────────────────────────────────────────────
+/** ws "status"(또는 /api/state.status) — 서버가 켜져 있는지는 홈·캐릭터 탭과 같은 공용 판정(service_state.serverBusy). 서버가 거절한
+ *  막힘(refused)은 깨끗이 멈춘 프레임(cleanStop)이 와야 풀린다. 서버가 다시 켜지면 '이 화면에서 멈춤' 표시를 거둔다. */
+function applyStatus(payload) {
+  if (!payload) return;
+  serverOn = serverBusy(payload);
+  if (cleanStop(payload)) refused = false;
+  if (serverOn) pausedHere = false;
+  refreshGate();
+}
+
+/** [백업에서 되돌리기]·까닭 줄·[서버 잠시 멈추기]를 지금 상태로 맞춘다. 막혔으면 버튼은 aria-disabled(setBlocked — 포커스가 남는다)와 까닭
+ *  줄 설명(aria-describedby — 막혔을 때만), 풀리면 그 둘을 거둔다. 숨는 [서버 잠시 멈추기]에 포커스가 있었으면 [백업에서 되돌리기]로 옮긴다. */
+function refreshGate() {
+  const importBtn = document.getElementById("sql-import");
+  const stopBtn = document.getElementById("sql-stop-server");
+  const gate = document.getElementById("sql-import-gate");
+  if (!importBtn || !stopBtn || !gate) return;
+  const blocked = (serverOn || refused) && !restoring;
+  const stopFocused = document.activeElement === stopBtn;
+  setBlocked(importBtn, blocked);
+  if (blocked) importBtn.setAttribute("aria-describedby", "sql-import-reason");
+  else importBtn.removeAttribute("aria-describedby");
+  gate.hidden = !blocked;
+  if (stopFocused && gate.hidden) importBtn.focus();
+}
+
+/** [서버 잠시 멈추기] — 홈 [중지]와 같은 요청(서버가 다 멈출 때까지 기다린다). 멈추면 상태 프레임을 기다리지 않고 [백업에서 되돌리기]를 연다
+ *  (포커스도 그리로). 바쁜 동안의 누름은 무시한다. */
+async function onStopServer() {
+  const stopBtn = document.getElementById("sql-stop-server");
+  if (isBusy(stopBtn)) return;
+  setBusy(stopBtn, true);
+  say("sql-backup", t("서버를 멈추는 중…"));
+  try {
+    await api.post("/api/server/stop");
+    pausedHere = true;
+    serverOn = false;
+    refused = false;
+    setBusy(stopBtn, false);
+    refreshGate();
+    say("sql-backup", t("서버를 멈췄습니다 — 이제 [백업에서 되돌리기]를 누를 수 있습니다. 되돌린 뒤 홈에서 [시작]을 누르세요"), "log-success");
+  } catch (err) {
+    const [, tech] = failure(err, "");
+    say("sql-backup", t("서버를 멈추지 못했습니다 — 홈에서 [중지]를 눌러 보세요"), "log-error", tech);
+  } finally {
+    setBusy(stopBtn, false);
+  }
+}
+
+// ── '데이터 파일'(고급) ─────────────────────────────────────────────────────────
+/** GET /api/db/status — 데이터 파일 위치와 열 수 있는지. 늦게 온 앞 응답은 버리고, 같은 상태는 다시 쓰지 않는다. 사유 원문은 '▸ 자세히'. */
 async function refreshStatus() {
-  const pathInput = document.getElementById("sql-db-path");
-  const status = document.getElementById("sql-db-status");
+  const seq = ++statusSeq;
+  let text;
+  let css;
+  let tech = [];
   try {
     const out = await api.get("/api/db/status");
-    pathInput.value = out.path || "";
-    const ok = Boolean(out.ok);
-    // 실패 사유는 서버 문자열이므로 textContent로만 넣는다 (XSS 차단)
-    status.textContent = ok ? t("상태 : OK (파일 열기 성공)")
-                            : t("상태 : FAIL ({0})", out.error ? tMsg(out, "error") : t("열기 실패"));
-    status.className = ok ? "log-success" : "log-error";
-  } catch (err) {
-    status.textContent = t("상태 : FAIL ({0})", tErr(err));
-    status.className = "log-error";
-  }
-}
-
-// ── 로그 초기화 ──────────────────────────────────────────────────────────────
-/** [대화 로그 초기화] — confirm 2중 뒤 POST /api/db/clear-logs. */
-async function onClearLogs() {
-  // 되돌릴 수 없는 삭제 — 브라우저 confirm으로 2중 확인한다
-  if (!window.confirm(t("모든 대화 로그를 삭제하고 기억을 리셋합니다.") + "\n" + t("계속할까요?"))) return;
-  if (!window.confirm(t("정말 삭제합니다. 되돌릴 수 없습니다.") + "\n" + t("마지막 확인입니다."))) return;
-
-  const button = document.getElementById("sql-clear-logs");
-  button.disabled = true;                         // 요청 중 중복 클릭 방지
-  try {
-    const out = await api.post("/api/db/clear-logs");
-    const ok = Boolean(out && out.ok);
-    tabLog(ok ? t("대화 로그를 모두 삭제하고 기억을 리셋했습니다.")
-              : t("초기화 실패: {0}", (out && out.error) ? tMsg(out, "error") : t("알 수 없는 오류")),
-           ok ? "log-success" : "log-error");
-    log(ok ? t("[로그 초기화] 완료") : t("[로그 초기화] 실패"),
-        ok ? "log-success" : "log-warning");
-    if (ok) {
-      // 지운 행이 표·기억 탭에 남아 있으면 그 번호로 편집·삭제하게 된다(보고서 N2) — 둘 다 다시 읽는다
-      await browser.refreshTables();
-      window.dispatchEvent(new CustomEvent("oma:db-changed"));
+    if (seq !== statusSeq) return;
+    const path = document.getElementById("sql-db-path");
+    if (path && path.value !== (out.path || "")) path.value = out.path || "";
+    if (out.ok) {
+      text = t("열 수 있습니다");
+      css = "log-success";
+    } else {
+      text = t("데이터 파일을 열지 못했습니다 — 백업 파일이 있으면 위 [백업에서 되돌리기]로 되돌리세요");
+      css = "log-error";
+      tech = [out.error ? tMsg(out, "error") : ""];
     }
   } catch (err) {
-    tabLog(t("초기화 요청 실패: {0}", tErr(err)), "log-error");
-    log(t("[로그 초기화] 요청 실패: {0}", tErr(err)), "log-error");
-  } finally {
-    button.disabled = false;
+    if (seq !== statusSeq) return;
+    [, tech] = failure(err, "");
+    text = t("데이터 파일 상태를 읽지 못했습니다 — 다른 탭에 갔다가 돌아오면 다시 읽습니다");
+    css = "log-error";
   }
+  const sig = JSON.stringify([text, css, tech]);
+  if (sig === statusSig) return;
+  statusSig = sig;
+  say("sql-db", text, css, tech, { log: css !== "log-success" });
 }
 
-// ── 설정 초기화 ──────────────────────────────────────────────────────────────
-/** [서버 설정 초기화] — confirm 2중 뒤 POST /api/db/reset-settings(대화는 유지). 성공하면 페이지를 새로 읽는다(D6). */
-async function onResetSettings() {
-  // 로그 초기화와 동일한 2중 confirm — 대화는 유지됨을 명확히 안내한다
-  if (!window.confirm(t("모든 설정을 기본값으로 되돌립니다.") + "\n"
-      + t("대화 로그는 유지됩니다. 필요하면 먼저 [DB 내보내기]로 백업하세요.") + "\n" + dirtyLossNote() + t("계속할까요?"))) return;
-  if (!window.confirm(t("정말 초기화합니다. 되돌릴 수 없습니다.") + "\n" + t("마지막 확인입니다."))) return;
-
-  const button = document.getElementById("sql-reset-settings");
-  button.disabled = true;
-  try {
-    const out = await api.post("/api/db/reset-settings");
-    const ok = Boolean(out && out.ok);
-    const message = ok ? t("서버 설정을 기본값으로 초기화했습니다.")
-                         + (out.restarted ? " " + t("(메인 서버 재시작됨)") : "")
-                       : t("설정 초기화 실패: {0}", (out && out.error) ? tMsg(out, "error") : t("알 수 없는 오류"));
-    if (ok) {
-      // 폼을 기본값으로 다시 채운다 — 옛 폼 그대로 적용하면 초기화 전 설정이 되살아난다(보고서 D6)
-      reloadWithNotice(message);
-      return;
-    }
-    tabLog(message, "log-error");
-    log(t("[설정 초기화] 실패"), "log-warning");
-  } catch (err) {
-    tabLog(t("설정 초기화 요청 실패: {0}", tErr(err)), "log-error");
-    log(t("[설정 초기화] 요청 실패: {0}", tErr(err)), "log-error");
-  } finally {
-    button.disabled = false;
-  }
-}
-
-// ── DB 내보내기(백업) ────────────────────────────────────────────────────────
+// ── 백업 파일 만들기 ──────────────────────────────────────────────────────────
 // 파일 이름(Content-Disposition)·blob 저장은 download.js 공용(대화 내보내기·진단 묶음과 같다). 이 엔드포인트는 실패를
-// 200 + JSON {ok:false, error}로도 주므로 Content-Type으로 한 번 더 가른다.
-/** [DB 내보내기] — GET /api/db/export를 blob으로 받아 a[download]로 저장한다. JSON 응답이면 오류로 로그. */
+// 200 + JSON {ok:false, error, tech}로도 주므로 Content-Type으로 한 번 더 가른다.
+/** [지금 백업 파일 만들기] — GET /api/db/export를 blob으로 받아 a[download]로 저장한다. JSON 응답이면 서버의 쉬운 사유를 결과 줄에. */
 async function onExport() {
   const button = document.getElementById("sql-export");
-  button.disabled = true;                         // 요청 중 중복 클릭 방지
+  if (busy || isBusy(button)) return;
+  busy = true;
+  setBusy(button, true);
+  say("sql-backup", t("백업 파일을 만드는 중…"));
   try {
     const r = await fetch("/api/db/export");
     const type = r.headers.get("Content-Type") || "";
     if (!r.ok || type.includes("application/json")) {
-      // 실패는 JSON {ok:false, error} — 파일 대신 오류를 로그로 보여준다
       const out = await r.json().catch(() => null);
-      const reason = (out && out.error) ? tMsg(out, "error") : `HTTP ${r.status}`;
-      tabLog(t("내보내기 실패: {0}", reason), "log-error");
-      log(t("[DB 내보내기] 실패: {0}", reason), "log-warning");
+      say("sql-backup", out && out.error ? tMsg(out, "error") : t(EXPORT_FAILED), "log-error",
+          [out ? tMsg(out, "tech") : "", r.ok ? "" : `HTTP ${r.status}`]);
       return;
     }
     const blob = await r.blob();
-    const filename = filenameFrom(r.headers.get("Content-Disposition"))
-                     || "lucia-backup.db";
+    const filename = filenameFrom(r.headers.get("Content-Disposition")) || "lucia-backup.db";
     saveBlob(blob, filename);
-    tabLog(t("백업 파일을 내려받았습니다: {0}", filename), "log-success");
-    log(t("[DB 내보내기] 완료: {0}", filename), "log-success");
+    say("sql-backup", t("백업 파일을 내려받았습니다: {0}", filename), "log-success");
   } catch (err) {
-    tabLog(t("내보내기 요청 실패: {0}", tErr(err)), "log-error");
-    log(t("[DB 내보내기] 요청 실패: {0}", tErr(err)), "log-error");
+    const [plain, tech] = failure(err, t(EXPORT_FAILED));
+    say("sql-backup", plain, "log-error", tech);
   } finally {
-    button.disabled = false;
+    busy = false;
+    setBusy(button, false);
   }
 }
 
-// ── DB 가져오기(복원) ────────────────────────────────────────────────────────
-/** 숨긴 file input의 change — confirm 뒤 multipart POST /api/db/import로 DB를 교체한다. 성공하면 페이지를 새로 읽는다(D6·N2). */
+// ── 백업에서 되돌리기 ─────────────────────────────────────────────────────────
+/** 되돌리는 동안 '초기화' 두 버튼을 잠근다(되돌린 데이터와 섞이지 않게). 포커스는 바쁨 표시가 붙은 [백업에서 되돌리기]에 있다. */
+function lockResets(on) {
+  for (const id of ["sql-clear-logs", "sql-reset-settings"]) {
+    const btn = document.getElementById(id);
+    if (btn) btn.disabled = on;
+  }
+}
+
+/** 숨긴 file input의 change — 확인 창 뒤 multipart POST /api/db/import로 데이터를 바꾼다. 성공하면 페이지를 새로 읽는다(D6·N2). 서버가
+ *  code server_running으로 거절하면 게이트를 닫고(refused) 까닭을 알린다. */
 async function onImportFile(ev) {
   const file = ev.target.files && ev.target.files[0];
   ev.target.value = "";                           // 같은 파일 재선택도 change가 나게
   if (!file) return;
-  if (!window.confirm(t("현재 DB를 교체합니다. 기존 DB는 data/ 안에 자동 백업됩니다.") + "\n"
-                      + t("선택 파일: {0}", file.name) + "\n" + dirtyLossNote() + t("계속할까요?"))) return;
-
-  const button = document.getElementById("sql-import");
-  button.disabled = true;
+  const importBtn = document.getElementById("sql-import");
+  if (busy || isBlocked(importBtn)) return;       // 파일을 고르는 사이 서버가 켜졌다 — 까닭 줄이 보인다
+  if (!window.confirm(t("고른 백업 파일로 지금 데이터(대화·기억·설정)를 바꿉니다.") + "\n"
+                      + t("지금 데이터는 바꾸기 전에 서버 폴더의 data 안에 따로 저장합니다.") + "\n"
+                      + t("고른 파일: {0}", file.name) + "\n" + dirtyLossNote() + t("계속할까요?"))) return;
+  busy = true;
+  restoring = true;
+  setBusy(importBtn, true);
+  lockResets(true);
+  say("sql-backup", t("되돌리는 중…"));
   try {
     const fd = new FormData();
     fd.append("file", file);
     // api.post는 JSON 전용이라 multipart는 fetch를 직접 쓴다
     const r = await fetch("/api/db/import", { method: "POST", body: fd });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) {
+      say("sql-backup", t(IMPORT_FAILED), "log-error", [`HTTP ${r.status}`]);
+      return;
+    }
     const out = await r.json();
     if (out && out.ok) {
-      // 복원된 DB 기준으로 폼·DB 브라우저·기억 탭을 전부 다시 읽는다 — 옛 행 번호로 편집하지 않게(보고서 D6·N2)
-      const message = t("DB를 교체했습니다.")
-                      + (out.backup ? " " + t("교체 전 백업: data/{0}", out.backup) : "")
-                      + (out.warning ? " " + t("경고: {0}", tMsg(out, "warning")) : "");
-      reloadWithNotice(message, out.warning ? "log-warning" : "log-success");
+      // 되돌린 데이터 기준으로 폼·데이터 표·기억 탭을 전부 다시 읽는다 — 옛 행 번호로 편집하지 않게(보고서 D6·N2)
+      const message = t("백업에서 되돌렸습니다.")
+                      + (out.backup ? " " + t("되돌리기 전 데이터는 data/{0}에 따로 저장했습니다.", out.backup) : "")
+                      + (out.warning ? " " + tMsg(out, "warning") : "")
+                      + (pausedHere ? " " + t("홈에서 [시작]을 누르면 서버가 다시 켜집니다.") : "");
+      reloadWithNotice(message, out.warning ? "log-warning" : "log-success", "sql-backup", [tMsg(out, "tech")]);
       return;
-    } else {
-      const reason = (out && out.error) ? tMsg(out, "error") : t("알 수 없는 오류");
-      tabLog(t("가져오기 실패: {0}", reason), "log-error");
-      log(t("[DB 가져오기] 실패: {0}", reason), "log-warning");
     }
+    if (out && out.code === "server_running") {
+      refused = true;          // 램프가 아직 못 본 프로세스 — 깨끗이 멈춘 프레임이나 [서버 잠시 멈추기]가 끝날 때까지 둔다
+      say("sql-backup", t(GATE_CLICK), "log-warning", [], { log: false });
+      return;
+    }
+    say("sql-backup", out && out.error ? tMsg(out, "error") : t(IMPORT_FAILED), "log-error", [out ? tMsg(out, "tech") : ""]);
   } catch (err) {
-    tabLog(t("가져오기 요청 실패: {0}", tErr(err)), "log-error");
-    log(t("[DB 가져오기] 요청 실패: {0}", tErr(err)), "log-error");
+    const [plain, tech] = failure(err, t(IMPORT_FAILED));
+    say("sql-backup", plain, "log-error", tech);
   } finally {
-    button.disabled = false;
+    busy = false;
+    restoring = false;
+    lockResets(false);
+    setBusy(importBtn, false);
+    refreshGate();                                  // 바쁨을 풀면 aria-disabled도 빠진다 — 막혀 있으면 다시 단다
   }
 }
 
-// 탭 내 로그 영역에 시각과 함께 한 줄 추가 — 서버/오류 문자열은 textContent로만
-/** 탭 안 로그 영역(#sql-clear-log)에 시각과 함께 한 줄 추가한다(textContent). */
-function tabLog(message, css) {
-  const pane = document.getElementById("sql-clear-log");
-  const line = document.createElement("div");
-  line.className = css;
-  line.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
-  pane.appendChild(line);
-  pane.scrollTop = pane.scrollHeight;
+// ── 초기화 ───────────────────────────────────────────────────────────────────
+/** '초기화' 카드의 지우기 전 백업 줄 — 자동 백업 켜짐 여부가 정해질 때마다(auto_backup.js). 꺼져 있으면 노란 글로 먼저 백업하라고 한다. */
+function renderBackupNote() {
+  const el = document.getElementById("sql-reset-backup");
+  if (!el) return;
+  const text = backupNote();
+  if (el.textContent !== text) el.textContent = text;
+  el.className = autoBackupOn === false ? "log-warning" : "muted";
+}
+
+/** [대화 기록 모두 지우기] — 확인 창 두 번 뒤 POST /api/db/clear-logs. 데이터 표·기억 탭을 다시 읽고(oma:db-changed) 자동 백업 카드도
+ *  다시 읽는다(지우기 전 백업이 하나 늘었다). */
+async function onClearLogs() {
+  const button = document.getElementById("sql-clear-logs");
+  if (busy || isBusy(button)) return;
+  // 되돌릴 수 없는 삭제 — 브라우저 확인 창으로 두 번 묻는다(패널 안 창은 다음 단계)
+  if (!window.confirm(t("대화 기록과 대화 목록을 모두 지우고, 대화에서 뽑아낸 기억도 함께 지웁니다. 직접 적은 기억은 남습니다.") + "\n"
+                      + backupLine() + t("계속할까요?"))) return;
+  if (!window.confirm(t("정말 지웁니다. 되돌릴 수 없습니다.") + "\n" + t("마지막 확인입니다."))) return;
+  busy = true;
+  setBusy(button, true);
+  say("sql-reset", t("대화 기록을 지우는 중…"));
+  try {
+    const out = await api.post("/api/db/clear-logs");
+    if (out && out.ok) {
+      say("sql-reset", t("대화 기록을 모두 지웠습니다"), "log-success");
+      // 지운 행이 표·기억 탭에 남아 있으면 그 번호로 편집·삭제하게 된다(보고서 N2) — 둘 다 다시 읽는다
+      await browser.refreshTables();
+      window.dispatchEvent(new CustomEvent("oma:db-changed"));
+      autoBackup.refresh();
+    } else {
+      say("sql-reset", out && out.error ? tMsg(out, "error") : t(CLEAR_FAILED), "log-error", [out ? tMsg(out, "tech") : ""]);
+    }
+  } catch (err) {
+    const [plain, tech] = failure(err, t(CLEAR_FAILED));
+    say("sql-reset", plain, "log-error", tech);
+  } finally {
+    busy = false;
+    setBusy(button, false);
+  }
+}
+
+/** [서버 설정 처음으로] — 확인 창 두 번 뒤 POST /api/db/reset-settings(대화·기억은 남는다). 성공하면 페이지를 새로 읽는다(D6). */
+async function onResetSettings() {
+  const button = document.getElementById("sql-reset-settings");
+  if (busy || isBusy(button)) return;
+  if (!window.confirm(t("서버 설정을 처음 값으로 되돌립니다 — 고른 대화 모델·목소리 설정·캐릭터 이름과 컨셉도 처음으로 돌아갑니다. 대화 기록·기억·외부 서비스 API 키는 남습니다.") + "\n"
+                      + backupLine() + dirtyLossNote() + t("계속할까요?"))) return;
+  if (!window.confirm(t("정말 처음으로 되돌립니다. 되돌릴 수 없습니다.") + "\n" + t("마지막 확인입니다."))) return;
+  busy = true;
+  setBusy(button, true);
+  say("sql-reset", t("서버 설정을 처음으로 되돌리는 중…"));
+  try {
+    const out = await api.post("/api/db/reset-settings");
+    if (out && out.ok) {
+      const message = t("서버 설정을 처음으로 되돌렸습니다.") + (out.restarted ? " " + t("서버를 다시 시작합니다.") : "");
+      // 폼을 기본값으로 다시 채운다 — 옛 폼 그대로 적용하면 처음으로 되돌리기 전 설정이 되살아난다(보고서 D6)
+      reloadWithNotice(message);
+      return;
+    }
+    say("sql-reset", out && out.error ? tMsg(out, "error") : t(RESET_FAILED), "log-error", [out ? tMsg(out, "tech") : ""]);
+  } catch (err) {
+    const [plain, tech] = failure(err, t(RESET_FAILED));
+    say("sql-reset", plain, "log-error", tech);
+  } finally {
+    busy = false;
+    setBusy(button, false);
+  }
 }

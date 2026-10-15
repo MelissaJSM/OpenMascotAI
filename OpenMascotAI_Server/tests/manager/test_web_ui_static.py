@@ -1136,7 +1136,7 @@ def test_concept_generation_asks_before_overwriting_and_can_undo_once():
 # ── 2026-09-29 점검 반영 W2(관리 패널 2) ─────────────────────────────────────
 # W1 교훈: 코드 조각을 통째로 고정하지 않고 계약이 되는 토큰(id·API 경로·함수 이름·문구)만 본다.
 _LOG_WRAPPER_MODULES = ("tabs/llm.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/api_view.js",
-                        "tabs/library.js", "tabs/update.js", "tabs/sql.js", "tabs/sql/browser.js")   # 기억 탭은 카드 안 결과 줄(5c)
+                        "tabs/library.js", "tabs/update.js")   # 기억 탭(5c)·데이터 탭(5d)은 카드 안 결과 줄(tabs/sql/lines.js)
 
 
 def test_result_notice_sits_above_apply_and_fails_stay_until_closed():
@@ -1943,8 +1943,8 @@ def test_w3_db_auto_backup_controls_use_the_number_field_rules():
     keep = _fn_body(ab, "async function saveKeep(")
     assert keep.index("problemOf(") < keep.index("api.put("), "범위 밖이면 저장하지 않는다"
     sql = _read("tabs/sql.js")
-    assert "autoBackup.cardHtml()" in sql and "autoBackup.init({ report })" in sql
-    assert "chatExport.cardHtml()" in sql and "chatExport.init({ report })" in sql
+    assert "autoBackup.cardHtml()" in sql and "autoBackup.init({ onSettings:" in sql     # 결과는 카드 결과 줄(5d) — 켜짐 여부만 받는다
+    assert "chatExport.cardHtml()" in sql and "chatExport.init();" in sql
 
 
 def test_w3_memory_tab_starts_a_new_conversation_without_asking():
@@ -3167,7 +3167,8 @@ def test_error_colour_has_aa_text_contrast_on_the_panel_surfaces():
         assert _contrast_ratio(palette["err"], palette[surface]) >= 4.5, f"--err가 --{surface} 위에서 4.5:1 미만"
     danger = re.search(r"button\.danger\s*\{([^}]*)\}", css).group(1)
     text = re.search(r"color:\s*(#[0-9a-fA-F]{6})", danger).group(1)
-    hover = re.search(r"button\.danger:hover:not\(:disabled(?:, \.is-busy)?\)\s*\{\s*background:\s*(#[0-9a-fA-F]{6})", css).group(1)
+    hover = re.search(r"button\.danger:hover:not\(:disabled(?:, \.is-busy)?(?:, \.is-blocked)?\)\s*\{\s*background:\s*(#[0-9a-fA-F]{6})",
+                      css).group(1)
     for fill in (palette["err"], hover):
         assert _contrast_ratio(text, fill) >= 4.5, f"[프로그램 종료] 글자 {text}가 {fill} 위에서 4.5:1 미만"
     assert css.count("--err:") == 1, "팔레트 값은 한 곳에서만 정의한다"
@@ -3684,7 +3685,7 @@ def test_busy_buttons_share_one_helper_and_keep_focus():
     own = re.findall(r"^\.is-busy\b[^{]*\{([^}]*)\}", rules, re.M)
     assert own == [" opacity: .45; cursor: progress; "], f".is-busy 자체를 꾸미는 규칙은 하나 — {own}"
     for sel in ("button:hover", "button:active", "button.accent:hover", "button.danger:hover"):
-        assert f"{sel}:not(:disabled, .is-busy) {{" in rules, f"{sel}: 바쁜 버튼은 올리고 눌러도 반응하지 않는다"
+        assert f"{sel}:not(:disabled, .is-busy, .is-blocked) {{" in rules, f"{sel}: 바쁜·막힌 버튼은 올리고 눌러도 반응하지 않는다"
     assert not re.search(r"(^|[\s,}])button:(hover|active):not\(:disabled\)", rules), "바쁜 버튼을 빼지 않은 반응 규칙이 남았다"
     assert "[aria-disabled" not in rules, "버튼마다 두던 aria-disabled 모양 규칙 대신 .is-busy"
     focus = re.search(r"^button:focus-visible,[^{]*\{([^}]*)\}", rules, re.M)
@@ -4519,3 +4520,94 @@ def test_data_tab_chat_export_card_reports_in_its_own_line():
     run = _fn_body(ex, "async function onExport(")
     assert "if (isBusy(button)) return;" in run and "setBusy(button, true);" in run and "setBusy(button, false);" in run
     assert "disabled" not in run and "failure(err," in run and 'say(LINE, plain, "log-error", tech);' in run
+
+
+def test_data_tab_cards_follow_the_spec():
+    """데이터 탭(스펙 2026-10-13 control-panel-ui §4-7) — 위에서부터 '백업'([지금 백업 파일 만들기]·[백업에서 되돌리기]·안내 두 줄), '자동 백업',
+    '대화 내보내기', 따로 떨어진 빨간 '초기화'([대화 기록 모두 지우기]·[서버 설정 처음으로] — 데이터 표 도구줄에서 옮겼다, 지우기 전 백업 안내),
+    고급 '데이터 파일'·'개발자 도구 — 데이터 표 직접 편집'(경고 한 줄). 결과는 카드 결과 줄(tabs/sql/lines.js)이고 사이드바 알림은 쓰지 않는다 —
+    새로 읽은 뒤의 결과만 main.js가 사이드바 알림으로 알리고, 이 탭은 같은 글을 그 카드 결과 줄에 로그 없이 다시 둔다."""
+    sql = _read("tabs/sql.js")
+    tpl = _template(sql, 'document.getElementById("tab-sql").innerHTML')
+    order = [tpl.index(n) for n in ('<div class="card" id="sql-backup-card">', "autoBackup.cardHtml()", "chatExport.cardHtml()",
+                                    '<div class="card danger-card" id="sql-reset-card">',
+                                    '<div class="card" id="sql-file-card" data-level="advanced">', "browser.browserCardHtml()")]
+    assert order == sorted(order), "카드 순서: 백업 → 자동 백업 → 대화 내보내기 → 초기화(빨강) → 고급 데이터 파일 → 고급 개발자 도구"
+    assert tpl.count("<div") == tpl.count("</div>"), "템플릿의 div 열기·닫기 수가 같다"
+    backup = tpl[tpl.index('id="sql-backup-card"'):tpl.index("autoBackup.cardHtml()")]
+    for needle in ('<button id="sql-export" class="accent">${t("지금 백업 파일 만들기")}</button>',
+                   '<button id="sql-import">${t("백업에서 되돌리기")}</button>', '<div class="row" id="sql-import-gate" hidden>',
+                   '<span id="sql-import-reason" class="muted">${t(GATE_TEXT)}</span>', '${t("서버 잠시 멈추기")}', 'lineHtml("sql-backup")',
+                   "대화·기억·설정이 모두 들어 있습니다", "되돌리기는 서버를 멈춘 뒤 할 수 있고, 지금 데이터는 먼저 따로 저장됩니다."):
+        assert needle in backup, f"'백업' 카드: {needle} 누락"
+    reset = tpl[tpl.index('id="sql-reset-card"'):tpl.index('id="sql-file-card"')]
+    for needle in ('<button id="sql-clear-logs" class="danger">${t("대화 기록 모두 지우기")}</button>',
+                   '<button id="sql-reset-settings" class="danger">${t("서버 설정 처음으로")}</button>', 'id="sql-reset-backup"',
+                   'lineHtml("sql-reset")'):
+        assert needle in reset, f"'초기화' 카드: {needle} 누락"
+    note = _fn_body(sql, "function backupNote(")
+    assert 't("지우기 전에 자동으로 백업합니다.")' in note and "[지금 백업 파일 만들기]" in note, "자동 백업이 꺼져 있으면 먼저 백업하라고"
+    assert "backupLine()" in _fn_body(sql, "async function onClearLogs()") and "backupLine()" in _fn_body(sql, "async function onResetSettings()")
+    init = _fn_body(sql, "export function init(")
+    assert "autoBackup.init({ onSettings: (s) => { autoBackupOn = Boolean(s.enabled); renderBackupNote(); } });" in init
+    assert 'say(line, String(back.notice)' in init and "{ log: false }" in init, \
+        "새로 읽은 뒤의 결과는 그 카드 결과 줄에 로그 없이(사이드바 알림은 main.js)"
+    assert "setTimeout(() => focusCardOf(line), 0);" in init and 'title.setAttribute("tabindex", "-1");' in _fn_body(sql, "function focusCardOf("), \
+        "새로 읽은 뒤 포커스는 그 카드 제목으로(body에 머물지 않게)"
+    assert 'sqlLine: line,' in _fn_body(sql, "function reloadWithNotice(")
+    browser = _read("tabs/sql/browser.js")
+    card = _fn_body(browser, "export function browserCardHtml(")
+    for needle in ('<div class="card" id="sql-dev-card" data-level="advanced">', 't("개발자 도구 — 데이터 표 직접 편집")',
+                   '<div class="card-note card-warn">${t("잘못 고치면 서버가 켜지지 않을 수 있습니다. 먼저 백업하세요.")}</div>',
+                   '<select id="sqlb-table" data-user-text></select>', "lineHtml(LINE)"):
+        assert needle in card, f"개발자 도구 카드: {needle} 누락"
+    assert "sql-clear-logs" not in browser and "sql-reset-settings" not in browser, "초기화 두 버튼은 '초기화' 카드로 옮겼다"
+    assert 'reloadPage({ tab: "sql", sqlTable: currentTable, notice: saved, sqlLine: LINE });' in _fn_body(browser, "async function saveCell(")
+    for rel in ("tabs/sql.js", "tabs/sql/browser.js"):
+        src = _read(rel)
+        assert "notify(" not in src and "notice.js" not in src and "function log(" not in src and "tabLog(" not in src, \
+            f"{rel}: 결과는 카드 결과 줄(사이드바 알림·탭 로그 창 없음)"
+
+
+def test_data_tab_restore_waits_for_a_stopped_server():
+    """[백업에서 되돌리기](스펙 2026-10-13 control-panel-ui §4-7, 3b 후속) — 서버가 켜져 있거나 켜지는 중이면 막는다: 판정은 홈·캐릭터 탭과 같은
+    service_state.serverBusy(서버 run_while_idle의 '떠 있는 프로세스가 없을 때'와 같은 뜻), 버튼은 aria-disabled(busy.js setBlocked — 포커스가
+    남는다)·까닭 줄 설명(막혔을 때만)·[서버 잠시 멈추기](POST /api/server/stop — 숨으면 포커스는 [백업에서 되돌리기]로). 서버가 code
+    server_running으로 거절한 막힘은 깨끗이 멈춘 프레임이나 [서버 잠시 멈추기]가 끝날 때까지 둔다. 되돌리는 동안은 '초기화' 두 버튼과 데이터
+    표 편집을 막는다. 데이터 작업은 한 번에 하나다."""
+    sql = _read("tabs/sql.js")
+    assert 'import { cleanStop, serverBusy } from "../service_state.js";' in sql
+    assert 'import { isBlocked, isBusy, setBlocked, setBusy } from "../busy.js";' in sql
+    status = _fn_body(sql, "function applyStatus(")
+    assert "serverOn = serverBusy(payload);" in status and "if (cleanStop(payload)) refused = false;" in status
+    gate = _fn_body(sql, "function refreshGate(")
+    for needle in ("const blocked = (serverOn || refused) && !restoring;", "setBlocked(importBtn, blocked);",
+                   'importBtn.setAttribute("aria-describedby", "sql-import-reason");', 'importBtn.removeAttribute("aria-describedby");',
+                   "gate.hidden = !blocked;", "if (stopFocused && gate.hidden) importBtn.focus();"):
+        assert needle in gate, f"refreshGate: {needle} 누락"
+    init = _fn_body(sql, "export function init(")
+    assert "if (isBlocked(importBtn)) {" in init and 'say("sql-backup", t(GATE_CLICK), "log-warning", [], { log: false });' in init, \
+        "막힌 버튼을 누르면 할 일(서버 잠시 멈추기)을 말한다 — 까닭 줄과 같은 글을 되풀이하지 않는다"
+    assert "browser.init({ locked: () => restoring });" in init and 'on("status", applyStatus);' in init
+    imp = _fn_body(sql, "async function onImportFile(ev)")
+    assert imp.index("window.confirm(") < imp.index("restoring = true;") < imp.index('fetch("/api/db/import"')
+    assert "lockResets(true);" in imp and "lockResets(false);" in imp and 'out.code === "server_running"' in imp
+    assert imp.index("setBusy(importBtn, false);") < imp.index("refreshGate();"), "바쁨을 푼 뒤 막힘(aria-disabled)을 다시 단다"
+    stop = _fn_body(sql, "async function onStopServer(")
+    assert 'api.post("/api/server/stop")' in stop and "refused = false;" in stop and "if (isBusy(stopBtn)) return;" in stop
+    for fn in ("async function onClearLogs()", "async function onResetSettings()", "async function onExport()"):
+        assert "if (busy || isBusy(button)) return;" in _fn_body(sql, fn), f"{fn}: 데이터 작업은 한 번에 하나"
+    browser = _read("tabs/sql/browser.js")
+    for fn in ("function beginEdit(", "async function onDeleteRow("):
+        assert "if (locked()) {" in _fn_body(browser, fn), f"browser.js {fn}: 되돌리는 동안은 고치지 않는다"
+    controls = _fn_body(browser, "function updateControls(")
+    assert controls.index("const focused = document.activeElement;") < controls.index(".disabled ="), "꺼지기 전에 포커스를 기억한다"
+    assert 'document.getElementById("sqlb-table").focus();' in controls
+    busy = _read("busy.js")
+    blocked = _fn_body(busy, "export function setBlocked(")
+    for needle in ('btn.classList.toggle("is-blocked", Boolean(on));', 'if (on) btn.setAttribute("aria-disabled", "true");',
+                   'else if (!btn.classList.contains("is-busy")) btn.removeAttribute("aria-disabled");'):
+        assert needle in blocked, f"setBlocked: {needle} 누락"
+    assert 'return Boolean(btn) && btn.classList.contains("is-blocked");' in _fn_body(busy, "export function isBlocked(")
+    css = re.sub(r"/\*.*?\*/", "", _read_css("style.css"), flags=re.S)
+    assert ".is-blocked { opacity: .45; cursor: not-allowed; }" in css
