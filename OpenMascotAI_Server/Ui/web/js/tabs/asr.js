@@ -1,12 +1,15 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/asr.js
-// 음성인식 — Qwen3-ASR 온오프·모델 선택·보조 GPU 슬롯 + 1.7B 선택 다운로드. 2단계부터 따로인 탭이 아니라 목소리 탭(ttsfilter) 안
-// 자기 자리(index.html #asr-root, 목소리 카드들 아래)에 그린다 — main.js NAV_OF가 탭 점·막힌 칸 옮기기를 그 탭으로 잇는다.
-// 클라 Whisper → 서버 Qwen3-ASR 전환(2026-08-13)의 관리 UI.
+// 음성 인식 — Qwen3-ASR 온오프·모델 크기·보조 GPU 슬롯 + 정확한 모델(1.7B) 선택 다운로드. 2단계부터 따로인 탭이 아니라 목소리 탭
+// (ttsfilter) 안 자기 자리(index.html #asr-root, 목소리 카드들 아래)에 그린다 — main.js NAV_OF가 탭 점·막힌 칸 옮기기를 그 탭으로 잇는다.
+// 클라 Whisper → 서버 Qwen3-ASR 전환(2026-08-13)의 관리 UI. 기본 화면은 '듣기' 카드(음성 인식 사용·상태·캐릭터 앱에서 말 거는 법 —
+// 캐릭터 앱 화면 이름은 client_screens.js), 고급 화면('고급 설정 보기')은 '음성 인식 세부' 카드(모델 크기·정확한 모델 받기·
+// 그래픽카드 — 스펙 2026-10-13 control-panel-ui §4-2). 칸마다 levels.js settingAttrs로 설정 키 표시를 단다.
 //   · 온오프 라디오(예/아니오, 기본 아니오) — 꺼짐이면 모델/GPU 그룹 disabled
 //     (ttsfilter의 updateTtsUiState와 같은 규칙 — 잠겨도 체크/선택 상태는 보존)
-//   · 모델 select: 0.6b(기본 다운로드) / 1.7b(선택 다운로드 — 아래 카드에서 받는다). 1.7b는 설치 전에는 고를 수 없고
-//     (서버 installed, 보고서 U5), 저장값이 미설치 1.7b면 바꾸지 않고 칸 아래에 경고만 한다
+//   · 모델 select: 0.6b(기본 모델 — 기본 다운로드) / 1.7b(정확한 모델 — 같은 칸의 [정확한 모델 받기]로 받는다). 1.7b는 설치 전에는
+//     고를 수 없고(서버 installed, 보고서 U5), 저장값이 미설치 1.7b면 바꾸지 않고 경고만 한다 — 경고 줄은 기본 화면 '듣기' 카드에
+//     둔다(음성 인식을 켜는 곳에서 보여야 서버 시작 실패를 막는다)
 //   · 보조 GPU 슬롯: 단일 선택 / 선택 없으면 슬롯 0 기본 / 저장은 Vulkan gpu_id
 //     (없으면 -1=자동) / 복원은 gpu_id→슬롯, 목록에 없으면 슬롯 0 폴백
 //     — ttsfilter의 auxSlots 로직을 접두어 "asr-"·단일 그룹으로 복제했다.
@@ -18,26 +21,28 @@
 //   · 서비스 상태: supervisor.snapshot()의 "asr" 키(disabled/booting/running/
 //     error/stopped)를 ws "status" 이벤트로 받아 `상태 : {낱말}`로 표시한다 — 낱말은 모니터링 표시등과
 //     같은 service_state.js 규칙(monitoring 탭이 같은 이벤트로 표시등을 갱신하는 것과 동일 계약).
-//   · 1.7B 다운로드: POST /api/downloads/Asr17/start — 진행/완료/실패는
+//   · 정확한 모델(1.7B) 다운로드: POST /api/downloads/Asr17/start — 진행/완료/실패는
 //     ws "download_progress"(key="Asr17")가 소유한다 (library 탭과 같은 계약).
 //   · 저사양 프리셋(4차 §2) — 대화 모델 탭 맨 위 카드의 [저사양](tabs/llm/provider_mode.js)이 쏘는 window 이벤트 oma:apply-low-vram-preset를 받아
 //     음성인식을 끈다(detail.dryRun이면 세기만, detail.changed에 누적). 저장은 "설정 적용" 흐름.
 //     실제 적용이면 직전 값을 detail.prev.ASR_ENABLED에 남기고, 원래대로(§2-4)는 oma:apply-vram-restore의
 //     detail.values.ASR_ENABLED로 되돌린다(현재와 다를 때만 세고 적용).
-// EN: Speech-recognition part of the voice & listening tab (#asr-root) — Qwen3-ASR on/off, model pick, aux GPU slot and
-//     the optional 1.7B download card.
+// EN: Speech-recognition part of the voice & listening tab (#asr-root) — basic: the "Listening" card (on/off, status, how to
+//     talk from the character app); advanced: the details card (model size, accurate-model download, graphics card).
 //     main.js calls init/applyConfig/collectConfig; state arrives over ws status / gpu / download_progress.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
+import { CLIENT_SCREENS } from "../client_screens.js";
 import { on } from "../ws.js";
 import { gpuLabel, listSignature, usageText } from "../gpu_util.js";
+import { settingAttrs } from "../levels.js";
 import { serviceState } from "../service_state.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
 // 모델 콤보 — value는 저장되는 ASR_MODEL 값(server_config.ASR.ASR_MODEL: "0.6b"|"1.7b"). 라벨은 원문 — 그릴 때 t(label)
 const MODELS = [
-  { value: "0.6b", label: "Qwen3-ASR-0.6B (기본, 약 1GB)" }, // loc-key
-  { value: "1.7b", label: "Qwen3-ASR-1.7B (선택 다운로드, 약 2.5GB)" }, // loc-key
+  { value: "0.6b", label: "기본 모델 (약 1GB)" }, // loc-key
+  { value: "1.7b", label: "정확한 모델 (약 2.5GB)" }, // loc-key
 ];
 
 // 1.7B 다운로드 잡 키 — Core/manager/registry.py build_asr_optional_item()의 key
@@ -57,35 +62,37 @@ export function init(state) {
   listSig = listSignature(gpuList);
 
   document.getElementById("asr-root").innerHTML = `
-    <div class="card">
-      <div class="row"><h3>${t("음성인식 (Qwen3-ASR)")}</h3>
+    <div class="card" id="asr-listen-card">
+      <div class="row card-head"><h3>${t("듣기")}</h3><span class="muted grow">${t("캐릭터가 내 말을 알아듣습니다")}</span>
         <span id="asr-status" class="muted">${t("상태 : {0}", "-")}</span></div>
       <div class="row">
-        <fieldset><legend>${t("음성인식 사용")}</legend>
+        <fieldset ${settingAttrs("ASR_ENABLED")}><legend>${t("음성 인식 사용")}</legend>
           ${radioHtml("asr-enable", t("예"), "yes", false)}
           ${radioHtml("asr-enable", t("아니오"), "no", true)}
         </fieldset>
       </div>
-      <div class="row">
-        <fieldset id="asr-model-group" class="grow" disabled><legend>${t("모델 선택")}</legend>
-          <div class="field"><label for="asr-model">${t("모델")}</label>
-            <select id="asr-model">${MODELS.map(
-              (m) => `<option value="${m.value}">${t(m.label)}</option>`).join("")}</select></div>
-          <div id="asr-model-note" class="num-reason warn"></div>
-        </fieldset>
-      </div>
-      <div class="row">
-        <fieldset id="asr-gpu-group" class="grow" disabled><legend>${t("GPU 선택")}</legend>
-          ${auxSlotsHtml()}
-        </fieldset>
-      </div>
+      <div id="asr-model-note" class="num-reason warn"></div>
+      <div class="card-note">${t("말을 걸려면 캐릭터 앱 트레이 메뉴의 '{0}'를 켜세요. 내 목소리에만 반응하게 하려면 캐릭터 앱 설정 '{1}' 탭의 '{2}'에서 목소리를 등록하세요.",
+        t(CLIENT_SCREENS.trayMic), t(CLIENT_SCREENS.voiceTab), t(CLIENT_SCREENS.onlyMyVoice))}</div>
     </div>
 
-    <div class="card">
-      <h3>${t("1.7B 모델 다운로드 (선택)")}</h3>
+    <div class="card" id="asr-detail-card" data-level="advanced">
+      <h3>${t("음성 인식 세부")}</h3>
       <div class="row">
-        <button id="asr-dl-start">${t("다운로드")}</button>
-        <span id="asr-dl-status" class="muted">${t("상태: 대기")}</span>
+        <fieldset id="asr-model-group" class="grow" ${settingAttrs("ASR_MODEL")} disabled><legend>${t("모델 크기")}</legend>
+          <div class="row">
+            <select id="asr-model" aria-label="${t("모델 크기")}">${MODELS.map(
+              (m) => `<option value="${m.value}">${t(m.label)}</option>`).join("")}</select>
+            <button id="asr-dl-start">${t("정확한 모델 받기")}</button>
+            <span id="asr-dl-status" class="muted">${t("상태: 대기")}</span>
+          </div>
+          <div class="card-note">${t("기본 모델은 Qwen3-ASR-0.6B, 정확한 모델은 Qwen3-ASR-1.7B입니다 — 정확한 모델은 따로 받아야 하고 그래픽카드 메모리를 더 씁니다.")}</div>
+        </fieldset>
+      </div>
+      <div class="row">
+        <fieldset id="asr-gpu-group" class="grow" ${settingAttrs("ASR_GPU_INDEX")} disabled><legend>${t("그래픽카드")}</legend>
+          ${auxSlotsHtml()}
+        </fieldset>
       </div>
     </div>`;
 
@@ -153,8 +160,8 @@ function updateAsrUiState() {
   document.getElementById("asr-gpu-group").disabled = !enabled;
 }
 
-// ── 1.7B 선택 다운로드 ───────────────────────────────────────────────────────
-/** [다운로드] 클릭 — POST /api/downloads/Asr17/start. 이후 표시는 download_progress가 잇는다. */
+// ── 정확한 모델(1.7B) 선택 다운로드 ──────────────────────────────────────────
+/** [정확한 모델 받기] 클릭 — POST /api/downloads/Asr17/start. 이후 표시는 download_progress가 잇는다. */
 async function onDownloadStart() {
   const button = document.getElementById("asr-dl-start");
   const label = document.getElementById("asr-dl-status");
@@ -201,13 +208,13 @@ function applyDownloadState(p) {
   syncModelAvailability();
 }
 
-// 1.7B 모델 설치 여부(/api/state.downloads.Asr17·download_progress의 installed) — 설치 전에는 고를 수 없게 한다(보고서 U5).
-// 설치 안 된 1.7B를 고른 채 음성인식을 켜면 서버 시작 전체가 실패한다(supervisor_launch — 음성인식 모델 파일 없음).
+// 정확한 모델(1.7B) 설치 여부(/api/state.downloads.Asr17·download_progress의 installed) — 설치 전에는 고를 수 없게 한다(보고서 U5).
+// 설치 안 된 1.7B를 고른 채 음성 인식을 켜면 서버 시작 전체가 실패한다(supervisor_launch — 음성 인식 모델 파일 없음).
 let asr17Installed = null;
 
 /**
- * 모델 드롭다운의 1.7B 항목을 설치 전에는 끄고, 저장값이 이미 1.7B인데 설치가 안 돼 있으면 칸 아래에 경고한다.
- * 저장값은 바꾸지 않는다(사용자가 0.6B를 고르거나 1.7B를 받을 때까지 그대로 — 기존 저장값 불변 원칙).
+ * 모델 드롭다운의 정확한 모델(1.7B) 항목을 설치 전에는 끄고, 저장값이 이미 1.7B인데 설치가 안 돼 있으면 '듣기' 카드에 경고한다.
+ * 저장값은 바꾸지 않는다(사용자가 기본 모델을 고르거나 정확한 모델을 받을 때까지 그대로 — 기존 저장값 불변 원칙).
  */
 function syncModelAvailability() {
   const sel = document.getElementById("asr-model");
@@ -217,11 +224,11 @@ function syncModelAvailability() {
   const missing = asr17Installed !== true;
   if (opt) {
     opt.disabled = missing;
-    opt.title = missing ? t("아래 카드에서 1.7B 모델을 받은 뒤 고를 수 있습니다") : "";
+    opt.title = missing ? t("[정확한 모델 받기]로 받은 뒤 고를 수 있습니다") : "";
   }
   if (note) {
     note.textContent = missing && sel.value === "1.7b"
-      ? t("1.7B 모델이 아직 설치되지 않았습니다 — 아래에서 받거나 0.6B를 고르세요(이대로 음성인식을 켜면 서버 시작이 실패합니다)")
+      ? t("정확한 음성 인식 모델이 아직 설치되지 않았습니다 — '고급 설정 보기'를 켜고 '음성 인식 세부'에서 받거나 기본 모델로 바꾸세요(이대로 켜면 서버가 시작되지 않습니다)")
       : "";
   }
 }

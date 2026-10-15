@@ -3318,3 +3318,43 @@ def test_voice_card_basic_and_advanced_cards():
                 assert word not in text, f"{rel}: 옛 이름 {word!r} — {text[:60]}"
     route = _read_core(os.path.join("manager", "routes", "tts.py"))
     assert "'목소리 사용'을 [예]로 바꾸고 [설정 적용]을" in route and "TTS 사용을" not in route and "음성 합성(TTS)" not in route
+
+
+def test_listen_card_basic_and_advanced_details():
+    """목소리·듣기 탭 음성 인식 구역(스펙 2026-10-13 control-panel-ui §4-2) — 기본 화면은 '듣기' 카드: 음성 인식 사용(예/아니오)·상태(홈과
+    같은 낱말)·캐릭터 앱에서 말 거는 법(트레이 '마이크', 설정 '음성' 탭의 '내 목소리만 듣기' — 이름은 client_screens.js, 영어는 캐릭터 앱
+    번역 표와 같은 말)·설치 안 된 정확한 모델을 고른 경고(음성 인식을 켜는 곳에 보여야 서버 시작 실패를 막는다). 고급 카드 '음성 인식
+    세부': 모델 크기(기본 모델 약 1GB·정확한 모델 약 2.5GB)·[정확한 모델 받기](따로 있던 '1.7B 모델 다운로드' 카드를 합쳤다)·그래픽카드.
+    옛 이름(음성인식·Qwen3-ASR 제목·GPU 선택·0.6B/1.7B 라벨)은 화면 문구에 없다(고급 카드의 모델 안내 한 줄만 기술 이름)."""
+    asr = _read("tabs/asr.js")
+    tpl = _fn_body(asr, "export function init(")
+    listen = tpl[tpl.index('id="asr-listen-card"'):tpl.index('id="asr-detail-card"')]
+    assert "data-level" not in listen[:listen.index(">")], "'듣기' 카드는 기본 화면"
+    for needle in ('t("듣기")', 'id="asr-status"', 'settingAttrs("ASR_ENABLED")', 't("음성 인식 사용")', 'id="asr-model-note"',
+                   "t(CLIENT_SCREENS.trayMic), t(CLIENT_SCREENS.voiceTab), t(CLIENT_SCREENS.onlyMyVoice)"):
+        assert needle in listen, f"'듣기' 카드: {needle} 누락"
+    detail = tpl[tpl.index('id="asr-detail-card"'):]
+    assert detail.startswith('id="asr-detail-card" data-level="advanced">')
+    for needle in ('t("음성 인식 세부")', 'settingAttrs("ASR_MODEL")', 't("모델 크기")', 'id="asr-dl-start"', 't("정확한 모델 받기")',
+                   'id="asr-dl-status"', 'settingAttrs("ASR_GPU_INDEX")', "auxSlotsHtml()"):
+        assert needle in detail, f"'음성 인식 세부' 카드: {needle} 누락"
+    models = re.search(r"const MODELS = \[([\s\S]*?)\n\];", asr).group(1)
+    assert re.findall(r'value: "([^"]+)", label: "([^"]+)"', models) == [("0.6b", "기본 모델 (약 1GB)"), ("1.7b", "정확한 모델 (약 2.5GB)")]
+    sync = _fn_body(asr, "function syncModelAvailability(")
+    assert "'고급 설정 보기'를 켜고 '음성 인식 세부'에서 받거나 기본 모델로 바꾸세요" in sync
+    for text in _t_literals(asr):
+        if text.startswith("기본 모델은 Qwen3-ASR"):
+            continue                      # 고급 카드의 모델 안내 — 고급 화면은 기술 이름을 그대로 둔다
+        for word in ("음성인식", "Qwen", "ASR", "GPU 선택", "1.7B", "0.6B"):
+            assert word not in text, f"asr.js: 옛 이름 {word!r} — {text[:60]}"
+    # 캐릭터 앱 화면 이름 — 영어도 캐릭터 앱 번역 표와 같은 말(이름이 어긋나면 사용자가 그 화면을 못 찾는다)
+    screens = dict(re.findall(r'(\w+): "([^"]+)", // loc-key', _read("client_screens.js")))
+    assert {"trayMic": "마이크", "voiceTab": "음성", "onlyMyVoice": "내 목소리만 듣기"}.items() <= screens.items()
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        web_en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+    client_json = os.path.join(os.path.dirname(__file__), "..", "..", "..", "OpenMascotAI_Client", "Assets", "Resources",
+                               "Localization", "en.json")
+    with open(client_json, encoding="utf-8") as f:
+        client_en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+    for name in screens.values():
+        assert web_en.get(name) and web_en.get(name) == client_en.get(name), f"'{name}': 관리 패널 영어가 캐릭터 앱과 다르다"

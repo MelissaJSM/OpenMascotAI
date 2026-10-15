@@ -241,16 +241,6 @@
       "ctx": ""
     },
     {
-      "ko": "1.7B 모델 다운로드 (선택)",
-      "en": "1.7B model download (optional)",
-      "ctx": ""
-    },
-    {
-      "ko": "1.7B 모델이 아직 설치되지 않았습니다 — 아래에서 받거나 0.6B를 고르세요(이대로 음성인식을 켜면 서버 시작이 실패합니다)",
-      "en": "The 1.7B model is not installed yet - download it below or choose 0.6B (starting the server with speech recognition on would fail)",
-      "ctx": ""
-    },
-    {
       "ko": "1인칭",
       "en": "First-person pronoun",
       "ctx": ""
@@ -566,11 +556,6 @@
       "ctx": ""
     },
     {
-      "ko": "GPU 선택",
-      "en": "GPU selection",
-      "ctx": ""
-    },
-    {
       "ko": "GitHub Release에서 서버 zip을 내려받아 적용하고 관리 패널을 다시 시작합니다. 적용 중에는 서버가 잠시 멈춥니다.",
       "en": "Downloads the server zip from GitHub Releases, applies it and restarts the Control Panel. The server stops briefly while it is applied.",
       "ctx": ""
@@ -743,16 +728,6 @@
     {
       "ko": "PK가 없는 테이블은 편집할 수 없습니다.",
       "en": "Tables without a PK can't be edited.",
-      "ctx": ""
-    },
-    {
-      "ko": "Qwen3-ASR-0.6B (기본, 약 1GB)",
-      "en": "Qwen3-ASR-0.6B (default, about 1GB)",
-      "ctx": ""
-    },
-    {
-      "ko": "Qwen3-ASR-1.7B (선택 다운로드, 약 2.5GB)",
-      "en": "Qwen3-ASR-1.7B (optional download, about 2.5GB)",
       "ctx": ""
     },
     {
@@ -1103,6 +1078,11 @@
     {
       "ko": "[전부 다운로드 실패] {0}",
       "en": "[Couldn't download all] {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[정확한 모델 받기]로 받은 뒤 고를 수 있습니다",
+      "en": "Available after you get it with [Get the accurate model]",
       "ctx": ""
     },
     {
@@ -2206,6 +2186,16 @@
       "ctx": ""
     },
     {
+      "ko": "기본 모델 (약 1GB)",
+      "en": "Standard model (about 1GB)",
+      "ctx": ""
+    },
+    {
+      "ko": "기본 모델은 Qwen3-ASR-0.6B, 정확한 모델은 Qwen3-ASR-1.7B입니다 — 정확한 모델은 따로 받아야 하고 그래픽카드 메모리를 더 씁니다.",
+      "en": "The standard model is Qwen3-ASR-0.6B and the accurate model is Qwen3-ASR-1.7B - the accurate model is a separate download and uses more graphics memory.",
+      "ctx": ""
+    },
+    {
       "ko": "기본 목소리",
       "en": "Default voice",
       "ctx": ""
@@ -2368,6 +2358,11 @@
     {
       "ko": "내 목소리 인식 모델",
       "en": "My-voice recognition model",
+      "ctx": ""
+    },
+    {
+      "ko": "내 목소리만 듣기",
+      "en": "Respond to my voice only",
       "ctx": ""
     },
     {
@@ -3081,6 +3076,11 @@
       "ctx": ""
     },
     {
+      "ko": "듣기",
+      "en": "Listening",
+      "ctx": ""
+    },
+    {
       "ko": "등록된 실행 명령이 지금 설치와 다릅니다 — 설치 폴더를 옮겼거나 업데이트로 실행 방식이 바뀌었습니다. [다시 등록]을 누르세요.",
       "en": "The registered launch command differs from this install - the install folder moved or an update changed how it starts. Press [Register again].",
       "ctx": ""
@@ -3146,6 +3146,11 @@
       "ctx": ""
     },
     {
+      "ko": "마이크",
+      "en": "Microphone",
+      "ctx": ""
+    },
+    {
       "ko": "마지막 적용",
       "en": "Last applied update",
       "ctx": ""
@@ -3178,6 +3183,11 @@
     {
       "ko": "말 속도는 {0}~{1} 사이의 숫자여야 합니다",
       "en": "Speaking speed must be a number between {0} and {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "말을 걸려면 캐릭터 앱 트레이 메뉴의 '{0}'를 켜세요. 내 목소리에만 반응하게 하려면 캐릭터 앱 설정 '{1}' 탭의 '{2}'에서 목소리를 등록하세요.",
+      "en": "To talk, turn on '{0}' in the character app's tray menu. To have it respond only to your voice, register your voice under '{2}' on the '{1}' tab of the character app's settings.",
       "ctx": ""
     },
     {
@@ -3291,13 +3301,13 @@
       "ctx": ""
     },
     {
-      "ko": "모델 선택",
-      "en": "Model selection",
+      "ko": "모델 응답이 비었습니다 — 다시 시도해 보세요",
+      "en": "The model's response was empty - try again",
       "ctx": ""
     },
     {
-      "ko": "모델 응답이 비었습니다 — 다시 시도해 보세요",
-      "en": "The model's response was empty - try again",
+      "ko": "모델 크기",
+      "en": "Model size",
       "ctx": ""
     },
     {
@@ -4746,11 +4756,6 @@
       "ctx": ""
     },
     {
-      "ko": "아래 카드에서 1.7B 모델을 받은 뒤 고를 수 있습니다",
-      "en": "Download the 1.7B model in the card below to choose it",
-      "ctx": ""
-    },
-    {
       "ko": "아직 그래픽카드 메모리를 쓰는 부품이 없습니다",
       "en": "Nothing uses graphics memory yet",
       "ctx": ""
@@ -5246,6 +5251,11 @@
       "ctx": ""
     },
     {
+      "ko": "음성",
+      "en": "Voice",
+      "ctx": ""
+    },
+    {
       "ko": "음성 인식",
       "en": "Speech recognition",
       "ctx": ""
@@ -5258,6 +5268,16 @@
     {
       "ko": "음성 인식 모델 파일이 없습니다",
       "en": "The speech recognition model file is missing",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 인식 사용",
+      "en": "Use speech recognition",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 인식 세부",
+      "en": "Speech recognition details",
       "ctx": ""
     },
     {
@@ -5298,11 +5318,6 @@
     {
       "ko": "음성인식 모델 파일 없음 — {0}",
       "en": "Speech recognition model file missing - {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "음성인식 사용",
-      "en": "Use speech recognition",
       "ctx": ""
     },
     {
@@ -5956,6 +5971,21 @@
       "ctx": ""
     },
     {
+      "ko": "정확한 모델 (약 2.5GB)",
+      "en": "Accurate model (about 2.5GB)",
+      "ctx": ""
+    },
+    {
+      "ko": "정확한 모델 받기",
+      "en": "Get the accurate model",
+      "ctx": ""
+    },
+    {
+      "ko": "정확한 음성 인식 모델이 아직 설치되지 않았습니다 — '고급 설정 보기'를 켜고 '음성 인식 세부'에서 받거나 기본 모델로 바꾸세요(이대로 켜면 서버가 시작되지 않습니다)",
+      "en": "The accurate speech recognition model isn't installed yet - turn on 'Show advanced' and get it in 'Speech recognition details', or switch to the standard model (as it is, the server won't start)",
+      "ctx": ""
+    },
+    {
       "ko": "제목",
       "en": "Title",
       "ctx": ""
@@ -6578,6 +6608,11 @@
     {
       "ko": "캐릭터 프로필",
       "en": "Character profiles",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터가 내 말을 알아듣습니다",
+      "en": "The character understands what you say",
       "ctx": ""
     },
     {
