@@ -5,7 +5,7 @@
 // textContent로만 넣는다(서버 원문·경로·근거 줄). 펼침 표시(▸/▾)는 style.css가 그린다. 탭 모듈을 import하지 않는다.
 // 부르는 곳: tabs/monitoring.js(데이터 열기 실패 카드), tabs/monitoring/problem_card.js('문제' 카드), tabs/monitoring/setup_card.js('처음 설정'
 // 대화 모델 단계), tabs/monitoring/status_card.js(대화 모델 이유 줄 — 서버 원문), tabs/llm/api_view.js([연결 확인] 결과), tabs/llm/estimate.js
-// (메모리 예상 실패 원문), tabs/library/rows.js(다운로드 줄 — 원래 이름·빌드·실패 원문).
+// (메모리 예상 실패 원문), tabs/library/rows.js(다운로드 줄 — 원래 이름·빌드·실패 원문), tabs/sql/lines.js(데이터 탭 카드 결과 줄 — 서버 사유 원문).
 // EN: Shared "Details" fold (<details class="more" data-detail>) — technical text lives only here and the simple-view collector
 //     skips it. Text is inserted with textContent only.
 // ──────────────────────────────────────────────────────────────────────────────

@@ -1406,6 +1406,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0} 폴더를 엽니다",
+      "en": "Opens the folder {0}",
+      "ctx": ""
+    },
+    {
       "ko": "{0} 프로세스를 띄우지 못했습니다: {1}",
       "en": "Could not launch the {0} process: {1}",
       "ctx": ""
@@ -1746,8 +1751,8 @@
       "ctx": ""
     },
     {
-      "ko": "가장 최근 {0}",
-      "en": "latest {0}",
+      "ko": "가장 최근: {0} · {1}개 보관 중",
+      "en": "Latest: {0} · {1} kept",
       "ctx": ""
     },
     {
@@ -1976,6 +1981,11 @@
       "ctx": ""
     },
     {
+      "ko": "관리 패널과 연결이 끊겼습니다 — 잠시 뒤 다시 해 보세요",
+      "en": "Lost the connection to the control panel - please try again in a moment",
+      "ctx": ""
+    },
+    {
       "ko": "관리 패널을 불러오지 못했습니다",
       "en": "Couldn't load the control panel",
       "ctx": ""
@@ -2001,8 +2011,8 @@
       "ctx": ""
     },
     {
-      "ko": "관리 패널을 켤 때 하루 한 번, 그리고 대화 로그 초기화·서버 설정 초기화 직전에 데이터베이스를 data/backups 폴더에 복사해 두고 최근 것부터 보관 개수만큼 남깁니다. 백업 파일에도 대화 기록이 들어 있습니다. 바로 저장됩니다.",
-      "en": "Once a day when the control panel opens, and right before resetting chat logs or server settings, the database is copied to the data/backups folder and the newest copies are kept up to the number set here. Backup files contain your chat history too. Saved right away.",
+      "ko": "관리 패널을 켤 때 하루 한 번, 그리고 아래 '초기화' 카드로 지우기 직전에 데이터를 서버 폴더의 data/backups에 복사해 두고 최근 것부터 보관 개수만큼 남깁니다. 백업 파일에도 대화가 그대로 들어 있습니다.",
+      "en": "Once a day when the control panel opens, and right before you delete something with the 'Reset' card below, your data is copied to data/backups in the server folder, keeping the newest copies up to the number set here. Backup files contain your conversations too.",
       "ctx": ""
     },
     {
@@ -2801,11 +2811,6 @@
       "ctx": ""
     },
     {
-      "ko": "대화 내보내기 실패: {0}",
-      "en": "Exporting the conversation failed: {0}",
-      "ctx": ""
-    },
-    {
       "ko": "대화 로그 초기화",
       "en": "Reset chat logs",
       "ctx": ""
@@ -3066,13 +3071,23 @@
       "ctx": ""
     },
     {
+      "ko": "대화를 내보내는 중…",
+      "en": "Exporting the conversation...",
+      "ctx": ""
+    },
+    {
+      "ko": "대화를 내보내지 못했습니다 — 잠시 뒤 다시 해 보세요",
+      "en": "Couldn't export the conversation - please try again in a moment",
+      "ctx": ""
+    },
+    {
       "ko": "대화를 내보냈습니다: {0} — 대화가 그대로 들어 있으니 보관에 조심하세요",
       "en": "Exported the conversation: {0} - it contains your conversations as they are, so keep it carefully",
       "ctx": ""
     },
     {
-      "ko": "대화를 메모장이나 다른 프로그램에서 바로 열리는 파일로 내려받습니다. 데이터베이스 백업과 달리 대화만 들어갑니다(기억·설정 제외).",
-      "en": "Downloads your conversations as a file that opens directly in Notepad or other programs. Unlike a database backup it holds only the conversations (no memories or settings).",
+      "ko": "대화를 메모장이나 다른 프로그램에서 바로 열리는 파일로 내려받습니다. 백업 파일과 달리 대화만 들어갑니다(기억·설정은 빠집니다).",
+      "en": "Downloads your conversations as a file that opens directly in Notepad or other programs. Unlike a backup file, it holds only the conversations (no memories or settings).",
       "ctx": ""
     },
     {
@@ -3788,6 +3803,11 @@
     {
       "ko": "백업 폴더를 열지 못했습니다 — 서버 폴더의 data/backups를 직접 열어 보세요",
       "en": "Couldn't open the backup folder - open data/backups in the server folder yourself",
+      "ctx": ""
+    },
+    {
+      "ko": "백업 폴더를 열지 못했습니다 — 잠시 뒤 다시 해 보세요",
+      "en": "Couldn't open the backup folder - please try again in a moment",
       "ctx": ""
     },
     {
@@ -5016,13 +5036,13 @@
       "ctx": ""
     },
     {
-      "ko": "아직 없음",
-      "en": "none yet",
+      "ko": "아직 올라온 새 버전이 없습니다",
+      "en": "No new version has been released yet",
       "ctx": ""
     },
     {
-      "ko": "아직 올라온 새 버전이 없습니다",
-      "en": "No new version has been released yet",
+      "ko": "아직 자동 백업이 없습니다",
+      "en": "No automatic backups yet",
       "ctx": ""
     },
     {
@@ -5313,6 +5333,11 @@
     {
       "ko": "오늘",
       "en": "Today",
+      "ctx": ""
+    },
+    {
+      "ko": "오늘 {0}",
+      "en": "today {0}",
       "ctx": ""
     },
     {
@@ -5926,13 +5951,18 @@
       "ctx": ""
     },
     {
-      "ko": "자동 백업 설정을 읽지 못했습니다: {0}",
-      "en": "Could not read the automatic backup settings: {0}",
+      "ko": "자동 백업 설정을 다시 읽지 못했습니다 — 다른 탭에 갔다가 돌아오면 다시 읽습니다",
+      "en": "Couldn't reload the automatic backup settings - they are read again when you come back to this tab",
       "ctx": ""
     },
     {
-      "ko": "자동 백업 설정을 저장하지 못했습니다: {0}",
-      "en": "Could not save the automatic backup settings: {0}",
+      "ko": "자동 백업 설정을 읽지 못했습니다 — 다른 탭에 갔다가 돌아오면 다시 읽습니다",
+      "en": "Couldn't read the automatic backup settings - they are read again when you come back to this tab",
+      "ctx": ""
+    },
+    {
+      "ko": "자동 백업 설정을 저장하지 못했습니다 — 잠시 뒤 다시 해 보세요",
+      "en": "Couldn't save the automatic backup settings - please try again in a moment",
       "ctx": ""
     },
     {
@@ -5941,8 +5971,8 @@
       "ctx": ""
     },
     {
-      "ko": "자동 백업을 껐습니다",
-      "en": "Turned off automatic backup",
+      "ko": "자동 백업을 껐습니다 — '초기화' 카드로 지우기 전에도 백업하지 않습니다",
+      "en": "Turned off automatic backup - no backup is made before deleting with the 'Reset' card either",
       "ctx": ""
     },
     {
@@ -7491,8 +7521,8 @@
       "ctx": ""
     },
     {
-      "ko": "폴더: {0} · 자동 백업 {1}개 · {2}",
-      "en": "Folder: {0} · {1} automatic backups · {2}",
+      "ko": "폴더 열기",
+      "en": "Open folder",
       "ctx": ""
     },
     {

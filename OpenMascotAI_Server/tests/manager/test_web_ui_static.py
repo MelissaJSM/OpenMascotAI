@@ -4449,3 +4449,73 @@ def test_character_and_memory_tabs_hold_only_basic_settings():
     assert not [k for k in char_keys | {"MEMORY_ENABLE"} if f"{k}:" in names], "기본 칸은 숨긴 값 알림 이름이 없다"
     mem = _read("tabs/memory.js")
     assert '<div class="card" id="mem-log-card" data-level="advanced">' in mem and "data-setting" not in mem
+
+
+# ── 탭별 기본 화면 5d(데이터·업데이트·정보 — 스펙 2026-10-13 control-panel-ui §4-7·§4-8) ─────────────────────────────────────
+def test_data_tab_card_lines_are_shared_and_quiet():
+    """데이터 탭 카드의 결과 줄 공용(tabs/sql/lines.js — 탭별 기본 화면 5d): 줄마다 role="status"와 '▸ 자세히'(details.js — data-detail), 같은
+    글은 다시 쓰지 않고, 사이드바 알림 없이 System 로그에만 남긴다(같은 결과를 두 번 읽지 않게). 불러오기 실패 줄은 기억 탭 5c 마무리와 같은
+    순서(say가 표시를 먼저 거두고, loadFailedSay는 say 뒤에 표시를 단다). 실패 한 줄은 서버의 쉬운 사유·'관리 패널과 연결이 끊겼습니다'·
+    fallback 셋 중 하나이고, 원문(api.js의 '관리 서버 …'·"HTTP 500"·tech)은 '▸ 자세히'로만 간다."""
+    lines = _read("tabs/sql/lines.js")
+    for needle in ("export function lineHtml(", "export function say(", "export function loadFailedSay(", "export function loadOk(",
+                   "export function failure(", 'role="status"', "moreHtml(`${id}-more`)", 'import { appendLog } from "../logs.js";',
+                   'const NETWORK_TEXT = "관리 패널과 연결이 끊겼습니다 — 잠시 뒤 다시 해 보세요"; // loc-key'):
+        assert needle in lines, f"lines.js: {needle} 누락"
+    assert "notify(" not in lines and "notice.js" not in lines, "사이드바 알림은 쓰지 않는다"
+    say = _fn_body(lines, "export function say(")
+    assert say.index("loadFailed.delete(id);") < say.index("line.textContent = text"), "새 글은 불러오기 실패 표시를 먼저 거둔다"
+    assert "if (line.textContent !== text) line.textContent = text;" in say, "같은 글은 다시 쓰지 않는다(화면 낭독기가 또 읽지 않게)"
+    assert 'if (log && text && css !== "muted")' in say
+    failed = _fn_body(lines, "export function loadFailedSay(")
+    assert failed.index("say(id, text") < failed.index("loadFailed.add(id);"), "표시는 say 뒤에 단다(기억 탭 5c 마무리와 같은 순서)"
+    fail = _fn_body(lines, "export function failure(")
+    assert fail.index("err.network") < fail.index("err.detailI18n"), "관리 패널에 닿지 못한 실패가 먼저 — api.js 원문은 '▸ 자세히'로"
+    assert "^HTTP" in fail and "return [fallback, [...tech, err.message" in fail, "download.js의 'HTTP 500' 대체 글은 기본 화면에 쓰지 않는다"
+
+
+def test_data_tab_auto_backup_card_saves_instantly_and_opens_the_folder():
+    """'자동 백업' 카드(스펙 2026-10-13 control-panel-ui §4-7·§5-2 — '바로 저장'): 표시·하루 한 번·보관 개수, "가장 최근: … · N개 보관 중"과
+    [폴더 열기](서버가 정한 폴더 — POST /api/backup/open-folder), 결과는 카드 결과 줄(사이드바 알림 없음). 저장하는 동안 칸을 끄지 않는다
+    (Enter로 저장한 키보드 사용자의 포커스 — 겹친 바꿈은 되돌린다). 탭을 열 때 다시 읽되 늦게 온 응답·저장 중에 온 응답은 버리고 고치는 중인
+    칸은 덮지 않는다. 켜짐 여부는 데이터 탭에 알린다('초기화' 카드의 지우기 전 백업 안내)."""
+    ab = _read("tabs/sql/auto_backup.js")
+    card = _fn_body(ab, "export function cardHtml(")
+    for needle in ('id="sql-auto-card"', 'class="save-badge"', 't("바로 저장")', 'id="sql-backup-open"', 't("폴더 열기")',
+                   "lineHtml(LINE)", 'id="sql-backup-info"'):
+        assert needle in card, f"auto_backup.js 카드: {needle} 누락"
+    assert 'const LINE = "sql-auto";' in ab and "report(" not in ab and "notify(" not in ab
+    render = _fn_body(ab, "function render(")
+    assert "if (document.activeElement !== keep) keep.value = String(saved.keep);" in render, "고치는 중인 칸은 덮지 않는다"
+    assert "onSettings({ ...saved });" in render
+    assert 't("가장 최근: {0} · {1}개 보관 중", whenOf(backups[0]), backups.length)' in render and 't("아직 자동 백업이 없습니다")' in render
+    assert 't("오늘 {0}"' in _fn_body(ab, "function whenOf(")
+    load = _fn_body(ab, "async function load(")
+    assert "if (seq !== loadSeq || saving) return;" in load and "loadOk(LINE);" in load and "loadFailedSay(LINE," in load
+    for fn in ("async function saveEnabled(", "async function saveKeep("):
+        body = _fn_body(ab, fn)
+        assert "disabled" not in body, f"{fn}: 저장하는 동안 칸을 끄지 않는다(포커스가 body로 떨어진다)"
+        assert "loadSeq += 1;" in body and "afterSave();" in body, f"{fn}: 도는 읽기 응답은 버리고 저장 표시는 꼭 내린다"
+    keep = _fn_body(ab, "async function saveKeep(")
+    assert keep.index("if (saving) { keepAgain = true; return; }") < keep.index("api.put("), \
+        "저장하는 동안 또 바꾼 값은 되돌리지 않고 끝난 뒤 한 번 더 저장한다(마지막 값이 이긴다)"
+    assert "if (keepAgain) {" in _fn_body(ab, "function afterSave(")
+    opener = _fn_body(ab, "async function openFolder(")
+    assert 'api.post("/api/backup/open-folder")' in opener and "if (isBusy(btn)) return;" in opener and "setBusy(btn, true);" in opener
+    assert 'e.detail.tab === "sql"' in _fn_body(ab, "export function init(")
+    assert "export function refresh()" in ab
+
+
+def test_data_tab_chat_export_card_reports_in_its_own_line():
+    """'대화 내보내기' 카드(스펙 2026-10-13 control-panel-ui §4-7 — 지금 그대로 + 개인정보 경고): 받는 동안 버튼은 바쁨 표시(busy.js — 포커스
+    유지), 결과·거절(서버의 쉬운 사유)은 카드 결과 줄('▸ 자세히'에 원문), 대화 드롭다운은 사용자 데이터(data-user-text — 대화 제목), 설명은
+    '데이터베이스' 대신 '백업 파일'."""
+    ex = _read("tabs/sql/chat_export.js")
+    card = _fn_body(ex, "export function cardHtml(")
+    for needle in ('id="sql-chat-session" data-user-text', "lineHtml(LINE)", "card-note card-warn",
+                   't("대화를 메모장이나 다른 프로그램에서 바로 열리는 파일로 내려받습니다. 백업 파일과 달리 대화만 들어갑니다(기억·설정은 빠집니다).")'):
+        assert needle in card, f"chat_export.js 카드: {needle} 누락"
+    assert "데이터베이스" not in ex and "report(" not in ex and "notify(" not in ex
+    run = _fn_body(ex, "async function onExport(")
+    assert "if (isBusy(button)) return;" in run and "setBusy(button, true);" in run and "setBusy(button, false);" in run
+    assert "disabled" not in run and "failure(err," in run and 'say(LINE, plain, "log-error", tech);' in run

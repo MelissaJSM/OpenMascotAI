@@ -1,21 +1,26 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/sql/chat_export.js
-// DB 탭 "대화 내보내기" 카드(보고서 F9) — 설명서 server/maintenance.md "대화 내보내기" 절의 화면.
+// 데이터 탭 "대화 내보내기" 카드(보고서 F9, 스펙 2026-10-13 control-panel-ui §4-7 — 지금 그대로 + 개인정보 경고) — 설명서 server/maintenance.md
+// "대화 내보내기" 절의 화면.
 // 형식(Markdown·텍스트·JSON)과 기간(시작·끝 날짜 — 두 날짜 모두 포함, 한쪽을 비우면 처음부터·끝까지, 둘 다 비우면 전체)을 골라
 // [대화 내보내기]를 누르면 GET /api/logs/export?format=&from=&to=&lang=(지금 화면 언어 — 파일 속 제목·이름표가 따른다)를 fetch로
-// 받아 상태를 확인한 뒤에만 blob으로 저장한다(download.js — 링크로 받으면 서버 오류 JSON이 파일로 저장된다). 오류(형식·기간 400,
-// DB 503)는 서버의 사람 말 사유(detail_i18n). 시작이 끝보다 뒤면 보내지 않고 알린다. 내보낸 파일에는 대화가 그대로 들어 있다는
-// 안내를 카드에 둔다. 날짜 칸은 설정이 아니라 [설정 적용]·미적용 판정과 무관하다.
+// 받아 상태를 확인한 뒤에만 blob으로 저장한다(download.js — 링크로 받으면 서버 오류 JSON이 파일로 저장된다). 거절(형식·기간 400,
+// 데이터 파일 503)은 서버의 쉬운 사유(detail_i18n)를 결과 줄에, 원문은 '▸ 자세히'(lines.js — 사이드바 알림은 쓰지 않는다). 시작이 끝보다
+// 뒤면 보내지 않고 알린다. 내보낸 파일에는 대화가 그대로 들어 있다는 경고를 카드에 둔다. 날짜 칸은 설정이 아니라 [설정 적용]·미적용
+// 판정과 무관하다. 누른 버튼은 받는 동안 바쁨 표시(busy.js — 포커스가 남는다).
 // 대화 드롭다운(스펙 2026-10-08 §7) — GET /api/sessions로 "전체"+세션(최근 활동 순)을 채우고(포커스할 때마다 다시 읽는다) 고른 값을 session=<id> 인자로
-// 보낸다. "전체"는 인자 없음 = 여러 대화가 시간순으로 섞여 나온다. 서버/DB 문자열(제목)은 option의 textContent로만 싣는다.
-// 부르는 곳: tabs/sql.js(cardHtml을 데이터베이스 카드 아래에 넣고 init을 부른다 — 결과는 sql.js가 준 report로).
-// EN: "Export conversation" card on the DB tab — pick a format, an optional conversation (session) and an optional date range,
-//     fetch /api/logs/export in the current panel language, check the status and save the file as a blob; server reasons
-//     are shown in plain words.
+// 보낸다. "전체"는 인자 없음 = 여러 대화가 시간순으로 섞여 나온다. 서버/DB 문자열(제목)은 option의 textContent로만 싣고, 드롭다운은 사용자
+// 데이터(data-user-text — 기본 화면 글 검사에서 뺀다)다.
+// 부르는 곳: tabs/sql.js(cardHtml을 '자동 백업' 카드 아래에 넣고 init을 부른다).
+// EN: "Export conversation" card on the Data tab — pick a format, an optional conversation (session) and an optional date range,
+//     fetch /api/logs/export in the current panel language, check the status and save the file as a blob; the result (or the
+//     server's plain reason, raw text under "Details") goes to the card's own status line.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
+import { isBusy, setBusy } from "../../busy.js";
 import { fetchFile, saveBlob } from "../../download.js";
-import { language, t, tErr } from "../../i18n.js";
+import { failure, lineHtml, say } from "./lines.js";
+import { language, t } from "../../i18n.js";
 
 // 형식 — 서버 chat_export.FORMATS의 값. 라벨은 원문 키(그릴 때 t())
 const FORMATS = [
@@ -23,19 +28,18 @@ const FORMATS = [
   { value: "txt", label: "텍스트 (.txt)" }, // loc-key
   { value: "json", label: "JSON (.json)" },
 ];
+const LINE = "sql-chat";     // 이 카드의 결과 줄(lines.js)
 
-let report = () => {};       // 결과 한 줄(DB 탭 로그 + System 로그 + 사이드바 알림) — init이 받는다
-
-/** 카드 HTML — 형식·기간·[대화 내보내기]와 안내. 고정 문구뿐. */
+/** 카드 HTML — 형식·기간·[대화 내보내기]·결과 줄과 안내·개인정보 경고. 고정 문구뿐. */
 export function cardHtml() {
   const options = FORMATS.map((f) => `<option value="${f.value}">${t(f.label)}</option>`).join("");
   return `
     <div class="card" id="sql-chat-card">
       <h3>${t("대화 내보내기")}</h3>
-      <div class="muted">${t("대화를 메모장이나 다른 프로그램에서 바로 열리는 파일로 내려받습니다. 데이터베이스 백업과 달리 대화만 들어갑니다(기억·설정 제외).")}</div>
+      <div class="muted">${t("대화를 메모장이나 다른 프로그램에서 바로 열리는 파일로 내려받습니다. 백업 파일과 달리 대화만 들어갑니다(기억·설정은 빠집니다).")}</div>
       <div class="row">
         <div class="field"><label for="sql-chat-format">${t("형식")}</label><select id="sql-chat-format">${options}</select></div>
-        <div class="field"><label for="sql-chat-session">${t("대화")}</label><select id="sql-chat-session"><option value="">${t("전체")}</option></select></div>
+        <div class="field"><label for="sql-chat-session">${t("대화")}</label><select id="sql-chat-session" data-user-text><option value="">${t("전체")}</option></select></div>
         <fieldset class="chat-range"><legend>${t("기간")}</legend>
           <label for="sql-chat-from">${t("시작")}</label><input type="date" id="sql-chat-from">
           <span class="muted">~</span>
@@ -43,14 +47,14 @@ export function cardHtml() {
         </fieldset>
         <button id="sql-chat-export">${t("대화 내보내기")}</button>
       </div>
+      ${lineHtml(LINE)}
       <div class="card-note">${t("두 날짜 모두 포함합니다. 한쪽을 비우면 처음부터 또는 끝까지, 둘 다 비우면 전체를 내보냅니다. 파일 속 제목과 이름표는 관리 패널 언어를 따릅니다.")} ${t("대화를 고르면 그 대화만, 전체를 고르면 여러 대화가 시간순으로 섞여 나옵니다.")}</div>
       <div class="card-note card-warn">${t("내보낸 파일에는 대화가 그대로 들어 있습니다. 다른 사람에게 보내거나 공유 폴더에 둘 때는 조심하세요.")}</div>
     </div>`;
 }
 
-/** [대화 내보내기]를 배선하고 세션 드롭다운을 채운다(포커스할 때마다 다시 읽는다 — 새 세션이 생겼을 수 있다). opts.report(message, css) — 결과 한 줄. */
-export function init(opts = {}) {
-  if (typeof opts.report === "function") report = opts.report;
+/** [대화 내보내기]를 배선하고 세션 드롭다운을 채운다(포커스할 때마다 다시 읽는다 — 새 세션이 생겼을 수 있다). */
+export function init() {
   document.getElementById("sql-chat-export").addEventListener("click", onExport);
   const sel = document.getElementById("sql-chat-session");
   sel.addEventListener("focus", () => loadSessions());
@@ -83,14 +87,15 @@ async function loadSessions() {
   }
 }
 
-/** [대화 내보내기] — 기간을 확인하고 GET /api/logs/export를 받아(상태 확인 뒤) 파일로 저장한다. */
+/** [대화 내보내기] — 기간을 확인하고 GET /api/logs/export를 받아(상태 확인 뒤) 파일로 저장한다. 받는 동안의 누름은 무시한다(바쁨 표시). */
 async function onExport() {
   const button = document.getElementById("sql-chat-export");
+  if (isBusy(button)) return;
   const format = document.getElementById("sql-chat-format").value;
   const from = document.getElementById("sql-chat-from").value;
   const to = document.getElementById("sql-chat-to").value;
   if (from && to && from > to) {          // YYYY-MM-DD는 글자 순서가 곧 날짜 순서다
-    report(t("기간의 시작 날짜가 끝 날짜보다 뒤입니다 — 날짜를 바꿔 주세요"), "log-warning");
+    say(LINE, t("기간의 시작 날짜가 끝 날짜보다 뒤입니다 — 날짜를 바꿔 주세요"), "log-warning", [], { log: false });
     return;
   }
   const query = new URLSearchParams({ format, lang: language() });
@@ -98,15 +103,17 @@ async function onExport() {
   if (to) query.set("to", to);
   const session = document.getElementById("sql-chat-session").value;   // "" = 전체(인자 없음 — 여러 대화가 시간순으로 섞인다)
   if (session) query.set("session", session);
-  button.disabled = true;
+  setBusy(button, true);
+  say(LINE, t("대화를 내보내는 중…"));
   try {
     const { blob, filename } = await fetchFile(`/api/logs/export?${query}`);
     const name = filename || `openmascotai-chat.${format}`;
     saveBlob(blob, name);
-    report(t("대화를 내보냈습니다: {0} — 대화가 그대로 들어 있으니 보관에 조심하세요", name), "log-success");
+    say(LINE, t("대화를 내보냈습니다: {0} — 대화가 그대로 들어 있으니 보관에 조심하세요", name), "log-success");
   } catch (err) {
-    report(t("대화 내보내기 실패: {0}", tErr(err)), "log-error");
+    const [plain, tech] = failure(err, t("대화를 내보내지 못했습니다 — 잠시 뒤 다시 해 보세요"));
+    say(LINE, plain, "log-error", tech);
   } finally {
-    button.disabled = false;
+    setBusy(button, false);
   }
 }
