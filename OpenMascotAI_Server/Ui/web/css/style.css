@@ -897,3 +897,5 @@ input[type="text"].bad { border-color: var(--err); }
 .est-sub { margin-top: 4px; font-size: 12px; }
 .est-sub:empty { display: none; }
 .est-ok { color: var(--ok); }
+/* 바로 가기로 옮겨 온 설정 칸(js/goto.js revealSetting) — 잠깐 파란 테두리 */
+.setting-flash { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-sm); }

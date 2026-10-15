@@ -3048,3 +3048,42 @@ def test_llm_model_select_prompts_when_nothing_is_chosen():
     # (값 "" — collect()의 폴백·[모델 폴더 열기]의 Models/LLM은 그대로, 5a Task 1 품질 검토)
     empty = render[:render.index("sel.disabled = false;")]
     assert 'new Option(t(EMPTY_TEXT), "")' in empty and empty.index("sel.add(opt);") < empty.index("opt.selected = true;")
+
+
+def _tab_of_module(rel):
+    """웹 모듈 → 그 화면이 있는 사이드바 탭(대화 모델 = tabs/llm.js·tabs/llm/*, 목소리·듣기 = tabs/ttsfilter*·tabs/asr.js)."""
+    if rel.startswith("tabs/llm"):
+        return "llm"
+    if rel.startswith(("tabs/ttsfilter", "tabs/asr")):
+        return "ttsfilter"
+    return rel
+
+
+def test_goto_reveals_the_setting_field_and_moves_focus():
+    """바로 가기(js/goto.js — 공통 설계 2026-10-13 user-centered-ui §4-4, 스펙 control-panel-ui §4 공통): 고급 칸 키가 있으면 main.js가
+    '고급 설정 보기'를 켜고 탭을 연 뒤 그 칸(levels.js settingAttrs 표시 data-setting)으로 옮긴다 — 접힌 <details>는 열고, 같은 키의 칸이
+    여럿이면 지금 보이는 것, 화면 가운데로 굴려 잠깐 강조(.setting-flash)하고 칸의 입력 요소에 초점. 키가 없거나 칸을 못 찾으면 그 탭의
+    첫 제목에 tabindex="-1"로 초점 — 키보드·화면 낭독기 사용자가 body에 떨어지지 않게(홈 단계 품질 검토). 서버 진단이 가리키는 고급
+    칸(failure_diagnosis tab_action의 key)은 그 탭 모듈에 칸 표시가 있어야 옮겨 갈 수 있다."""
+    goto = _read("goto.js")
+    reveal = _fn_body(goto, "export function revealSetting(")
+    for needle in ("validKey(key)", '[data-setting~="${key}"]', 'el.closest("details")', "d.open = true", "el.getClientRects().length",
+                   'el.scrollIntoView({ block: "center" })', "flash(el)", "focusQuietly(", "el.querySelector(FOCUSABLE)"):
+        assert needle in reveal, f"goto.js revealSetting: {needle} 누락"
+    assert "/^[A-Z][A-Z0-9_]*$/" in _fn_body(goto, "function validKey("), "서버가 준 키는 모양을 본 뒤에 선택자에 넣는다"
+    assert ":not(:disabled)" in goto, "꺼진 칸(부모 fieldset이 꺼진 것 포함)에는 초점을 주지 않는다"
+    quiet = _fn_body(goto, "function focusQuietly(")
+    assert 'el.setAttribute("tabindex", "-1")' in quiet and "preventScroll: true" in quiet
+    assert '"setting-flash"' in _fn_body(goto, "function flash(") and "clearTimeout(flashTimers.get(el))" in goto
+    focus_tab = _fn_body(goto, "function focusTab(")
+    assert 'querySelectorAll("h2, h3")' in focus_tab and "focusQuietly(heading || section)" in focus_tab
+    go = _fn_body(goto, "export function goTab(")
+    assert "if (detail.handled && !(key && revealSetting(tab, key))) focusTab(tab);" in go
+    assert go.index('new CustomEvent("oma:go-tab"') < go.index("revealSetting(tab, key)"), "탭이 열리고 고급이 켜진 뒤에 옮긴다"
+    assert ".setting-flash" in _read_css("style.css")
+    src = _read_core(os.path.join("runtime", "failure_diagnosis.py"))
+    pairs = set(re.findall(r'tab_action\("([a-z]+)", "([A-Z][A-Z0-9_]*)"\)', src))
+    assert pairs, "failure_diagnosis.py에서 고급 칸 바로 가기를 못 찾음 — 정규식 확인"
+    marked = {(_tab_of_module(rel), key) for rel, groups in _setting_marks().items() for keys in groups for key in keys}
+    for tab, key in sorted(pairs):
+        assert (tab, key) in marked, f"진단 바로 가기 {tab}/{key}: 그 탭에 칸 표시(settingAttrs)가 없어 칸까지 옮겨 가지 못한다"
