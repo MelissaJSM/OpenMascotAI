@@ -106,13 +106,33 @@
       "ctx": ""
     },
     {
-      "ko": "'고급 설정 보기'를 켜고 대화 모델 탭에서 [합친 모델 만들기]를 누르거나 분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 '없음'으로 두어도 됩니다",
-      "en": "Turn on 'Show advanced', then on the Chat model tab click [Build merged model] or set the split mode to 'Layer split'. Setting the character style (LoRA) to 'None' also works",
+      "ko": "'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 '사용'에 체크한 그래픽카드가 NVIDIA인지, 그래픽카드 드라이버가 정상인지 확인하세요",
+      "en": "Turn on 'Show advanced' and check under 'Graphics card details' on the Chat model tab that the graphics cards ticked 'Use' are NVIDIA cards and that the graphics driver works",
       "ctx": ""
     },
     {
-      "ko": "'고급 설정 보기'를 켜고 대화 모델 탭에서 합친 모델의 [다시 만들기]를 누르거나 분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 '없음'으로 두어도 됩니다",
-      "en": "Turn on 'Show advanced', then on the Chat model tab click [Rebuild] for the merged model or set the split mode to 'Layer split'. Setting the character style (LoRA) to 'None' also works",
+      "ko": "'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 [합친 모델 만들기]를 누르거나 분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 '없음'으로 두어도 됩니다",
+      "en": "Turn on 'Show advanced', then under 'Graphics card details' on the Chat model tab click [Build merged model] or set the split mode to 'Layer split'. Setting the character style (LoRA) to 'None' also works",
+      "ctx": ""
+    },
+    {
+      "ko": "'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 분할 방식을 '레이어 분할'로 바꾸세요",
+      "en": "Turn on 'Show advanced' and set the split mode to 'Layer split' under 'Graphics card details' on the Chat model tab",
+      "ctx": ""
+    },
+    {
+      "ko": "'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 쓴다면 그 카드에서 합친 모델을 만들거나 캐릭터 말투(LoRA)를 '없음'으로 두세요",
+      "en": "Turn on 'Show advanced' and set the split mode to 'Layer split' under 'Graphics card details' on the Chat model tab. If you use a character style (LoRA), build a merged model in that card or set the character style (LoRA) to 'None'",
+      "ctx": ""
+    },
+    {
+      "ko": "'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 합친 모델의 [다시 만들기]를 누르거나 분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 '없음'으로 두어도 됩니다",
+      "en": "Turn on 'Show advanced', then under 'Graphics card details' on the Chat model tab click [Rebuild] for the merged model or set the split mode to 'Layer split'. Setting the character style (LoRA) to 'None' also works",
+      "ctx": ""
+    },
+    {
+      "ko": "'고급 설정 보기'를 켜고 대화 모델 탭의 '성능·메모리'에서 빠른 생성을 '아니오'로 바꾼 뒤 서버를 다시 켜 보세요",
+      "en": "Turn on 'Show advanced', set Fast generation to 'No' under 'Performance & memory' on the Chat model tab, then start the server again",
       "ctx": ""
     },
     {
@@ -441,8 +461,8 @@
       "ctx": ""
     },
     {
-      "ko": "CUDA에서 쓸 GPU를 찾지 못했습니다 — 대화 모델 탭 고급 설정의 그래픽카드 선택(GPU_INDEX)이 NVIDIA를 가리키는지 확인하거나 실행 백엔드를 Vulkan으로 바꾸세요",
-      "en": "CUDA found no usable GPU - check that the graphics card selection (GPU_INDEX) in the Chat model tab's advanced settings points to an NVIDIA card, or set the backend to Vulkan",
+      "ko": "CUDA에서 쓸 GPU를 찾지 못했습니다 — '고급 설정 보기'를 켜고 대화 모델 탭 '그래픽카드 세부'의 그래픽카드 선택(GPU_INDEX)이 NVIDIA를 가리키는지 확인하거나 실행 백엔드를 Vulkan으로 바꾸세요",
+      "en": "CUDA found no usable GPU - turn on 'Show advanced' and check that the graphics card selection (GPU_INDEX) under 'Graphics card details' on the Chat model tab points to an NVIDIA card, or set the Backend to Vulkan",
       "ctx": ""
     },
     {
@@ -531,8 +551,8 @@
       "ctx": ""
     },
     {
-      "ko": "GPU 레이어 수·컨텍스트 길이를 줄이거나 더 작은 양자화(Q4_K_M 등) 모델을 쓰세요 — 대화 모델 탭 고급 설정의 '성능·메모리'에서 바꿉니다. PC 메모리(RAM)가 모자랄 때도 같은 진단이 나올 수 있습니다",
-      "en": "Lower the GPU layer count or the context length, or use a smaller quantization (e.g. Q4_K_M) - change these under 'Performance & memory' in the Chat model tab's advanced settings. The same diagnosis can also appear when the PC itself is short of memory (RAM)",
+      "ko": "GPU 레이어 수·컨텍스트 길이를 줄이거나 더 작은 양자화(Q4_K_M 등) 모델을 쓰세요 — '고급 설정 보기'를 켜고 대화 모델 탭의 '성능·메모리'에서 바꿉니다. PC 메모리(RAM)가 모자랄 때도 같은 진단이 나올 수 있습니다",
+      "en": "Lower the GPU layer count or the context length, or use a smaller quantization (e.g. Q4_K_M) - turn on 'Show advanced' and change these under 'Performance & memory' on the Chat model tab. The same diagnosis can also appear when the PC itself is short of memory (RAM)",
       "ctx": ""
     },
     {
@@ -851,8 +871,8 @@
       "ctx": ""
     },
     {
-      "ko": "Vulkan GPU 초기화 실패 — 드라이버를 업데이트하고 대화 모델 탭 고급 설정의 그래픽카드 선택(GPU_INDEX)을 확인하세요",
-      "en": "Vulkan GPU initialization failed - update the driver and check the graphics card selection (GPU_INDEX) in the Chat model tab's advanced settings",
+      "ko": "Vulkan GPU 초기화 실패 — 드라이버를 업데이트하고 '고급 설정 보기'를 켜고 대화 모델 탭 '그래픽카드 세부'의 그래픽카드 선택(GPU_INDEX)을 확인하세요",
+      "en": "Vulkan GPU initialization failed - update the driver, then turn on 'Show advanced' and check the graphics card selection (GPU_INDEX) under 'Graphics card details' on the Chat model tab",
       "ctx": ""
     },
     {
@@ -1251,8 +1271,8 @@
       "ctx": ""
     },
     {
-      "ko": "llama.cpp 메타 백엔드 단정 실패(ggml-backend-meta.cpp GGML_ASSERT) — 텐서 병렬은 런타임 LoRA(--lora-scaled)를 처리하지 못합니다. 합친 모델(대화 모델 탭 → [합친 모델 만들기])을 쓰거나 분할 방식을 레이어로 바꾸세요",
-      "en": "llama.cpp meta-backend assertion failed (ggml-backend-meta.cpp GGML_ASSERT) - tensor parallel cannot handle a runtime LoRA (--lora-scaled). Use a merged model (Chat model tab → [Build merged model]) or switch the split mode to layer",
+      "ko": "llama.cpp 메타 백엔드 단정 실패(ggml-backend-meta.cpp GGML_ASSERT) — 텐서 병렬은 런타임 LoRA(--lora-scaled)를 처리하지 못합니다. 합친 모델('고급 설정 보기' → 대화 모델 탭 '그래픽카드 세부'의 [합친 모델 만들기])을 쓰거나 분할 방식을 레이어로 바꾸세요",
+      "en": "llama.cpp meta-backend assertion failed (ggml-backend-meta.cpp GGML_ASSERT) - tensor parallel cannot handle a runtime LoRA (--lora-scaled). Use a merged model ('Show advanced' → Chat model tab 'Graphics card details' → [Build merged model]) or switch the split mode to layer",
       "ctx": ""
     },
     {
@@ -1666,7 +1686,7 @@
       "ctx": ""
     },
     {
-      "ko": "· 캐릭터 이름과 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요",
+      "ko": "· 캐릭터 이름이나 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요",
       "en": "· The character name or concept is empty - fill it in on the Character tab",
       "ctx": ""
     },
@@ -2096,18 +2116,18 @@
       "ctx": ""
     },
     {
-      "ko": "그래픽카드 드라이버를 업데이트한 뒤 서버를 다시 켜 보세요. 계속되면 대화 모델 탭 고급 설정의 실행 백엔드를 바꿔 보세요",
-      "en": "Update the graphics driver, then start the server again. If it keeps happening, change the Backend in the Chat model tab's advanced settings",
+      "ko": "그래픽카드 드라이버를 업데이트한 뒤 서버를 다시 켜 보세요. 계속되면 '고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 실행 백엔드를 바꿔 보세요",
+      "en": "Update the graphics driver, then start the server again. If it keeps happening, turn on 'Show advanced' and change the Backend under 'Graphics card details' on the Chat model tab",
       "ctx": ""
     },
     {
-      "ko": "그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요. 계속되면 대화 모델 탭 고급 설정에서 고른 그래픽카드를 확인하세요",
-      "en": "Update the graphics driver to the latest version, then start the server again. If it keeps happening, check the graphics cards selected in the Chat model tab's advanced settings",
+      "ko": "그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요. 계속되면 '고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 '사용'에 체크한 그래픽카드를 확인하세요",
+      "en": "Update the graphics driver to the latest version, then start the server again. If it keeps happening, turn on 'Show advanced' and check which graphics cards are ticked 'Use' under 'Graphics card details' on the Chat model tab",
       "ctx": ""
     },
     {
-      "ko": "그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요. 당장 업데이트할 수 없으면 대화 모델 탭 고급 설정에서 실행 백엔드를 바꾸세요",
-      "en": "Update the graphics driver to the latest version, then start the server again. If you can't update now, change the Backend in the Chat model tab's advanced settings",
+      "ko": "그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요. 당장 업데이트할 수 없으면 '고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 실행 백엔드를 바꾸세요",
+      "en": "Update the graphics driver to the latest version, then start the server again. If you can't update now, turn on 'Show advanced' and change the Backend under 'Graphics card details' on the Chat model tab",
       "ctx": ""
     },
     {
@@ -2131,8 +2151,8 @@
       "ctx": ""
     },
     {
-      "ko": "그래픽카드 선택이 맞지 않아 대화 엔진을 켜지 못했습니다 — 대화 모델 탭 고급 설정의 그래픽카드 선택을 확인하세요",
-      "en": "The chat engine couldn't start because the graphics card selection doesn't fit - check the graphics card selection in the Chat model tab's advanced settings",
+      "ko": "그래픽카드 선택이 맞지 않아 대화 엔진을 켜지 못했습니다 — '고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 '사용'에 체크한 그래픽카드를 확인하세요",
+      "en": "The chat engine couldn't start because the graphics card selection doesn't fit - turn on 'Show advanced' and check which graphics cards are ticked 'Use' under 'Graphics card details' on the Chat model tab",
       "ctx": ""
     },
     {
@@ -2571,8 +2591,8 @@
       "ctx": ""
     },
     {
-      "ko": "다운로드 탭에서 대화 엔진을 다시 받으세요. 이미 받았다면 대화 모델 탭 고급 설정의 실행 백엔드를 '자동'으로 두세요",
-      "en": "Download the chat engine again in the Downloads tab. If you already have it, set the Backend to 'Auto' in the Chat model tab's advanced settings",
+      "ko": "다운로드 탭에서 대화 엔진을 다시 받으세요. 이미 받았다면 '고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 실행 백엔드를 '자동'으로 두세요",
+      "en": "Download the chat engine again in the Downloads tab. If you already have it, turn on 'Show advanced' and set the Backend to 'Auto' under 'Graphics card details' on the Chat model tab",
       "ctx": ""
     },
     {
@@ -2596,8 +2616,8 @@
       "ctx": ""
     },
     {
-      "ko": "다운로드 탭의 필수 파일에서 음성 인식 모델을 받으세요. 고급 설정에서 정확한 모델을 골랐다면 목소리·듣기 탭에서 그 모델을 받으세요. 음성 인식을 쓰지 않는다면 목소리·듣기 탭에서 끄세요",
-      "en": "Download the speech recognition model under Required files in the Downloads tab. If you chose the accurate model in the advanced settings, download it on the Voice & listening tab. If you don't use speech recognition, turn it off on the Voice & listening tab",
+      "ko": "다운로드 탭의 필수 파일에서 음성 인식 모델을 받으세요. 정확한 모델을 골랐다면 '고급 설정 보기'를 켜고 목소리·듣기 탭에서 그 모델을 받으세요. 음성 인식을 쓰지 않는다면 목소리·듣기 탭에서 끄세요",
+      "en": "Download the speech recognition model under Required files in the Downloads tab. If you chose the accurate model, turn on 'Show advanced' and download it on the Voice & listening tab. If you don't use speech recognition, turn it off on the Voice & listening tab",
       "ctx": ""
     },
     {
@@ -2771,26 +2791,6 @@
       "ctx": ""
     },
     {
-      "ko": "대화 모델 탭 고급 설정에서 분할 방식을 '레이어 분할'로 바꾸세요",
-      "en": "Set the split mode to 'Layer split' in the Chat model tab's advanced settings",
-      "ctx": ""
-    },
-    {
-      "ko": "대화 모델 탭 고급 설정에서 분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 쓴다면 합친 모델을 만들거나 '없음'으로 두세요",
-      "en": "Set the split mode to 'Layer split' in the Chat model tab's advanced settings. If you use a character style (LoRA), build a merged model or set it to 'None'",
-      "ctx": ""
-    },
-    {
-      "ko": "대화 모델 탭 고급 설정에서 빠른 생성 기능을 끈 뒤 서버를 다시 켜 보세요",
-      "en": "Turn off fast generation in the Chat model tab's advanced settings, then start the server again",
-      "ctx": ""
-    },
-    {
-      "ko": "대화 모델 탭에서 고른 그래픽카드가 NVIDIA인지, 그래픽카드 드라이버가 정상인지 확인하세요",
-      "en": "Check that the graphics card chosen on the Chat model tab is an NVIDIA card and that its driver works",
-      "ctx": ""
-    },
-    {
       "ko": "대화 모델 탭에서 대화 모델과 캐릭터 말투(LoRA)를 다시 고르고 [설정 적용]을 누른 뒤 서버를 다시 켜세요. 같은 모델이면 '자세히'에서 빠진 파일을 확인하세요",
       "en": "Choose the chat model and character style (LoRA) again on the Chat model tab, click [Apply settings], then start the server again. If it's the same model, open Details to see which file is missing",
       "ctx": ""
@@ -2801,13 +2801,13 @@
       "ctx": ""
     },
     {
-      "ko": "대화 모델 탭에서 캐릭터 말투(LoRA)를 '없음'으로 두고 고급 설정에서 바꾼 값을 기본값으로 되돌린 뒤 서버를 다시 켜 보세요",
-      "en": "On the Chat model tab, set the character style (LoRA) to 'None' and reset any advanced settings you changed, then start the server again",
+      "ko": "대화 모델 탭에서 캐릭터 말투(LoRA)를 '없음'으로 두고 서버를 다시 켜 보세요. 그래픽카드 여러 장을 텐서 병렬로 쓰고 있다면 '고급 설정 보기'를 켜고 '그래픽카드 세부'에서 분할 방식을 '레이어 분할'로 바꾸세요",
+      "en": "Set the character style (LoRA) to 'None' on the Chat model tab and start the server again. If you split the model across graphics cards with tensor parallel, turn on 'Show advanced' and set the split mode to 'Layer split' under 'Graphics card details'",
       "ctx": ""
     },
     {
-      "ko": "대화 모델 탭에서 캐릭터 말투(LoRA)를 '없음'으로 두고 서버를 다시 켜 보세요. 그래픽카드 여러 장을 텐서 병렬로 쓰고 있다면 고급 설정의 분할 방식을 '레이어 분할'로 바꾸세요",
-      "en": "Set the character style (LoRA) to 'None' on the Chat model tab and start the server again. If you split the model across graphics cards with tensor parallel, set the split mode to 'Layer split' in the advanced settings",
+      "ko": "대화 모델 탭에서 캐릭터 말투(LoRA)를 '없음'으로 두고, '고급 설정 보기'를 켜고 '성능·메모리'·'그래픽카드 세부'에서 바꾼 값을 기본값으로 되돌린 뒤 서버를 다시 켜 보세요",
+      "en": "On the Chat model tab, set the character style (LoRA) to 'None', then turn on 'Show advanced', reset anything you changed under 'Performance & memory' and 'Graphics card details', and start the server again",
       "ctx": ""
     },
     {
@@ -2866,13 +2866,13 @@
       "ctx": ""
     },
     {
-      "ko": "대화 모델을 불러오다 멈췄습니다 — 그래픽카드 메모리가 모자랄 수 있습니다. 더 작은 대화 모델을 골라 보세요",
-      "en": "The chat model stopped while loading - graphics memory may be too low. Try a smaller chat model",
+      "ko": "대화 모델을 불러오다 멈췄습니다 — '고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 실행 백엔드를 바꿔 보거나 더 작은 대화 모델을 골라 보세요",
+      "en": "The chat model stopped while loading - turn on 'Show advanced' and try another Backend under 'Graphics card details' on the Chat model tab, or choose a smaller chat model",
       "ctx": ""
     },
     {
-      "ko": "대화 모델을 불러오다 멈췄습니다 — 대화 모델 탭 고급 설정에서 실행 백엔드를 바꿔 보거나 더 작은 대화 모델을 골라 보세요",
-      "en": "The chat model stopped while loading - try another Backend in the Chat model tab's advanced settings, or choose a smaller chat model",
+      "ko": "대화 모델을 불러오다 멈췄습니다 — 그래픽카드 메모리가 모자랄 수 있습니다. 더 작은 대화 모델을 골라 보세요",
+      "en": "The chat model stopped while loading - graphics memory may be too low. Try a smaller chat model",
       "ctx": ""
     },
     {
@@ -2946,8 +2946,8 @@
       "ctx": ""
     },
     {
-      "ko": "대화 엔진을 준비하지 못했습니다 — 다운로드 탭에서 대화 엔진을 받으세요. 이미 받았다면 대화 모델 탭 고급 설정의 실행 백엔드를 '자동'으로 두세요",
-      "en": "The chat engine could not be prepared - download it in the Downloads tab. If you already have it, set the Backend to 'Auto' in the Chat model tab's advanced settings",
+      "ko": "대화 엔진을 준비하지 못했습니다 — 다운로드 탭에서 대화 엔진을 받으세요. 이미 받았다면 '고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 실행 백엔드를 '자동'으로 두세요",
+      "en": "The chat engine could not be prepared - download it in the Downloads tab. If you already have it, turn on 'Show advanced' and set the Backend to 'Auto' under 'Graphics card details' on the Chat model tab",
       "ctx": ""
     },
     {
@@ -3091,8 +3091,8 @@
       "ctx": ""
     },
     {
-      "ko": "드라이버가 CUDA 빌드보다 오래됐습니다 — 드라이버를 업데이트하거나 대화 모델 탭 고급 설정의 실행 백엔드를 Vulkan으로 바꾸세요",
-      "en": "The driver is older than the CUDA build - update it, or set the backend to Vulkan in the Chat model tab's advanced settings",
+      "ko": "드라이버가 CUDA 빌드보다 오래됐습니다 — 드라이버를 업데이트하거나 '고급 설정 보기'를 켜고 대화 모델 탭 '그래픽카드 세부'의 실행 백엔드를 Vulkan으로 바꾸세요",
+      "en": "The driver is older than the CUDA build - update it, or turn on 'Show advanced' and set the Backend to Vulkan under 'Graphics card details' on the Chat model tab",
       "ctx": ""
     },
     {
@@ -4882,8 +4882,13 @@
     },
     {
       "ko": "없음 (원래 말투)",
-      "en": "none (original style)",
+      "en": "None (original style)",
       "ctx": ""
+    },
+    {
+      "ko": "없음 (원래 말투)",
+      "en": "none (original style)",
+      "ctx": "홈 정보 줄"
     },
     {
       "ko": "여성",
@@ -5321,8 +5326,8 @@
       "ctx": "대화 이름 바꾸기"
     },
     {
-      "ko": "이름과 성격이 정해져 있습니다",
-      "en": "The name and personality are set",
+      "ko": "이름과 컨셉이 정해져 있습니다",
+      "en": "The name and concept are set",
       "ctx": ""
     },
     {
@@ -6426,8 +6431,8 @@
       "ctx": ""
     },
     {
-      "ko": "캐릭터 탭에서 이름과 성격을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)",
-      "en": "Set the name and personality on the Character tab, then click [Apply settings] (best done before you start the server)",
+      "ko": "캐릭터 탭에서 캐릭터 이름과 캐릭터 컨셉을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)",
+      "en": "Fill in the Character name and Character concept on the Character tab, then click [Apply settings] (best done before you start the server)",
       "ctx": ""
     },
     {

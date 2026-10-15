@@ -525,7 +525,7 @@ def test_merged_model_needed_keeps_the_reason_in_detail(status, needle, button):
     other = "[다시 만들기]" if button == "[합친 모델 만들기]" else "[합친 모델 만들기]"
     assert button in d.advice and other not in d.advice                     # 상태에 맞는 버튼 이름 하나만
     assert "캐릭터 말투(LoRA)를 '없음'" in d.advice and "'레이어 분할'" in d.advice
-    assert d.advice.startswith("'고급 설정 보기'를 켜고 대화 모델 탭에서") and "고급 설정의" not in d.advice
+    assert d.advice.startswith("'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서") and "고급 설정의" not in d.advice
     assert d.summary == fd.merged_model_needed("missing", "x", "y").summary
     assert "(LoRA)" in d.summary and "합친 모델" in d.summary and "없" not in d.summary
     assert d.summary.startswith("그래픽카드 여러 장이 함께 계산하는 방식(텐서 병렬)")    # 기술 이름은 쉬운 말 뒤 괄호 속에만
@@ -577,6 +577,40 @@ def test_texts_pointing_at_the_logs_tab_say_how_to_reach_it():
     assert {"unknown/detail", "python_exception/detail", "engine_aborted/detail"} <= set(pointing)   # 검사가 비지 않게
     for where, text in sorted(pointing.items()):
         assert "'고급 설정 보기'를 켜고 기록·진단 탭" in text, where
+
+
+def test_texts_pointing_at_the_chat_model_advanced_cards_say_how_to_reach_them():
+    """대화 모델 탭의 고급 칸은 '고급 설정 보기'를 켜야 보이는 카드 셋('성능·메모리'·'그래픽카드 세부'·'샘플링' —
+    Ui/web/js/tabs/llm.js)에 있고, 예전 '고급 설정' 접기 상자는 없어졌다(5a Task 1). 그 칸을 가리키는 문구는 원인·해결·기술 안내 어디에
+    있든 옛 접기 상자("고급 설정에서/의")를 말하지 않고 가는 길('고급 설정 보기'를 켜고)과 카드 이름으로 말한다. 이름을 댄 카드는 그
+    탭에 정말 있고, 해결이 카드 이름을 대면 바로 가기 칸(action의 key)도 그 카드 안에 있다(홈 최종 검토 후속)."""
+    llm = (REPO_DIR / "OpenMascotAI_Server" / "Ui" / "web" / "js" / "tabs" / "llm.js").read_text(encoding="utf-8")
+    cards = ("성능·메모리", "그래픽카드 세부", "샘플링")
+    heads = {card: llm.index(f'<h3>${{t("{card}")}}</h3>') for card in cards}   # 카드 제목 — 없으면 ValueError
+    perf = llm[heads["성능·메모리"]:heads["그래픽카드 세부"]]
+    gpu = llm[heads["그래픽카드 세부"]:heads["샘플링"]]
+    card_of_key = {"MTP_ENABLED": "성능·메모리", "BACKEND": "그래픽카드 세부", "GPU_INDEX": "그래픽카드 세부",
+                   "SPLIT_MODE": "그래픽카드 세부"}
+    assert "modelSelect.mtpHtml(" in perf, "빠른 생성(MTP_ENABLED)은 '성능·메모리' 카드"
+    for key in ("BACKEND", "GPU_INDEX", "SPLIT_MODE"):
+        assert f'settingAttrs("{key}"' in gpu, f"{key} 칸은 '그래픽카드 세부' 카드"
+    old_fold = re.compile(r"고급\s*설정(?!\s*보기)")
+    named = set()
+    for d in _every_diagnosis():
+        for field in ("summary", "advice", "detail"):
+            text = str(getattr(d, field))
+            assert not old_fold.search(text), f"{d.code}/{field}: 없어진 '고급 설정' 접기 상자를 가리킨다 — {text}"
+            if any(f"'{card}'" in text for card in cards):
+                named.add(f"{d.code}/{field}")
+                assert "'고급 설정 보기'를 켜고" in text or "'고급 설정 보기' →" in text, f"{d.code}/{field}: 가는 길이 없다 — {text}"
+        key = (d.action or {}).get("key")
+        advice_cards = [card for card in cards if f"'{card}'" in str(d.advice)]
+        if key and advice_cards:
+            assert card_of_key[key] in advice_cards, f"{d.code}: 바로 가기 칸 {key}는 '{card_of_key[key]}' 카드 — 해결은 {advice_cards}"
+    assert {"mtp_failed/advice", "out_of_memory/detail", "nvidia_driver_old/advice", "cuda_no_device/advice",
+            "split_unsupported/advice", "tensor_parallel_failed/advice", "engine_assert/advice", "cuda_error/advice",
+            "graphics_init_failed/advice", "engine_aborted/advice", "engine_unavailable/advice",
+            "merged_model_needed/advice"} <= named   # 검사가 비지 않게
 
 
 def test_speech_recognition_launch_advice_offers_turning_it_off():

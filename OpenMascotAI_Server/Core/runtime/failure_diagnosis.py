@@ -9,6 +9,10 @@
 # (evidence), 바로 가기(action), 규칙 이름(code)을 든다(스펙 2026-10-13 control-panel-ui §6-1). 문구는 ui_text라 웹이
 # 번역한다(to_payload의 *_i18n). summary·advice는 기본 화면 금지어 검사를 받는다(tests/manager/test_basic_view_copy.py)
 # — 명령·포트·설정 키·파일 이름·엔진 이름은 detail에만 쓴다. 로그에는 감독자가 원인·해결·자세히·근거를 모두 남긴다.
+# 대화 모델 탭의 고급 칸(실행 백엔드·'사용' 체크·분할 방식·빠른 생성 등)을 가리키는 문구는 가는 길과 카드 이름으로 말한다 —
+# "'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 …"(카드 제목 '성능·메모리'·'그래픽카드 세부'·'샘플링'은
+# Ui/web/js/tabs/llm.js — 예전 '고급 설정' 접기 상자는 없어졌다). 칸 이름은 그 탭의 이름표를 쓰되 기본 화면 금지어는 빼고("다중
+# GPU 분할 방식" → 분할 방식, "빠른 생성 (MTP)" → 빠른 생성) 바로 가기(action의 key)는 그 칸을 가리킨다.
 # Qt 무관 순수 모듈. classify_line·diagnose는 어떤 입력에도 예외를 던지지 않는 것이 계약이다 — 아래 '기동 진단' 공장
 # 함수는 감독자가 만든 온전한 입력(포트 번호·holders 목록·사유 문구)을 받는다고 보고 입력을 검사하지 않는다.
 # 부르는 곳: Core/manager/output_pipeline.py(classify_line — 출력 줄마다)·
@@ -113,7 +117,7 @@ _MTP_RULE = _Rule(
         r"spec(?:ulative)?\b.*(?:unsupported|not\s*supported|incompatib\w*|mismatch|fail\w*)",
         r"draft[- ]?model.*(?:incompatib\w*|mismatch|vocab|must\s*match)"),
     ui_text("대화 모델의 빠른 생성 기능을 켜지 못했습니다"),
-    ui_text("대화 모델 탭 고급 설정에서 빠른 생성 기능을 끈 뒤 서버를 다시 켜 보세요"),
+    ui_text("'고급 설정 보기'를 켜고 대화 모델 탭의 '성능·메모리'에서 빠른 생성을 '아니오'로 바꾼 뒤 서버를 다시 켜 보세요"),
     ui_text("MTP/speculative decoding 초기화 실패 — 모델이 MTP를 지원하지 않거나 MTP GGUF가 잘못됐습니다. "
             "MTP 사용을 끄거나 올바른 MTP GGUF를 지정하세요"),
     tab_action("llm", "MTP_ENABLED"),
@@ -172,8 +176,9 @@ _RULES = (
           _rx(r"out of memory", r"failed to allocate", r"erroroutofdevicememory", r"memoryerror"),
           ui_text("그래픽카드 메모리가 모자랍니다"),
           ui_text("더 작은 대화 모델을 고르거나 외부 서비스(API)로 바꾸세요"),
-          ui_text("GPU 레이어 수·컨텍스트 길이를 줄이거나 더 작은 양자화(Q4_K_M 등) 모델을 쓰세요 — 대화 모델 탭 고급 "
-                  "설정의 '성능·메모리'에서 바꿉니다. PC 메모리(RAM)가 모자랄 때도 같은 진단이 나올 수 있습니다"),
+          ui_text("GPU 레이어 수·컨텍스트 길이를 줄이거나 더 작은 양자화(Q4_K_M 등) 모델을 쓰세요 — "
+                  "'고급 설정 보기'를 켜고 대화 모델 탭의 '성능·메모리'에서 바꿉니다. PC 메모리(RAM)가 모자랄 때도 같은 진단이 "
+                  "나올 수 있습니다"),
           tab_action("llm")),
     # CUDA 백엔드(Task 9) 진단 규칙 — 스펙 2026-09-07 §5-4.
     # 반드시 위 GPU/메모리 부족 규칙 뒤에 둔다: "CUDA out of memory" 같은 줄은
@@ -189,23 +194,24 @@ _RULES = (
           _rx(r"cuda driver version is insufficient", r"cudaErrorInsufficientDriver",
               r"unsupported display driver"),
           ui_text("NVIDIA 그래픽카드 드라이버가 대화 엔진이 요구하는 것보다 오래됐습니다"),
-          ui_text("그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요. 당장 업데이트할 수 없으면 대화 "
-                  "모델 탭 고급 설정에서 실행 백엔드를 바꾸세요"),
-          ui_text("드라이버가 CUDA 빌드보다 오래됐습니다 — 드라이버를 업데이트하거나 대화 모델 탭 고급 설정의 실행 "
-                  "백엔드를 Vulkan으로 바꾸세요"),
+          ui_text("그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요. 당장 업데이트할 수 없으면 "
+                  "'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 실행 백엔드를 바꾸세요"),
+          ui_text("드라이버가 CUDA 빌드보다 오래됐습니다 — 드라이버를 업데이트하거나 '고급 설정 보기'를 켜고 대화 모델 탭 "
+                  "'그래픽카드 세부'의 실행 백엔드를 Vulkan으로 바꾸세요"),
           tab_action("llm", "BACKEND")),
     _Rule("cuda_no_device",
           _rx(r"no cuda-capable device is detected", r"cudaErrorNoDevice"),
           ui_text("대화 엔진 (NVIDIA 전용)이 쓸 그래픽카드를 찾지 못했습니다"),
-          ui_text("대화 모델 탭에서 고른 그래픽카드가 NVIDIA인지, 그래픽카드 드라이버가 정상인지 확인하세요"),
-          ui_text("CUDA에서 쓸 GPU를 찾지 못했습니다 — 대화 모델 탭 고급 설정의 그래픽카드 선택(GPU_INDEX)이 NVIDIA를 "
-                  "가리키는지 확인하거나 실행 백엔드를 Vulkan으로 바꾸세요"),
+          ui_text("'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 '사용'에 체크한 그래픽카드가 NVIDIA인지, "
+                  "그래픽카드 드라이버가 정상인지 확인하세요"),
+          ui_text("CUDA에서 쓸 GPU를 찾지 못했습니다 — '고급 설정 보기'를 켜고 대화 모델 탭 '그래픽카드 세부'의 그래픽카드 "
+                  "선택(GPU_INDEX)이 NVIDIA를 가리키는지 확인하거나 실행 백엔드를 Vulkan으로 바꾸세요"),
           tab_action("llm", "GPU_INDEX")),
     # 옛 row 분할의 split buffer — 서버는 2026-10-10부터 row를 넘기지 않지만(tensor로 대체) 옛 서버·수동 인자 대비로 남긴다.
     _Rule("split_unsupported",
           _rx(r"does not support split buffers"),
           ui_text("지금 설정으로는 대화 모델을 그래픽카드 여러 장에 이렇게 나눠 싣지 못합니다"),
-          ui_text("대화 모델 탭 고급 설정에서 분할 방식을 '레이어 분할'로 바꾸세요"),
+          ui_text("'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 분할 방식을 '레이어 분할'로 바꾸세요"),
           ui_text("현재 백엔드는 이 분할 방식(split buffer — 옛 row 분할)을 지원하지 않습니다 — 분할 방식을 레이어로 "
                   "바꾸세요"),
           tab_action("llm", "SPLIT_MODE")),
@@ -215,18 +221,19 @@ _RULES = (
     _Rule("tensor_parallel_failed",
           _rx(r"ggml-backend-meta\.cpp.*GGML_ASSERT", r"GGML_BACKEND_SPLIT_AXIS"),
           ui_text("그래픽카드 여러 장에 나눠 싣는 방식(텐서 병렬)이 지금 대화 모델과 설정을 처리하지 못했습니다"),
-          ui_text("대화 모델 탭 고급 설정에서 분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 쓴다면 합친 모델을 "
-                  "만들거나 '없음'으로 두세요"),
+          ui_text("'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 분할 방식을 '레이어 분할'로 바꾸세요. "
+                  "캐릭터 말투(LoRA)를 쓴다면 그 카드에서 합친 모델을 만들거나 캐릭터 말투(LoRA)를 '없음'으로 두세요"),
           ui_text("llama.cpp 메타 백엔드 단정 실패(ggml-backend-meta.cpp GGML_ASSERT) — 텐서 병렬은 런타임 LoRA"
-                  "(--lora-scaled)를 처리하지 못합니다. 합친 모델(대화 모델 탭 → [합친 모델 만들기])을 쓰거나 분할 방식을 "
-                  "레이어로 바꾸세요"),
+                  "(--lora-scaled)를 처리하지 못합니다. 합친 모델('고급 설정 보기' → 대화 모델 탭 '그래픽카드 세부'의 "
+                  "[합친 모델 만들기])을 쓰거나 분할 방식을 레이어로 바꾸세요"),
           tab_action("llm", "SPLIT_MODE")),
     # llama.cpp 내부 단정(GGML_ASSERT) — 레벨 접두사가 없는 한 줄이라 classify_line도 따로 잡는다(_LINE_ERROR_PATTERNS).
+    # 해결의 두 카드는 detail이 짚는 값(분할 방식·캐시 양자화·MTP)이 있는 곳이다 — '샘플링' 값은 엔진 단정과 무관하다.
     _Rule("engine_assert",
           _rx(r"GGML_ASSERT\(.*\) failed"),
           ui_text("대화 엔진이 내부 오류로 멈췄습니다"),
-          ui_text("대화 모델 탭에서 캐릭터 말투(LoRA)를 '없음'으로 두고 고급 설정에서 바꾼 값을 기본값으로 되돌린 뒤 "
-                  "서버를 다시 켜 보세요"),
+          ui_text("대화 모델 탭에서 캐릭터 말투(LoRA)를 '없음'으로 두고, '고급 설정 보기'를 켜고 '성능·메모리'·"
+                  "'그래픽카드 세부'에서 바꾼 값을 기본값으로 되돌린 뒤 서버를 다시 켜 보세요"),
           ui_text("llama.cpp 내부 단정 실패(GGML_ASSERT) — 근거 줄의 파일·조건을 확인하고 분할 방식·캐시 양자화·MTP·LoRA를 "
                   "기본값으로 되돌려 보세요"),
           tab_action("llm", "SPLIT_MODE")),
@@ -234,8 +241,8 @@ _RULES = (
     _Rule("cuda_error",
           _rx(r"\bCUDA error:"),
           ui_text("대화 엔진 (NVIDIA 전용)이 실행 중 오류로 멈췄습니다"),
-          ui_text("그래픽카드 드라이버를 업데이트한 뒤 서버를 다시 켜 보세요. 계속되면 대화 모델 탭 고급 설정의 실행 "
-                  "백엔드를 바꿔 보세요"),
+          ui_text("그래픽카드 드라이버를 업데이트한 뒤 서버를 다시 켜 보세요. 계속되면 '고급 설정 보기'를 켜고 대화 모델 "
+                  "탭의 '그래픽카드 세부'에서 실행 백엔드를 바꿔 보세요"),
           ui_text("CUDA 실행 오류 — 그래픽카드 메모리·드라이버 상태를 확인하고, 계속되면 분할 방식을 레이어로 바꾸거나 "
                   "실행 백엔드를 Vulkan으로 바꿔 보세요"),
           tab_action("llm", "BACKEND")),
@@ -250,10 +257,10 @@ _RULES = (
     _Rule("graphics_init_failed",
           _rx(r"vk::.*error", r"vulkan.*(failed|error|no device)", r"errorinitializationfailed"),
           ui_text("대화 엔진이 그래픽카드를 쓸 준비를 하지 못했습니다"),
-          ui_text("그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요. 계속되면 대화 모델 탭 고급 설정에서 "
-                  "고른 그래픽카드를 확인하세요"),
-          ui_text("Vulkan GPU 초기화 실패 — 드라이버를 업데이트하고 대화 모델 탭 고급 설정의 그래픽카드 선택"
-                  "(GPU_INDEX)을 확인하세요"),
+          ui_text("그래픽카드 드라이버를 최신으로 업데이트한 뒤 서버를 다시 켜 보세요. 계속되면 '고급 설정 보기'를 켜고 "
+                  "대화 모델 탭의 '그래픽카드 세부'에서 '사용'에 체크한 그래픽카드를 확인하세요"),
+          ui_text("Vulkan GPU 초기화 실패 — 드라이버를 업데이트하고 '고급 설정 보기'를 켜고 대화 모델 탭 '그래픽카드 세부'의 "
+                  "그래픽카드 선택(GPU_INDEX)을 확인하세요"),
           tab_action("llm", "GPU_INDEX")),
     _Rule("file_missing",
           _rx(r"filenotfounderror", r"no such file or directory", r"cannot find the file",
@@ -301,7 +308,7 @@ _EXIT_CODES = {
         "engine_aborted", (),
         ui_text("대화 엔진이 내부 오류로 강제 종료됐습니다"),
         ui_text("대화 모델 탭에서 캐릭터 말투(LoRA)를 '없음'으로 두고 서버를 다시 켜 보세요. 그래픽카드 여러 장을 텐서 "
-                "병렬로 쓰고 있다면 고급 설정의 분할 방식을 '레이어 분할'로 바꾸세요"),
+                "병렬로 쓰고 있다면 '고급 설정 보기'를 켜고 '그래픽카드 세부'에서 분할 방식을 '레이어 분할'로 바꾸세요"),
         ui_text("프로그램 내부 오류로 강제 종료됐습니다(abort: 단정 실패·CUDA 오류, 종료 코드 0xC0000409). "
                 "'고급 설정 보기'를 켜고 기록·진단 탭의 대화 모델 기록에서 GGML_ASSERT·CUDA error 줄을 확인하세요. 텐서 병렬이면 "
                 "분할 방식을 레이어로 바꿔 보세요"),
@@ -470,8 +477,8 @@ def engine_unavailable(cause) -> Diagnosis:
     """대화 엔진(llama-server) 바이너리·백엔드 준비 실패 — cause는 원인 원문(backend_select 사유·예외 문구)."""
     return Diagnosis(
         summary=ui_text("대화 엔진을 준비하지 못했습니다"),
-        advice=ui_text("다운로드 탭에서 대화 엔진을 다시 받으세요. 이미 받았다면 대화 모델 탭 고급 설정의 실행 백엔드를 "
-                       "'자동'으로 두세요"),
+        advice=ui_text("다운로드 탭에서 대화 엔진을 다시 받으세요. 이미 받았다면 '고급 설정 보기'를 켜고 대화 모델 탭의 "
+                       "'그래픽카드 세부'에서 실행 백엔드를 '자동'으로 두세요"),
         detail=ui_text("llama-server 바이너리 준비 실패 — {0}", cause),
         action=tab_action("library"), code="engine_unavailable")
 
@@ -497,11 +504,13 @@ def model_files_invalid(reason) -> Diagnosis:
 
 
 def asr_model_missing(path) -> Diagnosis:
-    """음성 인식 모델 파일(GGUF·mmproj)이 없다 — path는 찾던 모델 파일 경로."""
+    """음성 인식 모델 파일(GGUF·mmproj)이 없다 — path는 찾던 모델 파일 경로. 정확한 모델(1.7B)을 고르고 받는 곳은 목소리·듣기 탭의
+    고급 칸이라 가는 길('고급 설정 보기'를 켜고)을 말한다 — 카드 이름은 그 탭의 고급 카드가 생긴 뒤의 이름에 묶이지 않게 쓰지 않는다."""
     return Diagnosis(
         summary=ui_text("음성 인식 모델 파일이 없습니다"),
-        advice=ui_text("다운로드 탭의 필수 파일에서 음성 인식 모델을 받으세요. 고급 설정에서 정확한 모델을 골랐다면 "
-                       "목소리·듣기 탭에서 그 모델을 받으세요. 음성 인식을 쓰지 않는다면 목소리·듣기 탭에서 끄세요"),
+        advice=ui_text("다운로드 탭의 필수 파일에서 음성 인식 모델을 받으세요. 정확한 모델을 골랐다면 "
+                       "'고급 설정 보기'를 켜고 목소리·듣기 탭에서 그 모델을 받으세요. 음성 인식을 쓰지 않는다면 목소리·듣기 탭에서 "
+                       "끄세요"),
         detail=ui_text("음성인식 모델 파일 없음 — {0}", path),
         action=tab_action("library"), code="asr_model_missing")
 
@@ -510,9 +519,9 @@ def merged_model_needed(status: str, lora_name: str, merged_name: str) -> Diagno
     """텐서 병렬 + 캐릭터 말투(LoRA)인데 합친 모델이 없거나(missing) 지금 모델·LoRA와 다르거나(stale) 못 읽을 때(broken) —
     기동 전에 거부한다(supervisor_launch.LlmLaunchRefused, 사용자 결정 2026-10-10: 자동 폴백 없음).
     원인(summary)은 세 경우 모두 같고 쉬운 말이다(텐서 병렬은 '그래픽카드 여러 장이 함께 계산하는 방식' 뒤 괄호 속 이름으로만).
-    해결(advice)은 가는 길('고급 설정 보기'를 켜고 — 분할 방식 칸과 합친 모델 줄은 대화 모델 탭의 고급 칸이다)부터 말하고, 버튼 이름은
-    웹을 따른다 — 합친 모델이 없으면 [합친 모델 만들기], 이미 있으면 [다시 만들기](Ui/web/js/tabs/llm/model_select.js의 start 버튼).
-    없음·다름·손상 중 무엇인지와 기술 이름(런타임 LoRA·llama.cpp)은 기술 안내(detail — '▸ 자세히')에만 있다."""
+    해결(advice)은 가는 길('고급 설정 보기'를 켜고 — 분할 방식 칸과 합친 모델 줄은 대화 모델 탭 고급 카드 '그래픽카드 세부'에 있다)부터
+    말하고, 버튼 이름은 웹을 따른다 — 합친 모델이 없으면 [합친 모델 만들기], 이미 있으면 [다시 만들기](Ui/web/js/tabs/llm/model_select.js의
+    start 버튼). 없음·다름·손상 중 무엇인지와 기술 이름(런타임 LoRA·llama.cpp)은 기술 안내(detail — '▸ 자세히')에만 있다."""
     if status == "stale":
         detail = ui_text("텐서 병렬은 런타임 LoRA를 못 씁니다(llama.cpp 제약) — 합친 모델이 지금 모델·LoRA({0})와 "
                          "다릅니다", lora_name)
@@ -523,10 +532,10 @@ def merged_model_needed(status: str, lora_name: str, merged_name: str) -> Diagno
         detail = ui_text("텐서 병렬은 런타임 LoRA를 못 씁니다(llama.cpp 제약) — LoRA({0})를 합친 모델이 없습니다",
                          lora_name)
     if status in ("stale", "broken"):
-        advice = ui_text("'고급 설정 보기'를 켜고 대화 모델 탭에서 합친 모델의 [다시 만들기]를 누르거나 "
+        advice = ui_text("'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 합친 모델의 [다시 만들기]를 누르거나 "
                          "분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 '없음'으로 두어도 됩니다")
     else:
-        advice = ui_text("'고급 설정 보기'를 켜고 대화 모델 탭에서 [합친 모델 만들기]를 누르거나 "
+        advice = ui_text("'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 [합친 모델 만들기]를 누르거나 "
                          "분할 방식을 '레이어 분할'로 바꾸세요. 캐릭터 말투(LoRA)를 '없음'으로 두어도 됩니다")
     return Diagnosis(
         summary=ui_text("그래픽카드 여러 장이 함께 계산하는 방식(텐서 병렬)에서 캐릭터 말투(LoRA)를 쓰려면 합친 모델이 "

@@ -169,6 +169,10 @@ def test_wait_ready_exit_message_is_plain_and_keeps_the_backend_in_tech(monkeypa
     msg = exc_text(ei.value)
     assert isinstance(msg, UiText) and "실행 백엔드" in msg and "CUDA" not in msg
     assert ei.value.tech == "llama-server(CUDA 13.3) exit 1 (auto backend)"
+    # 실행 백엔드는 대화 모델 탭 고급 카드 '그래픽카드 세부'의 칸 — 없어진 '고급 설정' 접기 상자가 아니라 가는 길과 카드 이름으로
+    # 말한다(홈 최종 검토 후속 — 엔진 준비 실패 문구도 같다)
+    for text in (msg, concept_gen._ENGINE_UNAVAILABLE):
+        assert "'고급 설정 보기'를 켜고 대화 모델 탭의 '그래픽카드 세부'에서 실행 백엔드" in text and "고급 설정의" not in text
 
 
 def test_spawn_llama_uses_full_context_and_api_key(monkeypatch, tmp_path):

@@ -1239,8 +1239,10 @@ def test_getting_started_card_and_start_check():
     assert "await refreshSetup()" in start and "window.confirm(" in start
     assert start.index("window.confirm(") < start.index('"/api/server/start"')
     assert "(다운로드 탭)" in start
-    # 캐릭터 줄은 무엇이 비었는지 — 어디서 무엇을 할지(홈 마무리 — 괄호 속 탭 이름이 아니라 할 일까지)
-    assert 't("· 캐릭터 이름과 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")' in start and "(캐릭터 탭)" not in start
+    # 캐릭터 줄은 무엇이 비었는지 — 어디서 무엇을 할지(홈 마무리 — 괄호 속 탭 이름이 아니라 할 일까지). 준비 점검은 이름과 컨셉이 둘 다
+    # 있어야 통과라(readiness) 하나만 비어도 이 줄이 나온다 — '이나'(홈 최종 검토 후속)
+    assert 't("· 캐릭터 이름이나 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")' in start and "(캐릭터 탭)" not in start
+    assert '"character": {"ok": name and concept' in _read_core(os.path.join("manager", "readiness.py"))
     handler = mon[mon.index('getElementById("mon-startstop").addEventListener'):]
     handler = handler[:handler.index("});")]
     assert "startServer()" in handler and '"/api/server/stop"' in handler
@@ -1315,6 +1317,16 @@ def test_home_setup_card_focus_redraw_list_and_wording():
         assert needle in compute, f"computeSteps: {needle} 누락"
     for old in ("[기기 연결]", "하는 편이 편합니다", "(선택)", "서버가 켜졌습니다"):
         assert old not in card, f"setup_card.js에 옛 문구 {old!r}"
+    # ③은 준비 점검(readiness — 이름과 컨셉)과 같은 두 칸을 캐릭터 탭의 칸 이름 그대로 — '성격'은 컨셉을 만드는 재료라 말하지 않는다
+    # (홈 최종 검토 후속). [설정 적용]은 사이드바의 그 버튼(index.html #apply-btn)
+    for needle in ('t("이름과 컨셉이 정해져 있습니다")',
+                   't("캐릭터 탭에서 캐릭터 이름과 캐릭터 컨셉을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)")'):
+        assert needle in compute, f"computeSteps: {needle} 누락"
+    for old in ("이름과 성격을 정하고", "이름과 성격이 정해져"):
+        assert old not in card, f"③은 '성격'이 아니라 캐릭터 컨셉 — 준비 점검은 이름과 컨셉을 본다({old!r})"
+    character_tab = _read("tabs/character.js")
+    assert '<h3>${t("캐릭터 이름")}</h3>' in character_tab and '<h3>${t("캐릭터 컨셉")}</h3>' in character_tab, "캐릭터 탭의 칸 이름"
+    assert '<button id="apply-btn" class="accent">설정 적용</button>' in _index_html()
     assert 't("서버 시작", { ctx: "처음 설정 단계" })' in card, "⑤ 단계 이름은 문맥 키(같은 원문을 쓰는 다른 곳의 영어는 그대로)"
     assert 't("목소리 켜기")' in card, "④ 단계 이름 — '선택'은 칩에만"
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
@@ -1329,6 +1341,9 @@ def test_home_setup_card_focus_redraw_list_and_wording():
     assert "Downloads tab" in download_first and "Chat model tab" in download_first
     devices = en[("이 컴퓨터: OpenMascotAI를 실행하세요 · 다른 컴퓨터: 기기 연결 탭에서 접속을 허용하세요", "")]
     assert devices.endswith("on the Devices tab") and "[" not in devices, "탭 이름에는 대괄호를 쓰지 않는다(대괄호는 버튼 이름)"
+    character_step = en[("캐릭터 탭에서 캐릭터 이름과 캐릭터 컨셉을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)", "")]
+    for name in (en[("캐릭터 이름", "")], en[("캐릭터 컨셉", "")], f"[{en[('설정 적용', '')]}]"):
+        assert name in character_step, f"영어 ③도 캐릭터 탭의 칸 이름·단추 이름 그대로 — {name!r}"
 
 
 def test_llm_tab_basic_model_card_and_advanced_cards():
@@ -2580,6 +2595,10 @@ def test_home_status_card_crash_wording_reason_sentences_and_label():
             assert consts[name] in sources[maker], f"{makers[maker]}에 이유 템플릿 {consts[name]}이 없다 — status_card.js {name}도 함께"
     reason = _fn_body(card, "function renderReason(")
     assert 'fillMore("mon-llm-reason-more"' in reason and "reasonSentence(b)" in reason and "raw === sentence" in reason
+    # 키 미설정은 '▸ 자세히'를 두지 않는다 — 원문("API 키 미설정 — …")이 쉬운 문장과 같은 말이다. 키 거부·주소 없음·연결 실패 원문은
+    # 그대로 둔다(홈 최종 검토 후속)
+    assert "const detail = raw === sentence || (show && reasonTemplate(b) === REASON_KEY_MISSING) ? \"\" : raw;" in reason
+    assert reason.count("REASON_") == 1, "'▸ 자세히'를 빼는 경우는 키 미설정 하나뿐"
     assert 'moreHtml("mon-llm-reason-more")' in card and 'from "../../details.js"' in card
     shown = re.findall(r't\("([^"]+)"\)', sentence)
     assert len(shown) == 4, shown
@@ -2617,8 +2636,8 @@ def test_home_status_card_info_apps_and_resources():
     호출 횟수 — 공용 usage_summary.js, 홈이 보일 때만 조회). 2단계 최종 검토: 기본 보기에 그래픽카드 메모리·외부 서비스 요금이 없으면 배포 금지."""
     card = _read("tabs/monitoring/status_card.js")
     for needle in ('id="mon-info"', "export function renderInfo(", 't("대화 모델:")', 't("캐릭터 말투(LoRA):")', 't("처리:")',
-                   't("이 컴퓨터")', 't("외부 서비스 {0}", info.service)', 't("없음 (원래 말투)")', 't("고르지 않음")',
-                   "val.dataset.userText"):
+                   't("이 컴퓨터")', 't("외부 서비스 {0}", info.service)', 't("없음 (원래 말투)", { ctx: "홈 정보 줄" })',
+                   't("고르지 않음")', "val.dataset.userText"):
         assert needle in card, f"status_card.js: {needle} 누락"
     assert "innerHTML" not in _fn_body(card, "export function renderInfo(") + _fn_body(card, "function addItem(")
     res = _read("tabs/monitoring/resources.js")
@@ -2649,7 +2668,7 @@ def test_home_status_card_info_row_redraw_and_resource_wording():
     때만 '추정 금액' 안내, 호출 횟수면 단가를 넣는 길(단가 칸은 고급 칸 — 고급이 꺼져 있으면 "'고급 설정 보기'를 켜고"부터, 켜고 끌
     때마다 풍선만 다시 — 홈 마무리), 읽기 실패면 풍선 없이 줄에 다음 할 일. ④ 그래픽카드 줄은 조회 실패(목록이 비고 사유가 있음)면
     "읽지 못했습니다 — 그래픽 드라이버를 확인하세요"(막다른 글이 아니게 — 홈 마무리), 내장 그래픽은 이름 뒤 "(내장)"(gpu_util.gpuLabel과
-    같은 판정). ⑤ 영어 정보 줄 값은 소문자."""
+    같은 판정). ⑤ 영어 정보 줄 값은 소문자(같은 원문의 대화 모델 탭 드롭다운 항목과는 문맥 키로 따로 — 홈 최종 검토 후속)."""
     card = _read("tabs/monitoring/status_card.js")
     info = _fn_body(card, "export function renderInfo(")
     assert "let infoSig" in card and "JSON.stringify(items)" in info
@@ -2685,7 +2704,13 @@ def test_home_status_card_info_row_redraw_and_resource_wording():
         assert en.get(ko), f"en.json: '{ko}' 번역 없음"
     assert f"'{en['고급 설정 보기']}'" in en["금액을 보려면 '고급 설정 보기'를 켜고 대화 모델 탭에서 단가를 넣으세요"], "스위치 이름은 영어 화면 이름 그대로"
     assert "(" not in en["외부 서비스 {0}"], "영어도 바깥 괄호 없이"
-    assert en["없음 (원래 말투)"].startswith("none"), "정보 줄 값은 소문자로 시작('Character style (LoRA): none …')"
+    # 정보 줄 값은 줄 가운데라 소문자('Character style (LoRA): none …') — 같은 원문을 쓰는 대화 모델 탭 드롭다운 항목(model_select.js
+    # NONE_TEXT)은 첫 글자가 대문자다. 그래서 정보 줄은 문맥 키로 따로 옮긴다(홈 최종 검토 후속)
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en_ctx = {(e["ko"], e.get("ctx") or ""): e["en"] for e in json.load(f)["entries"]}
+    assert en_ctx[("없음 (원래 말투)", "홈 정보 줄")] == "none (original style)", "정보 줄 값은 소문자로 시작"
+    assert en_ctx[("없음 (원래 말투)", "")] == "None (original style)", "드롭다운 항목은 대문자로 시작"
+    assert 't("없음 (원래 말투)", { ctx: "홈 정보 줄" })' in info and 'const NONE_TEXT = "없음 (원래 말투)"' in _read("tabs/llm/model_select.js")
 
 
 def test_essential_plain_names_cover_the_registry():

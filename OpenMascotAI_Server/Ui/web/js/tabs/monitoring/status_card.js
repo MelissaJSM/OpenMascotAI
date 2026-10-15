@@ -20,7 +20,7 @@
 // 잠기거나 숨는 버튼이 포커스를 들고 있으면 먼저 카드 틀로 옮긴다(꺼지거나 숨은 버튼에서는 포커스가 body로 떨어진다). 메인이 내려가
 // 있으면 부품의 '문제 있음'(지난 기동의 흔적)은 꺼짐으로 그린다 — 원인은 '문제' 카드가 말한다. 외부 서비스 모드에서 대화 모델이
 // '문제 있음'이면 서버 이유 템플릿으로 고른 이 카드의 쉬운 문장 한 줄과 [대화 모델로 가기], 서버 원문은 '▸ 자세히'(js/details.js —
-// data-detail)에.
+// data-detail)에(키 미설정은 원문이 같은 말이라 '▸ 자세히'를 두지 않는다).
 // 카드 틀은 role=group·aria-labelledby(큰 문장) — '문제' 카드를 닫으면 포커스를 받는다(tabindex=-1).
 // 그리기만 한다 — 버튼 배선·서버 호출·준비 점검은 tabs/monitoring.js. 문구는 고정 목록뿐이고 textContent로 넣는다.
 // EN: Home status card — one headline with a coloured dot, the primary start/stop/retry button, restart while running and the
@@ -29,7 +29,7 @@
 //     error_hint or a diagnosis once the main process is gone ("stopped because of a problem" once this window saw it ready); the
 //     crash clean-up locks the main button for at most 15 s; a focused button that gets locked or hidden hands focus to the card
 //     first; an API-mode chat-model problem shows this card's plain sentence picked by the server's reason template (raw reason
-//     in a Details fold).
+//     in a Details fold, none for a missing key).
 // ──────────────────────────────────────────────────────────────────────────────
 import { plainState } from "../../service_state.js";
 import { fillMore, moreHtml } from "../../details.js";
@@ -255,7 +255,9 @@ function appsView(s, opts) {
 
 /** 대화 모델 문제 이유 줄 — 외부 서비스 모드에서 대화 모델이 '문제 있음'이고 서버가 이유(reason)를 줬을 때만 보인다. 보이는 줄은 쉬운
  *  문장(reasonSentence)이고, 서버 원문(번역된 reason — HTTP 번호·예외 원문일 수 있다)은 '▸ 자세히'에만 넣는다(쉬운 문장과 같으면 뺀다).
- *  로컬 모드의 reason(설정·자동 같은 백엔드 결정 사유)은 문제의 이유가 아니라 쓰지 않는다. 서버 문구는 textContent로만. */
+ *  키 미설정은 원문("API 키 미설정 — …")이 쉬운 문장과 같은 말이라 더할 것이 없어 '▸ 자세히'를 두지 않는다 — 키 거부(HTTP 번호)·주소
+ *  없음·연결 실패 원문은 그대로 둔다. 로컬 모드의 reason(설정·자동 같은 백엔드 결정 사유)은 문제의 이유가 아니라 쓰지 않는다. 서버 문구는
+ *  textContent로만. */
 function renderReason(s, opts) {
   const row = document.getElementById("mon-llm-reason");
   if (!row) return;
@@ -264,7 +266,7 @@ function renderReason(s, opts) {
   const sentence = show ? reasonSentence(b) : "";
   const raw = show ? tMsg(b, "reason") : "";
   setText(document.getElementById("mon-llm-reason-text"), sentence);
-  const detail = raw === sentence ? "" : raw;
+  const detail = raw === sentence || (show && reasonTemplate(b) === REASON_KEY_MISSING) ? "" : raw;
   if (detail !== shownReasonDetail) {
     shownReasonDetail = detail;
     fillMore("mon-llm-reason-more", detail ? [detail] : []);
@@ -272,11 +274,16 @@ function renderReason(s, opts) {
   row.hidden = !show;
 }
 
-/** 이유 → 이 카드의 쉬운 문장(번역됨) — 서버 이유 템플릿(reason_i18n.tpl, 없으면 원문)으로 고른다. 넷 다 같은 꼴(무엇이 문제인지 —
- *  어디서 무엇을 할지)이고 서버 문구는 그대로 쓰지 않는다(원문은 '▸ 자세히'). 키 미설정·키 거부·주소 없음 말고는(연결 실패·HTTP 오류·
- *  예외 원문) 연결하지 못했다는 문장. */
+/** 서버 이유 템플릿(reason_i18n.tpl — 번역 전 원문 틀, 없으면 원문 reason). 쉬운 문장을 고르고 '▸ 자세히'를 둘지 정하는 데만 쓴다. */
+function reasonTemplate(b) {
+  return (b.reason_i18n && b.reason_i18n.tpl) || b.reason;
+}
+
+/** 이유 → 이 카드의 쉬운 문장(번역됨) — 서버 이유 템플릿(reasonTemplate)으로 고른다. 넷 다 같은 꼴(무엇이 문제인지 — 어디서 무엇을
+ *  할지)이고 서버 문구는 그대로 쓰지 않는다(원문은 '▸ 자세히' — 키 미설정은 빼고). 키 미설정·키 거부·주소 없음 말고는(연결 실패·
+ *  HTTP 오류·예외 원문) 연결하지 못했다는 문장. */
 function reasonSentence(b) {
-  const tpl = (b.reason_i18n && b.reason_i18n.tpl) || b.reason;
+  const tpl = reasonTemplate(b);
   if (tpl === REASON_KEY_MISSING) return t("API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣으세요");
   if (tpl === REASON_KEY_REJECTED) return t("API 키가 거부됐습니다 — 대화 모델 탭에서 키를 확인하세요");
   if (tpl === REASON_NO_ADDRESS) return t("서비스 주소가 비어 있습니다 — 대화 모델 탭에서 주소를 넣으세요");
@@ -323,7 +330,9 @@ export function renderInfo(info) {
   }
   if (!api && info.lora !== null && info.lora !== undefined) {
     if (info.lora) items.push([t("캐릭터 말투(LoRA):"), info.lora, true]);
-    else items.push([t("캐릭터 말투(LoRA):"), t("없음 (원래 말투)"), false]);
+    // 정보 줄의 값 — 영어는 줄 가운데라 소문자("… (LoRA): none (original style)"). 같은 원문을 쓰는 대화 모델 탭 드롭다운 항목
+    // (llm/model_select.js NONE_TEXT — 영어 "None (original style)")과 따로 옮긴다
+    else items.push([t("캐릭터 말투(LoRA):"), t("없음 (원래 말투)", { ctx: "홈 정보 줄" }), false]);
   }
   items.push([t("처리:"), api ? (info.service ? t("외부 서비스 {0}", info.service) : t("외부 서비스")) : t("이 컴퓨터"), false]);
   const sig = JSON.stringify(items);
