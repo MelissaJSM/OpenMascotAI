@@ -5,7 +5,8 @@
 //   · 모델 드롭다운('대화 모델'): Models/LLM/ 바로 아래 폴더(+ 설정이 그 밖이면 "(외부)" 항목). 고를 수 없는 폴더는 비활성 —
 //     항목 이름에는 쉬운 말만, 서버 사유(코어·mmproj 파일 없음)는 그 항목의 풍선 도움말과 고급 화면 요약 줄의 '고를 수 없는 폴더'
 //     목록에(renderSummary). 목록이 비면 안내 항목 하나를 골라 둔다(비활성 항목뿐이면 브라우저가 아무것도 고르지 않아 빈 칸이 된다).
-//   · 캐릭터 말투(LoRA) 드롭다운: 선택한 폴더 안의 *lora*.gguf + "없음 (원래 말투)"(= 순정, LORA_PATH 빈 값). 두 드롭다운의 항목 글은
+//   · 캐릭터 말투(LoRA) 드롭다운: 선택한 폴더 안의 *lora*.gguf + "없음 (원래 말투)"(= 순정, LORA_PATH 빈 값). 다운로드 탭에서 받은
+//     파일은 캐릭터 이름, 직접 넣은 파일은 확장자를 뺀 이름(js/lora_names.js), 원래 파일 이름은 풍선 도움말. 두 드롭다운의 항목 글은
 //     폴더·파일 이름(사용자 데이터 — data-user-text, 기본 화면 글 검사에서 빠진다).
 //   · MTP 라디오('빠른 생성'): 폴더에 MTP GGUF가 없으면 비활성 + 아니오. 라디오 HTML(mtpHtml)은 llm.js가 고급 '성능·메모리' 카드에 둔다.
 //   · 요약 줄("코어: … · mmproj ✓ · MTP ✓"와 고를 수 없는 폴더·사유)은 고급 화면에만(data-level="advanced"). 합친 모델 줄(mergeHtml)은
@@ -35,6 +36,7 @@ import { appendLog } from "../logs.js";
 import * as dirty from "../../dirty.js";
 import { notify } from "../../notice.js";
 import { settingAttrs } from "../../levels.js";
+import { loraLabel } from "../../lora_names.js";
 import { t, tErr, tMsg } from "../../i18n.js";
 
 // 문구 상수는 원문(모듈 최상위는 표 로드 전에 평가된다) — 쓰는 곳에서 t(상수)
@@ -440,7 +442,12 @@ function renderLoraOptions(entry, keepLora) {
   const wanted = keepLora !== undefined ? keepLora : (sel.value || last.LORA_PATH);
   sel.textContent = "";
   sel.add(new Option(t(NONE_TEXT), ""));
-  for (const l of (entry && entry.loras) || []) sel.add(new Option(l.name, l.path));
+  for (const l of (entry && entry.loras) || []) {
+    // 받은 것은 캐릭터 이름, 직접 넣은 것은 확장자를 뺀 파일 이름(js/lora_names.js) — 원래 파일 이름은 풍선 도움말
+    const opt = new Option(loraLabel(l.path) || l.name, l.path);
+    opt.title = l.name;
+    sel.add(opt);
+  }
   // 이전 선택(또는 저장값)이 새 목록에 있으면 유지. 경로가 통째로 달라도(폴더 이동) 파일명이 같으면 같은 LoRA로 본다.
   /** 정규화 경로의 파일명 부분. */
   const base = (p) => normPath(p).split("\\").pop();

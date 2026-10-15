@@ -24,6 +24,7 @@ import { connect, on } from "./ws.js";
 import * as dirty from "./dirty.js";
 import * as docs from "./docs.js";
 import * as view from "./view.js";
+import { setLoraItems } from "./lora_names.js";
 import { notify } from "./notice.js";
 import { reloadPage, reloadState } from "./reload.js";
 import * as logs from "./tabs/logs.js";
@@ -630,6 +631,7 @@ async function boot() {
     showBootFailure(tErr(err), Boolean(err && err.network));
     return;
   }
+  setLoraItems(state.lora_items);   // 받은 캐릭터 말투(LoRA)의 캐릭터 이름(다운로드 등록부) — 탭이 그리기 전에(대화 모델 탭·홈 정보 줄)
   for (const [name, mod] of Object.entries(tabs)) {
     try {
       mod.init(state);                       // 탭 DOM 렌더 + WS 핸들러 등록

@@ -3114,3 +3114,23 @@ def test_goto_reveals_the_setting_field_and_moves_focus():
     marked = {(_tab_of_module(rel), key) for rel, groups in _setting_marks().items() for keys in groups for key in keys}
     for tab, key in sorted(pairs):
         assert (tab, key) in marked, f"진단 바로 가기 {tab}/{key}: 그 탭에 칸 표시(settingAttrs)가 없어 칸까지 옮겨 가지 못한다"
+
+
+def test_character_style_names_come_from_the_download_registry():
+    """캐릭터 말투(LoRA) 이름(스펙 2026-10-13 control-panel-ui §4-1·§8) — 다운로드 탭에서 받은 파일(등록부 규칙 이름 — /api/state.lora_items의
+    file)은 캐릭터 이름(character), 직접 넣은 파일은 확장자(.lora.gguf)를 뺀 파일 이름, 없음은 "없음 (원래 말투)". 원래 파일 이름은 풍선
+    도움말. 대화 모델 탭 드롭다운과 홈 정보 줄이 같은 도우미(js/lora_names.js)를 쓰고, main.js가 탭을 그리기 전에 등록부를 넘긴다."""
+    names = _read("lora_names.js")
+    for needle in ("export function setLoraItems(", "export function loraLabel(", "export function loraFileName(",
+                   "item.file.toLowerCase()", "item.character", "byFile.get(file.toLowerCase())",
+                   '.replace(/\\.lora\\.gguf$/i, "")'):
+        assert needle in names, f"lora_names.js: {needle} 누락"
+    assert "import " not in names, "lora_names.js는 아무것도 import하지 않는다"
+    main = _read("main.js")
+    boot = main[main.index("async function boot()"):]
+    assert 'import { setLoraItems } from "./lora_names.js";' in main
+    assert boot.index("setLoraItems(state.lora_items);") < boot.index("mod.init(state)"), "탭이 그리기 전에 넘긴다"
+    lora = _fn_body(_read("tabs/llm/model_select.js"), "function renderLoraOptions(")
+    assert "new Option(loraLabel(l.path) || l.name, l.path)" in lora and "opt.title = l.name;" in lora
+    mon = _read("tabs/monitoring.js")
+    assert "savedCfg.lora = loraLabel(c.LORA_PATH)" in mon and "function loraName(" not in mon, "홈 정보 줄도 같은 이름"

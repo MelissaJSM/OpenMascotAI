@@ -30,6 +30,7 @@ import { clientDisplayName, clientKindLabel, connectedAgoText } from "../client_
 import { fillMore, moreHtml } from "../details.js";
 import { essentialNames } from "../essentials.js";
 import { goLabel, goTab } from "../goto.js";
+import { loraLabel } from "../lora_names.js";
 import { notify } from "../notice.js";
 import { appendLog } from "./logs.js";
 import * as diagBundle from "./monitoring/diag_bundle.js";
@@ -371,13 +372,6 @@ async function loadPresets() {
   renderStatus();
 }
 
-/** 캐릭터 말투(LoRA) 파일 경로 → 표시 이름(파일 이름에서 .lora.gguf·.gguf를 뺀다). 비면 ""(없음). 다운로드 목록의 캐릭터 이름으로
- *  바꿔 보이는 것은 대화 모델 탭 단계(스펙 §4-1)에서 함께 한다. */
-function loraName(path) {
-  const file = String(path || "").split("\\").join("/").split("/").pop() || "";
-  return file.replace(/\.lora\.gguf$/i, "").replace(/\.gguf$/i, "");
-}
-
 // ── 저장된 설정(읽기만 한다) ─────────────────────────────────────────────────
 // 이 탭은 설정을 저장하지 않는다(collectConfig 없음) — 부팅 때 main.js가 applyConfig로 저장값을 주고, [설정 적용]이 성공하면 onSaved가
 // GET /api/config로 다시 읽는다(미적용 폼 변경은 들어가지 않는다 — 부품 줄은 서버가 실제로 쓰는 저장값을 따른다).
@@ -399,7 +393,7 @@ function rememberConfig(c) {
   const has = (k) => Object.prototype.hasOwnProperty.call(c, k);
   if (has("TTS_MODE")) savedCfg.voiceOn = Number(c.TTS_MODE) !== 0;
   if (has("ASR_ENABLED")) savedCfg.asrOn = flag(c.ASR_ENABLED);
-  if (has("LORA_PATH")) savedCfg.lora = loraName(c.LORA_PATH);
+  if (has("LORA_PATH")) savedCfg.lora = loraLabel(c.LORA_PATH);   // 받은 것은 캐릭터 이름, 직접 넣은 것은 확장자를 뺀 이름
   if (has("API_PRESET")) savedCfg.preset = String(c.API_PRESET || "");
 }
 
