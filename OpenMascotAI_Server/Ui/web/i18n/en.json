@@ -4536,6 +4536,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버가 꺼져 있습니다 — 홈에서 [시작]을 누르면 연결된 기기가 여기에 보입니다",
+      "en": "The server is off - press [Start] on Home and connected devices will show up here",
+      "ctx": ""
+    },
+    {
       "ko": "서버가 꺼져 있습니다 — 홈에서 [시작]을 누른 뒤 미리 들어 보세요",
       "en": "The server is off. Press [Start] on Home, then try the preview",
       "ctx": ""
@@ -5228,6 +5233,11 @@
     {
       "ko": "연결된 기기 없음",
       "en": "No devices connected",
+      "ctx": ""
+    },
+    {
+      "ko": "연결된 기기를 불러오지 못했습니다 — 잠시 뒤 다시 읽습니다",
+      "en": "Couldn't load the connected devices - trying again shortly",
       "ctx": ""
     },
     {

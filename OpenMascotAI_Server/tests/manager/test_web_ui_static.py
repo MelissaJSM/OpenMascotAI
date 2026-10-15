@@ -3795,3 +3795,21 @@ def test_devices_remote_card_addresses_and_access_code():
     assert "LAN_ADDRESSES" not in _read("tabs/monitoring/diag_copy.js"), "주소·어댑터 이름은 진단 정보 복사에 싣지 않는다"
     css = _read_css("style.css")
     assert ".dev-usual" in css and "#mon-token-create[aria-disabled" not in css, "바쁜 모양은 공용 .is-busy(버튼마다 규칙을 두지 않는다)"
+
+
+def test_devices_connected_list_states_and_local_mark():
+    """'연결된 기기' 카드(스펙 2026-10-13 control-panel-ui §4-4) — 기기 이름(기기가 보낸 글 — data-user-text)·"(이 컴퓨터)"(우리 글 — 기본 화면 글
+    검사에 들어가게 이름 칸 밖)·종류(PC·안경)·접속 시각. 서버가 꺼져 있으면 그 사실과 할 일 한 줄, 첫 응답 전에 읽지 못하면 "불러오지 못했습니다"
+    한 줄(2단계 마무리 뒤 남은 것 — 제목만 남던 문제). 안내 줄도 서명이 같으면 다시 쓰지 않는다(5초마다 불린다)."""
+    dev = _read("tabs/devices.js")
+    ref = _fn_body(dev, "async function refreshClients(")
+    assert 'if (seq === refreshSeq && !listSig) renderNote(t("연결된 기기를 불러오지 못했습니다 — 잠시 뒤 다시 읽습니다"));' in ref
+    assert 't("서버가 꺼져 있습니다 — 홈에서 [시작]을 누르면 연결된 기기가 여기에 보입니다")' in ref
+    assert ref.index("seq !== refreshSeq") < ref.index("!data.running"), "늦게 온 옛 응답은 안내 줄도 바꾸지 않는다"
+    note = _fn_body(dev, "function renderNote(")
+    assert "if (sig === listSig) return;" in note and "note.textContent = text;" in note
+    rc = _fn_body(dev, "function renderClients(")
+    assert "clientBaseName(c)" in rc and 't("이 컴퓨터")' in rc and "name.dataset.userText" in rc
+    assert "here.dataset" not in rc, "'(이 컴퓨터)'는 우리 글 — 이름 칸(data-user-text) 밖"
+    cl = _read("client_list.js")
+    assert "export function clientBaseName(" in cl and "clientBaseName(c)" in _fn_body(cl, "export function clientDisplayName(")
