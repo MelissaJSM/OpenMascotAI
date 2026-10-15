@@ -511,7 +511,7 @@ def test_phase4_concept_api_mode_ui_contract():
     assert 'api: "외부 API 호출 중…"' in ch
     # 저장 위치 안내는 실제 버튼 위치대로(보고서 U13) — "상단 '적용'"은 없는 버튼이었다
     assert "상단 '적용'" not in ch and "'적용'으로 저장" not in ch
-    assert "생성 결과를 검토·수정한 뒤 왼쪽 아래 [설정 적용]으로 저장하세요" in ch
+    assert "직접 고치거나 위 [컨셉 만들기]로 새로 만든 뒤 왼쪽 아래 [설정 적용]으로 저장합니다." in ch   # '캐릭터 컨셉' 카드 아래 한 줄(5c)
     assert "완료 — 컨셉을 확인하고 왼쪽 아래 [설정 적용]으로 저장하세요" in ch
     assert "클라이언트에서 이관됨" not in ch
 
@@ -1387,7 +1387,9 @@ def test_home_setup_card_focus_redraw_list_and_wording():
     for old in ("이름과 성격을 정하고", "이름과 성격이 정해져"):
         assert old not in card, f"③은 '성격'이 아니라 캐릭터 컨셉 — 준비 점검은 이름과 컨셉을 본다({old!r})"
     character_tab = _read("tabs/character.js")
-    assert '<h3>${t("캐릭터 이름")}</h3>' in character_tab and '<h3>${t("캐릭터 컨셉")}</h3>' in character_tab, "캐릭터 탭의 칸 이름"
+    # 캐릭터 탭의 칸 이름 — '이름' 카드의 '캐릭터 이름' 칸, '캐릭터 컨셉 — 대화에 실제로 쓰이는 설명 글' 카드(탭별 기본 화면 5c)
+    assert '<label for="ch-name" style="min-width:160px">${t("캐릭터 이름")}</label>' in character_tab, "캐릭터 탭의 칸 이름"
+    assert '<h3>${t("캐릭터 컨셉")}<span class="muted">' in character_tab, "캐릭터 탭의 칸 이름"
     assert '<button id="apply-btn" class="accent">설정 적용</button>' in _index_html()
     assert 't("서버 시작", { ctx: "처음 설정 단계" })' in card, "⑤ 단계 이름은 문맥 키(같은 원문을 쓰는 다른 곳의 영어는 그대로)"
     assert 't("목소리 켜기")' in card, "④ 단계 이름 — '선택'은 칩에만"
@@ -1780,17 +1782,18 @@ def test_user_path_mask_hides_names_in_real_diagnosis_lines():
 
 # ── W3: S4·S7·S8 서버 기능 화면 ───────────────────────────────────────────────
 def test_w3_apply_button_tells_a_restart_from_an_immediate_apply():
-    """F17: [설정 적용] 둘째 줄 — 바뀐 키가 전부 관리 패널 전용(GET /api/config의 panel_only_keys)이면 "변경 있음 (바로 적용)",
+    """F17: [설정 적용] 둘째 줄 — 바뀐 키가 전부 관리 패널 전용(GET /api/config의 panel_only_keys)이면 "변경 있음 (재시작 없음)",
     아니면 실행 중일 때 "변경 있음 (재시작)". 재시작 확인창은 재시작이 필요해 보일 때만 미리 묻고(W2의 "무조건" 정정), 관리
     전용만 바뀐 것 같으면 묻지 않고 ?defer_restart=1로 저장한 뒤 서버가 그래도 재시작을 요구하면(restart_deferred) 그때 묻는다.
-    관리 전용 값만 저장했으면 "다음 서버 시작 시 반영"이라 하지 않는다. 관리 전용 칸 묶음에는 "바로 적용" 배지."""
+    관리 전용 값만 저장했으면 "다음 서버 시작 시 반영"이라 하지 않는다. 관리 전용 칸 묶음에는 '재시작 없음' 표시(공통 설계 §6-1 —
+    예전 이름 '바로 적용'은 '바로 저장'과 헷갈렸다. 탭별 기본 화면 5c)."""
     dirty_src = _read("dirty.js")
     for needle in ("export function changedKeys()", "export function onKeysChange(", "keyBaseline"):
         assert needle in dirty_src, f"dirty.js: {needle} 누락"
     main = _read("main.js")
     for needle in ("panel_only_keys", "dirty.changedKeys()", "dirty.onKeysChange(updateApplyButton)",
-                   't("변경 있음 (바로 적용)")', "defer_restart=1", "result.restart_deferred", '"/api/server/restart"',
-                   't("설정 저장됨 — 바로 적용됐습니다")'):
+                   't("변경 있음 (재시작 없음)")', "defer_restart=1", "result.restart_deferred", '"/api/server/restart"',
+                   't("설정 저장됨 — 재시작 없이 반영됐습니다")'):
         assert needle in main, f"main.js: {needle} 누락"
     likely = _fn_body(main, "function restartLikely(")
     assert "panelOnlyKeys.has(" in likely and "!keys.length" in likely, "바뀐 키가 없으면(서버가 예전처럼 재시작) 재시작으로 본다"
@@ -1806,7 +1809,8 @@ def test_w3_apply_button_tells_a_restart_from_an_immediate_apply():
     offer = _fn_body(main, "async function offerRestart(")
     assert offer.index("window.confirm(") < offer.index('"/api/server/restart"')
     badge = _fn_body(main, "function markPanelOnlyFields(")
-    assert "[data-apply-keys]" in badge and "keys.every((k) => panelOnlyKeys.has(k))" in badge and 't("바로 적용")' in badge
+    assert "[data-apply-keys]" in badge and "keys.every((k) => panelOnlyKeys.has(k))" in badge and 't("재시작 없음")' in badge
+    assert "바로 적용" not in "".join(_t_literals(main)), "예전 이름 '바로 적용'이 [설정 적용] 둘째 줄·결과 줄·표시에 남았다"
     assert 'data-apply-keys="CHARACTER_PROFILE"' in _read("tabs/character.js")
     assert 'data-apply-keys="API_PRICE_INPUT API_PRICE_OUTPUT API_PRICE_CACHE"' in _read("tabs/llm/api_view.js")
     assert ".apply-badge" in _read_css("style.css")
@@ -1977,7 +1981,8 @@ def test_w3_character_profiles_save_load_and_delete():
     delete = _fn_body(pf, "async function deleteProfile(")
     assert delete.index("window.confirm(") < delete.index("api.del(")
     ch = _read("tabs/character.js")
-    assert "profiles.cardHtml()" in ch and ch.index("profiles.cardHtml()") < ch.index('t("사용자 정보")'), "탭 맨 위"
+    # 탭 맨 아래(스펙 2026-10-13 control-panel-ui §4-5 — 예전에는 맨 위) — '캐릭터 컨셉' 카드 뒤
+    assert "profiles.cardHtml()" in ch and ch.index("profiles.cardHtml()") > ch.index('id="ch-concept-card"'), "탭 맨 아래"
 
 
 def test_w3_tts_preview_plays_one_at_a_time_and_speaks_plainly():
@@ -3957,3 +3962,56 @@ def test_devices_connected_list_states_and_local_mark():
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
         ctx = {(e["ko"], e.get("ctx") or ""): e["en"] for e in json.load(f)["entries"]}
     assert ctx[("이 컴퓨터", "기기 이름")] == "This computer" and ctx[("이 컴퓨터", "")] == "this computer"
+
+
+
+# ── 탭별 기본 화면 5c(캐릭터·기억 — 스펙 2026-10-13 control-panel-ui §4-5·§4-6) ─────────────────────────────────────────
+def _template(src, start):
+    """탭 템플릿 조각 — start가 든 자리부터 템플릿 글을 닫는 "`;"까지."""
+    i = src.index(start)
+    return src[i:src.index("`;", i)]
+
+
+def test_character_tab_cards_follow_the_spec():
+    """캐릭터 탭(스펙 2026-10-13 control-panel-ui §4-5) — 위에서부터 '이름' 카드(내 이름·캐릭터 이름, 내 성별·생년월일은 '▸ 더 알려 주기'),
+    '컨셉 재료' 카드(관리 패널만 읽는 재료라 '재시작 없음' 표시 — 제목의 data-apply-keys, 안내 한 줄, 성격·말투·나와의 관계·호칭·하지 말 것과
+    나머지는 '▸ 더 자세히 적기', [컨셉 만들기]), '캐릭터 컨셉 — 대화에 실제로 쓰이는 설명 글' 카드(글 상자·[이전 글로 되돌리기]), 맨 아래
+    '저장해 둔 캐릭터(프로필)'. 접기는 공용 모양(details.fold — 펼침 삼각형의 대체 글이 ""), 칸 표시는 levels.js settingAttrs."""
+    ch = _read("tabs/character.js")
+    tpl = _template(ch, 'document.getElementById("tab-character").innerHTML')
+    order = [tpl.index(n) for n in ('id="ch-name-card"', 'id="ch-material-card"', 'id="ch-concept-card"', "profiles.cardHtml()")]
+    assert order == sorted(order), "카드 순서: 이름 → 컨셉 재료 → 캐릭터 컨셉 → 저장해 둔 캐릭터(맨 아래)"
+    assert tpl.count("<div") == tpl.count("</div>"), "템플릿의 div 열기·닫기 수가 같다(예전에는 닫는 태그가 하나 남았다)"
+    names = tpl[tpl.index('id="ch-name-card"'):tpl.index('id="ch-material-card"')]
+    for needle in ('t("이름", { ctx: "캐릭터 탭 카드" })', 'userRowHtml("USER_NAME")', 'settingAttrs("CHARACTER_NAME")',
+                   '<details class="fold" id="ch-user-more"><summary>${t("더 알려 주기")}</summary>', "USER_MORE.map(userRowHtml)"):
+        assert needle in names, f"'이름' 카드: {needle} 누락"
+    assert names.index('userRowHtml("USER_NAME")') < names.index('settingAttrs("CHARACTER_NAME")') < names.index('id="ch-user-more"')
+    material = tpl[tpl.index('id="ch-material-card"'):tpl.index('id="ch-concept-card"')]
+    for needle in ('<h3 data-apply-keys="CHARACTER_PROFILE">${t("컨셉 재료")}</h3>', 'settingAttrs("CHARACTER_PROFILE")',
+                   "t(\"이 카드의 칸은 컨셉 글을 만드는 재료입니다. 대화에는 바로 아래 '캐릭터 컨셉' 글이 쓰입니다. 빈 칸은 빼고 만듭니다.\")",
+                   "MATERIAL_BASIC.map(materialRowHtml)", '<details class="fold" id="ch-material-more"><summary>${t("더 자세히 적기")}</summary>',
+                   "MATERIAL_MORE.map(materialRowHtml)", '<button id="ch-generate" class="accent">${t("컨셉 만들기")}</button>'):
+        assert needle in material, f"'컨셉 재료' 카드: {needle} 누락"
+    concept = tpl[tpl.index('id="ch-concept-card"'):tpl.index("profiles.cardHtml()")]
+    for needle in ('<h3>${t("캐릭터 컨셉")}<span class="muted"> — ${t("대화에 실제로 쓰이는 설명 글")}</span></h3>',
+                   '<button id="ch-concept-undo" hidden>${t("이전 글로 되돌리기")}</button>', 'settingAttrs("CHARACTER_CONCEPT")',
+                   '<textarea id="ch-concept"'):
+        assert needle in concept, f"'캐릭터 컨셉' 카드: {needle} 누락"
+    # 칸 정의 — 보이는 칸·접기 안 칸은 스펙 순서, 이름은 새 이름(설정 키·재료 키는 그대로 — 저장 형식은 바뀌지 않는다)
+    assert 'const USER_MORE = ["USER_GENDER", "USER_BIRTH"];' in ch
+    assert 'const MATERIAL_BASIC = ["traits", "speech", "relation", "taboo"];' in ch
+    assert 'const MATERIAL_MORE = ["gender", "birth", "first_person", "job", "likes", "dislikes"];' in ch
+    labels = dict(re.findall(r'key: "(\w+)",(?: id: "[\w-]+",)? label: "([^"]+)"', ch))
+    assert (labels["USER_NAME"], labels["USER_GENDER"], labels["USER_BIRTH"]) == ("내 이름", "내 성별", "내 생년월일")
+    assert (labels["traits"], labels["relation"], labels["taboo"]) == ("성격", "나와의 관계·호칭", "하지 말 것")
+    assert 'rowHtml(f, "ch-", settingAttrs(f.key))' in _fn_body(ch, "function userRowHtml(")
+    for old in ("사용자 정보", "캐릭터 정보", "금지사항", "사용자와의 관계·호칭", "성격·특성", "사용자 이름", 't("컨셉 생성")',
+                "원하시는 캐릭터의 이름"):
+        assert old not in ch, f"character.js에 옛 이름 {old!r}"
+    css = _read_css("style.css")
+    assert "details.fold > .row { margin-top: 8px; }" in css, "접기 안 칸 줄 간격"
+    assert '<div class="row" id="ch-generate-row">' in material and "#ch-generate-row { margin-top: 12px; }" in css, \
+        "[컨셉 만들기] 줄은 위 접기와 띄운다"
+    assert 'placeholder: "캐릭터가 나를 부를 이름"' in ch, "'내 이름' 칸 안내 글"
+    assert 'f.placeholder ? ` placeholder="${t(f.placeholder)}"` : ""' in _fn_body(ch, "function inputHtml(")

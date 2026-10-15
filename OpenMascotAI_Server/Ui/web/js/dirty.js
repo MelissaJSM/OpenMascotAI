@@ -10,7 +10,7 @@
 //   · 탭별 판정(보고서 U18) — main.js가 trackTabs()로 탭별 수집 함수를 넣으면 탭마다 기준선을 따로 두고,
 //     기준선과 다른 탭 이름 목록을 onTabsChange 구독자(탭 버튼 점·적용 버튼 툴팁)에 알린다. 전체 판정 규칙은 그대로다.
 //   · 키별 판정(보고서 F17) — 같은 수집 결과를 키마다 기준선과 비교해 바뀐 설정 키 목록(changedKeys)을 두고, 목록이 바뀌면
-//     onKeysChange 구독자에 알린다. main.js가 [설정 적용] 둘째 줄의 "재시작 / 바로 적용"을, 캐릭터 탭이 프로필 저장 전
+//     onKeysChange 구독자에 알린다. main.js가 [설정 적용] 둘째 줄의 "재시작 / 재시작 없음"을, 캐릭터 탭이 프로필 저장 전
 //     미적용 안내를 이것으로 가린다. 수집은 판정마다 한 번이다(전체 문자열은 키별 문자열을 이어 만든다).
 //   · 탭 모듈을 import하지 않는다 — 수집 함수는 main.js가 install()로 넣는다. ws.js처럼
 //     어디서든 import할 수 있어야 하기 때문(model_select가 보류 적용 뒤 rebase()를 부른다).
@@ -185,5 +185,5 @@ export function onChange(fn) { listeners.add(fn); }
 /** 바뀐 탭 목록 구독 — 목록이 달라질 때만 fn(이름 배열). main.js가 탭 버튼 점·적용 버튼 툴팁을 건다. */
 export function onTabsChange(fn) { tabListeners.add(fn); }
 
-/** 바뀐 설정 키 목록 구독 — 목록이 달라질 때만 fn(키 배열). main.js가 [설정 적용] 둘째 줄(재시작 / 바로 적용)을 건다. */
+/** 바뀐 설정 키 목록 구독 — 목록이 달라질 때만 fn(키 배열). main.js가 [설정 적용] 둘째 줄(재시작 / 재시작 없음)을 건다. */
 export function onKeysChange(fn) { keyListeners.add(fn); }

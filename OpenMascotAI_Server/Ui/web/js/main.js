@@ -6,9 +6,10 @@
 // 설정 적용 결과와 새로 읽은 뒤의 안내는 사이드바 결과 알림(notice.js, 보고서 U1)으로도 보인다. 탭 모듈은 main.js를
 // import하지 않는다(의존은 한 방향).
 // 재시작이 필요 없는 설정(보고서 F17): GET /api/config의 panel_only_keys로 바뀐 키(dirty.changedKeys)가 전부 관리 패널
-// 전용이면 [설정 적용] 둘째 줄을 "변경 있음 (바로 적용)"으로 보이고 재시작을 묻지 않는다 — 그때는 ?defer_restart=1로 저장해
+// 전용이면 [설정 적용] 둘째 줄을 "변경 있음 (재시작 없음)"으로 보이고 재시작을 묻지 않는다 — 그때는 ?defer_restart=1로 저장해
 // 서버가 그래도 재시작을 요구하면(기동 시점 설정과 다른 키 등, restart_deferred) 저장 뒤에 묻는다. 관리 전용 칸 묶음
-// (탭이 data-apply-keys로 표시)에는 "바로 적용" 배지를 단다.
+// (탭이 data-apply-keys로 표시)에는 '재시작 없음' 표시를 단다(공통 설계 2026-10-13 user-centered-ui §6-1 — 예전 이름 '바로 적용'은
+// [설정 적용] 없이 바로 저장되는 칸의 '바로 저장'과 헷갈렸다).
 // EN: Entry module of the web admin panel — boots every tab module (init/applyConfig), wires the
 //     sidebar tab switch, the Apply button (number-field check, then PUT /api/config with dirty highlight and
 //     restart confirm), per-tab dirty dots and "discard changes", the local↔API provider-mode request from the
@@ -278,7 +279,7 @@ window.addEventListener("oma:set-provider-mode", async (e) => {
 /**
  * 설정 적용 버튼의 라벨·둘째 줄·disabled·dirty 강조·툴팁(바뀐 탭)과 변경 취소 버튼 표시를 현재 상태
  * (applying·overall·dirty·바뀐 키·running)에서 다시 그린다. dirty 전환·바뀐 키·탭 목록 변경·WS status·적용 전후에 부른다.
- * 우선순위: 저장 중 > 재시작 중 > 변경 있음. 둘째 줄은 관리 전용 값만 바뀌었으면 "(바로 적용)", 아니면 실행 중일 때 "(재시작)".
+ * 우선순위: 저장 중 > 재시작 중 > 변경 있음. 둘째 줄은 관리 전용 값만 바뀌었으면 "(재시작 없음)", 아니면 실행 중일 때 "(재시작)".
  */
 function updateApplyButton() {
   const btn = document.getElementById("apply-btn");
@@ -289,7 +290,7 @@ function updateApplyButton() {
   let disabled = false;
   if (applying) { label = t("저장 중…"); disabled = true; }
   else if (overall === "restarting") { label = t("재시작 중…"); disabled = true; }
-  else if (isDirty && !restartLikely()) sub = t("변경 있음 (바로 적용)");
+  else if (isDirty && !restartLikely()) sub = t("변경 있음 (재시작 없음)");
   else if (isDirty) sub = running ? t("변경 있음 (재시작)") : t("변경 있음");
   btn.textContent = label;
   if (sub) {
@@ -372,7 +373,7 @@ async function applyConfig({ askBeforeRestart = false } = {}) {
     logs.appendLog({ channel: "system", css: "log-warning", message: line });
     return line;
   });
-  // 결과 한 줄(보고서 F17) — 재시작함 / 재시작을 웹에 맡김(아래에서 묻는다) / 관리 전용만 바뀌어 바로 적용 / 꺼진 서버라 다음 시작 때.
+  // 결과 한 줄(보고서 F17) — 재시작함 / 재시작을 웹에 맡김(아래에서 묻는다) / 관리 전용만 바뀌어 재시작 없이 반영 / 꺼진 서버라 다음 시작 때.
   // restart_required가 없는 옛 응답은 예전처럼 "다음 서버 시작 시 반영"
   let saved;
   if (result && result.restarted) {
@@ -382,7 +383,7 @@ async function applyConfig({ askBeforeRestart = false } = {}) {
   } else if (result && result.restart_deferred) {
     saved = t("설정 저장됨 — 서버를 다시 시작해야 반영되는 변경이 있습니다");
   } else if (result && result.restart_required === false) {
-    saved = t("설정 저장됨 — 바로 적용됐습니다");
+    saved = t("설정 저장됨 — 재시작 없이 반영됐습니다");
   } else {
     saved = t("설정 저장됨 — 다음 서버 시작 시 반영됩니다");
   }
@@ -419,7 +420,7 @@ async function offerRestart() {
 }
 
 /**
- * 관리 패널 전용 설정(panel_only_keys)만 담은 칸 묶음에 "바로 적용" 배지를 단다(보고서 F17) — 탭이 제목 등에 data-apply-keys
+ * 관리 패널 전용 설정(panel_only_keys)만 담은 칸 묶음에 '재시작 없음' 표시를 단다(보고서 F17) — 탭이 제목 등에 data-apply-keys
  * (공백으로 이은 설정 키)로 표시해 두고, 그 키가 전부 관리 전용일 때만 단다(서버 분류가 바뀌면 배지도 따라간다).
  */
 function markPanelOnlyFields() {
@@ -428,8 +429,8 @@ function markPanelOnlyFields() {
     if (!keys.length || !keys.every((k) => panelOnlyKeys.has(k)) || el.querySelector(".apply-badge")) continue;
     const badge = document.createElement("span");
     badge.className = "apply-badge";
-    badge.textContent = t("바로 적용");
-    badge.title = t("이 칸만 바꿨다면 [설정 적용]을 눌러도 서버를 다시 띄우지 않고 바로 저장됩니다");
+    badge.textContent = t("재시작 없음");
+    badge.title = t("이 칸만 바꿨다면 [설정 적용]을 눌러도 서버를 다시 시작하지 않고 바로 저장됩니다");
     el.appendChild(badge);
   }
 }
@@ -648,7 +649,7 @@ async function boot() {
   for (const name of failedTabs) {
     report(t("{0} 탭 초기화 실패로 이 탭의 설정은 저장에서 제외됩니다(저장된 값은 그대로 둡니다)", tabLabel(navOf(name))), "log-error");
   }
-  markPanelOnlyFields();       // 탭 DOM이 그려진 뒤 — 관리 전용 칸 묶음에 "바로 적용" 배지
+  markPanelOnlyFields();       // 탭 DOM이 그려진 뒤 — 관리 전용 칸 묶음에 '재시작 없음' 표시
   hiddenValues.install();      // 탭 DOM이 그려진 뒤 — 고급 칸에 기본값과 다른 값이 숨어 있으면 그 탭 맨 아래에 한 줄
   // about 탭은 정적 — index에서 직접 렌더
   // WS 첫 status 프레임 전에도 확인창 판단이 맞도록 /api/state의 스냅샷으로 먼저 채운다

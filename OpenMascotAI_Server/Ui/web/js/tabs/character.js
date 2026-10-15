@@ -1,50 +1,62 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/character.js
-// 캐릭터 탭 — 캐릭터 프로필(맨 위, character/profiles.js — 보고서 F16) + 사용자 정보(서버 이관) + 캐릭터 특성 입력 + 컨셉 자동 생성.
+// 캐릭터 탭(스펙 2026-10-13 control-panel-ui §4-5) — 위에서부터 '이름' 카드(내 이름·캐릭터 이름 — 대화에 그대로 쓰인다, 내 성별·생년월일은
+// '▸ 더 알려 주기'), '컨셉 재료' 카드(컨셉 글을 만드는 재료 CHARACTER_PROFILE — 성격·말투·나와의 관계·호칭·하지 말 것, 나머지는 '▸ 더 자세히
+// 적기', [컨셉 만들기]), '캐릭터 컨셉 — 대화에 실제로 쓰이는 설명 글' 카드(글 상자·[이전 글로 되돌리기]), 맨 아래 '저장해 둔 캐릭터(프로필)'
+// 카드(character/profiles.js — 보고서 F16).
 //   · 로컬 모드 생성은 서버(Supervisor) 정지 상태에서만, API 모드는 서버 실행 여부와 무관(외부 서비스 1회 호출·토큰 과금)
 //     — 버튼 활성·안내는 WS status(running·provider_mode)로 따라간다(스펙 4차 §4-3)
 //   · 생성 결과는 컨셉 textarea에 채우기만 한다(저장은 왼쪽 아래 [설정 적용] 버튼)
 //   · 컨셉 칸이 비어 있지 않으면 덮기 전에 묻고, 생성 뒤에는 [이전 글로 되돌리기]로 한 번 되돌릴 수 있다(보고서 U13)
 //   · {characterName}/{userName} 변수 체계는 폐기 — 실명이 그대로 들어간다
-//   · "캐릭터 정보" 칸들은 컨셉 생성 재료(CHARACTER_PROFILE)라 관리 패널만 읽는다 — 제목의 data-apply-keys로 main.js가
-//     "바로 적용" 배지를 단다(보고서 F17)
-// EN: Character tab — character profiles (top card), user profile fields, character name/profile inputs and the concept
-//     auto-generation button (asks before overwriting a non-empty concept, one-shot undo afterwards).
-//     main.js calls init/applyConfig/collectConfig; POST /api/character/generate fills the concept textarea.
+//   · '컨셉 재료' 칸들은 관리 패널만 읽는다(CHARACTER_PROFILE) — 제목의 data-apply-keys로 main.js가 '재시작 없음' 표시를 단다(보고서 F17)
+//   · 칸 묶음의 설정 키 표시(data-setting)는 levels.js settingAttrs가 단다 — 바로 가기(goto.js)가 그 칸을 찾는다. 이 탭의 설정 키는 모두
+//     기본 화면이라 숨긴 값 알림(hidden_values.js)이 셀 고급 칸이 없다
+// EN: Character tab — a "Names" card (your name and the character name, used in the chat as written; your gender and birthday
+//     under a fold), a "Concept material" card (the fields the concept is generated from — main four visible, the rest under a
+//     fold — plus the generate button), the "Character concept" card (the text the chat actually uses, one-shot undo) and the
+//     saved character profiles at the bottom. main.js calls init/applyConfig/collectConfig; POST /api/character/generate fills
+//     the concept textarea.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import * as dirty from "../dirty.js";
+import { settingAttrs } from "../levels.js";
 import { on } from "../ws.js";
 import * as profiles from "./character/profiles.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
-// 사용자 정보(설정 키 1:1). 라벨·성별 옵션은 원문 키(옵션 값은 저장값 그대로) — 그릴 때 t()
+// 내 정보(설정 키 1:1). 라벨·성별 옵션은 원문 키(옵션 값은 저장값 그대로) — 그릴 때 t(). 내 이름은 '이름' 카드에, 성별·생년월일은 그 카드의
+// '▸ 더 알려 주기' 안에(USER_MORE) 그린다
 const USER_FIELDS = [
-  { key: "USER_NAME", id: "user-name", label: "사용자 이름", type: "text" }, // loc-key
-  { key: "USER_GENDER", id: "user-gender", label: "사용자 성별", type: "select", // loc-key
+  { key: "USER_NAME", id: "user-name", label: "내 이름", type: "text", placeholder: "캐릭터가 나를 부를 이름" }, // loc-key
+  { key: "USER_GENDER", id: "user-gender", label: "내 성별", type: "select", // loc-key
     options: ["", "남성", "여성"] }, // loc-key
-  { key: "USER_BIRTH", id: "user-birth", label: "사용자 생년월일", type: "date" }, // loc-key
+  { key: "USER_BIRTH", id: "user-birth", label: "내 생년월일", type: "date" }, // loc-key
 ];
+const USER_MORE = ["USER_GENDER", "USER_BIRTH"];
 
-// 캐릭터 특성(CHARACTER_PROFILE JSON 키 1:1 — 서버 concept_gen.FIELD_LABELS와 키·순서 동일)
+// 컨셉 재료(CHARACTER_PROFILE JSON 키 1:1 — 서버 concept_gen.FIELD_LABELS와 키·순서 동일). 카드에 보이는 칸은 MATERIAL_BASIC, 나머지는
+// '▸ 더 자세히 적기' 안에 MATERIAL_MORE 순서로(스펙 §4-5)
 const PROFILE_FIELDS = [
   { key: "gender", label: "성별", type: "select", options: ["", "남성", "여성"] }, // loc-key
   { key: "birth", label: "생년월일", type: "date" }, // loc-key
-  { key: "traits", label: "성격·특성", type: "textarea" }, // loc-key
+  { key: "traits", label: "성격", type: "textarea" }, // loc-key
   { key: "speech", label: "말투", type: "text" }, // loc-key
-  { key: "relation", label: "사용자와의 관계·호칭", type: "text" }, // loc-key
+  { key: "relation", label: "나와의 관계·호칭", type: "text" }, // loc-key
   { key: "job", label: "직업·배경", type: "text" }, // loc-key
   { key: "likes", label: "좋아하는 것", type: "text" }, // loc-key
   { key: "dislikes", label: "싫어하는 것", type: "text" }, // loc-key
-  { key: "taboo", label: "금지사항", type: "text" }, // loc-key
+  { key: "taboo", label: "하지 말 것", type: "text" }, // loc-key
   { key: "first_person", label: "1인칭", type: "text" }, // loc-key
 ];
+const MATERIAL_BASIC = ["traits", "speech", "relation", "taboo"];
+const MATERIAL_MORE = ["gender", "birth", "first_person", "job", "likes", "dislikes"];
 
 let serverRunning = false;   // WS status.running — 생성 버튼 게이트 표시용
 let apiMode = false;         // WS status.provider_mode === "api" — API 모드는 서버 게이트 없이 과금 안내만(스펙 4차 §4-3)
 let previousConcept = null;  // 생성 결과로 덮기 직전의 컨셉 — [이전 글로 되돌리기] 한 번용(쓰면 null)
 
-/** 필드 정의(f.type: select·textarea·text·date)에 맞는 입력 요소 HTML. id = idPrefix + (f.id 또는 f.key). */
+/** 필드 정의(f.type: select·textarea·text·date, f.placeholder — 입력 칸 안내 글 원문)에 맞는 입력 요소 HTML. id = idPrefix + (f.id 또는 f.key). */
 function inputHtml(f, idPrefix) {
   const id = `${idPrefix}${f.id || f.key}`;
   if (f.type === "select")
@@ -52,50 +64,63 @@ function inputHtml(f, idPrefix) {
       f.options.map((o) => `<option value="${o}">${o ? t(o) : t("선택 안 함")}</option>`).join("") +
       `</select>`;
   if (f.type === "textarea") return `<textarea id="${id}" class="grow" rows="4"></textarea>`;
-  return `<input type="${f.type}" id="${id}" class="grow">`;
+  return `<input type="${f.type}" id="${id}" class="grow"${f.placeholder ? ` placeholder="${t(f.placeholder)}"` : ""}>`;
 }
 
-/** 라벨 + 입력 요소 한 행의 HTML — label for로 칸과 묶는다(보고서 U14, 화면 읽기·라벨 클릭으로 칸 이동). */
-function rowHtml(f, idPrefix) {
+/** 라벨 + 입력 요소 한 행의 HTML — label for로 칸과 묶는다(보고서 U14, 화면 읽기·라벨 클릭으로 칸 이동). attrs는 칸 묶음 표시
+ *  (levels.js settingAttrs — 설정 키 하나에 1:1인 칸만. 컨셉 재료 칸들은 한 키를 함께 저장해 바깥 묶음이 표시를 단다). */
+function rowHtml(f, idPrefix, attrs = "") {
   const id = `${idPrefix}${f.id || f.key}`;
-  return `<div class="row"><label for="${id}" style="min-width:160px">${t(f.label)}</label>${inputHtml(f, idPrefix)}</div>`;
+  return `<div class="row"${attrs ? ` ${attrs}` : ""}><label for="${id}" style="min-width:160px">${t(f.label)}</label>` +
+    `${inputHtml(f, idPrefix)}</div>`;
+}
+
+/** 내 정보 칸 한 행 — 설정 키 하나에 1:1이라 칸 표시를 단다. */
+function userRowHtml(key) {
+  const f = USER_FIELDS.find((x) => x.key === key);
+  return rowHtml(f, "ch-", settingAttrs(f.key));
+}
+
+/** 컨셉 재료 칸 한 행(id는 cp-키). */
+function materialRowHtml(key) {
+  return rowHtml(PROFILE_FIELDS.find((x) => x.key === key), "cp-");
 }
 
 /** 탭 DOM을 조립하고 생성 버튼·ws status/concept_gen 이벤트를 배선한다. main.js가 부팅 때 한 번 부른다. */
 export function init(state) {
   document.getElementById("tab-character").innerHTML = `
-    ${profiles.cardHtml()}
-    <div class="card">
-      <div class="row"><h3>${t("사용자 정보")}</h3>
-        <span class="spacer"></span>
-        <span class="muted">${t("캐릭터가 대화에서 참고하는 사용자 정보입니다")}</span></div>
-      ${USER_FIELDS.map((f) => rowHtml(f, "ch-")).join("")}
+    <div class="card" id="ch-name-card">
+      <h3>${t("이름", { ctx: "캐릭터 탭 카드" })}</h3>
+      ${userRowHtml("USER_NAME")}
+      <div class="row" ${settingAttrs("CHARACTER_NAME")}><label for="ch-name" style="min-width:160px">${t("캐릭터 이름")}</label>
+        <input type="text" id="ch-name" class="grow" autocomplete="off" placeholder="${t("캐릭터를 부를 이름")}"></div>
+      <div class="card-note">${t("두 이름은 대화에 그대로 쓰입니다.")}</div>
+      <details class="fold" id="ch-user-more"><summary>${t("더 알려 주기")}</summary>
+        ${USER_MORE.map(userRowHtml).join("")}
+      </details>
     </div>
-    <div class="card">
-      <div class="row"><h3>${t("캐릭터 이름")}</h3></div>
-      <div class="row">
-        <input type="text" id="ch-name" class="grow" aria-label="${t("캐릭터 이름")}"
-               placeholder="${t("원하시는 캐릭터의 이름을 입력 해 주세요")}">
+    <div class="card" id="ch-material-card">
+      <div class="row card-head"><h3 data-apply-keys="CHARACTER_PROFILE">${t("컨셉 재료")}</h3></div>
+      <div class="row"><span class="muted">${t("이 카드의 칸은 컨셉 글을 만드는 재료입니다. 대화에는 바로 아래 '캐릭터 컨셉' 글이 쓰입니다. 빈 칸은 빼고 만듭니다.")}</span></div>
+      <div ${settingAttrs("CHARACTER_PROFILE")}>
+        ${MATERIAL_BASIC.map(materialRowHtml).join("")}
+        <details class="fold" id="ch-material-more"><summary>${t("더 자세히 적기")}</summary>
+          ${MATERIAL_MORE.map(materialRowHtml).join("")}
+        </details>
       </div>
-    </div>
-    <div class="card">
-      <div class="row"><h3 data-apply-keys="CHARACTER_PROFILE">${t("캐릭터 정보")}</h3>
-        <span class="spacer"></span>
-        <span class="muted">${t("빈 칸은 생성에서 생략됩니다")}</span></div>
-      ${PROFILE_FIELDS.map((f) => rowHtml(f, "cp-")).join("")}
-      <div class="row">
-        <button id="ch-generate">${t("컨셉 생성")}</button>
+      <div class="row" id="ch-generate-row">
+        <button id="ch-generate" class="accent">${t("컨셉 만들기")}</button>
         <span id="ch-generate-status" class="muted"></span>
       </div>
     </div>
-    <div class="card">
-      <div class="row"><h3>${t("캐릭터 컨셉")}</h3>
+    <div class="card" id="ch-concept-card">
+      <div class="row card-head"><h3>${t("캐릭터 컨셉")}<span class="muted"> — ${t("대화에 실제로 쓰이는 설명 글")}</span></h3>
         <span class="spacer"></span>
-        <span class="muted">${t("생성 결과를 검토·수정한 뒤 왼쪽 아래 [설정 적용]으로 저장하세요")}</span>
         <button id="ch-concept-undo" hidden>${t("이전 글로 되돌리기")}</button></div>
-      <div class="row"><textarea id="ch-concept" class="grow" rows="10" aria-label="${t("캐릭터 컨셉")}"></textarea></div>
+      <div class="row" ${settingAttrs("CHARACTER_CONCEPT")}><textarea id="ch-concept" class="grow" rows="10" aria-label="${t("캐릭터 컨셉")}"></textarea></div>
+      <div class="card-note">${t("직접 고치거나 위 [컨셉 만들기]로 새로 만든 뒤 왼쪽 아래 [설정 적용]으로 저장합니다.")}</div>
     </div>
-    </div>`;
+    ${profiles.cardHtml()}`;
 
   const btn = document.getElementById("ch-generate");
   const status = document.getElementById("ch-generate-status");
@@ -170,10 +195,10 @@ export function init(state) {
     }
   });
   refreshGate();
-  profiles.init();            // 캐릭터 프로필 카드(맨 위) — 목록 첫 조회
+  profiles.init();            // '저장해 둔 캐릭터(프로필)' 카드(맨 아래) — 목록 첫 조회
 }
 
-/** 캐릭터 특성 입력 10칸을 CHARACTER_PROFILE JSON 객체로 모은다. */
+/** 컨셉 재료 입력 10칸을 CHARACTER_PROFILE JSON 객체로 모은다. */
 function collectProfile() {
   const out = {};
   for (const f of PROFILE_FIELDS) out[f.key] = document.getElementById(`cp-${f.key}`).value;
@@ -181,7 +206,7 @@ function collectProfile() {
 }
 
 // ── 모듈 계약 ────────────────────────────────────────────────────────────────
-/** 모듈 계약 — 설정 로드 값(이름·컨셉·사용자 정보·특성)을 폼에 반영한다(있는 키만). */
+/** 모듈 계약 — 설정 로드 값(이름·컨셉·내 정보·컨셉 재료)을 폼에 반영한다(있는 키만). */
 export function applyConfig(data) {
   if (!data) return;
   /** 값이 있을 때만 해당 input에 문자열로 넣는다. */
@@ -194,7 +219,7 @@ export function applyConfig(data) {
     for (const f of PROFILE_FIELDS) setVal(`cp-${f.key}`, profile[f.key] ?? "");
 }
 
-/** 모듈 계약 — 캐릭터 이름·컨셉·특성 JSON과 사용자 정보 키를 모은다. 순수 읽기. */
+/** 모듈 계약 — 캐릭터 이름·컨셉·컨셉 재료 JSON과 내 정보 키를 모은다. 순수 읽기. */
 export function collectConfig() {
   const out = {
     CHARACTER_NAME: document.getElementById("ch-name").value,

@@ -804,7 +804,7 @@ details.more .more-raw {
 }
 
 /* ── W3: 서버 기능 화면(S4·S7·S8) ─────────────────────────────────────────── */
-/* 관리 패널만 읽는 설정 묶음의 "바로 적용" 배지(main.js markPanelOnlyFields, 보고서 F17) — 초록 글자 6.6:1 */
+/* 관리 패널만 읽는 설정 묶음의 '재시작 없음' 표시(main.js markPanelOnlyFields, 보고서 F17 — 예전 이름 '바로 적용') — 초록 글자 6.6:1 */
 .apply-badge {
   margin-left: 8px;
   padding: 1px 8px;
@@ -962,3 +962,9 @@ details.fold > fieldset { margin-top: 8px; }
 .dev-usual { padding: 0 8px; border: 1px solid var(--ok); border-radius: 10px; color: var(--ok); font-size: 11px; font-weight: 600; }
 /* '연결된 기기' 목록(tabs/devices.js) — <ul>(화면 낭독기가 몇 대인지 읽는다)이지만 글머리·들여쓰기 없이 줄마다 한 기기 */
 .dev-client-list { list-style: none; margin: 0; padding: 0; }
+
+/* ── 탭별 기본 화면 5c(캐릭터·기억, 스펙 2026-10-13 control-panel-ui §4-5·§4-6) ───────────────────────────────────── */
+/* 접기 안의 칸 줄(캐릭터 탭 '▸ 더 알려 주기'·'▸ 더 자세히 적기') — 요약 줄과 첫 칸 사이도 칸 사이(.row + .row)와 같은 간격 */
+details.fold > .row { margin-top: 8px; }
+/* '컨셉 재료' 카드의 [컨셉 만들기] 줄 — 바로 위 '▸ 더 자세히 적기' 접기와 띄운다(접기는 .row가 아니라 .row + .row 간격이 없다) */
+#ch-generate-row { margin-top: 12px; }

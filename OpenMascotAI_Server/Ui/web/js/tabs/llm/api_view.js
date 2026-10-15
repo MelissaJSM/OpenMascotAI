@@ -21,7 +21,7 @@
 //     검사·사유 줄(num_field.js)을 쓴다. 생성 파라미터 카드에 [기본값으로].
 //   · 저장 거부 사유 중 "API 설정: …"(base_url 등)은 '외부 서비스' 카드 아래 한 줄(#api-save-note)로도 보인다 — 내부망 이름이
 //     공인 주소로도 풀려 http://가 거부되면 서버 사유에 "IP 주소로 입력" 힌트가 들어 있다(S3 후속).
-//   · 단가 카드 제목의 data-apply-keys — 관리 패널만 읽는 값이라 main.js가 "바로 적용" 배지를 단다(보고서 F17).
+//   · 단가 카드 제목의 data-apply-keys — 관리 패널만 읽는 값이라 main.js가 '재시작 없음' 표시를 단다(보고서 F17).
 // EN: External-service (API) view of the chat-model tab — basic: one card with service, key page link, API key, connection check
 //     (plain reason + Details), model pick and a pricing note (the address field joins it for the custom service); advanced:
 //     service details (manual model ID, context size), prices, RealTalk cost guards and sampling cards with a reset button.

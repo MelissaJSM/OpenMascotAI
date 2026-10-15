@@ -2236,11 +2236,6 @@
       "ctx": ""
     },
     {
-      "ko": "금지사항",
-      "en": "Taboos",
-      "ctx": ""
-    },
-    {
       "ko": "기간",
       "en": "Period",
       "ctx": ""
@@ -2451,6 +2446,11 @@
       "ctx": ""
     },
     {
+      "ko": "나와의 관계·호칭",
+      "en": "Relationship to me / how they address me",
+      "ctx": ""
+    },
+    {
       "ko": "남성",
       "en": "Male",
       "ctx": ""
@@ -2463,6 +2463,21 @@
     {
       "ko": "내 목소리만 듣기",
       "en": "Respond to my voice only",
+      "ctx": ""
+    },
+    {
+      "ko": "내 생년월일",
+      "en": "My birthday",
+      "ctx": ""
+    },
+    {
+      "ko": "내 성별",
+      "en": "My gender",
+      "ctx": ""
+    },
+    {
+      "ko": "내 이름",
+      "en": "My name",
       "ctx": ""
     },
     {
@@ -3136,8 +3151,23 @@
       "ctx": ""
     },
     {
+      "ko": "대화에 실제로 쓰이는 설명 글",
+      "en": "the description the chat actually uses",
+      "ctx": ""
+    },
+    {
       "ko": "대화의 감정을 읽어 캐릭터 표정을 고릅니다",
       "en": "Reads the mood of the chat to choose the character's expression",
+      "ctx": ""
+    },
+    {
+      "ko": "더 알려 주기",
+      "en": "Tell more about me",
+      "ctx": ""
+    },
+    {
+      "ko": "더 자세히 적기",
+      "en": "Add more detail",
       "ctx": ""
     },
     {
@@ -3203,6 +3233,11 @@
     {
       "ko": "두 날짜 모두 포함합니다. 한쪽을 비우면 처음부터 또는 끝까지, 둘 다 비우면 전체를 내보냅니다. 파일 속 제목과 이름표는 관리 패널 언어를 따릅니다.",
       "en": "Both dates are included. Leave one empty to start from the beginning or run to the end; leave both empty to export everything. Headings and labels in the file follow the control panel language.",
+      "ctx": ""
+    },
+    {
+      "ko": "두 이름은 대화에 그대로 쓰입니다.",
+      "en": "Both names are used in the chat as written.",
       "ctx": ""
     },
     {
@@ -3711,11 +3746,6 @@
       "ctx": ""
     },
     {
-      "ko": "바로 적용",
-      "en": "Applies now",
-      "ctx": ""
-    },
-    {
       "ko": "반복 줄이기",
       "en": "Less repetition",
       "ctx": ""
@@ -3841,8 +3871,8 @@
       "ctx": ""
     },
     {
-      "ko": "변경 있음 (바로 적용)",
-      "en": "Pending changes (applies now)",
+      "ko": "변경 있음 (재시작 없음)",
+      "en": "Pending changes (no restart)",
       "ctx": ""
     },
     {
@@ -3966,11 +3996,6 @@
       "ctx": ""
     },
     {
-      "ko": "빈 칸은 생성에서 생략됩니다",
-      "en": "Empty fields are skipped when generating",
-      "ctx": ""
-    },
-    {
       "ko": "빠르게",
       "en": "Faster",
       "ctx": ""
@@ -4046,33 +4071,8 @@
       "ctx": ""
     },
     {
-      "ko": "사용자 생년월일",
-      "en": "User birthday",
-      "ctx": ""
-    },
-    {
-      "ko": "사용자 성별",
-      "en": "User gender",
-      "ctx": ""
-    },
-    {
-      "ko": "사용자 이름",
-      "en": "User name",
-      "ctx": ""
-    },
-    {
-      "ko": "사용자 정보",
-      "en": "User info",
-      "ctx": ""
-    },
-    {
       "ko": "사용자 정의",
       "en": "Custom",
-      "ctx": ""
-    },
-    {
-      "ko": "사용자와의 관계·호칭",
-      "en": "Relationship to user / how to address them",
       "ctx": ""
     },
     {
@@ -4431,11 +4431,6 @@
       "ctx": ""
     },
     {
-      "ko": "생성 결과를 검토·수정한 뒤 왼쪽 아래 [설정 적용]으로 저장하세요",
-      "en": "Review and edit the result, then save it with [Apply settings] at the bottom left",
-      "ctx": ""
-    },
-    {
       "ko": "생성 뒤 [이전 글로 되돌리기]로 한 번 되돌릴 수 있습니다.",
       "en": "After generating, you can undo it once with [Restore previous text].",
       "ctx": ""
@@ -4776,11 +4771,6 @@
       "ctx": ""
     },
     {
-      "ko": "설정 저장됨 — 바로 적용됐습니다",
-      "en": "Settings saved - applied right away",
-      "ctx": ""
-    },
-    {
       "ko": "설정 저장됨 — 서버를 다시 시작합니다",
       "en": "Settings saved - restarting the server",
       "ctx": ""
@@ -4793,6 +4783,11 @@
     {
       "ko": "설정 저장됨 — 서버를 다시 시작해야 반영되는 변경이 있습니다",
       "en": "Settings saved - some changes take effect only after the server restarts",
+      "ctx": ""
+    },
+    {
+      "ko": "설정 저장됨 — 재시작 없이 반영됐습니다",
+      "en": "Settings saved - applied without a restart",
       "ctx": ""
     },
     {
@@ -4871,8 +4866,8 @@
       "ctx": ""
     },
     {
-      "ko": "성격·특성",
-      "en": "Personality / traits",
+      "ko": "성격",
+      "en": "Personality",
       "ctx": ""
     },
     {
@@ -5526,11 +5521,6 @@
       "ctx": ""
     },
     {
-      "ko": "원하시는 캐릭터의 이름을 입력 해 주세요",
-      "en": "Enter a name for your character",
-      "ctx": ""
-    },
-    {
       "ko": "웹 검색 사용",
       "en": "Use web search",
       "ctx": ""
@@ -5666,8 +5656,13 @@
       "ctx": ""
     },
     {
-      "ko": "이 칸만 바꿨다면 [설정 적용]을 눌러도 서버를 다시 띄우지 않고 바로 저장됩니다",
-      "en": "If you changed only these fields, [Apply settings] saves right away without restarting the server",
+      "ko": "이 카드의 칸은 컨셉 글을 만드는 재료입니다. 대화에는 바로 아래 '캐릭터 컨셉' 글이 쓰입니다. 빈 칸은 빼고 만듭니다.",
+      "en": "The fields on this card are material for writing the concept. The chat uses the 'Character concept' text right below. Empty fields are left out.",
+      "ctx": ""
+    },
+    {
+      "ko": "이 칸만 바꿨다면 [설정 적용]을 눌러도 서버를 다시 시작하지 않고 바로 저장됩니다",
+      "en": "If you changed only these fields, [Apply settings] saves them right away without restarting the server",
       "ctx": ""
     },
     {
@@ -5769,6 +5764,11 @@
       "ko": "이름",
       "en": "Rename",
       "ctx": "대화 이름 바꾸기"
+    },
+    {
+      "ko": "이름",
+      "en": "Names",
+      "ctx": "캐릭터 탭 카드"
     },
     {
       "ko": "이름과 컨셉이 정해져 있습니다",
@@ -6018,6 +6018,11 @@
     {
       "ko": "장치 경로 형식(\\\\?\\ 등)은 쓸 수 없습니다 — 일반 파일 경로로 고르세요",
       "en": "Device path forms (such as \\\\?\\) can't be used. Choose a regular file path",
+      "ctx": ""
+    },
+    {
+      "ko": "재시작 없음",
+      "en": "No restart",
       "ctx": ""
     },
     {
@@ -6551,6 +6556,11 @@
       "ctx": ""
     },
     {
+      "ko": "직접 고치거나 위 [컨셉 만들기]로 새로 만든 뒤 왼쪽 아래 [설정 적용]으로 저장합니다.",
+      "en": "Edit it yourself or make a new one with [Create concept] above, then save it with [Apply settings] at the bottom left.",
+      "ctx": ""
+    },
+    {
       "ko": "직접 구한 대화 모델은 모델마다 폴더 하나에 담아 다른 대화 모델 폴더들 옆에 넣으세요 — [모델 폴더 열기]는 고른 모델의 폴더를 엽니다(고른 모델이 없으면 모델 폴더들이 있는 곳을 엽니다). 캐릭터 말투(LoRA)는 캐릭터의 말버릇을 입히는 파일입니다 — '없음 (원래 말투)'를 고르면 모델의 원래 말투로 대화합니다.",
       "en": "Put each chat model you downloaded yourself in its own folder, next to the other chat model folders - [Open model folder] opens the chosen model's folder (or the place the model folders are when no model is chosen). A character style (LoRA) gives the character its way of speaking - choose 'None (original style)' to talk in the model's original style.",
       "ctx": ""
@@ -6961,11 +6971,6 @@
       "ctx": ""
     },
     {
-      "ko": "캐릭터 정보",
-      "en": "Character info",
-      "ctx": ""
-    },
-    {
       "ko": "캐릭터 정하기",
       "en": "Set up your character",
       "ctx": ""
@@ -7001,13 +7006,13 @@
       "ctx": ""
     },
     {
-      "ko": "캐릭터가 내 말을 알아듣습니다",
-      "en": "The character understands what you say",
+      "ko": "캐릭터가 나를 부를 이름",
+      "en": "The name the character calls you",
       "ctx": ""
     },
     {
-      "ko": "캐릭터가 대화에서 참고하는 사용자 정보입니다",
-      "en": "Information about you that the character uses in conversation",
+      "ko": "캐릭터가 내 말을 알아듣습니다",
+      "en": "The character understands what you say",
       "ctx": ""
     },
     {
@@ -7038,6 +7043,11 @@
     {
       "ko": "캐릭터로 가기",
       "en": "Go to Character",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터를 부를 이름",
+      "en": "The name you call the character",
       "ctx": ""
     },
     {
@@ -7091,13 +7101,13 @@
       "ctx": ""
     },
     {
-      "ko": "컨셉 만들기를 멈췄습니다",
-      "en": "Concept making was stopped",
+      "ko": "컨셉 만들기",
+      "en": "Create concept",
       "ctx": ""
     },
     {
-      "ko": "컨셉 생성",
-      "en": "Generate concept",
+      "ko": "컨셉 만들기를 멈췄습니다",
+      "en": "Concept making was stopped",
       "ctx": ""
     },
     {
@@ -7108,6 +7118,11 @@
     {
       "ko": "컨셉 생성이 진행 중입니다 — 끝난 뒤 서버를 시작하세요",
       "en": "Concept generation is in progress - start the server after it finishes",
+      "ctx": ""
+    },
+    {
+      "ko": "컨셉 재료",
+      "en": "Concept material",
       "ctx": ""
     },
     {
@@ -7598,6 +7613,11 @@
     {
       "ko": "하루 한 번 자동 백업",
       "en": "Back up automatically once a day",
+      "ctx": ""
+    },
+    {
+      "ko": "하지 말 것",
+      "en": "Things to avoid",
       "ctx": ""
     },
     {
