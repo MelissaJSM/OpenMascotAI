@@ -1,8 +1,10 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/main.js
 // 관리 패널 웹 UI의 진입 모듈(index.html이 type="module"로 로드) — 탭 모듈 부팅, 사이드바 탭 전환,
-// 설정 적용 버튼(숫자 칸 검사 → PUT /api/config + 미적용 강조 + 재시작 확인창), 미적용 탭 점·변경 취소, 로컬↔API 모드 전환 요청,
-// 언어 토글, '고급 설정 보기' 스위치 부팅(view.js), 프로그램 종료(확인창), 부팅 실패 카드·관리 서버 연결 끊김 배너.
+// 설정 적용 버튼(숫자 칸 검사 → PUT /api/config + 미적용 강조 + 다시 시작 확인 창), 미적용 탭 점·변경 취소, 로컬↔API 모드 전환 요청,
+// 언어 토글, '고급 설정 보기' 스위치 부팅(view.js), 프로그램 종료(확인 창), 부팅 실패 카드·관리 서버 연결 끊김 배너.
+// 확인 창은 모두 패널 안 창(dialog.js — 스펙 2026-10-13 control-panel-ui §5-1)이고 창 글은 …Dialog 함수가 만든다. 창은 페이지를 멈추지
+// 않으므로 답을 받은 뒤 그사이 바뀌었을 수 있는 것(저장 중·다시 시작 중·서버가 켜졌는지)을 다시 보고, 맞지 않으면 알림 한 줄로 그만둔다.
 // 설정 적용 결과와 새로 읽은 뒤의 안내는 사이드바 결과 알림(notice.js, 보고서 U1)으로도 보인다. 탭 모듈은 main.js를
 // import하지 않는다(의존은 한 방향).
 // 재시작이 필요 없는 설정(보고서 F17): GET /api/config의 panel_only_keys로 바뀐 키(dirty.changedKeys)가 전부 관리 패널
@@ -15,13 +17,15 @@
 //     restart confirm), per-tab dirty dots and "discard changes", the local↔API provider-mode request from the
 //     chat-model tab's top card, the language toggle, the "show advanced settings" switch (view.js), Exit (with a confirm when
 //     something would be lost), the boot-failure card and the connection-lost banner. Apply results and post-reload
-//     notices also go to the sidebar notice.
+//     notices also go to the sidebar notice. Every confirm is the in-panel dialog (dialog.js); after an answer the handler
+//     re-checks what may have changed while the dialog was open and stops with a notice when it no longer applies.
 //     Panel-only settings (panel_only_keys) apply without a restart: the button says so, saves without asking and
 //     asks afterwards only when the server still reports a deferred restart; panel-only field groups get a badge.
 //     Tabs never import main.js; shared collectors are injected downward (dirty.install/trackTabs, llm.setConfigCollector).
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "./api.js";
 import { connect, on } from "./ws.js";
+import { confirmDialog } from "./dialog.js";
 import * as dirty from "./dirty.js";
 import * as docs from "./docs.js";
 import * as view from "./view.js";
@@ -194,7 +198,7 @@ function formProviderMode() {
 }
 
 /**
- * 지금 [설정 적용]을 누르면 메인 서버를 다시 띄워야 할 것 같은가(웹의 짐작, 보고서 F17) — 바뀐 키 중 관리 패널 전용이 아닌 것이
+ * 지금 [설정 적용]을 누르면 서버를 다시 시작해야 할 것 같은가(웹의 짐작, 보고서 F17) — 바뀐 키 중 관리 패널 전용이 아닌 것이
  * 있으면 참. 바뀐 키가 하나도 없어도 참이다(서버는 예전처럼 재시작한다). 최종 판정은 서버다(기동 시점 설정·표기 차이) —
  * 거짓으로 짐작하고 묻지 않은 저장은 서버가 restart_deferred로 되돌려 주고 그때 묻는다(applyConfig·offerRestart).
  */
@@ -203,37 +207,42 @@ function restartLikely() {
   return !keys.length || keys.some((k) => !panelOnlyKeys.has(k));
 }
 
-/** 재시작이 끊는 것·걸리는 시간 한 줄 — API 모드는 llama-server를 띄우지 않아 수 초면 끝난다(스펙 2026-09-10 §7-1). */
+/** 다시 시작이 끊는 것·걸리는 시간 한 줄(창 본문) — 외부 서비스로 대화하면 대화 엔진을 띄우지 않아 몇 초면 끝난다(스펙 2026-09-10 §7-1). */
 function restartCostText() {
   return formProviderMode() === "api"
-    ? t("진행 중인 대화·음성은 끊깁니다. API 모드는 모델 로딩이 없어 수 초면 끝납니다.")
-    : t("진행 중인 대화·음성은 끊기고, 모델을 다시 불러오는 데 수십 초가 걸립니다.");
+    ? t("진행 중인 대화·음성이 끊깁니다 — 외부 서비스로 대화하면 대화 모델을 불러오지 않아 몇 초면 끝납니다.")
+    : t("진행 중인 대화·음성이 끊기고, 대화 모델을 다시 불러오는 데 수십 초가 걸립니다.");
 }
 
-// 실행 중 적용 확인창 — 재시작이 필요해 보일 때만 미리 묻는다(보고서 F17)
-/** 메인 서버가 실행 중일 때 설정 적용 버튼이 띄우는 confirm 문구. 현재 폼의 프로바이더 모드에 따라 소요 시간 안내가 다르다. */
-function restartConfirmText() {
-  // 문장마다 t()를 따로 부르고 줄바꿈은 번역 밖에서 잇는다(키가 문장 단위로 남게)
-  return t("설정을 저장하고 메인 서버를 재시작합니다.") + "\n" + restartCostText() + "\n" + t("계속할까요?");
+/** [설정 적용]이 서버를 다시 시작하기 전의 창(보고서 F17 — 다시 시작이 필요해 보일 때만 미리 묻는다) — 끊기는 것·걸리는 시간은 지금 폼의
+ *  처리 방식에 따라 다르다. */
+function restartDialog() {
+  return {
+    title: t("설정을 저장하고 서버를 다시 시작할까요?"),
+    items: [restartCostText()],
+    confirm: t("저장하고 다시 시작"),
+  };
 }
 
-// 로컬↔API 전환 확인창(대화 모델 탭 맨 위 카드) — 무엇이 바뀌고 무엇이 그대로인지·비용·재시작 여부를 한 번에.
-// API로 가는 확인창은 모델 ID가 이미 정해져 있을 때만 뜬다(비어 있으면 아래 첫 전환 경로가 LLM 탭으로 안내한다).
-/** mode("api" | "local")로 전환할 때의 confirm 문구 — 모드 설명 + (API면) 쓸 모델·비용 경고 + 미적용 변경 동반 저장 안내 + 재시작 여부. */
-function modeConfirmText(mode) {
-  const base = mode === "api"
-    ? t("외부 서비스(API)로 바꾸면 그래픽카드 메모리가 부족해도 OpenAI·Anthropic·Google 같은 서비스를 빌려 대화합니다.") + "\n"
-      + t("목소리·감정 분석·음성 인식은 계속 이 컴퓨터에서 처리합니다.") + "\n"
-      + t("대화 모델 탭에서 고른 모델 {0}(으)로 바꿉니다.", llm.apiModelId()) + "\n"
-    : t("이 컴퓨터에서 처리하도록 돌아갑니다. 전에 저장한 대화 모델·그래픽카드·캐릭터 말투(LoRA) 설정을 그대로 씁니다.") + "\n";
-  // 관찰 발화 상한(observe_speak_max_per_hour)은 웹 UI에 노출되지 않아 여기서 켜짐 여부를 알 수 없다 —
-  // API 전환 시에는 비용 경고를 항상 넣는다(스펙 §7-1).
-  const cost = mode === "api"
-    ? t("리얼톡(화면을 보고 먼저 말 걸기)이 켜져 있으면 화면 사진을 보내는 요금이 계속 나갑니다. 캐릭터 앱의 리얼톡 설정을 확인하세요.") + "\n"
-    : "";
-  const dirtyNote = dirty.isDirty() ? t("미적용 변경이 함께 저장됩니다.") + "\n" : "";
-  const restart = running ? t("전환하면 서버가 재시작됩니다.") : t("다음 서버 시작부터 적용됩니다.");
-  return base + cost + dirtyNote + restart + "\n" + t("계속할까요?");
+// 로컬↔API 전환 창(대화 모델 탭 맨 위 카드) — 무엇이 바뀌고 무엇이 그대로인지·요금·다시 시작 여부·되돌리는 곳을 한 번에.
+// API로 가는 창은 모델 ID가 이미 정해져 있을 때만 뜬다(비어 있으면 아래 첫 전환 경로가 대화 모델 탭으로 안내한다).
+/** mode("api" | "local")로 바꿀 때의 창 — 어디서 처리하는지(API면 쓸 모델·대화가 밖으로 나감·요금, 리얼톡 요금), 미적용 변경 동반 저장,
+ *  다시 시작 여부, 되돌리는 곳. 관찰 발화 상한(observe_speak_max_per_hour)은 웹에 없어 리얼톡이 켜졌는지 모른다 — API면 늘 넣는다(스펙 §7-1). */
+function modeDialog(mode) {
+  const toApi = mode === "api";
+  return {
+    title: toApi ? t("대화를 외부 서비스에서 처리할까요?") : t("대화를 이 컴퓨터에서 처리할까요?"),
+    items: [
+      toApi ? t("OpenAI·Anthropic·Google 같은 서비스를 빌려 대화 모델 탭에서 고른 {0} 모델로 대화합니다 — 대화 내용이 그 서비스로 나가고, 쓴 만큼 요금이 나갑니다.", llm.apiModelId())
+        : t("전에 저장한 대화 모델·그래픽카드·캐릭터 말투(LoRA) 설정으로 이 컴퓨터에서 대화합니다."),
+      toApi && t("목소리·감정 분석·음성 인식은 계속 이 컴퓨터에서 처리합니다."),
+      toApi && t("리얼톡(화면을 보고 먼저 말 걸기)이 켜져 있으면 화면 사진을 보내는 요금도 계속 나갑니다 — 캐릭터 앱의 리얼톡 설정을 확인하세요."),
+      dirty.isDirty() && t("[설정 적용]을 누르지 않은 다른 설정 변경도 함께 저장됩니다."),
+      running ? t("저장하면 서버를 다시 시작합니다 — 진행 중인 대화·음성이 끊깁니다.") : t("다음에 서버를 켤 때부터 적용됩니다."),
+      t("'어디서 대화를 처리할까요?' 카드에서 언제든 다시 바꿀 수 있습니다."),
+    ],
+    confirm: toApi ? t("외부 서비스로 바꾸기") : t("이 컴퓨터로 바꾸기"),
+  };
 }
 
 // 대화 모델 탭 맨 위 카드(tabs/llm/provider_mode.js)가 보내는 전환 요청 — 확인 → LLM 탭 화면 전환 → 평소의 적용 흐름
@@ -263,7 +272,13 @@ window.addEventListener("oma:set-provider-mode", async (e) => {
     report(t("외부 서비스로 바꾸는 중 — 서비스·API 키·모델을 고른 뒤 [설정 적용]을 누르세요"));
     return;
   }
-  if (!window.confirm(modeConfirmText(mode))) return;
+  const wasRunning = running;
+  if (!(await confirmDialog(modeDialog(mode)))) return;
+  // 창이 열린 동안 서버가 켜지거나 꺼졌으면 창이 말한 것(다시 시작하는지)과 달라진다 — 다시 시작 중이거나 저장이 시작됐어도 그만둔다
+  if (applying || overall === "restarting" || running !== wasRunning) {
+    report(t("묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — 한 번 더 눌러 주세요"), "log-warning");
+    return;
+  }
   llm.setProviderMode(mode);
   if (blockedByInvalidFields()) return;   // 전환은 다른 칸과 함께 저장된다 — 범위 밖 칸이 있으면 저장하지 않는다(U7)
   applying = true;
@@ -405,10 +420,14 @@ async function applyConfig({ askBeforeRestart = false } = {}) {
  * 미뤄 둔 재시작, 폼 표기 차이 등). 확인하면 POST /api/server/restart, 아니면 나중에 재시작하라는 안내만 남긴다(저장은 이미 끝났다).
  */
 async function offerRestart() {
-  const ask = t("저장한 설정 중에 메인 서버를 다시 띄워야 반영되는 것이 있습니다.") + "\n" + restartCostText() + "\n"
-    + t("지금 재시작할까요?");
-  if (!window.confirm(ask)) {
+  if (!(await confirmDialog(offerRestartDialog()))) {
     report(t("설정 저장됨 — 홈에서 [다시 시작]을 누르면 반영됩니다"), "log-warning");
+    return;
+  }
+  // 창이 열린 동안 다시 시작이 시작됐으면 그것이 반영하고, 서버가 꺼졌으면 다음에 켤 때 반영된다 — 다시 시작을 보내지 않는다
+  if (overall === "restarting" || !running) {
+    report(overall === "restarting" ? t("서버가 이미 다시 시작하는 중입니다 — 끝나면 저장한 설정이 반영됩니다")
+      : t("묻는 사이 서버가 꺼졌습니다 — 다음에 켤 때 저장한 설정이 반영됩니다"), "log-warning");
     return;
   }
   try {
@@ -417,6 +436,17 @@ async function offerRestart() {
   } catch (err) {
     report(t("서버를 다시 시작하지 못했습니다: {0}", tErr(err)), "log-error");   // 홈 [다시 시작] 실패와 같은 문장(tabs/monitoring.js)
   }
+}
+
+/** 저장 뒤 다시 시작을 묻는 창 — 다시 시작해야 반영되는 설정이 있다는 것, 끊기는 것·걸리는 시간, 나중에 하는 길(홈 [다시 시작]). */
+function offerRestartDialog() {
+  return {
+    title: t("서버를 지금 다시 시작할까요?"),
+    items: [t("저장한 설정 중에 서버를 다시 시작해야 반영되는 것이 있습니다."), restartCostText(),
+            t("나중에 홈에서 [다시 시작]을 눌러도 됩니다.")],
+    confirm: t("지금 다시 시작"),
+    cancel: t("나중에 하기"),
+  };
 }
 
 /**
@@ -464,7 +494,14 @@ document.getElementById("apply-btn").addEventListener("click", async () => {
   if (applying) return;
   if (blockedByInvalidFields()) return;     // 확인창보다 먼저 — 막힐 저장을 두고 재시작을 묻지 않는다
   const restart = restartLikely();
-  if (running && restart && !window.confirm(restartConfirmText())) return;
+  if (running && restart) {
+    if (!(await confirmDialog(restartDialog()))) return;
+    // 창이 열린 동안 다시 시작이 시작됐으면(다른 창·자동 시작) 그 틈에 저장하지 않는다 — [설정 적용]도 그동안 꺼진다
+    if (applying || overall === "restarting") {
+      report(t("묻는 사이 서버가 다시 시작하기 시작해 저장하지 않았습니다 — 끝난 뒤 [설정 적용]을 다시 누르세요"), "log-warning");
+      return;
+    }
+  }
   applying = true;
   updateApplyButton();
   try {
@@ -476,11 +513,24 @@ document.getElementById("apply-btn").addEventListener("click", async () => {
 });
 
 // 변경 취소(보고서 U18) — 확인 뒤 페이지를 새로 읽어 저장된 설정으로 폼을 되돌린다. 보던 탭으로 돌아온다.
-document.getElementById("revert-btn").addEventListener("click", () => {
+document.getElementById("revert-btn").addEventListener("click", async () => {
   if (applying) return;
-  if (!window.confirm(t("적용하지 않은 변경을 모두 버리고 마지막으로 저장된 설정으로 되돌립니다.") + "\n" + t("계속할까요?"))) return;
+  if (!(await confirmDialog(revertDialog()))) return;
+  // 창이 열린 동안 바뀌는 것 없음 — 저장은 창이 막고(바탕이 inert), 새로 읽어 저장된 설정을 다시 불러오는 것은 그사이 무엇이 와도 맞다
   reloadPage({ tab: activeTab(), notice: t("적용하지 않은 변경을 버리고 저장된 설정을 다시 불러왔습니다") });
 });
+
+/** [변경 취소] 창 — 버리는 것(적용하지 않은 설정 변경 — 새로 읽기라 저장하지 않은 다른 입력도), 되돌릴 수 없다는 것. */
+function revertDialog() {
+  return {
+    title: t("적용하지 않은 변경을 버릴까요?"),
+    items: [t("[설정 적용]을 누르지 않은 설정 변경을 모두 버리고 마지막으로 저장된 설정을 다시 불러옵니다."),
+            t("페이지를 새로 읽으므로 저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)도 사라집니다."),
+            t("버린 변경은 되돌릴 수 없습니다.")],
+    confirm: t("변경 버리기"),
+    danger: true,
+  };
+}
 
 // 미적용 변경이 있으면 창 닫기 경고 (§3-4). pywebview 네이티브 닫기는 이 경고 대신 openmascotai.py의 closing
 // 확인이 맡는다(reportDirty로 알린 값을 읽는다).
@@ -495,7 +545,10 @@ window.addEventListener("beforeunload", (e) => {
 document.getElementById("lang-btn").addEventListener("click", async () => {
   if (applying) return;        // 설정 적용(PUT /api/config) 중에 새로고침하면 저장 결과 처리가 끊긴다
   const next = language() === "en" ? "ko" : "en";
-  if (dirty.isDirty() && !confirm(t("적용하지 않은 설정 변경이 사라집니다. 언어를 바꿀까요?"))) return;
+  if (dirty.isDirty()) {
+    if (!(await confirmDialog(languageDialog()))) return;
+    // 창이 열린 동안 바뀌는 것 없음 — 저장은 창이 막고, 언어를 바꿔 새로 읽는 것은 그사이 무엇이 와도 맞다
+  }
   if (langFromQuery(location.search)) {
     // 주소창 ?lang= 지정 창(검사·촬영용) — 저장하지 않고 주소창 지정만 바꿔 새로 읽는다(저장하지 않는 점은 view.js의 ?view= 지정 창과 같다)
     const url = new URL(location.href);
@@ -505,12 +558,23 @@ document.getElementById("lang-btn").addEventListener("click", async () => {
     try {
       await api.put("/api/ui-language", { language: next });
     } catch (err) {
-      alert(t("언어를 저장하지 못했습니다: {0}", tErr(err)));
+      report(t("언어를 저장하지 못했습니다: {0}", tErr(err)), "log-error");   // 사이드바 알림·System 로그 — 페이지는 그대로(새로 읽지 않는다)
       return;
     }
   }
   reloadPage({ tab: activeTab() });   // 묻고 동의했으니 beforeunload 경고는 내지 않는다(reloadPage가 기준선을 다시 잡는다)
 });
+
+/** 언어 전환 창(적용하지 않은 변경이 있을 때만) — 새로 읽기라 사라지는 것, 남기는 길([설정 적용] 먼저). */
+function languageDialog() {
+  return {
+    title: t("언어를 바꿀까요?"),
+    items: [t("언어를 바꾸면 페이지를 새로 읽습니다 — [설정 적용]을 누르지 않은 설정 변경과 저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)이 사라집니다."),
+            t("남기려면 [취소]를 누르고 먼저 [설정 적용]을 누르세요.")],
+    confirm: t("언어 바꾸기"),
+    danger: true,
+  };
+}
 
 // ── 프로그램 종료 (보고서 U2) ─────────────────────────────────────────────────
 /** download_progress 페이로드(또는 /api/state.downloads 한 항목)로 진행 중인 다운로드 집합을 갱신한다. */
@@ -527,22 +591,28 @@ function serverActive() {
 }
 
 /**
- * [프로그램 종료] 확인창 문구 — 서버 실행 중·다운로드 진행 중·미적용 변경을 나열한다. 사유가 없으면 ""(묻지 않고 종료).
- * 네이티브 창 X 확인(openmascotai.py CLOSE_TEXTS)과 같은 문장을 쓴다. 종료로 끊긴 다운로드는 받던 .part를 남겨 다음에
- * 이어받는다(downloads.cancel_all, 보고서 D17) — 사용자 [취소]만 조각을 지운다.
+ * [프로그램 종료] 창이 말할 것 — 서버가 켜져 있음·다운로드 진행 중·미적용 변경. 없으면 [](묻지 않고 종료). 네이티브 창 X 확인
+ * (openmascotai.py CLOSE_TEXTS)과 같은 문장이다(그쪽은 줄 앞에 "· " — 여기는 창의 본문 목록). 종료로 끊긴 다운로드는 받던 .part를 남겨
+ * 다음에 이어받는다(downloads.cancel_all, 보고서 D17) — 사용자 [취소]만 조각을 지운다.
  */
-function exitConfirmText() {
+function exitReasons() {
   const lines = [];
-  if (serverActive()) lines.push(t("· 메인 서버가 실행 중입니다 — 진행 중인 대화·음성이 끊깁니다."));
-  if (runningDownloads.size) lines.push(t("· 다운로드가 진행 중입니다 — 여기서 멈추지만 받던 조각은 남아, 다음에 다시 받을 때 이어받습니다."));
-  if (dirty.isDirty()) lines.push(t("· 적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다."));
-  if (!lines.length) return "";
-  return [t("프로그램을 종료합니다."), ...lines, t("종료할까요?")].join("\n");
+  if (serverActive()) lines.push(t("서버가 켜져 있습니다 — 종료하면 서버도 멈추고 진행 중인 대화·음성이 끊깁니다."));
+  if (runningDownloads.size) lines.push(t("다운로드가 진행 중입니다 — 여기서 멈추지만 받던 조각은 남아, 다음에 다시 받을 때 이어받습니다."));
+  if (dirty.isDirty()) lines.push(t("적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다."));
+  return lines;
+}
+
+/** [프로그램 종료] 창 — 종료하면 멈추거나 사라지는 것(exitReasons). */
+function exitDialog() {
+  return { title: t("프로그램을 종료할까요?"), items: exitReasons(), confirm: t("종료"), danger: true };
 }
 
 document.getElementById("exit-btn").addEventListener("click", async () => {
-  const ask = exitConfirmText();
-  if (ask && !window.confirm(ask)) return;   // 묻기는 기준선 재설정보다 먼저 — 취소하면 미적용 표시가 그대로 남는다
+  if (exitReasons().length) {   // 묻기는 기준선 재설정보다 먼저 — 취소하면 미적용 표시가 그대로 남는다
+    if (!(await confirmDialog(exitDialog()))) return;
+    // 창이 열린 동안 바뀌어도 그대로 종료한다 — 종료를 골랐고, 그사이 시작된 다운로드도 받던 조각이 남아 다음에 이어받는다
+  }
   dirty.rebase();              // 종료를 택했으니 미적용 경고(beforeunload)는 더 내지 않는다
   try { await api.post("/api/shutdown"); } catch (_) {}
   document.body.innerHTML = `<p style='margin:2rem'>${t("종료되었습니다. 이 창은 닫아도 됩니다.")}</p>`;

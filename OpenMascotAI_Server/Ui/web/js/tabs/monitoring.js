@@ -26,6 +26,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
+import { confirmDialog } from "../dialog.js";
 import { clientDisplayName, clientTooltip } from "../client_list.js";
 import { fillMore, moreHtml } from "../details.js";
 import { essentialNames } from "../essentials.js";
@@ -232,29 +233,36 @@ function modelsAvailable() {
   return [...modelAvailability.values()].some(Boolean);
 }
 
-/** [시작] 전 점검(보고서 U8) — 서버가 뜨지 못할 것(필수 파일·대화 모델)이 빠졌으면 목록을 보여 묻는다. 캐릭터만 빠졌으면 묻지 않는다
+/** [시작] 전 점검(보고서 U8) — 서버가 뜨지 못할 것(필수 파일·대화 모델)이 빠졌으면 창으로 묻는다. 캐릭터만 빠졌으면 묻지 않는다
  * (서버는 뜬다 — 카드가 따로 권한다). 점검 요청이 실패하면 묻지 않고 시작한다(점검이 시작을 막지 않게). */
 async function startServer() {
   const d = await refreshSetup();
   if (d && !d.ready) {
-    const ess = d.essentials || { ok: 0, total: 0, missing: [] };
-    const lines = [t("아직 준비되지 않은 것이 있습니다 — 이대로 시작하면 실패할 수 있습니다.")];
-    if ((ess.missing || []).length) {
-      lines.push(t("· 필요한 파일 {0}/{1} — 빠진 것: {2} (다운로드 탭)", ess.ok, ess.total, essentialNames(ess.missing)));
-    }
-    if (d.model && !d.model.ok) lines.push(t("· 대화 모델: {0}", tMsg(d.model, "problem")));
-    // 캐릭터 점검은 이름과 컨셉이 둘 다 있어야 통과한다(readiness) — 점검이 두 칸을 따로 알려 주므로(character.name·concept) 비어 있는
-    // 쪽만 말한다(처음 설정 ③과 같은 규칙)
-    const ch = d.character;
-    if (ch && !ch.ok) {
-      lines.push(ch.name === true ? t("· 캐릭터 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")
-        : ch.concept === true ? t("· 캐릭터 이름이 비어 있습니다 — 캐릭터 탭에서 채우세요")
-        : t("· 캐릭터 이름과 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요"));
-    }
-    lines.push(t("그래도 시작할까요?"));
-    if (!window.confirm(lines.join("\n"))) return;
+    if (!(await confirmDialog(startDialog(d)))) return;
+    // 창이 열린 동안 서버가 켜졌으면(다른 창·'처음 설정' ⑤) 다시 켜지 않는다 — 상태 카드가 켜는 중·준비됨을 보인다
+    if (running) return;
   }
   callServerApi("/api/server/start", START_FAILED);
+}
+
+/** [시작] 전 점검 창 — 준비되지 않은 것(필요한 파일·대화 모델·캐릭터)과 이대로 시작하면 켜지지 못할 수 있다는 것. d = GET /api/setup-check.
+ *  캐릭터 점검은 이름과 컨셉이 둘 다 있어야 통과한다(readiness) — 점검이 두 칸을 따로 알려 주므로(character.name·concept) 비어 있는 쪽만
+ *  말한다(처음 설정 ③과 같은 규칙). */
+function startDialog(d) {
+  const ess = d.essentials || { ok: 0, total: 0, missing: [] };
+  const ch = d.character;
+  return {
+    title: t("준비되지 않은 채로 서버를 시작할까요?"),
+    items: [
+      (ess.missing || []).length && t("필요한 파일 {0}/{1} — 빠진 것: {2}(다운로드 탭에서 받습니다)", ess.ok, ess.total, essentialNames(ess.missing)),
+      d.model && !d.model.ok && t("대화 모델: {0}", tMsg(d.model, "problem")),
+      ch && !ch.ok && (ch.name === true ? t("캐릭터 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")
+        : ch.concept === true ? t("캐릭터 이름이 비어 있습니다 — 캐릭터 탭에서 채우세요")
+        : t("캐릭터 이름과 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")),
+      t("이대로 시작하면 서버가 켜지지 못할 수 있습니다 — 그러면 홈에 까닭과 할 일이 나옵니다."),
+    ],
+    confirm: t("그래도 시작"),
+  };
 }
 
 // ── 실행 정보(보고서 U20) ─────────────────────────────────────────────────────

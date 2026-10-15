@@ -113,18 +113,18 @@ def panel_language() -> str:
 
 # ── 창 닫기(X) 확인 — 보고서 U2 ────────────────────────────────────────────
 # 네이티브 대화상자라 웹 번역(i18n.js)을 거치지 않는다 — 창 제목과 같이 한·영 문구를 여기 둔다.
-# 웹 [프로그램 종료] 확인창(main.js exitConfirmText)과 같은 문장을 쓴다.
+# 웹 [프로그램 종료] 창(main.js exitReasons — 패널 안 창의 본문 목록이라 줄 앞 "· " 없이)과 같은 문장을 쓴다.
 CLOSE_TEXTS = {
     "ko": {
         "head": "창을 닫으면 프로그램이 종료됩니다.",
-        "server": "· 메인 서버가 실행 중입니다 — 진행 중인 대화·음성이 끊깁니다.",
+        "server": "· 서버가 켜져 있습니다 — 종료하면 서버도 멈추고 진행 중인 대화·음성이 끊깁니다.",
         "downloads": "· 다운로드가 진행 중입니다 — 여기서 멈추지만 받던 조각은 남아, 다음에 다시 받을 때 이어받습니다.",
         "dirty": "· 적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다.",
         "tail": "종료할까요?",
     },
     "en": {
         "head": "Closing this window quits the program.",
-        "server": "· The main server is running - conversations and speech in progress will stop.",
+        "server": "· The server is running - quitting stops it and cuts off conversations and speech in progress.",
         "downloads": "· A download is in progress - it stops here, but its part is kept and resumes the next time you download it.",
         "dirty": "· You have settings changes that are not applied - they will be lost.",
         "tail": "Quit now?",

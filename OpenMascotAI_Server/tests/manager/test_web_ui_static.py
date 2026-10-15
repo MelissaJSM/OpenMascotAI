@@ -433,7 +433,7 @@ def test_main_wires_dirty_indicator_and_restart_confirm():
     # boot 직후 + 저장 성공 직후 두 곳에서 기준선을 다시 잡는다
     assert src.count("dirty.rebase()") >= 2, "boot·저장 성공에서 dirty.rebase()"
     for needle in ("dirty.install(collectAll)", "dirty.onChange(updateApplyButton)",
-                   'on("status"', "window.confirm(restartConfirmText())", "서버를 다시 시작합니다",
+                   'on("status"', "await confirmDialog(restartDialog())", "서버를 다시 시작합니다",
                    "변경 있음 (재시작)", "재시작 중…", "저장 중…",
                    'classList.toggle("dirty"', "result.restarted", "다음 서버 시작 시 반영",
                    '"beforeunload"', 'createElement("small")', "state.status.running",
@@ -477,9 +477,9 @@ def test_api_mode_final_review_ui_contracts():
     assert "컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다." in api
     assert "PRESET_NOTES" in api and "api-preset-note" in api
     main = _read("main.js")
-    # 모델 ID가 빈 첫 전환은 확인창 없이 대화 모델 탭 안내로 간다(보고서 U6) — 확인창은 정해 둔 모델을 알려 준다
+    # 모델 ID가 빈 첫 전환은 확인창 없이 대화 모델 탭 안내로 간다(보고서 U6) — 확인 창은 정해 둔 모델을 알려 준다(패널 안 창, 계획 6)
     assert "LLM 탭에서 모델 ID를 먼저 골라야 합니다" not in main
-    assert 't("대화 모델 탭에서 고른 모델 {0}(으)로 바꿉니다.", llm.apiModelId())' in main
+    assert "고른 {0} 모델로 대화합니다" in _fn_body(main, "function modeDialog(") and "llm.apiModelId())" in _fn_body(main, "function modeDialog(")
 
 
 def test_api_preset_change_clears_base_url_input():
@@ -840,12 +840,13 @@ def test_exit_button_confirms_what_would_be_lost_before_rebase():
     main = _read("main.js")
     start = main.index('getElementById("exit-btn")')
     handler = main[start:main.index("});", start)]
-    assert "exitConfirmText()" in handler and "window.confirm(" in handler
-    assert handler.index("window.confirm(") < handler.index("dirty.rebase()"), "확인은 rebase 앞"
+    assert "if (exitReasons().length) {" in handler and "await confirmDialog(exitDialog())" in handler
+    assert handler.index("await confirmDialog(") < handler.index("dirty.rebase()"), "확인은 rebase 앞"
     assert handler.index("dirty.rebase()") < handler.index('"/api/shutdown"')
-    body = _fn_body(main, "function exitConfirmText()")
+    body = _fn_body(main, "function exitReasons()")
     for reason in ("server", "downloads", "dirty"):
-        assert openmascotai.CLOSE_TEXTS["ko"][reason] in body, f"{reason}: 네이티브 확인창과 같은 문장이어야 한다"
+        # 네이티브 창은 줄 앞에 "· "(글만 있는 창), 패널 안 창은 본문 목록이라 그 표시 없이 같은 문장(계획 6)
+        assert openmascotai.CLOSE_TEXTS["ko"][reason].removeprefix("· ") in body, f"{reason}: 네이티브 확인창과 같은 문장이어야 한다"
     assert "serverActive()" in body and "runningDownloads.size" in body and "dirty.isDirty()" in body
     assert 'on("download_progress", trackDownload)' in main and "trackDownload(p)" in main
     # 파이썬은 폼을 모르므로 미적용 여부를 관리 서버에 알려 둔다(네이티브 창 X 확인이 읽는다)
@@ -962,7 +963,8 @@ def test_failed_tab_is_left_out_of_saving():
     assert 't("이 탭의 설정은 저장에서 제외되고, 저장된 값은 그대로 둡니다.")' in _fn_body(main, "function showTabFailure(")
     # LLM 탭이 빠지면 그 탭 함수(폼 DOM 접근)를 부르지 않는다 — 폼 모드는 저장된 모드로 대신한다
     assert "failedTabs.has(\"llm\") ? savedMode : llm.providerMode()" in _fn_body(main, "function formProviderMode()")
-    assert "llm.providerMode()" not in _fn_body(main, "function restartConfirmText()")
+    assert "llm.providerMode()" not in _fn_body(main, "function restartDialog()")
+    assert "llm.providerMode()" not in _fn_body(main, "function restartCostText()")
     assert "llm.providerMode()" not in _fn_body(main, "async function applyConfig(")
     mode = main[main.index('window.addEventListener("oma:set-provider-mode"'):]
     mode = mode[:mode.index("\n});")]
@@ -980,8 +982,8 @@ def test_dirty_tabs_dots_and_discard_button():
     assert 'btn.classList.toggle("dirty", on)' in main and 't("바뀐 탭: {0}"' in main
     start = main.index('getElementById("revert-btn").addEventListener')
     handler = main[start:main.index("});", start)]
-    assert "window.confirm(" in handler and "reloadPage(" in handler
-    assert handler.index("window.confirm(") < handler.index("reloadPage(")
+    assert "await confirmDialog(revertDialog())" in handler and "reloadPage(" in handler
+    assert handler.index("await confirmDialog(") < handler.index("reloadPage(")
     css = _read_css("style.css")
     assert ".nav-btn.dirty::after" in css
     reload_js = _read("reload.js")
@@ -1294,7 +1296,7 @@ def test_number_fields_explain_on_change_and_block_apply():
     main = _read("main.js")
     click = main[main.index('getElementById("apply-btn").addEventListener'):]
     click = click[:click.index("});")]
-    assert click.index("blockedByInvalidFields()") < click.index("window.confirm(restartConfirmText())"), "막힐 저장을 두고 재시작을 묻지 않는다"
+    assert click.index("blockedByInvalidFields()") < click.index("await confirmDialog(restartDialog())"), "막힐 저장을 두고 재시작을 묻지 않는다"
     block = _fn_body(main, "function blockedByInvalidFields(")
     assert "mod.validateConfig" in block and "liveTabs()" in block and ".reveal()" in block
     mode = main[main.index('window.addEventListener("oma:set-provider-mode"'):]
@@ -1335,15 +1337,16 @@ def test_getting_started_card_and_start_check():
                  "라이브러리 탭", "LLM 탭"):
         assert gone not in mon, f"monitoring.js에 {gone} 잔존 — setup_card.js·essentials.js로 옮겼다"
     start = _fn_body(mon, "async function startServer(")
-    assert "await refreshSetup()" in start and "window.confirm(" in start
-    assert start.index("window.confirm(") < start.index('"/api/server/start"')
-    assert "(다운로드 탭)" in start
+    assert "await refreshSetup()" in start and "await confirmDialog(startDialog(d))" in start
+    assert start.index("await confirmDialog(") < start.index('"/api/server/start"')
+    ask = _fn_body(mon, "function startDialog(")            # 창 글(계획 6 — 패널 안 창)
+    assert "(다운로드 탭에서 받습니다)" in ask
     # 캐릭터 줄은 무엇이 비었는지 — 어디서 무엇을 할지(홈 마무리 — 괄호 속 탭 이름이 아니라 할 일까지). 준비 점검은 이름과 컨셉이 둘 다
     # 있어야 통과이고 두 칸을 따로 알려 주므로(readiness character.name·concept) 비어 있는 쪽만 말한다(5a Task 1 품질 검토 — 홈 최종 후속)
-    for needle in ('t("· 캐릭터 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")', 't("· 캐릭터 이름이 비어 있습니다 — 캐릭터 탭에서 채우세요")',
-                   't("· 캐릭터 이름과 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")', "ch.name === true", "ch.concept === true"):
-        assert needle in start, f"startServer: {needle} 누락"
-    assert "이름이나 컨셉" not in start and "(캐릭터 탭)" not in start
+    for needle in ('t("캐릭터 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")', 't("캐릭터 이름이 비어 있습니다 — 캐릭터 탭에서 채우세요")',
+                   't("캐릭터 이름과 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")', "ch.name === true", "ch.concept === true"):
+        assert needle in ask, f"startDialog: {needle} 누락"
+    assert "이름이나 컨셉" not in ask and "(캐릭터 탭)" not in ask
     readiness = _read_core(os.path.join("manager", "readiness.py"))
     assert '"character": {"ok": name and concept, "name": name, "concept": concept}' in readiness
     handler = mon[mon.index('getElementById("mon-startstop").addEventListener'):]
@@ -1860,14 +1863,14 @@ def test_w3_apply_button_tells_a_restart_from_an_immediate_apply():
     click = main[main.index('getElementById("apply-btn").addEventListener'):]
     click = click[:click.index("});")]
     assert "const restart = restartLikely();" in click
-    assert "running && restart && !window.confirm(restartConfirmText())" in click
+    assert "if (running && restart) {" in click and "await confirmDialog(restartDialog())" in click
     assert "askBeforeRestart: running && !restart" in click
     apply = _fn_body(main, "async function applyConfig(")
     assert apply.index("result.restarted") < apply.index("result.restart_deferred") < apply.index("result.restart_required === false")
     assert "다음 서버 시작 시 반영" in apply, "꺼진 서버에 재시작 키를 저장한 경우의 안내는 그대로"
     assert apply.index("dirty.rebase()") < apply.index("await offerRestart()"), "저장이 끝난 뒤에 재시작을 묻는다"
     offer = _fn_body(main, "async function offerRestart(")
-    assert offer.index("window.confirm(") < offer.index('"/api/server/restart"')
+    assert offer.index("await confirmDialog(offerRestartDialog())") < offer.index('"/api/server/restart"')
     assert 'report(t("서버를 다시 시작하지 못했습니다: {0}", tErr(err)), "log-error");' in offer and "실패]" not in offer, \
         "실패는 쉬운 문장 하나(대괄호는 버튼 이름에만 — 홈 [다시 시작] 실패와 같은 문장)"
     badge = _fn_body(main, "function markPanelOnlyFields(")
@@ -2122,10 +2125,11 @@ def test_s10_exit_confirm_says_partial_downloads_are_kept():
     ko, en = openmascotai.CLOSE_TEXTS["ko"]["downloads"], openmascotai.CLOSE_TEXTS["en"]["downloads"]
     assert "이어받" in ko and "지워질" not in ko
     assert "resume" in en.lower() and "delete" not in en.lower()
-    assert ko in _fn_body(_read("main.js"), "function exitConfirmText()")
+    # 패널 안 창은 본문 목록이라 줄 앞 "· " 없이 같은 문장(계획 6)
+    assert ko.removeprefix("· ") in _fn_body(_read("main.js"), "function exitReasons()")
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
         table = {e["ko"]: e["en"] for e in json.load(f)["entries"]}
-    assert table[ko] == en, "영어 화면의 종료 확인도 네이티브 창과 같은 문장"
+    assert table[ko.removeprefix("· ")] == en.removeprefix("· "), "영어 화면의 종료 확인도 네이티브 창과 같은 문장"
 
 
 def test_s10_cuda_row_reason_is_true_for_linux():
@@ -3335,7 +3339,7 @@ def test_llm_top_card_and_chat_features_speak_plainly():
         assert needle in card, f"provider_mode.js cardHtml: {needle} 누락"
     assert 't("로컬")' not in pm and ">API</button>" not in pm and "llama-server" not in pm
     examples = "OpenAI·Anthropic·Google 같은 서비스를 빌려"
-    assert examples in card and examples in _fn_body(_read("main.js"), "function modeConfirmText("), "서비스 예시는 맨 위 카드와 전환 확인창이 같다"
+    assert examples in card and examples in _fn_body(_read("main.js"), "function modeDialog("), "서비스 예시는 맨 위 카드와 전환 확인 창이 같다"
     assert 't("아직 저장되지 않은 선택입니다 — [설정 적용]을 누르면 반영됩니다")' in pm, "대기 중 풍선도 버튼 이름은 대괄호로"
     ws = _read("tabs/llm/web_search.js")
     assert 'settingAttrs("CHAT_WEB_TOOLS")' in ws and "검색어는 인터넷으로 나갑니다" in _fn_body(ws, "export function cardHtml(")
@@ -4877,3 +4881,69 @@ def test_every_dialog_rechecks_what_could_change_while_it_was_open():
                     assert "창이 열린 동안" in "\n".join(lines[i:i + 8]), f"{rel}:{i + 1}: 창 뒤에 다시 보는 것(또는 까닭)이 없다"
             for call in re.findall(r"\b(?:confirmDialog|promptDialog)\(([^)]*)", src):
                 assert re.match(r"\w+Dialog\(", call), f"{rel}: 창 글은 …Dialog 함수가 만든다(문구 게이트가 본다) — {call[:60]!r}"
+
+
+def test_main_and_home_confirms_are_panel_dialogs():
+    """계획 6 Task 2 — main.js의 확인 창 여섯(처리 방식 전환·[설정 적용]의 다시 시작·저장 뒤 다시 시작·[변경 취소]·언어 전환·프로그램 종료)과
+    홈 [시작] 전 점검은 패널 안 창(dialog.js)이다. 언어 저장 실패는 창이 아니라 사이드바 알림(main.js의 다른 결과와 같은 자리 — 페이지는 그대로).
+    창 글은 하려는 일을 묻는 제목·바뀌거나 사라지는 것과 되돌릴 수 있는지·동사 버튼이고, 버리거나 끊는 일(변경 버리기·언어 바꾸기·종료)은
+    빨강이다. 옛 이름 '메인 서버'는 쓰지 않는다(주석도)."""
+    main = _read("main.js")
+    assert 'import { confirmDialog } from "./dialog.js";' in main
+    for gone in ("window.confirm(", "confirm(t(", "alert(", "restartConfirmText", "modeConfirmText", "exitConfirmText", "메인 서버"):
+        assert gone not in main, f"main.js: {gone!r} 남음"
+    for fn, title, verb, danger in (("restartDialog", "설정을 저장하고 서버를 다시 시작할까요?", "저장하고 다시 시작", False),
+                                    ("offerRestartDialog", "서버를 지금 다시 시작할까요?", "지금 다시 시작", False),
+                                    ("revertDialog", "적용하지 않은 변경을 버릴까요?", "변경 버리기", True),
+                                    ("languageDialog", "언어를 바꿀까요?", "언어 바꾸기", True),
+                                    ("exitDialog", "프로그램을 종료할까요?", "종료", True)):
+        body = _fn_body(main, f"function {fn}(")
+        assert f'title: t("{title}")' in body and f'confirm: t("{verb}")' in body, f"{fn}: 제목·동사 버튼"
+        assert ("danger: true" in body) == danger, f"{fn}: 버리거나 끊는 일만 빨강"
+    assert 'cancel: t("나중에 하기")' in _fn_body(main, "function offerRestartDialog(")
+    mode = _fn_body(main, "function modeDialog(")
+    for needle in ('t("대화를 외부 서비스에서 처리할까요?")', 't("대화를 이 컴퓨터에서 처리할까요?")', 't("외부 서비스로 바꾸기")',
+                   't("이 컴퓨터로 바꾸기")', "dirty.isDirty() && t(", "running ? t(", 't("\'어디서 대화를 처리할까요?\' 카드에서 언제든 다시 바꿀 수 있습니다.")'):
+        assert needle in mode, f"modeDialog: {needle} 누락"
+    assert "danger" not in mode
+    # 페이지를 새로 읽는 창은 사라지는 것을 정직하게 — 적용하지 않은 설정 변경과 저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)
+    for fn in ("revertDialog", "languageDialog"):
+        assert "저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)" in _fn_body(main, f"function {fn}(")
+    lang = main[main.index('getElementById("lang-btn")'):]
+    lang = lang[:lang.index("\n});")]
+    assert 'report(t("언어를 저장하지 못했습니다: {0}", tErr(err)), "log-error");' in lang
+    assert lang.index("if (dirty.isDirty()) {") < lang.index("await confirmDialog(languageDialog())")
+    mon = _read("tabs/monitoring.js")
+    assert 'import { confirmDialog } from "../dialog.js";' in mon and "window.confirm(" not in mon
+    start = _fn_body(mon, "function startDialog(")
+    assert 't("준비되지 않은 채로 서버를 시작할까요?")' in start and 'confirm: t("그래도 시작")' in start and "danger" not in start
+    assert "· " not in start, "창은 본문 목록 — 줄 앞 표시 없이"
+
+
+def test_main_and_home_recheck_after_the_dialog():
+    """창이 열린 동안에도 상태 프레임이 온다(브라우저 기본 창과 다르다 — 5d 최종 검토) — 답을 받은 뒤 다시 본다(계획 6):
+    처리 방식 전환은 창이 말한 '다시 시작하는지'가 그대로인지(서버가 켜지거나 꺼졌으면 그만둔다)·다시 시작 중·저장 중, [설정 적용]의 다시
+    시작은 다시 시작 중·저장 중, 저장 뒤 다시 시작은 이미 다시 시작 중이거나 서버가 꺼졌으면 보내지 않고 알림 한 줄, 홈 [시작]은 그사이
+    켜졌으면 다시 켜지 않는다. [변경 취소]·언어·종료는 다시 볼 것이 없는 까닭을 적는다."""
+    main = _read("main.js")
+    sw = main[main.index('window.addEventListener("oma:set-provider-mode"'):]
+    sw = sw[:sw.index("\n});")]
+    order = ["const wasRunning = running;", "await confirmDialog(modeDialog(mode))",
+             'if (applying || overall === "restarting" || running !== wasRunning) {', "llm.setProviderMode(mode);\n  if (blockedByInvalidFields())"]
+    assert [sw.index(x) for x in order] == sorted(sw.index(x) for x in order)
+    assert 'report(t("묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — 한 번 더 눌러 주세요"), "log-warning");' in sw
+    click = main[main.index('getElementById("apply-btn").addEventListener'):]
+    click = click[:click.index("\n});")]
+    order = ["if (running && restart) {", "await confirmDialog(restartDialog())", 'if (applying || overall === "restarting") {',
+             "applying = true;"]
+    assert [click.index(x) for x in order] == sorted(click.index(x) for x in order)
+    offer = _fn_body(main, "async function offerRestart(")
+    order = ["await confirmDialog(offerRestartDialog())", 'if (overall === "restarting" || !running) {', '"/api/server/restart"']
+    assert [offer.index(x) for x in order] == sorted(offer.index(x) for x in order)
+    for marker in ('getElementById("revert-btn").addEventListener', 'getElementById("lang-btn").addEventListener',
+                   'getElementById("exit-btn").addEventListener'):
+        part = main[main.index(marker):]
+        part = part[:part.index("\n});")]
+        assert "// 창이 열린 동안" in part, f"{marker}: 다시 볼 것이 없는 까닭"
+    start = _fn_body(_read("tabs/monitoring.js"), "async function startServer(")
+    assert start.index("await confirmDialog(startDialog(d))") < start.index("if (running) return;") < start.index('"/api/server/start"')

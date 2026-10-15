@@ -136,6 +136,11 @@
       "ctx": ""
     },
     {
+      "ko": "'어디서 대화를 처리할까요?' 카드에서 언제든 다시 바꿀 수 있습니다.",
+      "en": "You can switch back at any time on the 'Where should conversations be processed?' card.",
+      "ctx": ""
+    },
+    {
       "ko": "'자세히'에 나온 파일을 쓰는 다른 프로그램(백신 포함)을 닫은 뒤 서버를 다시 켜 보세요. 계속되면 관리 패널을 관리자 권한으로 실행해 보세요",
       "en": "Close other programs (including antivirus) that use the file shown in Details, then start the server again. If it keeps happening, run the control panel as administrator",
       "ctx": ""
@@ -656,6 +661,11 @@
       "ctx": ""
     },
     {
+      "ko": "OpenAI·Anthropic·Google 같은 서비스를 빌려 대화 모델 탭에서 고른 {0} 모델로 대화합니다 — 대화 내용이 그 서비스로 나가고, 쓴 만큼 요금이 나갑니다.",
+      "en": "Chats run on a service such as OpenAI, Anthropic or Google with {0}, the model chosen on the Chat model tab - your conversations go to that service and you pay for what you use.",
+      "ctx": ""
+    },
+    {
       "ko": "OpenMascotAI — 관리 패널",
       "en": "OpenMascotAI - Control Panel",
       "ctx": ""
@@ -903,6 +913,16 @@
     {
       "ko": "[설정 적용]을 누르면 다른 기기에서 위 주소로 접속할 수 있습니다",
       "en": "Press [Apply settings] and other devices can connect at the address above",
+      "ctx": ""
+    },
+    {
+      "ko": "[설정 적용]을 누르지 않은 다른 설정 변경도 함께 저장됩니다.",
+      "en": "Other settings changes not yet applied with [Apply settings] are saved too.",
+      "ctx": ""
+    },
+    {
+      "ko": "[설정 적용]을 누르지 않은 설정 변경을 모두 버리고 마지막으로 저장된 설정을 다시 불러옵니다.",
+      "en": "All settings changes not applied with [Apply settings] are discarded and the last saved settings are loaded again.",
       "ctx": ""
     },
     {
@@ -1436,46 +1456,6 @@
       "ctx": ""
     },
     {
-      "ko": "· 다운로드가 진행 중입니다 — 여기서 멈추지만 받던 조각은 남아, 다음에 다시 받을 때 이어받습니다.",
-      "en": "· A download is in progress - it stops here, but its part is kept and resumes the next time you download it.",
-      "ctx": ""
-    },
-    {
-      "ko": "· 대화 모델: {0}",
-      "en": "· Chat model: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "· 메인 서버가 실행 중입니다 — 진행 중인 대화·음성이 끊깁니다.",
-      "en": "· The main server is running - conversations and speech in progress will stop.",
-      "ctx": ""
-    },
-    {
-      "ko": "· 적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다.",
-      "en": "· You have settings changes that are not applied - they will be lost.",
-      "ctx": ""
-    },
-    {
-      "ko": "· 캐릭터 이름과 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요",
-      "en": "· The character name and concept are empty - fill them in on the Character tab",
-      "ctx": ""
-    },
-    {
-      "ko": "· 캐릭터 이름이 비어 있습니다 — 캐릭터 탭에서 채우세요",
-      "en": "· The character name is empty - fill it in on the Character tab",
-      "ctx": ""
-    },
-    {
-      "ko": "· 캐릭터 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요",
-      "en": "· The character concept is empty - fill it in on the Character tab",
-      "ctx": ""
-    },
-    {
-      "ko": "· 필요한 파일 {0}/{1} — 빠진 것: {2} (다운로드 탭)",
-      "en": "· Required files {0}/{1} - missing: {2} (Downloads tab)",
-      "ctx": ""
-    },
-    {
       "ko": "— KoELECTRA·GPT-SoVITS 추론 (WebGPU/CPU, 전 GPU 벤더, MIT)",
       "en": "- KoELECTRA and GPT-SoVITS inference (WebGPU/CPU, all GPU vendors, MIT)",
       "ctx": ""
@@ -1921,8 +1901,8 @@
       "ctx": ""
     },
     {
-      "ko": "그래도 시작할까요?",
-      "en": "Start anyway?",
+      "ko": "그래도 시작",
+      "en": "Start anyway",
       "ctx": ""
     },
     {
@@ -2276,8 +2256,23 @@
       "ctx": ""
     },
     {
+      "ko": "나중에 하기",
+      "en": "Later",
+      "ctx": ""
+    },
+    {
+      "ko": "나중에 홈에서 [다시 시작]을 눌러도 됩니다.",
+      "en": "You can also click [Restart] on Home later.",
+      "ctx": ""
+    },
+    {
       "ko": "날짜",
       "en": "Date",
+      "ctx": ""
+    },
+    {
+      "ko": "남기려면 [취소]를 누르고 먼저 [설정 적용]을 누르세요.",
+      "en": "To keep them, click [Cancel] and click [Apply settings] first.",
       "ctx": ""
     },
     {
@@ -2516,6 +2511,11 @@
       "ctx": ""
     },
     {
+      "ko": "다운로드가 진행 중입니다 — 여기서 멈추지만 받던 조각은 남아, 다음에 다시 받을 때 이어받습니다.",
+      "en": "A download is in progress - it stops here, but its part is kept and resumes the next time you download it.",
+      "ctx": ""
+    },
+    {
       "ko": "다운로드로 가기",
       "en": "Go to Downloads",
       "ctx": ""
@@ -2526,7 +2526,7 @@
       "ctx": ""
     },
     {
-      "ko": "다음 서버 시작부터 적용됩니다.",
+      "ko": "다음에 서버를 켤 때부터 적용됩니다.",
       "en": "It takes effect the next time the server starts.",
       "ctx": ""
     },
@@ -2691,11 +2691,6 @@
       "ctx": ""
     },
     {
-      "ko": "대화 모델 탭에서 고른 모델 {0}(으)로 바꿉니다.",
-      "en": "Switches to {0}, the model chosen on the Chat model tab.",
-      "ctx": ""
-    },
-    {
       "ko": "대화 모델 탭에서 대화 모델과 캐릭터 말투(LoRA)를 다시 고르고 [설정 적용]을 누른 뒤 서버를 다시 켜세요. 같은 모델이면 '자세히'에서 빠진 파일을 확인하세요",
       "en": "Choose the chat model and character style (LoRA) again on the Chat model tab, click [Apply settings], then start the server again. If it's the same model, open Details to see which file is missing",
       "ctx": ""
@@ -2738,6 +2733,11 @@
     {
       "ko": "대화 모델:",
       "en": "Chat model:",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델: {0}",
+      "en": "Chat model: {0}",
       "ctx": ""
     },
     {
@@ -2938,6 +2938,16 @@
     {
       "ko": "대화를 메모장이나 다른 프로그램에서 바로 열리는 파일로 내려받습니다. 백업 파일과 달리 대화만 들어갑니다(기억·설정은 빠집니다).",
       "en": "Downloads your conversations as a file that opens directly in Notepad or other programs. Unlike a backup file, it holds only the conversations (no memories or settings).",
+      "ctx": ""
+    },
+    {
+      "ko": "대화를 외부 서비스에서 처리할까요?",
+      "en": "Process conversations on an external service?",
+      "ctx": ""
+    },
+    {
+      "ko": "대화를 이 컴퓨터에서 처리할까요?",
+      "en": "Process conversations on this computer?",
       "ctx": ""
     },
     {
@@ -3158,6 +3168,11 @@
     {
       "ko": "리얼톡 시간당 호출 한도",
       "en": "RealTalk calls per hour",
+      "ctx": ""
+    },
+    {
+      "ko": "리얼톡(화면을 보고 먼저 말 걸기)이 켜져 있으면 화면 사진을 보내는 요금도 계속 나갑니다 — 캐릭터 앱의 리얼톡 설정을 확인하세요.",
+      "en": "If RealTalk (talks first after looking at your screen) is on, you also keep paying for the screenshots it sends - check RealTalk in the character app's settings.",
       "ctx": ""
     },
     {
@@ -3516,6 +3531,21 @@
       "ctx": ""
     },
     {
+      "ko": "묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — 한 번 더 눌러 주세요",
+      "en": "The server state changed while asking, so nothing was switched - click it once more",
+      "ctx": ""
+    },
+    {
+      "ko": "묻는 사이 서버가 꺼졌습니다 — 다음에 켤 때 저장한 설정이 반영됩니다",
+      "en": "The server stopped while asking - the saved settings take effect the next time it starts",
+      "ctx": ""
+    },
+    {
+      "ko": "묻는 사이 서버가 다시 시작하기 시작해 저장하지 않았습니다 — 끝난 뒤 [설정 적용]을 다시 누르세요",
+      "en": "The server began restarting while asking, so nothing was saved - click [Apply settings] again once it is done",
+      "ctx": ""
+    },
+    {
       "ko": "미리 듣기",
       "en": "Preview",
       "ctx": ""
@@ -3543,11 +3573,6 @@
     {
       "ko": "미리보기를 본 뒤에는 바로 저장하세요. 그 사이 새 로그 줄이 더 들어갈 수 있고, 그 줄도 같은 규칙으로 가려집니다.",
       "en": "Save right after viewing the preview. New log lines may be added in between, and they are masked by the same rules.",
-      "ctx": ""
-    },
-    {
-      "ko": "미적용 변경이 함께 저장됩니다.",
-      "en": "Pending changes will be saved as well.",
       "ctx": ""
     },
     {
@@ -3726,8 +3751,18 @@
       "ctx": ""
     },
     {
+      "ko": "버린 변경은 되돌릴 수 없습니다.",
+      "en": "Discarded changes can't be brought back.",
+      "ctx": ""
+    },
+    {
       "ko": "버전: {0} · OS: {1} · CPU 코어: {2} · 패널 언어: {3}",
       "en": "Version: {0} · OS: {1} · CPU cores: {2} · panel language: {3}",
+      "ctx": ""
+    },
+    {
+      "ko": "변경 버리기",
+      "en": "Discard changes",
       "ctx": ""
     },
     {
@@ -4471,6 +4506,16 @@
       "ctx": ""
     },
     {
+      "ko": "서버가 이미 다시 시작하는 중입니다 — 끝나면 저장한 설정이 반영됩니다",
+      "en": "The server is already restarting - the saved settings take effect when it is done",
+      "ctx": ""
+    },
+    {
+      "ko": "서버가 켜져 있습니다 — 종료하면 서버도 멈추고 진행 중인 대화·음성이 끊깁니다.",
+      "en": "The server is running - quitting stops it and cuts off conversations and speech in progress.",
+      "ctx": ""
+    },
+    {
       "ko": "서버가 켜져 있으면 다시 시작해야 새 버전을 씁니다",
       "en": "If the server is running, restart it to use the new version",
       "ctx": ""
@@ -4548,6 +4593,11 @@
     {
       "ko": "서버를 멈췄습니다 — 이제 [컨셉 만들기]를 누를 수 있습니다. 다 만든 뒤 홈에서 [시작]을 누르세요",
       "en": "The server is stopped - you can press [Create concept] now. When you're done, press [Start] on Home",
+      "ctx": ""
+    },
+    {
+      "ko": "서버를 지금 다시 시작할까요?",
+      "en": "Restart the server now?",
       "ctx": ""
     },
     {
@@ -4746,8 +4796,8 @@
       "ctx": ""
     },
     {
-      "ko": "설정을 저장하고 메인 서버를 재시작합니다.",
-      "en": "This saves your settings and restarts the main server.",
+      "ko": "설정을 저장하고 서버를 다시 시작할까요?",
+      "en": "Save the settings and restart the server?",
       "ctx": ""
     },
     {
@@ -4971,11 +5021,6 @@
       "ctx": ""
     },
     {
-      "ko": "아직 준비되지 않은 것이 있습니다 — 이대로 시작하면 실패할 수 있습니다.",
-      "en": "Some things are not ready yet - starting now may fail.",
-      "ctx": ""
-    },
-    {
       "ko": "아직 확인하지 않았습니다 — [새 버전 확인]을 누르세요",
       "en": "Not checked yet - press [Check for updates]",
       "ctx": ""
@@ -5063,6 +5108,21 @@
     {
       "ko": "어디서 대화를 처리할까요?",
       "en": "Where should conversations be processed?",
+      "ctx": ""
+    },
+    {
+      "ko": "언어 바꾸기",
+      "en": "Change language",
+      "ctx": ""
+    },
+    {
+      "ko": "언어를 바꾸면 페이지를 새로 읽습니다 — [설정 적용]을 누르지 않은 설정 변경과 저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)이 사라집니다.",
+      "en": "Changing the language reloads the page - settings changes not applied with [Apply settings] and other unsaved input (such as text you were writing on the Memory tab) are lost.",
+      "ctx": ""
+    },
+    {
+      "ko": "언어를 바꿀까요?",
+      "en": "Change the language?",
       "ctx": ""
     },
     {
@@ -5396,13 +5456,13 @@
       "ctx": ""
     },
     {
-      "ko": "외부 서비스(API)로 바꾸면 그래픽카드 메모리가 부족해도 OpenAI·Anthropic·Google 같은 서비스를 빌려 대화합니다.",
-      "en": "With an external service (API), chats run on a service such as OpenAI, Anthropic or Google even when graphics memory is short.",
+      "ko": "외부 서비스로 만듭니다 — 만들 때마다 쓴 만큼 요금이 나갑니다",
+      "en": "Creates it with the external service - each run is billed for what it uses",
       "ctx": ""
     },
     {
-      "ko": "외부 서비스로 만듭니다 — 만들 때마다 쓴 만큼 요금이 나갑니다",
-      "en": "Creates it with the external service - each run is billed for what it uses",
+      "ko": "외부 서비스로 바꾸기",
+      "en": "Switch to the external service",
       "ctx": ""
     },
     {
@@ -5676,8 +5736,8 @@
       "ctx": ""
     },
     {
-      "ko": "이 컴퓨터에서 처리하도록 돌아갑니다. 전에 저장한 대화 모델·그래픽카드·캐릭터 말투(LoRA) 설정을 그대로 씁니다.",
-      "en": "Chats go back to running on this computer, with the chat model, graphics card and character style (LoRA) settings you saved before.",
+      "ko": "이 컴퓨터로 바꾸기",
+      "en": "Switch to this computer",
       "ctx": ""
     },
     {
@@ -5733,6 +5793,11 @@
     {
       "ko": "이달",
       "en": "This month",
+      "ctx": ""
+    },
+    {
+      "ko": "이대로 시작하면 서버가 켜지지 못할 수 있습니다 — 그러면 홈에 까닭과 할 일이 나옵니다.",
+      "en": "The server may fail to start like this - if it does, Home shows why and what to do.",
       "ctx": ""
     },
     {
@@ -6111,13 +6176,23 @@
       "ctx": ""
     },
     {
+      "ko": "저장하고 다시 시작",
+      "en": "Save and restart",
+      "ctx": ""
+    },
+    {
+      "ko": "저장하면 서버를 다시 시작합니다 — 진행 중인 대화·음성이 끊깁니다.",
+      "en": "Saving restarts the server - conversations and speech in progress are cut off.",
+      "ctx": ""
+    },
+    {
       "ko": "저장하지 못했습니다 — 잠시 뒤 다시 [저장]을 눌러 보세요",
       "en": "Couldn't save - press [Save] again in a moment",
       "ctx": ""
     },
     {
-      "ko": "저장한 설정 중에 메인 서버를 다시 띄워야 반영되는 것이 있습니다.",
-      "en": "Some of the saved settings take effect only after the main server restarts.",
+      "ko": "저장한 설정 중에 서버를 다시 시작해야 반영되는 것이 있습니다.",
+      "en": "Some of the saved settings take effect only after the server restarts.",
       "ctx": ""
     },
     {
@@ -6151,11 +6226,6 @@
       "ctx": ""
     },
     {
-      "ko": "적용하지 않은 변경을 모두 버리고 마지막으로 저장된 설정으로 되돌립니다.",
-      "en": "All unapplied changes will be discarded and the last saved settings restored.",
-      "ctx": ""
-    },
-    {
       "ko": "적용하지 않은 변경을 버리고 마지막으로 저장된 설정으로 되돌립니다",
       "en": "Discard unapplied changes and restore the last saved settings",
       "ctx": ""
@@ -6163,6 +6233,11 @@
     {
       "ko": "적용하지 않은 변경을 버리고 저장된 설정을 다시 불러왔습니다",
       "en": "Discarded unapplied changes and reloaded the saved settings",
+      "ctx": ""
+    },
+    {
+      "ko": "적용하지 않은 변경을 버릴까요?",
+      "en": "Discard the unapplied changes?",
       "ctx": ""
     },
     {
@@ -6186,8 +6261,8 @@
       "ctx": ""
     },
     {
-      "ko": "적용하지 않은 설정 변경이 사라집니다. 언어를 바꿀까요?",
-      "en": "Pending settings changes will be lost. Change the language?",
+      "ko": "적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다.",
+      "en": "You have settings changes that are not applied - they will be lost.",
       "ctx": ""
     },
     {
@@ -6206,13 +6281,13 @@
       "ctx": ""
     },
     {
-      "ko": "전체",
-      "en": "All",
+      "ko": "전에 저장한 대화 모델·그래픽카드·캐릭터 말투(LoRA) 설정으로 이 컴퓨터에서 대화합니다.",
+      "en": "Chats run on this computer with the chat model, graphics card and character style (LoRA) settings you saved before.",
       "ctx": ""
     },
     {
-      "ko": "전환하면 서버가 재시작됩니다.",
-      "en": "Switching restarts the server.",
+      "ko": "전체",
+      "en": "All",
       "ctx": ""
     },
     {
@@ -6356,13 +6431,13 @@
       "ctx": ""
     },
     {
-      "ko": "종료되었습니다. 이 창은 닫아도 됩니다.",
-      "en": "The program has exited. You can close this window.",
+      "ko": "종료",
+      "en": "Quit",
       "ctx": ""
     },
     {
-      "ko": "종료할까요?",
-      "en": "Quit now?",
+      "ko": "종료되었습니다. 이 창은 닫아도 됩니다.",
+      "en": "The program has exited. You can close this window.",
       "ctx": ""
     },
     {
@@ -6411,6 +6486,11 @@
       "ctx": ""
     },
     {
+      "ko": "준비되지 않은 채로 서버를 시작할까요?",
+      "en": "Start the server even though it isn't ready?",
+      "ctx": ""
+    },
+    {
       "ko": "준비됨",
       "en": "ready",
       "ctx": ""
@@ -6438,6 +6518,11 @@
     {
       "ko": "지금 관리 패널 경로로 다시 등록했습니다",
       "en": "Registered again with this control panel's path",
+      "ctx": ""
+    },
+    {
+      "ko": "지금 다시 시작",
+      "en": "Restart now",
       "ctx": ""
     },
     {
@@ -6493,11 +6578,6 @@
     {
       "ko": "지금 이어지고 있는 대화입니다",
       "en": "This is the conversation in progress",
-      "ctx": ""
-    },
-    {
-      "ko": "지금 재시작할까요?",
-      "en": "Restart now?",
       "ctx": ""
     },
     {
@@ -6716,18 +6796,18 @@
       "ctx": ""
     },
     {
-      "ko": "진행 중인 대화·음성은 끊기고, 모델을 다시 불러오는 데 수십 초가 걸립니다.",
-      "en": "Ongoing chat and audio will be cut off, and reloading the model takes tens of seconds.",
-      "ctx": ""
-    },
-    {
       "ko": "진행 중인 대화·음성은 끊깁니다.",
       "en": "Ongoing chat and audio will be cut off.",
       "ctx": ""
     },
     {
-      "ko": "진행 중인 대화·음성은 끊깁니다. API 모드는 모델 로딩이 없어 수 초면 끝납니다.",
-      "en": "Ongoing chat and audio will be cut off. API mode has no model loading, so it only takes a few seconds.",
+      "ko": "진행 중인 대화·음성이 끊기고, 대화 모델을 다시 불러오는 데 수십 초가 걸립니다.",
+      "en": "Conversations and speech in progress are cut off, and reloading the chat model takes tens of seconds.",
+      "ctx": ""
+    },
+    {
+      "ko": "진행 중인 대화·음성이 끊깁니다 — 외부 서비스로 대화하면 대화 모델을 불러오지 않아 몇 초면 끝납니다.",
+      "en": "Conversations and speech in progress are cut off - with an external service there is no chat model to load, so it takes only a few seconds.",
       "ctx": ""
     },
     {
@@ -6986,6 +7066,16 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 이름과 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요",
+      "en": "The character name and concept are empty - fill them in on the Character tab",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 이름이 비어 있습니다 — 캐릭터 탭에서 채우세요",
+      "en": "The character name is empty - fill it in on the Character tab",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 정하기",
       "en": "Set up your character",
       "ctx": ""
@@ -6993,6 +7083,11 @@
     {
       "ko": "캐릭터 컨셉",
       "en": "Character concept",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요",
+      "en": "The character concept is empty - fill it in on the Character tab",
       "ctx": ""
     },
     {
@@ -7451,6 +7546,11 @@
       "ctx": ""
     },
     {
+      "ko": "페이지를 새로 읽으므로 저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)도 사라집니다.",
+      "en": "The page reloads, so other unsaved input (such as text you were writing on the Memory tab) is lost too.",
+      "ctx": ""
+    },
+    {
       "ko": "포트 {0}",
       "en": "port {0}",
       "ctx": ""
@@ -7506,8 +7606,8 @@
       "ctx": ""
     },
     {
-      "ko": "프로그램을 종료합니다.",
-      "en": "This quits the program.",
+      "ko": "프로그램을 종료할까요?",
+      "en": "Quit the program?",
       "ctx": ""
     },
     {
@@ -7598,6 +7698,11 @@
     {
       "ko": "필요한 그래픽카드 메모리: {0}",
       "en": "Graphics memory needed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "필요한 파일 {0}/{1} — 빠진 것: {2}(다운로드 탭에서 받습니다)",
+      "en": "Required files {0}/{1} - missing: {2} (get them on the Downloads tab)",
       "ctx": ""
     },
     {

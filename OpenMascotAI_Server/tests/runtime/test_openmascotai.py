@@ -197,7 +197,7 @@ def test_close_reasons_reads_server_downloads_and_panel_dirty():
 
 def test_close_confirm_text_lists_reasons_in_panel_language():
     ko = openmascotai.close_confirm_text(["server", "dirty"], "ko")
-    assert "메인 서버가 실행 중" in ko and "적용하지 않은 설정 변경" in ko and "다운로드" not in ko
+    assert "서버가 켜져 있습니다" in ko and "메인 서버" not in ko and "적용하지 않은 설정 변경" in ko and "다운로드" not in ko
     en = openmascotai.close_confirm_text(["downloads"], "en")
     assert "download" in en.lower() and not any("가" <= ch <= "힣" for ch in en)
     assert openmascotai.close_confirm_text([], "ko") == ""
@@ -210,7 +210,7 @@ def test_make_close_guard_follows_ui_language():
     ui_prefs.set_language("en")
     assert "server" in guard().lower()
     ui_prefs.set_language("ko")
-    assert "메인 서버" in guard()
+    assert "서버가 켜져 있습니다" in guard()
     assert openmascotai.make_close_guard(_panel_state())() == ""
 
 
