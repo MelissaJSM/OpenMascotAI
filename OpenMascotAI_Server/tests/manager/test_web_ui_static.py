@@ -3317,7 +3317,65 @@ def test_voice_card_basic_and_advanced_cards():
             for word in old:
                 assert word not in text, f"{rel}: 옛 이름 {word!r} — {text[:60]}"
     route = _read_core(os.path.join("manager", "routes", "tts.py"))
-    assert "'목소리 사용'을 [예]로 바꾸고 [설정 적용]을" in route and "TTS 사용을" not in route and "음성 합성(TTS)" not in route
+    assert "'목소리 사용'을 '예'로 바꾸고 [설정 적용]을" in route and "TTS 사용을" not in route and "음성 합성(TTS)" not in route
+
+
+def test_voice_card_review_followups():
+    """5a Task 7 품질 검토 — ① [미리 듣기]는 요청·재생 중에도 disabled가 아니라 aria-disabled(+ 흐린 모양)라 방금 누른 키보드 사용자의 포커스가
+    body로 떨어지지 않는다 ② 서버 거절 안내의 [ ]는 버튼([설정 적용])만 — '예'는 선택지라 따옴표 ③ 외부 서비스 안내는 그래픽카드 메모리를
+    아끼는 길로 대화 모델 탭의 [저사양]을 가리킨다 ④ 목소리가 꺼진 채 저사양을 실제로 적용하면 기억한 처리 장치만 조용히 CPU로(저장값 0·세는 수·
+    직전 값은 그대로) ⑤ 말 속도 슬라이더는 "1.00배"로 읽힌다 ⑥ 접기 삼각형은 대체 글 문법을 모르는 엔진용 앞줄을 둔다(details.more처럼)
+    ⑦ 문구·낡은 주석·안 쓰는 도우미."""
+    pv = _read("tabs/ttsfilter/preview.js")
+    refresh = _fn_body(pv, "function refreshButtons(")
+    assert 'setAttribute("aria-disabled", "true")' in refresh and 'removeAttribute("aria-disabled")' in refresh
+    assert ".disabled" not in refresh and 'setAttribute("disabled"' not in refresh, "disabled는 방금 누른 버튼의 포커스를 body로 떨어뜨린다"
+    css = _read_css("style.css")
+    assert '.tf-ref-preview[aria-disabled="true"] { opacity: .45;' in css, "disabled처럼 흐리게(포커스는 그대로)"
+    assert 'details.fold > summary::before { content: "▸"; content: "▸" / ""; display' in css
+    assert 'details.fold[open] > summary::before { content: "▾"; content: "▾" / ""; }' in css
+    # 서버 거절 안내 — 대괄호는 버튼 이름에만('예'는 선택지)
+    route = _read_core(os.path.join("manager", "routes", "tts.py"))
+    assert "'목소리 사용'을 '예'로 바꾸고 [설정 적용]을" in route and "[예]" not in route
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+    off = "목소리가 꺼져 있습니다 — '목소리 사용'을 '예'로 바꾸고 [설정 적용]을 누른 뒤 다시 누르세요"
+    assert f"'{en['예']}'" in en[off] and f"[{en['예']}]" not in en[off] and f"[{en['설정 적용']}]" in en[off], en[off]
+    # 외부 서비스 안내 — 대화 모델 탭의 [저사양] 버튼(외부 서비스 화면에서만 보이고, 목소리·감정 분석을 CPU로 바꾸고 음성 인식을 끈다)
+    tf = _read("tabs/ttsfilter.js")
+    pm = _read("tabs/llm/provider_mode.js")
+    low = re.search(r'id="llm-low-vram"[^>]*>\$\{t\("([^"]+)"\)\}</button>', pm).group(1)
+    notes = re.findall(r't\("(대화는 외부 서비스로 처리하지만[^"]*)"\)', tf)
+    assert len(notes) == 2 and all(n.endswith(f"그래픽카드 메모리를 아끼려면 대화 모델 탭의 [{low}]을 누르세요.") for n in notes), notes
+    assert "처리 장치를 CPU로 바꾸거나 끄세요" not in tf
+    assert f"[{en[low]}]" in en[notes[0]] and en["대화 모델"] in en[notes[0]], en[notes[0]]
+    # 저사양 — 목소리가 꺼진 채 실제로 적용하면 기억한 처리 장치만 조용히 CPU로(켜면 그래픽카드 메모리를 쓰지 않게)
+    handler = tf[tf.index('"oma:apply-low-vram-preset"'):tf.index('"oma:apply-vram-restore"')]
+    assert handler.index("currentTtsMode() === 1") < handler.index("currentTtsMode() === 0 && !e.detail.dryRun")
+    quiet = handler[handler.index("currentTtsMode() === 0 && !e.detail.dryRun"):]
+    quiet = quiet[:quiet.index("\n    }")]
+    assert "selectDevice(2);" in quiet and "changed" not in quiet and "prev" not in quiet, "조용히 — 세지도 직전 값에 남기지도 않는다"
+    assert "selectDevice(m);" in _fn_body(tf, "function setTtsMode(") and 'radios("tf-device")' in _fn_body(tf, "function selectDevice(")
+    # 말 속도 슬라이더 — 화면 낭독기에 "1.00배"(영어 "1.00x")로(숫자만 읽히지 않게), 값이 바뀔 때마다 맞춘다
+    sync = _fn_body(pv, "function syncSliderText(")
+    assert 'setAttribute("aria-valuetext"' in sync and 't("배")' in sync and 'toFixed(2)' in sync
+    assert _fn_body(pv, "export function init(").count("syncSliderText();") == 3, "슬라이더 input·숫자 칸 input·처음 한 번"
+    assert "syncSliderText();" in _fn_body(pv, "export function applySpeed(")
+    # 문구 — 짝이 맞는 영어(빠름/느림)·읽을 언어 이름표·'목소리를 켜 두어야'·그래픽카드 칸 이름표·목소리 그래픽카드 안내
+    ref = _read("tabs/ttsfilter/ref_audio.js")
+    assert 't("{0} 목소리 파일의 언어", label)' in ref and "말한 언어" not in ref
+    listen = _fn_body(pv, "export function listenHtml(")
+    assert "서버가 켜져 있고 목소리를 켜 두어야 하며" in listen and "쓰는 중" not in listen
+    assert 't("목소리를 켜 두고 처리 장치가 그래픽카드일 때만 고를 수 있습니다.")' in tf
+    emotion = _fn_body(tf, "export function init(")
+    emotion = emotion[emotion.index('id="tf-emotion-card"'):]
+    assert '<legend>${t("감정 분석에 쓸 그래픽카드")}</legend>' in emotion
+    assert en["그래픽카드 — 빠름"].endswith("- fast") and en["CPU — 느림, 그래픽카드 메모리 안 씀"].startswith("CPU - slow,")
+    assert en["읽을 언어"] == "Voice language"
+    # 낡은 주석·안 쓰는 도우미
+    assert "(원샷)" not in ref and "[기본값]" not in ref and ".ui 기본 체크" not in tf
+    assert "화면(TTS 탭" not in route and "저장하지 않은 TTS 탭 값" not in route
+    assert not re.search(r"\boptionsHtml\b", _read("tabs/ttsfilter/util.js")), "아무도 가져가지 않는 도우미(langOptionsHtml이 대신한다)"
 
 
 def test_listen_card_basic_and_advanced_details():

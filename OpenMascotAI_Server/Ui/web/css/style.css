@@ -901,13 +901,19 @@ input[type="text"].bad { border-color: var(--err); }
 .setting-flash { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-sm); }
 
 /* 목소리 카드 '▸ 캐릭터 목소리 바꾸기' 접기(tabs/ttsfilter.js — 스펙 2026-10-13 control-panel-ui §4-2). 펼침 표시는 '▸ 자세히'처럼
-   글자 하나(화면 낭독기는 읽지 않는다), 글 크기는 본문 그대로 */
+   글자 하나(화면 낭독기는 읽지 않는다), 글 크기는 본문 그대로. 앞의 content는 대체 글 문법을 모르는 엔진용(details.more와 같다) */
 details.fold { margin-top: 10px; }
 details.fold > summary { cursor: pointer; list-style: none; font-weight: 600; }
 details.fold > summary::-webkit-details-marker { display: none; }
-details.fold > summary::before { content: "▸" / ""; display: inline-block; width: 1.1em; }
-details.fold[open] > summary::before { content: "▾" / ""; }
+details.fold > summary::before { content: "▸"; content: "▸" / ""; display: inline-block; width: 1.1em; }
+details.fold[open] > summary::before { content: "▾"; content: "▾" / ""; }
 details.fold > fieldset { margin-top: 8px; }
+
+/* 요청·재생 중인 [미리 듣기](tabs/ttsfilter/preview.js refreshButtons) — disabled가 아니라 aria-disabled라 방금 누른 키보드 사용자의 포커스가
+   그대로 남는다(바쁜 동안의 누름은 playPreview가 무시한다). 모양만 disabled처럼 흐리게 하고, 올려도 바뀌지 않으며 '일하는 중' 커서 */
+.tf-ref-preview[aria-disabled="true"] { opacity: .45; cursor: progress; }
+.tf-ref-preview[aria-disabled="true"]:hover { background: var(--panel-2); border-color: var(--border); }
+.tf-ref-preview[aria-disabled="true"]:active { background: var(--panel-2); }
 
 /* 숨긴 값 알림(js/hidden_values.js — 스펙 2026-10-13 control-panel-ui §7): 고급 칸에 기본값과 다른 값이 숨어 있으면 탭 맨 아래 한 줄 */
 .hidden-values { margin-top: 12px; padding: 8px 12px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }

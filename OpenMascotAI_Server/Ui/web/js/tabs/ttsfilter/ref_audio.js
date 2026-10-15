@@ -23,9 +23,9 @@ let PROMPT_LANGS = ["ko", "ja", "en", "zh"];
 let refDefaults = {};
 let refKeys = ["neutral", "happy", "sad", "angry", "surprise"];   // 서버 응답 순서로 덮인다
 
-// ── 감정별 참조 음성 (원샷) ──────────────────────────────────────────────────
+// ── 감정별 목소리 파일(캐릭터 목소리 바꾸기 줄) ──────────────────────────────────────────────────
 // 행 상태는 row.dataset.custom("1"=사용자 지정 / ""=기본). 기본 행은 기본값을 회색으로
-// 보여 주고 [기본값] 버튼이 잠긴다. 저장은 사용자 지정 행만 TTS_REF_AUDIO_OVERRIDES로.
+// 보여 주고 [기본으로] 버튼이 잠긴다. 저장은 사용자 지정 행만 TTS_REF_AUDIO_OVERRIDES로.
 // 경로·대사·라벨은 서버 문자열이므로 innerHTML에 섞지 않고 value/textContent로만 넣는다.
 /** 감정 key 한 행의 HTML(라벨·경로·찾기·대사·언어·배지·기본값·경고 자리). */
 function refRowHtml(key) {
@@ -53,7 +53,7 @@ export function renderRefRows() {
     // 화면 읽기·키보드 사용자를 위한 칸 이름(보고서 U14) — 행 앞 감정 이름은 시각적 라벨일 뿐 칸과 묶여 있지 않다
     document.getElementById(`tf-ref-path-${key}`).setAttribute("aria-label", t("{0} 목소리 파일", label));
     document.getElementById(`tf-ref-text-${key}`).setAttribute("aria-label", t("{0} 목소리 파일에서 하는 말", label));
-    document.getElementById(`tf-ref-lang-${key}`).setAttribute("aria-label", t("{0} 말한 언어", label));
+    document.getElementById(`tf-ref-lang-${key}`).setAttribute("aria-label", t("{0} 목소리 파일의 언어", label));
     const listen = document.getElementById(`tf-ref-preview-${key}`);
     listen.setAttribute("aria-label", t("{0} 미리 듣기", label));
     listen.title = t("이 줄의 목소리 파일로 만든 목소리를 바로 들려줍니다(저장하지 않은 값 그대로, 아무것도 저장하지 않습니다)");

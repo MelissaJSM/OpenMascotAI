@@ -31,11 +31,6 @@ export function radioHtml(name, label, value, checked) {
     `${checked ? " checked" : ""}> ${label}</label>`;
 }
 
-/** 문자열 배열을 option 목록 HTML로. */
-export function optionsHtml(values) {
-  return values.map((v) => `<option value="${v}">${v}</option>`).join("");
-}
-
 /** 같은 name의 라디오 input 배열. */
 export function radios(name) {
   return Array.from(document.querySelectorAll(`input[name="${name}"]`));

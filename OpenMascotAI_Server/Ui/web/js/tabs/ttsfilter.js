@@ -18,9 +18,10 @@
 //   · RAG 테스트(웹 검색 시험)는 '기록·진단' 탭(tabs/logs.js)으로 옮겼다(2단계, 스펙 2026-10-13 control-panel-ui §4-9)
 //   · 웹 검색 사용 칸은 대화 모델 탭 '대화 기능' 카드(tabs/llm/web_search.js)로 옮겼다(2단계 — 저장 키도 그쪽이 낸다)
 //   · 저사양 프리셋(4차 §2) — 대화 모델 탭 맨 위 카드의 [저사양](tabs/llm/provider_mode.js)이 window 이벤트 oma:apply-low-vram-preset로 알리면
-//     TTS GPU→CPU(2, 꺼짐은 유지)·감정분석→CPU로 폼만 바꾼다(detail.dryRun이면 세기만, detail.changed에 누적).
+//     목소리 그래픽카드→CPU(2, 꺼짐은 유지)·감정 분석→CPU로 폼만 바꾼다(detail.dryRun이면 세기만, detail.changed에 누적).
 //     실제 적용이면 바꾼 항목의 직전 값을 detail.prev(TTS_MODE·FILTER_USE_GPU)에 남기고, 원래대로(§2-4)는
-//     oma:apply-vram-restore의 detail.values로 되돌린다(자기 키가 있고 현재와 다를 때만 세고 적용).
+//     oma:apply-vram-restore의 detail.values로 되돌린다(자기 키가 있고 현재와 다를 때만 세고 적용). 목소리가 꺼져 있으면 저장되는 값(0)은
+//     그대로 두고 기억해 둔 처리 장치만 조용히 CPU로 바꾼다(실제 적용만 — 세지도 직전 값에 남기지도 않는다. 나중에 켜도 그래픽카드 메모리를 안 쓰게).
 //   · 보조 GPU 슬롯은 ttsfilter/aux_gpu.js, 캐릭터 목소리(감정별 wav) 줄은 ttsfilter/ref_audio.js,
 //     라디오/셀렉트·읽을 언어 이름 소형 유틸은 ttsfilter/util.js (하위 모듈)
 //   · [미리 듣기](보고서 F18 — 기본 화면 줄은 첫 감정 줄의 목소리)와 말 속도(TTS_SPEED, F24 — 0.8~1.3 슬라이더·숫자 칸 "1.00배",
@@ -48,7 +49,7 @@ export function init(state) {
   auxGpu.initGpuState(state);
 
   document.getElementById("ttsfilter-root").innerHTML = `
-    <div id="tf-api-note" class="muted" hidden>${t("대화는 외부 서비스로 처리하지만 목소리·감정 분석·음성 인식은 이 컴퓨터에서 처리합니다. 그래픽카드 메모리가 부족하면 처리 장치를 CPU로 바꾸거나 끄세요.")}</div>
+    <div id="tf-api-note" class="muted" hidden>${t("대화는 외부 서비스로 처리하지만 목소리·감정 분석·음성 인식은 이 컴퓨터에서 처리합니다. 그래픽카드 메모리를 아끼려면 대화 모델 탭의 [저사양]을 누르세요.")}</div>
     <div class="card" id="tf-voice-card">
       <div class="row card-head"><h3>${t("목소리")}</h3><span class="muted">${t("캐릭터가 소리 내어 말합니다")}</span></div>
       <div class="row">
@@ -86,7 +87,7 @@ export function init(state) {
       <fieldset id="tf-tts-gpu-group" ${settingAttrs("TTS_GPU_INDEX")} disabled><legend>${t("목소리에 쓸 그래픽카드")}</legend>
         ${auxGpu.auxSlotsHtml(auxGpu.AUX_TTS)}
       </fieldset>
-      <div class="card-note">${t("처리 장치가 그래픽카드일 때만 고를 수 있습니다.")}</div>
+      <div class="card-note">${t("목소리를 켜 두고 처리 장치가 그래픽카드일 때만 고를 수 있습니다.")}</div>
     </div>
 
     <div class="card" id="tf-emotion-card" data-level="advanced">
@@ -98,7 +99,7 @@ export function init(state) {
         </fieldset>
       </div>
       <div class="row">
-        <fieldset id="tf-filter-gpu-group" class="grow" ${settingAttrs("FILTER_GPU_INDEX")} disabled><legend>${t("그래픽카드")}</legend>
+        <fieldset id="tf-filter-gpu-group" class="grow" ${settingAttrs("FILTER_GPU_INDEX")} disabled><legend>${t("감정 분석에 쓸 그래픽카드")}</legend>
           ${auxGpu.auxSlotsHtml(auxGpu.AUX_FILTER)}
         </fieldset>
       </div>
@@ -116,7 +117,7 @@ export function init(state) {
   for (const name of ["tf-voice-on", "tf-device"]) radios(name).forEach((r) => r.addEventListener("change", updateTtsUiState));
   radios("tf-filter-use").forEach((r) => r.addEventListener("change", syncFilterGpuSlots));
 
-  // .ui 기본 체크(끄기 / CPU 모드)에 맞춰 종속 그룹 상태를 명시적으로 세워 출발한다
+  // 화면의 기본 체크(목소리 아니오 / 감정 분석 CPU)에 맞춰 종속 그룹 상태를 명시적으로 세워 출발한다
   // — 라디오가 이미 그 값이면 change 이벤트가 오지 않기 때문이다.
   updateTtsUiState();
   syncFilterGpuSlots();
@@ -126,7 +127,8 @@ export function init(state) {
   // 거부된 뒤에도 대화 모델 탭 화면·맨 위 카드 토글(tabs/llm/provider_mode.js)과 같은 모드를 보여야 혼동이 없다. 저장 모드는 "(아직 적용 전)" 판정에만 쓴다.
   window.addEventListener("oma:provider-mode-view", (e) => applyApiNote(e.detail.mode, savedProviderMode));
   // 저사양 프리셋(스펙 4차 §2, 대화 모델 탭 맨 위 카드의 버튼 — tabs/llm/provider_mode.js): dryRun이면 바뀔 항목만 센다, 아니면 실제로 바꾼다.
-  // TTS는 GPU(1)일 때만 CPU(2)로 — 꺼짐(0)은 이미 CPU보다 낮은 상태라 그대로 둔다(리뷰 결정 2026-09-10).
+  // 목소리는 그래픽카드(1)일 때만 CPU(2)로 — 꺼짐(0)은 이미 CPU보다 낮은 상태라 저장되는 값은 그대로 둔다(리뷰 결정 2026-09-10). 다만
+  // 꺼진 채 실제로 적용하면 기억해 둔 처리 장치만 조용히 CPU로 바꾼다(나중에 켜도 그래픽카드 메모리를 안 쓰게 — 5a 품질 검토).
   // 라디오를 프로그램적으로 바꾸면 change 이벤트가 오지 않으므로 종속 그룹(언어·GPU 슬롯)을 명시 동기화한다.
   // 저장·재시작은 여기서 하지 않는다 — 폼만 바뀌고 dirty 폴링(1초)이 "설정 적용"을 강조한다.
   window.addEventListener("oma:apply-low-vram-preset", (e) => {
@@ -137,6 +139,8 @@ export function init(state) {
       e.detail.changed = (e.detail.changed || 0) + 1;
       if (prev) prev.TTS_MODE = 1;
       if (!e.detail.dryRun) { setTtsMode(2); updateTtsUiState(); }
+    } else if (currentTtsMode() === 0 && !e.detail.dryRun) {
+      selectDevice(2);   // 꺼진 목소리의 저장값(0)은 그대로 — 기억해 둔 처리 장치만 조용히 CPU로(나중에 켜도 그래픽카드 메모리를 안 쓴다)
     }
     if (getRadio("tf-filter-use")) {
       e.detail.changed = (e.detail.changed || 0) + 1;
@@ -178,7 +182,7 @@ function applyApiNote(formMode, savedMode) {
   if (!note) return;
   note.hidden = formProviderMode !== "api";
   const pending = formProviderMode === "api" && savedMode !== "api";
-  const text = t("대화는 외부 서비스로 처리하지만 목소리·감정 분석·음성 인식은 이 컴퓨터에서 처리합니다. 그래픽카드 메모리가 부족하면 처리 장치를 CPU로 바꾸거나 끄세요.");
+  const text = t("대화는 외부 서비스로 처리하지만 목소리·감정 분석·음성 인식은 이 컴퓨터에서 처리합니다. 그래픽카드 메모리를 아끼려면 대화 모델 탭의 [저사양]을 누르세요.");
   note.textContent = pending ? t("(아직 적용 전) {0}", text) : text;
 }
 
@@ -214,7 +218,12 @@ function currentTtsMode() {
 function setTtsMode(mode) {
   const m = parseInt(mode, 10);
   setRadio("tf-voice-on", m === 1 || m === 2);
-  const device = radios("tf-device").find((r) => r.value === String(m));
+  selectDevice(m);
+}
+
+/** '처리 장치' 라디오를 값(1 그래픽카드·2 CPU)에 맞춰 체크한다 — 없는 값(0 등)은 그대로 둔다(change 이벤트는 나지 않는다). */
+function selectDevice(value) {
+  const device = radios("tf-device").find((r) => r.value === String(value));
   if (device) device.checked = true;
 }
 
@@ -235,7 +244,7 @@ export function applyConfig(data) {
   if (has("TTS_REF_AUDIO_OVERRIDES")) refAudio.applyRefOverrides(data.TTS_REF_AUDIO_OVERRIDES);
   if (has("TTS_SPEED")) preview.applySpeed(data.TTS_SPEED);
 
-  // 로드 값이 .ui 기본 체크와 같으면 change 이벤트가 오지 않아 종속 그룹이 어긋난다
+  // 로드 값이 화면의 기본 체크와 같으면 change 이벤트가 오지 않아 종속 그룹이 어긋난다
   // — 원본이 _sync_tts_ui를 항상 부르는 것과 같은 이유로 여기서 명시 동기화한다.
   updateTtsUiState();
   syncFilterGpuSlots();

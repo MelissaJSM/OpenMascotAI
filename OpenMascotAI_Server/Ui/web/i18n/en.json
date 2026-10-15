@@ -397,7 +397,7 @@
     },
     {
       "ko": "CPU — 느림, 그래픽카드 메모리 안 씀",
-      "en": "CPU - slower, doesn't use graphics memory",
+      "en": "CPU - slow, doesn't use graphics memory",
       "ctx": ""
     },
     {
@@ -1336,11 +1336,6 @@
       "ctx": ""
     },
     {
-      "ko": "{0} 말한 언어",
-      "en": "Language of the {0} voice file",
-      "ctx": ""
-    },
-    {
       "ko": "{0} 목소리 파일",
       "en": "{0} voice file",
       "ctx": ""
@@ -1348,6 +1343,11 @@
     {
       "ko": "{0} 목소리 파일에서 하는 말",
       "en": "What is said in the {0} voice file",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 목소리 파일의 언어",
+      "en": "Language of the {0} voice file",
       "ctx": ""
     },
     {
@@ -1778,6 +1778,11 @@
     {
       "ko": "감정 분석 처리 장치",
       "en": "Emotion analysis runs on",
+      "ctx": ""
+    },
+    {
+      "ko": "감정 분석에 쓸 그래픽카드",
+      "en": "Graphics card for emotion analysis",
       "ctx": ""
     },
     {
@@ -3026,8 +3031,8 @@
       "ctx": ""
     },
     {
-      "ko": "대화는 외부 서비스로 처리하지만 목소리·감정 분석·음성 인식은 이 컴퓨터에서 처리합니다. 그래픽카드 메모리가 부족하면 처리 장치를 CPU로 바꾸거나 끄세요.",
-      "en": "Chat goes through the external service, but voice, emotion analysis and speech recognition run on this computer. If graphics memory is short, switch them to CPU or turn them off.",
+      "ko": "대화는 외부 서비스로 처리하지만 목소리·감정 분석·음성 인식은 이 컴퓨터에서 처리합니다. 그래픽카드 메모리를 아끼려면 대화 모델 탭의 [저사양]을 누르세요.",
+      "en": "Chat goes through the external service, but voice, emotion analysis and speech recognition run on this computer. To save graphics memory, click [Low spec] on the Chat model tab.",
       "ctx": ""
     },
     {
@@ -3501,8 +3506,8 @@
       "ctx": ""
     },
     {
-      "ko": "목소리가 꺼져 있습니다 — '목소리 사용'을 [예]로 바꾸고 [설정 적용]을 누른 뒤 다시 누르세요",
-      "en": "The voice is off - set 'Use voice' to [Yes], press [Apply settings], then try again",
+      "ko": "목소리가 꺼져 있습니다 — '목소리 사용'을 '예'로 바꾸고 [설정 적용]을 누른 뒤 다시 누르세요",
+      "en": "The voice is off - set 'Use voice' to 'Yes', click [Apply settings], then try again",
       "ctx": ""
     },
     {
@@ -3513,6 +3518,11 @@
     {
       "ko": "목소리를 만들지 못했습니다 — {0}",
       "en": "Couldn't make the voice - {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "목소리를 켜 두고 처리 장치가 그래픽카드일 때만 고를 수 있습니다.",
+      "en": "Available only when the voice is on and runs on the graphics card.",
       "ctx": ""
     },
     {
@@ -3571,8 +3581,8 @@
       "ctx": ""
     },
     {
-      "ko": "미리 듣기는 아무것도 저장하지 않습니다. 서버가 켜져 있고 목소리를 쓰는 중이어야 하며, 캐릭터가 대답하는 중에는 잠시 기다려야 합니다.",
-      "en": "Preview saves nothing. The server must be running with the voice turned on, and while the character is answering you need to wait a moment.",
+      "ko": "미리 듣기는 아무것도 저장하지 않습니다. 서버가 켜져 있고 목소리를 켜 두어야 하며, 캐릭터가 대답하는 중에는 잠시 기다려야 합니다.",
+      "en": "Preview saves nothing. The server must be running and the voice must be on. If the character is in the middle of a reply, wait a moment.",
       "ctx": ""
     },
     {
@@ -5647,7 +5657,7 @@
     },
     {
       "ko": "읽을 언어",
-      "en": "Speaking language",
+      "en": "Voice language",
       "ctx": ""
     },
     {
@@ -6478,11 +6488,6 @@
     {
       "ko": "처리 장치",
       "en": "Runs on",
-      "ctx": ""
-    },
-    {
-      "ko": "처리 장치가 그래픽카드일 때만 고를 수 있습니다.",
-      "en": "Available only when the voice runs on the graphics card.",
       "ctx": ""
     },
     {
