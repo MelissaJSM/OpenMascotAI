@@ -220,14 +220,14 @@ function restartConfirmText() {
 /** mode("api" | "local")로 전환할 때의 confirm 문구 — 모드 설명 + (API면) 쓸 모델·비용 경고 + 미적용 변경 동반 저장 안내 + 재시작 여부. */
 function modeConfirmText(mode) {
   const base = mode === "api"
-    ? t("API 모드는 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)를 쓰는 모드입니다.") + "\n"
-      + t("TTS·감정분석·음성인식은 계속 이 PC에서 돌아갑니다.") + "\n"
-      + t("LLM 탭에 정해 둔 모델 {0}(으)로 전환합니다.", llm.apiModelId()) + "\n"
-    : t("로컬 모드로 돌아갑니다. 이전에 저장한 모델·GPU·LoRA 설정이 그대로 쓰입니다.") + "\n";
+    ? t("외부 서비스(API)로 바꾸면 그래픽카드 메모리가 부족해도 OpenAI·Gemini 같은 서비스를 빌려 대화합니다.") + "\n"
+      + t("목소리·감정 분석·음성 인식은 계속 이 컴퓨터에서 처리합니다.") + "\n"
+      + t("대화 모델 탭에서 고른 모델 {0}(으)로 바꿉니다.", llm.apiModelId()) + "\n"
+    : t("이 컴퓨터에서 처리하도록 돌아갑니다. 전에 저장한 대화 모델·그래픽카드·캐릭터 말투(LoRA) 설정을 그대로 씁니다.") + "\n";
   // 관찰 발화 상한(observe_speak_max_per_hour)은 웹 UI에 노출되지 않아 여기서 켜짐 여부를 알 수 없다 —
   // API 전환 시에는 비용 경고를 항상 넣는다(스펙 §7-1).
   const cost = mode === "api"
-    ? t("리얼톡(화면 관찰)이 켜져 있으면 이미지 비용이 계속 발생합니다. 클라이언트의 리얼톡 설정을 확인하세요.") + "\n"
+    ? t("리얼톡(화면을 보고 먼저 말 걸기)이 켜져 있으면 화면 사진을 보내는 요금이 계속 나갑니다. 캐릭터 앱의 리얼톡 설정을 확인하세요.") + "\n"
     : "";
   const dirtyNote = dirty.isDirty() ? t("미적용 변경이 함께 저장됩니다.") + "\n" : "";
   const restart = running ? t("전환하면 서버가 재시작됩니다.") : t("다음 서버 시작부터 적용됩니다.");
@@ -247,7 +247,7 @@ function modeConfirmText(mode) {
 window.addEventListener("oma:set-provider-mode", async (e) => {
   if (applying || overall === "restarting") return;
   if (failedTabs.has("llm")) {
-    report(t("LLM 탭을 불러오지 못해 로컬·API 모드를 바꿀 수 없습니다 — 페이지를 새로 읽어 보세요"), "log-warning");
+    report(t("대화 모델 탭을 불러오지 못해 대화를 처리할 곳을 바꿀 수 없습니다 — 페이지를 새로 읽어 보세요"), "log-warning");
     return;
   }
   const mode = e.detail.mode;
@@ -258,7 +258,7 @@ window.addEventListener("oma:set-provider-mode", async (e) => {
     llm.showApiSetupNote(true);
     dirty.recheck();
     showTab("llm");
-    report(t("API 모드 준비 — LLM 탭에서 서비스·키·모델 ID를 고른 뒤 [설정 적용]을 누르세요"));
+    report(t("외부 서비스로 바꾸는 중 — 서비스·API 키·모델을 고른 뒤 [설정 적용]을 누르세요"));
     return;
   }
   if (!window.confirm(modeConfirmText(mode))) return;

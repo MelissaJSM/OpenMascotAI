@@ -219,7 +219,7 @@ export function init(state) {
     <div id="llm-api-view" hidden>${apiView.html()}</div>
     ${webSearch.cardHtml()}`;
 
-  modeCard.init(state);                  // 맨 위 카드 — [로컬]/[API]는 main.js에 전환 요청, 저사양·원래대로는 폼만 바꾼다
+  modeCard.init(state);                  // 맨 위 카드 — [이 컴퓨터]/[외부 서비스]는 main.js에 전환 요청, 저사양·원래대로는 폼만 바꾼다
   modelSelect.wire();
   apiView.wire();                        // 비동기 — 프리셋 목록이 오면 보류한 프리셋을 적용한다
   gpu.renderGpuSlots();
@@ -334,7 +334,7 @@ export function validateConfig() {
     const problem = problemOf(f, raw);
     if (!problem || sameValue(raw, savedNums[f.key])) continue;
     renderFieldReason(f);
-    const where = f.view === providerMode() ? "" : " " + (f.view === "api" ? t("(API 화면)") : t("(로컬 화면)"));
+    const where = f.view === providerMode() ? "" : " " + (f.view === "api" ? t("(외부 서비스 화면)") : t("(이 컴퓨터 화면)"));
     problems.push({ message: t("{0}: {1}", t(f.label), problem) + where, reveal: () => revealField(input) });
   }
   return problems;
@@ -500,7 +500,7 @@ function renderThreadsReason() {
   const n = Number(sel.value);
   reason.classList.remove("bad", "warn", "info");
   if (n > threadMax) {
-    reason.textContent = t("저장돼 있던 값이 이 PC 코어 수({0})보다 많습니다 — 바꾸지 않으면 그대로 저장됩니다", threadMax);
+    reason.textContent = t("저장돼 있던 값이 이 컴퓨터의 코어 수({0})보다 많습니다 — 바꾸지 않으면 그대로 저장됩니다", threadMax);
   } else if (n < 1) {
     reason.textContent = t("저장돼 있던 값이 권장 범위({0}) 밖입니다 — 바꾸지 않으면 그대로 저장됩니다", `1~${threadMax}`);
   } else {

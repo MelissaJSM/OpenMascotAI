@@ -72,10 +72,10 @@ export function numFields() {
 export function html() {
   return `
     <div class="card notice" id="api-setup-note" hidden>
-      <h3>${t("API 모드로 바꾸는 중")}</h3>
-      <div>${t("서비스를 고르고 API 키를 저장한 뒤 모델 ID를 정하고, 왼쪽 아래 [설정 적용]을 누르세요. 적용하기 전까지는 지금 모드 그대로입니다.")}</div>
-      <div class="muted">${t("TTS·감정분석·음성인식은 계속 이 PC에서 돌아갑니다.")} ${t("리얼톡(화면 관찰)이 켜져 있으면 이미지 비용이 계속 발생합니다. 클라이언트의 리얼톡 설정을 확인하세요.")}</div>
-      <div class="muted">${t("그만두려면 이 탭 맨 위에서 [로컬]을 누르세요.")}</div>
+      <h3>${t("외부 서비스로 바꾸는 중")}</h3>
+      <div>${t("서비스를 고르고 API 키를 저장한 뒤 [연결 확인]으로 모델을 고르고, 왼쪽 아래 [설정 적용]을 누르세요. 적용하기 전까지는 지금 처리 방식 그대로입니다.")}</div>
+      <div class="muted">${t("목소리·감정 분석·음성 인식은 계속 이 컴퓨터에서 처리합니다.")} ${t("리얼톡(화면을 보고 먼저 말 걸기)이 켜져 있으면 화면 사진을 보내는 요금이 계속 나갑니다. 캐릭터 앱의 리얼톡 설정을 확인하세요.")}</div>
+      <div class="muted">${t("그만두려면 이 탭 맨 위에서 [이 컴퓨터 (그래픽카드)]를 누르세요.")}</div>
     </div>
     <div class="card">
       <div class="row"><h3>${t("연결")}</h3><span class="muted">${t("그래픽카드 메모리가 부족할 때 외부 LLM 서비스를 씁니다")}</span></div>
@@ -91,7 +91,7 @@ export function html() {
         <span id="api-key-hint" class="muted"></span>
       </div>
       <div class="row">
-        <button id="api-test">${t("연결 테스트")}</button>
+        <button id="api-test">${t("연결 확인")}</button>
         <span id="api-test-status" class="muted"></span>
       </div>
       <div class="muted" id="api-preset-note"></div>
@@ -101,7 +101,7 @@ export function html() {
       <h3>${t("모델")}</h3>
       <div class="row">
         <div class="field grow"><label for="api-model">${t("모델 ID")}</label>
-          <input type="text" id="api-model" class="grow" placeholder="${t("연결 테스트 뒤 목록에서 고르거나 직접 입력")}"></div>
+          <input type="text" id="api-model" class="grow" placeholder="${t("[연결 확인] 뒤 목록에서 고르거나 직접 입력")}"></div>
         <div class="field" id="api-model-pick-field" hidden><label for="api-model-pick">${t("목록에서 고르기")}</label>
           <select id="api-model-pick"></select></div>
         <div class="field"><label for="api-context">${t("컨텍스트 크기")}</label>

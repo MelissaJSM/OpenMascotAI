@@ -1,14 +1,16 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/llm/provider_mode.js
 // 대화 모델 탭 맨 위 '어디서 대화를 처리할까요?' 카드(스펙 2026-10-13 control-panel-ui §2·§4-1) — 모니터링 상태 카드에서 옮겨 온
-// 로컬/API 토글과 저사양·원래대로 묶음(폼 모드가 API일 때만 보인다, 스펙 4차 §2·§2-4). 2단계는 자리만 옮기고 동작은 그대로다
-// (고르기만 하고 [설정 적용]으로 저장하는 방식으로 바꾸는 것은 같은 스펙 §5-2, 5단계).
-//   · [로컬]/[API]는 window 이벤트 oma:set-provider-mode를 쏜다 — 확인창·화면 전환·저장·재시작은 main.js가 맡는다.
+// [이 컴퓨터 (그래픽카드)]/[외부 서비스 (API)] 토글과 한 줄 설명(대화가 밖으로 나가는지·요금), 저사양·원래대로 묶음(폼 모드가 외부
+// 서비스일 때만 보인다, 스펙 4차 §2·§2-4). 동작은 그대로다(고르기만 하고 [설정 적용]으로 저장하는 방식으로 바꾸는 것은 같은 스펙
+// §5-2 — 저장 방식 단계).
+//   · 두 버튼은 window 이벤트 oma:set-provider-mode를 쏜다 — 확인창·화면 전환·저장·재시작은 main.js가 맡는다.
 //   · 강조 = 폼 모드(llm.js setProviderMode가 쏘는 oma:provider-mode-view), 저장 모드(ws "status".provider_mode)와 다르면 "(미적용)".
 //   · 저사양·원래대로는 세 탭 폼만 바꾼다(oma:apply-low-vram-preset·oma:apply-vram-restore — ttsfilter.js·asr.js·llm.js가 받는다).
 //     저사양이 바꾼 항목의 직전 값은 브라우저(localStorage oma.lowVramPrev, 막히면 세션 메모리)에 기억했다가 원래대로가 되돌린다.
 // 부르는 곳: tabs/llm.js(cardHtml을 탭 맨 위에 넣고 init(state)을 부른다 — applyConfig보다 먼저라 첫 폼 모드 알림을 받는다).
-// EN: Top card of the chat-model tab — the local/API switch (dispatches oma:set-provider-mode for main.js) and the low-VRAM /
+// EN: Top card of the chat-model tab — the this-computer / external-service switch with a one-line explanation (dispatches
+//     oma:set-provider-mode for main.js) and the low-VRAM /
 //     restore presets, moved from the monitoring status card without behaviour changes.
 // ──────────────────────────────────────────────────────────────────────────────
 import { on } from "../../ws.js";
@@ -82,16 +84,16 @@ export function cardHtml() {
   return `
     <div class="card" id="llm-mode-card">
       <div class="row"><h3>${t("어디서 대화를 처리할까요?")}</h3>
-        <div class="seg" id="llm-mode" role="group" aria-label="${t("어디서 대화를 처리할까요?")}"
-             title="${t("로컬: 이 PC의 llama-server. API: 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)")}">
-          <button id="llm-mode-local" class="active">${t("로컬")}</button>
-          <button id="llm-mode-api">API</button>
+        <div class="seg" id="llm-mode" role="group" aria-label="${t("어디서 대화를 처리할까요?")}">
+          <button id="llm-mode-local" class="active">${t("이 컴퓨터 (그래픽카드)")}</button>
+          <button id="llm-mode-api">${t("외부 서비스 (API)")}</button>
         </div>
         <span id="llm-vram-presets" hidden>
-          <button id="llm-low-vram" title="${t("TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다. 설정 적용을 눌러야 반영됩니다.")}">${t("저사양")}</button>
-          <button id="llm-vram-restore" title="${t("저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 TTS GPU·감정분석 GPU·음성인식 켜기). 설정 적용을 눌러야 반영됩니다.")}">${t("원래대로")}</button>
+          <button id="llm-low-vram" title="${t("목소리와 감정 분석을 CPU로 바꾸고(목소리가 꺼져 있으면 그대로) 음성 인식을 꺼서 그래픽카드 메모리를 비웁니다. [설정 적용]을 눌러야 반영됩니다.")}">${t("저사양")}</button>
+          <button id="llm-vram-restore" title="${t("저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 목소리·감정 분석은 그래픽카드, 음성 인식은 켜기). [설정 적용]을 눌러야 반영됩니다.")}">${t("원래대로")}</button>
         </span>
       </div>
+      <div class="card-note">${t("이 컴퓨터: 대화가 밖으로 나가지 않습니다. 외부 서비스: 그래픽카드 메모리가 부족할 때 OpenAI·Anthropic·Google 같은 서비스를 빌려 씁니다(쓴 만큼 요금).")}</div>
     </div>`;
 }
 
@@ -116,14 +118,14 @@ export function init(state) {
     const probe = new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: true, changed: 0 } });
     window.dispatchEvent(probe);
     if (probe.detail.changed === 0) {
-      report(t("이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)"), "log-warning");
+      report(t("이미 저사양 설정입니다 (목소리 CPU 또는 꺼짐 · 감정 분석 CPU · 음성 인식 꺼짐)"), "log-warning");
       return;
     }
-    if (!window.confirm(t("TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로). 설정 적용을 누르면 반영됩니다. 계속할까요?"))) return;
+    if (!window.confirm(t("목소리와 감정 분석을 CPU로 바꾸고 음성 인식을 끕니다(목소리가 꺼져 있으면 그대로). [설정 적용]을 누르면 반영됩니다. 계속할까요?"))) return;
     const apply = new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: false, changed: 0, prev: {} } });
     window.dispatchEvent(apply);
     mergeLowVramPrev(apply.detail.prev);
-    report(t("저사양 프리셋을 적용했습니다 — 설정 적용을 누르면 반영됩니다"), "log-success");
+    report(t("저사양으로 바꿨습니다 — [설정 적용]을 누르면 반영됩니다"), "log-success");
   });
   // 원래대로(스펙 4차 §2-4) — 기억된 직전 값(없으면 GPU 기본값)으로 세 탭 폼을 되돌린다. 저사양과 같은
   // dryRun 선검사 → 확인창 → 실제 디스패치 순서이고, 각 탭은 values에 자기 키가 있고 현재와 다를 때만 센다.
@@ -137,9 +139,9 @@ export function init(state) {
       report(t("이미 원래 설정입니다"), "log-warning");
       return;
     }
-    if (!window.confirm(t("TTS·감정분석·음성인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 GPU 기본값). 설정 적용을 누르면 반영됩니다. 계속할까요?"))) return;
+    if (!window.confirm(t("목소리·감정 분석·음성 인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 그래픽카드 기본값). [설정 적용]을 누르면 반영됩니다. 계속할까요?"))) return;
     window.dispatchEvent(new CustomEvent("oma:apply-vram-restore", { detail: { dryRun: false, values, changed: 0 } }));
-    report(t("원래 설정으로 되돌렸습니다 — 설정 적용을 누르면 반영됩니다"), "log-success");
+    report(t("원래 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다"), "log-success");
     clearLowVramPrev();
   });
   window.addEventListener("oma:provider-mode-view", (e) => {
@@ -177,7 +179,7 @@ function renderModeToggle() {
     btn.setAttribute("aria-pressed", String(active));    // 색만으로 말하지 않게 — 화면 읽기 프로그램도 고른 쪽을 안다
     btn.classList.toggle("pending", pending);
     btn.dataset.pendingLabel = t(" (미적용)");   // style.css .seg button.pending::after가 attr()로 읽는다
-    // 미적용이 아니면 속성을 지운다 — 빈 title("")은 부모 #llm-mode의 풍선(로컬·API 설명)을 막는다
+    // 미적용이 아니면 속성을 지운다 — 빈 title("")이 남으면 화면 낭독기가 빈 설명을 읽는다(설명은 카드 아래 한 줄)
     if (pending) btn.title = t("아직 저장되지 않은 선택입니다 — 설정 적용을 누르면 반영됩니다");
     else btn.removeAttribute("title");
   }

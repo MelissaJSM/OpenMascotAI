@@ -435,9 +435,9 @@ def test_api_mode_final_review_ui_contracts():
     assert "컨텍스트 크기의 70%가 대화 히스토리 예산입니다. 클수록 요청당 토큰(비용)이 늘어납니다." in api
     assert "PRESET_NOTES" in api and "api-preset-note" in api
     main = _read("main.js")
-    # 모델 ID가 빈 첫 전환은 확인창 없이 LLM 탭 안내로 간다(보고서 U6) — 확인창은 정해 둔 모델을 알려 준다
+    # 모델 ID가 빈 첫 전환은 확인창 없이 대화 모델 탭 안내로 간다(보고서 U6) — 확인창은 정해 둔 모델을 알려 준다
     assert "LLM 탭에서 모델 ID를 먼저 골라야 합니다" not in main
-    assert 't("LLM 탭에 정해 둔 모델 {0}(으)로 전환합니다.", llm.apiModelId())' in main
+    assert 't("대화 모델 탭에서 고른 모델 {0}(으)로 바꿉니다.", llm.apiModelId())' in main
 
 
 def test_api_preset_change_clears_base_url_input():
@@ -538,9 +538,9 @@ def test_phase4_low_vram_preset_contracts():
     TTS는 GPU일 때만 CPU로(꺼짐 유지). 프로그램적 변경 뒤 종속 그룹 동기화. llm.js는 실제 적용에만 재조회."""
     pm = _read("tabs/llm/provider_mode.js")                                    # 2단계에서 대화 모델 탭 맨 위 카드로 옮겼다
     assert 'id="llm-low-vram"' in pm and '"oma:apply-low-vram-preset"' in pm
-    assert "이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)" in pm
-    assert "TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로)" in pm
-    assert 'title="${t("TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다.' in pm
+    assert "이미 저사양 설정입니다 (목소리 CPU 또는 꺼짐 · 감정 분석 CPU · 음성 인식 꺼짐)" in pm
+    assert "목소리와 감정 분석을 CPU로 바꾸고 음성 인식을 끕니다(목소리가 꺼져 있으면 그대로)" in pm
+    assert 'title="${t("목소리와 감정 분석을 CPU로 바꾸고(목소리가 꺼져 있으면 그대로) 음성 인식을 꺼서 그래픽카드 메모리를 비웁니다.' in pm
     # 버튼 핸들러 본문만 잘라 본다 — 핸들러 등록부터 바로 다음 등록(llm-vram-restore, §2-4)까지
     start = pm.index('getElementById("llm-low-vram")')
     handler = pm[start:pm.index('getElementById("llm-vram-restore")', start)]
@@ -574,7 +574,7 @@ def test_low_vram_restore_contracts():
     span_start = mon.index('<span id="llm-vram-presets"')
     span = mon[span_start:mon.index("</span>", span_start)]
     assert 'id="llm-low-vram"' in span and 'id="llm-vram-restore"' in span, "두 버튼은 묶음 안에서 hidden을 함께 받는다"
-    assert 'title="${t("저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 TTS GPU·감정분석 GPU·음성인식 켜기). 설정 적용을 눌러야 반영됩니다.")}"' in mon
+    assert 'title="${t("저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 목소리·감정 분석은 그래픽카드, 음성 인식은 켜기). [설정 적용]을 눌러야 반영됩니다.")}"' in mon
     assert 'presets.hidden = formMode !== "api"' in mon, "표시 조건은 폼 모드(provider-mode-view)를 따른다"
     render_start = mon.index("function renderModeToggle()")
     render = mon[render_start:mon.index("\n}\n", render_start)]
@@ -614,8 +614,8 @@ def test_low_vram_restore_contracts():
     assert "window.confirm(" in handler and "probe.detail.changed === 0" in handler
     assert "saved || VRAM_RESTORE_DEFAULTS" in handler, "기억이 없으면 GPU 기본값"
     assert "이미 원래 설정입니다" in handler
-    assert "TTS·감정분석·음성인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 GPU 기본값). 설정 적용을 누르면 반영됩니다. 계속할까요?" in handler
-    assert "원래 설정으로 되돌렸습니다 — 설정 적용을 누르면 반영됩니다" in handler
+    assert "목소리·감정 분석·음성 인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 그래픽카드 기본값). [설정 적용]을 누르면 반영됩니다. 계속할까요?" in handler
+    assert "원래 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다" in handler
     assert "clearLowVramPrev()" in handler
     # 각 탭: 직전 값 기록(detail.prev) + 원래대로 구독(값 있고 다를 때만 세고, 적용 뒤 종속 그룹 동기화)
     assert '"oma:apply-vram-restore"' in tf and "prev.TTS_MODE = 1" in tf and "prev.FILTER_USE_GPU = true" in tf
@@ -2831,10 +2831,10 @@ def test_basic_view_results_reach_the_sidebar_notice():
     카드 안 상태 줄은 탭별 기본 화면 단계."""
     pm = _read("tabs/llm/provider_mode.js")
     assert 'from "../../notice.js"' in pm and "notify(message, css)" in _fn_body(pm, "function report(")
-    for text, css in (("이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)", "log-warning"),
-                      ("저사양 프리셋을 적용했습니다 — 설정 적용을 누르면 반영됩니다", "log-success"),
+    for text, css in (("이미 저사양 설정입니다 (목소리 CPU 또는 꺼짐 · 감정 분석 CPU · 음성 인식 꺼짐)", "log-warning"),
+                      ("저사양으로 바꿨습니다 — [설정 적용]을 누르면 반영됩니다", "log-success"),
                       ("이미 원래 설정입니다", "log-warning"),
-                      ("원래 설정으로 되돌렸습니다 — 설정 적용을 누르면 반영됩니다", "log-success")):
+                      ("원래 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다", "log-success")):
         assert f'report(t("{text}"), "{css}")' in pm, f"provider_mode.js: {text}"
     assert '"log-info"' not in pm, "결과 안내를 로그에만 남기지 않는다"
     for rel, text, css in (("tabs/llm/gpu.js", "최소 하나의 GPU는 선택되어야 합니다.", "log-warning"),
@@ -3134,3 +3134,31 @@ def test_character_style_names_come_from_the_download_registry():
     assert "new Option(loraLabel(l.path) || l.name, l.path)" in lora and "opt.title = l.name;" in lora
     mon = _read("tabs/monitoring.js")
     assert "savedCfg.lora = loraLabel(c.LORA_PATH)" in mon and "function loraName(" not in mon, "홈 정보 줄도 같은 이름"
+
+
+def _t_literals(src):
+    """JS 소스의 t("…") 첫 인자 문자열 목록(번역 키) — 문구 검사용."""
+    return re.findall(r'\bt\("((?:[^"\\]|\\.)*)"', src)
+
+
+def test_llm_top_card_and_chat_features_speak_plainly():
+    """대화 모델 탭 맨 위 '어디서 대화를 처리할까요?'(스펙 2026-10-13 control-panel-ui §4-1) — [이 컴퓨터 (그래픽카드)]·[외부 서비스 (API)]와
+    한 줄 설명(대화가 밖으로 나가는지·요금), 저사양·원래대로 안내는 용어 사전 이름(목소리·감정 분석·음성 인식). '대화 기능' 카드는 웹 검색
+    켜기/끄기 + "검색어는 인터넷으로 나갑니다"(기본값이 켜짐이라). 웹 자체 문구의 옛 이름(LLM 탭·로컬·이 PC·TTS·감정분석·음성인식·
+    클라이언트)은 새 이름으로 — 전환 확인창·안내 줄(main.js), 외부 서비스 첫 전환 안내 카드, 적용을 막은 칸의 화면 이름(llm.js)."""
+    pm = _read("tabs/llm/provider_mode.js")
+    card = _fn_body(pm, "export function cardHtml(")
+    for needle in ('t("이 컴퓨터 (그래픽카드)")', 't("외부 서비스 (API)")', '<div class="card-note">',
+                   "이 컴퓨터: 대화가 밖으로 나가지 않습니다. 외부 서비스: 그래픽카드 메모리가 부족할 때"):
+        assert needle in card, f"provider_mode.js cardHtml: {needle} 누락"
+    assert 't("로컬")' not in pm and ">API</button>" not in pm and "llama-server" not in pm
+    ws = _read("tabs/llm/web_search.js")
+    assert 'settingAttrs("CHAT_WEB_TOOLS")' in ws and "검색어는 인터넷으로 나갑니다" in _fn_body(ws, "export function cardHtml(")
+    api = _read("tabs/llm/api_view.js")
+    for needle in ('t("외부 서비스로 바꾸는 중")', "[이 컴퓨터 (그래픽카드)]를 누르세요", 't("연결 확인")'):
+        assert needle in api, f"api_view.js: {needle} 누락"
+    old = ("LLM 탭", "로컬", "이 PC", "TTS", "감정분석", "음성인식", "클라이언트", "[API]", "API 모드 준비")
+    for rel in ("main.js", "tabs/llm.js", "tabs/llm/provider_mode.js", "tabs/llm/web_search.js"):
+        for text in _t_literals(_read(rel)):
+            for word in old:
+                assert word not in text, f"{rel}: 옛 이름 {word!r} — {text[:60]}"

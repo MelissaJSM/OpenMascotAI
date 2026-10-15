@@ -146,11 +146,6 @@
       "ctx": ""
     },
     {
-      "ko": "(API 화면)",
-      "en": "(API screen)",
-      "ctx": ""
-    },
-    {
       "ko": "(K-양자 텐서 {0}개는 Q8_0으로 올라가 조금 커집니다)",
       "en": "({0} K-quant tensors are raised to Q8_0, so the file grows a little)",
       "ctx": ""
@@ -168,11 +163,6 @@
     {
       "ko": "(내장)",
       "en": "(integrated)",
-      "ctx": ""
-    },
-    {
-      "ko": "(로컬 화면)",
-      "en": "(local screen)",
       "ctx": ""
     },
     {
@@ -211,8 +201,18 @@
       "ctx": ""
     },
     {
+      "ko": "(외부 서비스 화면)",
+      "en": "(external service view)",
+      "ctx": ""
+    },
+    {
       "ko": "(외부) {0}",
       "en": "(external) {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "(이 컴퓨터 화면)",
+      "en": "(this computer view)",
       "ctx": ""
     },
     {
@@ -266,23 +266,8 @@
       "ctx": ""
     },
     {
-      "ko": "API 모드 준비 — LLM 탭에서 서비스·키·모델 ID를 고른 뒤 [설정 적용]을 누르세요",
-      "en": "Preparing API mode - in the LLM tab, choose a service, key and model ID, then press [Apply settings]",
-      "ctx": ""
-    },
-    {
       "ko": "API 모드: 외부 서비스로 생성합니다(토큰 과금)",
       "en": "API mode: generates with an external service (tokens are billed)",
-      "ctx": ""
-    },
-    {
-      "ko": "API 모드는 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)를 쓰는 모드입니다.",
-      "en": "API mode uses an external LLM service (OpenAI, Gemini, etc.) when your graphics card is low on memory.",
-      "ctx": ""
-    },
-    {
-      "ko": "API 모드로 바꾸는 중",
-      "en": "Switching to API mode",
       "ctx": ""
     },
     {
@@ -631,16 +616,6 @@
       "ctx": ""
     },
     {
-      "ko": "LLM 탭에 정해 둔 모델 {0}(으)로 전환합니다.",
-      "en": "Switches to the model set in the LLM tab: {0}.",
-      "ctx": ""
-    },
-    {
-      "ko": "LLM 탭을 불러오지 못해 로컬·API 모드를 바꿀 수 없습니다 — 페이지를 새로 읽어 보세요",
-      "en": "The LLM tab failed to load, so the Local/API mode can't be changed - try reloading the page",
-      "ctx": ""
-    },
-    {
       "ko": "LLM은 외부 API를 쓰지만 TTS·감정분석·음성인식은 이 PC에서 돌아갑니다. 그래픽카드 메모리가 부족하면 CPU 모드나 끄기를 선택하세요.",
       "en": "The LLM uses an external API, but TTS, emotion analysis and speech recognition run on this PC. If your graphics card is low on memory, choose CPU mode or turn them off.",
       "ctx": ""
@@ -848,26 +823,6 @@
     {
       "ko": "TTS_REF_AUDIO_OVERRIDES는 객체(JSON object)여야 합니다",
       "en": "TTS_REF_AUDIO_OVERRIDES must be an object (JSON object)",
-      "ctx": ""
-    },
-    {
-      "ko": "TTS·감정분석·음성인식은 계속 이 PC에서 돌아갑니다.",
-      "en": "TTS, emotion analysis and speech recognition keep running on this PC.",
-      "ctx": ""
-    },
-    {
-      "ko": "TTS·감정분석·음성인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 GPU 기본값). 설정 적용을 누르면 반영됩니다. 계속할까요?",
-      "en": "This restores TTS, emotion analysis and speech recognition to their settings from before Low VRAM (GPU defaults if nothing was remembered). Changes take effect when you press Apply settings. Continue?",
-      "ctx": ""
-    },
-    {
-      "ko": "TTS→CPU, 감정분석→CPU, 음성인식 끄기로 바꿉니다(TTS가 꺼져 있으면 그대로). 설정 적용을 누르면 반영됩니다. 계속할까요?",
-      "en": "This switches TTS to CPU, emotion analysis to CPU and turns speech recognition off (TTS stays off if it is already off). Changes take effect when you press Apply settings. Continue?",
-      "ctx": ""
-    },
-    {
-      "ko": "TTS를 CPU로(꺼져 있으면 그대로), 감정분석을 CPU로, 음성인식을 끕니다. 설정 적용을 눌러야 반영됩니다.",
-      "en": "Moves TTS to CPU (unchanged if off), emotion analysis to CPU, and turns speech recognition off. Press Apply settings to take effect.",
       "ctx": ""
     },
     {
@@ -1178,6 +1133,11 @@
     {
       "ko": "[업데이트] 확인 실패: {0}",
       "en": "[Update] Couldn't check: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "[연결 확인] 뒤 목록에서 고르거나 직접 입력",
+      "en": "Pick from the list after [Check connection], or type one",
       "ctx": ""
     },
     {
@@ -2191,8 +2151,8 @@
       "ctx": ""
     },
     {
-      "ko": "그만두려면 이 탭 맨 위에서 [로컬]을 누르세요.",
-      "en": "To cancel, press [Local] at the top of this tab.",
+      "ko": "그만두려면 이 탭 맨 위에서 [이 컴퓨터 (그래픽카드)]를 누르세요.",
+      "en": "To cancel, press [This computer (graphics card)] at the top of this tab.",
       "ctx": ""
     },
     {
@@ -2801,6 +2761,11 @@
       "ctx": ""
     },
     {
+      "ko": "대화 모델 탭에서 고른 모델 {0}(으)로 바꿉니다.",
+      "en": "Switches to {0}, the model chosen on the Chat model tab.",
+      "ctx": ""
+    },
+    {
       "ko": "대화 모델 탭에서 대화 모델과 캐릭터 말투(LoRA)를 다시 고르고 [설정 적용]을 누른 뒤 서버를 다시 켜세요. 같은 모델이면 '자세히'에서 빠진 파일을 확인하세요",
       "en": "Choose the chat model and character style (LoRA) again on the Chat model tab, click [Apply settings], then start the server again. If it's the same model, open Details to see which file is missing",
       "ctx": ""
@@ -2818,6 +2783,11 @@
     {
       "ko": "대화 모델 탭에서 캐릭터 말투(LoRA)를 '없음'으로 두세요. 그래픽카드 여러 장을 텐서 병렬로 쓰고 있다면 '고급 설정 보기'를 켜고 '그래픽카드 세부'에서 분할 방식도 '레이어 분할'로 바꾸세요. 그다음 [설정 적용]을 누른 뒤 서버를 다시 켜 보세요",
       "en": "Set the character style (LoRA) to 'None' on the Chat model tab. If you split the model across graphics cards with tensor parallel, also turn on 'Show advanced' and set the split mode to 'Layer split' under 'Graphics card details'. Then click [Apply settings] and start the server again",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델 탭을 불러오지 못해 대화를 처리할 곳을 바꿀 수 없습니다 — 페이지를 새로 읽어 보세요",
+      "en": "The Chat model tab didn't load, so where chats run can't be changed - try reloading the page",
       "ctx": ""
     },
     {
@@ -3151,23 +3121,8 @@
       "ctx": ""
     },
     {
-      "ko": "로컬",
-      "en": "Local",
-      "ctx": ""
-    },
-    {
-      "ko": "로컬 모드로 돌아갑니다. 이전에 저장한 모델·GPU·LoRA 설정이 그대로 쓰입니다.",
-      "en": "Switching back to local mode. Your previously saved model, GPU and LoRA settings will be used as they are.",
-      "ctx": ""
-    },
-    {
-      "ko": "로컬: 이 PC의 llama-server. API: 그래픽카드 메모리가 부족할 때 외부 LLM 서비스(OpenAI·Gemini 등)",
-      "en": "Local: llama-server on this PC. API: an external LLM service (OpenAI, Gemini, etc.) for when your graphics card is low on memory",
-      "ctx": ""
-    },
-    {
-      "ko": "리얼톡(화면 관찰)이 켜져 있으면 이미지 비용이 계속 발생합니다. 클라이언트의 리얼톡 설정을 확인하세요.",
-      "en": "While RealTalk (screen observation) is on, image costs keep adding up. Check the RealTalk settings in the client.",
+      "ko": "리얼톡(화면을 보고 먼저 말 걸기)이 켜져 있으면 화면 사진을 보내는 요금이 계속 나갑니다. 캐릭터 앱의 리얼톡 설정을 확인하세요.",
+      "en": "If RealTalk (talks first after looking at your screen) is on, you keep paying for the screenshots it sends. Check RealTalk in the character app's settings.",
       "ctx": ""
     },
     {
@@ -3446,6 +3401,16 @@
       "ctx": ""
     },
     {
+      "ko": "목소리·감정 분석·음성 인식은 계속 이 컴퓨터에서 처리합니다.",
+      "en": "Voice, emotion analysis and speech recognition still run on this computer.",
+      "ctx": ""
+    },
+    {
+      "ko": "목소리·감정 분석·음성 인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 그래픽카드 기본값). [설정 적용]을 누르면 반영됩니다. 계속할까요?",
+      "en": "Restores voice, emotion analysis and speech recognition to the settings before Low spec (the graphics card defaults if nothing was remembered). Press [Apply settings] to take effect. Continue?",
+      "ctx": ""
+    },
+    {
       "ko": "목소리·듣기",
       "en": "Voice & listening",
       "ctx": ""
@@ -3453,6 +3418,16 @@
     {
       "ko": "목소리·듣기로 가기",
       "en": "Go to Voice & listening",
+      "ctx": ""
+    },
+    {
+      "ko": "목소리와 감정 분석을 CPU로 바꾸고 음성 인식을 끕니다(목소리가 꺼져 있으면 그대로). [설정 적용]을 누르면 반영됩니다. 계속할까요?",
+      "en": "Moves voice and emotion analysis to the CPU and turns speech recognition off (voice stays off if it's off). Press [Apply settings] to take effect. Continue?",
+      "ctx": ""
+    },
+    {
+      "ko": "목소리와 감정 분석을 CPU로 바꾸고(목소리가 꺼져 있으면 그대로) 음성 인식을 꺼서 그래픽카드 메모리를 비웁니다. [설정 적용]을 눌러야 반영됩니다.",
+      "en": "Moves voice and emotion analysis to the CPU (voice stays off if it's off) and turns speech recognition off to free graphics memory. Takes effect after [Apply settings].",
       "ctx": ""
     },
     {
@@ -4411,8 +4386,8 @@
       "ctx": ""
     },
     {
-      "ko": "서비스를 고르고 API 키를 저장한 뒤 모델 ID를 정하고, 왼쪽 아래 [설정 적용]을 누르세요. 적용하기 전까지는 지금 모드 그대로입니다.",
-      "en": "Choose a service, save the API key and set the model ID, then press [Apply settings] at the bottom left. Until you apply, the current mode stays as it is.",
+      "ko": "서비스를 고르고 API 키를 저장한 뒤 [연결 확인]으로 모델을 고르고, 왼쪽 아래 [설정 적용]을 누르세요. 적용하기 전까지는 지금 처리 방식 그대로입니다.",
+      "en": "Choose a service, save its API key, pick a model with [Check connection], then press [Apply settings] at the bottom left. Until you apply, chats keep running where they do now.",
       "ctx": ""
     },
     {
@@ -4936,13 +4911,8 @@
       "ctx": ""
     },
     {
-      "ko": "연결 테스트",
-      "en": "Test connection",
-      "ctx": ""
-    },
-    {
-      "ko": "연결 테스트 뒤 목록에서 고르거나 직접 입력",
-      "en": "Pick from the list after testing the connection, or type it in",
+      "ko": "연결 확인",
+      "en": "Check connection",
       "ctx": ""
     },
     {
@@ -5061,6 +5031,11 @@
       "ctx": ""
     },
     {
+      "ko": "외부 서비스 (API)",
+      "en": "External service (API)",
+      "ctx": ""
+    },
+    {
       "ko": "외부 서비스 {0}",
       "en": "external service {0}",
       "ctx": ""
@@ -5083,6 +5058,21 @@
     {
       "ko": "외부 서비스 주소가 올바르지 않습니다 — '고급 설정 보기'를 켜고 주소 칸을 확인하세요",
       "en": "The external service address is not valid - turn on 'Show advanced' and check the address field",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스(API)로 바꾸면 그래픽카드 메모리가 부족해도 OpenAI·Gemini 같은 서비스를 빌려 대화합니다.",
+      "en": "With an external service (API), chats run on a service such as OpenAI or Gemini even when graphics memory is short.",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스로 바꾸는 중",
+      "en": "Switching to an external service",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스로 바꾸는 중 — 서비스·API 키·모델을 고른 뒤 [설정 적용]을 누르세요",
+      "en": "Switching to an external service - choose a service, API key and model, then press [Apply settings]",
       "ctx": ""
     },
     {
@@ -5131,8 +5121,8 @@
       "ctx": ""
     },
     {
-      "ko": "원래 설정으로 되돌렸습니다 — 설정 적용을 누르면 반영됩니다",
-      "en": "Restored the previous settings - press Apply settings to take effect",
+      "ko": "원래 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다",
+      "en": "Restored the previous settings - press [Apply settings] to take effect",
       "ctx": ""
     },
     {
@@ -5301,8 +5291,23 @@
       "ctx": ""
     },
     {
+      "ko": "이 컴퓨터 (그래픽카드)",
+      "en": "This computer (graphics card)",
+      "ctx": ""
+    },
+    {
       "ko": "이 컴퓨터: OpenMascotAI를 실행하세요 · 다른 컴퓨터: 기기 연결 탭에서 접속을 허용하세요",
       "en": "This computer: run OpenMascotAI · Another computer: allow access on the Devices tab",
+      "ctx": ""
+    },
+    {
+      "ko": "이 컴퓨터: 대화가 밖으로 나가지 않습니다. 외부 서비스: 그래픽카드 메모리가 부족할 때 OpenAI·Anthropic·Google 같은 서비스를 빌려 씁니다(쓴 만큼 요금).",
+      "en": "This computer: chats never leave it. External service: when graphics memory is short, chats run on a service such as OpenAI, Anthropic or Google (you pay for what you use).",
+      "ctx": ""
+    },
+    {
+      "ko": "이 컴퓨터에서 처리하도록 돌아갑니다. 전에 저장한 대화 모델·그래픽카드·캐릭터 말투(LoRA) 설정을 그대로 씁니다.",
+      "en": "Chats go back to running on this computer, with the chat model, graphics card and character style (LoRA) settings you saved before.",
       "ctx": ""
     },
     {
@@ -5381,8 +5386,8 @@
       "ctx": ""
     },
     {
-      "ko": "이미 저사양 설정입니다 (TTS CPU 또는 끄기 · 감정분석 CPU · 음성인식 끄기)",
-      "en": "Already on low VRAM settings (TTS on CPU or off · emotion analysis on CPU · speech recognition off)",
+      "ko": "이미 저사양 설정입니다 (목소리 CPU 또는 꺼짐 · 감정 분석 CPU · 음성 인식 꺼짐)",
+      "en": "Already on Low spec (voice on the CPU or off · emotion analysis on the CPU · speech recognition off)",
       "ctx": ""
     },
     {
@@ -5453,11 +5458,6 @@
     {
       "ko": "인터넷에 연결하지 못했습니다 — 연결을 확인하세요",
       "en": "Couldn't connect to the internet - check your connection",
-      "ctx": ""
-    },
-    {
-      "ko": "일반 채팅에서 모델이 필요할 때 스스로 웹을 검색합니다(자비스 모드는 항상 사용). 아니오면 검색 없이 대화만 합니다.",
-      "en": "In normal chat, the model searches the web on its own when needed (always on in Jarvis Mode). If No, it just chats without searching.",
       "ctx": ""
     },
     {
@@ -5597,17 +5597,17 @@
     },
     {
       "ko": "저사양",
-      "en": "Low VRAM",
+      "en": "Low spec",
       "ctx": ""
     },
     {
-      "ko": "저사양 프리셋을 적용했습니다 — 설정 적용을 누르면 반영됩니다",
-      "en": "Applied the Low VRAM preset - press Apply settings to take effect",
+      "ko": "저사양으로 바꿨습니다 — [설정 적용]을 누르면 반영됩니다",
+      "en": "Switched to Low spec - press [Apply settings] to take effect",
       "ctx": ""
     },
     {
-      "ko": "저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 TTS GPU·감정분석 GPU·음성인식 켜기). 설정 적용을 눌러야 반영됩니다.",
-      "en": "Restores the settings from before Low VRAM was pressed (if nothing was remembered: TTS on GPU, emotion analysis on GPU, speech recognition on). Press Apply settings to take effect.",
+      "ko": "저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 목소리·감정 분석은 그래픽카드, 음성 인식은 켜기). [설정 적용]을 눌러야 반영됩니다.",
+      "en": "Restores the settings from before Low spec (if nothing was remembered: voice and emotion analysis on the graphics card, speech recognition on). Takes effect after [Apply settings].",
       "ctx": ""
     },
     {
@@ -5656,8 +5656,8 @@
       "ctx": ""
     },
     {
-      "ko": "저장돼 있던 값이 이 PC 코어 수({0})보다 많습니다 — 바꾸지 않으면 그대로 저장됩니다",
-      "en": "The saved value is more than this PC's {0} cores - it stays as it is unless you change it",
+      "ko": "저장돼 있던 값이 이 컴퓨터의 코어 수({0})보다 많습니다 — 바꾸지 않으면 그대로 저장됩니다",
+      "en": "The saved value is more than this computer's core count ({0}) - it stays as is unless you change it",
       "ctx": ""
     },
     {
@@ -6493,6 +6493,11 @@
     {
       "ko": "캐릭터가 말할 목소리를 만드는 중입니다 — 잠시 뒤 다시 누르세요",
       "en": "The character's voice is being generated. Press it again in a moment",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터가 모르는 것을 인터넷에서 찾아봅니다 — 검색어는 인터넷으로 나갑니다. 아니오면 검색 없이 대화만 합니다(자비스 모드는 늘 검색을 씁니다).",
+      "en": "The character looks up what it doesn't know online - search words are sent over the internet. With No, it just chats without searching (Jarvis mode always searches).",
       "ctx": ""
     },
     {
