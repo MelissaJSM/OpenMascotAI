@@ -4811,20 +4811,29 @@ def test_dialog_component_is_accessible_and_promise_based():
                    "for (const el of quiet) el.inert = true;", "for (const el of quiet) el.inert = false;",
                    'ok.classList.add(spec.danger ? "danger" : "accent");', 'cancel.textContent = spec.cancel || t("취소");',
                    "if (item.user) span.dataset.userText = \"\";", 'if (item.warn) li.className = "dialog-warn";',
-                   "if (spec.maxLength) input.maxLength = spec.maxLength;", "(spec.danger ? cancel : ok).focus();",
+                   "if (spec.maxLength) input.maxLength = spec.maxLength;",
                    'import { rememberFocus, restoreFocus } from "./row_focus.js";'):
         assert needle in src, f"dialog.js: {needle} 누락"
     show = _fn_body(src, "function show(")
     frame = show[show.index("root.innerHTML = `"):show.index("`;", show.index("root.innerHTML = `"))]
     assert "${" not in frame, "창 틀에는 바깥 글을 섞지 않는다(제목·본문·버튼은 textContent)"
     assert "innerHTML" not in _fn_body(src, "function itemEl("), "본문 줄은 textContent로만"
-    key = show[show.index("const onKey = (e) => {"):show.index("const onFocusIn")]
-    assert key.index("e.isComposing") < key.index('"Escape"') < key.index("e.repeat") < key.index('e.target === input') < key.index('"Tab"')
-    assert "trap(e);" in key and "finish(false);" in key and "finish(true);" in key
+    # 바탕 잠그기는 창 틀(#dialog-root) 자신과 원래 inert였던 것을 건드리지 않는다 — 창이 inert면 아무것도 누를 수 없고, 원래 inert는 닫을 때 풀면 안 된다
+    assert 'const quiet = Array.from(document.body.children).filter((el) => el !== root && !el.inert && el.tagName !== "SCRIPT");' in show
+    key = show[show.index("const onKey = (e) => {"):show.index("const onPress")]
+    order = ["if (e.isComposing || e.keyCode === 229) return;", 'if (e.key === "Escape") {\n        e.preventDefault();',
+             '} else if (e.repeat && (e.key === "Enter" || e.key === " ")) {\n        e.preventDefault();\n      }',
+             '} else if (e.key === "Enter" && e.target === input) {\n        e.preventDefault();\n        finish(true);',
+             '} else if (e.key === "Tab") {\n        trap(e);']
+    assert [key.index(x) for x in order] == sorted(key.index(x) for x in order), "조합 → Esc → 키 반복(막는다) → 입력 칸 Enter → Tab"
+    assert 'if (e.key === "Escape") {\n        e.preventDefault();\n        e.stopPropagation();\n        finish(false);' in key
     trap = show[show.index("const trap = (e) => {"):show.index("const onKey")]
     assert "last.focus();" in trap and "first.focus();" in trap and "e.shiftKey" in trap
+    assert ".filter((el) => !el.disabled && el.checkVisibility());" in trap, "꺼지거나 숨은 버튼은 Tab 자리에서 뺀다"
     assert "e.target === backdrop && downOnBackdrop" in show, "바깥을 눌렀다 뗀 것만 취소 — 창 안에서 시작한 끌기는 아니다"
-    assert "input.focus();" in show and "input.select();" in show
+    assert 'if (prompt) {\n      input.focus();\n      input.select();\n    } else {\n      (spec.danger || spec.focusCancel ? cancel : ok).focus();' \
+        in show, "첫 포커스 — 입력 창은 입력 칸(글을 골라 둔다), 위험한 일·focusCancel은 [취소], 그 밖에는 하는 일 버튼"
+    assert 'document.addEventListener("focusin", onFocusIn);' in show and "if (!box.contains(e.target)) (prompt ? input : cancel).focus();" in show
 
 
 def test_dialog_gives_focus_back_before_it_answers():
@@ -4835,13 +4844,17 @@ def test_dialog_gives_focus_back_before_it_answers():
     src = _read("dialog.js")
     show = _fn_body(src, "function show(")
     finish = show[show.index("const finish = (yes) => {"):show.index("const trap")]
-    order = ['document.removeEventListener("keydown", onKey, true);', "el.inert = false;", "root.replaceChildren();", "focusBack(at);",
-             "resolve(value);"]
-    assert [finish.index(x) for x in order] == sorted(finish.index(x) for x in order), "닫는 순서"
+    order = ["if (done) return;\n      done = true;", 'document.removeEventListener("keydown", onKey, true);',
+             'document.removeEventListener("keypress", onPress, true);', 'document.removeEventListener("focusin", onFocusIn);',
+             "const value = prompt ? (yes ? input.value : null) : yes;", "for (const el of quiet) el.inert = false;",
+             "root.replaceChildren();", "focusBack(at);", "resolve(value);"]
+    assert [finish.index(x) for x in order] == sorted(finish.index(x) for x in order), \
+        "닫는 순서 — 답은 한 번만(둘째 답은 버린다), 입력 창은 하는 일 버튼일 때만 칸의 글(취소면 null)"
     back = _fn_body(src, "function focusBack(")
     chain = ["focusOn(at.opener)", "restoreFocus(at.grid, at.mark, null);", "at.fallback", "headingOf(at.card)", "headingOf(at.section)",
              '".nav-btn.active"']
     assert [back.index(x) for x in chain] == sorted(back.index(x) for x in chain), "돌려줄 곳의 순서"
+    assert 'for (const el of [at.fallback, headingOf(at.card), headingOf(at.section), document.querySelector(".nav-btn.active")]) {' in back
     usable = _fn_body(src, "function usable(")
     for needle in ("el.isConnected", "!el.disabled", '!el.closest("[inert]")', "el.checkVisibility()"):
         assert needle in usable, f"usable: {needle} 누락"
@@ -4863,25 +4876,128 @@ def test_dialog_root_style_and_reduced_motion():
     motion = css.index("@media (prefers-reduced-motion: no-preference) {\n  #dialog-root .dialog-backdrop { animation: dialog-in")
     assert css.count("animation: dialog-in") == 1 and motion > 0, "효과는 no-preference 안에서만"
     assert "#dialog-root .dialog-list > li:only-child { list-style: none;" in css and "overflow-wrap: anywhere" in css
+    # 창 틀(글을 누르면 포커스를 받는 tabindex=-1)에는 테두리 없음, 넘쳐서 Tab 자리에 들어온 본문 목록은 키보드로 왔을 때 테두리,
+    # 화면 낭독기만 읽는 줄 끝 글(.dialog-sr)은 화면에 안 보인다
+    assert "#dialog-root .dialog:focus { outline: none; }" in css
+    assert "#dialog-root .dialog-list:focus-visible { outline: 2px solid var(--accent);" in css
+    sr = css[css.index("#dialog-root .dialog-sr {"):css.index("}", css.index("#dialog-root .dialog-sr {"))]
+    for needle in ("position: absolute;", "width: 1px;", "height: 1px;", "overflow: hidden;", "clip-path: inset(50%);", "white-space: nowrap;"):
+        assert needle in sr, f".dialog-sr: {needle} 누락"
+
+
+def _js_code_in_place(src):
+    """주석·글자열·템플릿을 같은 길이의 빈칸으로 바꾼 JS(줄바꿈은 그대로) — 위치·줄 번호가 원문과 같아, 코드에서 찾은 호출 아래의 원문 주석을
+    볼 수 있다. 걷어내는 규칙은 _js_code·괄호 균형 검사와 같다(주소의 "https://"는 주석이 아니다)."""
+    def blank(m):
+        return re.sub(r"[^\n]", " ", m.group(0))
+    code = re.sub(r"(?<!:)//[^\n]*", blank, src)
+    code = re.sub(r"/\*.*?\*/", blank, code, flags=re.S)
+    code = re.sub(r"`(?:\\.|[^`\\])*`", blank, code, flags=re.S)
+    code = re.sub(r'"(?:\\.|[^"\\\n])*"', blank, code)
+    return re.sub(r"'(?:\\.|[^'\\\n])*'", blank, code)
+
+
+def _close_paren(code, start):
+    """code[start]의 "("와 짝인 ")"의 위치(글자열·주석을 걷어낸 code에서) — 없으면 -1."""
+    depth = 0
+    for i in range(start, len(code)):
+        if code[i] == "(":
+            depth += 1
+        elif code[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
 
 
 def test_every_dialog_rechecks_what_could_change_while_it_was_open():
     """브라우저 기본 창(confirm)은 페이지를 멈췄지만 패널 안 창은 멈추지 않는다 — 그사이 상태 프레임·진행 메시지·늦게 온 응답이 화면과 상태를
-    바꾼다(5d 최종 검토). 그래서 창의 답을 받는 곳마다 바로 아래(7줄 안)에 "창이 열린 동안" 주석과 함께 자기 전제(바쁨·서버 상태·고른 행·
-    받는 중인지)를 다시 보고 — 이제 맞지 않으면 그 자리 결과 줄에 한 줄 알리고 그만둔다 — 다시 볼 것이 없으면 그 까닭을 적는다(계획 6).
-    부르는 곳은 dialog.js 머리 규칙대로 창 글 만들기 함수(이름 …Dialog)를 넘긴다."""
+    바꾼다(5d 최종 검토). 그래서 창의 답을 받는 곳마다 바로 아래(그 줄과 다음 8줄 안)에 "창이 열린 동안" 주석과 함께 자기 전제(바쁨·서버 상태·
+    고른 행·받는 중인지)를 다시 보고 — 이제 맞지 않으면 그 자리 결과 줄에 한 줄 알리고 그만둔다 — 다시 볼 것이 없으면 그 까닭을 적는다(계획 6).
+    호출은 주석·글자열을 걷어낸 코드에서 모두 찾는다 — 답은 바로 await로 받는다(await 뒤 줄바꿈도 같다. 약속을 변수에 두거나 .then으로 이으면
+    다시 보는 곳이 흩어진다). 부르는 곳은 dialog.js 머리 규칙대로 창 글 만들기 함수(이름 …Dialog)를 넘긴다(계획 6 검토 수정)."""
+    found = 0
     for root, _dirs, names in os.walk(WEB):
         for n in names:
             if not n.endswith(".js") or n == "dialog.js":
                 continue
             rel = os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
             src = _read(rel)
+            code = _js_code_in_place(src)
+            assert len(code) == len(src) and code.count("\n") == src.count("\n"), rel
             lines = src.split("\n")
-            for i, line in enumerate(lines):
-                if re.search(r"\bawait (?:confirmDialog|promptDialog)\(", line):
-                    assert "창이 열린 동안" in "\n".join(lines[i:i + 8]), f"{rel}:{i + 1}: 창 뒤에 다시 보는 것(또는 까닭)이 없다"
-            for call in re.findall(r"\b(?:confirmDialog|promptDialog)\(([^)]*)", src):
-                assert re.match(r"\w+Dialog\(", call), f"{rel}: 창 글은 …Dialog 함수가 만든다(문구 게이트가 본다) — {call[:60]!r}"
+            for m in re.finditer(r"\b(?:confirmDialog|promptDialog)\s*\(", code):
+                line = code.count("\n", 0, m.start())
+                where = f"{rel}:{line + 1}"
+                assert re.search(r"\bawait\s+$", code[:m.start()]), f"{where}: 창의 답은 바로 await로 받는다(약속을 넘기거나 .then으로 잇지 않는다)"
+                close = _close_paren(code, m.end() - 1)
+                assert close > 0, f"{where}: 괄호 짝이 없다"
+                assert not re.match(r"\s*\.\s*(?:then|catch|finally)\b", code[close + 1:]), f"{where}: 창의 답에 .then을 잇지 않는다"
+                arg = code[m.end():close].strip()
+                assert re.match(r"\w+Dialog\(", arg), f"{where}: 창 글은 …Dialog 함수가 만든다(문구 게이트가 본다) — {arg[:60]!r}"
+                assert re.search(r"//[^\n]*창이 열린 동안", "\n".join(lines[line:line + 9])), \
+                    f"{where}: 창 뒤(8줄 안)에 '창이 열린 동안' 주석으로 다시 보는 것(또는 그 까닭)이 없다"
+                found += 1
+    assert found == sum(DIALOG_SITES.values()), f"창을 여는 곳 {found}곳 — 창 수 표(DIALOG_SITES)와 같아야 한다"
+
+
+def test_dialog_ignores_input_that_was_not_meant_for_it():
+    """창에 온 것이 아닌 누름은 답이 되지 않는다(계획 6 검토 수정 — 브라우저로 재현한 것들):
+    · 마우스 두 번 누르기의 둘째 누름(click.detail 2 이상)은 하는 일 버튼·[취소]·바탕에서 받지 않는다 — 창을 연 버튼을 두 번 누르면 둘째 누름이
+      막 뜬 창에 떨어져 두 번 묻는 창의 둘째 창("정말 지울까요?")까지 보지도 않고 답하거나, 바탕에 떨어져 창이 번쩍 닫혔다. 키보드로 누른 것은
+      detail 0이라 그대로다.
+    · 창을 열기 전에 누른 Enter(연 쪽이 keydown을 막지 않았으면 그 keypress가 막 포커스를 받은 창 버튼에 간다)는 창 버튼을 누르지 않는다 —
+      창이 열린 뒤 새로 누른 Enter(enterDown)만. keypress 처리기는 닫을 때 뗀다.
+    · Esc는 창에서 멈춘다 — 아래 #modal-root 창(modal.js·filepicker.js — document의 Esc 처리기)까지 닫지 않는다.
+    · 한글 조합 중의 키는 조합 몫 — isComposing만 아니라 keyCode 229(조합 중 키를 그렇게만 알리는 경우)도.
+    · 바깥 누르기는 바탕에서 눌렀다 바탕에서 뗀 것만 — 바탕에서 누른 채 창 안에서 떼면 닫지 않는다."""
+    show = _fn_body(_read("dialog.js"), "function show(")
+    for needle in ('cancel.addEventListener("click", (e) => { if (e.detail > 1) return; finish(false); });',
+                   'ok.addEventListener("click", (e) => { if (e.detail > 1) return; finish(true); });',
+                   "if (e.target === backdrop && downOnBackdrop && upOnBackdrop && e.detail <= 1) finish(false);",
+                   'backdrop.addEventListener("pointerup", (e) => { upOnBackdrop = e.target === backdrop; });',
+                   "downOnBackdrop = false;\n      upOnBackdrop = false;\n    });",
+                   'if (e.key === "Enter" && !e.repeat) enterDown = true;',
+                   'const onPress = (e) => {\n      if (e.key === "Enter" && !enterDown) e.preventDefault();\n    };',
+                   'document.addEventListener("keypress", onPress, true);',
+                   "e.stopPropagation();\n        finish(false);",
+                   "if (e.isComposing || e.keyCode === 229) return;"):
+        assert needle in show, f"dialog.js show: {needle!r} 누락"
+    key = show[show.index("const onKey = (e) => {"):show.index("const onPress")]
+    assert key.index("e.keyCode === 229) return;") < key.index("enterDown = true;") < key.index('if (e.key === "Escape")'), \
+        "조합 중 Enter는 새 Enter가 아니다 — 조합 검사 뒤에 센다"
+    assert "let enterDown = false;" in show and show.count("enterDown = true;") == 1, "창마다 새로 — 창이 열린 뒤 누른 Enter만"
+    # keydown은 문서의 잡기 단계에서 받는다(창 아래 처리기·연 쪽 처리기보다 먼저) — Esc의 stopPropagation이 아래 창의 처리기를 막는다
+    assert 'document.addEventListener("keydown", onKey, true);' in show
+    for other in ("modal.js", "filepicker.js"):
+        assert 'document.addEventListener("keydown", onKey);' in _read(other), f"{other}: Esc는 document의 거품 단계 — 창이 먼저 멈춘다"
+
+
+def test_dialog_keeps_focus_inside_and_reads_each_line_apart():
+    """창 안의 포커스와 읽기(계획 6 검토 수정):
+    · 창 글(제목·본문)을 눌러도 포커스가 body로 떨어지지 않는다 — 창 틀이 tabindex=-1로 받고(테두리 없음), 거기서 Shift+Tab은 끝으로 돈다.
+      바탕을 눌러도(mousedown) 포커스는 그대로다.
+    · 본문 목록이 창 높이를 넘으면(1024×600에서 긴 목록) 키보드로 굴릴 수 있게 Tab 자리에 넣는다(tabindex 0 — 창 크기가 바뀌어 넘쳐도).
+    · 화면 낭독기는 본문 목록(창 설명)을 줄마다 끊어 읽는다 — 문장 끝 부호가 없는 줄 끝에 화면에 안 보이는 ". "(보이는 글은 그대로).
+    · 누르지 않았는데 뜨는 창(저장이 끝나 묻는 다시 시작)은 spec.focusCancel로 첫 포커스를 [취소] 쪽에 둔다 — 빨강(danger)과 따로."""
+    src = _read("dialog.js")
+    show = _fn_body(src, "function show(")
+    trap = show[show.index("const trap = (e) => {"):show.index("const onKey")]
+    for needle in ("box.tabIndex = -1;", 'backdrop.addEventListener("mousedown", (e) => { if (e.target === backdrop) e.preventDefault(); });',
+                   "if (list.isConnected && list.scrollHeight > list.clientHeight + 1) list.tabIndex = 0;", "fitList();",
+                   "resize.observe(list);", "if (resize) resize.disconnect();"):
+        assert needle in show, f"dialog.js show: {needle!r} 누락"
+    assert show.index("fitList();") < show.index("const quiet = "), "목록을 그린 뒤, 창을 보이기 전에 잰다"
+    assert "box.querySelectorAll('[tabindex=\"0\"], input, button')" in trap, "넘친 본문 목록도 Tab 자리(문서 순서 — 목록·입력 칸·버튼)"
+    assert "(!inside || document.activeElement === first || document.activeElement === box)" in trap, "창 틀에서 Shift+Tab은 끝으로"
+    item = _fn_body(src, "function itemEl(")
+    assert 'if (!SENTENCE_END.test(li.textContent.trim())) li.append(srOnly(". "));' in item
+    assert item.index("li.textContent = item;") < item.index("SENTENCE_END.test") and item.index("li.append(span);") < item.index("SENTENCE_END.test"), \
+        "글 하나·이름표 있는 줄 모두 끝에"
+    assert re.search(r'^const SENTENCE_END = /\[\.!\?[^\]]*\]\$/;', src, re.M), "문장 끝 부호(. ! ? …)로 끝나면 붙이지 않는다"
+    assert 'span.className = "dialog-sr";' in _fn_body(src, "function srOnly(")
+    assert "(spec.danger || spec.focusCancel ? cancel : ok).focus();" in show
+    assert "ok.classList.add(spec.danger ? \"danger\" : \"accent\");" in show, "focusCancel은 빨강이 아니다(파란 하는 일 버튼 그대로)"
 
 
 def test_main_and_home_confirms_are_panel_dialogs():
@@ -4902,6 +5018,7 @@ def test_main_and_home_confirms_are_panel_dialogs():
         assert f'title: t("{title}")' in body and f'confirm: t("{verb}")' in body, f"{fn}: 제목·동사 버튼"
         assert ("danger: true" in body) == danger, f"{fn}: 버리거나 끊는 일만 빨강"
     assert 'cancel: t("나중에 하기")' in _fn_body(main, "function offerRestartDialog(")
+    assert "focusCancel: true" in _fn_body(main, "function offerRestartDialog("), "저장이 끝나서 뜨는 창 — 첫 포커스는 [나중에 하기]"
     mode = _fn_body(main, "function modeDialog(")
     for needle in ('t("대화를 외부 서비스에서 처리할까요?")', 't("대화를 이 컴퓨터에서 처리할까요?")', 't("외부 서비스로 바꾸기")',
                    't("이 컴퓨터로 바꾸기")', "dirty.isDirty() && t(", "running ? t(", 't("\'어디서 대화를 처리할까요?\' 카드에서 언제든 다시 바꿀 수 있습니다.")'):
@@ -4919,6 +5036,15 @@ def test_main_and_home_confirms_are_panel_dialogs():
     start = _fn_body(mon, "function startDialog(")
     assert 't("준비되지 않은 채로 서버를 시작할까요?")' in start and 'confirm: t("그래도 시작")' in start and "danger" not in start
     assert "· " not in start, "창은 본문 목록 — 줄 앞 표시 없이"
+    # 대화 모델 줄은 문제 문장(이미 '대화 모델'을 말한다) + 고치는 곳 — "대화 모델: 대화 모델을 고르지 않았습니다"처럼 겹치지 않게, '처음 설정' ②와
+    # 같은 문장(외부 서비스면 서비스·키·모델, 이 컴퓨터면 모델 고르기)
+    assert "d.model && !d.model.ok && modelProblemLine(d.model)" in start and "대화 모델: {0}" not in mon
+    line = _fn_body(mon, "function modelProblemLine(")
+    for needle in ('model.mode === "api"', 't("{0} — 대화 모델 탭에서 서비스·API 키·모델을 정하고 [설정 적용]을 누르세요", tMsg(model, "problem"))',
+                   't("{0} — 대화 모델 탭에서 고른 뒤 [설정 적용]을 누르세요", tMsg(model, "problem"))'):
+        assert needle in line, f"modelProblemLine: {needle} 누락"
+    card = _read("tabs/monitoring/setup_card.js")
+    assert "대화 모델 탭에서 서비스·API 키·모델을 정하고 [설정 적용]을 누르세요" in card and "대화 모델 탭에서 고른 뒤 [설정 적용]을 누르세요" in card
 
 
 def test_main_and_home_recheck_after_the_dialog():
@@ -4932,22 +5058,94 @@ def test_main_and_home_recheck_after_the_dialog():
     order = ["const wasRunning = running;", "await confirmDialog(modeDialog(mode))",
              'if (applying || overall === "restarting" || running !== wasRunning) {', "llm.setProviderMode(mode);\n  if (blockedByInvalidFields())"]
     assert [sw.index(x) for x in order] == sorted(sw.index(x) for x in order)
-    assert 'report(t("묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — 한 번 더 눌러 주세요"), "log-warning");' in sw
+    # 그만둔 까닭과 다시 누를 버튼 — 버튼은 대화 모델 탭 맨 위 카드의 이름 그대로(바꾸려던 쪽)
+    assert ('report(mode === "api" ? t("묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — [외부 서비스 (API)]를 한 번 더 눌러 주세요")\n'
+            '      : t("묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — [이 컴퓨터 (그래픽카드)]를 한 번 더 눌러 주세요"), "log-warning");') in sw
+    pm = _read("tabs/llm/provider_mode.js")
+    assert '<button id="llm-mode-local" class="active">${t("이 컴퓨터 (그래픽카드)")}</button>' in pm
+    assert '<button id="llm-mode-api">${t("외부 서비스 (API)")}</button>' in pm
     click = main[main.index('getElementById("apply-btn").addEventListener'):]
     click = click[:click.index("\n});")]
     order = ["if (running && restart) {", "await confirmDialog(restartDialog())", 'if (applying || overall === "restarting") {',
              "applying = true;"]
     assert [click.index(x) for x in order] == sorted(click.index(x) for x in order)
     offer = _fn_body(main, "async function offerRestart(")
-    order = ["await confirmDialog(offerRestartDialog())", 'if (overall === "restarting" || !running) {', '"/api/server/restart"']
+    order = ["restartSeen = false;", "await confirmDialog(offerRestartDialog())", 'if (overall === "restarting" || !running || restartSeen) {',
+             '"/api/server/restart"']
     assert [offer.index(x) for x in order] == sorted(offer.index(x) for x in order)
     for marker in ('getElementById("revert-btn").addEventListener', 'getElementById("lang-btn").addEventListener',
                    'getElementById("exit-btn").addEventListener'):
         part = main[main.index(marker):]
         part = part[:part.index("\n});")]
         assert "// 창이 열린 동안" in part, f"{marker}: 다시 볼 것이 없는 까닭"
-    start = _fn_body(_read("tabs/monitoring.js"), "async function startServer(")
+    mon = _read("tabs/monitoring.js")
+    start = _fn_body(mon, "async function startServer(")
     assert start.index("await confirmDialog(startDialog(d))") < start.index("if (running) return;") < start.index('"/api/server/start"')
+    # 점검 응답 전에 [시작]을 두 번 누르면 같은 창이 두 번 줄을 섰다 — 점검·창·시작 요청이 도는 동안은 한 번만('처음 설정' ⑤ [시작]도 같은 길)
+    order = ["if (starting) return;\n  starting = true;\n  try {", "await refreshSetup();", "await confirmDialog(startDialog(d))",
+             'await callServerApi("/api/server/start", START_FAILED);', "} finally {\n    starting = false;\n  }"]
+    assert [start.index(x) for x in order] == sorted(start.index(x) for x in order)
+    assert "let starting = false;" in mon and "if (!running) startServer();" in mon
+
+
+def test_restart_offers_focus_later_first_and_skip_a_restart_that_already_happened():
+    """누른 버튼이 아니라 저장·불러오기가 끝나서 뜨는 다시 시작 창 둘(main.js 저장 뒤·profiles.js 불러온 뒤)은 첫 포커스가 [나중에 하기]다
+    (spec.focusCancel — 빨강은 아니다): 그 전에 누르던 Enter를 한 번 더 누르면 읽기도 전에 서버를 다시 시작했다(계획 6 검토 — 사용자 대신 정한
+    결정). 창이 열린 동안 서버가 다시 시작했다가(restarting) 다시 켜졌으면 저장·불러온 설정은 이미 반영됐다 — [지금 다시 시작]을 눌러도 또 보내지
+    않고 한 줄로 알린다(또 보내면 한 번 더 끊긴다). 다시 시작이 새로 시작된 것만 센다(앞 상태가 restarting이 아니었을 때)."""
+    main = _read("main.js")
+    pf = _read("tabs/character/profiles.js")
+    for src, fn in ((main, "function offerRestartDialog("), (pf, "function loadRestartDialog(")):
+        body = _fn_body(src, fn)
+        assert "focusCancel: true," in body and "danger" not in body and 'cancel: t("나중에 하기")' in body, fn
+    status = main[main.index('on("status", (s) => {'):]
+    status = status[:status.index("\n});")]
+    assert status.index("const was = overall;") < status.index("overall = s.overall") \
+        < status.index('if (overall === "restarting" && was !== "restarting") restartSeen = true;')
+    offer = _fn_body(main, "async function offerRestart(")
+    assert 't("묻는 사이 서버가 다시 시작해 저장한 설정이 이미 반영됐습니다")' in offer
+    assert offer.index('!running ? t("묻는 사이 서버가 꺼졌습니다') < offer.index("이미 반영됐습니다") < offer.index('api.post("/api/server/restart")')
+    assert 'on("status", (s) => { svc = serviceOf(s, svc); });' in _fn_body(pf, "export function init(")
+    service = _fn_body(pf, "function serviceOf(")
+    assert 'if (next.overall === "restarting" && (!prev || prev.overall !== "restarting")) restartSeen = true;' in service
+    load = _fn_body(pf, "async function loadProfile(")
+    order = ["restartSeen = false;", "await confirmDialog(loadRestartDialog())", 'svc && svc.overall === "restarting"', "svc && !svc.running",
+             "} else if (restartSeen) {", 't("묻는 사이 서버가 다시 시작해 불러온 설정이 이미 반영됐습니다")', 'api.post("/api/server/restart")']
+    assert [load.index(x) for x in order] == sorted(load.index(x) for x in order), "불러온 뒤 다시 시작 — 열 때 잡고, 묻고, 다시 보고, 보낸다"
+
+
+def test_while_asking_notices_read_plainly_in_english():
+    """"묻는 사이 …" 알림(창이 열린 동안 바뀌어 하지 않았다는 줄)의 영어는 'while asking'(서버가 물은 것처럼 읽힌다)이 아니라 창이 열려 있던
+    동안이라고 말한다 — 패널 전체(Ui/web/js의 t() 원문과 en.json)에서 같은 말로(계획 6 검토 수정)."""
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        table = {e["ko"]: e["en"] for e in json.load(f)["entries"]}
+    asking = {ko: en for ko, en in table.items() if ko.startswith("묻는 사이")}
+    used = set()
+    for root, _dirs, names in os.walk(WEB):
+        for n in names:
+            if n.endswith(".js"):
+                used |= {ko for ko in re.findall(r'\bt\("((?:[^"\\]|\\.)*)"', _read(os.path.relpath(os.path.join(root, n), WEB)))
+                         if ko.startswith("묻는 사이")}
+    assert used and used == set(asking), f"코드의 '묻는 사이' 문구와 번역 표가 어긋남: {sorted(used ^ set(asking))}"
+    for ko, en in asking.items():
+        assert "while the question was open" in en and "while asking" not in en, f"{ko!r} → {en!r}"
+    assert not any("while asking" in en for en in table.values())
+
+
+def test_exit_dialog_lines_match_the_native_close_confirm_in_both_languages():
+    """[프로그램 종료] 창의 본문 줄과 네이티브 창 X 확인(openmascotai.CLOSE_TEXTS)은 세 사유(서버·다운로드·적용하지 않은 변경) 모두 같은 문장이다 —
+    한국어(test_exit_button_confirms_what_would_be_lost_before_rebase)만 아니라 영어 화면도(en.json의 번역 = 네이티브 창의 영어, 줄 앞 "· " 빼고).
+    예전에는 다운로드 줄만 영어를 맞춰 봤다(계획 6 검토 수정)."""
+    import openmascotai
+    body = _fn_body(_read("main.js"), "function exitReasons()")
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        table = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+    assert set(openmascotai.CLOSE_TEXTS["ko"]) == set(openmascotai.CLOSE_TEXTS["en"]) >= {"server", "downloads", "dirty"}
+    for reason in ("server", "downloads", "dirty"):
+        ko = openmascotai.CLOSE_TEXTS["ko"][reason].removeprefix("· ")
+        en = openmascotai.CLOSE_TEXTS["en"][reason].removeprefix("· ")
+        assert f't("{ko}")' in body, f"{reason}: 웹 종료 창 줄이 네이티브 창과 다르다"
+        assert table.get(ko) == en, f"{reason}: 영어 화면의 종료 창({table.get(ko)!r})과 네이티브 창({en!r})이 다르다"
 
 
 def test_chat_model_tab_dialogs_and_merged_model_delete_confirm():

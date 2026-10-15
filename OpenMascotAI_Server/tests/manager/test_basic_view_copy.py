@@ -414,7 +414,11 @@ def test_data_update_about_tab_strings_have_no_dev_terms():
 # 다시 시작 비용 줄·줄 이름 등)의 t() 원문까지 한국어·en.json 영어로 본다. 창이 늘 쓰는 기본 버튼 이름(dialog.js)도 본다. 고급 화면에서만 뜨는
 # 창(개발자 도구·합친 모델)도 같은 규칙이다 — 창은 기본 화면 글처럼 읽힌다. 이름은 용어 사전의 '관리 패널'·'서버'만 — '관리 서버'는 금지어
 # 규칙에 없어 따로 본다(영어 'management server'도). 버튼은 동사 — '확인'·'예'·'아니오'만으로 된 버튼은 쓰지 않는다(공통 설계 §5-4).
+# 검사가 비켜 가는 길을 막는다(계획 6 검토 수정): 창에 넘기는 글 만들기 함수(confirmDialog(xDialog(…)))는 그 파일에서 위 꼴(최상위 function)로
+# 찾을 수 있어야 하고(화살표 함수·async 함수로 만든 창 글은 검사에 들어오지 않았다), t(상수)의 상수는 같은 파일의 "// loc-key" 정의여야 한다
+# (찾지 못한 상수는 예전처럼 건너뛰지 않고 문제로 낸다).
 _DIALOG_BUILDER = re.compile(r"^(?:export )?function (\w+Dialog)\(", re.M)
+_DIALOG_CALL = re.compile(r"\b(?:confirm|prompt)Dialog\(\s*(\w+Dialog)\(")
 _CALLED = re.compile(r"\b([A-Za-z_]\w*)\(")
 _LOC_CONST = re.compile(r"\bt\(([A-Z][A-Z0-9_]*)\b")
 _NOT_VERBS = {"확인", "예", "네", "아니오", "아니요", "OK"}
@@ -430,15 +434,25 @@ def _js_fn(src: str, name: str) -> str:
     return src[m.start():min(ends) if ends else len(src)]
 
 
-def _dialog_texts() -> list:
-    """(어디, 한국어 원문) — 창 글 만들기 함수와 그 함수가 부르는 같은 파일 함수의 t() 원문·loc-key 상수. dialog.js 자체는 뺀다."""
-    out = []
+def _without_comments(src: str) -> str:
+    """JS의 줄·블록 주석을 걷어낸 글 — 주석에 적힌 호출 예("confirmDialog(xDialog())")를 창을 여는 곳으로 세지 않게(주소의 "https://"는 주석이
+    아니다 — 웹 계약 테스트의 괄호 균형 검사와 같은 규칙)."""
+    return re.sub(r"/\*.*?\*/", "", re.sub(r"(?<!:)//[^\n]*", "", src), flags=re.S)
+
+
+def _dialog_texts() -> tuple:
+    """((어디, 한국어 원문) 목록, 문제 목록) — 창 글 만들기 함수와 그 함수가 부르는 같은 파일 함수의 t() 원문·loc-key 상수. dialog.js 자체는
+    뺀다. 문제: 창에 넘기는 글 만들기 함수를 그 파일에서 찾지 못함(최상위 function이 아님), loc-key 정의가 없는 t(상수), 동사가 아닌 버튼."""
+    out, problems = [], []
     for path in sorted(WEB_JS.rglob("*.js")):
         rel = path.relative_to(WEB_JS).as_posix()
         if rel == "dialog.js":
             continue
         src = path.read_text(encoding="utf-8")
-        for name in _DIALOG_BUILDER.findall(src):
+        builders = _DIALOG_BUILDER.findall(src)
+        for name in sorted(set(_DIALOG_CALL.findall(_without_comments(src))) - set(builders)):
+            problems.append(f"web/{rel}: 창 글 {name}()을 찾지 못함 — 최상위 'function {name}(' 꼴로(화살표·async 함수는 문구 검사를 비켜 간다)")
+        for name in builders:
             body = _js_fn(src, name)
             helpers = sorted({f for f in _CALLED.findall(body) if f != name and _js_fn(src, f)})
             for part in [body] + [_js_fn(src, f) for f in helpers]:
@@ -447,24 +461,25 @@ def _dialog_texts() -> list:
                     m = re.search(r'^const %s = "((?:[^"\\]|\\.)*)"; // loc-key' % const, src, re.M)
                     if m:
                         out.append((f"web/{rel}:{name}:{const}", m.group(1)))
+                    else:
+                        problems.append(f"web/{rel}:{name}: t({const})의 정의를 찾지 못함 — 같은 파일 최상위 'const {const} = \"…\"; // loc-key'로")
             for label in re.findall(r'\b(?:confirm|cancel): t\("((?:[^"\\]|\\.)*)"', body):
                 if label in _NOT_VERBS:
-                    out.append((f"web/{rel}:{name}", f"__not_a_verb__{label}"))
-    return out
+                    problems.append(f"web/{rel}:{name}: 버튼 '{label}' — 하는 일 이름(동사)으로")
+    return out, problems
 
 
 def test_dialog_texts_have_no_dev_terms():
     """패널 안 창 글(스펙 2026-10-13 control-panel-ui §5-1·§9-1)에 금지어가 없다 — 한국어·영어. 창 글 만들기 함수(…Dialog)를 Ui/web/js 전부에서
-    찾아 보므로 새 창도 저절로 검사에 들어온다. '관리 서버'(용어 사전은 '관리 패널'·'서버'만)와 동사가 아닌 버튼('확인'·'예')도 잡는다."""
-    problems = []
+    찾아 보므로 새 창도 저절로 검사에 들어온다. '관리 서버'(용어 사전은 '관리 패널'·'서버'만)와 동사가 아닌 버튼('확인'·'예')도 잡고, 검사를 비켜
+    가는 창 글(최상위 function이 아닌 글 만들기 함수·정의를 찾지 못한 t(상수))도 문제로 낸다."""
     scan = SCAN.scan_js("OpenMascotAI_Server/Ui/web/js/dialog.js", (WEB_JS / "dialog.js").read_text(encoding="utf-8"))
     keys = sorted({key.ko for key in scan.keys})
     assert keys == ["취소"], f"dialog.js: 창이 늘 쓰는 글은 기본 [취소]뿐이다 — {keys}"
+    texts, problems = _dialog_texts()
+    assert len({where.split(":")[1] for where, _ in texts}) >= 30, "창 글 만들기 함수를 거의 못 찾음 — 경로·찾는 규칙 확인"
     problems += [p for k in keys for p in _check("web/dialog.js", k)]
-    for where, ko in _dialog_texts():
-        if ko.startswith("__not_a_verb__"):
-            problems.append(f"{where}: 버튼 '{ko[14:]}' — 하는 일 이름(동사)으로")
-            continue
+    for where, ko in texts:
         problems += _check(where, ko)
         if "관리 서버" in ko or "management server" in EN.get(ko, "").lower():
             problems.append(f"{where}: '관리 서버' — 용어 사전은 '관리 패널'·'서버'만: {ko!r}")

@@ -2801,11 +2801,6 @@
       "ctx": ""
     },
     {
-      "ko": "대화 모델: {0}",
-      "en": "Chat model: {0}",
-      "ctx": ""
-    },
-    {
       "ko": "대화 모델로 가기",
       "en": "Go to Chat model",
       "ctx": ""
@@ -3631,43 +3626,58 @@
       "ctx": ""
     },
     {
-      "ko": "묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — 한 번 더 눌러 주세요",
-      "en": "The server state changed while asking, so nothing was switched - click it once more",
+      "ko": "묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — [외부 서비스 (API)]를 한 번 더 눌러 주세요",
+      "en": "The server state changed while the question was open, so nothing was switched - click [External service (API)] once more",
+      "ctx": ""
+    },
+    {
+      "ko": "묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — [이 컴퓨터 (그래픽카드)]를 한 번 더 눌러 주세요",
+      "en": "The server state changed while the question was open, so nothing was switched - click [This computer (graphics card)] once more",
       "ctx": ""
     },
     {
       "ko": "묻는 사이 서버가 꺼졌습니다 — 다음에 켤 때 불러온 설정이 반영됩니다",
-      "en": "The server stopped while asking - the loaded settings take effect the next time it starts",
+      "en": "The server stopped while the question was open - the loaded settings take effect the next time it starts",
       "ctx": ""
     },
     {
       "ko": "묻는 사이 서버가 꺼졌습니다 — 다음에 켤 때 저장한 설정이 반영됩니다",
-      "en": "The server stopped while asking - the saved settings take effect the next time it starts",
+      "en": "The server stopped while the question was open - the saved settings take effect the next time it starts",
       "ctx": ""
     },
     {
       "ko": "묻는 사이 서버가 다시 시작하기 시작해 저장하지 않았습니다 — 끝난 뒤 [설정 적용]을 다시 누르세요",
-      "en": "The server began restarting while asking, so nothing was saved - click [Apply settings] again once it is done",
+      "en": "The server began restarting while the question was open, so nothing was saved - click [Apply settings] again once it is done",
+      "ctx": ""
+    },
+    {
+      "ko": "묻는 사이 서버가 다시 시작해 불러온 설정이 이미 반영됐습니다",
+      "en": "The server restarted while the question was open, so the loaded settings are already in effect",
+      "ctx": ""
+    },
+    {
+      "ko": "묻는 사이 서버가 다시 시작해 저장한 설정이 이미 반영됐습니다",
+      "en": "The server restarted while the question was open, so the saved settings are already in effect",
       "ctx": ""
     },
     {
       "ko": "묻는 사이 업데이트 상태가 바뀌어 시작하지 않았습니다 — 지금 상태를 확인한 뒤 다시 누르세요",
-      "en": "The update state changed while asking, so nothing was started - check the current state and click again",
+      "en": "The update state changed while the question was open, so nothing was started - check the current state and click again",
       "ctx": ""
     },
     {
       "ko": "묻는 사이 표가 바뀌어 저장하지 않았습니다 — 칸을 다시 골라 고치세요",
-      "en": "The table changed while asking, so nothing was saved - pick the cell again and edit it",
+      "en": "The table changed while the question was open, so nothing was saved - pick the cell again and edit it",
       "ctx": ""
     },
     {
       "ko": "묻는 사이 표가 바뀌어 지우지 않았습니다 — 행을 다시 고르세요",
-      "en": "The table changed while asking, so nothing was deleted - pick the row again",
+      "en": "The table changed while the question was open, so nothing was deleted - pick the row again",
       "ctx": ""
     },
     {
       "ko": "묻는 사이 합친 모델 상태가 바뀌어 지우지 않았습니다 — 줄을 확인한 뒤 다시 누르세요",
-      "en": "The merged model changed while asking, so nothing was deleted - check its line and click again",
+      "en": "The merged model changed while the question was open, so nothing was deleted - check its line and click again",
       "ctx": ""
     },
     {

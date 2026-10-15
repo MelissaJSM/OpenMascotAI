@@ -4,7 +4,8 @@
 // 설정 적용 버튼(숫자 칸 검사 → PUT /api/config + 미적용 강조 + 다시 시작 확인 창), 미적용 탭 점·변경 취소, 로컬↔API 모드 전환 요청,
 // 언어 토글, '고급 설정 보기' 스위치 부팅(view.js), 프로그램 종료(확인 창), 부팅 실패 카드·관리 서버 연결 끊김 배너.
 // 확인 창은 모두 패널 안 창(dialog.js — 스펙 2026-10-13 control-panel-ui §5-1)이고 창 글은 …Dialog 함수가 만든다. 창은 페이지를 멈추지
-// 않으므로 답을 받은 뒤 그사이 바뀌었을 수 있는 것(저장 중·다시 시작 중·서버가 켜졌는지)을 다시 보고, 맞지 않으면 알림 한 줄로 그만둔다.
+// 않으므로 답을 받은 뒤 그사이 바뀌었을 수 있는 것(저장 중·다시 시작 중·다시 시작이 지나갔는지·서버가 켜졌는지)을 다시 보고, 맞지 않으면
+// 알림 한 줄로 그만둔다. 저장이 끝나서 뜨는 다시 시작 창은 첫 포커스가 [나중에 하기]다(누르던 Enter가 읽기도 전에 다시 시작하지 않게).
 // 설정 적용 결과와 새로 읽은 뒤의 안내는 사이드바 결과 알림(notice.js, 보고서 U1)으로도 보인다. 탭 모듈은 main.js를
 // import하지 않는다(의존은 한 방향).
 // 재시작이 필요 없는 설정(보고서 F17): GET /api/config의 panel_only_keys로 바뀐 키(dirty.changedKeys)가 전부 관리 패널
@@ -187,6 +188,7 @@ window.addEventListener("oma:go-tab", (e) => {
 let running = false;        // WS status.running — 메인 프로세스 생존
 let overall = "stopped";    // WS status.overall
 let applying = false;       // PUT 진행 중
+let restartSeen = false;    // 저장 뒤 다시 시작 창(offerRestart)을 연 뒤 서버가 다시 시작하기 시작했는가 — 창을 열 때 끄고 status가 켠다
 let savedMode = "local";    // WS status.provider_mode — 저장된 LLM 프로바이더 모드(토글 판정의 기준)
 let changedTabLabels = [];  // 미적용 변경이 있는 탭의 버튼 이름(표시 언어) — 설정 적용 버튼 툴팁
 const runningDownloads = new Set();   // 진행 중인 다운로드 키(download_progress·/api/state.downloads) — 종료 확인 사유
@@ -274,9 +276,11 @@ window.addEventListener("oma:set-provider-mode", async (e) => {
   }
   const wasRunning = running;
   if (!(await confirmDialog(modeDialog(mode)))) return;
-  // 창이 열린 동안 서버가 켜지거나 꺼졌으면 창이 말한 것(다시 시작하는지)과 달라진다 — 다시 시작 중이거나 저장이 시작됐어도 그만둔다
+  // 창이 열린 동안 서버가 켜지거나 꺼졌으면 창이 말한 것(다시 시작하는지)과 달라진다 — 다시 시작 중이거나 저장이 시작됐어도 그만둔다.
+  // 다시 누를 버튼은 화면의 이름 그대로(대화 모델 탭 맨 위 카드 — tabs/llm/provider_mode.js)
   if (applying || overall === "restarting" || running !== wasRunning) {
-    report(t("묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — 한 번 더 눌러 주세요"), "log-warning");
+    report(mode === "api" ? t("묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — [외부 서비스 (API)]를 한 번 더 눌러 주세요")
+      : t("묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — [이 컴퓨터 (그래픽카드)]를 한 번 더 눌러 주세요"), "log-warning");
     return;
   }
   llm.setProviderMode(mode);
@@ -350,8 +354,10 @@ function renderDirtyTabs(names) {
 dirty.onTabsChange(renderDirtyTabs);
 
 on("status", (s) => {
+  const was = overall;
   running = !!s.running;
   overall = s.overall || "stopped";
+  if (overall === "restarting" && was !== "restarting") restartSeen = true;   // 다시 시작이 새로 시작됐다(offerRestart가 본다)
   savedMode = s.provider_mode === "api" ? "api" : "local";
   setConnBanner(false);        // 접속하면 서버가 status 스냅샷부터 보낸다 — 연결이 살아 있다
   updateApplyButton();
@@ -418,16 +424,21 @@ async function applyConfig({ askBeforeRestart = false } = {}) {
 /**
  * 저장 뒤 재시작 확인(보고서 F17) — 묻지 않고 저장했는데 서버가 재시작이 필요하다고 답했을 때(restart_deferred: 프로필을 불러오고
  * 미뤄 둔 재시작, 폼 표기 차이 등). 확인하면 POST /api/server/restart, 아니면 나중에 재시작하라는 안내만 남긴다(저장은 이미 끝났다).
+ * 누른 버튼이 아니라 저장이 끝나서 뜨는 창이라 첫 포커스는 [나중에 하기](offerRestartDialog의 focusCancel — 누르던 Enter가 읽기도 전에
+ * 다시 시작하지 않게).
  */
 async function offerRestart() {
+  restartSeen = false;         // 창이 열린 동안 다시 시작이 지나가면 status가 켠다(시작했다 끝나 다시 켜졌어도 안다)
   if (!(await confirmDialog(offerRestartDialog()))) {
     report(t("설정 저장됨 — 홈에서 [다시 시작]을 누르면 반영됩니다"), "log-warning");
     return;
   }
-  // 창이 열린 동안 다시 시작이 시작됐으면 그것이 반영하고, 서버가 꺼졌으면 다음에 켤 때 반영된다 — 다시 시작을 보내지 않는다
-  if (overall === "restarting" || !running) {
+  // 창이 열린 동안 다시 시작이 시작됐으면 그것이 반영하고(이미 끝나 다시 켜졌어도 — 또 보내면 한 번 더 끊긴다), 서버가 꺼졌으면 다음에 켤 때
+  // 반영된다 — 다시 시작을 보내지 않는다
+  if (overall === "restarting" || !running || restartSeen) {
     report(overall === "restarting" ? t("서버가 이미 다시 시작하는 중입니다 — 끝나면 저장한 설정이 반영됩니다")
-      : t("묻는 사이 서버가 꺼졌습니다 — 다음에 켤 때 저장한 설정이 반영됩니다"), "log-warning");
+      : !running ? t("묻는 사이 서버가 꺼졌습니다 — 다음에 켤 때 저장한 설정이 반영됩니다")
+        : t("묻는 사이 서버가 다시 시작해 저장한 설정이 이미 반영됐습니다"), "log-warning");
     return;
   }
   try {
@@ -438,7 +449,8 @@ async function offerRestart() {
   }
 }
 
-/** 저장 뒤 다시 시작을 묻는 창 — 다시 시작해야 반영되는 설정이 있다는 것, 끊기는 것·걸리는 시간, 나중에 하는 길(홈 [다시 시작]). */
+/** 저장 뒤 다시 시작을 묻는 창 — 다시 시작해야 반영되는 설정이 있다는 것, 끊기는 것·걸리는 시간, 나중에 하는 길(홈 [다시 시작]).
+ *  누르지 않았는데 뜨는 창이라 첫 포커스는 [나중에 하기](focusCancel — 빨강은 아니다). */
 function offerRestartDialog() {
   return {
     title: t("서버를 지금 다시 시작할까요?"),
@@ -446,6 +458,7 @@ function offerRestartDialog() {
             t("나중에 홈에서 [다시 시작]을 눌러도 됩니다.")],
     confirm: t("지금 다시 시작"),
     cancel: t("나중에 하기"),
+    focusCancel: true,
   };
 }
 

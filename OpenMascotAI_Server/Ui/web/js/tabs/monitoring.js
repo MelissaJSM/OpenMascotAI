@@ -58,6 +58,7 @@ let setupData = null;            // 마지막 GET /api/setup-check 응답
 let setupTimer = null;           // 디바운스 타이머
 let setupSeq = 0;                // 응답 순번 — 늦게 온 옛 응답이 새 결과를 덮지 않게
 let setupStarted = false;        // 이번 세션에 서버가 준비(running(ready))까지 갔거나 처음부터 실행 중이었다 — ⑤ 서버 시작 ✓
+let starting = false;            // [시작] 전 점검·창·시작 요청이 도는 중(startServer) — 점검 응답 전에 두 번 눌러도 창이 두 번 줄을 서지 않게
 let appsSeen = false;            // 이번 세션에 캐릭터 앱이 하나라도 연결됐다 — ⑥ 캐릭터 앱 켜기 ✓
 // 다운로드 탭 '대화 모델' 줄의 키 — 서버 등록부(Core/manager/registry.py build_default_registry)의 키는 모두 이 접두사다
 // (tests/manager/test_registry.py가 고정한다 — 캐릭터 말투(LoRA) 줄은 "Lora_"로 시작해 섞이지 않는다). 받을 곳이 정해진 것
@@ -234,15 +235,30 @@ function modelsAvailable() {
 }
 
 /** [시작] 전 점검(보고서 U8) — 서버가 뜨지 못할 것(필수 파일·대화 모델)이 빠졌으면 창으로 묻는다. 캐릭터만 빠졌으면 묻지 않는다
- * (서버는 뜬다 — 카드가 따로 권한다). 점검 요청이 실패하면 묻지 않고 시작한다(점검이 시작을 막지 않게). */
+ * (서버는 뜬다 — 카드가 따로 권한다). 점검 요청이 실패하면 묻지 않고 시작한다(점검이 시작을 막지 않게). 점검·창·시작 요청이 도는 동안
+ * 다시 불리면(점검 응답 전에 [시작]을 두 번 누름 — '처음 설정' ⑤ [시작]도 여기로 온다) 무시한다 — 같은 창이 두 번 줄을 서지 않게. */
 async function startServer() {
-  const d = await refreshSetup();
-  if (d && !d.ready) {
-    if (!(await confirmDialog(startDialog(d)))) return;
-    // 창이 열린 동안 서버가 켜졌으면(다른 창·'처음 설정' ⑤) 다시 켜지 않는다 — 상태 카드가 켜는 중·준비됨을 보인다
-    if (running) return;
+  if (starting) return;
+  starting = true;
+  try {
+    const d = await refreshSetup();
+    if (d && !d.ready) {
+      if (!(await confirmDialog(startDialog(d)))) return;
+      // 창이 열린 동안 서버가 켜졌으면(다른 창·'처음 설정' ⑤) 다시 켜지 않는다 — 상태 카드가 켜는 중·준비됨을 보인다
+      if (running) return;
+    }
+    await callServerApi("/api/server/start", START_FAILED);
+  } finally {
+    starting = false;
   }
-  callServerApi("/api/server/start", START_FAILED);
+}
+
+/** [시작] 전 점검 창의 대화 모델 줄 — 무엇이 문제인지와 고치는 곳('처음 설정' ②와 같은 문장 — 외부 서비스면 서비스·키·모델, 이 컴퓨터면
+ *  모델 고르기). 문제 문장이 이미 '대화 모델'을 말하므로 앞에 이름표를 달지 않는다. */
+function modelProblemLine(model) {
+  return model.mode === "api"
+    ? t("{0} — 대화 모델 탭에서 서비스·API 키·모델을 정하고 [설정 적용]을 누르세요", tMsg(model, "problem"))
+    : t("{0} — 대화 모델 탭에서 고른 뒤 [설정 적용]을 누르세요", tMsg(model, "problem"));
 }
 
 /** [시작] 전 점검 창 — 준비되지 않은 것(필요한 파일·대화 모델·캐릭터)과 이대로 시작하면 켜지지 못할 수 있다는 것. d = GET /api/setup-check.
@@ -255,7 +271,7 @@ function startDialog(d) {
     title: t("준비되지 않은 채로 서버를 시작할까요?"),
     items: [
       (ess.missing || []).length && t("필요한 파일 {0}/{1} — 빠진 것: {2}(다운로드 탭에서 받습니다)", ess.ok, ess.total, essentialNames(ess.missing)),
-      d.model && !d.model.ok && t("대화 모델: {0}", tMsg(d.model, "problem")),
+      d.model && !d.model.ok && modelProblemLine(d.model),
       ch && !ch.ok && (ch.name === true ? t("캐릭터 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")
         : ch.concept === true ? t("캐릭터 이름이 비어 있습니다 — 캐릭터 탭에서 채우세요")
         : t("캐릭터 이름과 컨셉이 비어 있습니다 — 캐릭터 탭에서 채우세요")),

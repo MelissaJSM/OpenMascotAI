@@ -17,8 +17,9 @@
 //   · [삭제]: 확인 뒤 DELETE ?name=. 지금 설정은 그대로다. 표를 다시 그려도 포커스는 그 자리 행의 버튼으로(row_focus.js — body로 떨어지지 않게).
 //   · 이름·컨셉·경로는 서버 문자열이라 textContent·title로만 넣는다. 요청은 busy로 한 번에 하나, 누른 버튼은 바쁨 표시(js/busy.js — 포커스 유지).
 //   · 확인은 패널 안 창(dialog.js — 창 글은 이 파일의 …Dialog 함수). 요청이 도는 동안(busy — 창이 열린 동안 포함) 목록을 다시 읽지 않아
-//     창이 묻는 프로필이 그사이 바뀌지 않는다 — 다른 창이 지운 프로필은 서버의 사유가 결과다. 불러온 뒤 다시 시작 창은 답을 받은 뒤
-//     상태 프레임(ws status)으로 서버를 다시 본다 — 그사이 꺼졌거나 이미 다시 시작 중이면 보내지 않는다(main.js offerRestart와 같다).
+//     창이 묻는 프로필이 그사이 바뀌지 않는다 — 다른 창이 지운 프로필은 서버의 사유가 결과다. 불러온 뒤 다시 시작 창은 첫 포커스가
+//     [나중에 하기]이고(누른 버튼이 아니라 불러오기가 끝나서 뜬다), 답을 받은 뒤 상태 프레임(ws status)으로 서버를 다시 본다 — 그사이
+//     꺼졌거나 이미 다시 시작 중이거나 다시 시작이 지나갔으면 보내지 않는다(main.js offerRestart와 같다).
 // 부르는 곳: tabs/character.js(cardHtml을 탭 맨 아래에 넣고 init을 부른다).
 // EN: Saved character profiles card at the bottom of the Character tab — list with "in use" marks (voice and character-style
 //     columns named as in the glossary, user data marked data-user-text, re-read when the tab is shown and redrawn only when it
@@ -57,6 +58,7 @@ let busy = false;            // 요청 하나가 도는 중 — 더블클릭·�
 let listSeq = 0;             // 목록 요청 번호 — 늦게 온 앞 응답이 새 목록을 덮지 않게
 let listSig = null;          // 마지막으로 그린 목록의 서명 — 같으면 다시 그리지 않는다(포커스·화면 낭독 위치를 지킨다)
 let svc = null;              // 마지막 상태 프레임의 서버(running·overall — ws status) — 불러온 뒤 다시 시작 창이 열린 동안 바뀌었는지 본다(모르면 null)
+let restartSeen = false;     // 불러온 뒤 다시 시작 창을 연 뒤 서버가 다시 시작하기 시작했는가 — 창을 열 때 끄고 상태 프레임이 켠다(serviceOf)
 
 /** 기록·진단 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
 function log(message, css = "log-info") {
@@ -113,8 +115,16 @@ export function init() {
     if (e.detail && e.detail.tab === "character" && !busy) refresh();
   });
   // 불러온 뒤 다시 시작 창의 답을 받은 뒤 서버를 다시 본다(loadProfile) — 이 카드는 상태를 그리지 않고 마지막 값만 둔다
-  on("status", (s) => { svc = { running: Boolean(s.running), overall: s.overall || "stopped" }; });
+  on("status", (s) => { svc = serviceOf(s, svc); });
   refresh();
+}
+
+/** 상태 프레임 → 서버 {running, overall}. 다시 시작이 새로 시작됐으면(앞 프레임은 다시 시작 중이 아니었다) restartSeen을 켠다 — 불러온 뒤
+ *  다시 시작 창이 열린 동안 다시 시작이 지나갔는지 본다(loadProfile — 이미 끝나 다시 켜졌어도 또 보내면 한 번 더 끊긴다). */
+function serviceOf(s, prev) {
+  const next = { running: Boolean(s.running), overall: s.overall || "stopped" };
+  if (next.overall === "restarting" && (!prev || prev.overall !== "restarting")) restartSeen = true;
+  return next;
 }
 
 /** 요청 하나를 busy로 감싼다 — 진행 중이면 무시하고, 끝날 때까지 누른 버튼에 바쁨 표시(포커스는 그대로 — js/busy.js). */
@@ -314,7 +324,8 @@ function loadDialog(name) {
   };
 }
 
-/** 불러온 뒤 다시 시작 창(실행 중이고 다시 시작이 필요할 때) — main.js 저장 뒤 다시 시작 창과 같은 제목·버튼. */
+/** 불러온 뒤 다시 시작 창(실행 중이고 다시 시작이 필요할 때) — main.js 저장 뒤 다시 시작 창과 같은 제목·버튼. 누른 버튼이 아니라 불러오기가
+ *  끝나서 뜨는 창이라 첫 포커스는 [나중에 하기](focusCancel — 빨강은 아니다, main.js와 같다). */
 function loadRestartDialog() {
   return {
     title: t("서버를 지금 다시 시작할까요?"),
@@ -322,6 +333,7 @@ function loadRestartDialog() {
             t("나중에 홈에서 [다시 시작]을 눌러도 됩니다.")],
     confirm: t("지금 다시 시작"),
     cancel: t("나중에 하기"),
+    focusCancel: true,
   };
 }
 
@@ -361,12 +373,16 @@ async function loadProfile(name) {
   if (out.db_saved === false) notes.push(t("설정을 데이터 파일에 저장하지 못했습니다 — 관리 패널을 다시 켜면 이전 설정으로 돌아갈 수 있습니다"));
   let tail = "";
   if (out.restart_required && out.running) {
+    restartSeen = false;       // 창이 열린 동안 다시 시작이 지나가면 상태 프레임이 켠다(serviceOf)
     if (await confirmDialog(loadRestartDialog())) {
-      // 창이 열린 동안 다시 시작이 시작됐으면 그것이 반영하고, 서버가 꺼졌으면 다음에 켤 때 반영된다 — 다시 시작을 보내지 않는다(main.js offerRestart와 같다)
+      // 창이 열린 동안 다시 시작이 시작됐으면 그것이 반영하고(이미 끝나 다시 켜졌어도), 서버가 꺼졌으면 다음에 켤 때 반영된다 — 다시 시작을
+      // 보내지 않는다(main.js offerRestart와 같다)
       if (svc && svc.overall === "restarting") {
         tail = t("서버가 이미 다시 시작하는 중입니다 — 끝나면 불러온 설정이 반영됩니다");
       } else if (svc && !svc.running) {
         tail = t("묻는 사이 서버가 꺼졌습니다 — 다음에 켤 때 불러온 설정이 반영됩니다");
+      } else if (restartSeen) {
+        tail = t("묻는 사이 서버가 다시 시작해 불러온 설정이 이미 반영됐습니다");
       } else {
         try {
           await api.post("/api/server/restart");
