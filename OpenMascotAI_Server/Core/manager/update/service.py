@@ -3,7 +3,7 @@
 # 서버 자체 업데이트 상태기계(UpdateService) — phase: idle → downloading → staged → applying / failed.
 # 상태에는 세부 단계 stage(phase + checking·verifying)와 웹 문구용 error_code(ERROR_CODES)·error_text(그 쉬운 사유)도 싣는다
 # (보고서 U11·N3 — 웹이 예외 원문 대신 사람 말을 쓰고, 취소를 보지 않는 단계에서 [취소]를 끈다).
-# 최신 릴리스 페이지(notes_url)도 싣는다 — 웹 "변경 내용 보기" 링크(조사 A8 #14).
+# 최신 릴리스 페이지(notes_url)도 싣는다 — 웹 '바뀐 점 보기 ↗' 링크(조사 A8 #14).
 # 받은 뒤의 검증(verifying)도 단계 사이마다 취소를 본다 — 준비 완료(staged)부터만 취소를 받지 않는다(보고서 D12).
 # 다음 기동의 잔재 정리는 결과 표식 없는 적용 저널을 백업에서 되돌린 뒤 지운다(보고서 D10, journal.py).
 # 진입점: app.py가 생성해 cleanup_leftovers·on_staged를 배선하고 ctx.update_service로 routes/update.py·system.py에 준다.
@@ -56,20 +56,21 @@ KEY = "ServerUpdate"
 UPDATE_DIR, STAGE_DIR, APPLY_LOG, LAST_LOG = "_update", "stage", "apply.log", "update-last.log"
 # 적용이 진행 중인 phase — 이 동안에는 새 적용을 받지 않고(start_apply) 확인 단계 표시(checking)도 끼우지 않는다.
 BUSY_PHASES = ("downloading", "staged", "applying")
-# status.error_code가 가질 수 있는 값 — 웹 update.js ERROR_TEXT가 같은 목록을 쓴다(정적 테스트가 대조한다).
+# status.error_code가 가질 수 있는 값 — 코드마다 아래 _FAILURE_TEXT에 쉬운 사유가 있다(웹 업데이트 탭은 코드별 표 없이 그 사유 status.error_text를
+# 그린다 — 탭별 기본 화면 5d, 테스트가 대조한다).
 # disk_full·permission은 받기·풀기 중의 공간 부족·쓰기 권한 실패(다운로드 잡 코드 그대로, 웹 W2 — S4 후속).
 ERROR_CODES = ("no_release", "rate_limited", "network", "disk_full", "permission", "verify_failed", "unknown")
 # 확인 실패 코드 → System 로그 한 줄(관리 패널 로그는 번역하지 않는다 — 스펙 2026-09-15 ui-i18n §2). 기동 점검
-# (startup_checks)과 [최신 버전 확인] 라우트가 같은 문장을 쓴다. 표에 없는 코드는 원문을 괄호로 붙인다.
+# (startup_checks)과 [새 버전 확인] 라우트가 같은 문장을 쓴다. 표에 없는 코드는 원문을 괄호로 붙인다.
 _CHECK_FAILURE_LOG = {
     "no_release": "아직 받을 수 있는 서버 릴리스가 없습니다",   # loc-ignore — 로그
     "rate_limited": "GitHub 요청 한도를 넘었습니다 — 잠시 뒤(길어도 1시간) 다시 확인하세요",   # loc-ignore — 로그
     "network": "GitHub에 연결하지 못했습니다 — 인터넷 연결을 확인하세요(오프라인으로 쓰는 중이면 무시해도 됩니다)",   # loc-ignore — 로그
 }
 # 실패 코드 → 기본 화면에 보일 쉬운 사유 한 문장(진행 카드 상태 줄·[지금 업데이트] 거부 알림·상태의 error_text — 스펙
-# 2026-10-13 control-panel-ui §4-8·§6-2). 문장 자체가 실패를 말하므로 "실패 —"를 앞에 붙이지 않는다. disk_full·permission은
-# 웹 update.js ERROR_TEXT와 같은 원문(번역 키를 함께 쓴다). 고급 전용인 기록·진단 탭은 가는 길('고급 설정 보기'를 켜고)까지
-# 말한다. 예외 원문은 status.error와 잡의 tech에만 남는다.
+# 2026-10-13 control-panel-ui §4-8·§6-2). 문장 자체가 실패를 말하므로 "실패 —"를 앞에 붙이지 않는다(웹은 업데이트 실패에만
+# "업데이트하지 못했습니다."를 앞에 둔다). 고급 전용인 기록·진단 탭은 가는 길('고급 설정 보기'를 켜고)까지 말한다. 예외 원문은
+# status.error와 잡의 tech에만 남는다(웹 '▸ 자세히').
 _FAILURE_TEXT = {
     "no_release": ui_text("아직 올라온 새 버전이 없습니다"),
     "rate_limited": ui_text("새 버전 확인 요청이 너무 많았습니다 — 잠시 뒤(길어도 1시간) 다시 시도하세요"),
@@ -197,8 +198,8 @@ class UpdateService:
         self._lock = threading.Lock()
         # stage는 phase를 따르되 두 단계를 더 잘게 싣는다 — checking(확인 중)·verifying(받은 뒤 검증·해제 중).
         # verifying까지는 단계 사이마다 취소를 보고(보고서 D12), 웹은 staged부터 [취소]를 끈다(N3). error_code는 U11 문구 코드,
-        # error_text(+_i18n)는 그 코드의 쉬운 사유(failure_text — 웹이 자기 ERROR_TEXT 표 대신 쓸 원문, 스펙 2026-10-13 §4-8).
-        # notes_url: 마지막으로 확인한 최신 릴리스의 페이지(https) — 웹 업데이트 탭 "변경 내용 보기" 링크(조사 A8 #14).
+        # error_text(+_i18n)는 그 코드의 쉬운 사유(failure_text — 웹 업데이트 탭이 그대로 그린다, 스펙 2026-10-13 §4-8).
+        # notes_url: 마지막으로 확인한 최신 릴리스의 페이지(https) — 웹 업데이트 탭 '바뀐 점 보기 ↗' 링크(조사 A8 #14).
         self.status = {"current": current_version, "latest": None, "available": False, "checked_at": None,
                        "size_bytes": None, "notes_url": None, "error": None, "error_i18n": None, "error_code": None,
                        "error_text": None, "error_text_i18n": None,
@@ -527,7 +528,7 @@ class UpdateService:
                 fields["error"] = str.__str__(err)
             if "error_code" not in fields:
                 fields["error_code"] = "unknown" if err else None
-        if "error_code" in fields:   # error_text — 웹이 자기 ERROR_TEXT 표 대신 쓸 쉬운 사유(스펙 2026-10-13 control-panel-ui §4-8)
+        if "error_code" in fields:   # error_text — 웹 업데이트 탭이 그리는 쉬운 사유(스펙 2026-10-13 control-panel-ui §4-8)
             code = fields["error_code"]
             fields.update(ui_value("error_text", failure_text(code)) if code
                           else {"error_text": None, "error_text_i18n": None})

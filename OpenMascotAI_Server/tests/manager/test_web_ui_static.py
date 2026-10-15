@@ -1040,30 +1040,35 @@ def test_first_api_switch_goes_to_llm_tab_without_saving():
 
 
 def test_update_tab_confirms_and_speaks_plainly():
-    """U11·N3: [지금 업데이트]는 확인창부터, 오류는 코드별 사람 말(원문은 툴팁), 확인 요청 실패도 "확인 중…"에 머물지 않고,
-    서버가 취소를 보지 않는 단계에서는 [취소]를 끈다."""
-    from Core.manager.update.service import BUSY_PHASES, ERROR_CODES
+    """U11·N3 → 탭별 기본 화면 5d(스펙 2026-10-13 control-panel-ui §4-8): [지금 업데이트]는 확인 창부터, 실패 문구는 서버가 싣는 쉬운 사유
+    (status.error_text — 코드마다 한 문장은 서버 failure_text 한 곳, 웹 ERROR_TEXT 표는 지웠다)이고 원문(status.error·잡의 tech)은 '▸ 자세히',
+    확인 요청 자체가 실패해도 "확인 중…"에 머물지 않고, 서버가 취소를 보지 않는 단계에서는 [취소]를 끈다."""
+    from Core.manager.update.service import _FAILURE_TEXT, BUSY_PHASES, ERROR_CODES
     upd = _read("tabs/update.js")
-    m = re.search(r"const ERROR_TEXT = \{([\s\S]*?)\n\};", upd)
-    assert m and re.findall(r"\b([a-z_]+):", m.group(1)) == list(ERROR_CODES), "서버 ERROR_CODES와 같은 코드 목록"
-    assert ".slice(0, 60)" not in upd, "예외 원문 자르기 대신 코드별 문구"
+    assert "const ERROR_TEXT" not in upd and set(_FAILURE_TEXT) == set(ERROR_CODES), "코드별 쉬운 사유는 서버 한 곳(failure_text)"
+    assert ".slice(0, 60)" not in upd, "예외 원문 자르기 대신 서버의 쉬운 사유"
     # 다시 확인하는 동안은 지난 오류 대신 "확인 중…"(W1 검토 반영) — checking 판정이 오류 판정보다 먼저
-    status_fn = _fn_body(upd, "function applyStatus(st)")
-    assert status_fn.index('stage === "checking"') < status_fn.index("lastStatus.error")
+    latest = _fn_body(upd, "function latestText(")
+    assert latest.index('st.stage === "checking"') < latest.index("st.error &&")
+    assert 'tMsg(st, "error_text")' in latest and '[tMsg(st, "error")]' in latest, "쉬운 사유는 서버 error_text, 원문은 '▸ 자세히'"
+    result = _fn_body(upd, "function renderResult(")
+    assert 't("업데이트하지 못했습니다. {0}", reason)' in result and 'tMsg(lastProgress, "tech")' in result
+    assert 'st.stage !== "checking"' in result, "다시 확인하는 동안에는 지난 실패를 다시 알리지 않는다"
     # 진행 중 phase 목록은 한 곳(서버 BUSY_PHASES와 같은 값)
     busy = re.search(r"const BUSY_PHASES = \[([^\]]*)\]", upd)
     assert busy and re.findall(r'"([a-z]+)"', busy.group(1)) == list(BUSY_PHASES)
-    assert upd.count('"downloading"') == 1 and "BUSY_PHASES.includes(" in status_fn
+    assert upd.count('"downloading"') == 1 and "BUSY_PHASES.includes(" in _fn_body(upd, "function updating(")
     apply_fn = _fn_body(upd, "async function onApply()")
     assert apply_fn.index("window.confirm(applyConfirmText())") < apply_fn.index('"/api/update/apply"')
     confirm = _fn_body(upd, "function applyConfirmText()")
     assert "s.size_bytes" in confirm and "dirty.isDirty()" in confirm and "serverRunning" in confirm
     check = _fn_body(upd, "async function onCheck()")
-    assert "관리 서버에 요청하지 못했습니다" in check.split("catch (e)")[1]
+    assert "failureOf(e, t(CHECK_FAILED))" in check.split("catch (e)")[1] and "setLatest(plain, tech);" in check
+    assert "관리 서버" not in re.sub(r"//[^\n]*", "", upd), "화면 문구는 용어 사전대로(관리 패널) — api.js의 원문은 '▸ 자세히'로"
     # 서버가 검증 단계 사이마다 취소를 보므로(보고서 D12) [취소]는 준비 완료(staged)부터만 끈다
     locked = re.search(r"CANCEL_LOCKED_STAGES\s*=\s*\[([^\]]*)\]", upd)
     assert locked and set(re.findall(r'"([a-z]+)"', locked.group(1))) == {"staged", "applying"}
-    assert "CANCEL_LOCKED_STAGES.includes(" in _fn_body(upd, "function renderCancel()")
+    assert "CANCEL_LOCKED_STAGES.includes(" in _fn_body(upd, "function renderProgress()")
 
 
 def test_library_cancel_confirm_and_failed_rows():
@@ -1136,7 +1141,7 @@ def test_concept_generation_asks_before_overwriting_and_can_undo_once():
 # ── 2026-09-29 점검 반영 W2(관리 패널 2) ─────────────────────────────────────
 # W1 교훈: 코드 조각을 통째로 고정하지 않고 계약이 되는 토큰(id·API 경로·함수 이름·문구)만 본다.
 _LOG_WRAPPER_MODULES = ("tabs/llm.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/api_view.js",
-                        "tabs/library.js", "tabs/update.js")   # 기억 탭(5c)·데이터 탭(5d)은 카드 안 결과 줄(tabs/sql/lines.js)
+                        "tabs/library.js")   # 기억 탭(5c)·데이터 탭·업데이트 탭(5d)은 카드 안 결과 줄
 
 
 def test_result_notice_sits_above_apply_and_fails_stay_until_closed():
@@ -1666,13 +1671,15 @@ def test_integrated_gpu_is_unchecked_on_first_install_only():
 
 
 def test_update_tab_links_release_notes_and_names_disk_and_permission():
-    """조사 A8 #14: "변경 내용 보기"(서버 notes_url, https만, 기본 브라우저 — target=_blank). S4 후속: 공간 부족·권한 실패 문구."""
+    """조사 A8 #14: '바뀐 점 보기 ↗'(서버 notes_url, https만, 기본 브라우저 — target=_blank). S4 후속: 공간 부족·권한 실패도 서버가 쉬운
+    사유를 싣는다(failure_text — 웹 업데이트 탭은 그 글을 그린다, 탭별 기본 화면 5d)."""
+    from Core.manager.update.service import failure_text
     upd = _read("tabs/update.js")
-    for needle in ('id="upd-notes"', 'target="_blank"', 'rel="noopener"', "st.notes_url", 'protocol === "https:"'):
+    for needle in ('id="upd-notes"', 'target="_blank"', 'rel="noopener"', "st.notes_url", 'protocol === "https:"', 't("바뀐 점 보기 ↗")'):
         assert needle in upd, f"update.js: {needle} 누락"
     assert "renderNotesLink(lastStatus)" in _fn_body(upd, "function applyStatus(")
-    m = re.search(r"const ERROR_TEXT = \{([\s\S]*?)\n\};", upd)
-    assert "disk_full:" in m.group(1) and "permission:" in m.group(1)
+    assert str(failure_text("disk_full")).startswith("저장 공간이 부족합니다")
+    assert str(failure_text("permission")).startswith("서버 폴더에 쓸 권한이 없습니다")
     feed = _read_core(os.path.join("manager", "update", "feed.py"))
     assert "html_url" in feed
 
@@ -4611,3 +4618,40 @@ def test_data_tab_restore_waits_for_a_stopped_server():
     assert 'return Boolean(btn) && btn.classList.contains("is-blocked");' in _fn_body(busy, "export function isBlocked(")
     css = re.sub(r"/\*.*?\*/", "", _read_css("style.css"), flags=re.S)
     assert ".is-blocked { opacity: .45; cursor: not-allowed; }" in css
+
+
+def test_update_tab_basic_view_follows_the_spec():
+    """업데이트 탭(스펙 2026-10-13 control-panel-ui §4-8): '서버 업데이트' 카드 — 지금 버전 · 최신 버전(role=status, '▸ 자세히') · [새 버전 확인] ·
+    [지금 업데이트] · '바뀐 점 보기 ↗' · 결과 줄(role=status, '▸ 자세히') · 안내 한 줄. 진행 카드는 업데이트하는 동안에만(처음엔 hidden),
+    마지막 적용 기록은 고급. 결과는 사이드바 알림 없이 카드 안에서, 글이 바뀔 때만 쓴다(화면 낭독기가 같은 글을 또 읽지 않게). 꺼지거나 숨는
+    버튼의 포커스는 다음 버튼·카드 제목으로 옮긴다. 정보 탭의 버전(#about-version)도 채운다."""
+    upd = _read("tabs/update.js")
+    tpl = _template(upd, 'document.getElementById("tab-update").innerHTML')
+    order = [tpl.index(n) for n in ('<div class="card" id="upd-card">', '<div class="card" id="upd-progress-card" hidden>',
+                                    '<div class="card" id="upd-last-card" data-level="advanced">')]
+    assert order == sorted(order), "카드 순서: 서버 업데이트 → 진행(업데이트하는 동안만) → 고급 마지막 적용 기록"
+    assert tpl.count("<div") == tpl.count("</div>"), "템플릿의 div 열기·닫기 수가 같다"
+    card = tpl[:tpl.index('id="upd-progress-card"')]
+    for needle in ('t("지금 버전")', '<span id="upd-latest" role="status">', 'moreHtml("upd-latest-more")', 't("새 버전 확인")',
+                   't("지금 업데이트")', 't("바뀐 점 보기 ↗")', '<span id="upd-result" class="muted" role="status">',
+                   'moreHtml("upd-result-more")',
+                   't("업데이트하는 동안 서버가 잠시 멈춥니다. 캐릭터 앱도 같은 버전으로 맞추세요. 대화 엔진 같은 부품의 새 버전은 다운로드 탭에서 받습니다.")'):
+        assert needle in card, f"'서버 업데이트' 카드: {needle} 누락"
+    assert "GitHub" not in card and "zip" not in card, "기본 화면 안내에 개발 용어(GitHub Release·서버 zip)를 쓰지 않는다"
+    assert "card.hidden = !updating();" in _fn_body(upd, "function renderProgress(")
+    assert "notify(" not in upd and "notice.js" not in upd and "function log(" not in upd, "결과는 카드 안에서(사이드바 알림 없음)"
+    assert "if (el && el.textContent !== text) el.textContent = text;" in _fn_body(upd, "function setText(")
+    focus = _fn_body(upd, "function keepFocus(")
+    assert "before.disabled" in focus and 'title.setAttribute("tabindex", "-1");' in focus
+    for fn in ("function renderButtons(", "function renderProgress("):
+        body = _fn_body(upd, fn)
+        assert body.index("const before = document.activeElement;") < body.index("keepFocus(before);"), f"{fn}: 바꾸기 전 포커스를 기억한다"
+    assert 'setBusy(check, checking || lastStatus.stage === "checking");' in _fn_body(upd, "function renderButtons("), \
+        "확인하는 동안 [새 버전 확인]은 disabled가 아니라 바쁨(포커스가 남는다)"
+    assert 'setText(document.getElementById("about-version"), disp(lastStatus.current));' in _fn_body(upd, "function applyStatus(")
+    for fn in ("async function onCheck()", "async function onApply()", "async function onCancel()"):
+        assert "if (isBusy(btn) || btn.disabled) return;" in _fn_body(upd, fn), f"{fn}: 바쁜 동안의 누름은 무시"
+    check = _fn_body(upd, "async function onCheck()")
+    assert check.index("const seq = ++checkSeq;") < check.index('api.post("/api/update/check")') and "if (seq !== checkSeq) return;" in check
+    assert 'btn.setAttribute("aria-expanded", "true");' in _fn_body(upd, "async function toggleLog(")
+    assert "renderResult(lastStatus);" in _fn_body(upd, "function applyProgress("), "진행이 먼저 끝나도 취소 결과를 놓치지 않는다"

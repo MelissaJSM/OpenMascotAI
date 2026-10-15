@@ -455,11 +455,13 @@ def test_check_error_codes_distinguish_no_release_rate_limit_network_and_unknown
 
 
 def test_error_codes_are_one_list_shared_with_the_web():
-    """서버가 싣는 코드는 ERROR_CODES 한 곳에 있다 — 웹 update.js의 ERROR_TEXT가 이 목록과 같은지 정적 테스트가 대조한다."""
+    """서버가 싣는 코드는 ERROR_CODES 한 곳에 있고 코드마다 쉬운 사유(failure_text)가 있다 — 웹 업데이트 탭은 코드별 표 없이 그 사유
+    (status.error_text)를 그대로 그린다(탭별 기본 화면 5d — 예전 웹 ERROR_TEXT 표는 지웠다)."""
     import urllib.error
     import httpx
     assert service_mod.ERROR_CODES == ("no_release", "rate_limited", "network", "disk_full", "permission",
                                        "verify_failed", "unknown")
+    assert set(service_mod._FAILURE_TEXT) == set(service_mod.ERROR_CODES), "코드마다 쉬운 사유 한 문장"
     req = httpx.Request("GET", "https://e/s.zip")
     samples = [None, ValueError("x"), TimeoutError("t"), feed.IncompleteRelease("r"),
                urllib.error.HTTPError("https://api", 403, "x", {}, None),
@@ -701,8 +703,8 @@ def test_failure_text_covers_every_error_code():
 
 
 def test_failed_check_carries_the_plain_failure_text(tmp_path, monkeypatch):
-    """확인 실패 상태에는 오류 코드의 쉬운 사유(error_text + error_text_i18n)도 싣는다 — 웹이 자기 ERROR_TEXT 표 대신 서버의
-    원문을 그리게 될 자리(스펙 2026-10-13 control-panel-ui §4-8). 확인이 성공하면 지운다."""
+    """확인 실패 상태에는 오류 코드의 쉬운 사유(error_text + error_text_i18n)도 싣는다 — 웹 업데이트 탭의 '최신 버전' 줄이 그리는
+    글(스펙 2026-10-13 control-panel-ui §4-8 — 탭별 기본 화면 5d). 확인이 성공하면 지운다."""
     svc, bus, _, _ = _service(tmp_path, monkeypatch)
     monkeypatch.setattr(feed, "fetch_latest", _raising(ConnectionResetError("reset")))
     st = svc.check()

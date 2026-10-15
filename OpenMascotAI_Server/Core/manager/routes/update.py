@@ -3,7 +3,7 @@
 # 서버 자체 업데이트 확인·적용·마지막 로그 (Core/manager/app.py에서 분리).
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 업데이트 카드(update.js).
 # 상태기계·다운로드·스테이징은 Core/manager/update/service.py(UpdateService), 진행 상태는 WS update_status로 흐른다.
-# [최신 버전 확인] 실패는 System 로그에도 사람 말 한 줄을 남긴다 — 웹 "알 수 없는 오류 — System 로그를 확인하세요"가 가리킬 곳.
+# [새 버전 확인] 실패는 System 로그에도 사람 말 한 줄을 남긴다 — 화면(웹 업데이트 탭)은 상태의 쉬운 사유(error_text)를 그린다.
 # EN: /api/update/check|apply|last-log — thin wrappers over UpdateService (check feed, start the
 #     download/stage job in the background, read the previous apply log). A failed check is also logged in plain words.
 # ──────────────────────────────────────────────────────────────────────────────
