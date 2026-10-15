@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/memory.js
 // 기억 탭(스펙 2026-10-13 control-panel-ui §4-6 — 항목별 사실 기억은 스펙 2026-09-03 §10, 대화 세션은 2026-10-08 §7). 위에서부터:
-//   · '기억' 카드 — 기억 사용(예/아니오 — [설정 적용]으로 MEMORY_ENABLE 저장), "기억 N개 (최대 80개)", 한 줄 설명, [새로고침]
+//   · '기억' 카드 — 기억 사용(예/아니오 — [설정 적용]으로 MEMORY_ENABLE 저장), "기억 N개 (최대 80개)", 한 줄 설명, [새로고침](그 실패·
+//     편집 중 경고는 이 카드의 결과 줄 — 멀리 아래 '기억 목록' 줄이 아니다)
 //   · '직접 남기는 기억' 카드(사용자 메모, 스펙 2026-09-03 user-note §6) — 글 상자·글자 수·[저장], "캐릭터의 말투·행동은 캐릭터 탭에서 정합니다"
 //   · '기억 목록' — 내용·분류·날짜·[수정]·[삭제](고급이면 번호·상태(노출·숨김·직접 적음)·출처 열도 — 칸에 data-level="advanced")
 //   · '대화 목록'(예전 '대화 세션') — 제목·마지막 대화·[이어서 하기]·[이름 바꾸기]·[삭제], [새 대화 시작](묻지 않는다 — 지난 대화는 목록에
@@ -14,8 +15,9 @@
 //     줄을 System 로그·'처리 기록'(둘 다 고급)에도 남긴다. 사이드바 알림은 쓰지 않는다(같은 결과를 두 곳에서 두 번 읽지 않게)
 //   · 렌더는 전부 textContent — 서버/DB 문자열을 HTML로 해석하지 않는다(XSS 차단, sql/browser.js 관례). 기억 내용·대화 제목은 사용자
 //     데이터(data-user-text — 기본 화면 글 검사에서 뺀다)
-//   · 요청은 busy 플래그로 한 번에 하나, 누른 버튼은 바쁨 표시(js/busy.js — disabled가 아니라 포커스가 남는다). 표를 다시 그려도 포커스는
-//     그 자리 행의 버튼으로(js/row_focus.js). 목록 내용이 같으면 다시 그리지 않는다(서명). 조회는 요청 번호로 늦게 온 응답을 버린다
+//   · 누른 버튼의 요청은 busy 플래그로 한 번에 하나, 누른 버튼은 바쁨 표시(js/busy.js — disabled가 아니라 포커스가 남는다). 배경 다시
+//     읽기(탭 열기·데이터 탭의 초기화)는 busy를 잡지 않는다 — 그 사이 누른 [저장]·[삭제]가 아무 표시 없이 버려지지 않게. 표를 다시 그려도
+//     포커스는 그 자리 행의 버튼으로(js/row_focus.js). 목록 내용이 같으면 다시 그리지 않는다(서명). 조회는 요청 번호로 늦게 온 응답을 버린다
 //   · 고치는 중(editingId)에는 새로고침·다른 행 수정·삭제·대화 동작·초기화를 막는다 — 입력 중인 내용이 다시 그리기로 날아가지 않게
 //   · 메모는 저장 안 한 변경(noteLoaded와 다름)이 있으면 서버 값으로 덮어쓰지 않는다
 //   · 편집은 메인 서버 재시작 없이 다음 턴부터 반영된다(메인 서버가 매 턴 DB를 읽는다)
@@ -68,7 +70,7 @@ let noteSeq = 0;
 let sessionsSeq = 0;
 let factsSig = null;     // 마지막으로 그린 표의 서명 — 같으면 다시 그리지 않는다(포커스·화면 낭독 위치를 지킨다)
 let sessionsSig = null;
-const loadFailed = new Set();   // 불러오기 실패를 보이고 있는 결과 줄(list·note·session) — 다음에 잘 읽히면 그 줄을 지운다
+const loadFailed = new Set();   // 불러오기 실패를 보이고 있는 결과 줄(card·list·note·session) — 다음에 잘 읽히면 그 줄을 지운다
 
 /** '처리 기록' 창(#mem-log — 고급 카드)에 시각과 함께 한 줄 추가한다(textContent). */
 function tabLog(message, css) {
@@ -87,9 +89,11 @@ function record(message, css = "log-info") {
   tabLog(message, css);
 }
 
-/** 카드 안 결과 줄 — where는 note·list·session·clear(#mem-<where>-status, '▸ 자세히' #mem-<where>-more). css는 muted(지움)·log-success·
- *  log-warning·log-error, tech(서버 사유·원문 줄)는 '▸ 자세히'에. 비우는 것이 아니면 기록(record)에도 남긴다. */
+/** 카드 안 결과 줄 — where는 card('기억' 카드)·note·list·session·clear(#mem-<where>-status, '▸ 자세히' #mem-<where>-more). css는
+ *  muted(지움)·log-success·log-warning·log-error, tech(서버 사유·원문 줄)는 '▸ 자세히'에. 비우는 것이 아니면 기록(record)에도 남긴다.
+ *  새 글은 그 줄의 '불러오기 실패' 표시를 거둔다 — 다음 불러오기 성공(loadOk)이 방금 쓴 동작 결과를 지우지 않게. */
 function say(where, text, css = "muted", tech = []) {
+  loadFailed.delete(where);
   const line = document.getElementById(`mem-${where}-status`);
   if (line) {
     line.className = css;
@@ -102,10 +106,11 @@ function say(where, text, css = "muted", tech = []) {
   }
 }
 
-/** 불러오기 실패 — 결과 줄에 쉬운 한 줄과 '▸ 자세히'. 다음에 잘 읽히면(loadOk) 이 줄만 지운다(동작 결과 줄은 그대로). */
+/** 불러오기 실패 — 결과 줄에 쉬운 한 줄과 '▸ 자세히'. 다음에 잘 읽히면(loadOk) 이 줄만 지운다(동작 결과 줄은 그대로). 표시는 say 뒤에
+ *  단다 — say가 그 줄의 표시를 거두기 때문이다. */
 function loadFailedSay(where, text, tech) {
-  loadFailed.add(where);
   say(where, text, "log-error", tech);
+  loadFailed.add(where);
 }
 
 /** 불러오기 성공 — 그 결과 줄이 불러오기 실패를 보이고 있었으면 지운다. */
@@ -173,6 +178,8 @@ export function init(_state) {
         </fieldset>
         <span id="mem-stats" class="muted"></span>
       </div>
+      <div class="row"><span id="mem-card-status" class="muted" role="status"></span></div>
+      ${moreHtml("mem-card-more")}
       <div class="card-note">${t("캐릭터가 대화에서 알게 된 나에 관한 것(이름·취향·약속 같은 것)을 뽑아 두었다가 다음 대화에 씁니다. 켜고 끄기는 [설정 적용]으로 저장합니다.")}</div>
     </div>
 
@@ -240,11 +247,12 @@ export function init(_state) {
   document.getElementById("mem-note-save").addEventListener("click", onSaveNote);
   // DB 탭이 대화 로그를 초기화하면 추출된 기억도 지워진다 — 옛 목록을 보이지 않게 다시 읽는다(보고서 N2). 캐릭터 앱과 나눈 대화로 목록이
   // 바뀌므로 탭을 열 때도 다시 읽는다. 고치는 중이면 입력을 지키려고 건너뛴다(사용자가 [새로고침]으로 다시 읽는다).
+  // 배경 다시 읽기는 busy를 잡지 않는다 — 잡으면 그동안 누른 [저장]·[삭제]가 아무 표시 없이 버려진다. 겹친 조회의 늦은 응답은 요청 번호가 버린다
   window.addEventListener("oma:db-changed", () => {
-    if (editingId === null) withBusy(null, refresh);
+    if (editingId === null) refresh();
   });
   window.addEventListener("oma:tab-shown", (e) => {
-    if (e.detail && e.detail.tab === "memory" && editingId === null) withBusy(null, refresh);
+    if (e.detail && e.detail.tab === "memory" && editingId === null) refresh();
   });
   refresh();
 }
@@ -264,14 +272,16 @@ export function collectConfig() {
 }
 
 // ── 조회·렌더 ────────────────────────────────────────────────────────────────
-// 내부 조회 — 편집 동작 뒤에 부르므로 busy를 잡지 않는다(호출자의 busy 안에서 돈다).
-/** GET /api/memory/facts로 목록·개수를 다시 읽어 그리고, 끝에 메모·대화 목록도 따로 읽는다. 늦게 온 앞 응답은 버린다. */
-async function refresh() {
+// 내부 조회 — busy를 잡지 않는다(편집 동작 뒤에는 호출자의 busy 안에서, 탭 열기 같은 배경 다시 읽기는 busy 없이 돈다).
+/** GET /api/memory/facts로 목록·개수를 다시 읽어 그리고, 끝에 메모·대화 목록도 따로 읽는다. 늦게 온 앞 응답은 버린다. where는 목록을 못
+ *  읽었을 때 알릴 결과 줄 — '기억' 카드 [새로고침]은 그 카드(card), 나머지(탭 열기·편집 뒤)는 '기억 목록'(list). 잘 읽히면 두 줄의 불러오기
+ *  실패를 모두 거둔다. */
+async function refresh(where = "list") {
   const seq = ++factsSeq;
   const stats = document.getElementById("mem-stats");
   const failed = (tech) => {
     stats.textContent = "";
-    loadFailedSay("list", t("기억 목록을 불러오지 못했습니다 — 잠시 뒤 [새로고침]을 눌러 보세요"), tech);
+    loadFailedSay(where, t("기억 목록을 불러오지 못했습니다 — 잠시 뒤 [새로고침]을 눌러 보세요"), tech);
   };
   try {
     const out = await api.get("/api/memory/facts");
@@ -280,6 +290,7 @@ async function refresh() {
       failed(why(out));
       return;
     }
+    loadOk("card");
     loadOk("list");
     facts = out.facts || [];
     const parts = [t("기억 {0}개 (최대 {1}개)", out.count ?? facts.length, out.max ?? "-")];
@@ -377,20 +388,26 @@ function onSaveNote() {
   return withBusy(document.getElementById("mem-note-save"), saveNote);
 }
 
-/** [새로고침] 클릭 — 고치는 중이면 막고, 아니면 refresh를 busy로 감싼다. */
+/** '기억' 카드 [새로고침] 클릭 — 고치는 중이면 막고, 아니면 refresh를 busy로 감싼다. 막힘·실패는 이 카드의 결과 줄에. */
 function onRefresh() {
-  if (blockedByEditing("list")) return;
-  return withBusy(document.getElementById("mem-refresh"), refresh);
+  if (blockedByEditing("card")) return;
+  return withBusy(document.getElementById("mem-refresh"), () => refresh("card"));
 }
 
 // ── 대화 목록(예전 '대화 세션' 카드 — 스펙 2026-10-08 §7, control-panel-ui §4-6) ─────────────────────────────
-/** 대화 제목 — 비어 있으면(아직 아무 말도 안 한 대화) "새 대화". 클라이언트 SessionListView.DisplayTitle과 같은 규칙. */
-function sessionTitle(s) {
-  const title = String(s.title || "").trim();
-  return title || t("새 대화");
+/** 대화에 붙은 제목(손으로 붙였거나 서버가 첫 말로 붙인 것, 앞뒤 공백 뗌) — 없으면 "". */
+function ownTitle(s) {
+  return String(s.title || "").trim();
 }
 
-/** GET /api/sessions로 목록·지금 대화를 읽어 그린다(내부 — 호출자의 busy 안에서 돈다). 늦게 온 앞 응답은 버린다. */
+/** 표에 보일 대화 제목 — 비어 있으면(아직 아무 말도 안 한 대화) "새 대화". 클라이언트 SessionListView.DisplayTitle과 같은 규칙. 문장 안에는
+ *  ownTitle을 넣는다 — 제목이 없으면 "이 대화"·"고른 대화"로 말한다("'새 대화' 대화를 …"처럼 읽히지 않게). */
+function sessionTitle(s) {
+  return ownTitle(s) || t("새 대화");
+}
+
+/** GET /api/sessions로 목록·지금 대화를 읽어 그린다(내부 — busy를 잡지 않는다: 누른 버튼 뒤에는 그 busy 안에서, 배경 다시 읽기에서는
+ *  busy 없이). 늦게 온 앞 응답은 버린다. */
 async function loadSessions() {
   const stats = document.getElementById("mem-session-stats");
   if (!stats) return;
@@ -474,7 +491,7 @@ function sessionRow(s) {
   titleCell.title = title;
   const name = document.createElement("span");
   name.textContent = title;
-  if (String(s.title || "").trim()) name.dataset.userText = "";
+  if (ownTitle(s)) name.dataset.userText = "";
   titleCell.appendChild(name);
   if (isCurrent) {
     const badge = document.createElement("span");
@@ -530,7 +547,9 @@ function onSwitchSession(s, button) {
         say("session", t("그 대화로 바꾸지 못했습니다 — 잠시 뒤 다시 해 보세요"), "log-error", why(out));
         return;
       }
-      say("session", t("'{0}' 대화를 이어서 합니다 — 캐릭터 앱의 다음 말부터 이 대화로 이어집니다", sessionTitle(s)), "log-success");
+      const own = ownTitle(s);
+      say("session", own ? t("'{0}' 대화를 이어서 합니다 — 캐릭터 앱의 다음 말부터 이 대화로 이어집니다", own)
+                         : t("고른 대화를 이어서 합니다 — 캐릭터 앱의 다음 말부터 이 대화로 이어집니다"), "log-success");
       await refresh();
     } catch (err) {
       say("session", t("그 대화로 바꾸지 못했습니다 — 잠시 뒤 다시 해 보세요"), "log-error", why(err));
@@ -544,7 +563,7 @@ function onRenameSession(s, button) {
   if (blockedByEditing("session")) return;
   if (busy) return;   // 다른 요청이 도는 중이면 묻지도 않는다 — 묻고 나서 withBusy가 조용히 버리면 입력이 헛되다
   // 원제목 — 서버는 title이 ''일 때만 자동 제목을 채운다. 표시용 "새 대화"를 기본값으로 주면 그냥 확인만 해도 손 제목으로 박혀 자동 제목이 막힌다
-  const raw = String(s.title || "").trim();
+  const raw = ownTitle(s);
   const next = prompt(t("새 이름(1~{0}자)", TITLE_MAX), raw);
   if (next === null) return;
   const cleaned = next.trim();
@@ -572,7 +591,8 @@ function onRenameSession(s, button) {
 function onDeleteSession(s, button) {
   if (blockedByEditing("session")) return;
   return withBusy(button, async () => {
-    if (!confirm(t("'{0}' 대화를 지울까요?", sessionTitle(s)) + "\n"
+    const own = ownTitle(s);
+    if (!confirm((own ? t("'{0}' 대화를 지울까요?", own) : t("이 대화를 지울까요?")) + "\n"
         + t("이 대화와 이 대화에서 뽑아낸 기억이 지워집니다. 되돌릴 수 없습니다."))) return;
     try {
       const out = await api.del(`/api/sessions/${s.id}`);

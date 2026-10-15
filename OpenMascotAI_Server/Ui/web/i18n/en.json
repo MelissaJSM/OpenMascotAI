@@ -1921,6 +1921,11 @@
       "ctx": ""
     },
     {
+      "ko": "고른 대화를 이어서 합니다 — 캐릭터 앱의 다음 말부터 이 대화로 이어집니다",
+      "en": "Continuing the chosen conversation - the character app picks up this conversation from its next message",
+      "ctx": ""
+    },
+    {
       "ko": "고를 수 없는 폴더: {0}",
       "en": "Folders that can't be chosen: {0}",
       "ctx": ""
@@ -2322,7 +2327,7 @@
     },
     {
       "ko": "기억 {0}개 (최대 {1}개)",
-      "en": "{0} memories (up to {1})",
+      "en": "Memories: {0} (up to {1})",
       "ctx": ""
     },
     {
@@ -2782,7 +2787,7 @@
     },
     {
       "ko": "대화 {0}개",
-      "en": "{0} conversations",
+      "en": "Conversations: {0}",
       "ctx": ""
     },
     {
@@ -3972,7 +3977,7 @@
     },
     {
       "ko": "뽑아낸 기억 {0}개를 지웠습니다",
-      "en": "Deleted {0} memories taken from chats",
+      "en": "Deleted memories taken from chats: {0}",
       "ctx": ""
     },
     {
@@ -4277,7 +4282,7 @@
     },
     {
       "ko": "새 대화",
-      "en": "New chat",
+      "en": "New conversation",
       "ctx": ""
     },
     {
@@ -5621,6 +5626,11 @@
       "ctx": ""
     },
     {
+      "ko": "이 대화를 지울까요?",
+      "en": "Delete this conversation?",
+      "ctx": ""
+    },
+    {
       "ko": "이 대화와 이 대화에서 뽑아낸 기억이 지워집니다. 되돌릴 수 없습니다.",
       "en": "The conversation and the memories taken from it will be deleted. It can't be undone.",
       "ctx": ""
@@ -6567,7 +6577,7 @@
     },
     {
       "ko": "직접 적거나 고친 기억 {0}개를 지울까요?",
-      "en": "Delete the {0} memories you wrote or edited?",
+      "en": "Delete the memories you wrote or edited ({0} in total)?",
       "ctx": ""
     },
     {
@@ -6577,7 +6587,7 @@
     },
     {
       "ko": "직접 적은 기억 {0}개를 지웠습니다",
-      "en": "Deleted {0} memories you wrote",
+      "en": "Deleted memories you wrote: {0}",
       "ctx": ""
     },
     {
@@ -6867,7 +6877,7 @@
     },
     {
       "ko": "추출 완료: {0}번 대화까지",
-      "en": "Extracted up to conversation {0}",
+      "en": "Extracted up to chat entry #{0}",
       "ctx": ""
     },
     {
@@ -7792,7 +7802,7 @@
     },
     {
       "ko": "현재 대화의 경계: {0}번 대화 다음부터",
-      "en": "Current conversation boundary: after message #{0}",
+      "en": "Current conversation boundary: after chat entry #{0}",
       "ctx": ""
     },
     {

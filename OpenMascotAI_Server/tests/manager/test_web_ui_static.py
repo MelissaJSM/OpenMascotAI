@@ -4208,6 +4208,7 @@ def test_memory_tab_cards_follow_the_spec():
     first = card('id="mem-card"', 'id="mem-note-card"')
     for needle in ('<h3>${t("기억")}</h3>', 'settingAttrs("MEMORY_ENABLE")', '<legend>${t("기억 사용")}</legend>', 'id="mem-stats"',
                    '<button id="mem-refresh">${t("새로고침")}</button>',
+                   '<span id="mem-card-status" class="muted" role="status"></span>', 'moreHtml("mem-card-more")',
                    't("캐릭터가 대화에서 알게 된 나에 관한 것(이름·취향·약속 같은 것)을 뽑아 두었다가 다음 대화에 씁니다. '
                    '켜고 끄기는 [설정 적용]으로 저장합니다.")'):
         assert needle in first, f"'기억' 카드: {needle} 누락"
@@ -4249,7 +4250,7 @@ def test_memory_tab_cards_follow_the_spec():
     row = _fn_body(mem, "function sessionRow(")
     for needle in ('actionButton("switch", t("이어서 하기")', 'actionButton("rename", t("이름 바꾸기")', 'actionButton("delete", t("삭제")',
                    "sw.disabled = isCurrent;", 'badge.textContent = t("지금 대화");',
-                   'if (String(s.title || "").trim()) name.dataset.userText = "";'):
+                   'if (ownTitle(s)) name.dataset.userText = "";'):
         assert needle in row, f"sessionRow: {needle} 누락"
     literals = "\n".join(_t_literals(mem))
     for old in ("장기기억", "사실 기억", "클라이언트", "로그 창", "윈도우", "프롬프트", "대화 세션", "추출된 기억 초기화", "직접 작성",
@@ -4272,8 +4273,11 @@ def test_memory_tab_results_focus_and_late_answers():
     서버 사유·원문은 '▸ 자세히'(why — 'DB 파일을 열 수 없습니다'·예외 글이 기본 화면에 나오지 않는다), 같은 줄을 System 로그·'처리 기록'
     (고급)에 남긴다 — 사이드바 알림은 쓰지 않는다(같은 결과를 두 번 읽지 않게). 누른 버튼은 바쁨 표시(js/busy.js), 표는 서명이 같으면 다시
     그리지 않고 다시 그려도 포커스는 그 자리 행으로(js/row_focus.js — 없으면 카드 제목), 고치는 줄을 열면 그 입력 칸으로. 조회 셋(기억
-    목록·메모·대화 목록)은 요청 번호로 늦은 응답을 버리고, 불러오기 실패 줄은 다음에 잘 읽히면 지운다. [새 대화 시작]은 묻지 않고(지워지는
-    것이 없다), 대화·기억 삭제와 초기화 두 버튼의 확인 창은 그대로(패널 안 창은 다음 단계). 대화 이름이 너무 길면 보내기 전에 알린다."""
+    목록·메모·대화 목록)은 요청 번호로 늦은 응답을 버리고, 불러오기 실패 줄은 다음에 잘 읽히면 지운다 — 그 뒤 같은 줄에 쓴 동작 결과는 지우지
+    않는다(say가 표시를 거둔다, 5c Task 4 품질 검토). 배경 다시 읽기(탭 열기·데이터 탭 초기화)는 busy를 잡지 않는다 — 그동안 누른 [저장]이
+    조용히 버려지지 않게(고치는 중에는 건너뛴다). '기억' 카드 [새로고침]의 막힘·실패는 그 카드의 결과 줄에. [새 대화 시작]은 묻지 않고(지워지는
+    것이 없다), 대화·기억 삭제와 초기화 두 버튼의 확인 창은 그대로(패널 안 창은 다음 단계) — 제목 없는 대화는 "이 대화를 지울까요?"("'새 대화'
+    대화를 …"가 아니다). 대화 이름이 너무 길면 보내기 전에 알린다."""
     mem = _read("tabs/memory.js")
     for needle in ('import { setBusy } from "../busy.js";', 'import { rememberFocus, restoreFocus } from "../row_focus.js";',
                    'import { fillMore, moreHtml } from "../details.js";', 'import { NEXT_CLIENT_SCREENS } from "../client_screens.js";'):
@@ -4286,6 +4290,17 @@ def test_memory_tab_results_focus_and_late_answers():
     why = _fn_body(mem, "function why(")
     assert 'tMsg(outOrErr, "error")' in why and "tErr(outOrErr)" in why
     assert "loadFailed.delete(where)" in _fn_body(mem, "function loadOk(")
+    assert say.index("loadFailed.delete(where);") < say.index("line.textContent = text;"), \
+        "새 글은 그 줄의 불러오기 실패 표시를 거둔다 — 다음 불러오기 성공이 방금 쓴 동작 결과를 지우지 않게"
+    failed_say = _fn_body(mem, "function loadFailedSay(")
+    assert failed_say.index('say(where, text, "log-error", tech);') < failed_say.index("loadFailed.add(where);"), \
+        "불러오기 실패 표시는 say 뒤에 단다(say가 거두므로)"
+    refresh = _fn_body(mem, "async function refresh(")
+    assert 'async function refresh(where = "list") {' in mem and "loadFailedSay(where, " in refresh
+    assert 'loadOk("card");' in refresh and 'loadOk("list");' in refresh, "잘 읽히면 두 줄('기억' 카드·기억 목록)의 불러오기 실패를 거둔다"
+    on_refresh = _fn_body(mem, "function onRefresh(")
+    assert 'blockedByEditing("card")' in on_refresh and '() => refresh("card")' in on_refresh, \
+        "'기억' 카드 [새로고침]의 편집 중 경고·실패는 그 카드의 결과 줄(멀리 아래 '기억 목록' 줄이 아니다)"
     busy = _fn_body(mem, "async function withBusy(")
     assert "setBusy(button, true);" in busy and "setBusy(button, false);" in busy and ".disabled" not in busy
     for fn, seq in (("async function refresh(", "factsSeq"), ("async function loadNote(", "noteSeq"),
@@ -4304,6 +4319,11 @@ def test_memory_tab_results_focus_and_late_answers():
                      ("function onClearExtracted(", "clearScope(")):
         body = _fn_body(mem, fn)
         assert body.index("confirm(") < body.index(call), f"{fn}: 확인 뒤에 지운다"
+    for fn in ("function onDeleteSession(", "function onSwitchSession("):
+        assert "const own = ownTitle(s);" in _fn_body(mem, fn) and "sessionTitle(" not in _fn_body(mem, fn), \
+            f"{fn}: 문장에는 붙은 제목만 — 표시용 '새 대화'를 넣으면 \"'새 대화' 대화를 …\"가 된다"
+    assert 't("이 대화를 지울까요?")' in _fn_body(mem, "function onDeleteSession(")
+    assert 't("고른 대화를 이어서 합니다 — 캐릭터 앱의 다음 말부터 이 대화로 이어집니다")' in _fn_body(mem, "function onSwitchSession(")
     user = _fn_body(mem, "function onClearUser(")
     assert user.count("confirm(") == 2 and 'say("clear", t("직접 적은 기억이 없습니다"), "log-warning");' in user
     rename = _fn_body(mem, "function onRenameSession(")
@@ -4311,11 +4331,31 @@ def test_memory_tab_results_focus_and_late_answers():
     assert rename.index("cleaned.length > TITLE_MAX") < rename.index("api.put("), "너무 긴 이름은 보내기 전에 알린다"
     init = _fn_body(mem, "export function init(")
     assert '"oma:tab-shown"' in init and 'e.detail.tab === "memory"' in init and '"oma:db-changed"' in init
+    assert "withBusy(null" not in mem and init.count("editingId === null) refresh();") == 2, \
+        "배경 다시 읽기는 busy 없이(그동안 누른 [저장]·[삭제]가 조용히 버려지지 않게), 고치는 중에는 건너뛴다"
     css = _read_css("style.css")
     for needle in (".card.danger-card { border-color: var(--err); }", ".danger-card > h3 { color: var(--err); }", ".session-current {",
                    "#mem-session-grid tbody tr { cursor: default; }"):
         assert needle in css, f"style.css: {needle} 누락"
     assert "tabs/memory.js(기억 탭의 누른 버튼)" in _read("busy.js"), "busy.js 머리 주석의 부르는 곳"
+
+
+def test_memory_tab_english_counts_and_conversation_words_agree():
+    """기억 탭의 영어(5c Task 4 품질 검토) — 개수 문장은 숫자가 1이어도 어색하지 않은 꼴("Memories: 1 (up to 80)" — "1 memories"가 아니다),
+    제목 없는 대화의 표시 이름은 이 탭의 다른 문장과 같은 낱말(conversation — 예전 "New chat"), 고급 '처리 기록' 줄의 두 경계는 '출처' 열
+    풍선·'기록 수' 열과 같은 낱말(chat entry — 예전에는 "after message #120"과 "up to conversation 131"이 섞였다)."""
+    mem = _read("tabs/memory.js")
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+    literals = set(_t_literals(mem))
+    for ko in ("기억 {0}개 (최대 {1}개)", "대화 {0}개", "뽑아낸 기억 {0}개를 지웠습니다", "직접 적은 기억 {0}개를 지웠습니다",
+               "직접 적거나 고친 기억 {0}개를 지울까요?"):
+        assert ko in literals, f"memory.js에 {ko!r}가 없다 — 이 검사의 목록을 고친다"
+        assert not re.search(r"\{0\}\s+(?:memories|conversations)\b", en[ko]), f"{ko!r} → {en[ko]!r}: 1이면 '1 memories'로 읽힌다"
+    assert en["새 대화"] == "New conversation" and "conversation" in en["새 대화 시작"].lower(), "제목 없는 대화의 이름도 conversation"
+    assert "chat entries" in en["이 기억을 뽑은 대화 기록 번호"] and en["기록 수"] == "Entries"
+    for ko in ("현재 대화의 경계: {0}번 대화 다음부터", "추출 완료: {0}번 대화까지"):
+        assert ko in literals and "chat entry #{0}" in en[ko], f"{ko!r} → {en[ko]!r}: '처리 기록' 줄의 두 경계는 같은 낱말"
 
 
 def test_character_and_memory_tabs_hold_only_basic_settings():
