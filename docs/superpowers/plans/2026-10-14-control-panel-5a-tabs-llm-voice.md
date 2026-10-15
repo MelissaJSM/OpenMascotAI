@@ -21,6 +21,7 @@
 - 브라우저 기본 창(`confirm`)과 저장 흐름([설정 적용]·[키 저장])은 이 단계에서 그대로 둔다 — 저장 모델(스펙 §5-2)·패널 안 창(§5-1·§5-3)은 다음 단계.
 - CPU 사용을 낮게(이 PC의 멈춤 이력): Task마다 웹 계약 테스트·번역 게이트·적힌 서버 테스트 파일만, 관리 서버 하나·헤드리스 브라우저 하나씩. 서버 테스트 전체는 Task 10 커밋 뒤 한 번만(선택).
 - Expected의 테스트 수는 계획을 검증한 값이다(홈 단계 끝 웹 계약 118개 → Task 1 뒤 119 → 121 → 122 → 123 → 124 → 125 → 126 → 127 → Task 9 뒤 128, 기본 화면 문구 게이트 5 → Task 10 뒤 6, 번역 게이트 44). 홈 단계 후속 커밋이 같은 파일에 테스트를 더했으면 `passed`·`deselected` 수만 다를 수 있다 — `failed` 수와 실패하는 테스트가 같으면 된다.
+- **실행 전 덧붙임(2026-10-15):** 실제 홈 단계 끝 HEAD는 `e09a6fc5`(홈 Task 1~8 + 검토 후속 커밋들 + 마무리 커밋)다. 그 HEAD에서 이 계획의 154개 앵커를 다시 확인했고, 홈 후속이 바꾼 `goto.js` 머리 주석(부르는 곳 목록) 한 곳만 맞지 않아 Task 3의 그 '바꾸기 전'·'바꾼 뒤'를 실제 글로 고쳤다 (바꾼 뒤에도 `status_card.js`·`resources.js`가 남는다 — 홈 테스트가 요구). 홈 후속 테스트가 3개 늘어 웹 계약 테스트 수는 위 값보다 **3개 많고**(홈 끝 121 → … → Task 9 뒤 131), 빨강 단계의 `deselected` 수도 3개 많다 — 실패 수·실패하는 테스트 이름은 그대로다.
 - 추적하지 않는 `result.json`(저장소 루트)은 건드리지 않는다. `git add`는 각 Task에 적은 파일만. 푸시하지 않는다.
 - 커밋 메시지 끝 줄 `Co-Authored-By:`의 모델 이름(아래 예시는 `Claude Opus 5.5`)은 구현하는 모델의 이름으로 바꿔 쓴다.
 - uv 경로: `C:/Users/RPIO_DEV_EX/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv`(PATH에 없으면). 지금 uv가 고르는 최신 playwright(1.64)는 이 PC에 깔린 크로미움(빌드 1243)과 맞지 않아 실행이 실패한다 — `--offline --with "playwright==1.63.0"`으로 고정한다(Task 10).
@@ -1559,7 +1560,9 @@ goto.js — 머리 주석:
 바꾸기 전:
 ```js
 // 칸(key)까지 옮기는 것은 탭에 고급 칸 표시(data-level)가 생기는 탭별 기본 화면 단계에서 한다 — 지금은 그 탭까지.
-// 부르는 곳: tabs/monitoring.js(DB 카드·시작하기 카드), tabs/monitoring/problem_card.js('문제' 카드). 탭 모듈을 import하지 않는다.
+// 부르는 곳: tabs/monitoring.js(DB 카드·상태 카드 대화 모델 이유 줄의 [대화 모델로 가기]), tabs/monitoring/setup_card.js
+// ('처음 설정'), tabs/monitoring/problem_card.js('문제' 카드), tabs/monitoring/status_card.js(그 이유 줄 버튼 이름 — goLabel),
+// tabs/monitoring/resources.js(요금 줄의 단가 안내 — needsAdvanced). 탭 모듈을 import하지 않는다.
 // EN: Jump to another tab from a tab module — dispatches oma:go-tab for main.js, which turns "Show advanced" on first when the
 //     target tab or setting is advanced; also names the jump button ("Go to …", plus a note when it turns "Show advanced" on).
 ```
@@ -1568,8 +1571,9 @@ goto.js — 머리 주석:
 // 탭이 열리면 key가 있을 때 그 칸까지 옮긴다(revealSetting — levels.js settingAttrs가 단 data-setting 표시로 칸을 찾아 화면 가운데로,
 // 잠깐 강조, 칸의 입력 요소에 초점). key가 없거나 칸을 못 찾으면 그 탭의 첫 제목에 초점을 준다(tabindex="-1" — 키보드·화면 낭독기
 // 사용자가 body에 떨어지지 않게, 홈 단계 품질 검토).
-// 부르는 곳: tabs/monitoring.js(DB 카드), tabs/monitoring/setup_card.js('처음 설정'), tabs/monitoring/problem_card.js('문제' 카드).
-// 탭 모듈을 import하지 않는다.
+// 부르는 곳: tabs/monitoring.js(DB 카드·상태 카드 대화 모델 이유 줄의 [대화 모델로 가기]), tabs/monitoring/setup_card.js
+// ('처음 설정'), tabs/monitoring/problem_card.js('문제' 카드), tabs/monitoring/status_card.js(그 이유 줄 버튼 이름 — goLabel),
+// tabs/monitoring/resources.js(요금 줄의 단가 안내 — needsAdvanced). 탭 모듈을 import하지 않는다.
 // EN: Jump to another tab from a tab module — dispatches oma:go-tab for main.js, which turns "Show advanced" on first when the
 //     target tab or setting is advanced; then scrolls to the setting's field (data-setting marker), flashes it and focuses its
 //     first control, or focuses the tab's first heading. Also names the jump button ("Go to …", plus a note when it turns
