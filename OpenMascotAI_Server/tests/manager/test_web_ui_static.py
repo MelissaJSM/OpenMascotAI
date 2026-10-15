@@ -3509,7 +3509,8 @@ def test_listen_card_basic_and_advanced_details():
     screens_src = _read("client_screens.js")
     screens = {(ko, "") for ko in re.findall(r'\w+: "([^"]+)", // loc-key', screens_src)}
     screens |= set(re.findall(r't\("([^"]+)", \{ ctx: "([^"]+)" \}\)', screens_src))
-    assert screens == {("기타", ""), ("시작 시 자동 실행", ""), ("내 목소리만 듣기", ""), ("마이크", "캐릭터 앱 화면"), ("음성", "캐릭터 앱 화면")}
+    assert screens == {("기타", ""), ("시작 시 자동 실행", ""), ("내 목소리만 듣기", ""), ("마이크", "캐릭터 앱 화면"), ("음성", "캐릭터 앱 화면"),
+                       ("서버 IP", ""), ("서버", "캐릭터 앱 화면")}       # 서버 IP·서버 탭 — 기기 연결 탭(5b)
     words = _fn_body(screens_src, "export function wordScreens(")
     assert 'trayMic: t("마이크", { ctx: "캐릭터 앱 화면" })' in words and 'voiceTab: t("음성", { ctx: "캐릭터 앱 화면" })' in words
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
@@ -3745,3 +3746,52 @@ def test_downloads_tab_engine_update_pc_memory_and_hints():
     assert ".available === false" in hints and "none(QAT_KEYS)" in hints
     assert "if (before.available !== payload.available) paintHints();" in _fn_body(lib, "function onDownloadProgress(")
     assert "LoRA 드롭다운" not in lib and "LLM 탭" not in lib
+
+
+def test_devices_remote_card_addresses_and_access_code():
+    """기기 연결 탭 '다른 기기에서 접속' 카드(스펙 2026-10-13 control-panel-ui §4-4·§8) — 접속 허용(설정 적용·다시 시작 안내) · "캐릭터 앱에 넣을
+    주소"(GET /api/config LAN_ADDRESSES — 주소마다 어댑터 이름(data-user-text)과 [복사], 둘 이상이면 primary에 '보통 이것'과 VPN 안내, 받을 주소를
+    특정 주소로 정해 두었으면 그 주소만, 저장된 설정이 이 컴퓨터만이면 할 일 한 줄, 주소를 못 찾으면 할 일) · 접속 코드(예전 '접속 토큰' — 꺼져
+    있는데 접속 허용(폼)이 켜져 있으면 "같은 네트워크의 누구나 접속할 수 있습니다" 경고, 요청 중인 버튼은 aria-disabled, 누른 버튼이 숨으면 짝으로
+    포커스) · 방화벽 여는 방법 ↗. 두 바인드 주소 칸은 고급 '받을 주소' 카드(0.0.0.0 안내). 캐릭터 앱 화면 이름은 client_screens.js."""
+    remote = _read("tabs/devices/remote.js")
+    card = _fn_body(remote, "export function cardHtml(")
+    card = card[:card.index("\n/**")]                                         # 다음 함수(hostsCardHtml)의 머리 주석은 뺀다
+    for needle in ('settingAttrs("MAIN_SERVER_HOST", "AUDIO_SERVER_HOST")', 't("캐릭터 앱에 넣을 주소")', 'id="dev-addresses"',
+                   'id="dev-vpn-hint" class="card-note" hidden', 'id="dev-address-off" class="card-note card-warn" hidden',
+                   't("접속 코드")', 'id="dev-code-warn" class="card-note card-warn" hidden',
+                   't("같은 네트워크의 누구나 접속할 수 있습니다 — 접속 코드를 만들어 두세요")', "t(CLIENT_SCREENS.serverIp)",
+                   "screens.serverTab", 'docUrl("firewall", language())'):
+        assert needle in card, f"remote.js cardHtml: {needle} 누락"
+    for old in ("토큰", "클라이언트", "0.0.0.0", "메인 서버", 'id="mon-main-host"'):
+        assert old not in card, f"기본 카드에 {old!r} — 고급 '받을 주소' 카드나 쉬운 말로"
+    hosts = _fn_body(remote, "export function hostsCardHtml(")
+    assert 'id="dev-hosts-card" data-level="advanced"' in hosts and "settingAttrs(f.key)" in hosts and 't("받을 주소")' in hosts
+    assert "0.0.0.0" in hosts, "고급 카드는 0.0.0.0 안내를 그대로"
+    addr = _fn_body(remote, "function renderAddresses(")
+    for needle in ("if (sig !== addressSig)", "addr.dataset.userText", "iface.dataset.userText", 't("보통 이것")',
+                   't("받을 주소로 정해 둠")', "a.primary && list.length > 1", '"dev-vpn-hint").hidden = list.length < 2',
+                   "savedAllow !== false", 't("이 컴퓨터의 네트워크 주소를 찾지 못했습니다'):
+        assert needle in addr, f"renderAddresses: {needle} 누락"
+    copy = _fn_body(remote, "async function copyAddress(")
+    assert "copyText(address)" in copy and "button.focus()" in copy and "if (isBusy(button)) return;" in copy
+    assert 'import { isBusy, setBusy } from "../../busy.js";' in remote and "function setBusy(" not in remote, "바쁨은 공용 js/busy.js"
+    tok = _fn_body(remote, "function renderToken(")
+    assert 'warn.hidden = tokenSet || !document.getElementById("mon-allow-remote").checked' in tok
+    assert "if (hadOff && off.hidden) create.focus();" in tok
+    assert "renderToken();" in _fn_body(remote, "function onToggle(")
+    for fn in ("async function createToken(", "async function turnTokenOff("):
+        body = _fn_body(remote, fn)
+        assert "if (isBusy(button)) return;" in body and "setBusy(button, true)" in body and ".disabled = " not in body, fn
+    assert 'document.getElementById("mon-token-create").focus()' in _fn_body(remote, "function closeReveal(")
+    for text in _t_literals(remote):
+        assert "토큰" not in text, f"접속 코드(용어 사전) — {text[:50]}"
+    apply = _fn_body(remote, "export function applyConfig(")
+    assert "data.LAN_ADDRESSES" in apply and "renderAddresses();" in apply and "savedAllow = data.ALLOW_REMOTE" in apply
+    dev = _read("tabs/devices.js")
+    assert dev.index("remote.cardHtml()") < dev.index("remote.hostsCardHtml()") < dev.index('id="dev-clients-card"')
+    clip = _fn_body(_read("clipboard.js"), "export async function copyText(")
+    assert "const before = document.activeElement;" in clip and "before.focus(" in clip, "대체 경로 뒤 포커스를 누른 버튼으로"
+    assert "LAN_ADDRESSES" not in _read("tabs/monitoring/diag_copy.js"), "주소·어댑터 이름은 진단 정보 복사에 싣지 않는다"
+    css = _read_css("style.css")
+    assert ".dev-usual" in css and "#mon-token-create[aria-disabled" not in css, "바쁜 모양은 공용 .is-busy(버튼마다 규칙을 두지 않는다)"

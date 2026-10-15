@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/devices.js
 // '기기 연결' 탭(스펙 2026-10-13 control-panel-ui §2·§4-4) — 모니터링 탭에서 옮겨 온 "다른 기기에서 접속" 카드(devices/remote.js —
-// 허용 토글·두 바인드 주소는 [설정 적용], 접속 토큰은 바로)와 '연결된 기기' 카드(GET /api/server/runtime의 client_list — 이 탭이
+// 허용 토글은 [설정 적용], 캐릭터 앱에 넣을 주소·접속 코드는 바로)와 고급 '받을 주소' 카드(두 바인드 주소 — 같은 모듈), '연결된 기기' 카드(GET /api/server/runtime의 client_list — 이 탭이
 // 보이는 동안 5초마다, 탭을 열 때·가려졌던 창이 다시 보일 때 바로 읽는다. 첫 응답 전엔 빈 칸. 홈 상태 카드의 "연결된 캐릭터 앱:" 줄과
 // 같은 자료·같은 표시 규칙 client_list.js).
 // 기기 이름은 기기가 보낸 글이라 textContent·title로만 넣고 data-user-text를 붙인다(기본 화면 글 검사에서 뺀다 — 같은 스펙 §9-1).
@@ -31,11 +31,12 @@ function report(message, css = "log-info") {
 export function init() {
   document.getElementById("tab-devices").innerHTML = `
     ${remote.cardHtml()}
+    ${remote.hostsCardHtml()}
     <div class="card" id="dev-clients-card">
       <h3>${t("연결된 기기")}</h3>
       <div id="dev-clients"></div>
     </div>`;
-  remote.init({ report });           // 토글·주소는 [설정 적용], 접속 토큰은 바로
+  remote.init({ report });           // 토글·받을 주소는 [설정 적용], 접속 코드는 바로
   // 목록은 첫 응답이 올 때까지 빈 칸으로 둔다 — 미리 "연결된 기기 없음"을 그리면 탭을 열 때마다 잠깐 '없음'이 깜박인다
   // 탭을 열면 바로 한 번, 보이는 동안은 5초마다(창이 가려져 있으면 쉬고, 다시 보이면 바로 한 번) — main.js가 탭 전환마다 oma:tab-shown을 쏜다
   window.addEventListener("oma:tab-shown", (e) => {

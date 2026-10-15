@@ -221,6 +221,11 @@
       "ctx": ""
     },
     {
+      "ko": "(포트 {0})",
+      "en": "(port {0})",
+      "ctx": ""
+    },
+    {
       "ko": "--% (사용량 미지원 / {0}MB)",
       "en": "--% (usage unavailable / {0}MB)",
       "ctx": ""
@@ -236,8 +241,8 @@
       "ctx": ""
     },
     {
-      "ko": "0.0.0.0은 이 컴퓨터의 모든 네트워크에서 받는다는 뜻입니다. 다른 기기의 클라이언트 서버 탭에는 이 컴퓨터의 IP 주소와 포트를 넣으세요.",
-      "en": "0.0.0.0 means accepting on every network of this computer. In the Server tab of the client on the other device, enter this computer's IP address and port.",
+      "ko": "0.0.0.0은 이 컴퓨터의 모든 네트워크에서 받는다는 뜻이고, 127.0.0.1은 이 컴퓨터만 받는다는 뜻입니다. '다른 기기에서 접속 허용'이 두 칸을 함께 바꿉니다.",
+      "en": "0.0.0.0 means accepting on every network of this computer, and 127.0.0.1 means this computer only. 'Allow other devices' changes both fields together.",
       "ctx": ""
     },
     {
@@ -816,6 +821,11 @@
       "ctx": ""
     },
     {
+      "ko": "VPN을 쓰고 있다면 VPN이 아닌 Wi-Fi나 이더넷 쪽 주소를 넣으세요",
+      "en": "If you use a VPN, enter the Wi-Fi or Ethernet address, not the VPN one",
+      "ctx": ""
+    },
+    {
       "ko": "Vulkan GPU 초기화 실패 — 드라이버를 업데이트하고 '고급 설정 보기'를 켜고 대화 모델 탭 '그래픽카드 세부'의 그래픽카드 선택(GPU_INDEX)을 확인하세요",
       "en": "Vulkan GPU initialization failed - update the driver, then turn on 'Show advanced' and check the graphics card selection (GPU_INDEX) under 'Graphics card details' on the Chat model tab",
       "ctx": ""
@@ -1371,6 +1381,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0} 복사",
+      "en": "Copy {0}",
+      "ctx": ""
+    },
+    {
       "ko": "{0} 사용 가능",
       "en": "{0} available",
       "ctx": ""
@@ -1823,6 +1838,11 @@
     {
       "ko": "감정은 {0} 중 하나여야 합니다",
       "en": "Emotion must be one of {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "같은 네트워크의 누구나 접속할 수 있습니다 — 접속 코드를 만들어 두세요",
+      "en": "Anyone on the same network can connect - create an access code",
       "ctx": ""
     },
     {
@@ -2396,9 +2416,9 @@
       "ctx": ""
     },
     {
-      "ko": "꺼짐 — 다른 기기도 토큰 없이 접속합니다",
-      "en": "Off - other devices connect without a token",
-      "ctx": ""
+      "ko": "꺼짐",
+      "en": "Off",
+      "ctx": "접속 코드"
     },
     {
       "ko": "끄기",
@@ -2506,8 +2526,8 @@
       "ctx": ""
     },
     {
-      "ko": "다른 기기에서 접속이 허용돼 있으면 같은 네트워크의 기기가 토큰 없이 들어올 수 있습니다.",
-      "en": "While other devices are allowed, devices on the same network can connect without a token.",
+      "ko": "다른 기기에서 접속이 허용돼 있으면 같은 네트워크의 기기가 코드 없이 들어올 수 있습니다.",
+      "en": "While other devices are allowed, devices on the same network can connect without a code.",
       "ctx": ""
     },
     {
@@ -3726,6 +3746,16 @@
       "ctx": ""
     },
     {
+      "ko": "받을 주소",
+      "en": "Listening addresses",
+      "ctx": ""
+    },
+    {
+      "ko": "받을 주소로 정해 둠",
+      "en": "set as the listening address",
+      "ctx": ""
+    },
+    {
       "ko": "받지 않음",
       "en": "Not downloaded",
       "ctx": ""
@@ -3826,8 +3856,18 @@
       "ctx": ""
     },
     {
+      "ko": "보통 이것",
+      "en": "usually this one",
+      "ctx": ""
+    },
+    {
       "ko": "복사",
       "en": "Copy",
+      "ctx": ""
+    },
+    {
+      "ko": "복사하지 못했습니다 — 주소를 끌어 선택한 뒤 Ctrl+C로 복사하세요",
+      "en": "Could not copy - select the address and press Ctrl+C",
       "ctx": ""
     },
     {
@@ -4321,8 +4361,8 @@
       "ctx": ""
     },
     {
-      "ko": "새 접속 토큰",
-      "en": "New access token",
+      "ko": "새 접속 코드",
+      "en": "New access code",
       "ctx": ""
     },
     {
@@ -4391,8 +4431,18 @@
       "ctx": ""
     },
     {
+      "ko": "서버",
+      "en": "Server",
+      "ctx": "캐릭터 앱 화면"
+    },
+    {
       "ko": "서버 / 유틸리티",
       "en": "Server / utilities",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 IP",
+      "en": "Server IP",
       "ctx": ""
     },
     {
@@ -5621,6 +5671,16 @@
       "ctx": ""
     },
     {
+      "ko": "이 컴퓨터의 네트워크 주소를 찾지 못했습니다 — 네트워크(Wi-Fi·랜선) 연결을 확인하세요",
+      "en": "Couldn't find this computer's network address - check the network (Wi-Fi or cable) connection",
+      "ctx": ""
+    },
+    {
+      "ko": "이 코드는 지금만 볼 수 있습니다 — 복사해서 다른 기기의 캐릭터 앱 설정 창 '{0}' 탭에 넣으세요. 닫으면 끝 네 글자만 남습니다.",
+      "en": "You can see this code only now - copy it into the '{0}' tab of the character app settings on the other device. Once closed, only the last four characters remain.",
+      "ctx": ""
+    },
+    {
       "ko": "이 탭 설명서 ↗",
       "en": "Open manual for this tab ↗",
       "ctx": ""
@@ -5638,11 +5698,6 @@
     {
       "ko": "이 테이블의 행은 삭제할 수 없습니다 — {0}",
       "en": "Rows in this table can't be deleted - {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "이 토큰은 지금만 볼 수 있습니다 — 복사해서 다른 기기에서 쓰는 클라이언트의 서버 탭 접속 토큰 칸에 넣으세요. 닫으면 끝 네 글자만 남습니다.",
-      "en": "You can see this token only now - copy it into the access token field in the Server tab of the client on the other device. After closing, only the last four characters remain.",
       "ctx": ""
     },
     {
@@ -6116,8 +6171,48 @@
       "ctx": ""
     },
     {
-      "ko": "접속 토큰",
-      "en": "Access token",
+      "ko": "접속 코드",
+      "en": "Access code",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 코드를 껐습니다",
+      "en": "Access code turned off",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 코드를 끄지 못했습니다: {0}",
+      "en": "Couldn't turn off the access code: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 코드를 끕니다.",
+      "en": "This turns off the access code.",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 코드를 만들었습니다 — 지금 복사해 두세요 ({0})",
+      "en": "Access code created - copy it now ({0})",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 코드를 만들지 못했습니다: {0}",
+      "en": "Couldn't create the access code: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 코드를 복사했습니다",
+      "en": "Access code copied",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 코드를 새로 만듭니다. 지금 코드를 쓰는 다른 기기는 다시 접속할 때 새 코드가 필요합니다.",
+      "en": "This creates a new access code. Other devices using the current code will need the new one when they reconnect.",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 코드를 켜면 다른 기기는 코드를 알아야 접속할 수 있습니다. 이 컴퓨터의 캐릭터 앱은 코드 없이 접속합니다. 켜고 끄는 데 다시 시작은 필요 없고, 이미 연결된 기기는 다시 접속할 때부터 코드를 확인합니다.",
+      "en": "With an access code on, other devices can connect only if they know it. The character app on this computer connects without it. Turning it on or off needs no restart, and devices already connected are checked from their next connection.",
       "ctx": ""
     },
     {
@@ -6128,41 +6223,6 @@
     {
       "ko": "접속 토큰은 {0}~{1}자의 영문·숫자와 . _ ~ - 만 쓸 수 있습니다",
       "en": "The access token must be {0}-{1} characters of letters, digits and . _ ~ - only",
-      "ctx": ""
-    },
-    {
-      "ko": "접속 토큰을 껐습니다",
-      "en": "Turned off the access token",
-      "ctx": ""
-    },
-    {
-      "ko": "접속 토큰을 끄지 못했습니다: {0}",
-      "en": "Could not turn off the access token: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "접속 토큰을 끕니다.",
-      "en": "Turn off the access token.",
-      "ctx": ""
-    },
-    {
-      "ko": "접속 토큰을 만들었습니다 — 지금 복사해 두세요({0})",
-      "en": "Created an access token - copy it now ({0})",
-      "ctx": ""
-    },
-    {
-      "ko": "접속 토큰을 만들지 못했습니다: {0}",
-      "en": "Could not create an access token: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "접속 토큰을 복사했습니다",
-      "en": "Copied the access token",
-      "ctx": ""
-    },
-    {
-      "ko": "접속 토큰을 새로 만듭니다. 지금 토큰을 쓰는 다른 기기는 다시 접속할 때 새 토큰이 필요합니다.",
-      "en": "Create a new access token. Other devices using the current token will need the new one when they reconnect.",
       "ctx": ""
     },
     {
@@ -6276,6 +6336,11 @@
       "ctx": ""
     },
     {
+      "ko": "주소 {0}을(를) 복사했습니다",
+      "en": "Copied the address {0}",
+      "ctx": ""
+    },
+    {
       "ko": "주소는 IP 주소(예: 0.0.0.0, 192.168.0.10)나 컴퓨터 이름만 쓸 수 있습니다",
       "en": "Use an IP address (e.g. 0.0.0.0, 192.168.0.10) or a computer name",
       "ctx": ""
@@ -6378,6 +6443,11 @@
     {
       "ko": "지금까지 받은 {0}은(는) 지워질 수 있습니다.",
       "en": "The {0} downloaded so far may be deleted.",
+      "ctx": ""
+    },
+    {
+      "ko": "지금은 이 컴퓨터만 접속할 수 있습니다 — 위에서 접속을 허용하고 [설정 적용]을 누르세요",
+      "en": "Right now only this computer can connect - allow other devices above and press [Apply settings]",
       "ctx": ""
     },
     {
@@ -6781,8 +6851,18 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 앱 설정 창 '{0}' 탭의 '{1}' 칸에 넣으세요",
+      "en": "Enter it in the '{1}' field on the '{0}' tab of the character app settings",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 앱 켜기",
       "en": "Open the character app",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 앱에 넣을 주소",
+      "en": "Address to enter in the character app",
       "ctx": ""
     },
     {
@@ -7011,8 +7091,8 @@
       "ctx": ""
     },
     {
-      "ko": "켜고 [설정 적용]을 누르면 서버가 다시 켜지면서 같은 네트워크의 다른 기기도 접속할 수 있습니다. 끄면 이 컴퓨터의 클라이언트만 받습니다.",
-      "en": "Turn it on and press [Apply settings]: the server restarts and other devices on the same network can connect. Off accepts only clients on this computer.",
+      "ko": "켜고 [설정 적용]을 누르면 서버가 다시 시작되고, 같은 네트워크의 다른 기기(다른 PC·안경)도 캐릭터 앱으로 접속할 수 있습니다. 끄면 이 컴퓨터의 캐릭터 앱만 접속합니다.",
+      "en": "Turn this on and press [Apply settings]: the server restarts and other devices on the same network (other PCs, glasses) can connect with the character app too. When it is off, only the character app on this computer connects.",
       "ctx": ""
     },
     {
@@ -7081,8 +7161,8 @@
       "ctx": ""
     },
     {
-      "ko": "켜짐 — 이 계정에서 읽을 수 없는 토큰입니다. 새로 만들거나 끄세요",
-      "en": "On - this account cannot read the token. Create a new one or turn it off",
+      "ko": "켜짐 — 이 계정에서 읽을 수 없는 코드입니다. 새로 만들거나 끄세요",
+      "en": "On - this account can't read the code. Create a new one or turn it off",
       "ctx": ""
     },
     {
@@ -7248,11 +7328,6 @@
     {
       "ko": "토큰",
       "en": "tokens",
-      "ctx": ""
-    },
-    {
-      "ko": "토큰을 켜면 다른 기기는 토큰을 아는 경우에만 들어올 수 있습니다. 이 컴퓨터의 클라이언트는 토큰 없이 그대로 접속합니다. 켜고 끄는 데 재시작은 필요 없고, 이미 연결된 다른 기기는 다시 접속할 때부터 토큰을 확인합니다.",
-      "en": "With a token on, other devices can connect only if they know it. Clients on this computer keep connecting without it. Turning it on or off needs no restart, and devices already connected are checked when they reconnect.",
       "ctx": ""
     },
     {

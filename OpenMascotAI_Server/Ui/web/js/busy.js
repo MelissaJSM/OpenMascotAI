@@ -7,7 +7,7 @@
 // (isBusy 또는 자기 상태). .is-busy만 본다 — 알림의 글자 버튼(notice.js)은 aria-disabled를 다른 뜻(누를 곳이 아님)으로 쓰고 이 도우미를
 // 쓰지 않는다. 진짜 disabled(이 OS에서 못 받는 항목 등)는 건드리지 않는다.
 // 부르는 곳: tabs/ttsfilter/preview.js([미리 듣기]), tabs/asr.js([정확한 모델 받기]), tabs/llm/api_view.js([연결 확인]),
-// tabs/library.js(다운로드 줄 [받기]·[취소]·[전부 받기]).
+// tabs/library.js(다운로드 줄 [받기]·[취소]·[전부 받기]), tabs/devices/remote.js(넣을 주소 [복사]·접속 코드 [만들기]·[끄기]·[복사]).
 // 아무것도 import하지 않는다.
 // EN: Shared busy-button helper — marks a button busy with aria-disabled="true" plus the .is-busy class (dimmed, progress cursor,
 //     no hover/press feedback, focus ring kept) instead of `disabled`, so keyboard focus stays on the button just pressed. Callers

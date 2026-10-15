@@ -931,3 +931,11 @@ details.fold > fieldset { margin-top: 8px; }
 /* 대화 모델 하위 탭 맨 위 그래픽카드 메모리 줄·받을 것이 아직 없을 때의 길 안내(tabs/library.js) */
 .lib-pc { margin-bottom: 2px; }
 .lib-hint { margin-top: 8px; }
+
+/* ── 탭별 기본 화면 5b — 기기 연결 탭(tabs/devices.js·devices/remote.js, 스펙 2026-10-13 control-panel-ui §4-4) ─────────────── */
+/* 캐릭터 앱에 넣을 주소 — 주소(고정폭)·어댑터 이름·'보통 이것' 표·[복사] 한 줄씩 */
+.dev-addresses { margin-top: 6px; }
+.dev-addresses > .dev-address + .dev-address { margin-top: 4px; }
+.dev-address { gap: 8px; }
+.dev-address code { font-family: var(--mono); font-size: 14px; color: var(--text); }
+.dev-usual { padding: 0 8px; border: 1px solid var(--ok); border-radius: 10px; color: var(--ok); font-size: 11px; font-weight: 600; }
