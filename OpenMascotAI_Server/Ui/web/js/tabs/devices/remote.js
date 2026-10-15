@@ -20,7 +20,8 @@
 //     렌더 시점의 언어면 된다.
 //   · 접속 코드(예전 이름 '접속 토큰' — 서버 키·DOM id는 그대로)는 [설정 적용]을 거치지 않는다(재시작 없음 — 메인 서버가 요청마다 읽는다).
 //     [만들기]는 브라우저 crypto로 32자(영문·숫자·. _ ~ -)를 만들어 PUT /api/access-token하고, 원문은 그 자리에서만 보여 준다([복사]).
-//     닫으면 화면에서 지우고 끝 4자 힌트만 남는다(저장된 코드를 다시 볼 API는 없다). [끄기]는 확인 뒤 DELETE. 꺼져 있는데 서버가 다른 기기를
+//     닫으면 화면에서 지우고 끝 4자 힌트만 남는다(저장된 코드를 다시 볼 API는 없다). [끄기]는 패널 안 창으로 확인 뒤 DELETE(이미 켜져 있을 때의
+//     [새로 만들기]도 창으로 먼저 묻는다 — dialog.js, 창 글은 rotateTokenDialog·tokenOffDialog). 꺼져 있는데 서버가 다른 기기를
 //     받거나(저장된 허용) 적용하면 받게 되면(토글) 경고 — 지금 받는지·[설정 적용]을 누르면 어떻게 되는지를 저장값과 토글로 가려 말한다(둘이
 //     어긋난 말을 하지 않게). 경고는 늘 있는 알림 영역(role=status) 안이라 화면 낭독기가 바뀔 때 읽는다. 이미 연결된 다른 기기는 다시 접속할
 //     때까지 그대로다. 코드 원문은 설정 저장 본문(collect)·로그·알림·콘솔에 싣지 않는다. 요청 중에는 두 코드 버튼([만들기]·[끄기])을 함께
@@ -40,6 +41,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { isBusy, setBusy } from "../../busy.js";
+import { confirmDialog } from "../../dialog.js";
 import * as dirty from "../../dirty.js";
 import { copyText } from "../../clipboard.js";
 import { CLIENT_SCREENS, wordScreens } from "../../client_screens.js";
@@ -506,8 +508,10 @@ function lockCodeButtons(on) {
 async function createToken() {
   const button = document.getElementById("mon-token-create");
   if (isBusy(button)) return;
-  if (tokenSet && !window.confirm(t("접속 코드를 새로 만듭니다. 지금 코드를 쓰는 다른 기기는 다시 접속할 때 새 코드가 필요합니다.") + "\n"
-      + t("계속할까요?"))) return;
+  if (tokenSet) {
+    if (!(await confirmDialog(rotateTokenDialog()))) return;
+    // 창이 열린 동안 바뀌는 것 없음 — 코드 두 버튼은 요청이 하나씩이라 함께 잠기고, 코드 상태는 이 화면의 요청만 바꾼다
+  }
   lockCodeButtons(true);
   const token = makeToken();
   try {
@@ -522,6 +526,31 @@ async function createToken() {
   } finally {
     lockCodeButtons(false);
   }
+}
+
+/** 이미 켜진 접속 코드의 [새로 만들기] 창 — 지금 코드로는 새로 접속할 수 없게 되고(이미 연결된 기기는 다시 접속할 때까지 그대로) 새 코드는
+ *  한 번만 보인다는 것, 되돌릴 수 없다는 것. */
+function rotateTokenDialog() {
+  return {
+    title: t("접속 코드를 새로 만들까요?"),
+    items: [t("지금 코드로는 새로 접속할 수 없게 됩니다 — 이미 연결된 기기는 그대로지만, 다시 접속할 때 새 코드가 필요합니다."),
+            t("새 코드는 만든 자리에서 한 번만 보이니 바로 복사해 두세요."),
+            t("되돌릴 수 없습니다.")],
+    confirm: t("새로 만들기"),
+    danger: true,
+  };
+}
+
+/** 접속 코드 [끄기] 창 — 다른 기기 접속이 허용돼 있거나 허용하려는 중이면 코드 없이 들어올 수 있게 된다는 것, 다시 켜는 길([만들기]). */
+function tokenOffDialog() {
+  const allow = savedAllow === true || document.getElementById("mon-allow-remote").checked;
+  return {
+    title: t("접속 코드를 끌까요?"),
+    items: [allow && t("다른 기기에서 접속이 허용돼 있으면 같은 네트워크의 기기가 코드 없이 들어올 수 있습니다."),
+            t("다시 켜려면 [만들기]로 새 코드를 만들어 다른 기기에 넣어야 합니다.")],
+    confirm: t("끄기"),
+    danger: true,
+  };
 }
 
 /** 원문 상자를 연다 — 값은 읽기 전용 칸에만 넣고, 바로 복사할 수 있게 [복사]에 포커스를 둔다. */
@@ -567,11 +596,8 @@ async function copyToken() {
 async function turnTokenOff() {
   const button = document.getElementById("mon-token-off");
   if (isBusy(button)) return;
-  const allow = savedAllow === true || document.getElementById("mon-allow-remote").checked;
-  const lines = [t("접속 코드를 끕니다.")];
-  if (allow) lines.push(t("다른 기기에서 접속이 허용돼 있으면 같은 네트워크의 기기가 코드 없이 들어올 수 있습니다."));
-  lines.push(t("계속할까요?"));
-  if (!window.confirm(lines.join("\n"))) return;
+  if (!(await confirmDialog(tokenOffDialog()))) return;
+  // 창이 열린 동안 바뀌는 것 없음 — 코드 두 버튼은 요청이 하나씩이라 함께 잠기고, 접속 허용은 [설정 적용](창이 막는다)으로만 바뀐다
   lockCodeButtons(true);
   try {
     await api.del("/api/access-token");

@@ -16,8 +16,9 @@
 //     설명서 링크).
 //   · 캐릭터 말투(LoRA) 줄은 /api/state.lora_items(서버 등록부)로 캐릭터별로 묶어 그린다 — 줄 이름은 짝이 되는 대화 모델 이름("Gemma4 31B용"),
 //     확인 창·알림에서는 캐릭터 이름까지("루시아(Gemma4 31B용)"), 저장 위치·파일 이름 규칙(서버 tooltip)은 그 줄의 '▸ 자세히'.
-//   · [받기]/[다시 받기]/[업데이트]/[다시 시도]는 POST /api/downloads/{key}/start, [취소]는 받은 양이 있으면 먼저 묻고(취소하면 받던 파일이 지워질 수
-//     있다) POST …/cancel, [전부 받기]는 POST /api/downloads/essentials. 요청이 도는 동안 누른 버튼은 공용 js/busy.js로
+//   · [받기]/[다시 받기]/[업데이트]/[다시 시도]는 POST /api/downloads/{key}/start, [취소]는 받은 양이 있으면 먼저 패널 안 창으로 묻고(취소하면
+//     받던 파일이 지워질 수 있다 — dialog.js cancelDownloadDialog, 창이 열린 동안 받기가 끝났으면 보내지 않는다) POST …/cancel, [전부 받기]는
+//     POST /api/downloads/essentials. 요청이 도는 동안 누른 버튼은 공용 js/busy.js로
 //     바쁨(aria-disabled — 포커스 유지, 바쁜 동안의 누름은 무시한다). [전부 받기]는 필수 파일 줄이 하나라도 받는 중인 동안에도 바쁨이다.
 // 모듈 계약: init(state)만 — 설정과 무관해 applyConfig/collectConfig는 두지 않는다.
 // EN: Downloads tab — three sub-tabs (essential files, chat models, character styles). Rows are drawn by tabs/library/rows.js from
@@ -29,6 +30,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { isBusy, setBusy } from "../busy.js";
+import { confirmDialog } from "../dialog.js";
 import { on } from "../ws.js";
 import { notify } from "../notice.js";
 import { appendLog } from "./logs.js";
@@ -370,8 +372,14 @@ function wireRow(key) {
     if (isBusy(cancel)) return;
     // 받은 양이 있으면 묻는다 — 취소하면 받던 파일이 지워져 처음부터 다시 받아야 할 수 있다(보고서 U12)
     const received = Number((rowState.get(key) || {}).received || 0);
-    if (received > 0 && !window.confirm(t("{0} 받기를 취소할까요?", rowTitle(key)) + "\n"
-                                        + t("지금까지 받은 {0}은(는) 지워질 수 있습니다.", sizeText(received)))) return;
+    if (received > 0) {
+      if (!(await confirmDialog(cancelDownloadDialog(key, received, start)))) return;
+      // 창이 열린 동안 받기가 끝나거나 멈췄으면(진행 메시지 — 줄이 이미 그 결과를 보인다) 취소할 것이 없다
+      if (!(rowState.get(key) || {}).running) {
+        log(t("{0} 받기가 그사이 끝나 취소하지 않았습니다", rowTitle(key)), "log-warning");
+        return;
+      }
+    }
     setBusy(cancel, true);
     try {
       await api.post(`/api/downloads/${key}/cancel`);
@@ -381,6 +389,19 @@ function wireRow(key) {
       setBusy(cancel, false);
     }
   });
+}
+
+/** 받기 [취소] 창(받은 양이 있을 때) — 지워질 수 있는 것(받은 만큼)과 다시 받을 때 처음부터 받아야 할 수 있다는 것. 버튼은 [계속 받기]·[받기 취소]
+ *  (창의 취소와 받기 취소가 같은 낱말로 헷갈리지 않게). 창이 열린 동안 받기가 끝나 [취소]가 숨으면 닫은 뒤 포커스는 그 줄의 [받기]·[다시 받기](start). */
+function cancelDownloadDialog(key, received, start) {
+  return {
+    title: t("{0} 받기를 취소할까요?", rowTitle(key)),
+    items: [t("지금까지 받은 {0}은(는) 지워질 수 있습니다.", sizeText(received)), t("다시 받을 때 처음부터 받아야 할 수 있습니다.")],
+    confirm: t("받기 취소"),
+    cancel: t("계속 받기"),
+    danger: true,
+    fallback: start,
+  };
 }
 
 /** 줄 이름(확인 창·알림용) — 화면에 보이는 그대로. 캐릭터 말투 줄은 묶음 제목(캐릭터 이름)이 줄 밖에 있어 캐릭터 이름까지 붙인다

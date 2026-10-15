@@ -1216,6 +1216,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0} 받기가 그사이 끝나 취소하지 않았습니다",
+      "en": "{0} finished downloading in the meantime, so nothing was cancelled",
+      "ctx": ""
+    },
+    {
       "ko": "{0} 받기를 시작하지 못했습니다: {1}",
       "en": "Couldn't start downloading {0}: {1}",
       "ctx": ""
@@ -1698,6 +1703,11 @@
     {
       "ko": "경고·오류만",
       "en": "Warnings and errors only",
+      "ctx": ""
+    },
+    {
+      "ko": "계속 받기",
+      "en": "Keep downloading",
       "ctx": ""
     },
     {
@@ -2461,6 +2471,11 @@
       "ctx": ""
     },
     {
+      "ko": "다시 받을 때 처음부터 받아야 할 수 있습니다.",
+      "en": "Downloading it again may have to start from the beginning.",
+      "ctx": ""
+    },
+    {
       "ko": "다시 시도",
       "en": "Try again",
       "ctx": ""
@@ -2478,6 +2493,11 @@
     {
       "ko": "다시 시작하는 중… 잠시 기다려 주세요",
       "en": "Restarting… please wait",
+      "ctx": ""
+    },
+    {
+      "ko": "다시 켜려면 [만들기]로 새 코드를 만들어 다른 기기에 넣어야 합니다.",
+      "en": "To turn it on again, make a new code with [Create] and enter it on your other devices.",
       "ctx": ""
     },
     {
@@ -3696,6 +3716,11 @@
       "ctx": ""
     },
     {
+      "ko": "받기 취소",
+      "en": "Cancel download",
+      "ctx": ""
+    },
+    {
       "ko": "받는 중",
       "en": "Downloading",
       "ctx": ""
@@ -4393,6 +4418,11 @@
     {
       "ko": "새 주제 늘리기",
       "en": "More new topics",
+      "ctx": ""
+    },
+    {
+      "ko": "새 코드는 만든 자리에서 한 번만 보이니 바로 복사해 두세요.",
+      "en": "The new code is shown only once, right where it is made - copy it straight away.",
       "ctx": ""
     },
     {
@@ -6431,8 +6461,8 @@
       "ctx": ""
     },
     {
-      "ko": "접속 코드를 끕니다.",
-      "en": "This turns off the access code.",
+      "ko": "접속 코드를 끌까요?",
+      "en": "Turn off the access code?",
       "ctx": ""
     },
     {
@@ -6451,8 +6481,8 @@
       "ctx": ""
     },
     {
-      "ko": "접속 코드를 새로 만듭니다. 지금 코드를 쓰는 다른 기기는 다시 접속할 때 새 코드가 필요합니다.",
-      "en": "This creates a new access code. Other devices using the current code will need the new one when they reconnect.",
+      "ko": "접속 코드를 새로 만들까요?",
+      "en": "Make a new access code?",
       "ctx": ""
     },
     {
@@ -6713,6 +6743,11 @@
     {
       "ko": "지금 진단: {0} — {1} / {2}",
       "en": "Current diagnosis: {0} - {1} / {2}",
+      "ctx": ""
+    },
+    {
+      "ko": "지금 코드로는 새로 접속할 수 없게 됩니다 — 이미 연결된 기기는 그대로지만, 다시 접속할 때 새 코드가 필요합니다.",
+      "en": "The current code stops working for new connections - devices already connected stay connected, but they need the new code the next time they connect.",
       "ctx": ""
     },
     {

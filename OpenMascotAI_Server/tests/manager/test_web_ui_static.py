@@ -1082,8 +1082,8 @@ def test_library_cancel_confirm_and_failed_rows():
     lib = _read("tabs/library.js")
     start = lib.index('cancel.addEventListener("click"')
     cancel = lib[start:lib.index("});", start)]
-    assert "received > 0" in cancel and "window.confirm(" in cancel
-    assert cancel.index("window.confirm(") < cancel.index("/cancel`")
+    assert "if (received > 0) {" in cancel and "await confirmDialog(cancelDownloadDialog(key, received, start))" in cancel
+    assert cancel.index("await confirmDialog(") < cancel.index("/cancel`")
     assert "rowTitle(key)" in cancel
     title = _fn_body(lib, "function rowTitle(")
     assert 't("{0}({1}용)", item.character, modelName(item.model))' in title and "loraItems(state)" in title
@@ -1910,15 +1910,15 @@ def test_w3_remote_access_card_toggle_addresses_and_token():
     assert "256 - (256 % TOKEN_CHARS.length)" in _fn_body(remote, "export function makeToken("), "나머지 편향 없이(거부 표본)"
     create = _fn_body(remote, "async function createToken(")
     # 이미 켜져 있으면 바꾸기 전에 묻는다 — 확인이 토큰을 만들기 전, 그리고 켜져 있을 때만(검토 W3 #5: 늘 참이던 단언 정정)
-    assert "if (tokenSet && !window.confirm(" in create
-    assert create.index("window.confirm(") < create.index("makeToken(") < create.index('api.put("/api/access-token"')
+    assert "if (tokenSet) {" in create and "await confirmDialog(rotateTokenDialog())" in create
+    assert create.index("await confirmDialog(") < create.index("makeToken(") < create.index('api.put("/api/access-token"')
     for line in create.splitlines():
         if re.search(r"\btoken\b", line):
             assert not re.search(r"notify\(|appendLog\(|report\(|console\.", line), f"토큰 원문을 로그·알림에: {line.strip()}"
     assert "console." not in remote
     assert '.value = ""' in _fn_body(remote, "function closeReveal("), "닫으면 원문을 화면에서 지운다"
     off = _fn_body(remote, "async function turnTokenOff(")
-    assert off.index("window.confirm(") < off.index('api.del("/api/access-token")')
+    assert off.index("await confirmDialog(tokenOffDialog())") < off.index('api.del("/api/access-token")')
     dev = _read("tabs/devices.js")                                             # 모듈 계약은 '기기 연결' 탭이 넘긴다(2단계)
     for needle in ("remote.cardHtml()", "remote.init(", "export function collectConfig()", "export function applyConfig(",
                    "export function validateConfig()", "remote.collect()", "remote.validate()", "remote.applyConfig(data)",
@@ -3986,7 +3986,7 @@ def test_devices_remote_card_addresses_and_access_code():
         body = _fn_body(remote, fn)
         assert "if (isBusy(button)) return;" in body and "lockCodeButtons(true);" in body and "lockCodeButtons(false);" in body, fn
         assert ".disabled = " not in body and "setBusy(button" not in body, fn
-    assert "savedAllow === true ||" in _fn_body(remote, "async function turnTokenOff(")
+    assert "savedAllow === true ||" in _fn_body(remote, "function tokenOffDialog(")      # 창 글(계획 6 — 패널 안 창)
     tc = _fn_body(remote, "async function copyToken(")
     assert "await copyText(input.value);" in tc and "execCommand" not in tc
     assert tc.index("} catch (_) {") < tc.index("input.select();"), "칸 선택은 복사에 실패했을 때만"
@@ -5048,3 +5048,33 @@ def test_character_and_memory_dialogs_say_what_goes_and_recheck():
     for fn in ("clearExtractedDialog", "clearUserDialog", "clearUserFinalDialog"):
         assert "danger: true" in _fn_body(mem, f"function {fn}("), fn
     assert 'confirm: t("계속하기")' in _fn_body(mem, "function clearUserDialog(") and 'confirm: t("모두 지우기")' in _fn_body(mem, "function clearUserFinalDialog(")
+
+
+def test_download_cancel_and_access_code_dialogs():
+    """계획 6 Task 5 — 받은 만큼 있는 받기 [취소](빨강 — 받은 만큼 지워질 수 있다, 버튼은 [계속 받기]·[받기 취소]로 창의 취소와 갈린다)와 접속 코드
+    [새로 만들기](이미 켜져 있을 때)·[끄기](빨강 — 되돌릴 수 없음·다시 켜는 길)는 패널 안 창이다. 받기는 창이 열린 동안에도 진행 메시지가 와서
+    끝날 수 있다 — 답을 받은 뒤 아직 받는 중인지 다시 보고, 끝났으면 취소를 보내지 않고 알림 한 줄. 그때 숨은 [취소] 대신 포커스는 그 줄의
+    [받기]·[다시 받기](fallback)."""
+    lib = _read("tabs/library.js")
+    assert 'import { confirmDialog } from "../dialog.js";' in lib and "window.confirm(" not in lib
+    start = lib.index('cancel.addEventListener("click"')
+    cancel = lib[start:lib.index("\n  });", start)]
+    order = ["await confirmDialog(cancelDownloadDialog(key, received, start))", "if (!(rowState.get(key) || {}).running) {",
+             "setBusy(cancel, true);", "/cancel`"]
+    assert [cancel.index(x) for x in order] == sorted(cancel.index(x) for x in order), "묻고, 아직 받는 중인지 다시 보고, 보낸다"
+    assert 'log(t("{0} 받기가 그사이 끝나 취소하지 않았습니다", rowTitle(key)), "log-warning");' in cancel
+    ask = _fn_body(lib, "function cancelDownloadDialog(")
+    for needle in ('title: t("{0} 받기를 취소할까요?", rowTitle(key))', 'confirm: t("받기 취소")', 'cancel: t("계속 받기")', "danger: true",
+                   "fallback: start", 't("지금까지 받은 {0}은(는) 지워질 수 있습니다.", sizeText(received))'):
+        assert needle in ask, f"cancelDownloadDialog: {needle} 누락"
+    remote = _read("tabs/devices/remote.js")
+    assert 'import { confirmDialog } from "../../dialog.js";' in remote and "window.confirm(" not in remote
+    rotate = _fn_body(remote, "function rotateTokenDialog(")
+    assert 'title: t("접속 코드를 새로 만들까요?")' in rotate and 'confirm: t("새로 만들기")' in rotate and "danger: true" in rotate
+    assert "이미 연결된 기기는 그대로지만" in rotate, "이미 연결된 기기는 다시 접속할 때까지 그대로다(머리 주석과 같은 사실)"
+    off = _fn_body(remote, "function tokenOffDialog(")
+    for needle in ('title: t("접속 코드를 끌까요?")', 'confirm: t("끄기")', "danger: true", "savedAllow === true", "allow && t(", "[만들기]"):
+        assert needle in off, f"tokenOffDialog: {needle} 누락"
+    for fn in ("async function createToken(", "async function turnTokenOff("):
+        body = _fn_body(remote, fn)
+        assert body.index("await confirmDialog(") < body.index("// 창이 열린 동안") < body.index("lockCodeButtons(true);"), fn
