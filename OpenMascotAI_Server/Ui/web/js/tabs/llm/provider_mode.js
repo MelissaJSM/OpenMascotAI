@@ -93,7 +93,7 @@ export function cardHtml() {
           <button id="llm-vram-restore" title="${t("저사양을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 목소리·감정 분석은 그래픽카드, 음성 인식은 켜기). [설정 적용]을 눌러야 반영됩니다.")}">${t("원래대로")}</button>
         </span>
       </div>
-      <div class="card-note">${t("이 컴퓨터: 대화가 밖으로 나가지 않습니다. 외부 서비스: 그래픽카드 메모리가 부족할 때 OpenAI·Anthropic·Google 같은 서비스를 빌려 씁니다(쓴 만큼 요금).")}</div>
+      <div class="card-note">${t("이 컴퓨터: 대화 내용은 밖으로 나가지 않습니다(웹 검색을 켜 두면 검색어만 나갑니다). 외부 서비스: 그래픽카드 메모리가 부족할 때 OpenAI·Anthropic·Google 같은 서비스를 빌려 씁니다(쓴 만큼 요금).")}</div>
     </div>`;
 }
 
@@ -180,7 +180,7 @@ function renderModeToggle() {
     btn.classList.toggle("pending", pending);
     btn.dataset.pendingLabel = t(" (미적용)");   // style.css .seg button.pending::after가 attr()로 읽는다
     // 미적용이 아니면 속성을 지운다 — 빈 title("")이 남으면 화면 낭독기가 빈 설명을 읽는다(설명은 카드 아래 한 줄)
-    if (pending) btn.title = t("아직 저장되지 않은 선택입니다 — 설정 적용을 누르면 반영됩니다");
+    if (pending) btn.title = t("아직 저장되지 않은 선택입니다 — [설정 적용]을 누르면 반영됩니다");
     else btn.removeAttribute("title");
   }
 }

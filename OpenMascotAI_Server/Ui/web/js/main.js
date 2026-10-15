@@ -220,7 +220,7 @@ function restartConfirmText() {
 /** mode("api" | "local")로 전환할 때의 confirm 문구 — 모드 설명 + (API면) 쓸 모델·비용 경고 + 미적용 변경 동반 저장 안내 + 재시작 여부. */
 function modeConfirmText(mode) {
   const base = mode === "api"
-    ? t("외부 서비스(API)로 바꾸면 그래픽카드 메모리가 부족해도 OpenAI·Gemini 같은 서비스를 빌려 대화합니다.") + "\n"
+    ? t("외부 서비스(API)로 바꾸면 그래픽카드 메모리가 부족해도 OpenAI·Anthropic·Google 같은 서비스를 빌려 대화합니다.") + "\n"
       + t("목소리·감정 분석·음성 인식은 계속 이 컴퓨터에서 처리합니다.") + "\n"
       + t("대화 모델 탭에서 고른 모델 {0}(으)로 바꿉니다.", llm.apiModelId()) + "\n"
     : t("이 컴퓨터에서 처리하도록 돌아갑니다. 전에 저장한 대화 모델·그래픽카드·캐릭터 말투(LoRA) 설정을 그대로 씁니다.") + "\n";

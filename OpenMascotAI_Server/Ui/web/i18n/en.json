@@ -4721,8 +4721,8 @@
       "ctx": ""
     },
     {
-      "ko": "아직 저장되지 않은 선택입니다 — 설정 적용을 누르면 반영됩니다",
-      "en": "Not saved yet - press Apply settings to take effect",
+      "ko": "아직 저장되지 않은 선택입니다 — [설정 적용]을 누르면 반영됩니다",
+      "en": "Not saved yet - press [Apply settings] to take effect",
       "ctx": ""
     },
     {
@@ -5081,8 +5081,8 @@
       "ctx": ""
     },
     {
-      "ko": "외부 서비스(API)로 바꾸면 그래픽카드 메모리가 부족해도 OpenAI·Gemini 같은 서비스를 빌려 대화합니다.",
-      "en": "With an external service (API), chats run on a service such as OpenAI or Gemini even when graphics memory is short.",
+      "ko": "외부 서비스(API)로 바꾸면 그래픽카드 메모리가 부족해도 OpenAI·Anthropic·Google 같은 서비스를 빌려 대화합니다.",
+      "en": "With an external service (API), chats run on a service such as OpenAI, Anthropic or Google even when graphics memory is short.",
       "ctx": ""
     },
     {
@@ -5321,8 +5321,8 @@
       "ctx": ""
     },
     {
-      "ko": "이 컴퓨터: 대화가 밖으로 나가지 않습니다. 외부 서비스: 그래픽카드 메모리가 부족할 때 OpenAI·Anthropic·Google 같은 서비스를 빌려 씁니다(쓴 만큼 요금).",
-      "en": "This computer: chats never leave it. External service: when graphics memory is short, chats run on a service such as OpenAI, Anthropic or Google (you pay for what you use).",
+      "ko": "이 컴퓨터: 대화 내용은 밖으로 나가지 않습니다(웹 검색을 켜 두면 검색어만 나갑니다). 외부 서비스: 그래픽카드 메모리가 부족할 때 OpenAI·Anthropic·Google 같은 서비스를 빌려 씁니다(쓴 만큼 요금).",
+      "en": "This computer: your chats stay on it (only web search words go out while web search is on). External service: when graphics memory is short, chats run on a service such as OpenAI, Anthropic or Google (you pay for what you use).",
       "ctx": ""
     },
     {

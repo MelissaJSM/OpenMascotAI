@@ -3143,15 +3143,19 @@ def _t_literals(src):
 
 def test_llm_top_card_and_chat_features_speak_plainly():
     """대화 모델 탭 맨 위 '어디서 대화를 처리할까요?'(스펙 2026-10-13 control-panel-ui §4-1) — [이 컴퓨터 (그래픽카드)]·[외부 서비스 (API)]와
-    한 줄 설명(대화가 밖으로 나가는지·요금), 저사양·원래대로 안내는 용어 사전 이름(목소리·감정 분석·음성 인식). '대화 기능' 카드는 웹 검색
+    한 줄 설명(대화 내용이 밖으로 나가는지·요금 — 웹 검색은 기본이 켜짐이라 이 컴퓨터 모드에서도 검색어가 나가므로 "나가지 않습니다"만 쓰지
+    않는다, 품질 검토), 저사양·원래대로 안내는 용어 사전 이름(목소리·감정 분석·음성 인식). '대화 기능' 카드는 웹 검색
     켜기/끄기 + "검색어는 인터넷으로 나갑니다"(기본값이 켜짐이라). 웹 자체 문구의 옛 이름(LLM 탭·로컬·이 PC·TTS·감정분석·음성인식·
     클라이언트)은 새 이름으로 — 전환 확인창·안내 줄(main.js), 외부 서비스 첫 전환 안내 카드, 적용을 막은 칸의 화면 이름(llm.js)."""
     pm = _read("tabs/llm/provider_mode.js")
     card = _fn_body(pm, "export function cardHtml(")
     for needle in ('t("이 컴퓨터 (그래픽카드)")', 't("외부 서비스 (API)")', '<div class="card-note">',
-                   "이 컴퓨터: 대화가 밖으로 나가지 않습니다. 외부 서비스: 그래픽카드 메모리가 부족할 때"):
+                   "이 컴퓨터: 대화 내용은 밖으로 나가지 않습니다(웹 검색을 켜 두면 검색어만 나갑니다). 외부 서비스: 그래픽카드 메모리가 부족할 때"):
         assert needle in card, f"provider_mode.js cardHtml: {needle} 누락"
     assert 't("로컬")' not in pm and ">API</button>" not in pm and "llama-server" not in pm
+    examples = "OpenAI·Anthropic·Google 같은 서비스를 빌려"
+    assert examples in card and examples in _fn_body(_read("main.js"), "function modeConfirmText("), "서비스 예시는 맨 위 카드와 전환 확인창이 같다"
+    assert 't("아직 저장되지 않은 선택입니다 — [설정 적용]을 누르면 반영됩니다")' in pm, "대기 중 풍선도 버튼 이름은 대괄호로"
     ws = _read("tabs/llm/web_search.js")
     assert 'settingAttrs("CHAT_WEB_TOOLS")' in ws and "검색어는 인터넷으로 나갑니다" in _fn_body(ws, "export function cardHtml(")
     api = _read("tabs/llm/api_view.js")
