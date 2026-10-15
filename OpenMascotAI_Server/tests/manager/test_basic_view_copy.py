@@ -232,3 +232,51 @@ def test_home_web_strings_have_no_dev_terms():
         assert keys, f"{rel}: 고정 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
         problems += [p for k in keys for p in _check(f"web/{rel}", k)]
     assert not problems, "\n".join(problems)
+
+
+# ── 웹 대화 모델·목소리·듣기 탭(스펙 2026-10-13 control-panel-ui §4·§9-1) — 기본 화면 문구 ───────────────────────────────────
+# 기본 화면에만 쓰는 모듈은 통째로, 고급 카드와 한 파일에 있는 모듈은 기본 화면 카드 조각(템플릿 두 표시 사이 — 끝 표시는 넣지 않는다)의
+# t() 원문과 이름 붙인 상수(목록 안내 줄)만 본다. 조각의 풍선 도움말(title)은 뺀다 — 수집기도 보지 않고, 파일·폴더 이름(Models/LLM 등)을
+# 그대로 둔다. 고급 카드(성능·메모리·그래픽카드 세부·생성 파라미터·외부 서비스 세부·목소리 그래픽카드·감정 분석·음성 인식 세부)는 기술
+# 이름을 그대로 두고, 숨긴 값 알림(hidden_values.js — 통째로 검사)이 쉬운 이름으로 가리킨다.
+TAB_WEB_FILES = ("hidden_values.js", "tabs/llm/estimate.js", "tabs/llm/provider_mode.js", "tabs/llm/web_search.js",
+                 "tabs/ttsfilter/preview.js", "tabs/ttsfilter/ref_audio.js", "tabs/ttsfilter/util.js")
+TAB_WEB_SLICES = (
+    ("tabs/llm.js", 'id="llm-model-card"', 'id="llm-perf"'),
+    ("tabs/llm/model_select.js", "export function html(", "export function mtpHtml("),
+    ("tabs/llm/api_view.js", 'id="api-service-card"', 'id="api-detail-card"'),
+    ("tabs/llm/api_view.js", "async function testConnection(", "function optionEl("),
+    ("tabs/ttsfilter.js", 'getElementById("ttsfilter-root").innerHTML', 'id="tf-tts-gpu-card"'),
+    ("tabs/ttsfilter.js", "function applyApiNote(", "function updateTtsUiState("),
+    ("tabs/asr.js", 'getElementById("asr-root").innerHTML', 'id="asr-detail-card"'),
+    ("tabs/asr.js", "function syncModelAvailability(", "function auxSlotsHtml("),
+)
+TAB_WEB_CONSTANTS = {"tabs/llm/model_select.js": ("EMPTY_TEXT", "NONE_TEXT", "INVALID_TEXT", "PICK_TEXT"),
+                     "tabs/llm/api_view.js": ("PICK_AFTER_TEST", "PICK_MODEL")}
+_T_CALL = re.compile(r'\bt\("((?:[^"\\]|\\.)*)"')
+_TITLE_ATTR = re.compile(r'title="\$\{t\((?:"(?:[^"\\]|\\.)*"|[A-Z_]+)[^}]*\)\}"')
+
+
+def test_chat_model_and_voice_tab_strings_have_no_dev_terms():
+    """대화 모델·목소리·듣기 탭 기본 화면(스펙 2026-10-13 control-panel-ui §4-1·§4-2)의 고정 문구에 금지어가 없다 — 한국어·영어. 모듈을
+    통째로 보거나 기본 화면 카드 조각만 본다(위 표). 문구를 고치며 개발 용어(LLM·GPU·TTS·토큰·엔진 이름 등)가 다시 들어오면 실패한다."""
+    problems = []
+    for rel in TAB_WEB_FILES:
+        scan = SCAN.scan_js(f"OpenMascotAI_Server/Ui/web/js/{rel}", (WEB_JS / rel).read_text(encoding="utf-8"))
+        keys = sorted({key.ko for key in scan.keys})
+        assert keys, f"{rel}: 고정 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
+        problems += [p for k in keys for p in _check(f"web/{rel}", k)]
+    for rel, start, end in TAB_WEB_SLICES:
+        src = (WEB_JS / rel).read_text(encoding="utf-8")
+        i = src.index(start)
+        part = _TITLE_ATTR.sub("", src[i:src.index(end, i + len(start))])
+        keys = sorted(set(_T_CALL.findall(part)))
+        assert keys, f"{rel}: {start!r} 조각에서 문구를 못 찾음 — 표시 확인"
+        problems += [p for k in keys for p in _check(f"web/{rel}", k)]
+    for rel, names in TAB_WEB_CONSTANTS.items():
+        src = (WEB_JS / rel).read_text(encoding="utf-8")
+        for name in names:
+            m = re.search(r'^const %s = "((?:[^"\\]|\\.)*)"; // loc-key' % name, src, re.M)
+            assert m, f"{rel}: {name} 상수를 못 찾음"
+            problems += _check(f"web/{rel}:{name}", m.group(1))
+    assert not problems, "\n".join(problems)
