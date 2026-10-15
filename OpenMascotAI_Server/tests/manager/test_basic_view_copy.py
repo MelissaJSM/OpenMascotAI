@@ -406,3 +406,66 @@ def test_data_update_about_tab_strings_have_no_dev_terms():
         tagline = re.search(r'^%s = "([^"]*)"$' % name, brand, re.M).group(1)
         problems += [f"docs/brand/generate.py:{name}: {w!r} — 외부 서비스 모드에서는 틀린 약속" for w in words if w in tagline.lower()]
     assert not problems, "\n".join(problems)
+
+
+# ── 패널 안 확인·입력 창(스펙 2026-10-13 control-panel-ui §5-1·§5-3·§9-1 — 계획 6) — 창 글 ───────────────────────────────────────────
+# 창 글(제목·본문 목록·버튼 이름·입력 칸 이름표)은 이름이 …Dialog인 함수가 만든다(js/dialog.js 머리 — 부르는 곳은 그 함수만 넘긴다, 웹 계약
+# 테스트가 본다). Ui/web/js 전부에서 그 함수를 찾아 t() 원문·loc-key 상수와, 그 함수가 부르는 같은 파일의 함수(글 도우미 — 지우기 전 백업 줄·
+# 다시 시작 비용 줄·줄 이름 등)의 t() 원문까지 한국어·en.json 영어로 본다. 창이 늘 쓰는 기본 버튼 이름(dialog.js)도 본다. 고급 화면에서만 뜨는
+# 창(개발자 도구·합친 모델)도 같은 규칙이다 — 창은 기본 화면 글처럼 읽힌다. 이름은 용어 사전의 '관리 패널'·'서버'만 — '관리 서버'는 금지어
+# 규칙에 없어 따로 본다(영어 'management server'도). 버튼은 동사 — '확인'·'예'·'아니오'만으로 된 버튼은 쓰지 않는다(공통 설계 §5-4).
+_DIALOG_BUILDER = re.compile(r"^(?:export )?function (\w+Dialog)\(", re.M)
+_CALLED = re.compile(r"\b([A-Za-z_]\w*)\(")
+_LOC_CONST = re.compile(r"\bt\(([A-Z][A-Z0-9_]*)\b")
+_NOT_VERBS = {"확인", "예", "네", "아니오", "아니요", "OK"}
+
+
+def _js_fn(src: str, name: str) -> str:
+    """src의 최상위 함수 name 몸통(다음 최상위 선언 직전까지) — 없으면 ""."""
+    m = re.search(r"^(?:export )?(?:async )?function %s\(" % re.escape(name), src, re.M)
+    if not m:
+        return ""
+    ends = [i for i in (src.find(mark, m.end()) for mark in ("\nfunction ", "\nasync function ", "\nexport ", "\ndocument.",
+                                                              "\nwindow.", "\non(")) if i > 0]
+    return src[m.start():min(ends) if ends else len(src)]
+
+
+def _dialog_texts() -> list:
+    """(어디, 한국어 원문) — 창 글 만들기 함수와 그 함수가 부르는 같은 파일 함수의 t() 원문·loc-key 상수. dialog.js 자체는 뺀다."""
+    out = []
+    for path in sorted(WEB_JS.rglob("*.js")):
+        rel = path.relative_to(WEB_JS).as_posix()
+        if rel == "dialog.js":
+            continue
+        src = path.read_text(encoding="utf-8")
+        for name in _DIALOG_BUILDER.findall(src):
+            body = _js_fn(src, name)
+            helpers = sorted({f for f in _CALLED.findall(body) if f != name and _js_fn(src, f)})
+            for part in [body] + [_js_fn(src, f) for f in helpers]:
+                out += [(f"web/{rel}:{name}", ko) for ko in _T_CALL.findall(part)]
+                for const in _LOC_CONST.findall(part):
+                    m = re.search(r'^const %s = "((?:[^"\\]|\\.)*)"; // loc-key' % const, src, re.M)
+                    if m:
+                        out.append((f"web/{rel}:{name}:{const}", m.group(1)))
+            for label in re.findall(r'\b(?:confirm|cancel): t\("((?:[^"\\]|\\.)*)"', body):
+                if label in _NOT_VERBS:
+                    out.append((f"web/{rel}:{name}", f"__not_a_verb__{label}"))
+    return out
+
+
+def test_dialog_texts_have_no_dev_terms():
+    """패널 안 창 글(스펙 2026-10-13 control-panel-ui §5-1·§9-1)에 금지어가 없다 — 한국어·영어. 창 글 만들기 함수(…Dialog)를 Ui/web/js 전부에서
+    찾아 보므로 새 창도 저절로 검사에 들어온다. '관리 서버'(용어 사전은 '관리 패널'·'서버'만)와 동사가 아닌 버튼('확인'·'예')도 잡는다."""
+    problems = []
+    scan = SCAN.scan_js("OpenMascotAI_Server/Ui/web/js/dialog.js", (WEB_JS / "dialog.js").read_text(encoding="utf-8"))
+    keys = sorted({key.ko for key in scan.keys})
+    assert keys == ["취소"], f"dialog.js: 창이 늘 쓰는 글은 기본 [취소]뿐이다 — {keys}"
+    problems += [p for k in keys for p in _check("web/dialog.js", k)]
+    for where, ko in _dialog_texts():
+        if ko.startswith("__not_a_verb__"):
+            problems.append(f"{where}: 버튼 '{ko[14:]}' — 하는 일 이름(동사)으로")
+            continue
+        problems += _check(where, ko)
+        if "관리 서버" in ko or "management server" in EN.get(ko, "").lower():
+            problems.append(f"{where}: '관리 서버' — 용어 사전은 '관리 패널'·'서버'만: {ko!r}")
+    assert not problems, "\n".join(problems)

@@ -4791,3 +4791,89 @@ def test_data_update_about_tabs_hold_no_setting_fields():
     assert '<div class="card" id="sql-file-card" data-level="advanced">' in _read("tabs/sql.js")
     assert '<div class="card" id="sql-dev-card" data-level="advanced">' in _read("tabs/sql/browser.js")
     assert '<div class="card" id="upd-last-card" data-level="advanced">' in _read("tabs/update.js")
+
+
+# ── 패널 안 확인·입력 창(스펙 2026-10-13 control-panel-ui §5-1·§5-3 — 계획 6) ─────────────────────────────────────────────
+def test_dialog_component_is_accessible_and_promise_based():
+    """패널 안 창 하나(js/dialog.js — 브라우저 기본 창 confirm·prompt·alert 대신): confirmDialog → true/false, promptDialog → 글/null이라
+    부르는 쪽은 예전 한 줄을 await 한 줄로 바꾼다. role="alertdialog"(확인)·"dialog"(입력) + aria-modal, 제목 aria-labelledby, 본문 목록
+    aria-describedby(목록이 있을 때만). 포커스는 창 안으로(위험한 일이면 [취소], 입력 창은 입력 칸), Tab은 창 안에서 돌고, Esc·바깥 누르기는
+    취소(한글 조합 중의 키는 조합 몫), 누르고 있던 키의 반복은 무시, 바탕은 inert. 글은 textContent로만 — 틀(innerHTML)에는 바깥 글이 없다."""
+    src = _read("dialog.js")
+    for needle in ("export function confirmDialog(spec)", "export function promptDialog(spec)", 'aria-modal="true"',
+                   'aria-labelledby="dialog-title"', 'box.setAttribute("role", prompt ? "dialog" : "alertdialog");',
+                   'if (list.children.length) box.setAttribute("aria-describedby", "dialog-body");',
+                   "for (const el of quiet) el.inert = true;", "for (const el of quiet) el.inert = false;",
+                   'ok.classList.add(spec.danger ? "danger" : "accent");', 'cancel.textContent = spec.cancel || t("취소");',
+                   "if (item.user) span.dataset.userText = \"\";", 'if (item.warn) li.className = "dialog-warn";',
+                   "if (spec.maxLength) input.maxLength = spec.maxLength;", "(spec.danger ? cancel : ok).focus();",
+                   'import { rememberFocus, restoreFocus } from "./row_focus.js";'):
+        assert needle in src, f"dialog.js: {needle} 누락"
+    show = _fn_body(src, "function show(")
+    frame = show[show.index("root.innerHTML = `"):show.index("`;", show.index("root.innerHTML = `"))]
+    assert "${" not in frame, "창 틀에는 바깥 글을 섞지 않는다(제목·본문·버튼은 textContent)"
+    assert "innerHTML" not in _fn_body(src, "function itemEl("), "본문 줄은 textContent로만"
+    key = show[show.index("const onKey = (e) => {"):show.index("const onFocusIn")]
+    assert key.index("e.isComposing") < key.index('"Escape"') < key.index("e.repeat") < key.index('e.target === input') < key.index('"Tab"')
+    assert "trap(e);" in key and "finish(false);" in key and "finish(true);" in key
+    trap = show[show.index("const trap = (e) => {"):show.index("const onKey")]
+    assert "last.focus();" in trap and "first.focus();" in trap and "e.shiftKey" in trap
+    assert "e.target === backdrop && downOnBackdrop" in show, "바깥을 눌렀다 뗀 것만 취소 — 창 안에서 시작한 끌기는 아니다"
+    assert "input.focus();" in show and "input.select();" in show
+
+
+def test_dialog_gives_focus_back_before_it_answers():
+    """닫을 때 순서(계획 6): 키 처리기 떼기 → 바탕 inert 풀기 → 창 비우기 → 포커스 돌려주기 → 답(resolve) — 답을 받은 쪽이 옮기는 포커스가
+    이기고, inert인 바탕에는 포커스를 줄 수 없어서다. 돌려줄 곳은 연 요소 → (표를 다시 그렸으면) 같은 표의 같은 행·같은 동작(row_focus.js)
+    → spec.fallback → 연 요소가 있던 카드 제목 → 그 탭의 첫 제목 → 지금 탭의 사이드바 버튼 — body로 떨어지지 않는다. 창은 한 번에 하나
+    (앞 창이 닫힌 뒤 다음 창 — 줄 서기)."""
+    src = _read("dialog.js")
+    show = _fn_body(src, "function show(")
+    finish = show[show.index("const finish = (yes) => {"):show.index("const trap")]
+    order = ['document.removeEventListener("keydown", onKey, true);', "el.inert = false;", "root.replaceChildren();", "focusBack(at);",
+             "resolve(value);"]
+    assert [finish.index(x) for x in order] == sorted(finish.index(x) for x in order), "닫는 순서"
+    back = _fn_body(src, "function focusBack(")
+    chain = ["focusOn(at.opener)", "restoreFocus(at.grid, at.mark, null);", "at.fallback", "headingOf(at.card)", "headingOf(at.section)",
+             '".nav-btn.active"']
+    assert [back.index(x) for x in chain] == sorted(back.index(x) for x in chain), "돌려줄 곳의 순서"
+    usable = _fn_body(src, "function usable(")
+    for needle in ("el.isConnected", "!el.disabled", '!el.closest("[inert]")', "el.checkVisibility()"):
+        assert needle in usable, f"usable: {needle} 누락"
+    assert "const opener = focusedElement();" in show and "rememberFocus(grid)" in show
+    assert "el !== document.body" in _fn_body(src, "function focusedElement(")
+    queue = _fn_body(src, "function enqueue(")
+    assert "const next = queue.then(run);" in queue and "queue = next.catch(() => {});" in queue
+
+
+def test_dialog_root_style_and_reduced_motion():
+    """창 틀(#dialog-root)은 index.html에 #modal-root 다음 — 파일 선택기·진단 묶음 미리보기 창 위에 뜬다(z-index 110 > 100). 비어 있으면 숨고,
+    화면 위에 떠서 뒤 배치를 밀지 않는다(position: fixed). 나타나는 효과는 움직임 줄이기를 켜지 않은 화면에서만."""
+    html = _index_html()
+    assert html.index('<div id="modal-root"></div>') < html.index('<div id="dialog-root"></div>') < html.index('<script type="module"')
+    css = _read_css("style.css")
+    assert "#dialog-root:empty { display: none; }" in css
+    backdrop = css[css.index("#dialog-root .dialog-backdrop {"):css.index("}", css.index("#dialog-root .dialog-backdrop {"))]
+    assert "position: fixed;" in backdrop and "z-index: 110;" in backdrop and "animation" not in backdrop
+    motion = css.index("@media (prefers-reduced-motion: no-preference) {\n  #dialog-root .dialog-backdrop { animation: dialog-in")
+    assert css.count("animation: dialog-in") == 1 and motion > 0, "효과는 no-preference 안에서만"
+    assert "#dialog-root .dialog-list > li:only-child { list-style: none;" in css and "overflow-wrap: anywhere" in css
+
+
+def test_every_dialog_rechecks_what_could_change_while_it_was_open():
+    """브라우저 기본 창(confirm)은 페이지를 멈췄지만 패널 안 창은 멈추지 않는다 — 그사이 상태 프레임·진행 메시지·늦게 온 응답이 화면과 상태를
+    바꾼다(5d 최종 검토). 그래서 창의 답을 받는 곳마다 바로 아래(7줄 안)에 "창이 열린 동안" 주석과 함께 자기 전제(바쁨·서버 상태·고른 행·
+    받는 중인지)를 다시 보고 — 이제 맞지 않으면 그 자리 결과 줄에 한 줄 알리고 그만둔다 — 다시 볼 것이 없으면 그 까닭을 적는다(계획 6).
+    부르는 곳은 dialog.js 머리 규칙대로 창 글 만들기 함수(이름 …Dialog)를 넘긴다."""
+    for root, _dirs, names in os.walk(WEB):
+        for n in names:
+            if not n.endswith(".js") or n == "dialog.js":
+                continue
+            rel = os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
+            src = _read(rel)
+            lines = src.split("\n")
+            for i, line in enumerate(lines):
+                if re.search(r"\bawait (?:confirmDialog|promptDialog)\(", line):
+                    assert "창이 열린 동안" in "\n".join(lines[i:i + 8]), f"{rel}:{i + 1}: 창 뒤에 다시 보는 것(또는 까닭)이 없다"
+            for call in re.findall(r"\b(?:confirmDialog|promptDialog)\(([^)]*)", src):
+                assert re.match(r"\w+Dialog\(", call), f"{rel}: 창 글은 …Dialog 함수가 만든다(문구 게이트가 본다) — {call[:60]!r}"

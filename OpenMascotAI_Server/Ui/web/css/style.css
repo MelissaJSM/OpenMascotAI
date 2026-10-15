@@ -15,6 +15,7 @@
    '초기화' 카드·'지금 대화' 표시).
    탭별 기본 화면 5d(데이터·업데이트·정보)는 새 규칙 없이 공용 모양을 쓴다 — 빨간 '초기화' 카드(.danger-card), '바로 저장'(.save-badge), 업데이트
    진행 막대(.lib-bar — 크기를 모르면 흐르는 띠), 정보 탭 접기(details.fold); 새 규칙은 공통 컴포넌트의 .is-blocked 하나다.
+   → 패널 안 확인·입력 창(계획 6 — #dialog-root, js/dialog.js: 바탕·창·본문 목록·입력 칸·버튼 줄, 나타나는 효과는 움직임 줄이기를 켜지 않았을 때만).
    문자열 값(content: 등)에 한국어를 넣지 않는다(i18n 게이트).
    EN: The only stylesheet of the admin panel — palette tokens first, then layout, shared components,
        per-tab elements, modal/file picker, and tab-specific additions at the end. No external fonts or CDNs.
@@ -1008,3 +1009,45 @@ details.fold > .row { margin-top: 8px; }
 }
 /* 대화 목록 표의 줄은 누르는 곳이 아니다(버튼만) — 기억 목록(#mem-grid)과 같다 */
 #mem-session-grid tbody tr { cursor: default; }
+
+/* ── 패널 안 확인·입력 창(js/dialog.js, 스펙 2026-10-13 control-panel-ui §5-1 — 계획 6) ──────────────────────────────────────── */
+/* 브라우저 기본 창 대신 화면 위에 뜨는 창 하나 — 제목·본문 목록·입력 칸(입력 창만)·버튼 줄([취소] + 하는 일 — 위험하면 빨간 button.danger).
+   #modal-root(파일 선택기·진단 묶음 미리보기)보다 위에 뜬다. 뒤 화면은 inert로 잠기고 배치는 그대로다(덮기만 한다). 비어 있으면 숨는다 */
+#dialog-root:empty { display: none; }
+#dialog-root .dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(9, 10, 13, .6);
+}
+#dialog-root .dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(480px, 92vw);
+  max-height: 82vh;
+  padding: 16px 18px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+}
+#dialog-root .dialog h3 { font-size: 14px; line-height: 1.4; }
+/* 본문 목록 — 길면 목록만 굴린다(버튼 줄은 늘 보인다). 한 줄뿐이면 글머리 없이. 사용자 글(기억 내용·파일 이름)도 칸 안에서 줄을 바꾼다 */
+#dialog-root .dialog-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0; padding-left: 18px; overflow-wrap: anywhere; }
+#dialog-root .dialog-list > li + li { margin-top: 4px; }
+#dialog-root .dialog-list > li:only-child { list-style: none; margin-left: -18px; }
+#dialog-root .dialog-warn { color: var(--warn); }
+#dialog-root .dialog-field { display: flex; flex-direction: column; gap: 4px; }
+#dialog-root .dialog-actions { gap: var(--gap); }
+/* 나타날 때 바탕과 창이 잠깐 밝아진다 — 움직임 줄이기를 켠 화면은 효과 없이 바로 보인다 */
+@media (prefers-reduced-motion: no-preference) {
+  #dialog-root .dialog-backdrop { animation: dialog-in 120ms ease-out; }
+}
+@keyframes dialog-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}

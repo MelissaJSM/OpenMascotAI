@@ -4,10 +4,10 @@
      관리 패널의 유일한 페이지 — pywebview 창(Ui/)이 관리 서버(Core/manager)의 정적 파일로 연다.
      사이드바(탭 버튼 + 아래에 붙는 전역 컨트롤 묶음: 설명서 링크·'고급 설정 보기'·언어 토글·결과 알림·설정 적용·변경 취소·종료) + 탭별 빈
      <section>(js/tabs/*.js가 init()에서 채운다) + 정보 탭(About — 정적, 여기 직접 둠) + #conn-banner(관리 서버 연결 끊김 알림)
-     + #modal-root(filepicker.js 모달). 진입 스크립트는 js/main.js.
+     + #modal-root(filepicker.js 모달) + #dialog-root(dialog.js 패널 안 확인·입력 창). 진입 스크립트는 js/main.js.
      텍스트 노드·title/alt 등 속성은 i18n 추출기(scripts/i18n)가 키로 모으고 i18n.js localizeDom이 번역한다.
      EN: The single admin-panel page served to the pywebview window — sidebar, one empty <section>
-         per tab that js/tabs/*.js fills at boot, the static About tab (정보), and the modal root.
+         per tab that js/tabs/*.js fills at boot, the static About tab (정보), the modal root and the dialog root.
          Text nodes and title/alt attributes are i18n keys; keep them verbatim.
      ────────────────────────────────────────────────────────────────────────── -->
 <html lang="ko">
@@ -172,6 +172,9 @@
 <div id="conn-banner" class="conn-banner" role="status" hidden>관리 패널과 연결이 끊겼습니다 — 다시 연결하는 중…</div>
 <!-- ── 모달 루트: filepicker.js가 innerHTML로 채우고 비운다. 비어 있으면 CSS(:empty)로 숨김 ── -->
 <div id="modal-root"></div>
+<!-- ── 확인·입력 창 루트: dialog.js가 창 하나를 그리고 닫으면 비운다(비면 CSS :empty로 숨김). 브라우저 기본 창(confirm·prompt·alert) 대신
+     — 스펙 2026-10-13 control-panel-ui §5-1. 창이 떠 있는 동안 body의 다른 자식(앱·배너·#modal-root)은 inert ── -->
+<div id="dialog-root"></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
