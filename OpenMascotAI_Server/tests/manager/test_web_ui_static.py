@@ -1062,8 +1062,8 @@ def test_update_tab_confirms_and_speaks_plainly():
     assert busy and re.findall(r'"([a-z]+)"', busy.group(1)) == list(BUSY_PHASES)
     assert upd.count('"downloading"') == 1 and "BUSY_PHASES.includes(" in _fn_body(upd, "function updating(")
     apply_fn = _fn_body(upd, "async function onApply()")
-    assert apply_fn.index("window.confirm(applyConfirmText())") < apply_fn.index('"/api/update/apply"')
-    confirm = _fn_body(upd, "function applyConfirmText()")
+    assert apply_fn.index("await confirmDialog(applyDialog())") < apply_fn.index('"/api/update/apply"')
+    confirm = _fn_body(upd, "function applyDialog()")
     assert "s.size_bytes" in confirm and "dirty.isDirty()" in confirm and "serverRunning" in confirm
     check = _fn_body(upd, "async function onCheck()")
     assert "failureOf(e, t(CHECK_FAILED))" in check.split("catch (e)")[1] and "setLatest(plain, tech);" in check
@@ -4614,7 +4614,7 @@ def test_data_tab_cards_follow_the_spec():
         assert needle in reset, f"'초기화' 카드: {needle} 누락"
     note = _fn_body(sql, "function backupNote(")
     assert 't("지우기 전에 자동으로 백업합니다.")' in note and "[지금 백업 파일 만들기]" in note, "자동 백업이 꺼져 있으면 먼저 백업하라고"
-    assert "backupLine()" in _fn_body(sql, "async function onClearLogs()") and "backupLine()" in _fn_body(sql, "async function onResetSettings()")
+    assert "backupItem()" in _fn_body(sql, "function clearLogsDialog()") and "backupItem()" in _fn_body(sql, "function resetSettingsDialog()")
     init = _fn_body(sql, "export function init(")
     assert "autoBackup.init({ onSettings: (s) => { autoBackupOn = Boolean(s.enabled); renderBackupNote(); } });" in init
     assert 'say(line, String(back.notice)' in init and "{ log: false }" in init, \
@@ -4670,7 +4670,7 @@ def test_data_tab_restore_waits_for_a_stopped_server():
         "막힌 버튼을 누르면 할 일(서버 잠시 멈추기)을 말한다 — 까닭 줄과 같은 글을 되풀이하지 않는다"
     assert "browser.init({ locked: () => restoring });" in init and 'on("status", applyStatus);' in init
     imp = _fn_body(sql, "async function onImportFile(ev)")
-    assert imp.index("window.confirm(") < imp.index("restoring = true;") < imp.index('send("/api/db/import"')
+    assert imp.index("await confirmDialog(restoreBackupDialog(file.name))") < imp.index("restoring = true;") < imp.index('send("/api/db/import"')
     assert "lockResets(true);" in imp and "lockResets(false);" in imp and 'out.code === "server_running"' in imp
     assert imp.index("setBusy(importBtn, false);") < imp.index("refreshGate();"), "바쁨을 푼 뒤 막힘(aria-disabled)을 다시 단다"
     stop = _fn_body(sql, "async function onStopServer(")
@@ -5078,3 +5078,58 @@ def test_download_cancel_and_access_code_dialogs():
     for fn in ("async function createToken(", "async function turnTokenOff("):
         body = _fn_body(remote, fn)
         assert body.index("await confirmDialog(") < body.index("// 창이 열린 동안") < body.index("lockCodeButtons(true);"), fn
+
+
+def test_data_and_update_dialogs_say_what_goes_and_recheck():
+    """계획 6 Task 6 — 데이터 탭([백업에서 되돌리기]·[대화 기록 모두 지우기]·[서버 설정 처음으로] — 둘은 창 두 번, 개발자 도구의 serverSettings 칸
+    저장·[선택 행 삭제])과 업데이트 탭([지금 업데이트])은 패널 안 창이다. 첫 창은 지워지거나 바뀌는 것·남는 것·지우기 전 백업(꺼져 있으면 노란 줄),
+    마지막 창은 되돌릴 수 있는지를 정직하게(자동 백업이 켜져 있으면 백업에서 되돌릴 수 있다, 아니면 없다 — 예전 둘째 창은 늘 "되돌릴 수 없습니다").
+    새로 읽는 일의 창은 dirty.js가 아는 것만 말한다([설정 적용]을 누르지 않은 설정 변경). 답을 받은 뒤 다시 본다 — 되돌리기는 서버가 켜져 게이트가
+    닫혔거나 다른 작업이 시작됐으면 할 일 한 줄, 지우기·처음으로는 refuseWhileBusy, 개발자 도구는 그사이 표를 다시 읽었으면(칸이 사라짐·고른 행이
+    바뀜) 옛 칸·행이라 하지 않는다, 업데이트는 그사이 버튼이 꺼졌으면 시작하지 않는다."""
+    sql = _read("tabs/sql.js")
+    assert 'import { confirmDialog } from "../dialog.js";' in sql and "window.confirm(" not in sql and "backupLine" not in sql
+    imp = _fn_body(sql, "async function onImportFile(ev)")
+    order = ["await confirmDialog(restoreBackupDialog(file.name))", "if (busy || isBlocked(importBtn)) {",
+             'say("sql-backup", t(busy ? OTHER_JOB : GATE_CLICK), "log-warning", [], { log: false });', "busy = true;"]
+    assert [imp.index(x) for x in order] == sorted(imp.index(x) for x in order), "묻고, 게이트·바쁨을 다시 보고, 되돌린다"
+    for fn, first, final in (("async function onClearLogs()", "clearLogsDialog()", "clearLogsFinalDialog()"),
+                             ("async function onResetSettings()", "resetSettingsDialog()", "resetSettingsFinalDialog()")):
+        body = _fn_body(sql, fn)
+        order = [f"await confirmDialog({first})", f"await confirmDialog({final})", 'if (refuseWhileBusy(button, "sql-reset")) return;\n  busy = true;']
+        assert [body.index(x) for x in order] == sorted(body.index(x) for x in order), f"{fn}: 두 번 묻고 다시 본다"
+    restore = _fn_body(sql, "function restoreBackupDialog(")
+    for needle in ('title: t("백업에서 되돌릴까요?")', '{ label: t("고른 파일:"), text: fileName, user: true }', "dirtyLossNote()",
+                   'confirm: t("되돌리기")', "danger: true"):
+        assert needle in restore, f"restoreBackupDialog: {needle} 누락"
+    for fn in ("clearLogsDialog", "resetSettingsDialog"):
+        body = _fn_body(sql, f"function {fn}(")
+        assert "backupItem()" in body and 'confirm: t("계속하기")' in body and "danger: true" in body, fn
+    assert "dirtyLossNote()" in _fn_body(sql, "function resetSettingsDialog(") and "dirtyLossNote()" not in _fn_body(sql, "function clearLogsDialog(")
+    for fn, verb in (("clearLogsFinalDialog", "모두 지우기"), ("resetSettingsFinalDialog", "처음으로 되돌리기")):
+        body = _fn_body(sql, f"function {fn}(")
+        assert "items: [undoLine()]" in body and f'confirm: t("{verb}")' in body and "danger: true" in body, fn
+    undo = _fn_body(sql, "function undoLine(")
+    assert "autoBackupOn ?" in undo and "[백업에서 되돌리기]" in undo and "되돌릴 수 없습니다 — 마지막 확인입니다." in undo
+    assert "warn: autoBackupOn === false" in _fn_body(sql, "function backupItem(") and "return note ? " in _fn_body(sql, "function backupItem(")
+    assert 't("페이지를 새로 읽으므로 [설정 적용]을 누르지 않은 설정 변경도 사라집니다.")' in _fn_body(sql, "function dirtyLossNote(")
+    browser = _read("tabs/sql/browser.js")
+    assert 'import { confirmDialog } from "../../dialog.js";' in browser and "window.confirm(" not in browser
+    edit = _fn_body(browser, "function beginEdit(")
+    order = ["await confirmDialog(settingsCellDialog())", "if (!ta.isConnected || gridTable !== SETTINGS_TABLE || locked()) {",
+             "ta.disabled = true;"]
+    assert [edit.index(x) for x in order] == sorted(edit.index(x) for x in order), "묻고, 그 칸이 아직 있는지 다시 보고, 저장한다"
+    row = _fn_body(browser, "async function onDeleteRow(")
+    order = ["const pk = selectedPk;", "await confirmDialog(deleteRowDialog(pk))", 'if (selectedPk !== pk || gridTable !== "logs" || locked()) {',
+             "setBusy(button, true);"]
+    assert [row.index(x) for x in order] == sorted(row.index(x) for x in order)
+    assert "pk=" not in _fn_body(browser, "function deleteRowDialog(") and "danger: true" in _fn_body(browser, "function deleteRowDialog(")
+    assert "danger: true" in _fn_body(browser, "function settingsCellDialog("), "저장해도 적용하지 않은 변경을 잃는다"
+    upd = _read("tabs/update.js")
+    assert 'import { confirmDialog } from "../dialog.js";' in upd and "window.confirm(" not in upd
+    apply_fn = _fn_body(upd, "async function onApply()")
+    order = ["await confirmDialog(applyDialog())", "if (isBusy(btn) || btn.disabled) {\n    say(", "setBusy(btn, true);"]
+    assert [apply_fn.index(x) for x in order] == sorted(apply_fn.index(x) for x in order)
+    ask = _fn_body(upd, "function applyDialog()")
+    assert 'title: t("지금 업데이트할까요?")' in ask and 'confirm: t("지금 업데이트")' in ask and "danger" not in ask
+    assert "[취소]" in ask, "받는 동안 멈추는 길(진행 카드의 [취소])"

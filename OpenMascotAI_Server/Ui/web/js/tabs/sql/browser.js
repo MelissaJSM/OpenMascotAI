@@ -5,14 +5,16 @@
 // 하위 모듈 관례). 고급 화면이라 표·열 이름(logs·PK·NULL 등)은 그대로 둔다.
 //   · 테이블 드롭다운(행 수 표시) + 새로고침 → 그리드 (페이지 50행)
 //   · 셀 더블클릭 → textarea 인라인 편집 (Enter 저장 · Shift+Enter 줄바꿈 · Esc 취소) — 셀 편집 저장 방식은 그대로(스펙 §5-3)
-//   · 행 클릭 선택 → [선택 행 삭제] (logs 외 테이블에선 비활성, confirm 1회). 대화 기록 전체·서버 설정을 지우는 두 버튼은 데이터 탭
+//   · 행 클릭 선택 → [선택 행 삭제] (logs 외 테이블에선 비활성, 패널 안 창으로 1회 확인 — 그사이 표가 바뀌었으면 지우지 않는다). 대화 기록
+//     전체·서버 설정을 지우는 두 버튼은 데이터 탭
 //     '초기화' 카드로 옮겼다(공통 설계 §6-2 — [새로고침] 같은 버튼 옆에 두지 않는다)
 //   · 키보드(보고서 U14) — 셀은 Tab으로 옮겨 다니고(tabindex), Enter = 편집(더블클릭과 같다), Space = 그 행 선택(클릭과 같다). 꺼지는
 //     버튼(이전·다음·선택 행 삭제)에 포커스가 있었으면 테이블 드롭다운으로 옮긴다(body로 떨어지지 않게), 누른 [선택 행 삭제]는 바쁨 표시
 //   · 렌더는 전부 textContent — 서버/DB 문자열을 HTML로 해석하지 않는다 (XSS 차단). 테이블 드롭다운은 사용자 데이터 표시(data-user-text)
 //   · 결과는 이 카드의 결과 줄(lines.js — role="status", 사유 원문은 '▸ 자세히', System 로그에도). 사이드바 알림은 쓰지 않는다
 //   · serverSettings 셀을 저장하면 페이지를 새로 읽어 모든 탭 폼을 새 값으로 다시 채운다(reload.js, 보고서 D6) —
-//     옛 폼으로 [설정 적용]하면 방금 고친 칸이 덮인다. 미적용 폼 변경이 있으면 저장 전에 묻는다.
+//     옛 폼으로 [설정 적용]하면 방금 고친 칸이 덮인다. 미적용 폼 변경이 있으면 저장 전에 패널 안 창으로 묻는다(그사이 표를 다시 읽었거나
+//     되돌리기가 시작됐으면 그 편집은 옛 칸이라 저장하지 않는다).
 //     새로 읽은 뒤에도 같은 테이블로 돌아오고(reloadState().sqlTable) 결과는 이 카드의 결과 줄에 다시 보인다(sqlLine).
 //   · 데이터 탭이 되돌리는 동안(opts.locked())은 셀 편집·행 삭제를 받지 않는다 — 되돌린 데이터와 섞이지 않게.
 //   · 테이블 목록·행 조회는 요청 번호로 늦게 온 앞 응답을 버린다(드롭다운을 바꾼 뒤 옛 표의 행이 새 표 이름 아래 그려지지 않게). 셀 저장·행
@@ -24,6 +26,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { isBusy, setBusy } from "../../busy.js";
+import { confirmDialog } from "../../dialog.js";
 import * as dirty from "../../dirty.js";
 import { reloadPage, reloadState } from "../../reload.js";
 import { failure, lineHtml, say } from "./lines.js";
@@ -317,15 +320,32 @@ function beginEdit(td, rowIdx, colIdx) {
       return;
     }
     // 설정 칸은 저장 뒤 페이지를 새로 읽는다 — 미적용 폼 변경이 있으면 사라지므로 먼저 묻는다(취소하면 편집 계속)
-    if (gridTable === SETTINGS_TABLE && dirty.isDirty()
-        && !window.confirm(t("이 칸을 저장하면 페이지를 새로 읽어 저장된 설정을 다시 불러옵니다.") + "\n"
-                           + t("적용하지 않은 설정 변경도 사라집니다.") + "\n" + t("계속할까요?"))) {
-      ta.focus();
-      return;
+    if (gridTable === SETTINGS_TABLE && dirty.isDirty()) {
+      if (!(await confirmDialog(settingsCellDialog()))) {
+        ta.focus();
+        return;
+      }
+      // 창이 열린 동안 표를 다시 읽었거나(다른 표·데이터 탭의 지우기 — 이 칸이 사라진다) 되돌리기가 시작됐으면 이 편집은 옛 칸이다
+      if (!ta.isConnected || gridTable !== SETTINGS_TABLE || locked()) {
+        if (ta.isConnected) cancel();
+        say(LINE, t("묻는 사이 표가 바뀌어 저장하지 않았습니다 — 칸을 다시 골라 고치세요"), "log-warning", [], { log: false });
+        return;
+      }
     }
     ta.disabled = true;                              // 저장 중 재입력 방지
     await saveCell(td, rowIdx, colIdx, ta.value, cancel);
   });
+}
+
+/** serverSettings 칸 저장 창(적용하지 않은 변경이 있을 때) — 저장하면 페이지를 새로 읽고 그 변경이 사라진다는 것. 저장해도 그 변경을 잃으므로 빨강. */
+function settingsCellDialog() {
+  return {
+    title: t("이 칸을 저장할까요?"),
+    items: [t("이 칸을 저장하면 페이지를 새로 읽어 저장된 설정을 다시 불러옵니다."),
+            t("페이지를 새로 읽으므로 [설정 적용]을 누르지 않은 설정 변경도 사라집니다.")],
+    confirm: t("저장"),
+    danger: true,
+  };
 }
 
 /** POST /api/db/browse/update로 셀 값을 저장한다 — 이 편집을 연 그리드의 테이블(gridTable)·행·열로 보낸다. 실패하면 cancel로 원복.
@@ -368,7 +388,17 @@ async function saveCell(td, rowIdx, colIdx, value, cancel) {
 }
 
 // ── 선택 행 삭제 (logs 전용) ─────────────────────────────────────────────────
-/** [선택 행 삭제] — logs 테이블만, confirm 뒤 POST /api/db/browse/delete-row. 누른 버튼은 바쁨 표시(포커스가 남는다). */
+/** [선택 행 삭제] 창 — 지워지는 행(logs 표의 대화 한 줄 — 번호)과 되돌릴 수 없다는 것. */
+function deleteRowDialog(pk) {
+  return {
+    title: t("고른 행을 지울까요?"),
+    items: [t("logs 표에서 {0}번 행(대화 한 줄)을 지웁니다.", pk), t("되돌릴 수 없습니다.")],
+    confirm: t("삭제"),
+    danger: true,
+  };
+}
+
+/** [선택 행 삭제] — logs 테이블만, 창으로 물은 뒤 POST /api/db/browse/delete-row. 누른 버튼은 바쁨 표시(포커스가 남는다). */
 async function onDeleteRow() {
   const button = document.getElementById("sqlb-delete");
   if (selectedPk === null || gridTable !== "logs" || isBusy(button)) return;
@@ -376,7 +406,13 @@ async function onDeleteRow() {
     say(LINE, t(LOCKED_TEXT), "log-warning", [], { log: false });
     return;
   }
-  if (!window.confirm(t("logs 행(pk={0})을 삭제합니다.", selectedPk) + "\n" + t("계속할까요?"))) return;
+  const pk = selectedPk;
+  if (!(await confirmDialog(deleteRowDialog(pk)))) return;
+  // 창이 열린 동안 표를 다시 읽어 고른 행이 바뀌었거나(선택이 풀린다) 되돌리기가 시작됐으면 지우지 않는다
+  if (selectedPk !== pk || gridTable !== "logs" || locked()) {
+    say(LINE, t("묻는 사이 표가 바뀌어 지우지 않았습니다 — 행을 다시 고르세요"), "log-warning", [], { log: false });
+    return;
+  }
 
   setBusy(button, true);                             // 요청 중 중복 클릭 방지
   try {

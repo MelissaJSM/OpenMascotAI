@@ -11,7 +11,8 @@
 //   · '자동 백업'(sql/auto_backup.js — 바로 저장)·'대화 내보내기'(sql/chat_export.js) 카드
 //   · '초기화' 카드(빨강, 따로 떨어진 카드 — 공통 설계 §6-2, 예전 데이터 표 도구줄의 두 버튼) — [대화 기록 모두 지우기](POST
 //     /api/db/clear-logs — 대화 기록·대화 목록과 대화에서 뽑아낸 기억, 직접 적은 기억은 남는다)·[서버 설정 처음으로](POST
-//     /api/db/reset-settings — 대화·기억·API 키는 남는다), 확인 창 두 번(아직 브라우저 기본 창 — 패널 안 창은 다음 단계, 스펙 §5-1).
+//     /api/db/reset-settings — 대화·기억·API 키는 남는다), 패널 안 창 두 번(dialog.js — 첫 창은 지워지는 것·남는 것·지우기 전 백업, 둘째 창은
+//     되돌릴 수 있는지 — 자동 백업이 켜져 있으면 백업에서 되돌릴 수 있다고, 아니면 되돌릴 수 없다고).
 //     "지우기 전에 자동으로 백업합니다"는 자동 백업이 켜져 있을 때만 그렇게 말하고, 꺼져 있으면 먼저 백업하라고 한다(auto_backup.js가 알린다).
 //   · 고급(data-level="advanced"): '데이터 파일'(위치·열 수 있는지 — GET /api/db/status, 탭을 열 때 다시 읽는다), '개발자 도구 — 데이터 표
 //     직접 편집'(sql/browser.js — 경고 한 줄)
@@ -25,6 +26,8 @@
 //     [설정 적용]을 누르면 그 전 설정이 다시 저장되고, 되돌린 뒤 데이터 표·기억 탭의 옛 행 번호로 편집하면 새 데이터의 같은 번호 행이
 //     바뀐다(N2). 미적용 변경이 있으면 확인 창에 "함께 사라진다"를 덧붙인다.
 //   · 대화 기록 지우기는 설정과 무관하므로 새로 읽지 않고 데이터 표와 기억 탭만 다시 읽는다(window 이벤트 oma:db-changed, N2).
+//   · 확인 창은 페이지를 멈추지 않는다 — 답을 받은 뒤 다시 본다: 되돌리기는 그사이 서버가 켜져 게이트가 닫혔거나 다른 데이터 작업이 시작됐으면
+//     그만두고(그 카드 결과 줄에 할 일), 지우기·처음으로는 다른 데이터 작업이 시작됐으면 그만둔다(refuseWhileBusy).
 //   · 데이터 작업(백업·되돌리기·지우기·처음으로)은 한 번에 하나(busy). 누른 버튼은 바쁨 표시(busy.js setBusy — 포커스가 남는다). 다른
 //     작업이 도는 동안 누른 버튼은 그 카드 결과 줄에 "다른 데이터 작업이 끝난 뒤 다시 누르세요"(refuseWhileBusy). 되돌리는 동안은 '초기화'
 //     두 버튼과 데이터 표 편집도 막는다(restoring — 되돌린 데이터와 섞이지 않게).
@@ -38,6 +41,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api, networkError } from "../api.js";
 import { isBlocked, isBusy, setBlocked, setBusy } from "../busy.js";
+import { confirmDialog } from "../dialog.js";
 import * as dirty from "../dirty.js";
 import { filenameFrom, saveBlob } from "../download.js";
 import { reloadPage, reloadState } from "../reload.js";
@@ -67,9 +71,9 @@ let autoBackupOn = null;     // 자동 백업이 켜져 있나(auto_backup.js가
 let statusSeq = 0;           // GET /api/db/status 요청 번호 — 늦게 온 앞 응답이 새 결과를 덮지 않게
 let statusSig = null;        // 마지막으로 그린 '데이터 파일' 상태 — 같으면 다시 쓰지 않는다(화면 낭독기·로그가 같은 줄을 되풀이하지 않게)
 
-/** 미적용 변경이 있으면 확인 창에 덧붙일 한 줄(끝에 줄바꿈 포함), 없으면 "" — 새로 읽기가 그 변경을 버린다. */
+/** 페이지를 새로 읽는 일(되돌리기·설정 처음으로)의 창 한 줄 — 적용하지 않은 설정 변경(dirty.js가 아는 것)이 있으면 그 줄, 없으면 "". */
 function dirtyLossNote() {
-  return dirty.isDirty() ? t("적용하지 않은 설정 변경도 사라집니다.") + "\n" : "";
+  return dirty.isDirty() ? t("페이지를 새로 읽으므로 [설정 적용]을 누르지 않은 설정 변경도 사라집니다.") : "";
 }
 
 /** '초기화' 카드·확인 창의 지우기 전 백업 한 줄 — 자동 백업이 꺼져 있으면 먼저 백업하라고 한다. 아직 모르면 "". */
@@ -79,10 +83,16 @@ function backupNote() {
     : t("자동 백업이 꺼져 있어 지우기 전에 백업하지 않습니다 — 필요하면 먼저 위 [지금 백업 파일 만들기]를 누르세요.");
 }
 
-/** 확인 창 줄 — 지우기 전 백업 안내가 있으면 끝에 줄바꿈을 붙여, 없으면 "". */
-function backupLine() {
+/** 창의 지우기 전 백업 줄 — 자동 백업이 꺼져 있으면 노란 줄(먼저 백업하라고), 아직 모르면 null(줄 없음). */
+function backupItem() {
   const note = backupNote();
-  return note ? note + "\n" : "";
+  return note ? { text: note, warn: autoBackupOn === false } : null;
+}
+
+/** 마지막 확인 창의 되돌리기 줄 — 자동 백업이 켜져 있으면 그 전 데이터가 백업으로 남아 되돌릴 수 있고, 아니면(꺼짐·모름) 되돌릴 수 없다. */
+function undoLine() {
+  return autoBackupOn ? t("자동 백업이 켜져 있어 그 전 데이터가 백업으로 남습니다 — 필요하면 [백업에서 되돌리기]로 되돌릴 수 있습니다.")
+    : t("되돌릴 수 없습니다 — 마지막 확인입니다.");
 }
 
 /** 데이터 작업은 한 번에 하나 — 눌린 버튼이 바쁘면(자기 작업이 도는 중 — 바쁨 표시가 이미 말한다) 조용히, 다른 데이터 작업이 도는 중이면
@@ -332,9 +342,12 @@ async function onImportFile(ev) {
   if (!file) return;
   const importBtn = document.getElementById("sql-import");
   if (busy || isBlocked(importBtn)) return;       // 파일을 고르는 사이 서버가 켜졌다 — 까닭 줄이 보인다
-  if (!window.confirm(t("고른 백업 파일로 지금 데이터(대화·기억·설정)를 바꿉니다.") + "\n"
-                      + t("지금 데이터는 바꾸기 전에 서버 폴더의 data 안에 따로 저장합니다.") + "\n"
-                      + t("고른 파일: {0}", file.name) + "\n" + dirtyLossNote() + t("계속할까요?"))) return;
+  if (!(await confirmDialog(restoreBackupDialog(file.name)))) return;
+  // 창이 열린 동안 서버가 켜져(상태 프레임) 게이트가 닫혔거나 다른 데이터 작업이 시작됐으면 되돌리지 않는다 — 할 일을 그 카드 결과 줄에
+  if (busy || isBlocked(importBtn)) {
+    say("sql-backup", t(busy ? OTHER_JOB : GATE_CLICK), "log-warning", [], { log: false });
+    return;
+  }
   busy = true;
   restoring = true;
   setBusy(importBtn, true);
@@ -377,6 +390,20 @@ async function onImportFile(ev) {
   }
 }
 
+/** [백업에서 되돌리기] 창 — 바뀌는 것(지금 데이터 전부), 고른 파일(사용자 데이터), 되돌리는 길(바꾸기 전 따로 저장 — 그 파일로 다시 되돌릴 수
+ *  있다), 새로 읽기라 사라지는 적용하지 않은 설정 변경. */
+function restoreBackupDialog(fileName) {
+  return {
+    title: t("백업에서 되돌릴까요?"),
+    items: [t("지금 데이터(대화·기억·설정)를 고른 백업 파일의 내용으로 바꿉니다."),
+            { label: t("고른 파일:"), text: fileName, user: true },
+            t("바꾸기 전에 지금 데이터를 서버 폴더의 data 안에 따로 저장하므로, 그 파일로 다시 되돌릴 수 있습니다."),
+            dirtyLossNote()],
+    confirm: t("되돌리기"),
+    danger: true,
+  };
+}
+
 // ── 초기화 ───────────────────────────────────────────────────────────────────
 /** '초기화' 카드의 지우기 전 백업 줄 — 자동 백업 켜짐 여부가 정해질 때마다(auto_backup.js). 꺼져 있으면 노란 글로 먼저 백업하라고 한다. */
 function renderBackupNote() {
@@ -392,10 +419,12 @@ function renderBackupNote() {
 async function onClearLogs() {
   const button = document.getElementById("sql-clear-logs");
   if (refuseWhileBusy(button, "sql-reset")) return;
-  // 되돌릴 수 없는 삭제 — 브라우저 확인 창으로 두 번 묻는다(패널 안 창은 다음 단계)
-  if (!window.confirm(t("대화 기록과 대화 목록을 모두 지우고, 대화에서 뽑아낸 기억도 함께 지웁니다. 직접 적은 기억은 남습니다.") + "\n"
-                      + backupLine() + t("계속할까요?"))) return;
-  if (!window.confirm(t("정말 지웁니다. 되돌릴 수 없습니다.") + "\n" + t("마지막 확인입니다."))) return;
+  // 되돌릴 수 없는 삭제 — 두 번 묻는다(첫 창은 지워지는 것·남는 것·지우기 전 백업, 둘째 창은 되돌릴 수 있는지)
+  if (!(await confirmDialog(clearLogsDialog()))) return;
+  // 창이 열린 동안 바뀌는 것은 다음 창 뒤에 한 번에 본다
+  if (!(await confirmDialog(clearLogsFinalDialog()))) return;
+  // 창이 열린 동안 다른 데이터 작업이 시작됐으면 지우지 않는다 — 그 카드 결과 줄에 까닭(refuseWhileBusy)
+  if (refuseWhileBusy(button, "sql-reset")) return;
   busy = true;
   setBusy(button, true);
   say("sql-reset", t("대화 기록을 지우는 중…"));
@@ -419,13 +448,49 @@ async function onClearLogs() {
   }
 }
 
+/** [대화 기록 모두 지우기] 첫 창 — 지워지는 것·남는 것(서버 동작 그대로 — Core/db/sql.delete_all_logs), 지우기 전 백업 줄. */
+function clearLogsDialog() {
+  return {
+    title: t("대화 기록을 모두 지울까요?"),
+    items: [t("지워지는 것: 모든 대화 기록과 대화 목록, 대화에서 뽑아낸 기억"),
+            t("남는 것: 직접 적거나 고친 기억과 '직접 남기는 기억' 글, 서버 설정"),
+            backupItem()],
+    confirm: t("계속하기"),
+    danger: true,
+  };
+}
+
+/** [대화 기록 모두 지우기] 마지막 창 — 되돌릴 수 있는지(자동 백업). */
+function clearLogsFinalDialog() {
+  return { title: t("정말 지울까요?"), items: [undoLine()], confirm: t("모두 지우기"), danger: true };
+}
+
+/** [서버 설정 처음으로] 첫 창 — 처음으로 돌아가는 것·남는 것, 지우기 전 백업 줄, 새로 읽기라 사라지는 적용하지 않은 설정 변경. */
+function resetSettingsDialog() {
+  return {
+    title: t("서버 설정을 처음으로 되돌릴까요?"),
+    items: [t("처음으로 돌아가는 것: 고른 대화 모델·목소리 설정·캐릭터 이름과 컨셉을 포함한 서버 설정 전부"),
+            t("남는 것: 대화 기록·기억·외부 서비스 API 키"),
+            backupItem(), dirtyLossNote()],
+    confirm: t("계속하기"),
+    danger: true,
+  };
+}
+
+/** [서버 설정 처음으로] 마지막 창 — 되돌릴 수 있는지(자동 백업). */
+function resetSettingsFinalDialog() {
+  return { title: t("정말 처음으로 되돌릴까요?"), items: [undoLine()], confirm: t("처음으로 되돌리기"), danger: true };
+}
+
 /** [서버 설정 처음으로] — 확인 창 두 번 뒤 POST /api/db/reset-settings(대화·기억은 남는다). 성공하면 페이지를 새로 읽는다(D6). */
 async function onResetSettings() {
   const button = document.getElementById("sql-reset-settings");
   if (refuseWhileBusy(button, "sql-reset")) return;
-  if (!window.confirm(t("서버 설정을 처음 값으로 되돌립니다 — 고른 대화 모델·목소리 설정·캐릭터 이름과 컨셉도 처음으로 돌아갑니다. 대화 기록·기억·외부 서비스 API 키는 남습니다.") + "\n"
-                      + backupLine() + dirtyLossNote() + t("계속할까요?"))) return;
-  if (!window.confirm(t("정말 처음으로 되돌립니다. 되돌릴 수 없습니다.") + "\n" + t("마지막 확인입니다."))) return;
+  if (!(await confirmDialog(resetSettingsDialog()))) return;
+  // 창이 열린 동안 바뀌는 것은 다음 창 뒤에 한 번에 본다
+  if (!(await confirmDialog(resetSettingsFinalDialog()))) return;
+  // 창이 열린 동안 다른 데이터 작업이 시작됐으면 처음으로 되돌리지 않는다 — 그 카드 결과 줄에 까닭(refuseWhileBusy)
+  if (refuseWhileBusy(button, "sql-reset")) return;
   busy = true;
   setBusy(button, true);
   say("sql-reset", t("서버 설정을 처음으로 되돌리는 중…"));

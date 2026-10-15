@@ -1056,8 +1056,8 @@
       "ctx": ""
     },
     {
-      "ko": "logs 행(pk={0})을 삭제합니다.",
-      "en": "This deletes the logs row (pk={0}).",
+      "ko": "logs 표에서 {0}번 행(대화 한 줄)을 지웁니다.",
+      "en": "Row {0} of the logs table (one chat line) is deleted.",
       "ctx": ""
     },
     {
@@ -1716,11 +1716,6 @@
       "ctx": ""
     },
     {
-      "ko": "계속할까요?",
-      "en": "Continue?",
-      "ctx": ""
-    },
-    {
       "ko": "고급",
       "en": "Advanced",
       "ctx": ""
@@ -1766,13 +1761,13 @@
       "ctx": ""
     },
     {
-      "ko": "고른 백업 파일로 지금 데이터(대화·기억·설정)를 바꿉니다.",
-      "en": "Your current data (conversations, memories and settings) will be replaced with the chosen backup file.",
+      "ko": "고른 파일:",
+      "en": "Chosen file:",
       "ctx": ""
     },
     {
-      "ko": "고른 파일: {0}",
-      "en": "Chosen file: {0}",
+      "ko": "고른 행을 지울까요?",
+      "en": "Delete the chosen row?",
       "ctx": ""
     },
     {
@@ -2316,6 +2311,11 @@
       "ctx": ""
     },
     {
+      "ko": "남는 것: 대화 기록·기억·외부 서비스 API 키",
+      "en": "Kept: chat history, memories and external service API keys",
+      "ctx": ""
+    },
+    {
       "ko": "남는 것: 대화에서 뽑아낸 기억과 '직접 남기는 기억' 글",
       "en": "Kept: the memories taken from chats and your 'Notes to remember' text",
       "ctx": ""
@@ -2323,6 +2323,11 @@
     {
       "ko": "남는 것: 직접 적거나 고친 기억과 '직접 남기는 기억' 글",
       "en": "Kept: the memories you wrote or edited and your 'Notes to remember' text",
+      "ctx": ""
+    },
+    {
+      "ko": "남는 것: 직접 적거나 고친 기억과 '직접 남기는 기억' 글, 서버 설정",
+      "en": "Kept: the memories you wrote or edited, your 'Notes to remember' text and the server settings",
       "ctx": ""
     },
     {
@@ -2701,8 +2706,8 @@
       "ctx": ""
     },
     {
-      "ko": "대화 기록과 대화 목록을 모두 지우고, 대화에서 뽑아낸 기억도 함께 지웁니다. 직접 적은 기억은 남습니다.",
-      "en": "This deletes all chat history and the conversation list, together with the memories taken from your chats. Memories you wrote stay.",
+      "ko": "대화 기록을 모두 지울까요?",
+      "en": "Delete all chat history?",
       "ctx": ""
     },
     {
@@ -3146,6 +3151,11 @@
       "ctx": ""
     },
     {
+      "ko": "되돌리기",
+      "en": "Restore",
+      "ctx": ""
+    },
+    {
       "ko": "되돌리기 전 데이터는 data/{0}에 따로 저장했습니다.",
       "en": "The data from before the restore was saved separately as data/{0}.",
       "ctx": ""
@@ -3178,6 +3188,11 @@
     {
       "ko": "되돌릴 수 없습니다 — 다시 쓰려면 [합친 모델 만들기]로 다시 만들어야 하고, 27B 모델 기준 10분 안팎 걸립니다.",
       "en": "This can't be undone - to use it again you have to build it again with [Build merged model], which takes about 10 minutes for a 27B model.",
+      "ctx": ""
+    },
+    {
+      "ko": "되돌릴 수 없습니다 — 마지막 확인입니다.",
+      "en": "This can't be undone - this is the last check.",
       "ctx": ""
     },
     {
@@ -3308,11 +3323,6 @@
     {
       "ko": "마지막 적용 기록",
       "en": "Last applied update",
-      "ctx": ""
-    },
-    {
-      "ko": "마지막 확인입니다.",
-      "en": "This is the final confirmation.",
       "ctx": ""
     },
     {
@@ -3641,6 +3651,21 @@
       "ctx": ""
     },
     {
+      "ko": "묻는 사이 업데이트 상태가 바뀌어 시작하지 않았습니다 — 지금 상태를 확인한 뒤 다시 누르세요",
+      "en": "The update state changed while asking, so nothing was started - check the current state and click again",
+      "ctx": ""
+    },
+    {
+      "ko": "묻는 사이 표가 바뀌어 저장하지 않았습니다 — 칸을 다시 골라 고치세요",
+      "en": "The table changed while asking, so nothing was saved - pick the cell again and edit it",
+      "ctx": ""
+    },
+    {
+      "ko": "묻는 사이 표가 바뀌어 지우지 않았습니다 — 행을 다시 고르세요",
+      "en": "The table changed while asking, so nothing was deleted - pick the row again",
+      "ctx": ""
+    },
+    {
       "ko": "묻는 사이 합친 모델 상태가 바뀌어 지우지 않았습니다 — 줄을 확인한 뒤 다시 누르세요",
       "en": "The merged model changed while asking, so nothing was deleted - check its line and click again",
       "ctx": ""
@@ -3673,6 +3698,11 @@
     {
       "ko": "미리보기를 본 뒤에는 바로 저장하세요. 그 사이 새 로그 줄이 더 들어갈 수 있고, 그 줄도 같은 규칙으로 가려집니다.",
       "en": "Save right after viewing the preview. New log lines may be added in between, and they are masked by the same rules.",
+      "ctx": ""
+    },
+    {
+      "ko": "바꾸기 전에 지금 데이터를 서버 폴더의 data 안에 따로 저장하므로, 그 파일로 다시 되돌릴 수 있습니다.",
+      "en": "The current data is saved separately in the server folder's data first, so you can restore it from that file again.",
       "ctx": ""
     },
     {
@@ -3718,6 +3748,11 @@
     {
       "ko": "받기 취소",
       "en": "Cancel download",
+      "ctx": ""
+    },
+    {
+      "ko": "받는 동안에는 '업데이트하는 중' 카드의 [취소]로 멈출 수 있습니다.",
+      "en": "While it downloads you can stop it with [Cancel] on the 'Updating' card.",
       "ctx": ""
     },
     {
@@ -3853,6 +3888,11 @@
     {
       "ko": "백업에서 되돌리기",
       "en": "Restore from backup",
+      "ctx": ""
+    },
+    {
+      "ko": "백업에서 되돌릴까요?",
+      "en": "Restore from the backup?",
       "ctx": ""
     },
     {
@@ -4501,11 +4541,6 @@
       "ctx": ""
     },
     {
-      "ko": "서버 설정을 처음 값으로 되돌립니다 — 고른 대화 모델·목소리 설정·캐릭터 이름과 컨셉도 처음으로 돌아갑니다. 대화 기록·기억·외부 서비스 API 키는 남습니다.",
-      "en": "This returns the server settings to their starting values - the chosen chat model, voice settings and the character name and concept go back too. Chat history, memories and external service API keys stay.",
-      "ctx": ""
-    },
-    {
       "ko": "서버 설정을 처음으로 되돌렸습니다.",
       "en": "Server settings were reset.",
       "ctx": ""
@@ -4518,6 +4553,11 @@
     {
       "ko": "서버 설정을 처음으로 되돌리지 못했습니다 — 잠시 뒤 다시 시도하세요",
       "en": "Couldn't reset the server settings - please try again in a moment",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 설정을 처음으로 되돌릴까요?",
+      "en": "Reset the server settings?",
       "ctx": ""
     },
     {
@@ -5836,6 +5876,11 @@
       "ctx": ""
     },
     {
+      "ko": "이 칸을 저장할까요?",
+      "en": "Save this cell?",
+      "ctx": ""
+    },
+    {
       "ko": "이 컴퓨터",
       "en": "this computer",
       "ctx": ""
@@ -6131,6 +6176,11 @@
       "ctx": ""
     },
     {
+      "ko": "자동 백업이 켜져 있어 그 전 데이터가 백업으로 남습니다 — 필요하면 [백업에서 되돌리기]로 되돌릴 수 있습니다.",
+      "en": "Automatic backup is on, so the data from before is kept in a backup - if needed you can bring it back with [Restore from backup].",
+      "ctx": ""
+    },
+    {
       "ko": "자동 시작 설정을 읽지 못했습니다: {0}",
       "en": "Could not read the auto-start settings: {0}",
       "ctx": ""
@@ -6401,11 +6451,6 @@
       "ctx": ""
     },
     {
-      "ko": "적용하지 않은 설정 변경도 사라집니다.",
-      "en": "Unapplied settings changes will also be lost.",
-      "ctx": ""
-    },
-    {
       "ko": "적용하지 않은 설정 변경은 사라집니다 — 남기려면 먼저 [설정 적용]을 누르세요.",
       "en": "Unapplied settings changes will be lost - press [Apply settings] first to keep them.",
       "ctx": ""
@@ -6501,13 +6546,8 @@
       "ctx": ""
     },
     {
-      "ko": "정말 지웁니다. 되돌릴 수 없습니다.",
-      "en": "This really deletes it. It can't be undone.",
-      "ctx": ""
-    },
-    {
-      "ko": "정말 처음으로 되돌립니다. 되돌릴 수 없습니다.",
-      "en": "This really resets the settings. It can't be undone.",
+      "ko": "정말 처음으로 되돌릴까요?",
+      "en": "Really reset?",
       "ctx": ""
     },
     {
@@ -6691,8 +6731,8 @@
       "ctx": ""
     },
     {
-      "ko": "지금 데이터는 바꾸기 전에 서버 폴더의 data 안에 따로 저장합니다.",
-      "en": "Before replacing it, your current data is saved separately inside the data folder of the server folder.",
+      "ko": "지금 데이터(대화·기억·설정)를 고른 백업 파일의 내용으로 바꿉니다.",
+      "en": "The current data (chats, memories and settings) is replaced with the chosen backup file.",
       "ctx": ""
     },
     {
@@ -6728,6 +6768,11 @@
     {
       "ko": "지금 업데이트",
       "en": "Update now",
+      "ctx": ""
+    },
+    {
+      "ko": "지금 업데이트할까요?",
+      "en": "Update now?",
       "ctx": ""
     },
     {
@@ -6803,6 +6848,11 @@
     {
       "ko": "지울 파일이 없습니다",
       "en": "Nothing to delete",
+      "ctx": ""
+    },
+    {
+      "ko": "지워지는 것: 모든 대화 기록과 대화 목록, 대화에서 뽑아낸 기억",
+      "en": "Deleted: all chat history and conversations, and the memories taken from chats",
       "ctx": ""
     },
     {
@@ -7073,6 +7123,16 @@
     {
       "ko": "처음 쓸 때 필요한 준비입니다. 위에서부터 차례로 마치세요.",
       "en": "What you need before the first use. Work through it from the top.",
+      "ctx": ""
+    },
+    {
+      "ko": "처음으로 돌아가는 것: 고른 대화 모델·목소리 설정·캐릭터 이름과 컨셉을 포함한 서버 설정 전부",
+      "en": "Reset: every server setting, including the chosen chat model, the voice settings and the character name and concept",
+      "ctx": ""
+    },
+    {
+      "ko": "처음으로 되돌리기",
+      "en": "Reset",
       "ctx": ""
     },
     {

@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/update.js
 // 업데이트 탭(스펙 2026-10-13 control-panel-ui §4-8) — '서버 업데이트' 카드: 지금 버전 · 최신 버전(확인 결과 한 줄) · [새 버전 확인] ·
-// [지금 업데이트](확인 창 → 받기 → 받은 파일 확인 → 적용기 → 다시 시작) · '바뀐 점 보기 ↗' · 결과 줄 · 안내 한 줄. '업데이트하는 중' 카드는
+// [지금 업데이트](패널 안 확인 창 → 받기 → 받은 파일 확인 → 적용기 → 다시 시작) · '바뀐 점 보기 ↗' · 결과 줄 · 안내 한 줄. '업데이트하는 중' 카드는
 // 업데이트하는 동안에만 보인다(진행 막대·받은 양·단계 한 줄·[취소]). 고급(data-level="advanced"): '마지막 적용 기록'(결과 한 줄 + [기록 보기] —
 // 적용기 기록 원문).
 //   · 상태는 /api/state.update + ws update_status, 진행은 download_progress(key=ServerUpdate)(다운로드 탭과 같은 계약).
@@ -27,6 +27,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { isBusy, setBusy } from "../busy.js";
+import { confirmDialog } from "../dialog.js";
 import { fillMore, moreHtml } from "../details.js";
 import * as dirty from "../dirty.js";
 import { on } from "../ws.js";
@@ -349,24 +350,31 @@ async function onCheck() {
   }
 }
 
-/** [지금 업데이트] 확인 창 문구 — 새 버전·용량, 받은 뒤 서버가 멈추고 패널이 다시 뜬다는 예고, 대화 끊김·미적용 변경 경고. */
-function applyConfirmText() {
+/** [지금 업데이트] 창 — 새 버전·용량, 받은 뒤 서버가 멈추고 패널이 다시 뜬다는 예고, 대화 끊김·미적용 변경, 받는 동안 멈추는 길([취소]). */
+function applyDialog() {
   const s = lastStatus || {};
-  const lines = [
-    t("새 버전: {0}", disp(s.latest) + (s.size_bytes ? ` (${humanBytes(s.size_bytes)})` : "")),
-    t("받은 뒤 서버를 멈추고 새 버전을 적용한 다음 관리 패널을 다시 시작합니다."),
-  ];
-  if (serverRunning) lines.push(t("진행 중인 대화·음성은 끊깁니다."));
-  if (dirty.isDirty()) lines.push(t("적용하지 않은 설정 변경은 사라집니다 — 남기려면 먼저 [설정 적용]을 누르세요."));
-  lines.push(t("계속할까요?"));
-  return lines.join("\n");
+  return {
+    title: t("지금 업데이트할까요?"),
+    items: [t("새 버전: {0}", disp(s.latest) + (s.size_bytes ? ` (${humanBytes(s.size_bytes)})` : "")),
+            t("받은 뒤 서버를 멈추고 새 버전을 적용한 다음 관리 패널을 다시 시작합니다."),
+            serverRunning && t("진행 중인 대화·음성은 끊깁니다."),
+            dirty.isDirty() && t("적용하지 않은 설정 변경은 사라집니다 — 남기려면 먼저 [설정 적용]을 누르세요."),
+            t("받는 동안에는 '업데이트하는 중' 카드의 [취소]로 멈출 수 있습니다.")],
+    confirm: t("지금 업데이트"),
+  };
 }
 
-/** [지금 업데이트] — 확인 창 뒤 POST /api/update/apply(받기 시작). 이후 진행은 ws가 잇는다(보고서 U11). 거절(409)은 서버의 쉬운 사유. */
+/** [지금 업데이트] — 창으로 물은 뒤 POST /api/update/apply(받기 시작). 이후 진행은 ws가 잇는다(보고서 U11). 거절(409)은 서버의 쉬운 사유.
+ *  창이 열린 동안 업데이트 상태가 바뀌어(다른 창이 시작했거나 새 버전 정보가 바뀜 — [지금 업데이트]가 꺼진다) 더는 맞지 않으면 시작하지 않는다. */
 async function onApply() {
   const btn = document.getElementById("upd-apply");
   if (isBusy(btn) || btn.disabled) return;
-  if (!window.confirm(applyConfirmText())) return;
+  if (!(await confirmDialog(applyDialog()))) return;
+  // 창이 열린 동안 업데이트 상태가 바뀌었으면(ws update_status — 버튼이 꺼지거나 바쁨) 시작하지 않는다
+  if (isBusy(btn) || btn.disabled) {
+    say(t("묻는 사이 업데이트 상태가 바뀌어 시작하지 않았습니다 — 지금 상태를 확인한 뒤 다시 누르세요"), "log-warning");
+    return;
+  }
   setBusy(btn, true);
   try {
     await api.post("/api/update/apply");
