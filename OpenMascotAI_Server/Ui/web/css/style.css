@@ -887,3 +887,13 @@ input[type="text"].bad { border-color: var(--err); }
 /* TTS 탭 미리 듣기·말 속도(ttsfilter/preview.js, F18·F24) */
 .tf-preview-row audio { height: 32px; max-width: 320px; }
 #tf-speed { width: 200px; accent-color: var(--accent); }
+
+/* ── 탭별 기본 화면 5a(대화 모델·목소리·듣기, 스펙 2026-10-13 control-panel-ui §4) ─────────────────────────── */
+/* 대화 모델 카드의 그래픽카드 메모리 예상(tabs/llm/estimate.js) — 제목 칸 + 카드별 줄, 아래에 부품 합계·서버 비고 */
+.est { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+.est-head { align-items: baseline; flex-wrap: nowrap; }
+.est-title { flex: 0 0 auto; color: var(--muted); }
+.est-lines > div + div { margin-top: 2px; }
+.est-sub { margin-top: 4px; font-size: 12px; }
+.est-sub:empty { display: none; }
+.est-ok { color: var(--ok); }

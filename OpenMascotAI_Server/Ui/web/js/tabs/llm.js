@@ -22,7 +22,8 @@
 //     화면 전환(setProviderMode)은 맨 위 '어디서 대화를 처리할까요?' 카드(llm/provider_mode.js — 2단계에서 모니터링에서 옮김)의
 //     전환 요청(main.js)·설정 로드가 부르고, 저장은 main.js의 적용 흐름. 그 카드에 저사양·원래대로 묶음도 있다(폼이 API일 때).
 //     모델 ID가 빈 첫 API 전환은 main.js가 저장하지 않고 화면만 바꾼 뒤 안내 카드를 켠다(apiModelId·showApiSetupNote, 보고서 U6).
-//   · 예상 VRAM(스펙 2026-09-10 4차 §3-4) — GPU 카드 슬롯마다 "예상 N / M GB (LLM · TTS · 감정 · ASR)" 줄.
+//   · 예상 VRAM(스펙 2026-09-10 4차 §3-4) — 기본 화면 '대화 모델' 카드에 쉬운 말 묶음(llm/estimate.js — "예상 N / M GB — 여유 있음"·
+//     부품별 쉬운 이름·"대략적인 값", 스펙 2026-10-13 control-panel-ui §4-1), 고급 '그래픽카드 세부' 카드 슬롯마다 카드별 줄(llm/gpu.js).
 //     main.js가 setConfigCollector(collectAll)로 주입한 전체 폼 수집 함수로 POST /api/llm/vram-estimate를
 //     0.5초 디바운스 조회한다(다른 탭의 TTS·ASR 값도 계산에 들어간다). 트리거 = 이 탭의 input/change·
 //     탭 표시(oma:tab-shown)·저사양 프리셋 적용(oma:apply-low-vram-preset)·원래대로 적용(oma:apply-vram-restore)·
@@ -46,13 +47,14 @@ import { notify } from "../notice.js";
 import { ESSENTIAL_NAMES } from "../essentials.js";
 import { problemOf, rawOf, renderReason, revealField, sameValue } from "../num_field.js";
 import { settingAttrs } from "../levels.js";
+import * as estimate from "./llm/estimate.js";
 import * as gpu from "./llm/gpu.js";
 import * as modelSelect from "./llm/model_select.js";
 import * as apiView from "./llm/api_view.js";
 import * as modeCard from "./llm/provider_mode.js";
 import * as webSearch from "./llm/web_search.js";
 import { appendLog } from "./logs.js";
-import { t, tErr, tMeta, tMsg } from "../i18n.js";
+import { t, tErr, tMsg } from "../i18n.js";
 
 // 숫자 입력 — 범위는 API 화면(api_view.js)·서버 검증(config_service.NUMBER_RULES)과 같다(보고서 U7, 정적 테스트가 대조한다).
 // def(빈 칸이 쓰는 값)는 DB 기본값(sql_schema serverSettings DEFAULT)과 같다 — 새 설치의 첫 [설정 적용]이 그 값을 저장한다.
@@ -114,7 +116,8 @@ function scheduleEstimate() {
   estimateTimer = setTimeout(refreshEstimate, ESTIMATE_DEBOUNCE_MS);
 }
 
-/** POST /api/llm/vram-estimate를 불러 GPU 카드의 예상 줄과 비고를 갱신한다. 늦게 온 옛 응답은 버린다. */
+/** POST /api/llm/vram-estimate를 불러 '대화 모델' 카드의 쉬운 예상 묶음(llm/estimate.js)과 고급 카드의 카드별 줄(llm/gpu.js)을
+ *  갱신한다. 늦게 온 옛 응답은 버린다. 조회 자체가 실패하면 카드별 줄은 비우고 쉬운 묶음은 실패 한 줄('▸ 자세히'에 사유). */
 async function refreshEstimate() {
   if (!collectAllConfig) return;
   const seq = ++estimateSeq;
@@ -124,21 +127,12 @@ async function refreshEstimate() {
   } catch (err) {
     if (seq !== estimateSeq) return;
     gpu.renderEstimate(null);        // 조회 실패 — 줄을 비운다(추정은 곁가지, 카드를 깨지 않는다)
-    setEstimateNotes([t("예상 VRAM 조회 실패: {0}", tErr(err))]);     // 이미 번역된 문장
+    estimate.renderError(err);
     return;
   }
   if (seq !== estimateSeq) return;   // 더 새 요청이 나갔다 — 늦게 온 응답은 버린다
   gpu.renderEstimate(data);
-  // 서버 notes는 한국어 문장, notes_i18n은 같은 순서의 {tpl, args}(값이 끼는 문장도 번역) — 없으면 원문으로 번역
-  const notes = (data && data.notes) || [];
-  const metas = (data && data.notes_i18n) || [];
-  setEstimateNotes(notes.map((n, i) => (metas[i] ? tMeta(metas[i]) : t(n))));
-}
-
-/** 예상 VRAM 비고 줄(#llm-gpu-est-notes)에 문장들을 가운뎃점으로 이어 넣는다. */
-function setEstimateNotes(texts) {
-  const el = document.getElementById("llm-gpu-est-notes");
-  if (el) el.textContent = texts.join(" · ");
+  estimate.render(data);
 }
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
@@ -155,6 +149,7 @@ export function init(state) {
     <div class="card" id="llm-model-card">
       <h3>${t("대화 모델")}</h3>
       ${modelSelect.html()}
+      ${estimate.html()}
       <div class="card-note">${t("직접 받은 모델은 [모델 폴더 열기]로 연 폴더에 모델마다 폴더 하나씩 넣으세요. 캐릭터 말투(LoRA)는 캐릭터의 말버릇을 입히는 파일입니다 — 없음이면 모델의 원래 말투로 대화합니다.")}</div>
     </div>
 
@@ -199,9 +194,6 @@ export function init(state) {
         <span id="llm-backend-note" class="muted"></span>
       </div>
       <div id="llm-gpu-slots" ${settingAttrs("GPU_INDEX", "GPU_SPLIT")}></div>
-      <div id="llm-gpu-est-notes" class="muted"></div>
-      <div class="muted">${t("가중치+KV 캐시 기준 근사치입니다. 드라이버·다른 프로그램 사용분은 포함되지 않습니다.")}</div>
-      <div id="llm-gpu-igpu-note" class="num-reason warn" hidden></div>
       <div class="row">
         <div class="field" ${settingAttrs("SPLIT_MODE")} title="${t("텐서 병렬(실험)은 CUDA + GPU 2장 이상에서만. 가중치와 KV 캐시를 카드들에 나눠 동시에 계산합니다. llama.cpp의 실험 기능이라 서버가 뜨지 않으면 레이어 분할로 두세요.")}">
           <label for="llm-split-mode">${t("다중 GPU 분할 방식")}</label>

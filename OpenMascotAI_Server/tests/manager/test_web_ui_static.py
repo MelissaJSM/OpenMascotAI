@@ -503,10 +503,11 @@ def test_phase4_concept_api_mode_ui_contract():
 
 
 def test_phase4_vram_estimate_ui_contracts():
-    """4차 §3-4: LLM 탭 GPU 카드 예상 VRAM — 슬롯별 줄·디바운스 조회·순번 가드·경고 클래스·근사치 안내."""
+    """4차 §3-4: 대화 모델 탭 예상 VRAM — 슬롯별 줄(고급 '그래픽카드 세부')·디바운스 조회·순번 가드·경고 클래스. 기본 화면의 쉬운 말
+    묶음·근사치 안내는 test_llm_estimate_speaks_plainly."""
     gpu = _read("tabs/llm/gpu.js")
     assert 'id="llm-gpu-est-${i}"' in gpu and "export function renderEstimate" in gpu
-    assert "gpu-est-warn" in gpu and "gpu-est-over" in gpu and "KV 미상" in gpu
+    assert "gpu-est-warn" in gpu and "gpu-est-over" in gpu
     # GPU 이름·서버 문구가 줄에 들어간다 — renderEstimate 본문에서 innerHTML 금지(textContent만)
     start = gpu.index("export function renderEstimate")
     nxt = [i for i in (gpu.find("\nexport function", start + 1), gpu.find("\nfunction ", start + 1)) if i > 0]
@@ -523,7 +524,6 @@ def test_phase4_vram_estimate_ui_contracts():
     on_change = on_change[:on_change.index("scheduleEstimate();")]
     assert 'e.target.id === "api-key"' in on_change and 'e.target.name === "llm-web"' in on_change, \
         "웹 검색 사용 라디오(llm/web_search.js)도 그래픽카드 메모리와 무관 — 바꿔도 예상 VRAM을 다시 묻지 않는다"
-    assert "가중치+KV 캐시 기준 근사치입니다" in llm
     # 모델 목록 도착 뒤 재조회 — 합성 change(untrusted라 dirty.js는 무시, #tab-llm 리스너만 받는다)
     assert 'new Event("change", { bubbles: true })' in _read("tabs/llm/model_select.js")
     main = _read("main.js")
@@ -1506,7 +1506,7 @@ def test_integrated_gpu_is_unchecked_on_first_install_only():
     assert "isFirstInstall()" in skip and "gpu.integrated" in skip and "!g.integrated" in skip
     assert "skipIntegratedByDefault(gpu)" in _fn_body(gpu, "function initialSelection(")
     assert "isFirstInstall()" in _fn_body(gpu, "export function applyGpuConfig(")
-    assert "g.integrated" in _fn_body(gpu, "function renderIntegratedNote(") and 'id="llm-gpu-igpu-note"' in _read("tabs/llm.js")
+    assert "g.integrated" in _fn_body(gpu, "function renderIntegratedNote(") and 'id="llm-gpu-igpu-note"' in _read("tabs/llm/estimate.js")
     for rel in ("tabs/llm/gpu.js", "tabs/ttsfilter/aux_gpu.js", "tabs/asr.js"):
         assert "gpuLabel(info)" in _read(rel), f"{rel}: GPU 이름은 gpuLabel로((내장) 표시)"
 
@@ -2859,3 +2859,55 @@ def test_setting_markers_come_from_levels():
                 "GPU_SPLIT", "SPLIT_MODE", "LLM_TEMPERATURE", "LLM_TOP_K", "LLM_TOP_P", "LLM_MIN_P", "LLM_REPETITION_PENALTY",
                 "LLM_PRESENCE_PENALTY", "LLM_FREQUENCY_PENALTY", "LOCATION", "LORA_PATH"):
         assert key in llm_keys, f"대화 모델 탭 이 컴퓨터 화면: {key} 칸에 설정 키 표시가 없다"
+
+
+def test_llm_estimate_speaks_plainly():
+    """그래픽카드 메모리 예상(스펙 2026-10-13 control-panel-ui §4-1) — 기본 화면 '대화 모델' 카드에 쉬운 말 묶음(tabs/llm/estimate.js):
+    메모리를 쓰는 카드마다 "예상 a / b GB — 여유 있음 / 부족할 수 있음 / 켜지지 않을 가능성이 높음"(여럿이면 카드 이름 — data-user-text),
+    부품 쉬운 이름 합계와 "대략적인 값" 한 문장, 서버 비고(3b의 쉬운 문장)는 그대로, 계산 실패 원문(tech)·요청 실패 사유는 '▸ 자세히'.
+    고급 카드의 슬롯별 줄도 같은 이름표를 쓰고, 예전 'LLM · TTS · 감정 · ASR'·'(KV 미상)'·'⚠ 기동 실패 가능성 높음'은 없앤다."""
+    est = _read("tabs/llm/estimate.js")
+    names = re.search(r"export const PART_NAMES = \{([\s\S]*?)\n\};", est).group(1)
+    assert dict(re.findall(r'(\w+): "([^"]+)"', names)) == {"llm": "대화 모델", "tts": "목소리", "emotion": "감정 분석", "asr": "음성 인식"}
+    words = re.search(r"export const LEVEL_WORDS = \{([\s\S]*?)\n\};", est).group(1)
+    assert dict(re.findall(r'(\w+): "([^"]+)"', words)) == {"ok": "여유 있음", "warn": "부족할 수 있음", "over": "켜지지 않을 가능성이 높음"}
+    for needle in ('id="llm-est"', 'id="llm-est-lines"', 'id="llm-est-parts"', 'id="llm-est-notes"', 'id="llm-gpu-igpu-note"',
+                   'moreHtml("llm-est-more")', 't("그래픽카드 메모리")'):
+        assert needle in _fn_body(est, "export function html("), f"estimate.js html(): {needle} 누락"
+    render = _fn_body(est, "export function render(")
+    for needle in ('t("예상 {0} / {1}GB"', "Number(r.total_mb) > 0", 'rows.length > 1 ? String(row.gpu_name || "") : ""',
+                   't("대략적인 값이며 다른 프로그램이 쓰는 메모리는 빠져 있습니다.")', "tMeta(metas[i])", 'tMsg(data, "tech")',
+                   't("그래픽카드를 찾지 못해 예상할 수 없습니다")', 't("아직 그래픽카드 메모리를 쓰는 부품이 없습니다")'):
+        assert needle in render, f"estimate.js render(): {needle} 누락"
+    assert "tErr(err)" in _fn_body(est, "export function renderError(")
+    assert 't("예상을 계산하지 못했습니다")' in _fn_body(est, "function renderFailure(") and 'fillMore("llm-est-more"' in est
+    assert "who.dataset.userText" in _fn_body(est, "function addLine("), "그래픽카드 이름은 사용자 데이터"
+    assert not re.search(r"innerHTML|insertAdjacentHTML|outerHTML", est), "서버 문구·카드 이름은 textContent로만"
+    llm = _read("tabs/llm.js")
+    model = llm[llm.index('id="llm-model-card"'):llm.index('id="llm-perf"')]
+    assert "estimate.html()" in model, "예상 묶음은 기본 화면 '대화 모델' 카드에"
+    refresh = _fn_body(llm, "async function refreshEstimate(")
+    assert "estimate.render(data)" in refresh and "estimate.renderError(err)" in refresh
+    for gone in ("llm-gpu-est-notes", "function setEstimateNotes(", "가중치+KV", "예상 VRAM 조회 실패"):
+        assert gone not in llm, f"llm.js에 {gone} 잔존"
+    gpu = _read("tabs/llm/gpu.js")
+    assert 'import { LEVEL_WORDS, PART_KEYS, PART_NAMES, gb } from "./estimate.js";' in gpu
+    assert "t(LEVEL_WORDS[level])" in _fn_body(gpu, "export function renderEstimate(")
+    for gone in ("EST_LABELS", "KV 미상", "기동 실패 가능성", "부족 예상", "[API]"):
+        assert gone not in gpu, f"gpu.js에 {gone} 잔존 — 쉬운 이름표(estimate.js)로"
+    css = _read_css("style.css")
+    for needle in (".est {", ".est-sub:empty", ".est-ok"):
+        assert needle in css, f"style.css: {needle} 누락"
+
+
+def test_llm_model_select_prompts_when_nothing_is_chosen():
+    """대화 모델을 아직 고르지 않았으면(새 설치·저장된 폴더가 사라짐) 빈 칸 대신 "대화 모델을 고르세요" 안내 항목이 보인다 — 펼친 목록에는
+    숨기고(hidden) 고를 수 없다(disabled). 값은 ""라 collect()의 폴백(마지막 저장 선택) 규칙은 그대로다."""
+    sel = _read("tabs/llm/model_select.js")
+    assert 'const PICK_TEXT = "대화 모델을 고르세요"' in sel
+    render = _fn_body(sel, "function renderModelOptions(")
+    for needle in ('new Option(t(PICK_TEXT), "")', "pick.disabled = true;", "pick.hidden = true;"):
+        assert needle in render, f"renderModelOptions: {needle} 누락"
+    assert render.index("pick.hidden = true;") < render.index("for (const e of entries)"), "안내 항목이 맨 앞"
+    assert 'else if (!sel.disabled) sel.value = "";' in _fn_body(sel, "function selectFolder(")
+    assert "sel.selectedIndex = -1" not in sel

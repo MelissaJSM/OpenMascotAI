@@ -1,12 +1,13 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/llm/gpu.js
-// LLM 탭 — GPU 슬롯 렌더·틱 갱신·설정 수집 (tabs/llm.js에서 분리).
+// 대화 모델 탭 고급 '그래픽카드 세부' 카드 — GPU 슬롯 렌더·틱 갱신·설정 수집 (tabs/llm.js에서 분리).
 // 슬롯 상태(gpuList/gpuError)는 이 모듈이 소유하고, llm.js는
 // initGpuState(state)로 초기 스냅샷만 넘긴 뒤 공개 함수로만 접근한다.
 // 선택이 바뀌면 onSelectionChanged로 등록한 콜백을 부른다 — llm.js가 백엔드·분할
 // 드롭다운의 활성 상태를 다시 계산한다(스펙 2026-09-07 §5-2).
 // GPU 목록 서명(gpu_id·이름·용량)이 바뀌면 onListChanged 콜백을 부른다 — llm.js가 예상 VRAM을
-// 다시 조회한다(스펙 2026-09-10 4차 §3-4). 슬롯별 예상 VRAM 줄(renderEstimate)도 이 모듈이 그린다.
+// 다시 조회한다(스펙 2026-09-10 4차 §3-4). 슬롯별 예상 VRAM 줄(renderEstimate)도 이 모듈이 그린다 — 부품 이름·수준 낱말은
+// 기본 화면 예상 묶음(llm/estimate.js)과 같은 쉬운 말이다.
 //
 // 슬롯 개수는 실제 GPU 수를 따른다(스펙 2026-09-11) — 옛 .ui 위젯 5세트 상한은 없다.
 //   · 행 = gpuList 순번(슬롯 i ↔ gpuList[i]), 컨테이너 #llm-gpu-slots를 renderGpuSlots가 채운다
@@ -14,14 +15,17 @@
 //     (selectionMemory) — 조회가 한 틱 비었다가 돌아와도 사용자의 선택이 리셋되지 않는다
 //   · 목록이 비면 자리표시 1행("No GPU" / "GPU 감지 실패")만 남긴다
 //   · 내장 그래픽(integrated, 조사 A8 #9) — 이름 뒤 "(내장)". 저장된 GPU 구성이 없는 첫 설치에서 외장 GPU가 함께 있으면
-//     내장은 기본 체크를 끈다(모델이 내장 쪽으로 절반씩 나뉘지 않게). 내장만 있으면 카드에 API 모드 안내 한 줄
-// EN: GPU slot rows for the LLM tab — owns the gpu list state, re-renders rows on list-signature change, keeps
-//     selection by gpu_id, collects GPU_INDEX/GPU_SPLIT/GPU_DEVICES and draws the per-slot VRAM estimate. On a first
-//     install (no saved GPU layout) integrated GPUs start unchecked when a discrete one exists. Driven by llm.js.
+//     내장은 기본 체크를 끈다(모델이 내장 쪽으로 절반씩 나뉘지 않게). 내장만 있으면 기본 화면 예상 묶음에 외부 서비스 권유 한 줄
+//     (#llm-gpu-igpu-note — 자리는 llm/estimate.js)
+// EN: GPU slot rows for the chat-model tab's advanced graphics-card card — owns the gpu list state, re-renders rows on
+//     list-signature change, keeps selection by gpu_id, collects GPU_INDEX/GPU_SPLIT/GPU_DEVICES and draws the per-slot VRAM
+//     estimate with the same plain part names as llm/estimate.js. On a first install (no saved GPU layout) integrated GPUs
+//     start unchecked when a discrete one exists. Driven by llm.js.
 // ──────────────────────────────────────────────────────────────────────────────
 import { appendLog } from "../logs.js";
 import { notify } from "../../notice.js";
 import { gpuLabel, listSignature, usageText } from "../../gpu_util.js";
+import { LEVEL_WORDS, PART_KEYS, PART_NAMES, gb } from "./estimate.js";
 import { t, tMsg } from "../../i18n.js";
 
 const NVIDIA_VENDOR_ID = 0x10DE;
@@ -140,14 +144,14 @@ function skipIntegratedByDefault(gpu) {
   return isFirstInstall() && Boolean(gpu.integrated) && gpuList.some((g) => !g.integrated);
 }
 
-/** 내장 그래픽만 있을 때 GPU 카드에 API 모드 안내 한 줄(#llm-gpu-igpu-note)을 보인다(조사 A8 #9). */
+/** 내장 그래픽만 있을 때 기본 화면 예상 묶음에 외부 서비스 권유 한 줄(#llm-gpu-igpu-note — llm/estimate.js)을 보인다(조사 A8 #9). */
 function renderIntegratedNote() {
   const el = document.getElementById("llm-gpu-igpu-note");
   if (!el) return;
   const onlyIntegrated = gpuList.length > 0 && gpuList.every((g) => g.integrated);
   el.hidden = !onlyIntegrated;
   el.textContent = onlyIntegrated
-    ? t("내장 그래픽만 있습니다 — 대화 모델이 느리거나 메모리가 모자랄 수 있습니다. 이 탭 맨 위의 [API]로 외부 서비스를 쓰는 API 모드를 권합니다.")
+    ? t("내장 그래픽만 있습니다 — 대화 모델이 느리거나 메모리가 모자랄 수 있습니다. 이 탭 맨 위에서 외부 서비스(API)를 고르는 것을 권합니다.")
     : "";
 }
 
@@ -200,17 +204,12 @@ export function renderGpuSlots() {
 // llm.js가 POST /api/llm/vram-estimate 응답을 그대로 넘긴다. 슬롯 i ↔ gpuList[i].gpu_id로 행을 찾는다.
 // 응답 형태: {gpus: [{gpu_id, capacity_mb, items: {llm|null, tts|null, emotion|null, asr|null}(MB),
 //            total_mb, level: ok|warn|over}], llm: {kv|null, …}|null, notes: [str]}
-// null(조회 실패)이나 행이 없는 슬롯은 줄을 비운다 — 추정은 곁가지라 실패해도 카드를 깨지 않는다.
-const EST_LABELS = { llm: "LLM", tts: "TTS", emotion: "감정", asr: "ASR" }; // loc-key — 그릴 때 t()
-const EST_KEYS = ["llm", "tts", "emotion", "asr"];
+// null(조회 실패)이나 행이 없는 슬롯은 줄을 비운다 — 추정은 곁가지라 실패해도 카드를 깨지 않는다. 부품 이름·수준 낱말은 기본 화면
+// 예상 묶음(llm/estimate.js)과 같은 쉬운 말, 대화 내용을 담는 메모리를 못 셌다는 안내는 그 묶음의 서버 비고가 한다.
 
-/** MB 값을 소수 1자리 GB 문자열로. */
-function gb(mb) { return (Number(mb) / 1024).toFixed(1); }
-
-/** vram-estimate 응답을 슬롯별 예상 줄에 그린다. null이면 줄을 비운다. */
+/** vram-estimate 응답을 슬롯별 예상 줄에 그린다("예상 a / b GB (부품 …) — 낱말"). null이면 줄을 비운다. */
 export function renderEstimate(data) {
   const rows = (data && Array.isArray(data.gpus)) ? data.gpus : [];
-  const kvUnknown = Boolean(data && data.llm && data.llm.kv === null);
   const count = Math.max(gpuList.length, 1);
   for (let i = 0; i < count; i++) {
     const el = document.getElementById(`llm-gpu-est-${i}`);
@@ -221,15 +220,17 @@ export function renderEstimate(data) {
     if (!row) { el.textContent = ""; continue; }
     const items = row.items || {};
     const parts = [];
-    for (const key of EST_KEYS) {
+    for (const key of PART_KEYS) {
       const v = items[key];
       if (v === null || v === undefined) continue;
-      parts.push(`${t(EST_LABELS[key])} ${gb(v)}${key === "llm" && kvUnknown ? t("(KV 미상)") : ""}`);
+      parts.push(`${t(PART_NAMES[key])} ${gb(v)}`);
     }
+    const level = Object.prototype.hasOwnProperty.call(LEVEL_WORDS, row.level) ? row.level : "ok";
     let text = t("예상 {0} / {1}GB", gb(row.total_mb), gb(row.capacity_mb));
     if (parts.length) text += ` (${parts.join(" · ")})`;
-    if (row.level === "over") { el.classList.add("gpu-est-over"); text += " " + t("⚠ 기동 실패 가능성 높음"); }
-    else if (row.level === "warn") { el.classList.add("gpu-est-warn"); text += " " + t("⚠ 부족 예상"); }
+    text += " — " + t(LEVEL_WORDS[level]);
+    if (level === "over") el.classList.add("gpu-est-over");
+    else if (level === "warn") el.classList.add("gpu-est-warn");
     el.textContent = text;
   }
 }

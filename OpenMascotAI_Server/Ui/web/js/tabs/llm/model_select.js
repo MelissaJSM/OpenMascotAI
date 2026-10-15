@@ -43,6 +43,7 @@ export const LORA_TITLE =
 const EMPTY_TEXT = "(받은 대화 모델이 없습니다 — 다운로드 탭에서 받거나 [모델 폴더 열기]로 연 폴더에 넣으세요)"; // loc-key
 const NONE_TEXT = "없음 (원래 말투)"; // loc-key
 const INVALID_TEXT = "{0} (필요한 파일이 없어 고를 수 없음)"; // loc-key
+const PICK_TEXT = "대화 모델을 고르세요"; // loc-key
 export const MERGE_TITLE =
   "텐서 병렬(고급 설정)은 llama.cpp 제약으로 LoRA 파일을 따로 얹어 실행할 수 없습니다. 대신 LoRA를 가중치에 더한 '합친 모델'을 모델 폴더의 merged/ 안에 만들어 텐서 병렬일 때 자동으로 씁니다. 모델 크기만큼 디스크가 더 필요하고 27B 모델 기준 10분 안팎 걸립니다. 레이어 분할에서는 필요 없습니다."; // loc-key
 
@@ -374,6 +375,11 @@ function renderModelOptions() {
     return;
   }
   sel.disabled = false;
+  // 아직 고르지 않았을 때 보이는 안내 항목(펼친 목록에는 숨김) — 빈 칸으로 두면 고장처럼 보인다(selectFolder가 고른다)
+  const pick = new Option(t(PICK_TEXT), "");
+  pick.disabled = true;
+  pick.hidden = true;
+  sel.add(pick);
   for (const e of entries) {
     const name = e.id_i18n ? tMsg(e, "id") : e.id;     // 폴더 이름은 값 — 외부 항목의 "(외부) …" 접두만 id_i18n으로 번역
     // 고를 수 없는 폴더는 쉬운 말만 — 서버 사유(코어·mmproj 파일 없음)는 풍선 도움말과 고급 화면의 요약 줄에
@@ -397,13 +403,13 @@ function currentEntry() {
   return entries.find((e) => normPath(e.folder) === want) || null;
 }
 
-/** 폴더 경로로 option을 골라 선택한다. 없거나 비활성이면 선택 없음(-1). */
+/** 폴더 경로로 option을 골라 선택한다. 없거나 비활성이면 선택 없음 — "대화 모델을 고르세요" 안내 항목(값 ""). */
 function selectFolder(folder) {
   const sel = document.getElementById("llm-model-select");
   const want = normPath(folder);
   const hit = want && Array.from(sel.options).find((o) => normPath(o.value) === want && !o.disabled);
   if (hit) sel.value = hit.value;
-  else if (!sel.disabled) sel.selectedIndex = -1;   // 아무것도 고르지 않은 상태(폴백은 collect가 처리)
+  else if (!sel.disabled) sel.value = "";   // 아무것도 고르지 않은 상태(폴백은 collect가 처리)
 }
 
 // ── 선택 변경 → LoRA 목록·MTP 라디오·요약 줄 ───────────────────────────────────
