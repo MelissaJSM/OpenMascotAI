@@ -1,25 +1,27 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/routes/maintenance.py
 # 관리 패널 유지 설정 API — DB 자동 백업(보고서 D19/F4: 켜기·보관 개수·백업 목록), 진단 로그 파일(D18: 켜기·끄기),
-# 자동 시작(F11: 관리 패널을 켤 때 서버 자동 시작·Windows 로그인 시 관리 패널 실행).
+# 자동 시작(F11: 관리 패널을 켤 때 서버 자동 시작·Windows 로그인 시 관리 패널 실행), 자동 백업 폴더 열기(데이터 탭 '자동 백업' 카드의
+# [폴더 열기] — 탭별 기본 화면 5d, 스펙 2026-10-13 control-panel-ui §4-7: 열 폴더는 서버가 정한다, 요청은 경로를 받지 않는다).
 # 값은 data/ui_prefs.json(Core/runtime/ui_prefs)에 두고 재시작 없이 바로 반영한다(진단 로그는 핸들러를 곧바로 붙이거나 뗀다).
 # 로그인 시 실행은 HKCU Run 값 하나가 곧 상태다(autostart). 잘못된 값은 400, 레지스트리 쓰기 실패는 500 — 둘 다
 # 사람 말 사유({"detail", "detail_i18n"} — 웹 api.js가 tErr로 번역한다).
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 화면은 웹 모니터링 탭(진단 로그·자동 시작)과 DB 탭(자동 백업).
 # EN: Maintenance settings API — DB auto-backup (enabled/keep + list of auto snapshots), the optional diagnostic log
 #     file (enabled) and auto start (start the main server with the panel; launch the panel at Windows sign-in via
-#     HKCU Run). Applied immediately; invalid input gets a 400 and a registry failure a 500, both with translatable
-#     reasons.
+#     HKCU Run), plus opening the automatic-backup folder in the file manager (the server picks the folder). Applied
+#     immediately; invalid input gets a 400 and a registry or file-manager failure a 500, all with translatable reasons.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
+import os
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from Core.db import auto_backup
-from Core.manager import autostart, diag_log
+from Core.manager import autostart, browse, diag_log
 from Core.runtime import ui_prefs
-from Core.runtime.ui_text import exc_text, ui_fields, ui_msgs
+from Core.runtime.ui_text import exc_text, tech_value, ui_fields, ui_msgs
 
 
 def _backup_payload() -> dict:
@@ -90,6 +92,19 @@ def build_router(ctx) -> APIRouter:
             return _bad_request(problems)
         await asyncio.to_thread(ui_prefs.set_auto_backup, data.get("enabled"), data.get("keep"))
         return await asyncio.to_thread(_backup_payload)
+
+    @router.post("/api/backup/open-folder")
+    async def open_backup_folder():
+        """'자동 백업' 카드 [폴더 열기] — 자동 백업 폴더(data/backups, 없으면 만든다)를 파일 관리자로 연다. 열 폴더는 서버가 정한다(본문을
+        읽지 않는다 — 다른 경로를 열 수 없다). 열지 못하면 500 — 쉬운 사유(detail·detail_i18n)와 원문(tech·tech_i18n, 웹 '▸ 자세히')."""
+        folder = auto_backup.backups_dir()
+        try:
+            await asyncio.to_thread(os.makedirs, folder, exist_ok=True)
+            await asyncio.to_thread(browse.open_folder, folder)
+        except OSError as e:
+            problem = ui_fields("msg", "백업 폴더를 열지 못했습니다 — 서버 폴더의 data/backups를 직접 열어 보세요")
+            return JSONResponse(status_code=500, content={**ui_msgs([problem]), **tech_value(e)})
+        return {"ok": True, "folder": folder}
 
     @router.get("/api/diagnostics/log-file")
     async def get_diag_log():

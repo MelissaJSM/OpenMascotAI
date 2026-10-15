@@ -146,6 +146,9 @@ BASIC_VIEW_FILES = {
     "Core/manager/readiness.py": set(),
     "Core/hardware/vram_estimate.py": set(),
     "Core/manager/routes/vram.py": set(),       # 메모리 예상이 실패했을 때의 비고 줄(원문은 tech)
+    # 데이터 탭(탭별 기본 화면 5d) — '대화 내보내기' 카드 거절 문구, '자동 백업' 카드 설정 거절·[폴더 열기] 실패(홈 '켜는 방법' 문구도 같은 파일)
+    "Core/manager/routes/export.py": set(),
+    "Core/manager/routes/maintenance.py": set(),
 }
 BASIC_VIEW_ONLY: dict = {
     # DB 브라우저(개발자 도구)·SQL 탭 상태 문구는 고급 — 데이터 파일 열기 실패 카드와 초기화 결과만 기본 화면

@@ -110,8 +110,9 @@ def status() -> dict:
 # 행 삭제 화이트리스트 — 나머지는 전용 초기화 버튼으로 안내한다
 _BROWSE_DELETABLE = frozenset({"logs"})
 _BROWSE_DELETE_GUIDE = {
-    "serverSettings": ui_text("[서버 설정 초기화]를 사용하세요"),
-    "memoryState": ui_text("[대화 로그 초기화]를 사용하세요"),
+    # 데이터 탭 '초기화' 카드의 버튼 이름(스펙 2026-10-13 control-panel-ui §4-7 — 탭별 기본 화면 5d: 데이터 표 도구줄에서 옮겼다)
+    "serverSettings": ui_text("데이터 탭 '초기화' 카드의 [서버 설정 처음으로]를 누르세요"),
+    "memoryState": ui_text("데이터 탭 '초기화' 카드의 [대화 기록 모두 지우기]를 누르세요"),
     # 기억·캐릭터 탭의 카드 이름(스펙 2026-10-13 control-panel-ui §4-5·§4-6 — 탭별 기본 화면 5c). 탭 이름에는 대괄호를 쓰지 않는다(대괄호는 버튼 이름)
     "memoryFacts": ui_text("기억 탭의 '기억 목록'에서 지우세요"),
     "memoryFactSources": ui_text("기억 탭의 '기억 목록'에서 지우세요"),
@@ -304,7 +305,7 @@ def browse_update(table: str, pk, column: str, value) -> dict:
             if not server_config.reload():
                 logger.warning("serverSettings 편집 후 reload 실패 — "
                                "전역은 다음 reload까지 이전 값 유지")
-            hint = ui_str("메인 서버는 재시작 시 반영됩니다")
+            hint = ui_str("서버를 다시 시작하면 반영됩니다")   # 새로 읽은 뒤 사이드바 알림에도 보인다 — 용어 사전의 '서버'
         logger.info(f"DB 브라우저 편집: {table}.{column} (pk={pk})")
         return {"ok": True, "error": None, "hint": hint}
     except Exception as e:

@@ -572,7 +572,7 @@ def test_browse_update_serversettings_reloads_and_hints(browse_db, monkeypatch):
                         lambda *a, **kw: reloads.append(1) or True)
     out = db_service.browse_update("serverSettings", 1, "character_name", "루시아")
     assert out["ok"] is True and reloads == [1]
-    assert "재시작" in out["hint"]
+    assert out["hint"] == "서버를 다시 시작하면 반영됩니다"      # 용어 사전의 '서버'(예전 '메인 서버는 재시작 시 …')
     raw = sqlite3.connect(server_config.DB_PATH)
     try:
         assert raw.execute("SELECT character_name FROM serverSettings "
@@ -637,7 +637,7 @@ def test_browse_update_speaker_profile_hints_restart(browse_db):
     """speakerProfile 편집도 serverSettings와 같은 재시작 안내를 받는다."""
     out = db_service.browse_update("speakerProfile", 1, "profile", "{}")
     assert out["ok"] is True
-    assert "재시작" in out["hint"]
+    assert out["hint"] == "서버를 다시 시작하면 반영됩니다"
 
 
 def test_browse_delete_row_whitelists_logs_only(browse_db):
@@ -645,10 +645,11 @@ def test_browse_delete_row_whitelists_logs_only(browse_db):
     assert out == {"ok": True, "error": None}
     assert _current_users() == ["u1", "u3"]
 
+    # 데이터 탭 '초기화' 카드의 실제 버튼 이름(탭별 기본 화면 5d)
     out = db_service.browse_delete_row("serverSettings", 1)
-    assert out["ok"] is False and "서버 설정 초기화" in out["error"]
+    assert out["ok"] is False and "'초기화' 카드의 [서버 설정 처음으로]" in out["error"]
     out = db_service.browse_delete_row("memoryState", 1)
-    assert out["ok"] is False and "대화 로그 초기화" in out["error"]
+    assert out["ok"] is False and "'초기화' 카드의 [대화 기록 모두 지우기]" in out["error"]
     out = db_service.browse_delete_row("memoryFacts", 1)
     assert out["ok"] is False and "기억 탭의 '기억 목록'" in out["error"]   # 카드 이름(탭별 기본 화면 5c)
     out = db_service.browse_delete_row("sessions", 1)

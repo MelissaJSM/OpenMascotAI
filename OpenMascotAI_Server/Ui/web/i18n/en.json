@@ -511,11 +511,6 @@
       "ctx": ""
     },
     {
-      "ko": "DB를 열 수 없어 대화를 내보내지 못했습니다",
-      "en": "Couldn't export the conversation because the database couldn't be opened",
-      "ctx": ""
-    },
-    {
       "ko": "GGUF를 읽을 수 없습니다: {0}",
       "en": "Cannot read the GGUF: {0}",
       "ctx": ""
@@ -981,11 +976,6 @@
       "ctx": ""
     },
     {
-      "ko": "[대화 로그 초기화]를 사용하세요",
-      "en": "Use [Reset chat logs]",
-      "ctx": ""
-    },
-    {
       "ko": "[로그 초기화] 실패",
       "en": "[Log reset] Failed",
       "ctx": ""
@@ -1028,11 +1018,6 @@
     {
       "ko": "[모델 폴더] 열기: {0}",
       "en": "[Model folder] Opened: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "[서버 설정 초기화]를 사용하세요",
-      "en": "Use [Reset server settings]",
       "ctx": ""
     },
     {
@@ -3151,6 +3136,16 @@
       "ctx": ""
     },
     {
+      "ko": "데이터 탭 '초기화' 카드의 [대화 기록 모두 지우기]를 누르세요",
+      "en": "press [Delete all chat history] on the 'Reset' card of the Data tab",
+      "ctx": ""
+    },
+    {
+      "ko": "데이터 탭 '초기화' 카드의 [서버 설정 처음으로]를 누르세요",
+      "en": "press [Reset server settings] on the 'Reset' card of the Data tab",
+      "ctx": ""
+    },
+    {
       "ko": "데이터 파일에 문제가 있습니다",
       "en": "There's a problem with the data file",
       "ctx": ""
@@ -3158,6 +3153,11 @@
     {
       "ko": "데이터 파일을 다른 프로그램이 쓰고 있습니다 — 서버와 데이터 파일을 연 프로그램을 닫고 다시 시도하세요",
       "en": "Another program is using the data file - close the server and any program that has the data file open, then try again",
+      "ctx": ""
+    },
+    {
+      "ko": "데이터 파일을 열지 못해 대화를 내보내지 못했습니다 — 잠시 뒤 다시 시도하세요",
+      "en": "Couldn't open the data file, so the conversation wasn't exported - please try again in a moment",
       "ctx": ""
     },
     {
@@ -3393,11 +3393,6 @@
     {
       "ko": "메인 서버 주소",
       "en": "Main server address",
-      "ctx": ""
-    },
-    {
-      "ko": "메인 서버는 재시작 시 반영됩니다",
-      "en": "Takes effect on the main server after a restart",
       "ctx": ""
     },
     {
@@ -3788,6 +3783,11 @@
     {
       "ko": "백업 파일이 있으면 데이터 탭에서 되돌릴 수 있습니다. 자동 백업은 서버 폴더의 data/backups 안에 있습니다.",
       "en": "If you have a backup file, you can restore it on the Data tab. Automatic backups are in data/backups in the server folder.",
+      "ctx": ""
+    },
+    {
+      "ko": "백업 폴더를 열지 못했습니다 — 서버 폴더의 data/backups를 직접 열어 보세요",
+      "en": "Couldn't open the backup folder - open data/backups in the server folder yourself",
       "ctx": ""
     },
     {
@@ -4548,6 +4548,11 @@
     {
       "ko": "서버가 켜져 있으면 컨셉을 만들 수 없습니다 — 서버를 잠시 멈춘 뒤 다시 누르세요",
       "en": "A concept can't be made while the server is running - pause the server, then try again",
+      "ctx": ""
+    },
+    {
+      "ko": "서버를 다시 시작하면 반영됩니다",
+      "en": "Takes effect when the server restarts",
       "ctx": ""
     },
     {

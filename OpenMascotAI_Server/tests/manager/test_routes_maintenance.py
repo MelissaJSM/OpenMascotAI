@@ -54,6 +54,28 @@ def test_backup_list_is_newest_first(client):
         "lucia-auto-20261002-080000-clear-logs.db", "lucia-auto-20261001-080000.db"]
 
 
+def test_backup_open_folder_opens_only_the_backup_folder(client, monkeypatch):
+    """'자동 백업' 카드 [폴더 열기](탭별 기본 화면 5d) — 서버가 정한 자동 백업 폴더만 연다(없으면 만든다). 본문의 경로는 읽지 않는다."""
+    opened = []
+    monkeypatch.setattr(maintenance.browse, "open_folder", opened.append)
+    body = client.post("/api/backup/open-folder", json={"folder": "C:/Windows"}).json()
+    assert body == {"ok": True, "folder": auto_backup.backups_dir()}
+    assert opened == [auto_backup.backups_dir()] and os.path.isdir(auto_backup.backups_dir())
+
+
+def test_backup_open_folder_failure_is_a_plain_500_with_details(client, monkeypatch):
+    """열지 못하면 500 — 기본 화면에는 쉬운 사유(detail_i18n), 원문은 tech('▸ 자세히')."""
+    def boom(_folder):
+        raise OSError("no file manager")
+
+    monkeypatch.setattr(maintenance.browse, "open_folder", boom)
+    r = client.post("/api/backup/open-folder")
+    assert r.status_code == 500
+    body = r.json()
+    assert [m["tpl"] for m in body["detail_i18n"]] == ["백업 폴더를 열지 못했습니다 — 서버 폴더의 data/backups를 직접 열어 보세요"]
+    assert body["tech"] == "OSError: no file manager"
+
+
 def test_diag_log_toggle_takes_effect_without_restart(client):
     body = client.get("/api/diagnostics/log-file").json()
     assert body == {"enabled": False, "active": False, "path": diag_log.log_path()}

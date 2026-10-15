@@ -248,6 +248,8 @@ def test_db_that_cannot_open_is_a_503(client, monkeypatch):
     monkeypatch.setattr(DatabaseManager, "connect", lambda self: False)
     r = client.get("/api/logs/export", params={"format": "md"})
     assert r.status_code == 503 and r.json()["code"] == "db_error"
+    # 데이터 탭 '대화 내보내기' 카드 결과 줄에 그대로 보이는 쉬운 말(탭별 기본 화면 5d — 예전 'DB를 열 수 없어 …')
+    assert r.json()["detail"] == "데이터 파일을 열지 못해 대화를 내보내지 못했습니다 — 잠시 뒤 다시 시도하세요"
 
 
 def test_export_can_be_limited_to_one_session(client, logs):

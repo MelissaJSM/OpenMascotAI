@@ -775,6 +775,7 @@ def test_db_import_route_rejects_when_running(tmp_path, monkeypatch):
         finally:
             main.proc = None               # 앱 종료 정리가 대역을 끄려 하지 않게
         assert body["ok"] is False and "서버를 멈춘 뒤" in body["error"]
+        assert body["code"] == "server_running"     # 웹 데이터 탭이 [서버 잠시 멈추기]를 붙인다(탭별 기본 화면 5d)
         assert called == []
 
 

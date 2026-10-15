@@ -4,7 +4,8 @@
 # from·to는 날짜(YYYY-MM-DD) 또는 로그 번호(양끝 포함, 둘 다 없으면 전체). session은 대화 세션 id(선택 — 주어지면 그 세션만,
 # 없으면 전체; 스펙 2026-10-08 chat-sessions §5-2). 파일 다운로드 응답(Content-Disposition: attachment,
 # 파일 이름에 내보낸 날짜·시각)이고, 본문은 chat_export.stream이 DB를 쪽 단위로 읽어 흘려보낸다(큰 기록도 메모리에 다 올리지
-# 않는다). 형식·기간·세션이 잘못되면 400, DB를 열 수 없으면 503 — 둘 다 {"detail", "detail_i18n", "code"}.
+# 않는다). 형식·기간·세션이 잘못되면 400, 데이터 파일을 열 수 없으면 503 — 둘 다 {"detail", "detail_i18n", "code"}.
+# 거절 문구는 데이터 탭 '대화 내보내기' 카드의 결과 줄에 그대로 보인다(기본 화면 — 스펙 2026-10-13 control-panel-ui §4-7·§6-2).
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 화면([대화 내보내기] 버튼)은 웹 W3 몫.
 # EN: GET /api/logs/export — streams the conversation log as Markdown, plain text or JSON (plain-language markers,
 #     optional date / log-id range, optional single conversation session, file-download headers). 400 for a bad
@@ -79,7 +80,8 @@ def build_router(ctx) -> APIRouter:
             # 저장된 패널 언어 — 새 설치는 저장값이 없어 ""(브라우저가 정한다)일 수 있다: 그때는 한국어
             lang = (await asyncio.to_thread(ui_prefs.effective_language)) or "ko"
         if not await asyncio.to_thread(_db_opens):
-            return _error(503, "db_error", [ui_fields("msg", "DB를 열 수 없어 대화를 내보내지 못했습니다")])
+            return _error(503, "db_error", [ui_fields("msg", "데이터 파일을 열지 못해 대화를 내보내지 못했습니다 — 잠시 뒤 다시 "
+                                                             "시도하세요")])
         # 세션 존재 검사만 DB를 열 수 있다고 확인한 뒤에 — 못 열 때 "없는 세션"(400)으로 잘못 알리지 않게
         session_id = int(session_text) if session_text else None
         if session_id is not None and not await asyncio.to_thread(_session_exists, session_id):
