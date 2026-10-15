@@ -141,11 +141,6 @@
       "ctx": ""
     },
     {
-      "ko": "(Models/LLM 에 모델 폴더가 없습니다 — 라이브러리 탭에서 다운로드)",
-      "en": "(No model folders in Models/LLM - download one from the Library tab)",
-      "ctx": ""
-    },
-    {
       "ko": "(기록 없음)",
       "en": "(no records)",
       "ctx": ""
@@ -178,6 +173,11 @@
     {
       "ko": "(미업로드)",
       "en": "(not uploaded)",
+      "ctx": ""
+    },
+    {
+      "ko": "(받은 대화 모델이 없습니다 — 다운로드 탭에서 받거나 [모델 폴더 열기]로 연 폴더에 넣으세요)",
+      "en": "(No chat models yet - get one on the Downloads tab, or put one in the folder that [Open model folder] opens)",
       "ctx": ""
     },
     {
@@ -691,28 +691,8 @@
       "ctx": ""
     },
     {
-      "ko": "MTP · SWA · 캐시 양자화 · GPU 레이어 · 분할 · 샘플링",
-      "en": "MTP · SWA · cache quantization · GPU layers · split · sampling",
-      "ctx": ""
-    },
-    {
-      "ko": "MTP 사용",
-      "en": "Use MTP",
-      "ctx": ""
-    },
-    {
       "ko": "MTP/speculative decoding 초기화 실패 — 모델이 MTP를 지원하지 않거나 MTP GGUF가 잘못됐습니다. MTP 사용을 끄거나 올바른 MTP GGUF를 지정하세요",
       "en": "MTP/speculative decoding failed to start - the model does not support MTP or the MTP GGUF is wrong. Turn off Use MTP or choose the right MTP GGUF",
-      "ctx": ""
-    },
-    {
-      "ko": "MTP는 답을 미리 짐작해 속도를 올립니다(모델 폴더에 MTP 파일이 있을 때만). SWA 전체 캐시는 요청마다 붙는 지연을 줄이지만 그래픽카드 메모리를 크게 더 씁니다 — 메모리가 아주 넉넉할 때만 켜세요.",
-      "en": "MTP guesses ahead to speed up answers (only when the model folder has an MTP file). Full SWA cache cuts the delay added to every request but uses far more graphics memory - turn it on only when memory is very plentiful.",
-      "ctx": ""
-    },
-    {
-      "ko": "Models/LLM 아래 폴더 하나가 모델 하나입니다. LoRA는 캐릭터 말투를 입히는 파일로, (없음)이면 순정 모델로 돌아갑니다.",
-      "en": "Each folder under Models/LLM is one model. A LoRA gives the character its manner of speech; (None) runs the plain model.",
       "ctx": ""
     },
     {
@@ -1371,6 +1351,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0} (필요한 파일이 없어 고를 수 없음)",
+      "en": "{0} (can't be chosen - files are missing)",
+      "ctx": ""
+    },
+    {
       "ko": "{0} / {1}개",
       "en": "{0} / {1}",
       "ctx": ""
@@ -1951,11 +1936,6 @@
       "ctx": ""
     },
     {
-      "ko": "고급 설정",
-      "en": "Advanced settings",
-      "ctx": ""
-    },
-    {
       "ko": "고급 설정 보기",
       "en": "Show advanced",
       "ctx": ""
@@ -2153,6 +2133,11 @@
     {
       "ko": "그래픽카드 선택이 맞지 않아 대화 엔진을 켜지 못했습니다 — 대화 모델 탭 고급 설정의 그래픽카드 선택을 확인하세요",
       "en": "The chat engine couldn't start because the graphics card selection doesn't fit - check the graphics card selection in the Chat model tab's advanced settings",
+      "ctx": ""
+    },
+    {
+      "ko": "그래픽카드 세부",
+      "en": "Graphics card details",
       "ctx": ""
     },
     {
@@ -2566,6 +2551,11 @@
       "ctx": ""
     },
     {
+      "ko": "다운로드 탭에서 '{0}'을 받으세요 — 받은 뒤 서버를 다시 시작하면 반영됩니다",
+      "en": "Get '{0}' on the Downloads tab - it takes effect after you restart the server",
+      "ctx": ""
+    },
+    {
       "ko": "다운로드 탭에서 대화 모델을 받은 뒤 대화 모델 탭에서 고르고 [설정 적용]을 누르세요",
       "en": "Download a chat model on the Downloads tab, then choose it on the Chat model tab and click [Apply settings]",
       "ctx": ""
@@ -2626,11 +2616,6 @@
       "ctx": ""
     },
     {
-      "ko": "다중 GPU",
-      "en": "Multiple GPUs",
-      "ctx": ""
-    },
-    {
       "ko": "다중 GPU 분할 방식",
       "en": "Multi-GPU split mode",
       "ctx": ""
@@ -2658,6 +2643,11 @@
     {
       "ko": "닫기",
       "en": "Close",
+      "ctx": ""
+    },
+    {
+      "ko": "답을 미리 짐작해 말하는 속도를 올립니다. 모델 폴더에 빠른 생성용 파일(파일 이름에 mtp)이 있을 때만 켤 수 있습니다.",
+      "en": "Guesses ahead to answer faster. Can only be turned on when the model folder has the fast-generation file (mtp in its name).",
       "ctx": ""
     },
     {
@@ -3116,11 +3106,6 @@
       "ctx": ""
     },
     {
-      "ko": "라이브러리 탭에서 llama.cpp (CUDA)를 받으세요. 재시작 후 반영됩니다",
-      "en": "Download llama.cpp (CUDA) from the Library tab. Takes effect after a restart",
-      "ctx": ""
-    },
-    {
       "ko": "레이어 분할",
       "en": "Layer split",
       "ctx": ""
@@ -3291,11 +3276,6 @@
       "ctx": ""
     },
     {
-      "ko": "메모리",
-      "en": "Memory",
-      "ctx": ""
-    },
-    {
       "ko": "메모리 접근 위반으로 끝났습니다(종료 코드 0xC0000005) — 그래픽 드라이버와 모델 파일 상태를 확인하세요",
       "en": "Ended with a memory access violation (exit code 0xC0000005) - check the graphics driver and the model file",
       "ctx": ""
@@ -3351,18 +3331,8 @@
       "ctx": ""
     },
     {
-      "ko": "모델 옵션",
-      "en": "Model options",
-      "ctx": ""
-    },
-    {
       "ko": "모델 응답이 비었습니다 — 다시 시도해 보세요",
       "en": "The model's response was empty - try again",
-      "ctx": ""
-    },
-    {
-      "ko": "모델 지정",
-      "en": "Model selection",
       "ctx": ""
     },
     {
@@ -3381,8 +3351,13 @@
       "ctx": ""
     },
     {
-      "ko": "모델 폴더 안의 LoRA GGUF만 보입니다. 파일명 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-gemma4_31b.lora.gguf). 라이브러리 → LoRA 탭에서 받으면 자동으로 이 폴더에 저장됩니다.",
-      "en": "Only LoRA GGUFs inside the model folder are shown. File name rule: {character}-{model key in lowercase}.lora.gguf (e.g. lucia-gemma4_31b.lora.gguf). Downloads from Library > LoRA are saved to this folder automatically.",
+      "ko": "모델 폴더 안의 캐릭터 말투(LoRA) 파일만 보입니다. 다운로드 탭의 캐릭터 말투(LoRA)에서 받으면 이 폴더에 저장됩니다. 직접 넣는 파일의 이름 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-gemma4_31b.lora.gguf)",
+      "en": "Only character style (LoRA) files inside the model folder are shown. Downloads from the Downloads tab's character style (LoRA) list are saved to this folder. Name rule for files you add yourself: {character}-{model key in lowercase}.lora.gguf (e.g. lucia-gemma4_31b.lora.gguf)",
+      "ctx": ""
+    },
+    {
+      "ko": "모델 폴더 열기",
+      "en": "Open model folder",
       "ctx": ""
     },
     {
@@ -3681,11 +3656,6 @@
       "ctx": ""
     },
     {
-      "ko": "분리형 MTP GGUF(파일명에 mtp)가 모델 폴더에 있을 때만 켤 수 있습니다.",
-      "en": "Can only be turned on when a separate MTP GGUF (with mtp in the file name) is in the model folder.",
-      "ctx": ""
-    },
-    {
       "ko": "불러오기",
       "en": "Load",
       "ctx": ""
@@ -3723,6 +3693,16 @@
     {
       "ko": "빈 칸은 생성에서 생략됩니다",
       "en": "Empty fields are skipped when generating",
+      "ctx": ""
+    },
+    {
+      "ko": "빠른 생성 (MTP)",
+      "en": "Fast generation (MTP)",
+      "ctx": ""
+    },
+    {
+      "ko": "빠른 생성(MTP)은 답을 미리 짐작해 속도를 올립니다(모델 폴더에 그 파일이 있을 때만). SWA 전체 캐시는 요청마다 붙는 지연을 줄이지만 그래픽카드 메모리를 크게 더 씁니다 — 메모리가 아주 넉넉할 때만 켜세요.",
+      "en": "Fast generation (MTP) guesses ahead to speed up answers (only when the model folder has that file). Full SWA cache cuts the delay added to every request but uses far more graphics memory - turn it on only when memory is very plentiful.",
       "ctx": ""
     },
     {
@@ -4456,8 +4436,8 @@
       "ctx": ""
     },
     {
-      "ko": "선택한 모델 폴더를 탐색기로 엽니다(LoRA GGUF도 이 폴더에 넣습니다). 선택이 없으면 Models/LLM 루트를 엽니다.",
-      "en": "Opens the selected model folder in Explorer (LoRA GGUFs go in this folder too). Opens the Models/LLM root if nothing is selected.",
+      "ko": "선택한 모델 폴더를 탐색기로 엽니다(캐릭터 말투(LoRA) 파일도 이 폴더에 넣습니다). 선택이 없으면 Models/LLM 루트를 엽니다.",
+      "en": "Opens the selected model folder in Explorer (character style (LoRA) files go in this folder too). Opens the Models/LLM root if nothing is selected.",
       "ctx": ""
     },
     {
@@ -4578,6 +4558,11 @@
     {
       "ko": "성공",
       "en": "Succeeded",
+      "ctx": ""
+    },
+    {
+      "ko": "성능·메모리",
+      "en": "Performance & memory",
       "ctx": ""
     },
     {
@@ -6056,6 +6041,11 @@
       "ctx": ""
     },
     {
+      "ko": "직접 받은 모델은 [모델 폴더 열기]로 연 폴더에 모델마다 폴더 하나씩 넣으세요. 캐릭터 말투(LoRA)는 캐릭터의 말버릇을 입히는 파일입니다 — 없음이면 모델의 원래 말투로 대화합니다.",
+      "en": "Put each model you got yourself in its own folder inside the folder that [Open model folder] opens. A character style (LoRA) gives the character its way of speaking - with None, the model talks in its original style.",
+      "ctx": ""
+    },
+    {
       "ko": "직접 작성",
       "en": "Manual",
       "ctx": ""
@@ -6373,6 +6363,11 @@
     {
       "ko": "캐릭터 LoRA",
       "en": "Character LoRA",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 말투(LoRA)",
+      "en": "Character style (LoRA)",
       "ctx": ""
     },
     {
@@ -6711,8 +6706,8 @@
       "ctx": ""
     },
     {
-      "ko": "텐서 병렬 + LoRA: 합친 모델이 필요합니다 — 모델 지정 카드의 [합친 모델 만들기]로 만드세요",
-      "en": "Tensor parallel + LoRA: a merged model is required — build it with [Build merged model] in the Model card",
+      "ko": "텐서 병렬 + 캐릭터 말투(LoRA): 합친 모델이 필요합니다 — 아래 [합친 모델 만들기]로 만드세요",
+      "en": "Tensor parallel + character style (LoRA): a merged model is required - build it with [Build merged model] below",
       "ctx": ""
     },
     {
@@ -6781,11 +6776,6 @@
       "ctx": ""
     },
     {
-      "ko": "파라미터",
-      "en": "Parameters",
-      "ctx": ""
-    },
-    {
       "ko": "파이썬 예외: {0} — traceback 마지막 줄이 실제 원인입니다. 전체 traceback은 '고급 설정 보기'를 켜고 기록·진단 탭의 서버 기록에서 볼 수 있습니다",
       "en": "Python exception: {0} - the last line of the traceback is the actual cause. To see the full traceback, turn on 'Show advanced' and check the server log on the Logs & diagnostics tab",
       "ctx": ""
@@ -6833,11 +6823,6 @@
     {
       "ko": "포트(3545/3546/3982/4595/3983)를 쓰는 다른 프로그램을 종료하세요 — 쓰는 프로그램이 없으면 netsh interface ipv4 show excludedportrange protocol=tcp 로 Windows 예약 포트인지 확인하세요",
       "en": "Close the other program using a server port (3545/3546/3982/4595/3983) - if nothing is using it, check whether Windows reserved it with netsh interface ipv4 show excludedportrange protocol=tcp",
-      "ctx": ""
-    },
-    {
-      "ko": "폴더 열기",
-      "en": "Open folder",
       "ctx": ""
     },
     {

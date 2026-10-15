@@ -3,11 +3,14 @@
 // 서버 설정 키의 화면 단계(스펙 2026-10-13 control-panel-ui §7) — "basic"(기본 화면의 칸·스위치·목록이 바꾸는 값)·"advanced"('고급 설정 보기'를
 // 켜야 보이는 칸이거나 데이터 표에서만 고치는 값)·"internal"(프로그램이 스스로 기록하는 값, 화면에 칸이 없다).
 // 키는 Core/manager/config_service.py의 SETTING_APPLY와 1:1이다 — 웹 계약 테스트 test_levels_cover_every_setting_key가
-// 대조하므로 새 설정을 넣으면 여기에도 단계를 넣는다. 카드·칸을 숨기는 일은 이 표가 아니라 DOM의 data-level="advanced"와
-// CSS(body.show-advanced, view.js)가 맡는다. 이 표는 숨긴 값 알림(같은 스펙 §7)과 분류 누락 검사의 단일 출처다.
+// 대조하므로 새 설정을 넣으면 여기에도 단계를 넣는다. 숨기는 일은 DOM의 data-level="advanced"와 CSS(body.show-advanced, view.js)가
+// 맡는다 — 설정 칸의 표시(settingAttrs: data-setting + 고급이면 data-level)는 이 표에서 만들어 칸과 표가 어긋나지 않는다(카드처럼
+// 설정 키가 아닌 묶음은 템플릿이 data-level을 직접 단다). 이 표는 숨긴 값 알림(같은 스펙 §7)·칸까지 옮기기(goto.js)·분류 누락
+// 검사의 단일 출처다.
 // EN: Display level of every server setting key (basic / advanced / internal), mirrored 1:1 with
-//     config_service.SETTING_APPLY by a static test. Hiding is done by data-level attributes plus CSS; this table feeds
-//     the hidden-values notice and the classification check.
+//     config_service.SETTING_APPLY by a static test. Hiding is done by data-level attributes plus CSS; settingAttrs() builds
+//     a field's data-setting/data-level markers from this table, which also feeds the hidden-values notice, the jump to a
+//     field (goto.js) and the classification check.
 // ──────────────────────────────────────────────────────────────────────────────
 
 export const LEVELS = {
@@ -44,4 +47,15 @@ export const LEVELS = {
 /** key의 화면 단계 — 표에 없으면 "advanced"(모르는 칸은 기본 화면에 내지 않는다). */
 export function levelOf(key) {
   return Object.prototype.hasOwnProperty.call(LEVELS, key) ? LEVELS[key] : "advanced";
+}
+
+/**
+ * 설정 칸 표시 속성 — 템플릿의 칸 묶음(.field·fieldset 등) 여는 태그에 그대로 넣는다. data-setting="KEY …"는 숨긴 값 알림
+ * (hidden_values.js)과 칸까지 옮기기(goto.js revealSetting)가 칸을 찾는 표시, 고급 키면 data-level="advanced"가 더해져 '고급 설정
+ * 보기'를 끄면 숨는다. keys는 그 칸이 함께 저장하는 설정 키 — 단계가 같아야 한다(웹 계약 테스트가 본다). 키는 고정 상수라
+ * 이스케이프가 필요 없다.
+ */
+export function settingAttrs(...keys) {
+  const attrs = `data-setting="${keys.join(" ")}"`;
+  return levelOf(keys[0]) === "advanced" ? `${attrs} data-level="advanced"` : attrs;
 }

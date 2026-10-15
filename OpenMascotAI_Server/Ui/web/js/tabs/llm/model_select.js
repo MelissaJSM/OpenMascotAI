@@ -1,9 +1,14 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/llm/model_select.js
-// LLM 탭 — 모델·LoRA 드롭다운 (GET /api/models/llm, 스펙 2026-09-02 llm-model-dropdown §4).
-//   · 모델 드롭다운: Models/LLM/ 바로 아래 폴더(+ 설정이 그 밖이면 "(외부)" 항목). invalid는 비활성.
-//   · LoRA 드롭다운: 선택한 폴더 안의 *lora*.gguf + "(없음)"(= 순정, LORA_PATH 빈 값).
-//   · MTP 라디오: 폴더에 MTP GGUF가 없으면 비활성 + 아니오. 라디오 HTML(mtpHtml)은 llm.js가 고급 설정 안에 둔다(보고서 U9).
+// 대화 모델 탭 — 모델·캐릭터 말투(LoRA) 드롭다운 (GET /api/models/llm, 스펙 2026-09-02 llm-model-dropdown §4,
+// 기본 화면 이름은 스펙 2026-10-13 control-panel-ui §4-1).
+//   · 모델 드롭다운('대화 모델'): Models/LLM/ 바로 아래 폴더(+ 설정이 그 밖이면 "(외부)" 항목). 고를 수 없는 폴더는 비활성 —
+//     항목 이름에는 쉬운 말만, 서버 사유(코어·mmproj 파일 없음)는 풍선 도움말과 고급 화면의 요약 줄에.
+//   · 캐릭터 말투(LoRA) 드롭다운: 선택한 폴더 안의 *lora*.gguf + "없음 (원래 말투)"(= 순정, LORA_PATH 빈 값). 두 드롭다운의 항목 글은
+//     폴더·파일 이름(사용자 데이터 — data-user-text, 기본 화면 글 검사에서 빠진다).
+//   · MTP 라디오('빠른 생성'): 폴더에 MTP GGUF가 없으면 비활성 + 아니오. 라디오 HTML(mtpHtml)은 llm.js가 고급 '성능·메모리' 카드에 둔다.
+//   · 요약 줄("코어: … · mmproj ✓ · MTP ✓")은 고급 화면에만(data-level="advanced"). 합친 모델 줄(mergeHtml)은 llm.js가 고급 '그래픽카드
+//     세부' 카드의 분할 방식 아래에 둔다(분할 방식이 텐서 병렬일 때만 보인다 — llm.js updateBackendControls).
 //   · applyConfig가 목록보다 먼저 오면 보류했다가 목록 도착 후 적용한다(boot 순서: init → applyConfig).
 //     적용 뒤 dirty.rebase()로 기준선을 다시 잡는다 — boot 기준선은 저장된 문자열 그대로(목록 전엔
 //     collect()가 last를 돌려준다)인데 목록이 오면 collect()가 폴더 스캔 값(구분자·대소문자 정규화,
@@ -15,25 +20,29 @@
 //   · 합친 모델 줄(스펙 2026-10-10 lora-merge §2): LoRA를 고르면 LoRA 드롭다운 아래에 텐서 병렬용 합친 모델 상태
 //     (GET /api/llm/lora-merge/status)와 [합친 모델 만들기]/[취소]/[합친 모델 삭제]가 보인다. 진행은 ws "lora_merge"로 받고,
 //     상태가 바뀔 때마다 oma:lora-merge-changed를 쏴 llm.js가 분할 방식 옆 경고를 다시 그린다(mergeState·loraSelected).
-// EN: Model/LoRA dropdowns and the MTP radio for the LLM tab — loads GET /api/models/llm, defers applyConfig until the
-//     list arrives, and falls back to the last saved selection in collect(). Also owns the "merged model" line under the
-//     LoRA dropdown (status/start/cancel/delete of /api/llm/lora-merge, ws "lora_merge" progress). llm.js calls
-//     html/mtpHtml/wire/refresh/applySelection/collect/markSaved/mergeState/loraSelected.
+// EN: Model/LoRA dropdowns and the MTP ("fast generation") radio for the chat-model tab — loads GET /api/models/llm, defers
+//     applyConfig until the list arrives, and falls back to the last saved selection in collect(). Also owns the "merged
+//     model" line (status/start/cancel/delete of /api/llm/lora-merge, ws "lora_merge" progress) that llm.js places in the
+//     advanced graphics-card card. llm.js calls html/mtpHtml/mergeHtml/wire/refresh/applySelection/collect/markSaved/
+//     mergeState/loraSelected.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { on } from "../../ws.js";
 import { appendLog } from "../logs.js";
 import * as dirty from "../../dirty.js";
 import { notify } from "../../notice.js";
+import { settingAttrs } from "../../levels.js";
 import { t, tErr, tMsg } from "../../i18n.js";
 
 // 문구 상수는 원문(모듈 최상위는 표 로드 전에 평가된다) — 쓰는 곳에서 t(상수)
 export const MODEL_TITLE =
   "Models/LLM/ 바로 아래 폴더를 나열합니다. 직접 넣은 모델도 폴더째 두면 보입니다(코어 GGUF + mmproj GGUF 필수, MTP·LoRA 선택)."; // loc-key
 export const LORA_TITLE =
-  "모델 폴더 안의 LoRA GGUF만 보입니다. 파일명 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-gemma4_31b.lora.gguf). 라이브러리 → LoRA 탭에서 받으면 자동으로 이 폴더에 저장됩니다."; // loc-key
-const EMPTY_TEXT = "(Models/LLM 에 모델 폴더가 없습니다 — 라이브러리 탭에서 다운로드)"; // loc-key
-const NONE_TEXT = "(없음)"; // loc-key
+  "모델 폴더 안의 캐릭터 말투(LoRA) 파일만 보입니다. 다운로드 탭의 캐릭터 말투(LoRA)에서 받으면 이 폴더에 저장됩니다. 직접 넣는 파일의 이름 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-gemma4_31b.lora.gguf)"; // loc-key
+// 기본 화면에 보이는 드롭다운 글(웹 계약 테스트가 금지어를 본다) — 모델이 없을 때·말투 없음·고를 수 없는 폴더
+const EMPTY_TEXT = "(받은 대화 모델이 없습니다 — 다운로드 탭에서 받거나 [모델 폴더 열기]로 연 폴더에 넣으세요)"; // loc-key
+const NONE_TEXT = "없음 (원래 말투)"; // loc-key
+const INVALID_TEXT = "{0} (필요한 파일이 없어 고를 수 없음)"; // loc-key
 export const MERGE_TITLE =
   "텐서 병렬(고급 설정)은 llama.cpp 제약으로 LoRA 파일을 따로 얹어 실행할 수 없습니다. 대신 LoRA를 가중치에 더한 '합친 모델'을 모델 폴더의 merged/ 안에 만들어 텐서 병렬일 때 자동으로 씁니다. 모델 크기만큼 디스크가 더 필요하고 27B 모델 기준 10분 안팎 걸립니다. 레이어 분할에서는 필요 없습니다."; // loc-key
 
@@ -72,37 +81,44 @@ function normPath(p) {
   return String(p || "").split("/").join("\\").replace(/\\+$/, "").toLowerCase();
 }
 
-/** 모델 지정 카드의 HTML(모델·LoRA 드롭다운·새로고침·폴더 열기·요약 줄). MTP 라디오는 고급 설정으로 옮겼다(mtpHtml, 보고서 U9). */
+/** '대화 모델' 카드 안쪽 HTML — 대화 모델·캐릭터 말투(LoRA) 드롭다운(항목 글은 폴더·파일 이름이라 data-user-text), [목록 새로고침]·
+ *  [모델 폴더 열기], 고급 화면에만 보이는 요약 줄. 빠른 생성(MTP) 라디오는 mtpHtml, 합친 모델 줄은 mergeHtml — llm.js가 고급 카드에 둔다. */
 export function html() {
   return `
       <div class="row">
-        <div class="field grow"><label for="llm-model-select">${t("모델")}</label>
-          <select id="llm-model-select" class="grow" title="${t(MODEL_TITLE)}"></select></div>
-        <button id="llm-model-refresh" title="${t("Models/LLM 폴더를 다시 읽습니다")}">${t("새로고침")}</button>
-        <button id="llm-model-open" title="${t("선택한 모델 폴더를 탐색기로 엽니다(LoRA GGUF도 이 폴더에 넣습니다). 선택이 없으면 Models/LLM 루트를 엽니다.")}">${t("폴더 열기")}</button>
+        <div class="field grow" ${settingAttrs("LOCATION", "LOCATION_MODEL", "MMPROJ_PATH", "MTP_PATH")}><label for="llm-model-select">${t("대화 모델")}</label>
+          <select id="llm-model-select" class="grow" data-user-text title="${t(MODEL_TITLE)}"></select></div>
+        <button id="llm-model-refresh" title="${t("Models/LLM 폴더를 다시 읽습니다")}">${t("목록 새로고침")}</button>
+        <button id="llm-model-open" title="${t("선택한 모델 폴더를 탐색기로 엽니다(캐릭터 말투(LoRA) 파일도 이 폴더에 넣습니다). 선택이 없으면 Models/LLM 루트를 엽니다.")}">${t("모델 폴더 열기")}</button>
       </div>
-      <div class="row"><span id="llm-model-summary" class="muted"></span></div>
+      <div class="row" data-level="advanced"><span id="llm-model-summary" class="muted"></span></div>
       <div class="row">
-        <div class="field grow"><label for="llm-lora-select">LoRA</label>
-          <select id="llm-lora-select" class="grow" title="${t(LORA_TITLE)}"></select></div>
-      </div>
-      <div class="row" id="llm-lora-merge-row" hidden title="${t(MERGE_TITLE)}">
-        <span id="llm-lora-merge-status" class="muted"></span>
-        <span class="spacer"></span>
-        <button id="llm-lora-merge-start">${t("합친 모델 만들기")}</button>
-        <button id="llm-lora-merge-cancel" hidden>${t("취소")}</button>
-        <button id="llm-lora-merge-delete" hidden title="${t("합친 모델 파일을 지웁니다. 텐서 병렬을 쓰지 않으면 필요 없는 파일입니다.")}">${t("합친 모델 삭제")}</button>
+        <div class="field grow" ${settingAttrs("LORA_PATH")}><label for="llm-lora-select">${t("캐릭터 말투(LoRA)")}</label>
+          <select id="llm-lora-select" class="grow" data-user-text title="${t(LORA_TITLE)}"></select></div>
       </div>`;
 }
 
-/** MTP 사용 라디오 필드셋 HTML — llm.js가 고급 설정의 "모델 옵션" 줄에 SWA와 나란히 둔다. radioHtml은 llm.js의 조립 함수. */
+/** 빠른 생성(MTP) 라디오 필드셋 HTML — llm.js가 고급 '성능·메모리' 카드에 SWA와 나란히 둔다. radioHtml은 llm.js의 조립 함수. */
 export function mtpHtml(radioHtml) {
   return `
-        <fieldset id="llm-mtp-group" title="${t("분리형 MTP GGUF(파일명에 mtp)가 모델 폴더에 있을 때만 켤 수 있습니다.")}">
-          <legend>${t("MTP 사용")}</legend>
+        <fieldset id="llm-mtp-group" ${settingAttrs("MTP_ENABLED")} title="${t("답을 미리 짐작해 말하는 속도를 올립니다. 모델 폴더에 빠른 생성용 파일(파일 이름에 mtp)이 있을 때만 켤 수 있습니다.")}">
+          <legend>${t("빠른 생성 (MTP)")}</legend>
           ${radioHtml("llm-mtp", t("예"), "yes", false)}
           ${radioHtml("llm-mtp", t("아니오"), "no", true)}
         </fieldset>`;
+}
+
+/** 합친 모델 줄 HTML(스펙 2026-10-10 lora-merge §2) — llm.js가 고급 '그래픽카드 세부' 카드의 분할 방식 아래(#llm-merge-wrap 안)에 둔다.
+ *  캐릭터 말투(LoRA)를 골랐을 때만 이 줄이 보이고(refreshMergeStatus), 분할 방식이 텐서 병렬이 아니면 감싼 칸째 숨는다(llm.js). */
+export function mergeHtml() {
+  return `
+        <div class="row" id="llm-lora-merge-row" hidden title="${t(MERGE_TITLE)}">
+          <span id="llm-lora-merge-status" class="muted"></span>
+          <span class="spacer"></span>
+          <button id="llm-lora-merge-start">${t("합친 모델 만들기")}</button>
+          <button id="llm-lora-merge-cancel" hidden>${t("취소")}</button>
+          <button id="llm-lora-merge-delete" hidden title="${t("합친 모델 파일을 지웁니다. 텐서 병렬을 쓰지 않으면 필요 없는 파일입니다.")}">${t("합친 모델 삭제")}</button>
+        </div>`;
 }
 
 /** 드롭다운 change·새로고침·폴더 열기·합친 모델 버튼을 배선하고 ws "lora_merge"를 구독한다. */
@@ -360,9 +376,11 @@ function renderModelOptions() {
   sel.disabled = false;
   for (const e of entries) {
     const name = e.id_i18n ? tMsg(e, "id") : e.id;     // 폴더 이름은 값 — 외부 항목의 "(외부) …" 접두만 id_i18n으로 번역
-    const label = e.status === "ok" ? name : `${name} (${tMsg(e, "problem")})`;
+    // 고를 수 없는 폴더는 쉬운 말만 — 서버 사유(코어·mmproj 파일 없음)는 풍선 도움말과 고급 화면의 요약 줄에
+    const label = e.status === "ok" ? name : t(INVALID_TEXT, name);
     const opt = new Option(label, e.folder);     // Option은 textContent로 넣는다 — 서버 문자열 innerHTML 금지
     opt.disabled = e.status !== "ok";
+    if (e.status !== "ok") opt.title = tMsg(e, "problem");
     sel.add(opt);
   }
 }

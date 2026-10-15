@@ -1,14 +1,19 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/llm.js
-// LLM 탭 — 모델 지정(모델·LoRA 드롭다운, MTP·SWA 라디오), 파라미터, 샘플링, GPU 슬롯 5개, 맨 아래 '대화 기능'(웹 검색 사용 —
-// llm/web_search.js, 2단계에서 목소리 탭에서 옮김 — 로컬·API 두 화면 아래에 하나).
-//   · 모델 지정은 Models/LLM/ 폴더 드롭다운(llm/model_select.js) — 찾기/자동 선택/해제 없음(2026-09-02)
-//   · 순정 모드 라디오는 LoRA "(없음)"으로 흡수됐다
+// 대화 모델 탭(사이드바 data-tab="llm", 스펙 2026-10-13 control-panel-ui §4-1) — 맨 위 '어디서 대화를 처리할까요?'(llm/provider_mode.js),
+// 이 컴퓨터 화면(#llm-local-view)과 외부 서비스 화면(#llm-api-view, llm/api_view.js), 맨 아래 '대화 기능'(웹 검색 — llm/web_search.js,
+// 로컬·API 두 화면 아래에 하나). 이 컴퓨터 화면의 기본 화면은 '대화 모델' 카드 하나(대화 모델·캐릭터 말투(LoRA) 드롭다운·
+// [목록 새로고침]·[모델 폴더 열기] — llm/model_select.js). 고급 화면('고급 설정 보기' — 카드에 data-level="advanced")에 '성능·메모리'
+// (컨텍스트·CPU 스레드·캐시 양자화·GPU 레이어·빠른 생성(MTP)·SWA), '그래픽카드 세부'(실행 백엔드·카드별 사용/비율 — llm/gpu.js·분할
+// 방식·합친 모델 줄 — 분할 방식이 텐서 병렬일 때만), '샘플링'([기본값으로]) 카드. 칸마다 levels.js settingAttrs로 설정 키 표시
+// (data-setting, 고급 키면 data-level)를 단다 — 숨긴 값 알림·칸까지 옮기기가 그 표시로 칸을 찾는다.
+//   · 대화 모델 고르기는 Models/LLM/ 폴더 드롭다운(llm/model_select.js) — 찾기/자동 선택/해제 없음(2026-09-02)
+//   · 순정 모드 라디오는 캐릭터 말투(LoRA) "없음 (원래 말투)"로 흡수됐다
 //   · GPU 슬롯: 최소 1개 체크 유지 / 2개 이상일 때만 병렬 체크박스 활성
 //   · 실행 백엔드(BACKEND: 자동·Vulkan·CUDA)·다중 GPU 분할 방식(SPLIT_MODE: 레이어·텐서 — 옛 row는 서버가 tensor로 읽는다)
-//     드롭다운은 GPU 카드에 있다 — 텐서 병렬은 CUDA + GPU 2장 이상에서만 활성이고,
-//     실행 중인 백엔드는 ws "status"의 llm_backend로 GPU 카드 머리에 표시한다
-//     (스펙 2026-09-07 §5-2). 텐서 병렬 + LoRA는 합친 모델(model_select의 합친 모델 줄, 스펙 2026-10-10 lora-merge)이
+//     드롭다운은 '그래픽카드 세부' 카드에 있다 — 텐서 병렬은 CUDA + GPU 2장 이상에서만 활성이고,
+//     실행 중인 백엔드는 ws "status"의 llm_backend로 그 카드 머리에 표시한다
+//     (스펙 2026-09-07 §5-2). 텐서 병렬 + 캐릭터 말투(LoRA)는 합친 모델(model_select의 합친 모델 줄, 스펙 2026-10-10 lora-merge)이
 //     있어야 서버가 뜬다 — 없으면 분할 방식 옆에 경고(updateBackendControls, oma:lora-merge-changed).
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
 //   · 프로바이더 모드(LLM_PROVIDER_MODE: local·api, 스펙 2026-09-10 §7-2) — 로컬 화면(#llm-local-view)과
@@ -25,19 +30,22 @@
 //   · 숫자 칸(보고서 U7) — 범위는 API 화면·서버 검증(config_service.NUMBER_RULES)과 같다. change 때 칸 옆에 사유를 보이고
 //     (num_field.js), [설정 적용]은 바꾼 값이 범위 밖이면 막는다(validateConfig — main.js가 부른다). 저장돼 있던 값이 범위
 //     밖이면 경고만. 컨텍스트는 단위(토큰)와 자비스 하한 경고(도구 목록 + 3,000, /api/state.jarvis_context)를 붙인다.
-//   · 화면 구성(보고서 U9) — 카드마다 설명서(docs/manual/ko/server/llm.md)의 쉬운 문장 한 줄. MTP·SWA·캐시 양자화·
-//     GPU 레이어·분할·샘플링은 <details> "고급 설정"으로 접고, 샘플링에 [기본값으로]. id·#tab-llm 이벤트 위임은 그대로다.
+//   · 화면 구성(보고서 U9) — 카드마다 설명서(docs/manual/ko/server/llm.md)의 쉬운 문장 한 줄. 고급 카드 셋은 '고급 설정 보기'를 켜야
+//     보인다(예전 <details> "고급 설정" 접기 대신 — 스펙 2026-10-13 control-panel-ui §4-1). id·#tab-llm 이벤트 위임은 그대로다.
 // GPU 슬롯 로직은 llm/gpu.js에 있다.
-// EN: LLM tab — model/LoRA pick, parameters, GPU slots and backend, an "advanced" <details> (MTP, SWA, cache quant,
-//     GPU layers, split, sampling with a reset button), local/API provider view, numeric field checks and the
-//     debounced VRAM estimate. main.js calls init/applyConfig/collectConfig/onSaved/validateConfig/setProviderMode/
-//     setConfigCollector.
+// EN: Chat-model tab — the "where" card, the this-computer view (basic: the chat model + character style (LoRA) card; advanced
+//     cards shown by "Show advanced": performance & memory, graphics-card details with the merged-model line, sampling with a
+//     reset button), the external-service view, the chat-features card, numeric field checks and the debounced VRAM estimate.
+//     Fields carry data-setting markers from levels.js settingAttrs. main.js calls init/applyConfig/collectConfig/onSaved/
+//     validateConfig/setProviderMode/setConfigCollector.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
 import { on } from "../ws.js";
 import * as dirty from "../dirty.js";
 import { notify } from "../notice.js";
+import { ESSENTIAL_NAMES } from "../essentials.js";
 import { problemOf, rawOf, renderReason, revealField, sameValue } from "../num_field.js";
+import { settingAttrs } from "../levels.js";
 import * as gpu from "./llm/gpu.js";
 import * as modelSelect from "./llm/model_select.js";
 import * as apiView from "./llm/api_view.js";
@@ -76,7 +84,7 @@ const CACHE_QUANTS = ["f16", "q8_0", "q4_0"];
 
 // ── 실행 백엔드 상태 (스펙 2026-09-07 §5-2) ──────────────────────────────────
 // OS 게이트만 본다 — 이 OS에서 CUDA 프리빌드를 쓸 수 있는가(Windows).
-// GPU·드라이버 자격은 /api/state.cuda_availability가 따로 판정한다(라이브러리 탭 행 제목).
+// GPU·드라이버 자격은 /api/state.cuda_availability가 따로 판정한다(다운로드 탭 행 제목).
 let cudaSupported = false;      // /api/state.cuda_supported
 let installedBuilds = {};       // /api/state.llama_installed_builds — {vulkan, cuda, cuda_version}
 
@@ -144,29 +152,44 @@ export function init(state) {
     <input type="hidden" id="llm-provider-mode" value="local">
     ${modeCard.cardHtml()}
     <div id="llm-local-view">
-    <div class="card">
-      <div class="row"><h3>${t("모델 지정")}</h3></div>
+    <div class="card" id="llm-model-card">
+      <h3>${t("대화 모델")}</h3>
       ${modelSelect.html()}
-      <div class="card-note">${t("Models/LLM 아래 폴더 하나가 모델 하나입니다. LoRA는 캐릭터 말투를 입히는 파일로, (없음)이면 순정 모델로 돌아갑니다.")}</div>
+      <div class="card-note">${t("직접 받은 모델은 [모델 폴더 열기]로 연 폴더에 모델마다 폴더 하나씩 넣으세요. 캐릭터 말투(LoRA)는 캐릭터의 말버릇을 입히는 파일입니다 — 없음이면 모델의 원래 말투로 대화합니다.")}</div>
     </div>
 
-    <div class="card">
-      <h3>${t("파라미터")}</h3>
+    <div class="card" id="llm-perf" data-level="advanced">
+      <h3>${t("성능·메모리")}</h3>
       <div class="row">
         ${numFieldHtml(PARAM_NUMS[0])}
-        <div class="field"><label for="llm-threads">${t("CPU 스레드")}</label>
+        <div class="field" ${settingAttrs("CPU_THREADS")}><label for="llm-threads">${t("CPU 스레드")}</label>
           <select id="llm-threads" aria-describedby="llm-threads-reason">${optionsHtml(threadOptions(cpuCount))}</select>
           <span class="num-reason" id="llm-threads-reason"></span></div>
       </div>
       <div id="llm-context-jarvis" class="num-reason warn" aria-live="polite"></div>
+      <div class="row">
+        <div class="field" ${settingAttrs("CACHE_QUANT")}><label for="llm-cache-quant">${t("캐시 양자화")}</label>
+          <select id="llm-cache-quant">${optionsHtml(CACHE_QUANTS)}</select></div>
+        ${numFieldHtml(PARAM_NUMS[1])}
+      </div>
+      <div class="row">
+        ${modelSelect.mtpHtml(radioHtml)}
+        <fieldset ${settingAttrs("SWA_FULL")} title="${t("요청당 프리필 고정비 약 -0.8s(1.3s→0.5s), RAG↔일반 턴 전환 시 SWA 되감기 재계산(실측 7.5s) 제거. 단 VRAM을 컨텍스트에 비례해 크게 더 씁니다 — 실측 20480 ctx(-c=2×CONTEXT) +11.1GB. VRAM이 포화되면 생성 속도가 1/4로 떨어져 순손해이므로 여유가 충분할 때만 켜세요. 기본 꺼짐.")}">
+          <legend>${t("SWA 전체 캐시 (--swa-full)")}</legend>
+          ${radioHtml("llm-swa", t("예"), "yes", false)}
+          ${radioHtml("llm-swa", t("아니오"), "no", true)}
+        </fieldset>
+      </div>
       <div class="card-note">${t("컨텍스트는 한 번에 기억할 수 있는 대화의 길이(토큰)입니다. 그래픽카드 메모리에 가장 크게 영향을 주니 모자라면 여기부터 줄이세요. CPU 스레드는 모델을 전부 그래픽카드에 올리면 거의 영향이 없습니다.")}</div>
+      <div class="card-note">${t("캐시 양자화를 f16에서 q8_0으로 바꾸면 캐시 메모리가 절반 가까이 줄고 답의 품질은 거의 그대로입니다. GPU 레이어는 몇 층을 그래픽카드에 올릴지 정합니다(-1이면 전부).")}</div>
+      <div class="card-note">${t("빠른 생성(MTP)은 답을 미리 짐작해 속도를 올립니다(모델 폴더에 그 파일이 있을 때만). SWA 전체 캐시는 요청마다 붙는 지연을 줄이지만 그래픽카드 메모리를 크게 더 씁니다 — 메모리가 아주 넉넉할 때만 켜세요.")}</div>
     </div>
 
-    <div class="card">
-      <div class="row"><h3>GPU</h3>
+    <div class="card" id="llm-gpu-card" data-level="advanced">
+      <div class="row card-head"><h3>${t("그래픽카드 세부")}</h3>
         <span id="llm-backend-active" class="muted"></span></div>
       <div class="row">
-        <div class="field" title="${t("자동: 선택 GPU가 전부 NVIDIA이고 llama.cpp (CUDA)가 설치돼 있으면 CUDA, 아니면 Vulkan. CUDA 기동에 실패하면 자동 모드에서만 Vulkan으로 한 번 재시도합니다.")}">
+        <div class="field" ${settingAttrs("BACKEND")} title="${t("자동: 선택 GPU가 전부 NVIDIA이고 llama.cpp (CUDA)가 설치돼 있으면 CUDA, 아니면 Vulkan. CUDA 기동에 실패하면 자동 모드에서만 Vulkan으로 한 번 재시도합니다.")}">
           <label for="llm-backend">${t("실행 백엔드")}</label>
           <select id="llm-backend">
             <option value="auto">${t("자동")}</option>
@@ -175,56 +198,30 @@ export function init(state) {
           </select></div>
         <span id="llm-backend-note" class="muted"></span>
       </div>
-      <div id="llm-gpu-slots"></div>
+      <div id="llm-gpu-slots" ${settingAttrs("GPU_INDEX", "GPU_SPLIT")}></div>
       <div id="llm-gpu-est-notes" class="muted"></div>
       <div class="muted">${t("가중치+KV 캐시 기준 근사치입니다. 드라이버·다른 프로그램 사용분은 포함되지 않습니다.")}</div>
       <div id="llm-gpu-igpu-note" class="num-reason warn" hidden></div>
+      <div class="row">
+        <div class="field" ${settingAttrs("SPLIT_MODE")} title="${t("텐서 병렬(실험)은 CUDA + GPU 2장 이상에서만. 가중치와 KV 캐시를 카드들에 나눠 동시에 계산합니다. llama.cpp의 실험 기능이라 서버가 뜨지 않으면 레이어 분할로 두세요.")}">
+          <label for="llm-split-mode">${t("다중 GPU 분할 방식")}</label>
+          <select id="llm-split-mode">
+            <option value="layer">${t("레이어 분할")}</option>
+            <option value="tensor">${t("텐서 병렬(실험)")}</option>
+          </select></div>
+        <span id="llm-split-note" class="muted"></span>
+      </div>
+      <div id="llm-merge-wrap" hidden>${modelSelect.mergeHtml()}</div>
       <div class="card-note">${t("실행 백엔드는 자동으로 두는 것을 권합니다. 카드가 여러 장이면 사용 체크와 비율로 몫을 나눕니다.")}</div>
+      <div class="card-note">${t("텐서 병렬은 CUDA에서 카드가 두 장 이상일 때만 고를 수 있습니다. Vulkan에서는 레이어 분할로 돌아갑니다.")}</div>
     </div>
 
-    <details class="card advanced" id="llm-advanced">
-      <summary>${t("고급 설정")}<span class="muted">${t("MTP · SWA · 캐시 양자화 · GPU 레이어 · 분할 · 샘플링")}</span></summary>
-      <div class="adv-group">
-        <h4>${t("모델 옵션")}</h4>
-        <div class="row">
-          ${modelSelect.mtpHtml(radioHtml)}
-          <fieldset title="${t("요청당 프리필 고정비 약 -0.8s(1.3s→0.5s), RAG↔일반 턴 전환 시 SWA 되감기 재계산(실측 7.5s) 제거. 단 VRAM을 컨텍스트에 비례해 크게 더 씁니다 — 실측 20480 ctx(-c=2×CONTEXT) +11.1GB. VRAM이 포화되면 생성 속도가 1/4로 떨어져 순손해이므로 여유가 충분할 때만 켜세요. 기본 꺼짐.")}">
-            <legend>${t("SWA 전체 캐시 (--swa-full)")}</legend>
-            ${radioHtml("llm-swa", t("예"), "yes", false)}
-            ${radioHtml("llm-swa", t("아니오"), "no", true)}
-          </fieldset>
-        </div>
-        <div class="card-note">${t("MTP는 답을 미리 짐작해 속도를 올립니다(모델 폴더에 MTP 파일이 있을 때만). SWA 전체 캐시는 요청마다 붙는 지연을 줄이지만 그래픽카드 메모리를 크게 더 씁니다 — 메모리가 아주 넉넉할 때만 켜세요.")}</div>
-      </div>
-      <div class="adv-group">
-        <h4>${t("메모리")}</h4>
-        <div class="row">
-          <div class="field"><label for="llm-cache-quant">${t("캐시 양자화")}</label>
-            <select id="llm-cache-quant">${optionsHtml(CACHE_QUANTS)}</select></div>
-          ${numFieldHtml(PARAM_NUMS[1])}
-        </div>
-        <div class="card-note">${t("캐시 양자화를 f16에서 q8_0으로 바꾸면 캐시 메모리가 절반 가까이 줄고 답의 품질은 거의 그대로입니다. GPU 레이어는 몇 층을 그래픽카드에 올릴지 정합니다(-1이면 전부).")}</div>
-      </div>
-      <div class="adv-group">
-        <h4>${t("다중 GPU")}</h4>
-        <div class="row">
-          <div class="field" title="${t("텐서 병렬(실험)은 CUDA + GPU 2장 이상에서만. 가중치와 KV 캐시를 카드들에 나눠 동시에 계산합니다. llama.cpp의 실험 기능이라 서버가 뜨지 않으면 레이어 분할로 두세요.")}">
-            <label for="llm-split-mode">${t("다중 GPU 분할 방식")}</label>
-            <select id="llm-split-mode">
-              <option value="layer">${t("레이어 분할")}</option>
-              <option value="tensor">${t("텐서 병렬(실험)")}</option>
-            </select></div>
-          <span id="llm-split-note" class="muted"></span>
-        </div>
-        <div class="card-note">${t("텐서 병렬은 CUDA에서 카드가 두 장 이상일 때만 고를 수 있습니다. Vulkan에서는 레이어 분할로 돌아갑니다.")}</div>
-      </div>
-      <div class="adv-group">
-        <div class="row"><h4>${t("샘플링")}</h4><span class="spacer"></span>
-          <button id="llm-sampling-defaults" title="${t("샘플링 일곱 칸을 기본값으로 되돌립니다. [설정 적용]을 눌러야 저장됩니다.")}">${t("기본값으로")}</button></div>
-        <div class="row">${SAMPLING_NUMS.map(numFieldHtml).join("")}</div>
-        <div class="card-note">${t("대부분은 기본값 그대로 두면 됩니다. 같은 말을 반복하면 Repetition Penalty를 1.1 정도로 올리고, 엉뚱한 소리를 하면 Temperature를 0.6 정도로 낮춰 보세요.")}</div>
-      </div>
-    </details>
+    <div class="card" id="llm-sampling" data-level="advanced">
+      <div class="row card-head"><h3>${t("샘플링")}</h3><span class="spacer"></span>
+        <button id="llm-sampling-defaults" title="${t("샘플링 일곱 칸을 기본값으로 되돌립니다. [설정 적용]을 눌러야 저장됩니다.")}">${t("기본값으로")}</button></div>
+      <div class="row">${SAMPLING_NUMS.map(numFieldHtml).join("")}</div>
+      <div class="card-note">${t("대부분은 기본값 그대로 두면 됩니다. 같은 말을 반복하면 Repetition Penalty를 1.1 정도로 올리고, 엉뚱한 소리를 하면 Temperature를 0.6 정도로 낮춰 보세요.")}</div>
+    </div>
     </div>
     <div id="llm-api-view" hidden>${apiView.html()}</div>
     ${webSearch.cardHtml()}`;
@@ -313,12 +310,11 @@ function renderFieldReason(f) {
   if (input) renderReason(f, input, document.getElementById(`${f.el}-reason`), savedNums[f.key]);
 }
 
-/** 모든 숫자 칸의 사유를 다시 그린다(설정 로드·저장·기본값 되돌리기 뒤). 고급 설정 안에 경고가 있으면 펼친다. */
+/** 모든 숫자 칸의 사유를 다시 그린다(설정 로드·저장·기본값 되돌리기 뒤). 고급 카드 안 경고는 '고급 설정 보기'를 켜야 보인다 —
+ *  기본 화면에서는 탭 아래 숨긴 값 알림이 기본값과 다른 고급 값을 알린다(스펙 2026-10-13 control-panel-ui §4 공통). */
 function renderAllReasons() {
   for (const f of localFields().concat(apiView.numFields())) renderFieldReason(f);
   renderJarvisHint();
-  const details = document.getElementById("llm-advanced");
-  if (details && details.querySelector(".num-reason.warn:not(:empty), .num-reason.bad:not(:empty)")) details.open = true;
 }
 
 /** 컨텍스트 칸 아래 자비스 하한 경고 — 로컬 컨텍스트가 도구 목록 + 3,000토큰보다 작으면(서버가 준 기준) 한 줄. */
@@ -389,8 +385,8 @@ function updateBackendControls() {
   else if (count < 2) reason = t("GPU 2장 이상 필요");
   split.disabled = Boolean(reason);
   split.title = reason;
-  // 분할 방식은 고급 설정 안으로 옮겼다(보고서 U9) — 텐서 병렬을 못 쓰는 사유는 그 옆에, 백엔드 옆에는 CUDA 설치 안내만.
-  // 텐서 병렬 + LoRA인데 합친 모델이 없으면(스펙 2026-10-10 lora-merge) 서버가 기동을 거부하므로 여기서 미리 경고한다.
+  // 분할 방식은 고급 '그래픽카드 세부' 카드에 있다 — 텐서 병렬을 못 쓰는 사유는 그 옆에, 백엔드 옆에는 엔진 받기 안내만.
+  // 텐서 병렬 + 캐릭터 말투(LoRA)인데 합친 모델이 없으면(스펙 2026-10-10 lora-merge) 서버가 기동을 거부하므로 여기서 미리 경고한다.
   const splitNote = document.getElementById("llm-split-note");
   let noteText = reason ? t("텐서 병렬: {0}", reason) : "";
   let warn = false;
@@ -400,7 +396,7 @@ function updateBackendControls() {
       noteText = t("텐서 병렬: 합친 모델을 만드는 중입니다 — 끝난 뒤 서버를 시작하세요");
       warn = true;
     } else if (!m || m.state !== "ok") {
-      noteText = t("텐서 병렬 + LoRA: 합친 모델이 필요합니다 — 모델 지정 카드의 [합친 모델 만들기]로 만드세요");
+      noteText = t("텐서 병렬 + 캐릭터 말투(LoRA): 합친 모델이 필요합니다 — 아래 [합친 모델 만들기]로 만드세요");
       warn = true;
     }
   }
@@ -408,8 +404,12 @@ function updateBackendControls() {
     splitNote.textContent = noteText;
     splitNote.className = warn ? "num-reason warn" : "muted";
   }
+  // 합친 모델 줄은 분할 방식이 텐서 병렬일 때만(스펙 2026-10-13 control-panel-ui §4-1) — 줄 자체(캐릭터 말투(LoRA)를 골랐을 때만)는
+  // model_select가 정하고, 여기서는 감싼 칸을 숨긴다
+  const mergeWrap = document.getElementById("llm-merge-wrap");
+  if (mergeWrap) mergeWrap.hidden = split.value !== "tensor";
   note.textContent = (backend === "cuda" && cudaSupported && !installedBuilds.cuda)
-    ? t("라이브러리 탭에서 llama.cpp (CUDA)를 받으세요. 재시작 후 반영됩니다") : "";
+    ? t("다운로드 탭에서 '{0}'을 받으세요 — 받은 뒤 서버를 다시 시작하면 반영됩니다", t(ESSENTIAL_NAMES.LlamaCppCuda)) : "";
 }
 
 // 상태 라벨에서 감출 사유 — 비NVIDIA PC·리눅스에서는 이게 정상이라 괄호로 붙이면
@@ -419,7 +419,7 @@ function updateBackendControls() {
 const HIDDEN_BACKEND_REASONS = ["CUDA 미설치", "이 OS는 Vulkan만 지원", "선택 GPU 없음"]; // loc-ignore — 서버 사유 원문 접두어 비교
 
 // ws "status" — 실행 중인 백엔드 표시 (LLM이 내려가 있으면 비운다)
-/** ws "status"의 llm_backend를 GPU 카드 머리 라벨에 표시한다(LLM 정지·오류면 비운다). */
+/** ws "status"의 llm_backend를 '그래픽카드 세부' 카드 머리 라벨에 표시한다(대화 모델 정지·오류면 비운다). */
 function applyBackendStatus(s) {
   const el = document.getElementById("llm-backend-active");
   if (!el) return;
@@ -440,10 +440,11 @@ async function refreshInstalledBuilds() {
   } catch (err) { log(t("[llama.cpp] 설치 상태 재조회 실패: {0}", tErr(err)), "log-error"); }
 }
 
-/** 숫자 입력 필드 HTML — label(for)·input[type=number](data-num = 설정 키)·단위·사유 줄(.num-reason, 보고서 U7·U14). */
+/** 숫자 입력 필드 HTML — 칸 묶음(설정 키 표시 settingAttrs)·label(for)·input[type=number](data-num = 설정 키)·단위·사유 줄
+ *  (.num-reason, 보고서 U7·U14). */
 function numFieldHtml(f) {
   const id = `llm-${f.id}`;
-  return `<div class="field"><label for="${id}">${t(f.label)}</label>` +
+  return `<div class="field" ${settingAttrs(f.key)}><label for="${id}">${t(f.label)}</label>` +
     `<input type="number" id="${id}" data-num="${f.key}" min="${f.min}" max="${f.max}" ` +
     `step="${f.step}" style="width:96px" value="${f.def}" aria-describedby="${id}-reason">` +
     (f.unit ? `<span class="field-unit">${t(f.unit)}</span>` : "") +

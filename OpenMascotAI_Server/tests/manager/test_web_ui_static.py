@@ -669,8 +669,8 @@ def test_gpu_selection_slots_follow_actual_gpu_count():
     # llm/gpu.js: 선택 보존은 gpu_id 키 스냅샷
     gpu = _read("tabs/llm/gpu.js")
     assert "snapshotSelection" in gpu and "gpu_id" in gpu
-    # 호출부는 컨테이너만 두고 render를 부른다(구조 변경 없음)
-    assert '<div id="llm-gpu-slots"></div>' in _read("tabs/llm.js")
+    # 호출부는 컨테이너만 두고 render를 부른다(구조 변경 없음 — 컨테이너에 설정 키 표시만 더했다, 탭별 기본 화면 단계)
+    assert '<div id="llm-gpu-slots" ${settingAttrs("GPU_INDEX", "GPU_SPLIT")}></div>' in _read("tabs/llm.js")
 
 
 def test_i18n_module_contract():
@@ -1331,24 +1331,63 @@ def test_home_setup_card_focus_redraw_list_and_wording():
     assert devices.endswith("on the Devices tab") and "[" not in devices, "탭 이름에는 대괄호를 쓰지 않는다(대괄호는 버튼 이름)"
 
 
-def test_llm_tab_folds_advanced_settings_and_keeps_ids():
-    """U9: 카드마다 쉬운 설명 한 줄, MTP·SWA·캐시 양자화·GPU 레이어·분할·샘플링은 <details> 고급 설정, 샘플링에 [기본값으로].
-    id와 #tab-llm 이벤트 위임은 그대로."""
+def test_llm_tab_basic_model_card_and_advanced_cards():
+    """대화 모델 탭 이 컴퓨터 화면(스펙 2026-10-13 control-panel-ui §4-1) — 기본 화면은 '대화 모델' 카드 하나(대화 모델·캐릭터 말투(LoRA)
+    드롭다운 — 항목 글은 폴더·파일 이름이라 data-user-text, [목록 새로고침]·[모델 폴더 열기]). 나머지는 '고급 설정 보기'를 켜야 보이는
+    카드 셋 — '성능·메모리'(컨텍스트·CPU 스레드·캐시 양자화·GPU 레이어·빠른 생성(MTP)·SWA), '그래픽카드 세부'(실행 백엔드·카드별
+    사용/비율·분할 방식·합친 모델 줄 — 텐서 병렬일 때만), '샘플링'([기본값으로]). 예전 <details> '고급 설정' 접기는 없앤다. 칸마다
+    설정 키 표시(settingAttrs), id와 #tab-llm 이벤트 위임은 그대로(U9)."""
     llm = _read("tabs/llm.js")
-    start = llm.index('<details class="card advanced"')
-    adv = llm[start:llm.index("</details>", start)]
-    for needle in ('t("고급 설정")', "modelSelect.mtpHtml(radioHtml)", 'radioHtml("llm-swa"', 'id="llm-cache-quant"',
-                   "numFieldHtml(PARAM_NUMS[1])", 'id="llm-split-mode"', "SAMPLING_NUMS.map(numFieldHtml)",
-                   'id="llm-sampling-defaults"'):
-        assert needle in adv, f"고급 설정 안에 {needle} 누락"
-    outside = llm[:start]
-    for needle in ('id="llm-backend"', "numFieldHtml(PARAM_NUMS[0])", 'id="llm-threads"', 'id="llm-gpu-slots"'):
-        assert needle in outside, f"{needle}는 고급 설정 밖(늘 보이는 곳)에 둔다"
-    assert outside.count('class="card-note"') >= 3, "카드 아래 쉬운 설명 한 줄"
+    assert '<details class="card advanced"' not in llm and 'id="llm-advanced"' not in llm
+    tpl = llm[llm.index('document.getElementById("tab-llm").innerHTML'):llm.index("modeCard.init(state)")]
+
+    def card(card_id):
+        start = tpl.index(f'id="{card_id}"')
+        nxt = tpl.find('<div class="card"', start)
+        return tpl[start:nxt if nxt > 0 else len(tpl)]
+
+    model = card("llm-model-card")
+    assert "data-level" not in model[:model.index(">")], "'대화 모델' 카드는 기본 화면"
+    assert 't("대화 모델")' in model and "modelSelect.html()" in model and 'class="card-note"' in model
+    for card_id, title, needles in (
+        ("llm-perf", "성능·메모리", ("numFieldHtml(PARAM_NUMS[0])", 'id="llm-threads"', 'settingAttrs("CPU_THREADS")',
+                                    'id="llm-cache-quant"', 'settingAttrs("CACHE_QUANT")', "numFieldHtml(PARAM_NUMS[1])",
+                                    "modelSelect.mtpHtml(radioHtml)", 'radioHtml("llm-swa"', 'settingAttrs("SWA_FULL")')),
+        ("llm-gpu-card", "그래픽카드 세부", ('id="llm-backend"', 'settingAttrs("BACKEND")', 'settingAttrs("GPU_INDEX", "GPU_SPLIT")',
+                                         'id="llm-split-mode"', 'settingAttrs("SPLIT_MODE")',
+                                         '<div id="llm-merge-wrap" hidden>${modelSelect.mergeHtml()}</div>')),
+        ("llm-sampling", "샘플링", ("SAMPLING_NUMS.map(numFieldHtml)", 'id="llm-sampling-defaults"')),
+    ):
+        body = card(card_id)
+        assert 'data-level="advanced"' in body[:body.index(">")], f"{card_id}: '고급 설정 보기'를 켜야 보이는 카드"
+        assert f't("{title}")' in body, f"{card_id}: 제목 {title}"
+        for needle in needles:
+            assert needle in body, f"{card_id}: {needle} 누락"
+    assert "settingAttrs(f.key)" in _fn_body(llm, "function numFieldHtml("), "숫자 칸도 설정 키 표시"
+    upd = _fn_body(llm, "function updateBackendControls(")
+    assert 'mergeWrap.hidden = split.value !== "tensor"' in upd, "합친 모델 줄은 분할 방식이 텐서 병렬일 때만"
+    assert "아래 [합친 모델 만들기]" in upd and "t(ESSENTIAL_NAMES.LlamaCppCuda)" in upd
+    for old in ("라이브러리 탭", "모델 지정", 'getElementById("llm-advanced")'):
+        assert old not in llm, f"llm.js에 옛 이름·자리 {old!r}"
     assert "function resetSamplingDefaults()" in llm and "dirty.recheck()" in _fn_body(llm, "function resetSamplingDefaults()")
-    assert 'id="llm-mtp-group"' in _read("tabs/llm/model_select.js")
     assert 'tab.addEventListener("input", onFormChange)' in llm and 'tab.addEventListener("change", onFormChange)' in llm
-    assert "details.advanced" in _read_css("style.css")
+    sel = _read("tabs/llm/model_select.js")
+    html = _fn_body(sel, "export function html(")
+    for needle in ('t("대화 모델")', 't("캐릭터 말투(LoRA)")', 't("목록 새로고침")', 't("모델 폴더 열기")',
+                   'settingAttrs("LOCATION", "LOCATION_MODEL", "MMPROJ_PATH", "MTP_PATH")', 'settingAttrs("LORA_PATH")',
+                   '<div class="row" data-level="advanced"><span id="llm-model-summary"'):
+        assert needle in html, f"model_select.js html(): {needle} 누락"
+    for select_id in ("llm-model-select", "llm-lora-select"):
+        tag = re.search(r'<select id="%s"[^>]*>' % select_id, html).group(0)
+        assert "data-user-text" in tag, f"{select_id}: 항목 글은 폴더·파일 이름(사용자 데이터 — 기본 화면 글 검사에서 뺀다)"
+    mtp = _fn_body(sel, "export function mtpHtml(")
+    assert 'id="llm-mtp-group"' in mtp and 'settingAttrs("MTP_ENABLED")' in mtp and 't("빠른 생성 (MTP)")' in mtp
+    assert 'id="llm-lora-merge-row"' in _fn_body(sel, "export function mergeHtml(") and "llm-lora-merge-row" not in html
+    assert 'const NONE_TEXT = "없음 (원래 말투)"' in sel and "t(INVALID_TEXT, name)" in sel
+    for old in ("라이브러리", '"(없음)"', "LoRA</label>"):
+        assert old not in sel, f"model_select.js에 옛 문구 {old!r}"
+    css = _read_css("style.css")
+    assert "details.advanced" not in css and ".adv-group" not in css, "없앤 접기 상자의 스타일이 남았다"
 
 
 def test_accessibility_labels_keyboard_escape_and_contrast():
@@ -2730,3 +2769,68 @@ def test_basic_view_results_reach_the_sidebar_notice():
     sel = _read("tabs/llm/model_select.js")
     assert 'log(t("[LoRA 합치기] 시작: {0} (예상 {1})", fileName, res.estimate_text || "-"), "log-success")' in sel
     assert 'log(t("[LoRA 합치기] 취소를 요청했습니다"), "log-success")' in sel
+
+
+# ── 탭별 기본 화면 5a(대화 모델·목소리·듣기 — 스펙 2026-10-13 control-panel-ui §4 공통·§4-1·§4-2) ─────────────────
+_SETTING_CALL = re.compile(r"settingAttrs\(([^)]*)\)")
+
+
+def _setting_marks():
+    """웹 JS 모듈마다 설정 칸 표시(levels.js settingAttrs)가 단 설정 키 묶음 — {모듈: [(키, …), …]}. 인자가 문자열 리터럴이면 그 키들,
+    칸 정의 배열을 돌며 부르는 꼴(settingAttrs(f.key))이면 그 모듈의 칸 정의 키(key: "…") 하나씩."""
+    marks = {}
+    for root, _dirs, names in os.walk(WEB):
+        for n in names:
+            if not n.endswith(".js") or n == "levels.js":
+                continue
+            rel = os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
+            src = _read(rel)
+            groups = []
+            for args in _SETTING_CALL.findall(src):
+                keys = re.findall(r'"([A-Z][A-Z0-9_]*)"', args)
+                if keys:
+                    groups.append(tuple(keys))
+                elif args.strip() == "f.key":
+                    groups += [(k,) for k in re.findall(r'\bkey: "([A-Z][A-Z0-9_]*)"', src)]
+                else:
+                    raise AssertionError(f"{rel}: settingAttrs({args}) — 설정 키 문자열이나 칸 정의(f.key)로 부른다")
+            if groups:
+                marks[rel] = groups
+    return marks
+
+
+def _levels_table():
+    """levels.js LEVELS 표 → {키: 단계}."""
+    m = re.search(r"export const LEVELS = \{(.*?)\n\};", _read("levels.js"), flags=re.S)
+    return dict(re.findall(r'([A-Z][A-Z0-9_]*)\s*:\s*"(basic|advanced|internal)"', re.sub(r"//[^\n]*", "", m.group(1))))
+
+
+def test_setting_markers_come_from_levels():
+    """설정 칸 표시(스펙 2026-10-13 control-panel-ui §4 공통·§7) — 칸 묶음의 data-setting(설정 키)·data-level(고급)은 손으로 쓰지 않고
+    levels.js settingAttrs가 단계 표(LEVELS)에서 만든다 — 표와 화면이 어긋나지 않는다(1단계 후속 '드리프트 테스트'). 표시한 키는 모두
+    LEVELS에 있고(모르는 키는 levelOf가 고급으로 숨겨 버린다), 한 칸이 함께 저장하는 키는 단계가 같다. internal 키(관리 패널이 스스로
+    쓰는 값)에는 칸이 없다."""
+    levels = _read("levels.js")
+    body = _fn_body(levels, "export function settingAttrs(")
+    for needle in ('`data-setting="${keys.join(" ")}"`', 'levelOf(keys[0]) === "advanced"', 'data-level="advanced"'):
+        assert needle in body, f"levels.js settingAttrs: {needle} 누락"
+    for root, _dirs, names in os.walk(WEB):
+        for n in names:
+            rel = os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
+            if n.endswith(".js") and rel != "levels.js":
+                assert 'data-setting="' not in _read(rel), f"{rel}: data-setting은 손으로 쓰지 않는다 — settingAttrs(…)"
+    assert "data-setting" not in _index_html()
+    table = _levels_table()
+    marks = _setting_marks()
+    assert "tabs/llm.js" in marks and "tabs/llm/model_select.js" in marks, "settingAttrs 호출을 못 찾음 — 정규식 확인"
+    for rel, groups in marks.items():
+        for keys in groups:
+            for key in keys:
+                assert key in table, f"{rel}: {key}는 LEVELS에 없는 키"
+                assert table[key] != "internal", f"{rel}: {key}는 internal — 화면에 칸이 없는 값"
+            assert len({table[k] for k in keys}) == 1, f"{rel}: {keys} — 한 칸이 함께 저장하는 키는 단계가 같아야"
+    llm_keys = {k for rel in ("tabs/llm.js", "tabs/llm/model_select.js") for keys in marks[rel] for k in keys}
+    for key in ("CONTEXT", "CPU_THREADS", "CACHE_QUANT", "GPU_LAYERS", "MTP_ENABLED", "SWA_FULL", "BACKEND", "GPU_INDEX",
+                "GPU_SPLIT", "SPLIT_MODE", "LLM_TEMPERATURE", "LLM_TOP_K", "LLM_TOP_P", "LLM_MIN_P", "LLM_REPETITION_PENALTY",
+                "LLM_PRESENCE_PENALTY", "LLM_FREQUENCY_PENALTY", "LOCATION", "LORA_PATH"):
+        assert key in llm_keys, f"대화 모델 탭 이 컴퓨터 화면: {key} 칸에 설정 키 표시가 없다"
