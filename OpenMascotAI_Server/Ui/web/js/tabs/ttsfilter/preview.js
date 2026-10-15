@@ -1,7 +1,9 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/ttsfilter/preview.js
-// TTS 탭 — 참조 음성 미리 듣기(보고서 F18, 결정 G6)와 말 속도(F24). 설명서 server/tts-filter-rag.md "미리 듣기"·"말 속도" 절의 화면.
-//   · 미리 듣기: 감정 행마다 [미리 듣기](ref_audio.js가 단다) → 그 행의 지금 값(사용자 지정 행은 파일·대사·언어, 기본 행·파일을
+// 목소리·듣기 탭 '목소리' 카드 — 미리 듣기(보고서 F18, 결정 G6)와 말 속도(F24). 설명서 server/tts-filter-rag.md "미리 듣기"·"말 속도" 절.
+//   · 기본 화면의 "미리 들을 문장" 줄과 [미리 듣기](listenHtml — 첫 감정 줄의 목소리로, ttsfilter.js가 ref_audio.previewFirst에
+//     잇는다), '▸ 캐릭터 목소리 바꾸기' 안 감정 줄마다 [미리 듣기](ref_audio.js가 단다)와 미리 들을 수 있는 파일 안내(filesNoteHtml).
+//   · 미리 듣기: [미리 듣기] → 그 줄의 지금 값(사용자 지정 행은 파일·대사·언어, 기본 행·파일을
 //     비운 행은 내장 기본 목소리)과 아래 "미리 들을 문장"(비우면 서버가 정해 둔 인사말)·지금 고른 TTS 언어·말 속도(적용 전 값이어도)로
 //     POST /api/tts/preview → 받은 wav를 <audio>로 재생한다(download.js fetchFile — 상태를 확인한 뒤에만 소리로 읽는다). 아무것도
 //     저장하지 않는다. 요청·재생 중에는 다른 미리듣기를 막는다(요청 중 표시는 응답이 끝날 때만, 재생 중 표시는 재생기가 멈추거나
@@ -9,15 +11,17 @@
 //     거절(409 대화 중·합성 중, 503 서버·TTS 꺼짐·준비 전, 400 파일 위치, 502 합성 실패)은 서버의 사람 말 사유(detail_i18n)를
 //     상태 줄과 알림에 보인다. 파일은 사용자 폴더·내장 목소리 폴더·지금 쓰는 참조 음성 폴더 안의 .wav만 된다는 안내를 둔다
 //     (파일 선택기는 사용자 폴더에서 열고 긴 경로를 준다 — 8.3 짧은 이름은 서버가 거부한다).
-//   · 말 속도: 0.8~1.3, 0.05 단계, 기본 1.0 — 슬라이더와 숫자 칸이 같은 값을 가리키고 TTS_SPEED로 저장된다([설정 적용], 재시작 필요).
-//     숫자 칸은 num_field 규칙(서버 NUMBER_RULES["TTS_SPEED"]와 같은 범위)으로 보고, 바꾼 값이 범위 밖이면 적용을 막는다.
-// 부르는 곳: tabs/ttsfilter.js(speedHtml·sentenceHtml·init·collectSpeed·applySpeed·speedProblems·markSpeedSaved)와
-// tabs/ttsfilter/ref_audio.js(행의 [미리 듣기] → playPreview).
-// EN: Reference-voice preview and speaking speed for the TTS tab — POST /api/tts/preview with the row's unsaved values, the
+//   · 말 속도: 0.8~1.3, 0.05 단계, 기본 1.0 — 슬라이더(느리게–빠르게)와 숫자 칸("1.00배")이 같은 값을 가리키고 TTS_SPEED로
+//     저장된다([설정 적용], 재시작 필요). 숫자 칸은 num_field 규칙(서버 NUMBER_RULES["TTS_SPEED"]와 같은 범위)으로 보고, 바꾼 값이
+//     범위 밖이면 적용을 막는다.
+// 부르는 곳: tabs/ttsfilter.js(speedHtml·listenHtml·filesNoteHtml·init·collectSpeed·applySpeed·speedProblems·markSpeedSaved)와
+// tabs/ttsfilter/ref_audio.js(줄의 [미리 듣기] → playPreview).
+// EN: Voice preview and speaking speed for the voice card — POST /api/tts/preview with the row's unsaved values, the
 //     preview sentence, the chosen TTS language and the current speed; plays the wav, blocks overlapping previews and shows the
 //     server's plain-language refusal. The 0.8–1.3 speed slider mirrors a number field validated like the server rule.
 // ──────────────────────────────────────────────────────────────────────────────
 import { fetchFile } from "../../download.js";
+import { settingAttrs } from "../../levels.js";
 import { notify } from "../../notice.js";
 import { problemOf, rawOf, renderReason, revealField, sameValue } from "../../num_field.js";
 import { appendLog } from "../logs.js";
@@ -41,32 +45,41 @@ function report(message, css = "log-info") {
   notify(message, css);
 }
 
-/** 감정별 참조 음성 묶음 아래에 넣는 미리 듣기 줄 — 문장 칸·재생기·상태 줄·안내. 고정 문구뿐. */
-export function sentenceHtml() {
+/** '목소리' 카드의 미리 듣기 줄 — 문장 칸·[미리 듣기](첫 감정 줄의 목소리 — ttsfilter.js가 배선)·재생기·상태 줄·안내. 고정 문구뿐. */
+export function listenHtml() {
   return `
-          <div class="row tf-preview-row">
-            <label for="tf-preview-sentence">${t("미리 들을 문장")}</label>
-            <input type="text" id="tf-preview-sentence" class="grow" maxlength="200" autocomplete="off"
-                   placeholder="${t("비우면 정해 둔 인사말을 읽습니다")}">
-            <audio id="tf-preview-audio" controls hidden></audio>
-          </div>
-          <div class="row"><span id="tf-preview-status" class="muted" role="status"></span></div>
-          <div class="card-note">${t("미리 듣기는 저장하지 않은 파일·대사·언어와 아래 말 속도로 들려주고 아무것도 저장하지 않습니다. 서버와 TTS가 켜져 있어야 하고, 캐릭터가 대답하는 중에는 막힙니다. 미리 들을 수 있는 파일은 사용자 폴더, 내장 목소리 폴더, 지금 쓰는 참조 음성 폴더 안의 .wav뿐입니다 — 다른 곳의 파일은 문서 폴더처럼 사용자 폴더 안으로 옮긴 뒤 고르세요.")}</div>`;
+      <div class="row tf-preview-row">
+        <label for="tf-preview-sentence">${t("미리 들을 문장")}</label>
+        <input type="text" id="tf-preview-sentence" class="grow" maxlength="200" autocomplete="off"
+               placeholder="${t("비우면 정해 둔 인사말을 읽습니다")}">
+        <button id="tf-preview-play" class="tf-ref-preview">${t("미리 듣기")}</button>
+        <audio id="tf-preview-audio" controls hidden></audio>
+      </div>
+      <div class="row"><span id="tf-preview-status" class="muted" role="status"></span></div>
+      <div class="card-note">${t("미리 듣기는 아무것도 저장하지 않습니다. 서버가 켜져 있고 목소리를 쓰는 중이어야 하며, 캐릭터가 대답하는 중에는 잠시 기다려야 합니다.")}</div>`;
 }
 
-/** 말 속도 묶음 — 슬라이더·숫자 칸(사유 줄)·안내. TTS가 꺼져 있으면 ttsfilter.js가 묶음을 잠근다. */
+/** '▸ 캐릭터 목소리 바꾸기' 안에 넣는 안내 — 미리 들을 수 있는 파일 자리(서버가 그 밖의 파일은 거부한다). 고정 문구뿐. */
+export function filesNoteHtml() {
+  return `
+          <div class="card-note">${t("미리 들을 수 있는 파일은 사용자 폴더, 기본 목소리 폴더, 지금 쓰는 목소리 파일의 폴더 안에 있는 .wav뿐입니다 — 다른 곳의 파일은 사용자 폴더(예: 문서) 안으로 옮긴 뒤 고르세요.")}</div>`;
+}
+
+/** 말 속도 묶음 — 느리게–빠르게 슬라이더·숫자 칸("1.00배", 사유 줄)·안내. 목소리를 끄면 ttsfilter.js가 묶음을 잠근다. */
 export function speedHtml() {
   return `
       <div class="row">
-        <fieldset id="tf-speed-group" class="grow"><legend>${t(SPEED.label)}</legend>
+        <fieldset id="tf-speed-group" class="grow" ${settingAttrs("TTS_SPEED")}><legend>${t(SPEED.label)}</legend>
           <div class="row">
+            <span class="muted">${t("느리게")}</span>
             <input type="range" id="tf-speed" min="${SPEED.min}" max="${SPEED.max}" step="${SPEED.step}" value="${SPEED.def}"
                    aria-label="${t(SPEED.label)}">
+            <span class="muted">${t("빠르게")}</span>
             <input type="number" id="${SPEED.id}" min="${SPEED.min}" max="${SPEED.max}" step="${SPEED.step}" value="${SPEED.def.toFixed(2)}"
-                   style="width:80px" aria-label="${t("말 속도 값")}" aria-describedby="${SPEED.id}-reason">
+                   style="width:80px" aria-label="${t("말 속도 값")}" aria-describedby="${SPEED.id}-reason"><span class="field-unit">${t("배")}</span>
             <span class="num-reason" id="${SPEED.id}-reason"></span>
-            <span class="muted grow">${t("0.8(느리게)부터 1.3(빠르게)까지, 기본 1.0입니다. 1.0이 아니면 문장마다 FFmpeg로 빠르기만 바꿉니다(음높이는 그대로).")}</span>
           </div>
+          <div class="card-note">${t("1.00배가 보통 빠르기입니다(0.80~1.30배). 빠르기만 바뀌고 목소리 높이는 그대로입니다.")}</div>
         </fieldset>
       </div>`;
 }

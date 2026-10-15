@@ -1,12 +1,14 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/ttsfilter.js
-// 목소리·듣기 탭의 목소리 구역(#ttsfilter-root — 예전 TTS/필터 탭) — TTS 모드·언어(장기기억 토글은 기억 탭으로 이동 2026-09-03,
-// 웹 검색 사용은 대화 모델 탭으로 이동 2단계),
-// TTS/필터 보조 GPU 슬롯 5개.
+// 목소리·듣기 탭의 목소리 구역(#ttsfilter-root — 예전 TTS/필터 탭, 스펙 2026-10-13 control-panel-ui §4-2) — 기본 화면은 '목소리'
+// 카드(사용·처리 장치·읽을 언어·말 속도·미리 듣기·'▸ 캐릭터 목소리 바꾸기' 접기), 고급 화면('고급 설정 보기')에 '목소리 그래픽카드'와
+// '감정 분석'(처리 장치·그래픽카드 — 켜고 끄는 칸이 없어 전부 고급) 카드. 칸마다 levels.js settingAttrs로 설정 키 표시를 단다.
+// (장기기억 토글은 기억 탭으로 이동 2026-09-03, 웹 검색 사용은 대화 모델 탭으로 이동 2단계.)
 // 기존 PyQt 위젯(Ui/config_binding.py + Ui/system_controller.py + Ui/gpu_panel.py)의
 // 규칙을 1:1로 옮겼다.
-//   · TTS 모드 0=끄기 / 1=GPU / 2=CPU  (원본 TTSModeOff/Gpu/CpuButton)
-//   · 켜짐(1·2)이면 언어 그룹 활성, GPU 모드(1)일 때만 TTS GPU 슬롯 그룹 활성
+//   · 저장되는 TTS 모드는 예전 그대로 0=끄기 / 1=GPU / 2=CPU (원본 TTSModeOff/Gpu/CpuButton) — 화면은 '목소리 사용'(예/아니오)과
+//     '처리 장치'(그래픽카드 — 빠름 / CPU — 느림, 그래픽카드 메모리 안 씀)로 나눠 보이고 currentTtsMode·setTtsMode가 잇는다
+//   · 켜짐(1·2)이면 처리 장치·언어·말 속도 그룹 활성, 그래픽카드(1)일 때만 목소리 그래픽카드 슬롯 그룹 활성
 //     (_update_tts_ui_state) — 그룹이 잠겨도 라디오 체크 상태는 그대로 보존한다
 //   · 필터 GPU 사용(yes)일 때만 필터 GPU 슬롯 그룹 활성 (_sync_filter_gpu_slots)
 //   · 보조 GPU 슬롯: 단일 선택 / 선택 없으면 슬롯 0 기본 / 저장은 Vulkan gpu_id
@@ -19,32 +21,26 @@
 //     TTS GPU→CPU(2, 꺼짐은 유지)·감정분석→CPU로 폼만 바꾼다(detail.dryRun이면 세기만, detail.changed에 누적).
 //     실제 적용이면 바꾼 항목의 직전 값을 detail.prev(TTS_MODE·FILTER_USE_GPU)에 남기고, 원래대로(§2-4)는
 //     oma:apply-vram-restore의 detail.values로 되돌린다(자기 키가 있고 현재와 다를 때만 세고 적용).
-//   · 보조 GPU 슬롯은 ttsfilter/aux_gpu.js, 참조 음성은 ttsfilter/ref_audio.js,
-//     라디오/셀렉트 소형 유틸은 ttsfilter/util.js (하위 모듈; UI·동작 불변)
-//   · 참조 음성 [미리 듣기](보고서 F18)와 말 속도(TTS_SPEED, F24 — 0.8~1.3 슬라이더·숫자 칸, 적용 전 검사)는 ttsfilter/preview.js.
-//     말 속도 묶음은 언어 묶음처럼 TTS가 꺼져 있으면 잠근다(값은 그대로 저장된다).
-// EN: Voice part of the voice & listening tab (#ttsfilter-root, formerly the TTS/filter tab) — TTS mode/language, reference
-//     voices (with preview), speaking speed and emotion-filter GPU; aux GPU
-//     slots live in ttsfilter/aux_gpu.js, preview/speed in ttsfilter/preview.js (web search → tabs/llm/web_search.js,
-//     RAG test → tabs/logs.js).
+//   · 보조 GPU 슬롯은 ttsfilter/aux_gpu.js, 캐릭터 목소리(감정별 wav) 줄은 ttsfilter/ref_audio.js,
+//     라디오/셀렉트·읽을 언어 이름 소형 유틸은 ttsfilter/util.js (하위 모듈)
+//   · [미리 듣기](보고서 F18 — 기본 화면 줄은 첫 감정 줄의 목소리)와 말 속도(TTS_SPEED, F24 — 0.8~1.3 슬라이더·숫자 칸 "1.00배",
+//     적용 전 검사)는 ttsfilter/preview.js. 말 속도 묶음은 언어 묶음처럼 목소리를 끄면 잠근다(값은 그대로 저장된다).
+// EN: Voice part of the voice & listening tab (#ttsfilter-root, formerly the TTS/filter tab) — basic: the voice card (use +
+//     processor split of the saved TTS mode, language, speed, preview, "Change the character's voice" fold); advanced: the
+//     voice graphics card and emotion analysis cards. Aux GPU slots live in ttsfilter/aux_gpu.js, preview/speed in
+//     ttsfilter/preview.js (web search → tabs/llm/web_search.js, RAG test → tabs/logs.js).
 //     main.js calls init/applyConfig/collectConfig/validateConfig/onSaved.
 // ──────────────────────────────────────────────────────────────────────────────
 import { on } from "../ws.js";
+import { settingAttrs } from "../levels.js";
 import * as auxGpu from "./ttsfilter/aux_gpu.js";
 import * as preview from "./ttsfilter/preview.js";
 import * as refAudio from "./ttsfilter/ref_audio.js";
-import { radioHtml, optionsHtml, radios, getRadio, setRadio, setSelect, truthy } from "./ttsfilter/util.js";
+import { radioHtml, langOptionsHtml, radios, getRadio, setRadio, setSelect, truthy } from "./ttsfilter/util.js";
 import { t } from "../i18n.js";
 
-// 언어 콤보 항목 — ONNX 프론트엔드 SUPPORTED_LANGUAGES 기준("cn"은 없다, "zh"가 맞다 — 2026-08-20)
+// 언어 콤보 항목 — ONNX 프론트엔드 SUPPORTED_LANGUAGES 기준("cn"은 없다, "zh"가 맞다 — 2026-08-20). 화면 이름은 util.langName
 const LANGUAGES = ["auto", "ko", "ja", "zh", "en"];
-
-// TTS 모드 라디오 — 라벨은 원본 .ui 문구(원문 키 — 그릴 때 t(label)), value는 저장되는 TTS_MODE 값
-const TTS_MODES = [
-  { value: "1", label: "GPU 모드" }, // loc-key
-  { value: "2", label: "CPU 모드" }, // loc-key
-  { value: "0", label: "아니오", checked: true },   // loc-key — .ui 기본 체크 = 끄기
-];
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
 /** 탭 DOM을 조립하고 하위 모듈·라디오·프리셋/모드 이벤트·ws gpu/status를 배선한다. main.js가 부팅 때 한 번 부른다. */
@@ -52,48 +48,57 @@ export function init(state) {
   auxGpu.initGpuState(state);
 
   document.getElementById("ttsfilter-root").innerHTML = `
-    <div id="tf-api-note" class="muted" hidden>${t("LLM은 외부 API를 쓰지만 TTS·감정분석·음성인식은 이 PC에서 돌아갑니다. 그래픽카드 메모리가 부족하면 CPU 모드나 끄기를 선택하세요.")}</div>
-    <div class="card">
-      <div class="row"><h3>TTS</h3></div>
+    <div id="tf-api-note" class="muted" hidden>${t("대화는 외부 서비스로 처리하지만 목소리·감정 분석·음성 인식은 이 컴퓨터에서 처리합니다. 그래픽카드 메모리가 부족하면 처리 장치를 CPU로 바꾸거나 끄세요.")}</div>
+    <div class="card" id="tf-voice-card">
+      <div class="row card-head"><h3>${t("목소리")}</h3><span class="muted">${t("캐릭터가 소리 내어 말합니다")}</span></div>
       <div class="row">
-        <fieldset><legend>${t("TTS 사용")}</legend>
-          ${TTS_MODES.map((m) => radioHtml("tf-mode", t(m.label), m.value, m.checked)).join("")}
+        <fieldset ${settingAttrs("TTS_MODE")}><legend>${t("목소리 사용")}</legend>
+          ${radioHtml("tf-voice-on", t("예"), "yes", false)}
+          ${radioHtml("tf-voice-on", t("아니오"), "no", true)}
+        </fieldset>
+        <fieldset id="tf-device-group" disabled><legend>${t("처리 장치")}</legend>
+          ${radioHtml("tf-device", t("그래픽카드 — 빠름"), "1", true)}
+          ${radioHtml("tf-device", t("CPU — 느림, 그래픽카드 메모리 안 씀"), "2", false)}
         </fieldset>
       </div>
       <div class="row">
-        <fieldset id="tf-lang-group" class="grow" disabled><legend>${t("언어 설정")}</legend>
-          <div class="field"><label for="tf-language">${t("언어")}</label>
-            <select id="tf-language">${optionsHtml(LANGUAGES)}</select></div>
-        </fieldset>
-      </div>
-      <div class="row">
-        <fieldset id="tf-ref-group" class="grow"><legend>${t("감정별 참조 음성 (원샷 클로닝)")}</legend>
-          <div class="row">
-            <span class="muted grow">${t("감정마다 참조 .wav(PCM 권장, 3~10초)와 그 음성의 대사·언어를 지정합니다. 비워 두면 내장 기본 음성을 씁니다.")}</span>
-            <button id="tf-ref-reset-all">${t("전부 기본값")}</button>
-          </div>
-          <div id="tf-ref-rows"></div>
-          ${preview.sentenceHtml()}
+        <fieldset id="tf-lang-group" ${settingAttrs("TTS_LANGUAGE")} disabled><legend>${t("읽을 언어")}</legend>
+          <select id="tf-language" aria-label="${t("읽을 언어")}">${langOptionsHtml(LANGUAGES)}</select>
         </fieldset>
       </div>
       ${preview.speedHtml()}
-      <div class="row">
-        <fieldset id="tf-tts-gpu-group" class="grow" disabled><legend>${t("TTS GPU 선택")}</legend>
-          ${auxGpu.auxSlotsHtml(auxGpu.AUX_TTS)}
+      ${preview.listenHtml()}
+      <details class="fold" id="tf-ref-fold">
+        <summary>${t("캐릭터 목소리 바꾸기")}</summary>
+        <fieldset id="tf-ref-group" ${settingAttrs("TTS_REF_AUDIO_OVERRIDES")}>
+          <div class="row">
+            <span class="muted grow">${t("감정마다 3~10초짜리 wav 파일과 그 파일에서 하는 말·언어를 정합니다. 비워 두면 기본 목소리를 씁니다.")}</span>
+            <button id="tf-ref-reset-all">${t("전부 기본으로")}</button>
+          </div>
+          <div id="tf-ref-rows"></div>
+          ${preview.filesNoteHtml()}
         </fieldset>
-      </div>
+      </details>
     </div>
 
-    <div class="card">
-      <h3>${t("감정분석")}</h3>
+    <div class="card" id="tf-tts-gpu-card" data-level="advanced">
+      <h3>${t("목소리 그래픽카드")}</h3>
+      <fieldset id="tf-tts-gpu-group" ${settingAttrs("TTS_GPU_INDEX")} disabled><legend>${t("목소리에 쓸 그래픽카드")}</legend>
+        ${auxGpu.auxSlotsHtml(auxGpu.AUX_TTS)}
+      </fieldset>
+      <div class="card-note">${t("처리 장치가 그래픽카드일 때만 고를 수 있습니다.")}</div>
+    </div>
+
+    <div class="card" id="tf-emotion-card" data-level="advanced">
+      <div class="row card-head"><h3>${t("감정 분석")}</h3><span class="muted">${t("대화의 감정을 읽어 캐릭터 표정을 고릅니다")}</span></div>
       <div class="row">
-        <fieldset><legend>${t("GPU 사용")}</legend>
-          ${radioHtml("tf-filter-use", t("GPU 사용"), "yes", false)}
-          ${radioHtml("tf-filter-use", t("CPU 모드"), "no", true)}
+        <fieldset ${settingAttrs("FILTER_USE_GPU")}><legend>${t("처리 장치")}</legend>
+          ${radioHtml("tf-filter-use", t("그래픽카드"), "yes", false)}
+          ${radioHtml("tf-filter-use", "CPU", "no", true)}
         </fieldset>
       </div>
       <div class="row">
-        <fieldset id="tf-filter-gpu-group" class="grow" disabled><legend>${t("GPU 선택")}</legend>
+        <fieldset id="tf-filter-gpu-group" class="grow" ${settingAttrs("FILTER_GPU_INDEX")} disabled><legend>${t("그래픽카드")}</legend>
           ${auxGpu.auxSlotsHtml(auxGpu.AUX_FILTER)}
         </fieldset>
       </div>
@@ -101,13 +106,14 @@ export function init(state) {
 
   refAudio.renderRefRows();
   document.getElementById("tf-ref-reset-all").addEventListener("click", refAudio.resetAllRefRows);
+  document.getElementById("tf-preview-play").addEventListener("click", refAudio.previewFirst);   // 기본 화면 [미리 듣기]
   refAudio.loadRefDefaults();          // 비동기 — 도착하면 '기본' 행을 채운다
   preview.init();                      // 미리 듣기 재생기·말 속도 슬라이더↔숫자 칸
 
   auxGpu.renderAuxSlots(auxGpu.AUX_TTS);
   auxGpu.renderAuxSlots(auxGpu.AUX_FILTER);
 
-  radios("tf-mode").forEach((r) => r.addEventListener("change", updateTtsUiState));
+  for (const name of ["tf-voice-on", "tf-device"]) radios(name).forEach((r) => r.addEventListener("change", updateTtsUiState));
   radios("tf-filter-use").forEach((r) => r.addEventListener("change", syncFilterGpuSlots));
 
   // .ui 기본 체크(끄기 / CPU 모드)에 맞춰 종속 그룹 상태를 명시적으로 세워 출발한다
@@ -172,40 +178,44 @@ function applyApiNote(formMode, savedMode) {
   if (!note) return;
   note.hidden = formProviderMode !== "api";
   const pending = formProviderMode === "api" && savedMode !== "api";
-  const text = t("LLM은 외부 API를 쓰지만 TTS·감정분석·음성인식은 이 PC에서 돌아갑니다. 그래픽카드 메모리가 부족하면 CPU 모드나 끄기를 선택하세요.");
+  const text = t("대화는 외부 서비스로 처리하지만 목소리·감정 분석·음성 인식은 이 컴퓨터에서 처리합니다. 그래픽카드 메모리가 부족하면 처리 장치를 CPU로 바꾸거나 끄세요.");
   note.textContent = pending ? t("(아직 적용 전) {0}", text) : text;
 }
 
 // ── TTS 종속 위젯 활성화 (_update_tts_ui_state 줄 204~221) ───────────────────
-// TTS가 켜져(GPU/CPU) 있으면 언어 그룹을, GPU 모드일 때만 TTS GPU 슬롯 그룹을 연다.
-// 설정 로드(applyConfig)는 필터 설정도 함께 받으므로 TTS가 꺼져도 잠그지 않는다.
-/** TTS 모드에 맞춰 언어 그룹(켜짐)·TTS GPU 슬롯 그룹(GPU 모드)의 disabled를 맞춘다. */
+// 목소리를 쓰면(그래픽카드/CPU) 처리 장치·언어·말 속도 그룹을, 그래픽카드일 때만 목소리 그래픽카드 슬롯 그룹을 연다.
+// 설정 로드(applyConfig)는 필터 설정도 함께 받으므로 목소리를 꺼도 감정 분석은 잠그지 않는다.
+/** TTS 모드에 맞춰 처리 장치·언어·말 속도 그룹(켜짐)·목소리 그래픽카드 슬롯 그룹(그래픽카드)의 disabled를 맞춘다. */
 function updateTtsUiState() {
   const mode = currentTtsMode();
   const on = (mode === 1 || mode === 2);
+  document.getElementById("tf-device-group").disabled = !on;    // 처리 장치 선택은 남겨 둔다 — 다시 켜면 고른 장치로 돌아온다
   document.getElementById("tf-lang-group").disabled = !on;
-  document.getElementById("tf-speed-group").disabled = !on;     // 말 속도도 언어처럼 TTS가 켜져 있을 때만 의미가 있다
-  // 참조 음성 그룹은 TTS 모드와 무관하게 열어 둔다 — 저장(PUT)이 깨진 경로를 400으로 막으므로
-  // TTS가 꺼진 상태에서도 [기본값]으로 행을 되돌릴 수 있어야 한다 (리뷰 2026-08-20).
+  document.getElementById("tf-speed-group").disabled = !on;     // 말 속도도 언어처럼 목소리를 쓸 때만 의미가 있다
+  // 캐릭터 목소리 줄은 TTS 모드와 무관하게 열어 둔다 — 저장(PUT)이 깨진 경로를 400으로 막으므로
+  // 목소리를 끈 상태에서도 [기본으로]로 줄을 되돌릴 수 있어야 한다 (리뷰 2026-08-20).
   document.getElementById("tf-tts-gpu-group").disabled = mode !== 1;
 }
 
 // 필터 GPU 사용 여부 → GPU 선택 슬롯 그룹 (_sync_filter_gpu_slots 줄 223~229)
-/** 감정분석 GPU 사용 라디오에 맞춰 필터 GPU 슬롯 그룹의 disabled를 맞춘다. */
+/** 감정 분석 처리 장치 라디오에 맞춰 감정 분석 그래픽카드 슬롯 그룹의 disabled를 맞춘다. */
 function syncFilterGpuSlots() {
   document.getElementById("tf-filter-gpu-group").disabled = !getRadio("tf-filter-use");
 }
 
-/** 체크된 TTS 모드 라디오 값(0·1·2). */
+/** 저장되는 TTS 모드(0·1·2) — '목소리 사용'이 아니오면 0, 예면 '처리 장치' 값(1 그래픽카드·2 CPU). */
 function currentTtsMode() {
-  const hit = radios("tf-mode").find((r) => r.checked);
-  return hit ? parseInt(hit.value, 10) : 0;
+  if (!getRadio("tf-voice-on")) return 0;
+  const hit = radios("tf-device").find((r) => r.checked);
+  return hit ? parseInt(hit.value, 10) : 1;
 }
 
-/** TTS 모드 라디오를 값에 맞춰 체크한다(change 이벤트는 나지 않는다). */
+/** TTS 모드 값을 두 라디오에 나눠 체크한다(change 이벤트는 나지 않는다) — 0이면 처리 장치는 그대로 둔다. */
 function setTtsMode(mode) {
-  const target = radios("tf-mode").find((r) => r.value === String(mode));
-  if (target) target.checked = true;
+  const m = parseInt(mode, 10);
+  setRadio("tf-voice-on", m === 1 || m === 2);
+  const device = radios("tf-device").find((r) => r.value === String(m));
+  if (device) device.checked = true;
 }
 
 // ── 모듈 계약 ────────────────────────────────────────────────────────────────

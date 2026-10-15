@@ -3264,3 +3264,57 @@ def test_external_service_view_basic_card_and_advanced_cards():
     assert f"[{en['연결 확인']}]" in en[errs[0]], f"en.json: 모델 거부 문장의 영어에 영어 단추 이름이 있어야 한다 — {en.get(errs[0])!r}"
     for old in ("[API]", "연결 테스트", '<label for="api-base-url">base_url', "api-model-pick-field", "목록에서 고르기", "LLM 서비스"):
         assert old not in api, f"api_view.js에 옛 문구·자리 {old!r}"
+
+
+def test_voice_card_basic_and_advanced_cards():
+    """목소리·듣기 탭 목소리 구역(스펙 2026-10-13 control-panel-ui §4-2) — 기본 화면은 '목소리' 카드 하나: 목소리 사용(예/아니오)·처리 장치
+    (그래픽카드 — 빠름 / CPU — 느림, 그래픽카드 메모리 안 씀 — 저장되는 TTS_MODE 0·1·2는 그대로, 두 라디오로 나눠 보일 뿐)·읽을 언어
+    (코드 대신 이름)·말 속도("1.00배")·[미리 듣기](첫 감정 줄의 목소리)·'▸ 캐릭터 목소리 바꾸기' 접기(감정별 wav·그 파일에서 하는 말·
+    언어, [기본으로]·[전부 기본으로] — 저장 경고가 생기면 펼친다). 고급 카드: '목소리 그래픽카드'·'감정 분석'(처리 장치·그래픽카드).
+    옛 이름(TTS·GPU 모드·감정분석·참조 음성·원샷 클로닝·PCM 권장·FFmpeg·대사)은 화면 문구에 없다. 미리 듣기 거절 사유(서버)도 화면
+    이름으로 — 없어진 'TTS 사용·GPU 모드' 칸을 가리키지 않는다."""
+    tf = _read("tabs/ttsfilter.js")
+    tpl = _fn_body(tf, "export function init(")
+    voice = tpl[tpl.index('id="tf-voice-card"'):tpl.index('id="tf-tts-gpu-card"')]
+    assert "data-level" not in voice[:voice.index(">")], "'목소리' 카드는 기본 화면"
+    for needle in ('t("목소리")', 'settingAttrs("TTS_MODE")', 't("목소리 사용")', 'radioHtml("tf-voice-on", t("예"), "yes", false)',
+                   'radioHtml("tf-voice-on", t("아니오"), "no", true)', 't("처리 장치")',
+                   'radioHtml("tf-device", t("그래픽카드 — 빠름"), "1", true)',
+                   'radioHtml("tf-device", t("CPU — 느림, 그래픽카드 메모리 안 씀"), "2", false)', 'settingAttrs("TTS_LANGUAGE")',
+                   't("읽을 언어")', "langOptionsHtml(LANGUAGES)", "preview.speedHtml()", "preview.listenHtml()",
+                   '<details class="fold" id="tf-ref-fold">', 't("캐릭터 목소리 바꾸기")', 'settingAttrs("TTS_REF_AUDIO_OVERRIDES")',
+                   't("전부 기본으로")', "preview.filesNoteHtml()"):
+        assert needle in voice, f"'목소리' 카드: {needle} 누락"
+    adv = tpl[tpl.index('id="tf-tts-gpu-card"'):]
+    assert adv.startswith('id="tf-tts-gpu-card" data-level="advanced">') and 'id="tf-emotion-card" data-level="advanced">' in adv
+    for needle in ('t("목소리 그래픽카드")', 'settingAttrs("TTS_GPU_INDEX")', 't("감정 분석")', 'settingAttrs("FILTER_USE_GPU")',
+                   'radioHtml("tf-filter-use", t("그래픽카드"), "yes", false)', 'settingAttrs("FILTER_GPU_INDEX")'):
+        assert needle in adv, f"고급 카드: {needle} 누락"
+    # 저장값은 예전 그대로(0 끄기·1 그래픽카드·2 CPU) — 두 라디오로 나눠 보이고 모을 때 다시 합친다
+    cur = _fn_body(tf, "function currentTtsMode(")
+    assert 'if (!getRadio("tf-voice-on")) return 0;' in cur and 'radios("tf-device")' in cur
+    assert 'setRadio("tf-voice-on", m === 1 || m === 2);' in _fn_body(tf, "function setTtsMode(")
+    assert 'getElementById("tf-device-group").disabled = !on;' in _fn_body(tf, "function updateTtsUiState(")
+    assert 'for (const name of ["tf-voice-on", "tf-device"])' in tpl
+    assert 'getElementById("tf-preview-play").addEventListener("click", refAudio.previewFirst)' in tpl
+    names = _fn_body(_read("tabs/ttsfilter/util.js"), "export function langName(")
+    for needle in ('t("자동")', 't("한국어", { ctx: "읽을 언어" })', 't("일본어")', 't("중국어")', 't("영어")'):
+        assert needle in names, f"langName: {needle} 누락"
+    pv = _read("tabs/ttsfilter/preview.js")
+    speed = _fn_body(pv, "export function speedHtml(")
+    for needle in ('settingAttrs("TTS_SPEED")', 't("느리게")', 't("빠르게")', 't("배")', "1.00배가 보통 빠르기입니다"):
+        assert needle in speed, f"speedHtml: {needle} 누락"
+    assert '<button id="tf-preview-play" class="tf-ref-preview">' in _fn_body(pv, "export function listenHtml(")
+    ref = _read("tabs/ttsfilter/ref_audio.js")
+    assert "langOptionsHtml(PROMPT_LANGS)" in ref and 't("기본으로")' in ref and 't("그 파일에서 하는 말")' in ref
+    assert "preview.playPreview(refKeys[0], rowValues(refKeys[0]))" in _fn_body(ref, "export function previewFirst(")
+    warn = _fn_body(ref, "export function showRefWarnings(")
+    assert 'getElementById("tf-ref-fold")' in warn and "if (shown && fold) fold.open = true;" in warn, "경고 붙은 줄이 보이게 편다"
+    assert "details.fold > summary::before" in _read_css("style.css")
+    old = ("TTS", "GPU", "감정분석", "참조 음성", "원샷", "클로닝", "PCM", "FFmpeg", "대사")
+    for rel in ("tabs/ttsfilter.js", "tabs/ttsfilter/preview.js", "tabs/ttsfilter/ref_audio.js", "tabs/ttsfilter/util.js"):
+        for text in _t_literals(_read(rel)):
+            for word in old:
+                assert word not in text, f"{rel}: 옛 이름 {word!r} — {text[:60]}"
+    route = _read_core(os.path.join("manager", "routes", "tts.py"))
+    assert "'목소리 사용'을 [예]로 바꾸고 [설정 적용]을" in route and "TTS 사용을" not in route and "음성 합성(TTS)" not in route

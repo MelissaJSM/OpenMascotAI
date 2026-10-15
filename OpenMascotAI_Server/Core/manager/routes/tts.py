@@ -1,6 +1,8 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/routes/tts.py
-# 참조 음성 미리듣기 API(보고서 F18) — POST /api/tts/preview가 TTS 서버에 직접 합성을 요청해 wav를 돌려준다(말 속도 적용).
+# 목소리 미리 듣기 API(보고서 F18) — POST /api/tts/preview가 TTS 서버에 직접 합성을 요청해 wav를 돌려준다(말 속도 적용).
+# 거절 사유는 관리 패널 '목소리' 카드의 상태 줄에 그대로 보이므로 화면 이름(목소리·목소리 사용·설정 적용)으로 쓴다
+# (스펙 2026-10-13 control-panel-ui §4-2 — 옛 'TTS 사용·GPU 모드·CPU 모드' 칸은 없다).
 # 거절: 요청 형식 400(bad_request)·참조 파일 400(bad_path), 메인 서버 꺼짐·준비 전 503(server_off·server_not_ready),
 # TTS 꺼짐 503(tts_off)·TTS 준비 전 503(tts_not_ready), 대화 중 409(busy_chat)·합성 중 409(busy_tts), TTS 서버 오류 502
 # (tts_failed) — 전부 {"detail", "detail_i18n", "code"}. 규칙은 Core/manager/tts_preview, 말 속도는 Core/speech/tts_speed.
@@ -33,11 +35,11 @@ def _unavailable(ctx: ManagerContext):
         return _error(503, "server_off", ui_fields("msg", "서버가 꺼져 있습니다 — 홈에서 [시작]을 누른 뒤 미리 들어 보세요"))
     if not sup.procs["tts"].alive:
         if int(getattr(server_config.TTS, "TTS_MODE", 0)) == 0:
-            return _error(503, "tts_off", ui_fields("msg", "음성 합성(TTS)이 꺼져 있습니다 — TTS 사용을 GPU 모드나 CPU 모드로 "
-                                                         "바꾸고 설정 적용 뒤 다시 시도하세요"))
-        return _error(503, "tts_not_ready", ui_fields("msg", "음성 합성(TTS)이 아직 준비되지 않았습니다 — 잠시 뒤 다시 누르세요"))
+            return _error(503, "tts_off", ui_fields("msg", "목소리가 꺼져 있습니다 — '목소리 사용'을 [예]로 바꾸고 [설정 적용]을 "
+                                                         "누른 뒤 다시 누르세요"))
+        return _error(503, "tts_not_ready", ui_fields("msg", "목소리가 아직 준비되지 않았습니다 — 잠시 뒤 다시 누르세요"))
     if sup.snapshot().get("tts") != "running":
-        return _error(503, "tts_not_ready", ui_fields("msg", "음성 합성(TTS)이 아직 준비되지 않았습니다 — 잠시 뒤 다시 누르세요"))
+        return _error(503, "tts_not_ready", ui_fields("msg", "목소리가 아직 준비되지 않았습니다 — 잠시 뒤 다시 누르세요"))
     return None
 
 
@@ -69,7 +71,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             return _error(409, "busy_tts", ui_fields("msg", "캐릭터가 말할 목소리를 만드는 중입니다 — 잠시 뒤 다시 누르세요"))
         wav, reason = await tts_preview.post_tts(tts_preview.build_payload(req, real_path), ctx.supervisor.tts_api_key())
         if wav is None:
-            return _error(502, "tts_failed", ui_fields("msg", "음성 합성 서버가 미리듣기를 만들지 못했습니다 — {0}", reason))
+            return _error(502, "tts_failed", ui_fields("msg", "목소리를 만들지 못했습니다 — {0}", reason))
         wav = await asyncio.to_thread(tts_speed.apply_speed, wav, req.speed)
         return Response(content=wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 

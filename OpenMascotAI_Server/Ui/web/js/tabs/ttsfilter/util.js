@@ -1,9 +1,30 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/ttsfilter/util.js
-// TTS/필터 탭 공용 소형 유틸 — 라디오/셀렉트 HTML 조립·읽기·쓰기, 진릿값 해석.
-// tabs/ttsfilter.js의 잡동사니 섹션을 그대로 옮겼다 (ref_audio.js도 함께 쓴다).
-// EN: Small shared helpers — radio/select markup, read/write and truthy parsing (ttsfilter.js, ref_audio.js, memory.js).
+// 목소리·듣기 탭 공용 소형 유틸 — 라디오/셀렉트 HTML 조립·읽기·쓰기, 진릿값 해석, 읽을 언어 이름(코드 → 쉬운 이름).
+// tabs/ttsfilter.js의 잡동사니 섹션을 그대로 옮겼다 (ref_audio.js·llm/web_search.js·memory.js도 함께 쓴다).
+// EN: Small shared helpers — radio/select markup, read/write, truthy parsing and spoken-language names (ttsfilter.js,
+//     ref_audio.js, llm/web_search.js, memory.js).
 // ──────────────────────────────────────────────────────────────────────────────
+import { t } from "../../i18n.js";
+
+/** 읽을 언어 코드 → 화면 이름(자동·한국어·일본어·중국어·영어). 모르는 코드는 그대로. '한국어'는 언어 토글의 같은 말과 영어가 달라
+ *  문맥 번역(읽을 언어). */
+export function langName(code) {
+  switch (code) {
+    case "auto": return t("자동");
+    case "ko": return t("한국어", { ctx: "읽을 언어" });
+    case "ja": return t("일본어");
+    case "zh": return t("중국어");
+    case "en": return t("영어");
+    default: return String(code);
+  }
+}
+
+/** 언어 코드 배열을 option 목록 HTML로 — 값은 코드(저장되는 값 그대로), 글은 langName. */
+export function langOptionsHtml(codes) {
+  return codes.map((c) => `<option value="${c}">${langName(c)}</option>`).join("");
+}
+
 /** 라디오 한 개의 HTML 조각. */
 export function radioHtml(name, label, value, checked) {
   return `<label><input type="radio" name="${name}" value="${value}"` +

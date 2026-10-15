@@ -899,3 +899,12 @@ input[type="text"].bad { border-color: var(--err); }
 .est-ok { color: var(--ok); }
 /* 바로 가기로 옮겨 온 설정 칸(js/goto.js revealSetting) — 잠깐 파란 테두리 */
 .setting-flash { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-sm); }
+
+/* 목소리 카드 '▸ 캐릭터 목소리 바꾸기' 접기(tabs/ttsfilter.js — 스펙 2026-10-13 control-panel-ui §4-2). 펼침 표시는 '▸ 자세히'처럼
+   글자 하나(화면 낭독기는 읽지 않는다), 글 크기는 본문 그대로 */
+details.fold { margin-top: 10px; }
+details.fold > summary { cursor: pointer; list-style: none; font-weight: 600; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before { content: "▸" / ""; display: inline-block; width: 1.1em; }
+details.fold[open] > summary::before { content: "▾" / ""; }
+details.fold > fieldset { margin-top: 8px; }

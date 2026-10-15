@@ -1,11 +1,12 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/ttsfilter/ref_audio.js
-// TTS/필터 탭 — 감정별 참조 음성(원샷 클로닝) 행 렌더·기본값 수신·수집/복원·저장 경고 표시
-// (tabs/ttsfilter.js에서 분리). refKeys/refDefaults/PROMPT_LANGS는 이 모듈이 소유한다.
-// 행마다 [미리 듣기](보고서 F18) — 그 행의 지금 값(rowValues)을 preview.js playPreview에 넘긴다(저장하지 않은 값 그대로).
-// EN: Per-emotion reference voice rows (one-shot cloning) for the TTS/filter tab — renders rows, loads server
-//     defaults, collects/applies TTS_REF_AUDIO_OVERRIDES, shows save warnings and wires each row's Preview button
-//     (preview.js). Driven by ttsfilter.js.
+// 목소리 카드 '▸ 캐릭터 목소리 바꾸기'(스펙 2026-10-13 control-panel-ui §4-2) — 감정별 목소리 파일(wav)·그 파일에서 하는 말·언어
+// 줄 렌더·기본값 수신·수집/복원·저장 경고 표시(tabs/ttsfilter.js에서 분리). refKeys/refDefaults/PROMPT_LANGS는 이 모듈이 소유한다.
+// 줄마다 [미리 듣기](보고서 F18) — 그 줄의 지금 값(rowValues)을 preview.js playPreview에 넘긴다(저장하지 않은 값 그대로). 기본 화면의
+// [미리 듣기]는 첫 감정 줄(previewFirst). 저장 경고가 생기면 접힌 칸을 펼쳐 그 줄이 보이게 한다.
+// EN: Per-emotion character-voice rows (wav file, its spoken text, language) in the voice card's "Change the character's voice"
+//     fold — renders rows, loads server defaults, collects/applies TTS_REF_AUDIO_OVERRIDES, shows save warnings (opening the
+//     fold) and wires each row's Preview button (preview.js). Driven by ttsfilter.js.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { pickFile } from "../../filepicker.js";
@@ -13,7 +14,7 @@ import { basename, dirOf } from "../llm/model_paths.js";
 import { notify } from "../../notice.js";
 import { appendLog } from "../logs.js";
 import * as preview from "./preview.js";
-import { optionsHtml, setSelect } from "./util.js";
+import { langOptionsHtml, setSelect } from "./util.js";
 import { t, tErr, tMeta } from "../../i18n.js";
 
 // 참조 음성 대사 언어 — 기본은 서버(/api/tts/ref-audio/defaults의 langs)로 덮인다
@@ -33,11 +34,11 @@ function refRowHtml(key) {
             <span id="tf-ref-label-${key}" style="min-width:40px"></span>
             <input type="text" id="tf-ref-path-${key}" class="grow" readonly placeholder="${t("(.wav 파일)")}">
             <button id="tf-ref-browse-${key}">${t("찾기")}</button>
-            <input type="text" id="tf-ref-text-${key}" class="grow" placeholder="${t("참조 음성의 대사")}">
-            <select id="tf-ref-lang-${key}">${optionsHtml(PROMPT_LANGS)}</select>
+            <input type="text" id="tf-ref-text-${key}" class="grow" placeholder="${t("그 파일에서 하는 말")}">
+            <select id="tf-ref-lang-${key}">${langOptionsHtml(PROMPT_LANGS)}</select>
             <span id="tf-ref-badge-${key}" class="muted">${t("기본")}</span>
             <button id="tf-ref-preview-${key}" class="tf-ref-preview">${t("미리 듣기")}</button>
-            <button id="tf-ref-reset-${key}" disabled>${t("기본값")}</button>
+            <button id="tf-ref-reset-${key}" disabled>${t("기본으로")}</button>
             <span id="tf-ref-warn-${key}" class="log-warning"></span>
           </div>`;
 }
@@ -50,12 +51,12 @@ export function renderRefRows() {
     const label = refLabel(key);
     document.getElementById(`tf-ref-label-${key}`).textContent = label;
     // 화면 읽기·키보드 사용자를 위한 칸 이름(보고서 U14) — 행 앞 감정 이름은 시각적 라벨일 뿐 칸과 묶여 있지 않다
-    document.getElementById(`tf-ref-path-${key}`).setAttribute("aria-label", t("{0} 참조 음성 파일", label));
-    document.getElementById(`tf-ref-text-${key}`).setAttribute("aria-label", t("{0} 참조 음성 대사", label));
-    document.getElementById(`tf-ref-lang-${key}`).setAttribute("aria-label", t("{0} 대사 언어", label));
+    document.getElementById(`tf-ref-path-${key}`).setAttribute("aria-label", t("{0} 목소리 파일", label));
+    document.getElementById(`tf-ref-text-${key}`).setAttribute("aria-label", t("{0} 목소리 파일에서 하는 말", label));
+    document.getElementById(`tf-ref-lang-${key}`).setAttribute("aria-label", t("{0} 말한 언어", label));
     const listen = document.getElementById(`tf-ref-preview-${key}`);
     listen.setAttribute("aria-label", t("{0} 미리 듣기", label));
-    listen.title = t("이 줄의 참조 음성으로 만든 목소리를 바로 들려줍니다(저장하지 않은 값 그대로, 아무것도 저장하지 않음)");
+    listen.title = t("이 줄의 목소리 파일로 만든 목소리를 바로 들려줍니다(저장하지 않은 값 그대로, 아무것도 저장하지 않습니다)");
     listen.addEventListener("click", () => preview.playPreview(key, rowValues(key)));
     document.getElementById(`tf-ref-browse-${key}`).addEventListener("click", () => onRefBrowse(key));
     document.getElementById(`tf-ref-reset-${key}`).addEventListener("click", () => resetRefRow(key));
@@ -78,7 +79,7 @@ export async function loadRefDefaults() {
   try {
     out = await api.get("/api/tts/ref-audio/defaults");
   } catch (err) {
-    const message = t("참조 음성 기본값을 불러오지 못했습니다: {0}", tErr(err));
+    const message = t("기본 목소리 정보를 불러오지 못했습니다: {0}", tErr(err));
     appendLog({ channel: "system", css: "log-warning", message });
     notify(message, "log-warning");       // 다른 탭에서도 보이게(보고서 U1)
     for (const key of refKeys) {                 // 행은 그대로, 기본값 칸은 비운 채 사유만
@@ -117,7 +118,12 @@ export function rowValues(key) {
   };
 }
 
-/** 행에 경로·대사·언어를 넣고 사용자 지정/기본 상태(배지·회색·[기본값] 활성)를 맞춘다. */
+/** 기본 화면 [미리 듣기] — 첫 감정 줄(보통 '기본')의 지금 값으로 미리 듣는다(preview.js — 요청·재생 중이면 무시). */
+export function previewFirst() {
+  if (refKeys.length) preview.playPreview(refKeys[0], rowValues(refKeys[0]));
+}
+
+/** 행에 경로·대사·언어를 넣고 사용자 지정/기본 상태(배지·회색·[기본으로] 활성)를 맞춘다. */
 function setRefRow(key, item, custom) {
   const row = refRow(key);
   if (!row) return;
@@ -152,8 +158,8 @@ function resetRefRow(key) {
   setRefRow(key, refDefaults[key] || {}, false);
 }
 
-// "전부 기본값" 버튼 — 모든 행을 서버 기본값으로 되돌린다 (기존 init의 클릭 핸들러 본문)
-/** [전부 기본값] — 모든 행을 서버 기본값으로 되돌린다. */
+// "전부 기본으로" 버튼 — 모든 행을 서버 기본값으로 되돌린다 (기존 init의 클릭 핸들러 본문)
+/** [전부 기본으로] — 모든 행을 서버 기본값으로 되돌린다. */
 export function resetAllRefRows() {
   refKeys.forEach((k) => resetRefRow(k));
 }
@@ -209,11 +215,13 @@ export function showRefWarnings(items) {
     const el = document.getElementById(`tf-ref-warn-${key}`);
     if (el) el.textContent = "";
   }
+  let shown = false;
   /** 감정 key 행의 경고 칸에 문구를 덧붙인다. */
   const add = (key, msg) => {
     const el = document.getElementById(`tf-ref-warn-${key}`);
     if (!el || !msg) return;
     el.textContent = el.textContent ? `${el.textContent} · ${msg}` : msg;
+    shown = true;
   };
   const re = /참조 음성\[([a-z]+)\]:\s*([^/]*)/g; // loc-ignore — 템플릿 없는 서버 원문 파싱
   for (const w of items || []) {
@@ -226,4 +234,7 @@ export function showRefWarnings(items) {
     let m;
     while ((m = re.exec(String(w))) !== null) add(m[1], m[2].trim());
   }
+  // 경고가 붙은 줄은 접힌 '캐릭터 목소리 바꾸기' 안에 있다 — 펼쳐 보인다
+  const fold = document.getElementById("tf-ref-fold");
+  if (shown && fold) fold.open = true;
 }
