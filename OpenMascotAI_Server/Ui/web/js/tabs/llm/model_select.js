@@ -25,6 +25,8 @@
 //     정한다) 안에 보인다. 진행은 ws "lora_merge"로 받고, 상태가 바뀔 때마다 oma:lora-merge-changed를 쏴 llm.js가 분할 방식 옆 경고(합치기
 //     상태별 할 일)와 감싼 칸을 다시 그린다(mergeState — state·running·blocked, loraSelected). 분할 방식은 llm.js가 알려 준다(setSplitMode) —
 //     레이어 분할은 합친 모델을 쓰지 않으므로 낡거나 손상된 합친 모델에도 다시 만들라고 하지 않고 [합친 모델 삭제]로 지우는 길만 보인다.
+//     [합친 모델 삭제]는 패널 안 창(dialog.js)으로 먼저 묻는다 — 수 GB 파일이고 다시 만드는 데 10분 안팎이다(스펙 2026-10-13 control-panel-ui
+//     §5-3). 포커스를 든 버튼이 숨으면 보이는 짝 버튼(없으면 카드 제목)으로 옮긴다.
 // EN: Model/LoRA dropdowns and the MTP ("fast generation") radio for the chat-model tab — loads GET /api/models/llm, defers
 //     applyConfig until the list arrives, and falls back to the last saved selection in collect(). Also owns the "merged
 //     model" line (status/start/cancel/delete of /api/llm/lora-merge, ws "lora_merge" progress) that llm.js places in the
@@ -33,6 +35,7 @@
 //     applySelection/collect/markSaved/mergeState/loraSelected/setSplitMode.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
+import { confirmDialog } from "../../dialog.js";
 import { on } from "../../ws.js";
 import { appendLog } from "../logs.js";
 import * as dirty from "../../dirty.js";
@@ -262,10 +265,21 @@ function renderMerge(data, job) {
     text += " · " + tMsg(job, "status_text");       // 방금 끝난 잡의 실패 사유(저장 공간 부족 등)
   }
   status.textContent = text;
+  const had = [start, cancel, del].find((b) => b === document.activeElement);
   start.hidden = !showStart;
   start.textContent = state === "stale" || state === "broken" ? t("다시 만들기") : t("합친 모델 만들기");
   cancel.hidden = !running;
   del.hidden = !showDelete;
+  // 포커스를 든 버튼이 숨었으면(지운 뒤 [합친 모델 삭제] 등) 보이는 짝 버튼, 없으면 이 카드의 제목으로 — body로 떨어지지 않게
+  if (had && had.hidden) {
+    const next = [start, cancel, del].find((b) => !b.hidden);
+    const title = row.closest(".card") ? row.closest(".card").querySelector("h3") : null;
+    if (next) next.focus();
+    else if (title) {
+      title.setAttribute("tabindex", "-1");
+      title.focus();
+    }
+  }
   // blocked = 위 갈래의 '합칠 수 없음'(만들기 버튼 없음) — llm.js가 분할 방식 옆 경고의 할 일을 이 줄에 맞춘다(mergeWarning)
   const blocked = !running && !["ok", "stale", "broken"].includes(state) && Boolean(data.error);
   setMergeInfo({ state: running ? "running" : state, running, blocked });
@@ -300,10 +314,17 @@ async function cancelMerge() {
   }
 }
 
-/** [합친 모델 삭제] — POST /api/llm/lora-merge/delete 뒤 상태 재조회. */
+/** [합친 모델 삭제] — 창으로 물은 뒤(스펙 §5-3 — 수 GB, 다시 만드는 데 10분 안팎) POST /api/llm/lora-merge/delete, 그 뒤 상태 재조회. */
 async function deleteMerged() {
   const q = mergeQuery();
   if (!q) return;
+  const del = document.getElementById("llm-lora-merge-delete");
+  if (!(await confirmDialog(deleteMergedDialog()))) return;
+  // 창이 열린 동안 합치기가 시작됐거나(ws lora_merge — [합친 모델 삭제]가 숨는다) 고른 모델·말투가 바뀌었으면 지우지 않는다
+  if (del.hidden || JSON.stringify(mergeQuery()) !== JSON.stringify(q)) {
+    log(t("묻는 사이 합친 모델 상태가 바뀌어 지우지 않았습니다 — 줄을 확인한 뒤 다시 누르세요"), "log-warning");
+    return;
+  }
   try {
     const res = await api.post("/api/llm/lora-merge/delete", q);
     log(t("[LoRA 합치기] {0}", tMsg(res, "message")));
@@ -311,6 +332,21 @@ async function deleteMerged() {
     log(t("[LoRA 합치기] 삭제 실패: {0}", tErr(err)), "log-error");
   }
   refreshMergeStatus();
+}
+
+/** [합친 모델 삭제] 창 — 지워지는 것(지금 고른 대화 모델과 캐릭터 말투(LoRA)로 만든 합친 모델 파일 — 크기를 알면 크기도), 남는 것(원래 두 파일),
+ *  되돌릴 수 없고 다시 만드는 데 걸리는 시간(27B 기준 10분 안팎 — 줄 풍선 MERGE_TITLE과 같은 기준). */
+function deleteMergedDialog() {
+  const size = mergeData && mergeData.state === "ok" && mergeData.size_text ? String(mergeData.size_text) : "";
+  return {
+    title: t("합친 모델을 지울까요?"),
+    items: [size ? t("지워지는 것: 지금 고른 대화 모델과 캐릭터 말투(LoRA)로 만든 합친 모델 파일({0})", size)
+              : t("지워지는 것: 지금 고른 대화 모델과 캐릭터 말투(LoRA)로 만든 합친 모델 파일"),
+            t("원래 대화 모델과 캐릭터 말투(LoRA) 파일은 그대로 남습니다."),
+            t("되돌릴 수 없습니다 — 다시 쓰려면 [합친 모델 만들기]로 다시 만들어야 하고, 27B 모델 기준 10분 안팎 걸립니다.")],
+    confirm: t("삭제"),
+    danger: true,
+  };
 }
 
 /** ws "lora_merge" — 이 선택의 잡이면 진행률을 그리고, 끝났으면(running=false) 파일 상태를 다시 읽는다. */

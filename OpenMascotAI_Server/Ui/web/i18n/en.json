@@ -926,6 +926,16 @@
       "ctx": ""
     },
     {
+      "ko": "[설정 적용]을 눌러야 반영되고, 그 전에는 [원래대로]나 [변경 취소]로 되돌릴 수 있습니다.",
+      "en": "It takes effect only after [Apply settings]; until then you can undo it with [Restore] or [Discard changes].",
+      "ctx": ""
+    },
+    {
+      "ko": "[설정 적용]을 눌러야 반영됩니다.",
+      "en": "It takes effect only after [Apply settings].",
+      "ctx": ""
+    },
+    {
       "ko": "[업데이트] 로그 조회 실패: {0}",
       "en": "[Update] Couldn't load the log: {0}",
       "ctx": ""
@@ -1121,6 +1131,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0} API 키를 지울까요?",
+      "en": "Delete the {0} API key?",
+      "ctx": ""
+    },
+    {
       "ko": "{0} — 대화 모델 탭에서 고른 뒤 [설정 적용]을 누르세요",
       "en": "{0} - choose one on the Chat model tab, then click [Apply settings]",
       "ctx": ""
@@ -1228,11 +1243,6 @@
     {
       "ko": "{0} 복사",
       "en": "Copy {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "{0} 서비스의 저장된 API 키를 삭제할까요?",
-      "en": "Delete the saved API key for {0}?",
       "ctx": ""
     },
     {
@@ -3106,6 +3116,11 @@
       "ctx": ""
     },
     {
+      "ko": "되돌릴 수 없습니다 — 다시 쓰려면 [합친 모델 만들기]로 다시 만들어야 하고, 27B 모델 기준 10분 안팎 걸립니다.",
+      "en": "This can't be undone - to use it again you have to build it again with [Build merged model], which takes about 10 minutes for a 27B model.",
+      "ctx": ""
+    },
+    {
       "ko": "두 날짜 모두 포함합니다. 한쪽을 비우면 처음부터 또는 끝까지, 둘 다 비우면 전체를 내보냅니다. 파일 속 제목과 이름표는 관리 패널 언어를 따릅니다.",
       "en": "Both dates are included. Leave one empty to start from the beginning or run to the end; leave both empty to export everything. Headings and labels in the file follow the control panel language.",
       "ctx": ""
@@ -3446,8 +3461,8 @@
       "ctx": ""
     },
     {
-      "ko": "목소리·감정 분석·음성 인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 그래픽카드 기본값). [설정 적용]을 누르면 반영됩니다. 계속할까요?",
-      "en": "Restores voice, emotion analysis and speech recognition to the settings before Low spec (the graphics card defaults if nothing was remembered). Press [Apply settings] to take effect. Continue?",
+      "ko": "목소리·감정 분석·음성 인식을 [저사양]을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 목소리·감정 분석은 그래픽카드, 음성 인식은 켜기).",
+      "en": "Voice, emotion analysis and speech recognition go back to the settings from before you clicked [Low spec] (if nothing was remembered: voice and emotion analysis on the graphics card, speech recognition on).",
       "ctx": ""
     },
     {
@@ -3486,8 +3501,8 @@
       "ctx": ""
     },
     {
-      "ko": "목소리와 감정 분석을 CPU로 바꾸고 음성 인식을 끕니다(목소리가 꺼져 있으면 그대로). [설정 적용]을 누르면 반영됩니다. 계속할까요?",
-      "en": "Moves voice and emotion analysis to the CPU and turns speech recognition off (voice stays off if it's off). Press [Apply settings] to take effect. Continue?",
+      "ko": "목소리와 감정 분석을 CPU로 바꾸고 음성 인식을 끕니다(목소리가 꺼져 있으면 그대로) — 그래픽카드 메모리를 비웁니다.",
+      "en": "Voice and emotion analysis move to the CPU and speech recognition is turned off (the voice stays off if it is off) - this frees graphics memory.",
       "ctx": ""
     },
     {
@@ -3543,6 +3558,11 @@
     {
       "ko": "묻는 사이 서버가 다시 시작하기 시작해 저장하지 않았습니다 — 끝난 뒤 [설정 적용]을 다시 누르세요",
       "en": "The server began restarting while asking, so nothing was saved - click [Apply settings] again once it is done",
+      "ctx": ""
+    },
+    {
+      "ko": "묻는 사이 합친 모델 상태가 바뀌어 지우지 않았습니다 — 줄을 확인한 뒤 다시 누르세요",
+      "en": "The merged model changed while asking, so nothing was deleted - check its line and click again",
       "ctx": ""
     },
     {
@@ -5456,6 +5476,11 @@
       "ctx": ""
     },
     {
+      "ko": "외부 서비스로 대화하는 중이면 키를 다시 넣을 때까지 대화할 수 없습니다.",
+      "en": "If you chat through the external service, chatting stops until you enter a key again.",
+      "ctx": ""
+    },
+    {
       "ko": "외부 서비스로 만듭니다 — 만들 때마다 쓴 만큼 요금이 나갑니다",
       "en": "Creates it with the external service - each run is billed for what it uses",
       "ctx": ""
@@ -5521,6 +5546,11 @@
       "ctx": ""
     },
     {
+      "ko": "원래 대화 모델과 캐릭터 말투(LoRA) 파일은 그대로 남습니다.",
+      "en": "The original chat model and character style (LoRA) files stay as they are.",
+      "ctx": ""
+    },
+    {
       "ko": "원래 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다",
       "en": "Restored the previous settings - press [Apply settings] to take effect",
       "ctx": ""
@@ -5532,6 +5562,11 @@
     },
     {
       "ko": "원래대로",
+      "en": "Restore",
+      "ctx": ""
+    },
+    {
+      "ko": "원래대로 되돌리기",
       "en": "Restore",
       "ctx": ""
     },
@@ -6091,6 +6126,21 @@
       "ctx": ""
     },
     {
+      "ko": "저사양 설정으로 바꿀까요?",
+      "en": "Switch to low-spec settings?",
+      "ctx": ""
+    },
+    {
+      "ko": "저사양 전 설정으로 되돌릴까요?",
+      "en": "Go back to the settings from before low spec?",
+      "ctx": ""
+    },
+    {
+      "ko": "저사양으로 바꾸기",
+      "en": "Switch to low spec",
+      "ctx": ""
+    },
+    {
       "ko": "저사양으로 바꿨습니다 — [설정 적용]을 누르면 반영됩니다",
       "en": "Switched to Low spec - press [Apply settings] to take effect",
       "ctx": ""
@@ -6158,6 +6208,11 @@
     {
       "ko": "저장된 키 없음",
       "en": "No saved key",
+      "ctx": ""
+    },
+    {
+      "ko": "저장된 키를 지웁니다 — 되돌릴 수 없고, 다시 쓰려면 키를 다시 넣어야 합니다.",
+      "en": "The saved key is deleted - this can't be undone, and you have to enter the key again to use it.",
       "ctx": ""
     },
     {
@@ -6633,6 +6688,16 @@
     {
       "ko": "지울 파일이 없습니다",
       "en": "Nothing to delete",
+      "ctx": ""
+    },
+    {
+      "ko": "지워지는 것: 지금 고른 대화 모델과 캐릭터 말투(LoRA)로 만든 합친 모델 파일",
+      "en": "Deleted: the merged model file built from the chosen chat model and character style (LoRA)",
+      "ctx": ""
+    },
+    {
+      "ko": "지워지는 것: 지금 고른 대화 모델과 캐릭터 말투(LoRA)로 만든 합친 모델 파일({0})",
+      "en": "Deleted: the merged model file built from the chosen chat model and character style (LoRA) ({0})",
       "ctx": ""
     },
     {
@@ -7803,6 +7868,11 @@
     {
       "ko": "합친 모델은 레이어 분할에서는 쓰지 않습니다 — 필요 없으면 [합친 모델 삭제]로 지우세요",
       "en": "Layer split does not use the merged model - if you don't need it, delete it with [Delete merged model]",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델을 지울까요?",
+      "en": "Delete the merged model?",
       "ctx": ""
     },
     {

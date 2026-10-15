@@ -588,7 +588,7 @@ def test_phase4_low_vram_preset_contracts():
     start = pm.index('getElementById("llm-low-vram")')
     handler = pm[start:pm.index('getElementById("llm-vram-restore")', start)]
     assert "api." not in handler and "fetch(" not in handler, "버튼 핸들러는 서버를 부르지 않는다"
-    assert "dryRun: true" in handler and "dryRun: false" in handler and "window.confirm(" in handler
+    assert "dryRun: true" in handler and "dryRun: false" in handler and "await confirmDialog(lowVramDialog())" in handler
     assert "probe.detail.changed === 0" in handler
     assert "prev: {}" in handler and "mergeLowVramPrev(apply.detail.prev)" in handler, "실제 디스패치는 직전 값을 기억한다(§2-4)"
     tf = _read("tabs/ttsfilter.js")
@@ -654,10 +654,11 @@ def test_low_vram_restore_contracts():
     assert "api." not in handler and "fetch(" not in handler, "원래대로 핸들러는 서버를 부르지 않는다"
     assert '"oma:apply-vram-restore"' in handler
     assert "dryRun: true, values, changed: 0" in handler and "dryRun: false, values, changed: 0" in handler
-    assert "window.confirm(" in handler and "probe.detail.changed === 0" in handler
+    assert "await confirmDialog(restoreDialog())" in handler and "probe.detail.changed === 0" in handler
     assert "saved || VRAM_RESTORE_DEFAULTS" in handler, "기억이 없으면 GPU 기본값"
     assert "이미 원래 설정입니다" in handler
-    assert "목소리·감정 분석·음성 인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 그래픽카드 기본값). [설정 적용]을 누르면 반영됩니다. 계속할까요?" in handler
+    assert "목소리·감정 분석·음성 인식을 [저사양]을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 목소리·감정 분석은 그래픽카드, 음성 인식은 켜기)." in \
+        _fn_body(mon, "function restoreDialog(")
     assert "원래 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다" in handler
     assert "clearLowVramPrev()" in handler
     # 각 탭: 직전 값 기록(detail.prev) + 원래대로 구독(값 있고 다를 때만 세고, 적용 뒤 종속 그룹 동기화)
@@ -4947,3 +4948,44 @@ def test_main_and_home_recheck_after_the_dialog():
         assert "// 창이 열린 동안" in part, f"{marker}: 다시 볼 것이 없는 까닭"
     start = _fn_body(_read("tabs/monitoring.js"), "async function startServer(")
     assert start.index("await confirmDialog(startDialog(d))") < start.index("if (running) return;") < start.index('"/api/server/start"')
+
+
+def test_chat_model_tab_dialogs_and_merged_model_delete_confirm():
+    """계획 6 Task 3 — 대화 모델 탭의 확인: [저사양]·[원래대로](폼만 바꾼다 — 빨강 아님, 되돌리는 길), API 키 [삭제](빨강 — 되돌릴 수 없고 다시
+    넣어야 한다, [키 저장] 이름은 부르지 않는다 — 저장 방식 단계에서 없어진다), 새 확인 [합친 모델 삭제](스펙 2026-10-13 control-panel-ui §5-3 —
+    수 GB·다시 만드는 데 10분 안팎: 지워지는 것·남는 것·되돌릴 수 없음). 창이 열린 동안 합치기가 시작되거나 고른 모델·말투가 바뀌면 지우지 않고
+    알림 한 줄. 지운 뒤 숨는 버튼의 포커스는 짝 버튼·분할 방식 칸·카드 제목으로(body로 떨어지지 않게)."""
+    pm = _read("tabs/llm/provider_mode.js")
+    assert 'import { confirmDialog } from "../../dialog.js";' in pm and "window.confirm(" not in pm
+    for fn, title, verb in (("lowVramDialog", "저사양 설정으로 바꿀까요?", "저사양으로 바꾸기"),
+                            ("restoreDialog", "저사양 전 설정으로 되돌릴까요?", "원래대로 되돌리기")):
+        body = _fn_body(pm, f"function {fn}(")
+        assert f'title: t("{title}")' in body and f'confirm: t("{verb}")' in body and "danger" not in body, fn
+    assert "[원래대로]나 [변경 취소]로 되돌릴 수 있습니다" in _fn_body(pm, "function lowVramDialog(")
+    api = _read("tabs/llm/api_view.js")
+    assert 'import { confirmDialog } from "../../dialog.js";' in api and "window.confirm(" not in api
+    key = _fn_body(api, "function deleteKeyDialog(")
+    assert 't("{0} API 키를 지울까요?", presetName(preset))' in key and 'confirm: t("삭제")' in key and "danger: true" in key
+    assert "키 저장" not in key, "[키 저장]은 저장 방식 단계(§5-2)에서 없어진다 — 창 글이 부르지 않는다"
+    delete = _fn_body(api, "async function deleteKey(")
+    order = ["await confirmDialog(deleteKeyDialog(preset))", "// 창이 열린 동안", "const hadFocus = document.activeElement === del;",
+             "await api.del(", 'if (hadFocus && del.disabled) document.getElementById("api-key").focus();']
+    assert [delete.index(x) for x in order] == sorted(delete.index(x) for x in order)
+    ms = _read("tabs/llm/model_select.js")
+    assert 'import { confirmDialog } from "../../dialog.js";' in ms
+    merged = _fn_body(ms, "async function deleteMerged(")
+    order = ["await confirmDialog(deleteMergedDialog())", "if (del.hidden || JSON.stringify(mergeQuery()) !== JSON.stringify(q)) {",
+             '"/api/llm/lora-merge/delete"']
+    assert [merged.index(x) for x in order] == sorted(merged.index(x) for x in order), "묻고, 다시 보고, 지운다"
+    assert 'log(t("묻는 사이 합친 모델 상태가 바뀌어 지우지 않았습니다 — 줄을 확인한 뒤 다시 누르세요"), "log-warning");' in merged
+    ask = _fn_body(ms, "function deleteMergedDialog(")
+    for needle in ('title: t("합친 모델을 지울까요?")', 'confirm: t("삭제")', "danger: true", "mergeData.size_text",
+                   "원래 대화 모델과 캐릭터 말투(LoRA) 파일은 그대로 남습니다.", "[합친 모델 만들기]로 다시 만들어야 하고, 27B 모델 기준 10분 안팎 걸립니다."):
+        assert needle in ask, f"deleteMergedDialog: {needle} 누락"
+    assert "27B 모델 기준 10분 안팎" in ms[ms.index("export const MERGE_TITLE"):], "창과 줄 풍선이 같은 기준을 말한다"
+    render = _fn_body(ms, "function renderMerge(")
+    assert render.index("const had = [start, cancel, del].find((b) => b === document.activeElement);") < render.index("del.hidden = !showDelete;")
+    assert "if (had && had.hidden) {" in render
+    upd = _fn_body(_read("tabs/llm.js"), "function updateBackendControls(")
+    assert upd.index("const had = mergeWrap.contains(document.activeElement);") < upd.index("if (had && mergeWrap.hidden) {")
+    assert "if (!split.disabled) split.focus();" in upd

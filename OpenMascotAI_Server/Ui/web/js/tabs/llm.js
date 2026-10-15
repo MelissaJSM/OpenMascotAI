@@ -401,7 +401,19 @@ function updateBackendControls() {
   // 2026-10-15 변경). 줄 자체(캐릭터 말투(LoRA)를 골랐을 때만)는 model_select가 정하고, 여기서는 감싼 칸을 보이거나 숨긴다
   const hasMerged = Boolean(merge && (merge.running || ["ok", "stale", "broken"].includes(merge.state)));
   const mergeWrap = document.getElementById("llm-merge-wrap");
-  if (mergeWrap) mergeWrap.hidden = split.value !== "tensor" && !hasMerged;
+  if (mergeWrap) {
+    const had = mergeWrap.contains(document.activeElement);
+    mergeWrap.hidden = split.value !== "tensor" && !hasMerged;
+    // 합친 모델을 지워 줄이 숨으면(레이어 분할) 포커스를 분할 방식 칸으로(잠겨 있으면 카드 제목) — body로 떨어지지 않게
+    if (had && mergeWrap.hidden) {
+      const title = mergeWrap.closest(".card") ? mergeWrap.closest(".card").querySelector("h3") : null;
+      if (!split.disabled) split.focus();
+      else if (title) {
+        title.setAttribute("tabindex", "-1");
+        title.focus();
+      }
+    }
+  }
   note.textContent = (backend === "cuda" && cudaSupported && !installedBuilds.cuda)
     ? t("다운로드 탭에서 '{0}'을 받으세요 — 받은 뒤 서버를 다시 시작하면 반영됩니다", t(ESSENTIAL_NAMES.LlamaCppCuda)) : "";
 }

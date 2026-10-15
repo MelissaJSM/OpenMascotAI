@@ -6,7 +6,8 @@
 // §5-2 — 저장 방식 단계).
 //   · 두 버튼은 window 이벤트 oma:set-provider-mode를 쏜다 — 확인창·화면 전환·저장·재시작은 main.js가 맡는다.
 //   · 강조 = 폼 모드(llm.js setProviderMode가 쏘는 oma:provider-mode-view), 저장 모드(ws "status".provider_mode)와 다르면 "(미적용)".
-//   · 저사양·원래대로는 세 탭 폼만 바꾼다(oma:apply-low-vram-preset·oma:apply-vram-restore — ttsfilter.js·asr.js·llm.js가 받는다).
+//   · 저사양·원래대로는 세 탭 폼만 바꾼다(oma:apply-low-vram-preset·oma:apply-vram-restore — ttsfilter.js·asr.js·llm.js가 받는다). 바꾸기 전에
+//     패널 안 창(dialog.js)으로 무엇이 바뀌는지·되돌리는 길을 묻는다(창 글은 lowVramDialog·restoreDialog).
 //     저사양이 바꾼 항목의 직전 값은 브라우저(localStorage oma.lowVramPrev, 막히면 세션 메모리)에 기억했다가 원래대로가 되돌린다.
 // 부르는 곳: tabs/llm.js(cardHtml을 탭 맨 위에 넣고 init(state)을 부른다 — applyConfig보다 먼저라 첫 폼 모드 알림을 받는다).
 // EN: Top card of the chat-model tab — the this-computer / external-service switch with a one-line explanation (dispatches
@@ -14,6 +15,7 @@
 //     restore presets, moved from the monitoring status card without behaviour changes.
 // ──────────────────────────────────────────────────────────────────────────────
 import { on } from "../../ws.js";
+import { confirmDialog } from "../../dialog.js";
 import { notify } from "../../notice.js";
 import { appendLog } from "../logs.js";
 import { t } from "../../i18n.js";
@@ -114,14 +116,15 @@ export function init(state) {
   // 구독해(dryRun이 아니면) 예상 VRAM을 다시 조회한다 — 이름·detail 계약을 바꾸면 그쪽도 함께 봐야 한다.
   // TTS는 GPU일 때만 CPU로 바꾸고 꺼짐은 그대로 둔다(ttsfilter.js가 판정) — 문구도 그 취지.
   // 실제 디스패치의 detail.prev에 각 탭이 "바꾸기 직전 값"을 넣어 주면(§2-4) localStorage에 합쳐 둔다.
-  document.getElementById("llm-low-vram").addEventListener("click", () => {
+  document.getElementById("llm-low-vram").addEventListener("click", async () => {
     const probe = new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: true, changed: 0 } });
     window.dispatchEvent(probe);
     if (probe.detail.changed === 0) {
       report(t("이미 저사양 설정입니다 (목소리 CPU 또는 꺼짐 · 감정 분석 CPU · 음성 인식 꺼짐)"), "log-warning");
       return;
     }
-    if (!window.confirm(t("목소리와 감정 분석을 CPU로 바꾸고 음성 인식을 끕니다(목소리가 꺼져 있으면 그대로). [설정 적용]을 누르면 반영됩니다. 계속할까요?"))) return;
+    if (!(await confirmDialog(lowVramDialog()))) return;
+    // 창이 열린 동안 바뀌는 것 없음 — 세 탭의 칸은 창이 막고(바탕 inert) 상태 프레임은 폼을 바꾸지 않는다
     const apply = new CustomEvent("oma:apply-low-vram-preset", { detail: { dryRun: false, changed: 0, prev: {} } });
     window.dispatchEvent(apply);
     mergeLowVramPrev(apply.detail.prev);
@@ -130,7 +133,7 @@ export function init(state) {
   // 원래대로(스펙 4차 §2-4) — 기억된 직전 값(없으면 GPU 기본값)으로 세 탭 폼을 되돌린다. 저사양과 같은
   // dryRun 선검사 → 확인창 → 실제 디스패치 순서이고, 각 탭은 values에 자기 키가 있고 현재와 다를 때만 센다.
   // 되돌린 뒤 기억을 지운다 — 다음 저사양이 새 직전 값을 기억하게.
-  document.getElementById("llm-vram-restore").addEventListener("click", () => {
+  document.getElementById("llm-vram-restore").addEventListener("click", async () => {
     const saved = readLowVramPrev();
     const values = Object.assign({}, saved || VRAM_RESTORE_DEFAULTS);
     const probe = new CustomEvent("oma:apply-vram-restore", { detail: { dryRun: true, values, changed: 0 } });
@@ -139,7 +142,8 @@ export function init(state) {
       report(t("이미 원래 설정입니다"), "log-warning");
       return;
     }
-    if (!window.confirm(t("목소리·감정 분석·음성 인식을 저사양 이전 설정으로 되돌립니다(기억된 값이 없으면 그래픽카드 기본값). [설정 적용]을 누르면 반영됩니다. 계속할까요?"))) return;
+    if (!(await confirmDialog(restoreDialog()))) return;
+    // 창이 열린 동안 바뀌는 것 없음 — 세 탭의 칸은 창이 막고(바탕 inert) 상태 프레임은 폼을 바꾸지 않는다
     window.dispatchEvent(new CustomEvent("oma:apply-vram-restore", { detail: { dryRun: false, values, changed: 0 } }));
     report(t("원래 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다"), "log-success");
     clearLowVramPrev();
@@ -151,6 +155,27 @@ export function init(state) {
   });
   on("status", applyStatus);
   applyStatus((state && state.status) || {});   // 첫 WS 프레임 전에도 "(미적용)" 판정이 맞도록 스냅샷으로 시드
+}
+
+/** [저사양] 창 — 바뀌는 것(목소리·감정 분석은 CPU, 음성 인식은 끔 — 그래픽카드 메모리를 비운다)과 되돌리는 길([설정 적용] 전에는 [원래대로]·
+ *  [변경 취소]). 폼만 바꾸므로 빨강이 아니다. */
+function lowVramDialog() {
+  return {
+    title: t("저사양 설정으로 바꿀까요?"),
+    items: [t("목소리와 감정 분석을 CPU로 바꾸고 음성 인식을 끕니다(목소리가 꺼져 있으면 그대로) — 그래픽카드 메모리를 비웁니다."),
+            t("[설정 적용]을 눌러야 반영되고, 그 전에는 [원래대로]나 [변경 취소]로 되돌릴 수 있습니다.")],
+    confirm: t("저사양으로 바꾸기"),
+  };
+}
+
+/** [원래대로] 창 — 저사양을 누르기 전 설정으로(기억이 없으면 그래픽카드 기본값) 세 칸을 되돌린다는 것, [설정 적용]을 눌러야 반영된다는 것. */
+function restoreDialog() {
+  return {
+    title: t("저사양 전 설정으로 되돌릴까요?"),
+    items: [t("목소리·감정 분석·음성 인식을 [저사양]을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 목소리·감정 분석은 그래픽카드, 음성 인식은 켜기)."),
+            t("[설정 적용]을 눌러야 반영됩니다.")],
+    confirm: t("원래대로 되돌리기"),
+  };
 }
 
 /** ws "status" — 저장 모드를 받아 토글 강조·"(미적용)"·저사양 묶음을 다시 그린다. */

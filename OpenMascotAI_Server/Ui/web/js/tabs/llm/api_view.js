@@ -7,8 +7,9 @@
 //   · 고급 화면('고급 설정 보기')에 '외부 서비스 세부'(모델 ID 직접 입력·컨텍스트 크기·서비스별 안내)·단가·관찰 비용 가드·생성
 //     파라미터 카드. 칸마다 levels.js settingAttrs로 설정 키 표시를 단다(숨긴 값 알림·칸까지 옮기기).
 //   · 맨 위 안내 카드(#api-setup-note)는 모델 없이 처음 외부 서비스로 바꿀 때만 보인다(보고서 U6 — main.js가 켜고 llm.js가 끈다).
-//   · 키 저장/삭제는 설정 적용과 별개로 즉시(PUT/DELETE /api/llm/api-key). 폼에는 키가 남지 않는다([설정 적용] 때 함께 저장하는
-//     방식은 스펙 §5-2 — 저장 방식 단계). 답을 기다리는 사이 서비스를 바꿨으면 그 답은 지금 서비스의 키 상태에 달지 않는다(stillPreset).
+//   · 키 저장/삭제는 설정 적용과 별개로 즉시(PUT/DELETE /api/llm/api-key — 삭제는 패널 안 창 deleteKeyDialog로 먼저 묻는다). 폼에는 키가
+//     남지 않는다([설정 적용] 때 함께 저장하는 방식은 스펙 §5-2 — 저장 방식 단계). 답을 기다리는 사이 서비스를 바꿨으면 그 답은 지금 서비스의
+//     키 상태에 달지 않는다(stillPreset).
 //   · 연결 확인(POST /api/llm/test)은 폼의 프리셋·base_url + 저장된 키로 GET /models. 서비스나 주소를 바꾸면 앞 확인의 결과(결과 줄·
 //     '▸ 자세히'·모델 목록)를 지우고 아직 안 온 답은 요청 번호로 알아봐 버린다(resetCheck·testSeq) — 앞 서비스의 모델이 새 서비스 것처럼
 //     고르기 칸에 남아 저장되지 않게. 사용자 정의 서비스는 주소 칸이 기본 화면에 있어서 서버 실패 문장의 '고급 설정 보기를 켜고' 안내
@@ -31,6 +32,7 @@
 //     llm.js embeds html() and calls wire/apply/collect/collectSampling/numFields/showSaveProblems.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
+import { confirmDialog } from "../../dialog.js";
 import { isBusy, setBusy } from "../../busy.js";
 import * as dirty from "../../dirty.js";
 import { fillMore, moreHtml } from "../../details.js";
@@ -400,16 +402,31 @@ async function saveKey() {
   } catch (err) { log(t("API 키를 저장하지 못했습니다: {0}", tErr(err)), "log-error"); }
 }
 
-/** [삭제] — confirm 뒤 DELETE /api/llm/api-key로 현재 프리셋의 저장 키를 지운다. 기다리는 사이 서비스를 바꿨으면 지금 서비스의 키 상태는
- *  건드리지 않는다(stillPreset — [키 저장]과 같은 규칙). */
+/** [삭제] — 창으로 물은 뒤 DELETE /api/llm/api-key로 현재 프리셋의 저장 키를 지운다. 기다리는 사이 서비스를 바꿨으면 지금 서비스의 키 상태는
+ *  건드리지 않는다(stillPreset — [키 저장]과 같은 규칙). 지워 [삭제]가 꺼지면 포커스는 키 칸으로(body로 떨어지지 않게). */
 async function deleteKey() {
   const preset = document.getElementById("api-preset").value;
-  if (!window.confirm(t("{0} 서비스의 저장된 API 키를 삭제할까요?", presetName(preset)))) return;
+  const del = document.getElementById("api-key-delete");
+  if (!(await confirmDialog(deleteKeyDialog(preset)))) return;
+  // 창이 열린 동안 바뀌는 것 없음 — 서비스 고르기는 창이 막는다(바탕 inert). 답을 기다리는 사이 바꾼 서비스는 아래 stillPreset이 본다
+  const hadFocus = document.activeElement === del;
   try {
     await api.del(`/api/llm/api-key?preset=${encodeURIComponent(preset)}`);
     if (stillPreset(preset)) setKeyState(false, "");
     log(t("{0} 키를 지웠습니다", presetName(preset)), "log-success");
   } catch (err) { log(t("API 키를 지우지 못했습니다: {0}", tErr(err)), "log-error"); }
+  if (hadFocus && del.disabled) document.getElementById("api-key").focus();
+}
+
+/** [삭제] 창 — 지워지는 것(이 서비스의 저장된 키)과 되돌릴 수 없다는 것, 외부 서비스로 대화하는 중이면 키를 다시 넣을 때까지 대화가 멈춘다는 것. */
+function deleteKeyDialog(preset) {
+  return {
+    title: t("{0} API 키를 지울까요?", presetName(preset)),
+    items: [t("저장된 키를 지웁니다 — 되돌릴 수 없고, 다시 쓰려면 키를 다시 넣어야 합니다."),
+            t("외부 서비스로 대화하는 중이면 키를 다시 넣을 때까지 대화할 수 없습니다.")],
+    confirm: t("삭제"),
+    danger: true,
+  };
 }
 
 /**
