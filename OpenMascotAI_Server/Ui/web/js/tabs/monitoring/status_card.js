@@ -3,8 +3,9 @@
 // 홈 상태 카드(스펙 2026-10-13 control-panel-ui §3-1) — 큰 문장 하나와 점 색(준비됨 초록·켜는 중 노랑·꺼짐 회색·켜지 못함 빨강·
 // 켜졌지만 일부 문제 빨강), 주 버튼(mon-startstop — [시작]/[중지]/[다시 시도](켜지 못한 뒤)/다시 시작하는 중…)과 켜져 있을 때만
 // [다시 시작](mon-restart), 부품 줄(대화 모델 · 목소리 · 음성 인식 · 캐릭터 앱 — 상태어는 꺼짐·켜는 중·준비됨·문제 있음·사용 안 함,
-// service_state.plainState. 저장된 설정에서 끈 목소리·음성 인식은 서버가 꺼져 있어도 '사용 안 함'). '수신'·'오디오'는 부품 줄에
-// 없고 문제일 때만 큰 문장이 '문제'가 된다(스펙 §2 표). 원래 표시등 6개는 '기록·진단' 탭(tabs/logs/server_state.js).
+// service_state.plainState·partState — 목소리·듣기 탭 '듣기' 카드의 상태 줄과 같은 판정. 저장된 설정에서 끈 목소리·음성 인식은 서버가
+// 꺼져 있어도 '사용 안 함'). '수신'·'오디오'는 부품 줄에 없고 문제일 때만 큰 문장이 '문제'가 된다(스펙 §2 표). 원래 표시등 6개는
+// '기록·진단' 탭(tabs/logs/server_state.js).
 // 부품 줄 바로 아래 대화 모델 이유 줄(외부 서비스 모드 — 아래), 그 아래 정보 줄 — "대화 모델: (폴더 이름) · 캐릭터 말투(LoRA): (이름) ·
 // 처리: 이 컴퓨터 / 외부 서비스 xAI (Grok)"(renderInfo — 이름은 사용자 데이터라 data-user-text 칸이고, 보이는 칸이 바뀔 때만 다시 그린다 —
 // 5초 실행 정보 갱신마다 줄을 갈아 끼우면 끌어 잡은 글자 선택과 화면 낭독기 위치가 풀린다). 그 아래는 부르는 쪽이 넣는 줄(연결된
@@ -31,7 +32,7 @@
 //     first; an API-mode chat-model problem shows this card's plain sentence picked by the server's reason template (raw reason
 //     in a Details fold, none for a missing key).
 // ──────────────────────────────────────────────────────────────────────────────
-import { plainState } from "../../service_state.js";
+import { partState, plainState } from "../../service_state.js";
 import { fillMore, moreHtml } from "../../details.js";
 import { goLabel } from "../../goto.js";
 import { t, tMsg } from "../../i18n.js";
@@ -234,12 +235,11 @@ function cleanupLocked(failedRunning) {
 }
 
 /** 부품 하나의 모양 — {key(plainState의 key, 캐릭터 앱이 연결 없음이면 "idle"), cls(색 — style.css .st-*), text(번역된 상태어)}.
- *  메인이 내려가 있으면 '문제 있음'(지난 기동이 남긴 error)은 꺼짐으로 그린다 — 원인은 '문제' 카드가 말한다. */
+ *  대화 모델·목소리·음성 인식은 공용 service_state.partState가 판정한다(저장된 설정에서 끈 것은 '사용 안 함', 메인이 내려가 있으면
+ *  '문제 있음'(지난 기동이 남긴 error)은 꺼짐 — 원인은 '문제' 카드가 말한다). 목소리·듣기 탭 '듣기' 카드의 상태 줄이 같은 함수를 쓴다. */
 function partView(s, id, opts) {
-  if ((id === "tts" && opts.voiceOn === false) || (id === "asr" && opts.asrOn === false)) return viewOf(plainState("disabled"));
   if (id === "apps") return appsView(s, opts);
-  const st = plainState(s[id]);
-  return viewOf(!s.running && st.key === "problem" ? plainState("stopped") : st);
+  return viewOf(partState(s, id, opts));
 }
 
 /** 부품 '캐릭터 앱' — 메인이 없으면 꺼짐(남은 out 값은 지난 상태), 붙은 앱이 없으면 "연결 없음", 있으면 "N대 연결됨"(수를 모르거나 아직

@@ -839,8 +839,8 @@ def test_monitoring_lamps_have_words_titles_and_asr():
     stopped = re.search(r"\.st-stopped\s*\{([^}]*)\}", css).group(1)
     assert "var(--err)" not in stopped, "꺼짐은 오류와 다른 색(회색)"
     assert "var(--err)" in re.search(r"\.st-error\s*\{([^}]*)\}", css).group(1)
-    asr = _read("tabs/asr.js")
-    assert "serviceState(raw).word" in asr, "음성인식 탭 상태도 원문(stopped) 대신 낱말로"
+    asr = _read("tabs/asr.js")      # 음성 인식 구역의 상태 줄도 원문(stopped) 대신 낱말로 — 표시등 낱말(serviceState)이 아니라 홈 부품 줄과 같은 쉬운 상태어
+    assert 't(partState(lastStatus, "asr", { asrOn: savedAsrOn }).word)' in _fn_body(asr, "function renderStatusLine("), "음성인식 탭 상태도 원문(stopped) 대신 낱말로"
 
 
 def test_small_display_fixes():
@@ -2541,7 +2541,8 @@ def test_home_status_card_headline_buttons_and_parts():
     assert 'if (head.kind === "ready" ||' in render and "wasReady = true" in render and "wasReady = false" in render
     assert 'setText(document.getElementById("mon-status-line"), head.text)' in render
     assert "el.textContent !== text" in _fn_body(card, "function setText("), "role=status 큰 문장은 바뀔 때만 쓴다(5초 갱신)"
-    assert '!s.running && st.key === "problem" ? plainState("stopped")' in _fn_body(card, "function partView("), \
+    assert "viewOf(partState(s, id, opts))" in _fn_body(card, "function partView("), "부품 줄 판정은 공용 service_state.partState(듣기 카드 상태 줄과 같은 말)"
+    assert '!(s && s.running) && st.key === "problem" ? plainState("stopped")' in _fn_body(_read("service_state.js"), "export function partState("), \
         "메인이 내려가 있으면 '문제 있음'은 꺼짐(원인은 '문제' 카드)"
     apps = _fn_body(card, "function appsView(")
     assert 'if (!s.running) return viewOf(plainState("stopped"))' in apps and "opts.clients > 0" in apps, "0대 연결됨 대신 연결됨"
@@ -3383,19 +3384,27 @@ def test_listen_card_basic_and_advanced_details():
     같은 낱말)·캐릭터 앱에서 말 거는 법(트레이 '마이크', 설정 '음성' 탭의 '내 목소리만 듣기' — 이름은 client_screens.js, 영어는 캐릭터 앱
     번역 표와 같은 말)·설치 안 된 정확한 모델을 고른 경고(음성 인식을 켜는 곳에 보여야 서버 시작 실패를 막는다). 고급 카드 '음성 인식
     세부': 모델 크기(기본 모델 약 1GB·정확한 모델 약 2.5GB)·[정확한 모델 받기](따로 있던 '1.7B 모델 다운로드' 카드를 합쳤다)·그래픽카드.
-    옛 이름(음성인식·Qwen3-ASR 제목·GPU 선택·0.6B/1.7B 라벨)은 화면 문구에 없다(고급 카드의 모델 안내 한 줄만 기술 이름)."""
+    [정확한 모델 받기]·상태 줄은 음성 인식을 끄면 잠기는 모델 목록(fieldset) 밖 자기 줄이다 — 꺼 둔 채로도 받을 수 있다(다운로드 탭에는 이
+    항목이 없다). 옛 이름(음성인식·Qwen3-ASR 제목·GPU 선택·0.6B/1.7B 라벨)은 화면 문구에 없다(고급 카드의 모델 안내 한 줄만 기술 이름)."""
     asr = _read("tabs/asr.js")
     tpl = _fn_body(asr, "export function init(")
+    assert "const screens = wordScreens(t);" in tpl[:tpl.index('id="asr-listen-card"')], "한 낱말 이름 둘은 문맥을 단 번역(wordScreens)"
     listen = tpl[tpl.index('id="asr-listen-card"'):tpl.index('id="asr-detail-card"')]
     assert "data-level" not in listen[:listen.index(">")], "'듣기' 카드는 기본 화면"
-    for needle in ('t("듣기")', 'id="asr-status"', 'settingAttrs("ASR_ENABLED")', 't("음성 인식 사용")', 'id="asr-model-note"',
-                   "t(CLIENT_SCREENS.trayMic), t(CLIENT_SCREENS.voiceTab), t(CLIENT_SCREENS.onlyMyVoice)"):
+    for needle in ('t("듣기")', 'id="asr-status"', 't("상태: {0}", "-")', 'settingAttrs("ASR_ENABLED")', 't("음성 인식 사용")',
+                   'id="asr-model-note"', "screens.trayMic, screens.voiceTab, t(CLIENT_SCREENS.onlyMyVoice)"):
         assert needle in listen, f"'듣기' 카드: {needle} 누락"
     detail = tpl[tpl.index('id="asr-detail-card"'):]
     assert detail.startswith('id="asr-detail-card" data-level="advanced">')
     for needle in ('t("음성 인식 세부")', 'settingAttrs("ASR_MODEL")', 't("모델 크기")', 'id="asr-dl-start"', 't("정확한 모델 받기")',
                    'id="asr-dl-status"', 'settingAttrs("ASR_GPU_INDEX")', "auxSlotsHtml()"):
         assert needle in detail, f"'음성 인식 세부' 카드: {needle} 누락"
+    # 모델 목록(음성 인식을 끄면 잠긴다) 안에는 select와 안내만 — 받기 버튼·상태 줄은 그 밖 자기 줄(꺼 둔 채로도 받을 수 있게), 그래픽카드 칸 앞에
+    model_group = detail[detail.index('id="asr-model-group"'):detail.index("</fieldset>")]
+    assert 'id="asr-model"' in model_group and 'id="asr-dl-start"' not in model_group and 'id="asr-dl-status"' not in model_group, \
+        "[정확한 모델 받기]·상태 줄이 잠기는 모델 목록 안에 있다"
+    assert detail.index("</fieldset>") < detail.index('id="asr-dl-start"') < detail.index('id="asr-dl-status"') < detail.index('id="asr-gpu-group"')
+    assert '<legend>${t("음성 인식에 쓸 그래픽카드")}</legend>' in detail, "그래픽카드 칸 이름표 — '목소리에 쓸 그래픽카드'와 짝"
     models = re.search(r"const MODELS = \[([\s\S]*?)\n\];", asr).group(1)
     assert re.findall(r'value: "([^"]+)", label: "([^"]+)"', models) == [("0.6b", "기본 모델 (약 1GB)"), ("1.7b", "정확한 모델 (약 2.5GB)")]
     sync = _fn_body(asr, "function syncModelAvailability(")
@@ -3405,17 +3414,68 @@ def test_listen_card_basic_and_advanced_details():
             continue                      # 고급 카드의 모델 안내 — 고급 화면은 기술 이름을 그대로 둔다
         for word in ("음성인식", "Qwen", "ASR", "GPU 선택", "1.7B", "0.6B"):
             assert word not in text, f"asr.js: 옛 이름 {word!r} — {text[:60]}"
-    # 캐릭터 앱 화면 이름 — 영어도 캐릭터 앱 번역 표와 같은 말(이름이 어긋나면 사용자가 그 화면을 못 찾는다)
-    screens = dict(re.findall(r'(\w+): "([^"]+)", // loc-key', _read("client_screens.js")))
-    assert {"trayMic": "마이크", "voiceTab": "음성", "onlyMyVoice": "내 목소리만 듣기"}.items() <= screens.items()
+    # 캐릭터 앱 화면 이름 — 영어도 캐릭터 앱 번역 표와 같은 말(이름이 어긋나면 사용자가 그 화면을 못 찾는다). 한 낱말 이름(마이크·음성)은 번역
+    # 표에서 다른 곳의 같은 낱말과 섞이지 않게 문맥('캐릭터 앱 화면')을 달아 wordScreens(t)가 번역한다 — 번역 표 도구는 문맥을 리터럴 t() 호출에서만
+    # 뽑고 // loc-key 상수에는 달 수 없어서다. 그래서 그 둘은 상수 목록에 없고, 표에는 (원문, 문맥) 키로 들어 있다
+    screens_src = _read("client_screens.js")
+    screens = {(ko, "") for ko in re.findall(r'\w+: "([^"]+)", // loc-key', screens_src)}
+    screens |= set(re.findall(r't\("([^"]+)", \{ ctx: "([^"]+)" \}\)', screens_src))
+    assert screens == {("기타", ""), ("시작 시 자동 실행", ""), ("내 목소리만 듣기", ""), ("마이크", "캐릭터 앱 화면"), ("음성", "캐릭터 앱 화면")}
+    words = _fn_body(screens_src, "export function wordScreens(")
+    assert 'trayMic: t("마이크", { ctx: "캐릭터 앱 화면" })' in words and 'voiceTab: t("음성", { ctx: "캐릭터 앱 화면" })' in words
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
-        web_en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+        web_en = {(e["ko"], e.get("ctx") or ""): e["en"] for e in json.load(f)["entries"]}
     client_json = os.path.join(os.path.dirname(__file__), "..", "..", "..", "OpenMascotAI_Client", "Assets", "Resources",
                                "Localization", "en.json")
     with open(client_json, encoding="utf-8") as f:
         client_en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
-    for name in screens.values():
-        assert web_en.get(name) and web_en.get(name) == client_en.get(name), f"'{name}': 관리 패널 영어가 캐릭터 앱과 다르다"
+    for ko, ctx in sorted(screens):
+        assert web_en.get((ko, ctx)) and web_en.get((ko, ctx)) == client_en.get(ko), f"'{ko}': 관리 패널 영어가 캐릭터 앱과 다르다"
+
+
+def test_listen_card_review_followups():
+    """5a Task 8 품질 검토 — ① [정확한 모델 받기]·상태 줄은 잠기는 모델 목록 밖이라 음성 인식이 꺼져 있어도 누를 수 있다(경고가 "받으세요"라 해 놓고
+    못 누르는 막다른 상태 방지 — 바로 위 테스트가 자리를 본다) ② 받는 중·요청 중에는 disabled가 아니라 aria-disabled(+ 이 버튼에만 거는 흐린 모양)라
+    방금 누른 키보드 사용자의 포커스가 남고 바쁜 동안의 누름은 무시한다 ③ 듣기 카드 상태 줄은 홈 부품 줄과 같은 쉬운 상태어 — 판정을 공용
+    service_state.partState 한 곳에 두고 두 화면이 쓰며, 음성 인식을 저장에서 껐으면 서버가 꺼져 있어도 '사용 안 함'(저장된 값은 applyConfig로 받고
+    저장에 성공하면 onSaved가 맞춘다) ④ 문구 — 영어 경고 "(if you turn it on like this, …)", 상태 줄 띄어쓰기 한 가지('상태: …'), 그래픽카드 칸 이름표."""
+    asr = _read("tabs/asr.js")
+    # ② 바쁨 = aria-disabled. 요청 중에도 받는 중에도 disabled를 쓰지 않는다(진짜 disabled는 이 OS에서 못 받는 항목뿐)
+    busy = _fn_body(asr, "function setDownloadBusy(")
+    assert 'setAttribute("aria-disabled", "true")' in busy and 'removeAttribute("aria-disabled")' in busy and ".disabled" not in busy
+    click = _fn_body(asr, "async function onDownloadStart(")
+    assert click.index("if (downloadBusy) return;") < click.index("setDownloadBusy(true);"), "바쁜 동안의 누름은 무시"
+    assert "setDownloadBusy(false);" in click and ".disabled" not in click, "실패하면 바쁨을 풀고, 스스로 disabled가 되지 않는다"
+    shown = _fn_body(asr, "function applyDownloadState(")
+    assert "button.disabled = Boolean(payload.disabled);" in shown and "setDownloadBusy(Boolean(payload.running));" in shown
+    css = _read_css("style.css")
+    assert '#asr-dl-start[aria-disabled="true"] { opacity: .45;' in css, "disabled처럼 흐리게(포커스는 그대로)"
+    rules = re.sub(r"/\*.*?\*/", "", css, flags=re.S)                  # 주석 속 말은 규칙이 아니다
+    assert not re.search(r"(^|[\s,}])button\[aria-disabled", rules), "알림의 글자 버튼(notice.js)도 aria-disabled라 전체 규칙은 두지 않는다 — 이 버튼에만"
+    # ③ 상태 줄 — 홈과 같은 판정(공용 partState), 저장된 켜짐/꺼짐 추적
+    state = _read("service_state.js")
+    part = _fn_body(state, "export function partState(")
+    for needle in ("opts.voiceOn === false", "opts.asrOn === false", 'plainState("disabled")',
+                   '!(s && s.running) && st.key === "problem" ? plainState("stopped")'):
+        assert needle in part, f"partState: {needle} 누락"
+    card = _read("tabs/monitoring/status_card.js")
+    assert "viewOf(partState(s, id, opts))" in _fn_body(card, "function partView("), "홈 부품 줄도 같은 함수"
+    assert 'import { partState } from "../service_state.js";' in asr and "serviceState" not in asr, "표시등 낱말(serviceState)이 아니라 홈과 같은 말"
+    assert "lastStatus = s || null;" in _fn_body(asr, "function applyServiceStatus(") and "renderStatusLine();" in _fn_body(asr, "function applyServiceStatus(")
+    line = _fn_body(asr, "function renderStatusLine(")
+    assert 'partState(lastStatus, "asr", { asrOn: savedAsrOn })' in line and 't("상태: {0}", word)' in line
+    apply = _fn_body(asr, "export function applyConfig(")
+    assert "savedAsrOn = truthy(data.ASR_ENABLED);" in apply and apply.rindex("renderStatusLine();") > apply.index("savedAsrOn = ")
+    saved = _fn_body(asr, "export function onSaved(")
+    assert saved.index("!result || !result.ok") < saved.index('savedAsrOn = getRadio("asr-enable");'), "실패한 저장은 저장값을 바꾸지 않는다"
+    assert "renderStatusLine();" in saved
+    # ④ 문구 — 상태 줄 띄어쓰기는 한 가지('상태: …'), 영어 경고·그래픽카드 칸 이름표
+    assert not [text for text in _t_literals(asr) if text.startswith("상태 :")], "'상태 :' 대신 '상태:'(다운로드 줄·서버 상태 줄과 같게)"
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
+    warn = "정확한 음성 인식 모델이 아직 설치되지 않았습니다 — '고급 설정 보기'를 켜고 '음성 인식 세부'에서 받거나 기본 모델로 바꾸세요(이대로 켜면 서버가 시작되지 않습니다)"
+    assert en[warn].endswith("(if you turn it on like this, the server won't start)"), en[warn]
+    assert en["음성 인식에 쓸 그래픽카드"] == "Graphics card for speech recognition" and en["목소리에 쓸 그래픽카드"] == "Graphics card for the voice"
 
 
 # 칸이 없는 고급 키 — 데이터 탭의 표에서만 고친다(받는 주소·포트, 리얼톡 조정값, 음성 인식 포트 — levels.js 주석과 같다)

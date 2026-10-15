@@ -3213,7 +3213,7 @@
     {
       "ko": "마이크",
       "en": "Microphone",
-      "ctx": ""
+      "ctx": "캐릭터 앱 화면"
     },
     {
       "ko": "마지막 적용",
@@ -3958,11 +3958,6 @@
     {
       "ko": "상태 : OK (파일 열기 성공)",
       "en": "Status: OK (file opened)",
-      "ctx": ""
-    },
-    {
-      "ko": "상태 : {0}",
-      "en": "Status: {0}",
       "ctx": ""
     },
     {
@@ -5358,7 +5353,7 @@
     {
       "ko": "음성",
       "en": "Voice",
-      "ctx": ""
+      "ctx": "캐릭터 앱 화면"
     },
     {
       "ko": "음성 인식",
@@ -5393,6 +5388,11 @@
     {
       "ko": "음성 인식에 쓰는 엔진을 준비하지 못했습니다",
       "en": "The engine used for speech recognition could not be prepared",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 인식에 쓸 그래픽카드",
+      "en": "Graphics card for speech recognition",
       "ctx": ""
     },
     {
@@ -6097,7 +6097,7 @@
     },
     {
       "ko": "정확한 음성 인식 모델이 아직 설치되지 않았습니다 — '고급 설정 보기'를 켜고 '음성 인식 세부'에서 받거나 기본 모델로 바꾸세요(이대로 켜면 서버가 시작되지 않습니다)",
-      "en": "The accurate speech recognition model isn't installed yet - turn on 'Show advanced' and get it in 'Speech recognition details', or switch to the standard model (as it is, the server won't start)",
+      "en": "The accurate speech recognition model isn't installed yet - turn on 'Show advanced' and get it in 'Speech recognition details', or switch to the standard model (if you turn it on like this, the server won't start)",
       "ctx": ""
     },
     {

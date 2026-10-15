@@ -4,13 +4,24 @@
 // 바뀌면 여기만 맞춘다(영어는 캐릭터 앱 번역 표 OpenMascotAI_Client/Assets/Resources/Localization/en.json과 같은 말로 둔다). 원문 —
 // 모듈 최상위 상수는 번역 표가 로드되기 전에 평가된다, 쓰는 곳에서 t(). 아직 쓰지 않는 이름('대화 기록' 창)은 그 문구를 쓰는
 // 탭별 기본 화면 단계에서 더한다. 아무것도 import하지 않는다.
+// 한 낱말 이름(트레이의 '마이크'·설정 '음성' 탭)은 번역 표에서 다른 곳의 같은 낱말과 번역이 섞이지 않게 문맥('캐릭터 앱 화면')을 달아 번역한다 —
+// 번역 표 도구(scripts/i18n)는 문맥을 리터럴 t() 호출에서만 뽑고 // loc-key 상수에는 달 수 없어서, 이 둘은 상수가 아니라 wordScreens(t)가 맡는다
+// (t는 부르는 쪽이 넘긴다 — 이 모듈은 아무것도 불러오지 않는다).
 // 부르는 곳: tabs/monitoring/panel_prefs.js(홈 '켜는 방법' 카드)·tabs/asr.js(목소리·듣기 탭 '듣기' 카드).
-// EN: Character-app screen names the control panel's text refers to — one place to update when the app renames them.
+// EN: Character-app screen names the control panel's text refers to — one place to update when the app renames them. The two one-word
+//     names (tray "Microphone", settings tab "Voice") are translated with a context by wordScreens(t) so they never mix with the same
+//     word elsewhere; the caller passes t because this module loads nothing.
 // ──────────────────────────────────────────────────────────────────────────────
 export const CLIENT_SCREENS = {
   etcTab: "기타", // loc-key — 캐릭터 앱 설정 창의 '기타' 탭(영어 Other)
   autostart: "시작 시 자동 실행", // loc-key — 그 탭의 자동 실행 칸(영어 Run on startup)
-  trayMic: "마이크", // loc-key — 트레이 메뉴의 마이크 켜기·끄기(영어 Microphone)
-  voiceTab: "음성", // loc-key — 캐릭터 앱 설정 창의 '음성' 탭(영어 Voice)
   onlyMyVoice: "내 목소리만 듣기", // loc-key — 그 탭의 내 목소리 등록 카드(영어 Respond to my voice only)
 };
+
+/** 한 낱말인 캐릭터 앱 화면 이름 둘의 번역 — {trayMic, voiceTab}. t = i18n.js의 t(부르는 쪽이 넘긴다). 영어는 캐릭터 앱 번역 표와 같은 말이다. */
+export function wordScreens(t) {
+  return {
+    trayMic: t("마이크", { ctx: "캐릭터 앱 화면" }), // 트레이 메뉴의 마이크 켜기·끄기(영어 Microphone)
+    voiceTab: t("음성", { ctx: "캐릭터 앱 화면" }), // 캐릭터 앱 설정 창의 '음성' 탭(영어 Voice)
+  };
+}

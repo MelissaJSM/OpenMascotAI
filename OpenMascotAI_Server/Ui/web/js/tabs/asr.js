@@ -7,7 +7,7 @@
 // 그래픽카드 — 스펙 2026-10-13 control-panel-ui §4-2). 칸마다 levels.js settingAttrs로 설정 키 표시를 단다.
 //   · 온오프 라디오(예/아니오, 기본 아니오) — 꺼짐이면 모델/GPU 그룹 disabled
 //     (ttsfilter의 updateTtsUiState와 같은 규칙 — 잠겨도 체크/선택 상태는 보존)
-//   · 모델 select: 0.6b(기본 모델 — 기본 다운로드) / 1.7b(정확한 모델 — 같은 칸의 [정확한 모델 받기]로 받는다). 1.7b는 설치 전에는
+//   · 모델 select: 0.6b(기본 모델 — 기본 다운로드) / 1.7b(정확한 모델 — [정확한 모델 받기]로 받는다). 1.7b는 설치 전에는
 //     고를 수 없고(서버 installed, 보고서 U5), 저장값이 미설치 1.7b면 바꾸지 않고 경고만 한다 — 경고 줄은 기본 화면 '듣기' 카드에
 //     둔다(음성 인식을 켜는 곳에서 보여야 서버 시작 실패를 막는다)
 //   · 보조 GPU 슬롯: 단일 선택 / 선택 없으면 슬롯 0 기본 / 저장은 Vulkan gpu_id
@@ -19,24 +19,29 @@
 //     선례를 그대로 따른 것이다.
 //   · applyConfig는 "키가 있을 때만" 반영 — 없는 키는 기존 화면 값을 보존한다
 //   · 서비스 상태: supervisor.snapshot()의 "asr" 키(disabled/booting/running/
-//     error/stopped)를 ws "status" 이벤트로 받아 `상태 : {낱말}`로 표시한다 — 낱말은 모니터링 표시등과
-//     같은 service_state.js 규칙(monitoring 탭이 같은 이벤트로 표시등을 갱신하는 것과 동일 계약).
+//     error/stopped)를 ws "status" 이벤트로 받아 `상태: {낱말}`로 표시한다 — 낱말은 홈 부품 줄과 같은 쉬운 상태어(꺼짐·켜는 중·
+//     준비됨·문제 있음·사용 안 함)다: 홈(tabs/monitoring/status_card.js)과 같은 service_state.partState를 쓴다. 저장된 설정에서 끈
+//     음성 인식은 서버가 꺼져 있어도 '사용 안 함'이라 저장된 켜짐/꺼짐을 기억한다(applyConfig로 받고, 저장에 성공하면 onSaved가 맞춘다).
 //   · 정확한 모델(1.7B) 다운로드: POST /api/downloads/Asr17/start — 진행/완료/실패는
-//     ws "download_progress"(key="Asr17")가 소유한다 (library 탭과 같은 계약).
+//     ws "download_progress"(key="Asr17")가 소유한다 (library 탭과 같은 계약). [정확한 모델 받기]와 상태 줄은 음성 인식을 끄면
+//     잠기는 모델 목록 밖 자기 줄에 둔다(꺼 둔 채로도 받을 수 있게 — 다운로드 탭에는 이 항목이 없다). 받는 중에는 disabled가 아니라
+//     aria-disabled(style.css가 흐리게) — 방금 누른 키보드 사용자의 포커스가 남고, 바쁜 동안의 누름은 무시한다.
 //   · 저사양 프리셋(4차 §2) — 대화 모델 탭 맨 위 카드의 [저사양](tabs/llm/provider_mode.js)이 쏘는 window 이벤트 oma:apply-low-vram-preset를 받아
 //     음성인식을 끈다(detail.dryRun이면 세기만, detail.changed에 누적). 저장은 "설정 적용" 흐름.
 //     실제 적용이면 직전 값을 detail.prev.ASR_ENABLED에 남기고, 원래대로(§2-4)는 oma:apply-vram-restore의
 //     detail.values.ASR_ENABLED로 되돌린다(현재와 다를 때만 세고 적용).
 // EN: Speech-recognition part of the voice & listening tab (#asr-root) — basic: the "Listening" card (on/off, status, how to
 //     talk from the character app); advanced: the details card (model size, accurate-model download, graphics card).
-//     main.js calls init/applyConfig/collectConfig; state arrives over ws status / gpu / download_progress.
+//     The status line uses the same plain words as the home parts row (service_state.partState), the download button sits outside the
+//     locked model list and goes aria-disabled while busy.
+//     main.js calls init/applyConfig/collectConfig/onSaved; state arrives over ws status / gpu / download_progress.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
-import { CLIENT_SCREENS } from "../client_screens.js";
+import { CLIENT_SCREENS, wordScreens } from "../client_screens.js";
 import { on } from "../ws.js";
 import { gpuLabel, listSignature, usageText } from "../gpu_util.js";
 import { settingAttrs } from "../levels.js";
-import { serviceState } from "../service_state.js";
+import { partState } from "../service_state.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
 // 모델 콤보 — value는 저장되는 ASR_MODEL 값(server_config.ASR.ASR_MODEL: "0.6b"|"1.7b"). 라벨은 원문 — 그릴 때 t(label)
@@ -53,6 +58,9 @@ let renderedList = [];          // 지금 DOM 행이 반영하고 있는 목록 
 let gpuError = "";
 let listSig = "";               // 지금 그려진 목록의 서명 — 틱마다 오는 같은 목록에는 다시 그리지 않는다
 let selectedId;                 // 선택된 gpu_id (없으면 undefined) — 행을 다시 만들 때 되살린다
+let savedAsrOn;                 // 저장된 설정의 음성 인식 사용(모르면 undefined — 켜져 있는 것으로 본다) — 상태 줄의 '사용 안 함' 판정(홈 부품 줄과 같다)
+let lastStatus = null;          // 마지막으로 받은 상태 스냅샷 — 저장된 사용 여부가 바뀌면 상태 줄을 다시 쓴다
+let downloadBusy = false;       // [정확한 모델 받기]가 요청 중이거나 받는 중이다 — 누름을 무시한다(aria-disabled)
 
 // ── DOM 조립 ─────────────────────────────────────────────────────────────────
 /** 탭 DOM을 조립하고 ws 이벤트·저사양 프리셋 이벤트를 배선한다. main.js가 부팅 때 한 번 부른다(state = /api/state 스냅샷). */
@@ -60,11 +68,12 @@ export function init(state) {
   gpuList = (state && state.gpu && state.gpu.list) || [];
   gpuError = tMsg(state && state.gpu, "error") || "";     // 서버 error_i18n으로 번역(Vulkan 조회 실패 사유)
   listSig = listSignature(gpuList);
+  const screens = wordScreens(t);     // 트레이 '마이크'·설정 '음성' 탭 — 문맥을 달아 번역한 이름(client_screens.js)
 
   document.getElementById("asr-root").innerHTML = `
     <div class="card" id="asr-listen-card">
       <div class="row card-head"><h3>${t("듣기")}</h3><span class="muted grow">${t("캐릭터가 내 말을 알아듣습니다")}</span>
-        <span id="asr-status" class="muted">${t("상태 : {0}", "-")}</span></div>
+        <span id="asr-status" class="muted">${t("상태: {0}", "-")}</span></div>
       <div class="row">
         <fieldset ${settingAttrs("ASR_ENABLED")}><legend>${t("음성 인식 사용")}</legend>
           ${radioHtml("asr-enable", t("예"), "yes", false)}
@@ -73,7 +82,7 @@ export function init(state) {
       </div>
       <div id="asr-model-note" class="num-reason warn"></div>
       <div class="card-note">${t("말을 걸려면 캐릭터 앱 트레이 메뉴의 '{0}'를 켜세요. 내 목소리에만 반응하게 하려면 캐릭터 앱 설정 '{1}' 탭의 '{2}'에서 목소리를 등록하세요.",
-        t(CLIENT_SCREENS.trayMic), t(CLIENT_SCREENS.voiceTab), t(CLIENT_SCREENS.onlyMyVoice))}</div>
+        screens.trayMic, screens.voiceTab, t(CLIENT_SCREENS.onlyMyVoice))}</div>
     </div>
 
     <div class="card" id="asr-detail-card" data-level="advanced">
@@ -83,14 +92,16 @@ export function init(state) {
           <div class="row">
             <select id="asr-model" aria-label="${t("모델 크기")}">${MODELS.map(
               (m) => `<option value="${m.value}">${t(m.label)}</option>`).join("")}</select>
-            <button id="asr-dl-start">${t("정확한 모델 받기")}</button>
-            <span id="asr-dl-status" class="muted">${t("상태: 대기")}</span>
           </div>
           <div class="card-note">${t("기본 모델은 Qwen3-ASR-0.6B, 정확한 모델은 Qwen3-ASR-1.7B입니다 — 정확한 모델은 따로 받아야 하고 그래픽카드 메모리를 더 씁니다.")}</div>
         </fieldset>
       </div>
       <div class="row">
-        <fieldset id="asr-gpu-group" class="grow" ${settingAttrs("ASR_GPU_INDEX")} disabled><legend>${t("그래픽카드")}</legend>
+        <button id="asr-dl-start">${t("정확한 모델 받기")}</button>
+        <span id="asr-dl-status" class="muted">${t("상태: 대기")}</span>
+      </div>
+      <div class="row">
+        <fieldset id="asr-gpu-group" class="grow" ${settingAttrs("ASR_GPU_INDEX")} disabled><legend>${t("음성 인식에 쓸 그래픽카드")}</legend>
           ${auxSlotsHtml()}
         </fieldset>
       </div>
@@ -140,14 +151,21 @@ export function init(state) {
 
 // ── 서비스 상태 표시 ─────────────────────────────────────────────────────────
 // ws "status" payload = supervisor.snapshot() — {overall, in, out, llm, tts, asr,
-// audio, error_hint, running}. 여기서는 "asr" 상태값을 모니터링 표시등과 같은 낱말(실행 중·준비 중·꺼짐·오류·
-// 사용 안 함)로 보여준다 — 원문(stopped 등)을 그대로 내보이지 않는다(보고서 U15).
-/** ws "status" 페이로드의 asr 상태값을 사람 말로 바꿔 상태 라벨에 표시한다(값이 없으면 "-"). */
+// audio, error_hint, running}. 여기서는 "asr" 상태값을 홈 부품 줄과 같은 쉬운 상태어(꺼짐·켜는 중·준비됨·문제 있음·사용 안 함)로
+// 보여준다 — 원문(stopped 등)을 그대로 내보이지 않는다(보고서 U15). 판정은 홈과 같은 service_state.partState다: 저장된 설정에서 끈
+// 음성 인식은 서버가 꺼져 있어도 '사용 안 함', 메인이 내려가 있으면 지난 기동이 남긴 '문제 있음'은 꺼짐.
+/** ws "status" 페이로드(또는 부팅 스냅샷)를 기억하고 상태 라벨을 다시 쓴다. */
 function applyServiceStatus(s) {
+  lastStatus = s || null;
+  renderStatusLine();
+}
+
+/** 상태 라벨을 마지막 스냅샷의 asr 상태값과 저장된 사용 여부로 쓴다(스냅샷을 아직 못 받았으면 "-"). */
+function renderStatusLine() {
   const el = document.getElementById("asr-status");
   if (!el) return;
-  const raw = s && s.asr;
-  el.textContent = t("상태 : {0}", raw ? t(serviceState(raw).word) : "-");
+  const word = lastStatus ? t(partState(lastStatus, "asr", { asrOn: savedAsrOn }).word) : "-";
+  el.textContent = t("상태: {0}", word);
 }
 
 // ── 온오프 종속 위젯 활성화 (ttsfilter updateTtsUiState와 같은 규칙) ──────────
@@ -161,18 +179,28 @@ function updateAsrUiState() {
 }
 
 // ── 정확한 모델(1.7B) 선택 다운로드 ──────────────────────────────────────────
-/** [정확한 모델 받기] 클릭 — POST /api/downloads/Asr17/start. 이후 표시는 download_progress가 잇는다. */
-async function onDownloadStart() {
+/** [정확한 모델 받기]를 '바쁨'(요청 중·받는 중)으로 두거나 푼다 — disabled가 아니라 aria-disabled라 방금 누른 키보드 사용자의 포커스가
+ *  그대로 남는다(disabled가 되면 포커스가 body로 떨어진다). 모양은 style.css가 흐리게 하고, 바쁜 동안의 누름은 onDownloadStart가 무시한다. */
+function setDownloadBusy(busy) {
+  downloadBusy = busy;
   const button = document.getElementById("asr-dl-start");
+  if (!button) return;
+  if (busy) button.setAttribute("aria-disabled", "true");
+  else button.removeAttribute("aria-disabled");
+}
+
+/** [정확한 모델 받기] 클릭 — POST /api/downloads/Asr17/start. 이후 표시는 download_progress가 잇는다. 요청 중이거나 받는 중이면 무시한다. */
+async function onDownloadStart() {
+  if (downloadBusy) return;
   const label = document.getElementById("asr-dl-status");
-  button.disabled = true;
+  setDownloadBusy(true);
   label.textContent = t("상태: 시작 요청 중...");
   label.className = "muted";
   try {
     await api.post(`/api/downloads/${DL_KEY}/start`);
     // 성공하면 곧바로 download_progress(running=true)가 와서 버튼/라벨을 이어받는다.
   } catch (err) {
-    button.disabled = false;                        // 실패 시 버튼 복구
+    setDownloadBusy(false);                         // 실패 시 버튼 복구
     label.textContent = t("상태: 시작 실패 — {0}", tErr(err));
     label.className = "log-error";
   }
@@ -198,7 +226,8 @@ function applyDownloadState(p) {
   if (!button || !label) return;
   const payload = p || {};
 
-  button.disabled = Boolean(payload.disabled) || Boolean(payload.running);
+  button.disabled = Boolean(payload.disabled);       // 이 OS에서 받을 수 없는 항목만 진짜 disabled(눌러 볼 일이 없다)
+  setDownloadBusy(Boolean(payload.running));         // 받는 중은 aria-disabled — 방금 누른 키보드 사용자의 포커스를 지킨다
   label.textContent = payload.status_text
     ? tMsg(payload, "status_text") + (payload.running ? ` (${payload.pct || 0}%)` : "")
     : t("상태: 대기");
@@ -399,7 +428,10 @@ export function applyConfig(data) {
   /** data에 키가 실제 값으로 있는지(undefined·null 제외). */
   const has = (k) => data[k] !== undefined && data[k] !== null;
 
-  if (has("ASR_ENABLED")) setRadio("asr-enable", truthy(data.ASR_ENABLED));
+  if (has("ASR_ENABLED")) {
+    savedAsrOn = truthy(data.ASR_ENABLED);                          // 저장된 켜짐/꺼짐 — 상태 줄의 '사용 안 함' 판정(홈 부품 줄과 같다)
+    setRadio("asr-enable", savedAsrOn);
+  }
   if (has("ASR_MODEL")) setSelect("asr-model", data.ASR_MODEL);     // 꺼진(미설치) 1.7B도 저장값이면 그대로 고른다
   if (has("ASR_GPU_INDEX")) applyAuxGpu(parseInt(data.ASR_GPU_INDEX, 10));
   syncModelAvailability();
@@ -407,6 +439,15 @@ export function applyConfig(data) {
   // 로드 값이 기본 체크(아니오)와 같으면 change 이벤트가 오지 않아 종속 그룹이
   // 어긋난다 — ttsfilter가 applyConfig 끝에서 명시 동기화하는 것과 같은 이유.
   updateAsrUiState();
+  renderStatusLine();
+}
+
+/** 모듈 계약 — 설정 저장 결과(main.js가 저장이 끝날 때마다 부른다 — 실패는 ok:false). 저장에 성공했으면 지금 폼의 켜짐/꺼짐이 저장된 값이다 —
+ *  상태 줄의 '사용 안 함' 판정을 맞춘다(홈 부품 줄은 같은 일을 GET /api/config로 다시 읽어 한다). 실패한 저장은 저장값을 바꾸지 않는다. */
+export function onSaved(result) {
+  if (!result || !result.ok) return;
+  savedAsrOn = getRadio("asr-enable");
+  renderStatusLine();
 }
 
 /** 모듈 계약 — 저장 키 3개(ASR_ENABLED·ASR_MODEL·ASR_GPU_INDEX)를 모은다. dirty 폴링이 매초 부르므로 순수 읽기. */

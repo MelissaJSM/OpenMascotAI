@@ -43,7 +43,11 @@ def _load_script(name: str, rel: str):
 GATE = _load_script("check_simple_view", "scripts/ui/check_simple_view.py")
 TERMS = GATE.load_terms()
 SCAN = _load_script("i18n_scan", "scripts/i18n/i18n_scan.py")
-EN = {e["ko"]: e["en"] for e in json.loads(EN_TABLE.read_text(encoding="utf-8"))["entries"] if not e.get("ctx")}
+_ENTRIES = json.loads(EN_TABLE.read_text(encoding="utf-8"))["entries"]
+# 문맥(ctx)을 단 번역도 화면에 나온다(client_screens.js의 '마이크'·'음성'처럼 다른 곳의 같은 낱말과 섞이지 않게 문맥을 단 한 낱말 이름) — 원문으로만
+# 찾는 이 검사(영어 글의 금지어·번역 유무)는 문맥 없는 번역을 먼저 보고, 없을 때 문맥 있는 번역으로 대신한다
+EN = {e["ko"]: e["en"] for e in _ENTRIES if e.get("ctx")}
+EN.update({e["ko"]: e["en"] for e in _ENTRIES if not e.get("ctx")})
 
 
 def _meta(text) -> dict:

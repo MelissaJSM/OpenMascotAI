@@ -915,6 +915,13 @@ details.fold > fieldset { margin-top: 8px; }
 .tf-ref-preview[aria-disabled="true"]:hover { background: var(--panel-2); border-color: var(--border); }
 .tf-ref-preview[aria-disabled="true"]:active { background: var(--panel-2); }
 
+/* 받는 중인 [정확한 모델 받기](tabs/asr.js setDownloadBusy) — [미리 듣기]와 같은 방식: disabled가 아니라 aria-disabled라 방금 누른 키보드
+   사용자의 포커스가 그대로 남는다(바쁜 동안의 누름은 onDownloadStart가 무시한다). 이 버튼에만 건다 — 알림의 글자 버튼(js/notice.js)도
+   aria-disabled를 쓰지만 뜻이 달라 button[aria-disabled] 전체 규칙은 두지 않는다 */
+#asr-dl-start[aria-disabled="true"] { opacity: .45; cursor: progress; }
+#asr-dl-start[aria-disabled="true"]:hover { background: var(--panel-2); border-color: var(--border); }
+#asr-dl-start[aria-disabled="true"]:active { background: var(--panel-2); }
+
 /* 숨긴 값 알림(js/hidden_values.js — 스펙 2026-10-13 control-panel-ui §7): 고급 칸에 기본값과 다른 값이 숨어 있으면 탭 맨 아래 한 줄 */
 .hidden-values { margin-top: 12px; padding: 8px 12px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
 .hidden-values > span { flex: 1 1 auto; }
