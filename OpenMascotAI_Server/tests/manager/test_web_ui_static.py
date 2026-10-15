@@ -3077,13 +3077,33 @@ def test_goto_reveals_the_setting_field_and_moves_focus():
     for needle in ("validKey(key)", '[data-setting~="${key}"]', 'el.closest("details")', "d.open = true", "el.getClientRects().length",
                    'el.scrollIntoView({ block: "center" })', "flash(el)", "focusQuietly(", "el.querySelector(FOCUSABLE)"):
         assert needle in reveal, f"goto.js revealSetting: {needle} 누락"
+    # 5a Task 3 품질 검토 — 숨은 화면의 접기는 열지 않는다(가장 바깥 접기가 보이는지 먼저 보고, 열어도 숨어 있으면 되돌린다). 칸 묶음이
+    # 보이는 높이보다 크면(그래픽카드 여러 장) 초점 받는 요소를 화면 안으로. 초점이 실제로 갔는지 보고, 안 갔으면(꺼진 fieldset —
+    # 브라우저마다 다르다) 그 칸이 든 카드의 제목에. 입력 요소가 꺼져 칸 묶음이 초점을 받으면 이름표로 이름(role=group·aria-labelledby).
+    assert reveal.index("getClientRects().length) continue;") < reveal.index("d.open = true"), "보이는 화면의 접기만 연다"
+    assert "for (const d of opened) d.open = false;" in reveal, "열어도 숨어 있으면 연 접기를 되돌린다"
+    room = "const room = Math.min(section.clientHeight, window.innerHeight);"
+    assert room in reveal and 'else target.scrollIntoView({ block: target === el ? "start" : "center" });' in reveal
+    assert reveal.index(room) < reveal.index("flash(el)") < reveal.index("if (focusQuietly(target)) return true;")
+    assert 'el.closest(".card")' in reveal and "return Boolean(heading) && focusQuietly(heading);" in reveal
+    assert "if (target === el) nameFromLabel(el);" in reveal
+    named = _fn_body(goto, "function nameFromLabel(")
+    for needle in ('el.querySelector(":scope > label[for]")', 'el.matches("fieldset")', 'el.setAttribute("role", "group")',
+                   'el.setAttribute("aria-labelledby", id)'):
+        assert needle in named, f"goto.js nameFromLabel: {needle} 누락"
     assert "/^[A-Z][A-Z0-9_]*$/" in _fn_body(goto, "function validKey("), "서버가 준 키는 모양을 본 뒤에 선택자에 넣는다"
     assert ":not(:disabled)" in goto, "꺼진 칸(부모 fieldset이 꺼진 것 포함)에는 초점을 주지 않는다"
     quiet = _fn_body(goto, "function focusQuietly(")
     assert 'el.setAttribute("tabindex", "-1")' in quiet and "preventScroll: true" in quiet
+    assert "return document.activeElement === el;" in quiet, "초점이 실제로 갔는지 돌려준다"
     assert '"setting-flash"' in _fn_body(goto, "function flash(") and "clearTimeout(flashTimers.get(el))" in goto
     focus_tab = _fn_body(goto, "function focusTab(")
     assert 'querySelectorAll("h2, h3")' in focus_tab and "focusQuietly(heading || section)" in focus_tab
+    # 탭 구역 자체가 스크롤 상자다 — scrollIntoView는 바깥 상자만 굴려 앞서 굴려 둔 탭(같은 탭으로 다시 와도)의 제목이 화면 밖에 남는다
+    assert focus_tab.index("section.scrollTop = 0;") < focus_tab.index("focusQuietly(heading || section)")
+    css = _read_css("style.css")
+    tab_rule = css[css.index(".tab.active {"):]
+    assert "overflow-y: auto" in tab_rule[:tab_rule.index("}")], "탭 구역이 스크롤 상자가 아니게 바뀌면 focusTab의 맨 위 올리기도 고친다"
     go = _fn_body(goto, "export function goTab(")
     assert "if (detail.handled && !(key && revealSetting(tab, key))) focusTab(tab);" in go
     assert go.index('new CustomEvent("oma:go-tab"') < go.index("revealSetting(tab, key)"), "탭이 열리고 고급이 켜진 뒤에 옮긴다"

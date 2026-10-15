@@ -50,10 +50,12 @@ function validKey(key) {
   return typeof key === "string" && /^[A-Z][A-Z0-9_]*$/.test(key);
 }
 
-/** 요소에 화면을 굴리지 않고 초점을 준다 — 원래 초점을 받지 못하는 요소면 tabindex="-1"을 단다. */
+/** 요소에 화면을 굴리지 않고 초점을 준다 — 원래 초점을 받지 못하는 요소면 tabindex="-1"을 단다. 초점이 실제로 갔으면 true — 꺼진
+ *  fieldset은 tabindex를 달아도 초점을 받지 않을 수 있다(HTML 표준은 받지 않는다고 본다, 크로뮴은 받는다 — 5a Task 3 품질 검토). */
 function focusQuietly(el) {
   if (!el.matches(FOCUSABLE) && !el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
   el.focus({ preventScroll: true });
+  return document.activeElement === el;
 }
 
 /** 옮겨 온 칸을 잠깐 강조한다(.setting-flash — style.css). */
@@ -63,33 +65,67 @@ function flash(el) {
   flashTimers.set(el, setTimeout(() => el.classList.remove("setting-flash"), FLASH_MS));
 }
 
+/** 입력 요소가 꺼져 칸 묶음(div) 자체가 초점을 받을 때 바로 아래 이름표(label)로 이름을 붙인다 — role=group·aria-labelledby(홈
+ *  '처음 설정' 카드 틀과 같은 꼴), 화면 낭독기가 "다중 GPU 분할 방식, 그룹"으로 읽는다. fieldset은 legend가 이름이라 건너뛴다. */
+function nameFromLabel(el) {
+  const label = el.querySelector(":scope > label[for]");
+  if (!label || el.matches("fieldset") || el.hasAttribute("aria-labelledby")) return;
+  const id = label.id || `${label.htmlFor}-label`;
+  if (!label.id && document.getElementById(id)) return;   // 같은 id가 이미 있다 — 이름을 엉뚱한 곳에 묶지 않는다
+  label.id = id;
+  if (!el.hasAttribute("role")) el.setAttribute("role", "group");
+  el.setAttribute("aria-labelledby", id);
+}
+
 /**
- * tab 구역 안에서 설정 키 key의 칸(levels.js settingAttrs 표시 data-setting)으로 옮긴다 — 접힌 <details>는 열고, 화면 가운데로 굴려
- * 잠깐 강조한 뒤 칸의 첫 입력 요소(없으면 칸 자체)에 초점을 준다. 같은 키의 칸이 여럿이면(이 컴퓨터·외부 서비스 화면) 지금 보이는 첫
- * 칸. 옮겼으면 true. '고급 설정 보기'는 main.js(oma:go-tab)가 먼저 켠다 — 꺼진 채 부르면 고급 칸은 보이지 않아 false.
+ * tab 구역 안에서 설정 키 key의 칸(levels.js settingAttrs 표시 data-setting)으로 옮긴다 — 같은 키의 칸이 여럿이면(이 컴퓨터·외부
+ * 서비스 화면) 지금 보이는 첫 칸. 그 칸을 감싼 접힌 <details>만 열고(숨은 화면의 접기는 열지 않는다), 화면 가운데로 굴려 잠깐 강조한
+ * 뒤 칸의 첫 입력 요소(없으면 칸 자체)에 초점을 준다. 칸 묶음이 보이는 높이보다 크면(그래픽카드가 여러 장) 묶음 대신 초점 받는 요소를
+ * 화면 안으로 굴린다. 초점이 가지 않으면(꺼진 fieldset 등) 그 칸이 든 카드의 제목에 준다. 옮겼으면 true. '고급 설정 보기'는
+ * main.js(oma:go-tab)가 먼저 켠다 — 꺼진 채 부르면 고급 칸은 보이지 않아 false.
  */
 export function revealSetting(tab, key) {
   if (!validTab(tab) || !validKey(key)) return false;
   const section = document.getElementById(`tab-${tab}`);
   if (!section) return false;
   for (const el of section.querySelectorAll(`[data-setting~="${key}"]`)) {
-    for (let d = el.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
-    if (!el.getClientRects().length) continue;      // 지금 화면이 아닌 쪽(숨은 화면·꺼진 고급) — 다음 후보
-    el.scrollIntoView({ block: "center" });
+    const folds = [];                                  // el을 감싼 접기 — 안쪽부터(el 자신이 접기면 그것부터)
+    for (let d = el.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) folds.push(d);
+    // 지금 화면이 아닌 쪽(숨은 화면·꺼진 고급)은 접기를 열지 않고 다음 후보로 — 접기 안이면 가장 바깥 접기가 보이는지로 본다
+    if (!(folds.length ? folds[folds.length - 1] : el).getClientRects().length) continue;
+    const opened = folds.filter((d) => !d.open);
+    for (const d of opened) d.open = true;
+    if (!el.getClientRects().length) {                 // 접기를 열어도 숨어 있다 — 연 접기를 되돌리고 다음 후보
+      for (const d of opened) d.open = false;
+      continue;
+    }
+    const target = el.matches(FOCUSABLE) ? el : (el.querySelector(FOCUSABLE) || el);
+    // 초점은 화면을 굴리지 않고 주므로 초점 받을 요소가 화면 안에 있어야 한다 — 칸 묶음이 보이는 높이보다 크면 묶음 가운데 대신
+    // 그 요소를(그 요소가 묶음 자체면 맨 위를) 맞춘다
+    const room = Math.min(section.clientHeight, window.innerHeight);   // 보이는 높이(탭 구역이 스크롤 상자)
+    if (el.getBoundingClientRect().height <= room) el.scrollIntoView({ block: "center" });
+    else target.scrollIntoView({ block: target === el ? "start" : "center" });
     flash(el);
-    focusQuietly(el.matches(FOCUSABLE) ? el : (el.querySelector(FOCUSABLE) || el));
-    return true;
+    if (target === el) nameFromLabel(el);
+    if (focusQuietly(target)) return true;
+    // 초점이 가지 않았다(꺼진 fieldset — 브라우저마다 다르다) — 화면은 칸에 둔 채 그 칸이 든 카드의 제목에 준다
+    const card = el.closest(".card");
+    const heading = card && Array.from(card.querySelectorAll("h2, h3")).find((h) => h.getClientRects().length > 0);
+    return Boolean(heading) && focusQuietly(heading);
   }
   return false;
 }
 
-/** 탭으로 옮긴 뒤의 초점 — 그 탭의 보이는 첫 제목(없으면 탭 구역)에 tabindex="-1"로 주고 탭 맨 위를 보인다. */
+/** 탭으로 옮긴 뒤의 초점 — 그 탭의 보이는 첫 제목(없으면 탭 구역)에 tabindex="-1"로 주고 탭 맨 위를 보인다. 탭 구역 자체가 스크롤
+ *  상자라(.tab.active overflow-y: auto — scrollIntoView는 바깥 상자만 굴린다) 구역을 맨 위로 올린다 — 앞서 굴려 둔 탭으로(같은 탭으로
+ *  다시) 와도 제목이 화면 밖에 남지 않게(5a Task 3 품질 검토). */
 function focusTab(tab) {
   const section = document.getElementById(`tab-${tab}`);
   if (!section) return;
   const heading = Array.from(section.querySelectorAll("h2, h3")).find((h) => h.getClientRects().length > 0);
-  focusQuietly(heading || section);
+  section.scrollTop = 0;
   section.scrollIntoView({ block: "start" });
+  focusQuietly(heading || section);
 }
 
 /** tab(사이드바 data-tab)·key(설정 키, 없으면 "")로 가려면 '고급 설정 보기'가 켜져 있어야 하는가 — 고급 칸이거나 고급 전용 탭. */
