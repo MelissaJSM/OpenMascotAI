@@ -908,3 +908,7 @@ details.fold > summary::-webkit-details-marker { display: none; }
 details.fold > summary::before { content: "▸" / ""; display: inline-block; width: 1.1em; }
 details.fold[open] > summary::before { content: "▾" / ""; }
 details.fold > fieldset { margin-top: 8px; }
+
+/* 숨긴 값 알림(js/hidden_values.js — 스펙 2026-10-13 control-panel-ui §7): 고급 칸에 기본값과 다른 값이 숨어 있으면 탭 맨 아래 한 줄 */
+.hidden-values { margin-top: 12px; padding: 8px 12px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
+.hidden-values > span { flex: 1 1 auto; }

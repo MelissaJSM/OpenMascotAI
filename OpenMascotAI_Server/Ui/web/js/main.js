@@ -24,6 +24,7 @@ import { connect, on } from "./ws.js";
 import * as dirty from "./dirty.js";
 import * as docs from "./docs.js";
 import * as view from "./view.js";
+import * as hiddenValues from "./hidden_values.js";
 import { setLoraItems } from "./lora_names.js";
 import { notify } from "./notice.js";
 import { reloadPage, reloadState } from "./reload.js";
@@ -392,6 +393,7 @@ async function applyConfig({ askBeforeRestart = false } = {}) {
     if (mod.onSaved) mod.onSaved(result);
   }
   dirty.rebase();
+  hiddenValues.refresh();      // 숨긴 값 알림을 방금 저장한 값으로(기다리지 않는다 — 못 읽으면 지난 판정을 둔다)
   // 주 프로세스가 내려가 있어도(재시작 없이 저장된 경우 포함) 서버 put_config가 status를 직접
   // 발행하므로(관리 서버 쪽 처리) 여기서 별도로 /api/state를 당겨올 필요가 없다.
   if (result && result.restart_deferred) await offerRestart();
@@ -627,6 +629,7 @@ async function boot() {
     config = cfg.config;
     // 재시작이 필요 없는 설정 키(보고서 F17) — 없으면(옛 서버) 빈 집합: 예전처럼 실행 중이면 늘 재시작을 묻는다
     panelOnlyKeys = new Set(Array.isArray(cfg.panel_only_keys) ? cfg.panel_only_keys : []);
+    hiddenValues.remember(cfg);  // 숨긴 값 알림(스펙 2026-10-13 control-panel-ui §7) — 저장값·서버 기본값·비교에서 뺄 키
   } catch (err) {
     showBootFailure(tErr(err), Boolean(err && err.network));
     return;
@@ -646,6 +649,7 @@ async function boot() {
     report(t("{0} 탭 초기화 실패로 이 탭의 설정은 저장에서 제외됩니다(저장된 값은 그대로 둡니다)", tabLabel(navOf(name))), "log-error");
   }
   markPanelOnlyFields();       // 탭 DOM이 그려진 뒤 — 관리 전용 칸 묶음에 "바로 적용" 배지
+  hiddenValues.install();      // 탭 DOM이 그려진 뒤 — 고급 칸에 기본값과 다른 값이 숨어 있으면 그 탭 맨 아래에 한 줄
   // about 탭은 정적 — index에서 직접 렌더
   // WS 첫 status 프레임 전에도 확인창 판단이 맞도록 /api/state의 스냅샷으로 먼저 채운다
   running = !!(state.status && state.status.running);

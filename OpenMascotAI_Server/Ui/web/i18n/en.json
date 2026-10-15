@@ -101,6 +101,11 @@
       "ctx": ""
     },
     {
+      "ko": "'고급 설정 보기'를 켜고 그 칸으로 갑니다",
+      "en": "Turns on 'Show advanced' and goes to that field",
+      "ctx": ""
+    },
+    {
       "ko": "'고급 설정 보기'를 켜고 기록·진단 탭의 서버 기록에서 마지막 오류 줄을 확인하세요",
       "en": "Turn on 'Show advanced' and check the last error lines in the server log on the Logs & diagnostics tab",
       "ctx": ""
@@ -397,6 +402,11 @@
     },
     {
       "ko": "CPU 스레드",
+      "en": "CPU threads",
+      "ctx": ""
+    },
+    {
+      "ko": "CPU 스레드 수",
       "en": "CPU threads",
       "ctx": ""
     },
@@ -1766,6 +1776,11 @@
       "ctx": ""
     },
     {
+      "ko": "감정 분석 처리 장치",
+      "en": "Emotion analysis runs on",
+      "ctx": ""
+    },
+    {
       "ko": "감정마다 3~10초짜리 wav 파일과 그 파일에서 하는 말·언어를 정합니다. 비워 두면 기본 목소리를 씁니다.",
       "en": "For each emotion, choose a 3-10 second wav file, what is said in it and its language. Leave it empty to use the default voice.",
       "ctx": ""
@@ -1783,6 +1798,11 @@
     {
       "ko": "감정은 {0} 중 하나여야 합니다",
       "en": "Emotion must be one of {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "같은 단어 줄이기",
+      "en": "Fewer repeated words",
       "ctx": ""
     },
     {
@@ -1853,6 +1873,11 @@
     {
       "ko": "고급 설정 보기",
       "en": "Show advanced",
+      "ctx": ""
+    },
+    {
+      "ko": "고급 설정에서 바꾼 값이 {0}개 있습니다 ({1})",
+      "en": "Changed in advanced settings: {0} ({1})",
       "ctx": ""
     },
     {
@@ -2103,6 +2128,11 @@
     {
       "ko": "그래픽카드를 찾지 못했습니다",
       "en": "No graphics card found",
+      "ctx": ""
+    },
+    {
+      "ko": "그래픽카드에 올릴 층 수",
+      "en": "Layers on the graphics card",
       "ctx": ""
     },
     {
@@ -2606,6 +2636,16 @@
       "ctx": ""
     },
     {
+      "ko": "단어 후보 범위",
+      "en": "Word choice range",
+      "ctx": ""
+    },
+    {
+      "ko": "단어 후보 수",
+      "en": "Word choices",
+      "ctx": ""
+    },
+    {
       "ko": "단일 PK 테이블만 편집할 수 있습니다",
       "en": "Only tables with a single PK can be edited",
       "ctx": ""
@@ -2708,6 +2748,16 @@
     {
       "ko": "대화 기록을 지우지 못했습니다 — 잠시 뒤 다시 시도하세요",
       "en": "Couldn't delete the chat history - please try again in a moment",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 기억 길이",
+      "en": "Chat memory length",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 기억 압축",
+      "en": "Chat memory compression",
       "ctx": ""
     },
     {
@@ -2908,6 +2958,11 @@
     {
       "ko": "대화 엔진 (모든 그래픽카드)",
       "en": "Chat engine (any graphics card)",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 엔진 종류",
+      "en": "Chat engine type",
       "ctx": ""
     },
     {
@@ -3113,6 +3168,11 @@
     {
       "ko": "로그인 시 실행 값은 켬·끔(true·false)이어야 합니다",
       "en": "The sign-in launch value must be on or off (true/false)",
+      "ctx": ""
+    },
+    {
+      "ko": "리얼톡 시간당 호출 한도",
+      "en": "RealTalk calls per hour",
       "ctx": ""
     },
     {
@@ -3561,6 +3621,11 @@
       "ctx": ""
     },
     {
+      "ko": "반복 줄이기",
+      "en": "Less repetition",
+      "ctx": ""
+    },
+    {
       "ko": "받은 뒤 서버를 멈추고 새 버전을 적용한 다음 관리 패널을 다시 시작합니다.",
       "en": "After downloading, the server stops, the new version is applied and the control panel restarts.",
       "ctx": ""
@@ -3656,6 +3721,11 @@
       "ctx": ""
     },
     {
+      "ko": "보기",
+      "en": "Show",
+      "ctx": ""
+    },
+    {
       "ko": "보통",
       "en": "Normal",
       "ctx": ""
@@ -3743,6 +3813,11 @@
     {
       "ko": "빠르게",
       "en": "Faster",
+      "ctx": ""
+    },
+    {
+      "ko": "빠른 생성",
+      "en": "Fast generation",
       "ctx": ""
     },
     {
@@ -4168,6 +4243,11 @@
     {
       "ko": "새 제목(1~40자)",
       "en": "New title (1 to 40 characters)",
+      "ctx": ""
+    },
+    {
+      "ko": "새 주제 늘리기",
+      "en": "More new topics",
       "ctx": ""
     },
     {
@@ -4941,6 +5021,11 @@
       "ctx": "홈 정보 줄"
     },
     {
+      "ko": "여러 그래픽카드 나누기 방식",
+      "en": "Splitting across graphics cards",
+      "ctx": ""
+    },
+    {
       "ko": "여성",
       "en": "Female",
       "ctx": ""
@@ -5111,6 +5196,11 @@
       "ctx": ""
     },
     {
+      "ko": "외부 서비스 대화 길이",
+      "en": "External service chat length",
+      "ctx": ""
+    },
+    {
       "ko": "외부 서비스 목록을 불러오지 못했습니다: {0}",
       "en": "Couldn't load the list of external services: {0}",
       "ctx": ""
@@ -5133,6 +5223,11 @@
     {
       "ko": "외부 서비스 요금: 오늘 {0} · 이번 달 {1}",
       "en": "External service cost: {0} today · {1} this month",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스 주소",
+      "en": "External service address",
       "ctx": ""
     },
     {
@@ -5263,6 +5358,11 @@
     {
       "ko": "음성 인식 모델",
       "en": "Speech recognition model",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 인식 모델 크기",
+      "en": "Speech recognition model size",
       "ctx": ""
     },
     {
@@ -5553,6 +5653,11 @@
     {
       "ko": "입력",
       "en": "Input",
+      "ctx": ""
+    },
+    {
+      "ko": "입력 단가",
+      "en": "Input price",
       "ctx": ""
     },
     {
@@ -6356,6 +6461,11 @@
       "ctx": ""
     },
     {
+      "ko": "창의성",
+      "en": "Creativity",
+      "ctx": ""
+    },
+    {
       "ko": "찾기",
       "en": "Browse",
       "ctx": ""
@@ -6396,6 +6506,11 @@
       "ctx": ""
     },
     {
+      "ko": "첫 응답 빨리 받기",
+      "en": "Faster first reply",
+      "ctx": ""
+    },
+    {
       "ko": "초기화 범위는 extracted 또는 user여야 합니다",
       "en": "Reset scope must be extracted or user",
       "ctx": ""
@@ -6418,6 +6533,11 @@
     {
       "ko": "최근 [진단] 줄:",
       "en": "Recent [진단] lines:",
+      "ctx": ""
+    },
+    {
+      "ko": "최소 단어 확률",
+      "en": "Minimum word chance",
       "ctx": ""
     },
     {
@@ -6488,6 +6608,11 @@
     {
       "ko": "출력",
       "en": "Output",
+      "ctx": ""
+    },
+    {
+      "ko": "출력 단가",
+      "en": "Output price",
       "ctx": ""
     },
     {
@@ -6668,6 +6793,11 @@
     {
       "ko": "캐시 읽기",
       "en": "Cache read",
+      "ctx": ""
+    },
+    {
+      "ko": "캐시 읽기 단가",
+      "en": "Cache read price",
       "ctx": ""
     },
     {
@@ -7163,6 +7293,11 @@
     {
       "ko": "필요한 파일이 없습니다",
       "en": "A required file is missing",
+      "ctx": ""
+    },
+    {
+      "ko": "하루 사용량 한도",
+      "en": "Daily usage limit",
       "ctx": ""
     },
     {

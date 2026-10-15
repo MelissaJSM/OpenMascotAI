@@ -3358,3 +3358,49 @@ def test_listen_card_basic_and_advanced_details():
         client_en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
     for name in screens.values():
         assert web_en.get(name) and web_en.get(name) == client_en.get(name), f"'{name}': 관리 패널 영어가 캐릭터 앱과 다르다"
+
+
+# 칸이 없는 고급 키 — 데이터 탭의 표에서만 고친다(받는 주소·포트, 리얼톡 조정값, 음성 인식 포트 — levels.js 주석과 같다)
+_NO_FIELD_ADVANCED = {"LLAMA_HOST", "LLAMA_PORT", "TTS_HOST", "TTS_PORT", "AUDIO_SERVER_PORT", "MAIN_SERVER_PORT",
+                      "OBSERVE_HASH_THRESHOLD", "OBSERVE_TEMPERATURE", "OBSERVE_SPEAK_COOLDOWN_SEC", "OBSERVE_SPEAK_MAX_PER_HOUR",
+                      "OBSERVE_DYNAMIC_PASS_COUNT", "OBSERVE_DYNAMIC_COOLDOWN_SEC", "ASR_PORT"}
+
+
+def test_hidden_values_notice_names_every_advanced_field():
+    """숨긴 값 알림(스펙 2026-10-13 control-panel-ui §4 공통·§7, 1단계 후속 '드리프트 테스트') — js/hidden_values.js. '고급 설정 보기'가
+    꺼져 있을 때 탭 구역 안 고급 칸(data-setting이 data-level="advanced" 안에 있는 칸 — 지금 화면이 아닌 [hidden] 안은 빼고)의 저장값이
+    서버 기본값(GET /api/config defaults)과 다르면 구역 맨 아래 한 줄 "고급 설정에서 바꾼 값이 N개 있습니다 (이름…)" + [보기](goto.js
+    goTab — '고급 설정 보기'를 켜고 첫 칸으로). 비교는 서버 저장 판정(_same_setting)과 같은 규칙, 그래픽카드 구성 키(defaults_ignore)는
+    빼고, 캐시 양자화 빈 값은 f16과 같다. 칸이 있는 고급 키는 모두 쉬운 이름이 있고(NOTICE_NAMES), 칸이 없는 고급 키는 데이터 표에서만
+    고치는 값뿐이다."""
+    from Core.manager import config_service
+    hv = _read("hidden_values.js")
+    for needle in ("export function remember(", "export function install(", "export async function refresh(",
+                   "export function sameSetting(", "export function changedKeys(", """el.closest('[data-level="advanced"]')""",
+                   'el.closest("[hidden]")', "isAdvanced() ? [] : changedKeys(section)", "goTab(tab, keys[0])",
+                   't("고급 설정에서 바꾼 값이 {0}개 있습니다 ({1})"', 't("보기")',
+                   '["oma:view-changed", "oma:provider-mode-view", "oma:levels-changed"]'):
+        assert needle in hv, f"hidden_values.js: {needle} 누락"
+    same = _fn_body(hv, "export function sameSetting(")
+    assert 'typeof a === "boolean" || typeof b === "boolean"' in same and "Math.abs(na - nb) <= 1e-9" in same, "서버 _same_setting과 같은 규칙"
+    assert "CACHE_QUANT: (v) =>" in hv and config_service.setting_defaults()["CACHE_QUANT"] in ("", "f16"), "캐시 양자화 빈 값 = f16"
+    differs = _fn_body(hv, "function differs(")
+    assert "ignore.has(key)" in differs and 'levelOf(key) !== "advanced"' in differs
+    main = _read("main.js")
+    boot = main[main.index("async function boot()"):]
+    assert 'import * as hiddenValues from "./hidden_values.js";' in main
+    assert (boot.index("hiddenValues.remember(cfg);") < boot.index("mod.init(state)") < boot.index("hiddenValues.install();")
+            < boot.index("connect();")), "설정을 읽으면 기억하고, 탭을 그린 뒤 그린다"
+    save = _fn_body(main, "async function applyConfig(")
+    assert save.index("dirty.rebase();") < save.index("hiddenValues.refresh();"), "저장이 끝난 뒤 다시 읽는다"
+    assert ".hidden-values" in _read_css("style.css")
+    # 드리프트: 칸이 있는 고급 키 = 표시(settingAttrs)된 고급 키, 그 밖의 고급 키는 데이터 표에서만 — 비교하는 키는 모두 이름이 있다
+    table = _levels_table()
+    advanced = {k for k, v in table.items() if v == "advanced"}
+    marked = {k for groups in _setting_marks().values() for keys in groups for k in keys if table.get(k) == "advanced"}
+    assert advanced == marked | _NO_FIELD_ADVANCED and not (marked & _NO_FIELD_ADVANCED), \
+        f"고급 키 분류 — 칸도 표시도 없음: {sorted(advanced - marked - _NO_FIELD_ADVANCED)}, 칸이 생긴 키: {sorted(marked & _NO_FIELD_ADVANCED)}"
+    block = re.search(r"export const NOTICE_NAMES = \{([\s\S]*?)\n\};", hv).group(1)
+    names = dict(re.findall(r'^\s*([A-Z][A-Z0-9_]*): "([^"]+)", // loc-key', block, re.M))
+    compared = marked - set(config_service.DEFAULTS_IGNORE)
+    assert set(names) == compared, f"알림 이름 — 빠짐: {sorted(compared - set(names))}, 칸 없는 이름: {sorted(set(names) - compared)}"
