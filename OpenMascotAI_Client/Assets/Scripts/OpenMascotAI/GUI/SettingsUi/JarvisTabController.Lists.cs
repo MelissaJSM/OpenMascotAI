@@ -211,6 +211,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         void AddListRow(ListSection section, JarvisListRow row)
         {
             var rt = ListRow(section, row.Text);
+            var label = LabelOf(rt);
+            if (label != null) Widgets.UiTextRole.Mark(label.gameObject, Widgets.UiTextRole.Kind.UserData);   // 예약·메모 내용 = 사용자 데이터(글 쏟기가 건너뛴다)
             var btn = rt.Find(JarvisTabNames.Button)?.GetComponent<Button>();
             if (btn == null) return;
             string key = section.Kind + ":" + row.Id;

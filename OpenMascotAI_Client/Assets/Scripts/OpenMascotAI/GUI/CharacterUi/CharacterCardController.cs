@@ -68,6 +68,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             { Debug.LogError("[CharacterCard] 카드 위젯 결손 — 베이커(CharacterUiBaker) 미실행? 배선 중단"); enabled = false; return; }
 
             _select.onValueChanged.AddListener(OnSelect);
+            Widgets.UiTextRole.Mark(_select.gameObject, Widgets.UiTextRole.Kind.UserData);   // 캐릭터 이름 = 사용자 데이터(글 쏟기가 건너뛴다, 스펙 2026-10-16 §10-1)
             _quality.onValueChanged.AddListener(OnQuality);
             _import.onClick.AddListener(OnImport);
             _delete.onClick.AddListener(OnDeleteOrRestore);

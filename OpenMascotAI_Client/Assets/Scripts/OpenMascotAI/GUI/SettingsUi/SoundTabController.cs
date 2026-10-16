@@ -110,6 +110,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 
             var ddRow = TemplateRowFactory.Clone(_dropdownTemplate, _card, "Row_OutputDevice");
             _deviceDropdown = ddRow.GetComponentInChildren<TMP_Dropdown>(true);
+            if (_deviceDropdown != null) Widgets.UiTextRole.Mark(_deviceDropdown.gameObject, Widgets.UiTextRole.Kind.UserData);   // 장치 이름 = 사용자 데이터(글 쏟기가 건너뛴다)
             if (_deviceDropdown != null)
                 bindings.Add(new DropdownWidget(_deviceDropdown),
                     () => OutputDeviceModel.IndexOfId(_options, A.sound.outputDeviceId),

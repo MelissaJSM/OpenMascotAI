@@ -226,6 +226,11 @@ namespace OpenMascotAI.GUI.Bootstrap
             var paneTr = logRt.Find(LogController.SessionPaneName) as RectTransform;
             if (paneTr != null) logCtrl.BindSessionPane(paneTr);
             else Debug.LogWarning("[UiBootstrap] LogPanel/" + LogController.SessionPaneName + " 미발견 (LogSessionPaneBaker 재실행 필요) — 대화 목록 배선 생략");
+
+            // 대화 내용·대화 제목은 사용자 데이터 — 기본 화면 글 쏟기(-uitextdump)가 건너뛴다(스펙 2026-10-16 character-app-ui §10-1)
+            if (content != null) Widgets.UiTextRole.Mark(content.gameObject, Widgets.UiTextRole.Kind.UserData);
+            var sessionList = paneTr != null ? paneTr.Find("SessionScroll/Viewport") : null;
+            if (sessionList != null) Widgets.UiTextRole.Mark(sessionList.gameObject, Widgets.UiTextRole.Kind.UserData);
         }
 
         /// <summary>

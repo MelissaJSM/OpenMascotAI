@@ -189,7 +189,9 @@ namespace OpenMascotAI.GUI.SettingsUi
             // ── Voice ──────────────────────────────────────────────────
             // 마이크 드롭다운(사운드 탭으로 이동) — Draft만 바꾼다. 실제 녹음 장치는 확인 시 MicrophoneRecord.ApplySavedDevice.
             // 옵션이 채워지기 전(부팅 첫 순간)에는 빈 문자열이 올 수 있으므로 저장하지 않는다.
-            AddDropdownText(Pick(dd, (int)UISettingEnums.DropDownEnum.MicDevice, "MicDevice"),
+            var micDropdown = Pick(dd, (int)UISettingEnums.DropDownEnum.MicDevice, "MicDevice");
+            MarkUserData(micDropdown);   // 장치 이름은 사용자 데이터 — 글 쏟기(-uitextdump)가 건너뛴다(스펙 2026-10-16 §10-1)
+            AddDropdownText(micDropdown,
                 () => S.voice.micDevice, v => { if (!string.IsNullOrEmpty(v)) S.voice.micDevice = v; });
             AddToggle(Pick(tg, (int)UISettingEnums.TogglesEnum.IsCallNow, "IsCallNow"),
                 () => S.voice.callNow, v => S.voice.callNow = v);
@@ -233,6 +235,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                     if (app != null) app.ApplyCaptureVisibility(v);
                 });
             _monitorDropdown = Pick(dd, (int)UISettingEnums.DropDownEnum.TargetMonitor, "TargetMonitor");
+            MarkUserData(_monitorDropdown);   // 모니터 이름은 사용자 데이터(장치 이름)
             RefreshMonitorOptions();
             AddDropdownText(_monitorDropdown,
                 () => string.IsNullOrEmpty(S.desktop.targetMonitor)
@@ -322,6 +325,12 @@ namespace OpenMascotAI.GUI.SettingsUi
             SettingLevelTag.SetContext(am.IdleMotionRandomMax, isIdle && isRandom);
             SettingLevelTag.SetContext(am.IdleMotionRandomMin, isIdle && isRandom);
             SettingLevelTag.SetContext(am.IdleMotionFixed, isIdle && !isRandom);
+        }
+
+        /// <summary>사용자 데이터(장치·모니터 이름) 드롭다운 표지 — 기본 화면 글 쏟기(-uitextdump)가 그 선택지를 모으지 않는다(스펙 2026-10-16 §10-1).</summary>
+        static void MarkUserData(Component c)
+        {
+            if (c != null) UiTextRole.Mark(c.gameObject, UiTextRole.Kind.UserData);
         }
 
         /// <summary>설정창 열기/취소/부팅 공통: 저장 상태 → 위젯·미리보기 전체 동기화.</summary>

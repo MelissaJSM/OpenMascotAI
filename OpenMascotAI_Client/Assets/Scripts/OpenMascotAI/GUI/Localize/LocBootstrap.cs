@@ -2,6 +2,7 @@
 // GUI/Localize/LocBootstrap.cs
 // 저장된 UI 언어(settings.misc.uiLanguage)를 Loc 런타임에 맞추는 부트스트랩. GameManager.Awake·인트로 시작·설정 저장
 // (SaveController)에서 Sync를 부른다. 영어면 Resources/Localization/en.json을 읽어 Loc.Init에 넘긴다.
+// 명령행 -uilang ko|en이 있으면 그 실행에서만 그 언어로 보인다(저장 안 함 — 검사·촬영용, Settings/UiDebugArgs, 스펙 2026-10-16 character-app-ui §10-1).
 // EN: Syncs the persisted UI language into the Loc runtime (idempotent); resolves the first-run language from the
 //     OS, loads the English table from Resources, and falls back to Korean with a warning if it cannot be read.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -36,6 +37,9 @@ namespace OpenMascotAI.GUI.Localize
                 // 자동 저장 — settings.json을 못 읽어 메모리 기본값으로 기동한 세션이면 SaveAuto가 건너뛴다(실파일을 기본값으로 덮지 않게, D22).
                 SettingsService.SaveAuto();
             }
+            // 검사·촬영용 -uilang ko|en — 그 실행에서만(위의 첫 실행 저장은 OS 언어 그대로라 이 값이 저장되지 않는다)
+            var forced = UiDebugArgs.Language(System.Environment.GetCommandLineArgs());
+            if (forced != null) lang = forced;
             if (lang != s_failedLanguage) s_failedLanguage = null;   // 저장 언어가 바뀌었으면 실패 기억을 버리고 다시 시도
             if (lang == Loc.Language || lang == s_failedLanguage) return;
             string json = null;
