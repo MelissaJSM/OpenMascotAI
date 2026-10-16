@@ -208,6 +208,15 @@ namespace OpenMascotAI.Intro.Tests
         }
 
         [Test]
+        public void CharacterTabHint_SaysWhereTheCharacterIsSet()
+        {
+            // 스펙 §3-1(캐릭터 앱 C4a) — 이 컴퓨터면 글 + [관리 패널 열기], 다른 PC면 버튼 없이 그 PC의 관리 패널을 말한다
+            Assert.That(ServerCauseModel.CharacterTabHint, Is.EqualTo("이름·성격·목소리는 서버에서 정해요."));
+            Assert.That(ServerCauseModel.CharacterTabRemoteHint(" 192.0.2.10 "),
+                Is.EqualTo("이름·성격·목소리는 서버에서 정해요. 서버 PC(192.0.2.10)의 관리 패널에서 바꿀 수 있어요."));
+        }
+
+        [Test]
         public void Detail_CarriesTheRawFacts_ForTheDetailsFold()
         {
             var probe = new HealthProbe(ServerHealthStatus.Refused, "http://localhost:47545/health", 0, "Cannot connect to destination host");

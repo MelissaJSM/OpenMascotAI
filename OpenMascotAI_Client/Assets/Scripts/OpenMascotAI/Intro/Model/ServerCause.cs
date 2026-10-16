@@ -306,6 +306,14 @@ namespace OpenMascotAI.Intro
         public static string RemotePanelHint(string address) => Loc.F("서버 PC({0})의 관리 패널에서 바꿀 수 있어요.", (address ?? "").Trim());
 
         /// <summary>
+        /// 캐릭터 탭 맨 위 안내 줄(스펙 §3-1, 캐릭터 앱 C4a — 공통 §3 "캐릭터가 누구인지는 서버에") — 서버가 이 컴퓨터면 이 글 옆에 [관리 패널 열기].
+        /// </summary>
+        public static string CharacterTabHint => Loc.T("이름·성격·목소리는 서버에서 정해요.");
+
+        /// <summary>캐릭터 탭 안내 줄 — 서버가 다른 PC일 때(버튼 없이 두 문장: 안내 + 그 PC의 관리 패널).</summary>
+        public static string CharacterTabRemoteHint(string address) => CharacterTabHint + " " + RemotePanelHint(address);
+
+        /// <summary>
         /// '▸ 자세히'에 펼칠 원문 — 시도한 주소, 결과(응답 코드 또는 갈래 이름), 원문 오류 글, 관리 패널을 찾은 결과(찾았으면 주소와 판정). 화면 글 검사 밖(UiTextRole.Detail).
         /// 0값 결과(아직 확인 전)도 받는다 — HealthProbe의 주소·원문은 0값에서도 빈 글이다(C3 검토 후속 M6).
         /// </summary>

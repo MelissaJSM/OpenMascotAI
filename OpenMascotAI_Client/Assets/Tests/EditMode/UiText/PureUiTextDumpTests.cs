@@ -2,7 +2,7 @@
 // Tests/EditMode/UiText/PureUiTextDumpTests.cs
 // 순수 모델 글 내보내기(스펙 2026-10-16 character-app-ui §10-1 가) — 빌드 없이, 엔진을 쓰지 않는 모델이 화면에 내는 문구를 한국어·영어(Loc.Init("en", 번역표))로
 // 모아 금지어 검사기 입력 파일(pure.json)로 쓴다: 트레이·우클릭 메뉴, 시작 화면(단계·실패·버튼), 업데이트 창·탭, 하단 줄, 상태등·트레이 풍선, 버전 꼬리,
-// 접속 코드 안내, 대화 실패·새 대화·캡처·단축키 안내, 설정 창 폴백 안내·숨긴 값 알림 이름. 이 테스트는 모으기만 한다(검사는 파이썬 검사기 —
+// 접속 코드 안내, 대화 실패·새 대화·대화 기록 창 이름 폴백·캡처·단축키 안내, 설정 창 폴백 안내·숨긴 값 알림 이름·캐릭터 탭 안내 줄. 이 테스트는 모으기만 한다(검사는 파이썬 검사기 —
 // 이 단계는 기준치를 잰다). 쓰는 곳: 환경 변수 OMA_UITEXT_DIR(없으면 시스템 임시 폴더의 OpenMascotAI_UiText). 쏟은 파일은 커밋하지 않는다.
 //   python scripts/ui/check_simple_view.py <폴더>/pure.json
 // 새 화면 문구 모델을 만들면 여기에도 더한다(모델의 문구가 바뀌면 이 파일은 그대로 새 문구를 모은다).
@@ -112,6 +112,9 @@ namespace OpenMascotAI.UiText.Tests
             Add("settings", ServerCauseModel.DisconnectedLine(ServerCause.None, ""));
             Add("settings", ServerCauseModel.LocalPanelHint);
             Add("settings", ServerCauseModel.RemotePanelHint("192.0.2.10"));
+            // ── 캐릭터 탭 맨 위 안내 줄(스펙 §3-1, 캐릭터 앱 C4a) ──
+            Add("settings", ServerCauseModel.CharacterTabHint);
+            Add("settings", ServerCauseModel.CharacterTabRemoteHint("192.0.2.10"));
 
             // ── 업데이트 창(시작 화면)·업데이트 탭 ──
             Add("update", UpdateFlowModel.PromptText("1.2.3", "v1.3.0"));
@@ -188,6 +191,7 @@ namespace OpenMascotAI.UiText.Tests
             Add("chat", Loc.T(NewConversationRequest.ConfirmBody));
             Add("chat", Loc.T(NewConversationRequest.ConfirmOk));
             Add("chat", Loc.T(NewConversationRequest.ConfirmCancel));
+            Add("chat", ChatSpeakerName.Assistant(""));   // 대화 기록 창 말한 사람 이름 폴백(스펙 §5-5 — 영어 화면 "Lucia Valentine", 캐릭터 앱 C4a)
 
             // ── 캡처·단축키 안내 ──
             foreach (CaptureHotkeyVerdict verdict in Enum.GetValues(typeof(CaptureHotkeyVerdict))) Add("hotkey", CaptureHotkeyRules.NoticeText(verdict));

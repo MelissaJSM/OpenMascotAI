@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Layout/ScaleMath.cs
-// 캐릭터 배율(factor) 계산 — 슬라이더 환산·휠 곱셈·구 저장값 이관·발밑 고정 피벗 보정. 순수 함수.
+// 캐릭터 배율(factor) 계산 — 슬라이더 환산·휠 곱셈·구 저장값 이관·발밑 고정 피벗 보정·크기 칸 값 글(실제 배율 %). 순수 함수.
 // Live2D/CharacterScaleController(휠·발밑 보정)·SideBarManager/UiRuntimeBootstrap.Windows(슬라이더)가 쓴다.
 // EN: Pure scale-factor math for the character — slider ↔ factor, multiplicative wheel steps, legacy
 //     migration and foot-anchored pivot correction. Used by CharacterScaleController and the settings slider.
@@ -34,6 +34,16 @@ namespace OpenMascotAI.Layout
 
         /// <summary>factor를 [MinFactor, MaxFactor]로 클램프.</summary>
         public static float ClampFactor(float f) => Mathf.Clamp(f, MinFactor, MaxFactor);
+
+        /// <summary>
+        /// 설정 창 크기 칸의 값 글(스펙 2026-10-16 character-app-ui §3-1) — 슬라이더 자리(0~100%)가 아니라 실제 배율의 백분율. 배율을 [MinFactor, MaxFactor]로
+        /// 자르고 반올림한 정수 + "%"(모델 원본 크기 1 = "100%", NaN은 1로 본다). GUI/SideBarManager가 슬라이더·Ctrl+휠 두 길에서 같은 글을 쓴다.
+        /// </summary>
+        public static string PercentLabel(float factor)
+        {
+            if (float.IsNaN(factor)) factor = 1f;
+            return Mathf.RoundToInt(ClampFactor(factor) * 100f).ToString(System.Globalization.CultureInfo.InvariantCulture) + "%";
+        }
 
         /// <summary>
         /// 휠 델타를 곱셈식으로 적용. 휠 이벤트마다 해당 이벤트의 델타로 호출하고

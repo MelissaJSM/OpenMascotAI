@@ -2,8 +2,8 @@
 // Settings/SettingsViewRules.cs
 // 설정 창 보기 규칙(순수 — 스펙 2026-10-16 character-app-ui §2-2·§4-3, C1 검토 후속 I2·C2 검토 후속 M2): 고급 전용 탭이 지금 보기에서 숨는가, 메뉴 칸
 // (NavRail/NavButtons의 직계 자식 — 탭 버튼·구분선)마다 보일지, '고급 설정 보기'를 끈 뒤 옮겨 갈 탭, 기본 카드 안 "고급" 소제목이 보일지(뒤 고급 줄이
-// 상황으로 모두 숨으면 소제목도 숨는다 — 대기 모션을 끄면 반응 카드의 무작위·고정 칸이 다 숨는다). 씬에서 찾고 SetActive 하는 쪽은
-// GUI/SettingsUi/SettingsViewFilter. EditMode SettingsViewRulesTests가 순서와 경우를 고정한다.
+// 상황으로 모두 숨으면 소제목도 숨는다 — 대기 모션을 끄면 반응 카드의 무작위·고정 칸이 다 숨는다), 그래픽 탭 '직접 설정' 안내 두 줄이 보일지(캐릭터 앱 C4a).
+// 씬에서 찾고 SetActive 하는 쪽은 GUI/SettingsUi/SettingsViewFilter·GraphicsCustomNotes. EditMode SettingsViewRulesTests가 순서와 경우를 고정한다.
 // EN: Pure settings-view rules — whether an advanced-only tab is hidden, which nav-rail children (tab buttons and the divider before
 //     them) show, which tab to move to after turning advanced off, and whether an "Advanced" sub-heading shows (only while one of its
 //     rows is context-visible). Applied by SettingsViewFilter.
@@ -68,5 +68,17 @@ namespace OpenMascotAI.Settings
                 if (tailContextVisible[i]) return true;
             return false;
         }
+
+        /// <summary>
+        /// 그래픽 탭 기본 보기의 '직접 설정' 안내 줄("세부 값은 고급 설정에서 바꿀 수 있어요" [보기] — 스펙 §3-2)이 보일지 — 고급을 끈 보기에서 화면 품질이
+        /// '직접 설정'일 때만(세부 값이 쓰이는데 그 칸들이 고급이라 숨어 있다).
+        /// </summary>
+        public static bool CustomDetailsHintVisible(bool advanced, bool custom) => !advanced && custom;
+
+        /// <summary>
+        /// 그래픽 탭 고급 보기의 안내 줄("세부 값은 화면 품질이 '직접 설정'일 때만 바꿀 수 있어요…" [직접 설정으로 바꾸기] — 스펙 §3-2)이 보일지 — 고급을 켠 보기에서
+        /// 화면 품질이 '직접 설정'이 아닐 때만(세부 칸이 흐려진 까닭을 알린다).
+        /// </summary>
+        public static bool CustomOnlyNoteVisible(bool advanced, bool custom) => advanced && !custom;
     }
 }

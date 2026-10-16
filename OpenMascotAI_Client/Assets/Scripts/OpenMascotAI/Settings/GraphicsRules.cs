@@ -59,6 +59,13 @@ namespace OpenMascotAI.Settings
         public static int TargetFps(float t)
             => Mathf.RoundToInt(Mathf.Lerp(MinFps, MaxFps, Mathf.Clamp01(t)));
 
+        /// <summary>
+        /// 그래픽 탭 '최대 프레임' 칸의 값 글 — 목표 fps에 단위를 붙인다("60fps", 스펙 2026-10-16 character-app-ui §3-2·§5-1 숫자에는 단위). 단위는 번역하지 않는다.
+        /// GUI/SideBarManager가 쓴다.
+        /// </summary>
+        public static string FpsLabel(float t)
+            => TargetFps(t).ToString(System.Globalization.CultureInfo.InvariantCulture) + "fps";
+
         /// <summary>fps → 프레임 제한 슬라이더 값(TargetFps의 역함수, 0~1로 자른다).</summary>
         public static float FrameLimitFor(int fps)
             => Mathf.Clamp01((fps - MinFps) / (MaxFps - MinFps));

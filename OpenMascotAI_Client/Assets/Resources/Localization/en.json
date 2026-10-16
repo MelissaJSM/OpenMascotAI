@@ -3471,6 +3471,11 @@
       "ctx": ""
     },
     {
+      "ko": "이름·성격·목소리는 서버에서 정해요.",
+      "en": "The name, personality and voice are set on the server.",
+      "ctx": ""
+    },
+    {
       "ko": "이미 '{0}'에 쓰고 있는 조합이에요",
       "en": "This combination is already used for '{0}'",
       "ctx": ""

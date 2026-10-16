@@ -114,6 +114,16 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void FpsLabel_PutsTheUnitOnTheTargetFps()
+        {
+            // 스펙 2026-10-16 character-app-ui §3-2 — 최대 프레임 "60fps"(숫자에는 단위)
+            Assert.AreEqual("60fps", GraphicsRules.FpsLabel(GraphicsRules.DefaultFrameLimit01));
+            Assert.AreEqual("30fps", GraphicsRules.FpsLabel(0f));
+            Assert.AreEqual("300fps", GraphicsRules.FpsLabel(1f));
+            Assert.AreEqual("300fps", GraphicsRules.FpsLabel(7f), "슬라이더 밖은 자른다(TargetFps)");
+        }
+
+        [Test]
         public void PostProcessLayerNeeded_OnlyForPostProcessAa()
         {
             // 효과 없는 PostProcessLayer도 매 프레임 전체 화면 복사 2회 + 합성 1회를 돌린다(P24) — 후처리 AA를 쓸 때만 켠다.

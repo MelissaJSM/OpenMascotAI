@@ -64,6 +64,25 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
+        public void PercentLabel_ShowsTheRealFactor_NotTheSliderPosition()
+        {
+            // 스펙 2026-10-16 character-app-ui §3-1 — 모델 원본 크기(배율 1)는 슬라이더 자리(약 26%)가 아니라 "100%"
+            Assert.That(ScaleMath.PercentLabel(1f), Is.EqualTo("100%"));
+            Assert.That(ScaleMath.PercentLabel(ScaleMath.SliderToFactor(ScaleMath.FactorToSlider(1f))), Is.EqualTo("100%"), "슬라이더를 거쳐도 같다");
+            Assert.That(ScaleMath.PercentLabel(ScaleMath.MinFactor), Is.EqualTo("30%"));
+            Assert.That(ScaleMath.PercentLabel(ScaleMath.MaxFactor), Is.EqualTo("300%"));
+            Assert.That(ScaleMath.PercentLabel(1.234f), Is.EqualTo("123%"), "반올림한 정수");
+        }
+
+        [Test]
+        public void PercentLabel_ClampsOutOfRange_AndTreatsNaNAsOriginalSize()
+        {
+            Assert.That(ScaleMath.PercentLabel(5f), Is.EqualTo("300%"));
+            Assert.That(ScaleMath.PercentLabel(0.05f), Is.EqualTo("30%"));
+            Assert.That(ScaleMath.PercentLabel(float.NaN), Is.EqualTo("100%"));
+        }
+
+        [Test]
         public void PreserveFoot_KeepsFootWorldPositionFixed()
         {
             var pivot = new Vector3(3f, 7f, 0f);

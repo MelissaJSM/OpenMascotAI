@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Tests/EditMode/Settings/SettingsViewRulesTests.cs
 // 설정 창 보기 규칙(Settings/SettingsViewRules, 스펙 2026-10-16 character-app-ui §2-2·§4-3 — C1 검토 후속 I2·C2 검토 후속 M2) — 고급 전용 탭만 숨고, 숨은 탭
-// 버튼과 그 바로 앞 구분선이 함께 숨으며 다른 칸은 그대로, 끄는데 숨은 탭을 보던 중이면 캐릭터 탭으로, "고급" 소제목은 뒤 줄이 하나라도 보일 때만.
+// 버튼과 그 바로 앞 구분선이 함께 숨으며 다른 칸은 그대로, 끄는데 숨은 탭을 보던 중이면 캐릭터 탭으로, "고급" 소제목은 뒤 줄이 하나라도 보일 때만,
+// 그래픽 탭 '직접 설정' 안내 두 줄은 보기 × 직접 설정 여부로(캐릭터 앱 C4a).
 // EN: Settings-view rules — only the advanced-only tab hides, its button and the divider right before it hide together, other
 //     children are left alone, turning advanced off on a hidden tab moves to the fallback, and the sub-heading needs a visible row.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -65,6 +66,25 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(SettingsViewRules.HeaderVisible(new[] { false, false, false, true }), Is.True);
             Assert.That(SettingsViewRules.HeaderVisible(new bool[0]), Is.False);
             Assert.That(SettingsViewRules.HeaderVisible(null), Is.False);
+        }
+
+        // 그래픽 탭 '직접 설정' 안내 두 줄(캐릭터 앱 C4a, 스펙 §3-2) — 기본 보기 + 직접 설정이면 "고급에서 바꿀 수 있어요", 고급 보기 + 직접 설정 아님이면 "직접 설정일 때만"
+        [TestCase(false, true, true)]
+        [TestCase(false, false, false)]
+        [TestCase(true, true, false)]
+        [TestCase(true, false, false)]
+        public void CustomDetailsHintVisible_OnlyInTheSimpleViewWithCustom(bool advanced, bool custom, bool shown)
+        {
+            Assert.That(SettingsViewRules.CustomDetailsHintVisible(advanced, custom), Is.EqualTo(shown));
+        }
+
+        [TestCase(true, false, true)]
+        [TestCase(true, true, false)]
+        [TestCase(false, false, false)]
+        [TestCase(false, true, false)]
+        public void CustomOnlyNoteVisible_OnlyInTheAdvancedViewWithoutCustom(bool advanced, bool custom, bool shown)
+        {
+            Assert.That(SettingsViewRules.CustomOnlyNoteVisible(advanced, custom), Is.EqualTo(shown));
         }
     }
 }
