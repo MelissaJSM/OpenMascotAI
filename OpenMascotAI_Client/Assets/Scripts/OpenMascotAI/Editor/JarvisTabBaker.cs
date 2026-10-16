@@ -1,4 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
+// ⚠️ 2026-10 탭 재구성(캐릭터 앱 C2 — 11탭·카드 옮기기, 스펙 2026-10-16 character-app-ui §2-5) 뒤 재실행 금지 — 새 이름을 옛 글자·옛 구조로 되돌린다
+//    (옛 탭 번호·없어진 Sound·Password·Reset 페이지·옛 글자를 전제로 한다). 꼭 돌렸다면 SettingsLayoutBaker → SettingTabOrderBaker를 한 번 더 돌린다(실패하면 씬을 되돌릴 것).
 // Editor/JarvisTabBaker.cs
 // 설정창 '자비스' 탭(Nav_자비스 + ContentArea/Jarvis)을 굽는 에디터 베이커 — 페이지에는 카드 하나와 비활성 행 템플릿 2종(RowTemplate·ToggleTemplate)만 두고,
 // 실제 행 조립·배선은 런타임 JarvisTabController가 템플릿을 복제해 수행한다. 탭 자리·구분선은 SettingTabOrderBaker.Apply가 정한다.

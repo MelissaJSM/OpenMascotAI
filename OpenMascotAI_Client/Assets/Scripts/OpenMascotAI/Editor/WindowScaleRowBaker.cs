@@ -1,4 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
+// ⚠️ 2026-10 탭 재구성(캐릭터 앱 C2 — 11탭·카드 옮기기, 스펙 2026-10-16 character-app-ui §2-5) 뒤 재실행 금지 — 새 이름을 옛 글자·옛 구조로 되돌린다
+//    (옛 탭 번호·없어진 Sound·Password·Reset 페이지·옛 글자를 전제로 한다). 꼭 돌렸다면 SettingsLayoutBaker → SettingTabOrderBaker를 한 번 더 돌린다(실패하면 씬을 되돌릴 것).
 // Editor/WindowScaleRowBaker.cs
 // MainScene 설정창 기타 탭에 '창 배율' 카드(드롭다운 행 1개, DropdownManager.dropdowns[21] — 보고서 C15)를 굽는 증분 베이커.
 // '언어 (Language)' 카드(LanguageRowBaker)를 복제해 바로 뒤에 끼우고(탭 본문은 세로 레이아웃이라 형제 순서 = 화면 순서, 순서 정본 SettingsWordingBaker.EtcAddedOrder),

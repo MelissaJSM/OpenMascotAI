@@ -1,4 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
+// ⚠️ 2026-10 탭 재구성(캐릭터 앱 C2 — 11탭·카드 옮기기, 스펙 2026-10-16 character-app-ui §2-5) 뒤 재실행 금지 — 새 이름을 옛 글자·옛 구조로 되돌린다
+//    (옛 탭 번호·없어진 Sound·Password·Reset 페이지·옛 글자를 전제로 한다). 꼭 돌렸다면 SettingsLayoutBaker → SettingTabOrderBaker를 한 번 더 돌린다(실패하면 씬을 되돌릴 것).
 // Editor/TargetMonitorRowBaker.cs
 // MainScene 설정창 그래픽 탭 맨 아래에 '표시 모니터' 드롭다운 카드(TargetMonitorCard)를 굽고 DropdownManager.dropdowns[17]에 등록하는 베이커.
 // 메뉴 Tools/OpenMascotAI/Bake Target Monitor Row 또는 -executeMethod ...TargetMonitorRowBaker.Bake. 멱등(원본·목적지 양쪽에서 기존 카드 제거 후 재생성).

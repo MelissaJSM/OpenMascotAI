@@ -1,4 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
+// ⚠️ 2026-10 탭 재구성(캐릭터 앱 C2 — 11탭·카드 옮기기, 스펙 2026-10-16 character-app-ui §2-5) 뒤 재실행 금지 — 새 이름을 옛 글자·옛 구조로 되돌린다
+//    (옛 탭 번호·없어진 Sound·Password·Reset 페이지·옛 글자를 전제로 한다). 꼭 돌렸다면 SettingsLayoutBaker → SettingTabOrderBaker를 한 번 더 돌린다(실패하면 씬을 되돌릴 것).
 // Editor/DebugTabBaker.cs
 // 설정창 '디버그' 탭(Nav_디버그 + ContentArea/Debug: 성능·캐릭터·윈도우·측정·로그 카드 5개)을 굽고 구 디버그 잔재(DebugCanvas·Reporter·기타 탭 토글 행)를
 // 지우는 에디터 베이커. 탭 자리·구분선은 SettingTabOrderBaker.Apply가 정하고, onClick 배선은 런타임(UiRuntimeBootstrap.WireDebugTab)이 한다.

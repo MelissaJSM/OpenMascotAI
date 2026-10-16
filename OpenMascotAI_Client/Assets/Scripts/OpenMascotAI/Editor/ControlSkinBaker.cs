@@ -1,4 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
+// ⚠️ 2026-10 탭 재구성(스펙 2026-10-16 character-app-ui §2-5) 뒤에 이 베이커를 돌렸다면 SettingsLayoutBaker → SettingTabOrderBaker를 한 번 더 돌린다 —
+//    외관을 맞추며 '설정 초기화' 빨간 카드의 위험색 글자를 밝은 기본 글자로 되돌릴 수 있다.
 // Editor/ControlSkinBaker.cs
 // MainScene·IntroScene의 모든 Selectable(드롭다운·버튼·입력칸)을 다크 스킨 규약(ColorTint + RoundedControl 배경 + 밝은 라벨)으로 맞추는 에디터 베이커.
 // 팝업 ✕(GhostClose)·NavRail 탭(GhostNav)은 규칙, 그 밖은 ControlSkinOriginals 스냅숏 또는 DarkStandard. 레거시 Head/Exit 중복 ✕는 삭제.

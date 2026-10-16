@@ -1,4 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
+// ⚠️ 2026-10 탭 재구성(캐릭터 앱 C2 — 11탭·카드 옮기기, 스펙 2026-10-16 character-app-ui §2-5) 뒤 재실행 금지 — 새 이름을 옛 글자·옛 구조로 되돌린다
+//    (옛 탭 번호·없어진 Sound·Password·Reset 페이지·옛 글자를 전제로 한다). 꼭 돌렸다면 SettingsLayoutBaker → SettingTabOrderBaker를 한 번 더 돌린다(실패하면 씬을 되돌릴 것).
 // Editor/SoundTabBaker.cs
 // MainScene 설정창에 '사운드' 탭(Nav_사운드 + ContentArea/Sound = OutputCard 템플릿 3종 + 음성 탭에서 옮겨 온 MicCard)을 굽는 베이커.
 // 메뉴 Tools/OpenMascotAI/Bake Sound Tab 또는 -executeMethod ...SoundTabBaker.Bake. 멱등(기존 나브·페이지 삭제 후 재생성, 마이크 카드는 먼저 대피).

@@ -1,4 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
+// ⚠️ 2026-10 탭 재구성(캐릭터 앱 C2 — 11탭·카드 옮기기, 스펙 2026-10-16 character-app-ui §2-5) 뒤 재실행 금지 — 새 이름을 옛 글자·옛 구조로 되돌린다
+//    (옛 탭 번호·없어진 Sound·Password·Reset 페이지·옛 글자를 전제로 한다). 꼭 돌렸다면 SettingsLayoutBaker → SettingTabOrderBaker를 한 번 더 돌린다(실패하면 씬을 되돌릴 것).
 // Editor/SettingsSaveUiBaker.cs
 // MainScene 설정창의 저장 방식 안내 요소를 굽는 증분 베이커(C3) — 하단 줄 상태 문구(BottomBar/SaveStatus: "저장 안 된 변경 있음"·서버 탭 잠금 이유),
 // 닫기 확인 카드(SettingPanel/UnsavedCloseAlert: 로그창 삭제 확인 카드를 복제해 [계속 편집]/[버리기]/[저장하고 닫기]), 즉시 적용 카드의
