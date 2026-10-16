@@ -18,7 +18,7 @@
 //     MTP 파일 유무)으로 바뀌어 아무것도 안 건드려도 설정 적용 버튼이 강조된다. 이 rebase는 그런
 //     "저장값 보정"도 함께 삼킨다(예: MTP 파일이 없는 폴더의 MTP_ENABLED=true → false). 목록 도착
 //     전에 사용자가 이미 손댔으면 그 편집까지 삼키지 않도록 clean일 때만 다시 잡는다.
-//   · collect()는 선택이 없거나 invalid면 마지막으로 저장에 성공한 선택(markSaved)을 그대로 돌려준다 —
+//   · collect()는 선택이 없거나 invalid면 마지막으로 저장에 성공한 선택(markSaved — 보낸 폼의 값)을 그대로 돌려준다 —
 //     LLM 탭 문제로 다른 탭 설정 저장까지 막지 않는다.
 //   · 합친 모델 줄(스펙 2026-10-10 lora-merge §2): 캐릭터 말투(LoRA)를 고르면 텐서 병렬용 합친 모델 상태(GET /api/llm/lora-merge/status)와
 //     [합친 모델 만들기]·[다시 만들기]/[취소]/[합친 모델 삭제]가 고급 '그래픽카드 세부' 카드의 감싼 칸(#llm-merge-wrap — 보일지는 llm.js가
@@ -625,8 +625,16 @@ export function collect() {
 
 // 저장이 성공했을 때만 폴백 기준을 옮긴다 — collect()는 dirty 판정 폴링이 매초 부르므로 순수 읽기여야 한다.
 // 여기서 갱신하지 않으면 폴더를 옮겼다 돌아올 때 저장된 LoRA를 되살리는 폴백(renderLoraOptions)이 깨진다.
-/** 저장 성공 뒤 llm.js onSaved가 부른다 — collect() 값을 last(폴백 기준)로 옮긴다. */
-export function markSaved() {
+/** 저장 성공 뒤 llm.js onSaved가 부른다 — 보낸 폼(sent — main.js가 PUT 본문으로 보낸 설정)의 모델·LoRA·MTP 키를 last(폴백 기준 — 저장된
+ *  선택)로 옮긴다. 저장하는 동안 고른 모델·말투(미적용으로 남는다)는 저장값이 아니다(7단계 최종 검토 — 예전에는 지금 선택을 옮겼다). sent가
+ *  없으면(옛 호출) 지금 선택(collect — 고를 수 있는 폴더일 때만). */
+export function markSaved(sent) {
+  if (sent) {
+    for (const k of Object.keys(last)) {
+      if (sent[k] !== undefined && sent[k] !== null) last[k] = k === "MTP_ENABLED" ? truthy(sent[k]) : sent[k];
+    }
+    return;
+  }
   const e = currentEntry();
   if (e && e.status === "ok") last = { ...collect() };
 }

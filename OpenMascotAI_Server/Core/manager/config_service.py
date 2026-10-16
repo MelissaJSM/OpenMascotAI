@@ -15,7 +15,8 @@
 # 통과한 숫자 문자열("4096.0")은 normalize_numbers가 숫자로 바꿔 저장되게 한다.
 # 범위 표(NUMBER_RULES)는 웹 LLM 탭 칸 범위와 같다 — 자비스 컨텍스트 하한(jarvis_context_hint)도 여기서 웹에 준다.
 # 다른 기기 접속(보안 S2 2단계): ALLOW_REMOTE 토글을 메인·음성 파일 서버 바인드 주소로 바꾸고(apply_allow_remote, 지금 상태와
-# 같으면 그대로), 접속 토큰 쓰기의 길이·문자 집합을 본다(access_token_problem).
+# 같으면 그대로), 접속 토큰 쓰기의 길이·문자 집합을 본다(access_token_problem). 바꾼 바인드 주소는 웹 '받을 주소' 칸과 같은 모양 규칙으로
+# 본다(validate_hosts·host_issue — 7단계 최종 검토: 웹만 보던 규칙이라 모양이 틀린 주소가 저장되면 다음 기동에서 서버가 뜨지 못했다).
 # 재시작이 필요 없는 설정(보고서 F17): 설정 키마다 반영 방식(관리 패널 전용/재시작 필요)을 적은 표(SETTING_APPLY)가 단일
 # 출처다 — 저장 전후 스냅샷을 비교해(restart_plan) 바뀐 키가 전부 관리 패널 전용이면 PUT /api/config가 재시작하지 않는다.
 # 표에 없는 키는 안전하게 재시작 필요로 본다. 프로필 불러오기(routes/character.py, F16)도 같은 계획을 쓴다.
@@ -23,8 +24,8 @@
 #     reference audio (wav length/language/text), API-mode settings and numeric settings (type/range, with
 #     unchanged stored values only warned about). Called from routes/config.py; config load/save itself lives in
 #     server_config and db_service. api_base_url_problem (shared with the connection test) keeps preset keys on
-#     their own host and plain http on this PC/LAN. Also maps the ALLOW_REMOTE toggle onto both bind hosts and
-#     validates access-token writes. SETTING_APPLY classifies every setting as panel-only or restart-required and
+#     their own host and plain http on this PC/LAN. Also maps the ALLOW_REMOTE toggle onto both bind hosts, checks the shape of
+#     changed bind hosts (same rule as the web's listening-address fields) and validates access-token writes. SETTING_APPLY classifies every setting as panel-only or restart-required and
 #     restart_plan() turns a before/after snapshot pair into the restart decision (unknown keys restart).
 # ──────────────────────────────────────────────────────────────────────────────
 import functools
@@ -560,6 +561,7 @@ def jarvis_context_hint() -> dict | None:
 # ── 다른 기기 접속(보안 S2 2단계) — 바인드 주소 토글과 접속 토큰 형식 ──────────────────
 REMOTE_BIND_HOST = "0.0.0.0"     # 다른 기기에서 접속 허용 — 모든 인터페이스
 LOCAL_BIND_HOST = "127.0.0.1"    # 이 컴퓨터에서만(새 설치 기본값)
+BIND_HOST_KEYS = ("MAIN_SERVER_HOST", "AUDIO_SERVER_HOST")   # 받을 주소(바인드) 설정 키 — 메인 서버·음성 파일 서버
 ACCESS_TOKEN_MIN_CHARS = 16
 ACCESS_TOKEN_MAX_CHARS = 128
 # URL 쿼리(token=)에 인코딩 없이 실을 수 있는 문자만 — 헤더(Bearer)에도 그대로 들어간다.
@@ -598,7 +600,75 @@ def apply_allow_remote(data: dict, current: dict):
     if allow == allows_remote(current):
         return None
     host = REMOTE_BIND_HOST if allow else LOCAL_BIND_HOST
-    for key in ("MAIN_SERVER_HOST", "AUDIO_SERVER_HOST"):
+    for key in BIND_HOST_KEYS:
         if key not in data or data[key] == current.get(key):
             data[key] = host
     return None
+
+
+# ── 받을 주소(바인드 주소) 모양 검사 — PUT /api/config 전처리(7단계 최종 검토) ─────────────────────────────────
+# 웹 '기기 연결' 탭 '받을 주소' 카드(tabs/devices/remote.js hostProblem)와 같은 규칙 — 정적 테스트가 대조한다(하나를 고치면 다른 쪽도). 웹만
+# 보던 규칙이라 저장하는 동안 고친 칸이 웹 검사를 비켜 가면 모양이 틀린 주소('bad host!')가 그대로 저장돼 다음 기동에서 서버가 뜨지 못했다.
+# 웹 규칙처럼 바꾼 값만 본다(저장돼 있던 값을 그대로 다시 보낸 경우는 막지 않는다 — 무관한 설정 저장까지 막지 않게).
+# 정규식은 웹과 같은 뜻 — 파이썬 \d는 전각 숫자까지 받으므로 [0-9]로 쓴다(JS \d는 ASCII뿐), 끝은 fullmatch로 본다(JS $와 같게)
+_HOST_IPV6_RE = re.compile(r"[0-9A-Fa-f:.]+(?:%[0-9A-Za-z]+)?")
+_HOST_DIGITS_RE = re.compile(r"[0-9.]+")
+_HOST_OCTET_RE = re.compile(r"[0-9]{1,3}")
+_HOST_LABEL_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+_HOST_MAX_CHARS = 253
+
+
+def host_issue(value):
+    """받을 주소 값 하나의 문제 종류 — 웹 hostProblem과 같은 규칙: "empty"(비었음 — 서버가 어느 주소로 뜰지 알 수 없다), "ipv6"(쌍점이 든 값이
+    IPv6 모양이 아니다 — 마디 셋 이상, 16진수·쌍점·점과 영역 표기 %n), "ipv4"(숫자와 점뿐인데 점 네 마디 0~255가 아니다), "name"(그 밖 — 영문·숫자·-
+    마디(63자까지)를 .으로 이은 컴퓨터 이름(253자까지)이 아니다, 글이 아닌 값도) 또는 None(문제없음). 앞뒤 빈칸은 떼고 보고, 대괄호([…])는 IPv6
+    에서만 뗀다."""
+    if value is None:
+        return "empty"
+    if not isinstance(value, str):
+        return "name"
+    v = value.strip()
+    if not v:
+        return "empty"
+    inner = v[1:-1] if v.startswith("[") and v.endswith("]") else v
+    if ":" in inner:
+        return None if len(inner.split(":")) >= 3 and _HOST_IPV6_RE.fullmatch(inner) else "ipv6"
+    if _HOST_DIGITS_RE.fullmatch(v):
+        parts = v.split(".")
+        ok = len(parts) == 4 and all(_HOST_OCTET_RE.fullmatch(p) and int(p) <= 255 for p in parts)
+        return None if ok else "ipv4"
+    ok = len(v) <= _HOST_MAX_CHARS and all(_HOST_LABEL_RE.fullmatch(p) for p in v.split("."))
+    return None if ok else "name"
+
+
+def host_problem(value):
+    """받을 주소 값의 문제 문구(ui_fields("msg", …)) 또는 None — 쉬운 말과 고치는 곳(기본 화면 사이드바 알림에도 보인다 — "설정을 저장하지
+    못했습니다: …"). 받은 값은 앞부분만 싣는다(_shown)."""
+    issue = host_issue(value)
+    if issue is None:
+        return None
+    if issue == "empty":
+        return ui_fields("msg", "받을 주소가 비어 있습니다 — '고급 설정 보기'를 켜고 기기 연결 탭의 '받을 주소' 카드에서 IP 주소나 컴퓨터 "
+                                "이름을 넣으세요")
+    return ui_fields("msg", "받을 주소 '{0}'은(는) IP 주소나 컴퓨터 이름이 아닙니다 — '고급 설정 보기'를 켜고 기기 연결 탭의 '받을 주소' "
+                            "카드에서 고치세요", _shown(value))
+
+
+def validate_hosts(data: dict, current: dict) -> list[dict]:
+    """PUT /api/config의 받을 주소(BIND_HOST_KEYS) 검사 → 문제 목록(ui_fields("msg", …) — 하나라도 있으면 호출부가 400, 전역·DB 불변).
+    요청에 든 키 가운데 바꾼 값(앞뒤 빈칸을 뗀 글이 지금 값과 다름)만 본다 — 저장돼 있던 값을 그대로 다시 보낸 경우는 막지 않는다(웹 규칙과 같다).
+    통과한 바꾼 값은 앞뒤 빈칸을 뗀 글로 data에 되돌려 둔다(웹은 늘 뗀 글을 보낸다). apply_allow_remote 뒤에 부른다 — 토글이 채운 주소도 본다."""
+    errors: list[dict] = []
+    for key in BIND_HOST_KEYS:
+        if key not in data:
+            continue
+        value = data[key]
+        before = current.get(key)
+        if isinstance(value, str) and isinstance(before, str) and value.strip() == before.strip():
+            continue
+        problem = host_problem(value)
+        if problem:
+            errors.append(problem)
+        else:
+            data[key] = value.strip()
+    return errors

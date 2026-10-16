@@ -9,10 +9,11 @@
 // (서버가 새 상태를 보내도 빈 칸이 되지 않게). 색 클래스는 style.css의 .st-*와 1:1.
 // '서버가 켜져 있는가'의 판정(launching·serverBusy·cleanStop — 감독자 스냅샷의 overall·메인 생존·보조 서버 램프로 본다)도 여기 한 곳이다:
 // 홈 상태 카드의 주 버튼(tabs/monitoring/status_card.js active)과 캐릭터 탭 [컨셉 만들기]의 막힘(tabs/character.js)이 같은 말을 쓴다.
+// 홈에 [다시 시작]이 보이는가(restartShown)도 여기 — 홈 버튼과 [설정 적용] 풍선(main.js)이 같은 판정을 쓴다.
 // EN: Maps supervisor service states to lamp colour classes and human words (the logs tab's lamps) and to the five plain words that the
 //     home status card's parts row and the speech-recognition status line of the voice & listening tab share (plainState, partState).
 //     The "is the server on?" rule (launching, serverBusy, cleanStop) lives here too: the home card's main button and the character
-//     tab's [Create concept] gate share it.
+//     tab's [Create concept] gate share it. restartShown (is Home's [Restart] visible?) is shared by Home and the Apply tooltip.
 // ──────────────────────────────────────────────────────────────────────────────
 const READY = { cls: "st-running-ready", word: "실행 중" }; // loc-key
 const BOOTING = { cls: "st-running-booting", word: "준비 중" }; // loc-key
@@ -119,4 +120,15 @@ export function serverBusy(s, { helpers = true } = {}) {
   const st = s || {};
   if (Boolean(st.running) || st.overall === "restarting" || launching(st)) return true;
   return helpers && [st.llm, st.tts, st.asr].some((v) => v === "booting" || String(v || "").startsWith("running"));
+}
+
+/**
+ * 홈 상태 카드에 [다시 시작]이 보이는가 — 메인이 살아 있고(running) overall이 "running(process)"·"running(ready)"이며(다시 시작하는 중·
+ * 오류 발생이 아니다) 켜지 못함·멈춤 표시(error_hint — 메인이 아직 살아 있는 오류 정리 중)가 없을 때(예전 버튼 사양 표와 같은 조건). 진단만
+ * 있는 '켜지 못함'은 메인이 내려간 뒤라 running에서 이미 빠진다. 홈 버튼(tabs/monitoring/status_card.js renderButtons)과 [설정 적용] 풍선이 그
+ * 버튼을 가리킬지(main.js updateApplyButton)가 같은 판정이다(7단계 최종 검토 — 풍선이 오류 표시를 보지 않아 숨은 버튼을 가리켰다).
+ */
+export function restartShown(s) {
+  const st = s || {};
+  return Boolean(st.running) && !st.error_hint && (st.overall === "running(process)" || st.overall === "running(ready)");
 }

@@ -455,3 +455,57 @@ def test_voice_file_messages_speak_plainly():
     ra = (Path(config_service.__file__).resolve().parents[2] / "Ui" / "web" / "js" / "tabs" / "ttsfilter" / "ref_audio.js").read_text(encoding="utf-8")
     assert 'const REF_MSG_TPL = "\'{0}\' 목소리 파일: {1}";' in ra and "add(String(w.args[2])," in ra
     assert not re.search(r"참조 음성\\\[", ra), "옛 원문 파싱(참조 음성[감정키])은 없다"
+
+
+# ── 받을 주소(바인드) 모양 — 웹 '기기 연결' 탭 '받을 주소' 칸(tabs/devices/remote.js hostProblem)과 같은 규칙(7단계 최종 검토) ──────────────
+# 웹 결과(문제 종류)와 같은 표 — 웹은 IPv4 모양("ipv4")·IPv6 모양("ipv6")·그 밖("name")·빈 값("empty")을 같은 갈래로 가른다. 글이 아닌 값은 웹이
+# 보내지 않는다(칸의 글을 다듬어 보낸다) — 서버는 모두 문제로 본다
+_HOST_CASES = [
+    ("0.0.0.0", None), ("127.0.0.1", None), ("192.168.0.10", None), ("  192.168.0.10 ", None), ("255.255.255.255", None),
+    ("1.2.3.04", None), ("localhost", None), ("my-pc", None), ("MY-PC.local", None), ("a" * 63, None),
+    (".".join(["a" * 63] * 3 + ["a" * 61]), None), ("::", None), ("::1", None), ("[::1]", None), ("fe80::1%12", None),
+    ("fe80::1%eth0", None), ("::ffff:127.0.0.1", None),
+    ("", "empty"), ("   ", "empty"), (None, "empty"),
+    ("bad host!", "name"), ("my_pc", "name"), ("-pc", "name"), ("pc-", "name"), ("a" * 64, "name"), ("pc..local", "name"),
+    ("한글피시", "name"), ("１.２.３.４", "name"), ("[1.2.3.4]", "name"), (".".join(["a" * 63] * 4), "name"), (12, "name"),
+    (True, "name"), (["0.0.0.0"], "name"),
+    ("256.1.1.1", "ipv4"), ("1.2.3", "ipv4"), ("1.2.3.4.5", "ipv4"), ("1234.1.1.1", "ipv4"), ("1..2.3", "ipv4"),
+    ("1:2", "ipv6"), ("1.2.3.4:80", "ipv6"), ("fe80::g", "ipv6"), ("[::1", "ipv6"), ("fe80::1%", "ipv6"), ("::1 %1", "ipv6"),
+]
+
+
+@pytest.mark.parametrize("value,issue", _HOST_CASES)
+def test_host_issue_follows_the_web_listening_address_rule(value, issue):
+    assert config_service.host_issue(value) == issue
+
+
+def test_host_problem_speaks_plainly_and_names_where_to_fix_it():
+    """받을 주소 문제 문구 — 기본 화면 사이드바 알림("설정을 저장하지 못했습니다: …")에도 나오므로 쉬운 말과 고치는 곳('고급 설정 보기'·기기 연결 탭의
+    '받을 주소' 카드)만, 설정 키·'메인 서버'·이 컴퓨터 주소 표기 없이. 받은 값은 앞부분만 싣고 번역 템플릿을 함께 싣는다."""
+    assert config_service.host_problem("192.168.0.10") is None
+    empty = config_service.host_problem("  ")
+    bad = config_service.host_problem("bad host!")
+    long = config_service.host_problem("x!" * 40)
+    for p in (empty, bad, long):
+        assert "받을 주소" in p["msg"] and "기기 연결 탭의 '받을 주소' 카드" in p["msg"]
+        for word in ("MAIN_SERVER_HOST", "메인 서버", "0.0.0.0", "127.0.0.1", "["):
+            assert word not in p["msg"], f"{word!r} — {p['msg']}"
+        assert p["msg"].count("—") == 1
+    assert empty["msg_i18n"] is None, "값이 끼지 않는 문구는 원문이 번역 키(ui_fields 규칙)"
+    assert "'bad host!'" in bad["msg"] and bad["msg_i18n"]["tpl"] and bad["msg_i18n"]["args"] == ["bad host!"]
+    assert len(long["msg_i18n"]["args"][0]) <= 24 and long["msg_i18n"]["args"][0].endswith("…")
+
+
+def test_validate_hosts_checks_changed_values_only_and_trims_them():
+    """PUT /api/config 전처리 — 요청에 든 받을 주소 가운데 바꾼 값만 본다(저장돼 있던 값을 그대로 다시 보낸 경우는 막지 않는다 — 웹 규칙과 같다).
+    통과한 바꾼 값은 앞뒤 빈칸을 뗀 글로 둔다. 문제가 있으면 키마다 문구 하나."""
+    current = {"MAIN_SERVER_HOST": "0.0.0.0", "AUDIO_SERVER_HOST": "bad stored!"}
+    data = {"MAIN_SERVER_HOST": " 192.168.0.10 ", "AUDIO_SERVER_HOST": " bad stored! ", "LOCATION": "C:/m"}
+    assert config_service.validate_hosts(data, current) == []
+    assert data["MAIN_SERVER_HOST"] == "192.168.0.10" and data["AUDIO_SERVER_HOST"] == " bad stored! "
+    assert config_service.validate_hosts({"LOCATION": "C:/m"}, current) == []
+    data = {"MAIN_SERVER_HOST": "bad host!", "AUDIO_SERVER_HOST": ""}
+    errors = config_service.validate_hosts(data, current)
+    assert len(errors) == 2 and "'bad host!'" in errors[0]["msg"] and "비어 있습니다" in errors[1]["msg"]
+    assert data == {"MAIN_SERVER_HOST": "bad host!", "AUDIO_SERVER_HOST": ""}, "거부한 값은 손대지 않는다"
+    assert len(config_service.validate_hosts({"MAIN_SERVER_HOST": 3545}, current)) == 1, "글이 아닌 값은 문제"

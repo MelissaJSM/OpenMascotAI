@@ -271,10 +271,11 @@ export function validateConfig() {
 // 저장 결과 훅 (main.js) — 성공이면 warnings(+warnings_i18n), 거부/실패면 error(번역됨)+error_i18n이 온다.
 // 둘 다 감정별 목소리 파일 조각("'기쁨' 목소리 파일: 사유" — 서버 템플릿)을 그 감정 줄 옆에 표시한다(이전 저장의 경고는 지운다).
 // 템플릿이 없는 글(네트워크 오류 등)은 줄과 무관해 ref_audio.js가 건너뛴다.
-/** 저장 결과 훅(main.js) — 참조 음성 경고·거부 사유를 행 옆에 표시한다. */
-export function onSaved(result) {
+/** 저장 결과 훅(main.js) — 참조 음성 경고·거부 사유를 행 옆에 표시한다. 저장된 말 속도는 보낸 폼(sent — main.js가 PUT 본문으로 보낸 설정)의
+ *  값이다 — 저장하는 동안 고친 칸(미적용으로 남는다)은 저장값이 아니라 검사를 받는다(7단계 최종 검토). */
+export function onSaved(result, sent) {
   const r = result || {};
-  if (r.ok) preview.markSpeedSaved();      // 저장한 말 속도를 새 기준으로(바꾸지 않은 저장값은 막지 않는 규칙)
+  if (r.ok) preview.markSpeedSaved(sent && sent.TTS_SPEED);   // 저장한 말 속도를 새 기준으로(바꾸지 않은 저장값은 막지 않는 규칙)
   const items = [];
   (r.warnings || []).forEach((w, i) => items.push((r.warnings_i18n && r.warnings_i18n[i]) || w));
   if (Array.isArray(r.error_i18n)) items.push(...r.error_i18n);

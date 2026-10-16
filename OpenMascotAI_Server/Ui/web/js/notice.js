@@ -6,8 +6,9 @@
 // 고급 전용 탭이라 '고급 설정 보기'가 꺼져 버튼이 숨어 있으면 아무 데도 가지 않고 누를 수 있는 모양도 Tab 순서도 뺀다(tabindex -1 ·
 // aria-disabled — 화면 낭독기에 쓸 수 없는 버튼으로 읽힌다. 홈 단계 — 홈에는 로그가 없다. 서버 문제는 홈 '문제' 카드가 따로 보인다,
 // 스펙 2026-10-13 control-panel-ui §2·§3-3).
-// 부르는 곳: 각 탭의 log() 래퍼·main.js(설정 적용 결과·새로 읽은 뒤 안내). 서버 WS 로그는 여기로 오지 않는다 —
-// 서버 경고마다 알림이 뜨지 않게(logs.js appendLog는 그대로 로그창만 채운다). 탭 모듈을 import하지 않는다.
+// 부르는 곳: 각 탭의 log() 래퍼·main.js(설정 적용 결과·새로 읽은 뒤 안내, '고급 설정 보기'를 끄면 막힌 고급 칸의 알림을 쉬운 이름으로 바꿔 쓰기 —
+// rewriteNotice). 서버 WS 로그는 여기로 오지 않는다 — 서버 경고마다 알림이 뜨지 않게(logs.js appendLog는 그대로 로그창만 채운다).
+// 탭 모듈을 import하지 않는다.
 // EN: Sidebar result notice above the Apply button — success/warning fade after a few seconds, failures stay until
 //     dismissed; clicking the text opens the logs tab (while that advanced-only tab is hidden the text does nothing, is skipped
 //     by Tab and is marked aria-disabled - never `disabled`, which would dim it).
@@ -93,6 +94,17 @@ export function notify(message, css) {
   p.box.hidden = false;
   clearTimeout(timer);
   timer = LIFETIME_MS[kind] ? setTimeout(dismiss, LIFETIME_MS[kind]) : null;
+}
+
+/** 지금 보이는 알림이 from 글이면 to 글로 바꿔 쓴다(종류·남은 시간은 그대로) — 같은 일을 지금 화면에 맞는 말로 다시 할 때(main.js — '고급 설정
+ *  보기'를 끄면 [설정 적용]을 막은 고급 칸의 이름표가 든 알림을 쉬운 이름으로). 다른 알림으로 바뀌었거나 닫혔으면 아무것도 하지 않는다. 바꿨으면 true. */
+export function rewriteNotice(from, to) {
+  const p = parts();
+  if (!p || !p.msg || p.box.hidden || !to || p.msg.textContent !== String(from)) return false;
+  const text = String(to);
+  p.msg.textContent = text;
+  p.box.title = text;
+  return true;
 }
 
 /** 알림을 닫는다([✕]·시간 만료). */

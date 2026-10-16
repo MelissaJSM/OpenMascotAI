@@ -630,17 +630,25 @@ export function collectConfig() {
 }
 
 // 저장 성공 시에만 모델 선택 폴백 기준을 옮긴다(model_select.markSaved 참고).
-/** 저장 결과 훅(main.js) — 성공했을 때만 model_select의 폴백 기준·숫자 저장값을 옮기고 첫 API 전환 안내를 내린다. API 키 칸은 보낸 키가
- * 저장됐으면 비우고 힌트를 단다(sentAll — main.js가 보낸 설정 전체, api_view.keySaved — 아래 숫자 저장값 줄의 const sent와 이름이 겹치면
- * 호출 때 ReferenceError가 난다). 거부면 API 설정 사유(base_url·키 모양 등)를 API 화면 연결 카드에 한 줄로 보인다(S3 후속). */
+/** 저장 결과 훅(main.js) — 성공했을 때만 model_select의 폴백 기준·숫자 저장값을 옮기고 첫 API 전환 안내를 내린다. 저장된 값은 보낸 폼이다
+ * (sentAll — main.js가 PUT 본문으로 보낸 설정 전체): 지금 화면을 다시 읽으면 저장하는 동안 고친 칸(미적용으로 남는다)이 저장값으로 들어가
+ * "바꾼 값만 검사"를 비켜 가 다음 [설정 적용]이 범위 밖 값을 그대로 보냈다(7단계 최종 검토). 보낸 폼이 없으면(옛 호출) 지금 화면. API 키 칸은
+ * 보낸 키가 저장됐으면 비우고 힌트를 단다(api_view.keySaved — 매개변수 이름을 몸통의 const sent와 같게 지으면 호출 때 ReferenceError가 난다).
+ * 거부면 API 설정 사유(base_url·키 모양 등)를 API 화면 연결 카드에 한 줄로 보인다(S3 후속). */
 export function onSaved(result, sentAll) {
   if (result && result.ok) {
-    modelSelect.markSaved();
+    const sent = sentAll || collectConfig();
+    modelSelect.markSaved(sent);
     apiView.keySaved(result, sentAll);
-    apiView.showSetupNote(false);
-    const sent = collectConfig();
-    for (const f of sentFields()) if (sent[f.key] !== undefined) savedNums[f.key] = sent[f.key];
-    applyThreads(sent.CPU_THREADS);    // 새 저장값이 범위 안이면 임시 항목·경고를 걷는다
+    // 첫 외부 서비스 안내는 저장으로 끝난다 — 저장하는 동안 처리 방식을 다시 골랐으면(모델 없이 외부 서비스, 미적용) 그 고르기의 안내는 남긴다
+    apiView.showSetupNote(providerMode() === "api" && sent.LLM_PROVIDER_MODE !== "api" && !apiView.modelId());
+    // 숫자 저장값은 키마다 보낸 값 — 같은 키의 로컬·API 화면 칸이 함께 쓴다(처리 방식을 다시 골랐어도 저장된 것은 보낸 화면의 값이다)
+    for (const f of localFields().concat(apiView.numFields())) if (sent[f.key] !== undefined) savedNums[f.key] = sent[f.key];
+    // CPU 스레드 — 화면이 보낸 값 그대로면 새 저장값으로 다시 맞춘다(범위 안이면 임시 항목·경고를 걷는다). 저장하는 동안 다른 값을 골랐으면 그
+    // 고르기(미적용)는 그대로 두고, 더는 저장값이 아닌 임시 항목만 걷는다
+    const threads = document.getElementById("llm-threads");
+    if (threads.value === String(sent.CPU_THREADS)) applyThreads(sent.CPU_THREADS);
+    else threads.querySelectorAll("option[data-kept]").forEach((o) => { if (!o.selected && o.value !== String(sent.CPU_THREADS)) o.remove(); });
     renderAllReasons();
   }
   apiView.showSaveProblems(result);

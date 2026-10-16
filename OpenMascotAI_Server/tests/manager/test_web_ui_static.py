@@ -408,14 +408,14 @@ def test_dirty_module_contract():
 
 
 def test_model_select_collect_is_pure_and_llm_marks_saved():
-    """collect()는 dirty 판정 폴링이 매초 부르므로 순수 읽기 — last 갱신은 저장 성공(onSaved→markSaved)에서만."""
+    """collect()는 dirty 판정 폴링이 매초 부르므로 순수 읽기 — last 갱신은 저장 성공(onSaved→markSaved — 보낸 폼의 값, 7단계 최종 검토)에서만."""
     sel = _read("tabs/llm/model_select.js")
     m = re.search(r"export function collect\(\) \{(.*?)\n\}", sel, flags=re.S)
     assert m, "collect()를 찾을 수 없음"
     assert "last =" not in m.group(1), "collect() 안에서 last를 갱신하면 안 된다"
     assert "export function markSaved" in sel
     js = _read("tabs/llm.js")
-    assert "export function onSaved" in js and "modelSelect.markSaved()" in js
+    assert "export function onSaved" in js and "modelSelect.markSaved(sent);" in js
 
 
 def test_apply_button_dirty_css():
@@ -927,7 +927,8 @@ def test_boot_failure_ws_banner_and_hidden_polling():
     main = _read("main.js")
     boot = main[main.index("async function boot()"):]
     assert "showBootFailure(tErr(err)" in boot and "showTabFailure(name, err)" in boot
-    assert "boot().catch(" in main and "location.reload()" in main and 't("다시 시도")' in main
+    # [다시 시도]는 새로 읽기 — 사라질 것이 있으면 먼저 묻고 reload.js reloadPage로(7단계 최종 검토 — test_failure_card_retry_asks_before_losing_changes)
+    assert "boot().catch(" in main and 'retry.addEventListener("click", retryLoad);' in main and 't("다시 시도")' in main
     assert 'on("disconnect", () => setConnBanner(true))' in main and "setConnBanner(false)" in main
     assert 'id="conn-banner"' in _index_html()
     ws = _read("ws.js")
@@ -966,9 +967,11 @@ def test_failed_tab_is_left_out_of_saving():
     # LLM 탭이 빠지면 그 탭 함수(폼 DOM 접근)를 부르지 않는다 — 폼 모드는 저장된 모드로 대신한다
     assert "failedTabs.has(\"llm\") ? savedMode : llm.providerMode()" in _fn_body(main, "function formProviderMode()")
     assert "llm.providerMode()" not in _fn_body(main, "function restartDialog()")
-    # 걸리는 시간 줄은 공용 restart_cost.js(6단계 Task 3·4 검토) — main.js는 폼 처리 방식을 formProviderMode()로 넘긴다(탭 함수를 직접 부르지 않는다)
-    for fn in ("function restartDialog()", "function offerRestartDialog()"):
-        assert "restartCostText(formProviderMode())" in _fn_body(main, fn), fn
+    # 걸리는 시간 줄은 공용 restart_cost.js(6단계 Task 3·4 검토) — main.js는 폼 처리 방식을 formProviderMode()로 넘긴다(탭 함수를 직접 부르지 않는다).
+    # 저장 뒤 다시 시작 창은 저장한 처리 방식(보낸 폼 — sentProviderMode, 7단계 최종 검토: 저장하는 동안 다시 고른 방식은 미적용이다)
+    assert "restartCostText(formProviderMode())" in _fn_body(main, "function restartDialog()")
+    assert "restartCostText(mode)" in _fn_body(main, "function offerRestartDialog(mode)")
+    assert "if (!m) return savedMode;" in _fn_body(main, "function sentProviderMode(sent)"), "대화 모델 탭이 빠져 모드를 보내지 않았으면 저장된 모드"
     assert "function restartCostText(" not in main and "llm." not in _read("restart_cost.js")
     assert "llm.providerMode()" not in _fn_body(main, "async function applyConfig(")
     mode = main[main.index('window.addEventListener("oma:set-provider-mode"'):]
@@ -1033,14 +1036,25 @@ def test_reset_restore_and_settings_cell_reload_the_page():
 
 def test_provider_pick_only_changes_the_form_and_guides_a_first_api_switch():
     """U6·스펙 2026-10-13 control-panel-ui §5-2(계획 7): 처리 방식 고르기는 폼(대화 모델 탭 화면)만 바꾼다 — 창·저장 없이 미적용 표시만 켠다.
-    모델 없이 외부 서비스를 고르면 안내 카드를 켜고(저장된 모드로 되돌리면 끈다), 모델을 고르기 전에는 [설정 적용]이 막힌다."""
+    모델 없이 외부 서비스를 고르면 안내 카드를 켜고(저장된 모드로 되돌리면 끈다), 모델을 고르기 전에는 [설정 적용]이 막힌다.
+    7단계 최종 검토 — 저장하는 동안에도 고를 수 있다(예전에는 말없이 버렸다): 다른 칸처럼 미적용으로 남고, 저장 뒤의 일(기준선·저장값 기록·
+    결과 줄·저장 뒤 다시 시작 창·첫 외부 서비스 안내)은 모두 보낸 폼을 본다."""
     main = _read("main.js")
     start = main.index('window.addEventListener("oma:set-provider-mode"')
     handler = main[start:main.index("\n});", start)]
     assert "confirmDialog(" not in handler and "applyConfig(" not in handler and "async" not in handler, "고르기는 저장·창 없이"
-    order = ["if (applying) return;", 'failedTabs.has("llm")', "if (mode === llm.providerMode()) return;", "llm.setProviderMode(mode);",
+    assert "applying" not in handler, "저장하는 동안의 고르기도 받는다(폼만 바뀐다 — 미적용으로 남는다)"
+    order = ['failedTabs.has("llm")', "if (mode === llm.providerMode()) return;", "llm.setProviderMode(mode);",
              'llm.showApiSetupNote(mode === "api" && mode !== savedMode && !llm.apiModelId());', "dirty.recheck();"]
     assert [handler.index(x) for x in order] == sorted(handler.index(x) for x in order)
+    apply = _fn_body(main, "async function applyConfig(")
+    order = ["const sent = snap.config;", "const mode = sentProviderMode(sent);", 'saved = mode === "api"', "mod.onSaved(result, sent);",
+             "dirty.rebase(snap);", "await offerRestart(mode);"]
+    assert [apply.index(x) for x in order] == sorted(apply.index(x) for x in order), "저장 뒤 결과 줄·다시 시작 창은 보낸 폼의 처리 방식"
+    assert "formProviderMode()" not in apply
+    saved = _fn_body(_read("tabs/llm.js"), "export function onSaved(")
+    assert 'apiView.showSetupNote(providerMode() === "api" && sent.LLM_PROVIDER_MODE !== "api" && !apiView.modelId());' in saved, \
+        "저장하는 동안 모델 없이 외부 서비스를 골랐으면 그 안내는 저장 뒤에도 남긴다"
     api = _read("tabs/llm/api_view.js")
     assert 'id="api-setup-note" hidden' in api and "export function modelId()" in api
     llm = _read("tabs/llm.js")
@@ -1874,9 +1888,9 @@ def test_w3_apply_button_tells_a_restart_from_an_immediate_apply():
     apply = _fn_body(main, "async function applyConfig(")
     assert apply.index("result.restarted") < apply.index("result.restart_deferred") < apply.index("result.restart_required === false")
     assert "다음에 서버를 켤 때 반영" in apply, "꺼진 서버에 재시작 키를 저장한 경우의 안내는 그대로"
-    assert apply.index("dirty.rebase(snap)") < apply.index("await offerRestart()"), "저장이 끝난 뒤에 재시작을 묻는다"
+    assert apply.index("dirty.rebase(snap)") < apply.index("await offerRestart(mode)"), "저장이 끝난 뒤에 재시작을 묻는다"
     offer = _fn_body(main, "async function offerRestart(")
-    assert offer.index("await confirmDialog(offerRestartDialog())") < offer.index('"/api/server/restart"')
+    assert offer.index("await confirmDialog(offerRestartDialog(mode))") < offer.index('"/api/server/restart"')
     assert 'report(t("서버를 다시 시작하지 못했습니다: {0}", tErr(err)), "log-error");' in offer and "실패]" not in offer, \
         "실패는 쉬운 문장 하나(대괄호는 버튼 이름에만 — 홈 [다시 시작] 실패와 같은 문장)"
     badge = _fn_body(main, "function markPanelOnlyFields(")
@@ -1927,7 +1941,7 @@ def test_w3_remote_access_card_toggle_addresses_and_token():
     dev = _read("tabs/devices.js")                                             # 모듈 계약은 '기기 연결' 탭이 넘긴다(2단계)
     for needle in ("remote.cardHtml()", "remote.init(", "export function collectConfig()", "export function applyConfig(",
                    "export function validateConfig()", "remote.collect()", "remote.validate()", "remote.applyConfig(data)",
-                   "remote.onSaved(result)"):
+                   "remote.onSaved(result, sent)"):
         assert needle in dev, f"devices.js: {needle} 누락"
 
 
@@ -2692,6 +2706,7 @@ def test_home_status_card_headline_buttons_and_parts():
     buttons = _fn_body(card, "function renderButtons(")
     assert "active(s)" in buttons and 'classList.toggle("accent", !on)' in buttons
     assert "const lock = restarting || cleanup;" in buttons and "main.disabled = lock;" in buttons
+    assert "const hideRestart = !restartShown(s);" in buttons, "[다시 시작]이 보이는가는 공용 판정(service_state.restartShown — [설정 적용] 풍선과 같다)"
     # 켜지 못함·멈춤 — 준비됨을 본 뒤(wasReady)면 "문제로 멈췄습니다", 꼬리는 '문제' 카드가 보일 때만 "아래 안내", 켜져 있는 동안은
     # [다시 시도]를 가리키지 않는다(그 버튼은 메인이 내려간 뒤에 생긴다)
     failed = _fn_body(card, "function failedText(")
@@ -2777,7 +2792,9 @@ def test_home_status_card_crash_wording_reason_sentences_and_label():
     clean = _fn_body(state, "export function cleanStop(")
     assert 's.overall === "stopped"' in clean and "[s.llm, s.tts, s.asr].every(" in clean, "깨끗한 정지 = 부품까지 모두 꺼짐"
     buttons = _fn_body(card, "function renderButtons(")
-    assert 'const cleanup = cleanupLocked(kind === "failed" && Boolean(s.running));' in buttons and 'kind !== "failed"' in buttons
+    assert 'const cleanup = cleanupLocked(kind === "failed" && Boolean(s.running));' in buttons
+    # 켜지 못함·멈춤이면 [다시 시작]을 숨긴다 — 메인이 살아 있는 동안 그 표시는 error_hint다(공용 restartShown이 본다, 7단계 최종 검토)
+    assert "!restartShown(s)" in buttons and "!st.error_hint" in _fn_body(state, "export function restartShown(")
     # ④ 정리 잠금은 정리가 시작된 뒤 CLEANUP_LOCK_MS(15초)까지만 — 그 뒤로는 [중지]를 다시 누를 수 있다(5초 실행 정보 갱신이 다시 그린다)
     assert "const CLEANUP_LOCK_MS = 15_000;" in card
     lock = _fn_body(card, "function cleanupLocked(")
@@ -3689,7 +3706,9 @@ def test_listen_card_review_followups():
     apply = _fn_body(asr, "export function applyConfig(")
     assert "savedAsrOn = truthy(data.ASR_ENABLED);" in apply and apply.rindex("renderStatusLine();") > apply.index("savedAsrOn = ")
     saved = _fn_body(asr, "export function onSaved(")
-    assert saved.index("!result || !result.ok") < saved.index('savedAsrOn = getRadio("asr-enable");'), "실패한 저장은 저장값을 바꾸지 않는다"
+    # 저장된 켜짐/꺼짐은 보낸 폼의 값(7단계 최종 검토 — 저장하는 동안 바꾼 라디오는 저장값이 아니다)
+    assert saved.index("!result || !result.ok") < saved.index("savedAsrOn = truthy((sent || collectConfig()).ASR_ENABLED);"), \
+        "실패한 저장은 저장값을 바꾸지 않는다"
     assert "renderStatusLine();" in saved
     # ④ 문구 — 상태 줄 띄어쓰기는 한 가지('상태: …'), 영어 경고·그래픽카드 칸 이름표
     assert not [text for text in _t_literals(asr) if text.startswith("상태 :")], "'상태 :' 대신 '상태:'(다운로드 줄·서버 상태 줄과 같게)"
@@ -4198,9 +4217,9 @@ def test_server_on_rule_is_shared_by_the_home_card_and_the_character_tab():
     assert "helpers &&" in busy, "보조 서버 줄은 helpers가 참일 때만(홈 주 버튼은 거기서 뺀다 — 홈 보이는 동작은 그대로)"
     # 홈 — 공용 모듈의 판정을 가져다 쓰고 자기 사본을 두지 않는다
     card = _read("tabs/monitoring/status_card.js")
-    assert 'import { cleanStop, launching, partState, plainState, serverBusy } from "../../service_state.js";' in card
+    assert 'import { cleanStop, launching, partState, plainState, restartShown, serverBusy } from "../../service_state.js";' in card
     assert "return serverBusy(s, { helpers: false });" in _fn_body(card, "export function active(")
-    for own in ("function launching(", "function cleanStop(", "const FAILED"):
+    for own in ("function launching(", "function cleanStop(", "function restartShown(", "const FAILED"):
         assert own not in card, f"status_card.js에 {own} 자기 사본 — 공용 service_state.js 것을 쓴다"
     # 캐릭터 탭 — 상태 프레임은 공용 판정으로만 본다(status.running 단독 판정 금지), 서버 거절은 깨끗한 정지·[서버 잠시 멈추기] 성공에서만 푼다
     ch = _read("tabs/character.js")
@@ -5222,7 +5241,7 @@ def test_main_and_home_recheck_after_the_dialog():
     assert '<button id="llm-mode-local" class="active">${t("이 컴퓨터 (그래픽카드)")}</button>' in pm
     assert '<button id="llm-mode-api">${t("외부 서비스 (API)")}</button>' in pm
     offer = _fn_body(main, "async function offerRestart(")
-    order = ["restartSeen = false;", "await confirmDialog(offerRestartDialog())", 'if (overall === "restarting" || !running || restartSeen) {',
+    order = ["restartSeen = false;", "await confirmDialog(offerRestartDialog(mode))", 'if (overall === "restarting" || !running || restartSeen) {',
              '"/api/server/restart"']
     assert [offer.index(x) for x in order] == sorted(offer.index(x) for x in order)
     for marker in ('getElementById("revert-btn").addEventListener', 'getElementById("lang-btn").addEventListener',
@@ -5636,8 +5655,9 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
 # 함께 고친다(브라우저 기본 창을 바꾸고 합친 모델 삭제 확인을 더한 것 — main.js의 언어 저장 실패 alert는 창이 아니라 사이드바 알림이 됐다).
 # 계획 7: 처리 방식 창은 [설정 적용]으로 옮겼고(수는 그대로), [설정 적용]을 막은 숨은 고급 칸의 창(main.js hiddenFieldDialog)과 저장하지 않은
 # 입력을 두고 탭을 떠날 때의 창(leaveTabDialog)을 더했다(그 실측은 계획 7 문서 docs/superpowers/plans/2026-10-16-control-panel-7-save-model.md의
-# 실측 점검표)
-DIALOG_SITES = {"main.js": 8, "tabs/monitoring.js": 1, "tabs/llm/provider_mode.js": 2, "tabs/llm/api_view.js": 1, "tabs/llm/model_select.js": 1,
+# 실측 점검표). 7단계 최종 검토: 실패 카드의 [다시 시도]가 사라질 것(적용하지 않은 변경·저장하지 않은 입력)이 있으면 묻는 창(main.js retryDialog)을
+# 더했다(문구는 기본 화면 문구 게이트 test_dialog_texts_have_no_dev_terms가 함께 본다 — 브라우저 실측은 그 커밋의 보고)
+DIALOG_SITES = {"main.js": 9, "tabs/monitoring.js": 1, "tabs/llm/provider_mode.js": 2, "tabs/llm/api_view.js": 1, "tabs/llm/model_select.js": 1,
                 "tabs/character.js": 1, "tabs/character/profiles.js": 5, "tabs/memory.js": 6, "tabs/library.js": 1, "tabs/devices/remote.js": 2,
                 "tabs/sql.js": 5, "tabs/sql/browser.js": 2, "tabs/update.js": 1}
 DIALOG_CHECKLIST = "docs/superpowers/plans/2026-10-16-control-panel-6-dialogs.md Task 7 Step 8(창마다 열어 보는 실측 점검표)"
@@ -6022,8 +6042,9 @@ def test_api_key_is_saved_by_apply_settings():
     assert est.index("delete body.API_KEY;") < est.index('api.post("/api/llm/vram-estimate", body)'), "키를 예상 요청에 싣지 않는다"
     saved = _fn_body(llm, "export function onSaved(")
     assert saved.startswith("export function onSaved(result, sentAll) {") and "apiView.keySaved(result, sentAll);" in saved
-    # 매개변수 이름이 몸통의 const와 겹치면(아래 숫자 저장값 줄의 const sent) 부를 때 ReferenceError(TDZ)로 저장 뒤 처리가 멈춘다
-    assert "const sentAll" not in saved and "let sentAll" not in saved and "const sent = collectConfig();" in saved
+    # 매개변수 이름이 몸통의 const와 겹치면(숫자 저장값 줄이 쓰는 const sent) 부를 때 ReferenceError(TDZ)로 저장 뒤 처리가 멈춘다. 저장값은 보낸 폼
+    # (7단계 최종 검토 — 화면을 다시 읽지 않는다, 보낸 폼이 없을 때만 대신)
+    assert "const sentAll" not in saved and "let sentAll" not in saved and "const sent = sentAll || collectConfig();" in saved
     main = _read("main.js")
     apply = _fn_body(main, "async function applyConfig(")
     # 보낸 폼은 try 안에서 한 번 모은다(모으다 실패해도 알린다 — 계획 7 검토 수정) — 그 합이 PUT 본문이고 onSaved가 받고, 저장 뒤 기준선이다
@@ -6105,13 +6126,16 @@ def test_hidden_advanced_field_that_blocks_apply_offers_to_show_it():
              "if (showTab(navOf(name)) && first.reveal) first.reveal();\n    if (saving) await saving;",
              "if (!view.isAdvanced()) {", 'const btn = document.getElementById("apply-btn");', "if (btn) btn.focus();",
              't("설정을 적용하지 않았습니다 — \'고급 설정 보기\'를 켜지 못했습니다. 사이드바 맨 아래에서 다시 켠 뒤 \'{0}\' 칸의 값을 고치세요", plain)',
-             'notify(t("설정을 적용하지 않았습니다 — \'{0}\' 칸({1})의 값을 고친 뒤 [설정 적용]을 다시 누르세요", first.label || plain, plain)']
+             'notifyBlocked(t("설정을 적용하지 않았습니다 — \'{0}\' 칸({1})의 값을 고친 뒤 [설정 적용]을 다시 누르세요", first.label || plain, plain), first)']
     assert [block.index(x) for x in order] == sorted(block.index(x) for x in order)
     assert "problems[0].where" not in block, "다른 처리 방식 화면의 칸은 화면 이름만이 아니라 가는 길까지(otherViewNotice)"
     other = _fn_body(main, "function otherViewNotice(")
-    for needle in ("이 탭 맨 위에서 [외부 서비스 (API)]를 누르고 '고급 설정 보기'를 켜면 보입니다 — 고친 뒤에는 [이 컴퓨터 (그래픽카드)]로 돌아오세요",
-                   "이 탭 맨 위에서 [이 컴퓨터 (그래픽카드)]를 누르고 '고급 설정 보기'를 켜면 보입니다 — 고친 뒤에는 [외부 서비스 (API)]로 돌아오세요"):
+    # 한 줄에 '—'는 하나 — 돌아오는 길은 새 문장(7단계 최종 검토). 두 버튼은 알림이 뜰 때 이 탭 맨 위에 함께 보인다(대괄호)
+    for needle in ("이 탭 맨 위에서 [외부 서비스 (API)]를 누르고 '고급 설정 보기'를 켜면 보입니다. 고친 뒤에는 [이 컴퓨터 (그래픽카드)]로 돌아오세요",
+                   "이 탭 맨 위에서 [이 컴퓨터 (그래픽카드)]를 누르고 '고급 설정 보기'를 켜면 보입니다. 고친 뒤에는 [외부 서비스 (API)]로 돌아오세요"):
         assert needle in other, f"otherViewNotice: {needle} 누락"
+    for ko in _t_literals(other):
+        assert ko.count("—") == 1, f"otherViewNotice: '—'는 한 줄에 하나 — {ko!r}"
     # 맨 위 카드의 버튼 이름이 그대로다(provider_mode.js)
     pm = _read("tabs/llm/provider_mode.js")
     assert '${t("이 컴퓨터 (그래픽카드)")}' in pm and '${t("외부 서비스 (API)")}' in pm
@@ -6368,15 +6392,26 @@ def test_api_key_result_line_names_the_service_and_a_new_key_clears_the_check():
 
 def test_apply_tooltip_names_restart_only_when_home_shows_it():
     """계획 7 검토 수정 — 바뀐 것이 없을 때 [설정 적용] 풍선은 홈의 [다시 시작]을 그 버튼이 보일 때만(서버가 켜져 있을 때 — status_card.js
-    renderButtons의 조건) 가리키고, 아니면 버튼 이름 없이 언제 누를 수 있는지만 말한다(꺼진 서버의 홈에는 [다시 시작]이 없다)."""
+    renderButtons의 조건) 가리키고, 아니면 버튼 이름 없이 언제 누를 수 있는지만 말한다(꺼진 서버의 홈에는 [다시 시작]이 없다).
+    7단계 최종 검토 — 두 곳이 공용 판정 하나(service_state.restartShown)를 쓴다: 풍선이 오류 표시(error_hint — 켜지 못함·멈춤인데 메인이 아직
+    살아 있다)를 보지 않아 홈이 숨긴 [다시 시작]을 가리켰다. main.js는 상태 프레임(WS status)과 부팅 /api/state.status를 그대로 들고 있다."""
+    state = _read("service_state.js")
+    shown = _fn_body(state, "export function restartShown(")
+    for needle in ("Boolean(st.running)", "!st.error_hint", '(st.overall === "running(process)" || st.overall === "running(ready)")'):
+        assert needle in shown, f"restartShown: {needle} 누락"
     main = _read("main.js")
+    assert 'import { restartShown } from "./service_state.js";' in main
     upd = _fn_body(main, "function updateApplyButton(")
-    assert 'const restartShown = running && (overall === "running(process)" || overall === "running(ready)");' in upd
-    order = ["const tip = !busy && !isDirty", '? (restartShown ? t("바뀐 설정이 없습니다 — 서버만 다시 시작하려면 홈에서 [다시 시작]을 누르세요")',
+    assert "const homeRestart = restartShown(lastStatus);" in upd and "overall === \"running(ready)\"" not in upd
+    order = ["const tip = !busy && !isDirty", '? (homeRestart ? t("바뀐 설정이 없습니다 — 서버만 다시 시작하려면 홈에서 [다시 시작]을 누르세요")',
              ': t("바뀐 설정이 없습니다 — 설정을 바꾸면 누를 수 있습니다"))']
     assert [upd.index(x) for x in order] == sorted(upd.index(x) for x in order)
+    status = main[main.index('on("status", (s) => {'):]
+    assert "lastStatus = s || {};" in status[:status.index("\n});")]
+    boot = main[main.index("async function boot()"):]
+    assert boot.index("lastStatus = state.status || {};") < boot.index("updateApplyButton();"), "첫 프레임 전에도 부팅 스냅샷으로"
     card = _fn_body(_read("tabs/monitoring/status_card.js"), "function renderButtons(")
-    assert '(s.overall === "running(process)" || s.overall === "running(ready)")' in card and "restart.hidden = hideRestart;" in card
+    assert "const hideRestart = !restartShown(s);" in card and "restart.hidden = hideRestart;" in card
 
 
 def test_review_fixed_comments_stay_true():
@@ -6392,3 +6427,120 @@ def test_review_fixed_comments_stay_true():
         entry = f.read()
     assert "창 X는 서버 실행 중·다운로드 중·미적용 변경·저장하지 않은 입력이 있으면 먼저 묻는다" in entry
     assert "창 X 확인(보고서 U2) — 서버 실행 중·다운로드 중·미적용 변경·저장하지 않은 입력이 있으면 묻는다." in entry
+
+
+# ── 7단계 최종 검토 수정 ─────────────────────────────────────────────────────────────────────────────────────────────────────
+def test_save_hooks_take_saved_values_from_the_sent_form():
+    """7단계 최종 검토 — 탭의 저장 결과 훅(onSaved)은 '저장된 값' 기록(바꾼 값만 검사하는 규칙의 기준·저장된 켜짐/꺼짐·모델 폴백 선택)을 지금
+    화면이 아니라 보낸 폼(main.js가 넘기는 sent — PUT 본문)에서 옮긴다. 저장하는 동안 고친 칸은 미적용으로 남는데(기준선도 보낸 폼), 훅이 화면을
+    다시 읽으면 그 칸이 저장값이 되어 다음 [설정 적용]의 검사를 비켜 갔다(브라우저 재현 — 저장하는 동안 넣은 컨텍스트 999999·받을 주소
+    'bad host!'가 다음 [설정 적용]에 그대로 실렸다). 설정을 모으는 탭(collectConfig)의 onSaved는 모두 보낸 폼을 받는다(새 탭도 이 규칙)."""
+    main = _read("main.js")
+    apply = _fn_body(main, "async function applyConfig(")
+    assert "const sent = snap.config;" in apply and "if (mod.onSaved) mod.onSaved(result, sent);" in apply
+    hooks = []
+    for rel in _web_js_files():
+        src = _read(rel)
+        if not rel.startswith("tabs/") or "export function onSaved(" not in src or "export function collectConfig(" not in src:
+            continue
+        head = _fn_body(src, "export function onSaved(").split("\n", 1)[0]
+        assert re.match(r"export function onSaved\(result, sent(?:All)?\) \{$", head), f"{rel}: onSaved는 보낸 폼을 받는다 — {head}"
+        hooks.append(rel)
+    assert {"tabs/llm.js", "tabs/ttsfilter.js", "tabs/asr.js", "tabs/devices.js"} <= set(hooks), hooks
+    llm = _fn_body(_read("tabs/llm.js"), "export function onSaved(")
+    for needle in ("const sent = sentAll || collectConfig();", "modelSelect.markSaved(sent);",
+                   "for (const f of localFields().concat(apiView.numFields())) if (sent[f.key] !== undefined) savedNums[f.key] = sent[f.key];",
+                   "if (threads.value === String(sent.CPU_THREADS)) applyThreads(sent.CPU_THREADS);"):
+        assert needle in llm, f"llm.js onSaved: {needle} 누락"
+    assert "sentFields()" not in llm, "숫자 저장값은 키마다 보낸 값 — 지금 처리 방식으로 고르지 않는다(저장하는 동안 다시 골랐어도)"
+    mark = _fn_body(_read("tabs/llm/model_select.js"), "export function markSaved(")
+    assert mark.startswith("export function markSaved(sent) {")
+    assert mark.index('last[k] = k === "MTP_ENABLED" ? truthy(sent[k]) : sent[k];') < mark.index("last = { ...collect() };"), \
+        "보낸 폼이 먼저 — 지금 선택은 보낸 폼이 없을 때(옛 호출)만"
+    remote = _fn_body(_read("tabs/devices/remote.js"), "export function onSaved(")
+    for needle in ("export function onSaved(result, sent) {", "const form = sent || collect();",
+                   "savedHosts[h.key] = String(form[h.key]).trim();", 'if (typeof form.ALLOW_REMOTE === "boolean") savedAllow = form.ALLOW_REMOTE;'):
+        assert needle in remote, f"remote.js onSaved: {needle} 누락"
+    assert "getElementById" not in remote, "저장값을 칸에서 다시 읽지 않는다"
+    asr = _fn_body(_read("tabs/asr.js"), "export function onSaved(")
+    assert "savedAsrOn = truthy((sent || collectConfig()).ASR_ENABLED);" in asr and "getRadio(" not in asr
+    assert "preview.markSpeedSaved(sent && sent.TTS_SPEED);" in _fn_body(_read("tabs/ttsfilter.js"), "export function onSaved(")
+    speed = _fn_body(_read("tabs/ttsfilter/preview.js"), "export function markSpeedSaved(")
+    assert speed.startswith("export function markSpeedSaved(value) {")
+    assert 'savedSpeed = typeof value === "number" && Number.isFinite(value) ? value : collectSpeed();' in speed
+
+
+def test_bind_address_rule_matches_the_server():
+    """받을 주소 칸의 모양 규칙은 웹(tabs/devices/remote.js hostProblem — 바꾼 칸만 막는다)과 관리 서버(config_service.host_issue — PUT /api/config가
+    바꾼 값을 400으로 거부)가 같다(7단계 최종 검토 — 웹만 보던 규칙이라 웹 검사를 비켜 간 'bad host!'를 서버가 그대로 저장해 다음 기동에서 서버가
+    뜨지 못했다). 정규식·마디·길이를 대조하고(파이썬 \\d는 전각 숫자까지 받아 [0-9]로 — 웹 \\d는 ASCII뿐), 서버는 토글을 반영한 뒤·숫자 검사 전에
+    본다."""
+    from Core.manager import config_service
+    remote = _read("tabs/devices/remote.js")
+    web = _fn_body(remote, "function hostProblem(")
+    for needle in ('const inner = v.startsWith("[") && v.endsWith("]") ? v.slice(1, -1) : v;', 'inner.includes(":")',
+                   'inner.split(":").length >= 3 && /^[0-9A-Fa-f:.]+(%[0-9A-Za-z]+)?$/.test(inner)', "/^[\\d.]+$/.test(v)",
+                   'v.split(".").length === 4 && v.split(".").every((p) => /^\\d{1,3}$/.test(p) && Number(p) <= 255)',
+                   "const label = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;",
+                   'v.length <= 253 && v.split(".").every((p) => label.test(p))'):
+        assert needle in web, f"remote.js hostProblem: {needle} 누락 — 서버 config_service.host_issue도 함께 고친다"
+    assert config_service._HOST_IPV6_RE.pattern == "[0-9A-Fa-f:.]+(?:%[0-9A-Za-z]+)?"
+    assert config_service._HOST_DIGITS_RE.pattern == "[0-9.]+" and config_service._HOST_OCTET_RE.pattern == "[0-9]{1,3}"
+    assert config_service._HOST_LABEL_RE.pattern == "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    assert config_service._HOST_MAX_CHARS == 253
+    hosts = re.search(r"const HOSTS = \[([\s\S]*?)\n\];", remote).group(1)
+    assert tuple(re.findall(r'key: "([A-Z_]+)"', hosts)) == config_service.BIND_HOST_KEYS
+    route = _read_core(os.path.join("manager", "routes", "config.py"))
+    order = ["config_service.apply_allow_remote(data, merged)", "config_service.validate_hosts(data, merged)",
+             "config_service.validate_numbers(data, merged)", "server_config._apply(merged)"]
+    assert [route.index(x) for x in order] == sorted(route.index(x) for x in order)
+
+
+def test_leave_tab_rechecks_unsaved_input_after_the_dialog():
+    """7단계 최종 검토 — 떠나기 창이 열린 동안 그 입력의 [저장](누르고 기다리던 기억 메모·프로필 이름)이 끝날 수 있다(예전 주석은 창이 열린 동안
+    바뀌는 것이 없다고 했다). 답을 받은 뒤 저장하지 않은 입력을 다시 보고, 이제 없으면 [이 탭에 머물기]여도 누른 탭으로 간다(물은 까닭이 없다)."""
+    leave = _fn_body(_read("main.js"), "async function leaveTabTo(")
+    order = ['const inputs = from === name ? "" : unsaved.names(from);', "const go = await confirmDialog(leaveTabDialog(inputs));",
+             "// 창이 열린 동안", "if (!go && unsaved.names(from)) return;", "showTab(name);"]
+    assert [leave.index(x) for x in order] == sorted(leave.index(x) for x in order)
+    assert "바뀌는 것 없음" not in leave, "창이 열린 동안 [저장]이 끝날 수 있다 — 바뀌는 것이 없다는 옛 주석"
+
+
+def test_failure_card_retry_asks_before_losing_changes():
+    """7단계 최종 검토(6단계에서 넘어온 것) — 실패 카드의 [다시 시도]는 location.reload()로 바로 새로 읽지 않는다: 탭 하나만 실패해 나머지 탭을
+    쓰던 중이면 적용하지 않은 설정 변경·저장하지 않은 입력이 있을 수 있다 — 있으면 사라지는 것을 패널 안 창으로 먼저 묻고(reload.js reloadLossLines —
+    새로 읽는 다른 창과 같은 줄, 빨강), 새로 읽기는 reloadPage(떠날 때 경고를 끄고 보던 탭으로 돌아온다)로 한다. [설정 적용]이 저장하는 동안은
+    새로 읽지 않고 한 줄로 알린다(저장 결과 처리가 끊긴다)."""
+    main = _read("main.js")
+    assert "location.reload(" not in _js_code(main), "새로 읽기는 reload.js reloadPage 하나로(주석·글자열은 빼고 본다)"
+    assert 'import { inputLossLine, reloadLossLines, reloadPage, reloadState } from "./reload.js";' in main
+    assert 'retry.addEventListener("click", retryLoad);' in _fn_body(main, "function failureCard(")
+    retry = _fn_body(main, "async function retryLoad(")
+    order = ["if (applying) {", 't("설정을 저장하는 중입니다 — 저장이 끝난 뒤 [다시 시도]를 누르세요")', "if (dirty.isDirty() || unsaved.any()) {",
+             "if (!(await confirmDialog(retryDialog()))) return;", "// 창이 열린 동안", "reloadPage({ tab: activeTab() });"]
+    assert [retry.index(x) for x in order] == sorted(retry.index(x) for x in order)
+    ask = _fn_body(main, "function retryDialog(")
+    for needle in ('title: t("페이지를 새로 읽을까요?")', "...reloadLossLines()", 'confirm: t("새로 읽기")', "danger: true"):
+        assert needle in ask, f"retryDialog: {needle} 누락"
+
+
+def test_turning_advanced_off_rewrites_a_blocked_notice_with_an_advanced_label():
+    """7단계 최종 검토(넘어온 것) — [설정 적용]을 막은 고급 칸의 알림 중 칸 이름표(고급 화면용 기술 용어 — '컨텍스트')가 든 것([켜고 그 칸으로 가기]
+    뒤의 알림, 고급 화면에서 막힌 알림)이 '고급 설정 보기'를 끈 뒤에도 기본 화면에 남았다 — 끌 때 아직 떠 있으면 쉬운 이름의 같은 알림(창에서
+    [취소]를 골랐을 때와 같은 글, 다른 처리 방식 화면의 칸이면 그 화면으로 가는 길)으로 바꿔 쓴다. 다른 알림으로 바뀌었거나 닫혔으면 그대로 둔다."""
+    main = _read("main.js")
+    assert 'import { notify, rewriteNotice } from "./notice.js";' in main
+    block = _fn_body(main, "async function blockedByInvalidFields(")
+    assert block.count("notifyBlocked(") == 2 and 'notify(t("설정을 적용하지 않았습니다 — {0}", first.message)' not in block
+    keep = _fn_body(main, "function notifyBlocked(")
+    assert 'notify(text, "log-error");' in keep and 'levelOf(problem.key) === "advanced" ? { text, problem } : null' in keep
+    plain = _fn_body(main, "function plainBlockNotice(")
+    assert 'p.input && p.input.closest("[hidden]") ? otherViewNotice(plain, p.view)' in plain
+    assert 't("설정을 적용하지 않았습니다 — \'고급 설정 보기\'를 켜고 \'{0}\' 칸의 값을 고치세요", plain)' in plain
+    start = main.index('window.addEventListener("oma:view-changed", () => {\n  if (view.isAdvanced() || !labelNotice) return;')
+    handler = main[start:main.index("\n});", start)]
+    order = ["const { text, problem } = labelNotice;", "labelNotice = null;", "const plain = hiddenFieldName(problem);",
+             "if (plain) rewriteNotice(text, plainBlockNotice(problem, plain));"]
+    assert [handler.index(x) for x in order] == sorted(handler.index(x) for x in order)
+    body = _fn_body(_read("notice.js"), "export function rewriteNotice(")
+    assert "p.box.hidden" in body and "p.msg.textContent !== String(from)" in body and "p.msg.textContent = text;" in body

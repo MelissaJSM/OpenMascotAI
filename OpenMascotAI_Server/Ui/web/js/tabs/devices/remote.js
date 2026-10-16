@@ -5,7 +5,8 @@
 //   · [다른 기기에서 접속 허용] 토글과 두 바인드 주소(메인 서버·음성 파일 서버)는 설정 키라 [설정 적용]으로 저장된다(재시작 필요).
 //     서버(config_service.apply_allow_remote)는 같은 요청에서 바꾼 주소가 토글보다 이기므로, 폼이 늘 토글과 같은 주소를 보내게
 //     한다 — 끄면 주소 칸을 비활성화하고 127.0.0.1로, 켜면 저장돼 있던 다른 기기용 주소(없으면 0.0.0.0)로 채운다. 켜 둔 동안
-//     직접 넣은 LAN 주소는 그대로 저장된다. 바꾼 주소가 IP·컴퓨터 이름 모양이 아니면 적용을 막는다(서버가 뜨지 못한다).
+//     직접 넣은 LAN 주소는 그대로 저장된다. 바꾼 주소가 IP·컴퓨터 이름 모양이 아니면 적용을 막는다(서버가 뜨지 못한다) — 관리 서버의
+//     PUT /api/config도 같은 규칙(config_service.host_issue)으로 바꾼 값을 거부한다(7단계 최종 검토 — 이 화면만 보던 규칙이었다).
 //     두 주소 칸은 '고급 설정 보기'를 켜야 보이는 '받을 주소' 카드(hostsCardHtml)에 있다 — 설정 키 단계는 기본(levels.js — 기본 화면의 토글이
 //     바꿔 쓰는 값)이라 숨긴 값 알림에는 세지 않고, 직접 정한 주소는 아래 '캐릭터 앱에 넣을 주소'가 그 주소만 보여 준다.
 //   · "캐릭터 앱에 넣을 주소" — GET /api/config의 LAN_ADDRESSES(이 PC의 사설 IPv4 — [{address, interface, primary}], 서버가 기본 경로 주소를
@@ -233,7 +234,8 @@ function syncHostFields() {
 
 /**
  * 주소 하나의 문제(번역된 사유) 또는 null — IPv4·IPv6·컴퓨터 이름(영문·숫자·- 마디를 .으로 이음, 253자까지) 모양만 받는다.
- * 빈 값도 문제다(서버가 어느 주소로 뜰지 알 수 없다).
+ * 빈 값도 문제다(서버가 어느 주소로 뜰지 알 수 없다). 관리 서버의 config_service.host_issue가 같은 규칙이다(정적 테스트가 대조한다 — 하나를
+ * 고치면 다른 쪽도).
  */
 function hostProblem(value) {
   const v = String(value ?? "").trim();
@@ -428,11 +430,14 @@ export function validate() {
   return hostProblems().map((p) => ({ message: t("{0}: {1}", t(p.h.label), p.problem), reveal: () => revealField(p.input) }));
 }
 
-/** 저장이 끝난 뒤 — 이번에 저장한 주소·허용을 새 기준으로(바꾼 값만 검사하는 규칙, 넣을 주소 줄의 안내, 접속 코드 경고 — 이제 '지금'의 일). */
-export function onSaved(result) {
+/** 저장이 끝난 뒤 — 이번에 저장한 주소·허용을 새 기준으로(바꾼 값만 검사하는 규칙, 넣을 주소 줄의 안내, 접속 코드 경고 — 이제 '지금'의 일).
+ *  저장된 값은 보낸 폼(sent — main.js가 PUT 본문으로 보낸 설정, 이 카드 몫은 collect()와 같은 꼴)이다: 지금 칸을 다시 읽으면 저장하는 동안 고친
+ *  주소(미적용으로 남는다)가 기준이 되어 다음 [설정 적용]이 모양 검사 없이 보냈다(7단계 최종 검토 — 'bad host!'가 저장됐다). 없으면(옛 호출) 지금 칸. */
+export function onSaved(result, sent) {
   if (!result || !result.ok) return;
-  for (const h of HOSTS) savedHosts[h.key] = document.getElementById(h.id).value.trim();
-  savedAllow = document.getElementById("mon-allow-remote").checked;
+  const form = sent || collect();
+  for (const h of HOSTS) if (form[h.key] !== undefined) savedHosts[h.key] = String(form[h.key]).trim();
+  if (typeof form.ALLOW_REMOTE === "boolean") savedAllow = form.ALLOW_REMOTE;
   renderHostReason();
   renderAddresses();
   renderToken();

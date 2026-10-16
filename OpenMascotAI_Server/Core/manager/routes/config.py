@@ -5,7 +5,8 @@
 # 참조 음성 탭·SQL 탭 RAG 진단 버튼. 검증·저장 규칙은 config_service·db_service, 라우트는 배선과 응답 형태만.
 # 숫자 설정은 숫자로 못 읽거나 범위 밖이면 400(사유는 ui_fields 템플릿), 저장값을 그대로 다시 보낸 경우는 경고만(보고서 U7).
 # 다른 기기 접속(보안 S2 2단계): GET이 ALLOW_REMOTE(메인·음성 파일 서버 바인드 중 하나라도 다른 기기를 받는가)와 접속 토큰의
-# 설정 여부·끝 4자를 싣고, PUT의 ALLOW_REMOTE는 바뀐 경우에만 두 바인드를 함께 0.0.0.0/127.0.0.1로 바꾼다. 토큰은
+# 설정 여부·끝 4자를 싣고, PUT의 ALLOW_REMOTE는 바뀐 경우에만 두 바인드를 함께 0.0.0.0/127.0.0.1로 바꾼다. 바꾼 바인드 주소가 IP·컴퓨터
+# 이름 모양이 아니면 400(웹 '받을 주소' 칸과 같은 규칙 — config_service.validate_hosts, 7단계 최종 검토). 토큰은
 # PUT/DELETE /api/access-token으로만 쓴다(재시작 없음 — 메인 서버가 요청마다 secrets.json을 본다) — PUT /api/config에 토큰 값
 # (SERVER_ACCESS_TOKEN)이 오면 400으로 거부한다. 웹 화면은 W3 몫.
 # 재시작이 필요 없는 설정(보고서 F17): PUT은 저장 전후 스냅샷을 config_service.restart_plan으로 비교해 바뀐 키가 전부 관리
@@ -98,7 +99,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         """설정을 검증·머지·적용·DB 저장하고, 재시작이 필요한 키가 바뀌었고 메인 서버가 떠 있으면 백그라운드로 재시작한다.
 
         순서: 참조 음성 검증(400) → API_KEY_* 제거·API 키 칸 꺼내기(모양 400) → 접속 토큰 값 거부(400)·마스킹 필드·GET의 읽기 전용 값
-        (LAN_ADDRESSES·defaults·defaults_ignore) 제거 → 다른 기기 접속 허용 반영(400)
+        (LAN_ADDRESSES·defaults·defaults_ignore) 제거 → 다른 기기 접속 허용 반영(400) → 바꾼 받을 주소의 모양(400 — 웹 '받을 주소' 칸과 같은 규칙)
         → 숫자 설정 검증(400) → 현 스냅샷 위 얕은 머지 → API base_url 검사·정규화
         → API 모드 검증(400) → API 키 저장(secrets) → server_config._apply → 재시작 계획 → db_service.save_command → 재시작 또는 status 재발행.
         거부(400)는 전역·DB를 건드리지 않는다. 응답 restarted는 재시작을 "예약"했다는 뜻이며 완료를 기다리지 않는다.
@@ -158,6 +159,11 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         remote_problem = config_service.apply_allow_remote(data, merged)
         if remote_problem:
             return JSONResponse(status_code=400, content=ui_msgs([remote_problem]))
+        # 받을 주소(바인드) — 바꾼 값이 IP·컴퓨터 이름 모양이 아니면 거부(전역·DB 불변, 7단계 최종 검토 — 웹만 보던 규칙이라 모양이 틀린 주소가
+        # 저장되면 다음 기동에서 서버가 뜨지 못했다). 토글이 채운 주소도 이 검사를 지난다
+        host_errors = config_service.validate_hosts(data, merged)
+        if host_errors:
+            return JSONResponse(status_code=400, content=ui_msgs(host_errors))
         # 숫자 설정 — 바뀐 값의 형·범위 문제는 거부(전역·DB 불변), 저장돼 있던 값을 그대로 보낸 경우는 경고만(보고서 U7)
         num_errors, num_warnings = config_service.validate_numbers(data, merged)
         if num_errors:

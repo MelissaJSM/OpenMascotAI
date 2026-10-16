@@ -231,8 +231,9 @@ export function speedProblems() {
   return [{ message: t("{0}: {1}", t(SPEED.label), problem), reveal: () => revealField(input) }];
 }
 
-/** 저장이 끝난 뒤 — 지금 값을 새 저장값으로(바꾸지 않은 저장값은 막지 않는 규칙의 기준). */
-export function markSpeedSaved() {
-  savedSpeed = collectSpeed();
+/** 저장이 끝난 뒤 — 보낸 값(value — ttsfilter.js onSaved가 넘기는 보낸 폼의 TTS_SPEED)을 새 저장값으로(바꾸지 않은 저장값은 막지 않는 규칙의
+ *  기준). 지금 칸을 다시 읽지 않는다 — 저장하는 동안 고친 값은 저장값이 아니다(7단계 최종 검토). 숫자가 아니면(옛 호출) 지금 칸의 값. */
+export function markSpeedSaved(value) {
+  savedSpeed = typeof value === "number" && Number.isFinite(value) ? value : collectSpeed();
   renderSpeedReason();
 }

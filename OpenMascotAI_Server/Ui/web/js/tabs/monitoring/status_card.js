@@ -26,6 +26,7 @@
 // 그리기만 한다 — 버튼 배선·서버 호출·준비 점검은 tabs/monitoring.js. 문구는 고정 목록뿐이고 textContent로 넣는다.
 // '서버가 켜져 있는가'(주 버튼 active — 켜는 중 launching·깨끗한 정지 cleanStop)는 공용 service_state.js의 판정이다 — 캐릭터 탭 [컨셉 만들기]의
 // 막힘(serverBusy)과 같은 규칙이고, 홈은 거기서 메인 없이 남은 보조 서버만 세지 않는다(helpers: false — 그 상태의 홈은 예전처럼 꺼짐).
+// [다시 시작]이 보이는가도 공용 판정(restartShown)이다 — [설정 적용] 풍선(main.js)이 이 버튼을 가리킬지 같은 판정으로 정한다.
 // EN: Home status card — one headline with a coloured dot, the primary start/stop/retry button, restart while running and the
 //     plain-word parts row (chat model, voice, speech recognition, character apps). Rendering only; monitoring.js wires actions.
 //     "Starting" begins before the main process exists (launching, stop stays available); a failed start or a crash is keyed on
@@ -36,7 +37,7 @@
 //     shared rule in service_state.js, the same one the character tab's [Create concept] gate uses (Home leaves out helper servers
 //     that outlive the main process, as before).
 // ──────────────────────────────────────────────────────────────────────────────
-import { cleanStop, launching, partState, plainState, serverBusy } from "../../service_state.js";
+import { cleanStop, launching, partState, plainState, restartShown, serverBusy } from "../../service_state.js";
 import { fillMore, moreHtml } from "../../details.js";
 import { goLabel } from "../../goto.js";
 import { t, tMsg } from "../../i18n.js";
@@ -185,7 +186,8 @@ function failedText(s) {
   return s.running ? t("서버를 켜지 못했습니다") : t("서버를 켜지 못했습니다 — [다시 시도]를 눌러 보세요");
 }
 
-/** 주 버튼(시작·중지·다시 시도·다시 시작하는 중…)과 [다시 시작](켜져 있고 서버가 응답할 때만 — 예전 버튼 사양 표와 같은 조건).
+/** 주 버튼(시작·중지·다시 시도·다시 시작하는 중…)과 [다시 시작](켜져 있고 서버가 응답할 때만 — 예전 버튼 사양 표와 같은 조건,
+ *  공용 service_state.restartShown: [설정 적용] 풍선이 이 버튼을 가리킬지도 같은 판정이다).
  *  켜는 중(메인이 뜨기 전 포함)은 [중지]이고 잠그지 않는다. 잠그는 것은 다시 시작하는 동안과 오류 정리 중(켜지 못함·멈춤인데 메인이
  *  아직 살아 있다 — 감독자가 곧 모두 내린다. 그때 [중지]를 누르면 사용자 정지가 되어 진단까지 지운다 — 정리가 시작된 뒤 15초까지만,
  *  cleanupLocked)뿐이고, 그때 [다시 시작]도 숨긴다. 잠기거나 숨는 버튼이 포커스를 들고 있으면(키보드로 [다시 시작]·[중지]를 누른 뒤)
@@ -202,8 +204,7 @@ function renderButtons(s, kind) {
   else if (on) label = t("중지");
   else label = kind === "failed" ? t("다시 시도") : t("시작");
   const lock = restarting || cleanup;
-  const hideRestart = !(s.running && !restarting && kind !== "failed" &&
-    (s.overall === "running(process)" || s.overall === "running(ready)"));
+  const hideRestart = !restartShown(s);     // 켜지 못함·멈춤(kind "failed")이면 숨는다 — 메인이 살아 있으면 그 표시는 error_hint다
   if ((lock && document.activeElement === main) || (hideRestart && document.activeElement === restart)) focusCard();
   setText(main, label);
   main.disabled = lock;

@@ -164,7 +164,8 @@ export function validateConfig() {
   return remote.validate();
 }
 
-/** 저장 결과 — 저장한 바인드 주소를 다른 기기 접속 카드의 새 기준으로 삼는다(바꾼 값만 검사하는 규칙). */
-export function onSaved(result) {
-  remote.onSaved(result);
+/** 저장 결과 — 저장한 바인드 주소·허용을 다른 기기 접속 카드의 새 기준으로 삼는다(바꾼 값만 검사하는 규칙). 저장된 값은 보낸 폼(sent —
+ *  main.js가 PUT 본문으로 보낸 설정)이다 — 저장하는 동안 고친 칸은 미적용으로 남고 검사도 받는다(7단계 최종 검토). */
+export function onSaved(result, sent) {
+  remote.onSaved(result, sent);
 }

@@ -444,11 +444,12 @@ export function applyConfig(data) {
   renderStatusLine();
 }
 
-/** 모듈 계약 — 설정 저장 결과(main.js가 저장이 끝날 때마다 부른다 — 실패는 ok:false). 저장에 성공했으면 지금 폼의 켜짐/꺼짐이 저장된 값이다 —
- *  상태 줄의 '사용 안 함' 판정을 맞춘다(홈 부품 줄은 같은 일을 GET /api/config로 다시 읽어 한다). 실패한 저장은 저장값을 바꾸지 않는다. */
-export function onSaved(result) {
+/** 모듈 계약 — 설정 저장 결과(main.js가 저장이 끝날 때마다 부른다 — 실패는 ok:false). 저장에 성공했으면 보낸 폼(sent — main.js가 PUT 본문으로
+ *  보낸 설정)의 켜짐/꺼짐이 저장된 값이다 — 상태 줄의 '사용 안 함' 판정을 맞춘다(홈 부품 줄은 같은 일을 GET /api/config로 다시 읽어 한다). 저장하는
+ *  동안 바꾼 라디오(미적용으로 남는다)는 저장값이 아니다(7단계 최종 검토). 보낸 폼이 없으면(옛 호출) 지금 폼. 실패한 저장은 저장값을 바꾸지 않는다. */
+export function onSaved(result, sent) {
   if (!result || !result.ok) return;
-  savedAsrOn = getRadio("asr-enable");
+  savedAsrOn = truthy((sent || collectConfig()).ASR_ENABLED);
   renderStatusLine();
 }
 

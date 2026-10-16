@@ -3926,6 +3926,16 @@
       "ctx": ""
     },
     {
+      "ko": "받을 주소 '{0}'은(는) IP 주소나 컴퓨터 이름이 아닙니다 — '고급 설정 보기'를 켜고 기기 연결 탭의 '받을 주소' 카드에서 고치세요",
+      "en": "The listening address '{0}' is not an IP address or computer name - turn on 'Show advanced' and fix it in the 'Listening addresses' card on the Devices tab",
+      "ctx": ""
+    },
+    {
+      "ko": "받을 주소가 비어 있습니다 — '고급 설정 보기'를 켜고 기기 연결 탭의 '받을 주소' 카드에서 IP 주소나 컴퓨터 이름을 넣으세요",
+      "en": "A listening address is empty - turn on 'Show advanced' and enter an IP address or computer name in the 'Listening addresses' card on the Devices tab",
+      "ctx": ""
+    },
+    {
       "ko": "받을 주소를 이 주소로 정해 두었습니다 — 바꾸려면 '고급 설정 보기'를 켜고 '받을 주소' 카드에서 고치세요",
       "en": "The server is set to listen on this address only - to change it, turn on 'Show advanced' and edit the 'Listening addresses' card",
       "ctx": ""
@@ -4141,6 +4151,11 @@
       "ctx": ""
     },
     {
+      "ko": "불러오지 못한 탭은 페이지를 새로 읽어야 다시 불러올 수 있습니다.",
+      "en": "A tab that didn't load can only be loaded again by reloading the page.",
+      "ctx": ""
+    },
+    {
       "ko": "비NVIDIA GPU 포함",
       "en": "Includes a non-NVIDIA GPU",
       "ctx": ""
@@ -4218,6 +4233,11 @@
     {
       "ko": "사건",
       "en": "Events",
+      "ctx": ""
+    },
+    {
+      "ko": "사라진 것은 되돌릴 수 없습니다.",
+      "en": "What is lost can't be brought back.",
       "ctx": ""
     },
     {
@@ -4593,6 +4613,11 @@
     {
       "ko": "새로 만들기",
       "en": "Create new",
+      "ctx": ""
+    },
+    {
+      "ko": "새로 읽기",
+      "en": "Reload",
       "ctx": ""
     },
     {
@@ -5051,6 +5076,11 @@
       "ctx": ""
     },
     {
+      "ko": "설정을 저장하는 중입니다 — 저장이 끝난 뒤 [다시 시도]를 누르세요",
+      "en": "The settings are being saved - click [Try again] once saving is done",
+      "ctx": ""
+    },
+    {
       "ko": "설정을 저장하지 못했습니다 — 화면의 설정을 읽지 못했습니다. 페이지를 새로 읽은 뒤 다시 누르세요",
       "en": "Couldn't save the settings - the settings on the screen couldn't be read. Reload the page, then try again",
       "ctx": ""
@@ -5096,13 +5126,13 @@
       "ctx": ""
     },
     {
-      "ko": "설정을 적용하지 않았습니다 — '{0}' 칸은 외부 서비스 화면에 있습니다. 이 탭 맨 위에서 [외부 서비스 (API)]를 누르고 '고급 설정 보기'를 켜면 보입니다 — 고친 뒤에는 [이 컴퓨터 (그래픽카드)]로 돌아오세요",
-      "en": "Settings were not applied - the '{0}' field is on the external service view. Click [External service (API)] at the top of this tab and turn on 'Show advanced' to see it - after fixing it, go back with [This computer (graphics card)]",
+      "ko": "설정을 적용하지 않았습니다 — '{0}' 칸은 외부 서비스 화면에 있습니다. 이 탭 맨 위에서 [외부 서비스 (API)]를 누르고 '고급 설정 보기'를 켜면 보입니다. 고친 뒤에는 [이 컴퓨터 (그래픽카드)]로 돌아오세요",
+      "en": "Settings were not applied - the '{0}' field is on the external service view. Click [External service (API)] at the top of this tab and turn on 'Show advanced' to see it. After fixing it, go back with [This computer (graphics card)]",
       "ctx": ""
     },
     {
-      "ko": "설정을 적용하지 않았습니다 — '{0}' 칸은 이 컴퓨터 화면에 있습니다. 이 탭 맨 위에서 [이 컴퓨터 (그래픽카드)]를 누르고 '고급 설정 보기'를 켜면 보입니다 — 고친 뒤에는 [외부 서비스 (API)]로 돌아오세요",
-      "en": "Settings were not applied - the '{0}' field is on the view for this computer. Click [This computer (graphics card)] at the top of this tab and turn on 'Show advanced' to see it - after fixing it, go back with [External service (API)]",
+      "ko": "설정을 적용하지 않았습니다 — '{0}' 칸은 이 컴퓨터 화면에 있습니다. 이 탭 맨 위에서 [이 컴퓨터 (그래픽카드)]를 누르고 '고급 설정 보기'를 켜면 보입니다. 고친 뒤에는 [외부 서비스 (API)]로 돌아오세요",
+      "en": "Settings were not applied - the '{0}' field is on the view for this computer. Click [This computer (graphics card)] at the top of this tab and turn on 'Show advanced' to see it. After fixing it, go back with [External service (API)]",
       "ctx": ""
     },
     {
@@ -8053,6 +8083,11 @@
     {
       "ko": "페이지를 새로 읽으므로 저장하지 않은 입력({0})도 사라집니다.",
       "en": "The page reloads, so unsaved input ({0}) is lost too.",
+      "ctx": ""
+    },
+    {
+      "ko": "페이지를 새로 읽을까요?",
+      "en": "Reload the page?",
       "ctx": ""
     },
     {

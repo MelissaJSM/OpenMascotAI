@@ -138,6 +138,40 @@ def test_allow_remote_must_be_a_bool(tmp_path, monkeypatch, local_bind, bad):
     assert server_config.LLM.LOCATION != "C:/should-not-save"
 
 
+# ── 받을 주소 모양(7단계 최종 검토) — 웹 '받을 주소' 칸과 같은 규칙으로 서버도 바꾼 값을 거부한다(웹 검사를 비켜 간 값이 저장되면 다음 기동에서
+# 서버가 뜨지 못했다). 거부면 다른 설정도 저장하지 않는다 ──────────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize("body", [
+    {"MAIN_SERVER_HOST": "bad host!"},
+    {"AUDIO_SERVER_HOST": "1.2.3"},
+    {"MAIN_SERVER_HOST": ""},
+    {"ALLOW_REMOTE": True, "MAIN_SERVER_HOST": "bad host!"},      # 같은 요청에서 바꾼 주소가 토글보다 이긴다 — 그 값도 본다
+    {"MAIN_SERVER_HOST": 3545},
+])
+def test_config_put_rejects_a_malformed_bind_address_and_saves_nothing(tmp_path, monkeypatch, local_bind, body):
+    from Core.manager import db_service
+    saves = []
+    monkeypatch.setattr(db_service, "save_command", lambda: saves.append(1) or True)
+    c = make_client(tmp_path, monkeypatch)
+    r = c.put("/api/config", json={**body, "LOCATION": "C:/should-not-save"})
+    assert r.status_code == 400
+    detail = r.json()
+    assert detail["detail_i18n"] and "받을 주소" in detail["detail"] and "기기 연결 탭의 '받을 주소' 카드" in detail["detail"]
+    assert "메인 서버" not in detail["detail"] and "MAIN_SERVER_HOST" not in detail["detail"]
+    assert server_config.PORTS.MAIN_SERVER_HOST == "127.0.0.1" and server_config.PORTS.AUDIO_SERVER_HOST == "127.0.0.1"
+    assert server_config.LLM.LOCATION != "C:/should-not-save" and saves == []
+
+
+def test_config_put_keeps_an_unchanged_stored_bind_address_and_trims_a_new_one(tmp_path, monkeypatch):
+    """저장돼 있던 값을 그대로 다시 보낸 주소는 막지 않는다(웹 규칙과 같다 — 무관한 설정 저장까지 막지 않게). 바꾼 주소는 앞뒤 빈칸을 떼고 저장한다."""
+    monkeypatch.setattr(server_config.PORTS, "MAIN_SERVER_HOST", "bad stored!")
+    monkeypatch.setattr(server_config.PORTS, "AUDIO_SERVER_HOST", "0.0.0.0")
+    c = make_client(tmp_path, monkeypatch)
+    r = c.put("/api/config", json={"MAIN_SERVER_HOST": "bad stored!", "AUDIO_SERVER_HOST": " 192.168.0.10 ", "LOCATION": "C:/m"})
+    assert r.status_code == 200
+    assert server_config.PORTS.MAIN_SERVER_HOST == "bad stored!" and server_config.PORTS.AUDIO_SERVER_HOST == "192.168.0.10"
+    assert server_config.LLM.LOCATION == "C:/m"
+
+
 # ── 관리 패널 자신의 메인 서버 조회 — 바인드가 LAN 주소면 루프백이 아니라서 토큰을 실어야 401에 막히지 않는다 ──────
 
 class _Resp:
