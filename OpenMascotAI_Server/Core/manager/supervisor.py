@@ -19,8 +19,9 @@
 # 비교한다(보고서 F17, 검토 S8 #5). 이번 기동의 비밀값(보조 서버 키·메인 llama-server 키)은 child_secret_values로 준다.
 # 데이터 되돌리기(routes/db.py POST /api/db/import)는 run_while_idle로 돈다 — 자식 프로세스가 하나도 없을 때만, 수명 잠금을 쥔 채.
 # 수명 잠금을 누가 쥐고 있는지는 lifecycle_busy로 알린다 — 컨셉 만들기(concept_gen.generate 로컬 모드)가 다시 시작의 틈을 막는 데 쓴다.
-# 다시 시작은 멈추는 동안·쉬는 동안에도 overall "restarting"을 그대로 두고(정지 끝의 "stopped"를 내지 않는다), 새 기동의 첫 부품 램프가 나갈 때
-# 함께 내린다 — 예전에는 그 틈에 홈이 0.4초쯤 '서버가 꺼져 있습니다'로, 캐릭터 탭이 '서버가 꺼져 있다'로 깜빡였다(관리 패널 홈 최종 검토).
+# 다시 시작은 멈추는 동안·쉬는 동안에도 overall "restarting"을 그대로 두고(정지 끝의 "stopped"를 내지 않는다), 새 기동에서 웹이 '켜는 중'으로
+# 보는 첫 램프(부품 booting·메인 직전 running(process))가 나갈 때 함께 내린다 — 예전에는 그 틈에 홈이 0.4초쯤 '서버가 꺼져 있습니다'로, 캐릭터
+# 탭이 '서버가 꺼져 있다'로 깜빡였다(관리 패널 홈 최종 검토). 쉼·기동이 예외·취소로 끊겨도 "stopped"로 내린다(8단계 검토).
 # EN: Supervisor core — owns the four ManagedProcess wrappers (main/llm/tts/asr), the status snapshot
 #     published on the event bus, start/stop/restart serialized by one asyncio.Lock, exit watchers with
 #     generation/attempt guards, and error teardown. Created in app.create_app; driven by routes/system.py.
@@ -29,7 +30,8 @@
 #     Remembers the settings snapshot each launch used (for restart decisions) and this launch's secrets.
 #     run_while_idle runs a blocking job (the DB restore) under the lifecycle lock, only while no child is alive;
 #     lifecycle_busy tells whether that lock is held (local concept generation stays out of the restart gap).
-#     A restart keeps overall "restarting" through the stop and the pause and leaves it with the first part lamp of the new start.
+#     A restart keeps overall "restarting" through the stop and the pause and leaves it with the first "starting" lamp of the
+#     new start (a part booting, or the main's running(process)); a failed or cancelled pause/start still lowers it to stopped.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import copy
@@ -156,6 +158,9 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         # 실패가 다시 나도 웹이 '닫은 그 진단'과 '새로 난 진단'을 가른다.
         self._diagnosis: dict | None = None
         self._diagnosis_seq = 0
+        # 다시 시작의 기동 중 — "restarting"을 웹이 '켜는 중'으로 보는 첫 램프(부품 booting — _set_service)와 함께 내릴 차례다. _start_locked가
+        # 세우고, overall이 "restarting" 밖으로 바뀌면(메인 직전 running(process)·오류·정지) 함께 내려간다(_set_overall_quiet)
+        self._restart_lamp_pending = False
         # API 모드(스펙 2026-09-10) — llama-server 없이 외부 API 도달성으로 llm 램프를 정한다.
         self._llm_api_hint = ""          # 램프가 error일 때의 사유(키 미설정·거부·연결 실패)
         self._api_probe_tick = 0         # 60틱마다 1회 GET /models
@@ -197,7 +202,10 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
     # 틱 끝에서 달라졌을 때만 한 번 발행한다. 폴링 외 경로(_on_finished, stop 등)는
     # 즉시 발행하는 아래 공개 setter를 그대로 쓴다.
     def _set_overall_quiet(self, s: str):
-        """전체 상태만 바꾼다(발행 없음). 실제로 달라질 때만 상태 변경 로그를 남긴다."""
+        """전체 상태만 바꾼다(발행 없음). 실제로 달라질 때만 상태 변경 로그를 남긴다. "restarting" 밖의 값이면 다시 시작의 기동이 내릴
+        차례(_restart_lamp_pending)도 끝난다 — 이미 내려갔다."""
+        if s != "restarting":
+            self._restart_lamp_pending = False
         if s != self._overall:
             logger.info(f"상태 변경: {self._overall} -> {s}")
             self._overall = s
@@ -218,8 +226,12 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         self._publish()
 
     def _set_service(self, name: str, s: str):
-        """서비스 램프 하나를 바꾸고 즉시 발행한다."""
+        """서비스 램프 하나를 바꾸고 즉시 발행한다. 다시 시작의 기동 중이면(_restart_lamp_pending — _start_locked) 웹 launching()이 '켜는 중'으로
+        보는 첫 램프(booting)와 같은 프레임에서 "restarting"을 내린다 — 그 앞의 다른 램프(키 없는 API 모드의 대화 모델 error, 끈 목소리의
+        disabled)는 아직 "restarting"과 함께 나간다(예전에는 그 프레임에서 '서버가 꺼져 있습니다'+[시작]으로 깜빡였다 — 8단계 검토)."""
         self._set_service_quiet(name, s)
+        if s == "booting" and self._restart_lamp_pending and self._overall == "restarting":
+            self._set_overall_quiet("stopped")
         self._publish()
 
     def _mark_error_hint(self):
@@ -292,11 +304,12 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         env_asr = dict(env)
         pyexe = self._pick_python_exe()
 
-        # 다시 시작이면 여기까지 "restarting"이다(_restart_locked — 멈추는 동안·쉬는 동안 홈이 '꺼져 있습니다'로 깜빡이지 않게). 첫 부품
-        # 램프(켜는 중·오류)가 나갈 때 함께 나가도록 조용히 내린다 — 그 프레임부터는 처음 켤 때와 같은 '켜는 중'(웹 service_state.launching)이라
-        # 대화 모델을 불러오는 동안에도 홈의 [중지]를 누를 수 있다
-        if self._overall == "restarting":
-            self._set_overall_quiet("stopped")
+        # 다시 시작이면 여기까지 "restarting"이다(_restart_locked — 멈추는 동안·쉬는 동안 홈이 '꺼져 있습니다'로 깜빡이지 않게). 웹
+        # launching()이 '켜는 중'으로 보는 첫 램프 — 부품의 booting(_set_service)이나 메인 직전의 running(process)(_start_main) — 가 나가는
+        # 프레임에서 함께 내린다: 그 프레임부터는 처음 켤 때와 같은 '켜는 중'(웹 service_state.launching)이라 대화 모델을 불러오는 동안에도
+        # 홈의 [중지]를 누를 수 있다. 그 앞에 나가는 램프(키 없는 API 모드의 대화 모델 error 등)는 아직 "restarting"과 함께다 — 예전에는 여기서
+        # 내려 그 프레임에서 홈이 '서버가 꺼져 있습니다'+[시작]으로 깜빡였다(8단계 검토)
+        self._restart_lamp_pending = self._overall == "restarting"
 
         # 3~5. 서비스별 기동 — 하나라도 실패하면 그 안에서 정리까지 끝내고 중단한다.
         if server_config.is_api_mode():
@@ -702,17 +715,20 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
 
         restart()(설정 적용·패널 버튼)와 메인의 /restart 요청(_restart_on_request)이 같은 경로를 쓴다.
         /restart 요청 경로는 예약 때 이미 restarting을 발행했으므로(_schedule_restart_request) 같은 값을 두 번 내지 않는다.
-        정지·쉼 동안에도 "restarting"을 그대로 둔다(keep_restarting) — 기동의 첫 부품 램프가 내린다(_start_locked). 기동이 상태를 바꾸지
-        못하고 끝나면(이미 떠 있는 메인 등) "stopped"로 내린다 — "restarting"에 멈춰 있으면 홈의 버튼이 잠긴 채 남는다.
+        정지·쉼 동안에도 "restarting"을 그대로 둔다(keep_restarting) — 기동의 첫 '켜는 중' 램프가 내린다(_start_locked). 기동이 상태를
+        바꾸지 못하고 끝나거나(이미 떠 있는 메인 등) 쉼·기동이 예외·취소로 끊기면 "stopped"로 내린다 — "restarting"에 멈춰 있으면 홈의 버튼이
+        잠긴 채 남는다(예외·취소는 그대로 올린다).
         """
         logger.info("서버 재시작 요청됨.")
         if self._overall != "restarting":
             self._set_overall("restarting")
         await self._stop_locked(keep_restarting=True)
-        await asyncio.sleep(delay)
-        await self._start_locked()
-        if self._overall == "restarting":
-            self._set_overall("stopped")
+        try:
+            await asyncio.sleep(delay)
+            await self._start_locked()
+        finally:
+            if self._overall == "restarting":
+                self._set_overall("stopped")
 
     async def run_while_idle(self, fn, *args):
         """자식 프로세스가 하나도 떠 있지 않을 때만 블로킹 fn(*args)를 수명 잠금을 쥔 채 스레드에서 돌린다 — 그동안

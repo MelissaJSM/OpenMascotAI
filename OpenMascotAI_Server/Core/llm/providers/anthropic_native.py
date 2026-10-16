@@ -31,7 +31,7 @@ from typing import Iterator, List, Optional, Tuple
 import requests
 
 from Core.llm.providers import presets
-from Core.llm.providers.base import (Capabilities, LlmProvider, LLMUnauthorized, PURPOSE_CHAT, PURPOSE_JARVIS)
+from Core.llm.providers.base import (Capabilities, LlmProvider, LLMUnauthorized, PURPOSE_CHAT, PURPOSE_JARVIS, key_refused)
 from Core.llm.providers.openai_compat import API_MAX_TOKENS, _schema_instruction
 from Core.llm.providers.replay_store import ReplayStore
 from Core.runtime.ui_text import ui_fields, ui_text
@@ -437,10 +437,11 @@ class AnthropicProvider(LlmProvider):
             kw = self._build_kwargs(payload, purpose, cache_history)
             try:
                 return fn(**kw)
+            # 키 거부(401)·모델 권한 없음(403) — 문구는 상태 번호로 가르고 번호는 기록에 남긴다(base.key_refused — SDK 오류의 status_code)
             except anthropic.AuthenticationError as e:
-                raise LLMUnauthorized(ui_text("외부 서비스가 API 키를 받아들이지 않았습니다 — 관리 패널의 대화 모델 탭에서 키를 다시 넣고 [설정 적용]을 누르세요")) from e
+                raise key_refused(getattr(e, "status_code", 401)) from e
             except anthropic.PermissionDeniedError as e:
-                raise LLMUnauthorized(ui_text("API 키에 이 모델을 쓸 권한이 없습니다 — 관리 패널의 대화 모델 탭에서 키와 모델을 확인하세요")) from e
+                raise key_refused(getattr(e, "status_code", 403)) from e
             except anthropic.BadRequestError as e:
                 message = _error_message(e)
                 if self._climb_ladder(message, schema_present, forced):

@@ -117,6 +117,49 @@ def test_start_locked_skips_llm_process_in_api_mode(monkeypatch):
     asyncio.run(go())
 
 
+def test_restart_without_a_key_stays_restarting_until_a_starting_lamp(monkeypatch):
+    """8단계 검토 — 다시 시작의 기동에서 키가 없는 API 모드의 대화 모델 램프(error)는 웹 launching()이 '켜는 중'으로 보지 않는다. 그 프레임에서
+    "restarting"을 내리면 다음 램프까지 홈이 '서버가 꺼져 있습니다'+[시작]으로 깜빡였다 — 그 프레임은 아직 "restarting"이고, 다음 '켜는 중'
+    램프(목소리 booting)와 같은 프레임에서 내린다."""
+    async def go():
+        _api(monkeypatch, key=None)
+        sup = await _sup()
+        monkeypatch.setattr(sup, "_check_and_free_startup_ports", lambda: True)
+        monkeypatch.setattr(sup, "_pick_python_exe", lambda: "python")
+
+        async def fake_tts(env, py):
+            sup._set_service("tts", "booting")
+            return True
+
+        async def fake_asr(env): return True
+        async def fake_main(env, py): return False   # 폴링 시작 전에 멈춘다
+        monkeypatch.setattr(sup, "_start_tts", fake_tts)
+        monkeypatch.setattr(sup, "_start_asr", fake_asr)
+        monkeypatch.setattr(sup, "_start_main", fake_main)
+        frames = []
+        monkeypatch.setattr(sup, "_publish", lambda: frames.append(
+            (sup.snapshot()["overall"], sup.snapshot()["llm"], sup.snapshot()["tts"])))
+        sup._set_overall_quiet("restarting")
+        await sup._start_locked()
+        error = next(i for i, frame in enumerate(frames) if frame[1] == "error")
+        assert all(overall == "restarting" for overall, _llm, _tts in frames[:error + 1]), frames
+        assert frames[error + 1] == ("stopped", "error", "booting"), frames
+        assert sup._restart_lamp_pending is False
+    asyncio.run(go())
+
+
+def test_a_first_start_without_a_key_publishes_the_error_lamp_as_before(monkeypatch):
+    """다시 시작이 아닌 처음 켜기는 예전 그대로 — 키 없는 대화 모델 램프(error)가 바로 나가고 overall은 "stopped"(내릴 "restarting"이 없다)."""
+    async def go():
+        _api(monkeypatch, key=None)
+        sup = await _sup()
+        frames = []
+        monkeypatch.setattr(sup, "_publish", lambda: frames.append((sup.snapshot()["overall"], sup.snapshot()["llm"])))
+        assert await sup._start_llm_api({}) is True
+        assert frames == [("stopped", "error")]
+    asyncio.run(go())
+
+
 def test_startup_ports_skip_llama_port_in_api_mode(monkeypatch):
     async def go():
         _api(monkeypatch)

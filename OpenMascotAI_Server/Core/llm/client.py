@@ -140,12 +140,12 @@ _LOCAL_TIMEOUT = (10, 600)
 
 def _post_checked(payload: dict, stream: bool, cancel=None):
     """POST /chat/completions — 프로바이더가 http_retry면 429/5xx/연결 오류를 최대 2회 재시도하고,
-    401/403은 재시도 없이 LLMUnauthorized. 오류 응답은 예외를 던지기 전에 닫는다(재시도 중 스트리밍
-    소켓이 살아 있지 않도록). cancel이 있으면 백오프 대기 중 취소를 인지해 재시도를 접는다.
+    401/403은 재시도 없이 LLMUnauthorized(외부 서비스는 403이면 권한 문구 — base.key_refused, 상태 번호는 기록에만). 오류 응답은 예외를
+    던지기 전에 닫는다(재시도 중 스트리밍 소켓이 살아 있지 않도록). cancel이 있으면 백오프 대기 중 취소를 인지해 재시도를 접는다.
     프로바이더가 requires_key()인데 Authorization 헤더가 없으면(API 키 미설정) HTTP 없이 LLMUnauthorized.
     타임아웃은 API 모드(http_retry) _API_TIMEOUT, 로컬은 _LOCAL_TIMEOUT(연결·읽기 분리).
     반환값은 raise_for_status를 통과한 Response."""
-    from Core.llm.providers.base import LLMUnauthorized
+    from Core.llm.providers.base import LLMUnauthorized, key_refused
     p = _provider()                      # 한 호출 안에서는 같은 프로바이더만 쓴다(설정 변경 경합 방지)
     headers = p.headers()
     if p.requires_key() and not headers.get("Authorization"):
@@ -169,10 +169,12 @@ def _post_checked(payload: dict, stream: bool, cancel=None):
         code = getattr(resp, "status_code", 200)
         if code in (401, 403):
             _close_response(resp)
-            # 이 글은 캐릭터 앱 말풍선까지 간다(서버 오류 프레임) — 상태 번호는 빼고 할 일을 말한다. 키 거부 번호는 홈 '대화 모델' 이유 줄의
-            # '▸ 자세히'(프로바이더 health "API 키 거부(HTTP …)")에 있다
+            # 이 글은 캐릭터 앱 말풍선까지 간다(서버 오류 프레임) — 상태 번호는 빼고 할 일을 말한다(403은 키는 맞고 모델 권한이 없다 — 권한 문구).
+            # 번호는 서버 기록에(key_refused·아래 줄 — 키는 싣지 않는다), 외부 서비스의 키 거부 번호는 홈 '대화 모델' 이유 줄의 '▸ 자세히'(프로바이더
+            # health "API 키 거부(HTTP …)")에도 있다
             if api_mode:
-                raise LLMUnauthorized(ui_text("외부 서비스가 API 키를 받아들이지 않았습니다 — 관리 패널의 대화 모델 탭에서 키를 다시 넣고 [설정 적용]을 누르세요"))
+                raise key_refused(code)
+            logger.warning(f"[LLM] 대화 엔진이 서버의 내부 키를 거부했습니다 (HTTP {code})")
             raise LLMUnauthorized(ui_text("대화 엔진이 서버의 요청을 받아들이지 않았습니다 — 관리 패널 홈에서 [다시 시작]을 누르세요"))
         if (code == 429 or code >= 500) and i + 1 < attempts:
             _close_response(resp)

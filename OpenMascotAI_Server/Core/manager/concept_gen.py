@@ -183,7 +183,7 @@ async def _run_generation_api(messages: list, bus) -> dict:
         # 시간 초과(Anthropic APITimeoutError → TimeoutError)를 모두 받는다. HTTP 경로는 requests.Timeout(메시지에 요청 주소).
         err = ConceptGenError(ui_text("컨셉을 {0}초 안에 만들지 못했습니다 — 다시 시도해 보세요", COMPLETE_TIMEOUT_S),
                               tech=_api_failure_tech(e))
-    except LLMUnauthorized as e:        # 원문은 우리 문장(상태 번호만 낀다)이라 키가 실릴 수 없다
+    except LLMUnauthorized as e:        # 원문은 우리 고정 문장(providers/base.key_refused — 상태 번호는 서버 기록에만)이라 키가 실릴 수 없다
         err = ConceptGenError(ui_text("외부 서비스의 API 키가 없거나 맞지 않습니다 — 대화 모델 탭에서 키를 넣고 [설정 적용]을 누른 뒤 "
                                       "다시 해 보세요"),
                               tech=exc_text(e))
@@ -214,14 +214,32 @@ _API_FAILURES = {
 _API_FAILURE_OTHER = ui_text("외부 서비스에 요청하지 못했습니다 — 잠시 뒤 다시 시도해 보세요")
 
 
+def _network_errors() -> tuple:
+    """연결 실패로 볼 예외 종류 — requests·내장 ConnectionError, 그리고 이미 불러온 경우에만 httpx.TransportError(Anthropic SDK 아래 전송
+    오류)·anthropic.APIConnectionError(Anthropic 어댑터가 RuntimeError로 감싼 원인 — 시간 초과 APITimeoutError는 그 전에 TimeoutError가
+    된다). 불러오지 않은 패키지의 예외는 생길 수 없으므로 sys.modules에서만 찾는다(실패할 때마다 새로 import하지 않는다)."""
+    import sys
+
+    import requests
+    kinds = [requests.ConnectionError, ConnectionError]
+    httpx = sys.modules.get("httpx")
+    if httpx is not None and isinstance(getattr(httpx, "TransportError", None), type):
+        kinds.append(httpx.TransportError)
+    anthropic = sys.modules.get("anthropic")
+    if anthropic is not None and isinstance(getattr(anthropic, "APIConnectionError", None), type):
+        kinds.append(anthropic.APIConnectionError)
+    return tuple(kinds)
+
+
 def _api_failure_kind(e: BaseException) -> str:
     """API 모드 실패 → "quota"·"model"·"network"·""(그 밖). 상태 번호는 예외나 그 원인(oneshot은 requests.HTTPError에서, Anthropic 어댑터는
-    APIStatusError에서 RuntimeError로 감싼다 — __cause__)의 response.status_code·status_code에서 읽는다."""
-    import requests
+    APIStatusError에서 RuntimeError로 감싼다 — __cause__)의 response.status_code·status_code에서 읽는다. 연결 실패는 _network_errors —
+    Anthropic 어댑터의 연결 실패(RuntimeError ← APIConnectionError)도 예전에는 '그 밖'(잠시 뒤 다시)으로 빠졌다(8단계 검토)."""
+    network = _network_errors()
     for err in (e, e.__cause__):
         if err is None:
             continue
-        if isinstance(err, (requests.ConnectionError, ConnectionError)):
+        if isinstance(err, network):
             return "network"
         status = getattr(getattr(err, "response", None), "status_code", None)
         if not isinstance(status, int):

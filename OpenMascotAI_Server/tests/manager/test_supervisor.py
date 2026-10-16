@@ -2335,4 +2335,55 @@ def test_start_after_a_restart_leaves_restarting_with_the_first_part(monkeypatch
         first = next(i for i, (_overall, llm) in enumerate(frames) if llm == "booting")
         assert first > 0 and all(overall == "restarting" for overall, _llm in frames[:first]), frames
         assert frames[first][0] == "stopped", frames
+        assert sup._restart_lamp_pending is False
+    asyncio.run(run())
+
+
+def test_restart_lowers_restarting_when_the_start_raises_or_the_pause_is_cancelled(monkeypatch):
+    """8단계 검토 — 쉼·기동이 예외나 취소로 끊겨도 "restarting"에 멈춰 있지 않는다(홈의 버튼이 잠긴 채 남지 않게): 끝에서 "stopped"로 내리고
+    예외·취소는 그대로 올린다."""
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        stopped = asyncio.Event()
+
+        async def stop_locked(timeout=2.0, reset_status=True, keep_restarting=False):
+            stopped.set()
+
+        async def start_locked():
+            raise RuntimeError("start failed")
+
+        monkeypatch.setattr(sup, "_stop_locked", stop_locked)
+        monkeypatch.setattr(sup, "_start_locked", start_locked)
+        sup._set_overall("running(process)")
+        with pytest.raises(RuntimeError, match="start failed"):
+            await sup.restart(delay=0)
+        assert sup.snapshot()["overall"] == "stopped" and not sup._lock.locked()
+        # 쉬는 동안 취소돼도(관리 패널 종료 등)
+        sup._set_overall("running(process)")
+        stopped.clear()
+        task = asyncio.create_task(sup.restart(delay=30))
+        await asyncio.wait_for(stopped.wait(), 5)
+        await asyncio.sleep(0.05)                 # 쉼(asyncio.sleep(delay))에 들어간다
+        assert sup.snapshot()["overall"] == "restarting"
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert sup.snapshot()["overall"] == "stopped" and not sup._lock.locked()
+    asyncio.run(run())
+
+
+def test_a_booting_lamp_outside_a_restart_start_keeps_restarting(monkeypatch):
+    """'켜는 중' 램프가 "restarting"을 내리는 것은 다시 시작의 기동 안에서만이다(_start_locked가 세운 _restart_lamp_pending) — 다시 시작을
+    예약한 직후 준비 전 목소리 엔진을 다시 띄우는 램프(_schedule_tts_retry의 booting)가 정지 전에 나가도 "restarting"은 그대로다."""
+    async def run():
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        sup._set_overall("restarting")
+        sup._set_service("tts", "booting")
+        assert sup.snapshot()["overall"] == "restarting"
+        sup._restart_lamp_pending = True             # 다시 시작의 기동 — 첫 '켜는 중' 램프와 함께 내린다
+        sup._set_service("asr", "booting")
+        assert sup.snapshot()["overall"] == "stopped" and sup._restart_lamp_pending is False
+        sup._restart_lamp_pending = True
+        sup._set_overall("running(process)")        # 메인 직전 값으로 바뀌면 내릴 차례도 끝난다
+        assert sup._restart_lamp_pending is False
     asyncio.run(run())

@@ -32,7 +32,7 @@ from typing import Iterator, List, Optional, Tuple
 
 import requests
 
-from Core.llm.providers.base import LLMUnauthorized, PURPOSE_CHAT
+from Core.llm.providers.base import LLMUnauthorized, PURPOSE_CHAT, key_refused
 from Core.llm.providers.openai_compat import (API_MAX_TOKENS, CAPS as CHAT_CAPS, OpenAICompatProvider,
                                              _parse_error, _schema_instruction, _SCHEMA_NAMES)
 from Core.llm.providers.replay_store import ReplayStore
@@ -245,7 +245,8 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
         return body
 
     def _post(self, body: dict, stream: bool, cancel=None, timeout=None):
-        """POST /responses — 401/403은 LLMUnauthorized, 429/5xx·연결 오류는 _RETRY_DELAYS만큼 재시도(취소되면 중단),
+        """POST /responses — 401/403은 LLMUnauthorized(403은 권한 문구 — base.key_refused가 상태 번호를 기록에), 429/5xx·연결 오류는
+        _RETRY_DELAYS만큼 재시도(취소되면 중단),
         그 외 4xx는 본문을 캐시한 뒤 HTTPError 전파(_parse_error가 읽는다).
         timeout(초)이 주어지면 _TIMEOUT 대신 requests 타임아웃으로 쓰고, 읽기 시간 초과는 재시도하지 않는다
         (1회성 긴 생성 — 서버측에서 이미 끝난 요청의 재전송·중복 과금 방지)."""
@@ -266,7 +267,7 @@ class OpenAIResponsesProvider(OpenAICompatProvider):
             code = getattr(resp, "status_code", 200)
             if code in (401, 403):
                 resp.close()
-                raise LLMUnauthorized(ui_text("외부 서비스가 API 키를 받아들이지 않았습니다 — 관리 패널의 대화 모델 탭에서 키를 다시 넣고 [설정 적용]을 누르세요"))
+                raise key_refused(code)
             if (code == 429 or code >= 500) and i < len(_RETRY_DELAYS):
                 try:
                     resp.content            # 오류 본문 캐시(취소 시 그대로 올린다)

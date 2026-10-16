@@ -736,3 +736,34 @@ def test_generate_api_mode_failures_say_what_to_do(api_mode_cfg, monkeypatch, ma
     with pytest.raises(concept_gen.ConceptGenError, match=expected) as ei:
         asyncio.run(concept_gen.generate({}, _Sup(alive=False), _Bus()))
     assert ei.value.tech and "HTTP" not in str(ei.value)
+
+
+def _wrapped(cause, text):
+    """어댑터가 감싸는 꼴 — cause를 원인으로 단 RuntimeError(text)."""
+    try:
+        raise cause
+    except Exception as e:      # noqa: BLE001 — 원인을 달기만 한다
+        try:
+            raise RuntimeError(text) from e
+        except RuntimeError as wrapped:
+            return wrapped
+
+
+def test_generate_api_mode_connection_failures_through_the_anthropic_sdk_say_check_the_internet(api_mode_cfg, monkeypatch):
+    """8단계 검토 — Anthropic 어댑터의 연결 실패(RuntimeError ← anthropic.APIConnectionError)와 httpx 전송 오류(httpx.TransportError)도
+    '연결 실패'(인터넷 확인)다 — 예전에는 requests·내장 ConnectionError만 보아 '그 밖'(잠시 뒤 다시)으로 빠졌다."""
+    anthropic = pytest.importorskip("anthropic")
+    httpx = pytest.importorskip("httpx")
+    from Core.llm.providers import oneshot
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    for exc in (_wrapped(anthropic.APIConnectionError(request=request), "Anthropic 연결 실패: x"),
+                _wrapped(httpx.ConnectError("refused", request=request), "x"),
+                httpx.ReadError("reset", request=request)):
+        def boom(*args, **kwargs):
+            raise exc
+
+        monkeypatch.setattr(oneshot, "complete_once", boom)
+        with pytest.raises(concept_gen.ConceptGenError, match="인터넷 연결을 확인한 뒤") as ei:
+            asyncio.run(concept_gen.generate({}, _Sup(alive=False), _Bus()))
+        assert ei.value.tech, exc
+    assert concept_gen._api_failure_kind(_wrapped(ValueError("x"), "y")) == ""      # 연결과 무관한 원인은 '그 밖' 그대로

@@ -18,7 +18,7 @@ import requests
 
 import Core.runtime.server_config as server_config
 from Core.llm.providers import registry
-from Core.llm.providers.base import LLMSwitchTransport, LLMUnauthorized, PURPOSE_CONCEPT
+from Core.llm.providers.base import LLMSwitchTransport, LLMUnauthorized, PURPOSE_CONCEPT, key_refused
 from Core.runtime.ui_text import ui_text
 
 RETRY_MAX = 3            # llm_handler._PROVIDER_RETRY_MAX와 같은 값(import 금지라 별도 상수)
@@ -41,13 +41,13 @@ def _content(data: dict) -> str:
 
 def _post(p, payload: dict, headers: dict, timeout) -> dict:
     """HTTP 경로(own_transport가 아닌 프로바이더)로 chat/completions 1회 POST. 내부 표식 _purpose는 와이어에서 뺀다.
-    401/403 → LLMUnauthorized, 그 외 비2xx → requests.HTTPError(호출자가 retry_payload 사다리로 잇는다),
-    JSON이 아닌 응답 → RuntimeError."""
+    401/403 → LLMUnauthorized(403은 권한 문구 — base.key_refused가 상태 번호를 기록에 남긴다), 그 외 비2xx → requests.HTTPError(호출자가
+    retry_payload 사다리로 잇는다), JSON이 아닌 응답 → RuntimeError."""
     body = {k: v for k, v in payload.items() if k != "_purpose"}
     resp = requests.post(p.chat_url(), json=body, headers=headers, timeout=timeout)
     code = getattr(resp, "status_code", 200)
     if code in (401, 403):
-        raise LLMUnauthorized(ui_text("외부 서비스가 API 키를 받아들이지 않았습니다 — 관리 패널의 대화 모델 탭에서 키를 다시 넣고 [설정 적용]을 누르세요"))
+        raise key_refused(code)
     resp.raise_for_status()
     try:
         return resp.json()

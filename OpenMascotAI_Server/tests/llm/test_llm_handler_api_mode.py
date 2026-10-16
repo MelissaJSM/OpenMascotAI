@@ -1,5 +1,6 @@
 """프로바이더 시임(스펙 §4) — 로컬 모드 페이로드 골든·purpose 전달·락 분기·_post_checked 게이트웨이·API 모드 통합(변환·재시도·SSE 종료)."""
 import contextlib
+import logging
 import threading
 
 import pytest
@@ -445,19 +446,58 @@ def test_post_checked_timeout_by_mode(monkeypatch):
     assert calls[0]["timeout"] == (10, 60)
 
 
+class _LogLines(logging.Handler):
+    """로거 하나에 직접 다는 기록 모음 — 'system' 로거는 관리 패널 로그 다리(setup_manager_loggers)가 위로 넘기지 않게 해 caplog가 못 볼 수 있다."""
+    def __init__(self, name):
+        super().__init__(logging.DEBUG)
+        self.lines, self.logger = [], logging.getLogger(name)
+
+    def emit(self, record):
+        self.lines.append(record.getMessage())
+
+    def __enter__(self):
+        self.logger.addHandler(self)
+        return self
+
+    def __exit__(self, *exc):
+        self.logger.removeHandler(self)
+
+
 def test_unauthorized_message_by_mode(monkeypatch):
     _patch_post(monkeypatch, [_FakeResp(401)])
-    with pytest.raises(base.LLMUnauthorized) as excinfo:
+    with _LogLines("server.llm") as local_log, pytest.raises(base.LLMUnauthorized) as excinfo:
         llm_handler._post_checked({"messages": []}, stream=False)
-    # 캐릭터 앱 말풍선까지 가는 글 — 엔진 이름·상태 번호 없이 할 일(계획 8)
+    # 캐릭터 앱 말풍선까지 가는 글 — 엔진 이름·상태 번호 없이 할 일(계획 8). 번호는 서버 기록에만(8단계 검토)
     assert excinfo.value.args[0].i18n == {"tpl": "대화 엔진이 서버의 요청을 받아들이지 않았습니다 — 관리 패널 홈에서 [다시 시작]을 누르세요",
                                           "args": []}
+    assert any("HTTP 401" in line for line in local_log.lines), local_log.lines
     _api_mode(monkeypatch)
-    _patch_post(monkeypatch, [_FakeResp(403)])
-    with pytest.raises(base.LLMUnauthorized) as excinfo:
+    key = "sk-test-SECRETKEY-0123456789"
+    monkeypatch.setattr(secrets, "get_api_key", lambda preset: key)
+    registry.reset()
+    # 401 — 키를 받아들이지 않았다: 키를 다시 넣으라고 한다
+    _patch_post(monkeypatch, [_FakeResp(401)])
+    with _LogLines("system.llm_api") as api_log, pytest.raises(base.LLMUnauthorized) as excinfo:
         llm_handler._post_checked({"messages": []}, stream=False)
     assert excinfo.value.args[0].i18n == {"tpl": "외부 서비스가 API 키를 받아들이지 않았습니다 — 관리 패널의 대화 모델 탭에서 키를 다시 넣고 [설정 적용]을 누르세요", "args": []}
+    # 403 — 키는 맞고 그 모델을 쓸 권한이 없다: 키를 다시 넣으라고 하지 않는다(Anthropic 어댑터와 같은 문구 — 8단계 검토)
+    _patch_post(monkeypatch, [_FakeResp(403)])
+    with api_log, pytest.raises(base.LLMUnauthorized) as excinfo:
+        llm_handler._post_checked({"messages": []}, stream=False)
+    assert excinfo.value.args[0].i18n == {"tpl": "API 키에 이 모델을 쓸 권한이 없습니다 — 관리 패널의 대화 모델 탭에서 키와 모델을 확인하세요", "args": []}
     assert "HTTP" not in str(excinfo.value)
+    # 상태 번호는 기록에 남고(화면 글에서 뺐다) 키는 남지 않는다
+    assert [line for line in api_log.lines if "HTTP 401" in line] and [line for line in api_log.lines if "HTTP 403" in line], api_log.lines
+    assert not [line for line in api_log.lines if key in line or "SECRETKEY" in line]
+
+
+@pytest.mark.parametrize("status, tpl", [(401, base.KEY_REJECTED_TEXT), (403, base.KEY_FORBIDDEN_TEXT)])
+def test_key_refused_texts_by_status(status, tpl):
+    """키 거부 문구 한 곳(providers/base.key_refused) — 401은 키를 다시 넣으라고, 403은 키와 모델(권한)을 확인하라고. 상태 번호는 글에 없다."""
+    with _LogLines("system.llm_api") as log:
+        err = base.key_refused(status)
+    assert isinstance(err, base.LLMUnauthorized) and str(err) == tpl and err.args[0].i18n == {"tpl": tpl, "args": []}
+    assert str(status) not in str(err) and log.lines == [f"외부 서비스가 API 키를 거부했습니다 (HTTP {status})"]
 
 
 # ── 프로바이더 재시도 연쇄(최대 3회)·도구 호출 불가 모델(2026-09-10 gpt-6-astra 실측) ──────────────

@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 from Core.runtime.ui_text import UiText
-from diagnosis_rules import every_diagnosis, produced_codes
+from diagnosis_rules import every_diagnosis, produced_codes, source_codes
 
 SERVER_DIR = Path(__file__).resolve().parents[2]
 REPO_DIR = SERVER_DIR.parent
@@ -108,6 +108,10 @@ def test_the_gate_sees_every_diagnosis_the_server_can_make():
     seen = {d.code for _, d in _diagnoses()}
     assert produced_codes() - seen == set()
     assert len(produced_codes()) >= 30, "진단 이름을 거의 못 읽음 — 정규식·규칙 표 확인"
+    # 표에 넣지 않은 _Rule("…")도 이름을 읽는다 — 이름을 다음 줄에 써도(8단계 검토)
+    sample = '_X = _Rule(\n    "kept_aside",\n    (),\n)\nbuilt = _Rule("inline", ())\nmake(code="factory")\nnot_rule("plain")'
+    assert source_codes(sample) == {"kept_aside", "inline", "factory"}
+    assert {"mtp_failed", "engine_option_rejected", "dll_missing", "port_reserved"} <= produced_codes()
 
 
 # ── 파일 단위(스펙 §6-2) — 화면 문구(ui_str·ui_fields·ui_text 리터럴)를 번역 추출기와 같은 규칙으로 모은다 ──────────
@@ -644,14 +648,24 @@ _OLD_ROW_NAMES = ("llama.cpp (CUDA)를", "llama.cpp (Vulkan)을", "GptSoVits를"
 
 
 def test_download_advice_names_the_rows_as_shown():
-    """서버 문구(화면·로그)가 다운로드 탭에서 받으라고 할 때는 그 탭에 보이는 줄 이름을 쓴다 — 원래 엔진 이름이 아니라."""
-    problems = []
+    """서버 문구(화면·로그)가 다운로드 탭에서 받으라고 할 때는 그 탭에 보이는 줄 이름을 쓴다 — 원래 엔진 이름이 아니라. 따옴표로 짚은 줄
+    이름("'목소리 엔진'을 받으세요")은 다운로드 탭이 실제로 보이는 이름(js/essentials.js ESSENTIAL_NAMES — 필수 파일 줄 이름 표)과 같아야 한다
+    (8단계 검토 — 옛 이름을 막기만 하면 틀린 새 이름은 지나갔다)."""
+    names = set(re.findall(r'^\s+\w+: "([^"]+)", // loc-key$', (WEB_JS / "essentials.js").read_text(encoding="utf-8"), re.M))
+    assert len(names) >= 7, f"필수 파일 줄 이름을 거의 못 읽음 — essentials.js 표 모양 확인: {names}"
+    problems, named = [], 0
     for path in sorted((SERVER_DIR / "Core").rglob("*.py")):
         for line, text in _string_literals(path):
-            if "다운로드 탭" in text:
-                problems += [f"{path.relative_to(SERVER_DIR).as_posix()}:{line}: {old!r} — {text[:70]!r}" for old in _OLD_ROW_NAMES
-                             if old in text]
+            if "다운로드 탭" not in text:
+                continue
+            where = f"{path.relative_to(SERVER_DIR).as_posix()}:{line}"
+            problems += [f"{where}: {old!r} — {text[:70]!r}" for old in _OLD_ROW_NAMES if old in text]
+            for row in re.findall(r"'([^']+)'(?:을|를) 받", text):
+                named += 1
+                if row not in names:
+                    problems.append(f"{where}: 다운로드 탭에 없는 줄 이름 {row!r} — essentials.js 이름 중 하나로({sorted(names)})")
     assert not problems, "\n".join(problems)
+    assert named >= 4, f"따옴표로 짚은 줄 이름을 {named}개밖에 못 찾음 — '…'을 받으세요 모양 확인"
 
 
 

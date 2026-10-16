@@ -8,8 +8,15 @@
 #     SSE parsing; a provider only answers URL/headers/model/payload transform/retry/health. Implemented by
 #     llama_local, openai_compat, openai_responses and anthropic_native; instantiated by registry.active().
 # ──────────────────────────────────────────────────────────────────────────────
+import logging
 from dataclasses import dataclass
 from typing import Optional
+
+from Core.runtime.ui_text import ui_text
+
+# 키 거부 기록 — 'system' 아래 이름이라 두 프로세스 모두 기록에 남는다: 메인 서버는 표준 출력(감독자가 받아 서버 기록으로), 관리 프로세스
+# (컨셉 만들기 — oneshot)는 웹 서버 기록(log_bus의 system 채널)
+logger = logging.getLogger("system.llm_api")
 
 # 요청 용도(purpose) 식별자 — transform_payload가 용도별 max_tokens 상한·스키마 이름·effort를 고르고,
 # 사용량 원장(usage)이 용도별로 집계한다. payload.py의 _prepare_llm_payload가 호출 문맥에 맞춰 넘긴다.
@@ -25,6 +32,20 @@ PURPOSE_CONCEPT = "concept"      # 컨셉 자동 생성(관리 서버 oneshot, �
 
 class LLMUnauthorized(RuntimeError):
     """API 키 거부(401/403) — 재시도하지 않는다. 사용자에게 키 확인을 안내한다."""
+
+
+# 외부 서비스의 키 거부(401)·권한 없음(403) 문구 — 캐릭터 앱 말풍선까지 가는 글이라 상태 번호 없이 할 일을 말한다(계획 8). 403은 키는 맞지만
+# 그 모델을 쓸 권한이 없다는 뜻이라 키를 다시 넣으라고 하지 않는다. 상태 번호는 key_refused가 기록에 남긴다
+KEY_REJECTED_TEXT = ui_text("외부 서비스가 API 키를 받아들이지 않았습니다 — 관리 패널의 대화 모델 탭에서 키를 다시 넣고 [설정 적용]을 누르세요")
+KEY_FORBIDDEN_TEXT = ui_text("API 키에 이 모델을 쓸 권한이 없습니다 — 관리 패널의 대화 모델 탭에서 키와 모델을 확인하세요")
+
+
+def key_refused(status) -> LLMUnauthorized:
+    """외부 서비스가 키를 거부한 응답(401·403)의 상태 번호 → 던질 LLMUnauthorized(403은 권한 문구, 그 밖은 키 거부 문구). 화면 글에서 뺀
+    상태 번호는 여기서 기록에 남긴다 — 번호만 싣는다(키·요청 머리는 싣지 않는다). 부르는 곳: Core/llm/client.py(OpenAI 호환 대화)·
+    providers/oneshot.py(컨셉 만들기)·providers/openai_responses.py·providers/anthropic_native.py(SDK 오류의 status_code)."""
+    logger.warning(f"외부 서비스가 API 키를 거부했습니다 (HTTP {status})")
+    return LLMUnauthorized(KEY_FORBIDDEN_TEXT if status == 403 else KEY_REJECTED_TEXT)
 
 
 class LLMUnsupportedModel(RuntimeError):
