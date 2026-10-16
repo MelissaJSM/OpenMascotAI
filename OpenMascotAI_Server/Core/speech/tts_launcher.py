@@ -118,7 +118,7 @@ def main(argv=None) -> int:
         print(f"❌ {KEY_ENV}가 없어 TTS 서버를 띄우지 않습니다 — 관리 패널에서 서버를 시작하세요")
         return 2
     if not os.path.isfile(API_V2_PATH):
-        print(f"❌ TTS 서버 파일(api_v2.py)이 없습니다: {API_V2_PATH} — 다운로드 탭 → 필수 파일에서 GptSoVits를 받으세요")
+        print(f"❌ TTS 서버 파일(api_v2.py)이 없습니다: {API_V2_PATH} — 다운로드 탭 → 필수 파일에서 '목소리 엔진'을 받으세요")
         return 2
 
     api_v2 = load_api_v2(API_V2_PATH, args)

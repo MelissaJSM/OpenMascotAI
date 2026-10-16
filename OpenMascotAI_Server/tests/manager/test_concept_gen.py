@@ -680,3 +680,59 @@ def test_generate_api_mode_publishes_error_stage_on_failure(api_mode_cfg, monkey
     with pytest.raises(concept_gen.ConceptGenError):
         asyncio.run(concept_gen.generate({}, _Sup(alive=False), bus))
     assert [p["stage"] for t, p in bus.events if t == "concept_gen"][-1] == "error"
+
+
+# ── API 모드 실패 중 할 일이 다른 것(관리 패널 3b 후속 — 계획 8) ─────────────────────────────────────────────────────
+def _http_failure(status):
+    """oneshot이 올리는 꼴 — requests.HTTPError(응답 상태 번호)를 RuntimeError("HTTP nnn — …")로 감싼 예외."""
+    import requests
+    resp = requests.Response()
+    resp.status_code = status
+    try:
+        raise requests.HTTPError(response=resp)
+    except requests.HTTPError as e:
+        try:
+            raise RuntimeError(f"HTTP {status} — x") from e
+        except RuntimeError as wrapped:
+            return wrapped
+
+
+class _StatusError(Exception):
+    """Anthropic 어댑터가 감싸는 SDK 오류 대역 — status_code만 있다."""
+    def __init__(self, status):
+        super().__init__(f"status {status}")
+        self.status_code = status
+
+
+def _anthropic_failure(status):
+    try:
+        raise _StatusError(status)
+    except _StatusError as e:
+        try:
+            raise RuntimeError(f"Anthropic 오류(HTTP {status}): x") from e
+        except RuntimeError as wrapped:
+            return wrapped
+
+
+@pytest.mark.parametrize("make, expected", [
+    (lambda: _http_failure(429), "사용 한도에 걸렸습니다"),
+    (lambda: _http_failure(402), "사용 한도에 걸렸습니다"),
+    (lambda: _anthropic_failure(429), "사용 한도에 걸렸습니다"),
+    (lambda: _http_failure(404), "고른 모델을 찾지 못했습니다"),
+    (lambda: _anthropic_failure(404), "고른 모델을 찾지 못했습니다"),
+    (lambda: __import__("requests").ConnectionError("refused"), "인터넷 연결을 확인한 뒤"),
+    (lambda: _http_failure(500), "잠시 뒤 다시 시도해 보세요"),
+], ids=["quota-429", "quota-402", "quota-anthropic", "model-404", "model-anthropic", "network", "other-500"])
+def test_generate_api_mode_failures_say_what_to_do(api_mode_cfg, monkeypatch, make, expected):
+    """외부 서비스로 컨셉을 만들다 실패하면 할 일이 다른 것을 가른다 — 사용 한도(402·429)는 잔액·한도, 모델을 못 찾음(404)은 [연결 확인] 뒤 모델
+    다시 고르기, 연결 실패는 인터넷 확인. 그 밖은 예전처럼 "잠시 뒤 다시"(관리 패널 3b 후속 — 예전에는 모두 "잠시 뒤 다시"였다). 원문은 tech."""
+    from Core.llm.providers import oneshot
+    exc = make()
+
+    def boom(*args, **kwargs):
+        raise exc
+
+    monkeypatch.setattr(oneshot, "complete_once", boom)
+    with pytest.raises(concept_gen.ConceptGenError, match=expected) as ei:
+        asyncio.run(concept_gen.generate({}, _Sup(alive=False), _Bus()))
+    assert ei.value.tech and "HTTP" not in str(ei.value)

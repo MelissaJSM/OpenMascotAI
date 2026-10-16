@@ -187,9 +187,8 @@ async def _run_generation_api(messages: list, bus) -> dict:
         err = ConceptGenError(ui_text("외부 서비스의 API 키가 없거나 맞지 않습니다 — 대화 모델 탭에서 키를 넣고 [설정 적용]을 누른 뒤 "
                                       "다시 해 보세요"),
                               tech=exc_text(e))
-    except Exception as e:      # noqa: BLE001 — HTTP·연결 오류 등 — 쉬운 문구, 원문은 tech로(HTTP 오류는 상태 번호만)
-        err = ConceptGenError(ui_text("외부 서비스에 요청하지 못했습니다 — 잠시 뒤 다시 시도해 보세요"),
-                              tech=_api_failure_tech(e))
+    except Exception as e:      # noqa: BLE001 — HTTP·연결 오류 등 — 할 일이 다른 것(사용 한도·모델·연결)만 가르고, 원문은 tech로
+        err = ConceptGenError(_API_FAILURES.get(_api_failure_kind(e), _API_FAILURE_OTHER), tech=_api_failure_tech(e))
     except BaseException:
         # 취소(CancelledError) 등 — 로컬 경로와 같이 스트림만 터미널로 닫고 그대로 올린다
         _publish(bus, "error", ui_text("컨셉 만들기를 멈췄습니다"))
@@ -201,6 +200,37 @@ async def _run_generation_api(messages: list, bus) -> dict:
         raise err
     _publish(bus, "done", "")
     return {"concept": text.strip()}
+
+
+# API 모드 실패 중 할 일이 다른 것(관리 패널 3b 후속 — 예전에는 늘 "잠시 뒤 다시"였다: 잔액이 없거나 모델 이름이 틀리면 다시 해도 같다).
+# 상태 번호 규칙은 연결 확인(routes/llm_api.py _failure_code)과 같다 — 402·429 사용 한도, 404 모델(대화 요청의 404는 주소가 아니라 모델 이름
+# — 주소가 틀렸으면 연결 확인이 먼저 막는다). 그 밖은 _API_FAILURE_OTHER
+_API_FAILURES = {
+    "quota": ui_text("외부 서비스 사용 한도에 걸렸습니다 — 잠시 뒤 다시 해 보고, 계속되면 서비스 계정의 잔액과 사용 한도를 확인하세요"),
+    "model": ui_text("외부 서비스가 고른 모델을 찾지 못했습니다 — 대화 모델 탭에서 [연결 확인]을 누른 뒤 모델을 다시 고르고 "
+                     "[설정 적용]을 누르세요"),
+    "network": ui_text("외부 서비스에 연결하지 못했습니다 — 인터넷 연결을 확인한 뒤 다시 해 보세요"),
+}
+_API_FAILURE_OTHER = ui_text("외부 서비스에 요청하지 못했습니다 — 잠시 뒤 다시 시도해 보세요")
+
+
+def _api_failure_kind(e: BaseException) -> str:
+    """API 모드 실패 → "quota"·"model"·"network"·""(그 밖). 상태 번호는 예외나 그 원인(oneshot은 requests.HTTPError에서, Anthropic 어댑터는
+    APIStatusError에서 RuntimeError로 감싼다 — __cause__)의 response.status_code·status_code에서 읽는다."""
+    import requests
+    for err in (e, e.__cause__):
+        if err is None:
+            continue
+        if isinstance(err, (requests.ConnectionError, ConnectionError)):
+            return "network"
+        status = getattr(getattr(err, "response", None), "status_code", None)
+        if not isinstance(status, int):
+            status = getattr(err, "status_code", None)
+        if status in (402, 429):
+            return "quota"
+        if status == 404:
+            return "model"
+    return ""
 
 
 def _api_failure_tech(e: BaseException):

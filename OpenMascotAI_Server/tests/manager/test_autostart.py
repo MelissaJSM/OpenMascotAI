@@ -235,7 +235,10 @@ def test_autostart_route_explains_a_registry_failure(client, reg):
     r = client.put("/api/autostart", json={"login": True})
     assert r.status_code == 500
     body = r.json()
-    assert body["detail_i18n"][0]["tpl"] == "Windows 시작 프로그램에 등록하지 못했습니다 — {0}"
+    # 기본 화면 사유는 할 일까지 쉬운 한 줄, 레지스트리 원문은 tech에만(관리 패널 5d 후속 — 계획 8)
+    assert body["detail_i18n"][0]["tpl"] == ("Windows 시작 프로그램에 등록하지 못했습니다 — 잠시 뒤 다시 켜 보고, 계속되면 백신 "
+                                            "프로그램이 막고 있는지 확인하세요")
+    assert "access denied" not in body["detail"] and body["tech"] == "PermissionError: access denied"
     assert reg.values == {}
 
 

@@ -113,3 +113,23 @@ def test_diag_log_toggle_takes_effect_without_restart(client):
     r = client.put("/api/diagnostics/log-file", json={"enabled": "yes"})
     assert r.status_code == 400
     assert r.json()["detail_i18n"][0]["tpl"] == "진단 로그 파일 켜기 값은 켬·끔(true·false)이어야 합니다"
+
+
+
+def test_autostart_registration_failure_is_plain_with_details(client, monkeypatch):
+    """Windows 시작 프로그램 등록이 실패하면 500 — 홈 결과 알림에는 할 일까지 쉬운 사유(detail_i18n), 원문은 tech(예전에는 예외 글이 사유에
+    그대로 들어가 "[WinError 5] …"가 기본 화면에 보였다 — 관리 패널 5d 후속)."""
+    monkeypatch.setattr(maintenance.autostart, "supported", lambda: True)
+
+    def boom(_on):
+        raise OSError("[WinError 5] denied")
+
+    monkeypatch.setattr(maintenance.autostart, "set_login", boom)
+    r = client.put("/api/autostart", json={"login": True})
+    assert r.status_code == 500
+    body = r.json()
+    assert [m["tpl"] for m in body["detail_i18n"]] == [
+        "Windows 시작 프로그램에 등록하지 못했습니다 — 잠시 뒤 다시 켜 보고, 계속되면 백신 프로그램이 막고 있는지 확인하세요"]
+    assert "WinError" not in body["detail"] and body["tech"] == "OSError: [WinError 5] denied"
+    r = client.put("/api/autostart", json={"login": False})
+    assert r.status_code == 500 and r.json()["detail_i18n"][0]["tpl"].startswith("Windows 시작 프로그램에서 빼지 못했습니다 — ")

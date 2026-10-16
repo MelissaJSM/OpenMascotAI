@@ -98,5 +98,7 @@ def test_unexpected_exception_is_reported_not_raised(monkeypatch):
     svc.start("D:/m/base.gguf", "D:/m/x.lora.gguf")
     svc.run()
     last = bus.events[-1][1]
-    assert last["error_code"] == "unknown" and last["error"] == "RuntimeError" and "RuntimeError" in last["status_text"]
+    # 예외 이름은 error에만 — 상태 글(합친 모델 줄)은 쉬운 말과 원문이 있는 곳(서버 기록, 계획 8)
+    assert last["error_code"] == "unknown" and last["error"] == "RuntimeError" and "RuntimeError" not in last["status_text"]
+    assert "서버 기록" in last["status_text"]
     assert svc.running is False

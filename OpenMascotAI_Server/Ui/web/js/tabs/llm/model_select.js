@@ -300,9 +300,9 @@ async function startMerge() {
     const res = await api.post("/api/llm/lora-merge/start", q);
     // 파일명만 — 슬래시 정규식은 정적 문법 가드(줄 주석 제거)가 오해하므로 split으로 자른다(normPath와 같은 이유)
     const fileName = String(res.path || "").split("/").join("\\").split("\\").pop();
-    log(t("[LoRA 합치기] 시작: {0} (예상 {1})", fileName, res.estimate_text || "-"), "log-success");
+    log(t("합친 모델을 만들기 시작했습니다 — {0}, 예상 {1}", fileName, res.estimate_text || "-"), "log-success");
   } catch (err) {
-    log(t("[LoRA 합치기] 시작 실패: {0}", tErr(err)), "log-error");
+    log(t("합친 모델을 만들기 시작하지 못했습니다: {0}", tErr(err)), "log-error");
   } finally {
     setBusy(btn, false);
   }
@@ -313,9 +313,9 @@ async function startMerge() {
 async function cancelMerge() {
   try {
     await api.post("/api/llm/lora-merge/cancel", {});
-    log(t("[LoRA 합치기] 취소를 요청했습니다"), "log-success");
+    log(t("합친 모델 만들기 취소를 요청했습니다"), "log-success");
   } catch (err) {
-    log(t("[LoRA 합치기] 취소 실패: {0}", tErr(err)), "log-error");
+    log(t("합친 모델 만들기를 취소하지 못했습니다: {0}", tErr(err)), "log-error");
   }
 }
 
@@ -342,9 +342,9 @@ async function deleteMerged() {
     }
     try {
       const res = await api.post("/api/llm/lora-merge/delete", q);
-      log(t("[LoRA 합치기] {0}", tMsg(res, "message")));
+      log(tMsg(res, "message"), "log-success");   // 서버의 한 문장("합친 모델을 지웠습니다"·"지울 파일이 없습니다")
     } catch (err) {
-      log(t("[LoRA 합치기] 삭제 실패: {0}", tErr(err)), "log-error");
+      log(t("합친 모델을 지우지 못했습니다: {0}", tErr(err)), "log-error");
     }
   } finally {
     setBusy(del, false);
@@ -379,10 +379,11 @@ function onMergeEvent(p) {
     renderMerge(mergeData, p);
     return;
   }
-  if (p.done || p.error_code) {
-    const css = p.done ? "log-info" : (p.error_code === "cancelled" ? "log-warning" : "log-error");
-    log(t("[LoRA 합치기] {0}", tMsg(p, "status_text")), css);
-  }
+  // 끝난 결과는 짧은 한 문장 — 파일·크기·걸린 시간·실패 사유는 합친 모델 줄의 상태 글(status_text)이 말한다. 예전에는 상태 글 앞에 대괄호
+  // 꼬리표를 붙여 버튼이 아닌 대괄호와 'LoRA' 단독 표기가 사이드바 알림에 나왔다(관리 패널 마무리 — 계획 8)
+  if (p.done) log(t("합친 모델을 만들었습니다"), "log-success");
+  else if (p.error_code === "cancelled") log(t("합친 모델 만들기를 취소했습니다"), "log-warning");
+  else if (p.error_code) log(t("합친 모델을 만들지 못했습니다 — '그래픽카드 세부'의 합친 모델 줄에서 까닭을 확인하세요"), "log-error");
   refreshMergeStatus();
 }
 

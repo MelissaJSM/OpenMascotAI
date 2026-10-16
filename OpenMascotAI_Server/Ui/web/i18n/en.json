@@ -466,13 +466,13 @@
       "ctx": ""
     },
     {
-      "ko": "CUDA 바이너리가 설치되지 않았습니다. 다운로드 탭에서 llama.cpp (CUDA)를 받으세요",
-      "en": "CUDA binary isn't installed. Download llama.cpp (CUDA) in the Downloads tab",
+      "ko": "CUDA 바이너리가 설치되지 않았습니다. 다운로드 탭에서 '대화 엔진 (NVIDIA 전용, 선택)'을 받으세요",
+      "en": "The CUDA binaries aren't installed. Download 'Chat engine (NVIDIA only, optional)' in the Downloads tab",
       "ctx": ""
     },
     {
-      "ko": "CUDA 바이너리가 설치되지 않았습니다. 다운로드 탭에서 llama.cpp (CUDA)를 받으세요 ({0})",
-      "en": "CUDA binary isn't installed. Download llama.cpp (CUDA) in the Downloads tab ({0})",
+      "ko": "CUDA 바이너리가 설치되지 않았습니다. 다운로드 탭에서 '대화 엔진 (NVIDIA 전용, 선택)'을 받으세요 ({0})",
+      "en": "The CUDA binaries aren't installed. Download 'Chat engine (NVIDIA only, optional)' in the Downloads tab ({0})",
       "ctx": ""
     },
     {
@@ -811,13 +811,13 @@
       "ctx": ""
     },
     {
-      "ko": "Windows 시작 프로그램에 등록하지 못했습니다 — {0}",
-      "en": "Could not register the Windows startup program - {0}",
+      "ko": "Windows 시작 프로그램에 등록하지 못했습니다 — 잠시 뒤 다시 켜 보고, 계속되면 백신 프로그램이 막고 있는지 확인하세요",
+      "en": "Couldn't add it to the Windows startup programs - try turning it on again in a moment, and if it keeps happening, check whether antivirus software is blocking it",
       "ctx": ""
     },
     {
-      "ko": "Windows 시작 프로그램에서 빼지 못했습니다 — {0}",
-      "en": "Could not remove the Windows startup program - {0}",
+      "ko": "Windows 시작 프로그램에서 빼지 못했습니다 — 잠시 뒤 다시 꺼 보고, 계속되면 백신 프로그램이 막고 있는지 확인하세요",
+      "en": "Couldn't remove it from the Windows startup programs - try turning it off again in a moment, and if it keeps happening, check whether antivirus software is blocking it",
       "ctx": ""
     },
     {
@@ -848,36 +848,6 @@
     {
       "ko": "Windows에서만 받을 수 있습니다 — 이 컴퓨터는 위의 대화 엔진으로 대화합니다",
       "en": "Windows only - this computer chats with the engine above",
-      "ctx": ""
-    },
-    {
-      "ko": "[LoRA 합치기] {0}",
-      "en": "[LoRA merge] {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "[LoRA 합치기] 삭제 실패: {0}",
-      "en": "[LoRA merge] Delete failed: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "[LoRA 합치기] 시작 실패: {0}",
-      "en": "[LoRA merge] Could not start: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "[LoRA 합치기] 시작: {0} (예상 {1})",
-      "en": "[LoRA merge] Started: {0} (est. {1})",
-      "ctx": ""
-    },
-    {
-      "ko": "[LoRA 합치기] 취소 실패: {0}",
-      "en": "[LoRA merge] Cancel failed: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "[LoRA 합치기] 취소를 요청했습니다",
-      "en": "[LoRA merge] Cancel requested",
       "ctx": ""
     },
     {
@@ -2541,8 +2511,8 @@
       "ctx": "사이드바 탭"
     },
     {
-      "ko": "다운로드 탭 → 필수 파일에서 llama.cpp (Vulkan)을 받으세요",
-      "en": "download llama.cpp (Vulkan) from the Downloads tab -> Required files",
+      "ko": "다운로드 탭 → 필수 파일에서 '대화 엔진 (모든 그래픽카드)'을 받으세요",
+      "en": "Download 'Chat engine (any graphics card)' under Essential files in the Downloads tab",
       "ctx": ""
     },
     {
@@ -4361,6 +4331,11 @@
       "ctx": ""
     },
     {
+      "ko": "상태: 실패 — 예상하지 못한 오류로 멈췄습니다. 기록·진단 탭의 서버 기록에서 자세한 내용을 확인하세요",
+      "en": "Status: failed - it stopped with an unexpected error. See the details in the server log on the Logs & diagnostics tab",
+      "ctx": ""
+    },
+    {
       "ko": "상태: 압축 푸는 중...",
       "en": "Status: unpacking...",
       "ctx": ""
@@ -4373,11 +4348,6 @@
     {
       "ko": "상태: 압축을 풀지 못했습니다 — 서버를 켤 때 다시 시도합니다",
       "en": "Status: couldn't unpack - will retry when the server starts",
-      "ctx": ""
-    },
-    {
-      "ko": "상태: 에러 ({0})",
-      "en": "Status: error ({0})",
       "ctx": ""
     },
     {
@@ -5756,6 +5726,11 @@
       "ctx": ""
     },
     {
+      "ko": "외부 서비스 사용 한도에 걸렸습니다 — 잠시 뒤 다시 해 보고, 계속되면 서비스 계정의 잔액과 사용 한도를 확인하세요",
+      "en": "The external service's usage limit was reached - try again in a moment, and if it keeps happening, check the balance and usage limits of your service account",
+      "ctx": ""
+    },
+    {
       "ko": "외부 서비스 사용: 오늘 {0}회 · 이번 달 {1}회",
       "en": "External service use: {0} calls today · {1} this month",
       "ctx": ""
@@ -5796,6 +5771,11 @@
       "ctx": ""
     },
     {
+      "ko": "외부 서비스가 고른 모델을 찾지 못했습니다 — 대화 모델 탭에서 [연결 확인]을 누른 뒤 모델을 다시 고르고 [설정 적용]을 누르세요",
+      "en": "The external service couldn't find the chosen model - press [Check connection] on the Chat model tab, choose the model again and press [Apply settings]",
+      "ctx": ""
+    },
+    {
       "ko": "외부 서비스로 만듭니다 — 만들 때마다 쓴 만큼 요금이 나갑니다",
       "en": "Creates it with the external service - each run is billed for what it uses",
       "ctx": ""
@@ -5808,6 +5788,11 @@
     {
       "ko": "외부 서비스에 연결하지 못했습니다 — 인터넷 연결과 대화 모델 탭의 설정을 확인하세요",
       "en": "Couldn't connect to the external service - check your internet connection and the settings in the Chat model tab",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스에 연결하지 못했습니다 — 인터넷 연결을 확인한 뒤 다시 해 보세요",
+      "en": "Couldn't connect to the external service - check the internet connection and try again",
       "ctx": ""
     },
     {
@@ -8271,6 +8256,21 @@
       "ctx": ""
     },
     {
+      "ko": "합친 모델 만들기 취소를 요청했습니다",
+      "en": "Asked to cancel building the merged model",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델 만들기를 취소하지 못했습니다: {0}",
+      "en": "Couldn't cancel building the merged model: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델 만들기를 취소했습니다",
+      "en": "Canceled building the merged model",
+      "ctx": ""
+    },
+    {
       "ko": "합친 모델 삭제",
       "en": "Delete merged model",
       "ctx": ""
@@ -8298,6 +8298,31 @@
     {
       "ko": "합친 모델은 레이어 분할에서는 쓰지 않습니다 — 필요 없으면 [합친 모델 삭제]로 지우세요",
       "en": "Layer split does not use the merged model - if you don't need it, delete it with [Delete merged model]",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델을 만들기 시작하지 못했습니다: {0}",
+      "en": "Couldn't start building the merged model: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델을 만들기 시작했습니다 — {0}, 예상 {1}",
+      "en": "Started building the merged model - {0}, estimated {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델을 만들었습니다",
+      "en": "Built the merged model",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델을 만들지 못했습니다 — '그래픽카드 세부'의 합친 모델 줄에서 까닭을 확인하세요",
+      "en": "Couldn't build the merged model - see why on the merged model row under 'Graphics card details'",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델을 지우지 못했습니다: {0}",
+      "en": "Couldn't delete the merged model: {0}",
       "ctx": ""
     },
     {

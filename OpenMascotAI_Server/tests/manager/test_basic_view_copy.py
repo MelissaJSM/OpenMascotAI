@@ -640,3 +640,21 @@ def test_save_model_strings_have_no_dev_terms():
         assert keys, f"{rel}: 고정 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
         problems += [p for k in keys for p in _check(f"web/{rel}", k)]
     assert not problems, "\n".join(problems)
+
+
+
+# ── 받기 안내는 다운로드 탭의 줄 이름 그대로(스펙 2026-10-13 control-panel-ui §4-3 — 계획 8) ─────────────────────────────────
+# 다운로드 탭 줄 이름은 쉬운 이름('대화 엔진 (NVIDIA 전용, 선택)'·'목소리 엔진'·'소리 변환 도구')이고 원래 이름(llama.cpp·GptSoVits·FFmpeg)은 줄의
+# '▸ 자세히'에만 있다 — "다운로드 탭에서 llama.cpp (CUDA)를 받으세요"는 그 탭에서 찾을 수 없는 이름을 가리킨다.
+_OLD_ROW_NAMES = ("llama.cpp (CUDA)를", "llama.cpp (Vulkan)을", "GptSoVits를", "FFmpeg를")
+
+
+def test_download_advice_names_the_rows_as_shown():
+    """서버 문구(화면·로그)가 다운로드 탭에서 받으라고 할 때는 그 탭에 보이는 줄 이름을 쓴다 — 원래 엔진 이름이 아니라."""
+    problems = []
+    for path in sorted((SERVER_DIR / "Core").rglob("*.py")):
+        for line, text in _string_literals(path):
+            if "다운로드 탭" in text:
+                problems += [f"{path.relative_to(SERVER_DIR).as_posix()}:{line}: {old!r} — {text[:70]!r}" for old in _OLD_ROW_NAMES
+                             if old in text]
+    assert not problems, "\n".join(problems)

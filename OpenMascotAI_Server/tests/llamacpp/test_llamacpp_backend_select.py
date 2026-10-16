@@ -157,7 +157,8 @@ def test_reasons_and_errors_carry_templates():
     vk = bs.select_backend("auto", [_nv(0)], VK_ONLY, "Windows", errors={"cuda": "RuntimeError: broken"})
     assert vk.reason == "CUDA 미설치 (RuntimeError: broken)" and vk.reason.i18n["tpl"] == "CUDA 미설치 ({0})"
     none = bs.select_backend("vulkan", [], {"vulkan": None, "cuda": None}, "Windows")
-    assert none.error.i18n["args"][0] == {"tpl": "다운로드 탭 → 필수 파일에서 llama.cpp (Vulkan)을 받으세요",
+    # 받으라는 줄은 다운로드 탭에 보이는 이름 그대로(계획 8 — 원래 이름 llama.cpp (Vulkan)은 그 줄의 '▸ 자세히'에만)
+    assert none.error.i18n["args"][0] == {"tpl": "다운로드 탭 → 필수 파일에서 '대화 엔진 (모든 그래픽카드)'을 받으세요",
                                           "args": []}
 
 

@@ -3030,8 +3030,13 @@ def test_basic_view_results_reach_the_sidebar_notice():
                            ("tabs/llm/api_view.js", "생성 파라미터를 기본값으로 되돌렸습니다 — [설정 적용]을 누르면 저장됩니다", "log-success")):
         assert f'log(t("{text}"), "{css}")' in _read(rel), f"{rel}: {text}"
     sel = _read("tabs/llm/model_select.js")
-    assert 'log(t("[LoRA 합치기] 시작: {0} (예상 {1})", fileName, res.estimate_text || "-"), "log-success")' in sel
-    assert 'log(t("[LoRA 합치기] 취소를 요청했습니다"), "log-success")' in sel
+    assert 'log(t("합친 모델을 만들기 시작했습니다 — {0}, 예상 {1}", fileName, res.estimate_text || "-"), "log-success")' in sel
+    assert 'log(t("합친 모델 만들기 취소를 요청했습니다"), "log-success")' in sel
+    # 사이드바 알림에 버튼이 아닌 대괄호·'LoRA' 단독 표기를 싣지 않는다(계획 8 — 예전 "[LoRA 합치기] …")
+    assert "[LoRA 합치기]" not in sel
+    for text in ("합친 모델을 만들었습니다", "합친 모델 만들기를 취소했습니다",
+                 "합친 모델을 만들지 못했습니다 — '그래픽카드 세부'의 합친 모델 줄에서 까닭을 확인하세요"):
+        assert f't("{text}")' in sel, text
 
 
 # ── 탭별 기본 화면 5a(대화 모델·목소리·듣기 — 스펙 2026-10-13 control-panel-ui §4 공통·§4-1·§4-2) ─────────────────

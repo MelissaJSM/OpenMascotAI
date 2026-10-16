@@ -14,6 +14,7 @@
 #     immediately; invalid input gets a 400 and a registry or file-manager failure a 500, all with translatable reasons.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
+import logging
 import os
 
 from fastapi import APIRouter
@@ -23,6 +24,8 @@ from Core.db import auto_backup
 from Core.manager import autostart, browse, diag_log
 from Core.runtime import ui_prefs
 from Core.runtime.ui_text import exc_text, tech_value, ui_fields, ui_msgs
+
+logger = logging.getLogger("system.maintenance")
 
 
 def _backup_payload() -> dict:
@@ -143,9 +146,13 @@ def build_router(ctx) -> APIRouter:
             try:
                 await asyncio.to_thread(autostart.set_login, login)
             except OSError as e:
-                problem = (ui_fields("msg", "Windows 시작 프로그램에 등록하지 못했습니다 — {0}", exc_text(e)) if login
-                           else ui_fields("msg", "Windows 시작 프로그램에서 빼지 못했습니다 — {0}", exc_text(e)))
-                return JSONResponse(status_code=500, content=ui_msgs([problem]))
+                # 기본 화면(홈 '켜는 방법' 결과 알림)에는 할 일까지 쉬운 말로, 원문은 tech와 서버 기록(고급 '기록·진단')에만(관리 패널 5d 후속)
+                logger.warning(f"Windows 시작 프로그램 {'등록' if login else '해제'} 실패: {exc_text(e)}")   # loc-ignore — 서버 기록(원문)
+                problem = (ui_fields("msg", "Windows 시작 프로그램에 등록하지 못했습니다 — 잠시 뒤 다시 켜 보고, 계속되면 백신 "
+                                     "프로그램이 막고 있는지 확인하세요") if login
+                           else ui_fields("msg", "Windows 시작 프로그램에서 빼지 못했습니다 — 잠시 뒤 다시 꺼 보고, 계속되면 백신 "
+                                          "프로그램이 막고 있는지 확인하세요"))
+                return JSONResponse(status_code=500, content={**ui_msgs([problem]), **tech_value(e)})
         return await asyncio.to_thread(_autostart_payload)
 
     return router

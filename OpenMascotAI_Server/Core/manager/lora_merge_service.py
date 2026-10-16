@@ -100,7 +100,9 @@ class LoraMergeService:
             logger.warning(f"[LoRA 합치기] 실패 ({e.code}) — {name}: {e.detail}")
         except Exception as e:
             self.last.update(error=type(e).__name__, error_code="unknown", eta_s=None)
-            self._report(**ui_fields("status_text", "상태: 에러 ({0})", type(e).__name__))
+            # 예외 이름은 상태 줄에 싣지 않는다(error에만) — 원문은 아래 logger.exception이 서버 기록에 남긴다
+            self._report(**ui_fields("status_text", "상태: 실패 — 예상하지 못한 오류로 멈췄습니다. 기록·진단 탭의 서버 기록에서 "
+                                                    "자세한 내용을 확인하세요"))
             logger.exception(f"[LoRA 합치기] 실패 — {name}")
         finally:
             with self._lock:
