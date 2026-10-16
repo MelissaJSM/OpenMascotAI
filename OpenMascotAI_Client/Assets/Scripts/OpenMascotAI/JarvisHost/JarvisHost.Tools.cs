@@ -313,14 +313,17 @@ namespace OpenMascotAI.JarvisHost
             return !current;
         }
 
-        /// <summary>open_tab의 value를 설정 탭 enum으로(이름 대소문자 무시). 빈 값·미정의 값은 false.</summary>
+        /// <summary>
+        /// open_tab의 value를 설정 탭 enum으로 — 이름(대소문자 무시)·숫자, 탭을 합친 뒤에는 옛 이름 별칭(Sound→Voice·Password→Lock·Reset→Etc)까지.
+        /// -settingstab과 같은 표(Settings/SettingsTabNames, 스펙 2026-10-16 character-app-ui §2-4). 빈 값·모르는 값·범위 밖 숫자는 false.
+        /// 숨은 개발자 도구 탭은 열지 않는다는 규칙은 탭을 합치는 단계(C2)에서 더한다.
+        /// </summary>
         static bool TryParseTab(string value, out UISettingEnums.TabsEnum tab)
         {
             tab = default;
-            var v = (value ?? "").Trim();
-            if (v.Length == 0) return false;
-            if (!Enum.TryParse(v, true, out tab)) return false;
-            return Enum.IsDefined(typeof(UISettingEnums.TabsEnum), tab);   // 범위 밖 숫자 거부
+            if (!SettingsTabNames.TryResolve(value, Enum.GetNames(typeof(UISettingEnums.TabsEnum)), out var index)) return false;
+            tab = ((UISettingEnums.TabsEnum[])Enum.GetValues(typeof(UISettingEnums.TabsEnum)))[index];   // GetNames와 같은 값 순서
+            return true;
         }
 
         /// <summary>id 또는 표시 이름으로 캐릭터를 찾아 전환(비동기 — 결과는 로그). 못 찾으면 후보를 알려준다.</summary>
