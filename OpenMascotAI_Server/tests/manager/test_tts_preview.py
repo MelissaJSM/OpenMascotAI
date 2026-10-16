@@ -160,6 +160,37 @@ def test_tts_server_failure_is_a_502(client, state, home):
     assert r.json()["detail"].startswith("목소리를 만들지 못했습니다 — 잠시 뒤 다시 누르고")
 
 
+@pytest.mark.parametrize("reason, file_hint", [
+    ("HTTP 500", True), ("HTTP 400", True),                       # TTS 서버가 오류로 답했다 — 그 목소리 파일 탓일 수 있다
+    ("ConnectError", False), ("60s timeout", False), ("ReadError", False),   # 닿지 못했거나 제때 답이 없다 — 파일 탓이 아니다
+])
+def test_tts_failure_advice_depends_on_whether_the_tts_server_answered(client, state, home, reason, file_hint):
+    """합성 실패의 할 일(계획 7 검토 수정) — TTS 서버가 오류로 답했으면("HTTP nnn") 다른 목소리 파일로, 닿지 못했거나 제때 답이 없으면 다른 파일이
+    아니라 홈의 [다시 시작]으로. 원문은 둘 다 tech."""
+    state["tts_result"] = (None, reason)
+    body = client.post("/api/tts/preview", json={"emotion": "happy"}).json()
+    assert body["code"] == "tts_failed" and body["tech"] == reason and reason not in body["detail"]
+    if file_hint:
+        assert body["detail"] == "목소리를 만들지 못했습니다 — 잠시 뒤 다시 누르고, 계속되면 다른 목소리 파일로 들어 보세요"
+    else:
+        assert body["detail"] == "목소리를 만들지 못했습니다 — 잠시 뒤 다시 누르고, 계속되면 홈에서 [다시 시작]을 누르세요"
+
+
+def test_post_tts_reports_how_it_failed():
+    """라우트가 할 일을 가르는 실패 사유 꼴(post_tts 독스트링) — 오류 답은 "HTTP nnn", 시간 초과는 "60s timeout", 닿지 못함은 예외 이름."""
+    def refused(request):
+        raise httpx.ConnectError("connection refused")
+
+    def slow(request):
+        raise httpx.ReadTimeout("timed out")
+
+    assert asyncio.run(tts_preview.post_tts({"text": "a"}, "K", transport=httpx.MockTransport(refused))) == (None, "ConnectError")
+    assert asyncio.run(tts_preview.post_tts({"text": "a"}, "K", transport=httpx.MockTransport(slow))) == (None, "60s timeout")
+    wav, reason = asyncio.run(tts_preview.post_tts(
+        {"text": "a"}, "K", transport=httpx.MockTransport(lambda request: httpx.Response(503, content=b"busy"))))
+    assert wav is None and reason == "HTTP 503"
+
+
 @pytest.mark.parametrize("body", [
     {}, {"emotion": "excited"}, {"emotion": "happy", "lang": "fr"}, {"emotion": "happy", "text_lang": "de"},
     {"emotion": "happy", "speed": 2}, {"emotion": "happy", "speed": "fast"}, {"emotion": "happy", "speed": True},
@@ -317,5 +348,19 @@ def test_refusals_speak_plainly_and_keep_the_raw_cause_in_tech(client, state, ho
     body = client.post("/api/tts/preview", json={"emotion": "happy", "lang": "fr"}).json()
     assert body["detail"] == "고를 수 없는 언어입니다 — 한국어·일본어·영어·중국어 중에서 고르세요" and "ko/ja/en/zh" in body["tech"]
     body = client.post("/api/tts/preview", json={"emotion": "happy", "text": "가" * 301}).json()
-    assert body["detail"] == "'그 파일에서 하는 말'은(는) 300자까지 쓸 수 있습니다"
+    # 할 일까지(계획 7 검토 수정) — 웹 칸은 같은 maxlength라 저장해 둔 긴 글을 미리 들을 때 이 거절이 나온다
+    assert body["detail"] == "'그 파일에서 하는 말'은(는) 300자까지 쓸 수 있습니다 — 줄여서 다시 누르세요"
     assert state["posted"] == []
+
+
+def test_preview_text_limits_match_the_web_fields():
+    """웹 칸의 maxlength가 미리 듣기의 글자 수 상한과 같다(계획 7 검토 수정) — '그 파일에서 하는 말'(ref_audio.js PROMPT_TEXT_MAX)·'미리 들을
+    문장'(preview.js listenHtml). 칸에서 더 넣을 수 없으니 미리 듣기가 거절할 일이 없다."""
+    import re
+    from pathlib import Path
+    web = Path(tts_preview.__file__).resolve().parents[2] / "Ui" / "web" / "js" / "tabs" / "ttsfilter"
+    ra = (web / "ref_audio.js").read_text(encoding="utf-8")
+    assert re.search(r"^const PROMPT_TEXT_MAX = (\d+);", ra, re.M).group(1) == str(tts_preview.PROMPT_TEXT_MAX_CHARS)
+    assert 'id="tf-ref-text-${key}" class="grow" maxlength="${PROMPT_TEXT_MAX}"' in ra
+    pv = (web / "preview.js").read_text(encoding="utf-8")
+    assert f'id="tf-preview-sentence" class="grow" maxlength="{tts_preview.SENTENCE_MAX_CHARS}"' in pv

@@ -174,9 +174,11 @@ BASIC_VIEW_ONLY: dict = {
         "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요",
     },
     # [설정 적용]이 막을 때·경고할 때 사이드바 알림·목소리 파일 줄에 나오는 문구(계획 7 — 목소리 파일 사유와 API 키 칸). 나머지는 고급 칸
-    # 이름표(컨텍스트·GPU 레이어 등)와 고급 '외부 서비스 세부'(base_url) 사유라 고르지 않는다
+    # 이름표(컨텍스트·GPU 레이어 등)와 고급 '외부 서비스 세부'(base_url) 사유라 고르지 않는다. 목소리 파일 사유는 프로필 불러오기 경고
+    # (profile_service.py가 "{0} (이 감정은 기본 목소리로 둡니다)"로 감싼다 — 그 틀은 PROFILE_SERVER_FILES가 통째로 본다)에도 그대로 나온다
     "Core/manager/config_service.py": {
-        "'{0}' 목소리 파일: {1}", "알 수 없는 감정입니다", "저장 형식이 잘못됐습니다 — 이 줄을 기본으로 되돌린 뒤 다시 고르세요",
+        "'{0}' 목소리 파일: {1}", "알 수 없는 감정입니다 — 페이지를 새로 읽은 뒤 다시 고르세요",
+        "저장 형식이 잘못됐습니다 — 이 줄을 기본으로 되돌린 뒤 다시 고르세요",
         "고를 수 없는 언어입니다 — 한국어·일본어·영어·중국어 중에서 고르세요", "파일을 고르지 않았습니다 — 파일을 고르거나 이 줄을 기본으로 되돌리세요",
         "파일을 찾지 못했습니다({0}) — 옮기거나 지웠다면 다시 고르세요", "wav 파일이 아닙니다({0}) — wav 파일을 고르세요",
         "파일을 읽지 못했습니다({0}) — 녹음 프로그램에서 wav로 다시 저장한 파일을 고르세요",
@@ -184,7 +186,13 @@ BASIC_VIEW_ONLY: dict = {
         "'그 파일에서 하는 말'이 비어 있습니다 — 그 파일에서 하는 말을 그대로 적으면 억양이 더 자연스럽습니다",
         "캐릭터 목소리 설정을 읽지 못했습니다 — 목소리·듣기 탭에서 목소리 파일을 다시 고른 뒤 [설정 적용]을 누르세요",
         "API 설정: API 키에 빈칸이나 줄바꿈이 들어 있습니다 — 키를 다시 붙여 넣으세요",
+        "API 설정: API 키에 한글이나 보이지 않는 글자처럼 키에 없는 글자가 들어 있습니다 — 서비스 화면에서 키를 다시 복사해 붙여 넣으세요",
         "API 설정: 모델이 비어 있습니다 — [연결 확인]을 누른 뒤 모델을 고르세요",
+    },
+    # [설정 적용]이 API 키를 키 파일에 쓰지 못했을 때 사이드바 알림에 나오는 문구(계획 7 검토 수정 — 원문은 tech). 나머지(접속 코드 경로 거부·
+    # 웹 검색 진단)는 고급 화면·다른 경로의 문구라 고르지 않는다
+    "Core/manager/routes/config.py": {
+        "API 설정: API 키를 저장하지 못했습니다 — 잠시 뒤 [설정 적용]을 다시 누르세요. 계속되면 저장 공간이 남아 있는지 확인하세요",
     },
 }
 
@@ -363,6 +371,8 @@ def test_downloads_and_devices_tab_strings_have_no_dev_terms():
 
 # ── 캐릭터 탭 '저장해 둔 캐릭터(프로필)'(스펙 2026-10-13 control-panel-ui §4-5) — 서버 프로필 문구 ─────────────────────────────
 # 프로필 목록·저장·불러오기·삭제의 사유와 불러오기 경고는 기본 화면(목록 줄·사이드바 알림)에 그대로 보인다 — 두 파일의 화면 문구 전부를 본다.
+# 불러오기 경고가 감싸는 목소리 파일 사유(config_service.validate_ref_audio)는 위 BASIC_VIEW_ONLY의 config_service.py 목록이 본다(계획 7 검토 —
+# profile_service.py는 이 게이트에 원래 들어 있다, test_profile_load_warnings_are_gated가 둘 다 보는지 고정한다).
 PROFILE_SERVER_FILES = ("Core/manager/routes/character.py", "Core/manager/profile_service.py")
 
 
@@ -374,6 +384,27 @@ def test_character_profile_server_strings_have_no_dev_terms():
         assert keys, f"{rel}: 화면 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
         problems += [p for k in sorted(keys) for p in _check(rel, k)]
     assert not problems, "\n".join(problems)
+
+
+def test_profile_load_warnings_are_gated():
+    """프로필 불러오기 경고(기본 화면 사이드바 알림 — 계획 7 검토)는 감싸는 틀(profile_service.py)과 감싸이는 목소리 파일 사유(config_service.py —
+    validate_ref_audio가 내는 문구 전부)가 모두 위 게이트에 든다. 목소리 파일 사유를 새로 쓰고 고르기 목록을 빠뜨리면 실패한다."""
+    import inspect
+
+    from Core.manager import config_service, profile_service
+    assert "Core/manager/profile_service.py" in PROFILE_SERVER_FILES
+    assert "{0} (이 감정은 기본 목소리로 둡니다)" in _file_keys("Core/manager/profile_service.py")
+    assert "config_service.validate_ref_audio" in inspect.getsource(profile_service.load_changes)
+    tree = ast.parse(inspect.getsource(config_service))
+    texts = set()
+    for fn in (n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name in ("validate_ref_audio", "_ref_msg")):
+        for call in ast.walk(fn):
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in ("ui_text", "ui_fields"):
+                literal = call.args[1] if call.func.id == "ui_fields" else call.args[0]     # ui_fields("msg", 틀, …)·ui_text(틀, …)
+                if isinstance(literal, ast.Constant) and isinstance(literal.value, str):
+                    texts.add(literal.value)
+    assert len(texts) >= 11, texts
+    assert texts <= BASIC_VIEW_ONLY["Core/manager/config_service.py"], sorted(texts - BASIC_VIEW_ONLY["Core/manager/config_service.py"])
 
 
 # ── 웹 캐릭터·기억 탭(스펙 2026-10-13 control-panel-ui §4-5·§4-6·§9-1) — 기본 화면 문구 ─────────────────────────────────────

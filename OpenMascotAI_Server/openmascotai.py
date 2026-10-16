@@ -24,7 +24,7 @@
 #   6. try_native_window() — pywebview 창을 띄우고 닫힐 때까지 블로킹(메인 스레드).
 #      창을 만들기 전에 WebView2 런타임을 확인한다(webview2_available) — 없으면 pywebview가 IE(mshtml)로 떨어져
 #      ES 모듈 웹 UI가 빈 패널이 되므로 처음부터 기본 브라우저로 연다(조사 A8 #15).
-#      창 X는 서버 실행 중·다운로드 중·미적용 변경이면 먼저 묻는다(make_close_guard, closing 이벤트).
+#      창 X는 서버 실행 중·다운로드 중·미적용 변경·저장하지 않은 입력이 있으면 먼저 묻는다(make_close_guard, closing 이벤트).
 #      창을 못 띄우면 webbrowser.open()으로 폴백하고 종료 버튼(/api/shutdown)을 기다린다.
 #   7. finish() — POST /api/shutdown으로 자식 프로세스까지 정리하고 uvicorn을 내린다.
 #      (atexit에도 등록해 예외 경로에서도 한 번은 시도; finished 이벤트로 멱등)
@@ -538,7 +538,7 @@ def try_native_window(url: str, shutdown_event, icon=None, webview_module=None, 
             pass
     threading.Thread(target=watch_shutdown, daemon=True).start()
 
-    # 창 X 확인(보고서 U2) — 서버 실행 중·다운로드 중·미적용 변경이 있으면 묻는다. create_window(confirm_close=True)는
+    # 창 X 확인(보고서 U2) — 서버 실행 중·다운로드 중·미적용 변경·저장하지 않은 입력이 있으면 묻는다. create_window(confirm_close=True)는
     # 쓰지 않는다: 같은 on_closing이 프로그램적 destroy()(종료 버튼·업데이트 적용)에도 확인창을 띄워, 거기서 취소하면
     # 서버는 내려갔는데 창만 남는다. closing 이벤트 핸들러는 UI 스레드에서 동기로 불리고 False를 돌려주면 닫기가 취소된다.
     if close_guard is not None:

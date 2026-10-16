@@ -234,10 +234,12 @@ body:not(.show-advanced) [data-level="advanced"] { display: none !important; }
   box-shadow: inset 3px 0 0 var(--accent);
 }
 /* 적용하지 않은 변경(.dirty)이나 저장하지 않은 입력(.unsaved — js/unsaved.js, 계획 7)이 있는 탭(main.js renderTabMarks, 보고서 U18) — 이름 뒤
-   점 하나(둘 다여도 하나 — 무엇인지는 풍선) */
+   점 하나(둘 다여도 하나 — 무엇인지는 풍선). 점의 대체 글은 빈 글이다(content의 "/ """) — 화면 낭독기가 탭 이름을 '기억•'처럼 점까지 읽지
+   않는다(무엇이 남았는지는 버튼 title이 설명으로 읽힌다). 대체 글 문법을 모르는 브라우저는 둘째 선언을 버리고 첫째 선언으로 점을 그린다 */
 .nav-btn.dirty::after,
 .nav-btn.unsaved::after {
   content: "\2022";
+  content: "\2022" / "";
   margin-left: 6px;
   color: var(--accent);
   font-weight: 700;

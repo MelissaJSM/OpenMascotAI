@@ -13,9 +13,9 @@
 //     않는다 — 응답·GET은 힌트뿐. [삭제]만 즉시(DELETE /api/llm/api-key — 패널 안 창 deleteKeyDialog로 먼저 묻고, 같은 키를 함께 쓰는
 //     서비스(key_preset)도 이름을 댄다. 묻고 지우는 동안 [삭제]는 바쁨 — 두 번째 누름은 무시). 답을 기다리는 사이 서비스를 바꿨으면 그 답은
 //     지금 서비스의 키 상태에 달지 않는다(stillPreset). 서비스를 바꿔도 칸의 글은 두고, [설정 적용] 때 그때의 서비스 자리에 저장된다(예전
-//     [키 저장]도 누른 때의 서비스에 저장했다).
+//     [키 저장]도 누른 때의 서비스에 저장했다) — 그 서비스에 있던 키를 바꾸므로 결과 줄이 서비스 이름과 끝 4자를 말한다(keySavedText).
 //   · 연결 확인(POST /api/llm/test)은 폼의 프리셋·base_url과 키 칸에 넣은 키(없으면 저장된 키)로 GET /models — 넣은 키는 저장하지 않는다
-//     (저장은 [설정 적용]). 서비스나 주소를 바꾸면 앞 확인의 결과(결과 줄·
+//     (저장은 [설정 적용]). 서비스나 주소·키 칸의 글을 바꾸면 앞 확인의 결과(결과 줄·
 //     '▸ 자세히'·모델 목록)를 지우고 아직 안 온 답은 요청 번호로 알아봐 버린다(resetCheck·testSeq) — 앞 서비스의 모델이 새 서비스 것처럼
 //     고르기 칸에 남아 저장되지 않게. 사용자 정의 서비스는 주소 칸이 기본 화면에 있어서 서버 실패 문장의 '고급 설정 보기를 켜고' 안내
 //     대신 웹 문장(CUSTOM_FAILURES)을 보이고, 서버 문장은 '▸ 자세히'에 둔다. 확인하는 동안 [연결 확인]은 disabled가 아니라 바쁨(공용
@@ -31,9 +31,10 @@
 // EN: External-service (API) view of the chat-model tab — basic: one card with service, key page link, API key, connection check
 //     (plain reason + Details), model pick and a pricing note (the address field joins it for the custom service); advanced:
 //     service details (manual model ID, context size), prices, RealTalk cost guards and sampling cards with a reset button.
-//     Changing the service or address clears the last connection check and drops an answer that arrives late (request counter).
-//     The API key field is saved by Apply with the other settings (collect() sends API_KEY while the field holds text; the server
-//     answers with a masked hint only) and the connection check uses the typed key, else the saved one; Delete is immediate after
+//     Changing the service, address or key text clears the last connection check and drops an answer that arrives late (request
+//     counter). The API key field is saved by Apply with the other settings (collect() sends API_KEY while the field holds text; the
+//     server answers with a masked hint only, and the result line names the service it was saved for) and the connection check uses
+//     the typed key, else the saved one; Delete is immediate after
 //     a dialog, and its late answer leaves a newly chosen service's key state alone. While checking,
 //     the button is marked busy (shared busy.js — aria-disabled, never disabled, so keyboard focus stays) and presses are ignored.
 //     llm.js embeds html() and calls wire/apply/collect/collectSampling/numFields/showSaveProblems.
@@ -253,6 +254,7 @@ export async function wire() {
     resetCheck();                    // 앞 서비스의 [연결 확인] 결과·모델 목록·아직 안 온 답은 쓸 수 없다 — [연결 확인]을 다시
   });
   document.getElementById("api-base-url").addEventListener("input", resetCheck);   // 주소를 고쳐도 앞 주소로 확인한 결과는 맞지 않는다
+  document.getElementById("api-key").addEventListener("input", resetCheck);        // 키를 고쳐도 — 앞 확인은 다른 키(또는 저장된 키)로 했다
   document.getElementById("api-key-delete").addEventListener("click", deleteKey);
   document.getElementById("api-test").addEventListener("click", testConnection);
   document.getElementById("api-sampling-defaults").addEventListener("click", resetSamplingDefaults);
@@ -331,8 +333,8 @@ function renderModelPick() {
 
 /**
  * [연결 확인] 결과를 지운다 — 결과 줄·'▸ 자세히'·받은 모델 목록을 비우고(고르기 칸은 지금 모델 하나로), 아직 안 온 앞 요청의 답은
- * 요청 번호를 올려 버리게 하고(testConnection이 번호를 비교한다), 기다리느라 바쁨이던 [연결 확인]을 푼다. 서비스나 주소를 바꾼
- * 뒤에는 앞 서비스의 결과가 새 서비스 것처럼 남아 있으면 안 된다 — 다른 서비스의 모델이 고르기 칸에 떠서 저장될 수 있다.
+ * 요청 번호를 올려 버리게 하고(testConnection이 번호를 비교한다), 기다리느라 바쁨이던 [연결 확인]을 푼다. 서비스나 주소·키 칸의 글을
+ * 바꾼 뒤에는 앞 확인의 결과가 지금 것처럼 남아 있으면 안 된다 — 다른 서비스(다른 키)로 받은 모델이 고르기 칸에 떠서 저장될 수 있다.
  */
 function resetCheck() {
   testSeq += 1;
@@ -401,14 +403,24 @@ function typedKey() {
 
 /**
  * [설정 적용]이 끝난 뒤(llm.js onSaved — sent는 보낸 설정) — 서버가 키를 저장했으면(api_key_saved) 보낸 키 그대로인 칸만 비우고(기다리는 사이
- * 새로 넣은 글은 지우지 않는다) 힌트(끝 4자)를 단다. 보낸 서비스가 아직 지금 서비스일 때만 힌트·[삭제]를 바꾼다(stillPreset). 키는 응답에
- * 없다 — 힌트뿐. main.js는 이 뒤에 기준선을 다시 잡아 미적용 표시를 끈다.
+ * 새로 넣은 글은 지우지 않는다 — 그 글은 미적용으로 남는다, dirty.js는 API 키를 기준선에 넣지 않는다) 힌트(끝 4자)를 단다. 보낸 서비스가 아직
+ * 지금 서비스일 때만 힌트·[삭제]를 바꾼다(stillPreset). 키는 응답에 없다 — 힌트뿐. main.js는 이 뒤에 보낸 폼으로 기준선을 다시 잡는다.
  */
 export function keySaved(result, sent) {
   if (!result || !result.ok || !result.api_key_saved || !sent || !sent.API_KEY) return;
   const input = document.getElementById("api-key");
   if (input && input.value.trim() === sent.API_KEY) input.value = "";
   if (stillPreset(sent.API_PRESET)) setKeyState(true, result.api_key_hint);
+}
+
+/**
+ * [설정 적용]이 API 키를 저장했으면 결과 줄(main.js — 사이드바 알림·System 로그)에 붙일 한 줄 — 어느 서비스 자리에 저장했는지(보낸 서비스:
+ * 키를 넣은 뒤 서비스를 바꿨으면 바꾼 서비스 — 그 서비스에 있던 키가 이것으로 바뀌었다)와 끝 4자(서버 힌트 — 키 칸 옆 '저장됨' 표시와 같은 글).
+ * 저장하지 않았으면 "". 키는 응답에 없다 — 힌트뿐. 순수 읽기.
+ */
+export function keySavedText(result, sent) {
+  if (!result || !result.ok || !result.api_key_saved || !sent || !sent.API_KEY) return "";
+  return t("{0} API 키를 저장했습니다({1})", presetName(sent.API_PRESET), result.api_key_hint || "");
 }
 
 /** [삭제] — 창으로 물은 뒤 DELETE /api/llm/api-key로 현재 프리셋의 저장 키를 지운다. 기다리는 사이 서비스를 바꿨으면 지금 서비스의 키 상태는

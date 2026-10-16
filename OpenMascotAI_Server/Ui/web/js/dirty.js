@@ -12,20 +12,31 @@
 //   · 키별 판정(보고서 F17) — 같은 수집 결과를 키마다 기준선과 비교해 바뀐 설정 키 목록(changedKeys)을 두고, 목록이 바뀌면
 //     onKeysChange 구독자에 알린다. main.js가 [설정 적용] 둘째 줄의 "재시작 / 재시작 없음"을, 캐릭터 탭이 프로필 저장 전
 //     미적용 안내를 이것으로 가린다. 수집은 판정마다 한 번이다(전체 문자열은 키별 문자열을 이어 만든다).
+//   · 저장된 상태에 없는 키(install의 neverSaved — API 키 칸 API_KEY: 칸에 글이 있을 때만 생기고 저장되면 칸이 빈다, 스펙 2026-10-13
+//     control-panel-ui §5-2)는 기준선(전체·키별·탭별)에 넣지 않는다 — 칸에 글이 있으면 늘 미적용이다.
+//   · 저장이 끝난 뒤의 기준선은 보낸 폼(capture — 저장할 때 잡아 둔 것)이다: rebase(보낸 것) — 저장하는 동안 고친 칸(두 번째로 넣은 키 등)은
+//     기준선에 섞이지 않아 미적용(탭 점·[설정 적용])으로 남는다(계획 7 검토 — 예전에는 저장 뒤 폼을 다시 읽어 그 편집을 저장된 것처럼 삼켰다).
+//     rebase는 기준선을 잡은 뒤 다시 판정한다(recheck) — 기준선과 다른 폼은 그대로 미적용이다.
+//   · 페이지를 떠나기로 했으면(새로 읽기·프로그램 종료) release()로 판정을 끈다 — 그 뒤로는 바뀐 것이 없다고 본다(떠날 때 경고를 내지
+//     않는다, unsaved.js release와 같다).
 //   · 탭 모듈을 import하지 않는다 — 수집 함수는 main.js가 install()로 넣는다. ws.js처럼
 //     어디서든 import할 수 있어야 하기 때문(model_select가 보류 적용 뒤 rebase()를 부른다).
 // EN: "Unapplied changes" detector for the Apply button — canonical JSON of every tab's collectConfig()
 //     vs. a baseline taken at boot / after a successful save. Rechecks on trusted input/change events
 //     plus a 1 s poll that pauses while the page is hidden. main.js injects the collector via install()
-//     and per-tab collectors via trackTabs(); tabs call rebase()/recheck(). changedKeys()/onKeysChange() expose
-//     which setting keys differ from the baseline.
+//     (plus the keys that are never part of the saved state, e.g. the typed API key) and per-tab collectors
+//     via trackTabs(); after a save main.js rebases onto the snapshot it sent (capture()), so edits made
+//     while the save was in flight stay dirty; release() turns the detector off when the page is being left.
+//     Tabs call rebase()/recheck(). changedKeys()/onKeysChange() expose which setting keys differ from the baseline.
 // ──────────────────────────────────────────────────────────────────────────────
 // 폴링 주기(ms) — 프로그램적 폼 변경을 잡는 안전망이라 1초면 충분하고, 그보다 잦으면 매초 수집 비용만 는다.
 const POLL_MS = 1000;
 
 let collectAll = null;      // () => object — main.js가 주입
+let neverSaved = new Set(); // 저장된 상태에 없는 키(API 키 칸 — install이 받는다). 기준선에 넣지 않는다
 let baseline = "";          // 마지막 저장(또는 로드) 시점의 정규화 문자열
 let dirty = false;
+let released = false;       // 페이지를 떠나기로 했다(release) — 그 뒤로는 바뀐 것이 없다고 본다
 let warned = false;         // 수집 실패는 한 번만 콘솔에 남긴다 — 매초 폴링이라 도배 방지
 const listeners = new Set();
 
@@ -55,21 +66,35 @@ function warnOnce(err) {
   if (!warned) { warned = true; console.warn("dirty: 설정 수집 실패 — 판정 보류", err); }
 }
 
-/**
- * 지금 폼을 한 번 수집해 {full: 전체 정규화 문자열, keys: {설정 키: 정규화 문자열}}로. 수집이 예외를 내면 null(경고는 1회) —
- * 부르는 쪽이 판정을 보류한다(clean 취급). full은 canonical(전체)와 같은 글을 키별 결과로 이어 만든다(직렬화 한 번).
- */
-function measure() {
-  let obj;
-  try { obj = collectAll ? collectAll() : {}; }
-  catch (err) {                 // 탭 DOM이 아직 없는 등 수집 불가 — 판정 보류(clean 취급)
-    warnOnce(err);
-    return null;
-  }
+/** 기준선에 넣을 꼴 — 저장된 상태에 없는 키(neverSaved)를 뺀 얕은 사본. */
+function savedPart(obj) {
+  const out = { ...obj };
+  for (const k of neverSaved) delete out[k];
+  return out;
+}
+
+/** 설정 객체 하나 → {full: 전체 정규화 문자열, keys: {설정 키: 정규화 문자열}}. full은 canonical(전체)와 같은 글을 키별 결과로 이어 만든다
+ *  (직렬화 한 번). */
+function measureOf(obj) {
   const keys = {};
   for (const k of Object.keys(obj)) keys[k] = canonical(obj[k]);
   const full = "{" + Object.keys(keys).sort().map((k) => JSON.stringify(k) + ":" + keys[k]).join(",") + "}";
   return { full, keys };
+}
+
+/** 지금 폼을 한 번 모은 설정 객체 — 수집이 예외를 내면 null(경고는 1회). 부르는 쪽이 판정을 보류한다(clean 취급). */
+function collectNow() {
+  try { return collectAll ? collectAll() : {}; }
+  catch (err) {                 // 탭 DOM이 아직 없는 등 수집 불가 — 판정 보류(clean 취급)
+    warnOnce(err);
+    return null;
+  }
+}
+
+/** 지금 폼의 {full, keys} — 수집이 예외를 내면 null. */
+function measure() {
+  const obj = collectNow();
+  return obj ? measureOf(obj) : null;
 }
 
 /** 키별 기준선과 값이 다른 설정 키(정렬) — 한쪽에만 있는 키도 바뀐 것으로 본다. */
@@ -85,17 +110,27 @@ function setDirtyKeys(names) {
   keyListeners.forEach((fn) => fn(names.slice()));
 }
 
-/** 탭별 정규화 문자열 {탭: 문자열}. 수집이 예외를 내면 탭 기준선을 돌려줘 모든 탭을 clean으로 본다. */
-function tabSnapshot() {
+/** 탭별 설정 객체 {탭: 그 탭 collectConfig()} — 탭별 판정을 켜지 않았으면 {}, 수집이 예외를 내면 null(경고는 1회). */
+function collectTabsNow() {
   if (!collectTabs) return {};
-  try {
-    const out = {};
-    for (const [name, obj] of Object.entries(collectTabs())) out[name] = canonical(obj);
-    return out;
-  } catch (err) {
+  try { return collectTabs(); }
+  catch (err) {
     warnOnce(err);
-    return tabBaseline;
+    return null;
   }
+}
+
+/** 탭별 설정 객체 → {탭: 정규화 문자열}. forBaseline이면 저장된 상태에 없는 키(neverSaved)를 뺀다. */
+function tabStrings(tabs, forBaseline = false) {
+  const out = {};
+  for (const [name, obj] of Object.entries(tabs)) out[name] = canonical(forBaseline ? savedPart(obj) : obj);
+  return out;
+}
+
+/** 탭별 정규화 문자열 {탭: 문자열}(지금 폼). 수집이 예외를 내면 탭 기준선을 돌려줘 모든 탭을 clean으로 본다. */
+function tabSnapshot() {
+  const tabs = collectTabsNow();
+  return tabs ? tabStrings(tabs) : tabBaseline;
 }
 
 /** dirty 상태를 바꾸고, 실제로 바뀐 경우에만 onChange 리스너에 알린다. */
@@ -125,12 +160,14 @@ function pollTick() {
 
 // main.js가 boot에서 한 번 호출 — 수집 함수 주입, 이벤트·폴링 시작.
 /**
- * 판정기를 켠다. collect: 모든 탭의 폼을 한 객체로 모으는 함수(main.js collectAll).
+ * 판정기를 켠다. collect: 모든 탭의 폼을 한 객체로 모으는 함수(main.js collectAll). keys: 저장된 상태에 없는 설정 키(API 키 칸 "API_KEY" —
+ * 칸에 글이 있을 때만 생기고 저장되면 칸이 빈다) — 기준선에 넣지 않아 칸에 글이 있는 동안은 늘 미적용이다.
  * #content에 trusted input/change 리스너를 달고 POLL_MS 폴링(가려진 동안은 쉼)을 시작한다. 재호출은 무시(멱등).
  */
-export function install(collect) {
+export function install(collect, keys = []) {
   if (collectAll) return;     // 두 번 부르면 리스너·인터벌이 중복된다
   collectAll = collect;
+  neverSaved = new Set(keys);
   const content = document.getElementById("content");
   if (!content) return;
   for (const type of ["input", "change"]) {
@@ -143,17 +180,41 @@ export function install(collect) {
 /** 탭별 판정을 켠다(보고서 U18). collect: {탭 이름: 그 탭 collectConfig()}를 돌려주는 함수(main.js collectByTab). */
 export function trackTabs(collect) {
   collectTabs = collect;
-  tabBaseline = tabSnapshot();
+  const tabs = collectTabsNow();
+  tabBaseline = tabs ? tabStrings(tabs, true) : {};
   setDirtyTabs([]);
 }
 
-// 지금 폼 상태를 기준선으로 — boot 직후·저장 성공 직후·보류 적용 직후.
-/** 현재 폼을 새 기준선으로 삼고 dirty를 끈다. main.js(boot·저장 성공·종료)·reload.js·llm/model_select가 부른다.
- * 수집이 실패하면 기준선은 그대로 두고 판정만 끈다(예전 규칙). */
-export function rebase() {
-  const m = measure();
-  if (m) { baseline = m.full; keyBaseline = m.keys; }
-  tabBaseline = tabSnapshot();
+/**
+ * 저장할 폼을 한 번 모은다 — {config: 모든 탭을 합친 설정(PUT 본문), tabs: {탭: 그 탭의 설정}}. 수집이 예외를 내면 그대로 올린다(main.js가
+ * 저장을 그만두고 알린다). 저장이 끝나면 main.js가 rebase(이 값)로 그때의 폼을 기준선으로 삼는다 — 저장하는 동안 고친 칸은 미적용으로 남는다.
+ */
+export function capture() {
+  return { config: collectAll ? collectAll() : {}, tabs: collectTabs ? collectTabs() : {} };
+}
+
+// 기준선 다시 잡기 — boot 직후·저장 성공 직후(보낸 폼)·보류 적용 직후.
+/**
+ * 새 기준선을 잡고 다시 판정한다. sent(capture()가 돌려준 값)를 주면 그 폼을, 없으면 지금 폼을 기준선으로 삼는다 — 저장된 상태에 없는 키
+ * (neverSaved)는 빼고. 그다음 recheck() — 기준선과 다른 폼(저장하는 동안 고친 칸, 키 칸에 남은 글)은 그대로 미적용이다.
+ * main.js(boot·저장 성공)·llm/model_select·llm/api_view(목록이 늦게 와 표기만 바뀐 때)가 부른다. 수집이 실패하면 그 기준선은 그대로 둔다.
+ */
+export function rebase(sent = null) {
+  const config = sent ? sent.config : collectNow();
+  if (config) {
+    const m = measureOf(savedPart(config));
+    baseline = m.full;
+    keyBaseline = m.keys;
+  }
+  const tabs = sent ? sent.tabs : collectTabsNow();
+  if (tabs) tabBaseline = tabStrings(tabs, true);
+  recheck();
+}
+
+/** 페이지를 떠나기로 했다(새로 읽기 — reload.js reloadPage, [프로그램 종료]) — 판정을 끄고 바뀐 것이 없다고 본다(떠날 때 경고를 내지 않고,
+ *  관리 서버에 알린 값도 지운다 — main.js reportDirty). 그 뒤의 판정(폴링·입력)은 아무것도 하지 않는다. */
+export function release() {
+  released = true;
   setDirty(false);
   setDirtyKeys([]);
   setDirtyTabs([]);
@@ -161,6 +222,7 @@ export function rebase() {
 
 /** 지금 폼과 기준선을 비교해 dirty·바뀐 키·바뀐 탭 목록을 갱신한다. 입력 이벤트·폴링·프로그램적 폼 변경 직후에 부른다. */
 export function recheck() {
+  if (released) return;         // 떠나기로 했다 — 바뀐 것이 없다고 본 채로 둔다
   const m = measure();
   if (m) {
     setDirty(m.full !== baseline);

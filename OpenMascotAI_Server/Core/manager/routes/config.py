@@ -13,8 +13,8 @@
 # 웹은 관리 전용 값만 바뀐 것 같으면 재시작을 묻지 않고 ?defer_restart=1로 저장한다(W3) — 그래도 재시작이 필요하면(기동 시점
 # 설정과 다른 키·폼 표기 차이) 멋대로 재시작하지 않고 restart_deferred로 알려, 웹이 물은 뒤 POST /api/server/restart로 띄운다.
 # API 키(스펙 2026-10-13 control-panel-ui §5-2): [설정 적용]이 키 칸의 글을 API_KEY로 함께 보낸다 — PUT이 꺼내 모양을 보고(400) 다른 검증을
-# 모두 통과한 뒤 지금 저장하는 서비스의 키 자리(secrets.json)에 쓴다. 응답은 힌트(끝 4자)뿐이고, 재시작이 필요 없어 GET의 panel_only_keys에
-# 함께 싣는다.
+# 모두 통과한 뒤 지금 저장하는 서비스의 키 자리(secrets.json)에 쓴다(쓰지 못하면 500 — 다른 설정도 저장하지 않는다, 쉬운 사유와 원문 tech).
+# 응답은 힌트(끝 4자)뿐이고, 재시작이 필요 없어 GET의 panel_only_keys에 함께 싣는다 — 키를 보낸 저장은 바뀐 설정이 없으면 재시작으로 보지 않는다.
 # EN: GET/PUT /api/config (validate incl. numeric type/range → merge → apply → save → restart main server only when a
 #     restart-requiring key changed, or report restart_deferred when the panel asked to confirm first), TTS
 #     reference-audio defaults, the ALLOW_REMOTE bind toggle, PUT/DELETE /api/access-token (masked hint only), and a
@@ -28,6 +28,7 @@ from fastapi.responses import JSONResponse
 
 import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
+from Core.llm.key_safety import key_safe_tech
 from Core.llm.providers import presets
 from Core.manager import config_service, db_service
 from Core.manager.context import ManagerContext
@@ -112,8 +113,9 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         않고 restart_deferred=true로 알린다. 웹이 물은 뒤 POST /api/server/restart로 재시작한다(저장은 이미 끝났다). 이때는 바뀐
         키가 없어도 재시작으로 보지 않는다(묻지 않은 저장에 "예전처럼 재시작"을 걸면 쓸데없는 질문이 뜬다).
         API 키 칸(API_KEY, 스펙 2026-10-13 control-panel-ui §5-2): 웹이 키 칸의 글을 다른 설정과 함께 보낸다 — 설정이 아니라 지금 저장하는
-        서비스(머지한 API_PRESET)의 키 자리(data/secrets.json)에 쓰고, 재시작 계획에 들지 않는다(메인 서버가 요청마다 읽는다). 키는
-        응답·로그에 싣지 않는다 — api_key_hint(끝 4자)만.
+        서비스(머지한 API_PRESET)의 키 자리(data/secrets.json)에 쓰고, 재시작 계획에 들지 않는다(메인 서버가 요청마다 읽는다 — 키를 보낸 저장은
+        바뀐 설정이 없어도 재시작으로 보지 않는다). 키 파일에 쓰지 못하면(OSError) 500 {"detail", "detail_i18n", "tech", "tech_i18n"} — 다른 설정도
+        저장하지 않는다. 키는 응답·로그·tech에 싣지 않는다 — api_key_hint(끝 4자)만.
         반환: {"ok", "restarted", "restart_deferred", "restart_required", "restart_keys", "changed_keys", "db_saved",
         "api_key_saved", "api_key_hint", "warnings"(문자열), "warnings_i18n"(같은 순서의 템플릿)}. restart_required는 서버가 꺼져 있어도 "다음 시작 때 반영되는
         변경이 있다"는 뜻으로 싣는다(restarted는 지금 재시작을 예약했는지, restart_deferred는 떠 있는 서버의 재시작을 웹에
@@ -188,19 +190,30 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         if api_errors:
             return JSONResponse(status_code=400, content=ui_msgs(api_errors))
         # API 키 — 검증을 모두 통과한 뒤 지금 저장하는 서비스의 키 자리(표의 key_preset — openai_responses는 openai 키를 쓴다)에 쓴다.
-        # 응답에는 힌트(끝 4자)만 싣는다
+        # 응답에는 힌트(끝 4자)만 싣는다. 키 파일(data/secrets.json)에 쓰지 못하면(다른 프로그램이 잡고 있음·저장 공간·권한) 다른 설정도
+        # 저장하지 않고(아래 _apply·DB 저장 전이다) 쉬운 사유로 답한다 — 원문은 tech('▸ 자세히')와 System 로그에만, 키는 어디에도 싣지 않는다
         key_hint = ""
         if api_key:
             from Core.runtime import secrets
             preset = server_config.normalize_api_preset(merged.get("API_PRESET"))
-            await asyncio.to_thread(secrets.set_api_key, presets.key_preset_for(preset), api_key)
+            try:
+                await asyncio.to_thread(secrets.set_api_key, presets.key_preset_for(preset), api_key)
+            except OSError as e:
+                tech = key_safe_tech(e, api_key)
+                logger.warning(f"API 키를 저장하지 못해 설정을 저장하지 않았습니다: {tech}")   # loc-ignore — System 로그(원문)
+                return JSONResponse(status_code=500, content={
+                    **ui_msgs([ui_fields("msg", "API 설정: API 키를 저장하지 못했습니다 — 잠시 뒤 [설정 적용]을 다시 누르세요. 계속되면 "
+                                                "저장 공간이 남아 있는지 확인하세요")]),
+                    **ui_value("tech", tech)})
             key_hint = secrets.mask(api_key)
         server_config._apply(merged)
         # 바뀐 키가 전부 관리 패널 전용이면 재시작하지 않는다(F17) — 비교는 _apply가 정규화한 뒤의 스냅샷끼리. 메인 서버가 떠
         # 있으면 재시작 키는 그 서버를 띄울 때의 설정과 비교한다(불러오고 미뤄 둔 재시작도 잡는다, 검토 S8 #5).
         # "바뀐 것이 없어도 예전처럼 재시작"은 웹이 미리 재시작을 물은 저장에만 — 묻지 않은 저장(defer_restart)에서 바뀐 키가
-        # 없으면 재시작을 맡기지 않는다(쓸데없는 재시작 질문, 검토 W3 #2)
-        plan = config_service.restart_plan(before, server_config.snapshot(), restart_if_unchanged=not defer_restart,
+        # 없으면 재시작을 맡기지 않는다(쓸데없는 재시작 질문, 검토 W3 #2). API 키를 함께 보낸 저장도 마찬가지다 — 키는 재시작 없이 반영되므로
+        # (메인 서버가 요청마다 secrets.json을 읽는다) 꺼진 서버에 키만 저장해도 "다음에 켤 때 반영"이 아니다(웹 버튼은 "(재시작 없음)"이었다)
+        plan = config_service.restart_plan(before, server_config.snapshot(),
+                                           restart_if_unchanged=not defer_restart and not api_key,
                                            running=config_service.running_settings(ctx.supervisor))
         db_saved = await asyncio.to_thread(db_service.save_command)
         restarted = deferred = False

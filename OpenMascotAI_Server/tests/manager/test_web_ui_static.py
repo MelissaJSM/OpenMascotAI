@@ -430,9 +430,9 @@ def test_main_wires_dirty_indicator_and_restart_confirm():
     """스펙 2026-09-07 apply-dirty-indicator §3-2·§3-3·§3-4·§4-2."""
     src = _read("main.js")
     assert 'from "./dirty.js"' in src
-    # boot 직후 + 저장 성공 직후 두 곳에서 기준선을 다시 잡는다
-    assert src.count("dirty.rebase()") >= 2, "boot·저장 성공에서 dirty.rebase()"
-    for needle in ("dirty.install(collectAll)", "dirty.onChange(updateApplyButton)",
+    # boot 직후(지금 폼) + 저장 성공 직후(보낸 폼 — 계획 7 검토 수정) 두 곳에서 기준선을 다시 잡는다
+    assert src.count("dirty.rebase()") == 1 and src.count("dirty.rebase(snap)") == 1, "boot·저장 성공에서 dirty.rebase"
+    for needle in ('dirty.install(collectAll, ["API_KEY"])', "dirty.onChange(updateApplyButton)",
                    'on("status"', "await confirmDialog(restartDialog())", "서버를 다시 시작합니다",
                    "변경 있음 (재시작)", "재시작 중…", "저장 중…",
                    'classList.toggle("dirty"', "result.restarted", "다음에 서버를 켤 때 반영",
@@ -440,8 +440,9 @@ def test_main_wires_dirty_indicator_and_restart_confirm():
                    # 기존 실패 경로 계약은 그대로(문장만 합니다체 — 계획 7)
                    "설정을 저장하지 못했습니다", "onSaved({ ok: false"):
         assert needle in src, f"{needle} 누락"
-    # 기준선 재설정은 onSaved 뒤 — onSaved가 폼을 고쳐도 기준선에 포함되게(스펙 §3-3 step 3)
-    assert src.index("mod.onSaved(result, sent)") < src.rindex("dirty.rebase()"), "rebase()는 onSaved 루프 뒤여야 한다"
+    # 기준선 재설정은 onSaved 뒤 — 보낸 폼(snap)이 기준선이라 onSaved가 비운 키 칸(API_KEY — 기준선에 들지 않는다)은 깨끗하고, 저장하는 동안
+    # 고친 칸은 미적용으로 남는다(계획 7 검토 수정 — 예전에는 다시 읽은 폼이 기준선이라 그 편집을 삼켰다)
+    assert src.index("mod.onSaved(result, sent)") < src.index("dirty.rebase(snap)"), "rebase는 onSaved 루프 뒤여야 한다"
 
 
 def test_model_select_rebases_dirty_after_pending_apply():
@@ -835,15 +836,15 @@ def _fn_body(src, head):
 
 
 def test_exit_button_confirms_what_would_be_lost_before_rebase():
-    """U2: [프로그램 종료]는 서버 실행 중·다운로드 진행 중·미적용 변경·저장하지 않은 입력(계획 7)이 있으면 나열해 묻는다 — 묻기는 기준선
-    재설정보다 먼저. 문장은 네이티브 창 X 확인(openmascotai.CLOSE_TEXTS)과 같다."""
+    """U2: [프로그램 종료]는 서버 실행 중·다운로드 진행 중·미적용 변경·저장하지 않은 입력(계획 7)이 있으면 나열해 묻는다 — 묻기는 미적용
+    판정을 끄기(dirty.release — 계획 7 검토 수정, 예전 기준선 재설정)보다 먼저. 문장은 네이티브 창 X 확인(openmascotai.CLOSE_TEXTS)과 같다."""
     import openmascotai
     main = _read("main.js")
     start = main.index('getElementById("exit-btn")')
     handler = main[start:main.index("});", start)]
     assert "if (exitReasons().length) {" in handler and "await confirmDialog(exitDialog())" in handler
-    assert handler.index("await confirmDialog(") < handler.index("dirty.rebase()"), "확인은 rebase 앞"
-    assert handler.index("dirty.rebase()") < handler.index('"/api/shutdown"')
+    assert handler.index("await confirmDialog(") < handler.index("dirty.release()"), "확인은 판정 끄기 앞"
+    assert handler.index("dirty.release()") < handler.index('"/api/shutdown"') and "dirty.rebase(" not in handler
     body = _fn_body(main, "function exitReasons()")
     for reason in ("server", "downloads", "dirty", "unsaved"):
         # 네이티브 창은 줄 앞에 "· "(글만 있는 창), 패널 안 창은 본문 목록이라 그 표시 없이 같은 문장(계획 6)
@@ -979,7 +980,7 @@ def test_failed_tab_is_left_out_of_saving():
 def test_dirty_tabs_dots_and_discard_button():
     """U18: 미적용 탭 버튼에 점, 설정 적용 툴팁에 바뀐 탭, [변경 취소]는 확인 뒤 새로 읽기. 기준선 규칙은 그대로."""
     dirty = _read("dirty.js")
-    for needle in ("export function trackTabs", "export function onTabsChange", "tabBaseline = tabSnapshot();"):
+    for needle in ("export function trackTabs", "export function onTabsChange", "tabBaseline = tabs ? tabStrings(tabs, true) : {};"):
         assert needle in dirty, f"{needle} 누락"
     main = _read("main.js")
     assert "dirty.trackTabs(collectByTab)" in main and "dirty.onTabsChange(renderDirtyTabs)" in main
@@ -992,22 +993,24 @@ def test_dirty_tabs_dots_and_discard_button():
     assert ".nav-btn.dirty::after" in css
     reload_js = _read("reload.js")
     assert "sessionStorage" in reload_js and "catch (_)" in reload_js
-    assert reload_js.index("dirty.rebase()") < reload_js.index("location.reload()"), "새로 읽기 전 미적용 경고를 끈다"
+    assert reload_js.index("dirty.release()") < reload_js.index("location.reload()"), "새로 읽기 전 미적용 경고를 끈다"
 
 
 def test_rebase_sites_stay_fixed_after_reload_helper():
-    """기준선 재설정 자리 고정(스펙 apply-dirty §3-3) — 새로 읽기가 reload.js로 모인 뒤에도 main.js는 저장 성공(onSaved 뒤)·
-    종료(확인 뒤)·boot 세 곳에서만 rebase한다. 언어 전환·변경 취소·초기화·복원은 reloadPage가 한 번 잡는다."""
+    """기준선 재설정 자리 고정(스펙 apply-dirty §3-3) — main.js는 boot(지금 폼)·저장 성공(onSaved 뒤 — 보낸 폼)에서만 rebase하고, 페이지를
+    떠날 때(종료 — 확인 뒤, 언어 전환·변경 취소·초기화·복원은 reloadPage가 한 번)는 판정을 끈다(dirty.release — 계획 7 검토 수정: rebase는
+    이제 다시 판정하므로 키 칸에 글이 남아 있으면 떠날 때 경고가 났다)."""
     main = _read("main.js")
-    assert main.count("dirty.rebase()") == 3
+    assert main.count("dirty.rebase()") == 1 and main.count("dirty.rebase(snap)") == 1 and main.count("dirty.release()") == 1
     save = _fn_body(main, "async function applyConfig(")
-    assert save.index("mod.onSaved(result, sent)") < save.index("dirty.rebase()"), "저장 성공 rebase는 onSaved 루프 뒤"
+    assert save.index("mod.onSaved(result, sent)") < save.index("dirty.rebase(snap)"), "저장 성공 rebase는 onSaved 루프 뒤"
     boot = main[main.index("async function boot()"):]
     assert boot.index("dirty.trackTabs(collectByTab)") < boot.index("dirty.rebase()"), "탭별 기준선도 boot rebase가 잡는다"
     lang = main[main.index('getElementById("lang-btn")'):]
     lang = lang[:lang.index("\n});")]
     assert "reloadPage(" in lang and "location.reload()" not in lang
-    assert _read("reload.js").count("dirty.rebase()") == 1
+    reload_js = _read("reload.js")
+    assert reload_js.count("dirty.release()") == 1 and "dirty.rebase(" not in reload_js
 
 
 def test_reset_restore_and_settings_cell_reload_the_page():
@@ -1871,7 +1874,7 @@ def test_w3_apply_button_tells_a_restart_from_an_immediate_apply():
     apply = _fn_body(main, "async function applyConfig(")
     assert apply.index("result.restarted") < apply.index("result.restart_deferred") < apply.index("result.restart_required === false")
     assert "다음에 서버를 켤 때 반영" in apply, "꺼진 서버에 재시작 키를 저장한 경우의 안내는 그대로"
-    assert apply.index("dirty.rebase()") < apply.index("await offerRestart()"), "저장이 끝난 뒤에 재시작을 묻는다"
+    assert apply.index("dirty.rebase(snap)") < apply.index("await offerRestart()"), "저장이 끝난 뒤에 재시작을 묻는다"
     offer = _fn_body(main, "async function offerRestart(")
     assert offer.index("await confirmDialog(offerRestartDialog())") < offer.index('"/api/server/restart"')
     assert 'report(t("서버를 다시 시작하지 못했습니다: {0}", tErr(err)), "log-error");' in offer and "실패]" not in offer, \
@@ -2349,7 +2352,7 @@ def test_logs_tab_owns_the_log_panes():
         "숨은 고급 탭은 열지 않고, 열었는지를 돌려준다"
     assert show.index("getClientRects") < show.index('classList.remove("active")'), "숨김 판정이 DOM을 바꾸기 전 — 숨은 탭이면 아무것도 건드리지 않는다"
     blocked = _fn_body(main, "function blockedByInvalidFields(")
-    assert "if (showTab(" in blocked and "&& problems[0].reveal) problems[0].reveal();" in blocked, "막힌 칸이 숨은 탭이면 펼치지 않는다"
+    assert "if (showTab(" in blocked and "&& first.reveal) first.reveal();" in blocked, "막힌 칸이 숨은 탭이면 펼치지 않는다"
     boot = main[main.index("async function boot()"):]
     assert boot.index("await view.load()") < boot.index("if (back && back.tab) showTab(back.tab);"), \
         "새로 읽은 뒤 복귀도 showTab(숨은 탭 막음)을 거치고, '고급 설정 보기'를 읽은 뒤라 숨김 판정이 맞다"
@@ -3786,7 +3789,7 @@ def test_hidden_values_notice_names_every_advanced_field():
     assert (boot.index("hiddenValues.remember(cfg);") < boot.index("mod.init(state)") < boot.index("hiddenValues.install();")
             < boot.index("connect();")), "설정을 읽으면 기억하고, 탭을 그린 뒤 그린다"
     save = _fn_body(main, "async function applyConfig(")
-    assert save.index("dirty.rebase();") < save.index("hiddenValues.refresh();"), "저장이 끝난 뒤 다시 읽는다"
+    assert save.index("dirty.rebase(snap);") < save.index("hiddenValues.refresh();"), "저장이 끝난 뒤 다시 읽는다"
     css = _read_css("style.css")
     assert ".hidden-values" in css
     assert ".hidden-values > span { flex: 1 1 0; min-width: 0; }" in css, "글이 길어도 [보기]가 아래 줄로 밀리지 않고 글 옆에"
@@ -5552,8 +5555,9 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
         order = [f"await confirmDialog({first})", f"await confirmDialog({final})", 'if (refuseWhileBusy(button, "sql-reset")) return;\n  busy = true;']
         assert [body.index(x) for x in order] == sorted(body.index(x) for x in order), f"{fn}: 두 번 묻고 다시 본다"
     restore = _fn_body(sql, "function restoreBackupDialog(")
-    for needle in ('title: t("백업에서 되돌릴까요?")', '{ label: t("고른 파일:"), text: fileName, user: true }', "...reloadLossLines()",
-                   'confirm: t("되돌리기")', "danger: true"):
+    # 되돌리기는 데이터 파일을 통째로 바꿔 먼저 저장한 입력도 사라진다 — 입력을 남기는 길("먼저 저장하세요")은 말하지 않는다(계획 7 검토 수정)
+    for needle in ('title: t("백업에서 되돌릴까요?")', '{ label: t("고른 파일:"), text: fileName, user: true }',
+                   "...reloadLossLines({ keepHint: false })", 'confirm: t("되돌리기")', "danger: true"):
         assert needle in restore, f"restoreBackupDialog: {needle} 누락"
     for fn in ("clearLogsDialog", "resetSettingsDialog"):
         body = _fn_body(sql, f"function {fn}(")
@@ -6022,7 +6026,11 @@ def test_api_key_is_saved_by_apply_settings():
     assert "const sentAll" not in saved and "let sentAll" not in saved and "const sent = collectConfig();" in saved
     main = _read("main.js")
     apply = _fn_body(main, "async function applyConfig(")
-    assert apply.index("const sent = collectAll();") < apply.index('"/api/config", sent);') < apply.index("mod.onSaved(result, sent);")
+    # 보낸 폼은 try 안에서 한 번 모은다(모으다 실패해도 알린다 — 계획 7 검토 수정) — 그 합이 PUT 본문이고 onSaved가 받고, 저장 뒤 기준선이다
+    order = ["try {\n    snap = dirty.capture();", '"/api/config", snap.config);', "const sent = snap.config;",
+             "mod.onSaved(result, sent);", "dirty.rebase(snap);"]
+    assert [apply.index(x) for x in order] == sorted(apply.index(x) for x in order)
+    assert "collectAll()" not in apply
     sc = _read("tabs/monitoring/status_card.js")
     for line in ("API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣고 [설정 적용]을 누르세요",
                  "API 키가 거부됐습니다 — 대화 모델 탭에서 키를 다시 넣고 [설정 적용]을 누르세요",
@@ -6080,29 +6088,50 @@ def test_hidden_advanced_field_that_blocks_apply_offers_to_show_it():
     """계획 7 Task 4 — '고급 설정 보기'가 꺼져 숨은 고급 칸의 값이 [설정 적용]을 막으면, 기본 화면 알림은 그 칸의 이름표(기술 용어 — '컨텍스트'
     등) 대신 숨긴 값 알림과 같은 쉬운 이름으로 말하고, 고급을 켜면 보이는 칸이면 '고급 설정 보기'를 켜고 그 칸으로 갈지 창으로 묻는다(켜기는
     바로 저장되는 일이라 묻지 않고 켜지 않는다 — 2단계 재검증 결정). [켜고 그 칸으로 가기]는 고급을 켜고(이미 켜져 있으면 다시 저장하지 않는다)
-    그 칸으로 옮긴다. 다른 처리 방식 화면의 칸은 켜도 보이지 않아 묻지 않는다. 기록(System 로그)에는 칸 이름표 그대로."""
+    그 칸으로 옮긴다. 다른 처리 방식 화면의 칸은 켜도 보이지 않아 묻지 않는다. 기록(System 로그)에는 칸 이름표 그대로.
+    계획 7 검토 수정 — 창은 무엇이 맞지 않는지(칸의 사유 — 넣을 수 있는 범위)까지 말하고, 켜고 가면 알림은 옮겨 간 칸의 이름표와 쉬운 이름을 함께
+    말한다. 켜기를 저장하지 못해 다시 꺼지면(view.js) 칸이 다시 숨으므로 포커스를 [설정 적용]으로 돌리고 그 일을 알린다. 다른 처리 방식 화면의
+    칸은 그 화면으로 가는 길(맨 위 카드의 버튼)과 돌아오는 길을 알린다."""
     main = _read("main.js")
     assert 'import { levelOf } from "./levels.js";' in main
     block = _fn_body(main, "async function blockedByInvalidFields(")
     # 알림은 칸의 쉬운 이름으로 — 창에서 켜고 왔으면 고친 뒤 다시 누르라고, 아니면 '고급 설정 보기'를 켜는 길부터('고급 설정' 단독은 쓰지 않는다)
-    order = ['t("설정 적용 막힘: {0}", p.message)', "const plain = hiddenFieldName(problems[0]);", "if (!plain) {", "let go = false;",
-             "go = await confirmDialog(hiddenFieldDialog(plain))", "// 창이 열린 동안", "if (!view.isAdvanced()) view.setAdvanced(true);",
-             "if (showTab(navOf(name)) && problems[0].reveal) problems[0].reveal();\n      }",
-             'notify(go ? t("설정을 적용하지 않았습니다 — \'{0}\' 칸의 값을 고친 뒤 [설정 적용]을 다시 누르세요", plain)',
-             't("설정을 적용하지 않았습니다 — \'고급 설정 보기\'를 켜고 \'{0}\' 칸의 값을 고치세요", plain) + (problems[0].where || "")']
+    order = ['t("설정 적용 막힘: {0}", p.message)', "const plain = hiddenFieldName(first);", "if (!plain) {",
+             'const otherView = Boolean(first.input.closest("[hidden]"));', "if (!showTab(navOf(name)) || otherView) {",
+             "notify(otherView ? otherViewNotice(plain, first.view)",
+             "if (!(await confirmDialog(hiddenFieldDialog(plain, first.reason)))) {",
+             't("설정을 적용하지 않았습니다 — \'고급 설정 보기\'를 켜고 \'{0}\' 칸의 값을 고치세요", plain), "log-error");\n      return true;\n    }\n    // 창이 열린 동안',
+             "const saving = view.isAdvanced() ? null : view.setAdvanced(true);",
+             "if (showTab(navOf(name)) && first.reveal) first.reveal();\n    if (saving) await saving;",
+             "if (!view.isAdvanced()) {", 'const btn = document.getElementById("apply-btn");', "if (btn) btn.focus();",
+             't("설정을 적용하지 않았습니다 — \'고급 설정 보기\'를 켜지 못했습니다. 사이드바 맨 아래에서 다시 켠 뒤 \'{0}\' 칸의 값을 고치세요", plain)',
+             'notify(t("설정을 적용하지 않았습니다 — \'{0}\' 칸({1})의 값을 고친 뒤 [설정 적용]을 다시 누르세요", first.label || plain, plain)']
     assert [block.index(x) for x in order] == sorted(block.index(x) for x in order)
-    assert 'if (showTab(navOf(name)) && !problems[0].input.closest("[hidden]")) {' in block, "다른 처리 방식 화면의 칸은 켜도 보이지 않는다 — 묻지 않는다"
+    assert "problems[0].where" not in block, "다른 처리 방식 화면의 칸은 화면 이름만이 아니라 가는 길까지(otherViewNotice)"
+    other = _fn_body(main, "function otherViewNotice(")
+    for needle in ("이 탭 맨 위에서 [외부 서비스 (API)]를 누르고 '고급 설정 보기'를 켜면 보입니다 — 고친 뒤에는 [이 컴퓨터 (그래픽카드)]로 돌아오세요",
+                   "이 탭 맨 위에서 [이 컴퓨터 (그래픽카드)]를 누르고 '고급 설정 보기'를 켜면 보입니다 — 고친 뒤에는 [외부 서비스 (API)]로 돌아오세요"):
+        assert needle in other, f"otherViewNotice: {needle} 누락"
+    # 맨 위 카드의 버튼 이름이 그대로다(provider_mode.js)
+    pm = _read("tabs/llm/provider_mode.js")
+    assert '${t("이 컴퓨터 (그래픽카드)")}' in pm and '${t("외부 서비스 (API)")}' in pm
     name = _fn_body(main, "function hiddenFieldName(")
     for needle in ("view.isAdvanced()", 'levelOf(p.key) !== "advanced"', "hiddenValues.NOTICE_NAMES[p.key]", "t(name)"):
         assert needle in name, f"hiddenFieldName: {needle} 누락"
     ask = _fn_body(main, "function hiddenFieldDialog(")
+    assert ask.startswith("function hiddenFieldDialog(name, reason) {")
     assert 'title: t("\'고급 설정 보기\'를 켜고 그 칸으로 갈까요?")' in ask and 'confirm: t("켜고 그 칸으로 가기")' in ask
+    assert 'reason ? t("숨겨 둔 칸 \'{0}\'의 값이 맞지 않아 설정을 적용하지 않았습니다 — {1}.", name, reason)' in ask
     assert "danger" not in ask and "컨텍스트" not in ask
     click = main[main.index('getElementById("apply-btn").addEventListener'):]
     assert "if (await blockedByInvalidFields()) return;" in click[:click.index("\n});")]
     llm = _read("tabs/llm.js")
-    assert "key: f.key, input, where, reveal: () => revealField(input)" in _fn_body(llm, "export function validateConfig(")
+    assert ("key: f.key, input, label: t(f.label), reason: problem, view: f.view,\n                    where, reveal: () => revealField(input)"
+            in _fn_body(llm, "export function validateConfig("))
     assert "main.js가 '고급 설정 보기'를 켜고 그 칸으로 갈지 먼저" in _read("num_field.js")
+    # view.setAdvanced는 저장이 끝나는(실패하면 되돌린 뒤) 약속을 돌려준다 — 위 await이 그 뒤의 화면을 본다
+    view_js = _fn_body(_read("view.js"), "export function setAdvanced(")
+    assert "if (pinned) return Promise.resolve();" in view_js and "return queue;" in view_js and "advanced = saved;" in view_js
 
 
 def test_voice_preview_failure_details_and_row_warnings():
@@ -6115,7 +6144,15 @@ def test_voice_preview_failure_details_and_row_warnings():
     assert listen.index('id="tf-preview-status"') < listen.index('${moreHtml("tf-preview-more")}')
     play = _fn_body(pv, "export async function playPreview(")
     assert play.index('fillMore("tf-preview-more", []);') < play.index("await fetchFile(")
-    assert 'fillMore("tf-preview-more", [tMsg({ tech: err.tech, tech_i18n: err.techI18n }, "tech")]);' in play
+    # 원문은 '▸ 자세히'와 System 로그 줄 끝에만 — 상태 줄은 다음 미리 듣기가 덮으므로 원인을 로그에서 찾을 수 있게(계획 7 검토 수정), 알림은 쉬운 한 줄
+    order = ['const tech = tMsg({ tech: err.tech, tech_i18n: err.techI18n }, "tech");', "setStatus(tErr(err), css);",
+             'fillMore("tf-preview-more", [tech]);', 'report(t("미리 듣기: {0}", tErr(err)), css, tech);']
+    assert [play.index(x) for x in order] == sorted(play.index(x) for x in order)
+    report = _fn_body(pv, "function report(")
+    assert report.startswith('function report(message, css = "log-info", tech = "") {')
+    assert 'appendLog({ channel: "system", css, message: tech ? `${message} (${tech})` : message });' in report
+    assert "notify(message, css);" in report, "알림은 원문 없이"
+    assert "tabs/ttsfilter/preview.js(미리 듣기 실패" in _read("details.js"), "details.js 머리의 부르는 곳"
     dl = _fn_body(_read("download.js"), "export async function fetchFile(")
     assert 'err.tech = body && typeof body.tech === "string" ? body.tech : "";' in dl and "err.techI18n = " in dl
     ra = _read("tabs/ttsfilter/ref_audio.js")
@@ -6138,15 +6175,30 @@ def test_unsaved_input_marks_its_tab_and_asks_before_leaving():
     mem = _read("tabs/memory.js")
     assert 'import * as unsaved from "../unsaved.js";' in mem and 'unsaved.register("memory", unsavedInputs);' in mem
     check = _fn_body(mem, "function unsavedInputs(")
-    for needle in ("note.value !== noteLoaded", 't("기억 탭의 \'직접 남기는 기억\'에 쓰던 글")', "input.value !== fact.content",
-                   't("기억 탭에서 고치던 기억")'):
+    # 고치는 줄은 열 때의 칸 값(data-orig)과 비교한다 — 한 줄 칸이 여러 줄 기억의 줄바꿈을 지우고 모르는 분류를 '기타'로 고르므로 원래 기억과 바로
+    # 비교하면 열어만 둬도 점이 생겼다(계획 7 검토 수정)
+    for needle in ("note.value !== noteLoaded", 't("기억 탭의 \'직접 남기는 기억\'에 쓰던 글")',
+                   "input.value !== input.dataset.orig || sel.value !== sel.dataset.orig", 't("기억 탭에서 고치던 기억")'):
         assert needle in check, f"unsavedInputs: {needle} 누락"
+    assert "fact.content" not in check
+    edit = _fn_body(mem, "function editRow(")
+    order = ["input.value = f.content;", "sel.innerHTML = categoryOptions(f.category);", "input.dataset.orig = input.value;",
+             "sel.dataset.orig = sel.value;"]
+    assert [edit.index(x) for x in order] == sorted(edit.index(x) for x in order), "값을 넣은 뒤의 칸 값을 적어 둔다"
+    # 메모는 보낸 글이 기준 — 저장하는 동안 더 쓴 글은 저장하지 않은 입력으로 남고 되읽기가 덮지 않는다(계획 7 검토 수정)
+    note = _fn_body(mem, "async function saveNote(")
+    order = ["const sent = note.value;", 'await api.put("/api/memory/note", { note: sent });', "noteLoaded = sent;", "await loadNote();"]
+    assert [note.index(x) for x in order] == sorted(note.index(x) for x in order)
+    assert "noteLoaded = note.value" not in note
     assert "unsaved.recheck();" in _fn_body(mem, "function renderGrid(") and "unsaved.recheck();" in _fn_body(mem, "async function loadNote(")
     pf = _read("tabs/character/profiles.js")
     assert 'unsaved.register("character", () => {' in _fn_body(pf, "export function init(")
     assert 't("캐릭터 탭에 적던 프로필 이름")' in pf
     save = _fn_body(pf, "async function saveProfile(")
-    assert save.index('input.value = "";') < save.index("unsaved.recheck();")
+    # 저장한 이름이 그대로일 때만 비운다 — 기다리는 사이 새로 적은 이름은 남는다(계획 7 검토 수정)
+    assert 'if (input.value.trim() === name) input.value = "";' in save
+    assert save.index('if (input.value.trim() === name) input.value = "";') < save.index("unsaved.recheck();")
+    assert save.count('input.value = "";') == 1
     main = _read("main.js")
     assert 'import * as unsaved from "./unsaved.js";' in main
     assert 'btn.addEventListener("click", () => leaveTabTo(btn.dataset.tab));' in main
@@ -6169,6 +6221,12 @@ def test_unsaved_input_marks_its_tab_and_asks_before_leaving():
     assert boot.index("mod.init(state)") < boot.index("unsaved.install();"), "탭이 init에서 등록한 뒤에 켠다"
     css = _read_css("style.css")
     assert ".nav-btn.dirty::after,\n.nav-btn.unsaved::after {" in css
+    # 점의 대체 글은 빈 글 — 화면 낭독기가 탭 이름을 '기억•'로 읽지 않는다(무엇인지는 title이 설명). 대체 글 문법을 모르는 엔진용 첫 선언도(계획 7
+    # 검토 수정). 역슬래시는 하나(\2022 — 글머리 점)
+    dot = css[css.index(".nav-btn.dirty::after,\n.nav-btn.unsaved::after {"):]
+    dot = dot[:dot.index("}")]
+    assert 'content: "\\2022";\n  content: "\\2022" / "";' in dot, dot
+    assert "\\\\2022" not in dot
 
 
 def test_closing_or_reloading_names_unsaved_input():
@@ -6188,16 +6246,25 @@ def test_closing_or_reloading_names_unsaved_input():
     assert "const inputs = unsaved.names();" in reasons and 't("저장하지 않은 것: {0}", inputs)' in reasons
     start = main.index('getElementById("exit-btn")')
     handler = main[start:main.index("});", start)]
-    order = ["await confirmDialog(exitDialog())", "dirty.rebase();", "unsaved.release();", '"/api/shutdown"']
+    order = ["await confirmDialog(exitDialog())", "dirty.release();", "unsaved.release();", '"/api/shutdown"']
     assert [handler.index(x) for x in order] == sorted(handler.index(x) for x in order), "묻고, 경고를 끄고, 종료한다"
     reload_js = _read("reload.js")
     page = _fn_body(reload_js, "export function reloadPage(")
-    assert page.index("dirty.rebase();") < page.index("unsaved.release();") < page.index("location.reload();")
+    assert page.index("dirty.release();") < page.index("unsaved.release();") < page.index("location.reload();")
     lines = _fn_body(reload_js, "export function reloadLossLines(")
-    assert 't("페이지를 새로 읽으므로 [설정 적용]을 누르지 않은 설정 변경도 사라집니다.")' in lines and "inputLossLine()]" in lines
+    assert lines.startswith("export function reloadLossLines(opts = {}) {")
+    assert 't("페이지를 새로 읽으므로 [설정 적용]을 누르지 않은 설정 변경도 사라집니다.")' in lines and "inputLossLine(opts)]" in lines
     line = _fn_body(reload_js, "export function inputLossLine(")
+    assert line.startswith("export function inputLossLine({ keepHint = true } = {}) {")
     assert "const inputs = unsaved.names();" in line
     assert 't("페이지를 새로 읽으므로 저장하지 않은 입력({0})도 사라집니다 — 남기려면 [취소]를 누르고 먼저 저장하세요.", inputs)' in line
+    # 남기는 길이 맞지 않는 새로 읽기(백업에서 되돌리기 — 데이터 파일을 통째로 바꿔 먼저 저장한 입력도 사라진다)는 그 길 없이(계획 7 검토 수정)
+    assert 'keepHint ? t(' in line and ': t("페이지를 새로 읽으므로 저장하지 않은 입력({0})도 사라집니다.", inputs);' in line
+    restore = _fn_body(_read("tabs/sql.js"), "function restoreBackupDialog(")
+    assert "...reloadLossLines({ keepHint: false })" in restore
+    for rel, fn in (("tabs/sql.js", "function resetSettingsDialog("), ("tabs/character/profiles.js", "function loadDialog("),
+                    ("tabs/sql/browser.js", "function settingsCellDialog(")):
+        assert "...reloadLossLines()" in _fn_body(_read(rel), fn), f"{rel} {fn}: 먼저 저장한 입력이 남는 새로 읽기 — 남기는 길까지"
     assert not re.search(r'from "\./tabs/', reload_js), "reload.js는 탭 모듈을 import하지 않는다"
     ask = _fn_body(main, "function languageDialog(")
     assert 't("언어를 바꾸면 페이지를 새로 읽습니다.")' in ask and "dirty.isDirty() && t(" in ask and "inputLossLine()" in ask
@@ -6232,3 +6299,96 @@ def test_instant_save_badges_on_every_instant_save_field():
     css = _read_css("style.css")
     assert ".view-toggle { flex-wrap: wrap; row-gap: 4px; }" in css and ".view-toggle .save-badge { margin-left: 34px; }" in css
     assert ".save-pair { margin-right: 8px; }" in css and ".save-pair .save-badge { margin-left: 4px; }" in css
+
+
+# ── 계획 7 검토 수정(저장 방식) ─────────────────────────────────────────────────────────────────────────────────────────────
+def test_dirty_baseline_is_the_sent_form_and_never_holds_the_typed_key():
+    """계획 7 검토 수정 — 저장 뒤 기준선은 다시 읽은 폼이 아니라 보낸 폼이다(dirty.capture → PUT 본문 → dirty.rebase(보낸 것)): 저장하는 동안 고친
+    칸(두 번째로 넣은 키 등)은 미적용으로 남아 [설정 적용]을 다시 누를 수 있다(예전에는 그 편집을 기준선에 삼켜 "바뀐 설정이 없습니다"로 막혔다).
+    API 키 칸(API_KEY)은 저장된 상태에 없는 키라 기준선(전체·키별·탭별)에 넣지 않는다 — 칸에 글이 있으면 늘 미적용, 저장되며 칸이 비면 깨끗하다.
+    rebase는 기준선을 잡은 뒤 다시 판정하고(recheck), 페이지를 떠날 때(새로 읽기·종료)는 release로 판정을 끈다(떠날 때 경고 없음)."""
+    src = _read("dirty.js")
+    for needle in ("export function install(collect, keys = []) {", "neverSaved = new Set(keys);", "export function capture() {",
+                   "return { config: collectAll ? collectAll() : {}, tabs: collectTabs ? collectTabs() : {} };",
+                   "export function rebase(sent = null) {", "export function release() {"):
+        assert needle in src, f"dirty.js: {needle} 누락"
+    saved = _fn_body(src, "function savedPart(")
+    assert "const out = { ...obj };" in saved and "for (const k of neverSaved) delete out[k];" in saved
+    rebase = _fn_body(src, "export function rebase(")
+    order = ["const config = sent ? sent.config : collectNow();", "const m = measureOf(savedPart(config));", "baseline = m.full;",
+             "keyBaseline = m.keys;", "const tabs = sent ? sent.tabs : collectTabsNow();", "if (tabs) tabBaseline = tabStrings(tabs, true);",
+             "recheck();"]
+    assert [rebase.index(x) for x in order] == sorted(rebase.index(x) for x in order)
+    assert "setDirty(false)" not in rebase, "기준선과 다른 폼(저장하는 동안 고친 칸·키 칸의 글)은 미적용으로 남는다 — 깨끗하다고 덮지 않는다"
+    # 지금 폼(판정 쪽)은 키를 빼지 않는다 — 키 칸에 글이 있으면 기준선과 달라 미적용
+    assert "return obj ? measureOf(obj) : null;" in _fn_body(src, "function measure(")
+    assert "return tabs ? tabStrings(tabs) : tabBaseline;" in _fn_body(src, "function tabSnapshot(")
+    assert "canonical(forBaseline ? savedPart(obj) : obj)" in _fn_body(src, "function tabStrings(")
+    assert "tabBaseline = tabs ? tabStrings(tabs, true) : {};" in _fn_body(src, "export function trackTabs(")
+    check = _fn_body(src, "export function recheck(")
+    assert check.index("if (released) return;") < check.index("const m = measure();"), "떠나기로 했으면 다시 판정하지 않는다"
+    release = _fn_body(src, "export function release(")
+    assert all(x in release for x in ("released = true;", "setDirty(false);", "setDirtyKeys([]);", "setDirtyTabs([]);"))
+    main = _read("main.js")
+    boot = main[main.index("async function boot()"):]
+    assert boot.index('dirty.install(collectAll, ["API_KEY"]);') < boot.index("dirty.trackTabs(collectByTab);") < boot.index("dirty.rebase();")
+    apply = _fn_body(main, "async function applyConfig(")
+    # 폼을 모으다 실패하면(예전에는 try 밖이라 처리되지 않은 예외) 아무것도 보내지 않고 쉬운 한 줄 — 원문은 System 로그 줄 끝에만
+    order = ["let snap = null;", "try {\n    snap = dirty.capture();", "} catch (err) {\n    if (!snap) {",
+             'report(t("설정을 저장하지 못했습니다 — 화면의 설정을 읽지 못했습니다. 페이지를 새로 읽은 뒤 다시 누르세요"), "log-error",\n             String((err && err.message) || err));\n      return;\n    }',
+             'report(t("설정을 저장하지 못했습니다: {0}", tErr(err)), "log-error");', "mod.onSaved({ ok: false"]
+    assert [apply.index(x) for x in order] == sorted(apply.index(x) for x in order)
+    report = _fn_body(main, "function report(")
+    assert report.startswith('function report(message, css = "log-info", tech = "") {')
+    assert 'logs.appendLog({ channel: "system", css, message: tech ? `${message} (${tech})` : message });' in report
+    assert "notify(message, css);" in report
+
+
+def test_api_key_result_line_names_the_service_and_a_new_key_clears_the_check():
+    """계획 7 검토 수정 — [설정 적용]이 키를 저장하면 결과 줄이 어느 서비스 자리에 저장했는지와 끝 4자를 말한다(키를 넣은 뒤 서비스를 바꾸면 그
+    서비스의 키가 조용히 바뀌었다 — 서버 힌트만, 키는 페이지로 오지 않는다). 키 칸의 글을 바꾸면 앞 [연결 확인]의 결과·모델 목록을 지우고 늦게
+    온 답은 요청 번호로 버린다(다른 키로 받은 목록)."""
+    api = _read("tabs/llm/api_view.js")
+    text = _fn_body(api, "export function keySavedText(")
+    assert "if (!result || !result.ok || !result.api_key_saved || !sent || !sent.API_KEY) return \"\";" in text
+    assert 'return t("{0} API 키를 저장했습니다({1})", presetName(sent.API_PRESET), result.api_key_hint || "");' in text
+    wire = _fn_body(api, "export async function wire(")
+    assert 'document.getElementById("api-key").addEventListener("input", resetCheck);' in wire
+    reset = _fn_body(api, "function resetCheck(")
+    assert "testSeq += 1;" in reset and "modelList = [];" in reset
+    llm = _read("tabs/llm.js")
+    assert "return apiView.keySavedText(result, sent);" in _fn_body(llm, "export function apiKeySavedText(")
+    main = _read("main.js")
+    apply = _fn_body(main, "async function applyConfig(")
+    order = ["const sent = snap.config;", "const keyLine = llm.apiKeySavedText(result, sent);",
+             "if (keyLine) saved = `${saved} · ${keyLine}`;", 'logs.appendLog({ channel: "system", css: "log-success", message: saved });',
+             "else notify(saved, \"log-success\");"]
+    assert [apply.index(x) for x in order] == sorted(apply.index(x) for x in order), "결과 줄(로그·알림)에 붙인다"
+
+
+def test_apply_tooltip_names_restart_only_when_home_shows_it():
+    """계획 7 검토 수정 — 바뀐 것이 없을 때 [설정 적용] 풍선은 홈의 [다시 시작]을 그 버튼이 보일 때만(서버가 켜져 있을 때 — status_card.js
+    renderButtons의 조건) 가리키고, 아니면 버튼 이름 없이 언제 누를 수 있는지만 말한다(꺼진 서버의 홈에는 [다시 시작]이 없다)."""
+    main = _read("main.js")
+    upd = _fn_body(main, "function updateApplyButton(")
+    assert 'const restartShown = running && (overall === "running(process)" || overall === "running(ready)");' in upd
+    order = ["const tip = !busy && !isDirty", '? (restartShown ? t("바뀐 설정이 없습니다 — 서버만 다시 시작하려면 홈에서 [다시 시작]을 누르세요")',
+             ': t("바뀐 설정이 없습니다 — 설정을 바꾸면 누를 수 있습니다"))']
+    assert [upd.index(x) for x in order] == sorted(upd.index(x) for x in order)
+    card = _fn_body(_read("tabs/monitoring/status_card.js"), "function renderButtons(")
+    assert '(s.overall === "running(process)" || s.overall === "running(ready)")' in card and "restart.hidden = hideRestart;" in card
+
+
+def test_review_fixed_comments_stay_true():
+    """계획 7 검토 수정 — 머리 주석이 코드와 맞다: unsaved.js의 쓰는 곳(reload.js·update.js·browser.js까지), 데이터 표 편집 주석의 끊긴 줄,
+    네이티브 창 X 확인이 묻는 것(저장하지 않은 입력까지)."""
+    un = _read("unsaved.js")
+    head = un[:un.index("// ─────", 10)]
+    for name in ("main.js", "reload.js", "tabs/update.js", "tabs/sql/browser.js", "tabs/memory.js", "tabs/character/profiles.js"):
+        assert name in head, f"unsaved.js 머리: {name} 누락"
+    browser = _read("tabs/sql/browser.js")
+    assert "데이터 탭\n//     '초기화' 카드" not in browser and "읽었거나\n//     되돌리기가" not in browser, "끊긴 주석 줄"
+    with open(os.path.join(os.path.dirname(__file__), "..", "..", "openmascotai.py"), encoding="utf-8") as f:
+        entry = f.read()
+    assert "창 X는 서버 실행 중·다운로드 중·미적용 변경·저장하지 않은 입력이 있으면 먼저 묻는다" in entry
+    assert "창 X 확인(보고서 U2) — 서버 실행 중·다운로드 중·미적용 변경·저장하지 않은 입력이 있으면 묻는다." in entry

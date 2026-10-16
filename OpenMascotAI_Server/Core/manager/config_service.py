@@ -118,7 +118,8 @@ def validate_ref_audio(overrides) -> tuple[list[dict], list[dict]]:
                                  "누르세요")], []
     for key, item in overrides.items():
         if key not in server_config.TTS_EMOTION_KEYS:
-            errors.append(_ref_msg(key, ui_text("알 수 없는 감정입니다")))
+            # 웹은 서버가 준 감정 줄만 보낸다 — 모르는 감정은 옛 페이지(서버가 바뀐 뒤 새로 읽지 않음)에서 온다
+            errors.append(_ref_msg(key, ui_text("알 수 없는 감정입니다 — 페이지를 새로 읽은 뒤 다시 고르세요")))
             continue
         if not isinstance(item, dict):
             errors.append(_ref_msg(key, ui_text("저장 형식이 잘못됐습니다 — 이 줄을 기본으로 되돌린 뒤 다시 고르세요")))
@@ -230,15 +231,31 @@ def validate_api_settings(merged: dict) -> list[dict]:
 API_KEY_FIELD = "API_KEY"
 
 
-def api_key_problem(value):
-    """API 키 칸 값의 문제 문구(ui_fields("msg", …)) 또는 None. 없거나 비었으면 None(저장할 키가 없다 — 지우기는 [삭제]).
-    글이 아니거나 빈칸·줄바꿈·제어 문자가 들어 있으면 문제다 — secrets.set_api_key와 같은 규칙(그런 키는 요청 머리글에 실을 수 없고
-    requests가 오류 문장에 키를 되비춘다). 연결 확인(routes/llm_api.py)도 넣은 키를 이 규칙으로 먼저 본다."""
+def api_key_issue(value):
+    """API 키 칸 값의 문제 종류 — "space"(글이 아니거나 빈칸·줄바꿈·제어 문자가 든 키 — secrets.set_api_key와 같은 규칙), "chars"(한글이나
+    보이지 않는 글자처럼 키에 없는 글자 — ASCII 밖이거나 인쇄되지 않는 글자, 예: 폭 없는 빈칸 U+200B. 서비스 키는 모두 ASCII이고, 그 밖의 글자는
+    요청 머리글에 실을 수 없거나 키를 다르게 만든다) 또는 None(문제없음·비었음 — 저장할 키가 없다). 저장(api_key_problem)과 연결 확인
+    (routes/llm_api.py — error_code key_format·key_chars)이 같은 규칙을 쓴다."""
     if value is None or (isinstance(value, str) and not value.strip()):
         return None
     text = value.strip() if isinstance(value, str) else ""
     if not text or any(ch.isspace() or ord(ch) < 32 or ch == "\x7f" for ch in text):
+        return "space"
+    if not (text.isascii() and text.isprintable()):
+        return "chars"
+    return None
+
+
+def api_key_problem(value):
+    """API 키 칸 값의 문제 문구(ui_fields("msg", …)) 또는 None. 없거나 비었으면 None(저장할 키가 없다 — 지우기는 [삭제]).
+    빈칸·줄바꿈·제어 문자(그런 키는 요청 머리글에 실을 수 없고 requests가 오류 문장에 키를 되비춘다)나 키에 없는 글자(한글·보이지 않는 글자 —
+    api_key_issue)가 들어 있으면 문제다. 연결 확인(routes/llm_api.py)도 넣은 키를 같은 규칙(api_key_issue)으로 먼저 본다."""
+    issue = api_key_issue(value)
+    if issue == "space":
         return ui_fields("msg", "API 설정: API 키에 빈칸이나 줄바꿈이 들어 있습니다 — 키를 다시 붙여 넣으세요")
+    if issue == "chars":
+        return ui_fields("msg", "API 설정: API 키에 한글이나 보이지 않는 글자처럼 키에 없는 글자가 들어 있습니다 — 서비스 화면에서 키를 다시 "
+                                "복사해 붙여 넣으세요")
     return None
 
 

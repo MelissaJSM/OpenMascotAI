@@ -7,7 +7,8 @@
 // 대화 모델 단계), tabs/monitoring/status_card.js(대화 모델 이유 줄 — 서버 원문), tabs/llm/api_view.js([연결 확인] 결과), tabs/llm/estimate.js
 // (메모리 예상 실패 원문), tabs/library/rows.js(다운로드 줄 — 원래 이름·빌드·실패 원문), tabs/character.js([컨셉 만들기] 결과 — 서버 원문),
 // tabs/character/profiles.js(프로필 목록을 못 읽었을 때), tabs/memory.js(기억 탭 카드마다 결과 줄 원문), tabs/sql/lines.js(데이터 탭 카드
-// 결과 줄 — 서버 사유 원문), tabs/update.js('최신 버전' 줄과 결과 줄 — 확인·업데이트 실패 원문).
+// 결과 줄 — 서버 사유 원문), tabs/update.js('최신 버전' 줄과 결과 줄 — 확인·업데이트 실패 원문), tabs/ttsfilter/preview.js(미리 듣기 실패 —
+// 받은 경로·합성 실패 원문).
 // EN: Shared "Details" fold (<details class="more" data-detail>) — technical text lives only here and the simple-view collector
 //     skips it. Text is inserted with textContent only.
 // ──────────────────────────────────────────────────────────────────────────────

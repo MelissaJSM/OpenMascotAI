@@ -4,11 +4,13 @@
 # §6-2). 예외 메시지에 키 흔적이 보이면 메시지를 버리고 예외 이름만 남긴다: 저장된 키(공백이 섞인 옛 키는 6자 이상 조각마다)·
 # 헤더 값을 되비추는 오류(requests InvalidHeader "… header value: 'Bearer …'"·x-api-key)·주소 쿼리에 넣은 키(?key=…)·
 # 흔한 키 모양(sk-…·xai-…·AIza…)·서비스가 가린 키를 되비추는 문구(xAI "Incorrect API key provided: xa***Ab").
-# 부르는 곳: Core/manager/routes/llm_api.py(연결 확인)·Core/manager/concept_gen.py(API 모드 컨셉 만들기).
+# 부르는 곳: Core/manager/routes/llm_api.py(연결 확인)·Core/manager/concept_gen.py(API 모드 컨셉 만들기)·Core/manager/routes/config.py([설정 적용]이
+# API 키를 키 파일에 쓰지 못했을 때의 원문).
 # EN: Keeps API keys out of the raw "Details" text (tech) of external-service failures. key_safe_tech() returns
 #     exc_tech(exc) unless the message shows a key trace (the saved key or a 6+ character piece of it, an echoed auth
 #     header, a key in a URL query, a common key shape, or a masked-key echo such as "xa***Ab"); then it returns only
-#     the exception class name. Used by the connection test (routes/llm_api.py) and API-mode concept generation.
+#     the exception class name. Used by the connection test (routes/llm_api.py), API-mode concept generation and the
+#     API-key write failure of PUT /api/config (routes/config.py).
 # ──────────────────────────────────────────────────────────────────────────────
 import re
 

@@ -9,7 +9,8 @@
 //     저장하지 않는다. 요청·재생 중에는 다른 미리듣기를 막는다(요청 중 표시는 응답이 끝날 때만, 재생 중 표시는 재생기가 멈추거나
 //     끝나면 풀린다 — 요청을 기다리며 옛 소리를 틀었다 멈춰도 요청이 겹치지 않는다).
 //     거절(409 대화 중·합성 중, 503 서버·TTS 꺼짐·준비 전, 400 파일 위치, 502 합성 실패)은 서버의 사람 말 사유(detail_i18n)를
-//     상태 줄과 알림에 보이고, 원문(받은 경로·합성 실패 사유 "HTTP 500" 등 — tech)은 상태 줄 아래 '▸ 자세히'에 둔다(계획 7). 파일은 사용자 폴더·내장 목소리 폴더·지금 쓰는 참조 음성 폴더 안의 .wav만 된다는 안내를 둔다
+//     상태 줄과 알림에 보이고, 원문(받은 경로·합성 실패 사유 "HTTP 500" 등 — tech)은 상태 줄 아래 '▸ 자세히'와 System 로그 줄 끝에만 둔다
+//     (계획 7). 파일은 사용자 폴더·내장 목소리 폴더·지금 쓰는 참조 음성 폴더 안의 .wav만 된다는 안내를 둔다
 //     (파일 선택기는 사용자 폴더에서 열고 긴 경로를 준다 — 8.3 짧은 이름은 서버가 거부한다).
 //   · 말 속도: 0.8~1.3, 0.05 단계, 기본 1.0 — 슬라이더(느리게–빠르게)와 숫자 칸("1.00배")이 같은 값을 가리키고 TTS_SPEED로
 //     저장된다([설정 적용], 재시작 필요). 숫자 칸은 num_field 규칙(서버 NUMBER_RULES["TTS_SPEED"]와 같은 범위)으로 보고, 바꾼 값이
@@ -42,9 +43,10 @@ let audioUrl = "";           // 지금 <audio>에 물린 객체 URL — 새 소�
 let playingLabel = "";       // 지금 들려주는 감정 이름(상태 줄)
 let savedSpeed = SPEED.def;  // 마지막으로 불러오거나 저장한 말 속도 — 바꾸지 않은 저장값은 막지 않는다(num_field 규칙)
 
-/** System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
-function report(message, css = "log-info") {
-  appendLog({ channel: "system", css, message });
+/** System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). tech(원문 — 받은 경로·합성 실패 사유)가 있으면
+ *  로그 줄 끝에만 붙인다 — 알림은 쉬운 한 줄이고, 상태 줄은 다음 미리 듣기가 덮으므로 원인을 나중에 찾을 수 있게(데이터 탭 lines.js say와 같다). */
+function report(message, css = "log-info", tech = "") {
+  appendLog({ channel: "system", css, message: tech ? `${message} (${tech})` : message });
   notify(message, css);
 }
 
@@ -172,9 +174,10 @@ export async function playPreview(key, row) {
     } catch (err) {
       // 409(대화·합성 중)·503(서버·TTS 꺼짐·준비 전)은 기다리거나 켜면 되는 상태 — 노랑, 나머지는 빨강
       const css = err.status === 409 || err.status === 503 ? "log-warning" : "log-error";
+      const tech = tMsg({ tech: err.tech, tech_i18n: err.techI18n }, "tech");
       setStatus(tErr(err), css);
-      fillMore("tf-preview-more", [tMsg({ tech: err.tech, tech_i18n: err.techI18n }, "tech")]);   // 원문은 '▸ 자세히'에만
-      report(t("미리 듣기: {0}", tErr(err)), css);
+      fillMore("tf-preview-more", [tech]);   // 원문은 '▸ 자세히'와 System 로그(고급 '기록·진단') 줄 끝에만 — 상태 줄·알림은 쉬운 사유
+      report(t("미리 듣기: {0}", tErr(err)), css, tech);
       return;
     }
     const audio = document.getElementById("tf-preview-audio");

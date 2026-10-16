@@ -27,8 +27,8 @@
 //   · 고치는 중(editingId)에는 새로고침·다른 행 수정·삭제·대화 동작·초기화를 막는다 — 입력 중인 내용이 다시 그리기로 날아가지 않게
 //   · 메모는 저장 안 한 변경(noteLoaded와 다름)이 있으면 서버 값으로 덮어쓰지 않는다
 //   · 저장하지 않은 입력(js/unsaved.js — 사이드바 탭 점·다른 탭으로 갈 때 묻는 창, 스펙 2026-10-13 control-panel-ui §5-2): 메모 글 상자가
-//     마지막으로 읽거나 저장한 글과 다르면, 고치는 줄의 내용·분류가 원래 기억과 다르면(열어만 두고 그대로면 아니다). 탭을 옮겨도 둘 다 그대로
-//     남는다(위 두 규칙)
+//     마지막으로 읽거나 저장한(보낸) 글과 다르면 — 저장하는 동안 더 쓴 글도, 고치는 줄의 내용·분류가 그 줄을 열 때의 칸 값과 다르면(열어만 두고
+//     그대로면 아니다 — 여러 줄 기억·모르는 분류도). 탭을 옮겨도 둘 다 그대로 남는다(위 두 규칙)
 //   · 편집은 메인 서버 재시작 없이 다음 턴부터 반영된다(메인 서버가 매 턴 DB를 읽는다)
 //   · DB 탭이 대화 로그를 초기화하면(window 이벤트 oma:db-changed) 목록을 다시 읽는다 — 옛 행이 남지 않게(보고서 N2). 탭을 열 때도 다시 읽는다
 // EN: Memory tab — "Memory" card (use memory, count, one-line explanation), "Notes to remember" card (user note + Save), the memory
@@ -293,16 +293,16 @@ export function init(_state) {
 }
 
 /** 이 탭에서 저장하지 않은 입력의 이름 목록(js/unsaved.js가 1초마다 부른다 — 순수 읽기): '직접 남기는 기억' 글 상자가 마지막으로 읽거나 저장한
- *  글과 다르면, 고치는 줄의 내용·분류가 원래 기억과 다르면(열어만 두고 그대로면 넣지 않는다). */
+ *  글과 다르면, 고치는 줄의 내용·분류가 그 줄을 열 때의 칸 값(editRow가 data-orig에 적어 둔다 — 한 줄 칸은 기억의 줄바꿈을 지우고, 모르는 분류는
+ *  '기타'로 보이므로 원래 기억과 바로 비교하면 열어만 둬도 다르다)과 다르면(열어만 두고 그대로면 넣지 않는다). */
 function unsavedInputs() {
   const out = [];
   const note = document.getElementById("mem-note");
   if (note && note.value !== noteLoaded) out.push(t("기억 탭의 '직접 남기는 기억'에 쓰던 글"));
   const row = editingId === null ? null : document.querySelector("#mem-grid tr[data-editing]");
-  const fact = row && facts.find((f) => f.id === editingId);
   const input = row && row.querySelector('input[type="text"]');
   const sel = row && row.querySelector("select");
-  if (fact && input && sel && (input.value !== fact.content || sel.value !== (LABEL[fact.category] ? fact.category : "other"))) {
+  if (input && sel && (input.value !== input.dataset.orig || sel.value !== sel.dataset.orig)) {
     out.push(t("기억 탭에서 고치던 기억"));
   }
   return out;
@@ -418,16 +418,18 @@ async function loadNote() {
   }
 }
 
-/** PUT /api/memory/note로 메모를 저장하고 서버 정규화 결과를 되읽는다. 결과는 카드 안 결과 줄에. */
+/** PUT /api/memory/note로 메모를 저장하고 서버 정규화 결과를 되읽는다. 결과는 카드 안 결과 줄에. 기준(noteLoaded)은 보낸 글이다 — 저장하는 동안
+ *  더 쓴 글은 보낸 글과 달라 저장하지 않은 입력으로 남고(탭 점), 되읽기(loadNote)도 그 글을 덮지 않는다. */
 async function saveNote() {
   const note = document.getElementById("mem-note");
+  const sent = note.value;
   try {
-    const out = await api.put("/api/memory/note", { note: note.value });
+    const out = await api.put("/api/memory/note", { note: sent });
     if (!out.ok) {
       say("note", t("저장하지 못했습니다 — 잠시 뒤 다시 [저장]을 눌러 보세요"), "log-error", why(out));
       return;
     }
-    noteLoaded = note.value;   // 저장한 값을 기준으로 삼아야 loadNote()가 저장 안 한 글로 보지 않는다
+    noteLoaded = sent;         // 저장한(보낸) 값을 기준으로 — loadNote()가 저장 안 한 글로 보지 않게, 그사이 더 쓴 글은 저장 안 한 글로 남게
     say("note", out.length ? t("저장했습니다 ({0}자)", out.length) : t("비웠습니다 — 이제 직접 남기는 기억이 없습니다"), "log-success");
     await loadNote();          // 서버 strip·정규화 결과를 되읽는다
   } catch (err) {
@@ -811,6 +813,10 @@ function editRow(f) {
   sel.innerHTML = categoryOptions(f.category);     // 고정 목록(CATEGORIES)만 — 서버 문자열 아님
   sel.setAttribute("aria-label", t("분류"));
   tr.insertCell().appendChild(sel);
+  // 열 때의 칸 값 — 저장하지 않은 입력 판정(unsavedInputs)의 기준. 한 줄 칸은 기억 내용의 줄바꿈을 지우고(브라우저 규칙) 모르는 분류는 '기타'로
+  // 고르므로 원래 기억(f)이 아니라 칸에 들어간 값과 비교한다 — 열어만 두면 저장하지 않은 입력이 아니다
+  input.dataset.orig = input.value;
+  sel.dataset.orig = sel.value;
   cell(tr, dateOf(f.updated_at), f.updated_at || "");
   cell(tr, t(STATUS_WORDS[statusOf(f)]), "", true);
   cell(tr, "", "", true);

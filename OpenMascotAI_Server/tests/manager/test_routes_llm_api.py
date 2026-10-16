@@ -454,3 +454,80 @@ def test_connection_test_without_any_key_points_at_the_key_field():
     from Core.manager.routes import llm_api
     text = llm_api._TEST_FAILURES["no_key"]
     assert "API 키 칸" in text and "저장" not in text
+
+
+# ── 계획 7 검토 수정 — 키는 다른 검증을 모두 지난 뒤에만, 키에 없는 글자, 키 파일에 쓰지 못할 때 ─────────────────────────────
+@pytest.mark.parametrize("body", [
+    {"API_KEY": "sk-valid-1234", "CONTEXT": 5},                                             # 숫자 설정 범위 밖
+    {"API_KEY": "sk-valid-1234", "LLM_PROVIDER_MODE": "api", "API_MODEL": ""},              # 외부 서비스인데 모델 없음
+    {"API_KEY": "sk-valid-1234", "SERVER_ACCESS_TOKEN": "x"},                               # 접속 코드는 이 경로로 쓰지 않는다
+    {"API_KEY": "sk-valid-1234", "ALLOW_REMOTE": "maybe"},                                  # 다른 기기 접속 허용이 참·거짓이 아님
+    {"API_KEY": "sk-valid-1234", "LLM_PROVIDER_MODE": "api", "API_MODEL": "m", "API_BASE_URL": "ftp://x"},   # 주소 규칙
+    {"API_KEY": "sk-valid-1234", "TTS_REF_AUDIO_OVERRIDES": {"joy": {"path": "x.wav", "text": "", "lang": "ko"}}},   # 목소리 파일
+])
+def test_config_put_saves_no_key_when_another_check_rejects(tmp_path, monkeypatch, body):
+    """[설정 적용]이 거부되면(400) 함께 보낸 키도 저장하지 않는다 — 키는 다른 검증을 모두 지난 뒤에만 쓴다(검토 qr7a M1·M2: 모양만 보고 바로
+    저장하면 거부된 저장의 키가 남는다). 키 값은 응답에 없다."""
+    c = make_client(tmp_path, monkeypatch)
+    r = c.put("/api/config", json=body)
+    assert r.status_code == 400, (body, r.text)
+    assert secrets.has_api_key("openai") is False, body
+    assert "sk-valid-1234" not in r.text
+
+
+def test_connection_test_keeps_the_typed_key_out_of_tech(tmp_path, monkeypatch):
+    """서비스 예외가 넣은 키를 되비춰도(저장된 키가 아니라 키 칸의 키) '▸ 자세히' 원문에 싣지 않는다 — 넣은 키도 저장된 키처럼 거른다
+    (key_safe_tech에 넘기는 키 — 검토 qr7a M5)."""
+    c = make_client(tmp_path, monkeypatch)
+    typed = "typedkey0123456789abcdef"
+
+    def boom(self):
+        raise RuntimeError(f"denied for {self._key()}")
+
+    monkeypatch.setattr("Core.llm.providers.openai_compat.OpenAICompatProvider.list_models", boom)
+    r = c.post("/api/llm/test", json={"preset": "openai", "base_url": "", "key": typed})
+    body = r.json()
+    assert body["ok"] is False and typed not in r.text and body["tech"] == "RuntimeError", r.text
+
+
+def test_config_put_rejects_a_key_with_characters_keys_never_contain(tmp_path, monkeypatch):
+    """한글이나 보이지 않는 글자(폭 없는 빈칸 U+200B)가 든 키는 400 — 그런 글자는 키에 없고 요청 머리글에 실을 수 없다(검토 수정 — 예전에는 빈칸·
+    줄바꿈만 막아 저장됐다). 다른 설정도 키도 그대로, 사유는 'API 설정:' 꼴."""
+    c = make_client(tmp_path, monkeypatch)
+    before = server_config.API.MODEL
+    for key in ("sk-" + chr(0x200B) + "abcd1234", "sk-키abcd1234"):
+        r = c.put("/api/config", json={"API_MODEL": "changed", "API_KEY": key})
+        assert r.status_code == 400 and "키에 없는 글자" in r.json()["detail"] and key not in r.text, r.text
+        assert r.json()["detail_i18n"][0]["tpl"].startswith("API 설정: ")
+    assert server_config.API.MODEL == before and secrets.has_api_key("openai") is False
+
+
+def test_connection_test_refuses_a_typed_key_with_characters_keys_never_contain(tmp_path, monkeypatch):
+    """[연결 확인]도 같은 규칙 — 키에 없는 글자가 든 키는 보내지 않고 key_chars(빈칸·줄바꿈 key_format과 다른 할 일)."""
+    c = make_client(tmp_path, monkeypatch)
+    called = []
+    monkeypatch.setattr("Core.llm.providers.openai_compat.OpenAICompatProvider.list_models",
+                        lambda self: called.append(1) or [])
+    r = c.post("/api/llm/test", json={"preset": "openai", "base_url": "", "key": "sk-" + chr(0x200B) + "abcd"})
+    body = r.json()
+    assert body["ok"] is False and body["error_code"] == "key_chars" and called == []
+    assert "키에 없는 글자" in body["error"] and "복사해 붙여 넣으세요" in body["error"]
+
+
+def test_config_put_reports_a_key_file_write_failure_plainly_and_saves_nothing(tmp_path, monkeypatch):
+    """키 파일(data/secrets.json)에 쓰지 못하면(OSError — 다른 프로그램이 잡고 있음·저장 공간) 500의 쉬운 사유와 할 일, 원문은 tech에만(요청 줄
+    'PUT /api/config → 500'이 기본 화면에 나오지 않게 — 검토 수정). 다른 설정도 저장하지 않고(전역·DB 그대로) 키는 응답·tech에 없다."""
+    from .test_manager_app import FakeDB
+    c = make_client(tmp_path, monkeypatch)
+
+    def locked(preset, key):
+        raise PermissionError(13, "Access is denied", str(tmp_path / "data" / "secrets.json.tmp"))
+
+    monkeypatch.setattr(secrets, "set_api_key", locked)
+    before_model, saved_before = server_config.API.MODEL, FakeDB.saved
+    r = c.put("/api/config", json={"API_MODEL": "changed", "API_KEY": "sk-write-fails-9876"})
+    body = r.json()
+    assert r.status_code == 500 and body["detail"].startswith("API 설정: API 키를 저장하지 못했습니다 — ")
+    assert "[설정 적용]" in body["detail"] and body["detail_i18n"][0]["tpl"] == body["detail"]
+    assert body["tech"].startswith("PermissionError") and "sk-write-fails-9876" not in r.text
+    assert server_config.API.MODEL == before_model and FakeDB.saved == saved_before

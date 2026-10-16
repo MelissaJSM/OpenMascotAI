@@ -5,8 +5,9 @@
 # (스펙 2026-10-13 control-panel-ui §4-2 — 옛 'TTS 사용·GPU 모드·CPU 모드' 칸은 없다).
 # 거절: 요청 형식 400(bad_request)·참조 파일 400(bad_path), 메인 서버 꺼짐·준비 전 503(server_off·server_not_ready),
 # TTS 꺼짐 503(tts_off)·TTS 준비 전 503(tts_not_ready), 대화 중 409(busy_chat)·합성 중 409(busy_tts), TTS 서버 오류 502
-# (tts_failed) — 전부 {"detail", "detail_i18n", "code", "tech", "tech_i18n"}: detail은 쉬운 말과 할 일, 원문(받은 경로·형식 이름·합성 실패
-# 사유 — "HTTP 500" 등)은 tech(웹 '▸ 자세히', 스펙 2026-10-13 control-panel-ui §6). 규칙은 Core/manager/tts_preview, 말 속도는 Core/speech/tts_speed.
+# (tts_failed — 서버가 오류로 답했으면 다른 목소리 파일로, 닿지 못했거나 제때 답이 없으면 홈 [다시 시작]으로) — 전부 {"detail", "detail_i18n",
+# "code", "tech", "tech_i18n"}: detail은 쉬운 말과 할 일, 원문(받은 경로·형식 이름·합성 실패 사유 — "HTTP 500"·"ConnectError" 등)은 tech(웹
+# '▸ 자세히', 스펙 2026-10-13 control-panel-ui §6). 규칙은 Core/manager/tts_preview, 말 속도는 Core/speech/tts_speed.
 # 감정별 내장 기본값 조회(GET /api/tts/ref-audio/defaults)는 routes/config.py에 있다.
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 화면(목소리 카드 [미리 듣기])은 웹 W3 몫.
 # EN: POST /api/tts/preview — synthesizes a preview through the running TTS server with the per-launch key and returns
@@ -73,8 +74,13 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             return _error(409, "busy_tts", ui_fields("msg", "캐릭터가 말할 목소리를 만드는 중입니다 — 잠시 뒤 다시 누르세요"))
         wav, reason = await tts_preview.post_tts(tts_preview.build_payload(req, real_path), ctx.supervisor.tts_api_key())
         if wav is None:
-            return _error(502, "tts_failed", ui_fields("msg", "목소리를 만들지 못했습니다 — 잠시 뒤 다시 누르고, 계속되면 다른 목소리 "
-                                                             "파일로 들어 보세요"), reason)
+            # TTS 서버가 답은 했는데 소리를 주지 못했으면("HTTP nnn" — post_tts) 그 목소리 파일 탓일 수 있다. 닿지 못했거나("ConnectError" 같은
+            # 예외 이름) 제때 답이 없으면("60s timeout") 파일 탓이 아니다 — 다른 파일 대신 서버를 다시 켜 보라고 한다
+            if reason.startswith("HTTP "):
+                problem = ui_fields("msg", "목소리를 만들지 못했습니다 — 잠시 뒤 다시 누르고, 계속되면 다른 목소리 파일로 들어 보세요")
+            else:
+                problem = ui_fields("msg", "목소리를 만들지 못했습니다 — 잠시 뒤 다시 누르고, 계속되면 홈에서 [다시 시작]을 누르세요")
+            return _error(502, "tts_failed", problem, reason)
         wav = await asyncio.to_thread(tts_speed.apply_speed, wav, req.speed)
         return Response(content=wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 

@@ -327,10 +327,12 @@ function renderJarvisHint() {
     : "";
 }
 
-/** 모듈 계약(main.js) — 적용을 막을 문제 [{message, reveal, key?, input?, where?}](key·input — main.js가 숨은 고급 칸인지 보고 쉬운 이름으로
- * 말한다, where — 다른 처리 방식 화면의 칸이면 그 화면 이름). 외부 서비스인데 모델을 고르지 않았으면 문제다(서버도 거부한다 — 창을 띄우기
- * 전에 막는다, 스펙 2026-10-13 control-panel-ui §5-2). 숫자 칸은 바꾼 값이 숫자가 아니거나 범위 밖이면 문제다. 저장돼 있던 값을 그대로 둔
- * 칸은 막지 않는다(사유 줄의 경고만, 서버도 경고만 남긴다). 순수 읽기 + 사유 줄 갱신. */
+/** 모듈 계약(main.js) — 적용을 막을 문제 [{message, reveal, key?, input?, label?, reason?, view?, where?}](key·input — main.js가 숨은 고급 칸인지
+ * 보고 쉬운 이름으로 말한다, label — 그 칸의 이름표, reason — 칸의 사유(범위 밖이면 넣을 수 있는 범위 — main.js의 '고급 설정 보기' 창), view —
+ * 그 칸이 있는 처리 방식 화면("local" | "api" — 다른 화면이면 main.js가 그 화면으로 가는 길을 알린다), where — 다른 처리 방식 화면의 칸이면 그
+ * 화면 이름(기록 줄)). 외부 서비스인데 모델을 고르지 않았으면 문제다(서버도 거부한다 — 창을 띄우기 전에 막는다, 스펙 2026-10-13 control-panel-ui
+ * §5-2). 숫자 칸은 바꾼 값이 숫자가 아니거나 범위 밖이면 문제다. 저장돼 있던 값을 그대로 둔 칸은 막지 않는다(사유 줄의 경고만, 서버도 경고만
+ * 남긴다). 순수 읽기 + 사유 줄 갱신. */
 export function validateConfig() {
   const problems = [];
   if (providerMode() === "api" && !apiView.modelId()) {
@@ -345,7 +347,8 @@ export function validateConfig() {
     if (!problem || sameValue(raw, savedNums[f.key])) continue;
     renderFieldReason(f);
     const where = f.view === providerMode() ? "" : " " + (f.view === "api" ? t("(외부 서비스 화면)") : t("(이 컴퓨터 화면)"));
-    problems.push({ message: t("{0}: {1}", t(f.label), problem) + where, key: f.key, input, where, reveal: () => revealField(input) });
+    problems.push({ message: t("{0}: {1}", t(f.label), problem) + where, key: f.key, input, label: t(f.label), reason: problem, view: f.view,
+                    where, reveal: () => revealField(input) });
   }
   return problems;
 }
@@ -690,4 +693,10 @@ export function apiModelId() {
 /** 첫 API 전환 안내 카드를 보이거나 숨긴다 — main.js가 모델 ID 없이 API로 바꿀 때 켠다. */
 export function showApiSetupNote(show) {
   apiView.showSetupNote(show);
+}
+
+/** [설정 적용]이 API 키를 함께 저장했을 때 결과 줄에 붙일 한 줄(어느 서비스 자리에 저장했는지와 끝 4자 — api_view.keySavedText), 아니면 "".
+ *  main.js가 저장 결과 줄에 붙인다(sent — 보낸 설정 전체). 순수 읽기. */
+export function apiKeySavedText(result, sent) {
+  return apiView.keySavedText(result, sent);
 }

@@ -21,6 +21,8 @@ import { t, tErr, tMeta } from "../../i18n.js";
 let PROMPT_LANGS = ["ko", "ja", "en", "zh"];
 // 감정별 참조 음성 기본값 — key → {label, path, text, lang}. 서버에서 1회 받는다.
 let refDefaults = {};
+// '그 파일에서 하는 말' 칸 글자 수 상한 — 서버 tts_preview.PROMPT_TEXT_MAX_CHARS와 같다(미리 듣기가 그보다 긴 글은 거절한다, 정적 테스트가 대조한다)
+const PROMPT_TEXT_MAX = 300;
 let refKeys = ["neutral", "happy", "sad", "angry", "surprise"];   // 서버 응답 순서로 덮인다
 
 // ── 감정별 목소리 파일(캐릭터 목소리 바꾸기 줄) ──────────────────────────────────────────────────
@@ -34,7 +36,7 @@ function refRowHtml(key) {
             <span id="tf-ref-label-${key}" style="min-width:40px"></span>
             <input type="text" id="tf-ref-path-${key}" class="grow" readonly placeholder="${t("(.wav 파일)")}">
             <button id="tf-ref-browse-${key}">${t("찾기")}</button>
-            <input type="text" id="tf-ref-text-${key}" class="grow" placeholder="${t("그 파일에서 하는 말")}">
+            <input type="text" id="tf-ref-text-${key}" class="grow" maxlength="${PROMPT_TEXT_MAX}" placeholder="${t("그 파일에서 하는 말")}">
             <select id="tf-ref-lang-${key}">${langOptionsHtml(PROMPT_LANGS)}</select>
             <span id="tf-ref-badge-${key}" class="muted">${t("기본")}</span>
             <button id="tf-ref-preview-${key}" class="tf-ref-preview">${t("미리 듣기")}</button>

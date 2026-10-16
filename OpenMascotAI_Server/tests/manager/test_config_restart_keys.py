@@ -275,6 +275,27 @@ def test_deferred_put_while_stopped_has_nothing_to_defer(tmp_path, monkeypatch):
         assert body["restart_deferred"] is False                            # 꺼져 있으면 다음 시작 때 반영 — 물을 재시작이 없다
 
 
+def test_put_with_only_a_key_while_stopped_needs_no_restart(tmp_path, monkeypatch):
+    """꺼진 서버에 API 키만 저장(웹은 꺼져 있으면 defer_restart 없이 보낸다)해도 "다음에 켤 때 반영"이 아니다 — 키는 재시작 없이 반영되므로
+    (메인 서버가 요청마다 secrets.json을 읽는다) 바뀐 설정이 없으면 재시작으로 보지 않는다(웹 버튼은 "(재시작 없음)"이었다 — 계획 7 검토 수정)."""
+    with make_client(tmp_path, monkeypatch) as c:
+        body = c.put("/api/config", json={"API_PRESET": server_config.API.PRESET, "API_KEY": "sk-only-a-key-1234"}).json()
+        assert body["ok"] is True and body["api_key_saved"] is True and body["changed_keys"] == []
+        assert body["restart_required"] is False and body["restarted"] is False and body["restart_deferred"] is False
+
+
+def test_put_with_only_a_key_while_running_does_not_restart(tmp_path, monkeypatch, running):
+    """떠 있는 서버에 키만 보낸 저장도 다시 시작하지 않는다(재시작을 묻지 않은 저장이든 아니든) — 키와 함께 재시작 키가 바뀌었으면 그대로 재시작."""
+    with make_client(tmp_path, monkeypatch) as c:
+        _spy_restart(c, running)
+        c.app.state.supervisor._remember_launch_settings()
+        body = c.put("/api/config", json={"API_KEY": "sk-only-a-key-5678"}).json()
+        assert body["restart_required"] is False and body["restarted"] is False
+        body = c.put("/api/config", json={"API_KEY": "sk-key-and-concept-9012", "CHARACTER_CONCEPT": "새 컨셉 글"}).json()
+        assert body["restart_required"] is True and body["restart_keys"] == ["CHARACTER_CONCEPT"] and body["restarted"] is True
+        assert _pump(c, lambda: "restart" in running)
+
+
 def test_plain_put_still_restarts_and_never_defers(tmp_path, monkeypatch, running):
     with make_client(tmp_path, monkeypatch) as c:
         _spy_restart(c, running)

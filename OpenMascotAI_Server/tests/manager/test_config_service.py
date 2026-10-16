@@ -87,7 +87,8 @@ def test_validate_ref_audio_rejects_non_wav_and_unreadable(tmp_path):
 
 def test_validate_ref_audio_rejects_unknown_emotion_and_empty_path(tmp_path):
     errors, _ = validate_ref_audio({"joy": {"path": "C:/x.wav", "text": "", "lang": "ko"}})
-    assert len(errors) == 1 and "감정" in errors[0]
+    # 모르는 감정(옛 페이지에서 온 줄)도 할 일까지 말한다(계획 7 검토 수정)
+    assert errors == ["'joy' 목소리 파일: 알 수 없는 감정입니다 — 페이지를 새로 읽은 뒤 다시 고르세요"]
     errors, _ = validate_ref_audio({"neutral": {"path": "", "text": "", "lang": "ko"}})
     assert len(errors) == 1 and "파일을 고르지 않았습니다" in errors[0]
     errors, _ = validate_ref_audio("nope")
@@ -110,6 +111,34 @@ def test_validate_ref_audio_warns_on_duration_and_empty_text(tmp_path):
 
 def test_validate_ref_audio_empty_overrides_is_fine():
     assert validate_ref_audio({}) == ([], [])
+
+
+# ── API 키 칸 모양(계획 7 — [설정 적용]이 함께 저장하는 키, 연결 확인도 같은 규칙) ─────────────────────────────────────
+ZERO_WIDTH_SPACE = chr(0x200B)      # 눈에 안 보이는 글자 — str.isspace()는 거짓이라 빈칸 규칙에 걸리지 않는다
+NBSP = chr(0x00A0)
+
+
+@pytest.mark.parametrize("value, issue", [
+    (None, None), ("", None), ("   ", None), ("sk-abc123", None), ("  sk-abc123  ", None),
+    ("sk-a b", "space"), ("sk-a\nb", "space"), ("sk-a\tb", "space"), ("sk" + NBSP + "abc", "space"), ("sk-a" + chr(0) + "b", "space"),
+    (12345, "space"),
+    ("sk-" + ZERO_WIDTH_SPACE + "abc", "chars"), ("sk-키값abc", "chars"), ("sk-ćabc", "chars"), ("sk-abc" + chr(0x0085) + "x", "space"),
+    ("sk-abc" + chr(0x200E), "chars"),
+])
+def test_api_key_issue_rejects_spaces_and_characters_keys_never_contain(value, issue):
+    """빈칸·줄바꿈·제어 문자(space)와 한글·보이지 않는 글자처럼 키에 없는 글자(chars — ASCII 밖이거나 인쇄되지 않는 글자)를 가른다(계획 7 검토
+    수정 — 폭 없는 빈칸·한글은 예전 규칙을 지나 저장됐다). 비었으면 문제가 아니다(저장할 키가 없다)."""
+    assert config_service.api_key_issue(value) == issue
+
+
+def test_api_key_problem_names_what_is_wrong_with_the_key():
+    """저장(PUT /api/config)이 보이는 사유 — 'API 설정:' 꼴(웹이 '외부 서비스' 카드 아래 줄에도 보인다), 키 값은 싣지 않는다."""
+    assert config_service.api_key_problem("sk-ok-1234") is None and config_service.api_key_problem("") is None
+    space = config_service.api_key_problem("sk-a b")
+    assert space["msg"] == "API 설정: API 키에 빈칸이나 줄바꿈이 들어 있습니다 — 키를 다시 붙여 넣으세요"
+    chars = config_service.api_key_problem("sk-" + ZERO_WIDTH_SPACE + "secret")
+    assert chars["msg"].startswith("API 설정: API 키에 한글이나 보이지 않는 글자처럼 키에 없는 글자가 들어 있습니다 — ")
+    assert "secret" not in chars["msg"] and chars["msg_i18n"] is None
 
 
 def test_validate_ref_audio_accepts_json_string(tmp_path):

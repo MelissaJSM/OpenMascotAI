@@ -22,7 +22,7 @@
 //     꺼졌거나 이미 다시 시작 중이거나 다시 시작이 지나갔으면 보내지 않는다(main.js offerRestart와 같다). 끊기는 것·걸리는 시간 줄은
 //     main.js의 다시 시작 창과 같은 공용 줄(restart_cost.js — 상태 프레임의 저장된 처리 방식으로).
 //   · 이름 칸에 적고 [프로필로 저장]하지 않은 이름은 저장하지 않은 입력이다(js/unsaved.js — 캐릭터 탭 점·다른 탭으로 갈 때 묻는 창, 스펙
-//     2026-10-13 control-panel-ui §5-2). 저장하면 칸을 비운다.
+//     2026-10-13 control-panel-ui §5-2). 저장하면 칸을 비운다 — 저장한 이름이 그대로일 때만(기다리는 사이 새로 적은 이름은 남는다).
 // 부르는 곳: tabs/character.js(cardHtml을 탭 맨 아래에 넣고 init을 부른다).
 // EN: Saved character profiles card at the bottom of the Character tab — list with "in use" marks (voice and character-style
 //     columns named as in the glossary, user data marked data-user-text, re-read when the tab is shown and redrawn only when it
@@ -262,7 +262,7 @@ function renderList(profiles) {
 /**
  * [프로필로 저장] — 지금 적용된 설정의 캐릭터 몫을 이름으로 저장한다(POST /api/character-profiles). 프로필 몫에 적용하지 않은
  * 변경이 있으면 먼저 [설정 적용]을 안내하고 그래도 저장할지 묻는다. 같은 이름이면(409 code "exists") 덮어쓸지 묻고
- * overwrite: true로 다시 보낸다. 끝나면 이름 칸을 비우고 목록을 다시 읽는다. busy 안에서 불린다(init).
+ * overwrite: true로 다시 보낸다. 끝나면 이름 칸을 비우고(저장한 이름이 그대로일 때만) 목록을 다시 읽는다. busy 안에서 불린다(init).
  */
 async function saveProfile() {
   const input = document.getElementById("ch-profile-name");
@@ -297,8 +297,9 @@ async function saveProfile() {
     }
   }
   log(out && out.created ? t("'{0}' 프로필을 저장했습니다", name) : t("'{0}' 프로필을 덮어썼습니다", name), "log-success");
-  input.value = "";
-  unsaved.recheck();           // 저장했다 — 적던 이름이 없어졌으니 탭 점을 바로 거둔다
+  // 저장한 이름이 그대로 칸에 있을 때만 비운다 — 기다리는 사이(창이 열린 동안 포함) 새로 적은 이름은 저장하지 않은 입력으로 남는다
+  if (input.value.trim() === name) input.value = "";
+  unsaved.recheck();           // 저장했다 — 적던 이름이 없어졌으면 탭 점을 바로 거둔다
   await refresh();
 }
 

@@ -388,14 +388,15 @@ async function onImportFile(ev) {
 }
 
 /** [백업에서 되돌리기] 창 — 바뀌는 것(지금 데이터 전부), 고른 파일(사용자 데이터), 되돌리는 길(바꾸기 전 따로 저장 — 그 파일로 다시 되돌릴 수
- *  있다), 새로 읽기라 사라지는 적용하지 않은 설정 변경·저장하지 않은 입력(reload.js reloadLossLines — 있는 것만). */
+ *  있다), 새로 읽기라 사라지는 적용하지 않은 설정 변경·저장하지 않은 입력(reload.js reloadLossLines — 있는 것만). 입력을 남기는 길("먼저
+ *  저장하세요")은 붙이지 않는다 — 되돌리기가 데이터 파일을 통째로 바꿔 먼저 저장한 기억 메모·기억·프로필도 백업의 것으로 바뀐다(keepHint: false). */
 function restoreBackupDialog(fileName) {
   return {
     title: t("백업에서 되돌릴까요?"),
     items: [t("지금 데이터(대화·기억·설정)를 고른 백업 파일의 내용으로 바꿉니다."),
             { label: t("고른 파일:"), text: fileName, user: true },
             t("바꾸기 전에 지금 데이터를 서버 폴더의 data 안에 따로 저장하므로, 그 파일로 다시 되돌릴 수 있습니다."),
-            ...reloadLossLines()],
+            ...reloadLossLines({ keepHint: false })],
     confirm: t("되돌리기"),
     danger: true,
   };

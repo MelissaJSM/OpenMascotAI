@@ -101,8 +101,8 @@
       "ctx": ""
     },
     {
-      "ko": "'{0}'은(는) {1}자까지 쓸 수 있습니다",
-      "en": "'{0}' can be up to {1} characters",
+      "ko": "'{0}'은(는) {1}자까지 쓸 수 있습니다 — 줄여서 다시 누르세요",
+      "en": "'{0}' can be up to {1} characters - shorten it and try again",
       "ctx": ""
     },
     {
@@ -301,8 +301,18 @@
       "ctx": ""
     },
     {
+      "ko": "API 설정: API 키를 저장하지 못했습니다 — 잠시 뒤 [설정 적용]을 다시 누르세요. 계속되면 저장 공간이 남아 있는지 확인하세요",
+      "en": "API settings: couldn't save the API key - click [Apply settings] again in a moment. If it keeps happening, check that there is free disk space",
+      "ctx": ""
+    },
+    {
       "ko": "API 설정: API 키에 빈칸이나 줄바꿈이 들어 있습니다 — 키를 다시 붙여 넣으세요",
       "en": "API settings: the API key has spaces or line breaks - paste the key again",
+      "ctx": ""
+    },
+    {
+      "ko": "API 설정: API 키에 한글이나 보이지 않는 글자처럼 키에 없는 글자가 들어 있습니다 — 서비스 화면에서 키를 다시 복사해 붙여 넣으세요",
+      "en": "API settings: the API key has characters that keys never contain, such as non-English letters or invisible characters - copy the key from the service's page again and paste it",
       "ctx": ""
     },
     {
@@ -393,6 +403,11 @@
     {
       "ko": "API 키에 빈칸이나 줄바꿈이 들어 있습니다 — 키를 다시 붙여 넣으세요",
       "en": "The API key has spaces or line breaks - paste the key again",
+      "ctx": ""
+    },
+    {
+      "ko": "API 키에 한글이나 보이지 않는 글자처럼 키에 없는 글자가 들어 있습니다 — 서비스 화면에서 키를 다시 복사해 붙여 넣으세요",
+      "en": "The API key has characters that keys never contain, such as non-English letters or invisible characters - copy the key from the service's page again and paste it",
       "ctx": ""
     },
     {
@@ -967,7 +982,7 @@
     },
     {
       "ko": "[연결 확인]을 누른 뒤 외부 서비스의 모델을 고르세요",
-      "en": "Click [Check connection], then choose the external service model",
+      "en": "Click [Check connection], then choose a model for the external service",
       "ctx": ""
     },
     {
@@ -1163,6 +1178,11 @@
     {
       "ko": "{0} / {1}개",
       "en": "{0} / {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} API 키를 저장했습니다({1})",
+      "en": "Saved the {0} API key ({1})",
       "ctx": ""
     },
     {
@@ -3042,12 +3062,12 @@
     },
     {
       "ko": "대화를 외부 서비스에서 처리하도록 저장할까요?",
-      "en": "Save and process conversations on an external service?",
+      "en": "Save so chats run on an external service?",
       "ctx": ""
     },
     {
       "ko": "대화를 이 컴퓨터에서 처리하도록 저장할까요?",
-      "en": "Save and process conversations on this computer?",
+      "en": "Save so chats run on this computer?",
       "ctx": ""
     },
     {
@@ -3621,6 +3641,11 @@
       "ctx": ""
     },
     {
+      "ko": "목소리를 만들지 못했습니다 — 잠시 뒤 다시 누르고, 계속되면 홈에서 [다시 시작]을 누르세요",
+      "en": "Couldn't make the voice - try again in a moment, and if it keeps happening, click [Restart] on Home",
+      "ctx": ""
+    },
+    {
       "ko": "목소리를 켜 두고 처리 장치가 그래픽카드일 때만 고를 수 있습니다.",
       "en": "Available only when the voice is on and runs on the graphics card.",
       "ctx": ""
@@ -3808,6 +3833,11 @@
     {
       "ko": "바뀐 설정이 없습니다 — 서버만 다시 시작하려면 홈에서 [다시 시작]을 누르세요",
       "en": "Nothing has changed - to restart just the server, click [Restart] on Home",
+      "ctx": ""
+    },
+    {
+      "ko": "바뀐 설정이 없습니다 — 설정을 바꾸면 누를 수 있습니다",
+      "en": "Nothing has changed - you can click this once you change a setting",
       "ctx": ""
     },
     {
@@ -5021,6 +5051,11 @@
       "ctx": ""
     },
     {
+      "ko": "설정을 저장하지 못했습니다 — 화면의 설정을 읽지 못했습니다. 페이지를 새로 읽은 뒤 다시 누르세요",
+      "en": "Couldn't save the settings - the settings on the screen couldn't be read. Reload the page, then try again",
+      "ctx": ""
+    },
+    {
       "ko": "설정을 저장하지 못했습니다: {0}",
       "en": "Couldn't save the settings: {0}",
       "ctx": ""
@@ -5056,13 +5091,28 @@
       "ctx": ""
     },
     {
-      "ko": "설정을 적용하지 않았습니다 — '{0}' 칸의 값을 고친 뒤 [설정 적용]을 다시 누르세요",
-      "en": "Settings were not applied - fix the value in the '{0}' field, then click [Apply settings] again",
+      "ko": "설정을 적용하지 않았습니다 — '{0}' 칸({1})의 값을 고친 뒤 [설정 적용]을 다시 누르세요",
+      "en": "Settings were not applied - fix the value in the '{0}' field ({1}), then click [Apply settings] again",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 적용하지 않았습니다 — '{0}' 칸은 외부 서비스 화면에 있습니다. 이 탭 맨 위에서 [외부 서비스 (API)]를 누르고 '고급 설정 보기'를 켜면 보입니다 — 고친 뒤에는 [이 컴퓨터 (그래픽카드)]로 돌아오세요",
+      "en": "Settings were not applied - the '{0}' field is on the external service view. Click [External service (API)] at the top of this tab and turn on 'Show advanced' to see it - after fixing it, go back with [This computer (graphics card)]",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 적용하지 않았습니다 — '{0}' 칸은 이 컴퓨터 화면에 있습니다. 이 탭 맨 위에서 [이 컴퓨터 (그래픽카드)]를 누르고 '고급 설정 보기'를 켜면 보입니다 — 고친 뒤에는 [외부 서비스 (API)]로 돌아오세요",
+      "en": "Settings were not applied - the '{0}' field is on the view for this computer. Click [This computer (graphics card)] at the top of this tab and turn on 'Show advanced' to see it - after fixing it, go back with [External service (API)]",
       "ctx": ""
     },
     {
       "ko": "설정을 적용하지 않았습니다 — '고급 설정 보기'를 켜고 '{0}' 칸의 값을 고치세요",
       "en": "Settings were not applied - turn on 'Show advanced' and fix the value in the '{0}' field",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 적용하지 않았습니다 — '고급 설정 보기'를 켜지 못했습니다. 사이드바 맨 아래에서 다시 켠 뒤 '{0}' 칸의 값을 고치세요",
+      "en": "Settings were not applied - 'Show advanced' could not be turned on. Turn it on again at the bottom of the sidebar, then fix the value in the '{0}' field",
       "ctx": ""
     },
     {
@@ -5143,6 +5193,11 @@
     {
       "ko": "수정",
       "en": "Edit",
+      "ctx": ""
+    },
+    {
+      "ko": "숨겨 둔 칸 '{0}'의 값이 맞지 않아 설정을 적용하지 않았습니다 — {1}.",
+      "en": "The hidden field '{0}' has a value that doesn't fit, so the settings were not applied. {1}.",
       "ctx": ""
     },
     {
@@ -5316,8 +5371,8 @@
       "ctx": ""
     },
     {
-      "ko": "알 수 없는 감정입니다",
-      "en": "Unknown emotion",
+      "ko": "알 수 없는 감정입니다 — 페이지를 새로 읽은 뒤 다시 고르세요",
+      "en": "Unknown emotion - reload the page, then choose again",
       "ctx": ""
     },
     {
@@ -7993,6 +8048,11 @@
     {
       "ko": "페이지를 새로 읽으므로 저장하지 않은 입력({0})도 사라집니다 — 남기려면 [취소]를 누르고 먼저 저장하세요.",
       "en": "The page reloads, so unsaved input ({0}) is lost too - to keep it, click [Cancel] and save it first.",
+      "ctx": ""
+    },
+    {
+      "ko": "페이지를 새로 읽으므로 저장하지 않은 입력({0})도 사라집니다.",
+      "en": "The page reloads, so unsaved input ({0}) is lost too.",
       "ctx": ""
     },
     {

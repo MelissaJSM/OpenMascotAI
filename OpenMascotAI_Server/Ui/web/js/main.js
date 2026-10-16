@@ -2,7 +2,8 @@
 // Ui/web/js/main.js
 // 관리 패널 웹 UI의 진입 모듈(index.html이 type="module"로 로드) — 탭 모듈 부팅, 사이드바 탭 전환,
 // 설정 적용 버튼(바뀐 것이 없으면 누를 수 없다 → 칸 검사 → 처리 방식이 바뀌었으면 그 결과를 묻는 창·아니면 다시 시작 확인 창 → PUT /api/config
-// + 미적용 강조), 미적용 탭 점·변경 취소, 처리 방식 고르기(대화 모델 탭 맨 위 카드 — 폼만 바꾸고 저장은 [설정 적용], 스펙 2026-10-13
+// + 미적용 강조 — 저장 뒤 기준선은 보낸 폼이라(dirty.capture·rebase) 저장하는 동안 고친 칸은 미적용으로 남는다), 미적용 탭 점·변경 취소,
+// 처리 방식 고르기(대화 모델 탭 맨 위 카드 — 폼만 바꾸고 저장은 [설정 적용], 스펙 2026-10-13
 // control-panel-ui §5-2), 언어 토글, '고급 설정 보기' 스위치 부팅(view.js), 프로그램 종료(확인 창), 부팅 실패 카드·관리 서버 연결 끊김 배너.
 // 확인 창은 모두 패널 안 창(dialog.js — 스펙 2026-10-13 control-panel-ui §5-1)이고 창 글은 …Dialog 함수가 만든다. 창은 페이지를 멈추지
 // 않으므로 답을 받은 뒤 그사이 바뀌었을 수 있는 것(저장 중·다시 시작 중·다시 시작이 지나갔는지·서버가 켜졌는지)을 다시 보고, 맞지 않으면
@@ -19,7 +20,8 @@
 // [설정 적용] 없이 바로 저장되는 칸의 '바로 저장'과 헷갈렸다).
 // EN: Entry module of the web admin panel — boots every tab module (init/applyConfig), wires the
 //     sidebar tab switch, the Apply button (unavailable while nothing changed; field checks, then a dialog about a provider-mode
-//     change or a restart, then PUT /api/config with dirty highlight), per-tab dirty dots and "discard changes", the provider-mode
+//     change or a restart, then PUT /api/config with dirty highlight; the baseline after a save is the snapshot that was sent, so
+//     edits made while it was in flight stay dirty), per-tab dirty dots and "discard changes", the provider-mode
 //     pick from the chat-model tab's top card (form only - Apply saves it), the language toggle, the "show advanced settings"
 //     switch (view.js), Exit (with a confirm when
 //     something would be lost), the boot-failure card and the connection-lost banner. Apply results and post-reload
@@ -89,9 +91,10 @@ function localizeSidebar() {
   }
 }
 
-/** System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1 — 탭의 log() 래퍼와 같은 규칙). */
-function report(message, css = "log-info") {
-  logs.appendLog({ channel: "system", css, message });
+/** System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1 — 탭의 log() 래퍼와 같은 규칙). tech(원문)가
+ *  있으면 로그 줄 끝에만 붙인다 — 알림은 쉬운 한 줄(기본 화면에 기술 원문을 내지 않는다). */
+function report(message, css = "log-info", tech = "") {
+  logs.appendLog({ channel: "system", css, message: tech ? `${message} (${tech})` : message });
   notify(message, css);
 }
 
@@ -302,13 +305,15 @@ window.addEventListener("oma:set-provider-mode", (e) => {
  * 둘째 줄은 관리 전용 값만 바뀌었으면 "(재시작 없음)", 아니면 실행 중일 때 "(재시작)".
  * 누를 수 없을 때 — 저장·다시 시작하는 동안(바쁨)과 바뀐 것이 없을 때(막힘, 스펙 2026-10-13 control-panel-ui §5-2) — 는 disabled가 아니라
  * aria-disabled(busy.js setBusy·setBlocked)라 방금 누른 키보드 사용자의 포커스가 버튼에 남는다(예전에는 저장하는 동안 disabled가 되어
- * 포커스가 body로 떨어졌다). 그동안의 누름은 처리기가 무시한다. 바뀐 것이 없으면 풍선이 홈의 [다시 시작]을 가리킨다.
+ * 포커스가 body로 떨어졌다). 그동안의 누름은 처리기가 무시한다. 바뀐 것이 없으면 풍선이 홈의 [다시 시작]을 가리킨다 — 그 버튼이 보일 때만
+ * (서버가 켜져 있을 때 — tabs/monitoring/status_card.js renderButtons), 아니면 버튼 이름 없이 언제 누를 수 있는지만.
  */
 function updateApplyButton() {
   const btn = document.getElementById("apply-btn");
   if (!btn) return;            // 프로그램 종료로 body가 비워진 뒤 폴링·status가 와도 죽지 않게
   const isDirty = dirty.isDirty();
   const busy = applying || overall === "restarting";
+  const restartShown = running && (overall === "running(process)" || overall === "running(ready)");   // 홈에 [다시 시작]이 보인다
   let label = t("설정 적용");
   let sub = "";                // 둘째 줄(작게) — 사이드바 폭(180px)에 한 줄로는 안 들어간다
   if (applying) label = t("저장 중…");
@@ -324,7 +329,9 @@ function updateApplyButton() {
   setBusy(btn, busy);                    // 바쁨 먼저 — 바쁜 동안 setBlocked(false)는 aria-disabled를 남긴다
   setBlocked(btn, !busy && !isDirty);
   btn.classList.toggle("dirty", isDirty && !busy);
-  const tip = !busy && !isDirty ? t("바뀐 설정이 없습니다 — 서버만 다시 시작하려면 홈에서 [다시 시작]을 누르세요")
+  const tip = !busy && !isDirty
+    ? (restartShown ? t("바뀐 설정이 없습니다 — 서버만 다시 시작하려면 홈에서 [다시 시작]을 누르세요")
+      : t("바뀐 설정이 없습니다 — 설정을 바꾸면 누를 수 있습니다"))
     : (isDirty && changedTabLabels.length ? t("바뀐 탭: {0}", changedTabLabels.join(", ")) : "");
   if (tip) btn.title = tip;
   else btn.removeAttribute("title");     // 빈 title은 화면 낭독기가 빈 설명을 읽는다
@@ -387,20 +394,27 @@ on("status", (s) => {
 });
 
 // PUT /api/config — 저장 결과(warnings 등)는 onSaved를 가진 탭에 넘기고, 거부(400)·실패는
-// System 로그에 남긴다. 성공하면 onSaved까지 끝난 뒤 기준선을 다시 잡아 강조를 끈다(onSaved가
-// 폼을 고쳐도 기준선에 포함되게). 실패면 dirty 유지.
+// System 로그에 남긴다. 성공하면 onSaved까지 끝난 뒤 보낸 폼을 기준선으로 다시 잡는다(dirty.rebase에 보낸 폼 — 저장하는 동안 고친 칸은
+// 미적용으로 남는다, API 키 칸은 기준선에 들지 않아 저장되며 비워지면 강조가 꺼진다). 실패면 dirty 유지.
 /**
- * 설정 저장 본체 — collectAll()을 PUT /api/config로 보내고 결과를 System 로그·각 탭 onSaved에 전한다.
- * 예외를 밖으로 내지 않는다(실패도 로그로 끝). applying 플래그는 호출자가 잡고 푼다.
+ * 설정 저장 본체 — 폼을 한 번 모아(dirty.capture — 탭별 collectConfig) PUT /api/config로 보내고 결과를 System 로그·각 탭 onSaved에 전한다.
+ * 예외를 밖으로 내지 않는다(실패도 로그로 끝 — 폼을 모으다 실패한 것도 알린다). applying 플래그는 호출자가 잡고 푼다.
  * askBeforeRestart(보고서 F17): 재시작을 미리 묻지 않은 저장 — ?defer_restart=1로 보내 서버가 멋대로 재시작하지 않게 하고,
  * 그래도 재시작이 필요하다는 답(restart_deferred)이 오면 저장을 마친 뒤 묻는다(offerRestart).
  */
 async function applyConfig({ askBeforeRestart = false } = {}) {
+  let snap = null;               // 보낸 폼 {config, tabs} — 저장이 끝나면 이것이 기준선이다(dirty.rebase)
   let result;
-  const sent = collectAll();     // 보낸 설정 — 탭 onSaved가 받는다(API 키 칸은 보낸 키 그대로일 때만 비운다)
   try {
-    result = await api.put(askBeforeRestart ? "/api/config?defer_restart=1" : "/api/config", sent);
+    snap = dirty.capture();      // 탭별로 한 번 모은다 — PUT 본문은 그 합(snap.config), 모으다 실패하면 아래 catch가 알린다
+    result = await api.put(askBeforeRestart ? "/api/config?defer_restart=1" : "/api/config", snap.config);
   } catch (err) {
+    if (!snap) {
+      // 화면의 설정을 모으지 못했다(탭 화면이 덜 그려진 등) — 아무것도 보내지 않았다. 원문은 System 로그(고급 '기록·진단')에만, 알림은 쉬운 한 줄
+      report(t("설정을 저장하지 못했습니다 — 화면의 설정을 읽지 못했습니다. 페이지를 새로 읽은 뒤 다시 누르세요"), "log-error",
+             String((err && err.message) || err));
+      return;
+    }
     // 거부 사유(400 detail·detail_i18n)는 tErr로 번역 — 템플릿이 없으면 detail·message 원문
     report(t("설정을 저장하지 못했습니다: {0}", tErr(err)), "log-error");
     // 거부 사유를 탭에도 넘긴다 — 어느 행이 막았는지 그 자리에서 보이게(error_i18n: 조각별 {tpl, args}). 부팅 실패 탭은 뺀다
@@ -432,13 +446,18 @@ async function applyConfig({ askBeforeRestart = false } = {}) {
   } else {
     saved = t("설정을 저장했습니다 — 다음에 서버를 켤 때 반영됩니다");
   }
+  // API 키를 함께 저장했으면 어느 서비스 자리에 저장했는지와 끝 4자 — 키를 넣은 뒤 서비스를 바꿨으면 바꾼 서비스의 키가 이것으로 바뀌었다
+  // (llm.apiKeySavedText — 보낸 서비스·서버 힌트, 대화 모델 탭이 부팅에 실패했으면 키를 보내지 않았다)
+  const sent = snap.config;
+  const keyLine = llm.apiKeySavedText(result, sent);
+  if (keyLine) saved = `${saved} · ${keyLine}`;
   logs.appendLog({ channel: "system", css: "log-success", message: saved });
   if (warned.length) notify(saved + " · " + warned[0], "log-warning");
   else notify(saved, "log-success");
   for (const [, mod] of liveTabs()) {     // 부팅 실패 탭은 저장에 끼지 않았으니 결과 훅도 부르지 않는다
     if (mod.onSaved) mod.onSaved(result, sent);
   }
-  dirty.rebase();
+  dirty.rebase(snap);          // 보낸 폼이 저장값 — 저장하는 동안 고친 칸(두 번째로 넣은 키 등)은 미적용으로 남는다
   hiddenValues.refresh();      // 숨긴 값 알림을 방금 저장한 값으로(기다리지 않는다 — 못 읽으면 지난 판정을 둔다)
   // 주 프로세스가 내려가 있어도(재시작 없이 저장된 경우 포함) 서버 put_config가 status를 직접
   // 발행하므로(관리 서버 쪽 처리) 여기서 별도로 /api/state를 당겨올 필요가 없다.
@@ -504,12 +523,15 @@ function markPanelOnlyFields() {
 }
 
 /**
- * 적용 전 칸 검사(보고서 U7) — 탭의 validateConfig()가 돌려준 문제([{message, reveal, key?, input?, where?}] — 바꾼 값이 범위 밖이거나
- * 숫자가 아닌 칸, 외부 서비스의 모델 없음)가 있으면 저장하지 않는다. 첫 문제의 탭으로 옮겨 그 칸을 보이고(reveal) 사유를 로그·알림에 남긴다.
- * '고급 설정 보기'가 꺼져 숨은 고급 칸(levels.js advanced)이면 알림은 칸의 이름표(기술 용어 — 고급 화면용) 대신 숨긴 값 알림과 같은 쉬운
+ * 적용 전 칸 검사(보고서 U7) — 탭의 validateConfig()가 돌려준 문제([{message, reveal, key?, input?, label?, reason?, view?, where?}] — 바꾼 값이
+ * 범위 밖이거나 숫자가 아닌 칸, 외부 서비스의 모델 없음)가 있으면 저장하지 않는다. 첫 문제의 탭으로 옮겨 그 칸을 보이고(reveal) 사유를 로그·알림에
+ * 남긴다. '고급 설정 보기'가 꺼져 숨은 고급 칸(levels.js advanced)이면 알림은 칸의 이름표(기술 용어 — 고급 화면용) 대신 숨긴 값 알림과 같은 쉬운
  * 이름으로 말하고, 고급을 켜면 보이는 칸(지금 처리 방식 화면 안)이면 '고급 설정 보기'를 켜고 그 칸으로 갈지 창으로 묻는다(스펙 2026-10-13
- * control-panel-ui §5-2, 공통 설계 §4-4 — 켜기는 바로 저장되는 일이라 묻지 않고 켜지 않는다). 저장돼 있던 값이 범위 밖인 칸은 탭이 문제로
- * 내지 않는다(경고만 — 서버도 같은 규칙). 막았으면 true. 부팅 실패 탭은 뺀다.
+ * control-panel-ui §5-2, 공통 설계 §4-4 — 켜기는 바로 저장되는 일이라 묻지 않고 켜지 않는다). 창은 무엇이 맞지 않는지(넣을 수 있는 범위 —
+ * reason)까지 말하고, 켜고 가면 알림은 그 칸의 이름표와 쉬운 이름을 함께 말한다(옮겨 간 칸은 이름표로 보인다). 켜기를 저장하지 못해 다시
+ * 꺼지면(view.js) 그 칸이 다시 숨으므로 포커스를 [설정 적용]으로 돌려 둔다. 다른 처리 방식 화면의 칸은 켜도 보이지 않아 묻지 않고 그 화면으로
+ * 가는 길을 알린다(otherViewNotice). 저장돼 있던 값이 범위 밖인 칸은 탭이 문제로 내지 않는다(경고만 — 서버도 같은 규칙). 막았으면 true.
+ * 부팅 실패 탭은 뺀다.
  */
 async function blockedByInvalidFields() {
   for (const [name, mod] of liveTabs()) {
@@ -518,28 +540,50 @@ async function blockedByInvalidFields() {
     for (const p of problems) {
       logs.appendLog({ channel: "system", css: "log-error", message: t("설정 적용 막힘: {0}", p.message) });   // 기록은 고급 화면 — 칸 이름표 그대로
     }
-    const plain = hiddenFieldName(problems[0]);
+    const first = problems[0];
+    const plain = hiddenFieldName(first);
     if (!plain) {
       // 숨은 탭(고급 끔)은 showTab이 열지 않는다 — 그때는 칸을 펼치지 않고 알림의 사유만 남긴다
-      if (showTab(navOf(name)) && problems[0].reveal) problems[0].reveal();
-      notify(t("설정을 적용하지 않았습니다 — {0}", problems[0].message), "log-error");
+      if (showTab(navOf(name)) && first.reveal) first.reveal();
+      notify(t("설정을 적용하지 않았습니다 — {0}", first.message), "log-error");
       return true;
     }
     // 숨긴 고급 칸 — 고급을 켜면 보이는 칸이면(다른 처리 방식 화면([hidden]) 안이 아니면) 켜고 그 칸으로 갈지 묻는다
-    let go = false;
-    if (showTab(navOf(name)) && !problems[0].input.closest("[hidden]")) {
-      go = await confirmDialog(hiddenFieldDialog(plain));
-      // 창이 열린 동안 바뀌는 것 없음 — 칸은 창이 막고(바탕 inert) 상태 프레임은 폼을 바꾸지 않는다. 켜기는 이미 켜져 있으면 다시 저장하지 않는다
-      if (go) {
-        if (!view.isAdvanced()) view.setAdvanced(true);
-        if (showTab(navOf(name)) && problems[0].reveal) problems[0].reveal();
-      }
+    const otherView = Boolean(first.input.closest("[hidden]"));
+    if (!showTab(navOf(name)) || otherView) {
+      notify(otherView ? otherViewNotice(plain, first.view)
+        : t("설정을 적용하지 않았습니다 — '고급 설정 보기'를 켜고 '{0}' 칸의 값을 고치세요", plain), "log-error");
+      return true;
     }
-    notify(go ? t("설정을 적용하지 않았습니다 — '{0}' 칸의 값을 고친 뒤 [설정 적용]을 다시 누르세요", plain)
-      : t("설정을 적용하지 않았습니다 — '고급 설정 보기'를 켜고 '{0}' 칸의 값을 고치세요", plain) + (problems[0].where || ""), "log-error");
+    if (!(await confirmDialog(hiddenFieldDialog(plain, first.reason)))) {
+      notify(t("설정을 적용하지 않았습니다 — '고급 설정 보기'를 켜고 '{0}' 칸의 값을 고치세요", plain), "log-error");
+      return true;
+    }
+    // 창이 열린 동안 바뀌는 것 없음 — 칸은 창이 막고(바탕 inert) 상태 프레임은 폼을 바꾸지 않는다. 켜기는 이미 켜져 있으면 다시 저장하지 않는다
+    const saving = view.isAdvanced() ? null : view.setAdvanced(true);   // 바로 저장 — 실패하면 view.js가 다시 끄고 그 사유를 알린다
+    if (showTab(navOf(name)) && first.reveal) first.reveal();
+    if (saving) await saving;
+    if (!view.isAdvanced()) {
+      // 켜기를 저장하지 못해 다시 꺼졌다 — 옮겨 간 칸이 다시 숨어 포커스가 body로 떨어진다. [설정 적용]으로 돌려 두고 쉬운 한 줄로 알린다
+      const btn = document.getElementById("apply-btn");
+      if (btn) btn.focus();
+      notify(t("설정을 적용하지 않았습니다 — '고급 설정 보기'를 켜지 못했습니다. 사이드바 맨 아래에서 다시 켠 뒤 '{0}' 칸의 값을 고치세요", plain),
+             "log-error");
+      return true;
+    }
+    notify(t("설정을 적용하지 않았습니다 — '{0}' 칸({1})의 값을 고친 뒤 [설정 적용]을 다시 누르세요", first.label || plain, plain), "log-error");
     return true;
   }
   return false;
+}
+
+/** 숨긴 고급 칸이 다른 처리 방식 화면에 있을 때의 알림 — '고급 설정 보기'를 켜도 그 칸은 보이지 않으므로 그 화면으로 가는 길(대화 모델 탭 맨 위
+ *  카드의 버튼 — 고르기만 하면 폼만 바뀐다)과, 고친 뒤 돌아오는 길(돌아오지 않고 [설정 적용]을 누르면 처리 방식까지 바꾸게 된다)을 말한다.
+ *  view는 그 칸이 있는 화면("api" | "local" — llm.js validateConfig). */
+function otherViewNotice(plain, view) {
+  return view === "api"
+    ? t("설정을 적용하지 않았습니다 — '{0}' 칸은 외부 서비스 화면에 있습니다. 이 탭 맨 위에서 [외부 서비스 (API)]를 누르고 '고급 설정 보기'를 켜면 보입니다 — 고친 뒤에는 [이 컴퓨터 (그래픽카드)]로 돌아오세요", plain)
+    : t("설정을 적용하지 않았습니다 — '{0}' 칸은 이 컴퓨터 화면에 있습니다. 이 탭 맨 위에서 [이 컴퓨터 (그래픽카드)]를 누르고 '고급 설정 보기'를 켜면 보입니다 — 고친 뒤에는 [외부 서비스 (API)]로 돌아오세요", plain);
 }
 
 /** 문제의 칸이 '고급 설정 보기'가 꺼져 숨은 고급 칸(levels.js advanced)이면 숨긴 값 알림과 같은 쉬운 이름(hidden_values.js NOTICE_NAMES — 번역됨),
@@ -550,12 +594,14 @@ function hiddenFieldName(p) {
   return name ? t(name) : "";
 }
 
-/** 숨은 고급 칸이 [설정 적용]을 막았을 때의 창 — 무엇이 막았는지(쉬운 이름), '고급 설정 보기'를 켜면 바로 저장되고 언제든 끌 수 있다는 것.
- *  하는 일은 켜고 그 칸으로 가기(폼은 그대로 — 고친 뒤 [설정 적용]을 다시 누른다). */
-function hiddenFieldDialog(name) {
+/** 숨은 고급 칸이 [설정 적용]을 막았을 때의 창 — 무엇이 막았는지(쉬운 이름)와 무엇이 맞지 않는지(reason — 칸의 사유, 범위 밖이면 넣을 수 있는
+ *  범위 — num_field.js problemOf), '고급 설정 보기'를 켜면 바로 저장되고 언제든 끌 수 있다는 것. 하는 일은 켜고 그 칸으로 가기(폼은 그대로 —
+ *  고친 뒤 [설정 적용]을 다시 누른다). */
+function hiddenFieldDialog(name, reason) {
   return {
     title: t("'고급 설정 보기'를 켜고 그 칸으로 갈까요?"),
-    items: [t("숨겨 둔 칸 '{0}'의 값이 맞지 않아 설정을 적용하지 않았습니다.", name),
+    items: [reason ? t("숨겨 둔 칸 '{0}'의 값이 맞지 않아 설정을 적용하지 않았습니다 — {1}.", name, reason)
+      : t("숨겨 둔 칸 '{0}'의 값이 맞지 않아 설정을 적용하지 않았습니다.", name),
             t("'고급 설정 보기'는 누르는 즉시 저장되고, 사이드바 맨 아래에서 언제든 다시 끌 수 있습니다.")],
     confirm: t("켜고 그 칸으로 가기"),
   };
@@ -699,11 +745,11 @@ function exitDialog() {
 }
 
 document.getElementById("exit-btn").addEventListener("click", async () => {
-  if (exitReasons().length) {   // 묻기는 기준선 재설정보다 먼저 — 취소하면 미적용 표시가 그대로 남는다
+  if (exitReasons().length) {   // 묻기는 미적용 판정을 끄기(release)보다 먼저 — 취소하면 미적용 표시가 그대로 남는다
     if (!(await confirmDialog(exitDialog()))) return;
     // 창이 열린 동안 바뀌어도 그대로 종료한다 — 종료를 골랐고, 그사이 시작된 다운로드도 받던 조각이 남아 다음에 이어받는다
   }
-  dirty.rebase();              // 종료를 택했으니 미적용 경고(beforeunload)는 더 내지 않는다
+  dirty.release();             // 종료를 택했으니 미적용 경고(beforeunload)는 더 내지 않는다 — 관리 서버에 알린 값도 지운다(reportDirty)
   unsaved.release();           // 저장하지 않은 입력도 — 경고를 끄고 관리 서버에 알린 값도 지운다(reportDirty)
   try { await api.post("/api/shutdown"); } catch (_) {}
   document.body.innerHTML = `<p style='margin:2rem'>${t("종료되었습니다. 이 창은 닫아도 됩니다.")}</p>`;
@@ -820,8 +866,9 @@ async function boot() {
   savedMode = (state.status && state.status.provider_mode) === "api" ? "api" : "local";
   for (const p of Object.values(state.downloads || {})) trackDownload(p);
   // 폼 복원이 끝난 지금이 기준선. LLM 모델 목록은 비동기라 목록이 오면 collect() 값의 표기가
-  // 바뀐다 — model_select가 보류 적용 뒤(사용자가 아직 안 건드렸으면) 다시 잡는다.
-  dirty.install(collectAll);
+  // 바뀐다 — model_select가 보류 적용 뒤(사용자가 아직 안 건드렸으면) 다시 잡는다. API 키 칸(API_KEY — 대화 모델 탭 외부 서비스 화면)은
+  // 저장된 상태에 없는 키다 — 칸에 글이 있을 때만 생기고 저장되면 칸이 비므로 기준선에 넣지 않는다(칸에 글이 있으면 늘 미적용)
+  dirty.install(collectAll, ["API_KEY"]);
   dirty.trackTabs(collectByTab);
   unsaved.install();           // 저장하지 않은 입력(탭이 init에서 등록했다) — 탭 점·떠날 때 묻기
   // 예상 VRAM(스펙 2026-09-10 4차 §3-4) — 다른 탭(TTS·ASR)의 값도 계산에 들어가므로 전체 폼 수집 함수를

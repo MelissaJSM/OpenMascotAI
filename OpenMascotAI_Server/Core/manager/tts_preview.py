@@ -80,7 +80,8 @@ class PreviewRequest:
 
 
 def _text_field(data: dict, name: str, limit: int) -> str:
-    """선택 글 칸 — 없으면 "", 문자열이 아니거나 limit을 넘으면 400."""
+    """선택 글 칸 — 없으면 "", 문자열이 아니거나 limit을 넘으면 400(웹의 두 글 칸 — 미리 들을 문장·그 파일에서 하는 말 — 은 같은 maxlength라
+    저장해 둔 긴 글을 미리 들을 때만 넘는다)."""
     value = data.get(name)
     if value is None:
         return ""
@@ -88,7 +89,7 @@ def _text_field(data: dict, name: str, limit: int) -> str:
         raise _bad_request(ui_fields("msg", "'{0}' 칸에는 글을 넣어야 합니다", _FIELD_NAMES.get(name, name)))
     value = value.strip()
     if len(value) > limit:
-        raise _bad_request(ui_fields("msg", "'{0}'은(는) {1}자까지 쓸 수 있습니다", _FIELD_NAMES.get(name, name), limit))
+        raise _bad_request(ui_fields("msg", "'{0}'은(는) {1}자까지 쓸 수 있습니다 — 줄여서 다시 누르세요", _FIELD_NAMES.get(name, name), limit))
     return value
 
 
@@ -241,7 +242,8 @@ async def main_state(*, transport=None):
 
 
 async def post_tts(payload: dict, key: str, *, transport=None):
-    """TTS 서버 /tts에 합성을 요청한다 → (wav 바이트, "") 또는 (None, 실패 사유 — 로그·응답 문구에 끼울 짧은 글).
+    """TTS 서버 /tts에 합성을 요청한다 → (wav 바이트, "") 또는 (None, 실패 사유 — '▸ 자세히'에 둘 짧은 글: TTS 서버가 오류로 답했으면
+    "HTTP nnn", 제때 답이 없으면 "60s timeout", 닿지 못했으면 예외 이름 — 라우트가 "HTTP "로 시작하는지로 할 일을 가른다).
     이번 기동의 키를 Authorization: Bearer로 싣는다(tts_launcher가 요구). 대사·문장은 사유에 싣지 않는다."""
     import httpx
     url = f"http://{probe_host(server_config.PORTS.TTS_HOST)}:{server_config.PORTS.TTS_PORT}/tts"
