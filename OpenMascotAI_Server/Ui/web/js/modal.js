@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/modal.js
 // 대화 상자 공용(보고서 U14 접근성 규칙) — #modal-root에 제목·본문·창 안 알림 줄·버튼을 그리고 Esc·[✕]·바깥 클릭으로 닫는다.
-// role="dialog"·aria-modal·aria-labelledby(제목)를 달고, 열면 첫 버튼에 초점을 준다. 창이 떠 있는 동안 바탕(앱·배너)은 inert — 누를 수도, Tab으로
+// role="dialog"·aria-modal·aria-labelledby(제목)를 달고, 열면 첫 버튼에 초점을 준다. 창이 떠 있는 동안 바탕(앱)은 inert — 누를 수도, Tab으로
 // 갈 수도, 화면 낭독기가 읽을 수도 없다 — 이고 Tab·Shift+Tab은 창 안에서만 돈다. 창 글을 눌러도 포커스는 창 틀에 남는다. 닫으면 연 자리로 초점을
 // 돌려준다 — 연 요소가 사라졌거나 숨었으면 fallback·카드 제목·탭 제목·사이드바 버튼 순(body로 떨어지지 않는다). 바탕 잠그기·Tab 가두기·포커스
 // 돌려주기는 dialog.js와 같은 공용 도우미 panel_window.js다(계획 6이 후속으로 미뤄 둔 것 — 계획 6 마무리에서 했다). 위에 확인·입력 창(dialog.js,
@@ -108,7 +108,7 @@ export function openModal({ title, body, actions = [], onClose = null, fallback 
     });
     bar.appendChild(b);
   }
-  // 바탕을 잠근다(앱·배너 — 이 창 틀과 그 위에 뜨는 확인 창 틀 #dialog-root는 빼고). 그다음 포커스를 창 안 첫 버튼으로
+  // 바탕을 잠근다(앱 — 이 창 틀과 그 위에 뜨는 확인 창 틀 #dialog-root, 연결 끊김 배너는 빼고). 그다음 포커스를 창 안 첫 버튼으로
   quiet = lockBackground([root, document.getElementById("dialog-root")]);
   const first = bar.querySelector("button") || root.querySelector(".modal-close");
   if (first) first.focus();

@@ -320,6 +320,15 @@ export function applyConfig(data) {
   const profile = data.CHARACTER_PROFILE;
   if (profile && typeof profile === "object")
     for (const f of PROFILE_FIELDS) setVal(`cp-${f.key}`, profile[f.key] ?? "");
+  // 값이 든 접기는 펼친다 — 적어 둔 값(성별·생년월일·직업 등)이 닫힌 접기 안에 숨어 있으면 비어 있는 줄 안다(관리 패널 5c 후속, 계획 8).
+  // 비어 있으면 닫힌 채(처음 쓰는 사람에게는 짧은 화면), 열린 접기를 닫지는 않는다
+  for (const id of ["ch-user-more", "ch-material-more"]) openFoldWithValues(id);
+}
+
+/** 접기(details) 안 입력 칸에 값이 하나라도 있으면 펼친다 — 닫지는 않는다. */
+function openFoldWithValues(id) {
+  const fold = document.getElementById(id);
+  if (fold && Array.from(fold.querySelectorAll("input, select, textarea")).some((el) => el.value !== "")) fold.open = true;
 }
 
 /** 모듈 계약 — 캐릭터 이름·컨셉·컨셉 재료 JSON과 내 정보 키를 모은다. 순수 읽기. */

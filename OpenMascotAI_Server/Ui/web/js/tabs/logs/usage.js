@@ -40,9 +40,9 @@ export function apiCardHtml() {
   return `
     <div class="card" id="mon-usage" hidden>
       <div class="row card-head"><h3>${t("API 사용량")}</h3>
-        <div class="seg" id="mon-usage-range">
-          <button data-range="today" class="active">${t("오늘")}</button>
-          <button data-range="month">${t("이달")}</button>
+        <div class="seg" id="mon-usage-range" role="group" aria-label="${t("사용량 기간")}">
+          <button type="button" data-range="today" class="active" aria-pressed="true">${t("오늘")}</button>
+          <button type="button" data-range="month" aria-pressed="false">${t("이달")}</button>
         </div>
       </div>
       <div class="mon-usage-scroll">
@@ -66,6 +66,7 @@ export function init(state) {
       usageRange = btn.dataset.range === "month" ? "month" : "today";
       for (const b of document.querySelectorAll("#mon-usage-range button")) {
         b.classList.toggle("active", b === btn);
+        b.setAttribute("aria-pressed", String(b === btn));   // 색만으로 말하지 않게 — 다른 세그먼트 토글과 같다(관리 패널 3a 후속)
       }
       refreshUsage();
     });

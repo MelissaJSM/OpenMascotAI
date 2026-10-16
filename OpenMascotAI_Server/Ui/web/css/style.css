@@ -657,6 +657,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
 .seg button.pending::after { content: attr(data-pending-label);font-size: .85em; font-weight: 400; opacity: .85; }
 /* 키보드 포커스 테두리 — .seg가 overflow: hidden이라 바깥(공통 1px)이면 잘린다. 버튼 안쪽에, 켜진 쪽(accent 바탕)에서도 보이게 글자색으로 */
 .seg button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
+/* 켜진 쪽(accent 바탕)의 포커스 테두리는 그 글자색 — 밝은 글자색 테두리는 파란 바탕과 대비가 2.3:1이었다(약 5.8:1, 관리 패널 3a 후속) */
+.seg button.active:focus-visible { outline-color: #0d1220; }
 /* 저사양·원래대로 묶음(대화 모델 탭 맨 위, 폼이 API 모드일 때만 보인다) — 묶음 안 버튼 간격은 .row의 gap과 같게 */
 #llm-vram-presets:not([hidden]) { display: inline-flex; align-items: center; gap: var(--gap); }
 

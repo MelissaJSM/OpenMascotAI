@@ -42,7 +42,9 @@ export function createGpuMeter(body, opts) {
       const row = rows[i];
       if (!row) return;
       const value = usagePercent(info);
-      row.bar.value = value === null ? 0 : value;    // 사용량을 모르면 빈 막대
+      // 사용량을 잴 수 없는 카드는 막대를 숨긴다 — 빈 막대는 "0% 사용"으로 읽혔다(관리 패널 5b 후속, 계획 8). 오른쪽 글이 모른다고 말한다
+      row.bar.hidden = value === null;
+      if (value !== null) row.bar.value = value;
       row.text.textContent = opts.text(info);
       if (row.load) {
         const v = info.gpu_load;                     // 0~100, 잴 수 없는 카드·플랫폼은 null이라 "—"(보고서 U20)

@@ -170,7 +170,7 @@ function show(spec, prompt) {
     const resize = typeof ResizeObserver === "function" && list.isConnected ? new ResizeObserver(fitList) : null;
     if (resize) resize.observe(list);
 
-    // 바탕을 잠근다 — body의 다른 자식(앱·연결 끊김 배너·#modal-root)을 inert로. 남이 잠가 둔 것은 건드리지 않는다(panel_window.js —
+    // 바탕을 잠근다 — body의 다른 자식(앱·#modal-root — 연결 끊김 배너는 빼고)을 inert로. 남이 잠가 둔 것은 건드리지 않는다(panel_window.js —
     // 아래 미리보기 창이 잠가 둔 것은 함께 세어, 이 창이 닫혀도 그 창이 닫힐 때까지 잠겨 있다)
     const quiet = lockBackground([root]);
 

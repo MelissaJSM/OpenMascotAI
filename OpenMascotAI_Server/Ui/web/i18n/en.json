@@ -4206,6 +4206,11 @@
       "ctx": ""
     },
     {
+      "ko": "사용량 기간",
+      "en": "Usage period",
+      "ctx": ""
+    },
+    {
       "ko": "사용량 조회 실패: {0}",
       "en": "Couldn't load usage: {0}",
       "ctx": ""

@@ -1345,7 +1345,7 @@ def test_getting_started_card_and_start_check():
                    't("직접 구한 모델을 넣거나 외부 서비스를 쓸 수 있습니다")', 't("방법 보기 ↗")', 'pageUrl("llm", language())',
                    'moreHtml("mon-step-model-more")', 'tMsg(model, "tech")', 'tMsg(model, "problem")', "essentialNames(missing)",
                    "v.modelsAvailable !== false", "v.appsSeen", "v.voiceOn === true", 't("할 차례")', 't("대기")',
-                   't("선택", { ctx: "처음 설정 단계" })', "goLabel(s.go)", "goTab(go.dataset.go)", "sessionStorage",
+                   't("선택", { ctx: "처음 설정 단계" })', "goLabel(s.go)", 'goTab(go.dataset.go, go.dataset.key || "")', "sessionStorage",
                    "removeItem(OLD_CLOSED_KEY)", "name.dataset.userText"):
         assert needle in card, f"setup_card.js: {needle} 누락"
     assert "localStorage.setItem" not in card and "localStorage.getItem" not in card, "[닫기]는 영구 숨김이 아니다(스펙 §3-2)"
@@ -3987,7 +3987,7 @@ def test_devices_remote_card_addresses_and_access_code():
     card = _fn_body(remote, "export function cardHtml(")
     card = card[:card.index("\n/**")]                                         # 다음 함수(hostsCardHtml)의 머리 주석은 뺀다
     for needle in ('settingAttrs("MAIN_SERVER_HOST", "AUDIO_SERVER_HOST")', 't("캐릭터 앱에 넣을 주소")', 'id="dev-addresses"',
-                   'id="dev-vpn-hint" class="card-note" hidden', 'id="dev-address-off" class="card-note card-warn" hidden></div>',
+                   'id="dev-vpn-hint" class="card-note" hidden', 'id="dev-address-off" class="card-note" hidden></div>',
                    'id="dev-address-fixed" class="card-note" hidden></div>', 't("접속 코드")',
                    '<div id="dev-code-warn-live" role="status"><div id="dev-code-warn" class="card-note card-warn" hidden></div></div>',
                    'id="mon-token-reveal" class="token-reveal" role="group" aria-label="${t("새 접속 코드")}" hidden',
@@ -4874,7 +4874,8 @@ def test_dialog_component_is_accessible_and_promise_based():
     # 공용 도우미(panel_window.js — 진단 묶음 미리보기·파일 고르기 창도 쓴다, 계획 6 마무리)
     pw = _read("panel_window.js")
     lock = _fn_body(pw, "export function lockBackground(")
-    for needle in ("for (const el of Array.from(document.body.children)) {", 'if (keep.includes(el) || el.tagName === "SCRIPT") continue;',
+    for needle in ("for (const el of Array.from(document.body.children)) {",
+                   'if (keep.includes(el) || el.tagName === "SCRIPT" || NEVER_LOCKED.includes(el.id)) continue;',
                    "if (!held && el.inert) continue;", "el.inert = true;"):
         assert needle in lock, f"lockBackground: {needle} 누락"
     assert "el.inert = false;" in _fn_body(pw, "export function unlockBackground(")
@@ -6743,3 +6744,38 @@ def test_presses_right_after_a_press_neither_double_nor_vanish():
                    'document.addEventListener("keydown", onDown, true);', 'document.addEventListener("keyup", onUp, true);'):
         assert needle in hold, needle
     assert _fn_body(pw, "export function focusBack(").startswith("export function focusBack(at) {\n  holdEnterRepeats();")
+
+
+def test_small_accessibility_and_look_fixes():
+    """계획 8 — 작은 접근성·모양(관리 패널 3a·5b·5c·5d 후속): 사용량을 잴 수 없는 그래픽카드는 막대를 숨긴다(빈 막대는 "0% 사용"으로 읽혔다 —
+    오른쪽 글이 모른다고 말한다). 켜진 세그먼트 버튼의 포커스 테두리는 어두운 글자색(파란 바탕과 2.3:1 → 약 5.8:1). API 사용량 [오늘]/[이달]도
+    이름 있는 묶음·aria-pressed(다른 세그먼트 토글과 같다). 기기 연결 탭의 "지금은 이 컴퓨터만…"은 다음 할 일이라 노란 경고 모양이 아니다.
+    연결 끊김 배너(role=status)는 패널 안 창이 떠 있어도 inert로 잠그지 않는다 — 창이 닫힌 뒤에야 끊김을 알렸다. 캐릭터 탭의 값이 든 접기는
+    펼친다. 홈 '처음 설정' ③은 비어 있는 칸(이름이나 컨셉)으로 간다."""
+    meter = _read("gpu_meter.js")
+    assert "row.bar.hidden = value === null;" in meter and "if (value !== null) row.bar.value = value;" in meter
+    assert "value === null ? 0 : value" not in meter
+    css = _read_css("style.css")
+    assert ".seg button.active:focus-visible { outline-color: #0d1220; }" in css
+    usage = _read("tabs/logs/usage.js")
+    for needle in ('<div class="seg" id="mon-usage-range" role="group" aria-label="${t("사용량 기간")}">',
+                   '<button type="button" data-range="today" class="active" aria-pressed="true">',
+                   '<button type="button" data-range="month" aria-pressed="false">',
+                   'b.setAttribute("aria-pressed", String(b === btn));'):
+        assert needle in usage, needle
+    assert 'id="dev-address-off" class="card-note" hidden' in _read("tabs/devices/remote.js")
+    pw = _read("panel_window.js")
+    assert 'const NEVER_LOCKED = ["conn-banner"];' in pw
+    with open(os.path.join(WEB, "..", "index.html"), encoding="utf-8") as f:
+        html = f.read()
+    assert '\n<div id="conn-banner"' in html, "배너는 body의 직접 자식(앱 밖, 들여쓰기 없음) — 잠그기는 body의 자식만 본다"
+    ch = _read("tabs/character.js")
+    fold = _fn_body(ch, "function openFoldWithValues(")
+    assert 'some((el) => el.value !== "")) fold.open = true;' in fold and "fold.open = false" not in fold
+    assert 'for (const id of ["ch-user-more", "ch-material-more"]) openFoldWithValues(id);' in _fn_body(ch, "export function applyConfig(")
+    card = _read("tabs/monitoring/setup_card.js")
+    assert 'key: ch.ok ? "" : ch.name === true ? "CHARACTER_CONCEPT" : "CHARACTER_NAME" },' in card
+    paint = _fn_body(card, "function paintStep(")
+    assert paint.index("if (stepSigs.get(s.id) === sig) return;") < paint.index('if (go) go.dataset.key = step.key || "";')
+    assert 'step.text, step.key || ""]);' in paint
+    assert 'if (go) goTab(go.dataset.go, go.dataset.key || "");' in card

@@ -150,7 +150,7 @@ export function cardHtml() {
         <div id="dev-address-note" class="card-note">${t("캐릭터 앱 설정 창 '{0}' 탭의 '{1}' 칸에 넣으세요", t(CLIENT_SCREENS.serverTab), t(CLIENT_SCREENS.serverIp))}<span id="dev-address-port"></span></div>
         <div id="dev-vpn-hint" class="card-note" hidden>${t("VPN을 쓰고 있다면 VPN이 아닌 Wi-Fi나 이더넷 쪽 주소를 넣으세요")}</div>
         <div id="dev-address-fixed" class="card-note" hidden></div>
-        <div id="dev-address-off" class="card-note card-warn" hidden></div>
+        <div id="dev-address-off" class="card-note" hidden></div>
       </div>
       <div class="row card-sub">
         <h4>${t("접속 코드")}</h4>

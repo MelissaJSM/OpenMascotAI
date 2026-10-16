@@ -14,7 +14,7 @@
 // 그대로 두고(예전에는 목록을 지워 그 안의 포커스가 body로 떨어졌다) 포커스도 누른 자리에 남는다. 빈 폴더로 들어가 목록에 고를 것이 없으면
 // 포커스는 위치 칸으로(창 안에 남는다).
 // 창 접근성(계획 6 마무리 — dialog.js와 같은 공용 도우미 panel_window.js): role="dialog"·aria-modal·aria-labelledby(창 제목 '파일 고르기'·
-// '폴더 고르기'). 열면 포커스는 곧바로 창 안(창 틀 — 목록을 받으면 첫 항목으로)이고, 창이 떠 있는 동안 바탕(앱·배너)은 inert, Tab·Shift+Tab은
+// '폴더 고르기'). 열면 포커스는 곧바로 창 안(창 틀 — 목록을 받으면 첫 항목으로)이고, 창이 떠 있는 동안 바탕(앱)은 inert, Tab·Shift+Tab은
 // 창 안에서만 돈다(위치 칸·[위로]·드라이브·목록 항목·[선택]·[취소]). 창 글을 눌러도 포커스는 창 틀에 남는다. 닫으면 연 버튼으로 — 사라졌거나
 // 숨었으면 카드 제목·탭 제목·사이드바 버튼 순(body로 떨어지지 않는다). 포커스를 돌려준 다음에 고른 경로를 넘긴다. 위에 확인·입력 창(dialog.js)이
 // 떠 있는 동안과 이미 처리된 키(defaultPrevented)는 Esc·Tab을 받지 않는다.
@@ -247,7 +247,7 @@ function openPicker({ mode, exts = [], start = "" }) {
       announce(msg, text, () => !closed);
     }
 
-    // 바탕을 잠그고(앱·배너 — 이 창 틀과 그 위에 뜨는 확인 창 틀 #dialog-root는 빼고) 포커스를 곧바로 창 안(창 틀)으로 — 목록을 받으면 첫 항목으로
+    // 바탕을 잠그고(앱 — 이 창 틀과 그 위에 뜨는 확인 창 틀 #dialog-root, 연결 끊김 배너는 빼고) 포커스를 곧바로 창 안(창 틀)으로 — 목록을 받으면 첫 항목으로
     quiet = lockBackground([root, document.getElementById("dialog-root")]);
     box.focus();
     load(start);

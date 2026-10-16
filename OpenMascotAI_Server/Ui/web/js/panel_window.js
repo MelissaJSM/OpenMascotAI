@@ -2,8 +2,9 @@
 // Ui/web/js/panel_window.js
 // 패널 안 창 공용 도우미(계획 6 마무리) — 확인·입력 창(dialog.js, #dialog-root)과 진단 묶음 미리보기(modal.js)·파일 고르기(filepicker.js)
 // 창(#modal-root)이 같은 규칙을 쓴다:
-//   · 바탕 잠그기(lockBackground·unlockBackground) — 창이 떠 있는 동안 body의 다른 자식(앱·배너·아래 창 틀)을 inert로: 누를 수도, Tab으로 갈
-//     수도, 화면 낭독기가 읽을 수도 없다. 창 틀(keep)과 SCRIPT는 건드리지 않고, 이 모듈이 잠그지 않았는데 이미 inert인 것(남이 잠근 것)도
+//   · 바탕 잠그기(lockBackground·unlockBackground) — 창이 떠 있는 동안 body의 다른 자식(앱·아래 창 틀)을 inert로: 누를 수도, Tab으로 갈
+//     수도, 화면 낭독기가 읽을 수도 없다. 창 틀(keep)·SCRIPT·연결 끊김 배너(NEVER_LOCKED — 누를 것이 없는 알림 줄)는 건드리지 않고, 이 모듈이
+//     잠그지 않았는데 이미 inert인 것(남이 잠근 것)도
 //     건드리지 않는다. 겹쳐 뜬 창(미리보기 위의 확인 창, 확인 창이 떠 있는 동안 늦게 열린 미리보기)은 요소마다 잠근 창 수를 세어 — 마지막
 //     창이 닫힐 때만 푼다(먼저 닫힌 창이 다른 창의 바탕을 풀지 않게).
 //   · Tab 가두기(trapTab·tabStops) — Tab·Shift+Tab이 창 안의 Tab 자리에서만 돈다(끝에서 처음으로, 처음에서 끝으로 — 창 밖이나 창 틀에
@@ -35,13 +36,16 @@
 import { rememberFocus, restoreFocus } from "./row_focus.js";
 
 const locks = new Map();         // 이 모듈이 잠근 요소 → 그 요소를 잠가 둔 창 수(겹쳐 뜬 창 — 마지막 창이 닫힐 때만 푼다)
+// 잠그지 않는 바탕 — 연결 끊김 배너(index.html #conn-banner, role="status")는 누를 것이 없는 알림 줄이라 창이 떠 있어도 화면 낭독기가 바로
+// 읽게 둔다(예전에는 창이 닫힌 뒤에야 끊김을 알렸다 — 관리 패널 5d 후속, 계획 8)
+const NEVER_LOCKED = ["conn-banner"];
 
 /** 바탕을 잠근다 — body의 자식 중 창 틀(keep)·SCRIPT가 아닌 것을 inert로. 이 모듈이 잠그지 않았는데 이미 inert인 것(남이 잠근 것)은 건드리지
  *  않는다. 이 창이 잠근 요소 목록을 돌려준다 — 닫을 때 unlockBackground에 그대로 넘긴다. */
 export function lockBackground(keep) {
   const quiet = [];
   for (const el of Array.from(document.body.children)) {
-    if (keep.includes(el) || el.tagName === "SCRIPT") continue;
+    if (keep.includes(el) || el.tagName === "SCRIPT" || NEVER_LOCKED.includes(el.id)) continue;
     const held = locks.get(el) || 0;
     if (!held && el.inert) continue;
     locks.set(el, held + 1);

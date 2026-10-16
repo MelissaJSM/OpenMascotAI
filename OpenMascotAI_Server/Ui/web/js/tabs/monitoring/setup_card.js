@@ -102,7 +102,7 @@ export function init(opts = {}) {
   const card = document.getElementById("mon-setup");
   card.addEventListener("click", (e) => {
     const go = e.target && e.target.closest && e.target.closest("button[data-go]");
-    if (go) goTab(go.dataset.go);
+    if (go) goTab(go.dataset.go, go.dataset.key || "");   // ③은 비어 있는 칸으로(paintStep이 단 data-key)
   });
   document.getElementById("mon-setup-start").addEventListener("click", () => onStart());
   // 누른 [닫기]가 카드와 함께 숨는다 — 포커스는 paint가 상태 카드 틀로 옮긴다([닫기]는 카드 안이라 숨기기 전에 포커스를 든 것으로 본다)
@@ -196,7 +196,8 @@ function paint() {
   paintStart(v, steps);
 }
 
-/** 점검 결과·상태 → 단계별 {done, text, name?(사용자 데이터 — 모델 이름)}. 문구는 번역된 쉬운 말(서버 사유는 tMsg). */
+/** 점검 결과·상태 → 단계별 {done, text, name?(사용자 데이터 — 모델 이름), key?(바로 가기가 갈 설정 칸 — ③의 빈 칸)}. 문구는 번역된 쉬운
+ *  말(서버 사유는 tMsg). */
 function computeSteps(v) {
   const d = v.setup;
   const ess = d.essentials || { ok: 0, total: 0, missing: [] };
@@ -238,7 +239,8 @@ function computeSteps(v) {
   return {
     files: { done: !missing.length, text: filesText },
     model: { done: Boolean(model.ok), text: modelText, name: model.ok ? (model.name || "") : "" },
-    character: { done: Boolean(ch.ok), text: characterText },
+    character: { done: Boolean(ch.ok), text: characterText,
+                 key: ch.ok ? "" : ch.name === true ? "CHARACTER_CONCEPT" : "CHARACTER_NAME" },
     voice: { done: v.voiceOn === true, text: v.voiceOn === true ? t("켜져 있습니다")
       : t("켜면 캐릭터가 소리 내어 말합니다 — 목소리·듣기 탭에서 켜고 [설정 적용]을 누르세요") },
     start: { done: Boolean(v.started), text: startText },
@@ -255,9 +257,12 @@ function paintStep(s, step, state, current) {
   const text = document.getElementById(`mon-step-${s.id}-text`);
   const chip = document.getElementById(`mon-step-${s.id}-state`);
   if (!row || !text || !chip) return;
-  const sig = JSON.stringify([step.done, current, state, step.name || "", step.text]);
+  const sig = JSON.stringify([step.done, current, state, step.name || "", step.text, step.key || ""]);
   if (stepSigs.get(s.id) === sig) return;
   stepSigs.set(s.id, sig);
+  // 바로 가기가 갈 칸 — ③은 비어 있는 칸(캐릭터 이름이나 컨셉, goto.js revealSetting)으로 간다(예전에는 탭 맨 위로만 — 관리 패널 5c 후속, 계획 8)
+  const go = row.querySelector("button[data-go]");
+  if (go) go.dataset.key = step.key || "";
   row.classList.toggle("done", step.done);
   row.classList.toggle("current", current);
   chip.textContent = state;
