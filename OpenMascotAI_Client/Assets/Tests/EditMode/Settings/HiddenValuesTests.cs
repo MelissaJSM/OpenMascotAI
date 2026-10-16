@@ -128,6 +128,26 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void LegacyDefaults_AreNotAChange()
+        {
+            // C2 검토 후속 I2 — 기본값을 바꾸기 전에 만든 settings.json(사용자가 바꾼 적 없다): 높음(3) 프리셋의 최대 프레임 0.3, 캐릭터 말투 끔
+            var s = new AppSettings();
+            s.graphics.presetId = 3;
+            s.graphics.frameLimit = FrameLimitMigrationRules.LegacyDefaultFrameLimit01;
+            Func<int, int> fps = preset => preset == 0 ? 30 : preset == 1 ? 45 : preset == 2 ? 60 : 0;
+            Assert.That(Changed("Graphic", s, fps), Is.Empty, "K4 전 기본값 0.3 — K11 이관 밖(높음 이상)이라 그대로 남은 값");
+            Assert.That(Changed("Graphic", s), Is.Empty, "권장 fps를 몰라도");
+            s.jarvis.useLora = false;
+            Assert.That(Changed("Jarvis", s), Is.Empty, "2026-08-27 전 기본값(끔)");
+            s.graphics.frameLimit = 0.5f;
+            Assert.That(Names("Graphic", s, fps), Is.EqualTo(new[] { "최대 프레임" }), "옛 기본값이 아닌 값은 그대로 센다");
+            Assert.That(HiddenValues.IsLegacyDefault("graphics.frameLimit", 0.3f), Is.True);
+            Assert.That(HiddenValues.IsLegacyDefault("jarvis.useLora", false), Is.True);
+            Assert.That(HiddenValues.IsLegacyDefault("jarvis.useLora", true), Is.False);
+            Assert.That(HiddenValues.IsLegacyDefault("server.port", ""), Is.False);
+        }
+
+        [Test]
         public void FloatToleranceAndTrimmedText()
         {
             var s = new AppSettings();

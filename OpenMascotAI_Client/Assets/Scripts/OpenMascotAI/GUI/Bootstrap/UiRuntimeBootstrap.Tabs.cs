@@ -157,7 +157,9 @@ namespace OpenMascotAI.GUI.Bootstrap
 
             var confirmGo = confirm.gameObject;
             confirmGo.SetActive(false);
-            btn.onClick.AddListener(() => confirmGo.SetActive(true));
+            // 확인 카드는 긴 일반 탭의 맨 끝이라 켜기만 하면 보이는 곳 아래에 열려 [초기화]가 아무 일도 안 하는 것처럼 보였다 — 켜고 보이게 스크롤한다
+            // (서버 다시 시작 확인 카드와 같은 InlineConfirmCard.Show, C2 검토 후속 I1)
+            btn.onClick.AddListener(() => InlineConfirmCard.Show(confirmGo));
             cancel.onClick.AddListener(() => confirmGo.SetActive(false));
             ok.onClick.AddListener(() =>
             {
@@ -249,7 +251,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             // (기본값은 비밀번호 탭 입력칸의 안내 문구에만 있었다).
             AddDefaultPasswordHint(confirm);
 
-            lockBtn.onClick.AddListener(() => confirmGo.SetActive(true));
+            lockBtn.onClick.AddListener(() => InlineConfirmCard.Show(confirmGo));   // 켜고 보이게 스크롤(C2 검토 후속 I1 — 설정 초기화 확인 카드와 같게)
             cancelBtn.onClick.AddListener(() => confirmGo.SetActive(false));
             okBtn.onClick.AddListener(() =>
             {

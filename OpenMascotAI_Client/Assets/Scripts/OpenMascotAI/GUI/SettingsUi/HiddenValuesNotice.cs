@@ -2,7 +2,9 @@
 // GUI/SettingsUi/HiddenValuesNotice.cs
 // 숨긴 값 알림 줄(스펙 2026-10-16 character-app-ui §4-6, 공통 설계 §4-3) — '고급 설정 보기'가 꺼져 있을 때 그 페이지의 고급 칸 값이 기본값과 다르면 페이지
 // 맨 아래(관리 패널과 같은 자리 — '일반' 탭은 '설정 초기화' 카드 바로 위)에 한 줄: "고급 설정에서 바꾼 값이 {N}개 있어요 ({이름, 이름})" + [보기].
-// [보기]는 스위치를 켜고(바로 저장 — SettingsViewFilter.SetAdvanced) 첫 칸으로 스크롤한 뒤 잠깐 강조한다. 판정은 순수 Settings/HiddenValues(비교 대상 =
+// [보기]는 스위치를 켜고(바로 저장 — SettingsViewFilter.SetAdvanced) 보기가 바뀐 뒤 보이는 첫 바뀐 칸(상황으로 숨은 칸 — 대기 모션을 끈 무작위 칸 — 은
+// 건너뛰고, 다 숨었으면 첫 칸의 카드)으로 스크롤한 뒤 잠깐 강조한다. 강조한 글자와 원래 색은 필드에 두어 페이지가 숨거나 창이 닫히면(OnDisable)·다시
+// 누르기 전에 되돌린다(C2 검토 후속 M1·M2 — 코루틴이 멈추면 강조색이 남았다). 판정은 순수 Settings/HiddenValues(비교 대상 =
 // [확인]이면 저장될 값 — SettingsService.Active, 화면 품질이 정한 최대 프레임은 GraphicsPresetLibrary의 권장 fps로 뺀다). 줄은 런타임이 끼우는 줄이라 카드가
 // 아니다(이름 앞붙이 SettingLevels.RuntimeRowPrefix — 베이커 순서 검사·기동 자가 점검 밖). 컴포넌트는 페이지(ContentArea/<페이지>)에 붙어 그 페이지가 보이는
 // 동안만 0.5초마다 다시 센다(편집 중인 Draft를 따라간다). 보이고 숨기는 것은 SetActive만(투명 창 알파 0 프레임 금지).
@@ -45,6 +47,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         TMP_Text _text;
         Func<int, int> _suggestedFps;
         float _next;
+        TMP_Text[] _flashLabels;   // 지금 강조 중인 글자(없으면 null) — 되돌릴 대상
+        Color[] _flashOriginal;    // 그 글자들의 원래 색
 
         /// <summary>
         /// 숨긴 값이 있을 수 있는 페이지마다(단계 표에 알림 이름이 있는 고급 줄이 있는 페이지) 알림 줄을 만든다(멱등). 줄 모양은 자비스 탭의 비활성
@@ -128,6 +132,9 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>페이지가 다시 보이면 바로 센다.</summary>
         void OnEnable() => _next = 0f;
 
+        /// <summary>페이지가 숨거나 창이 닫혔다 — 강조 코루틴은 멈췄으니 강조한 글자를 원래 색으로 되돌린다(C2 검토 후속 M1).</summary>
+        void OnDisable() => EndFlash();
+
         /// <summary>페이지가 보이는 동안 RefreshInterval마다 다시 센다(편집 중인 Draft를 따라간다).</summary>
         void Update()
         {
@@ -159,27 +166,57 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_row.gameObject.activeSelf != show) _row.gameObject.SetActive(show);
         }
 
-        /// <summary>[보기] — '고급 설정 보기'를 켜고(바로 저장) 첫 바뀐 칸으로 스크롤해 잠깐 강조한다.</summary>
+        /// <summary>[보기] — '고급 설정 보기'를 켜고(바로 저장) 보이는 첫 바뀐 칸으로 스크롤해 잠깐 강조한다. 앞 강조가 남아 있으면 먼저 되돌린다.</summary>
         void OnShow()
         {
             var changed = HiddenValues.Changed(_page, SettingsService.Active, _suggestedFps);
+            EndFlash();
             SettingsViewFilter.SetAdvanced(true);
-            var target = changed.Count > 0 ? SettingsViewFilter.RowOf(changed[0].Entry) : null;
-            if (target != null && isActiveAndEnabled) StartCoroutine(RevealAndFlash(target));
+            if (changed.Count > 0 && isActiveAndEnabled) StartCoroutine(RevealAndFlash(changed));
         }
 
-        /// <summary>보기가 바뀐 레이아웃이 반영된 뒤 target이 보이게 스크롤하고(최소한만), 그 안의 글자를 강조색으로 잠깐 바꿨다 되돌린다(알파는 건드리지 않는다).</summary>
-        IEnumerator RevealAndFlash(RectTransform target)
+        /// <summary>
+        /// 보기가 바뀐 레이아웃이 반영된 뒤 보이는 첫 바뀐 칸(RevealTarget)이 보이게 스크롤하고(최소한만), 그 안의 글자를 강조색으로 잠깐 바꿨다 되돌린다
+        /// (알파는 건드리지 않는다). 강조한 글자·원래 색은 필드에 둔다 — 중간에 멈춰도 OnDisable·다음 [보기]가 되돌린다.
+        /// </summary>
+        IEnumerator RevealAndFlash(List<HiddenValueChange> changed)
         {
             yield return null;
+            var target = RevealTarget(changed);
             if (target == null) yield break;
             InlineConfirmCard.Reveal(target);
-            var labels = target.GetComponentsInChildren<TMP_Text>(false);
-            var original = new Color[labels.Length];
-            for (int i = 0; i < labels.Length; i++) { original[i] = labels[i].color; labels[i].color = UiTheme.Accent; }
+            _flashLabels = target.GetComponentsInChildren<TMP_Text>(false);
+            _flashOriginal = new Color[_flashLabels.Length];
+            for (int i = 0; i < _flashLabels.Length; i++) { _flashOriginal[i] = _flashLabels[i].color; _flashLabels[i].color = UiTheme.Accent; }
             yield return new WaitForSecondsRealtime(FlashSeconds);
-            for (int i = 0; i < labels.Length; i++)
-                if (labels[i] != null) labels[i].color = original[i];
+            EndFlash();
+        }
+
+        /// <summary>
+        /// [보기]가 갈 곳(C2 검토 후속 M2) — 바뀐 칸 가운데 보기를 적용한 뒤 지금 보이는(activeInHierarchy) 첫 줄. 모두 상황으로 숨었으면(대기 모션을 끈 무작위·고정 칸)
+        /// 첫 칸이 든 카드(CardHeader를 자식으로 가진 가장 가까운 조상). 없으면 null.
+        /// </summary>
+        static RectTransform RevealTarget(List<HiddenValueChange> changed)
+        {
+            if (changed == null || changed.Count == 0) return null;
+            foreach (var c in changed)
+            {
+                var row = SettingsViewFilter.RowOf(c.Entry);
+                if (row != null && row.gameObject.activeInHierarchy) return row;
+            }
+            for (Transform t = SettingsViewFilter.RowOf(changed[0].Entry); t != null; t = t.parent)
+                if (t.Find("CardHeader") != null) return t.gameObject.activeInHierarchy ? t as RectTransform : null;
+            return null;
+        }
+
+        /// <summary>강조한 글자를 원래 색으로 되돌리고 비운다(강조 중이 아니면 아무것도 안 한다).</summary>
+        void EndFlash()
+        {
+            if (_flashLabels == null) return;
+            for (int i = 0; i < _flashLabels.Length; i++)
+                if (_flashLabels[i] != null) _flashLabels[i].color = _flashOriginal[i];
+            _flashLabels = null;
+            _flashOriginal = null;
         }
     }
 }

@@ -6,7 +6,8 @@
 // 같다는 판정: 켜기·끄기·정수는 그대로, 실수는 작은 오차(FloatTolerance) 허용, 글은 앞뒤 공백 무시, 포트는 ""와 "3545"(기본 포트)를 같게 본다.
 // 빼는 것(결정 9): 화면 품질이 '직접 설정'이 아닐 때의 graphics.custom.*(쓰이지 않는 값 — 기본 화면의 '직접 설정' 안내가 대신 알린다), 화면 품질이
 // 정한 최대 프레임(최저·낮음·보통을 고르면 GraphicsPanelController가 graphics.frameLimit를 그 프리셋 권장 fps로 옮긴다 — 그 값과 같으면 세지
-// 않는다), 숨김·내부 칸과 알림 이름이 없는 줄(표에서 고급이 아니다). 값은 리플렉션 없이 경로 표(Readers)로 읽는다(IL2CPP — EditMode
+// 않는다), 기본값을 바꾸기 전의 옛 기본값(IsLegacyDefault — 사용자가 바꾼 적 없는 값, C2 검토 후속 I2), 숨김·내부 칸과 알림 이름이 없는 줄(표에서
+// 고급이 아니다). 값은 리플렉션 없이 경로 표(Readers)로 읽는다(IL2CPP — EditMode
 // HiddenValuesTests가 리플렉션으로 표를 대조한다). 화면 줄은 GUI/SettingsUi/HiddenValuesNotice가 그린다.
 // EN: Pure rules for the hidden-values notice: lists advanced settings on a page whose values differ from the defaults (the Draft
 //     while the settings window is open), skipping custom graphics values unless the preset is Custom and a preset-chosen frame
@@ -44,6 +45,9 @@ namespace OpenMascotAI.Settings
         const string CustomGraphicsPrefix = "graphics.custom.";
         const string FrameLimitPath = "graphics.frameLimit";
         const string PortPath = "server.port";
+        const string UseLoraPath = "jarvis.useLora";
+        /// <summary>캐릭터 말투(LoRA)의 옛 기본값 — 2026-08-27(99ca8bec)에 끔 → 켬으로 바꿨다. 그 전에 만든 settings.json에는 끔이 그대로 있다.</summary>
+        const bool LegacyUseLora = false;
 
         static readonly AppSettings s_defaults = new AppSettings();
 
@@ -150,6 +154,7 @@ namespace OpenMascotAI.Settings
                     if (IsExcluded(path, values)) continue;
                     if (!TryRead(values, path, out var now) || !TryRead(s_defaults, path, out var def)) continue;
                     if (Same(path, now, def)) continue;
+                    if (IsLegacyDefault(path, now)) continue;
                     if (path == FrameLimitPath && IsPresetFrameLimit(values, suggestedFpsOf)) continue;
                     list.Add(new HiddenValueChange(e, path));
                 }
@@ -181,6 +186,18 @@ namespace OpenMascotAI.Settings
             if (a is string || b is string) return string.Equals((a as string ?? "").Trim(), (b as string ?? "").Trim(), StringComparison.Ordinal);
             if (a is float fa && b is float fb) return Math.Abs(fa - fb) <= FloatTolerance;
             return Equals(a, b);
+        }
+
+        /// <summary>
+        /// 기본값을 바꾸기 전의 옛 기본값인가(C2 검토 후속 I2) — JsonUtility는 모든 칸을 써서 그 전에 만든 settings.json에는 옛 기본값이 남는다. 사용자가 바꾼 값이
+        /// 아니라 세지 않는다: 최대 프레임 0.3(K4 2026-10-01이 0.111로 바꿨고 K11 이관은 최저·낮음·보통만 옮겨 높음 이상은 0.3이 남는다 —
+        /// FrameLimitMigrationRules.IsLegacyDefault), 캐릭터 말투(LoRA) 끔(2026-08-27에 켬으로).
+        /// </summary>
+        public static bool IsLegacyDefault(string path, object value)
+        {
+            if (path == FrameLimitPath) return value is float f && FrameLimitMigrationRules.IsLegacyDefault(f);
+            if (path == UseLoraPath) return value is bool b && b == LegacyUseLora;
+            return false;
         }
 
         /// <summary>최대 프레임이 지금 화면 품질 프리셋의 권장 fps와 같은가(프리셋을 고를 때 GraphicsPanelController가 옮겨 놓은 값).</summary>
