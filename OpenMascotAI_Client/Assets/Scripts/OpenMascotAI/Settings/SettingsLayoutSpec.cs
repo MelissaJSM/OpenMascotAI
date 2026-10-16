@@ -3,7 +3,8 @@
 // 설정 창 카드 순서의 단일 진실(스펙 2026-10-07 settings-tab-reorder §2, 2026-10 탭 재구성 — 스펙 2026-10-16 character-app-ui §2-5).
 // 위→아래 = 처음에 꼭 만지는 것 → 자주 켜고 끄는 것 → 한 번 맞추면 안 보는 것. 씬이 굽는 여섯 탭(캐릭터 Menu·그래픽 Graphic·소리·마이크 Voice·
 // 서버 연결 Monitoring·일반 Etc·잠금 Lock)의 카드 순서와, 탭을 합치며 옮기는 카드(CardMoves)·지우는 옛 페이지(RetiredPages)·탭 이름(Tab*)·
-// 씬·프리팹 글자 바꾸기(SceneTexts·WindowTitles·PrefabTexts)·'설정 초기화' 빨간 카드 앞 간격을 갖는다. 자비스는 코드가 행을 만들어 그 코드 순서가 진실이다
+// 씬·프리팹 글자 바꾸기(SceneTexts·WindowTitles·PrefabTexts)·'설정 초기화' 빨간 카드 앞 간격, 캐릭터 탭의 3D 보기 카드(CharacterViewCardId — 캐릭터 카드에서
+// 떼어 낸다)·행 안 버튼 옮기기(ButtonMoves)·캐릭터·그래픽 탭 글자(캐릭터 앱 C4a)를 갖는다. 자비스는 코드가 행을 만들어 그 코드 순서가 진실이다
 // (JarvisTabController.BuildRows). 기본 카드 안의 고급 줄(Settings/SettingLevels)은 행 순서(Rows)에서 카드 맨 아래에 모은다 — 런타임이 그 앞에
 // "고급" 소제목 줄을 끼운다(스펙 §4-3). 단계만 바꿀 때는 이 표가 아니라 SettingLevels를 고친다(베이크 없음).
 // 보는 곳: Editor/SettingsLayoutBaker(씬을 이 순서로 다시 쌓음)·Editor/SettingTabOrderBaker(탭 이름)·GUI/SettingsUi/SettingsLayoutCheck(기동 자가
@@ -45,6 +46,78 @@ namespace OpenMascotAI.Settings
         public const string RebootHeader = "서버 재부팅";   // loc-key
         /// <summary>리얼톡 카드로 옮긴 캡처 포함 토글의 행 라벨 — "화면 캡처 설정" 머리글이 없어져 "캐릭터·UI 포함"만으로는 뜻이 모호하다.</summary>
         public const string CaptureVisibleLabel = "캡처에 캐릭터·UI 포함";   // loc-key
+
+        // 캐릭터·그래픽 탭 카드(캐릭터 앱 C4a — 스펙 2026-10-16 character-app-ui §2-5 카드 나누기·§3-1·§3-2·§5).
+        /// <summary>캐릭터 탭 '3D 캐릭터 보기' 카드 — 캐릭터 카드에서 3D 행(조명·각도)을 떼어 낸 카드. 3D 캐릭터일 때만 보이고 [확인]·[취소]를 따른다('바로 저장' 배지 없음).</summary>
+        public const string CharacterViewCardId = "CharacterViewCard";
+        /// <summary>그 카드의 머리글.</summary>
+        public const string CharacterViewHeader = "3D 캐릭터 보기";   // loc-key
+        /// <summary>캐릭터 탭 크기 카드 머리글(옛 '캐릭터 사이즈 설정').</summary>
+        public const string SizeHeader = "크기";   // loc-key
+        /// <summary>캐릭터 탭 반응 카드 머리글(옛 '캐릭터 반응 설정').</summary>
+        public const string ReactionHeader = "반응";   // loc-key
+        /// <summary>그래픽 탭 화면 품질 카드 머리글(옛 '미리 설정' — 용어 사전 '화면 품질').</summary>
+        public const string QualityHeader = "화면 품질";   // loc-key
+        /// <summary>그래픽 탭 프레임 카드 머리글(옛 '재생 빈도 설정').</summary>
+        public const string FrameHeader = "프레임";   // loc-key
+        /// <summary>그래픽 탭 계단 현상 카드 머리글(옛 '안티앨리어싱 설정' — 고급 화면은 "쉬운 말(기술 이름)", 스펙 §5-1).</summary>
+        public const string AntiAliasingHeader = "계단 현상 줄이기(안티앨리어싱)";   // loc-key
+        /// <summary>그래픽 탭 세부 카드 머리글(옛 '기타 설정').</summary>
+        public const string GraphicsDetailHeader = "세부";   // loc-key
+
+        // 캐릭터·그래픽 탭 씬 글자의 새 글(SceneTexts — 씬 TMP 본문이 되므로 번역 키다, 캐릭터 앱 C4a). 옛 글은 표 줄에 비교용 원문으로만 둔다.
+        /// <summary>[가져오기] → [캐릭터 가져오기].</summary>
+        public const string ImportButtonLabel = "캐릭터 가져오기";   // loc-key
+        /// <summary>[폴더 열기] → [캐릭터 폴더 열기](고급).</summary>
+        public const string OpenFolderButtonLabel = "캐릭터 폴더 열기";   // loc-key
+        /// <summary>텍스처 품질 → 캐릭터 그림 품질(고급, 캐릭터 파일 값).</summary>
+        public const string TextureQualityLabel = "캐릭터 그림 품질";   // loc-key
+        /// <summary>3D 보기 — 조명 밝기(옛 '조명 밝기 (3D)' — 카드 머리가 3D를 말한다).</summary>
+        public const string LightLabel = "조명 밝기";   // loc-key
+        /// <summary>3D 보기 — 위아래 각도(옛 '상하 회전 (3D)').</summary>
+        public const string PitchLabel = "위아래 각도";   // loc-key
+        /// <summary>3D 보기 — 좌우 각도(옛 '좌우 회전 (3D)').</summary>
+        public const string YawLabel = "좌우 각도";   // loc-key
+        /// <summary>3D 보기 행의 [초기화] → [처음으로].</summary>
+        public const string ViewResetLabel = "처음으로";   // loc-key
+        /// <summary>크기 카드 행 라벨(옛 '사이즈').</summary>
+        public const string SizeRowLabel = "캐릭터 크기";   // loc-key
+        /// <summary>말풍선 행 라벨(옛 '말풍선 표시').</summary>
+        public const string BubbleRowLabel = "말풍선";   // loc-key
+        /// <summary>입력창 행 라벨(옛 '입력창 표시').</summary>
+        public const string InputRowLabel = "입력창";   // loc-key
+        /// <summary>글자 크기 행 라벨(옛 '폰트 크기').</summary>
+        public const string FontSizeLabel = "글자 크기";   // loc-key
+        /// <summary>반응 — 마우스 따라보기(옛 '마우스 추적').</summary>
+        public const string MouseFollowLabel = "마우스 따라보기";   // loc-key
+        /// <summary>대기 모션 간격 — 간격 무작위(옛 '랜덤 속도' — 실제로는 간격을 무작위로 고른다).</summary>
+        public const string IdleRandomLabel = "간격 무작위";   // loc-key
+        /// <summary>대기 모션 간격 — 가장 길게(옛 '최대 시간').</summary>
+        public const string IdleLongestLabel = "가장 길게";   // loc-key
+        /// <summary>대기 모션 간격 — 가장 짧게(옛 '최소 시간').</summary>
+        public const string IdleShortestLabel = "가장 짧게";   // loc-key
+        /// <summary>대기 모션 간격 — 간격(옛 '재생 간격').</summary>
+        public const string IdleIntervalLabel = "간격";   // loc-key
+        /// <summary>감정 이미지 카드 안내(스펙 §5-2).</summary>
+        public const string EmotionImageHintText = "감정 카드와 대화 기록 창 프로필에 쓰여요. PNG·JPG(배경이 투명하면 좋아요). 비워 두면 기본 그림을 써요.";   // loc-key
+        /// <summary>감정 이미지 '생각중' → '생각 중'(Characters/EmotionImageSlots와 같은 글).</summary>
+        public const string ThinkingSlotLabel = "생각 중";   // loc-key
+        /// <summary>그래픽 탭 표시 모니터 행 라벨(옛 '모니터 선택').</summary>
+        public const string MonitorRowLabel = "캐릭터를 띄울 모니터";   // loc-key
+        /// <summary>그래픽 탭 화면 품질 행 라벨(옛 '프리셋').</summary>
+        public const string QualityRowLabel = "전체 품질";   // loc-key
+        /// <summary>그래픽 탭 수직 동기화 행 라벨(옛 'VSync' — 고급).</summary>
+        public const string VsyncLabel = "수직 동기화(VSync)";   // loc-key
+        /// <summary>그래픽 탭 최대 프레임 행 라벨(옛 '프레임 제한' — 숨긴 값 알림 이름 SettingLevels.NoticeMaxFrame과 같은 말).</summary>
+        public const string FrameLimitLabel = "최대 프레임";   // loc-key
+        /// <summary>그래픽 탭 계단 현상 방식 행 라벨(옛 '안티앨리어싱' — 머리글이 기술 이름을 단다).</summary>
+        public const string AntiModeLabel = "방식";   // loc-key
+        /// <summary>그래픽 탭 세부 — 이방성 필터링(옛 '이방성텍스쳐').</summary>
+        public const string AnisotropicLabel = "비스듬한 면 선명하게(이방성 필터링)";   // loc-key
+        /// <summary>그래픽 탭 세부 — 그림 해상도(옛 '텍스처 품질' — 밉맵 단계).</summary>
+        public const string MipMapLabel = "그림 해상도";   // loc-key
+        /// <summary>그래픽 탭 세부 — 렌더링 방식(옛 '렌더링 품질' — 품질이 아니라 방식이고 개발용).</summary>
+        public const string RenderingPathLabel = "렌더링 방식(개발용)";   // loc-key
 
         // 2026-10 탭 재구성(스펙 2026-10-16 character-app-ui §2-2)으로 옛 탭이 합친 탭의 카드가 된 이름 — 베이커가 옮기며 붙이고, 트레이·자비스가 그 카드로 스크롤한다.
         /// <summary>'비밀번호 바꾸기' 카드 — 옛 비밀번호 탭의 카드를 잠금 탭으로 옮긴 이름.</summary>
@@ -117,8 +190,20 @@ namespace OpenMascotAI.Settings
         public static readonly IReadOnlyList<string> RetiredPages = new[] { "Sound", "Password", "Reset" };
 
         /// <summary>
+        /// 행 안의 버튼 옮기기(캐릭터 앱 C4a — 스펙 §2-5 버튼 옮기기): (페이지, 출발 행 "카드/행", 버튼 이름, 도착 행 "카드/행"). 베이커가 도착 행 맨 끝으로 옮긴다(이미 옮겼으면
+        /// 건너뜀). [표정·모션 설정](기본)을 [캐릭터 가져오기]·[삭제] 줄로 — 남는 [캐릭터 폴더 열기] 줄은 통째로 고급 줄이 된다(Settings/SettingLevels).
+        /// 두 줄 모두 버튼이 줄 폭을 고르게 나누는 가로 레이아웃(CharacterUiBaker의 버튼 줄)이라 폭은 저절로 다시 나뉜다.
+        /// </summary>
+        public static readonly IReadOnlyList<(string Page, string FromRow, string Button, string ToRow)> ButtonMoves = new[]
+        {
+            ("Menu", "CharacterCard/CharacterButtons2", "MappingButton", "CharacterCard/CharacterButtons"),
+        };
+
+        /// <summary>
         /// 씬 글자 바꾸기(스펙 §2-5 — RowLabels를 넓힌 것): (GUI/TotalCanvas 기준 경로, 옛 글자, 새 글자). 베이커는 지금 글이 옛 글자나 새 글자일 때만
-        /// 바꾼다(그 밖이면 씬 드리프트로 멈춘다). 이 단계(C2)는 '즉시 적용' 배지 5개 — 카드 머리·행 라벨·빈칸 안내 글은 탭별 단계(C4)가 더한다.
+        /// 바꾼다(그 밖이면 씬 드리프트로 멈춘다). C2는 '즉시 적용' 배지 5개, C4a는 캐릭터·그래픽 탭의 행 라벨·버튼·안내 글(경로는 옮긴 뒤 자리 — 베이커가 3D 보기
+        /// 카드 만들기·행·버튼 옮기기를 먼저 한다). 카드 머리는 아래 Pages의 Card 머리글, 드롭다운 선택지는 DropdownOptions가 바꾼다.
+        /// 캐릭터 카드 확인 줄의 본문(CharacterConfirm/ConfirmText)은 런타임이 누를 때마다 덮어쓰는 자리 글이라 비운다(옛 합니다체 글이 번역 표·문구 게이트에 남지 않게).
         /// </summary>
         public static readonly IReadOnlyList<(string Path, string From, string To)> SceneTexts = new[]
         {
@@ -127,7 +212,42 @@ namespace OpenMascotAI.Settings
             (BadgePath("Menu", "EmotionImageCard"), OldBadge, SaveInstantlyBadge),
             (BadgePath("Lock", "Card"), OldBadge, SaveInstantlyBadge),
             (BadgePath("Lock", PasswordCardId), OldBadge, SaveInstantlyBadge),
+            // ── 캐릭터 탭(캐릭터 앱 C4a — 스펙 §3-1) ──
+            (PagePath("Menu", "CharacterCard/CharacterButtons/ImportButton/Label"), "가져오기", ImportButtonLabel),   // loc-ignore — 옛 글자는 비교용 원문
+            (PagePath("Menu", "CharacterCard/CharacterButtons/MappingButton/Label"), "매핑 편집", MappingWindowTitle),   // loc-ignore — 창 이름과 같은 말
+            (PagePath("Menu", "CharacterCard/CharacterButtons2/OpenFolderButton/Label"), "폴더 열기", OpenFolderButtonLabel),   // loc-ignore
+            (PagePath("Menu", "CharacterCard/CharacterConfirm/ConfirmText"), "정말 삭제할까요? 폴더가 통째로 지워집니다.", ""),   // loc-ignore — 런타임이 덮어쓰는 자리 글
+            (PagePath("Menu", "CharacterCard/TextureQuality/Text (TMP)"), "텍스처 품질", TextureQualityLabel),   // loc-ignore
+            (PagePath("Menu", CharacterViewCardId + "/LightIntensity/Text (TMP)"), "조명 밝기 (3D)", LightLabel),   // loc-ignore
+            (PagePath("Menu", CharacterViewCardId + "/LightIntensity/ResetButton/Label"), "초기화", ViewResetLabel),   // loc-ignore
+            (PagePath("Menu", CharacterViewCardId + "/CameraPitch/Text (TMP)"), "상하 회전 (3D)", PitchLabel),   // loc-ignore
+            (PagePath("Menu", CharacterViewCardId + "/CameraPitch/ResetButton/Label"), "초기화", ViewResetLabel),   // loc-ignore
+            (PagePath("Menu", CharacterViewCardId + "/CameraYaw/Text (TMP)"), "좌우 회전 (3D)", YawLabel),   // loc-ignore
+            (PagePath("Menu", CharacterViewCardId + "/CameraYaw/ResetButton/Label"), "초기화", ViewResetLabel),   // loc-ignore
+            (PagePath("Menu", "SizeCard/L2dSize/Text (TMP)"), "사이즈", SizeRowLabel),   // loc-ignore
+            (PagePath("Menu", "BubbleInputCard/BubbleText/Text (TMP)"), "말풍선 표시", BubbleRowLabel),   // loc-ignore
+            (PagePath("Menu", "BubbleInputCard/IconFade/Text (TMP)"), "입력창 표시", InputRowLabel),   // loc-ignore
+            (PagePath("Menu", "BubbleInputCard/FontSize/FontSizeText"), "폰트 크기", FontSizeLabel),   // loc-ignore
+            (PagePath("Menu", "ReactionCard/IsMouseChaser/Text (TMP)"), "마우스 추적", MouseFollowLabel),   // loc-ignore
+            (PagePath("Menu", "ReactionCard/IdleMotionRandom/Text (TMP)"), "랜덤 속도", IdleRandomLabel),   // loc-ignore
+            (PagePath("Menu", "ReactionCard/IdleMotionRandomMax/IdleMotionRandomMaxSideBarText"), "최대 시간", IdleLongestLabel),   // loc-ignore
+            (PagePath("Menu", "ReactionCard/IdleMotionRandomMin/IdleMotionRandomMinSideBarText"), "최소 시간", IdleShortestLabel),   // loc-ignore
+            (PagePath("Menu", "ReactionCard/IdleMotionFixed/IdleMotionFixedSideBarText"), "재생 간격", IdleIntervalLabel),   // loc-ignore
+            (PagePath("Menu", "EmotionImageCard/EmotionImageHint/Text"), OldEmotionImageHint, EmotionImageHintText),
+            (PagePath("Menu", "EmotionImageCard/Slot_Loading/Label"), "생각중", ThinkingSlotLabel),   // loc-ignore
+            // ── 그래픽 탭(캐릭터 앱 C4a — 스펙 §3-2) ──
+            (PagePath("Graphic", "TargetMonitorCard/TargetMonitor/TargetMonitorText"), "모니터 선택", MonitorRowLabel),   // loc-ignore
+            (PagePath("Graphic", "PresetCard/Preset/Text (TMP)"), "프리셋", QualityRowLabel),   // loc-ignore
+            (PagePath("Graphic", "FrameRateCard/Vsync/Text (TMP)"), "VSync", VsyncLabel),
+            (PagePath("Graphic", "FrameRateCard/FrameLimit/FrameLimitSideBarText"), "프레임 제한", FrameLimitLabel),   // loc-ignore
+            (PagePath("Graphic", "AntiAliasingCard/Anti/Text (TMP)"), "안티앨리어싱", AntiModeLabel),   // loc-ignore
+            (PagePath("Graphic", "GraphicsEtcCard/AnisotropicFiltering/Text (TMP)"), "이방성텍스쳐", AnisotropicLabel),   // loc-ignore
+            (PagePath("Graphic", "GraphicsEtcCard/MipMap/Text (TMP)"), "텍스처 품질", MipMapLabel),   // loc-ignore
+            (PagePath("Graphic", "GraphicsEtcCard/RenderingPath/Text (TMP)"), "렌더링 품질", RenderingPathLabel),   // loc-ignore
         };
+
+        /// <summary>옛 감정 이미지 안내 글(비교용 원문 — 합니다체).</summary>
+        const string OldEmotionImageHint = "말풍선과 채팅 로그 프로필에 함께 쓰입니다. PNG/JPG, 투명 배경 권장. 비어 있으면 기본 이미지.";   // loc-ignore — 옛 글자는 비교용 원문
 
         /// <summary>창 제목 바꾸기: (GUI/TotalCanvas 아래 창 이름, 옛 제목, 새 제목) — 제목 글자(ChromeTitleBar/Title)와 크롬의 Title 값을 함께 바꾼다.</summary>
         public static readonly IReadOnlyList<(string Window, string From, string To)> WindowTitles = new[]
@@ -151,7 +271,11 @@ namespace OpenMascotAI.Settings
 
         /// <summary>카드 머리의 '즉시 적용' 배지 글자 경로(GUI/TotalCanvas 기준).</summary>
         static string BadgePath(string page, string card)
-            => "SettingPanel/ContentArea/" + page + "/Viewport/Content/" + card + "/CardHeader/ImmediateBadge/Label";
+            => PagePath(page, card + "/CardHeader/ImmediateBadge/Label");
+
+        /// <summary>설정 페이지 Content 아래 경로(GUI/TotalCanvas 기준) — rest = "카드/행/…".</summary>
+        static string PagePath(string page, string rest)
+            => "SettingPanel/ContentArea/" + page + "/Viewport/Content/" + rest;
 
         /// <summary>옮기면서 라벨을 바꾸는 행(행 이름 → (옛 라벨 원문, 새 라벨 원문)). 옛 문구는 템플릿 행에도 남아 있어 번역표에서 지우지 않는다.</summary>
         public static readonly IReadOnlyDictionary<string, (string From, string To)> RowLabels = new Dictionary<string, (string, string)>
@@ -166,16 +290,66 @@ namespace OpenMascotAI.Settings
         public static readonly IReadOnlyList<string> RetiredRows = new[] { "IsKeyboard" };
 
         /// <summary>
-        /// 베이커가 씬 드롭다운에 굽는 옵션 문구(행 이름 → 인덱스 순 문구). 인덱스가 곧 저장값이다. 씬 TMP 본문이 되므로 번역표에도 같은 원문이 있어야 한다.
-        /// IconFade = 입력창 표시(ChatInputModeModel 순서: 항상·근접·숨김).
+        /// 베이커가 씬 드롭다운에 굽는 옵션 문구(행 이름 → 인덱스 순 문구). 인덱스가 곧 저장값이다 — 글자만 바뀌고 순서·개수는 그대로. 씬 TMP 본문이 되므로 번역표에도
+        /// 같은 원문이 있어야 한다. 캐릭터 앱 C4a가 캐릭터·그래픽 탭의 선택지를 쉬운 말로(스펙 §3-1·§3-2 — 영어 일반 낱말 값은 한국어로, 기술 이름 값 FXAA 등은 그대로).
         /// </summary>
         public static readonly IReadOnlyDictionary<string, string[]> DropdownOptions = new Dictionary<string, string[]>
         {
+            // 입력창(ChatInputModeModel 순서: 항상·근접·숨김)
             ["IconFade"] = new[]
             {
-                "입력창 항상 표시",            // loc-key
-                "입력창 근접 시 표시",         // loc-key
-                "입력창 숨김 (목소리로만)",    // loc-key
+                "항상",                  // loc-key
+                "캐릭터 가까이 가면",    // loc-key
+                "숨김 (목소리로만)",     // loc-key
+            },
+            // 말풍선(저장값 순서: 끔·알림만·모두 — 옛 제거·알림만·전부)
+            ["BubbleText"] = new[]
+            {
+                "끔",       // loc-key
+                "알림만",   // loc-key
+                "모두",     // loc-key
+            },
+            // 캐릭터 그림 품질(Characters/Ui/CharacterUiModel.TextureQualityLabels와 같은 순서 — 원본·BC3·4096·2048)
+            ["TextureQuality"] = new[]
+            {
+                "원본",               // loc-key
+                "메모리 절약(BC3)",   // loc-key
+                "줄이기(4096)",       // loc-key
+                "더 줄이기(2048)",    // loc-key
+            },
+            // 화면 품질(presetId 0~5 = 프리셋 에셋 VeryLow..Ultra, 6 = 직접 설정 — 용어 사전)
+            ["Preset"] = new[]
+            {
+                "최저",        // loc-key
+                "낮음",        // loc-key
+                "보통",        // loc-key
+                "높음",        // loc-key
+                "매우 높음",   // loc-key
+                "최고",        // loc-key
+                "직접 설정",   // loc-key
+            },
+            // 수직 동기화(GraphicsConfig.vsync 0 끔·1 켬·2 절반)
+            ["Vsync"] = new[]
+            {
+                "끔",     // loc-key
+                "켬",     // loc-key
+                "절반",   // loc-key
+            },
+            // 계단 현상 방식(GraphicsConfig.antiMode — 0 끔, 1~4 FXAA·SMAA·TAA·MSAA는 기술 이름 그대로)
+            ["Anti"] = new[] { "끔", "FXAA", "SMAA", "TAA", "MSAA" },   // loc-key
+            // SMAA 품질(옛 낮음·중간·높음 — 다른 화면과 같은 '보통')
+            ["SMAA"] = new[]
+            {
+                "낮음",   // loc-key
+                "보통",   // loc-key
+                "높음",   // loc-key
+            },
+            // 이방성 필터링(GraphicsConfig.anisotropic 0 끔·1 일부만·2 켬)
+            ["AnisotropicFiltering"] = new[]
+            {
+                "끔",       // loc-key
+                "일부만",   // loc-key
+                "켬",       // loc-key
             },
         };
 
@@ -192,32 +366,33 @@ namespace OpenMascotAI.Settings
 
         static readonly Dictionary<string, Card[]> Pages = new Dictionary<string, Card[]>
         {
-            // 캐릭터: 캐릭터 파일(필수) → 크기(자주) → 말풍선·입력(자주) → 반응(가끔) → 감정 이미지(꾸미기, 드묾).
-            // 기본 카드 안의 고급 줄은 맨 아래(그림 품질·대기 모션 간격 — 스펙 §2-5 행 순서, 런타임이 그 앞에 "고급" 소제목을 끼운다)
+            // 캐릭터: 캐릭터 파일(필수) → 3D 캐릭터 보기(3D일 때만) → 크기(자주) → 말풍선·입력(자주) → 반응(가끔) → 감정 이미지(꾸미기, 드묾).
+            // 캐릭터 카드: 고르기 → [캐릭터 가져오기]·[삭제]·[표정·모션 설정] → 확인 줄 → 상태 줄 → 고급 줄([캐릭터 폴더 열기]·그림 품질 — 런타임이 그 앞에
+            // "고급" 소제목을 끼운다, 스펙 §2-5 행 순서). 3D 행(조명·각도)은 캐릭터 앱 C4a에서 3D 보기 카드로 옮겼다(베이커가 말풍선·입력 카드를 복제해 만든다).
             ["Menu"] = new[]
             {
                 new Card("CharacterCard", null, new[]
                 {
-                    "CharacterSelect", "CharacterButtons", "CharacterButtons2", "LightIntensity", "CameraPitch", "CameraYaw",
-                    "CharacterConfirm", "CharacterStatus", "TextureQuality",
+                    "CharacterSelect", "CharacterButtons", "CharacterConfirm", "CharacterStatus", "CharacterButtons2", "TextureQuality",
                 }),
-                new Card("SizeCard"),
+                new Card(CharacterViewCardId, CharacterViewHeader, new[] { "LightIntensity", "CameraPitch", "CameraYaw" }),
+                new Card("SizeCard", SizeHeader),
                 new Card("BubbleInputCard", BubbleInputHeader, new[] { "BubbleText", "IconFade", "FontSize" }),
-                new Card("ReactionCard", null, new[]
+                new Card("ReactionCard", ReactionHeader, new[]
                 {
                     "IsMouseChaser", "IsIdleMotion", "IsTouchMotion", "IsThinkBalloon",
                     "IdleMotionRandom", "IdleMotionRandomMax", "IdleMotionRandomMin", "IdleMotionFixed",
                 }),
                 new Card("EmotionImageCard"),
             },
-            // 그래픽: 표시 모니터(여러 모니터면 필수) → 프리셋(스위치) → 재생 빈도 → 안티앨리어싱 → 기타. 입력창 표시는 캐릭터 탭으로.
+            // 그래픽: 표시 모니터(여러 모니터면 필수) → 화면 품질(기본) → 프레임 → 계단 현상 줄이기 → 세부(셋 다 고급). 입력창 표시는 캐릭터 탭으로.
             ["Graphic"] = new[]
             {
                 new Card("TargetMonitorCard"),
-                new Card("PresetCard"),
-                new Card("FrameRateCard"),
-                new Card("AntiAliasingCard"),
-                new Card("GraphicsEtcCard"),
+                new Card("PresetCard", QualityHeader),
+                new Card("FrameRateCard", FrameHeader),
+                new Card("AntiAliasingCard", AntiAliasingHeader),
+                new Card("GraphicsEtcCard", GraphicsDetailHeader),
             },
             // 소리·마이크(스펙 §2-2): 스피커 → 마이크 → 이름 부르면 대답 → 내 목소리만 듣기 → 말 시작·끝 감지 파일. 스피커·마이크 카드는 옛 사운드 탭에서,
             // 이름이 같던 두 "Card"는 서명 행으로 이름을 붙인다(SettingsLayoutBaker.CardSignatures — CallCard·VadCard). 행은 코드·런타임이 더해 순서를 두지 않는다.

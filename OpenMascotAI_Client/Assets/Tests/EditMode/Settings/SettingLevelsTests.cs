@@ -187,8 +187,12 @@ namespace OpenMascotAI.Settings.Tests
             // 사용자 결정 3(2026-10-16): 감정 이미지 = 고급, 단축키 = 기본, [표정·모션 설정] = 기본, MyIP·다이나믹 해상도 = 숨김.
             Assert.That(SettingLevels.Find("Menu/EmotionImageCard").Level, Is.EqualTo(SettingLevel.Advanced));
             Assert.That(SettingLevels.Find("Etc/HotkeyCard").Level, Is.EqualTo(SettingLevel.Basic));
-            Assert.That(SettingLevels.Find("Menu/CharacterCard/CharacterButtons2").Level, Is.EqualTo(SettingLevel.Basic));
-            Assert.That(SettingLevels.Find("Menu/CharacterCard/CharacterButtons2/OpenFolderButton").Level, Is.EqualTo(SettingLevel.Advanced));
+            // 캐릭터 앱 C4a(스펙 §2-5·§3-1): [표정·모션 설정]은 [캐릭터 가져오기]·[삭제] 줄로 옮겨 기본, 남은 [캐릭터 폴더 열기] 줄은 통째로 고급, 3D 보기는 기본(3D일 때만)
+            Assert.That(SettingLevels.Find("Menu/CharacterCard/CharacterButtons").Level, Is.EqualTo(SettingLevel.Basic));
+            Assert.That(SettingLevels.Find("Menu/CharacterCard/CharacterButtons2").Level, Is.EqualTo(SettingLevel.Advanced));
+            Assert.That(SettingLevels.Find("Menu/CharacterCard/CharacterButtons2/OpenFolderButton"), Is.Null, "줄째 고급이라 버튼 줄을 따로 두지 않는다");
+            Assert.That(SettingLevels.Find("Menu/" + SettingsLayoutSpec.CharacterViewCardId + "/LightIntensity").Level, Is.EqualTo(SettingLevel.Basic));
+            Assert.That(SettingLevels.LevelOfPath("characters.states[].cameraYaw"), Is.EqualTo(SettingLevel.Basic));
             Assert.That(SettingLevels.Find("Monitoring/ConnectionCard/IP/MyIPViewButton").Level, Is.EqualTo(SettingLevel.Hidden));
             Assert.That(SettingLevels.LevelOfPath("graphics.custom.dynamicResolution"), Is.EqualTo(SettingLevel.Hidden));
             // 서버 연결: 주소·접속 코드는 기본, 포트는 고급(스펙 §3-5). '고급 설정 보기' 값 자체는 내부 칸.
@@ -242,6 +246,20 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(withTail, Is.EqualTo(5), "고급 꼬리가 있는 기본 카드 — 캐릭터·반응·서버 연결·리얼톡·알림");
         }
 
+        [Test]
+        public void CharacterCard_AdvancedTailStartsAtTheFolderRow_AndTheViewCardIsAllBasic()
+        {
+            // 캐릭터 앱 C4a — "고급" 소제목은 [캐릭터 폴더 열기] 줄 바로 앞(그 뒤 그림 품질), 3D 보기 카드는 고급 줄이 없어 소제목이 없다
+            var card = SettingsLayoutSpec.CardsOf("Menu").First(c => c.Id == "CharacterCard");
+            int start = SettingLevels.AdvancedTailStart(SettingLevels.SpecRowLevels("Menu", card));
+            Assert.That(start, Is.GreaterThan(0));
+            Assert.That(card.Rows[start], Is.EqualTo("CharacterButtons2"));
+            Assert.That(card.Rows.Skip(start), Is.EqualTo(new[] { "CharacterButtons2", "TextureQuality" }));
+            var view = SettingsLayoutSpec.CardsOf("Menu").First(c => c.Id == SettingsLayoutSpec.CharacterViewCardId);
+            Assert.That(SettingLevels.SpecRowLevels("Menu", view), Is.All.EqualTo(SettingLevel.Basic));
+            Assert.That(SettingLevels.AdvancedTailStart(SettingLevels.SpecRowLevels("Menu", view)), Is.EqualTo(-1));
+        }
+
         // ── 카드 단계·따로 다는 표지(C1 검토 후속 I2 — SettingsViewFilter에서 옮긴 판정) ──
         [Test]
         public void CardLevel_IsTheMostVisibleRowThatExists()
@@ -280,11 +298,11 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(SettingLevels.NeedsOwnTag(idleRandom, SettingLevel.Advanced), Is.False, "카드와 같은 단계 — 행의 켜고 끄기는 원래 코드 몫");
             var select = SettingLevels.Find("Menu/CharacterCard/CharacterSelect");           // 기본 행
             Assert.That(SettingLevels.NeedsOwnTag(select, SettingLevel.Basic), Is.False);
-            var openFolder = SettingLevels.Find("Menu/CharacterCard/CharacterButtons2/OpenFolderButton");   // 고급 자식
-            Assert.That(SettingLevels.NeedsOwnTag(openFolder, SettingLevel.Basic), Is.True);
-            Assert.That(SettingLevels.NeedsOwnTag(openFolder, SettingLevel.Advanced), Is.True, "자식은 단계가 기본이 아니면 늘");
+            var folderRow = SettingLevels.Find("Menu/CharacterCard/CharacterButtons2");   // 고급 행([캐릭터 폴더 열기] — C4a에서 줄째 고급)
+            Assert.That(SettingLevels.NeedsOwnTag(folderRow, SettingLevel.Basic), Is.True, "기본 카드 안의 고급 행");
             var myIp = SettingLevels.Find("Monitoring/ConnectionCard/IP/MyIPViewButton");    // 숨김 자식
             Assert.That(SettingLevels.NeedsOwnTag(myIp, SettingLevel.Basic), Is.True);
+            Assert.That(SettingLevels.NeedsOwnTag(myIp, SettingLevel.Advanced), Is.True, "자식은 단계가 기본이 아니면 늘");
             Assert.That(SettingLevels.NeedsOwnTag(SettingLevels.Find("Menu/EmotionImageCard"), SettingLevel.Basic), Is.False, "카드 통째 줄은 카드 표지가 맡는다");
             Assert.That(SettingLevels.NeedsOwnTag(SettingLevels.Find(SettingLevels.Ids.JarvisTools), SettingLevel.Basic), Is.False, "코드 줄");
             Assert.That(SettingLevels.NeedsOwnTag(null, SettingLevel.Basic), Is.False);

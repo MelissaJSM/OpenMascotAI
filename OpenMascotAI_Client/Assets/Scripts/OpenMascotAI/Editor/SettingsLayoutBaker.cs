@@ -4,6 +4,7 @@
 // 쌓는 베이커 — 탭 합치기(카드를 새 페이지로 옮기고 빈 옛 페이지 Sound·Password·Reset 삭제), 카드 이름 부여, 행 이동(그래픽 탭의 입력창 표시 →
 // 캐릭터 탭 말풍선·입력 카드 등), 없앤 행 삭제(위젯 배열 자리는 결번 null), 드롭다운 옵션 문구, 재부팅 카드 분리, 씬 글자 바꾸기(배지·창 제목),
 // '설정 초기화' 빨간 카드(머리·버튼 위험색, 위 간격), 프리팹 글자 바꾸기(PrefabTexts — 프리팹 에셋을 열어 고친 뒤 저장, 씬을 열지 않는 BakePrefabTexts도 있다),
+// 캐릭터 탭 3D 보기 카드 나누기(말풍선·입력 카드 복제 + 3D 행 옮기기)·행 안 버튼 옮기기(ButtonMoves — [표정·모션 설정])·캐릭터·그래픽 탭 글자(캐릭터 앱 C4a),
 // 빈 카드 삭제, 머리글 교체, 행·카드 순서 정렬(기본 카드의 고급 줄은 맨 아래), SelfCheck, 저장.
 // Content·카드가 VerticalLayoutGroup이라 순서는 형제 순서가 전부다(좌표 계산 없음). 멱등 — 이미 적용된 씬에 다시 돌려도 결과가 같다.
 // 실행 순서: 이 베이커 → Editor/SettingTabOrderBaker(없앤 탭의 나브 버튼·11탭 순서·탭 이름). 둘 다 SelfCheck를 통과해야 저장한다.
@@ -55,6 +56,10 @@ namespace OpenMascotAI.EditorTools
         // 행 이동: (행 이름, 출발 페이지, 도착 페이지, 도착 카드). 행은 출발 페이지 어느 카드에 있어도 이름으로 찾는다.
         static readonly (string row, string fromPage, string toPage, string toCard)[] RowMoves =
         {
+            // 캐릭터 탭 3D 행 → 3D 보기 카드(캐릭터 앱 C4a — 카드는 바로 앞 1-1)가 만든다)
+            ("LightIntensity", "Menu", "Menu", SettingsLayoutSpec.CharacterViewCardId),
+            ("CameraPitch", "Menu", "Menu", SettingsLayoutSpec.CharacterViewCardId),
+            ("CameraYaw", "Menu", "Menu", SettingsLayoutSpec.CharacterViewCardId),
             ("IconFade", "Graphic", "Menu", "BubbleInputCard"),
             ("IsRestoreLastState", "Etc", "Etc", "StartupCard"),
             ("IsDailyGreeting", "Etc", "Etc", "StartupCard"),
@@ -92,6 +97,9 @@ namespace OpenMascotAI.EditorTools
                 if (card.name != id) { card.name = id; MarkDirty(card); }
             }
 
+            // 1-1) 캐릭터 탭 3D 보기 카드(캐릭터 앱 C4a — 스펙 §2-5 카드 나누기). 3D 행은 아래 행 이동이 옮겨 온다
+            EnsureCharacterViewCard(pages["Menu"]);
+
             // 2) 행 이동(이미 도착 카드에 있으면 건너뜀)
             foreach (var (row, fromPage, toPage, toCard) in RowMoves)
             {
@@ -101,13 +109,18 @@ namespace OpenMascotAI.EditorTools
                 if (r.parent != target) { r.SetParent(target, false); MarkDirty(r); }
             }
 
-            // 2-1) 드롭다운 옵션 문구(스펙 DropdownOptions — 인덱스가 저장값)
+            // 2-0) 행 안 버튼 옮기기(스펙 ButtonMoves — [표정·모션 설정]을 [캐릭터 가져오기]·[삭제] 줄로, 캐릭터 앱 C4a)
+            MoveButtons(pages);
+
+            // 2-1) 드롭다운 옵션 문구(스펙 DropdownOptions — 인덱스가 저장값). 옵션을 바꾸면 TMP_Dropdown이 보이는 글(caption)도 지금 값의 새 글로 바꾼다 —
+            //      프리팹 인스턴스 안의 드롭다운은 그 글의 덮어쓰기도 남겨야 저장된다(C4a)
             foreach (var kv in SettingsLayoutSpec.DropdownOptions)
             {
                 var dd = DropdownOfRow(pages, kv.Key);
                 if (dd.options.Select(o => o.text).SequenceEqual(kv.Value)) continue;
                 dd.options = kv.Value.Select(t => new TMP_Dropdown.OptionData(t)).ToList();
                 MarkDirty(dd);
+                if (dd.captionText != null) MarkDirty(dd.captionText);
             }
 
             // 3) 재부팅 카드 분리 — 상태 카드를 복제해 머리글만 남기고 ForceReset 행을 옮긴다
@@ -405,6 +418,45 @@ namespace OpenMascotAI.EditorTools
             MarkDirty(clone);
         }
 
+        /// <summary>
+        /// 캐릭터 탭 3D 보기 카드(캐릭터 앱 C4a — 스펙 §2-5 카드 나누기) — 없으면 말풍선·입력 카드(머리에 '바로 저장' 배지가 없는 카드 — 3D 보기는 [확인]·[취소]를
+        /// 따른다)를 복제해 CardHeader만 남기고 이름을 붙인다(재부팅 카드와 같은 길). 3D 행(조명·각도)은 행 이동(RowMoves)이 캐릭터 카드에서 옮겨 오고, 머리글은
+        /// 스펙 Card 머리글(5)이 바꾼다. 재실행이면 이미 있어 건너뛴다.
+        /// </summary>
+        static void EnsureCharacterViewCard(RectTransform menuContent)
+        {
+            if (CardById(menuContent, SettingsLayoutSpec.CharacterViewCardId) != null) return;
+            var source = CardById(menuContent, "BubbleInputCard") ?? throw new Exception("Menu: BubbleInputCard 없음 — 3D 보기 카드를 만들 원본이 없다");
+            var clone = Object.Instantiate(source.gameObject, menuContent).transform;
+            clone.name = SettingsLayoutSpec.CharacterViewCardId;
+            if (PrefabUtility.IsAnyPrefabInstanceRoot(clone.gameObject))
+                PrefabUtility.UnpackPrefabInstance(clone.gameObject, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            foreach (var child in clone.Cast<Transform>().Where(c => c.name != HeaderName).ToArray())
+                Object.DestroyImmediate(child.gameObject);
+            MarkDirty(clone);
+            Debug.Log("[SettingsLayoutBaker] 3D 보기 카드를 만들었다(말풍선·입력 카드 복제 — 머리만 남김)");
+        }
+
+        /// <summary>
+        /// 행 안 버튼 옮기기(스펙 SettingsLayoutSpec.ButtonMoves — 캐릭터 앱 C4a): 출발 행("카드/행")의 버튼을 도착 행 맨 끝으로 옮긴다(이미 도착 행에 있으면 건너뜀 — 멱등).
+        /// 두 행 모두 버튼이 줄 폭을 고르게 나누는 가로 레이아웃(CharacterUiBaker의 버튼 줄)이라 폭은 저절로 다시 나뉜다.
+        /// </summary>
+        static void MoveButtons(Dictionary<string, RectTransform> pages)
+        {
+            foreach (var (page, fromRow, button, toRow) in SettingsLayoutSpec.ButtonMoves)
+            {
+                var content = pages[page];
+                var to = content.Find(toRow) ?? throw new Exception($"{page}: 도착 행 없음 — {toRow}");
+                if (to.Find(button) != null) continue;
+                var from = content.Find(fromRow) ?? throw new Exception($"{page}: 출발 행 없음 — {fromRow}");
+                var b = from.Find(button) ?? throw new Exception($"{page}/{fromRow}: 버튼 없음 — {button}");
+                b.SetParent(to, false);
+                b.SetAsLastSibling();
+                MarkDirty(b);
+                Debug.Log($"[SettingsLayoutBaker] 버튼 옮김: {page}/{fromRow}/{button} → {toRow}");
+            }
+        }
+
         /// <summary>스펙 RetiredRows의 행을 지운다 — 그 행 아래 토글·드롭다운이 차지하던 위젯 배열 자리를 null로 비운 뒤 행을 파괴.
         /// 비운 자리 수(토글, 드롭다운)를 돌려준다(SelfCheck가 null 증가를 그만큼 허용).</summary>
         static (int toggles, int dropdowns) RemoveRetiredRows(Dictionary<string, RectTransform> pages)
@@ -485,7 +537,7 @@ namespace OpenMascotAI.EditorTools
         }
 
         /// <summary>저장 전 검증 — 카드 순서·행 순서·머리글·없어진 머리글·없앤 행·드롭다운 옵션·위젯 배열 null·옮긴 위젯의 소속 카드, 탭 합치기(옛 페이지 없음·
-        /// 옮긴 카드)·씬 글자·창 제목·빨간 '설정 초기화' 카드. 어긋나면 예외. retired = 이번 실행에 없앤 행 때문에 비운 위젯 자리 수(그만큼만 null이 늘어도 된다).</summary>
+        /// 옮긴 카드)·씬 글자·창 제목·빨간 '설정 초기화' 카드·3D 보기 카드와 옮긴 버튼(C4a). 어긋나면 예외. retired = 이번 실행에 없앤 행 때문에 비운 위젯 자리 수(그만큼만 null이 늘어도 된다).</summary>
         static void SelfCheck(Transform area, Transform canvas, Dictionary<string, RectTransform> pages, WidgetSnapshot before, (int toggles, int dropdowns) retired)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
@@ -565,10 +617,25 @@ namespace OpenMascotAI.EditorTools
             Must(gap != null && gap.GetSiblingIndex() == resetCard.GetSiblingIndex() - 1, "설정 초기화 카드 바로 앞에 간격 줄(ResetGap)이 없다");
             Must(Mathf.Approximately(gap.GetComponent<LayoutElement>().preferredHeight, SettingsLayoutSpec.ResetGapHeight), "간격 줄 높이가 스펙과 다르다");
 
+            // 캐릭터 탭 구조(캐릭터 앱 C4a) — 옮긴 버튼이 도착 행에만 있고, 3D 보기 카드의 행마다 슬라이더·[처음으로]가 있으며(GUI/CharacterUi/CharacterCardController가
+            // 이름으로 찾는다) 그 카드 머리에 '바로 저장' 배지가 없다([확인]·[취소]를 따른다)
+            foreach (var (page, fromRow, button, toRow) in SettingsLayoutSpec.ButtonMoves)
+            {
+                Must(pages[page].Find(toRow + "/" + button) != null, $"{page}/{toRow}에 {button}이 없다");
+                Must(pages[page].Find(fromRow + "/" + button) == null, $"{page}/{fromRow}에 {button}이 남아 있다");
+            }
+            var view = CardById(pages["Menu"], SettingsLayoutSpec.CharacterViewCardId);
+            Must(view != null, "Menu에 3D 보기 카드(" + SettingsLayoutSpec.CharacterViewCardId + ")가 없다");
+            foreach (var row in new[] { "LightIntensity", "CameraPitch", "CameraYaw" })
+                Must(view.Find(row)?.GetComponentInChildren<Scrollbar>(true) != null && view.Find(row + "/ResetButton") != null,
+                     $"3D 보기 카드 {row}에 슬라이더·[처음으로]가 없다");
+            Must(view.Find(HeaderName + "/ImmediateBadge") == null, "3D 보기 카드 머리에 '바로 저장' 배지가 있다");
+
             // 프리팹 글자(스펙 PrefabTexts) — 저장된 에셋을 다시 열어 본다
             CheckPrefabTexts();
             Debug.Log("[SettingsLayoutBaker] SelfCheck 통과 — 탭 합치기·씬 글자 " + SettingsLayoutSpec.SceneTexts.Count + "곳·창 제목 "
-                      + SettingsLayoutSpec.WindowTitles.Count + "곳·설정 초기화 카드·프리팹 글자 " + SettingsLayoutSpec.PrefabTexts.Count + "곳");
+                      + SettingsLayoutSpec.WindowTitles.Count + "곳·설정 초기화 카드·3D 보기 카드·버튼 옮기기 " + SettingsLayoutSpec.ButtonMoves.Count
+                      + "곳·프리팹 글자 " + SettingsLayoutSpec.PrefabTexts.Count + "곳");
         }
 
         /// <summary>위젯이 속한 카드(CardHeader를 가진 조상). 없으면 null.</summary>

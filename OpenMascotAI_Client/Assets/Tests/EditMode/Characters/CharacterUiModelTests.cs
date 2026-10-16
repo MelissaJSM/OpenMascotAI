@@ -228,6 +228,14 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void TextureQualityLabels_MatchTheBakedDropdown()
+        {
+            // 인덱스 ↔ enum 대응(TextureQualityOrder)이 씬 드롭다운 선택지(SettingsLayoutBaker가 굽는다)와 같은 순서여야 한다(캐릭터 앱 C4a)
+            CollectionAssert.AreEqual(OpenMascotAI.Settings.SettingsLayoutSpec.DropdownOptions["TextureQuality"], CharacterUiModel.TextureQualityLabels);
+            Assert.AreEqual(TextureQuality.Down4096, CharacterUiModel.TextureQualityFromIndex(2));
+        }
+
+        [Test]
         public void ImportDialogFilter_KeepsThePatterns_AndBootAlertNamesTheNewButton()
         {
             var filter = CharacterUiModel.ImportDialogFilter;

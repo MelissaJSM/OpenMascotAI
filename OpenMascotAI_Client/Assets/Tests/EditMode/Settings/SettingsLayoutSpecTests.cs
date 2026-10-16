@@ -32,11 +32,14 @@ namespace OpenMascotAI.Settings.Tests
         [Test]
         public void CharacterTab_PutsEssentialsFirstAndEmotionImagesLast()
         {
-            Assert.That(Ids("Menu"), Is.EqualTo(new[] { "CharacterCard", "SizeCard", "BubbleInputCard", "ReactionCard", "EmotionImageCard" }));
+            // 캐릭터 앱 C4a — 3D 보기 카드(조명·각도)를 캐릭터 카드 바로 아래로 떼어 냈다(스펙 2026-10-16 §2-5 카드 나누기)
+            Assert.That(Ids("Menu"), Is.EqualTo(new[] { "CharacterCard", SettingsLayoutSpec.CharacterViewCardId, "SizeCard", "BubbleInputCard", "ReactionCard", "EmotionImageCard" }));
+            Assert.That(Rows("Menu", SettingsLayoutSpec.CharacterViewCardId), Is.EqualTo(new[] { "LightIntensity", "CameraPitch", "CameraYaw" }));
             // 말풍선·입력 = 말풍선 표시 → 입력창 표시(그래픽 탭에서, 숨김 포함) → 폰트 크기. 키보드 입력 토글은 입력창 표시의 "숨김"으로 합쳤다.
             Assert.That(Rows("Menu", "BubbleInputCard"), Is.EqualTo(new[] { "BubbleText", "IconFade", "FontSize" }));
-            // 기본 카드 안의 고급 줄은 맨 아래(스펙 2026-10-16 §2-5) — 그림 품질, 대기 모션 간격 넷
-            Assert.That(Rows("Menu", "CharacterCard").Last(), Is.EqualTo("TextureQuality"));
+            // 기본 카드 안의 고급 줄은 맨 아래(스펙 2026-10-16 §2-5) — [캐릭터 폴더 열기] 줄·그림 품질, 대기 모션 간격 넷
+            Assert.That(Rows("Menu", "CharacterCard"), Is.EqualTo(new[]
+                { "CharacterSelect", "CharacterButtons", "CharacterConfirm", "CharacterStatus", "CharacterButtons2", "TextureQuality" }));
             Assert.That(Rows("Menu", "ReactionCard"), Is.EqualTo(new[]
             {
                 "IsMouseChaser", "IsIdleMotion", "IsTouchMotion", "IsThinkBalloon",
@@ -92,10 +95,10 @@ namespace OpenMascotAI.Settings.Tests
         [Test]
         public void SceneTexts_RenameTheFiveBadges_AndTwoWindowTitles()
         {
-            Assert.That(SettingsLayoutSpec.SceneTexts.Count, Is.EqualTo(5));
-            foreach (var (path, oldText, newText) in SettingsLayoutSpec.SceneTexts)
+            var badges = SettingsLayoutSpec.SceneTexts.Where(t => t.Path.EndsWith("/CardHeader/ImmediateBadge/Label")).ToList();
+            Assert.That(badges.Count, Is.EqualTo(5));
+            foreach (var (path, oldText, newText) in badges)
             {
-                Assert.That(path, Does.EndWith("/CardHeader/ImmediateBadge/Label"), path);
                 Assert.That(oldText, Is.EqualTo("즉시 적용"), path);
                 Assert.That(newText, Is.EqualTo(SettingsLayoutSpec.SaveInstantlyBadge), path);
             }
@@ -105,6 +108,67 @@ namespace OpenMascotAI.Settings.Tests
                 ("LogPanel", "로그", "대화 기록"),
                 ("CharacterMappingPanel", "캐릭터 매핑", "표정·모션 설정"),
             }));
+        }
+
+        // ── 캐릭터·그래픽 탭 글자(캐릭터 앱 C4a — 스펙 2026-10-16 §3-1·§3-2·§5) ──────────────────
+        [Test]
+        public void SceneTexts_CharacterAndGraphicsTabs_ChangeOnlyTheirOwnPages()
+        {
+            var c4a = SettingsLayoutSpec.SceneTexts.Where(t => !t.Path.EndsWith("/CardHeader/ImmediateBadge/Label")).ToList();
+            Assert.That(c4a.Count, Is.EqualTo(30), "캐릭터 탭 22곳(버튼 3·확인 줄 자리 글 1·그림 품질 1·3D 보기 6·크기 1·말풍선·입력 3·반응 5·감정 이미지 2) + 그래픽 탭 8곳");
+            foreach (var (path, oldText, newText) in c4a)
+            {
+                Assert.That(path, Does.StartWith("SettingPanel/ContentArea/Menu/Viewport/Content/").Or.StartWith("SettingPanel/ContentArea/Graphic/Viewport/Content/"), path);
+                Assert.That(newText, Is.Not.EqualTo(oldText), path);
+            }
+            Assert.That(c4a.Select(t => t.Path).Distinct().Count(), Is.EqualTo(c4a.Count), "한 자리를 두 번 바꾸지 않는다");
+            // 옮긴 뒤 자리를 쓴다 — [표정·모션 설정]은 [캐릭터 가져오기] 줄, 3D 행은 3D 보기 카드
+            Assert.That(c4a.Single(t => t.From == "매핑 편집").Path, Does.EndWith("CharacterCard/CharacterButtons/MappingButton/Label"));
+            Assert.That(c4a.Single(t => t.From == "매핑 편집").To, Is.EqualTo(SettingsLayoutSpec.MappingWindowTitle), "창 이름과 같은 말");
+            Assert.That(c4a.Count(t => t.Path.Contains("/" + SettingsLayoutSpec.CharacterViewCardId + "/")), Is.EqualTo(6));
+            Assert.That(c4a.Single(t => t.Path.EndsWith("CharacterConfirm/ConfirmText")).To, Is.Empty, "런타임이 덮어쓰는 자리 글은 비운다");
+            Assert.That(c4a.Single(t => t.From == "VSync").To, Is.EqualTo("수직 동기화(VSync)"), "고급 화면 — 쉬운 말(기술 이름)");
+        }
+
+        [Test]
+        public void DropdownOptions_ChangeOnlyTheWords_NotTheStoredIndexes()
+        {
+            // 인덱스가 곧 저장값 — 개수와 자리의 뜻이 그대로여야 한다
+            Assert.That(SettingsLayoutSpec.DropdownOptions["Preset"], Is.EqualTo(new[] { "최저", "낮음", "보통", "높음", "매우 높음", "최고", "직접 설정" }));
+            Assert.That(SettingsLayoutSpec.DropdownOptions["Preset"][GraphicsSettings.CustomPresetId], Is.EqualTo("직접 설정"));
+            Assert.That(SettingsLayoutSpec.DropdownOptions["BubbleText"], Is.EqualTo(new[] { "끔", "알림만", "모두" }));
+            Assert.That(SettingsLayoutSpec.DropdownOptions["IconFade"], Is.EqualTo(new[] { "항상", "캐릭터 가까이 가면", "숨김 (목소리로만)" }));
+            Assert.That(SettingsLayoutSpec.DropdownOptions["TextureQuality"], Is.EqualTo(new[] { "원본", "메모리 절약(BC3)", "줄이기(4096)", "더 줄이기(2048)" }));
+            Assert.That(SettingsLayoutSpec.DropdownOptions["Vsync"], Is.EqualTo(new[] { "끔", "켬", "절반" }));
+            Assert.That(SettingsLayoutSpec.DropdownOptions["Anti"], Is.EqualTo(new[] { "끔", "FXAA", "SMAA", "TAA", "MSAA" }));
+            Assert.That(SettingsLayoutSpec.DropdownOptions["Anti"][GraphicsRules.AntiModeMsaa], Is.EqualTo("MSAA"));
+            Assert.That(SettingsLayoutSpec.DropdownOptions["SMAA"], Is.EqualTo(new[] { "낮음", "보통", "높음" }));
+            Assert.That(SettingsLayoutSpec.DropdownOptions["AnisotropicFiltering"], Is.EqualTo(new[] { "끔", "일부만", "켬" }));
+        }
+
+        [Test]
+        public void ButtonMoves_PutTheMappingButtonOnTheMainButtonRow()
+        {
+            Assert.That(SettingsLayoutSpec.ButtonMoves, Is.EqualTo(new[] { ("Menu", "CharacterCard/CharacterButtons2", "MappingButton", "CharacterCard/CharacterButtons") }));
+            foreach (var (page, fromRow, _, toRow) in SettingsLayoutSpec.ButtonMoves)
+                foreach (var row in new[] { fromRow, toRow })
+                {
+                    var parts = row.Split('/');
+                    Assert.That(Rows(page, parts[0]), Has.Member(parts[1]), row + " — 스펙 행 순서에 있는 행이어야 한다");
+                }
+        }
+
+        [Test]
+        public void CharacterAndGraphicsHeaders_FollowTheSpec()
+        {
+            Assert.That(SettingsLayoutSpec.HeaderOf(SettingsLayoutSpec.CharacterViewCardId), Is.EqualTo("3D 캐릭터 보기"));
+            Assert.That(SettingsLayoutSpec.HeaderOf("SizeCard"), Is.EqualTo("크기"));
+            Assert.That(SettingsLayoutSpec.HeaderOf("ReactionCard"), Is.EqualTo("반응"));
+            Assert.That(SettingsLayoutSpec.HeaderOf("PresetCard"), Is.EqualTo("화면 품질"));
+            Assert.That(SettingsLayoutSpec.HeaderOf("FrameRateCard"), Is.EqualTo("프레임"));
+            Assert.That(SettingsLayoutSpec.HeaderOf("AntiAliasingCard"), Is.EqualTo("계단 현상 줄이기(안티앨리어싱)"));
+            Assert.That(SettingsLayoutSpec.HeaderOf("GraphicsEtcCard"), Is.EqualTo("세부"));
+            Assert.That(SettingsLayoutSpec.HeaderOf("TargetMonitorCard"), Is.Null, "'표시 모니터'는 그대로");
         }
 
         [Test]
@@ -254,6 +318,94 @@ namespace OpenMascotAI.Settings.Tests
             var texts = SceneTexts();
             var left = new[] { "음성", "사운드", "서버", "기타", "비밀번호", "디버그", "즉시 적용", "캐릭터 매핑" }.Where(t => texts.Contains(t)).ToArray();
             Assert.That(left, Is.Empty, "옛 탭 이름·배지가 씬에 남아 있다(베이커 미실행 또는 옛 탭 베이커 재실행): " + string.Join(", ", left));
+        }
+
+        // ── 캐릭터·그래픽 탭 씬 글자(캐릭터 앱 C4a) — 덮어쓰기 값·드롭다운 선택지까지 본다 ──────────────
+        static readonly Regex AnyTextLine = new Regex(@"^\s*(?:- )?m_[tT]ext: ?(.*)$");
+        static readonly Regex OverridePath = new Regex(@"^\s*propertyPath: (?:m_text|m_Options\.m_Options\.Array\.data\[\d+\]\.m_Text)\s*$");
+        static readonly Regex OverrideValue = new Regex(@"^\s*value: ?(.*)$");
+
+        /// <summary>
+        /// MainScene의 글 전부 — TMP 본문(m_text)·씬에 직접 있는 드롭다운 선택지(- m_Text)·프리팹 인스턴스 덮어쓰기 값(m_text·선택지). 캐릭터·그래픽 탭의 행은 대부분 프리팹
+        /// 인스턴스라 글이 덮어쓰기 값에 있다(SceneTexts()는 m_text 줄만 본다). Unity가 긴 큰따옴표 글을 여러 줄로 접어 쓰면 닫는 따옴표까지 이어 붙인다(줄바꿈 = 띄어쓰기).
+        /// </summary>
+        static List<string> AllSceneStrings()
+        {
+            var lines = File.ReadAllLines(Path.Combine(Application.dataPath, "Scenes", "MainScene.unity"));
+            var list = new List<string>();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string raw = null;
+                var m = AnyTextLine.Match(lines[i]);
+                if (m.Success) raw = m.Groups[1].Value;
+                else if (OverridePath.IsMatch(lines[i]) && i + 1 < lines.Length)
+                {
+                    var v = OverrideValue.Match(lines[i + 1]);
+                    if (v.Success) { raw = v.Groups[1].Value; i++; }
+                }
+                if (raw == null) continue;
+                var value = raw.Trim();
+                while (value.StartsWith("\"") && !ClosedQuote(value) && i + 1 < lines.Length) value += " " + lines[++i].Trim();
+                list.Add(Unquote(value));
+            }
+            return list;
+        }
+
+        /// <summary>큰따옴표 글이 닫혔는가(역슬래시로 이스케이프한 따옴표는 닫는 따옴표가 아니다).</summary>
+        static bool ClosedQuote(string v)
+        {
+            for (int k = 1; k < v.Length; k++)
+            {
+                if (v[k] == '\\') { k++; continue; }
+                if (v[k] == '"') return true;
+            }
+            return false;
+        }
+
+        /// <summary>YAML 글 하나를 푼다 — 큰따옴표면 역슬래시 이스케이프(유니코드 네 자리·바이트 두 자리·따옴표·역슬래시), 작은따옴표면 겹친 작은따옴표.</summary>
+        static string Unquote(string v)
+        {
+            if (v.Length >= 2 && v[0] == '"' && v[v.Length - 1] == '"')
+                return Regex.Replace(v.Substring(1, v.Length - 2), @"\\(u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2}|.)", mm =>
+                {
+                    var g = mm.Groups[1].Value;
+                    if (g.Length > 1) return ((char)System.Convert.ToInt32(g.Substring(1), 16)).ToString();
+                    return g == "n" ? "\n" : g;
+                });
+            if (v.Length >= 2 && v[0] == '\'' && v[v.Length - 1] == '\'') return v.Substring(1, v.Length - 2).Replace("''", "'");
+            return v;
+        }
+
+        [Test]
+        public void MainScene_CarriesCharacterAndGraphicsTexts()
+        {
+            // SettingsLayoutBaker(캐릭터 앱 C4a)가 굽는다 — 행 라벨·버튼·안내 글·카드 머리·드롭다운 선택지
+            var texts = AllSceneStrings();
+            var wanted = SettingsLayoutSpec.SceneTexts.Select(t => t.To).Where(t => t.Length > 0)
+                .Concat(new[] { SettingsLayoutSpec.CharacterViewHeader, SettingsLayoutSpec.SizeHeader, SettingsLayoutSpec.ReactionHeader, SettingsLayoutSpec.QualityHeader,
+                                SettingsLayoutSpec.FrameHeader, SettingsLayoutSpec.AntiAliasingHeader, SettingsLayoutSpec.GraphicsDetailHeader })
+                .Concat(SettingsLayoutSpec.DropdownOptions.Values.SelectMany(o => o))
+                .Distinct().ToList();
+            var missing = wanted.Where(t => !texts.Contains(t)).ToArray();
+            Assert.That(missing, Is.Empty, "씬에 없는 글 — SettingsLayoutBaker → SettingTabOrderBaker 실행: " + string.Join(", ", missing));
+        }
+
+        [Test]
+        public void MainScene_HasNoOldCharacterAndGraphicsTexts()
+        {
+            // 베이크 뒤 씬 어디에도 남지 않는 옛 글(같은 글이 다른 곳에 남는 것 — '초기화'·'기타 설정' 등의 옛 제목 잔재 — 은 뺐다). 'VeryLow'·'Custom'은 화면 품질 영어 선택지
+            var texts = AllSceneStrings();
+            var old = new[]
+            {
+                "매핑 편집", "가져오기", "폴더 열기", "정말 삭제할까요? 폴더가 통째로 지워집니다.", "텍스처 품질", "조명 밝기 (3D)", "상하 회전 (3D)", "좌우 회전 (3D)",
+                "사이즈", "말풍선 표시", "입력창 표시", "폰트 크기", "마우스 추적", "랜덤 속도", "최대 시간", "최소 시간", "재생 간격", "생각중",
+                "말풍선과 채팅 로그 프로필에 함께 쓰입니다. PNG/JPG, 투명 배경 권장. 비어 있으면 기본 이미지.",
+                "모니터 선택", "프리셋", "VSync", "프레임 제한", "안티앨리어싱", "이방성텍스쳐", "렌더링 품질",
+                "VeryLow", "VeryHigh", "Custom", "None", "제거", "전부", "끄기", "켜기", "중간", "압축(BC3)", "축소 4096", "축소 2048",
+                "입력창 항상 표시", "입력창 근접 시 표시", "입력창 숨김 (목소리로만)",
+            };
+            var left = old.Where(t => texts.Contains(t)).ToArray();
+            Assert.That(left, Is.Empty, "옛 글이 씬에 남아 있다(베이커 미실행 또는 옛 행 베이커 재실행): " + string.Join(", ", left));
         }
 
         // ── 프리팹 글자(캐릭터 앱 C3 — C1 검토 후속 I1) ──────────────────────────

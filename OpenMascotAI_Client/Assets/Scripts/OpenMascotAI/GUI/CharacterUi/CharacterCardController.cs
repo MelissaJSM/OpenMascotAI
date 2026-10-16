@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/CharacterUi/CharacterCardController.cs
 // 설정창 캐릭터 탭 "캐릭터" 카드의 런타임 배선. 선택 드롭다운·가져오기·삭제/복원·폴더 열기·텍스처 품질·매핑 창 열기와
-// 3D 뷰 슬라이더(조명·피치·요, 디바운스 저장·취소 시 원복)를 다룬다. 위젯 구조는 CharacterUiBaker가 굽고,
+// 3D 뷰 슬라이더(조명·피치·요, 디바운스 저장·취소 시 원복)를 다룬다. 위젯 구조는 CharacterUiBaker가 굽고, 3D 행은 캐릭터 카드 바로 아래 '3D 캐릭터 보기' 카드
+// (SettingsLayoutSpec.CharacterViewCardId — SettingsLayoutBaker가 떼어 냈다, 캐릭터 앱 C4a)에, [표정·모션 설정]은 [캐릭터 가져오기]·[삭제] 줄에 있다.
 // UiRuntimeBootstrap.Core가 Host에 붙여 Bind(...)하고 SettingController의 Opened/Committed/Reverted 이벤트에 세션 메서드를 건다.
 // EN: Runtime wiring for the "Character" card in the settings window: select/import/delete/restore/open folder/
 //     texture quality/open mapping, plus 3D view sliders with debounced save and revert-on-cancel. Baked by
@@ -33,8 +34,8 @@ namespace OpenMascotAI.GUI.CharacterUi
         RectTransform _settingsWindow;   // 첫 열기 배치 기준(설정창) — 없으면 배치를 생략한다
         TMP_Dropdown _select, _quality; Button _import, _delete, _openFolder, _mapping, _confirmOk, _confirmCancel;
         GameObject _confirmRow; TMP_Text _confirmText, _status, _deleteLabel;
-        // 3D(VRM) 전용 뷰 슬라이더 — 즉시 반영 + 디바운스 저장(배율 컨트롤러와 같은 취지). 2D 캐릭터면 행을 접는다.
-        Scrollbar _light, _pitch, _yaw; Transform _lightRow, _pitchRow, _yawRow;
+        // 3D(VRM) 전용 뷰 슬라이더 — 즉시 반영 + 디바운스 저장(배율 컨트롤러와 같은 취지). 2D 캐릭터면 3D 보기 카드째 접는다.
+        Scrollbar _light, _pitch, _yaw; Transform _lightRow, _pitchRow, _yawRow, _viewCard;
         bool _viewSaveDirty; float _viewSaveDue; const float ViewSaveDebounce = 0.5f;
         /// <summary>설정창 수명 동안의 3D 뷰 원복용 스냅숏 — 규칙과 검증은 CharacterViewSnapshot에 있다.</summary>
         readonly OpenMascotAI.Settings.CharacterViewSnapshot _viewSnapshot = new OpenMascotAI.Settings.CharacterViewSnapshot();
@@ -52,18 +53,20 @@ namespace OpenMascotAI.GUI.CharacterUi
             _select = card.Find("CharacterSelect")?.GetComponentInChildren<TMP_Dropdown>(true);
             _quality = card.Find("TextureQuality")?.GetComponentInChildren<TMP_Dropdown>(true);
             _import = Btn("CharacterButtons/ImportButton"); _delete = Btn("CharacterButtons/DeleteButton");
-            _openFolder = Btn("CharacterButtons2/OpenFolderButton"); _mapping = Btn("CharacterButtons2/MappingButton");
+            _openFolder = Btn("CharacterButtons2/OpenFolderButton"); _mapping = Btn("CharacterButtons/MappingButton");   // [표정·모션 설정] — C4a에서 [캐릭터 가져오기] 줄로
             _confirmRow = card.Find("CharacterConfirm")?.gameObject;
             _confirmText = card.Find("CharacterConfirm/ConfirmText")?.GetComponent<TMP_Text>();
             _confirmOk = Btn("CharacterConfirm/ConfirmOk"); _confirmCancel = Btn("CharacterConfirm/ConfirmCancel");
             _status = card.Find("CharacterStatus")?.GetComponentInChildren<TMP_Text>(true);
             _deleteLabel = _delete != null ? _delete.GetComponentInChildren<TMP_Text>(true) : null;
-            _lightRow = card.Find("LightIntensity"); _light = _lightRow?.GetComponentInChildren<Scrollbar>(true);
-            _pitchRow = card.Find("CameraPitch"); _pitch = _pitchRow?.GetComponentInChildren<Scrollbar>(true);
-            _yawRow = card.Find("CameraYaw"); _yaw = _yawRow?.GetComponentInChildren<Scrollbar>(true);
+            // 3D 행은 캐릭터 카드 바로 아래 '3D 캐릭터 보기' 카드에 있다(같은 Content의 형제 — 캐릭터 앱 C4a)
+            _viewCard = card.parent != null ? card.parent.Find(OpenMascotAI.Settings.SettingsLayoutSpec.CharacterViewCardId) : null;
+            _lightRow = _viewCard != null ? _viewCard.Find("LightIntensity") : null; _light = _lightRow?.GetComponentInChildren<Scrollbar>(true);
+            _pitchRow = _viewCard != null ? _viewCard.Find("CameraPitch") : null; _pitch = _pitchRow?.GetComponentInChildren<Scrollbar>(true);
+            _yawRow = _viewCard != null ? _viewCard.Find("CameraYaw") : null; _yaw = _yawRow?.GetComponentInChildren<Scrollbar>(true);
             // 필수 검사에는 넣지 않는다 — 베이크 전 씬과의 호환(경고만).
             if (_light == null || _pitch == null || _yaw == null)
-                Debug.LogWarning("[CharacterCard] 3D 뷰 슬라이더 행 없음 — Bake Character UI 재실행 필요");
+                Debug.LogWarning("[CharacterCard] 3D 보기 카드(CharacterViewCard) 또는 그 슬라이더 행 없음 — SettingsLayoutBaker 재실행 필요");
             if (_select == null || _quality == null || _import == null || _delete == null || _openFolder == null || _mapping == null || _status == null)
             { Debug.LogError("[CharacterCard] 카드 위젯 결손 — 베이커(CharacterUiBaker) 미실행? 배선 중단"); enabled = false; return; }
 
@@ -128,10 +131,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_confirmRow != null) _confirmRow.SetActive(false);
             // 3D 전용 행 표시/값 동기화 — 2D면 접는다(스펙 2026-08-17 §4.7·§5).
             bool is3d = _host.Current != null && _host.Current.Kind == CharacterKind.Vrm;
-            // 상황 줄(3D일 때만) — 단계 표지와 합친다(SettingsUi.SettingLevelTag, 스펙 2026-10-16 §4-5)
-            if (_lightRow != null) SettingsUi.SettingLevelTag.SetContext(_lightRow.gameObject, is3d);
-            if (_pitchRow != null) SettingsUi.SettingLevelTag.SetContext(_pitchRow.gameObject, is3d);
-            if (_yawRow != null) SettingsUi.SettingLevelTag.SetContext(_yawRow.gameObject, is3d);
+            // 상황 카드(3D일 때만 — '3D 캐릭터 보기' 카드째) — 단계 표지와 합친다(SettingsUi.SettingLevelTag, 스펙 2026-10-16 §4-5)
+            if (_viewCard != null) SettingsUi.SettingLevelTag.SetContext(_viewCard.gameObject, is3d);
             if (is3d)
             {
                 var st = CurrentState();

@@ -31,8 +31,11 @@ namespace OpenMascotAI.Characters.Ui
         public static string RebuildHeader => Loc.T("— 최근 재빌드 —");
         /// <summary>재빌드는 텍스처·파라미터 배선을 다시 조사하지 않는다는 안내(진단 맨 끝).</summary>
         public static string DiagnosticsFooter => Loc.T("(텍스처·파라미터 배선 정보는 캐릭터 재로드 후 갱신됩니다)");
-        /// <summary>텍스처 품질 드롭다운의 표시 순서(TextureQualityOrder와 같은 인덱스) — 실제 표시 문구는 씬 드롭다운 옵션이 가진다.</summary>
-        public static readonly string[] TextureQualityLabels = { "원본", "압축(BC3)", "축소 4096", "축소 2048" };   // loc-ignore — 런타임 미사용(표시는 씬 드롭다운 옵션)
+        /// <summary>
+        /// 그림 품질 드롭다운의 표시 순서(TextureQualityOrder와 같은 인덱스) — 실제 표시 문구는 씬 드롭다운 옵션(Settings/SettingsLayoutSpec.DropdownOptions["TextureQuality"]가
+        /// 굽는다, 캐릭터 앱 C4a)이 가진다. EditMode CharacterUiModelTests가 두 표가 같은지 본다.
+        /// </summary>
+        public static readonly string[] TextureQualityLabels = { "원본", "메모리 절약(BC3)", "줄이기(4096)", "더 줄이기(2048)" };   // loc-ignore — 런타임 미사용(표시는 씬 드롭다운 옵션)
 
         // ── 3D 뷰 슬라이더(0..1) ↔ 실제 범위 — 스펙 §4.7: 조명 0.2~2.0, 상하 ±15°, 좌우 ±45° ──
         public const float LightMin = 0.2f, LightMax = 2f;

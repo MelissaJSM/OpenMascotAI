@@ -144,15 +144,15 @@ namespace OpenMascotAI.Settings
         {
             // ── 캐릭터(Menu) ──
             Row("Menu", "CharacterCard/CharacterSelect", SettingLevel.Basic, "characters.currentId"),
-            Row("Menu", "CharacterCard/CharacterButtons", SettingLevel.Basic),
-            Row("Menu", "CharacterCard/CharacterButtons2", SettingLevel.Basic),                 // [매핑 편집] = 표정·모션 설정(결정 3 — 기본)
-            Row("Menu", "CharacterCard/CharacterButtons2/OpenFolderButton", SettingLevel.Advanced),
+            Row("Menu", "CharacterCard/CharacterButtons", SettingLevel.Basic),                  // [캐릭터 가져오기]·[삭제]·[표정·모션 설정](결정 3 — 기본, C4a에서 이 줄로 옮김)
+            Row("Menu", "CharacterCard/CharacterButtons2", SettingLevel.Advanced),              // 남은 [캐릭터 폴더 열기] 줄 — 통째로 고급(스펙 §2-5)
             Row("Menu", "CharacterCard/TextureQuality", SettingLevel.Advanced),                // 캐릭터 파일 값(AppSettings 아님)
-            Row("Menu", "CharacterCard/LightIntensity", SettingLevel.Basic, "characters.states[].lightIntensity"),   // 3D일 때만(상황)
-            Row("Menu", "CharacterCard/CameraPitch", SettingLevel.Basic, "characters.states[].cameraPitch"),
-            Row("Menu", "CharacterCard/CameraYaw", SettingLevel.Basic, "characters.states[].cameraYaw"),
             Row("Menu", "CharacterCard/CharacterConfirm", SettingLevel.Basic),
             Row("Menu", "CharacterCard/CharacterStatus", SettingLevel.Basic),
+            // 3D 캐릭터 보기 카드(C4a — 캐릭터 카드에서 떼어 냄) — 3D일 때만(상황 — CharacterCardController가 카드째 SetContext), [확인]·[취소]를 따른다
+            Row("Menu", SettingsLayoutSpec.CharacterViewCardId + "/LightIntensity", SettingLevel.Basic, "characters.states[].lightIntensity"),
+            Row("Menu", SettingsLayoutSpec.CharacterViewCardId + "/CameraPitch", SettingLevel.Basic, "characters.states[].cameraPitch"),
+            Row("Menu", SettingsLayoutSpec.CharacterViewCardId + "/CameraYaw", SettingLevel.Basic, "characters.states[].cameraYaw"),
             Row("Menu", "SizeCard/L2dSize", SettingLevel.Basic, "characters.states[].scaleFactor"),
             Row("Menu", "BubbleInputCard/BubbleText", SettingLevel.Basic, "chat.bubbleText"),
             Row("Menu", "BubbleInputCard/IconFade", SettingLevel.Basic, "chat.iconFade"),
