@@ -60,6 +60,9 @@ namespace OpenMascotAI.GUI.Bootstrap
         // 이 호출 목록의 순서 = InstallContext 필드 대입 순서(뒤 단계가 앞 단계의 ctx 필드를 읽는다). 재배치 금지.
         public static void Install(GameManager gm)
         {
+            // 새 씬을 읽기 시작한다(재시작·설정 초기화로 다시 올린 씬 포함) — 설정 창 보기 거르기의 정적 상태(옛 씬의 루트·구독·"고급" 소제목 목록)를 맨 먼저 비운다.
+            // 이 뒤에 만드는 코드 줄 표지·ViewChanged 구독은 새 씬 것이다(C1 검토 후속 M4·C2 검토 후속 M5 — 전에는 SettingsViewFilter.Install 안에서 비웠다).
+            SettingsUi.SettingsViewFilter.ResetForScene();
             var ctx = PrepareShell(gm);
             if (ctx == null) return;
 

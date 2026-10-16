@@ -1,0 +1,72 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/SettingsViewRules.cs
+// 설정 창 보기 규칙(순수 — 스펙 2026-10-16 character-app-ui §2-2·§4-3, C1 검토 후속 I2·C2 검토 후속 M2): 고급 전용 탭이 지금 보기에서 숨는가, 메뉴 칸
+// (NavRail/NavButtons의 직계 자식 — 탭 버튼·구분선)마다 보일지, '고급 설정 보기'를 끈 뒤 옮겨 갈 탭, 기본 카드 안 "고급" 소제목이 보일지(뒤 고급 줄이
+// 상황으로 모두 숨으면 소제목도 숨는다 — 대기 모션을 끄면 반응 카드의 무작위·고정 칸이 다 숨는다). 씬에서 찾고 SetActive 하는 쪽은
+// GUI/SettingsUi/SettingsViewFilter. EditMode SettingsViewRulesTests가 순서와 경우를 고정한다.
+// EN: Pure settings-view rules — whether an advanced-only tab is hidden, which nav-rail children (tab buttons and the divider before
+//     them) show, which tab to move to after turning advanced off, and whether an "Advanced" sub-heading shows (only while one of its
+//     rows is context-visible). Applied by SettingsViewFilter.
+// ──────────────────────────────────────────────────────────────────────────────
+using System;
+using System.Collections.Generic;
+
+namespace OpenMascotAI.Settings
+{
+    /// <summary>설정 메뉴(NavRail/NavButtons) 직계 자식 한 칸의 종류.</summary>
+    public enum NavChildKind
+    {
+        /// <summary>버튼도 구분선도 아니다 — 건드리지 않는다.</summary>
+        Other,
+        /// <summary>탭 버튼 — k번째 버튼이 탭 k(SettingTabOrderBaker가 TabsEnum 순서로 굽는다).</summary>
+        Button,
+        /// <summary>묶음 구분선(이름 앞붙이 "Divider_") — 바로 뒤 버튼과 함께 보이고 숨는다.</summary>
+        Divider,
+    }
+
+    /// <summary>설정 창 보기 규칙(순수, EditMode SettingsViewRulesTests).</summary>
+    public static class SettingsViewRules
+    {
+        /// <summary>그 페이지(탭의 페이지 오브젝트 이름)가 지금 보기에서 숨는가 — 페이지 통째 단계가 그 보기에서 보이지 않을 때(개발자 도구 = 고급 전용). 이름이 없으면 false.</summary>
+        public static bool IsPageHidden(string page, bool advanced)
+            => page != null && SettingLevels.TryGetPageLevel(page, out var level) && !SettingLevels.IsShown(level, advanced);
+
+        /// <summary>
+        /// 메뉴 칸마다 보일지(kinds와 같은 길이) — 버튼은 숨은 탭이면 false·아니면 true, 버튼 바로 앞 구분선은 그 버튼과 같은 값, 그 밖의 칸(버튼 앞이 아닌 구분선
+        /// 포함)은 null(건드리지 않는다). tabHidden(탭 번호)는 숨은 탭인가.
+        /// </summary>
+        public static bool?[] NavChildVisibility(IReadOnlyList<NavChildKind> kinds, Func<int, bool> tabHidden)
+        {
+            if (kinds == null) return new bool?[0];
+            var result = new bool?[kinds.Count];
+            int tab = 0;
+            for (int i = 0; i < kinds.Count; i++)
+            {
+                if (kinds[i] != NavChildKind.Button) continue;
+                bool show = tabHidden == null || !tabHidden(tab);
+                tab++;
+                result[i] = show;
+                if (i > 0 && kinds[i - 1] == NavChildKind.Divider) result[i - 1] = show;
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// '고급 설정 보기'를 바꾼 뒤 옮겨 갈 탭(스펙 §2-2) — 끄는데(advancedOn false) 설정 창이 열려 있고 지금 탭이 숨으면 fallbackTab(캐릭터), 아니면 null(그대로).
+        /// </summary>
+        public static int? TabAfterViewChange(bool advancedOn, bool settingsOpen, int currentTab, Func<int, bool> tabHidden, int fallbackTab)
+            => !advancedOn && settingsOpen && tabHidden != null && tabHidden(currentTab) ? fallbackTab : (int?)null;
+
+        /// <summary>
+        /// 기본 카드 안 "고급" 소제목이 상황으로 보일지(C2 검토 후속 M2) — 뒤따르는 고급 줄 가운데 하나라도 상황으로 보이면 true(단계로 숨는 것은 소제목 자신의
+        /// 단계 표지가 따로 맡는다). 뒤 줄이 없거나 모두 숨으면 false — 머리만 남은 "고급"을 보이지 않는다.
+        /// </summary>
+        public static bool HeaderVisible(IReadOnlyList<bool> tailContextVisible)
+        {
+            if (tailContextVisible == null) return false;
+            for (int i = 0; i < tailContextVisible.Count; i++)
+                if (tailContextVisible[i]) return true;
+            return false;
+        }
+    }
+}

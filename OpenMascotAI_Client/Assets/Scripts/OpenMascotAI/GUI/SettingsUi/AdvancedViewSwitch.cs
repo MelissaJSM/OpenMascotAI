@@ -36,7 +36,9 @@ namespace OpenMascotAI.GUI.SettingsUi
         const float LabelMinSize = 12f;
 
         /// <summary>
-        /// 스위치 줄을 만들고 배선한다(멱등 — 이미 있으면 그 Toggle). 자비스 탭 템플릿이나 NavRail이 없으면 경고 한 줄과 null(보기는 저장값 그대로).
+        /// 스위치 줄을 만들고 배선한다(멱등 — 이미 있으면 그 Toggle을 지금 보기에 맞추고 ViewChanged 구독만 다시 단다: 새 씬을 읽기 시작할 때
+        /// SettingsViewFilter.ResetForScene이 구독을 비우므로 일찍 돌아가면 스위치가 다른 길로 바뀐 보기를 따라가지 못한다 — C2 검토 후속 M5).
+        /// 자비스 탭 템플릿이나 NavRail이 없으면 경고 한 줄과 null(보기는 저장값 그대로).
         /// </summary>
         public static Toggle Install(RectTransform settingRt)
         {
@@ -50,7 +52,12 @@ namespace OpenMascotAI.GUI.SettingsUi
                 return null;
             }
             var existing = rail.Find(ObjectName);
-            if (existing != null) return existing.GetComponent<Toggle>();
+            if (existing != null)
+            {
+                var again = existing.GetComponent<Toggle>();
+                if (again != null) { again.SetIsOnWithoutNotify(SettingsViewFilter.Advanced); Follow(again); }
+                return again;
+            }
 
             var go = Object.Instantiate(template.gameObject, rail, false);   // 템플릿이 비활성이라 복제본도 비활성 — 배선을 마친 뒤 켠다
             go.name = ObjectName;
@@ -89,11 +96,15 @@ namespace OpenMascotAI.GUI.SettingsUi
             toggle.onValueChanged = new Toggle.ToggleEvent();   // 템플릿에 남은 영속 호출을 버린다(가이드 버튼과 같은 방식)
             toggle.SetIsOnWithoutNotify(SettingsViewFilter.Advanced);
             toggle.onValueChanged.AddListener(SettingsViewFilter.SetAdvanced);
-            SettingsViewFilter.ViewChanged += on => { if (toggle != null && toggle.isOn != on) toggle.SetIsOnWithoutNotify(on); };
+            Follow(toggle);
             go.SetActive(true);   // ToggleSwitchVisual이 OnEnable에서 노브를 지금 상태로 맞추고 onValueChanged를 다시 구독한다
             HoverHint.Attach(rt, settingRt, Loc.T(Tip));
             Debug.Log("[SettingsView] '고급 설정 보기' 스위치 설치 — " + (toggle.isOn ? "켜짐" : "꺼짐"));
             return toggle;
         }
+
+        /// <summary>다른 길(숨긴 값 알림 [보기])로 보기가 바뀌면 스위치를 맞춘다 — 알림 없이(onValueChanged를 다시 부르지 않게).</summary>
+        static void Follow(Toggle toggle)
+            => SettingsViewFilter.ViewChanged += on => { if (toggle != null && toggle.isOn != on) toggle.SetIsOnWithoutNotify(on); };
     }
 }

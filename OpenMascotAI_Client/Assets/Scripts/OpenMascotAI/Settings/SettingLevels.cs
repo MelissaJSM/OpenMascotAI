@@ -344,6 +344,39 @@ namespace OpenMascotAI.Settings
             => level == SettingLevel.Basic || (level == SettingLevel.Advanced && advanced);
 
         /// <summary>
+        /// 카드의 단계(스펙 §4-3 — 카드 단계는 안의 줄들에서 나온다, C1 검토 후속 I2: GUI/SettingsUi/SettingsViewFilter에서 옮긴 판정). 카드 통째 줄("카드")이 있으면
+        /// 그 단계, 아니면 그 카드에서 씬에 실제로 있는 행 줄("카드/행" — hasRow(행 이름)가 참인 것만) 가운데 가장 잘 보이는 단계(Basic &lt; Advanced &lt; Hidden).
+        /// 그런 줄이 하나도 없으면 false(표에 행이 없는 카드 — 자비스처럼 코드 줄만 있는 카드는 카드 표지를 달지 않는다).
+        /// </summary>
+        public static bool CardLevel(string page, string card, Func<string, bool> hasRow, out SettingLevel level)
+        {
+            var whole = Find(page + "/" + card);
+            if (whole != null && whole.IsScene && whole.TargetParts.Length == 1) { level = whole.Level; return true; }
+            level = SettingLevel.Hidden;
+            bool any = false;
+            foreach (var e in SceneEntries(page))
+            {
+                var parts = e.TargetParts;
+                if (parts.Length != 2 || parts[0] != card || hasRow == null || !hasRow(parts[1])) continue;
+                if (!any || e.Level < level) level = e.Level;
+                any = true;
+            }
+            return any;
+        }
+
+        /// <summary>
+        /// 카드 표지와 따로 이 줄에도 표지를 달아야 하는가(C1 검토 후속 I2 — SettingsViewFilter에서 옮긴 판정). 행("카드/행")은 카드보다 덜 보일 때만(카드와 같으면
+        /// 그 행의 켜고 끄기는 원래 코드 몫 — 안티앨리어싱 모드별 세부·최대 프레임 줄), 자식("카드/행/자식")은 단계가 Basic이 아닐 때만. 카드 통째 줄·코드 줄·내부 칸은 false.
+        /// </summary>
+        public static bool NeedsOwnTag(SettingLevelEntry entry, SettingLevel cardLevel)
+        {
+            if (entry == null || !entry.IsScene) return false;
+            var parts = entry.TargetParts;
+            if (parts.Length < 2) return false;
+            return parts.Length == 2 ? entry.Level > cardLevel : entry.Level != SettingLevel.Basic;
+        }
+
+        /// <summary>
         /// 기본 카드 안 고급 줄의 시작 자리(스펙 2026-10-16 character-app-ui §4-3 — 런타임이 그 앞에 "고급" 소제목 줄을 끼운다). rowLevels = 카드 행의 단계
         /// (형제 순서). 고급 줄이 있고, 첫 고급 줄부터 끝까지가 모두 고급·숨김이며, 그 앞에 기본 줄이 하나 이상 있을 때 첫 고급 줄의 자리.
         /// 아니면 -1 — 고급 줄이 없거나, 카드가 통째로 고급이거나(카드가 숨으니 소제목이 필요 없다), 고급 줄이 맨 아래에 모여 있지 않다.

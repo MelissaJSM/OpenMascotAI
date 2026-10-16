@@ -32,14 +32,16 @@ namespace OpenMascotAI.GUI.Widgets
         bool _buildFailed;
 
         /// <summary>
-        /// target에 풍선을 단다(이미 있으면 그 풍선의 판·글만 바꾼다). layer = 풍선을 그릴 판(대상이 든 창의 루트 — 창 위에 그려지고 창을 벗어나지 않는다).
-        /// text는 번역된 글(부르는 쪽이 Loc.T). target·layer가 없으면 null.
+        /// target에 풍선을 단다(이미 있으면 그 풍선의 판·글만 바꾼다 — 이미 만든 풍선 카드는 새 판으로 옮긴다). layer = 풍선을 그릴 판(대상이 든 창의 루트 —
+        /// 창 위에 그려지고 창을 벗어나지 않는다). text는 번역된 글(부르는 쪽이 Loc.T). target·layer가 없으면 null.
         /// </summary>
         public static HoverHint Attach(RectTransform target, RectTransform layer, string text)
         {
             if (target == null || layer == null) return null;
             var hint = target.GetComponent<HoverHint>();
             if (hint == null) hint = target.gameObject.AddComponent<HoverHint>();
+            // 판이 바뀌면 이미 만든 풍선 카드도 새 판 아래로 — 옛 판에 남으면 자리 계산(새 판 기준)과 그리는 곳이 어긋난다(C1 검토 후속 M5)
+            if (hint._tipRt != null && hint._layer != layer) hint._tipRt.SetParent(layer, false);
             hint._target = target;
             hint._layer = layer;
             hint.SetText(text);

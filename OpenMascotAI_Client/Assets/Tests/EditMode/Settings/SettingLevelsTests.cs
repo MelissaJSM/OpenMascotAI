@@ -26,22 +26,29 @@ namespace OpenMascotAI.Settings.Tests
             return into;
         }
 
-        static void Walk(Type type, string prefix, ICollection<string> covered, List<string> into)
+        /// <summary>coveredSections가 있으면 표가 통째로 덮어 걷지 않은 섹션·섹션 목록 경로를 거기 모은다(OnlyWindows_IsCoveredAsAWhole).</summary>
+        static void Walk(Type type, string prefix, ICollection<string> covered, List<string> into, List<string> coveredSections = null)
         {
             foreach (var f in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
             {
                 if (f.IsDefined(typeof(ObsoleteAttribute), false)) continue;
                 var path = prefix + f.Name;
                 var t = f.FieldType;
-                if (covered.Contains(path)) { into.Add(path); continue; }
-                if (IsSection(t)) { Walk(t, path + ".", covered, into); continue; }
-                if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(List<>) && IsSection(t.GetGenericArguments()[0]))
-                { Walk(t.GetGenericArguments()[0], path + "[].", covered, into); continue; }
+                if (covered.Contains(path))
+                {
+                    into.Add(path);
+                    if (coveredSections != null && (IsSection(t) || IsSectionList(t))) coveredSections.Add(path);
+                    continue;
+                }
+                if (IsSection(t)) { Walk(t, path + ".", covered, into, coveredSections); continue; }
+                if (IsSectionList(t)) { Walk(t.GetGenericArguments()[0], path + "[].", covered, into, coveredSections); continue; }
                 into.Add(path);
             }
         }
 
         static bool IsSection(Type t) => t.IsClass && t != typeof(string) && t.Namespace == typeof(AppSettings).Namespace;
+
+        static bool IsSectionList(Type t) => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(List<>) && IsSection(t.GetGenericArguments()[0]);
 
         static List<string> TablePaths() => SettingLevels.All.SelectMany(e => e.Paths).ToList();
 
@@ -57,6 +64,16 @@ namespace OpenMascotAI.Settings.Tests
             var twice = table.GroupBy(p => p).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
             Assert.That(twice, Is.Empty, "한 설정 칸이 두 줄에 있다: " + string.Join(", ", twice));
             Assert.That(leaves.Count, Is.GreaterThan(120), "리플렉션이 칸을 거의 못 찾았다 — 걷기 규칙 확인");
+        }
+
+        [Test]
+        public void OnlyWindows_IsCoveredAsAWhole()
+        {
+            // 표가 섹션·섹션 목록을 통째로 덮으면(예: "graphics") 걷기가 그 아래로 들어가지 않아 새 칸의 분류 누락을 잡지 못한다 — 통째로 둘 수 있는 것은
+            // 창 배치 목록(windows)뿐이다(C1 검토 후속 M2)
+            var sections = new List<string>();
+            Walk(typeof(AppSettings), "", new HashSet<string>(TablePaths()), new List<string>(), sections);
+            Assert.That(sections, Is.SubsetOf(new[] { "windows" }), "통째로 덮은 섹션: " + string.Join(", ", sections));
         }
 
         [Test]
@@ -223,6 +240,54 @@ namespace OpenMascotAI.Settings.Tests
                     withTail++;
                 }
             Assert.That(withTail, Is.EqualTo(5), "고급 꼬리가 있는 기본 카드 — 캐릭터·반응·서버 연결·리얼톡·알림");
+        }
+
+        // ── 카드 단계·따로 다는 표지(C1 검토 후속 I2 — SettingsViewFilter에서 옮긴 판정) ──
+        [Test]
+        public void CardLevel_IsTheMostVisibleRowThatExists()
+        {
+            // 캐릭터 카드 — 기본 줄과 고급 줄(그림 품질)이 섞여 있다: 가장 잘 보이는 단계(작은 값)가 카드 단계
+            Assert.That(SettingLevels.CardLevel("Menu", "CharacterCard", _ => true, out var mixed), Is.True);
+            Assert.That(mixed, Is.EqualTo(SettingLevel.Basic));
+            // 씬에 고급 줄만 남아 있으면 고급 카드 — 없는 행은 세지 않는다
+            Assert.That(SettingLevels.CardLevel("Menu", "CharacterCard", row => row == "TextureQuality", out var onlyAdvanced), Is.True);
+            Assert.That(onlyAdvanced, Is.EqualTo(SettingLevel.Advanced));
+            // 줄이 모두 고급인 카드(프레임)
+            Assert.That(SettingLevels.CardLevel("Graphic", "FrameRateCard", _ => true, out var frame), Is.True);
+            Assert.That(frame, Is.EqualTo(SettingLevel.Advanced));
+            // 서버 연결 카드 — 고급(포트)·기본(주소·접속 코드·적용)이면 기본, 포트만 있으면 고급
+            Assert.That(SettingLevels.CardLevel("Monitoring", "ConnectionCard", _ => true, out var conn), Is.True);
+            Assert.That(conn, Is.EqualTo(SettingLevel.Basic));
+            Assert.That(SettingLevels.CardLevel("Monitoring", "ConnectionCard", row => row == "ServerPort", out var portOnly), Is.True);
+            Assert.That(portOnly, Is.EqualTo(SettingLevel.Advanced));
+        }
+
+        [Test]
+        public void CardLevel_WholeCardWins_AndCardsWithoutRowsHaveNone()
+        {
+            Assert.That(SettingLevels.CardLevel("Menu", "EmotionImageCard", _ => false, out var whole), Is.True, "카드 통째 줄은 행을 보지 않는다");
+            Assert.That(whole, Is.EqualTo(SettingLevel.Advanced));
+            Assert.That(SettingLevels.CardLevel("Menu", "CharacterCard", _ => false, out _), Is.False, "씬에 표의 행이 하나도 없다");
+            Assert.That(SettingLevels.CardLevel("Jarvis", "Card", _ => true, out _), Is.False, "코드 줄만 있는 카드(자비스) — 카드 표지 없음");
+            Assert.That(SettingLevels.CardLevel("Menu", "CharacterCard", null, out _), Is.False, "행을 볼 수 없으면 없는 것");
+        }
+
+        [Test]
+        public void NeedsOwnTag_RowsOnlyWhenLessVisibleThanTheCard_ChildrenWhenNotBasic()
+        {
+            var idleRandom = SettingLevels.Find("Menu/ReactionCard/IdleMotionRandom");        // 고급 행
+            Assert.That(SettingLevels.NeedsOwnTag(idleRandom, SettingLevel.Basic), Is.True, "기본 카드 안의 고급 행");
+            Assert.That(SettingLevels.NeedsOwnTag(idleRandom, SettingLevel.Advanced), Is.False, "카드와 같은 단계 — 행의 켜고 끄기는 원래 코드 몫");
+            var select = SettingLevels.Find("Menu/CharacterCard/CharacterSelect");           // 기본 행
+            Assert.That(SettingLevels.NeedsOwnTag(select, SettingLevel.Basic), Is.False);
+            var openFolder = SettingLevels.Find("Menu/CharacterCard/CharacterButtons2/OpenFolderButton");   // 고급 자식
+            Assert.That(SettingLevels.NeedsOwnTag(openFolder, SettingLevel.Basic), Is.True);
+            Assert.That(SettingLevels.NeedsOwnTag(openFolder, SettingLevel.Advanced), Is.True, "자식은 단계가 기본이 아니면 늘");
+            var myIp = SettingLevels.Find("Monitoring/ConnectionCard/IP/MyIPViewButton");    // 숨김 자식
+            Assert.That(SettingLevels.NeedsOwnTag(myIp, SettingLevel.Basic), Is.True);
+            Assert.That(SettingLevels.NeedsOwnTag(SettingLevels.Find("Menu/EmotionImageCard"), SettingLevel.Basic), Is.False, "카드 통째 줄은 카드 표지가 맡는다");
+            Assert.That(SettingLevels.NeedsOwnTag(SettingLevels.Find(SettingLevels.Ids.JarvisTools), SettingLevel.Basic), Is.False, "코드 줄");
+            Assert.That(SettingLevels.NeedsOwnTag(null, SettingLevel.Basic), Is.False);
         }
     }
 }
