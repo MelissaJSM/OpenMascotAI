@@ -395,7 +395,8 @@ namespace OpenMascotAI.Intro
             switch (ServerCauseModel.ActionOf(_screen.Cause, _screen.IsLocal))
             {
                 case CauseAction.OpenPanel:
-                    if (!ControlPanelFinder.Busy) StartCoroutine(OpenPanelFromIntro());
+                    // 배경 찾기(켜는 중 화면의 5초 간격) 중에 눌러도 받는다 — 열기가 그 찾기를 기다린다(C3 검토 후속 I1). 막는 것은 열기 중일 때뿐
+                    if (!ControlPanelFinder.Opening) StartCoroutine(OpenPanelFromIntro());
                     break;
                 case CauseAction.ChangeAddress:
                     Handoff(SettingsHandoff.ServerAddress);
@@ -406,13 +407,18 @@ namespace OpenMascotAI.Intro
             }
         }
 
-        /// <summary>[관리 패널 열기] — 다른 창을 띄우기 직전 최상위를 내리고(IntroTopmostRule) 창 제목 → 포트 → 브라우저로 연다. 창도 포트도 없으면 버튼 아래 안내 줄 + 켜는 방법 링크.</summary>
+        /// <summary>
+        /// [관리 패널 열기] — 다른 창을 띄우기 직전 최상위를 내리고(IntroTopmostRule) 창 제목 → 포트 → 브라우저로 연다. 창도 포트도 없으면 버튼 아래 안내 줄 + 켜는 방법 링크.
+        /// 누른 화면의 일련번호를 잡아 두고, 찾는 사이 화면이 바뀌었으면(다시 시도·자동 진행·켜는 중 끝) 최상위 내리기와 안내 줄을 건너뛴다(C3 검토 후속 M4 — 늦은 결과가
+        /// 다음 화면에 앉았다). 창·브라우저는 그대로 연다(누른 일이다).
+        /// </summary>
         private IEnumerator OpenPanelFromIntro()
         {
             PauseAutoContinue();
-            yield return ControlPanelFinder.Open(LowerTopmost, outcome =>
+            int serial = _screenSerial;
+            yield return ControlPanelFinder.Open(() => { if (serial == _screenSerial) LowerTopmost(); }, outcome =>
             {
-                if (outcome == PanelOpenOutcome.NotRunning && _screen != null)
+                if (outcome == PanelOpenOutcome.NotRunning && serial == _screenSerial && _screen != null)
                     view.ShowPanelNote(ServerCauseModel.PanelNotRunning, ServerCauseModel.LinkLabel(CauseLink.InstallServer), DocUrl(CauseLink.InstallServer));
             });
         }

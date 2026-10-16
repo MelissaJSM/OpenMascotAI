@@ -9,9 +9,11 @@
 // · 열기(Open): 창 제목(한·영)으로 관리 패널 창을 찾아 앞으로(최소화면 복원 — Native/Win32.Focus) → 없으면 찾기로 포트를 찾아 기본 브라우저로(Application.OpenURL —
 //   IL2CPP에는 Process.Start(UseShellExecute)가 없다) → 둘 다 없으면 NotRunning. 다른 창을 띄우기 직전에 부르는 쪽이 넘긴 beforeOpen으로 우리 창의 최상위를 내린다.
 // 아무것도 실행하지 않는다(관리 패널·서버를 대신 켜지 않는다 — 공통 결정 2). 읽기만 한다(GET /api/state — Origin이 없고 Host가 127.0.0.1이라 패널의 요청 방어 규칙 밖).
-// 한 번에 하나만 찾는다(Busy — 겹쳐 부르면 앞의 찾기가 끝나기를 기다렸다가 다시 찾는다). 찾는 중 표시는 시한부다(포트 하나를 묻는 동안만 늘린다) — 찾던 코루틴이
-// 오브젝트가 꺼지거나 씬이 바뀌어 중간에 버려져도(Unity는 그때 finally를 돌리지 않는다) 몇 초 뒤 저절로 풀린다. 코루틴이라 부르는 쪽 MonoBehaviour가
-// StartCoroutine으로 돌린다. 메인스레드 전용.
+// 한 번에 하나만 찾는다(Busy — 겹쳐 부르면 앞의 찾기가 끝나기를 기다렸다가 다시 찾는다). 찾는 중 표시는 시한부다(포트 하나를 묻는 동안만 늘린다 —
+// Intro/Model/TimedLease) — 찾던 코루틴이 오브젝트가 꺼지거나 씬이 바뀌어 중간에 버려져도(Unity는 그때 finally를 돌리지 않는다) 몇 초 뒤 저절로 풀린다.
+// Busy는 배경 찾기(5초 간격)를 겹쳐 띄우지 않는 데만 쓴다 — [관리 패널 열기] 버튼은 따로 둔 시한부 표시 Opening만 본다(C3 검토 후속 I1: 전에는 배경 찾기
+// 중이면 누른 것을 버렸다). 열기는 돌고 있는 찾기가 끝나기를 기다렸다가 제 찾기를 하고, 그동안 Opening을 단계마다 늘린다. 찾기 결과 로그는 앞과 다를 때만
+// 남긴다(같으면 DebugLog.Verbose — C3 검토 후속 M9). 코루틴이라 부르는 쪽 MonoBehaviour가 StartCoroutine으로 돌린다. 메인스레드 전용.
 // EN: Finds and opens the running control panel like the server launcher does: window title -> ports 3990-4009 (bind test skips free
 //     ports, GET /api/state checks the contract) -> default browser; never launches anything. Coroutines, main thread only.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -52,30 +54,50 @@ namespace OpenMascotAI.Server
     /// <summary>켜진 관리 패널 찾기·열기(스펙 §8-4) — 코루틴 둘(Locate·Open).</summary>
     public static class ControlPanelFinder
     {
-        /// <summary>찾는 중 표시를 늘릴 여유(초) — 포트 하나를 묻는 시간(ProbeTimeoutSec)에 더한다.</summary>
+        /// <summary>찾는 중·여는 중 표시를 늘릴 여유(초) — 포트 하나를 묻는 시간(ProbeTimeoutSec)에 더한다.</summary>
         const float LeaseSlackSec = 2f;
+        /// <summary>표시를 한 번 잡을 때의 길이(초) — 포트 하나를 묻는 시간 + 여유.</summary>
+        const float LeaseSec = ControlPanelState.ProbeTimeoutSec + LeaseSlackSec;
 
         static int s_start = -1, s_count;   // 이번 실행의 포트 대역(-panelports 또는 3990~4009)
         static int s_lastPort;              // 마지막으로 찾은 관리 패널 포트(0 = 없음)
-        static float s_leaseUntil;          // 찾는 중 표시가 풀리는 시각(realtimeSinceStartup) — 버려진 찾기도 이 시각이 지나면 풀린다
+        static TimedLease s_lookup;         // 찾는 중 표시(Busy) — 버려진 찾기도 때가 지나면 풀린다
+        static TimedLease s_open;           // [관리 패널 열기] 처리 중 표시(Opening) — 버려진 열기도 때가 지나면 풀린다
+        static string s_lastReport;         // 마지막으로 남긴 찾기 결과 줄 — 같은 결과는 자세한 로그로만(C3 검토 후속 M9 — 5초마다 같은 줄이 쌓였다)
 
-        /// <summary>찾는 중인가 — 한 번에 하나(시한부 표시).</summary>
-        public static bool Busy => Time.realtimeSinceStartup < s_leaseUntil;
+        /// <summary>찾는 중인가 — 배경 찾기(서버 연결 탭·켜는 중 화면의 5초 간격)를 겹쳐 띄우지 않는 데만 쓴다(시한부 표시).</summary>
+        public static bool Busy => s_lookup.IsHeld(Now);
+
+        /// <summary>
+        /// [관리 패널 열기]를 처리하는 중인가(시한부 표시) — 버튼은 이것만 보고 막는다(C3 검토 후속 I1 — 배경 찾기 중에 누른 것을 버리지 않는다; 열기는 그 찾기가
+        /// 끝나기를 기다린다). 열기를 시작할 때 잡고 끝나는 모든 길에서 놓는다.
+        /// </summary>
+        public static bool Opening => s_open.IsHeld(Now);
+
+        /// <summary>표시의 시계(초).</summary>
+        static double Now => Time.realtimeSinceStartupAsDouble;
 
         /// <summary>
         /// 관리 패널을 찾아 상태까지 읽는다(아무것도 실행하지 않는다). done은 끝까지 돌면 꼭 한 번 불린다 — 못 찾았으면 Finding NotFound·Url null.
         /// 겹쳐 부르면 앞의 찾기가 끝나기를(버려졌으면 표시가 풀리기를) 기다린 뒤 다시 찾는다.
         /// </summary>
-        public static IEnumerator Locate(Action<PanelLocateResult> done)
+        public static IEnumerator Locate(Action<PanelLocateResult> done) => LocateCore(done, forOpen: false);
+
+        /// <summary>찾기 본체 — forOpen이면(열기의 찾기) 앞의 찾기를 기다리는 동안과 포트를 물을 때마다 열기 표시(Opening)도 늘린다.</summary>
+        static IEnumerator LocateCore(Action<PanelLocateResult> done, bool forOpen)
         {
-            while (Busy) yield return null;
-            Hold();
+            while (Busy)
+            {
+                if (forOpen) HoldOpen();   // 앞의 찾기를 기다리는 동안 열기 표시가 풀리지 않게
+                yield return null;
+            }
+            Hold(forOpen);
             var result = new PanelLocateResult();
             EnsureRange();
             foreach (int port in PortOrder())
             {
                 if (IsPortFree(port)) continue;   // 아무도 쓰지 않는 포트 — 묻지 않는다
-                Hold();                            // 이 포트를 묻는 동안 표시를 늘린다
+                Hold(forOpen);                     // 이 포트를 묻는 동안 표시를 늘린다
                 bool isPanel = false;
                 var status = default(PanelStatus);
                 yield return ReadState(port, (ok, st) => { isPanel = ok; status = st; });
@@ -85,25 +107,44 @@ namespace OpenMascotAI.Server
                 result.Url = ControlPanelState.PanelUrl(port);
                 break;
             }
-            s_leaseUntil = 0f;   // 끝 — 표시를 푼다
-            Debug.Log(result.Url != null
-                ? "[ControlPanel] 찾음 " + result.Url + " — " + result.Finding
-                : "[ControlPanel] 못 찾음 — 포트 " + s_start + "~" + (s_start + s_count - 1));
+            s_lookup.Release();   // 끝 — 찾는 중 표시를 푼다(열기 표시는 열기가 푼다)
+            Report(result);
             done?.Invoke(result);
         }
 
-        /// <summary>찾는 중 표시를 지금부터 포트 하나를 묻는 시간만큼 늘린다.</summary>
-        static void Hold() => s_leaseUntil = Time.realtimeSinceStartup + ControlPanelState.ProbeTimeoutSec + LeaseSlackSec;
+        /// <summary>찾는 중 표시를(열기의 찾기면 열기 표시도) 지금부터 포트 하나를 묻는 시간만큼 늘린다.</summary>
+        static void Hold(bool forOpen)
+        {
+            s_lookup.Hold(Now, LeaseSec);
+            if (forOpen) HoldOpen();
+        }
+
+        /// <summary>열기 표시(Opening)를 지금부터 포트 하나를 묻는 시간만큼 잡는다(늘린다).</summary>
+        static void HoldOpen() => s_open.Hold(Now, LeaseSec);
+
+        /// <summary>찾기 결과 한 줄 — 앞의 결과와 다를 때만 로그에 남긴다(같으면 DebugLog.Verbose).</summary>
+        static void Report(PanelLocateResult result)
+        {
+            string line = result.Url != null
+                ? "[ControlPanel] 찾음 " + result.Url + " — " + result.Finding                    // loc-ignore — 로그 줄
+                : "[ControlPanel] 못 찾음 — 포트 " + s_start + "~" + (s_start + s_count - 1);   // loc-ignore — 로그 줄
+            if (line == s_lastReport) { DebugLog.Verbose(line); return; }
+            s_lastReport = line;
+            Debug.Log(line);
+        }
 
         /// <summary>
         /// [관리 패널 열기] — 창 제목으로 관리 패널 창을 찾아 앞으로 → 없으면 포트에서 찾아 기본 브라우저로 → 둘 다 없으면 NotRunning(부르는 쪽이 "관리 패널이 꺼져 있어요"
         /// 줄을 보인다). beforeOpen = 다른 창을 띄우기 직전에 우리 창의 최상위를 내리는 일(메인 화면 GUI/Widgets/ExternalLinks.BeforeExternalWindow, 시작 화면 IntroTopmostRule).
+        /// 시작하자마자 열기 표시(Opening)를 잡고(부르는 쪽이 StartCoroutine하는 그 프레임 — 두 번 누름을 막는다) 끝나는 모든 길에서 놓는다.
         /// </summary>
         public static IEnumerator Open(Action beforeOpen, Action<PanelOpenOutcome> done)
         {
+            HoldOpen();
             var window = FindPanelWindow();
             if (window != IntPtr.Zero)
             {
+                s_open.Release();
                 beforeOpen?.Invoke();
                 Win32.Focus(window);
                 Debug.Log("[ControlPanel] 관리 패널 창을 앞으로");
@@ -111,7 +152,8 @@ namespace OpenMascotAI.Server
                 yield break;
             }
             PanelLocateResult found = null;
-            yield return Locate(r => found = r);
+            yield return LocateCore(r => found = r, forOpen: true);   // 배경 찾기가 돌고 있으면 그것이 끝난 뒤에 찾는다
+            s_open.Release();
             if (found != null && found.Url != null)
             {
                 beforeOpen?.Invoke();

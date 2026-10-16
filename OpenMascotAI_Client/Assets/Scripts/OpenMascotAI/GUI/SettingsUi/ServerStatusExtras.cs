@@ -142,7 +142,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>[관리 패널 열기] — 창 제목 → 포트 → 브라우저(다른 창을 띄우기 직전 메인 창의 최상위를 내린다). 창도 포트도 없으면 꺼져 있음 줄을 보인다.</summary>
         void OnOpenPanel()
         {
-            if (ControlPanelFinder.Busy || !isActiveAndEnabled) return;
+            // 배경 찾기(5초 간격) 중에 눌러도 받는다 — 열기가 그 찾기를 기다린다(C3 검토 후속 I1). 막는 것은 열기 중일 때뿐
+            if (ControlPanelFinder.Opening || !isActiveAndEnabled) return;
             StartCoroutine(ControlPanelFinder.Open(ExternalLinks.BeforeExternalWindow, outcome =>
             {
                 if (_noteRow != null) _noteRow.gameObject.SetActive(outcome == PanelOpenOutcome.NotRunning);
