@@ -27,6 +27,7 @@
 import { api } from "./api.js";
 import { connect, on } from "./ws.js";
 import { confirmDialog } from "./dialog.js";
+import { restartCostText } from "./restart_cost.js";
 import * as dirty from "./dirty.js";
 import * as docs from "./docs.js";
 import * as view from "./view.js";
@@ -209,19 +210,12 @@ function restartLikely() {
   return !keys.length || keys.some((k) => !panelOnlyKeys.has(k));
 }
 
-/** 다시 시작이 끊는 것·걸리는 시간 한 줄(창 본문) — 외부 서비스로 대화하면 대화 엔진을 띄우지 않아 몇 초면 끝난다(스펙 2026-09-10 §7-1). */
-function restartCostText() {
-  return formProviderMode() === "api"
-    ? t("진행 중인 대화·음성이 끊깁니다 — 외부 서비스로 대화하면 대화 모델을 불러오지 않아 몇 초면 끝납니다.")
-    : t("진행 중인 대화·음성이 끊기고, 대화 모델을 다시 불러오는 데 수십 초가 걸립니다.");
-}
-
 /** [설정 적용]이 서버를 다시 시작하기 전의 창(보고서 F17 — 다시 시작이 필요해 보일 때만 미리 묻는다) — 끊기는 것·걸리는 시간은 지금 폼의
- *  처리 방식에 따라 다르다. */
+ *  처리 방식에 따라 다르다(공용 restart_cost.js — 다시 시작을 묻는 창은 모두 같은 줄). */
 function restartDialog() {
   return {
     title: t("설정을 저장하고 서버를 다시 시작할까요?"),
-    items: [restartCostText()],
+    items: [restartCostText(formProviderMode())],
     confirm: t("저장하고 다시 시작"),
   };
 }
@@ -454,7 +448,7 @@ async function offerRestart() {
 function offerRestartDialog() {
   return {
     title: t("서버를 지금 다시 시작할까요?"),
-    items: [t("저장한 설정 중에 서버를 다시 시작해야 반영되는 것이 있습니다."), restartCostText(),
+    items: [t("저장한 설정 중에 서버를 다시 시작해야 반영되는 것이 있습니다."), restartCostText(formProviderMode()),
             t("나중에 홈에서 [다시 시작]을 눌러도 됩니다.")],
     confirm: t("지금 다시 시작"),
     cancel: t("나중에 하기"),

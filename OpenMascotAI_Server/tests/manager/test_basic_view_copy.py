@@ -440,27 +440,61 @@ def _without_comments(src: str) -> str:
     return re.sub(r"/\*.*?\*/", "", re.sub(r"(?<!:)//[^\n]*", "", src), flags=re.S)
 
 
+_IMPORT_NAMED = re.compile(r'^import \{([^}]*)\} from "(\.{1,2}/[^"]+)";', re.M)
+
+
+def _imported_sources(path: Path, src: str) -> dict:
+    """src가 같은 웹 폴더의 다른 모듈에서 이름으로 가져온 것 → 그 모듈의 글 — 창 글 도우미를 여러 파일이 함께 쓰는 곳(restart_cost.js — 다시
+    시작을 묻는 창 셋이 같은 줄)도 창 글로 보게. 이름을 바꿔 가져온 것(as)은 원래 이름을 따로 찾아야 해서 뺀다(지금은 없다)."""
+    out = {}
+    for names, spec in _IMPORT_NAMED.findall(src):
+        other = (path.parent / spec).resolve()
+        if not other.is_file():
+            continue
+        text = other.read_text(encoding="utf-8")
+        for name in (n.strip() for n in names.split(",")):
+            if name and " as " not in name:
+                out[name] = text
+    return out
+
+
+def _loc_values(src: str, const: str) -> list:
+    """t(상수)의 원문 — 최상위 문자열 상수('const X = "…"; // loc-key') 하나, 또는 이름 붙인 문장 표(객체 상수 — 값마다 // loc-key, 가져온
+    모듈의 essentials.js ESSENTIAL_NAMES 등)의 값 모두. 다른 모듈에서 가져온 것은 export가 붙는다. 찾지 못하면 []."""
+    m = re.search(r'^(?:export )?const %s =\s*"((?:[^"\\]|\\.)*)"; // loc-key' % re.escape(const), src, re.M)
+    if m:
+        return [m.group(1)]
+    m = re.search(r'^(?:export )?const %s = \{\n(.*?)\n\};' % re.escape(const), src, re.M | re.S)
+    return re.findall(r'"((?:[^"\\]|\\.)*)",? // loc-key', m.group(1)) if m else []
+
+
 def _dialog_texts() -> tuple:
-    """((어디, 한국어 원문) 목록, 문제 목록) — 창 글 만들기 함수와 그 함수가 부르는 같은 파일 함수의 t() 원문·loc-key 상수. dialog.js 자체는
-    뺀다. 문제: 창에 넘기는 글 만들기 함수를 그 파일에서 찾지 못함(최상위 function이 아님), loc-key 정의가 없는 t(상수), 동사가 아닌 버튼."""
+    """((어디, 한국어 원문) 목록, 문제 목록) — 창 글 만들기 함수와 그 함수가 부르는 함수(같은 파일, 또는 같은 웹 폴더 모듈에서 이름으로 가져온
+    것 — 한 단계)의 t() 원문·loc-key 상수. dialog.js 자체는 뺀다. 문제: 창에 넘기는 글 만들기 함수를 그 파일에서 찾지 못함(최상위 function이
+    아님), loc-key 정의가 없는 t(상수), 동사가 아닌 버튼."""
     out, problems = [], []
     for path in sorted(WEB_JS.rglob("*.js")):
         rel = path.relative_to(WEB_JS).as_posix()
         if rel == "dialog.js":
             continue
         src = path.read_text(encoding="utf-8")
+        imported = _imported_sources(path, src)
         builders = _DIALOG_BUILDER.findall(src)
         for name in sorted(set(_DIALOG_CALL.findall(_without_comments(src))) - set(builders)):
             problems.append(f"web/{rel}: 창 글 {name}()을 찾지 못함 — 최상위 'function {name}(' 꼴로(화살표·async 함수는 문구 검사를 비켜 간다)")
         for name in builders:
             body = _js_fn(src, name)
-            helpers = sorted({f for f in _CALLED.findall(body) if f != name and _js_fn(src, f)})
-            for part in [body] + [_js_fn(src, f) for f in helpers]:
+            parts = [(src, body)]
+            for f in sorted({f for f in _CALLED.findall(body) if f != name}):
+                home = src if _js_fn(src, f) else imported.get(f, "")
+                if home and _js_fn(home, f):
+                    parts.append((home, _js_fn(home, f)))
+            for home, part in parts:
                 out += [(f"web/{rel}:{name}", ko) for ko in _T_CALL.findall(part)]
                 for const in _LOC_CONST.findall(part):
-                    m = re.search(r'^const %s = "((?:[^"\\]|\\.)*)"; // loc-key' % const, src, re.M)
-                    if m:
-                        out.append((f"web/{rel}:{name}:{const}", m.group(1)))
+                    values = _loc_values(home, const)
+                    if values:
+                        out += [(f"web/{rel}:{name}:{const}", v) for v in values]
                     else:
                         problems.append(f"web/{rel}:{name}: t({const})의 정의를 찾지 못함 — 같은 파일 최상위 'const {const} = \"…\"; // loc-key'로")
             for label in re.findall(r'\b(?:confirm|cancel): t\("((?:[^"\\]|\\.)*)"', body):
@@ -478,6 +512,9 @@ def test_dialog_texts_have_no_dev_terms():
     assert keys == ["취소"], f"dialog.js: 창이 늘 쓰는 글은 기본 [취소]뿐이다 — {keys}"
     texts, problems = _dialog_texts()
     assert len({where.split(":")[1] for where, _ in texts}) >= 30, "창 글 만들기 함수를 거의 못 찾음 — 경로·찾는 규칙 확인"
+    # 다른 모듈에서 가져온 창 글 도우미도 본다 — 다시 시작을 묻는 창 셋의 걸리는 시간 줄(restart_cost.js)
+    cost = {where.split(":")[1] for where, ko in texts if ko.startswith("진행 중인 대화·음성이 끊기고, 대화 모델을 다시 불러오는 데")}
+    assert cost == {"restartDialog", "offerRestartDialog", "loadRestartDialog"}, cost
     problems += [p for k in keys for p in _check("web/dialog.js", k)]
     for where, ko in texts:
         problems += _check(where, ko)

@@ -19,7 +19,8 @@
 //   · 확인은 패널 안 창(dialog.js — 창 글은 이 파일의 …Dialog 함수). 요청이 도는 동안(busy — 창이 열린 동안 포함) 목록을 다시 읽지 않아
 //     창이 묻는 프로필이 그사이 바뀌지 않는다 — 다른 창이 지운 프로필은 서버의 사유가 결과다. 불러온 뒤 다시 시작 창은 첫 포커스가
 //     [나중에 하기]이고(누른 버튼이 아니라 불러오기가 끝나서 뜬다), 답을 받은 뒤 상태 프레임(ws status)으로 서버를 다시 본다 — 그사이
-//     꺼졌거나 이미 다시 시작 중이거나 다시 시작이 지나갔으면 보내지 않는다(main.js offerRestart와 같다).
+//     꺼졌거나 이미 다시 시작 중이거나 다시 시작이 지나갔으면 보내지 않는다(main.js offerRestart와 같다). 끊기는 것·걸리는 시간 줄은
+//     main.js의 다시 시작 창과 같은 공용 줄(restart_cost.js — 상태 프레임의 저장된 처리 방식으로).
 // 부르는 곳: tabs/character.js(cardHtml을 탭 맨 아래에 넣고 init을 부른다).
 // EN: Saved character profiles card at the bottom of the Character tab — list with "in use" marks (voice and character-style
 //     columns named as in the glossary, user data marked data-user-text, re-read when the tab is shown and redrawn only when it
@@ -35,6 +36,7 @@ import * as dirty from "../../dirty.js";
 import { loraFileName, loraLabel } from "../../lora_names.js";
 import { notify } from "../../notice.js";
 import { reloadPage } from "../../reload.js";
+import { restartCostText } from "../../restart_cost.js";
 import { rememberFocus, restoreFocus } from "../../row_focus.js";
 import { on } from "../../ws.js";
 import { appendLog } from "../logs.js";
@@ -57,7 +59,8 @@ const EMOTION_NAMES = {
 let busy = false;            // 요청 하나가 도는 중 — 더블클릭·연타로 같은 요청이 겹치지 않게
 let listSeq = 0;             // 목록 요청 번호 — 늦게 온 앞 응답이 새 목록을 덮지 않게
 let listSig = null;          // 마지막으로 그린 목록의 서명 — 같으면 다시 그리지 않는다(포커스·화면 낭독 위치를 지킨다)
-let svc = null;              // 마지막 상태 프레임의 서버(running·overall — ws status) — 불러온 뒤 다시 시작 창이 열린 동안 바뀌었는지 본다(모르면 null)
+let svc = null;              // 마지막 상태 프레임의 서버(running·overall·mode — ws status) — 불러온 뒤 다시 시작 창이 열린 동안 바뀌었는지 보고,
+                             // 창의 걸리는 시간 줄은 저장된 처리 방식(mode)으로 고른다(모르면 null)
 let restartSeen = false;     // 불러온 뒤 다시 시작 창을 연 뒤 서버가 다시 시작하기 시작했는가 — 창을 열 때 끄고 상태 프레임이 켠다(serviceOf)
 
 /** 기록·진단 탭 System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). */
@@ -119,10 +122,11 @@ export function init() {
   refresh();
 }
 
-/** 상태 프레임 → 서버 {running, overall}. 다시 시작이 새로 시작됐으면(앞 프레임은 다시 시작 중이 아니었다) restartSeen을 켠다 — 불러온 뒤
- *  다시 시작 창이 열린 동안 다시 시작이 지나갔는지 본다(loadProfile — 이미 끝나 다시 켜졌어도 또 보내면 한 번 더 끊긴다). */
+/** 상태 프레임 → 서버 {running, overall, mode}(mode = 저장된 처리 방식 "api"·"local" — main.js savedMode와 같은 값). 다시 시작이 새로
+ *  시작됐으면(앞 프레임은 다시 시작 중이 아니었다) restartSeen을 켠다 — 불러온 뒤 다시 시작 창이 열린 동안 다시 시작이 지나갔는지 본다
+ *  (loadProfile — 이미 끝나 다시 켜졌어도 또 보내면 한 번 더 끊긴다). */
 function serviceOf(s, prev) {
-  const next = { running: Boolean(s.running), overall: s.overall || "stopped" };
+  const next = { running: Boolean(s.running), overall: s.overall || "stopped", mode: s.provider_mode === "api" ? "api" : "local" };
   if (next.overall === "restarting" && (!prev || prev.overall !== "restarting")) restartSeen = true;
   return next;
 }
@@ -290,12 +294,12 @@ async function saveProfile() {
 }
 
 /** [프로필로 저장] 창(프로필 몫에 적용하지 않은 변경이 있을 때) — 저장되는 것은 지금 적용된 설정이고 고친 내용은 들어가지 않는다는 것,
- *  넣는 길([취소] 뒤 [설정 적용]). */
+ *  넣는 길([취소] 뒤 [설정 적용], 그다음 [프로필로 저장]을 다시). */
 function saveAppliedDialog() {
   return {
     title: t("지금 적용된 설정으로 저장할까요?"),
     items: [t("캐릭터 탭이나 캐릭터 목소리에 적용하지 않은 변경이 있습니다 — 프로필에는 지금 적용된 설정이 저장되고, 고친 내용은 들어가지 않습니다."),
-            t("고친 내용까지 넣으려면 [취소]를 누르고 먼저 [설정 적용]을 누르세요.")],
+            t("고친 내용까지 넣으려면 [취소]를 누르고 [설정 적용]을 누른 뒤 [프로필로 저장]을 다시 누르세요.")],
     confirm: t("적용된 설정으로 저장"),
   };
 }
@@ -324,12 +328,13 @@ function loadDialog(name) {
   };
 }
 
-/** 불러온 뒤 다시 시작 창(실행 중이고 다시 시작이 필요할 때) — main.js 저장 뒤 다시 시작 창과 같은 제목·버튼. 누른 버튼이 아니라 불러오기가
- *  끝나서 뜨는 창이라 첫 포커스는 [나중에 하기](focusCancel — 빨강은 아니다, main.js와 같다). */
+/** 불러온 뒤 다시 시작 창(실행 중이고 다시 시작이 필요할 때) — main.js 저장 뒤 다시 시작 창과 같은 제목·버튼, 끊기는 것·걸리는 시간도 같은
+ *  공용 줄(restart_cost.js — 프로필은 처리 방식을 바꾸지 않으므로 상태 프레임의 저장된 처리 방식, 모르면 이 컴퓨터). 누른 버튼이 아니라
+ *  불러오기가 끝나서 뜨는 창이라 첫 포커스는 [나중에 하기](focusCancel — 빨강은 아니다, main.js와 같다). */
 function loadRestartDialog() {
   return {
     title: t("서버를 지금 다시 시작할까요?"),
-    items: [t("프로필을 불러왔습니다 — 서버를 다시 시작해야 대화에 반영됩니다."), t("진행 중인 대화·음성이 끊깁니다."),
+    items: [t("프로필을 불러왔습니다 — 서버를 다시 시작해야 대화에 반영됩니다."), restartCostText(svc ? svc.mode : "local"),
             t("나중에 홈에서 [다시 시작]을 눌러도 됩니다.")],
     confirm: t("지금 다시 시작"),
     cancel: t("나중에 하기"),

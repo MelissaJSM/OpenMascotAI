@@ -26,15 +26,18 @@
 //     상태별 할 일)와 감싼 칸을 다시 그린다(mergeState — state·running·blocked, loraSelected). 분할 방식은 llm.js가 알려 준다(setSplitMode) —
 //     레이어 분할은 합친 모델을 쓰지 않으므로 낡거나 손상된 합친 모델에도 다시 만들라고 하지 않고 [합친 모델 삭제]로 지우는 길만 보인다.
 //     [합친 모델 삭제]는 패널 안 창(dialog.js)으로 먼저 묻는다 — 수 GB 파일이고 다시 만드는 데 10분 안팎이다(스펙 2026-10-13 control-panel-ui
-//     §5-3). 포커스를 든 버튼이 숨으면 보이는 짝 버튼(없으면 카드 제목)으로 옮긴다.
+//     §5-3). 포커스를 든 버튼이 숨으면 보이는 짝 버튼(없으면 카드 제목)으로 옮긴다. 요청 중인 [합친 모델 만들기]·[합친 모델 삭제]·
+//     [모델 폴더 열기]는 disabled가 아니라 바쁨(공용 busy.js — 포커스가 남아 숨을 때 짝 버튼으로 옮길 수 있다, 바쁜 동안의 누름은 무시).
 // EN: Model/LoRA dropdowns and the MTP ("fast generation") radio for the chat-model tab — loads GET /api/models/llm, defers
 //     applyConfig until the list arrives, and falls back to the last saved selection in collect(). Also owns the "merged
 //     model" line (status/start/cancel/delete of /api/llm/lora-merge, ws "lora_merge" progress) that llm.js places in the
 //     advanced graphics-card card (with layer split a stale/broken merged file only offers deleting it). Repeated
-//     character-style names in one list get the file name in brackets. llm.js calls html/mtpHtml/mergeHtml/wire/refresh/
+//     character-style names in one list get the file name in brackets. Buttons with a request in flight are marked busy
+//     (busy.js), never disabled, so keyboard focus survives. llm.js calls html/mtpHtml/mergeHtml/wire/refresh/
 //     applySelection/collect/markSaved/mergeState/loraSelected/setSplitMode.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
+import { isBusy, setBusy } from "../../busy.js";
 import { confirmDialog } from "../../dialog.js";
 import { on } from "../../ws.js";
 import { appendLog } from "../logs.js";
@@ -285,12 +288,14 @@ function renderMerge(data, job) {
   setMergeInfo({ state: running ? "running" : state, running, blocked });
 }
 
-/** [합친 모델 만들기] — POST /api/llm/lora-merge/start. 거부(400·409)는 사유를 로그·알림으로. */
+/** [합친 모델 만들기] — POST /api/llm/lora-merge/start. 거부(400·409)는 사유를 로그·알림으로. 요청하는 동안 버튼은 disabled가 아니라
+ *  바쁨(busy.js) — 누른 키보드 사용자의 포커스가 남아, 합치기가 시작돼 버튼이 숨을 때 renderMerge가 보이는 짝 버튼([취소])으로 옮긴다
+ *  (disabled면 포커스가 다음 프레임에 body로 떨어져 옮길 것이 없다). 바쁜 동안의 누름(Enter·Space 포함)은 무시한다. */
 async function startMerge() {
   const q = mergeQuery();
-  if (!q) return;
   const btn = document.getElementById("llm-lora-merge-start");
-  btn.disabled = true;
+  if (!q || isBusy(btn)) return;
+  setBusy(btn, true);
   try {
     const res = await api.post("/api/llm/lora-merge/start", q);
     // 파일명만 — 슬래시 정규식은 정적 문법 가드(줄 주석 제거)가 오해하므로 split으로 자른다(normPath와 같은 이유)
@@ -299,7 +304,7 @@ async function startMerge() {
   } catch (err) {
     log(t("[LoRA 합치기] 시작 실패: {0}", tErr(err)), "log-error");
   } finally {
-    btn.disabled = false;
+    setBusy(btn, false);
   }
   refreshMergeStatus();
 }
@@ -314,28 +319,41 @@ async function cancelMerge() {
   }
 }
 
-/** [합친 모델 삭제] — 창으로 물은 뒤(스펙 §5-3 — 수 GB, 다시 만드는 데 10분 안팎) POST /api/llm/lora-merge/delete, 그 뒤 상태 재조회. */
+/** [합친 모델 삭제] — 창으로 물은 뒤(스펙 §5-3 — 수 GB, 다시 만드는 데 10분 안팎) POST /api/llm/lora-merge/delete, 그 뒤 상태 재조회. 묻는 창과
+ *  지우는 요청이 도는 동안 버튼은 바쁨(busy.js) — 그동안의 누름(두 번 누르기·Enter)은 무시한다(창이 둘 뜨고 지우기가 두 번 가지 않게). 서버가
+ *  그 파일을 열어 두어 지우지 못하면(텐서 병렬로 켠 서버) 409의 쉬운 사유와 할 일([중지])이 알림에 보인다(원문은 서버 tech). */
 async function deleteMerged() {
   const q = mergeQuery();
-  if (!q) return;
   const del = document.getElementById("llm-lora-merge-delete");
-  if (!(await confirmDialog(deleteMergedDialog()))) return;
-  // 창이 열린 동안 합치기가 시작됐거나(ws lora_merge — [합친 모델 삭제]가 숨는다) 고른 모델·말투가 바뀌었으면 지우지 않는다
-  if (del.hidden || JSON.stringify(mergeQuery()) !== JSON.stringify(q)) {
-    log(t("묻는 사이 합친 모델 상태가 바뀌어 지우지 않았습니다 — 줄을 확인한 뒤 다시 누르세요"), "log-warning");
-    return;
-  }
+  if (!q || isBusy(del)) return;
+  setBusy(del, true);
   try {
-    const res = await api.post("/api/llm/lora-merge/delete", q);
-    log(t("[LoRA 합치기] {0}", tMsg(res, "message")));
-  } catch (err) {
-    log(t("[LoRA 합치기] 삭제 실패: {0}", tErr(err)), "log-error");
+    if (!(await confirmDialog(deleteMergedDialog()))) return;
+    // 창이 열린 동안 합치기가 시작됐으면(다른 창 — ws lora_merge: [합친 모델 삭제]가 숨고 [취소]가 보인다) 지우지 않는다. 고른 대화 모델이나
+    // 캐릭터 말투(LoRA)가 바뀌었으면 물은 파일이 아니라 지우지 않는다. 그사이 다른 창이 지웠으면 서버가 "지울 파일이 없습니다"로 답한다
+    if (mergeInfo && mergeInfo.running) {
+      log(t("묻는 사이 합치기가 시작돼 지우지 않았습니다 — 끝난 뒤나 [취소]를 누른 뒤 [합친 모델 삭제]를 다시 누르세요"), "log-warning");
+      return;
+    }
+    if (JSON.stringify(mergeQuery()) !== JSON.stringify(q)) {
+      log(t("묻는 사이 고른 대화 모델이나 캐릭터 말투(LoRA)가 바뀌어 지우지 않았습니다 — 지우려면 다시 고른 뒤 [합친 모델 삭제]를 누르세요"), "log-warning");
+      return;
+    }
+    try {
+      const res = await api.post("/api/llm/lora-merge/delete", q);
+      log(t("[LoRA 합치기] {0}", tMsg(res, "message")));
+    } catch (err) {
+      log(t("[LoRA 합치기] 삭제 실패: {0}", tErr(err)), "log-error");
+    }
+  } finally {
+    setBusy(del, false);
   }
   refreshMergeStatus();
 }
 
 /** [합친 모델 삭제] 창 — 지워지는 것(지금 고른 대화 모델과 캐릭터 말투(LoRA)로 만든 합친 모델 파일 — 크기를 알면 크기도), 남는 것(원래 두 파일),
- *  되돌릴 수 없고 다시 만드는 데 걸리는 시간(27B 기준 10분 안팎 — 줄 풍선 MERGE_TITLE과 같은 기준). */
+ *  되돌릴 수 없고 다시 만드는 데 걸리는 시간(27B 기준 10분 안팎 — 줄 풍선 MERGE_TITLE과 같은 기준). 창이 열린 동안 합치기가 시작돼
+ *  [합친 모델 삭제]가 숨었으면 닫은 뒤 포커스는 보이는 [취소](fallback — 없으면 카드 제목, dialog.js). */
 function deleteMergedDialog() {
   const size = mergeData && mergeData.state === "ok" && mergeData.size_text ? String(mergeData.size_text) : "";
   return {
@@ -346,6 +364,7 @@ function deleteMergedDialog() {
             t("되돌릴 수 없습니다 — 다시 쓰려면 [합친 모델 만들기]로 다시 만들어야 하고, 27B 모델 기준 10분 안팎 걸립니다.")],
     confirm: t("삭제"),
     danger: true,
+    fallback: document.getElementById("llm-lora-merge-cancel"),
   };
 }
 
@@ -367,17 +386,19 @@ function onMergeEvent(p) {
 
 // ── 폴더 열기 ────────────────────────────────────────────────────────────────
 // 고른 모델의 폴더(고른 것이 없으면 모델 폴더들이 있는 Models/LLM)를 서버가 탐색기로 연다 — 관리 UI와 서버는 같은 PC.
-/** [모델 폴더 열기] — POST /api/models/open-folder로 고른 모델의 폴더(없으면 모델 폴더들이 있는 Models/LLM)를 탐색기로 연다. */
+/** [모델 폴더 열기] — POST /api/models/open-folder로 고른 모델의 폴더(없으면 모델 폴더들이 있는 Models/LLM)를 탐색기로 연다. 요청하는 동안
+ *  버튼은 disabled가 아니라 바쁨(busy.js — 누른 키보드 사용자의 포커스가 body로 떨어지지 않는다), 그동안의 누름은 무시한다. */
 async function openFolder() {
   const btn = document.getElementById("llm-model-open");
-  btn.disabled = true;
+  if (isBusy(btn)) return;
+  setBusy(btn, true);
   try {
     const res = await api.post("/api/models/open-folder", { folder: currentFolder() });
     log(t("[모델 폴더] 열기: {0}", res.folder ?? ""));
   } catch (err) {
     log(t("[모델 폴더] 열기 실패: {0}", tErr(err)), "log-error");
   } finally {
-    btn.disabled = false;
+    setBusy(btn, false);
   }
 }
 

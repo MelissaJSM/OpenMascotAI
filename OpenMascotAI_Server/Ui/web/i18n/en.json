@@ -1656,6 +1656,11 @@
       "ctx": ""
     },
     {
+      "ko": "같은 키를 쓰는 {0}에서도 키가 지워집니다.",
+      "en": "The key is also removed from {0}, which uses the same key.",
+      "ctx": ""
+    },
+    {
       "ko": "개",
       "en": "copies",
       "ctx": ""
@@ -1796,8 +1801,8 @@
       "ctx": ""
     },
     {
-      "ko": "고친 내용까지 넣으려면 [취소]를 누르고 먼저 [설정 적용]을 누르세요.",
-      "en": "To include your edits, click [Cancel] and click [Apply settings] first.",
+      "ko": "고친 내용까지 넣으려면 [취소]를 누르고 [설정 적용]을 누른 뒤 [프로필로 저장]을 다시 누르세요.",
+      "en": "To include your edits, click [Cancel], click [Apply settings], then click [Save as profile] again.",
       "ctx": ""
     },
     {
@@ -3626,6 +3631,16 @@
       "ctx": ""
     },
     {
+      "ko": "묻는 사이 고른 대화 모델이나 캐릭터 말투(LoRA)가 바뀌어 지우지 않았습니다 — 지우려면 다시 고른 뒤 [합친 모델 삭제]를 누르세요",
+      "en": "The chosen chat model or character style (LoRA) changed while the question was open, so nothing was deleted - to delete it, choose them again and click [Delete merged model]",
+      "ctx": ""
+    },
+    {
+      "ko": "묻는 사이 대화 처리가 외부 서비스로 바뀌어 만들지 않았습니다 — 외부 서비스로 만들면 쓴 만큼 요금이 나갑니다. 그래도 만들려면 [컨셉 만들기]를 다시 누르세요",
+      "en": "Chats switched to the external service while the question was open, so nothing was created - the external service bills for what it uses. To create it anyway, click [Create concept] again",
+      "ctx": ""
+    },
+    {
       "ko": "묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — [외부 서비스 (API)]를 한 번 더 눌러 주세요",
       "en": "The server state changed while the question was open, so nothing was switched - click [External service (API)] once more",
       "ctx": ""
@@ -3676,8 +3691,8 @@
       "ctx": ""
     },
     {
-      "ko": "묻는 사이 합친 모델 상태가 바뀌어 지우지 않았습니다 — 줄을 확인한 뒤 다시 누르세요",
-      "en": "The merged model changed while the question was open, so nothing was deleted - check its line and click again",
+      "ko": "묻는 사이 합치기가 시작돼 지우지 않았습니다 — 끝난 뒤나 [취소]를 누른 뒤 [합친 모델 삭제]를 다시 누르세요",
+      "en": "A merge started while the question was open, so nothing was deleted - click [Delete merged model] again once it finishes or after you click [Cancel]",
       "ctx": ""
     },
     {
@@ -4701,6 +4716,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버가 합친 모델을 쓰고 있어 지우지 못했습니다 — 홈에서 [중지]를 누른 뒤 다시 지우세요",
+      "en": "The server is using the merged model, so it could not be deleted - click [Stop] on Home, then delete it again",
+      "ctx": ""
+    },
+    {
       "ko": "서버를 다시 시작하면 반영됩니다",
       "en": "Takes effect when the server restarts",
       "ctx": ""
@@ -5621,11 +5641,6 @@
       "ctx": ""
     },
     {
-      "ko": "외부 서비스로 대화하는 중이면 키를 다시 넣을 때까지 대화할 수 없습니다.",
-      "en": "If you chat through the external service, chatting stops until you enter a key again.",
-      "ctx": ""
-    },
-    {
       "ko": "외부 서비스로 만듭니다 — 만들 때마다 쓴 만큼 요금이 나갑니다",
       "en": "Creates it with the external service - each run is billed for what it uses",
       "ctx": ""
@@ -5856,6 +5871,11 @@
       "ctx": ""
     },
     {
+      "ko": "이 서비스로 대화하는 중이면 키를 다시 넣을 때까지 대화할 수 없습니다.",
+      "en": "If you chat through this service, chatting stops until you enter a key again.",
+      "ctx": ""
+    },
+    {
       "ko": "이 안내를 닫습니다 — 홈 맨 아래 '처음 설정 다시 보기'로 다시 열 수 있습니다",
       "en": "Closes this guide - reopen it with 'Show first-time setup again' at the bottom of Home",
       "ctx": ""
@@ -5938,6 +5958,11 @@
     {
       "ko": "이 코드는 지금만 볼 수 있습니다 — 복사해서 다른 기기의 캐릭터 앱 설정 창 '{0}' 탭에 넣으세요. 닫으면 끝 네 글자만 남습니다.",
       "en": "You can see this code only now - copy it into the '{0}' tab of the character app settings on the other device. Once closed, only the last four characters remain.",
+      "ctx": ""
+    },
+    {
+      "ko": "이 키를 쓰는 서비스로 대화하는 중이면 키를 다시 넣을 때까지 대화할 수 없습니다.",
+      "en": "If you chat through a service that uses this key, chatting stops until you enter a key again.",
       "ctx": ""
     },
     {
@@ -6877,7 +6902,7 @@
     },
     {
       "ko": "지워지는 것: 지금 고른 대화 모델과 캐릭터 말투(LoRA)로 만든 합친 모델 파일({0})",
-      "en": "Deleted: the merged model file built from the chosen chat model and character style (LoRA) ({0})",
+      "en": "Deleted: the merged model file ({0}) built from the chosen chat model and character style (LoRA)",
       "ctx": ""
     },
     {
@@ -7058,11 +7083,6 @@
     {
       "ko": "진행 중인 대화·음성이 끊깁니다 — 외부 서비스로 대화하면 대화 모델을 불러오지 않아 몇 초면 끝납니다.",
       "en": "Conversations and speech in progress are cut off - with an external service there is no chat model to load, so it takes only a few seconds.",
-      "ctx": ""
-    },
-    {
-      "ko": "진행 중인 대화·음성이 끊깁니다.",
-      "en": "Conversations and speech in progress are cut off.",
       "ctx": ""
     },
     {
@@ -8068,6 +8088,11 @@
     {
       "ko": "합친 모델 파일을 읽을 수 없습니다 — 지우고 다시 만드세요",
       "en": "The merged model file cannot be read — delete it and rebuild",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델 파일을 지우지 못했습니다 — 그 파일을 연 프로그램이 있으면 닫은 뒤 다시 지우세요",
+      "en": "The merged model file could not be deleted - if a program has it open, close that program and delete it again",
       "ctx": ""
     },
     {

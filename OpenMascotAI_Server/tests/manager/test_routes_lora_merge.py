@@ -1,4 +1,6 @@
-"""/api/llm/lora-merge/* (스펙 2026-10-10 lora-merge §4) — 상태·시작(실제 작은 GGUF 병합)·409·400·삭제."""
+"""/api/llm/lora-merge/* (스펙 2026-10-10 lora-merge §4) — 상태·시작(실제 작은 GGUF 병합)·409·400·삭제(열린 파일은 409 — 쉬운 사유·원문 tech)."""
+import os
+
 import numpy as np
 import pytest
 
@@ -112,6 +114,42 @@ def test_start_409_while_running_and_delete_409_for_same_file(tmp_path, monkeypa
     finally:
         svc.running = False
     assert c.post("/api/llm/lora-merge/cancel").json() == {"ok": True}
+
+
+def test_delete_409_with_plain_reason_when_the_merged_file_is_held_open(tmp_path, monkeypatch):
+    """텐서 병렬로 켠 서버가 합친 모델을 열어 두면 Windows는 그 파일을 지우지 못한다(PermissionError — fs_retry가 다시 시도한 뒤). 500(웹에는
+    "POST … → 500")이 아니라 409 — 쉬운 사유와 할 일만 detail·detail_i18n에(홈 [중지] 뒤 다시), 원문은 tech·tech_i18n(웹 '▸ 자세히'). 대화
+    모델이 떠 있지 않으면 다른 프로그램이 연 파일 안내(같은 꼴, code만 다르다). 파일은 그대로 남는다."""
+    from types import SimpleNamespace
+    from Core.runtime import fs_retry
+    c = make_client(tmp_path, monkeypatch)
+    folder, base, lora = _model_folder(tmp_path)
+    q = _q(folder, base, lora)
+    merged = lora_merge.merged_path(str(base), str(lora))
+    os.makedirs(os.path.dirname(merged), exist_ok=True)
+    with open(merged, "wb") as f:
+        f.write(b"GGUF")
+
+    def held_open(path):
+        raise PermissionError(13, "The process cannot access the file because it is being used by another process", path)
+
+    monkeypatch.setattr(fs_retry, "remove", held_open)
+    llm = c.app.state.supervisor.procs["llm"]
+    monkeypatch.setattr(llm, "proc", SimpleNamespace(returncode=None))     # 대화 모델(llama-server)이 떠 있다
+    r = c.post("/api/llm/lora-merge/delete", json=q)
+    assert r.status_code == 409
+    js = r.json()
+    assert js["code"] == "in_use"
+    assert js["detail"] == "서버가 합친 모델을 쓰고 있어 지우지 못했습니다 — 홈에서 [중지]를 누른 뒤 다시 지우세요"
+    assert [m["tpl"] for m in js["detail_i18n"]] == [js["detail"]]
+    assert js["tech"].startswith("PermissionError: ") and js["tech_i18n"]["tpl"] == "{0}: {1}"
+    assert "PermissionError" not in js["detail"] and "Errno" not in js["detail"], "원문은 tech에만"
+    assert os.path.isfile(merged)
+
+    monkeypatch.setattr(llm, "proc", None)                                  # 대화 모델이 꺼져 있다 — 다른 프로그램이 연 파일
+    js = c.post("/api/llm/lora-merge/delete", json=q).json()
+    assert js["code"] == "delete_failed" and js["tech"].startswith("PermissionError: ")
+    assert js["detail"] == "합친 모델 파일을 지우지 못했습니다 — 그 파일을 연 프로그램이 있으면 닫은 뒤 다시 지우세요"
 
 
 def test_start_404_when_files_missing(tmp_path, monkeypatch):

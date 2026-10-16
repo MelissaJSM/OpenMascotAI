@@ -18,7 +18,8 @@
 //     데이터(data-user-text — 기본 화면 글 검사에서 뺀다)
 //   · 누른 버튼의 요청은 busy 플래그로 한 번에 하나, 누른 버튼은 바쁨 표시(js/busy.js — disabled가 아니라 포커스가 남는다). 배경 다시
 //     읽기(탭 열기·데이터 탭의 초기화)는 busy를 잡지 않는다 — 그 사이 누른 [저장]·[삭제]가 아무 표시 없이 버려지지 않게. 표를 다시 그려도
-//     포커스는 그 자리 행의 버튼으로(js/row_focus.js). 목록 내용이 같으면 다시 그리지 않는다(서명). 조회는 요청 번호로 늦게 온 응답을 버린다
+//     포커스는 그 자리 행의 버튼으로(js/row_focus.js) — 창이 열린 동안 다시 그렸으면 바쁨 표시도 지금 그 행의 버튼으로 옮긴다(moveBusy).
+//     목록 내용이 같으면 다시 그리지 않는다(서명). 조회는 요청 번호로 늦게 온 응답을 버린다
 //   · 고치는 중(editingId)에는 새로고침·다른 행 수정·삭제·대화 동작·초기화를 막는다 — 입력 중인 내용이 다시 그리기로 날아가지 않게
 //   · 메모는 저장 안 한 변경(noteLoaded와 다름)이 있으면 서버 값으로 덮어쓰지 않는다
 //   · 편집은 메인 서버 재시작 없이 다음 턴부터 반영된다(메인 서버가 매 턴 DB를 읽는다)
@@ -63,6 +64,7 @@ const TITLE_MAX = 40;    // 대화 이름 상한 — 서버 session_service.TITL
 let facts = [];          // GET /api/memory/facts 응답의 facts
 let editingId = null;    // 고치는 중인 기억 id (없으면 null)
 let busy = false;        // 요청 진행 중 — 재진입(더블클릭·Enter 반복) 차단
+let busyButton = null;   // withBusy가 바쁨을 단 버튼 — 창이 열린 동안 표를 다시 그렸으면 moveBusy가 지금 행의 버튼으로 옮긴다
 let noteMax = 2000;      // 사용자 메모 최대 글자 수 — GET /api/memory/note의 max_chars로 갱신
 let noteLoaded = "";     // 마지막으로 서버에서 읽어 textarea에 넣은 값 — 타이핑 중(저장 안 함) 판정 기준
 let sessions = [];        // GET /api/sessions 응답의 sessions(updated_at 내림차순)
@@ -135,17 +137,39 @@ function categoryOptions(selected) {
   return CATEGORIES.map(([v, l]) => `<option value="${v}"${v === pick ? " selected" : ""}>${t(l)}</option>`).join("");
 }
 
-/** 요청 1건을 busy 플래그로 한 번에 하나만 — 진행 중이면 무시, 누른 버튼은 끝날 때까지 바쁨 표시(포커스 유지 — js/busy.js). button이 없어도 된다. */
+/** 요청 1건을 busy 플래그로 한 번에 하나만 — 진행 중이면 무시, 누른 버튼은 끝날 때까지 바쁨 표시(포커스 유지 — js/busy.js). button이 없어도 된다.
+ *  바쁨을 단 버튼은 busyButton에 두고 끝날 때 그 버튼을 푼다 — 창이 열린 동안 표를 다시 그렸으면 moveBusy가 지금 행의 버튼으로 옮겨 둔다. */
 async function withBusy(button, fn) {
   if (busy) return;
   busy = true;
+  busyButton = button;
   setBusy(button, true);
   try {
     await fn();
   } finally {
     busy = false;
-    setBusy(button, false);
+    setBusy(busyButton, false);
+    busyButton = null;
   }
+}
+
+/** 표(gridId)에서 행 키가 row인 행의 동작(act) 버튼 — 없으면 null. 행 키는 선택자에 넣지 않고 비교만 한다(js/row_focus.js와 같은 규칙). */
+function rowButton(gridId, row, act) {
+  const grid = document.getElementById(gridId);
+  const tr = grid ? Array.from(grid.querySelectorAll("tr[data-row]")).find((x) => x.dataset.row === String(row)) : null;
+  return tr ? tr.querySelector(`button[data-act="${act}"]`) : null;
+}
+
+/** 창이 열린 동안 배경 다시 읽기(busy를 잡지 않는다)가 표를 다시 그렸으면 바쁨을 단 버튼(창을 연 버튼)은 문서에서 떨어져 있다 — 바쁨을 지금
+ *  그 행의 같은 동작 버튼으로 옮긴다. 요청하는 동안 보이는 버튼이 바쁨으로 보이고 화면 낭독기에 지금 쓸 수 없는 버튼으로 읽힌다(창은 포커스도
+ *  같은 행·같은 동작으로 돌려준다 — dialog.js). 버튼이 그대로 문서에 있거나 그 행이 없으면 아무것도 안 한다. */
+function moveBusy(gridId, row, act) {
+  if (!busyButton || busyButton.isConnected) return;
+  const live = rowButton(gridId, row, act);
+  if (!live) return;
+  setBusy(busyButton, false);
+  busyButton = live;
+  setBusy(live, true);
 }
 
 /** 고치는 기억이 있으면 그 카드의 결과 줄에 알리고 참 — 다른 동작을 막는다(입력 중인 글이 다시 그리기로 날아가지 않게). */
@@ -577,6 +601,7 @@ async function onRenameSession(s, button) {
   const cleaned = next.trim();
   if (!cleaned || cleaned === raw) return;   // 빈 값·바뀐 게 없으면 헛 요청·헛 알림 없이 끝
   return withBusy(button, async () => {
+    moveBusy("mem-session-grid", s.id, "rename");   // 창이 열린 동안 표를 다시 그렸으면 바쁨은 지금 그 행의 [이름 바꾸기]에
     try {
       const out = await api.put(`/api/sessions/${s.id}`, { title: cleaned });
       if (!out.ok) {
@@ -602,6 +627,7 @@ function onDeleteSession(s, button) {
       say("session", t("그 대화는 이미 목록에 없습니다 — 지우지 않았습니다"), "log-warning");
       return;
     }
+    moveBusy("mem-session-grid", s.id, "delete");    // 표를 다시 그렸으면 바쁨은 지금 그 행의 [삭제]에
     try {
       const out = await api.del(`/api/sessions/${s.id}`);
       if (!out.ok) {
@@ -786,6 +812,7 @@ function onDelete(f, button) {
       say("list", t("그 기억은 이미 목록에 없습니다 — 지우지 않았습니다"), "log-warning");
       return;
     }
+    moveBusy("mem-grid", f.id, "delete");    // 표를 다시 그렸으면 바쁨은 지금 그 행의 [삭제]에
     try {
       const out = await api.del(`/api/memory/facts/${f.id}`);
       if (!out.ok) {

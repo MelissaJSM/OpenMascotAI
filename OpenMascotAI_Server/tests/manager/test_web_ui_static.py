@@ -965,7 +965,10 @@ def test_failed_tab_is_left_out_of_saving():
     # LLM 탭이 빠지면 그 탭 함수(폼 DOM 접근)를 부르지 않는다 — 폼 모드는 저장된 모드로 대신한다
     assert "failedTabs.has(\"llm\") ? savedMode : llm.providerMode()" in _fn_body(main, "function formProviderMode()")
     assert "llm.providerMode()" not in _fn_body(main, "function restartDialog()")
-    assert "llm.providerMode()" not in _fn_body(main, "function restartCostText()")
+    # 걸리는 시간 줄은 공용 restart_cost.js(6단계 Task 3·4 검토) — main.js는 폼 처리 방식을 formProviderMode()로 넘긴다(탭 함수를 직접 부르지 않는다)
+    for fn in ("function restartDialog()", "function offerRestartDialog()"):
+        assert "restartCostText(formProviderMode())" in _fn_body(main, fn), fn
+    assert "function restartCostText(" not in main and "llm." not in _read("restart_cost.js")
     assert "llm.providerMode()" not in _fn_body(main, "async function applyConfig(")
     mode = main[main.index('window.addEventListener("oma:set-provider-mode"'):]
     mode = mode[:mode.index("\n});")]
@@ -3705,10 +3708,12 @@ def test_busy_buttons_share_one_helper_and_keep_focus():
         assert needle in set_busy, f"setBusy: {needle} 누락"
     assert ".disabled" not in busy and 'setAttribute("disabled"' not in busy, "바쁨은 disabled가 아니다"
     assert 'return Boolean(btn) && btn.classList.contains("is-busy");' in _fn_body(busy, "export function isBusy(")
-    # 부르는 곳 — 세 버튼 모두 도우미로(손으로 aria-disabled를 다는 곳이 남지 않게), 바쁜 동안의 누름은 무시
+    # 부르는 곳 — 모두 도우미로(손으로 aria-disabled를 다는 곳이 남지 않게), 바쁜 동안의 누름은 무시. 대화 모델 탭의 합친 모델 줄·[모델 폴더
+    # 열기]도(6단계 Task 3·4 검토 — disabled면 포커스가 body로 떨어져 숨는 버튼의 짝 버튼으로 옮길 것이 없었다)
     callers = {"tabs/ttsfilter/preview.js": ("../../busy.js", "if (requesting || playing) return;"),
                "tabs/asr.js": ("../busy.js", "if (downloadBusy) return;"),
-               "tabs/llm/api_view.js": ("../../busy.js", "if (isBusy(btn)) return;")}
+               "tabs/llm/api_view.js": ("../../busy.js", "if (isBusy(btn)) return;"),
+               "tabs/llm/model_select.js": ("../../busy.js", "if (isBusy(btn)) return;")}
     for rel, (path, ignore) in callers.items():
         src = _read(rel)
         assert re.search(r'^import \{[^}]*\bsetBusy\b[^}]*\} from "%s";' % re.escape(path), src, re.M), f"{rel}: busy.js를 import하지 않는다"
@@ -4417,7 +4422,9 @@ def test_memory_tab_results_focus_and_late_answers():
     assert 'blockedByEditing("card")' in on_refresh and '() => refresh("card")' in on_refresh, \
         "'기억' 카드 [새로고침]의 편집 중 경고·실패는 그 카드의 결과 줄(멀리 아래 '기억 목록' 줄이 아니다)"
     busy = _fn_body(mem, "async function withBusy(")
-    assert "setBusy(button, true);" in busy and "setBusy(button, false);" in busy and ".disabled" not in busy
+    assert "setBusy(button, true);" in busy and "setBusy(busyButton, false);" in busy and ".disabled" not in busy
+    assert busy.index("busyButton = button;") < busy.index("setBusy(busyButton, false);") < busy.index("busyButton = null;"), \
+        "끝날 때는 바쁨을 단 버튼(창이 열린 동안 표를 다시 그렸으면 moveBusy가 옮긴 지금 행의 버튼)을 푼다"
     for fn, seq in (("async function refresh(", "factsSeq"), ("async function loadNote(", "noteSeq"),
                     ("async function loadSessions(", "sessionsSeq")):
         body = _fn_body(mem, fn)
@@ -5152,7 +5159,11 @@ def test_chat_model_tab_dialogs_and_merged_model_delete_confirm():
     """계획 6 Task 3 — 대화 모델 탭의 확인: [저사양]·[원래대로](폼만 바꾼다 — 빨강 아님, 되돌리는 길), API 키 [삭제](빨강 — 되돌릴 수 없고 다시
     넣어야 한다, [키 저장] 이름은 부르지 않는다 — 저장 방식 단계에서 없어진다), 새 확인 [합친 모델 삭제](스펙 2026-10-13 control-panel-ui §5-3 —
     수 GB·다시 만드는 데 10분 안팎: 지워지는 것·남는 것·되돌릴 수 없음). 창이 열린 동안 합치기가 시작되거나 고른 모델·말투가 바뀌면 지우지 않고
-    알림 한 줄. 지운 뒤 숨는 버튼의 포커스는 짝 버튼·분할 방식 칸·카드 제목으로(body로 떨어지지 않게)."""
+    까닭마다 할 일이 다른 알림 한 줄. 지운 뒤 숨는 버튼의 포커스는 짝 버튼·분할 방식 칸·카드 제목으로(body로 떨어지지 않게).
+    6단계 Task 3·4 검토 수정: API 키 [삭제]·[합친 모델 삭제]는 묻는 창과 지우는 요청이 도는 동안 바쁨(두 번째 누름이 창을 하나 더 열지 않게),
+    키 [삭제] 뒤 포커스는 답을 받은 지금 꺼진 [삭제]나 body에 있을 때만 키 칸으로(그사이 옮긴 포커스는 그대로), 창 글은 '이 서비스로'·같은 키를
+    함께 쓰는 서비스 이름. [합친 모델 만들기]·[모델 폴더 열기]는 disabled가 아니라 바쁨 — disabled면 포커스가 body로 떨어져 합치기가 시작될 때
+    renderMerge가 [취소]로 옮길 것이 없었다."""
     pm = _read("tabs/llm/provider_mode.js")
     assert 'import { confirmDialog } from "../../dialog.js";' in pm and "window.confirm(" not in pm
     for fn, title, verb in (("lowVramDialog", "저사양 설정으로 바꿀까요?", "저사양으로 바꾸기"),
@@ -5165,21 +5176,41 @@ def test_chat_model_tab_dialogs_and_merged_model_delete_confirm():
     key = _fn_body(api, "function deleteKeyDialog(")
     assert 't("{0} API 키를 지울까요?", presetName(preset))' in key and 'confirm: t("삭제")' in key and "danger: true" in key
     assert "키 저장" not in key, "[키 저장]은 저장 방식 단계(§5-2)에서 없어진다 — 창 글이 부르지 않는다"
+    assert "const shared = sharedKeyNames(preset);" in key and 't("같은 키를 쓰는 {0}에서도 키가 지워집니다.", shared.join(", "))' in key
+    assert 't("이 서비스로 대화하는 중이면 키를 다시 넣을 때까지 대화할 수 없습니다.")' in key and "외부 서비스로 대화하는 중이면" not in key, \
+        "지우는 키를 쓰는 서비스로 대화할 때만 멈춘다"
+    assert "keyOf(p) === keyOf(mine)" in _fn_body(api, "function sharedKeyNames("), "서버는 key_preset 자리의 키를 지운다(같은 키를 쓰는 서비스)"
     delete = _fn_body(api, "async function deleteKey(")
-    order = ["await confirmDialog(deleteKeyDialog(preset))", "// 창이 열린 동안", "const hadFocus = document.activeElement === del;",
-             "await api.del(", 'if (hadFocus && del.disabled) document.getElementById("api-key").focus();']
-    assert [delete.index(x) for x in order] == sorted(delete.index(x) for x in order)
+    order = ["if (isBusy(del)) return;", "setBusy(del, true);", "await confirmDialog(deleteKeyDialog(preset))", "// 창이 열린 동안",
+             "await api.del(", "const now = document.activeElement;",
+             'if (del.disabled && (now === del || now === document.body)) document.getElementById("api-key").focus();', "setBusy(del, false);"]
+    assert [delete.index(x) for x in order] == sorted(delete.index(x) for x in order), "바쁘면 무시하고, 묻고, 지우고, 그때의 포커스를 본다"
+    assert "hadFocus" not in delete, "포커스는 답을 받은 뒤에 본다(요청 전에 잡아 두면 그사이 옮긴 포커스를 빼앗는다)"
     ms = _read("tabs/llm/model_select.js")
-    assert 'import { confirmDialog } from "../../dialog.js";' in ms
+    assert 'import { confirmDialog } from "../../dialog.js";' in ms and 'import { isBusy, setBusy } from "../../busy.js";' in ms
+    for fn in ("async function startMerge(", "async function openFolder("):
+        body = _fn_body(ms, fn)
+        assert "isBusy(btn)) return;" in body and "setBusy(btn, true);" in body and "setBusy(btn, false);" in body, fn
+        assert ".disabled" not in body, f"{fn}: 누른 버튼을 disabled로 두면 포커스가 body로 떨어진다 — 바쁨(busy.js)으로"
     merged = _fn_body(ms, "async function deleteMerged(")
-    order = ["await confirmDialog(deleteMergedDialog())", "if (del.hidden || JSON.stringify(mergeQuery()) !== JSON.stringify(q)) {",
-             '"/api/llm/lora-merge/delete"']
-    assert [merged.index(x) for x in order] == sorted(merged.index(x) for x in order), "묻고, 다시 보고, 지운다"
-    assert 'log(t("묻는 사이 합친 모델 상태가 바뀌어 지우지 않았습니다 — 줄을 확인한 뒤 다시 누르세요"), "log-warning");' in merged
+    order = ["if (!q || isBusy(del)) return;", "setBusy(del, true);", "await confirmDialog(deleteMergedDialog())",
+             "if (mergeInfo && mergeInfo.running) {", "if (JSON.stringify(mergeQuery()) !== JSON.stringify(q)) {",
+             '"/api/llm/lora-merge/delete"', "setBusy(del, false);"]
+    assert [merged.index(x) for x in order] == sorted(merged.index(x) for x in order), "바쁘면 무시하고, 묻고, 다시 보고, 지운다"
+    assert ('log(t("묻는 사이 합치기가 시작돼 지우지 않았습니다 — 끝난 뒤나 [취소]를 누른 뒤 [합친 모델 삭제]를 다시 누르세요"), '
+            '"log-warning");') in merged
+    assert ('log(t("묻는 사이 고른 대화 모델이나 캐릭터 말투(LoRA)가 바뀌어 지우지 않았습니다 — 지우려면 다시 고른 뒤 [합친 모델 삭제]를 '
+            '누르세요"), "log-warning");') in merged
+    assert "줄을 확인한 뒤 다시 누르세요" not in ms, "까닭마다 할 일을 말한다"
     ask = _fn_body(ms, "function deleteMergedDialog(")
     for needle in ('title: t("합친 모델을 지울까요?")', 'confirm: t("삭제")', "danger: true", "mergeData.size_text",
-                   "원래 대화 모델과 캐릭터 말투(LoRA) 파일은 그대로 남습니다.", "[합친 모델 만들기]로 다시 만들어야 하고, 27B 모델 기준 10분 안팎 걸립니다."):
+                   "원래 대화 모델과 캐릭터 말투(LoRA) 파일은 그대로 남습니다.", "[합친 모델 만들기]로 다시 만들어야 하고, 27B 모델 기준 10분 안팎 걸립니다.",
+                   'fallback: document.getElementById("llm-lora-merge-cancel"),'):
         assert needle in ask, f"deleteMergedDialog: {needle} 누락"
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {e["ko"]: e["en"] for e in json.load(f)["entries"]}
+    size_en = en["지워지는 것: 지금 고른 대화 모델과 캐릭터 말투(LoRA)로 만든 합친 모델 파일({0})"]
+    assert "file ({0}) built from" in size_en and "(LoRA) (" not in size_en, f"영어 크기 줄에 괄호가 겹친다: {size_en!r}"
     assert "27B 모델 기준 10분 안팎" in ms[ms.index("export const MERGE_TITLE"):], "창과 줄 풍선이 같은 기준을 말한다"
     render = _fn_body(ms, "function renderMerge(")
     assert render.index("const had = [start, cancel, del].find((b) => b === document.activeElement);") < render.index("del.hidden = !showDelete;")
@@ -5195,13 +5226,20 @@ def test_character_and_memory_dialogs_say_what_goes_and_recheck():
     사용자 데이터(data-user-text). 기억 탭은 배경 다시 읽기가 busy를 잡지 않아 창이 열린 동안 목록이 바뀔 수 있다 — 답을 받은 뒤 그 대화·기억이
     아직 목록에 있는지 다시 보고 없으면 그 카드 결과 줄에 알리고 그만둔다. 컨셉 덮기는 창이 열린 동안 서버가 켜져 [컨셉 만들기]가 꺼지면 만들지
     않는다(까닭 줄은 이미 보인다). 프로필을 불러온 뒤 다시 시작은 창이 열린 동안 서버가 꺼졌거나 이미 다시 시작 중이면 보내지 않는다(main.js
-    offerRestart와 같다 — 상태 프레임으로 다시 본다)."""
+    offerRestart와 같다 — 상태 프레임으로 다시 본다).
+    6단계 Task 3·4 검토 수정: 컨셉 창이 열린 동안 대화 처리가 외부 서비스로 바뀌면(창은 요금 줄 없이 물었다) 만들지 않고 요금과 다시 누를 버튼을
+    알린다. 기억 탭은 창이 열린 동안 표를 다시 그렸으면 바쁨 표시를 지금 그 행의 버튼으로 옮긴다(moveBusy — 떨어진 옛 버튼에 달면 보이는 버튼은
+    바쁨이 아니고 다른 행의 누름은 아무 표시 없이 버려진다). [프로필로 저장] 창은 [설정 적용] 뒤 [프로필로 저장]을 다시 누르라고 하고, 불러온 뒤
+    다시 시작 창은 main.js의 다시 시작 창과 같은 걸리는 시간 줄(restart_cost.js — 상태 프레임의 저장된 처리 방식)."""
     ch = _read("tabs/character.js")
     assert 'import { confirmDialog } from "../dialog.js";' in ch and "window.confirm(" not in ch
     start = ch.index('btn.addEventListener("click", async () => {')
     handler = ch[start:ch.index("\n  });", start)]
-    order = ["await confirmDialog(conceptDialog(stopBtn))", "if (generating || btn.disabled) return;\n    }", "generating = true;"]
-    assert [handler.index(x) for x in order] == sorted(handler.index(x) for x in order)
+    order = ["const wasApi = apiMode;", "await confirmDialog(conceptDialog(stopBtn))",
+             "if (generating || btn.disabled) return;\n      if (apiMode && !wasApi) {",
+             't("묻는 사이 대화 처리가 외부 서비스로 바뀌어 만들지 않았습니다 — 외부 서비스로 만들면 쓴 만큼 요금이 나갑니다. '
+             '그래도 만들려면 [컨셉 만들기]를 다시 누르세요"), "log-warning");\n        return;\n      }\n    }', "generating = true;"]
+    assert [handler.index(x) for x in order] == sorted(handler.index(x) for x in order), "창이 본 처리 방식을 잡고, 묻고, 다시 보고, 만든다"
     concept = _fn_body(ch, "function conceptDialog(")
     assert 'title: t("캐릭터 컨셉 글을 새로 만들까요?")' in concept and "apiMode && t(API_NOTE)" in concept and "danger" not in concept
     pf = _read("tabs/character/profiles.js")
@@ -5215,6 +5253,14 @@ def test_character_and_memory_dialogs_say_what_goes_and_recheck():
         assert f'title: t("{title}"' in body and f'confirm: t("{verb}")' in body, fn
         assert ("danger: true" in body) == danger, f"{fn}: 덮거나 지우는 창만 빨강"
     assert 'dirty.isDirty() && t("페이지를 새로 읽으므로 [설정 적용]을 누르지 않은 설정 변경도 사라집니다.")' in _fn_body(pf, "function loadDialog(")
+    assert 't("고친 내용까지 넣으려면 [취소]를 누르고 [설정 적용]을 누른 뒤 [프로필로 저장]을 다시 누르세요.")' in _fn_body(pf, "function saveAppliedDialog(")
+    # 다시 시작을 묻는 창 셋은 끊기는 것·걸리는 시간 줄을 한 곳(restart_cost.js — main.js를 import하지 않는다: 순환 없음)에서 같은 말로
+    cost = _read("restart_cost.js")
+    assert re.findall(r"^import [^\n]*$", cost, re.M) == ['import { t } from "./i18n.js";'] and "export function restartCostText(mode) {" in cost
+    assert 'import { restartCostText } from "../../restart_cost.js";' in pf
+    assert 'restartCostText(svc ? svc.mode : "local")' in _fn_body(pf, "function loadRestartDialog(")
+    assert "진행 중인 대화·음성이 끊깁니다.\"" not in _fn_body(pf, "function loadRestartDialog("), "걸리는 시간을 빼먹은 옛 줄"
+    assert 'mode: s.provider_mode === "api" ? "api" : "local"' in _fn_body(pf, "function serviceOf(")
     load = _fn_body(pf, "async function loadProfile(")
     order = ["await confirmDialog(loadRestartDialog())", 'svc && svc.overall === "restarting"', "svc && !svc.running",
              'api.post("/api/server/restart")']
@@ -5228,14 +5274,27 @@ def test_character_and_memory_dialogs_say_what_goes_and_recheck():
         assert gone not in mem, f"memory.js: {gone} 남음"
     rename = _fn_body(mem, "function onRenameSession(")
     order = ["await promptDialog(renameDialog(raw))", "if (next === null) return;", "if (!sessions.some((x) => x.id === s.id)) {",
-             "withBusy(button"]
+             "withBusy(button", 'moveBusy("mem-session-grid", s.id, "rename");', "await api.put("]
     assert [rename.index(x) for x in order] == sorted(rename.index(x) for x in order)
     assert "async function onRenameSession(" in mem
-    for fn, check, line in (("function onDeleteSession(", "if (!sessions.some((x) => x.id === s.id)) {", "그 대화는 이미 목록에 없습니다 — 지우지 않았습니다"),
-                            ("function onDelete(", "if (!facts.some((x) => x.id === f.id)) {", "그 기억은 이미 목록에 없습니다 — 지우지 않았습니다")):
+    for fn, check, line, move in (("function onDeleteSession(", "if (!sessions.some((x) => x.id === s.id)) {",
+                                   "그 대화는 이미 목록에 없습니다 — 지우지 않았습니다", 'moveBusy("mem-session-grid", s.id, "delete");'),
+                                  ("function onDelete(", "if (!facts.some((x) => x.id === f.id)) {",
+                                   "그 기억은 이미 목록에 없습니다 — 지우지 않았습니다", 'moveBusy("mem-grid", f.id, "delete");')):
         body = _fn_body(mem, fn)
-        assert body.index("await confirmDialog(") < body.index(check) < body.index("api.del("), f"{fn}: 묻고, 다시 보고, 지운다"
+        assert body.index("await confirmDialog(") < body.index(check) < body.index(move) < body.index("api.del("), \
+            f"{fn}: 묻고, 다시 보고, 바쁨을 지금 그 행의 버튼으로 옮기고, 지운다"
         assert line in body
+    # 표 id·동작 이름은 그리는 곳과 같다(행 키는 선택자에 넣지 않고 비교만 — row_focus.js와 같은 규칙)
+    assert 'id="mem-session-grid"' in mem and 'id="mem-grid"' in mem
+    for act in ('actionButton("rename"', 'actionButton("delete"'):
+        assert act in _fn_body(mem, "function sessionRow(")
+    assert 'actionButton("delete"' in _fn_body(mem, "function viewRow(")
+    row_button = _fn_body(mem, "function rowButton(")
+    assert '.find((x) => x.dataset.row === String(row))' in row_button and "data-row=\"${" not in row_button
+    move = _fn_body(mem, "function moveBusy(")
+    assert move.index("if (!busyButton || busyButton.isConnected) return;") < move.index("setBusy(busyButton, false);") \
+        < move.index("busyButton = live;") < move.index("setBusy(live, true);")
     user = _fn_body(mem, "function onClearUser(")
     assert user.index("await confirmDialog(clearUserFinalDialog())") < user.index('if (!facts.some((f) => f.origin === "user")) {') \
         < user.index('clearScope({ scope: "user" })')

@@ -254,9 +254,15 @@ export function init(state) {
     if (generating || btn.disabled) return;     // 만드는 중의 누름(Enter·Space 포함)은 무시한다
     // 다듬어 둔 컨셉을 버튼 한 번에 잃지 않게 — 비어 있지 않으면 먼저 묻는다(보고서 U13)
     if (concept.value.trim()) {
+      const wasApi = apiMode;      // 창이 요금 줄(API_NOTE)을 보였는가 — conceptDialog가 이 값으로 그린다
       if (!(await confirmDialog(conceptDialog(stopBtn)))) return;
-      // 창이 열린 동안 서버가 켜지면(로컬 모드 — 상태 프레임) [컨셉 만들기]가 꺼지고 그 까닭 줄과 [서버 잠시 멈추기]가 이미 보인다 — 만들지 않는다
+      // 창이 열린 동안 서버가 켜지면(로컬 모드 — 상태 프레임) [컨셉 만들기]가 꺼지고 그 까닭 줄과 [서버 잠시 멈추기]가 이미 보인다 — 만들지 않는다.
+      // 대화 처리가 외부 서비스로 바뀌었으면(상태 프레임) 창은 요금을 말하지 않았다 — 만들지 않고 결과 줄에 요금과 다시 누를 버튼을 둔다
       if (generating || btn.disabled) return;
+      if (apiMode && !wasApi) {
+        say(t("묻는 사이 대화 처리가 외부 서비스로 바뀌어 만들지 않았습니다 — 외부 서비스로 만들면 쓴 만큼 요금이 나갑니다. 그래도 만들려면 [컨셉 만들기]를 다시 누르세요"), "log-warning");
+        return;
+      }
     }
     generating = true;
     setBusy(btn, true);
