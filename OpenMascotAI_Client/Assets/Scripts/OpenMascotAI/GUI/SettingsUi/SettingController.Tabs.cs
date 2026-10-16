@@ -1,8 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/SettingController.Tabs.cs — SettingController의 탭 전환 조각(partial)
 // OnTab*(고유 부수효과가 있는 5탭)·OnTabSimple(그 외)·OpenTab(단일 진입점)·OpenAtTab(창 열고 이동)·OpenAtTabRevealing(창 열고 이동한 뒤 카드까지
-// 스크롤 — 합친 탭 안의 옛 탭 자리)·TabInteractable(버튼 잠금+TabSelected 발화).
-// 호출처: NavRail 버튼(UiRuntimeBootstrap.Tabs)·트레이 메뉴(UiRuntimeBootstrap.Tray)·자비스 open_tab(JarvisHost.Tools).
+// 스크롤 — 합친 탭 안의 옛 탭 자리)·OpenAtTabFocusing(창 열고 이동한 뒤 입력칸에 커서 — 시작 화면의 넘겨주기)·TabInteractable(버튼 잠금+TabSelected 발화).
+// 호출처: NavRail 버튼(UiRuntimeBootstrap.Tabs)·트레이 메뉴(UiRuntimeBootstrap.Tray)·자비스 open_tab(JarvisHost.Tools)·시작 화면 넘겨받기(UiRuntimeBootstrap.Handoff).
 // EN: SettingController partial for tab switching — per-tab handlers with side effects (polling, voice list),
 //     OpenTab as the single entry point, OpenAtTab/OpenAtTabRevealing for tray/Jarvis, and TabInteractable which locks the active button.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -159,6 +159,28 @@ namespace OpenMascotAI.GUI.SettingsUi
             var page = _panelManager.Tabs[tabIndex];
             var card = page != null ? page.transform.Find("Viewport/Content/" + cardId) as RectTransform : null;
             if (card != null) OpenMascotAI.GUI.Widgets.InlineConfirmCard.Reveal(card);
+        }
+
+        /// <summary>
+        /// OpenAtTab 뒤 그 탭의 입력칸(field)에 커서를 둔다 — 시작 화면 [서버 주소 바꾸기]·[접속 코드 넣기]의 넘겨받기(스펙 2026-10-16 character-app-ui §8-5).
+        /// 페이지 전환·레이아웃이 반영된 두 프레임 뒤 칸이 보이게 스크롤하고(최소한만) 고른 뒤 입력을 켠다(그 사이 다른 탭으로 갔거나 칸이 숨었으면 하지 않는다).
+        /// field가 없으면 OpenAtTab과 같다.
+        /// </summary>
+        public void OpenAtTabFocusing(int tabIndex, TMPro.TMP_InputField field)
+        {
+            OpenAtTab(tabIndex);
+            if (field != null && isActiveAndEnabled) StartCoroutine(FocusFieldSoon(tabIndex, field));
+        }
+
+        /// <summary>두 프레임 뒤 그 탭이 그대로이고 칸이 보이면 칸을 보이게 스크롤하고 커서를 둔다.</summary>
+        IEnumerator FocusFieldSoon(int tabIndex, TMPro.TMP_InputField field)
+        {
+            yield return null;
+            yield return null;
+            if (CurrentTab != tabIndex || field == null || !field.gameObject.activeInHierarchy) yield break;
+            OpenMascotAI.GUI.Widgets.InlineConfirmCard.Reveal(field.transform as RectTransform);
+            field.Select();
+            field.ActivateInputField();
         }
 
         /// <summary>선택된 탭 버튼만 비활성(눌린 표시)으로 두고 TabSelected를 발화한다 — 모든 탭 전환과 OnSettings 초기화가 지나는 공통 경유점.
