@@ -1,105 +1,102 @@
 # Character
 
-Where you decide who the character is and how they address you. Looks are set in the client; **personality and manner of speech are set here.**
+The tab where you decide who the character is and what it calls you. Its looks (the Live2D or VRM model) are chosen in the character app, but **its name, personality and way of talking are set here.** Because they live on the server, every character app connected to this server is the same character.
 
 ![Character tab](../images/server/character.png)
 
-## User info
+From the top: the 'Names', 'Concept material', 'Character concept' and 'Saved characters (profiles)' cards. This tab has no advanced fields.
 
-Information about you. It shapes how the character addresses and treats you.
+## Names
 
-| Item | Where it is used |
+| Field | Used for |
 |---|---|
-| User name | The name the character calls you |
-| User gender | A reference when choosing how to speak |
-| User birthday | A reference when working out your age |
+| My name | What the character calls you |
+| Character name | The character's name. It appears in speech bubbles and the chat history, and the character uses it to introduce itself |
 
-These values are passed to the character with every conversation. In local mode they never leave the machine; in API mode they go to the external service along with the conversation.
+Both names are used in the chat as written. Open '▸ More about me' for 'My gender' and 'My birthday', which help with choosing a way of speaking and working out your age.
 
-## Character name
+These values are passed to the character in every conversation. On this computer they never leave the machine, but with an external service they go to that service along with the conversation. Press [Apply settings] after changing them.
 
-The character's name. It is shown in speech bubbles and chat history, and the character uses it when introducing themselves.
+## Concept material
 
-## Character info
+Where you write the character's details item by item. The fields on this card are **material for writing the concept**; the chat uses the 'Character concept' text right below. Empty fields are left out, so you do not need to fill in everything at first.
 
-Where you fill in the character's setup item by item. **Empty fields are simply left out of generation,** so you need not fill everything in from the start.
-
-| Item | What to write |
+| Field | What to write |
 |---|---|
-| Gender · Birthday | The character's own details |
-| Personality / traits | What kind of personality. Several lines are fine |
-| Speech style | How they talk, such as "casual, short" |
-| Relationship to user / how to address them | What they call you and what you are to each other |
-| Occupation / background | What they are and what they do |
-| Likes · Dislikes | Sets the texture of reactions |
-| Taboos | Words and actions they must never do |
-| First-person pronoun | What they call themselves |
+| Personality | What kind of personality it has. Several lines are fine |
+| Speech style | How it talks, such as "casual, short" |
+| Relationship to me / how they address me | What it calls you and how you are related |
+| Things to avoid | Words and behaviour it must never use |
 
-**Taboos are surprisingly effective.** One sentence like "Don't say 'How can I help you?' like an assistant" changes the manner of speech a great deal. Put habits you dislike here: emoji overuse, stiff politeness, long explanations.
+Open '▸ Add more detail' for gender, birthday, what the character calls itself (such as I or me), occupation / background, likes and dislikes. A fold that already has values starts open.
 
-**Speech style overlaps with LoRA.** If you are using a LoRA from the Library, a short note in the speech style field is enough. Without a LoRA, on the plain model, this is the only place that decides the manner of speech, so be specific.
+**'Things to avoid' works surprisingly well.** A single line such as "don't act like an assistant asking 'how can I help you'" changes its manner a lot. Put habits you dislike here, such as too many emoji, overly polite speech or long explanations.
 
-These fields are only ingredients for the concept, so if you changed nothing but these, **Apply settings** saves them right away without restarting the server.
+**Speech style overlaps with the character style (LoRA).** If you use a character style downloaded on the Downloads tab, a short 'Speech style' is enough. Without a character style, this is the only place that sets how it talks, so be specific.
 
-## Generate concept
+As the `No restart` badge next to the card title says, if you changed only the fields on this card, [Apply settings] saves them without restarting the server.
 
-Press **Generate concept** and a character setup text is written from the items above.
+## Create concept
 
-| Mode | Condition |
+[Create concept] writes the 'Character concept' text from the concept material.
+
+| Where conversations run | Condition |
 |---|---|
-| Local | **Only while the server is off.** The chat model is loaded separately for a moment, so it takes tens of seconds |
-| API | Works with the server on. Generated by the external service, and billed |
+| This computer | Works **only while the server is off.** It loads the chat model separately for a moment, so it usually takes up to a minute |
+| External service | Works even while the server is on. It uses the external service, and each run is billed for what it uses |
 
-In local mode with the server running, the button cannot be pressed and it says `Can't generate while the server is running - stop the server first`. Press **Stop** in the Monitoring tab and come back. While generating, starting the server is refused.
+On this computer with the server on, `Can't create a concept while the server is running` appears with [Pause the server]. Clicking [Pause the server] stops the server, and then [Create concept] can be pressed. When it is done, click [Start] on Home to bring the server back. The server cannot be started while a concept is being created.
 
-If **Character concept** below already has text, it asks before replacing it with the newly generated text. After replacing, **Restore previous text** brings the old text back once.
+While it works, a progress line such as `Loading the chat model... this usually takes up to a minute`, `Creating the concept...` or `Asking the external service...` appears under the button. When finished it says `Done - check the 'Character concept' text below and save it with [Apply settings] at the bottom left`. If it fails, a plain reason appears, with the original under '▸ Details'.
+
+Even if 'Character concept' already has text, it is replaced without asking. If you do not like the result, [Restore previous text] undoes it once.
 
 ## Character concept
 
-**This text is what is actually used in conversation.** The items above are only ingredients for it.
+**This text is what the conversation actually uses.** The concept material above is only material for writing it.
 
-If you do not like the result, edit it yourself. You can fix the items and generate again, or just polish this text by hand. You can also write it from scratch.
+If you do not like the result, edit it yourself. You can change the material and create it again, polish just this text by hand, or write it from scratch. When it is ready, press [Apply settings] at the bottom left to save it. Nothing changes until you do. If the server is on, it asks whether to restart.
 
-When done, press **Apply settings** at the bottom left to save. Nothing takes effect until you do. If the server is running it asks about a restart.
+## Saved characters (profiles)
 
-## Character profiles
-
-If you use more than one character, save each character's settings as a profile and switch between them. This is done in **Character profiles** at the top of the tab.
+If you use more than one character, save each character's settings as a profile and switch between them. This is the card at the bottom of the tab; the title shows how many are saved, such as `0 / 50`. Up to 50 can be saved.
 
 | Button | What it does |
 |---|---|
-| Save as profile | Keeps the currently applied settings under a name |
-| Load | Switches to the chosen profile's settings and saves them |
-| Delete | Deletes the chosen profile. The current settings stay as they are |
+| [Save as profile] | Saves the settings applied now under the name in 'Profile name' |
+| [Load] | Switches to the chosen profile's settings and saves them right away |
+| [Delete] | Deletes the chosen profile. The current settings stay as they are |
+
+The list shows the name, character name, the start of the concept, voice (how many emotions were changed), character style (LoRA) and when it was saved; a profile matching the current settings is marked `In use`.
 
 A profile holds only these.
 
 | Included | Not included |
 |---|---|
-| Character name, character info, character concept | User gender and birthday |
-| User name (what the character calls you) | Chat model, GPU and API settings |
-| Reference voice per emotion (file location, transcript, language) | Chat history and memories |
-| LoRA file location | API keys |
+| Character name, concept material, character concept | My gender and birthday |
+| My name (what the character calls you) | Chat model, graphics card and external service settings |
+| Character voice (voice file locations, what is said in them, their language) | Chat history and memories |
+| Character style (LoRA) file location | API keys |
 
-**Saving uses the settings already applied.** If you are in the middle of editing, press **Apply settings** first. If the name already exists, you are asked whether to overwrite it. Up to 50 profiles can be saved, and the profile that matches the current settings is marked as in use.
+**Saving uses the settings already applied.** If the Character tab or the character voice has unapplied changes, the 'Save with the settings applied now?' dialog warns that those edits are not included. To include them, click [Cancel], press [Apply settings], then click [Save as profile] again. If the name already exists, it asks whether to overwrite. A name typed in the box but not yet saved counts as unsaved input, so the Character tab gets a dot.
 
-**Loading changes the items above right away and saves them.** If the server is running it needs a restart before conversations use them, so you are asked whether to **Restart now**. You can also restart later from the Monitoring tab.
+**Loading changes the items above and saves them at once.** Before loading, the 'Load the profile …?' dialog says what changes. To keep the current values, save them with [Save as profile] first. After loading, if the server is on, it asks 'Restart the server now?' so the conversation picks up the change. If you chose [Later], click [Restart] on Home when it suits you. Loading reloads the page so every tab shows the loaded settings.
 
-Reference voices and LoRA are remembered by file location only; the files are not copied. If you moved or deleted a file, loading goes like this.
+Voice files and character styles are remembered by location only; the files are not copied. If you moved or deleted them, loading does this.
 
 | When | Result of loading |
 |---|---|
-| The LoRA file is missing | LoRA keeps its current setting, and you are told |
-| A reference voice file is missing | Only that emotion uses the default voice, and you are told |
+| The character style file is missing | The character style keeps its current setting and you are told |
+| A voice file is missing | Only that emotion falls back to the default voice and you are told |
 
-Character profiles are server settings. They are separate from switching the character model in the client, so load the matching profile here when you switch models.
+Character profiles are server settings. They are separate from changing the character model in the character app, so load the matching profile here when you change models.
 
 ## Common problems
 
-| Symptom | Where to look |
+| Symptom | What to do |
 |---|---|
-| The character calls you the wrong thing | The user name and how-to-address fields. Did you press Apply settings? |
-| Stiff, like an assistant | Write that habit under Taboos and generate again. Is LoRA switched off in the LLM tab? |
-| The Generate concept button will not press | In local mode, stop the server first |
-| Generation fails | Red lines in the System log of the Monitoring tab. Usually no model, or out of memory |
-| A profile was loaded but the manner of speech is unchanged | Did you restart the server? Loading alone does not bring the server back up |
+| The character calls you something odd | Fix 'My name' and 'Relationship to me / how they address me', then press [Apply settings] |
+| It sounds stiff, like an assistant | Write the habit in 'Things to avoid', create the concept again with [Create concept] and press [Apply settings]. Also check on the Chat model tab that the character style (LoRA) is not `None` |
+| [Create concept] cannot be pressed | On this computer the server must be off. Click [Pause the server], then try again |
+| Creating fails | Read the reason line. Often no chat model is chosen or graphics memory is short. Check the model on the Chat model tab, then try again |
+| Loading a profile did not change how it talks | The server must restart for the conversation to pick it up. Click [Restart] on Home |

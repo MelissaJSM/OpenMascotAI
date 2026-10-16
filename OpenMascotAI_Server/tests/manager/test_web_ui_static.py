@@ -2420,7 +2420,7 @@ def test_logs_tab_owns_the_log_panes():
     for rel in logs_modules:
         specs = re.findall(r'from\s+"([^"]+)"', _read(rel))
         assert not [s for s in specs if "monitoring" in s], f"{rel}: monitoring을 import하지 않는다(monitoring.js가 logs.js를 import한다 — 순환 금지)"
-    assert _docs_pages()["logs"] == "server/monitoring"
+    assert _docs_pages()["logs"] == "server/logs"
 
 
 def test_result_notice_opens_the_logs_tab_when_shown():
@@ -2502,7 +2502,7 @@ def test_devices_tab_owns_remote_access_and_lists_clients():
         assert gone not in mon, f"monitoring.js에 {gone} 잔존 — 기기 연결 탭으로 옮겼다(홈의 applyConfig는 저장값을 읽기만 한다)"
     main = _read("main.js")
     assert 'import * as devices from "./tabs/devices.js";' in main and re.search(r"const tabs = \{[^}]*\bdevices\b", main)
-    assert _docs_pages()["devices"] == "server/monitoring"
+    assert _docs_pages()["devices"] == "server/devices"
 
 
 def test_llm_tab_top_card_chooses_where_conversations_run():

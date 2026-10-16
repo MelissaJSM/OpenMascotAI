@@ -13,17 +13,19 @@
 * [Client manual](client/guide.md)
 * [Jarvis command reference](client/jarvis.md)
 
-## Server control panel
+## Control panel
 
-* [Monitoring](server/monitoring.md)
-* [LLM - local model](server/llm.md)
-* [LLM - API mode](server/api-mode.md)
-* [Voice/Emotion/Search](server/tts-filter-rag.md)
-* [Speech recognition](server/asr.md)
-* [Library](server/library.md)
+* [Home](server/monitoring.md)
 * [Character](server/character.md)
 * [Memory](server/memory.md)
-* [Data and updates](server/maintenance.md)
+* [Chat model - this computer](server/llm.md)
+* [Chat model - external service](server/api-mode.md)
+* [Voice & listening](server/tts-filter-rag.md)
+* [Listening - speech recognition](server/asr.md)
+* [Downloads](server/library.md)
+* [Devices](server/devices.md)
+* [Data, Updates, About](server/maintenance.md)
+* [Logs & diagnostics (advanced)](server/logs.md)
 
 ## Tuning
 

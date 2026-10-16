@@ -1,228 +1,211 @@
-# Monitoring
+# Home
 
-The first screen you see when the control panel opens. This is where you start and stop the server and check that it is running.
+The first screen you see when the control panel opens. This is where you start and stop the server, check how it is doing and see what to do next. The server log is not on Home. If you need the detailed log, see [Logs & diagnostics](logs.md).
 
-![Monitoring tab](../images/server/monitoring.png)
+![Home](../images/server/monitoring.png)
 
-## Getting started card
+## Finding your way around the control panel
 
-On first use a **Getting started** card sits at the top. It lists what to do before you turn the server on.
+The menu on the left is grouped by what you want to do. Each tab name links to its page in this manual.
+
+| Group | Tabs | What they are for |
+|---|---|---|
+| (top) | Home | Starting and stopping the server, its current state, first-time setup |
+| Character | [Character](character.md) · [Memory](memory.md) | Who the character is and what it remembers about you |
+| Chat | [Chat model](llm.md) · [Voice & listening](tts-filter-rag.md) | Where and with which model conversations run, the voice and speech recognition |
+| Manage | [Downloads](library.md) · [Devices](devices.md) · [Data, Updates, About](maintenance.md) | Getting files, connections from other devices, backups, new versions |
+| Advanced | [Logs & diagnostics](logs.md) | Only visible while 'Show advanced' is on |
+
+The buttons at the bottom left are the same on every tab. They are described under [Things you use on every tab](#things-you-use-on-every-tab).
+
+## First-time setup
+
+On first use, a 'First-time setup' card sits at the top of Home. It lists what to do before you can start the server, from the top down.
 
 | Step | What to do |
 |---|---|
-| ① Required files | Shows how many are downloaded. Get the missing ones in the Library tab. In API mode it counts only the emotion analysis model and the files of the features you turned on (TTS, speech recognition) |
-| ② Chat model | Pick the model you downloaded in the LLM tab, then **Apply settings** |
-| ③ Character | Set a name and concept in the Character tab, then **Apply settings** |
-| ④ Start | Press **Start** once everything is ready |
+| ① Download the required files | Shows how many are downloaded and what is missing. Click [Go to Downloads], then [Download all] on the Downloads tab |
+| ② Choose a chat model | Download a chat model on the Downloads tab, then choose it on the Chat model tab and click [Apply settings] |
+| ③ Set up your character | Fill in the Character name and Character concept on the Character tab, then click [Apply settings] |
+| ④ Turn on the voice | Optional. Turn the voice on in the Voice & listening tab and click [Apply settings], and the character speaks out loud |
+| ⑤ Start the server | Once steps 1 and 2 are done, the [Start] button on this line becomes available |
+| ⑥ Open the character app | On this computer, run OpenMascotAI. On another computer, allow access on the Devices tab. The step is done once any character app connects |
 
-Each step has a button that takes you to the right tab, and finished steps get a check mark. The card disappears once the server has come up, and you can close it early with **Close** at the top right.
+Each step has a button that takes you to the right tab ([Go to Downloads], [Go to Chat model] and so on), and a small label next to the name says where it stands.
 
-If you press **Start** before everything is ready, it first tells you what is missing and asks whether to start anyway.
-
-## When the database cannot be opened
-
-If the database file is damaged or the settings cannot be read, a red card appears at the top. Press **Go to the DB tab** and choose a backup with **Import DB (restore)** to roll back. The daily automatic backups are in the `data/backups` folder inside the server folder. See [Data and updates](maintenance.md) for details.
-
-## Start and restart
-
-**Start** brings the server up. Loading the chat model into memory takes a while, so wait for the status lights to turn green. Once it is up, the same button becomes **Stop**.
-
-**Restart** can only be pressed while the server is on. If the **Apply settings** button at the bottom left says `Pending changes (restart)` after you change a setting, pressing Apply does the restart as well. You do not need to press Restart separately.
-
-If you changed only values that the control panel itself uses, such as API prices or the character info fields on the Character tab, the button says `Pending changes (applies now)` and applying does not bring the server back up. Conversations are not cut off.
-
-| Button label | Meaning |
+| Label | Meaning |
 |---|---|
-| Start | Off. Press to bring it up |
-| Stop | On. Press to shut it down |
-| Restarting... | Going down and coming back up. Wait |
+| done | The step is finished |
+| up next | Do this step now |
+| waiting | Do this after the earlier steps |
+| optional | You may skip it (④) |
 
-## Auto start
+- If no chat model can be downloaded yet, ② shows `You can add a model you downloaded yourself or use an external service` and a [See how ↗] link. It leads to [Chat model](llm.md#adding-a-model-yourself) in this manual.
+- If conversations are set to run on an external service (API), ① counts only the files that mode needs (`only what the external service needs`) and ② checks that a service, API key and model are set.
+- The character concept in ③ can only be created on this computer while the server is off, so it is easiest to do it before starting the server.
 
-Two boxes under the buttons let the server and the control panel come up on their own. Both are off at first and are saved as soon as you click them. You do not need to press **Apply settings**.
+While anything in ① to ③ is missing, the card stays at the top of Home. Once the five steps other than ④ are done, it folds away by itself. You can close it early with [Close] at the top right, and the 'Show first-time setup again' link at the bottom of Home opens it again at any time. Even if you closed it, it comes back the next time you open the control panel while steps remain unfinished.
 
-| Box | What it does |
-|---|---|
-| Start the server with the control panel | Brings the server up whenever the control panel opens. If the required files or the chat model are not ready, it does not start and leaves the reason in the System log. In API mode it checks only the files that mode needs, like the Getting started card |
-| Open the control panel when I sign in to Windows | Registers the control panel as a Windows startup program. Turning it off removes the entry |
+If you click [Start] before everything is ready, a 'Start the server even though it isn't ready?' dialog first tells you what is missing. [Start anyway] starts it as it is. If it then fails to start, Home shows why and what to do.
 
-With both on, signing in to the computer is all it takes to bring the server up.
+## Status card
 
-At sign-in the control panel runs through the windowless Python (pythonw.exe), so only the panel window opens. In the rare install whose Python folder has no pythonw.exe, it is registered with python.exe instead: a black console window opens along with the panel, and closing that window also closes the control panel.
+One sentence and the coloured dot in front of it say how the server is doing.
 
-The startup entry records the folder the control panel is in now. If you move the server folder somewhere else, or turned this box on in an older version that opened a console window, a note says `The registered launch command differs from this install`; press **Register again** next to it to switch to the current entry.
-
-## The six status lights
-
-The small squares on the row under the buttons show the state of each part. The state is also written next to each square, and hovering over a light tells you what it shows.
-
-| Light | What it shows |
-|---|---|
-| In | The main server, which takes requests from the character app |
-| Client connection | `connected` while the character app is attached to the main server, otherwise `none` |
-| LLM | The chat model. The backend in use (Vulkan / CUDA) is printed in small text beside it |
-| TTS | Speech synthesis |
-| Speech recognition | The part that turns spoken input into text |
-| Audio | The sound file server |
-
-The colour and the word tell you the same state.
-
-| Colour | Word | Meaning |
+| Dot | Sentence | What to do |
 |---|---|---|
-| Green | running, connected | Ready |
-| Yellow | starting | Starting up |
-| Grey | off, disabled, none | Off, or a feature you have turned off |
-| Red | error | Something went wrong |
+| Grey | `The server is off` | Click [Start] |
+| Yellow | `Starting… loading the chat model (usually under a minute)` | Wait. It is also yellow while the voice and speech recognition get ready |
+| Green | `Ready - you can talk to your character` | Talk to the character in the character app |
+| Red | `The server couldn't start` · `The server stopped because of a problem` | Read the 'Something went wrong' card right below |
+| Red | `The server is on, but something isn't working` | Look for 'problem' in the parts row below |
 
-If you turn TTS or speech recognition off in settings, that light shows `disabled` in grey. That is not a problem.
+The button on the right changes with the state.
 
-While the server is on, the number of attached character apps appears in brackets next to **Client connection**, and the line under the lights shows the loaded model file and the context size. Below it, a **Connected:** line lists the attached devices by computer name. A device on this computer gets `(this computer)` after its name, and a device that sends no name shows its address (the glasses show as `Glasses`). The line is hidden while nothing is attached. Hover a name to see the kind, the address and how long ago it connected.
+| Button | When |
+|---|---|
+| [Start] | The server is off. Starts it |
+| [Stop] | The server is on or starting. Stops it |
+| [Restart] | Only shown while the server is on. Stops and starts it again |
+| [Try again] | Shown after the server failed to start |
 
-## Recent diagnosis
+The parts row under the sentence shows each part of the server in plain words.
 
-When the server will not come up, the log gets a `[진단] 원인:` (cause) line and a `[진단] 해결:` (fix) line. Those two lines are pinned in a **Recent diagnosis** card under the status card, so they stay easy to find while the log keeps scrolling. If another program is using a server port, its name and PID appear here too; close that program and start again. **Close** hides the card until a new diagnosis arrives.
+| Part | State words |
+|---|---|
+| Chat model · Voice · Speech recognition | off · starting · ready · problem · disabled |
+| Character app | none connected · connected · N connected |
+
+If you turned the voice or speech recognition off, it says `disabled`. That is not a problem.
+
+The info line below shows the model in use and where it runs, for example `Chat model: (folder name) · Character style (LoRA): (name) · Runs on: this computer`. With an external service it says `Runs on: external service (service name)`.
+
+- **Connected character apps** — lists the character apps connected to the server by the computer name each one sends. An app on this computer gets `(this computer)` after its name, and devices that send no name show as `This computer`, `Glasses` or their address. Hover over a name to see the device type and how long ago it connected (and the address for other devices). The line is hidden while nothing is connected.
+- **Graphics memory** — each graphics card gets a line such as `5.2 / 24.0 GB used` and a bar. Integrated graphics get `(integrated)` after the name. Comparing before and after you start the chat model shows how much it really uses.
+- **External service cost** — shown only while conversations run on an external service. With prices entered it reads `External service cost: $… today · $… this month`, otherwise `External service use: N calls today · N this month`. Where to enter prices is in [Chat model - external service](api-mode.md#usage-and-cost).
+
+When conversations run on an external service and the chat model shows `problem`, a reason line with [Go to Chat model] appears under the parts row.
+
+| Reason | What to do |
+|---|---|
+| `No API key is saved` | Enter the key on the Chat model tab and press [Apply settings] |
+| `The API key was rejected` | Enter the key again on the Chat model tab and press [Apply settings] |
+| `The service address is empty` | Enter the address on the Chat model tab and press [Apply settings] |
+| `Couldn't connect to the external service` | Check your internet connection and the settings on the Chat model tab |
+
+## When something goes wrong
+
+If the server fails to start or stops along the way, a 'Something went wrong' card appears right under the status card.
+
+- The first line is the cause and the second line is what to do.
+- A button takes you to the place to fix it. [Go to Chat model], for example, opens that tab at the right field. If the fix is an advanced field, the button reads like `Go to Chat model (turns on 'Show advanced')` and turns 'Show advanced' on as well. If the fix is in this manual, an [Open the manual ↗] link appears instead.
+- Open '▸ Details' at the bottom for the technical note and the server log lines behind it. They are useful to include when asking for help.
+- [Close] hides the card until a new problem comes up. Starting the server again or clicking [Stop] also clears it.
+
+Common causes and fixes are collected in [Troubleshooting](../troubleshooting.md#the-server-will-not-start).
 
 ## Copy diagnostics
 
-When asking for help, press **Copy diagnostics** in the status card and paste the result. It copies the version, OS, graphics cards, service states, llama.cpp builds, required files, database state, port conflicts and recent `[진단]` lines in one go. API keys and conversation text are not included, and the user-folder name in paths (`C:\Users\<name>`, `/home/<name>`) is replaced with `<user>`.
+When asking for help, click [Copy diagnostics] on the 'Something went wrong' card and paste the result. It copies the version, OS, graphics cards, server state, the current problem, required files, data status, port conflicts and recent diagnosis lines in one go. API keys and conversation text are not included, and the user-folder name in paths (`C:\Users\<name>`, `/home/<name>`) is replaced with `<user>`.
+
+When there is no problem card, turn on 'Show advanced' and use the same two buttons on the 'Diagnostics' card of the [Logs & diagnostics](logs.md) tab.
 
 ## Save diagnostics bundle
 
-When copied text is not enough, for example when you need to show why the server will not start, press **Save diagnostics bundle** next to it. It saves what a support request needs as one zip file (`openmascotai-diagnostics-<date>-<time>.zip`). Before saving, it shows what will go into the bundle, file by file.
+When copied text is not enough, for example when you need to show why the server will not start, click [Save diagnostics bundle] next to it. It saves what a support request needs as one zip file (`openmascotai-diagnostics-<date>-<time>.zip`). Before saving, a 'Diagnostics bundle preview' window shows what goes into the bundle, file by file, with masked spots highlighted in yellow. Nothing is saved until you click [Save] in that window.
 
 | File | What it holds |
 |---|---|
-| system.json | Version, OS, graphics cards, llama.cpp builds and backend, service states, DB state, port conflicts |
+| README.txt | What is included and what is left out |
+| system.json | Version, OS, graphics cards, chat engine type and installed builds, service states, data status, port conflicts |
 | settings.json | Every setting, with personal details and secrets masked |
 | essential_files.json | Required-file check results |
-| diagnosis.txt | Recent `[진단]` lines |
-| panel_log_tail.txt | The last 300 lines of the System log |
+| diagnosis.txt | Recent diagnosis lines |
+| panel_log_tail.txt | The last 300 lines of the server log |
 | server_log_tail.txt | Only when the diagnostic log file is on: its last 300 lines |
 
-API key and access token values, chat history and memories, the LLM log and reference voice files are not included. Conversation text in the logs becomes `<대화 가림>`, personal settings such as names, birthday and concept become `<설정됨>`, and the user-folder name in paths becomes `<사용자>`. The full list is in [Privacy and network](../privacy.md). Open the file once and check it before sending.
+The values of API keys and the access code, chat history and memories, the chat model log, reference voice files and the data file are not included. Conversation text in the logs becomes `<대화 가림>`, personal settings such as names, birthday and concept become `<설정됨>`, secret-looking text becomes `<비밀값>` and the user-folder name in paths becomes `<사용자>`. The full list is in [Privacy and network](../privacy.md). Open the file once and check it before sending.
 
 Save right after viewing the preview. New log lines may be added in between, and they are masked by the same rules.
 
-## Local and API
+## When the data file has a problem
 
-The **Local / API** switch at the top right decides where conversations are processed.
+If the data file (the file holding your conversations, memories and settings) is damaged or the settings cannot be read, a red 'There's a problem with the data file' card appears at the top of Home. Click [Go to Data], then choose a backup file with [Restore from backup] to roll back. The daily automatic backups are in the `data/backups` folder inside the server folder. See [Data, Updates, About](maintenance.md#backup) for details.
 
-- **Local** — handled by your own graphics card. Conversations never leave the machine.
-- **API** — sent to an external AI service. Use this when graphics memory is short.
+## How it starts
 
-Pressing it opens a confirmation dialog that tells you what changes and what stays. If no model is set yet, as on your first switch to API, you are taken to the [LLM tab](api-mode.md) with a short guide instead of the dialog. Choose a service, key and model there, then press **Apply settings** to switch. To give up, press **Local** again.
+The two boxes on the 'How it starts' card near the bottom of Home make the server and the control panel start by themselves. Both are off at first and are saved as soon as you click them (the `Saves instantly` badge next to the title). You do not need to press [Apply settings].
 
-If the button has `(not applied)` after it, the choice is not saved yet. Press **Apply settings** to make it take effect.
-
-## The two log panes
-
-**System log** is the server's own record and **LLM log** is what the chat model writes. Each pane keeps up to 2000 lines, then the oldest lines drop off. Unless the **Diagnostic log file** is on, nothing is saved to a file, so copy the text out before asking for help.
-
-| Tool | What it does |
+| Box | What it does |
 |---|---|
-| Diagnostic log file | Also writes the System log to `data/logs/server.log` in the server folder. Off at first, saved as soon as you click it |
-| Warnings and errors only | Hides everything in the System log except yellow warnings and red errors |
-| Copy | Copies the lines currently shown to the clipboard |
-| Clear | Empties the pane |
+| Start the server with the control panel | When the control panel opens, starts the server too if the required files and chat model are ready. If something is missing it does not start; check what is missing on Home and click [Start] |
+| Open the control panel when I sign in to Windows | Registers the control panel as a Windows startup program. Turning it off removes the entry |
 
-The diagnostic log file moves on to a new file when it reaches 1 MB and keeps up to three older files. The chat model log is left out, but bits of conversation, such as sentences turned into speech, can still appear. While it is on, the diagnostics bundle includes its last 300 lines.
+With both on, signing in to the computer is enough to bring the server up. The character app starts separately. As the note under the card says, turn on 'Run on startup' on the 'General' tab of the character app settings to open it when you sign in to Windows.
 
-Drag the bottom right corner of a log pane to make it taller.
+At sign-in the control panel runs with the windowless Python (pythonw.exe), so only the panel window appears. On the rare install where the Python folder has no pythonw.exe, it is registered with python.exe instead, a black console window appears too, and closing that window also closes the control panel.
 
-Lines you will often see right after startup. The server writes these in Korean whichever panel language you use.
+The startup entry records the folder the control panel is in now. If you moved the server folder or an update changed how it starts, `The registered launch command differs from this install` appears. Click [Register again] next to it to fix the entry.
 
-| Line | Meaning |
+## Things you use on every tab
+
+The group at the bottom left is visible on every tab and stays docked at the bottom even in a short window. From the top:
+
+### Open manual for this tab
+
+'Open manual for this tab ↗' opens this manual's page for the current tab in a new window. The About tab has its own 'Manual' link instead.
+
+### Show advanced
+
+The control panel has two layers. At first only what you need is shown. Turning on 'Show advanced' reveals the fine-tuning fields, advanced cards and the 'Logs & diagnostics' tab. Only what is visible changes; no setting changes. It is saved as soon as you click it (`Saves instantly`) and stays as you left it the next time you open the control panel.
+
+While it is off, if any advanced field on a tab differs from its starting value, a line such as `Changed in advanced settings: 2 (Chat length, Creativity)` with a [Show] button appears at the bottom of that tab. [Show] turns 'Show advanced' on and takes you to the field. Advanced field labels carry the same plain name in brackets, for example `Context (Chat length)`.
+
+### Language
+
+'한국어 / English' switches the control panel language. The server is not restarted; only the page reloads. If you have unapplied changes or unsaved input, it first asks whether to drop them ('Change the language?' - [Change language]). This is separate from the character app's display language.
+
+### Result notice
+
+Just above [Apply settings] a one-line notice shows the result of what you just did: green for success, yellow for a warning, red for a failure. Successes and warnings fade after a while; failures stay until you click the close button (X) on the right. With 'Show advanced' on, clicking the text takes you to the Logs & diagnostics tab with the detailed lines.
+
+### Apply settings
+
+The control panel has one rule: **after changing settings, save them with [Apply settings].** You can change several tabs and press it once at the end.
+
+| Second line on the button | Meaning |
 |---|---|
-| `[필수 파일] 점검: 6/6 정상` | Required files check: all present. On a PC that has llama.cpp (CUDA) it reads 7/7 |
-| `[필수 파일] 점검: N/N 정상 (API 모드 기준)` | In API mode it counts only the emotion analysis model and the files of the features you turned on. Missing items that mode does not use appear only as an information line, `... 누락 — API 모드에서 지금은 쓰지 않습니다` (missing, not used in API mode for now); download them when you turn that feature on |
-| `[필수 파일] ...: 누락` | That file is missing. Download it in the Library tab |
-| A `[필수 파일]` line with `중단된 흔적` | A partial download (`.part`) or a half-extracted folder (`.tmp`) is left over. Download that item again in the Library tab and it continues or extracts afresh |
-| `[업데이트] llama.cpp ... 새 버전 ... 출시` | A new llama.cpp version is out. Download it in the Library tab. Not urgent |
-| `서버 업데이트 확인 실패 — 아직 받을 수 있는 서버 릴리스가 없습니다` | Server update check: no release published yet. Not an error |
-| `서버 업데이트 확인 실패 — GitHub에 연결하지 못했습니다` | Server update check: no internet. Ignore it if you run offline |
-| `[Model list] Can't select the saved model folder` | The model folder is missing or moved. Pick it again in the LLM tab |
+| Pending changes (restart) | Saving restarts the running server |
+| Pending changes (no restart) | Saved without restarting the server |
+| Pending changes | The server is off. The saved settings take effect when it next starts |
 
-Yellow lines are mostly informational. **Red lines are real errors.** When the server will not come up, look for the two lines that start with `[진단] 원인:` (diagnosis: cause) and `[진단] 해결:` (diagnosis: fix). The common diagnoses are collected in [Troubleshooting](../troubleshooting.md).
+- When nothing has changed, [Apply settings] cannot be pressed. To restart just the server, click [Restart] on Home.
+- Tabs with changes get a dot (•) after their name. Hover over the button to see which tabs changed.
+- If a change needs a restart, a 'Save the settings and restart the server?' dialog comes first. [Save and restart] cuts off conversations and speech in progress, and reloading the chat model takes tens of seconds.
+- If the need for a restart only turns out after saving, it asks 'Restart the server now?'. If you chose [Later], click [Restart] on Home when it suits you.
+- Fields only the control panel uses, such as 'Concept material' on the Character tab and 'Pricing (optional)' for external services, carry a `No restart` badge. Changing only those does not restart the server.
+- If a number field holds a value outside its allowed range, nothing is saved and you are taken to that field with the reason. If it is an advanced field, you are asked whether to turn on 'Show advanced' and go there.
 
-## GPU usage
+Apart from [Apply settings], fields saved the moment you click them carry a `Saves instantly` badge: 'Show advanced', the two boxes in 'How it starts' on Home, 'Diagnostic log file' on the Logs & diagnostics tab and the two 'Automatic backup' fields on the Data tab. Buttons that act right away, such as creating or turning off the access code, backups, deletions and downloads, do exactly what their names say.
 
-Memory use and load per graphics card are shown at the bottom and refresh every second. Comparing them before and after loading the model tells you how much the chat model really takes. Cards whose load cannot be measured show `Load —`, and integrated graphics get `(integrated)` after the name.
+### Unsaved input
 
-If the server will not start because memory ran out, see [Fitting into VRAM](../tuning/vram.md).
+The text in 'Notes to remember' on the Memory tab, a memory you are editing in the memory list and a profile name you are typing on the Character tab are not settings but input saved by their own [Save] buttons. While such input is unsaved, that tab also gets a dot (•). Hover over the dot to see whether it means unapplied changes or unsaved input.
 
-## API usage
+If you try to leave that tab, it asks 'Leave the unsaved input and go to another tab?'. What you typed stays on that tab when you switch, but it is lost if the page reloads or the program closes.
 
-A card that only appears in API mode. Choose **Today** or **This month** to see input, output, cache read and cache write tokens and the number of calls per model. Cache writes only appear with services that charge separately for creating a cache, such as Anthropic, and they are included in the estimated cost. Click a model row (or press Enter on it) to expand it by purpose: chat, Jarvis, RealTalk, notifications, memory extraction and so on.
+### Discard changes
 
-If you have entered prices in the LLM tab, an estimated cost is shown alongside; otherwise it says `No price set`. The line under the card is the current state of the RealTalk cost guard. It refreshes every 30 seconds.
+Shown under [Apply settings] only while there are unapplied changes. In 'Discard the unapplied changes?', [Discard changes] goes back to the last saved settings. Discarded changes cannot be recovered.
 
-## Low VRAM and Restore
+### Quit
 
-Two buttons that only appear in API mode.
+Closes the server and the control panel together. If the server is on, a download is running, or there are unapplied changes or unsaved input, the 'Quit the program?' dialog lists what will be cut off or lost and asks first. Closing the window with the X at the top right asks in the same cases.
 
-| Button | What it does |
-|---|---|
-| Low VRAM | Moves TTS to CPU (unchanged if it is off), emotion analysis to CPU, and turns speech recognition off, in one go |
-| Restore | Puts back the settings from before Low VRAM was pressed |
+### Confirmation dialogs
 
-Both need **Apply settings** to take effect. See [Running on low-spec hardware](../tuning/low-spec.md) for details.
+Anything hard to undo, such as deleting, overwriting or restarting, is confirmed first by a dialog inside the control panel. The title says what you are about to do, the body says what changes or is deleted and whether it can be undone, and the buttons are [Cancel] and the action itself. Actions that cannot be undone have a red button. Pressing Esc or clicking outside the dialog cancels. Big ones, such as deleting all chat history, ask twice.
 
-## Connecting from other devices
+### When the connection drops
 
-On a fresh install the server accepts **only clients on this computer**. To keep the server on one computer and show the character on another computer or device, turn on **Allow other devices** at the bottom of the Monitoring tab and press **Apply settings**. The server restarts, and other devices on the same network can connect. Installs that already allowed other devices in an earlier version stay open as they were.
-
-When it is on, the **Main server address** and **Voice file server address** fields below hold `0.0.0.0`, which means accepting on every network of this computer. To accept on one network only, you can type this computer's IP address on that network instead. Turning it off sets both fields back to `127.0.0.1` and locks them. In the client on the other device, enter this computer's IP address and the port shown next to the field.
-
-If the firewall on the server computer blocks the ports, other devices cannot get in even with the toggle on. Press **How to open the firewall** on the right of the card to open [Opening the firewall](../firewall.md) in a new window; it covers ports 3545 and 3546 on Windows, Windows Server and Ubuntu. Read it especially where no permission window appears, such as on Windows Server.
-
-When you leave other devices allowed, use an **access token** as well. With a token on, another device can connect only if it knows the token. Clients on this computer keep connecting without it.
-
-| To | How |
-|---|---|
-| Turn it on | Press **Create** under Access token. The token is shown once, right there. **Copy** it, then press **Close**. A saved token cannot be shown again; only its last four characters are visible |
-| Change it | Press **Create new**. The old token stops working right away |
-| Turn it off | Press **Turn off** and confirm |
-| Where it goes | The access token field in the Server tab of the client used on the other device |
-
-From your own programs, add an `Authorization: Bearer <token>` header to HTTP requests, and add `token=<token>` to WebSocket and voice file addresses. Without the token, or with a wrong one, HTTP requests and voice files are refused with 401 and WebSocket connections with 403. After 10 wrong attempts from the same address within a minute, even the right token is refused for a while, and HTTP requests and voice files get 429 during that time. Turning the token on or off does not need a restart. Turning it on or changing it does not drop devices that are already connected; the token is checked when they connect again.
-
-## Letting other programs make the character speak
-
-Another program on this computer can send the character a notification to react to, for example when a build finishes or when home automation fires. The server must be running with a client connected.
-
-Send a POST request to `http://127.0.0.1:3545/notify` with a UTF-8 JSON body.
-
-```json
-{"text": "The build finished", "app": "Build server"}
-```
-
-| Field | Meaning |
-|---|---|
-| `text` | What to tell the character. Required, up to 2000 characters |
-| `app` | Name of the sending program. If left out, it is treated as an external notification |
-
-The character reacts in a sentence or two, as it does to a notification, and what it says is kept in the chat history. A notification that arrives while the character is still playing an answer may be held back or dropped by the client, and if you talk to the character the notification gives way. A client in quiet mode gets it without voice. The client's do not disturb (set hours, programs, Quiet for 30 min / 1 hour) does not hold these notifications back, so pause the sending program when you do not want to be disturbed. With several clients connected, each one makes and speaks its own reaction, and each is kept in the chat history.
-
-| Response | Meaning |
-|---|---|
-| 202 | Accepted. The number of connected clients comes back as `queued` |
-| 409 | No client is connected |
-| 429 | More than 30 in a minute. Try again shortly |
-
-A malformed body gets 400. By default only requests from this computer are accepted. To send from another device, turn the access token on and add the `Authorization: Bearer <token>` header.
-
-## Apply settings and Quit
-
-The buttons at the bottom left are visible from every tab and stay pinned to the bottom even when the window is short.
-
-- **Apply settings** — saves changes made in every tab. If something is unsaved, the button says `Pending changes` and each changed tab gets a dot (•) after its name. If the server is running and the change needs a restart, a confirmation dialog appears; confirm and it saves and restarts. Any conversation and speech in progress is cut off. If you changed only values the control panel itself uses, such as API prices or the character info fields, it saves right away without a restart. Such field groups have an `Applies now` mark next to their title. If a change that needs the server to restart is still waiting even so (for example after loading a profile and putting the restart off), it saves first and then asks whether to restart now. If a number field holds a value outside its allowed range, nothing is saved; you are taken to that field and the reason is shown next to it.
-- **Discard changes** — only shown while something is unsaved. Confirm and it goes back to the last saved settings.
-- **Quit** — closes the server and the control panel together. If the server is running, a download is in progress or something is unsaved, it lists what would be lost and asks first.
-
-You can move between tabs, change several things, and press **Apply settings** once at the end. Closing the window asks first in the same cases.
-
-Right above **Apply settings**, a one-line notice shows the result of what you just did: green for success, yellow for a warning, red for a failure. Successes and warnings fade after a moment; failures stay until you close them. Click the text to jump to the monitoring tab, where the full log line is. This way you see results from other tabs too.
-
-## Language
-
-The **한국어 / English** switch at the bottom left changes the control panel's language. The screen redraws without restarting the server; if there are unsaved changes it asks first. This is separate from the client's display language.
+If `Lost the connection to the control panel - reconnecting...` appears at the top of the screen, the control panel window has briefly lost touch with the control panel program. It reconnects by itself. If it keeps happening, close the control panel with [Quit] and open it again.

@@ -1,99 +1,99 @@
-# Library
+# Downloads
 
-Where you download the programs and model files the AI uses. You visit once on first install, and come back when a new version is out.
+The tab for downloading the engines and model files the server uses (formerly 'Library'). You visit it once when installing, and again when a new version comes out. At the top are three sub-tabs: 'Required files · Chat models · Character style (LoRA)'.
 
-![Library tab](../images/server/library.png)
-
-There are three sub-tabs at the top.
+![Downloads tab](../images/server/library.png)
 
 ## Required files
 
-Things the server cannot run without. **Download all** fetches them in one go.
+What the server needs in order to run. [Download all] at the top right downloads everything missing, one after another. Anything already downloaded is only checked and skipped.
 
-| Item | What it does |
+| Name | What it does |
 |---|---|
-| llama.cpp (Vulkan) | The engine that runs the chat model. Works on every graphics card |
-| llama.cpp (CUDA) | Engine for NVIDIA cards only. Faster |
-| GptSoVits | Speech synthesis that makes the voice |
-| FFmpeg | Converts the generated sound (Windows only) |
-| Emotion analysis model | Reads the emotion in the words |
-| Speech recognition model | Turns microphone audio into text (Qwen3-ASR 0.6B) |
-| Speaker recognition model | Listens to your voice only |
+| Chat engine (any graphics card) | The engine the character chats with. Runs on any graphics card and always downloads the newest version |
+| Chat engine (NVIDIA only, optional) | Makes chatting faster on NVIDIA graphics cards. Optional |
+| Voice engine | Creates the character's voice |
+| Audio converter | Converts voice audio and adjusts the speaking speed |
+| Emotion analysis model | Reads the feeling in what the character says to pick its expression and tone of voice |
+| Speech recognition model | Turns what you say into the microphone into text |
+| My-voice recognition model | Recognizes your voice for 'Respond to my voice only' in the character app |
 
-Each item shows progress, speed and time remaining. An item already downloaded gets `Installed` and its size beside the title, and its button becomes **Download again**. For llama.cpp, the installed build number appears in the title.
+Each row shows its state next to the name, and the button on the right changes to match.
 
-What **Download again** does depends on the item.
+| State | Button |
+|---|---|
+| Not downloaded · about 89MB | [Download] |
+| Downloading 42% · 12MB/s · 1 min left | [Cancel]. The progress bar is shown only while downloading |
+| Installed · size | [Download again] |
+| Update available | [Update] (chat engines) |
+| Failed | [Try again]. A plain reason appears below |
+| Not available · Coming soon | No button. It has not been uploaded yet, or it cannot be downloaded on this computer |
+
+Open '▸ Details' on a row for the original engine or model name, the installed and newest builds of the chat engines, why it cannot be downloaded, and the original error after a failure.
+
+**What [Download again] does depends on the item.**
 
 | Item | Download again |
 |---|---|
-| Emotion analysis model, chat models | Skips files whose size and hash check out and fetches only missing or damaged ones |
-| Speech recognition and speaker recognition models, LoRA | If every file is there it stops at `Status: already installed`. To replace a damaged file, delete that file first |
-| GptSoVits, FFmpeg | Not downloaded while they are found installed; it stops at `Status: already installed` |
-| llama.cpp (Vulkan, CUDA) | Not downloaded if the latest build of the day is already there |
+| Emotion analysis model, chat models | Skips files whose size and hash match and downloads only missing or broken files |
+| Speech recognition and my-voice recognition models, character styles | Ends as already installed if every file is there. To replace a broken file, delete it first |
+| Voice engine, audio converter | Does not download if it is confirmed installed |
+| Both chat engines | Does not download if the newest build of the day is already there |
 
-While downloading, it handles these on its own.
+While downloading, it takes care of these by itself.
 
 | Situation | What it does |
 |---|---|
-| The connection drops | Retries up to twice. The status reads `connection lost, retrying... (1/2)` |
-| Not enough space | Checks before starting; if space is short it does not start and shows `not enough disk space - ... needed, ... free` |
-| The downloaded file is wrong | GptSoVits, FFmpeg and Hugging Face model files are checked against their hashes after downloading; a mismatch is not used and shows `the downloaded file failed verification` |
-| It fails | The row turns red and the button becomes **Try again**. If the connection was the problem, the partial file (`.part`) is kept, so pressing it continues from where it stopped |
+| Connection drops | Retries up to twice |
+| Not enough space | Checks before starting; if short, does not start and tells you how much is needed and how much is left |
+| Downloaded file differs | The voice engine, audio converter and model files have their hashes checked after downloading; a mismatch is not used and is marked as failed |
+| Failure | The row changes to failed and the button becomes [Try again]. If a connection problem cut it off, the partial file is kept, so it continues from where it stopped |
 
-When **Download all** finishes, one line in the Monitoring tab's System log lists what failed and why. llama.cpp is the newest release on the day, so it has no fixed hash; it is checked by whether the downloaded archive opens.
+Clicking [Cancel] on a downloading row opens 'Cancel downloading …?', which tells you how much has been downloaded. [Cancel download] may delete the partial file, so the next download may start from the beginning. [Keep downloading] carries on. A download cut off by closing the control panel keeps its partial file and continues next time.
 
-**llama.cpp always downloads the latest release.** Downloading again replaces it with the new version. For CUDA, the CUDA 12.x or 13.x build (the newest one in the release) is chosen automatically by your driver version, and the installed version is shown in the title. If the driver is too old or there is no NVIDIA card, the reason is shown in the title and it cannot be downloaded.
+**The chat engines always download the newest version.** Downloading again replaces it with the new version, and if the server is running it uses the new version after a restart. The NVIDIA-only engine picks the build that matches your driver version by itself. It needs an NVIDIA graphics card and a recent driver (Windows only); if you do not have an NVIDIA card you do not need it. This item is optional and never blocks the server from starting.
 
-If you do not have an NVIDIA card, you can skip the CUDA item. The required files check treats it as `optional`, so it never blocks the server from starting.
+Where everything is downloaded from is listed in [Privacy and network](../privacy.md).
 
-Where the files come from is written up in [Privacy and network](../privacy.md).
+## Chat models
 
-## Gemma4_QAT
+![Chat models sub-tab](../images/server/library-qat.png)
 
-![Gemma4_QAT sub-tab](../images/server/library-qat.png)
+Where you download the model used for conversations. `Graphics memory on this computer:` at the top lets you compare with the 'Graphics memory needed' on each row and pick a size that fits.
 
-Where you download the model for conversation. There are five sizes, so pick the one that fits your graphics memory. Rows marked `Coming soon` beside the title have not been uploaded yet and cannot be downloaded. Until then, put a model you obtained yourself into a `Models/LLM/<name>/` folder ([Installing the server](../getting-started/install-server.md)). A rough guide:
-
-| Model | For which computer |
+| Model | Graphics memory needed |
 |---|---|
-| Gemma4 E2B / E4B | Cards with around 8GB. Light and fast |
-| Gemma4 12B | 12 to 16GB cards |
-| Gemma4 26B-A4B | Around 24GB. Only part of it takes part in each computation, so it is fast for its size |
+| Gemma4 E2B · E4B | Around 8GB. Light and fast |
+| Gemma4 12B | 12-16GB |
+| Gemma4 26B-A4B | Around 24GB. Only part of it computes at a time, so it is fast for its size |
 | Gemma4 31B | 24GB or more. The smartest and the heaviest |
 
-The exact figure comes from **Estimated VRAM** in the LLM tab after downloading. It varies a lot with context length and the auxiliary model settings, so treat the table above only as a starting point.
+The memory needed is a rough figure. Once downloaded, the [graphics memory estimate](llm.md#graphics-memory-estimate) on the Chat model tab is more accurate. It varies a lot with the context length and the voice and speech recognition settings, so treat the table as a starting point. If it does not fit, go one size down. A big model squeezed in until memory is full is actually slower than a smaller model with room to spare.
 
-Once downloaded, the core and mmproj land together in `Models/LLM/<model name>/`.
+A downloaded model goes into `Models/LLM/<model name>/` together with the file used to see pictures. After downloading, choose it on the Chat model tab and press [Apply settings].
 
-If it exceeds capacity, step down one size. Forcing a big model in until memory saturates is actually slower than running a smaller one with room to spare.
+Rows marked `Coming soon` are not uploaded yet and cannot be downloaded. When no chat model can be downloaded at all, `No chat model can be downloaded yet - you can add a model you downloaded yourself or use an external service` appears with a [See how ↗] link. See [Adding a model yourself](llm.md#adding-a-model-yourself) or [Chat model - external service](api-mode.md).
 
-## LoRA
+## Character style (LoRA)
 
-![LoRA sub-tab](../images/server/library-lora.png)
+![Character style sub-tab](../images/server/library-lora.png)
 
-Files that give the character its manner of speech. Two characters (Lucia and Hiyori) times five model sizes makes ten. Once downloaded, each is stored inside the matching model folder and appears in the **LoRA** dropdown of the LLM tab.
+Files that give the character its way of talking. They are grouped by character (Lucia and Hiyori, shown with their Korean names `루시아` and `히요리`), and each row is named after the chat model it pairs with (such as `For Gemma4 31B`).
 
-A LoRA must match its model. **Download the chat model you intend to use first,** then the LoRA for that size. Hover over a row to see the location and file naming rule. As with the models, rows marked `Coming soon` cannot be downloaded yet.
+A character style must match its chat model. **Download the chat model you want first, then the style made for the same size.** It is saved inside that chat model's folder and can then be chosen under 'Character style (LoRA)' on the Chat model tab. The save location and the file naming rules for files you add yourself are under the row's '▸ Details'. Like chat models, rows marked `Coming soon` cannot be downloaded yet, and when there are none at all it says `No character style (LoRA) can be downloaded yet - without one, the character talks in its original style`.
 
-A LoRA changes only the manner of speech. The character's name, personality and relationship are set in the [Character tab](character.md).
+A character style changes only how the character talks. Its name, personality and relationship are set on the [Character](character.md) tab.
 
-## New version notices
+## When a new version comes out
 
-A line like this sometimes appears in the Monitoring tab log.
-
-```
-[업데이트] llama.cpp (Vulkan) 새 버전 b11000 출시 (현재 b10903)
-  — 라이브러리 탭 -> 필수 파일에서 다운로드하세요
-```
-
-It means a new llama.cpp build is out (the installed build is in parentheses) and it can be downloaded from Library > Required files. Come here and download that item again. **It is not urgent.** If things are working, leaving it alone is fine. You can download while the server is running, but the new engine is used from the next restart.
+When the control panel opens, it checks once for a new chat engine version. If there is one, that row changes to `Update available` with an [Update] button. **It is not urgent.** If everything works, you can leave it. You can download it while the server is running, but the new engine is used only after the server next restarts. If the download fails, the version you already have stays and keeps working.
 
 ## Common problems
 
-| Symptom | Where to look |
+| Symptom | What to do |
 |---|---|
-| The download stalls | When the connection drops it retries twice on its own. If it still fails, **Try again** resumes. **Cancel** deletes the part downloaded this time, so the next download starts over. A download cut off by closing the control panel keeps its part and resumes |
-| A `[필수 파일]` startup log line mentions `중단된 흔적` (an interrupted download) | A partial file (`.part`) or a half-extracted temporary folder (`.tmp`) is left over. Download that item again and it continues or extracts afresh |
-| The required files check says `손상 의심` (suspected damage) | Download that item again and it is repaired |
-| The CUDA item says `Requires NVIDIA driver ... or later` | Update the NVIDIA driver, or just use Vulkan |
-| Downloaded but not showing in the LLM tab | **Refresh** in the LLM tab |
+| A download stops partway | It retries up to twice by itself. If it still fails, continue with [Try again] |
+| A row changed to failed | Read the reason under it. If disk space is short, free space on the drive with the server folder; otherwise click [Try again] after a moment |
+| Step ① of 'First-time setup' on Home lists missing files | Click [Download all] on this tab |
+| The NVIDIA-only engine cannot be downloaded | Read the reason under '▸ Details'. If the driver is too old, update the NVIDIA driver; if your card is not NVIDIA, you do not need it |
+| A downloaded model does not show on the Chat model tab | Click [Refresh list] on the Chat model tab |

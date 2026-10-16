@@ -1,130 +1,145 @@
 # Memory
 
-Lets the character remember what it has learned about you for the long term. It is different from chat history. If history is "what was said", memory is "what was learned from it".
+The tab that lets the character remember what it learns about you over the long term. This is different from the chat history. The chat history is "what was said", while memory is "what it learned about you from that". The 'Conversations' list for choosing and renaming past conversations is here too.
 
 ![Memory tab](../images/server/memory.png)
 
-## Turning long-term memory on
+From the top: the 'Memory', 'Notes to remember', 'Memory list' and 'Conversations' cards, with a red 'Reset' card at the bottom.
 
-It works when **Use long-term memory** is on. The default is on. Turn it off and no memories are made or used in conversation. Whether it is used is saved with **Apply settings**.
+## Turning memory on
 
-Beside it, something like `Memories 12 / 80` shows how many are stored right now. 80 is the limit. Once full, no new items are added; you can only edit or delete existing ones.
+Memory works while 'Use memory' on the 'Memory' card is `Yes`. It is `Yes` at first. With `No`, memories are neither made nor used in conversations. Turning it on or off is saved with [Apply settings].
 
-## Notes
+Next to it you see how many are stored, such as `Memories: 12 (up to 80)`. 80 is the limit. When it is full no new memories are added; you can only edit or delete existing ones. While it is off, `off now, so the chat doesn't use it` is added. [Refresh] reads the list again.
 
-Notes you write yourself. Put facts the character should always know here.
+## Notes to remember
+
+Notes you write yourself. Put facts about you that the character should always know here.
 
 ```
-The user's cat is called Bokshil. Moving house on the 3rd of next month.
+My cat's name is Mochi. I'm moving on the 3rd of next month.
 ```
 
-**Once written, it is passed along as-is with every conversation.** You can write up to 2000 characters, and **Save notes** saves immediately. Apply settings is not needed. Beyond 2000 characters it is not truncated; saving is refused.
+**What you write here goes into every conversation while memory is on.** You can write up to 2000 characters, and [Save] saves it immediately; [Apply settings] is not needed. Over 2000 characters, saving is refused rather than cut short. If you try to leave the tab without saving, it asks first, and the Memory tab gets a dot.
 
-Write **only facts about yourself** here. To direct the character's manner of speech or behaviour, write that in the concept in the [Character tab](character.md).
+Write **only facts about yourself** here. To set the character's manner or behaviour, write it in the concept on the [Character](character.md) tab.
 
-These notes **survive** clearing chat logs and resetting memory. To empty them, clear the box and press **Save notes**.
+These notes **stay** when you delete the chat history or memories. To empty them, clear the box and click [Save].
 
-## Automatically extracted memory
+## Memories picked up automatically
 
-At the end of each conversation, the character picks out items on its own and saves them. If nothing new is said for 2 seconds after the last message, it counts as "finished" and extraction starts. Keep talking in the meantime, or while the character is still replying, and extraction is pushed back. In API mode, to make fewer calls, it extracts in batches: after three new exchanges, or once things have been quiet for 90 seconds after the last message.
+After each conversation the character picks out memories and saves them. When there is no new message for 2 seconds after the last one, it treats the conversation as finished and starts. If you keep talking or the character is still answering, it waits. With an external service, to cut down on calls, it gathers them and extracts once three new exchanges have happened or 90 seconds pass in silence.
 
-| Category | Examples |
+| Category | Example |
 |---|---|
 | Personal info | Name, job, where you live |
-| Preferences | Favourite food, things you dislike |
+| Preferences | Favourite food, dislikes |
 | Relationships | Family, friends, pets |
-| Plans / schedule | Hospital next week, Friday meeting |
+| Plans / schedule | Hospital next week, a Friday meeting |
 | Events | Took an exam today |
-| Other | Anything that fits nowhere above |
+| Other | Anything that does not fit above |
 
-One item is up to 120 characters. Nothing is extracted from stretches where only RealTalk screen comments or notifications occurred.
+Each memory is up to 120 characters. Nothing is extracted from stretches that are only RealTalk remarks about the screen or notifications.
+
+## Memory list
+
+The 'Memory list' shows content, category and date with [Edit] and [Delete]. With none yet it says `No memories yet - as you chat, the character picks up things about you`.
+
+If a memory is wrong, fix it with [Edit]. The row turns into input boxes; change the content and category and click [Save], or [Cancel] to stop. An edited memory becomes one 'written by you': it survives deleting the chat history, and the character no longer changes it. To remove one, click [Delete] and confirm with [Delete] in 'Delete this memory?'. It cannot be undone.
 
 ## Remembering and forgetting by voice
 
-In Jarvis mode you can tell the character to keep or drop a memory.
+In Jarvis mode you can tell the character to remember or forget something.
 
 ```
-My birthday is March 2, remember that
-Forget that birthday from earlier
+My birthday is March 2nd, remember that
+Forget that birthday
 ```
 
-**A memory left by voice is stored as the same kind of item as automatically extracted memory.** If a later conversation changes it, the character updates it on its own, and **Reset extracted memories** deletes it too. No source conversation is recorded for it, so the list shows it as `In prompt` from the start, and deleting a single chat line does not delete it.
+**Memories added by voice are saved the same way as automatic ones.** If a later conversation changes the facts, the character updates them itself, and [Delete all memories taken from chats] deletes them too. Which conversation they came from is not recorded, so deleting a conversation does not delete them.
 
-When forgetting, the character is careful not to delete the wrong item.
+When forgetting, it takes care not to delete the wrong memory.
 
 | Situation | What the character does |
 |---|---|
-| Exactly one item matches | Deletes it and says so |
-| Several items match, or the match is unclear | Deletes nothing and asks which one |
-| An item you added or edited by hand | Deletes nothing and points you to this tab |
+| Exactly one memory matches | Deletes it and says so |
+| Several match, or it is unclear | Deletes nothing and asks which one |
+| A memory you added or edited yourself | Deletes nothing and tells you to delete it on this tab |
 
-With long-term memory off, "remember that" saves nothing and the character says so. "Forget" deletes only when exactly one item clearly matches, without saying what it was; otherwise it points you to this tab. This is because memory contents are not used in conversation while it is off. When all 80 slots are full, new items are not saved.
+With memory off, "remember that" saves nothing and the character says so. "Forget that" deletes without repeating the content only when exactly one memory clearly matches; otherwise it tells you to delete it on this tab. That is because memories are not used in conversations while it is off. When 80 are stored, new ones are not saved.
 
-**Things the character has just read are not remembered right away.** If a web search, a page, a document, a picture, file contents, the clipboard, the screen or the browser address were read within the same answer, "remember that" is not followed and the character asks you to say it again. This keeps hidden instructions in what it read from quietly changing your memories. Say it yourself in your next message and it is remembered.
+**Things it has just read are not remembered right away.** If, in the same answer, it read web search results, a page, a document, a picture, file contents, the clipboard, the screen or a browser address, it does not follow "remember that" and asks you to say it again. This keeps hidden instructions in something it read from quietly changing its memories. If you say it again directly in your next message, it remembers.
 
-If you do not want memories changed by voice, switch off **Memory - remember or forget things when you ask** under **Allowed tools** in the client's Jarvis tab. Older clients without that item are treated as having it on.
+If you do not want memories changed by voice, switch off **Memory - remember or forget things when you ask** under **Allowed tools** in the character app's Jarvis tab. Older character apps without that item are treated as having it on.
 
-## Reading the Status column
+## Conversations
 
-The **Status** column in the list tells you how that memory is being used right now.
+Conversations are kept as separate threads. The character follows only the conversation that is open now and does not pull in the others. Memories (automatic ones and 'Notes to remember') are shared by all conversations, so a fact you mention in one is used in every conversation.
 
-| Status | Meaning |
+The 'Conversations' list shows the title, last chat and actions; the conversation that is open now is marked `Current`.
+
+| Button | What it does |
 |---|---|
-| In window (hidden) | That conversation is still in recent history, so it is not passed separately |
-| In prompt | The conversation has scrolled out, so this memory is being passed separately |
-| Manual | An item you added or edited. Always passed |
+| [Start a new conversation] | Opens a new conversation. Nothing is deleted (the previous one stays in the list), so it does not ask |
+| [Continue] | Goes back to that conversation. The character app continues it from its next message |
+| [Rename] | Enter a new name (1 to 40 characters) in the 'Rename conversation' dialog and click [Rename] |
+| [Delete] | Deletes that conversation's history and the memories extracted from it |
+| [Refresh list] | Reads the list again |
 
-The point is not to tell the same story twice. A memory extracted from a conversation you just had showing as `In window` is normal; it changes to `In prompt` as more conversation piles up.
+- A new conversation can also be started from the character app's tray menu, the right-click menu on the character and the chat history window. If you start one while the character is answering, it takes effect after that answer. If the current conversation has nothing in it yet, it is reused rather than a new one created.
+- The title is filled in automatically from the start of the first message (24 characters).
+- After switching with [Continue], close and reopen a chat history window that was already open in the character app.
+- [Delete] opens a 'Delete the conversation …?' dialog that says what is deleted. With automatic backup on, a backup is made just before deleting, so it can be restored on the [Data](maintenance.md#backup) tab; with it off, it cannot be undone. If automatic backup is on but that backup cannot be made, nothing is deleted and you are told why. Memories you wrote and 'Notes to remember' stay. Deleting the current conversation makes the most recent one current, and deleting the last one creates a new empty conversation.
+- When a conversation gets long and older parts drop out by themselves, they drop out only within that conversation, and the chat history window draws a divider at that point.
 
-## The memory list
+## Reset
 
-| Column | Content |
-|---|---|
-| Category · Content | What kind of fact, and what it is |
-| Status · Source | How it is used now, and which conversation it came from |
-| Updated · Actions | When it last changed; Edit and Delete |
+The red 'Reset' card at the bottom. Deleted memories cannot be recovered.
 
-If the content is wrong, fix it with **Edit**; if it is not needed, **Delete** it. An item you fix by hand becomes `Manual` and survives clearing chat logs.
+| Button | Deletes | Keeps |
+|---|---|---|
+| [Delete all memories taken from chats] | Memories picked up automatically (including ones added by voice) | Memories you wrote or edited, 'Notes to remember' |
+| [Delete all memories you wrote] | Memories you added or edited by hand | Memories taken from chats, 'Notes to remember' |
 
-## The two resets
+[Delete all memories taken from chats] asks once and [Delete all memories you wrote] asks twice. **Neither touches 'Notes to remember'.** To delete those notes, clear the box and click [Save].
 
-| Button | What it deletes |
-|---|---|
-| Reset extracted memories | Only automatically extracted items |
-| Reset manual items | Only items you added or edited by hand |
-
-**Neither touches the notes above.** They cannot be undone, so check before pressing.
-
-Pressing **Reset chat logs** in the DB tab deletes the extracted memories along with the conversations. Manual items and notes survive that too.
-
-## Conversation sessions
-
-Conversations are divided into **sessions**. A session is one thread of conversation: the character carries on only from the session that is open and never drags in talk from another one. Memory (automatically extracted items and your notes) is shared across sessions, so a fact told in any session is used in all of them.
-
-**Start a new conversation** opens a new session. You can do it from the client's tray and character right-click menus, from **+ New chat** on the left of the log window, and with **Start a new conversation** on the **Conversation sessions** card in this tab. Pressed while the character is answering, it takes effect once that answer is finished. If nothing has been said in the current session yet, no new one is made; the current one is reused.
-
-- Earlier sessions are not deleted. Go back to one from the list on the left of the client's log window or with **Switch** on this card and continue it. The switch applies from the next message on; close and reopen an open log window to see it.
-- A session's title is the start of its first message (24 characters). Change it with **Rename** on the card or **Rename** in the log window's right-click menu (1 to 40 characters).
-- Memories extracted from an earlier session change to `In prompt` and keep being passed along. The character does not forget what it learned. `In window (hidden)` applies only while the source conversation is still inside the history window of the **current** session.
-- **Delete** on the card removes that session's conversation and the memories extracted from it. Manual items and notes stay. An automatic backup is made right before ([Data and updates](maintenance.md)). Deleting the current session makes the most recent one current; deleting the last one creates a new empty session.
-- When a long conversation's oldest part scrolls out on its own, that happens inside its own session, and the log window draws a divider there.
-- `Current conversation boundary` in the status line is where the part the character carries on from starts in the current session.
+[Delete all chat history] on the Data tab deletes the conversations together with the memories taken from them. Memories you wrote and 'Notes to remember' stay even then.
 
 ## First greeting of the day
 
-The first time you start the client on a given day, the character greets you with a sentence or two. If memory has a plan for today's date, it mentions that too. For example, if memory holds "dentist at 3 pm today", the greeting brings it up.
+The first time you start the character app on a given day, the character greets you with a line or two. If memory holds a plan for today, it mentions that too. If memory has "dentist at 3 pm today", for example, it brings it up while greeting you.
 
-- It happens once a day. The server writes the date of its last greeting to `data/greeting_state.json`, so starting the client again does not repeat it.
-- If you start talking before the greeting says anything, it is dropped, and the character greets you the next time you start the client that day.
-- To turn it off, switch off **First greeting of the day** in the client's Other tab.
-- With long-term memory off, it greets without mentioning plans.
+- It happens once a day. The server writes the date of its last greeting to `data/greeting_state.json`, so starting the character app several times does not repeat it.
+- If you speak before it has said a word, the greeting is dropped and it greets you the next time you start it that day.
+- To turn it off, turn off **First greeting of the day** in the character app settings.
+- With memory off, it greets you without mentioning plans.
+
+## With 'Show advanced' on
+
+Turning on 'Show advanced' at the bottom left adds three columns to the memory list and shows the 'Processing log' card.
+
+| Column | Meaning |
+|---|---|
+| # | Memory number |
+| Status | How the memory is used in conversations now (table below) |
+| Source | The chat history entry it was taken from. Empty for memories you wrote |
+
+| Status | Meaning |
+|---|---|
+| Hidden | The conversation it came from is still within the recent history of the current conversation, so it is not added separately |
+| In use | The conversation has moved on, so this memory is added to conversations separately |
+| Written by you | A memory you added or edited. Always added |
+
+This is so the same thing is not passed on twice. A memory from a conversation you just had showing `Hidden` is normal; it turns `In use` as the conversation grows. Memories added by voice are `In use` from the start. Memories from earlier conversations turn `In use` when you move to another conversation and keep being used.
+
+The 'Processing log' card shows one line, such as `Current conversation #n · Current conversation boundary: after chat entry #n · Extracted up to chat entry #m`, and a record of what was done on this tab. The boundary is where the part the character continues from begins in the current conversation, and 'Extracted up to' is the last chat entry memories were extracted from.
 
 ## Common problems
 
-| Symptom | Where to look |
+| Symptom | What to do |
 |---|---|
-| Nothing accumulates | Is Use long-term memory `Yes`, and did you press Apply settings? A very short conversation has nothing to extract |
-| A wrong fact got in | **Edit** or **Delete**. Once fixed, it is not changed again |
-| The character does not know the notes | Did you press Save notes? If long-term memory is off, the notes are not passed either |
-| All 80 slots are full | **Delete** items you do not need to free space. New facts only come in after that |
-| I said "forget" but it is still there | It is a manual item, or several items matched. **Delete** it from the list |
+| Nothing accumulates | Check that 'Use memory' is `Yes` and press [Apply settings]. A very short conversation has nothing to extract, so chat a bit more and click [Refresh] |
+| A wrong fact got in | Fix it with [Edit] or [Delete] it. Edited memories do not change afterwards |
+| The character does not know 'Notes to remember' | Check that you clicked [Save]. With memory off the notes are not passed on either, so set 'Use memory' to `Yes` and press [Apply settings] |
+| It is full at 80 | [Delete] memories you do not need to make room. New facts come in only after that |
+| You said "forget that" but it is still there | It is a memory you wrote, or several match. [Delete] it from the list |
