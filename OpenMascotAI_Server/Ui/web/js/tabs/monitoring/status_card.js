@@ -53,7 +53,7 @@ const PARTS = [
 // Core/manager/supervisor_launch.py _start_llm_api(키 미설정), Core/llm/providers의 health(openai_compat·anthropic_native — 키 미설정·
 // 거부·주소 없음). 그 밖(연결 실패·HTTP 오류 번호·예외 원문)은 템플릿이 없거나 원문이라 "연결하지 못했습니다"로 본다. 서버 원문이
 // 바뀌면 카드가 말없이 "연결하지 못했습니다"로 떨어지므로 tests/manager/test_web_ui_static.py가 그 서버 파일들에 아직 있는지 대조한다.
-const REASON_KEY_MISSING = "API 키 미설정 — 대화 모델 탭에서 입력하세요"; // loc-ignore — 서버 이유 템플릿 비교
+const REASON_KEY_MISSING = "API 키가 저장돼 있지 않습니다 — 관리 패널의 대화 모델 탭에서 키를 넣고 [설정 적용]을 누르세요"; // loc-ignore — 서버 이유 템플릿 비교
 const REASON_KEY_REJECTED = "API 키 거부(HTTP {0})"; // loc-ignore — 서버 이유 템플릿 비교
 const REASON_NO_ADDRESS = "base_url 없음 — 사용자 정의 프리셋은 주소가 필요합니다"; // loc-ignore — 서버 이유 템플릿 비교
 // 오류 정리 중(켜지 못함·멈춤인데 메인이 아직 살아 있다) 주 버튼을 잠가 두는 최대 시간 — 감독자는 보통 몇 초 안에 모두 내린다. 메인이
@@ -245,7 +245,7 @@ function appsView(s, opts) {
 
 /** 대화 모델 문제 이유 줄 — 외부 서비스 모드에서 대화 모델이 '문제 있음'이고 서버가 이유(reason)를 줬을 때만 보인다. 보이는 줄은 쉬운
  *  문장(reasonSentence)이고, 서버 원문(번역된 reason — HTTP 번호·예외 원문일 수 있다)은 '▸ 자세히'에만 넣는다(쉬운 문장과 같으면 뺀다).
- *  키 미설정은 원문("API 키 미설정 — …")이 쉬운 문장과 같은 말이라 더할 것이 없어 '▸ 자세히'를 두지 않는다 — 키 거부(HTTP 번호)·주소
+ *  키 미설정은 원문("API 키가 저장돼 있지 않습니다 — 관리 패널의 …")이 쉬운 문장과 같은 말이라 더할 것이 없어 '▸ 자세히'를 두지 않는다 — 키 거부(HTTP 번호)·주소
  *  없음·연결 실패 원문은 그대로 둔다. 로컬 모드의 reason(설정·자동 같은 백엔드 결정 사유)은 문제의 이유가 아니라 쓰지 않는다. 서버 문구는
  *  textContent로만. */
 function renderReason(s, opts) {

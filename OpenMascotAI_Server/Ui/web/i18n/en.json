@@ -361,33 +361,18 @@
       "ctx": ""
     },
     {
-      "ko": "API 키 권한이 없습니다(HTTP {0}) — 대화 모델 탭에서 API 키를 확인하세요",
-      "en": "API key lacks permission (HTTP {0}) - check your API key in the Chat model tab",
-      "ctx": ""
-    },
-    {
-      "ko": "API 키 미설정 — 대화 모델 탭에서 입력하세요",
-      "en": "No API key set - enter it in the Chat model tab",
-      "ctx": ""
-    },
-    {
       "ko": "API 키가 거부됐습니다 — 대화 모델 탭에서 키를 다시 넣고 [설정 적용]을 누르세요",
       "en": "The API key was rejected - enter the key again on the Chat model tab and press [Apply settings]",
       "ctx": ""
     },
     {
-      "ko": "API 키가 거부되었습니다(HTTP {0}) — 대화 모델 탭에서 API 키를 확인하세요",
-      "en": "API key was rejected (HTTP {0}) - check your API key in the Chat model tab",
-      "ctx": ""
-    },
-    {
-      "ko": "API 키가 비어 있습니다",
-      "en": "API key is empty",
-      "ctx": ""
-    },
-    {
       "ko": "API 키가 없습니다 — API 키 칸에 키를 넣은 뒤 다시 확인하세요",
       "en": "There is no API key - enter a key in the API key field, then check again",
+      "ctx": ""
+    },
+    {
+      "ko": "API 키가 저장돼 있지 않습니다 — 관리 패널의 대화 모델 탭에서 키를 넣고 [설정 적용]을 누르세요",
+      "en": "No API key is saved - enter the key on the control panel's Chat model tab and press [Apply settings]",
       "ctx": ""
     },
     {
@@ -403,6 +388,11 @@
     {
       "ko": "API 키에 빈칸이나 줄바꿈이 들어 있습니다 — 키를 다시 붙여 넣으세요",
       "en": "The API key has spaces or line breaks - paste the key again",
+      "ctx": ""
+    },
+    {
+      "ko": "API 키에 이 모델을 쓸 권한이 없습니다 — 관리 패널의 대화 모델 탭에서 키와 모델을 확인하세요",
+      "en": "This API key isn't allowed to use this model - check the key and the model on the control panel's Chat model tab",
       "ctx": ""
     },
     {
@@ -1038,11 +1028,6 @@
     {
       "ko": "llama-server 바이너리 준비 실패 — {0}",
       "en": "Couldn't prepare the llama-server binary - {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "llama-server가 내부 API 키를 거부했습니다(HTTP {0}) — 서버를 재시작하세요",
-      "en": "llama-server rejected the internal API key (HTTP {0}) - restart the server",
       "ctx": ""
     },
     {
@@ -3003,6 +2988,11 @@
     {
       "ko": "대화 엔진이 서버가 넘긴 설정을 알아듣지 못했습니다",
       "en": "The chat engine did not recognize a setting the server passed to it",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 엔진이 서버의 요청을 받아들이지 않았습니다 — 관리 패널 홈에서 [다시 시작]을 누르세요",
+      "en": "The chat engine didn't accept the server's request - click [Restart] on the control panel's Home",
       "ctx": ""
     },
     {
@@ -5818,6 +5808,11 @@
     {
       "ko": "외부 서비스 주소가 올바르지 않습니다 — 주소 칸을 확인하세요",
       "en": "The external service address is not valid - check the address field",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스가 API 키를 받아들이지 않았습니다 — 관리 패널의 대화 모델 탭에서 키를 다시 넣고 [설정 적용]을 누르세요",
+      "en": "The external service didn't accept the API key - enter the key again on the control panel's Chat model tab and press [Apply settings]",
       "ctx": ""
     },
     {

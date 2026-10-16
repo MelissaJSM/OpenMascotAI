@@ -274,7 +274,7 @@ def test_health_without_key_does_not_hit_network(monkeypatch):
     def boom(*a, **k): raise AssertionError("HTTP 호출 금지")
     monkeypatch.setattr(openai_compat.requests, "get", boom)
     st = _p().health()
-    assert st["status"] == "unauthorized" and "미설정" in st["detail"]
+    assert st["status"] == "unauthorized" and st["detail"] == "API 키가 저장돼 있지 않습니다 — 관리 패널의 대화 모델 탭에서 키를 넣고 [설정 적용]을 누르세요"     # 인자 없는 틀은 원문 그대로(웹이 원문으로 번역한다)
 
 
 def test_health_custom_preset_without_base_url_is_error_without_network(monkeypatch):

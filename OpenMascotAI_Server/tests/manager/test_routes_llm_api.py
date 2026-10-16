@@ -1,4 +1,4 @@
-"""/api/llm/* (스펙 §3-2·§7-2) — 프리셋 목록, 키 저장/삭제(스냅샷 마스킹), 연결 테스트.
+"""/api/llm/* (스펙 §3-2·§7-2) — 프리셋 목록, 키 삭제(스냅샷 마스킹 — 저장은 [설정 적용]의 PUT /api/config, 계획 7·8), 연결 테스트.
 (컨셉 생성은 4차부터 API 모드도 허용 — tests/manager/test_routes_character.py)"""
 
 import pytest
@@ -30,10 +30,9 @@ def test_presets_listing(tmp_path, monkeypatch):
     assert rows[0]["key"] == "openai" and rows[-1]["key"] == "custom"
 
 
-def test_api_key_put_delete_and_masked_in_config(tmp_path, monkeypatch):
+def test_api_key_delete_and_masked_in_config(tmp_path, monkeypatch):
     c = make_client(tmp_path, monkeypatch)
-    r = c.put("/api/llm/api-key", json={"preset": "openai", "key": "sk-abcdefgh"})
-    assert r.status_code == 200 and r.json() == {"ok": True, "preset": "openai", "hint": "••••efgh"}
+    assert c.put("/api/config", json={"API_PRESET": "openai", "API_KEY": "sk-abcdefgh"}).status_code == 200
     cfg = c.get("/api/config").json()["config"]
     assert cfg["API_KEY_SET"] is True and cfg["API_KEY_HINT"] == "••••efgh"
     assert "sk-abcdefgh" not in c.get("/api/config").text
@@ -43,17 +42,16 @@ def test_api_key_put_delete_and_masked_in_config(tmp_path, monkeypatch):
     assert cfg["API_KEY_SET"] is False and cfg["API_KEY_HINT"] == ""
 
 
-def test_api_key_put_rejects_empty_and_bad_preset(tmp_path, monkeypatch):
+def test_api_key_delete_rejects_a_bad_preset(tmp_path, monkeypatch):
     c = make_client(tmp_path, monkeypatch)
-    assert c.put("/api/llm/api-key", json={"preset": "openai", "key": "  "}).status_code == 400
-    assert c.put("/api/llm/api-key", json={"preset": "zzz", "key": "k"}).status_code == 400
+    assert c.delete("/api/llm/api-key?preset=zzz").status_code == 400
 
 
-def test_api_key_put_rejects_control_chars(tmp_path, monkeypatch):
-    """개행이 든 키는 requests InvalidHeader 메시지에 키가 되비쳐 /api/llm/test 오류 문자열로 새나간다 — 400."""
+def test_config_put_rejects_a_key_with_control_chars(tmp_path, monkeypatch):
+    """개행이 든 키는 requests InvalidHeader 메시지에 키가 되비쳐 /api/llm/test 오류 문자열로 새나간다 — 400(키도 설정도 그대로)."""
     c = make_client(tmp_path, monkeypatch)
-    r = c.put("/api/llm/api-key", json={"preset": "openai", "key": "sk-a\nb"})
-    assert r.status_code == 400 and "제어문자" in r.json()["detail"]
+    r = c.put("/api/config", json={"API_PRESET": "openai", "API_KEY": "sk-a\nb"})
+    assert r.status_code == 400 and "sk-a" not in r.text
     assert secrets.has_api_key("openai") is False
 
 
@@ -353,12 +351,11 @@ def test_config_put_publishes_status_when_server_stopped(tmp_path, monkeypatch):
 
 
 def test_api_key_routes_map_to_key_preset(tmp_path, monkeypatch):
-    """openai_responses 프리셋의 키는 openai 키와 같은 자리(스펙 §2-2)."""
+    """openai_responses 프리셋의 키는 openai 키와 같은 자리(스펙 §2-2) — [설정 적용]으로 저장하고 [삭제]로 지운다."""
     c = make_client(tmp_path, monkeypatch)
-    r = c.put("/api/llm/api-key", json={"preset": "openai_responses", "key": "sk-shared1234"})
-    assert r.status_code == 200 and r.json()["preset"] == "openai_responses"
+    r = c.put("/api/config", json={"API_PRESET": "openai_responses", "API_KEY": "sk-shared1234"})
+    assert r.status_code == 200 and r.json()["api_key_saved"] is True
     assert secrets.get_api_key("openai") == "sk-shared1234"
-    server_config._apply({**server_config.snapshot(), "API_PRESET": "openai_responses"})
     cfg = c.get("/api/config").json()["config"]
     assert cfg["API_KEY_SET"] is True and cfg["API_KEY_HINT"] == "••••1234"
     assert c.delete("/api/llm/api-key?preset=openai_responses").status_code == 200
@@ -531,3 +528,31 @@ def test_config_put_reports_a_key_file_write_failure_plainly_and_saves_nothing(t
     assert "[설정 적용]" in body["detail"] and body["detail_i18n"][0]["tpl"] == body["detail"]
     assert body["tech"].startswith("PermissionError") and "sk-write-fails-9876" not in r.text
     assert server_config.API.MODEL == before_model and FakeDB.saved == saved_before
+
+
+# ── 키 저장 길은 [설정 적용] 하나, 서비스별 키 힌트(계획 8) ─────────────────────────────────────────────────────
+def test_the_old_key_save_route_is_gone(tmp_path, monkeypatch):
+    """예전 [키 저장]의 길(PUT /api/llm/api-key)은 없다 — 웹은 계획 7부터 [설정 적용](PUT /api/config의 API_KEY)으로 저장하고, 캐릭터 앱·
+    스크립트도 부르지 않는다. 같은 주소의 DELETE([삭제])는 그대로라 405 — 키는 저장되지 않는다."""
+    c = make_client(tmp_path, monkeypatch)
+    r = c.put("/api/llm/api-key", json={"preset": "openai", "key": "sk-abcdefgh"})
+    assert r.status_code == 405 and secrets.has_api_key("openai") is False
+    assert c.delete("/api/llm/api-key?preset=openai").status_code == 200
+
+
+def test_config_lists_the_saved_key_hint_of_every_service(tmp_path, monkeypatch):
+    """GET /api/config는 서비스마다 저장된 키의 힌트를 싣는다(API_KEY_HINTS — 없으면 "") — 대화 모델 탭이 아직 저장하지 않은 서비스를 골라도
+    그 서비스에 키가 있는지 바로 보인다. 키 자리를 함께 쓰는 서비스(openai_responses → openai)는 같은 힌트, 키 원문은 싣지 않는다.
+    읽기 전용이라 PUT에 섞여 와도 버린다."""
+    c = make_client(tmp_path, monkeypatch)
+    secrets.set_api_key("openai", "sk-abcdefgh")
+    secrets.set_api_key("anthropic", "sk-ant-9876")
+    body = c.get("/api/config")
+    hints = body.json()["config"]["API_KEY_HINTS"]
+    assert set(hints) == set(server_config.API_PRESETS)
+    assert hints["openai"] == hints["openai_responses"] == "••••efgh" and hints["anthropic"] == "••••9876"
+    assert hints["gemini"] == "" and hints["custom"] == ""
+    assert "sk-abcdefgh" not in body.text and "sk-ant-9876" not in body.text
+    r = c.put("/api/config", json={"API_KEY_HINTS": {"gemini": "••••x"}, "API_MODEL": "m"})
+    assert r.status_code == 200 and "API_KEY_HINTS" not in server_config.snapshot()
+    assert c.get("/api/config").json()["config"]["API_KEY_HINTS"]["gemini"] == ""

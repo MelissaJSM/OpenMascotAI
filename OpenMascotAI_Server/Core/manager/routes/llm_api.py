@@ -1,6 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/routes/llm_api.py
-# LLM API 모드 보조 라우트(스펙 2026-09-10 §3-2·§7-2): 프리셋 목록, API 키 저장/삭제(재시작 없음),
+# LLM API 모드 보조 라우트(스펙 2026-09-10 §3-2·§7-2): 프리셋 목록, API 키 삭제(재시작 없음 — 저장은 [설정 적용]이 PUT /api/config로 한다,
+# 스펙 2026-10-13 control-panel-ui §5-2. 예전 키 저장 경로 PUT /api/llm/api-key는 계획 8에서 없앴다 — 웹·캐릭터 앱 모두 부르지 않는다),
 # 연결 테스트(GET /models → 모델 목록). 키는 절대 응답에 싣지 않는다 — 힌트(뒤 4자)만.
 # 연결 테스트는 저장과 같은 base_url 검사(config_service.api_base_url_problem)를 먼저 통과해야 키를 실어 요청한다 — 키 칸에 넣고 아직
 # 저장하지 않은 키(body key — 키는 [설정 적용] 때 저장된다, 스펙 2026-10-13 control-panel-ui §5-2)가 있으면 그 키로, 없으면 저장된 키로.
@@ -14,7 +15,7 @@
 # 거른다, API 모드 컨셉 만들기와 같은 규칙).
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 LLM 탭 API 모드 카드(tabs/llm/api_view.js).
 # 키 저장소는 Core/runtime/secrets.py, 프리셋 표는 Core/llm/providers/presets.py.
-# EN: /api/llm/presets, PUT/DELETE /api/llm/api-key, POST /api/llm/test — API-mode helpers for the web
+# EN: /api/llm/presets, DELETE /api/llm/api-key (Apply saves keys through PUT /api/config), POST /api/llm/test — API-mode helpers for the web
 #     LLM tab. Keys go through secrets.py and never appear in responses (masked hint only). The connection test uses the key typed
 #     into the key field (not saved yet - Apply saves it) or else the saved key. A failed test answers with a plain reason (error) and
 #     a stable error_code (address, no_key, key_format, key_chars, key_rejected, quota, timeout, network, bad_response,
@@ -23,7 +24,7 @@
 import asyncio
 import re
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 import Core.runtime.server_config as server_config
@@ -32,7 +33,7 @@ from Core.llm.providers import presets
 from Core.manager import config_service
 from Core.manager.context import ManagerContext
 from Core.runtime import secrets
-from Core.runtime.ui_text import UiText, exc_text, ui_fields, ui_msgs, ui_str, ui_value
+from Core.runtime.ui_text import UiText, ui_fields, ui_msgs, ui_str, ui_value
 
 
 def build_router(ctx: ManagerContext) -> APIRouter:
@@ -43,25 +44,6 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     async def llm_presets():
         """프리셋 표(이름·기본 base_url·kind 등)를 UI 드롭다운용으로 돌려준다."""
         return {"presets": presets.listing()}
-
-    @router.put("/api/llm/api-key")
-    async def put_api_key(data: dict):
-        """프리셋의 API 키를 저장한다(재시작 없음). body {"preset", "key"}.
-
-        모르는 프리셋·빈 키는 400. 응답 hint는 마스킹된 뒤 4자 — 키 원문은 싣지 않는다.
-        """
-        preset = str((data or {}).get("preset") or "").strip().lower()
-        key = str((data or {}).get("key") or "").strip()
-        if preset not in server_config.API_PRESETS:
-            return _bad_preset(preset)
-        if not key:
-            raise HTTPException(400, ui_str("API 키가 비어 있습니다"))
-        try:
-            # 검증은 요청 프리셋, 저장은 표의 key_preset(openai_responses → openai 키 공유, 스펙 2차 §2-2)
-            await asyncio.to_thread(secrets.set_api_key, presets.key_preset_for(preset), key)
-        except ValueError as e:         # 공백·개행·제어문자
-            return JSONResponse(status_code=400, content=ui_msgs([ui_value("msg", exc_text(e))]))
-        return {"ok": True, "preset": preset, "hint": secrets.mask(key)}
 
     @router.delete("/api/llm/api-key")
     async def delete_api_key(preset: str):
@@ -81,7 +63,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         registry를 거치지 않고 프리셋 표의 kind로 직접 분기한다 — anthropic은 전용 프로바이더,
         responses/chat은 같은 GET /models이라 OpenAICompatProvider."""
         preset = str((data or {}).get("preset") or "").strip().lower()
-        if preset not in server_config.API_PRESETS:      # PUT/DELETE와 같은 거부 — 조용히 openai로 바꾸지 않는다
+        if preset not in server_config.API_PRESETS:      # DELETE와 같은 거부 — 조용히 openai로 바꾸지 않는다
             return _bad_preset(preset)
         base_url = str((data or {}).get("base_url") or "")
         problem = await asyncio.to_thread(config_service.api_base_url_problem, preset, base_url, "error")

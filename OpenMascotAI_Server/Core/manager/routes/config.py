@@ -63,7 +63,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     async def get_config():
         """현재 설정 스냅샷 + API 키 유무/힌트 + GPU 설정 유효성 + 관리 패널 전용 키 목록을 돌려준다.
 
-        반환: {"config": 스냅샷(API_KEY_SET·API_KEY_HINT·LAN_ADDRESSES 포함), "gpu_valid": bool, "panel_only_keys": [키…],
+        반환: {"config": 스냅샷(API_KEY_SET·API_KEY_HINT·API_KEY_HINTS·LAN_ADDRESSES 포함), "gpu_valid": bool, "panel_only_keys": [키…],
         "defaults": {키: 기본값}, "defaults_ignore": [키…]}. defaults·defaults_ignore는 숨긴 값 알림용(스펙 2026-10-13 §7) —
         기본값 표를 만들지 못하면 defaults는 {}(로그만 남기고 응답은 그대로 준다).
         panel_only_keys(보고서 F17)는 바뀌어도 재시작이 필요 없는 설정 키 — 웹이 [설정 적용] 전에 재시작 여부를 미리 안다.
@@ -76,6 +76,9 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         hint = secrets.key_hint(presets.key_preset_for(server_config.API.PRESET))
         data["API_KEY_SET"] = bool(hint)
         data["API_KEY_HINT"] = hint
+        # 서비스마다 저장된 키의 힌트(없으면 "") — 대화 모델 탭에서 서비스를 바꾸면(저장 전) 그 서비스에 키가 있는지 바로 보인다(계획 8 —
+        # 예전에는 저장한 서비스의 키만 알려 다른 서비스를 고르면 "키를 넣고 [설정 적용]을 누르면 …"만 보였다). 읽기 전용 — PUT은 버린다
+        data["API_KEY_HINTS"] = {p: secrets.key_hint(presets.key_preset_for(p)) for p in server_config.API_PRESETS}
         # 다른 기기 접속(보안 S2 2단계): 메인·음성 파일 서버 바인드 중 하나라도 다른 기기를 받는가, 접속 토큰은 설정 여부와
         # 끝 4자만(토큰 원문은 싣지 않는다). 항목은 있는데 풀 수 없는 토큰은 SET=true·HINT="" — 메인 서버는 이때 다른 기기를
         # 모두 거부한다(access_guard).
@@ -136,6 +139,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         # 날아가지 않는다. 저장 경로는 save_command 하나 — config.json 접근 없음.
         data.pop("API_KEY_SET", None)
         data.pop("API_KEY_HINT", None)
+        data.pop("API_KEY_HINTS", None)          # GET이 실은 서비스별 키 힌트(읽기 전용) — 설정이 아니다
         # API 키 칸(스펙 §5-2) — 설정이 아니라 secrets.json으로 간다. 꺼내서 모양만 먼저 보고(문제면 400 — 전역·DB·키 불변), 다른 검증을
         # 모두 통과한 뒤 아래에서 저장한다
         api_key = data.pop(config_service.API_KEY_FIELD, None)

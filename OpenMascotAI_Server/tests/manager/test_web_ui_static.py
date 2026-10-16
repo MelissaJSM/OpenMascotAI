@@ -2809,7 +2809,7 @@ def test_home_status_card_crash_wording_reason_sentences_and_label():
     sentence = _fn_body(card, "function reasonSentence(")
     for name in ("REASON_KEY_MISSING", "REASON_KEY_REJECTED", "REASON_NO_ADDRESS"):
         assert f"tpl === {name}" in sentence, f"reasonSentence: {name} 누락"
-    for tpl in ('"API 키 미설정 — 대화 모델 탭에서 입력하세요"', '"API 키 거부(HTTP {0})"',
+    for tpl in ('"API 키가 저장돼 있지 않습니다 — 관리 패널의 대화 모델 탭에서 키를 넣고 [설정 적용]을 누르세요"', '"API 키 거부(HTTP {0})"',
                 '"base_url 없음 — 사용자 정의 프리셋은 주소가 필요합니다"'):
         assert tpl in card, f"서버 이유 템플릿 {tpl} 누락(Core/manager/supervisor_launch.py·Core/llm/providers health)"
     # 템플릿 셋이 서버 원문(만드는 곳)에 아직 있다 — 서버 문구가 바뀌면 카드가 말없이 "연결하지 못했습니다"로 떨어진다(홈 마무리).
@@ -2827,17 +2827,17 @@ def test_home_status_card_crash_wording_reason_sentences_and_label():
             assert consts[name] in sources[maker], f"{makers[maker]}에 이유 템플릿 {consts[name]}이 없다 — status_card.js {name}도 함께"
     reason = _fn_body(card, "function renderReason(")
     assert 'fillMore("mon-llm-reason-more"' in reason and "reasonSentence(b)" in reason and "raw === sentence" in reason
-    # 키 미설정은 '▸ 자세히'를 두지 않는다 — 원문("API 키 미설정 — …")이 쉬운 문장과 같은 말이다. 키 거부·주소 없음·연결 실패 원문은
+    # 키 미설정은 '▸ 자세히'를 두지 않는다 — 원문("API 키가 저장돼 있지 않습니다 — 관리 패널의 …")이 쉬운 문장과 같은 말이다. 키 거부·주소 없음·연결 실패 원문은
     # 그대로 둔다(홈 최종 검토 후속)
     assert "const detail = raw === sentence || (show && reasonTemplate(b) === REASON_KEY_MISSING) ? \"\" : raw;" in reason
     assert reason.count("REASON_") == 1, "'▸ 자세히'를 빼는 경우는 키 미설정 하나뿐"
     assert 'moreHtml("mon-llm-reason-more")' in card and 'from "../../details.js"' in card
     shown = re.findall(r't\("([^"]+)"\)', sentence)
     assert len(shown) == 4, shown
-    # 키 미설정도 다른 셋과 같은 꼴(무엇이 문제인지 — 어디서 무엇을 할지) — 서버 문구("API 키 미설정 — …")를 그대로 쓰지 않는다
-    # 키는 [설정 적용] 때 저장된다(계획 7) — 키 안내도 그 단계까지
+    # 키 미설정도 다른 셋과 같은 꼴(무엇이 문제인지 — 어디서 무엇을 할지) — 서버 문구(캐릭터 앱 말풍선용 — "관리 패널의 …")를 그대로 쓰지
+    # 않는다(관리 패널 안에서는 "관리 패널의"가 군더더기다). 키는 [설정 적용] 때 저장된다(계획 7) — 키 안내도 그 단계까지
     assert ("API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣고 [설정 적용]을 누르세요" in shown
-            and "API 키 미설정 — 대화 모델 탭에서 입력하세요" not in shown)
+            and "API 키가 저장돼 있지 않습니다 — 관리 패널의 대화 모델 탭에서 키를 넣고 [설정 적용]을 누르세요" not in shown)
     gate = sys.modules.get("check_simple_view")
     if gate is None:                                                   # test_basic_view_copy.py와 같은 이름으로 한 번만 불러온다
         spec = importlib.util.spec_from_file_location(
@@ -6545,3 +6545,14 @@ def test_turning_advanced_off_rewrites_a_blocked_notice_with_an_advanced_label()
     assert [handler.index(x) for x in order] == sorted(handler.index(x) for x in order)
     body = _fn_body(_read("notice.js"), "export function rewriteNotice(")
     assert "p.box.hidden" in body and "p.msg.textContent !== String(from)" in body and "p.msg.textContent = text;" in body
+
+
+def test_key_hint_follows_the_picked_service():
+    """계획 8 — 서비스를 바꾸면(저장 전) 그 서비스에 저장된 키의 힌트·[삭제]를 바로 보인다: 서버가 서비스마다 힌트를 싣고(GET /api/config의
+    API_KEY_HINTS), refreshKeyHint가 답이 온 때 고른 서비스로 고른다. 그 표가 없는 옛 서버면 예전처럼 저장된 서비스만 안다."""
+    refresh = _fn_body(_read("tabs/llm/api_view.js"), "async function refreshKeyHint(")
+    assert "const hints = cfg.API_KEY_HINTS;" in refresh
+    assert "Object.prototype.hasOwnProperty.call(hints, sel.value)" in refresh
+    assert "setKeyState(Boolean(hints[sel.value]), hints[sel.value]);" in refresh
+    assert refresh.index("cfg.API_KEY_HINTS") < refresh.index("cfg.API_PRESET === sel.value"), "서비스별 힌트가 먼저 — 옛 서버만 저장된 서비스로"
+    assert 't("키를 넣고 [설정 적용]을 누르면 이 서비스에 기억됩니다")' in refresh

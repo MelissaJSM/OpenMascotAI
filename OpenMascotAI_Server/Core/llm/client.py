@@ -149,7 +149,7 @@ def _post_checked(payload: dict, stream: bool, cancel=None):
     p = _provider()                      # 한 호출 안에서는 같은 프로바이더만 쓴다(설정 변경 경합 방지)
     headers = p.headers()
     if p.requires_key() and not headers.get("Authorization"):
-        raise LLMUnauthorized(ui_text("API 키 미설정 — 대화 모델 탭에서 입력하세요"))
+        raise LLMUnauthorized(ui_text("API 키가 저장돼 있지 않습니다 — 관리 패널의 대화 모델 탭에서 키를 넣고 [설정 적용]을 누르세요"))
     api_mode = p.capabilities.http_retry
     timeout = _API_TIMEOUT if api_mode else _LOCAL_TIMEOUT
     attempts = len(_RETRY_DELAYS) + 1 if api_mode else 1
@@ -169,9 +169,11 @@ def _post_checked(payload: dict, stream: bool, cancel=None):
         code = getattr(resp, "status_code", 200)
         if code in (401, 403):
             _close_response(resp)
+            # 이 글은 캐릭터 앱 말풍선까지 간다(서버 오류 프레임) — 상태 번호는 빼고 할 일을 말한다. 키 거부 번호는 홈 '대화 모델' 이유 줄의
+            # '▸ 자세히'(프로바이더 health "API 키 거부(HTTP …)")에 있다
             if api_mode:
-                raise LLMUnauthorized(ui_text("API 키가 거부되었습니다(HTTP {0}) — 대화 모델 탭에서 API 키를 확인하세요", code))
-            raise LLMUnauthorized(ui_text("llama-server가 내부 API 키를 거부했습니다(HTTP {0}) — 서버를 재시작하세요", code))
+                raise LLMUnauthorized(ui_text("외부 서비스가 API 키를 받아들이지 않았습니다 — 관리 패널의 대화 모델 탭에서 키를 다시 넣고 [설정 적용]을 누르세요"))
+            raise LLMUnauthorized(ui_text("대화 엔진이 서버의 요청을 받아들이지 않았습니다 — 관리 패널 홈에서 [다시 시작]을 누르세요"))
         if (code == 429 or code >= 500) and i + 1 < attempts:
             _close_response(resp)
             print(f"⚠️ LLM HTTP {code} — {_RETRY_DELAYS[i]}s 뒤 재시도 ({i + 1}/{attempts - 1})")

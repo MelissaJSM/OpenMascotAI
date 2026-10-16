@@ -376,14 +376,18 @@ function setKeyState(set, hint) {
   if (del) del.disabled = !keySet;
 }
 
-// 프리셋을 바꾼 직후 그 프리셋의 키 유무를 알기 위해 /api/config를 다시 읽는다 — 서버가 현재 저장된
-// 프리셋 기준으로 힌트를 주므로, 폼 프리셋 ≠ 저장 프리셋이면 "저장 후 확인"으로 안내한다.
-/** 프리셋 변경 뒤 GET /api/config로 그 프리셋의 키 저장 여부를 다시 읽어 힌트를 맞춘다. */
+// 프리셋을 바꾼 직후 그 프리셋의 키 유무를 알기 위해 /api/config를 다시 읽는다 — 서버가 서비스마다 저장된 키의 힌트(API_KEY_HINTS — 계획 8)를
+// 주므로 아직 저장하지 않은 서비스를 골라도 그 서비스의 키 유무·[삭제]가 맞다. 그 표가 없는 옛 서버면 저장된 서비스만 알고, 다른 서비스는
+// "저장 후 확인"으로 안내한다. 답을 기다리는 사이 또 바꿨으면 답이 온 때의 서비스로 고른다(같은 응답에 모든 서비스가 있다).
+/** 프리셋 변경 뒤 GET /api/config로 지금 고른 프리셋의 키 저장 여부를 다시 읽어 힌트·[삭제]를 맞춘다. */
 async function refreshKeyHint() {
   const sel = document.getElementById("api-preset");
   try {
     const cfg = (await api.get("/api/config")).config;
-    if (cfg.API_PRESET === sel.value) setKeyState(cfg.API_KEY_SET, cfg.API_KEY_HINT);
+    const hints = cfg.API_KEY_HINTS;
+    if (hints && typeof hints === "object" && Object.prototype.hasOwnProperty.call(hints, sel.value)) {
+      setKeyState(Boolean(hints[sel.value]), hints[sel.value]);
+    } else if (cfg.API_PRESET === sel.value) setKeyState(cfg.API_KEY_SET, cfg.API_KEY_HINT);
     else document.getElementById("api-key-hint").textContent = t("키를 넣고 [설정 적용]을 누르면 이 서비스에 기억됩니다");
   } catch (_) { /* 힌트는 덤이다 */ }
 }

@@ -59,8 +59,8 @@ def test_start_llm_api_without_key_marks_error_but_continues(monkeypatch):
         assert await sup._start_llm_api(env) is True
         assert "LLAMA_API_KEY" not in env
         assert sup.snapshot()["llm"] == "error"
-        assert "미설정" in sup.snapshot()["llm_backend"]["reason"]
-        assert sup.snapshot()["llm_backend"]["reason_i18n"] == {"tpl": "API 키 미설정 — 대화 모델 탭에서 입력하세요", "args": []}
+        assert "저장돼 있지 않습니다" in sup.snapshot()["llm_backend"]["reason"]
+        assert sup.snapshot()["llm_backend"]["reason_i18n"] == {"tpl": "API 키가 저장돼 있지 않습니다 — 관리 패널의 대화 모델 탭에서 키를 넣고 [설정 적용]을 누르세요", "args": []}
         # 폴러가 받은 health detail_i18n도 reason_i18n으로 이어진다
         sup._apply_api_health({"status": "unauthorized", "detail": "API 키 거부(HTTP 401)",
                                "detail_i18n": {"tpl": "API 키 거부(HTTP {0})", "args": ["401"]}})

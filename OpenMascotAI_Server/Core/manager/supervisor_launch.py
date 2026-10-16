@@ -97,7 +97,7 @@ class SupervisorLaunchMixin:
 
     async def _start_llm_api(self, env: dict) -> bool:
         """API 모드: llama-server를 띄우지 않는다(스펙 2026-09-10 §6). 키 유무로 램프를 정하고 도달성은
-        폴러가 60초마다 GET /models로 갱신한다. 키가 없어도 기동은 계속된다 — 램프·힌트가 LLM 탭을 가리킨다."""
+        폴러가 60초마다 GET /models로 갱신한다. 키가 없어도 기동은 계속된다 — 램프·힌트가 대화 모델 탭을 가리킨다."""
         from Core.runtime import secrets as api_secrets   # 이 모듈은 stdlib secrets(token_hex)도 쓴다 — 별칭으로 구분
         self.llm_backend_decision = None
         self._llm_api_hint = ""
@@ -105,7 +105,7 @@ class SupervisorLaunchMixin:
         env.pop("LLAMA_API_KEY", None)
         from Core.llm.providers import presets
         if not api_secrets.get_api_key(presets.key_preset_for(server_config.API.PRESET)):   # openai_responses는 openai 키 공유
-            self._llm_api_hint = ui_text("API 키 미설정 — 대화 모델 탭에서 입력하세요")
+            self._llm_api_hint = ui_text("API 키가 저장돼 있지 않습니다 — 관리 패널의 대화 모델 탭에서 키를 넣고 [설정 적용]을 누르세요")
             logger.warning(f"[LLM] API 모드 — {self._llm_api_hint}")
             self._set_service("llm", "error")
         else:
