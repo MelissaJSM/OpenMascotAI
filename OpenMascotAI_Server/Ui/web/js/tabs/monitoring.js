@@ -25,6 +25,7 @@
 //     main.js calls init(state), applyConfig(config) and onSaved(result).
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../api.js";
+import { isBusy, setBusy } from "../busy.js";
 import { on } from "../ws.js";
 import { confirmDialog } from "../dialog.js";
 import { clientDisplayName, clientTooltip } from "../client_list.js";
@@ -51,6 +52,9 @@ let lastClients = null;          // 실행 정보의 캐릭터 앱 연결 수(�
 const savedCfg = { voiceOn: undefined, asrOn: undefined, lora: null, preset: "" };
 let presetLabels = null;         // 외부 서비스 키 → 이름(원문, GET /api/llm/presets) — 외부 서비스 모드일 때 처음 한 번 읽는다
 let presetsLoading = false;
+// [다시 시작]을 누른 뒤 '다시 시작하는 중' 상태 프레임을 기다리는 동안의 바쁨(holdRestart) — 그 사이 또 누르면 다시 시작이 두 번 돈다
+const RESTART_HOLD_MS = 5000;
+let restartHold = null;          // 그 기다림의 타이머(없으면 null)
 
 // ── '처음 설정'(스펙 2026-10-13 control-panel-ui §3-2 — 그리기는 monitoring/setup_card.js) ──────────────────────
 const SETUP_REFRESH_DEBOUNCE_MS = 500;
@@ -101,8 +105,12 @@ export function init(state) {
     if (running) callServerApi("/api/server/stop", STOP_FAILED);
     else startServer();
   });
-  document.getElementById("mon-restart").addEventListener("click", () =>
-    callServerApi("/api/server/restart", RESTART_FAILED));
+  const restartBtn = document.getElementById("mon-restart");
+  restartBtn.addEventListener("click", async () => {
+    if (isBusy(restartBtn)) return;
+    holdRestart(true);
+    if (!(await callServerApi("/api/server/restart", RESTART_FAILED))) holdRestart(false);
+  });
   // 상태 카드의 대화 모델 문제 이유 줄(외부 서비스 모드 — 키 없음 등) 옆 [대화 모델로 가기]
   document.getElementById("mon-llm-reason-go").addEventListener("click", () => goTab("llm"));
   // '문제' 카드의 두 버튼 — [진단 정보 복사](monitoring/diag_copy.js)·[진단 묶음 저장](보고서 F12 — 먼저 미리보기 창, 저장은 그 창의 [저장])
@@ -192,9 +200,21 @@ const RESTART_FAILED = "서버를 다시 시작하지 못했습니다: {0}"; // 
 async function callServerApi(path, failed) {
   try {
     await api.post(path);
+    return true;
   } catch (err) {
     report(t(failed, tErr(err)), "log-error");
+    return false;
   }
+}
+
+/** [다시 시작]을 누른 뒤 잠그기 — 서버는 다시 시작을 백그라운드로 받아 응답이 바로 오고 '다시 시작하는 중' 상태 프레임은 조금 뒤에 온다. 그 틈에
+ *  또 누르면 다시 시작이 두 번 돌았다(관리 패널 6단계 후속, 계획 8). 바쁨 표시(busy.js — 누름은 무시하고 포커스는 버튼에 남는다)로 그 프레임이
+ *  오거나(applyStatus — 그때 버튼은 숨는다) RESTART_HOLD_MS가 지날 때까지 둔다. 요청이 실패하면 바로 푼다. */
+function holdRestart(on) {
+  clearTimeout(restartHold);
+  restartHold = on ? setTimeout(() => holdRestart(false), RESTART_HOLD_MS) : null;
+  const btn = document.getElementById("mon-restart");
+  if (btn) setBusy(btn, on);
 }
 
 // ── '처음 설정'·시작 전 점검(보고서 U8, 스펙 §3-2) ─────────────────────────────
@@ -359,6 +379,7 @@ function renderClients(list) {
 
 /** ws "status" 핸들러 — 상태 카드(큰 문장·버튼·부품 줄)·'문제' 카드·'처음 설정'을 다시 그린다. */
 function applyStatus(s) {
+  if (restartHold && s && s.overall === "restarting") holdRestart(false);   // 누른 [다시 시작]이 받아들여졌다 — 이제 상태가 말한다
   // 켜는 중(메인이 뜨기 전 — running은 첫 폴링 틱까지 거짓)도 [중지] — 정지 요청은 기동이 끝나기를 기다렸다가 멈춘다
   running = statusCard.active(s);
   lastStatus = s;

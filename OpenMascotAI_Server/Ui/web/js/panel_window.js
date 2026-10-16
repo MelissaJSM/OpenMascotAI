@@ -18,6 +18,9 @@
 //   · 창 안에서 새로 누른 것(freshPress) — 창을 연 버튼을 두 번 누르면 둘째 누름(detail 2)과 dblclick이 막 뜬 창의 그 자리(파일 고르기의 목록
 //     항목)에 떨어진다. 창이 열린 뒤 창 안에서 한 번이라도 새로(detail 1) 누른 뒤의 두 번 누르기만 받는다.
 //   · 창 안 알림 줄(announce) — role="status" 줄에 한 줄. 같은 글이 또 오면 비웠다가 다음 프레임에 다시 써서 화면 낭독기가 다시 읽게 한다.
+//   · 누르고 있던 Enter(holdEnterRepeats) — 창이 닫히면 포커스가 연 버튼으로 돌아간다. 창을 닫은 Enter(파일 고르기의 파일 줄·창 버튼)를
+//     누르고 있으면 그 반복이 연 버튼을 다시 눌러 창이 또 열렸다(계획 8 — scripts/ui/check_panel_behavior.py). 그 Enter를 떼거나 다른 키를 새로
+//     누를 때까지 반복을 버린다 — focusBack이 건다.
 //   · 위에 뜬 확인 창(dialogIsOpen) — #dialog-root(z-index 110)는 #modal-root(100) 위에 뜬다. 확인 창이 떠 있는 동안 아래 창은 키를 받지 않는다.
 // 부르는 곳: dialog.js·modal.js·filepicker.js. row_focus.js만 import한다.
 // EN: Shared helpers of the in-panel windows (dialog.js on #dialog-root, the diagnostics preview in modal.js and the file picker in
@@ -136,6 +139,7 @@ function openWindow() {
  *  그 창의 첫 Tab 자리, 없으면 창 틀로 — 포커스가 이미 그 창 안이면(아래 창이 저절로 닫혔다) 그대로 둔다. body로 떨어지지 않는다.
  *  바탕을 푼 뒤에 부른다(inert 안에는 포커스를 줄 수 없다). */
 export function focusBack(at) {
+  holdEnterRepeats();
   if (focusOn(at.opener)) return;
   if (at.mark && at.grid && at.grid.isConnected) {
     restoreFocus(at.grid, at.mark, null);
@@ -146,6 +150,27 @@ export function focusBack(at) {
   }
   const open = openWindow();
   if (open && !open.contains(document.activeElement) && !focusOn(tabStops(open)[0])) focusOn(open);
+}
+
+/** 창이 닫힌 뒤 누르고 있던 Enter의 반복(keydown repeat — 막지 않으면 따라오는 keypress가 포커스를 받은 버튼을 누른다)을 버린다. 그 Enter를
+ *  떼거나(keyup) 다른 키를 새로 누르면(반복이 아닌 keydown — 누르고 있던 Enter는 이미 뗐다) 거둔다. 창을 마우스로 닫았으면 반복이 오지 않아
+ *  첫 새 누름에 거둔다 — 새 누름은 막지 않는다. */
+function holdEnterRepeats() {
+  const off = () => {
+    document.removeEventListener("keydown", onDown, true);
+    document.removeEventListener("keyup", onUp, true);
+  };
+  const onDown = (e) => {
+    if (e.key === "Enter" && e.repeat) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    } else if (!e.repeat) {
+      off();
+    }
+  };
+  const onUp = (e) => { if (e.key === "Enter") off(); };
+  document.addEventListener("keydown", onDown, true);
+  document.addEventListener("keyup", onUp, true);
 }
 
 /** 바깥(어두운 바탕) 누르기로 cancel() — 바탕에서 눌렀다 바탕에서 뗀 것만(창 안에서 시작한 끌기 — 글 고르기 — 가 바탕에서 끝나거나, 바탕에서

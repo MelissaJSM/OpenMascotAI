@@ -4716,8 +4716,10 @@ def test_data_tab_restore_waits_for_a_stopped_server():
                    "gate.hidden = !blocked;", "if (stopFocused && gate.hidden) importBtn.focus();"):
         assert needle in gate, f"refreshGate: {needle} 누락"
     init = _fn_body(sql, "export function init(")
-    assert "if (isBlocked(importBtn)) {" in init and 'say("sql-backup", t(GATE_CLICK), "log-warning", [], { log: false });' in init, \
-        "막힌 버튼을 누르면 할 일(서버 잠시 멈추기)을 말한다 — 까닭 줄과 같은 글을 되풀이하지 않는다"
+    # 막힌 버튼을 누르면 할 일(서버 잠시 멈추기)을 말한다 — 까닭 줄과 같은 글을 되풀이하지 않는다. 누를 때·파일을 고른 뒤·창 뒤가 같은 도우미(계획 8)
+    assert "if (refuseImport(importBtn)) return;" in init
+    assert 'if (!isBlocked(importBtn)) return false;\n  say("sql-backup", t(GATE_CLICK), "log-warning", [], { log: false });' \
+        in _fn_body(sql, "function refuseImport(")
     assert "browser.init({ locked: () => restoring });" in init and 'on("status", applyStatus);' in init
     imp = _fn_body(sql, "async function onImportFile(ev)")
     assert imp.index("await confirmDialog(restoreBackupDialog(file.name))") < imp.index("restoring = true;") < imp.index('send("/api/db/import"')
@@ -4733,7 +4735,7 @@ def test_data_tab_restore_waits_for_a_stopped_server():
     for fn, line in (("async function onClearLogs()", "sql-reset"), ("async function onResetSettings()", "sql-reset"),
                      ("async function onExport()", "sql-backup")):
         assert f'if (refuseWhileBusy(button, "{line}")) return;' in _fn_body(sql, fn), f"{fn}: 데이터 작업은 한 번에 하나"
-    assert 'if (refuseWhileBusy(importBtn, "sql-backup")) return;' in init
+    assert "if (refuseImport(importBtn)) return;" in init
     browser = _read("tabs/sql/browser.js")
     for fn in ("function beginEdit(", "async function onDeleteRow("):
         assert "if (locked()) {" in _fn_body(browser, fn), f"browser.js {fn}: 되돌리는 동안은 고치지 않는다"
@@ -5564,9 +5566,9 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
     sql = _read("tabs/sql.js")
     assert 'import { confirmDialog } from "../dialog.js";' in sql and "window.confirm(" not in sql and "backupLine" not in sql
     imp = _fn_body(sql, "async function onImportFile(ev)")
-    order = ["await confirmDialog(restoreBackupDialog(file.name))", "if (busy || isBlocked(importBtn)) {",
-             'say("sql-backup", t(busy ? OTHER_JOB : GATE_CLICK), "log-warning", [], { log: false });', "busy = true;"]
-    assert [imp.index(x) for x in order] == sorted(imp.index(x) for x in order), "묻고, 게이트·바쁨을 다시 보고, 되돌린다"
+    order = ["if (refuseImport(importBtn)) return;            //", "await confirmDialog(restoreBackupDialog(file.name))",
+             "if (refuseImport(importBtn)) return;\n  busy = true;"]
+    assert [imp.index(x) for x in order] == sorted(imp.index(x) for x in order), "고른 뒤·묻고 난 뒤 게이트·바쁨을 다시 보고, 되돌린다"
     for fn, first, final in (("async function onClearLogs()", "clearLogsDialog()", "clearLogsFinalDialog()"),
                              ("async function onResetSettings()", "resetSettingsDialog()", "resetSettingsFinalDialog()")):
         body = _fn_body(sql, fn)
@@ -6678,3 +6680,66 @@ def test_log_cards_and_advanced_labels_use_plain_names():
     assert ".plain-name { font-weight: normal; }" in _read_css("style.css")
     mon = _read("tabs/monitoring.js")
     assert "(없으면 주소)" not in mon and "보내지 않았으면 '이 컴퓨터'·'안경'이나 접속 주소로 보입니다" in mon
+
+
+def test_presses_right_after_a_press_neither_double_nor_vanish():
+    """계획 8 — 누른 뒤 바로 일어나는 일(관리 패널 5c·5d·6·7단계 후속):
+    기억 고치는 줄의 [저장]이 도는 동안 더 친 글은 버리지 않는다(줄을 연 채, 기준은 보낸 값 — 다시 그려도 친 글을 옮긴다). 데이터 탭에서 같은
+    카드의 진행 줄("백업 파일을 만드는 중…")을 다른 버튼의 거절 문장이 덮지 않고, 파일을 고르는 사이 서버가 켜졌거나 다른 작업이 시작됐으면
+    말없이 끝나지 않는다. 홈 [다시 시작]은 '다시 시작하는 중' 프레임(또는 5초)까지 바쁨 — 빠른 두 번째 누름이 다시 시작을 두 번 돌리지 않는다.
+    [컨셉 만들기]의 첫 단계 줄은 0.3초 뒤 — 바로 거절되면 "불러오는 중…"이 번쩍이지 않는다. 패널 안 창을 닫은 Enter를 누르고 있어도 그 반복이
+    연 버튼을 다시 눌러 창을 또 열지 않는다(scripts/ui/check_panel_behavior.py의 파일 고르기 점검)."""
+    mem = _read("tabs/memory.js")
+    typed = _fn_body(mem, "function typedInRow(")
+    assert 'if (!row || row.dataset.row !== String(id)) return null;' in typed
+    grid = _fn_body(mem, "function renderGrid(")
+    assert grid.index("const carry = editingId === null ? null : typedInRow(editingId);") < grid.index("grid.replaceChildren(table);")
+    assert "editRow(f, carry)" in grid
+    row = _fn_body(mem, "function editRow(")
+    assert row.startswith("function editRow(f, carry = null) {")
+    assert row.index("sel.dataset.orig = sel.value;") < row.index("input.value = carry.content;"), "기준은 저장된 값, 칸에는 친 글"
+    save = _fn_body(mem, "function onSave(")
+    for needle in ("const typed = typedInRow(id);",
+                   "const more = Boolean(typed) && (typed.content.trim() !== cleaned || typed.category !== category);",
+                   "if (!more) editingId = null;",
+                   't("고쳤습니다 — 저장하는 동안 더 고친 글은 아직 저장하지 않았습니다. 다시 [저장]을 누르세요")'):
+        assert needle in save, needle
+    assert "editingId = null;\n      say(" not in save
+    sql = _read("tabs/sql.js")
+    assert 'if (line !== busyLine) say(line, t(OTHER_JOB), "log-warning", [], { log: false });' in _fn_body(sql, "function refuseWhileBusy(")
+    refuse = _fn_body(sql, "function refuseImport(")
+    assert refuse.index('if (refuseWhileBusy(importBtn, "sql-backup")) return true;') < refuse.index("if (!isBlocked(importBtn)) return false;") \
+        < refuse.index('say("sql-backup", t(GATE_CLICK), "log-warning", [], { log: false });')
+    for fn, line in (("async function onExport()", "sql-backup"), ("async function onImportFile(ev)", "sql-backup"),
+                     ("async function onClearLogs()", "sql-reset"), ("async function onResetSettings()", "sql-reset")):
+        body = _fn_body(sql, fn)
+        assert f'busy = true;\n  busyLine = "{line}";' in body and 'busy = false;\n    busyLine = "";' in body, fn
+    assert _fn_body(sql, "async function onImportFile(ev)").count("if (refuseImport(importBtn)) return;") == 2
+    mon = _read("tabs/monitoring.js")
+    assert 'import { isBusy, setBusy } from "../busy.js";' in mon and "const RESTART_HOLD_MS = 5000;" in mon
+    for needle in ("if (isBusy(restartBtn)) return;", "holdRestart(true);",
+                   'if (!(await callServerApi("/api/server/restart", RESTART_FAILED))) holdRestart(false);'):
+        assert needle in mon, needle
+    hold = _fn_body(mon, "function holdRestart(")
+    assert "restartHold = on ? setTimeout(() => holdRestart(false), RESTART_HOLD_MS) : null;" in hold and "setBusy(btn, on);" in hold
+    status = _fn_body(mon, "function applyStatus(")
+    assert status.index('if (restartHold && s && s.overall === "restarting") holdRestart(false);') < status.index("running = statusCard.active(s);")
+    call = _fn_body(mon, "async function callServerApi(")
+    assert "return true;" in call and "return false;" in call
+    ch = _read("tabs/character.js")
+    assert "const FIRST_STAGE_DELAY_MS = 300;" in ch
+    click = ch[ch.index('btn.addEventListener("click", async () => {'):]
+    click = click[:click.index("\n  });")]
+    assert click.index("firstStageTimer = setTimeout(() => {") < click.index('say(t(STAGE_TEXT[apiMode ? "api" : "loading"]));') \
+        < click.index("}, FIRST_STAGE_DELAY_MS);") < click.index('await api.post("/api/character/generate"')
+    assert click.index("} finally {") < click.rindex("clearTimeout(firstStageTimer);")
+    progress = ch[ch.index('on("concept_gen"'):]
+    progress = progress[:progress.index("});")]
+    assert progress.index("clearTimeout(firstStageTimer);") < progress.index("say(t(STAGE_TEXT[p.stage]));")
+    pw = _read("panel_window.js")
+    hold = _fn_body(pw, "function holdEnterRepeats(")
+    for needle in ('if (e.key === "Enter" && e.repeat) {', "e.preventDefault();", "e.stopImmediatePropagation();",
+                   "} else if (!e.repeat) {", 'const onUp = (e) => { if (e.key === "Enter") off(); };',
+                   'document.addEventListener("keydown", onDown, true);', 'document.addEventListener("keyup", onUp, true);'):
+        assert needle in hold, needle
+    assert _fn_body(pw, "export function focusBack(").startswith("export function focusBack(at) {\n  holdEnterRepeats();")

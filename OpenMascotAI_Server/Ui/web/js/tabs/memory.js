@@ -742,6 +742,8 @@ function renderGrid() {
   const sig = JSON.stringify([facts, editingId]);
   if (sig === factsSig) return;
   factsSig = sig;
+  // 고치는 줄을 연 채 다시 그리면(저장하는 동안 더 고친 글이 있어 줄을 닫지 않았다 — onSave) 칸에 친 글을 새 줄로 옮긴다
+  const carry = editingId === null ? null : typedInRow(editingId);
   const mark = rememberFocus(grid);
   const table = document.createElement("table");
   const hr = table.createTHead().insertRow();
@@ -760,7 +762,7 @@ function renderGrid() {
     td.className = "muted";
     td.textContent = t("아직 기억이 없습니다 — 대화를 나누면 캐릭터가 나에 관한 것을 뽑아 둡니다");
   }
-  for (const f of facts) tbody.appendChild(f.id === editingId ? editRow(f) : viewRow(f));
+  for (const f of facts) tbody.appendChild(f.id === editingId ? editRow(f, carry) : viewRow(f));
   grid.replaceChildren(table);
   const editing = grid.querySelector('tr[data-editing] input[type="text"]');
   if (editing) editing.focus();
@@ -796,8 +798,18 @@ function viewRow(f) {
   return tr;
 }
 
-/** 고치는 줄(tr) — 내용 input·분류 select + [저장]/[취소], Enter 저장·Esc 취소. 다른 칸은 보기 줄과 같은 자리. */
-function editRow(f) {
+/** 고치는 줄(id)의 지금 칸 값 {content, category} — 그 줄이 열려 있지 않으면 null. */
+function typedInRow(id) {
+  const row = document.querySelector("#mem-grid tr[data-editing]");
+  if (!row || row.dataset.row !== String(id)) return null;
+  const input = row.querySelector('input[type="text"]');
+  const sel = row.querySelector("select");
+  return input && sel ? { content: input.value, category: sel.value } : null;
+}
+
+/** 고치는 줄(tr) — 내용 input·분류 select + [저장]/[취소], Enter 저장·Esc 취소. 다른 칸은 보기 줄과 같은 자리. carry({content, category})가
+ *  있으면 다시 그린 줄이다 — 기준(data-orig)은 저장된 기억(f), 칸에는 그사이 친 글(저장하지 않은 입력으로 남는다). */
+function editRow(f, carry = null) {
   const tr = document.createElement("tr");
   tr.dataset.row = String(f.id);
   tr.dataset.editing = "";
@@ -817,6 +829,10 @@ function editRow(f) {
   // 고르므로 원래 기억(f)이 아니라 칸에 들어간 값과 비교한다 — 열어만 두면 저장하지 않은 입력이 아니다
   input.dataset.orig = input.value;
   sel.dataset.orig = sel.value;
+  if (carry) {
+    input.value = carry.content;
+    sel.value = carry.category;
+  }
   cell(tr, dateOf(f.updated_at), f.updated_at || "");
   cell(tr, t(STATUS_WORDS[statusOf(f)]), "", true);
   cell(tr, "", "", true);
@@ -848,8 +864,13 @@ function onSave(id, content, category, button) {
         say("list", t("기억을 고치지 못했습니다 — 잠시 뒤 다시 [저장]을 눌러 보세요"), "log-error", why(out));
         return;
       }
-      editingId = null;
-      say("list", t("고쳤습니다 — 이제 직접 적은 기억으로 남습니다"), "log-success");
+      // 저장하는 동안 그 줄에 더 고친 글은 버리지 않는다(메모와 같은 규칙 — 관리 패널 7단계 후속, 계획 8): 칸이 보낸 값과 다르면 줄을 연 채
+      // 두고(다시 그려도 친 글은 옮긴다 — renderGrid) 다시 [저장]을 누르라고 한다. 같으면 줄을 닫는다
+      const typed = typedInRow(id);
+      const more = Boolean(typed) && (typed.content.trim() !== cleaned || typed.category !== category);
+      if (!more) editingId = null;
+      if (more) say("list", t("고쳤습니다 — 저장하는 동안 더 고친 글은 아직 저장하지 않았습니다. 다시 [저장]을 누르세요"), "log-warning");
+      else say("list", t("고쳤습니다 — 이제 직접 적은 기억으로 남습니다"), "log-success");
       await refresh();
     } catch (err) {
       say("list", t("기억을 고치지 못했습니다 — 잠시 뒤 다시 [저장]을 눌러 보세요"), "log-error", why(err));

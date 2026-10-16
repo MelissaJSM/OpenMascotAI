@@ -69,6 +69,9 @@ const MATERIAL_MORE = ["gender", "birth", "first_person", "job", "likes", "disli
 const STAGE_TEXT = { loading: "대화 모델을 불러오는 중… 보통 수십 초 걸립니다", // loc-key
                      generating: "컨셉을 만드는 중…", // loc-key
                      api: "외부 서비스에 요청하는 중…" }; // loc-key
+// [컨셉 만들기]를 누른 뒤 첫 단계 줄을 내기 전에 기다리는 시간 — 서버가 바로 거절하면(서버가 켜져 있음·만드는 중) 오지도 않을 "불러오는 중…"이
+// 거절 줄 앞에 번쩍이지 않게(관리 패널 5c 후속, 계획 8). 그 사이 서버의 진행 프레임이 오면 그 줄이 먼저다
+const FIRST_STAGE_DELAY_MS = 300;
 const API_NOTE = "외부 서비스로 만듭니다 — 만들 때마다 쓴 만큼 요금이 나갑니다"; // loc-key
 const SERVER_ON_NOTE = "서버가 켜져 있으면 만들 수 없습니다"; // loc-key
 
@@ -78,6 +81,7 @@ let apiMode = false;         // WS status.provider_mode === "api" — API 모드
 let generating = false;      // [컨셉 만들기] 요청이 도는 중 — 진행 이벤트는 이때만 그린다(다른 창이 만든 것은 그 창이 알린다)
 let pausedHere = false;      // 이 화면의 [서버 잠시 멈추기]로 서버를 멈췄다 — 다 만든 뒤 홈에서 다시 켜라고 덧붙인다
 let previousConcept = null;  // 생성 결과로 덮기 직전의 컨셉 — [이전 글로 되돌리기] 한 번용(쓰면 null)
+let firstStageTimer = null;  // 첫 단계 줄을 낼 타이머(FIRST_STAGE_DELAY_MS) — 진행 프레임·응답이 먼저 오면 지운다
 
 /** 필드 정의(f.type: select·textarea·text·date, f.placeholder — 입력 칸 안내 글 원문, f.autocomplete — 입력 칸 autocomplete 값)에 맞는
  *  입력 요소 HTML. id = idPrefix + (f.id 또는 f.key). */
@@ -227,6 +231,8 @@ export function init(state) {
   // 진행 단계 — 이 화면이 요청한 동안만 한 줄로(서버 detail은 같은 뜻이라 붙이지 않는다). 끝 단계는 요청 응답이 알린다
   on("concept_gen", (p) => {
     if (!generating || !p || !Object.prototype.hasOwnProperty.call(STAGE_TEXT, p.stage)) return;
+    clearTimeout(firstStageTimer);
+    firstStageTimer = null;
     say(t(STAGE_TEXT[p.stage]));
   });
 
@@ -255,8 +261,11 @@ export function init(state) {
     generating = true;
     setBusy(btn, true);
     // 첫 줄은 첫 단계 이름이다(로컬은 모델 불러오기, 외부 서비스는 요청 — 서버의 첫 진행 프레임과 같은 글) — 곧 바뀔 임시 문구를 먼저
-    // 내면 화면 낭독기가 두 번 읽는다. 같은 글은 say가 다시 쓰지 않는다
-    say(t(STAGE_TEXT[apiMode ? "api" : "loading"]));
+    // 내면 화면 낭독기가 두 번 읽는다. 같은 글은 say가 다시 쓰지 않는다. 바로 거절될 수 있어 잠깐 기다렸다가 낸다(FIRST_STAGE_DELAY_MS)
+    firstStageTimer = setTimeout(() => {
+      firstStageTimer = null;
+      say(t(STAGE_TEXT[apiMode ? "api" : "loading"]));
+    }, FIRST_STAGE_DELAY_MS);
     try {
       const res = await api.post("/api/character/generate", {
         character_name: document.getElementById("ch-name").value,
@@ -281,6 +290,8 @@ export function init(state) {
         say(failureText(err), "log-error", techLines(err));
       }
     } finally {
+      clearTimeout(firstStageTimer);
+      firstStageTimer = null;
       generating = false;
       setBusy(btn, false);
       refreshGate();

@@ -67,6 +67,7 @@ const OTHER_JOB = "다른 데이터 작업이 끝난 뒤 다시 누르세요"; /
 let serverOn = false;        // 마지막 상태 프레임이 서버가 켜져 있거나 켜지는 중이라 한다(service_state.serverBusy) — 되돌리기 게이트
 let refused = false;         // 서버가 code server_running으로 거절했다 — 깨끗이 멈춘 프레임(cleanStop)이나 [서버 잠시 멈추기]가 끝날 때까지 막는다
 let busy = false;            // 데이터 작업(백업·되돌리기·지우기·처음으로)이 도는 중 — 한 번에 하나
+let busyLine = "";           // 그 작업이 진행·결과를 쓰는 결과 줄 id — 같은 카드의 다른 버튼은 그 줄을 덮지 않는다(refuseWhileBusy)
 let restoring = false;       // 되돌리는 중 — '초기화' 두 버튼과 데이터 표 편집을 막는다
 let pausedHere = false;      // 이 화면의 [서버 잠시 멈추기]로 서버를 멈췄다 — 되돌린 뒤 홈에서 다시 켜라고 덧붙인다
 let autoBackupOn = null;     // 자동 백업이 켜져 있나(auto_backup.js가 알린다 — 모르면 null) — '초기화' 카드의 지우기 전 백업 안내
@@ -93,11 +94,23 @@ function undoLine() {
 }
 
 /** 데이터 작업은 한 번에 하나 — 눌린 버튼이 바쁘면(자기 작업이 도는 중 — 바쁨 표시가 이미 말한다) 조용히, 다른 데이터 작업이 도는 중이면
- *  그 버튼 카드의 결과 줄(line)에 까닭을 말하고 true. 둘 다 아니면 false(누름을 받는다). */
+ *  그 버튼 카드의 결과 줄(line)에 까닭을 말하고 true — 단 그 작업이 같은 줄에 진행을 쓰는 중이면('백업' 카드의 만들기·되돌리기) 진행 줄이
+ *  이미 말하므로 덮지 않는다(예전에는 "다른 데이터 작업이…"가 "백업 파일을 만드는 중…"을 덮었다 — 관리 패널 5d 후속, 계획 8). 둘 다 아니면
+ *  false(누름을 받는다). */
 function refuseWhileBusy(button, line) {
   if (isBusy(button)) return true;
   if (!busy) return false;
-  say(line, t(OTHER_JOB), "log-warning", [], { log: false });
+  if (line !== busyLine) say(line, t(OTHER_JOB), "log-warning", [], { log: false });
+  return true;
+}
+
+/** [백업에서 되돌리기]를 지금 받을 수 없으면 까닭을 '백업' 카드 결과 줄에 말하고 true — 다른 데이터 작업이 도는 중(refuseWhileBusy)이거나 서버가
+ *  켜져 있다(GATE_CLICK). 누를 때, 파일을 고른 뒤, 확인 창 뒤에 본다 — 그 사이에 바뀔 수 있다(예전에는 파일을 고르는 사이 서버가 켜지면 말없이
+ *  끝났다 — 관리 패널 5d 후속, 계획 8). */
+function refuseImport(importBtn) {
+  if (refuseWhileBusy(importBtn, "sql-backup")) return true;
+  if (!isBlocked(importBtn)) return false;
+  say("sql-backup", t(GATE_CLICK), "log-warning", [], { log: false });
   return true;
 }
 
@@ -163,11 +176,7 @@ export function init(state) {
   document.getElementById("sql-export").addEventListener("click", onExport);
   // 되돌리기 버튼은 숨긴 file input을 여는 트리거 — 실제 처리는 change에서. 막혀 있으면 까닭을 결과 줄로 알린다(포커스는 그대로)
   importBtn.addEventListener("click", () => {
-    if (refuseWhileBusy(importBtn, "sql-backup")) return;
-    if (isBlocked(importBtn)) {
-      say("sql-backup", t(GATE_CLICK), "log-warning", [], { log: false });
-      return;
-    }
+    if (refuseImport(importBtn)) return;
     document.getElementById("sql-import-file").click();
   });
   document.getElementById("sql-import-file").addEventListener("change", onImportFile);
@@ -298,6 +307,7 @@ async function onExport() {
   const button = document.getElementById("sql-export");
   if (refuseWhileBusy(button, "sql-backup")) return;
   busy = true;
+  busyLine = "sql-backup";
   setBusy(button, true);
   say("sql-backup", t("백업 파일을 만드는 중…"));
   try {
@@ -318,6 +328,7 @@ async function onExport() {
     say("sql-backup", plain, "log-error", tech);
   } finally {
     busy = false;
+    busyLine = "";
     setBusy(button, false);
   }
 }
@@ -338,14 +349,12 @@ async function onImportFile(ev) {
   ev.target.value = "";                           // 같은 파일 재선택도 change가 나게
   if (!file) return;
   const importBtn = document.getElementById("sql-import");
-  if (busy || isBlocked(importBtn)) return;       // 파일을 고르는 사이 서버가 켜졌다 — 까닭 줄이 보인다
+  if (refuseImport(importBtn)) return;            // 파일을 고르는 사이 서버가 켜졌거나 다른 데이터 작업이 시작됐다
   if (!(await confirmDialog(restoreBackupDialog(file.name)))) return;
   // 창이 열린 동안 서버가 켜져(상태 프레임) 게이트가 닫혔거나 다른 데이터 작업이 시작됐으면 되돌리지 않는다 — 할 일을 그 카드 결과 줄에
-  if (busy || isBlocked(importBtn)) {
-    say("sql-backup", t(busy ? OTHER_JOB : GATE_CLICK), "log-warning", [], { log: false });
-    return;
-  }
+  if (refuseImport(importBtn)) return;
   busy = true;
+  busyLine = "sql-backup";
   restoring = true;
   setBusy(importBtn, true);
   lockResets(true);
@@ -380,6 +389,7 @@ async function onImportFile(ev) {
     say("sql-backup", plain, "log-error", tech);
   } finally {
     busy = false;
+    busyLine = "";
     restoring = false;
     lockResets(false);
     setBusy(importBtn, false);
@@ -424,6 +434,7 @@ async function onClearLogs() {
   // 창이 열린 동안 다른 데이터 작업이 시작됐으면 지우지 않는다 — 그 카드 결과 줄에 까닭(refuseWhileBusy)
   if (refuseWhileBusy(button, "sql-reset")) return;
   busy = true;
+  busyLine = "sql-reset";
   setBusy(button, true);
   say("sql-reset", t("대화 기록을 지우는 중…"));
   try {
@@ -444,6 +455,7 @@ async function onClearLogs() {
     say("sql-reset", plain, "log-error", tech);
   } finally {
     busy = false;
+    busyLine = "";
     setBusy(button, false);
   }
 }
@@ -498,6 +510,7 @@ async function onResetSettings() {
   // 창이 열린 동안 다른 데이터 작업이 시작됐으면 처음으로 되돌리지 않는다 — 그 카드 결과 줄에 까닭(refuseWhileBusy)
   if (refuseWhileBusy(button, "sql-reset")) return;
   busy = true;
+  busyLine = "sql-reset";
   setBusy(button, true);
   say("sql-reset", t("서버 설정을 처음으로 되돌리는 중…"));
   try {
@@ -516,6 +529,7 @@ async function onResetSettings() {
     say("sql-reset", plain, "log-error", tech);
   } finally {
     busy = false;
+    busyLine = "";
     setBusy(button, false);
   }
 }
