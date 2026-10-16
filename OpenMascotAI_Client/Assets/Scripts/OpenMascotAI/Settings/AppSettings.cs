@@ -213,6 +213,13 @@ namespace OpenMascotAI.Settings
         /// 기존 사용자는 그대로다. 설정창 기타 탭 드롭다운이 Draft를 편집하고 확인(커밋) 때 GUI/Window/WindowScaleApplier가 열린 창에 바로 적용한다.
         /// </summary>
         public int windowScalePercent = WindowScaleModel.DefaultPercent;
+        /// <summary>
+        /// '고급 설정 보기'(스펙 2026-10-16 character-app-ui §4-1) — 켜면 설정 창·표정·모션 창의 고급 항목이 보인다. 처음엔 꺼짐(새 설치·기존 설치 같음 —
+        /// 키가 없는 예전 파일도 false로 읽혀 스키마 버전을 올리지 않는다). 설정 창 메뉴 아래 스위치가 Current에 바로 쓰고 바로 저장하는 표시 설정이라
+        /// CarryOverExternalFields가 이월한다(확인·취소가 덮어쓰지 않게). 설정 초기화 뒤에는 꺼진다. 스위치와 이 값으로 거르기는 다음 단계(C2) —
+        /// 그 전에는 검사·촬영용 명령행 -uiview만 보기를 정한다(Settings/UiDebugArgs, 저장 안 함).
+        /// </summary>
+        public bool showAdvanced = false;
     }
 
     /// <summary>업데이트 확인 설정 — 인트로 버전 확인과 건너뛴/대기 태그.</summary>

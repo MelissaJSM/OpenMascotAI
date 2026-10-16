@@ -999,5 +999,45 @@ namespace OpenMascotAI.Settings.Tests
             draft2.notificationFilter.blockApps = "Slack";
             Assert.IsTrue(SettingsService.HasUnsavedChanges(cur, draft2), "알림 필터를 바꾸면 미저장 변경");
         }
+
+        // ── '고급 설정 보기'(misc.showAdvanced, 스펙 2026-10-16 character-app-ui §4-1) ─────────────────
+
+        [Test]
+        public void ShowAdvanced_DefaultsOff_AndOldFilesReadAsOff()
+        {
+            Assert.IsFalse(new AppSettings().misc.showAdvanced, "처음엔 꺼짐(새 설치)");
+            File.WriteAllText(_path, "{\"version\":6,\"misc\":{\"uiLanguage\":\"ko\"}}");
+            SettingsService.Init(_path, null);
+            Assert.IsFalse(SettingsService.Current.misc.showAdvanced, "키가 없는 예전 파일도 꺼짐(기존 설치)");
+            Assert.AreEqual(AppSettings.CurrentVersion, SettingsService.Current.version, "스키마 버전은 그대로");
+        }
+
+        [Test]
+        public void ShowAdvanced_IsCarriedOver_SoConfirmAndUnsavedCheckIgnoreIt()
+        {
+            // 메뉴 아래 스위치가 Current에 바로 쓰고 바로 저장한다 — 설정 창의 확인이 되돌리거나 '저장하지 않은 변경'으로 세면 안 된다.
+            var cur = new AppSettings();
+            var draft = SettingsService.Clone(cur);
+            cur.misc.showAdvanced = true;
+            Assert.IsFalse(SettingsService.HasUnsavedChanges(cur, draft), "스위치는 미저장 변경이 아니다");
+            SettingsService.CarryOverExternalFields(cur, draft);
+            Assert.IsTrue(draft.misc.showAdvanced);
+        }
+
+        [Test]
+        public void ShowAdvanced_SurvivesConfirm_AndTurnsOffOnReset()
+        {
+            SettingsService.Init(_path, null);
+            var draft = SettingsService.BeginDraft();
+            SettingsService.Current.misc.showAdvanced = true;   // 설정 창이 열린 채 스위치를 켰다(Current에 바로)
+            SettingsService.Save();
+            SettingsService.CarryOverExternalFields(SettingsService.Current, draft);
+            SettingsService.CommitDraft();
+            Assert.IsTrue(SettingsService.Current.misc.showAdvanced, "[확인]이 스위치를 되돌리지 않는다");
+            Assert.IsTrue(SettingsStore.Load(_path).misc.showAdvanced);
+            SettingsService.ResetToDefaults();
+            Assert.IsFalse(SettingsService.Current.misc.showAdvanced, "설정 초기화 뒤에는 꺼진다");
+            Assert.IsFalse(SettingsStore.Load(_path).misc.showAdvanced);
+        }
     }
 }

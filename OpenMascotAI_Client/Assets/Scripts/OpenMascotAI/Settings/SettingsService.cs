@@ -300,6 +300,7 @@ namespace OpenMascotAI.Settings
             draft.misc.firstRunHintShown = cur.misc.firstRunHintShown;   // 첫 실행 안내를 띄운 기록 — 안내 말풍선 러너 (UiRuntimeBootstrap.Core, C14)
             draft.misc.quietMode = cur.misc.quietMode;                   // 조용한 모드 — 트레이·캐릭터 메뉴 토글 (UiRuntimeBootstrap.Tray, F10)
             draft.misc.lastGreetingDate = cur.misc.lastGreetingDate;     // 하루 첫 인사를 마친 날짜 — greeting_result (ServerClient, F22)
+            draft.misc.showAdvanced = cur.misc.showAdvanced;             // '고급 설정 보기' — 설정 창 메뉴 아래 스위치가 Current에 바로 쓴다(스펙 2026-10-16 character-app-ui §4-1)
             // 저장 프레임 제한 일회 이관 표식 — 부팅 이음매가 Current에 세운다(MigrateLegacyFrameLimit, K11). 프리셋·프레임 제한 값 자체는 Draft 편집.
             draft.graphics.frameLimitMigrated = cur.graphics.frameLimitMigrated;
             // 트레이 "30분·1시간 조용히"(일시 방해 금지, F13) — 트레이·캐릭터 메뉴 토글이 Current에 직접 기록한다. 시간대·프로그램 목록은 Draft 편집.
