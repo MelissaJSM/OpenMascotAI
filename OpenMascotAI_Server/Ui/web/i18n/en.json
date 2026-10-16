@@ -91,6 +91,11 @@
       "ctx": ""
     },
     {
+      "ko": "'고급 설정 보기'는 누르는 즉시 저장되고, 사이드바 맨 아래에서 언제든 다시 끌 수 있습니다.",
+      "en": "'Show advanced' is saved as soon as you click it, and you can turn it off again at the bottom of the sidebar at any time.",
+      "ctx": ""
+    },
+    {
       "ko": "'고급 설정 보기'를 저장하지 못했습니다: {0}",
       "en": "Could not save 'Show advanced': {0}",
       "ctx": ""
@@ -98,6 +103,11 @@
     {
       "ko": "'고급 설정 보기'를 켜고 {0}",
       "en": "{0} (turns on 'Show advanced')",
+      "ctx": ""
+    },
+    {
+      "ko": "'고급 설정 보기'를 켜고 그 칸으로 갈까요?",
+      "en": "Turn on 'Show advanced' and go to that field?",
       "ctx": ""
     },
     {
@@ -5016,6 +5026,16 @@
       "ctx": ""
     },
     {
+      "ko": "설정을 적용하지 않았습니다 — '{0}' 칸의 값을 고친 뒤 [설정 적용]을 다시 누르세요",
+      "en": "Settings were not applied - fix the value in the '{0}' field, then click [Apply settings] again",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 적용하지 않았습니다 — '고급 설정 보기'를 켜고 '{0}' 칸의 값을 고치세요",
+      "en": "Settings were not applied - turn on 'Show advanced' and fix the value in the '{0}' field",
+      "ctx": ""
+    },
+    {
       "ko": "설정을 적용하지 않았습니다 — {0}",
       "en": "Settings were not applied - {0}",
       "ctx": ""
@@ -5093,6 +5113,11 @@
     {
       "ko": "수정",
       "en": "Edit",
+      "ctx": ""
+    },
+    {
+      "ko": "숨겨 둔 칸 '{0}'의 값이 맞지 않아 설정을 적용하지 않았습니다.",
+      "en": "The hidden field '{0}' has a value that doesn't fit, so the settings were not applied.",
       "ctx": ""
     },
     {
@@ -7613,6 +7638,11 @@
     {
       "ko": "켜고 [설정 적용]을 누르면 서버가 다시 시작되고, 같은 네트워크의 다른 기기(다른 PC·안경)도 캐릭터 앱으로 접속할 수 있습니다. 끄면 이 컴퓨터의 캐릭터 앱만 접속합니다.",
       "en": "Turn this on and press [Apply settings]: the server restarts and other devices on the same network (other PCs, glasses) can connect with the character app too. When it is off, only the character app on this computer connects.",
+      "ctx": ""
+    },
+    {
+      "ko": "켜고 그 칸으로 가기",
+      "en": "Turn on and go there",
       "ctx": ""
     },
     {

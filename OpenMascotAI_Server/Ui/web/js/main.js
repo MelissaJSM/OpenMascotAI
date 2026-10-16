@@ -35,6 +35,7 @@ import * as dirty from "./dirty.js";
 import * as docs from "./docs.js";
 import * as view from "./view.js";
 import * as hiddenValues from "./hidden_values.js";
+import { levelOf } from "./levels.js";
 import { setLoraItems } from "./lora_names.js";
 import { notify } from "./notice.js";
 import { reloadPage, reloadState } from "./reload.js";
@@ -459,25 +460,61 @@ function markPanelOnlyFields() {
 }
 
 /**
- * 적용 전 숫자 칸 검사(보고서 U7) — 탭의 validateConfig()가 돌려준 문제([{message, reveal}] — 바꾼 값이 범위 밖이거나 숫자가
- * 아닌 칸)가 있으면 저장하지 않는다. 첫 문제의 탭으로 옮겨 그 칸을 보이고(num_field.revealField — '고급 설정 보기'가 꺼져 숨은 고급 칸은
- * 보이지 못하고 탭만 열린다: 고급을 켜고 그 칸까지 옮기는 일은 저장 모델 단계) 사유를 로그·알림에 남긴다.
- * 저장돼 있던 값이 범위 밖인 칸은 탭이 문제로 내지 않는다(경고만 — 서버도 같은 규칙). 막았으면 true. 부팅 실패 탭은 뺀다.
+ * 적용 전 칸 검사(보고서 U7) — 탭의 validateConfig()가 돌려준 문제([{message, reveal, key?, input?, where?}] — 바꾼 값이 범위 밖이거나
+ * 숫자가 아닌 칸, 외부 서비스의 모델 없음)가 있으면 저장하지 않는다. 첫 문제의 탭으로 옮겨 그 칸을 보이고(reveal) 사유를 로그·알림에 남긴다.
+ * '고급 설정 보기'가 꺼져 숨은 고급 칸(levels.js advanced)이면 알림은 칸의 이름표(기술 용어 — 고급 화면용) 대신 숨긴 값 알림과 같은 쉬운
+ * 이름으로 말하고, 고급을 켜면 보이는 칸(지금 처리 방식 화면 안)이면 '고급 설정 보기'를 켜고 그 칸으로 갈지 창으로 묻는다(스펙 2026-10-13
+ * control-panel-ui §5-2, 공통 설계 §4-4 — 켜기는 바로 저장되는 일이라 묻지 않고 켜지 않는다). 저장돼 있던 값이 범위 밖인 칸은 탭이 문제로
+ * 내지 않는다(경고만 — 서버도 같은 규칙). 막았으면 true. 부팅 실패 탭은 뺀다.
  */
-function blockedByInvalidFields() {
+async function blockedByInvalidFields() {
   for (const [name, mod] of liveTabs()) {
     const problems = (mod.validateConfig && mod.validateConfig()) || [];
     if (!problems.length) continue;
-    // 숨은 탭(고급 끔)은 showTab이 열지 않는다 — 그때는 칸을 펼치지 않고 아래 로그·알림의 사유만 남긴다
-    // (고급 칸으로 바로 가기는 탭별 기본 화면 단계에서 — 스펙 2026-10-13 user-centered-ui §4-4)
-    if (showTab(navOf(name)) && problems[0].reveal) problems[0].reveal();
     for (const p of problems) {
-      logs.appendLog({ channel: "system", css: "log-error", message: t("설정 적용 막힘: {0}", p.message) });
+      logs.appendLog({ channel: "system", css: "log-error", message: t("설정 적용 막힘: {0}", p.message) });   // 기록은 고급 화면 — 칸 이름표 그대로
     }
-    notify(t("설정을 적용하지 않았습니다 — {0}", problems[0].message), "log-error");
+    const plain = hiddenFieldName(problems[0]);
+    if (!plain) {
+      // 숨은 탭(고급 끔)은 showTab이 열지 않는다 — 그때는 칸을 펼치지 않고 알림의 사유만 남긴다
+      if (showTab(navOf(name)) && problems[0].reveal) problems[0].reveal();
+      notify(t("설정을 적용하지 않았습니다 — {0}", problems[0].message), "log-error");
+      return true;
+    }
+    // 숨긴 고급 칸 — 고급을 켜면 보이는 칸이면(다른 처리 방식 화면([hidden]) 안이 아니면) 켜고 그 칸으로 갈지 묻는다
+    let go = false;
+    if (showTab(navOf(name)) && !problems[0].input.closest("[hidden]")) {
+      go = await confirmDialog(hiddenFieldDialog(plain));
+      // 창이 열린 동안 바뀌는 것 없음 — 칸은 창이 막고(바탕 inert) 상태 프레임은 폼을 바꾸지 않는다. 켜기는 이미 켜져 있으면 다시 저장하지 않는다
+      if (go) {
+        if (!view.isAdvanced()) view.setAdvanced(true);
+        if (showTab(navOf(name)) && problems[0].reveal) problems[0].reveal();
+      }
+    }
+    notify(go ? t("설정을 적용하지 않았습니다 — '{0}' 칸의 값을 고친 뒤 [설정 적용]을 다시 누르세요", plain)
+      : t("설정을 적용하지 않았습니다 — '고급 설정 보기'를 켜고 '{0}' 칸의 값을 고치세요", plain) + (problems[0].where || ""), "log-error");
     return true;
   }
   return false;
+}
+
+/** 문제의 칸이 '고급 설정 보기'가 꺼져 숨은 고급 칸(levels.js advanced)이면 숨긴 값 알림과 같은 쉬운 이름(hidden_values.js NOTICE_NAMES — 번역됨),
+ *  아니면 "" — 그 칸의 이름표('컨텍스트' 등)는 고급 화면용 기술 용어라 기본 화면 알림·창에 쓰지 않는다. */
+function hiddenFieldName(p) {
+  if (view.isAdvanced() || !p || !p.key || !p.input || levelOf(p.key) !== "advanced") return "";
+  const name = hiddenValues.NOTICE_NAMES[p.key];
+  return name ? t(name) : "";
+}
+
+/** 숨은 고급 칸이 [설정 적용]을 막았을 때의 창 — 무엇이 막았는지(쉬운 이름), '고급 설정 보기'를 켜면 바로 저장되고 언제든 끌 수 있다는 것.
+ *  하는 일은 켜고 그 칸으로 가기(폼은 그대로 — 고친 뒤 [설정 적용]을 다시 누른다). */
+function hiddenFieldDialog(name) {
+  return {
+    title: t("'고급 설정 보기'를 켜고 그 칸으로 갈까요?"),
+    items: [t("숨겨 둔 칸 '{0}'의 값이 맞지 않아 설정을 적용하지 않았습니다.", name),
+            t("'고급 설정 보기'는 누르는 즉시 저장되고, 사이드바 맨 아래에서 언제든 다시 끌 수 있습니다.")],
+    confirm: t("켜고 그 칸으로 가기"),
+  };
 }
 
 // [설정 적용](스펙 2026-10-13 control-panel-ui §5-2) — 바뀐 것이 없거나 저장·다시 시작하는 동안은 누를 수 없다(aria-disabled — 그 누름은
@@ -486,7 +523,7 @@ function blockedByInvalidFields() {
 // 같으면 묻지 않고 저장하되 서버가 재시작을 멋대로 하지 않게 하고(askBeforeRestart), 필요하다는 답이 오면 그때 묻는다.
 document.getElementById("apply-btn").addEventListener("click", async () => {
   if (applying || overall === "restarting" || !dirty.isDirty()) return;
-  if (blockedByInvalidFields()) return;     // 창보다 먼저 — 막힐 저장을 두고 묻지 않는다
+  if (await blockedByInvalidFields()) return;     // 창보다 먼저 — 막힐 저장을 두고 묻지 않는다(숨은 고급 칸이면 그 칸으로 갈지 묻는다)
   const mode = formProviderMode();
   const restart = restartLikely();
   if (mode !== savedMode) {

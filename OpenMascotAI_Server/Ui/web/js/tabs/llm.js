@@ -327,7 +327,8 @@ function renderJarvisHint() {
     : "";
 }
 
-/** 모듈 계약(main.js) — 적용을 막을 문제 [{message, reveal}]. 외부 서비스인데 모델을 고르지 않았으면 문제다(서버도 거부한다 — 창을 띄우기
+/** 모듈 계약(main.js) — 적용을 막을 문제 [{message, reveal, key?, input?, where?}](key·input — main.js가 숨은 고급 칸인지 보고 쉬운 이름으로
+ * 말한다, where — 다른 처리 방식 화면의 칸이면 그 화면 이름). 외부 서비스인데 모델을 고르지 않았으면 문제다(서버도 거부한다 — 창을 띄우기
  * 전에 막는다, 스펙 2026-10-13 control-panel-ui §5-2). 숫자 칸은 바꾼 값이 숫자가 아니거나 범위 밖이면 문제다. 저장돼 있던 값을 그대로 둔
  * 칸은 막지 않는다(사유 줄의 경고만, 서버도 경고만 남긴다). 순수 읽기 + 사유 줄 갱신. */
 export function validateConfig() {
@@ -344,7 +345,7 @@ export function validateConfig() {
     if (!problem || sameValue(raw, savedNums[f.key])) continue;
     renderFieldReason(f);
     const where = f.view === providerMode() ? "" : " " + (f.view === "api" ? t("(외부 서비스 화면)") : t("(이 컴퓨터 화면)"));
-    problems.push({ message: t("{0}: {1}", t(f.label), problem) + where, reveal: () => revealField(input) });
+    problems.push({ message: t("{0}: {1}", t(f.label), problem) + where, key: f.key, input, where, reveal: () => revealField(input) });
   }
   return problems;
 }

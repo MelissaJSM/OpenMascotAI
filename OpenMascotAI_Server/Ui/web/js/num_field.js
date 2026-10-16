@@ -76,8 +76,8 @@ export function renderReason(f, input, reason, saved) {
 }
 
 /** 칸을 보이게 한다 — 접힌 <details> 안이면 펼치고, 화면 가운데로 굴린 뒤 초점을 준다. 숨은 화면이나, '고급 설정 보기'가 꺼져 숨은
- *  고급 카드 안의 칸(기본 화면)이면 아무것도 못 한다 — [설정 적용]이 막혔을 때 고급을 켜고 그 칸까지 옮기는 일은 저장 모델 단계에서
- *  한다(탭별 기본 화면 계획의 '남은 것'). */
+ *  고급 카드 안의 칸(기본 화면)이면 아무것도 못 한다 — [설정 적용]이 그런 칸에 막히면 main.js가 '고급 설정 보기'를 켜고 그 칸으로 갈지 먼저
+ *  묻고(창), 켠 뒤에 이 함수를 부른다(계획 7). */
 export function revealField(input) {
   if (!input) return;
   const details = input.closest("details");

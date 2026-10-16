@@ -5629,8 +5629,10 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
 
 
 # 패널 안 창으로 묻는 곳(계획 6) — 파일마다 창을 여는 수(합계도 이 표에서 센다). 새 창을 더하거나 빼면 이 표와 실측 점검표(DIALOG_CHECKLIST)를
-# 함께 고친다(브라우저 기본 창을 바꾸고 합친 모델 삭제 확인을 더한 것 — main.js의 언어 저장 실패 alert는 창이 아니라 사이드바 알림이 됐다)
-DIALOG_SITES = {"main.js": 6, "tabs/monitoring.js": 1, "tabs/llm/provider_mode.js": 2, "tabs/llm/api_view.js": 1, "tabs/llm/model_select.js": 1,
+# 함께 고친다(브라우저 기본 창을 바꾸고 합친 모델 삭제 확인을 더한 것 — main.js의 언어 저장 실패 alert는 창이 아니라 사이드바 알림이 됐다).
+# 계획 7: 처리 방식 창은 [설정 적용]으로 옮겼고(수는 그대로), [설정 적용]을 막은 숨은 고급 칸의 창(main.js hiddenFieldDialog)을 더했다(그 실측은
+# 계획 7 문서 docs/superpowers/plans/2026-10-16-control-panel-7-save-model.md의 실측 점검표)
+DIALOG_SITES = {"main.js": 7, "tabs/monitoring.js": 1, "tabs/llm/provider_mode.js": 2, "tabs/llm/api_view.js": 1, "tabs/llm/model_select.js": 1,
                 "tabs/character.js": 1, "tabs/character/profiles.js": 5, "tabs/memory.js": 6, "tabs/library.js": 1, "tabs/devices/remote.js": 2,
                 "tabs/sql.js": 5, "tabs/sql/browser.js": 2, "tabs/update.js": 1}
 DIALOG_CHECKLIST = "docs/superpowers/plans/2026-10-16-control-panel-6-dialogs.md Task 7 Step 8(창마다 열어 보는 실측 점검표)"
@@ -6071,3 +6073,32 @@ def test_provider_mode_is_saved_by_apply_after_a_dialog():
     assert not [s for s in _t_literals(main) if "API 모드" in s or "로딩" in s or s.startswith("설정 저장됨")]
     pm = _read("tabs/llm/provider_mode.js")
     assert "동작은 그대로다" not in pm and "저장은\n// [설정 적용]이 한다" in pm
+
+
+def test_hidden_advanced_field_that_blocks_apply_offers_to_show_it():
+    """계획 7 Task 4 — '고급 설정 보기'가 꺼져 숨은 고급 칸의 값이 [설정 적용]을 막으면, 기본 화면 알림은 그 칸의 이름표(기술 용어 — '컨텍스트'
+    등) 대신 숨긴 값 알림과 같은 쉬운 이름으로 말하고, 고급을 켜면 보이는 칸이면 '고급 설정 보기'를 켜고 그 칸으로 갈지 창으로 묻는다(켜기는
+    바로 저장되는 일이라 묻지 않고 켜지 않는다 — 2단계 재검증 결정). [켜고 그 칸으로 가기]는 고급을 켜고(이미 켜져 있으면 다시 저장하지 않는다)
+    그 칸으로 옮긴다. 다른 처리 방식 화면의 칸은 켜도 보이지 않아 묻지 않는다. 기록(System 로그)에는 칸 이름표 그대로."""
+    main = _read("main.js")
+    assert 'import { levelOf } from "./levels.js";' in main
+    block = _fn_body(main, "async function blockedByInvalidFields(")
+    # 알림은 칸의 쉬운 이름으로 — 창에서 켜고 왔으면 고친 뒤 다시 누르라고, 아니면 '고급 설정 보기'를 켜는 길부터('고급 설정' 단독은 쓰지 않는다)
+    order = ['t("설정 적용 막힘: {0}", p.message)', "const plain = hiddenFieldName(problems[0]);", "if (!plain) {", "let go = false;",
+             "go = await confirmDialog(hiddenFieldDialog(plain))", "// 창이 열린 동안", "if (!view.isAdvanced()) view.setAdvanced(true);",
+             "if (showTab(navOf(name)) && problems[0].reveal) problems[0].reveal();\n      }",
+             'notify(go ? t("설정을 적용하지 않았습니다 — \'{0}\' 칸의 값을 고친 뒤 [설정 적용]을 다시 누르세요", plain)',
+             't("설정을 적용하지 않았습니다 — \'고급 설정 보기\'를 켜고 \'{0}\' 칸의 값을 고치세요", plain) + (problems[0].where || "")']
+    assert [block.index(x) for x in order] == sorted(block.index(x) for x in order)
+    assert 'if (showTab(navOf(name)) && !problems[0].input.closest("[hidden]")) {' in block, "다른 처리 방식 화면의 칸은 켜도 보이지 않는다 — 묻지 않는다"
+    name = _fn_body(main, "function hiddenFieldName(")
+    for needle in ("view.isAdvanced()", 'levelOf(p.key) !== "advanced"', "hiddenValues.NOTICE_NAMES[p.key]", "t(name)"):
+        assert needle in name, f"hiddenFieldName: {needle} 누락"
+    ask = _fn_body(main, "function hiddenFieldDialog(")
+    assert 'title: t("\'고급 설정 보기\'를 켜고 그 칸으로 갈까요?")' in ask and 'confirm: t("켜고 그 칸으로 가기")' in ask
+    assert "danger" not in ask and "컨텍스트" not in ask
+    click = main[main.index('getElementById("apply-btn").addEventListener'):]
+    assert "if (await blockedByInvalidFields()) return;" in click[:click.index("\n});")]
+    llm = _read("tabs/llm.js")
+    assert "key: f.key, input, where, reveal: () => revealField(input)" in _fn_body(llm, "export function validateConfig(")
+    assert "main.js가 '고급 설정 보기'를 켜고 그 칸으로 갈지 먼저" in _read("num_field.js")
