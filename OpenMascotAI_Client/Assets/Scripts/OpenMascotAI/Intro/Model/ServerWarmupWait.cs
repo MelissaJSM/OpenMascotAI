@@ -26,10 +26,16 @@ namespace OpenMascotAI.Intro
         /// 준비됨이면 Ready(시간이 지났어도), 준비 중이면 연속 실패를 지우고 계속 기다림, 실패는 연속 TransientFailureMax회를 넘으면 Failed.
         /// 기다리기로 한 경우에도 HealthWarmupMaxSec을 넘겼으면 NotReady.
         /// </summary>
-        public WarmupVerdict Observe(ServerHealthStatus status, float elapsedSec)
+        public WarmupVerdict Observe(ServerHealthStatus status, float elapsedSec) => Observe(status, elapsedSec, panelStarting: false);
+
+        /// <summary>
+        /// panelStarting = 이 컴퓨터의 관리 패널이 지금 '켜는 중'이라고 했다(스펙 2026-10-16 character-app-ui §8-2 L3) — 서버가 포트를 열기 전의 연결 실패는
+        /// 정상이라 실패로 세지 않고 준비 중처럼 기다린다(응답이 온 다른 실패 — 다른 프로그램의 응답 등 — 는 그대로 센다).
+        /// </summary>
+        public WarmupVerdict Observe(ServerHealthStatus status, float elapsedSec, bool panelStarting)
         {
             if (status == ServerHealthStatus.Ready) return WarmupVerdict.Ready;
-            if (status == ServerHealthStatus.WarmingUp) _failureStreak = 0;
+            if (status == ServerHealthStatus.WarmingUp || (panelStarting && IntroFlowModel.IsTransportFailure(status))) _failureStreak = 0;
             else if (++_failureStreak > TransientFailureMax) return WarmupVerdict.Failed;
             return elapsedSec >= IntroFlowModel.HealthWarmupMaxSec ? WarmupVerdict.NotReady : WarmupVerdict.KeepWaiting;
         }

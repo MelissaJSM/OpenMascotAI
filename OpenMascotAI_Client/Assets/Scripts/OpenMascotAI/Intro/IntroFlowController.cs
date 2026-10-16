@@ -399,7 +399,7 @@ namespace OpenMascotAI.Intro
             yield return TakeOrCheckServerHealth(s => status = s);
             if (status == ServerHealthStatus.Ready) { onDone(StepOutcome.Success()); yield break; }
             // 접속 토큰 거부(401·429) — 서버가 꺼진 것과 따로 알린다(보안 S2 2단계). 다시 물어도 실패만 쌓이니 기다리지 않는다.
-            if (status == ServerHealthStatus.AccessDenied) { onDone(StepOutcome.Fail(IntroFailure.AccessDenied)); yield break; }
+            if (IntroFlowModel.IsAccessProblem(status)) { onDone(StepOutcome.Fail(IntroFailure.AccessDenied)); yield break; }
             if (status != ServerHealthStatus.WarmingUp) { onDone(StepOutcome.Fail(IntroFailure.Server)); yield break; }
 
             var wait = new ServerWarmupWait();
@@ -420,7 +420,7 @@ namespace OpenMascotAI.Intro
                 }
                 yield return CheckServerHealth(s => status = s);
                 if (_decision == Decision.Continue) { SkipWarmup(onDone); yield break; }   // 확인하는 사이(최대 3초) 누른 것
-                if (status == ServerHealthStatus.AccessDenied) { onDone(StepOutcome.Fail(IntroFailure.AccessDenied)); yield break; }
+                if (IntroFlowModel.IsAccessProblem(status)) { onDone(StepOutcome.Fail(IntroFailure.AccessDenied)); yield break; }
                 switch (wait.Observe(status, Time.realtimeSinceStartup - start))
                 {
                     case WarmupVerdict.Ready:

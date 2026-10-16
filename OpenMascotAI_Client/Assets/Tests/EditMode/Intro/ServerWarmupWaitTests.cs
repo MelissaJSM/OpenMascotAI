@@ -62,6 +62,41 @@ namespace OpenMascotAI.Intro.Tests
             Assert.AreEqual(WarmupVerdict.NotReady, w.Observe(ServerHealthStatus.Failed, IntroFlowModel.HealthWarmupMaxSec + 1f));
         }
 
+        // ── 관리 패널이 '켜는 중'일 때(스펙 2026-10-16 character-app-ui §8-2 L3) — 포트를 열기 전의 연결 실패는 정상이다 ──
+
+        [Test]
+        public void PanelStarting_ConnectionFailures_KeepWaiting_UntilMax()
+        {
+            var w = new ServerWarmupWait();
+            for (int i = 1; i <= 5; i++)
+                Assert.AreEqual(WarmupVerdict.KeepWaiting, w.Observe(ServerHealthStatus.Refused, i * 5f, panelStarting: true), "연결 거절 " + i + "회째도 기다린다");
+            Assert.AreEqual(WarmupVerdict.KeepWaiting, w.Observe(ServerHealthStatus.TimedOut, 40f, panelStarting: true));
+            Assert.AreEqual(WarmupVerdict.NotReady, w.Observe(ServerHealthStatus.Refused, IntroFlowModel.HealthWarmupMaxSec, panelStarting: true), "180초를 넘기면 L5(가)");
+        }
+
+        [Test]
+        public void PanelStarting_StillCountsAnswersFromOtherPrograms()
+        {
+            // 응답이 왔는데 준비 표지가 없다 — 패널이 켜는 중이어도 다른 프로그램의 응답은 일시 실패로 센다
+            var w = new ServerWarmupWait();
+            Assert.AreEqual(WarmupVerdict.KeepWaiting, w.Observe(ServerHealthStatus.OtherResponse, 5f, panelStarting: true));
+            Assert.AreEqual(WarmupVerdict.KeepWaiting, w.Observe(ServerHealthStatus.OtherResponse, 10f, panelStarting: true));
+            Assert.AreEqual(WarmupVerdict.Failed, w.Observe(ServerHealthStatus.OtherResponse, 15f, panelStarting: true));
+        }
+
+        [Test]
+        public void PanelNotStarting_ConnectionFailuresCount()
+        {
+            var w = new ServerWarmupWait();
+            Assert.AreEqual(WarmupVerdict.KeepWaiting, w.Observe(ServerHealthStatus.Refused, 5f, panelStarting: false));
+            Assert.AreEqual(WarmupVerdict.KeepWaiting, w.Observe(ServerHealthStatus.Refused, 10f, panelStarting: false));
+            Assert.AreEqual(WarmupVerdict.Failed, w.Observe(ServerHealthStatus.Refused, 15f, panelStarting: false));
+        }
+
+        [Test]
+        public void PanelStarting_ThenReady_IsReady()
+            => Assert.AreEqual(WarmupVerdict.Ready, new ServerWarmupWait().Observe(ServerHealthStatus.Ready, 30f, panelStarting: true));
+
         [Test]
         public void SecondChange_OnlyWhenWholeSecondMoves()
         {

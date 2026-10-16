@@ -33,10 +33,55 @@ namespace OpenMascotAI.Intro
         AccessDenied,
     }
 
-    /// <summary>/health 한 번의 결과(D21) — 실패(연결 실패·그 밖의 응답) / 준비됨(200) / 준비 중(503 + {"status":"warming_up"}).
-    /// 0값은 실패 — 초기화 안 된 값이 준비됨으로 읽히지 않게(K3 검토).
-    /// AccessDenied = 서버가 접속 토큰 때문에 거부했다(401·429, 보안 S2 2단계) — 서버가 꺼진 것과 따로 알린다.</summary>
-    public enum ServerHealthStatus { Failed, Ready, WarmingUp, AccessDenied }
+    /// <summary>
+    /// /health 한 번의 결과(D21, 스펙 2026-10-16 character-app-ui §8-1) — 응답 코드와 전송 오류를 시작 화면·서버 연결 탭의 원인 판정(ServerCause)이 쓰는 갈래로
+    /// 나눈다. 0값은 실패 — 초기화 안 된 값이 준비됨으로 읽히지 않게(K3 검토). 앞 넷의 자리는 그대로 두고 갈래를 뒤에 더했다(캐릭터 앱 C3).
+    /// </summary>
+    public enum ServerHealthStatus
+    {
+        /// <summary>그 밖의 전송 오류 — 아래 연결 거절·시간 초과·주소 못 찾음으로 나누지 못한 것(응답 없음).</summary>
+        Failed,
+        /// <summary>200 — 준비됨.</summary>
+        Ready,
+        /// <summary>503 + {"status":"warming_up"} — 서버가 모델을 올리는 중.</summary>
+        WarmingUp,
+        /// <summary>401 — 접속 코드가 없거나 틀렸다(보안 S2 2단계).</summary>
+        AccessDenied,
+        /// <summary>429 — 틀린 시도가 많아 서버가 이 주소를 잠시 막았다.</summary>
+        RateLimited,
+        /// <summary>그 밖의 응답 코드(404·500·준비 표지 없는 503 등) — 그 주소에서 다른 프로그램이 대답했다.</summary>
+        OtherResponse,
+        /// <summary>연결 거절 — 그 주소·포트에서 아무것도 듣고 있지 않다.</summary>
+        Refused,
+        /// <summary>시간 초과 — 그 주소에 닿지 못했다.</summary>
+        TimedOut,
+        /// <summary>주소(이름)를 찾지 못했다.</summary>
+        NameNotResolved,
+        /// <summary>주소 형식이 맞지 않아 요청을 만들지 못했다(주소에서 예외).</summary>
+        BadAddress,
+    }
+
+    /// <summary>/health 한 번의 결과와 '▸ 자세히'에 보일 원문 — 시도한 주소·응답 코드·전송 오류 글(스펙 §8-2). 0값은 실패.</summary>
+    public readonly struct HealthProbe
+    {
+        /// <summary>결과 갈래.</summary>
+        public readonly ServerHealthStatus Status;
+        /// <summary>시도한 주소(/health URL — 접속 코드는 머리글이라 들어 있지 않다). 없으면 "".</summary>
+        public readonly string Url;
+        /// <summary>응답 코드(응답이 없으면 0).</summary>
+        public readonly long Code;
+        /// <summary>전송 오류·응답 줄의 원문(UnityWebRequest.error 등). 없으면 "".</summary>
+        public readonly string Error;
+
+        /// <summary>필드를 그대로 채운다(null 글은 "").</summary>
+        public HealthProbe(ServerHealthStatus status, string url, long code, string error)
+        {
+            Status = status;
+            Url = url ?? "";
+            Code = code;
+            Error = error ?? "";
+        }
+    }
 
     /// <summary>인트로 흐름의 순수 로직 — 전이·문구·버튼 구성·경로/URL 조립.
     /// 문구는 승인된 목업이 단일 출처다(임의 수정 금지). 예외: 사용자 결정 G14(2026-09-29)로 기존 문구는 그대로 두고 새 상태
@@ -128,18 +173,41 @@ namespace OpenMascotAI.Intro
             new System.Text.RegularExpressions.Regex(@"""status""\s*:\s*""warming_up""", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
         /// <summary>
-        /// /health 결과 분류. 전송 오류(연결 실패·시간 초과)면 Failed, 200이면 Ready, 503이고 본문에 "status":"warming_up"이 있으면 WarmingUp,
-        /// 그 밖의 응답(그 본문이 없는 503·다른 오류 코드)은 Failed. 본문 판정은 503에만 적용한다 — 다른 응답 본문의 같은 글자나
-        /// 프록시의 503을 준비 중으로 오인해 180초를 기다리지 않게(K3 검토).
+        /// /health 결과 분류(스펙 §8-1). 전송 오류면 오류 글(error — UnityWebRequest.error)로 연결 거절·시간 초과·주소 못 찾음·그 밖(ClassifyTransport), 200이면 Ready,
+        /// 401이면 AccessDenied, 429면 RateLimited, 503이고 본문에 "status":"warming_up"이 있으면 WarmingUp, 그 밖의 응답 코드(그 본문이 없는 503·404 등)는
+        /// OtherResponse. 본문 판정은 503에만 적용한다 — 다른 응답 본문의 같은 글자나 프록시의 503을 준비 중으로 오인해 180초를 기다리지 않게(K3 검토).
         /// </summary>
-        public static ServerHealthStatus ClassifyHealth(long responseCode, bool transportError, string body)
+        public static ServerHealthStatus ClassifyHealth(long responseCode, bool transportError, string body, string error = null)
         {
-            if (transportError) return ServerHealthStatus.Failed;
+            if (transportError) return ClassifyTransport(error);
             if (responseCode == 200) return ServerHealthStatus.Ready;
-            if (responseCode == 401 || responseCode == 429) return ServerHealthStatus.AccessDenied;   // 접속 토큰 거부(보안 S2 2단계)
+            if (responseCode == 401) return ServerHealthStatus.AccessDenied;   // 접속 코드 거부(보안 S2 2단계)
+            if (responseCode == 429) return ServerHealthStatus.RateLimited;    // 틀린 시도가 많아 잠시 막힘
             if (responseCode == 503 && body != null && WarmingUpBody.IsMatch(body)) return ServerHealthStatus.WarmingUp;
+            return responseCode > 0 ? ServerHealthStatus.OtherResponse : ServerHealthStatus.Failed;
+        }
+
+        /// <summary>
+        /// 전송 오류 글 → 갈래(스펙 §8-1): "Cannot resolve destination host" → 주소 못 찾음, "Request timeout" → 시간 초과, "Cannot connect to destination host" → 연결 거절,
+        /// 그 밖·없음 → Failed. 대소문자는 보지 않는다. 실빌드(IL2CPP)에서 세 경우의 글이 이와 같은지 확인한다(스펙 §15 — 캐릭터 앱 C3 Task 8).
+        /// </summary>
+        public static ServerHealthStatus ClassifyTransport(string error)
+        {
+            var e = (error ?? "").ToLowerInvariant();
+            if (e.Contains("resolve")) return ServerHealthStatus.NameNotResolved;
+            if (e.Contains("timeout") || e.Contains("timed out")) return ServerHealthStatus.TimedOut;
+            if (e.Contains("cannot connect") || e.Contains("refused")) return ServerHealthStatus.Refused;
             return ServerHealthStatus.Failed;
         }
+
+        /// <summary>응답을 받지 못한 결과인가(연결 거절·시간 초과·주소 못 찾음·주소 형식·그 밖의 전송 오류) — 이 컴퓨터면 관리 패널을 찾아 원인을 가른다.</summary>
+        public static bool IsTransportFailure(ServerHealthStatus status)
+            => status == ServerHealthStatus.Failed || status == ServerHealthStatus.Refused || status == ServerHealthStatus.TimedOut
+               || status == ServerHealthStatus.NameNotResolved || status == ServerHealthStatus.BadAddress;
+
+        /// <summary>서버가 접속 코드 때문에 받아 주지 않은 결과인가(401·429) — 다시 물어도 실패만 쌓이니 기다리지 않는다.</summary>
+        public static bool IsAccessProblem(ServerHealthStatus status)
+            => status == ServerHealthStatus.AccessDenied || status == ServerHealthStatus.RateLimited;
 
         /// <summary>서버 준비 대기 중 상태 문구 — 경과 초를 붙여 멈춘 것이 아님을 보인다(G14: 새 상태용으로 추가한 문장).</summary>
         public static string WarmingUpText(int elapsedSec) => Loc.F("서버가 준비 중입니다… {0}초", elapsedSec);

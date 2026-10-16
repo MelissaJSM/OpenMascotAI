@@ -111,32 +111,77 @@ namespace OpenMascotAI.Intro.Tests
 
         [Test] public void Health_warming_up은_503에만_적용()
         {
-            // K3 검토: 본문 판정은 503에만 — 다른 오류 응답의 본문에 같은 글자가 있어도 준비 중으로 보지 않는다.
-            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(500, false, "{\"status\":\"warming_up\"}"));
-            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(502, false, "{\"status\":\"warming_up\"}"));
+            // K3 검토: 본문 판정은 503에만 — 다른 오류 응답의 본문에 같은 글자가 있어도 준비 중으로 보지 않는다(그 주소의 다른 응답이다).
+            Assert.AreEqual(ServerHealthStatus.OtherResponse, IntroFlowModel.ClassifyHealth(500, false, "{\"status\":\"warming_up\"}"));
+            Assert.AreEqual(ServerHealthStatus.OtherResponse, IntroFlowModel.ClassifyHealth(502, false, "{\"status\":\"warming_up\"}"));
         }
 
         [Test] public void Health_200은_본문과_관계없이_Ready()
             => Assert.AreEqual(ServerHealthStatus.Ready, IntroFlowModel.ClassifyHealth(200, false, "{\"status\":\"warming_up\"}"));
 
-        [Test] public void Health_503이어도_status키_warming_up이_아니면_Failed()
+        [Test] public void Health_503이어도_status키_warming_up이_아니면_다른_응답()
         {
             // 서버의 503은 {"status":"warming_up"} 하나뿐이다 — 프록시의 "Service Unavailable"·다른 키의 부분 문자열은 준비 중이 아니다.
-            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(503, false, null));
-            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(503, false, "Service Unavailable"));
-            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(503, false, "{\"detail\":\"warming_up\"}"));
-            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(503, false, "{\"status\":\"not_warming_up\"}"));
-            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(503, false, "{\"status\":\"warming_up_done\"}"));
+            Assert.AreEqual(ServerHealthStatus.OtherResponse, IntroFlowModel.ClassifyHealth(503, false, null));
+            Assert.AreEqual(ServerHealthStatus.OtherResponse, IntroFlowModel.ClassifyHealth(503, false, "Service Unavailable"));
+            Assert.AreEqual(ServerHealthStatus.OtherResponse, IntroFlowModel.ClassifyHealth(503, false, "{\"detail\":\"warming_up\"}"));
+            Assert.AreEqual(ServerHealthStatus.OtherResponse, IntroFlowModel.ClassifyHealth(503, false, "{\"status\":\"not_warming_up\"}"));
+            Assert.AreEqual(ServerHealthStatus.OtherResponse, IntroFlowModel.ClassifyHealth(503, false, "{\"status\":\"warming_up_done\"}"));
         }
 
-        // ── 접속 토큰 거부(보안 S2 2단계) — 서버가 꺼진 것과 따로 알린다 ──
+        // ── 접속 코드 거부(보안 S2 2단계) — 서버가 꺼진 것과 따로, 401(틀림)과 429(잠시 막힘)도 따로 알린다(스펙 2026-10-16 character-app-ui §8-2 A1·A2) ──
 
-        [Test] public void Health_401과_429는_AccessDenied()
+        [Test] public void Health_401은_AccessDenied_429는_RateLimited()
         {
             Assert.AreEqual(ServerHealthStatus.AccessDenied, IntroFlowModel.ClassifyHealth(401, false, "{\"detail\":\"access token required\"}"));
-            Assert.AreEqual(ServerHealthStatus.AccessDenied, IntroFlowModel.ClassifyHealth(429, false, "{\"detail\":\"too many failed attempts\"}"));
+            Assert.AreEqual(ServerHealthStatus.RateLimited, IntroFlowModel.ClassifyHealth(429, false, "{\"detail\":\"too many failed attempts\"}"));
             Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(401, true, null), "전송 오류면 응답이 없던 것");
-            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(403, false, null), "다른 거부는 기존대로 실패");
+            Assert.AreEqual(ServerHealthStatus.OtherResponse, IntroFlowModel.ClassifyHealth(403, false, null), "다른 거부는 그 주소의 다른 응답");
+        }
+
+        [Test] public void Health_IsAccessProblem은_401과_429만()
+        {
+            Assert.IsTrue(IntroFlowModel.IsAccessProblem(ServerHealthStatus.AccessDenied));
+            Assert.IsTrue(IntroFlowModel.IsAccessProblem(ServerHealthStatus.RateLimited));
+            Assert.IsFalse(IntroFlowModel.IsAccessProblem(ServerHealthStatus.OtherResponse));
+            Assert.IsFalse(IntroFlowModel.IsAccessProblem(ServerHealthStatus.Failed));
+        }
+
+        // ── 전송 오류 세 갈래(스펙 §8-1 — UnityWebRequest.error 글) ──
+
+        [TestCase("Cannot connect to destination host", ServerHealthStatus.Refused)]
+        [TestCase("Connection refused", ServerHealthStatus.Refused)]
+        [TestCase("Request timeout", ServerHealthStatus.TimedOut)]
+        [TestCase("Operation timed out", ServerHealthStatus.TimedOut)]
+        [TestCase("Cannot resolve destination host", ServerHealthStatus.NameNotResolved)]
+        [TestCase("Unknown Error", ServerHealthStatus.Failed)]
+        [TestCase("", ServerHealthStatus.Failed)]
+        [TestCase(null, ServerHealthStatus.Failed)]
+        public void Transport_오류글로_가른다(string error, ServerHealthStatus expected)
+        {
+            Assert.AreEqual(expected, IntroFlowModel.ClassifyTransport(error));
+            Assert.AreEqual(expected, IntroFlowModel.ClassifyHealth(0, true, null, error), "전송 오류면 응답 코드와 상관없이 오류 글로");
+        }
+
+        [Test] public void Health_전송오류는_응답코드가_있어도_오류글로()
+            => Assert.AreEqual(ServerHealthStatus.TimedOut, IntroFlowModel.ClassifyHealth(200, true, "", "Request timeout"));
+
+        [Test] public void IsTransportFailure_응답을_못_받은_갈래만()
+        {
+            foreach (var s in new[] { ServerHealthStatus.Failed, ServerHealthStatus.Refused, ServerHealthStatus.TimedOut,
+                                      ServerHealthStatus.NameNotResolved, ServerHealthStatus.BadAddress })
+                Assert.IsTrue(IntroFlowModel.IsTransportFailure(s), s.ToString());
+            foreach (var s in new[] { ServerHealthStatus.Ready, ServerHealthStatus.WarmingUp, ServerHealthStatus.AccessDenied,
+                                      ServerHealthStatus.RateLimited, ServerHealthStatus.OtherResponse })
+                Assert.IsFalse(IntroFlowModel.IsTransportFailure(s), s.ToString());
+        }
+
+        [Test] public void HealthProbe_기본값은_실패이고_글은_빈칸()
+        {
+            Assert.AreEqual(ServerHealthStatus.Failed, default(HealthProbe).Status);
+            var p = new HealthProbe(ServerHealthStatus.Refused, null, 0, null);
+            Assert.AreEqual("", p.Url);
+            Assert.AreEqual("", p.Error);
         }
 
         [Test] public void FailureText_AccessDenied는_서버탭_접속토큰을_가리킨다()
@@ -151,10 +196,11 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void Health_기본값은_Failed()
             => Assert.AreEqual(ServerHealthStatus.Failed, default(ServerHealthStatus), "초기화 안 된 값이 준비됨으로 읽히면 안 된다(K3 검토)");
 
-        [Test] public void Health_연결실패는_Failed()
+        [Test] public void Health_연결실패는_Failed_다른_응답은_OtherResponse()
         {
             Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(0, true, null));
-            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(404, false, "not found"));
+            Assert.AreEqual(ServerHealthStatus.OtherResponse, IntroFlowModel.ClassifyHealth(404, false, "not found"));
+            Assert.AreEqual(ServerHealthStatus.Failed, IntroFlowModel.ClassifyHealth(0, false, null), "응답 코드 없이 끝남(드묾)은 실패");
         }
 
         [Test] public void Health_전송오류면_200이어도_Failed()
