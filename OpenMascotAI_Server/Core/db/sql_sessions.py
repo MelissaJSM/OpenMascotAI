@@ -5,6 +5,7 @@
 # 이름·삭제(그 세션 로그에서 추출된 기억까지 한 트랜잭션, 시작 전 자동 백업)·존재 확인. 주의: Core/db/sql.py의 DatabaseManager에
 # 믹스인된다. self._cursor()·self.connection·self.close()·self._purge_orphan_sources(MemoryFactsMixin)를 전제로 하며 단독 사용
 # 불가. sql.py를 import하지 않는다(순환). 실패는 예외 대신 None/False — 호출부(session_service·핸들러)는 경고만 남기고 계속 간다.
+# 예외는 하나 — 삭제 전 자동 백업을 만들지 못하면(자동 백업이 켜져 있을 때) auto_backup.BackupFailed(아무것도 지우지 않았다).
 # 호출자: Core/memory/session_service(목록·전환·이름·삭제), sql.py의 로그·상태 메서드(현재 세션 보장), routes/export(존재 확인),
 # memory/extract(근거 로그 존재 확인).
 # EN: SessionsMixin — conversation sessions: a self-healing "current session" pointer, list/switch/rename/delete
@@ -150,7 +151,9 @@ class SessionsMixin:
     def delete_session(self, session_id):
         """세션 삭제(스펙 §4-1) — 한 트랜잭션: 그 세션 로그를 출처로 가진 extracted 사실 → 출처 → 고아 출처 → 로그 → 세션 행.
         현재 세션이었으면 _ensure_current_session이 가장 최근 세션(없으면 새 빈 세션)으로 옮긴다. 시작 전 자동 백업 스냅샷
-        1회(auto_backup "delete-session"). 없는 id면 아무것도 바꾸지 않고(백업도 없이) ok False — 확인과 트랜잭션 사이에 세션이
+        1회(auto_backup "delete-session" — 경로는 self.last_backup). 자동 백업이 켜져 있는데 만들지 못하면 auto_backup.BackupFailed를
+        그대로 올린다 — 아무것도 지우지 않았다(session_service가 쉬운 거절로 바꾼다 — 이 믹스인에서 예외로 끝나는 유일한 길).
+        없는 id면 아무것도 바꾸지 않고(백업도 없이) ok False — 확인과 트랜잭션 사이에 세션이
         사라졌으면(다른 연결이 먼저 지움) 롤백하고 ok False. DB를 열 수 없으면 session_exists가 False라 ok False로 끝난다(None이
         아니다). 삭제 도중의 DB 실패는 None. 반환 {ok, current_session_id, deleted_logs, deleted_facts}."""
         try:
@@ -159,7 +162,7 @@ class SessionsMixin:
             return {"ok": False, "current_session_id": None, "deleted_logs": 0, "deleted_facts": 0}
         if not self.session_exists(sid):
             return {"ok": False, "current_session_id": None, "deleted_logs": 0, "deleted_facts": 0}
-        auto_backup.before_destructive("delete-session")
+        self.last_backup = auto_backup.before_destructive("delete-session")
         cur = self._cursor()
         if cur is None:
             return None

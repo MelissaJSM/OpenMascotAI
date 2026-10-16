@@ -374,9 +374,10 @@ function wireRow(key) {
     const received = Number((rowState.get(key) || {}).received || 0);
     if (received > 0) {
       if (!(await confirmDialog(cancelDownloadDialog(key, received, start)))) return;
-      // 창이 열린 동안 받기가 끝나거나 멈췄으면(진행 메시지 — 줄이 이미 그 결과를 보인다) 취소할 것이 없다
+      // 창이 열린 동안 받기가 끝나거나 실패하거나 멈췄으면(진행 메시지 — 줄이 이미 그 결과를 보인다) 취소할 것이 없다 — 어느 쪽인지는
+      // 줄이 말하므로 알림은 줄을 보라고만
       if (!(rowState.get(key) || {}).running) {
-        log(t("{0} 받기가 그사이 끝나 취소하지 않았습니다", rowTitle(key)), "log-warning");
+        log(t("{0} 받기가 묻는 사이 멈춰 취소하지 않았습니다 — 줄의 상태를 확인하세요", rowTitle(key)), "log-warning");
         return;
       }
     }

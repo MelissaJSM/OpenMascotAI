@@ -7,7 +7,12 @@
 // 부르는 곳: tabs/monitoring/diag_bundle.js(진단 묶음 미리보기). 확인·입력(예전 브라우저 기본 창)은 이 모듈이 아니라 dialog.js의 패널 안 창이다 —
 // 창이 떠 있는 동안 바탕을 잠그는(inert)·Tab을 창 안에 가두는 규칙은 아직 dialog.js에만 있다(후속).
 // EN: Shared dialog — draws a titled body and action buttons into #modal-root, closes on Esc, the ✕ button or a backdrop
-//     click, sets role="dialog"/aria-modal, focuses the first action and returns focus to the opener on close.
+//     click, sets role="dialog"/aria-modal/aria-labelledby, focuses the first action and returns focus to the opener on close.
+//     Server text arrives as Elements built with textContent; only the fixed frame and the translated close label go through
+//     innerHTML. One window at a time (the file picker, filepicker.js, shares #modal-root but never opens on top of it).
+//     Used by tabs/monitoring/diag_bundle.js (diagnostic bundle preview). Confirmations and text input (the former browser
+//     dialogs) are not this module but dialog.js's in-panel dialog — locking the page behind the window (inert) and keeping
+//     Tab inside it exist only in dialog.js for now (a follow-up).
 // ──────────────────────────────────────────────────────────────────────────────
 import { t } from "./i18n.js";
 

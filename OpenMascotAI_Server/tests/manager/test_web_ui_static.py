@@ -4867,8 +4867,10 @@ def test_dialog_gives_focus_back_before_it_answers():
         assert needle in usable, f"usable: {needle} 누락"
     assert "const opener = focusedElement();" in show and "rememberFocus(grid)" in show
     assert "el !== document.body" in _fn_body(src, "function focusedElement(")
+    # 줄 서기 — 떠 있는 창이 있으면(turning) 기다린다, 하나씩 연다(자세한 것은 test_second_step_of_a_two_step_confirm_goes_to_the_front_of_the_queue)
     queue = _fn_body(src, "function enqueue(")
-    assert "const next = queue.then(run);" in queue and "queue = next.catch(() => {});" in queue
+    assert "waiting.push(entry);" in queue and "if (!turning) {" in queue
+    assert "const entry = waiting.shift();" in _fn_body(src, "function openNext(")
 
 
 def test_dialog_root_style_and_reduced_motion():
@@ -4892,16 +4894,110 @@ def test_dialog_root_style_and_reduced_motion():
         assert needle in sr, f".dialog-sr: {needle} 누락"
 
 
+# "/"가 정규식 리터럴을 여는 자리 — 값(이름·숫자·글자열·")"·"]") 뒤가 아니라 연산자·여는 괄호·이 낱말들 뒤(_js_spans)
+_JS_REGEX_WORDS = {"return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else", "yield", "await"}
+_JS_WORD = re.compile(r"[A-Za-z_$][\w$]*")
+_JS_NUMBER = re.compile(r"[0-9][\w.]*")
+
+
+def _js_spans(src):
+    """JS 원문의 주석·글자열·정규식 리터럴·템플릿 글 조각 [(시작, 끝, 종류)] — 앞에서부터 한 번에 읽는다(계획 6 Task 7 검토 수정): 지금
+    글자열·주석·정규식 안인지 알고 읽으므로 글자열 안의 "//"·"/*"(예: "src/*.js")를 주석으로, 정규식 안의 "//"를 주석으로 읽지 않는다 —
+    예전처럼 정규식을 차례로 돌리면 그 뒤의 호출까지 지워져 브라우저 기본 창 게이트를 비켜 갔다. 템플릿 글자열은 글 조각만 — ${…} 안은 코드로
+    읽는다(그 안의 호출도 본다). 종류: "comment"·"str"·"regex"·"tpl"(템플릿 글 조각 — 여는 ` 또는 식을 닫는 }부터 ${ 또는 닫는 `까지).
+    "/"는 값(이름·숫자·글자열·")"·"]") 뒤면 나누기, 그 밖(연산자·여는 괄호·return 등)이면 정규식 리터럴이다(줄 끝까지 닫는 "/"가 없으면 나누기)."""
+    spans = []
+    n = len(src)
+    braces = []          # 열린 중괄호 — "{" 코드 블록, "${" 템플릿 식(짝 "}"에서 템플릿 글로 돌아간다)
+    prev = ""            # 마지막 코드 토큰 — "val"(값)·"op"(연산자·괄호)·정규식 앞 낱말·""(처음)
+
+    def template_text(start):
+        """start(여는 ` 또는 식을 닫는 })부터 템플릿 글 조각 끝까지 — (다음에 읽을 위치, 그다음 토큰 앞의 prev). ${면 식으로 들어간다(식의
+        처음 — 정규식이 올 수 있는 자리), 닫는 `면 템플릿이 끝난 값 뒤."""
+        j = start + 1
+        while j < n:
+            if src[j] == "\\":
+                j += 2
+            elif src[j] == "`":
+                spans.append((start, j + 1, "tpl"))
+                return j + 1, "val"
+            elif src.startswith("${", j):
+                spans.append((start, j + 2, "tpl"))
+                braces.append("${")
+                return j + 2, "op"
+            else:
+                j += 1
+        spans.append((start, n, "tpl"))
+        return n, "val"
+
+    i = 0
+    while i < n:
+        c = src[i]
+        if c.isspace():
+            i += 1
+        elif src.startswith("//", i):
+            j = src.find("\n", i)
+            j = n if j < 0 else j
+            spans.append((i, j, "comment"))
+            i = j
+        elif src.startswith("/*", i):
+            j = src.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            spans.append((i, j, "comment"))
+            i = j
+        elif c in "\"'":
+            j = i + 1
+            while j < n and src[j] not in (c, "\n"):
+                j += 2 if src[j] == "\\" else 1
+            j = min(j + 1, n)
+            spans.append((i, j, "str"))
+            i, prev = j, "val"
+        elif c == "`":
+            i, prev = template_text(i)
+        elif c == "}" and braces and braces[-1] == "${":
+            braces.pop()
+            i, prev = template_text(i)
+        elif c == "/" and (prev in ("", "op") or prev in _JS_REGEX_WORDS):
+            j, in_class = i + 1, False
+            while j < n and src[j] != "\n" and (in_class or src[j] != "/"):
+                if src[j] == "\\":
+                    j += 1
+                elif src[j] == "[":
+                    in_class = True
+                elif src[j] == "]":
+                    in_class = False
+                j += 1
+            if j < n and src[j] == "/":
+                m = _JS_WORD.match(src, j + 1)
+                j = m.end() if m else j + 1          # 플래그(g·i·m·s·u·y)
+                spans.append((i, j, "regex"))
+                i, prev = j, "val"
+            else:
+                i, prev = i + 1, "op"                # 닫는 "/"가 없다 — 나누기
+        elif _JS_WORD.match(src, i):
+            word = _JS_WORD.match(src, i).group(0)
+            i, prev = i + len(word), (word if word in _JS_REGEX_WORDS else "val")
+        elif _JS_NUMBER.match(src, i):
+            i, prev = _JS_NUMBER.match(src, i).end(), "val"
+        else:
+            if c == "{":
+                braces.append("{")
+            elif c == "}" and braces:
+                braces.pop()
+            i, prev = i + 1, ("val" if c in ")]" else "op")
+    return spans
+
+
 def _js_code_in_place(src):
-    """주석·글자열·템플릿을 같은 길이의 빈칸으로 바꾼 JS(줄바꿈은 그대로) — 위치·줄 번호가 원문과 같아, 코드에서 찾은 호출 아래의 원문 주석을
-    볼 수 있다. 걷어내는 규칙은 _js_code·괄호 균형 검사와 같다(주소의 "https://"는 주석이 아니다)."""
-    def blank(m):
-        return re.sub(r"[^\n]", " ", m.group(0))
-    code = re.sub(r"(?<!:)//[^\n]*", blank, src)
-    code = re.sub(r"/\*.*?\*/", blank, code, flags=re.S)
-    code = re.sub(r"`(?:\\.|[^`\\])*`", blank, code, flags=re.S)
-    code = re.sub(r'"(?:\\.|[^"\\\n])*"', blank, code)
-    return re.sub(r"'(?:\\.|[^'\\\n])*'", blank, code)
+    """주석·글자열·정규식 리터럴·템플릿 글을 같은 길이의 빈칸으로 바꾼 JS(줄바꿈은 그대로, 템플릿의 ${…} 식은 코드로 남는다) — 위치·줄 번호가
+    원문과 같아, 코드에서 찾은 호출 아래의 원문 주석을 볼 수 있다. 걷어내는 규칙은 _js_code와 같다(_js_spans — 한 번에 읽는다)."""
+    out, pos = [], 0
+    for start, end, _kind in _js_spans(src):
+        out.append(src[pos:start])
+        out.append(re.sub(r"[^\n]", " ", src[start:end]))
+        pos = end
+    out.append(src[pos:])
+    return "".join(out)
 
 
 def _close_paren(code, start):
@@ -5309,9 +5405,10 @@ def test_character_and_memory_dialogs_say_what_goes_and_recheck():
 
 def test_download_cancel_and_access_code_dialogs():
     """계획 6 Task 5 — 받은 만큼 있는 받기 [취소](빨강 — 받은 만큼 지워질 수 있다, 버튼은 [계속 받기]·[받기 취소]로 창의 취소와 갈린다)와 접속 코드
-    [새로 만들기](이미 켜져 있을 때)·[끄기](빨강 — 되돌릴 수 없음·다시 켜는 길)는 패널 안 창이다. 받기는 창이 열린 동안에도 진행 메시지가 와서
-    끝날 수 있다 — 답을 받은 뒤 아직 받는 중인지 다시 보고, 끝났으면 취소를 보내지 않고 알림 한 줄. 그때 숨은 [취소] 대신 포커스는 그 줄의
-    [받기]·[다시 받기](fallback)."""
+    [새로 만들기](이미 켜져 있을 때)·[끄기](빨강 — 지금 코드가 지워짐·다시 켜는 길)는 패널 안 창이다. 받기는 창이 열린 동안에도 진행 메시지가 와서
+    끝나거나 실패하거나 멈출 수 있다 — 답을 받은 뒤 아직 받는 중인지 다시 보고, 아니면 취소를 보내지 않고 "묻는 사이 … 하지 않았습니다 — 할 일"
+    한 줄(어느 쪽인지는 줄이 말한다 — 검토 수정: 예전 "그사이 끝나"는 실패·멈춤에도 '끝나'라 했고 할 일이 없었다). 그때 숨은 [취소] 대신
+    포커스는 그 줄의 [받기]·[다시 받기](fallback). [끄기] 창의 다시 켜는 길은 대괄호 없이 — 그 버튼([만들기])은 끈 뒤에야 화면에 나온다."""
     lib = _read("tabs/library.js")
     assert 'import { confirmDialog } from "../dialog.js";' in lib and "window.confirm(" not in lib
     start = lib.index('cancel.addEventListener("click"')
@@ -5319,7 +5416,8 @@ def test_download_cancel_and_access_code_dialogs():
     order = ["await confirmDialog(cancelDownloadDialog(key, received, start))", "if (!(rowState.get(key) || {}).running) {",
              "setBusy(cancel, true);", "/cancel`"]
     assert [cancel.index(x) for x in order] == sorted(cancel.index(x) for x in order), "묻고, 아직 받는 중인지 다시 보고, 보낸다"
-    assert 'log(t("{0} 받기가 그사이 끝나 취소하지 않았습니다", rowTitle(key)), "log-warning");' in cancel
+    assert 'log(t("{0} 받기가 묻는 사이 멈춰 취소하지 않았습니다 — 줄의 상태를 확인하세요", rowTitle(key)), "log-warning");' in cancel
+    assert "그사이" not in cancel
     ask = _fn_body(lib, "function cancelDownloadDialog(")
     for needle in ('title: t("{0} 받기를 취소할까요?", rowTitle(key))', 'confirm: t("받기 취소")', 'cancel: t("계속 받기")', "danger: true",
                    "fallback: start", 't("지금까지 받은 {0}은(는) 지워질 수 있습니다.", sizeText(received))'):
@@ -5330,8 +5428,10 @@ def test_download_cancel_and_access_code_dialogs():
     assert 'title: t("접속 코드를 새로 만들까요?")' in rotate and 'confirm: t("새로 만들기")' in rotate and "danger: true" in rotate
     assert "이미 연결된 기기는 그대로지만" in rotate, "이미 연결된 기기는 다시 접속할 때까지 그대로다(머리 주석과 같은 사실)"
     off = _fn_body(remote, "function tokenOffDialog(")
-    for needle in ('title: t("접속 코드를 끌까요?")', 'confirm: t("끄기")', "danger: true", "savedAllow === true", "allow && t(", "[만들기]"):
+    for needle in ('title: t("접속 코드를 끌까요?")', 'confirm: t("끄기")', "danger: true", "savedAllow === true", "allow && t(",
+                   'items: [t("지금 코드는 지워집니다."),', 't("다시 켜려면 새 코드를 만들어 다른 기기에 넣어야 합니다.")'):
         assert needle in off, f"tokenOffDialog: {needle} 누락"
+    assert "[만들기]" not in off and "[새로 만들기]" not in off, "창 안의 대괄호는 지금 화면의 버튼만 — [만들기]는 끈 뒤에 나온다"
     for fn in ("async function createToken(", "async function turnTokenOff("):
         body = _fn_body(remote, fn)
         assert body.index("await confirmDialog(") < body.index("// 창이 열린 동안") < body.index("lockCodeButtons(true);"), fn
@@ -5343,7 +5443,13 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
     마지막 창은 되돌릴 수 있는지를 정직하게(자동 백업이 켜져 있으면 백업에서 되돌릴 수 있다, 아니면 없다 — 예전 둘째 창은 늘 "되돌릴 수 없습니다").
     새로 읽는 일의 창은 dirty.js가 아는 것만 말한다([설정 적용]을 누르지 않은 설정 변경). 답을 받은 뒤 다시 본다 — 되돌리기는 서버가 켜져 게이트가
     닫혔거나 다른 작업이 시작됐으면 할 일 한 줄, 지우기·처음으로는 refuseWhileBusy, 개발자 도구는 그사이 표를 다시 읽었으면(칸이 사라짐·고른 행이
-    바뀜) 옛 칸·행이라 하지 않는다, 업데이트는 그사이 버튼이 꺼졌으면 시작하지 않는다."""
+    바뀜) 옛 칸·행이라 하지 않는다, 업데이트는 그사이 업데이트가 시작됐거나(진행 카드로 안내) 버튼이 꺼졌거나 창이 보인 새 버전이 바뀌었으면
+    시작하지 않는다.
+    검토 수정(Task 5·6·7): 둘째 창 제목은 무엇을 하는지 말한다(화면 낭독기는 제목과 되돌리기 줄만 읽는다)·줄 맨 앞(followUp). [서버 설정
+    처음으로] 창은 코드가 실제로 하는 것만 — 다른 기기에서 접속 허용도 꺼지고(설정 표의 주소 칸), 접속 코드·API 키(따로 저장)·저장해 둔
+    캐릭터는 남는다. 성공 줄은 지우기 전 자동 백업 파일 이름(서버가 그 백업 없이는 하지 않는다). [지금 업데이트] 창은 적용하지 않은 변경이
+    사라지면 빨강, 아직 화면에 없는 진행 카드의 [취소]를 대괄호로 부르지 않는다. 개발자 도구 설정 칸은 저장하는 동안 disabled가 아니라 읽기
+    전용(포커스를 든 칸이 꺼지면 body로 떨어진다)."""
     sql = _read("tabs/sql.js")
     assert 'import { confirmDialog } from "../dialog.js";' in sql and "window.confirm(" not in sql and "backupLine" not in sql
     imp = _fn_body(sql, "async function onImportFile(ev)")
@@ -5363,9 +5469,40 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
         body = _fn_body(sql, f"function {fn}(")
         assert "backupItem()" in body and 'confirm: t("계속하기")' in body and "danger: true" in body, fn
     assert "dirtyLossNote()" in _fn_body(sql, "function resetSettingsDialog(") and "dirtyLossNote()" not in _fn_body(sql, "function clearLogsDialog(")
-    for fn, verb in (("clearLogsFinalDialog", "모두 지우기"), ("resetSettingsFinalDialog", "처음으로 되돌리기")):
+    for fn, verb, title in (("clearLogsFinalDialog", "모두 지우기", "대화 기록을 정말 모두 지울까요?"),
+                            ("resetSettingsFinalDialog", "처음으로 되돌리기", "서버 설정을 정말 처음으로 되돌릴까요?")):
         body = _fn_body(sql, f"function {fn}(")
         assert "items: [undoLine()]" in body and f'confirm: t("{verb}")' in body and "danger: true" in body, fn
+        assert f'title: t("{title}")' in body and "followUp: true" in body, f"{fn}: 무엇을 하는지 말하는 제목·줄 맨 앞"
+    for fn in ("clearLogsDialog", "resetSettingsDialog"):
+        assert "followUp" not in _js_code(_fn_body(sql, f"function {fn}(")), f"{fn}: 첫 창은 줄 끝에 선다"
+    reset = _fn_body(sql, "function resetSettingsDialog(")
+    lines = ['t("처음으로 돌아가는 것: 고른 대화 모델·목소리 설정·캐릭터 이름과 컨셉을 포함한 서버 설정 전부")',
+             "t(\"다른 기기에서 접속 허용도 꺼져 다른 기기에서는 접속할 수 없게 됩니다 — 다시 쓰려면 '기기 연결' 탭에서 허용하세요.\")",
+             't("남는 것: 대화 기록·기억·저장해 둔 캐릭터·외부 서비스 API 키·접속 코드")', "backupItem(), dirtyLossNote()"]
+    assert [reset.index(x) for x in lines] == sorted(reset.index(x) for x in lines), "처음으로 돌아가는 것 → 다른 기기 접속 → 남는 것 → 백업"
+    # 창의 말이 서버 코드와 같다 — 처음으로 되돌리기는 설정 표(serverSettings)만 지우고 다시 채운다: 다른 기기 접속은 그 표의 주소 칸
+    # (메인·음성 파일 서버 — 처음 값은 이 컴퓨터만), 접속 코드·API 키는 표 밖(secrets), 대화·기억·저장해 둔 캐릭터는 다른 표
+    from Core.db.sql_schema import EXPECTED_SCHEMA
+    settings_cols = EXPECTED_SCHEMA["serverSettings"]["columns"]
+    for col in ("main_server_host", "audio_server_host"):
+        assert settings_cols[col] == "TEXT DEFAULT '127.0.0.1'", f"{col}: 처음 값은 이 컴퓨터만 — 창이 '다른 기기에서 접속 허용도 꺼져'라고 말한다"
+    assert not [c for c in settings_cols if re.search(r"access_token|api_key|secret", c)], "접속 코드·API 키는 설정 표에 없다 — 창이 '남는 것'이라 말한다"
+    secrets_src = _read_core("runtime/secrets.py")
+    assert "def set_access_token(" in secrets_src and '"api_keys"' in secrets_src, "접속 코드·API 키는 따로(secrets) 저장한다"
+    assert {"logs", "memoryFacts", "memoryState", "characterProfiles"} <= set(EXPECTED_SCHEMA), "남는 것은 다른 표"
+    reset_core = _read_core("db/sql.py")
+    reset_fn = reset_core[reset_core.index("    def reset_settings(self)"):reset_core.index("    def delete_all_logs(self)")]
+    assert re.findall(r'cur\.execute\("([A-Z]+ [A-Z]+ \w+)', reset_fn) == ["DELETE FROM serverSettings", "INSERT INTO serverSettings"]
+    # 성공 줄은 지우기 전 자동 백업 파일 이름까지(서버가 그 백업 없이는 하지 않는다 — Core/db/auto_backup.BackupFailed)
+    clear_fn = _fn_body(sql, "async function onClearLogs()")
+    assert ('out.backup ? t("대화 기록을 모두 지웠습니다 — 지우기 전 백업: {0}", out.backup) : t("대화 기록을 모두 지웠습니다")' in clear_fn)
+    assert '(out.backup ? " " + t("처음으로 되돌리기 전 백업: {0}", out.backup) : "")' in _fn_body(sql, "async function onResetSettings()")
+    # 기억 탭 대화 [삭제]도 같은 서버 규칙(지우기 전 백업 없이는 지우지 않는다) — 그 거절은 서버의 쉬운 사유가 결과 줄, 원문은 '▸ 자세히'
+    mem_delete = _fn_body(_read("tabs/memory.js"), "function onDeleteSession(")
+    order = ['if (!out.ok && out.code === "backup_failed") {', 'say("session", tMsg(out, "error"), "log-error", [tMsg(out, "tech")]);',
+             'say("session", t("대화를 지우지 못했습니다 — 잠시 뒤 다시 해 보세요"), "log-error", why(out));']
+    assert [mem_delete.index(x) for x in order] == sorted(mem_delete.index(x) for x in order)
     undo = _fn_body(sql, "function undoLine(")
     assert "autoBackupOn ?" in undo and "[백업에서 되돌리기]" in undo and "되돌릴 수 없습니다 — 마지막 확인입니다." in undo
     assert "warn: autoBackupOn === false" in _fn_body(sql, "function backupItem(") and "return note ? " in _fn_body(sql, "function backupItem(")
@@ -5374,8 +5511,12 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
     assert 'import { confirmDialog } from "../../dialog.js";' in browser and "window.confirm(" not in browser
     edit = _fn_body(browser, "function beginEdit(")
     order = ["await confirmDialog(settingsCellDialog())", "if (!ta.isConnected || gridTable !== SETTINGS_TABLE || locked()) {",
-             "ta.disabled = true;"]
-    assert [edit.index(x) for x in order] == sorted(edit.index(x) for x in order), "묻고, 그 칸이 아직 있는지 다시 보고, 저장한다"
+             "ta.readOnly = true;", 'ta.setAttribute("aria-busy", "true");', "await saveCell(", "ta.readOnly = false;",
+             'ta.removeAttribute("aria-busy");']
+    assert [edit.index(x) for x in order] == sorted(edit.index(x) for x in order), "묻고, 그 칸이 아직 있는지 다시 보고, 읽기 전용으로 저장한다"
+    assert "ta.disabled" not in edit, "포커스를 든 칸을 disabled로 두면 포커스가 body로 떨어진다"
+    assert "if (saving) {" in edit and edit.index("if (saving) {") < edit.index('if (ev.key === "Escape") { cancel(); return; }'), \
+        "저장하는 동안의 Enter·Esc는 받지 않는다(읽기 전용 칸도 키는 받는다)"
     row = _fn_body(browser, "async function onDeleteRow(")
     order = ["const pk = selectedPk;", "await confirmDialog(deleteRowDialog(pk))", 'if (selectedPk !== pk || gridTable !== "logs" || locked()) {',
              "setBusy(button, true);"]
@@ -5385,63 +5526,236 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
     upd = _read("tabs/update.js")
     assert 'import { confirmDialog } from "../dialog.js";' in upd and "window.confirm(" not in upd
     apply_fn = _fn_body(upd, "async function onApply()")
-    order = ["await confirmDialog(applyDialog())", "if (isBusy(btn) || btn.disabled) {\n    say(", "setBusy(btn, true);"]
-    assert [apply_fn.index(x) for x in order] == sorted(apply_fn.index(x) for x in order)
+    order = ["const asked = lastStatus.latest;", "await confirmDialog(applyDialog())", "if (updating()) {",
+             "'업데이트하는 중' 카드에서 진행을 확인하세요", "if (isBusy(btn) || btn.disabled) {\n    say(", "'최신 버전' 줄을 확인하세요",
+             "if (lastStatus.latest !== asked) {", "[지금 업데이트]를 다시 누르세요", "disp(lastStatus.latest)", "setBusy(btn, true);"]
+    assert [apply_fn.index(x) for x in order] == sorted(apply_fn.index(x) for x in order), \
+        "창이 보인 새 버전을 적어 두고, 묻고, 이미 업데이트하는 중·버튼이 꺼짐·새 버전이 바뀜을 다시 보고, 시작한다"
     ask = _fn_body(upd, "function applyDialog()")
-    assert 'title: t("지금 업데이트할까요?")' in ask and 'confirm: t("지금 업데이트")' in ask and "danger" not in ask
-    assert "[취소]" in ask, "받는 동안 멈추는 길(진행 카드의 [취소])"
+    assert 'title: t("지금 업데이트할까요?")' in ask and 'confirm: t("지금 업데이트")' in ask
+    assert "danger: dirty.isDirty()," in ask, "적용하지 않은 변경이 사라지면 빨강(첫 포커스는 [취소])"
+    assert "t(\"받는 동안에는 '업데이트하는 중' 카드에서 멈출 수 있습니다.\")" in ask and "[취소]" not in ask, \
+        "받는 동안 멈추는 길 — 진행 카드와 그 [취소]는 받기가 시작돼야 화면에 나오므로 대괄호 없이 카드 이름만"
 
 
-# 패널 안 창으로 묻는 곳(계획 6) — 파일마다 창을 여는 수. 새 창을 더하거나 빼면 이 표와 실측 점검표를 함께 고친다(브라우저 기본 창 34곳을 바꾸고 합친
-# 모델 삭제 확인을 더한 것 — main.js의 언어 저장 실패 alert는 창이 아니라 사이드바 알림이 됐다)
+# 패널 안 창으로 묻는 곳(계획 6) — 파일마다 창을 여는 수(합계도 이 표에서 센다). 새 창을 더하거나 빼면 이 표와 실측 점검표(DIALOG_CHECKLIST)를
+# 함께 고친다(브라우저 기본 창을 바꾸고 합친 모델 삭제 확인을 더한 것 — main.js의 언어 저장 실패 alert는 창이 아니라 사이드바 알림이 됐다)
 DIALOG_SITES = {"main.js": 6, "tabs/monitoring.js": 1, "tabs/llm/provider_mode.js": 2, "tabs/llm/api_view.js": 1, "tabs/llm/model_select.js": 1,
                 "tabs/character.js": 1, "tabs/character/profiles.js": 5, "tabs/memory.js": 6, "tabs/library.js": 1, "tabs/devices/remote.js": 2,
                 "tabs/sql.js": 5, "tabs/sql/browser.js": 2, "tabs/update.js": 1}
+DIALOG_CHECKLIST = "docs/superpowers/plans/2026-10-16-control-panel-6-dialogs.md Task 7 Step 8(창마다 열어 보는 실측 점검표)"
 
 
-def _js_code(src):
-    """주석과 글자열을 걷어낸 JS — 호출만 남긴다(괄호 균형 검사와 같은 규칙: 주소의 "https://"는 주석이 아니다)."""
-    code = re.sub(r"(?<!:)//[^\n]*", "", src)
-    code = re.sub(r"/\*.*?\*/", "", code, flags=re.S)
-    code = re.sub(r"`(?:\\.|[^`\\])*`", "``", code, flags=re.S)
-    code = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', code)
-    return re.sub(r"'(?:\\.|[^'\\\n])*'", "''", code)
+def _web_js_files():
+    """Ui/web/js 아래 JS 파일 — WEB 기준 상대 경로(/)."""
+    out = []
+    for root, _dirs, names in os.walk(WEB):
+        out += [os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/") for n in names if n.endswith(".js")]
+    return sorted(out)
+
+
+def _template_stub(piece):
+    """템플릿 글 조각 → 이음매만(여는 `·식을 닫는 } + 식을 여는 ${·닫는 `) — 글은 걷고 ${…} 식은 코드로 이어지게."""
+    end = "${" if piece.endswith("${") else ("`" if piece.endswith("`") and len(piece) > 1 else "")
+    return piece[0] + end
+
+
+def _js_code(src, keep_strings=False):
+    """주석과 글자열·정규식 리터럴을 걷어낸 JS — 호출만 남긴다. 한 번에 읽는다(_js_spans): 글자열 안의 "//"·"/*"나 정규식 안의 "//"가 그 뒤
+    코드를 지우지 않고, 템플릿의 ${…} 식은 코드로 남는다. keep_strings면 글자열·템플릿 글은 그대로 두고 주석만 걷는다(대괄호로 꺼내는 이름
+    window["confirm"]을 볼 때)."""
+    out, pos = [], 0
+    for start, end, kind in _js_spans(src):
+        out.append(src[pos:start])
+        piece = src[start:end]
+        if kind == "comment":
+            out.append(" " if piece.startswith("/*") else "")
+        elif keep_strings and kind != "regex":
+            out.append(piece)
+        elif kind == "str":
+            out.append(piece[0] * 2)
+        elif kind == "regex":
+            out.append("/r/")
+        else:
+            out.append(_template_stub(piece))
+        pos = end
+    out.append(src[pos:])
+    return "".join(out)
+
+
+# 브라우저 기본 창(confirm·prompt·alert)으로 가는 길 — 그냥 부르기·옵셔널 부르기(다른 객체의 같은 이름 메서드 obj.confirm(·창 글의 confirm: 키와
+# 패널 안 창 confirmDialog(는 빼고), 전역 객체로 꺼내기(window·self·globalThis·top·parent·frames — 부르지 않고 꺼내 두는 것도), 구조 분해로
+# 꺼내기, 다른 이름에 두기, .call·.apply·.bind. 전역 객체에서 대괄호로 꺼내기(window["confirm"])는 글자열을 남긴 코드에서 본다
+# (_NATIVE_DIALOG_KEY — 다른 객체의 obj["confirm"]은 그 객체의 값이라 뺀다)
+_NATIVE_NAMES = r"(?:confirm|prompt|alert)"
+_NATIVE_GLOBALS = r"(?:window|self|globalThis|top|parent|frames)"
+_NATIVE_DIALOG_PATTERNS = (
+    ("부르기", re.compile(r"(?<![\w$.])%s\s*(?:\?\.\s*)?\(" % _NATIVE_NAMES)),
+    ("전역 객체로 꺼내기", re.compile(r"\b%s\s*(?:\?\.|\.)\s*%s\b" % (_NATIVE_GLOBALS, _NATIVE_NAMES))),
+    ("구조 분해로 꺼내기", re.compile(r"\{[^{}]*\b%s\b[^{}]*\}\s*=\s*%s\b" % (_NATIVE_NAMES, _NATIVE_GLOBALS))),
+    ("다른 이름에 두기", re.compile(r"=\s*%s\s*[;\n]" % _NATIVE_NAMES)),
+    (".call·.apply·.bind", re.compile(r"(?<![\w$.])%s\s*\.\s*(?:call|apply|bind)\b" % _NATIVE_NAMES)),
+)
+_NATIVE_DIALOG_KEY = re.compile(r"\b%s\s*(?:\?\.\s*)?\[\s*([\"'`])%s\1\s*\]" % (_NATIVE_GLOBALS, _NATIVE_NAMES))
+
+
+def _native_dialog_hits(src):
+    """JS 원문에서 브라우저 기본 창으로 가는 곳 [(규칙, 찾은 글)] — 주석·글자열은 빼고 본다(대괄호 이름만 글자열을 남겨서)."""
+    code = _js_code(src)
+    hits = [(name, m.group(0)) for name, pattern in _NATIVE_DIALOG_PATTERNS for m in pattern.finditer(code)]
+    hits += [("대괄호로 꺼내기", m.group(0)) for m in _NATIVE_DIALOG_KEY.finditer(_js_code(src, keep_strings=True))]
+    return hits
+
+
+# 검토(계획 6 Task 7)가 찾아낸, 예전 게이트(정규식을 차례로 돌린 주석·글자열 걷기 + "window." 하나)를 비켜 간 꼴 — 이제 모두 잡는다
+NATIVE_DIALOG_BYPASSES = {
+    "window.confirm": 'if (!window.confirm("x")) return;',
+    "그냥 alert": 'alert ("x");',
+    "globalThis.confirm": 'if (!globalThis.confirm("x")) return;',
+    "self.alert": 'self.alert("x");',
+    "top.prompt": 'const v = top.prompt("x");',
+    "parent.confirm": "parent.confirm('x');",
+    "window['confirm']": 'if (!window["confirm"]("x")) return;',
+    "window?.['alert']": "window?.['alert']('x');",
+    "꺼내 두기": 'const ask = window.confirm; if (!ask("x")) return;',
+    "그냥 이름 꺼내 두기": "const ask = confirm;\nask('x');",
+    "구조 분해": 'const { confirm: ask } = window; ask("x");',
+    "구조 분해(같은 이름)": "const { alert } = globalThis;",
+    "템플릿 식": 'const s = `${confirm("x") ? 1 : 0}`;',
+    "옵셔널 부르기": 'confirm?.("x");',
+    "window?.confirm": 'window?.confirm("x");',
+    "쉼표 부르기": '(0, window.confirm)("x");',
+    "window.confirm.call": 'window.confirm.call(window, "x");',
+    "prompt.apply": 'prompt.apply(null, ["x"]);',
+    "// 든 글자열 뒤": 'const u = "a//b"; if (!confirm("x")) return;',
+    "/* 든 글자열 뒤": 'const g = "src/*.js"; if (!confirm("x")) return; const h = "*/";',
+    "// 든 정규식 뒤": 'const re = /https?:\\/\\//; if (!confirm("x")) return;',
+    "따옴표 든 주석 뒤": "// it's\nconfirm(\"x\");",
+}
+# 기본 창이 아닌 것 — 창 글의 버튼 이름(confirm: 키)·다른 객체의 같은 이름·패널 안 창·글자열과 주석·dialog.js의 입력 창 여부 이름(prompt)
+NATIVE_DIALOG_LOOKALIKES = {
+    "창 글의 버튼 이름": 'return { title: t("x"), confirm: t("삭제"), cancel: t("취소"), danger: true };',
+    "다른 객체의 같은 이름": "spec.confirm(); this.prompt(x); const p = entry.prompt;",
+    "패널 안 창": "if (!(await confirmDialog(xDialog()))) return; const v = await promptDialog(yDialog());",
+    "글자열·주석": '// confirm("x")\n/* alert("y") */ const s = "prompt(z)"; const u = `alert(1)`; const k = obj["confirm"];',
+    "입력 창 여부 이름": "function show(spec, prompt) { const value = prompt ? 1 : 0; if (prompt) { input.focus(); } enqueue(spec, prompt); }",
+    "역할 이름": 'box.setAttribute("role", prompt ? "dialog" : "alertdialog");',
+    "나누기와 정규식": "const half = total / 2; const re = /[/]confirm\\(/g; const r = a / b / c;",
+}
+
+
+def test_native_dialog_gate_catches_every_known_bypass():
+    """브라우저 기본 창 게이트(아래 test_no_native_browser_dialogs_left)의 힘을 고정한다 — 검토가 찾아낸 우회(전역 객체·대괄호·꺼내 두기·구조
+    분해·템플릿 식·옵셔널 부르기·.call, 글자열의 "//"·"/*"나 정규식의 "//" 뒤에 숨기)는 모두 잡고, 기본 창이 아닌 같은 낱말(창 글의 confirm: 키·
+    다른 객체의 메서드·패널 안 창·글자열·주석·dialog.js의 prompt 이름)은 잡지 않는다."""
+    missed = [name for name, src in NATIVE_DIALOG_BYPASSES.items() if not _native_dialog_hits(src)]
+    assert not missed, f"게이트가 비켜 간 꼴: {missed}"
+    wrong = {name: _native_dialog_hits(src) for name, src in NATIVE_DIALOG_LOOKALIKES.items() if _native_dialog_hits(src)}
+    assert not wrong, f"기본 창이 아닌데 잡았다: {wrong}"
+    # 한 번에 읽는지 — 템플릿 ${…} 식은 코드로 남고, 글자열 안의 "/*"는 주석을 열지 않는다
+    assert _js_code('const a = `x ${f("y")} z`; g("/*"); h();') == 'const a = `${f("")}`; g(""); h();'
+    assert _js_code("const re = /a\\/\\/b/g; k(); // c") == "const re = /r/; k(); "
 
 
 def test_no_native_browser_dialogs_left():
-    """스펙 2026-10-13 control-panel-ui §9-2 — 브라우저 기본 창 0건: Ui/web/js 어디에도 confirm(·prompt(·alert( 호출이 없다(window. 붙은 것 포함,
-    주석·글자열은 빼고 본다). 확인·입력은 패널 안 창(dialog.js confirmDialog·promptDialog)이고, 페이지를 떠날 때의 브라우저 자체 경고
-    (beforeunload)는 그대로다(main.js — 브라우저가 띄우는 창이라 대신할 수 없다)."""
-    found = []
-    for root, _dirs, names in os.walk(WEB):
-        for n in names:
-            if n.endswith(".js"):
-                rel = os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
-                for m in re.finditer(r"(?<![\w$.])(?:window\s*\.\s*)?(confirm|prompt|alert)\s*\(", _js_code(_read(rel))):
-                    found.append(f"{rel}: {m.group(0)}")
+    """스펙 2026-10-13 control-panel-ui §9-2 — 브라우저 기본 창 0건: Ui/web/js 어디에도 confirm·prompt·alert로 가는 길이 없다(부르기·전역 객체로
+    꺼내기·대괄호·구조 분해·다른 이름에 두기·.call — 위 test_native_dialog_gate_catches_every_known_bypass가 고정한 규칙, 주석·글자열은 빼고 본다).
+    확인·입력은 패널 안 창(dialog.js confirmDialog·promptDialog)이고, 페이지를 떠날 때의 브라우저 자체 경고(beforeunload)는 그대로다(main.js —
+    브라우저가 띄우는 창이라 대신할 수 없다). dialog.js 머리 주석의 "confirm·prompt·alert"는 주석이라 빠진다."""
+    found = [f"{rel}: [{name}] {text}" for rel in _web_js_files() for name, text in _native_dialog_hits(_read(rel))]
     assert not found, "브라우저 기본 창이 남았다 — dialog.js의 패널 안 창으로:\n" + "\n".join(found)
+    assert "confirm·prompt·alert" in _read("dialog.js"), "주석에 적힌 이름은 게이트가 걸지 않는다(위 검사가 통과한 까닭)"
     main = _read("main.js")
     assert 'window.addEventListener("beforeunload", (e) => {' in main and 'e.returnValue = "";' in main, "떠날 때 경고는 브라우저 것 그대로"
 
 
 def test_every_dialog_site_is_counted_and_every_builder_used():
-    """패널 안 창을 여는 곳은 파일마다 위 표(DIALOG_SITES)만큼 — 다른 파일에 새 창이 생기거나 수가 바뀌면 여기서 알고 실측 점검표·문구 게이트를
-    함께 본다. 창 글 만들기 함수(…Dialog)는 모두 어딘가에서 창으로 열린다(쓰이지 않는 창 글이 남지 않게)."""
-    counts = {}
-    builders = {}
-    for root, _dirs, names in os.walk(WEB):
-        for n in names:
-            if not n.endswith(".js") or n == "dialog.js":
-                continue
-            rel = os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
-            src = _read(rel)
-            sites = len(re.findall(r"\bawait (?:confirmDialog|promptDialog)\(", src))
-            if sites:
-                counts[rel] = sites
-            for name in re.findall(r"^function (\w+Dialog)\(", src, re.M):
-                builders[name] = (rel, src)
-    assert counts == DIALOG_SITES, f"창을 여는 곳이 바뀌었다 — {counts}"
-    assert sum(counts.values()) == 34
-    for name, (rel, src) in builders.items():
-        assert re.search(r"(?:confirmDialog|promptDialog)\(%s\(" % name, src), f"{rel}: {name}()을 여는 곳이 없다"
-    assert len(builders) == 34, sorted(builders)
+    """패널 안 창을 여는 곳은 파일마다 위 표(DIALOG_SITES)만큼 — 다른 파일에 새 창이 생기거나 수가 바뀌면 여기서 알고 실측 점검표(DIALOG_CHECKLIST)·
+    문구 게이트를 함께 본다. 여는 곳은 주석·글자열을 걷어낸 코드의 confirmDialog(·promptDialog( 전부(await 꼴이 아니어도 — .then·return으로
+    넘겨도 센다). 창 글 만들기 함수(…Dialog)는 파일마다 본다(검토 수정 — 이름으로 모으면 다른 파일의 같은 이름이 쓰이지 않는 창 글을 가렸다):
+    그 파일에서 모두 창으로 열리고, 그 파일의 창은 모두 그 파일의 창 글 만들기 함수를 연다."""
+    counts, problems = {}, []
+    for rel in _web_js_files():
+        if rel == "dialog.js":
+            continue
+        src = _read(rel)
+        code = _js_code(src)
+        calls = len(re.findall(r"\b(?:confirmDialog|promptDialog)\s*\(", code))
+        if calls:
+            counts[rel] = calls
+        opened = set(re.findall(r"\b(?:confirmDialog|promptDialog)\s*\(\s*(\w+)\s*\(", code))
+        defined = set(re.findall(r"^(?:export )?function (\w+Dialog)\(", src, re.M))
+        problems += [f"{rel}: {name}()을 여는 곳이 없다(쓰이지 않는 창 글)" for name in sorted(defined - opened)]
+        problems += [f"{rel}: {name}() — 이 파일의 창 글 만들기 함수가 아니다" for name in sorted(opened - defined)]
+    total = sum(DIALOG_SITES.values())
+    assert counts == DIALOG_SITES, (f"창을 여는 곳이 바뀌었다(표 {total}곳 → 지금 {sum(counts.values())}곳) — {counts}\n"
+                                    f"DIALOG_SITES와 {DIALOG_CHECKLIST}를 함께 고친다")
+    assert not problems, "\n".join(problems)
+
+
+def test_second_step_of_a_two_step_confirm_goes_to_the_front_of_the_queue():
+    """두 번 묻는 창의 둘째 창은 줄 맨 앞에 선다(검토 수정 — 첫 창이 떠 있는 동안 줄을 선 다른 창, 예: 저장이 끝나 묻는 다시 시작이 첫 창과
+    둘째 창 사이에 끼었다). 같은 함수 안에서 창을 연 바로 다음(그 사이 다른 await 없이) 또 창을 여는 곳을 모두 찾아, 둘째 창 글 만들기 함수가
+    followUp: true를 단다 — 첫 창은 달지 않는다. dialog.js는 followUp이면 줄 맨 앞(unshift)에 세우고, 창이 닫히면 다음 창을 한 박자 뒤
+    (setTimeout 0)에 연다 — 답을 받은 쪽이 곧바로 여는 둘째 창이 그 사이 줄을 설 틈."""
+    pairs = []
+    for rel in _web_js_files():
+        if rel == "dialog.js":
+            continue
+        src = _read(rel)
+        code = _js_code(src)
+        calls = list(re.finditer(r"\bawait\s+(?:confirmDialog|promptDialog)\s*\(\s*(\w+)\s*\(", code))
+        for a, b in zip(calls, calls[1:]):
+            between = code[a.end():b.start()]
+            depth, left = 0, False                           # 첫 창을 연 블록을 벗어났는가(다른 처리기·함수의 창)
+            for ch in between:
+                depth += (ch == "{") - (ch == "}")
+                left = left or depth < 0
+            if "await" in between or left:
+                continue                                     # 사이에 다른 기다림이 있거나 다른 처리기 — 두 번 묻는 창이 아니다
+            pairs.append((rel, a.group(1), b.group(1)))
+            # 창 글 만들기 함수의 코드만 본다(_fn_body 끝에 붙는 다음 함수의 머리 주석은 빼고)
+            assert "followUp: true" in _js_code(_fn_body(src, f"function {b.group(1)}(")), f"{rel}: {b.group(1)}() — 둘째 창은 followUp: true"
+            assert "followUp" not in _js_code(_fn_body(src, f"function {a.group(1)}(")), f"{rel}: {a.group(1)}() — 첫 창은 줄 끝에 선다"
+    assert sorted(pairs) == [("tabs/memory.js", "clearUserDialog", "clearUserFinalDialog"),
+                             ("tabs/sql.js", "clearLogsDialog", "clearLogsFinalDialog"),
+                             ("tabs/sql.js", "resetSettingsDialog", "resetSettingsFinalDialog")], pairs
+    dialog = _read("dialog.js")
+    enqueue = _fn_body(dialog, "function enqueue(")
+    assert "if (spec && spec.followUp) waiting.unshift(entry);\n    else waiting.push(entry);" in enqueue
+    assert "if (!turning) {\n      turning = true;\n      Promise.resolve().then(openNext);" in enqueue, "줄이 비어 있으면 다음 마이크로태스크에 연다"
+    nxt = _fn_body(dialog, "function openNext(")
+    assert "const entry = waiting.shift();" in nxt and "turning = false;" in nxt
+    assert "show(entry.spec, entry.prompt).then(entry.resolve, entry.reject).finally(() => setTimeout(openNext, 0));" in nxt, \
+        "답을 넘긴 뒤 다음 창은 한 박자 뒤 — 창이 오류로 끝나도 줄은 이어진다"
+    assert "followUp?" in dialog[:dialog.index("// ──", 10)], "머리 주석의 spec 목록에 followUp"
+
+
+def test_file_picker_keeps_its_list_and_focus_when_a_folder_cannot_be_opened():
+    """파일 고르기 창(filepicker.js — 계획 6 Task 7 검토 수정): 열 수 없는 폴더에 들어가면 예전에는 서버 원문("불러올 수 없습니다: not a
+    directory")을 목록 자리에 두고 목록을 지워 그 안의 포커스가 body로 떨어졌다. 이제 목록 아래 알림 줄(role="status")에 쉬운 한 줄과 할 일 —
+    서버 404 본문의 쉬운 사유(detail_i18n — routes/system.py, 원문은 tech라 이 창에는 내지 않는다)나 관리 패널과 끊긴 공용 한 줄, 그 밖에는 같은
+    문장의 고정 글. 지금 목록·위치·포커스는 그대로 두고 드라이브 표시는 지금 위치로 되돌린다. 들어가면 알림 줄을 거두고, 빈 폴더라 고를 것이
+    없는데 포커스가 창 밖이면 위치 칸으로."""
+    fp = _read("filepicker.js")
+    assert '<p id="fp-msg" class="fp-msg" role="status"></p>' in fp
+    assert 'const OPEN_FAILED = "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요"; // loc-key' in fp
+    load = fp[fp.index("async function load(dir)"):fp.index("function makeDirItem(")]
+    failed = load[load.index("} catch (err) {"):load.index("if (closed) return;\n\n")]
+    order = ["if (closed) return;", "showMessage(err && (err.network || Array.isArray(err.detailI18n)) ? tErr(err) : t(OPEN_FAILED));",
+             "selectRootOf(cur);", 'if (dir && !cur) load("");\n        return;']
+    assert [failed.index(x) for x in order] == sorted(failed.index(x) for x in order), "쉬운 한 줄 → 드라이브 표시 되돌리기 → (처음이면) 루트로"
+    assert "innerHTML" not in failed and "fp-list" not in failed, "실패해도 목록은 그대로(그 안의 포커스가 남는다)"
+    entered = ["cur = out.path;", 'showMessage("");', 'list.innerHTML = "";', 'if (document.activeElement === $("#fp-roots")) return;',
+               "if (first) first.focus();", 'else if (!root.contains(document.activeElement)) $("#fp-path").focus();']
+    assert [load.index(x) for x in entered] == sorted(load.index(x) for x in entered), "들어가면 알림 줄을 거두고, 포커스는 첫 항목이나 위치 칸"
+    show = fp[fp.index("function showMessage(text)"):]
+    show = show[:show.index("\n    }") + 6]
+    assert 'const msg = $("#fp-msg");' in show and "fp-list" not in show, "알림은 목록 아래 줄에만"
+    assert "불러올 수 없습니다" not in fp and "tech" not in _js_code(fp), "서버 원문은 이 창에 내지 않는다"
+    css = _read_css("style.css")
+    assert ".fp-msg:empty { display: none; }" in css
+    route = _read_core("manager/routes/system.py")
+    api_browse = route[route.index("async def api_browse("):route.index("# ── LLM 모델 목록")]
+    assert 'ui_msgs([ui_fields("msg", "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요")]), **tech_value(e)' in api_browse
+    assert "JSONResponse(status_code=404" in api_browse and "not a directory" not in api_browse

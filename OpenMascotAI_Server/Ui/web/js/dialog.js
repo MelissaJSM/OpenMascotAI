@@ -5,8 +5,8 @@
 // 있는지, 버튼은 [취소]와 하는 일 이름(동사 — "모두 지우기"·"다시 시작" 등, 위험한 일이면 빨강). 입력이 필요한 곳(예전 prompt)은 같은
 // 창의 입력 칸이다.
 //   · confirmDialog(spec) → Promise<boolean>(하는 일 버튼이면 true), promptDialog(spec) → Promise<string|null>(취소면 null). 부르는 쪽은
-//     예전 confirm·prompt 한 줄을 await 한 줄로 바꾼다. spec = {title, items?, confirm, cancel?, danger?, focusCancel?, fallback?} + 입력
-//     창은 {label, value?, maxLength?}. 글은 모두 부르는 쪽이 t()로 번역해 넘기고 여기서는 textContent로만 넣는다(서버·사용자 글이 HTML로
+//     예전 confirm·prompt 한 줄을 await 한 줄로 바꾼다. spec = {title, items?, confirm, cancel?, danger?, focusCancel?, followUp?, fallback?}
+//     + 입력 창은 {label, value?, maxLength?}. 글은 모두 부르는 쪽이 t()로 번역해 넘기고 여기서는 textContent로만 넣는다(서버·사용자 글이 HTML로
 //     해석되지 않게). items의 한 줄은 글 하나 또는 {text, label?, user?, warn?} — user는 사용자 데이터(data-user-text — 기본 화면 글
 //     검사에서 뺀다, 기억 내용·파일 이름 등), warn은 노란 줄. 빈 값(조건에 따라 빠진 줄)은 건너뛴다. 문장 끝 부호로 끝나지 않는 줄 끝에는
 //     화면에 안 보이는 ". "를 붙인다 — 화면 낭독기가 본문 목록(창 설명)을 한 문장으로 이어 읽지 않게(보이는 글은 그대로).
@@ -24,7 +24,10 @@
 //   · 닫으면 포커스를 연 요소로 돌려준다. 그 요소가 사라졌거나(표를 다시 그림) 꺼졌거나 숨었으면 같은 표의 같은 행·같은 동작
 //     (row_focus.js) → spec.fallback → 연 요소가 있던 카드의 제목 → 그 탭의 첫 제목 → 지금 탭의 사이드바 버튼 순 — body로 떨어지지
 //     않는다. 포커스를 돌려준 다음에 답을 넘긴다(그 뒤 부르는 쪽이 옮기는 포커스가 이긴다).
-//   · 한 번에 하나 — 창이 떠 있는 동안 온 요청은 줄을 서서 앞 창이 닫힌 뒤 열린다(브라우저 기본 창처럼 차례로 묻는다).
+//   · 한 번에 하나 — 창이 떠 있는 동안 온 요청은 줄을 서서 앞 창이 닫힌 뒤 열린다(브라우저 기본 창처럼 차례로 묻는다). 두 번 묻는 창의
+//     둘째 창은 spec.followUp으로 줄 맨 앞에 선다 — 첫 창이 떠 있는 동안 줄을 선 다른 창(저장이 끝나 묻는 다시 시작 등)이 첫 창과 둘째 창
+//     사이에 끼지 않게. 그래서 창이 닫히면 다음 창은 한 박자 뒤(setTimeout 0)에 연다 — 답을 받은 쪽이 곧바로(그 사이 기다리는 요청 없이)
+//     여는 둘째 창이 먼저 줄을 설 틈이다.
 //   · 브라우저 기본 창과 달리 창이 떠 있는 동안에도 페이지는 돈다(상태 프레임·진행 메시지·늦게 온 응답). 부르는 쪽은 답을 받은 뒤
 //     자기 전제(바쁨·서버 상태·고른 행·받는 중인지)를 다시 보고, 이제 맞지 않으면 그 자리 결과 줄에 한 줄로 알리고 그만둔다 — 부르는
 //     곳마다 "창이 열린 동안" 주석으로 다시 보는 것(또는 다시 볼 것이 없는 까닭)을 적는다(웹 계약 테스트가 확인한다).
@@ -39,29 +42,50 @@
 //     the dialog, Esc (not reaching an open #modal-root window) and a press-and-release on the backdrop cancel, the rest of
 //     the page is inert; IME composition, held-key repeats, the keypress of an Enter pressed before the dialog opened and the
 //     second click of a double-click are ignored. Focus goes back to the opener or a sensible fallback (never the body)
-//     before the answer resolves. One dialog at a time (queued). Text is inserted with textContent only.
+//     before the answer resolves. One dialog at a time (queued); the second step of a two-step confirm (spec.followUp) goes
+//     to the front of the queue, so a dialog queued meanwhile never lands between the two steps. Text is inserted with
+//     textContent only.
 // ──────────────────────────────────────────────────────────────────────────────
 import { rememberFocus, restoreFocus } from "./row_focus.js";
 import { t } from "./i18n.js";
 
-let queue = Promise.resolve();   // 앞 창이 닫혀야 다음 창이 열린다(한 번에 하나)
+const waiting = [];              // 열릴 차례를 기다리는 창 {spec, prompt, resolve, reject} — 앞에서부터 연다(followUp은 맨 앞에 선다)
+let turning = false;             // 창이 떠 있거나 다음 창을 열 차례를 고르는 중 — 그동안 온 요청은 waiting에서 기다린다(한 번에 하나)
 const SENTENCE_END = /[.!?。！？…]$/;   // 본문 목록 한 줄이 이미 문장 끝 부호로 끝났는가(itemEl — 아니면 화면 낭독기용 ". "를 붙인다)
 
 /** 확인 창을 열고 답을 기다린다 — 하는 일 버튼이면 true, [취소]·Esc·바깥 누르기면 false. 창 틀이 없으면(부팅 실패) 묻지 못해 false. */
 export function confirmDialog(spec) {
-  return enqueue(() => show(spec, false));
+  return enqueue(spec, false);
 }
 
 /** 입력 창을 열고 답을 기다린다 — 하는 일 버튼·Enter면 입력 칸의 글(다듬지 않은 그대로), [취소]·Esc·바깥 누르기면 null. */
 export function promptDialog(spec) {
-  return enqueue(() => show(spec, true));
+  return enqueue(spec, true);
 }
 
-/** 창 요청을 줄에 세운다 — 앞 창이 닫힌 뒤 run이 창을 연다. 앞 창이 오류로 끝나도 줄은 이어진다. */
-function enqueue(run) {
-  const next = queue.then(run);
-  queue = next.catch(() => {});
-  return next;
+/** 창 요청을 줄에 세운다 — 앞 창이 닫힌 뒤 차례로 연다. spec.followUp(두 번 묻는 창의 둘째 창)은 줄 맨 앞에 선다. 아무 창도 없으면 다음
+ *  마이크로태스크에 연다 — 부른 쪽의 이어지는 동기 코드가 먼저 돈다(예전 약속 사슬 줄 서기와 같은 때). */
+function enqueue(spec, prompt) {
+  return new Promise((resolve, reject) => {
+    const entry = { spec, prompt, resolve, reject };
+    if (spec && spec.followUp) waiting.unshift(entry);
+    else waiting.push(entry);
+    if (!turning) {
+      turning = true;
+      Promise.resolve().then(openNext);
+    }
+  });
+}
+
+/** 줄 맨 앞의 창을 연다 — 답이 나면 부른 쪽에 넘기고, 다음 창은 한 박자 뒤(setTimeout 0)에 연다: 답을 받은 쪽이 곧바로 여는 둘째 창
+ *  (followUp — 답을 받은 쪽의 이어지는 코드는 마이크로태스크라 그 전에 돈다)이 먼저 줄 맨 앞에 설 틈. 창이 오류로 끝나도 줄은 이어진다. */
+function openNext() {
+  const entry = waiting.shift();
+  if (!entry) {
+    turning = false;
+    return;
+  }
+  show(entry.spec, entry.prompt).then(entry.resolve, entry.reject).finally(() => setTimeout(openNext, 0));
 }
 
 /** 지금 포커스를 든 요소 — body·문서 밖이면 null(돌려줄 곳이 없다). */

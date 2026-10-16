@@ -2,15 +2,18 @@
 # Core/db/auto_backup.py
 # DB 자동 백업(보고서 D19/F4) — data/backups/lucia-auto-YYYYMMDD-HHMMSS[-이유].db 스냅샷과 최근 N개 보관(기본 7).
 #   · 관리 패널 기동 때 하루 1회(daily_snapshot — Core/manager/app.py lifespan이 스레드로 부른다).
-#   · 되돌릴 수 없는 작업 직전 1회(before_destructive) — 대화 로그 전체 삭제·서버 설정 초기화. 공용 지점은
-#     DatabaseManager.delete_all_logs·reset_settings 맨 앞이라 관리 패널 경로(db_service)와 메인 서버 WS 경로
-#     (handlers/logs.handle_log_delete_all)가 같이 지난다. DB 복원은 기존 복원 전 백업(db_backup)이 같은 역할이다.
+#   · 되돌릴 수 없는 작업 직전 1회(before_destructive) — 대화 로그 전체 삭제·서버 설정 초기화·대화 하나 삭제. 공용 지점은
+#     DatabaseManager.delete_all_logs·reset_settings·delete_session 맨 앞이라 관리 패널 경로(db_service·session_service)와 메인 서버
+#     WS 경로(handlers/logs.handle_log_delete_all·handlers/sessions)가 같이 지난다. DB 복원은 기존 복원 전 백업(db_backup)이 같은 역할이다.
 # 스냅샷은 sqlite backup API(DatabaseManager.snapshot_to)를 쓰고 임시 이름에 쓴 뒤 바꾼다. 켜기·보관 개수는
-# data/ui_prefs.json(Core/runtime/ui_prefs). 실패는 경고만 남기고 삭제 작업을 막지 않는다.
+# data/ui_prefs.json(Core/runtime/ui_prefs). 하루 1회 백업의 실패는 경고만 남긴다. 되돌릴 수 없는 작업 직전 백업은 자동 백업이 켜져
+# 있는데 만들지 못하면 BackupFailed로 그 작업을 막는다 — 관리 패널 확인 창이 "자동 백업이 켜져 있어 그 전 데이터가 백업으로 남습니다"라고
+# 약속하므로 백업 없이 지우지 않는다(서비스가 쉬운 거절 문구로 바꾼다, 원문은 로그와 tech). 꺼져 있으면 백업 없이 그대로 한다.
 # 백업 파일에는 대화 기록과 목소리 등록값이 그대로 들어간다(설명서 묶음에서 안내).
 # EN: Automatic SQLite snapshots — once a day at panel start and once right before irreversible operations
-#     (delete-all-logs / settings reset, reached from both the manager and the main-server WS path). Keeps the newest
-#     N auto snapshots in data/backups; settings live in ui_prefs.json. Failures only warn.
+#     (delete-all-logs / settings reset / deleting one conversation, reached from both the manager and the main-server WS
+#     path). Keeps the newest N auto snapshots in data/backups; settings live in ui_prefs.json. A failed daily snapshot only
+#     warns; a failed pre-delete snapshot while automatic backup is on raises BackupFailed so the operation does not run.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import os
@@ -26,6 +29,16 @@ BACKUP_SUBDIR = "backups"      # data/ 아래 자동 백업 폴더
 AUTO_PREFIX = "lucia-auto-"    # 자동 백업 이름 머리 — 보관 회전은 이 이름만 센다(사용자 파일·수동 백업은 건드리지 않는다)
 # lucia-auto-YYYYMMDD-HHMMSS[-이유].db — 이유가 없는 것이 하루 1회 백업이다.
 _NAME_RE = re.compile(r"^lucia-auto-(\d{8})-(\d{6})(?:-([a-z0-9-]+))?\.db$")
+
+
+class BackupFailed(Exception):
+    """자동 백업이 켜져 있는데 되돌릴 수 없는 작업 직전 스냅샷을 만들지 못했다 — 그 작업은 하지 않았다(아무것도 바꾸지 않았다).
+    cause는 원래 예외(웹 '▸ 자세히'의 tech 원문 — 서비스가 tech_value(e.cause)로 싣는다), str(e)는 "예외 이름: 메시지"."""
+
+    def __init__(self, cause: BaseException):
+        """cause — 스냅샷을 만들다 난 예외(저장 공간·권한·손상된 데이터 파일 등)."""
+        super().__init__(f"{type(cause).__name__}: {cause}")
+        self.cause = cause
 
 
 def backups_dir() -> str:
@@ -55,8 +68,9 @@ def rotate(keep: int) -> list:
     return removed
 
 
-def snapshot(reason: str = "", now=None):
-    """DB 스냅샷 1개를 만들고 보관 개수만큼 회전한다 — 만든 경로, DB가 없거나 실패하면 None(경고만).
+def _take(reason: str = "", now=None):
+    """DB 스냅샷 1개를 만들고 보관 개수만큼 회전한다 — 만든 경로, DB 파일이 아직 없으면 None(백업할 것이 없다). 만들지 못하면 그 예외를
+    그대로 올린다(임시 파일은 지운다) — 경고만 남길지(snapshot) 작업을 막을지(before_destructive)는 부르는 쪽이 정한다.
 
     reason: 이름 끝에 붙는 이유(예: clear-logs) — 비면 하루 1회 백업 이름이 된다. now: 이름 시각(테스트 주입).
     """
@@ -68,22 +82,34 @@ def snapshot(reason: str = "", now=None):
     path = os.path.join(folder, f"{AUTO_PREFIX}{stamp}{'-' + reason if reason else ''}.db")
     tmp = path + ".tmp"
     try:
-        from Core.db.sql import DatabaseManager   # 지연 import — sql.py가 이 모듈을 import한다
+        # 지연 import — sql.py가 이 모듈을 import한다. snapshot_to는 실패를 False로만 알려 그 사유(스냅샷 도중·연결)를 예외에 싣는다
+        from Core.db.sql import DatabaseManager, last_connect_error, last_snapshot_error
         os.makedirs(folder, exist_ok=True)
         if not DatabaseManager().snapshot_to(tmp):
-            raise OSError("snapshot_to failed")
+            raise OSError(last_snapshot_error() or last_connect_error() or "snapshot_to failed")
         os.replace(tmp, path)
-    except Exception as e:
-        logger.warning(f"[백업] DB 자동 백업 실패(작업은 계속합니다): {type(e).__name__}: {e}")
+    except BaseException:
         try:
             if os.path.exists(tmp):
                 os.remove(tmp)
         except OSError:
             pass
-        return None
+        raise
     rotate(ui_prefs.auto_backup_settings()["keep"])
     logger.info(f"[백업] DB 자동 백업 — {os.path.basename(path)}")
     return path
+
+
+def snapshot(reason: str = "", now=None):
+    """DB 스냅샷 1개를 만들고 보관 개수만큼 회전한다 — 만든 경로, DB가 없거나 실패하면 None(경고만 — 하루 1회 백업).
+
+    reason: 이름 끝에 붙는 이유(예: clear-logs) — 비면 하루 1회 백업 이름이 된다. now: 이름 시각(테스트 주입).
+    """
+    try:
+        return _take(reason, now)
+    except Exception as e:
+        logger.warning(f"[백업] DB 자동 백업 실패(작업은 계속합니다): {type(e).__name__}: {e}")
+        return None
 
 
 def daily_snapshot(now=None):
@@ -103,14 +129,17 @@ def daily_snapshot(now=None):
 
 
 def before_destructive(reason: str):
-    """되돌릴 수 없는 작업 직전 1회 스냅샷 — 꺼져 있으면 건너뛰고, 실패는 경고만(작업을 막지 않는다).
+    """되돌릴 수 없는 작업 직전 1회 스냅샷 — 만든 파일 경로. 자동 백업이 꺼져 있거나 백업할 DB 파일이 아직 없으면 None(작업은 그대로 한다).
+    켜져 있는데 만들지 못하면 BackupFailed — 부르는 쪽(DatabaseManager)은 아무것도 바꾸지 않고 그대로 올리고, 서비스(db_service·
+    session_service)가 쉬운 거절 문구로 바꾼다. 관리 패널 확인 창의 "자동 백업이 켜져 있어 그 전 데이터가 백업으로 남습니다"가 거짓이 되지
+    않게 백업 없이 지우지 않는다. 원문 사유는 여기서 경고 로그로 남긴다.
 
     reason: 이름 끝에 붙는 영문 소문자 이유(clear-logs·reset-settings·delete-session).
     """
-    try:
-        if not ui_prefs.auto_backup_settings()["enabled"]:
-            return None
-        return snapshot(reason=reason)
-    except Exception as e:
-        logger.warning(f"[백업] 삭제 전 자동 백업 실패(작업은 계속합니다): {type(e).__name__}: {e}")
+    if not ui_prefs.auto_backup_settings()["enabled"]:
         return None
+    try:
+        return _take(reason=reason)
+    except Exception as e:
+        logger.warning(f"[백업] 지우기 전 자동 백업 실패 — 작업을 하지 않습니다({reason}): {type(e).__name__}: {e}")
+        raise BackupFailed(e) from e

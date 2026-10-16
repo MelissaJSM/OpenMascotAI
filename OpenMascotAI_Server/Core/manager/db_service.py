@@ -3,7 +3,8 @@
 # 관리 앱의 DB(SQLite) 관련 동기 작업 모음 — 설정 저장, 상태 확인,
 # DB 브라우저(조회·편집·삭제), 설정/대화 로그 초기화, DB 열기 실패 사유(db_problem — 관리 패널 상태 db_error).
 # 백업 내보내기·복원 가져오기는 db_backup.py — 여기서 재export만 한다. 초기화·로그 삭제 직전의 자동 백업은
-# DatabaseManager(Core/db/auto_backup)가 한다 — 메인 서버 WS 경로와 같은 지점이다.
+# DatabaseManager(Core/db/auto_backup)가 한다 — 메인 서버 WS 경로와 같은 지점이다. 그 백업 파일 이름은 성공 응답의 backup(웹 결과 줄),
+# 자동 백업이 켜져 있는데 백업을 만들지 못해 하지 않았으면 code "backup_failed"와 쉬운 사유(원문은 tech).
 # (설정 조회 fetch는 설정 단일화(2026-08-07 S3)로 소멸 — 조회는 server_config
 #  전역(GET /api/config) 하나다.)
 # 전부 워커 스레드(asyncio.to_thread)에서 불린다.
@@ -11,7 +12,8 @@
 # DatabaseManager는 함수 안에서 임포트한다 — DB 없는 환경에서도 앱이 뜨게.
 # EN: Synchronous SQLite operations behind the management routes — settings upsert (save_command),
 #     DB status and open-failure reason (db_problem for /api/state), the SQL-tab browser (list/page/update/delete
-#     with identifier whitelisting and ? binding) and settings/log resets. Always run via asyncio.to_thread.
+#     with identifier whitelisting and ? binding) and settings/log resets (which name the pre-delete auto backup, or refuse
+#     with code "backup_failed" when automatic backup is on but that backup failed). Always run via asyncio.to_thread.
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
 import math
@@ -344,20 +346,37 @@ def browse_delete_row(table: str, pk) -> dict:
 # (예외면 tech_value — exc_tech 원문과 그 템플릿 tech_i18n).
 _RESET_FAILED = ui_str("서버 설정을 처음으로 되돌리지 못했습니다 — 잠시 뒤 다시 시도하세요")
 _CLEAR_FAILED = ui_str("대화 기록을 지우지 못했습니다 — 잠시 뒤 다시 시도하세요")
+# 자동 백업이 켜져 있는데 지우기 전 백업을 만들지 못해 하지 않은 것(code "backup_failed" — Core/db/auto_backup.BackupFailed). 웹 확인 창이
+# "자동 백업이 켜져 있어 그 전 데이터가 백업으로 남습니다"라고 약속하므로 백업 없이 지우지 않는다. 원문(저장 공간·권한 등)은 tech와 로그
+_CLEAR_NO_BACKUP = ui_str("지우기 전 백업을 만들지 못해 대화 기록을 지우지 않았습니다 — 저장 공간을 확인한 뒤 다시 해 보세요")
+_RESET_NO_BACKUP = ui_str("처음으로 되돌리기 전 백업을 만들지 못해 서버 설정을 그대로 두었습니다 — 저장 공간을 확인한 뒤 다시 해 보세요")
+
+
+def _backup_name(db) -> str | None:
+    """되돌릴 수 없는 작업 직전에 만든 자동 백업의 파일 이름(웹 결과 줄 "지우기 전 백업: …") — 자동 백업이 꺼져 있었으면 None."""
+    return os.path.basename(db.last_backup) if db.last_backup else None
 
 
 def reset_settings() -> dict:
-    """서버 설정을 스키마 기본값으로 초기화 — 성공 시 관리 서버 전역도 즉시 반영.
+    """서버 설정을 스키마 기본값으로 초기화 — 성공 시 관리 서버 전역도 즉시 반영. 성공 응답의 backup은 되돌리기 전 자동 백업 파일 이름
+    (꺼져 있으면 None).
 
-    logs·memoryState는 무손상 (clear_logs의 반대 범위). 실패는 ok=False 리포트로.
+    logs·memoryState는 무손상 (clear_logs의 반대 범위). 실패는 ok=False 리포트로 — 자동 백업이 켜져 있는데 되돌리기 전 백업을 만들지
+    못했으면 설정은 그대로 두고 code "backup_failed"와 쉬운 사유(원문은 tech).
     """
+    from Core.db.auto_backup import BackupFailed
     from Core.db.sql import DatabaseManager
     import Core.runtime.server_config as server_config
     try:
-        ok = DatabaseManager().reset_settings()
+        db = DatabaseManager()
+        ok = db.reset_settings()
         if ok and not server_config.reload():   # 초기화된 기본값을 관리 서버 전역에 반영
             logger.warning("설정 초기화 후 reload 실패 — 전역은 다음 reload까지 이전 값 유지")
-        return {"ok": bool(ok), "error": None if ok else _RESET_FAILED, "tech": "" if ok else "reset_settings returned False"}
+        if ok:
+            return {"ok": True, "error": None, "tech": "", "backup": _backup_name(db)}
+        return {"ok": False, "error": _RESET_FAILED, "tech": "reset_settings returned False"}
+    except BackupFailed as e:
+        return {"ok": False, "error": _RESET_NO_BACKUP, "code": "backup_failed", **tech_value(e.cause)}
     except Exception as e:
         logger.exception("설정 초기화 중 오류")
         return {"ok": False, "error": _RESET_FAILED, **tech_value(e)}
@@ -365,11 +384,18 @@ def reset_settings() -> dict:
 
 def clear_logs() -> dict:
     """대화 로그 전체 삭제 + memoryState 리셋 — delete_all_logs가 한 트랜잭션으로
-    처리하고 연결도 스스로 닫는다. 실패는 500이 아니라 ok=False 리포트로."""
+    처리하고 연결도 스스로 닫는다. 성공 응답의 backup은 지우기 전 자동 백업 파일 이름(꺼져 있으면 None). 실패는 500이 아니라 ok=False
+    리포트로 — 자동 백업이 켜져 있는데 지우기 전 백업을 만들지 못했으면 지우지 않고 code "backup_failed"와 쉬운 사유(원문은 tech)."""
+    from Core.db.auto_backup import BackupFailed
     from Core.db.sql import DatabaseManager
     try:
-        ok = DatabaseManager().delete_all_logs()
-        return {"ok": bool(ok), "error": None if ok else _CLEAR_FAILED, "tech": "" if ok else "delete_all_logs returned False"}
+        db = DatabaseManager()
+        ok = db.delete_all_logs()
+        if ok:
+            return {"ok": True, "error": None, "tech": "", "backup": _backup_name(db)}
+        return {"ok": False, "error": _CLEAR_FAILED, "tech": "delete_all_logs returned False"}
+    except BackupFailed as e:
+        return {"ok": False, "error": _CLEAR_NO_BACKUP, "code": "backup_failed", **tech_value(e.cause)}
     except Exception as e:
         logger.exception("로그 초기화 중 오류")
         return {"ok": False, "error": _CLEAR_FAILED, **tech_value(e)}

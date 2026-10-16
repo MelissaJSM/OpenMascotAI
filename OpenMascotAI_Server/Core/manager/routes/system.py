@@ -21,6 +21,7 @@ import os
 import platform
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 
 import Core.hardware.gpu_info as gpu_info
 import Core.runtime.server_config as server_config
@@ -32,7 +33,7 @@ from Core.manager.context import ManagerContext
 from Core.manager.registry import lora_items_payload
 from Core.runtime import access_guard, process_utils
 from Core.runtime.process_utils import probe_host
-from Core.runtime.ui_text import UiText, ui_fields, ui_join, ui_str, ui_text, ui_value
+from Core.runtime.ui_text import UiText, tech_value, ui_fields, ui_join, ui_msgs, ui_str, ui_text, ui_value
 
 logger = logging.getLogger("system")
 
@@ -195,7 +196,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         dir 없음: 루트(드라이브) 목록과 사용자 폴더(home — 선택기가 처음 여는 곳, 미리 들을 수 있는 파일이 있는 곳)만.
         dir 있음: 그 폴더의 dirs/files(+roots). 경로는 긴 이름으로 준다(8.3 짧은 이름은 미리듣기 허용 폴더 판정에서 거부된다).
         exts: 쉼표로 이은 확장자 필터(예 "wav,mp3"). 없는 폴더·접근 불가는 404. 네트워크(UNC)·장치 경로도 파일 시스템을
-        건드리지 않고 404(browse.list_dir가 글자로 거부 — 원격 SMB 접속 차단, 검토 W3 #1).
+        건드리지 않고 404(browse.list_dir가 글자로 거부 — 원격 SMB 접속 차단, 검토 W3 #1). 404 본문은 쉬운 사유와 할 일(detail·
+        detail_i18n — 선택기 창이 그대로 보인다)과 원문(tech·tech_i18n — 화면에는 내지 않는다)을 나눠 싣는다.
         """
         roots = await asyncio.to_thread(browse.list_roots)
         if not dir:
@@ -206,8 +208,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             # 404로 바꾼다 — 사용자 입력이 원인인 실패를 500으로 노출하지 않는다.
             out = await asyncio.to_thread(browse.list_dir, dir,
                                           exts.split(",") if exts else None)
-        except OSError:
-            raise HTTPException(404, "not a directory")
+        except OSError as e:
+            logger.info(f"[파일 선택기] 폴더를 열 수 없음: {type(e).__name__}")
+            return JSONResponse(status_code=404, content={
+                **ui_msgs([ui_fields("msg", "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요")]), **tech_value(e)})
         out["roots"] = roots
         return out
 

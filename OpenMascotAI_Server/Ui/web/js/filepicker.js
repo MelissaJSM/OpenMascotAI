@@ -9,14 +9,23 @@
 // Enter로 확정한다(더블클릭과 같다). Esc는 어디서든 취소. 목록을 다시 그리면 첫 항목에 초점을 둔다.
 // 시작 폴더가 없으면 사용자 폴더(서버가 준 home — 긴 경로)에서 연다: 참조 음성 미리 듣기는 사용자 폴더 안의 파일을 받는다
 // (보고서 F18, 설명서 tts-filter-rag "미리 듣기"). 거기를 열 수 없으면 드라이브 목록의 첫 루트로.
+// 열 수 없는 폴더(접근 불가·없어짐·네트워크 경로)는 목록 아래 알림 줄(role="status")에 쉬운 한 줄과 할 일 — 서버 404 본문의 쉬운 사유
+// (detail·detail_i18n — 원문은 tech라 이 창에는 보이지 않는다), 관리 패널과 끊겼으면 api.js의 공용 한 줄. 그때 지금 목록·위치·드라이브 표시는
+// 그대로 두고(예전에는 목록을 지워 그 안의 포커스가 body로 떨어졌다) 포커스도 누른 자리에 남는다. 빈 폴더로 들어가 목록에 고를 것이 없으면
+// 포커스는 위치 칸으로(창 안에 남는다).
 // 호출처: tabs/ttsfilter/ref_audio.js(참조 음성 찾아보기). 모달은 index.html의 #modal-root에 그린다.
 // EN: Modal file/folder picker backed by the server's /api/browse (replaces QFileDialog) —
 //     pickFile()/pickDir() resolve to a full path or null. Entries are inserted via textContent only and are
 //     keyboard-operable (Tab, Enter/Space, Esc closes). Without a start folder it opens the user folder (long path).
-//     Used by tabs/ttsfilter/ref_audio.js; renders into #modal-root.
+//     A folder that cannot be opened shows a plain line with a next step in a status line under the list (the raw OS
+//     error stays in the response's tech); the current list, location and focus are kept. Used by
+//     tabs/ttsfilter/ref_audio.js; renders into #modal-root.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "./api.js";
 import { t, tErr } from "./i18n.js";
+
+// 폴더를 열 수 없을 때의 한 줄(서버 404 본문과 같은 문장 — 서버 쉬운 사유가 없는 실패에 쓴다)
+const OPEN_FAILED = "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요"; // loc-key
 
 /** 파일 선택 모달. opt.exts로 확장자 필터(예: [".gguf"]), opt.start로 시작 폴더. 선택한 전체 경로 또는 취소 시 null. */
 export function pickFile(opt = {}) { return openPicker({ mode: "file", ...opt }); }
@@ -40,6 +49,7 @@ function openPicker({ mode, exts = [], start = "" }) {
         </div>
         <select id="fp-roots" aria-label="${t("드라이브")}"></select>
         <ul id="fp-list" class="fp-list" aria-label="${t("폴더와 파일 — Enter 열기·고르기, Space 고르기, Esc 닫기")}"></ul>
+        <p id="fp-msg" class="fp-msg" role="status"></p>
         <div class="row">
           <span class="spacer"></span>
           <button id="fp-ok" class="accent" ${mode === "file" ? "disabled" : ""}>${t("선택")}</button>
@@ -82,8 +92,10 @@ function openPicker({ mode, exts = [], start = "" }) {
         out = await api.get(`/api/browse${q}`);
       } catch (err) {
         if (closed) return;
-        // 접근 불가 폴더 등 — 현재 위치를 유지한 채 사유만 알린다
-        showMessage(t("불러올 수 없습니다: {0}", tErr(err)));
+        // 접근 불가 폴더 등 — 지금 목록·위치·포커스는 그대로 두고 쉬운 사유와 할 일만 알린다(서버 404 본문의 쉬운 사유, 관리 패널과
+        // 끊겼으면 공용 한 줄 — 서버 원문은 tech라 이 창에는 내지 않는다). 드라이브 표시는 지금 위치로 되돌린다
+        showMessage(err && (err.network || Array.isArray(err.detailI18n)) ? tErr(err) : t(OPEN_FAILED));
+        selectRootOf(cur);
         // 시작 폴더(start)가 지워졌거나 접근 불가라 한 번도 어디에도 못 들어갔다면
         // 루트 목록으로 폴백한다 — 그러지 않으면 탐색이 아예 불가능한 빈 모달이 남는다.
         if (dir && !cur) load("");
@@ -102,6 +114,7 @@ function openPicker({ mode, exts = [], start = "" }) {
       cur = out.path;
       parent = out.parent;
       selected = null;
+      showMessage("");                         // 들어갔다 — 지난 실패 줄은 거둔다
       $("#fp-path").value = cur;
       $("#fp-ok").disabled = (mode === "file");   // 파일 모드는 파일을 골라야 활성
 
@@ -112,9 +125,12 @@ function openPicker({ mode, exts = [], start = "" }) {
         for (const f of out.files || []) list.appendChild(makeFileItem(f.name, out.sep));
       }
       list.scrollTop = 0;
-      // 키보드로 이어서 고를 수 있게 첫 항목에 초점을 둔다(드라이브 드롭다운을 쓰는 중이면 그대로 둔다)
+      // 키보드로 이어서 고를 수 있게 첫 항목에 초점을 둔다(드라이브 드롭다운을 쓰는 중이면 그대로 둔다). 고를 것이 없는 빈 폴더인데 포커스가
+      // 창 밖(지운 목록 항목에 있다가 body로 떨어짐)이면 위치 칸으로 — 창 안에 남는다
+      if (document.activeElement === $("#fp-roots")) return;
       const first = list.querySelector("li[tabindex]");
-      if (first && document.activeElement !== $("#fp-roots")) first.focus();
+      if (first) first.focus();
+      else if (!root.contains(document.activeElement)) $("#fp-path").focus();
     }
 
     /** 폴더 행 <li> — 더블클릭·Enter·Space로 그 폴더에 들어간다. name은 서버 문자열이라 textContent로만 넣는다. */
@@ -164,19 +180,26 @@ function openPicker({ mode, exts = [], start = "" }) {
         opt.textContent = r;
         sel.appendChild(opt);
       }
-      // 현재 위치가 속한 루트를 선택 상태로 (드라이브 표시가 실제 위치와 어긋나지 않게)
-      const hit = roots.find((r) => path.toLowerCase().startsWith(r.toLowerCase()));
-      if (hit) sel.value = hit;
+      selectRootOf(path);
     }
 
-    /** 목록 자리에 안내 문구 한 줄만 보여준다(오류·드라이브 없음). 클릭해도 아무 일도 없는 .fp-file 행을 재활용한다. */
+    /** 드라이브 드롭다운을 path가 속한 루트로 맞춘다 — 드라이브 표시가 실제 위치와 어긋나지 않게(못 들어간 드라이브를 고른 채 남지 않게). */
+    function selectRootOf(path) {
+      const sel = $("#fp-roots");
+      const hit = Array.from(sel.options).find((o) => path && path.toLowerCase().startsWith(o.value.toLowerCase()));
+      if (hit) sel.value = hit.value;
+    }
+
+    /** 목록 아래 알림 줄(role="status")에 한 줄 — 빈 글이면 거둔다. 목록은 건드리지 않는다(그 안의 포커스가 body로 떨어지지 않게). 같은 글이
+     *  또 오면(다른 폴더도 열 수 없음) 비웠다가 다음 프레임에 다시 써서 화면 낭독기가 다시 읽게 한다. */
     function showMessage(text) {
-      const list = $("#fp-list");
-      list.innerHTML = "";
-      const li = document.createElement("li");
-      li.className = "fp-file";
-      li.textContent = text;
-      list.appendChild(li);
+      const msg = $("#fp-msg");
+      if (!text || msg.textContent !== text) {
+        msg.textContent = text;
+        return;
+      }
+      msg.textContent = "";
+      requestAnimationFrame(() => { if (!closed) msg.textContent = text; });
     }
 
     load(start);

@@ -16,7 +16,8 @@
 # - 호출자: 메인 서버 핸들러(handlers/common·logs·chat), 기억 워커(Core/memory), 관리 서버
 #   (Core/manager/db_service·db_backup). 모두 DatabaseManager()를 그때그때 만들어 쓴다.
 # - 되돌릴 수 없는 작업(delete_all_logs·reset_settings·delete_session)은 맨 앞에서 자동 백업 스냅샷을 1회 남긴다(Core/db/auto_backup,
-#   보고서 D19/F4) — 관리 패널 경로와 메인 서버 WS 경로가 같이 지나는 공용 지점이다. 실패는 경고만.
+#   보고서 D19/F4) — 관리 패널 경로와 메인 서버 WS 경로가 같이 지나는 공용 지점이다. 만든 파일 경로는 last_backup(꺼져 있으면 None).
+#   자동 백업이 켜져 있는데 만들지 못하면 auto_backup.BackupFailed를 올리고 아무것도 바꾸지 않는다(서비스가 쉬운 거절로 바꾼다).
 # - 대화 맥락 경계는 세션마다 하나(sessions.window_start_log_id, 스펙 2026-10-08 chat-sessions)이고 앞으로만 움직인다
 #   (update_memory_window_start) — 되돌리는 곳은 delete_all_logs(세션 전부 삭제 후 빈 세션)뿐이다. 세션 id 인자가 None인 메서드는
 #   "현재 세션"(memoryState.current_session_id, Core/db/sql_sessions)을 쓴다. 로그창 조회(query_logs)는 현재 세션 안에서 선택 검색어 q로
@@ -27,7 +28,8 @@
 # EN: SQLite connection + conversation-log/memory-state queries. Every public method opens the
 #     connection on demand and closes it afterwards (short-lived locks across two processes).
 #     Settings, speaker profile, memory facts, character profiles and conversation sessions live in the mixins imported
-#     below. Irreversible operations take an automatic backup snapshot first; the last connection failure reason is
+#     below. Irreversible operations take an automatic backup snapshot first (last_backup; BackupFailed stops them when
+#     automatic backup is on but the snapshot fails); the last connection failure reason is
 #     kept for the panel's db_error, and the last snapshot failure reason for the export's damage check.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
@@ -111,8 +113,11 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
     """
 
     def __init__(self):
-        """연결은 아직 열지 않는다 — 첫 _cursor()/connect() 호출 때 지연 연결한다."""
+        """연결은 아직 열지 않는다 — 첫 _cursor()/connect() 호출 때 지연 연결한다. last_backup은 이 객체로 한 되돌릴 수 없는 작업
+        (delete_all_logs·reset_settings·delete_session) 직전에 만든 자동 백업 파일 경로 — 꺼져 있었거나 아직 하지 않았으면 None
+        (Core/manager/db_service가 웹 결과 줄 "지우기 전 백업: …"에 이름을 싣는다)."""
         self.connection = None
+        self.last_backup = None
 
     def connect(self) -> bool:
         """DB 파일에 연결하고 스키마를 보장합니다. (data/ 폴더 자동 생성)
@@ -485,9 +490,10 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
         기본값은 DDL의 컬럼 DEFAULT가 공급한다 — ensure_schema의 시드와 같은
         원리. logs·memoryState는 건드리지 않는다 ("대화 로그 초기화"의 반대 범위).
         한 트랜잭션: 재시드 실패 시 DELETE도 롤백되어 기존 설정이 보존된다.
-        되돌릴 수 없는 작업이라 시작 전에 자동 백업 스냅샷을 1회 남긴다(auto_backup — 꺼져 있으면 생략, 실패는 경고만).
+        되돌릴 수 없는 작업이라 시작 전에 자동 백업 스냅샷을 1회 남긴다(auto_backup — 꺼져 있으면 생략, 경로는 self.last_backup).
+        켜져 있는데 만들지 못하면 auto_backup.BackupFailed를 그대로 올린다 — 설정은 그대로다.
         """
-        auto_backup.before_destructive("reset-settings")
+        self.last_backup = auto_backup.before_destructive("reset-settings")
         cur = self._cursor()
         if cur is None:
             return False
@@ -511,9 +517,10 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
         """로그 전체 삭제 + 로그에서 추출된 사실 전부 삭제 + 세션 전부 삭제 후 빈 세션 하나를 현재로, 워터마크 0 — 한 트랜잭션.
         직접 작성·편집한(user) 사실은 남는다(스펙 2026-09-03 §8) — 그것은 기억 탭 [직접 작성 항목 초기화]로만 지운다.
 
-        되돌릴 수 없는 작업이라 시작 전에 자동 백업 스냅샷을 1회 남긴다(보고서 D19/F4) — 관리 패널 [대화 로그 초기화]와
-        클라 로그창 [전체 삭제](메인 서버 WS log_delete_all)가 모두 여기를 지난다. 꺼져 있으면 생략, 실패는 경고만."""
-        auto_backup.before_destructive("clear-logs")
+        되돌릴 수 없는 작업이라 시작 전에 자동 백업 스냅샷을 1회 남긴다(보고서 D19/F4) — 관리 패널 [대화 기록 모두 지우기]와
+        클라 로그창 [전체 삭제](메인 서버 WS log_delete_all)가 모두 여기를 지난다. 꺼져 있으면 생략, 경로는 self.last_backup.
+        켜져 있는데 만들지 못하면 auto_backup.BackupFailed를 그대로 올린다 — 아무것도 지우지 않는다."""
+        self.last_backup = auto_backup.before_destructive("clear-logs")
         cur = self._cursor()
         if cur is None:
             return False

@@ -1216,8 +1216,8 @@
       "ctx": ""
     },
     {
-      "ko": "{0} 받기가 그사이 끝나 취소하지 않았습니다",
-      "en": "{0} finished downloading in the meantime, so nothing was cancelled",
+      "ko": "{0} 받기가 묻는 사이 멈춰 취소하지 않았습니다 — 줄의 상태를 확인하세요",
+      "en": "{0} stopped downloading while the question was open, so nothing was cancelled - check the row",
       "ctx": ""
     },
     {
@@ -1936,6 +1936,11 @@
       "ctx": ""
     },
     {
+      "ko": "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요",
+      "en": "Can't open that folder - choose another folder",
+      "ctx": ""
+    },
+    {
       "ko": "그 프로그램을 끈 뒤 서버를 다시 켜 보세요. 어떤 프로그램인지 모르면 PC를 다시 시작하세요",
       "en": "Close that program, then start the server again. If you don't know which program it is, restart the PC",
       "ctx": ""
@@ -2316,8 +2321,8 @@
       "ctx": ""
     },
     {
-      "ko": "남는 것: 대화 기록·기억·외부 서비스 API 키",
-      "en": "Kept: chat history, memories and external service API keys",
+      "ko": "남는 것: 대화 기록·기억·저장해 둔 캐릭터·외부 서비스 API 키·접속 코드",
+      "en": "Kept: chat history, memories, saved characters, external service API keys and the access code",
       "ctx": ""
     },
     {
@@ -2436,6 +2441,11 @@
       "ctx": ""
     },
     {
+      "ko": "다른 기기에서 접속 허용도 꺼져 다른 기기에서는 접속할 수 없게 됩니다 — 다시 쓰려면 '기기 연결' 탭에서 허용하세요.",
+      "en": "'Allow other devices' is turned off too, so other devices can no longer connect - to use them again, allow them on the Devices tab.",
+      "ctx": ""
+    },
+    {
       "ko": "다른 기기에서 접속이 허용돼 있으면 같은 네트워크의 기기가 코드 없이 들어올 수 있습니다.",
       "en": "While other devices are allowed, devices on the same network can connect without a code.",
       "ctx": ""
@@ -2506,8 +2516,8 @@
       "ctx": ""
     },
     {
-      "ko": "다시 켜려면 [만들기]로 새 코드를 만들어 다른 기기에 넣어야 합니다.",
-      "en": "To turn it on again, make a new code with [Create] and enter it on your other devices.",
+      "ko": "다시 켜려면 새 코드를 만들어 다른 기기에 넣어야 합니다.",
+      "en": "To turn it on again, make a new code and enter it on your other devices.",
       "ctx": ""
     },
     {
@@ -2718,6 +2728,16 @@
     {
       "ko": "대화 기록을 모두 지웠습니다",
       "en": "Deleted all chat history",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 기록을 모두 지웠습니다 — 지우기 전 백업: {0}",
+      "en": "Deleted all chat history - backup made before deleting: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 기록을 정말 모두 지울까요?",
+      "en": "Really delete all chat history?",
       "ctx": ""
     },
     {
@@ -3641,6 +3661,11 @@
       "ctx": ""
     },
     {
+      "ko": "묻는 사이 새 버전이 {0}(으)로 바뀌어 업데이트하지 않았습니다 — '최신 버전' 줄을 확인한 뒤 [지금 업데이트]를 다시 누르세요",
+      "en": "The new version changed to {0} while the question was open, so nothing was updated - check the 'Latest version' line, then click [Update now] again",
+      "ctx": ""
+    },
+    {
       "ko": "묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — [외부 서비스 (API)]를 한 번 더 눌러 주세요",
       "en": "The server state changed while the question was open, so nothing was switched - click [External service (API)] once more",
       "ctx": ""
@@ -3676,8 +3701,13 @@
       "ctx": ""
     },
     {
-      "ko": "묻는 사이 업데이트 상태가 바뀌어 시작하지 않았습니다 — 지금 상태를 확인한 뒤 다시 누르세요",
-      "en": "The update state changed while the question was open, so nothing was started - check the current state and click again",
+      "ko": "묻는 사이 업데이트 상태가 바뀌어 시작하지 않았습니다 — '최신 버전' 줄을 확인하세요",
+      "en": "The update state changed while the question was open, so nothing was started - check the 'Latest version' line",
+      "ctx": ""
+    },
+    {
+      "ko": "묻는 사이 업데이트가 이미 시작됐습니다 — '업데이트하는 중' 카드에서 진행을 확인하세요",
+      "en": "An update started while the question was open - follow its progress on the 'Updating' card",
       "ctx": ""
     },
     {
@@ -3727,7 +3757,7 @@
     },
     {
       "ko": "바꾸기 전에 지금 데이터를 서버 폴더의 data 안에 따로 저장하므로, 그 파일로 다시 되돌릴 수 있습니다.",
-      "en": "The current data is saved separately in the server folder's data first, so you can restore it from that file again.",
+      "en": "The current data is saved separately in the data folder inside the server folder first, so you can restore it from that file again.",
       "ctx": ""
     },
     {
@@ -3776,8 +3806,8 @@
       "ctx": ""
     },
     {
-      "ko": "받는 동안에는 '업데이트하는 중' 카드의 [취소]로 멈출 수 있습니다.",
-      "en": "While it downloads you can stop it with [Cancel] on the 'Updating' card.",
+      "ko": "받는 동안에는 '업데이트하는 중' 카드에서 멈출 수 있습니다.",
+      "en": "While it downloads you can stop it on the 'Updating' card.",
       "ctx": ""
     },
     {
@@ -4033,11 +4063,6 @@
     {
       "ko": "불러오기",
       "en": "Load",
-      "ctx": ""
-    },
-    {
-      "ko": "불러올 수 없습니다: {0}",
-      "en": "Couldn't load: {0}",
       "ctx": ""
     },
     {
@@ -4563,6 +4588,11 @@
     {
       "ko": "서버 설정 처음으로",
       "en": "Reset server settings",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 설정을 정말 처음으로 되돌릴까요?",
+      "en": "Really reset the server settings?",
       "ctx": ""
     },
     {
@@ -6562,7 +6592,7 @@
     },
     {
       "ko": "접속 코드를 새로 만들까요?",
-      "en": "Make a new access code?",
+      "en": "Create a new access code?",
       "ctx": ""
     },
     {
@@ -6578,11 +6608,6 @@
     {
       "ko": "정말 지울까요?",
       "en": "Really delete?",
-      "ctx": ""
-    },
-    {
-      "ko": "정말 처음으로 되돌릴까요?",
-      "en": "Really reset?",
       "ctx": ""
     },
     {
@@ -6826,6 +6851,11 @@
       "ctx": ""
     },
     {
+      "ko": "지금 코드는 지워집니다.",
+      "en": "The current code is deleted.",
+      "ctx": ""
+    },
+    {
       "ko": "지금 코드로는 새로 접속할 수 없게 됩니다 — 이미 연결된 기기는 그대로지만, 다시 접속할 때 새 코드가 필요합니다.",
       "en": "The current code stops working for new connections - devices already connected stay connected, but they need the new code the next time they connect.",
       "ctx": ""
@@ -6858,6 +6888,16 @@
     {
       "ko": "지난 업데이트를 아직 적용하고 있습니다 — 잠시 뒤 다시 시도하세요",
       "en": "The last update is still being applied - try again in a moment",
+      "ctx": ""
+    },
+    {
+      "ko": "지우기 전 백업을 만들지 못해 대화 기록을 지우지 않았습니다 — 저장 공간을 확인한 뒤 다시 해 보세요",
+      "en": "Couldn't make the backup before deleting, so the chat history was not deleted - check the free disk space and try again",
+      "ctx": ""
+    },
+    {
+      "ko": "지우기 전 백업을 만들지 못해 대화를 지우지 않았습니다 — 저장 공간을 확인한 뒤 다시 해 보세요",
+      "en": "Couldn't make the backup before deleting, so the conversation was not deleted - check the free disk space and try again",
       "ctx": ""
     },
     {
@@ -7163,6 +7203,16 @@
     {
       "ko": "처음으로 되돌리기",
       "en": "Reset",
+      "ctx": ""
+    },
+    {
+      "ko": "처음으로 되돌리기 전 백업: {0}",
+      "en": "Backup made before the reset: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "처음으로 되돌리기 전 백업을 만들지 못해 서버 설정을 그대로 두었습니다 — 저장 공간을 확인한 뒤 다시 해 보세요",
+      "en": "Couldn't make the backup before resetting, so the server settings were left as they were - check the free disk space and try again",
       "ctx": ""
     },
     {

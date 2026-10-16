@@ -310,7 +310,12 @@ function beginEdit(td, rowIdx, colIdx) {
     paintCell(td, original);
     td.focus();
   };
+  let saving = false;                                // 저장 요청이 도는 중 — 그동안의 Enter·Esc는 받지 않는다(같은 저장을 또 보내거나 되돌리지 않게)
   ta.addEventListener("keydown", async (ev) => {
+    if (saving) {
+      if (ev.key === "Enter" || ev.key === "Escape") ev.preventDefault();
+      return;
+    }
     if (ev.key === "Escape") { cancel(); return; }
     if (ev.key !== "Enter" || ev.shiftKey) return;   // Shift+Enter는 줄바꿈
     ev.preventDefault();
@@ -332,8 +337,18 @@ function beginEdit(td, rowIdx, colIdx) {
         return;
       }
     }
-    ta.disabled = true;                              // 저장 중 재입력 방지
-    await saveCell(td, rowIdx, colIdx, ta.value, cancel);
+    // 저장 중 재입력 방지 — disabled가 아니라 읽기 전용(+aria-busy): 포커스를 든 칸이 disabled가 되면 포커스가 body로 떨어져 저장이 실패해
+    // 칸이 되돌아갈 때까지 키보드 사용자가 길을 잃는다. 저장이 끝나면(성공·실패 모두 칸을 다시 그리지만, 그대로 남는 경우를 위해) 푼다
+    saving = true;
+    ta.readOnly = true;
+    ta.setAttribute("aria-busy", "true");
+    try {
+      await saveCell(td, rowIdx, colIdx, ta.value, cancel);
+    } finally {
+      saving = false;
+      ta.readOnly = false;
+      ta.removeAttribute("aria-busy");
+    }
   });
 }
 

@@ -12,7 +12,9 @@
 //   · '초기화' 카드(빨강, 따로 떨어진 카드 — 공통 설계 §6-2, 예전 데이터 표 도구줄의 두 버튼) — [대화 기록 모두 지우기](POST
 //     /api/db/clear-logs — 대화 기록·대화 목록과 대화에서 뽑아낸 기억, 직접 적은 기억은 남는다)·[서버 설정 처음으로](POST
 //     /api/db/reset-settings — 대화·기억·API 키는 남는다), 패널 안 창 두 번(dialog.js — 첫 창은 지워지는 것·남는 것·지우기 전 백업, 둘째 창은
-//     되돌릴 수 있는지 — 자동 백업이 켜져 있으면 백업에서 되돌릴 수 있다고, 아니면 되돌릴 수 없다고).
+//     되돌릴 수 있는지 — 자동 백업이 켜져 있으면 백업에서 되돌릴 수 있다고, 아니면 되돌릴 수 없다고). 둘째 창은 줄 맨 앞(dialog.js
+//     followUp). 서버는 자동 백업이 켜져 있는데 지우기 전 백업을 만들지 못하면 하지 않는다(그 약속 — 결과 줄에 서버의 쉬운 사유, 원문은
+//     '▸ 자세히'), 하면 결과 줄에 그 백업 파일 이름("지우기 전 백업: …"). 처음으로 되돌리는 것에는 다른 기기에서 접속 허용도 든다(창이 말한다).
 //     "지우기 전에 자동으로 백업합니다"는 자동 백업이 켜져 있을 때만 그렇게 말하고, 꺼져 있으면 먼저 백업하라고 한다(auto_backup.js가 알린다).
 //   · 고급(data-level="advanced"): '데이터 파일'(위치·열 수 있는지 — GET /api/db/status, 탭을 열 때 다시 읽는다), '개발자 도구 — 데이터 표
 //     직접 편집'(sql/browser.js — 경고 한 줄)
@@ -35,7 +37,8 @@
 // EN: Data tab — a "Backup" card (create a backup file now / restore from a backup; restore is blocked with a reason and a
 //     "Pause the server" button while the server is on or starting, using the shared service_state.serverBusy rule), the
 //     "Automatic backup" and "Export conversation" cards, a separate red "Reset" card (delete all chat history / reset server
-//     settings, double-confirmed, auto-backed-up first when automatic backup is on) and advanced cards for the data file and the
+//     settings, double-confirmed, auto-backed-up first when automatic backup is on — the server refuses if that backup fails,
+//     and the result line names the backup file) and advanced cards for the data file and the
 //     developer table editor. Results stay in each card's status line with raw reasons in a "Details" fold; a restore locks the
 //     resets and table edits. main.js calls init(state) only.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -431,7 +434,9 @@ async function onClearLogs() {
   try {
     const out = await api.post("/api/db/clear-logs");
     if (out && out.ok) {
-      say("sql-reset", t("대화 기록을 모두 지웠습니다"), "log-success");
+      // 자동 백업이 켜져 있으면 지우기 전 백업 파일 이름까지(서버는 그 백업을 만들지 못하면 지우지 않는다 — 마지막 창의 약속)
+      say("sql-reset", out.backup ? t("대화 기록을 모두 지웠습니다 — 지우기 전 백업: {0}", out.backup) : t("대화 기록을 모두 지웠습니다"),
+          "log-success");
       // 지운 행이 표·기억 탭에 남아 있으면 그 번호로 편집·삭제하게 된다(보고서 N2) — 둘 다 다시 읽는다
       await browser.refreshTables();
       window.dispatchEvent(new CustomEvent("oma:db-changed"));
@@ -460,26 +465,31 @@ function clearLogsDialog() {
   };
 }
 
-/** [대화 기록 모두 지우기] 마지막 창 — 되돌릴 수 있는지(자동 백업). */
+/** [대화 기록 모두 지우기] 마지막 창 — 되돌릴 수 있는지(자동 백업). 제목이 무엇을 지우는지 말한다(화면 낭독기는 제목과 이 줄만 읽는다).
+ *  두 번 묻는 창의 둘째 창이라 줄 맨 앞에 선다(followUp — 첫 창이 떠 있는 동안 줄을 선 다른 창이 둘 사이에 끼지 않게). */
 function clearLogsFinalDialog() {
-  return { title: t("정말 지울까요?"), items: [undoLine()], confirm: t("모두 지우기"), danger: true };
+  return { title: t("대화 기록을 정말 모두 지울까요?"), items: [undoLine()], confirm: t("모두 지우기"), danger: true, followUp: true };
 }
 
-/** [서버 설정 처음으로] 첫 창 — 처음으로 돌아가는 것·남는 것, 지우기 전 백업 줄, 새로 읽기라 사라지는 적용하지 않은 설정 변경. */
+/** [서버 설정 처음으로] 첫 창 — 처음으로 돌아가는 것(서버 설정 표 전부 — Core/db/sql.reset_settings: 다른 기기에서 접속 허용도 꺼진다 —
+ *  메인·음성 파일 서버 주소가 이 컴퓨터만으로 돌아간다)·남는 것(설정 표 밖 — 대화 기록·기억·저장해 둔 캐릭터, 따로 저장하는 외부 서비스 API
+ *  키·접속 코드), 지우기 전 백업 줄, 새로 읽기라 사라지는 적용하지 않은 설정 변경. */
 function resetSettingsDialog() {
   return {
     title: t("서버 설정을 처음으로 되돌릴까요?"),
     items: [t("처음으로 돌아가는 것: 고른 대화 모델·목소리 설정·캐릭터 이름과 컨셉을 포함한 서버 설정 전부"),
-            t("남는 것: 대화 기록·기억·외부 서비스 API 키"),
+            t("다른 기기에서 접속 허용도 꺼져 다른 기기에서는 접속할 수 없게 됩니다 — 다시 쓰려면 '기기 연결' 탭에서 허용하세요."),
+            t("남는 것: 대화 기록·기억·저장해 둔 캐릭터·외부 서비스 API 키·접속 코드"),
             backupItem(), dirtyLossNote()],
     confirm: t("계속하기"),
     danger: true,
   };
 }
 
-/** [서버 설정 처음으로] 마지막 창 — 되돌릴 수 있는지(자동 백업). */
+/** [서버 설정 처음으로] 마지막 창 — 되돌릴 수 있는지(자동 백업). 제목이 무엇을 되돌리는지 말한다. 두 번 묻는 창의 둘째 창(followUp). */
 function resetSettingsFinalDialog() {
-  return { title: t("정말 처음으로 되돌릴까요?"), items: [undoLine()], confirm: t("처음으로 되돌리기"), danger: true };
+  return { title: t("서버 설정을 정말 처음으로 되돌릴까요?"), items: [undoLine()], confirm: t("처음으로 되돌리기"), danger: true,
+           followUp: true };
 }
 
 /** [서버 설정 처음으로] — 확인 창 두 번 뒤 POST /api/db/reset-settings(대화·기억은 남는다). 성공하면 페이지를 새로 읽는다(D6). */
@@ -497,7 +507,9 @@ async function onResetSettings() {
   try {
     const out = await api.post("/api/db/reset-settings");
     if (out && out.ok) {
-      const message = t("서버 설정을 처음으로 되돌렸습니다.") + (out.restarted ? " " + t("서버를 다시 시작합니다.") : "");
+      // 자동 백업이 켜져 있으면 되돌리기 전 백업 파일 이름까지(서버는 그 백업을 만들지 못하면 되돌리지 않는다 — 마지막 창의 약속)
+      const message = t("서버 설정을 처음으로 되돌렸습니다.") + (out.restarted ? " " + t("서버를 다시 시작합니다.") : "")
+                      + (out.backup ? " " + t("처음으로 되돌리기 전 백업: {0}", out.backup) : "");
       // 폼을 기본값으로 다시 채운다 — 옛 폼 그대로 적용하면 처음으로 되돌리기 전 설정이 되살아난다(보고서 D6)
       reloadWithNotice(message);
       return;

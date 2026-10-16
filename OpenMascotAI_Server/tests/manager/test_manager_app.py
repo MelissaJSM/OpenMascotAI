@@ -52,9 +52,10 @@ def reset_manager_loggers():
 
 
 class FakeDB:
-    """DatabaseManager 대역 — 라우트가 부르는 메서드만 갖는다."""
+    """DatabaseManager 대역 — 라우트가 부르는 메서드만 갖는다. last_backup은 되돌릴 수 없는 작업 직전 자동 백업 경로(대역은 늘 없음)."""
     saved = 0
     cleared = 0
+    last_backup = None
 
     def connect(self):
         return True
@@ -548,6 +549,7 @@ def test_db_clear_logs_endpoint(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
         body = c.post("/api/db/clear-logs").json()
         assert body["ok"] is True
+        assert body["backup"] is None          # 지우기 전 자동 백업 파일 이름(대역은 백업하지 않는다 — tests/db/test_auto_backup.py)
         assert FakeDB.cleared == 1
 
 
@@ -609,15 +611,16 @@ def test_db_reset_settings_restarts_when_running(tmp_path, monkeypatch):
 
 
 def test_db_reset_settings_endpoint(tmp_path, monkeypatch):
-    """설정 초기화 라우트 — db_service.reset_settings 배선 + 응답 계약(ok/restarted)."""
+    """설정 초기화 라우트 — db_service.reset_settings 배선 + 응답 계약(ok/restarted, 되돌리기 전 자동 백업 이름 backup은 그대로 싣는다)."""
     calls = []
     with make_client(tmp_path, monkeypatch) as c:
         monkeypatch.setattr(
             "Core.manager.db_service.reset_settings",
-            lambda: calls.append(1) or {"ok": True, "error": None})
+            lambda: calls.append(1) or {"ok": True, "error": None, "backup": "lucia-auto-20261016-101500-reset-settings.db"})
         body = c.post("/api/db/reset-settings").json()
         assert body["ok"] is True
         assert body["restarted"] is False   # 메인 서버 미기동 상태
+        assert body["backup"] == "lucia-auto-20261016-101500-reset-settings.db"
         assert calls == [1]
 
 
@@ -946,14 +949,23 @@ def test_browse_endpoint(tmp_path, monkeypatch):
 
 
 def test_browse_oserror_becomes_404(tmp_path, monkeypatch):
-    """끊긴 네트워크 드라이브 등 OSError도 500이 아니라 404로 내려간다."""
+    """끊긴 네트워크 드라이브 등 OSError도 500이 아니라 404로 내려간다 — 본문은 쉬운 사유와 할 일(detail·detail_i18n — 파일 고르기 창이
+    그대로 보인다)이고 원문(OS 오류 글)은 tech에만 있다(예전 "not a directory"가 창에 그대로 보였다)."""
     from Core.manager import browse
 
     with make_client(tmp_path, monkeypatch) as c:
         def boom(path, exts):
             raise OSError(64, "네트워크 이름을 더 이상 사용할 수 없습니다")
         monkeypatch.setattr(browse, "list_dir", boom)
-        assert c.get("/api/browse", params={"dir": r"\\dead\share"}).status_code == 404
+        r = c.get("/api/browse", params={"dir": r"\\dead\share"})
+        assert r.status_code == 404
+        body = r.json()
+        assert body["detail"] == "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요"
+        assert body["detail_i18n"] == [{"tpl": "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요", "args": []}]
+        assert "네트워크 이름" in body["tech"] and body["tech"].startswith("OSError")
+        assert "not a directory" not in r.text
+        r2 = c.get("/api/browse", params={"dir": str(tmp_path / "no" / "such")})      # 진짜 없는 폴더도 같은 쉬운 사유
+        assert r2.status_code == 404 and r2.json()["detail"] == body["detail"] and r2.json()["tech"]
 
 
 def test_models_llm_lists_download_root_folders(tmp_path, monkeypatch):

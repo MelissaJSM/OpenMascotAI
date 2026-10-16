@@ -1,7 +1,9 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # tests/db/test_auto_backup.py
 # Core/db/auto_backup.py — DB 자동 백업(보고서 D19/F4): 관리 패널 기동 때 하루 1회 스냅샷·최근 N개 보관,
-# 되돌릴 수 없는 작업(대화 로그 전체 삭제·서버 설정 초기화) 직전 1회 스냅샷. 메인 서버 WS 경로도 같은 지점을 지난다.
+# 되돌릴 수 없는 작업(대화 로그 전체 삭제·서버 설정 초기화·대화 하나 삭제) 직전 1회 스냅샷. 메인 서버 WS 경로도 같은 지점을 지난다.
+# 자동 백업이 켜져 있는데 그 스냅샷을 만들지 못하면 작업을 하지 않는다(관리 패널 확인 창의 '백업에서 되돌릴 수 있다'는 약속) — 쉬운 거절
+# 문구와 원문 tech, 성공하면 응답에 백업 파일 이름.
 # DB_PATH는 tests/conftest.py가 tmp로 격리한다 — 백업 폴더(data/backups)와 ui_prefs.json도 tmp에 생긴다.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
@@ -124,19 +126,30 @@ def test_main_server_ws_delete_all_path_snapshots_too(db_with_log):
 
 
 def test_manager_clear_logs_and_reset_settings_snapshot_first(db_with_log):
+    """관리 패널 [대화 기록 모두 지우기]·[서버 설정 처음으로]도 지우기 전 1회 — 성공 응답의 backup은 그 파일 이름(웹 결과 줄 "지우기 전
+    백업: …"), 그 파일이 백업 폴더에 있다."""
     from Core.manager import db_service
-    assert db_service.clear_logs()["ok"] is True
-    assert db_service.reset_settings()["ok"] is True
+    cleared = db_service.clear_logs()
+    assert cleared["ok"] is True and cleared["backup"].endswith("-clear-logs.db")
+    reset = db_service.reset_settings()
+    assert reset["ok"] is True and reset["backup"].endswith("-reset-settings.db")
     names = _backups()
-    assert any(n.endswith("-clear-logs.db") for n in names)
-    assert any(n.endswith("-reset-settings.db") for n in names)
+    assert cleared["backup"] in names and reset["backup"] in names
+    assert _count_logs(os.path.join(auto_backup.backups_dir(), cleared["backup"])) == 1     # 지우기 전 대화가 든 파일
 
 
-def test_snapshot_failure_only_warns_and_deletion_proceeds(db_with_log, monkeypatch, caplog):
-    """스냅샷이 실패해도 삭제를 막지 않는다 — 경고만 남긴다."""
-    def boom(self, dest_path):
-        raise OSError("disk full")
-    monkeypatch.setattr(DatabaseManager, "snapshot_to", boom)
+def test_with_auto_backup_off_nothing_is_backed_up_and_the_answer_says_so(db_with_log):
+    """자동 백업이 꺼져 있으면 예전 그대로 백업 없이 지운다 — 응답의 backup은 None(웹은 백업 줄을 붙이지 않는다)."""
+    from Core.manager import db_service
+    ui_prefs.set_auto_backup(enabled=False)
+    cleared = db_service.clear_logs()
+    assert cleared["ok"] is True and cleared["backup"] is None
+    assert db_service.reset_settings()["backup"] is None
+    assert _count_logs(server_config.DB_PATH) == 0 and _backups() == []
+
+
+def _capture_backup_log():
+    """system.db.backup 로거의 (레벨, 글) 목록과 떼어 낼 처리기."""
     seen = []
 
     class _H(logging.Handler):
@@ -144,13 +157,84 @@ def test_snapshot_failure_only_warns_and_deletion_proceeds(db_with_log, monkeypa
 
     h = _H()
     logging.getLogger("system.db.backup").addHandler(h)
+    return seen, h
+
+
+@pytest.mark.parametrize("how", ["raises", "returns_false"])
+def test_snapshot_failure_with_auto_backup_on_refuses_and_deletes_nothing(db_with_log, monkeypatch, how):
+    """자동 백업이 켜져 있는데(기본) 지우기 전 스냅샷을 만들지 못하면 지우지 않는다 — 관리 패널 확인 창이 "자동 백업이 켜져 있어 그 전
+    데이터가 백업으로 남습니다"라고 약속한다. DatabaseManager는 BackupFailed를 올리고(원문은 경고 로그), 임시 파일도 남기지 않는다.
+    snapshot_to가 False로만 알리는 실패(스냅샷 도중·연결)도 같다 — 그 사유가 원문이 된다."""
+    import Core.db.sql as sql_module
+    if how == "raises":
+        def broken(self, dest_path):
+            raise OSError("disk full")
+    else:
+        def broken(self, dest_path):
+            sql_module._LAST_SNAPSHOT_ERROR = "DatabaseError: database disk image is malformed"
+            return False
+    monkeypatch.setattr(DatabaseManager, "snapshot_to", broken)
+    seen, h = _capture_backup_log()
     try:
-        assert DatabaseManager().delete_all_logs() is True
+        with pytest.raises(auto_backup.BackupFailed) as caught:
+            DatabaseManager().delete_all_logs()
     finally:
         logging.getLogger("system.db.backup").removeHandler(h)
-    assert _count_logs(server_config.DB_PATH) == 0
-    assert any(level == logging.WARNING for level, _ in seen)
-    assert not [n for n in _backups() if not n.endswith(".tmp")]
+    raw = "OSError: disk full" if how == "raises" else "OSError: DatabaseError: database disk image is malformed"
+    assert str(caught.value) == raw
+    assert _count_logs(server_config.DB_PATH) == 1                     # 아무것도 지우지 않았다
+    assert _backups() == []                                            # 임시 파일(.tmp)도 남기지 않는다
+    assert any(level == logging.WARNING and "작업을 하지 않습니다" in msg for level, msg in seen)
+
+
+def test_backup_refusal_is_a_plain_line_with_the_raw_reason_in_tech(db_with_log, monkeypatch):
+    """서비스는 BackupFailed를 쉬운 거절로 바꾼다 — 데이터 탭 두 버튼(db_service)·대화 하나 삭제(session_service — 기억 탭·캐릭터 앱)·
+    클라 로그창 [전체 삭제](WS log_delete_all — ok false). 다음 할 일이 있는 한 문장, 원문은 tech, 데이터는 그대로."""
+    from Core.manager import db_service
+    from Core.memory import session_service
+    from Core.server.handlers.logs import handle_log_delete_all
+
+    def settings_rows():
+        conn = sqlite3.connect(server_config.DB_PATH)
+        try:
+            return conn.execute("SELECT * FROM serverSettings").fetchall()
+        finally:
+            conn.close()
+
+    conn = sqlite3.connect(server_config.DB_PATH)
+    try:
+        conn.execute("UPDATE serverSettings SET character_name = 'Lucia', main_server_host = '0.0.0.0' WHERE id = 1")
+        conn.commit()
+    finally:
+        conn.close()
+    before_settings = settings_rows()
+
+    def boom(self, dest_path):
+        raise OSError("disk full")
+    monkeypatch.setattr(DatabaseManager, "snapshot_to", boom)
+
+    cleared = db_service.clear_logs()
+    assert cleared["ok"] is False and cleared["code"] == "backup_failed"
+    assert cleared["error"] == "지우기 전 백업을 만들지 못해 대화 기록을 지우지 않았습니다 — 저장 공간을 확인한 뒤 다시 해 보세요"
+    assert cleared["tech"] == "OSError: disk full" and "backup" not in cleared
+    reset = db_service.reset_settings()
+    assert reset["ok"] is False and reset["code"] == "backup_failed"
+    assert reset["error"] == "처음으로 되돌리기 전 백업을 만들지 못해 서버 설정을 그대로 두었습니다 — 저장 공간을 확인한 뒤 다시 해 보세요"
+    assert reset["tech"] == "OSError: disk full"
+    assert settings_rows() == before_settings                          # 설정은 그대로(다른 기기 접속 허용 포함)
+    gone = session_service.delete_session(1)
+    assert gone["ok"] is False and gone["code"] == "backup_failed" and gone["tech"] == "OSError: disk full"
+    assert gone["error"] == "지우기 전 백업을 만들지 못해 대화를 지우지 않았습니다 — 저장 공간을 확인한 뒤 다시 해 보세요"
+    assert DatabaseManager().session_exists(1)
+
+    class _WS:
+        def __init__(self): self.sent = []
+        async def send_json(self, obj): self.sent.append(obj)
+
+    ws = _WS()
+    asyncio.run(handle_log_delete_all(ws, {"request_id": "r2"}))
+    assert ws.sent == [{"op": "log_delete_all_result", "request_id": "r2", "ok": False}]
+    assert _count_logs(server_config.DB_PATH) == 1 and _backups() == []
 
 
 def test_restore_keeps_its_own_pre_restore_backup_without_an_extra_auto_snapshot(db_with_log):

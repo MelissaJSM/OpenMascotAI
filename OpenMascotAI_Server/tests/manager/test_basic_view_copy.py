@@ -158,6 +158,17 @@ BASIC_VIEW_ONLY: dict = {
         "설정을 다시 읽지 못해 앞서 읽은 값으로 동작하고 있습니다",
         "저장된 설정을 읽지 못해 기본값으로 동작하고 있습니다", "서버 설정을 처음으로 되돌리지 못했습니다 — 잠시 뒤 다시 시도하세요",
         "대화 기록을 지우지 못했습니다 — 잠시 뒤 다시 시도하세요", "서버를 다시 시작하면 반영됩니다",
+        # 지우기 전 자동 백업을 만들지 못해 하지 않은 것('초기화' 카드 결과 줄 — 계획 6 Task 5·6·7 검토 수정)
+        "지우기 전 백업을 만들지 못해 대화 기록을 지우지 않았습니다 — 저장 공간을 확인한 뒤 다시 해 보세요",
+        "처음으로 되돌리기 전 백업을 만들지 못해 서버 설정을 그대로 두었습니다 — 저장 공간을 확인한 뒤 다시 해 보세요",
+    },
+    # 대화 하나 삭제를 지우기 전 자동 백업을 만들지 못해 하지 않은 것(기억 탭 '대화 목록' 결과 줄 — 나머지 세션 문구는 '▸ 자세히')
+    "Core/memory/session_service.py": {
+        "지우기 전 백업을 만들지 못해 대화를 지우지 않았습니다 — 저장 공간을 확인한 뒤 다시 해 보세요",
+    },
+    # 파일 고르기 창의 열 수 없는 폴더(GET /api/browse 404 본문 — 창에 그대로 보인다, 원문은 tech)
+    "Core/manager/routes/system.py": {
+        "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요",
     },
 }
 
@@ -530,11 +541,17 @@ OTHER_WINDOW_FILES = ("modal.js", "filepicker.js", "tabs/monitoring/diag_bundle.
 
 def test_other_panel_windows_have_no_dev_terms():
     """진단 묶음 미리보기·파일 고르기 창(스펙 2026-10-13 control-panel-ui §5-1·§9-1)의 고정 문구에 금지어가 없다 — 한국어·영어(예전 미리보기의
-    '접속 토큰' → 용어 사전의 '접속 코드')."""
+    '접속 토큰' → 용어 사전의 '접속 코드'). 확인·입력 창 게이트와 같이 '관리 서버'(영어 'management server' — 용어 사전은 '관리 패널'·'서버'만,
+    금지어 규칙에는 없다)도 잡는다(계획 6 Task 7 검토 수정)."""
     problems = []
     for rel in OTHER_WINDOW_FILES:
         scan = SCAN.scan_js(f"OpenMascotAI_Server/Ui/web/js/{rel}", (WEB_JS / rel).read_text(encoding="utf-8"))
         keys = sorted({key.ko for key in scan.keys})
         assert keys, f"{rel}: 고정 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
         problems += [p for k in keys for p in _check(f"web/{rel}", k)]
+        problems += [f"web/{rel}: '관리 서버' — 용어 사전은 '관리 패널'·'서버'만: {k!r}" for k in keys
+                     if "관리 서버" in k or "management server" in EN.get(k, "").lower()]
     assert not problems, "\n".join(problems)
+    # 파일 고르기 창의 열 수 없는 폴더 한 줄(서버 404 본문과 같은 문장 — 기본 화면에 그대로 보인다)도 이 검사에 든다
+    fp = SCAN.scan_js("OpenMascotAI_Server/Ui/web/js/filepicker.js", (WEB_JS / "filepicker.js").read_text(encoding="utf-8"))
+    assert "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요" in {key.ko for key in fp.keys}

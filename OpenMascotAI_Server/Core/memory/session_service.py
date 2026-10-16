@@ -2,7 +2,8 @@
 # Core/memory/session_service.py
 # 대화 세션 서비스(스펙 2026-10-08 chat-sessions §4-3·§4-5) — 제목 규칙(자동 제목 24자·손 제목 1~40자)과 목록·새로·전환·이름·
 # 삭제. 메인 서버 WS 핸들러(server/handlers/sessions·conversation)와 관리 라우트(manager/routes/sessions·memory)가 같은 함수를
-# 부른다. 전부 동기 함수(asyncio.to_thread로 부른다). memory/service와 같은 관례: 실패는 {ok: False, error[, error_i18n]},
+# 부른다. 전부 동기 함수(asyncio.to_thread로 부른다). memory/service와 같은 관례: 실패는 {ok: False, error[, error_i18n]}(삭제 전 자동
+# 백업을 만들지 못해 지우지 않은 것은 code "backup_failed"와 원문 tech도),
 # 예외를 내지 않는다, DatabaseManager는 함수 안에서 임포트한다(DB 없는 환경에서도 앱이 뜨게). 메인 서버는 턴마다 DB를 다시
 # 읽으므로 어느 쪽에서 불러도 다음 턴부터 반영된다.
 # EN: Conversation-session service shared by the WS handlers and the manager routes — title rules (auto title from the
@@ -12,7 +13,7 @@
 import logging
 import re
 
-from Core.runtime.ui_text import UiText, ui_str, ui_text
+from Core.runtime.ui_text import UiText, tech_value, ui_str, ui_text
 
 logger = logging.getLogger("system.manager.sessions")
 
@@ -141,7 +142,9 @@ def rename_session(session_id, title) -> dict:
 
 
 def delete_session(session_id) -> dict:
-    """세션 삭제(그 세션 로그와 거기서 추출된 기억) — {ok, error, current_session_id, deleted_logs, deleted_facts}."""
+    """세션 삭제(그 세션 로그와 거기서 추출된 기억) — {ok, error, current_session_id, deleted_logs, deleted_facts}. 자동 백업이 켜져 있는데
+    지우기 전 백업을 만들지 못했으면(Core/db/auto_backup.BackupFailed) 지우지 않고 쉬운 사유와 code "backup_failed"(원문은 tech·로그)."""
+    from Core.db.auto_backup import BackupFailed
     empty = {"current_session_id": None, "deleted_logs": 0, "deleted_facts": 0}
     sid = _as_id(session_id)
     if sid is None:
@@ -150,7 +153,11 @@ def delete_session(session_id) -> dict:
         db = _open()
         if db is None:
             return _fail(ui_str("DB 파일을 열 수 없습니다"), **empty)
-        out = db.delete_session(sid)
+        try:
+            out = db.delete_session(sid)
+        except BackupFailed as e:
+            return _fail(ui_str("지우기 전 백업을 만들지 못해 대화를 지우지 않았습니다 — 저장 공간을 확인한 뒤 다시 해 보세요"), **empty,
+                         code="backup_failed", **tech_value(e.cause))
         if out is None:
             return _fail(ui_str("대화를 지우지 못했습니다"), **empty)
         if not out["ok"]:

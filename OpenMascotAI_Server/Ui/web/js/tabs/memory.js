@@ -13,7 +13,9 @@
 //     창(dialog.js — 창 글은 이 파일의 …Dialog 함수). 창이 열린 동안에도 배경 다시 읽기(탭 열기·데이터 탭의 대화 기록 지우기)가 목록을 바꿀 수
 //     있어, 답을 받은 뒤 그 대화·기억이 아직 목록에 있는지 다시 보고 없으면 그 카드 결과 줄에 알리고 그만둔다
 //   · 결과는 그 카드 안 결과 줄(role="status")에 쉬운 한 줄로, 서버 사유·원문('DB 파일을 열 수 없습니다'·예외 글 등)은 '▸ 자세히'에. 같은
-//     줄을 System 로그·'처리 기록'(둘 다 고급)에도 남긴다. 사이드바 알림은 쓰지 않는다(같은 결과를 두 곳에서 두 번 읽지 않게)
+//     줄을 System 로그·'처리 기록'(둘 다 고급)에도 남긴다. 사이드바 알림은 쓰지 않는다(같은 결과를 두 곳에서 두 번 읽지 않게). 대화 [삭제]를
+//     서버가 지우기 전 자동 백업을 만들지 못해 하지 않았으면(code "backup_failed") 서버의 쉬운 사유(할 일 — 저장 공간)가 그 한 줄이다.
+//     [직접 적은 기억 모두 지우기]의 둘째 창은 줄 맨 앞에 선다(dialog.js followUp)
 //   · 렌더는 전부 textContent — 서버/DB 문자열을 HTML로 해석하지 않는다(XSS 차단, sql/browser.js 관례). 기억 내용·대화 제목은 사용자
 //     데이터(data-user-text — 기본 화면 글 검사에서 뺀다)
 //   · 누른 버튼의 요청은 busy 플래그로 한 번에 하나, 누른 버튼은 바쁨 표시(js/busy.js — disabled가 아니라 포커스가 남는다). 배경 다시
@@ -630,6 +632,11 @@ function onDeleteSession(s, button) {
     moveBusy("mem-session-grid", s.id, "delete");    // 표를 다시 그렸으면 바쁨은 지금 그 행의 [삭제]에
     try {
       const out = await api.del(`/api/sessions/${s.id}`);
+      if (!out.ok && out.code === "backup_failed") {
+        // 자동 백업이 켜져 있는데 지우기 전 백업을 만들지 못해 서버가 지우지 않았다 — 서버의 쉬운 사유와 할 일(저장 공간), 원문은 '▸ 자세히'
+        say("session", tMsg(out, "error"), "log-error", [tMsg(out, "tech")]);
+        return;
+      }
       if (!out.ok) {
         say("session", t("대화를 지우지 못했습니다 — 잠시 뒤 다시 해 보세요"), "log-error", why(out));
         return;
@@ -908,12 +915,14 @@ function clearUserDialog(n) {
   };
 }
 
-/** [직접 적은 기억 모두 지우기] 마지막 창 — 되돌릴 수 없다는 것만. */
+/** [직접 적은 기억 모두 지우기] 마지막 창 — 되돌릴 수 없다는 것만. 두 번 묻는 창의 둘째 창이라 줄 맨 앞에 선다(dialog.js followUp — 첫 창이
+ *  떠 있는 동안 줄을 선 다른 창이 둘 사이에 끼지 않게). */
 function clearUserFinalDialog() {
   return {
     title: t("정말 지울까요?"),
     items: [t("직접 적거나 고친 기억을 모두 지웁니다 — 되돌릴 수 없습니다.")],
     confirm: t("모두 지우기"),
     danger: true,
+    followUp: true,
   };
 }
