@@ -18,6 +18,11 @@
 // 창 안에서만 돈다(위치 칸·[위로]·드라이브·목록 항목·[선택]·[취소]). 창 글을 눌러도 포커스는 창 틀에 남는다. 닫으면 연 버튼으로 — 사라졌거나
 // 숨었으면 카드 제목·탭 제목·사이드바 버튼 순(body로 떨어지지 않는다). 포커스를 돌려준 다음에 고른 경로를 넘긴다. 위에 확인·입력 창(dialog.js)이
 // 떠 있는 동안과 이미 처리된 키(defaultPrevented)는 Esc·Tab을 받지 않는다.
+// 창에 온 것이 아닌 누름은 받지 않는다(6단계 최종 검토 — 확인 창과 같은 규칙): [찾기]를 두 번 누르면 둘째 누름(click.detail 2)과 dblclick이 막 뜬
+// 창의 그 자리 목록 항목에 떨어져 읽기도 전에 파일을 골라 닫거나 폴더로 들어갔다 — 두 번 누르기와 파일 한 번 누르기는 창이 열린 뒤 창 안에서
+// 새로 누른 것만 받는다(panel_window.js freshPress — 창 안에서 파일을 두 번 눌러 고르기는 그대로). [찾기]에서 누르고 있던 Enter의 반복은 목록
+// 항목을 누르지 않는다(첫 파일을 골라 닫거나 첫 폴더로 들어갔다). [선택]·[취소]는 둘째 누름을 받지 않는다. 바깥(어두운 바탕)은 다른 두 창처럼
+// 바탕에서 눌렀다 바탕에서 뗀 것만 취소이고(창 글에서 시작한 끌기·둘째 누름은 아니다 — cancelOnBackdrop), 바탕을 눌러도 포커스는 창에 남는다.
 // 호출처: tabs/ttsfilter/ref_audio.js(참조 음성 찾아보기). 모달은 index.html의 #modal-root에 그린다.
 // EN: Modal file/folder picker backed by the server's /api/browse (replaces QFileDialog) —
 //     pickFile()/pickDir() resolve to a full path or null. Entries are inserted via textContent only and are
@@ -26,12 +31,16 @@
 //     error stays in the response's tech); the current list, location and focus are kept. A titled role="dialog" with
 //     aria-modal: focus moves in on open, the rest of the page is inert and Tab stays inside, and on close focus goes back
 //     to the opener or a sensible fallback (never the body) before the result resolves — the helpers shared with dialog.js
-//     (panel_window.js). Keys meant for a confirm dialog on top, or already handled, are ignored. Used by
-//     tabs/ttsfilter/ref_audio.js; renders into #modal-root.
+//     (panel_window.js). Keys meant for a confirm dialog on top, or already handled, are ignored. Input not meant for it is
+//     ignored too: double-clicks and single file clicks count only after a fresh press inside the window (the second click of
+//     a double-click on [Browse] used to pick the file under the pointer), held-Enter repeats press no list item, [Select] and
+//     [Cancel] ignore the second click, and the backdrop cancels only on a press and release both on it, like the other
+//     windows. Used by tabs/ttsfilter/ref_audio.js; renders into #modal-root.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "./api.js";
 import { t, tErr } from "./i18n.js";
-import { announce, dialogIsOpen, focusBack, lockBackground, rememberOpener, tabStops, trapTab, unlockBackground } from "./panel_window.js";
+import { announce, cancelOnBackdrop, dialogIsOpen, focusBack, freshPress, lockBackground, rememberOpener, tabStops, trapTab,
+  unlockBackground } from "./panel_window.js";
 
 // 폴더를 열 수 없을 때의 한 줄(서버 404 본문과 같은 문장 — 서버 쉬운 사유가 없는 실패에 쓴다)
 const OPEN_FAILED = "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요"; // loc-key
@@ -71,6 +80,7 @@ function openPicker({ mode, exts = [], start = "" }) {
     const $ = (id) => root.querySelector(id);
     const box = $(".modal");
     box.tabIndex = -1;         // 창 글을 누르면 포커스가 창 틀로 — body로 떨어지지 않는다(틀은 Tab 순서 밖)
+    const fresh = freshPress(box);   // 창 안에서 새로 누른 것인가 — [찾기]를 두 번 누른 둘째 누름(detail 2·dblclick)은 목록 항목에 닿지 않게
     $("#fp-title").textContent = mode === "dir" ? t("폴더 고르기") : t("파일 고르기");
     let cur = "", parent = "", selected = null, closed = false;
     let quiet = [];            // 이 창이 잠근 바탕(lockBackground) — 닫을 때 그것만 푼다
@@ -99,10 +109,14 @@ function openPicker({ mode, exts = [], start = "" }) {
       focusBack(at);
       resolve(v);
     };
-    $("#fp-cancel").onclick = () => done(null);
-    $("#fp-ok").onclick = () => done(mode === "dir" ? (cur || null) : selected);
-    $("#fp-up").onclick = () => { if (parent) load(parent); };
+    // [선택]·[취소]는 두 번 누르기의 둘째 누름(click.detail 2 이상)을 받지 않는다 — 키보드로 누른 것(detail 0)은 그대로. [위로]는 창 안에서 새로
+    // 누른 두 번 누르기면 두 번 올라간다(창을 연 [찾기]의 둘째 누름만 막는다)
+    $("#fp-cancel").onclick = (e) => { if (e.detail > 1) return; done(null); };
+    $("#fp-ok").onclick = (e) => { if (e.detail > 1) return; done(mode === "dir" ? (cur || null) : selected); };
+    $("#fp-up").onclick = (e) => { if (fresh(e) && parent) load(parent); };
     $("#fp-roots").onchange = (e) => load(e.target.value);
+    // 바깥(어두운 바탕)을 눌렀다가 바탕에서 뗀 것만 취소 — 창 글에서 시작한 끌기·둘째 누름은 아니다(확인 창·미리보기 창과 같은 규칙)
+    cancelOnBackdrop($(".modal-backdrop"), () => done(null));
 
     /**
      * dir을 /api/browse로 읽어 목록을 다시 그린다. dir이 빈 문자열이면 루트(드라이브) 목록과 사용자 폴더(home)만 받아
@@ -160,21 +174,27 @@ function openPicker({ mode, exts = [], start = "" }) {
       else if (!root.contains(document.activeElement)) $("#fp-path").focus();
     }
 
-    /** 폴더 행 <li> — 더블클릭·Enter·Space로 그 폴더에 들어간다. name은 서버 문자열이라 textContent로만 넣는다. */
+    /** 폴더 행 <li> — 더블클릭·Enter·Space로 그 폴더에 들어간다. name은 서버 문자열이라 textContent로만 넣는다. 더블클릭은 창 안에서 새로
+     *  누른 것만(fresh — [찾기]를 두 번 누른 둘째 누름이 그 자리 폴더로 들어가지 않게), 누르고 있던 키의 반복(e.repeat)은 받지 않는다. */
     function makeDirItem(name, sep) {
       const li = document.createElement("li");
       li.className = "fp-dir";
       li.textContent = `📁 ${name}`;
       li.title = name;
       li.tabIndex = 0;
-      li.addEventListener("dblclick", () => load(join(cur, name, sep)));
+      li.addEventListener("dblclick", (e) => { if (fresh(e)) load(join(cur, name, sep)); });
       li.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); load(join(cur, name, sep)); }
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          if (!e.repeat) load(join(cur, name, sep));
+        }
       });
       return li;
     }
 
-    /** 파일 행 <li> — 클릭·Space로 선택(선택 버튼 활성), 더블클릭·Enter면 그 자리에서 확정한다. 파일 모드에서만 만든다. */
+    /** 파일 행 <li> — 클릭·Space로 선택(선택 버튼 활성), 더블클릭·Enter면 그 자리에서 확정한다. 파일 모드에서만 만든다. 클릭·더블클릭은 창
+     *  안에서 새로 누른 것만(fresh — [찾기]를 두 번 누른 둘째 누름이 그 자리 파일을 골라 닫지 않게), 누르고 있던 키의 반복(e.repeat — [찾기]를
+     *  연 Enter를 누른 채면 첫 파일을 골라 닫았다)은 받지 않는다. */
     function makeFileItem(name, sep) {
       const li = document.createElement("li");
       li.className = "fp-file";
@@ -188,11 +208,14 @@ function openPicker({ mode, exts = [], start = "" }) {
         selected = join(cur, name, sep);
         $("#fp-ok").disabled = false;
       };
-      li.addEventListener("click", pick);
-      li.addEventListener("dblclick", () => done(join(cur, name, sep)));
+      li.addEventListener("click", (e) => { if (fresh(e)) pick(); });
+      li.addEventListener("dblclick", (e) => { if (fresh(e)) done(join(cur, name, sep)); });
       li.addEventListener("keydown", (e) => {
-        if (e.key === " ") { e.preventDefault(); pick(); }
-        else if (e.key === "Enter") { e.preventDefault(); done(join(cur, name, sep)); }
+        if (e.key !== " " && e.key !== "Enter") return;
+        e.preventDefault();
+        if (e.repeat) return;
+        if (e.key === " ") pick();
+        else if (e.key === "Enter") done(join(cur, name, sep));
       });
       return li;
     }

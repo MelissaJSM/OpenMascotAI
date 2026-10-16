@@ -24,7 +24,8 @@
 //   · 닫으면 포커스를 연 요소로 돌려준다. 그 요소가 사라졌거나(표를 다시 그림) 꺼졌거나 숨었으면 같은 표의 같은 행·같은 동작
 //     (row_focus.js) → spec.fallback → 연 요소가 있던 카드의 제목 → 그 탭의 첫 제목 → 지금 탭의 사이드바 버튼 순 — body로 떨어지지
 //     않는다. 포커스를 돌려준 다음에 답을 넘긴다(그 뒤 부르는 쪽이 옮기는 포커스가 이긴다). 바탕 잠그기·Tab 가두기·연 자리 기억과
-//     돌려주기는 panel_window.js의 공용 도우미다(진단 묶음 미리보기·파일 고르기 창도 같은 것을 쓴다 — 이 창은 Tab 자리만 따로 고른다).
+//     돌려주기·바깥 누르기(cancelOnBackdrop)는 panel_window.js의 공용 도우미다(진단 묶음 미리보기·파일 고르기 창도 같은 것을 쓴다 — 이 창은
+//     Tab 자리만 따로 고른다).
 //   · 한 번에 하나 — 창이 떠 있는 동안 온 요청은 줄을 서서 앞 창이 닫힌 뒤 열린다(브라우저 기본 창처럼 차례로 묻는다). 두 번 묻는 창의
 //     둘째 창은 spec.followUp으로 줄 맨 앞에 선다 — 첫 창이 떠 있는 동안 줄을 선 다른 창(저장이 끝나 묻는 다시 시작 등)이 첫 창과 둘째 창
 //     사이에 끼지 않게. 그래서 창이 닫히면 다음 창은 한 박자 뒤(setTimeout 0)에 연다 — 답을 받은 쪽이 곧바로(그 사이 기다리는 요청 없이)
@@ -45,10 +46,10 @@
 //     second click of a double-click are ignored. Focus goes back to the opener or a sensible fallback (never the body)
 //     before the answer resolves. One dialog at a time (queued); the second step of a two-step confirm (spec.followUp) goes
 //     to the front of the queue, so a dialog queued meanwhile never lands between the two steps. Text is inserted with
-//     textContent only. The page lock, the Tab trap and the focus return are the shared helpers in panel_window.js (also used
-//     by the diagnostics preview and the file picker).
+//     textContent only. The page lock, the Tab trap, the focus return and the backdrop rule are the shared helpers in
+//     panel_window.js (also used by the diagnostics preview and the file picker).
 // ──────────────────────────────────────────────────────────────────────────────
-import { focusBack, lockBackground, rememberOpener, trapTab, unlockBackground } from "./panel_window.js";
+import { cancelOnBackdrop, focusBack, lockBackground, rememberOpener, trapTab, unlockBackground } from "./panel_window.js";
 import { t } from "./i18n.js";
 
 const waiting = [];              // 열릴 차례를 기다리는 창 {spec, prompt, resolve, reject} — 앞에서부터 연다(followUp은 맨 앞에 선다)
@@ -174,8 +175,6 @@ function show(spec, prompt) {
     const quiet = lockBackground([root]);
 
     let done = false;
-    let downOnBackdrop = false;
-    let upOnBackdrop = false;
     let enterDown = false;       // 창이 열린 뒤 Enter를 새로 눌렀는가 — 그 전에 누른 Enter의 keypress는 창 버튼을 누르지 않는다(onPress)
     /** 답을 낸다 — 한 번만. 키·포커스 처리기를 떼고, 바탕을 풀고, 창을 비우고, 포커스를 돌려준 뒤 resolve. */
     const finish = (yes) => {
@@ -233,15 +232,8 @@ function show(spec, prompt) {
     cancel.addEventListener("click", (e) => { if (e.detail > 1) return; finish(false); });
     ok.addEventListener("click", (e) => { if (e.detail > 1) return; finish(true); });
     // 바깥(어두운 바탕)을 눌렀다가 바탕에서 뗀 것만 취소 — 창 안에서 시작한 끌기(입력 칸 글 고르기)가 바탕에서 끝나거나, 바탕에서 누른 채 창
-    // 안에서 떼도 닫지 않는다. 바탕을 눌러도 포커스는 창에 남는다(mousedown의 기본 동작 — 포커스를 body로 옮기기 — 를 막는다)
-    backdrop.addEventListener("pointerdown", (e) => { downOnBackdrop = e.target === backdrop; });
-    backdrop.addEventListener("pointerup", (e) => { upOnBackdrop = e.target === backdrop; });
-    backdrop.addEventListener("mousedown", (e) => { if (e.target === backdrop) e.preventDefault(); });
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop && downOnBackdrop && upOnBackdrop && e.detail <= 1) finish(false);
-      downOnBackdrop = false;
-      upOnBackdrop = false;
-    });
+    // 안에서 떼도, 두 번 누르기의 둘째 누름이어도 닫지 않는다. 바탕을 눌러도 포커스는 창에 남는다(공용 도우미 — 미리보기·파일 고르기 창과 같은 규칙)
+    cancelOnBackdrop(backdrop, () => finish(false));
 
     if (prompt) {
       input.focus();

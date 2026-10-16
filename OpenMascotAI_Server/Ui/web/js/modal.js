@@ -8,6 +8,10 @@
 // #dialog-root)이 떠 있는 동안은 키를 받지 않는다 — 그 창의 Esc가 이 창까지 닫지 않고 Tab은 그 창 안에서 돈다(이미 처리된 키
 // defaultPrevented도 건너뛴다). 버튼의 onClick은 (close, 그 버튼, say)를 받는다 — say(글)은 창 안 알림 줄(role="status")에 한 줄: 창이 떠 있는
 // 동안 사이드바 알림은 inert라 화면 낭독기가 읽지 못한다.
+// 창에 온 것이 아닌 누름은 받지 않는다(6단계 최종 검토 — 확인 창과 같은 규칙): 바깥 누르기는 바탕에서 눌렀다 바탕에서 뗀 것만(창 글에서 시작한
+// 끌기가 바탕에서 끝나도 닫지 않는다 — panel_window.js cancelOnBackdrop), 마우스 두 번 누르기의 둘째 누름(click.detail 2 이상)은 [✕]·하는 일
+// 버튼·바탕에서 받지 않고(창을 연 [진단 묶음 저장]을 두 번 누르면 둘째 누름이 막 뜬 창의 바탕에 떨어져 창이 번쩍 닫혔다), 누르고 있던 Enter의
+// 반복은 버튼을 누르지 않는다(창을 연 Enter를 누른 채면 첫 버튼 [저장]이 눌려 미리보기를 읽기도 전에 저장했다). 바탕을 눌러도 포커스는 창에 남는다.
 // 본문은 부르는 쪽이 만든 Element다(서버 문자열은 textContent로 넣어 온다) — 여기서 innerHTML에 섞는 것은 고정 틀과 번역된
 // 닫기 라벨뿐이다. 한 번에 하나만 연다(파일 선택기 filepicker.js도 같은 #modal-root를 쓰지만 둘이 겹쳐 뜨지 않는다).
 // 부르는 곳: tabs/monitoring/diag_bundle.js(진단 묶음 미리보기). 확인·입력(예전 브라우저 기본 창)은 이 모듈이 아니라 dialog.js의 패널 안 창이다.
@@ -18,13 +22,17 @@
 //     shared with dialog.js (panel_window.js — the follow-up left by plan 6, done in its finishing step). While a confirm/input
 //     dialog (dialog.js) is open on top, this window ignores keys (its Esc never closes this one; already handled keys are
 //     skipped too). onClick gets (close, button, say) — say(text) writes the in-window status line, since the sidebar notice
-//     is inert (not read aloud) while the window is open. Server text arrives as Elements built with textContent; only the
-//     fixed frame and the translated close label go through innerHTML. One window at a time (the file picker, filepicker.js,
-//     shares #modal-root but never opens on top of it). Used by tabs/monitoring/diag_bundle.js (diagnostic bundle preview).
+//     is inert (not read aloud) while the window is open. Like the confirm dialog it ignores input not meant for it: the
+//     backdrop closes only on a press and release both on it, the second click of a double-click is ignored on [✕], the
+//     action buttons and the backdrop, and a held Enter's repeats press nothing. Server text arrives as Elements built
+//     with textContent; only the fixed frame and the translated close label go through innerHTML. One window at a time
+//     (the file picker, filepicker.js, shares #modal-root but never opens on top of it). Used by
+//     tabs/monitoring/diag_bundle.js (diagnostic bundle preview).
 //     Confirmations and text input (the former browser dialogs) are not this module but dialog.js's in-panel dialog.
 // ──────────────────────────────────────────────────────────────────────────────
 import { t } from "./i18n.js";
-import { announce, dialogIsOpen, focusBack, lockBackground, rememberOpener, tabStops, trapTab, unlockBackground } from "./panel_window.js";
+import { announce, cancelOnBackdrop, dialogIsOpen, focusBack, lockBackground, rememberOpener, tabStops, trapTab, unlockBackground }
+  from "./panel_window.js";
 
 /**
  * 모달을 연다. title은 번역된 제목, body는 Element, actions는 [{label, cls?, onClick?(close, button, say)}](onClick이 없으면 닫기 — say(글)은
@@ -55,11 +63,14 @@ export function openModal({ title, body, actions = [], onClose = null, fallback 
   /** 창 안 알림 줄에 한 줄(빈 글이면 거둔다) — 닫힌 뒤에는 아무것도 하지 않는다. */
   const say = (text) => { if (!closed) announce(msg, text, () => !closed); };
 
-  /** 모달이 열린 동안 Esc → 닫기(보고서 U14), Tab·Shift+Tab은 창 안에서. 위에 뜬 확인 창이 받는 키와 이미 처리된 키(defaultPrevented)는
-   *  건드리지 않는다. 닫힐 때 떼어 낸다. */
+  /** 모달이 열린 동안 Esc → 닫기(보고서 U14), Tab·Shift+Tab은 창 안에서, 누르고 있던 Enter의 반복은 막는다(버튼을 누르지 않는다 — Space의
+   *  반복은 굴려 읽는 글 칸을 계속 굴리게 둔다: 버튼은 Space를 뗄 때 한 번만 눌린다). 위에 뜬 확인 창이 받는 키와 이미 처리된
+   *  키(defaultPrevented)는 건드리지 않는다. 닫힐 때 떼어 낸다. */
   const onKey = (e) => {
     if (e.defaultPrevented || dialogIsOpen()) return;
-    if (e.key === "Escape") {
+    if (e.repeat && e.key === "Enter") {
+      e.preventDefault();
+    } else if (e.key === "Escape") {
       e.preventDefault();
       close();
     } else if (e.key === "Tab") {
@@ -79,16 +90,22 @@ export function openModal({ title, body, actions = [], onClose = null, fallback 
   }
 
   document.addEventListener("keydown", onKey);
-  root.querySelector(".modal-close").addEventListener("click", close);
-  // 바깥(어두운 바탕)을 누르면 닫는다 — 창 안을 누른 것은 무시
-  backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
+  // 마우스 두 번 누르기의 둘째 누름(click.detail 2 이상)은 [✕]·하는 일 버튼에서 받지 않는다 — 창을 연 버튼을 두 번 누르면 둘째 누름이 막 뜬
+  // 창에 떨어진다. 키보드로 누른 것은 detail 0이라 그대로다
+  root.querySelector(".modal-close").addEventListener("click", (e) => { if (e.detail > 1) return; close(); });
+  // 바깥(어두운 바탕)을 눌렀다가 바탕에서 뗀 것만 닫는다 — 창 글에서 시작한 끌기(글 고르기)나 둘째 누름은 아니다(공용 도우미 — 확인 창과 같은 규칙)
+  cancelOnBackdrop(backdrop, close);
   const bar = root.querySelector(".modal-actions");
   for (const a of actions) {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = a.label;
     if (a.cls) b.className = a.cls;
-    b.addEventListener("click", () => (a.onClick ? a.onClick(close, b, say) : close()));
+    b.addEventListener("click", (e) => {
+      if (e.detail > 1) return;
+      if (a.onClick) a.onClick(close, b, say);
+      else close();
+    });
     bar.appendChild(b);
   }
   // 바탕을 잠근다(앱·배너 — 이 창 틀과 그 위에 뜨는 확인 창 틀 #dialog-root는 빼고). 그다음 포커스를 창 안 첫 버튼으로

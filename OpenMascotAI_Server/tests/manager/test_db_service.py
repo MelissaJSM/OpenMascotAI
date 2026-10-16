@@ -79,16 +79,51 @@ def test_status_wraps_errors(monkeypatch):
 
 
 def test_clear_logs_delegates_to_delete_all_logs(monkeypatch):
+    """대화 기록 모두 지우기: DatabaseManager.delete_all_logs 위임 — 성공 응답의 backup은 지우기 전 자동 백업 파일 이름(꺼져 있었으면 None)."""
     class FakeClear:
         called = 0
+        last_backup = None                        # 자동 백업이 꺼져 있었다(DatabaseManager.last_backup — 지우기 전 백업 경로)
 
         def delete_all_logs(self):
             FakeClear.called += 1
             return True
 
     monkeypatch.setattr("Core.db.sql.DatabaseManager", FakeClear)
-    assert db_service.clear_logs() == {"ok": True, "error": None, "tech": ""}
+    assert db_service.clear_logs() == {"ok": True, "error": None, "tech": "", "backup": None}
     assert FakeClear.called == 1
+
+    class FakeBackedUp(FakeClear):
+        def delete_all_logs(self):
+            self.last_backup = os.path.join("data", "backups", "lucia-auto-20261016-101500-clear-logs.db")
+            return True
+
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", FakeBackedUp)
+    assert db_service.clear_logs() == {"ok": True, "error": None, "tech": "",
+                                       "backup": "lucia-auto-20261016-101500-clear-logs.db"}   # 경로가 아니라 파일 이름만
+
+
+def test_finished_destructive_actions_are_never_reported_as_failed(monkeypatch):
+    """지우기·되돌리기가 끝났으면 백업 이름을 못 읽어도 ok True(이름만 빠진다) — 6단계 최종 검토: 결과 응답에 백업 이름을 더한 뒤
+    last_backup이 없는 객체에서 난 AttributeError가 except로 가서 끝난 작업을 "지우지 못했습니다"(ok False)로 알렸다."""
+    import Core.runtime.server_config as server_config
+
+    class NoAttr:                                 # last_backup 속성이 아예 없다
+        def delete_all_logs(self):
+            return True
+
+        def reset_settings(self):
+            return True
+
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", NoAttr)
+    monkeypatch.setattr(server_config, "reload", lambda *a, **kw: True)
+    assert db_service.clear_logs() == {"ok": True, "error": None, "tech": "", "backup": None}
+    assert db_service.reset_settings() == {"ok": True, "error": None, "tech": "", "backup": None}
+
+    class OddValue(NoAttr):                       # 이름으로 바꿀 수 없는 값
+        last_backup = 42
+
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", OddValue)
+    assert db_service.clear_logs()["ok"] is True and db_service.clear_logs()["backup"] is None
 
 
 def test_clear_logs_reports_failure_and_swallows_errors(monkeypatch):
@@ -684,6 +719,7 @@ def test_reset_settings_delegates_and_reloads(monkeypatch):
 
     class FakeReset:
         called = 0
+        last_backup = None                        # 자동 백업이 꺼져 있었다 — 성공 응답의 backup은 None
 
         def reset_settings(self):
             FakeReset.called += 1
@@ -692,9 +728,18 @@ def test_reset_settings_delegates_and_reloads(monkeypatch):
     reloads = []
     monkeypatch.setattr("Core.db.sql.DatabaseManager", FakeReset)
     monkeypatch.setattr(server_config, "reload", lambda *a, **kw: reloads.append(1) or True)
-    assert db_service.reset_settings() == {"ok": True, "error": None, "tech": ""}
+    assert db_service.reset_settings() == {"ok": True, "error": None, "tech": "", "backup": None}
     assert FakeReset.called == 1
     assert reloads == [1]
+
+    class FakeBackedUp(FakeReset):
+        def reset_settings(self):
+            self.last_backup = os.path.join("data", "backups", "x.db")
+            return True
+
+    monkeypatch.setattr("Core.db.sql.DatabaseManager", FakeBackedUp)
+    assert db_service.reset_settings() == {"ok": True, "error": None, "tech": "", "backup": "x.db"}   # 되돌리기 전 백업 파일 이름
+    assert reloads == [1, 1]
 
 
 def test_reset_settings_failure_skips_reload(monkeypatch):

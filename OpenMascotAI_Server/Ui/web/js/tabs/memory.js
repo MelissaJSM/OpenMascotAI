@@ -11,7 +11,9 @@
 //   · '초기화' 카드(맨 아래, 빨강 — [새로고침] 같은 버튼과 떨어진 카드, 공통 설계 §6-2) — [뽑아낸 기억 모두 지우기](확인 1번)·[직접 적은 기억
 //     모두 지우기](확인 2번). 각각 그 범위만 지우고 '직접 남기는 기억'은 건드리지 않는다. 전체 삭제 경로는 없다. 확인·이름 바꾸기는 패널 안
 //     창(dialog.js — 창 글은 이 파일의 …Dialog 함수). 창이 열린 동안에도 배경 다시 읽기(탭 열기·데이터 탭의 대화 기록 지우기)가 목록을 바꿀 수
-//     있어, 답을 받은 뒤 그 대화·기억이 아직 목록에 있는지 다시 보고 없으면 그 카드 결과 줄에 알리고 그만둔다
+//     있어, 답을 받은 뒤 그 대화·기억이 아직 목록에 있는지 다시 보고 없으면 그 카드 결과 줄에 "묻는 사이 … 목록에서 없어져 …하지 않았습니다 —
+//     목록을 확인하세요"로 알리고 그만둔다. 대화 [삭제] 창의 되돌릴 수 있는지 줄은 묻기 전에 읽은 자동 백업 설정(GET /api/backup/settings)대로 —
+//     켜져 있으면 서버가 지우기 직전에 백업을 만들어 데이터 탭에서 되돌릴 수 있고, 꺼져 있거나 읽지 못하면 되돌릴 수 없다고 말한다
 //   · 결과는 그 카드 안 결과 줄(role="status")에 쉬운 한 줄로, 서버 사유·원문('DB 파일을 열 수 없습니다'·예외 글 등)은 '▸ 자세히'에. 같은
 //     줄을 System 로그·'처리 기록'(둘 다 고급)에도 남긴다. 사이드바 알림은 쓰지 않는다(같은 결과를 두 곳에서 두 번 읽지 않게). 대화 [삭제]를
 //     서버가 지우기 전 자동 백업을 만들지 못해 하지 않았으면(code "backup_failed") 서버의 쉬운 사유(할 일 — 저장 공간)가 그 한 줄이다.
@@ -597,7 +599,7 @@ async function onRenameSession(s, button) {
   if (next === null) return;
   // 창이 열린 동안 배경 다시 읽기(탭 열기·데이터 탭의 대화 기록 지우기 — busy를 잡지 않는다)로 그 대화가 없어졌으면 바꾸지 않는다
   if (!sessions.some((x) => x.id === s.id)) {
-    say("session", t("그 대화는 이미 목록에 없습니다 — 이름을 바꾸지 않았습니다"), "log-warning");
+    say("session", t("묻는 사이 그 대화가 목록에서 없어져 이름을 바꾸지 않았습니다 — 목록을 확인하세요"), "log-warning");
     return;
   }
   const cleaned = next.trim();
@@ -618,15 +620,17 @@ async function onRenameSession(s, button) {
   });
 }
 
-/** [삭제] — 창으로 한 번 물은 뒤 DELETE /api/sessions/{id}. 그 대화와 거기서 뽑아낸 기억이 지워진다. 고치는 중이면 막는다. 창이 열린 동안
- *  목록이 바뀌어 그 대화가 없어졌으면 지우지 않는다. */
+/** [삭제] — 창으로 한 번 물은 뒤 DELETE /api/sessions/{id}. 그 대화와 거기서 뽑아낸 기억이 지워진다. 고치는 중이면 막는다. 창의 되돌릴 수
+ *  있는지 줄은 자동 백업 설정(autoBackupOn — 묻기 전에 읽는다)대로. 창이 열린 동안 목록이 바뀌어 그 대화가 없어졌으면 지우지 않는다. */
 function onDeleteSession(s, button) {
   if (blockedByEditing("session")) return;
   return withBusy(button, async () => {
-    if (!(await confirmDialog(deleteSessionDialog(s)))) return;
-    // 창이 열린 동안 배경 다시 읽기(탭 열기 등 — busy를 잡지 않는다)로 그 대화가 없어졌으면 지우지 않는다
+    const backupOn = await autoBackupOn();
+    if (!(await confirmDialog(deleteSessionDialog(s, backupOn)))) return;
+    // 창이 열린 동안 배경 다시 읽기(탭 열기 등 — busy를 잡지 않는다)로 그 대화가 없어졌으면 지우지 않는다. 그사이 자동 백업 설정이 바뀌면
+    // 서버가 지금 설정대로 한다(켜져 있는데 백업을 못 만들면 지우지 않는다 — 아래 backup_failed)
     if (!sessions.some((x) => x.id === s.id)) {
-      say("session", t("그 대화는 이미 목록에 없습니다 — 지우지 않았습니다"), "log-warning");
+      say("session", t("묻는 사이 그 대화가 목록에서 없어져 지우지 않았습니다 — 목록을 확인하세요"), "log-warning");
       return;
     }
     moveBusy("mem-session-grid", s.id, "delete");    // 표를 다시 그렸으면 바쁨은 지금 그 행의 [삭제]에
@@ -660,15 +664,30 @@ function renameDialog(raw) {
   };
 }
 
-/** 대화 [삭제] 창 — 지워지는 것(그 대화의 기록과 거기서 뽑아낸 기억), 지금 대화면 다음 말이 이어질 곳, 되돌릴 수 없다. 문장에는 붙은 제목만
- *  (표시용 '새 대화'를 넣으면 "'새 대화' 대화를 …"이 된다 — 제목이 없으면 "이 대화"). */
-function deleteSessionDialog(s) {
+/** 자동 백업이 켜져 있나 — GET /api/backup/settings(데이터 탭 '자동 백업' 카드와 같은 설정). 켜져 있으면 서버가 대화를 지우기 직전에 백업을
+ *  하나 만들고(만들지 못하면 지우지 않는다 — Core/db/auto_backup.before_destructive), 꺼져 있으면 백업 없이 지운다. 읽지 못하면 null — 창은
+ *  되돌릴 수 없다고 말한다(모를 때는 보수적으로). */
+async function autoBackupOn() {
+  try {
+    const s = await api.get("/api/backup/settings");
+    return Boolean(s && s.enabled);
+  } catch (_) {
+    return null;
+  }
+}
+
+/** 대화 [삭제] 창 — 지워지는 것(그 대화의 기록과 거기서 뽑아낸 기억), 지금 대화면 다음 말이 이어질 곳, 되돌릴 수 있는지(자동 백업이 켜져
+ *  있으면 지우기 전 데이터가 백업으로 남아 데이터 탭에서 되돌릴 수 있다 — 데이터 탭 초기화 창과 같은 말, 꺼져 있거나 모르면 되돌릴 수 없다).
+ *  [백업에서 되돌리기]는 이 화면에 없는 버튼이라 대괄호 없이 카드 이름으로. 문장에는 붙은 제목만(표시용 '새 대화'를 넣으면 "'새 대화'
+ *  대화를 …"이 된다 — 제목이 없으면 "이 대화"). */
+function deleteSessionDialog(s, backupOn) {
   const own = ownTitle(s);
   return {
     title: own ? t("'{0}' 대화를 지울까요?", own) : t("이 대화를 지울까요?"),
     items: [t("지워지는 것: 이 대화의 기록과 이 대화에서 뽑아낸 기억"),
             s.id === currentSessionId && t("지금 대화입니다 — 지우면 캐릭터 앱의 다음 말부터 가장 최근 대화(없으면 새 대화)로 이어집니다."),
-            t("되돌릴 수 없습니다.")],
+            backupOn ? t("자동 백업이 켜져 있어 지우기 전 데이터가 백업으로 남습니다 — 필요하면 데이터 탭의 '백업' 카드에서 되돌릴 수 있습니다.")
+              : t("되돌릴 수 없습니다.")],
     confirm: t("삭제"),
     danger: true,
   };
@@ -816,7 +835,7 @@ function onDelete(f, button) {
     if (!(await confirmDialog(deleteFactDialog(f)))) return;
     // 창이 열린 동안 배경 다시 읽기(탭 열기·데이터 탭의 대화 기록 지우기 — busy를 잡지 않는다)로 그 기억이 없어졌으면 지우지 않는다
     if (!facts.some((x) => x.id === f.id)) {
-      say("list", t("그 기억은 이미 목록에 없습니다 — 지우지 않았습니다"), "log-warning");
+      say("list", t("묻는 사이 그 기억이 목록에서 없어져 지우지 않았습니다 — 목록을 확인하세요"), "log-warning");
       return;
     }
     moveBusy("mem-grid", f.id, "delete");    // 표를 다시 그렸으면 바쁨은 지금 그 행의 [삭제]에
@@ -887,7 +906,7 @@ function onClearUser() {
     if (!(await confirmDialog(clearUserFinalDialog()))) return;
     // 창이 열린 동안 배경 다시 읽기로 직접 적은 기억이 없어졌으면 지울 것이 없다
     if (!facts.some((f) => f.origin === "user")) {
-      say("clear", t("직접 적은 기억이 없습니다"), "log-warning");
+      say("clear", t("묻는 사이 직접 적은 기억이 목록에서 없어져 지우지 않았습니다 — 목록을 확인하세요"), "log-warning");
       return;
     }
     const out = await clearScope({ scope: "user" });

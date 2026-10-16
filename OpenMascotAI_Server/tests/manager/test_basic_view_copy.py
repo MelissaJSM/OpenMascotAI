@@ -523,9 +523,10 @@ def test_dialog_texts_have_no_dev_terms():
     assert keys == ["취소"], f"dialog.js: 창이 늘 쓰는 글은 기본 [취소]뿐이다 — {keys}"
     texts, problems = _dialog_texts()
     assert len({where.split(":")[1] for where, _ in texts}) >= 30, "창 글 만들기 함수를 거의 못 찾음 — 경로·찾는 규칙 확인"
-    # 다른 모듈에서 가져온 창 글 도우미도 본다 — 다시 시작을 묻는 창 셋의 걸리는 시간 줄(restart_cost.js)
+    # 다른 모듈에서 가져온 창 글 도우미도 본다 — 다시 시작을 묻는 창 셋과 처리 방식 전환 창(켜져 있을 때 — 6단계 최종 검토)의 걸리는 시간
+    # 줄(restart_cost.js)
     cost = {where.split(":")[1] for where, ko in texts if ko.startswith("진행 중인 대화·음성이 끊기고, 대화 모델을 다시 불러오는 데")}
-    assert cost == {"restartDialog", "offerRestartDialog", "loadRestartDialog"}, cost
+    assert cost == {"restartDialog", "offerRestartDialog", "loadRestartDialog", "modeDialog"}, cost
     problems += [p for k in keys for p in _check("web/dialog.js", k)]
     for where, ko in texts:
         problems += _check(where, ko)

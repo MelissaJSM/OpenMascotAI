@@ -107,7 +107,7 @@ export function init(state) {
   document.getElementById("mon-llm-reason-go").addEventListener("click", () => goTab("llm"));
   // '문제' 카드의 두 버튼 — [진단 정보 복사](monitoring/diag_copy.js)·[진단 묶음 저장](보고서 F12 — 먼저 미리보기 창, 저장은 그 창의 [저장])
   document.getElementById("mon-diag-copy").addEventListener("click", () => diagCopy.copyDiagnostics());
-  document.getElementById("mon-diag-bundle").addEventListener("click", () => diagBundle.openBundlePreview({ report }));
+  document.getElementById("mon-diag-bundle").addEventListener("click", () => diagBundle.openBundlePreview({ report, log: logOnly }));
   // '기록·진단' 탭의 같은 두 버튼(tabs/logs.js)은 window 이벤트로 이리로 온다 — 누른 버튼(detail.button)을 잠근다.
   // logs.js는 이 모듈이 import하는 쪽이라 거꾸로 부르지 않는다(순환 import 금지). 받았다는 표시(detail.handled)를 남긴다 —
   // 이 탭이 부팅에 실패해 리스너가 없으면 logs.js가 그 표시가 없는 것을 보고 알린다
@@ -117,7 +117,7 @@ export function init(state) {
   });
   window.addEventListener("oma:diag-bundle", (e) => {
     if (e.detail) e.detail.handled = true;
-    diagBundle.openBundlePreview({ report, button: e.detail && e.detail.button });
+    diagBundle.openBundlePreview({ report, log: logOnly, button: e.detail && e.detail.button });
   });
   panelPrefs.init({ report });       // 자동 시작 두 칸(바로 저장)
   problemCard.init();                // '문제' 카드 — 바로 가기·[닫기](진단의 보고 번호를 메모리에만)
@@ -164,6 +164,12 @@ function monitoringShown() {
 function report(message, css = "log-info") {
   appendLog({ channel: "system", css, message });
   notify(message, css);
+}
+
+/** System 로그창에만 한 줄(사이드바 알림 없이) — 진단 묶음 미리보기 창이 떠 있는 동안의 [저장] 실패(창 안 알림 줄이 알린다 — 그동안 사이드바
+ *  알림은 inert라 화면 낭독기가 읽지 못하고, 보이는 두 곳에 겹쳐 뜨지 않게). */
+function logOnly(message, css = "log-info") {
+  appendLog({ channel: "system", css, message });
 }
 
 /** 모듈 계약 — 설정 저장 결과(main.js). 저장에 성공했으면 모델·캐릭터 준비와 홈이 쓰는 저장값(목소리·음성 인식 사용 등)이 바뀌었을 수

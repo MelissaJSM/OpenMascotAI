@@ -353,8 +353,16 @@ _RESET_NO_BACKUP = ui_str("처음으로 되돌리기 전 백업을 만들지 못
 
 
 def _backup_name(db) -> str | None:
-    """되돌릴 수 없는 작업 직전에 만든 자동 백업의 파일 이름(웹 결과 줄 "지우기 전 백업: …") — 자동 백업이 꺼져 있었으면 None."""
-    return os.path.basename(db.last_backup) if db.last_backup else None
+    """되돌릴 수 없는 작업 직전에 만든 자동 백업의 파일 이름(웹 결과 줄 "지우기 전 백업: …") — 자동 백업이 꺼져 있었으면 None.
+    작업은 이미 끝났으므로 여기서 실패하지 않는다 — last_backup이 없는 객체(테스트 대역 등)·이름으로 바꿀 수 없는 값도 None(이름만 빠진다):
+    예전에는 그 AttributeError가 아래 except로 가서 끝난 지우기·되돌리기를 "하지 못했습니다"(ok False)로 알렸다(6단계 최종 검토)."""
+    path = getattr(db, "last_backup", None)
+    if not path:
+        return None
+    try:
+        return os.path.basename(os.fspath(path)) or None
+    except TypeError:
+        return None
 
 
 def reset_settings() -> dict:

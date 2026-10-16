@@ -330,13 +330,14 @@ async function deleteMerged() {
   try {
     if (!(await confirmDialog(deleteMergedDialog()))) return;
     // 창이 열린 동안 합치기가 시작됐으면(다른 창 — ws lora_merge: [합친 모델 삭제]가 숨고 [취소]가 보인다) 지우지 않는다. 고른 대화 모델이나
-    // 캐릭터 말투(LoRA)가 바뀌었으면 물은 파일이 아니라 지우지 않는다. 그사이 다른 창이 지웠으면 서버가 "지울 파일이 없습니다"로 답한다
+    // 캐릭터 말투(LoRA)가 바뀌었으면 물은 파일이 아니라 지우지 않는다. 그사이 다른 창이 지웠으면 서버가 "지울 파일이 없습니다"로 답한다.
+    // 할 일에는 지금 화면에 있는 버튼만 대괄호로 — 합치는 동안의 [취소]는 보이고, [합친 모델 삭제]는 합치는 동안·다시 고른 뒤 숨어 있을 수 있다
     if (mergeInfo && mergeInfo.running) {
-      log(t("묻는 사이 합치기가 시작돼 지우지 않았습니다 — 끝난 뒤나 [취소]를 누른 뒤 [합친 모델 삭제]를 다시 누르세요"), "log-warning");
+      log(t("묻는 사이 합치기가 시작돼 지우지 않았습니다 — 합치기가 끝나거나 [취소]로 멈춘 뒤 다시 지우세요"), "log-warning");
       return;
     }
     if (JSON.stringify(mergeQuery()) !== JSON.stringify(q)) {
-      log(t("묻는 사이 고른 대화 모델이나 캐릭터 말투(LoRA)가 바뀌어 지우지 않았습니다 — 지우려면 다시 고른 뒤 [합친 모델 삭제]를 누르세요"), "log-warning");
+      log(t("묻는 사이 고른 대화 모델이나 캐릭터 말투(LoRA)가 바뀌어 지우지 않았습니다 — 지우려면 그 둘을 다시 고른 뒤 다시 지우세요"), "log-warning");
       return;
     }
     try {
@@ -352,8 +353,9 @@ async function deleteMerged() {
 }
 
 /** [합친 모델 삭제] 창 — 지워지는 것(지금 고른 대화 모델과 캐릭터 말투(LoRA)로 만든 합친 모델 파일 — 크기를 알면 크기도), 남는 것(원래 두 파일),
- *  되돌릴 수 없고 다시 만드는 데 걸리는 시간(27B 기준 10분 안팎 — 줄 풍선 MERGE_TITLE과 같은 기준). 창이 열린 동안 합치기가 시작돼
- *  [합친 모델 삭제]가 숨었으면 닫은 뒤 포커스는 보이는 [취소](fallback — 없으면 카드 제목, dialog.js). */
+ *  되돌릴 수 없고 다시 만드는 데 걸리는 시간(27B 기준 10분 안팎 — 줄 풍선 MERGE_TITLE과 같은 기준). 다시 만드는 버튼은 합친 모델이 있는 동안
+ *  화면에 없어(지운 뒤에야 [합친 모델 만들기]가 보인다) 대괄호 없이 말한다. 창이 열린 동안 합치기가 시작돼 [합친 모델 삭제]가 숨었으면 닫은 뒤
+ *  포커스는 보이는 [취소](fallback — 없으면 카드 제목, dialog.js). */
 function deleteMergedDialog() {
   const size = mergeData && mergeData.state === "ok" && mergeData.size_text ? String(mergeData.size_text) : "";
   return {
@@ -361,7 +363,7 @@ function deleteMergedDialog() {
     items: [size ? t("지워지는 것: 지금 고른 대화 모델과 캐릭터 말투(LoRA)로 만든 합친 모델 파일({0})", size)
               : t("지워지는 것: 지금 고른 대화 모델과 캐릭터 말투(LoRA)로 만든 합친 모델 파일"),
             t("원래 대화 모델과 캐릭터 말투(LoRA) 파일은 그대로 남습니다."),
-            t("되돌릴 수 없습니다 — 다시 쓰려면 [합친 모델 만들기]로 다시 만들어야 하고, 27B 모델 기준 10분 안팎 걸립니다.")],
+            t("되돌릴 수 없습니다 — 다시 쓰려면 합친 모델을 다시 만들어야 하고, 27B 모델 기준 10분 안팎 걸립니다.")],
     confirm: t("삭제"),
     danger: true,
     fallback: document.getElementById("llm-lora-merge-cancel"),

@@ -10,6 +10,13 @@
 //     포커스가 있으면 Shift+Tab은 끝으로, Tab은 처음으로).
 //   · 연 자리 기억과 돌려주기(rememberOpener·focusBack) — 닫으면 연 요소로. 그 요소가 사라졌거나(표를 다시 그림) 꺼졌거나 숨었으면 같은 표의
 //     같은 행·같은 동작(row_focus.js) → fallback → 연 요소가 있던 카드의 제목 → 그 탭의 첫 제목 → 지금 탭의 사이드바 버튼 — body로 떨어지지 않는다.
+//     그 자리들이 모두 아직 잠긴 바탕 안이면(다른 패널 안 창이 아직 떠 있다 — 확인 창이 떠 있는 동안 그 아래 늦게 열린 미리보기 창) 그 창의 첫
+//     Tab 자리(없으면 창 틀)로 — 포커스가 이미 그 창 안이면 그대로 둔다.
+//   · 바깥(어두운 바탕) 누르기(cancelOnBackdrop) — 바탕에서 눌렀다 바탕에서 뗀 것만 취소, 두 번 누르기의 둘째 누름(click.detail 2 이상)은 받지
+//     않고, 바탕을 눌러도 포커스는 창에 남는다. 세 창이 같은 규칙이다(예전에는 확인 창만 — 미리보기는 창 안에서 시작한 끌기나 창을 연 버튼의
+//     둘째 누름에도 닫혔다).
+//   · 창 안에서 새로 누른 것(freshPress) — 창을 연 버튼을 두 번 누르면 둘째 누름(detail 2)과 dblclick이 막 뜬 창의 그 자리(파일 고르기의 목록
+//     항목)에 떨어진다. 창이 열린 뒤 창 안에서 한 번이라도 새로(detail 1) 누른 뒤의 두 번 누르기만 받는다.
 //   · 창 안 알림 줄(announce) — role="status" 줄에 한 줄. 같은 글이 또 오면 비웠다가 다음 프레임에 다시 써서 화면 낭독기가 다시 읽게 한다.
 //   · 위에 뜬 확인 창(dialogIsOpen) — #dialog-root(z-index 110)는 #modal-root(100) 위에 뜬다. 확인 창이 떠 있는 동안 아래 창은 키를 받지 않는다.
 // 부르는 곳: dialog.js·modal.js·filepicker.js. row_focus.js만 import한다.
@@ -17,8 +24,10 @@
 //     filepicker.js on #modal-root): lock the rest of the page with `inert` (window roots and scripts are kept, elements someone else
 //     made inert are left alone, and each locked element counts the windows holding it so stacked windows unlock correctly), trap
 //     Tab/Shift+Tab inside a window, remember the opener and give focus back on close (opener → same table row/action → fallback →
-//     card heading → tab heading → active sidebar button — never the body), an announcing status line, and whether a confirm/input
-//     dialog (always on top) is open.
+//     card heading → tab heading → active sidebar button → a panel window still open — never the body), the backdrop rule
+//     shared by all three windows (press and release both on the backdrop, never the second click of a double-click, focus
+//     stays in the window), a "fresh press" filter for double-clicks that started on the opener, an announcing status line, and
+//     whether a confirm/input dialog (always on top) is open.
 // ──────────────────────────────────────────────────────────────────────────────
 import { rememberFocus, restoreFocus } from "./row_focus.js";
 
@@ -117,7 +126,14 @@ export function rememberOpener(fallback = null) {
            section: opener ? opener.closest(".tab") : null, fallback };
 }
 
+/** 아직 떠 있고 포커스를 받을 수 있는(잠기지 않은) 패널 안 창 — 확인·입력 창(#dialog-root) 또는 미리보기·파일 고르기 창(#modal-root). 없으면 null. */
+function openWindow() {
+  return Array.from(document.querySelectorAll("#dialog-root .dialog, #modal-root .modal")).find((box) => usable(box)) || null;
+}
+
 /** 창을 닫은 뒤의 포커스 — 연 요소 → 같은 표의 같은 행·같은 동작 → fallback → 카드 제목 → 탭 첫 제목 → 지금 탭의 사이드바 버튼.
+ *  그 자리들이 모두 아직 잠긴 바탕 안이면(다른 패널 안 창이 아직 떠 있다 — 확인 창이 떠 있는 동안 그 아래 늦게 열린 미리보기 창이 남았다)
+ *  그 창의 첫 Tab 자리, 없으면 창 틀로 — 포커스가 이미 그 창 안이면(아래 창이 저절로 닫혔다) 그대로 둔다. body로 떨어지지 않는다.
  *  바탕을 푼 뒤에 부른다(inert 안에는 포커스를 줄 수 없다). */
 export function focusBack(at) {
   if (focusOn(at.opener)) return;
@@ -128,6 +144,35 @@ export function focusBack(at) {
   for (const el of [at.fallback, headingOf(at.card), headingOf(at.section), document.querySelector(".nav-btn.active")]) {
     if (focusOn(el)) return;
   }
+  const open = openWindow();
+  if (open && !open.contains(document.activeElement) && !focusOn(tabStops(open)[0])) focusOn(open);
+}
+
+/** 바깥(어두운 바탕) 누르기로 cancel() — 바탕에서 눌렀다 바탕에서 뗀 것만(창 안에서 시작한 끌기 — 글 고르기 — 가 바탕에서 끝나거나, 바탕에서
+ *  누른 채 창 안에서 떼면 닫지 않는다). 마우스 두 번 누르기의 둘째 누름(click.detail 2 이상)은 받지 않는다 — 창을 연 버튼을 두 번 누르면 둘째
+ *  누름이 막 뜬 창의 바탕에 떨어져 읽기도 전에 창이 닫혔다. 바탕을 눌러도 포커스는 창에 남는다(mousedown의 기본 동작 — 포커스를 body로
+ *  옮기기 — 를 막는다). 세 창(dialog.js·modal.js·filepicker.js)이 같은 규칙이다. */
+export function cancelOnBackdrop(backdrop, cancel) {
+  let downOnBackdrop = false;
+  let upOnBackdrop = false;
+  backdrop.addEventListener("pointerdown", (e) => { downOnBackdrop = e.target === backdrop; });
+  backdrop.addEventListener("pointerup", (e) => { upOnBackdrop = e.target === backdrop; });
+  backdrop.addEventListener("mousedown", (e) => { if (e.target === backdrop) e.preventDefault(); });
+  backdrop.addEventListener("click", (e) => {
+    if (e.target === backdrop && downOnBackdrop && upOnBackdrop && e.detail <= 1) cancel();
+    downOnBackdrop = false;
+    upOnBackdrop = false;
+  });
+}
+
+/** 창(box) 안에서 새로 누른 누름인가를 가르는 함수를 돌려준다 — 한 번 누른 것(click.detail 1)·키보드로 누른 것(detail 0)은 늘 받고, 두 번
+ *  누르기의 둘째 누름(detail 2 이상)과 dblclick은 창이 열린 뒤 이 창 안에서 새로(mousedown.detail 1) 누른 적이 있을 때만 받는다. 창을 연
+ *  버튼을 두 번 누르면 둘째 누름이 막 뜬 창의 그 자리(파일 고르기 목록의 파일·폴더)에 떨어져 읽기도 전에 파일을 골라 닫거나 폴더로
+ *  들어갔다 — 그 둘째 누름은 창 안에서 시작한 두 번 누르기가 아니다. 창 안에서 시작한 두 번 누르기(파일을 두 번 눌러 고르기)는 그대로다. */
+export function freshPress(box) {
+  let pressed = false;
+  box.addEventListener("mousedown", (e) => { if (e.detail <= 1) pressed = true; }, true);
+  return (e) => e.detail <= 1 || pressed;
 }
 
 /** 창 안 알림 줄(role="status")에 한 줄 — 빈 글이면 거둔다. 같은 글이 또 오면 비웠다가 다음 프레임에 다시 써서 화면 낭독기가 다시 읽게

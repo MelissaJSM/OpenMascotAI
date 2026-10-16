@@ -4822,7 +4822,7 @@ def test_dialog_component_is_accessible_and_promise_based():
                    'ok.classList.add(spec.danger ? "danger" : "accent");', 'cancel.textContent = spec.cancel || t("취소");',
                    "if (item.user) span.dataset.userText = \"\";", 'if (item.warn) li.className = "dialog-warn";',
                    "if (spec.maxLength) input.maxLength = spec.maxLength;",
-                   'import { focusBack, lockBackground, rememberOpener, trapTab, unlockBackground } from "./panel_window.js";'):
+                   'import { cancelOnBackdrop, focusBack, lockBackground, rememberOpener, trapTab, unlockBackground } from "./panel_window.js";'):
         assert needle in src, f"dialog.js: {needle} 누락"
     show = _fn_body(src, "function show(")
     frame = show[show.index("root.innerHTML = `"):show.index("`;", show.index("root.innerHTML = `"))]
@@ -4848,7 +4848,10 @@ def test_dialog_component_is_accessible_and_promise_based():
     trap_tab = _fn_body(pw, "export function trapTab(")
     assert "last.focus();" in trap_tab and "first.focus();" in trap_tab and "e.shiftKey" in trap_tab
     assert ".filter((el) => !el.disabled && el.checkVisibility());" in trap, "꺼지거나 숨은 버튼은 Tab 자리에서 뺀다"
-    assert "e.target === backdrop && downOnBackdrop" in show, "바깥을 눌렀다 뗀 것만 취소 — 창 안에서 시작한 끌기는 아니다"
+    # 바깥을 눌렀다 뗀 것만 취소 — 창 안에서 시작한 끌기는 아니다(공용 도우미 panel_window.js cancelOnBackdrop — 6단계 최종 검토로 세 창이 함께 쓴다)
+    assert "cancelOnBackdrop(backdrop, () => finish(false));" in show
+    assert "e.target === backdrop && downOnBackdrop" in _fn_body(pw, "export function cancelOnBackdrop(")
+    assert "downOnBackdrop" not in show, "바깥 누르기 규칙은 한 곳(panel_window.js)에만"
     assert 'if (prompt) {\n      input.focus();\n      input.select();\n    } else {\n      (spec.danger || spec.focusCancel ? cancel : ok).focus();' \
         in show, "첫 포커스 — 입력 창은 입력 칸(글을 골라 둔다), 위험한 일·focusCancel은 [취소], 그 밖에는 하는 일 버튼"
     assert 'document.addEventListener("focusin", onFocusIn);' in show and "if (!box.contains(e.target)) (prompt ? input : cancel).focus();" in show
@@ -4872,9 +4875,14 @@ def test_dialog_gives_focus_back_before_it_answers():
     pw = _read("panel_window.js")
     back = _fn_body(pw, "export function focusBack(")
     chain = ["focusOn(at.opener)", "restoreFocus(at.grid, at.mark, null);", "at.fallback", "headingOf(at.card)", "headingOf(at.section)",
-             '".nav-btn.active"']
+             '".nav-btn.active"', "const open = openWindow();",
+             "if (open && !open.contains(document.activeElement) && !focusOn(tabStops(open)[0])) focusOn(open);"]
     assert [back.index(x) for x in chain] == sorted(back.index(x) for x in chain), "돌려줄 곳의 순서"
     assert 'for (const el of [at.fallback, headingOf(at.card), headingOf(at.section), document.querySelector(".nav-btn.active")]) {' in back
+    # 그 자리들이 모두 아직 잠긴 바탕 안이면(6단계 최종 검토 — 확인 창이 떠 있는 동안 그 아래 늦게 열린 미리보기 창이 남았다: 예전에는 확인 창을
+    # 닫으면 포커스가 body로 떨어졌다) 아직 떠 있는 패널 안 창의 첫 Tab 자리·창 틀로 — 포커스가 이미 그 창 안이면 그대로(빼앗지 않는다)
+    assert ('return Array.from(document.querySelectorAll("#dialog-root .dialog, #modal-root .modal")).find((box) => usable(box)) || null;'
+            in _fn_body(pw, "function openWindow("))
     usable = _fn_body(pw, "function usable(")
     for needle in ("el.isConnected", "!el.disabled", '!el.closest("[inert]")', "el.checkVisibility()"):
         assert needle in usable, f"usable: {needle} 누락"
@@ -5069,19 +5077,25 @@ def test_dialog_ignores_input_that_was_not_meant_for_it():
       창이 열린 뒤 새로 누른 Enter(enterDown)만. keypress 처리기는 닫을 때 뗀다.
     · Esc는 창에서 멈춘다 — 아래 #modal-root 창(modal.js·filepicker.js — document의 Esc 처리기)까지 닫지 않는다.
     · 한글 조합 중의 키는 조합 몫 — isComposing만 아니라 keyCode 229(조합 중 키를 그렇게만 알리는 경우)도.
-    · 바깥 누르기는 바탕에서 눌렀다 바탕에서 뗀 것만 — 바탕에서 누른 채 창 안에서 떼면 닫지 않는다."""
+    · 바깥 누르기는 바탕에서 눌렀다 바탕에서 뗀 것만 — 바탕에서 누른 채 창 안에서 떼면 닫지 않는다. 이 규칙(둘째 누름 무시·바탕을 눌러도
+      포커스는 창에)은 6단계 최종 검토로 공용 도우미 panel_window.js cancelOnBackdrop에 옮겨 미리보기·파일 고르기 창도 함께 쓴다(동작은 그대로)."""
     show = _fn_body(_read("dialog.js"), "function show(")
     for needle in ('cancel.addEventListener("click", (e) => { if (e.detail > 1) return; finish(false); });',
                    'ok.addEventListener("click", (e) => { if (e.detail > 1) return; finish(true); });',
-                   "if (e.target === backdrop && downOnBackdrop && upOnBackdrop && e.detail <= 1) finish(false);",
-                   'backdrop.addEventListener("pointerup", (e) => { upOnBackdrop = e.target === backdrop; });',
-                   "downOnBackdrop = false;\n      upOnBackdrop = false;\n    });",
+                   "cancelOnBackdrop(backdrop, () => finish(false));",
                    'if (e.key === "Enter" && !e.repeat) enterDown = true;',
                    'const onPress = (e) => {\n      if (e.key === "Enter" && !enterDown) e.preventDefault();\n    };',
                    'document.addEventListener("keypress", onPress, true);',
                    "e.stopPropagation();\n        finish(false);",
                    "if (e.isComposing || e.keyCode === 229) return;"):
         assert needle in show, f"dialog.js show: {needle!r} 누락"
+    backdrop = _fn_body(_read("panel_window.js"), "export function cancelOnBackdrop(")
+    for needle in ("if (e.target === backdrop && downOnBackdrop && upOnBackdrop && e.detail <= 1) cancel();",
+                   'backdrop.addEventListener("pointerdown", (e) => { downOnBackdrop = e.target === backdrop; });',
+                   'backdrop.addEventListener("pointerup", (e) => { upOnBackdrop = e.target === backdrop; });',
+                   'backdrop.addEventListener("mousedown", (e) => { if (e.target === backdrop) e.preventDefault(); });',
+                   "downOnBackdrop = false;\n    upOnBackdrop = false;\n  });"):
+        assert needle in backdrop, f"panel_window.js cancelOnBackdrop: {needle!r} 누락"
     key = show[show.index("const onKey = (e) => {"):show.index("const onPress")]
     assert key.index("e.keyCode === 229) return;") < key.index("enterDown = true;") < key.index('if (e.key === "Escape")'), \
         "조합 중 Enter는 새 Enter가 아니다 — 조합 검사 뒤에 센다"
@@ -5102,10 +5116,13 @@ def test_dialog_keeps_focus_inside_and_reads_each_line_apart():
     src = _read("dialog.js")
     show = _fn_body(src, "function show(")
     trap = show[show.index("const trap = (e) => {"):show.index("const onKey")]
-    for needle in ("box.tabIndex = -1;", 'backdrop.addEventListener("mousedown", (e) => { if (e.target === backdrop) e.preventDefault(); });',
+    for needle in ("box.tabIndex = -1;", "cancelOnBackdrop(backdrop, () => finish(false));",
                    "if (list.isConnected && list.scrollHeight > list.clientHeight + 1) list.tabIndex = 0;", "fitList();",
                    "resize.observe(list);", "if (resize) resize.disconnect();"):
         assert needle in show, f"dialog.js show: {needle!r} 누락"
+    # 바탕을 눌러도(mousedown) 포커스는 그대로 — 공용 도우미(panel_window.js cancelOnBackdrop, 6단계 최종 검토로 옮김)
+    assert 'backdrop.addEventListener("mousedown", (e) => { if (e.target === backdrop) e.preventDefault(); });' in \
+        _fn_body(_read("panel_window.js"), "export function cancelOnBackdrop(")
     assert show.index("fitList();") < show.index("const quiet = "), "목록을 그린 뒤, 창을 보이기 전에 잰다"
     assert "box.querySelectorAll('[tabindex=\"0\"], input, button')" in trap, "넘친 본문 목록도 Tab 자리(문서 순서 — 목록·입력 칸·버튼)"
     assert "trapTab(e, box, stops);" in trap, "Tab 가두기는 공용 도우미(panel_window.js — 계획 6 마무리)"
@@ -5124,8 +5141,10 @@ def test_dialog_keeps_focus_inside_and_reads_each_line_apart():
 def test_main_and_home_confirms_are_panel_dialogs():
     """계획 6 Task 2 — main.js의 확인 창 여섯(처리 방식 전환·[설정 적용]의 다시 시작·저장 뒤 다시 시작·[변경 취소]·언어 전환·프로그램 종료)과
     홈 [시작] 전 점검은 패널 안 창(dialog.js)이다. 언어 저장 실패는 창이 아니라 사이드바 알림(main.js의 다른 결과와 같은 자리 — 페이지는 그대로).
-    창 글은 하려는 일을 묻는 제목·바뀌거나 사라지는 것과 되돌릴 수 있는지·동사 버튼이고, 버리거나 끊는 일(변경 버리기·언어 바꾸기·종료)은
-    빨강이다. 옛 이름 '메인 서버'는 쓰지 않는다(주석도)."""
+    창 글은 하려는 일을 묻는 제목·바뀌거나 사라지는 것과 되돌릴 수 있는지·동사 버튼이고, 버리는 일(변경 버리기·언어 바꾸기)은 빨강이다.
+    종료는 적용하지 않은 설정 변경이 사라질 때만 빨강이다([지금 업데이트] 창과 같은 규칙 — 6단계 최종 검토, 사용자 대신 정한 결정: 서버·다운로드만
+    멈추는 종료는 늘 빨강이라 빨강이 무엇을 잃는지 말하지 못했다). 처리 방식 전환 창의 다시 시작 줄은 다시 시작을 묻는 다른 창과 같은 공용
+    restart_cost.js 줄(바꿀 처리 방식 기준 — 끊기는 것·걸리는 시간)이다. 옛 이름 '메인 서버'는 쓰지 않는다(주석도)."""
     main = _read("main.js")
     assert 'import { confirmDialog } from "./dialog.js";' in main
     for gone in ("window.confirm(", "confirm(t(", "alert(", "restartConfirmText", "modeConfirmText", "exitConfirmText", "메인 서버"):
@@ -5134,17 +5153,25 @@ def test_main_and_home_confirms_are_panel_dialogs():
                                     ("offerRestartDialog", "서버를 지금 다시 시작할까요?", "지금 다시 시작", False),
                                     ("revertDialog", "적용하지 않은 변경을 버릴까요?", "변경 버리기", True),
                                     ("languageDialog", "언어를 바꿀까요?", "언어 바꾸기", True),
-                                    ("exitDialog", "프로그램을 종료할까요?", "종료", True)):
+                                    ("exitDialog", "프로그램을 종료할까요?", "종료", False)):
         body = _fn_body(main, f"function {fn}(")
         assert f'title: t("{title}")' in body and f'confirm: t("{verb}")' in body, f"{fn}: 제목·동사 버튼"
-        assert ("danger: true" in body) == danger, f"{fn}: 버리거나 끊는 일만 빨강"
+        assert ("danger: true" in body) == danger, f"{fn}: 버리는 일만 늘 빨강"
+    exit_body = _fn_body(main, "function exitDialog(")
+    assert "danger: dirty.isDirty()" in exit_body and "focusCancel" not in exit_body, \
+        "종료는 적용하지 않은 변경이 사라질 때만 빨강(첫 포커스 [취소]), 아니면 파랑(첫 포커스 [종료] — 파란 창의 규칙)"
+    assert 'if (dirty.isDirty()) lines.push(t("적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다."));' in \
+        _fn_body(main, "function exitReasons()"), "빨강일 때 창이 무엇이 사라지는지 말한다"
     assert 'cancel: t("나중에 하기")' in _fn_body(main, "function offerRestartDialog(")
     assert "focusCancel: true" in _fn_body(main, "function offerRestartDialog("), "저장이 끝나서 뜨는 창 — 첫 포커스는 [나중에 하기]"
     mode = _fn_body(main, "function modeDialog(")
     for needle in ('t("대화를 외부 서비스에서 처리할까요?")', 't("대화를 이 컴퓨터에서 처리할까요?")', 't("외부 서비스로 바꾸기")',
-                   't("이 컴퓨터로 바꾸기")', "dirty.isDirty() && t(", "running ? t(", 't("\'어디서 대화를 처리할까요?\' 카드에서 언제든 다시 바꿀 수 있습니다.")'):
+                   't("이 컴퓨터로 바꾸기")', "dirty.isDirty() && t(", "running ? t(", 't("\'어디서 대화를 처리할까요?\' 카드에서 언제든 다시 바꿀 수 있습니다.")',
+                   'running ? t("저장하면 서버를 다시 시작합니다.") : t("다음에 서버를 켤 때부터 적용됩니다."),',
+                   "running && restartCostText(mode),"):
         assert needle in mode, f"modeDialog: {needle} 누락"
     assert "danger" not in mode
+    assert "진행 중인 대화·음성이 끊깁니다" not in mode, "끊기는 것·걸리는 시간은 공용 restart_cost.js 줄 하나로(다시 시작을 묻는 창 모두 같은 말)"
     # 페이지를 새로 읽는 창은 사라지는 것을 정직하게 — 적용하지 않은 설정 변경과 저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)
     for fn in ("revertDialog", "languageDialog"):
         assert "저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)" in _fn_body(main, f"function {fn}(")
@@ -5284,7 +5311,14 @@ def test_chat_model_tab_dialogs_and_merged_model_delete_confirm():
                             ("restoreDialog", "저사양 전 설정으로 되돌릴까요?", "원래대로 되돌리기")):
         body = _fn_body(pm, f"function {fn}(")
         assert f'title: t("{title}")' in body and f'confirm: t("{verb}")' in body and "danger" not in body, fn
-    assert "[원래대로]나 [변경 취소]로 되돌릴 수 있습니다" in _fn_body(pm, "function lowVramDialog(")
+    # 창 안의 대괄호는 지금 화면에 있는 버튼만(6단계 최종 검토) — [원래대로]는 [저사양] 바로 옆에 늘 함께 보이고, 사이드바 [변경 취소]는 적용하지
+    # 않은 변경이 생긴 뒤에야 보인다(그래서 말하지 않는다)
+    low = _fn_body(pm, "function lowVramDialog(")
+    assert 't("[설정 적용]을 눌러야 반영되고, 그 전에는 [원래대로]로 되돌릴 수 있습니다.")' in low and "변경 취소" not in low
+    presets = pm[pm.index('<span id="llm-vram-presets" hidden>'):pm.index("</span>", pm.index('<span id="llm-vram-presets" hidden>'))]
+    assert '<button id="llm-low-vram"' in presets and '<button id="llm-vram-restore"' in presets, "[저사양]·[원래대로]는 한 묶음(함께 숨고 함께 보인다)"
+    assert "llm-vram-restore\").hidden" not in pm and "llm-low-vram\").hidden" not in pm
+    assert 'if (revert) revert.hidden = !isDirty || disabled;' in _read("main.js"), "[변경 취소]는 적용하지 않은 변경이 있을 때만 보인다"
     api = _read("tabs/llm/api_view.js")
     assert 'import { confirmDialog } from "../../dialog.js";' in api and "window.confirm(" not in api
     key = _fn_body(api, "function deleteKeyDialog(")
@@ -5311,16 +5345,23 @@ def test_chat_model_tab_dialogs_and_merged_model_delete_confirm():
              "if (mergeInfo && mergeInfo.running) {", "if (JSON.stringify(mergeQuery()) !== JSON.stringify(q)) {",
              '"/api/llm/lora-merge/delete"', "setBusy(del, false);"]
     assert [merged.index(x) for x in order] == sorted(merged.index(x) for x in order), "바쁘면 무시하고, 묻고, 다시 보고, 지운다"
-    assert ('log(t("묻는 사이 합치기가 시작돼 지우지 않았습니다 — 끝난 뒤나 [취소]를 누른 뒤 [합친 모델 삭제]를 다시 누르세요"), '
+    # 할 일의 대괄호는 지금 화면에 있는 버튼만(6단계 최종 검토) — 합치는 동안 [취소]는 보이지만 [합친 모델 삭제]는 숨고, 다시 고른 뒤에도 숨어
+    # 있을 수 있다(그 조합의 합친 모델이 없으면)
+    assert ('log(t("묻는 사이 합치기가 시작돼 지우지 않았습니다 — 합치기가 끝나거나 [취소]로 멈춘 뒤 다시 지우세요"), '
             '"log-warning");') in merged
-    assert ('log(t("묻는 사이 고른 대화 모델이나 캐릭터 말투(LoRA)가 바뀌어 지우지 않았습니다 — 지우려면 다시 고른 뒤 [합친 모델 삭제]를 '
-            '누르세요"), "log-warning");') in merged
+    assert ('log(t("묻는 사이 고른 대화 모델이나 캐릭터 말투(LoRA)가 바뀌어 지우지 않았습니다 — 지우려면 그 둘을 다시 고른 뒤 다시 지우세요"), '
+            '"log-warning");') in merged
+    assert "[합친 모델 삭제]를" not in merged, "숨어 있을 수 있는 버튼을 대괄호로 부르지 않는다"
     assert "줄을 확인한 뒤 다시 누르세요" not in ms, "까닭마다 할 일을 말한다"
+    render = _fn_body(ms, "function renderMerge(")
+    assert "cancel.hidden = !running;" in render and "del.hidden = !showDelete;" in render and "start.hidden = !showStart;" in render
     ask = _fn_body(ms, "function deleteMergedDialog(")
     for needle in ('title: t("합친 모델을 지울까요?")', 'confirm: t("삭제")', "danger: true", "mergeData.size_text",
-                   "원래 대화 모델과 캐릭터 말투(LoRA) 파일은 그대로 남습니다.", "[합친 모델 만들기]로 다시 만들어야 하고, 27B 모델 기준 10분 안팎 걸립니다.",
+                   "원래 대화 모델과 캐릭터 말투(LoRA) 파일은 그대로 남습니다.",
+                   't("되돌릴 수 없습니다 — 다시 쓰려면 합친 모델을 다시 만들어야 하고, 27B 모델 기준 10분 안팎 걸립니다.")',
                    'fallback: document.getElementById("llm-lora-merge-cancel"),'):
         assert needle in ask, f"deleteMergedDialog: {needle} 누락"
+    assert "[합친 모델 만들기]" not in ask, "합친 모델이 있는 동안 [합친 모델 만들기]는 화면에 없다(지운 뒤에야 보인다) — 대괄호 없이"
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
         en = {e["ko"]: e["en"] for e in json.load(f)["entries"]}
     size_en = en["지워지는 것: 지금 고른 대화 모델과 캐릭터 말투(LoRA)로 만든 합친 모델 파일({0})"]
@@ -5356,6 +5397,9 @@ def test_character_and_memory_dialogs_say_what_goes_and_recheck():
     assert [handler.index(x) for x in order] == sorted(handler.index(x) for x in order), "창이 본 처리 방식을 잡고, 묻고, 다시 보고, 만든다"
     concept = _fn_body(ch, "function conceptDialog(")
     assert 'title: t("캐릭터 컨셉 글을 새로 만들까요?")' in concept and "apiMode && t(API_NOTE)" in concept and "danger" not in concept
+    # [이전 글로 되돌리기]는 만든 뒤에야 화면에 나온다(hidden) — 창 안의 대괄호는 지금 화면에 있는 버튼만(6단계 최종 검토)
+    assert 't("만든 뒤 한 번은 이전 글로 되돌릴 수 있습니다.")' in concept and "[이전 글로 되돌리기]" not in concept
+    assert '<button id="ch-concept-undo" hidden>' in ch
     pf = _read("tabs/character/profiles.js")
     assert 'import { confirmDialog } from "../../dialog.js";' in pf and "window.confirm(" not in pf and "confirm(tErr(" not in pf
     for fn, title, verb, danger in (("saveAppliedDialog", "지금 적용된 설정으로 저장할까요?", "적용된 설정으로 저장", False),
@@ -5391,10 +5435,17 @@ def test_character_and_memory_dialogs_say_what_goes_and_recheck():
              "withBusy(button", 'moveBusy("mem-session-grid", s.id, "rename");', "await api.put("]
     assert [rename.index(x) for x in order] == sorted(rename.index(x) for x in order)
     assert "async function onRenameSession(" in mem
+    # 그만둔 까닭은 "묻는 사이 … 하지 않았습니다 — 할 일" 꼴(6단계 최종 검토 — 예전 "그 대화는 이미 목록에 없습니다 — 지우지 않았습니다"는 할 일이 없었다)
+    assert ('say("session", t("묻는 사이 그 대화가 목록에서 없어져 이름을 바꾸지 않았습니다 — 목록을 확인하세요"), "log-warning");'
+            in rename)
+    assert ('say("clear", t("묻는 사이 직접 적은 기억이 목록에서 없어져 지우지 않았습니다 — 목록을 확인하세요"), "log-warning");'
+            in _fn_body(mem, "function onClearUser("))
+    assert "이미 목록에 없습니다" not in mem
     for fn, check, line, move in (("function onDeleteSession(", "if (!sessions.some((x) => x.id === s.id)) {",
-                                   "그 대화는 이미 목록에 없습니다 — 지우지 않았습니다", 'moveBusy("mem-session-grid", s.id, "delete");'),
+                                   "묻는 사이 그 대화가 목록에서 없어져 지우지 않았습니다 — 목록을 확인하세요",
+                                   'moveBusy("mem-session-grid", s.id, "delete");'),
                                   ("function onDelete(", "if (!facts.some((x) => x.id === f.id)) {",
-                                   "그 기억은 이미 목록에 없습니다 — 지우지 않았습니다", 'moveBusy("mem-grid", f.id, "delete");')):
+                                   "묻는 사이 그 기억이 목록에서 없어져 지우지 않았습니다 — 목록을 확인하세요", 'moveBusy("mem-grid", f.id, "delete");')):
         body = _fn_body(mem, fn)
         assert body.index("await confirmDialog(") < body.index(check) < body.index(move) < body.index("api.del("), \
             f"{fn}: 묻고, 다시 보고, 바쁨을 지금 그 행의 버튼으로 옮기고, 지운다"
@@ -5416,6 +5467,26 @@ def test_character_and_memory_dialogs_say_what_goes_and_recheck():
     assert '{ label: t("지워지는 기억:"), text: f.content, user: true }' in fact and "danger: true" in fact, "기억 내용은 사용자 데이터"
     session = _fn_body(mem, "function deleteSessionDialog(")
     assert "s.id === currentSessionId && t(" in session and "danger: true" in session
+    # 되돌릴 수 있는지는 자동 백업 설정대로(6단계 최종 검토 이월 — 자동 백업이 켜져 있으면 서버가 지우기 직전에 백업을 만들고, 만들지 못하면
+    # 지우지 않는다: Core/db/sql_sessions.delete_session → auto_backup.before_destructive). 데이터 탭 초기화 창과 같은 말이고, [백업에서 되돌리기]는
+    # 이 화면에 없어 카드 이름으로. 꺼져 있거나 읽지 못하면(null) 되돌릴 수 없다고(보수적으로)
+    assert ('backupOn ? t("자동 백업이 켜져 있어 지우기 전 데이터가 백업으로 남습니다 — 필요하면 데이터 탭의 \'백업\' 카드에서 되돌릴 수 있습니다.")\n'
+            '              : t("되돌릴 수 없습니다.")') in session
+    assert "function deleteSessionDialog(s, backupOn) {" in mem
+    on_backup = _fn_body(mem, "async function autoBackupOn(")
+    assert 'const s = await api.get("/api/backup/settings");' in on_backup and "return Boolean(s && s.enabled);" in on_backup
+    assert "} catch (_) {\n    return null;\n  }" in on_backup, "읽지 못하면 모름(null) — 창은 되돌릴 수 없다고 말한다"
+    delete_session = _fn_body(mem, "function onDeleteSession(")
+    order = ["return withBusy(button, async () => {", "const backupOn = await autoBackupOn();",
+             "await confirmDialog(deleteSessionDialog(s, backupOn))", 'out.code === "backup_failed"']
+    assert [delete_session.index(x) for x in order] == sorted(delete_session.index(x) for x in order), \
+        "묻기 전에(바쁨 안에서) 자동 백업 설정을 읽고, 그 값으로 창 글을 만들고, 백업을 못 만들어 서버가 거절하면 그 사유를 알린다"
+    assert 'auto_backup.before_destructive("delete-session")' in _read_core("db/sql_sessions.py"), "서버도 지우기 직전에 백업한다"
+    assert 'if not ui_prefs.auto_backup_settings()["enabled"]:\n        return None' in _read_core("db/auto_backup.py"), \
+        "꺼져 있으면 백업 없이 지운다(창이 '되돌릴 수 없습니다'라고 말하는 경우)"
+    assert '@router.get("/api/backup/settings")' in _read_core("manager/routes/maintenance.py") and \
+        'await api.get("/api/backup/settings")' in _read("tabs/sql/auto_backup.js"), \
+        "창이 읽는 설정은 데이터 탭 '자동 백업' 카드와 같은 GET /api/backup/settings"
     for fn in ("clearExtractedDialog", "clearUserDialog", "clearUserFinalDialog"):
         assert "danger: true" in _fn_body(mem, f"function {fn}("), fn
     assert 'confirm: t("계속하기")' in _fn_body(mem, "function clearUserDialog(") and 'confirm: t("모두 지우기")' in _fn_body(mem, "function clearUserFinalDialog(")
@@ -5791,11 +5862,14 @@ def test_other_panel_windows_lock_the_page_and_give_focus_back():
       창 안의 Tab을 아래 창이 끌어가지 않게.
     · 바탕 잠그기는 겹쳐 뜬 창마다 세어 마지막 창이 닫힐 때만 푼다(미리보기를 받는 사이 확인 창이 먼저 떴어도 확인 창이 닫힐 때 바탕이 풀리지 않게).
     · 진단 묶음의 두 버튼([진단 묶음 저장]·창 [저장])은 disabled가 아니라 바쁨(busy.js) — 포커스가 남고(예전에는 창이 body를 연 자리로 기억했고
-      [저장] 실패 뒤 포커스가 창 밖 body에 남았다), [저장] 실패는 창 안 알림 줄에도(바탕의 사이드바 알림은 inert라 화면 낭독기가 읽지 못한다)."""
+      [저장] 실패 뒤 포커스가 창 밖 body에 남았다), [저장] 실패는 창 안 알림 줄과 System 로그에만(6단계 최종 검토 — 사용자 대신 정한 결정: 바탕의
+      사이드바 알림은 inert라 화면 낭독기가 읽지 못하고, 같은 실패가 보이는 두 곳에 겹쳐 떴다. 받는 사이 창을 닫았으면 결과 한 줄로). 미리보기는
+      누른 버튼을 fallback으로 받는다 — 확인 창이 떠 있는 동안 늦게 열리면 연 자리가 그 확인 창의 버튼이라 닫을 때 사이드바로 갔다."""
     pw = _read("panel_window.js")
     assert 'import { rememberFocus, restoreFocus } from "./row_focus.js";' in pw and pw.count("\nimport ") == 1, "row_focus.js만 import한다"
     for name in ("lockBackground(keep)", "unlockBackground(quiet)", "tabStops(box)", "trapTab(e, box, stops)", "dialogIsOpen()",
-                 "focusedElement()", "rememberOpener(fallback = null)", "focusBack(at)", "announce(el, text, open)"):
+                 "focusedElement()", "rememberOpener(fallback = null)", "focusBack(at)", "announce(el, text, open)",
+                 "cancelOnBackdrop(backdrop, cancel)", "freshPress(box)"):
         assert f"export function {name} {{" in pw, f"panel_window.js: export function {name} 누락"
     lock = _fn_body(pw, "export function lockBackground(")
     assert lock.index("if (!held && el.inert) continue;") < lock.index("locks.set(el, held + 1);") < lock.index("el.inert = true;"), \
@@ -5813,8 +5887,11 @@ def test_other_panel_windows_lock_the_page_and_give_focus_back():
             ("filepicker.js", '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="fp-title">',
              '$("#fp-title").textContent = mode === "dir" ? t("폴더 고르기") : t("파일 고르기");', "const done = (v) => {", "resolve(v);")):
         src = _read(rel)
-        assert ('import { announce, dialogIsOpen, focusBack, lockBackground, rememberOpener, tabStops, trapTab, unlockBackground } '
-                'from "./panel_window.js";') in src, f"{rel}: 공용 도우미"
+        imported = re.search(r'^import \{([^}]*)\}\s*from "\./panel_window\.js";', src, re.M)
+        assert imported, f"{rel}: 공용 도우미(panel_window.js)를 가져온다"
+        names = {n.strip() for n in imported.group(1).split(",")}
+        assert names >= {"announce", "cancelOnBackdrop", "dialogIsOpen", "focusBack", "lockBackground", "rememberOpener", "tabStops",
+                         "trapTab", "unlockBackground"}, f"{rel}: 공용 도우미 — {sorted(names)}"
         assert frame in src and title_sets in src, f"{rel}: role·aria-modal·aria-labelledby(제목)"
         assert "box.tabIndex = -1;" in src, f"{rel}: 창 글을 누르면 포커스는 창 틀로"
         assert src.index("= rememberOpener(") < src.index("root.innerHTML = `"), f"{rel}: 연 자리는 틀을 그리기 전에 기억한다"
@@ -5841,17 +5918,78 @@ def test_other_panel_windows_lock_the_page_and_give_focus_back():
     assert tail.index("quiet = lockBackground(") < tail.index("box.focus();") < tail.index("load(start);"), \
         "파일 고르기 — 목록을 받기 전에도 포커스는 창 안(창 틀), 받으면 첫 항목으로"
     assert "announce(msg, text, () => !closed);" in fp[fp.index("function showMessage(text)"):]
-    # 진단 묶음 — disabled 대신 바쁨, 또 누른 것은 무시, [저장] 실패는 창 안 알림 줄과 결과 한 줄 모두, 포커스는 [저장]에 남는다
+    # 진단 묶음 — disabled 대신 바쁨, 또 누른 것은 무시, [저장] 실패는 창 안 알림 줄과 System 로그에만(창이 떠 있으면), 포커스는 [저장]에 남는다
     bundle = _read("tabs/monitoring/diag_bundle.js")
     assert ".disabled" not in _js_code(bundle), "diag_bundle.js: disabled는 포커스를 body로 떨어뜨린다 — 바쁨(setBusy)으로"
     assert 'import { isBusy, setBusy } from "../../busy.js";' in bundle
     preview = _fn_body(bundle, "export async function openBundlePreview(")
     assert preview.index("if (isBusy(button)) return;") < preview.index("setBusy(button, true);") < preview.index("await api.get(")
-    assert "onClick: (close, b, say) => saveBundle(close, b, say, report)" in preview
+    assert "onClick: (close, b, say) => saveBundle(close, b, say, report, log)" in preview
+    assert 'const log = typeof opts.log === "function" ? opts.log : () => {};' in preview
+    assert preview.index("openModal({") < preview.index("fallback: button,"), "연 자리를 기억하지 못한 창도 닫으면 누른 버튼으로"
     save = _fn_body(bundle, "async function saveBundle(")
     order = ["if (isBusy(button)) return;", "setBusy(button, true);", 'say("");', "await fetchFile(", "close();", "} catch (err) {",
-             "setBusy(button, false);", "say(line);", 'report(line, "log-error");']
-    assert [save.index(x) for x in order] == sorted(save.index(x) for x in order), "[저장] — 바쁨 → 받기 → 닫기, 실패면 바쁨을 풀고 창 안·결과 줄에 사유"
+             "setBusy(button, false);", "if (button.isConnected) {", "say(line);", 'log(line, "log-error");', "} else {",
+             'report(line, "log-error");']
+    assert [save.index(x) for x in order] == sorted(save.index(x) for x in order), \
+        "[저장] — 바쁨 → 받기 → 닫기, 실패면 바쁨을 풀고 창이 떠 있으면 창 안 줄과 System 로그에만, 받는 사이 닫았으면 결과 한 줄"
+    assert save.count("report(") == 2, "결과 한 줄(사이드바 알림)은 저장했을 때와 창을 닫은 뒤의 실패에만"
+    mon = _read("tabs/monitoring.js")
+    assert mon.count("diagBundle.openBundlePreview({ report, log: logOnly") == 2, "두 길([진단 묶음 저장]·'기록·진단' 탭) 모두 System 로그 전용 줄을 넘긴다"
+    only = _fn_body(mon, "function logOnly(")
+    assert 'appendLog({ channel: "system", css, message });' in only and "notify(" not in only
     css = _read_css("style.css")
     for rule in ("#modal-root .modal:focus { outline: none; }", "#modal-root .modal-msg:empty { display: none; }"):
         assert rule in css, rule
+
+
+def test_other_panel_windows_ignore_input_not_meant_for_them():
+    """다른 패널 안 창도 창에 온 것이 아닌 누름을 답으로 받지 않는다 — 확인 창(dialog.js)과 같은 규칙(6단계 최종 검토, 브라우저로 재현한 것들):
+    · 진단 묶음 미리보기(modal.js): [진단 묶음 저장]을 진짜로 두 번 누르면 둘째 누름이 막 뜬 창의 바탕에 떨어져 창이 번쩍 닫혔고, 창 글에서
+      시작한 글 고르기가 바탕에서 끝나도 닫혔다. 바깥 누르기는 바탕에서 눌렀다 바탕에서 뗀 것만·둘째 누름(click.detail 2 이상)은 아님·바탕을
+      눌러도 포커스는 창에 — 공용 도우미 cancelOnBackdrop(dialog.js에서 옮긴 그 규칙). [✕]·하는 일 버튼도 둘째 누름은 받지 않는다. [진단 묶음
+      저장]에서 누르고 있던 Enter의 반복은 첫 버튼 [저장]을 누르지 않는다(읽기도 전에 저장했다 — Space의 반복은 굴려 읽는 글 칸 몫이라 둔다).
+    · 파일 고르기(filepicker.js): [찾기]를 두 번 누르면 둘째 누름(detail 2)과 dblclick이 막 뜬 창의 그 자리 목록 항목에 떨어져 파일을 골라
+      닫거나 폴더로 들어갔다 — 두 번 누르기와 파일 한 번 누르기는 창이 열린 뒤 창 안에서 새로(detail 1) 누른 적이 있을 때만(freshPress — 창 안에서
+      파일을 두 번 눌러 고르기는 그대로). [찾기]에서 누르고 있던 Enter의 반복(e.repeat)은 목록 항목을 누르지 않는다(첫 파일을 골라 닫았다).
+      [선택]·[취소]는 둘째 누름을 받지 않는다. 바깥 누르기는 다른 두 창과 같은 규칙으로 취소다(사용자 대신 정한 결정 — 세 창이 같게, 예전에는
+      바탕을 눌러도 아무 일이 없고 포커스만 body로 떨어졌다)."""
+    pw = _read("panel_window.js")
+    fresh = _fn_body(pw, "export function freshPress(")
+    assert 'box.addEventListener("mousedown", (e) => { if (e.detail <= 1) pressed = true; }, true);' in fresh, \
+        "창 안에서 새로 누른 것(detail 1 이하)만 센다 — 잡기 단계라 항목의 처리기보다 먼저"
+    assert "return (e) => e.detail <= 1 || pressed;" in fresh, "한 번 누른 것·키보드로 누른 것은 늘 받는다"
+    modal = _read("modal.js")
+    assert "cancelOnBackdrop(backdrop, close);" in modal and 'backdrop.addEventListener("click"' not in modal, "바깥 누르기는 공용 규칙으로만"
+    assert 'root.querySelector(".modal-close").addEventListener("click", (e) => { if (e.detail > 1) return; close(); });' in modal
+    actions = modal[modal.index("for (const a of actions) {"):modal.index("bar.appendChild(b);")]
+    assert actions.index('b.addEventListener("click", (e) => {') < actions.index("if (e.detail > 1) return;") \
+        < actions.index("if (a.onClick) a.onClick(close, b, say);") < actions.index("else close();"), "하는 일 버튼도 둘째 누름은 받지 않는다"
+    key = modal[modal.index("const onKey = (e) => {"):]
+    key = key[:key.index("};")]
+    order = ["if (e.defaultPrevented || dialogIsOpen()) return;", 'if (e.repeat && e.key === "Enter") {\n      e.preventDefault();',
+             '} else if (e.key === "Escape") {']
+    assert [key.index(x) for x in order] == sorted(key.index(x) for x in order), "누르고 있던 Enter의 반복은 버튼을 누르지 않는다"
+    assert 'e.key === " "' not in key, "Space의 반복은 막지 않는다(굴려 읽는 글 칸 — 버튼은 Space를 뗄 때 한 번만 눌린다)"
+    fp = _read("filepicker.js")
+    assert fp.index("const fresh = freshPress(box);") < fp.index("function makeDirItem(")
+    for needle in ('$("#fp-cancel").onclick = (e) => { if (e.detail > 1) return; done(null); };',
+                   '$("#fp-ok").onclick = (e) => { if (e.detail > 1) return; done(mode === "dir" ? (cur || null) : selected); };',
+                   '$("#fp-up").onclick = (e) => { if (fresh(e) && parent) load(parent); };',
+                   'cancelOnBackdrop($(".modal-backdrop"), () => done(null));'):
+        assert needle in fp, f"filepicker.js: {needle} 누락"
+    dir_item = fp[fp.index("function makeDirItem("):fp.index("function makeFileItem(")]
+    assert 'li.addEventListener("dblclick", (e) => { if (fresh(e)) load(join(cur, name, sep)); });' in dir_item
+    assert ('if (e.key === "Enter" || e.key === " ") {\n          e.preventDefault();\n          if (!e.repeat) load(join(cur, name, sep));'
+            in dir_item), "폴더 — 누르고 있던 키의 반복은 막기만 한다"
+    file_item = fp[fp.index("function makeFileItem("):fp.index("function fillRoots(")]
+    for needle in ('li.addEventListener("click", (e) => { if (fresh(e)) pick(); });',
+                   'li.addEventListener("dblclick", (e) => { if (fresh(e)) done(join(cur, name, sep)); });',
+                   'if (e.key !== " " && e.key !== "Enter") return;\n        e.preventDefault();\n        if (e.repeat) return;'):
+        assert needle in file_item, f"filepicker.js makeFileItem: {needle} 누락"
+    assert file_item.index("if (e.repeat) return;") < file_item.index('if (e.key === " ") pick();') \
+        < file_item.index('else if (e.key === "Enter") done(join(cur, name, sep));')
+    code = _js_code(fp, keep_strings=True)
+    assert not re.search(r'addEventListener\("(?:dblclick|click)", (?:pick|\(\) =>)', code), "목록 항목의 누름은 모두 freshPress를 거친다"
+    assert len(re.findall(r'addEventListener\("(?:dblclick|click)"', code)) == 3 and code.count("fresh(e)") == 4, \
+        "폴더 dblclick·파일 click·dblclick(그리고 [위로]) — 모두 창 안에서 새로 누른 것만"

@@ -223,7 +223,8 @@ function restartDialog() {
 // 로컬↔API 전환 창(대화 모델 탭 맨 위 카드) — 무엇이 바뀌고 무엇이 그대로인지·요금·다시 시작 여부·되돌리는 곳을 한 번에.
 // API로 가는 창은 모델 ID가 이미 정해져 있을 때만 뜬다(비어 있으면 아래 첫 전환 경로가 대화 모델 탭으로 안내한다).
 /** mode("api" | "local")로 바꿀 때의 창 — 어디서 처리하는지(API면 쓸 모델·대화가 밖으로 나감·요금, 리얼톡 요금), 미적용 변경 동반 저장,
- *  다시 시작 여부, 되돌리는 곳. 관찰 발화 상한(observe_speak_max_per_hour)은 웹에 없어 리얼톡이 켜졌는지 모른다 — API면 늘 넣는다(스펙 §7-1). */
+ *  다시 시작 여부(켜져 있으면 끊기는 것·걸리는 시간 — 다시 시작을 묻는 다른 창과 같은 공용 restart_cost.js 줄, 바꿀 처리 방식 기준), 되돌리는
+ *  곳. 관찰 발화 상한(observe_speak_max_per_hour)은 웹에 없어 리얼톡이 켜졌는지 모른다 — API면 늘 넣는다(스펙 §7-1). */
 function modeDialog(mode) {
   const toApi = mode === "api";
   return {
@@ -234,7 +235,8 @@ function modeDialog(mode) {
       toApi && t("목소리·감정 분석·음성 인식은 계속 이 컴퓨터에서 처리합니다."),
       toApi && t("리얼톡(화면을 보고 먼저 말 걸기)이 켜져 있으면 화면 사진을 보내는 요금도 계속 나갑니다 — 캐릭터 앱의 리얼톡 설정을 확인하세요."),
       dirty.isDirty() && t("[설정 적용]을 누르지 않은 다른 설정 변경도 함께 저장됩니다."),
-      running ? t("저장하면 서버를 다시 시작합니다 — 진행 중인 대화·음성이 끊깁니다.") : t("다음에 서버를 켤 때부터 적용됩니다."),
+      running ? t("저장하면 서버를 다시 시작합니다.") : t("다음에 서버를 켤 때부터 적용됩니다."),
+      running && restartCostText(mode),
       t("'어디서 대화를 처리할까요?' 카드에서 언제든 다시 바꿀 수 있습니다."),
     ],
     confirm: toApi ? t("외부 서비스로 바꾸기") : t("이 컴퓨터로 바꾸기"),
@@ -610,9 +612,11 @@ function exitReasons() {
   return lines;
 }
 
-/** [프로그램 종료] 창 — 종료하면 멈추거나 사라지는 것(exitReasons). */
+/** [프로그램 종료] 창 — 종료하면 멈추거나 사라지는 것(exitReasons). 적용하지 않은 설정 변경이 사라질 때만 빨강(첫 포커스는 [취소] — 버리는
+ *  일이 든 창, [지금 업데이트] 창과 같은 규칙 — 6단계 최종 검토, 사용자 대신 정한 결정). 서버·다운로드만 멈추는 종료는 파랑이다(받던 조각은
+ *  남아 이어받고, 서버는 다음에 다시 켠다). */
 function exitDialog() {
-  return { title: t("프로그램을 종료할까요?"), items: exitReasons(), confirm: t("종료"), danger: true };
+  return { title: t("프로그램을 종료할까요?"), items: exitReasons(), confirm: t("종료"), danger: dirty.isDirty() };
 }
 
 document.getElementById("exit-btn").addEventListener("click", async () => {
