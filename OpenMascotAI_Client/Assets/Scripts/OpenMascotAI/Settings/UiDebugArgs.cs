@@ -1,15 +1,32 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Settings/UiDebugArgs.cs
 // 검사·촬영용 명령행 인자 읽기(순수, 스펙 2026-10-16 character-app-ui §4-1·§10-1 나) — -uiview simple|advanced(그 실행에서만 고급 보기를 정한다),
-// -uilang ko|en(그 실행에서만 화면 언어), -uitextdump <파일>(보이는 글을 모아 쓸 곳). 셋 다 저장하지 않는다(관리 패널 주소창 ?view=·?lang=과 같은 역할).
-// 읽는 곳: GUI/SettingsUi/SettingsViewFilter(-uiview)·GUI/Localize/LocBootstrap(-uilang)·GUI/Localize/UiTextDump(-uitextdump).
-// EN: Pure readers for the test/screenshot flags -uiview, -uilang and -uitextdump (never persisted).
+// -uilang ko|en(그 실행에서만 화면 언어), -uitextdump <파일>(보이는 글을 모아 쓸 곳), -panelports 시작-끝(관리 패널을 찾을 포트 — 실빌드 확인이 사용자의
+// 실제 관리 패널 대신 가짜 패널을 보게, 캐릭터 앱 C3), -introaction address|code|details(시작 화면 원인별 버튼을 그 실행에서 대신 누른다 — 넘겨주기 확인).
+// 모두 저장하지 않는다(관리 패널 주소창 ?view=·?lang=과 같은 역할).
+// 읽는 곳: GUI/SettingsUi/SettingsViewFilter(-uiview)·GUI/Localize/LocBootstrap(-uilang)·GUI/Localize/UiTextDump(-uitextdump)·Server/ControlPanelFinder(-panelports)·
+// Intro/IntroFlowController(-introaction).
+// EN: Pure readers for the test/screenshot flags -uiview, -uilang, -uitextdump, -panelports and -introaction (never persisted).
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
+using System.Globalization;
 
 namespace OpenMascotAI.Settings
 {
-    /// <summary>검사·촬영용 인자(-uiview·-uilang·-uitextdump) 읽기 — 값이 틀리거나 없으면 '지정 없음'.</summary>
+    /// <summary>-introaction 값 — 시작 화면에서 대신 누를 것(검사용). 0값은 없음.</summary>
+    public enum IntroDebugAction
+    {
+        /// <summary>누르지 않는다.</summary>
+        None,
+        /// <summary>[서버 주소 바꾸기].</summary>
+        ChangeAddress,
+        /// <summary>[접속 코드 넣기].</summary>
+        EnterAccessCode,
+        /// <summary>'▸ 자세히'를 펼친다.</summary>
+        ExpandDetails,
+    }
+
+    /// <summary>검사·촬영용 인자(-uiview·-uilang·-uitextdump·-panelports·-introaction) 읽기 — 값이 틀리거나 없으면 '지정 없음'.</summary>
     public static class UiDebugArgs
     {
         /// <summary>그 실행의 보기 — simple·advanced.</summary>
@@ -18,6 +35,12 @@ namespace OpenMascotAI.Settings
         public const string LangFlag = "-uilang";
         /// <summary>보이는 글을 모아 쓸 파일.</summary>
         public const string TextDumpFlag = "-uitextdump";
+        /// <summary>그 실행에서 관리 패널을 찾을 포트 대역 — 시작-끝.</summary>
+        public const string PanelPortsFlag = "-panelports";
+        /// <summary>그 실행에서 시작 화면 원인별 버튼을 대신 누른다 — address·code·details.</summary>
+        public const string IntroActionFlag = "-introaction";
+        /// <summary>-panelports가 받는 포트 수의 상한(찾기가 오래 걸리지 않게).</summary>
+        public const int MaxPanelPorts = 50;
 
         /// <summary>-uiview 값 — simple이면 false(고급 끔), advanced면 true, 없거나 모르는 값이면 null(지정 없음). 대소문자 무시.</summary>
         public static bool? View(string[] args)
@@ -42,6 +65,36 @@ namespace OpenMascotAI.Settings
         {
             var v = ValueOf(args, TextDumpFlag);
             return string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+        }
+
+        /// <summary>
+        /// -panelports 시작-끝(예: 47990-47993 — 둘 다 1~65535, 끝 ≥ 시작, MaxPanelPorts개 이하) — 맞으면 true와 시작·개수, 없거나 틀리면 false(start·count 0).
+        /// 실빌드 확인이 사용자의 실제 관리 패널(3990~4009)을 찾지 않고 스크래치 포트의 가짜 패널을 보게 한다.
+        /// </summary>
+        public static bool PanelPorts(string[] args, out int start, out int count)
+        {
+            start = 0;
+            count = 0;
+            var v = ValueOf(args, PanelPortsFlag);
+            if (string.IsNullOrWhiteSpace(v)) return false;
+            var parts = v.Split('-');
+            if (parts.Length != 2
+                || !int.TryParse(parts[0].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int first)
+                || !int.TryParse(parts[1].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int last)) return false;
+            if (first < 1 || last > 65535 || last < first || last - first + 1 > MaxPanelPorts) return false;
+            start = first;
+            count = last - first + 1;
+            return true;
+        }
+
+        /// <summary>-introaction 값 — address·code·details(대소문자 무시), 없거나 모르는 값이면 None.</summary>
+        public static IntroDebugAction IntroAction(string[] args)
+        {
+            var v = ValueOf(args, IntroActionFlag);
+            if (string.Equals(v, "address", StringComparison.OrdinalIgnoreCase)) return IntroDebugAction.ChangeAddress;
+            if (string.Equals(v, "code", StringComparison.OrdinalIgnoreCase)) return IntroDebugAction.EnterAccessCode;
+            if (string.Equals(v, "details", StringComparison.OrdinalIgnoreCase)) return IntroDebugAction.ExpandDetails;
+            return IntroDebugAction.None;
         }
 
         /// <summary>"-이름 값" 꼴의 값 — 이름 바로 뒤 인자가 없거나 다른 인자("-"로 시작)면 null. 이름은 대소문자 무시.</summary>

@@ -40,5 +40,46 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(UiDebugArgs.TextDumpPath(Args("x", "-uitextdump", "-logFile", "a.log")), Is.Null);
             Assert.That(UiDebugArgs.TextDumpPath(Args("x", "-uitextdump")), Is.Null);
         }
+
+        // ── 캐릭터 앱 C3 — 관리 패널 포트 대역·시작 화면 대신 누르기 ──
+        [Test]
+        public void PanelPorts_StartDashEnd()
+        {
+            Assert.That(UiDebugArgs.PanelPorts(Args("x", "-panelports", "47990-47993"), out int start, out int count), Is.True);
+            Assert.That((start, count), Is.EqualTo((47990, 4)));
+            Assert.That(UiDebugArgs.PanelPorts(Args("x", "-PANELPORTS", " 47990 - 47990 "), out start, out count), Is.True);
+            Assert.That((start, count), Is.EqualTo((47990, 1)));
+        }
+
+        [TestCase("47993-47990")]   // 끝이 시작보다 작다
+        [TestCase("0-10")]          // 0번 포트
+        [TestCase("65530-65536")]   // 범위 밖
+        [TestCase("3990-4100")]     // 50개 넘게
+        [TestCase("3990")]          // 끝이 없다
+        [TestCase("a-b")]
+        [TestCase("")]
+        public void PanelPorts_RejectsBadRanges(string value)
+        {
+            Assert.That(UiDebugArgs.PanelPorts(Args("x", "-panelports", value), out int start, out int count), Is.False, value);
+            Assert.That((start, count), Is.EqualTo((0, 0)));
+        }
+
+        [Test]
+        public void PanelPorts_AbsentOrFollowedByAFlag()
+        {
+            Assert.That(UiDebugArgs.PanelPorts(Args("x"), out _, out _), Is.False);
+            Assert.That(UiDebugArgs.PanelPorts(Args("x", "-panelports", "-uitextdump", "a.json"), out _, out _), Is.False);
+            Assert.That(UiDebugArgs.PanelPorts(null, out _, out _), Is.False);
+        }
+
+        [Test]
+        public void IntroAction_AddressCodeDetailsOrNone()
+        {
+            Assert.That(UiDebugArgs.IntroAction(Args("x", "-introaction", "address")), Is.EqualTo(IntroDebugAction.ChangeAddress));
+            Assert.That(UiDebugArgs.IntroAction(Args("x", "-introaction", "CODE")), Is.EqualTo(IntroDebugAction.EnterAccessCode));
+            Assert.That(UiDebugArgs.IntroAction(Args("x", "-introaction", "details")), Is.EqualTo(IntroDebugAction.ExpandDetails));
+            Assert.That(UiDebugArgs.IntroAction(Args("x", "-introaction", "openpanel")), Is.EqualTo(IntroDebugAction.None), "관리 패널 열기는 대신 누르지 않는다(사용자 창·브라우저)");
+            Assert.That(UiDebugArgs.IntroAction(Args("x")), Is.EqualTo(IntroDebugAction.None));
+        }
     }
 }

@@ -50,5 +50,15 @@ namespace OpenMascotAI.Tests.Layout
             Assert.That(GuideSource.SiteUrlFor("ko"), Is.EqualTo("https://melissa-industry.gitbook.io/openmascotai"));
             Assert.That(GuideSource.SiteUrlFor("en"), Is.EqualTo("https://melissa-industry.gitbook.io/openmascotai/en"));
         }
+
+        [Test]
+        public void DocPageUrl_AppendsThePageToTheSite()
+        {
+            // 시작 화면 '켜는 방법 보기 ↗'·'방화벽 여는 방법 ↗'(스펙 2026-10-16 character-app-ui §8-2) — 관리 패널 docs.js docUrl과 같은 꼴
+            Assert.That(GuideSource.DocPageUrl("firewall", "ko"), Is.EqualTo("https://melissa-industry.gitbook.io/openmascotai/firewall"));
+            Assert.That(GuideSource.DocPageUrl("getting-started/install-server", "en"),
+                Is.EqualTo("https://melissa-industry.gitbook.io/openmascotai/en/getting-started/install-server"));
+            Assert.That(GuideSource.DocPageUrl("/firewall/", "fr"), Is.EqualTo(GuideSource.DocPageUrl("firewall", "ko")), "빗금·모르는 언어");
+        }
     }
 }

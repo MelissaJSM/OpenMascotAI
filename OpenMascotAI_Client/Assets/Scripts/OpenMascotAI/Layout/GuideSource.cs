@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Layout/GuideSource.cs
 // 가이드 문서의 다운로드 주소·언어별 캐시 파일명·브라우저용 발행 주소를 정하는 순수 로직.
-// GUI/Guide/GuideDocument가 언어 설정을 넘겨 묻는다. 본문 변환은 GuideMarkdown.
+// GUI/Guide/GuideDocument가 언어 설정을 넘겨 묻는다. 본문 변환은 GuideMarkdown. 설명서 페이지 주소(DocPageUrl — 시작 화면 '켜는 방법 보기 ↗'·
+// '방화벽 여는 방법 ↗', 스펙 2026-10-16 character-app-ui §8-2)는 관리 패널 js/docs.js docUrl과 같은 꼴이다.
 // EN: Pure resolver for where the in-app guide comes from (raw repo URL), its per-language cache file
 //     name and the public GitBook URL. Queried by GuideDocument; parsing lives in GuideMarkdown.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -40,5 +41,12 @@ namespace OpenMascotAI.Layout
         /// <summary>브라우저로 열어 줄 발행 주소.</summary>
         public static string SiteUrlFor(string language) =>
             Normalize(language) == "en" ? SiteBase + "/en" : SiteBase;
+
+        /// <summary>
+        /// 설명서 한 페이지의 발행 주소 — 사이트 주소(언어별)에 페이지 경로(파일 경로, 확장자 없음 — "firewall"·"getting-started/install-server")를 붙인다.
+        /// 관리 패널 js/docs.js docUrl과 같은 꼴(폴더 안 페이지는 깃북이 실제 슬러그로 보내고, 루트 페이지는 .gitbook.yaml의 redirects가 보낸다). 앞뒤 빗금은 뗀다.
+        /// </summary>
+        public static string DocPageUrl(string page, string language) =>
+            SiteUrlFor(language) + "/" + (page ?? "").Trim().Trim('/');
     }
 }
