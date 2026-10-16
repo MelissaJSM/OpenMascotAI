@@ -223,8 +223,8 @@ def test_wait_ready_exit_message_is_plain_and_keeps_the_backend_in_tech(monkeypa
 
 def test_concept_errors_that_send_you_to_change_settings_say_apply_first():
     """컨셉 만들기는 저장된 설정으로 임시 대화 엔진을 띄운다 — 대화 모델 탭에서 무언가 바꾸라는 오류 문구는 [설정 적용]을 누른 뒤 다시
-    해 보라고까지 말한다(바꾸기만 하고 다시 누르면 같은 오류가 되풀이된다 — 5a Task 1 품질 검토). API 키 문구는 뺀다 — 키는 [설정 적용]이
-    아니라 키 칸 옆 [키 저장]으로 저장한다."""
+    해 보라고까지 말한다(바꾸기만 하고 다시 누르면 같은 오류가 되풀이된다 — 5a Task 1 품질 검토). API 키 문구도 같다 — 키는 [설정 적용] 때
+    함께 저장된다(스펙 2026-10-13 control-panel-ui §5-2 — 예전 키 칸 옆 [키 저장]은 없어졌다, 계획 7)."""
     import ast
     from pathlib import Path
 
@@ -232,8 +232,9 @@ def test_concept_errors_that_send_you_to_change_settings_say_apply_first():
     texts = [n.args[0].value for n in ast.walk(tree)
              if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "ui_text" and n.args
              and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str)]
-    pointing = [s for s in texts if "대화 모델 탭" in s and "API 키" not in s]
-    assert len(pointing) >= 8, pointing     # 검사가 비지 않게 — 모델 고르기 둘·파일·그래픽카드 선택·엔진·불러오다 멈춤 둘·시간 초과
+    pointing = [s for s in texts if "대화 모델 탭" in s]
+    assert len(pointing) >= 9, pointing     # 검사가 비지 않게 — 모델 고르기 둘·파일·그래픽카드 선택·엔진·불러오다 멈춤 둘·시간 초과·API 키
+    assert any("API 키" in s for s in pointing), "API 키 문구도 검사에 든다(계획 7)"
     for s in pointing:
         assert "[설정 적용]을 누" in s, f"[설정 적용] 단계가 없다 — {s}"
 

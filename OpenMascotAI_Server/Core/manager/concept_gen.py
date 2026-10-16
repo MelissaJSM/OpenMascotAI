@@ -184,7 +184,8 @@ async def _run_generation_api(messages: list, bus) -> dict:
         err = ConceptGenError(ui_text("컨셉을 {0}초 안에 만들지 못했습니다 — 다시 시도해 보세요", COMPLETE_TIMEOUT_S),
                               tech=_api_failure_tech(e))
     except LLMUnauthorized as e:        # 원문은 우리 문장(상태 번호만 낀다)이라 키가 실릴 수 없다
-        err = ConceptGenError(ui_text("외부 서비스의 API 키가 없거나 맞지 않습니다 — 대화 모델 탭에서 키를 확인하세요"),
+        err = ConceptGenError(ui_text("외부 서비스의 API 키가 없거나 맞지 않습니다 — 대화 모델 탭에서 키를 넣고 [설정 적용]을 누른 뒤 "
+                                      "다시 해 보세요"),
                               tech=exc_text(e))
     except Exception as e:      # noqa: BLE001 — HTTP·연결 오류 등 — 쉬운 문구, 원문은 tech로(HTTP 오류는 상태 번호만)
         err = ConceptGenError(ui_text("외부 서비스에 요청하지 못했습니다 — 잠시 뒤 다시 시도해 보세요"),

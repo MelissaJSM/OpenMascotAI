@@ -281,6 +281,11 @@
       "ctx": ""
     },
     {
+      "ko": "API 설정: API 키에 빈칸이나 줄바꿈이 들어 있습니다 — 키를 다시 붙여 넣으세요",
+      "en": "API settings: the API key has spaces or line breaks - paste the key again",
+      "ctx": ""
+    },
+    {
       "ko": "API 설정: base_url은 http:// 또는 https://로 시작해야 합니다",
       "en": "API settings: base_url must start with http:// or https://",
       "ctx": ""
@@ -351,13 +356,13 @@
       "ctx": ""
     },
     {
-      "ko": "API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣으세요",
-      "en": "No API key is saved - enter the key in the Chat model tab",
+      "ko": "API 키가 없습니다 — API 키 칸에 키를 넣은 뒤 다시 확인하세요",
+      "en": "There is no API key - enter a key in the API key field, then check again",
       "ctx": ""
     },
     {
-      "ko": "API 키가 저장돼 있지 않습니다 — 키를 넣어 저장한 뒤 다시 확인하세요",
-      "en": "No API key is saved - enter and save the key, then check again",
+      "ko": "API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣으세요",
+      "en": "No API key is saved - enter the key in the Chat model tab",
       "ctx": ""
     },
     {
@@ -373,6 +378,11 @@
     {
       "ko": "API 키를 지우지 못했습니다: {0}",
       "en": "Couldn't delete the API key: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "API 키에 빈칸이나 줄바꿈이 들어 있습니다 — 키를 다시 붙여 넣으세요",
+      "en": "The API key has spaces or line breaks - paste the key again",
       "ctx": ""
     },
     {
@@ -5711,8 +5721,8 @@
       "ctx": ""
     },
     {
-      "ko": "외부 서비스의 API 키가 없거나 맞지 않습니다 — 대화 모델 탭에서 키를 확인하세요",
-      "en": "The external service's API key is missing or wrong - check the key on the Chat model tab",
+      "ko": "외부 서비스의 API 키가 없거나 맞지 않습니다 — 대화 모델 탭에서 키를 넣고 [설정 적용]을 누른 뒤 다시 해 보세요",
+      "en": "The external service's API key is missing or wrong - enter the key on the Chat model tab, press [Apply settings], then try again",
       "ctx": ""
     },
     {

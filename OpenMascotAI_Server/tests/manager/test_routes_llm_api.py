@@ -370,3 +370,87 @@ def test_presets_listing_has_kind_and_key_preset(tmp_path, monkeypatch):
     rows = c.get("/api/llm/presets").json()["presets"]
     assert [r["key"] for r in rows] == ["openai", "openai_responses", "anthropic", "gemini", "xai", "openrouter", "custom"]
     assert rows[2]["kind"] == "anthropic" and rows[1]["key_preset"] == "openai"
+
+
+# ── API 키는 [설정 적용] 때 함께(스펙 2026-10-13 control-panel-ui §5-2 — 계획 7) ─────────────────────────────────────────
+def test_config_put_saves_the_typed_api_key_with_the_other_settings(tmp_path, monkeypatch):
+    """[설정 적용]이 키 칸의 글을 API_KEY로 함께 보낸다 — 지금 저장하는 서비스의 키 자리(secrets.json)에 쓰고, 설정 스냅샷·응답·GET에는
+    키를 싣지 않는다(힌트만). 키만 바뀌면 재시작이 필요 없다(웹은 그때 defer_restart로 보내고 서버는 바뀐 설정이 없다고 답한다)."""
+    c = make_client(tmp_path, monkeypatch)
+    r = c.put("/api/config?defer_restart=1", json={"API_PRESET": "openai", "API_KEY": "  sk-abcdefgh  "})
+    body = r.json()
+    assert r.status_code == 200 and body["api_key_saved"] is True and body["api_key_hint"] == "••••efgh"
+    assert body["restart_required"] is False and body["changed_keys"] == [] and body["restart_deferred"] is False
+    assert secrets.get_api_key("openai") == "sk-abcdefgh"
+    assert "sk-abcdefgh" not in r.text and "sk-abcdefgh" not in c.get("/api/config").text
+    assert "API_KEY" not in server_config.snapshot()
+    assert c.get("/api/config").json()["config"]["API_KEY_HINT"] == "••••efgh"
+
+
+def test_config_put_saves_the_key_for_the_service_it_saves(tmp_path, monkeypatch):
+    """키 자리는 같은 요청이 저장하는 서비스 — 서비스를 바꾸며 넣은 키는 새 서비스의 자리로(openai_responses는 openai 자리를 같이 쓴다)."""
+    c = make_client(tmp_path, monkeypatch)
+    assert c.put("/api/config", json={"API_PRESET": "anthropic", "API_KEY": "sk-ant-1234"}).status_code == 200
+    assert secrets.get_api_key("anthropic") == "sk-ant-1234" and secrets.get_api_key("openai") is None
+    assert c.put("/api/config", json={"API_PRESET": "openai_responses", "API_KEY": "sk-resp-5678"}).status_code == 200
+    assert secrets.get_api_key("openai") == "sk-resp-5678"
+
+
+def test_config_put_rejects_a_key_with_spaces_and_saves_nothing(tmp_path, monkeypatch):
+    """빈칸·줄바꿈이 든 키는 400 — 다른 설정도 키도 그대로(머리글에 실을 수 없는 키가 requests 오류 문장에 되비치지 않게). 사유는
+    'API 설정:' 꼴이라 웹이 '외부 서비스' 카드 아래 줄에도 보인다(api_view.js showSaveProblems)."""
+    c = make_client(tmp_path, monkeypatch)
+    before = server_config.API.MODEL
+    r = c.put("/api/config", json={"API_MODEL": "changed", "API_KEY": "sk-a b"})
+    assert r.status_code == 400 and "빈칸이나 줄바꿈" in r.json()["detail"] and "sk-a b" not in r.text
+    assert r.json()["detail_i18n"][0]["tpl"].startswith("API 설정: ")
+    assert server_config.API.MODEL == before and secrets.has_api_key("openai") is False
+    assert c.put("/api/config", json={"API_KEY": 12345}).status_code == 400      # 글이 아닌 값
+
+
+def test_config_put_without_a_typed_key_keeps_the_saved_key(tmp_path, monkeypatch):
+    """키 칸이 비었으면(API_KEY 없음·빈 글) 저장된 키는 그대로 — 지우기는 [삭제](DELETE /api/llm/api-key)만."""
+    c = make_client(tmp_path, monkeypatch)
+    secrets.set_api_key("openai", "sk-keep-1234")
+    for body in ({"API_MODEL": "m"}, {"API_MODEL": "m", "API_KEY": ""}, {"API_MODEL": "m", "API_KEY": "   "}):
+        r = c.put("/api/config", json=body)
+        assert r.status_code == 200 and r.json()["api_key_saved"] is False and r.json()["api_key_hint"] == ""
+    assert secrets.get_api_key("openai") == "sk-keep-1234"
+
+
+def test_connection_test_uses_the_typed_key_without_saving_it(tmp_path, monkeypatch):
+    """[연결 확인]은 키 칸에 넣은 키로(아직 저장 전 — 저장은 [설정 적용]) — 저장된 키가 없어도 확인되고, 넣은 키는 저장되지 않으며 응답에도
+    없다. 넣은 키가 없으면 저장된 키로."""
+    c = make_client(tmp_path, monkeypatch)
+    seen = []
+
+    def list_models(self):
+        seen.append(self._key())
+        return ["gpt-a"]
+
+    monkeypatch.setattr("Core.llm.providers.openai_compat.OpenAICompatProvider.list_models", list_models)
+    r = c.post("/api/llm/test", json={"preset": "openai", "base_url": "", "key": " sk-typed-1234 "})
+    assert r.json()["ok"] is True and seen == ["sk-typed-1234"]
+    assert secrets.has_api_key("openai") is False and "sk-typed-1234" not in r.text
+    secrets.set_api_key("openai", "sk-saved-5678")
+    assert c.post("/api/llm/test", json={"preset": "openai", "base_url": ""}).json()["ok"] is True
+    assert seen[-1] == "sk-saved-5678", "넣은 키가 없으면 저장된 키로"
+
+
+def test_connection_test_refuses_a_typed_key_with_spaces(tmp_path, monkeypatch):
+    """넣은 키에 빈칸·줄바꿈이 있으면 보내지 않고 key_format(저장과 같은 모양 규칙)."""
+    c = make_client(tmp_path, monkeypatch)
+    called = []
+    monkeypatch.setattr("Core.llm.providers.openai_compat.OpenAICompatProvider.list_models",
+                        lambda self: called.append(1) or [])
+    r = c.post("/api/llm/test", json={"preset": "openai", "base_url": "", "key": "sk-a\nb"})
+    body = r.json()
+    assert body["ok"] is False and body["error_code"] == "key_format" and called == []
+    assert "빈칸이나 줄바꿈" in body["error"] and "sk-a" not in r.text
+
+
+def test_connection_test_without_any_key_points_at_the_key_field():
+    """키가 저장돼 있지 않아도 키 칸에 넣으면 확인할 수 있다 — 키가 없을 때의 문장은 '저장한 뒤'가 아니라 키 칸에 넣으라고 한다."""
+    from Core.manager.routes import llm_api
+    text = llm_api._TEST_FAILURES["no_key"]
+    assert "API 키 칸" in text and "저장" not in text

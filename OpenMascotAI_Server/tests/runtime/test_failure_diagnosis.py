@@ -619,12 +619,12 @@ def test_advice_that_changes_chat_model_settings_says_apply_then_start():
     """[시작]은 저장된 설정으로 서버를 켠다 — 대화 모델 탭의 칸을 바꾸거나 고르라는 해결은 [설정 적용]까지 말한다(바꾸기만 하고 다시
     켜면 같은 실패가 되풀이된다 — 5a Task 1 품질 검토·홈 최종 후속 검토). 해결(advice)이 대화 모델 탭을 가리키면 '[설정 적용]을 누른 뒤
     서버를 다시 켜'가 들어 있다(합친 모델을 만드는 길은 다 만들어지면 그대로 켜면 되지만, 함께 말하는 설정 바꾸기 길에 그 단계를 둔다).
-    API 키 안내는 뺀다 — 키는 [설정 적용]이 아니라 키 칸 옆 [키 저장]으로 저장한다(컨셉 오류 문구 검사와 같은 예외 —
-    tests/manager/test_concept_gen.py). MTP 기술 안내('▸ 자세히')는 칸 이름(빠른 생성(MTP))과 할 일로 말한다."""
+    API 키 안내도 같다 — 키는 [설정 적용] 때 함께 저장된다(스펙 2026-10-13 control-panel-ui §5-2 — 예전 키 칸 옆 [키 저장]은 없어졌다,
+    계획 7). MTP 기술 안내('▸ 자세히')는 칸 이름(빠른 생성(MTP))과 할 일로 말한다."""
     checked = set()
     for d in _every_diagnosis():
         advice = str(d.advice)
-        if "대화 모델 탭" in advice and "API 키" not in advice:
+        if "대화 모델 탭" in advice:
             checked.add(d.code)
             assert "[설정 적용]을 누른 뒤 서버를 다시 켜" in advice, f"{d.code}: [설정 적용] 단계가 없다 — {advice}"
     assert {"mtp_failed", "split_unsupported", "tensor_parallel_failed", "engine_assert", "engine_aborted", "nvidia_driver_old",

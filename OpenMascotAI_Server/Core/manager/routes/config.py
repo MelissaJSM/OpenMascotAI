@@ -12,6 +12,9 @@
 # 패널 전용이면 재시작하지 않고, 응답에 restart_required·restart_keys·changed_keys를 싣는다. GET은 panel_only_keys를 준다.
 # 웹은 관리 전용 값만 바뀐 것 같으면 재시작을 묻지 않고 ?defer_restart=1로 저장한다(W3) — 그래도 재시작이 필요하면(기동 시점
 # 설정과 다른 키·폼 표기 차이) 멋대로 재시작하지 않고 restart_deferred로 알려, 웹이 물은 뒤 POST /api/server/restart로 띄운다.
+# API 키(스펙 2026-10-13 control-panel-ui §5-2): [설정 적용]이 키 칸의 글을 API_KEY로 함께 보낸다 — PUT이 꺼내 모양을 보고(400) 다른 검증을
+# 모두 통과한 뒤 지금 저장하는 서비스의 키 자리(secrets.json)에 쓴다. 응답은 힌트(끝 4자)뿐이고, 재시작이 필요 없어 GET의 panel_only_keys에
+# 함께 싣는다.
 # EN: GET/PUT /api/config (validate incl. numeric type/range → merge → apply → save → restart main server only when a
 #     restart-requiring key changed, or report restart_deferred when the panel asked to confirm first), TTS
 #     reference-audio defaults, the ALLOW_REMOTE bind toggle, PUT/DELETE /api/access-token (masked hint only), and a
@@ -83,7 +86,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         return {"config": data,
                 "gpu_valid": config_service.validate_gpu_config(
                     data.get("GPU_DEVICES", []), current),
-                "panel_only_keys": sorted(config_service.PANEL_ONLY_KEYS),
+                # API 키 칸도 재시작이 필요 없다(메인 서버가 요청마다 secrets.json을 읽는다 — 설정 키가 아니라 표 밖, 스펙 §5-2)
+                "panel_only_keys": sorted(config_service.PANEL_ONLY_KEYS | {config_service.API_KEY_FIELD}),
                 # 서버 설정 기본값과 비교에서 뺄 키 — 숨긴 값 알림(스펙 2026-10-13 control-panel-ui §7, 읽기 전용)
                 "defaults": await asyncio.to_thread(_setting_defaults_or_empty),
                 "defaults_ignore": list(config_service.DEFAULTS_IGNORE)}
@@ -92,10 +96,10 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     async def put_config(data: dict, defer_restart: bool = False):
         """설정을 검증·머지·적용·DB 저장하고, 재시작이 필요한 키가 바뀌었고 메인 서버가 떠 있으면 백그라운드로 재시작한다.
 
-        순서: 참조 음성 검증(400) → API_KEY_* 제거 → 접속 토큰 값 거부(400)·마스킹 필드·GET의 읽기 전용 값(LAN_ADDRESSES·
-        defaults·defaults_ignore) 제거 → 다른 기기 접속 허용 반영(400)
+        순서: 참조 음성 검증(400) → API_KEY_* 제거·API 키 칸 꺼내기(모양 400) → 접속 토큰 값 거부(400)·마스킹 필드·GET의 읽기 전용 값
+        (LAN_ADDRESSES·defaults·defaults_ignore) 제거 → 다른 기기 접속 허용 반영(400)
         → 숫자 설정 검증(400) → 현 스냅샷 위 얕은 머지 → API base_url 검사·정규화
-        → API 모드 검증(400) → server_config._apply → 재시작 계획 → db_service.save_command → 재시작 또는 status 재발행.
+        → API 모드 검증(400) → API 키 저장(secrets) → server_config._apply → 재시작 계획 → db_service.save_command → 재시작 또는 status 재발행.
         거부(400)는 전역·DB를 건드리지 않는다. 응답 restarted는 재시작을 "예약"했다는 뜻이며 완료를 기다리지 않는다.
         API base_url(보안 부록 S10): 바뀐 값만 거부하고, 기존 저장값과 같은 base_url이 규칙에 걸리면 경고만 남기고 저장은
         진행한다(계획 §1.1 "기존 동작 유지" — 무관한 TTS·GPU 설정까지 막지 않는다). 통과한 새 값은 정규화해 저장한다.
@@ -107,8 +111,11 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         defer_restart(쿼리, W3): 웹이 재시작을 묻지 않고 저장한 경우(관리 전용 값만 바뀐 것 같을 때) — 재시작이 필요해도 띄우지
         않고 restart_deferred=true로 알린다. 웹이 물은 뒤 POST /api/server/restart로 재시작한다(저장은 이미 끝났다). 이때는 바뀐
         키가 없어도 재시작으로 보지 않는다(묻지 않은 저장에 "예전처럼 재시작"을 걸면 쓸데없는 질문이 뜬다).
+        API 키 칸(API_KEY, 스펙 2026-10-13 control-panel-ui §5-2): 웹이 키 칸의 글을 다른 설정과 함께 보낸다 — 설정이 아니라 지금 저장하는
+        서비스(머지한 API_PRESET)의 키 자리(data/secrets.json)에 쓰고, 재시작 계획에 들지 않는다(메인 서버가 요청마다 읽는다). 키는
+        응답·로그에 싣지 않는다 — api_key_hint(끝 4자)만.
         반환: {"ok", "restarted", "restart_deferred", "restart_required", "restart_keys", "changed_keys", "db_saved",
-        "warnings"(문자열), "warnings_i18n"(같은 순서의 템플릿)}. restart_required는 서버가 꺼져 있어도 "다음 시작 때 반영되는
+        "api_key_saved", "api_key_hint", "warnings"(문자열), "warnings_i18n"(같은 순서의 템플릿)}. restart_required는 서버가 꺼져 있어도 "다음 시작 때 반영되는
         변경이 있다"는 뜻으로 싣는다(restarted는 지금 재시작을 예약했는지, restart_deferred는 떠 있는 서버의 재시작을 웹에
         맡겼는지).
         """
@@ -126,6 +133,13 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         # 날아가지 않는다. 저장 경로는 save_command 하나 — config.json 접근 없음.
         data.pop("API_KEY_SET", None)
         data.pop("API_KEY_HINT", None)
+        # API 키 칸(스펙 §5-2) — 설정이 아니라 secrets.json으로 간다. 꺼내서 모양만 먼저 보고(문제면 400 — 전역·DB·키 불변), 다른 검증을
+        # 모두 통과한 뒤 아래에서 저장한다
+        api_key = data.pop(config_service.API_KEY_FIELD, None)
+        key_problem = config_service.api_key_problem(api_key)
+        if key_problem:
+            return JSONResponse(status_code=400, content=ui_msgs([key_problem]))
+        api_key = api_key.strip() if isinstance(api_key, str) else ""
         # 접속 토큰은 이 경로로 쓰지 않는다(PUT/DELETE /api/access-token). 토큰 값이 오면 조용히 버리지 않고 거부한다(화면 실수
         # 방지 — 전역·DB 불변), GET이 실은 마스킹 필드가 돌아온 것은 버린다(API 키 마스킹 필드와 같은 규칙).
         if "SERVER_ACCESS_TOKEN" in data:
@@ -173,6 +187,14 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         api_errors = config_service.validate_api_settings(merged)
         if api_errors:
             return JSONResponse(status_code=400, content=ui_msgs(api_errors))
+        # API 키 — 검증을 모두 통과한 뒤 지금 저장하는 서비스의 키 자리(표의 key_preset — openai_responses는 openai 키를 쓴다)에 쓴다.
+        # 응답에는 힌트(끝 4자)만 싣는다
+        key_hint = ""
+        if api_key:
+            from Core.runtime import secrets
+            preset = server_config.normalize_api_preset(merged.get("API_PRESET"))
+            await asyncio.to_thread(secrets.set_api_key, presets.key_preset_for(preset), api_key)
+            key_hint = secrets.mask(api_key)
         server_config._apply(merged)
         # 바뀐 키가 전부 관리 패널 전용이면 재시작하지 않는다(F17) — 비교는 _apply가 정규화한 뒤의 스냅샷끼리. 메인 서버가 떠
         # 있으면 재시작 키는 그 서버를 띄울 때의 설정과 비교한다(불러오고 미뤄 둔 재시작도 잡는다, 검토 S8 #5).
@@ -193,6 +215,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             ctx.supervisor._publish()
         # warnings는 문자열 목록 그대로(기존 소비자), warnings_i18n은 같은 순서의 {tpl, args}(main.js·ttsfilter 번역)
         return {"ok": True, "restarted": restarted, "restart_deferred": deferred, **plan, "db_saved": db_saved,
+                "api_key_saved": bool(key_hint), "api_key_hint": key_hint,
                 "warnings": [w["msg"] for w in warnings],
                 "warnings_i18n": ui_msgs(warnings, out_field="warnings")["warnings_i18n"]}
 

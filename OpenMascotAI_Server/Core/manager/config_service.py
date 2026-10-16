@@ -7,6 +7,8 @@
 # (DB 컬럼→키 매핑의 진본은 server_config.DB_TO_APPLY 하나).
 # 지금 남은 것은 검증 4종 — GPU 구성(validate_gpu_config)·TTS 참조 음성(validate_ref_audio)·
 # API 모드 설정(validate_api_settings)·숫자 설정(validate_numbers, 보고서 U7). 전부 routes/config.py의 GET/PUT /api/config가 부른다.
+# [설정 적용]이 함께 보내는 API 키 칸(API_KEY_FIELD — 스펙 2026-10-13 control-panel-ui §5-2)은 설정이 아니라 data/secrets.json으로 간다 —
+# 모양 검사(api_key_problem)는 저장(routes/config.py)과 연결 확인(routes/llm_api.py — 넣은 키로 확인)이 같이 쓴다.
 # API 키를 실어 보낼 base_url 검사·정규화(check_api_base_url)는 연결 테스트(routes/llm_api.py)·저장(routes/config.py)이
 # 같이 쓴다(보안 부록 S10) — 판정한 호스트와 requests가 접속하는 호스트가 어긋나지 않게 url_guard.normalize_url로 다시 조립한다.
 # 숫자 설정은 숫자로 못 읽거나 범위 밖이면 거부하되, 저장값을 그대로 다시 보낸 경우는 경고만 한다(base_url 기존값 보호와 같은 방식).
@@ -209,6 +211,26 @@ def validate_api_settings(merged: dict) -> list[dict]:
     if not str(merged.get("API_MODEL") or "").strip():
         errors.append(ui_fields("msg", "API 설정: 모델이 비어 있습니다 — [연결 확인]을 누른 뒤 모델을 고르세요"))
     return errors
+
+
+# ── API 키 칸 (PUT /api/config — 스펙 2026-10-13 control-panel-ui §5-2) ──────────────────────────
+# 웹 [설정 적용]이 다른 설정과 함께 보내는 API 키(키 칸에 넣고 아직 저장하지 않은 키). 설정 스냅샷의 키가 아니라 data/secrets.json에만
+# 저장된다 — routes/config.py가 data에서 꺼내 secrets.set_api_key로 쓴다(DB·스냅샷·로그·응답에 싣지 않는다, 응답은 힌트만). 메인 서버가
+# 요청마다 secrets.json에서 읽으므로 바꿔도 재시작이 필요 없다 — GET /api/config의 panel_only_keys에 함께 실어 웹이 [설정 적용] 둘째 줄
+# ("재시작 없음")과 다시 시작 확인을 미리 안다. 설정 키가 아니라 SETTING_APPLY에는 넣지 않는다.
+API_KEY_FIELD = "API_KEY"
+
+
+def api_key_problem(value):
+    """API 키 칸 값의 문제 문구(ui_fields("msg", …)) 또는 None. 없거나 비었으면 None(저장할 키가 없다 — 지우기는 [삭제]).
+    글이 아니거나 빈칸·줄바꿈·제어 문자가 들어 있으면 문제다 — secrets.set_api_key와 같은 규칙(그런 키는 요청 머리글에 실을 수 없고
+    requests가 오류 문장에 키를 되비춘다). 연결 확인(routes/llm_api.py)도 넣은 키를 이 규칙으로 먼저 본다."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    text = value.strip() if isinstance(value, str) else ""
+    if not text or any(ch.isspace() or ord(ch) < 32 or ch == "\x7f" for ch in text):
+        return ui_fields("msg", "API 설정: API 키에 빈칸이나 줄바꿈이 들어 있습니다 — 키를 다시 붙여 넣으세요")
+    return None
 
 
 # ── 숫자 설정 검증 (PUT /api/config 전처리, 보고서 U7) ────────────────────────

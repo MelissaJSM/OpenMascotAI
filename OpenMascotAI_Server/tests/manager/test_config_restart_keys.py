@@ -177,7 +177,9 @@ def test_put_with_nothing_pending_for_the_running_server_skips_the_restart(tmp_p
 def test_get_config_lists_the_panel_only_keys_for_the_web(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
         body = c.get("/api/config").json()
-    assert body["panel_only_keys"] == sorted(config_service.PANEL_ONLY_KEYS)
+    # API 키 칸도 함께 — 바꿔도 재시작이 필요 없다(메인 서버가 요청마다 secrets.json을 읽는다, 스펙 2026-10-13 control-panel-ui §5-2 — 계획 7)
+    assert body["panel_only_keys"] == sorted(config_service.PANEL_ONLY_KEYS | {config_service.API_KEY_FIELD})
+    assert "API_KEY" in body["panel_only_keys"] and "API_KEY" not in config_service.SETTING_APPLY
     assert "panel_only_keys" not in body["config"]
 
 
