@@ -1,0 +1,28 @@
+{
+    "name": "OpenMascotAI.UiText.Tests",
+    "rootNamespace": "OpenMascotAI.UiText.Tests",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "OpenMascotAI.Layout",
+        "OpenMascotAI.Intro",
+        "OpenMascotAI.Server.Protocol",
+        "OpenMascotAI.Settings",
+        "OpenMascotAI.Localization"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
