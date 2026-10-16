@@ -1971,6 +1971,11 @@
       "ctx": ""
     },
     {
+      "ko": "복사했어요",
+      "en": "Copied",
+      "ctx": ""
+    },
+    {
       "ko": "복원",
       "en": "Restore",
       "ctx": ""
@@ -3348,6 +3353,11 @@
     {
       "ko": "자비스로 만든 예약·할 일·메모·루틴이에요. 삭제를 한 번 더 누르면 지워져요(메모는 휴지통 파일로 옮겨요).",
       "en": "Reminders, to-dos, memos and routines made with Jarvis. Press Delete twice to remove one (memos go to the trash file).",
+      "ctx": ""
+    },
+    {
+      "ko": "자세히",
+      "en": "Details",
       "ctx": ""
     },
     {
