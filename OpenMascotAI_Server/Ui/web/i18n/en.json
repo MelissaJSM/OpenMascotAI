@@ -2226,6 +2226,11 @@
       "ctx": ""
     },
     {
+      "ko": "기억 탭에서 고치던 기억",
+      "en": "the memory you were editing on the Memory tab",
+      "ctx": ""
+    },
+    {
       "ko": "기억 탭의 '기억 목록'에서 지우세요",
       "en": "Delete them in 'Memory list' on the Memory tab",
       "ctx": ""
@@ -2233,6 +2238,11 @@
     {
       "ko": "기억 탭의 '대화 목록'에서 지우세요",
       "en": "Delete them in 'Conversations' on the Memory tab",
+      "ctx": ""
+    },
+    {
+      "ko": "기억 탭의 '직접 남기는 기억'에 쓰던 글",
+      "en": "the text you were writing in 'Notes to remember' on the Memory tab",
       "ctx": ""
     },
     {
@@ -2453,6 +2463,11 @@
     {
       "ko": "다른 셀을 편집 중입니다 — 저장(Enter)하거나 취소(Esc)한 뒤 시도하세요.",
       "en": "Another cell is being edited - save (Enter) or cancel (Esc) it first.",
+      "ctx": ""
+    },
+    {
+      "ko": "다른 탭으로 가기",
+      "en": "Go to the other tab",
       "ctx": ""
     },
     {
@@ -6026,6 +6041,11 @@
       "ctx": ""
     },
     {
+      "ko": "이 탭에 머물기",
+      "en": "Stay on this tab",
+      "ctx": ""
+    },
+    {
       "ko": "이 탭을 불러오지 못했습니다",
       "en": "Couldn't load this tab",
       "ctx": ""
@@ -6496,6 +6516,21 @@
       "ctx": ""
     },
     {
+      "ko": "저장하지 않은 것: {0}",
+      "en": "Not saved: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "저장하지 않은 입력을 두고 다른 탭으로 갈까요?",
+      "en": "Leave the unsaved input and go to another tab?",
+      "ctx": ""
+    },
+    {
+      "ko": "저장하지 않은 입력이 있습니다",
+      "en": "There is unsaved input",
+      "ctx": ""
+    },
+    {
       "ko": "저장한 설정 중에 서버를 다시 시작해야 반영되는 것이 있습니다.",
       "en": "Some of the saved settings take effect only after the server restarts.",
       "ctx": ""
@@ -6538,6 +6573,11 @@
     {
       "ko": "적용된 설정으로 저장",
       "en": "Save the applied settings",
+      "ctx": ""
+    },
+    {
+      "ko": "적용하지 않은 변경과 저장하지 않은 입력이 있습니다",
+      "en": "There are unapplied changes and unsaved input",
       "ctx": ""
     },
     {
@@ -7451,6 +7491,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 탭에 적던 프로필 이름",
+      "en": "the profile name you were typing on the Character tab",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 탭에서 캐릭터 이름과 캐릭터 컨셉을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)",
       "en": "Fill in the Character name and Character concept on the Character tab, then click [Apply settings] (best done before you start the server)",
       "ctx": ""
@@ -7783,6 +7828,11 @@
     {
       "ko": "탐색할 수 있는 드라이브가 없습니다",
       "en": "No drives available to browse",
+      "ctx": ""
+    },
+    {
+      "ko": "탭을 옮겨도 쓰던 내용은 그 탭에 그대로 남습니다 — 페이지를 새로 읽거나 프로그램을 닫으면 사라집니다.",
+      "en": "It stays on that tab when you switch tabs - it is lost if the page reloads or the program closes.",
       "ctx": ""
     },
     {

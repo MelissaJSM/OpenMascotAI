@@ -5630,9 +5630,10 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
 
 # 패널 안 창으로 묻는 곳(계획 6) — 파일마다 창을 여는 수(합계도 이 표에서 센다). 새 창을 더하거나 빼면 이 표와 실측 점검표(DIALOG_CHECKLIST)를
 # 함께 고친다(브라우저 기본 창을 바꾸고 합친 모델 삭제 확인을 더한 것 — main.js의 언어 저장 실패 alert는 창이 아니라 사이드바 알림이 됐다).
-# 계획 7: 처리 방식 창은 [설정 적용]으로 옮겼고(수는 그대로), [설정 적용]을 막은 숨은 고급 칸의 창(main.js hiddenFieldDialog)을 더했다(그 실측은
-# 계획 7 문서 docs/superpowers/plans/2026-10-16-control-panel-7-save-model.md의 실측 점검표)
-DIALOG_SITES = {"main.js": 7, "tabs/monitoring.js": 1, "tabs/llm/provider_mode.js": 2, "tabs/llm/api_view.js": 1, "tabs/llm/model_select.js": 1,
+# 계획 7: 처리 방식 창은 [설정 적용]으로 옮겼고(수는 그대로), [설정 적용]을 막은 숨은 고급 칸의 창(main.js hiddenFieldDialog)과 저장하지 않은
+# 입력을 두고 탭을 떠날 때의 창(leaveTabDialog)을 더했다(그 실측은 계획 7 문서 docs/superpowers/plans/2026-10-16-control-panel-7-save-model.md의
+# 실측 점검표)
+DIALOG_SITES = {"main.js": 8, "tabs/monitoring.js": 1, "tabs/llm/provider_mode.js": 2, "tabs/llm/api_view.js": 1, "tabs/llm/model_select.js": 1,
                 "tabs/character.js": 1, "tabs/character/profiles.js": 5, "tabs/memory.js": 6, "tabs/library.js": 1, "tabs/devices/remote.js": 2,
                 "tabs/sql.js": 5, "tabs/sql/browser.js": 2, "tabs/update.js": 1}
 DIALOG_CHECKLIST = "docs/superpowers/plans/2026-10-16-control-panel-6-dialogs.md Task 7 Step 8(창마다 열어 보는 실측 점검표)"
@@ -6120,3 +6121,51 @@ def test_voice_preview_failure_details_and_row_warnings():
     ra = _read("tabs/ttsfilter/ref_audio.js")
     warn = _fn_body(ra, "export function showRefWarnings(")
     assert "add(String(w.args[2])," in warn and "re.exec(" not in warn and "참조 음성" not in warn
+
+
+def test_unsaved_input_marks_its_tab_and_asks_before_leaving():
+    """계획 7 Task 6 — 스펙 2026-10-13 control-panel-ui §5-2·공통 설계 §6-1: 설정이 아닌 데이터 편집(기억 탭 '직접 남기는 기억'에 쓰던 글·고치던
+    기억, 캐릭터 탭에 적던 프로필 이름)을 저장하지 않았으면 그 탭 버튼에 점, 사이드바 탭 버튼으로 그 탭을 떠나기 전에 묻는 창(빨강 아님 —
+    쓰던 글은 탭을 옮겨도 그 탭에 남는다). 판정은 탭이 등록한 순수 함수(js/unsaved.js — 입력 이벤트·1초 폴링으로 다시 본다), 프로그램이
+    옮기는 길(바로 가기·새로 읽은 뒤 복귀·막힌 칸)은 묻지 않는다."""
+    un = _read("unsaved.js")
+    for needle in ("export function register(tab, check)", "export function items(tab = null)", "export function any()",
+                   "export function names(tab = null)", "export function onChange(fn)", "export function recheck()",
+                   "export function install()", "export function release()", "if (released) return [];",
+                   "if (e.isTrusted) recheck();", "if (!document.hidden) recheck();"):
+        assert needle in un, f"unsaved.js: {needle} 누락"
+    assert not re.search(r'from "\./tabs/', un), "탭 모듈을 import하지 않는다(탭이 이 모듈을 import해 등록한다)"
+    mem = _read("tabs/memory.js")
+    assert 'import * as unsaved from "../unsaved.js";' in mem and 'unsaved.register("memory", unsavedInputs);' in mem
+    check = _fn_body(mem, "function unsavedInputs(")
+    for needle in ("note.value !== noteLoaded", 't("기억 탭의 \'직접 남기는 기억\'에 쓰던 글")', "input.value !== fact.content",
+                   't("기억 탭에서 고치던 기억")'):
+        assert needle in check, f"unsavedInputs: {needle} 누락"
+    assert "unsaved.recheck();" in _fn_body(mem, "function renderGrid(") and "unsaved.recheck();" in _fn_body(mem, "async function loadNote(")
+    pf = _read("tabs/character/profiles.js")
+    assert 'unsaved.register("character", () => {' in _fn_body(pf, "export function init(")
+    assert 't("캐릭터 탭에 적던 프로필 이름")' in pf
+    save = _fn_body(pf, "async function saveProfile(")
+    assert save.index('input.value = "";') < save.index("unsaved.recheck();")
+    main = _read("main.js")
+    assert 'import * as unsaved from "./unsaved.js";' in main
+    assert 'btn.addEventListener("click", () => leaveTabTo(btn.dataset.tab));' in main
+    leave = _fn_body(main, "async function leaveTabTo(")
+    order = ["const from = activeTab();", "unsaved.names(from)", "await confirmDialog(leaveTabDialog(inputs))", "// 창이 열린 동안",
+             "showTab(name);"]
+    assert [leave.index(x) for x in order] == sorted(leave.index(x) for x in order)
+    ask = _fn_body(main, "function leaveTabDialog(")
+    for needle in ('title: t("저장하지 않은 입력을 두고 다른 탭으로 갈까요?")', 't("저장하지 않은 것: {0}", inputs)',
+                   'confirm: t("다른 탭으로 가기")', 'cancel: t("이 탭에 머물기")'):
+        assert needle in ask, f"leaveTabDialog: {needle} 누락"
+    assert "danger" not in ask
+    marks = _fn_body(main, "function renderTabMarks(")
+    for needle in ('btn.classList.toggle("dirty", on);', 'btn.classList.toggle("unsaved", typed);',
+                   't("적용하지 않은 변경과 저장하지 않은 입력이 있습니다")', 't("저장하지 않은 입력이 있습니다")',
+                   "if (on) labels.push(btn.textContent.trim());"):
+        assert needle in marks, f"renderTabMarks: {needle} 누락"
+    assert "unsaved.onChange((tabs) => {" in main
+    boot = main[main.index("async function boot()"):]
+    assert boot.index("mod.init(state)") < boot.index("unsaved.install();"), "탭이 init에서 등록한 뒤에 켠다"
+    css = _read_css("style.css")
+    assert ".nav-btn.dirty::after,\n.nav-btn.unsaved::after {" in css

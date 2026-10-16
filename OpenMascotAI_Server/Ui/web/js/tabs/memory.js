@@ -26,6 +26,9 @@
 //     목록 내용이 같으면 다시 그리지 않는다(서명). 조회는 요청 번호로 늦게 온 응답을 버린다
 //   · 고치는 중(editingId)에는 새로고침·다른 행 수정·삭제·대화 동작·초기화를 막는다 — 입력 중인 내용이 다시 그리기로 날아가지 않게
 //   · 메모는 저장 안 한 변경(noteLoaded와 다름)이 있으면 서버 값으로 덮어쓰지 않는다
+//   · 저장하지 않은 입력(js/unsaved.js — 사이드바 탭 점·다른 탭으로 갈 때 묻는 창, 스펙 2026-10-13 control-panel-ui §5-2): 메모 글 상자가
+//     마지막으로 읽거나 저장한 글과 다르면, 고치는 줄의 내용·분류가 원래 기억과 다르면(열어만 두고 그대로면 아니다). 탭을 옮겨도 둘 다 그대로
+//     남는다(위 두 규칙)
 //   · 편집은 메인 서버 재시작 없이 다음 턴부터 반영된다(메인 서버가 매 턴 DB를 읽는다)
 //   · DB 탭이 대화 로그를 초기화하면(window 이벤트 oma:db-changed) 목록을 다시 읽는다 — 옛 행이 남지 않게(보고서 N2). 탭을 열 때도 다시 읽는다
 // EN: Memory tab — "Memory" card (use memory, count, one-line explanation), "Notes to remember" card (user note + Save), the memory
@@ -41,6 +44,7 @@ import { NEXT_CLIENT_SCREENS } from "../client_screens.js";
 import { fillMore, moreHtml } from "../details.js";
 import { settingAttrs } from "../levels.js";
 import { rememberFocus, restoreFocus } from "../row_focus.js";
+import * as unsaved from "../unsaved.js";
 import { appendLog } from "./logs.js";
 import { radioHtml, getRadio, setRadio, truthy } from "./ttsfilter/util.js";
 import { t, tErr, tMsg } from "../i18n.js";
@@ -275,6 +279,7 @@ export function init(_state) {
   document.getElementById("mem-clear-user").addEventListener("click", onClearUser);
   document.getElementById("mem-note").addEventListener("input", updateNoteCount);
   document.getElementById("mem-note-save").addEventListener("click", onSaveNote);
+  unsaved.register("memory", unsavedInputs);     // 저장하지 않은 입력 — 탭 점·떠날 때 묻기(js/unsaved.js)
   // DB 탭이 대화 로그를 초기화하면 추출된 기억도 지워진다 — 옛 목록을 보이지 않게 다시 읽는다(보고서 N2). 캐릭터 앱과 나눈 대화로 목록이
   // 바뀌므로 탭을 열 때도 다시 읽는다. 고치는 중이면 입력을 지키려고 건너뛴다(사용자가 [새로고침]으로 다시 읽는다).
   // 배경 다시 읽기는 busy를 잡지 않는다 — 잡으면 그동안 누른 [저장]·[삭제]가 아무 표시 없이 버려진다. 겹친 조회의 늦은 응답은 요청 번호가 버린다
@@ -285,6 +290,22 @@ export function init(_state) {
     if (e.detail && e.detail.tab === "memory" && editingId === null) refresh();
   });
   refresh();
+}
+
+/** 이 탭에서 저장하지 않은 입력의 이름 목록(js/unsaved.js가 1초마다 부른다 — 순수 읽기): '직접 남기는 기억' 글 상자가 마지막으로 읽거나 저장한
+ *  글과 다르면, 고치는 줄의 내용·분류가 원래 기억과 다르면(열어만 두고 그대로면 넣지 않는다). */
+function unsavedInputs() {
+  const out = [];
+  const note = document.getElementById("mem-note");
+  if (note && note.value !== noteLoaded) out.push(t("기억 탭의 '직접 남기는 기억'에 쓰던 글"));
+  const row = editingId === null ? null : document.querySelector("#mem-grid tr[data-editing]");
+  const fact = row && facts.find((f) => f.id === editingId);
+  const input = row && row.querySelector('input[type="text"]');
+  const sel = row && row.querySelector("select");
+  if (fact && input && sel && (input.value !== fact.content || sel.value !== (LABEL[fact.category] ? fact.category : "other"))) {
+    out.push(t("기억 탭에서 고치던 기억"));
+  }
+  return out;
 }
 
 // ── 모듈 계약 (main.js) — 키가 있을 때만 반영 ────────────────────────────────
@@ -390,6 +411,7 @@ async function loadNote() {
     note.value = out.note || "";
     noteLoaded = note.value;
     updateNoteCount();
+    unsaved.recheck();         // 저장·다시 읽은 글이 기준이 됐다 — 탭 점을 바로 맞춘다(폴링을 기다리지 않게)
   } catch (err) {
     if (seq !== noteSeq) return;
     failed(why(err));
@@ -741,6 +763,7 @@ function renderGrid() {
   const editing = grid.querySelector('tr[data-editing] input[type="text"]');
   if (editing) editing.focus();
   else restoreFocus(grid, mark, document.getElementById("mem-list-title"));
+  unsaved.recheck();           // 고치는 줄을 열거나 닫았다(저장·취소·사라짐) — 탭 점을 바로 맞춘다
 }
 
 /** 보기 줄(tr) — 번호(고급)·내용(사용자 데이터)·분류·날짜·상태(고급)·출처(고급) + [수정]/[삭제]. */

@@ -21,6 +21,8 @@
 //     [나중에 하기]이고(누른 버튼이 아니라 불러오기가 끝나서 뜬다), 답을 받은 뒤 상태 프레임(ws status)으로 서버를 다시 본다 — 그사이
 //     꺼졌거나 이미 다시 시작 중이거나 다시 시작이 지나갔으면 보내지 않는다(main.js offerRestart와 같다). 끊기는 것·걸리는 시간 줄은
 //     main.js의 다시 시작 창과 같은 공용 줄(restart_cost.js — 상태 프레임의 저장된 처리 방식으로).
+//   · 이름 칸에 적고 [프로필로 저장]하지 않은 이름은 저장하지 않은 입력이다(js/unsaved.js — 캐릭터 탭 점·다른 탭으로 갈 때 묻는 창, 스펙
+//     2026-10-13 control-panel-ui §5-2). 저장하면 칸을 비운다.
 // 부르는 곳: tabs/character.js(cardHtml을 탭 맨 아래에 넣고 init을 부른다).
 // EN: Saved character profiles card at the bottom of the Character tab — list with "in use" marks (voice and character-style
 //     columns named as in the glossary, user data marked data-user-text, re-read when the tab is shown and redrawn only when it
@@ -38,6 +40,7 @@ import { notify } from "../../notice.js";
 import { reloadPage } from "../../reload.js";
 import { restartCostText } from "../../restart_cost.js";
 import { rememberFocus, restoreFocus } from "../../row_focus.js";
+import * as unsaved from "../../unsaved.js";
 import { on } from "../../ws.js";
 import { appendLog } from "../logs.js";
 import { t, tErr, tMeta } from "../../i18n.js";
@@ -112,6 +115,11 @@ export function init() {
   save.addEventListener("click", () => withBusy(save, saveProfile));
   document.getElementById("ch-profile-name").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); withBusy(save, saveProfile); }
+  });
+  // 적고 저장하지 않은 프로필 이름 — 탭 점·떠날 때 묻기(js/unsaved.js, 순수 읽기)
+  unsaved.register("character", () => {
+    const input = document.getElementById("ch-profile-name");
+    return input && input.value.trim() ? [t("캐릭터 탭에 적던 프로필 이름")] : [];
   });
   // 다른 창·캐릭터 앱에서 바뀌었을 수 있다 — 탭을 열 때 다시 읽는다(내용이 같으면 다시 그리지 않는다)
   window.addEventListener("oma:tab-shown", (e) => {
@@ -290,6 +298,7 @@ async function saveProfile() {
   }
   log(out && out.created ? t("'{0}' 프로필을 저장했습니다", name) : t("'{0}' 프로필을 덮어썼습니다", name), "log-success");
   input.value = "";
+  unsaved.recheck();           // 저장했다 — 적던 이름이 없어졌으니 탭 점을 바로 거둔다
   await refresh();
 }
 

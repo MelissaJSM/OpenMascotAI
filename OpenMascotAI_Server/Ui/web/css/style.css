@@ -229,8 +229,10 @@ body:not(.show-advanced) [data-level="advanced"] { display: none !important; }
   color: var(--text);
   box-shadow: inset 3px 0 0 var(--accent);
 }
-/* 적용하지 않은 변경이 있는 탭(main.js renderDirtyTabs, 보고서 U18) — 이름 뒤 점 하나 */
-.nav-btn.dirty::after {
+/* 적용하지 않은 변경(.dirty)이나 저장하지 않은 입력(.unsaved — js/unsaved.js, 계획 7)이 있는 탭(main.js renderTabMarks, 보고서 U18) — 이름 뒤
+   점 하나(둘 다여도 하나 — 무엇인지는 풍선) */
+.nav-btn.dirty::after,
+.nav-btn.unsaved::after {
   content: "\2022";
   margin-left: 6px;
   color: var(--accent);

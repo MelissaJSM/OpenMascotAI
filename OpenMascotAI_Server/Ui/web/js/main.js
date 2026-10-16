@@ -9,6 +9,8 @@
 // 알림 한 줄로 그만둔다. 저장이 끝나서 뜨는 다시 시작 창은 첫 포커스가 [나중에 하기]다(누르던 Enter가 읽기도 전에 다시 시작하지 않게).
 // 설정 적용 결과와 새로 읽은 뒤의 안내는 사이드바 결과 알림(notice.js, 보고서 U1)으로도 보인다. 탭 모듈은 main.js를
 // import하지 않는다(의존은 한 방향).
+// 저장하지 않은 입력(js/unsaved.js — 설정이 아닌 데이터 편집: 기억 메모·고치던 기억·적던 프로필 이름, 스펙 §5-2)도 그 탭 버튼에 점을 달고,
+// 사이드바 탭 버튼으로 그 탭을 떠나기 전에 창으로 묻는다(쓰던 글은 탭을 옮겨도 그 탭에 남는다 — 잊지 않게 알리는 창).
 // 재시작이 필요 없는 설정(보고서 F17): GET /api/config의 panel_only_keys로 바뀐 키(dirty.changedKeys)가 전부 관리 패널
 // 전용이면 [설정 적용] 둘째 줄을 "변경 있음 (재시작 없음)"으로 보이고 재시작을 묻지 않는다 — 그때는 ?defer_restart=1로 저장해
 // 서버가 그래도 재시작을 요구하면(기동 시점 설정과 다른 키 등, restart_deferred) 저장 뒤에 묻는다. 관리 전용 칸 묶음
@@ -32,6 +34,7 @@ import { setBlocked, setBusy } from "./busy.js";
 import { confirmDialog } from "./dialog.js";
 import { restartCostText } from "./restart_cost.js";
 import * as dirty from "./dirty.js";
+import * as unsaved from "./unsaved.js";
 import * as docs from "./docs.js";
 import * as view from "./view.js";
 import * as hiddenValues from "./hidden_values.js";
@@ -167,9 +170,34 @@ function activeTab() {
   return btn ? btn.dataset.tab : "monitoring";
 }
 
+// 사이드바 탭 버튼 — 지금 탭에 저장하지 않은 입력(js/unsaved.js)이 있으면 다른 탭으로 가기 전에 묻는다(스펙 2026-10-13 control-panel-ui §5-2).
+// 프로그램이 옮기는 길(바로 가기·새로 읽은 뒤 복귀·적용을 막은 칸으로)은 묻지 않는다 — 쓰던 글은 탭을 옮겨도 그 탭에 남는다.
 document.querySelectorAll(".nav-btn").forEach((btn) => {
-  btn.addEventListener("click", () => showTab(btn.dataset.tab));
+  btn.addEventListener("click", () => leaveTabTo(btn.dataset.tab));
 });
+
+/** 사이드바 탭 버튼으로 name 탭으로 간다 — 지금 탭에 저장하지 않은 입력이 있으면 창으로 묻고([이 탭에 머물기]면 가지 않는다) 연다. */
+async function leaveTabTo(name) {
+  const from = activeTab();
+  const inputs = from === name ? "" : unsaved.names(from);
+  if (inputs) {
+    if (!(await confirmDialog(leaveTabDialog(inputs)))) return;
+    // 창이 열린 동안 바뀌는 것 없음 — 탭 버튼·칸은 창이 막고(바탕 inert), 쓰던 글은 탭을 옮겨도 그 탭에 남는다
+  }
+  showTab(name);
+}
+
+/** 저장하지 않은 입력을 두고 다른 탭으로 갈 때의 창 — 무엇을 저장하지 않았는지(이름), 탭을 옮겨도 남지만 새로 읽거나 닫으면 사라진다는 것.
+ *  다른 탭으로 가도 잃는 것이 없어 빨강이 아니다. */
+function leaveTabDialog(inputs) {
+  return {
+    title: t("저장하지 않은 입력을 두고 다른 탭으로 갈까요?"),
+    items: [t("저장하지 않은 것: {0}", inputs),
+            t("탭을 옮겨도 쓰던 내용은 그 탭에 그대로 남습니다 — 페이지를 새로 읽거나 프로그램을 닫으면 사라집니다.")],
+    confirm: t("다른 탭으로 가기"),
+    cancel: t("이 탭에 머물기"),
+  };
+}
 
 // '고급 설정 보기'를 끄면 고급 전용 탭 버튼이 사라진다 — 그 탭을 보던 중이었으면 첫 탭으로 옮긴다(스펙 2026-10-13 control-panel-ui §7).
 window.addEventListener("oma:view-changed", () => {
@@ -313,24 +341,38 @@ function reportDirty(isDirty) {
 }
 dirty.onChange(reportDirty);
 
-/** 바뀐 탭 버튼에 점(•)을 달고 설정 적용 버튼 툴팁에 쓸 탭 이름을 모은다(보고서 U18). names = dirty.onTabsChange 목록. */
+let dirtyNavTabs = new Set();      // 적용하지 않은 설정 변경이 있는 사이드바 탭(dirty.onTabsChange — 모듈 이름을 navOf로)
+let unsavedNavTabs = new Set();    // 저장하지 않은 입력이 있는 사이드바 탭(unsaved.onChange)
+
+/** 설정 변경이 있는 탭 목록을 받는다(보고서 U18) — names = dirty.onTabsChange 목록(모듈 이름). */
 function renderDirtyTabs(names) {
-  const changed = new Set(names.map(navOf));     // 모듈 이름 → 사이드바 탭(음성 인식이 바뀌면 목소리 탭에 점)
+  dirtyNavTabs = new Set(names.map(navOf));     // 모듈 이름 → 사이드바 탭(음성 인식이 바뀌면 목소리 탭에 점)
+  renderTabMarks();
+}
+
+/** 탭 버튼에 점(•)을 단다 — 적용하지 않은 설정 변경(.dirty)·저장하지 않은 입력(.unsaved, 스펙 2026-10-13 control-panel-ui §5-2)이 있는 탭. 풍선은
+ *  어느 쪽인지 말하고, 설정 적용 버튼 풍선에 쓸 탭 이름은 설정 변경이 있는 탭만 모은다([설정 적용]은 입력을 저장하지 않는다). */
+function renderTabMarks() {
   const labels = [];
   document.querySelectorAll(".nav-btn").forEach((btn) => {
-    const on = changed.has(btn.dataset.tab);
+    const on = dirtyNavTabs.has(btn.dataset.tab);
+    const typed = unsavedNavTabs.has(btn.dataset.tab);
     btn.classList.toggle("dirty", on);
-    if (on) {
-      btn.title = t("적용하지 않은 변경이 있습니다");
-      labels.push(btn.textContent.trim());
-    } else {
-      btn.removeAttribute("title");
-    }
+    btn.classList.toggle("unsaved", typed);
+    if (on) labels.push(btn.textContent.trim());
+    if (on && typed) btn.title = t("적용하지 않은 변경과 저장하지 않은 입력이 있습니다");
+    else if (on) btn.title = t("적용하지 않은 변경이 있습니다");
+    else if (typed) btn.title = t("저장하지 않은 입력이 있습니다");
+    else btn.removeAttribute("title");
   });
   changedTabLabels = labels;
   updateApplyButton();
 }
 dirty.onTabsChange(renderDirtyTabs);
+unsaved.onChange((tabs) => {
+  unsavedNavTabs = new Set(tabs);
+  renderTabMarks();
+});
 
 on("status", (s) => {
   const was = overall;
@@ -774,6 +816,7 @@ async function boot() {
   // 바뀐다 — model_select가 보류 적용 뒤(사용자가 아직 안 건드렸으면) 다시 잡는다.
   dirty.install(collectAll);
   dirty.trackTabs(collectByTab);
+  unsaved.install();           // 저장하지 않은 입력(탭이 init에서 등록했다) — 탭 점·떠날 때 묻기
   // 예상 VRAM(스펙 2026-09-10 4차 §3-4) — 다른 탭(TTS·ASR)의 값도 계산에 들어가므로 전체 폼 수집 함수를
   // LLM 탭에 주입한다(탭 모듈은 main.js를 import하지 않는다). 주입 즉시 첫 조회가 잡힌다. LLM 탭이 실패했으면 넣지 않는다.
   if (!failedTabs.has("llm")) llm.setConfigCollector(collectAll);
