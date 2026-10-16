@@ -63,9 +63,9 @@ namespace OpenMascotAI.Characters.Tests
             Assert.IsFalse(CharacterEmotionImageStore.Assign(_charDir, EmotionImageSlots.Idle, MakeSrc("x.gif"), out var rel, out var err));
             Assert.AreEqual("", rel); StringAssert.Contains("PNG/JPG", err);
             Assert.IsFalse(CharacterEmotionImageStore.Assign(_charDir, EmotionImageSlots.Idle, Path.Combine(_srcDir, "nope.png"), out _, out err));
-            StringAssert.Contains("찾을 수 없습니다", err);
+            StringAssert.Contains("찾을 수 없어요", err);
             Assert.IsFalse(CharacterEmotionImageStore.Assign(_charDir, "Bogus", MakeSrc("y.png"), out _, out err));
-            StringAssert.Contains("슬롯", err);
+            StringAssert.Contains("감정 칸", err);
             Assert.IsFalse(Directory.Exists(Path.Combine(_charDir, "emotion")), "실패 경로에서는 아무것도 만들지 않는다");
         }
 

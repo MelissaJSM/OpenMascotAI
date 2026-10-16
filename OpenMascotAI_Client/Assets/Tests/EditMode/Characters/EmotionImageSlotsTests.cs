@@ -25,7 +25,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual("기쁨", EmotionImageSlots.Label("Happy"));
             Assert.AreEqual("슬픔", EmotionImageSlots.Label("Sad"));
             Assert.AreEqual("화남", EmotionImageSlots.Label("Angry"));
-            Assert.AreEqual("생각중", EmotionImageSlots.Label("Loading"));
+            Assert.AreEqual("생각 중", EmotionImageSlots.Label("Loading"), "표정·모션 창과 같은 이름(스펙 2026-10-16 character-app-ui §3-1)");
             Assert.AreEqual("X", EmotionImageSlots.Label("X"));
             Assert.AreEqual("", EmotionImageSlots.Label(null));
         }

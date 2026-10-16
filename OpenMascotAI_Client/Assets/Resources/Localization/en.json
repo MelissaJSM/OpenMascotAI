@@ -96,6 +96,11 @@
       "ctx": ""
     },
     {
+      "ko": "'{0}' 캐릭터를 지울까요? 캐릭터 폴더가 통째로 지워지고 되돌릴 수 없어요.",
+      "en": "Delete the character '{0}'? Its whole folder will be deleted, and this can't be undone.",
+      "ctx": ""
+    },
+    {
       "ko": "'{0}' 파일을 덮어쓸까요?",
       "en": "Overwrite the file '{0}'?",
       "ctx": ""
@@ -266,11 +271,6 @@
       "ctx": ""
     },
     {
-      "ko": "*.model3.json 파일을 선택하세요.",
-      "en": "Select a *.model3.json file.",
-      "ctx": ""
-    },
-    {
       "ko": "+ 새 대화",
       "en": "+ New chat",
       "ctx": ""
@@ -283,11 +283,6 @@
     {
       "ko": "- 닉네임 : 멜리사J",
       "en": "- Nickname: MelissaJ",
-      "ctx": ""
-    },
-    {
-      "ko": ".vrm 파일이 없습니다: {0}",
-      "en": ".vrm file not found: {0}",
       "ctx": ""
     },
     {
@@ -371,13 +366,18 @@
       "ctx": ""
     },
     {
+      "ko": "Live2D 캐릭터 파일(model3)이나 VRM 파일을 골라 주세요.",
+      "en": "Choose a Live2D character file (model3) or a VRM file.",
+      "ctx": ""
+    },
+    {
       "ko": "PNG 디코드 실패",
       "en": "PNG decode failed",
       "ctx": ""
     },
     {
-      "ko": "PNG/JPG 파일만 사용할 수 있습니다: {0}",
-      "en": "Only PNG/JPG files can be used: {0}",
+      "ko": "PNG/JPG 파일만 쓸 수 있어요: {0}",
+      "en": "Only PNG or JPG files can be used: {0}",
       "ctx": ""
     },
     {
@@ -431,23 +431,28 @@
       "ctx": ""
     },
     {
-      "ko": "VRM 매니페스트가 아닙니다.",
-      "en": "Not a VRM manifest.",
-      "ctx": ""
-    },
-    {
       "ko": "VRM 배선 실패: {0}",
       "en": "VRM setup failed: {0}",
       "ctx": ""
     },
     {
-      "ko": "VRM 캐릭터는 비동기 로드만 지원합니다.",
-      "en": "VRM characters support async loading only.",
+      "ko": "VRM 캐릭터 설정이 아니에요.",
+      "en": "This isn't a VRM character's settings.",
       "ctx": ""
     },
     {
-      "ko": "VRM 파일이 아니거나 읽을 수 없습니다(VRM 0.x/1.0 GLB만 지원): {0}",
-      "en": "Not a VRM file or unreadable (only VRM 0.x/1.0 GLB supported): {0}",
+      "ko": "VRM 캐릭터는 이 방법으로 불러올 수 없어요(비동기로만 불러와요).",
+      "en": "VRM characters can't be loaded this way (they only load asynchronously).",
+      "ctx": ""
+    },
+    {
+      "ko": "VRM 파일이 아니거나 읽지 못했어요(VRM 0.x·1.0 GLB만 돼요): {0}",
+      "en": "Not a VRM file, or it couldn't be read (only VRM 0.x and 1.0 GLB files work): {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "VRM 파일이 없어요: {0}",
+      "en": "VRM file not found: {0}",
       "ctx": ""
     },
     {
@@ -506,7 +511,7 @@
       "ctx": ""
     },
     {
-      "ko": "moc3 파일이 없습니다: {0}",
+      "ko": "moc3 파일이 없어요: {0}",
       "en": "moc3 file not found: {0}",
       "ctx": ""
     },
@@ -536,18 +541,8 @@
       "ctx": ""
     },
     {
-      "ko": "model3.json 파일이 없습니다: {0}",
-      "en": "model3.json file not found: {0}",
-      "ctx": ""
-    },
-    {
       "ko": "model3.json을 읽을 수 없습니다: {0}",
       "en": "Couldn't read model3.json: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "model3.json을 해석할 수 없습니다.",
-      "en": "Couldn't parse model3.json.",
       "ctx": ""
     },
     {
@@ -736,11 +731,6 @@
       "ctx": ""
     },
     {
-      "ko": "가져오기 계획이 없습니다.",
-      "en": "No import plan.",
-      "ctx": ""
-    },
-    {
       "ko": "가져오기 시작 실패: {0}",
       "en": "Couldn't start import: {0}",
       "ctx": ""
@@ -753,6 +743,11 @@
     {
       "ko": "가져오기 실패: {0}",
       "en": "Import failed: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "가져올 준비가 되지 않았어요.",
+      "en": "The import isn't ready.",
       "ctx": ""
     },
     {
@@ -856,6 +851,11 @@
       "ctx": ""
     },
     {
+      "ko": "고른 파일이 없어요: {0}",
+      "en": "The chosen file doesn't exist: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "고유 IP 입력",
       "en": "Enter IP address",
       "ctx": ""
@@ -926,6 +926,11 @@
       "ctx": ""
     },
     {
+      "ko": "그 캐릭터를 불러오지 못했어요. 다른 캐릭터를 골라 보세요.",
+      "en": "Couldn't load that character. Try choosing another one.",
+      "ctx": ""
+    },
+    {
       "ko": "그날 처음 연결되면 캐릭터가 먼저 인사하기",
       "en": "Greet first on the day's first connection",
       "ctx": ""
@@ -958,6 +963,11 @@
     {
       "ko": "그룹 추가",
       "en": "Add group",
+      "ctx": ""
+    },
+    {
+      "ko": "그림 파일(텍스처)이 없어요: {0}",
+      "en": "Image file (texture) not found: {0}",
       "ctx": ""
     },
     {
@@ -1006,13 +1016,28 @@
       "ctx": ""
     },
     {
-      "ko": "기본 캐릭터는 삭제할 수 없습니다.",
+      "ko": "기본 캐릭터는 지울 수 없어요.",
       "en": "The default character can't be deleted.",
+      "ctx": ""
+    },
+    {
+      "ko": "기본 캐릭터로 바꾸지 못해 캐릭터를 지우지 않았어요.",
+      "en": "Couldn't switch to the default character, so nothing was deleted.",
       "ctx": ""
     },
     {
       "ko": "기본 캐릭터를 동봉 원본으로 되돌릴까요? 매핑 변경이 사라집니다.",
       "en": "Restore the default character to the bundled original? Your mapping changes will be lost.",
+      "ctx": ""
+    },
+    {
+      "ko": "기본 캐릭터를 처음 받은 상태로 되돌릴까요? 바꾼 표정·모션 설정이 사라져요.",
+      "en": "Restore the default character to its original state? Your expression and motion changes will be lost.",
+      "ctx": ""
+    },
+    {
+      "ko": "기본 캐릭터를 처음 상태로 되돌리지 못했어요.",
+      "en": "Couldn't restore the default character to its original state.",
       "ctx": ""
     },
     {
@@ -1241,11 +1266,6 @@
       "ctx": ""
     },
     {
-      "ko": "대상 경로가 캐릭터 폴더 밖입니다.",
-      "en": "The target path is outside the character folder.",
-      "ctx": ""
-    },
-    {
       "ko": "대화 검색 · Enter",
       "en": "Search chats · Enter",
       "ctx": ""
@@ -1458,11 +1478,6 @@
     {
       "ko": "로그아웃할까요?",
       "en": "Sign out?",
-      "ctx": ""
-    },
-    {
-      "ko": "로드 중 캐릭터가 폐기되었습니다.",
-      "en": "The character was discarded while loading.",
       "ctx": ""
     },
     {
@@ -1831,11 +1846,6 @@
       "ctx": ""
     },
     {
-      "ko": "모델 파일이 폴더 밖을 참조합니다(자기완결 폴더만 가져올 수 있음): {0}",
-      "en": "The model references files outside its folder (only self-contained folders can be imported): {0}",
-      "ctx": ""
-    },
-    {
       "ko": "모델을 다운로드하다가 넘어졌어요... 실패!",
       "en": "I tripped while downloading the model... Failed!",
       "ctx": ""
@@ -1963,6 +1973,11 @@
     {
       "ko": "미리보기",
       "en": "Preview",
+      "ctx": ""
+    },
+    {
+      "ko": "바꾼 그림 품질로 다시 불러오지 못했어요.",
+      "en": "Couldn't reload the character with the new image quality.",
       "ctx": ""
     },
     {
@@ -2148,6 +2163,11 @@
     {
       "ko": "분석 해상도",
       "en": "Analysis resolution",
+      "ctx": ""
+    },
+    {
+      "ko": "불러오는 사이 캐릭터가 바뀌었어요.",
+      "en": "The character changed while it was loading.",
       "ctx": ""
     },
     {
@@ -2368,6 +2388,11 @@
     {
       "ko": "생각 모드를 켤까요? 켜면 답이 느려지는 대신 더 오래 생각해요.",
       "en": "Turn on thinking mode? When on, replies are slower but more thought through.",
+      "ctx": ""
+    },
+    {
+      "ko": "생각 중",
+      "en": "Thinking",
       "ctx": ""
     },
     {
@@ -2951,13 +2976,13 @@
       "ctx": ""
     },
     {
-      "ko": "알 수 없는 버전 형식: {0}",
-      "en": "Unknown version format: {0}",
+      "ko": "알 수 없는 감정 칸이에요: {0}",
+      "en": "Unknown emotion: {0}",
       "ctx": ""
     },
     {
-      "ko": "알 수 없는 슬롯: {0}",
-      "en": "Unknown slot: {0}",
+      "ko": "알 수 없는 버전 형식: {0}",
+      "en": "Unknown version format: {0}",
       "ctx": ""
     },
     {
@@ -3193,6 +3218,11 @@
     {
       "ko": "오류 발생",
       "en": "Error",
+      "ctx": ""
+    },
+    {
+      "ko": "옮길 자리가 캐릭터 폴더 밖이에요.",
+      "en": "The destination is outside the character folder.",
       "ctx": ""
     },
     {
@@ -3491,8 +3521,8 @@
       "ctx": ""
     },
     {
-      "ko": "이미 캐릭터 폴더 안에 있는 모델입니다.",
-      "en": "This model is already inside the character folder.",
+      "ko": "이미 캐릭터 폴더 안에 있는 캐릭터예요.",
+      "en": "This character is already in the character folder.",
       "ctx": ""
     },
     {
@@ -4101,6 +4131,11 @@
       "ctx": ""
     },
     {
+      "ko": "처음 상태로 되돌리기",
+      "en": "Restore original",
+      "ctx": ""
+    },
+    {
       "ko": "체크된 모션만 재생됩니다. [캐릭터]는 캐릭터 폴더에 있던 모션, [자동 생성]은 만들기로 만든 모션, [내장]은 앱에 들어 있는 3D 기본 세트입니다. 아래 버튼은 대기·터치·반응·파츠 그룹의 체크 상태를 한 번에 바꿉니다.",
       "en": "Only checked motions play. [Character] = motions from the character folder, [Auto-generated] = motions made with Create, [Built-in] = the app's default 3D set. The buttons below change the checks for idle, touch, reaction, and part groups at once.",
       "ctx": ""
@@ -4236,13 +4271,18 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 가져오기",
+      "en": "Import character",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 교체 실패",
       "en": "Character switch failed",
       "ctx": ""
     },
     {
-      "ko": "캐릭터 라이브러리가 준비되지 않았습니다.",
-      "en": "The character library isn't ready.",
+      "ko": "캐릭터 그림 품질",
+      "en": "Character image quality",
       "ctx": ""
     },
     {
@@ -4266,8 +4306,18 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 목록이 아직 준비되지 않았어요.",
+      "en": "The character list isn't ready yet.",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 목소리가 나올 장치와 크기입니다. 장치는 고르는 즉시 바뀌고, 확인을 눌러야 저장됩니다. 연결되지 않은 장치는 '(연결 안 됨)'으로 표시되며 그동안 시스템 기본 장치로 재생합니다.",
       "en": "The device and volume for the character's voice. The device switches as soon as you pick it; press Confirm to save. Disconnected devices are shown as '(disconnected)', and the system default device plays in the meantime.",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 바꾸기",
+      "en": "Switch character",
       "ctx": ""
     },
     {
@@ -4296,8 +4346,43 @@
       "ctx": ""
     },
     {
-      "ko": "캐릭터 폴더의 상위 폴더는 가져올 수 없습니다.",
-      "en": "A parent folder of the character folder can't be imported.",
+      "ko": "캐릭터 지우기",
+      "en": "Delete character",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 파일",
+      "en": "Character files",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 파일 고르기",
+      "en": "Choose a character file",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 파일(model3)을 읽지 못했어요.",
+      "en": "Couldn't read the character file (model3).",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 파일을 읽지 못했어요.",
+      "en": "Couldn't read the character file.",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 파일이 폴더 밖의 파일을 써요 — 필요한 파일이 모두 한 폴더 안에 있어야 가져올 수 있어요: {0}",
+      "en": "The character file uses a file outside its folder — every file it needs must be in one folder to import it: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 폴더를 지우지 못했어요. 다른 프로그램이 그 폴더를 쓰고 있지 않은지 확인해 주세요.",
+      "en": "Couldn't delete the character folder. Check that no other program is using it.",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 폴더의 상위 폴더는 가져올 수 없어요.",
+      "en": "A folder that contains the character folder can't be imported.",
       "ctx": ""
     },
     {
@@ -4328,6 +4413,11 @@
     {
       "ko": "캐릭터를 불러오지 못했습니다. 설정 > 캐릭터 탭에서 '기본 캐릭터 복원'을 눌러 주세요.",
       "en": "Couldn't load the character. Press 'Restore default character' in the Settings > Character tab.",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터를 불러오지 못했어요. 설정 창 '캐릭터' 탭에서 [처음 상태로 되돌리기]를 눌러 주세요.",
+      "en": "Couldn't load the character. Press [Restore original] on the 'Character' tab of the settings window.",
       "ctx": ""
     },
     {
@@ -4471,11 +4561,6 @@
       "ctx": ""
     },
     {
-      "ko": "텍스처 파일이 없습니다: {0}",
-      "en": "Texture file not found: {0}",
-      "ctx": ""
-    },
-    {
       "ko": "텍스처 품질",
       "en": "Texture quality",
       "ctx": ""
@@ -4516,7 +4601,7 @@
       "ctx": ""
     },
     {
-      "ko": "파일을 찾을 수 없습니다: {0}",
+      "ko": "파일을 찾을 수 없어요: {0}",
       "en": "File not found: {0}",
       "ctx": ""
     },

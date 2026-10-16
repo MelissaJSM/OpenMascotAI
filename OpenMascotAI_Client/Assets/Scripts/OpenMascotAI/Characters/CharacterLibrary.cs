@@ -106,7 +106,7 @@ namespace OpenMascotAI.Characters
             return CopyPack(dst, out error);
         }
 
-        /// <summary>기본 캐릭터를 동봉 원본으로 되돌린다 — 런타임 사본을 지우고 다시 복사(설정창 "기본 캐릭터 복원").</summary>
+        /// <summary>기본 캐릭터를 동봉 원본으로 되돌린다 — 런타임 사본을 지우고 다시 복사(설정 창 [처음 상태로 되돌리기]).</summary>
         public bool RestoreDefault(out string error)
         {
             error = "";
@@ -255,6 +255,12 @@ namespace OpenMascotAI.Characters
         }
 
         // ── 가져오기 / 삭제 ──────────────────────────────────────────────────
+        /// <summary>
+        /// 가져올 파일이 Live2D(model3)·VRM이 아닐 때의 이유 — 그 자체가 사용자에게 보일 할 일이라 캐릭터 카드가 '▸ 자세히'로 접지 않고 본문으로 쓴다
+        /// (Characters/Ui/CharacterUiModel.FailureBody, 스펙 2026-10-16 character-app-ui §5-2 — 캐릭터 앱 C4a). 다른 이유(해요체)는 '▸ 자세히'로 간다.
+        /// </summary>
+        public static string WrongFileTypeMessage => Loc.T("Live2D 캐릭터 파일(model3)이나 VRM 파일을 골라 주세요.");
+
         /// <summary>검증 → 복사 → 마무리를 그대로 이어 붙인 동기 가져오기(동작은 분할 전과 동일).</summary>
         public ImportResult Import(string model3Path)
         {
@@ -282,32 +288,32 @@ namespace OpenMascotAI.Characters
             plan = null; error = "";
             if (!string.IsNullOrEmpty(model3Path) && model3Path.EndsWith(".vrm", StringComparison.OrdinalIgnoreCase))
                 return ValidateVrmImport(model3Path, out plan, out error);
-            if (string.IsNullOrEmpty(model3Path) || !File.Exists(model3Path)) { error = Loc.F("model3.json 파일이 없습니다: {0}", model3Path); return false; }
-            if (!model3Path.EndsWith(".model3.json", StringComparison.OrdinalIgnoreCase)) { error = Loc.T("*.model3.json 파일을 선택하세요."); return false; }
+            if (string.IsNullOrEmpty(model3Path) || !File.Exists(model3Path)) { error = Loc.F("고른 파일이 없어요: {0}", model3Path); return false; }
+            if (!model3Path.EndsWith(".model3.json", StringComparison.OrdinalIgnoreCase)) { error = WrongFileTypeMessage; return false; }
             var srcDir = Path.GetDirectoryName(Path.GetFullPath(model3Path));
-            if (CharacterPaths.IsInside(RuntimeRoot, srcDir)) { error = Loc.T("이미 캐릭터 폴더 안에 있는 모델입니다."); return false; }
+            if (CharacterPaths.IsInside(RuntimeRoot, srcDir)) { error = Loc.T("이미 캐릭터 폴더 안에 있는 캐릭터예요."); return false; }
             // srcDir이 RuntimeRoot의 상위(조상) 폴더인 경우도 막는다 — 이 방향을 허용하면 RuntimeRoot 자신을
             // 자기 안에 복사하려는 셈이 된다. 위 검사와 상호 배타적으로 반대 방향을 막는다.
-            if (CharacterPaths.IsInside(srcDir, RuntimeRoot)) { error = Loc.T("캐릭터 폴더의 상위 폴더는 가져올 수 없습니다."); return false; }
+            if (CharacterPaths.IsInside(srcDir, RuntimeRoot)) { error = Loc.T("캐릭터 폴더의 상위 폴더는 가져올 수 없어요."); return false; }
 
             var info = Model3Reader.FromFile(model3Path);
-            if (info == null) { error = Loc.T("model3.json을 해석할 수 없습니다."); return false; }
+            if (info == null) { error = Loc.T("캐릭터 파일(model3)을 읽지 못했어요."); return false; }
 
-            if (string.IsNullOrEmpty(info.Moc)) { error = Loc.F("moc3 파일이 없습니다: {0}", info.Moc); return false; }
-            if (!IsSelfContained(srcDir, info.Moc)) { error = Loc.F("모델 파일이 폴더 밖을 참조합니다(자기완결 폴더만 가져올 수 있음): {0}", info.Moc); return false; }
-            if (!File.Exists(Path.Combine(srcDir, info.Moc))) { error = Loc.F("moc3 파일이 없습니다: {0}", info.Moc); return false; }
+            if (string.IsNullOrEmpty(info.Moc)) { error = Loc.F("moc3 파일이 없어요: {0}", info.Moc); return false; }
+            if (!IsSelfContained(srcDir, info.Moc)) { error = Loc.F("캐릭터 파일이 폴더 밖의 파일을 써요 — 필요한 파일이 모두 한 폴더 안에 있어야 가져올 수 있어요: {0}", info.Moc); return false; }
+            if (!File.Exists(Path.Combine(srcDir, info.Moc))) { error = Loc.F("moc3 파일이 없어요: {0}", info.Moc); return false; }
 
             foreach (var t in info.Textures)
             {
-                if (!IsSelfContained(srcDir, t)) { error = Loc.F("모델 파일이 폴더 밖을 참조합니다(자기완결 폴더만 가져올 수 있음): {0}", t); return false; }
-                if (!File.Exists(Path.Combine(srcDir, t))) { error = Loc.F("텍스처 파일이 없습니다: {0}", t); return false; }
+                if (!IsSelfContained(srcDir, t)) { error = Loc.F("캐릭터 파일이 폴더 밖의 파일을 써요 — 필요한 파일이 모두 한 폴더 안에 있어야 가져올 수 있어요: {0}", t); return false; }
+                if (!File.Exists(Path.Combine(srcDir, t))) { error = Loc.F("그림 파일(텍스처)이 없어요: {0}", t); return false; }
             }
 
             var baseName = CharacterPaths.SafeFolderName(Path.GetFileName(srcDir));
             var id = baseName; int n = 2;
             while (Directory.Exists(DirOf(id))) id = baseName + "_" + n++;
             var dst = DirOf(id);
-            if (!CharacterPaths.IsInside(RuntimeRoot, dst)) { error = Loc.T("대상 경로가 캐릭터 폴더 밖입니다."); return false; }
+            if (!CharacterPaths.IsInside(RuntimeRoot, dst)) { error = Loc.T("옮길 자리가 캐릭터 폴더 밖이에요."); return false; }
 
             plan = new ImportPlan { Model3Path = model3Path, SourceDir = srcDir, Id = id, DestinationDir = dst, Info = info };
             return true;
@@ -317,10 +323,10 @@ namespace OpenMascotAI.Characters
         bool ValidateVrmImport(string vrmPath, out ImportPlan plan, out string error)
         {
             plan = null; error = "";
-            if (!File.Exists(vrmPath)) { error = Loc.F(".vrm 파일이 없습니다: {0}", vrmPath); return false; }
+            if (!File.Exists(vrmPath)) { error = Loc.F("VRM 파일이 없어요: {0}", vrmPath); return false; }
             var srcDir = Path.GetDirectoryName(Path.GetFullPath(vrmPath));
-            if (CharacterPaths.IsInside(RuntimeRoot, srcDir)) { error = Loc.T("이미 캐릭터 폴더 안에 있는 모델입니다."); return false; }
-            if (Vrm.VrmInfo.FromFile(vrmPath) == null) { error = Loc.F("VRM 파일이 아니거나 읽을 수 없습니다(VRM 0.x/1.0 GLB만 지원): {0}", Path.GetFileName(vrmPath)); return false; }
+            if (CharacterPaths.IsInside(RuntimeRoot, srcDir)) { error = Loc.T("이미 캐릭터 폴더 안에 있는 캐릭터예요."); return false; }
+            if (Vrm.VrmInfo.FromFile(vrmPath) == null) { error = Loc.F("VRM 파일이 아니거나 읽지 못했어요(VRM 0.x·1.0 GLB만 돼요): {0}", Path.GetFileName(vrmPath)); return false; }
 
             var files = new List<string> { Path.GetFileName(vrmPath) };
             files.AddRange(Directory.GetFiles(srcDir, "*.vrma", SearchOption.TopDirectoryOnly).Select(Path.GetFileName).OrderBy(f => f, StringComparer.Ordinal));
@@ -329,7 +335,7 @@ namespace OpenMascotAI.Characters
             var id = baseName; int n = 2;
             while (Directory.Exists(DirOf(id))) id = baseName + "_" + n++;
             var dst = DirOf(id);
-            if (!CharacterPaths.IsInside(RuntimeRoot, dst)) { error = Loc.T("대상 경로가 캐릭터 폴더 밖입니다."); return false; }
+            if (!CharacterPaths.IsInside(RuntimeRoot, dst)) { error = Loc.T("옮길 자리가 캐릭터 폴더 밖이에요."); return false; }
             plan = new ImportPlan { Kind = CharacterKind.Vrm, Model3Path = vrmPath, SourceDir = srcDir, Id = id, DestinationDir = dst, Files = files.ToArray() };
             return true;
         }
@@ -353,7 +359,7 @@ namespace OpenMascotAI.Characters
         /// </summary>
         public ImportResult FinishImport(ImportPlan plan)
         {
-            if (plan == null) return ImportResult.Fail(Loc.T("가져오기 계획이 없습니다."));
+            if (plan == null) return ImportResult.Fail(Loc.T("가져올 준비가 되지 않았어요."));
             try
             {
                 var mainRel = CharacterPaths.NormalizeRelative(Path.GetFileName(plan.Model3Path));
@@ -392,7 +398,7 @@ namespace OpenMascotAI.Characters
         {
             error = "";
             if (string.IsNullOrEmpty(id) || string.Equals(id, CharacterPaths.DefaultId, StringComparison.OrdinalIgnoreCase))
-            { error = Loc.T("기본 캐릭터는 삭제할 수 없습니다."); return false; }
+            { error = Loc.T("기본 캐릭터는 지울 수 없어요."); return false; }
             var dir = DirOf(id);
             var fullDir = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             var fullRoot = RuntimeRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);

@@ -31,10 +31,10 @@ namespace OpenMascotAI.Characters.Vrm
         public static IEnumerator LoadAsync(CharacterEntry entry, LoaderContext ctx, Action<LoadedCharacter, string> done, bool immediate = false)
         {
             var m = entry?.Manifest;
-            if (m == null || m.Kind != CharacterKind.Vrm || string.IsNullOrEmpty(m.vrm)) { done(null, Loc.T("VRM 매니페스트가 아닙니다.")); yield break; }
+            if (m == null || m.Kind != CharacterKind.Vrm || string.IsNullOrEmpty(m.vrm)) { done(null, Loc.T("VRM 캐릭터 설정이 아니에요.")); yield break; }
             ctx = ctx ?? new LoaderContext();
             var path = Path.Combine(entry.Dir, m.vrm);
-            if (!File.Exists(path)) { done(null, Loc.F(".vrm 파일이 없습니다: {0}", m.vrm)); yield break; }
+            if (!File.Exists(path)) { done(null, Loc.F("VRM 파일이 없어요: {0}", m.vrm)); yield break; }
 
             Task<Vrm10Instance> task;
             try
@@ -89,7 +89,7 @@ namespace OpenMascotAI.Characters.Vrm
                     yield return motions.Current;
                 }
                 // 스트리밍 도중 캐릭터가 폐기됐다면(교체·창 종료) 반쯤 만든 것을 넘기지 않는다.
-                if (c.Root == null) { c.Dispose(); done(null, Loc.T("로드 중 캐릭터가 폐기되었습니다.")); yield break; }
+                if (c.Root == null) { c.Dispose(); done(null, Loc.T("불러오는 사이 캐릭터가 바뀌었어요.")); yield break; }
             }
             done(c, "");
         }

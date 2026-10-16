@@ -64,7 +64,7 @@ namespace OpenMascotAI.Characters
         /// VRM은 비동기 전용이라 거절한다. 실패 시 result=null + error. 메인 스레드 전용.</summary>
         public static bool TryLoadSync(CharacterEntry entry, LoaderContext ctx, out LoadedCharacter result, out string error)
         {
-            if (entry?.Manifest != null && entry.Manifest.Kind == CharacterKind.Vrm) { result = null; error = Loc.T("VRM 캐릭터는 비동기 로드만 지원합니다."); return false; }
+            if (entry?.Manifest != null && entry.Manifest.Kind == CharacterKind.Vrm) { result = null; error = Loc.T("VRM 캐릭터는 이 방법으로 불러올 수 없어요(비동기로만 불러와요)."); return false; }
             PerfProbe.BeginCharacterLoad(entry?.Id ?? "?");   // 측정 전용(PerfProbe.LastCharacterLoad) — 아래 LoadSteps 단계 경계가 표식을 찍는다
             LoadedCharacter r = null; string e = null;
             var steps = LoadSteps(entry, ctx, (rr, ee) => { r = rr; e = ee; }, blockingIo: true);

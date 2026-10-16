@@ -188,6 +188,56 @@ namespace OpenMascotAI.Characters.Tests
                 CharacterUiModel.YawRange, 1e-5f);
         }
 
+        // ── 캐릭터 카드 문구(스펙 2026-10-16 character-app-ui §3-1·§5-2, 캐릭터 앱 C4a) ──
+        [Test]
+        public void DeleteButtonAndConfirm_SayWhatIsLost()
+        {
+            Assert.AreEqual("처음 상태로 되돌리기", CharacterUiModel.DeleteButtonLabel(true));
+            Assert.AreEqual("삭제", CharacterUiModel.DeleteButtonLabel(false));
+            Assert.AreEqual("기본 캐릭터를 처음 받은 상태로 되돌릴까요? 바꾼 표정·모션 설정이 사라져요.", CharacterUiModel.ConfirmText(true, "루시아"));
+            Assert.AreEqual("'히요리' 캐릭터를 지울까요? 캐릭터 폴더가 통째로 지워지고 되돌릴 수 없어요.", CharacterUiModel.ConfirmText(false, "히요리"));
+            Assert.AreEqual("되돌리기", CharacterUiModel.ConfirmOkLabel(true));
+            Assert.AreEqual("삭제", CharacterUiModel.ConfirmOkLabel(false));
+        }
+
+        [Test]
+        public void ImportFailure_WrongFileIsTheBody_OtherReasonsGoToDetails()
+        {
+            var wrong = CharacterLibrary.WrongFileTypeMessage;
+            Assert.AreEqual("Live2D 캐릭터 파일(model3)이나 VRM 파일을 골라 주세요.", wrong);
+            Assert.AreEqual(wrong, CharacterUiModel.FailureBody(CharacterUiModel.CardFailure.Import, wrong));
+            Assert.AreEqual("", CharacterUiModel.FailureDetail(CharacterUiModel.CardFailure.Import, wrong), "본문으로 쓴 이유는 자세히에 또 쓰지 않는다");
+            Assert.AreEqual("캐릭터 파일을 읽지 못했어요.", CharacterUiModel.FailureBody(CharacterUiModel.CardFailure.Import, "moc3 파일이 없어요: a.moc3"));
+            Assert.AreEqual("moc3 파일이 없어요: a.moc3", CharacterUiModel.FailureDetail(CharacterUiModel.CardFailure.Import, "moc3 파일이 없어요: a.moc3"));
+        }
+
+        [Test]
+        public void EveryCardFailure_HasATitleAndAPoliteBody_AndKeepsTheReasonForDetails()
+        {
+            foreach (CharacterUiModel.CardFailure f in System.Enum.GetValues(typeof(CharacterUiModel.CardFailure)))
+            {
+                Assert.That(CharacterUiModel.FailureTitle(f), Is.Not.Empty, f.ToString());
+                var body = CharacterUiModel.FailureBody(f, "x");
+                Assert.That(body, Is.Not.Empty.And.Not.EqualTo("x"), f + " — 본문은 이유 원문이 아니다");
+                Assert.That(body, Does.EndWith("요."), f + " — 해요체");
+                Assert.AreEqual("x", CharacterUiModel.FailureDetail(f, "x"), f.ToString());
+                Assert.AreEqual("", CharacterUiModel.FailureDetail(f, null), f.ToString());
+            }
+            Assert.AreEqual("캐릭터 가져오기", CharacterUiModel.FailureTitle(CharacterUiModel.CardFailure.Import), "버튼 이름과 같은 말");
+            Assert.AreEqual("처음 상태로 되돌리기", CharacterUiModel.FailureTitle(CharacterUiModel.CardFailure.Restore));
+        }
+
+        [Test]
+        public void ImportDialogFilter_KeepsThePatterns_AndBootAlertNamesTheNewButton()
+        {
+            var filter = CharacterUiModel.ImportDialogFilter;
+            StringAssert.Contains("*.model3.json;*.vrm", filter);
+            Assert.AreEqual(6, filter.Split('|').Length, "운영체제 파일 고르기 창의 필터 꼴 — 설명|패턴 세 쌍");
+            Assert.That(CharacterUiModel.ImportDialogTitle, Is.Not.Empty);
+            StringAssert.Contains("[처음 상태로 되돌리기]", CharacterUiModel.BootLoadFailedBody);
+            StringAssert.DoesNotContain("니다", CharacterUiModel.BootLoadFailedBody);
+        }
+
         [Test]
         public void ManifestSaveFailedMessage_NamesCharacterAndHintsLock()
         {

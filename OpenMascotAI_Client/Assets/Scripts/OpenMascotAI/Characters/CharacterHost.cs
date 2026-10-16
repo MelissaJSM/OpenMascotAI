@@ -164,7 +164,7 @@ namespace OpenMascotAI.Characters
         public void ImportAsync(string model3Path, Action<int, int> progress, Action<ImportResult> done)
         {
             if (IsLoading) { done?.Invoke(ImportResult.Fail(Loc.T("이미 로드 중"))); return; }
-            if (Library == null) { done?.Invoke(ImportResult.Fail(Loc.T("캐릭터 라이브러리가 준비되지 않았습니다."))); return; }
+            if (Library == null) { done?.Invoke(ImportResult.Fail(Loc.T("캐릭터 목록이 아직 준비되지 않았어요."))); return; }
             if (!Library.ValidateImport(model3Path, out var plan, out var error)) { done?.Invoke(ImportResult.Fail(error)); return; }
             try
             {

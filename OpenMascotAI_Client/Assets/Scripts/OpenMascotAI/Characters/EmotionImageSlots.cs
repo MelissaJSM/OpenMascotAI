@@ -20,7 +20,7 @@ namespace OpenMascotAI.Characters
         public const string Idle = "Idle", Happy = "Happy", Sad = "Sad", Angry = "Angry", Loading = "Loading";
         /// <summary>순서 = 내장 폴백 리스트(LogController.emotionSprite, 씬 직렬화 5장) 인덱스.</summary>
         public static readonly string[] All = { Idle, Happy, Sad, Angry, Loading };
-        static readonly string[] Labels = { "평상", "기쁨", "슬픔", "화남", "생각중" };   // loc-key — Label()이 Loc.T
+        static readonly string[] Labels = { "평상", "기쁨", "슬픔", "화남", "생각 중" };   // loc-key — Label()이 Loc.T('생각 중' — 표정·모션 창과 같은 이름, 캐릭터 앱 C4a)
 
         /// <summary>내장 스프라이트 리스트 인덱스(All 순서). 정규형만 인정(대소문자 구분), 미지정 -1.</summary>
         public static int BuiltInIndex(string slot) => string.IsNullOrEmpty(slot) ? -1 : Array.IndexOf(All, slot);

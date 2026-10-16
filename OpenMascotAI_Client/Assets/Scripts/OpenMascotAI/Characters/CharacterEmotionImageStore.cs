@@ -38,9 +38,9 @@ namespace OpenMascotAI.Characters
         public static bool Assign(string characterDir, string slot, string srcPath, out string relPath, out string error)
         {
             relPath = ""; error = "";
-            if (!EmotionImageSlots.IsValid(slot)) { error = Loc.F("알 수 없는 슬롯: {0}", slot); return false; }
-            if (string.IsNullOrWhiteSpace(srcPath) || !File.Exists(srcPath)) { error = Loc.F("파일을 찾을 수 없습니다: {0}", srcPath); return false; }
-            if (!IsAllowedExtension(srcPath)) { error = Loc.F("PNG/JPG 파일만 사용할 수 있습니다: {0}", Path.GetFileName(srcPath)); return false; }
+            if (!EmotionImageSlots.IsValid(slot)) { error = Loc.F("알 수 없는 감정 칸이에요: {0}", slot); return false; }
+            if (string.IsNullOrWhiteSpace(srcPath) || !File.Exists(srcPath)) { error = Loc.F("파일을 찾을 수 없어요: {0}", srcPath); return false; }
+            if (!IsAllowedExtension(srcPath)) { error = Loc.F("PNG/JPG 파일만 쓸 수 있어요: {0}", Path.GetFileName(srcPath)); return false; }
 
             var ext = Path.GetExtension(srcPath).ToLowerInvariant();
             var dir = Path.Combine(characterDir, DirName);
