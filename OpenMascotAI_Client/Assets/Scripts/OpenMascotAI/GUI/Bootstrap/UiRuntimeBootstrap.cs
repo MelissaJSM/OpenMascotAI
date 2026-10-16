@@ -106,10 +106,6 @@ namespace OpenMascotAI.GUI.Bootstrap
             WireCaptureToggle(ctx.SettingRt, gm.ToggleManager != null
                 ? gm.ToggleManager : Object.FindFirstObjectByType<ToggleManager>());
 
-            // ── 11-5) 그래픽 탭 다이나믹 해상도 — D3D11에서는 효과가 없다는 안내 (P22) ──
-            AddDynamicResolutionHint(gm.ToggleManager != null
-                ? gm.ToggleManager : Object.FindFirstObjectByType<ToggleManager>());
-
             // ── 11-6) 음성 탭 호출 활성화 — 어떤 이름에 반응하는지 안내 줄 (C11) ──
             AddCallNameHint(gm.ToggleManager != null
                 ? gm.ToggleManager : Object.FindFirstObjectByType<ToggleManager>());
@@ -153,6 +149,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             SettingsUi.ServerStatusExtras.Install(ctx.SettingRt, gm.ServerClient);
             // 캐릭터 탭 맨 위 안내 줄(스펙 §3-1, 캐릭터 앱 C4a) — "이름·성격·목소리는 서버에서 정해요." + [관리 패널 열기](이 컴퓨터) 또는 그 PC의 관리 패널 안내(다른 PC)
             SettingsUi.CharacterServerHint.Install(ctx.SettingRt, gm.ServerClient);
+            // 그래픽 탭 '직접 설정' 안내 두 줄(스펙 §3-2, 캐릭터 앱 C4a) — 기본 보기 + 직접 설정이면 [보기], 고급 보기 + 직접 설정 아님이면 [직접 설정으로 바꾸기]
+            SettingsUi.GraphicsCustomNotes.Install(ctx.SettingRt);
             InstallDebugSettingsTab(gm, ctx);   // -settingstab N — 설명서 스크린샷 무인 촬영용(인자 없으면 무동작)
             InstallDebugLogWindow(gm, ctx);   // -logwindow — 로그 창 스크린샷 무인 촬영용(인자 없으면 무동작)
             InstallDebugMappingWindow(gm, ctx);   // -mappingwindow — 매핑(표정·모션) 창 무인 촬영·글 쏟기용(인자 없으면 무동작)

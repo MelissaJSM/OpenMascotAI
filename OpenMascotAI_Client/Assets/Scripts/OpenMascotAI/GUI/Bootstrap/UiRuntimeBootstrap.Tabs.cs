@@ -2,11 +2,10 @@
 // GUI/Bootstrap/UiRuntimeBootstrap.Tabs.cs
 // UiRuntimeBootstrap의 설정창 탭 조각 — NavRail 버튼 11개(TabsEnum) onClick 배선과 탭별 위젯 배선
 // (도움말 본문·'설정 초기화' 확인 카드·업데이트·소리·마이크의 스피커 카드·개발자 도구·잠금(기본 비밀번호 안내·부팅 시 잠금 스위치·비밀번호 바꾸기)·
-// 서버 재부팅 확인 카드·캡처 토글·그래픽 탭 다이나믹 해상도 안내·설명서 버튼). Install()이 부른다. 2026-10 탭 재구성(스펙 2026-10-16
+// 서버 재부팅 확인 카드·캡처 토글·설명서 버튼). Install()이 부른다. 그래픽 탭 다이나믹 해상도 안내는 그 줄이 숨김(결정 3)이 되어 캐릭터 앱 C4a에서 지웠다. 2026-10 탭 재구성(스펙 2026-10-16
 // character-app-ui §2-5)으로 사운드 카드는 소리·마이크(Voice) 페이지, 비밀번호 카드는 잠금 페이지, 초기화 카드는 일반(Etc) 페이지 맨 아래에 있다.
 // EN: Settings-tab slice — wires the 11 NavRail buttons (TabsEnum) and the per-tab widgets (help body, reset confirm card, update,
-//     speaker card, developer tools, lock incl. password change, server-reboot confirm card, capture toggle, dynamic-resolution
-//     hint on the graphics tab). Called from Install().
+//     speaker card, developer tools, lock incl. password change, server-reboot confirm card, capture toggle). Called from Install().
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using OpenMascotAI.Characters;
@@ -417,57 +416,6 @@ namespace OpenMascotAI.GUI.Bootstrap
             { Debug.LogError("[UiBootstrap] ToggleManager 미발견 — 캡처 토글이 죽는다"); return; }
             toggle.onValueChanged.AddListener(_ => toggleManager.IsCaptureVisibleController(true));
             Debug.Log("[UiBootstrap] 스크린샷 포함 토글 배선 완료");
-        }
-
-        /// <summary>그래픽 탭 '다이나믹 해상도' 행에 붙이는 안내 줄의 오브젝트 이름(런타임 생성).</summary>
-        const string DynamicResolutionHintName = "DynamicResolutionHint";
-        /// <summary>안내 줄 오른쪽 끝 = 행 오른쪽에서 스위치(여백 16 + 폭 56)와 간격 12를 뺀 자리 — 씬의 토글 행(Toggle 프리팹 인스턴스) 실측.</summary>
-        const float DynamicResolutionHintRightInset = 16f + 56f + 12f;
-
-        /// <summary>
-        /// 그래픽 탭 '다이나믹 해상도' 토글 행에 "현재 그래픽 API에서는 효과가 없습니다" 안내를 붙인다(P22, 멱등).
-        /// 동적 해상도는 Windows에서 DirectX 12 전용(Unity 문서)인데 이 앱은 투명 창 때문에 D3D11 고정이라, 토글이 실제로는 아무것도 바꾸지 않는다.
-        /// 행은 씬에 구운 Toggle 프리팹 인스턴스(라벨 왼쪽·스위치 오른쪽)라 베이커가 없다 — 라벨 글자 끝과 스위치 사이에 오른쪽 정렬 보조 텍스트를 런타임에 둔다.
-        /// 행과 함께 켜지고 꺼지며(MSAA일 때만 보이는 행), 클릭은 막지 않는다(raycastTarget 끔 — 투명 창 클릭 통과).
-        /// </summary>
-        static void AddDynamicResolutionHint(ToggleManager toggleManager)
-        {
-            var toggles = toggleManager != null ? toggleManager.Toggles : null;
-            int index = (int)UISettingEnums.TogglesEnum.IsDynamicResolution;
-            var toggle = toggles != null && index < toggles.Count ? toggles[index] : null;
-            if (toggle == null)
-            { Debug.LogWarning("[UiBootstrap] 다이나믹 해상도 토글 미발견 — 효과 없음 안내 생략"); return; }
-            var row = toggle.transform as RectTransform;
-            if (row == null || row.Find(DynamicResolutionHintName) != null) return;
-
-            var label = row.Find("Text (TMP)")?.GetComponent<TMPro.TMP_Text>();
-            // 안내 왼쪽 끝 = 라벨 글자가 실제로 끝나는 곳 + 12(라벨 상자는 290px라 상자 끝이 아니라 글자 끝을 쓴다 — 영어 라벨 길이도 따라간다).
-            float left = 16f;
-            if (label != null)
-            {
-                var labelRt = label.rectTransform;
-                float textWidth = Mathf.Min(labelRt.rect.width, label.GetPreferredValues(label.text).x);
-                left = labelRt.anchoredPosition.x - labelRt.pivot.x * labelRt.rect.width + textWidth;
-            }
-            left += 12f;
-
-            var go = new GameObject(DynamicResolutionHintName, typeof(RectTransform));
-            var rt = (RectTransform)go.transform;
-            rt.SetParent(row, false);
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.pivot = new Vector2(1f, 0.5f);
-            rt.offsetMin = new Vector2(left, 0f);
-            rt.offsetMax = new Vector2(-DynamicResolutionHintRightInset, 0f);
-            var tmp = go.AddComponent<TMPro.TextMeshProUGUI>();
-            if (label != null) { tmp.font = label.font; tmp.fontSharedMaterial = label.fontSharedMaterial; }
-            tmp.text = Loc.T("현재 그래픽 API에서는 효과가 없습니다");
-            tmp.fontSize = OpenMascotAI.Layout.UiTheme.FontSmall;
-            tmp.color = OpenMascotAI.Layout.UiTheme.TextSecondary;
-            tmp.alignment = TMPro.TextAlignmentOptions.MidlineRight;
-            tmp.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
-            tmp.overflowMode = TMPro.TextOverflowModes.Ellipsis;
-            tmp.raycastTarget = false;
         }
 
         /// <summary>

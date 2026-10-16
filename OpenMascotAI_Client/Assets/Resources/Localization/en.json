@@ -2801,6 +2801,16 @@
       "ctx": ""
     },
     {
+      "ko": "세부 값은 고급 설정에서 바꿀 수 있어요",
+      "en": "You can change the details in advanced settings",
+      "ctx": ""
+    },
+    {
+      "ko": "세부 값은 화면 품질이 '직접 설정'일 때만 바꿀 수 있어요(최대 프레임 빼고)",
+      "en": "Details can only be changed when Display quality is 'Custom' (except Max frame rate)",
+      "ctx": ""
+    },
+    {
       "ko": "세부 조정·개발자 도구 같은 고급 항목을 보이거나 숨겨요. 누르면 바로 저장돼요.",
       "en": "Shows or hides advanced items such as fine-tuning and developer tools. Saved as soon as you click.",
       "ctx": ""
@@ -4071,6 +4081,11 @@
       "ctx": ""
     },
     {
+      "ko": "직접 설정으로 바꾸기",
+      "en": "Switch to Custom",
+      "ctx": ""
+    },
+    {
       "ko": "진단",
       "en": "Diagnostics",
       "ctx": ""
@@ -4758,11 +4773,6 @@
     {
       "ko": "현재",
       "en": "Current",
-      "ctx": ""
-    },
-    {
-      "ko": "현재 그래픽 API에서는 효과가 없습니다",
-      "en": "Has no effect with the current graphics API",
       "ctx": ""
     },
     {

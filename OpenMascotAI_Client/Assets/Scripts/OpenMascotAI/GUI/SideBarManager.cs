@@ -185,9 +185,9 @@ namespace OpenMascotAI.GUI
             if (isClick)
                 _settingController.GraphicsPanel.SetFrameLimit(
                     Scrollbars[(int)UISettingEnums.ScrollbarEnum.FrameLimitScrollbar].value);
+            // 최대 프레임 값 글 — 단위를 붙인다("60fps", 캐릭터 앱 C4a)
             SetText((int)UISettingEnums.TextsEnum.FrameLimitSidebarText,
-                OpenMascotAI.Settings.GraphicsRules.TargetFps(
-                    Scrollbars[(int)UISettingEnums.ScrollbarEnum.FrameLimitScrollbar].value).ToString());
+                OpenMascotAI.Settings.GraphicsRules.FpsLabel(Scrollbars[(int)UISettingEnums.ScrollbarEnum.FrameLimitScrollbar].value));
         }
 
         #endregion
