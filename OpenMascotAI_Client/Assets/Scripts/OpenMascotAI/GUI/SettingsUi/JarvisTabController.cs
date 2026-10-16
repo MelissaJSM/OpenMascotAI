@@ -63,6 +63,9 @@ namespace OpenMascotAI.GUI.SettingsUi
         // '한 번 더 묻기' 마스터에 종속된 하위 토글과 라벨 — 마스터 OFF면 잠그고 회색으로
         readonly List<Toggle> _confirmChildren = new List<Toggle>();
         readonly List<TMP_Text> _confirmChildLabels = new List<TMP_Text>();
+        // 단계 표지 구역(BeginSection, 스펙 2026-10-16 character-app-ui §4-4) — 지금 쌓는 구역의 SettingLevels Id와 그 구역 첫 줄의 자리(카드 직계 자식 번호)
+        string _sectionId;
+        int _sectionStart;
 
         /// <summary>카드·템플릿을 찾아 모든 행을 조립하고 가시성·실행 기록 변경을 구독한다(1회).</summary>
         /// <param name="page">SettingPanel/ContentArea/Jarvis</param>
@@ -119,15 +122,31 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// </summary>
         void BuildRows()
         {
-            BuildModeAndExamples();
-            BuildConfirmRows();
-            BuildToolPermissionRows();
-            BuildListRows();   // 예약·메모 목록(F15, JarvisTabController.Lists) — 내용은 BindLists 뒤에 채운다
-            BuildHistoryRows();
-            BuildAliasRows();
-            BuildLimitRows();
-            BuildFileIndexRows();
-            BuildAdvancedRows();
+            // 구역마다 단계 표지 Id(Settings/SettingLevels.Ids, 스펙 2026-10-16 character-app-ui §4-4) — 구역 머리·안내 글도 같은 단계가 된다.
+            // 모드·예시·한 번 더 묻기(머리·켜기)·예약·메모 목록은 기본, 나머지는 고급. 한 구역 안의 고급 줄은 그 메서드 안에서 구역을 바꾼다(묻기 세부).
+            BeginSection(SettingLevels.Ids.JarvisMode); BuildModeAndExamples();
+            BeginSection(SettingLevels.Ids.JarvisConfirm); BuildConfirmRows();
+            BeginSection(SettingLevels.Ids.JarvisTools); BuildToolPermissionRows();
+            BeginSection(SettingLevels.Ids.JarvisLists); BuildListRows();   // 예약·메모 목록(F15, JarvisTabController.Lists) — 내용은 BindLists 뒤에 채운다
+            BeginSection(SettingLevels.Ids.JarvisHistory); BuildHistoryRows();
+            BeginSection(SettingLevels.Ids.JarvisAlias); BuildAliasRows();
+            BeginSection(SettingLevels.Ids.JarvisLimits); BuildLimitRows();
+            BeginSection(SettingLevels.Ids.JarvisFileIndex); BuildFileIndexRows();
+            BeginSection(SettingLevels.Ids.JarvisStyle); BuildAdvancedRows();
+            BeginSection(null);   // 마지막 구역 닫기
+        }
+
+        /// <summary>
+        /// 지금 구역을 닫고(구역을 연 뒤 카드에 생긴 직계 자식 모두에 그 Id로 표지 — SettingsViewFilter.TagCodeRow) 새 구역을 연다. id가 null이면 닫기만.
+        /// 행·안내 글·목록 상자(List_*)가 모두 카드 직계 자식이라 만든 방법과 상관없이 같은 표지를 받는다.
+        /// </summary>
+        void BeginSection(string id)
+        {
+            if (_sectionId != null)
+                for (int i = _sectionStart; i < _card.childCount; i++)
+                    SettingsViewFilter.TagCodeRow(_card.GetChild(i).gameObject, _sectionId);
+            _sectionId = id;
+            _sectionStart = _card.childCount;
         }
 
         /// <summary>1) 모드 마스터 한 줄 + 2) 예시 문구.</summary>
@@ -157,6 +176,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             RefreshRemoteWarning();
 
             // 2) 예시 — 기능 소개를 겸한다(모드 스위치 바로 아래, 스크롤 없이 보이는 자리)
+            BeginSection(SettingLevels.Ids.JarvisExamples);
             Header(Loc.T("이런 말을 할 수 있어요"));
             NoteText(Loc.T("“메모장 켜줘” · “크롬 창 왼쪽으로 붙여” · “볼륨 30으로” · “바탕화면 보고서 찾아줘” · “이 폴더 zip으로 묶어” · “유튜브 열어줘” · “10분 타이머” · “지금 화면에 뭐 떠 있어?” · “클립보드 내용 메모해 둬” · “컴퓨터 잠가” · “매일 아침 9시에 물 마시라고 알려줘” · “방금 한 거 취소해” · “방금 한 것들을 출근 모드로 저장해” · “이 페이지 요약해줘” · “소리 헤드셋으로 바꿔줘”"));
         }
@@ -313,6 +333,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.confirmMaster,
                 v => A.jarvis.confirmMaster = v,
                 onChanged: SetConfirmChildrenEnabled);
+            BeginSection(SettingLevels.Ids.JarvisConfirmDetail);   // 여기부터 묻기 세부 — 고급(스펙 §3-3)
             AddConfirmChild(Loc.T("  ├ 전원·네트워크 토글 (잠금·절전·Wi-Fi 끄기 등)"),
                 () => A.jarvis.confirmPower, v => A.jarvis.confirmPower = v);
             AddConfirmChild(Loc.T("  ├ 휴지통 이동·비우기·메모 삭제"),

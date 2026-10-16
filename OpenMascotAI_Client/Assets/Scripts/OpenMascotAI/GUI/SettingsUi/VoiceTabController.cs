@@ -172,6 +172,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                     v => { if (_sliderValue != null) _sliderValue.text = SpeakerThresholdModel.Display(SpeakerThresholdModel.FromSlider(v)); });
             _calibrateBtn = TemplateRowFactory.Row(_rowTemplate, _card, Loc.T("자동 보정 — 지금 환경에서 한 문장 읽기"), Loc.T("보정"), OnCalibrateClicked);
             _verdict = TemplateRowFactory.Note(_rowTemplate, _card, Loc.T("최근 판정: —"));
+            // 판정 숫자 줄은 고급(스펙 2026-10-16 character-app-ui §3-4) — 카드의 다른 줄은 카드 통째 줄(기본)을 따른다(SettingLevels "Voice/SpeakerCard")
+            if (_verdict != null) SettingsViewFilter.TagCodeRow(_verdict.transform.parent.gameObject, SettingLevels.Ids.VoiceVerdict);
             TemplateRowFactory.Note(_rowTemplate, _card,
                 Loc.T("등록하면 등록한 목소리만 인식하고 다른 목소리는 상태등만 잠깐 주황색으로 켜진 뒤 무시됩니다. 엄격도가 높을수록 타인을 잘 거르지만 내 목소리도 가끔 놓칠 수 있어요. 마이크·방이 바뀌면 자동 보정을 눌러 주세요."));
         }
