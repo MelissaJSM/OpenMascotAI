@@ -1,11 +1,12 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Bootstrap/UiRuntimeBootstrap.Tabs.cs
-// UiRuntimeBootstrap의 설정창 탭 조각 — NavRail 버튼 14개(TabsEnum) onClick 배선과 탭별 위젯 배선
-// (가이드 본문·초기화 확인 카드·업데이트·사운드·디버그·잠금(기본 비밀번호 안내·부팅 시 잠금 스위치)·비밀번호·서버 재부팅 확인 카드·캡처 토글·
-// 그래픽 탭 다이나믹 해상도 안내·설명서 버튼). Install()이 부른다.
-// EN: Settings-tab slice — wires the 14 NavRail buttons (TabsEnum) and the per-tab widgets (guide body,
-//     reset/lock confirm cards, update/sound/debug tab controllers, password, server-reboot confirm card,
-//     capture toggle, dynamic-resolution hint on the graphics tab). Called from Install().
+// UiRuntimeBootstrap의 설정창 탭 조각 — NavRail 버튼 11개(TabsEnum) onClick 배선과 탭별 위젯 배선
+// (도움말 본문·'설정 초기화' 확인 카드·업데이트·소리·마이크의 스피커 카드·개발자 도구·잠금(기본 비밀번호 안내·부팅 시 잠금 스위치·비밀번호 바꾸기)·
+// 서버 재부팅 확인 카드·캡처 토글·그래픽 탭 다이나믹 해상도 안내·설명서 버튼). Install()이 부른다. 2026-10 탭 재구성(스펙 2026-10-16
+// character-app-ui §2-5)으로 사운드 카드는 소리·마이크(Voice) 페이지, 비밀번호 카드는 잠금 페이지, 초기화 카드는 일반(Etc) 페이지 맨 아래에 있다.
+// EN: Settings-tab slice — wires the 11 NavRail buttons (TabsEnum) and the per-tab widgets (help body, reset confirm card, update,
+//     speaker card, developer tools, lock incl. password change, server-reboot confirm card, capture toggle, dynamic-resolution
+//     hint on the graphics tab). Called from Install().
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Collections.Generic;
 using OpenMascotAI.Characters;
@@ -24,11 +25,11 @@ using OpenMascotAI.Windows.Process;
 using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.GUI.Bootstrap
 {
-    /// <summary>UiRuntimeBootstrap의 설정창 탭 배선 — NavRail 14탭 전환과 탭별 위젯(가이드·초기화·업데이트·사운드·디버그·잠금·비밀번호·서버 재부팅 확인 카드·캡처) 부분(partial).</summary>
+    /// <summary>UiRuntimeBootstrap의 설정창 탭 배선 — NavRail 11탭 전환과 탭별 위젯(도움말·설정 초기화·업데이트·스피커 카드·개발자 도구·잠금·비밀번호·서버 재부팅 확인 카드·캡처) 부분(partial).</summary>
     public static partial class UiRuntimeBootstrap
     {
         /// <summary>
-        /// NavRail 탭 버튼 14개(= TabsEnum) 배선. 씬 실측 경로 SettingPanel/NavRail/NavButtons.
+        /// NavRail 탭 버튼 11개(= TabsEnum) 배선. 씬 실측 경로 SettingPanel/NavRail/NavButtons.
         /// 자식 순서는 SettingTabOrderBaker.Order가 정하며 그 순서가 곧 TabsEnum 값이다.
         /// NavButtons에는 그룹 구분선도 자식으로 섞여 있으므로 **Button을 가진 자식만** 센다 —
         /// 그래야 i번째 버튼이 TabsEnum i번 탭이 된다.
@@ -91,11 +92,14 @@ namespace OpenMascotAI.GUI.Bootstrap
         /// <summary>NavRail 탭 개수 — UISettingEnums.TabsEnum과 같아야 한다.</summary>
         static readonly int TabCount = System.Enum.GetValues(typeof(UISettingEnums.TabsEnum)).Length;
 
-        /// <summary>트레이 → 설정창 해당 탭 (6차). 잠금 중에는 차단(기존 가드 유지).</summary>
-        static void OpenTab(SettingController sc, System.Func<bool> unlocked, UISettingEnums.TabsEnum tab)
+        /// <summary>
+        /// 트레이 → 설정창 해당 탭 (6차). revealCard가 있으면 그 카드가 보이게 스크롤한다 — 합친 탭 안의 옛 탭 자리(비밀번호 바꾸기·설정 초기화,
+        /// 스펙 2026-10-16 character-app-ui §2-4). 잠금 중에는 차단(기존 가드 유지).
+        /// </summary>
+        static void OpenTab(SettingController sc, System.Func<bool> unlocked, UISettingEnums.TabsEnum tab, string revealCard = null)
         {
             if (!unlocked() || sc == null) return;
-            sc.OpenAtTab((int)tab);
+            sc.OpenAtTabRevealing((int)tab, revealCard);
         }
 
         /// <summary>
@@ -119,8 +123,10 @@ namespace OpenMascotAI.GUI.Bootstrap
         }
 
         /// <summary>
-        /// 초기화 탭 배선. '초기화'는 팝업 대신 **같은 탭 안의 확인 카드**(베이크: ResetTabBaker)를
-        /// 연다 — 잠금 탭과 같은 방식이다. 되돌릴 수 없는 동작이라 확인 단계 자체는 유지한다.
+        /// '설정 초기화' 카드 배선. [초기화]는 팝업 대신 **같은 탭 안의 확인 카드**를 연다 — 잠금 탭과 같은 방식이다.
+        /// 되돌릴 수 없는 동작이라 확인 단계 자체는 유지한다. 2026-10 탭 재구성(스펙 2026-10-16 character-app-ui §2-2)으로 옛 초기화 탭의 두 카드가
+        /// '일반' 탭 맨 아래 빨간 카드(SettingsLayoutSpec.ResetCardId)와 그 확인 카드(ResetConfirmCardId)가 됐다 — 이름은 페이지 전체가 아니라
+        /// 그 두 카드 안에서 찾는다(일반 탭에는 다른 줄이 많다).
         ///
         /// 전에는 AlartDimmerReset 팝업을 띄웠다. 팝업 내용을 탭으로 옮길 수 없다는 제약 때문이었는데,
         /// 잠금 탭이 '옮기는 대신 카드를 새로 만드는' 방법으로 이미 우회한 것을 초기화에도 적용했다.
@@ -128,24 +134,23 @@ namespace OpenMascotAI.GUI.Bootstrap
         /// </summary>
         static void WireResetTab(RectTransform settingRt, ProgramRebooter rebooter)
         {
-            var page = settingRt.Find("ContentArea/Reset");
-            if (page == null)
-            { Debug.LogWarning("[UiBootstrap] 초기화 탭 미발견 — 버튼 배선 생략"); return; }
-            Transform row = null;
-            foreach (var t in page.GetComponentsInChildren<Transform>(true))
-                if (t.name == "ResetRow") { row = t; break; }
+            var content = settingRt.Find("ContentArea/" + OpenMascotAI.Settings.SettingsLayoutSpec.ResetPage + "/Viewport/Content");
+            var card = content != null ? content.Find(OpenMascotAI.Settings.SettingsLayoutSpec.ResetCardId) : null;
+            if (card == null)
+            { Debug.LogWarning("[UiBootstrap] '설정 초기화' 카드 미발견(SettingsLayoutBaker 미실행?) — 버튼 배선 생략"); return; }
+            var row = FindByName(card, "ResetRow");
             var btn = row != null ? row.GetComponentInChildren<Button>(true) : null;
             if (btn == null)
-            { Debug.LogError("[UiBootstrap] 초기화 탭 ResetRow/버튼 미발견 — 초기화 불능"); return; }
+            { Debug.LogError("[UiBootstrap] '설정 초기화' 카드 ResetRow/버튼 미발견 — 초기화 불능"); return; }
             if (rebooter == null)
             { Debug.LogError("[UiBootstrap] ProgramRebooter 미발견 — 초기화 버튼 죽음"); return; }
 
-            var confirm = FindByName(page, "ConfirmCard");
-            var ok = FindByName(page, "ConfirmOk")?.GetComponent<Button>();
-            var cancel = FindByName(page, "ConfirmCancel")?.GetComponent<Button>();
+            var confirm = content.Find(OpenMascotAI.Settings.SettingsLayoutSpec.ResetConfirmCardId);
+            var ok = confirm != null ? FindByName(confirm, "ConfirmOk")?.GetComponent<Button>() : null;
+            var cancel = confirm != null ? FindByName(confirm, "ConfirmCancel")?.GetComponent<Button>() : null;
             if (confirm == null || ok == null || cancel == null)
             {
-                Debug.LogError($"[UiBootstrap] 초기화 탭 확인 카드 결손(ResetTabBaker 재실행 필요) — " +
+                Debug.LogError($"[UiBootstrap] '설정 초기화' 확인 카드 결손(SettingsLayoutBaker 재실행 필요) — " +
                                $"카드 {confirm != null}, 확인 {ok != null}, 취소 {cancel != null}");
                 return;   // 확인 없이 초기화되는 배선은 만들지 않는다
             }
@@ -159,7 +164,7 @@ namespace OpenMascotAI.GUI.Bootstrap
                 confirmGo.SetActive(false);
                 rebooter.OnReset();   // 설정 되돌리기 + IntroScene 재시작
             });
-            Debug.Log("[UiBootstrap] 초기화 탭 배선 완료 (인라인 확인 카드)");
+            Debug.Log("[UiBootstrap] '설정 초기화' 카드 배선 완료 (일반 탭 맨 아래, 인라인 확인 카드)");
         }
 
         /// <summary>설정창 '업데이트' 탭(베이크: UpdateTabBaker) 배선 — 버전 표시·최신 확인·지금 업데이트(재시작). 토글은 SettingsBindingInstaller.</summary>
@@ -172,9 +177,9 @@ namespace OpenMascotAI.GUI.Bootstrap
         }
 
         /// <summary>
-        /// 설정창 '사운드' 탭(베이크: SoundTabBaker) 배선 — 출력 장치·볼륨·소리 테스트. 마이크 행은 설치기가 묶는다.
-        /// 설치기 생성 뒤·첫 LoadAll 전에 부른다: 탭 바인딩이 그 LoadAll을 타야 부팅 때 저장된 볼륨·출력 장치가 적용된다.
-        /// 탭 페이지가 없거나 Bind가 실패하면(SoundTabBaker 미실행 등) 여기서 직접 한 번 적용해 저장된 지정이 죽지 않게 한다.
+        /// 설정창 '소리·마이크' 탭의 스피커 카드(OutputCard — 옛 사운드 탭, 2026-10 탭 재구성으로 Voice 페이지 맨 위) 배선 — 출력 장치·볼륨·소리 테스트.
+        /// 마이크 행은 설치기가 묶는다. 설치기 생성 뒤·첫 LoadAll 전에 부른다: 탭 바인딩이 그 LoadAll을 타야 부팅 때 저장된 볼륨·출력 장치가 적용된다.
+        /// 페이지가 없거나 Bind가 실패하면(카드 결손 등) 여기서 직접 한 번 적용해 저장된 지정이 죽지 않게 한다.
         /// </summary>
         static void WireSoundTab(GameManager gm, GameObject host, RectTransform settingRt, SettingsUi.SettingsBindingInstaller bindings)
         {
@@ -182,16 +187,16 @@ namespace OpenMascotAI.GUI.Bootstrap
             // 연 적이 없다) Current에 바로 써도 안전하다. 여기서 채택한 값이 곧 이어질 LoadAll·바인딩이 읽는 값이 된다.
             OpenMascotAI.AudioBridge.SoundOutputApplier.AdoptPersistedRouteOnce();
 
-            var page = settingRt != null ? settingRt.Find("ContentArea/Sound") : null;
+            var page = settingRt != null ? settingRt.Find("ContentArea/Voice") : null;   // 소리·마이크(옛 음성 + 사운드)
             bool bound = false;
             if (page == null)
-                Debug.LogWarning("[UiBootstrap] 사운드 탭 미발견(SoundTabBaker 미실행?) — 배선 생략");
+                Debug.LogWarning("[UiBootstrap] 소리·마이크 탭 미발견 — 스피커 카드 배선 생략");
             else
             {
                 var ctrl = host.AddComponent<SettingsUi.SoundTabController>();
                 bound = ctrl.Bind(page, bindings);
                 if (!bound) Object.Destroy(ctrl);
-                else Debug.Log("[UiBootstrap] 사운드 탭 배선 완료");
+                else Debug.Log("[UiBootstrap] 소리·마이크 탭 스피커 카드 배선 완료");
             }
             if (!bound)
             {
@@ -305,8 +310,8 @@ namespace OpenMascotAI.GUI.Bootstrap
         /// 서버에 재시작을 요청한다 — 진행 중인 대화가 끊기므로 한 번 더 묻는다.
         /// 씬에 남아 있던 영속 호출(SendRestartingToServer)은 Editor/ScenePersistentCallFix가 지웠다: 영속 호출은
         /// 런타임 AddListener로 막을 수 없어서, 남아 있으면 확인 카드와 상관없이 누르는 즉시 재시작이 나간다.
-        /// 확인 카드는 초기화 탭의 베이크된 ConfirmCard를 복제해 같은 외관을 쓰고(InlineConfirmCard), 버튼이 든 카드 바로 아래에 둔다.
-        /// 카드를 못 만들면 확인 없이 재시작하는 배선은 만들지 않고 버튼을 끈다(초기화 탭과 같은 원칙).
+        /// 확인 카드는 '일반' 탭 '설정 초기화'의 베이크된 확인 카드(SettingsLayoutSpec.ConfirmCardSourcePath)를 복제해 같은 외관을 쓰고
+        /// (InlineConfirmCard), 버튼이 든 카드 바로 아래에 둔다. 카드를 못 만들면 확인 없이 재시작하는 배선은 만들지 않고 버튼을 끈다(설정 초기화와 같은 원칙).
         /// </summary>
         static void WireServerRebootButton(RectTransform settingRt, ServerClient server)
         {
@@ -328,7 +333,7 @@ namespace OpenMascotAI.GUI.Bootstrap
                 btn.interactable = false;
                 return;
             }
-            var source = settingRt.Find("ContentArea/Reset/Viewport/Content/ConfirmCard");
+            var source = settingRt.Find(OpenMascotAI.Settings.SettingsLayoutSpec.ConfirmCardSourcePath);   // 복제 원본 경로는 한 곳(새 확인 카드도 같은 원본)
             var confirm = list != null
                 ? InlineConfirmCard.Create(source, list, card.GetSiblingIndex() + 1, RebootConfirmName,
                     Loc.T("서버를 다시 시작할까요? 진행 중인 대화가 끊깁니다."), Loc.T("다시 시작"), Loc.T("취소"),
@@ -336,7 +341,7 @@ namespace OpenMascotAI.GUI.Bootstrap
                 : null;
             if (confirm == null)
             {
-                Debug.LogError("[UiBootstrap] 서버 재부팅 확인 카드 구성 실패(초기화 탭 ConfirmCard 결손 — ResetTabBaker 재실행) — 버튼을 끈다");
+                Debug.LogError("[UiBootstrap] 서버 재부팅 확인 카드 구성 실패(일반 탭 ResetConfirmCard 결손 — SettingsLayoutBaker 재실행) — 버튼을 끈다");
                 btn.interactable = false;
                 return;
             }
@@ -379,13 +384,13 @@ namespace OpenMascotAI.GUI.Bootstrap
         }
 
         /// <summary>
-        /// 비밀번호 탭 배선 (6차 F10). 팝업의 확인 버튼(Bottom)은 프리팹 내부라 못 옮겨
-        /// 탭에 '변경' 버튼을 새로 만들었다 — 그게 없어서 비밀번호를 바꿀 수 없었다.
+        /// 비밀번호 바꾸기 카드 배선 (6차 F10). 팝업의 확인 버튼(Bottom)은 프리팹 내부라 못 옮겨
+        /// 탭에 '변경' 버튼을 새로 만들었다 — 그게 없어서 비밀번호를 바꿀 수 없었다. 2026-10 탭 재구성으로 카드가 잠금 탭(PasswordCard)에 있다.
         /// </summary>
         static void WirePasswordTab(RectTransform settingRt, LockController lockCtrl)
         {
-            var page = settingRt.Find("ContentArea/Password");
-            if (page == null) { Debug.LogWarning("[UiBootstrap] 비밀번호 탭 미발견 — 배선 생략"); return; }
+            var page = settingRt.Find("ContentArea/Lock");   // 잠금 + 비밀번호
+            if (page == null) { Debug.LogWarning("[UiBootstrap] 잠금 탭 미발견 — 비밀번호 바꾸기 배선 생략"); return; }
             var apply = FindByName(page, "PasswordApplyButton");
             var btn = apply != null ? apply.GetComponent<Button>() : null;
             if (btn == null)
@@ -393,7 +398,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             if (lockCtrl == null)
             { Debug.LogError("[UiBootstrap] LockController 미발견 — 비밀번호 변경 배선 실패"); return; }
             btn.onClick.AddListener(lockCtrl.LockPasswordChanger);
-            Debug.Log("[UiBootstrap] 비밀번호 탭 — '변경' 버튼 배선 완료");
+            Debug.Log("[UiBootstrap] 잠금 탭 비밀번호 바꾸기 — '변경' 버튼 배선 완료");
         }
 
         /// <summary>

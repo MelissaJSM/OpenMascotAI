@@ -51,7 +51,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         bool _devicesFresh;   // true면 _devices가 방금 RefreshOptions가 열거한 최신 목록 — 사용자가 다시 고를 때는 재열거한다
 
         /// <summary>카드·템플릿을 찾아 행을 조립하고 옵션 갱신·가시성 이벤트를 구독한다(1회).</summary>
-        /// <param name="page">SettingPanel/ContentArea/Sound</param>
+        /// <param name="page">SettingPanel/ContentArea/Voice — 소리·마이크 탭(2026-10 탭 재구성 전에는 Sound 페이지)</param>
         /// <returns>배선 성공 여부. false면 호출자가 컴포넌트를 걷어 간다.</returns>
         public bool Bind(Transform page, SettingsBindingInstaller installer)
         {

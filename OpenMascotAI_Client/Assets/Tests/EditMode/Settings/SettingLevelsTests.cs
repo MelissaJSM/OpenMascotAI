@@ -159,8 +159,9 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(SettingLevels.TryGetPageLevel("Guide", out var guide) && guide == SettingLevel.Basic, Is.True);
             Assert.That(SettingLevels.TryGetPageLevel("About", out var about) && about == SettingLevel.Basic, Is.True);
             Assert.That(SettingLevels.TryGetPageLevel("Menu", out _), Is.False);
+            // 2026-10 탭 재구성(C2) — 사운드·비밀번호·초기화 페이지는 없어졌다(카드는 소리·마이크·잠금·일반으로)
             Assert.That(SettingLevels.RowPages, Is.EqualTo(new[]
-                { "Menu", "Graphic", "Jarvis", "Voice", "Sound", "Monitoring", "Etc", "Lock", "Password", "Update", "Reset" }));
+                { "Menu", "Graphic", "Jarvis", "Voice", "Monitoring", "Etc", "Lock", "Update" }));
         }
 
         [Test]
@@ -200,6 +201,28 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(SettingLevels.AdvancedTailStart(null), Is.EqualTo(-1));
             Assert.That(SettingLevels.SpecRowLevels("Menu", null), Is.Empty);
             Assert.That(SettingLevels.SpecRowLevels("Menu", new SettingsLayoutSpec.Card("SizeCard")), Is.Empty, "행 순서가 없는 카드");
+        }
+
+        [Test]
+        public void SpecCards_KeepAdvancedRowsAtTheBottom()
+        {
+            // 기본 카드 안의 고급 줄은 카드 맨 아래에 모인다(스펙 §2-5 행 순서 — 런타임이 그 앞에 "고급" 소제목을 끼운다). 행 순서를 정한 카드마다 본다.
+            // 예외 하나: 서버 연결 카드의 [서버 설정 적용](ServerApply)은 저장 방식 단계(C5)에서 숨김이 될 때까지 기본이라 포트(고급) 뒤에 있다 — C5에서 지운다.
+            var pendingHidden = new[] { "Monitoring/ConnectionCard/ServerApply" };
+            int withTail = 0;
+            foreach (var page in SettingsLayoutSpec.PageIds)
+                foreach (var card in SettingsLayoutSpec.CardsOf(page).Where(c => c.Rows != null))
+                {
+                    var levels = SettingLevels.SpecRowLevels(page, card);
+                    for (int i = 0; i < card.Rows.Length; i++)
+                        if (pendingHidden.Contains(page + "/" + card.Id + "/" + card.Rows[i])) levels[i] = SettingLevel.Hidden;
+                    bool mixed = levels.Contains(SettingLevel.Advanced) && levels.Contains(SettingLevel.Basic);
+                    if (!mixed) continue;
+                    Assert.That(SettingLevels.AdvancedTailStart(levels), Is.GreaterThan(0),
+                        page + "/" + card.Id + " — 고급 줄이 맨 아래에 모여 있지 않다: " + string.Join(",", card.Rows));
+                    withTail++;
+                }
+            Assert.That(withTail, Is.EqualTo(5), "고급 꼬리가 있는 기본 카드 — 캐릭터·반응·서버 연결·리얼톡·알림");
         }
     }
 }

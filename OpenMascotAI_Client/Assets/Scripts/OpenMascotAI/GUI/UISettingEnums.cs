@@ -302,49 +302,46 @@ namespace OpenMascotAI.GUI
         /// 값 = NavRail에서의 자리다(SettingTabOrderBaker.Order가 정본, 그쪽 SelfCheck가 일치를 강제).
         /// 2026-08-26에 성격별로 재배치했다 — 그전까지는 탭을 만든 순서 그대로여서 자비스가
         /// 맨 아래(12번)에 있었고, 그 자리는 기본 창 크기에서 레일 밖으로 잘려 보이지 않았다.
+        /// 2026-10 탭 재구성(스펙 2026-10-16 character-app-ui §2)으로 14탭 → 11탭 — Sound(→ Voice)·Password(→ Lock)·Reset(→ Etc 맨 아래 카드)이
+        /// 빠지고 값을 다시 매겼다. 옛 이름은 Settings/SettingsTabNames 별칭으로 열린다(자비스 open_tab·-settingstab). 값을 파일에 저장하는 곳은 없다.
+        /// 이름(Live2D·Voice·Server·Etc·Guide·About·Debug)은 내부 이름이라 화면 이름(캐릭터·소리·마이크·서버 연결·일반·도움말·정보·개발자 도구)과 다르다.
         /// 순서를 바꿀 때는 이 enum이 아니라 SettingTabOrderBaker.Order를 고치고 베이크한다.
         /// </remarks>
         public enum TabsEnum
         {
-            // ── 캐릭터·화면 ──
-            [Tooltip("Live2D 설정 탭")]
+            // ── 캐릭터 ──
+            [Tooltip("캐릭터 탭")]
             Live2D = 0,
-            [Tooltip("그래픽 설정 탭")]
+            [Tooltip("그래픽 탭")]
             Graphic = 1,
 
-            // ── 대화·기능 ──
+            // ── 기능 ──
             [Tooltip("자비스 탭 — 대화 + Windows 작업 제어 모드·안전 등급·도구 허용·한도·실행 기록")]
             Jarvis = 2,
-            [Tooltip("음성 설정 탭")]
+            [Tooltip("소리·마이크 탭 — 스피커·마이크·이름 부르면 대답·내 목소리만 듣기·말 시작·끝 감지 파일(옛 음성 + 사운드)")]
             Voice = 3,
-            [Tooltip("사운드 탭 — 출력 장치·볼륨·소리 테스트·마이크 (스펙 2026-09-14 sound-settings)")]
-            Sound = 4,
-            [Tooltip("서버 설정 탭")]
-            Server = 5,
-            [Tooltip("기타 설정 탭")]
-            Etc = 6,
-
-            // ── 보안 ──
-            // 6차: 트레이 전용이던 기능을 항목별 탭으로 편입. 팝업 내용을 탭으로 옮겼으므로
-            // 트레이는 '설정창 열고 해당 탭 선택'으로 동작한다.
-            [Tooltip("잠금 탭 — 잠금 활성화/부팅 잠금")]
-            Lock = 7,
-            [Tooltip("비밀번호 탭 — 비밀번호 변경")]
-            Password = 8,
+            [Tooltip("서버 연결 탭")]
+            Server = 4,
+            [Tooltip("일반 탭 — 맨 아래 '설정 초기화' 카드(옛 기타 + 초기화)")]
+            Etc = 5,
 
             // ── 관리 ──
+            // 6차: 트레이 전용이던 기능을 항목별 탭으로 편입. 팝업 내용을 탭으로 옮겼으므로
+            // 트레이는 '설정창 열고 해당 탭 선택'으로 동작한다.
+            [Tooltip("잠금 탭 — 화면 잠그기·켤 때 잠그기·비밀번호 바꾸기(옛 잠금 + 비밀번호)")]
+            Lock = 6,
             [Tooltip("업데이트 탭 — 현재/최신 버전, 시작 시 확인 토글, 지금 업데이트")]
-            Update = 9,
-            [Tooltip("초기화 탭 — 설정 초기화")]
-            Reset = 10,
-            [Tooltip("디버그 탭 — 성능/캐릭터/윈도우·입력/로그 뷰어 (구 디버그 모드·Reporter 대체)")]
-            Debug = 11,
+            Update = 7,
 
             // ── 도움말 ──
-            [Tooltip("가이드 탭 — 사용 설명 본문")]
-            Guide = 12,
-            [Tooltip("About me 탭 — 프로젝트/라이선스 정보")]
-            About = 13,
+            [Tooltip("도움말 탭 — 사용 설명 본문(옛 가이드)")]
+            Guide = 8,
+            [Tooltip("정보 탭 — 프로젝트/라이선스 정보(옛 About me)")]
+            About = 9,
+
+            // ── 고급(맨 아래 묶음 — '고급 설정 보기'가 꺼져 있으면 탭 버튼과 그 앞 구분선을 숨긴다) ──
+            [Tooltip("개발자 도구 탭 — 성능/캐릭터/윈도우·입력/로그 뷰어(옛 디버그)")]
+            Debug = 10,
         }
 
         #endregion

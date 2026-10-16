@@ -70,7 +70,7 @@ export function init(state) {
   gpuList = (state && state.gpu && state.gpu.list) || [];
   gpuError = tMsg(state && state.gpu, "error") || "";     // 서버 error_i18n으로 번역(Vulkan 조회 실패 사유)
   listSig = listSignature(gpuList);
-  const screens = wordScreens(t);     // 트레이 '마이크'·설정 '음성' 탭 — 문맥을 달아 번역한 이름(client_screens.js)
+  const screens = wordScreens(t);     // 트레이 '마이크' — 문맥을 달아 번역한 이름(client_screens.js)
 
   document.getElementById("asr-root").innerHTML = `
     <div class="card" id="asr-listen-card">
@@ -84,7 +84,7 @@ export function init(state) {
       </div>
       <div id="asr-model-note" class="num-reason warn"></div>
       <div class="card-note">${t("말을 걸려면 캐릭터 앱 트레이 메뉴의 '{0}'를 켜세요. 내 목소리에만 반응하게 하려면 캐릭터 앱 설정 '{1}' 탭의 '{2}'에서 목소리를 등록하세요.",
-        screens.trayMic, screens.voiceTab, t(CLIENT_SCREENS.onlyMyVoice))}</div>
+        screens.trayMic, t(CLIENT_SCREENS.voiceTab), t(CLIENT_SCREENS.onlyMyVoice))}</div>
     </div>
 
     <div class="card" id="asr-detail-card" data-level="advanced">

@@ -20,7 +20,7 @@ namespace OpenMascotAI.GUI.SettingsUi
     {
         const string HeaderName = "CardHeader";
 
-        /// <summary>settingRt(설정 창 루트) 아래 네 페이지를 대조하고 어긋난 항목을 돌려준다(빈 목록 = 일치). 로그는 Run이 남긴다.</summary>
+        /// <summary>settingRt(설정 창 루트) 아래 씬이 굽는 페이지(SettingsLayoutSpec.PageIds)를 대조하고 어긋난 항목을 돌려준다(빈 목록 = 일치). 로그는 Run이 남긴다.</summary>
         public static List<string> Compare(Transform settingRt)
         {
             var problems = new List<string>();
@@ -29,10 +29,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             {
                 var content = settingRt.Find("ContentArea/" + page + "/Viewport/Content");
                 if (content == null) { problems.Add(page + ": Content 없음"); continue; }   // loc-ignore
-                // 런타임이 끼워 넣는 확인 카드(서버 재부팅 RebootConfirmCard 등 "*ConfirmCard")는 스펙 밖 — 세지 않는다
+                // 확인 카드("*ConfirmCard")는 양쪽에서 세지 않는다 — 런타임이 끼워 넣는 것(서버 재부팅 RebootConfirmCard)은 스펙 밖이고, 베이크된 것(잠금
+                // ConfirmCard·설정 초기화 ResetConfirmCard)의 자리는 베이커 SelfCheck가 본다
                 var cards = content.Cast<Transform>()
-                    .Where(t => t.Find(HeaderName) != null && !t.name.EndsWith("ConfirmCard", System.StringComparison.Ordinal)).ToList();
-                var expected = SettingsLayoutSpec.CardsOf(page);
+                    .Where(t => t.Find(HeaderName) != null && !IsConfirmCard(t.name)).ToList();
+                var expected = SettingsLayoutSpec.CardsOf(page).Where(c => !IsConfirmCard(c.Id)).ToList();
                 var actualIds = cards.Select(c => c.name).ToArray();
                 if (!actualIds.SequenceEqual(expected.Select(c => c.Id)))
                     problems.Add($"{page} 카드 순서 [{string.Join(",", actualIds)}]");   // loc-ignore
@@ -49,6 +50,9 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
             return problems;
         }
+
+        /// <summary>인라인 확인 카드 이름인가("…ConfirmCard").</summary>
+        static bool IsConfirmCard(string name) => name.EndsWith("ConfirmCard", System.StringComparison.Ordinal);
 
         /// <summary>대조 결과를 로그로 — 카드 순서와 단계 표 대상 각각, 일치면 1줄, 어긋나면 경고 1줄.</summary>
         public static void Run(Transform settingRt)

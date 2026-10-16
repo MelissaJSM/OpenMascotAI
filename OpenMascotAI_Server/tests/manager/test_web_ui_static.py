@@ -3622,11 +3622,11 @@ def test_listen_card_basic_and_advanced_details():
     항목이 없다). 옛 이름(음성인식·Qwen3-ASR 제목·GPU 선택·0.6B/1.7B 라벨)은 화면 문구에 없다(고급 카드의 모델 안내 한 줄만 기술 이름)."""
     asr = _read("tabs/asr.js")
     tpl = _fn_body(asr, "export function init(")
-    assert "const screens = wordScreens(t);" in tpl[:tpl.index('id="asr-listen-card"')], "한 낱말 이름 둘은 문맥을 단 번역(wordScreens)"
+    assert "const screens = wordScreens(t);" in tpl[:tpl.index('id="asr-listen-card"')], "한 낱말 이름(트레이 '마이크')은 문맥을 단 번역(wordScreens)"
     listen = tpl[tpl.index('id="asr-listen-card"'):tpl.index('id="asr-detail-card"')]
     assert "data-level" not in listen[:listen.index(">")], "'듣기' 카드는 기본 화면"
     for needle in ('t("듣기")', 'id="asr-status"', 't("상태: {0}", "-")', 'settingAttrs("ASR_ENABLED")', 't("음성 인식 사용")',
-                   'id="asr-model-note"', "screens.trayMic, screens.voiceTab, t(CLIENT_SCREENS.onlyMyVoice)"):
+                   'id="asr-model-note"', "screens.trayMic, t(CLIENT_SCREENS.voiceTab), t(CLIENT_SCREENS.onlyMyVoice)"):
         assert needle in listen, f"'듣기' 카드: {needle} 누락"
     detail = tpl[tpl.index('id="asr-detail-card"'):]
     assert detail.startswith('id="asr-detail-card" data-level="advanced">')
@@ -3648,18 +3648,19 @@ def test_listen_card_basic_and_advanced_details():
             continue                      # 고급 카드의 모델 안내 — 고급 화면은 기술 이름을 그대로 둔다
         for word in ("음성인식", "Qwen", "ASR", "GPU 선택", "1.7B", "0.6B"):
             assert word not in text, f"asr.js: 옛 이름 {word!r} — {text[:60]}"
-    # 캐릭터 앱 화면 이름 — 영어도 캐릭터 앱 번역 표와 같은 말(이름이 어긋나면 사용자가 그 화면을 못 찾는다). 한 낱말 이름(마이크·음성)은 번역
+    # 캐릭터 앱 화면 이름 — 영어도 캐릭터 앱 번역 표와 같은 말(이름이 어긋나면 사용자가 그 화면을 못 찾는다). 한 낱말 이름(마이크)은 번역
     # 표에서 다른 곳의 같은 낱말과 섞이지 않게 문맥('캐릭터 앱 화면')을 달아 wordScreens(t)가 번역한다 — 번역 표 도구는 문맥을 리터럴 t() 호출에서만
-    # 뽑고 // loc-key 상수에는 달 수 없어서다. 그래서 그 둘은 상수 목록에 없고, 표에는 (원문, 문맥) 키로 들어 있다
+    # 뽑고 // loc-key 상수에는 달 수 없어서다. 그래서 그 이름은 상수 목록에 없고, 표에는 (원문, 문맥) 키로 들어 있다. 캐릭터 앱 2026-10 탭 재구성
+    # (덩어리 2 C2)으로 기타 → 일반, 음성 → 소리·마이크, 서버 → 서버 연결 — 새 두 이름은 겹치는 낱말이 아니라 문맥 없는 상수다
     screens_src = _read("client_screens.js")
     # 캐릭터 앱이 아직 쓰지 않는 새 이름(NEXT_CLIENT_SCREENS — 덩어리 2에서 바뀐다)은 캐릭터 앱 번역 표와 맞추지 않는다 — 이 표만 본다(5c)
     block = re.search(r"export const CLIENT_SCREENS = \{([\s\S]*?)\n\};", screens_src).group(1)
     screens = {(ko, "") for ko in re.findall(r'\w+: "([^"]+)", // loc-key', block)}
     screens |= set(re.findall(r't\("([^"]+)", \{ ctx: "([^"]+)" \}\)', screens_src))
-    assert screens == {("기타", ""), ("시작 시 자동 실행", ""), ("내 목소리만 듣기", ""), ("마이크", "캐릭터 앱 화면"), ("음성", "캐릭터 앱 화면"),
-                       ("서버 IP", ""), ("서버", "캐릭터 앱 화면")}       # 서버 IP·서버 탭 — 기기 연결 탭(5b)
+    assert screens == {("일반", ""), ("시작 시 자동 실행", ""), ("내 목소리만 듣기", ""), ("마이크", "캐릭터 앱 화면"), ("소리·마이크", ""),
+                       ("서버 IP", ""), ("서버 연결", "")}       # 서버 IP·서버 연결 탭 — 기기 연결 탭(5b)
     words = _fn_body(screens_src, "export function wordScreens(")
-    assert 'trayMic: t("마이크", { ctx: "캐릭터 앱 화면" })' in words and 'voiceTab: t("음성", { ctx: "캐릭터 앱 화면" })' in words
+    assert 'trayMic: t("마이크", { ctx: "캐릭터 앱 화면" })' in words and "voiceTab" not in words and "serverTab" not in words
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
         web_en = {(e["ko"], e.get("ctx") or ""): e["en"] for e in json.load(f)["entries"]}
     client_json = os.path.join(os.path.dirname(__file__), "..", "..", "..", "OpenMascotAI_Client", "Assets", "Resources",
@@ -3976,7 +3977,7 @@ def test_devices_remote_card_addresses_and_access_code():
                    '<div id="dev-code-warn-live" role="status"><div id="dev-code-warn" class="card-note card-warn" hidden></div></div>',
                    'id="mon-token-reveal" class="token-reveal" role="group" aria-label="${t("새 접속 코드")}" hidden',
                    'id="mon-token-copy" class="accent" aria-describedby="mon-token-reveal-note"',
-                   "t(CLIENT_SCREENS.serverIp)", "screens.serverTab", 'docUrl("firewall", language())'):
+                   "t(CLIENT_SCREENS.serverIp)", "t(CLIENT_SCREENS.serverTab)", 'docUrl("firewall", language())'):
         assert needle in card, f"remote.js cardHtml: {needle} 누락"
     for old in ("토큰", "클라이언트", "0.0.0.0", "메인 서버", 'id="mon-main-host"'):
         assert old not in card, f"기본 카드에 {old!r} — 고급 '받을 주소' 카드나 쉬운 말로"

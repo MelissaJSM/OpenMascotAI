@@ -836,6 +836,11 @@
       "ctx": ""
     },
     {
+      "ko": "개발자 도구",
+      "en": "Developer tools",
+      "ctx": ""
+    },
+    {
       "ko": "계속 편집",
       "en": "Keep editing",
       "ctx": ""
@@ -993,11 +998,6 @@
     {
       "ko": "기억한 허용 없음",
       "en": "No remembered permissions",
-      "ctx": ""
-    },
-    {
-      "ko": "기타",
-      "en": "Other",
       "ctx": ""
     },
     {
@@ -1196,6 +1196,11 @@
       "ctx": ""
     },
     {
+      "ko": "대화 기록",
+      "en": "Chat history",
+      "ctx": ""
+    },
+    {
       "ko": "대화 목록을 읽지 못했어요",
       "en": "Could not load the conversation list",
       "ctx": ""
@@ -1233,6 +1238,11 @@
     {
       "ko": "도구 허용",
       "en": "Allowed tools",
+      "ctx": ""
+    },
+    {
+      "ko": "도움말",
+      "en": "Help",
       "ctx": ""
     },
     {
@@ -1323,11 +1333,6 @@
     {
       "ko": "등록하지 못했어요 (오류 {0})",
       "en": "Could not register (error {0})",
-      "ctx": ""
-    },
-    {
-      "ko": "디버그",
-      "en": "Debug",
       "ctx": ""
     },
     {
@@ -1856,6 +1861,11 @@
       "ctx": ""
     },
     {
+      "ko": "바로 저장",
+      "en": "Saves instantly",
+      "ctx": ""
+    },
+    {
       "ko": "바쁠 때 온 알림은 모았다가 한 번에 듣기",
       "en": "Collect alerts that arrive while busy and hear them at once",
       "ctx": ""
@@ -2026,11 +2036,6 @@
       "ctx": ""
     },
     {
-      "ko": "비밀번호",
-      "en": "Password",
-      "ctx": ""
-    },
-    {
       "ko": "비밀번호 관리",
       "en": "Manage password",
       "ctx": ""
@@ -2118,11 +2123,6 @@
     {
       "ko": "사용한 라이브러리",
       "en": "Libraries used",
-      "ctx": ""
-    },
-    {
-      "ko": "사운드",
-      "en": "Sound",
       "ctx": ""
     },
     {
@@ -2251,11 +2251,6 @@
       "ctx": ""
     },
     {
-      "ko": "서버",
-      "en": "Server",
-      "ctx": ""
-    },
-    {
       "ko": "서버 IP",
       "en": "Server IP",
       "ctx": ""
@@ -2308,6 +2303,11 @@
     {
       "ko": "서버 언니가 머리 아프대요! 서버 메모리 부족! (Server OOM)",
       "en": "The server says it has a headache! Server out of memory! (Server OOM)",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 연결",
+      "en": "Server connection",
       "ctx": ""
     },
     {
@@ -2548,6 +2548,11 @@
     {
       "ko": "소리 테스트 — 지금 고른 장치·볼륨으로 짧은 신호음",
       "en": "Sound test - beep on selected device",
+      "ctx": ""
+    },
+    {
+      "ko": "소리·마이크",
+      "en": "Sound & mic",
       "ctx": ""
     },
     {
@@ -3036,11 +3041,6 @@
       "ctx": ""
     },
     {
-      "ko": "음성",
-      "en": "Voice",
-      "ctx": ""
-    },
-    {
       "ko": "음성 인식에 필요한 파일을 준비하고 있습니다…",
       "en": "Preparing the files needed for speech recognition...",
       "ctx": ""
@@ -3233,6 +3233,11 @@
     {
       "ko": "이번 릴리스에서 바뀐 점을 봅니다",
       "en": "See what changed in this release",
+      "ctx": ""
+    },
+    {
+      "ko": "일반",
+      "en": "General",
       "ctx": ""
     },
     {
@@ -3711,11 +3716,6 @@
       "ctx": ""
     },
     {
-      "ko": "즉시 적용",
-      "en": "Applies instantly",
-      "ctx": ""
-    },
-    {
       "ko": "지금 대화는 목록에 남고 새 대화를 시작해요. 로그 창에서 언제든 돌아올 수 있어요.",
       "en": "The current conversation stays in the list and a new one starts. You can return to it any time from the log window.",
       "ctx": ""
@@ -3933,11 +3933,6 @@
     {
       "ko": "캐릭터 말투(LoRA)",
       "en": "Character style (LoRA)",
-      "ctx": ""
-    },
-    {
-      "ko": "캐릭터 매핑",
-      "en": "Character mapping",
       "ctx": ""
     },
     {
@@ -4318,6 +4313,11 @@
     {
       "ko": "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 빈 칸에 연결합니다(원작자 파일은 건드리지 않음).\n폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).",
       "en": "Create expressions/motions: creates new expressions/motions from this model's parameters and links them to empty slots (the original author's files are untouched).\nAuto-assign from folder files: reassigns the expression/motion files in the folder by name (resets current links).",
+      "ctx": ""
+    },
+    {
+      "ko": "표정·모션 설정",
+      "en": "Expressions & motions",
       "ctx": ""
     },
     {

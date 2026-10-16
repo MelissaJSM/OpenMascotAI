@@ -1,20 +1,25 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Editor/SettingsLayoutBaker.cs
-// 설정 창 카드를 SettingsLayoutSpec(스펙 2026-10-07 settings-tab-reorder §2) 순서로 다시 쌓는 베이커 — 카드 이름 부여, 행 이동(그래픽 탭의
-// 입력창 표시 → 캐릭터 탭 말풍선·입력 카드 등), 없앤 행 삭제(위젯 배열 자리는 결번 null), 드롭다운 옵션 문구, 재부팅 카드 분리, 빈 카드 삭제,
-// 머리글 교체, 형제 순서 정렬, SelfCheck, 저장.
+// 설정 창 카드를 SettingsLayoutSpec(스펙 2026-10-07 settings-tab-reorder §2, 2026-10 탭 재구성 — 스펙 2026-10-16 character-app-ui §2-5) 순서로 다시
+// 쌓는 베이커 — 탭 합치기(카드를 새 페이지로 옮기고 빈 옛 페이지 Sound·Password·Reset 삭제), 카드 이름 부여, 행 이동(그래픽 탭의 입력창 표시 →
+// 캐릭터 탭 말풍선·입력 카드 등), 없앤 행 삭제(위젯 배열 자리는 결번 null), 드롭다운 옵션 문구, 재부팅 카드 분리, 씬 글자 바꾸기(배지·창 제목),
+// '설정 초기화' 빨간 카드(머리·버튼 위험색, 위 간격), 빈 카드 삭제, 머리글 교체, 행·카드 순서 정렬(기본 카드의 고급 줄은 맨 아래), SelfCheck, 저장.
 // Content·카드가 VerticalLayoutGroup이라 순서는 형제 순서가 전부다(좌표 계산 없음). 멱등 — 이미 적용된 씬에 다시 돌려도 결과가 같다.
-// ⚠️ 이 베이커 뒤에 옛 행 베이커(RestoreLastStateRowBaker·DailyGreetingRowBaker·SpeakLevelRowBaker·RealTalkLookupRowBaker·CaptureViewBaker 등)를
-//    다시 돌리면 합쳐서 없앤 카드가 되살아난다 — 돌렸다면 이 베이커를 한 번 더 돌린다.
+// 실행 순서: 이 베이커 → Editor/SettingTabOrderBaker(없앤 탭의 나브 버튼·11탭 순서·탭 이름). 둘 다 SelfCheck를 통과해야 저장한다.
+// ⚠️ 이 베이커 뒤에 옛 행·탭 베이커(RestoreLastStateRowBaker·SpeakLevelRowBaker·RealTalkLookupRowBaker·SoundTabBaker·ResetTabBaker·
+//    SettingsSaveUiBaker·CharacterUiBaker 등 — 머리 주석에 '재실행 금지')를 다시 돌리면 합친 카드·없앤 탭·옛 글자가 되살아난다 — 돌렸다면 이 베이커와
+//    SettingTabOrderBaker를 한 번 더 돌린다. 외관만 맞추는 베이커(ControlSkinBaker 등)를 돌렸을 때도 빨간 카드 글자색을 되돌리므로 같다.
 // 실행: 메뉴 Tools/OpenMascotAI/Bake Settings Layout 또는 배치 -executeMethod OpenMascotAI.EditorTools.SettingsLayoutBaker.Bake
-// EN: Re-stacks the settings cards to SettingsLayoutSpec (rename, move rows across cards/tabs, split the reboot card, drop emptied
-//     cards, retitle headers, order siblings), self-checks and saves MainScene. Idempotent.
+// EN: Re-stacks the settings cards to SettingsLayoutSpec (merge tabs by moving cards and deleting the emptied pages, rename, move rows
+//     across cards/tabs, split the reboot card, replace scene texts, style the red reset card, drop emptied cards, retitle headers,
+//     order siblings), self-checks and saves MainScene. Idempotent. Run SettingTabOrderBaker right after it.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenMascotAI.GUI;
 using OpenMascotAI.GUI.Widgets;
+using OpenMascotAI.GUI.Window;
 using OpenMascotAI.Settings;
 using TMPro;
 using UnityEditor;
@@ -30,13 +35,17 @@ namespace OpenMascotAI.EditorTools
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
         const string HeaderName = "CardHeader";
+        /// <summary>'설정 초기화' 카드의 [초기화] 버튼 경로(카드 기준 — 옛 ResetTabBaker가 구운 구조).</summary>
+        const string ResetButtonPath = "ResetRow/ResetButton";
 
         // 이름이 "Card"로 겹치던 카드의 아이디 ← 그 카드만 가진 자식 행(서명). 이미 이름이 붙어 있으면 그대로 쓴다.
+        // 소리·마이크(Voice)의 두 "Card"는 2026-10 탭 재구성에서 이름을 붙였다(이름 부르면 대답 CallCard·말 시작·끝 감지 파일 VadCard).
         static readonly (string page, string id, string signatureRow)[] CardSignatures =
         {
             ("Menu", "SizeCard", "L2dSize"), ("Menu", "BubbleInputCard", "BubbleText"), ("Menu", "ReactionCard", "IsMouseChaser"),
             ("Graphic", "PresetCard", "Preset"), ("Graphic", "FrameRateCard", "Vsync"), ("Graphic", "AntiAliasingCard", "Anti"),
             ("Graphic", "GraphicsEtcCard", "AnisotropicFiltering"),
+            ("Voice", "CallCard", "CallNow"), ("Voice", "VadCard", "VadDownLoad"),
             ("Monitoring", "StatusCard", "Status"), ("Monitoring", "ConnectionCard", "ServerApply"),
             ("Etc", "RealTalkCard", "RealtimePixel"), ("Etc", "EmotionAnalysisCard", "Emotion"),
         };
@@ -59,8 +68,15 @@ namespace OpenMascotAI.EditorTools
         {
             var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             var area = FindContentArea();
+            var canvas = FindTotalCanvas(area);
+            var widgets = WidgetSnapshot.Take();   // 카드를 옮기기 전 — 옮기다 위젯 참조를 잃었는지 SelfCheck가 본다
+
+            // 0-1) 탭 합치기(2026-10 탭 재구성, 스펙 SettingsLayoutSpec.CardMoves·RetiredPages) — 카드를 새 페이지로 옮기고(이미 옮겼으면 건너뜀) 빈 옛 페이지를
+            //      지운다. 옛 페이지의 나브 버튼은 SettingTabOrderBaker가 지운다(이 베이커 다음에 돌린다).
+            MoveCards(area);
+            RemoveRetiredPages(area);
+
             var pages = SettingsLayoutSpec.PageIds.ToDictionary(p => p, p => ContentOf(area, p));
-            var widgets = WidgetSnapshot.Take();
             foreach (var kv in pages) Debug.Log($"[SettingsLayoutBaker] 전 {kv.Key}: {Describe(kv.Value)}");
 
             // 0) 없앤 행 삭제 — 위젯 배열의 그 자리를 먼저 비우고(결번) 행(프리팹 인스턴스면 루트째)을 지운다. 재실행이면 행이 없어 건너뜀.
@@ -104,6 +120,25 @@ namespace OpenMascotAI.EditorTools
                 if (label.text.Trim() != kv.Value.To) { label.text = kv.Value.To; MarkDirty(label); }
             }
 
+            // 3-2) 씬 글자 바꾸기(스펙 SceneTexts — 이 단계는 '즉시 적용' 배지 → '바로 저장'). 옛 글자도 새 글자도 아니면 멈춘다(엉뚱한 글을 덮지 않게).
+            foreach (var (path, oldText, newText) in SettingsLayoutSpec.SceneTexts)
+            {
+                var tmp = TextAt(canvas, path, oldText, newText);
+                if (tmp.text.Trim() != newText) { tmp.text = newText; MarkDirty(tmp); }
+            }
+
+            // 3-3) 창 제목(스펙 WindowTitles — 로그 → 대화 기록, 캐릭터 매핑 → 표정·모션 설정): 제목 글자와 크롬의 Title 값
+            foreach (var (window, oldTitle, newTitle) in SettingsLayoutSpec.WindowTitles)
+            {
+                var tmp = TextAt(canvas, window + "/ChromeTitleBar/Title", oldTitle, newTitle);
+                if (tmp.text.Trim() != newTitle) { tmp.text = newTitle; MarkDirty(tmp); }
+                var chrome = canvas.Find(window)?.GetComponent<WindowChrome>() ?? throw new Exception(window + ": WindowChrome 없음");
+                if (chrome.Title != newTitle) { chrome.Title = newTitle; MarkDirty(chrome); }
+            }
+
+            // 3-4) '설정 초기화' 빨간 카드(스펙 §2-5) — 머리·[초기화] 글자를 위험색으로, 위 카드와 떨어지게 간격 줄(ResetGap)을 둔다(자리는 아래 7)이 정한다)
+            StyleResetCard(pages[SettingsLayoutSpec.ResetPage]);
+
             // 4) 비워진 카드 삭제 — 머리글만 남은 카드(옮긴 행의 출발지). 머리글 문구가 없어질 목록에 있어야 한다(엉뚱한 카드 삭제 방지).
             foreach (var content in pages.Values)
                 foreach (var card in Cards(content).ToArray())
@@ -136,13 +171,20 @@ namespace OpenMascotAI.EditorTools
                     }
                     card.SetSiblingIndex(i);
                 }
-                // 카드가 아닌 자식(비활성 *Title 잔재)은 카드 뒤로 — 레이아웃은 비활성을 무시하므로 보이는 변화는 없다
+                // 카드가 아닌 자식(비활성 *Title 잔재)은 카드 뒤로 — 레이아웃은 비활성을 무시하므로 보이는 변화는 없다. '설정 초기화' 앞 간격 줄은 따로(아래)
                 int tail = spec.Count;
-                foreach (var t in content.Cast<Transform>().Where(t => !IsCard(t)).ToArray())
+                foreach (var t in content.Cast<Transform>().Where(t => !IsCard(t) && t.name != SettingsLayoutSpec.ResetGapName).ToArray())
                     t.SetSiblingIndex(tail++);
+                var gap = content.Find(SettingsLayoutSpec.ResetGapName);
+                if (gap != null)
+                {
+                    // 간격 줄을 '설정 초기화' 카드 바로 앞에 — 앞에서 빼면 카드 자리가 하나 당겨진다
+                    int at = CardById(content, SettingsLayoutSpec.ResetCardId).GetSiblingIndex();
+                    gap.SetSiblingIndex(gap.GetSiblingIndex() < at ? at - 1 : at);
+                }
             }
 
-            SelfCheck(pages, widgets, retired);
+            SelfCheck(area, canvas, pages, widgets, retired);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
             AssetDatabase.SaveAssets();
@@ -159,6 +201,93 @@ namespace OpenMascotAI.EditorTools
                 .ToArray();
             if (hits.Length != 1) throw new Exception($"ContentArea 식별 실패({hits.Length}개)");
             return hits[0];
+        }
+
+        /// <summary>ContentArea가 든 캔버스(GUI/TotalCanvas — ContentArea → SettingPanel → TotalCanvas). 씬 글자 바꾸기 경로의 기준.</summary>
+        static Transform FindTotalCanvas(Transform area)
+        {
+            var canvas = area.parent != null ? area.parent.parent : null;
+            if (canvas == null || canvas.name != "TotalCanvas") throw new Exception("TotalCanvas 식별 실패 — ContentArea/SettingPanel 구조가 다르다");
+            return canvas;
+        }
+
+        /// <summary>
+        /// 탭 합치기 — SettingsLayoutSpec.CardMoves대로 카드를 새 페이지로 옮기고 이름을 붙인다. 새 자리에 이미 그 이름의 카드가 있으면 건너뛴다(재실행).
+        /// 옮기는 카드는 모두 씬 오브젝트(옛 페이지의 더한 오브젝트·평범한 오브젝트)라 프리팹 인스턴스 페이지(소리·마이크·일반)로 들어가면 '더한 오브젝트'가 된다.
+        /// </summary>
+        static void MoveCards(Transform area)
+        {
+            foreach (var (fromPage, cardName, toPage, newId) in SettingsLayoutSpec.CardMoves)
+            {
+                var to = ContentOf(area, toPage);
+                if (CardById(to, newId) != null) continue;
+                var from = area.Find(fromPage + "/Viewport/Content") ?? throw new Exception($"{fromPage}: 페이지 없음 — {cardName}을 옮길 수 없다");
+                var card = CardById(from, cardName) ?? throw new Exception($"{fromPage}: 카드 없음 — {cardName}. 실제: {Describe(from)}");
+                var root = PrefabUtility.GetOutermostPrefabInstanceRoot(card.gameObject);
+                if (root != null && root != card.gameObject) throw new Exception($"{fromPage}/{cardName}이 프리팹 인스턴스({root.name}) 안에 있어 옮길 수 없다");
+                card.SetParent(to, false);
+                card.name = newId;
+                MarkDirty(card);
+                Debug.Log($"[SettingsLayoutBaker] 카드 옮김: {fromPage}/{cardName} → {toPage}/{newId}");
+            }
+        }
+
+        /// <summary>카드를 다 옮긴 옛 페이지(SettingsLayoutSpec.RetiredPages)를 지운다 — 카드가 남아 있으면 예외(지우면 그 카드가 사라진다). 재실행이면 이미 없다.</summary>
+        static void RemoveRetiredPages(Transform area)
+        {
+            foreach (var name in SettingsLayoutSpec.RetiredPages)
+            {
+                var page = area.Find(name);
+                if (page == null) continue;
+                var content = page.Find("Viewport/Content");
+                var left = content != null ? Cards(content).Select(c => c.name).ToArray() : Array.Empty<string>();
+                if (left.Length > 0) throw new Exception($"없앨 페이지 {name}에 카드가 남아 있다: {string.Join(",", left)}");
+                if (PrefabUtility.IsPartOfPrefabInstance(page.gameObject)) throw new Exception($"없앨 페이지 {name}이 프리팹 인스턴스다 — 지우는 대신 확인 필요");
+                Debug.Log($"[SettingsLayoutBaker] 없앤 페이지 삭제: {name}");
+                Object.DestroyImmediate(page.gameObject);
+            }
+        }
+
+        /// <summary>path(GUI/TotalCanvas 기준)의 TMP(그 오브젝트 또는 첫 자식) — 지금 글이 from(옛) 또는 to(새, 재실행)가 아니면 예외(씬 드리프트).</summary>
+        static TMP_Text TextAt(Transform canvas, string path, string from, string to)
+        {
+            var t = canvas.Find(path) ?? throw new Exception("글자 바꿀 오브젝트 없음 — " + path);
+            var tmp = t.GetComponent<TMP_Text>() ?? t.GetComponentInChildren<TMP_Text>(true) ?? throw new Exception("TMP 없음 — " + path);
+            var now = tmp.text.Trim();
+            if (now != from && now != to) throw new Exception($"{path}: 글이 «{now}» — 옛 «{from}»도 새 «{to}»도 아니다(씬 드리프트)");
+            return tmp;
+        }
+
+        /// <summary>'설정 초기화' 카드 — 머리·[초기화] 글자를 위험색(UiTheme.Danger)으로, 카드 앞에 간격 줄(ResetGap, LayoutElement 높이 ResetGapHeight)을 둔다(멱등).</summary>
+        static void StyleResetCard(RectTransform content)
+        {
+            var card = CardById(content, SettingsLayoutSpec.ResetCardId) ?? throw new Exception($"{SettingsLayoutSpec.ResetPage}: 설정 초기화 카드 없음");
+            var danger = OpenMascotAI.Layout.UiTheme.Danger;
+            SetColor(card.Find(HeaderName).GetComponent<TMP_Text>() ?? throw new Exception("설정 초기화 카드 CardHeader TMP 없음"), danger);
+            var buttonLabel = card.Find(ResetButtonPath)?.GetComponentInChildren<TMP_Text>(true) ?? throw new Exception("설정 초기화 카드 [초기화] 글자 없음");
+            SetColor(buttonLabel, danger);
+            var gap = content.Find(SettingsLayoutSpec.ResetGapName);
+            if (gap == null)
+            {
+                gap = new GameObject(SettingsLayoutSpec.ResetGapName, typeof(RectTransform)).transform;
+                gap.SetParent(content, false);
+                Debug.Log("[SettingsLayoutBaker] 설정 초기화 카드 앞 간격 줄을 만들었다");
+            }
+            var le = gap.GetComponent<LayoutElement>() ?? gap.gameObject.AddComponent<LayoutElement>();
+            if (!Mathf.Approximately(le.minHeight, SettingsLayoutSpec.ResetGapHeight) || !Mathf.Approximately(le.preferredHeight, SettingsLayoutSpec.ResetGapHeight))
+            {
+                le.minHeight = SettingsLayoutSpec.ResetGapHeight;
+                le.preferredHeight = SettingsLayoutSpec.ResetGapHeight;
+                MarkDirty(le);
+            }
+        }
+
+        /// <summary>글자색을 바꾼다(같으면 그대로 — 멱등).</summary>
+        static void SetColor(TMP_Text t, Color c)
+        {
+            if (t.color == c) return;
+            t.color = c;
+            MarkDirty(t);
         }
 
         /// <summary>페이지의 카드 목록 컨테이너(Viewport/Content, VerticalLayoutGroup).</summary>
@@ -290,9 +419,9 @@ namespace OpenMascotAI.EditorTools
             }
         }
 
-        /// <summary>저장 전 검증 — 카드 순서·행 순서·머리글·없어진 머리글·없앤 행·드롭다운 옵션·위젯 배열 null·옮긴 위젯의 소속 카드. 어긋나면 예외.
-        /// retired = 이번 실행에 없앤 행 때문에 비운 위젯 자리 수(그만큼만 null이 늘어도 된다).</summary>
-        static void SelfCheck(Dictionary<string, RectTransform> pages, WidgetSnapshot before, (int toggles, int dropdowns) retired)
+        /// <summary>저장 전 검증 — 카드 순서·행 순서·머리글·없어진 머리글·없앤 행·드롭다운 옵션·위젯 배열 null·옮긴 위젯의 소속 카드, 탭 합치기(옛 페이지 없음·
+        /// 옮긴 카드)·씬 글자·창 제목·빨간 '설정 초기화' 카드. 어긋나면 예외. retired = 이번 실행에 없앤 행 때문에 비운 위젯 자리 수(그만큼만 null이 늘어도 된다).</summary>
+        static void SelfCheck(Transform area, Transform canvas, Dictionary<string, RectTransform> pages, WidgetSnapshot before, (int toggles, int dropdowns) retired)
         {
             void Must(bool ok, string what) { if (!ok) throw new Exception("SelfCheck 실패: " + what); }
 
@@ -343,6 +472,35 @@ namespace OpenMascotAI.EditorTools
             var reboot = CardById(pages["Monitoring"], "RebootCard");
             Must(reboot.GetComponentInChildren<Button>(true) != null, "재부팅 카드에 버튼이 없다");
             Must(CardById(pages["Monitoring"], "StatusCard").GetComponentInChildren<Button>(true) == null, "상태 카드에 버튼이 남아 있다");
+
+            // 탭 합치기(2026-10 탭 재구성) — 옛 페이지가 없고, 옮긴 카드가 새 자리에 있고, 마이크 드롭다운(dropdowns[9])이 소리·마이크 탭의 마이크 카드에 있다
+            foreach (var name in SettingsLayoutSpec.RetiredPages)
+                Must(area.Find(name) == null, $"없앤 페이지가 남아 있다 — {name}");
+            foreach (var (_, _, toPage, newId) in SettingsLayoutSpec.CardMoves)
+                Must(CardById(pages[toPage], newId) != null, $"{toPage}: 옮긴 카드 없음 — {newId}");
+            var mic = CardOfWidget(dm.Dropdowns[(int)UISettingEnums.DropDownEnum.MicDevice]);
+            Must(mic != null && mic.name == "MicCard" && mic.parent == pages["Voice"], "마이크 드롭다운이 소리·마이크 탭 MicCard에 없다");
+
+            // 씬 글자·창 제목
+            foreach (var (path, _, to) in SettingsLayoutSpec.SceneTexts)
+                Must(TextAt(canvas, path, to, to).text.Trim() == to, $"{path} 글 ≠ «{to}»");
+            foreach (var (window, _, to) in SettingsLayoutSpec.WindowTitles)
+            {
+                Must(TextAt(canvas, window + "/ChromeTitleBar/Title", to, to).text.Trim() == to, $"{window} 제목 ≠ «{to}»");
+                Must(canvas.Find(window).GetComponent<WindowChrome>().Title == to, $"{window} WindowChrome.Title ≠ «{to}»");
+            }
+
+            // 빨간 '설정 초기화' 카드 — 머리·[초기화] 글자 위험색, 바로 앞 간격 줄
+            var etc = pages[SettingsLayoutSpec.ResetPage];
+            var resetCard = CardById(etc, SettingsLayoutSpec.ResetCardId);
+            var danger = OpenMascotAI.Layout.UiTheme.Danger;
+            Must(resetCard.Find(HeaderName).GetComponent<TMP_Text>().color == danger, "설정 초기화 카드 머리가 위험색이 아니다");
+            Must(resetCard.Find(ResetButtonPath).GetComponentInChildren<TMP_Text>(true).color == danger, "설정 초기화 [초기화] 글자가 위험색이 아니다");
+            var gap = etc.Find(SettingsLayoutSpec.ResetGapName);
+            Must(gap != null && gap.GetSiblingIndex() == resetCard.GetSiblingIndex() - 1, "설정 초기화 카드 바로 앞에 간격 줄(ResetGap)이 없다");
+            Must(Mathf.Approximately(gap.GetComponent<LayoutElement>().preferredHeight, SettingsLayoutSpec.ResetGapHeight), "간격 줄 높이가 스펙과 다르다");
+            Debug.Log("[SettingsLayoutBaker] SelfCheck 통과 — 탭 합치기·씬 글자 " + SettingsLayoutSpec.SceneTexts.Count + "곳·창 제목 "
+                      + SettingsLayoutSpec.WindowTitles.Count + "곳·설정 초기화 카드");
         }
 
         /// <summary>위젯이 속한 카드(CardHeader를 가진 조상). 없으면 null.</summary>

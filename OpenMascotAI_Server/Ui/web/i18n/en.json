@@ -4661,11 +4661,6 @@
       "ctx": ""
     },
     {
-      "ko": "서버",
-      "en": "Server",
-      "ctx": "캐릭터 앱 화면"
-    },
-    {
       "ko": "서버 / 유틸리티",
       "en": "Server / utilities",
       "ctx": ""
@@ -4718,6 +4713,11 @@
     {
       "ko": "서버 업데이트",
       "en": "Server update",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 연결",
+      "en": "Server connection",
       "ctx": ""
     },
     {
@@ -5213,6 +5213,11 @@
     {
       "ko": "소리 변환 도구",
       "en": "Audio converter",
+      "ctx": ""
+    },
+    {
+      "ko": "소리·마이크",
+      "en": "Sound & mic",
       "ctx": ""
     },
     {
@@ -5926,11 +5931,6 @@
       "ctx": ""
     },
     {
-      "ko": "음성",
-      "en": "Voice",
-      "ctx": "캐릭터 앱 화면"
-    },
-    {
       "ko": "음성 인식",
       "en": "Speech recognition",
       "ctx": ""
@@ -6303,6 +6303,11 @@
     {
       "ko": "인터넷에 연결하지 못했습니다 — 연결을 확인하세요",
       "en": "Couldn't connect to the internet - check your connection",
+      "ctx": ""
+    },
+    {
+      "ko": "일반",
+      "en": "General",
       "ctx": ""
     },
     {

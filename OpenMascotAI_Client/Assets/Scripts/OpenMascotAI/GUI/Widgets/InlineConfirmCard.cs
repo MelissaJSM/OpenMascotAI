@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Widgets/InlineConfirmCard.cs
 // 설정창 탭 안의 인라인 확인 카드(안내 한 줄 + [취소][확인])를 런타임에 복제해 붙이는 헬퍼 — 베이크된 확인 카드
-// (초기화 탭 ConfirmCard, Editor/ResetTabBaker)를 원본으로 외관을 공유하고, 영속 onClick은 버린 뒤 런타임 리스너만 건다.
+// ('일반' 탭 '설정 초기화'의 ResetConfirmCard — Settings/SettingsLayoutSpec.ConfirmCardSourcePath, 옛 초기화 탭 ConfirmCard)를 원본으로
+// 외관을 공유하고, 영속 onClick은 버린 뒤 런타임 리스너만 건다.
 // 펼친 카드가 스크롤 창 밖이면 다 보일 때까지만 스크롤한다(Layout/ScrollRevealMath). UiRuntimeBootstrap.Tabs(서버 재부팅)가 쓴다.
 // EN: Runtime helper that clones the baked inline confirm card (Reset tab) into another settings page, relabels it,
 //     drops persistent onClick calls and wires runtime listeners; Show() also scrolls the card into view.

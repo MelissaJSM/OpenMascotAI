@@ -1,13 +1,16 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/SettingController.Tabs.cs — SettingController의 탭 전환 조각(partial)
-// OnTab*(고유 부수효과가 있는 5탭)·OnTabSimple(그 외)·OpenTab(단일 진입점)·OpenAtTab(창 열고 이동)·TabInteractable(버튼 잠금+TabSelected 발화).
+// OnTab*(고유 부수효과가 있는 5탭)·OnTabSimple(그 외)·OpenTab(단일 진입점)·OpenAtTab(창 열고 이동)·OpenAtTabRevealing(창 열고 이동한 뒤 카드까지
+// 스크롤 — 합친 탭 안의 옛 탭 자리)·TabInteractable(버튼 잠금+TabSelected 발화).
 // 호출처: NavRail 버튼(UiRuntimeBootstrap.Tabs)·트레이 메뉴(UiRuntimeBootstrap.Tray)·자비스 open_tab(JarvisHost.Tools).
 // EN: SettingController partial for tab switching — per-tab handlers with side effects (polling, voice list),
-//     OpenTab as the single entry point, OpenAtTab for tray/Jarvis, and TabInteractable which locks the active button.
+//     OpenTab as the single entry point, OpenAtTab/OpenAtTabRevealing for tray/Jarvis, and TabInteractable which locks the active button.
 // ──────────────────────────────────────────────────────────────────────────────
+using System.Collections;
 using OpenMascotAI.GUI;
 using OpenMascotAI.Settings;
 using OpenMascotAI.Diagnostics;
+using UnityEngine;
 
 namespace OpenMascotAI.GUI.SettingsUi
 {
@@ -79,7 +82,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         /// <summary>
-        /// 항목별 탭 전환 (6차) — 잠금/비밀번호/가이드/About/초기화.
+        /// 항목별 탭 전환 (6차) — 자비스/잠금/업데이트/도움말/정보/개발자 도구.
         /// 이 탭들은 폴링·다운로드 같은 탭 고유 부수효과가 없어 OnTab* 5종을 따로 두는 대신
         /// 인덱스 하나로 처리한다(구조는 OnTabEtc와 동일: 서버 상태 폴링 중단 후 전환).
         /// </summary>
@@ -133,6 +136,28 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             if (!SettingsOpen) OnSettings();
             OpenTab(tabIndex);
+        }
+
+        /// <summary>
+        /// OpenAtTab 뒤 그 탭 페이지의 카드(cardId — 페이지 Viewport/Content의 직계 자식 이름)가 보이게 스크롤한다 — 2026-10 탭 재구성으로 옛 탭이
+        /// 합친 탭의 카드가 된 자리(잠금 탭 '비밀번호 바꾸기', 일반 탭 맨 아래 '설정 초기화', 스펙 2026-10-16 character-app-ui §2-4). cardId가 비면
+        /// OpenAtTab과 같다. 스크롤은 페이지 전환·레이아웃이 반영된 두 프레임 뒤(그 사이 다른 탭으로 갔으면 하지 않는다).
+        /// </summary>
+        public void OpenAtTabRevealing(int tabIndex, string cardId)
+        {
+            OpenAtTab(tabIndex);
+            if (!string.IsNullOrEmpty(cardId) && isActiveAndEnabled) StartCoroutine(RevealCardSoon(tabIndex, cardId));
+        }
+
+        /// <summary>두 프레임 뒤 그 탭이 그대로면 카드를 스크롤해 보인다(Widgets.InlineConfirmCard.Reveal — 최소한만 움직인다).</summary>
+        IEnumerator RevealCardSoon(int tabIndex, string cardId)
+        {
+            yield return null;
+            yield return null;
+            if (CurrentTab != tabIndex || _panelManager == null || _panelManager.Tabs == null || tabIndex >= _panelManager.Tabs.Count) yield break;
+            var page = _panelManager.Tabs[tabIndex];
+            var card = page != null ? page.transform.Find("Viewport/Content/" + cardId) as RectTransform : null;
+            if (card != null) OpenMascotAI.GUI.Widgets.InlineConfirmCard.Reveal(card);
         }
 
         /// <summary>선택된 탭 버튼만 비활성(눌린 표시)으로 두고 TabSelected를 발화한다 — 모든 탭 전환과 OnSettings 초기화가 지나는 공통 경유점.

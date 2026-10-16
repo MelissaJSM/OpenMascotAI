@@ -6,8 +6,8 @@
 // 그 줄을 만드는 코드가 Id를 GUI/SettingsUi/SettingsViewFilter.TagCodeRow에 넘긴다(Ids). 페이지 통째로 나누는 탭은 PageLevelOf.
 // AppSettings의 공개 칸(Obsolete 제외)은 모두 어느 줄의 설정 경로에 있어야 한다 — EditMode SettingLevelsTests가 리플렉션으로 대조한다(새 설정에 분류를
 // 빼먹으면 실패). 순서·구조는 SettingsLayoutSpec, 단계는 이 표다 — 단계만 바꿀 때는 베이커를 돌리지 않는다(런타임 SettingsViewFilter가 읽는다).
-// 대상 이름은 지금 씬(14탭) 기준이다 — 탭을 합치는 단계(C2)가 페이지·카드를 옮길 때 이 표도 함께 고친다. 알림 이름(Notice*)은 숨긴 값 알림
-// (같은 스펙 §4-6)이 쓰는 쉬운 말이라 번역 키다(// loc-key).
+// 대상 이름은 2026-10 탭 재구성(C2 — 11탭) 뒤의 씬 기준이다 — 카드를 옮기면(Settings/SettingsLayoutSpec.CardMoves) 이 표도 함께 고친다. 알림 이름
+// (Notice*)은 숨긴 값 알림(같은 스펙 §4-6, Settings/HiddenValues)이 쓰는 쉬운 말이라 번역 키다(// loc-key).
 // EN: Single source of truth for the display level of every settings row (Id, level, page, scene target, settings paths, notice
 //     name). Scene rows are addressed as "Card/Row" (whole card "Card", one child "Card/Row/Child"); code-built rows pass an Id.
 //     Every public AppSettings field must appear in some row's paths (reflection test). Read at runtime by SettingsViewFilter.
@@ -131,7 +131,8 @@ namespace OpenMascotAI.Settings
             public const string VoiceVerdict = "voice.speakerVerdict";
         }
 
-        // 페이지 통째 단계 — 줄 단위로 나누지 않는 탭(개발자 도구 = 고급 전용, 도움말·정보 = 설정 줄 없음). 탭 버튼 숨기기는 다음 단계(C2).
+        // 페이지 통째 단계 — 줄 단위로 나누지 않는 탭(개발자 도구 = 고급 전용, 도움말·정보 = 설정 줄 없음). 고급 전용 탭은 '고급 설정 보기'가 꺼져 있으면
+        // 탭 버튼과 그 앞 구분선을 런타임이 숨긴다(GUI/SettingsUi/SettingsViewFilter).
         static readonly Dictionary<string, SettingLevel> PageLevels = new Dictionary<string, SettingLevel>
         {
             ["Debug"] = SettingLevel.Advanced,
@@ -199,16 +200,14 @@ namespace OpenMascotAI.Settings
             AdvCodeRow(Ids.JarvisFileIndex, "Jarvis", NoticeFileIndex, "jarvis.fileIndexOn", "jarvis.fileIndexAllDrives", "jarvis.fileIndexWatch"),
             AdvCodeRow(Ids.JarvisStyle, "Jarvis", NoticeStyle, "jarvis.useLora"),
 
-            // ── 음성(Voice) — 첫 두 카드는 이름이 같은 "Card"라 행으로 가리킨다 ──
-            Row("Voice", "Card/VadDownLoad", SettingLevel.Basic),                               // 말 시작·끝 감지 파일(없을 때만 — 상황)
-            Row("Voice", "Card/CallNow", SettingLevel.Basic, "voice.callNow"),
-            Row("Voice", "Card/CallNameHint", SettingLevel.Basic),                              // 런타임 안내 줄(CallNameHintLine)
+            // ── 소리·마이크(Voice — 음성 + 사운드, 스펙 §2-2): 스피커 → 마이크 → 이름 부르면 대답 → 내 목소리만 듣기 → 말 시작·끝 감지 파일 ──
+            Row("Voice", "OutputCard", SettingLevel.Basic, "sound.outputDeviceId", "sound.volume"),   // 줄은 코드가 만든다(SoundTabController)
+            Row("Voice", "MicCard/Mic", SettingLevel.Basic, "voice.micDevice"),
+            Row("Voice", "CallCard/CallNow", SettingLevel.Basic, "voice.callNow"),
+            Row("Voice", "CallCard/CallNameHint", SettingLevel.Basic),                          // 런타임 안내 줄(CallNameHintLine)
             Row("Voice", "SpeakerCard", SettingLevel.Basic, "voice.speakerThreshold"),          // 줄은 코드가 만든다(VoiceTabController)
             CodeRow(Ids.VoiceVerdict, "Voice", SettingLevel.Advanced),                          // 최근 판정(숫자)
-
-            // ── 사운드(Sound) ──
-            Row("Sound", "OutputCard", SettingLevel.Basic, "sound.outputDeviceId", "sound.volume"),   // 줄은 코드가 만든다(SoundTabController)
-            Row("Sound", "MicCard/Mic", SettingLevel.Basic, "voice.micDevice"),
+            Row("Voice", "VadCard/VadDownLoad", SettingLevel.Basic),                            // 말 시작·끝 감지 파일(없을 때만 — 상황)
 
             // ── 서버(Monitoring) ──
             Row("Monitoring", "ConnectionCard/IP", SettingLevel.Basic, "server.ip"),
@@ -247,24 +246,24 @@ namespace OpenMascotAI.Settings
             AdvRow("Etc", "EmotionAnalysisCard/Emotion", NoticeEmotion, "misc.emotion"),
             Row("Etc", "HotkeyCard", SettingLevel.Basic, "hotkeys.screenCapture", "hotkeys.regionCapture", "hotkeys.micToggle",   // 단축키(결정 3 — 기본),
                 "hotkeys.stopSpeaking", "hotkeys.openInput"),                                                                     // 줄은 코드(HotkeyRowsController)
+            Row("Etc", SettingsLayoutSpec.ResetCardId + "/ResetRow", SettingLevel.Basic),                // 맨 아래 빨간 '설정 초기화'(옛 초기화 탭)
+            Row("Etc", SettingsLayoutSpec.ResetConfirmCardId, SettingLevel.Basic),
 
-            // ── 잠금·비밀번호·업데이트·초기화 ──
+            // ── 잠금(Lock — 잠금 + 비밀번호, 스펙 §2-2)·업데이트 ──
             Row("Lock", "Card/LockOnRow", SettingLevel.Basic),
             Row("Lock", "Card/BootingLockSwitch", SettingLevel.Basic, "locking.bootingLocked"),
             Row("Lock", "ConfirmCard", SettingLevel.Basic),
-            Row("Password", "Card/NowPasswordPanel", SettingLevel.Basic),
-            Row("Password", "Card/NewPasswordPanel", SettingLevel.Basic),
-            Row("Password", "Card/RePasswordPanel", SettingLevel.Basic),
-            Row("Password", "Card/PasswordAnnounce", SettingLevel.Basic),
-            Row("Password", "Card/PasswordApplyRow", SettingLevel.Basic),
+            Row("Lock", SettingsLayoutSpec.PasswordCardId + "/NowPasswordPanel", SettingLevel.Basic),     // 옛 비밀번호 탭의 카드
+            Row("Lock", SettingsLayoutSpec.PasswordCardId + "/NewPasswordPanel", SettingLevel.Basic),
+            Row("Lock", SettingsLayoutSpec.PasswordCardId + "/RePasswordPanel", SettingLevel.Basic),
+            Row("Lock", SettingsLayoutSpec.PasswordCardId + "/PasswordAnnounce", SettingLevel.Basic),
+            Row("Lock", SettingsLayoutSpec.PasswordCardId + "/PasswordApplyRow", SettingLevel.Basic),
             Row("Update", "Card/CurrentVersionRow", SettingLevel.Basic),
             Row("Update", "Card/LatestVersionRow", SettingLevel.Basic),
             Row("Update", "Card/CheckRow", SettingLevel.Basic),
             Row("Update", "Card/ReleaseNotesRow", SettingLevel.Basic),
             Row("Update", "Card/IsUpdateCheckOnStartup", SettingLevel.Basic, "update.checkOnStartup"),
             Row("Update", "Card/UpdateNowRow", SettingLevel.Basic),
-            Row("Reset", "Card/ResetRow", SettingLevel.Basic),
-            Row("Reset", "ConfirmCard", SettingLevel.Basic),
 
             // ── 설정 창에 줄이 없는 칸(스펙 §4-2) — 상태 기록·창 밖 토글·서버가 주는 값 ──
             NoRow("internal.version", "version"),

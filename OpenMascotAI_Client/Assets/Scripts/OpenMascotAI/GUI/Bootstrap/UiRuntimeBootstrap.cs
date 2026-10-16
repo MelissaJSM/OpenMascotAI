@@ -35,12 +35,12 @@ namespace OpenMascotAI.GUI.Bootstrap
     /// 졸업하여 삭제됨 — 5차 리뷰 시점 커밋 기록 참고.)
     /// 예외 1건: 감정 카드(ThinkBalloonView)는 UiSprites의 절차 생성 스프라이트를 쓰므로 씬에 구울 수 없다 —
     /// 여기서 붙이고 EnsureBuilt가 ThinkCharacterImage 재부모화 + 자식 생성을 한다(스펙 2026-09-16).
-    /// 예외 2건(2026-09-29 점검 R6·R8): 서버 탭 '서버 재부팅' 확인 카드(초기화 탭 확인 카드 복제)와 잠금 화면의
+    /// 예외 2건(2026-09-29 점검 R6·R8): 서버 탭 '서버 재부팅' 확인 카드(일반 탭 '설정 초기화' 확인 카드 복제)와 잠금 화면의
     /// [비밀번호를 잊었나요?]·초기화 확인 보기(잠금 카드 요소 복제), 잠금 확인 카드의 기본 비밀번호 안내 줄은 런타임에 만든다 —
     /// 베이크된 요소를 복제해 외관을 공유하므로 새 베이커 없이 붙였다(WireServerRebootButton·LockController.InstallRecovery).
     ///
     /// 경로는 전부 씬 YAML 실측 확인분이다 (5차 T8):
-    /// - SettingPanel/NavRail/NavButtons (자식 14 = TabsEnum — 순서는 SettingTabOrderBaker.Order)
+    /// - SettingPanel/NavRail/NavButtons (탭 버튼 11 = TabsEnum + 묶음 구분선 — 순서는 SettingTabOrderBaker.Order, 2026-10 탭 재구성)
     /// - LogPanel/ToolBar/AllDeleteButton, LogPanel/ChatScroll/Viewport/Content
     /// - {SettingPanel,LogPanel}/ResizeGrip (Target/Window/MinSize 직렬화 완료)
     /// - TotalCanvas/Dimmers (직계) + 팝업 6종, 각 팝업의 ✕는 &lt;팝업&gt;/Alert/DialogClose
@@ -71,7 +71,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             InstallResizeGrips(ctx);
             InstallWindowScale(ctx);   // 창 배율(C15) — 창 셋과 컨텍스트 메뉴, 설정 확인 때 다시 적용
 
-            // ── 8) NavRail 탭 14개(= TabsEnum) ───────────────────────────────────────────────
+            // ── 8) NavRail 탭 11개(= TabsEnum) ───────────────────────────────────────────────
             WireNavRail(ctx.SettingRt, ctx.SettingCtrl);
 
             // ── 9) 로그창 배선 (툴바 + 채팅 뷰) ─────────────────────────────────
@@ -85,11 +85,11 @@ namespace OpenMascotAI.GUI.Bootstrap
             // ── 11-1) 가이드 탭 본문 (6차) — 정적 섹션을 런타임에 그린다 ────────
             BuildGuideTab(ctx.SettingRt);
 
-            // ── 11-2) 초기화 탭 버튼 (6차) — 기존 확인 팝업을 띄운다 ───────────
+            // ── 11-2) '설정 초기화' 카드 버튼(일반 탭 맨 아래 — 옛 초기화 탭) — 같은 탭 안의 확인 카드를 연다 ──
             WireResetTab(ctx.SettingRt, gm.ProgramRebooter != null
                 ? gm.ProgramRebooter : Object.FindFirstObjectByType<ProgramRebooter>());
 
-            // ── 11-3) 잠금·비밀번호 탭 배선 (6차 F10) ──────────────────────────
+            // ── 11-3) 잠금 탭 배선 — 잠금 카드·비밀번호 바꾸기 카드(옛 비밀번호 탭) (6차 F10) ──
             WireLockTab(ctx.SettingRt, ctx.LockCtrl);
             WirePasswordTab(ctx.SettingRt, ctx.LockCtrl);
 

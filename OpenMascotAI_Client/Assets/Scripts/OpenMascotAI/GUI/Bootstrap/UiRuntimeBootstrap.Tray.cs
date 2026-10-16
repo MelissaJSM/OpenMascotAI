@@ -212,11 +212,13 @@ namespace OpenMascotAI.GUI.Bootstrap
                 // 6차: 팝업 내용이 항목별 탭으로 옮겨가 팝업은 더 이상 진입점이 아니다.
                 // 트레이는 '설정창을 열고 해당 탭 선택'으로 동작한다 — 도착지만 바뀌고
                 // 메뉴 구성은 그대로라 익숙함이 유지된다.
+                // 2026-10 탭 재구성(스펙 2026-10-16 character-app-ui §2-4): 비밀번호는 잠금 탭의 '비밀번호 바꾸기' 카드, 설정 초기화는 일반 탭 맨 아래
+                // 빨간 카드 — 탭을 연 뒤 그 카드가 보이게 스크롤한다. 메뉴 항목 이름·묶음(잠금·비밀번호 한 항목 등)은 트레이 단계(C7)가 바꾼다.
                 OpenLock = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Lock),
                 OpenGuide = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Guide),
                 OpenAbout = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.About),
-                OpenPassword = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Password),
-                ResetSettings = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Reset),
+                OpenPassword = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Lock, OpenMascotAI.Settings.SettingsLayoutSpec.PasswordCardId),
+                ResetSettings = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Etc, OpenMascotAI.Settings.SettingsLayoutSpec.ResetCardId),
                 OpenUpdate = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Update),
                 Restart = () =>
                 {

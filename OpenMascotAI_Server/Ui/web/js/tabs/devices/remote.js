@@ -45,7 +45,7 @@ import { isBusy, setBusy } from "../../busy.js";
 import { confirmDialog } from "../../dialog.js";
 import * as dirty from "../../dirty.js";
 import { copyText } from "../../clipboard.js";
-import { CLIENT_SCREENS, wordScreens } from "../../client_screens.js";
+import { CLIENT_SCREENS } from "../../client_screens.js";
 import { settingAttrs } from "../../levels.js";
 import { revealField } from "../../num_field.js";
 import { language, t, tErr } from "../../i18n.js";
@@ -135,7 +135,6 @@ function isLoopbackIPv6(v) {
 
 /** 카드 HTML — 고정 문구뿐(주소 목록·코드 상태는 applyConfig·renderAddresses·renderToken이 값으로 넣는다). 두 주소 칸은 hostsCardHtml. */
 export function cardHtml() {
-  const screens = wordScreens(t);
   return `
     <div class="card" id="mon-remote">
       <div class="row card-head"><h3>${t("다른 기기에서 접속")}</h3><span class="spacer"></span>
@@ -148,7 +147,7 @@ export function cardHtml() {
       <div class="card-sub" id="dev-address-box">
         <h4>${t("캐릭터 앱에 넣을 주소")}</h4>
         <div id="dev-addresses" class="dev-addresses"></div>
-        <div id="dev-address-note" class="card-note">${t("캐릭터 앱 설정 창 '{0}' 탭의 '{1}' 칸에 넣으세요", screens.serverTab, t(CLIENT_SCREENS.serverIp))}<span id="dev-address-port"></span></div>
+        <div id="dev-address-note" class="card-note">${t("캐릭터 앱 설정 창 '{0}' 탭의 '{1}' 칸에 넣으세요", t(CLIENT_SCREENS.serverTab), t(CLIENT_SCREENS.serverIp))}<span id="dev-address-port"></span></div>
         <div id="dev-vpn-hint" class="card-note" hidden>${t("VPN을 쓰고 있다면 VPN이 아닌 Wi-Fi나 이더넷 쪽 주소를 넣으세요")}</div>
         <div id="dev-address-fixed" class="card-note" hidden></div>
         <div id="dev-address-off" class="card-note card-warn" hidden></div>
@@ -167,7 +166,7 @@ export function cardHtml() {
           <button type="button" id="mon-token-copy" class="accent" aria-describedby="mon-token-reveal-note">${t("복사")}</button>
           <button type="button" id="mon-token-close">${t("닫기")}</button>
         </div>
-        <div id="mon-token-reveal-note" class="muted">${t("이 코드는 지금만 볼 수 있습니다 — 복사해서 다른 기기의 캐릭터 앱 설정 창 '{0}' 탭에 넣으세요. 닫으면 끝 네 글자만 남습니다.", screens.serverTab)}</div>
+        <div id="mon-token-reveal-note" class="muted">${t("이 코드는 지금만 볼 수 있습니다 — 복사해서 다른 기기의 캐릭터 앱 설정 창 '{0}' 탭에 넣으세요. 닫으면 끝 네 글자만 남습니다.", t(CLIENT_SCREENS.serverTab))}</div>
       </div>
       <div class="card-note">${t("접속 코드를 켜면 다른 기기는 코드를 알아야 접속할 수 있습니다. 이 컴퓨터의 캐릭터 앱은 코드 없이 접속합니다. 켜고 끄는 데 다시 시작은 필요 없고, 이미 연결된 기기는 다시 접속할 때부터 코드를 확인합니다.")}</div>
     </div>`;
