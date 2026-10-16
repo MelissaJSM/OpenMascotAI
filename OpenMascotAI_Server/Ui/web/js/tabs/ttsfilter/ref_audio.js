@@ -15,6 +15,7 @@ import { notify } from "../../notice.js";
 import { appendLog } from "../logs.js";
 import * as preview from "./preview.js";
 import { langOptionsHtml, setSelect } from "./util.js";
+import { refPart } from "../../voice_file_notes.js";
 import { t, tErr, tMeta } from "../../i18n.js";
 
 // 참조 음성 대사 언어 — 기본은 서버(/api/tts/ref-audio/defaults의 langs)로 덮인다
@@ -207,12 +208,10 @@ export function applyRefOverrides(overrides) {
   }
 }
 
-// 서버 config_service._ref_msg 템플릿 — args[0]=감정 이름(중첩), args[1]=사유(중첩 {tpl, args}), args[2]=감정 키(글에는 없다 — 줄을 찾는 열쇠)
-const REF_MSG_TPL = "'{0}' 목소리 파일: {1}"; // loc-ignore — 서버 템플릿과 비교하는 계약 문자열
-
-// 저장 응답의 경고/거부 사유를 감정 키로 찾아 행 옆에 표시한다. items 원소는 서버 템플릿 {tpl, args}(사유를 번역해 표시) — 템플릿이 아닌 글
-// (네트워크 오류 등)은 행과 무관해 건너뛴다(사이드바 알림이 이미 보인다).
-/** 저장 응답의 경고·거부 사유를 감정별 행 옆에 표시한다(서버 템플릿 {tpl, args}만 — 감정 키는 args[2]). */
+// 저장 응답(과 프로필 불러오기 — 새로 읽은 뒤 ttsfilter.js가 넘긴다)의 경고/거부 사유를 감정 키로 찾아 행 옆에 표시한다. items 원소는 서버 템플릿
+// {tpl, args}(사유를 번역해 표시 — 틀은 공용 voice_file_notes.js REF_MSG_TPL) — 템플릿이 아닌 글(네트워크 오류 등)은 행과 무관해 건너뛴다
+// (사이드바 알림이 이미 보인다). 프로필 불러오기가 감싼 꼴("{0} (이 감정은 기본 목소리로 둡니다)")은 감싼 말까지 단다.
+/** 저장 응답·프로필 불러오기의 경고·거부 사유를 감정별 행 옆에 표시한다(서버 템플릿 {tpl, args}만 — 감정 키는 그 틀의 args[2]). */
 export function showRefWarnings(items) {
   for (const key of refKeys) {
     const el = document.getElementById(`tf-ref-warn-${key}`);
@@ -227,9 +226,11 @@ export function showRefWarnings(items) {
     shown = true;
   };
   for (const w of items || []) {
-    if (!w || typeof w !== "object" || w.tpl !== REF_MSG_TPL || !Array.isArray(w.args)) continue;   // 행과 무관한 조각(형식 오류·글 등)
-    const reason = w.args[1];
-    add(String(w.args[2]), reason && typeof reason === "object" ? tMeta(reason) : t(String(reason ?? "")));
+    const part = refPart(w);
+    if (!part) continue;   // 행과 무관한 조각(형식 오류·글 등)
+    const reason = part.args[1];
+    const text = reason && typeof reason === "object" ? tMeta(reason) : t(String(reason ?? ""));
+    add(String(part.args[2]), part === w ? text : t(w.tpl, text));   // 줄 앞의 감정 이름은 줄이 이미 말한다
   }
   // 경고가 붙은 줄은 접힌 '캐릭터 목소리 바꾸기' 안에 있다 — 펼쳐 보인다
   const fold = document.getElementById("tf-ref-fold");

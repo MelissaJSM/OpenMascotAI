@@ -3551,6 +3551,11 @@
       "ctx": ""
     },
     {
+      "ko": "목소리 파일 {0}개를 확인하세요(목소리·듣기 탭에 표시했습니다)",
+      "en": "Check {0} voice file(s) (marked on the Voice & listening tab)",
+      "ctx": ""
+    },
+    {
       "ko": "목소리 파일을 변환하고 말 속도를 맞춥니다",
       "en": "Converts voice audio and adjusts the speaking speed",
       "ctx": ""
@@ -5033,6 +5038,11 @@
     {
       "ko": "설정을 저장하지 못했습니다: {0}",
       "en": "Couldn't save the settings: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 저장했습니다",
+      "en": "Settings saved",
       "ctx": ""
     },
     {

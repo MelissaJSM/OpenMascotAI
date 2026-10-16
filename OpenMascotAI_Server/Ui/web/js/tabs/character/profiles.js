@@ -40,6 +40,7 @@ import { notify } from "../../notice.js";
 import { reloadLossLines, reloadPage } from "../../reload.js";
 import { restartCostText } from "../../restart_cost.js";
 import { rememberFocus, restoreFocus } from "../../row_focus.js";
+import { refPart, refWarningPointer } from "../../voice_file_notes.js";
 import * as unsaved from "../../unsaved.js";
 import { on } from "../../ws.js";
 import { appendLog } from "../logs.js";
@@ -384,7 +385,11 @@ async function loadProfile(name) {
     log(t("프로필 불러오기 실패: {0}", reasonOf(err)), "log-error");
     return;
   }
-  const notes = warningTexts(out);
+  // 목소리 파일 경고는 새로 읽은 뒤 목소리·듣기 탭이 그 줄에 단다(refWarnings — reload.js로 넘긴다) — 알림에는 몇 개인지와 그곳만(계획 8 —
+  // 예전에는 경고 글을 " / "로 모두 이어 한 알림에 대시가 여럿 쌓였다). 그 밖의 경고(캐릭터 말투(LoRA) 파일 없음·데이터 파일 저장 실패)는 글로
+  const metas = out.warnings_i18n || [];
+  const refWarnings = metas.filter((m) => refPart(m));
+  const notes = warningTexts(out).filter((_, i) => !refPart(metas[i]));
   if (out.db_saved === false) notes.push(t("설정을 데이터 파일에 저장하지 못했습니다 — 관리 패널을 다시 켜면 이전 설정으로 돌아갈 수 있습니다"));
   let tail = "";
   if (out.restart_required && out.running) {
@@ -412,10 +417,11 @@ async function loadProfile(name) {
   }
   const parts = [t("'{0}' 프로필을 불러왔습니다", name)];
   if (tail) parts.push(tail);
+  if (refWarnings.length) parts.push(refWarningPointer(refWarnings.length));
   if (notes.length) parts.push(t("경고: {0}", notes.join(" / ")));
   // 폼을 저장된(불러온) 설정으로 다시 채운다 — 옛 폼 그대로 [설정 적용]을 누르면 불러오기 전 값이 되살아난다(reload.js)
-  reloadPage({ tab: "character", focus: "ch-profiles-title", notice: parts.join(" · "),
-               noticeCss: notes.length ? "log-warning" : "log-success" });
+  reloadPage({ tab: "character", focus: "ch-profiles-title", notice: parts.join(" · "), refWarnings,
+               noticeCss: notes.length || refWarnings.length ? "log-warning" : "log-success" });
 }
 
 /** 프로필을 지운다 — 창으로 물은 뒤 DELETE /api/character-profiles?name=. 지금 설정은 그대로다. */

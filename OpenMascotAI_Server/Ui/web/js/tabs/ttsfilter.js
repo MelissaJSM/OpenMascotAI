@@ -34,6 +34,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { on } from "../ws.js";
 import { settingAttrs } from "../levels.js";
+import { reloadState } from "../reload.js";
 import * as auxGpu from "./ttsfilter/aux_gpu.js";
 import * as preview from "./ttsfilter/preview.js";
 import * as refAudio from "./ttsfilter/ref_audio.js";
@@ -108,7 +109,12 @@ export function init(state) {
   refAudio.renderRefRows();
   document.getElementById("tf-ref-reset-all").addEventListener("click", refAudio.resetAllRefRows);
   document.getElementById("tf-preview-play").addEventListener("click", refAudio.previewFirst);   // 기본 화면 [미리 듣기]
-  refAudio.loadRefDefaults();          // 비동기 — 도착하면 '기본' 행을 채운다
+  // 비동기 — 도착하면 '기본' 행을 채운다(줄을 다시 그린다). 프로필을 불러와 새로 읽은 페이지면 그다음에 불러오기의 목소리 파일 경고를 그 줄에
+  // 단다 — 알림은 "목소리 파일 N개를 확인하세요"로 짧게 가리켰다(tabs/character/profiles.js, 계획 8)
+  const back = reloadState();
+  refAudio.loadRefDefaults().then(() => {
+    if (back && Array.isArray(back.refWarnings) && back.refWarnings.length) refAudio.showRefWarnings(back.refWarnings);
+  });
   preview.init();                      // 미리 듣기 재생기·말 속도 슬라이더↔숫자 칸
 
   auxGpu.renderAuxSlots(auxGpu.AUX_TTS);

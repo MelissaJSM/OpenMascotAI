@@ -6098,7 +6098,9 @@ def test_provider_mode_is_saved_by_apply_after_a_dialog():
     assert 'document.getElementById(modelList.length ? "api-model-pick" : "api-test")' in reveal and "target.focus();" in reveal
     apply = _fn_body(main, "async function applyConfig(")
     texts = [s for s in _t_literals(apply) if s.startswith("설정")]
-    assert texts and all(s.startswith(("설정을 저장했습니다 — ", "설정을 저장하지 못했습니다")) for s in texts), texts
+    # 머리만("설정을 저장했습니다")은 첫 경고를 붙일 때 — 경고 글의 대시와 겹치지 않게 저장 줄의 꼬리를 뺀다(계획 8)
+    assert texts and all(s == "설정을 저장했습니다" or s.startswith(("설정을 저장했습니다 — ", "설정을 저장하지 못했습니다"))
+                         for s in texts), texts
     assert not [s for s in _t_literals(main) if "API 모드" in s or "로딩" in s or s.startswith("설정 저장됨")]
     pm = _read("tabs/llm/provider_mode.js")
     assert "동작은 그대로다" not in pm and "저장은\n// [설정 적용]이 한다" in pm
@@ -6169,18 +6171,19 @@ def test_voice_preview_failure_details_and_row_warnings():
     assert play.index('fillMore("tf-preview-more", []);') < play.index("await fetchFile(")
     # 원문은 '▸ 자세히'와 System 로그 줄 끝에만 — 상태 줄은 다음 미리 듣기가 덮으므로 원인을 로그에서 찾을 수 있게(계획 7 검토 수정), 알림은 쉬운 한 줄
     order = ['const tech = tMsg({ tech: err.tech, tech_i18n: err.techI18n }, "tech");', "setStatus(tErr(err), css);",
-             'fillMore("tf-preview-more", [tech]);', 'report(t("미리 듣기: {0}", tErr(err)), css, tech);']
+             'fillMore("tf-preview-more", [tech]);', 'logLine(t("미리 듣기: {0}", tErr(err)), css, tech);']
     assert [play.index(x) for x in order] == sorted(play.index(x) for x in order)
-    report = _fn_body(pv, "function report(")
-    assert report.startswith('function report(message, css = "log-info", tech = "") {')
-    assert 'appendLog({ channel: "system", css, message: tech ? `${message} (${tech})` : message });' in report
-    assert "notify(message, css);" in report, "알림은 원문 없이"
+    log_line = _fn_body(pv, "function logLine(")
+    assert log_line.startswith('function logLine(message, css = "log-info", tech = "") {')
+    assert 'appendLog({ channel: "system", css, message: tech ? `${message} (${tech})` : message });' in log_line
+    # 결과는 카드의 상태 줄 한 곳 — 사이드바 알림까지 내면 화면 낭독기가 두 번 읽는다(관리 패널 5a 최종 검토 — 계획 8)
+    assert "notify(" not in pv and "notice.js" not in pv
     assert "tabs/ttsfilter/preview.js(미리 듣기 실패" in _read("details.js"), "details.js 머리의 부르는 곳"
     dl = _fn_body(_read("download.js"), "export async function fetchFile(")
     assert 'err.tech = body && typeof body.tech === "string" ? body.tech : "";' in dl and "err.techI18n = " in dl
     ra = _read("tabs/ttsfilter/ref_audio.js")
     warn = _fn_body(ra, "export function showRefWarnings(")
-    assert "add(String(w.args[2])," in warn and "re.exec(" not in warn and "참조 음성" not in warn
+    assert "add(String(part.args[2]), part === w ? text : t(w.tpl, text));" in warn and "re.exec(" not in warn and "참조 음성" not in warn
 
 
 def test_unsaved_input_marks_its_tab_and_asks_before_leaving():
@@ -6608,3 +6611,38 @@ def test_boot_reconnect_and_reload_never_leave_the_user_lost():
     assert "for (const p of early.splice(0)) appendLog(p);" in _fn_body(logs, "export function init(")
     install = _fn_body(_read("view.js"), "export function install(")
     assert install.index("if (installed) return;") < install.index("installed = true;") < install.index("addEventListener")
+
+
+def test_voice_file_warnings_point_at_the_marked_rows():
+    """계획 8 — 한 알림에 긴 경고를 이어 붙이지 않는다(관리 패널 7단계 후속: 목소리 파일 경고·프로필 불러오기 경고의 대시·구분자 쌓임).
+    [설정 적용]의 목소리 파일 경고와 프로필 불러오기의 목소리 파일 경고는 "목소리 파일 N개를 확인하세요(목소리·듣기 탭에 표시했습니다)"로 짧게
+    알리고, 목소리·듣기 탭이 그 줄에 단다 — 프로필 불러오기는 페이지를 새로 읽으므로 경고를 넘겨(reload.js refWarnings) 기본 목소리 정보를 받은
+    뒤(줄을 다시 그린 뒤) 단다. 그 밖의 [설정 적용] 경고는 저장 줄의 머리와 첫 경고만(한 줄에 대시 하나). 감정 키·틀은 공용 voice_file_notes.js."""
+    notes = _read("voice_file_notes.js")
+    assert 'export const REF_MSG_TPL = "\'{0}\' 목소리 파일: {1}"; // loc-ignore' in notes
+    part = _fn_body(notes, "export function refPart(")
+    assert "meta.tpl === REF_MSG_TPL ? meta : meta.args[0]" in part and "return part.args[2] ? part : null;" in part
+    assert 't("목소리 파일 {0}개를 확인하세요(목소리·듣기 탭에 표시했습니다)", n)' in _fn_body(notes, "export function refWarningPointer(")
+    assert not re.search(r'from "\./tabs/', notes), "공용 모듈 — 탭을 import하지 않는다"
+    main = _read("main.js")
+    apply = _fn_body(main, "async function applyConfig(")
+    for needle in ("const refWarned = refWarningCount((result && result.warnings_i18n) || []);",
+                   'if (refWarned) notify(`${saved} · ${refWarningPointer(refWarned)}`, "log-warning");',
+                   'else if (warned.length) notify(`${t("설정을 저장했습니다")} · ${warned[0]}`, "log-warning");'):
+        assert needle in apply, needle
+    assert 'notify(saved + " · " + warned[0]' not in apply
+    pf = _read("tabs/character/profiles.js")
+    load = _fn_body(pf, "async function loadProfile(")
+    for needle in ("const refWarnings = metas.filter((m) => refPart(m));",
+                   "const notes = warningTexts(out).filter((_, i) => !refPart(metas[i]));",
+                   "if (refWarnings.length) parts.push(refWarningPointer(refWarnings.length));",
+                   'notice: parts.join(" · "), refWarnings,'):
+        assert needle in load, needle
+    tf = _read("tabs/ttsfilter.js")
+    assert "refAudio.loadRefDefaults().then(() => {" in tf
+    assert "if (back && Array.isArray(back.refWarnings) && back.refWarnings.length) refAudio.showRefWarnings(back.refWarnings);" in tf
+    assert "refWarnings?" in _read("reload.js")
+    assert 'import { refPart } from "../../voice_file_notes.js";' in _read("tabs/ttsfilter/ref_audio.js")
+    pv = _read("tabs/ttsfilter/preview.js")
+    play = _fn_body(pv, "export async function playPreview(")
+    assert play.index('logLine(t("미리 듣기: {0}", tErr(err)), css, tech);') < play.index('line.scrollIntoView({ block: "nearest" });')

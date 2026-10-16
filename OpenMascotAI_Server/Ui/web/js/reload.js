@@ -23,8 +23,9 @@ const KEY = "oma.reload";
 let taken;                  // undefined = 아직 안 꺼냄, null = 넘겨받은 것 없음, 객체 = 직전 페이지가 넘긴 상태
 
 /**
- * 페이지를 새로 읽는다. state {tab?, notice?, noticeCss?, focus?, sqlTable?, sqlLine?, sqlTech?}는 새 페이지가 reloadState()로 한 번 받는다
- * (focus — 새로 읽은 뒤 포커스를 줄 요소 id: 누른 버튼·그 일의 카드 제목, 없으면 지금 탭 버튼 — main.js focusAfterReload ·
+ * 페이지를 새로 읽는다. state {tab?, notice?, noticeCss?, focus?, refWarnings?, sqlTable?, sqlLine?, sqlTech?}는 새 페이지가 reloadState()로 받는다
+ * (refWarnings — 프로필 불러오기의 목소리 파일 경고 {tpl, args} 목록: 목소리·듣기 탭이 그 줄에 단다, tabs/ttsfilter.js ·
+ * focus — 새로 읽은 뒤 포커스를 줄 요소 id: 누른 버튼·그 일의 카드 제목, 없으면 지금 탭 버튼 — main.js focusAfterReload ·
  * sqlLine — 데이터 탭이 notice를 다시 둘 카드 결과 줄 id, 없으면 사이드바 알림뿐 · sqlTech — 그 줄의 '▸ 자세히' 원문 목록).
  * 미적용·저장하지 않은 입력 경고(beforeunload)는 내지 않는다(dirty.release·unsaved.release) — 부르는 쪽이 이미 묻거나(변경 취소·언어·프로필
  * 불러오기·설정 칸 저장·초기화·복원 — 사라지는 것은 그 창이 reloadLossLines로 말한다) 서버 값이 바뀌었다.

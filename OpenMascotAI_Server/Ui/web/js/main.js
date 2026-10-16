@@ -48,6 +48,7 @@ import { levelOf } from "./levels.js";
 import { setLoraItems } from "./lora_names.js";
 import { notify, rewriteNotice } from "./notice.js";
 import { fillMore, moreHtml } from "./details.js";
+import { refWarningCount, refWarningPointer } from "./voice_file_notes.js";
 import { inputLossLine, reloadLossLines, reloadPage, reloadState } from "./reload.js";
 import { restartShown } from "./service_state.js";
 import * as logs from "./tabs/logs.js";
@@ -475,7 +476,12 @@ async function applyConfig({ askBeforeRestart = false } = {}) {
   const keyLine = llm.apiKeySavedText(result, sent);
   if (keyLine) saved = `${saved} · ${keyLine}`;
   logs.appendLog({ channel: "system", css: "log-success", message: saved });
-  if (warned.length) notify(saved + " · " + warned[0], "log-warning");
+  // 사이드바 알림은 짧게(관리 패널 7단계 후속 — 예전에는 저장 줄 뒤에 첫 경고 글을 그대로 이어 한 알림에 대시가 쌓였다): 목소리 파일 경고는
+  // 목소리·듣기 탭이 그 줄에 달았으니(ttsfilter.js onSaved) 몇 개인지와 그곳만, 그 밖의 경고는 저장 줄의 머리와 첫 경고만(경고 글에 대시가
+  // 있어 저장 줄의 꼬리는 뺀다 — 한 줄에 대시 하나). 줄마다의 경고는 위에서 서버 기록에 남겼다
+  const refWarned = refWarningCount((result && result.warnings_i18n) || []);
+  if (refWarned) notify(`${saved} · ${refWarningPointer(refWarned)}`, "log-warning");
+  else if (warned.length) notify(`${t("설정을 저장했습니다")} · ${warned[0]}`, "log-warning");
   else notify(saved, "log-success");
   for (const [, mod] of liveTabs()) {     // 부팅 실패 탭은 저장에 끼지 않았으니 결과 훅도 부르지 않는다
     if (mod.onSaved) mod.onSaved(result, sent);

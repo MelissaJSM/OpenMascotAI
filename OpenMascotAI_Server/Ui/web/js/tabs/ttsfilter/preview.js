@@ -25,7 +25,6 @@ import { setBusy } from "../../busy.js";
 import { fillMore, moreHtml } from "../../details.js";
 import { fetchFile } from "../../download.js";
 import { settingAttrs } from "../../levels.js";
-import { notify } from "../../notice.js";
 import { problemOf, rawOf, renderReason, revealField, sameValue } from "../../num_field.js";
 import { appendLog } from "../logs.js";
 import { t, tErr, tMsg } from "../../i18n.js";
@@ -43,11 +42,11 @@ let audioUrl = "";           // 지금 <audio>에 물린 객체 URL — 새 소�
 let playingLabel = "";       // 지금 들려주는 감정 이름(상태 줄)
 let savedSpeed = SPEED.def;  // 마지막으로 불러오거나 저장한 말 속도 — 바꾸지 않은 저장값은 막지 않는다(num_field 규칙)
 
-/** System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1). tech(원문 — 받은 경로·합성 실패 사유)가 있으면
- *  로그 줄 끝에만 붙인다 — 알림은 쉬운 한 줄이고, 상태 줄은 다음 미리 듣기가 덮으므로 원인을 나중에 찾을 수 있게(데이터 탭 lines.js say와 같다). */
-function report(message, css = "log-info", tech = "") {
+/** System 로그창(고급 '기록·진단'의 서버 기록)에만 한 줄 — tech(원문 — 받은 경로·합성 실패 사유)가 있으면 줄 끝에 붙인다. 상태 줄은 다음 미리
+ *  듣기가 덮으므로 원인을 나중에 찾을 수 있게(데이터 탭 lines.js say와 같다). 사이드바 알림은 띄우지 않는다 — 결과는 카드의 상태 줄(role="status")
+ *  한 곳이다(예전에는 두 곳에서 화면 낭독기가 같은 말을 두 번 읽었다 — 관리 패널 5a 최종 검토, 계획 8). */
+function logLine(message, css = "log-info", tech = "") {
   appendLog({ channel: "system", css, message: tech ? `${message} (${tech})` : message });
-  notify(message, css);
 }
 
 /** '목소리' 카드의 미리 듣기 줄 — 문장 칸·[미리 듣기](첫 감정 줄의 목소리 — ttsfilter.js가 배선)·재생기·상태 줄·안내. 고정 문구뿐. */
@@ -176,8 +175,11 @@ export async function playPreview(key, row) {
       const css = err.status === 409 || err.status === 503 ? "log-warning" : "log-error";
       const tech = tMsg({ tech: err.tech, tech_i18n: err.techI18n }, "tech");
       setStatus(tErr(err), css);
-      fillMore("tf-preview-more", [tech]);   // 원문은 '▸ 자세히'와 System 로그(고급 '기록·진단') 줄 끝에만 — 상태 줄·알림은 쉬운 사유
-      report(t("미리 듣기: {0}", tErr(err)), css, tech);
+      fillMore("tf-preview-more", [tech]);   // 원문은 '▸ 자세히'와 System 로그(고급 '기록·진단') 줄 끝에만 — 상태 줄은 쉬운 사유
+      logLine(t("미리 듣기: {0}", tErr(err)), css, tech);
+      // 감정 줄에서 누른 [미리 듣기]면 이 상태 줄이 접기 위라 화면 밖일 수 있다 — 보이게 굴린다(포커스는 누른 버튼에 남는다)
+      const line = document.getElementById("tf-preview-status");
+      if (line) line.scrollIntoView({ block: "nearest" });
       return;
     }
     const audio = document.getElementById("tf-preview-audio");

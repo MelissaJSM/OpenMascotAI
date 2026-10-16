@@ -452,8 +452,10 @@ def test_voice_file_messages_speak_plainly():
         for old in ("참조 음성", "PCM", "WAV", "TTS_", "대사", "JSON", "[{0}]"):
             assert old not in text, f"{old!r} — {text}"
         assert "[" not in text.replace("[설정 적용]", ""), f"대괄호는 화면의 버튼 이름에만 — {text}"
-    ra = (Path(config_service.__file__).resolve().parents[2] / "Ui" / "web" / "js" / "tabs" / "ttsfilter" / "ref_audio.js").read_text(encoding="utf-8")
-    assert 'const REF_MSG_TPL = "\'{0}\' 목소리 파일: {1}";' in ra and "add(String(w.args[2])," in ra
+    web = Path(config_service.__file__).resolve().parents[2] / "Ui" / "web" / "js"
+    ra = (web / "tabs" / "ttsfilter" / "ref_audio.js").read_text(encoding="utf-8")
+    notes = (web / "voice_file_notes.js").read_text(encoding="utf-8")     # 틀은 공용 모듈에(계획 8 — 알림 셋이 같이 쓴다)
+    assert 'export const REF_MSG_TPL = "\'{0}\' 목소리 파일: {1}";' in notes and "add(String(part.args[2])," in ra
     assert not re.search(r"참조 음성\\\[", ra), "옛 원문 파싱(참조 음성[감정키])은 없다"
 
 
