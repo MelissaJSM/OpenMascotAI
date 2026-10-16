@@ -196,7 +196,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_remoteWarn == null) return;
             var ip = CurrentServerHost();
             bool remote = !ServerUrls.IsLoopbackHost(ip);
-            if (_remoteWarnRow != null) _remoteWarnRow.SetActive(remote);
+            if (_remoteWarnRow != null) SettingLevelTag.SetContext(_remoteWarnRow, remote);   // 상황 줄 — 단계 표지와 합친다(스펙 2026-10-16 §4-5)
             if (remote) _remoteWarn.text = Loc.F("주의 — 자비스 서버가 다른 기기({0})에 있어요. 켜면 그 기기가 이 PC의 앱·파일·전원을 조종할 수 있어요.", ip.Trim());
         }
 
@@ -206,7 +206,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_remoteWarn != null)
             {
                 _remoteWarn.text = text;
-                if (_remoteWarnRow != null) _remoteWarnRow.SetActive(true);
+                if (_remoteWarnRow != null) SettingLevelTag.SetContext(_remoteWarnRow, true);
             }
             Debug.Log("[JarvisTab] " + text);
         }

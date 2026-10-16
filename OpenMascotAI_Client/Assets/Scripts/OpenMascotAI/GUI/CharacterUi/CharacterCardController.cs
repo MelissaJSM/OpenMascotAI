@@ -127,9 +127,10 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_confirmRow != null) _confirmRow.SetActive(false);
             // 3D 전용 행 표시/값 동기화 — 2D면 접는다(스펙 2026-08-17 §4.7·§5).
             bool is3d = _host.Current != null && _host.Current.Kind == CharacterKind.Vrm;
-            if (_lightRow != null) _lightRow.gameObject.SetActive(is3d);
-            if (_pitchRow != null) _pitchRow.gameObject.SetActive(is3d);
-            if (_yawRow != null) _yawRow.gameObject.SetActive(is3d);
+            // 상황 줄(3D일 때만) — 단계 표지와 합친다(SettingsUi.SettingLevelTag, 스펙 2026-10-16 §4-5)
+            if (_lightRow != null) SettingsUi.SettingLevelTag.SetContext(_lightRow.gameObject, is3d);
+            if (_pitchRow != null) SettingsUi.SettingLevelTag.SetContext(_pitchRow.gameObject, is3d);
+            if (_yawRow != null) SettingsUi.SettingLevelTag.SetContext(_yawRow.gameObject, is3d);
             if (is3d)
             {
                 var st = CurrentState();

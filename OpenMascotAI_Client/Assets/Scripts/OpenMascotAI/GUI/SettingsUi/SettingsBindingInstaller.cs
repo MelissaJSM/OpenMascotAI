@@ -180,7 +180,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 {
                     // 구 SetBubbleText 미리보기: 폰트 크기 조절 UI 표시 여부
                     if (settingController != null && settingController.FontSizeObject != null)
-                        settingController.FontSizeObject.SetActive(v > 0);
+                        SettingLevelTag.SetContext(settingController.FontSizeObject, v > 0);   // 상황 줄 — 단계 표지와 합친다(스펙 2026-10-16 §4-5)
                 });
             // 입력창 표시 — 항상·근접·숨김(ChatInputModeModel). 숨김은 옛 "키보드 입력" 토글을 끈 것과 같다(스키마 v6에서 합침).
             AddDropdown(Pick(dd, (int)UISettingEnums.DropDownEnum.IconFade, "IconFade"),
@@ -317,10 +317,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (am == null) return;
             bool isIdle = S.character.idleMotion;
             bool isRandom = S.character.idleMotionRandom;
-            if (am.IsIdleMotionRandom != null) am.IsIdleMotionRandom.SetActive(isIdle);
-            if (am.IdleMotionRandomMax != null) am.IdleMotionRandomMax.SetActive(isIdle && isRandom);
-            if (am.IdleMotionRandomMin != null) am.IdleMotionRandomMin.SetActive(isIdle && isRandom);
-            if (am.IdleMotionFixed != null) am.IdleMotionFixed.SetActive(isIdle && !isRandom);
+            // 고급 줄이라 단계 표지가 숨길 수 있다 — SetActive 대신 SetContext(단계와 상황을 표지가 합친다, 스펙 2026-10-16 §4-5). 줄이 없으면 아무것도 안 한다
+            SettingLevelTag.SetContext(am.IsIdleMotionRandom, isIdle);
+            SettingLevelTag.SetContext(am.IdleMotionRandomMax, isIdle && isRandom);
+            SettingLevelTag.SetContext(am.IdleMotionRandomMin, isIdle && isRandom);
+            SettingLevelTag.SetContext(am.IdleMotionFixed, isIdle && !isRandom);
         }
 
         /// <summary>설정창 열기/취소/부팅 공통: 저장 상태 → 위젯·미리보기 전체 동기화.</summary>

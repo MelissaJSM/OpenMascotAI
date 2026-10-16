@@ -2,6 +2,8 @@
 // GUI/SettingsUi/SettingsLayoutCheck.cs
 // 기동 자가 점검 — 설정 창의 실제 카드 순서·합친 카드의 행 순서가 SettingsLayoutSpec(스펙 2026-10-07)과 같은지 한 번 대조해 다르면
 // 경고 로그 1줄을 남긴다(씬 드리프트·베이커 미실행을 실빌드 로그에서 잡는다). 고치지는 않는다 — 순서는 Editor/SettingsLayoutBaker가 굽는다.
+// 단계 표(Settings/SettingLevels)의 씬 대상이 모두 있는지도 본다(없으면 경고 1줄 — 스펙 2026-10-16 character-app-ui §4-3). 런타임이 카드 안에 끼우는
+// 줄(예약 앞붙이 SettingLevels.RuntimeRowPrefix — "고급" 소제목·숨긴 값 알림)은 행 순서 비교에서 건너뛴다.
 // 호출처: UiRuntimeBootstrap.Install(설정 바인딩 설치 뒤).
 // EN: Startup self-check that compares the live settings-card order with SettingsLayoutSpec and logs one warning on drift;
 //     never mutates the scene (the Editor baker owns the order).
@@ -38,7 +40,9 @@ namespace OpenMascotAI.GUI.SettingsUi
                 {
                     var card = cards.FirstOrDefault(c => c.name == spec.Id);
                     if (card == null || spec.Rows == null) continue;
-                    var rows = card.Cast<Transform>().Where(t => t.name != HeaderName).Select(t => t.name).ToArray();
+                    var rows = card.Cast<Transform>()
+                        .Where(t => t.name != HeaderName && !t.name.StartsWith(SettingLevels.RuntimeRowPrefix, System.StringComparison.Ordinal))
+                        .Select(t => t.name).ToArray();
                     if (!rows.SequenceEqual(spec.Rows))
                         problems.Add($"{spec.Id} 행 순서 [{string.Join(",", rows)}]");   // loc-ignore
                 }
@@ -46,13 +50,16 @@ namespace OpenMascotAI.GUI.SettingsUi
             return problems;
         }
 
-        /// <summary>대조 결과를 로그로 — 일치면 Verbose 1줄, 어긋나면 경고 1줄(베이커 재실행 안내).</summary>
+        /// <summary>대조 결과를 로그로 — 카드 순서와 단계 표 대상 각각, 일치면 1줄, 어긋나면 경고 1줄.</summary>
         public static void Run(Transform settingRt)
         {
             var problems = Compare(settingRt);
-            if (problems.Count == 0) { Debug.Log("[SettingsLayout] 설정 카드 순서 — 스펙과 일치"); return; }
-            Debug.LogWarning("[SettingsLayout] 설정 카드 순서가 스펙(SettingsLayoutSpec)과 다름 — SettingsLayoutBaker 재실행 필요: "
-                             + string.Join(" / ", problems));
+            if (problems.Count == 0) Debug.Log("[SettingsLayout] 설정 카드 순서 — 스펙과 일치");
+            else Debug.LogWarning("[SettingsLayout] 설정 카드 순서가 스펙(SettingsLayoutSpec)과 다름 — SettingsLayoutBaker 재실행 필요: "
+                                  + string.Join(" / ", problems));
+            var missing = SettingsViewFilter.MissingTargets(settingRt);
+            if (missing.Count == 0) Debug.Log("[SettingsLayout] 단계 표 대상 — 씬과 일치");
+            else Debug.LogWarning("[SettingsLayout] 단계 표(SettingLevels)에 있는데 씬에 없는 줄 " + missing.Count + "개: " + string.Join(", ", missing));
         }
     }
 }

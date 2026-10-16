@@ -207,7 +207,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
 
             var dynRes = Tg(UISettingEnums.TogglesEnum.IsDynamicResolution);
-            if (dynRes != null) dynRes.gameObject.SetActive(GraphicsRules.IsMsaa(c.antiMode));
+            // 숨김 줄(SettingLevels — 효과 없는 칸, 결정 3) — MSAA여도 단계 표지가 이기게 SetContext로(스펙 2026-10-16 §4-5)
+            if (dynRes != null) SettingLevelTag.SetContext(dynRes.gameObject, GraphicsRules.IsMsaa(c.antiMode));
 
             var frameLimitParent = Sb(UISettingEnums.ScrollbarEnum.FrameLimitScrollbar)?.transform.parent;
             if (frameLimitParent != null)
