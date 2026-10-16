@@ -851,6 +851,11 @@
       "ctx": ""
     },
     {
+      "ko": "고급 설정 보기",
+      "en": "Show advanced",
+      "ctx": ""
+    },
+    {
       "ko": "고유 IP 입력",
       "en": "Enter IP address",
       "ctx": ""
@@ -2538,6 +2543,11 @@
     {
       "ko": "성능",
       "en": "Performance",
+      "ctx": ""
+    },
+    {
+      "ko": "세부 조정·개발자 도구 같은 고급 항목을 보이거나 숨겨요. 누르면 바로 저장돼요.",
+      "en": "Shows or hides advanced items such as fine-tuning and developer tools. Saved as soon as you click.",
       "ctx": ""
     },
     {

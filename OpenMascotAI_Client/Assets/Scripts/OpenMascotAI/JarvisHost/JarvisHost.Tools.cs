@@ -205,6 +205,10 @@ namespace OpenMascotAI.JarvisHost
                     {
                         if (gm.SettingController == null) return null;
                         if (!TryParseTab(value, out var tab)) return null;
+                        // 고급 전용 탭(개발자 도구)은 '고급 설정 보기'가 꺼져 있으면 열지 않는다 — 스위치를 대신 켜지 않고 켜는 곳을 알려 준다(스펙 2026-10-16 §2-4, 관리 패널 2단계와 같은 규칙)
+                        if (SettingsViewFilter.IsTabHidden((int)tab))
+                            return "'" + SettingsLayoutSpec.TabDeveloper + "' 탭은 설정 창 메뉴 맨 아래 '" + AdvancedViewSwitch.Label   // loc-ignore 도구 결과(LLM 전용)
+                                   + "'를 켜야 보이는 탭이에요 — 대신 켜지 않았어요. 사용자가 직접 켜면 열 수 있어요";   // loc-ignore 도구 결과(LLM 전용)
                         // 옛 이름(Password·Reset)은 합친 탭에서 그 카드가 보이게 스크롤한다(잠금 탭 '비밀번호 바꾸기'·일반 탭 맨 아래 '설정 초기화' — 스펙 2026-10-16 §2-4)
                         gm.SettingController.OpenAtTabRevealing((int)tab, SettingsTabNames.RevealCardOf(value, Enum.GetNames(typeof(UISettingEnums.TabsEnum))));
                         return $"설정 창 '{tab}' 탭을 열었어요";   // loc-ignore 도구 결과(LLM 전용)
@@ -317,7 +321,7 @@ namespace OpenMascotAI.JarvisHost
         /// <summary>
         /// open_tab의 value를 설정 탭 enum으로 — 이름(대소문자 무시)·숫자, 옛 이름 별칭(Sound→Voice·Password→Lock·Reset→Etc — 2026-10 탭 재구성 뒤)까지.
         /// -settingstab과 같은 표(Settings/SettingsTabNames, 스펙 2026-10-16 character-app-ui §2-4). 빈 값·모르는 값·범위 밖 숫자는 false.
-        /// 숨은 개발자 도구 탭은 열지 않는다는 규칙은 탭을 합치는 단계(C2)에서 더한다.
+        /// 숨은 고급 전용 탭(개발자 도구)을 열지 않는 규칙은 부르는 쪽(open_tab — SettingsViewFilter.IsTabHidden)이 본다.
         /// </summary>
         static bool TryParseTab(string value, out UISettingEnums.TabsEnum tab)
         {

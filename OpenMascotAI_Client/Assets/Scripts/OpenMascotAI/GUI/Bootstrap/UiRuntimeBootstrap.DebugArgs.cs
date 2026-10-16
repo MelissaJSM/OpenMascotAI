@@ -2,7 +2,8 @@
 // GUI/Bootstrap/UiRuntimeBootstrap.DebugArgs.cs — 진단용 명령행 인자(partial)
 // -settingstab <항목,...> [-settingstabdelay <초>] [-settingstabstep <초>]: 기동 delay초(기본 8) 뒤 설정 창을 열고 항목을 step초(기본 3)
 // 간격으로 차례로 보여 준다. 항목 = UISettingEnums.TabsEnum 값이나 이름(옛 이름 별칭 포함 — Settings/SettingsTabNames, 스펙 2026-10-16 character-app-ui §2-4),
-// 뒤에 b를 붙이면 그 탭을 맨 아래로, m이면 가운데로 스크롤("6b"·"6m"·"Etcb"). 항목마다 로그 한 줄
+// 뒤에 b를 붙이면 그 탭을 맨 아래로, m이면 가운데로 스크롤("5b"·"5m"·"Etcb"). 2026-10 탭 재구성(11탭)으로 숫자가 바뀌었으니 촬영 스크립트는 이름을 쓴다.
+// 지금 보기에서 숨은 고급 전용 탭(개발자 도구 — '고급 설정 보기' 꺼짐)은 열지 않고 로그 한 줄로 건너뛴다(-uiview advanced로 찍는다). 항목마다 로그 한 줄
 // "[DebugArgs] -settingstab <항목> shown rect=x0,y0,x1,y1"(설정 창의 화면 픽셀 사각형, 왼쪽 위 원점)을 남긴다.
 // 설명서 스크린샷을 커서·키보드 없이 찍는 용도(스펙 2026-10-07 settings-tab-reorder §4) — 인자가 없으면 아무것도 하지 않는다.
 // -logwindow [-logwindowdelay <초>] [-logwindowsettle <초>]: 기동 delay초(기본 8) 뒤 로그 창을 열고 settle초(기본 4 — 서버 목록·세션 목록이 그려질 시간) 뒤 "[DebugArgs] -logwindow shown rect=x0,y0,x1,y1"을 남긴다(설명서 log.png 무인 촬영용).
@@ -96,16 +97,16 @@ namespace OpenMascotAI.GUI.Bootstrap
         }
 
         /// <summary>
-        /// -uitextdump — 지금 보이는 설정 페이지의 글을 "settings/&lt;페이지&gt;"로, 창 틀(메뉴·아래 줄·제목)의 글을 "settings/chrome"으로 모으고 단계 표지가 없는 줄을
-        /// 함께 적는다(스펙 2026-10-16 character-app-ui §10-1 나). 고급을 끈 보기(-uiview simple)에서는 고급 전용 탭(개발자 도구)을 모으지 않는다 — 기본 화면에 없는
-        /// 탭이다(탭 버튼 숨기기는 다음 단계). 인자가 없으면 아무것도 하지 않는다.
+        /// -uitextdump — 지금 보이는 설정 페이지의 글을 "settings/&lt;페이지&gt;"로, 창 틀(메뉴·아래 줄·제목·'고급 설정 보기' 스위치)의 글을 "settings/chrome"으로
+        /// 모으고 단계 표지가 없는 줄을 함께 적는다(스펙 2026-10-16 character-app-ui §10-1 나). 고급을 끈 보기(저장값 또는 -uiview simple)에서는 고급 전용 탭
+        /// (개발자 도구)을 모으지 않는다 — 기본 화면에 없는 탭이다(메뉴 버튼도 숨는다). 인자가 없으면 아무것도 하지 않는다.
         /// </summary>
         static void DumpSettingsPage(RectTransform settingRt)
         {
             if (!Localize.UiTextDump.Enabled || settingRt == null) return;
             var page = ActivePageName(settingRt);
             if (page == null) return;
-            bool simple = SettingsViewFilter.Active && !SettingsViewFilter.Advanced;
+            bool simple = !SettingsViewFilter.Advanced;
             if (simple && SettingLevels.TryGetPageLevel(page, out var level) && level != SettingLevel.Basic)
             { Debug.Log("[DebugArgs] -uitextdump — 고급 전용 탭은 기본 보기에서 모으지 않는다: " + page); return; }
             Localize.UiTextDump.Collect("settings/" + page, settingRt.Find("ContentArea/" + page));
@@ -141,6 +142,8 @@ namespace OpenMascotAI.GUI.Bootstrap
                 // 탭 번호·TabsEnum 이름·옛 이름 별칭 + 끝의 b·m — 탭 번호가 바뀌어도 촬영 스크립트가 깨지지 않게 이름으로도 받는다(SettingsTabNames)
                 if (!SettingsTabNames.TryParseWalkEntry(entry, TabNames, out var index, out var scrollTo))
                 { Debug.LogWarning("[DebugArgs] -settingstab 항목을 읽지 못함: " + raw); continue; }
+                if (SettingsViewFilter.IsTabHidden((int)TabValues[index]))
+                { Debug.Log("[DebugArgs] -settingstab " + entry + " — 고급 전용 탭('고급 설정 보기' 꺼짐) — 건너뜀"); continue; }
                 if (settingCtrl == null) yield break;
                 bool opening = !settingCtrl.SettingsOpen;
                 settingCtrl.OpenAtTab((int)TabValues[index]);

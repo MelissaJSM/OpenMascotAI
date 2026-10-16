@@ -140,8 +140,10 @@ namespace OpenMascotAI.GUI.Bootstrap
             InstallExternalLinkGuard(gm, ctx);
             InstallEscapeRouter(gm, ctx);
             InstallEditorHotkeys(ctx);
-            // 설정 줄 단계 표지(스펙 2026-10-16 character-app-ui §4-3) — 모든 설정 줄이 만들어진 뒤. 이 단계는 -uiview가 있을 때만 거른다(없으면 화면 그대로)
-            SettingsUi.SettingsViewFilter.Install(ctx.SettingRt);
+            // 설정 줄 단계 표지·'고급 설정 보기'(스펙 2026-10-16 character-app-ui §4) — 모든 설정 줄이 만들어진 뒤. 저장값(misc.showAdvanced, 처음엔 꺼짐)으로
+            // 고급 줄과 고급 전용 탭(개발자 도구)을 거르고, 메뉴 맨 아래에 스위치를 붙인다(-uiview가 있으면 그 실행에서만 그 보기 — 저장 안 함)
+            SettingsUi.SettingsViewFilter.Install(ctx.SettingRt, ctx.SettingCtrl);
+            SettingsUi.AdvancedViewSwitch.Install(ctx.SettingRt);
             InstallDebugSettingsTab(gm, ctx);   // -settingstab N — 설명서 스크린샷 무인 촬영용(인자 없으면 무동작)
             InstallDebugLogWindow(gm, ctx);   // -logwindow — 로그 창 스크린샷 무인 촬영용(인자 없으면 무동작)
             InstallDebugMappingWindow(gm, ctx);   // -mappingwindow — 매핑(표정·모션) 창 무인 촬영·글 쏟기용(인자 없으면 무동작)
