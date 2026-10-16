@@ -82,6 +82,18 @@ namespace OpenMascotAI.Settings
             return AliasRevealCards.TryGetValue(v, out var card) ? card : null;
         }
 
+        /// <summary>
+        /// 별칭이 가리키는 탭 이름 가운데 지금 탭 목록(tabNames — TabsEnum 이름)에 없는 것(C1 검토 후속 M7 — 기동 자가 점검 GUI/SettingsUi/SettingsLayoutCheck가 부른다).
+        /// TabsEnum 이름을 바꾸고 별칭을 그대로 두면 옛 이름이 아무 탭도 열지 못한다. 목록이 없으면 별칭 대상 모두.
+        /// </summary>
+        public static List<string> MissingAliasTargets(IReadOnlyList<string> tabNames)
+        {
+            var missing = new List<string>();
+            foreach (var target in Aliases.Values)
+                if ((tabNames == null || IndexOfName(tabNames, target) < 0) && !missing.Contains(target)) missing.Add(target);
+            return missing;
+        }
+
         /// <summary>대소문자를 무시하고 같은 이름의 자리. 없으면 -1.</summary>
         static int IndexOfName(IReadOnlyList<string> names, string name)
         {

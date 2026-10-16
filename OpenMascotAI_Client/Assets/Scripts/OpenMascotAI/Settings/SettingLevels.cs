@@ -339,6 +339,9 @@ namespace OpenMascotAI.Settings
         public static bool TryGetPageLevel(string page, out SettingLevel level)
             => PageLevels.TryGetValue(page ?? "", out level);
 
+        /// <summary>페이지 통째 단계를 둔 페이지 이름(ContentArea 아래 — Debug·Guide·About). 기동 자가 점검이 씬에 그 페이지가 있는지 본다(C1 검토 후속 M7).</summary>
+        public static IEnumerable<string> PageLevelPages => PageLevels.Keys;
+
         /// <summary>그 단계의 줄이 지금 보기에서 보이는가 — Basic은 늘, Advanced는 고급을 켰을 때만, Hidden·Internal은 늘 숨김.</summary>
         public static bool IsShown(SettingLevel level, bool advanced)
             => level == SettingLevel.Basic || (level == SettingLevel.Advanced && advanced);

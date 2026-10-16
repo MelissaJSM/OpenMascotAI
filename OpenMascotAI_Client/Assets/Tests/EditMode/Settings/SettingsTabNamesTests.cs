@@ -119,5 +119,20 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(SettingsTabNames.RevealCardOf("Reset", null), Is.Null);
             Assert.That(SettingsTabNames.RevealCardOf(null, Merged), Is.Null);
         }
+
+        // ── 별칭 대상이 지금 탭에 있는가(C1 검토 후속 M7 — 기동 자가 점검) ──
+        [Test]
+        public void AliasTargets_AllExistInTheMergedTabs()
+        {
+            Assert.That(SettingsTabNames.MissingAliasTargets(Merged), Is.Empty);
+            Assert.That(SettingsTabNames.MissingAliasTargets(new[] { "live2d", "VOICE", "lock", "etc" }), Is.Empty, "대소문자 무시");
+        }
+
+        [Test]
+        public void AliasTargets_MissingOnesAreListedOnce()
+        {
+            Assert.That(SettingsTabNames.MissingAliasTargets(new[] { "Live2D", "Voice" }), Is.EquivalentTo(new[] { "Lock", "Etc" }));
+            Assert.That(SettingsTabNames.MissingAliasTargets(null), Is.EquivalentTo(new[] { "Voice", "Lock", "Etc" }));
+        }
     }
 }

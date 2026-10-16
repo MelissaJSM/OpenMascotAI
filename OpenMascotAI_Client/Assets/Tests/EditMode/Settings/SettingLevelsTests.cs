@@ -289,5 +289,14 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(SettingLevels.NeedsOwnTag(SettingLevels.Find(SettingLevels.Ids.JarvisTools), SettingLevel.Basic), Is.False, "코드 줄");
             Assert.That(SettingLevels.NeedsOwnTag(null, SettingLevel.Basic), Is.False);
         }
+
+        [Test]
+        public void PageLevelPages_AreTheWholePageTabs()
+        {
+            // 기동 자가 점검이 ContentArea에 이 페이지들이 있는지 본다(C1 검토 후속 M7)
+            Assert.That(SettingLevels.PageLevelPages, Is.EquivalentTo(new[] { "Debug", "Guide", "About" }));
+            foreach (var page in SettingLevels.PageLevelPages)
+                Assert.That(SettingLevels.TryGetPageLevel(page, out _), Is.True, page);
+        }
     }
 }

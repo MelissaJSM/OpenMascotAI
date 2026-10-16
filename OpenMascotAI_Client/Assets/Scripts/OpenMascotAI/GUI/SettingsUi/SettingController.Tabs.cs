@@ -58,8 +58,9 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 구 GPU 매칭 게이트(로컬 전사 모델의 VRAM 검사 전제)는 서버 ASR 전환으로 삭제 —
             // 음성 탭은 항상 열리고 VAD 모델 유무만 분기한다.
             _audioModelDownloader.VoiceList.SetActive(true);
-            _audioModelDownloader.VadDownloadScreen.SetActive(!RuntimeState.IsExistedVad);
-            _audioModelDownloader.VadDownloadStatus.SetActive(RuntimeState.IsExistedVad);
+            // 말 시작·끝 감지 파일 카드는 단계 표지가 붙을 수 있는 줄(스펙 §4-5) — 단계가 숨긴 동안 덮어 켜지 않게 SetContext로(C1 검토 후속 M6)
+            SettingLevelTag.SetContext(_audioModelDownloader.VadDownloadScreen, !RuntimeState.IsExistedVad);
+            SettingLevelTag.SetContext(_audioModelDownloader.VadDownloadStatus, RuntimeState.IsExistedVad);
 
             _panelManager.TabUpdate((int)UISettingEnums.TabsEnum.Voice);
             cycleStatus = false;

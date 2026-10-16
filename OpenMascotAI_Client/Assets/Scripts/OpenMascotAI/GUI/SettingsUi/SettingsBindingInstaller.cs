@@ -217,6 +217,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => S.desktop.realTalkPixel, v => S.desktop.realTalkPixel = v);
             // 리얼톡 캡처 디스플레이 — 미리보기 없음(옵저버가 캡처마다 설정을 읽는다; 스펙 2026-09-13 realtalk-capture-monitor §4-5)
             _captureMonitorDropdown = Pick(dd, (int)UISettingEnums.DropDownEnum.CaptureMonitor, "CaptureMonitor");
+            MarkUserData(_captureMonitorDropdown);   // 모니터 이름은 사용자 데이터(장치 이름) — 글 쏟기가 건너뛴다(C1 검토 후속 M3)
             RefreshCaptureMonitorOptions();
             AddDropdownText(_captureMonitorDropdown,
                 () => OpenMascotAI.Layout.CaptureMonitorModel.OptionFromSetting(S.desktop.captureMonitor),
