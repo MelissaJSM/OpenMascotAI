@@ -21,6 +21,7 @@ let pinned = false;              // 주소창 ?view=로 정해진 창인가 — 
 let queue = Promise.resolve();   // 저장은 누른 순서대로 하나씩
 let latest = 0;                  // 가장 최근에 누른 차례 번호 — 실패한 저장이 더 새로 누른 값을 되돌리지 않게
 let report = () => {};           // 결과 한 줄(System 로그 + 사이드바 알림) — install이 받는다
+let installed = false;           // install을 이미 불렀나 — 두 번 부르면 클릭 하나에 두 번 바뀐다(관리 패널 1단계 최종 검토)
 
 /** 주소창 ?view= 값 — "simple"이면 false, "advanced"이면 true, 그 밖(없음 포함)이면 null. */
 export function viewFromQuery(search) {
@@ -94,6 +95,8 @@ export function setAdvanced(on) {
 
 /** 부팅에서 한 번(load 다음) — 사이드바 스위치를 누르면 켜고 끈다. opts.report(message, css) — 결과 한 줄. */
 export function install(opts = {}) {
+  if (installed) return;
+  installed = true;
   if (typeof opts.report === "function") report = opts.report;
   const btn = document.getElementById("view-btn");
   if (btn) btn.addEventListener("click", () => setAdvanced(!advanced));

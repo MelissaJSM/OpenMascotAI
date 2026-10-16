@@ -9,7 +9,7 @@
 // 웹 UI 문자열 조회(스펙 2026-09-15 ui-i18n §5). 한국어 원문이 키 — 영어가 아니거나 표에 없으면 원문.
 // 추출기(scripts/i18n)가 t()의 문자열 리터럴 인자를 키로 모은다: 리터럴로 쓰고, 값은 {0} 자리표시자 + 인자로 넘긴다.
 // 모듈 최상위 상수에서 t()를 부르지 않는다(표가 로드되기 전에 평가돼 원문으로 굳는다) — 상수는 원문 + // loc-key, 쓰는 곳에서 t(상수).
-import { api } from "./api.js";
+import { api, NO_REASON } from "./api.js";
 
 let lang = "ko";
 let table = new Map();          // `${ctx}\u0001${ko}` → en
@@ -82,6 +82,9 @@ export function tErr(err) {
   if (err && Array.isArray(err.detailI18n)) {
     return err.detailI18n.map((m) => tMeta(m)).join(" / ");
   }
+  // 관리 패널이 답했는데 사유가 없는 응답(본문 없는 500 등 — api.js가 err.status만 단다)은 쉬운 한 줄 — 요청 원문("POST /api/… → 500")은
+  // 기본 화면에 내지 않는다(err.message — 부르는 쪽이 '▸ 자세히'·서버 기록에 둔다)
+  if (err && !err.detail && err.status) return t(NO_REASON);
   return t((err && (err.detail || err.message)) || "");
 }
 

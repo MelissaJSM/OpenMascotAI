@@ -1246,6 +1246,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0} 설정은 저장에서 빠지고 저장된 값은 그대로 둡니다 — [다시 시도]를 눌러 보세요",
+      "en": "The {0} settings are left out of saving and the saved values stay as they are - press [Try again]",
+      "ctx": ""
+    },
+    {
       "ko": "{0} 이상",
       "en": "{0} or more",
       "ctx": ""
@@ -1266,8 +1271,13 @@
       "ctx": ""
     },
     {
-      "ko": "{0} 탭 초기화 실패로 이 탭의 설정은 저장에서 제외됩니다(저장된 값은 그대로 둡니다)",
-      "en": "The {0} tab failed to load, so its settings are left out of saving (the saved values stay as they are)",
+      "ko": "{0} 탭을 불러오지 못해 그 탭의 설정은 저장에서 뺍니다 — 저장된 값은 그대로입니다",
+      "en": "The {0} tab couldn't be loaded, so its settings are left out of saving - the saved values stay as they are",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} 탭의 {1} 부분을 불러오지 못해 그 설정은 저장에서 뺍니다 — 저장된 값은 그대로입니다",
+      "en": "The {1} part of the {0} tab couldn't be loaded, so its settings are left out of saving - the saved values stay as they are",
       "ctx": ""
     },
     {
@@ -1806,13 +1816,8 @@
       "ctx": ""
     },
     {
-      "ko": "관리 서버가 응답하지 않습니다.",
-      "en": "The management server is not responding.",
-      "ctx": ""
-    },
-    {
-      "ko": "관리 패널 창(openmascotai.py)이 켜져 있는지 확인한 뒤 [다시 시도]를 누르세요.",
-      "en": "Make sure the control panel (openmascotai.py) is still running, then press [Retry].",
+      "ko": "관리 패널 화면을 준비하지 못했습니다 — [다시 시도]를 눌러 보고, 계속되면 관리 패널을 다시 켜 보세요",
+      "en": "Couldn't prepare the control panel screen - press [Try again], and if it keeps happening, restart the control panel",
       "ctx": ""
     },
     {
@@ -5431,8 +5436,8 @@
       "ctx": ""
     },
     {
-      "ko": "언어를 저장하지 못했습니다: {0}",
-      "en": "Couldn't save the language: {0}",
+      "ko": "언어를 저장하지 못했습니다 — 잠시 뒤 다시 눌러 보세요",
+      "en": "Couldn't save the language - press it again in a moment",
       "ctx": ""
     },
     {
@@ -6091,8 +6096,13 @@
       "ctx": ""
     },
     {
-      "ko": "이 탭의 설정은 저장에서 제외되고, 저장된 값은 그대로 둡니다.",
-      "en": "This tab's settings are left out of saving; the saved values stay as they are.",
+      "ko": "이 탭의 {0} 부분을 불러오지 못했습니다",
+      "en": "Couldn't load the {0} part of this tab",
+      "ctx": ""
+    },
+    {
+      "ko": "이 탭의 설정은 저장에서 빠지고 저장된 값은 그대로 둡니다 — [다시 시도]를 눌러 보세요",
+      "en": "This tab's settings are left out of saving and the saved values stay as they are - press [Try again]",
       "ctx": ""
     },
     {

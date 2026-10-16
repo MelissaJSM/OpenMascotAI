@@ -928,7 +928,7 @@ def test_boot_failure_ws_banner_and_hidden_polling():
     """U16: 부팅 실패 카드 + [다시 시도], 연결 끊김 배너, 핸들러 예외 격리, 가려진 동안 폴링 생략."""
     main = _read("main.js")
     boot = main[main.index("async function boot()"):]
-    assert "showBootFailure(tErr(err)" in boot and "showTabFailure(name, err)" in boot
+    assert "showBootFailure(err);" in boot and "showTabFailure(name, err)" in boot
     # [다시 시도]는 새로 읽기 — 사라질 것이 있으면 먼저 묻고 reload.js reloadPage로(7단계 최종 검토 — test_failure_card_retry_asks_before_losing_changes)
     assert "boot().catch(" in main and 'retry.addEventListener("click", retryLoad);' in main and 't("다시 시도")' in main
     assert 'on("disconnect", () => setConnBanner(true))' in main and "setConnBanner(false)" in main
@@ -964,8 +964,9 @@ def test_failed_tab_is_left_out_of_saving():
         assert "liveTabs()" in _fn_body(main, fn), f"{fn}: 부팅 실패 탭은 빼야 한다"
     assert _fn_body(main, "async function applyConfig(").count("liveTabs()") == 2, "onSaved(성공·실패)도 실패 탭은 부르지 않는다"
     assert "Object.values(tabs)" not in main, "탭 순회는 liveTabs()로(실패 탭 제외) — boot의 init 순회만 전체"
-    assert 't("{0} 탭 초기화 실패로 이 탭의 설정은 저장에서 제외됩니다(저장된 값은 그대로 둡니다)"' in main
-    assert 't("이 탭의 설정은 저장에서 제외되고, 저장된 값은 그대로 둡니다.")' in _fn_body(main, "function showTabFailure(")
+    assert 't("{0} 탭을 불러오지 못해 그 탭의 설정은 저장에서 뺍니다 — 저장된 값은 그대로입니다"' in main
+    assert ('t("이 탭의 설정은 저장에서 빠지고 저장된 값은 그대로 둡니다 — [다시 시도]를 눌러 보세요")'
+            in _fn_body(main, "function showTabFailure("))
     # LLM 탭이 빠지면 그 탭 함수(폼 DOM 접근)를 부르지 않는다 — 폼 모드는 저장된 모드로 대신한다
     assert "failedTabs.has(\"llm\") ? savedMode : llm.providerMode()" in _fn_body(main, "function formProviderMode()")
     assert "llm.providerMode()" not in _fn_body(main, "function restartDialog()")
@@ -1231,7 +1232,9 @@ def test_unreachable_manager_is_reported_in_plain_words():
     main = _read("main.js")
     assert "err.network" in main
     boot_fail = _fn_body(main, "function showBootFailure(")
-    assert "openmascotai.py" in boot_fail and "[다시 시도]" in boot_fail
+    # 끊겼으면 api.js의 공용 문장 하나뿐 — 다른 할 일(프로그램 파일 이름)·'관리 서버'를 덧붙이지 않는다(관리 패널 5d 최종 검토 — 계획 8)
+    assert "openmascotai.py" not in boot_fail and "관리 서버" not in boot_fail and "tErr(err)" in boot_fail
+    assert "[다시 시도]" in boot_fail
 
 
 def test_library_rows_show_install_state_size_and_coming_soon():
@@ -5214,7 +5217,7 @@ def test_main_and_home_confirms_are_panel_dialogs():
         assert "inputLossLine()" in _fn_body(main, f"function {fn}(")
     lang = main[main.index('getElementById("lang-btn")'):]
     lang = lang[:lang.index("\n});")]
-    assert 'report(t("언어를 저장하지 못했습니다: {0}", tErr(err)), "log-error");' in lang
+    assert 'report(t("언어를 저장하지 못했습니다 — 잠시 뒤 다시 눌러 보세요"), "log-error", tErr(err));' in lang
     assert lang.index("if (dirty.isDirty() || unsaved.any()) {") < lang.index("await confirmDialog(languageDialog())")
     mon = _read("tabs/monitoring.js")
     assert 'import { confirmDialog } from "../dialog.js";' in mon and "window.confirm(" not in mon
@@ -6551,3 +6554,57 @@ def test_key_hint_follows_the_picked_service():
     assert "setKeyState(Boolean(hints[sel.value]), hints[sel.value]);" in refresh
     assert refresh.index("cfg.API_KEY_HINTS") < refresh.index("cfg.API_PRESET === sel.value"), "서비스별 힌트가 먼저 — 옛 서버만 저장된 서비스로"
     assert 't("키를 넣고 [설정 적용]을 누르면 이 서비스에 기억됩니다")' in refresh
+
+
+def test_boot_reconnect_and_reload_never_leave_the_user_lost():
+    """계획 8 — 부팅·다시 연결·새로 읽기의 마무리(관리 패널 1단계·5b·5d·7단계 후속):
+    · 부팅 실패 카드는 쉬운 한 줄과 '▸ 자세히'(원문) — "사유: <원문>"·'관리 서버'·프로그램 파일 이름을 기본 화면에 내지 않는다.
+    · 한 탭을 둘이 나눠 그리는 모듈(목소리·음성 인식)의 실패는 "이 탭"이 아니라 그 부분 이름으로.
+    · 사유 없는 응답(본문 없는 500)은 tErr가 쉬운 한 줄로 — "POST /api/… → 500" 요청 원문은 기본 화면에 나오지 않는다.
+    · 새로 읽은 뒤 포커스는 body가 아니라 넘겨받은 자리(언어 버튼·프로필 카드 제목) 또는 지금 탭 버튼.
+    · 다시 붙으면 저장하지 않은 입력·미적용 여부를 다시 알리고(관리 패널이 다시 켜졌을 수 있다), 받는 중 목록을 /api/state로 다시 맞춘다.
+    · 로그창이 생기기 전에 온 줄은 받아 두었다가 붙이고, '고급 설정 보기' 배선은 한 번만."""
+    main = _read("main.js")
+    card = _fn_body(main, "function failureCard(")
+    assert 'card.insertAdjacentHTML("beforeend", moreHtml(`${id}-more`));' in card
+    assert "fillMore(`${card.id}-more`, tech);" in _fn_body(main, "function prependFailure(")
+    boot_fail = _fn_body(main, "function showBootFailure(")
+    assert 't("사유: {0}"' not in main, "원문은 '▸ 자세히'에만"
+    assert ('t("관리 패널 화면을 준비하지 못했습니다 — [다시 시도]를 눌러 보고, 계속되면 관리 패널을 다시 켜 보세요")' in boot_fail)
+    assert "boot().catch((err) => showBootFailure(err));" in main
+    assert re.search(r'const PART_NAMES = \{\n  ttsfilter: "목소리", // loc-key\n  asr: "음성 인식", // loc-key\n\};', main)
+    tab_fail = _fn_body(main, "function showTabFailure(")
+    assert 't("이 탭의 {0} 부분을 불러오지 못했습니다", part)' in tab_fail
+    assert 't("{0} 탭의 {1} 부분을 불러오지 못해 그 설정은 저장에서 뺍니다 — 저장된 값은 그대로입니다"' in main
+    i18n = _read("i18n.js")
+    t_err = _fn_body(i18n, "export function tErr(")
+    assert "if (err && !err.detail && err.status) return t(NO_REASON);" in t_err
+    assert (t_err.index("return err.detailI18n.map(") < t_err.index("return t(NO_REASON);")
+            < t_err.index("return t((err && (err.detail || err.message))")), "서버 사유가 먼저, 원문 폴백은 끝"
+    assert 'import { api, NO_REASON } from "./api.js";' in i18n
+    assert ('export const NO_REASON = "관리 패널이 처리하지 못했습니다 — 잠시 뒤 다시 해 보세요"; // loc-key'
+            in _read("api.js"))
+    # 새로 읽은 뒤 포커스
+    focus = _fn_body(main, "function focusAfterReload(")
+    for needle in ("el.getClientRects().length", 'el.setAttribute("tabindex", "-1");', "document.activeElement === el",
+                   'document.querySelector(".nav-btn.active")', "btn.focus();"):
+        assert needle in focus, needle
+    boot = main[main.index("async function boot()"):]
+    assert boot.index("if (back && back.tab) showTab(back.tab);") < boot.index("if (back) focusAfterReload(back.focus);") < \
+        boot.index("connect();")
+    assert 'reloadPage({ tab: activeTab(), focus: "lang-btn" });' in main
+    assert 'reloadPage({ tab: "character", focus: "ch-profiles-title",' in _read("tabs/character/profiles.js")
+    assert 'id="ch-profiles-title"' in _read("tabs/character/profiles.js")
+    assert "focus?" in _read("reload.js")
+    # 다시 붙을 때
+    assert 'on("reconnect", reportDirty);' in main
+    assert 'on("open", resyncDownloads);' in main
+    resync = _fn_body(main, "async function resyncDownloads(")
+    assert 'api.get("/api/state")' in resync and "runningDownloads.clear();" in resync and "trackDownload(p)" in resync
+    # 로그창 전의 줄·스위치 배선 한 번
+    logs = _read("tabs/logs.js")
+    append_log = _fn_body(logs, "export function appendLog(")
+    assert "if (early.length < EARLY_MAX) early.push(p);" in append_log
+    assert "for (const p of early.splice(0)) appendLog(p);" in _fn_body(logs, "export function init(")
+    install = _fn_body(_read("view.js"), "export function install(")
+    assert install.index("if (installed) return;") < install.index("installed = true;") < install.index("addEventListener")

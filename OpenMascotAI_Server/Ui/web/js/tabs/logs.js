@@ -26,6 +26,8 @@ import * as usage from "./logs/usage.js";
 import { t, tErr, tMsg } from "../i18n.js";
 
 const MAX_LOG_LINES = 2000;   // 로그창 하나에 남기는 줄 수 상한 — 넘으면 오래된 줄부터 지운다
+const EARLY_MAX = 200;        // 로그창이 생기기 전에 받아 두는 줄 수 상한
+const early = [];             // 로그창이 생기기 전(부팅 중 — 이 탭 init 전, '고급 설정 보기' 저장 실패 같은)에 온 줄 — init이 붙인다
 
 /** System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1 — 다른 탭 log() 래퍼와 같은 규칙). */
 function report(message, css = "log-info") {
@@ -65,6 +67,8 @@ export function init(state) {
         <span id="logs-rag-result" class="muted">${t("결과 : (버튼을 누르면 ddgs 웹 검색을 1회 실행합니다)")}</span>
       </div>
     </div>`;
+  // 로그창이 생기기 전에 들어온 줄을 차례대로 붙인다 — 예전에는 버렸다(관리 패널 1단계 최종 검토: 부팅 중 스위치 저장 실패 줄)
+  for (const p of early.splice(0)) appendLog(p);
 
   // 진단 두 버튼 → 모니터링(window 이벤트, 순환 import 금지) — 누른 버튼을 실어 보내 그 버튼을 잠근다. 받는 쪽(monitoring.js)이
   // detail.handled를 남긴다 — 홈 탭이 부팅에 실패해 받을 리스너가 없으면 눌러도 아무 일이 없으므로 그때는 알린다
@@ -165,10 +169,14 @@ async function onRagTest() {
 
 // 다른 탭도 사용자 안내를 같은 System 로그창에 남길 수 있도록 내보낸다
 // (기존 PyQt판에서 각 컨트롤러가 같은 logger로 남기던 문구들).
-/** ws "log" 핸들러이자 다른 탭의 안내 출구 — {channel, css, message}를 해당 로그창에 한 줄 추가한다(2000줄 상한·자동 스크롤). */
+/** ws "log" 핸들러이자 다른 탭의 안내 출구 — {channel, css, message}를 해당 로그창에 한 줄 추가한다(2000줄 상한·자동 스크롤). 로그창이 아직
+ *  없으면(부팅 중) 받아 두었다가 init이 붙인다(EARLY_MAX줄까지). */
 export function appendLog(p) {
   const pane = document.getElementById(p.channel === "llm" ? "log-llm" : "log-system");
-  if (!pane) return;
+  if (!pane) {
+    if (early.length < EARLY_MAX) early.push(p);
+    return;
+  }
   const atBottom = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 8;
   const div = document.createElement("div");
   div.className = p.css;

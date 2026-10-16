@@ -47,6 +47,7 @@ import * as hiddenValues from "./hidden_values.js";
 import { levelOf } from "./levels.js";
 import { setLoraItems } from "./lora_names.js";
 import { notify, rewriteNotice } from "./notice.js";
+import { fillMore, moreHtml } from "./details.js";
 import { inputLossLine, reloadLossLines, reloadPage, reloadState } from "./reload.js";
 import { restartShown } from "./service_state.js";
 import * as logs from "./tabs/logs.js";
@@ -70,6 +71,14 @@ const tabs = { logs, monitoring, llm, ttsfilter, asr, library, devices, characte
 // 모듈 이름 → 그 화면이 있는 사이드바 탭(data-tab). 표에 없으면 같은 이름 — 음성 인식(asr)은 목소리 탭(ttsfilter) 안에 그린다
 // (스펙 2026-10-13 control-panel-ui §2). 탭 점(바뀐 탭)·적용을 막은 칸으로 옮기기·초기화 실패 보고가 이 표로 탭을 찾는다.
 const NAV_OF = { asr: "ttsfilter" };
+
+// 한 탭을 둘이 나눠 그리는 모듈의 부분 이름(원문 — 쓰는 곳에서 t()) — 그 부분만 부팅에 실패하면 실패 카드·알림이 "이 탭"이 아니라 그 부분을
+// 말한다(목소리·듣기 탭: 목소리 카드는 ttsfilter, 듣기 카드는 asr — 관리 패널 2단계 Task 8 검토, 예전에는 음성 인식만 실패해도 "이 탭의 설정은
+// 저장에서 제외"라고 했다)
+const PART_NAMES = {
+  ttsfilter: "목소리", // loc-key
+  asr: "음성 인식", // loc-key
+};
 
 /** 모듈 이름 → 사이드바 탭 이름(NAV_OF, 없으면 그대로). */
 function navOf(name) {
@@ -358,6 +367,8 @@ function reportDirty() {
 }
 dirty.onChange(reportDirty);
 unsaved.onChange(reportDirty);
+// 관리 패널(이 페이지를 띄운 서버)이 다시 켜졌으면(업데이트 적용 등) 알려 둔 값이 없다 — 다시 붙을 때마다 다시 알린다(관리 패널 7단계 후속)
+on("reconnect", reportDirty);
 
 let dirtyNavTabs = new Set();      // 적용하지 않은 설정 변경이 있는 사이드바 탭(dirty.onTabsChange — 모듈 이름을 navOf로)
 let unsavedNavTabs = new Set();    // 저장하지 않은 입력이 있는 사이드바 탭(unsaved.onChange)
@@ -737,11 +748,13 @@ document.getElementById("lang-btn").addEventListener("click", async () => {
     try {
       await api.put("/api/ui-language", { language: next });
     } catch (err) {
-      report(t("언어를 저장하지 못했습니다: {0}", tErr(err)), "log-error");   // 사이드바 알림·System 로그 — 페이지는 그대로(새로 읽지 않는다)
+      // 사이드바 알림은 할 일까지 쉬운 한 줄, 원문은 서버 기록 줄 끝에만 — 페이지는 그대로(새로 읽지 않는다)
+      report(t("언어를 저장하지 못했습니다 — 잠시 뒤 다시 눌러 보세요"), "log-error", tErr(err));
       return;
     }
   }
-  reloadPage({ tab: activeTab() });   // 묻고 동의했으니 beforeunload 경고는 내지 않는다(reloadPage가 기준선을 다시 잡는다)
+  // 묻고 동의했으니 beforeunload 경고는 내지 않는다(reloadPage가 기준선을 다시 잡는다). 새로 읽은 뒤 포커스는 이 버튼으로(focusAfterReload)
+  reloadPage({ tab: activeTab(), focus: "lang-btn" });
 });
 
 /** 언어 전환 창(적용하지 않은 변경이나 저장하지 않은 입력이 있을 때만) — 새로 읽기라 사라지는 것(있는 것만 — 입력은 이름까지)과 남기는 길. */
@@ -764,6 +777,17 @@ function trackDownload(p) {
   else runningDownloads.delete(p.key);
 }
 on("download_progress", trackDownload);
+
+/** 받는 중인 다운로드 목록을 /api/state로 다시 맞춘다 — 웹소켓이 열릴 때마다(처음·다시 붙을 때). 끊긴 동안 끝나거나 시작된 받기를 놓치면
+ *  [프로그램 종료] 창이 없는 다운로드를 말하거나 진행 중인 것을 빠뜨렸다(관리 패널 5b 최종 검토). 읽지 못하면 지난 목록을 둔다. */
+async function resyncDownloads() {
+  try {
+    const state = await api.get("/api/state");
+    runningDownloads.clear();
+    for (const p of Object.values(state.downloads || {})) trackDownload(p);
+  } catch (_) { /* 다음 진행 메시지가 다시 맞춘다 */ }
+}
+on("open", resyncDownloads);
 
 /** 서버가 실행·기동·재시작 중인가 — 오류로 멈춘 서버는 종료해도 끊길 것이 없다. */
 function serverActive() {
@@ -813,9 +837,9 @@ function setConnBanner(show) {
 }
 on("disconnect", () => setConnBanner(true));
 
-/** 실패 카드 한 장 — 제목·사유·(있으면) 안내 한 줄·[다시 시도](페이지 새로 읽기 — retryLoad). 문구는 이미 번역된 값으로 받는다(textContent로만
- *  넣는다). */
-function failureCard(id, title, reason, note = "") {
+/** 실패 카드 한 장 — 제목·사유·(있으면) 안내 한 줄·'▸ 자세히'(tech — 원문 줄 목록, 비면 숨는다)·[다시 시도](페이지 새로 읽기 — retryLoad).
+ *  문구는 이미 번역된 값으로 받는다(textContent로만 넣는다 — '▸ 자세히' 틀은 고정 문구뿐인 details.js moreHtml, 원문은 fillMore가 글로 넣는다). */
+function failureCard(id, title, reason, note = "", tech = []) {
   const card = document.createElement("div");
   card.id = id;
   card.className = "card boot-error";
@@ -831,12 +855,19 @@ function failureCard(id, title, reason, note = "") {
     n.textContent = note;
     card.append(n);
   }
+  card.insertAdjacentHTML("beforeend", moreHtml(`${id}-more`));
   const retry = document.createElement("button");
   retry.className = "accent";
   retry.textContent = t("다시 시도");
   retry.addEventListener("click", retryLoad);
   card.append(retry);
   return card;
+}
+
+/** 실패 카드를 구역 맨 위에 넣고 '▸ 자세히'를 채운다(카드가 문서에 붙은 뒤 — fillMore는 id로 찾는다). */
+function prependFailure(section, card, tech) {
+  section.prepend(card);
+  fillMore(`${card.id}-more`, tech);
 }
 
 /**
@@ -876,25 +907,49 @@ function tabLabel(name) {
 }
 
 /**
- * 부팅 실패 — 상태·설정을 못 읽으면 탭이 빈 채로 남으므로 홈(모니터링 탭) 맨 위에 사유와 [다시 시도]를 보인다.
- * 관리 서버에 닿지도 못했으면(network) 사유는 api.js의 사람 말("관리 패널과 연결이 끊겼습니다 — …")이고 할 일을 한 줄 덧붙인다.
+ * 부팅 실패 — 상태·설정을 못 읽으면 탭이 빈 채로 남으므로 홈 맨 위에 쉬운 사유 한 줄과 [다시 시도]를 보이고 원문은 '▸ 자세히'에 둔다.
+ * 관리 패널에 닿지도 못했으면(err.network) 사유는 api.js의 공용 문장("관리 패널과 연결이 끊겼습니다 — 관리 패널 창을 다시 열어 보세요")
+ * 하나뿐이다 — 예전에는 그 아래에 다른 할 일("관리 패널 창(openmascotai.py)이 켜져 있는지 …")과 '관리 서버'를 덧붙여 두 안내가 엇갈렸다
+ * (관리 패널 5d 최종 검토). 서버가 사유를 주면 그 글, 사유 없는 응답(tErr의 쉬운 한 줄)·화면 쪽 오류(부팅 코드의 예외)는 다시 시도하라는 글.
  */
-function showBootFailure(reason, network = false) {
+function showBootFailure(err) {
   if (document.getElementById("boot-error")) return;
   showTab("monitoring");
   const section = document.getElementById("tab-monitoring");
-  if (section) section.prepend(failureCard("boot-error", t("관리 패널을 불러오지 못했습니다"),
-                                           reason ? t("사유: {0}", reason) : t("관리 서버가 응답하지 않습니다."),
-                                           network ? t("관리 패널 창(openmascotai.py)이 켜져 있는지 확인한 뒤 [다시 시도]를 누르세요.") : ""));
+  if (!section) return;
+  const fromServer = Boolean(err && (err.network || err.detail || Array.isArray(err.detailI18n)));
+  const reason = fromServer ? tErr(err)
+    : t("관리 패널 화면을 준비하지 못했습니다 — [다시 시도]를 눌러 보고, 계속되면 관리 패널을 다시 켜 보세요");
+  const tech = [err && err.tech, err && err.message, err && !err.message ? String(err) : ""].filter(Boolean).map(String);
+  prependFailure(section, failureCard("boot-error", t("관리 패널을 불러오지 못했습니다"), reason, "", tech), tech);
 }
 
-/** 탭 하나의 초기화 실패 — 그 탭에만 사유와 [다시 시도]를 보이고 나머지 탭은 계속 쓴다(그 탭은 저장에서 빠진다).
- *  다른 탭 안 자기 자리(#<이름>-root — 목소리 탭의 ttsfilter-root·asr-root)가 있으면 거기에, 없으면 탭 구역 맨 위에. */
+/** 탭 하나(또는 한 탭을 나눠 그리는 모듈의 한 부분 — PART_NAMES)의 초기화 실패 — 그 자리에만 쉬운 사유와 [다시 시도]를 보이고 나머지는 계속
+ *  쓴다(그 모듈은 저장에서 빠진다). 원문(예외 글)은 '▸ 자세히'. 다른 탭 안 자기 자리(#<이름>-root — 목소리 탭의 ttsfilter-root·asr-root)가
+ *  있으면 거기에, 없으면 탭 구역 맨 위에. */
 function showTabFailure(name, err) {
   const section = document.getElementById(`${name}-root`) || document.getElementById(`tab-${navOf(name)}`);
-  if (section) section.prepend(failureCard(`tab-error-${name}`, t("이 탭을 불러오지 못했습니다"),
-                                           t("사유: {0}", (err && err.message) || String(err)),
-                                           t("이 탭의 설정은 저장에서 제외되고, 저장된 값은 그대로 둡니다.")));
+  if (!section) return;
+  const part = PART_NAMES[name] ? t(PART_NAMES[name]) : "";
+  const tech = [(err && err.message) || String(err)];
+  prependFailure(section, failureCard(`tab-error-${name}`,
+                                      part ? t("이 탭의 {0} 부분을 불러오지 못했습니다", part) : t("이 탭을 불러오지 못했습니다"),
+                                      part ? t("{0} 설정은 저장에서 빠지고 저장된 값은 그대로 둡니다 — [다시 시도]를 눌러 보세요", part)
+                                        : t("이 탭의 설정은 저장에서 빠지고 저장된 값은 그대로 둡니다 — [다시 시도]를 눌러 보세요"), "", tech), tech);
+}
+
+/** 새로 읽은 뒤의 첫 포커스 — 넘겨받은 자리(id — 누른 버튼·그 일의 카드 제목, reload.js reloadPage의 focus)가 보이면 그리로, 아니면 지금 탭
+ *  버튼으로. 새로 읽은 페이지는 포커스가 body에서 시작해 키보드 사용자가 맨 위부터 다시 탭해야 했다(관리 패널 5d 최종 검토). 포커스를 받지 않는
+ *  요소(카드 제목)에는 tabindex="-1"을 단다. 데이터 탭 결과(sqlLine을 넘긴 새로 읽기)는 이 뒤에 tabs/sql.js가 그 카드 제목으로 옮긴다. */
+function focusAfterReload(id) {
+  const el = id ? document.getElementById(id) : null;
+  if (el && el.getClientRects().length) {
+    if (!el.matches("button, a[href], input, select, textarea, [tabindex]")) el.setAttribute("tabindex", "-1");
+    el.focus();
+    if (document.activeElement === el) return;
+  }
+  const btn = document.querySelector(".nav-btn.active");
+  if (btn) btn.focus();
 }
 
 /**
@@ -920,7 +975,7 @@ async function boot() {
     panelOnlyKeys = new Set(Array.isArray(cfg.panel_only_keys) ? cfg.panel_only_keys : []);
     hiddenValues.remember(cfg);  // 숨긴 값 알림(스펙 2026-10-13 control-panel-ui §7) — 저장값·서버 기본값·비교에서 뺄 키
   } catch (err) {
-    showBootFailure(tErr(err), Boolean(err && err.network));
+    showBootFailure(err);
     return;
   }
   setLoraItems(state.lora_items);   // 받은 캐릭터 말투(LoRA)의 캐릭터 이름(다운로드 등록부) — 탭이 그리기 전에(대화 모델 탭·홈 정보 줄)
@@ -935,7 +990,9 @@ async function boot() {
     }
   }
   for (const name of failedTabs) {
-    report(t("{0} 탭 초기화 실패로 이 탭의 설정은 저장에서 제외됩니다(저장된 값은 그대로 둡니다)", tabLabel(navOf(name))), "log-error");
+    report(PART_NAMES[name]
+      ? t("{0} 탭의 {1} 부분을 불러오지 못해 그 설정은 저장에서 뺍니다 — 저장된 값은 그대로입니다", tabLabel(navOf(name)), t(PART_NAMES[name]))
+      : t("{0} 탭을 불러오지 못해 그 탭의 설정은 저장에서 뺍니다 — 저장된 값은 그대로입니다", tabLabel(navOf(name))), "log-error");
   }
   markPanelOnlyFields();       // 탭 DOM이 그려진 뒤 — 관리 전용 칸 묶음에 '재시작 없음' 표시
   hiddenValues.install();      // 탭 DOM이 그려진 뒤 — 고급 칸에 기본값과 다른 값이 숨어 있으면 그 탭 맨 아래에 한 줄
@@ -964,6 +1021,7 @@ async function boot() {
   const back = reloadState();
   if (back && back.tab) showTab(back.tab);
   if (back && back.notice) notify(String(back.notice), back.noticeCss || "log-success");
+  if (back) focusAfterReload(back.focus);
   connect();
 }
-boot().catch((err) => showBootFailure((err && err.message) || String(err)));
+boot().catch((err) => showBootFailure(err));

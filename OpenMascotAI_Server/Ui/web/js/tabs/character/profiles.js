@@ -414,7 +414,8 @@ async function loadProfile(name) {
   if (tail) parts.push(tail);
   if (notes.length) parts.push(t("경고: {0}", notes.join(" / ")));
   // 폼을 저장된(불러온) 설정으로 다시 채운다 — 옛 폼 그대로 [설정 적용]을 누르면 불러오기 전 값이 되살아난다(reload.js)
-  reloadPage({ tab: "character", notice: parts.join(" · "), noticeCss: notes.length ? "log-warning" : "log-success" });
+  reloadPage({ tab: "character", focus: "ch-profiles-title", notice: parts.join(" · "),
+               noticeCss: notes.length ? "log-warning" : "log-success" });
 }
 
 /** 프로필을 지운다 — 창으로 물은 뒤 DELETE /api/character-profiles?name=. 지금 설정은 그대로다. */

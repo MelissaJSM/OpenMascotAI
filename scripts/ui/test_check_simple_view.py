@@ -250,3 +250,13 @@ def test_cli_reports_bad_collected_file(tmp_path, capsys):
     path = _write(tmp_path, [{"lang": "ko"}])
     assert c.main([path]) == 2
     assert "0번 항목" in capsys.readouterr().out
+
+
+
+@pytest.mark.parametrize("text, lang", [("관리 서버가 응답하지 않습니다", "ko"), ("관리서버 연결", "ko"),
+                                        ("The management server is not responding", "en")],
+                         ids=["ko-sentence", "ko-no-space", "en"])
+def test_management_server_is_not_a_glossary_name(terms, text, lang):
+    """서버 쪽 이름은 '서버'·'관리 패널' 둘뿐이다(공통 설계 §5-2) — '관리 서버'('management server')도 기본 화면에 쓰지 않는다(관리 패널 마무리 —
+    계획 8: 예전에는 창 글 게이트만 따로 찾았고 부팅 실패 카드의 "관리 서버가 응답하지 않습니다."는 빠져나갔다)."""
+    assert rule_ids(text, lang, terms) == [f"g-server-names-{lang}"]
