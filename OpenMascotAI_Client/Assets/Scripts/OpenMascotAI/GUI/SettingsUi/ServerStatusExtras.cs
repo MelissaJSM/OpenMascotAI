@@ -6,7 +6,8 @@
 // ② [관리 패널 열기]가 창도 포트도 찾지 못하면 "관리 패널이 꺼져 있어요. …" + [켜는 방법 보기 ↗](설명서 getting-started/install-server).
 // ③ '▸ 자세히'(DetailToggle) — 끊겼을 때 시도한 주소·결과·원문·관리 패널을 찾은 결과, [서버 다시 시작]이 실패했을 때 응답 코드(ServerClient.StatusDetail).
 // 컴포넌트는 서버 연결 페이지(ContentArea/Monitoring)에 붙어 그 페이지가 보이는 동안만 돈다: 0.5초마다 줄을 맞추고, 이 컴퓨터이고 끊겨 있으면 5초마다 관리 패널을
-// 찾아 ServerClient.NotePanelFinding으로 넘긴다(상태 줄·상태등 풍선의 원인이 L2~L5로 바뀐다 — 늘 돌지 않는다, 스펙 §8-4).
+// 찾아 ServerClient.NotePanelFinding으로 넘긴다(상태 줄·상태등 풍선의 원인이 L2~L5로 바뀐다 — 늘 돌지 않는다, 스펙 §8-4). 페이지가 닫히면 그 결과를 버린다
+// (ServerClient.ForgetPanelFinding — 닫힌 동안은 낡는다). '꺼져 있음' 줄은 페이지를 다시 열 때·붙었을 때·배경 찾기가 관리 패널을 찾았을 때 접는다(C3 검토 후속 M2·M5).
 // 줄은 자비스 탭의 비활성 RowTemplate(라벨 + 버튼)을 복제해 상태 카드(StatusCard) 안 상태 줄 바로 아래에 둔다(이름 앞붙이 SettingLevels.RuntimeRowPrefix — 베이커
 // 순서 검사·기동 자가 점검·표지 없는 줄 찾기 밖, 카드의 기본 단계를 따른다). 보이고 숨기는 것은 SetActive만(투명 창 알파 0 프레임 금지).
 // 부르는 곳: UiRuntimeBootstrap.Install(숨긴 값 알림 뒤).
@@ -65,7 +66,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                                  + ", ServerClient " + (server != null));
                 return null;
             }
-            var extras = page.GetComponent<ServerStatusExtras>() ?? page.gameObject.AddComponent<ServerStatusExtras>();
+            // 이미 있으면 그것을 — 'GetComponent() ?? AddComponent()'는 Unity의 파괴된 오브젝트 판정을 건너뛴다(C3 검토 후속 M11)
+            if (!page.TryGetComponent(out ServerStatusExtras extras)) extras = page.gameObject.AddComponent<ServerStatusExtras>();
             return extras.Build(card, status, template, server) ? extras : null;
         }
 
@@ -97,11 +99,18 @@ namespace OpenMascotAI.GUI.SettingsUi
             return true;
         }
 
-        /// <summary>페이지가 다시 보이면 바로 맞추고 바로 찾는다.</summary>
+        /// <summary>페이지가 다시 보이면 바로 맞추고 바로 찾는다 — 지난번의 '꺼져 있음' 줄은 접는다(다시 누르면 다시 찾는다 — C3 검토 후속 M5).</summary>
         void OnEnable()
         {
             _nextRefresh = 0f;
             _nextLookup = 0f;
+            if (_noteRow != null && _noteRow.gameObject.activeSelf) _noteRow.gameObject.SetActive(false);
+        }
+
+        /// <summary>페이지가 닫히면 이 탭이 찾은 관리 패널 결과를 버린다 — 닫혀 있는 동안은 찾지 않아 낡는다(C3 검토 후속 M2, ServerClient.ForgetPanelFinding).</summary>
+        void OnDisable()
+        {
+            if (_server != null) _server.ForgetPanelFinding();
         }
 
         /// <summary>
@@ -119,7 +128,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (now >= _nextLookup && _server.IsLocalServer && !_server.IsConnected && !ControlPanelFinder.Busy)
             {
                 _nextLookup = now + IntroFlowModel.PanelRecheckSec;
-                StartCoroutine(ControlPanelFinder.Locate(r => { if (_server != null) _server.NotePanelFinding(r.Finding, r.Url); }));
+                StartCoroutine(ControlPanelFinder.Locate(r =>
+                {
+                    if (_server != null) _server.NotePanelFinding(r.Finding, r.Url);
+                    if (r.Url != null && _noteRow != null) _noteRow.gameObject.SetActive(false);   // 관리 패널이 켜졌다 — '꺼져 있음' 줄을 접는다(M5)
+                }));
             }
         }
 
@@ -130,7 +143,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             string text = local ? ServerCauseModel.LocalPanelHint : ServerCauseModel.RemotePanelHint(_server.ConnectedHost);
             if (_panelText != null && _panelText.text != text) _panelText.text = text;
             if (_openButton != null && _openButton.gameObject.activeSelf != local) _openButton.gameObject.SetActive(local);
-            if (!local && _noteRow != null && _noteRow.gameObject.activeSelf) _noteRow.gameObject.SetActive(false);
+            if ((!local || _server.IsConnected) && _noteRow != null && _noteRow.gameObject.activeSelf) _noteRow.gameObject.SetActive(false);   // 다른 PC거나 붙었다(M5)
             var detail = _server.StatusDetail;
             if (_detail != null && detail != _shownDetail)
             {
@@ -157,7 +170,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             var row = existing != null ? existing : (RectTransform)Instantiate(template.gameObject, card, false).transform;   // 템플릿이 비활성이라 복제본도 비활성
             row.name = name;
             row.SetSiblingIndex(Mathf.Min(index, card.childCount - 1));
-            var le = row.GetComponent<LayoutElement>() ?? row.gameObject.AddComponent<LayoutElement>();
+            if (!row.TryGetComponent(out LayoutElement le)) le = row.gameObject.AddComponent<LayoutElement>();
             le.minHeight = RowHeight;
             le.preferredHeight = RowHeight;
             row.sizeDelta = new Vector2(row.sizeDelta.x, RowHeight);

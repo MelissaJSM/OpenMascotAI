@@ -71,7 +71,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                 var pageTr = settingRt.Find("ContentArea/" + page);
                 var content = pageTr != null ? pageTr.Find("Viewport/Content") : null;
                 if (content == null) continue;
-                var notice = pageTr.GetComponent<HiddenValuesNotice>() ?? pageTr.gameObject.AddComponent<HiddenValuesNotice>();
+                // 이미 있으면 그것을 — 'GetComponent() ?? AddComponent()'는 Unity의 파괴된 오브젝트 판정을 건너뛴다(C3 검토 후속 M11)
+                if (!pageTr.TryGetComponent(out HiddenValuesNotice notice)) notice = pageTr.gameObject.AddComponent<HiddenValuesNotice>();
                 if (notice.Build(page, content, template, settingRt, fps)) made++;
             }
             Debug.Log("[SettingsView] 숨긴 값 알림 줄 " + made + "곳(" + string.Join(", ", pages) + ")");
@@ -87,7 +88,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _row = existing != null ? existing : (RectTransform)Instantiate(template.gameObject, content, false).transform;   // 템플릿이 비활성이라 복제본도 비활성
             _row.name = RowName;
             _row.SetSiblingIndex(SiblingIndexFor(content, _row));
-            var le = _row.GetComponent<LayoutElement>() ?? _row.gameObject.AddComponent<LayoutElement>();
+            if (!_row.TryGetComponent(out LayoutElement le)) le = _row.gameObject.AddComponent<LayoutElement>();
             le.minHeight = RowHeight;
             le.preferredHeight = RowHeight;
             _row.sizeDelta = new Vector2(_row.sizeDelta.x, RowHeight);

@@ -14,6 +14,8 @@
 // 설정을 읽자마자 그래픽 설정의 프레임 상한(수직 동기·목표 fps)을 적용한다 — 메인 씬 전에는 그래픽 탭 적용이 없다(K4 검토).
 // 검사 인자(그 실행에서만): -uitextdump(원인 화면마다 "intro/<원인>"으로 보이는 글을 모은다), -introaction address|code|details(첫 원인 화면에서 대신 누른다),
 // -panelports(관리 패널을 찾을 포트 — ControlPanelFinder). 그때 "[IntroDump] intro/<원인> shown rect=x0,y0,x1,y1" 로그를 남긴다(무인 캡처).
+// C3 검토 후속(캐릭터 앱 C4a Task 0): 먼저 받은 /health 결과는 3초 안의 것만 쓰고 관리 패널이 '준비됨'인데 닿지 못하면 한 번 더 본다(M1), 켜는 중 화면의
+// 확인·찾기는 자식 코루틴이라 [서버 없이 시작]이 바로 먹는다(M3), [관리 패널 열기]는 배경 찾기 중에도 받고 늦은 결과는 누른 화면에만(I1·M4).
 // EN: MonoBehaviour that drives the intro scene as one coroutine (settings → update check → server health → VAD → MainScene).
 //     Rendering goes through IntroView; decisions live in IntroFlowModel/UpdateFlowModel/ServerCauseModel; I/O in UpdateChecker/
 //     FileDownloadService/ControlPanelFinder. A failed server check shows a cause screen (cause button, manual link, Details), the
@@ -102,6 +104,8 @@ namespace OpenMascotAI.Intro
         /// <summary>서버 헬스체크 선행 결과 — UpdateCheck 단계 시작 시 함께 띄우고 ServerHealth 단계가 소비한다(서로 독립).
         /// UpdateCheck를 재시도하면 Begin()으로 세대가 바뀌어 이전 검사의 늦은 결과는 버려진다(순차 실행과 같은 '업데이트 뒤의 최신 상태').</summary>
         private readonly PrefetchSlot<HealthProbe> _healthPrefetch = new PrefetchSlot<HealthProbe>();
+        /// <summary>선행 검사 결과가 들어온 시각(realtimeSinceStartup) — 그보다 HealthProbeFreshSec 넘게 지났으면 다시 묻는다(IntroFlowModel.IsProbeFresh, C3 검토 후속 M1).</summary>
+        private float _healthPrefetchAt;
 
         /// <summary>클릭 투과 게이트가 동작 중인가 — 페이드인 뒤부터(그 전에는 창 스타일을 건드리지 않는다).</summary>
         private bool _clickGateActive;
@@ -339,7 +343,7 @@ namespace OpenMascotAI.Intro
             view.ShowCause(new IntroCauseScreen
             {
                 Title = waiting ? IntroFlowModel.WarmingUpText(0) : ServerCauseModel.Title(o.Cause, ServerAddress()),
-                Body = ServerCauseModel.Body(o.Cause),
+                Body = ServerCauseModel.Body(o.Cause, o.IsLocal, ServerAddress()),   // 다른 PC의 준비 대기 넘김은 그 PC를 말한다(C3 검토 후속 M8)
                 Waiting = waiting,
                 RetryLabel = IntroFlowModel.RetryLabel,
                 ContinueLabel = continueLabel,
@@ -567,7 +571,10 @@ namespace OpenMascotAI.Intro
         private void BeginHealthPrefetch()
         {
             int token = _healthPrefetch.Begin();
-            StartCoroutine(CheckServerHealth(probe => _healthPrefetch.Complete(token, probe)));
+            StartCoroutine(CheckServerHealth(probe =>
+            {
+                if (_healthPrefetch.Complete(token, probe)) _healthPrefetchAt = Time.realtimeSinceStartup;   // 이번 세대의 결과만 시각을 남긴다
+            }));
         }
 
         /// <summary>
@@ -584,6 +591,14 @@ namespace OpenMascotAI.Intro
             PanelLocateResult panel = null;
             if (local && IntroFlowModel.IsTransportFailure(probe.Status)) yield return ControlPanelFinder.Locate(r => panel = r);
             var cause = ServerCauseModel.Decide(local, probe.Status, panel != null ? panel.Finding : PanelFinding.NotSearched);
+            if (ServerCauseModel.ShouldRecheckHealth(cause))
+            {
+                // 관리 패널은 '준비됨'인데 닿지 못함(L5 나) — 찾는 사이 서버가 막 준비됐을 수 있다: /health를 한 번 더 보고 다시 가른다(C3 검토 후속 M1)
+                Debug.Log("[Intro] 관리 패널은 준비됨인데 닿지 못함 — /health를 한 번 더 본다");
+                yield return CheckServerHealth(p => probe = p);
+                if (probe.Status == ServerHealthStatus.Ready) { onDone(StepOutcome.Success()); yield break; }
+                cause = ServerCauseModel.Decide(local, probe.Status, panel != null ? panel.Finding : PanelFinding.NotSearched);
+            }
             if (!ServerCauseModel.IsWaiting(cause)) { onDone(StepOutcome.ServerFail(cause, local, probe, panel)); yield break; }
             yield return WaitWhileStarting(local, probe, panel, onDone);
         }
@@ -611,17 +626,34 @@ namespace OpenMascotAI.Intro
                     while (Time.realtimeSinceStartup < next)
                     {
                         if (_decision == Decision.Continue) { SkipWarmup(onDone); yield break; }
-                        if (wait.TakeSecondChange(Time.realtimeSinceStartup - start, out int sec))
-                            view.SetCauseTitle(IntroFlowModel.WarmingUpText(sec));   // 멈춘 것이 아님을 초로 보인다
+                        TickWarmupTitle(wait, start);   // 멈춘 것이 아님을 초로 보인다
                         yield return null;
                     }
-                    yield return CheckServerHealth(p => probe = p);
-                    if (_decision == Decision.Continue) { SkipWarmup(onDone); yield break; }   // 확인하는 사이(최대 3초) 누른 것
+                    // /health 확인과 관리 패널 찾기는 자식 코루틴으로 돌리고 기다리는 동안에도 매 프레임 [서버 없이 시작]을 본다(C3 검토 후속 M3 — 전에는 확인(최대 3초)·
+                    // 찾기(포트마다 몇 초)가 끝나야 누른 것이 먹었다). 건너뛰면 자식은 끝까지 돌고 그 결과는 버린다(요청을 중간에 끊으면 정리가 돌지 않는다).
+                    bool healthDone = false;
+                    var nextProbe = probe;
+                    StartCoroutine(CheckServerHealth(p => { nextProbe = p; healthDone = true; }));
+                    while (!healthDone)
+                    {
+                        if (_decision == Decision.Continue) { SkipWarmup(onDone); yield break; }
+                        TickWarmupTitle(wait, start);
+                        yield return null;
+                    }
+                    probe = nextProbe;
                     if (local && Time.realtimeSinceStartup >= nextPanel)
                     {
                         nextPanel = Time.realtimeSinceStartup + IntroFlowModel.PanelRecheckSec;
-                        yield return ControlPanelFinder.Locate(r => panel = r);
-                        if (_decision == Decision.Continue) { SkipWarmup(onDone); yield break; }
+                        bool panelDone = false;
+                        var nextPanelResult = panel;
+                        StartCoroutine(ControlPanelFinder.Locate(r => { nextPanelResult = r; panelDone = true; }));
+                        while (!panelDone)
+                        {
+                            if (_decision == Decision.Continue) { SkipWarmup(onDone); yield break; }
+                            TickWarmupTitle(wait, start);
+                            yield return null;
+                        }
+                        panel = nextPanelResult;
                     }
                     screen.Probe = probe;
                     screen.Panel = panel != null ? panel.Finding : PanelFinding.NotSearched;
@@ -663,6 +695,13 @@ namespace OpenMascotAI.Intro
             onDone(StepOutcome.Success());
         }
 
+        /// <summary>켜는 중 화면 제목의 초를 지금 시간으로 — 보이는 초가 바뀔 때만 다시 쓴다(ServerWarmupWait.TakeSecondChange).</summary>
+        private void TickWarmupTitle(ServerWarmupWait wait, float start)
+        {
+            if (wait.TakeSecondChange(Time.realtimeSinceStartup - start, out int sec))
+                view.SetCauseTitle(IntroFlowModel.WarmingUpText(sec));
+        }
+
         /// <summary>선행 결과가 있으면(또는 곧 오면) 그것을 쓰고, 없으면(이 단계 [다시 시도] 등) 직접 검사한다.
         /// 선행 코루틴이 어떤 이유로 죽어 영영 안 오면 요청 타임아웃+여유 뒤 직접 검사로 폴백 — 인트로가 멈추지 않게.</summary>
         private IEnumerator TakeOrCheckServerHealth(System.Action<HealthProbe> onDone)
@@ -674,7 +713,9 @@ namespace OpenMascotAI.Intro
                 // 만료 — 선행 검사를 버린다(세대 무효화). 그래야 이 뒤에 늦게 도착한 결과가 슬롯에 남아 다음 [다시 시도]의 TryTake로 소비되지 않는다.
                 if (_healthPrefetch.IsPending) _healthPrefetch.Discard();
             }
-            if (_healthPrefetch.TryTake(out var prefetched)) { onDone(prefetched); yield break; }
+            // 먼저 받은 결과는 HealthProbeFreshSec 안일 때만 쓴다 — 업데이트 질문 화면에서 기다린 사이 서버가 켜졌을 수 있다(C3 검토 후속 M1)
+            if (_healthPrefetch.TryTake(out var prefetched) && IntroFlowModel.IsProbeFresh(_healthPrefetchAt, Time.realtimeSinceStartup))
+            { onDone(prefetched); yield break; }
             yield return CheckServerHealth(onDone);
         }
 

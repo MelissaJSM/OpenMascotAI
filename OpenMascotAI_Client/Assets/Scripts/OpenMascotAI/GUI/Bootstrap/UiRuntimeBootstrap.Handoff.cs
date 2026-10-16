@@ -3,7 +3,8 @@
 // 시작 화면 원인 화면의 [서버 주소 바꾸기]·[접속 코드 넣기](스펙 2026-10-16 character-app-ui §8-5, 결정 6 — 캐릭터 앱 C3)는 서버 없이 시작하며
 // Settings/RuntimeState.PendingSettingsHandoff에 칸을 남긴다. 메인 화면 설치(Install)가 끝나면 한 번 꺼내 비우고, 부팅 잠금 판정(GameManager.Start 끝)이 끝날 만큼
 // 기다린 뒤 잠겨 있지 않으면 설정 창을 '서버 연결' 탭으로 열어 그 칸(서버 주소 IpInput / 접속 코드 AccessTokenInput)에 커서를 둔다(SettingController.OpenAtTabFocusing).
-// 잠겨 있으면 열지 않는다(잠금 화면 위에 설정 창을 띄우지 않는다). 검사용 로그 "[Handoff] <칸> shown rect=x0,y0,x1,y1"(설정 창 사각형 — 무인 캡처, -introaction address|code),
+// 잠긴 채로 시작했으면 풀릴 때까지 칸을 들고 기다렸다가 연다(잠금 화면 위에는 설정 창을 띄우지 않는다 — C3 검토 후속 M10: 전에는 버렸다). 검사용 로그
+// "[Handoff] <칸> shown rect=x0,y0,x1,y1"(설정 창 사각형 — 무인 캡처, -introaction address|code),
 // -uitextdump면 그 페이지 글도 모은다. 메인스레드 전용.
 // EN: Consumes the intro's settings hand-off once after Install: unless the app booted locked, opens the settings window on the
 //     Server connection tab and focuses the server-address or access-code field, then logs the window rect for unattended checks.
@@ -21,6 +22,11 @@ namespace OpenMascotAI.GUI.Bootstrap
     {
         /// <summary>부팅 잠금 판정과 첫 레이아웃을 기다리는 시간(초).</summary>
         const float HandoffDelaySec = 1f;
+        /// <summary>잠금이 풀렸는지 보는 간격(초).</summary>
+        const float LockPollSec = 0.5f;
+
+        /// <summary>지금 잠겨 있는가(잠금 화면이 떠 있다 — locking.lockingOn).</summary>
+        static bool IsLocked() => SettingsService.Current != null && SettingsService.Current.locking.lockingOn;
 
         /// <summary>넘겨받은 칸이 있으면 한 번 꺼내 비우고(다시 올린 씬에서 또 열지 않게) 잠시 뒤 설정 창을 연다 — Install 끝.</summary>
         static void InstallSettingsHandoff(GameManager gm, InstallContext ctx)
@@ -33,13 +39,20 @@ namespace OpenMascotAI.GUI.Bootstrap
             gm.StartCoroutine(OpenHandoffSoon(gm, ctx.SettingCtrl, ctx.SettingRt, target));
         }
 
-        /// <summary>HandoffDelaySec 뒤 잠겨 있지 않으면 '서버 연결' 탭의 그 칸에 커서를 두고, 창이 자리를 잡으면 사각형을 남긴다.</summary>
+        /// <summary>HandoffDelaySec 뒤(잠겨 있으면 풀린 뒤) '서버 연결' 탭의 그 칸에 커서를 두고, 창이 자리를 잡으면 사각형을 남긴다.</summary>
         static IEnumerator OpenHandoffSoon(GameManager gm, SettingController settingCtrl, RectTransform settingRt, SettingsHandoff target)
         {
             yield return new WaitForSecondsRealtime(HandoffDelaySec);
             if (settingCtrl == null) yield break;
-            if (SettingsService.Current != null && SettingsService.Current.locking.lockingOn)
-            { Debug.Log("[Handoff] 잠긴 채로 시작 — 설정 창을 열지 않는다: " + target); yield break; }
+            if (IsLocked())
+            {
+                Debug.Log("[Handoff] 잠긴 채로 시작 — 잠금을 풀면 연다: " + target);
+                while (IsLocked())
+                {
+                    yield return new WaitForSecondsRealtime(LockPollSec);
+                    if (settingCtrl == null) yield break;
+                }
+            }
             var field = HandoffField(gm, settingRt, target);
             if (field == null) Debug.LogWarning("[Handoff] 넘겨받은 칸을 찾지 못함 — 탭만 연다: " + target);
             bool opening = !settingCtrl.SettingsOpen;

@@ -11,7 +11,8 @@ namespace OpenMascotAI.Intro
     public enum WarmupVerdict { Failed, NotReady, KeepWaiting, Ready }
 
     /// <summary>
-    /// 서버 준비 대기(인트로 ServerHealth 단계). 첫 결과가 준비 중일 때만 만든다 — 첫 결과가 연결 실패면 서버가 없는 것이라 바로 실패다.
+    /// 서버 준비 대기(인트로 ServerHealth 단계). 첫 결과가 준비 중(503)이거나, 응답이 없어도 이 컴퓨터의 관리 패널이 '켜는 중'일 때 만든다(원인이 Starting —
+    /// IntroFlowController.WaitForServer). 그 밖의 첫 실패는 기다리지 않고 바로 원인 화면이다(C3 검토 후속 — 옛 설명은 503만 말했다).
     /// </summary>
     public sealed class ServerWarmupWait
     {
