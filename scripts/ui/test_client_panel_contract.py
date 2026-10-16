@@ -3,7 +3,9 @@
 # 캐릭터 앱이 관리 패널을 찾고 읽는 계약(스펙 docs/superpowers/specs/2026-10-16-character-app-ui-design.md §8-4·§13)이 서버 원문과 같은지 — 캐릭터 앱
 # Intro/Model/ControlPanelState.cs의 창 제목·주소·포트 대역·확인 시간·상태 경로·아는 overall 낱말을 서버 openmascotai.py(WINDOW_TITLE·WINDOW_TITLE_EN·
 # MANAGER_HOST·MANAGER_PORT_START·MANAGER_PORT_COUNT·PANEL_PROBE_TIMEOUT·verify_manager)·Core/runtime/origin_guard.py(PANEL_PORTS)·감독자
-# Core/manager/supervisor*.py(overall 값)와 대조한다. 서버 쪽을 바꾸면 이 테스트가 캐릭터 앱도 보게 한다(서버 파일은 읽기만 한다).
+# Core/manager/supervisor*.py(overall 값)와 대조한다. 판정이 읽는 status 칸(overall·in·llm·tts·asr·running·error_hint·diagnosis)이 감독자 스냅샷(snapshot())에
+# 있는지, 판정이 견주는 램프 낱말(running(ready)·booting·error)을 감독자가 내는지도 본다(C3 검토 후속 M7). 서버 쪽을 바꾸면 이 테스트가 캐릭터 앱도 보게 한다
+# (서버 파일은 읽기만 한다).
 # 실행: (저장소 루트, conda ProjectLucia 환경의 파이썬) python -m pytest scripts/ui -q -p no:cacheprovider
 # EN: Cross-checks the character app's control-panel finder contract against the server sources (read-only).
 # ──────────────────────────────────────────────────────────────────────────────
@@ -65,3 +67,40 @@ def test_known_overall_words_cover_every_supervisor_overall():
     assert emitted, "감독자 소스에서 overall 값을 찾지 못했다"
     assert emitted <= words, ("캐릭터 앱이 모르는 overall 낱말 — ControlPanelState.KnownOverall·Classify를 본다: "
                               + ", ".join(sorted(emitted - words)))
+
+
+def _client_status_keys(cs: str) -> set:
+    """ControlPanelState.TryParse가 status(감독자 스냅샷)에서 읽는 칸 이름."""
+    body = re.search(r"public static bool TryParse\(.*?\n        \}", cs, re.S)
+    assert body, "ControlPanelState.TryParse를 찾지 못했다"
+    keys = set(re.findall(r'(?:StringOf|BoolOf)\(s,\s*"([^"]+)"\)', body.group(0)))
+    keys |= set(re.findall(r's\.TryGetValue\("([^"]+)"', body.group(0)))
+    return keys
+
+
+def test_status_keys_the_client_reads_are_in_the_supervisor_snapshot():
+    keys = _client_status_keys(CLIENT.read_text(encoding="utf-8"))
+    assert {"overall", "in", "llm", "tts", "asr", "running", "error_hint", "diagnosis"} <= keys, keys
+    src = (SUPERVISOR_DIR / "supervisor.py").read_text(encoding="utf-8")
+    snap = re.search(r"def snapshot\(self\)[^\n]*\n(.*?)\n    def ", src, re.S)
+    assert snap, "감독자 snapshot()을 찾지 못했다"
+    emitted = set(re.findall(r'"([a-z_]+)":', snap.group(1)))
+    if "**self._service" in snap.group(1):   # 서비스별 램프 칸은 _service 사전째 펼친다
+        service = re.search(r"self\._service\s*=\s*\{([^}]*)\}", src)
+        assert service, "감독자 _service 초기값을 찾지 못했다"
+        emitted |= set(re.findall(r'"([a-z_]+)":', service.group(1)))
+    assert keys <= emitted, "캐릭터 앱이 읽는 status 칸이 감독자 스냅샷에 없다: " + ", ".join(sorted(keys - emitted))
+
+
+def test_lamp_words_the_client_compares_are_emitted_by_the_supervisor():
+    cs = CLIENT.read_text(encoding="utf-8")
+    rules = cs.split("// ── 작은 JSON 읽기")[0]   # 판정(Classify·Launching·IsProblem) — JSON 읽기의 "true"·"null"은 빼고
+    overall = set(re.findall(r'"([^"]+)"', re.search(r"KnownOverall\s*=\s*\{([^}]*)\}", rules).group(1)))
+    compared = set(re.findall(r'==\s*"([^"]+)"', rules)) - overall   # in·llm·tts·asr 램프 낱말(overall 낱말은 위 테스트가 본다)
+    assert {"running(ready)", "booting", "error"} <= compared, compared
+    emitted = set()
+    for path in SUPERVISOR_DIR.glob("supervisor*.py"):
+        text = path.read_text(encoding="utf-8")
+        emitted |= set(re.findall(r'_set_service(?:_quiet)?\(\s*"\w+"\s*,\s*"([^"]+)"', text))
+        emitted |= set(re.findall(r'self\._service\["\w+"\]\s*=\s*\(?"([^"]+)"', text))
+    assert compared <= emitted, "캐릭터 앱이 견주는 램프 낱말을 감독자가 내지 않는다: " + ", ".join(sorted(compared - emitted))
