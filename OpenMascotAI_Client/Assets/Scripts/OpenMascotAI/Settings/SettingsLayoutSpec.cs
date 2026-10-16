@@ -3,7 +3,7 @@
 // 설정 창 카드 순서의 단일 진실(스펙 2026-10-07 settings-tab-reorder §2, 2026-10 탭 재구성 — 스펙 2026-10-16 character-app-ui §2-5).
 // 위→아래 = 처음에 꼭 만지는 것 → 자주 켜고 끄는 것 → 한 번 맞추면 안 보는 것. 씬이 굽는 여섯 탭(캐릭터 Menu·그래픽 Graphic·소리·마이크 Voice·
 // 서버 연결 Monitoring·일반 Etc·잠금 Lock)의 카드 순서와, 탭을 합치며 옮기는 카드(CardMoves)·지우는 옛 페이지(RetiredPages)·탭 이름(Tab*)·
-// 씬 글자 바꾸기(SceneTexts·WindowTitles)·'설정 초기화' 빨간 카드 앞 간격을 갖는다. 자비스는 코드가 행을 만들어 그 코드 순서가 진실이다
+// 씬·프리팹 글자 바꾸기(SceneTexts·WindowTitles·PrefabTexts)·'설정 초기화' 빨간 카드 앞 간격을 갖는다. 자비스는 코드가 행을 만들어 그 코드 순서가 진실이다
 // (JarvisTabController.BuildRows). 기본 카드 안의 고급 줄(Settings/SettingLevels)은 행 순서(Rows)에서 카드 맨 아래에 모은다 — 런타임이 그 앞에
 // "고급" 소제목 줄을 끼운다(스펙 §4-3). 단계만 바꿀 때는 이 표가 아니라 SettingLevels를 고친다(베이크 없음).
 // 보는 곳: Editor/SettingsLayoutBaker(씬을 이 순서로 다시 쌓음)·Editor/SettingTabOrderBaker(탭 이름)·GUI/SettingsUi/SettingsLayoutCheck(기동 자가
@@ -135,6 +135,19 @@ namespace OpenMascotAI.Settings
             ("LogPanel", "로그", ChatHistoryTitle),                              // loc-ignore — 옛 제목은 비교용 원문
             ("CharacterMappingPanel", "캐릭터 매핑", MappingWindowTitle),        // loc-ignore — 옛 제목은 비교용 원문
         };
+
+        /// <summary>
+        /// 프리팹 글자 바꾸기(캐릭터 앱 C3 — C1 검토 후속 I1): (프리팹 경로, 프리팹 안 경로, 옛 글자, 새 글자). 씬 글자(SceneTexts)와 같은 규칙 — 베이커는 지금 글이
+        /// 옛 글자나 새 글자일 때만 바꾸고(그 밖이면 멈춘다) 프리팹을 다시 저장한다. 알림 팝업 프리팹의 본문 기본 글은 씬의 인스턴스가 모두 덮어쓰거나 지워 화면에
+        /// 나오지 않지만 번역 표 키라 문구 게이트(scripts/ui/check_client_copy.py ③ 해요체)를 받는다.
+        /// </summary>
+        public static readonly IReadOnlyList<(string Prefab, string Path, string From, string To)> PrefabTexts = new[]
+        {
+            ("Assets/Prefabs/AlartDimmer Variant.prefab", "Alert/Main/Text (TMP)", "종료 하시겠습니까?", AlertDefaultBody),   // loc-ignore — 옛 글자는 비교용 원문
+        };
+
+        /// <summary>알림 팝업 프리팹(AlartDimmer Variant)의 본문 기본 글 — 씬의 인스턴스가 덮어써 화면에는 나오지 않는다.</summary>
+        public const string AlertDefaultBody = "종료할까요?";   // loc-key
 
         /// <summary>카드 머리의 '즉시 적용' 배지 글자 경로(GUI/TotalCanvas 기준).</summary>
         static string BadgePath(string page, string card)

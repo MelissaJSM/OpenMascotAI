@@ -193,9 +193,12 @@ namespace OpenMascotAI.Settings.Tests
         // TMP 본문은 씬에 "\uXXXX"로 구워진다 — 풀어서 비교한다(2026-09-22 교훈).
         static readonly Regex TextLine = new Regex(@"^\s*m_text: (.*)$", RegexOptions.Multiline);
 
-        static List<string> SceneTexts()
+        static List<string> SceneTexts() => AssetTexts(Path.Combine("Scenes", "MainScene.unity"));
+
+        /// <summary>Assets 아래 씬·프리팹 파일(relativePath — Assets 기준)의 TMP 본문 글 모두(이스케이프를 푼 것).</summary>
+        static List<string> AssetTexts(string relativePath)
         {
-            var raw = File.ReadAllText(Path.Combine(Application.dataPath, "Scenes", "MainScene.unity"));
+            var raw = File.ReadAllText(Path.Combine(Application.dataPath, relativePath));
             var list = new List<string>();
             foreach (Match m in TextLine.Matches(raw))
             {
@@ -251,6 +254,32 @@ namespace OpenMascotAI.Settings.Tests
             var texts = SceneTexts();
             var left = new[] { "음성", "사운드", "서버", "기타", "비밀번호", "디버그", "즉시 적용", "캐릭터 매핑" }.Where(t => texts.Contains(t)).ToArray();
             Assert.That(left, Is.Empty, "옛 탭 이름·배지가 씬에 남아 있다(베이커 미실행 또는 옛 탭 베이커 재실행): " + string.Join(", ", left));
+        }
+
+        // ── 프리팹 글자(캐릭터 앱 C3 — C1 검토 후속 I1) ──────────────────────────
+        [Test]
+        public void PrefabTexts_PointAtPrefabAssets_AndChangeTheText()
+        {
+            Assert.That(SettingsLayoutSpec.PrefabTexts, Is.Not.Empty);
+            foreach (var (prefab, path, from, to) in SettingsLayoutSpec.PrefabTexts)
+            {
+                Assert.That(prefab, Does.StartWith("Assets/Prefabs/").And.EndWith(".prefab"), prefab);
+                Assert.That(path, Is.Not.Empty, prefab);
+                Assert.That(to, Is.Not.Empty.And.Not.EqualTo(from), prefab + " " + path);
+            }
+            Assert.That(SettingsLayoutSpec.AlertDefaultBody, Is.EqualTo("종료할까요?"), "해요체(합니다체 물음 '…하시겠습니까?'는 문구 게이트 ③이 막는다)");
+        }
+
+        [Test]
+        public void Prefabs_CarryTheNewTexts()
+        {
+            // SettingsLayoutBaker(Bake·BakePrefabTexts)가 굽는다 — 프리팹 TMP 본문도 씬처럼 유니코드 이스케이프로 저장된다(AssetTexts가 푼다)
+            foreach (var (prefab, path, from, to) in SettingsLayoutSpec.PrefabTexts)
+            {
+                var texts = AssetTexts(prefab.Substring("Assets/".Length));
+                Assert.That(texts, Has.Member(to), prefab + " " + path + " — SettingsLayoutBaker.BakePrefabTexts 실행");
+                Assert.That(texts, Has.No.Member(from), prefab + " — 옛 글자가 남아 있다");
+            }
         }
     }
 }

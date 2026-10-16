@@ -30,12 +30,24 @@ def test_old_names_are_found_once_each():
     ("시작합니다…", True),
     ("확인했습니다\n다음 줄", True),
     ("\"설정을 바꿨습니다\"", True),
+    ("종료 하시겠습니까?", True),       # C1 검토 후속 I1 — 합니다체 물음
+    ("확인했습니까", True),
     ("서버를 켜는 중이에요…", False),
     ("다니다가 멈췄어요", False),
+    ("서버가 꺼져 있으니까 켜 주세요", False),   # 이어지는 말의 '…니까'(까닭)는 물음이 아니다
+    ("켜 두었으니까, 기다려 주세요", False),
     ("", False),
 ])
 def test_hamnida_style(text, hit):
     assert g.is_hamnida(text) is hit
+
+
+def test_write_baseline_needs_force_once_a_baseline_exists():
+    """C1 검토 후속 M1 — 기준치가 있으면 --write-baseline만으로는 덮어쓰지 않는다(그사이 생긴 새 위반이 기준치에 묻힌다)."""
+    assert g.baseline_writable({"baseline": [], "exceptions": []}, force=False)
+    assert g.baseline_writable({}, force=False)
+    assert not g.baseline_writable({"baseline": ["haeyo|ko|hamnida||a"], "exceptions": []}, force=False)
+    assert g.baseline_writable({"baseline": ["haeyo|ko|hamnida||a"], "exceptions": []}, force=True)
 
 
 def test_balloon_lines_are_exempt_only_when_every_source_is_the_balloon_file():

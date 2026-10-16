@@ -4,7 +4,7 @@
 # 캐릭터 앱 문구 정적 게이트(스펙 docs/superpowers/specs/2026-10-16-character-app-ui-design.md §10-1 다) — 빌드 없이 번역표·C# 원문·씬 글자로 본다.
 #   ① 금지어 — terms.json 규칙(check_simple_view.py)을 화면 문구의 한국어 원문과 영어 번역에 건다.
 #   ② 옛 화면 이름 — 기타 탭·사운드 탭·로그 창·매핑·가이드·접속 토큰·조용한 모드·즉시 적용·클라이언트 등(OLD_NAMES, 한국어).
-#   ③ 해요체 — 화면 문구가 '…니다'로 끝나는 문장이 없어야 한다(캐릭터 앱 말투, 공통 설계 §5-4).
+#   ③ 해요체 — 화면 문구에 '…니다'로 끝나는 문장과 '…니까'로 끝나는 물음이 없어야 한다(캐릭터 앱 말투, 공통 설계 §5-4).
 # 화면 문구 = 캐릭터 앱 번역표 키(scripts/i18n/i18n_scan.py가 C# Loc.T/F·// loc-key·씬·프리팹에서 모은 한국어 원문)와 그 영어. 표에 없는 한국어 전용
 # 글 둘도 본다: 도움말 요약본(GUI/Guide/GuideViewer.Sections.cs — 설명서 말투라 ③은 빼고)·자비스 도구 결과(JarvisHost/JarvisHost.Tools.cs의
 # '도구 결과' 주석 줄 — 모델이 사용자에게 옮겨 말하는 글이라 ②만).
@@ -16,7 +16,7 @@
 #   python scripts/ui/check_client_copy.py             # 검사(새 위반·없어진 항목이 있으면 1)
 #   python scripts/ui/check_client_copy.py --list      # 지금 위반 전부를 규칙별로
 #   python scripts/ui/check_client_copy.py --prune     # 고쳐진 항목을 기준치·예외에서 지운다(새 위반이 있으면 지우지 않고 1)
-#   python scripts/ui/check_client_copy.py --write-baseline   # 기준치를 지금 위반으로 다시 쓴다(C1에서 한 번 — 그 뒤로는 쓰지 않는다)
+#   python scripts/ui/check_client_copy.py --write-baseline   # 기준치를 지금 위반으로 다시 쓴다(C1에서 한 번 — 기준치가 비어 있지 않으면 --force가 있어야 한다)
 # EN: Static copy gate for the character app — banned terms (ko+en), old screen names and the polite '-yo' style over the client
 #     translation table plus two Korean-only sources; balloon lines are exempt. Baseline mode: new findings and stale baseline
 #     entries fail; phases that fix strings run --prune.
@@ -65,8 +65,9 @@ OLD_NAMES = (
     ("old-client", r"클라이언트"),
 )
 _OLD = tuple((rid, re.compile(p)) for rid, p in OLD_NAMES)
-# ③ 합니다체 — '니다'로 끝나는 문장(끝·문장부호·닫는 따옴표·괄호·줄바꿈 앞)
-_HAMNIDA = re.compile(r"니다(?=$|[\s.!?…,\"'”’」』)\]])")
+# ③ 합니다체 — '니다'로 끝나는 문장(끝·문장부호·닫는 따옴표·괄호·줄바꿈 앞)과 '니까'로 끝나는 물음(C1 검토 후속 I1 — "종료 하시겠습니까?"를 놓쳤다).
+#    '니까'는 띄어쓰기·쉼표 앞을 보지 않는다 — "…있으니까 켜 주세요"처럼 이어지는 말(해요체 안의 까닭)은 물음이 아니다.
+_HAMNIDA = re.compile(r"니다(?=$|[\s.!?…,\"'”’」』)\]])|니까(?=$|[\n.!?…\"'”’」』)\]])")
 _HANGUL = re.compile(r"[가-힣]")
 
 
@@ -141,7 +142,7 @@ def old_name_rules(text: str) -> list:
 
 
 def is_hamnida(text: str) -> bool:
-    """'…니다'로 끝나는 문장이 있는가(③)."""
+    """'…니다'로 끝나는 문장이나 '…니까'로 끝나는 물음이 있는가(③)."""
     return bool(_HAMNIDA.search(text or ""))
 
 
@@ -186,6 +187,11 @@ def save_gate(data: dict, path: Path = GATE_PATH) -> None:
     path.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
+def baseline_writable(gate: dict, force: bool) -> bool:
+    """--write-baseline을 받아들이는가 — 기준치가 비어 있거나 --force일 때만(C1 검토 후속 M1: 기준치를 새로 쓰면 그사이 생긴 새 위반까지 묻힌다)."""
+    return force or not gate.get("baseline")
+
+
 def compare(findings, gate: dict) -> tuple:
     """(새 위반 id, 고쳐져 없어진 기준치 id, 없어진 예외 id) — 셋 다 비어야 통과."""
     now = {f.id for f in findings}
@@ -208,7 +214,8 @@ def main(argv=None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--list", action="store_true", help="지금 위반 전부를 규칙별로 보인다")
     mode.add_argument("--prune", action="store_true", help="고쳐진 항목을 기준치·예외에서 지운다(새 위반이 있으면 지우지 않는다)")
-    mode.add_argument("--write-baseline", action="store_true", help="기준치를 지금 위반으로 다시 쓴다(C1에서 한 번)")
+    mode.add_argument("--write-baseline", action="store_true", help="기준치를 지금 위반으로 다시 쓴다(C1에서 한 번 — 기준치가 있으면 --force와 함께)")
+    parser.add_argument("--force", action="store_true", help="--write-baseline이 비어 있지 않은 기준치를 덮어쓰게 한다")
     args = parser.parse_args(argv)
     try:
         terms = simple.load_terms()
@@ -226,6 +233,10 @@ def main(argv=None) -> int:
         print(f"위반 {len(findings)}건")
         return 0
     if args.write_baseline:
+        if not baseline_writable(gate, args.force):
+            print(f"기준치가 이미 {len(gate['baseline'])}건 있다 — 고친 단계는 --prune으로 줄인다(다시 쓰면 그사이 생긴 새 위반까지 묻힌다). "
+                  "정말 다시 쓰려면 --force를 붙인다")
+            return 1
         exc = {e["id"] for e in gate.get("exceptions", [])}
         gate["baseline"] = [f.id for f in findings if f.id not in exc]
         save_gate(gate)

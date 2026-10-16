@@ -3,13 +3,15 @@
 // 설정 창 카드를 SettingsLayoutSpec(스펙 2026-10-07 settings-tab-reorder §2, 2026-10 탭 재구성 — 스펙 2026-10-16 character-app-ui §2-5) 순서로 다시
 // 쌓는 베이커 — 탭 합치기(카드를 새 페이지로 옮기고 빈 옛 페이지 Sound·Password·Reset 삭제), 카드 이름 부여, 행 이동(그래픽 탭의 입력창 표시 →
 // 캐릭터 탭 말풍선·입력 카드 등), 없앤 행 삭제(위젯 배열 자리는 결번 null), 드롭다운 옵션 문구, 재부팅 카드 분리, 씬 글자 바꾸기(배지·창 제목),
-// '설정 초기화' 빨간 카드(머리·버튼 위험색, 위 간격), 빈 카드 삭제, 머리글 교체, 행·카드 순서 정렬(기본 카드의 고급 줄은 맨 아래), SelfCheck, 저장.
+// '설정 초기화' 빨간 카드(머리·버튼 위험색, 위 간격), 프리팹 글자 바꾸기(PrefabTexts — 프리팹 에셋을 열어 고친 뒤 저장, 씬을 열지 않는 BakePrefabTexts도 있다),
+// 빈 카드 삭제, 머리글 교체, 행·카드 순서 정렬(기본 카드의 고급 줄은 맨 아래), SelfCheck, 저장.
 // Content·카드가 VerticalLayoutGroup이라 순서는 형제 순서가 전부다(좌표 계산 없음). 멱등 — 이미 적용된 씬에 다시 돌려도 결과가 같다.
 // 실행 순서: 이 베이커 → Editor/SettingTabOrderBaker(없앤 탭의 나브 버튼·11탭 순서·탭 이름). 둘 다 SelfCheck를 통과해야 저장한다.
 // ⚠️ 이 베이커 뒤에 옛 행·탭 베이커(RestoreLastStateRowBaker·SpeakLevelRowBaker·RealTalkLookupRowBaker·SoundTabBaker·ResetTabBaker·
 //    SettingsSaveUiBaker·CharacterUiBaker 등 — 머리 주석에 '재실행 금지')를 다시 돌리면 합친 카드·없앤 탭·옛 글자가 되살아난다 — 돌렸다면 이 베이커와
 //    SettingTabOrderBaker를 한 번 더 돌린다. 외관만 맞추는 베이커(ControlSkinBaker 등)를 돌렸을 때도 빨간 카드 글자색을 되돌리므로 같다.
 // 실행: 메뉴 Tools/OpenMascotAI/Bake Settings Layout 또는 배치 -executeMethod OpenMascotAI.EditorTools.SettingsLayoutBaker.Bake
+//       (프리팹 글자만: Tools/OpenMascotAI/Bake Prefab Texts 또는 -executeMethod OpenMascotAI.EditorTools.SettingsLayoutBaker.BakePrefabTexts — 씬을 열지 않는다)
 // EN: Re-stacks the settings cards to SettingsLayoutSpec (merge tabs by moving cards and deleting the emptied pages, rename, move rows
 //     across cards/tabs, split the reboot card, replace scene texts, style the red reset card, drop emptied cards, retitle headers,
 //     order siblings), self-checks and saves MainScene. Idempotent. Run SettingTabOrderBaker right after it.
@@ -139,6 +141,9 @@ namespace OpenMascotAI.EditorTools
             // 3-4) '설정 초기화' 빨간 카드(스펙 §2-5) — 머리·[초기화] 글자를 위험색으로, 위 카드와 떨어지게 간격 줄(ResetGap)을 둔다(자리는 아래 7)이 정한다)
             StyleResetCard(pages[SettingsLayoutSpec.ResetPage]);
 
+            // 3-5) 프리팹 글자(스펙 PrefabTexts — 알림 팝업 프리팹의 본문 기본 글). 프리팹 에셋을 사본으로 열어 고친 뒤 저장한다(씬의 인스턴스는 덮어쓰거나 지운 그대로)
+            ApplyPrefabTexts();
+
             // 4) 비워진 카드 삭제 — 머리글만 남은 카드(옮긴 행의 출발지). 머리글 문구가 없어질 목록에 있어야 한다(엉뚱한 카드 삭제 방지).
             foreach (var content in pages.Values)
                 foreach (var card in Cards(content).ToArray())
@@ -190,6 +195,66 @@ namespace OpenMascotAI.EditorTools
             AssetDatabase.SaveAssets();
             Debug.Log("[SettingsLayoutBaker] OK — " + string.Join(" | ",
                 SettingsLayoutSpec.PageIds.Select(p => p + ": " + string.Join(" → ", Cards(pages[p]).Select(c => c.name)))));
+        }
+
+        /// <summary>
+        /// 프리팹 글자만(스펙 PrefabTexts, 캐릭터 앱 C3) — 씬을 열지 않는다. Bake도 같은 단계(3-5)를 지나므로 표에 줄이 늘면 어느 쪽을 돌려도 된다. 멱등.
+        /// 배치: -executeMethod OpenMascotAI.EditorTools.SettingsLayoutBaker.BakePrefabTexts
+        /// </summary>
+        [MenuItem("Tools/OpenMascotAI/Bake Prefab Texts")]
+        public static void BakePrefabTexts()
+        {
+            ApplyPrefabTexts();
+            CheckPrefabTexts();
+            AssetDatabase.SaveAssets();
+            Debug.Log("[SettingsLayoutBaker] 프리팹 글자 " + SettingsLayoutSpec.PrefabTexts.Count + "곳 — OK");
+        }
+
+        /// <summary>
+        /// 프리팹 글자 바꾸기(스펙 PrefabTexts) — 프리팹 에셋은 사본(LoadPrefabContents)을 열어 고친 뒤 저장한다(CaptureViewBaker와 같은 길). 지금 글이 옛 글자도
+        /// 새 글자도 아니면 예외(엉뚱한 글을 덮지 않게), 이미 새 글자면 저장하지 않는다(멱등).
+        /// </summary>
+        static void ApplyPrefabTexts()
+        {
+            foreach (var (prefab, path, from, to) in SettingsLayoutSpec.PrefabTexts)
+            {
+                var root = PrefabUtility.LoadPrefabContents(prefab) ?? throw new Exception("프리팹을 열 수 없다 — " + prefab);
+                try
+                {
+                    var tmp = PrefabText(root, prefab, path, from, to);
+                    if (tmp.text.Trim() == to) continue;
+                    tmp.text = to;
+                    PrefabUtility.SaveAsPrefabAsset(root, prefab, out bool saved);
+                    if (!saved) throw new Exception("프리팹 저장 실패 — " + prefab);
+                    Debug.Log($"[SettingsLayoutBaker] 프리팹 글자: {prefab} {path} «{from}» → «{to}»");
+                }
+                finally { PrefabUtility.UnloadPrefabContents(root); }
+            }
+        }
+
+        /// <summary>프리팹 안 path의 TMP — 지금 글이 from(옛)·to(새, 재실행)가 아니면 예외(드리프트).</summary>
+        static TMP_Text PrefabText(GameObject root, string prefab, string path, string from, string to)
+        {
+            var t = root.transform.Find(path) ?? throw new Exception($"{prefab}: 글자 바꿀 오브젝트 없음 — {path}");
+            var tmp = t.GetComponent<TMP_Text>() ?? throw new Exception($"{prefab}: TMP 없음 — {path}");
+            var now = tmp.text.Trim();
+            if (now != from && now != to) throw new Exception($"{prefab} {path}: 글이 «{now}» — 옛 «{from}»도 새 «{to}»도 아니다(드리프트)");
+            return tmp;
+        }
+
+        /// <summary>저장된 프리팹 에셋의 글이 새 글자인가 — 다시 열어서 본다(SelfCheck·BakePrefabTexts). 아니면 예외.</summary>
+        static void CheckPrefabTexts()
+        {
+            foreach (var (prefab, path, _, to) in SettingsLayoutSpec.PrefabTexts)
+            {
+                var root = PrefabUtility.LoadPrefabContents(prefab) ?? throw new Exception("프리팹을 열 수 없다 — " + prefab);
+                try
+                {
+                    if (PrefabText(root, prefab, path, to, to).text.Trim() != to)
+                        throw new Exception($"SelfCheck 실패: {prefab} {path} 글 ≠ «{to}»");
+                }
+                finally { PrefabUtility.UnloadPrefabContents(root); }
+            }
         }
 
         // ── 구조 탐색 ──────────────────────────────────────────────────────────
@@ -499,8 +564,11 @@ namespace OpenMascotAI.EditorTools
             var gap = etc.Find(SettingsLayoutSpec.ResetGapName);
             Must(gap != null && gap.GetSiblingIndex() == resetCard.GetSiblingIndex() - 1, "설정 초기화 카드 바로 앞에 간격 줄(ResetGap)이 없다");
             Must(Mathf.Approximately(gap.GetComponent<LayoutElement>().preferredHeight, SettingsLayoutSpec.ResetGapHeight), "간격 줄 높이가 스펙과 다르다");
+
+            // 프리팹 글자(스펙 PrefabTexts) — 저장된 에셋을 다시 열어 본다
+            CheckPrefabTexts();
             Debug.Log("[SettingsLayoutBaker] SelfCheck 통과 — 탭 합치기·씬 글자 " + SettingsLayoutSpec.SceneTexts.Count + "곳·창 제목 "
-                      + SettingsLayoutSpec.WindowTitles.Count + "곳·설정 초기화 카드");
+                      + SettingsLayoutSpec.WindowTitles.Count + "곳·설정 초기화 카드·프리팹 글자 " + SettingsLayoutSpec.PrefabTexts.Count + "곳");
         }
 
         /// <summary>위젯이 속한 카드(CardHeader를 가진 조상). 없으면 null.</summary>
