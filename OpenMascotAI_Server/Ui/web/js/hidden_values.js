@@ -12,7 +12,9 @@
 //   · 저장된 값 기준이다 — 폼에서 바꾸고 아직 적용하지 않은 값은 [설정 적용]이 끝난 뒤 refresh가 다시 읽어 반영한다. [설정 적용]을 잇달아
 //     누르면 늦게 온 앞 응답(옛 저장값)은 요청 번호로 버린다(refreshSeq).
 //   · [보기]는 알림 글을 설명으로 가리킨다(aria-describedby) — 화면 낭독기가 버튼에서 무엇을 보러 가는지 함께 읽는다.
-// 부르는 곳: main.js(boot — 설정을 읽으면 remember, 탭을 그린 뒤 install, [설정 적용] 성공 뒤 refresh). 다시 그리는 때:
+// 고급 칸의 이름표(기술 용어 그대로)에는 이 쉬운 이름을 괄호로 덧붙인다(labelPlainNames — 둘이 서로를 품으면 덧붙이지 않는다): 알림에서 [보기]로
+// 옮겨 간 칸이 알림이 말한 칸인지 잇기 어려웠다("대화 길이" → 이름표 "컨텍스트", 관리 패널 7단계 후속 — 계획 8).
+// 부르는 곳: main.js(boot — 설정을 읽으면 remember, 탭을 그린 뒤 install·labelPlainNames, [설정 적용] 성공 뒤 refresh). 다시 그리는 때:
 // oma:view-changed(view.js)·oma:provider-mode-view(대화 모델 탭 화면 전환)·oma:levels-changed(칸 단계가 바뀜 — 외부 서비스
 // '사용자 정의'의 주소 칸, tabs/llm/api_view.js).
 // EN: Hidden-values notice — while "Show advanced" is off, each tab section whose advanced setting fields hold saved values that
@@ -153,6 +155,27 @@ function render() {
     show.addEventListener("click", () => goTab(tab, keys[0]));
     box.replaceChildren(text, show);
     box.hidden = false;
+  }
+}
+
+/** 고급 칸 이름표에 숨긴 값 알림의 쉬운 이름을 괄호로 덧붙인다 — 한 키만 가진 고급 칸(data-setting이 하나, data-level="advanced")의 이름표
+ *  (label·legend — 묶음 칸은 바로 아래 legend)에, 이름표와 쉬운 이름이 서로를 품지 않을 때만("빠른 생성 (MTP)"·"빠른 생성", "주소"·"외부 서비스
+ *  주소"는 덧붙이지 않는다). 이름표는 고급 화면용 기술 용어 그대로 둔다(5a 결정). 부팅 때 탭 DOM을 그린 뒤 한 번(main.js) — 이미 단 이름표는
+ *  건너뛴다. 사용자 글이 아닌 고정 이름표라 textContent로만 단다. */
+export function labelPlainNames() {
+  for (const el of document.querySelectorAll('[data-setting][data-level="advanced"]')) {
+    const keys = el.dataset.setting.split(" ");
+    if (keys.length !== 1 || !Object.prototype.hasOwnProperty.call(NOTICE_NAMES, keys[0])) continue;
+    const label = el.matches("fieldset") ? el.querySelector(":scope > legend") : el.querySelector("label, legend");
+    if (!label || label.querySelector(".plain-name")) continue;
+    const name = t(NOTICE_NAMES[keys[0]]);
+    const own = label.textContent.trim().toLowerCase();
+    const plain = name.toLowerCase();
+    if (!own || own.includes(plain) || plain.includes(own)) continue;
+    const span = document.createElement("span");
+    span.className = "plain-name muted";
+    span.textContent = ` (${name})`;
+    label.append(span);
   }
 }
 

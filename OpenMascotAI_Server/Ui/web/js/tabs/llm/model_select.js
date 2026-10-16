@@ -48,10 +48,12 @@ import { loraLabel } from "../../lora_names.js";
 import { t, tErr, tMsg } from "../../i18n.js";
 
 // 문구 상수는 원문(모듈 최상위는 표 로드 전에 평가된다) — 쓰는 곳에서 t(상수)
+// 기본 화면 카드의 풍선이라 파일 형식(GGUF·mmproj·.lora.gguf)은 쓰지 않는다(풍선 문구 게이트 — 계획 8): 빠진 파일은 고급 요약 줄
+// (renderSummary — 고를 수 없는 폴더와 사유), 말투 파일 이름 규칙은 다운로드 탭 그 줄의 '▸ 자세히'(서버 lora_items tooltip)에 있다
 export const MODEL_TITLE =
-  "Models/LLM/ 바로 아래 폴더를 하나씩 대화 모델로 나열합니다. 직접 구한 모델도 폴더째 넣으면 보입니다(코어 GGUF + mmproj GGUF 필수, 빠른 생성 파일(MTP)·캐릭터 말투(LoRA) 파일은 선택)."; // loc-key
+  "모델 폴더(Models/LLM) 바로 아래 폴더를 하나씩 대화 모델로 보여 줍니다. 직접 구한 모델도 폴더째 넣으면 보입니다. 필요한 파일이 빠진 폴더는 고를 수 없고, 빠진 파일은 '고급 설정 보기'를 켜고 목록 아래 줄에서 볼 수 있습니다."; // loc-key
 export const LORA_TITLE =
-  "모델 폴더 안의 캐릭터 말투(LoRA) 파일만 보입니다. 다운로드 탭의 캐릭터 말투(LoRA)에서 받으면 이 폴더에 저장됩니다. 직접 넣는 파일의 이름 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-gemma4_31b.lora.gguf)"; // loc-key
+  "고른 대화 모델 폴더 안의 캐릭터 말투(LoRA) 파일만 보입니다. 다운로드 탭의 캐릭터 말투(LoRA)에서 받으면 이 폴더에 저장됩니다. 직접 넣는 파일의 이름 규칙은 다운로드 탭 그 줄의 '▸ 자세히'에 있습니다."; // loc-key
 // 기본 화면에 보이는 드롭다운 글(웹 계약 테스트가 금지어를 본다) — 모델이 없을 때·말투 없음·고를 수 없는 폴더
 const EMPTY_TEXT = "(받은 대화 모델이 없습니다 — 다운로드 탭에서 받거나 [모델 폴더 열기]로 연 폴더에 넣으세요)"; // loc-key
 const NONE_TEXT = "없음 (원래 말투)"; // loc-key

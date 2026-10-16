@@ -23,11 +23,12 @@ import { fetchFile, saveBlob } from "../../download.js";
 import { failure, lineHtml, say } from "./lines.js";
 import { language, t } from "../../i18n.js";
 
-// 형식 — 서버 chat_export.FORMATS의 값. 라벨은 원문 키(그릴 때 t())
+// 형식 — 서버 chat_export.FORMATS의 값. 라벨은 원문 키(그릴 때 t()). 고르지 않은 선택지도 기본 화면 글이라(수집기가 모두 모은다 — 계획 8)
+// JSON은 확장자('.json' — 개발 파일 이름 규칙) 대신 쓰임새로 부른다. 받은 파일 이름에는 그대로 .json이 붙는다
 const FORMATS = [
   { value: "md", label: "Markdown (.md)" },
   { value: "txt", label: "텍스트 (.txt)" }, // loc-key
-  { value: "json", label: "JSON (.json)" },
+  { value: "json", label: "JSON (다른 프로그램용)" }, // loc-key
 ];
 const LINE = "sql-chat";     // 이 카드의 결과 줄(lines.js)
 

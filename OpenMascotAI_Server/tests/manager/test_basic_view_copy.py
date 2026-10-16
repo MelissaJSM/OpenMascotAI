@@ -224,9 +224,10 @@ def test_basic_view_files_have_no_dev_terms():
 
 # ── 옛 탭 이름(스펙 2026-10-13 control-panel-ui §2·§6-2) — 2단계에서 이름이 바뀐 탭을 서버 문구가 가리키지 않는다 ─────────
 # 새 이름: 라이브러리 탭 → 다운로드 탭(필수 파일), LLM 탭 → 대화 모델 탭, 모니터링 탭 → 홈, TTS 탭·음성·감정·검색 탭·
-# 음성인식 탭 → 목소리·듣기 탭(웹 검색은 대화 모델 탭), DB 탭 → 데이터 탭, About Me 탭 → 정보 탭, 시작하기 카드 → 홈의 '처음 설정'.
+# 음성인식 탭 → 목소리·듣기 탭(웹 검색은 대화 모델 탭), DB 탭 → 데이터 탭, About Me 탭 → 정보 탭, 시작하기 카드 → 홈의 '처음 설정',
+# 기록·진단 탭의 로그 창 System 로그 → 서버 기록, LLM 로그 → 대화 모델 기록(계획 8).
 OLD_SCREEN_NAMES = ("라이브러리 탭", "필수 파일 탭", "LLM 탭", "모니터링 탭", "TTS 탭", "음성·감정·검색 탭", "음성인식 탭",
-                    "음성 인식 탭", "DB 탭", "About Me 탭", "시작하기 카드")
+                    "음성 인식 탭", "DB 탭", "About Me 탭", "시작하기 카드", "System 로그", "LLM 로그")
 
 
 def _string_literals(path: Path) -> list:
@@ -449,6 +450,12 @@ def test_data_update_about_tab_strings_have_no_dev_terms():
         keys = sorted({key.ko for key in scan.keys})
         assert keys, f"{rel}: 고정 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
         problems += [p for k in keys for p in _check(f"web/{rel}", k)]
+    # 대화 내보내기 형식 선택지는 표째로 본다 — 고르지 않은 선택지도 기본 화면 글이고(수집기가 모두 모은다), 한글이 없는 라벨은 번역 키가
+    # 아니라 위 추출에 들어오지 않았다("JSON (.json)" — 계획 8 수집기에서 찾음)
+    chat = (WEB_JS / "tabs/sql/chat_export.js").read_text(encoding="utf-8")
+    labels = re.findall(r'label: "([^"]*)"', chat.split("const FORMATS = [", 1)[1].split("];", 1)[0])
+    assert len(labels) == 3, f"chat_export.js FORMATS 라벨을 못 찾음 — {labels}"
+    problems += [p for k in labels for p in _check("web/tabs/sql/chat_export.js#FORMATS", k)]
     html = (SERVER_DIR / "Ui" / "web" / "index.html").read_text(encoding="utf-8")
     start = html.index('<section id="tab-about"')
     basic = _HTML_TITLE.sub("", html[start:html.index('<details class="fold" id="about-libs" data-detail>', start)])
@@ -658,3 +665,79 @@ def test_download_advice_names_the_rows_as_shown():
                 problems += [f"{path.relative_to(SERVER_DIR).as_posix()}:{line}: {old!r} — {text[:70]!r}" for old in _OLD_ROW_NAMES
                              if old in text]
     assert not problems, "\n".join(problems)
+
+
+
+# ── 기본 화면 풍선 도움말(title — 스펙 2026-10-13 control-panel-ui §9-1, 계획 8) ─────────────────────────────────────────────────
+# 위 조각 게이트들은 풍선(title 속성)을 뺐다 — 수집기도 풍선은 읽지 않는다. 풍선도 기본 화면 글이다: 같은 기본 화면 조각(TAB_WEB_SLICES·
+# DOWNLOADS_DEVICES_SLICES)의 title="${t(…)}"(원문이나 같은 파일의 // loc-key 상수)와 index.html의 고정 title(사이드바·머리·알림 — 모두 기본
+# 화면)을 한국어·영어로 본다. 폴더 이름(Models/LLM — 탐색기에 그대로 보이는 이름)은 빼고 본다. 고급 카드의 풍선은 기술 이름을 그대로 둔다.
+_TOOLTIP = re.compile(r'title="\$\{t\(("(?:[^"\\]|\\.)*"|[A-Z_]+)[^}]*\)\}"')
+_FOLDER_NAMES = re.compile(r"Models/LLM/?")
+
+
+def _check_tooltip(where: str, ko: str) -> list:
+    """풍선 하나의 문제 — 폴더 이름을 뺀 한국어 원문과 영어 번역의 금지어, 빠진 번역."""
+    en = EN.get(ko, "")
+    found = GATE.find_violations(_FOLDER_NAMES.sub("", ko), "ko", TERMS, where)
+    if en:
+        found += GATE.find_violations(_FOLDER_NAMES.sub("", en), "en", TERMS, where)
+    missing = [] if en or not _HANGUL.search(ko) else [f"{where} [en] 번역 없음: {ko!r}"]
+    return [GATE.format_violation(v) for v in found] + missing
+
+
+def test_basic_view_tooltips_have_no_dev_terms():
+    """기본 화면 조각과 index.html의 풍선 도움말에 금지어가 없다 — 한국어·영어(계획 8, 관리 패널 5a 후속 '풍선 문구 게이트'). 대화 모델
+    카드의 풍선이 파일 형식(GGUF·mmproj·.lora.gguf 이름 규칙)을 말하던 것을 막는다 — 빠진 파일은 고급 요약 줄, 말투 파일 이름 규칙은 다운로드 탭
+    그 줄의 '▸ 자세히'에 있다."""
+    problems, seen = [], 0
+    for rel, start, end in TAB_WEB_SLICES + DOWNLOADS_DEVICES_SLICES:
+        src = (WEB_JS / rel).read_text(encoding="utf-8")
+        i = src.index(start)
+        part = src[i:src.index(end, i + len(start)) if end else len(src)]
+        for m in _TOOLTIP.finditer(part):
+            raw = m.group(1)
+            if raw.startswith('"'):
+                ko = json.loads(raw)
+            else:
+                c = re.search(r'^(?:export )?const %s =\s*"((?:[^"\\]|\\.)*)"; // loc-key' % raw, src, re.M)
+                assert c, f"{rel}: 풍선 상수 {raw}를 못 찾음 — // loc-key 정의인지 확인"
+                ko = json.loads('"' + c.group(1) + '"')
+            seen += 1
+            problems += _check_tooltip(f"web/{rel} title", ko)
+    html = (SERVER_DIR / "Ui" / "web" / "index.html").read_text(encoding="utf-8")
+    for ko in re.findall(r'\stitle="([^"$]+)"', html):
+        seen += 1
+        problems += _check_tooltip("web/index.html title", ko)
+    assert seen >= 10, f"풍선을 {seen}개밖에 못 찾음 — 조각 표시·정규식 확인"
+    assert not problems, "\n".join(problems)
+
+
+def test_english_copy_leftovers():
+    """영어 문장 다듬기(계획 8 — 관리 패널 5b·5c 후속): 직접 받은 모델은 "you downloaded yourself"(예전 "you got yourself"), 대시 뒤에 오는
+    데이터 탭 행 삭제 안내는 소문자로 시작한다(같은 자리의 "press [Reset server settings] …"와 같게 — 예전 "Delete them in …")."""
+    assert not [e["ko"] for e in _ENTRIES if "got yourself" in e["en"]]
+    from Core.manager import db_service
+    guides = {str(v) for v in db_service._BROWSE_DELETE_GUIDE.values()}
+    assert len(guides) >= 4
+    for ko in guides:
+        en = EN.get(ko, "")
+        assert en and en[0].islower(), f"{ko!r} → {en!r}: 대시 뒤에 이어지는 말은 소문자로"
+
+
+def test_about_intro_does_not_repeat_the_banner():
+    """정보 탭 소개 줄은 바로 위 배너 그림의 슬로건(docs/brand/generate.py TAGLINE_SERVER_*)을 되풀이하지 않는다(계획 8, 관리 패널 5d 후속) —
+    배너가 '무엇인지'를 말하고 소개 줄은 '무엇을 맡는지·어디서 처리하는지'를 말한다."""
+    html = (SERVER_DIR / "Ui" / "web" / "index.html").read_text(encoding="utf-8")
+    start = html.index('<section id="tab-about"')
+    basic = html[start:html.index('<details class="fold" id="about-libs" data-detail>', start)]
+    intro = [text for _, text in SCAN.scan_html_texts(basic) if "외부 서비스" in text]
+    assert len(intro) == 1, intro
+    brand = (REPO_DIR / "docs" / "brand" / "generate.py").read_text(encoding="utf-8")
+    for name, lang in (("TAGLINE_SERVER_KO", "ko"), ("TAGLINE_SERVER_EN", "en")):
+        tagline = re.search(r'^%s = "([^"]*)"$' % name, brand, re.M).group(1)
+        text = intro[0] if lang == "ko" else EN.get(intro[0], "")
+        assert text, "소개 줄의 영어 번역이 없다"
+        for half in tagline.split(" · "):
+            head = " ".join(half.split()[:3])
+            assert head not in text, f"{name}: 소개 줄이 배너의 {head!r}를 되풀이 — {text!r}"

@@ -273,9 +273,10 @@ def test_llm_tab_uses_model_dropdowns_and_has_no_path_pickers():
     for needle in ('id="llm-model-select"', 'id="llm-lora-select"', 'id="llm-model-refresh"',
                    'id="llm-model-summary"', "/api/models/llm", "MODEL_TITLE", "LORA_TITLE"):
         assert needle in sel, f"{needle} 누락"
-    # 툴팁 문구 — 파일명 규칙·저장 안내(사용자 실수 방지, 사용자 요청 2026-09-02)
-    assert "{캐릭터}-{모델키 소문자}.lora.gguf" in sel and "lucia-gemma4_31b.lora.gguf" in sel
-    assert "Models/LLM/" in sel
+    # 툴팁 문구 — 저장 안내와 파일명 규칙이 있는 곳(사용자 실수 방지, 사용자 요청 2026-09-02). 규칙 자체는 다운로드 탭 그 줄의 '▸ 자세히'
+    # (서버 registry.py lora_items tooltip) — 기본 화면 풍선에는 파일 형식을 쓰지 않는다(계획 8 풍선 문구 게이트)
+    assert "이름 규칙은 다운로드 탭 그 줄의 '▸ 자세히'에 있습니다" in sel and "Models/LLM" in sel
+    assert "{캐릭터}-{모델키 소문자}.lora.gguf" in _read_core("manager/registry.py")
     # 저장 키 배선 — 수집 결과가 서버 저장 키 6개를 그대로 낸다
     # (키 이름만 보면 last 초기화 리터럴에도 걸리므로 오른쪽 값까지 함께 본다)
     for pair in ("LOCATION: e.folder", "LOCATION_MODEL: e.model_file", "MMPROJ_PATH: e.mmproj",
@@ -1563,8 +1564,9 @@ def test_llm_tab_basic_model_card_and_advanced_cards():
     for select_id in ("llm-model-select", "llm-lora-select"):
         tag = re.search(r'<select id="%s"[^>]*>' % select_id, html).group(0)
         assert "data-user-text" in tag, f"{select_id}: 항목 글은 폴더·파일 이름(사용자 데이터 — 기본 화면 글 검사에서 뺀다)"
-    # 기본 카드 풍선 도움말은 쉬운 이름 — 맨 "LoRA"·"MTP"·"루트" 대신(파일·폴더 이름 Models/LLM·GGUF·mmproj는 그대로)
-    assert "MTP·LoRA 선택" not in sel and "빠른 생성 파일(MTP)·캐릭터 말투(LoRA) 파일은 선택" in sel
+    # 기본 카드 풍선 도움말은 쉬운 이름 — 맨 "LoRA"·"MTP"·"루트" 대신(폴더 이름 Models/LLM은 그대로, 파일 형식 GGUF·mmproj는 쓰지 않는다 —
+    # 빠진 파일은 고급 요약 줄에서, 계획 8)
+    assert "MTP·LoRA 선택" not in sel and "필요한 파일이 빠진 폴더는 고를 수 없고" in sel and "코어 GGUF" not in sel
     assert "Models/LLM 루트" not in sel and "고른 모델이 없으면 모델 폴더들이 있는 곳(Models/LLM)을 엽니다" in html
     assert "텐서 병렬(고급 설정)" not in sel, "합친 모델 풍선 도움말 — 없어진 '고급 설정' 접기 이름"
     # 고를 수 없는 폴더의 사유는 풍선 도움말에만 두지 않는다 — 고급 요약 줄에 폴더·사유 목록(renderSummary)
@@ -2400,7 +2402,7 @@ def test_result_notice_opens_the_logs_tab_when_shown():
     assert 'nav-btn[data-tab="logs"]' in btn and "getClientRects().length > 0" in btn
     wire = _fn_body(notice, "function wire(")
     assert "logsButton()" in wire and "logsButton() ||" not in wire and 'nav-btn[data-tab="monitoring"]' not in wire
-    assert 't("눌러서 기록·진단 탭의 로그로 이동")' in notice and "모니터링 탭의 로그" not in notice
+    assert 't("눌러서 기록·진단 탭의 서버 기록으로 이동")' in notice and "모니터링 탭의 로그" not in notice
     # 글 풍선: 숨었을 땐 빈 title("")이 아니라 속성을 지운다("" 은 #result-notice의 전체 문구 풍선을 막는다) — 보기 전환에도 따라간다
     assert 'removeAttribute("title")' in notice and '"oma:view-changed"' in notice
     notify = _fn_body(notice, "export function notify(")
@@ -4804,7 +4806,7 @@ def test_about_tab_basic_view_follows_the_spec():
     fold_at = about.index('<details class="fold" id="about-libs" data-detail>')
     basic = about[:fold_at]
     for needle in ('<span id="about-version" class="muted"></span>',
-                   "대화·목소리·감정 분석을 이 컴퓨터에서 처리하고, 원하면 대화는 외부 서비스로 처리할 수도 있습니다.",
+                   "대화·목소리·감정 분석은 이 컴퓨터에서 처리하고, 원하면 대화는 외부 서비스로 처리할 수도 있습니다.",
                    ">사용설명서</a>", ">GitHub</a>", ">새 버전 받기</a>", ">문의</a>", "<h3>라이선스</h3>", "MIT 라이선스로 공개합니다"):
         assert needle in basic, f"정보 탭 기본 화면: {needle} 누락"
     for gone in ("로컬 GPU", "Vulkan", ">Releases</a>", ">E-Mail</a>", "LLM", "TTS", "ASR", "RAG", "로컬 백엔드"):
@@ -6646,3 +6648,33 @@ def test_voice_file_warnings_point_at_the_marked_rows():
     pv = _read("tabs/ttsfilter/preview.js")
     play = _fn_body(pv, "export async function playPreview(")
     assert play.index('logLine(t("미리 듣기: {0}", tErr(err)), css, tech);') < play.index('line.scrollIntoView({ block: "nearest" });')
+
+
+def test_log_cards_and_advanced_labels_use_plain_names():
+    """계획 8 — 기록·진단 탭의 두 로그 카드는 스펙 이름(control-panel-ui §2 표 — '서버 기록'·'대화 모델 기록', 진단 글이 이미 "서버 기록"이라
+    부른다). 고급 칸의 이름표(기술 용어 그대로)에는 숨긴 값 알림이 쓰는 쉬운 이름을 괄호로 덧붙인다(둘이 서로를 품으면 덧붙이지 않는다 —
+    "빠른 생성 (MTP)"·"빠른 생성") — 알림의 [보기]로 옮겨 간 칸이 알림이 말한 칸인지 이을 수 있게(관리 패널 7단계 후속). 홈 '연결된 캐릭터 앱'
+    풍선은 오늘의 이름 규칙(이름을 보내지 않은 기기 — '이 컴퓨터'·'안경'·주소, 이 컴퓨터의 기기는 풍선에 주소 없음)대로."""
+    logs = _read("tabs/logs.js")
+    assert '<h3>${t("서버 기록")}</h3>' in logs and '<h3>${t("대화 모델 기록")}</h3>' in logs
+    old = re.compile(r'\bt\("[^"]*(?:System 로그|LLM 로그)')
+    for root, _dirs, names in os.walk(WEB):
+        for n in names:
+            if n.endswith(".js"):
+                with open(os.path.join(root, n), encoding="utf-8") as f:
+                    assert not old.search(f.read()), f"{n}: 옛 로그 카드 이름이 화면 글에"
+    hv = _read("hidden_values.js")
+    plain = _fn_body(hv, "export function labelPlainNames(")
+    for needle in ("document.querySelectorAll('[data-setting][data-level=\"advanced\"]')",
+                   'el.matches("fieldset") ? el.querySelector(":scope > legend") : el.querySelector("label, legend")',
+                   'if (!label || label.querySelector(".plain-name")) continue;',
+                   "if (!own || own.includes(plain) || plain.includes(own)) continue;",
+                   'span.className = "plain-name muted";', "span.textContent = ` (${name})`;"):
+        assert needle in plain, needle
+    assert "innerHTML" not in plain
+    main = _read("main.js")
+    assert main.index("markPanelOnlyFields();       //") < main.index("hiddenValues.labelPlainNames();") \
+        < main.index("hiddenValues.install();")
+    assert ".plain-name { font-weight: normal; }" in _read_css("style.css")
+    mon = _read("tabs/monitoring.js")
+    assert "(없으면 주소)" not in mon and "보내지 않았으면 '이 컴퓨터'·'안경'이나 접속 주소로 보입니다" in mon

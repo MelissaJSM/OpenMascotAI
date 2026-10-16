@@ -571,8 +571,8 @@
       "ctx": ""
     },
     {
-      "ko": "LLM 로그",
-      "en": "LLM log",
+      "ko": "JSON (다른 프로그램용)",
+      "en": "JSON (for other programs)",
       "ctx": ""
     },
     {
@@ -648,11 +648,6 @@
     {
       "ko": "Models/LLM 폴더를 다시 읽습니다",
       "en": "Re-reads the Models/LLM folder",
-      "ctx": ""
-    },
-    {
-      "ko": "Models/LLM/ 바로 아래 폴더를 하나씩 대화 모델로 나열합니다. 직접 구한 모델도 폴더째 넣으면 보입니다(코어 GGUF + mmproj GGUF 필수, 빠른 생성 파일(MTP)·캐릭터 말투(LoRA) 파일은 선택).",
-      "en": "Lists each folder directly under Models/LLM/ as a chat model. Models you downloaded yourself show up too if you put them in as a folder (core GGUF + mmproj GGUF required; fast-generation (MTP) and character style (LoRA) files optional).",
       "ctx": ""
     },
     {
@@ -758,16 +753,6 @@
     {
       "ko": "SWA 전체 캐시 (--swa-full)",
       "en": "Full SWA cache (--swa-full)",
-      "ctx": ""
-    },
-    {
-      "ko": "System 로그",
-      "en": "System log",
-      "ctx": ""
-    },
-    {
-      "ko": "System 로그를 data/logs/server.log 파일에도 남깁니다(1MB가 차면 새 파일로 넘기고 이전 파일은 세 개까지 둡니다). 대화 모델 로그는 빼지만 대화 조각이 섞일 수 있습니다. 바로 저장됩니다.",
-      "en": "Also writes the System log to data/logs/server.log (moves on to a new file at 1 MB and keeps up to three older files). The chat model log is left out, but bits of conversation can still appear. Saved right away.",
       "ctx": ""
     },
     {
@@ -1731,6 +1716,11 @@
       "ctx": ""
     },
     {
+      "ko": "고른 대화 모델 폴더 안의 캐릭터 말투(LoRA) 파일만 보입니다. 다운로드 탭의 캐릭터 말투(LoRA)에서 받으면 이 폴더에 저장됩니다. 직접 넣는 파일의 이름 규칙은 다운로드 탭 그 줄의 '▸ 자세히'에 있습니다.",
+      "en": "Only character style (LoRA) files inside the chosen chat model's folder are shown. Downloads from the Downloads tab's character style (LoRA) list are saved to this folder. The naming rule for files you add yourself is under '▸ Details' on that row of the Downloads tab.",
+      "ctx": ""
+    },
+    {
       "ko": "고른 대화 모델 폴더에 필요한 파일이 없습니다",
       "en": "The chosen chat model folder is missing files it needs",
       "ctx": ""
@@ -2212,12 +2202,12 @@
     },
     {
       "ko": "기억 탭의 '기억 목록'에서 지우세요",
-      "en": "Delete them in 'Memory list' on the Memory tab",
+      "en": "delete them in 'Memory list' on the Memory tab",
       "ctx": ""
     },
     {
       "ko": "기억 탭의 '대화 목록'에서 지우세요",
-      "en": "Delete them in 'Conversations' on the Memory tab",
+      "en": "delete them in 'Conversations' on the Memory tab",
       "ctx": ""
     },
     {
@@ -2396,8 +2386,8 @@
       "ctx": ""
     },
     {
-      "ko": "눌러서 기록·진단 탭의 로그로 이동",
-      "en": "Click to open the log in the Logs & diagnostics tab",
+      "ko": "눌러서 기록·진단 탭의 서버 기록으로 이동",
+      "en": "Click to open the server log in the Logs & diagnostics tab",
       "ctx": ""
     },
     {
@@ -2758,6 +2748,11 @@
     {
       "ko": "대화 모델 고르기",
       "en": "Choose a chat model",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델 기록",
+      "en": "Chat model log",
       "ctx": ""
     },
     {
@@ -3461,11 +3456,6 @@
       "ctx": ""
     },
     {
-      "ko": "모델 폴더 안의 캐릭터 말투(LoRA) 파일만 보입니다. 다운로드 탭의 캐릭터 말투(LoRA)에서 받으면 이 폴더에 저장됩니다. 직접 넣는 파일의 이름 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-gemma4_31b.lora.gguf)",
-      "en": "Only character style (LoRA) files inside the model folder are shown. Downloads from the Downloads tab's character style (LoRA) list are saved to this folder. Name rule for files you add yourself: {character}-{model key in lowercase}.lora.gguf (e.g. lucia-gemma4_31b.lora.gguf)",
-      "ctx": ""
-    },
-    {
       "ko": "모델 폴더 열기",
       "en": "Open model folder",
       "ctx": ""
@@ -3478,6 +3468,11 @@
     {
       "ko": "모델 폴더(Models/LLM 하위)나 현재 설정 경로만 열 수 있습니다",
       "en": "You can only open model folders (under Models/LLM) or the currently configured path",
+      "ctx": ""
+    },
+    {
+      "ko": "모델 폴더(Models/LLM) 바로 아래 폴더를 하나씩 대화 모델로 보여 줍니다. 직접 구한 모델도 폴더째 넣으면 보입니다. 필요한 파일이 빠진 폴더는 고를 수 없고, 빠진 파일은 '고급 설정 보기'를 켜고 목록 아래 줄에서 볼 수 있습니다.",
+      "en": "Shows each folder directly under the model folder (Models/LLM) as a chat model. Models you downloaded yourself show up too if you put them in as a folder. A folder missing a needed file can't be picked; turn on 'Show advanced' to see the missing files on the line below the list.",
       "ctx": ""
     },
     {
@@ -3808,11 +3803,6 @@
     {
       "ko": "바로 저장",
       "en": "Saves instantly",
-      "ctx": ""
-    },
-    {
-      "ko": "바탕화면 위의 Live2D / VRM 캐릭터를 위한 서버입니다. 대화·목소리·감정 분석을 이 컴퓨터에서 처리하고, 원하면 대화는 외부 서비스로 처리할 수도 있습니다.",
-      "en": "The server for your Live2D / VRM desktop character. Chat, voice and emotion analysis run on this computer, and if you like, the chat can run on an external service instead.",
       "ctx": ""
     },
     {
@@ -4621,6 +4611,16 @@
       "ctx": ""
     },
     {
+      "ko": "서버 기록",
+      "en": "Server log",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 기록을 data/logs/server.log 파일에도 남깁니다(1MB가 차면 새 파일로 넘기고 이전 파일은 세 개까지 둡니다). 대화 모델 기록은 빼지만 대화 조각이 섞일 수 있습니다. 바로 저장됩니다.",
+      "en": "Also writes the server log to data/logs/server.log (moves on to a new file at 1 MB and keeps up to three older files). The chat model log is left out, but bits of conversation can still appear. Saved right away.",
+      "ctx": ""
+    },
+    {
       "ko": "서버 상태",
       "en": "Server state",
       "ctx": ""
@@ -4881,8 +4881,8 @@
       "ctx": ""
     },
     {
-      "ko": "서버에 연결된 캐릭터 앱 — 이름은 그 기기가 보낸 컴퓨터 이름(없으면 주소)입니다. 이름에 마우스를 올리면 종류·주소·접속 시간이 보입니다.",
-      "en": "Character apps connected to the server - the name is the computer name the device sent (or its address). Hover over a name to see its type, address and when it connected.",
+      "ko": "서버에 연결된 캐릭터 앱 — 이름은 그 기기가 보낸 컴퓨터 이름이고, 보내지 않았으면 '이 컴퓨터'·'안경'이나 접속 주소로 보입니다. 이름에 마우스를 올리면 종류·접속 시간(다른 기기면 주소도)이 보입니다.",
+      "en": "Character apps connected to the server - the name is the computer name the device sent, or 'This computer', 'Glasses' or its address if it sent none. Hover over a name to see the kind and connection time (and the address for other devices).",
       "ctx": ""
     },
     {
@@ -5307,7 +5307,7 @@
     },
     {
       "ko": "아직 받을 수 있는 대화 모델이 없습니다 — 직접 구한 모델을 넣거나 외부 서비스를 쓸 수 있습니다",
-      "en": "No chat model can be downloaded yet - you can add a model you got yourself or use an external service",
+      "en": "No chat model can be downloaded yet - you can add a model you downloaded yourself or use an external service",
       "ctx": ""
     },
     {
@@ -7107,7 +7107,7 @@
     },
     {
       "ko": "직접 구한 모델을 넣거나 외부 서비스를 쓸 수 있습니다",
-      "en": "You can add a model you got yourself or use an external service",
+      "en": "You can add a model you downloaded yourself or use an external service",
       "ctx": ""
     },
     {
@@ -7181,8 +7181,8 @@
       "ctx": ""
     },
     {
-      "ko": "진단 로그 파일을 켰습니다 — System 로그가 data/logs/server.log에도 남습니다",
-      "en": "Turned on the diagnostic log file - the System log is also written to data/logs/server.log",
+      "ko": "진단 로그 파일을 켰습니다 — 서버 기록이 data/logs/server.log에도 남습니다",
+      "en": "Turned on the diagnostic log file - the server log is also written to data/logs/server.log",
       "ctx": ""
     },
     {
@@ -7557,7 +7557,7 @@
     },
     {
       "ko": "캐릭터 탭의 '저장해 둔 캐릭터(프로필)'에서 지우세요",
-      "en": "Delete them in 'Saved characters (profiles)' on the Character tab",
+      "en": "delete them in 'Saved characters (profiles)' on the Character tab",
       "ctx": ""
     },
     {
@@ -7628,6 +7628,11 @@
     {
       "ko": "캐릭터의 목소리를 만듭니다",
       "en": "Creates the character's voice",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터의 성격·목소리·기억을 맡고, 캐릭터 앱이 여기에 접속합니다. 대화·목소리·감정 분석은 이 컴퓨터에서 처리하고, 원하면 대화는 외부 서비스로 처리할 수도 있습니다.",
+      "en": "It keeps your character's personality, voice and memories, and the character app connects to it. Chat, voice and emotion analysis run on this computer, and if you like, the chat can run on an external service instead.",
       "ctx": ""
     },
     {

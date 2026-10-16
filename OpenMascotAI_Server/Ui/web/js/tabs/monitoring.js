@@ -320,7 +320,7 @@ function renderRuntime(d) {
 function clientsRowHtml() {
   return `
       <div class="row" id="mon-clients-row" hidden><span id="mon-clients" class="mon-runtime"
-        title="${t("서버에 연결된 캐릭터 앱 — 이름은 그 기기가 보낸 컴퓨터 이름(없으면 주소)입니다. 이름에 마우스를 올리면 종류·주소·접속 시간이 보입니다.")}"></span></div>`;
+        title="${t("서버에 연결된 캐릭터 앱 — 이름은 그 기기가 보낸 컴퓨터 이름이고, 보내지 않았으면 '이 컴퓨터'·'안경'이나 접속 주소로 보입니다. 이름에 마우스를 올리면 종류·접속 시간(다른 기기면 주소도)이 보입니다.")}"></span></div>`;
 }
 
 let clientsSig = "";   // 지금 그려진 "연결된 캐릭터 앱:" 줄의 서명 — 같으면 DOM을 건드리지 않는다(5초 갱신이 떠 있는 풍선을 지우지 않게, gpu_meter.js와 같은 방식)

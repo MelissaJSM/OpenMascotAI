@@ -47,7 +47,7 @@ function syncHint(p) {
   const linked = Boolean(logsButton());
   p.text.classList.toggle("linked", linked);
   if (linked) {
-    p.text.title = t("눌러서 기록·진단 탭의 로그로 이동");
+    p.text.title = t("눌러서 기록·진단 탭의 서버 기록으로 이동");
     p.text.removeAttribute("tabindex");
     p.text.removeAttribute("aria-disabled");
   } else {

@@ -280,8 +280,11 @@ def test_readme_uses_the_panel_words_and_keeps_the_file_names():
         assert f"- {name}: " in readme, f"{name}: README에 파일 설명이 없다"
     for gone in ("접속 토큰", "DB", "데이터베이스", "llama.cpp", "LLM", "음성 합성", "GPU", "token", "database", "speech synthesis"):
         assert gone not in readme, f"README에 옛 말 {gone!r}"
-    for word in ("API 키·접속 코드는 설정 여부만", "API 키·접속 코드 값", "대화 엔진 종류와 설치된 빌드", "데이터 상태", "대화 모델 로그",
-                 "데이터 파일", "목소리 엔진의 기록", "graphics cards, chat engine type and installed builds", "data status",
-                 "API keys / the access code only as set or not set", "the values of API keys and the access code", "the chat model log",
-                 "the data file", "the control panel's System log", "Lines from the voice engine"):
+    # 로그 두 카드의 이름은 '서버 기록'·'대화 모델 기록'(계획 8 — 스펙 control-panel-ui §2 표, 예전 'System 로그'·'대화 모델 로그')
+    for gone in ("System 로그", "System log", "대화 모델 로그"):
+        assert gone not in readme, f"README에 옛 카드 이름 {gone!r}"
+    for word in ("API 키·접속 코드는 설정 여부만", "API 키·접속 코드 값", "대화 엔진 종류와 설치된 빌드", "데이터 상태", "대화 모델 기록",
+                 "관리 패널 서버 기록 끝 300줄", "데이터 파일", "목소리 엔진의 기록", "graphics cards, chat engine type and installed builds",
+                 "data status", "API keys / the access code only as set or not set", "the values of API keys and the access code",
+                 "the chat model log", "the data file", "the control panel's server log", "Lines from the voice engine"):
         assert word in readme, f"README에 {word!r}가 없다"

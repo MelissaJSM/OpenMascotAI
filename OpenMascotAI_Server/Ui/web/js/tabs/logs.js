@@ -1,8 +1,9 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/logs.js
 // '기록·진단' 탭(고급 전용 — 사이드바 버튼·묶음 이름에 data-level="advanced", 스펙 2026-10-13 control-panel-ui §2·§4-9).
-// 위에서부터 서버 상태(표시등 6개·실행 백엔드·실행 정보 — logs/server_state.js) · 진단([진단 정보 복사]·[진단 묶음 저장]) · System 로그 ·
-// LLM 로그 · GPU 사용량 · API 사용량(API 모드에서만) · 웹 검색 시험 — 모두 다른 탭에서 옮겨 왔다(2단계·홈 단계, 동작 그대로).
+// 위에서부터 서버 상태(표시등 6개·실행 백엔드·실행 정보 — logs/server_state.js) · 진단([진단 정보 복사]·[진단 묶음 저장]) · 서버 기록(예전
+// 'System 로그') · 대화 모델 기록(예전 'LLM 로그' — 두 이름은 스펙 2026-10-13 control-panel-ui §2 표, 계획 8) · GPU 사용량 · API 사용량(API
+// 모드에서만) · 웹 검색 시험 — 모두 다른 탭에서 옮겨 왔다(2단계·홈 단계, 동작 그대로). 코드의 "System 로그창"은 서버 기록 창이다.
 //   · 로그 두 창(경고·오류만·복사·비우기·세로 크기 조절)과 System 로그 머리의 [진단 로그 파일](바로 저장, logs/diag_log.js).
 //     줄은 ws "log"가 채우고(재연결이면 먼저 비운다 — 서버가 재생 버퍼를 다시 보낸다), 다른 탭과 main.js는 appendLog를 import해
 //     System 로그창에 안내를 남긴다. main.js 탭 등록부 맨 앞이라 다른 탭이 그리기 전에 창이 생긴다.
@@ -45,7 +46,7 @@ export function init(state) {
         <button id="logs-diag-bundle" title="${t("문의에 필요한 자료를 zip 파일 하나로 저장합니다. 저장하기 전에 들어갈 내용을 파일별로 먼저 보여 줍니다.")}">${t("진단 묶음 저장")}</button></div>
     </div>
     <div class="card">
-      <div class="row card-head"><h3>${t("System 로그")}</h3><span class="spacer"></span>
+      <div class="row card-head"><h3>${t("서버 기록")}</h3><span class="spacer"></span>
         ${diagLog.toggleHtml()}
         <label title="${t("정보·성공 줄을 숨기고 노란 경고와 빨간 오류만 봅니다")}"><input type="checkbox" id="mon-sys-problems"> ${t("경고·오류만")}</label>
         <button id="mon-sys-copy">${t("복사")}</button>
@@ -53,7 +54,7 @@ export function init(state) {
       <div id="log-system" class="log-pane"></div>
     </div>
     <div class="card">
-      <div class="row card-head"><h3>${t("LLM 로그")}</h3><span class="spacer"></span>
+      <div class="row card-head"><h3>${t("대화 모델 기록")}</h3><span class="spacer"></span>
         <button id="mon-llm-copy">${t("복사")}</button>
         <button id="mon-llm-clear">${t("비우기")}</button></div>
       <div id="log-llm" class="log-pane"></div>

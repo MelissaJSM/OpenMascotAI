@@ -17,7 +17,7 @@ let report = () => {};          // 결과 한 줄(System 로그 + 사이드바 �
 /** System 로그 카드 머리의 [진단 로그 파일] 칸과 '바로 저장' 표시(한 덩어리 — span.save-pair: 칸과 붙이고 다음 칸과는 띄운다). 고정 문구뿐
  *  (파일 경로는 init 뒤 title로). */
 export function toggleHtml() {
-  return `<span class="save-pair"><label id="mon-diag-log-label" title="${t("System 로그를 data/logs/server.log 파일에도 남깁니다(1MB가 차면 새 파일로 넘기고 이전 파일은 세 개까지 둡니다). 대화 모델 로그는 빼지만 대화 조각이 섞일 수 있습니다. 바로 저장됩니다.")}"><input type="checkbox" id="mon-diag-log"> ${t("진단 로그 파일")}</label>
+  return `<span class="save-pair"><label id="mon-diag-log-label" title="${t("서버 기록을 data/logs/server.log 파일에도 남깁니다(1MB가 차면 새 파일로 넘기고 이전 파일은 세 개까지 둡니다). 대화 모델 기록은 빼지만 대화 조각이 섞일 수 있습니다. 바로 저장됩니다.")}"><input type="checkbox" id="mon-diag-log"> ${t("진단 로그 파일")}</label>
         <span class="save-badge" title="${t("누르는 즉시 저장됩니다 — [설정 적용]을 누르지 않아도 됩니다")}">${t("바로 저장")}</span></span>`;
 }
 
@@ -35,7 +35,7 @@ function renderDiagLog(s) {
   if (!box || !label || !s) return;
   box.checked = Boolean(s.enabled);
   label.classList.toggle("log-warning", Boolean(s.enabled && !s.active));
-  const base = t("System 로그를 data/logs/server.log 파일에도 남깁니다(1MB가 차면 새 파일로 넘기고 이전 파일은 세 개까지 둡니다). 대화 모델 로그는 빼지만 대화 조각이 섞일 수 있습니다. 바로 저장됩니다.");
+  const base = t("서버 기록을 data/logs/server.log 파일에도 남깁니다(1MB가 차면 새 파일로 넘기고 이전 파일은 세 개까지 둡니다). 대화 모델 기록은 빼지만 대화 조각이 섞일 수 있습니다. 바로 저장됩니다.");
   label.title = s.enabled && !s.active ? t("켜 두었지만 로그 파일을 열지 못했습니다 — {0}", s.path || "") : `${base}\n${s.path || ""}`;
 }
 
@@ -56,7 +56,7 @@ async function saveDiagLog(box) {
     const s = await api.put("/api/diagnostics/log-file", { enabled: on });
     renderDiagLog(s);
     if (on && !s.active) report(t("진단 로그 파일을 켰지만 파일을 열지 못했습니다 — {0}", s.path || ""), "log-warning");
-    else report(on ? t("진단 로그 파일을 켰습니다 — System 로그가 data/logs/server.log에도 남습니다")
+    else report(on ? t("진단 로그 파일을 켰습니다 — 서버 기록이 data/logs/server.log에도 남습니다")
                    : t("진단 로그 파일을 껐습니다"), "log-success");
   } catch (err) {
     box.checked = !on;

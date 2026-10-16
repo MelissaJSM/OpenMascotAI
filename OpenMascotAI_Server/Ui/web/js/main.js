@@ -1001,6 +1001,7 @@ async function boot() {
       : t("{0} 탭을 불러오지 못해 그 탭의 설정은 저장에서 뺍니다 — 저장된 값은 그대로입니다", tabLabel(navOf(name))), "log-error");
   }
   markPanelOnlyFields();       // 탭 DOM이 그려진 뒤 — 관리 전용 칸 묶음에 '재시작 없음' 표시
+  hiddenValues.labelPlainNames();   // 탭 DOM이 그려진 뒤 — 고급 칸 이름표에 숨긴 값 알림의 쉬운 이름(괄호, 둘이 다를 때만)
   hiddenValues.install();      // 탭 DOM이 그려진 뒤 — 고급 칸에 기본값과 다른 값이 숨어 있으면 그 탭 맨 아래에 한 줄
   // about 탭은 정적 — index에서 직접 렌더
   // WS 첫 status 프레임 전에도 확인창 판단·[설정 적용] 풍선이 맞도록 /api/state의 스냅샷으로 먼저 채운다

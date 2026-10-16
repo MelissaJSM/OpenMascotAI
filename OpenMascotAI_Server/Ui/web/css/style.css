@@ -937,6 +937,8 @@ details.fold > fieldset { margin-top: 8px; }
 .hidden-values { margin-top: 12px; padding: 8px 12px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
 /* 알림 글은 남은 폭을 차지하고 그 안에서 줄을 바꾼다(기준 폭 0·최소 폭 0) — 바뀐 값 이름이 길어도 [보기]가 아래 줄로 밀리지 않고 글 옆에 남는다 */
 .hidden-values > span { flex: 1 1 0; min-width: 0; }
+/* 고급 칸 이름표 뒤의 쉬운 이름(hidden_values.js labelPlainNames — "컨텍스트 (대화 길이)") — 이름표보다 흐리게, 굵기는 보통 */
+.plain-name { font-weight: normal; }
 
 /* ── 탭별 기본 화면 5b — 다운로드 탭(tabs/library.js·library/rows.js, 스펙 2026-10-13 control-panel-ui §4-3) ─────────────── */
 /* 하위 탭 셋(세그먼트 버튼) — 왼쪽에 둔다(.seg 기본은 margin-left: auto — 대화 모델 탭 맨 위 카드에서는 오른쪽 정렬) */

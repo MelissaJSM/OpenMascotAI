@@ -55,9 +55,9 @@ README_TEXT = "\n".join((
     "API 키·접속 코드는 설정 여부만 적었습니다",                                             # loc-ignore — 진단 묶음 안내 파일
     "- essential_files.json: 필수 파일 점검 결과",                                          # loc-ignore — 진단 묶음 안내 파일
     "- diagnosis.txt: 최근 [진단] 줄",                                                      # loc-ignore — 진단 묶음 안내 파일
-    "- panel_log_tail.txt: 관리 패널 System 로그 끝 300줄",                                  # loc-ignore — 진단 묶음 안내 파일
+    "- panel_log_tail.txt: 관리 패널 서버 기록 끝 300줄",                                    # loc-ignore — 진단 묶음 안내 파일
     "- server_log_tail.txt: 진단 로그 파일을 켜 두었을 때만, 그 끝 300줄",                     # loc-ignore — 진단 묶음 안내 파일
-    "들어 있지 않은 것: API 키·접속 코드 값, 대화 기록과 기억, 대화 모델 로그, 참조 음성 파일, 데이터 파일",   # loc-ignore — 진단 묶음 안내 파일
+    "들어 있지 않은 것: API 키·접속 코드 값, 대화 기록과 기억, 대화 모델 기록, 참조 음성 파일, 데이터 파일",   # loc-ignore — 진단 묶음 안내 파일
     "로그 속 대화 문장은 <대화 가림>, 비밀값처럼 보이는 글은 <비밀값>, 경로 속 사용자 폴더 이름은 <사용자>로 가렸습니다.",   # loc-ignore — 진단 묶음 안내 파일
     "목소리 엔진의 기록은 기동·장치 안내 같은 정해 둔 줄만 남기고 모두 가렸습니다.",   # loc-ignore — 진단 묶음 안내 파일
     "관리 패널에서 미리보기를 본 뒤 바로 저장하세요. 그 사이 새 로그 줄이 더 들어갈 수 있고, 같은 규칙으로 가려집니다.",   # loc-ignore — 진단 묶음 안내 파일
@@ -71,7 +71,7 @@ README_TEXT = "\n".join((
     "  lines) are shown as <설정됨> (set), and API keys / the access code only as set or not set",   # loc-ignore — 안내 파일(자리 글자 인용)
     "- essential_files.json: required-file check results",
     "- diagnosis.txt: recent [진단] (diagnosis) lines",                                    # loc-ignore — 안내 파일(로그 표식 인용)
-    "- panel_log_tail.txt: the last 300 lines of the control panel's System log",
+    "- panel_log_tail.txt: the last 300 lines of the control panel's server log",
     "- server_log_tail.txt: the last 300 lines of the diagnostic log file, only when that file is turned on",
     "Not included: the values of API keys and the access code, chat history and memories, the chat model log,",
     "reference-audio files, the data file.",
