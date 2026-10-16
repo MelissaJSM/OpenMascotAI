@@ -2294,3 +2294,20 @@ def test_startup_checks_hand_the_latest_llama_build_to_the_download_rows(tmp_pat
                 t.join(timeout=5)
         assert c.get("/api/state").json()["llama_update"]["latest"] == "b1234"
     _join_maintenance()
+
+
+def test_ui_dirty_route_tracks_unsaved_input(tmp_path, monkeypatch):
+    """계획 7 — 웹 패널은 저장하지 않은 입력(기억 메모·고치던 기억·적던 프로필 이름) 여부도 알려 둔다(body unsaved) — 네이티브 창 X 확인이 읽는다.
+    둘은 따로 켜지고 꺼지며 불리언 true만 켠다. 보내지 않은 쪽은 끈다(한쪽만 보내는 옛 페이지)."""
+    with make_client(tmp_path, monkeypatch) as c:
+        dirty, unsaved = c.app.state.panel_dirty, c.app.state.panel_unsaved
+        assert not unsaved.is_set()
+        assert c.post("/api/ui/dirty", json={"dirty": False, "unsaved": True}).json() == {"ok": True}
+        assert unsaved.is_set() and not dirty.is_set()
+        assert c.post("/api/ui/dirty", json={"dirty": True, "unsaved": 1}).json() == {"ok": True}
+        assert dirty.is_set() and not unsaved.is_set(), "불리언 true만 켠다"
+        c.post("/api/ui/dirty", json={"unsaved": True})
+        assert unsaved.is_set() and not dirty.is_set(), "보내지 않은 쪽은 끈다"
+        evil = {"Origin": "http://evil.example"}
+        assert c.post("/api/ui/dirty", json={"unsaved": False}, headers=evil).status_code == 403
+        assert unsaved.is_set()

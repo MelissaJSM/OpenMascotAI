@@ -361,6 +361,7 @@ def create_app(config_path: str | None = None, save_dir: str | None = None,
                          fire=_fire, gpu_payload=_gpu_payload,
                          latest_gpus=lambda: list(gpu_snapshot["list"]), lora_merge=lora_merge)
     app.state.panel_dirty = ctx.panel_dirty     # 네이티브 창 X 확인(openmascotai.close_reasons)이 읽는다
+    app.state.panel_unsaved = ctx.panel_unsaved  # 저장하지 않은 입력 — 위와 같다(계획 7)
     for build in routes.ALL_BUILDERS:
         app.include_router(build(ctx))
 

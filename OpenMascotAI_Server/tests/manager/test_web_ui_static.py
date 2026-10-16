@@ -835,8 +835,8 @@ def _fn_body(src, head):
 
 
 def test_exit_button_confirms_what_would_be_lost_before_rebase():
-    """U2: [프로그램 종료]는 서버 실행 중·다운로드 진행 중·미적용 변경이 있으면 나열해 묻는다 — 묻기는 기준선 재설정보다 먼저.
-    문장은 네이티브 창 X 확인(openmascotai.CLOSE_TEXTS)과 같다."""
+    """U2: [프로그램 종료]는 서버 실행 중·다운로드 진행 중·미적용 변경·저장하지 않은 입력(계획 7)이 있으면 나열해 묻는다 — 묻기는 기준선
+    재설정보다 먼저. 문장은 네이티브 창 X 확인(openmascotai.CLOSE_TEXTS)과 같다."""
     import openmascotai
     main = _read("main.js")
     start = main.index('getElementById("exit-btn")')
@@ -845,13 +845,13 @@ def test_exit_button_confirms_what_would_be_lost_before_rebase():
     assert handler.index("await confirmDialog(") < handler.index("dirty.rebase()"), "확인은 rebase 앞"
     assert handler.index("dirty.rebase()") < handler.index('"/api/shutdown"')
     body = _fn_body(main, "function exitReasons()")
-    for reason in ("server", "downloads", "dirty"):
+    for reason in ("server", "downloads", "dirty", "unsaved"):
         # 네이티브 창은 줄 앞에 "· "(글만 있는 창), 패널 안 창은 본문 목록이라 그 표시 없이 같은 문장(계획 6)
         assert openmascotai.CLOSE_TEXTS["ko"][reason].removeprefix("· ") in body, f"{reason}: 네이티브 확인창과 같은 문장이어야 한다"
     assert "serverActive()" in body and "runningDownloads.size" in body and "dirty.isDirty()" in body
     assert 'on("download_progress", trackDownload)' in main and "trackDownload(p)" in main
     # 파이썬은 폼을 모르므로 미적용 여부를 관리 서버에 알려 둔다(네이티브 창 X 확인이 읽는다)
-    assert '"/api/ui/dirty"' in main and "dirty.onChange(reportDirty)" in main and "reportDirty(false)" in main
+    assert '"/api/ui/dirty"' in main and "dirty.onChange(reportDirty)" in main and "reportDirty();" in main
 
 
 def test_sidebar_footer_sticks_to_the_bottom():
@@ -5160,8 +5160,8 @@ def test_main_and_home_confirms_are_panel_dialogs():
         assert f'title: t("{title}")' in body and f'confirm: t("{verb}")' in body, f"{fn}: 제목·동사 버튼"
         assert ("danger: true" in body) == danger, f"{fn}: 버리는 일만 늘 빨강"
     exit_body = _fn_body(main, "function exitDialog(")
-    assert "danger: dirty.isDirty()" in exit_body and "focusCancel" not in exit_body, \
-        "종료는 적용하지 않은 변경이 사라질 때만 빨강(첫 포커스 [취소]), 아니면 파랑(첫 포커스 [종료] — 파란 창의 규칙)"
+    assert "danger: dirty.isDirty() || unsaved.any()" in exit_body and "focusCancel" not in exit_body, \
+        "종료는 적용하지 않은 변경이나 저장하지 않은 입력이 사라질 때만 빨강(첫 포커스 [취소]), 아니면 파랑(첫 포커스 [종료] — 파란 창의 규칙)"
     assert 'if (dirty.isDirty()) lines.push(t("적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다."));' in \
         _fn_body(main, "function exitReasons()"), "빨강일 때 창이 무엇이 사라지는지 말한다"
     assert 'cancel: t("나중에 하기")' in _fn_body(main, "function offerRestartDialog(")
@@ -5176,13 +5176,13 @@ def test_main_and_home_confirms_are_panel_dialogs():
         assert needle in mode, f"modeDialog: {needle} 누락"
     assert "danger" not in mode and "dirty.isDirty()" not in mode and "외부 서비스로 바꾸기" not in mode
     assert "진행 중인 대화·음성이 끊깁니다" not in mode, "끊기는 것·걸리는 시간은 공용 restart_cost.js 줄 하나로(다시 시작을 묻는 창 모두 같은 말)"
-    # 페이지를 새로 읽는 창은 사라지는 것을 정직하게 — 적용하지 않은 설정 변경과 저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)
+    # 페이지를 새로 읽는 창은 사라지는 것을 정직하게 — 적용하지 않은 설정 변경과 저장하지 않은 입력(계획 7 — 있을 때만, 이름까지: reload.js)
     for fn in ("revertDialog", "languageDialog"):
-        assert "저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)" in _fn_body(main, f"function {fn}(")
+        assert "inputLossLine()" in _fn_body(main, f"function {fn}(")
     lang = main[main.index('getElementById("lang-btn")'):]
     lang = lang[:lang.index("\n});")]
     assert 'report(t("언어를 저장하지 못했습니다: {0}", tErr(err)), "log-error");' in lang
-    assert lang.index("if (dirty.isDirty()) {") < lang.index("await confirmDialog(languageDialog())")
+    assert lang.index("if (dirty.isDirty() || unsaved.any()) {") < lang.index("await confirmDialog(languageDialog())")
     mon = _read("tabs/monitoring.js")
     assert 'import { confirmDialog } from "../dialog.js";' in mon and "window.confirm(" not in mon
     start = _fn_body(mon, "function startDialog(")
@@ -5282,15 +5282,15 @@ def test_while_asking_notices_read_plainly_in_english():
 
 
 def test_exit_dialog_lines_match_the_native_close_confirm_in_both_languages():
-    """[프로그램 종료] 창의 본문 줄과 네이티브 창 X 확인(openmascotai.CLOSE_TEXTS)은 세 사유(서버·다운로드·적용하지 않은 변경) 모두 같은 문장이다 —
+    """[프로그램 종료] 창의 본문 줄과 네이티브 창 X 확인(openmascotai.CLOSE_TEXTS)은 네 사유(서버·다운로드·적용하지 않은 변경·저장하지 않은 입력) 모두 같은 문장이다 —
     한국어(test_exit_button_confirms_what_would_be_lost_before_rebase)만 아니라 영어 화면도(en.json의 번역 = 네이티브 창의 영어, 줄 앞 "· " 빼고).
     예전에는 다운로드 줄만 영어를 맞춰 봤다(계획 6 검토 수정)."""
     import openmascotai
     body = _fn_body(_read("main.js"), "function exitReasons()")
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
         table = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
-    assert set(openmascotai.CLOSE_TEXTS["ko"]) == set(openmascotai.CLOSE_TEXTS["en"]) >= {"server", "downloads", "dirty"}
-    for reason in ("server", "downloads", "dirty"):
+    assert set(openmascotai.CLOSE_TEXTS["ko"]) == set(openmascotai.CLOSE_TEXTS["en"]) >= {"server", "downloads", "dirty", "unsaved"}
+    for reason in ("server", "downloads", "dirty", "unsaved"):
         ko = openmascotai.CLOSE_TEXTS["ko"][reason].removeprefix("· ")
         en = openmascotai.CLOSE_TEXTS["en"][reason].removeprefix("· ")
         assert f't("{ko}")' in body, f"{reason}: 웹 종료 창 줄이 네이티브 창과 다르다"
@@ -5411,7 +5411,7 @@ def test_character_and_memory_dialogs_say_what_goes_and_recheck():
         body = _fn_body(pf, f"function {fn}(")
         assert f'title: t("{title}"' in body and f'confirm: t("{verb}")' in body, fn
         assert ("danger: true" in body) == danger, f"{fn}: 덮거나 지우는 창만 빨강"
-    assert 'dirty.isDirty() && t("페이지를 새로 읽으므로 [설정 적용]을 누르지 않은 설정 변경도 사라집니다.")' in _fn_body(pf, "function loadDialog(")
+    assert "...reloadLossLines()" in _fn_body(pf, "function loadDialog(")
     assert 't("고친 내용까지 넣으려면 [취소]를 누르고 [설정 적용]을 누른 뒤 [프로필로 저장]을 다시 누르세요.")' in _fn_body(pf, "function saveAppliedDialog(")
     # 다시 시작을 묻는 창 셋은 끊기는 것·걸리는 시간 줄을 한 곳(restart_cost.js — main.js를 import하지 않는다: 순환 없음)에서 같은 말로
     cost = _read("restart_cost.js")
@@ -5552,13 +5552,14 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
         order = [f"await confirmDialog({first})", f"await confirmDialog({final})", 'if (refuseWhileBusy(button, "sql-reset")) return;\n  busy = true;']
         assert [body.index(x) for x in order] == sorted(body.index(x) for x in order), f"{fn}: 두 번 묻고 다시 본다"
     restore = _fn_body(sql, "function restoreBackupDialog(")
-    for needle in ('title: t("백업에서 되돌릴까요?")', '{ label: t("고른 파일:"), text: fileName, user: true }', "dirtyLossNote()",
+    for needle in ('title: t("백업에서 되돌릴까요?")', '{ label: t("고른 파일:"), text: fileName, user: true }', "...reloadLossLines()",
                    'confirm: t("되돌리기")', "danger: true"):
         assert needle in restore, f"restoreBackupDialog: {needle} 누락"
     for fn in ("clearLogsDialog", "resetSettingsDialog"):
         body = _fn_body(sql, f"function {fn}(")
         assert "backupItem()" in body and 'confirm: t("계속하기")' in body and "danger: true" in body, fn
-    assert "dirtyLossNote()" in _fn_body(sql, "function resetSettingsDialog(") and "dirtyLossNote()" not in _fn_body(sql, "function clearLogsDialog(")
+    assert "...reloadLossLines()" in _fn_body(sql, "function resetSettingsDialog(")
+    assert "reloadLossLines" not in _fn_body(sql, "function clearLogsDialog("), "대화 기록 지우기는 페이지를 새로 읽지 않는다"
     for fn, verb, title in (("clearLogsFinalDialog", "모두 지우기", "대화 기록을 정말 모두 지울까요?"),
                             ("resetSettingsFinalDialog", "처음으로 되돌리기", "서버 설정을 정말 처음으로 되돌릴까요?")):
         body = _fn_body(sql, f"function {fn}(")
@@ -5569,7 +5570,7 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
     reset = _fn_body(sql, "function resetSettingsDialog(")
     lines = ['t("처음으로 돌아가는 것: 고른 대화 모델·목소리 설정·캐릭터 이름과 컨셉을 포함한 서버 설정 전부")',
              "t(\"다른 기기에서 접속 허용도 꺼져 다른 기기에서는 접속할 수 없게 됩니다 — 다시 쓰려면 '기기 연결' 탭에서 허용하세요.\")",
-             't("남는 것: 대화 기록·기억·저장해 둔 캐릭터·외부 서비스 API 키·접속 코드")', "backupItem(), dirtyLossNote()"]
+             't("남는 것: 대화 기록·기억·저장해 둔 캐릭터·외부 서비스 API 키·접속 코드")', "backupItem(), ...reloadLossLines()"]
     assert [reset.index(x) for x in lines] == sorted(reset.index(x) for x in lines), "처음으로 돌아가는 것 → 다른 기기 접속 → 남는 것 → 백업"
     # 창의 말이 서버 코드와 같다 — 처음으로 되돌리기는 설정 표(serverSettings)만 지우고 다시 채운다: 다른 기기 접속은 그 표의 주소 칸
     # (메인·음성 파일 서버 — 처음 값은 이 컴퓨터만), 접속 코드·API 키는 표 밖(secrets), 대화·기억·저장해 둔 캐릭터는 다른 표
@@ -5596,7 +5597,6 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
     undo = _fn_body(sql, "function undoLine(")
     assert "autoBackupOn ?" in undo and "[백업에서 되돌리기]" in undo and "되돌릴 수 없습니다 — 마지막 확인입니다." in undo
     assert "warn: autoBackupOn === false" in _fn_body(sql, "function backupItem(") and "return note ? " in _fn_body(sql, "function backupItem(")
-    assert 't("페이지를 새로 읽으므로 [설정 적용]을 누르지 않은 설정 변경도 사라집니다.")' in _fn_body(sql, "function dirtyLossNote(")
     browser = _read("tabs/sql/browser.js")
     assert 'import { confirmDialog } from "../../dialog.js";' in browser and "window.confirm(" not in browser
     edit = _fn_body(browser, "function beginEdit(")
@@ -5612,7 +5612,7 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
              "setBusy(button, true);"]
     assert [row.index(x) for x in order] == sorted(row.index(x) for x in order)
     assert "pk=" not in _fn_body(browser, "function deleteRowDialog(") and "danger: true" in _fn_body(browser, "function deleteRowDialog(")
-    assert "danger: true" in _fn_body(browser, "function settingsCellDialog("), "저장해도 적용하지 않은 변경을 잃는다"
+    assert "danger: true" in _fn_body(browser, "function settingsCellDialog("), "저장해도 적용하지 않은 변경·저장하지 않은 입력을 잃는다"
     upd = _read("tabs/update.js")
     assert 'import { confirmDialog } from "../dialog.js";' in upd and "window.confirm(" not in upd
     apply_fn = _fn_body(upd, "async function onApply()")
@@ -5623,7 +5623,7 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
         "창이 보인 새 버전을 적어 두고, 묻고, 이미 업데이트하는 중·버튼이 꺼짐·새 버전이 바뀜을 다시 보고, 시작한다"
     ask = _fn_body(upd, "function applyDialog()")
     assert 'title: t("지금 업데이트할까요?")' in ask and 'confirm: t("지금 업데이트")' in ask
-    assert "danger: dirty.isDirty()," in ask, "적용하지 않은 변경이 사라지면 빨강(첫 포커스는 [취소])"
+    assert "danger: dirty.isDirty() || Boolean(inputs)," in ask, "적용하지 않은 변경이나 저장하지 않은 입력이 사라지면 빨강(첫 포커스는 [취소])"
     assert "t(\"받는 동안에는 '업데이트하는 중' 카드에서 멈출 수 있습니다.\")" in ask and "[취소]" not in ask, \
         "받는 동안 멈추는 길 — 진행 카드와 그 [취소]는 받기가 시작돼야 화면에 나오므로 대괄호 없이 카드 이름만"
 
@@ -6169,3 +6169,46 @@ def test_unsaved_input_marks_its_tab_and_asks_before_leaving():
     assert boot.index("mod.init(state)") < boot.index("unsaved.install();"), "탭이 init에서 등록한 뒤에 켠다"
     css = _read_css("style.css")
     assert ".nav-btn.dirty::after,\n.nav-btn.unsaved::after {" in css
+
+
+def test_closing_or_reloading_names_unsaved_input():
+    """계획 7 Task 7 — 스펙 2026-10-13 control-panel-ui §5-2: 저장하지 않은 입력(js/unsaved.js)은 닫거나 페이지를 새로 읽을 때도 말한다 — 브라우저의
+    떠날 때 경고(beforeunload)·[프로그램 종료] 창(이름까지)·네이티브 창 X 확인(관리 서버에 알린 값 — POST /api/ui/dirty의 unsaved), 페이지를 새로
+    읽는 창(변경 취소·언어·프로필 불러오기·백업에서 되돌리기·서버 설정 처음으로·설정 칸 저장 — reload.js reloadLossLines·inputLossLine, 있는 것만)과
+    [지금 업데이트] 창. 떠나기로 했으면(새로 읽기·종료) unsaved.release()로 경고를 끈다. 옛 문장 '저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)'은
+    무엇인지 말하지 않아 없앴다. 종료 창의 '저장하지 않은 입력' 줄이 네이티브 창과 같은 문장인지는 한국어·영어 모두
+    test_exit_dialog_lines_match_the_native_close_confirm_in_both_languages가 본다."""
+    main = _read("main.js")
+    unload = main[main.index('window.addEventListener("beforeunload"'):]
+    assert "if (!dirty.isDirty() && !unsaved.any()) return;" in unload[:unload.index("});")]
+    report = _fn_body(main, "function reportDirty(")
+    assert 'api.post("/api/ui/dirty", { dirty: dirty.isDirty(), unsaved: unsaved.any() })' in report
+    assert "unsaved.onChange(reportDirty);" in main
+    reasons = _fn_body(main, "function exitReasons()")
+    assert "const inputs = unsaved.names();" in reasons and 't("저장하지 않은 것: {0}", inputs)' in reasons
+    start = main.index('getElementById("exit-btn")')
+    handler = main[start:main.index("});", start)]
+    order = ["await confirmDialog(exitDialog())", "dirty.rebase();", "unsaved.release();", '"/api/shutdown"']
+    assert [handler.index(x) for x in order] == sorted(handler.index(x) for x in order), "묻고, 경고를 끄고, 종료한다"
+    reload_js = _read("reload.js")
+    page = _fn_body(reload_js, "export function reloadPage(")
+    assert page.index("dirty.rebase();") < page.index("unsaved.release();") < page.index("location.reload();")
+    lines = _fn_body(reload_js, "export function reloadLossLines(")
+    assert 't("페이지를 새로 읽으므로 [설정 적용]을 누르지 않은 설정 변경도 사라집니다.")' in lines and "inputLossLine()]" in lines
+    line = _fn_body(reload_js, "export function inputLossLine(")
+    assert "const inputs = unsaved.names();" in line
+    assert 't("페이지를 새로 읽으므로 저장하지 않은 입력({0})도 사라집니다 — 남기려면 [취소]를 누르고 먼저 저장하세요.", inputs)' in line
+    assert not re.search(r'from "\./tabs/', reload_js), "reload.js는 탭 모듈을 import하지 않는다"
+    ask = _fn_body(main, "function languageDialog(")
+    assert 't("언어를 바꾸면 페이지를 새로 읽습니다.")' in ask and "dirty.isDirty() && t(" in ask and "inputLossLine()" in ask
+    browser = _read("tabs/sql/browser.js")
+    assert "if (gridTable === SETTINGS_TABLE && (dirty.isDirty() || unsaved.any())) {" in _fn_body(browser, "function beginEdit(")
+    assert "...reloadLossLines()" in _fn_body(browser, "function settingsCellDialog(")
+    upd = _fn_body(_read("tabs/update.js"), "function applyDialog()")
+    assert "const inputs = unsaved.names();" in upd
+    assert 'inputs && t("저장하지 않은 입력({0})도 사라집니다 — 남기려면 먼저 저장하세요.", inputs)' in upd
+    # 같은 사실은 같은 말로 — 설정 변경 줄은 새로 읽는 창·언어 창과 같은 '[설정 적용]을 누르지 않은 설정 변경'(6단계 검토 후속)
+    assert 'dirty.isDirty() && t("[설정 적용]을 누르지 않은 설정 변경은 사라집니다 — 남기려면 먼저 [설정 적용]을 누르세요.")' in upd
+    assert "dirtyLossNote" not in _read("tabs/sql.js")
+    for rel in ("main.js", "tabs/character/profiles.js", "tabs/sql.js", "tabs/sql/browser.js", "tabs/update.js"):
+        assert "저장하지 않은 다른 입력" not in _read(rel), f"{rel}: 무엇인지 말하지 않는 옛 문장"

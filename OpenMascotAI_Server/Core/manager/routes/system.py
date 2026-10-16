@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/routes/system.py
-# 상태 조회·서버 제어·파일 선택기·LLM 모델 목록·미적용 변경 보고·종료 (Core/manager/app.py에서 분리).
+# 상태 조회·서버 제어·파일 선택기·LLM 모델 목록·미적용 변경·저장하지 않은 입력 보고·종료 (Core/manager/app.py에서 분리).
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. /api/state는 웹 첫 로드·재연결 시 한 번 읽는 전체 스냅샷
 # (이후 갱신은 WS status/download_progress/update_status로), start/stop/restart는 헤더 버튼(start·restart는 로컬 모드 컨셉 생성이 도는
 # 중이면 409 — 임시 llama-server가 같은 포트를 쥐고 있다. API 모드 생성은 그 포트를 쓰지 않아 막지 않는다), shutdown은 기동 스크립트가
@@ -13,7 +13,7 @@
 #     (llama_update — from the startup check's latest release), the DB open-failure reason, port conflicts and the
 #     Jarvis context floor), main-server start/stop/restart, the readiness check for the first-run
 #     card, the lightweight runtime info (clients/model/context), the reference-audio file browser, LLM model folder
-#     listing/opening, the panel's unapplied-changes report (/api/ui/dirty) and /api/shutdown.
+#     listing/opening, the panel's unapplied-changes / unsaved-input report (/api/ui/dirty) and /api/shutdown.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
@@ -261,15 +261,18 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     # ── 종료 ────────────────────────────────────────────────────
     @router.post("/api/ui/dirty")
     async def ui_dirty(body: dict | None = None):
-        """웹 패널의 미적용 변경 여부 보고 — body {"dirty": bool}. 불리언 true만 켠다(메모리 보관, 저장하지 않음).
+        """웹 패널의 미적용 변경·저장하지 않은 입력 여부 보고 — body {"dirty": bool, "unsaved": bool}. 각각 불리언 true만 켜고 나머지(없는
+        값 포함)는 끈다(메모리 보관, 저장하지 않음).
 
-        파이썬은 폼 상태를 모르므로 페이지(main.js)가 dirty가 바뀔 때마다 알려 둔다. 네이티브 창 X 확인
-        (openmascotai.close_reasons)이 이 값을 읽는다(보고서 U2).
+        파이썬은 폼 상태를 모르므로 페이지(main.js)가 둘 중 하나가 바뀔 때마다 둘 다 알려 둔다. 네이티브 창 X 확인
+        (openmascotai.close_reasons)이 이 값을 읽는다(보고서 U2 — 저장하지 않은 입력은 계획 7, 스펙 2026-10-13 control-panel-ui §5-2).
         """
-        if (body or {}).get("dirty") is True:
-            ctx.panel_dirty.set()
-        else:
-            ctx.panel_dirty.clear()
+        body = body or {}
+        for key, flag in (("dirty", ctx.panel_dirty), ("unsaved", ctx.panel_unsaved)):
+            if body.get(key) is True:
+                flag.set()
+            else:
+                flag.clear()
         return {"ok": True}
 
     @router.post("/api/shutdown")

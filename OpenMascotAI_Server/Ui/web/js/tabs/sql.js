@@ -45,9 +45,8 @@
 import { api, networkError } from "../api.js";
 import { isBlocked, isBusy, setBlocked, setBusy } from "../busy.js";
 import { confirmDialog } from "../dialog.js";
-import * as dirty from "../dirty.js";
 import { filenameFrom, saveBlob } from "../download.js";
-import { reloadPage, reloadState } from "../reload.js";
+import { reloadLossLines, reloadPage, reloadState } from "../reload.js";
 import { cleanStop, serverBusy } from "../service_state.js";
 import { on } from "../ws.js";
 import * as autoBackup from "./sql/auto_backup.js";
@@ -73,11 +72,6 @@ let pausedHere = false;      // 이 화면의 [서버 잠시 멈추기]로 서�
 let autoBackupOn = null;     // 자동 백업이 켜져 있나(auto_backup.js가 알린다 — 모르면 null) — '초기화' 카드의 지우기 전 백업 안내
 let statusSeq = 0;           // GET /api/db/status 요청 번호 — 늦게 온 앞 응답이 새 결과를 덮지 않게
 let statusSig = null;        // 마지막으로 그린 '데이터 파일' 상태 — 같으면 다시 쓰지 않는다(화면 낭독기·로그가 같은 줄을 되풀이하지 않게)
-
-/** 페이지를 새로 읽는 일(되돌리기·설정 처음으로)의 창 한 줄 — 적용하지 않은 설정 변경(dirty.js가 아는 것)이 있으면 그 줄, 없으면 "". */
-function dirtyLossNote() {
-  return dirty.isDirty() ? t("페이지를 새로 읽으므로 [설정 적용]을 누르지 않은 설정 변경도 사라집니다.") : "";
-}
 
 /** '초기화' 카드·확인 창의 지우기 전 백업 한 줄 — 자동 백업이 꺼져 있으면 먼저 백업하라고 한다. 아직 모르면 "". */
 function backupNote() {
@@ -394,14 +388,14 @@ async function onImportFile(ev) {
 }
 
 /** [백업에서 되돌리기] 창 — 바뀌는 것(지금 데이터 전부), 고른 파일(사용자 데이터), 되돌리는 길(바꾸기 전 따로 저장 — 그 파일로 다시 되돌릴 수
- *  있다), 새로 읽기라 사라지는 적용하지 않은 설정 변경. */
+ *  있다), 새로 읽기라 사라지는 적용하지 않은 설정 변경·저장하지 않은 입력(reload.js reloadLossLines — 있는 것만). */
 function restoreBackupDialog(fileName) {
   return {
     title: t("백업에서 되돌릴까요?"),
     items: [t("지금 데이터(대화·기억·설정)를 고른 백업 파일의 내용으로 바꿉니다."),
             { label: t("고른 파일:"), text: fileName, user: true },
             t("바꾸기 전에 지금 데이터를 서버 폴더의 data 안에 따로 저장하므로, 그 파일로 다시 되돌릴 수 있습니다."),
-            dirtyLossNote()],
+            ...reloadLossLines()],
     confirm: t("되돌리기"),
     danger: true,
   };
@@ -473,14 +467,15 @@ function clearLogsFinalDialog() {
 
 /** [서버 설정 처음으로] 첫 창 — 처음으로 돌아가는 것(서버 설정 표 전부 — Core/db/sql.reset_settings: 다른 기기에서 접속 허용도 꺼진다 —
  *  메인·음성 파일 서버 주소가 이 컴퓨터만으로 돌아간다)·남는 것(설정 표 밖 — 대화 기록·기억·저장해 둔 캐릭터, 따로 저장하는 외부 서비스 API
- *  키·접속 코드), 지우기 전 백업 줄, 새로 읽기라 사라지는 적용하지 않은 설정 변경. */
+ *  키·접속 코드), 지우기 전 백업 줄, 새로 읽기라 사라지는 적용하지 않은 설정 변경·저장하지 않은 입력(reload.js reloadLossLines — 있는
+ *  것만). */
 function resetSettingsDialog() {
   return {
     title: t("서버 설정을 처음으로 되돌릴까요?"),
     items: [t("처음으로 돌아가는 것: 고른 대화 모델·목소리 설정·캐릭터 이름과 컨셉을 포함한 서버 설정 전부"),
             t("다른 기기에서 접속 허용도 꺼져 다른 기기에서는 접속할 수 없게 됩니다 — 다시 쓰려면 '기기 연결' 탭에서 허용하세요."),
             t("남는 것: 대화 기록·기억·저장해 둔 캐릭터·외부 서비스 API 키·접속 코드"),
-            backupItem(), dirtyLossNote()],
+            backupItem(), ...reloadLossLines()],
     confirm: t("계속하기"),
     danger: true,
   };

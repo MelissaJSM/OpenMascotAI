@@ -30,6 +30,7 @@ import { isBusy, setBusy } from "../busy.js";
 import { confirmDialog } from "../dialog.js";
 import { fillMore, moreHtml } from "../details.js";
 import * as dirty from "../dirty.js";
+import * as unsaved from "../unsaved.js";
 import { on } from "../ws.js";
 import { appendLog } from "./logs.js";
 import { t, tErr, tMsg } from "../i18n.js";
@@ -350,20 +351,22 @@ async function onCheck() {
   }
 }
 
-/** [지금 업데이트] 창 — 새 버전·용량, 받은 뒤 서버가 멈추고 패널이 다시 뜬다는 예고, 대화 끊김·미적용 변경, 받는 동안 멈추는 길('업데이트하는
- *  중' 카드 — 그 카드와 [취소]는 받기가 시작돼야 화면에 나오므로 대괄호 없이 카드 이름만). 적용하지 않은 설정 변경이 사라지면 빨강(첫 포커스는
- *  [취소] — 버리는 일이 든 창), 아니면 파랑. */
+/** [지금 업데이트] 창 — 새 버전·용량, 받은 뒤 서버가 멈추고 패널이 다시 뜬다는 예고, 대화 끊김·미적용 변경·저장하지 않은 입력(이름까지 —
+ *  계획 7), 받는 동안 멈추는 길('업데이트하는 중' 카드 — 그 카드와 [취소]는 받기가 시작돼야 화면에 나오므로 대괄호 없이 카드 이름만). 적용하지
+ *  않은 설정 변경이나 저장하지 않은 입력이 사라지면 빨강(첫 포커스는 [취소] — 버리는 일이 든 창), 아니면 파랑. */
 function applyDialog() {
   const s = lastStatus || {};
+  const inputs = unsaved.names();
   return {
     title: t("지금 업데이트할까요?"),
     items: [t("새 버전: {0}", disp(s.latest) + (s.size_bytes ? ` (${humanBytes(s.size_bytes)})` : "")),
             t("받은 뒤 서버를 멈추고 새 버전을 적용한 다음 관리 패널을 다시 시작합니다."),
             serverRunning && t("진행 중인 대화·음성은 끊깁니다."),
-            dirty.isDirty() && t("적용하지 않은 설정 변경은 사라집니다 — 남기려면 먼저 [설정 적용]을 누르세요."),
+            dirty.isDirty() && t("[설정 적용]을 누르지 않은 설정 변경은 사라집니다 — 남기려면 먼저 [설정 적용]을 누르세요."),
+            inputs && t("저장하지 않은 입력({0})도 사라집니다 — 남기려면 먼저 저장하세요.", inputs),
             t("받는 동안에는 '업데이트하는 중' 카드에서 멈출 수 있습니다.")],
     confirm: t("지금 업데이트"),
-    danger: dirty.isDirty(),
+    danger: dirty.isDirty() || Boolean(inputs),
   };
 }
 

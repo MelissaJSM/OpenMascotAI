@@ -171,16 +171,18 @@ def test_closing_fails_open_when_guard_or_dialog_breaks():
     assert calls2["window"].events.closing.fire() == [True]
 
 
-def _panel_state(overall="stopped", running=False, jobs=None, dirty=False):
-    """close_reasons가 읽는 app.state 대역 — supervisor.snapshot()·downloads.jobs·panel_dirty."""
+def _panel_state(overall="stopped", running=False, jobs=None, dirty=False, unsaved=False):
+    """close_reasons가 읽는 app.state 대역 — supervisor.snapshot()·downloads.jobs·panel_dirty·panel_unsaved(계획 7)."""
     snap = {"overall": overall, "running": running}
-    flag = threading.Event()
+    flag, typed = threading.Event(), threading.Event()
     if dirty:
         flag.set()
+    if unsaved:
+        typed.set()
     return types.SimpleNamespace(
         supervisor=types.SimpleNamespace(snapshot=lambda: dict(snap)),
         downloads=types.SimpleNamespace(jobs=jobs or {}),
-        panel_dirty=flag)
+        panel_dirty=flag, panel_unsaved=typed)
 
 
 def test_close_reasons_reads_server_downloads_and_panel_dirty():
@@ -661,3 +663,14 @@ def test_recovery_failure_does_not_stop_the_panel(monkeypatch, tmp_path):
     openmascotai.run()
     assert stub.created == [True] and stub.restarts == []          # 되돌린 것이 없으니 재기동하지 않는다
     assert (update / "backup" / "Core" / "x.py").is_file() and not (update / "result.json").exists()
+
+
+def test_close_reasons_name_unsaved_input():
+    """계획 7 — 웹 패널이 알려 둔 '저장하지 않은 입력 있음'(panel_unsaved)도 닫기 전에 묻는다(웹 [프로그램 종료] 창과 같은 문장)."""
+    assert openmascotai.close_reasons(_panel_state(unsaved=True)) == ["unsaved"]
+    state = _panel_state(overall="running(ready)", running=True, dirty=True, unsaved=True)
+    assert openmascotai.close_reasons(state) == ["server", "dirty", "unsaved"]
+    ko = openmascotai.close_confirm_text(["unsaved"], "ko")
+    assert "저장하지 않은 입력이 있습니다" in ko and ko.endswith("종료할까요?")
+    en = openmascotai.close_confirm_text(["unsaved"], "en")
+    assert "not saved" in en and not any("가" <= ch <= "힣" for ch in en)

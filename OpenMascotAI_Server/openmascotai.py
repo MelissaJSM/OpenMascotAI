@@ -120,6 +120,7 @@ CLOSE_TEXTS = {
         "server": "· 서버가 켜져 있습니다 — 종료하면 서버도 멈추고 진행 중인 대화·음성이 끊깁니다.",
         "downloads": "· 다운로드가 진행 중입니다 — 여기서 멈추지만 받던 조각은 남아, 다음에 다시 받을 때 이어받습니다.",
         "dirty": "· 적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다.",
+        "unsaved": "· 저장하지 않은 입력이 있습니다 — 종료하면 사라집니다.",
         "tail": "종료할까요?",
     },
     "en": {
@@ -127,6 +128,7 @@ CLOSE_TEXTS = {
         "server": "· The server is running - quitting stops it and cuts off conversations and speech in progress.",
         "downloads": "· A download is in progress - it stops here, but its part is kept and resumes the next time you download it.",
         "dirty": "· You have settings changes that are not applied - they will be lost.",
+        "unsaved": "· You have input that is not saved - it will be lost when you quit.",
         "tail": "Quit now?",
     },
 }
@@ -135,10 +137,10 @@ _SERVER_IDLE_STATES = ("stopped", "오류 발생")
 
 
 def close_reasons(state) -> list[str]:
-    """창을 닫기 전에 물어볼 사유 목록 — "server"(실행·기동·재시작 중)·"downloads"(진행 중)·"dirty"(미적용 변경).
+    """창을 닫기 전에 물어볼 사유 목록 — "server"(실행·기동·재시작 중)·"downloads"(진행 중)·"dirty"(미적용 변경)·"unsaved"(저장하지 않은 입력).
 
-    state는 관리 앱의 app.state(supervisor·downloads·panel_dirty). 미적용 변경은 파이썬이 알 수 없으므로 웹 패널이
-    POST /api/ui/dirty로 알려 둔 값을 본다. 창의 UI 스레드에서 불리므로 읽기만 한다.
+    state는 관리 앱의 app.state(supervisor·downloads·panel_dirty·panel_unsaved). 미적용 변경과 저장하지 않은 입력은 파이썬이 알 수
+    없으므로 웹 패널이 POST /api/ui/dirty로 알려 둔 값을 본다. 창의 UI 스레드에서 불리므로 읽기만 한다.
     """
     reasons = []
     snap = state.supervisor.snapshot()
@@ -148,6 +150,8 @@ def close_reasons(state) -> list[str]:
         reasons.append("downloads")
     if state.panel_dirty.is_set():
         reasons.append("dirty")
+    if state.panel_unsaved.is_set():
+        reasons.append("unsaved")
     return reasons
 
 

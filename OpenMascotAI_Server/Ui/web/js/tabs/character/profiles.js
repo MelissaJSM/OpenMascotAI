@@ -11,7 +11,7 @@
 //   · [프로필로 저장]: 서버는 "지금 적용된" 설정으로 저장한다 — 프로필 몫(PROFILE_KEYS)에 적용하지 않은 변경이 있으면 먼저
 //     [설정 적용]을 안내하고 그래도 저장할지 묻는다. 같은 이름이면 409 code "exists" → 덮어쓸지 묻고 overwrite: true로 다시.
 //     꽉 차면(409 full)·이름이 잘못되면(400) 서버의 사람 말 사유.
-//   · [불러오기]: 무엇이 바뀌는지 묻고(미적용 변경은 사라진다는 안내 포함) POST /load → 경고(없는 캐릭터 말투·쓸 수 없는 목소리 파일)를
+//   · [불러오기]: 무엇이 바뀌는지 묻고(새로 읽기라 사라지는 미적용 변경·저장하지 않은 입력 안내 포함 — reload.js reloadLossLines) POST /load → 경고(없는 캐릭터 말투·쓸 수 없는 목소리 파일)를
 //     모아 두고, 실행 중이고 재시작이 필요하면 지금 다시 시작할지 묻는다(POST /api/server/restart — 불러오기 자체는 재시작하지
 //     않는다). 끝나면 페이지를 새로 읽어 모든 탭 폼을 저장된 설정으로 다시 채운다(reload.js — 결과·경고는 사이드바 알림으로).
 //   · [삭제]: 확인 뒤 DELETE ?name=. 지금 설정은 그대로다. 표를 다시 그려도 포커스는 그 자리 행의 버튼으로(row_focus.js — body로 떨어지지 않게).
@@ -37,7 +37,7 @@ import { fillMore, moreHtml } from "../../details.js";
 import * as dirty from "../../dirty.js";
 import { loraFileName, loraLabel } from "../../lora_names.js";
 import { notify } from "../../notice.js";
-import { reloadPage } from "../../reload.js";
+import { reloadLossLines, reloadPage } from "../../reload.js";
 import { restartCostText } from "../../restart_cost.js";
 import { rememberFocus, restoreFocus } from "../../row_focus.js";
 import * as unsaved from "../../unsaved.js";
@@ -325,13 +325,13 @@ function overwriteDialog(name) {
 }
 
 /** [불러오기] 창 — 바뀌는 것(캐릭터 몫 설정 — 바로 저장된다), 지금 값을 남기는 길([프로필로 저장] 먼저 — 아니면 되돌릴 수 없다), 새로 읽기라
- *  사라지는 적용하지 않은 설정 변경(dirty가 아는 것). */
+ *  사라지는 적용하지 않은 설정 변경·저장하지 않은 입력(reload.js reloadLossLines — 있는 것만). */
 function loadDialog(name) {
   return {
     title: t("'{0}' 프로필을 불러올까요?", name),
     items: [t("캐릭터 이름·컨셉·컨셉 재료·내 이름·캐릭터 목소리·캐릭터 말투(LoRA)가 이 프로필 값으로 바뀌고 바로 저장됩니다."),
             t("지금 값을 남기려면 먼저 [프로필로 저장]으로 저장해 두세요 — 저장해 두지 않으면 되돌릴 수 없습니다."),
-            dirty.isDirty() && t("페이지를 새로 읽으므로 [설정 적용]을 누르지 않은 설정 변경도 사라집니다.")],
+            ...reloadLossLines()],
     confirm: t("불러오기"),
     danger: true,
   };

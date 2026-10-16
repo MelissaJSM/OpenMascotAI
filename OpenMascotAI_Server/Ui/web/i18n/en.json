@@ -926,6 +926,16 @@
       "ctx": ""
     },
     {
+      "ko": "[설정 적용]을 누르지 않은 설정 변경은 사라집니다 — 남기려면 [취소]를 누르고 먼저 [설정 적용]을 누르세요.",
+      "en": "Settings changes not applied with [Apply settings] are lost - to keep them, click [Cancel] and click [Apply settings] first.",
+      "ctx": ""
+    },
+    {
+      "ko": "[설정 적용]을 누르지 않은 설정 변경은 사라집니다 — 남기려면 먼저 [설정 적용]을 누르세요.",
+      "en": "Settings changes not applied with [Apply settings] will be lost - click [Apply settings] first to keep them.",
+      "ctx": ""
+    },
+    {
       "ko": "[설정 적용]을 누르지 않은 설정 변경을 모두 버리고 마지막으로 저장된 설정을 다시 불러옵니다.",
       "en": "All settings changes not applied with [Apply settings] are discarded and the last saved settings are loaded again.",
       "ctx": ""
@@ -2318,11 +2328,6 @@
     {
       "ko": "날짜",
       "en": "Date",
-      "ctx": ""
-    },
-    {
-      "ko": "남기려면 [취소]를 누르고 먼저 [설정 적용]을 누르세요.",
-      "en": "To keep them, click [Cancel] and click [Apply settings] first.",
       "ctx": ""
     },
     {
@@ -5386,8 +5391,8 @@
       "ctx": ""
     },
     {
-      "ko": "언어를 바꾸면 페이지를 새로 읽습니다 — [설정 적용]을 누르지 않은 설정 변경과 저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)이 사라집니다.",
-      "en": "Changing the language reloads the page - settings changes not applied with [Apply settings] and other unsaved input (such as text you were writing on the Memory tab) are lost.",
+      "ko": "언어를 바꾸면 페이지를 새로 읽습니다.",
+      "en": "Changing the language reloads the page.",
       "ctx": ""
     },
     {
@@ -6521,6 +6526,11 @@
       "ctx": ""
     },
     {
+      "ko": "저장하지 않은 입력({0})도 사라집니다 — 남기려면 먼저 저장하세요.",
+      "en": "Unsaved input ({0}) will be lost too - save it first to keep it.",
+      "ctx": ""
+    },
+    {
       "ko": "저장하지 않은 입력을 두고 다른 탭으로 갈까요?",
       "en": "Leave the unsaved input and go to another tab?",
       "ctx": ""
@@ -6528,6 +6538,11 @@
     {
       "ko": "저장하지 않은 입력이 있습니다",
       "en": "There is unsaved input",
+      "ctx": ""
+    },
+    {
+      "ko": "저장하지 않은 입력이 있습니다 — 종료하면 사라집니다.",
+      "en": "You have input that is not saved - it will be lost when you quit.",
       "ctx": ""
     },
     {
@@ -6598,11 +6613,6 @@
     {
       "ko": "적용하지 않은 변경이 있습니다",
       "en": "Has unapplied changes",
-      "ctx": ""
-    },
-    {
-      "ko": "적용하지 않은 설정 변경은 사라집니다 — 남기려면 먼저 [설정 적용]을 누르세요.",
-      "en": "Unapplied settings changes will be lost - press [Apply settings] first to keep them.",
       "ctx": ""
     },
     {
@@ -7981,8 +7991,8 @@
       "ctx": ""
     },
     {
-      "ko": "페이지를 새로 읽으므로 저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)도 사라집니다.",
-      "en": "The page reloads, so other unsaved input (such as text you were writing on the Memory tab) is lost too.",
+      "ko": "페이지를 새로 읽으므로 저장하지 않은 입력({0})도 사라집니다 — 남기려면 [취소]를 누르고 먼저 저장하세요.",
+      "en": "The page reloads, so unsaved input ({0}) is lost too - to keep it, click [Cancel] and save it first.",
       "ctx": ""
     },
     {

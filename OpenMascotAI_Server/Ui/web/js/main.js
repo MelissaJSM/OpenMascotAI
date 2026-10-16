@@ -10,7 +10,8 @@
 // 설정 적용 결과와 새로 읽은 뒤의 안내는 사이드바 결과 알림(notice.js, 보고서 U1)으로도 보인다. 탭 모듈은 main.js를
 // import하지 않는다(의존은 한 방향).
 // 저장하지 않은 입력(js/unsaved.js — 설정이 아닌 데이터 편집: 기억 메모·고치던 기억·적던 프로필 이름, 스펙 §5-2)도 그 탭 버튼에 점을 달고,
-// 사이드바 탭 버튼으로 그 탭을 떠나기 전에 창으로 묻는다(쓰던 글은 탭을 옮겨도 그 탭에 남는다 — 잊지 않게 알리는 창).
+// 사이드바 탭 버튼으로 그 탭을 떠나기 전에 창으로 묻는다(쓰던 글은 탭을 옮겨도 그 탭에 남는다 — 잊지 않게 알리는 창). 닫거나 페이지를
+// 새로 읽을 때도 이름까지 말한다(떠날 때 경고·[프로그램 종료] 창·네이티브 창 X 확인 — POST /api/ui/dirty의 unsaved, 새로 읽는 창은 reload.js).
 // 재시작이 필요 없는 설정(보고서 F17): GET /api/config의 panel_only_keys로 바뀐 키(dirty.changedKeys)가 전부 관리 패널
 // 전용이면 [설정 적용] 둘째 줄을 "변경 있음 (재시작 없음)"으로 보이고 재시작을 묻지 않는다 — 그때는 ?defer_restart=1로 저장해
 // 서버가 그래도 재시작을 요구하면(기동 시점 설정과 다른 키 등, restart_deferred) 저장 뒤에 묻는다. 관리 전용 칸 묶음
@@ -41,7 +42,7 @@ import * as hiddenValues from "./hidden_values.js";
 import { levelOf } from "./levels.js";
 import { setLoraItems } from "./lora_names.js";
 import { notify } from "./notice.js";
-import { reloadPage, reloadState } from "./reload.js";
+import { inputLossLine, reloadPage, reloadState } from "./reload.js";
 import * as logs from "./tabs/logs.js";
 import * as monitoring from "./tabs/monitoring.js";
 import * as llm from "./tabs/llm.js";
@@ -333,13 +334,14 @@ function updateApplyButton() {
 dirty.onChange(updateApplyButton);
 dirty.onKeysChange(updateApplyButton);   // 관리 전용 값만 바뀌다가 재시작 키가 섞이는 등 — dirty 전환 없이도 둘째 줄이 바뀐다
 
-// 미적용 변경 여부를 관리 서버에 알려 둔다 — 파이썬은 폼을 모르므로 네이티브 창 X 확인(openmascotai.py)이 이 값을 읽는다
-// (POST /api/ui/dirty, 보고서 U2). 알리기 실패는 무시한다(확인창이 덜 뜰 뿐 동작은 막지 않는다).
-/** dirty 전환을 관리 서버에 보고한다(메모리 보관). */
-function reportDirty(isDirty) {
-  api.post("/api/ui/dirty", { dirty: Boolean(isDirty) }).catch(() => {});
+// 미적용 변경·저장하지 않은 입력 여부를 관리 서버에 알려 둔다 — 파이썬은 폼을 모르므로 네이티브 창 X 확인(openmascotai.py)이 이 값을 읽는다
+// (POST /api/ui/dirty, 보고서 U2 — 저장하지 않은 입력은 계획 7). 알리기 실패는 무시한다(확인창이 덜 뜰 뿐 동작은 막지 않는다).
+/** 지금 미적용 변경·저장하지 않은 입력이 있는지 관리 서버에 보고한다(메모리 보관) — 둘 중 하나가 바뀔 때마다 둘 다 보낸다. */
+function reportDirty() {
+  api.post("/api/ui/dirty", { dirty: dirty.isDirty(), unsaved: unsaved.any() }).catch(() => {});
 }
 dirty.onChange(reportDirty);
+unsaved.onChange(reportDirty);
 
 let dirtyNavTabs = new Set();      // 적용하지 않은 설정 변경이 있는 사이드바 탭(dirty.onTabsChange — 모듈 이름을 navOf로)
 let unsavedNavTabs = new Set();    // 저장하지 않은 입력이 있는 사이드바 탭(unsaved.onChange)
@@ -602,32 +604,32 @@ document.getElementById("revert-btn").addEventListener("click", async () => {
   reloadPage({ tab: activeTab(), notice: t("적용하지 않은 변경을 버리고 저장된 설정을 다시 불러왔습니다") });
 });
 
-/** [변경 취소] 창 — 버리는 것(적용하지 않은 설정 변경 — 새로 읽기라 저장하지 않은 다른 입력도), 되돌릴 수 없다는 것. */
+/** [변경 취소] 창 — 버리는 것(적용하지 않은 설정 변경 — 새로 읽기라 저장하지 않은 입력이 있으면 그것도, 이름까지), 되돌릴 수 없다는 것. */
 function revertDialog() {
   return {
     title: t("적용하지 않은 변경을 버릴까요?"),
     items: [t("[설정 적용]을 누르지 않은 설정 변경을 모두 버리고 마지막으로 저장된 설정을 다시 불러옵니다."),
-            t("페이지를 새로 읽으므로 저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)도 사라집니다."),
+            inputLossLine(),
             t("버린 변경은 되돌릴 수 없습니다.")],
     confirm: t("변경 버리기"),
     danger: true,
   };
 }
 
-// 미적용 변경이 있으면 창 닫기 경고 (§3-4). pywebview 네이티브 닫기는 이 경고 대신 openmascotai.py의 closing
-// 확인이 맡는다(reportDirty로 알린 값을 읽는다).
+// 미적용 변경이나 저장하지 않은 입력(js/unsaved.js — 계획 7)이 있으면 창 닫기 경고 (§3-4). pywebview 네이티브 닫기는 이 경고 대신
+// openmascotai.py의 closing 확인이 맡는다(reportDirty로 알린 값을 읽는다).
 window.addEventListener("beforeunload", (e) => {
-  if (!dirty.isDirty()) return;
+  if (!dirty.isDirty() && !unsaved.any()) return;
   e.preventDefault();
   e.returnValue = "";
 });
 
-// 언어 토글(스펙 2026-09-15 ui-i18n §5-5) — 저장 후 새로고침. 새로고침은 미적용 폼 변경을 버리므로 있으면 먼저 묻는다.
+// 언어 토글(스펙 2026-09-15 ui-i18n §5-5) — 저장 후 새로고침. 새로고침은 미적용 폼 변경·저장하지 않은 입력을 버리므로 있으면 먼저 묻는다.
 // 새로 읽은 뒤에도 보던 탭으로 돌아온다(reload.js).
 document.getElementById("lang-btn").addEventListener("click", async () => {
   if (applying) return;        // 설정 적용(PUT /api/config) 중에 새로고침하면 저장 결과 처리가 끊긴다
   const next = language() === "en" ? "ko" : "en";
-  if (dirty.isDirty()) {
+  if (dirty.isDirty() || unsaved.any()) {
     if (!(await confirmDialog(languageDialog()))) return;
     // 창이 열린 동안 바뀌는 것 없음 — 저장은 창이 막고, 언어를 바꿔 새로 읽는 것은 그사이 무엇이 와도 맞다
   }
@@ -647,12 +649,13 @@ document.getElementById("lang-btn").addEventListener("click", async () => {
   reloadPage({ tab: activeTab() });   // 묻고 동의했으니 beforeunload 경고는 내지 않는다(reloadPage가 기준선을 다시 잡는다)
 });
 
-/** 언어 전환 창(적용하지 않은 변경이 있을 때만) — 새로 읽기라 사라지는 것, 남기는 길([설정 적용] 먼저). */
+/** 언어 전환 창(적용하지 않은 변경이나 저장하지 않은 입력이 있을 때만) — 새로 읽기라 사라지는 것(있는 것만 — 입력은 이름까지)과 남기는 길. */
 function languageDialog() {
   return {
     title: t("언어를 바꿀까요?"),
-    items: [t("언어를 바꾸면 페이지를 새로 읽습니다 — [설정 적용]을 누르지 않은 설정 변경과 저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)이 사라집니다."),
-            t("남기려면 [취소]를 누르고 먼저 [설정 적용]을 누르세요.")],
+    items: [t("언어를 바꾸면 페이지를 새로 읽습니다."),
+            dirty.isDirty() && t("[설정 적용]을 누르지 않은 설정 변경은 사라집니다 — 남기려면 [취소]를 누르고 먼저 [설정 적용]을 누르세요."),
+            inputLossLine()],
     confirm: t("언어 바꾸기"),
     danger: true,
   };
@@ -673,7 +676,8 @@ function serverActive() {
 }
 
 /**
- * [프로그램 종료] 창이 말할 것 — 서버가 켜져 있음·다운로드 진행 중·미적용 변경. 없으면 [](묻지 않고 종료). 네이티브 창 X 확인
+ * [프로그램 종료] 창이 말할 것 — 서버가 켜져 있음·다운로드 진행 중·미적용 변경·저장하지 않은 입력(이름까지 — 계획 7). 없으면 [](묻지 않고
+ * 종료). 네이티브 창 X 확인
  * (openmascotai.py CLOSE_TEXTS)과 같은 문장이다(그쪽은 줄 앞에 "· " — 여기는 창의 본문 목록). 종료로 끊긴 다운로드는 받던 .part를 남겨
  * 다음에 이어받는다(downloads.cancel_all, 보고서 D17) — 사용자 [취소]만 조각을 지운다.
  */
@@ -682,14 +686,16 @@ function exitReasons() {
   if (serverActive()) lines.push(t("서버가 켜져 있습니다 — 종료하면 서버도 멈추고 진행 중인 대화·음성이 끊깁니다."));
   if (runningDownloads.size) lines.push(t("다운로드가 진행 중입니다 — 여기서 멈추지만 받던 조각은 남아, 다음에 다시 받을 때 이어받습니다."));
   if (dirty.isDirty()) lines.push(t("적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다."));
+  const inputs = unsaved.names();
+  if (inputs) lines.push(t("저장하지 않은 입력이 있습니다 — 종료하면 사라집니다."), t("저장하지 않은 것: {0}", inputs));
   return lines;
 }
 
-/** [프로그램 종료] 창 — 종료하면 멈추거나 사라지는 것(exitReasons). 적용하지 않은 설정 변경이 사라질 때만 빨강(첫 포커스는 [취소] — 버리는
- *  일이 든 창, [지금 업데이트] 창과 같은 규칙 — 6단계 최종 검토, 사용자 대신 정한 결정). 서버·다운로드만 멈추는 종료는 파랑이다(받던 조각은
- *  남아 이어받고, 서버는 다음에 다시 켠다). */
+/** [프로그램 종료] 창 — 종료하면 멈추거나 사라지는 것(exitReasons). 적용하지 않은 설정 변경이나 저장하지 않은 입력(계획 7)이 사라질 때만 빨강
+ *  (첫 포커스는 [취소] — 버리는 일이 든 창, [지금 업데이트] 창과 같은 규칙 — 6단계 최종 검토, 사용자 대신 정한 결정). 서버·다운로드만 멈추는
+ *  종료는 파랑이다(받던 조각은 남아 이어받고, 서버는 다음에 다시 켠다). */
 function exitDialog() {
-  return { title: t("프로그램을 종료할까요?"), items: exitReasons(), confirm: t("종료"), danger: dirty.isDirty() };
+  return { title: t("프로그램을 종료할까요?"), items: exitReasons(), confirm: t("종료"), danger: dirty.isDirty() || unsaved.any() };
 }
 
 document.getElementById("exit-btn").addEventListener("click", async () => {
@@ -698,6 +704,7 @@ document.getElementById("exit-btn").addEventListener("click", async () => {
     // 창이 열린 동안 바뀌어도 그대로 종료한다 — 종료를 골랐고, 그사이 시작된 다운로드도 받던 조각이 남아 다음에 이어받는다
   }
   dirty.rebase();              // 종료를 택했으니 미적용 경고(beforeunload)는 더 내지 않는다
+  unsaved.release();           // 저장하지 않은 입력도 — 경고를 끄고 관리 서버에 알린 값도 지운다(reportDirty)
   try { await api.post("/api/shutdown"); } catch (_) {}
   document.body.innerHTML = `<p style='margin:2rem'>${t("종료되었습니다. 이 창은 닫아도 됩니다.")}</p>`;
   window.close();   // pywebview에서는 무시될 수 있음 — watch_shutdown이 창을 닫는다
@@ -822,7 +829,7 @@ async function boot() {
   if (!failedTabs.has("llm")) llm.setConfigCollector(collectAll);
   dirty.rebase();
   updateApplyButton();
-  reportDirty(false);          // 새 페이지 — 이전 페이지가 남긴 "미적용 있음"을 지운다(새로 읽기 직전 보고가 끊겼을 수 있다)
+  reportDirty();               // 새 페이지 — 이전 페이지가 남긴 "미적용 있음"·"저장하지 않은 입력 있음"을 지금 값으로 덮는다(직전 보고가 끊겼을 수 있다)
   // 새로 읽기(초기화·복원·변경 취소·언어 전환) 뒤 — 보던 탭으로 돌아가고 안내 한 줄은 사이드바 결과 알림으로 보인다.
   // System 로그에 넣으면 WS 연결 뒤 서버 재생분보다 앞(맨 위)에 붙어 묻혔다(W1 후속). 데이터 탭 결과(sqlLine을 넘긴 새로 읽기)는
   // tabs/sql.js가 같은 글을 그 카드의 결과 줄에 로그 없이 다시 두고 그 카드 제목으로 포커스를 옮긴다.

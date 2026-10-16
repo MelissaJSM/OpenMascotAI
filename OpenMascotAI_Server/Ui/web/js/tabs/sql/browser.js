@@ -13,7 +13,8 @@
 //   · 렌더는 전부 textContent — 서버/DB 문자열을 HTML로 해석하지 않는다 (XSS 차단). 테이블 드롭다운은 사용자 데이터 표시(data-user-text)
 //   · 결과는 이 카드의 결과 줄(lines.js — role="status", 사유 원문은 '▸ 자세히', System 로그에도). 사이드바 알림은 쓰지 않는다
 //   · serverSettings 셀을 저장하면 페이지를 새로 읽어 모든 탭 폼을 새 값으로 다시 채운다(reload.js, 보고서 D6) —
-//     옛 폼으로 [설정 적용]하면 방금 고친 칸이 덮인다. 미적용 폼 변경이 있으면 저장 전에 패널 안 창으로 묻는다(그사이 표를 다시 읽었거나
+//     옛 폼으로 [설정 적용]하면 방금 고친 칸이 덮인다. 미적용 폼 변경이나 저장하지 않은 입력(js/unsaved.js)이 있으면 저장 전에 패널 안 창으로
+//     묻는다(그사이 표를 다시 읽었거나
 //     되돌리기가 시작됐으면 그 편집은 옛 칸이라 저장하지 않는다).
 //     새로 읽은 뒤에도 같은 테이블로 돌아오고(reloadState().sqlTable) 결과는 이 카드의 결과 줄에 다시 보인다(sqlLine).
 //   · 데이터 탭이 되돌리는 동안(opts.locked())은 셀 편집·행 삭제를 받지 않는다 — 되돌린 데이터와 섞이지 않게.
@@ -28,7 +29,8 @@ import { api } from "../../api.js";
 import { isBusy, setBusy } from "../../busy.js";
 import { confirmDialog } from "../../dialog.js";
 import * as dirty from "../../dirty.js";
-import { reloadPage, reloadState } from "../../reload.js";
+import { reloadLossLines, reloadPage, reloadState } from "../../reload.js";
+import * as unsaved from "../../unsaved.js";
 import { failure, lineHtml, say } from "./lines.js";
 import { t, tMsg } from "../../i18n.js";
 
@@ -324,8 +326,8 @@ function beginEdit(td, rowIdx, colIdx) {
       say(LINE, t(LOCKED_TEXT), "log-warning", [], { log: false });
       return;
     }
-    // 설정 칸은 저장 뒤 페이지를 새로 읽는다 — 미적용 폼 변경이 있으면 사라지므로 먼저 묻는다(취소하면 편집 계속)
-    if (gridTable === SETTINGS_TABLE && dirty.isDirty()) {
+    // 설정 칸은 저장 뒤 페이지를 새로 읽는다 — 미적용 폼 변경·저장하지 않은 입력이 있으면 사라지므로 먼저 묻는다(취소하면 편집 계속)
+    if (gridTable === SETTINGS_TABLE && (dirty.isDirty() || unsaved.any())) {
       if (!(await confirmDialog(settingsCellDialog()))) {
         ta.focus();
         return;
@@ -352,12 +354,13 @@ function beginEdit(td, rowIdx, colIdx) {
   });
 }
 
-/** serverSettings 칸 저장 창(적용하지 않은 변경이 있을 때) — 저장하면 페이지를 새로 읽고 그 변경이 사라진다는 것. 저장해도 그 변경을 잃으므로 빨강. */
+/** serverSettings 칸 저장 창(적용하지 않은 변경이나 저장하지 않은 입력이 있을 때) — 저장하면 페이지를 새로 읽고 그것이 사라진다는 것(reload.js
+ *  reloadLossLines — 있는 것만, 입력은 이름까지). 저장해도 그것을 잃으므로 빨강. */
 function settingsCellDialog() {
   return {
     title: t("이 칸을 저장할까요?"),
     items: [t("이 칸을 저장하면 페이지를 새로 읽어 저장된 설정을 다시 불러옵니다."),
-            t("페이지를 새로 읽으므로 [설정 적용]을 누르지 않은 설정 변경도 사라집니다.")],
+            ...reloadLossLines()],
     confirm: t("저장"),
     danger: true,
   };
