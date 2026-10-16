@@ -144,6 +144,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             // 고급 줄과 고급 전용 탭(개발자 도구)을 거르고, 메뉴 맨 아래에 스위치를 붙인다(-uiview가 있으면 그 실행에서만 그 보기 — 저장 안 함)
             SettingsUi.SettingsViewFilter.Install(ctx.SettingRt, ctx.SettingCtrl);
             SettingsUi.AdvancedViewSwitch.Install(ctx.SettingRt);
+            // 숨긴 값 알림(스펙 §4-6) — 고급이 꺼져 있을 때 고급 칸 값이 기본값과 다르면 그 페이지 맨 아래에 한 줄 + [보기]
+            SettingsUi.HiddenValuesNotice.InstallAll(ctx.SettingRt);
             InstallDebugSettingsTab(gm, ctx);   // -settingstab N — 설명서 스크린샷 무인 촬영용(인자 없으면 무동작)
             InstallDebugLogWindow(gm, ctx);   // -logwindow — 로그 창 스크린샷 무인 촬영용(인자 없으면 무동작)
             InstallDebugMappingWindow(gm, ctx);   // -mappingwindow — 매핑(표정·모션) 창 무인 촬영·글 쏟기용(인자 없으면 무동작)

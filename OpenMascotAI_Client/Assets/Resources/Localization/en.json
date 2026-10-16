@@ -186,6 +186,11 @@
       "ctx": ""
     },
     {
+      "ko": "'고급 설정 보기'를 켜고 그 칸으로 가요",
+      "en": "Turns on 'Show advanced' and goes to that field",
+      "ctx": ""
+    },
+    {
       "ko": "'포모도로' {0}사이클 모두 끝났어요",
       "en": "Pomodoro: all {0} cycles done",
       "ctx": ""
@@ -853,6 +858,11 @@
     {
       "ko": "고급 설정 보기",
       "en": "Show advanced",
+      "ctx": ""
+    },
+    {
+      "ko": "고급 설정에서 바꾼 값이 {0}개 있어요 ({1})",
+      "en": "Changed in advanced settings: {0} ({1})",
       "ctx": ""
     },
     {
