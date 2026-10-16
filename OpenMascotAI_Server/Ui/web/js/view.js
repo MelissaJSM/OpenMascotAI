@@ -2,7 +2,7 @@
 // Ui/web/js/view.js
 // '고급 설정 보기' 스위치(스펙 2026-10-13 control-panel-ui §7, 스펙 2026-10-13 user-centered-ui §4-2) — 켜면 <body>에
 // show-advanced가 붙어 data-level="advanced" 요소가 보이고, 끄면 CSS(style.css)가 숨긴다. 값은 GET/PUT /api/ui-view
-// (data/ui_prefs.json)에 바로 저장한다(설정 적용과 무관 — '바로 저장'). 저장은 누른 순서대로 하나씩 하고, 실패하면 서버가
+// (data/ui_prefs.json)에 바로 저장한다(설정 적용과 무관 — 버튼 둘째 줄의 '바로 저장' 표시, index.html). 저장은 누른 순서대로 하나씩 하고, 실패하면 서버가
 // 가진 값으로 되돌린 뒤 알린다(그사이 더 새로 누른 게 있으면 그 값을 둔다). 주소창 ?view=simple|advanced는 그 창에서만
 // 보기를 정하고 저장하지 않는다(검사·촬영용 — scripts/ui/collect_panel.py). 켜고 끌 때마다 window에 oma:view-changed
 // {advanced}를 쏜다(부팅의 load()는 쏘지 않는다).

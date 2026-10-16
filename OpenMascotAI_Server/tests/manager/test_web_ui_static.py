@@ -6212,3 +6212,23 @@ def test_closing_or_reloading_names_unsaved_input():
     assert "dirtyLossNote" not in _read("tabs/sql.js")
     for rel in ("main.js", "tabs/character/profiles.js", "tabs/sql.js", "tabs/sql/browser.js", "tabs/update.js"):
         assert "저장하지 않은 다른 입력" not in _read(rel), f"{rel}: 무엇인지 말하지 않는 옛 문장"
+
+
+def test_instant_save_badges_on_every_instant_save_field():
+    """계획 7 Task 8 — 스펙 2026-10-13 control-panel-ui §5-2: '바로 저장' 칸(자동 시작 두 칸·진단 로그 파일·자동 백업 두 칸·'고급 설정 보기')에는
+    '바로 저장' 표시가 있다. 자동 시작·자동 백업은 카드 제목 옆(5c·5d), 진단 로그 파일은 그 칸 바로 뒤(칸과 한 덩어리 — 옆 칸과 떨어져 보이게),
+    '고급 설정 보기'는 버튼 둘째 줄(사이드바 폭에 한 줄로는 안 들어간다 — 버튼 이름은 '고급 설정 보기'로만 읽히게 aria-hidden)."""
+    badge = '<span class="save-badge" title="${t("누르는 즉시 저장됩니다 — [설정 적용]을 누르지 않아도 됩니다")}">${t("바로 저장")}</span>'
+    for rel in ("tabs/monitoring/panel_prefs.js", "tabs/sql/auto_backup.js", "tabs/logs/diag_log.js"):
+        assert badge in _read(rel), f"{rel}: '바로 저장' 표시 누락"
+    toggle = _fn_body(_read("tabs/logs/diag_log.js"), "export function toggleHtml(")
+    assert 'return `<span class="save-pair"><label id="mon-diag-log-label"' in toggle and "</span></span>`;\n}" in toggle, \
+        "칸과 표시를 한 덩어리로"
+    assert toggle.index("</label>") < toggle.index('class="save-badge"'), "칸 바로 뒤"
+    html = _index_html()
+    start = html.index('id="view-btn"')
+    btn = html[start:html.index("</button>", start)]
+    assert '고급 설정 보기<span class="save-badge" aria-hidden="true">바로 저장</span>' in btn
+    css = _read_css("style.css")
+    assert ".view-toggle { flex-wrap: wrap; row-gap: 4px; }" in css and ".view-toggle .save-badge { margin-left: 34px; }" in css
+    assert ".save-pair { margin-right: 8px; }" in css and ".save-pair .save-badge { margin-left: 4px; }" in css

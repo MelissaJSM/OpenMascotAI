@@ -149,6 +149,9 @@ BASIC_VIEW_FILES = {
     # 데이터 탭(탭별 기본 화면 5d) — '대화 내보내기' 카드 거절 문구, '자동 백업' 카드 설정 거절·[폴더 열기] 실패(홈 '켜는 방법' 문구도 같은 파일)
     "Core/manager/routes/export.py": set(),
     "Core/manager/routes/maintenance.py": set(),
+    # 목소리 미리 듣기의 거절·실패 문구(계획 7 — 쉬운 말로 다시 썼고, 원문 사유는 tech로 '▸ 자세히'에만)
+    "Core/manager/tts_preview.py": set(),
+    "Core/manager/routes/tts.py": set(),
 }
 BASIC_VIEW_ONLY: dict = {
     # 데이터 표 직접 편집(개발자 도구)·데이터 파일 상태 문구는 고급 — 데이터 파일 열기 실패 카드와 초기화 결과, 그리고 설정 칸(serverSettings)
@@ -169,6 +172,19 @@ BASIC_VIEW_ONLY: dict = {
     # 파일 고르기 창의 열 수 없는 폴더(GET /api/browse 404 본문 — 창에 그대로 보인다, 원문은 tech)
     "Core/manager/routes/system.py": {
         "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요",
+    },
+    # [설정 적용]이 막을 때·경고할 때 사이드바 알림·목소리 파일 줄에 나오는 문구(계획 7 — 목소리 파일 사유와 API 키 칸). 나머지는 고급 칸
+    # 이름표(컨텍스트·GPU 레이어 등)와 고급 '외부 서비스 세부'(base_url) 사유라 고르지 않는다
+    "Core/manager/config_service.py": {
+        "'{0}' 목소리 파일: {1}", "알 수 없는 감정입니다", "저장 형식이 잘못됐습니다 — 이 줄을 기본으로 되돌린 뒤 다시 고르세요",
+        "고를 수 없는 언어입니다 — 한국어·일본어·영어·중국어 중에서 고르세요", "파일을 고르지 않았습니다 — 파일을 고르거나 이 줄을 기본으로 되돌리세요",
+        "파일을 찾지 못했습니다({0}) — 옮기거나 지웠다면 다시 고르세요", "wav 파일이 아닙니다({0}) — wav 파일을 고르세요",
+        "파일을 읽지 못했습니다({0}) — 녹음 프로그램에서 wav로 다시 저장한 파일을 고르세요",
+        "길이가 {0}초입니다 — {1}~{2}초 길이일 때 목소리가 가장 자연스럽습니다",
+        "'그 파일에서 하는 말'이 비어 있습니다 — 그 파일에서 하는 말을 그대로 적으면 억양이 더 자연스럽습니다",
+        "캐릭터 목소리 설정을 읽지 못했습니다 — 목소리·듣기 탭에서 목소리 파일을 다시 고른 뒤 [설정 적용]을 누르세요",
+        "API 설정: API 키에 빈칸이나 줄바꿈이 들어 있습니다 — 키를 다시 붙여 넣으세요",
+        "API 설정: 모델이 비어 있습니다 — [연결 확인]을 누른 뒤 모델을 고르세요",
     },
 }
 
@@ -270,6 +286,7 @@ TAB_WEB_SLICES = (
     ("tabs/ttsfilter.js", "function applyApiNote(", "function updateTtsUiState("),
     ("tabs/asr.js", 'getElementById("asr-root").innerHTML', 'id="asr-detail-card"'),
     ("tabs/asr.js", "function syncModelAvailability(", "function auxSlotsHtml("),
+    ("tabs/llm.js", "export function validateConfig(", "function resetSamplingDefaults("),   # [설정 적용]을 막는 사유(계획 7)
 )
 TAB_WEB_CONSTANTS = {"tabs/llm/model_select.js": ("EMPTY_TEXT", "NONE_TEXT", "INVALID_TEXT", "PICK_TEXT"),
                      "tabs/llm/api_view.js": ("PICK_AFTER_TEST", "PICK_MODEL", "CUSTOM_ADDRESS_EXAMPLE")}
@@ -570,4 +587,22 @@ def test_other_panel_windows_have_no_dev_terms():
         problems += [GATE.format_violation(v) for v in GATE.find_violations(prose, lang, TERMS, "diag_bundle/README.txt")]
         problems += [f"diag_bundle/README.txt [{lang}]: {word!r} — 용어 사전의 말로(관리 패널·서버·데이터)" for word in
                      ("관리 서버", "데이터베이스", "management server", "database") if word in prose.lower()]
+    assert not problems, "\n".join(problems)
+
+
+
+# ── 저장 방식(스펙 2026-10-13 control-panel-ui §5-2 — 계획 7) — [설정 적용]·탭 점·떠날 때·새로 읽을 때의 글 ──────────────────────────
+# main.js(설정 적용 결과·막힌 칸 알림과 창·탭 점 풍선·떠날 때와 종료 창)와 reload.js(새로 읽는 창의 '사라지는 것' 줄)는 통째로 본다.
+# 저장하지 않은 입력의 이름(js/unsaved.js에 등록하는 글)은 그 탭 모듈(기억·캐릭터 — 위 CHARACTER_MEMORY_WEB_FILES)에 있다.
+SAVE_MODEL_WEB_FILES = ("main.js", "reload.js")
+
+
+def test_save_model_strings_have_no_dev_terms():
+    """[설정 적용]·탭 점·저장하지 않은 입력·새로 읽기의 글(스펙 2026-10-13 control-panel-ui §5-2)에 금지어가 없다 — 한국어·영어."""
+    problems = []
+    for rel in SAVE_MODEL_WEB_FILES:
+        scan = SCAN.scan_js(f"OpenMascotAI_Server/Ui/web/js/{rel}", (WEB_JS / rel).read_text(encoding="utf-8"))
+        keys = sorted({key.ko for key in scan.keys})
+        assert keys, f"{rel}: 고정 문구를 하나도 못 찾음 — 경로·추출 규칙 확인"
+        problems += [p for k in keys for p in _check(f"web/{rel}", k)]
     assert not problems, "\n".join(problems)

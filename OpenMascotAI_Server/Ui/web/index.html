@@ -57,9 +57,11 @@
            하단 전역 컨트롤 묶음의 맨 위에 둔다(묶음 순서: 설명서 링크 · '고급 설정 보기' · 언어 토글) — 탭 목록과 섞이지 않게(사용자 결정 2026-09-22). -->
       <a id="docs-link" class="docs-link hidden" href="https://melissa-industry.gitbook.io/openmascotai"
          target="_blank" rel="noopener" title="현재 탭의 설명서를 새 창에서 엽니다">이 탭 설명서 ↗</a>
-      <!-- '고급 설정 보기'(js/view.js, 스펙 2026-10-13 control-panel-ui §7) — 누르는 즉시 저장. 켜면 data-level="advanced" 칸이 보인다 -->
+      <!-- '고급 설정 보기'(js/view.js, 스펙 2026-10-13 control-panel-ui §7) — 누르는 즉시 저장. 켜면 data-level="advanced" 칸이 보인다.
+           '바로 저장' 표시(§5-2)는 사이드바 폭에 한 줄로 안 들어가 버튼 둘째 줄 — 버튼 이름은 '고급 설정 보기'로만 읽히게 aria-hidden(저장 방식은
+           풍선 도움말이 말한다) -->
       <button id="view-btn" class="view-toggle" type="button" aria-pressed="false"
-              title="세부 조정·기록·진단 같은 고급 항목을 보이거나 숨깁니다. 누르면 바로 저장됩니다"><span class="view-switch" aria-hidden="true"></span>고급 설정 보기</button>
+              title="세부 조정·기록·진단 같은 고급 항목을 보이거나 숨깁니다. 누르면 바로 저장됩니다"><span class="view-switch" aria-hidden="true"></span>고급 설정 보기<span class="save-badge" aria-hidden="true">바로 저장</span></button>
       <button id="lang-btn" class="lang-toggle" title="Language / 언어"><span data-lang="ko">한국어</span> / <span data-lang="en">English</span></button>
       <!-- 결과 알림(js/notice.js, 보고서 U1) — 성공 초록·경고 노랑·실패 빨강. 글을 누르면 기록·진단 탭(숨어 있으면 가지 않는다), ✕로 닫는다 -->
       <div id="result-notice" class="result-notice" role="status" hidden>
