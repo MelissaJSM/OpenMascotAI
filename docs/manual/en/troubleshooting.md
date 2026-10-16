@@ -6,55 +6,64 @@ Start from the symptom. Each entry lists the common causes first.
 
 By far the most common cause is that the server is not running.
 
-1. In the control panel's **Monitoring** tab, check the status lights are green. If red, press **Start**
+1. Check that the status card on the control panel's **Home** says `Ready`. If it says `The server is off`, click [Start]; if the sentence is red, follow the 'Something went wrong' card below it
 2. In the client settings window's **Server** tab, check that **Server status** reads `OK`
 3. Check the server IP and port. On the same machine they are `localhost` and `3545`
-4. If the server is on another computer, check that **Allow other devices** is on in that computer's control panel, that 3545 and 3546 are open in its firewall ([Opening the firewall](firewall.md)), and, if the server has an access token turned on, that the client's Server tab has the same value under **Access token**
+4. If the server is on another computer, check that 'Allow other devices' is turned on in the **Devices** tab of that computer's control panel, that 3545 and 3546 are open in its firewall ([Opening the firewall](firewall.md)), and, if the server has an access code turned on, that the client's Server tab has that code under **Access token**
 5. Hover over the server status light at the bottom of the screen to see the current state. `Server: access token rejected` points at the token; `Server: disconnected` means going through steps 1 to 4 again
 
-If answers start and then break off, look at the **LLM log** in the Monitoring tab. When a conversation gets long enough to fill the context, the oldest turns are trimmed automatically so you can keep going.
+If answers start and then break off, turn on 'Show advanced' in the control panel and look at the 'Chat model log' on the Logs & diagnostics tab. When a conversation gets long enough to fill the context, the oldest turns are trimmed automatically so you can keep going.
 
 ## The server will not start
 
-In the System log of the **Monitoring** tab, find the line that starts with `[진단] 원인:` (diagnosis: cause). The `[진단] 해결:` (diagnosis: fix) line below it tells you what to do.
+On the control panel's **Home**, the 'Something went wrong' card right under the status card gives the cause (first line) and what to do (second line). The button on the card (such as [Go to Chat model]) takes you to the place to fix it; when the fix is an advanced field, the button turns 'Show advanced' on too. The technical original is under the card's '▸ Details'.
 
-| What the cause line says | What to do |
+| Cause shown on the card | What to do |
 |---|---|
-| `[필수 파일]` missing or suspected corrupt (`누락` / `손상 의심`) | Download that item in the Library tab |
-| `mmproj GGUF not found` | Pick the model again in the LLM tab. If you added the model yourself, check it has an mmproj file |
-| `LoRA file not found` | Set LoRA to `(None)` or download it again |
-| `Couldn't prepare the llama-server binary` | Download llama.cpp again in the Library tab |
-| `CUDA binary isn't installed` | Set Backend back to **Auto**, or download CUDA |
-| `CUDA works with NVIDIA GPUs only` | Set Backend to **Auto** or **Vulkan** |
-| `파이썬 패키지 누락` (a Python package is missing) | If TTS is on, install the [voice engine packages](getting-started/install-server.md). Otherwise run `python -m pip install -r requirements.txt` again in the server folder |
-| `포트 충돌` (port conflict) | Another program is using a server port. The control panel does not close other programs; it shows that program's name and PID under **Recent diagnosis** in the Monitoring tab. Close it and start again |
-| `포트 예약 충돌` (port reservation conflict) | Windows has reserved that port. Check the reserved ranges with `netsh interface ipv4 show excludedportrange protocol=tcp`; if a server port is inside one, restart the PC and try again |
-| `llama.cpp 빌드가 서버가 넘긴 옵션을 모릅니다` (the llama.cpp build does not know an option) | Download llama.cpp again in the Library tab, or update the server |
-| `A concept is being created` | Wait for the concept creation in the Character tab to finish, then try again |
-| Memory related error, or it dies while loading | See [Fitting into VRAM](tuning/vram.md) |
+| A required file is missing | Download what is missing under Required files on the Downloads tab. If everything is there, open '▸ Details' to see which file it is |
+| Files the chosen chat model needs are missing | Choose the chat model and character style (LoRA) again on the Chat model tab, press [Apply settings] and start the server again. For a model you added yourself, check that the folder has the picture file (mmproj) |
+| The chat model file could not be loaded | Choose the model again on the Chat model tab and press [Apply settings]. If the file is damaged, download it again on the Downloads tab |
+| Not enough graphics memory | Choose a smaller chat model or switch to an external service (API). See [Fitting into VRAM](tuning/vram.md) |
+| The chat engine could not be prepared | Download the chat engine again on the Downloads tab. If you already have it, turn on 'Show advanced', set the Backend under 'Graphics card details' on the Chat model tab to 'Auto' and press [Apply settings] |
+| The chat engine did not recognize a setting the server passed to it | Download the chat engine again on the Downloads tab, or update the server |
+| Some files of the chat engine (NVIDIA only) are missing | Download the chat engine (NVIDIA only) again on the Downloads tab |
+| The NVIDIA graphics driver is older than the chat engine needs | Update the graphics driver and start the server again. If you can't right now, change the Backend under 'Graphics card details' and press [Apply settings] |
+| The chat engine could not get the graphics card ready | Update the graphics driver and start the server again. If it keeps happening, check which cards are ticked 'Use' under 'Graphics card details' |
+| A component the voice engine needs is not installed | Install the [voice engine packages](getting-started/install-server.md#install-the-voice-engine-packages), then start the server again |
+| A component the server needs is not installed | Run `python -m pip install -r requirements.txt` again in the server folder, then start the server again |
+| The speech recognition model file is missing | Download the speech recognition model under Required files on the Downloads tab. If you chose the accurate model, get it under 'Speech recognition details' on the Voice & listening tab; if you do not use speech recognition, turn it off |
+| Another program (name) is already using a network channel (port) the server needs | Close that program and start the server again. The control panel does not close other programs for you. If you cannot close it, see [Moving the ports](#moving-the-ports) below |
+| Windows has reserved a network channel (port) the server needs | Restart the PC and start the server again. If it keeps happening, see [Moving the ports](#moving-the-ports) below |
+| The server could not free a network channel (port) it needs | Restart the PC and start the server again |
+| To use a character style (LoRA) with tensor parallel, you need a merged model | See [The server dies after switching to tensor parallel](#the-server-dies-after-switching-to-tensor-parallel) below |
+| The cause could not be found automatically | Start the server again. If it keeps happening, use [Save diagnostics bundle] and contact us |
 
-In Auto mode, if CUDA fails it retries once with Vulkan. If you see `CUDA 기동 실패 — Vulkan으로 재시도합니다` (CUDA failed to start, retrying with Vulkan) and the light ends up green, that is normal.
+If [Start] shows `A concept is being created - try again when it's done`, wait for concept creation on the Character tab to finish, then click it again.
 
-Yellow warnings are usually harmless. New llama.cpp version notices and failed update checks can be ignored.
+With the Backend on Auto, if CUDA fails to start it retries once with Vulkan. If the server log on the Logs & diagnostics tab shows `CUDA 기동 실패 — Vulkan으로 재시도합니다` (CUDA failed to start, retrying with Vulkan) and Home ends up at `Ready`, that is normal.
 
-If you cannot close the program using the port, you can move the server's ports. There is no field for it on screen, so double-click the `main_server_port` (default 3545) and `audio_server_port` (default 3546) cells of the `serverSettings` table in the **DB browser** on the DB tab. The client looks for the voice file port one above the main port, so keep the two consecutive (for example 4545 and 4546). After changing them, close the control panel with **Quit**, run it again and start the server. The main port changes only when the control panel restarts (restarting just the server changes only the voice file port, and the two no longer match). Change the port in the client's Server tab to the same main port as well. The internal ports are the `llama_port` (3982), `asr_port` (3983) and `tts_port` (4595) cells.
+Yellow warnings in the server log are usually harmless. New chat engine version notices and failed update checks can be left alone.
+
+### Moving the ports
+
+If you cannot close the program using the port, you can move the server's ports. There is no field for it on screen, so turn on 'Show advanced' and, in 'Developer tools - edit data tables directly' on the Data tab, double-click the `main_server_port` (starting value 3545) and `audio_server_port` (starting value 3546) cells of the `serverSettings` table. Make a backup with [Create a backup file now] first. The character app looks for the voice file port one above the main port, so keep the two consecutive (for example 4545 and 4546). After changing them, close the control panel with [Quit], run it again and start the server. The main port changes only when the control panel restarts (restarting just the server changes only the voice file port, and the two no longer match). Change the port in the client's Server tab to the same main port as well. The internal ports are the `llama_port` (3982), `asr_port` (3983) and `tts_port` (4595) cells.
 
 ## Apply settings is refused
 
-`Couldn't save settings` is followed by the reason.
+The result notice at the bottom left shows `Couldn't save the settings:` or `Settings were not applied -` followed by the reason. If a field needs fixing, you are taken to it.
 
 | Reason | What to do |
 |---|---|
-| `model ID is empty` | You are in API mode. In the LLM tab, run Test connection and then choose a model |
-| `needs a base_url` | The Custom preset needs an address |
-| `http:// addresses only work on this PC or your local network` | Enter an outside service's address with `https://`. For a server on your home network, enter its IP address instead of a name |
-| `base_url can only point at ...` | That is not the chosen service's address. To use another address, switch the service to **Custom** |
-| `Reference voice [...]: Only .wav files are supported` | Change the reference voice in the Voice/Emotion/Search tab to a `.wav` |
-| `Reference voice [...]: File not found` | The file has moved. Find it again or press **Reset** |
+| `Click [Check connection], then choose a model for the external service` | On the external service screen of the Chat model tab, click [Check connection], choose a 'Model' and press [Apply settings] again |
+| `API settings: the Custom preset needs a base_url` | The 'Custom' service needs the 'Address' field filled in |
+| `API settings: http:// addresses only work on this PC or your local network` | Enter an outside service's address with `https://`. For a server on your home network, enter its IP address instead of a name |
+| `API settings: the … base_url can only point at …` | That is not the chosen service's address. To use another address, switch the service to 'Custom' |
+| A voice file reason such as `'Happy' voice file: Not a wav file` | The same reason appears under that row of '▸ Change the character's voice' on the Voice & listening tab. Choose a wav file again or click [Reset to default] on that row |
+| A number field name and its allowed range | Bring that field's value into range. If it is an advanced field, you are asked whether to turn on 'Show advanced' and go there |
 
 ## No models to choose from
 
-If the Model dropdown in the LLM tab is empty, check the folder layout.
+If the 'Chat model' list on the Chat model tab is empty, check the folder layout. [Open model folder] opens the model folder.
 
 ```
 Models/
@@ -64,27 +73,27 @@ Models/
       mmproj-....gguf
 ```
 
-A `.gguf` file directly under `Models/LLM` will not be found. **It must be wrapped in a folder.** If it is still missing after that, press **Refresh**.
+A `.gguf` file directly under `Models/LLM` will not be found. **It must be wrapped in a folder.** If it is still missing after that, press [Refresh list].
 
 ## It says memory is insufficient
 
-Most likely **Estimated VRAM** in the LLM tab is close to or over your capacity. [Fitting into VRAM](tuning/vram.md) lists what to cut and in what order.
+Most likely the graphics memory estimate on the Chat model tab says `may not be enough` or `likely won't start`. [Fitting into VRAM](tuning/vram.md) lists what to cut and in what order.
 
-In a hurry, halve the context first. It is the fastest win. If it fails even though the estimate shows room, another program (a game, or hardware acceleration in a browser) is using the memory. Look at GPU usage in the Monitoring tab before starting the server.
+In a hurry, halve the context first. It is the fastest win. If it fails even though the estimate shows room, another program (a game, or hardware acceleration in a browser) is using the memory. Look at 'Graphics memory' on the Home status card before starting the server.
 
 ## The server dies after switching to tensor parallel
 
-If `LLM server exited abnormally (exit code=3221226505)` appears after setting the split mode in the LLM tab's Advanced settings to **Tensor parallel**, llama.cpp hit an internal assertion and stopped. The line that caused it is in the **LLM** log on the Monitoring tab as `GGML_ASSERT(...) failed`, and the `[Diagnosis]` lines interpret it.
+If the server stops after you set the split mode under 'Graphics card details' on the Chat model tab (shown with 'Show advanced' on) to **Tensor parallel**, the 'Something went wrong' card on Home shows `The chat engine stopped because of an internal error`, `The chat engine was shut down by an internal error`, or a cause saying tensor parallel could not handle it. The chat engine hit an internal assertion and stopped. The line behind it (`GGML_ASSERT(...) failed` and so on) is under the card's '▸ Details' and in the chat model log on the Logs & diagnostics tab.
 
-1. If that line mentions `ggml-backend-meta.cpp` and `GGML_BACKEND_SPLIT_AXIS_UNKNOWN`, tensor parallel could not handle the LoRA file. In the LLM tab, under Model, press **Build merged model** and start again (see "Merged model for tensor parallel" in Server → LLM settings). From this version on, the server refuses to start without the merged model and says so in a `[Diagnosis]`.
-2. If it dies on the same line even with the merged model, llama.cpp cannot yet run that model and option combination in tensor parallel. Switch the split mode back to **Layer split**.
-3. If the line starts with `CUDA error:`, check the graphics driver and free memory; if it keeps happening, switch to layer split or Vulkan.
+1. If that line mentions `ggml-backend-meta.cpp` and `GGML_BACKEND_SPLIT_AXIS_UNKNOWN`, tensor parallel could not handle the character style (LoRA) file. Click [Build merged model] under 'Graphics card details' and start the server again once it is built ([Merged model](server/llm.md#merged-model)). Without a merged model the server does not start and says so on the 'Something went wrong' card first.
+2. If it stops on the same line even with the merged model, the chat engine cannot yet run that model and option combination in tensor parallel. Switch the split mode back to **Layer split** and press [Apply settings].
+3. If the line starts with `CUDA error:`, check the graphics driver and free memory; if it keeps happening, switch to layer split or Vulkan and press [Apply settings].
 
 ## The same graphics card is listed twice
 
-If the GPU pickers (LLM, voice, emotion and speech-recognition tabs) and the Monitoring tab show one card as two entries, two graphics driver packages are installed and each is registered with Vulkan. Every package enumerates all cards again, so each card shows up twice. It happens after a fresh Windows install where the driver was installed twice (Windows Update put one in first, then you installed over it), or when you have several cards and Windows Update picked a different package for each. You do not actually have two cards.
+If the graphics card pickers ('Graphics card details' on the Chat model tab, the advanced cards on the Voice & listening tab) and the Home and Logs & diagnostics tabs show one card as two entries, two graphics driver packages are installed and each is registered with Vulkan. Every package enumerates all cards again, so each card shows up twice. It happens after a fresh Windows install where the driver was installed twice (Windows Update put one in first, then you installed over it), or when you have several cards and Windows Update picked a different package for each. You do not actually have two cards.
 
-The server drops the later entry it has confirmed to be the same card and shows it once. When it does, a yellow line containing `같은 장치입니다` (same device) appears in the System log of the Monitoring tab. You can leave it like that; if you want to clean it up, follow these steps.
+The server drops the later entry it has confirmed to be the same card and shows it once. When it does, a yellow line containing `같은 장치입니다` (same device) appears in the server log on the Logs & diagnostics tab. You can leave it like that; if you want to clean it up, follow these steps.
 
 1. Run `vulkaninfo --summary` in a command prompt. If the same card appears as both `GPU0` and `GPU1` with the same `deviceUUID`, this is the case. A reboot does not change it
 2. Type `set VK_LOADER_DEBUG=driver` in the same window and run `vulkaninfo --summary` again. The `Found ICD manifest file` lines show the two registration paths
@@ -93,26 +102,26 @@ The server drops the later entry it has confirmed to be the same card and shows 
 
 ## No sound
 
-1. In the control panel's **Voice/Emotion/Search** tab, check **Use TTS** is not `No`. **On a fresh install it is `No`**
-2. Did you press Apply settings so the server restarted. Is the TTS light in the Monitoring tab green
+1. On the control panel's **Voice & listening** tab, check that 'Use voice' is `Yes`. **On a fresh install it is `No`**
+2. Did you press [Apply settings] so the server restarted? Does 'Voice' in the Home parts row say `ready`?
 3. In the client settings window's **Sound** tab, check the output device. Confirm with **Sound test**
 4. Check the selected device is not showing `(disconnected)`
 5. Is **Quiet mode** on in the tray menu? While it is on, replies come as text only
 
-The very first voice can be unusually slow. Speech synthesis takes a few seconds to load the first time. If TTS is in CPU mode, every sentence taking a few seconds is normal.
+The very first voice can be unusually slow. The voice takes a few seconds to get ready the first time. If 'Runs on' is the CPU, every sentence taking a few seconds is normal.
 
 ## The microphone is ignored
 
 1. Is **Microphone** on in the tray menu
 2. Is the right microphone device selected in the client's **Sound** tab
-3. Is it set to `Yes` in the control panel's **Speech recognition** tab. **On a fresh install it is `No`**
+3. Is 'Use speech recognition' on the 'Listening' card of the control panel's **Voice & listening** tab set to `Yes`? **On a fresh install it is `No`**
 4. If you enrolled your voice in the client's **Voice** tab, is the strictness too high
 
 With an enrolled voice, other people are ignored on purpose. If your own voice gets no reaction, press **Auto-calibrate**. You need this after changing microphone or room.
 
 Voice input understands Korean only. Speech in another language is ignored without any reaction. For English conversation, type in the input box.
 
-If it hears you but the character receives garbled text instead of answering, speech recognition got it wrong. Move the microphone closer or try the 1.7B model.
+If it hears you but the character receives garbled text instead of answering, speech recognition got it wrong. Move the microphone closer or try the [accurate model](server/asr.md#with-show-advanced-on).
 
 ## The character went off-screen
 
@@ -128,7 +137,7 @@ Windows may also have collapsed the notification area. Click the arrow on the ta
 
 ## The control panel opens in a browser instead of a window
 
-This happens when the computer has no WebView2 Runtime. The control panel still works, but closing the browser tab does not stop it, so press **Quit** when you are done. For the dedicated window, install the Microsoft Edge WebView2 Runtime and run it again.
+This happens when the computer has no WebView2 Runtime. The control panel still works, but closing the browser tab does not stop it, so press [Quit] when you are done. For the dedicated window, install the Microsoft Edge WebView2 Runtime and run it again.
 
 ## A warning appears when the client starts
 
@@ -150,20 +159,20 @@ If you forgot a password you set, press **Forgot your password?** on the lock sc
 
 | Symptom | Where to look |
 |---|---|
-| Stiff and secretarial | Add it to Taboos in the server Character tab and generate again. Is LoRA off in the LLM tab |
-| Repeats itself | LLM tab — set Repetition Penalty to about 1.1 |
-| Says nonsense | LLM tab — set Temperature to about 0.6 |
-| Calls me the wrong thing | User name and how to address you in the server Character tab. Did you press Apply settings |
-| Does not remember earlier things | Is long-term memory on in the server Memory tab. Write important things into Notes yourself |
+| Stiff and secretarial | Write it in 'Things to avoid' on the control panel's Character tab, create the concept again with [Create concept] and press [Apply settings]. Is the character style (LoRA) on the Chat model tab `None` |
+| Repeats itself | 'Sampling' on the Chat model tab ('Show advanced') — set Repetition Penalty to about 1.1 |
+| Says nonsense | 'Sampling' on the Chat model tab ('Show advanced') — set Temperature to about 0.6 |
+| Calls me the wrong thing | 'My name' and 'Relationship to me / how they address me' on the control panel's Character tab. Did you press [Apply settings] |
+| Does not remember earlier things | Is 'Use memory' on the control panel's Memory tab `Yes`. Write important things into 'Notes to remember' yourself |
 
 ## Jarvis does not follow instructions
 
 1. Is **Jarvis Mode** on in the tray menu
 2. Is that category of tool enabled in the settings window's **Jarvis** tab
-3. Is there a Jarvis warning under the **Context** field in the LLM tab? There is none at the default 13312
+3. Is there a Jarvis warning under the Context field in 'Performance & memory' on the control panel's Chat model tab ('Show advanced')? There is none at the starting value 13312
 4. Is there a confirmation window you missed. Risky tools only run once approved
 
-Long conversations make tool use unreliable, especially with a short context. In API mode, small models are weak at tool calls, so try one size up.
+Long conversations make tool use unreliable, especially with a short context. With an external service, small models are weak at tool calls, so try one size up.
 
 ## RealTalk is quiet
 
@@ -171,16 +180,16 @@ Long conversations make tool use unreliable, especially with a short context. In
 2. Is **Talk frequency** in the settings window's **Other** tab set to `Silent`
 3. Is it during do-not-disturb hours, is a do-not-disturb program in front, or is **Quiet for 30 min** / **Quiet for 1 hour** running from the tray? Hover over the RealTalk status light to see why
 4. A screen that has barely changed is not sent to the model, and a window that keeps changing, like a video or a game, is looked at only once every 120 seconds. The character decides whether to speak, so it can stay quiet even after looking
-5. In API mode, has the RealTalk cost guard tripped in the Monitoring tab
+5. With an external service, turn on 'Show advanced' in the control panel and check the line under the 'API usage' card on the Logs & diagnostics tab: has the RealTalk cost guard tripped?
 
 ## If none of this helps
 
 Including the following makes the cause much easier to find.
 
-- The text from **Copy diagnostics**, or the zip from **Save diagnostics bundle**, in the control panel's **Monitoring** tab. API keys and conversation text are masked ([Privacy and network](privacy.md))
-- The System log and LLM log from the same tab (copied out). The LLM log contains your conversation, so check it before sending
+- The text from [Copy diagnostics], or the zip from [Save diagnostics bundle], on the 'Something went wrong' card on the control panel's Home. Without a problem card, turn on 'Show advanced' and use the 'Diagnostics' card on the Logs & diagnostics tab. API keys and conversation text are masked ([Privacy and network](privacy.md))
+- The server log and chat model log from the Logs & diagnostics tab (copied out). The chat model log contains your conversation, so check it before sending
 - What you were trying to do when it happened, and since when
 - The server and client versions (each shown in its Update tab)
-- The graphics card name and memory (shown under GPU usage in the Monitoring tab)
+- The graphics card name and memory (shown under 'Graphics memory' on the Home status card)
 
-Contact details are in the **About Me** tab of the control panel.
+Contact details are under 'Contact' on the **About** tab of the control panel.

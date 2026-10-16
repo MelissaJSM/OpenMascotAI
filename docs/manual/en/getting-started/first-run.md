@@ -4,7 +4,7 @@ With both parts installed, it is time to talk.
 
 ## The order, briefly
 
-1. Press **Start** in the control panel's **Monitoring** tab
+1. Click [Start] on the control panel's **Home**
 2. Run `OpenMascotAI.exe`
 3. Type into the box beside the character
 
@@ -16,11 +16,11 @@ Deciding what the character calls you and how it speaks, before you start talkin
 
 ![Character tab](../images/server/character.png)
 
-Put your name under **User info** at the top — this is what the character will call you. Fill in **Character name** and **Character info** below, then press **Generate concept**. A description of the character is written from what you entered. In local mode, generation only works **while the server is stopped**, so it is easiest to do this before you start the server.
+On the 'Names' card at the top, put what the character should call you in 'My name' and the character's name in 'Character name'. Fill in fields such as personality and speech style on the 'Concept material' card below, then click [Create concept]. A description of the character is written from what you entered. When conversations run on this computer, a concept can only be created **while the server is off**, so it is easiest to do this before you start the server. If the server is on, [Pause the server] appears.
 
-The result lands in **Character concept** at the bottom. That text is what actually reaches the model, so edit any sentence you do not like. When you are happy, press **Apply settings** at the bottom left to save.
+The result lands in 'Character concept' below. That text is what the conversation actually uses, so edit any sentence you do not like. When you are happy, press [Apply settings] at the bottom left to save. Step ③ of 'First-time setup' on Home is done once the character name and concept are filled in.
 
-Empty fields are simply skipped. A name and a personality are enough to start. One line in **Taboos** such as "Do not talk like an assistant" changes the tone a great deal.
+Empty fields are simply left out. A personality is enough to start. One line in 'Things to avoid' such as "Do not talk like an assistant" changes the tone a great deal.
 
 ## Your first conversation
 
@@ -36,14 +36,14 @@ On the day's first connection to the server, the character greets you first in a
 
 ## Turn on the voice
 
-**There is no voice at first.** Speech synthesis is off when installed. First make sure you installed the [voice engine packages](install-server.md#install-the-voice-engine-packages) from the server installation. Then check two places.
+**There is no voice at first.** The voice is off when installed. First make sure you installed the [voice engine packages](install-server.md#install-the-voice-engine-packages) from the server installation. Then check two places.
 
-1. In the control panel's **Voice/Emotion/Search** tab, set **Use TTS** to `GPU mode` and press **Apply settings**. The server restarts
+1. On the 'Voice' card of the control panel's **Voice & listening** tab, set 'Use voice' to `Yes` and press [Apply settings]. If the server is on, it restarts
 2. In the client's **Sound** tab, check that the output device is right and press **Sound test**
 
-If graphics memory is tight, `CPU mode` works instead of `GPU mode`. It is slower but uses no graphics memory.
+If graphics memory is tight, choose 'CPU - slow, doesn't use graphics memory' under 'Runs on'. It is slower but uses no graphics memory.
 
-To talk out loud, also set **Use speech recognition** to `Yes` in the control panel's **Speech recognition** tab. This too is off at first. Then turn on **Microphone** in the tray menu.
+To talk out loud, also set 'Use speech recognition' on the 'Listening' card of the same tab to `Yes` and press [Apply settings]. This too is off at first. Then turn on **Microphone** in the tray menu.
 
 ## Learn the tray menu
 

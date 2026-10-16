@@ -17,14 +17,14 @@ Only two ports are involved. Both are TCP.
 | 3545 | Main server: chat, speech recognition, notifications | The same value as the port in the client's Server tab |
 | 3546 | Voice file server: delivers the character's voice files | Without it, text arrives but no voice plays |
 
-If you changed the ports, use the values shown next to the address fields in the **Connecting from other devices** card of the Monitoring tab instead. The other ports used by the chat model, voice synthesis and the control panel stay inside the computer and are not opened.
+If you changed the ports, use the port shown under 'Address to enter in the character app' on the control panel's Devices tab (the main port) and the number one above it (the voice file port) instead. With 'Show advanced' on, the 'Listening addresses' card also shows both ports next to its fields. The other ports used by the chat model, the voice and the control panel stay inside the computer and are not opened.
 
 ## The whole sequence
 
-1. In the Monitoring tab of the server's control panel, turn on **Allow other devices** and press **Apply settings**. A running server restarts ([Monitoring](server/monitoring.md))
+1. On the **Devices** tab of the server's control panel, turn on 'Allow other devices' and press [Apply settings]. A running server restarts ([Devices](server/devices.md))
 2. Open the firewall on the server computer as described on this page
-3. Create an **Access token** in the same card
-4. In the client on the other device, enter the server computer's IP, port and token in the **Server** tab of the settings window ([Installing the client](getting-started/install-client.md))
+3. Under 'Access code' on the same card, click [Create] to make an access code
+4. In the client on the other device, enter the server computer's IP (shown under 'Address to enter in the character app' on the Devices tab), the port and the access code in the **Server** tab of the settings window ([Installing the client](getting-started/install-client.md))
 
 ## Windows 10 and 11
 
@@ -101,8 +101,8 @@ With the server running, open `http://SERVER-IP:3545/health` in a browser on the
 |---|---|
 | `{"status":"ok", ...}` | Pass. The firewall is open and the server is ready |
 | `{"status":"warming_up"}` | Reached. The model is still loading; try again shortly |
-| 401 | Reached. An access token is on and the browser was simply refused |
-| `Connection refused` right away | Not the firewall. **Allow other devices** is off on the server. Turn it on and **Apply settings** |
+| 401 | Reached. An access code is on and the browser was simply refused |
+| `Connection refused` right away | Not the firewall. 'Allow other devices' on the server's Devices tab is off. Turn it on and press [Apply settings] |
 | A long wait, then failure | The firewall is blocking. Check the rule and the ports again |
 
 When **Server status** in the **Server** tab of the client settings window shows a green `OK`, you are done.
@@ -111,13 +111,13 @@ When **Server status** in the **Server** tab of the client settings window shows
 
 | Symptom | Cause and what to do |
 |---|---|
-| Refused immediately | **Allow other devices** is off on the server (the address is `127.0.0.1`). Turn it on and **Apply settings** |
+| Refused immediately | 'Allow other devices' on the server's Devices tab is off (the listening address is `127.0.0.1`). Turn it on and press [Apply settings] |
 | Timeout | No rule, or the ports differ. Check the rule's ports with the show command above |
 | You pressed **Cancel** on the Windows alert earlier | That created a rule that **blocks** `python.exe`, and block rules win over port allows. In **Inbound Rules**, delete the python entries with the red block icon, or check Private and Public on the python line under **Allow an app through firewall** |
-| `Server: access token rejected` | Enter the server's token in the **Access token** field of the client's Server tab |
+| `Server: access token rejected` | Enter the server's access code in the **Access token** field of the client's Server tab. If you lost the code, make a new one with [Create new] on the Devices tab |
 | Same Wi-Fi but still nothing | Guest networks and AP isolation block traffic between devices. Join the router's normal network |
-| You want to connect from outside the home | That needs port forwarding on the router, which is outside this manual. If you open it, always turn the **Access token** on |
+| You want to connect from outside the home | That needs port forwarding on the router, which is outside this manual. If you open it, always turn the **access code** on |
 
 ## Security
 
-Keep an **Access token** on while other devices are allowed; only devices that know it get in. When you stop using other devices, turn **Allow other devices** off, press **Apply settings**, and remove the firewall rule with the delete command above. What leaves the computer is described in [Privacy and network](privacy.md).
+Keep an **access code** on while other devices are allowed; only devices that know it get in. When you stop using other devices, turn 'Allow other devices' on the Devices tab off, press [Apply settings], and remove the firewall rule with the delete command above. What leaves the computer is described in [Privacy and network](privacy.md).

@@ -218,11 +218,11 @@ Turn on **Shell** in the Jarvis tab of the settings window and requests like "Co
 
 | Symptom | Look here |
 |---|---|
-| It only replies and does nothing | Is Jarvis Mode on in the tray menu. Is there no Jarvis warning under the Context field in the control panel's LLM tab |
+| It only replies and does nothing | Is Jarvis Mode on in the tray menu. Is there no Jarvis warning under the Context field in 'Performance & memory' on the control panel's Chat model tab ('Show advanced') |
 | It does only part of a request | The number of tool calls per request (4 by default) ran out. Split the request, or raise it in the Jarvis tab |
 | Saying "yes" to a risky action does nothing | Without an enrolled voice, such actions can only be answered with a button or by typing |
 | Only one kind of thing fails | Is that group turned on under **Allowed tools** in the Jarvis tab |
 | The confirmation appears and vanishes | You must answer within the timeout (30 seconds by default). Raise it in the Jarvis tab |
 | It cannot find an app | Use the name from the Start menu, or register the path as an alias |
 | It cannot find a file | Is **File index** on in the Jarvis tab. For another drive, **All fixed drives** |
-| It does noticeably worse in API mode | A small model with weak tool calling. Move up one model size |
+| It does noticeably worse with an external service | A small model with weak tool calling. Move up one model size on the Chat model tab |

@@ -6,7 +6,7 @@ RealTalk is the character speaking up **first** after looking at your screen. Tu
 
 It captures your screen periodically and sends it to the server, which decides whether anything is worth mentioning. If so, the character speaks first. What it saw is also used in later conversation.
 
-Turn it on and off with **RealTalk** in the client's tray menu. The details are in the **Other** tab of the client's settings window. The chat model has to be able to see images, so it needs a model with an mmproj. Every model from the Library qualifies.
+Turn it on and off with **RealTalk** in the client's tray menu. The details are in the **Other** tab of the client's settings window. The chat model has to be able to see images, so it needs a model with an mmproj. Every model from the control panel's Downloads tab qualifies.
 
 ![Settings window, Other tab](../images/client/settings-etc.png)
 
@@ -33,7 +33,7 @@ How sharply it sees your screen.
 
 ## Send interval
 
-How often it looks. The default is 10 seconds. Shorter means faster reactions, but the graphics card stays that much busier. In API mode it also means more cost.
+How often it looks. The default is 10 seconds. Shorter means faster reactions, but the graphics card stays that much busier. With an external service it also means more cost.
 
 If the screen has barely changed, the server treats it as the same screen and does not call the model, so a short interval does not always mean cost.
 
@@ -67,7 +67,7 @@ The server limits RealTalk so it cannot run without pause. There is no screen fo
 
 The "180 seconds after speaking" and "8 per hour" limits from earlier versions of this manual are no longer used.
 
-In API mode the [RealTalk cost guard](../server/api-mode.md) is added on top. When a limit is hit **only observation stops.** Chat and Jarvis keep working.
+With an external service the [RealTalk cost guard](../server/api-mode.md#realtalk-cost-guard) is added on top. When a limit is hit **only observation stops.** Chat and Jarvis keep working.
 
 ## Do not disturb
 

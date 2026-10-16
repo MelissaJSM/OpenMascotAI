@@ -2,7 +2,7 @@
 
 A character that lives on your desktop and talks with you. It does not appear in the taskbar; it stays as a system tray icon.
 
-This document covers everything on the character side. For server settings, see the control panel pages starting with [Monitoring](../server/monitoring.md). What you can ask Jarvis to do is collected separately in the [Jarvis command reference](jarvis.md).
+This document covers everything on the character side. For server settings, see the control panel pages starting with [Home](../server/monitoring.md). What you can ask Jarvis to do is collected separately in the [Jarvis command reference](jarvis.md).
 
 ## What is on screen
 
@@ -271,7 +271,7 @@ The bubble closes by itself when the reply ends. If the mouse is resting on the 
 
 When a long reply overflows the bubble, it scrolls down to follow the sentence being spoken. While you scroll up to read earlier lines, it stays where you put it.
 
-If the server could not make a reply, a bubble shows the reason for a few seconds, starting with `Couldn't make a reply: …`. Details are in the LLM log on the [Monitoring](../server/monitoring.md) tab of the admin panel.
+If the server could not make a reply, a bubble shows the reason for a few seconds, starting with `Couldn't make a reply: …`. Details are in the chat model log on the control panel's [Logs & diagnostics](../server/logs.md) tab, shown when 'Show advanced' is on.
 
 ## Asking about your screen
 
@@ -355,12 +355,12 @@ The **Server** tab of the settings window. If the server is on the same computer
 | Item | What it does |
 |---|---|
 | Server IP / Server port | The server address. Press **Apply** after changing it |
-| Access token | When a server on another computer has its access token turned on, paste the token made in the control panel. Leave it empty for a server on this computer. Press **Apply** afterwards |
+| Access token | When a server on another computer has its access code turned on, paste the code made on the control panel's Devices tab. Leave it empty for a server on this computer. Press **Apply** afterwards |
 | MyIP | Looks up this computer's public IP on the internet and fills it in. For reference when connecting to a server outside your home |
 | Server status | `OK` means connected. If the server sends your conversation outside this computer, that is added after it |
 | Reboot server | The bottom card. After a confirmation, restarts the main server on the server side |
 
-The **Access token** field hides what you type; **Show** next to it reveals it for a moment, and it is hidden again when you leave the tab. The token is saved in this computer's settings file and never appears in the log or the Debug tab. If the server does not accept the token, the server status changes to `Access token rejected`, the server light turns red, and a bubble tells you once. In the meantime the client waits more than a minute before trying again, so it does not keep knocking with a wrong token. Fix the token and press **Apply** to reconnect right away. If too many wrong attempts already made the server block the connection for a while, it accepts even the right token only after that time, so wait as long as the server light's label says and the client connects by itself. How to turn the token on and off is in the connecting from other devices section of the control panel's [Monitoring](../server/monitoring.md) page.
+The **Access token** field hides what you type; **Show** next to it reveals it for a moment, and it is hidden again when you leave the tab. The token is saved in this computer's settings file and never appears in the log or the Debug tab. If the server does not accept the token, the server status changes to `Access token rejected`, the server light turns red, and a bubble tells you once. In the meantime the client waits more than a minute before trying again, so it does not keep knocking with a wrong token. Fix the token and press **Apply** to reconnect right away. If too many wrong attempts already made the server block the connection for a while, it accepts even the right token only after that time, so wait as long as the server light's label says and the client connects by itself. How to turn the server's access code on and off is on the control panel's [Devices](../server/devices.md) page.
 
 The server status also tells you whether your conversation leaves this computer. In API mode it reads like `OK · API mode (openai)` with the preset name, and `· web search on` follows when ordinary chat uses web search. If neither applies, nothing is added. It only appears with a server version that reports this.
 
@@ -381,7 +381,7 @@ The **Jarvis Mode** switch is at the top of the tab, with examples of what you c
 - "What is on my screen right now?" / "Summarise this page"
 - "Undo what you just did" / "Save what you just did as my work mode"
 
-Jarvis Mode **applies immediately without saving settings.** The server's default context (13,312) is enough. If you lower it so far that the tool list and the conversation history no longer fit, a warning appears under the Context field on the admin panel's LLM tab.
+Jarvis Mode **applies immediately without saving settings.** The server's default context (13,312) is enough. If you lower it so far that the tool list and the conversation history no longer fit, a warning appears under the Context field on the 'Performance & memory' card of the control panel's Chat model tab (shown when 'Show advanced' is on).
 
 **Allowed tools** lets you switch off whole categories. A category that is off is never even attempted.
 
@@ -467,11 +467,11 @@ The rest of the same **Notification settings** card chooses which alerts to hear
 
 In the lists, enter app names (the name shown in the notification, such as KakaoTalk or Slack, or the exe name) or words from the alert title, separated by commas. Case does not matter. Up to 10 alerts are kept (beyond that the oldest are dropped, but they are still counted), and ones older than two hours are dropped. KakaoTalk popups have no title, so they are filtered by app name only, and only the last popup image is sent along. With collecting off, alerts that arrive while busy or locked are dropped as before. Alerts that arrive while not connected to the server are not collected, and the collected alerts are dropped when the connection is lost. Jarvis timer and alarm announcements skip the alert filter and do not disturb.
 
-Notifications that another program sent to the server (the external programs section of [Monitoring](../server/monitoring.md)) and the first greeting of the day are not dropped when they arrive while the character is answering; they play after that answer ends. Up to two wait their turn; beyond that the oldest is dropped, and anything older than five minutes is dropped too. Ones you cut off by talking in the meantime are not played. The missed alerts summary is sent after these waiting messages have finished.
+Notifications that another program sent to the server (see the control panel's [Devices](../server/devices.md#making-the-character-speak-from-another-program) page) and the first greeting of the day are not dropped when they arrive while the character is answering; they play after that answer ends. Up to two wait their turn; beyond that the oldest is dropped, and anything older than five minutes is dropped too. Ones you cut off by talking in the meantime are not played. The missed alerts summary is sent after these waiting messages have finished.
 
 ## Do not disturb
 
-In the **Do not disturb** card of the **Other** tab in the settings window, set when the character should not speak up first. It applies to both RealTalk screen watching and speaking about alerts; messages you send yourself, the first greeting of the day, and Jarvis timers and alarms still work. Notifications that another program sent to the server (`POST /notify`, the external programs section of [Monitoring](../server/monitoring.md)) are not blocked by do not disturb.
+In the **Do not disturb** card of the **Other** tab in the settings window, set when the character should not speak up first. It applies to both RealTalk screen watching and speaking about alerts; messages you send yourself, the first greeting of the day, and Jarvis timers and alarms still work. Notifications that another program sent to the server (`POST /notify`, see the control panel's [Devices](../server/devices.md#making-the-character-speak-from-another-program) page) are not blocked by do not disturb.
 
 | Item | What it does |
 |---|---|
@@ -574,7 +574,7 @@ What goes and what stays is easy to mix up, so here it is.
 | Jarvis allowed-tool and confirmation settings, and the permissions remembered with **Don't ask again** | Jarvis memos, timers, routines and aliases |
 | RealTalk, alert and graphics settings | Display language |
 
-To erase conversations and memory too, use the **DB** tab of the control panel separately.
+To erase conversations and memory too, use the control panel's **Data** tab (conversations) and **Memory** tab (memory) separately.
 
 ## The Debug tab
 
@@ -600,7 +600,7 @@ Move the whole program folder and the settings and characters come with it. Conv
 | Symptom | Look here first |
 |---|---|
 | No reply | The server status light (red means disconnected), is the server running, is the status in the settings window's Server tab `OK` |
-| Server status says `Access token rejected` | Does the access token in the Server tab match the one made in the control panel? Fix it, then **Apply** |
+| Server status says `Access token rejected` | Does the access token in the Server tab match the access code made on the control panel's Devices tab? Fix it, then **Apply** |
 | Server light label says `Server: too many attempts` | Too many tries with a wrong token made the server block the connection for a while. With the token fixed, the client connects by itself once the time on the label has passed |
 | No sound | Is **Quiet mode** in the tray menu off, output device in the Sound tab, is TTS on in the server (it is off at first) |
 | Microphone ignored | Microphone device in the Sound tab, is speech recognition on in the server, strictness |
