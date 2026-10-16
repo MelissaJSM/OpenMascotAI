@@ -946,16 +946,6 @@
       "ctx": ""
     },
     {
-      "ko": "[설정 적용]을 눌러야 반영되고, 그 전에는 [원래대로]로 되돌릴 수 있습니다.",
-      "en": "It takes effect only after [Apply settings]; until then you can undo it with [Restore].",
-      "ctx": ""
-    },
-    {
-      "ko": "[설정 적용]을 눌러야 반영됩니다.",
-      "en": "It takes effect only after [Apply settings].",
-      "ctx": ""
-    },
-    {
       "ko": "[업데이트] 로그 조회 실패: {0}",
       "en": "[Update] Couldn't load the log: {0}",
       "ctx": ""
@@ -3351,6 +3341,11 @@
       "ctx": ""
     },
     {
+      "ko": "마음에 들지 않으면 [이전 글로 되돌리기]를 누르세요",
+      "en": "If you don't like it, press [Restore previous text]",
+      "ctx": ""
+    },
+    {
       "ko": "마이크",
       "en": "Microphone",
       "ctx": "캐릭터 앱 화면"
@@ -3368,11 +3363,6 @@
     {
       "ko": "마지막 적용 기록",
       "en": "Last applied update",
-      "ctx": ""
-    },
-    {
-      "ko": "만든 뒤 한 번은 이전 글로 되돌릴 수 있습니다.",
-      "en": "Afterwards you can go back to the previous text once.",
       "ctx": ""
     },
     {
@@ -3601,8 +3591,8 @@
       "ctx": ""
     },
     {
-      "ko": "목소리·감정 분석·음성 인식을 [저사양]을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 목소리·감정 분석은 그래픽카드, 음성 인식은 켜기).",
-      "en": "Voice, emotion analysis and speech recognition go back to the settings from before you clicked [Low spec] (if nothing was remembered: voice and emotion analysis on the graphics card, speech recognition on).",
+      "ko": "목소리·감정 분석·음성 인식을 [저사양] 전 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다",
+      "en": "Put voice, emotion analysis and speech recognition back to how they were before [Low spec] - press [Apply settings] to take effect",
       "ctx": ""
     },
     {
@@ -3643,11 +3633,6 @@
     {
       "ko": "목소리에 쓸 그래픽카드",
       "en": "Graphics card for the voice",
-      "ctx": ""
-    },
-    {
-      "ko": "목소리와 감정 분석을 CPU로 바꾸고 음성 인식을 끕니다(목소리가 꺼져 있으면 그대로) — 그래픽카드 메모리를 비웁니다.",
-      "en": "Voice and emotion analysis move to the CPU and speech recognition is turned off (the voice stays off if it is off) - this frees graphics memory.",
       "ctx": ""
     },
     {
@@ -3708,11 +3693,6 @@
     {
       "ko": "묻는 사이 그 대화가 목록에서 없어져 지우지 않았습니다 — 목록을 확인하세요",
       "en": "That conversation left the list while the question was open, so nothing was deleted - check the list",
-      "ctx": ""
-    },
-    {
-      "ko": "묻는 사이 대화 처리가 외부 서비스로 바뀌어 만들지 않았습니다 — 외부 서비스로 만들면 쓴 만큼 요금이 나갑니다. 그래도 만들려면 [컨셉 만들기]를 다시 누르세요",
-      "en": "Chats switched to the external service while the question was open, so nothing was created - the external service bills for what it uses. To create it anyway, click [Create concept] again",
       "ctx": ""
     },
     {
@@ -5876,22 +5856,12 @@
       "ctx": ""
     },
     {
-      "ko": "원래 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다",
-      "en": "Restored the previous settings - press [Apply settings] to take effect",
-      "ctx": ""
-    },
-    {
       "ko": "원래 이름: {0}",
       "en": "Original name: {0}",
       "ctx": ""
     },
     {
       "ko": "원래대로",
-      "en": "Restore",
-      "ctx": ""
-    },
-    {
-      "ko": "원래대로 되돌리기",
       "en": "Restore",
       "ctx": ""
     },
@@ -6481,23 +6451,8 @@
       "ctx": ""
     },
     {
-      "ko": "저사양 설정으로 바꿀까요?",
-      "en": "Switch to low-spec settings?",
-      "ctx": ""
-    },
-    {
-      "ko": "저사양 전 설정으로 되돌릴까요?",
-      "en": "Go back to the settings from before low spec?",
-      "ctx": ""
-    },
-    {
-      "ko": "저사양으로 바꾸기",
-      "en": "Switch to low spec",
-      "ctx": ""
-    },
-    {
-      "ko": "저사양으로 바꿨습니다 — [설정 적용]을 누르면 반영됩니다",
-      "en": "Switched to Low spec - press [Apply settings] to take effect",
+      "ko": "저사양으로 바꿨습니다(그래픽카드를 쓰던 목소리·감정 분석은 CPU로, 음성 인식은 끔) — [설정 적용]을 누르면 반영되고, 그 전에는 [원래대로]로 되돌릴 수 있습니다",
+      "en": "Switched to Low spec (voice and emotion analysis that used the graphics card now use the CPU, speech recognition off) - press [Apply settings] to take effect, or [Restore] to undo it before that",
       "ctx": ""
     },
     {
@@ -6933,11 +6888,6 @@
     {
       "ko": "중지",
       "en": "Stop",
-      "ctx": ""
-    },
-    {
-      "ko": "지금 '캐릭터 컨셉' 글을 새로 만든 글로 바꿉니다.",
-      "en": "The current 'Character concept' text will be replaced with the new one.",
       "ctx": ""
     },
     {
@@ -7573,11 +7523,6 @@
     {
       "ko": "캐릭터 컨셉",
       "en": "Character concept",
-      "ctx": ""
-    },
-    {
-      "ko": "캐릭터 컨셉 글을 새로 만들까요?",
-      "en": "Create a new character concept text?",
       "ctx": ""
     },
     {

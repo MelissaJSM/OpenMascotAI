@@ -578,18 +578,21 @@ def test_phase4_vram_estimate_ui_contracts():
 
 
 def test_phase4_low_vram_preset_contracts():
-    """4차 §2: 저사양 버튼 — dryRun 선검사 → 확인창 → 세 탭 폼 변경(서버 호출 없음).
+    """4차 §2: 저사양 버튼 — dryRun 선검사 → 세 탭 폼 변경(서버 호출 없음, 묻지 않는다 — 폼만 바뀌어 [원래대로]로 되돌린다, 계획 8).
     TTS는 GPU일 때만 CPU로(꺼짐 유지). 프로그램적 변경 뒤 종속 그룹 동기화. llm.js는 실제 적용에만 재조회."""
     pm = _read("tabs/llm/provider_mode.js")                                    # 2단계에서 대화 모델 탭 맨 위 카드로 옮겼다
     assert 'id="llm-low-vram"' in pm and '"oma:apply-low-vram-preset"' in pm
     assert "이미 저사양 설정입니다 (목소리 CPU 또는 꺼짐 · 감정 분석 CPU · 음성 인식 꺼짐)" in pm
-    assert "목소리와 감정 분석을 CPU로 바꾸고 음성 인식을 끕니다(목소리가 꺼져 있으면 그대로)" in pm
+    assert "function lowVramDialog(" not in pm, "[저사양]은 묻지 않는다 — 바뀌는 것은 버튼 풍선과 결과 줄이 말한다(계획 8)"
     assert 'title="${t("목소리와 감정 분석을 CPU로 바꾸고(목소리가 꺼져 있으면 그대로) 음성 인식을 꺼서 그래픽카드 메모리를 비웁니다.' in pm
     # 버튼 핸들러 본문만 잘라 본다 — 핸들러 등록부터 바로 다음 등록(llm-vram-restore, §2-4)까지
     start = pm.index('getElementById("llm-low-vram")')
     handler = pm[start:pm.index('getElementById("llm-vram-restore")', start)]
     assert "api." not in handler and "fetch(" not in handler, "버튼 핸들러는 서버를 부르지 않는다"
-    assert "dryRun: true" in handler and "dryRun: false" in handler and "await confirmDialog(lowVramDialog())" in handler
+    assert "dryRun: true" in handler and "dryRun: false" in handler
+    assert "confirmDialog" not in handler and "async" not in handler, "되돌릴 수 있는 일이라 묻지 않는다(공통 설계 §6-2 — 계획 8)"
+    assert ('t("저사양으로 바꿨습니다(그래픽카드를 쓰던 목소리·감정 분석은 CPU로, 음성 인식은 끔) — [설정 적용]을 누르면 반영되고, 그 전에는 '
+            '[원래대로]로 되돌릴 수 있습니다")') in handler, "결과 줄이 바뀐 것과 되돌리는 길을 말한다"
     assert "probe.detail.changed === 0" in handler
     assert "prev: {}" in handler and "mergeLowVramPrev(apply.detail.prev)" in handler, "실제 디스패치는 직전 값을 기억한다(§2-4)"
     tf = _read("tabs/ttsfilter.js")
@@ -607,7 +610,7 @@ def test_phase4_low_vram_preset_contracts():
 
 def test_low_vram_restore_contracts():
     """4차 §2-4: 원래대로 버튼 — 저사양 직전 값을 localStorage에 기억·복원(없으면 GPU 기본값), 두 버튼은
-    폼 모드(oma:provider-mode-view)가 API일 때만 보인다. 핸들러는 서버를 부르지 않고 dryRun 선검사 → 확인창."""
+    폼 모드(oma:provider-mode-view)가 API일 때만 보인다. 핸들러는 서버를 부르지 않고 dryRun 선검사 뒤 묻지 않고 바꾼다(계획 8)."""
     mon = _read("tabs/llm/provider_mode.js")                                   # 2단계에서 대화 모델 탭 맨 위 카드로 옮겼다
     tf = _read("tabs/ttsfilter.js")
     asr = _read("tabs/asr.js")
@@ -649,18 +652,17 @@ def test_low_vram_restore_contracts():
     clear = mon[clear_start:mon.index("\n}\n", clear_start)]
     assert "memPrev = null;" in clear, "삭제는 localStorage와 메모리 미러 둘 다"
     assert "let memPrev = null;" in mon
-    # 원래대로 핸들러 슬라이스 — 서버 호출 없음·dryRun 선검사·확인창·성공 로그·키 삭제
+    # 원래대로 핸들러 슬라이스 — 서버 호출 없음·dryRun 선검사·성공 로그·키 삭제(묻지 않는다 — 계획 8)
     start = mon.index('getElementById("llm-vram-restore")')
     handler = mon[start:mon.index('"oma:provider-mode-view"', start)]
     assert "api." not in handler and "fetch(" not in handler, "원래대로 핸들러는 서버를 부르지 않는다"
     assert '"oma:apply-vram-restore"' in handler
     assert "dryRun: true, values, changed: 0" in handler and "dryRun: false, values, changed: 0" in handler
-    assert "await confirmDialog(restoreDialog())" in handler and "probe.detail.changed === 0" in handler
+    assert "confirmDialog" not in handler and "probe.detail.changed === 0" in handler
     assert "saved || VRAM_RESTORE_DEFAULTS" in handler, "기억이 없으면 GPU 기본값"
     assert "이미 원래 설정입니다" in handler
-    assert "목소리·감정 분석·음성 인식을 [저사양]을 누르기 전 설정으로 되돌립니다(기억된 값이 없으면 목소리·감정 분석은 그래픽카드, 음성 인식은 켜기)." in \
-        _fn_body(mon, "function restoreDialog(")
-    assert "원래 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다" in handler
+    assert "function restoreDialog(" not in mon and "function lowVramDialog(" not in mon
+    assert "목소리·감정 분석·음성 인식을 [저사양] 전 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다" in handler
     assert "clearLowVramPrev()" in handler
     # 각 탭: 직전 값 기록(detail.prev) + 원래대로 구독(값 있고 다를 때만 세고, 적용 뒤 종속 그룹 동기화)
     assert '"oma:apply-vram-restore"' in tf and "prev.TTS_MODE = 1" in tf and "prev.FILTER_USE_GPU = true" in tf
@@ -1146,14 +1148,16 @@ def test_library_quiet_status_texts_match_server_download_jobs():
         assert f'ui_fields("status_text", "{text}")' in src, f"download_jobs.py가 보내지 않는 글: {text}"
 
 
-def test_concept_generation_asks_before_overwriting_and_can_undo_once():
-    """U13: 컨셉 칸이 비어 있지 않으면 덮기 전에 묻고, 생성 뒤 [이전 글로 되돌리기]로 한 번 되돌린다."""
+def test_concept_generation_overwrites_without_asking_and_can_undo_once():
+    """U13: 컨셉 칸에 글이 있어도 묻지 않고 만들고(계획 8 — 공통 설계 §6-2 "확인은 되돌릴 수 없는 동작에만"), 생성 뒤 [이전 글로 되돌리기]로 한 번
+    되돌린다 — 덮었으면 완료 줄이 그 버튼을 말한다."""
     ch = _read("tabs/character.js")
     start = ch.index('btn.addEventListener("click", async () => {')
     handler = ch[start:ch.index("\n  });", start)]
-    assert "if (concept.value.trim()) {" in handler and "await confirmDialog(conceptDialog(stopBtn))" in handler
-    assert handler.index("await confirmDialog(") < handler.index('"/api/character/generate"')
+    assert "confirmDialog" not in handler and "conceptDialog" not in ch and 'from "../dialog.js"' not in ch
     assert "previousConcept = concept.value.trim() ? concept.value : null;" in handler
+    assert ("say(previousConcept === null ? done : `${done}. ${t(\"마음에 들지 않으면 [이전 글로 되돌리기]를 누르세요\")}`, \"log-success\");"
+            in handler), "덮었으면 되돌리는 길을 완료 줄에"
     assert 'id="ch-concept-undo" hidden' in ch
     undo = ch[ch.index('undo.addEventListener("click"'):]
     undo = undo[:undo.index("});")]
@@ -3015,9 +3019,10 @@ def test_basic_view_results_reach_the_sidebar_notice():
     pm = _read("tabs/llm/provider_mode.js")
     assert 'from "../../notice.js"' in pm and "notify(message, css)" in _fn_body(pm, "function report(")
     for text, css in (("이미 저사양 설정입니다 (목소리 CPU 또는 꺼짐 · 감정 분석 CPU · 음성 인식 꺼짐)", "log-warning"),
-                      ("저사양으로 바꿨습니다 — [설정 적용]을 누르면 반영됩니다", "log-success"),
+                      ("저사양으로 바꿨습니다(그래픽카드를 쓰던 목소리·감정 분석은 CPU로, 음성 인식은 끔) — [설정 적용]을 누르면 반영되고, "
+                       "그 전에는 [원래대로]로 되돌릴 수 있습니다", "log-success"),
                       ("이미 원래 설정입니다", "log-warning"),
-                      ("원래 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다", "log-success")):
+                      ("목소리·감정 분석·음성 인식을 [저사양] 전 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다", "log-success")):
         assert f'report(t("{text}"), "{css}")' in pm, f"provider_mode.js: {text}"
     assert '"log-info"' not in pm, "결과 안내를 로그에만 남기지 않는다"
     for rel, text, css in (("tabs/llm/gpu.js", "최소 하나의 GPU는 선택되어야 합니다.", "log-warning"),
@@ -5330,15 +5335,8 @@ def test_chat_model_tab_dialogs_and_merged_model_delete_confirm():
     함께 쓰는 서비스 이름. [합친 모델 만들기]·[모델 폴더 열기]는 disabled가 아니라 바쁨 — disabled면 포커스가 body로 떨어져 합치기가 시작될 때
     renderMerge가 [취소]로 옮길 것이 없었다."""
     pm = _read("tabs/llm/provider_mode.js")
-    assert 'import { confirmDialog } from "../../dialog.js";' in pm and "window.confirm(" not in pm
-    for fn, title, verb in (("lowVramDialog", "저사양 설정으로 바꿀까요?", "저사양으로 바꾸기"),
-                            ("restoreDialog", "저사양 전 설정으로 되돌릴까요?", "원래대로 되돌리기")):
-        body = _fn_body(pm, f"function {fn}(")
-        assert f'title: t("{title}")' in body and f'confirm: t("{verb}")' in body and "danger" not in body, fn
-    # 창 안의 대괄호는 지금 화면에 있는 버튼만(6단계 최종 검토) — [원래대로]는 [저사양] 바로 옆에 늘 함께 보이고, 사이드바 [변경 취소]는 적용하지
-    # 않은 변경이 생긴 뒤에야 보인다(그래서 말하지 않는다)
-    low = _fn_body(pm, "function lowVramDialog(")
-    assert 't("[설정 적용]을 눌러야 반영되고, 그 전에는 [원래대로]로 되돌릴 수 있습니다.")' in low and "변경 취소" not in low
+    # [저사양]·[원래대로]는 묻지 않는다(계획 8 — 폼만 바뀌어 되돌릴 수 있다, 공통 설계 §6-2) — 결과 줄이 되돌리는 길을 말한다
+    assert 'from "../../dialog.js"' not in pm and "Dialog(" not in pm and "window.confirm(" not in pm
     presets = pm[pm.index('<span id="llm-vram-presets" hidden>'):pm.index("</span>", pm.index('<span id="llm-vram-presets" hidden>'))]
     assert '<button id="llm-low-vram"' in presets and '<button id="llm-vram-restore"' in presets, "[저사양]·[원래대로]는 한 묶음(함께 숨고 함께 보인다)"
     assert "llm-vram-restore\").hidden" not in pm and "llm-low-vram\").hidden" not in pm
@@ -5411,18 +5409,8 @@ def test_character_and_memory_dialogs_say_what_goes_and_recheck():
     바쁨이 아니고 다른 행의 누름은 아무 표시 없이 버려진다). [프로필로 저장] 창은 [설정 적용] 뒤 [프로필로 저장]을 다시 누르라고 하고, 불러온 뒤
     다시 시작 창은 main.js의 다시 시작 창과 같은 걸리는 시간 줄(restart_cost.js — 상태 프레임의 저장된 처리 방식)."""
     ch = _read("tabs/character.js")
-    assert 'import { confirmDialog } from "../dialog.js";' in ch and "window.confirm(" not in ch
-    start = ch.index('btn.addEventListener("click", async () => {')
-    handler = ch[start:ch.index("\n  });", start)]
-    order = ["const wasApi = apiMode;", "await confirmDialog(conceptDialog(stopBtn))",
-             "if (generating || btn.disabled) return;\n      if (apiMode && !wasApi) {",
-             't("묻는 사이 대화 처리가 외부 서비스로 바뀌어 만들지 않았습니다 — 외부 서비스로 만들면 쓴 만큼 요금이 나갑니다. '
-             '그래도 만들려면 [컨셉 만들기]를 다시 누르세요"), "log-warning");\n        return;\n      }\n    }', "generating = true;"]
-    assert [handler.index(x) for x in order] == sorted(handler.index(x) for x in order), "창이 본 처리 방식을 잡고, 묻고, 다시 보고, 만든다"
-    concept = _fn_body(ch, "function conceptDialog(")
-    assert 'title: t("캐릭터 컨셉 글을 새로 만들까요?")' in concept and "apiMode && t(API_NOTE)" in concept and "danger" not in concept
-    # [이전 글로 되돌리기]는 만든 뒤에야 화면에 나온다(hidden) — 창 안의 대괄호는 지금 화면에 있는 버튼만(6단계 최종 검토)
-    assert 't("만든 뒤 한 번은 이전 글로 되돌릴 수 있습니다.")' in concept and "[이전 글로 되돌리기]" not in concept
+    # 컨셉 덮기는 묻지 않는다 — [이전 글로 되돌리기]로 한 번 되돌릴 수 있다(계획 8 — test_concept_generation_overwrites_without_asking_and_can_undo_once)
+    assert 'from "../dialog.js"' not in ch and "Dialog(" not in ch and "window.confirm(" not in ch
     assert '<button id="ch-concept-undo" hidden>' in ch
     pf = _read("tabs/character/profiles.js")
     assert 'import { confirmDialog } from "../../dialog.js";' in pf and "window.confirm(" not in pf and "confirm(tErr(" not in pf
@@ -5658,8 +5646,10 @@ def test_data_and_update_dialogs_say_what_goes_and_recheck():
 # 입력을 두고 탭을 떠날 때의 창(leaveTabDialog)을 더했다(그 실측은 계획 7 문서 docs/superpowers/plans/2026-10-16-control-panel-7-save-model.md의
 # 실측 점검표). 7단계 최종 검토: 실패 카드의 [다시 시도]가 사라질 것(적용하지 않은 변경·저장하지 않은 입력)이 있으면 묻는 창(main.js retryDialog)을
 # 더했다(문구는 기본 화면 문구 게이트 test_dialog_texts_have_no_dev_terms가 함께 본다 — 브라우저 실측은 그 커밋의 보고)
-DIALOG_SITES = {"main.js": 9, "tabs/monitoring.js": 1, "tabs/llm/provider_mode.js": 2, "tabs/llm/api_view.js": 1, "tabs/llm/model_select.js": 1,
-                "tabs/character.js": 1, "tabs/character/profiles.js": 5, "tabs/memory.js": 6, "tabs/library.js": 1, "tabs/devices/remote.js": 2,
+# 계획 8: 되돌릴 수 있는 세 동작([저사양]·[원래대로] — provider_mode.js 2, 컨셉 덮기 — character.js 1)은 창을 없앴다(공통 설계 §6-2 "확인은
+# 되돌릴 수 없는 동작에만"). 지우기 셋([대화 기록 모두 지우기]·[서버 설정 처음으로]·기억 초기화)의 두 번 묻는 창은 그대로다.
+DIALOG_SITES = {"main.js": 9, "tabs/monitoring.js": 1, "tabs/llm/api_view.js": 1, "tabs/llm/model_select.js": 1,
+                "tabs/character/profiles.js": 5, "tabs/memory.js": 6, "tabs/library.js": 1, "tabs/devices/remote.js": 2,
                 "tabs/sql.js": 5, "tabs/sql/browser.js": 2, "tabs/update.js": 1}
 DIALOG_CHECKLIST = "docs/superpowers/plans/2026-10-16-control-panel-6-dialogs.md Task 7 Step 8(창마다 열어 보는 실측 점검표)"
 
