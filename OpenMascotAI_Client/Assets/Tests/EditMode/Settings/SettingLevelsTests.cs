@@ -179,5 +179,27 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(SettingLevels.LevelOfPath("misc.showAdvanced"), Is.EqualTo(SettingLevel.Internal));
             Assert.That(SettingLevels.LevelOfPath("nope.nothing"), Is.Null);
         }
+
+        // ── 기본 카드 안 고급 줄 꼬리(스펙 §4-3 — "고급" 소제목 자리) ── 0 = Basic, 1 = Advanced, 2 = Hidden
+        [TestCase(new[] { 0, 0, 1, 1 }, 2)]      // 기본 둘 + 고급 꼬리 둘
+        [TestCase(new[] { 0, 1, 2 }, 1)]         // 꼬리에 숨김이 섞여도 된다
+        [TestCase(new[] { 0, 2, 0, 1 }, 3)]      // 숨김은 기본 줄 사이에 있어도 된다
+        [TestCase(new[] { 0, 0 }, -1)]           // 고급 줄이 없다
+        [TestCase(new[] { 1, 1 }, -1)]           // 통째로 고급 — 카드가 숨으니 소제목이 필요 없다
+        [TestCase(new[] { 2, 1, 1 }, -1)]        // 앞에 숨김뿐 — 보이는 기본 줄이 없다
+        [TestCase(new[] { 0, 1, 0 }, -1)]        // 고급 뒤에 기본 — 맨 아래에 모여 있지 않다
+        public void AdvancedTailStart_FindsTheAdvancedTail(int[] levels, int expected)
+        {
+            var list = levels.Select(l => (SettingLevel)l).ToList();
+            Assert.That(SettingLevels.AdvancedTailStart(list), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void AdvancedTailStart_NullAndCardsWithoutRowOrder()
+        {
+            Assert.That(SettingLevels.AdvancedTailStart(null), Is.EqualTo(-1));
+            Assert.That(SettingLevels.SpecRowLevels("Menu", null), Is.Empty);
+            Assert.That(SettingLevels.SpecRowLevels("Menu", new SettingsLayoutSpec.Card("SizeCard")), Is.Empty, "행 순서가 없는 카드");
+        }
     }
 }

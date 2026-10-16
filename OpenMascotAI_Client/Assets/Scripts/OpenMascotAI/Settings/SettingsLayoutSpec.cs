@@ -42,6 +42,12 @@ namespace OpenMascotAI.Settings
         /// <summary>리얼톡 카드로 옮긴 캡처 포함 토글의 행 라벨 — "화면 캡처 설정" 머리글이 없어져 "캐릭터·UI 포함"만으로는 뜻이 모호하다.</summary>
         public const string CaptureVisibleLabel = "캡처에 캐릭터·UI 포함";   // loc-key
 
+        // 2026-10 탭 재구성(스펙 2026-10-16 character-app-ui §2-2)으로 옛 탭이 합친 탭의 카드가 된 이름 — 베이커가 옮기며 붙이고, 트레이·자비스가 그 카드로 스크롤한다.
+        /// <summary>'비밀번호 바꾸기' 카드 — 옛 비밀번호 탭의 카드를 잠금 탭으로 옮긴 이름.</summary>
+        public const string PasswordCardId = "PasswordCard";
+        /// <summary>'설정 초기화' 빨간 카드 — 옛 초기화 탭의 카드를 일반 탭 맨 아래로 옮긴 이름.</summary>
+        public const string ResetCardId = "ResetCard";
+
         /// <summary>옮기면서 라벨을 바꾸는 행(행 이름 → (옛 라벨 원문, 새 라벨 원문)). 옛 문구는 템플릿 행에도 남아 있어 번역표에서 지우지 않는다.</summary>
         public static readonly IReadOnlyDictionary<string, (string From, string To)> RowLabels = new Dictionary<string, (string, string)>
         {

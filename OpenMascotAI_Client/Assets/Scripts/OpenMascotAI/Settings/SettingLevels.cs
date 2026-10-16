@@ -344,6 +344,42 @@ namespace OpenMascotAI.Settings
         public static bool IsShown(SettingLevel level, bool advanced)
             => level == SettingLevel.Basic || (level == SettingLevel.Advanced && advanced);
 
+        /// <summary>
+        /// 기본 카드 안 고급 줄의 시작 자리(스펙 2026-10-16 character-app-ui §4-3 — 런타임이 그 앞에 "고급" 소제목 줄을 끼운다). rowLevels = 카드 행의 단계
+        /// (형제 순서). 고급 줄이 있고, 첫 고급 줄부터 끝까지가 모두 고급·숨김이며, 그 앞에 기본 줄이 하나 이상 있을 때 첫 고급 줄의 자리.
+        /// 아니면 -1 — 고급 줄이 없거나, 카드가 통째로 고급이거나(카드가 숨으니 소제목이 필요 없다), 고급 줄이 맨 아래에 모여 있지 않다.
+        /// </summary>
+        public static int AdvancedTailStart(IReadOnlyList<SettingLevel> rowLevels)
+        {
+            if (rowLevels == null) return -1;
+            int first = -1;
+            for (int i = 0; i < rowLevels.Count && first < 0; i++)
+                if (rowLevels[i] == SettingLevel.Advanced) first = i;
+            if (first <= 0) return -1;
+            bool basicBefore = false;
+            for (int i = 0; i < first; i++)
+                if (rowLevels[i] == SettingLevel.Basic) basicBefore = true;
+            if (!basicBefore) return -1;
+            for (int i = first; i < rowLevels.Count; i++)
+                if (rowLevels[i] == SettingLevel.Basic) return -1;
+            return first;
+        }
+
+        /// <summary>
+        /// SettingsLayoutSpec이 행 순서를 정한 카드의 행 단계(그 순서대로) — 표에 그 행 줄이 있으면 그 단계, 없으면 카드 통째 줄의 단계, 그것도 없으면
+        /// 기본. 행 순서가 없는 카드(Rows null)면 빈 목록. 런타임 "고급" 소제목(SettingsViewFilter)과 EditMode 순서 검사가 함께 쓴다.
+        /// </summary>
+        public static List<SettingLevel> SpecRowLevels(string page, SettingsLayoutSpec.Card card)
+        {
+            var levels = new List<SettingLevel>();
+            if (card == null || card.Rows == null) return levels;
+            var whole = Find(page + "/" + card.Id);
+            var cardLevel = whole != null && whole.IsScene && whole.TargetParts.Length == 1 ? whole.Level : SettingLevel.Basic;
+            foreach (var row in card.Rows)
+                levels.Add(Find(page + "/" + card.Id + "/" + row)?.Level ?? cardLevel);
+            return levels;
+        }
+
         // ── 표 도우미 ──
         /// <summary>씬 줄(알림 이름 없음) — Id는 "페이지/대상".</summary>
         static SettingLevelEntry Row(string page, string target, SettingLevel level, params string[] paths)

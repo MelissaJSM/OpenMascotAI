@@ -1,8 +1,9 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Tests/EditMode/Settings/SettingsTabNamesTests.cs
-// 설정 창 탭 이름 규칙(SettingsTabNames, 스펙 2026-10-16 character-app-ui §2-4) — 지금 이름·옛 이름 별칭·숫자·-settingstab의 b/m 지시.
-// 탭 목록은 지금(14탭)과 합친 뒤(11탭)의 TabsEnum 이름을 그대로 적어 두 시점의 동작을 함께 고정한다.
-// EN: Settings tab-name resolver — current names, old-name aliases (only once the old tab is gone), numbers, and b/m scroll hints.
+// 설정 창 탭 이름 규칙(SettingsTabNames, 스펙 2026-10-16 character-app-ui §2-4) — 지금 이름·옛 이름 별칭·숫자·-settingstab의 b/m 지시·옛 탭이 된 카드.
+// 탭 목록은 2026-10 탭 재구성 전(14탭)과 뒤(11탭 — 지금 TabsEnum)의 이름을 그대로 적어 두 목록의 동작을 함께 고정한다.
+// EN: Settings tab-name resolver — current names, old-name aliases (only once the old tab is gone), numbers, b/m scroll hints and
+//     the card an old tab became.
 // ──────────────────────────────────────────────────────────────────────────────
 using NUnit.Framework;
 
@@ -10,24 +11,24 @@ namespace OpenMascotAI.Settings.Tests
 {
     public class SettingsTabNamesTests
     {
-        // 지금 TabsEnum(값 = 메뉴 자리) — GUI/UISettingEnums.cs
-        static readonly string[] Now =
+        // 2026-10 탭 재구성 전 TabsEnum(14탭, 값 = 메뉴 자리) — 옛 목록을 넘기면 옛 이름이 그대로 그 탭을 연다
+        static readonly string[] Before =
             { "Live2D", "Graphic", "Jarvis", "Voice", "Sound", "Server", "Etc", "Lock", "Password", "Update", "Reset", "Debug", "Guide", "About" };
-        // 탭을 합친 뒤(스펙 §2-1 — Sound·Password·Reset이 빠지고 값을 다시 매긴다)
+        // 지금 TabsEnum(C2부터 — GUI/UISettingEnums.cs, 스펙 §2-1: Sound·Password·Reset이 빠지고 값을 다시 매겼다)
         static readonly string[] Merged =
             { "Live2D", "Graphic", "Jarvis", "Voice", "Server", "Etc", "Lock", "Update", "Guide", "About", "Debug" };
 
         [TestCase("Jarvis", 2)]
         [TestCase("jarvis", 2)]
         [TestCase("  Etc ", 6)]
-        [TestCase("Sound", 4)]       // 지금은 사운드 탭이 따로 있다 — 별칭을 쓰지 않는다
+        [TestCase("Sound", 4)]       // 옛 목록에는 사운드 탭이 따로 있다 — 별칭을 쓰지 않는다
         [TestCase("Password", 8)]
         [TestCase("Reset", 10)]
         [TestCase("13", 13)]
         [TestCase("0", 0)]
-        public void Now_NamesAndNumbersOpenTheirOwnTab(string entry, int expected)
+        public void Before_NamesAndNumbersOpenTheirOwnTab(string entry, int expected)
         {
-            Assert.That(SettingsTabNames.TryResolve(entry, Now, out var index), Is.True, entry);
+            Assert.That(SettingsTabNames.TryResolve(entry, Before, out var index), Is.True, entry);
             Assert.That(index, Is.EqualTo(expected), entry);
         }
 
@@ -51,7 +52,7 @@ namespace OpenMascotAI.Settings.Tests
         [TestCase("Live2D, Graphic")]
         public void Unknown_IsRejected(string entry)
         {
-            Assert.That(SettingsTabNames.TryResolve(entry, Now, out var index), Is.False, entry ?? "(null)");
+            Assert.That(SettingsTabNames.TryResolve(entry, Before, out var index), Is.False, entry ?? "(null)");
             Assert.That(index, Is.EqualTo(-1));
         }
 
@@ -70,7 +71,7 @@ namespace OpenMascotAI.Settings.Tests
         [TestCase(" Soundb ", 4, SettingsTabScroll.Bottom)]
         public void WalkEntry_ReadsTabAndScrollHint(string raw, int expected, SettingsTabScroll scroll)
         {
-            Assert.That(SettingsTabNames.TryParseWalkEntry(raw, Now, out var index, out var got), Is.True, raw);
+            Assert.That(SettingsTabNames.TryParseWalkEntry(raw, Before, out var index, out var got), Is.True, raw);
             Assert.That(index, Is.EqualTo(expected), raw);
             Assert.That(got, Is.EqualTo(scroll), raw);
         }
@@ -81,8 +82,42 @@ namespace OpenMascotAI.Settings.Tests
         [TestCase("")]
         public void WalkEntry_RejectsUnknown(string raw)
         {
-            Assert.That(SettingsTabNames.TryParseWalkEntry(raw, Now, out _, out var scroll), Is.False, raw);
+            Assert.That(SettingsTabNames.TryParseWalkEntry(raw, Before, out _, out var scroll), Is.False, raw);
             Assert.That(scroll, Is.EqualTo(SettingsTabScroll.None));
+        }
+
+        // ── 지금 목록(11탭)에서의 -settingstab — 옛 촬영 스크립트의 이름 항목도 별칭으로 열린다 ──
+        [TestCase("Etcb", 5, SettingsTabScroll.Bottom)]
+        [TestCase("Soundb", 3, SettingsTabScroll.Bottom)]
+        [TestCase("Resetb", 5, SettingsTabScroll.Bottom)]
+        [TestCase("Debug", 10, SettingsTabScroll.None)]
+        public void Merged_WalkEntry_ReadsTabAndScrollHint(string raw, int expected, SettingsTabScroll scroll)
+        {
+            Assert.That(SettingsTabNames.TryParseWalkEntry(raw, Merged, out var index, out var got), Is.True, raw);
+            Assert.That(index, Is.EqualTo(expected), raw);
+            Assert.That(got, Is.EqualTo(scroll), raw);
+        }
+
+        // ── 옛 탭이 된 카드(스펙 §2-4 — 비밀번호 → 잠금 탭 '비밀번호 바꾸기', 초기화 → 일반 탭 맨 아래 '설정 초기화') ──
+        [TestCase("Reset", "ResetCard")]
+        [TestCase(" RESET ", "ResetCard")]
+        [TestCase("password", "PasswordCard")]
+        [TestCase("Sound", null)]        // 소리·마이크 탭 맨 위가 스피커 카드 — 따로 스크롤하지 않는다
+        [TestCase("Etc", null)]          // 지금 이름 — 별칭이 아니다
+        [TestCase("5", null)]
+        [TestCase("Nope", null)]
+        public void Merged_AliasesRevealTheCardTheOldTabBecame(string entry, string card)
+        {
+            Assert.That(SettingsTabNames.RevealCardOf(entry, Merged), Is.EqualTo(card), entry);
+        }
+
+        [Test]
+        public void Before_OldTabsStillExist_SoNothingIsRevealed()
+        {
+            Assert.That(SettingsTabNames.RevealCardOf("Reset", Before), Is.Null);
+            Assert.That(SettingsTabNames.RevealCardOf("Password", Before), Is.Null);
+            Assert.That(SettingsTabNames.RevealCardOf("Reset", null), Is.Null);
+            Assert.That(SettingsTabNames.RevealCardOf(null, Merged), Is.Null);
         }
     }
 }

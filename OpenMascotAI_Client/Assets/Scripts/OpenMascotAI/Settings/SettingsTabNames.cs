@@ -2,10 +2,13 @@
 // Settings/SettingsTabNames.cs
 // 설정 창 탭을 이름으로 찾는 순수 규칙(스펙 2026-10-16 character-app-ui §2-4) — 자비스 'mascot open_tab'과 무인 촬영 인자 -settingstab이 함께 쓴다.
 // 탭 이름은 GUI/UISettingEnums.TabsEnum의 이름(값 = 메뉴 자리)이고, 부르는 쪽(Assembly-CSharp)이 Enum.GetNames로 넘긴다 — 이 어셈블리는 GUI를 모른다.
-// 옛 이름 별칭(Sound→Voice, Password→Lock, Reset→Etc)은 그 이름이 지금 탭 목록에 없을 때만 쓴다 — 탭을 합치는 단계(C2)가 TabsEnum에서
-// Sound·Password·Reset을 빼면 그때부터 별칭이 동작하고, 그 전에는 같은 이름의 탭이 그대로 열린다. 숫자는 지금 값(메뉴 자리)이다.
+// 옛 이름 별칭(Sound→Voice, Password→Lock, Reset→Etc)은 그 이름이 지금 탭 목록에 없을 때만 쓴다 — 2026-10 탭 재구성(C2)이 TabsEnum에서
+// Sound·Password·Reset을 빼서 지금은 별칭이 동작한다(옛 14탭 목록을 넘기면 같은 이름의 탭이 그대로 열린다). 숫자는 지금 값(메뉴 자리)이다.
+// 옛 탭이 합친 탭의 한 카드가 된 경우(비밀번호 → 잠금 탭 '비밀번호 바꾸기', 초기화 → 일반 탭 맨 아래 '설정 초기화')는 RevealCardOf가 그 카드를 알려
+// 준다 — 부르는 쪽이 탭을 연 뒤 그 카드가 보이게 스크롤한다(SettingController.OpenAtTabRevealing).
 // EN: Pure resolver for settings tab names shared by Jarvis open_tab and the -settingstab debug flag. Old-name aliases apply only
-//     when the name is not a current tab (they become active once the tab merge removes Sound/Password/Reset from TabsEnum).
+//     when the name is not a current tab (active since the tab merge removed Sound/Password/Reset); RevealCardOf names the card an
+//     old tab became inside the merged tab.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -25,6 +28,13 @@ namespace OpenMascotAI.Settings
             ["Sound"] = "Voice",
             ["Password"] = "Lock",
             ["Reset"] = "Etc",
+        };
+
+        /// <summary>옛 탭 이름 → 합친 탭 안에서 그 탭이 된 카드(스펙 §2-2·§2-4). Sound는 소리·마이크 탭 맨 위(스피커 카드)라 따로 스크롤하지 않는다.</summary>
+        public static readonly IReadOnlyDictionary<string, string> AliasRevealCards = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Password"] = SettingsLayoutSpec.PasswordCardId,
+            ["Reset"] = SettingsLayoutSpec.ResetCardId,
         };
 
         /// <summary>
@@ -58,6 +68,18 @@ namespace OpenMascotAI.Settings
             if (want == SettingsTabScroll.None || !TryResolve(v.Substring(0, v.Length - 1), tabNames, out index)) return false;
             scroll = want;
             return true;
+        }
+
+        /// <summary>
+        /// 항목이 옛 이름 별칭으로 탭을 찾았을 때, 그 탭에서 보이게 스크롤할 카드 이름(AliasRevealCards). 지금 탭 이름·숫자로 찾았거나(별칭을 쓰지 않음),
+        /// 옮긴 카드가 없는 별칭(Sound)이거나, 못 찾으면 null. -settingstab의 끝 b·m 지시는 보지 않는다.
+        /// </summary>
+        public static string RevealCardOf(string entry, IReadOnlyList<string> tabNames)
+        {
+            var v = (entry ?? "").Trim();
+            if (v.Length == 0 || tabNames == null || IndexOfName(tabNames, v) >= 0) return null;
+            if (!Aliases.TryGetValue(v, out var target) || IndexOfName(tabNames, target) < 0) return null;
+            return AliasRevealCards.TryGetValue(v, out var card) ? card : null;
         }
 
         /// <summary>대소문자를 무시하고 같은 이름의 자리. 없으면 -1.</summary>
