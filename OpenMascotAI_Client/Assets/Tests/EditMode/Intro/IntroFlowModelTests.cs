@@ -191,6 +191,8 @@ namespace OpenMascotAI.Intro.Tests
             var p = new HealthProbe(ServerHealthStatus.Refused, null, 0, null);
             Assert.AreEqual("", p.Url);
             Assert.AreEqual("", p.Error);
+            Assert.AreEqual("", default(HealthProbe).Url, "0값도 빈 글(C3 검토 후속 M6)");
+            Assert.AreEqual("", default(HealthProbe).Error);
         }
 
         [Test] public void Health_기본값은_Failed()
@@ -233,6 +235,8 @@ namespace OpenMascotAI.Intro.Tests
         [TestCase("http://bad host:3545/health", false)]
         [TestCase("http://:3545/health", false)]
         [TestCase("http://192.0.2.10:abc/health", false)]
+        [TestCase("http://0.0.0.0:3545/health", false)]   // 연결할 수 없는 '아무 주소' — 주소 형식 원인으로(C3 검토 후속 M8)
+        [TestCase("http://[::]:3545/health", false)]
         [TestCase("", false)]
         [TestCase(null, false)]
         public void IsWellFormedHealthUrl_요청을_만들_수_있는_주소만(string url, bool ok)
@@ -240,6 +244,16 @@ namespace OpenMascotAI.Intro.Tests
 
         [Test] public void HealthUrl_공백이_든_주소는_형식_오류()
             => Assert.IsFalse(IntroFlowModel.IsWellFormedHealthUrl(IntroFlowModel.HealthUrl("bad host", "3545")));
+
+        [Test] public void 먼저_받은_헬스결과는_요청시간_안에서만_그대로_쓴다()
+        {
+            // 업데이트 질문 화면에서 기다린 사이 서버가 켜졌을 수 있다 — 3초보다 오래된 결과는 다시 묻는다(C3 검토 후속 M1)
+            Assert.AreEqual(3f, IntroFlowModel.HealthProbeFreshSec);
+            Assert.IsTrue(IntroFlowModel.IsProbeFresh(10, 10));
+            Assert.IsTrue(IntroFlowModel.IsProbeFresh(10, 13));
+            Assert.IsFalse(IntroFlowModel.IsProbeFresh(10, 13.5));
+            Assert.IsTrue(IntroFlowModel.IsProbeFresh(10, 9), "시계가 거꾸로 가면(드묾) 새것으로 본다");
+        }
 
         [Test] public void WarmingUpSkipLabel_실패화면과_같은_서버없이시작()
             // K3 후속: 서버 준비 대기 화면에도 [서버 없이 시작]을 둔다 — 실패 화면과 같은 버튼 이름.

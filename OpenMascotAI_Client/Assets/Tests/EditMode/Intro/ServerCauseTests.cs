@@ -36,7 +36,7 @@ namespace OpenMascotAI.Intro.Tests
         }
 
         [TestCase(PanelFinding.NotFound, ServerCause.LocalOff)]
-        [TestCase(PanelFinding.NotSearched, ServerCause.LocalOff)]
+        [TestCase(PanelFinding.NotSearched, ServerCause.LocalUnchecked)]   // 찾지 않았으면 꺼짐이라 단정하지 않는다(C3 검토 후속 M2)
         [TestCase(PanelFinding.Stopped, ServerCause.LocalStopped)]
         [TestCase(PanelFinding.Unknown, ServerCause.LocalPanelUnknown)]
         [TestCase(PanelFinding.Starting, ServerCause.Starting)]
@@ -63,6 +63,7 @@ namespace OpenMascotAI.Intro.Tests
         [TestCase(ServerCause.AccessRejected, CauseAction.EnterAccessCode, CauseAction.EnterAccessCode)]
         [TestCase(ServerCause.AccessThrottled, CauseAction.EnterAccessCode, CauseAction.EnterAccessCode)]
         [TestCase(ServerCause.OtherProgram, CauseAction.ChangeAddress, CauseAction.ChangeAddress)]
+        [TestCase(ServerCause.LocalUnchecked, CauseAction.OpenPanel, CauseAction.None)]
         [TestCase(ServerCause.None, CauseAction.None, CauseAction.None)]
         public void Action_OpenPanelOnlyOnThisComputer(ServerCause cause, CauseAction local, CauseAction remote)
         {
@@ -75,7 +76,8 @@ namespace OpenMascotAI.Intro.Tests
         {
             foreach (ServerCause c in Enum.GetValues(typeof(ServerCause)))
             {
-                var want = c == ServerCause.LocalOff ? CauseLink.InstallServer : c == ServerCause.RemoteUnreachable ? CauseLink.Firewall : CauseLink.None;
+                var want = c == ServerCause.LocalOff || c == ServerCause.LocalUnchecked ? CauseLink.InstallServer
+                         : c == ServerCause.RemoteUnreachable ? CauseLink.Firewall : CauseLink.None;
                 Assert.That(ServerCauseModel.LinkOf(c), Is.EqualTo(want), c.ToString());
             }
             Assert.That(ServerCauseModel.LinkPage(CauseLink.InstallServer), Is.EqualTo("getting-started/install-server"));
@@ -132,12 +134,15 @@ namespace OpenMascotAI.Intro.Tests
             Assert.That(ServerCauseModel.Body(ServerCause.LocalOff), Does.Contain("홈에서 [시작]을 눌러 주세요"));
             Assert.That(ServerCauseModel.Body(ServerCause.LocalStopped), Is.EqualTo("관리 패널은 켜져 있어요. 관리 패널 홈에서 [시작]을 눌러 주세요."));
             Assert.That(ServerCauseModel.Body(ServerCause.LocalPanelUnknown), Is.EqualTo("관리 패널은 켜져 있어요. 관리 패널 홈에서 서버 상태를 확인해 주세요."));
-            Assert.That(ServerCauseModel.Body(ServerCause.LocalFailed), Does.Contain("'문제' 카드"));
-            Assert.That(ServerCauseModel.Body(ServerCause.LocalReadyUnreachable), Does.Contain("(기본 3545)"));
+            Assert.That(ServerCauseModel.Body(ServerCause.LocalFailed), Is.EqualTo("관리 패널 홈의 '문제가 생겼습니다' 카드에서 원인과 해결 방법을 확인해 주세요."),
+                "관리 패널 홈의 카드 머리글 그대로(C3 검토 후속 M8)");
+            Assert.That(ServerCauseModel.Body(ServerCause.LocalReadyUnreachable), Does.Contain("서버 주소와 포트 번호").And.Contain("'기기 연결'").And.Contain("(기본 포트 3545)"));
             Assert.That(ServerCauseModel.Body(ServerCause.RemoteRefused), Does.Contain("'기기 연결'에서 '다른 기기에서 접속 허용'을 켰는지").And.Contain("(기본 3545)"));
             Assert.That(ServerCauseModel.Body(ServerCause.RemoteUnreachable), Does.Contain("Windows 방화벽"));
             Assert.That(ServerCauseModel.Body(ServerCause.AccessRejected), Does.Contain("접속 코드").And.Contain("'기기 연결'"));
-            Assert.That(ServerCauseModel.Body(ServerCause.AddressNotFound), Is.EqualTo(ServerCauseModel.Body(ServerCause.AddressInvalid)));
+            Assert.That(ServerCauseModel.Body(ServerCause.AddressNotFound), Is.EqualTo("서버 PC 관리 패널의 '기기 연결'에 나오는 주소를 넣어 주세요."));
+            Assert.That(ServerCauseModel.Body(ServerCause.AddressInvalid), Does.Contain("서버 주소 칸을 비워 두고").And.Contain("'기기 연결'"),
+                "형식 오류·'아무 주소'(0.0.0.0)는 할 일을 쉽게(C3 검토 후속 M8)");
         }
 
         [Test]
@@ -147,6 +152,43 @@ namespace OpenMascotAI.Intro.Tests
             Assert.That(ServerCauseModel.DisconnectedLine(ServerCause.LocalOff, ""), Is.EqualTo("연결 끊김 — 서버가 꺼져 있어요"));
             Assert.That(ServerCauseModel.DisconnectedLine(ServerCause.RemoteUnreachable, "192.0.2.10"), Is.EqualTo("연결 끊김 — 서버 PC(192.0.2.10)에 닿지 못했어요"));
             Assert.That(ServerCauseModel.ShortLine(ServerCause.None, ""), Is.Empty);
+            Assert.That(ServerCauseModel.DisconnectedLine(ServerCause.LocalUnchecked, ""), Is.EqualTo("연결 끊김 — 관리 패널에서 서버가 켜져 있는지 확인해 주세요"));
+        }
+
+        // ── C3 검토 후속(캐릭터 앱 C4a Task 0) ──
+        [Test]
+        public void LocalServer_NotLookedUp_IsNeutral_AndSaysTheNextStep()
+        {
+            // 메인 화면은 서버 연결 탭이 보일 때만 관리 패널을 찾는다 — 찾지 않았으면 "서버가 꺼져 있어요"라고 단정하지 않는다(M2)
+            Assert.That(ServerCauseModel.Decide(true, ServerHealthStatus.Refused, PanelFinding.NotSearched), Is.EqualTo(ServerCause.LocalUnchecked));
+            Assert.That(ServerCauseModel.Title(ServerCause.LocalUnchecked, ""), Is.EqualTo("서버에 연결하지 못했어요"));
+            Assert.That(ServerCauseModel.ShortLine(ServerCause.LocalUnchecked, ""), Is.EqualTo("관리 패널에서 서버가 켜져 있는지 확인해 주세요"));
+            Assert.That(ServerCauseModel.ShortLine(ServerCause.LocalUnchecked, ""), Does.Not.Contain("꺼져 있어요"));
+        }
+
+        [Test]
+        public void ReadyButUnreachable_IsTheOnlyCauseToRecheck()
+        {
+            // 관리 패널을 찾는 사이 서버가 막 준비됐을 수 있다 — L5 나만 /health를 한 번 더 본다(M1)
+            foreach (ServerCause c in Enum.GetValues(typeof(ServerCause)))
+                Assert.That(ServerCauseModel.ShouldRecheckHealth(c), Is.EqualTo(c == ServerCause.LocalReadyUnreachable), c.ToString());
+        }
+
+        [Test]
+        public void NotReadyTooLong_NamesTheServerPc_WhenRemote()
+        {
+            Assert.That(ServerCauseModel.Body(ServerCause.NotReadyTooLong), Is.EqualTo("관리 패널에서 진행 상황을 확인해 주세요."));
+            Assert.That(ServerCauseModel.Body(ServerCause.NotReadyTooLong, false, " 192.0.2.10 "), Is.EqualTo("서버 PC(192.0.2.10)의 관리 패널에서 진행 상황을 확인해 주세요."));
+            Assert.That(ServerCauseModel.Body(ServerCause.LocalOff, false, "192.0.2.10"), Is.EqualTo(ServerCauseModel.Body(ServerCause.LocalOff)), "다른 원인은 주소와 상관없다");
+        }
+
+        [Test]
+        public void Detail_IsSafe_OnAnEmptyProbe()
+        {
+            // 확인 전의 0값 결과(M6) — 주소·원문은 빈 글이고 '▸ 자세히'는 결과 한 줄
+            Assert.That(default(HealthProbe).Url, Is.Empty);
+            Assert.That(default(HealthProbe).Error, Is.Empty);
+            Assert.That(ServerCauseModel.Detail(default(HealthProbe), PanelFinding.NotSearched, null), Is.EqualTo("결과: Failed"));
         }
 
         [Test]
@@ -202,6 +244,7 @@ namespace OpenMascotAI.Intro.Tests
             Assert.That(PanelScreens.AllowRemote, Is.EqualTo("다른 기기에서 접속 허용"));
             Assert.That(PanelScreens.Downloads, Is.EqualTo("다운로드"));
             Assert.That(PanelScreens.Updates, Is.EqualTo("업데이트"));
+            Assert.That(PanelScreens.ProblemCard, Is.EqualTo("문제가 생겼습니다"), "관리 패널 홈 '문제' 카드의 머리글 그대로(C3 검토 후속 M8)");
             Assert.That(PanelScreens.ChatModel + PanelScreens.PerformanceMemory + PanelScreens.VoiceListening + PanelScreens.Data + PanelScreens.SpeakerModel,
                 Is.EqualTo("대화 모델성능·메모리목소리·듣기데이터내 목소리 인식 모델"));
         }

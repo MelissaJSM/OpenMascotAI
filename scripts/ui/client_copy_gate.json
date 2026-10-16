@@ -1,6 +1,11 @@
 {
  "_doc": "캐릭터 앱 문구 정적 게이트(scripts/ui/check_client_copy.py, 스펙 2026-10-16 character-app-ui §10-1 다)의 기준치와 예외. baseline = 아직 고치지 않은 위반(단계마다 --prune으로 줄인다, 늘리지 않는다), exceptions = 남겨 두는 위반과 근거(고급 전용·사용자 데이터 틀). id = 검사|언어|규칙|문맥|한국어 원문.",
- "exceptions": [],
+ "exceptions": [
+  {
+   "id": "haeyo|ko|hamnida|관리 패널 화면|문제가 생겼습니다",
+   "reason": "관리 패널 홈 '문제' 카드의 머리글을 그대로 부르는 화면 이름(관리 패널 글이라 합니다체 — 문구 게이트 ④가 관리 패널 번역 표와 대조한다, C3 검토 후속 M8)"
+  }
+ ],
  "baseline": [
   "banned|en|acronym||VAD 모델 내려받는 중",
   "banned|en|acronym||VAD 모델이 없습니다",

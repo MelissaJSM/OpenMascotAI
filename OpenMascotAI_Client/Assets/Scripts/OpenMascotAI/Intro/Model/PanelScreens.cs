@@ -37,5 +37,10 @@ namespace OpenMascotAI.Intro
         public static string Updates => Loc.T("업데이트", ctx: "관리 패널 화면");
         /// <summary>다운로드 탭의 '내 목소리 인식 모델' 줄.</summary>
         public static string SpeakerModel => Loc.T("내 목소리 인식 모델", ctx: "관리 패널 화면");
+        /// <summary>
+        /// 홈의 '문제' 카드 머리글(관리 패널 Ui/web/js/tabs/monitoring/problem_card.js — 관리 패널 글 그대로라 합니다체다; 캐릭터 앱 문구는 따옴표로 부른다,
+        /// C3 검토 후속 M8). 문구 게이트의 해요체 검사는 이 이름을 근거와 함께 예외로 둔다(scripts/ui/client_copy_gate.json).
+        /// </summary>
+        public static string ProblemCard => Loc.T("문제가 생겼습니다", ctx: "관리 패널 화면");
     }
 }

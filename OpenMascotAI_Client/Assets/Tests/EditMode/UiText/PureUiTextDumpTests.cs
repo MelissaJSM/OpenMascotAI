@@ -96,6 +96,7 @@ namespace OpenMascotAI.UiText.Tests
                 if (cause == ServerCause.None) continue;
                 Add("intro", ServerCauseModel.Title(cause, "192.0.2.10", 27));
                 Add("intro", ServerCauseModel.Body(cause));
+                Add("intro", ServerCauseModel.Body(cause, false, "192.0.2.10"));   // 다른 PC일 때의 본문(준비 대기 넘김이 서버 PC를 말한다 — C3 검토 후속 M8)
                 Add("intro", ServerCauseModel.ActionLabel(ServerCauseModel.ActionOf(cause, true)));
                 Add("intro", ServerCauseModel.ActionLabel(ServerCauseModel.ActionOf(cause, false)));
                 Add("intro", ServerCauseModel.LinkLabel(ServerCauseModel.LinkOf(cause)));

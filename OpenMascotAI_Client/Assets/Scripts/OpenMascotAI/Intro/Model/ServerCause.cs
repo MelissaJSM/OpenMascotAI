@@ -5,6 +5,8 @@
 // 원인 하나를 고르고, 시작 화면(제목·본문·원인별 버튼·설명서 링크·맨 아래 안내)과 서버 연결 탭 상태 줄·상태등 풍선(짧은 한 줄)이 같은 말을 쓴다.
 // 준비 대기 180초 넘김(L5 가)은 판정이 아니라 기다리는 흐름(Intro/IntroFlowController)이 정한다(NotReadyTooLong). 관리 패널 화면 이름은 PanelScreens.
 // 문구: 해요체, 무슨 일인지 + 할 일, 대괄호는 화면의 버튼 이름에만, 원문(주소·오류 글·패널 찾은 결과)은 '▸ 자세히'(Detail)에만.
+// C3 검토 후속(캐릭터 앱 C4a Task 0): 관리 패널을 찾지 않은 이 컴퓨터는 '꺼짐'이라 단정하지 않는다(LocalUnchecked — 메인 화면, M2), L5 나는 /health를 한 번 더
+// 보고 정한다(ShouldRecheckHealth, M1), 0값 결과의 '▸ 자세히'(M6), 주소·포트·주소 형식·다른 PC의 준비 대기·'문제' 카드 이름 문구(M8).
 // 부르는 곳: Intro/IntroFlowController·IntroView(시작 화면), Server/ServerClient(상태 줄·상태등 줄), GUI/SettingsUi/ServerStatusExtras(서버 연결 탭). EditMode ServerCauseTests.
 // EN: Decides why the app could not reach the server (local/remote x /health result x control-panel finding) and holds the shared
 //     copy for the start screen, the Server connection tab status line and the status light (spec section 8).
@@ -47,6 +49,11 @@ namespace OpenMascotAI.Intro
         AccessThrottled,
         /// <summary>O1 — 그 밖의 응답(그 주소의 다른 프로그램).</summary>
         OtherProgram,
+        /// <summary>
+        /// 이 컴퓨터 · 응답 없음 · 관리 패널을 찾지 않았다(메인 화면 — 서버 연결 탭이 보일 때만 찾는다; 시작 화면은 늘 찾는다). 꺼짐이라고 단정하지 않고 할 일을 말한다
+        /// (C3 검토 후속 M2).
+        /// </summary>
+        LocalUnchecked,
     }
 
     /// <summary>원인별 버튼(스펙 §8-2 맨 오른쪽 칸) — 하나만.</summary>
@@ -79,7 +86,8 @@ namespace OpenMascotAI.Intro
         /// <summary>
         /// 원인 판정(스펙 §8-1·§8-2). health = /health 한 번의 결과, isLocal = 서버 주소가 이 컴퓨터, panel = 이 컴퓨터일 때 관리 패널 찾기 결과(찾지 않았으면 NotSearched).
         /// 200 → 없음, 503 준비 중 → 켜는 중, 401·429 → 접속 코드, 그 밖의 응답 → 다른 프로그램, 주소 형식·이름 → 주소, 그 밖(응답 없음)은 이 컴퓨터면 관리 패널 결과로
-        /// (없음 → 꺼짐, 멈춤 → 시작 안 됨, 켜는 중 → 켜는 중, 켜지 못함 → 켜지 못함, 준비됨 → 포트, 모름 → 홈에서 확인, 찾지 않음 → 꺼짐), 다른 PC면 거절·닿지 않음.
+        /// (없음 → 꺼짐, 멈춤 → 시작 안 됨, 켜는 중 → 켜는 중, 켜지 못함 → 켜지 못함, 준비됨 → 주소·포트, 모름 → 홈에서 확인, 찾지 않음 → 아직 모름 — 단정하지 않는다),
+        /// 다른 PC면 거절·닿지 않음.
         /// </summary>
         public static ServerCause Decide(bool isLocal, ServerHealthStatus health, PanelFinding panel)
         {
@@ -101,9 +109,16 @@ namespace OpenMascotAI.Intro
                 case PanelFinding.Starting: return ServerCause.Starting;
                 case PanelFinding.Failed: return ServerCause.LocalFailed;
                 case PanelFinding.Ready: return ServerCause.LocalReadyUnreachable;
-                default: return ServerCause.LocalOff;   // 패널 없음·찾지 않음(가장 흔한 원인)
+                case PanelFinding.NotFound: return ServerCause.LocalOff;   // 관리 패널도 없다(가장 흔한 원인)
+                default: return ServerCause.LocalUnchecked;                // 찾지 않았다 — 꺼짐이라 단정하지 않는다(C3 검토 후속 M2)
             }
         }
+
+        /// <summary>
+        /// 원인을 정하기 전에 /health를 한 번 더 볼까 — 관리 패널은 '준비됨'인데 닿지 못함(L5 나)일 때만. 관리 패널을 찾는 사이(포트마다 몇 초) 서버가 막 준비됐을 수
+        /// 있다(C3 검토 후속 M1 — 낡은 결과로 틀린 원인을 보였다).
+        /// </summary>
+        public static bool ShouldRecheckHealth(ServerCause cause) => cause == ServerCause.LocalReadyUnreachable;
 
         /// <summary>기다리는 화면인가(L3 — [다시 시도] 없이 [서버 없이 시작]만, 실패로 세지 않는다).</summary>
         public static bool IsWaiting(ServerCause cause) => cause == ServerCause.Starting;
@@ -126,6 +141,7 @@ namespace OpenMascotAI.Intro
                 case ServerCause.Starting:
                 case ServerCause.LocalFailed:
                 case ServerCause.NotReadyTooLong:
+                case ServerCause.LocalUnchecked:
                     return isLocal ? CauseAction.OpenPanel : CauseAction.None;
                 case ServerCause.AccessRejected:
                 case ServerCause.AccessThrottled:
@@ -135,9 +151,9 @@ namespace OpenMascotAI.Intro
             }
         }
 
-        /// <summary>원인별 설명서 링크 — 꺼짐(L1)은 켜는 방법, 닿지 않음(R2)은 방화벽.</summary>
+        /// <summary>원인별 설명서 링크 — 꺼짐(L1)·아직 모름은 켜는 방법, 닿지 않음(R2)은 방화벽.</summary>
         public static CauseLink LinkOf(ServerCause cause)
-            => cause == ServerCause.LocalOff ? CauseLink.InstallServer
+            => cause == ServerCause.LocalOff || cause == ServerCause.LocalUnchecked ? CauseLink.InstallServer
              : cause == ServerCause.RemoteUnreachable ? CauseLink.Firewall
              : CauseLink.None;
 
@@ -164,13 +180,18 @@ namespace OpenMascotAI.Intro
                 case ServerCause.AccessRejected: return Loc.T("서버가 접속을 거절했어요");
                 case ServerCause.AccessThrottled: return Loc.T("잠시 접속이 막혔어요");
                 case ServerCause.OtherProgram: return Loc.T("이 주소에서 다른 프로그램이 대답했어요");
+                case ServerCause.LocalUnchecked: return Loc.T("서버에 연결하지 못했어요");
                 default: return "";
             }
         }
 
-        /// <summary>본문(시작 화면 둘째 줄부터 — 할 일 한두 문장). 원인 없음은 "".</summary>
-        public static string Body(ServerCause cause)
+        /// <summary>
+        /// 본문(시작 화면 둘째 줄부터 — 할 일 한두 문장). isLocal·address = 서버 주소가 이 컴퓨터인가와 화면에 보일 주소 — 다른 PC의 준비 대기 넘김(L5 가)은 그 PC를
+        /// 말한다(C3 검토 후속 M8). 원인 없음은 "".
+        /// </summary>
+        public static string Body(ServerCause cause, bool isLocal = true, string address = "")
         {
+            string a = (address ?? "").Trim();
             switch (cause)
             {
                 case ServerCause.LocalOff:
@@ -182,33 +203,40 @@ namespace OpenMascotAI.Intro
                     return Loc.F("관리 패널은 켜져 있어요. 관리 패널 {0}에서 서버 상태를 확인해 주세요.", PanelScreens.Home);
                 case ServerCause.Starting:
                     return Loc.T("대화 모델을 불러오고 있어요. 모델 크기에 따라 30초에서 몇 분 걸려요.");
-                case ServerCause.LocalFailed:
-                    return Loc.F("관리 패널 {0}의 '문제' 카드에서 원인과 해결 방법을 확인해 주세요.", PanelScreens.Home);
+                case ServerCause.LocalFailed:   // 카드 이름은 관리 패널 홈의 그 카드 머리글 그대로(PanelScreens.ProblemCard — 게이트 ④가 대조, C3 검토 후속 M8)
+                    return Loc.F("관리 패널 {0}의 '{1}' 카드에서 원인과 해결 방법을 확인해 주세요.", PanelScreens.Home, PanelScreens.ProblemCard);
                 case ServerCause.NotReadyTooLong:
-                    return Loc.T("관리 패널에서 진행 상황을 확인해 주세요.");
-                case ServerCause.LocalReadyUnreachable:
-                    return Loc.F("캐릭터 앱의 포트 번호가 서버와 같은지 확인해 주세요(기본 {0}).", IntroFlowModel.DefaultServerPort);
+                    return isLocal ? Loc.T("관리 패널에서 진행 상황을 확인해 주세요.") : Loc.F("서버 PC({0})의 관리 패널에서 진행 상황을 확인해 주세요.", a);
+                case ServerCause.LocalReadyUnreachable:   // '기기 연결'에서 다른 기기 접속을 켜면 서버가 이 컴퓨터의 네트워크 주소로 열릴 수 있다 — 주소와 포트를 함께(M8)
+                    return Loc.F("서버 주소와 포트 번호가 관리 패널 '{0}'에 나오는 것과 같은지 확인해 주세요(기본 포트 {1}).", PanelScreens.Devices, IntroFlowModel.DefaultServerPort);
                 case ServerCause.RemoteRefused:
                     return Loc.F("서버 PC 관리 패널에서 [{0}]을 눌렀는지, '{1}'에서 '{2}'을 켰는지, 포트 번호가 맞는지(기본 {3}) 확인해 주세요.",
                         PanelScreens.Start, PanelScreens.Devices, PanelScreens.AllowRemote, IntroFlowModel.DefaultServerPort);
                 case ServerCause.RemoteUnreachable:
                     return Loc.T("주소가 맞는지, 두 컴퓨터가 같은 공유기(네트워크)에 있는지, 서버 PC의 Windows 방화벽이 막고 있지 않은지 확인해 주세요.");
                 case ServerCause.AddressNotFound:
-                case ServerCause.AddressInvalid:
                     return Loc.F("서버 PC 관리 패널의 '{0}'에 나오는 주소를 넣어 주세요.", PanelScreens.Devices);
+                case ServerCause.AddressInvalid:   // 형식 오류와 연결할 수 없는 '아무 주소'(0.0.0.0·:: — IntroFlowModel.IsUnspecifiedHost, M8)
+                    return Loc.F("이 컴퓨터의 서버면 서버 주소 칸을 비워 두고, 다른 PC의 서버면 그 PC 관리 패널의 '{0}'에 나오는 주소를 넣어 주세요.", PanelScreens.Devices);
                 case ServerCause.AccessRejected:
                     return Loc.F("접속 코드가 맞지 않아요. 서버 PC 관리 패널의 '{0}'에서 코드를 확인해 넣어 주세요.", PanelScreens.Devices);
                 case ServerCause.AccessThrottled:
                     return Loc.T("접속 코드가 여러 번 틀렸어요. 1분쯤 뒤에 다시 시도해 주세요.");
                 case ServerCause.OtherProgram:
                     return Loc.T("서버 주소와 포트 번호를 확인해 주세요.");
+                case ServerCause.LocalUnchecked:
+                    return Loc.F("서버(관리 패널)가 켜져 있는지 확인해 주세요. 관리 패널 {0}에서 서버 상태를 볼 수 있어요.", PanelScreens.Home);
                 default:
                     return "";
             }
         }
 
-        /// <summary>서버 연결 탭 상태 줄·상태등 풍선에 붙이는 짧은 원인 한 줄(스펙 §8-6) — 제목에서 초를 뺀 것. 원인 없음은 "".</summary>
-        public static string ShortLine(ServerCause cause, string address) => Title(cause, address);
+        /// <summary>
+        /// 서버 연결 탭 상태 줄·상태등 풍선에 붙이는 짧은 원인 한 줄(스펙 §8-6) — 제목에서 초를 뺀 것. 관리 패널을 찾지 않은 이 컴퓨터(LocalUnchecked)는 원인을
+        /// 단정하지 않고 할 일을 말한다(C3 검토 후속 M2 — 찾지 않았는데 "서버가 꺼져 있어요"라고 했다). 원인 없음은 "".
+        /// </summary>
+        public static string ShortLine(ServerCause cause, string address)
+            => cause == ServerCause.LocalUnchecked ? Loc.T("관리 패널에서 서버가 켜져 있는지 확인해 주세요") : Title(cause, address);
 
         /// <summary>서버 연결 탭 상태 줄 — "연결 끊김 — {원인}"(원인이 없으면 "연결 끊김").</summary>
         public static string DisconnectedLine(ServerCause cause, string address)
@@ -279,6 +307,7 @@ namespace OpenMascotAI.Intro
 
         /// <summary>
         /// '▸ 자세히'에 펼칠 원문 — 시도한 주소, 결과(응답 코드 또는 갈래 이름), 원문 오류 글, 관리 패널을 찾은 결과(찾았으면 주소와 판정). 화면 글 검사 밖(UiTextRole.Detail).
+        /// 0값 결과(아직 확인 전)도 받는다 — HealthProbe의 주소·원문은 0값에서도 빈 글이다(C3 검토 후속 M6).
         /// </summary>
         public static string Detail(HealthProbe probe, PanelFinding panel, string panelUrl)
         {

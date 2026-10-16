@@ -58,25 +58,30 @@ namespace OpenMascotAI.Intro
         BadAddress,
     }
 
-    /// <summary>/health 한 번의 결과와 '▸ 자세히'에 보일 원문 — 시도한 주소·응답 코드·전송 오류 글(스펙 §8-2). 0값은 실패.</summary>
+    /// <summary>
+    /// /health 한 번의 결과와 '▸ 자세히'에 보일 원문 — 시도한 주소·응답 코드·전송 오류 글(스펙 §8-2). 0값은 실패이고, 0값에서도 주소·원문은 빈 글이다(C3 검토 후속 M6 —
+    /// 확인 전의 0값을 읽으면 null이었다).
+    /// </summary>
     public readonly struct HealthProbe
     {
         /// <summary>결과 갈래.</summary>
         public readonly ServerHealthStatus Status;
-        /// <summary>시도한 주소(/health URL — 접속 코드는 머리글이라 들어 있지 않다). 없으면 "".</summary>
-        public readonly string Url;
         /// <summary>응답 코드(응답이 없으면 0).</summary>
         public readonly long Code;
+        readonly string _url, _error;
+
+        /// <summary>시도한 주소(/health URL — 접속 코드는 머리글이라 들어 있지 않다). 없으면 "".</summary>
+        public string Url => _url ?? "";
         /// <summary>전송 오류·응답 줄의 원문(UnityWebRequest.error 등). 없으면 "".</summary>
-        public readonly string Error;
+        public string Error => _error ?? "";
 
         /// <summary>필드를 그대로 채운다(null 글은 "").</summary>
         public HealthProbe(ServerHealthStatus status, string url, long code, string error)
         {
             Status = status;
-            Url = url ?? "";
             Code = code;
-            Error = error ?? "";
+            _url = url ?? "";
+            _error = error ?? "";
         }
     }
 
@@ -161,6 +166,14 @@ namespace OpenMascotAI.Intro
         public const float HealthWarmupMaxSec = 180f;
         /// <summary>서버 실패 화면에서 자동으로 [서버 없이 시작]하기까지(초) — 메인 씬이 어차피 다시 접속한다. 원인별 버튼·'▸ 자세히'를 누르면 멈춘다(스펙 §8-3).</summary>
         public const float AutoContinueSec = 30f;
+        /// <summary>
+        /// 먼저 띄워 둔 /health 결과를 그대로 쓸 수 있는 나이(초) — 요청 시간 제한(IntroFlowController.HealthTimeoutSec)과 같다. 업데이트 질문 화면에서 기다린 사이 서버가
+        /// 켜졌을 수 있어 그보다 오래된 결과는 버리고 다시 묻는다(C3 검토 후속 M1).
+        /// </summary>
+        public const float HealthProbeFreshSec = 3f;
+
+        /// <summary>takenAt(초)에 받은 /health 결과를 now(초)에 그대로 써도 되는가 — HealthProbeFreshSec 안이면(시계가 거꾸로 가도 쓴다).</summary>
+        public static bool IsProbeFresh(double takenAt, double now) => now - takenAt <= HealthProbeFreshSec;
 
         /// <summary>서버가 준비 중일 때 주는 503 본문의 표지 — {"status":"warming_up"}(서버 /health). JSON 키 기준으로 본다(콜론 앞뒤 공백 허용).</summary>
         static readonly System.Text.RegularExpressions.Regex WarmingUpBody =
@@ -250,10 +263,21 @@ namespace OpenMascotAI.Intro
         /// <summary>
         /// /health 주소로 요청을 만들 수 있는가(스펙 §8-1 — 주소 형식 오류는 '주소 문제'). 공백·금지 문자가 든 주소("bad host")·빈 호스트·숫자가 아닌 포트는
         /// false — 그때는 요청을 보내지 않고 원인 '주소 형식'으로 간다(UnityWebRequest가 예외를 던지는지·오류 글이 무엇인지에 기대지 않는다, 캐릭터 앱 C3).
-        /// 이름을 찾을 수 있는지는 요청이 가린다(주소 못 찾음).
+        /// 이름을 찾을 수 있는지는 요청이 가린다(주소 못 찾음). 연결할 수 없는 '아무 주소'(0.0.0.0·:: — 서버가 듣는 자리로는 쓰지만 연결 대상은 아니다)도 false
+        /// (C3 검토 후속 M8 — Windows는 연결을 거절해 '서버가 꺼져 있어요'로 잘못 보였다).
         /// </summary>
         public static bool IsWellFormedHealthUrl(string url)
-            => System.Uri.TryCreate(url, System.UriKind.Absolute, out var u) && u.Scheme == System.Uri.UriSchemeHttp && u.Host.Length > 0;
+            => System.Uri.TryCreate(url, System.UriKind.Absolute, out var u) && u.Scheme == System.Uri.UriSchemeHttp && u.Host.Length > 0
+               && !IsUnspecifiedHost(u.Host);
+
+        /// <summary>'아무 주소'(0.0.0.0·::, 대괄호 IPv6 표기 포함)인가.</summary>
+        public static bool IsUnspecifiedHost(string host)
+        {
+            var h = (host ?? "").Trim();
+            if (h.Length >= 2 && h[0] == '[' && h[h.Length - 1] == ']') h = h.Substring(1, h.Length - 2);
+            return System.Net.IPAddress.TryParse(h, out var a)
+                   && (a.Equals(System.Net.IPAddress.Any) || a.Equals(System.Net.IPAddress.IPv6Any));
+        }
 
         /// <summary>구 MicrophoneRecord.IsExistedVadFind와 동일 규칙의 VAD 모델 전체 경로(루트/Vad/파일). 앱 폴더·사용자 폴더 두 후보 모두 이 규칙(VadModelLocation).</summary>
         public static string VadModelPath(string streamingAssetsPath, string fileName) =>
