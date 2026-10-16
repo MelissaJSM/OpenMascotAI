@@ -91,11 +91,6 @@
       "ctx": ""
     },
     {
-      "ko": "'{0}' 캐릭터를 삭제할까요? 폴더가 통째로 지워집니다.",
-      "en": "Delete the '{0}' character? Its entire folder will be removed.",
-      "ctx": ""
-    },
-    {
       "ko": "'{0}' 캐릭터를 지울까요? 캐릭터 폴더가 통째로 지워지고 되돌릴 수 없어요.",
       "en": "Delete the character '{0}'? Its whole folder will be deleted, and this can't be undone.",
       "ctx": ""
@@ -581,8 +576,8 @@
       "ctx": ""
     },
     {
-      "ko": "{0}\n이미지는 적용됐고 다음 저장 때 함께 기록됩니다.",
-      "en": "{0}\nThe image was applied and will be recorded on the next save.",
+      "ko": "{0}\n이미지는 바뀌었고 다음에 저장할 때 함께 기록돼요.",
+      "en": "{0}\nThe image was changed and will be recorded the next time it saves.",
       "ctx": ""
     },
     {
@@ -631,17 +626,17 @@
       "ctx": ""
     },
     {
-      "ko": "{0} 이미지를 기본으로 되돌렸습니다.",
+      "ko": "{0} 이미지를 기본으로 되돌렸어요.",
       "en": "Reset the {0} image to the default.",
       "ctx": ""
     },
     {
-      "ko": "{0} 이미지를 바꿨습니다.",
+      "ko": "{0} 이미지를 바꿨어요.",
       "en": "Changed the {0} image.",
       "ctx": ""
     },
     {
-      "ko": "{0} 이미지를 바꿨습니다. ({1})",
+      "ko": "{0} 이미지를 바꿨어요. ({1})",
       "en": "Changed the {0} image. ({1})",
       "ctx": ""
     },
@@ -743,11 +738,6 @@
     {
       "ko": "가져오기 시작 실패: {0}",
       "en": "Couldn't start import: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "가져오기 실패",
-      "en": "Import failed",
       "ctx": ""
     },
     {
@@ -936,11 +926,6 @@
       "ctx": ""
     },
     {
-      "ko": "교체 실패",
-      "en": "Switch failed",
-      "ctx": ""
-    },
-    {
       "ko": "귀(마이크)랑 눈치(VAD)가 작동을 안 해요! 재점검이 필요해요, 멜리사님!",
       "en": "My ears (mic) and my timing sense (VAD) aren't working! They need a check-up, Melissa!",
       "ctx": ""
@@ -1046,11 +1031,6 @@
       "ctx": ""
     },
     {
-      "ko": "기본 캐릭터 복원",
-      "en": "Restore default character",
-      "ctx": ""
-    },
-    {
       "ko": "기본 캐릭터 폴더 삭제 실패: {0}",
       "en": "Couldn't delete the default character folder: {0}",
       "ctx": ""
@@ -1063,11 +1043,6 @@
     {
       "ko": "기본 캐릭터로 바꾸지 못해 캐릭터를 지우지 않았어요.",
       "en": "Couldn't switch to the default character, so nothing was deleted.",
-      "ctx": ""
-    },
-    {
-      "ko": "기본 캐릭터를 동봉 원본으로 되돌릴까요? 매핑 변경이 사라집니다.",
-      "en": "Restore the default character to the bundled original? Your mapping changes will be lost.",
       "ctx": ""
     },
     {
@@ -2181,16 +2156,6 @@
       "ctx": ""
     },
     {
-      "ko": "복원",
-      "en": "Restore",
-      "ctx": ""
-    },
-    {
-      "ko": "복원 실패",
-      "en": "Restore failed",
-      "ctx": ""
-    },
-    {
       "ko": "본 그룹(쉼표): Head, Body, LeftArm, RightArm, LeftLeg, RightLeg",
       "en": "Bone groups (comma-separated): Head, Body, LeftArm, RightArm, LeftLeg, RightLeg",
       "ctx": ""
@@ -2328,11 +2293,6 @@
     {
       "ko": "삭제",
       "en": "Delete",
-      "ctx": ""
-    },
-    {
-      "ko": "삭제 실패",
-      "en": "Delete failed",
       "ctx": ""
     },
     {
@@ -3596,12 +3556,12 @@
       "ctx": ""
     },
     {
-      "ko": "이미지를 읽을 수 없습니다.",
+      "ko": "이미지를 읽지 못했어요.",
       "en": "Couldn't read the image.",
       "ctx": ""
     },
     {
-      "ko": "이미지를 적용하지 못했습니다.",
+      "ko": "이미지를 적용하지 못했어요.",
       "en": "Couldn't apply the image.",
       "ctx": ""
     },
@@ -3793,11 +3753,6 @@
     {
       "ko": "재등록 필요 — 서버 화자 모델이 바뀌었습니다",
       "en": "Re-enrollment required - the server's speaker model changed",
-      "ctx": ""
-    },
-    {
-      "ko": "재로드 실패",
-      "en": "Reload failed",
       "ctx": ""
     },
     {
@@ -4296,11 +4251,6 @@
       "ctx": ""
     },
     {
-      "ko": "캐릭터 교체 실패",
-      "en": "Character switch failed",
-      "ctx": ""
-    },
-    {
       "ko": "캐릭터 그림 품질",
       "en": "Character image quality",
       "ctx": ""
@@ -4308,16 +4258,6 @@
     {
       "ko": "캐릭터 말투(LoRA)",
       "en": "Character style (LoRA)",
-      "ctx": ""
-    },
-    {
-      "ko": "캐릭터 모델 (*.model3.json;*.vrm)|*.model3.json;*.vrm|Live2D (*.model3.json)|*.model3.json|VRM (*.vrm)|*.vrm",
-      "en": "Character models (*.model3.json;*.vrm)|*.model3.json;*.vrm|Live2D (*.model3.json)|*.model3.json|VRM (*.vrm)|*.vrm",
-      "ctx": ""
-    },
-    {
-      "ko": "캐릭터 모델 선택",
-      "en": "Choose character model",
       "ctx": ""
     },
     {
@@ -4443,11 +4383,6 @@
     {
       "ko": "캐릭터를 띄울 모니터",
       "en": "Show the character on",
-      "ctx": ""
-    },
-    {
-      "ko": "캐릭터를 불러오지 못했습니다. 설정 > 캐릭터 탭에서 '기본 캐릭터 복원'을 눌러 주세요.",
-      "en": "Couldn't load the character. Press 'Restore default character' in the Settings > Character tab.",
       "ctx": ""
     },
     {

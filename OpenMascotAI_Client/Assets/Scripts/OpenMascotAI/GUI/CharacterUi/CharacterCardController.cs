@@ -25,22 +25,23 @@ using OpenMascotAI.Windows.Shell;
 namespace OpenMascotAI.GUI.CharacterUi
 {
     /// <summary>
-    /// 설정창 캐릭터 탭 "캐릭터" 카드 배선(스펙 §6.2). 선택·가져오기·삭제/기본 복원·폴더 열기·텍스처 품질·매핑 창 열기.
-    /// 즉시 반영·즉시 저장 — 설정창 Draft/Apply/Cancel 대상이 아니다(스펙 예외).
+    /// 설정창 캐릭터 탭 "캐릭터" 카드 배선(스펙 §6.2). 선택·가져오기·삭제/처음 상태로 되돌리기·폴더 열기·그림 품질·표정·모션 창 열기.
+    /// 즉시 반영·즉시 저장 — 설정창 Draft/Apply/Cancel 대상이 아니다(스펙 예외). 문구는 Characters/Ui/CharacterUiModel(캐릭터 앱 C4a — 해요체, 실패는 제목·본문 + 이유 원문 '▸ 자세히').
     /// </summary>
     public sealed class CharacterCardController : MonoBehaviour
     {
         CharacterHost _host; CharacterScaleController _scale; Transform _card; GameObject _mappingPanel;
         RectTransform _settingsWindow;   // 첫 열기 배치 기준(설정창) — 없으면 배치를 생략한다
         TMP_Dropdown _select, _quality; Button _import, _delete, _openFolder, _mapping, _confirmOk, _confirmCancel;
-        GameObject _confirmRow; TMP_Text _confirmText, _status, _deleteLabel;
+        GameObject _confirmRow, _statusRow; TMP_Text _confirmText, _status, _deleteLabel;   // 상태 줄은 글이 있을 때만 보인다(C4a — 빈 줄 자리)
+        Color _deleteLabelColor;   // [삭제] 자리 버튼 글의 씬 색 — [처음 상태로 되돌리기]일 때 되돌린다([삭제]는 위험색, C4a)
         // 3D(VRM) 전용 뷰 슬라이더 — 즉시 반영 + 디바운스 저장(배율 컨트롤러와 같은 취지). 2D 캐릭터면 3D 보기 카드째 접는다.
         Scrollbar _light, _pitch, _yaw; Transform _lightRow, _pitchRow, _yawRow, _viewCard;
         bool _viewSaveDirty; float _viewSaveDue; const float ViewSaveDebounce = 0.5f;
         /// <summary>설정창 수명 동안의 3D 뷰 원복용 스냅숏 — 규칙과 검증은 CharacterViewSnapshot에 있다.</summary>
         readonly OpenMascotAI.Settings.CharacterViewSnapshot _viewSnapshot = new OpenMascotAI.Settings.CharacterViewSnapshot();
         CharacterUiModel.Options _options = new CharacterUiModel.Options();   // 선택 드롭다운의 라벨↔id 대응(Refresh마다 재생성)
-        string _lastError = "";                   // 상태줄에 보여 줄 마지막 실패 메시지(성공 시 비움)
+        string _lastError = "";                   // 상태줄에 보여 줄 마지막 실패 본문(쉬운 말 — 이유 원문은 알림의 '▸ 자세히', 성공 시 비움)
         bool _suppress;                           // Refresh가 SetValueWithoutNotify로 값을 넣는 동안 onValueChanged 핸들러를 무시
         System.Action<LoadedCharacter> _onChanged;   // CharacterChanged 구독 해제용 델리게이트 보관
 
@@ -57,8 +58,10 @@ namespace OpenMascotAI.GUI.CharacterUi
             _confirmRow = card.Find("CharacterConfirm")?.gameObject;
             _confirmText = card.Find("CharacterConfirm/ConfirmText")?.GetComponent<TMP_Text>();
             _confirmOk = Btn("CharacterConfirm/ConfirmOk"); _confirmCancel = Btn("CharacterConfirm/ConfirmCancel");
-            _status = card.Find("CharacterStatus")?.GetComponentInChildren<TMP_Text>(true);
+            _statusRow = card.Find("CharacterStatus")?.gameObject;
+            _status = _statusRow != null ? _statusRow.GetComponentInChildren<TMP_Text>(true) : null;
             _deleteLabel = _delete != null ? _delete.GetComponentInChildren<TMP_Text>(true) : null;
+            if (_deleteLabel != null) _deleteLabelColor = _deleteLabel.color;
             // 3D 행은 캐릭터 카드 바로 아래 '3D 캐릭터 보기' 카드에 있다(같은 Content의 형제 — 캐릭터 앱 C4a)
             _viewCard = card.parent != null ? card.parent.Find(OpenMascotAI.Settings.SettingsLayoutSpec.CharacterViewCardId) : null;
             _lightRow = _viewCard != null ? _viewCard.Find("LightIntensity") : null; _light = _lightRow?.GetComponentInChildren<Scrollbar>(true);
@@ -127,7 +130,12 @@ namespace OpenMascotAI.GUI.CharacterUi
             _quality.SetValueWithoutNotify(CharacterUiModel.TextureQualityToIndex(q)); _quality.RefreshShownValue();
             _suppress = false;
             bool isDefault = _host.Current != null && _host.Current.Entry != null && _host.Current.Entry.IsDefault;
-            if (_deleteLabel != null) _deleteLabel.text = isDefault ? Loc.T("기본 캐릭터 복원") : Loc.T("삭제");
+            if (_deleteLabel != null)
+            {
+                _deleteLabel.text = CharacterUiModel.DeleteButtonLabel(isDefault);
+                // 지우기는 되돌릴 수 없는 일이라 빨강(공통 §6-2), 처음 상태로 되돌리기는 씬의 평소 색(스펙 §3-1 — '삭제(빨강)')
+                _deleteLabel.color = isDefault ? _deleteLabelColor : OpenMascotAI.Layout.UiTheme.Danger;
+            }
             if (_confirmRow != null) _confirmRow.SetActive(false);
             // 3D 전용 행 표시/값 동기화 — 2D면 접는다(스펙 2026-08-17 §4.7·§5).
             bool is3d = _host.Current != null && _host.Current.Kind == CharacterKind.Vrm;
@@ -152,7 +160,25 @@ namespace OpenMascotAI.GUI.CharacterUi
         void SetBusy(bool busy)
         {
             foreach (var s in new Selectable[] { _select, _quality, _import, _delete, _openFolder, _mapping, _light, _pitch, _yaw }) if (s != null) s.interactable = !busy;
-            if (_status != null) _status.text = CharacterUiModel.StatusText(busy, _lastError);
+            ShowStatus(CharacterUiModel.StatusText(busy, _lastError));
+        }
+
+        /// <summary>
+        /// 상태 줄 글을 바꾸고, 글이 있을 때만 줄을 보인다(캐릭터 앱 C4a — 기본 보기에서 캐릭터 카드 아래 빈 줄 자리를 없앤다, C2 계획이 미룬 것). 기본 줄이라
+        /// 단계 표지가 없어 SetContext가 바로 SetActive한다(투명 창 알파 0 프레임 금지). 보임이 바뀔 때만 부른다 — 가져오기 진행률은 파일마다 글을 바꾼다.
+        /// </summary>
+        void ShowStatus(string text)
+        {
+            if (_status != null) _status.text = text ?? "";
+            bool show = !string.IsNullOrEmpty(text);
+            if (_statusRow != null && SettingsUi.SettingLevelTag.IsContextVisible(_statusRow) != show) SettingsUi.SettingLevelTag.SetContext(_statusRow, show);
+        }
+
+        /// <summary>실패 알림(CharacterAlert — 제목 = 하려던 일, 본문 = 무슨 일인지 + 할 일, 이유 원문 = '▸ 자세히')을 띄우고 상태 줄에 본문을 남긴다.</summary>
+        void ShowFailure(CharacterUiModel.CardFailure failure, string reason)
+        {
+            _lastError = CharacterUiModel.FailureBody(failure, reason);
+            CharacterAlert.Show(CharacterUiModel.FailureTitle(failure), _lastError, CharacterUiModel.FailureDetail(failure, reason));
         }
 
         /// <summary>선택 드롭다운 변경 — 현재와 다른 캐릭터를 골랐을 때만 교체를 시작한다.</summary>
@@ -171,7 +197,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_scale != null) _scale.FlushSave();     // 이전 캐릭터의 위치/배율 확정(디바운스 중이던 값) — Unity null 검사
             _host.SwitchTo(id, (ok, err) =>
             {
-                if (!ok) { _lastError = err; CharacterAlert.Show(Loc.T("캐릭터 교체 실패"), err); }
+                if (!ok) ShowFailure(CharacterUiModel.CardFailure.Switch, err);
                 Refresh();
             });
         }
@@ -186,7 +212,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             m.TextureQuality = q;
             if (!m.Save(_host.Current.Entry.Dir)) { CharacterAlert.Show(Loc.T("저장 실패"), CharacterUiModel.ManifestSaveFailedMessage(m.displayName)); return; }
             _lastError = ""; SetBusy(true);
-            _host.ReloadCurrent((ok, err) => { if (!ok) { _lastError = err; CharacterAlert.Show(Loc.T("재로드 실패"), err); } Refresh(); });
+            _host.ReloadCurrent((ok, err) => { if (!ok) ShowFailure(CharacterUiModel.CardFailure.Reload, err); Refresh(); });
         }
 
         // ── 3D 뷰 슬라이더: 즉시 반영 + 디바운스 저장 ──
@@ -283,7 +309,7 @@ namespace OpenMascotAI.GUI.CharacterUi
         /// <summary>3D 뷰 값 저장을 ViewSaveDebounce 뒤로 예약한다(Update가 실제 저장, 연속 조작은 마지막 한 번만 기록).</summary>
         void StageViewSave() { _viewSaveDirty = true; _viewSaveDue = Time.unscaledTime + ViewSaveDebounce; }
 
-        /// <summary>[가져오기] — 파일 대화상자(앱 창을 소유자로)로 model3.json/.vrm을 고르면 워커 스레드 복사 뒤 그 캐릭터로 교체한다.</summary>
+        /// <summary>[캐릭터 가져오기] — 파일 대화상자(앱 창을 소유자로)로 model3.json/.vrm을 고르면 워커 스레드 복사 뒤 그 캐릭터로 교체한다.</summary>
         void OnImport()
         {
             // 앱 창은 HWND_TOPMOST — 소유자 없는 대화상자는 설정창 뒤에 깔려 앱이 멈춘 것처럼 보인다.
@@ -292,30 +318,28 @@ namespace OpenMascotAI.GUI.CharacterUi
             var owner = app != null ? app.HWnd : System.IntPtr.Zero;
             if (app != null) app.EnableInteractionForDialog();          // 최상위/클릭스루 해제(플레이어 빌드에서만 동작)
             string[] picked;
-            try { picked = WindowsFileBrowser.ShowDialog(Loc.T("캐릭터 모델 선택"), Loc.T("캐릭터 모델 (*.model3.json;*.vrm)|*.model3.json;*.vrm|Live2D (*.model3.json)|*.model3.json|VRM (*.vrm)|*.vrm"), "json", null, owner); }
+            try { picked = WindowsFileBrowser.ShowDialog(CharacterUiModel.ImportDialogTitle, CharacterUiModel.ImportDialogFilter, "json", null, owner); }
             finally { if (app != null && owner != System.IntPtr.Zero) app.SetWindows(); }   // 최상위·클릭스루 상태 복원
             if (picked == null || picked.Length == 0) return;
             // 복사는 워커 스레드에서 돈다 — 그동안 카드를 잠그고 진행률을 상태줄에 보여 준다.
             _lastError = ""; SetBusy(true);
             _host.ImportAsync(picked[0],
-                (d, t) => { if (_status != null) _status.text = t > 0 ? Loc.F("복사 중… {0}/{1}", d, t) : Loc.T("복사 중…"); },
+                (d, t) => ShowStatus(t > 0 ? Loc.F("복사 중… {0}/{1}", d, t) : Loc.T("복사 중…")),
                 r =>
                 {
-                    if (!r.Success) { _lastError = r.Error; CharacterAlert.Show(Loc.T("가져오기 실패"), r.Error); Refresh(); return; }
+                    if (!r.Success) { ShowFailure(CharacterUiModel.CardFailure.Import, r.Error); Refresh(); return; }
                     Switch(r.Entry.Id);   // 가져온 캐릭터로 곧바로 교체(Switch가 다시 잠그고 끝나면 Refresh)
                 });
         }
 
-        /// <summary>[삭제]/[기본 캐릭터 복원] — 바로 실행하지 않고 확인 행을 켠다(문구·확인 버튼 라벨은 기본 캐릭터 여부로 갈린다).</summary>
+        /// <summary>[삭제]/[처음 상태로 되돌리기] — 바로 실행하지 않고 확인 행을 켠다(문구·확인 버튼 라벨은 기본 캐릭터 여부로 갈린다 — CharacterUiModel).</summary>
         void OnDeleteOrRestore()
         {
             if (_host.Current == null || _confirmRow == null) return;
             bool isDefault = _host.Current.Entry.IsDefault;
-            if (_confirmText != null) _confirmText.text = isDefault
-                ? Loc.T("기본 캐릭터를 동봉 원본으로 되돌릴까요? 매핑 변경이 사라집니다.")
-                : Loc.F("'{0}' 캐릭터를 삭제할까요? 폴더가 통째로 지워집니다.", _host.Current.Entry.DisplayName);
+            if (_confirmText != null) _confirmText.text = CharacterUiModel.ConfirmText(isDefault, _host.Current.Entry.DisplayName);
             var okLabel = _confirmOk != null ? _confirmOk.GetComponentInChildren<TMP_Text>(true) : null;
-            if (okLabel != null) okLabel.text = isDefault ? Loc.T("복원") : Loc.T("삭제");
+            if (okLabel != null) okLabel.text = CharacterUiModel.ConfirmOkLabel(isDefault);
             _confirmRow.SetActive(true);
         }
 
@@ -327,7 +351,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             var cur = _host.Current.Entry;
             if (cur.IsDefault)
             {
-                if (!_host.Library.RestoreDefault(out var err)) { CharacterAlert.Show(Loc.T("복원 실패"), err); return; }
+                if (!_host.Library.RestoreDefault(out var err)) { ShowFailure(CharacterUiModel.CardFailure.Restore, err); Refresh(); return; }
                 Switch(CharacterPaths.DefaultId);
                 return;
             }
@@ -337,8 +361,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_scale != null) _scale.FlushSave();
             _host.SwitchTo(CharacterPaths.DefaultId, (ok, err) =>
             {
-                if (!ok) { _lastError = err; CharacterAlert.Show(Loc.T("교체 실패"), err); Refresh(); return; }
-                if (!_host.Library.Delete(id, out var derr)) CharacterAlert.Show(Loc.T("삭제 실패"), derr);
+                if (!ok) { ShowFailure(CharacterUiModel.CardFailure.DeleteSwitch, err); Refresh(); return; }
+                if (!_host.Library.Delete(id, out var derr)) ShowFailure(CharacterUiModel.CardFailure.Delete, derr);
                 else if (OpenMascotAI.Settings.SettingsService.Current != null)
                 {
                     OpenMascotAI.Settings.SettingsService.Current.RemoveCharacterState(id);
@@ -351,7 +375,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             });
         }
 
-        /// <summary>[폴더 열기] — 현재 캐릭터 폴더를 탐색기로 연다.</summary>
+        /// <summary>[캐릭터 폴더 열기](고급) — 현재 캐릭터 폴더를 탐색기로 연다.</summary>
         void OnOpenFolder()
         {
             if (_host.Current == null) return;
@@ -369,7 +393,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             }
         }
 
-        /// <summary>[매핑] — 캐릭터 매핑 창을 켠다. 저장된 위치가 없는 첫 열기면 설정창 오른쪽 옆에 붙이고 화면 안으로 클램프한다.</summary>
+        /// <summary>[표정·모션 설정] — 표정·모션 설정 창을 켠다. 저장된 위치가 없는 첫 열기면 설정창 오른쪽 옆에 붙이고 화면 안으로 클램프한다.</summary>
         void OnOpenMapping()
         {
             if (_mappingPanel == null || _host.Current == null) return;

@@ -149,8 +149,8 @@ namespace OpenMascotAI.GUI.Log
             var entry = ChatRowBuilder.CreateEntry(chatContainer, log.id);
 
             string userName = OpenMascotAI.Localization.Loc.T("사용자");   // 유저 프로필 서버 이관(2026-08-27) — 사용자 행은 이름 미표시라 표시 영향 없음
-            string assistantName = S.Current.voice.callName == null || S.Current.voice.callName.Trim() == ""
-                ? "루시아 발렌타인" : S.Current.voice.callName;   // loc-ignore — 기본 캐릭터 이름(VoiceSettings.callName 기본값과 같음)
+            // 기본 캐릭터 이름(비었거나 기본값 그대로)이면 번역해 보인다 — 영어 화면 "Lucia Valentine"(스펙 2026-10-16 §5-5, 캐릭터 앱 C4a). 다른 이름은 그대로(사용자 데이터)
+            string assistantName = OpenMascotAI.Layout.ChatSpeakerName.Assistant(S.Current.voice.callName);
 
             // 사용자 행 — 이름/프로필 없음(카톡 관례: 본인 메시지는 버블+시간만). 먼저 말 건 턴(알림 감지·화면 관찰)은 서버 마커 원문
             // (System:BackgroundEvent) 대신 캡션 한 줄로(C12 — 마커 상수는 서버 계약이라 그대로, 표시만 바꾼다).

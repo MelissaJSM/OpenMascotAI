@@ -151,9 +151,12 @@ namespace OpenMascotAI.GUI.Bootstrap
             SettingsUi.HiddenValuesNotice.InstallAll(ctx.SettingRt);
             // 서버 연결 탭 상태 카드(스펙 §3-5·§8-4·§8-6) — 관리 패널 줄([관리 패널 열기] 또는 그 PC 안내)·꺼져 있음 줄·'▸ 자세히', 끊겨 있으면 5초마다 관리 패널 찾기
             SettingsUi.ServerStatusExtras.Install(ctx.SettingRt, gm.ServerClient);
+            // 캐릭터 탭 맨 위 안내 줄(스펙 §3-1, 캐릭터 앱 C4a) — "이름·성격·목소리는 서버에서 정해요." + [관리 패널 열기](이 컴퓨터) 또는 그 PC의 관리 패널 안내(다른 PC)
+            SettingsUi.CharacterServerHint.Install(ctx.SettingRt, gm.ServerClient);
             InstallDebugSettingsTab(gm, ctx);   // -settingstab N — 설명서 스크린샷 무인 촬영용(인자 없으면 무동작)
             InstallDebugLogWindow(gm, ctx);   // -logwindow — 로그 창 스크린샷 무인 촬영용(인자 없으면 무동작)
             InstallDebugMappingWindow(gm, ctx);   // -mappingwindow — 매핑(표정·모션) 창 무인 촬영·글 쏟기용(인자 없으면 무동작)
+            InstallDebugCharacterAlert(gm);   // -characteralert — 캐릭터 실패 알림('▸ 자세히' 포함) 무인 촬영·글 쏟기용(인자 없으면 무동작, 캐릭터 앱 C4a)
             // 시작 화면 [서버 주소 바꾸기]·[접속 코드 넣기](스펙 2026-10-16 character-app-ui §8-5) — 넘겨받은 칸이 있으면 잠시 뒤 설정 창 '서버 연결' 탭의 그 칸을 연다
             InstallSettingsHandoff(gm, ctx);
         }

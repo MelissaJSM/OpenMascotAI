@@ -477,9 +477,9 @@ namespace OpenMascotAI.GUI.Bootstrap
             });
         }
 
-        /// <summary>캐릭터 로드 실패 안내 팝업(CharacterAlert)을 띄운다 — 복구 경로(기본 캐릭터 복원)를 알려 준다.</summary>
+        /// <summary>캐릭터 로드 실패 안내 팝업(CharacterAlert)을 띄운다 — 복구 경로([처음 상태로 되돌리기], 문구는 CharacterUiModel — 캐릭터 앱 C4a)를 알려 준다.</summary>
         static void ShowBootLoadFailedAlert()
-            => CharacterUi.CharacterAlert.Show(OpenMascotAI.Localization.Loc.T("캐릭터"), OpenMascotAI.Localization.Loc.T("캐릭터를 불러오지 못했습니다. 설정 > 캐릭터 탭에서 '기본 캐릭터 복원'을 눌러 주세요."));
+            => CharacterUi.CharacterAlert.Show(OpenMascotAI.Localization.Loc.T("캐릭터"), OpenMascotAI.Characters.Ui.CharacterUiModel.BootLoadFailedBody);
 
         /// <summary>비동기(VRM) 부팅 로드가 끝날 때까지 기다렸다가, 폴백까지 실패해 캐릭터가 없을 때만 알린다.</summary>
         static System.Collections.IEnumerator AlertIfBootLoadFails(OpenMascotAI.Characters.CharacterHost host)

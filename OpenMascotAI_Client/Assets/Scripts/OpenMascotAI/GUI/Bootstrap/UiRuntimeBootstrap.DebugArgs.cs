@@ -7,7 +7,8 @@
 // "[DebugArgs] -settingstab <항목> shown rect=x0,y0,x1,y1"(설정 창의 화면 픽셀 사각형, 왼쪽 위 원점)을 남긴다.
 // 설명서 스크린샷을 커서·키보드 없이 찍는 용도(스펙 2026-10-07 settings-tab-reorder §4) — 인자가 없으면 아무것도 하지 않는다.
 // -logwindow [-logwindowdelay <초>] [-logwindowsettle <초>]: 기동 delay초(기본 8) 뒤 로그 창을 열고 settle초(기본 4 — 서버 목록·세션 목록이 그려질 시간) 뒤 "[DebugArgs] -logwindow shown rect=x0,y0,x1,y1"을 남긴다(설명서 log.png 무인 촬영용).
-// -mappingwindow [-mappingwindowdelay <초>] [-mappingwindowsettle <초>]: 같은 꼴로 캐릭터 매핑(표정·모션) 창을 [매핑 편집] 버튼과 같은 길로 열고 사각형을 남긴다.
+// -mappingwindow [-mappingwindowdelay <초>] [-mappingwindowsettle <초>]: 같은 꼴로 표정·모션 설정 창을 [표정·모션 설정] 버튼과 같은 길로 열고 사각형을 남긴다.
+// -characteralert [-characteralertdelay <초>](캐릭터 앱 C4a): 캐릭터 실패 알림을 예시 글(캐릭터 가져오기 실패 — 본문 + '▸ 자세히' 이유)로 띄워 접힌 판·펼친 판의 사각형을 남긴다.
 // -uitextdump <파일>(스펙 2026-10-16 character-app-ui §10-1 나): 위 항목을 보여 줄 때마다 그 창의 보이는 글을 모아 파일에 다시 쓴다(GUI/Localize/UiTextDump —
 // "settings/<페이지>"·"settings/chrome"·"log"·"mapping", 설정 페이지는 단계 표지 없는 줄도). 보기는 -uiview simple|advanced, 언어는 -uilang ko|en(둘 다 그 실행에서만).
 // 같은 계열: -locdebug(LocDebugProbe)·-uianimdebug.
@@ -25,7 +26,7 @@ using UnityEngine.UI;
 
 namespace OpenMascotAI.GUI.Bootstrap
 {
-    /// <summary>UiRuntimeBootstrap의 진단 인자 부분(partial) — -settingstab·-logwindow·-mappingwindow·-uitextdump.</summary>
+    /// <summary>UiRuntimeBootstrap의 진단 인자 부분(partial) — -settingstab·-logwindow·-mappingwindow·-characteralert·-uitextdump.</summary>
     public static partial class UiRuntimeBootstrap
     {
         /// <summary>설정 창 탭 이름(TabsEnum, 값 순서 — GetValues와 자리가 같다) — -settingstab 항목을 이름·옛 이름으로도 읽는다(SettingsTabNames).</summary>
@@ -69,7 +70,7 @@ namespace OpenMascotAI.GUI.Bootstrap
         }
 
         /// <summary>
-        /// 명령행에 -mappingwindow가 있으면 지연 뒤 캐릭터 매핑(표정·모션) 창을 [매핑 편집] 버튼과 같은 길(CharacterCardController.OnOpenMapping — 첫 열기면
+        /// 명령행에 -mappingwindow가 있으면 지연 뒤 표정·모션 설정 창을 [표정·모션 설정] 버튼과 같은 길(CharacterCardController.OnOpenMapping — 첫 열기면
         /// 설정 창 옆)로 열고 창 사각형을 로그로 남긴다(-logwindow와 같은 꼴, 스펙 2026-10-16 character-app-ui §10-1 나). 없으면 아무것도 하지 않는다.
         /// </summary>
         static void InstallDebugMappingWindow(GameManager gm, InstallContext ctx)
@@ -81,11 +82,11 @@ namespace OpenMascotAI.GUI.Bootstrap
             var buttonTr = card != null ? FindByName(card, "MappingButton") : null;
             var button = buttonTr != null ? buttonTr.GetComponent<Button>() : null;
             if (gm == null || button == null || ctx.MappingRt == null)
-            { Debug.LogWarning("[DebugArgs] -mappingwindow — [매핑 편집] 버튼 또는 매핑 창 없음"); return; }
+            { Debug.LogWarning("[DebugArgs] -mappingwindow — [표정·모션 설정] 버튼 또는 그 창 없음"); return; }
             gm.StartCoroutine(ShowMappingWindow(button, ctx.MappingRt, delay, settle));
         }
 
-        /// <summary>delay초 뒤 [매핑 편집]을 누른 것처럼 창을 열고 settle초 뒤 화면 사각형을 로그로 남긴다(-uitextdump면 창 글도 모은다).</summary>
+        /// <summary>delay초 뒤 [표정·모션 설정]을 누른 것처럼 창을 열고 settle초 뒤 화면 사각형을 로그로 남긴다(-uitextdump면 창 글도 모은다).</summary>
         static IEnumerator ShowMappingWindow(Button button, RectTransform mappingRt, float delay, float settle)
         {
             yield return new WaitForSecondsRealtime(delay);
@@ -94,6 +95,39 @@ namespace OpenMascotAI.GUI.Bootstrap
             yield return new WaitForSecondsRealtime(settle);
             Debug.Log($"[DebugArgs] -mappingwindow shown rect={ScreenRectOf(mappingRt)}");
             Localize.UiTextDump.Collect("mapping", mappingRt);   // -uitextdump가 있을 때만
+        }
+
+        /// <summary>
+        /// 명령행에 -characteralert가 있으면 지연(-characteralertdelay, 기본 8초) 뒤 캐릭터 실패 알림을 예시 글로 띄우고 접힌 판과 '▸ 자세히'를 펼친 판의 화면 사각형을
+        /// 로그로 남긴다(캐릭터 앱 C4a — 알림 판이 자세히만큼 느는지 무인 촬영, -uitextdump면 "alert/character"로 접힌 판의 글도 모은다). 없으면 아무것도 하지 않는다.
+        /// </summary>
+        static void InstallDebugCharacterAlert(GameManager gm)
+        {
+            var args = Environment.GetCommandLineArgs();
+            if (Array.IndexOf(args, "-characteralert") < 0) return;
+            if (gm == null) { Debug.LogWarning("[DebugArgs] -characteralert — GameManager 없음"); return; }
+            gm.StartCoroutine(ShowCharacterAlert(ArgFloat(args, "-characteralertdelay", 8f)));
+        }
+
+        /// <summary>delay초 뒤 알림을 띄우고 1초 뒤 사각형·글(접힌 판), '▸ 자세히'를 펼치고 1초 뒤 사각형(펼친 판)을 남긴다.</summary>
+        static IEnumerator ShowCharacterAlert(float delay)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+            var failure = OpenMascotAI.Characters.Ui.CharacterUiModel.CardFailure.Import;
+            var reason = OpenMascotAI.Localization.Loc.F("moc3 파일이 없어요: {0}", "sample.moc3");   // 캐릭터 라이브러리의 이유와 같은 꼴
+            CharacterUi.CharacterAlert.Show(OpenMascotAI.Characters.Ui.CharacterUiModel.FailureTitle(failure),
+                OpenMascotAI.Characters.Ui.CharacterUiModel.FailureBody(failure, reason), OpenMascotAI.Characters.Ui.CharacterUiModel.FailureDetail(failure, reason));
+            yield return new WaitForSecondsRealtime(1f);
+            var panel = CharacterUi.CharacterAlert.Panel();
+            if (panel == null) { Debug.LogWarning("[DebugArgs] -characteralert — 알림 팝업 없음"); yield break; }
+            Debug.Log($"[DebugArgs] -characteralert shown rect={ScreenRectOf(panel)}");
+            Localize.UiTextDump.Collect("alert/character", panel);   // -uitextdump가 있을 때만(펼친 원문은 표지로 빠진다)
+            yield return new WaitForSecondsRealtime(1.5f);   // 바깥 촬영이 로그를 읽고 접힌 판을 찍을 시간 — 바로 펼치면 두 장 모두 펼친 판이 된다(2026-10-17)
+            var fold = CharacterUi.CharacterAlert.DetailFold();
+            if (fold == null) yield break;
+            fold.SetExpanded(true);
+            yield return new WaitForSecondsRealtime(1f);
+            Debug.Log($"[DebugArgs] -characteralert+details shown rect={ScreenRectOf(panel)}");
         }
 
         /// <summary>

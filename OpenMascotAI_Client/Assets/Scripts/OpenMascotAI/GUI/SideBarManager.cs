@@ -140,7 +140,8 @@ namespace OpenMascotAI.GUI
                 {
                     float tNew = Scrollbars[(int)UISettingEnums.ScrollbarEnum.Live2dSizeScrollbar].value;
                     ScaleController.SetFromSlider(tNew);
-                    SetText((int)UISettingEnums.TextsEnum.L2dSizeText, $"{(int)(tNew * 100)}%");
+                    // 크기 칸 값 = 실제 배율(슬라이더 자리가 아니다 — 원본 크기 "100%", 캐릭터 앱 C4a)
+                    SetText((int)UISettingEnums.TextsEnum.L2dSizeText, OpenMascotAI.Layout.ScaleMath.PercentLabel(OpenMascotAI.Layout.ScaleMath.SliderToFactor(tNew)));
                 }
                 else
                 {
@@ -167,7 +168,7 @@ namespace OpenMascotAI.GUI
         {
             float t = OpenMascotAI.Layout.ScaleMath.FactorToSlider(factor);
             Scrollbars[(int)UISettingEnums.ScrollbarEnum.Live2dSizeScrollbar].SetValueWithoutNotify(t);
-            SetText((int)UISettingEnums.TextsEnum.L2dSizeText, $"{(int)(t * 100)}%");
+            SetText((int)UISettingEnums.TextsEnum.L2dSizeText, OpenMascotAI.Layout.ScaleMath.PercentLabel(factor));
         }
 
         #endregion

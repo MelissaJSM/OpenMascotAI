@@ -163,8 +163,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             }));
         }
 
-        /// <summary>RowTemplate을 복제한 줄(이미 있으면 그 줄) — 높이 RowHeight, 라벨은 회색 보조 글·두 줄까지, 템플릿에 남은 영속 호출은 버린다.</summary>
-        static RectTransform CloneRow(Transform card, RectTransform template, string name, int index, out TMP_Text label, out Button button)
+        /// <summary>
+        /// RowTemplate을 복제한 줄(이미 있으면 그 줄) — 높이 RowHeight, 라벨은 회색 보조 글·두 줄까지, 템플릿에 남은 영속 호출은 버린다. 캐릭터 탭 안내 줄·그래픽 탭 '직접 설정'
+        /// 안내 줄(CharacterServerHint·GraphicsCustomNotes — 캐릭터 앱 C4a)도 같은 모양으로 쓴다.
+        /// </summary>
+        internal static RectTransform CloneRow(Transform card, RectTransform template, string name, int index, out TMP_Text label, out Button button)
         {
             var existing = card.Find(name) as RectTransform;
             var row = existing != null ? existing : (RectTransform)Instantiate(template.gameObject, card, false).transform;   // 템플릿이 비활성이라 복제본도 비활성
@@ -177,6 +180,13 @@ namespace OpenMascotAI.GUI.SettingsUi
             label = row.Find(JarvisTabNames.Label)?.GetComponent<TMP_Text>();
             if (label != null)
             {
+                // 템플릿 라벨은 가운데 앵커에 높이 34px 고정이라 두 줄(16pt 약 40px)이 들어가지 못하고 첫 줄 끝에서 말줄임이 됐다(2026-10-17 실빌드 캡처 — 캐릭터 탭
+                // 안내 줄의 다른 PC 두 문장·그래픽 탭 '직접 설정' 안내) — 라벨을 줄 높이(RowHeight)만큼 위아래로 늘린다(가로 자리·버튼 몫은 그대로)
+                var lrt = label.rectTransform;
+                lrt.anchorMin = new Vector2(lrt.anchorMin.x, 0f);
+                lrt.anchorMax = new Vector2(lrt.anchorMax.x, 1f);
+                lrt.sizeDelta = new Vector2(lrt.sizeDelta.x, 0f);
+                lrt.anchoredPosition = new Vector2(lrt.anchoredPosition.x, 0f);
                 label.color = UiTheme.TextSecondary;
                 label.fontSize = UiTheme.FontMedium;
                 label.textWrappingMode = TextWrappingModes.Normal;
@@ -189,8 +199,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             return row;
         }
 
-        /// <summary>버튼 글(번역은 부르는 쪽 — ServerCauseModel).</summary>
-        static void SetButtonLabel(Button button, string text)
+        /// <summary>버튼 글(번역은 부르는 쪽 — ServerCauseModel 등).</summary>
+        internal static void SetButtonLabel(Button button, string text)
         {
             var t = button != null ? button.GetComponentInChildren<TMP_Text>(true) : null;
             if (t == null) return;
