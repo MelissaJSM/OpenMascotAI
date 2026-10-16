@@ -263,6 +263,7 @@
 - 사이드바 맨 아래(언어 전환 바로 위). 바로 저장, 처음에는 꺼짐. 저장 위치 `data/ui_prefs.json`(새 키 하나, `Core/runtime/ui_prefs.py`).
 - 분류의 단일 출처: 서버 설정 키(`Core/manager/config_service.py`의 `SETTING_APPLY` 키 전부) → 기본/고급 표를 웹 모듈 하나에 두고,
   카드·칸은 `data-level="advanced"`로 표시한다. 설정 키가 아닌 카드(로그·DB 브라우저·진단 등)도 같은 표시를 쓴다.
+  표에는 기본·고급 말고 세 번째 단계 `internal`(프로그램이 스스로 기록하는 값 — 예: `GPU_DEVICES`, 화면에 칸이 없다)도 있다(`Ui/web/js/levels.js`).
 - 숨긴 값 알림: 고급 키의 지금 값이 기본값과 다르면 탭 아래 한 줄. 기본값은 서버 설정 기본값(`Core/db/sql_schema.py`)을
   기존 설정 응답에 읽기 전용으로 덧붙여 받는다(없으면 새로 싣는다).
 - 주소창 옵션 `?view=simple|advanced`(그 창에서만, 저장 안 함)와 `?lang=ko|en`(그 창에서만)을 둔다 — 검사·촬영용(§9).
@@ -285,11 +286,12 @@
 - 상태 5가지 — 평소(실제 서버 상태) · 처음 설치 · 문제 발생 · 외부 서비스 · 받는 중 — 는 서버를 실제로 바꾸지 않고 playwright가
   API 응답을 가로채 가짜 상태를 넣는다. 사용자 설정·데이터는 바꾸지 않는다([설정 적용]을 누르지 않고, 설정 파일을 쓰지 않는다).
 - 검사에서 빼는 것: '▸ 자세히' 안, 사용자 데이터 칸(`data-user-text` 표시 — 모델 폴더·파일 이름, 기기 이름, 대화·기억 내용, 캐릭터
-  설명·이름, 그래픽카드 이름). 풍선 도움말은 사람이 검토한다.
+  설명·이름, 그래픽카드 이름). 풍선 도움말은 수집기가 모으지 않는다 — 기본 화면 조각의 풍선은 정적 게이트(`test_basic_view_copy.py`)가
+  본다(관리 패널 마무리, 계획 8).
 - 새로 허용 문구가 꼭 필요하면 근거와 함께 `scripts/ui/terms.json`의 `allow`에 더한다.
 
 ### 9-2. 정적 검사(pytest — `OpenMascotAI_Server/tests/manager/test_web_ui_static.py` 계열)
-- 분류 누락: `SETTING_APPLY` 키 전부가 기본/고급 표에 있다.
+- 분류 누락: `SETTING_APPLY` 키 전부가 기본/고급(또는 `internal`) 표에 있다.
 - 브라우저 기본 창 0건: `Ui/web/js`에 `confirm(`·`prompt(`·`alert(` 호출이 없다.
 - 설명서 링크 매핑에 새 탭이 있다.
 - 기존 게이트: 서버 pytest 전체, 웹 계약 테스트, `scripts/i18n` 번역 게이트, `scripts/ui` 단위 테스트. 무거운 검사는 CPU를 제한해

@@ -1168,8 +1168,6 @@ def test_concept_generation_overwrites_without_asking_and_can_undo_once():
 
 # ── 2026-09-29 점검 반영 W2(관리 패널 2) ─────────────────────────────────────
 # W1 교훈: 코드 조각을 통째로 고정하지 않고 계약이 되는 토큰(id·API 경로·함수 이름·문구)만 본다.
-_LOG_WRAPPER_MODULES = ("tabs/llm.js", "tabs/llm/gpu.js", "tabs/llm/model_select.js", "tabs/llm/api_view.js",
-                        "tabs/library.js")   # 기억 탭(5c)·데이터 탭·업데이트 탭(5d)은 카드 안 결과 줄
 
 
 def test_result_notice_sits_above_apply_and_fails_stay_until_closed():
@@ -1195,10 +1193,21 @@ def test_result_notice_sits_above_apply_and_fails_stay_until_closed():
 
 
 def test_tab_log_wrappers_notify_but_server_log_stream_does_not():
-    """U1: 각 탭의 log() 래퍼가 알림으로 분기한다. 서버 WS 로그 핸들러(logs.js appendLog — 2단계)는 알림을 띄우지 않는다."""
-    for rel in _LOG_WRAPPER_MODULES:
-        body = _fn_body(_read(rel), "function log(")
-        assert "notify(message, css)" in body, f"{rel}: log() 래퍼가 알림으로 분기하지 않는다"
+    """U1: 각 탭의 log()·report() 래퍼가 알림으로 분기한다 — Ui/web/js 전부를 훑는다(예전 손 목록은 devices.js·logs.js의 report와
+    profiles.js의 log를 빠뜨렸다 — 계획 8). 알림 없이 서버 기록에만 남기는 래퍼는 다른 이름이다(monitoring.js logOnly·preview.js logLine).
+    기억·데이터·업데이트 탭은 카드 안 결과 줄이라 래퍼가 없다. 서버 WS 로그 핸들러(logs.js appendLog — 2단계)는 알림을 띄우지 않는다."""
+    found = []
+    for root, _dirs, names in os.walk(WEB):
+        for n in names:
+            if not n.endswith(".js"):
+                continue
+            rel = os.path.relpath(os.path.join(root, n), WEB).replace(os.sep, "/")
+            src = _read(rel)
+            for head in ("function log(", "function report("):
+                if f"\n{head}" in src:
+                    found.append(f"{rel} {head}")
+                    assert "notify(message, css)" in _fn_body(src, f"\n{head}"), f"{rel}: {head} 래퍼가 알림으로 분기하지 않는다"
+    assert len(found) >= 10, found
     logs = _read("tabs/logs.js")
     assert "notify(" not in _fn_body(logs, "export function appendLog("), "서버 로그 줄마다 알림이 뜨면 안 된다"
     assert 'on("log", appendLog)' in logs
@@ -1845,7 +1854,7 @@ def _real_diagnosis_lines():
     lg.addHandler(handler)
     lg.setLevel(logging.DEBUG)
     try:
-        sup = Supervisor(EventBus(), workdir=".")      # 루프 없는 버스 — 상태 발행은 재생 버퍼에만 쌓인다
+        sup = Supervisor(EventBus(), workdir=".")      # 루프 없는 버스 — 로그는 재생 버퍼에 남고 상태 발행은 버려진다(event_bus.REPLAY_TYPES)
         for d in diagnoses:
             sup._report_diagnosis(d)
     finally:
@@ -6779,3 +6788,11 @@ def test_small_accessibility_and_look_fixes():
     assert paint.index("if (stepSigs.get(s.id) === sig) return;") < paint.index('if (go) go.dataset.key = step.key || "";')
     assert 'step.text, step.key || ""]);' in paint
     assert 'if (go) goTab(go.dataset.go, go.dataset.key || "");' in card
+
+
+def test_contract_needles_left_from_phase_2():
+    """관리 패널 2단계 마무리에서 남긴 바늘 둘(계획 8): 사이드바는 업데이트 배너가 나타나거나 커져도 지금 탭 버튼을 보이게 둔다(main.js —
+    ResizeObserver가 탭 목록과 배너를 함께 본다), '기록·진단' 탭의 API 사용량 주기 조회는 하나다(타이머가 늘어 같은 요청이 겹치지 않게)."""
+    main = _read("main.js")
+    assert "observer.observe(list);" in main and "if (banner) observer.observe(banner);" in main
+    assert _read("tabs/logs/usage.js").count("setInterval(") == 1

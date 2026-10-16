@@ -12,6 +12,9 @@ import pytest
 import Core.runtime.failure_diagnosis as fd
 from Core.runtime import process_utils
 from Core.runtime.failure_diagnosis import Diagnosis, classify_line, diagnose
+# 진단 목록은 공용 도우미(tests/diagnosis_rules.py — 금지어 게이트 tests/manager/test_basic_view_copy.py와 같은 목록, 계획 8). 아래 테스트는
+# 예전 이름 그대로 부른다
+from diagnosis_rules import every_diagnosis as _every_diagnosis, launch_diagnoses as _launch_diagnoses, table_rules as _table_rules
 
 REPO_DIR = Path(__file__).resolve().parents[3]
 
@@ -246,10 +249,6 @@ def test_plain_diagnosis_still_builds_with_defaults():
     assert d.to_payload()["detail_i18n"] is None and d.to_payload()["action"] is None
 
 
-def _table_rules():
-    return (fd._LLAMA_ARG_RULE,) + fd._RULES + tuple(fd._EXIT_CODES.values()) + (fd._FALLBACK,)
-
-
 def test_rule_codes_are_unique_and_actions_point_at_known_places():
     """규칙 이름은 겹치지 않고, 바로 가기는 패널 탭 id(ACTION_TABS)·서버 설정 키(SETTING_APPLY)·있는 설명서 페이지(ko·en)만 가리킨다."""
     from Core.manager import config_service
@@ -455,17 +454,6 @@ def test_llama_server_bind_failure_is_a_port_conflict():
 
 # ── 기동 진단(감독자가 직접 만든다) ──────────────────────────────────────
 
-def _launch_diagnoses():
-    """기동 진단 전부 — 이름을 아는·모르는 포트 점유와 합친 모델의 세 상태까지 변형별로 하나씩."""
-    from types import SimpleNamespace
-    holders = [SimpleNamespace(name="foo.exe", pid=4321)]
-    unnamed = [SimpleNamespace(name=process_utils.UNKNOWN_PROCESS_NAME, pid=77)]
-    return [fd.port_held(3545, holders), fd.port_held(3545, unnamed), fd.port_stuck(3545), fd.port_stuck(None),
-            fd.engine_unavailable("x"), fd.asr_engine_unavailable("y"), fd.model_files_invalid("z"),
-            fd.asr_model_missing("C:/m.gguf"), fd.spawn_failed("LLM", "OSError: boom"),
-            *(fd.merged_model_needed(s, "a.lora.gguf", "m.gguf") for s in ("missing", "stale", "broken"))]
-
-
 def test_launch_diagnoses_have_codes_and_known_actions():
     """기동 진단마다 이름·쉬운 원인·해결·기술 안내가 있고, 이름은 규칙 표와 겹치지 않으며, 바로 가기는 아는 곳만 가리킨다."""
     from Core.manager import config_service
@@ -555,14 +543,6 @@ def test_file_rules_point_at_details_for_which_file(line, code, pointer):
     assert pointer in d.advice
     if code == "file_access_denied":
         assert d.advice.endswith("계속되면 관리 패널을 관리자 권한으로 실행해 보세요")
-
-
-def _every_diagnosis():
-    """규칙 표·기동 진단에 파이썬 패키지 누락(서버·목소리 엔진)·파이썬 예외까지 — 문구 규칙 검사용."""
-    built = [diagnose("Main", 1, ["ModuleNotFoundError: No module named 'x'"]),
-             diagnose("TTS", 1, ["ModuleNotFoundError: No module named 'x'"]),
-             diagnose("Main", 1, ["Traceback (most recent call last):", "RuntimeError: boom"])]
-    return [*_table_rules(), *_launch_diagnoses(), *built]
 
 
 def test_texts_pointing_at_the_logs_tab_say_how_to_reach_it():

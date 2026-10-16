@@ -250,7 +250,7 @@ let changedTabLabels = [];  // 미적용 변경이 있는 탭의 버튼 이름(�
 const runningDownloads = new Set();   // 진행 중인 다운로드 키(download_progress·/api/state.downloads) — 종료 확인 사유
 let panelOnlyKeys = new Set();        // GET /api/config의 panel_only_keys — 바뀌어도 재시작이 필요 없는 설정 키(보고서 F17)
 
-/** 폼(LLM 탭 화면)이 고른 프로바이더 모드 — LLM 탭이 부팅에 실패했으면 그 폼을 읽지 않고 저장된 모드로 대신한다. */
+/** 폼(대화 모델 탭 화면)이 고른 프로바이더 모드 — 대화 모델 탭이 부팅에 실패했으면 그 폼을 읽지 않고 저장된 모드로 대신한다. */
 function formProviderMode() {
   return failedTabs.has("llm") ? savedMode : llm.providerMode();
 }
@@ -1016,8 +1016,8 @@ async function boot() {
   dirty.install(collectAll, ["API_KEY"]);
   dirty.trackTabs(collectByTab);
   unsaved.install();           // 저장하지 않은 입력(탭이 init에서 등록했다) — 탭 점·떠날 때 묻기
-  // 예상 VRAM(스펙 2026-09-10 4차 §3-4) — 다른 탭(TTS·ASR)의 값도 계산에 들어가므로 전체 폼 수집 함수를
-  // LLM 탭에 주입한다(탭 모듈은 main.js를 import하지 않는다). 주입 즉시 첫 조회가 잡힌다. LLM 탭이 실패했으면 넣지 않는다.
+  // 예상 VRAM(스펙 2026-09-10 4차 §3-4) — 다른 탭(목소리·듣기)의 값도 계산에 들어가므로 전체 폼 수집 함수를
+  // 대화 모델 탭에 주입한다(탭 모듈은 main.js를 import하지 않는다). 주입 즉시 첫 조회가 잡힌다. 대화 모델 탭이 실패했으면 넣지 않는다.
   if (!failedTabs.has("llm")) llm.setConfigCollector(collectAll);
   dirty.rebase();
   updateApplyButton();

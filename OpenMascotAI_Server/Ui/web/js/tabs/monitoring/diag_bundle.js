@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/monitoring/diag_bundle.js
-// 모니터링 탭 [진단 묶음 저장](보고서 F12) — 설명서 server/monitoring.md "진단 묶음 저장" 절의 화면.
+// 홈 '문제' 카드와 '기록·진단' 탭의 [진단 묶음 저장](보고서 F12) — 설명서 server/monitoring.md "진단 묶음 저장" 절의 화면.
 // 누르면 먼저 GET /api/diagnostics/bundle/preview로 묶음에 들어갈 파일을 글로 받아 미리보기 창(modal.js)에 보인다 — 파일마다
 // 접힌 칸(<details>, 줄 수·가린 자리 수)이고, 가린 자리(서버 redact의 자리 글자)는 노란 표시다. 창의 [저장]이
 // GET /api/diagnostics/bundle(zip)을 fetch로 받아 상태를 확인한 뒤 blob으로 저장한다(download.js — 오류 JSON이 파일이 되지 않게).

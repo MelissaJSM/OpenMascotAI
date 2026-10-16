@@ -288,3 +288,16 @@ def test_readme_uses_the_panel_words_and_keeps_the_file_names():
                  "data status", "API keys / the access code only as set or not set", "the values of API keys and the access code",
                  "the chat model log", "the data file", "the control panel's server log", "Lines from the voice engine"):
         assert word in readme, f"README에 {word!r}가 없다"
+
+
+def test_bundle_never_names_network_adapters(seeded, monkeypatch):
+    """기기 연결 탭의 주소 목록(GET /api/config의 LAN_ADDRESSES — 주소마다 어댑터 이름)은 묶음에 넣지 않는다 — 어댑터 이름(VPN 이름 등)은
+    사용자 환경을 드러낸다(관리 패널 3b 후속, 계획 8 — 진단 정보 복사는 tests/manager/test_web_ui_static.py가 본다)."""
+    from Core.runtime import lan_addresses
+    monkeypatch.setattr(lan_addresses, "private_ipv4_addresses",
+                        lambda: [{"address": "10.77.0.5", "interface": "WireGuard-SecretTunnel", "primary": True}])
+    with seeded as c:
+        listed = c.get("/api/config").json()["config"]["LAN_ADDRESSES"]
+        text = _all_text(_zip_files(c.get("/api/diagnostics/bundle")))
+    assert listed and listed[0]["interface"] == "WireGuard-SecretTunnel"       # 화면은 받는다(표본이 실제로 쓰였다)
+    assert "WireGuard-SecretTunnel" not in text and "10.77.0.5" not in text

@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/gpu_util.js
-// GPU 사용량 표기 공통 규칙 — LLM 탭 · TTS/필터 탭 · 기록·진단 탭이 같은 문구를 쓴다.
+// GPU 사용량 표기 공통 규칙 — 대화 모델 탭 · 목소리·듣기 탭 · 기록·진단 탭이 같은 문구를 쓴다.
 // ws "gpu" 이벤트 항목 형태: {gpu_id, gpu_name, gpu_total, gpu_used, gpu_load, integrated, …}
 //   · gpu_used·gpu_load는 사용량 provider(PDH/NVML/sysfs)가 값을 못 주면 null로 온다
 //   · integrated는 Vulkan 장치 종류가 내장 그래픽인지 — 이름 뒤 "(내장)"(gpuLabel)

@@ -139,14 +139,14 @@ class DownloadManager:
             else:
                 logger.warning(f"[다운로드] 알 수 없는 kind '{item.kind}' — '{item.key}' 건너뜀")
 
-        # 선택 다운로드(필수 아님): 음성인식 1.7B — 음성인식 탭 버튼이 호출.
+        # 선택 다운로드(필수 아님): 음성 인식 1.7B — 목소리·듣기 탭 고급 '음성 인식 세부' 카드의 [정확한 모델 받기]가 호출.
         # essential 목록에 없으므로 일괄(/api/downloads/essentials)에서는 제외되고
         # /api/downloads/Asr17/start 단건 기동만 가능하다.
         opt = build_asr_optional_item()
         self.jobs[opt.key] = self._make_hf_files_job(opt)
 
-        # 선택 다운로드: 캐릭터 LoRA 10종 — 라이브러리 탭 "LoRA" 하위 탭이 단건 기동.
-        # 저장 위치가 모델 폴더(LLM/<사이즈 키>)라 LLM 탭 LoRA 드롭다운에 바로 나타난다.
+        # 선택 다운로드: 캐릭터 LoRA 10종 — 다운로드 탭 "캐릭터 말투(LoRA)" 하위 탭이 단건 기동.
+        # 저장 위치가 모델 폴더(LLM/<사이즈 키>)라 대화 모델 탭의 캐릭터 말투(LoRA) 드롭다운에 바로 나타난다.
         # 같은 리포를 쓰는 행 수(캐릭터 리포 하나를 다섯 크기가 함께 쓴다)를 파일 고르기에 넘긴다(pick_lora_file).
         lora_items = build_lora_items(save_dir)
         shared = Counter(item.source for item in lora_items)
@@ -322,7 +322,7 @@ class DownloadManager:
         return found.build if found is not None else None
 
     def llama_installed_builds(self) -> dict:
-        """{"vulkan": 빌드|None, "cuda": 빌드|None, "cuda_version": "13.3"|""} — 라이브러리 탭·상태 표시용.
+        """{"vulkan": 빌드|None, "cuda": 빌드|None, "cuda_version": "13.3"|""} — 다운로드 탭·상태 표시용.
 
         CUDA는 높은 줄(13 → 12)부터 훑어 처음 발견한 완전 해제본을 쓰고(12.x·13.x 공존 가능),
         cuda_version은 그 설치본의 실제 소수 버전이다 — 13.3 설치본은 13.4가 나온 뒤에도 "13.3"으로
@@ -339,7 +339,7 @@ class DownloadManager:
         return out
 
     def cuda_item_payload(self) -> dict:
-        """라이브러리 탭 CUDA 행이 쓸 {"enabled", "reason", "version"} — 기동 시 확정한 항목 그대로.
+        """다운로드 탭 CUDA 줄('대화 엔진 (NVIDIA 전용, 선택)')이 쓸 {"enabled", "reason", "version"} — 기동 시 확정한 항목 그대로.
 
         /api/state의 cuda_availability는 요청마다 다시 열거하므로, 기동 때 열거가
         일시적으로 실패했으면 행의 실제 활성 여부(잡 구성)와 어긋난 제목이 나온다.

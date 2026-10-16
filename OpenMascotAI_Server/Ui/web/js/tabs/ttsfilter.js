@@ -129,7 +129,7 @@ export function init(state) {
   syncFilterGpuSlots();
 
   on("gpu", auxGpu.onGpuTick);
-  // API 모드 안내(스펙 2026-09-10 §7-3) — LLM 탭 화면이 보여주는 모드(폼 모드)를 따른다. 전환 저장이
+  // API 모드 안내(스펙 2026-09-10 §7-3) — 대화 모델 탭 화면이 보여주는 모드(폼 모드)를 따른다. 전환 저장이
   // 거부된 뒤에도 대화 모델 탭 화면·맨 위 카드 토글(tabs/llm/provider_mode.js)과 같은 모드를 보여야 혼동이 없다. 저장 모드는 "(아직 적용 전)" 판정에만 쓴다.
   window.addEventListener("oma:provider-mode-view", (e) => applyApiNote(e.detail.mode, savedProviderMode));
   // 저사양 프리셋(스펙 4차 §2, 대화 모델 탭 맨 위 카드의 버튼 — tabs/llm/provider_mode.js): dryRun이면 바뀔 항목만 센다, 아니면 실제로 바꾼다.

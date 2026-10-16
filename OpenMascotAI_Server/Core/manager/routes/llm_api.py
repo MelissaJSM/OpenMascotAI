@@ -13,10 +13,10 @@
 # 헤더에 실을 수 없는 키) · quota 사용 한도·잔액(402·429) · timeout 제때 답 없음 · network 연결 실패 · bad_response 알아볼 수 없는 답 ·
 # service_error 그 밖의 서비스 오류(5xx 등). tech에는 키나 그 조각을 싣지 않는다(Core/llm/key_safety.key_safe_tech — 넣은 키도 저장된 키처럼
 # 거른다, API 모드 컨셉 만들기와 같은 규칙).
-# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 LLM 탭 API 모드 카드(tabs/llm/api_view.js).
+# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 대화 모델 탭의 외부 서비스 화면(tabs/llm/api_view.js).
 # 키 저장소는 Core/runtime/secrets.py, 프리셋 표는 Core/llm/providers/presets.py.
 # EN: /api/llm/presets, DELETE /api/llm/api-key (Apply saves keys through PUT /api/config), POST /api/llm/test — API-mode helpers for the web
-#     LLM tab. Keys go through secrets.py and never appear in responses (masked hint only). The connection test uses the key typed
+#     chat model tab. Keys go through secrets.py and never appear in responses (masked hint only). The connection test uses the key typed
 #     into the key field (not saved yet - Apply saves it) or else the saved key. A failed test answers with a plain reason (error) and
 #     a stable error_code (address, no_key, key_format, key_chars, key_rejected, quota, timeout, network, bad_response,
 #     service_error); the raw cause goes to tech, never with the key (typed or saved) in it.

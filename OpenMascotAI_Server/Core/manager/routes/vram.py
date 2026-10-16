@@ -2,12 +2,13 @@
 # Core/manager/routes/vram.py
 # POST /api/llm/vram-estimate — 폼 config(collectConfig() 결과)를 받아 GPU별 예상 VRAM을 돌려준다(스펙 4차 §3-3).
 # 파일 stat·GGUF 헤더 읽기라 스레드로 뺀다. 실패해도 500 대신 notes에 쉬운 문장 하나를 실어 UI가 줄을 지우게 하고, 예외 원문은
-# tech(+tech_i18n — '▸ 자세히' 자리, 지금 웹은 notes만 읽는다)로 따로 싣는다(스펙 2026-10-13 control-panel-ui §6-2).
+# tech(+tech_i18n — 웹 tabs/llm/estimate.js가 실패 한 줄 아래 '▸ 자세히'에 넣는다)로 따로 싣는다(스펙 2026-10-13 control-panel-ui §6-2).
 # 본문이 JSON 객체가 아니면 400 — 그 외에는 항상 estimate_per_gpu와 같은 형태({"gpus","llm","notes"}, 실패면 tech가 더해진다).
 # GPU 목록은 관리 서버 GPU 루프의 스냅샷(ctx.latest_gpus)만 쓴다 — gpu_info는 프로세스당 단일 스레드 계약이라
 # 라우트가 직접 열거하면 1초 루프와 겹친다. 스냅샷은 기동 시 1회 열거로 늘 채워지고(비면 GPU 0개),
 # 조회 실패 틱에는 이전 값이 유지된다(app._update_gpu_snapshot).
-# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 LLM 탭의 예상 VRAM 표시(tabs/llm.js·tabs/llm/gpu.js, 폼 변경마다).
+# 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 호출자는 웹 대화 모델 탭의 그래픽카드 메모리 예상(tabs/llm/estimate.js·
+# tabs/llm.js, 폼 변경마다).
 # EN: POST /api/llm/vram-estimate — per-GPU VRAM estimate for the form's config, computed off-thread by
 #     Core/hardware/vram_estimate using the manager's cached GPU snapshot. Never 500s on estimate failure.
 # ──────────────────────────────────────────────────────────────────────────────

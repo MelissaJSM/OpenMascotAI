@@ -17,10 +17,9 @@ import json
 import re
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
-from Core.runtime import failure_diagnosis as fd
 from Core.runtime.ui_text import UiText
+from diagnosis_rules import every_diagnosis, produced_codes
 
 SERVER_DIR = Path(__file__).resolve().parents[2]
 REPO_DIR = SERVER_DIR.parent
@@ -76,29 +75,9 @@ def _check(where: str, text) -> list:
 
 # ── 진단(스펙 §6-1) — 규칙 표·종료 코드·패키지 누락·예외·폴백 ───────────────────
 def _diagnoses() -> list:
-    """기본 화면(홈 '문제' 카드)에 나올 수 있는 진단 전부 — (어디, Diagnosis 또는 규칙)."""
-    rules = (fd._LLAMA_ARG_RULE,) + fd._RULES + tuple(fd._EXIT_CODES.values()) + (fd._FALLBACK,)
-    out = [(f"diagnosis/{r.code}", r) for r in rules]
-    out += [
-        ("diagnosis/server_package_missing", fd.diagnose("Main", 1, ["ModuleNotFoundError: No module named 'x'"])),
-        ("diagnosis/voice_package_missing", fd.diagnose("TTS", 1, ["ModuleNotFoundError: No module named 'x'"])),
-        ("diagnosis/python_exception", fd.diagnose("Main", 1, ["Traceback (most recent call last):",
-                                                                "RuntimeError: boom"])),
-    ]
-    holders = [SimpleNamespace(name="foo.exe", pid=4321)]        # 표본 값 — 프로그램 이름은 사용자 데이터라 검사 밖
-    out += [
-        ("launch/port_held", fd.port_held(3545, holders)),
-        ("launch/port_stuck", fd.port_stuck(3545)),
-        ("launch/engine_unavailable", fd.engine_unavailable("x")),
-        ("launch/asr_engine_unavailable", fd.asr_engine_unavailable("x")),
-        ("launch/model_files_invalid", fd.model_files_invalid("x")),
-        ("launch/asr_model_missing", fd.asr_model_missing("x")),
-        ("launch/merged_model_needed/missing", fd.merged_model_needed("missing", "x", "y")),
-        ("launch/merged_model_needed/stale", fd.merged_model_needed("stale", "x", "y")),
-        ("launch/merged_model_needed/broken", fd.merged_model_needed("broken", "x", "y")),
-        ("launch/spawn_failed", fd.spawn_failed("LLM", "x")),
-    ]
-    return out
+    """기본 화면(홈 '문제' 카드)에 나올 수 있는 진단 전부 — (어디, Diagnosis 또는 규칙). 목록은 공용 tests/diagnosis_rules.py(규칙 테스트와
+    같은 목록 — 계획 8). 프로그램 이름(foo.exe)은 표본 값 — 사용자 데이터라 검사 밖."""
+    return [(f"diagnosis/{d.code}#{i}", d) for i, d in enumerate(every_diagnosis())]
 
 
 def test_bracketed_button_names_use_the_web_labels_in_english():
@@ -121,6 +100,14 @@ def test_diagnosis_basic_text_has_no_dev_terms():
         problems += _check(f"{where}/summary", d.summary)
         problems += _check(f"{where}/advice", d.advice)
     assert not problems, "\n".join(problems)
+
+
+def test_the_gate_sees_every_diagnosis_the_server_can_make():
+    """failure_diagnosis가 낼 수 있는 진단 이름(규칙 표의 code·공장 함수의 code="…")은 모두 위 게이트가 본다 — 새 규칙·공장 함수를 더하면
+    tests/diagnosis_rules.py에도 더해야 한다(예전에는 두 테스트가 목록을 손으로 따로 적어 한쪽에만 더한 진단이 게이트를 비켜 갔다 — 계획 8)."""
+    seen = {d.code for _, d in _diagnoses()}
+    assert produced_codes() - seen == set()
+    assert len(produced_codes()) >= 30, "진단 이름을 거의 못 읽음 — 정규식·규칙 표 확인"
 
 
 # ── 파일 단위(스펙 §6-2) — 화면 문구(ui_str·ui_fields·ui_text 리터럴)를 번역 추출기와 같은 규칙으로 모은다 ──────────

@@ -63,7 +63,7 @@ def build_default_registry() -> ModelRegistry:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 필수 파일 레지스트리 (라이브러리 탭 "필수 파일")
+# 필수 파일 레지스트리 (다운로드 탭 "필수 파일")
 # llama.cpp 바이너리, GptSoVits ONNX, 감정분석 모델처럼 프로그램 구동에
 # 반드시 필요한 파일을 관리한다. 다운로드 방식이 항목마다 정해져 있어(고정 소스
 # 또는 최신 릴리즈 조회) url_map이 아닌 EssentialItem 목록으로 표현한다.
@@ -180,7 +180,7 @@ def build_essential_registry(system: Optional[str] = None, gpus=None) -> List[Es
 
 
 def build_asr_optional_item() -> EssentialItem:
-    """음성인식 1.7B — 필수 아님(음성인식 탭에서 선택 다운로드)."""
+    """음성 인식 1.7B — 필수 아님(목소리·듣기 탭 고급 '음성 인식 세부'의 [정확한 모델 받기]로 따로 받는다)."""
     return EssentialItem(
         key="Asr17", kind="hf_files",
         source="ggml-org/Qwen3-ASR-1.7B-GGUF",
@@ -191,9 +191,9 @@ def build_asr_optional_item() -> EssentialItem:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# LoRA 등록부 (라이브러리 탭 "LoRA" 하위 탭) — 스펙 2026-09-02 llm-model-dropdown §5
+# LoRA 등록부 (다운로드 탭 "캐릭터 말투(LoRA)" 하위 탭) — 스펙 2026-09-02 llm-model-dropdown §5
 # 캐릭터당 HF 리포 1개, 그 안에 Gemma4 사이즈별 파일 1개. 저장 위치는 해당 모델 폴더
-# (Models/LLM/<사이즈 키>/)라 LLM 탭의 LoRA 드롭다운(폴더 안 *lora*.gguf)에 바로 뜬다.
+# (Models/LLM/<사이즈 키>/)라 대화 모델 탭의 캐릭터 말투(LoRA) 드롭다운(폴더 안 *lora*.gguf)에 바로 뜬다.
 # 리포 ID가 빈 문자열이면 미업로드 — 잡은 안내만 보고하고 상태 available=False(웹은 "준비 중").
 # 리포 안의 파일 이름은 규칙과 달라도 된다 — pick_lora_file이 *.lora.gguf 중 가장 가까운 것을 골라
 # 저장은 규칙 이름(lora_filename)으로 한다(R3: About이 가리키는 리포의 파일은 lucia_gemma4_31B_qat_gguf.lora.gguf).

@@ -9,6 +9,7 @@
 //     System 로그창에 안내를 남긴다. main.js 탭 등록부 맨 앞이라 다른 탭이 그리기 전에 창이 생긴다.
 //   · 진단 두 버튼 — 홈 '문제' 카드의 같은 버튼과 같은 동작이다. 진단 줄·준비 점검을 모으는 쪽이 모니터링(홈)이고 모니터링이
 //     이 모듈을 import하므로, 반대로 부르지 않고 window 이벤트(oma:diag-copy·oma:diag-bundle, detail.button = 누른 버튼)로 넘긴다.
+//     받은 쪽(tabs/monitoring.js)은 detail.handled를 참으로 단다 — 홈 탭이 부팅에 실패해 받을 리스너가 없으면 그 표시가 없어 이 탭이 까닭을 알린다.
 //   · GPU·API 사용량 카드 — logs/usage.js.
 //   · 웹 검색 시험(버튼 이름은 아직 'RAG 테스트') — POST /api/rag/test로 ddgs 검색 1회(목소리 탭에서 옮김).
 // 설정 키는 없다(main.js는 init만 부른다).

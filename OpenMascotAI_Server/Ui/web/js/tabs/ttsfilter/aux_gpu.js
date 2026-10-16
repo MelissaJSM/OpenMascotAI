@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/ttsfilter/aux_gpu.js
-// TTS/필터 탭 — 보조 GPU 슬롯(TTS/필터 두 그룹) 렌더·틱 갱신·설정 수집/복원 (tabs/ttsfilter.js에서 분리).
+// 목소리·듣기 탭 — 보조 GPU 슬롯(목소리·감정 분석 두 그룹, 고급 카드) 렌더·틱 갱신·설정 수집/복원 (tabs/ttsfilter.js에서 분리).
 // 슬롯 상태(gpuList/gpuError)는 이 모듈이 소유하고, ttsfilter.js는
 // initGpuState(state)로 초기 스냅샷만 넘긴 뒤 공개 함수로만 접근한다 (llm/gpu.js와 같은 원칙).
 //

@@ -30,7 +30,7 @@
 //     마지막으로 읽거나 저장한(보낸) 글과 다르면 — 저장하는 동안 더 쓴 글도, 고치는 줄의 내용·분류가 그 줄을 열 때의 칸 값과 다르면(열어만 두고
 //     그대로면 아니다 — 여러 줄 기억·모르는 분류도). 탭을 옮겨도 둘 다 그대로 남는다(위 두 규칙)
 //   · 편집은 메인 서버 재시작 없이 다음 턴부터 반영된다(메인 서버가 매 턴 DB를 읽는다)
-//   · DB 탭이 대화 로그를 초기화하면(window 이벤트 oma:db-changed) 목록을 다시 읽는다 — 옛 행이 남지 않게(보고서 N2). 탭을 열 때도 다시 읽는다
+//   · 데이터 탭이 대화 기록을 모두 지우면(window 이벤트 oma:db-changed) 목록을 다시 읽는다 — 옛 행이 남지 않게(보고서 N2). 탭을 열 때도 다시 읽는다
 // EN: Memory tab — "Memory" card (use memory, count, one-line explanation), "Notes to remember" card (user note + Save), the memory
 //     list (content, category, date, edit/delete — id, status and source columns only in the advanced view), the conversation list
 //     (title, last chat, continue/rename/delete, start a new one without asking), an advanced "Processing log" card and a red
@@ -280,7 +280,7 @@ export function init(_state) {
   document.getElementById("mem-note").addEventListener("input", updateNoteCount);
   document.getElementById("mem-note-save").addEventListener("click", onSaveNote);
   unsaved.register("memory", unsavedInputs);     // 저장하지 않은 입력 — 탭 점·떠날 때 묻기(js/unsaved.js)
-  // DB 탭이 대화 로그를 초기화하면 추출된 기억도 지워진다 — 옛 목록을 보이지 않게 다시 읽는다(보고서 N2). 캐릭터 앱과 나눈 대화로 목록이
+  // 데이터 탭이 대화 기록을 모두 지우면 뽑아 둔 기억도 지워진다 — 옛 목록을 보이지 않게 다시 읽는다(보고서 N2). 캐릭터 앱과 나눈 대화로 목록이
   // 바뀌므로 탭을 열 때도 다시 읽는다. 고치는 중이면 입력을 지키려고 건너뛴다(사용자가 [새로고침]으로 다시 읽는다).
   // 배경 다시 읽기는 busy를 잡지 않는다 — 잡으면 그동안 누른 [저장]·[삭제]가 아무 표시 없이 버려진다. 겹친 조회의 늦은 응답은 요청 번호가 버린다
   window.addEventListener("oma:db-changed", () => {
