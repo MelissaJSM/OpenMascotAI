@@ -1301,7 +1301,7 @@
       "ctx": ""
     },
     {
-      "ko": "{0}/{1}개 받음 — 빠진 것: {2}. 다운로드 탭의 [전부 다운로드]로 받으세요",
+      "ko": "{0}/{1}개 받음 — 빠진 것: {2}. 다운로드 탭의 [전부 받기]로 받으세요",
       "en": "{0}/{1} downloaded - missing: {2}. Get them with [Download all] on the Downloads tab",
       "ctx": ""
     },

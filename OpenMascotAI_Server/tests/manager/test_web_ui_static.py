@@ -2159,12 +2159,29 @@ def test_w3_tts_speed_slider_matches_the_server_rule():
 # ── 묶음 S10: 사용설명서(D1)와 맞춘 화면 문구 ─────────────────────────────────────
 def test_s10_setup_card_counts_only_what_api_mode_needs():
     """외부 서비스(API) 모드의 ① 필요한 파일 줄은 그 모드에 필요한 것만 센다고 밝히고, 빠진 것은 그 항목만 받으라고 한다
-    ([전부 다운로드]는 외부 서비스 모드에 필요 없는 엔진까지 받는다). 이 컴퓨터 모드는 [전부 다운로드](홈 단계 — '처음 설정')."""
+    ([전부 받기]는 외부 서비스 모드에 필요 없는 엔진까지 받는다). 이 컴퓨터 모드는 [전부 받기](홈 단계 — '처음 설정')."""
     steps = _fn_body(_read("tabs/monitoring/setup_card.js"), "function computeSteps(")
     api = [line for line in steps.splitlines() if "외부 서비스에 필요한 것만" in line]
     assert len(api) == 2, "외부 서비스 모드 문구 둘(다 됨·빠진 것 있음)"
-    assert not any("[전부 다운로드]" in line for line in api)
-    assert '"{0}/{1}개 받음 — 빠진 것: {2}. 다운로드 탭의 [전부 다운로드]로 받으세요"' in steps, "이 컴퓨터 모드 문구"
+    assert not any("[전부 받기]" in line for line in api)
+    assert '"{0}/{1}개 받음 — 빠진 것: {2}. 다운로드 탭의 [전부 받기]로 받으세요"' in steps, "이 컴퓨터 모드 문구"
+
+
+def test_setup_card_names_the_real_download_all_button():
+    """'처음 설정' ①이 가리키는 버튼은 다운로드 탭에 실제로 있는 그 버튼이다 — 한국어는 tabs/library.js #lib-download-all의 t() 원문
+    그대로, 영어 줄은 그 버튼의 영어 이름 그대로(예전 [전부 다운로드]는 화면에 없는 버튼 이름이었다). 버튼 이름을 바꾸면 여기가 깨진다."""
+    m = re.search(r'<button type="button" id="lib-download-all">\$\{t\("([^"]+)"\)\}</button>', _read("tabs/library.js"))
+    assert m, "다운로드 탭 [전부 받기] 버튼(#lib-download-all)을 찾을 수 없음"
+    label = m.group(1)
+    setup = _read("tabs/monitoring/setup_card.js")
+    named = re.findall(r'"[^"\n]*다운로드 탭의 \[([^\]\n]+)\][^"\n]*"', setup)
+    assert named == [label], f"setup_card.js가 가리키는 버튼 {named} — 다운로드 탭의 버튼 글은 [{label}]"
+    assert "[전부 다운로드]" not in setup, "옛 버튼 이름(주석 포함)"
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        en = {(e["ko"], e.get("ctx") or ""): e["en"] for e in json.load(f)["entries"]}
+    line = f"{{0}}/{{1}}개 받음 — 빠진 것: {{2}}. 다운로드 탭의 [{label}]로 받으세요"
+    assert en.get((label, "")) and en.get((line, "")), "en.json: 버튼 글과 '처음 설정' ① 줄의 번역"
+    assert f"[{en[(label, '')]}]" in en[(line, "")], f"영어 줄도 버튼의 영어 이름 [{en[(label, '')]}]를 가리킨다"
 
 
 def test_s10_diag_log_tooltip_matches_the_rotation():

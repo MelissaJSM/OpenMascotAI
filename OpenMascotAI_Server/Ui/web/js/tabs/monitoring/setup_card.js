@@ -205,8 +205,8 @@ function computeSteps(v) {
   const model = d.model || {};
   const ch = d.character || {};
   const api = model.mode === "api";
-  // 외부 서비스 모드는 그 모드에 필요한 것(감정 분석 + 켠 기능의 엔진)만 센다(서버 readiness.required_essentials) — [전부 다운로드]는
-  // 쓰지 않는 엔진까지 받으므로 빠진 항목만 받으라고 한다
+  // 외부 서비스 모드는 그 모드에 필요한 것(감정 분석 + 켠 기능의 엔진)만 센다(서버 readiness.required_essentials) — [전부 받기]는
+  // 쓰지 않는 엔진까지 받으므로 빠진 항목만 받으라고 한다. 버튼 이름은 다운로드 탭의 그 버튼 글(tabs/library.js #lib-download-all) 그대로
   let filesText;
   if (api) {
     filesText = missing.length
@@ -214,7 +214,7 @@ function computeSteps(v) {
       : t("{0}/{1}개 받음 (외부 서비스에 필요한 것만)", ess.ok, ess.total);
   } else {
     filesText = missing.length
-      ? t("{0}/{1}개 받음 — 빠진 것: {2}. 다운로드 탭의 [전부 다운로드]로 받으세요", ess.ok, ess.total, essentialNames(missing))
+      ? t("{0}/{1}개 받음 — 빠진 것: {2}. 다운로드 탭의 [전부 받기]로 받으세요", ess.ok, ess.total, essentialNames(missing))
       : t("{0}/{1}개 받음", ess.ok, ess.total);
   }
   // 이 컴퓨터 모드에서 아무것도 안 골랐고(name 없음) 받을 수 있는 모델이 있으면(또는 아직 모르면) 다운로드 탭에서 받는 것부터 안내한다 —

@@ -4,7 +4,7 @@
 
 <p align="center">
   바탕화면 위에 Live2D / VRM 캐릭터가 살아 움직이며 대화하는 <b>Windows 데스크톱 컴패니언</b>.<br>
-  대화·음성·감정·화면 관찰까지 <b>모두 내 컴퓨터의 그래픽카드</b>에서 처리합니다.
+  대화·목소리·감정 분석은 <b>내 컴퓨터</b>에서 처리하고, 원하면 대화는 외부 서비스로 처리할 수도 있습니다.
 </p>
 
 <p align="center">
@@ -34,8 +34,8 @@
 - **기억** — 대화에서 알게 된 것을 항목별로 기억하고, 직접 적어 둘 수도 있습니다.
 - **캐릭터 교체** — Live2D 모델과 VRM 모델을 가져와 바꾸고, 표정·모션을 직접 배정합니다. 모션이 없는 모델은 자동 생성.
 
-**대화 내용이 밖으로 나가지 않습니다.** LLM · 음성인식 · 음성합성 · 감정 분석이 모두 로컬에서 돌아갑니다. 웹 검색은 끌 수 있고, 사용 통계를 보내는 기능은 없습니다.
-그래픽카드 메모리가 부족하면 외부 AI 서비스(OpenAI · Anthropic · Gemini · xAI · OpenRouter)를 대신 쓸 수도 있습니다.
+**기본 설정에서는 대화 내용이 밖으로 나가지 않습니다.** LLM · 음성인식 · 음성합성 · 감정 분석이 모두 로컬에서 돌아갑니다. 웹 검색은 끌 수 있고(켜 두면 검색어만 나갑니다), 사용 통계를 보내는 기능은 없습니다.
+그래픽카드 메모리가 부족하면 대화를 외부 AI 서비스(OpenAI · Anthropic · Gemini · xAI · OpenRouter)로 처리할 수도 있습니다. 이때는 대화 내용이 그 서비스로 전송되고 사용량만큼 과금됩니다.
 
 <br clear="right">
 
@@ -45,7 +45,7 @@
 |---|---|---|
 | <img src="docs/manual/ko/images/client/chat.png" width="280"> | <img src="docs/manual/ko/images/client/settings-character.png" width="280"> | <img src="docs/manual/ko/images/client/settings-jarvis.png" width="280"> |
 
-| 서버 관리 패널 — 모니터링 | LLM | 음성·감정·검색 |
+| 관리 패널 — 홈 | 대화 모델 | 목소리·듣기 |
 |---|---|---|
 | <img src="docs/manual/ko/images/server/monitoring.png" width="280"> | <img src="docs/manual/ko/images/server/llm.png" width="280"> | <img src="docs/manual/ko/images/server/ttsfilter.png" width="280"> |
 
@@ -75,7 +75,7 @@ flowchart LR
   S1 -. "도구 호출" .-> C3
   S1 --- S5
   S0 --- S1
-  S1 -. "API 모드(선택)" .-> X[(외부 LLM 서비스)]
+  S1 -. "외부 서비스(선택)" .-> X[(외부 AI 서비스)]
 ```
 
 | 부분 | 하는 일 | 기술 |
@@ -89,8 +89,8 @@ flowchart LR
 
 1. [Releases](https://github.com/MelissaJSM/OpenMascotAI/releases)에서 서버와 클라이언트를 내려받습니다
 2. 서버 폴더에서 `python -m pip install -r requirements.txt` 로 꾸러미를 설치하고 `python openmascotai.py` 로 관리 패널을 엽니다
-3. 관리 패널의 **라이브러리** 탭에서 필수 파일을 받습니다. 목소리를 쓰려면 받은 뒤 `python -m pip install -r Lib/GptSoVits/requirements_onnx.txt` 를 한 번 더 실행합니다
-4. **LLM** 탭에서 대화 모델을 고르고(또는 외부 서비스를 쓰는 API 모드), **모니터링** 탭에서 시작합니다
+3. 관리 패널 **다운로드** 탭의 '필수 파일'에서 [전부 받기]로 받습니다. 목소리를 쓰려면 받은 뒤 `python -m pip install -r Lib/GptSoVits/requirements_onnx.txt` 를 한 번 더 실행합니다
+4. **대화 모델** 탭에서 대화 모델을 고르고(또는 외부 서비스) [설정 적용]을 누른 뒤, **홈**에서 [시작]을 누릅니다
 5. 클라이언트를 실행하면 바탕화면에 캐릭터가 나타납니다
 
 자세한 절차와 첫 대화까지는 **[사용설명서 › 시작하기](https://melissa-industry.gitbook.io/openmascotai/getting-started/install-server)** 를 보세요. 처음에는 목소리와 음성인식이 꺼져 있으니 [첫 실행](https://melissa-industry.gitbook.io/openmascotai/getting-started/first-run) 안내대로 켜면 됩니다.
@@ -98,7 +98,7 @@ flowchart LR
 | 필요한 것 | |
 |---|---|
 | 운영체제 | Windows 10 / 11 (64비트) |
-| 그래픽카드 | Vulkan 지원(제조사 무관), 메모리 8GB 이상 권장. 없으면 API 모드 |
+| 그래픽카드 | Vulkan 지원(제조사 무관), 메모리 8GB 이상 권장. 없으면 외부 서비스 |
 | 서버 실행 | Python 3.12 이상(3.13 권장). 목소리 엔진 꾸러미 일부는 설치할 때 컴파일하므로 Microsoft C++ Build Tools |
 | 그 밖에 | 설치할 때 인터넷 |
 
@@ -108,7 +108,7 @@ flowchart LR
 |---|---|
 | 캐릭터 쪽 기능 전부 | [클라이언트 사용설명서](https://melissa-industry.gitbook.io/openmascotai/client/guide) |
 | 자비스에게 시킬 수 있는 일 | [자비스 명령 사전](https://melissa-industry.gitbook.io/openmascotai/client/jarvis) |
-| 관리 패널의 각 탭 | [서버 관리 패널](https://melissa-industry.gitbook.io/openmascotai/server/monitoring) |
+| 관리 패널의 각 탭 | [관리 패널 — 홈](https://melissa-industry.gitbook.io/openmascotai/server/monitoring)부터 |
 | 메모리가 모자란다 | [VRAM 맞추기](https://melissa-industry.gitbook.io/openmascotai/tuning/vram) · [저사양 구성](https://melissa-industry.gitbook.io/openmascotai/tuning/low-spec) |
 | 무엇이 밖으로 나가나 | [개인정보와 네트워크](https://melissa-industry.gitbook.io/openmascotai/privacy) |
 | 안 된다 | [문제 해결](https://melissa-industry.gitbook.io/openmascotai/troubleshooting) · [FAQ](https://melissa-industry.gitbook.io/openmascotai/faq) |
@@ -132,7 +132,7 @@ flowchart LR
 | 화면 글꼴 | `OpenMascotAI_Client/Assets/Fonts/` | 빌드에 들어갑니다. 글꼴 파일과 그 라이선스는 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 1절 |
 | Live2D Cubism Core | `OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/` | 빌드에 들어갑니다. 저장소에 넣어 배포할 수 없어 편집기의 설치 창이 Live2D에서 받아 채웁니다([클라이언트 개발 문서](OpenMascotAI_Client/README.md)) |
 | 음성 구간 감지 모델 | `OpenMascotAI_Client/Assets/StreamingAssets/` | 빌드에 없으면 클라이언트가 실행할 때 받습니다 |
-| 서버 엔진·모델 | `OpenMascotAI_Server/Lib/` · `Models/` | 관리 패널 **라이브러리** 탭이 받습니다 |
+| 서버 엔진·모델 | `OpenMascotAI_Server/Lib/` · `Models/` | 관리 패널 **다운로드** 탭이 받습니다 |
 
 ## 개발
 
@@ -161,7 +161,7 @@ flowchart LR
 클라이언트와 서버는 **같은 버전 문자열**을 씁니다(`bundleVersion` = `Core/__version__.py`).
 릴리스 패키징 스크립트가 빌드할 때 일치 여부를 검사하고, 앱의 자동 업데이트도 같은 릴리스 태그를 봅니다.
 
-문제를 발견했거나 제안이 있으면 [Issues](https://github.com/MelissaJSM/OpenMascotAI/issues)에 남겨 주세요. 관리 패널 **모니터링** 탭의 로그와 서버·클라이언트 버전을 함께 적어 주시면 빨리 볼 수 있습니다.
+문제를 발견했거나 제안이 있으면 [Issues](https://github.com/MelissaJSM/OpenMascotAI/issues)에 남겨 주세요. 관리 패널의 [진단 정보 복사]로 복사한 글(홈 '문제가 생겼습니다' 카드, 없으면 '고급 설정 보기'를 켠 **기록·진단** 탭)과 클라이언트 버전을 함께 적어 주시면 빨리 볼 수 있습니다.
 
 ## 라이선스
 
