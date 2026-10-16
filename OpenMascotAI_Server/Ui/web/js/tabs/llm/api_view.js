@@ -1,17 +1,21 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/llm/api_view.js
 // 대화 모델 탭의 외부 서비스(API) 화면(스펙 2026-09-10 §7-2, 기본/고급은 스펙 2026-10-13 control-panel-ui §4-1).
-//   · 기본 화면은 '외부 서비스' 카드 하나 — 서비스·키 받는 곳 링크·API 키([키 저장]·[삭제])·[연결 확인](결과는 서버의 쉬운 사유,
+//   · 기본 화면은 '외부 서비스' 카드 하나 — 서비스·키 받는 곳 링크·API 키(칸과 [삭제])·[연결 확인](결과는 서버의 쉬운 사유,
 //     원문은 '▸ 자세히')·모델 고르기(연결 확인으로 받은 목록, 대화용이 앞 — 모델 이름은 서비스가 준 값이라 data-user-text)·요금 안내.
 //     주소(base_url) 칸은 고급이지만 '사용자 정의' 서비스는 주소가 꼭 있어야 해서 그때는 기본 화면에도 보인다(syncAddressLevel).
 //   · 고급 화면('고급 설정 보기')에 '외부 서비스 세부'(모델 ID 직접 입력·컨텍스트 크기·서비스별 안내)·단가·관찰 비용 가드·생성
 //     파라미터 카드. 칸마다 levels.js settingAttrs로 설정 키 표시를 단다(숨긴 값 알림·칸까지 옮기기).
 //   · 맨 위 안내 카드(#api-setup-note)는 모델 없이 처음 외부 서비스로 바꿀 때만 보인다(보고서 U6 — main.js가 켜고 llm.js가 끈다).
-//   · 키 저장/삭제는 설정 적용과 별개로 즉시(PUT/DELETE /api/llm/api-key — 삭제는 패널 안 창 deleteKeyDialog로 먼저 묻고, 같은 키를 함께
-//     쓰는 서비스(key_preset)도 이름을 댄다. 묻고 지우는 동안 [삭제]는 바쁨 — 두 번째 누름은 무시). 폼에는 키가
-//     남지 않는다([설정 적용] 때 함께 저장하는 방식은 스펙 §5-2 — 저장 방식 단계). 답을 기다리는 사이 서비스를 바꿨으면 그 답은 지금 서비스의
-//     키 상태에 달지 않는다(stillPreset).
-//   · 연결 확인(POST /api/llm/test)은 폼의 프리셋·base_url + 저장된 키로 GET /models. 서비스나 주소를 바꾸면 앞 확인의 결과(결과 줄·
+//   · API 키는 [설정 적용] 때 다른 설정과 함께 저장한다(스펙 2026-10-13 control-panel-ui §5-2 — 예전 [키 저장]은 없앴다): 키 칸에 글이
+//     있으면 collect()가 API_KEY로 내어 미적용 표시(dirty.js — 탭 점, [설정 적용] "변경 있음 (재시작 없음)")가 켜지고, 서버(PUT /api/config)가
+//     지금 저장하는 서비스의 키 자리에 쓴다. 저장되면 보낸 키 그대로인 칸만 비우고 힌트(끝 4자)를 단다(keySaved). 키는 페이지로 되돌아오지
+//     않는다 — 응답·GET은 힌트뿐. [삭제]만 즉시(DELETE /api/llm/api-key — 패널 안 창 deleteKeyDialog로 먼저 묻고, 같은 키를 함께 쓰는
+//     서비스(key_preset)도 이름을 댄다. 묻고 지우는 동안 [삭제]는 바쁨 — 두 번째 누름은 무시). 답을 기다리는 사이 서비스를 바꿨으면 그 답은
+//     지금 서비스의 키 상태에 달지 않는다(stillPreset). 서비스를 바꿔도 칸의 글은 두고, [설정 적용] 때 그때의 서비스 자리에 저장된다(예전
+//     [키 저장]도 누른 때의 서비스에 저장했다).
+//   · 연결 확인(POST /api/llm/test)은 폼의 프리셋·base_url과 키 칸에 넣은 키(없으면 저장된 키)로 GET /models — 넣은 키는 저장하지 않는다
+//     (저장은 [설정 적용]). 서비스나 주소를 바꾸면 앞 확인의 결과(결과 줄·
 //     '▸ 자세히'·모델 목록)를 지우고 아직 안 온 답은 요청 번호로 알아봐 버린다(resetCheck·testSeq) — 앞 서비스의 모델이 새 서비스 것처럼
 //     고르기 칸에 남아 저장되지 않게. 사용자 정의 서비스는 주소 칸이 기본 화면에 있어서 서버 실패 문장의 '고급 설정 보기를 켜고' 안내
 //     대신 웹 문장(CUSTOM_FAILURES)을 보이고, 서버 문장은 '▸ 자세히'에 둔다. 확인하는 동안 [연결 확인]은 disabled가 아니라 바쁨(공용
@@ -27,8 +31,10 @@
 // EN: External-service (API) view of the chat-model tab — basic: one card with service, key page link, API key, connection check
 //     (plain reason + Details), model pick and a pricing note (the address field joins it for the custom service); advanced:
 //     service details (manual model ID, context size), prices, RealTalk cost guards and sampling cards with a reset button.
-//     Changing the service or address clears the last connection check and drops an answer that arrives late (request counter);
-//     a key save/delete answer that arrives after the service changed leaves the new service's key state alone. While checking,
+//     Changing the service or address clears the last connection check and drops an answer that arrives late (request counter).
+//     The API key field is saved by Apply with the other settings (collect() sends API_KEY while the field holds text; the server
+//     answers with a masked hint only) and the connection check uses the typed key, else the saved one; Delete is immediate after
+//     a dialog, and its late answer leaves a newly chosen service's key state alone. While checking,
 //     the button is marked busy (shared busy.js — aria-disabled, never disabled, so keyboard focus stays) and presses are ignored.
 //     llm.js embeds html() and calls wire/apply/collect/collectSampling/numFields/showSaveProblems.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -121,7 +127,7 @@ export function html() {
   return `
     <div class="card notice" id="api-setup-note" hidden>
       <h3>${t("외부 서비스로 바꾸는 중")}</h3>
-      <div>${t("서비스를 고르고 API 키를 저장한 뒤 [연결 확인]으로 모델을 고르고, 왼쪽 아래 [설정 적용]을 누르세요. 적용하기 전까지는 지금 처리 방식 그대로입니다.")}</div>
+      <div>${t("서비스를 고르고 API 키를 넣은 뒤 [연결 확인]으로 모델을 고르고, 왼쪽 아래 [설정 적용]을 누르세요. 적용하기 전까지는 지금 처리 방식 그대로입니다.")}</div>
       <div class="muted">${t("목소리·감정 분석·음성 인식은 계속 이 컴퓨터에서 처리합니다.")} ${t("리얼톡(화면을 보고 먼저 말 걸기)이 켜져 있으면 화면 사진을 보내는 요금이 계속 나갑니다. 캐릭터 앱의 리얼톡 설정을 확인하세요.")}</div>
       <div class="muted">${t("그만두려면 이 탭 맨 위에서 [이 컴퓨터 (그래픽카드)]를 누르세요.")}</div>
     </div>
@@ -138,8 +144,8 @@ export function html() {
       </div>
       <div class="row">
         <div class="field grow"><label for="api-key">${t("API 키")}</label>
-          <input type="password" id="api-key" class="grow" autocomplete="new-password" placeholder="${t("키를 넣고 [키 저장]을 누르세요")}"></div>
-        <button id="api-key-save">${t("키 저장")}</button>
+          <input type="password" id="api-key" class="grow" autocomplete="new-password" aria-describedby="api-key-hint"
+                 placeholder="${t("키를 넣으면 [설정 적용] 때 저장됩니다")}"></div>
         <button id="api-key-delete">${t("삭제")}</button>
         <span id="api-key-hint" class="muted"></span>
       </div>
@@ -247,7 +253,6 @@ export async function wire() {
     resetCheck();                    // 앞 서비스의 [연결 확인] 결과·모델 목록·아직 안 온 답은 쓸 수 없다 — [연결 확인]을 다시
   });
   document.getElementById("api-base-url").addEventListener("input", resetCheck);   // 주소를 고쳐도 앞 주소로 확인한 결과는 맞지 않는다
-  document.getElementById("api-key-save").addEventListener("click", saveKey);
   document.getElementById("api-key-delete").addEventListener("click", deleteKey);
   document.getElementById("api-test").addEventListener("click", testConnection);
   document.getElementById("api-sampling-defaults").addEventListener("click", resetSamplingDefaults);
@@ -377,7 +382,7 @@ async function refreshKeyHint() {
   try {
     const cfg = (await api.get("/api/config")).config;
     if (cfg.API_PRESET === sel.value) setKeyState(cfg.API_KEY_SET, cfg.API_KEY_HINT);
-    else document.getElementById("api-key-hint").textContent = t("키를 저장하면 이 서비스에 기억됩니다");
+    else document.getElementById("api-key-hint").textContent = t("키를 넣고 [설정 적용]을 누르면 이 서비스에 기억됩니다");
   } catch (_) { /* 힌트는 덤이다 */ }
 }
 
@@ -388,25 +393,29 @@ function stillPreset(preset) {
   return document.getElementById("api-preset").value === preset;
 }
 
-/** [키 저장] — PUT /api/llm/api-key로 키를 즉시 저장하고 입력칸을 비운다(설정 적용과 무관). 기다리는 사이 서비스를 바꿨으면 키는 보낸
- *  서비스에 저장됐다고 알리기만 하고 지금 서비스의 키 상태는 건드리지 않는다(stillPreset). 입력칸은 보낸 키 그대로일 때만 비운다. */
-async function saveKey() {
-  const preset = document.getElementById("api-preset").value;
+/** 키 칸에 넣은 글(앞뒤 빈칸 뺌, 없으면 "") — [설정 적용]이 API_KEY로 함께 보내고(collect), [연결 확인]이 그 키로 확인한다. 순수 읽기. */
+function typedKey() {
   const input = document.getElementById("api-key");
-  const key = input.value.trim();
-  if (!key) { log(t("API 키를 넣은 뒤 [키 저장]을 누르세요"), "log-warning"); return; }
-  try {
-    const r = await api.put("/api/llm/api-key", { preset, key });
-    if (input.value.trim() === key) input.value = "";        // 기다리는 사이 새로 넣은 키는 지우지 않는다
-    if (stillPreset(preset)) setKeyState(true, r.hint);
-    log(t("{0} 키를 저장했습니다 ({1}) — 다시 시작하지 않아도 다음 대화부터 씁니다", presetName(preset), r.hint ?? ""), "log-success");
-  } catch (err) { log(t("API 키를 저장하지 못했습니다: {0}", tErr(err)), "log-error"); }
+  return input ? input.value.trim() : "";
+}
+
+/**
+ * [설정 적용]이 끝난 뒤(llm.js onSaved — sent는 보낸 설정) — 서버가 키를 저장했으면(api_key_saved) 보낸 키 그대로인 칸만 비우고(기다리는 사이
+ * 새로 넣은 글은 지우지 않는다) 힌트(끝 4자)를 단다. 보낸 서비스가 아직 지금 서비스일 때만 힌트·[삭제]를 바꾼다(stillPreset). 키는 응답에
+ * 없다 — 힌트뿐. main.js는 이 뒤에 기준선을 다시 잡아 미적용 표시를 끈다.
+ */
+export function keySaved(result, sent) {
+  if (!result || !result.ok || !result.api_key_saved || !sent || !sent.API_KEY) return;
+  const input = document.getElementById("api-key");
+  if (input && input.value.trim() === sent.API_KEY) input.value = "";
+  if (stillPreset(sent.API_PRESET)) setKeyState(true, result.api_key_hint);
 }
 
 /** [삭제] — 창으로 물은 뒤 DELETE /api/llm/api-key로 현재 프리셋의 저장 키를 지운다. 기다리는 사이 서비스를 바꿨으면 지금 서비스의 키 상태는
- *  건드리지 않는다(stillPreset — [키 저장]과 같은 규칙). 묻는 창과 지우는 요청이 도는 동안 버튼은 바쁨(busy.js) — 그동안의 누름(두 번 누르기·
- *  Enter)은 무시한다(창이 둘 뜨고 지우기가 두 번 가지 않게). 지워 [삭제]가 꺼지면(disabled — 포커스가 다음 프레임에 body로 떨어진다) 포커스는
- *  키 칸으로 — 답을 기다리는 사이 사용자가 다른 곳으로 옮겼으면(Tab으로 [연결 확인]·서비스 고르기) 그대로 둔다. */
+ *  건드리지 않는다(stillPreset). 키 칸에 넣은 글은 그대로 둔다([설정 적용] 때 저장된다). 묻는 창과 지우는 요청이 도는 동안 버튼은
+ *  바쁨(busy.js) — 그동안의 누름(두 번 누르기·Enter)은 무시한다(창이 둘 뜨고 지우기가 두 번 가지 않게). 지워 [삭제]가 꺼지면(disabled —
+ *  포커스가 다음 프레임에 body로 떨어진다) 포커스는 키 칸으로 — 답을 기다리는 사이 사용자가 다른 곳으로 옮겼으면(Tab으로 [연결 확인]·서비스
+ *  고르기) 그대로 둔다. */
 async function deleteKey() {
   const preset = document.getElementById("api-preset").value;
   const del = document.getElementById("api-key-delete");
@@ -451,7 +460,8 @@ function deleteKeyDialog(preset) {
 }
 
 /**
- * [연결 확인] — POST /api/llm/test로 모델 목록을 받아 기본 화면 모델 고르기(대화용이 앞)를 채운다. 실패는 서버의 쉬운 사유
+ * [연결 확인] — POST /api/llm/test로 모델 목록을 받아 기본 화면 모델 고르기(대화용이 앞)를 채운다. 키 칸에 넣은 키가 있으면 그 키로
+ * 확인한다(key — 아직 저장 전, 서버는 저장하지 않는다), 없으면 저장된 키로. 실패는 서버의 쉬운 사유
  * (error_code별 error — Core/manager/routes/llm_api.py)만 보이고 서비스 원문(tech)은 '▸ 자세히'에. 요청 자체가 실패하면 쉬운
  * 한 줄과 '▸ 자세히'의 사유. 사용자 정의 서비스는 서버 문장의 '고급 설정 보기' 안내가 맞지 않는 분류만 CUSTOM_FAILURES 문장으로
  * 보이고 서버 문장은 '▸ 자세히'에 둔다. 답을 기다리는 사이 서비스·주소를 바꿨으면(resetCheck가 요청 번호를 올렸다) 그 답은 버린다 —
@@ -472,6 +482,7 @@ async function testConnection() {
     const r = await api.post("/api/llm/test", {
       preset,
       base_url: document.getElementById("api-base-url").value.trim(),
+      ...(typedKey() ? { key: typedKey() } : {}),
     });
     if (seq !== testSeq) return;          // 기다리는 사이 서비스·주소가 바뀌었다 — 이 답은 지금 화면의 것이 아니다
     if (!r.ok) {
@@ -545,7 +556,8 @@ function numberOr(id, def, parse) {
   return Number.isFinite(v) && v >= 0 ? v : def;
 }
 
-/** 모듈 계약 — 프리셋·base_url·모델·컨텍스트·단가·가드 키를 모은다. 순수 읽기(폴링이 매초 부른다). */
+/** 모듈 계약 — 프리셋·base_url·모델·컨텍스트·단가·가드 키를 모은다. 키 칸에 글이 있으면 API_KEY도(스펙 2026-10-13 control-panel-ui §5-2 —
+ *  [설정 적용] 때 함께 저장된다, 칸이 비면 키를 내지 않아 미적용 표시가 꺼진다). 순수 읽기(폴링이 매초 부른다). */
 export function collect() {
   const out = {
     API_PRESET: document.getElementById("api-preset").value,
@@ -553,6 +565,7 @@ export function collect() {
     API_MODEL: document.getElementById("api-model").value.trim(),
     API_CONTEXT_TOKENS: parseInt(document.getElementById("api-context").value, 10) || 32000,
   };
+  if (typedKey()) out.API_KEY = typedKey();
   for (const p of PRICES) out[p.key] = numberOr(p.id, 0, parseFloat);
   for (const g of GUARDS) out[g.key] = numberOr(g.id, g.def, (s) => parseInt(s, 10));
   return out;

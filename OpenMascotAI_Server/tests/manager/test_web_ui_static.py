@@ -441,7 +441,7 @@ def test_main_wires_dirty_indicator_and_restart_confirm():
                    "설정 저장 실패", "onSaved({ ok: false"):
         assert needle in src, f"{needle} 누락"
     # 기준선 재설정은 onSaved 뒤 — onSaved가 폼을 고쳐도 기준선에 포함되게(스펙 §3-3 step 3)
-    assert src.index("mod.onSaved(result)") < src.rindex("dirty.rebase()"), "rebase()는 onSaved 루프 뒤여야 한다"
+    assert src.index("mod.onSaved(result, sent)") < src.rindex("dirty.rebase()"), "rebase()는 onSaved 루프 뒤여야 한다"
 
 
 def test_model_select_rebases_dirty_after_pending_apply():
@@ -889,12 +889,12 @@ def test_monitoring_lamps_have_words_titles_and_asr():
 
 
 def test_small_display_fixes():
-    """U10: API 입력칸 grow, [hidden] 우선, 날짜 칸 어두운 색, 키 저장 버튼 이름."""
+    """U10: API 입력칸 grow, [hidden] 우선, 날짜 칸 어두운 색. [키 저장] 버튼은 없앴다 — 키는 [설정 적용] 때 함께 저장(계획 7)."""
     api = _read("tabs/llm/api_view.js")
     for input_id in ("api-base-url", "api-key", "api-model"):
         tag = re.search(r'<input[^>]*id="%s"[^>]*>' % input_id, api).group(0)
         assert 'class="grow"' in tag, f"{input_id} 입력칸이 늘어나지 않는다"
-    assert 't("키 저장")' in api
+    assert 't("키 저장")' not in api and 'id="api-key-save"' not in api, "키는 [설정 적용] 때 함께 저장한다(스펙 2026-10-13 §5-2, 계획 7)"
     css = _read_css("style.css")
     assert "[hidden] { display: none !important; }" in css
     assert "color-scheme: dark" in css
@@ -1001,7 +1001,7 @@ def test_rebase_sites_stay_fixed_after_reload_helper():
     main = _read("main.js")
     assert main.count("dirty.rebase()") == 3
     save = _fn_body(main, "async function applyConfig(")
-    assert save.index("mod.onSaved(result)") < save.index("dirty.rebase()"), "저장 성공 rebase는 onSaved 루프 뒤"
+    assert save.index("mod.onSaved(result, sent)") < save.index("dirty.rebase()"), "저장 성공 rebase는 onSaved 루프 뒤"
     boot = main[main.index("async function boot()"):]
     assert boot.index("dirty.trackTabs(collectByTab)") < boot.index("dirty.rebase()"), "탭별 기준선도 boot rebase가 잡는다"
     lang = main[main.index('getElementById("lang-btn")'):]
@@ -2816,7 +2816,9 @@ def test_home_status_card_crash_wording_reason_sentences_and_label():
     shown = re.findall(r't\("([^"]+)"\)', sentence)
     assert len(shown) == 4, shown
     # 키 미설정도 다른 셋과 같은 꼴(무엇이 문제인지 — 어디서 무엇을 할지) — 서버 문구("API 키 미설정 — …")를 그대로 쓰지 않는다
-    assert "API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣으세요" in shown and "API 키 미설정 — 대화 모델 탭에서 입력하세요" not in shown
+    # 키는 [설정 적용] 때 저장된다(계획 7) — 키 안내도 그 단계까지
+    assert ("API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣고 [설정 적용]을 누르세요" in shown
+            and "API 키 미설정 — 대화 모델 탭에서 입력하세요" not in shown)
     gate = sys.modules.get("check_simple_view")
     if gate is None:                                                   # test_basic_view_copy.py와 같은 이름으로 한 번만 불러온다
         spec = importlib.util.spec_from_file_location(
@@ -3375,7 +3377,7 @@ def test_external_service_view_basic_card_and_advanced_cards():
     svc = tpl[tpl.index('id="api-service-card"'):tpl.index('id="api-detail-card"')]
     assert "data-level" not in svc[:svc.index(">")], "'외부 서비스' 카드는 기본 화면"
     for needle in ('t("외부 서비스", { ctx: "카드 제목" })', 'settingAttrs("API_PRESET")', 'id="api-key-page"', 't("키 받는 곳 ↗")',
-                   'id="api-base-url-field" ${settingAttrs("API_BASE_URL")}', 't("주소")', 'id="api-key"', 't("키 저장")', 't("연결 확인")',
+                   'id="api-base-url-field" ${settingAttrs("API_BASE_URL")}', 't("주소")', 'id="api-key"', 'aria-describedby="api-key-hint"', 't("연결 확인")',
                    'moreHtml("api-test-more")', 'settingAttrs("API_MODEL")', '<select id="api-model-pick" class="grow" data-user-text>',
                    't("쓴 만큼 요금이 나갑니다 — 홈에서 오늘·이번 달 사용량을 볼 수 있습니다.")', 'id="api-save-note"'):
         assert needle in svc, f"'외부 서비스' 카드: {needle} 누락"
@@ -3439,11 +3441,12 @@ def test_external_service_view_basic_card_and_advanced_cards():
     assert not [s for s in _t_literals(api) if "임베딩" in s], "뒤쪽 묶음 머리는 쉬운 말('대화용이 아닌 모델') — 기술 분류 이름(임베딩…)을 늘어놓지 않는다"
     assert "renderModelPick();" in _fn_body(api, "export function apply(")
     # 키 저장·삭제의 늦은 답(5a 마무리) — 기다리는 사이 서비스를 바꿨으면 지금 서비스의 키 상태(저장됨 힌트·[삭제])를 건드리지 않는다. 보낸 서비스를
-    # 기억해 비교한다(바꿨다가 같은 서비스로 돌아왔으면 그 답이 맞다). 입력칸은 보낸 키 그대로일 때만 비운다
+    # 기억해 비교한다(바꿨다가 같은 서비스로 돌아왔으면 그 답이 맞다). 키 저장은 [설정 적용]이 한다(계획 7 — keySaved: 입력칸은 보낸 키 그대로일
+    # 때만 비운다)
     assert 'return document.getElementById("api-preset").value === preset;' in _fn_body(api, "function stillPreset(")
-    save = _fn_body(api, "async function saveKey(")
-    assert save.index('await api.put("/api/llm/api-key"') < save.index("if (stillPreset(preset)) setKeyState(true, r.hint);")
-    assert 'if (input.value.trim() === key) input.value = "";' in save and save.count("setKeyState(") == 1
+    saved = _fn_body(api, "export function keySaved(")
+    assert 'if (input && input.value.trim() === sent.API_KEY) input.value = "";' in saved
+    assert "if (stillPreset(sent.API_PRESET)) setKeyState(true, result.api_key_hint);" in saved and saved.count("setKeyState(") == 1
     delete = _fn_body(api, "async function deleteKey(")
     assert delete.index("await api.del(") < delete.index('if (stillPreset(preset)) setKeyState(false, "");') and delete.count("setKeyState(") == 1
     # 사용자 정의 서비스는 주소 칸이 기본 화면에 있다 — 서버 실패 문장 가운데 '고급 설정 보기를 켜고 주소 칸을…' 안내가 붙은 분류만 웹 문장으로
@@ -5993,3 +5996,34 @@ def test_other_panel_windows_ignore_input_not_meant_for_them():
     assert not re.search(r'addEventListener\("(?:dblclick|click)", (?:pick|\(\) =>)', code), "목록 항목의 누름은 모두 freshPress를 거친다"
     assert len(re.findall(r'addEventListener\("(?:dblclick|click)"', code)) == 3 and code.count("fresh(e)") == 4, \
         "폴더 dblclick·파일 click·dblclick(그리고 [위로]) — 모두 창 안에서 새로 누른 것만"
+
+
+def test_api_key_is_saved_by_apply_settings():
+    """계획 7 Task 2 — API 키는 [설정 적용] 때 다른 설정과 함께 저장한다(스펙 2026-10-13 control-panel-ui §5-2): [키 저장]은 없고, 키 칸에 글이
+    있으면 collect()가 API_KEY로 내어 미적용 표시가 켜지며(탭 점·[설정 적용] — 키는 재시작이 필요 없어 서버가 panel_only_keys에 싣는다),
+    저장되면 보낸 키 그대로인 칸만 비우고 힌트를 단다(main.js가 보낸 설정을 onSaved에 넘긴다). 키는 다른 요청(그래픽카드 메모리 예상)에
+    싣지 않고, [연결 확인]은 넣은 키로 확인한다(서버는 저장하지 않는다). 홈 상태 카드의 키·주소 안내는 [설정 적용]까지 말한다."""
+    api = _read("tabs/llm/api_view.js")
+    assert 'id="api-key-save"' not in api and 't("키 저장")' not in api and "function saveKey(" not in api
+    assert 'api.put("/api/llm/api-key"' not in api, "키는 [설정 적용](PUT /api/config)으로만 저장한다 — [삭제]만 즉시"
+    assert 'aria-describedby="api-key-hint"' in api and 't("키를 넣으면 [설정 적용] 때 저장됩니다")' in api
+    assert 't("키를 넣고 [설정 적용]을 누르면 이 서비스에 기억됩니다")' in _fn_body(api, "async function refreshKeyHint(")
+    assert "API 키를 넣은 뒤 [연결 확인]으로" in _fn_body(api, "export function html(")
+    assert "if (typedKey()) out.API_KEY = typedKey();" in _fn_body(api, "export function collect(")
+    assert 'return input ? input.value.trim() : "";' in _fn_body(api, "function typedKey(")
+    assert "...(typedKey() ? { key: typedKey() } : {})," in _fn_body(api, "async function testConnection(")
+    llm = _read("tabs/llm.js")
+    est = _fn_body(llm, "async function refreshEstimate(")
+    assert est.index("delete body.API_KEY;") < est.index('api.post("/api/llm/vram-estimate", body)'), "키를 예상 요청에 싣지 않는다"
+    saved = _fn_body(llm, "export function onSaved(")
+    assert saved.startswith("export function onSaved(result, sentAll) {") and "apiView.keySaved(result, sentAll);" in saved
+    # 매개변수 이름이 몸통의 const와 겹치면(아래 숫자 저장값 줄의 const sent) 부를 때 ReferenceError(TDZ)로 저장 뒤 처리가 멈춘다
+    assert "const sentAll" not in saved and "let sentAll" not in saved and "const sent = collectConfig();" in saved
+    main = _read("main.js")
+    apply = _fn_body(main, "async function applyConfig(")
+    assert apply.index("const sent = collectAll();") < apply.index('"/api/config", sent);') < apply.index("mod.onSaved(result, sent);")
+    sc = _read("tabs/monitoring/status_card.js")
+    for line in ("API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣고 [설정 적용]을 누르세요",
+                 "API 키가 거부됐습니다 — 대화 모델 탭에서 키를 다시 넣고 [설정 적용]을 누르세요",
+                 "서비스 주소가 비어 있습니다 — 대화 모델 탭에서 주소를 넣고 [설정 적용]을 누르세요"):
+        assert f't("{line}")' in sc, line

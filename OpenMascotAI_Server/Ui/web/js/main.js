@@ -370,8 +370,9 @@ on("status", (s) => {
  */
 async function applyConfig({ askBeforeRestart = false } = {}) {
   let result;
+  const sent = collectAll();     // 보낸 설정 — 탭 onSaved가 받는다(API 키 칸은 보낸 키 그대로일 때만 비운다)
   try {
-    result = await api.put(askBeforeRestart ? "/api/config?defer_restart=1" : "/api/config", collectAll());
+    result = await api.put(askBeforeRestart ? "/api/config?defer_restart=1" : "/api/config", sent);
   } catch (err) {
     // 거부 사유(400 detail·detail_i18n)는 tErr로 번역 — 템플릿이 없으면 detail·message 원문
     report(t("설정 저장 실패: {0}", tErr(err)), "log-error");
@@ -408,7 +409,7 @@ async function applyConfig({ askBeforeRestart = false } = {}) {
   if (warned.length) notify(saved + " · " + warned[0], "log-warning");
   else notify(saved, "log-success");
   for (const [, mod] of liveTabs()) {     // 부팅 실패 탭은 저장에 끼지 않았으니 결과 훅도 부르지 않는다
-    if (mod.onSaved) mod.onSaved(result);
+    if (mod.onSaved) mod.onSaved(result, sent);
   }
   dirty.rebase();
   hiddenValues.refresh();      // 숨긴 값 알림을 방금 저장한 값으로(기다리지 않는다 — 못 읽으면 지난 판정을 둔다)

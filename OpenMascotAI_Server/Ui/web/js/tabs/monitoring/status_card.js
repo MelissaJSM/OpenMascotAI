@@ -273,9 +273,9 @@ function reasonTemplate(b) {
  *  HTTP 오류·예외 원문) 연결하지 못했다는 문장. */
 function reasonSentence(b) {
   const tpl = reasonTemplate(b);
-  if (tpl === REASON_KEY_MISSING) return t("API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣으세요");
-  if (tpl === REASON_KEY_REJECTED) return t("API 키가 거부됐습니다 — 대화 모델 탭에서 키를 확인하세요");
-  if (tpl === REASON_NO_ADDRESS) return t("서비스 주소가 비어 있습니다 — 대화 모델 탭에서 주소를 넣으세요");
+  if (tpl === REASON_KEY_MISSING) return t("API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣고 [설정 적용]을 누르세요");
+  if (tpl === REASON_KEY_REJECTED) return t("API 키가 거부됐습니다 — 대화 모델 탭에서 키를 다시 넣고 [설정 적용]을 누르세요");
+  if (tpl === REASON_NO_ADDRESS) return t("서비스 주소가 비어 있습니다 — 대화 모델 탭에서 주소를 넣고 [설정 적용]을 누르세요");
   return t("외부 서비스에 연결하지 못했습니다 — 인터넷 연결과 대화 모델 탭의 설정을 확인하세요");
 }
 

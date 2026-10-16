@@ -124,8 +124,10 @@ async function refreshEstimate() {
   if (!collectAllConfig) return;
   const seq = ++estimateSeq;
   let data;
+  const body = collectAllConfig();
+  delete body.API_KEY;                 // 키 칸의 글은 예상과 무관하다 — 키를 다른 요청에 싣지 않는다([설정 적용]만 보낸다)
   try {
-    data = await api.post("/api/llm/vram-estimate", collectAllConfig());
+    data = await api.post("/api/llm/vram-estimate", body);
   } catch (err) {
     if (seq !== estimateSeq) return;
     gpu.renderEstimate(null);        // 조회 실패 — 줄을 비운다(추정은 곁가지, 카드를 깨지 않는다)
@@ -618,11 +620,13 @@ export function collectConfig() {
 }
 
 // 저장 성공 시에만 모델 선택 폴백 기준을 옮긴다(model_select.markSaved 참고).
-/** 저장 결과 훅(main.js) — 성공했을 때만 model_select의 폴백 기준·숫자 저장값을 옮기고 첫 API 전환 안내를 내린다.
- * 거부면 API 설정 사유(base_url 등)를 API 화면 연결 카드에 한 줄로 보인다(S3 후속). */
-export function onSaved(result) {
+/** 저장 결과 훅(main.js) — 성공했을 때만 model_select의 폴백 기준·숫자 저장값을 옮기고 첫 API 전환 안내를 내린다. API 키 칸은 보낸 키가
+ * 저장됐으면 비우고 힌트를 단다(sentAll — main.js가 보낸 설정 전체, api_view.keySaved — 아래 숫자 저장값 줄의 const sent와 이름이 겹치면
+ * 호출 때 ReferenceError가 난다). 거부면 API 설정 사유(base_url·키 모양 등)를 API 화면 연결 카드에 한 줄로 보인다(S3 후속). */
+export function onSaved(result, sentAll) {
   if (result && result.ok) {
     modelSelect.markSaved();
+    apiView.keySaved(result, sentAll);
     apiView.showSetupNote(false);
     const sent = collectConfig();
     for (const f of sentFields()) if (sent[f.key] !== undefined) savedNums[f.key] = sent[f.key];

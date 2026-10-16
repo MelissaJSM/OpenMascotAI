@@ -341,8 +341,8 @@
       "ctx": ""
     },
     {
-      "ko": "API 키가 거부됐습니다 — 대화 모델 탭에서 키를 확인하세요",
-      "en": "The API key was rejected - check the key in the Chat model tab",
+      "ko": "API 키가 거부됐습니다 — 대화 모델 탭에서 키를 다시 넣고 [설정 적용]을 누르세요",
+      "en": "The API key was rejected - enter the key again on the Chat model tab and press [Apply settings]",
       "ctx": ""
     },
     {
@@ -361,18 +361,8 @@
       "ctx": ""
     },
     {
-      "ko": "API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣으세요",
-      "en": "No API key is saved - enter the key in the Chat model tab",
-      "ctx": ""
-    },
-    {
-      "ko": "API 키를 넣은 뒤 [키 저장]을 누르세요",
-      "en": "Enter the API key, then press [Save key]",
-      "ctx": ""
-    },
-    {
-      "ko": "API 키를 저장하지 못했습니다: {0}",
-      "en": "Couldn't save the API key: {0}",
+      "ko": "API 키가 저장돼 있지 않습니다 — 대화 모델 탭에서 키를 넣고 [설정 적용]을 누르세요",
+      "en": "No API key is saved - enter the key on the Chat model tab and press [Apply settings]",
       "ctx": ""
     },
     {
@@ -1283,11 +1273,6 @@
     {
       "ko": "{0} 칸은 글이어야 합니다",
       "en": "The {0} field must be text",
-      "ctx": ""
-    },
-    {
-      "ko": "{0} 키를 저장했습니다 ({1}) — 다시 시작하지 않아도 다음 대화부터 씁니다",
-      "en": "Saved the {0} key ({1}) - it's used from the next message, no restart needed",
       "ctx": ""
     },
     {
@@ -4876,8 +4861,8 @@
       "ctx": ""
     },
     {
-      "ko": "서비스 주소가 비어 있습니다 — 대화 모델 탭에서 주소를 넣으세요",
-      "en": "The service address is empty - enter it in the Chat model tab",
+      "ko": "서비스 주소가 비어 있습니다 — 대화 모델 탭에서 주소를 넣고 [설정 적용]을 누르세요",
+      "en": "The service address is empty - enter it on the Chat model tab and press [Apply settings]",
       "ctx": ""
     },
     {
@@ -4906,8 +4891,8 @@
       "ctx": ""
     },
     {
-      "ko": "서비스를 고르고 API 키를 저장한 뒤 [연결 확인]으로 모델을 고르고, 왼쪽 아래 [설정 적용]을 누르세요. 적용하기 전까지는 지금 처리 방식 그대로입니다.",
-      "en": "Choose a service, save its API key, pick a model with [Check connection], then press [Apply settings] at the bottom left. Until you apply, chats keep running where they do now.",
+      "ko": "서비스를 고르고 API 키를 넣은 뒤 [연결 확인]으로 모델을 고르고, 왼쪽 아래 [설정 적용]을 누르세요. 적용하기 전까지는 지금 처리 방식 그대로입니다.",
+      "en": "Choose a service, enter its API key, pick a model with [Check connection], then press [Apply settings] at the bottom left. Until you apply, chats keep running where they do now.",
       "ctx": ""
     },
     {
@@ -7756,18 +7741,13 @@
       "ctx": ""
     },
     {
-      "ko": "키 저장",
-      "en": "Save key",
+      "ko": "키를 넣고 [설정 적용]을 누르면 이 서비스에 기억됩니다",
+      "en": "Enter a key and press [Apply settings] to remember it for this service",
       "ctx": ""
     },
     {
-      "ko": "키를 넣고 [키 저장]을 누르세요",
-      "en": "Enter the key and press [Save key]",
-      "ctx": ""
-    },
-    {
-      "ko": "키를 저장하면 이 서비스에 기억됩니다",
-      "en": "Saving a key remembers it for this service",
+      "ko": "키를 넣으면 [설정 적용] 때 저장됩니다",
+      "en": "The key is saved when you press [Apply settings]",
       "ctx": ""
     },
     {
