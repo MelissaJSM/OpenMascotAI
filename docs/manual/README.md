@@ -63,19 +63,20 @@ python -m pytest scripts/docs
 
 ## 스크린샷
 
-**서버 관리 UI는 자동으로 찍습니다.**
+**서버 관리 UI는 자동으로 찍습니다.** 실제 데이터로는 찍지 않습니다 — `OpenMascotAI_Server/` 와 `scripts/docs/` 를 스크래치에 복사해 가짜 데이터로 띄웁니다([`SHOTLIST.md`](SHOTLIST.md) '촬영 전 확인').
 
 ```bash
-python scripts/docs/run_manager.py --port 3990          # 창 없이 관리 서버만 띄운다
-uv run --with playwright python scripts/docs/shoot_server.py --lang ko --out docs/manual/ko/images/server
-uv run --with playwright python scripts/docs/shoot_server.py --lang en --out docs/manual/en/images/server
+python <스크래치>/scripts/docs/run_manager.py --port 3990          # 복사본의 관리 서버만 창 없이 띄운다
+uv run --with playwright python scripts/docs/shoot_server.py --repo <스크래치> --lang ko --out docs/manual/ko/images/server
+uv run --with playwright python scripts/docs/shoot_server.py --repo <스크래치> --lang en --out docs/manual/en/images/server
 ```
 
-촬영 직전에 윈도우 계정명과 생년월일을 화면에서 치환하고, **하나라도 남아 있으면 촬영을 중단합니다.**
+시작할 때 SHOTLIST의 '촬영 전 확인'을 출력하고, 관리 패널이 `--repo` 복사본의 `data/` 를 쓰는지 확인합니다(이 저장소의 실제 데이터로 띄운 관리 패널은 `--allow-real-data` 없이는 찍지 않는다).
+장면마다 찍기 직전에 화면 글을 바꿔 계정명·컴퓨터 이름·경로 속 사용자 폴더·생년월일·기억 내용·대화 제목·네트워크 주소와 어댑터 이름·기기 이름·기록 줄·키 힌트를 가리고, **알려진 개인정보 모양이 하나라도 남아 있으면 촬영을 중단합니다.**
 UI 언어를 바꿔 두 벌을 찍은 뒤 원래 언어로 되돌립니다.
 
-사이드바 탭 11장(고급 전용 '기록·진단'은 그 장면에서만 '고급 설정 보기'를 켜고 찍는다) 외에 `EXTRA_SHOTS` 로 하위 탭·모드 전환 장면 3장(`library-qat` · `library-lora` · `llm-api`)을 더 찍습니다. 촬영 전에 가려야 할 것(네트워크 주소·기기 이름·대화 목록 등)은 [`SHOTLIST.md`](SHOTLIST.md)의 관리 패널 절을 보세요.
-API 화면은 저장 없이 폼만 바꾸고 되돌리므로 사용자 설정은 건드리지 않으며, 저장된 키의 끝 4자리 힌트도 가립니다.
+사이드바 탭 11장(고급 전용 '기록·진단'은 그 장면에서만 '고급 설정 보기'를 켜고 찍는다) 외에 `EXTRA_SHOTS` 로 하위 탭·모드 전환 장면 3장(`library-qat` · `library-lora` · `llm-api`)을 더 찍습니다. 무엇을 가리고 무엇을 손봐야 하는지는 [`SHOTLIST.md`](SHOTLIST.md)의 '촬영 전 확인'에 있습니다.
+API 화면은 저장 없이 폼만 바꾸고 되돌리므로 사용자 설정은 건드리지 않습니다.
 
 **클라이언트는 자동화가 불가능합니다.** Unity IL2CPP 투명 오버레이라 접근성 트리가 없습니다.
 무엇을 어떤 상태로 찍을지는 [`SHOTLIST.md`](SHOTLIST.md)에 있습니다.
