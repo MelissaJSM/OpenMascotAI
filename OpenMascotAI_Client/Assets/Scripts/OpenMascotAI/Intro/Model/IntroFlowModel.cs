@@ -84,8 +84,8 @@ namespace OpenMascotAI.Intro
     }
 
     /// <summary>인트로 흐름의 순수 로직 — 전이·문구·버튼 구성·경로/URL 조립.
-    /// 문구는 승인된 목업이 단일 출처다(임의 수정 금지). 예외: 사용자 결정 G14(2026-09-29)로 기존 문구는 그대로 두고 새 상태
-    /// (서버 준비 중·자동 진행 카운트다운·실패 사유별 안내)에 필요한 문장만 더했다.</summary>
+    /// 문구는 캐릭터 앱 사용자 중심 UI 설계(스펙 2026-10-16 character-app-ui §5-2·§8 — 해요체, 무슨 일인지 + 할 일)가 단일 출처다. 2026-09-29 G14("인트로 기존 문구
+    /// 유지")는 그 설계로 대체됐다(캐릭터 앱 C3). 서버 실패 화면의 원인별 문구는 ServerCauseModel.</summary>
     public static class IntroFlowModel
     {
         /// <summary>다음 단계 — 선형 순서. Done 이후는 Done.</summary>
@@ -97,14 +97,14 @@ namespace OpenMascotAI.Intro
             _                      => IntroStep.Done,
         };
 
-        /// <summary>단계 진행 중 로딩 문구. Done은 "시작합니다…".</summary>
+        /// <summary>단계 진행 중 로딩 문구(스펙 §5-2). Done은 "시작할게요…".</summary>
         public static string StatusText(IntroStep step) => step switch
         {
-            IntroStep.LoadSettings => Loc.T("사용자 설정을 불러오고 있습니다…"),
-            IntroStep.UpdateCheck  => Loc.T("업데이트를 확인하고 있습니다…"),
-            IntroStep.ServerHealth => Loc.T("서버 상태를 확인하고 있습니다…"),
-            IntroStep.VadEnsure    => Loc.T("음성 인식에 필요한 파일을 확인하고 있습니다…"),
-            _                      => Loc.T("시작합니다…"),
+            IntroStep.LoadSettings => Loc.T("설정을 불러오는 중이에요…"),
+            IntroStep.UpdateCheck  => Loc.T("새 버전을 확인하는 중이에요…"),
+            IntroStep.ServerHealth => Loc.T("서버를 찾는 중이에요…"),
+            IntroStep.VadEnsure    => Loc.T("음성 인식에 필요한 파일을 확인하는 중이에요…"),
+            _                      => Loc.T("시작할게요…"),
         };
 
         /// <summary>단계가 실패했을 때의 실패 종류. LoadSettings·Done은 None.</summary>
@@ -120,8 +120,8 @@ namespace OpenMascotAI.Intro
         public static string FailureText(IntroFailure failure) => failure switch
         {
             IntroFailure.Server   => Loc.T("서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요."),
-            IntroFailure.Download => Loc.T("VAD 모델을 내려받지 못했습니다. 네트워크 연결을 확인해 주세요."),
-            IntroFailure.Update   => Loc.T("업데이트에 실패했습니다. 네트워크 연결을 확인해 주세요."),
+            IntroFailure.Download => Loc.T("말 시작·끝 감지 파일을 받지 못했어요. 인터넷 연결을 확인해 주세요."),
+            IntroFailure.Update   => Loc.T("업데이트하지 못했어요. 인터넷 연결을 확인해 주세요."),
             // G14(2026-09-29): 승인 문구는 그대로 두고 새 상태(서버 준비 중 시간 초과)에 필요한 문장만 더한다.
             IntroFailure.ServerNotReady => Loc.T("서버가 아직 준비 중입니다. 서버 관리 창에서 모델을 불러오고 있는지 확인해 주세요."),
             // 보안 S2 2단계: 서버가 접속 토큰을 받아 주지 않았다 — 새 상태라 문장을 더한다(G14). 인트로에는 설정 창이 없어 시작한 뒤 고친다.
@@ -130,8 +130,8 @@ namespace OpenMascotAI.Intro
         };
 
         /// <summary>
-        /// 실패 화면 문구 — 사유별(A8 #17). 다운로드·업데이트의 네트워크 사유(또는 사유 없음)는 위 기존 문구 그대로이고, 쓰기 권한·디스크 공간·멈춤·
-        /// 무결성·그 밖의 사유에만 새 문장을 쓴다(G14: 승인 문구는 유지하고 새 상태에 필요한 문장만 추가). 서버 실패는 사유와 무관하다.
+        /// 실패 화면 문구 — 사유별(A8 #17). 다운로드·업데이트의 네트워크 사유(또는 사유 없음)는 위 기본 문구이고, 쓰기 권한·디스크 공간·멈춤·무결성·그 밖의 사유에는
+        /// 그 사유의 할 일을 쓴다(파일 이름 대신 '말 시작·끝 감지 파일' — 스펙 §5-2). 서버 실패는 사유와 무관하다.
         /// </summary>
         public static string FailureText(IntroFailure failure, DownloadFailureKind kind)
         {
@@ -140,25 +140,25 @@ namespace OpenMascotAI.Intro
             {
                 switch (kind)
                 {
-                    case DownloadFailureKind.WriteDenied: return Loc.T("VAD 모델을 저장할 수 없습니다. 앱 폴더와 사용자 폴더에 쓸 권한이 있는지 확인해 주세요.");
-                    case DownloadFailureKind.DiskFull: return Loc.T("디스크 공간이 부족해 VAD 모델을 저장하지 못했습니다. 여유 공간을 확보해 주세요.");
-                    case DownloadFailureKind.Stalled: return Loc.F("VAD 모델 내려받기가 {0}초 넘게 멈췄습니다. 네트워크 연결을 확인해 주세요.", stallSec);
-                    case DownloadFailureKind.Integrity: return Loc.T("내려받은 VAD 모델 파일이 올바르지 않습니다. 다시 시도해 주세요.");
-                    case DownloadFailureKind.Other: return Loc.T("VAD 모델을 준비하지 못했습니다. 다시 시도해 주세요.");
+                    case DownloadFailureKind.WriteDenied: return Loc.T("말 시작·끝 감지 파일을 저장하지 못했어요. 앱 폴더와 사용자 폴더에 쓸 권한이 있는지 확인해 주세요.");
+                    case DownloadFailureKind.DiskFull: return Loc.T("디스크 공간이 모자라 말 시작·끝 감지 파일을 저장하지 못했어요. 공간을 비워 주세요.");
+                    case DownloadFailureKind.Stalled: return Loc.F("말 시작·끝 감지 파일 받기가 {0}초 넘게 멈췄어요. 인터넷 연결을 확인해 주세요.", stallSec);
+                    case DownloadFailureKind.Integrity: return Loc.T("받은 말 시작·끝 감지 파일이 올바르지 않아요. 다시 시도해 주세요.");
+                    case DownloadFailureKind.Other: return Loc.T("말 시작·끝 감지 파일을 준비하지 못했어요. 다시 시도해 주세요.");
                 }
             }
             else if (failure == IntroFailure.Update)
             {
                 switch (kind)
                 {
-                    case DownloadFailureKind.WriteDenied: return Loc.T("앱 폴더에 쓸 수 없어 업데이트하지 못했습니다. 쓰기 가능한 폴더로 옮기거나 권한을 확인해 주세요.");
-                    case DownloadFailureKind.DiskFull: return Loc.T("디스크 공간이 부족해 업데이트하지 못했습니다. 여유 공간을 확보해 주세요.");
-                    case DownloadFailureKind.Stalled: return Loc.F("업데이트 내려받기가 {0}초 넘게 멈췄습니다. 네트워크 연결을 확인해 주세요.", stallSec);
-                    case DownloadFailureKind.Integrity: return Loc.T("내려받은 업데이트 파일이 올바르지 않습니다. 다시 시도해 주세요.");
-                    case DownloadFailureKind.Other: return Loc.T("업데이트를 적용하지 못했습니다. 다시 시도해 주세요.");
+                    case DownloadFailureKind.WriteDenied: return Loc.T("앱 폴더에 쓸 수 없어 업데이트하지 못했어요. 쓸 수 있는 폴더로 옮기거나 권한을 확인해 주세요.");
+                    case DownloadFailureKind.DiskFull: return Loc.T("디스크 공간이 모자라 업데이트하지 못했어요. 공간을 비워 주세요.");
+                    case DownloadFailureKind.Stalled: return Loc.F("업데이트 받기가 {0}초 넘게 멈췄어요. 인터넷 연결을 확인해 주세요.", stallSec);
+                    case DownloadFailureKind.Integrity: return Loc.T("받은 업데이트 파일이 올바르지 않아요. 다시 시도해 주세요.");
+                    case DownloadFailureKind.Other: return Loc.T("업데이트를 적용하지 못했어요. 다시 시도해 주세요.");
                 }
             }
-            return FailureText(failure);   // 서버 실패, 그리고 네트워크·사유 없음은 기존 문구
+            return FailureText(failure);   // 서버 실패, 그리고 네트워크·사유 없음은 기본 문구
         }
 
         /// <summary>/health 재확인 간격(초) — 서버가 준비 중(503)인 동안.</summary>
@@ -209,26 +209,35 @@ namespace OpenMascotAI.Intro
         public static bool IsAccessProblem(ServerHealthStatus status)
             => status == ServerHealthStatus.AccessDenied || status == ServerHealthStatus.RateLimited;
 
-        /// <summary>서버 준비 대기 중 상태 문구 — 경과 초를 붙여 멈춘 것이 아님을 보인다(G14: 새 상태용으로 추가한 문장).</summary>
-        public static string WarmingUpText(int elapsedSec) => Loc.F("서버가 준비 중입니다… {0}초", elapsedSec);
+        /// <summary>서버 준비 대기 중 상태 문구 — 경과 초를 붙여 멈춘 것이 아님을 보인다(원인 화면 L3의 제목과 같은 말 — ServerCauseModel.Title).</summary>
+        public static string WarmingUpText(int elapsedSec) => ServerCauseModel.Title(ServerCause.Starting, "", elapsedSec);
 
-        /// <summary>자동 진행 카운트다운 중인 [그래도 시작] 라벨 — "그래도 시작 (27초)"(G14: 새 상태용으로 추가한 문장).</summary>
+        /// <summary>자동 진행 카운트다운 중인 [서버 없이 시작] 라벨 — "서버 없이 시작 (27초)".</summary>
         public static string CountdownLabel(string continueLabel, int remainingSec) => Loc.F("{0} ({1}초)", continueLabel, remainingSec);
 
         /// <summary>앱 폴더에 쓸 수 없을 때 기동 뒤 한 번 띄우는 말풍선(A8 #17) — 사람 이름 없이.</summary>
         public static string AppFolderNotWritableNotice => Loc.T("앱 폴더에 쓸 수 없어 자동 업데이트를 할 수 없어요. 쓰기 가능한 폴더(예: 문서)로 옮기면 업데이트할 수 있어요.");
 
-        /// <summary>실패 화면 [그래도 시작] 버튼 라벨 — 무엇을 포기하고 시작하는지 괄호로 덧붙인다.</summary>
+        /// <summary>실패 화면의 계속 버튼 라벨 — 무엇 없이 시작하는지 말한다(스펙 §5-2·§5-3: 서버 없이 시작·음성 인식 없이 시작·업데이트 없이 시작).</summary>
         public static string ContinueLabel(IntroFailure failure) => failure switch
         {
-            IntroFailure.Download => Loc.T("그래도 시작 (음성 인식 꺼짐)"),
-            IntroFailure.Update   => Loc.T("그래도 시작 (업데이트 없이)"),
-            _                     => Loc.T("그래도 시작"),
+            IntroFailure.Download => Loc.T("음성 인식 없이 시작"),
+            IntroFailure.Update   => Loc.T("업데이트 없이 시작"),
+            _                     => Loc.T("서버 없이 시작"),
         };
 
-        /// <summary>서버 준비 대기 화면의 건너뛰기 버튼 라벨(K3 후속) — 새 문장 없이 실패 화면의 승인 문구 [그래도 시작]을 그대로 쓴다(G14).
+        /// <summary>서버 준비 대기 화면의 건너뛰기 버튼 라벨(K3 후속) — 실패 화면과 같은 [서버 없이 시작].
         /// 최대 180초(+실패 화면 30초)를 기다리지 않고 메인 씬으로 — 메인 씬이 서버에 어차피 다시 접속한다.</summary>
-        public static string WarmingUpSkipLabel => ContinueLabel(IntroFailure.ServerNotReady);
+        public static string WarmingUpSkipLabel => ContinueLabel(IntroFailure.Server);
+
+        /// <summary>실패 화면의 다시 시도 버튼 라벨(스펙 §5-3 — 다시 시도 / Try again).</summary>
+        public static string RetryLabel => Loc.T("다시 시도");
+
+        /// <summary>말 시작·끝 감지 파일(VAD 모델)을 받는 동안 진행 바 위 왼쪽 글(스펙 §5-2 — 파일 이름 대신 '말 감지 파일').</summary>
+        public static string VadDownloadLabel => Loc.T("말 감지 파일 받는 중");
+
+        /// <summary>말 시작·끝 감지 파일을 받는 동안 상태 글.</summary>
+        public static string VadDownloadStatus => Loc.T("음성 인식에 필요한 파일을 받는 중이에요…");
 
         /// <summary>설정에 ip가 비어 있을 때의 /health 대상 호스트.</summary>
         public const string DefaultServerIp = "localhost";

@@ -86,6 +86,31 @@ namespace OpenMascotAI.UiText.Tests
             Add("intro", IntroFlowModel.WarmingUpText(27));
             Add("intro", IntroFlowModel.WarmingUpSkipLabel);
             Add("intro", IntroFlowModel.AppFolderNotWritableNotice);
+            Add("intro", IntroFlowModel.RetryLabel);
+            Add("intro", IntroFlowModel.VadDownloadLabel);
+            Add("intro", IntroFlowModel.VadDownloadStatus);
+
+            // ── 시작 화면 원인별 화면(스펙 §8-2 — 11칸, 이 컴퓨터·다른 PC의 버튼) ──
+            foreach (ServerCause cause in Enum.GetValues(typeof(ServerCause)))
+            {
+                if (cause == ServerCause.None) continue;
+                Add("intro", ServerCauseModel.Title(cause, "192.0.2.10", 27));
+                Add("intro", ServerCauseModel.Body(cause));
+                Add("intro", ServerCauseModel.ActionLabel(ServerCauseModel.ActionOf(cause, true)));
+                Add("intro", ServerCauseModel.ActionLabel(ServerCauseModel.ActionOf(cause, false)));
+                Add("intro", ServerCauseModel.LinkLabel(ServerCauseModel.LinkOf(cause)));
+                Add("settings", ServerCauseModel.DisconnectedLine(cause, "192.0.2.10"));   // 서버 연결 탭 상태 줄(스펙 §8-6)
+            }
+            Add("intro", ServerCauseModel.Footnote);
+            Add("intro", ServerCauseModel.PanelNotRunning);
+            // ── 서버 연결 탭 상태 줄·관리 패널 줄(스펙 §3-5·§8-4) ──
+            Add("settings", ServerCauseModel.CheckingLine);
+            Add("settings", ServerCauseModel.ConnectedLine);
+            Add("settings", ServerCauseModel.RestartingLine);
+            Add("settings", ServerCauseModel.RestartFailedLine);
+            Add("settings", ServerCauseModel.DisconnectedLine(ServerCause.None, ""));
+            Add("settings", ServerCauseModel.LocalPanelHint);
+            Add("settings", ServerCauseModel.RemotePanelHint("192.0.2.10"));
 
             // ── 업데이트 창(시작 화면)·업데이트 탭 ──
             Add("update", UpdateFlowModel.PromptText("1.2.3", "v1.3.0"));

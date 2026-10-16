@@ -18,18 +18,18 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void Next_VAD확보_다음은_완료()
             => Assert.AreEqual(IntroStep.Done, IntroFlowModel.Next(IntroStep.VadEnsure));
 
-        // ── 상태 문구 (승인 목업 단일 출처) ──
+        // ── 상태 문구 (스펙 2026-10-16 character-app-ui §5-2 — 해요체) ──
         [Test] public void StatusText_설정로드()
-            => Assert.AreEqual("사용자 설정을 불러오고 있습니다…", IntroFlowModel.StatusText(IntroStep.LoadSettings));
+            => Assert.AreEqual("설정을 불러오는 중이에요…", IntroFlowModel.StatusText(IntroStep.LoadSettings));
 
         [Test] public void StatusText_서버헬스()
-            => Assert.AreEqual("서버 상태를 확인하고 있습니다…", IntroFlowModel.StatusText(IntroStep.ServerHealth));
+            => Assert.AreEqual("서버를 찾는 중이에요…", IntroFlowModel.StatusText(IntroStep.ServerHealth));
 
         [Test] public void StatusText_VAD확보()
-            => Assert.AreEqual("음성 인식에 필요한 파일을 확인하고 있습니다…", IntroFlowModel.StatusText(IntroStep.VadEnsure));
+            => Assert.AreEqual("음성 인식에 필요한 파일을 확인하는 중이에요…", IntroFlowModel.StatusText(IntroStep.VadEnsure));
 
         [Test] public void StatusText_완료()
-            => Assert.AreEqual("시작합니다…", IntroFlowModel.StatusText(IntroStep.Done));
+            => Assert.AreEqual("시작할게요…", IntroFlowModel.StatusText(IntroStep.Done));
 
         // ── 실패 종류 매핑 ──
         [Test] public void FailureFor_서버헬스_실패는_Server()
@@ -38,20 +38,29 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void FailureFor_VAD확보_실패는_Download()
             => Assert.AreEqual(IntroFailure.Download, IntroFlowModel.FailureFor(IntroStep.VadEnsure));
 
-        // ── 실패 문구·버튼 (승인 목업 단일 출처) ──
+        // ── 실패 문구·버튼 (스펙 §5-2·§5-3) ──
         [Test] public void FailureText_서버()
             => Assert.AreEqual("서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요.",
                 IntroFlowModel.FailureText(IntroFailure.Server));
 
         [Test] public void FailureText_다운로드()
-            => Assert.AreEqual("VAD 모델을 내려받지 못했습니다. 네트워크 연결을 확인해 주세요.",
+            => Assert.AreEqual("말 시작·끝 감지 파일을 받지 못했어요. 인터넷 연결을 확인해 주세요.",
                 IntroFlowModel.FailureText(IntroFailure.Download));
 
-        [Test] public void ContinueLabel_서버는_그래도시작()
-            => Assert.AreEqual("그래도 시작", IntroFlowModel.ContinueLabel(IntroFailure.Server));
+        [Test] public void ContinueLabel_서버는_서버없이시작()
+            => Assert.AreEqual("서버 없이 시작", IntroFlowModel.ContinueLabel(IntroFailure.Server));
 
-        [Test] public void ContinueLabel_다운로드는_음성꺼짐_경고포함()
-            => Assert.AreEqual("그래도 시작 (음성 인식 꺼짐)", IntroFlowModel.ContinueLabel(IntroFailure.Download));
+        [Test] public void ContinueLabel_다운로드는_음성인식없이시작()
+            => Assert.AreEqual("음성 인식 없이 시작", IntroFlowModel.ContinueLabel(IntroFailure.Download));
+
+        [Test] public void RetryLabel_다시시도()
+            => Assert.AreEqual("다시 시도", IntroFlowModel.RetryLabel);
+
+        [Test] public void VadDownload_글은_파일이름_대신_말감지파일()
+        {
+            Assert.AreEqual("말 감지 파일 받는 중", IntroFlowModel.VadDownloadLabel);
+            Assert.AreEqual("음성 인식에 필요한 파일을 받는 중이에요…", IntroFlowModel.VadDownloadStatus);
+        }
 
         // ── 헬스 URL 조립 (구 IntroHealthCheck·CheckServerHealth와 동일 규칙) ──
         [Test] public void HealthUrl_IP와_포트로_조립()
@@ -76,17 +85,17 @@ namespace OpenMascotAI.Intro.Tests
 
         // ── 업데이트 확인 단계 (2026-08-21) ──
         [Test] public void StatusText_업데이트확인()
-            => Assert.AreEqual("업데이트를 확인하고 있습니다…", IntroFlowModel.StatusText(IntroStep.UpdateCheck));
+            => Assert.AreEqual("새 버전을 확인하는 중이에요…", IntroFlowModel.StatusText(IntroStep.UpdateCheck));
 
         [Test] public void FailureFor_업데이트확인_실패는_Update()
             => Assert.AreEqual(IntroFailure.Update, IntroFlowModel.FailureFor(IntroStep.UpdateCheck));
 
         [Test] public void FailureText_업데이트()
-            => Assert.AreEqual("업데이트에 실패했습니다. 네트워크 연결을 확인해 주세요.",
+            => Assert.AreEqual("업데이트하지 못했어요. 인터넷 연결을 확인해 주세요.",
                 IntroFlowModel.FailureText(IntroFailure.Update));
 
-        [Test] public void ContinueLabel_업데이트는_업데이트없이()
-            => Assert.AreEqual("그래도 시작 (업데이트 없이)", IntroFlowModel.ContinueLabel(IntroFailure.Update));
+        [Test] public void ContinueLabel_업데이트는_업데이트없이시작()
+            => Assert.AreEqual("업데이트 없이 시작", IntroFlowModel.ContinueLabel(IntroFailure.Update));
 
         // ── 폴스루 가지 (품질 리뷰 반영: 종단·기본값 계약 고정) ──
         [Test] public void Next_완료는_완료에_머문다()
@@ -190,7 +199,7 @@ namespace OpenMascotAI.Intro.Tests
             StringAssert.Contains("접속 토큰", text);
             StringAssert.Contains("서버 탭", text);
             Assert.AreEqual(text, IntroFlowModel.FailureText(IntroFailure.AccessDenied, DownloadFailureKind.None));
-            Assert.AreEqual("그래도 시작", IntroFlowModel.ContinueLabel(IntroFailure.AccessDenied));
+            Assert.AreEqual("서버 없이 시작", IntroFlowModel.ContinueLabel(IntroFailure.AccessDenied));
         }
 
         [Test] public void Health_기본값은_Failed()
@@ -214,23 +223,23 @@ namespace OpenMascotAI.Intro.Tests
         }
 
         [Test] public void WarmingUpText_경과초를_보여준다()
-            => Assert.AreEqual("서버가 준비 중입니다… 12초", IntroFlowModel.WarmingUpText(12));
+            => Assert.AreEqual("서버를 켜는 중이에요… 12초", IntroFlowModel.WarmingUpText(12));
 
         [Test] public void CountdownLabel_남은초를_붙인다()
-            => Assert.AreEqual("그래도 시작 (27초)", IntroFlowModel.CountdownLabel("그래도 시작", 27));
+            => Assert.AreEqual("서버 없이 시작 (27초)", IntroFlowModel.CountdownLabel(IntroFlowModel.ContinueLabel(IntroFailure.Server), 27));
 
         [Test] public void FailureText_서버_준비_시간초과()
             => Assert.AreEqual("서버가 아직 준비 중입니다. 서버 관리 창에서 모델을 불러오고 있는지 확인해 주세요.",
                 IntroFlowModel.FailureText(IntroFailure.ServerNotReady));
 
-        [Test] public void ContinueLabel_서버준비_시간초과도_그래도시작()
-            => Assert.AreEqual("그래도 시작", IntroFlowModel.ContinueLabel(IntroFailure.ServerNotReady));
+        [Test] public void ContinueLabel_서버준비_시간초과도_서버없이시작()
+            => Assert.AreEqual("서버 없이 시작", IntroFlowModel.ContinueLabel(IntroFailure.ServerNotReady));
 
-        [Test] public void WarmingUpSkipLabel_승인된_그래도시작_재사용()
-            // K3 후속: 서버 준비 대기 화면에도 [그래도 시작]을 둔다 — 새 문장 없이 실패 화면의 승인 문구를 그대로 쓴다(G14).
-            => Assert.AreEqual(IntroFlowModel.ContinueLabel(IntroFailure.ServerNotReady), IntroFlowModel.WarmingUpSkipLabel);
+        [Test] public void WarmingUpSkipLabel_실패화면과_같은_서버없이시작()
+            // K3 후속: 서버 준비 대기 화면에도 [서버 없이 시작]을 둔다 — 실패 화면과 같은 버튼 이름.
+            => Assert.AreEqual(IntroFlowModel.ContinueLabel(IntroFailure.Server), IntroFlowModel.WarmingUpSkipLabel);
 
-        // ── 실패 사유별 문구(A8 #17) — 기존 승인 문구는 네트워크 사유로 그대로, 새 사유만 문장을 더한다(G14) ──
+        // ── 실패 사유별 문구(A8 #17) — 네트워크 사유·사유 없음은 기본 문구, 그 밖의 사유는 그 사유의 할 일 ──
 
         [Test] public void FailureText_네트워크_사유는_기존_문구()
         {
@@ -239,19 +248,19 @@ namespace OpenMascotAI.Intro.Tests
             Assert.AreEqual(IntroFlowModel.FailureText(IntroFailure.Server), IntroFlowModel.FailureText(IntroFailure.Server, DownloadFailureKind.WriteDenied), "서버 실패는 사유와 무관");
         }
 
-        [TestCase(DownloadFailureKind.WriteDenied, "VAD 모델을 저장할 수 없습니다. 앱 폴더와 사용자 폴더에 쓸 권한이 있는지 확인해 주세요.")]
-        [TestCase(DownloadFailureKind.DiskFull, "디스크 공간이 부족해 VAD 모델을 저장하지 못했습니다. 여유 공간을 확보해 주세요.")]
-        [TestCase(DownloadFailureKind.Stalled, "VAD 모델 내려받기가 30초 넘게 멈췄습니다. 네트워크 연결을 확인해 주세요.")]
-        [TestCase(DownloadFailureKind.Integrity, "내려받은 VAD 모델 파일이 올바르지 않습니다. 다시 시도해 주세요.")]
-        [TestCase(DownloadFailureKind.Other, "VAD 모델을 준비하지 못했습니다. 다시 시도해 주세요.")]
+        [TestCase(DownloadFailureKind.WriteDenied, "말 시작·끝 감지 파일을 저장하지 못했어요. 앱 폴더와 사용자 폴더에 쓸 권한이 있는지 확인해 주세요.")]
+        [TestCase(DownloadFailureKind.DiskFull, "디스크 공간이 모자라 말 시작·끝 감지 파일을 저장하지 못했어요. 공간을 비워 주세요.")]
+        [TestCase(DownloadFailureKind.Stalled, "말 시작·끝 감지 파일 받기가 30초 넘게 멈췄어요. 인터넷 연결을 확인해 주세요.")]
+        [TestCase(DownloadFailureKind.Integrity, "받은 말 시작·끝 감지 파일이 올바르지 않아요. 다시 시도해 주세요.")]
+        [TestCase(DownloadFailureKind.Other, "말 시작·끝 감지 파일을 준비하지 못했어요. 다시 시도해 주세요.")]
         public void FailureText_다운로드_사유별(DownloadFailureKind kind, string expected)
             => Assert.AreEqual(expected, IntroFlowModel.FailureText(IntroFailure.Download, kind));
 
-        [TestCase(DownloadFailureKind.WriteDenied, "앱 폴더에 쓸 수 없어 업데이트하지 못했습니다. 쓰기 가능한 폴더로 옮기거나 권한을 확인해 주세요.")]
-        [TestCase(DownloadFailureKind.DiskFull, "디스크 공간이 부족해 업데이트하지 못했습니다. 여유 공간을 확보해 주세요.")]
-        [TestCase(DownloadFailureKind.Stalled, "업데이트 내려받기가 30초 넘게 멈췄습니다. 네트워크 연결을 확인해 주세요.")]
-        [TestCase(DownloadFailureKind.Integrity, "내려받은 업데이트 파일이 올바르지 않습니다. 다시 시도해 주세요.")]
-        [TestCase(DownloadFailureKind.Other, "업데이트를 적용하지 못했습니다. 다시 시도해 주세요.")]
+        [TestCase(DownloadFailureKind.WriteDenied, "앱 폴더에 쓸 수 없어 업데이트하지 못했어요. 쓸 수 있는 폴더로 옮기거나 권한을 확인해 주세요.")]
+        [TestCase(DownloadFailureKind.DiskFull, "디스크 공간이 모자라 업데이트하지 못했어요. 공간을 비워 주세요.")]
+        [TestCase(DownloadFailureKind.Stalled, "업데이트 받기가 30초 넘게 멈췄어요. 인터넷 연결을 확인해 주세요.")]
+        [TestCase(DownloadFailureKind.Integrity, "받은 업데이트 파일이 올바르지 않아요. 다시 시도해 주세요.")]
+        [TestCase(DownloadFailureKind.Other, "업데이트를 적용하지 못했어요. 다시 시도해 주세요.")]
         public void FailureText_업데이트_사유별(DownloadFailureKind kind, string expected)
             => Assert.AreEqual(expected, IntroFlowModel.FailureText(IntroFailure.Update, kind));
 

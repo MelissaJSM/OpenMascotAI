@@ -531,7 +531,7 @@ namespace OpenMascotAI.Intro
                 dir => DirectoryProbe.CanWrite(dir, out _));
             RuntimeState.VadModelPath = target; // 구 IsExistedVadFind가 하던 경로 기록을 보존
             FileDownloadService.SafeDeleteFile(target);
-            view.ShowDownload(Loc.T("VAD 모델 내려받는 중"), Loc.T("음성 인식에 필요한 파일을 준비하고 있습니다…"));
+            view.ShowDownload(IntroFlowModel.VadDownloadLabel, IntroFlowModel.VadDownloadStatus);
 
             var handle = new FileDownloadService.Handle();
             yield return StartCoroutine(FileDownloadService.Download(

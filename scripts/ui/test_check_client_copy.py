@@ -102,6 +102,27 @@ def test_gate_file_is_sorted_and_unique():
     assert all(e.get("reason") for e in data["exceptions"]), "예외에는 근거가 있어야 한다"
 
 
+def test_panel_screen_names_are_read_with_the_panel_context():
+    src = ('public static string Home => Loc.T("홈", ctx: "관리 패널 화면");\n'
+           'public static string Downloads => Loc.T("다운로드", ctx: "관리 패널 화면");   // 관리 패널 문맥: 사이드바 탭\n'
+           'var other = Loc.T("홈");\n')
+    assert g.panel_screen_names(src) == [("홈", ""), ("다운로드", "사이드바 탭")]
+
+
+def test_panel_screen_findings_compare_with_the_panel_table():
+    key = g.i18n_scan.Key
+    client = {key("홈", g.PANEL_SCREEN_CTX): "Home", key("다운로드", g.PANEL_SCREEN_CTX): "Download"}
+    panel = {key("홈", ""): "Home", key("다운로드", "사이드바 탭"): "Downloads"}
+    got = [(f.rule, f.ko) for f in g.panel_screen_findings(client, panel, [("홈", ""), ("다운로드", "사이드바 탭"), ("없는 이름", "")])]
+    assert got == [("differs-from-panel", "다운로드"), ("missing-in-panel", "없는 이름")]
+
+
+def test_repository_panel_screen_names_match_the_panel_table():
+    """저장소 ④ — 캐릭터 앱이 부르는 관리 패널 화면 이름(PanelScreens.cs)의 영어가 관리 패널 번역표와 같다."""
+    found = g.check_panel_screens()
+    assert not found, "관리 패널 화면 이름의 영어가 관리 패널과 다르다 — 캐릭터 앱 번역표(문맥 '관리 패널 화면')를 맞춘다:\n" + "\n".join(f.id for f in found)
+
+
 def test_repository_matches_the_baseline(terms):
     """저장소 게이트(기준치 모드) — 새 위반 0, 고쳐졌는데 기준치에 남은 항목 0."""
     texts = g.collect_texts()

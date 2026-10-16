@@ -5,6 +5,8 @@
 #   ① 금지어 — terms.json 규칙(check_simple_view.py)을 화면 문구의 한국어 원문과 영어 번역에 건다.
 #   ② 옛 화면 이름 — 기타 탭·사운드 탭·로그 창·매핑·가이드·접속 토큰·조용한 모드·즉시 적용·클라이언트 등(OLD_NAMES, 한국어).
 #   ③ 해요체 — 화면 문구에 '…니다'로 끝나는 문장과 '…니까'로 끝나는 물음이 없어야 한다(캐릭터 앱 말투, 공통 설계 §5-4).
+#   ④ 관리 패널 화면 이름 — 캐릭터 앱 Intro/Model/PanelScreens.cs의 이름(문맥 "관리 패널 화면")의 영어가 관리 패널 번역표(OpenMascotAI_Server/Ui/web/i18n/en.json)의
+#      같은 이름과 같아야 한다(관리 패널 테스트가 캐릭터 앱 이름을 보는 것의 반대 방향 — 스펙 §10-1 다 ④·§13).
 # 화면 문구 = 캐릭터 앱 번역표 키(scripts/i18n/i18n_scan.py가 C# Loc.T/F·// loc-key·씬·프리팹에서 모은 한국어 원문)와 그 영어. 표에 없는 한국어 전용
 # 글 둘도 본다: 도움말 요약본(GUI/Guide/GuideViewer.Sections.cs — 설명서 말투라 ③은 빼고)·자비스 도구 결과(JarvisHost/JarvisHost.Tools.cs의
 # '도구 결과' 주석 줄 — 모델이 사용자에게 옮겨 말하는 글이라 ②만).
@@ -42,6 +44,10 @@ BALLOON_FILES = frozenset({CLIENT + "Live2D/ActionManager.cs"})   # 말풍선 �
 GUIDE_FILE = CLIENT + "GUI/Guide/GuideViewer.Sections.cs"         # 도움말 요약본(한국어 전용·설명서 말투)
 JARVIS_TOOLS_FILE = CLIENT + "JarvisHost/JarvisHost.Tools.cs"     # 자비스 도구 결과(모델이 옮겨 말한다)
 JARVIS_RESULT_MARK = "도구 결과"                                   # 도구 결과 줄의 주석 표시(// loc-ignore 도구 결과(LLM 전용))
+PANEL_SCREENS_FILE = CLIENT + "Intro/Model/PanelScreens.cs"       # ④ 캐릭터 앱이 부르는 관리 패널 화면 이름
+PANEL_SCREEN_CTX = "관리 패널 화면"                                 # 그 이름의 캐릭터 앱 번역 문맥
+# Loc.T("이름", ctx: "관리 패널 화면") — 줄 끝 "// 관리 패널 문맥: …"이 있으면 관리 패널 번역표의 그 문맥 줄과 견준다(없으면 문맥 없는 줄)
+_PANEL_SCREEN = re.compile(r'Loc\.T\("([^"]+)",\s*ctx:\s*"' + PANEL_SCREEN_CTX + r'"\)[^\n]*?(?://\s*관리 패널 문맥:\s*([^\n]+))?$', re.M)
 
 # ② 옛 화면 이름(스펙 §10-1 다) — (규칙 id, 정규식). 말풍선 대사 밖에 남으면 안 된다.
 OLD_NAMES = (
@@ -165,6 +171,32 @@ def check_texts(texts, terms) -> list:
     return sorted(found)
 
 
+def panel_screen_names(src: str) -> list:
+    """PanelScreens.cs 원문 → [(이름, 관리 패널 문맥)] — 줄 끝 주석 "// 관리 패널 문맥: …"이 없으면 문맥 ""."""
+    return [(m.group(1), (m.group(2) or "").strip()) for m in _PANEL_SCREEN.finditer(src)]
+
+
+def panel_screen_findings(client_table: dict, panel_table: dict, names) -> list:
+    """④ — 관리 패널 표에 그 이름이 없거나(missing-in-panel), 캐릭터 앱 영어가 관리 패널 영어와 다르면(differs-from-panel) 위반(정렬)."""
+    found = set()
+    for ko, panel_ctx in names:
+        theirs = panel_table.get(i18n_scan.Key(ko, panel_ctx))
+        if theirs is None:
+            found.add(Finding("panel-name", "en", "missing-in-panel", PANEL_SCREEN_CTX, ko))
+        elif client_table.get(i18n_scan.Key(ko, PANEL_SCREEN_CTX), "") != theirs:
+            found.add(Finding("panel-name", "en", "differs-from-panel", PANEL_SCREEN_CTX, ko))
+    return sorted(found)
+
+
+def check_panel_screens(root: Path = Path(i18n_scan.ROOT)) -> list:
+    """저장소의 ④ 위반 — PanelScreens.cs가 없으면 빈 목록."""
+    path = root / PANEL_SCREENS_FILE
+    if not path.is_file():
+        return []
+    return panel_screen_findings(i18n_scan.load_table(i18n_scan.TABLE_PATHS["client"]), i18n_scan.load_table(i18n_scan.TABLE_PATHS["web"]),
+                                 panel_screen_names(path.read_text(encoding="utf-8")))
+
+
 def load_gate(path: Path = GATE_PATH) -> dict:
     """기준치·예외 파일 — {"baseline": [id…], "exceptions": [{"id", "reason"}…]}. 없으면 빈 것."""
     if not path.is_file():
@@ -222,7 +254,7 @@ def main(argv=None) -> int:
     except (ValueError, OSError) as e:
         print(e)
         return 2
-    findings = check_texts(collect_texts(), terms)
+    findings = sorted(set(check_texts(collect_texts(), terms)) | set(check_panel_screens()))
     gate = load_gate()
     if args.list:
         counts: dict = {}
