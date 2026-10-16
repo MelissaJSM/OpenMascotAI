@@ -4,7 +4,8 @@
 // token= 쿼리(AudioUrl)에 싣고, 웹소켓 접속 주소에는 접속하는 순간에만 token=을 붙인다(직렬화 필드·로그에는 토큰 없는 주소만 남긴다).
 // 접속이 실패하면 ClientWebSocket 예외에 응답 코드가 남지 않으므로 /health를 한 번 물어(ProbeAccessAsync) 토큰 거부(401)·실패 많음(429)을
 // 가른다. 거부면 상태 줄·상태등·한 번 안내로 알리고, 웹소켓을 다시 열기 전에 /health로 먼저 확인하며 재접속을 길게 미룬다
-// (Protocol.AccessProbe — 서버의 주소별 1분 10회 실패 한도를 넘지 않게, S7 검토 (d)). 서버 설정을 바꾸면 기존 연결을 닫은 뒤 기다리던
+// (Protocol.AccessProbe — 서버의 주소별 1분 10회 실패 한도를 넘지 않게, S7 검토 (d)). 같은 확인의 결과(갈래·주소·응답 코드·오류 글 — IntroFlowModel.ClassifyHealth)는
+// 끊긴 원인으로 남긴다(Cause 조각 — 상태 줄 "연결 끊김 — {원인}", 스펙 2026-10-16 character-app-ui §8-6, 캐릭터 앱 C3). 서버 설정을 바꾸면 기존 연결을 닫은 뒤 기다리던
 // 재접속을 깨운다(Protocol.ReconnectWaker — 깨운 루프는 그 호출이 끝난 다음 차례에 이어진다, K8 검토 1).
 // Transport 조각(ConnectLoop·ConnectOnce·ReceiveLoop·CheckHealthAndLog·ApplyServerSettingsAndReconnect)이 부른다. 토큰 값은 어디에도 출력하지 않는다.
 // EN: Access-token partial (security S2 step 2): adds the Bearer header to HTTP requests and token= to audio URLs, appends token= to
@@ -19,7 +20,7 @@ using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Networking;
 using OpenMascotAI.Diagnostics;
-using OpenMascotAI.Localization;
+using OpenMascotAI.Intro;
 using OpenMascotAI.Server.Protocol;
 
 namespace OpenMascotAI.Server
@@ -34,12 +35,15 @@ namespace OpenMascotAI.Server
             public readonly AccessVerdict Verdict;
             /// <summary>429의 Retry-After(초, 없으면 0).</summary>
             public readonly float RetryAfterSec;
+            /// <summary>같은 /health 확인의 갈래와 원문 — 끊긴 원인(Cause 조각, 캐릭터 앱 C3).</summary>
+            public readonly HealthProbe Health;
 
             /// <summary>필드를 그대로 채운다.</summary>
-            public AccessProbeResult(AccessVerdict verdict, float retryAfterSec)
+            public AccessProbeResult(AccessVerdict verdict, float retryAfterSec, HealthProbe health)
             {
                 Verdict = verdict;
                 RetryAfterSec = retryAfterSec;
+                Health = health;
             }
         }
 
@@ -94,21 +98,38 @@ namespace OpenMascotAI.Server
         private async Task<AccessProbeResult> ProbeAccessAsync()
         {
             var tcs = new TaskCompletionSource<AccessProbeResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            string url = healthUrl;
             _main.Enqueue(() =>
             {
-                if (!_run || this == null) { tcs.TrySetResult(new AccessProbeResult(AccessVerdict.Unreachable, 0f)); return; }
+                if (!_run || this == null) { tcs.TrySetResult(NoAnswer(url)); return; }
                 StartCoroutine(ProbeAccessRoutine(tcs));
             });
             var done = await Task.WhenAny(tcs.Task, Task.Delay(TimeSpan.FromSeconds(AccessProbeTimeoutSec + 2)));
-            return done == tcs.Task ? tcs.Task.Result : new AccessProbeResult(AccessVerdict.Unreachable, 0f);
+            return done == tcs.Task ? tcs.Task.Result : NoAnswer(url);
         }
 
-        /// <summary>ProbeAccessAsync의 코루틴 본체 — GET /health(토큰 머리글 포함, 3초) → AccessProbe.Classify. 어느 경로로 끝나든 tcs를 한 번 채운다.</summary>
+        /// <summary>제때 답이 없거나 확인을 끝까지 하지 못했다 — 토큰과 무관(Unreachable), 원인은 '그 밖의 전송 오류'.</summary>
+        private static AccessProbeResult NoAnswer(string url) => new AccessProbeResult(AccessVerdict.Unreachable, 0f, new HealthProbe(ServerHealthStatus.Failed, url, 0, ""));
+
+        /// <summary>
+        /// ProbeAccessAsync의 코루틴 본체 — GET /health(토큰 머리글 포함, 3초) → AccessProbe.Classify(토큰 거부)와 IntroFlowModel.ClassifyHealth(끊긴 원인 — 시작 화면과 같은 갈래).
+        /// 주소로 요청을 만들지 못하면 '주소 형식'. 어느 경로로 끝나든 tcs를 한 번 채운다.
+        /// </summary>
         private IEnumerator ProbeAccessRoutine(TaskCompletionSource<AccessProbeResult> tcs)
         {
+            string url = healthUrl;
+            if (!IntroFlowModel.IsWellFormedHealthUrl(url))   // 공백·금지 문자가 든 주소 — 요청을 만들지 않는다(시작 화면과 같은 규칙)
+            {
+                tcs.TrySetResult(new AccessProbeResult(AccessVerdict.Unreachable, 0f, new HealthProbe(ServerHealthStatus.BadAddress, url, 0, "")));
+                yield break;
+            }
             UnityWebRequest req;
-            try { req = UnityWebRequest.Get(healthUrl); }
-            catch (Exception) { tcs.TrySetResult(new AccessProbeResult(AccessVerdict.Unreachable, 0f)); yield break; }
+            try { req = UnityWebRequest.Get(url); }
+            catch (Exception e)
+            {
+                tcs.TrySetResult(new AccessProbeResult(AccessVerdict.Unreachable, 0f, new HealthProbe(ServerHealthStatus.BadAddress, url, 0, e.Message)));
+                yield break;
+            }
             try
             {
                 Authorize(req);
@@ -118,27 +139,38 @@ namespace OpenMascotAI.Server
                                       || req.result == UnityWebRequest.Result.DataProcessingError;
                 var verdict = AccessProbe.Classify(req.responseCode, transportError);
                 float retry = verdict == AccessVerdict.RateLimited ? AccessProbe.ParseRetryAfter(req.GetResponseHeader("Retry-After")) : 0f;
-                tcs.TrySetResult(new AccessProbeResult(verdict, retry));
+                string body = null;
+                try { body = req.downloadHandler != null ? req.downloadHandler.text : null; } catch (Exception) { body = null; }
+                var health = new HealthProbe(IntroFlowModel.ClassifyHealth(req.responseCode, transportError, body, req.error), url,
+                                             transportError ? 0 : req.responseCode, req.error);
+                tcs.TrySetResult(new AccessProbeResult(verdict, retry, health));
             }
             finally
             {
-                tcs.TrySetResult(new AccessProbeResult(AccessVerdict.Unreachable, 0f));   // 코루틴이 중간에 멈춘 경우의 안전망(이미 채웠으면 무시)
+                tcs.TrySetResult(NoAnswer(url));   // 코루틴이 중간에 멈춘 경우의 안전망(이미 채웠으면 무시)
                 req.Dispose();
             }
         }
 
+        /// <summary>접속 실패 뒤 확인 결과를 메인 스레드 상태에 반영한다 — 끊긴 원인을 남기고(Cause 조각) 토큰 거부를 판정한다(ApplyAccessVerdict).</summary>
+        private void ApplyProbe(AccessProbeResult result, float retryInSec)
+        {
+            NoteProbe(result.Health);
+            ApplyAccessVerdict(result.Verdict, retryInSec);
+        }
+
         /// <summary>
-        /// 판정을 메인 스레드 상태에 반영한다 — 거부면 상태 줄(서버 탭)을 "접속 토큰이 맞지 않아요"로, 상태등을 거부로 바꾸고 처음 한 번 말풍선으로 알린다.
-        /// 거부가 풀렸으면(서버가 꺼졌거나 토큰이 맞았다) 거부 표식만 지운다 — 상태 줄은 끊김으로 되돌린다.
-        /// retryInSec = 다음 재시도까지 기다릴 초(AccessProbe.NextDelay, 429의 Retry-After 반영) — 잠시 막힘 라벨의 남은 초(모르면 0).
+        /// 판정을 메인 스레드 상태에 반영한다 — 거부면 상태 줄(서버 연결 탭)을 "접속 코드가 맞지 않아요"로, 상태등을 거부로 바꾸고 처음 한 번 말풍선으로 알린다.
+        /// 거부가 아니면(서버가 꺼졌거나 토큰이 맞았다) 거부 표식을 지우고 상태 줄을 "연결 끊김 — {원인}"으로(Cause 조각 — 처음부터 붙지 못한 기동도 "확인 중…"에
+        /// 머물지 않는다, 캐릭터 앱 C3). retryInSec = 다음 재시도까지 기다릴 초(AccessProbe.NextDelay, 429의 Retry-After 반영) — 잠시 막힘 라벨의 남은 초(모르면 0).
         /// </summary>
         private void ApplyAccessVerdict(AccessVerdict verdict, float retryInSec = 0f)
         {
             if (!AccessProbe.IsDenied(verdict))
             {
-                if (_accessDenied && !IsIntroScene()) SetServerStatusText(Loc.T("연결 끊김"), Color.red);
                 _accessDenied = false;
                 _accessRetryAt = 0f;
+                if (!IsIntroScene()) RefreshCauseLine();
                 return;
             }
             if (!_accessDenied) DebugLog.Verbose("[WS] 서버가 접속 토큰을 받지 않음(" + verdict + ") — 재접속을 늦추고 /health로 먼저 확인");
@@ -151,9 +183,9 @@ namespace OpenMascotAI.Server
             OpenMascotAI.GUI.Widgets.PendingNoticeRunner.Queue.Enqueue(AccessProbe.Notice);
         }
 
-        /// <summary>끊겼을 때의 서버 탭 상태 줄 — 토큰 거부 중이면 그 이유, 아니면 "연결 끊김".</summary>
+        /// <summary>끊겼을 때의 서버 연결 탭 상태 줄 — 토큰 거부 중이면 그 이유, 아니면 "연결 끊김 — {원인}"(원인을 모르면 "연결 끊김", Cause 조각).</summary>
         private string DisconnectedStatusText()
-            => _accessDenied ? AccessProbe.StatusText(_lastDeniedVerdict) : Loc.T("연결 끊김");
+            => _accessDenied ? AccessProbe.StatusText(_lastDeniedVerdict) : ServerCauseModel.DisconnectedLine(Cause, ConnectedHost);
 
         /// <summary>서버가 소켓을 닫았다 — 정책 위반(1008)이면 다음 접속 전에 /health로 토큰을 확인하게 표시한다(수신 루프에서 부른다).</summary>
         private void NoteServerClose(ClientWebSocket ws)
@@ -179,6 +211,7 @@ namespace OpenMascotAI.Server
             _policyClosed = false;
             _accessDenied = false;
             _accessRetryAt = 0f;
+            ForgetCause();   // 끊긴 원인·관리 패널 찾은 결과도 옛 대상의 것이다(Cause 조각)
         }
     }
 }

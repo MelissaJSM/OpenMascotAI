@@ -42,14 +42,14 @@ namespace OpenMascotAI.Intro
                 : Loc.F("이 앱({0})이 서버({1})보다 오래된 버전이에요. 설정의 업데이트 탭에서 앱을 업데이트해 주세요.", client, server);
         }
 
-        /// <summary>설정창 서버 상태 줄("정상")에 덧붙일 꼬리 — 경고가 필요할 때만 비어 있지 않다.</summary>
+        /// <summary>설정창 서버 연결 탭 상태 줄("연결됨")에 덧붙일 꼬리 — 경고가 필요할 때만 비어 있지 않다(스펙 2026-10-16 character-app-ui §3-5 — 해요체, '클라' 대신 '캐릭터 앱').</summary>
         public static string StatusSuffix(VersionCompatLevel level, string clientVersion, string serverVersion) => level switch
         {
-            // 낮은 쪽을 올리라고 한다 — 클라가 낮은데도 서버를 올리라고 하던 문구(A8 #14). 서버가 낮은 경우의 문구는 그대로.
+            // 낮은 쪽을 올리라고 한다 — 클라가 낮은데도 서버를 올리라고 하던 문구(A8 #14).
             VersionCompatLevel.Mismatch => " · " + (ServerIsOlder(clientVersion, serverVersion)
-                ? Loc.F("서버 {0} ≠ 클라 {1} — 서버 PC에서 업데이트하세요", UpdateFlowModel.Display(serverVersion), UpdateFlowModel.Display(clientVersion))
-                : Loc.F("서버 {0} ≠ 클라 {1} — 클라이언트를 업데이트하세요", UpdateFlowModel.Display(serverVersion), UpdateFlowModel.Display(clientVersion))),
-            VersionCompatLevel.Unknown  => " · " + Loc.T("서버 버전 확인 불가(구버전 서버)"),
+                ? Loc.F("버전이 달라요(서버 {0} · 캐릭터 앱 {1}) — 서버 PC에서 서버를 업데이트해 주세요", UpdateFlowModel.Display(serverVersion), UpdateFlowModel.Display(clientVersion))
+                : Loc.F("버전이 달라요(서버 {0} · 캐릭터 앱 {1}) — '업데이트' 탭에서 앱을 업데이트해 주세요", UpdateFlowModel.Display(serverVersion), UpdateFlowModel.Display(clientVersion))),
+            VersionCompatLevel.Unknown  => " · " + Loc.T("서버 버전을 알 수 없어요(오래된 서버)"),
             _ => "",
         };
     }

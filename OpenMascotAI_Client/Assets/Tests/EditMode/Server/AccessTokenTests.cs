@@ -110,11 +110,12 @@ namespace OpenMascotAI.Server.Protocol.Tests
         [Test]
         public void StatusText_OnlyWhenDenied_AndNotice_HasNoPersonName()
         {
-            Assert.That(AccessProbe.StatusText(AccessVerdict.TokenRejected), Is.EqualTo("접속 토큰이 맞지 않아요"));
-            Assert.That(AccessProbe.StatusText(AccessVerdict.RateLimited), Is.Not.Empty);
+            // 용어 '접속 코드'·탭 이름 '서버 연결'(스펙 2026-10-16 character-app-ui §5-2, 캐릭터 앱 C3)
+            Assert.That(AccessProbe.StatusText(AccessVerdict.TokenRejected), Is.EqualTo("접속 코드가 맞지 않아요"));
+            Assert.That(AccessProbe.StatusText(AccessVerdict.RateLimited), Is.EqualTo("접속 코드가 여러 번 틀려 잠시 기다리는 중이에요"));
             Assert.That(AccessProbe.StatusText(AccessVerdict.Reachable), Is.Empty);
             Assert.That(AccessProbe.StatusText(AccessVerdict.Unreachable), Is.Empty);
-            StringAssert.Contains("접속 토큰", AccessProbe.Notice);
+            Assert.That(AccessProbe.Notice, Is.EqualTo("서버가 접속을 거절했어요. 설정 창 '서버 연결' 탭의 접속 코드를 확인해 주세요."));
             StringAssert.DoesNotContain("루시아", AccessProbe.Notice);
             StringAssert.DoesNotContain("멜리사", AccessProbe.Notice);
         }

@@ -4,7 +4,8 @@
 // 읽어 칠하는 단일 주인. 배치는 StatusDock, 색 표는 Layout/StatusLightPalette, VAD 판정은 Layout/VadLightRule(순수).
 // 서버 등은 연결 중(주황)·연결됨·끊김(빨강)을 Layout/ServerLightRule로 가른다(C6). 마우스를 등 위에 잠깐 올리면 "서버: 연결 끊김" 같은
 // 라벨(Layout/StatusLightLabels, 지연은 Layout/HoverDelay)을 등 바로 위에 띄운다 — 커서 위치만 읽고(새 레이캐스트 대상 없음) SetActive로만 켜고 끈다.
-// 서버 등 라벨에는 조용한 모드(F10)·외부 전송(F5)·단축키 등록 실패(F8/C9) 줄이, 리얼톡 등 라벨에는 방해 금지 줄(F13)이 붙고,
+// 서버 등 라벨에는 끊긴 원인 한 줄(ServerClient.CauseLine — "서버: 연결 끊김 — 서버가 꺼져 있어요", 캐릭터 앱 C3)과 조용한 모드(F10)·외부 전송(F5)·
+// 단축키 등록 실패(F8/C9) 줄이, 리얼톡 등 라벨에는 방해 금지 줄(F13)이 붙고,
 // 서버가 API 모드면 등 줄 옆에 작은 "외부 전송" 표시를 같은 규칙(레이캐스트 없음)으로 띄운다.
 // Image 참조 5개는 StatusLightsBaker가 씬에 굽는다.
 // EN: Sole writer of the five status-light colors; polls state sources in LateUpdate and repaints only lights whose color
@@ -66,11 +67,13 @@ namespace OpenMascotAI.GUI.Widgets
         ServerLink _serverLink;
         OutboundStatus _outbound;                 // 서버가 알려 준 외부 전송 상태(F5) — "외부 전송" 표시
         string _outboundLine = "";                // 그 라벨 줄(ServerClient가 바뀔 때만 만든다)
-        // 서버 등 라벨 캐시 — 커서가 머무는 동안 매 프레임 문자열을 이어 붙이지 않게 입력(연결·조용한 모드·외부 전송 줄)이 바뀔 때만 다시 만든다.
+        string _causeLine = "";                   // 끊긴 원인 한 줄(ServerClient가 바뀔 때만 만든다 — 캐릭터 앱 C3)
+        // 서버 등 라벨 캐시 — 커서가 머무는 동안 매 프레임 문자열을 이어 붙이지 않게 입력(연결·조용한 모드·외부 전송 줄·원인 줄)이 바뀔 때만 다시 만든다.
         string _serverLabel;
         ServerLink _serverLabelLink;
         bool _serverLabelQuiet;
         string _serverLabelLine;
+        string _serverLabelCause;
         int _serverLabelRetry;
         int _retryIn;                             // 잠시 막힘(429) 뒤 다시 시도하기까지 남은 초(서버 등 라벨, K8 검토 4) — 그 밖에는 0
 
@@ -114,6 +117,7 @@ namespace OpenMascotAI.GUI.Widgets
             _quietOn = S.Current != null && S.Current.misc.quietMode;
             _outbound = _server != null ? _server.Outbound : OutboundStatus.Unknown;
             _outboundLine = _server != null ? _server.OutboundLightLine : "";
+            _causeLine = _server != null ? _server.CauseLine : "";
             _retryIn = _serverLink == ServerLink.AccessThrottled && _server != null ? _server.AccessRetryInSec : 0;
 
             Paint(RealTalk, ref _lastReal, _realOn ? StatusLightState.On : StatusLightState.Off);
@@ -165,19 +169,22 @@ namespace OpenMascotAI.GUI.Widgets
 
         int _serverLabelHotkeyFails = -1;   // 서버 등 라벨을 만든 때의 단축키 등록 실패 수
 
-        /// <summary>서버 등 라벨 — 연결 상태(잠시 막힘이면 남은 초) + 조용한 모드·외부 전송·단축키 실패 줄(StatusLightLabels.ServerDetail). 입력이 같으면 지난 문자열을 그대로 쓴다.</summary>
+        /// <summary>서버 등 라벨 — 연결 상태(잠시 막힘이면 남은 초, 끊겼으면 원인 한 줄) + 조용한 모드·외부 전송·단축키 실패 줄(StatusLightLabels.ServerDetail).
+        /// 입력이 같으면 지난 문자열을 그대로 쓴다.</summary>
         string ServerLabel()
         {
             int hotkeyFails = OpenMascotAI.Capture.GlobalHotkey.FailedCount;
             if (_serverLabel == null || _serverLabelLink != _serverLink || _serverLabelQuiet != _quietOn
-                || !ReferenceEquals(_serverLabelLine, _outboundLine) || _serverLabelRetry != _retryIn || _serverLabelHotkeyFails != hotkeyFails)
+                || !ReferenceEquals(_serverLabelLine, _outboundLine) || !ReferenceEquals(_serverLabelCause, _causeLine)
+                || _serverLabelRetry != _retryIn || _serverLabelHotkeyFails != hotkeyFails)
             {
                 _serverLabelLink = _serverLink;
                 _serverLabelQuiet = _quietOn;
                 _serverLabelLine = _outboundLine;
+                _serverLabelCause = _causeLine;
                 _serverLabelRetry = _retryIn;
                 _serverLabelHotkeyFails = hotkeyFails;
-                _serverLabel = StatusLightLabels.ServerDetail(_serverLink, _quietOn, _outboundLine, _retryIn, StatusLightLabels.HotkeyFailLine(hotkeyFails));
+                _serverLabel = StatusLightLabels.ServerDetail(_serverLink, _quietOn, _outboundLine, _retryIn, StatusLightLabels.HotkeyFailLine(hotkeyFails), _causeLine);
             }
             return _serverLabel;
         }

@@ -7,7 +7,7 @@
 // LogRpc(log_query/log_delete/log_delete_all) · SessionRpc(session_list/session_switch/session_rename/session_delete) ·
 // Media(/asr·/asr/speaker·오디오 재생) · Observe(observe/notification) ·
 // Jarvis(tool_request/tool_result) · Restore(끊긴 턴의 마이크 억제 해제·재접속/시작 복원) · Access(접속 토큰 머리글·쿼리·거부 판정) ·
-// Features(외부 전송 표시·조용한 모드·하루 첫 인사·새 대화 시작·선톡 미루기, K8).
+// Features(외부 전송 표시·조용한 모드·하루 첫 인사·새 대화 시작·선톡 미루기, K8) · Cause(끊긴 원인 — 상태 줄·상태등 풍선 한 줄, 캐릭터 앱 C3).
 // 스레드: WS 프레임은 ReceiveLoop(async 루프 — await 재개 지점을 메인 스레드로 가정하지 않는다)에서 HandleIncoming으로
 // op만 가르고, 상태를 바꾸는 처리는 전부 _main 큐에 넣어 Update(메인 스레드)에서 실행한다. 공개 메서드는 메인 스레드 전용.
 // EN: Core partial of the client's server hub: endpoint fields, manager refs, chat send (with capture upload),
@@ -285,6 +285,9 @@ namespace OpenMascotAI.Server
                 desktopObserver.OnScreenChanged += HandleScreenChanged;
 
             if (IsIntroScene()) return;
+
+            // 서버 연결 탭 상태 줄 — 첫 시도 결과가 나올 때까지 "확인 중…"(씬에 구운 글은 옛 말투 — 스펙 2026-10-16 character-app-ui §3-5, 캐릭터 앱 C3)
+            SetServerStatusText(OpenMascotAI.Intro.ServerCauseModel.CheckingLine, Color.yellow);
 
             // 캡처 가능 여부는 이 씬의 연결이 헬스 OK를 받은 뒤에 정한다 — 소프트 재시작(씬 재로드) 뒤 정적 값이 남아
             // 연결 전에 캡처가 허용되지 않게(D28). 첫 기동은 원래 false다.
@@ -582,23 +585,25 @@ namespace OpenMascotAI.Server
 
         #region Utils (유틸리티)
 
-        /// <summary>POST /restart — 성공하면 상태 줄을 "재시작중"으로, 실패하면 응답 코드로 오류 표정을 띄운다.</summary>
+        /// <summary>POST /restart — 성공하면 상태 줄을 "다시 시작하는 중…"으로, 실패하면 "서버를 다시 시작하지 못했어요"(응답 코드는 '▸ 자세히' — StatusDetail)와 오류 표정.</summary>
         private IEnumerator PostRestart()
         {
             using var req = new UnityWebRequest(httpRestartUrl, UnityWebRequest.kHttpVerbPOST);
             Authorize(req);
             req.downloadHandler = new DownloadHandlerBuffer();
             req.timeout = 60; // 모델 리로드 시간 고려
+            _restartDetail = "";
             yield return req.SendWebRequest();
             if (req.result == UnityWebRequest.Result.Success)
             {
                 _actionManager.LoadingCharacterAction(0);
-                SetServerStatusText(Loc.T("재시작중.."), Color.yellow);
+                SetServerStatusText(OpenMascotAI.Intro.ServerCauseModel.RestartingLine, Color.yellow);
             }
             else
             {
                 _actionManager.ErrorCharacterAction((int)req.responseCode, false);
-                SetServerStatusText(Loc.T("오류 발생"), Color.red);
+                _restartDetail = OpenMascotAI.Intro.ServerCauseModel.RestartDetail(req.responseCode, req.error);   // 서버 연결 탭 '▸ 자세히'(Cause 조각)
+                SetServerStatusText(OpenMascotAI.Intro.ServerCauseModel.RestartFailedLine, Color.red);
             }
         }
 
@@ -621,8 +626,9 @@ namespace OpenMascotAI.Server
             _textManager.Texts[(int)UISettingEnums.TextsEnum.ServerStatusText].color = color;
         }
 
-        /// <summary>"정상" 상태 줄 — 서버 버전 불일치면 꼬리를 붙이고 노란색(스펙 서버 업데이트 §4). 서버가 알려 준 외부 전송(API 모드·웹 검색)도
-        /// 꼬리로 붙인다(F5, 구 서버는 없음). 헬스체크 전(_healthChecked=false)에는 Unknown이라도 꼬리를 붙이지 않는다 — 연결 직후 "확인 불가"가 잠깐 비치는 것 방지.</summary>
+        /// <summary>"연결됨" 상태 줄(옛 "정상", 스펙 2026-10-16 character-app-ui §3-5) — 서버 버전 불일치면 꼬리를 붙이고 노란색(스펙 서버 업데이트 §4). 서버가 알려 준
+        /// 외부 전송(외부 서비스·웹 검색)도 꼬리로 붙인다(F5, 구 서버는 없음). 헬스체크 전(_healthChecked=false)에는 Unknown이라도 꼬리를 붙이지 않는다 — 연결 직후
+        /// "버전을 알 수 없어요"가 잠깐 비치는 것 방지.</summary>
         private void SetConnectedStatus()
         {
             string suffix = _healthChecked
@@ -630,7 +636,7 @@ namespace OpenMascotAI.Server
                   + _outbound.StatusTail()
                 : "";
             bool warn = _healthChecked && _serverCompat == OpenMascotAI.Intro.VersionCompatLevel.Mismatch;
-            SetServerStatusText(Loc.T("정상") + suffix, warn ? Color.yellow : new Color32(50, 205, 50, 255));
+            SetServerStatusText(OpenMascotAI.Intro.ServerCauseModel.ConnectedLine + suffix, warn ? Color.yellow : new Color32(50, 205, 50, 255));
         }
 
         /// <summary>

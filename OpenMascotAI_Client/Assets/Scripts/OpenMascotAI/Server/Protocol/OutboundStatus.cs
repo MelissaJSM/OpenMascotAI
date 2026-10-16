@@ -113,17 +113,17 @@ namespace OpenMascotAI.Server.Protocol
         /// <summary>상태등 옆 "외부 전송" 표시를 띄울지 — API 모드일 때만(웹 검색만 켠 로컬 모드는 상태 줄·라벨로만 알린다).</summary>
         public bool ShowsBadge => Known && ApiMode;
 
-        /// <summary>외부로 나가는 것 목록 — "API 모드(openai) · 웹 검색 켬". 모름이거나 나가는 것이 없으면 빈 문자열.</summary>
+        /// <summary>외부로 나가는 것 목록 — "외부 서비스(openai) · 웹 검색 켜짐"(스펙 2026-10-16 character-app-ui §3-5 — 옛 "API 모드(openai) · 웹 검색 켬"). 모름이거나 나가는 것이 없으면 빈 문자열.</summary>
         public string Detail()
         {
             if (!Known) return "";
             var parts = new System.Collections.Generic.List<string>(2);
-            if (ApiMode) parts.Add(Preset.Length > 0 ? Loc.F("API 모드({0})", Preset) : Loc.T("API 모드"));
-            if (WebTools) parts.Add(Loc.T("웹 검색 켬"));
+            if (ApiMode) parts.Add(Preset.Length > 0 ? Loc.F("외부 서비스({0})", Preset) : Loc.T("외부 서비스"));
+            if (WebTools) parts.Add(Loc.T("웹 검색 켜짐"));
             return string.Join(" · ", parts);
         }
 
-        /// <summary>서버 탭 상태 줄 꼬리 — " · " + Detail(). 나가는 것이 없거나 모름이면 빈 문자열.</summary>
+        /// <summary>서버 연결 탭 상태 줄 꼬리 — " · " + Detail(). 나가는 것이 없거나 모름이면 빈 문자열.</summary>
         public string StatusTail()
         {
             var detail = Detail();

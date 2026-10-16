@@ -13,7 +13,21 @@ namespace OpenMascotAI.Layout.Tests
             Assert.AreEqual("서버: 준비 중", StatusLightLabels.Server(ServerLink.Preparing));
             Assert.AreEqual("서버: 연결 중", StatusLightLabels.Server(ServerLink.Connecting));
             Assert.AreEqual("서버: 연결 끊김", StatusLightLabels.Server(ServerLink.Disconnected));
-            Assert.AreEqual("서버: 접속 토큰이 맞지 않아요", StatusLightLabels.Server(ServerLink.AccessDenied));
+            Assert.AreEqual("서버: 접속 코드가 맞지 않아요", StatusLightLabels.Server(ServerLink.AccessDenied));
+        }
+
+        [Test]
+        public void ServerDetail_AddsTheCause_OnlyWhenDisconnected()
+        {
+            // 캐릭터 앱 C3 — 상태등 풍선도 서버 연결 탭 상태 줄과 같은 짧은 원인 한 줄(스펙 2026-10-16 character-app-ui §8-6)
+            Assert.AreEqual("서버: 연결 끊김 — 서버가 꺼져 있어요",
+                StatusLightLabels.ServerDetail(ServerLink.Disconnected, false, "", causeLine: "서버가 꺼져 있어요"));
+            Assert.AreEqual("서버: 연결 끊김 — 서버가 꺼져 있어요\n목소리: 꺼짐(조용한 모드)",
+                StatusLightLabels.ServerDetail(ServerLink.Disconnected, true, "외부 전송: 없음", causeLine: "서버가 꺼져 있어요"));
+            Assert.AreEqual("서버: 연결 끊김", StatusLightLabels.ServerDetail(ServerLink.Disconnected, false, "", causeLine: ""), "원인을 모르면 그대로");
+            Assert.AreEqual("서버: 연결됨", StatusLightLabels.ServerDetail(ServerLink.Connected, false, "", causeLine: "서버가 꺼져 있어요"), "붙어 있으면 원인 줄이 없다");
+            Assert.AreEqual("서버: 접속 코드가 맞지 않아요", StatusLightLabels.ServerDetail(ServerLink.AccessDenied, false, "", causeLine: "서버가 접속을 거절했어요"));
+            Assert.AreEqual(StatusLightLabels.Server(ServerLink.Disconnected), StatusLightLabels.Disconnected(null));
         }
 
         [Test]
@@ -32,7 +46,7 @@ namespace OpenMascotAI.Layout.Tests
             // 끊긴 동안의 외부 전송 정보는 낡았다 — 서버 모드는 다시 붙을 때 새로 받는다.
             Assert.AreEqual("서버: 연결 끊김\n목소리: 꺼짐(조용한 모드)",
                 StatusLightLabels.ServerDetail(ServerLink.Disconnected, true, "외부 전송: 없음"));
-            Assert.AreEqual("서버: 접속 토큰이 맞지 않아요", StatusLightLabels.ServerDetail(ServerLink.AccessDenied, false, "외부 전송: 없음"));
+            Assert.AreEqual("서버: 접속 코드가 맞지 않아요", StatusLightLabels.ServerDetail(ServerLink.AccessDenied, false, "외부 전송: 없음"));
         }
 
         [Test]
@@ -45,7 +59,7 @@ namespace OpenMascotAI.Layout.Tests
             Assert.AreEqual("서버: 접속 시도가 너무 잦아요 · 42초 뒤 다시 시도해요",
                 StatusLightLabels.ServerDetail(ServerLink.AccessThrottled, false, "", retryInSec: 42));
             Assert.AreEqual(plain, StatusLightLabels.ServerDetail(ServerLink.AccessThrottled, false, "", retryInSec: 0), "남은 시간을 모르면 잠시 뒤");
-            Assert.AreEqual("서버: 접속 토큰이 맞지 않아요",
+            Assert.AreEqual("서버: 접속 코드가 맞지 않아요",
                 StatusLightLabels.ServerDetail(ServerLink.AccessDenied, false, "", retryInSec: 42), "토큰 거부 줄에는 초를 붙이지 않는다");
         }
 

@@ -106,18 +106,18 @@ namespace OpenMascotAI.Server.Protocol
             return Math.Min(wait, MaxRetryAfterSec);
         }
 
-        /// <summary>서버 탭 상태 줄 문구 — 거부일 때만, 아니면 빈 문자열.</summary>
+        /// <summary>서버 연결 탭 상태 줄 문구 — 거부일 때만, 아니면 빈 문자열(용어 '접속 코드' — 스펙 2026-10-16 character-app-ui §5-2).</summary>
         public static string StatusText(AccessVerdict verdict)
         {
             switch (verdict)
             {
-                case AccessVerdict.TokenRejected: return Loc.T("접속 토큰이 맞지 않아요");
-                case AccessVerdict.RateLimited: return Loc.T("접속 토큰이 여러 번 틀려 잠시 기다리는 중이에요");
+                case AccessVerdict.TokenRejected: return Loc.T("접속 코드가 맞지 않아요");
+                case AccessVerdict.RateLimited: return Loc.T("접속 코드가 여러 번 틀려 잠시 기다리는 중이에요");
                 default: return "";
             }
         }
 
-        /// <summary>처음 거부됐을 때 한 번 띄우는 말풍선 안내.</summary>
-        public static string Notice => Loc.T("서버가 접속을 받아 주지 않았어요. 설정 창 서버 탭의 접속 토큰을 확인해 주세요.");
+        /// <summary>처음 거부됐을 때 한 번 띄우는 말풍선 안내(사람 이름 없이 — 무슨 일인지·할 일).</summary>
+        public static string Notice => Loc.T("서버가 접속을 거절했어요. 설정 창 '서버 연결' 탭의 접속 코드를 확인해 주세요.");
     }
 }

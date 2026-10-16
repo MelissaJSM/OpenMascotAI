@@ -49,7 +49,7 @@ namespace OpenMascotAI.Layout
             ServerLink.Connected => Loc.T("서버: 연결됨"),
             ServerLink.Preparing => Loc.T("서버: 준비 중"),
             ServerLink.Disconnected => Loc.T("서버: 연결 끊김"),
-            ServerLink.AccessDenied => Loc.T("서버: 접속 토큰이 맞지 않아요"),
+            ServerLink.AccessDenied => Loc.T("서버: 접속 코드가 맞지 않아요"),
             ServerLink.AccessThrottled => Loc.T("서버: 접속 시도가 너무 잦아요 · 잠시 뒤 다시 시도해요"),
             _ => Loc.T("서버: 연결 중"),
         };
@@ -62,14 +62,20 @@ namespace OpenMascotAI.Layout
         /// <summary>조용한 모드(보고서 F10)일 때 서버 등 라벨에 덧붙이는 줄.</summary>
         public static string QuietLine => Loc.T("목소리: 꺼짐(조용한 모드)");
 
+        /// <summary>끊겼을 때의 서버 등 줄 — 짧은 원인 한 줄(서버 연결 탭 상태 줄과 같은 말, 스펙 2026-10-16 character-app-ui §8-6)이 있으면 "서버: 연결 끊김 — {원인}".</summary>
+        public static string Disconnected(string causeLine)
+            => string.IsNullOrEmpty(causeLine) ? Server(ServerLink.Disconnected) : Loc.F("서버: 연결 끊김 — {0}", causeLine);
+
         /// <summary>
         /// 서버 등 호버 라벨 — 연결 상태 줄 아래에 조용한 모드 줄(켰을 때만)과 외부 전송 줄(연결됐고 서버가 알려 줬을 때만,
         /// Server.Protocol.OutboundStatus.LightLine), 단축키 등록 실패 줄(HotkeyFailLine, 실패가 있을 때만 — 앱 상태를 모아 보이는 곳이 이 라벨이다)을
-        /// 덧붙인다. 줄마다 통째로 번역된 문장이다. retryInSec은 잠시 막힘(429)일 때 남은 초.
+        /// 덧붙인다. 줄마다 통째로 번역된 문장이다. retryInSec은 잠시 막힘(429)일 때 남은 초, causeLine은 끊겼을 때의 짧은 원인(ServerClient.CauseLine — 없으면 "").
         /// </summary>
-        public static string ServerDetail(ServerLink link, bool quietMode, string outboundLine, int retryInSec = 0, string hotkeyLine = null)
+        public static string ServerDetail(ServerLink link, bool quietMode, string outboundLine, int retryInSec = 0, string hotkeyLine = null, string causeLine = null)
         {
-            var text = link == ServerLink.AccessThrottled ? Throttled(retryInSec) : Server(link);
+            var text = link == ServerLink.AccessThrottled ? Throttled(retryInSec)
+                     : link == ServerLink.Disconnected ? Disconnected(causeLine)
+                     : Server(link);
             if (quietMode) text += "\n" + QuietLine;
             if (link == ServerLink.Connected && !string.IsNullOrEmpty(outboundLine)) text += "\n" + outboundLine;
             if (!string.IsNullOrEmpty(hotkeyLine)) text += "\n" + hotkeyLine;

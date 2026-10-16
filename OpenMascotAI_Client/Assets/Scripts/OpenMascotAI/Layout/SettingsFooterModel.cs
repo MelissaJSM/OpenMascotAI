@@ -58,7 +58,7 @@ namespace OpenMascotAI.Layout
             switch (status)
             {
                 case SettingsFooterStatus.Unsaved: return Loc.T("저장 안 된 변경 있음");
-                case SettingsFooterStatus.ServerApplyOnly: return Loc.T("서버 탭은 '서버 설정 적용' 버튼으로 저장해요");
+                case SettingsFooterStatus.ServerApplyOnly: return Loc.T("'서버 연결' 탭은 [서버 설정 적용]으로 저장해요");   // 탭 이름(C2)·버튼 이름 대괄호 — 줄째 없애는 것은 C5
                 default: return "";
             }
         }

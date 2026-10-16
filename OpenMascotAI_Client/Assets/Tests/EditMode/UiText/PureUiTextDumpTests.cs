@@ -148,6 +148,8 @@ namespace OpenMascotAI.UiText.Tests
                 Add("status", StatusLightLabels.TrayTooltip(AppInfo.DisplayName, link));
             }
             foreach (VadLightReason reason in Enum.GetValues(typeof(VadLightReason))) Add("status", StatusLightLabels.Vad(reason));
+            foreach (ServerCause cause in Enum.GetValues(typeof(ServerCause)))   // 끊겼을 때 서버 등 풍선의 원인 한 줄(스펙 §8-6, 캐릭터 앱 C3)
+                Add("status", StatusLightLabels.Disconnected(ServerCauseModel.ShortLine(cause, "192.0.2.10")));
             Add("status", StatusLightLabels.Throttled(30));
             Add("status", StatusLightLabels.QuietLine);
             Add("status", StatusLightLabels.DndLine(true, 12, false, false));

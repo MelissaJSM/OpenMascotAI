@@ -253,7 +253,7 @@ namespace OpenMascotAI.Server
                         var pre = await ProbeAccessAsync();
                         if (gen != _accessGen) continue;   // 확인하는 사이 서버 설정(토큰·주소)이 바뀌었다 — 옛 판정은 버리고 새 설정으로 다시
                         float wait = OpenMascotAI.Server.Protocol.AccessProbe.NextDelay(pre.Verdict, backoff, pre.RetryAfterSec);
-                        _main.Enqueue(() => { _linkSettled = true; ApplyAccessVerdict(pre.Verdict, wait); });
+                        _main.Enqueue(() => { _linkSettled = true; ApplyProbe(pre, wait); });   // 끊긴 원인도 남긴다(Cause 조각)
                         if (OpenMascotAI.Server.Protocol.AccessProbe.IsDenied(pre.Verdict))
                         {
                             _probeBeforeConnect = true;
@@ -274,6 +274,7 @@ namespace OpenMascotAI.Server
                     {
                         _linkSettled = true;   // 첫 시도 결과가 나왔다 — 이후 끊기면 "연결 중"이 아니라 "끊김"(C6)
                         _accessDenied = false; // 붙었다 — 토큰이 받아들여졌다(또는 이 컴퓨터라 면제)
+                        ForgetCause();         // 끊긴 원인·관리 패널 찾은 결과·재시작 실패 원문을 비운다 — 다음에 끊기면 새로 확인한다(Cause 조각)
                         // 상태등 색은 StatusLights가 Link(ServerLightRule)로 칠한다.
                         // 재접속마다 이전 헬스체크 코루틴을 먼저 멈춘다 — 안 그러면 서버가 깜빡일 때마다
                         // CheckHealthAndLog가 누적돼(각자 while(_run) 루프 + Save()·ReloadIfOpen()) 서버가 안정된 뒤에도 N개가 남는다(누수 #4).
@@ -299,7 +300,7 @@ namespace OpenMascotAI.Server
                         if (gen == _accessGen)
                         {
                             float wait = OpenMascotAI.Server.Protocol.AccessProbe.NextDelay(probe.Verdict, backoff, probe.RetryAfterSec);
-                            _main.Enqueue(() => ApplyAccessVerdict(probe.Verdict, wait));
+                            _main.Enqueue(() => ApplyProbe(probe, wait));   // 끊긴 원인 → 상태 줄 "연결 끊김 — {원인}"(Cause 조각, 캐릭터 앱 C3)
                             if (OpenMascotAI.Server.Protocol.AccessProbe.IsDenied(probe.Verdict)) _probeBeforeConnect = true;
                             await DelayOrWake(wait);
                         }
@@ -333,7 +334,7 @@ namespace OpenMascotAI.Server
             }
         }
 
-        /// <summary>새 ClientWebSocket으로 wsUrl에 1회 접속(connectTimeout 상한). 실패는 예외로 호출자(ConnectLoop)에 넘긴다. 성공하면 상태 줄을 "정상"으로.</summary>
+        /// <summary>새 ClientWebSocket으로 wsUrl에 1회 접속(connectTimeout 상한). 실패는 예외로 호출자(ConnectLoop)에 넘긴다. 성공하면 상태 줄을 "연결됨"으로.</summary>
         private async Task ConnectOnce()
         {
             ResetTransport();
@@ -347,7 +348,7 @@ namespace OpenMascotAI.Server
             _main.Enqueue(() =>
             {
                 SetConnectedStatus();
-                SetDbStatusText(Loc.T("서버 연결됨(내장 DB)"), new Color32(50, 205, 50, 255));
+                SetDbStatusText(Loc.T("서버 연결됨"), new Color32(50, 205, 50, 255));   // 씬의 칸이 비어 보이지 않는 줄 — 기술 이름(DB)을 뺐다(스펙 §5-4)
             });
         }
 

@@ -48,8 +48,8 @@ namespace OpenMascotAI.Server.Protocol.Tests
         {
             var o = OutboundStatus.Parse(LocalWeb);
             Assert.That(o.ShowsBadge, Is.False, "배지는 API 모드일 때만");
-            Assert.That(o.StatusTail(), Is.EqualTo(" · 웹 검색 켬"));
-            Assert.That(o.LightLine(), Is.EqualTo("외부 전송: 웹 검색 켬"));
+            Assert.That(o.StatusTail(), Is.EqualTo(" · 웹 검색 켜짐"));
+            Assert.That(o.LightLine(), Is.EqualTo("외부 전송: 웹 검색 켜짐"));
         }
 
         [Test]
@@ -59,9 +59,9 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.That(o.Known && o.ApiMode && o.WebTools, Is.True);
             Assert.That(o.Preset, Is.EqualTo("openai"));
             Assert.That(o.ShowsBadge, Is.True);
-            Assert.That(o.Detail(), Is.EqualTo("API 모드(openai) · 웹 검색 켬"));
-            Assert.That(o.StatusTail(), Is.EqualTo(" · API 모드(openai) · 웹 검색 켬"));
-            Assert.That(o.LightLine(), Is.EqualTo("외부 전송: API 모드(openai) · 웹 검색 켬"));
+            Assert.That(o.Detail(), Is.EqualTo("외부 서비스(openai) · 웹 검색 켜짐"), "스펙 2026-10-16 character-app-ui §3-5");
+            Assert.That(o.StatusTail(), Is.EqualTo(" · 외부 서비스(openai) · 웹 검색 켜짐"));
+            Assert.That(o.LightLine(), Is.EqualTo("외부 전송: 외부 서비스(openai) · 웹 검색 켜짐"));
         }
 
         [Test]
@@ -69,7 +69,7 @@ namespace OpenMascotAI.Server.Protocol.Tests
         {
             var o = OutboundStatus.Parse(ApiNoPreset);
             Assert.That(o.ShowsBadge, Is.True);
-            Assert.That(o.StatusTail(), Is.EqualTo(" · API 모드"));
+            Assert.That(o.StatusTail(), Is.EqualTo(" · 외부 서비스"));
         }
 
         [Test]
