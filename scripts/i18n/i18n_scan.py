@@ -4,6 +4,7 @@
 # UI 영어화 추출·검사 도구 (스펙 docs/superpowers/specs/2026-09-15-ui-i18n-design.md §7).
 # 한국어 원문이 번역 키다. 영역(client/web)별 키를 모으고 감싸지 않은 한국어 리터럴을 찾는다.
 # CLI 사용법: python scripts/i18n/i18n_scan.py --help
+# 출력은 늘 UTF-8 — 한국어 Windows 콘솔(cp949)에서 '−'·'⏎' 같은 글자를 찍다 멈추지 않게 main이 맨 먼저 바꾼다(PYTHONIOENCODING 없이 된다).
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -1017,8 +1018,20 @@ def _print_list(title: str, items, limit: int = 60) -> None:
         print(f"  … 외 {len(items) - limit}")
 
 
+def _utf8_stdout() -> None:
+    """표준 출력·오류를 UTF-8로(못 쓰는 글자는 바꿔 찍는다) — 바꾸지 못해도 계속한다(scripts/ui/check_simple_view.py와 같은 규칙).
+    한국어 Windows 콘솔(cp949)에서 sync가 클라 표를 저장한 뒤 '−'(빼기 기호)를 찍다 UnicodeEncodeError로 죽어 웹 표를 남기지 못했다
+    (관리 패널 5a 구현자 메모 — 그동안 PYTHONIOENCODING=utf-8로 비켜 갔다)."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def main(argv=None) -> int:
     import argparse
+    _utf8_stdout()      # 무엇을 읽거나 찍기 전에 — argparse의 한국어 도움말·오류도 같은 콘솔로 나간다
     ap = argparse.ArgumentParser(description="UI 영어화 추출·검사 (스펙 2026-09-15 ui-i18n §7)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("report", help="누락·잔여·위반 요약(문제가 있으면 종료 코드 1)")

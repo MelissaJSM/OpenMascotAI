@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # scripts/ui/test_collect_panel.py
 # 관리 패널 기본 화면 글 수집기의 순수 함수 테스트 — 주소 만들기·항목 만들기·수집 스크립트 계약·검사기 연결.
-# 실행: (저장소 루트) C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q
+# 실행: (저장소 루트, conda ProjectLucia 환경의 파이썬) python -m pytest scripts/ui -q
 # EN: Pure-function tests for the control-panel simple-view collector (URL, items, collect-script contract, checker hook).
 # ──────────────────────────────────────────────────────────────────────────────
 import json

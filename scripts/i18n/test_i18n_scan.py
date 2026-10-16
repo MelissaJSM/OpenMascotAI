@@ -337,3 +337,25 @@ def test_allowlist_roundtrip(tmp_path):
     p.write_text("maybe a.cs\n", encoding="utf-8")
     with pytest.raises(ValueError):
         s.load_allowlist(str(p))
+
+
+def test_main_switches_a_cp949_console_to_utf8_first(monkeypatch):
+    """한국어 Windows 콘솔(cp949)에서 sync가 '−'(빼기 기호)를 찍다 UnicodeEncodeError로 죽던 것 — 클라 표만 저장하고 웹 표는 남기지
+    못했다(관리 패널 5a 구현자 메모, 그동안 PYTHONIOENCODING=utf-8로 비켜 갔다). main은 저장소를 읽기 전에 표준 출력을 UTF-8로 바꾼다."""
+    import io
+    import sys
+
+    console = io.TextIOWrapper(io.BytesIO(), encoding="cp949")
+    monkeypatch.setattr(sys, "stdout", console)
+
+    class Stop(Exception):
+        pass
+
+    def stop():
+        raise Stop
+
+    monkeypatch.setattr(s, "scan_repo", stop)     # 바꾸는 때만 본다 — 저장소를 읽거나 표를 쓰지 않는다
+    with pytest.raises(Stop):
+        s.main(["sync"])
+    assert console.encoding.replace("-", "").lower() == "utf8"
+    print("web: +1 −2 → 3개")                     # cp949로는 '−'를 쓸 수 없다 — 바꾼 뒤에는 그대로 찍힌다

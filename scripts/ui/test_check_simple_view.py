@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # scripts/ui/test_check_simple_view.py
 # 기본 화면 용어 검사기 테스트 — terms.json 형식과 규칙별 걸림·안 걸림, CLI 종료 코드.
-# 실행: (저장소 루트) C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q
+# 실행: (저장소 루트, conda ProjectLucia 환경의 파이썬) python -m pytest scripts/ui -q
 # EN: Tests for the simple-view vocabulary gate (terms.json schema, per-rule hits and misses, CLI exit codes).
 # ──────────────────────────────────────────────────────────────────────────────
 import json
