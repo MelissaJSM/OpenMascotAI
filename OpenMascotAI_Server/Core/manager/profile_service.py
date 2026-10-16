@@ -117,7 +117,7 @@ def load_changes(row: dict):
     for key, item in data["TTS_REF_AUDIO_OVERRIDES"].items():
         errors, notes = config_service.validate_ref_audio({key: item})
         if errors:
-            warnings.extend(ui_fields("msg", "{0} — 이 감정은 기본 목소리를 씁니다", ui_of(err, "msg")) for err in errors)
+            warnings.extend(ui_fields("msg", "{0} (이 감정은 기본 목소리로 둡니다)", ui_of(err, "msg")) for err in errors)
             continue
         kept[key] = item
         warnings.extend(notes)

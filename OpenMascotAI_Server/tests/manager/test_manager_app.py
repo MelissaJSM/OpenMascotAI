@@ -353,10 +353,10 @@ def test_config_put_rejects_bad_ref_audio_without_saving(tmp_path, monkeypatch):
         r = c.put("/api/config", json={"TTS_REF_AUDIO_OVERRIDES": {
             "happy": {"path": str(tmp_path / "none.wav"), "text": "x", "lang": "ko"}}})
         assert r.status_code == 400
-        assert "참조 음성[happy]" in r.json()["detail"]
-        # 조각별 템플릿(웹 api.js detailI18n → tErr·ref_audio.js 행 표시)
-        assert r.json()["detail_i18n"][0]["tpl"] == "참조 음성[{0}]: {1}"
-        assert r.json()["detail_i18n"][0]["args"][0] == "happy"
+        assert "'기쁨' 목소리 파일: 파일을 찾지 못했습니다(none.wav)" in r.json()["detail"]
+        # 조각별 템플릿(웹 api.js detailI18n → tErr·ref_audio.js 행 표시 — 감정 키는 args[2], 계획 7)
+        assert r.json()["detail_i18n"][0]["tpl"] == "'{0}' 목소리 파일: {1}"
+        assert r.json()["detail_i18n"][0]["args"][2] == "happy"
         assert c.get("/api/config").json()["config"]["TTS_REF_AUDIO_OVERRIDES"] == {}
     assert FakeDB.saved == before          # 거부 시 DB 저장 0
 
@@ -369,10 +369,10 @@ def test_config_put_saves_ref_audio_and_returns_warnings(tmp_path, monkeypatch):
         assert r.status_code == 200
         body = r.json()
         assert body["ok"] is True and body["db_saved"] is True
-        assert len(body["warnings"]) == 2 and all("참조 음성[sad]" in w for w in body["warnings"])
-        # warnings는 문자열 목록 그대로, warnings_i18n은 같은 순서의 {tpl, args}
-        assert [m["tpl"] for m in body["warnings_i18n"]] == ["참조 음성[{0}]: {1}"] * 2
-        assert all(m["args"][0] == "sad" for m in body["warnings_i18n"])
+        assert len(body["warnings"]) == 2 and all(w.startswith("'슬픔' 목소리 파일: ") for w in body["warnings"])
+        # warnings는 문자열 목록 그대로, warnings_i18n은 같은 순서의 {tpl, args}(감정 키는 args[2])
+        assert [m["tpl"] for m in body["warnings_i18n"]] == ["'{0}' 목소리 파일: {1}"] * 2
+        assert all(m["args"][2] == "sad" for m in body["warnings_i18n"])
         cfg = c.get("/api/config").json()["config"]
         assert cfg["TTS_REF_AUDIO_OVERRIDES"] == {"sad": {"path": short, "text": "", "lang": "ko"}}
 

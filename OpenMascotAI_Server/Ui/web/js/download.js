@@ -2,7 +2,8 @@
 // Ui/web/js/download.js
 // 파일 받기 공용 — 관리 서버가 내려 주는 파일(대화 내보내기·진단 묶음 zip·참조 음성 미리듣기 wav)을 fetch로 받아 상태를 확인한
 // 뒤에만 blob으로 읽는다. 링크(<a href>)로 바로 받으면 서버의 오류 JSON({detail, detail_i18n, code})이 그대로 파일로 저장되므로
-// 쓰지 않는다. 비-2xx는 api.js와 같은 모양의 Error(detail·detailI18n — tErr가 사람 말로 번역 + code·status)로 던진다.
+// 쓰지 않는다. 비-2xx는 api.js와 같은 모양의 Error(detail·detailI18n — tErr가 사람 말로 번역 + code·status, 원문 tech·techI18n — '▸ 자세히')로
+// 던진다.
 // saveBlob은 a[download]로 저장한다(pywebview 창은 openmascotai.py가 ALLOW_DOWNLOADS를 켜 둔다).
 // 부르는 곳: tabs/sql.js(백업 파일 이름·저장)·tabs/sql/chat_export.js·tabs/monitoring/diag_bundle.js·tabs/ttsfilter/preview.js.
 // 관리 패널에 닿지 못한 실패는 api.js networkError(공용 한 줄 "관리 패널과 연결이 끊겼습니다 — …", err.network)로 던진다.
@@ -45,6 +46,8 @@ export async function fetchFile(path, init = {}) {
     err.detail = detail;
     err.detailI18n = body && Array.isArray(body.detail_i18n) ? body.detail_i18n : null;
     err.code = body && typeof body.code === "string" ? body.code : "";
+    err.tech = body && typeof body.tech === "string" ? body.tech : "";     // '▸ 자세히'에 둘 원문(예: 미리 듣기 합성 실패 "HTTP 500")
+    err.techI18n = body && body.tech_i18n && typeof body.tech_i18n.tpl === "string" ? body.tech_i18n : null;
     err.status = r.status;
     throw err;
   }

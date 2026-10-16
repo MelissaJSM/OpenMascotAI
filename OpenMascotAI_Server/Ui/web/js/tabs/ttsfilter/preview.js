@@ -9,7 +9,7 @@
 //     저장하지 않는다. 요청·재생 중에는 다른 미리듣기를 막는다(요청 중 표시는 응답이 끝날 때만, 재생 중 표시는 재생기가 멈추거나
 //     끝나면 풀린다 — 요청을 기다리며 옛 소리를 틀었다 멈춰도 요청이 겹치지 않는다).
 //     거절(409 대화 중·합성 중, 503 서버·TTS 꺼짐·준비 전, 400 파일 위치, 502 합성 실패)은 서버의 사람 말 사유(detail_i18n)를
-//     상태 줄과 알림에 보인다. 파일은 사용자 폴더·내장 목소리 폴더·지금 쓰는 참조 음성 폴더 안의 .wav만 된다는 안내를 둔다
+//     상태 줄과 알림에 보이고, 원문(받은 경로·합성 실패 사유 "HTTP 500" 등 — tech)은 상태 줄 아래 '▸ 자세히'에 둔다(계획 7). 파일은 사용자 폴더·내장 목소리 폴더·지금 쓰는 참조 음성 폴더 안의 .wav만 된다는 안내를 둔다
 //     (파일 선택기는 사용자 폴더에서 열고 긴 경로를 준다 — 8.3 짧은 이름은 서버가 거부한다).
 //   · 말 속도: 0.8~1.3, 0.05 단계, 기본 1.0 — 슬라이더(느리게–빠르게)와 숫자 칸("1.00배")이 같은 값을 가리키고 TTS_SPEED로
 //     저장된다([설정 적용], 재시작 필요). 숫자 칸은 num_field 규칙(서버 NUMBER_RULES["TTS_SPEED"]와 같은 범위)으로 보고, 바꾼 값이
@@ -21,12 +21,13 @@
 //     server's plain-language refusal. The 0.8–1.3 speed slider mirrors a number field validated like the server rule.
 // ──────────────────────────────────────────────────────────────────────────────
 import { setBusy } from "../../busy.js";
+import { fillMore, moreHtml } from "../../details.js";
 import { fetchFile } from "../../download.js";
 import { settingAttrs } from "../../levels.js";
 import { notify } from "../../notice.js";
 import { problemOf, rawOf, renderReason, revealField, sameValue } from "../../num_field.js";
 import { appendLog } from "../logs.js";
-import { t, tErr } from "../../i18n.js";
+import { t, tErr, tMsg } from "../../i18n.js";
 
 // 말 속도 칸 — 서버 config_service.NUMBER_RULES["TTS_SPEED"](server_config.TTS_SPEED_MIN~MAX)와 같다(정적 테스트가 대조한다)
 const SPEED = { key: "TTS_SPEED", id: "tf-speed-value", label: "말 속도", min: 0.8, max: 1.3, step: 0.05, def: 1.0 }; // loc-key
@@ -58,6 +59,7 @@ export function listenHtml() {
         <audio id="tf-preview-audio" controls hidden></audio>
       </div>
       <div class="row"><span id="tf-preview-status" class="muted" role="status"></span></div>
+      ${moreHtml("tf-preview-more")}
       <div class="card-note">${t("미리 듣기는 아무것도 저장하지 않습니다. 서버가 켜져 있고 목소리를 켜 두어야 하며, 캐릭터가 대답하는 중에는 잠시 기다려야 합니다.")}</div>`;
 }
 
@@ -162,6 +164,7 @@ export async function playPreview(key, row) {
     const speed = speedForPreview();
     if (speed !== null) body.speed = speed;
     setStatus(t("{0} 목소리를 만드는 중… 처음에는 몇 초 걸릴 수 있습니다", playingLabel), "muted");
+    fillMore("tf-preview-more", []);       // 앞 실패의 원문을 거둔다
     let blob;
     try {
       ({ blob } = await fetchFile("/api/tts/preview", {
@@ -170,6 +173,7 @@ export async function playPreview(key, row) {
       // 409(대화·합성 중)·503(서버·TTS 꺼짐·준비 전)은 기다리거나 켜면 되는 상태 — 노랑, 나머지는 빨강
       const css = err.status === 409 || err.status === 503 ? "log-warning" : "log-error";
       setStatus(tErr(err), css);
+      fillMore("tf-preview-more", [tMsg({ tech: err.tech, tech_i18n: err.techI18n }, "tech")]);   // 원문은 '▸ 자세히'에만
       report(t("미리 듣기: {0}", tErr(err)), css);
       return;
     }

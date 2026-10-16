@@ -8,6 +8,8 @@
 # (DB·비밀값)는 그 안에 있어도 거부. 네트워크 경로(\\서버\공유)는 파일을 건드리기 전에 거부한다(접속 시도로 계정 정보가
 # 새지 않게 — 판정은 파일 선택기와 같은 path_guard). 상대 경로·..·심볼릭 링크로 빠져나가는 경로는 실제 경로(realpath)로 판정해
 # 막는다.
+# 거절 문구는 쉬운 말과 할 일(목소리·듣기 탭의 이름 — 파일 이름만), 받은 경로·형식 이름 같은 원문은 tech로 따로 싣는다(웹 '▸ 자세히' — 스펙
+# 2026-10-13 control-panel-ui §6).
 # 부르는 곳: Core/manager/routes/tts.py(POST /api/tts/preview). 말 속도 후처리는 Core/speech/tts_speed(라우트가 적용).
 # EN: Reference-audio preview for the panel's TTS tab — validates the request (emotion, reference file/line/language,
 #     sentence, language, speed), keeps the reference file inside allowed folders (home, bundled voices, folders of
@@ -21,7 +23,7 @@ import Core.runtime.server_config as server_config
 from Core.manager import config_service, path_guard
 from Core.runtime import access_guard
 from Core.runtime.process_utils import probe_host
-from Core.runtime.ui_text import ui_fields
+from Core.runtime.ui_text import ui_fields, ui_text
 
 SENTENCE_MAX_CHARS = 200            # 미리 들을 문장 상한 — 미리듣기는 한두 문장이면 된다(합성이 길어지지 않게)
 PROMPT_TEXT_MAX_CHARS = 300         # 참조 음성 대사 상한
@@ -41,22 +43,28 @@ DEFAULT_SENTENCES = {
 
 
 class PreviewError(Exception):
-    """미리듣기 거절 — HTTP 상태, 기계가 읽는 code, 사람 말 사유(ui_fields("msg", …))."""
+    """미리듣기 거절 — HTTP 상태, 기계가 읽는 code, 사람 말 사유(ui_fields("msg", …)), 원문(tech — 받은 경로 등, 웹 '▸ 자세히', 없으면 "")."""
 
-    def __init__(self, status: int, code: str, problem: dict):
-        """status·code·problem(ui_fields("msg", …))을 담는다 — 라우트가 {"detail", "detail_i18n", "code"}로 바꾼다."""
+    def __init__(self, status: int, code: str, problem: dict, tech=""):
+        """status·code·problem(ui_fields("msg", …))·tech(글 또는 ui_text)를 담는다 — 라우트가 {"detail", "detail_i18n", "code", "tech",
+        "tech_i18n"}로 바꾼다."""
         super().__init__(problem.get("msg"))
-        self.status, self.code, self.problem = status, code, problem
+        self.status, self.code, self.problem, self.tech = status, code, problem, tech
 
 
-def _bad_request(problem: dict) -> PreviewError:
+def _bad_request(problem: dict, tech="") -> PreviewError:
     """400 bad_request 거절 — problem은 호출부가 ui_fields("msg", 리터럴, …)로 만든다(i18n 추출은 리터럴만 본다)."""
-    return PreviewError(400, "bad_request", problem)
+    return PreviewError(400, "bad_request", problem, tech)
 
 
-def _bad_path(problem: dict) -> PreviewError:
-    """400 bad_path 거절 — 참조 음성 파일이 허용되지 않음."""
-    return PreviewError(400, "bad_path", problem)
+def _bad_path(problem: dict, tech="") -> PreviewError:
+    """400 bad_path 거절 — 목소리 파일이 허용되지 않음. tech는 받은 경로 같은 원문('▸ 자세히')."""
+    return PreviewError(400, "bad_path", problem, tech)
+
+
+# 요청 칸 → 화면 이름(거절 문구에 칸 키 대신 넣는다 — 받는 쪽이 번역, 목소리·듣기 탭의 이름)
+_FIELD_NAMES = {"path": ui_text("목소리 파일"), "text": ui_text("그 파일에서 하는 말"), "lang": ui_text("목소리 파일의 언어"),
+                "sentence": ui_text("미리 들을 문장"), "text_lang": ui_text("읽을 언어")}
 
 
 @dataclass(frozen=True)
@@ -77,10 +85,10 @@ def _text_field(data: dict, name: str, limit: int) -> str:
     if value is None:
         return ""
     if not isinstance(value, str):
-        raise _bad_request(ui_fields("msg", "{0} 칸은 글이어야 합니다", name))
+        raise _bad_request(ui_fields("msg", "'{0}' 칸에는 글을 넣어야 합니다", _FIELD_NAMES.get(name, name)))
     value = value.strip()
     if len(value) > limit:
-        raise _bad_request(ui_fields("msg", "{0} 칸은 {1}자까지 쓸 수 있습니다", name, limit))
+        raise _bad_request(ui_fields("msg", "'{0}'은(는) {1}자까지 쓸 수 있습니다", _FIELD_NAMES.get(name, name), limit))
     return value
 
 
@@ -92,16 +100,18 @@ def parse_request(data: dict) -> PreviewRequest:
     (없으면 저장된 말 속도)."""
     emotion = data.get("emotion")
     if emotion not in server_config.TTS_EMOTION_KEYS:
-        raise _bad_request(ui_fields("msg", "감정은 {0} 중 하나여야 합니다", ", ".join(server_config.TTS_EMOTION_KEYS)))
+        raise _bad_request(ui_fields("msg", "알 수 없는 감정입니다 — 페이지를 새로 읽은 뒤 다시 누르세요"),
+                           ui_text("감정은 {0} 중 하나여야 합니다", ", ".join(server_config.TTS_EMOTION_KEYS)))
     path = _text_field(data, "path", PATH_MAX_CHARS)
     text = _text_field(data, "text", PROMPT_TEXT_MAX_CHARS)
     lang = (_text_field(data, "lang", 8) or "ko").lower()
     if lang not in server_config.TTS_PROMPT_LANGS:
-        raise _bad_request(ui_fields("msg", "참조 음성 대사 언어는 {0} 중 하나여야 합니다",
-                                     "/".join(server_config.TTS_PROMPT_LANGS)))
+        raise _bad_request(ui_fields("msg", "고를 수 없는 언어입니다 — 한국어·일본어·영어·중국어 중에서 고르세요"),
+                           ui_text("참조 음성 대사 언어는 {0} 중 하나여야 합니다", "/".join(server_config.TTS_PROMPT_LANGS)))
     text_lang = (_text_field(data, "text_lang", 8) or str(server_config.TTS.TTS_LANGUAGE or "ko")).lower()
     if text_lang not in TEXT_LANGS:
-        raise _bad_request(ui_fields("msg", "합성 언어는 {0} 중 하나여야 합니다", "/".join(TEXT_LANGS)))
+        raise _bad_request(ui_fields("msg", "읽을 언어를 알아보지 못했습니다 — '읽을 언어'를 다시 고르세요"),
+                           ui_text("합성 언어는 {0} 중 하나여야 합니다", "/".join(TEXT_LANGS)))
     sentence = _text_field(data, "sentence", SENTENCE_MAX_CHARS) or DEFAULT_SENTENCES[text_lang]
     speed = data.get("speed")
     if speed is None:
@@ -160,10 +170,9 @@ def allowed_roots(resolve: bool = True) -> list:
 def _refuse_outside(norm: str, data_root: str, roots: list, raw: str) -> None:
     """정규화한 경로가 서버 data 폴더 안이거나 허용 폴더 밖이면 PreviewError(400 bad_path). 글자 판정·실제 경로 판정이 함께 쓴다."""
     if _inside(norm, data_root):
-        raise _bad_path(ui_fields("msg", "서버 data 폴더의 파일은 참조 음성으로 쓸 수 없습니다"))
+        raise _bad_path(ui_fields("msg", "서버의 data 폴더에 있는 파일은 쓸 수 없습니다 — 다른 폴더의 파일을 고르세요"), raw)
     if not any(_inside(norm, root) for root in roots):
-        raise _bad_path(ui_fields("msg", "참조 음성은 사용자 폴더, 내장 목소리 폴더, 지금 쓰는 참조 음성 폴더 안의 파일만 "
-                                         "미리 들을 수 있습니다 — {0}", raw))
+        raise _bad_path(ui_fields("msg", "이 폴더의 파일은 미리 들을 수 없습니다 — 사용자 폴더(예: 문서) 안으로 옮긴 뒤 고르세요"), raw)
 
 
 def check_ref_path(path: str) -> str:
@@ -175,28 +184,30 @@ def check_ref_path(path: str) -> str:
     WAV 머리글을 읽을 수 있음(config_service의 저장 검증과 같은 판독기)."""
     raw = str(path or "").strip()
     if _is_device(raw):
-        raise _bad_path(ui_fields("msg", "장치 경로 형식(\\\\?\\ 등)은 쓸 수 없습니다 — 일반 파일 경로로 고르세요"))
+        raise _bad_path(ui_fields("msg", "이런 형식의 경로는 쓸 수 없습니다 — 이 컴퓨터에 있는 파일을 다시 고르세요"), raw)
     if _is_network(raw):
-        raise _bad_path(ui_fields("msg", "네트워크 경로의 참조 음성은 미리 들을 수 없습니다 — 이 컴퓨터에 있는 파일을 고르세요"))
+        raise _bad_path(ui_fields("msg", "네트워크에 있는 파일은 미리 들을 수 없습니다 — 이 컴퓨터에 있는 파일을 고르세요"), raw)
     if not os.path.isabs(raw):
-        raise _bad_path(ui_fields("msg", "참조 음성 파일은 전체 경로로 지정하세요 — {0}", raw))
+        raise _bad_path(ui_fields("msg", "파일 위치를 알아보지 못했습니다 — 파일을 다시 고르세요"), raw)
     if not raw.lower().endswith(".wav"):
-        raise _bad_path(ui_fields("msg", ".wav 파일만 미리 들을 수 있습니다 — {0}", os.path.basename(raw)))
+        raise _bad_path(ui_fields("msg", "wav 파일만 미리 들을 수 있습니다({0}) — wav 파일을 고르세요", os.path.basename(raw)))
     data_dir = os.path.dirname(os.path.abspath(server_config.DB_PATH))
     # 1차: 글자만(파일 시스템을 건드리지 않는다) — 허용 폴더 밖이면 실제 경로를 풀지 않고 거절한다
     _refuse_outside(os.path.normcase(os.path.abspath(raw)), os.path.normcase(data_dir), allowed_roots(resolve=False), raw)
     # 2차: 실제 경로로 — 허용 폴더 안의 링크·정션이 밖(또는 네트워크)을 가리키면 거절한다
     real = os.path.realpath(raw)
     if _is_network(real) or _is_device(real):
-        raise _bad_path(ui_fields("msg", "네트워크 경로의 참조 음성은 미리 들을 수 없습니다 — 이 컴퓨터에 있는 파일을 고르세요"))
+        raise _bad_path(ui_fields("msg", "네트워크에 있는 파일은 미리 들을 수 없습니다 — 이 컴퓨터에 있는 파일을 고르세요"), raw)
     _refuse_outside(os.path.normcase(real), _norm(data_dir), allowed_roots(), raw)
     if not os.path.isfile(real):
-        raise _bad_path(ui_fields("msg", "파일이 없습니다 — {0}", raw))
+        raise _bad_path(ui_fields("msg", "파일을 찾지 못했습니다({0}) — 옮기거나 지웠다면 다시 고르세요", os.path.basename(raw)), raw)
     if os.path.getsize(real) > REF_FILE_MAX_BYTES:
-        raise _bad_path(ui_fields("msg", "참조 음성 파일이 너무 큽니다(최대 {0}MB) — {1}",
-                                  REF_FILE_MAX_BYTES // (1024 * 1024), os.path.basename(raw)))
+        raise _bad_path(ui_fields("msg", "파일이 너무 큽니다({0}) — {1}MB보다 작은 파일을 고르세요",
+                                  os.path.basename(raw), REF_FILE_MAX_BYTES // (1024 * 1024)))
     if config_service._wav_duration(real) is None:
-        raise _bad_path(ui_fields("msg", "WAV 헤더를 읽을 수 없습니다(PCM .wav 권장) — {0}", os.path.basename(raw)))
+        raise _bad_path(ui_fields("msg", "파일을 읽지 못했습니다({0}) — 녹음 프로그램에서 wav로 다시 저장한 파일을 고르세요",
+                                  os.path.basename(raw)),
+                        ui_text("WAV 헤더를 읽을 수 없습니다(PCM .wav 권장) — {0}", raw))
     return real
 
 

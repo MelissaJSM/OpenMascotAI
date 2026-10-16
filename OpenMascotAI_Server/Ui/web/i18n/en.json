@@ -21,6 +21,11 @@
       "ctx": ""
     },
     {
+      "ko": "'{0}' 목소리 파일: {1}",
+      "en": "'{0}' voice file: {1}",
+      "ctx": ""
+    },
+    {
       "ko": "'{0}' 불러오기",
       "en": "Load '{0}'",
       "ctx": ""
@@ -43,6 +48,11 @@
     {
       "ko": "'{0}' 이어서 하기",
       "en": "Continue '{0}'",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}' 칸에는 글을 넣어야 합니다",
+      "en": "The '{0}' field needs text",
       "ctx": ""
     },
     {
@@ -88,6 +98,11 @@
     {
       "ko": "'{0}' 프로필이 이미 있습니다 — 덮어쓸까요?",
       "en": "A profile named '{0}' already exists. Overwrite it?",
+      "ctx": ""
+    },
+    {
+      "ko": "'{0}'은(는) {1}자까지 쓸 수 있습니다",
+      "en": "'{0}' can be up to {1} characters",
       "ctx": ""
     },
     {
@@ -148,6 +163,11 @@
     {
       "ko": "'고급 설정 보기'를 켜고 대화 모델 탭의 '성능·메모리'에서 빠른 생성을 '아니오'로 바꾸고 [설정 적용]을 누른 뒤 서버를 다시 켜 보세요",
       "en": "Turn on 'Show advanced', set Fast generation to 'No' under 'Performance & memory' on the Chat model tab, then click [Apply settings] and start the server again",
+      "ctx": ""
+    },
+    {
+      "ko": "'그 파일에서 하는 말'이 비어 있습니다 — 그 파일에서 하는 말을 그대로 적으면 억양이 더 자연스럽습니다",
+      "en": "'What is said in the file' is empty - writing exactly what the file says makes the intonation more natural",
       "ctx": ""
     },
     {
@@ -238,16 +258,6 @@
     {
       "ko": "--% (사용량 미지원 / {0}MB)",
       "en": "--% (usage unavailable / {0}MB)",
-      "ctx": ""
-    },
-    {
-      "ko": ".wav 파일만 미리 들을 수 있습니다 — {0}",
-      "en": "Only .wav files can be previewed: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": ".wav 파일만 지원합니다 — {0}",
-      "en": "Only .wav files are supported - {0}",
       "ctx": ""
     },
     {
@@ -756,16 +766,6 @@
       "ctx": ""
     },
     {
-      "ko": "TTS_REF_AUDIO_OVERRIDES: JSON을 해석할 수 없습니다",
-      "en": "TTS_REF_AUDIO_OVERRIDES: couldn't parse the JSON",
-      "ctx": ""
-    },
-    {
-      "ko": "TTS_REF_AUDIO_OVERRIDES는 객체(JSON object)여야 합니다",
-      "en": "TTS_REF_AUDIO_OVERRIDES must be an object (JSON object)",
-      "ctx": ""
-    },
-    {
       "ko": "VPN을 쓰고 있다면 VPN이 아닌 Wi-Fi나 이더넷 쪽 주소를 넣으세요",
       "en": "If you use a VPN, enter the Wi-Fi or Ethernet address, not the VPN one",
       "ctx": ""
@@ -1116,6 +1116,16 @@
       "ctx": ""
     },
     {
+      "ko": "wav 파일만 미리 들을 수 있습니다({0}) — wav 파일을 고르세요",
+      "en": "Only wav files can be previewed ({0}) - choose a wav file",
+      "ctx": ""
+    },
+    {
+      "ko": "wav 파일이 아닙니다({0}) — wav 파일을 고르세요",
+      "en": "Not a wav file ({0}) - choose a wav file",
+      "ctx": ""
+    },
+    {
       "ko": "zip 경로 탈출: {0}",
       "en": "Zip path escapes the target folder: {0}",
       "ctx": ""
@@ -1128,6 +1138,11 @@
     {
       "ko": "{0} ({1}행)",
       "en": "{0} (rows: {1})",
+      "ctx": ""
+    },
+    {
+      "ko": "{0} (이 감정은 기본 목소리로 둡니다)",
+      "en": "{0} (this emotion keeps the built-in voice)",
       "ctx": ""
     },
     {
@@ -1158,11 +1173,6 @@
     {
       "ko": "{0} — 사용 {1} · 부하 {2}",
       "en": "{0} - used {1} · load {2}",
-      "ctx": ""
-    },
-    {
-      "ko": "{0} — 이 감정은 기본 목소리를 씁니다",
-      "en": "{0} (this emotion uses the built-in voice)",
       "ctx": ""
     },
     {
@@ -1273,16 +1283,6 @@
     {
       "ko": "{0} 칸에는 숫자만 저장할 수 있습니다",
       "en": "Only numbers can be saved in the {0} column",
-      "ctx": ""
-    },
-    {
-      "ko": "{0} 칸은 {1}자까지 쓸 수 있습니다",
-      "en": "The {0} field can be up to {1} characters",
-      "ctx": ""
-    },
-    {
-      "ko": "{0} 칸은 글이어야 합니다",
-      "en": "The {0} field must be text",
       "ctx": ""
     },
     {
@@ -1781,6 +1781,11 @@
       "ctx": ""
     },
     {
+      "ko": "고를 수 없는 언어입니다 — 한국어·일본어·영어·중국어 중에서 고르세요",
+      "en": "This language can't be used - choose Korean, Japanese, English or Chinese",
+      "ctx": ""
+    },
+    {
       "ko": "고를 수 없는 폴더: {0}",
       "en": "Folders that can't be chosen: {0}",
       "ctx": ""
@@ -2256,8 +2261,8 @@
       "ctx": ""
     },
     {
-      "ko": "길이 {0}초 — 권장 {1}~{2}초를 벗어나 품질이 떨어질 수 있습니다",
-      "en": "Length {0}s - outside the recommended {1}-{2}s, so quality may drop",
+      "ko": "길이가 {0}초입니다 — {1}~{2}초 길이일 때 목소리가 가장 자연스럽습니다",
+      "en": "It is {0} seconds long - the voice sounds most natural with a {1}-{2} second file",
       "ctx": ""
     },
     {
@@ -2391,8 +2396,8 @@
       "ctx": ""
     },
     {
-      "ko": "네트워크 경로의 참조 음성은 미리 들을 수 없습니다 — 이 컴퓨터에 있는 파일을 고르세요",
-      "en": "Reference audio on a network path can't be previewed. Choose a file on this computer",
+      "ko": "네트워크에 있는 파일은 미리 들을 수 없습니다 — 이 컴퓨터에 있는 파일을 고르세요",
+      "en": "Files on the network can't be previewed - choose a file on this computer",
       "ctx": ""
     },
     {
@@ -2668,11 +2673,6 @@
     {
       "ko": "대부분은 기본값 그대로 두면 됩니다. 같은 말을 반복하면 Repetition Penalty를 1.1 정도로 올리고, 엉뚱한 소리를 하면 Temperature를 0.6 정도로 낮춰 보세요.",
       "en": "The defaults suit most people. If the character repeats itself, raise Repetition Penalty to about 1.1; if it talks nonsense, lower Temperature to about 0.6.",
-      "ctx": ""
-    },
-    {
-      "ko": "대사가 비어 있습니다 — 참조 음성의 대사를 넣어야 억양·품질이 좋아집니다",
-      "en": "Transcript is empty - adding the reference audio's transcript improves intonation and quality",
       "ctx": ""
     },
     {
@@ -3551,8 +3551,18 @@
       "ctx": ""
     },
     {
+      "ko": "목소리 파일",
+      "en": "Voice file",
+      "ctx": ""
+    },
+    {
       "ko": "목소리 파일을 변환하고 말 속도를 맞춥니다",
       "en": "Converts voice audio and adjusts the speaking speed",
+      "ctx": ""
+    },
+    {
+      "ko": "목소리 파일의 언어",
+      "en": "Language of the voice file",
       "ctx": ""
     },
     {
@@ -3586,8 +3596,8 @@
       "ctx": ""
     },
     {
-      "ko": "목소리를 만들지 못했습니다 — {0}",
-      "en": "Couldn't make the voice - {0}",
+      "ko": "목소리를 만들지 못했습니다 — 잠시 뒤 다시 누르고, 계속되면 다른 목소리 파일로 들어 보세요",
+      "en": "Couldn't make the voice - try again in a moment, and if it keeps happening, try another voice file",
       "ctx": ""
     },
     {
@@ -4591,11 +4601,6 @@
       "ctx": ""
     },
     {
-      "ko": "서버 data 폴더의 파일은 참조 음성으로 쓸 수 없습니다",
-      "en": "Files in the server's data folder can't be used as reference audio",
-      "ctx": ""
-    },
-    {
       "ko": "서버 상태",
       "en": "Server state",
       "ctx": ""
@@ -4863,6 +4868,11 @@
     {
       "ko": "서버에서 경로를 불러오는 중...",
       "en": "Loading the path from the server...",
+      "ctx": ""
+    },
+    {
+      "ko": "서버의 data 폴더에 있는 파일은 쓸 수 없습니다 — 다른 폴더의 파일을 고르세요",
+      "en": "Files in the server's data folder can't be used - choose a file in another folder",
       "ctx": ""
     },
     {
@@ -5286,8 +5296,13 @@
       "ctx": ""
     },
     {
-      "ko": "알 수 없는 감정 키입니다",
-      "en": "Unknown emotion key",
+      "ko": "알 수 없는 감정입니다",
+      "en": "Unknown emotion",
+      "ctx": ""
+    },
+    {
+      "ko": "알 수 없는 감정입니다 — 페이지를 새로 읽은 뒤 다시 누르세요",
+      "en": "Unknown emotion - reload the page, then try again",
       "ctx": ""
     },
     {
@@ -6036,6 +6051,11 @@
       "ctx": ""
     },
     {
+      "ko": "이 폴더의 파일은 미리 들을 수 없습니다 — 사용자 폴더(예: 문서) 안으로 옮긴 뒤 고르세요",
+      "en": "Files in this folder can't be previewed - move the file into your user folder (such as Documents), then choose it",
+      "ctx": ""
+    },
+    {
       "ko": "이달",
       "en": "This month",
       "ctx": ""
@@ -6043,6 +6063,11 @@
     {
       "ko": "이대로 시작하면 서버가 켜지지 못할 수 있습니다 — 그러면 홈에 까닭과 할 일이 나옵니다.",
       "en": "The server may fail to start like this - if it does, Home shows why and what to do.",
+      "ctx": ""
+    },
+    {
+      "ko": "이런 형식의 경로는 쓸 수 없습니다 — 이 컴퓨터에 있는 파일을 다시 고르세요",
+      "en": "This kind of path can't be used - choose a file on this computer again",
       "ctx": ""
     },
     {
@@ -6178,6 +6203,11 @@
     {
       "ko": "읽을 언어",
       "en": "Voice language",
+      "ctx": ""
+    },
+    {
+      "ko": "읽을 언어를 알아보지 못했습니다 — '읽을 언어'를 다시 고르세요",
+      "en": "Couldn't recognize the voice language - choose 'Voice language' again",
       "ctx": ""
     },
     {
@@ -6321,11 +6351,6 @@
       "ctx": ""
     },
     {
-      "ko": "장치 경로 형식(\\\\?\\ 등)은 쓸 수 없습니다 — 일반 파일 경로로 고르세요",
-      "en": "Device path forms (such as \\\\?\\) can't be used. Choose a regular file path",
-      "ctx": ""
-    },
-    {
       "ko": "재시작 없음",
       "en": "No restart",
       "ctx": ""
@@ -6398,6 +6423,11 @@
     {
       "ko": "저장 중…",
       "en": "Saving...",
+      "ctx": ""
+    },
+    {
+      "ko": "저장 형식이 잘못됐습니다 — 이 줄을 기본으로 되돌린 뒤 다시 고르세요",
+      "en": "The saved format is wrong - reset this row to the default, then choose again",
       "ctx": ""
     },
     {
@@ -6971,11 +7001,6 @@
       "ctx": ""
     },
     {
-      "ko": "지원하지 않는 대사 언어 '{0}' (ko/ja/en/zh)",
-      "en": "Unsupported transcript language '{0}' (ko/ja/en/zh)",
-      "ctx": ""
-    },
-    {
       "ko": "직업·배경",
       "en": "Occupation / background",
       "ctx": ""
@@ -7138,26 +7163,6 @@
     {
       "ko": "참조 음성 대사 언어는 {0} 중 하나여야 합니다",
       "en": "The reference line's language must be one of {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "참조 음성 파일은 전체 경로로 지정하세요 — {0}",
-      "en": "Give the reference audio file as a full path: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "참조 음성 파일이 너무 큽니다(최대 {0}MB) — {1}",
-      "en": "The reference audio file is too large (up to {0} MB): {1}",
-      "ctx": ""
-    },
-    {
-      "ko": "참조 음성[{0}]: {1}",
-      "en": "Reference voice [{0}]: {1}",
-      "ctx": ""
-    },
-    {
-      "ko": "참조 음성은 사용자 폴더, 내장 목소리 폴더, 지금 쓰는 참조 음성 폴더 안의 파일만 미리 들을 수 있습니다 — {0}",
-      "en": "Only files in your user folder, the built-in voice folder or a folder of a reference audio in use can be previewed: {0}",
       "ctx": ""
     },
     {
@@ -7353,6 +7358,11 @@
     {
       "ko": "캐릭터 목소리 바꾸기",
       "en": "Change the character's voice",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 목소리 설정을 읽지 못했습니다 — 목소리·듣기 탭에서 목소리 파일을 다시 고른 뒤 [설정 적용]을 누르세요",
+      "en": "Couldn't read the character voice settings - choose the voice files again on the Voice & listening tab, then press [Apply settings]",
       "ctx": ""
     },
     {
@@ -7876,13 +7886,13 @@
       "ctx": ""
     },
     {
-      "ko": "파일 경로가 비어 있습니다",
-      "en": "File path is empty",
+      "ko": "파일 고르기",
+      "en": "Select a file",
       "ctx": ""
     },
     {
-      "ko": "파일 고르기",
-      "en": "Select a file",
+      "ko": "파일 위치를 알아보지 못했습니다 — 파일을 다시 고르세요",
+      "en": "Couldn't recognize where the file is - choose the file again",
       "ctx": ""
     },
     {
@@ -7891,13 +7901,28 @@
       "ctx": ""
     },
     {
+      "ko": "파일을 고르지 않았습니다 — 파일을 고르거나 이 줄을 기본으로 되돌리세요",
+      "en": "No file is chosen - choose a file or reset this row to the default",
+      "ctx": ""
+    },
+    {
       "ko": "파일을 읽거나 쓸 권한이 없습니다",
       "en": "The server is not allowed to read or write a file",
       "ctx": ""
     },
     {
-      "ko": "파일이 없습니다 — {0}",
-      "en": "File not found - {0}",
+      "ko": "파일을 읽지 못했습니다({0}) — 녹음 프로그램에서 wav로 다시 저장한 파일을 고르세요",
+      "en": "Couldn't read the file ({0}) - save it again as wav in a recording program and choose that file",
+      "ctx": ""
+    },
+    {
+      "ko": "파일을 찾지 못했습니다({0}) — 옮기거나 지웠다면 다시 고르세요",
+      "en": "Couldn't find the file ({0}) - if you moved or deleted it, choose it again",
+      "ctx": ""
+    },
+    {
+      "ko": "파일이 너무 큽니다({0}) — {1}MB보다 작은 파일을 고르세요",
+      "en": "The file is too large ({0}) - choose a file smaller than {1} MB",
       "ctx": ""
     },
     {
@@ -8203,11 +8228,6 @@
     {
       "ko": "합칠 수 없음: {0}",
       "en": "Cannot merge: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "항목 형식이 잘못되었습니다",
-      "en": "Invalid entry format",
       "ctx": ""
     },
     {

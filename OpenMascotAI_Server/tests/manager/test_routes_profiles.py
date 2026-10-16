@@ -236,8 +236,9 @@ def test_load_skips_missing_lora_and_reference_audio_with_warnings(client, tmp_p
     assert snap["CHARACTER_NAME"] == "루시아"                       # 나머지는 그대로 불러온다
     tpls = [m["tpl"] for m in body["warnings_i18n"]]
     assert "캐릭터 말투(LoRA) 파일이 없어 캐릭터 말투는 그대로 둡니다 — {0}" in tpls   # 용어 사전(탭별 기본 화면 5c)
-    assert "{0} — 이 감정은 기본 목소리를 씁니다" in tpls
-    assert any("happy" in w for w in body["warnings"])
+    assert "{0} (이 감정은 기본 목소리로 둡니다)" in tpls
+    ref_warn = next(w for w in body["warnings"] if "목소리 파일" in w)
+    assert ref_warn.startswith("'기쁨' 목소리 파일: ") and str(tmp_path) not in ref_warn, "감정 이름과 파일 이름만(전체 경로 없이 — 계획 7)"
     # 없는 말투 경고(기본 화면 — 사이드바 알림)에는 확장자를 뺀 파일 이름만, 전체 경로는 System 로그에(5c Task 3 품질 검토)
     lora_meta = next(m for m in body["warnings_i18n"] if m["tpl"].startswith("캐릭터 말투(LoRA) 파일이 없어"))
     assert lora_meta["args"] == ["lucia"]

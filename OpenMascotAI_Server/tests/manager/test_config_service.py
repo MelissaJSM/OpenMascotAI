@@ -41,13 +41,17 @@ def validate_ref_audio(overrides):
 
 
 def test_validate_ref_audio_items_carry_row_key_and_nested_reason(tmp_path):
-    """웹 ref_audio.js는 tpl "참조 음성[{0}]: {1}"의 args[0]으로 행을 찾고 args[1](중첩 템플릿)을 번역해 붙인다."""
+    """웹 ref_audio.js는 tpl "'{0}' 목소리 파일: {1}"을 알아보고 args[2](감정 키)로 행을 찾아 args[1](중첩 템플릿)을 번역해 붙인다 — 감정 이름
+    (args[0])도 중첩 템플릿이라 받는 쪽이 번역하고, 감정 키·버튼이 아닌 대괄호·전체 경로는 글에 없다(계획 7)."""
     errors, _ = _validate_ref_audio_items({"happy": {"path": str(tmp_path / "no.wav"), "text": "x", "lang": "ko"}})
-    assert errors[0]["msg"] == f"참조 음성[happy]: 파일이 없습니다 — {tmp_path / 'no.wav'}"
-    assert errors[0]["msg_i18n"] == {"tpl": "참조 음성[{0}]: {1}",
-                                     "args": ["happy", {"tpl": "파일이 없습니다 — {0}", "args": [str(tmp_path / "no.wav")]}]}
+    assert errors[0]["msg"] == "'기쁨' 목소리 파일: 파일을 찾지 못했습니다(no.wav) — 옮기거나 지웠다면 다시 고르세요"
+    assert errors[0]["msg_i18n"] == {"tpl": "'{0}' 목소리 파일: {1}",
+                                     "args": [{"tpl": "기쁨", "args": []},
+                                              {"tpl": "파일을 찾지 못했습니다({0}) — 옮기거나 지웠다면 다시 고르세요", "args": ["no.wav"]},
+                                              "happy"]}
     errors, _ = _validate_ref_audio_items([1])
-    assert errors[0] == {"msg": "TTS_REF_AUDIO_OVERRIDES는 객체(JSON object)여야 합니다", "msg_i18n": None}
+    assert errors[0] == {"msg": "캐릭터 목소리 설정을 읽지 못했습니다 — 목소리·듣기 탭에서 목소리 파일을 다시 고른 뒤 [설정 적용]을 누르세요",
+                         "msg_i18n": None}
 
 
 def _wav(path, seconds, rate=16000):
@@ -65,7 +69,8 @@ def test_validate_ref_audio_passes_good_file(tmp_path):
 
 def test_validate_ref_audio_rejects_missing_file_and_bad_lang(tmp_path):
     errors, _ = validate_ref_audio({"happy": {"path": str(tmp_path / "no.wav"), "text": "x", "lang": "ko"}})
-    assert len(errors) == 1 and "happy" in errors[0] and "파일이 없습니다" in errors[0]
+    assert len(errors) == 1 and "'기쁨' 목소리 파일" in errors[0] and "파일을 찾지 못했습니다(no.wav)" in errors[0]
+    assert str(tmp_path) not in errors[0], "파일 이름만 — 전체 경로는 그 줄의 풍선에 있다"
     ok = _wav(tmp_path / "ok.wav", 5.0)
     errors, _ = validate_ref_audio({"sad": {"path": ok, "text": "x", "lang": "fr"}})
     assert len(errors) == 1 and "언어" in errors[0]
@@ -74,17 +79,17 @@ def test_validate_ref_audio_rejects_missing_file_and_bad_lang(tmp_path):
 def test_validate_ref_audio_rejects_non_wav_and_unreadable(tmp_path):
     mp3 = tmp_path / "voice.mp3"; mp3.write_bytes(b"ID3junk")
     errors, _ = validate_ref_audio({"angry": {"path": str(mp3), "text": "x", "lang": "ko"}})
-    assert len(errors) == 1 and ".wav" in errors[0]
+    assert len(errors) == 1 and "wav 파일이 아닙니다(voice.mp3)" in errors[0]
     fake = tmp_path / "fake.wav"; fake.write_bytes(b"not a wav at all")
     errors, _ = validate_ref_audio({"angry": {"path": str(fake), "text": "x", "lang": "ko"}})
-    assert len(errors) == 1 and "WAV" in errors[0]
+    assert len(errors) == 1 and "파일을 읽지 못했습니다(fake.wav)" in errors[0] and "PCM" not in errors[0]
 
 
 def test_validate_ref_audio_rejects_unknown_emotion_and_empty_path(tmp_path):
     errors, _ = validate_ref_audio({"joy": {"path": "C:/x.wav", "text": "", "lang": "ko"}})
     assert len(errors) == 1 and "감정" in errors[0]
     errors, _ = validate_ref_audio({"neutral": {"path": "", "text": "", "lang": "ko"}})
-    assert len(errors) == 1 and "경로" in errors[0]
+    assert len(errors) == 1 and "파일을 고르지 않았습니다" in errors[0]
     errors, _ = validate_ref_audio("nope")
     assert len(errors) == 1
 
@@ -98,9 +103,9 @@ def test_validate_ref_audio_warns_on_duration_and_empty_text(tmp_path):
     })
     assert errors == []
     assert len(warnings) == 3
-    assert any("happy" in w and "2.0초" in w for w in warnings)
-    assert any("happy" in w and "대사" in w for w in warnings)
-    assert any("sad" in w and "15.0초" in w for w in warnings)
+    assert "'기쁨' 목소리 파일: 길이가 2.0초입니다 — 3~10초 길이일 때 목소리가 가장 자연스럽습니다" in warnings
+    assert any(w.startswith("'기쁨' 목소리 파일: '그 파일에서 하는 말'이 비어 있습니다") for w in warnings)
+    assert any(w.startswith("'슬픔' 목소리 파일: 길이가 15.0초입니다") for w in warnings)
 
 
 def test_validate_ref_audio_empty_overrides_is_fine():
@@ -114,7 +119,7 @@ def test_validate_ref_audio_accepts_json_string(tmp_path):
     errors, warnings = validate_ref_audio(json.dumps({"happy": {"path": ok, "text": "대사", "lang": "ko"}}))
     assert errors == [] and warnings == []
     errors, _ = validate_ref_audio("{broken")
-    assert len(errors) == 1 and "JSON" in errors[0]
+    assert len(errors) == 1 and "캐릭터 목소리 설정을 읽지 못했습니다" in errors[0]
 
 
 def test_wav_duration_falls_back_to_wave_when_soundfile_import_fails(tmp_path, monkeypatch):
@@ -395,3 +400,29 @@ def test_defaults_ignore_lists_the_graphics_card_keys():
     assert set(config_service.DEFAULTS_IGNORE) == {"GPU_DEVICES", "GPU_INDEX", "GPU_SPLIT", "TTS_GPU_INDEX",
                                                    "FILTER_GPU_INDEX", "ASR_GPU_INDEX"}
     assert set(config_service.DEFAULTS_IGNORE) <= set(config_service.SETTING_APPLY)
+
+
+def test_voice_file_messages_speak_plainly():
+    """계획 7 Task 5 — 감정별 목소리 파일 문구(스펙 2026-10-13 control-panel-ui §6): 감정 키 대신 감정 이름, 버튼이 아닌 대괄호 없음, 형식 이름
+    (PCM·WAV 머리글)·설정 키 이름(TTS_REF_AUDIO_OVERRIDES)·'참조 음성'·'대사' 없이 할 일까지. 웹과 같은 틀 "'{0}' 목소리 파일: {1}"을 쓴다
+    (tabs/ttsfilter/ref_audio.js REF_MSG_TPL — 감정 키는 args[2])."""
+    import ast
+    import inspect
+    import re
+    from pathlib import Path
+
+    tree = ast.parse(inspect.getsource(config_service))
+    texts = []
+    for fn in (n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name in ("validate_ref_audio", "_ref_msg")):
+        for call in ast.walk(fn):
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in ("ui_text", "ui_fields"):
+                literals = [a.value for a in call.args if isinstance(a, ast.Constant) and isinstance(a.value, str) and a.value != "msg"]
+                texts += literals[:1]
+    assert len(texts) >= 11 and "'{0}' 목소리 파일: {1}" in texts, texts
+    for text in texts:
+        for old in ("참조 음성", "PCM", "WAV", "TTS_", "대사", "JSON", "[{0}]"):
+            assert old not in text, f"{old!r} — {text}"
+        assert "[" not in text.replace("[설정 적용]", ""), f"대괄호는 화면의 버튼 이름에만 — {text}"
+    ra = (Path(config_service.__file__).resolve().parents[2] / "Ui" / "web" / "js" / "tabs" / "ttsfilter" / "ref_audio.js").read_text(encoding="utf-8")
+    assert 'const REF_MSG_TPL = "\'{0}\' 목소리 파일: {1}";' in ra and "add(String(w.args[2])," in ra
+    assert not re.search(r"참조 음성\\\[", ra), "옛 원문 파싱(참조 음성[감정키])은 없다"

@@ -154,7 +154,10 @@ def test_conversation_in_progress_is_a_409(client, state, home, flag, code):
 def test_tts_server_failure_is_a_502(client, state, home):
     state["tts_result"] = (None, "HTTP 500")
     r = client.post("/api/tts/preview", json={"emotion": "happy"})
-    assert r.status_code == 502 and _code(r) == "tts_failed" and "HTTP 500" in r.json()["detail"]
+    assert r.status_code == 502 and _code(r) == "tts_failed"
+    # 기본 화면 문장은 쉬운 말과 할 일, 원문("HTTP 500")은 '▸ 자세히'(tech — 계획 7)
+    assert "HTTP 500" not in r.json()["detail"] and r.json()["tech"] == "HTTP 500"
+    assert r.json()["detail"].startswith("목소리를 만들지 못했습니다 — 잠시 뒤 다시 누르고")
 
 
 @pytest.mark.parametrize("body", [
@@ -295,3 +298,24 @@ def test_main_state_reads_hb_state():
     assert asyncio.run(tts_preview.main_state(transport=httpx.MockTransport(handler)))["turn_active"] is True
     warming = httpx.MockTransport(lambda request: httpx.Response(503, json={"ok": False}))
     assert asyncio.run(tts_preview.main_state(transport=warming)) is None
+
+
+def test_refusals_speak_plainly_and_keep_the_raw_cause_in_tech(client, state, home, tmp_path):
+    """계획 7 Task 5 — 미리 듣기 거절은 쉬운 말과 할 일(목소리·듣기 탭의 이름, 파일 이름만), 받은 경로·형식 이름은 tech(웹 '▸ 자세히' —
+    스펙 2026-10-13 control-panel-ui §6). 예전 "참조 음성은 …"·"PCM .wav 권장"·칸 키 이름(text)은 기본 화면에 나오지 않는다."""
+    outside = _wav(tmp_path / "outside" / "x.wav")
+    body = client.post("/api/tts/preview", json={"emotion": "happy", "path": outside}).json()
+    assert body["code"] == "bad_path" and body["tech"] == outside
+    assert body["detail"] == "이 폴더의 파일은 미리 들을 수 없습니다 — 사용자 폴더(예: 문서) 안으로 옮긴 뒤 고르세요"
+    missing = str(home / "missing.wav")
+    body = client.post("/api/tts/preview", json={"emotion": "happy", "path": missing}).json()
+    assert body["detail"] == "파일을 찾지 못했습니다(missing.wav) — 옮기거나 지웠다면 다시 고르세요" and body["tech"] == missing
+    bad = home / "bad.wav"
+    bad.write_bytes(b"not a wav at all")
+    body = client.post("/api/tts/preview", json={"emotion": "happy", "path": str(bad)}).json()
+    assert "PCM" not in body["detail"] and "PCM" in body["tech"] and body["tech_i18n"]["tpl"].startswith("WAV 헤더를")
+    body = client.post("/api/tts/preview", json={"emotion": "happy", "lang": "fr"}).json()
+    assert body["detail"] == "고를 수 없는 언어입니다 — 한국어·일본어·영어·중국어 중에서 고르세요" and "ko/ja/en/zh" in body["tech"]
+    body = client.post("/api/tts/preview", json={"emotion": "happy", "text": "가" * 301}).json()
+    assert body["detail"] == "'그 파일에서 하는 말'은(는) 300자까지 쓸 수 있습니다"
+    assert state["posted"] == []

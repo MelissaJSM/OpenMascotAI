@@ -90,56 +90,65 @@ def _wav_duration(path: str):
 
 
 def _ref_msg(key, reason) -> dict:
-    """"참조 음성[감정키]: 사유" 한 건 — 사유는 중첩 템플릿(웹 ref_audio.js가 args[0]으로 행을 찾고 args[1]을 번역)."""
-    return ui_fields("msg", "참조 음성[{0}]: {1}", key, reason)
+    """감정별 목소리 파일 한 건의 문제 — "'기쁨' 목소리 파일: 사유"(스펙 2026-10-13 control-panel-ui §6 — 예전 "참조 음성[happy]: 사유"는 감정 키와
+    버튼이 아닌 대괄호를 보였다). 감정 이름(tts_client.EMOTION_LABELS — 모르는 키는 그대로)과 사유는 중첩 템플릿이라 받는 쪽이 번역한다. 감정
+    키는 글에 넣지 않고 셋째 인자로만 싣는다 — 웹 ref_audio.js가 tpl(REF_MSG_TPL)로 이 문구를 알아보고 args[2]로 줄을 찾아 args[1](사유)을 그
+    줄 옆에 단다. 사유에는 기술 원문(형식 이름·전체 경로)을 넣지 않는다 — 파일 이름과 할 일만."""
+    from Core.speech.tts_client import EMOTION_LABELS   # 함수 안 import — tts_client는 requests를 끌어온다(관리 앱 기동 경로를 가볍게)
+    label = UiText(EMOTION_LABELS[key]) if key in EMOTION_LABELS else str(key)
+    return ui_fields("msg", "'{0}' 목소리 파일: {1}", label, reason, key)
 
 
 def validate_ref_audio(overrides) -> tuple[list[dict], list[dict]]:
     """감정별 참조 음성 덮어쓰기 검증 → (errors, warnings). 각 원소는 ui_fields("msg", …) 딕셔너리.
 
     errors가 하나라도 있으면 호출부는 저장을 거부한다(400). warnings는 저장은 하되
-    사용자에게 알린다. 메시지는 전부 "참조 음성[감정키]: 사유" 형식 — UI가 감정키로
-    행을 찾아 옆에 표시한다(템플릿이 있으면 msg_i18n args로, 구 응답은 원문 파싱).
+    사용자에게 알린다. 감정별 메시지는 전부 "'감정 이름' 목소리 파일: 사유" 형식(_ref_msg) — UI가 msg_i18n의 감정 키(args[2])로
+    행을 찾아 옆에 표시한다. 사유는 쉬운 말과 할 일(파일 이름만 — 전체 경로·형식 이름은 넣지 않는다).
     """
     errors, warnings = [], []
     if isinstance(overrides, str):          # DB 저장 형태(JSON 문자열)도 받는다 — _apply와 동일
         try:
             overrides = json.loads(overrides) if overrides.strip() else {}
         except ValueError:
-            return [ui_fields("msg", "TTS_REF_AUDIO_OVERRIDES: JSON을 해석할 수 없습니다")], []
+            return [ui_fields("msg", "캐릭터 목소리 설정을 읽지 못했습니다 — 목소리·듣기 탭에서 목소리 파일을 다시 고른 뒤 [설정 적용]을 "
+                                     "누르세요")], []
     if not isinstance(overrides, dict):
-        return [ui_fields("msg", "TTS_REF_AUDIO_OVERRIDES는 객체(JSON object)여야 합니다")], []
+        return [ui_fields("msg", "캐릭터 목소리 설정을 읽지 못했습니다 — 목소리·듣기 탭에서 목소리 파일을 다시 고른 뒤 [설정 적용]을 "
+                                 "누르세요")], []
     for key, item in overrides.items():
         if key not in server_config.TTS_EMOTION_KEYS:
-            errors.append(_ref_msg(key, ui_text("알 수 없는 감정 키입니다")))
+            errors.append(_ref_msg(key, ui_text("알 수 없는 감정입니다")))
             continue
         if not isinstance(item, dict):
-            errors.append(_ref_msg(key, ui_text("항목 형식이 잘못되었습니다")))
+            errors.append(_ref_msg(key, ui_text("저장 형식이 잘못됐습니다 — 이 줄을 기본으로 되돌린 뒤 다시 고르세요")))
             continue
         lang = str(item.get("lang") or "").strip().lower()
         if lang not in server_config.TTS_PROMPT_LANGS:
-            errors.append(_ref_msg(key, ui_text("지원하지 않는 대사 언어 '{0}' (ko/ja/en/zh)", lang)))
+            errors.append(_ref_msg(key, ui_text("고를 수 없는 언어입니다 — 한국어·일본어·영어·중국어 중에서 고르세요")))
         path = str(item.get("path") or "")
         if not path:
-            errors.append(_ref_msg(key, ui_text("파일 경로가 비어 있습니다")))
+            errors.append(_ref_msg(key, ui_text("파일을 고르지 않았습니다 — 파일을 고르거나 이 줄을 기본으로 되돌리세요")))
             continue
         if not os.path.isfile(path):
-            errors.append(_ref_msg(key, ui_text("파일이 없습니다 — {0}", path)))
+            errors.append(_ref_msg(key, ui_text("파일을 찾지 못했습니다({0}) — 옮기거나 지웠다면 다시 고르세요",
+                                                os.path.basename(path))))
             continue
         if not path.lower().endswith(".wav"):
-            errors.append(_ref_msg(key, ui_text(".wav 파일만 지원합니다 — {0}", os.path.basename(path))))
+            errors.append(_ref_msg(key, ui_text("wav 파일이 아닙니다({0}) — wav 파일을 고르세요", os.path.basename(path))))
             continue
         duration = _wav_duration(path)
         if duration is None:
-            errors.append(_ref_msg(key, ui_text("WAV 헤더를 읽을 수 없습니다(PCM .wav 권장) — {0}",
+            errors.append(_ref_msg(key, ui_text("파일을 읽지 못했습니다({0}) — 녹음 프로그램에서 wav로 다시 저장한 파일을 고르세요",
                                                 os.path.basename(path))))
             continue
         if not (REF_AUDIO_MIN_SEC <= duration <= REF_AUDIO_MAX_SEC):
-            warnings.append(_ref_msg(key, ui_text("길이 {0}초 — 권장 {1}~{2}초를 벗어나 품질이 떨어질 수 있습니다",
+            warnings.append(_ref_msg(key, ui_text("길이가 {0}초입니다 — {1}~{2}초 길이일 때 목소리가 가장 자연스럽습니다",
                                                   f"{duration:.1f}", f"{REF_AUDIO_MIN_SEC:.0f}",
                                                   f"{REF_AUDIO_MAX_SEC:.0f}")))
         if not str(item.get("text") or "").strip():
-            warnings.append(_ref_msg(key, ui_text("대사가 비어 있습니다 — 참조 음성의 대사를 넣어야 억양·품질이 좋아집니다")))
+            warnings.append(_ref_msg(key, ui_text("'그 파일에서 하는 말'이 비어 있습니다 — 그 파일에서 하는 말을 그대로 적으면 억양이 "
+                                                  "더 자연스럽습니다")))
     return errors, warnings
 
 

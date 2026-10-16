@@ -205,12 +205,12 @@ export function applyRefOverrides(overrides) {
   }
 }
 
-// 서버 config_service._ref_msg 템플릿 — args[0]=감정키, args[1]=사유(중첩 {tpl, args})
-const REF_MSG_TPL = "참조 음성[{0}]: {1}"; // loc-ignore — 서버 템플릿과 비교하는 계약 문자열
+// 서버 config_service._ref_msg 템플릿 — args[0]=감정 이름(중첩), args[1]=사유(중첩 {tpl, args}), args[2]=감정 키(글에는 없다 — 줄을 찾는 열쇠)
+const REF_MSG_TPL = "'{0}' 목소리 파일: {1}"; // loc-ignore — 서버 템플릿과 비교하는 계약 문자열
 
-// 저장 응답의 경고/거부 사유를 감정키로 찾아 행 옆에 표시한다. items 원소는 서버 템플릿 {tpl, args}(번역해 표시)
-// 또는 한국어 원문 문자열(템플릿 없는 응답 — "참조 음성[감정키]: ..." 형식을 파싱, 거부(400)는 " / "로 이어져 온다).
-/** 저장 응답의 경고·거부 사유를 감정별 행 옆에 표시한다(템플릿 {tpl, args} 또는 원문 문자열). */
+// 저장 응답의 경고/거부 사유를 감정 키로 찾아 행 옆에 표시한다. items 원소는 서버 템플릿 {tpl, args}(사유를 번역해 표시) — 템플릿이 아닌 글
+// (네트워크 오류 등)은 행과 무관해 건너뛴다(사이드바 알림이 이미 보인다).
+/** 저장 응답의 경고·거부 사유를 감정별 행 옆에 표시한다(서버 템플릿 {tpl, args}만 — 감정 키는 args[2]). */
 export function showRefWarnings(items) {
   for (const key of refKeys) {
     const el = document.getElementById(`tf-ref-warn-${key}`);
@@ -224,16 +224,10 @@ export function showRefWarnings(items) {
     el.textContent = el.textContent ? `${el.textContent} · ${msg}` : msg;
     shown = true;
   };
-  const re = /참조 음성\[([a-z]+)\]:\s*([^/]*)/g; // loc-ignore — 템플릿 없는 서버 원문 파싱
   for (const w of items || []) {
-    if (w && typeof w === "object") {
-      if (w.tpl !== REF_MSG_TPL || !Array.isArray(w.args)) continue;     // 행과 무관한 조각(JSON 형식 오류 등)
-      const reason = w.args[1];
-      add(String(w.args[0]), reason && typeof reason === "object" ? tMeta(reason) : t(String(reason ?? "")));
-      continue;
-    }
-    let m;
-    while ((m = re.exec(String(w))) !== null) add(m[1], m[2].trim());
+    if (!w || typeof w !== "object" || w.tpl !== REF_MSG_TPL || !Array.isArray(w.args)) continue;   // 행과 무관한 조각(형식 오류·글 등)
+    const reason = w.args[1];
+    add(String(w.args[2]), reason && typeof reason === "object" ? tMeta(reason) : t(String(reason ?? "")));
   }
   // 경고가 붙은 줄은 접힌 '캐릭터 목소리 바꾸기' 안에 있다 — 펼쳐 보인다
   const fold = document.getElementById("tf-ref-fold");

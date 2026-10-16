@@ -5,11 +5,13 @@
 # (스펙 2026-10-13 control-panel-ui §4-2 — 옛 'TTS 사용·GPU 모드·CPU 모드' 칸은 없다).
 # 거절: 요청 형식 400(bad_request)·참조 파일 400(bad_path), 메인 서버 꺼짐·준비 전 503(server_off·server_not_ready),
 # TTS 꺼짐 503(tts_off)·TTS 준비 전 503(tts_not_ready), 대화 중 409(busy_chat)·합성 중 409(busy_tts), TTS 서버 오류 502
-# (tts_failed) — 전부 {"detail", "detail_i18n", "code"}. 규칙은 Core/manager/tts_preview, 말 속도는 Core/speech/tts_speed.
+# (tts_failed) — 전부 {"detail", "detail_i18n", "code", "tech", "tech_i18n"}: detail은 쉬운 말과 할 일, 원문(받은 경로·형식 이름·합성 실패
+# 사유 — "HTTP 500" 등)은 tech(웹 '▸ 자세히', 스펙 2026-10-13 control-panel-ui §6). 규칙은 Core/manager/tts_preview, 말 속도는 Core/speech/tts_speed.
 # 감정별 내장 기본값 조회(GET /api/tts/ref-audio/defaults)는 routes/config.py에 있다.
 # 진입점: routes/__init__.py ALL_BUILDERS → app.py가 마운트. 화면(목소리 카드 [미리 듣기])은 웹 W3 몫.
 # EN: POST /api/tts/preview — synthesizes a preview through the running TTS server with the per-launch key and returns
-#     audio/wav (speaking speed applied). 400/409/502/503 carry {"detail", "detail_i18n", "code"}.
+#     audio/wav (speaking speed applied). 400/409/502/503 carry {"detail", "detail_i18n", "code", "tech", "tech_i18n"} — a plain
+#     reason plus the raw cause for the panel's "Details" fold.
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 
@@ -19,13 +21,13 @@ from fastapi.responses import JSONResponse, Response
 import Core.runtime.server_config as server_config
 from Core.manager import tts_preview
 from Core.manager.context import ManagerContext
-from Core.runtime.ui_text import ui_fields, ui_msgs
+from Core.runtime.ui_text import ui_fields, ui_msgs, ui_value
 from Core.speech import tts_speed
 
 
-def _error(status: int, code: str, problem: dict) -> JSONResponse:
-    """오류 응답 — {"detail", "detail_i18n"}(웹 api.js·tErr) + 기계가 읽는 code."""
-    return JSONResponse(status_code=status, content={**ui_msgs([problem]), "code": code})
+def _error(status: int, code: str, problem: dict, tech="") -> JSONResponse:
+    """오류 응답 — {"detail", "detail_i18n"}(웹 tErr — 쉬운 말) + 기계가 읽는 code + 원문 tech·tech_i18n(웹 '▸ 자세히', 없으면 "")."""
+    return JSONResponse(status_code=status, content={**ui_msgs([problem]), "code": code, **ui_value("tech", tech)})
 
 
 def _unavailable(ctx: ManagerContext):
@@ -57,7 +59,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             req = tts_preview.parse_request(data or {})
             real_path = await asyncio.to_thread(tts_preview.check_ref_path, req.path) if req.path else ""
         except tts_preview.PreviewError as e:
-            return _error(e.status, e.code, e.problem)
+            return _error(e.status, e.code, e.problem, e.tech)
         refused = _unavailable(ctx)
         if refused is not None:
             return refused
@@ -71,7 +73,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
             return _error(409, "busy_tts", ui_fields("msg", "캐릭터가 말할 목소리를 만드는 중입니다 — 잠시 뒤 다시 누르세요"))
         wav, reason = await tts_preview.post_tts(tts_preview.build_payload(req, real_path), ctx.supervisor.tts_api_key())
         if wav is None:
-            return _error(502, "tts_failed", ui_fields("msg", "목소리를 만들지 못했습니다 — {0}", reason))
+            return _error(502, "tts_failed", ui_fields("msg", "목소리를 만들지 못했습니다 — 잠시 뒤 다시 누르고, 계속되면 다른 목소리 "
+                                                             "파일로 들어 보세요"), reason)
         wav = await asyncio.to_thread(tts_speed.apply_speed, wav, req.speed)
         return Response(content=wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 

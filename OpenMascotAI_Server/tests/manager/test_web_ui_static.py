@@ -6102,3 +6102,21 @@ def test_hidden_advanced_field_that_blocks_apply_offers_to_show_it():
     llm = _read("tabs/llm.js")
     assert "key: f.key, input, where, reveal: () => revealField(input)" in _fn_body(llm, "export function validateConfig(")
     assert "main.js가 '고급 설정 보기'를 켜고 그 칸으로 갈지 먼저" in _read("num_field.js")
+
+
+def test_voice_preview_failure_details_and_row_warnings():
+    """계획 7 Task 5 — 미리 듣기 실패의 원문(받은 경로·합성 실패 "HTTP 500" — 서버 tech)은 상태 줄 아래 '▸ 자세히'에만(공용 details.js), 상태 줄·
+    알림은 서버의 쉬운 사유. download.js도 api.js처럼 오류 본문의 tech·tech_i18n을 옮긴다. 저장 경고·거부는 서버의 새 틀("'{0}' 목소리 파일:
+    {1}" — 감정 키는 args[2])로 그 감정 줄 옆에 단다(템플릿이 아닌 글은 건너뛴다)."""
+    pv = _read("tabs/ttsfilter/preview.js")
+    assert 'import { fillMore, moreHtml } from "../../details.js";' in pv
+    listen = _fn_body(pv, "export function listenHtml(")
+    assert listen.index('id="tf-preview-status"') < listen.index('${moreHtml("tf-preview-more")}')
+    play = _fn_body(pv, "export async function playPreview(")
+    assert play.index('fillMore("tf-preview-more", []);') < play.index("await fetchFile(")
+    assert 'fillMore("tf-preview-more", [tMsg({ tech: err.tech, tech_i18n: err.techI18n }, "tech")]);' in play
+    dl = _fn_body(_read("download.js"), "export async function fetchFile(")
+    assert 'err.tech = body && typeof body.tech === "string" ? body.tech : "";' in dl and "err.techI18n = " in dl
+    ra = _read("tabs/ttsfilter/ref_audio.js")
+    warn = _fn_body(ra, "export function showRefWarnings(")
+    assert "add(String(w.args[2])," in warn and "re.exec(" not in warn and "참조 음성" not in warn
