@@ -11,13 +11,13 @@ docs/manual/
     SUMMARY.md       목차 (새 페이지는 여기에도 넣어야 발행된다)
     getting-started/ 서버 설치 · 클라이언트 설치 · 첫 실행
     client/          guide.md(앱 가이드 창의 정본) · jarvis.md(명령 사전)
-    server/          관리 패널 탭별 9페이지
+    server/          관리 패널 탭별 11페이지(홈은 monitoring.md — 예전 파일 이름 그대로)
     tuning/          VRAM · 저사양 · 리얼톡
     privacy.md       무엇이 밖으로 나가고 어디에 저장되나
     faq.md · troubleshooting.md
     images/          client/ 는 손으로, server/ 는 스크립트로 촬영
   en/              영어   — 동일 구조
-  SHOTLIST.md      클라이언트 스크린샷 촬영 목록 (작업용)
+  SHOTLIST.md      스크린샷 촬영 목록 (작업용 — 클라이언트 직접 촬영 + 관리 패널 자동 촬영 상태)
   README.md        이 문서
 ```
 
@@ -44,7 +44,7 @@ python -m pytest scripts/docs
 ## 깃북 주소
 
 발행된 주소는 목차 묶음의 슬러그가 앞에 붙습니다. 한국어 묶음 제목은 슬러그가 되지 않아 `undefined-2/monitoring` 처럼 나오고,
-영어판은 `server-control-panel/monitoring` 입니다. 폴더 안 페이지는 파일 경로 주소(`/server/monitoring`, `/en/server/monitoring`)를
+영어판은 `control-panel/monitoring` 입니다(묶음 이름이 'Control panel' — 2026-10 덩어리 3 전에는 `server-control-panel`). 폴더 안 페이지는 파일 경로 주소(`/server/monitoring`, `/en/server/monitoring`)를
 깃북이 실제 주소로 알아서 보내 주므로 README·관리 패널(`Ui/web/js/docs.js`)은 파일 경로 주소만 씁니다. `undefined-N` 은 묶음 순서가
 바뀌면 달라지니 어디에도 적지 않습니다.
 
@@ -74,7 +74,7 @@ uv run --with playwright python scripts/docs/shoot_server.py --lang en --out doc
 촬영 직전에 윈도우 계정명과 생년월일을 화면에서 치환하고, **하나라도 남아 있으면 촬영을 중단합니다.**
 UI 언어를 바꿔 두 벌을 찍은 뒤 원래 언어로 되돌립니다.
 
-탭 10장 외에 `EXTRA_SHOTS` 로 하위 탭·모드 전환 장면 3장(`library-qat` · `library-lora` · `llm-api`)을 더 찍습니다.
+사이드바 탭 11장(고급 전용 '기록·진단'은 그 장면에서만 '고급 설정 보기'를 켜고 찍는다) 외에 `EXTRA_SHOTS` 로 하위 탭·모드 전환 장면 3장(`library-qat` · `library-lora` · `llm-api`)을 더 찍습니다. 촬영 전에 가려야 할 것(네트워크 주소·기기 이름·대화 목록 등)은 [`SHOTLIST.md`](SHOTLIST.md)의 관리 패널 절을 보세요.
 API 화면은 저장 없이 폼만 바꾸고 되돌리므로 사용자 설정은 건드리지 않으며, 저장된 키의 끝 4자리 힌트도 가립니다.
 
 **클라이언트는 자동화가 불가능합니다.** Unity IL2CPP 투명 오버레이라 접근성 트리가 없습니다.
