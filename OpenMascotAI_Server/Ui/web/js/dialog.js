@@ -23,7 +23,8 @@
 //     (detail 0)은 그대로다.
 //   · 닫으면 포커스를 연 요소로 돌려준다. 그 요소가 사라졌거나(표를 다시 그림) 꺼졌거나 숨었으면 같은 표의 같은 행·같은 동작
 //     (row_focus.js) → spec.fallback → 연 요소가 있던 카드의 제목 → 그 탭의 첫 제목 → 지금 탭의 사이드바 버튼 순 — body로 떨어지지
-//     않는다. 포커스를 돌려준 다음에 답을 넘긴다(그 뒤 부르는 쪽이 옮기는 포커스가 이긴다).
+//     않는다. 포커스를 돌려준 다음에 답을 넘긴다(그 뒤 부르는 쪽이 옮기는 포커스가 이긴다). 바탕 잠그기·Tab 가두기·연 자리 기억과
+//     돌려주기는 panel_window.js의 공용 도우미다(진단 묶음 미리보기·파일 고르기 창도 같은 것을 쓴다 — 이 창은 Tab 자리만 따로 고른다).
 //   · 한 번에 하나 — 창이 떠 있는 동안 온 요청은 줄을 서서 앞 창이 닫힌 뒤 열린다(브라우저 기본 창처럼 차례로 묻는다). 두 번 묻는 창의
 //     둘째 창은 spec.followUp으로 줄 맨 앞에 선다 — 첫 창이 떠 있는 동안 줄을 선 다른 창(저장이 끝나 묻는 다시 시작 등)이 첫 창과 둘째 창
 //     사이에 끼지 않게. 그래서 창이 닫히면 다음 창은 한 박자 뒤(setTimeout 0)에 연다 — 답을 받은 쪽이 곧바로(그 사이 기다리는 요청 없이)
@@ -44,9 +45,10 @@
 //     second click of a double-click are ignored. Focus goes back to the opener or a sensible fallback (never the body)
 //     before the answer resolves. One dialog at a time (queued); the second step of a two-step confirm (spec.followUp) goes
 //     to the front of the queue, so a dialog queued meanwhile never lands between the two steps. Text is inserted with
-//     textContent only.
+//     textContent only. The page lock, the Tab trap and the focus return are the shared helpers in panel_window.js (also used
+//     by the diagnostics preview and the file picker).
 // ──────────────────────────────────────────────────────────────────────────────
-import { rememberFocus, restoreFocus } from "./row_focus.js";
+import { focusBack, lockBackground, rememberOpener, trapTab, unlockBackground } from "./panel_window.js";
 import { t } from "./i18n.js";
 
 const waiting = [];              // 열릴 차례를 기다리는 창 {spec, prompt, resolve, reject} — 앞에서부터 연다(followUp은 맨 앞에 선다)
@@ -88,43 +90,6 @@ function openNext() {
   show(entry.spec, entry.prompt).then(entry.resolve, entry.reject).finally(() => setTimeout(openNext, 0));
 }
 
-/** 지금 포커스를 든 요소 — body·문서 밖이면 null(돌려줄 곳이 없다). */
-function focusedElement() {
-  const el = document.activeElement;
-  return el && el !== document.body && document.contains(el) ? el : null;
-}
-
-/** 포커스를 받을 수 있는가 — 문서 안에 있고, 꺼지지 않았고, inert 안이 아니고, 화면에 보인다. */
-function usable(el) {
-  return Boolean(el) && el.isConnected && !el.disabled && !el.closest("[inert]") && el.checkVisibility();
-}
-
-/** el에 포커스 — 원래 포커스를 받지 못하는 요소(제목)면 tabindex="-1"을 단다. 실제로 갔으면 true. */
-function focusOn(el) {
-  if (!usable(el)) return false;
-  if (!el.matches("button, input, select, textarea, a[href]") && !el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
-  el.focus();
-  return document.activeElement === el;
-}
-
-/** 상자(카드·탭 구역) 안의 보이는 첫 제목 — 상자가 사라졌으면 null. */
-function headingOf(box) {
-  if (!box || !box.isConnected) return null;
-  return Array.from(box.querySelectorAll("h2, h3")).find((h) => h.checkVisibility()) || null;
-}
-
-/** 창을 닫은 뒤의 포커스 — 연 요소 → 같은 표의 같은 행·같은 동작 → fallback → 카드 제목 → 탭 첫 제목 → 지금 탭의 사이드바 버튼. */
-function focusBack(at) {
-  if (focusOn(at.opener)) return;
-  if (at.mark && at.grid && at.grid.isConnected) {
-    restoreFocus(at.grid, at.mark, null);
-    if (at.grid.contains(document.activeElement)) return;
-  }
-  for (const el of [at.fallback, headingOf(at.card), headingOf(at.section), document.querySelector(".nav-btn.active")]) {
-    if (focusOn(el)) return;
-  }
-}
-
 /** 화면에는 안 보이고 화면 낭독기만 읽는 글(style.css #dialog-root .dialog-sr). */
 function srOnly(text) {
   const span = document.createElement("span");
@@ -159,11 +124,8 @@ function show(spec, prompt) {
       resolve(prompt ? null : false);
       return;
     }
-    const opener = focusedElement();
-    const table = opener ? opener.closest("table") : null;
-    const grid = table ? table.parentElement : null;       // 표째 다시 그려도 남는 자리(표를 감싼 칸)
-    const at = { opener, grid, mark: grid ? rememberFocus(grid) : null, card: opener ? opener.closest(".card") : null,
-                 section: opener ? opener.closest(".tab") : null, fallback: spec.fallback || null };
+    // 연 자리 — 닫으면 그리로(사라졌으면 같은 행·fallback·카드 제목·탭 제목·사이드바 버튼 — panel_window.js)
+    const at = rememberOpener(spec.fallback || null);
     // 고정 틀 — 바깥 글은 섞지 않는다(제목·본문·버튼·이름표는 아래에서 textContent로)
     root.innerHTML = `
       <div class="dialog-backdrop"><div class="dialog" aria-modal="true" aria-labelledby="dialog-title">
@@ -207,9 +169,9 @@ function show(spec, prompt) {
     const resize = typeof ResizeObserver === "function" && list.isConnected ? new ResizeObserver(fitList) : null;
     if (resize) resize.observe(list);
 
-    // 바탕을 잠근다 — body의 다른 자식(앱·연결 끊김 배너·#modal-root)을 inert로. 원래 inert였던 것은 건드리지 않는다
-    const quiet = Array.from(document.body.children).filter((el) => el !== root && !el.inert && el.tagName !== "SCRIPT");
-    for (const el of quiet) el.inert = true;
+    // 바탕을 잠근다 — body의 다른 자식(앱·연결 끊김 배너·#modal-root)을 inert로. 남이 잠가 둔 것은 건드리지 않는다(panel_window.js —
+    // 아래 미리보기 창이 잠가 둔 것은 함께 세어, 이 창이 닫혀도 그 창이 닫힐 때까지 잠겨 있다)
+    const quiet = lockBackground([root]);
 
     let done = false;
     let downOnBackdrop = false;
@@ -224,7 +186,7 @@ function show(spec, prompt) {
       document.removeEventListener("focusin", onFocusIn);
       if (resize) resize.disconnect();
       const value = prompt ? (yes ? input.value : null) : yes;
-      for (const el of quiet) el.inert = false;
+      unlockBackground(quiet);
       root.replaceChildren();
       focusBack(at);
       resolve(value);
@@ -233,17 +195,7 @@ function show(spec, prompt) {
      *  Tab 자리는 문서 순서대로 — 넘치는 본문 목록(tabindex 0)·입력 칸·[취소]·하는 일 버튼. */
     const trap = (e) => {
       const stops = Array.from(box.querySelectorAll('[tabindex="0"], input, button')).filter((el) => !el.disabled && el.checkVisibility());
-      if (!stops.length) return;
-      const first = stops[0];
-      const last = stops[stops.length - 1];
-      const inside = box.contains(document.activeElement);
-      if (e.shiftKey && (!inside || document.activeElement === first || document.activeElement === box)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (!inside || document.activeElement === last)) {
-        e.preventDefault();
-        first.focus();
-      }
+      trapTab(e, box, stops);
     };
     /** 창이 떠 있는 동안의 키 — Esc 취소(아래 #modal-root 창의 Esc 처리기까지 가지 않게 여기서 멈춘다), 입력 칸의 Enter는 하는 일 버튼,
      *  누르고 있던 Enter·Space의 반복은 무시, Tab은 창 안에서. 한글 조합 중의 키(isComposing — 조합을 끝내는 Enter는 keyCode 229로만

@@ -7871,6 +7871,11 @@
       "ctx": ""
     },
     {
+      "ko": "파일 고르기",
+      "en": "Select a file",
+      "ctx": ""
+    },
+    {
       "ko": "파일 접근 권한 문제(PermissionError·Access is denied) — 근거 줄의 경로를 다른 프로그램이 쥐고 있는지 확인하세요",
       "en": "File access permission problem (PermissionError, Access is denied) - check whether another program is holding the path in the evidence line",
       "ctx": ""
@@ -7913,6 +7918,11 @@
     {
       "ko": "포트(3545/3546/3982/4595/3983)를 쓰는 다른 프로그램을 종료하세요 — 쓰는 프로그램이 없으면 netsh interface ipv4 show excludedportrange protocol=tcp 로 Windows 예약 포트인지 확인하세요",
       "en": "Close the other program using a server port (3545/3546/3982/4595/3983) - if nothing is using it, check whether Windows reserved it with netsh interface ipv4 show excludedportrange protocol=tcp",
+      "ctx": ""
+    },
+    {
+      "ko": "폴더 고르기",
+      "en": "Select a folder",
       "ctx": ""
     },
     {

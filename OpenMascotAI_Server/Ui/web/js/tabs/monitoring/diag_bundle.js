@@ -6,11 +6,17 @@
 // GET /api/diagnostics/bundle(zip)을 fetch로 받아 상태를 확인한 뒤 blob으로 저장한다(download.js — 오류 JSON이 파일이 되지 않게).
 // 미리보기 뒤에는 바로 저장하라고 안내한다(그 사이 새 로그 줄이 더 들어갈 수 있고, 그 줄도 같은 규칙으로 가려진다).
 // 파일 내용은 서버 글이라 textContent·텍스트 노드로만 넣는다.
+// 미리보기를 받는 동안의 [진단 묶음 저장]과 zip을 받는 동안의 창 [저장]은 disabled가 아니라 바쁨(busy.js — 계획 6 마무리): 누른 포커스가 버튼에
+// 남아 창이 그 버튼을 연 자리로 기억하고(닫으면 그리로 — modal.js), [저장]이 실패해도 포커스는 [저장]에 남는다(예전에는 body로 떨어졌다).
+// 바쁜 동안 또 누른 것은 무시한다. [저장] 실패는 창 안 알림 줄에도 둔다 — 창이 떠 있는 동안 사이드바 알림은 inert라 화면 낭독기가 읽지 못한다.
 // 부르는 곳: tabs/monitoring.js([진단 묶음 저장] 버튼 → openBundlePreview — '기록·진단' 탭의 같은 버튼은 window 이벤트로 모니터링을 거친다).
 // EN: "Save diagnostics bundle" — previews the bundle files first (collapsible per file, masked spots highlighted), then the
-//     dialog's Save fetches the zip, checks the status and saves it as a blob.
+//     dialog's Save fetches the zip, checks the status and saves it as a blob. Both buttons go busy (busy.js — aria-disabled,
+//     focus stays) instead of disabled while they wait, extra presses are ignored, and a Save failure is also shown inside
+//     the window (the sidebar notice is inert while the window is open).
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
+import { isBusy, setBusy } from "../../busy.js";
 import { fetchFile, saveBlob } from "../../download.js";
 import { openModal } from "../../modal.js";
 import { t, tErr } from "../../i18n.js";
@@ -21,13 +27,14 @@ const MASK_RE = new RegExp(MASKS.map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\
 
 /**
  * [진단 묶음 저장] — 미리보기를 받아 창을 연다. 창의 [저장]이 zip을 받아 저장하고, [닫기]·Esc는 아무것도 저장하지 않는다.
- * opts.report(message, css) — 결과 한 줄(System 로그 + 사이드바 알림). opts.button — 누른 버튼(미리보기를 받는 동안 잠근다,
- * 없으면 홈 '문제' 카드의 버튼). 미리보기를 못 받으면 사유만 알린다.
+ * opts.report(message, css) — 결과 한 줄(System 로그 + 사이드바 알림). opts.button — 누른 버튼(미리보기를 받는 동안 바쁨 — 포커스가 남아
+ * 창을 닫으면 그리로 돌아온다, 없으면 홈 '문제' 카드의 버튼). 바쁜 동안 또 누른 것은 무시한다. 미리보기를 못 받으면 사유만 알린다.
  */
 export async function openBundlePreview(opts = {}) {
   const report = typeof opts.report === "function" ? opts.report : () => {};
   const button = opts.button || document.getElementById("mon-diag-bundle");
-  if (button) button.disabled = true;
+  if (isBusy(button)) return;
+  setBusy(button, true);
   let data;
   try {
     data = await api.get("/api/diagnostics/bundle/preview");
@@ -35,13 +42,13 @@ export async function openBundlePreview(opts = {}) {
     report(t("진단 묶음을 미리 보지 못했습니다: {0}", tErr(err)), "log-error");
     return;
   } finally {
-    if (button) button.disabled = false;
+    setBusy(button, false);
   }
   openModal({
     title: t("진단 묶음 미리보기"),
     body: previewBody(data),
     actions: [
-      { label: t("저장"), cls: "accent", onClick: (close, b) => saveBundle(close, b, report) },
+      { label: t("저장"), cls: "accent", onClick: (close, b, say) => saveBundle(close, b, say, report) },
       { label: t("닫기") },
     ],
   });
@@ -111,16 +118,21 @@ function fillHighlighted(pre, text) {
   if (last < text.length) pre.appendChild(document.createTextNode(text.slice(last)));
 }
 
-/** 창의 [저장] — zip을 받아(상태 확인 뒤) 저장하고 창을 닫는다. 실패하면 창은 그대로 두고 사유를 알린다. */
-async function saveBundle(close, button, report) {
-  button.disabled = true;
+/** 창의 [저장] — zip을 받아(상태 확인 뒤) 저장하고 창을 닫는다. 받는 동안 [저장]은 바쁨(포커스가 남는다 — 또 누른 것은 무시). 실패하면 창은
+ *  그대로 두고 창 안 알림 줄(say)과 결과 한 줄(report — System 로그·사이드바 알림)에 사유를 알린다. 포커스는 [저장]에 남는다. */
+async function saveBundle(close, button, say, report) {
+  if (isBusy(button)) return;
+  setBusy(button, true);
+  say("");
   try {
     const { blob, filename } = await fetchFile("/api/diagnostics/bundle");
     saveBlob(blob, filename || "openmascotai-diagnostics.zip");
     close();
     report(t("진단 묶음을 저장했습니다: {0} — 보내기 전에 한 번 열어 확인하세요", filename || ""), "log-success");
   } catch (err) {
-    button.disabled = false;
-    report(t("진단 묶음을 저장하지 못했습니다: {0}", tErr(err)), "log-error");
+    setBusy(button, false);
+    const line = t("진단 묶음을 저장하지 못했습니다: {0}", tErr(err));
+    say(line);
+    report(line, "log-error");
   }
 }

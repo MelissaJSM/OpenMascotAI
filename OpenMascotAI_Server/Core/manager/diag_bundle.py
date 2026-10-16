@@ -1,9 +1,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/diag_bundle.py
 # 진단 묶음(보고서 F12) — 문제를 알릴 때 붙이는 zip을 메모리에서 만든다(디스크에 파일을 남기지 않는다).
-# 들어가는 것: README.txt(무엇이 들어 있고 무엇이 빠졌는지, 한국어·영어), system.json(버전·OS·CPU·패널 언어·서버/서비스 상태·
-# LLM 백엔드와 설정값·llama.cpp 실제 설치 빌드(S5)·GPU 목록·DB 상태·포트 충돌·업데이트 상태·진단 로그 파일·자동 백업),
-# settings.json(설정 전부 — 키 이름은 그대로, 이름·생년월일·컨셉·참조 음성 대사 같은 개인 값은 <설정됨>, API 키·접속 토큰은
+# 들어가는 것: README.txt(무엇이 들어 있고 무엇이 빠졌는지, 한국어·영어 — 관리 패널의 미리보기 창에 그대로 보이므로 기본 화면 용어 사전의
+# 말로: 접속 코드·데이터·대화 엔진·대화 모델·목소리·그래픽카드. 파일 이름은 그대로 — 계획 6 마무리), system.json(버전·OS·CPU·패널 언어·
+# 서버/서비스 상태·LLM 백엔드와 설정값·llama.cpp 실제 설치 빌드(S5)·GPU 목록·DB 상태·포트 충돌·업데이트 상태·진단 로그 파일·자동 백업),
+# settings.json(설정 전부 — 키 이름은 그대로, 이름·생년월일·컨셉·참조 음성 대사 같은 개인 값은 <설정됨>, API 키·접속 코드(접속 토큰)는
 # 설정 여부만), essential_files.json(필수 파일 점검 결과), diagnosis.txt(최근 [진단] 줄), panel_log_tail.txt(관리 패널 로그의
 # system 채널 끝 300줄 — llm 채널은 대화라 싣지 않는다), server_log_tail.txt(진단 로그 파일을 켜 두었을 때만 그 끝 300줄).
 # 모든 글은 redact로 대화 문장·비밀값·사용자 폴더 이름을 가린다 — JSON 파일은 쓰기 전에 값마다 사용자 폴더 이름부터(예외 원문의
@@ -49,33 +50,34 @@ README_TEXT = "\n".join((
     "[한국어]",                                                                           # loc-ignore — 진단 묶음 안내 파일
     "문제를 알릴 때 붙이는 자료입니다. 보내기 전에 파일을 열어 확인하세요.",                   # loc-ignore — 진단 묶음 안내 파일
     "들어 있는 것:",                                                                       # loc-ignore — 진단 묶음 안내 파일
-    "- system.json: 버전, OS, 그래픽카드, llama.cpp 빌드와 백엔드, 서비스 상태, DB 상태, 포트 충돌",   # loc-ignore — 진단 묶음 안내 파일
+    "- system.json: 버전, OS, 그래픽카드, 대화 엔진 종류와 설치된 빌드, 서비스 상태, 데이터 상태, 포트 충돌",   # loc-ignore — 진단 묶음 안내 파일
     "- settings.json: 설정 전부. 키 이름은 그대로 두고 이름·생년월일·컨셉·참조 음성 대사 같은 개인 값은 <설정됨>, "   # loc-ignore — 진단 묶음 안내 파일
-    "API 키·접속 토큰은 설정 여부만 적었습니다",                                             # loc-ignore — 진단 묶음 안내 파일
+    "API 키·접속 코드는 설정 여부만 적었습니다",                                             # loc-ignore — 진단 묶음 안내 파일
     "- essential_files.json: 필수 파일 점검 결과",                                          # loc-ignore — 진단 묶음 안내 파일
     "- diagnosis.txt: 최근 [진단] 줄",                                                      # loc-ignore — 진단 묶음 안내 파일
     "- panel_log_tail.txt: 관리 패널 System 로그 끝 300줄",                                  # loc-ignore — 진단 묶음 안내 파일
     "- server_log_tail.txt: 진단 로그 파일을 켜 두었을 때만, 그 끝 300줄",                     # loc-ignore — 진단 묶음 안내 파일
-    "들어 있지 않은 것: API 키·접속 토큰 값, 대화 기록과 기억, LLM 로그, 참조 음성 파일, 데이터베이스",   # loc-ignore — 진단 묶음 안내 파일
+    "들어 있지 않은 것: API 키·접속 코드 값, 대화 기록과 기억, 대화 모델 로그, 참조 음성 파일, 데이터 파일",   # loc-ignore — 진단 묶음 안내 파일
     "로그 속 대화 문장은 <대화 가림>, 비밀값처럼 보이는 글은 <비밀값>, 경로 속 사용자 폴더 이름은 <사용자>로 가렸습니다.",   # loc-ignore — 진단 묶음 안내 파일
-    "음성 합성 엔진의 기록은 기동·장치 안내 같은 정해 둔 줄만 남기고 모두 가렸습니다.",   # loc-ignore — 진단 묶음 안내 파일
+    "목소리 엔진의 기록은 기동·장치 안내 같은 정해 둔 줄만 남기고 모두 가렸습니다.",   # loc-ignore — 진단 묶음 안내 파일
     "관리 패널에서 미리보기를 본 뒤 바로 저장하세요. 그 사이 새 로그 줄이 더 들어갈 수 있고, 같은 규칙으로 가려집니다.",   # loc-ignore — 진단 묶음 안내 파일
     "",
     "[English]",
     "Attach this when you report a problem. Please open the files and check them before sending.",
     "Included:",
-    "- system.json: version, OS, GPUs, llama.cpp builds and backend, service status, DB status, port conflicts",
+    "- system.json: version, OS, graphics cards, chat engine type and installed builds, service status, data status,",
+    "  port conflicts",
     "- settings.json: every setting. Key names are kept; personal values (names, birth date, concept, reference-audio",
-    "  lines) are shown as <설정됨> (set), and API keys / the access token only as set or not set",   # loc-ignore — 안내 파일(자리 글자 인용)
+    "  lines) are shown as <설정됨> (set), and API keys / the access code only as set or not set",   # loc-ignore — 안내 파일(자리 글자 인용)
     "- essential_files.json: required-file check results",
     "- diagnosis.txt: recent [진단] (diagnosis) lines",                                    # loc-ignore — 안내 파일(로그 표식 인용)
-    "- panel_log_tail.txt: the last 300 lines of the panel's System log",
+    "- panel_log_tail.txt: the last 300 lines of the control panel's System log",
     "- server_log_tail.txt: the last 300 lines of the diagnostic log file, only when that file is turned on",
-    "Not included: API key or access token values, conversation history and memories, the LLM log, reference-audio files,",
-    "the database.",
+    "Not included: the values of API keys and the access code, chat history and memories, the chat model log,",
+    "reference-audio files, the data file.",
     "Conversation text in the logs is replaced with <대화 가림>, secret-looking text with <비밀값>, and user-folder names",   # loc-ignore — 안내 파일(자리 글자 인용)
     "in paths with <사용자>.",                                                              # loc-ignore — 안내 파일(자리 글자 인용)
-    "Lines from the speech synthesis engine are all masked except fixed ones such as startup and device messages.",
+    "Lines from the voice engine are all masked except fixed ones such as startup and device messages.",
     "Save right after viewing the preview in the control panel. New log lines may be added in between; they are masked",
     "by the same rules.",
     "",

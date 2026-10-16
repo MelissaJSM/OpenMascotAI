@@ -268,3 +268,20 @@ def test_preview_shows_the_same_files_as_text(seeded):
     preview = {f["name"]: f["text"] for f in body["files"]}
     assert preview["settings.json"] == files["settings.json"] and preview["README.txt"] == files["README.txt"]
     assert API_KEY not in json.dumps(body, ensure_ascii=False)
+
+
+def test_readme_uses_the_panel_words_and_keeps_the_file_names():
+    """README.txt는 관리 패널의 미리보기 창에서 그대로 펼쳐 보이는 안내라(계획 6 마무리) 기본 화면 용어 사전의 말을 쓴다 — 접속 코드(예전
+    '접속 토큰')·데이터 상태/데이터 파일(예전 'DB 상태'·'데이터베이스')·대화 엔진 종류(예전 'llama.cpp … 백엔드')·대화 모델 로그(예전 'LLM 로그')·
+    목소리 엔진(예전 '음성 합성 엔진'), 영어도 같은 말(access code·data·chat engine·chat model log·voice engine·graphics cards). 개발자가 찾는
+    파일 이름은 그대로 — 묶음에 들 수 있는 파일이 모두 적혀 있다. 금지어 전체 검사는 tests/manager/test_basic_view_copy.py(다른 패널 안 창 게이트)."""
+    readme = diag_bundle.README_TEXT
+    for name in ("system.json", "settings.json", "essential_files.json", "diagnosis.txt", "panel_log_tail.txt", "server_log_tail.txt"):
+        assert f"- {name}: " in readme, f"{name}: README에 파일 설명이 없다"
+    for gone in ("접속 토큰", "DB", "데이터베이스", "llama.cpp", "LLM", "음성 합성", "GPU", "token", "database", "speech synthesis"):
+        assert gone not in readme, f"README에 옛 말 {gone!r}"
+    for word in ("API 키·접속 코드는 설정 여부만", "API 키·접속 코드 값", "대화 엔진 종류와 설치된 빌드", "데이터 상태", "대화 모델 로그",
+                 "데이터 파일", "목소리 엔진의 기록", "graphics cards, chat engine type and installed builds", "data status",
+                 "API keys / the access code only as set or not set", "the values of API keys and the access code", "the chat model log",
+                 "the data file", "the control panel's System log", "Lines from the voice engine"):
+        assert word in readme, f"README에 {word!r}가 없다"

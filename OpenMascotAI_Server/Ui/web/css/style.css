@@ -832,10 +832,15 @@ details.more .more-raw {
   vertical-align: middle;
 }
 
-/* 대화 상자(js/modal.js) — 제목 줄·본문(넘치면 본문만 굴린다)·버튼 줄 */
+/* 대화 상자(js/modal.js) — 제목 줄·본문(넘치면 본문만 굴린다)·창 안 알림 줄·버튼 줄 */
 #modal-root .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 #modal-root .modal-close { padding: 2px 8px; }
 #modal-root .modal-actions { gap: var(--gap); }
+/* 창 안 알림 줄(modal.js say — 진단 묶음 [저장] 실패 등). 비면 자리를 차지하지 않는다 */
+#modal-root .modal-msg { margin: 0; color: var(--warn); }
+#modal-root .modal-msg:empty { display: none; }
+/* 창 글을 누르면 포커스가 창 틀(tabindex=-1 — Tab 순서 밖, modal.js·filepicker.js)로 온다 — 틀에는 테두리를 그리지 않는다 */
+#modal-root .modal:focus { outline: none; }
 
 /* 진단 묶음 미리보기(tabs/monitoring/diag_bundle.js, 보고서 F12) — 파일마다 접고, 가린 자리는 노란 표시 */
 .bundle-note { font-size: 12px; margin: 0 0 6px; }

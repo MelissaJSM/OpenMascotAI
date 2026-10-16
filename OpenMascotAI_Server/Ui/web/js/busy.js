@@ -12,6 +12,7 @@
 // 탭별 기본 화면 5c부터 tabs/character.js([컨셉 만들기]·[서버 잠시 멈추기])·tabs/character/profiles.js(누른 [프로필로 저장]·[불러오기]·
 // [삭제])·tabs/memory.js(기억 탭의 누른 버튼)도, 5d부터 tabs/sql/auto_backup.js([폴더 열기])·tabs/sql/chat_export.js([대화 내보내기])·
 // tabs/sql.js(데이터 탭 누른 버튼)·tabs/sql/browser.js([선택 행 삭제])·tabs/update.js([새 버전 확인] — 확인하는 동안, [지금 업데이트]·[취소])도 부른다.
+// 6단계 마무리부터 tabs/monitoring/diag_bundle.js([진단 묶음 저장] — 미리보기를 받는 동안, 미리보기 창의 [저장] — zip을 받는 동안)도.
 // 지금은 누를 수 없는 버튼(setBlocked·isBlocked — 탭별 기본 화면 5d): 일하는 중이 아니라 조건이 맞지 않는 것(서버가 켜져 있을 때의 데이터 탭
 // [백업에서 되돌리기])도 같은 aria-disabled에 .is-blocked(흐리게·'안 됨' 커서)를 단다 — 포커스가 남고, 까닭은 부르는 쪽이 보이는 글로 두고
 // aria-describedby로 잇는다. 부르는 곳: tabs/sql.js.

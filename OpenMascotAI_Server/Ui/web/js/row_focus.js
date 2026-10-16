@@ -5,8 +5,8 @@
 // 뒤 같은 행의 같은 동작 → 그 행의 다른 쓸 수 있는 버튼 → 같은 자리의 행(지운 행이면 다음 행, 맨 끝이었으면 마지막 행) → 대신 받을 요소(카드
 // 제목 등) 순으로 돌려준다(restoreFocus). 그사이 포커스가 다른 곳으로 옮겨 갔으면(사용자가 옮겼으면) 건드리지 않는다. 행 키는 비교에만 쓰고
 // 선택자에 넣지 않는다(서버 글이 들어 있을 수 있다).
-// 부르는 곳: tabs/character/profiles.js(저장해 둔 캐릭터 표), tabs/memory.js(기억 목록·대화 목록 표), dialog.js(패널 안 창을 닫은 뒤 — 창이
-// 열린 동안 표를 다시 그렸으면 연 버튼과 같은 행·같은 동작으로). 아무것도 import하지 않는다.
+// 부르는 곳: tabs/character/profiles.js(저장해 둔 캐릭터 표), tabs/memory.js(기억 목록·대화 목록 표), panel_window.js(패널 안 창 —
+// dialog.js·modal.js·filepicker.js — 을 닫은 뒤: 창이 열린 동안 표를 다시 그렸으면 연 버튼과 같은 행·같은 동작으로). 아무것도 import하지 않는다.
 // EN: Keeps keyboard focus across a table redraw — remembers the focused row control (tr[data-row], button[data-act]) before the
 //     redraw and moves focus back to the same action, another usable button of that row, the row now at that position, or a
 //     fallback element (the card heading). Leaves focus alone when it already moved somewhere else.

@@ -2416,8 +2416,9 @@ def test_logs_tab_has_diagnostics_usage_and_web_search_test():
     copy = _fn_body(_read("tabs/monitoring/diag_copy.js"), "export async function copyDiagnostics(")
     assert 'button || document.getElementById("mon-diag-copy")' in copy
     assert re.search(r"finally\s*\{\s*if \(btn\) btn\.disabled = false;\s*\}", copy)
+    # [진단 묶음 저장]은 disabled가 아니라 바쁨(busy.js — 계획 6 마무리: 누른 포커스가 남아 미리보기 창이 그 버튼을 연 자리로 기억한다)
     bundle = _fn_body(_read("tabs/monitoring/diag_bundle.js"), "export async function openBundlePreview(")
-    assert "opts.button ||" in bundle and re.search(r"finally\s*\{\s*if \(button\) button\.disabled = false;\s*\}", bundle)
+    assert "opts.button ||" in bundle and re.search(r"finally\s*\{\s*setBusy\(button, false\);\s*\}", bundle)
     tf = _read("tabs/ttsfilter.js")
     assert "/api/rag/test" not in tf and "tf-rag" not in tf and "onRagTest" not in tf
 
@@ -3709,11 +3710,13 @@ def test_busy_buttons_share_one_helper_and_keep_focus():
     assert ".disabled" not in busy and 'setAttribute("disabled"' not in busy, "바쁨은 disabled가 아니다"
     assert 'return Boolean(btn) && btn.classList.contains("is-busy");' in _fn_body(busy, "export function isBusy(")
     # 부르는 곳 — 모두 도우미로(손으로 aria-disabled를 다는 곳이 남지 않게), 바쁜 동안의 누름은 무시. 대화 모델 탭의 합친 모델 줄·[모델 폴더
-    # 열기]도(6단계 Task 3·4 검토 — disabled면 포커스가 body로 떨어져 숨는 버튼의 짝 버튼으로 옮길 것이 없었다)
+    # 열기]도(6단계 Task 3·4 검토 — disabled면 포커스가 body로 떨어져 숨는 버튼의 짝 버튼으로 옮길 것이 없었다). 진단 묶음 [진단 묶음 저장]·
+    # 미리보기 창 [저장]도(6단계 마무리 — disabled면 창이 body를 연 자리로 기억했고, [저장] 실패 뒤 포커스가 창 밖 body에 남았다)
     callers = {"tabs/ttsfilter/preview.js": ("../../busy.js", "if (requesting || playing) return;"),
                "tabs/asr.js": ("../busy.js", "if (downloadBusy) return;"),
                "tabs/llm/api_view.js": ("../../busy.js", "if (isBusy(btn)) return;"),
-               "tabs/llm/model_select.js": ("../../busy.js", "if (isBusy(btn)) return;")}
+               "tabs/llm/model_select.js": ("../../busy.js", "if (isBusy(btn)) return;"),
+               "tabs/monitoring/diag_bundle.js": ("../../busy.js", "if (isBusy(button)) return;")}
     for rel, (path, ignore) in callers.items():
         src = _read(rel)
         assert re.search(r'^import \{[^}]*\bsetBusy\b[^}]*\} from "%s";' % re.escape(path), src, re.M), f"{rel}: busy.js를 import하지 않는다"
@@ -4815,18 +4818,24 @@ def test_dialog_component_is_accessible_and_promise_based():
     for needle in ("export function confirmDialog(spec)", "export function promptDialog(spec)", 'aria-modal="true"',
                    'aria-labelledby="dialog-title"', 'box.setAttribute("role", prompt ? "dialog" : "alertdialog");',
                    'if (list.children.length) box.setAttribute("aria-describedby", "dialog-body");',
-                   "for (const el of quiet) el.inert = true;", "for (const el of quiet) el.inert = false;",
+                   "const quiet = lockBackground([root]);", "unlockBackground(quiet);",
                    'ok.classList.add(spec.danger ? "danger" : "accent");', 'cancel.textContent = spec.cancel || t("취소");',
                    "if (item.user) span.dataset.userText = \"\";", 'if (item.warn) li.className = "dialog-warn";',
                    "if (spec.maxLength) input.maxLength = spec.maxLength;",
-                   'import { rememberFocus, restoreFocus } from "./row_focus.js";'):
+                   'import { focusBack, lockBackground, rememberOpener, trapTab, unlockBackground } from "./panel_window.js";'):
         assert needle in src, f"dialog.js: {needle} 누락"
     show = _fn_body(src, "function show(")
     frame = show[show.index("root.innerHTML = `"):show.index("`;", show.index("root.innerHTML = `"))]
     assert "${" not in frame, "창 틀에는 바깥 글을 섞지 않는다(제목·본문·버튼은 textContent)"
     assert "innerHTML" not in _fn_body(src, "function itemEl("), "본문 줄은 textContent로만"
-    # 바탕 잠그기는 창 틀(#dialog-root) 자신과 원래 inert였던 것을 건드리지 않는다 — 창이 inert면 아무것도 누를 수 없고, 원래 inert는 닫을 때 풀면 안 된다
-    assert 'const quiet = Array.from(document.body.children).filter((el) => el !== root && !el.inert && el.tagName !== "SCRIPT");' in show
+    # 바탕 잠그기는 창 틀(#dialog-root) 자신과 원래 inert였던 것을 건드리지 않는다 — 창이 inert면 아무것도 누를 수 없고, 원래 inert는 닫을 때 풀면 안 된다.
+    # 공용 도우미(panel_window.js — 진단 묶음 미리보기·파일 고르기 창도 쓴다, 계획 6 마무리)
+    pw = _read("panel_window.js")
+    lock = _fn_body(pw, "export function lockBackground(")
+    for needle in ("for (const el of Array.from(document.body.children)) {", 'if (keep.includes(el) || el.tagName === "SCRIPT") continue;',
+                   "if (!held && el.inert) continue;", "el.inert = true;"):
+        assert needle in lock, f"lockBackground: {needle} 누락"
+    assert "el.inert = false;" in _fn_body(pw, "export function unlockBackground(")
     key = show[show.index("const onKey = (e) => {"):show.index("const onPress")]
     order = ["if (e.isComposing || e.keyCode === 229) return;", 'if (e.key === "Escape") {\n        e.preventDefault();',
              '} else if (e.repeat && (e.key === "Enter" || e.key === " ")) {\n        e.preventDefault();\n      }',
@@ -4835,7 +4844,9 @@ def test_dialog_component_is_accessible_and_promise_based():
     assert [key.index(x) for x in order] == sorted(key.index(x) for x in order), "조합 → Esc → 키 반복(막는다) → 입력 칸 Enter → Tab"
     assert 'if (e.key === "Escape") {\n        e.preventDefault();\n        e.stopPropagation();\n        finish(false);' in key
     trap = show[show.index("const trap = (e) => {"):show.index("const onKey")]
-    assert "last.focus();" in trap and "first.focus();" in trap and "e.shiftKey" in trap
+    assert "trapTab(e, box, stops);" in trap, "Tab 가두기는 공용 도우미(panel_window.js trapTab) — Tab 자리는 이 창이 고른다"
+    trap_tab = _fn_body(pw, "export function trapTab(")
+    assert "last.focus();" in trap_tab and "first.focus();" in trap_tab and "e.shiftKey" in trap_tab
     assert ".filter((el) => !el.disabled && el.checkVisibility());" in trap, "꺼지거나 숨은 버튼은 Tab 자리에서 뺀다"
     assert "e.target === backdrop && downOnBackdrop" in show, "바깥을 눌렀다 뗀 것만 취소 — 창 안에서 시작한 끌기는 아니다"
     assert 'if (prompt) {\n      input.focus();\n      input.select();\n    } else {\n      (spec.danger || spec.focusCancel ? cancel : ok).focus();' \
@@ -4853,20 +4864,25 @@ def test_dialog_gives_focus_back_before_it_answers():
     finish = show[show.index("const finish = (yes) => {"):show.index("const trap")]
     order = ["if (done) return;\n      done = true;", 'document.removeEventListener("keydown", onKey, true);',
              'document.removeEventListener("keypress", onPress, true);', 'document.removeEventListener("focusin", onFocusIn);',
-             "const value = prompt ? (yes ? input.value : null) : yes;", "for (const el of quiet) el.inert = false;",
+             "const value = prompt ? (yes ? input.value : null) : yes;", "unlockBackground(quiet);",
              "root.replaceChildren();", "focusBack(at);", "resolve(value);"]
     assert [finish.index(x) for x in order] == sorted(finish.index(x) for x in order), \
         "닫는 순서 — 답은 한 번만(둘째 답은 버린다), 입력 창은 하는 일 버튼일 때만 칸의 글(취소면 null)"
-    back = _fn_body(src, "function focusBack(")
+    # 연 자리 기억·돌려주기는 공용 도우미(panel_window.js — 진단 묶음 미리보기·파일 고르기 창도 같은 것, 계획 6 마무리)
+    pw = _read("panel_window.js")
+    back = _fn_body(pw, "export function focusBack(")
     chain = ["focusOn(at.opener)", "restoreFocus(at.grid, at.mark, null);", "at.fallback", "headingOf(at.card)", "headingOf(at.section)",
              '".nav-btn.active"']
     assert [back.index(x) for x in chain] == sorted(back.index(x) for x in chain), "돌려줄 곳의 순서"
     assert 'for (const el of [at.fallback, headingOf(at.card), headingOf(at.section), document.querySelector(".nav-btn.active")]) {' in back
-    usable = _fn_body(src, "function usable(")
+    usable = _fn_body(pw, "function usable(")
     for needle in ("el.isConnected", "!el.disabled", '!el.closest("[inert]")', "el.checkVisibility()"):
         assert needle in usable, f"usable: {needle} 누락"
-    assert "const opener = focusedElement();" in show and "rememberFocus(grid)" in show
-    assert "el !== document.body" in _fn_body(src, "function focusedElement(")
+    assert "const at = rememberOpener(spec.fallback || null);" in show
+    opener = _fn_body(pw, "export function rememberOpener(")
+    assert "const opener = focusedElement();" in opener and "rememberFocus(grid)" in opener and "fallback };" in opener
+    assert 'import { rememberFocus, restoreFocus } from "./row_focus.js";' in pw
+    assert "el !== document.body" in _fn_body(pw, "export function focusedElement(")
     # 줄 서기 — 떠 있는 창이 있으면(turning) 기다린다, 하나씩 연다(자세한 것은 test_second_step_of_a_two_step_confirm_goes_to_the_front_of_the_queue)
     queue = _fn_body(src, "function enqueue(")
     assert "waiting.push(entry);" in queue and "if (!turning) {" in queue
@@ -5092,7 +5108,9 @@ def test_dialog_keeps_focus_inside_and_reads_each_line_apart():
         assert needle in show, f"dialog.js show: {needle!r} 누락"
     assert show.index("fitList();") < show.index("const quiet = "), "목록을 그린 뒤, 창을 보이기 전에 잰다"
     assert "box.querySelectorAll('[tabindex=\"0\"], input, button')" in trap, "넘친 본문 목록도 Tab 자리(문서 순서 — 목록·입력 칸·버튼)"
-    assert "(!inside || document.activeElement === first || document.activeElement === box)" in trap, "창 틀에서 Shift+Tab은 끝으로"
+    assert "trapTab(e, box, stops);" in trap, "Tab 가두기는 공용 도우미(panel_window.js — 계획 6 마무리)"
+    assert "(!inside || document.activeElement === first || document.activeElement === box)" in \
+        _fn_body(_read("panel_window.js"), "export function trapTab("), "창 틀에서 Shift+Tab은 끝으로"
     item = _fn_body(src, "function itemEl(")
     assert 'if (!SENTENCE_END.test(li.textContent.trim())) li.append(srOnly(". "));' in item
     assert item.index("li.textContent = item;") < item.index("SENTENCE_END.test") and item.index("li.append(span);") < item.index("SENTENCE_END.test"), \
@@ -5759,3 +5777,81 @@ def test_file_picker_keeps_its_list_and_focus_when_a_folder_cannot_be_opened():
     api_browse = route[route.index("async def api_browse("):route.index("# ── LLM 모델 목록")]
     assert 'ui_msgs([ui_fields("msg", "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요")]), **tech_value(e)' in api_browse
     assert "JSONResponse(status_code=404" in api_browse and "not a directory" not in api_browse
+
+
+def test_other_panel_windows_lock_the_page_and_give_focus_back():
+    """다른 패널 안 창 — 진단 묶음 미리보기(modal.js)·파일 고르기(filepicker.js) — 도 확인·입력 창(dialog.js)과 같은 접근성 규칙이다(계획 6
+    마무리 — 계획 6이 후속으로 미뤄 둔 것). 공용 도우미 panel_window.js를 함께 쓴다:
+    · role="dialog"·aria-modal="true"·aria-labelledby(창 제목 — 파일 고르기 창은 '파일 고르기'·'폴더 고르기' 제목을 새로 단다).
+    · 열면 포커스는 창 안으로(미리보기는 첫 버튼, 파일 고르기는 곧바로 창 틀 — 목록을 받으면 첫 항목), 창이 떠 있는 동안 바탕(앱·배너)은 inert —
+      창 틀과 그 위에 뜨는 확인 창 틀(#dialog-root)은 빼고. Tab·Shift+Tab은 창 안에서만 돈다. 창 글을 눌러도 포커스는 창 틀(tabindex -1).
+    · 닫으면 키 처리기 떼기 → 바탕 풀기 → 창 비우기 → 연 자리로 포커스(사라졌으면 같은 행·fallback·카드 제목·탭 제목·사이드바 버튼 — body로
+      떨어지지 않는다) → 그다음에 onClose·고른 경로. 연 자리는 틀을 그리기 전에 기억한다.
+    · 키는 이미 처리된 것(defaultPrevented)과 위에 확인 창이 떠 있는 동안의 것(dialogIsOpen)을 건너뛴다 — 확인 창의 Esc가 아래 창까지 닫거나, 확인
+      창 안의 Tab을 아래 창이 끌어가지 않게.
+    · 바탕 잠그기는 겹쳐 뜬 창마다 세어 마지막 창이 닫힐 때만 푼다(미리보기를 받는 사이 확인 창이 먼저 떴어도 확인 창이 닫힐 때 바탕이 풀리지 않게).
+    · 진단 묶음의 두 버튼([진단 묶음 저장]·창 [저장])은 disabled가 아니라 바쁨(busy.js) — 포커스가 남고(예전에는 창이 body를 연 자리로 기억했고
+      [저장] 실패 뒤 포커스가 창 밖 body에 남았다), [저장] 실패는 창 안 알림 줄에도(바탕의 사이드바 알림은 inert라 화면 낭독기가 읽지 못한다)."""
+    pw = _read("panel_window.js")
+    assert 'import { rememberFocus, restoreFocus } from "./row_focus.js";' in pw and pw.count("\nimport ") == 1, "row_focus.js만 import한다"
+    for name in ("lockBackground(keep)", "unlockBackground(quiet)", "tabStops(box)", "trapTab(e, box, stops)", "dialogIsOpen()",
+                 "focusedElement()", "rememberOpener(fallback = null)", "focusBack(at)", "announce(el, text, open)"):
+        assert f"export function {name} {{" in pw, f"panel_window.js: export function {name} 누락"
+    lock = _fn_body(pw, "export function lockBackground(")
+    assert lock.index("if (!held && el.inert) continue;") < lock.index("locks.set(el, held + 1);") < lock.index("el.inert = true;"), \
+        "남이 잠근 것은 건드리지 않고, 이 모듈이 잠근 것은 잠근 창 수를 센다"
+    unlock = _fn_body(pw, "export function unlockBackground(")
+    assert "if (held > 0) {\n      locks.set(el, held);\n    } else {\n      locks.delete(el);\n      el.inert = false;" in unlock, \
+        "다른 창도 잠가 둔 요소는 그 창이 닫힐 때까지 그대로"
+    stops = _fn_body(pw, "export function tabStops(")
+    assert "summary" in stops and '[tabindex="0"]' in stops and ".filter((el) => !el.disabled && el.checkVisibility());" in stops, \
+        "펼침 제목·굴려 읽는 글 칸도 Tab 자리, 꺼지거나 숨은 것(접힌 칸 안)은 뺀다"
+    assert 'const root = document.getElementById("dialog-root");' in _fn_body(pw, "export function dialogIsOpen(")
+    for rel, frame, title_sets, close_head, answer in (
+            ("modal.js", '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">',
+             'root.querySelector("#modal-title").textContent = title;', "function close() {", "if (onClose) onClose();"),
+            ("filepicker.js", '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="fp-title">',
+             '$("#fp-title").textContent = mode === "dir" ? t("폴더 고르기") : t("파일 고르기");', "const done = (v) => {", "resolve(v);")):
+        src = _read(rel)
+        assert ('import { announce, dialogIsOpen, focusBack, lockBackground, rememberOpener, tabStops, trapTab, unlockBackground } '
+                'from "./panel_window.js";') in src, f"{rel}: 공용 도우미"
+        assert frame in src and title_sets in src, f"{rel}: role·aria-modal·aria-labelledby(제목)"
+        assert "box.tabIndex = -1;" in src, f"{rel}: 창 글을 누르면 포커스는 창 틀로"
+        assert src.index("= rememberOpener(") < src.index("root.innerHTML = `"), f"{rel}: 연 자리는 틀을 그리기 전에 기억한다"
+        key = src[src.index("const onKey = (e) => {"):]
+        key = key[:key.index("};")]
+        assert key.index("if (e.defaultPrevented || dialogIsOpen()) return;") < key.index('if (e.key === "Escape") {') \
+            < key.index('} else if (e.key === "Tab") {') < key.index("trapTab(e, box, tabStops(box));"), \
+            f"{rel}: 처리된 키·위에 뜬 확인 창의 키는 건너뛰고, Esc는 닫기, Tab은 창 안에서"
+        closing = src[src.index(close_head):]
+        closing = closing[:closing.index(answer) + len(answer)]
+        order = ['document.removeEventListener("keydown", onKey);', "unlockBackground(quiet);", 'root.innerHTML = "";', "focusBack(at);", answer]
+        assert [closing.index(x) for x in order] == sorted(closing.index(x) for x in order), \
+            f"{rel}: 닫는 순서 — 키 떼기 → 바탕 풀기 → 비우기 → 포커스 돌려주기 → 답"
+        assert 'quiet = lockBackground([root, document.getElementById("dialog-root")]);' in src, \
+            f"{rel}: 바탕 잠그기 — 이 창 틀과 그 위에 뜨는 확인 창 틀은 빼고"
+    modal = _read("modal.js")
+    assert modal.index("quiet = lockBackground(") < modal.index("if (first) first.focus();"), "잠근 뒤 첫 버튼에 포커스"
+    assert '<p class="modal-msg" role="status"></p>' in modal and "a.onClick(close, b, say)" in modal, "창 안 알림 줄(say)"
+    assert "announce(msg, text, () => !closed)" in modal
+    head = modal[modal.index("export function openModal("):]
+    assert "fallback = null })" in head[:head.index("{\n")], "연 요소가 사라졌을 때 받을 자리(fallback)를 넘길 수 있다"
+    fp = _read("filepicker.js")
+    tail = fp[fp.index("quiet = lockBackground("):]
+    assert tail.index("quiet = lockBackground(") < tail.index("box.focus();") < tail.index("load(start);"), \
+        "파일 고르기 — 목록을 받기 전에도 포커스는 창 안(창 틀), 받으면 첫 항목으로"
+    assert "announce(msg, text, () => !closed);" in fp[fp.index("function showMessage(text)"):]
+    # 진단 묶음 — disabled 대신 바쁨, 또 누른 것은 무시, [저장] 실패는 창 안 알림 줄과 결과 한 줄 모두, 포커스는 [저장]에 남는다
+    bundle = _read("tabs/monitoring/diag_bundle.js")
+    assert ".disabled" not in _js_code(bundle), "diag_bundle.js: disabled는 포커스를 body로 떨어뜨린다 — 바쁨(setBusy)으로"
+    assert 'import { isBusy, setBusy } from "../../busy.js";' in bundle
+    preview = _fn_body(bundle, "export async function openBundlePreview(")
+    assert preview.index("if (isBusy(button)) return;") < preview.index("setBusy(button, true);") < preview.index("await api.get(")
+    assert "onClick: (close, b, say) => saveBundle(close, b, say, report)" in preview
+    save = _fn_body(bundle, "async function saveBundle(")
+    order = ["if (isBusy(button)) return;", "setBusy(button, true);", 'say("");', "await fetchFile(", "close();", "} catch (err) {",
+             "setBusy(button, false);", "say(line);", 'report(line, "log-error");']
+    assert [save.index(x) for x in order] == sorted(save.index(x) for x in order), "[저장] — 바쁨 → 받기 → 닫기, 실패면 바쁨을 풀고 창 안·결과 줄에 사유"
+    css = _read_css("style.css")
+    for rule in ("#modal-root .modal:focus { outline: none; }", "#modal-root .modal-msg:empty { display: none; }"):
+        assert rule in css, rule

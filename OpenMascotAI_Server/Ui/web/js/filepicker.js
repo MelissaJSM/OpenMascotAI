@@ -13,16 +13,25 @@
 // (detail·detail_i18n — 원문은 tech라 이 창에는 보이지 않는다), 관리 패널과 끊겼으면 api.js의 공용 한 줄. 그때 지금 목록·위치·드라이브 표시는
 // 그대로 두고(예전에는 목록을 지워 그 안의 포커스가 body로 떨어졌다) 포커스도 누른 자리에 남는다. 빈 폴더로 들어가 목록에 고를 것이 없으면
 // 포커스는 위치 칸으로(창 안에 남는다).
+// 창 접근성(계획 6 마무리 — dialog.js와 같은 공용 도우미 panel_window.js): role="dialog"·aria-modal·aria-labelledby(창 제목 '파일 고르기'·
+// '폴더 고르기'). 열면 포커스는 곧바로 창 안(창 틀 — 목록을 받으면 첫 항목으로)이고, 창이 떠 있는 동안 바탕(앱·배너)은 inert, Tab·Shift+Tab은
+// 창 안에서만 돈다(위치 칸·[위로]·드라이브·목록 항목·[선택]·[취소]). 창 글을 눌러도 포커스는 창 틀에 남는다. 닫으면 연 버튼으로 — 사라졌거나
+// 숨었으면 카드 제목·탭 제목·사이드바 버튼 순(body로 떨어지지 않는다). 포커스를 돌려준 다음에 고른 경로를 넘긴다. 위에 확인·입력 창(dialog.js)이
+// 떠 있는 동안과 이미 처리된 키(defaultPrevented)는 Esc·Tab을 받지 않는다.
 // 호출처: tabs/ttsfilter/ref_audio.js(참조 음성 찾아보기). 모달은 index.html의 #modal-root에 그린다.
 // EN: Modal file/folder picker backed by the server's /api/browse (replaces QFileDialog) —
 //     pickFile()/pickDir() resolve to a full path or null. Entries are inserted via textContent only and are
 //     keyboard-operable (Tab, Enter/Space, Esc closes). Without a start folder it opens the user folder (long path).
 //     A folder that cannot be opened shows a plain line with a next step in a status line under the list (the raw OS
-//     error stays in the response's tech); the current list, location and focus are kept. Used by
+//     error stays in the response's tech); the current list, location and focus are kept. A titled role="dialog" with
+//     aria-modal: focus moves in on open, the rest of the page is inert and Tab stays inside, and on close focus goes back
+//     to the opener or a sensible fallback (never the body) before the result resolves — the helpers shared with dialog.js
+//     (panel_window.js). Keys meant for a confirm dialog on top, or already handled, are ignored. Used by
 //     tabs/ttsfilter/ref_audio.js; renders into #modal-root.
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "./api.js";
 import { t, tErr } from "./i18n.js";
+import { announce, dialogIsOpen, focusBack, lockBackground, rememberOpener, tabStops, trapTab, unlockBackground } from "./panel_window.js";
 
 // 폴더를 열 수 없을 때의 한 줄(서버 404 본문과 같은 문장 — 서버 쉬운 사유가 없는 실패에 쓴다)
 const OPEN_FAILED = "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요"; // loc-key
@@ -35,14 +44,16 @@ export function pickDir(opt = {}) { return openPicker({ mode: "dir", ...opt }); 
 /**
  * 모달을 그리고 탐색 상태(cur·parent·selected·closed)를 클로저에 두는 본체.
  * mode "file"이면 파일을 골라야 선택 버튼이 활성, "dir"이면 현재 폴더가 결과.
- * 반환 Promise는 선택·취소·더블클릭 중 하나로 정확히 한 번 resolve된다(reject 없음).
+ * 반환 Promise는 선택·취소·더블클릭 중 하나로 정확히 한 번 resolve된다(reject 없음) — 포커스를 연 자리로 돌려준 다음에.
  */
 function openPicker({ mode, exts = [], start = "" }) {
   return new Promise((resolve) => {
     const root = document.getElementById("modal-root");
-    // 정적 템플릿 — 여기에는 외부 문자열이 섞이지 않는다
+    const at = rememberOpener();   // 연 자리 — 틀을 그리기 전에(포커스가 아직 [찾기]에 있을 때) 기억한다
+    // 정적 템플릿 — 여기에는 외부 문자열이 섞이지 않는다(창 제목은 아래에서 textContent로)
     root.innerHTML = `
-      <div class="modal-backdrop"><div class="modal">
+      <div class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="fp-title">
+        <div class="row card-head"><h3 id="fp-title"></h3></div>
         <div class="row">
           <input type="text" id="fp-path" class="grow" readonly aria-label="${t("현재 폴더")}">
           <button id="fp-up">${t("위로")}</button>
@@ -58,18 +69,34 @@ function openPicker({ mode, exts = [], start = "" }) {
       </div></div>`;
 
     const $ = (id) => root.querySelector(id);
+    const box = $(".modal");
+    box.tabIndex = -1;         // 창 글을 누르면 포커스가 창 틀로 — body로 떨어지지 않는다(틀은 Tab 순서 밖)
+    $("#fp-title").textContent = mode === "dir" ? t("폴더 고르기") : t("파일 고르기");
     let cur = "", parent = "", selected = null, closed = false;
+    let quiet = [];            // 이 창이 잠근 바탕(lockBackground) — 닫을 때 그것만 푼다
     const tried = new Set();   // 처음 들어갈 곳 후보(사용자 폴더 → 루트들) 중 이미 시도한 곳 — 실패하면 다음 후보, 다 실패하면 안내만
 
-    /** 모달이 열린 동안 Esc → 취소(보고서 U14). 닫힐 때 떼어 낸다. */
-    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); done(null); } };
+    /** 모달이 열린 동안 Esc → 취소(보고서 U14), Tab·Shift+Tab은 창 안에서. 위에 뜬 확인 창이 받는 키와 이미 처리된 키(defaultPrevented)는
+     *  건드리지 않는다. 닫힐 때 떼어 낸다. */
+    const onKey = (e) => {
+      if (e.defaultPrevented || dialogIsOpen()) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        done(null);
+      } else if (e.key === "Tab") {
+        trapTab(e, box, tabStops(box));
+      }
+    };
     document.addEventListener("keydown", onKey);
-    // 닫힌 뒤에 돌아온 응답이 남의 DOM(또는 사라진 DOM)을 건드리지 않게 한다
+    // 닫힌 뒤에 돌아온 응답이 남의 DOM(또는 사라진 DOM)을 건드리지 않게 한다. 바탕을 풀고 포커스를 연 자리로 돌려준 다음에 답을 넘긴다
+    // (그 뒤 부르는 쪽이 옮기는 포커스가 이긴다)
     const done = (v) => {
       if (closed) return;
       closed = true;
       document.removeEventListener("keydown", onKey);
+      unlockBackground(quiet);
       root.innerHTML = "";
+      focusBack(at);
       resolve(v);
     };
     $("#fp-cancel").onclick = () => done(null);
@@ -194,14 +221,12 @@ function openPicker({ mode, exts = [], start = "" }) {
      *  또 오면(다른 폴더도 열 수 없음) 비웠다가 다음 프레임에 다시 써서 화면 낭독기가 다시 읽게 한다. */
     function showMessage(text) {
       const msg = $("#fp-msg");
-      if (!text || msg.textContent !== text) {
-        msg.textContent = text;
-        return;
-      }
-      msg.textContent = "";
-      requestAnimationFrame(() => { if (!closed) msg.textContent = text; });
+      announce(msg, text, () => !closed);
     }
 
+    // 바탕을 잠그고(앱·배너 — 이 창 틀과 그 위에 뜨는 확인 창 틀 #dialog-root는 빼고) 포커스를 곧바로 창 안(창 틀)으로 — 목록을 받으면 첫 항목으로
+    quiet = lockBackground([root, document.getElementById("dialog-root")]);
+    box.focus();
     load(start);
   });
 }

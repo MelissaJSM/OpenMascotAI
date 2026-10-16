@@ -542,7 +542,8 @@ OTHER_WINDOW_FILES = ("modal.js", "filepicker.js", "tabs/monitoring/diag_bundle.
 def test_other_panel_windows_have_no_dev_terms():
     """진단 묶음 미리보기·파일 고르기 창(스펙 2026-10-13 control-panel-ui §5-1·§9-1)의 고정 문구에 금지어가 없다 — 한국어·영어(예전 미리보기의
     '접속 토큰' → 용어 사전의 '접속 코드'). 확인·입력 창 게이트와 같이 '관리 서버'(영어 'management server' — 용어 사전은 '관리 패널'·'서버'만,
-    금지어 규칙에는 없다)도 잡는다(계획 6 Task 7 검토 수정)."""
+    금지어 규칙에는 없다)도 잡는다(계획 6 Task 7 검토 수정). 미리보기 창에 그대로 펼쳐 보이는 진단 묶음 README.txt의 글도(파일 이름은 빼고 —
+    계획 6 마무리)."""
     problems = []
     for rel in OTHER_WINDOW_FILES:
         scan = SCAN.scan_js(f"OpenMascotAI_Server/Ui/web/js/{rel}", (WEB_JS / rel).read_text(encoding="utf-8"))
@@ -555,3 +556,17 @@ def test_other_panel_windows_have_no_dev_terms():
     # 파일 고르기 창의 열 수 없는 폴더 한 줄(서버 404 본문과 같은 문장 — 기본 화면에 그대로 보인다)도 이 검사에 든다
     fp = SCAN.scan_js("OpenMascotAI_Server/Ui/web/js/filepicker.js", (WEB_JS / "filepicker.js").read_text(encoding="utf-8"))
     assert "그 폴더를 열 수 없습니다 — 다른 폴더를 고르세요" in {key.ko for key in fp.keys}
+    # 진단 묶음의 README.txt(Core/manager/diag_bundle.py README_TEXT)도 — 미리보기 창에서 파일 이름을 누르면 그대로 펼쳐 보이는 글이다(계획 6
+    # 마무리: 예전에는 '접속 토큰'·'DB 상태'·'데이터베이스'·'llama.cpp'·'LLM 로그'·'음성 합성'으로 바로 위 미리보기 안내의 '접속 코드'와 다른 말을
+    # 했다). 개발자가 찾는 파일 이름(system.json 등)은 그대로 두므로 걷어 내고 본다. 한국어 부분은 한국어 규칙, 영어 부분은 영어 규칙으로 —
+    # 금지어 규칙에 없는 '관리 서버'·'데이터베이스'(영어 'management server'·'database')도 잡는다
+    from Core.manager import diag_bundle
+    head, english = diag_bundle.README_TEXT.split("[English]")
+    korean = head.split("[한국어]")[1]
+    assert len(korean.splitlines()) > 8 and len(english.splitlines()) > 8, "README 두 부분을 못 찾음 — 머리 표시 확인"
+    for lang, part in (("ko", korean), ("en", english)):
+        prose = re.sub(r"\b\w+\.(?:json|txt)\b", "", part)
+        problems += [GATE.format_violation(v) for v in GATE.find_violations(prose, lang, TERMS, "diag_bundle/README.txt")]
+        problems += [f"diag_bundle/README.txt [{lang}]: {word!r} — 용어 사전의 말로(관리 패널·서버·데이터)" for word in
+                     ("관리 서버", "데이터베이스", "management server", "database") if word in prose.lower()]
+    assert not problems, "\n".join(problems)
