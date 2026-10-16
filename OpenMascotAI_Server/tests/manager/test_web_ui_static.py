@@ -435,10 +435,10 @@ def test_main_wires_dirty_indicator_and_restart_confirm():
     for needle in ("dirty.install(collectAll)", "dirty.onChange(updateApplyButton)",
                    'on("status"', "await confirmDialog(restartDialog())", "서버를 다시 시작합니다",
                    "변경 있음 (재시작)", "재시작 중…", "저장 중…",
-                   'classList.toggle("dirty"', "result.restarted", "다음 서버 시작 시 반영",
+                   'classList.toggle("dirty"', "result.restarted", "다음에 서버를 켤 때 반영",
                    '"beforeunload"', 'createElement("small")', "state.status.running",
-                   # 기존 실패 경로 계약은 그대로
-                   "설정 저장 실패", "onSaved({ ok: false"):
+                   # 기존 실패 경로 계약은 그대로(문장만 합니다체 — 계획 7)
+                   "설정을 저장하지 못했습니다", "onSaved({ ok: false"):
         assert needle in src, f"{needle} 누락"
     # 기준선 재설정은 onSaved 뒤 — onSaved가 폼을 고쳐도 기준선에 포함되게(스펙 §3-3 step 3)
     assert src.index("mod.onSaved(result, sent)") < src.rindex("dirty.rebase()"), "rebase()는 onSaved 루프 뒤여야 한다"
@@ -1028,17 +1028,16 @@ def test_reset_restore_and_settings_cell_reload_the_page():
     assert '"oma:db-changed"' in _read("tabs/memory.js")
 
 
-def test_first_api_switch_goes_to_llm_tab_without_saving():
-    """U6: 대상이 API이고 모델 ID가 비어 있으면 저장하지 않고 화면만 바꾼 뒤 LLM 탭으로 안내한다. 되돌리기 경로는 유지."""
+def test_provider_pick_only_changes_the_form_and_guides_a_first_api_switch():
+    """U6·스펙 2026-10-13 control-panel-ui §5-2(계획 7): 처리 방식 고르기는 폼(대화 모델 탭 화면)만 바꾼다 — 창·저장 없이 미적용 표시만 켠다.
+    모델 없이 외부 서비스를 고르면 안내 카드를 켜고(저장된 모드로 되돌리면 끈다), 모델을 고르기 전에는 [설정 적용]이 막힌다."""
     main = _read("main.js")
     start = main.index('window.addEventListener("oma:set-provider-mode"')
     handler = main[start:main.index("\n});", start)]
-    first = handler[handler.index('if (mode === "api" && !llm.apiModelId())'):]
-    first = first[:first.index("return;")]
-    assert "applyConfig()" not in first and "window.confirm(" not in first, "첫 전환은 저장·확인 없이"
-    assert 'llm.setProviderMode("api")' in first and 'showTab("llm")' in first and "llm.showApiSetupNote(true)" in first
-    assert "if (mode === savedMode) { llm.setProviderMode(mode); dirty.recheck(); return; }" in handler
-    assert handler.index("if (mode === savedMode)") < handler.index('if (mode === "api" && !llm.apiModelId())')
+    assert "confirmDialog(" not in handler and "applyConfig(" not in handler and "async" not in handler, "고르기는 저장·창 없이"
+    order = ["if (applying) return;", 'failedTabs.has("llm")', "if (mode === llm.providerMode()) return;", "llm.setProviderMode(mode);",
+             'llm.showApiSetupNote(mode === "api" && mode !== savedMode && !llm.apiModelId());', "dirty.recheck();"]
+    assert [handler.index(x) for x in order] == sorted(handler.index(x) for x in order)
     api = _read("tabs/llm/api_view.js")
     assert 'id="api-setup-note" hidden' in api and "export function modelId()" in api
     llm = _read("tabs/llm.js")
@@ -1300,12 +1299,11 @@ def test_number_fields_explain_on_change_and_block_apply():
     main = _read("main.js")
     click = main[main.index('getElementById("apply-btn").addEventListener'):]
     click = click[:click.index("});")]
-    assert click.index("blockedByInvalidFields()") < click.index("await confirmDialog(restartDialog())"), "막힐 저장을 두고 재시작을 묻지 않는다"
+    # 막힐 저장을 두고 묻지 않는다 — 처리 방식 창·재시작 창 모두 칸 검사 뒤(처리 방식 전환도 [설정 적용]이 저장한다 — 계획 7)
+    assert click.index("blockedByInvalidFields()") < click.index("await confirmDialog(modeDialog(mode))") \
+        < click.index("await confirmDialog(restartDialog())"), "막힐 저장을 두고 묻지 않는다"
     block = _fn_body(main, "function blockedByInvalidFields(")
     assert "mod.validateConfig" in block and "liveTabs()" in block and ".reveal()" in block
-    mode = main[main.index('window.addEventListener("oma:set-provider-mode"'):]
-    mode = mode[:mode.index("\n});")]
-    assert mode.index("blockedByInvalidFields()") < mode.index("await applyConfig()"), "모드 전환 저장도 같은 검사"
 
 
 def test_getting_started_card_and_start_check():
@@ -1860,10 +1858,11 @@ def test_w3_apply_button_tells_a_restart_from_an_immediate_apply():
     main = _read("main.js")
     for needle in ("panel_only_keys", "dirty.changedKeys()", "dirty.onKeysChange(updateApplyButton)",
                    't("변경 있음 (재시작 없음)")', "defer_restart=1", "result.restart_deferred", '"/api/server/restart"',
-                   't("설정 저장됨 — 재시작 없이 반영됐습니다")'):
+                   't("설정을 저장했습니다 — 재시작 없이 반영됐습니다")'):
         assert needle in main, f"main.js: {needle} 누락"
     likely = _fn_body(main, "function restartLikely(")
-    assert "panelOnlyKeys.has(" in likely and "!keys.length" in likely, "바뀐 키가 없으면(서버가 예전처럼 재시작) 재시작으로 본다"
+    # 바뀐 것이 없으면 [설정 적용]을 누를 수 없다(스펙 2026-10-13 control-panel-ui §5-2 — 계획 7) — 예전의 "바뀐 키가 없으면 재시작" 갈래는 없다
+    assert "return dirty.changedKeys().some((k) => !panelOnlyKeys.has(k));" in likely and "!keys.length" not in likely
     click = main[main.index('getElementById("apply-btn").addEventListener'):]
     click = click[:click.index("});")]
     assert "const restart = restartLikely();" in click
@@ -1871,7 +1870,7 @@ def test_w3_apply_button_tells_a_restart_from_an_immediate_apply():
     assert "askBeforeRestart: running && !restart" in click
     apply = _fn_body(main, "async function applyConfig(")
     assert apply.index("result.restarted") < apply.index("result.restart_deferred") < apply.index("result.restart_required === false")
-    assert "다음 서버 시작 시 반영" in apply, "꺼진 서버에 재시작 키를 저장한 경우의 안내는 그대로"
+    assert "다음에 서버를 켤 때 반영" in apply, "꺼진 서버에 재시작 키를 저장한 경우의 안내는 그대로"
     assert apply.index("dirty.rebase()") < apply.index("await offerRestart()"), "저장이 끝난 뒤에 재시작을 묻는다"
     offer = _fn_body(main, "async function offerRestart(")
     assert offer.index("await confirmDialog(offerRestartDialog())") < offer.index('"/api/server/restart"')
@@ -2974,15 +2973,15 @@ def test_home_db_card_notice_click_and_restart_wording():
     assert "disabled =" not in hint and 'setAttribute("disabled"' not in hint, "disabled는 글을 흐리게 한다 — aria-disabled만"
     css = _read_css("style.css")
     assert ".result-notice .notice-text.linked:hover" in css and ".result-notice .notice-text:not(.linked)" in css
-    assert 't("설정 저장됨 — 홈에서 [다시 시작]을 누르면 반영됩니다")' in _read("main.js")
+    assert 't("설정을 저장했습니다 — 홈에서 [다시 시작]을 누르면 반영됩니다")' in _read("main.js")
     assert 't("홈에서 [다시 시작]을 누르면 대화에 반영됩니다")' in _read("tabs/character/profiles.js")
     for rel in ("main.js", "tabs/character/profiles.js"):
         assert "[재시작]하면" not in _read(rel), f"{rel}: 홈 버튼 이름은 이제 [다시 시작]"
     # 기본 보기 사이드바 알림은 "메인 서버"(→ 서버)·"재시작"(→ 다시 시작)을 쓰지 않는다(용어 사전 — 확인창 문구는 창 단계에서 고친다)
     main, profiles = _read("main.js"), _read("tabs/character/profiles.js")
     assert 'report(t("서버를 다시 시작합니다"), "log-success")' in main and 'tail = t("서버를 다시 시작합니다")' in profiles
-    for text in ("설정 저장됨 — 서버를 다시 시작합니다 (API 모드는 모델 로딩이 없어 빠릅니다)", "설정 저장됨 — 서버를 다시 시작합니다",
-                 "설정 저장됨 — 서버를 다시 시작해야 반영되는 변경이 있습니다"):
+    for text in ("설정을 저장했습니다 — 서버를 다시 시작합니다(외부 서비스로 대화하면 몇 초면 끝납니다)", "설정을 저장했습니다 — 서버를 다시 시작합니다",
+                 "설정을 저장했습니다 — 서버를 다시 시작해야 반영되는 변경이 있습니다"):
         assert f't("{text}")' in main, f"main.js: {text}"
     for src in (main, profiles):
         for old in ('t("메인 서버를 재시작합니다")', 't("설정 저장됨 — 메인 서버'):
@@ -5168,12 +5167,14 @@ def test_main_and_home_confirms_are_panel_dialogs():
     assert 'cancel: t("나중에 하기")' in _fn_body(main, "function offerRestartDialog(")
     assert "focusCancel: true" in _fn_body(main, "function offerRestartDialog("), "저장이 끝나서 뜨는 창 — 첫 포커스는 [나중에 하기]"
     mode = _fn_body(main, "function modeDialog(")
-    for needle in ('t("대화를 외부 서비스에서 처리할까요?")', 't("대화를 이 컴퓨터에서 처리할까요?")', 't("외부 서비스로 바꾸기")',
-                   't("이 컴퓨터로 바꾸기")', "dirty.isDirty() && t(", "running ? t(", 't("\'어디서 대화를 처리할까요?\' 카드에서 언제든 다시 바꿀 수 있습니다.")',
+    # 처리 방식은 [설정 적용]이 저장한다(계획 7) — 창은 바뀌는 결과·다시 시작 여부를 말하고 버튼은 [설정 적용]의 일(저장·저장하고 다시 시작)
+    for needle in ('t("대화를 외부 서비스에서 처리하도록 저장할까요?")', 't("대화를 이 컴퓨터에서 처리하도록 저장할까요?")',
+                   'confirm: running ? t("저장하고 다시 시작") : t("저장")', "running ? t(",
+                   't("\'어디서 대화를 처리할까요?\' 카드에서 언제든 다시 바꿀 수 있습니다.")',
                    'running ? t("저장하면 서버를 다시 시작합니다.") : t("다음에 서버를 켤 때부터 적용됩니다."),',
                    "running && restartCostText(mode),"):
         assert needle in mode, f"modeDialog: {needle} 누락"
-    assert "danger" not in mode
+    assert "danger" not in mode and "dirty.isDirty()" not in mode and "외부 서비스로 바꾸기" not in mode
     assert "진행 중인 대화·음성이 끊깁니다" not in mode, "끊기는 것·걸리는 시간은 공용 restart_cost.js 줄 하나로(다시 시작을 묻는 창 모두 같은 말)"
     # 페이지를 새로 읽는 창은 사라지는 것을 정직하게 — 적용하지 않은 설정 변경과 저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)
     for fn in ("revertDialog", "languageDialog"):
@@ -5204,22 +5205,19 @@ def test_main_and_home_recheck_after_the_dialog():
     시작은 다시 시작 중·저장 중, 저장 뒤 다시 시작은 이미 다시 시작 중이거나 서버가 꺼졌으면 보내지 않고 알림 한 줄, 홈 [시작]은 그사이
     켜졌으면 다시 켜지 않는다. [변경 취소]·언어·종료는 다시 볼 것이 없는 까닭을 적는다."""
     main = _read("main.js")
-    sw = main[main.index('window.addEventListener("oma:set-provider-mode"'):]
-    sw = sw[:sw.index("\n});")]
-    order = ["const wasRunning = running;", "await confirmDialog(modeDialog(mode))",
-             'if (applying || overall === "restarting" || running !== wasRunning) {', "llm.setProviderMode(mode);\n  if (blockedByInvalidFields())"]
-    assert [sw.index(x) for x in order] == sorted(sw.index(x) for x in order)
-    # 그만둔 까닭과 다시 누를 버튼 — 버튼은 대화 모델 탭 맨 위 카드의 이름 그대로(바꾸려던 쪽)
-    assert ('report(mode === "api" ? t("묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — [외부 서비스 (API)]를 한 번 더 눌러 주세요")\n'
-            '      : t("묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — [이 컴퓨터 (그래픽카드)]를 한 번 더 눌러 주세요"), "log-warning");') in sw
+    click = main[main.index('getElementById("apply-btn").addEventListener'):]
+    click = click[:click.index("\n});")]
+    # 처리 방식이 바뀐 [설정 적용](계획 7) — 창이 말한 '다시 시작하는지'가 그대로인지(서버가 켜지거나 꺼졌으면 저장하지 않는다)·다시 시작 중·저장 중
+    order = ["if (mode !== savedMode) {", "const wasRunning = running;", "await confirmDialog(modeDialog(mode))",
+             'if (applying || overall === "restarting" || running !== wasRunning) {',
+             'report(t("묻는 사이 서버 상태가 바뀌어 저장하지 않았습니다 — [설정 적용]을 다시 누르세요"), "log-warning");',
+             "} else if (running && restart) {", "await confirmDialog(restartDialog())", 'if (applying || overall === "restarting") {',
+             "applying = true;"]
+    assert [click.index(x) for x in order] == sorted(click.index(x) for x in order)
+    # 처리 방식 카드의 버튼 이름(첫 전환 안내 카드가 [이 컴퓨터 (그래픽카드)]로 그만두는 길을 말한다)
     pm = _read("tabs/llm/provider_mode.js")
     assert '<button id="llm-mode-local" class="active">${t("이 컴퓨터 (그래픽카드)")}</button>' in pm
     assert '<button id="llm-mode-api">${t("외부 서비스 (API)")}</button>' in pm
-    click = main[main.index('getElementById("apply-btn").addEventListener'):]
-    click = click[:click.index("\n});")]
-    order = ["if (running && restart) {", "await confirmDialog(restartDialog())", 'if (applying || overall === "restarting") {',
-             "applying = true;"]
-    assert [click.index(x) for x in order] == sorted(click.index(x) for x in order)
     offer = _fn_body(main, "async function offerRestart(")
     order = ["restartSeen = false;", "await confirmDialog(offerRestartDialog())", 'if (overall === "restarting" || !running || restartSeen) {',
              '"/api/server/restart"']
@@ -5321,7 +5319,7 @@ def test_chat_model_tab_dialogs_and_merged_model_delete_confirm():
     presets = pm[pm.index('<span id="llm-vram-presets" hidden>'):pm.index("</span>", pm.index('<span id="llm-vram-presets" hidden>'))]
     assert '<button id="llm-low-vram"' in presets and '<button id="llm-vram-restore"' in presets, "[저사양]·[원래대로]는 한 묶음(함께 숨고 함께 보인다)"
     assert "llm-vram-restore\").hidden" not in pm and "llm-low-vram\").hidden" not in pm
-    assert 'if (revert) revert.hidden = !isDirty || disabled;' in _read("main.js"), "[변경 취소]는 적용하지 않은 변경이 있을 때만 보인다"
+    assert 'if (revert) revert.hidden = !isDirty || busy;' in _read("main.js"), "[변경 취소]는 적용하지 않은 변경이 있을 때만 보인다(저장·다시 시작하는 동안은 숨는다)"
     api = _read("tabs/llm/api_view.js")
     assert 'import { confirmDialog } from "../../dialog.js";' in api and "window.confirm(" not in api
     key = _fn_body(api, "function deleteKeyDialog(")
@@ -6027,3 +6025,49 @@ def test_api_key_is_saved_by_apply_settings():
                  "API 키가 거부됐습니다 — 대화 모델 탭에서 키를 다시 넣고 [설정 적용]을 누르세요",
                  "서비스 주소가 비어 있습니다 — 대화 모델 탭에서 주소를 넣고 [설정 적용]을 누르세요"):
         assert f't("{line}")' in sc, line
+
+
+def test_apply_button_is_unavailable_while_nothing_changed_and_keeps_focus():
+    """계획 7 Task 3 — 스펙 2026-10-13 control-panel-ui §5-2: 바뀐 것이 없으면 [설정 적용]을 누를 수 없다(서버만 다시 시작하려면 홈의 [다시 시작] —
+    풍선이 그 길을 말한다). 누를 수 없는 동안(바뀐 것 없음 — 막힘, 저장·다시 시작하는 동안 — 바쁨)은 disabled가 아니라 aria-disabled(공용
+    busy.js setBlocked·setBusy)라 방금 누른 키보드 사용자의 포커스가 버튼에 남는다(예전에는 저장하는 동안 disabled가 되어 body로 떨어졌다).
+    그동안의 누름은 처리기가 맨 먼저 무시한다."""
+    main = _read("main.js")
+    assert 'import { setBlocked, setBusy } from "./busy.js";' in main
+    upd = _fn_body(main, "function updateApplyButton(")
+    assert "btn.disabled" not in upd and ".disabled = " not in upd, "disabled는 누른 버튼의 포커스를 body로 떨어뜨린다"
+    assert 'const busy = applying || overall === "restarting";' in upd
+    assert upd.index("setBusy(btn, busy);") < upd.index("setBlocked(btn, !busy && !isDirty);"), "바쁨 먼저 — 바쁜 동안 막힘을 풀어도 aria-disabled가 남는다"
+    assert 't("바뀐 설정이 없습니다 — 서버만 다시 시작하려면 홈에서 [다시 시작]을 누르세요")' in upd
+    assert 'btn.removeAttribute("title");' in upd and 'btn.classList.toggle("dirty", isDirty && !busy);' in upd
+    assert "if (revert) revert.hidden = !isDirty || busy;" in upd
+    click = main[main.index('getElementById("apply-btn").addEventListener'):]
+    click = click[:click.index("\n});")]
+    assert click.index('if (applying || overall === "restarting" || !dirty.isDirty()) return;') < click.index("blockedByInvalidFields()")
+    assert "main.js([설정 적용]" in _read("busy.js"), "busy.js 머리의 부르는 곳"
+
+
+def test_provider_mode_is_saved_by_apply_after_a_dialog():
+    """계획 7 Task 3 — 스펙 2026-10-13 control-panel-ui §5-2: 처리 방식(로컬/외부 서비스)은 고르기만 하고 [설정 적용]이 저장한다 — 그때 바뀌는
+    결과(대화가 그 서비스로 나감·요금·리얼톡 요금, 이 컴퓨터면 대화가 밖으로 나가지 않음)와 다시 시작 여부를 창으로 알린다(modeDialog — 버튼은
+    저장·저장하고 다시 시작). 외부 서비스인데 모델을 고르지 않았으면 창을 띄우기 전에 막고 [연결 확인](받은 목록이 있으면 모델 칸)으로 옮긴다.
+    결과 줄은 합니다체("설정을 저장했습니다 — …")이고 'API 모드'·'모델 로딩' 같은 말을 쓰지 않는다."""
+    main = _read("main.js")
+    mode = _fn_body(main, "function modeDialog(")
+    for needle in ('t("OpenAI·Anthropic·Google 같은 서비스를 빌려 대화 모델 탭에서 고른 {0} 모델로 대화합니다 — 대화 내용이 그 서비스로 나가고, 쓴 만큼 요금이 나갑니다.", llm.apiModelId())',
+                   't("대화 모델 탭에서 고른 대화 모델로 이 컴퓨터에서 대화합니다 — 대화 내용은 밖으로 나가지 않습니다(웹 검색을 켜 두면 검색어만 나갑니다).")',
+                   "toApi && t(\"목소리·감정 분석·음성 인식은 계속 이 컴퓨터에서 처리합니다.\")",
+                   't("저장하면 서버를 다시 시작합니다.")', "running && restartCostText(mode),", 't("다음에 서버를 켤 때부터 적용됩니다.")'):
+        assert needle in mode, f"modeDialog: {needle} 누락"
+    llm = _read("tabs/llm.js")
+    check = _fn_body(llm, "export function validateConfig(")
+    assert check.index('if (providerMode() === "api" && !apiView.modelId()) {') < check.index("for (const f of sentFields())")
+    assert 't("[연결 확인]을 누른 뒤 외부 서비스의 모델을 고르세요")' in check and "reveal: apiView.revealModelPick" in check
+    reveal = _fn_body(_read("tabs/llm/api_view.js"), "export function revealModelPick(")
+    assert 'document.getElementById(modelList.length ? "api-model-pick" : "api-test")' in reveal and "target.focus();" in reveal
+    apply = _fn_body(main, "async function applyConfig(")
+    texts = [s for s in _t_literals(apply) if s.startswith("설정")]
+    assert texts and all(s.startswith(("설정을 저장했습니다 — ", "설정을 저장하지 못했습니다")) for s in texts), texts
+    assert not [s for s in _t_literals(main) if "API 모드" in s or "로딩" in s or s.startswith("설정 저장됨")]
+    pm = _read("tabs/llm/provider_mode.js")
+    assert "동작은 그대로다" not in pm and "저장은\n// [설정 적용]이 한다" in pm

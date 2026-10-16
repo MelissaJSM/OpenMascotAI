@@ -577,6 +577,15 @@ export function modelId() {
   return el ? el.value.trim() : "";
 }
 
+/** 외부 서비스의 모델을 고르지 않아 [설정 적용]이 막혔을 때(llm.js validateConfig) — 받은 목록이 있으면 모델 고르기 칸, 없으면 [연결 확인]을
+ *  화면 가운데로 굴려 포커스를 준다(그 막힘의 다음 할 일). */
+export function revealModelPick() {
+  const target = document.getElementById(modelList.length ? "api-model-pick" : "api-test");
+  if (!target) return;
+  target.scrollIntoView({ block: "center" });
+  target.focus();
+}
+
 /** 첫 API 전환 안내 카드(#api-setup-note)를 보이거나 숨긴다 — main.js(첫 전환)·llm.js(로컬로 돌아감·저장 성공)가 부른다. */
 export function showSetupNote(show) {
   const el = document.getElementById("api-setup-note");

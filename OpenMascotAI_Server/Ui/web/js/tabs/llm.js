@@ -22,8 +22,9 @@
 //     API 화면(#llm-api-view, llm/api_view.js)이 둘 다 DOM에 있고 하나만 보인다. 모드 값은 숨은
 //     #llm-provider-mode에 있으며 collectConfig는 양쪽 키를 항상 낸다(샘플링 4종만 보이는 화면 값).
 //     화면 전환(setProviderMode)은 맨 위 '어디서 대화를 처리할까요?' 카드(llm/provider_mode.js — 2단계에서 모니터링에서 옮김)의
-//     전환 요청(main.js)·설정 로드가 부르고, 저장은 main.js의 적용 흐름. 그 카드에 저사양·원래대로 묶음도 있다(폼이 API일 때).
-//     모델 ID가 빈 첫 API 전환은 main.js가 저장하지 않고 화면만 바꾼 뒤 안내 카드를 켠다(apiModelId·showApiSetupNote, 보고서 U6).
+//     고르기(main.js — 폼만 바꾼다)·설정 로드가 부르고, 저장은 [설정 적용](바뀌었으면 그 결과를 묻는 창 — 스펙 2026-10-13 control-panel-ui
+//     §5-2). 그 카드에 저사양·원래대로 묶음도 있다(폼이 API일 때). 모델 없이 외부 서비스를 고르면 main.js가 안내 카드를 켜고
+//     (apiModelId·showApiSetupNote, 보고서 U6), 모델을 고르기 전에는 [설정 적용]을 막는다(validateConfig — 서버도 거부한다).
 //   · 예상 VRAM(스펙 2026-09-10 4차 §3-4) — 기본 화면 '대화 모델' 카드에 쉬운 말 묶음(llm/estimate.js — "예상 N / M GB — 여유 있음"·
 //     부품별 쉬운 이름·"대략적인 값", 스펙 2026-10-13 control-panel-ui §4-1), 고급 '그래픽카드 세부' 카드 슬롯마다 카드별 줄(llm/gpu.js).
 //     main.js가 setConfigCollector(collectAll)로 주입한 전체 폼 수집 함수로 POST /api/llm/vram-estimate를
@@ -326,10 +327,15 @@ function renderJarvisHint() {
     : "";
 }
 
-/** 모듈 계약(main.js) — 적용을 막을 숫자 칸 문제 [{message, reveal}]. 바꾼 값이 숫자가 아니거나 범위 밖이면 문제다.
- * 저장돼 있던 값을 그대로 둔 칸은 막지 않는다(사유 줄의 경고만, 서버도 경고만 남긴다). 순수 읽기 + 사유 줄 갱신. */
+/** 모듈 계약(main.js) — 적용을 막을 문제 [{message, reveal}]. 외부 서비스인데 모델을 고르지 않았으면 문제다(서버도 거부한다 — 창을 띄우기
+ * 전에 막는다, 스펙 2026-10-13 control-panel-ui §5-2). 숫자 칸은 바꾼 값이 숫자가 아니거나 범위 밖이면 문제다. 저장돼 있던 값을 그대로 둔
+ * 칸은 막지 않는다(사유 줄의 경고만, 서버도 경고만 남긴다). 순수 읽기 + 사유 줄 갱신. */
 export function validateConfig() {
   const problems = [];
+  if (providerMode() === "api" && !apiView.modelId()) {
+    problems.push({ message: t("[연결 확인]을 누른 뒤 외부 서비스의 모델을 고르세요"),
+                    reveal: apiView.revealModelPick });
+  }
   for (const f of sentFields()) {
     const input = document.getElementById(f.el);
     if (!input) continue;

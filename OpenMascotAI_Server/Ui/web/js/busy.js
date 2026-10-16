@@ -6,7 +6,8 @@
 // 않음 — 공통 버튼 규칙이 .is-busy를 빼고 반응한다, 포커스 테두리는 그대로). 바쁜 동안의 누름(Enter·Space 포함)은 부르는 쪽이 무시한다
 // (isBusy 또는 자기 상태). .is-busy만 본다 — 알림의 글자 버튼(notice.js)은 aria-disabled를 다른 뜻(누를 곳이 아님)으로 쓰고 이 도우미를
 // 쓰지 않는다. 진짜 disabled(이 OS에서 못 받는 항목 등)는 건드리지 않는다.
-// 부르는 곳: tabs/ttsfilter/preview.js([미리 듣기]), tabs/asr.js([정확한 모델 받기]), tabs/llm/api_view.js([연결 확인]·API 키 [삭제]),
+// 부르는 곳: main.js([설정 적용] — 저장·다시 시작하는 동안 바쁨, 바뀐 것이 없으면 아래 setBlocked — 계획 7),
+// tabs/ttsfilter/preview.js([미리 듣기]), tabs/asr.js([정확한 모델 받기]), tabs/llm/api_view.js([연결 확인]·API 키 [삭제]),
 // tabs/llm/model_select.js([합친 모델 만들기]·[합친 모델 삭제]·[모델 폴더 열기] — 6단계 Task 3·4 검토),
 // tabs/library.js(다운로드 줄 [받기]·[취소]·[전부 받기]), tabs/devices/remote.js(넣을 주소 [복사]·접속 코드 [만들기]·[끄기]·[복사]).
 // 탭별 기본 화면 5c부터 tabs/character.js([컨셉 만들기]·[서버 잠시 멈추기])·tabs/character/profiles.js(누른 [프로필로 저장]·[불러오기]·
@@ -15,7 +16,7 @@
 // 6단계 마무리부터 tabs/monitoring/diag_bundle.js([진단 묶음 저장] — 미리보기를 받는 동안, 미리보기 창의 [저장] — zip을 받는 동안)도.
 // 지금은 누를 수 없는 버튼(setBlocked·isBlocked — 탭별 기본 화면 5d): 일하는 중이 아니라 조건이 맞지 않는 것(서버가 켜져 있을 때의 데이터 탭
 // [백업에서 되돌리기])도 같은 aria-disabled에 .is-blocked(흐리게·'안 됨' 커서)를 단다 — 포커스가 남고, 까닭은 부르는 쪽이 보이는 글로 두고
-// aria-describedby로 잇는다. 부르는 곳: tabs/sql.js.
+// aria-describedby로 잇는다(까닭이 풍선뿐이면 풍선 — [설정 적용]). 부르는 곳: tabs/sql.js, main.js([설정 적용] — 바뀐 것이 없을 때).
 // 아무것도 import하지 않는다.
 // EN: Shared busy-button helper — marks a button busy with aria-disabled="true" plus the .is-busy class (dimmed, progress cursor,
 //     no hover/press feedback, focus ring kept) instead of `disabled`, so keyboard focus stays on the button just pressed. Callers

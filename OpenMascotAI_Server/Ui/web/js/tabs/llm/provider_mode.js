@@ -2,17 +2,17 @@
 // Ui/web/js/tabs/llm/provider_mode.js
 // 대화 모델 탭 맨 위 '어디서 대화를 처리할까요?' 카드(스펙 2026-10-13 control-panel-ui §2·§4-1) — 모니터링 상태 카드에서 옮겨 온
 // [이 컴퓨터 (그래픽카드)]/[외부 서비스 (API)] 토글과 한 줄 설명(대화가 밖으로 나가는지·요금), 저사양·원래대로 묶음(폼 모드가 외부
-// 서비스일 때만 보인다, 스펙 4차 §2·§2-4). 동작은 그대로다(고르기만 하고 [설정 적용]으로 저장하는 방식으로 바꾸는 것은 같은 스펙
-// §5-2 — 저장 방식 단계).
-//   · 두 버튼은 window 이벤트 oma:set-provider-mode를 쏜다 — 확인창·화면 전환·저장·재시작은 main.js가 맡는다.
+// 서비스일 때만 보인다, 스펙 4차 §2·§2-4). 고르기만 하면 폼(대화 모델 탭 화면)만 바뀌고(미적용 표시 — 버튼의 "(미적용)"·탭 점), 저장은
+// [설정 적용]이 한다 — 그때 바뀌는 결과(대화가 밖으로 나가는지·요금·다시 시작)를 창으로 알린다(main.js modeDialog, 같은 스펙 §5-2).
+//   · 두 버튼은 window 이벤트 oma:set-provider-mode를 쏜다 — 화면 전환은 main.js가(llm.setProviderMode), 저장·창은 [설정 적용]이 맡는다.
 //   · 강조 = 폼 모드(llm.js setProviderMode가 쏘는 oma:provider-mode-view), 저장 모드(ws "status".provider_mode)와 다르면 "(미적용)".
 //   · 저사양·원래대로는 세 탭 폼만 바꾼다(oma:apply-low-vram-preset·oma:apply-vram-restore — ttsfilter.js·asr.js·llm.js가 받는다). 바꾸기 전에
 //     패널 안 창(dialog.js)으로 무엇이 바뀌는지·되돌리는 길을 묻는다(창 글은 lowVramDialog·restoreDialog).
 //     저사양이 바꾼 항목의 직전 값은 브라우저(localStorage oma.lowVramPrev, 막히면 세션 메모리)에 기억했다가 원래대로가 되돌린다.
 // 부르는 곳: tabs/llm.js(cardHtml을 탭 맨 위에 넣고 init(state)을 부른다 — applyConfig보다 먼저라 첫 폼 모드 알림을 받는다).
 // EN: Top card of the chat-model tab — the this-computer / external-service switch with a one-line explanation (dispatches
-//     oma:set-provider-mode for main.js) and the low-VRAM /
-//     restore presets, moved from the monitoring status card without behaviour changes.
+//     oma:set-provider-mode for main.js; picking only changes the form, Apply saves it after a dialog about what changes) and the
+//     low-VRAM / restore presets.
 // ──────────────────────────────────────────────────────────────────────────────
 import { on } from "../../ws.js";
 import { confirmDialog } from "../../dialog.js";
@@ -101,10 +101,9 @@ export function cardHtml() {
 
 /** 버튼·저사양/원래대로·폼 모드 알림·ws status를 배선하고 첫 화면을 그린다. llm.js init이 탭을 그린 직후 부른다(state = /api/state). */
 export function init(state) {
-  // 로컬/API 토글 — 탭끼리는 import하지 않으므로 window 이벤트로 main.js에 넘긴다(확인창·저장·재시작은 그쪽).
+  // 로컬/API 토글 — 탭끼리는 import하지 않으므로 window 이벤트로 main.js에 넘긴다(화면 전환은 그쪽, 저장과 그 창은 [설정 적용] — 스펙 §5-2).
   // 강조는 폼 모드를 따른다(llm.js가 oma:provider-mode-view로 알린다) — 여기서 직접 바꾸지 않는다.
-  // 여기서 "이미 그 모드"를 걸러내지 않는다 — 저장 모드와 탭 화면이 어긋난 상태(모델 ID 없이 처음 API로 바꿔
-  // 화면만 API인 동안 등, 보고서 U6)에서 저장 모드 버튼을 눌러 화면만 되돌리는 경로가 필요하다. 판정은 main.js가 한다.
+  // 여기서 "이미 그 모드"를 걸러내지 않는다 — 판정은 main.js가 한다(폼이 이미 그 모드면 할 일이 없고, 저장된 모드로 되돌리면 미적용 표시가 꺼진다).
   for (const mode of ["local", "api"]) {
     document.getElementById(`llm-mode-${mode}`).addEventListener("click", () => {
       window.dispatchEvent(new CustomEvent("oma:set-provider-mode", { detail: { mode } }));

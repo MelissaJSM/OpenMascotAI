@@ -916,11 +916,6 @@
       "ctx": ""
     },
     {
-      "ko": "[설정 적용]을 누르지 않은 다른 설정 변경도 함께 저장됩니다.",
-      "en": "Other settings changes not yet applied with [Apply settings] are saved too.",
-      "ctx": ""
-    },
-    {
       "ko": "[설정 적용]을 누르지 않은 설정 변경을 모두 버리고 마지막으로 저장된 설정을 다시 불러옵니다.",
       "en": "All settings changes not applied with [Apply settings] are discarded and the last saved settings are loaded again.",
       "ctx": ""
@@ -948,6 +943,11 @@
     {
       "ko": "[연결 확인]을 누르면 고를 수 있습니다",
       "en": "Press [Check connection] to choose",
+      "ctx": ""
+    },
+    {
+      "ko": "[연결 확인]을 누른 뒤 외부 서비스의 모델을 고르세요",
+      "en": "Click [Check connection], then choose the external service model",
       "ctx": ""
     },
     {
@@ -2761,6 +2761,11 @@
       "ctx": ""
     },
     {
+      "ko": "대화 모델 탭에서 고른 대화 모델로 이 컴퓨터에서 대화합니다 — 대화 내용은 밖으로 나가지 않습니다(웹 검색을 켜 두면 검색어만 나갑니다).",
+      "en": "Chats run on this computer with the chat model chosen on the Chat model tab - your chats stay on it (only web search words go out while web search is on).",
+      "ctx": ""
+    },
+    {
       "ko": "대화 모델 탭에서 대화 모델과 캐릭터 말투(LoRA)를 다시 고르고 [설정 적용]을 누른 뒤 서버를 다시 켜세요. 같은 모델이면 '자세히'에서 빠진 파일을 확인하세요",
       "en": "Choose the chat model and character style (LoRA) again on the Chat model tab, click [Apply settings], then start the server again. If it's the same model, open Details to see which file is missing",
       "ctx": ""
@@ -3006,13 +3011,13 @@
       "ctx": ""
     },
     {
-      "ko": "대화를 외부 서비스에서 처리할까요?",
-      "en": "Process conversations on an external service?",
+      "ko": "대화를 외부 서비스에서 처리하도록 저장할까요?",
+      "en": "Save and process conversations on an external service?",
       "ctx": ""
     },
     {
-      "ko": "대화를 이 컴퓨터에서 처리할까요?",
-      "en": "Process conversations on this computer?",
+      "ko": "대화를 이 컴퓨터에서 처리하도록 저장할까요?",
+      "en": "Save and process conversations on this computer?",
       "ctx": ""
     },
     {
@@ -3661,13 +3666,8 @@
       "ctx": ""
     },
     {
-      "ko": "묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — [외부 서비스 (API)]를 한 번 더 눌러 주세요",
-      "en": "The server state changed while the question was open, so nothing was switched - click [External service (API)] once more",
-      "ctx": ""
-    },
-    {
-      "ko": "묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — [이 컴퓨터 (그래픽카드)]를 한 번 더 눌러 주세요",
-      "en": "The server state changed while the question was open, so nothing was switched - click [This computer (graphics card)] once more",
+      "ko": "묻는 사이 서버 상태가 바뀌어 저장하지 않았습니다 — [설정 적용]을 다시 누르세요",
+      "en": "The server state changed while the question was open, so nothing was saved - click [Apply settings] again",
       "ctx": ""
     },
     {
@@ -3763,6 +3763,11 @@
     {
       "ko": "바꿀 내용이 없습니다",
       "en": "Nothing to change",
+      "ctx": ""
+    },
+    {
+      "ko": "바뀐 설정이 없습니다 — 서버만 다시 시작하려면 홈에서 [다시 시작]을 누르세요",
+      "en": "Nothing has changed - to restart just the server, click [Restart] on Home",
       "ctx": ""
     },
     {
@@ -4946,46 +4951,6 @@
       "ctx": ""
     },
     {
-      "ko": "설정 경고: {0}",
-      "en": "Settings warning: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "설정 저장 실패: {0}",
-      "en": "Couldn't save settings: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "설정 저장됨 — 다음 서버 시작 시 반영됩니다",
-      "en": "Settings saved - they take effect the next time the server starts",
-      "ctx": ""
-    },
-    {
-      "ko": "설정 저장됨 — 서버를 다시 시작합니다",
-      "en": "Settings saved - restarting the server",
-      "ctx": ""
-    },
-    {
-      "ko": "설정 저장됨 — 서버를 다시 시작합니다 (API 모드는 모델 로딩이 없어 빠릅니다)",
-      "en": "Settings saved - restarting the server (quick in API mode, no model loading)",
-      "ctx": ""
-    },
-    {
-      "ko": "설정 저장됨 — 서버를 다시 시작해야 반영되는 변경이 있습니다",
-      "en": "Settings saved - some changes take effect only after the server restarts",
-      "ctx": ""
-    },
-    {
-      "ko": "설정 저장됨 — 재시작 없이 반영됐습니다",
-      "en": "Settings saved - applied without a restart",
-      "ctx": ""
-    },
-    {
-      "ko": "설정 저장됨 — 홈에서 [다시 시작]을 누르면 반영됩니다",
-      "en": "Settings saved - click [Restart] on Home to apply them",
-      "ctx": ""
-    },
-    {
       "ko": "설정 적용",
       "en": "Apply settings",
       "ctx": ""
@@ -5013,6 +4978,41 @@
     {
       "ko": "설정을 저장하고 서버를 다시 시작할까요?",
       "en": "Save the settings and restart the server?",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 저장하지 못했습니다: {0}",
+      "en": "Couldn't save the settings: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 저장했습니다 — 다음에 서버를 켤 때 반영됩니다",
+      "en": "Settings saved - they take effect the next time the server starts",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 저장했습니다 — 서버를 다시 시작합니다",
+      "en": "Settings saved - restarting the server",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 저장했습니다 — 서버를 다시 시작합니다(외부 서비스로 대화하면 몇 초면 끝납니다)",
+      "en": "Settings saved - restarting the server (only a few seconds when chats run on an external service)",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 저장했습니다 — 서버를 다시 시작해야 반영되는 변경이 있습니다",
+      "en": "Settings saved - some changes take effect only after the server restarts",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 저장했습니다 — 재시작 없이 반영됐습니다",
+      "en": "Settings saved - applied without a restart",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 저장했습니다 — 홈에서 [다시 시작]을 누르면 반영됩니다",
+      "en": "Settings saved - click [Restart] on Home to apply them",
       "ctx": ""
     },
     {
@@ -5676,18 +5676,8 @@
       "ctx": ""
     },
     {
-      "ko": "외부 서비스로 바꾸기",
-      "en": "Switch to the external service",
-      "ctx": ""
-    },
-    {
       "ko": "외부 서비스로 바꾸는 중",
       "en": "Switching to an external service",
-      "ctx": ""
-    },
-    {
-      "ko": "외부 서비스로 바꾸는 중 — 서비스·API 키·모델을 고른 뒤 [설정 적용]을 누르세요",
-      "en": "Switching to an external service - choose a service, API key and model, then press [Apply settings]",
       "ctx": ""
     },
     {
@@ -5963,11 +5953,6 @@
     {
       "ko": "이 컴퓨터: 대화 내용은 밖으로 나가지 않습니다(웹 검색을 켜 두면 검색어만 나갑니다). 외부 서비스: 그래픽카드 메모리가 부족할 때 OpenAI·Anthropic·Google 같은 서비스를 빌려 씁니다(쓴 만큼 요금).",
       "en": "This computer: your chats stay on it (only web search words go out while web search is on). External service: when graphics memory is short, chats run on a service such as OpenAI, Anthropic or Google (you pay for what you use).",
-      "ctx": ""
-    },
-    {
-      "ko": "이 컴퓨터로 바꾸기",
-      "en": "Switch to this computer",
       "ctx": ""
     },
     {
@@ -6543,11 +6528,6 @@
     {
       "ko": "전부 받기",
       "en": "Download all",
-      "ctx": ""
-    },
-    {
-      "ko": "전에 저장한 대화 모델·그래픽카드·캐릭터 말투(LoRA) 설정으로 이 컴퓨터에서 대화합니다.",
-      "en": "Chats run on this computer with the chat model, graphics card and character style (LoRA) settings you saved before.",
       "ctx": ""
     },
     {
@@ -8313,6 +8293,11 @@
     {
       "ko": "확인 중…",
       "en": "Checking...",
+      "ctx": ""
+    },
+    {
+      "ko": "확인할 것: {0}",
+      "en": "Please check: {0}",
       "ctx": ""
     }
   ]

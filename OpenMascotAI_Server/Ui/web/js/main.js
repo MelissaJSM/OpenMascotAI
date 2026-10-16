@@ -1,8 +1,9 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/main.js
 // 관리 패널 웹 UI의 진입 모듈(index.html이 type="module"로 로드) — 탭 모듈 부팅, 사이드바 탭 전환,
-// 설정 적용 버튼(숫자 칸 검사 → PUT /api/config + 미적용 강조 + 다시 시작 확인 창), 미적용 탭 점·변경 취소, 로컬↔API 모드 전환 요청,
-// 언어 토글, '고급 설정 보기' 스위치 부팅(view.js), 프로그램 종료(확인 창), 부팅 실패 카드·관리 서버 연결 끊김 배너.
+// 설정 적용 버튼(바뀐 것이 없으면 누를 수 없다 → 칸 검사 → 처리 방식이 바뀌었으면 그 결과를 묻는 창·아니면 다시 시작 확인 창 → PUT /api/config
+// + 미적용 강조), 미적용 탭 점·변경 취소, 처리 방식 고르기(대화 모델 탭 맨 위 카드 — 폼만 바꾸고 저장은 [설정 적용], 스펙 2026-10-13
+// control-panel-ui §5-2), 언어 토글, '고급 설정 보기' 스위치 부팅(view.js), 프로그램 종료(확인 창), 부팅 실패 카드·관리 서버 연결 끊김 배너.
 // 확인 창은 모두 패널 안 창(dialog.js — 스펙 2026-10-13 control-panel-ui §5-1)이고 창 글은 …Dialog 함수가 만든다. 창은 페이지를 멈추지
 // 않으므로 답을 받은 뒤 그사이 바뀌었을 수 있는 것(저장 중·다시 시작 중·다시 시작이 지나갔는지·서버가 켜졌는지)을 다시 보고, 맞지 않으면
 // 알림 한 줄로 그만둔다. 저장이 끝나서 뜨는 다시 시작 창은 첫 포커스가 [나중에 하기]다(누르던 Enter가 읽기도 전에 다시 시작하지 않게).
@@ -14,9 +15,10 @@
 // (탭이 data-apply-keys로 표시)에는 '재시작 없음' 표시를 단다(공통 설계 2026-10-13 user-centered-ui §6-1 — 예전 이름 '바로 적용'은
 // [설정 적용] 없이 바로 저장되는 칸의 '바로 저장'과 헷갈렸다).
 // EN: Entry module of the web admin panel — boots every tab module (init/applyConfig), wires the
-//     sidebar tab switch, the Apply button (number-field check, then PUT /api/config with dirty highlight and
-//     restart confirm), per-tab dirty dots and "discard changes", the local↔API provider-mode request from the
-//     chat-model tab's top card, the language toggle, the "show advanced settings" switch (view.js), Exit (with a confirm when
+//     sidebar tab switch, the Apply button (unavailable while nothing changed; field checks, then a dialog about a provider-mode
+//     change or a restart, then PUT /api/config with dirty highlight), per-tab dirty dots and "discard changes", the provider-mode
+//     pick from the chat-model tab's top card (form only - Apply saves it), the language toggle, the "show advanced settings"
+//     switch (view.js), Exit (with a confirm when
 //     something would be lost), the boot-failure card and the connection-lost banner. Apply results and post-reload
 //     notices also go to the sidebar notice. Every confirm is the in-panel dialog (dialog.js); after an answer the handler
 //     re-checks what may have changed while the dialog was open and stops with a notice when it no longer applies.
@@ -26,6 +28,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "./api.js";
 import { connect, on } from "./ws.js";
+import { setBlocked, setBusy } from "./busy.js";
 import { confirmDialog } from "./dialog.js";
 import { restartCostText } from "./restart_cost.js";
 import * as dirty from "./dirty.js";
@@ -182,10 +185,10 @@ window.addEventListener("oma:go-tab", (e) => {
   d.handled = showTab(d.tab);
 });
 
-// ── 설정 적용 버튼 (스펙 2026-09-07 apply-dirty-indicator §3-2·§3-3) ──────────
-// 실행 중에도 탭·버튼을 잠그지 않는다. 대신 "폼 ≠ 마지막 저장"을 버튼 강조로 알리고,
-// 실행 중 적용(= 전 프로세스 재시작)은 확인창을 거친다. clean이어도 버튼은 눌린다 —
-// 판정에 구멍이 있어도 적용 자체가 막히면 안 된다.
+// ── 설정 적용 버튼 (스펙 2026-09-07 apply-dirty-indicator §3-2·§3-3, 2026-10-13 control-panel-ui §5-2) ──────────
+// 실행 중에도 탭·버튼을 잠그지 않는다. 대신 "폼 ≠ 마지막 저장"을 버튼 강조로 알리고, 실행 중 적용(= 전 프로세스 재시작)은 확인창을
+// 거친다. 바뀐 것이 없으면 [설정 적용]을 누를 수 없다(스펙 §5-2 — 예전에는 바뀐 것이 없어도 눌러 서버를 다시 시작했다). 서버만 다시
+// 시작하려면 홈의 [다시 시작].
 let running = false;        // WS status.running — 메인 프로세스 생존
 let overall = "stopped";    // WS status.overall
 let applying = false;       // PUT 진행 중
@@ -201,13 +204,13 @@ function formProviderMode() {
 }
 
 /**
- * 지금 [설정 적용]을 누르면 서버를 다시 시작해야 할 것 같은가(웹의 짐작, 보고서 F17) — 바뀐 키 중 관리 패널 전용이 아닌 것이
- * 있으면 참. 바뀐 키가 하나도 없어도 참이다(서버는 예전처럼 재시작한다). 최종 판정은 서버다(기동 시점 설정·표기 차이) —
- * 거짓으로 짐작하고 묻지 않은 저장은 서버가 restart_deferred로 되돌려 주고 그때 묻는다(applyConfig·offerRestart).
+ * 지금 [설정 적용]을 누르면 서버를 다시 시작해야 할 것 같은가(웹의 짐작, 보고서 F17) — 바뀐 키 중 관리 패널 전용(panel_only_keys — API 키
+ * 칸도 든다)이 아닌 것이 있으면 참. 바뀐 것이 없으면 [설정 적용]을 누를 수 없다(스펙 2026-10-13 control-panel-ui §5-2). 최종 판정은
+ * 서버다(기동 시점 설정·표기 차이) — 거짓으로 짐작하고 묻지 않은 저장은 서버가 restart_deferred로 되돌려 주고 그때 묻는다
+ * (applyConfig·offerRestart).
  */
 function restartLikely() {
-  const keys = dirty.isDirty() ? dirty.changedKeys() : [];
-  return !keys.length || keys.some((k) => !panelOnlyKeys.has(k));
+  return dirty.changedKeys().some((k) => !panelOnlyKeys.has(k));
 }
 
 /** [설정 적용]이 서버를 다시 시작하기 전의 창(보고서 F17 — 다시 시작이 필요해 보일 때만 미리 묻는다) — 끊기는 것·걸리는 시간은 지금 폼의
@@ -220,91 +223,66 @@ function restartDialog() {
   };
 }
 
-// 로컬↔API 전환 창(대화 모델 탭 맨 위 카드) — 무엇이 바뀌고 무엇이 그대로인지·요금·다시 시작 여부·되돌리는 곳을 한 번에.
-// API로 가는 창은 모델 ID가 이미 정해져 있을 때만 뜬다(비어 있으면 아래 첫 전환 경로가 대화 모델 탭으로 안내한다).
-/** mode("api" | "local")로 바꿀 때의 창 — 어디서 처리하는지(API면 쓸 모델·대화가 밖으로 나감·요금, 리얼톡 요금), 미적용 변경 동반 저장,
- *  다시 시작 여부(켜져 있으면 끊기는 것·걸리는 시간 — 다시 시작을 묻는 다른 창과 같은 공용 restart_cost.js 줄, 바꿀 처리 방식 기준), 되돌리는
- *  곳. 관찰 발화 상한(observe_speak_max_per_hour)은 웹에 없어 리얼톡이 켜졌는지 모른다 — API면 늘 넣는다(스펙 §7-1). */
+// 처리 방식이 바뀐 [설정 적용]의 창(대화 모델 탭 맨 위 카드 — 고르기만 하고 [설정 적용]으로 저장한다, 스펙 2026-10-13 control-panel-ui §5-2) —
+// 바뀌는 결과(어디서 처리하는지·대화가 밖으로 나가는지·요금), 다시 시작 여부, 되돌리는 곳을 한 번에. 외부 서비스로 가는 창은 모델이 정해져
+// 있을 때만 뜬다(비어 있으면 [설정 적용]이 그 전에 막는다 — llm.js validateConfig).
+/** mode("api" | "local")로 바꿔 저장할 때의 창 — 어디서 처리하는지(외부 서비스면 쓸 모델·대화가 그 서비스로 나감·요금, 리얼톡 요금), 다시
+ *  시작 여부(지금 서버 상태 — 켜져 있으면 끊기는 것·걸리는 시간은 다시 시작을 묻는 다른 창과 같은 공용 restart_cost.js 줄, 바꿀 처리 방식
+ *  기준. 답을 받은 뒤 서버 상태가 바뀌었으면 저장하지 않는다), 되돌리는 곳. 관찰 발화 상한(observe_speak_max_per_hour)은 웹에 없어
+ *  리얼톡이 켜졌는지 모른다 — 외부 서비스면 늘 넣는다(스펙 2026-09-10 §7-1). 다른 설정 변경도 함께 저장되는 것은 [설정 적용]이라 따로 말하지 않는다. */
 function modeDialog(mode) {
   const toApi = mode === "api";
   return {
-    title: toApi ? t("대화를 외부 서비스에서 처리할까요?") : t("대화를 이 컴퓨터에서 처리할까요?"),
+    title: toApi ? t("대화를 외부 서비스에서 처리하도록 저장할까요?") : t("대화를 이 컴퓨터에서 처리하도록 저장할까요?"),
     items: [
       toApi ? t("OpenAI·Anthropic·Google 같은 서비스를 빌려 대화 모델 탭에서 고른 {0} 모델로 대화합니다 — 대화 내용이 그 서비스로 나가고, 쓴 만큼 요금이 나갑니다.", llm.apiModelId())
-        : t("전에 저장한 대화 모델·그래픽카드·캐릭터 말투(LoRA) 설정으로 이 컴퓨터에서 대화합니다."),
+        : t("대화 모델 탭에서 고른 대화 모델로 이 컴퓨터에서 대화합니다 — 대화 내용은 밖으로 나가지 않습니다(웹 검색을 켜 두면 검색어만 나갑니다)."),
       toApi && t("목소리·감정 분석·음성 인식은 계속 이 컴퓨터에서 처리합니다."),
       toApi && t("리얼톡(화면을 보고 먼저 말 걸기)이 켜져 있으면 화면 사진을 보내는 요금도 계속 나갑니다 — 캐릭터 앱의 리얼톡 설정을 확인하세요."),
-      dirty.isDirty() && t("[설정 적용]을 누르지 않은 다른 설정 변경도 함께 저장됩니다."),
       running ? t("저장하면 서버를 다시 시작합니다.") : t("다음에 서버를 켤 때부터 적용됩니다."),
       running && restartCostText(mode),
       t("'어디서 대화를 처리할까요?' 카드에서 언제든 다시 바꿀 수 있습니다."),
     ],
-    confirm: toApi ? t("외부 서비스로 바꾸기") : t("이 컴퓨터로 바꾸기"),
+    confirm: running ? t("저장하고 다시 시작") : t("저장"),
   };
 }
 
-// 대화 모델 탭 맨 위 카드(tabs/llm/provider_mode.js)가 보내는 전환 요청 — 확인 → LLM 탭 화면 전환 → 평소의 적용 흐름
-// (collectAll()에 새 모드가 실려 다른 탭의 미적용 변경과 함께 저장·재시작된다). "(미적용)" 표시는 저장이 끝나
-// status.provider_mode가 바뀌면 그 카드가 거둔다.
-//   · 폼(LLM 탭 화면)이 이미 그 모드면 할 일 없음.
-//   · 저장된 모드로 되돌리는 요청은 화면만 되돌린다(확인·저장 없음) — 첫 API 전환에서 화면만 API로 바꾼 뒤
-//     그만두는 길이기도 하다.
-//   · 첫 API 전환(폼의 모델 ID가 빈 정상 경로, 보고서 U6) — 저장하면 서버가 400으로 거부해 빨간 "설정 저장 실패"만
-//     남는다. 저장하지 않고 화면만 API로 바꾼 뒤 LLM 탭으로 옮겨 안내한다. 미적용 표시는 남고, 서비스·키·모델 ID를
-//     고른 뒤 [설정 적용]이 평소대로 저장(실행 중이면 재시작 확인)한다.
-//   · LLM 탭이 부팅에 실패했으면 모드를 바꿀 폼이 없다 — 안내만 남긴다(그 탭은 저장에서도 빠져 있다).
-window.addEventListener("oma:set-provider-mode", async (e) => {
-  if (applying || overall === "restarting") return;
+// 대화 모델 탭 맨 위 카드(tabs/llm/provider_mode.js)의 고르기 — 폼(대화 모델 탭 화면)만 바꾼다(스펙 2026-10-13 control-panel-ui §5-2): 미적용
+// 표시가 켜지고(그 버튼의 "(미적용)"·탭 점·[설정 적용]), 저장은 [설정 적용]이 바뀌는 결과를 창으로 알린 뒤 한다(modeDialog). 저장된 처리
+// 방식으로 되돌리면 표시가 꺼진다.
+//   · 모델 없이 외부 서비스를 고르면 그 화면 맨 위 안내 카드를 켠다(보고서 U6) — 모델을 고르기 전에는 [설정 적용]이 막힌다(llm.js validateConfig).
+//   · 저장하는 동안의 누름은 무시한다 — 저장이 끝나며 기준선을 다시 잡을 때 섞이지 않게.
+//   · 대화 모델 탭이 부팅에 실패했으면 바꿀 화면이 없다 — 안내만 남긴다(그 탭은 저장에서도 빠져 있다).
+window.addEventListener("oma:set-provider-mode", (e) => {
+  if (applying) return;
   if (failedTabs.has("llm")) {
     report(t("대화 모델 탭을 불러오지 못해 대화를 처리할 곳을 바꿀 수 없습니다 — 페이지를 새로 읽어 보세요"), "log-warning");
     return;
   }
   const mode = e.detail.mode;
   if (mode === llm.providerMode()) return;
-  if (mode === savedMode) { llm.setProviderMode(mode); dirty.recheck(); return; }
-  if (mode === "api" && !llm.apiModelId()) {
-    llm.setProviderMode("api");
-    llm.showApiSetupNote(true);
-    dirty.recheck();
-    showTab("llm");
-    report(t("외부 서비스로 바꾸는 중 — 서비스·API 키·모델을 고른 뒤 [설정 적용]을 누르세요"));
-    return;
-  }
-  const wasRunning = running;
-  if (!(await confirmDialog(modeDialog(mode)))) return;
-  // 창이 열린 동안 서버가 켜지거나 꺼졌으면 창이 말한 것(다시 시작하는지)과 달라진다 — 다시 시작 중이거나 저장이 시작됐어도 그만둔다.
-  // 다시 누를 버튼은 화면의 이름 그대로(대화 모델 탭 맨 위 카드 — tabs/llm/provider_mode.js)
-  if (applying || overall === "restarting" || running !== wasRunning) {
-    report(mode === "api" ? t("묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — [외부 서비스 (API)]를 한 번 더 눌러 주세요")
-      : t("묻는 사이 서버 상태가 바뀌어 바꾸지 않았습니다 — [이 컴퓨터 (그래픽카드)]를 한 번 더 눌러 주세요"), "log-warning");
-    return;
-  }
   llm.setProviderMode(mode);
-  if (blockedByInvalidFields()) return;   // 전환은 다른 칸과 함께 저장된다 — 범위 밖 칸이 있으면 저장하지 않는다(U7)
-  applying = true;
-  updateApplyButton();
-  try {
-    await applyConfig();          // collectAll()에 새 모드가 실려 저장·재시작된다
-  } finally {
-    applying = false;
-    updateApplyButton();
-  }
+  llm.showApiSetupNote(mode === "api" && mode !== savedMode && !llm.apiModelId());
+  dirty.recheck();
 });
 
 /**
- * 설정 적용 버튼의 라벨·둘째 줄·disabled·dirty 강조·툴팁(바뀐 탭)과 변경 취소 버튼 표시를 현재 상태
- * (applying·overall·dirty·바뀐 키·running)에서 다시 그린다. dirty 전환·바뀐 키·탭 목록 변경·WS status·적용 전후에 부른다.
- * 우선순위: 저장 중 > 재시작 중 > 변경 있음. 둘째 줄은 관리 전용 값만 바뀌었으면 "(재시작 없음)", 아니면 실행 중일 때 "(재시작)".
+ * 설정 적용 버튼의 라벨·둘째 줄·누를 수 있는지·dirty 강조·풍선과 변경 취소 버튼 표시를 현재 상태(applying·overall·dirty·바뀐 키·running)에서
+ * 다시 그린다. dirty 전환·바뀐 키·탭 목록 변경·WS status·적용 전후에 부른다. 우선순위: 저장 중 > 재시작 중 > 변경 있음 > 바뀐 것 없음.
+ * 둘째 줄은 관리 전용 값만 바뀌었으면 "(재시작 없음)", 아니면 실행 중일 때 "(재시작)".
+ * 누를 수 없을 때 — 저장·다시 시작하는 동안(바쁨)과 바뀐 것이 없을 때(막힘, 스펙 2026-10-13 control-panel-ui §5-2) — 는 disabled가 아니라
+ * aria-disabled(busy.js setBusy·setBlocked)라 방금 누른 키보드 사용자의 포커스가 버튼에 남는다(예전에는 저장하는 동안 disabled가 되어
+ * 포커스가 body로 떨어졌다). 그동안의 누름은 처리기가 무시한다. 바뀐 것이 없으면 풍선이 홈의 [다시 시작]을 가리킨다.
  */
 function updateApplyButton() {
   const btn = document.getElementById("apply-btn");
   if (!btn) return;            // 프로그램 종료로 body가 비워진 뒤 폴링·status가 와도 죽지 않게
   const isDirty = dirty.isDirty();
+  const busy = applying || overall === "restarting";
   let label = t("설정 적용");
   let sub = "";                // 둘째 줄(작게) — 사이드바 폭(180px)에 한 줄로는 안 들어간다
-  let disabled = false;
-  if (applying) { label = t("저장 중…"); disabled = true; }
-  else if (overall === "restarting") { label = t("재시작 중…"); disabled = true; }
+  if (applying) label = t("저장 중…");
+  else if (overall === "restarting") label = t("재시작 중…");
   else if (isDirty && !restartLikely()) sub = t("변경 있음 (재시작 없음)");
   else if (isDirty) sub = running ? t("변경 있음 (재시작)") : t("변경 있음");
   btn.textContent = label;
@@ -313,11 +291,15 @@ function updateApplyButton() {
     small.textContent = sub;
     btn.appendChild(small);
   }
-  btn.disabled = disabled;
-  btn.classList.toggle("dirty", isDirty && !disabled);
-  btn.title = isDirty && changedTabLabels.length ? t("바뀐 탭: {0}", changedTabLabels.join(", ")) : "";
+  setBusy(btn, busy);                    // 바쁨 먼저 — 바쁜 동안 setBlocked(false)는 aria-disabled를 남긴다
+  setBlocked(btn, !busy && !isDirty);
+  btn.classList.toggle("dirty", isDirty && !busy);
+  const tip = !busy && !isDirty ? t("바뀐 설정이 없습니다 — 서버만 다시 시작하려면 홈에서 [다시 시작]을 누르세요")
+    : (isDirty && changedTabLabels.length ? t("바뀐 탭: {0}", changedTabLabels.join(", ")) : "");
+  if (tip) btn.title = tip;
+  else btn.removeAttribute("title");     // 빈 title은 화면 낭독기가 빈 설명을 읽는다
   const revert = document.getElementById("revert-btn");
-  if (revert) revert.hidden = !isDirty || disabled;
+  if (revert) revert.hidden = !isDirty || busy;
 }
 dirty.onChange(updateApplyButton);
 dirty.onKeysChange(updateApplyButton);   // 관리 전용 값만 바뀌다가 재시작 키가 섞이는 등 — dirty 전환 없이도 둘째 줄이 바뀐다
@@ -375,7 +357,7 @@ async function applyConfig({ askBeforeRestart = false } = {}) {
     result = await api.put(askBeforeRestart ? "/api/config?defer_restart=1" : "/api/config", sent);
   } catch (err) {
     // 거부 사유(400 detail·detail_i18n)는 tErr로 번역 — 템플릿이 없으면 detail·message 원문
-    report(t("설정 저장 실패: {0}", tErr(err)), "log-error");
+    report(t("설정을 저장하지 못했습니다: {0}", tErr(err)), "log-error");
     // 거부 사유를 탭에도 넘긴다 — 어느 행이 막았는지 그 자리에서 보이게(error_i18n: 조각별 {tpl, args}). 부팅 실패 탭은 뺀다
     for (const [, mod] of liveTabs()) {
       if (mod.onSaved) mod.onSaved({ ok: false, warnings: [], error: tErr(err), error_i18n: err.detailI18n || null });
@@ -387,23 +369,23 @@ async function applyConfig({ askBeforeRestart = false } = {}) {
   const warned = ((result && result.warnings) || []).map((w, i) => {
     const m = result.warnings_i18n && result.warnings_i18n[i];
     const txt = m && m.tpl ? tMeta(m) : t(w);
-    const line = t("설정 경고: {0}", txt);
+    const line = t("확인할 것: {0}", txt);
     logs.appendLog({ channel: "system", css: "log-warning", message: line });
     return line;
   });
   // 결과 한 줄(보고서 F17) — 재시작함 / 재시작을 웹에 맡김(아래에서 묻는다) / 관리 전용만 바뀌어 재시작 없이 반영 / 꺼진 서버라 다음 시작 때.
-  // restart_required가 없는 옛 응답은 예전처럼 "다음 서버 시작 시 반영"
+  // restart_required가 없는 옛 응답은 예전처럼 "다음에 서버를 켤 때 반영". 외부 서비스로 대화하면 대화 모델을 불러오지 않아 다시 시작이 빠르다
   let saved;
   if (result && result.restarted) {
     saved = formProviderMode() === "api"
-      ? t("설정 저장됨 — 서버를 다시 시작합니다 (API 모드는 모델 로딩이 없어 빠릅니다)")
-      : t("설정 저장됨 — 서버를 다시 시작합니다");
+      ? t("설정을 저장했습니다 — 서버를 다시 시작합니다(외부 서비스로 대화하면 몇 초면 끝납니다)")
+      : t("설정을 저장했습니다 — 서버를 다시 시작합니다");
   } else if (result && result.restart_deferred) {
-    saved = t("설정 저장됨 — 서버를 다시 시작해야 반영되는 변경이 있습니다");
+    saved = t("설정을 저장했습니다 — 서버를 다시 시작해야 반영되는 변경이 있습니다");
   } else if (result && result.restart_required === false) {
-    saved = t("설정 저장됨 — 재시작 없이 반영됐습니다");
+    saved = t("설정을 저장했습니다 — 재시작 없이 반영됐습니다");
   } else {
-    saved = t("설정 저장됨 — 다음 서버 시작 시 반영됩니다");
+    saved = t("설정을 저장했습니다 — 다음에 서버를 켤 때 반영됩니다");
   }
   logs.appendLog({ channel: "system", css: "log-success", message: saved });
   if (warned.length) notify(saved + " · " + warned[0], "log-warning");
@@ -427,7 +409,7 @@ async function applyConfig({ askBeforeRestart = false } = {}) {
 async function offerRestart() {
   restartSeen = false;         // 창이 열린 동안 다시 시작이 지나가면 status가 켠다(시작했다 끝나 다시 켜졌어도 안다)
   if (!(await confirmDialog(offerRestartDialog()))) {
-    report(t("설정 저장됨 — 홈에서 [다시 시작]을 누르면 반영됩니다"), "log-warning");
+    report(t("설정을 저장했습니다 — 홈에서 [다시 시작]을 누르면 반영됩니다"), "log-warning");
     return;
   }
   // 창이 열린 동안 다시 시작이 시작됐으면 그것이 반영하고(이미 끝나 다시 켜졌어도 — 또 보내면 한 번 더 끊긴다), 서버가 꺼졌으면 다음에 켤 때
@@ -498,15 +480,26 @@ function blockedByInvalidFields() {
   return false;
 }
 
-// 재시작 확인창은 재시작이 필요해 보일 때만 미리 묻는다(보고서 F17 — W2까지는 실행 중이면 무조건 물었다). 관리 전용 값만
-// 바뀐 것 같으면 묻지 않고 저장하되 서버가 재시작을 멋대로 하지 않게 하고(askBeforeRestart), 필요하다는 답이 오면 그때 묻는다.
+// [설정 적용](스펙 2026-10-13 control-panel-ui §5-2) — 바뀐 것이 없거나 저장·다시 시작하는 동안은 누를 수 없다(aria-disabled — 그 누름은
+// 무시한다). 처리 방식(대화 모델 탭 맨 위 카드)이 바뀌었으면 바뀌는 결과를 창으로 먼저 알린다(modeDialog — 다시 시작 여부도 그 창이 말한다).
+// 아니면 재시작 확인창은 재시작이 필요해 보일 때만 미리 묻는다(보고서 F17 — W2까지는 실행 중이면 무조건 물었다). 관리 전용 값만 바뀐 것
+// 같으면 묻지 않고 저장하되 서버가 재시작을 멋대로 하지 않게 하고(askBeforeRestart), 필요하다는 답이 오면 그때 묻는다.
 document.getElementById("apply-btn").addEventListener("click", async () => {
-  if (applying) return;
-  if (blockedByInvalidFields()) return;     // 확인창보다 먼저 — 막힐 저장을 두고 재시작을 묻지 않는다
+  if (applying || overall === "restarting" || !dirty.isDirty()) return;
+  if (blockedByInvalidFields()) return;     // 창보다 먼저 — 막힐 저장을 두고 묻지 않는다
+  const mode = formProviderMode();
   const restart = restartLikely();
-  if (running && restart) {
+  if (mode !== savedMode) {
+    const wasRunning = running;
+    if (!(await confirmDialog(modeDialog(mode)))) return;
+    // 창이 열린 동안 서버가 켜지거나 꺼졌으면 창이 말한 것(다시 시작하는지)과 달라진다 — 다시 시작 중이거나 저장이 시작됐어도 그만둔다
+    if (applying || overall === "restarting" || running !== wasRunning) {
+      report(t("묻는 사이 서버 상태가 바뀌어 저장하지 않았습니다 — [설정 적용]을 다시 누르세요"), "log-warning");
+      return;
+    }
+  } else if (running && restart) {
     if (!(await confirmDialog(restartDialog()))) return;
-    // 창이 열린 동안 다시 시작이 시작됐으면(다른 창·자동 시작) 그 틈에 저장하지 않는다 — [설정 적용]도 그동안 꺼진다
+    // 창이 열린 동안 다시 시작이 시작됐으면(다른 창·자동 시작) 그 틈에 저장하지 않는다 — [설정 적용]도 그동안 누를 수 없다
     if (applying || overall === "restarting") {
       report(t("묻는 사이 서버가 다시 시작하기 시작해 저장하지 않았습니다 — 끝난 뒤 [설정 적용]을 다시 누르세요"), "log-warning");
       return;
@@ -518,7 +511,7 @@ document.getElementById("apply-btn").addEventListener("click", async () => {
     await applyConfig({ askBeforeRestart: running && !restart });
   } finally {
     applying = false;
-    updateApplyButton();   // 재시작이 걸렸다면 곧 status(restarting)가 와서 다시 비활성된다
+    updateApplyButton();   // 재시작이 걸렸다면 곧 status(restarting)가 와서 다시 바쁨이 된다
   }
 });
 
