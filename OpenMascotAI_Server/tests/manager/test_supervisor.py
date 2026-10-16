@@ -2289,3 +2289,50 @@ def test_run_while_idle_marks_a_failed_job_as_read_after_a_cancel():
         gc.collect()
         assert not [m for m in reported if "never retrieved" in str(m)]
     asyncio.run(run())
+
+
+# ── 다시 시작 사이의 '꺼짐' 깜빡임(관리 패널 홈 최종 검토·5c 후속 — 계획 8) ──────────────────────────────────────────────
+def test_restart_keeps_restarting_through_the_stop_and_the_pause(monkeypatch):
+    """다시 시작은 멈추는 동안·쉬는 동안 "restarting"만 발행한다 — 예전에는 정지 끝에 "stopped"를 내 홈이 0.4초쯤 '서버가 꺼져 있습니다'로,
+    캐릭터 탭이 '서버가 꺼져 있다'로 깜빡였다. 기동이 상태를 바꾸지 못하고 끝나면 "stopped"로 내린다(홈 버튼이 잠긴 채 남지 않게)."""
+    async def run():
+        _no_port_cleanup(monkeypatch)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        sup._set_overall("running(process)")
+        published = []
+        monkeypatch.setattr(sup, "_publish", lambda: published.append(sup.snapshot()["overall"]))
+
+        async def start_locked():
+            published.append("<start>")
+
+        monkeypatch.setattr(sup, "_start_locked", start_locked)
+        await sup.restart(delay=0)
+        before = published[:published.index("<start>")]
+        assert before and set(before) == {"restarting"}, published
+        assert published[-1] == "stopped" and sup.snapshot()["overall"] == "stopped", published
+    asyncio.run(run())
+
+
+def test_start_after_a_restart_leaves_restarting_with_the_first_part(monkeypatch, tmp_path):
+    """다시 시작의 기동은 첫 부품 램프(켜는 중)가 나가는 프레임에서 "restarting"을 함께 내린다 — 그 프레임부터는 처음 켤 때와 같은
+    '켜는 중'(웹 launching)이라 대화 모델을 불러오는 동안 홈의 [중지]를 누를 수 있다. 그 앞 프레임(지난 오류 지우기)은 아직 "restarting"."""
+    async def run():
+        _stub_both_backends(monkeypatch)
+        monkeypatch.setattr(server_config.LLM, "BACKEND", "vulkan", raising=False)
+        _set_tts_mode(monkeypatch, 1)
+        monkeypatch.setattr(server_config.TTS, "TTS_GPU_INDEX", -1, raising=False)
+        _asr_ready(monkeypatch, tmp_path)
+        monkeypatch.setattr(server_config.ASR, "ASR_GPU_INDEX", -1)
+        monkeypatch.setattr("Core.manager.supervisor_launch.init_server_settings", lambda: None)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        monkeypatch.setattr(sup, "_check_and_free_startup_ports", lambda: True)
+        monkeypatch.setattr(sup, "_poll_health_ready", lambda interval=1.0: None)
+        _capture_spawn(sup, monkeypatch)
+        sup._set_overall_quiet("restarting")
+        frames = []
+        monkeypatch.setattr(sup, "_publish", lambda: frames.append((sup.snapshot()["overall"], sup.snapshot()["llm"])))
+        await asyncio.wait_for(sup._start_locked(), timeout=30)
+        first = next(i for i, (_overall, llm) in enumerate(frames) if llm == "booting")
+        assert first > 0 and all(overall == "restarting" for overall, _llm in frames[:first]), frames
+        assert frames[first][0] == "stopped", frames
+    asyncio.run(run())

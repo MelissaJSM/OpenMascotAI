@@ -155,8 +155,8 @@ function headline(s, opts) {
   if (s.error_hint || (s.diagnosis && !s.running)) return { kind: "failed", text: failedText(s) };
   if (s.overall === "restarting") return { kind: "starting", text: t("다시 시작하는 중… 잠시 기다려 주세요") };
   if (!s.running) {
-    // 다시 시작의 정지 단계(감독자 _restart_locked → _stop_locked)는 사용자 정지와 같은 평범한 "stopped"를 내서 0.4초쯤 "꺼져 있습니다"가
-    // 보인다 — 스냅샷만으로는 가를 수 없어 고치려면 서버가 그동안 overall을 "restarting"으로 둬야 한다(여기서는 고치지 않는다)
+    // 다시 시작의 정지·쉼 동안 감독자는 overall을 "restarting"으로 둔다(위 줄 — 예전에는 "stopped"를 내 0.4초쯤 "꺼져 있습니다"가 보였다).
+    // 새 기동의 첫 부품이 켜는 중이 되는 프레임부터 여기 — 처음 켤 때와 같은 '켜는 중'이다
     return launching(s) ? { kind: "starting", text: t("켜는 중… 서버를 준비하고 있습니다") }
       : { kind: "stopped", text: t("서버가 꺼져 있습니다") };
   }
