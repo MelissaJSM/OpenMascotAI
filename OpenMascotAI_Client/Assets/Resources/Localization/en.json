@@ -771,6 +771,11 @@
       "ctx": ""
     },
     {
+      "ko": "감정 상태 함께 보내기",
+      "en": "Send emotional state",
+      "ctx": ""
+    },
+    {
       "ko": "감정 이미지",
       "en": "Emotion images",
       "ctx": ""
@@ -1176,6 +1181,11 @@
       "ctx": ""
     },
     {
+      "ko": "대기 모션 간격",
+      "en": "Idle motion interval",
+      "ctx": ""
+    },
+    {
       "ko": "대상 경로가 캐릭터 폴더 밖입니다.",
       "en": "The target path is outside the character folder.",
       "ctx": ""
@@ -1433,6 +1443,11 @@
     {
       "ko": "리얼톡 설정",
       "en": "RealTalk settings",
+      "ctx": ""
+    },
+    {
+      "ko": "리얼톡 세부",
+      "en": "RealTalk details",
       "ctx": ""
     },
     {
@@ -2621,6 +2636,11 @@
       "ctx": ""
     },
     {
+      "ko": "실행 기록 남기기",
+      "en": "Keep the run log",
+      "ctx": ""
+    },
+    {
       "ko": "실행 로그를 로그창에 표시",
       "en": "Show execution log in the log window",
       "ctx": ""
@@ -2718,6 +2738,11 @@
     {
       "ko": "알림 감지 설정",
       "en": "Alert detection settings",
+      "ctx": ""
+    },
+    {
+      "ko": "알림 거르기",
+      "en": "Notification filters",
       "ctx": ""
     },
     {
@@ -3796,6 +3821,11 @@
       "ctx": ""
     },
     {
+      "ko": "최대 프레임",
+      "en": "Max frame rate",
+      "ctx": ""
+    },
+    {
       "ko": "최소 시간",
       "en": "Min interval",
       "ctx": ""
@@ -3888,6 +3918,11 @@
     {
       "ko": "캐릭터 라이브러리가 준비되지 않았습니다.",
       "en": "The character library isn't ready.",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 말투(LoRA)",
+      "en": "Character style (LoRA)",
       "ctx": ""
     },
     {
@@ -4191,6 +4226,11 @@
       "ctx": ""
     },
     {
+      "ko": "포트 번호",
+      "en": "Port",
+      "ctx": ""
+    },
+    {
       "ko": "포트 번호 입력",
       "en": "Enter port number",
       "ctx": ""
@@ -4296,6 +4336,11 @@
       "ctx": ""
     },
     {
+      "ko": "한 번 더 묻기 세부",
+      "en": "Ask-again details",
+      "ctx": ""
+    },
+    {
       "ko": "한 턴 최대 도구 호출 수",
       "en": "Max tool calls per turn",
       "ctx": ""
@@ -4398,6 +4443,11 @@
     {
       "ko": "화면 캡처",
       "en": "Screen capture",
+      "ctx": ""
+    },
+    {
+      "ko": "화면 품질 세부",
+      "en": "Display quality details",
       "ctx": ""
     },
     {

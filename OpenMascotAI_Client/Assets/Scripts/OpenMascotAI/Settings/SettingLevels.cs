@@ -1,0 +1,368 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// Settings/SettingLevels.cs
+// 설정 화면 단계의 단일 출처(스펙 2026-10-16 character-app-ui §4-2) — 줄 하나 = (Id, 단계, 페이지, 대상, 설정 경로, 알림 이름).
+// 단계: Basic(고급을 꺼도 보임)·Advanced('고급 설정 보기'를 켜야 보임)·Hidden(어느 보기에서도 숨김 — 값·코드·씬은 그대로)·Internal(설정 창에 줄이 없는 칸).
+// 대상: 씬에 구운 줄은 "카드/행"(카드 통째는 "카드", 행 안의 버튼 하나만 다르면 "카드/행/버튼"), 코드로 만드는 줄은 대상 없이 Id만 —
+// 그 줄을 만드는 코드가 Id를 GUI/SettingsUi/SettingsViewFilter.TagCodeRow에 넘긴다(Ids). 페이지 통째로 나누는 탭은 PageLevelOf.
+// AppSettings의 공개 칸(Obsolete 제외)은 모두 어느 줄의 설정 경로에 있어야 한다 — EditMode SettingLevelsTests가 리플렉션으로 대조한다(새 설정에 분류를
+// 빼먹으면 실패). 순서·구조는 SettingsLayoutSpec, 단계는 이 표다 — 단계만 바꿀 때는 베이커를 돌리지 않는다(런타임 SettingsViewFilter가 읽는다).
+// 대상 이름은 지금 씬(14탭) 기준이다 — 탭을 합치는 단계(C2)가 페이지·카드를 옮길 때 이 표도 함께 고친다. 알림 이름(Notice*)은 숨긴 값 알림
+// (같은 스펙 §4-6)이 쓰는 쉬운 말이라 번역 키다(// loc-key).
+// EN: Single source of truth for the display level of every settings row (Id, level, page, scene target, settings paths, notice
+//     name). Scene rows are addressed as "Card/Row" (whole card "Card", one child "Card/Row/Child"); code-built rows pass an Id.
+//     Every public AppSettings field must appear in some row's paths (reflection test). Read at runtime by SettingsViewFilter.
+// ──────────────────────────────────────────────────────────────────────────────
+using System;
+using System.Collections.Generic;
+
+namespace OpenMascotAI.Settings
+{
+    /// <summary>설정 줄의 화면 단계(스펙 2026-10-16 character-app-ui §4-2).</summary>
+    public enum SettingLevel
+    {
+        /// <summary>고급을 꺼도 보인다.</summary>
+        Basic = 0,
+        /// <summary>'고급 설정 보기'를 켜야 보인다.</summary>
+        Advanced = 1,
+        /// <summary>어느 보기에서도 숨긴다 — 값·코드·씬은 그대로(효과 없는 칸·틀린 값을 넣는 버튼).</summary>
+        Hidden = 2,
+        /// <summary>설정 창에 줄이 없는 칸 — 상태 기록과 창 밖 토글.</summary>
+        Internal = 3,
+    }
+
+    /// <summary>단계 표 한 줄. 씬 줄(Target 있음)·코드 줄(Page만)·내부 칸(Page·Target 없음) 셋 중 하나다.</summary>
+    public sealed class SettingLevelEntry
+    {
+        /// <summary>줄 Id — 씬 줄은 "페이지/대상", 코드 줄은 그 코드가 넘기는 Id(SettingLevels.Ids), 내부 칸은 "internal.…".</summary>
+        public readonly string Id;
+        /// <summary>단계.</summary>
+        public readonly SettingLevel Level;
+        /// <summary>ContentArea 아래 페이지 오브젝트 이름(Menu·Graphic·Jarvis…). 내부 칸은 "".</summary>
+        public readonly string Page;
+        /// <summary>씬 대상 "카드"·"카드/행"·"카드/행/자식". 코드 줄·내부 칸은 "".</summary>
+        public readonly string Target;
+        /// <summary>이 줄이 고치는 AppSettings 경로("section.field", 목록 원소는 "characters.states[].field", 통째로는 "windows").</summary>
+        public readonly IReadOnlyList<string> Paths;
+        /// <summary>숨긴 값 알림의 쉬운 이름(번역 전 원문) — 설정 경로가 있는 Advanced 줄에만. 없으면 null.</summary>
+        public readonly string NoticeName;
+
+        /// <summary>필드를 그대로 채운다(표는 SettingLevels의 도우미로 만든다).</summary>
+        public SettingLevelEntry(string id, SettingLevel level, string page, string target, string[] paths, string noticeName)
+        {
+            Id = id;
+            Level = level;
+            Page = page ?? "";
+            Target = target ?? "";
+            Paths = paths ?? Array.Empty<string>();
+            NoticeName = noticeName;
+        }
+
+        /// <summary>씬에 구운 줄인가(대상 이름이 있다).</summary>
+        public bool IsScene => Target.Length > 0;
+        /// <summary>코드로 만드는 줄인가(페이지는 있고 대상이 없다).</summary>
+        public bool IsCode => Target.Length == 0 && Page.Length > 0;
+        /// <summary>대상 이름 조각(카드 / 행 / 자식). 대상이 없으면 빈 배열.</summary>
+        public string[] TargetParts => Target.Length == 0 ? Array.Empty<string>() : Target.Split('/');
+    }
+
+    /// <summary>설정 화면 단계 표와 조회·판정(순수 — EditMode SettingLevelsTests).</summary>
+    public static class SettingLevels
+    {
+        /// <summary>
+        /// 런타임이 카드 안에 끼우는 줄(다음 단계의 "고급" 소제목·숨긴 값 알림·안내 줄)의 예약 이름 앞붙이(스펙 §4-3) — 기동 자가 점검
+        /// (SettingsLayoutCheck)의 행 순서 비교와 표지 없는 줄 찾기가 건너뛴다.
+        /// </summary>
+        public const string RuntimeRowPrefix = "ViewRow_";
+
+        // ── 숨긴 값 알림 이름(스펙 §4-6) — 화면에 나오는 쉬운 말, 같은 이름은 한 번만 센다 ──
+        /// <summary>대기 모션 간격(무작위·가장 길게·가장 짧게·간격).</summary>
+        public const string NoticeIdleInterval = "대기 모션 간격";   // loc-key
+        /// <summary>최대 프레임.</summary>
+        public const string NoticeMaxFrame = "최대 프레임";   // loc-key
+        /// <summary>화면 품질 세부(직접 설정 값).</summary>
+        public const string NoticeGraphicsDetail = "화면 품질 세부";   // loc-key
+        /// <summary>자비스 — 한 번 더 묻기 세부.</summary>
+        public const string NoticeConfirmDetail = "한 번 더 묻기 세부";   // loc-key
+        /// <summary>자비스 — 도구 허용.</summary>
+        public const string NoticeTools = "도구 허용";   // loc-key
+        /// <summary>자비스 — 실행 기록 남기기.</summary>
+        public const string NoticeRunLog = "실행 기록 남기기";   // loc-key
+        /// <summary>자비스 — 한도.</summary>
+        public const string NoticeLimits = "한도";   // loc-key
+        /// <summary>자비스 — 파일 색인.</summary>
+        public const string NoticeFileIndex = "파일 색인";   // loc-key
+        /// <summary>자비스 — 캐릭터 말투(LoRA).</summary>
+        public const string NoticeStyle = "캐릭터 말투(LoRA)";   // loc-key
+        /// <summary>서버 연결 — 포트 번호.</summary>
+        public const string NoticePort = "포트 번호";   // loc-key
+        /// <summary>리얼톡 세부.</summary>
+        public const string NoticeRealTalk = "리얼톡 세부";   // loc-key
+        /// <summary>알림 거르기.</summary>
+        public const string NoticeNotificationFilter = "알림 거르기";   // loc-key
+        /// <summary>감정 상태 함께 보내기.</summary>
+        public const string NoticeEmotion = "감정 상태 함께 보내기";   // loc-key
+
+        /// <summary>코드로 만드는 줄의 Id — 그 줄을 만드는 코드가 SettingsViewFilter.TagCodeRow에 넘긴다(표에 같은 Id의 코드 줄이 있어야 한다).</summary>
+        public static class Ids
+        {
+            /// <summary>자비스 — 모드(켜기·안내·다른 기기 경고).</summary>
+            public const string JarvisMode = "jarvis.mode";
+            /// <summary>자비스 — 이런 말을 할 수 있어요.</summary>
+            public const string JarvisExamples = "jarvis.examples";
+            /// <summary>자비스 — 한 번 더 묻기(머리·켜기).</summary>
+            public const string JarvisConfirm = "jarvis.confirm";
+            /// <summary>자비스 — 한 번 더 묻기 세부(그룹별·따로 켜고 끄기·확인 방식).</summary>
+            public const string JarvisConfirmDetail = "jarvis.confirmDetail";
+            /// <summary>자비스 — 도구 허용.</summary>
+            public const string JarvisTools = "jarvis.tools";
+            /// <summary>자비스 — 예약·메모 목록.</summary>
+            public const string JarvisLists = "jarvis.lists";
+            /// <summary>자비스 — 기록(실행 기록·기억한 허용).</summary>
+            public const string JarvisHistory = "jarvis.history";
+            /// <summary>자비스 — 사용자 별칭.</summary>
+            public const string JarvisAlias = "jarvis.alias";
+            /// <summary>자비스 — 한도.</summary>
+            public const string JarvisLimits = "jarvis.limits";
+            /// <summary>자비스 — 파일 색인.</summary>
+            public const string JarvisFileIndex = "jarvis.fileIndex";
+            /// <summary>자비스 — 캐릭터 말투(지금 머리 '고급').</summary>
+            public const string JarvisStyle = "jarvis.style";
+            /// <summary>음성 — 내 목소리만 듣기 카드의 최근 판정 줄(숫자).</summary>
+            public const string VoiceVerdict = "voice.speakerVerdict";
+        }
+
+        // 페이지 통째 단계 — 줄 단위로 나누지 않는 탭(개발자 도구 = 고급 전용, 도움말·정보 = 설정 줄 없음). 탭 버튼 숨기기는 다음 단계(C2).
+        static readonly Dictionary<string, SettingLevel> PageLevels = new Dictionary<string, SettingLevel>
+        {
+            ["Debug"] = SettingLevel.Advanced,
+            ["Guide"] = SettingLevel.Basic,
+            ["About"] = SettingLevel.Basic,
+        };
+
+        static readonly SettingLevelEntry[] Table =
+        {
+            // ── 캐릭터(Menu) ──
+            Row("Menu", "CharacterCard/CharacterSelect", SettingLevel.Basic, "characters.currentId"),
+            Row("Menu", "CharacterCard/CharacterButtons", SettingLevel.Basic),
+            Row("Menu", "CharacterCard/CharacterButtons2", SettingLevel.Basic),                 // [매핑 편집] = 표정·모션 설정(결정 3 — 기본)
+            Row("Menu", "CharacterCard/CharacterButtons2/OpenFolderButton", SettingLevel.Advanced),
+            Row("Menu", "CharacterCard/TextureQuality", SettingLevel.Advanced),                // 캐릭터 파일 값(AppSettings 아님)
+            Row("Menu", "CharacterCard/LightIntensity", SettingLevel.Basic, "characters.states[].lightIntensity"),   // 3D일 때만(상황)
+            Row("Menu", "CharacterCard/CameraPitch", SettingLevel.Basic, "characters.states[].cameraPitch"),
+            Row("Menu", "CharacterCard/CameraYaw", SettingLevel.Basic, "characters.states[].cameraYaw"),
+            Row("Menu", "CharacterCard/CharacterConfirm", SettingLevel.Basic),
+            Row("Menu", "CharacterCard/CharacterStatus", SettingLevel.Basic),
+            Row("Menu", "SizeCard/L2dSize", SettingLevel.Basic, "characters.states[].scaleFactor"),
+            Row("Menu", "BubbleInputCard/BubbleText", SettingLevel.Basic, "chat.bubbleText"),
+            Row("Menu", "BubbleInputCard/IconFade", SettingLevel.Basic, "chat.iconFade"),
+            Row("Menu", "BubbleInputCard/FontSize", SettingLevel.Basic, "chat.talkingFontSize"),
+            Row("Menu", "ReactionCard/IsMouseChaser", SettingLevel.Basic, "character.lookTarget"),
+            Row("Menu", "ReactionCard/IsIdleMotion", SettingLevel.Basic, "character.idleMotion"),
+            AdvRow("Menu", "ReactionCard/IdleMotionRandom", NoticeIdleInterval, "character.idleMotionRandom"),
+            AdvRow("Menu", "ReactionCard/IdleMotionRandomMax", NoticeIdleInterval, "character.idleRandomMax"),
+            AdvRow("Menu", "ReactionCard/IdleMotionRandomMin", NoticeIdleInterval, "character.idleRandomMin"),
+            AdvRow("Menu", "ReactionCard/IdleMotionFixed", NoticeIdleInterval, "character.idleFixed"),
+            Row("Menu", "ReactionCard/IsTouchMotion", SettingLevel.Basic, "character.touchMotion"),
+            Row("Menu", "ReactionCard/IsThinkBalloon", SettingLevel.Basic, "character.thinkBalloon"),
+            Row("Menu", "EmotionImageCard", SettingLevel.Advanced),                            // 감정 이미지(결정 3 — 캐릭터 파일 값)
+
+            // ── 그래픽(Graphic) ──
+            Row("Graphic", "TargetMonitorCard/TargetMonitor", SettingLevel.Basic, "desktop.targetMonitor"),
+            Row("Graphic", "PresetCard/Preset", SettingLevel.Basic, "graphics.presetId"),
+            AdvRow("Graphic", "FrameRateCard/Vsync", NoticeGraphicsDetail, "graphics.custom.vsync"),
+            AdvRow("Graphic", "FrameRateCard/FrameLimit", NoticeMaxFrame, "graphics.frameLimit"),
+            AdvRow("Graphic", "AntiAliasingCard/Anti", NoticeGraphicsDetail, "graphics.custom.antiMode"),
+            AdvRow("Graphic", "AntiAliasingCard/MSAA", NoticeGraphicsDetail, "graphics.custom.msaaQuality"),
+            AdvRow("Graphic", "AntiAliasingCard/FXAA", NoticeGraphicsDetail, "graphics.custom.fxaaFastMode", "graphics.custom.fxaaKeepAlpha"),
+            AdvRow("Graphic", "AntiAliasingCard/SMAA", NoticeGraphicsDetail, "graphics.custom.smaaQuality"),
+            AdvRow("Graphic", "AntiAliasingCard/TAA", NoticeGraphicsDetail, "graphics.custom.taaJitterSpread", "graphics.custom.taaStationaryBlending",
+                "graphics.custom.taaMotionBlending", "graphics.custom.taaSharpness"),
+            AdvRow("Graphic", "GraphicsEtcCard/AnisotropicFiltering", NoticeGraphicsDetail, "graphics.custom.anisotropic"),
+            AdvRow("Graphic", "GraphicsEtcCard/MipMap", NoticeGraphicsDetail, "graphics.custom.mipmapLimit"),
+            Row("Graphic", "GraphicsEtcCard/DynamicResolution", SettingLevel.Hidden, "graphics.custom.dynamicResolution"),   // 효과 없는 칸(결정 3)
+            AdvRow("Graphic", "GraphicsEtcCard/RenderingPath", NoticeGraphicsDetail, "graphics.custom.renderingPath"),
+
+            // ── 자비스(Jarvis) — 코드가 구역마다 Id를 넘긴다(JarvisTabController.BeginSection) ──
+            CodeRow(Ids.JarvisMode, "Jarvis", SettingLevel.Basic, "jarvis.enabled"),
+            CodeRow(Ids.JarvisExamples, "Jarvis", SettingLevel.Basic),
+            CodeRow(Ids.JarvisConfirm, "Jarvis", SettingLevel.Basic, "jarvis.confirmMaster"),
+            AdvCodeRow(Ids.JarvisConfirmDetail, "Jarvis", NoticeConfirmDetail, "jarvis.confirmPower", "jarvis.confirmRecycle", "jarvis.confirmForceKill",
+                "jarvis.confirmFileOverwrite", "jarvis.confirmInput", "jarvis.confirmMascotMode", "jarvis.confirmPowershell", "jarvis.confirmAppExit",
+                "jarvis.confirmWaitSec", "jarvis.textConfirm", "jarvis.confirmRemember"),
+            AdvCodeRow(Ids.JarvisTools, "Jarvis", NoticeTools, "jarvis.allowApp", "jarvis.allowWindow", "jarvis.allowSystem", "jarvis.allowDisplay",
+                "jarvis.allowFile", "jarvis.allowWeb", "jarvis.allowShell", "jarvis.allowMedia", "jarvis.allowInput", "jarvis.allowTimer",
+                "jarvis.allowClipboard", "jarvis.allowNotes", "jarvis.allowScreen", "jarvis.allowSelf", "jarvis.allowNetwork", "jarvis.allowMemory"),
+            CodeRow(Ids.JarvisLists, "Jarvis", SettingLevel.Basic),
+            AdvCodeRow(Ids.JarvisHistory, "Jarvis", NoticeRunLog, "jarvis.showInLog"),
+            CodeRow(Ids.JarvisAlias, "Jarvis", SettingLevel.Advanced),
+            AdvCodeRow(Ids.JarvisLimits, "Jarvis", NoticeLimits, "jarvis.maxCalls", "jarvis.toolTimeoutSec"),
+            AdvCodeRow(Ids.JarvisFileIndex, "Jarvis", NoticeFileIndex, "jarvis.fileIndexOn", "jarvis.fileIndexAllDrives", "jarvis.fileIndexWatch"),
+            AdvCodeRow(Ids.JarvisStyle, "Jarvis", NoticeStyle, "jarvis.useLora"),
+
+            // ── 음성(Voice) — 첫 두 카드는 이름이 같은 "Card"라 행으로 가리킨다 ──
+            Row("Voice", "Card/VadDownLoad", SettingLevel.Basic),                               // 말 시작·끝 감지 파일(없을 때만 — 상황)
+            Row("Voice", "Card/CallNow", SettingLevel.Basic, "voice.callNow"),
+            Row("Voice", "Card/CallNameHint", SettingLevel.Basic),                              // 런타임 안내 줄(CallNameHintLine)
+            Row("Voice", "SpeakerCard", SettingLevel.Basic, "voice.speakerThreshold"),          // 줄은 코드가 만든다(VoiceTabController)
+            CodeRow(Ids.VoiceVerdict, "Voice", SettingLevel.Advanced),                          // 최근 판정(숫자)
+
+            // ── 사운드(Sound) ──
+            Row("Sound", "OutputCard", SettingLevel.Basic, "sound.outputDeviceId", "sound.volume"),   // 줄은 코드가 만든다(SoundTabController)
+            Row("Sound", "MicCard/Mic", SettingLevel.Basic, "voice.micDevice"),
+
+            // ── 서버(Monitoring) ──
+            Row("Monitoring", "ConnectionCard/IP", SettingLevel.Basic, "server.ip"),
+            Row("Monitoring", "ConnectionCard/IP/MyIPViewButton", SettingLevel.Hidden),          // 공인 IP를 넣어 같은 네트워크에선 틀린 주소(결정 3)
+            AdvRow("Monitoring", "ConnectionCard/ServerPort", NoticePort, "server.port"),
+            Row("Monitoring", "ConnectionCard/AccessToken", SettingLevel.Basic, "server.accessToken"),
+            Row("Monitoring", "ConnectionCard/AccessTokenHint", SettingLevel.Basic),
+            Row("Monitoring", "ConnectionCard/ServerApply", SettingLevel.Basic),                // 저장 방식 단계(C5)에서 Hidden — 그때까지는 서버 칸을 저장하는 유일한 길
+            Row("Monitoring", "StatusCard/Status", SettingLevel.Basic),
+            Row("Monitoring", "GpuCard", SettingLevel.Advanced),
+            Row("Monitoring", "RebootCard", SettingLevel.Advanced),
+            Row("Monitoring", "RebootConfirmCard", SettingLevel.Advanced),                     // 런타임 확인 카드(WireServerRebootButton)
+
+            // ── 기타(Etc) ──
+            Row("Etc", "LanguageCard/UiLanguage", SettingLevel.Basic, "misc.uiLanguage"),
+            Row("Etc", "WindowScaleCard/WindowScale", SettingLevel.Basic, "misc.windowScalePercent"),
+            Row("Etc", "StartupCard/IsLaunchOnStartup", SettingLevel.Basic, "misc.launchOnStartup"),
+            Row("Etc", "StartupCard/IsRestoreLastState", SettingLevel.Basic, "misc.restoreLastState"),
+            Row("Etc", "StartupCard/IsDailyGreeting", SettingLevel.Basic, "misc.dailyGreeting"),
+            AdvRow("Etc", "RealTalkCard/RealtimePixel", NoticeRealTalk, "desktop.realTalkPixel"),
+            AdvRow("Etc", "RealTalkCard/minSendInterval", NoticeRealTalk, "desktop.minSendInterval"),
+            AdvRow("Etc", "RealTalkCard/CaptureMonitor", NoticeRealTalk, "desktop.captureMonitor"),
+            Row("Etc", "RealTalkCard/SpeakLevel", SettingLevel.Basic, "desktop.speakLevel"),
+            AdvRow("Etc", "RealTalkCard/IsRealTalkLookup", NoticeRealTalk, "desktop.realTalkLookup"),
+            AdvRow("Etc", "RealTalkCard/IsCaptureVisible", NoticeRealTalk, "desktop.captureVisible"),
+            Row("Etc", "NotificationFilterCard/AlertNotification", SettingLevel.Basic, "misc.alertNotification"),
+            AdvRow("Etc", "NotificationFilterCard/NotiAllowRow", NoticeNotificationFilter, "notificationFilter.allowApps"),
+            AdvRow("Etc", "NotificationFilterCard/NotiBlockRow", NoticeNotificationFilter, "notificationFilter.blockApps"),
+            AdvRow("Etc", "NotificationFilterCard/NotiIntervalRow", NoticeNotificationFilter, "notificationFilter.minIntervalSec"),
+            AdvRow("Etc", "NotificationFilterCard/NotiCollectToggle", NoticeNotificationFilter, "notificationFilter.collectWhenBusy"),
+            Row("Etc", "NotificationFilterCard/NotiHint", SettingLevel.Advanced),
+            Row("Etc", "DoNotDisturbCard/DndScheduleToggle", SettingLevel.Basic, "doNotDisturb.scheduleOn"),
+            Row("Etc", "DoNotDisturbCard/DndTimeRow", SettingLevel.Basic, "doNotDisturb.startMinute", "doNotDisturb.endMinute"),
+            Row("Etc", "DoNotDisturbCard/DndAppsRow", SettingLevel.Basic, "doNotDisturb.apps"),
+            Row("Etc", "DoNotDisturbCard/DndHint", SettingLevel.Basic),
+            AdvRow("Etc", "EmotionAnalysisCard/Emotion", NoticeEmotion, "misc.emotion"),
+            Row("Etc", "HotkeyCard", SettingLevel.Basic, "hotkeys.screenCapture", "hotkeys.regionCapture", "hotkeys.micToggle",   // 단축키(결정 3 — 기본),
+                "hotkeys.stopSpeaking", "hotkeys.openInput"),                                                                     // 줄은 코드(HotkeyRowsController)
+
+            // ── 잠금·비밀번호·업데이트·초기화 ──
+            Row("Lock", "Card/LockOnRow", SettingLevel.Basic),
+            Row("Lock", "Card/BootingLockSwitch", SettingLevel.Basic, "locking.bootingLocked"),
+            Row("Lock", "ConfirmCard", SettingLevel.Basic),
+            Row("Password", "Card/NowPasswordPanel", SettingLevel.Basic),
+            Row("Password", "Card/NewPasswordPanel", SettingLevel.Basic),
+            Row("Password", "Card/RePasswordPanel", SettingLevel.Basic),
+            Row("Password", "Card/PasswordAnnounce", SettingLevel.Basic),
+            Row("Password", "Card/PasswordApplyRow", SettingLevel.Basic),
+            Row("Update", "Card/CurrentVersionRow", SettingLevel.Basic),
+            Row("Update", "Card/LatestVersionRow", SettingLevel.Basic),
+            Row("Update", "Card/CheckRow", SettingLevel.Basic),
+            Row("Update", "Card/ReleaseNotesRow", SettingLevel.Basic),
+            Row("Update", "Card/IsUpdateCheckOnStartup", SettingLevel.Basic, "update.checkOnStartup"),
+            Row("Update", "Card/UpdateNowRow", SettingLevel.Basic),
+            Row("Reset", "Card/ResetRow", SettingLevel.Basic),
+            Row("Reset", "ConfirmCard", SettingLevel.Basic),
+
+            // ── 설정 창에 줄이 없는 칸(스펙 §4-2) — 상태 기록·창 밖 토글·서버가 주는 값 ──
+            NoRow("internal.version", "version"),
+            NoRow("internal.graphics", "graphics.custom.qualityLevel", "graphics.frameLimitMigrated"),
+            NoRow("internal.voice", "voice.callName"),
+            NoRow("internal.sound", "sound.outputDeviceName", "sound.routeAdopted"),
+            NoRow("internal.locking", "locking.lockingOn", "locking.pwHash", "locking.pwSalt"),
+            NoRow("internal.windows", "windows"),
+            NoRow("internal.misc", "misc.statusDockLeft", "misc.logConversationOnly", "misc.lastMicOn", "misc.lastRealTalkOn",
+                "misc.firstRunHintShown", "misc.quietMode", "misc.lastGreetingDate", "misc.showAdvanced"),
+            NoRow("internal.characters", "characters.states[].id", "characters.states[].hasPosition", "characters.states[].posX",
+                "characters.states[].posY", "characters.states[].posZ"),
+            NoRow("internal.update", "update.skippedVersion", "update.feedUrlOverride", "update.pendingTag"),
+            NoRow("internal.doNotDisturb", "doNotDisturb.snoozeUntilUtcTicks", "doNotDisturb.snoozeMinutes"),
+        };
+
+        static Dictionary<string, SettingLevelEntry> s_byId;      // Id → 줄(처음 찾을 때 만든다)
+        static Dictionary<string, SettingLevelEntry> s_byPath;    // 설정 경로 → 줄
+        static List<string> s_rowPages;                          // 줄 단위로 나누는 페이지(표 순서)
+
+        /// <summary>표 전체(표 순서).</summary>
+        public static IReadOnlyList<SettingLevelEntry> All => Table;
+
+        /// <summary>Id의 줄. 없으면 null.</summary>
+        public static SettingLevelEntry Find(string id)
+        {
+            if (s_byId == null)
+            {
+                var map = new Dictionary<string, SettingLevelEntry>(StringComparer.Ordinal);
+                foreach (var e in Table) map[e.Id] = e;
+                s_byId = map;
+            }
+            return id != null && s_byId.TryGetValue(id, out var found) ? found : null;
+        }
+
+        /// <summary>설정 경로가 든 줄의 단계. 표에 없는 경로면 null.</summary>
+        public static SettingLevel? LevelOfPath(string path)
+        {
+            if (s_byPath == null)
+            {
+                var map = new Dictionary<string, SettingLevelEntry>(StringComparer.Ordinal);
+                foreach (var e in Table)
+                    foreach (var p in e.Paths) map[p] = e;
+                s_byPath = map;
+            }
+            return path != null && s_byPath.TryGetValue(path, out var found) ? found.Level : (SettingLevel?)null;
+        }
+
+        /// <summary>줄 단위로 나누는 페이지(씬 줄이나 코드 줄이 있는 페이지, 표 순서).</summary>
+        public static IReadOnlyList<string> RowPages
+        {
+            get
+            {
+                if (s_rowPages == null)
+                {
+                    var list = new List<string>();
+                    foreach (var e in Table)
+                        if (e.Page.Length > 0 && !list.Contains(e.Page)) list.Add(e.Page);
+                    s_rowPages = list;
+                }
+                return s_rowPages;
+            }
+        }
+
+        /// <summary>그 페이지의 씬 줄(표 순서).</summary>
+        public static IEnumerable<SettingLevelEntry> SceneEntries(string page)
+        {
+            foreach (var e in Table)
+                if (e.IsScene && e.Page == page) yield return e;
+        }
+
+        /// <summary>페이지 통째 단계가 있으면 true(개발자 도구·도움말·정보) — 그 페이지는 줄 단위로 나누지 않는다.</summary>
+        public static bool TryGetPageLevel(string page, out SettingLevel level)
+            => PageLevels.TryGetValue(page ?? "", out level);
+
+        /// <summary>그 단계의 줄이 지금 보기에서 보이는가 — Basic은 늘, Advanced는 고급을 켰을 때만, Hidden·Internal은 늘 숨김.</summary>
+        public static bool IsShown(SettingLevel level, bool advanced)
+            => level == SettingLevel.Basic || (level == SettingLevel.Advanced && advanced);
+
+        // ── 표 도우미 ──
+        /// <summary>씬 줄(알림 이름 없음) — Id는 "페이지/대상".</summary>
+        static SettingLevelEntry Row(string page, string target, SettingLevel level, params string[] paths)
+            => new SettingLevelEntry(page + "/" + target, level, page, target, paths, null);
+
+        /// <summary>설정 경로가 있는 고급 씬 줄 — 숨긴 값 알림 이름을 함께 단다.</summary>
+        static SettingLevelEntry AdvRow(string page, string target, string notice, params string[] paths)
+            => new SettingLevelEntry(page + "/" + target, SettingLevel.Advanced, page, target, paths, notice);
+
+        /// <summary>코드 줄(알림 이름 없음).</summary>
+        static SettingLevelEntry CodeRow(string id, string page, SettingLevel level, params string[] paths)
+            => new SettingLevelEntry(id, level, page, "", paths, null);
+
+        /// <summary>설정 경로가 있는 고급 코드 줄.</summary>
+        static SettingLevelEntry AdvCodeRow(string id, string page, string notice, params string[] paths)
+            => new SettingLevelEntry(id, SettingLevel.Advanced, page, "", paths, notice);
+
+        /// <summary>설정 창에 줄이 없는 칸(Internal).</summary>
+        static SettingLevelEntry NoRow(string id, params string[] paths)
+            => new SettingLevelEntry(id, SettingLevel.Internal, "", "", paths, null);
+    }
+}
