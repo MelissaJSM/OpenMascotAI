@@ -1,12 +1,14 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # scripts/ui/test_collect_panel.py
 # 관리 패널 기본 화면 글 수집기의 순수 함수 테스트 — 주소·항목 만들기, 수집·접기 스크립트 계약, 읽기 전용 지킴이(쓰기 답·소켓 글),
-# 가짜 상태 표(탭·덧씌우기·서버 원문과 같은 문장), 하위 화면 표, 자리 이름, 명령줄(종료 코드·--state·요약 줄), playwright 대역으로 본
-# 브라우저 쪽 배선(요청 답·소켓 중계·기본 창·탭 도는 순서). 실제 크로미움 테스트 둘은 playwright가 있을 때만 돈다.
+# 가짜 상태 표(탭·덧씌우기·서버 원문과 같은 문장·그 상태가 그려졌다는 표시와 웹 코드 id), 하위 화면 표, 자리 이름, 명령줄(종료 코드·--state·
+# 요약 줄·쓰고 있는 패널 자리 경고), playwright 대역으로 본 브라우저 쪽 배선(요청 답·소켓 중계와 그 글 수·기본 창·탭 도는 순서·표시 확인).
+# 실제 크로미움 테스트 셋은 playwright가 있을 때만 돈다.
 # 실행: (저장소 루트, conda ProjectLucia 환경의 파이썬) python -m pytest scripts/ui -q
 # EN: Pure-function tests for the control-panel simple-view collector (URL, items, collect/fold script contracts, read-only
-#     guard, fake-state table, sub-view table, spot names, CLI exit codes, --state and the summary line) plus the browser-side
-#     wiring against playwright stand-ins. The two real-browser tests run only where playwright is installed.
+#     guard, fake-state table and its markers, sub-view table, spot names, CLI exit codes, --state, the summary line and the
+#     live-port warning) plus the browser-side wiring against playwright stand-ins (socket frame count, marker check). The
+#     three real-browser tests run only where playwright is installed.
 # ──────────────────────────────────────────────────────────────────────────────
 import copy
 import json
@@ -432,8 +434,21 @@ def test_relay_rewrites_status_and_drops_page_messages():
     log = json.dumps({"type": "log_added", "payload": {"message": "x"}})
     ws.server.handler(log)
     assert json.loads(ws.sent[0])["payload"]["running"] is False and ws.sent[1] == log
+    assert got.frames == 2                                               # 서버 → 페이지 글을 센다(부팅 뒤 0이면 수집 실패)
     ws.handler("hello")                                                  # 페이지 → 서버 글은 넘기지 않는다
-    assert ws.server.sent == [] and got.writes == ["WS /ws"]
+    assert ws.server.sent == [] and got.writes == ["WS /ws"] == [cp.WS_WRITE]
+
+
+def test_relay_hands_page_messages_to_the_caller_when_asked():
+    """동작 검사(check_panel_behavior.py)는 같은 중계를 쓰되 페이지 → 서버 글을 자기 기록으로 받는다 — 그래도 서버로는 넘기지 않는다."""
+    got, seen = cp.Collected(), []
+    ws = FakeSocket()
+    cp._relay(ws, "normal", got, on_page=seen.append)
+    frame = json.dumps({"type": "status", "payload": {"running": True}})
+    ws.server.handler(frame)
+    assert ws.sent == [frame] and got.frames == 1                       # 평소 상태는 덧씌우지 않는다
+    ws.handler("from page")
+    assert seen == ["from page"] and ws.server.sent == [] and got.writes == []
 
 
 def test_on_dialog_counts_and_closes():
@@ -448,9 +463,11 @@ def test_on_dialog_counts_and_closes():
 
 
 class FakePage:
-    """page 대역 — 보이는 사이드바 탭(tabs)을 정하고, 누른 것·펼친 접기·모은 구역을 calls에 차례로 남긴다."""
-    def __init__(self, tabs):
+    """page 대역 — 보이는 사이드바 탭(tabs)을 정하고, 누른 것·펼친 접기·모은 구역·표시 확인을 calls에 차례로 남긴다. 열면(goto) 소켓 처리기에
+    소켓을 하나 이어 서버가 접속 직후 보내는 상태 틀 하나를 흘린다(frames=False면 흘리지 않는다). marker_ok=False면 표시가 보이지 않는다."""
+    def __init__(self, tabs, frames=True, marker_ok=True):
         self.tabs, self.calls = tabs, []
+        self.frames, self.marker_ok, self.socket_handler = frames, marker_ok, None
 
     def on(self, event, fn):
         pass
@@ -460,12 +477,23 @@ class FakePage:
 
     def route_web_socket(self, pattern, fn):
         self.calls.append(("ws", pattern))
+        self.socket_handler = fn
 
     def goto(self, url, wait_until=None):
         self.calls.append(("goto", url))
+        ws = FakeSocket()
+        self.socket_handler(ws)
+        if self.frames:
+            ws.server.handler(json.dumps({"type": "status", "payload": {"running": True}}))
 
-    def wait_for_function(self, js):
-        assert js == cp.BOOTED_JS
+    def wait_for_function(self, js, arg=None, timeout=None):
+        if js == cp.BOOTED_JS:
+            return True
+        assert js == cp.MARKER_JS and timeout == cp.MARKER_WAIT_MS
+        self.calls.append(("marker", [tuple(c) for c in arg]))
+        if not self.marker_ok:
+            raise RuntimeError("Timeout 5000ms exceeded")     # playwright TimeoutError 대역
+        return True
 
     def wait_for_timeout(self, ms):
         pass
@@ -522,6 +550,107 @@ def test_collect_spot_fake_state_visits_only_its_tabs():
     with pytest.raises(cp.CollectError):
         cp._collect_spot(browser, "http://127.0.0.1:3986", "first_run", "ko", 0, cp.Collected())
     assert browser.closed
+
+
+def test_collect_spot_checks_the_fake_state_marker_on_its_tab_before_gathering():
+    """가짜 상태는 표시 탭을 연 뒤 모으기 전에 그 상태가 그려졌는지 본다 — 보이지 않으면 CollectError(덧씌우기가 빗나간 조용한 통과 방지, 8단계
+    검토). 평소 상태에는 표시가 없다."""
+    page = FakePage(["library", "monitoring"])
+    got = cp.Collected()
+    cp._collect_spot(FakeBrowser(page), "http://127.0.0.1:3986", "downloading", "ko", 0, got)
+    marker = page.calls.index(("marker", [(f"#lib-bar-{cp.DOWNLOADING_KEY}", None)]))
+    assert page.calls[marker - 1] == ("click", '#sidebar .nav-btn[data-tab="library"]')
+    assert page.calls[marker + 1] == ("folds", "#tab-library")             # 표시를 본 뒤에 모은다
+    assert sum(1 for c in page.calls if c[0] == "marker") == 1 and got.frames == 1
+    plain = FakePage(["monitoring"])
+    cp._collect_spot(FakeBrowser(plain), "http://127.0.0.1:3986", "normal", "ko", 0, cp.Collected())
+    assert not [c for c in plain.calls if c[0] == "marker"]
+    for state in ("first_run", "problem", "external", "downloading"):
+        browser = FakeBrowser(FakePage(["monitoring", "llm", "library", "character"], marker_ok=False))
+        with pytest.raises(cp.CollectError, match=f"{state}: 가짜 상태가 화면에 그려지지 않았습니다"):
+            cp._collect_spot(browser, "http://127.0.0.1:3986", state, "en", 0, cp.Collected())
+        assert browser.closed, state
+
+
+def test_collect_spot_requires_a_socket_frame_after_boot():
+    """부팅 뒤 서버 → 페이지 소켓 글이 하나도 오지 않으면 CollectError — 상태 틀 덧씌우기가 소켓을 거치고, 끊긴 화면을 모으지 않게(8단계 검토)."""
+    browser = FakeBrowser(FakePage(["monitoring"], frames=False))
+    with pytest.raises(cp.CollectError, match="소켓 글이 0개"):
+        cp._collect_spot(browser, "http://127.0.0.1:3986", "problem", "ko", 0, cp.Collected())
+    assert browser.closed
+    got = cp.Collected(frames=7)                                             # 앞 자리의 글은 세지 않는다 — 이 자리에서 새로 와야 한다
+    with pytest.raises(cp.CollectError):
+        cp._collect_spot(FakeBrowser(FakePage(["monitoring"], frames=False)), "http://127.0.0.1:3986", "normal", "ko", 0, got)
+
+
+# ── 가짜 상태 표시(8단계 검토) ────────────────────────────────────────────────
+def test_every_fake_state_has_a_marker_on_one_of_its_tabs():
+    assert cp.STATES["normal"]["marker"] is None
+    for name in cp.STATE_NAMES[1:]:
+        marker = cp.STATES[name]["marker"]
+        assert marker and marker[0] in cp.STATES[name]["tabs"], name
+        assert marker[1] and all(sel.startswith("#") and (absent is None or isinstance(absent, str)) for sel, absent in marker[1]), name
+    assert cp.STATES["first_run"]["marker"][1] == (("#mon-setup", None), ("#mon-step-files", "done"))
+
+
+def test_marker_selectors_are_the_web_code_ids():
+    """표시 선택자는 웹 코드의 id다 — 바뀌면 표시가 늘 안 보여 수집이 늘 실패한다(그래서 여기서 먼저 잡는다)."""
+    web = "OpenMascotAI_Server/Ui/web/js/"
+    problem = read(web + "tabs/monitoring/problem_card.js")
+    assert 'id="mon-problem"' in problem and "card.hidden = !d || d.seq === dismissedSeq;" in problem
+    setup = read(web + "tabs/monitoring/setup_card.js")
+    assert 'id="mon-setup"' in setup and 'id="mon-step-${s.id}"' in setup and '{ id: "files",' in setup
+    assert 'row.classList.toggle("done", step.done);' in setup and "files: { done: !missing.length," in setup
+    resources = read(web + "tabs/monitoring/resources.js")
+    assert 'id="mon-api-cost-row"' in resources and "if (row) row.hidden = !nowApi;" in resources
+    rows = read(web + "tabs/library/rows.js")
+    assert 'id="lib-bar-${key}"' in rows and "bar.hidden = !running;" in rows
+    assert cp.DOWNLOADING_ROW["running"] is True and cp.PROBLEM_STATUS["diagnosis"] and cp.API_STATUS["provider_mode"] == "api"
+
+
+def test_marker_script_contract():
+    js = cp.MARKER_JS
+    for needle in ("conditions.every(", "document.querySelector(selector)", "checkVisibility", "classList.contains(absent)"):
+        assert needle in js, needle
+
+
+def test_marker_script_on_fixture_page():
+    """보이는 요소만 표시로 친다 — 숨김·없는 요소·없어야 할 클래스가 붙은 요소는 아니다."""
+    pw = pytest.importorskip("playwright.sync_api")
+    html = """<div id="shown">a</div><div id="hidden" hidden>b</div><div id="done" class="done">c</div>
+<div style="display:none"><div id="inside">d</div></div>"""
+    cases = [([["#shown", None]], True), ([["#hidden", None]], False), ([["#missing", None]], False),
+             ([["#inside", None]], False), ([["#done", None]], True), ([["#done", "done"]], False),
+             ([["#shown", "done"], ["#done", None]], True), ([["#shown", None], ["#hidden", None]], False)]
+    with pw.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            page = browser.new_page()
+            page.set_content(html)
+            got = [page.evaluate(cp.MARKER_JS, conditions) for conditions, _ in cases]
+        finally:
+            browser.close()
+    assert got == [want for _, want in cases]
+
+
+@pytest.mark.parametrize("url, warns", [("http://127.0.0.1:3990", True), ("http://127.0.0.1:4009/", True),
+                                        ("http://127.0.0.1:3986", False), ("http://127.0.0.1:3980", False),
+                                        ("http://127.0.0.1:4010", False), ("http://127.0.0.1", False), ("not a url", False)])
+def test_live_port_warning(url, warns):
+    line = cp.live_port_warning(url)
+    assert bool(line) is warns
+    if warns:
+        assert line.startswith("경고:") and "3986" in line
+
+
+def test_main_warns_when_pointed_at_the_live_panel(tmp_path, monkeypatch, capsys):
+    fake, calls = fake_collect(cp.to_items("tab/llm", "ko", ["대화 모델"]))
+    monkeypatch.setattr(cp, "collect", fake)
+    assert cp.main(["--out", str(tmp_path / "c.json"), "--no-check", "--base-url", "http://127.0.0.1:3990"]) == 0
+    first = capsys.readouterr().out.splitlines()[0]
+    assert first.startswith("경고: 3990번은") and calls[-1][0] == "http://127.0.0.1:3990"
+    assert cp.main(["--out", str(tmp_path / "c.json"), "--no-check"]) == 0
+    assert "경고" not in capsys.readouterr().out
 
 
 # ── 실제 크로미움(playwright가 있을 때만 — uv run --with playwright --with pytest, conda 환경에서는 건너뛴다) ─────────

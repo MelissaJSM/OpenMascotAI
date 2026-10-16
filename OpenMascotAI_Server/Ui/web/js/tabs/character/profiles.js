@@ -40,7 +40,7 @@ import { notify } from "../../notice.js";
 import { reloadLossLines, reloadPage } from "../../reload.js";
 import { restartCostText } from "../../restart_cost.js";
 import { rememberFocus, restoreFocus } from "../../row_focus.js";
-import { refPart, refWarningPointer } from "../../voice_file_notes.js";
+import { refPart, refWarningCount, refWarningPointer } from "../../voice_file_notes.js";
 import * as unsaved from "../../unsaved.js";
 import { on } from "../../ws.js";
 import { appendLog } from "../logs.js";
@@ -417,7 +417,7 @@ async function loadProfile(name) {
   }
   const parts = [t("'{0}' 프로필을 불러왔습니다", name)];
   if (tail) parts.push(tail);
-  if (refWarnings.length) parts.push(refWarningPointer(refWarnings.length));
+  if (refWarnings.length) parts.push(refWarningPointer(refWarningCount(refWarnings)));   // 파일 수(같은 감정의 경고 여럿은 하나)
   if (notes.length) parts.push(t("경고: {0}", notes.join(" / ")));
   // 폼을 저장된(불러온) 설정으로 다시 채운다 — 옛 폼 그대로 [설정 적용]을 누르면 불러오기 전 값이 되살아난다(reload.js)
   reloadPage({ tab: "character", focus: "ch-profiles-title", notice: parts.join(" · "), refWarnings,

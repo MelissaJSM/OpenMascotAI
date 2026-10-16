@@ -168,9 +168,10 @@ function monitoringShown() {
   return Boolean(section && section.classList.contains("active"));
 }
 
-/** System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1 — 다른 탭 log() 래퍼와 같은 규칙). */
-function report(message, css = "log-info") {
-  appendLog({ channel: "system", css, message });
+/** System 로그창에 한 줄 남기고, 결과(성공·경고·실패)면 사이드바 알림에도 보인다(보고서 U1 — 다른 탭 log() 래퍼와 같은 규칙). tech(원문)가
+ *  있으면 로그 줄 끝에만 붙인다 — 알림은 쉬운 한 줄(기본 화면에 기술 원문을 내지 않는다, main.js report와 같다). */
+function report(message, css = "log-info", tech = "") {
+  appendLog({ channel: "system", css, message: tech ? `${message} (${tech})` : message });
   notify(message, css);
 }
 

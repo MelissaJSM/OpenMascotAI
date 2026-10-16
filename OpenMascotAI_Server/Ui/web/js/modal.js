@@ -11,7 +11,8 @@
 // 창에 온 것이 아닌 누름은 받지 않는다(6단계 최종 검토 — 확인 창과 같은 규칙): 바깥 누르기는 바탕에서 눌렀다 바탕에서 뗀 것만(창 글에서 시작한
 // 끌기가 바탕에서 끝나도 닫지 않는다 — panel_window.js cancelOnBackdrop), 마우스 두 번 누르기의 둘째 누름(click.detail 2 이상)은 [✕]·하는 일
 // 버튼·바탕에서 받지 않고(창을 연 [진단 묶음 저장]을 두 번 누르면 둘째 누름이 막 뜬 창의 바탕에 떨어져 창이 번쩍 닫혔다), 누르고 있던 Enter의
-// 반복은 버튼을 누르지 않는다(창을 연 Enter를 누른 채면 첫 버튼 [저장]이 눌려 미리보기를 읽기도 전에 저장했다). 바탕을 눌러도 포커스는 창에 남는다.
+// 반복은 버튼을 누르지 않는다(창을 연 Enter를 누른 채면 첫 버튼 [저장]이 눌려 미리보기를 읽기도 전에 저장했다). 누르고 있던 Esc의 반복도 이 창을
+// 닫지 않는다(위 확인 창을 닫은 Esc를 누른 채면 이 창까지 닫혔다 — 8단계 검토). 바탕을 눌러도 포커스는 창에 남는다.
 // 본문은 부르는 쪽이 만든 Element다(서버 문자열은 textContent로 넣어 온다) — 여기서 innerHTML에 섞는 것은 고정 틀과 번역된
 // 닫기 라벨뿐이다. 한 번에 하나만 연다(파일 선택기 filepicker.js도 같은 #modal-root를 쓰지만 둘이 겹쳐 뜨지 않는다).
 // 부르는 곳: tabs/monitoring/diag_bundle.js(진단 묶음 미리보기). 확인·입력(예전 브라우저 기본 창)은 이 모듈이 아니라 dialog.js의 패널 안 창이다.
@@ -24,7 +25,8 @@
 //     skipped too). onClick gets (close, button, say) — say(text) writes the in-window status line, since the sidebar notice
 //     is inert (not read aloud) while the window is open. Like the confirm dialog it ignores input not meant for it: the
 //     backdrop closes only on a press and release both on it, the second click of a double-click is ignored on [✕], the
-//     action buttons and the backdrop, and a held Enter's repeats press nothing. Server text arrives as Elements built
+//     action buttons and the backdrop, a held Enter's repeats press nothing and a held Esc's repeats (after it closed a
+//     confirm dialog on top) do not close this window. Server text arrives as Elements built
 //     with textContent; only the fixed frame and the translated close label go through innerHTML. One window at a time
 //     (the file picker, filepicker.js, shares #modal-root but never opens on top of it). Used by
 //     tabs/monitoring/diag_bundle.js (diagnostic bundle preview).
@@ -64,11 +66,12 @@ export function openModal({ title, body, actions = [], onClose = null, fallback 
   const say = (text) => { if (!closed) announce(msg, text, () => !closed); };
 
   /** 모달이 열린 동안 Esc → 닫기(보고서 U14), Tab·Shift+Tab은 창 안에서, 누르고 있던 Enter의 반복은 막는다(버튼을 누르지 않는다 — Space의
-   *  반복은 굴려 읽는 글 칸을 계속 굴리게 둔다: 버튼은 Space를 뗄 때 한 번만 눌린다). 위에 뜬 확인 창이 받는 키와 이미 처리된
-   *  키(defaultPrevented)는 건드리지 않는다. 닫힐 때 떼어 낸다. */
+   *  반복은 굴려 읽는 글 칸을 계속 굴리게 둔다: 버튼은 Space를 뗄 때 한 번만 눌린다). 누르고 있던 Esc의 반복도 닫지 않는다 — 위에 뜬 확인 창을
+   *  닫은 Esc를 누른 채면 그 반복이 이 창까지 닫았다(8단계 검토). 위에 뜬 확인 창이 받는 키와 이미 처리된 키(defaultPrevented)는 건드리지
+   *  않는다. 닫힐 때 떼어 낸다. */
   const onKey = (e) => {
     if (e.defaultPrevented || dialogIsOpen()) return;
-    if (e.repeat && e.key === "Enter") {
+    if (e.repeat && (e.key === "Enter" || e.key === "Escape")) {
       e.preventDefault();
     } else if (e.key === "Escape") {
       e.preventDefault();

@@ -21,7 +21,8 @@
 // 창에 온 것이 아닌 누름은 받지 않는다(6단계 최종 검토 — 확인 창과 같은 규칙): [찾기]를 두 번 누르면 둘째 누름(click.detail 2)과 dblclick이 막 뜬
 // 창의 그 자리 목록 항목에 떨어져 읽기도 전에 파일을 골라 닫거나 폴더로 들어갔다 — 두 번 누르기와 파일 한 번 누르기는 창이 열린 뒤 창 안에서
 // 새로 누른 것만 받는다(panel_window.js freshPress — 창 안에서 파일을 두 번 눌러 고르기는 그대로). [찾기]에서 누르고 있던 Enter의 반복은 목록
-// 항목을 누르지 않는다(첫 파일을 골라 닫거나 첫 폴더로 들어갔다). [선택]·[취소]는 둘째 누름을 받지 않는다. 바깥(어두운 바탕)은 다른 두 창처럼
+// 항목을 누르지 않는다(첫 파일을 골라 닫거나 첫 폴더로 들어갔다). 누르고 있던 Esc의 반복은 창을 닫지 않는다(위 확인 창을 닫은 Esc를 누른 채면
+// 이 창까지 닫혔다 — 8단계 검토). [선택]·[취소]는 둘째 누름을 받지 않는다. 바깥(어두운 바탕)은 다른 두 창처럼
 // 바탕에서 눌렀다 바탕에서 뗀 것만 취소이고(창 글에서 시작한 끌기·둘째 누름은 아니다 — cancelOnBackdrop), 바탕을 눌러도 포커스는 창에 남는다.
 // 호출처: tabs/ttsfilter/ref_audio.js(참조 음성 찾아보기). 모달은 index.html의 #modal-root에 그린다.
 // EN: Modal file/folder picker backed by the server's /api/browse (replaces QFileDialog) —
@@ -33,7 +34,8 @@
 //     to the opener or a sensible fallback (never the body) before the result resolves — the helpers shared with dialog.js
 //     (panel_window.js). Keys meant for a confirm dialog on top, or already handled, are ignored. Input not meant for it is
 //     ignored too: double-clicks and single file clicks count only after a fresh press inside the window (the second click of
-//     a double-click on [Browse] used to pick the file under the pointer), held-Enter repeats press no list item, [Select] and
+//     a double-click on [Browse] used to pick the file under the pointer), held-Enter repeats press no list item, held-Esc
+//     repeats do not close it (after the first Esc closed a confirm dialog on top), [Select] and
 //     [Cancel] ignore the second click, and the backdrop cancels only on a press and release both on it, like the other
 //     windows. Used by tabs/ttsfilter/ref_audio.js; renders into #modal-root.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -86,13 +88,14 @@ function openPicker({ mode, exts = [], start = "" }) {
     let quiet = [];            // 이 창이 잠근 바탕(lockBackground) — 닫을 때 그것만 푼다
     const tried = new Set();   // 처음 들어갈 곳 후보(사용자 폴더 → 루트들) 중 이미 시도한 곳 — 실패하면 다음 후보, 다 실패하면 안내만
 
-    /** 모달이 열린 동안 Esc → 취소(보고서 U14), Tab·Shift+Tab은 창 안에서. 위에 뜬 확인 창이 받는 키와 이미 처리된 키(defaultPrevented)는
-     *  건드리지 않는다. 닫힐 때 떼어 낸다. */
+    /** 모달이 열린 동안 Esc → 취소(보고서 U14), Tab·Shift+Tab은 창 안에서. 누르고 있던 Esc의 반복은 닫지 않는다 — 위에 뜬 확인 창을 닫은 Esc를
+     *  누른 채면 그 반복이 이 창까지 닫았다(8단계 검토). 위에 뜬 확인 창이 받는 키와 이미 처리된 키(defaultPrevented)는 건드리지 않는다. 닫힐 때
+     *  떼어 낸다. */
     const onKey = (e) => {
       if (e.defaultPrevented || dialogIsOpen()) return;
       if (e.key === "Escape") {
         e.preventDefault();
-        done(null);
+        if (!e.repeat) done(null);
       } else if (e.key === "Tab") {
         trapTab(e, box, tabStops(box));
       }

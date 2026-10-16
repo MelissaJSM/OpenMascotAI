@@ -1,14 +1,17 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # scripts/ui/test_check_panel_behavior.py
 # 관리 패널 동작 검사의 순수 함수 테스트 — 검사 표, 요청 답하기(GET이 아닌 /api/는 가짜·GET은 그대로·/api 밖은 그대로), 종료 코드,
-# --check 고르기, main(가짜 실행기로 JSON 쓰기), 주소, 요청·기본 창 처리(가짜 route·dialog), 검사가 기대는 웹 코드의 id·함수·화면 글
-# (웹 파일을 저장소에서 직접 읽는다), playwright 지연 import, 끼워 넣는 JS의 괄호 짝.
+# --check 고르기, main(가짜 실행기로 JSON 쓰기·쓰고 있는 패널 자리 경고), 주소, 요청·소켓·기본 창 처리(가짜 route·socket·dialog — 소켓은 수집기의
+# 중계), 부팅 뒤 소켓 글 기다리기·조건 기다리기, 검사 함수의 계약(저장 요청 전부를 센다·확인 앞은 조건 기다리기·누르고 있는 키), 검사가 기대는 웹
+# 코드의 id·함수·화면 글(웹 파일을 저장소에서 직접 읽는다), playwright 지연 import, 끼워 넣는 JS의 괄호 짝.
 # 실행: (저장소 루트, conda ProjectLucia 환경의 파이썬) python -m pytest scripts/ui -q
 # EN: Pure tests for the control-panel behaviour checks (check table, request answering, exit codes, --check selection, main with a
-#     fake runner, page URL, route/dialog handling with stub objects, the web ids/functions/strings the checks rely on, the lazy
-#     playwright import and bracket balance of the injected JS). No playwright needed.
+#     fake runner and the live-port warning, page URL, route/socket/dialog handling with stub objects, the frame and condition
+#     waits, the check contracts — every write counted, condition waits before assertions, held-key rounds —, the web
+#     ids/functions/strings the checks rely on, the lazy playwright import and bracket balance of the injected JS). No playwright needed.
 # ──────────────────────────────────────────────────────────────────────────────
 import ast
+import inspect
 import json
 import re
 from pathlib import Path
@@ -224,6 +227,79 @@ def test_session_answers_writes_and_lets_gets_through():
     assert s.seen[3][2] == {"dir": "D:" + chr(92)}
 
 
+class StubSocket:
+    """route_web_socket 처리기가 받는 소켓 대역 — 보낸 글(sent)과 받는 처리기(handler), 이은 서버 쪽(server)."""
+    def __init__(self):
+        self.sent, self.handler, self.server = [], None, None
+
+    def connect_to_server(self):
+        self.server = StubSocket()
+        return self.server
+
+    def on_message(self, fn):
+        self.handler = fn
+
+    def send(self, message):
+        self.sent.append(message)
+
+
+def test_session_socket_goes_through_the_collector_relay():
+    """소켓은 수집기와 같은 중계 — 서버 → 페이지 글은 그대로 넘기며 세고(relay.frames), 페이지 → 서버 글은 넘기지 않고 쓰기로 남긴다(answered —
+    저장 요청이 없어야 하는 확인이 함께 센다). '서버에 닿지 않는다'가 서버가 받은 글을 읽지 않는 데 기대지 않게(8단계 검토)."""
+    s = cpb.Session(BASE)
+    s.check = "apply_blocked_when_nothing_changed"
+    ws = StubSocket()
+    s.handle_socket(ws)
+    frame = json.dumps({"type": "status", "payload": {"running": True, "overall": "running(ready)"}})
+    ws.server.handler(frame)
+    assert ws.sent == [frame] and s.relay.frames == 1                    # 평소 상태 — 덧씌우지 않는다
+    mark = len(s.answered)
+    ws.handler(json.dumps({"type": "anything"}))
+    assert ws.server.sent == []                                           # 서버로 넘기지 않는다
+    assert s.answered == ["WS /ws"] and s.result["answered"] == ["apply_blocked_when_nothing_changed: WS /ws"]
+    assert s.writes_since(mark) == ["WS /ws"], "페이지 → 서버 소켓 글은 저장 요청으로 센다"
+
+
+class StubPage:
+    """wait_frames·wait_js 대역 — wait_for_timeout마다 tick()을 부르고, wait_for_function은 ok면 통과·아니면 시간 초과처럼 던진다."""
+    def __init__(self, tick=lambda: None, ok=True):
+        self.tick, self.ok, self.waited, self.asked = tick, ok, 0, []
+
+    def wait_for_timeout(self, ms):
+        self.waited += ms
+        self.tick()
+
+    def wait_for_function(self, js, arg=None, timeout=None):
+        self.asked.append((js, arg, timeout))
+        if not self.ok:
+            raise RuntimeError("Timeout exceeded")
+
+
+def test_wait_frames_needs_a_socket_frame_after_boot():
+    """부팅 뒤 서버 → 페이지 소켓 글이 FRAME_TIMEOUT_MS 안에 하나도 없으면 RuntimeError — 그 검사는 못 한 것(2)이다(연결이 끊긴 화면)."""
+    s = cpb.Session(BASE)
+    s.page = StubPage()
+    with pytest.raises(RuntimeError, match="소켓 글이 오지 않았습니다"):
+        cpb.wait_frames(s, 0)
+    assert s.page.waited >= cpb.FRAME_TIMEOUT_MS
+    s = cpb.Session(BASE)
+    s.relay.frames = 5
+
+    def arrive():
+        s.relay.frames += 1
+    s.page = StubPage(tick=arrive)
+    cpb.wait_frames(s, 5)                                                 # 앞 부팅의 글은 세지 않는다 — 새 글 하나가 오면 끝
+    assert s.relay.frames == 6 and s.page.waited == 50
+
+
+def test_wait_js_reports_whether_the_condition_came():
+    s = cpb.Session(BASE)
+    s.page = StubPage(ok=True)
+    assert cpb.wait_js(s, cpb.NO_DIALOG_JS) is True and s.page.asked == [(cpb.NO_DIALOG_JS, None, cpb.WAIT_MS)]
+    s.page = StubPage(ok=False)
+    assert cpb.wait_js(s, cpb.ANSWERS_AT_LEAST_JS, 2, timeout=10) is False and s.page.asked == [(cpb.ANSWERS_AT_LEAST_JS, 2, 10)]
+
+
 def test_session_aborts_when_a_fake_answer_breaks():
     s = cpb.Session(BASE)
     s.check = "dialog_double_click"
@@ -271,9 +347,11 @@ def test_session_run_marks_ok_and_errors(monkeypatch):
                     'data-tab="monitoring"', 'data-tab="character"', 'data-tab="sql"', 'class="nav-btn']),
     ("js/dialog.js", ["export function confirmDialog", 'id="dialog-title"', 'id="dialog-body"', 'class="dialog-cancel"',
                       'class="dialog-confirm"', '"dialog-sr"', "spec.followUp", "e.detail > 1", "e.repeat"]),
-    ("js/modal.js", ["export function openModal", 'class="modal"', 'e.key === "Escape"', "dialogIsOpen()"]),
+    ("js/modal.js", ["export function openModal", 'class="modal"', 'e.key === "Escape"', "dialogIsOpen()",
+                     'if (e.repeat && (e.key === "Enter" || e.key === "Escape")) {']),
     ("js/filepicker.js", ["export function pickFile", 'id="fp-path"', 'id="fp-list"', '"fp-dir"', '"fp-file"', "/api/browse",
-                          'addEventListener("dblclick"', "e.repeat"]),
+                          'addEventListener("dblclick"', "e.repeat", 'class="modal"', "if (!e.repeat) done(null);"]),
+    ("js/ws.js", ["new WebSocket(`ws://${location.host}/ws`)"]),
     ("js/panel_window.js", ["export function focusBack", "export function freshPress"]),
     ("js/tabs/character/profiles.js", [f'id="{cpb.PROFILE_NAME_ID}"', 'unsaved.register("character"']),
     ("js/unsaved.js", ["export function register", "export function names"]),
@@ -314,6 +392,68 @@ def test_english_texts_are_the_en_json_translations():
     assert tuple(en[text] for text in ko["apply_clean"]) == eng["apply_clean"]
     assert en["저장하지 않은 것: {0}"].replace("{0}", en["캐릭터 탭에 적던 프로필 이름"]) == eng["leave_item"]
     assert set(cpb.TEXTS) == set(cpb.LANGS)
+
+
+# ── 검사 함수의 계약(8단계 검토 — 거짓 통과·정해진 기다림) ──────────────────────────────────────
+def check_source(name: str) -> str:
+    return inspect.getsource(cpb.CHECKS[name])
+
+
+def test_apply_check_counts_every_write_not_just_the_config_save():
+    """[설정 적용] 검사는 저장(PUT /api/config)만이 아니라 저장·동작 요청 전부를 본다(writes_since — 관리 서버에 알리기·메모리 예상만 뺀다) —
+    바뀐 것이 없을 때 다시 시작을 부르는 회귀도 잡는다."""
+    src = check_source("apply_blocked_when_nothing_changed")
+    assert src.count("s.writes_since(mark) == []") == 2
+    assert '"PUT /api/config" not in' not in src
+    assert cpb.READ_LIKE == ("POST /api/ui/dirty", "POST /api/llm/vram-estimate")
+
+
+def test_runner_relays_the_socket_and_boot_waits_for_a_frame():
+    runner = inspect.getsource(cpb.run_checks)
+    assert 's.page.route_web_socket("**/ws", s.handle_socket)' in runner and 's.page.route("**/api/**", s.handle_route)' in runner
+    boot = inspect.getsource(cpb.boot)
+    assert boot.index("frames = s.relay.frames") < boot.index("s.page.goto(") < boot.index("wait_frames(s, frames)")
+    assert "collect_panel._relay(ws, \"normal\", self.relay, on_page=" in inspect.getsource(cpb.Session.handle_socket)
+
+
+def test_checks_wait_for_conditions_before_asserting():
+    """확인 앞의 기다림은 조건 기다리기다(wait_js·wait_title·wait_any_dialog·wait_for_selector) — 정해진 시간만 기다리는 곳은 일어나지 않아야
+    하는 것을 보는 틈(QUIET_MS), 누르고 있는 키의 반복 간격(80), 창이 뜬 조건 바로 뒤 나타나는 효과의 틈(DIALOG_SETTLE_MS), 묻지 않고 떠난 뒤의
+    되돌리기(300)뿐이다(8단계 검토 — 예전 400·350·250·600ms는 느린 컴퓨터에서 이르게 보고, 빠른 컴퓨터에서 헛되이 기다렸다)."""
+    allowed = {"QUIET_MS", "80", "DIALOG_SETTLE_MS", "300"}
+    for name in cpb.CHECKS:
+        src = check_source(name)
+        waits = re.findall(r"wait_for_timeout\(([^)]*)\)", src)
+        assert set(waits) <= allowed, (name, waits)
+        assert "wait_js(" in src or "wait_title(" in src, name
+        for m in re.finditer(r"wait_for_timeout\(DIALOG_SETTLE_MS\)", src):
+            before = src[:src.rfind("\n", 0, m.start())].splitlines()[-1]       # 그 줄 바로 앞 줄
+            assert "wait_for_selector(" in before, (name, "나타나는 효과의 틈은 창이 뜬 조건 바로 뒤에만", before)
+    assert "wait_for_timeout(300)" in check_source("leave_tab_asks_for_unsaved_input")
+
+
+@pytest.mark.parametrize("name, needles", [
+    ("dialog_double_click", ['s.page.keyboard.down("Enter")', "for _ in range(REPEATS):", "누르고 있는 Enter"]),
+    ("dialog_reverse_stacking", ['s.page.keyboard.down("Enter")', "for _ in range(REPEATS):", "MODAL_OPEN_JS"]),
+    ("dialog_esc_over_modal", ['s.page.keyboard.down("Escape")', "for _ in range(REPEATS):", "MODAL_THEN_DIALOG_JS",
+                               "PICKER_THEN_DIALOG_JS"]),
+    ("filepicker_double_click_and_held_enter", ['s.page.keyboard.down("Enter")', "for _ in range(REPEATS):"]),
+])
+def test_held_key_rounds(name, needles):
+    """누르고 있는 키(반복 — keyboard.down을 거듭하면 repeat: true): 두 번 묻는 창·창을 연 버튼(Enter — 반복이 창 버튼을 누르지 않는다),
+    미리보기·파일 고르기 창 위의 확인 창(Esc — 반복이 아래 창을 닫지 않는다), 파일 줄(Enter)."""
+    src = check_source(name)
+    missing = [n for n in needles if n not in src]
+    assert missing == [], (name, missing)
+    assert cpb.REPEATS >= 2
+
+
+def test_main_warns_when_pointed_at_the_live_panel(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cpb, "run_checks", lambda base_url, names: result({n: "ok" for n in names}))
+    assert cpb.main(["--out", str(tmp_path / "r.json"), "--base-url", "http://127.0.0.1:3990"]) == 0
+    assert capsys.readouterr().out.splitlines()[0].startswith("경고: 3990번은")
+    assert cpb.main(["--out", str(tmp_path / "r.json")]) == 0
+    assert "경고" not in capsys.readouterr().out
 
 
 # ── 소스 계약 ────────────────────────────────────────────────────────────────

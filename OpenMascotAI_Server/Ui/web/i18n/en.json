@@ -1256,13 +1256,13 @@
       "ctx": ""
     },
     {
-      "ko": "{0} 탭을 불러오지 못해 그 탭의 설정은 저장에서 뺍니다 — 저장된 값은 그대로입니다",
-      "en": "The {0} tab couldn't be loaded, so its settings are left out of saving - the saved values stay as they are",
+      "ko": "{0} 탭을 불러오지 못해 그 탭의 설정은 저장에서 뺍니다(저장된 값은 그대로입니다) — 그 탭에서 [다시 시도]를 눌러 보세요",
+      "en": "The {0} tab couldn't be loaded, so its settings are left out of saving (the saved values stay as they are) - press [Try again] on that tab",
       "ctx": ""
     },
     {
-      "ko": "{0} 탭의 {1} 부분을 불러오지 못해 그 설정은 저장에서 뺍니다 — 저장된 값은 그대로입니다",
-      "en": "The {1} part of the {0} tab couldn't be loaded, so its settings are left out of saving - the saved values stay as they are",
+      "ko": "{0} 탭의 {1} 부분을 불러오지 못해 그 설정은 저장에서 뺍니다(저장된 값은 그대로입니다) — 그 탭에서 [다시 시도]를 눌러 보세요",
+      "en": "The {1} part of the {0} tab couldn't be loaded, so its settings are left out of saving (the saved values stay as they are) - press [Try again] on that tab",
       "ctx": ""
     },
     {
@@ -2241,6 +2241,11 @@
       "ctx": ""
     },
     {
+      "ko": "기억해 둔 [저사양] 전 설정이 없어 기본값(목소리·감정 분석은 그래픽카드, 음성 인식은 켜기)으로 바꿨습니다 — [설정 적용]을 누르면 반영되고, 그 전에는 [저사양]으로 다시 바꿀 수 있습니다",
+      "en": "No settings from before [Low spec] were remembered, so this switched to the defaults (voice and emotion analysis on the graphics card, speech recognition on) - press [Apply settings] to take effect, or [Low spec] to switch back before that",
+      "ctx": ""
+    },
+    {
       "ko": "기타",
       "en": "Other",
       "ctx": ""
@@ -2512,7 +2517,7 @@
     },
     {
       "ko": "다운로드 탭 → 필수 파일에서 '대화 엔진 (모든 그래픽카드)'을 받으세요",
-      "en": "Download 'Chat engine (any graphics card)' under Essential files in the Downloads tab",
+      "en": "Download 'Chat engine (any graphics card)' under Required files in the Downloads tab",
       "ctx": ""
     },
     {
@@ -3571,8 +3576,8 @@
       "ctx": ""
     },
     {
-      "ko": "목소리·감정 분석·음성 인식을 [저사양] 전 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다",
-      "en": "Put voice, emotion analysis and speech recognition back to how they were before [Low spec] - press [Apply settings] to take effect",
+      "ko": "목소리·감정 분석·음성 인식을 [저사양] 전 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영되고, 그 전에는 [저사양]으로 다시 바꿀 수 있습니다",
+      "en": "Put voice, emotion analysis and speech recognition back to how they were before [Low spec] - press [Apply settings] to take effect, or [Low spec] to switch back before that",
       "ctx": ""
     },
     {
@@ -6391,11 +6396,6 @@
       "ctx": ""
     },
     {
-      "ko": "자동 시작 설정을 저장하지 못했습니다: {0}",
-      "en": "Could not save the auto-start settings: {0}",
-      "ctx": ""
-    },
-    {
       "ko": "자동: 선택 GPU가 전부 NVIDIA이고 llama.cpp (CUDA)가 설치돼 있으면 CUDA, 아니면 Vulkan. CUDA 기동에 실패하면 자동 모드에서만 Vulkan으로 한 번 재시도합니다.",
       "en": "Auto: CUDA if all selected GPUs are NVIDIA and llama.cpp (CUDA) is installed, otherwise Vulkan. If CUDA fails to start, only Auto mode retries once with Vulkan.",
       "ctx": ""
@@ -8351,8 +8351,8 @@
       "ctx": ""
     },
     {
-      "ko": "합친 모델을 만들지 못했습니다 — '그래픽카드 세부'의 합친 모델 줄에서 까닭을 확인하세요",
-      "en": "Couldn't build the merged model - see why on the merged model row under 'Graphics card details'",
+      "ko": "합친 모델을 만들지 못했습니다 — '고급 설정 보기'를 켜고 대화 모델 탭 '그래픽카드 세부'의 합친 모델 줄에서 까닭을 확인하세요",
+      "en": "Couldn't build the merged model - turn on 'Show advanced' and see why on the merged model row under 'Graphics card details' on the Chat model tab",
       "ctx": ""
     },
     {

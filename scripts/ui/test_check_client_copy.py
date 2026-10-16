@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # scripts/ui/test_check_client_copy.py
 # 캐릭터 앱 문구 정적 게이트(check_client_copy.py, 스펙 2026-10-16 character-app-ui §10-1 다) — 판정 함수와 저장소 게이트(기준치 모드).
-# 실행: (저장소 루트) C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q -p no:cacheprovider
+# 실행: (저장소 루트, conda ProjectLucia 환경의 파이썬) python -m pytest scripts/ui -q
 # 게이트가 실패하면 메시지의 할 일대로 — 새 위반은 문구를 고치고(고급 전용·사용자 데이터 틀이면 client_copy_gate.json exceptions에 근거와 함께),
 # 고쳐진 항목은 python scripts/ui/check_client_copy.py --prune.
 # EN: Unit tests for the client copy gate helpers plus the repository gate in baseline mode.

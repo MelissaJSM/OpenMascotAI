@@ -663,7 +663,12 @@ def test_low_vram_restore_contracts():
     assert "saved || VRAM_RESTORE_DEFAULTS" in handler, "기억이 없으면 GPU 기본값"
     assert "이미 원래 설정입니다" in handler
     assert "function restoreDialog(" not in mon and "function lowVramDialog(" not in mon
-    assert "목소리·감정 분석·음성 인식을 [저사양] 전 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다" in handler
+    # 결과 줄은 무엇으로 되돌렸는지(기억한 [저사양] 전 설정·기억이 없으면 기본값)를 갈라 말하고, 둘 다 되돌리는 길([저사양])까지(8단계 검토)
+    remembered = handler.index('t("목소리·감정 분석·음성 인식을 [저사양] 전 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영되고, 그 전에는 '
+                               '[저사양]으로 다시 바꿀 수 있습니다")')
+    defaults = handler.index('t("기억해 둔 [저사양] 전 설정이 없어 기본값(목소리·감정 분석은 그래픽카드, 음성 인식은 켜기)으로 바꿨습니다 — '
+                             '[설정 적용]을 누르면 반영되고, 그 전에는 [저사양]으로 다시 바꿀 수 있습니다")')
+    assert handler.index("report(saved") < remembered < defaults < handler.index('"log-success");')
     assert "clearLowVramPrev()" in handler
     # 각 탭: 직전 값 기록(detail.prev) + 원래대로 구독(값 있고 다를 때만 세고, 적용 뒤 종속 그룹 동기화)
     assert '"oma:apply-vram-restore"' in tf and "prev.TTS_MODE = 1" in tf and "prev.FILTER_USE_GPU = true" in tf
@@ -853,7 +858,8 @@ def test_exit_button_confirms_what_would_be_lost_before_rebase():
         # 네이티브 창은 줄 앞에 "· "(글만 있는 창), 패널 안 창은 본문 목록이라 그 표시 없이 같은 문장(계획 6)
         assert openmascotai.CLOSE_TEXTS["ko"][reason].removeprefix("· ") in body, f"{reason}: 네이티브 확인창과 같은 문장이어야 한다"
     assert "serverActive()" in body and "runningDownloads.size" in body and "dirty.isDirty()" in body
-    assert 'on("download_progress", trackDownload)' in main and "trackDownload(p)" in main
+    progress = main[main.index('on("download_progress", (p) => {'):]
+    assert "trackDownload(p);" in progress[:progress.index("});")] and "trackDownload(p)" in main
     # 파이썬은 폼을 모르므로 미적용 여부를 관리 서버에 알려 둔다(네이티브 창 X 확인이 읽는다)
     assert '"/api/ui/dirty"' in main and "dirty.onChange(reportDirty)" in main and "reportDirty();" in main
 
@@ -965,7 +971,9 @@ def test_failed_tab_is_left_out_of_saving():
         assert "liveTabs()" in _fn_body(main, fn), f"{fn}: 부팅 실패 탭은 빼야 한다"
     assert _fn_body(main, "async function applyConfig(").count("liveTabs()") == 2, "onSaved(성공·실패)도 실패 탭은 부르지 않는다"
     assert "Object.values(tabs)" not in main, "탭 순회는 liveTabs()로(실패 탭 제외) — boot의 init 순회만 전체"
-    assert 't("{0} 탭을 불러오지 못해 그 탭의 설정은 저장에서 뺍니다 — 저장된 값은 그대로입니다"' in main
+    # 알림도 다음 할 일까지 — 그 탭의 실패 카드 [다시 시도](8단계 검토), 한 줄에 대시 하나
+    assert ('t("{0} 탭을 불러오지 못해 그 탭의 설정은 저장에서 뺍니다(저장된 값은 그대로입니다) — 그 탭에서 [다시 시도]를 눌러 보세요"'
+            in main)
     assert ('t("이 탭의 설정은 저장에서 빠지고 저장된 값은 그대로 둡니다 — [다시 시도]를 눌러 보세요")'
             in _fn_body(main, "function showTabFailure("))
     # LLM 탭이 빠지면 그 탭 함수(폼 DOM 접근)를 부르지 않는다 — 폼 모드는 저장된 모드로 대신한다
@@ -1157,9 +1165,13 @@ def test_concept_generation_overwrites_without_asking_and_can_undo_once():
     start = ch.index('btn.addEventListener("click", async () => {')
     handler = ch[start:ch.index("\n  });", start)]
     assert "confirmDialog" not in handler and "conceptDialog" not in ch and 'from "../dialog.js"' not in ch
-    assert "previousConcept = concept.value.trim() ? concept.value : null;" in handler
-    assert ("say(previousConcept === null ? done : `${done}. ${t(\"마음에 들지 않으면 [이전 글로 되돌리기]를 누르세요\")}`, \"log-success\");"
-            in handler), "덮었으면 되돌리는 길을 완료 줄에"
+    # 글 상자가 지난번에 만든 글 그대로면(손대지 않고 또 만들었다) 그 전에 기억한 글을 둔다 — 두 번 만들면 손으로 다듬은 글을 잃었다(8단계 검토)
+    assert ("if (lastGenerated === null || concept.value !== lastGenerated) previousConcept = concept.value.trim() ? concept.value : null;"
+            in handler)
+    assert handler.index("concept.value = res.concept;") < handler.index("lastGenerated = concept.value;")
+    assert "let lastGenerated = null;" in ch
+    assert ("say(previousConcept === null ? done : `${done}. ${t(\"마음에 들지 않으면 [이전 글로 되돌리기]를 누르세요\")}`, \"log-success\", [], true);"
+            in handler), "덮었으면 되돌리는 길을 완료 줄에(새로 누른 결과라 같은 글이어도 다시 알린다)"
     assert 'id="ch-concept-undo" hidden' in ch
     undo = ch[ch.index('undo.addEventListener("click"'):]
     undo = undo[:undo.index("});")]
@@ -1990,6 +2002,14 @@ def test_w3_autostart_and_diagnostic_log_toggles_save_right_away():
         assert needle in prefs, f"panel_prefs.js: {needle} 누락"
     stale = prefs[prefs.index('id="mon-autostart-stale"'):].split("</span>", 1)[0]
     assert "옮겼거나" in stale and "업데이트" in stale, "안내는 폴더 이동만이 아니라 업데이트(예전 python.exe 등록)도 말한다"
+    # 저장 실패는 서버의 쉬운 한 줄(할 일까지) 그대로 한 번만 — 예전에는 "자동 시작 설정을 저장하지 못했습니다: Windows 시작 프로그램에 등록하지
+    # 못했습니다 — …"로 '못했습니다'가 두 번 나왔다(8단계 검토). 원문(서버 tech)은 서버 기록 줄 끝에만(홈 report의 tech)
+    assert 't("자동 시작 설정을 저장하지 못했습니다: {0}"' not in prefs
+    assert prefs.count('report(tErr(err), "log-error", failureTech(err));') == 2, "칸 저장·[다시 등록] 둘 다"
+    assert 'tMsg({ tech: err.tech || "", tech_i18n: err.techI18n }, "tech")' in _fn_body(prefs, "function failureTech(")
+    home_report = _fn_body(_read("tabs/monitoring.js"), "function report(")
+    assert home_report.startswith('function report(message, css = "log-info", tech = "") {')
+    assert "message: tech ? `${message} (${tech})` : message" in home_report and "notify(message, css);" in home_report
     assert "mon-diag-log" not in prefs, "진단 로그 파일은 logs/diag_log.js로 옮겼다"
     diag = _read("tabs/logs/diag_log.js")
     for needle in ('"/api/diagnostics/log-file"', 'id="mon-diag-log"'):
@@ -3035,9 +3055,15 @@ def test_basic_view_results_reach_the_sidebar_notice():
     for text, css in (("이미 저사양 설정입니다 (목소리 CPU 또는 꺼짐 · 감정 분석 CPU · 음성 인식 꺼짐)", "log-warning"),
                       ("저사양으로 바꿨습니다(그래픽카드를 쓰던 목소리·감정 분석은 CPU로, 음성 인식은 끔) — [설정 적용]을 누르면 반영되고, "
                        "그 전에는 [원래대로]로 되돌릴 수 있습니다", "log-success"),
-                      ("이미 원래 설정입니다", "log-warning"),
-                      ("목소리·감정 분석·음성 인식을 [저사양] 전 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다", "log-success")):
+                      ("이미 원래 설정입니다", "log-warning")):
         assert f'report(t("{text}"), "{css}")' in pm, f"provider_mode.js: {text}"
+    # [원래대로]의 결과 줄은 무엇으로 되돌렸는지에 따라 둘 — 둘 다 성공 알림(8단계 검토)
+    restore = pm[pm.index("report(saved"):]
+    restore = restore[:restore.index('"log-success");') + len('"log-success");')]
+    for text in ("목소리·감정 분석·음성 인식을 [저사양] 전 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영되고, 그 전에는 [저사양]으로 다시 바꿀 수 있습니다",
+                 "기억해 둔 [저사양] 전 설정이 없어 기본값(목소리·감정 분석은 그래픽카드, 음성 인식은 켜기)으로 바꿨습니다 — [설정 적용]을 누르면 "
+                 "반영되고, 그 전에는 [저사양]으로 다시 바꿀 수 있습니다"):
+        assert f't("{text}")' in restore, f"provider_mode.js: {text}"
     assert '"log-info"' not in pm, "결과 안내를 로그에만 남기지 않는다"
     for rel, text, css in (("tabs/llm/gpu.js", "최소 하나의 GPU는 선택되어야 합니다.", "log-warning"),
                            ("tabs/llm.js", "샘플링을 기본값으로 되돌렸습니다 — [설정 적용]을 누르면 저장됩니다", "log-success"),
@@ -3049,7 +3075,8 @@ def test_basic_view_results_reach_the_sidebar_notice():
     # 사이드바 알림에 버튼이 아닌 대괄호·'LoRA' 단독 표기를 싣지 않는다(계획 8 — 예전 "[LoRA 합치기] …")
     assert "[LoRA 합치기]" not in sel
     for text in ("합친 모델을 만들었습니다", "합친 모델 만들기를 취소했습니다",
-                 "합친 모델을 만들지 못했습니다 — '그래픽카드 세부'의 합친 모델 줄에서 까닭을 확인하세요"):
+                 # 합친 모델 줄은 고급 카드라 가는 길까지(8단계 검토)
+                 "합친 모델을 만들지 못했습니다 — '고급 설정 보기'를 켜고 대화 모델 탭 '그래픽카드 세부'의 합친 모델 줄에서 까닭을 확인하세요"):
         assert f't("{text}")' in sel, text
 
 
@@ -4196,14 +4223,19 @@ def test_concept_generation_flow_speaks_plainly_and_offers_to_pause_the_server()
     click = ch[ch.index('btn.addEventListener("click", async () => {'):]
     click = click[:click.index("\n  });")]
     for needle in ("if (generating || btn.disabled) return;", "setBusy(btn, true);", "setBusy(btn, false);",
-                   'err.code === "server_running"', "refused = true;", 'say(failureText(err), "log-error", techLines(err));',
+                   'err.code === "server_running"', "refused = true;", 'say(failureText(err), "log-error", techLines(err), true);',
                    'say(t(STAGE_TEXT[apiMode ? "api" : "loading"]));'):
         assert needle in click, f"[컨셉 만들기]: {needle} 누락"
     assert "btn.disabled = true" not in click, "만드는 중은 disabled가 아니라 바쁨 표시(포커스를 지킨다)"
     assert "요청 중" not in ch, "첫 줄은 첫 단계 이름 — 곧 바뀔 '요청 중…'을 따로 내지 않는다(화면 낭독기가 두 번 읽는다)"
-    say = ch[ch.index('const say = (text, css = "muted", tech = []) => {'):]
+    say = ch[ch.index('const say = (text, css = "muted", tech = [], again = false) => {'):]
     say = say[:say.index("\n  };")]
-    assert "if (status.textContent !== text) status.textContent = text;" in say, "같은 글은 다시 쓰지 않는다(role=status)"
+    assert "if (status.textContent !== text) {\n      status.textContent = text;" in say, "같은 글은 다시 쓰지 않는다(role=status)"
+    # 새로 누른 [컨셉 만들기]의 결과(again)는 같은 글이어도 비웠다가 다음 프레임에 다시 쓴다 — 다시 해도 같은 사유로 바로 실패하면 화면 낭독기가
+    # 새 결과를 알리지 않았다(8단계 검토). 그 사이 새 줄이 오면 옛 글을 다시 쓰지 않는다(순번)
+    for needle in ("const turn = ++sayTurn;", '} else if (again && text) {\n      status.textContent = "";',
+                   "requestAnimationFrame(() => { if (turn === sayTurn) status.textContent = text; });"):
+        assert needle in say, f"say: {needle} 누락"
     assert "tErr(err)" in _fn_body(ch, "function failureText(")
     lines = _fn_body(ch, "function techLines(")
     assert 'tMsg({ tech: err.tech, tech_i18n: err.techI18n }, "tech")' in lines and "err.message" in lines
@@ -6008,11 +6040,16 @@ def test_other_panel_windows_ignore_input_not_meant_for_them():
         < actions.index("if (a.onClick) a.onClick(close, b, say);") < actions.index("else close();"), "하는 일 버튼도 둘째 누름은 받지 않는다"
     key = modal[modal.index("const onKey = (e) => {"):]
     key = key[:key.index("};")]
-    order = ["if (e.defaultPrevented || dialogIsOpen()) return;", 'if (e.repeat && e.key === "Enter") {\n      e.preventDefault();',
-             '} else if (e.key === "Escape") {']
-    assert [key.index(x) for x in order] == sorted(key.index(x) for x in order), "누르고 있던 Enter의 반복은 버튼을 누르지 않는다"
+    order = ["if (e.defaultPrevented || dialogIsOpen()) return;",
+             'if (e.repeat && (e.key === "Enter" || e.key === "Escape")) {\n      e.preventDefault();', '} else if (e.key === "Escape") {']
+    assert [key.index(x) for x in order] == sorted(key.index(x) for x in order), \
+        "누르고 있던 Enter의 반복은 버튼을 누르지 않고, Esc의 반복은 이 창을 닫지 않는다(위 확인 창을 닫은 Esc — 8단계 검토)"
     assert 'e.key === " "' not in key, "Space의 반복은 막지 않는다(굴려 읽는 글 칸 — 버튼은 Space를 뗄 때 한 번만 눌린다)"
     fp = _read("filepicker.js")
+    fp_key = fp[fp.index("const onKey = (e) => {"):]
+    fp_key = fp_key[:fp_key.index("};")]
+    assert 'if (e.key === "Escape") {\n        e.preventDefault();\n        if (!e.repeat) done(null);' in fp_key, \
+        "누르고 있던 Esc의 반복은 파일 고르기 창을 닫지 않는다(8단계 검토)"
     assert fp.index("const fresh = freshPress(box);") < fp.index("function makeDirItem(")
     for needle in ('$("#fp-cancel").onclick = (e) => { if (e.detail > 1) return; done(null); };',
                    '$("#fp-ok").onclick = (e) => { if (e.detail > 1) return; done(mode === "dir" ? (cur || null) : selected); };',
@@ -6583,16 +6620,26 @@ def test_boot_reconnect_and_reload_never_leave_the_user_lost():
     · 로그창이 생기기 전에 온 줄은 받아 두었다가 붙이고, '고급 설정 보기' 배선은 한 번만."""
     main = _read("main.js")
     card = _fn_body(main, "function failureCard(")
+    assert card.startswith("function failureCard(id, title, reason) {"), "쓰지 않는 매개변수(안내 줄·원문)는 없다 — 원문은 prependFailure가 채운다"
     assert 'card.insertAdjacentHTML("beforeend", moreHtml(`${id}-more`));' in card
     assert "fillMore(`${card.id}-more`, tech);" in _fn_body(main, "function prependFailure(")
     boot_fail = _fn_body(main, "function showBootFailure(")
     assert 't("사유: {0}"' not in main, "원문은 '▸ 자세히'에만"
     assert ('t("관리 패널 화면을 준비하지 못했습니다 — [다시 시도]를 눌러 보고, 계속되면 관리 패널을 다시 켜 보세요")' in boot_fail)
+    # '▸ 자세히'는 원문(서버 tech — 번역 틀이 있으면 옮긴다)과 서버 사유 괄호를 뗀 요청 줄 — 닿지 못했으면 요청 줄 없이(8단계 검토: 영어 화면에도
+    # 한국어 사유가 원문 그대로 나왔다)
+    assert ('const tech = err ? [tMsg({ tech: err.tech || "", tech_i18n: err.techI18n }, "tech"), !err.network && requestLine(err)] : [];'
+            in boot_fail)
+    assert "err && err.message" not in boot_fail, "요청 줄은 requestLine으로만(서버 사유 괄호를 뗀다)"
+    line = _fn_body(main, "function requestLine(")
+    assert "err.detail && message.endsWith(` (${err.detail})`) ? message.slice(0, -(err.detail.length + 3)) : message" in line
     assert "boot().catch((err) => showBootFailure(err));" in main
-    assert re.search(r'const PART_NAMES = \{\n  ttsfilter: "목소리", // loc-key\n  asr: "음성 인식", // loc-key\n\};', main)
+    # 부분 이름은 화면에 보이는 카드 제목 그대로('듣기' — 8단계 검토)
+    assert re.search(r'const PART_NAMES = \{\n  ttsfilter: "목소리", // loc-key\n  asr: "듣기", // loc-key\n\};', main)
     tab_fail = _fn_body(main, "function showTabFailure(")
     assert 't("이 탭의 {0} 부분을 불러오지 못했습니다", part)' in tab_fail
-    assert 't("{0} 탭의 {1} 부분을 불러오지 못해 그 설정은 저장에서 뺍니다 — 저장된 값은 그대로입니다"' in main
+    assert ('t("{0} 탭의 {1} 부분을 불러오지 못해 그 설정은 저장에서 뺍니다(저장된 값은 그대로입니다) — 그 탭에서 [다시 시도]를 눌러 보세요"'
+            in main)
     i18n = _read("i18n.js")
     t_err = _fn_body(i18n, "export function tErr(")
     assert "if (err && !err.detail && err.status) return t(NO_REASON);" in t_err
@@ -6613,11 +6660,22 @@ def test_boot_reconnect_and_reload_never_leave_the_user_lost():
     assert 'reloadPage({ tab: "character", focus: "ch-profiles-title",' in _read("tabs/character/profiles.js")
     assert 'id="ch-profiles-title"' in _read("tabs/character/profiles.js")
     assert "focus?" in _read("reload.js")
-    # 다시 붙을 때
+    # 다시 붙을 때 — 받는 중 목록은 부팅 때 읽은 /api/state로 채워 두고, 첫 연결은 그 사이 받는 중이던 것이 있을 때만·다시 붙으면 늘 다시 맞춘다.
+    # 다운로드 탭(library.js refreshState)과 같은 두 가드 — 늦게 온 옛 응답은 버리고, 요청 뒤 진행 메시지를 받은 키는 덮지 않는다(8단계 검토)
     assert 'on("reconnect", reportDirty);' in main
-    assert 'on("open", resyncDownloads);' in main
+    assert 'on("open", onSocketOpen);' in main and 'on("open", resyncDownloads);' not in main
+    opened = _fn_body(main, "function onSocketOpen(")
+    assert "if (first && !runningDownloads.size) return;" in opened and "resyncDownloads();" in opened
+    boot = main[main.index("async function boot()"):]
+    assert boot.index("for (const p of Object.values(state.downloads || {})) trackDownload(p);") < boot.index("connect();"), \
+        "부팅 때 읽은 목록으로 먼저 채운다"
     resync = _fn_body(main, "async function resyncDownloads(")
-    assert 'api.get("/api/state")' in resync and "runningDownloads.clear();" in resync and "trackDownload(p)" in resync
+    for needle in ("const seq = ++resyncSeq;", "const since = progressSeq;", 'api.get("/api/state")', "if (seq !== resyncSeq || !state) return;",
+                   "if ((downloadSeen.get(key) || 0) > since) continue;"):
+        assert needle in resync, f"resyncDownloads: {needle} 누락"
+    assert "runningDownloads.clear();" not in resync, "요청 뒤 진행 메시지를 받은 키까지 지우지 않는다"
+    progress = main[main.index('on("download_progress", (p) => {'):]
+    assert "downloadSeen.set(p.key, ++progressSeq);" in progress[:progress.index("});")]
     # 로그창 전의 줄·스위치 배선 한 번
     logs = _read("tabs/logs.js")
     append_log = _fn_body(logs, "export function appendLog(")
@@ -6637,6 +6695,9 @@ def test_voice_file_warnings_point_at_the_marked_rows():
     part = _fn_body(notes, "export function refPart(")
     assert "meta.tpl === REF_MSG_TPL ? meta : meta.args[0]" in part and "return part.args[2] ? part : null;" in part
     assert 't("목소리 파일 {0}개를 확인하세요(목소리·듣기 탭에 표시했습니다)", n)' in _fn_body(notes, "export function refWarningPointer(")
+    # 수는 목소리 파일 수 — 같은 감정 키(args[2])의 경고 여럿은 한 파일(8단계 검토 — 한 파일에 경고가 둘이면 "2개"라고 했다)
+    assert ("return new Set((items || []).map((m) => refPart(m)).filter(Boolean).map((part) => String(part.args[2]))).size;"
+            in _fn_body(notes, "export function refWarningCount("))
     assert not re.search(r'from "\./tabs/', notes), "공용 모듈 — 탭을 import하지 않는다"
     main = _read("main.js")
     apply = _fn_body(main, "async function applyConfig(")
@@ -6649,7 +6710,7 @@ def test_voice_file_warnings_point_at_the_marked_rows():
     load = _fn_body(pf, "async function loadProfile(")
     for needle in ("const refWarnings = metas.filter((m) => refPart(m));",
                    "const notes = warningTexts(out).filter((_, i) => !refPart(metas[i]));",
-                   "if (refWarnings.length) parts.push(refWarningPointer(refWarnings.length));",
+                   "if (refWarnings.length) parts.push(refWarningPointer(refWarningCount(refWarnings)));",
                    'notice: parts.join(" · "), refWarnings,'):
         assert needle in load, needle
     tf = _read("tabs/ttsfilter.js")

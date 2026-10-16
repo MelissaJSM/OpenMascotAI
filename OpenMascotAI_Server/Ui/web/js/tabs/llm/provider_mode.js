@@ -140,7 +140,11 @@ export function init(state) {
       return;
     }
     window.dispatchEvent(new CustomEvent("oma:apply-vram-restore", { detail: { dryRun: false, values, changed: 0 } }));
-    report(t("목소리·감정 분석·음성 인식을 [저사양] 전 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영됩니다"), "log-success");
+    // 결과 줄은 무엇으로 되돌렸는지(기억한 [저사양] 전 설정·기억이 없을 때의 그래픽카드 기본값)와 되돌리는 길을 말한다 — [저사양]처럼(8단계 검토)
+    report(saved
+      ? t("목소리·감정 분석·음성 인식을 [저사양] 전 설정으로 되돌렸습니다 — [설정 적용]을 누르면 반영되고, 그 전에는 [저사양]으로 다시 바꿀 수 있습니다")
+      : t("기억해 둔 [저사양] 전 설정이 없어 기본값(목소리·감정 분석은 그래픽카드, 음성 인식은 켜기)으로 바꿨습니다 — [설정 적용]을 누르면 반영되고, 그 전에는 [저사양]으로 다시 바꿀 수 있습니다"),
+    "log-success");
     clearLowVramPrev();
   });
   window.addEventListener("oma:provider-mode-view", (e) => {

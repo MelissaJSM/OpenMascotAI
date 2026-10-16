@@ -23,9 +23,10 @@ export function refPart(meta) {
   return part.args[2] ? part : null;
 }
 
-/** 경고 목록 중 목소리 파일 줄에 다는 경고 수. */
+/** 경고 목록이 가리키는 목소리 파일 수 — 감정 키(args[2])가 같은 경고는 한 파일로 센다(한 파일에 경고가 둘이면 "목소리 파일 2개"라고 했다 —
+ *  8단계 검토). 목소리 파일 줄과 무관한 경고는 세지 않는다. */
 export function refWarningCount(items) {
-  return (items || []).filter((m) => refPart(m)).length;
+  return new Set((items || []).map((m) => refPart(m)).filter(Boolean).map((part) => String(part.args[2]))).size;
 }
 
 /** 알림에 붙일 짧은 한 줄 — 목소리 파일 n개를 확인하라는 말과 표시한 곳. */

@@ -16,7 +16,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import { api } from "../../api.js";
 import { CLIENT_SCREENS } from "../../client_screens.js";
-import { t, tErr } from "../../i18n.js";
+import { t, tErr, tMsg } from "../../i18n.js";
 
 let report = () => {};          // 결과 한 줄(System 로그 + 사이드바 알림) — init이 받는다
 let saving = false;             // 자동 시작 저장 중 — 연타로 요청이 겹치지 않게
@@ -82,8 +82,18 @@ async function loadAutostart() {
   }
 }
 
+/** 저장 실패의 원문 — 서버 tech(레지스트리 쓰기 오류 등 — 번역 틀이 있으면 옮긴다), 관리 패널에 닿지 못했으면 브라우저 원문, 사유 없는
+ *  응답이면 요청 원문("PUT /api/autostart → 500"). 결과 알림이 아니라 서버 기록 줄 끝에만 붙인다(report의 tech). 없으면 "". */
+function failureTech(err) {
+  if (!err) return "";
+  const tech = tMsg({ tech: err.tech || "", tech_i18n: err.techI18n }, "tech");
+  return tech || (!err.detail && !Array.isArray(err.detailI18n) && err.message ? String(err.message) : "");
+}
+
 /**
- * 자동 시작 칸 하나를 바로 저장한다(PUT /api/autostart {server | login}). 실패하면 체크를 되돌리고 사유를 알린다.
+ * 자동 시작 칸 하나를 바로 저장한다(PUT /api/autostart {server | login}). 실패하면 체크를 되돌리고 사유를 알린다 — 서버의 쉬운 한 줄(할 일까지 —
+ * "Windows 시작 프로그램에 등록하지 못했습니다 — …")을 그대로 한 번만(예전에는 "자동 시작 설정을 저장하지 못했습니다: "로 감싸 '못했습니다'가 두 번
+ * 나왔다 — 8단계 검토), 원문은 서버 기록 줄 끝에(failureTech).
  * which: "server"(관리 패널을 켜면 서버도 시작)·"login"(Windows에 로그인하면 관리 패널 실행). box는 그 체크 칸.
  */
 async function saveAutostart(which, box) {
@@ -99,7 +109,7 @@ async function saveAutostart(which, box) {
     report(message, "log-success");
   } catch (err) {
     box.checked = !on;
-    report(t("자동 시작 설정을 저장하지 못했습니다: {0}", tErr(err)), "log-error");
+    report(tErr(err), "log-error", failureTech(err));
   } finally {
     saving = false;
     box.disabled = which === "login" && !loginSupported;
@@ -114,7 +124,7 @@ async function reregister() {
     renderAutostart(await api.put("/api/autostart", { login: true }));
     report(t("지금 관리 패널 경로로 다시 등록했습니다"), "log-success");
   } catch (err) {
-    report(t("자동 시작 설정을 저장하지 못했습니다: {0}", tErr(err)), "log-error");
+    report(tErr(err), "log-error", failureTech(err));
   } finally {
     button.disabled = false;
   }

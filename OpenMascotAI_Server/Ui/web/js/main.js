@@ -62,7 +62,7 @@ import * as character from "./tabs/character.js";
 import * as memory from "./tabs/memory.js";
 import * as sql from "./tabs/sql.js";
 import * as update from "./tabs/update.js";
-import { language, langFromQuery, loadI18n, t, tErr, tMeta } from "./i18n.js";
+import { language, langFromQuery, loadI18n, t, tErr, tMeta, tMsg } from "./i18n.js";
 
 // 탭 모듈 등록부 — 각 모듈은 init(state) 필수, collectConfig()/applyConfig(config)/onSaved(result, sent)/validateConfig()는 선택.
 // onSaved의 sent는 성공한 저장에서 보낸 폼(PUT 본문 — 실패면 없다): 탭의 '저장된 값' 기록은 지금 화면이 아니라 이것으로 옮긴다(7단계 최종 검토).
@@ -75,10 +75,10 @@ const NAV_OF = { asr: "ttsfilter" };
 
 // 한 탭을 둘이 나눠 그리는 모듈의 부분 이름(원문 — 쓰는 곳에서 t()) — 그 부분만 부팅에 실패하면 실패 카드·알림이 "이 탭"이 아니라 그 부분을
 // 말한다(목소리·듣기 탭: 목소리 카드는 ttsfilter, 듣기 카드는 asr — 관리 패널 2단계 Task 8 검토, 예전에는 음성 인식만 실패해도 "이 탭의 설정은
-// 저장에서 제외"라고 했다)
+// 저장에서 제외"라고 했다). 이름은 화면에 보이는 카드 제목 그대로다('듣기' — 8단계 검토, 예전 '음성 인식'은 그 탭에 없는 이름이었다)
 const PART_NAMES = {
   ttsfilter: "목소리", // loc-key
-  asr: "음성 인식", // loc-key
+  asr: "듣기", // loc-key
 };
 
 /** 모듈 이름 → 사이드바 탭 이름(NAV_OF, 없으면 그대로). */
@@ -782,18 +782,51 @@ function trackDownload(p) {
   if (p.running) runningDownloads.add(p.key);
   else runningDownloads.delete(p.key);
 }
-on("download_progress", trackDownload);
 
-/** 받는 중인 다운로드 목록을 /api/state로 다시 맞춘다 — 웹소켓이 열릴 때마다(처음·다시 붙을 때). 끊긴 동안 끝나거나 시작된 받기를 놓치면
- *  [프로그램 종료] 창이 없는 다운로드를 말하거나 진행 중인 것을 빠뜨렸다(관리 패널 5b 최종 검토). 읽지 못하면 지난 목록을 둔다. */
+// 받는 중 목록을 다시 맞추는 장치 — 다운로드 탭(tabs/library.js refreshState)과 같은 두 가드: 늦게 온 옛 응답은 버리고(resyncSeq), 요청을 보낸 뒤
+// 진행 메시지를 받은 키는 그 메시지가 더 새것이라 응답으로 덮지 않는다(downloadSeen ≤ since인 키만)
+const downloadSeen = new Map();   // 키 → 그 키의 마지막 download_progress를 받았을 때의 progressSeq
+let progressSeq = 0;              // 지금까지 받은 download_progress 수
+let resyncSeq = 0;                // /api/state 다시 읽기 순번
+let socketOpened = false;         // ws가 한 번이라도 열렸는가 — 첫 연결과 재연결을 가른다
+
+on("download_progress", (p) => {
+  if (!p || !p.key) return;
+  downloadSeen.set(p.key, ++progressSeq);
+  trackDownload(p);
+});
+
+/** 받는 중인 다운로드 목록을 /api/state로 다시 맞춘다 — 끊긴 동안 끝나거나 시작된 받기를 놓치면 [프로그램 종료] 창이 없는 다운로드를 말하거나
+ *  진행 중인 것을 빠뜨렸다(관리 패널 5b 최종 검토). 늦게 온 옛 응답은 버리고, 요청 뒤 진행 메시지를 받은 키는 그대로 둔다. 읽지 못하면 지난 목록을
+ *  둔다(다음 진행 메시지가 다시 맞춘다). */
 async function resyncDownloads() {
+  const seq = ++resyncSeq;
+  const since = progressSeq;
+  let state;
   try {
-    const state = await api.get("/api/state");
-    runningDownloads.clear();
-    for (const p of Object.values(state.downloads || {})) trackDownload(p);
-  } catch (_) { /* 다음 진행 메시지가 다시 맞춘다 */ }
+    state = await api.get("/api/state");
+  } catch (_) {
+    return;
+  }
+  if (seq !== resyncSeq || !state) return;
+  const rows = state.downloads && typeof state.downloads === "object" ? state.downloads : {};
+  for (const key of new Set([...runningDownloads, ...Object.keys(rows)])) {
+    if ((downloadSeen.get(key) || 0) > since) continue;     // 요청 뒤 진행 메시지를 받았다 — 그쪽이 더 새것
+    if (rows[key] && rows[key].running) runningDownloads.add(key);
+    else runningDownloads.delete(key);                     // 응답에 없거나 받는 중이 아니다
+  }
 }
-on("open", resyncDownloads);
+
+/** ws가 열렸다(처음·다시 붙을 때 — ws.js "open"). 목록은 부팅 때 읽은 /api/state로 채워 두었으므로(boot) 첫 연결은 그 사이 받는 중이던 것이
+ *  있을 때만 다시 맞춘다(끝났다는 메시지를 그 틈에 놓쳤을 수 있다 — 시작은 진행 메시지가 곧 알린다), 다시 붙을 때는 늘(다운로드 탭 onSocketOpen과
+ *  같은 규칙 — 8단계 검토: 예전에는 열릴 때마다 읽어 부팅 직후에도 /api/state를 한 번 더 읽었다). */
+function onSocketOpen() {
+  const first = !socketOpened;
+  socketOpened = true;
+  if (first && !runningDownloads.size) return;
+  resyncDownloads();
+}
+on("open", onSocketOpen);
 
 /** 서버가 실행·기동·재시작 중인가 — 오류로 멈춘 서버는 종료해도 끊길 것이 없다. */
 function serverActive() {
@@ -843,9 +876,9 @@ function setConnBanner(show) {
 }
 on("disconnect", () => setConnBanner(true));
 
-/** 실패 카드 한 장 — 제목·사유·(있으면) 안내 한 줄·'▸ 자세히'(tech — 원문 줄 목록, 비면 숨는다)·[다시 시도](페이지 새로 읽기 — retryLoad).
- *  문구는 이미 번역된 값으로 받는다(textContent로만 넣는다 — '▸ 자세히' 틀은 고정 문구뿐인 details.js moreHtml, 원문은 fillMore가 글로 넣는다). */
-function failureCard(id, title, reason, note = "", tech = []) {
+/** 실패 카드 한 장 — 제목·사유·'▸ 자세히'(빈 틀 — 원문 줄은 카드를 붙인 뒤 prependFailure가 채운다, 비면 숨는다)·[다시 시도](페이지 새로
+ *  읽기 — retryLoad). 문구는 이미 번역된 값으로 받는다(textContent로만 넣는다 — '▸ 자세히' 틀은 고정 문구뿐인 details.js moreHtml). */
+function failureCard(id, title, reason) {
   const card = document.createElement("div");
   card.id = id;
   card.className = "card boot-error";
@@ -855,12 +888,6 @@ function failureCard(id, title, reason, note = "", tech = []) {
   p.className = "muted";
   p.textContent = reason;
   card.append(h, p);
-  if (note) {
-    const n = document.createElement("p");
-    n.className = "muted";
-    n.textContent = note;
-    card.append(n);
-  }
   card.insertAdjacentHTML("beforeend", moreHtml(`${id}-more`));
   const retry = document.createElement("button");
   retry.className = "accent";
@@ -917,6 +944,8 @@ function tabLabel(name) {
  * 관리 패널에 닿지도 못했으면(err.network) 사유는 api.js의 공용 문장("관리 패널과 연결이 끊겼습니다 — 관리 패널 창을 다시 열어 보세요")
  * 하나뿐이다 — 예전에는 그 아래에 다른 할 일("관리 패널 창(openmascotai.py)이 켜져 있는지 …")과 '관리 서버'를 덧붙여 두 안내가 엇갈렸다
  * (관리 패널 5d 최종 검토). 서버가 사유를 주면 그 글, 사유 없는 응답(tErr의 쉬운 한 줄)·화면 쪽 오류(부팅 코드의 예외)는 다시 시도하라는 글.
+ * '▸ 자세히'는 원문(서버 tech — 번역 틀이 있으면 옮긴다)과 요청 줄("GET /api/state → 500")이나 화면 쪽 예외 글 — 요청 줄에 붙는 서버 사유
+ * 괄호는 뺀다(사유 줄과 같은 말이고, 영어 화면에서도 한국어 원문 그대로 나왔다 — 8단계 검토). 닿지 못했으면(err.network) 요청 줄 대신 브라우저 원문(tech)만.
  */
 function showBootFailure(err) {
   if (document.getElementById("boot-error")) return;
@@ -926,8 +955,15 @@ function showBootFailure(err) {
   const fromServer = Boolean(err && (err.network || err.detail || Array.isArray(err.detailI18n)));
   const reason = fromServer ? tErr(err)
     : t("관리 패널 화면을 준비하지 못했습니다 — [다시 시도]를 눌러 보고, 계속되면 관리 패널을 다시 켜 보세요");
-  const tech = [err && err.tech, err && err.message, err && !err.message ? String(err) : ""].filter(Boolean).map(String);
-  prependFailure(section, failureCard("boot-error", t("관리 패널을 불러오지 못했습니다"), reason, "", tech), tech);
+  const tech = err ? [tMsg({ tech: err.tech || "", tech_i18n: err.techI18n }, "tech"), !err.network && requestLine(err)] : [];
+  prependFailure(section, failureCard("boot-error", t("관리 패널을 불러오지 못했습니다"), reason), tech.filter(Boolean).map(String));
+}
+
+/** 오류의 요청 줄 — api.js가 만든 메시지("GET /api/state → 500 (서버 사유)")에서 서버 사유 괄호를 뗀 것, 화면 쪽 예외면 그 메시지(없으면 글로
+ *  바꾼 오류). 사유는 번역된 한 줄이 따로 말하므로 '▸ 자세히'에 원문 한국어로 겹쳐 두지 않는다. */
+function requestLine(err) {
+  const message = String((err && err.message) || (err ? err : ""));
+  return err && err.detail && message.endsWith(` (${err.detail})`) ? message.slice(0, -(err.detail.length + 3)) : message;
 }
 
 /** 탭 하나(또는 한 탭을 나눠 그리는 모듈의 한 부분 — PART_NAMES)의 초기화 실패 — 그 자리에만 쉬운 사유와 [다시 시도]를 보이고 나머지는 계속
@@ -941,7 +977,7 @@ function showTabFailure(name, err) {
   prependFailure(section, failureCard(`tab-error-${name}`,
                                       part ? t("이 탭의 {0} 부분을 불러오지 못했습니다", part) : t("이 탭을 불러오지 못했습니다"),
                                       part ? t("{0} 설정은 저장에서 빠지고 저장된 값은 그대로 둡니다 — [다시 시도]를 눌러 보세요", part)
-                                        : t("이 탭의 설정은 저장에서 빠지고 저장된 값은 그대로 둡니다 — [다시 시도]를 눌러 보세요"), "", tech), tech);
+                                        : t("이 탭의 설정은 저장에서 빠지고 저장된 값은 그대로 둡니다 — [다시 시도]를 눌러 보세요")), tech);
 }
 
 /** 새로 읽은 뒤의 첫 포커스 — 넘겨받은 자리(id — 누른 버튼·그 일의 카드 제목, reload.js reloadPage의 focus)가 보이면 그리로, 아니면 지금 탭
@@ -995,10 +1031,13 @@ async function boot() {
       showTabFailure(name, err);
     }
   }
+  // 알림도 다음 할 일까지 — 그 탭의 실패 카드에 [다시 시도]가 있다(8단계 검토 — 예전에는 무엇이 빠졌는지만 말했다)
   for (const name of failedTabs) {
     report(PART_NAMES[name]
-      ? t("{0} 탭의 {1} 부분을 불러오지 못해 그 설정은 저장에서 뺍니다 — 저장된 값은 그대로입니다", tabLabel(navOf(name)), t(PART_NAMES[name]))
-      : t("{0} 탭을 불러오지 못해 그 탭의 설정은 저장에서 뺍니다 — 저장된 값은 그대로입니다", tabLabel(navOf(name))), "log-error");
+      ? t("{0} 탭의 {1} 부분을 불러오지 못해 그 설정은 저장에서 뺍니다(저장된 값은 그대로입니다) — 그 탭에서 [다시 시도]를 눌러 보세요",
+          tabLabel(navOf(name)), t(PART_NAMES[name]))
+      : t("{0} 탭을 불러오지 못해 그 탭의 설정은 저장에서 뺍니다(저장된 값은 그대로입니다) — 그 탭에서 [다시 시도]를 눌러 보세요",
+          tabLabel(navOf(name))), "log-error");
   }
   markPanelOnlyFields();       // 탭 DOM이 그려진 뒤 — 관리 전용 칸 묶음에 '재시작 없음' 표시
   hiddenValues.labelPlainNames();   // 탭 DOM이 그려진 뒤 — 고급 칸 이름표에 숨긴 값 알림의 쉬운 이름(괄호, 둘이 다를 때만)

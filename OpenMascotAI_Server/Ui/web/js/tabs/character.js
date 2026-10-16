@@ -81,6 +81,7 @@ let apiMode = false;         // WS status.provider_mode === "api" — API 모드
 let generating = false;      // [컨셉 만들기] 요청이 도는 중 — 진행 이벤트는 이때만 그린다(다른 창이 만든 것은 그 창이 알린다)
 let pausedHere = false;      // 이 화면의 [서버 잠시 멈추기]로 서버를 멈췄다 — 다 만든 뒤 홈에서 다시 켜라고 덧붙인다
 let previousConcept = null;  // 생성 결과로 덮기 직전의 컨셉 — [이전 글로 되돌리기] 한 번용(쓰면 null)
+let lastGenerated = null;    // 마지막으로 만든 컨셉 — 글 상자가 아직 그 글이면(손대지 않았다) 다음 생성이 previousConcept를 덮지 않는다
 let firstStageTimer = null;  // 첫 단계 줄을 낼 타이머(FIRST_STAGE_DELAY_MS) — 진행 프레임·응답이 먼저 오면 지운다
 
 /** 필드 정의(f.type: select·textarea·text·date, f.placeholder — 입력 칸 안내 글 원문, f.autocomplete — 입력 칸 autocomplete 값)에 맞는
@@ -175,13 +176,22 @@ export function init(state) {
   const concept = document.getElementById("ch-concept");
   const undo = document.getElementById("ch-concept-undo");
   let gateSig = null;        // 마지막으로 안내 줄을 그린 게이트(막힘·외부 서비스) — 같은 게이트의 상태 프레임은 결과 줄을 덮지 않는다
+  let sayTurn = 0;           // say 순번 — 비웠다가 다음 프레임에 다시 쓰는 사이 새 줄이 왔으면 옛 글을 다시 쓰지 않는다
 
   /** 진행·결과 한 줄 — css는 muted·log-success·log-error, tech(원문 줄 목록)는 '▸ 자세히'에(없으면 접기를 숨긴다). 같은 글은 다시 쓰지
-   *  않는다 — role=status 줄을 같은 글로 다시 쓰면 화면 낭독기가 또 읽는다(홈 큰 문장의 setText와 같은 규칙). */
-  const say = (text, css = "muted", tech = []) => {
+   *  않는다 — role=status 줄을 같은 글로 다시 쓰면 화면 낭독기가 또 읽는다(홈 큰 문장의 setText와 같은 규칙). 다만 again이면(새로 누른
+   *  [컨셉 만들기]의 결과) 같은 글이어도 비웠다가 다음 프레임에 다시 쓴다 — 다시 해도 같은 사유로 바로 실패하면 첫 단계 줄이 나오기 전이라
+   *  줄이 그대로여서 화면 낭독기가 새 결과를 알리지 않았다(창 안 알림 줄 panel_window.js announce와 같은 꼴, 8단계 검토). */
+  const say = (text, css = "muted", tech = [], again = false) => {
+    const turn = ++sayTurn;
     status.className = css;
-    if (status.textContent !== text) status.textContent = text;
     fillMore("ch-generate-more", tech);
+    if (status.textContent !== text) {
+      status.textContent = text;
+    } else if (again && text) {
+      status.textContent = "";
+      requestAnimationFrame(() => { if (turn === sayTurn) status.textContent = text; });
+    }
   };
 
   // [이전 글로 되돌리기] — 생성 결과로 덮기 직전의 글을 한 번 되살린다(보고서 U13). 프로그램적 변경이라 dirty를 바로 다시 본다.
@@ -272,22 +282,24 @@ export function init(state) {
         user_name: document.getElementById("ch-user-name").value,
         profile: collectProfile(),
       });
-      // 덮기 직전 값을 기억한다(생성 중에 손본 글까지) — 비어 있었으면 되돌릴 것이 없다
-      previousConcept = concept.value.trim() ? concept.value : null;
+      // 덮기 직전 값을 기억한다(생성 중에 손본 글까지) — 비어 있었으면 되돌릴 것이 없다. 글 상자가 아직 지난번에 만든 글 그대로면(손대지 않고
+      // 또 만들었다) 그 전에 기억한 글을 둔다 — 두 번 만들면 손으로 다듬은 글이 [이전 글로 되돌리기]로도 돌아오지 않았다(8단계 검토)
+      if (lastGenerated === null || concept.value !== lastGenerated) previousConcept = concept.value.trim() ? concept.value : null;
       concept.value = res.concept;
+      lastGenerated = concept.value;
       undo.hidden = previousConcept === null;
       dirty.recheck();
       const done = pausedHere && !apiMode
         ? t("완료 — 아래 '캐릭터 컨셉' 글을 확인하고 왼쪽 아래 [설정 적용]으로 저장한 뒤 홈에서 [시작]을 누르세요")
         : t("완료 — 아래 '캐릭터 컨셉' 글을 확인하고 왼쪽 아래 [설정 적용]으로 저장하세요");
-      // 있던 글을 덮었으면 되돌리는 길도 — 그 버튼은 지금 막 나타났다(묻지 않고 덮는 대신, 계획 8)
-      say(previousConcept === null ? done : `${done}. ${t("마음에 들지 않으면 [이전 글로 되돌리기]를 누르세요")}`, "log-success");
+      // 있던 글을 덮었으면 되돌리는 길도 — 그 버튼은 지금 막 나타났다(묻지 않고 덮는 대신, 계획 8). 새로 누른 결과라 같은 글이어도 다시 알린다
+      say(previousConcept === null ? done : `${done}. ${t("마음에 들지 않으면 [이전 글로 되돌리기]를 누르세요")}`, "log-success", [], true);
     } catch (err) {
       if (err && err.code === "server_running") {
         refused = true;          // 램프가 아직 못 본 프로세스 — 서버 판정을 따른다. 깨끗이 멈춘 프레임(cleanStop)이나 [서버 잠시 멈추기]가 끝날 때까지 둔다
         gateSig = null;          // 아래 refreshGate가 "서버가 켜져 있으면 …" 줄과 [서버 잠시 멈추기]를 그린다
       } else {
-        say(failureText(err), "log-error", techLines(err));
+        say(failureText(err), "log-error", techLines(err), true);    // 다시 해도 같은 사유면 같은 글 — 그래도 다시 알린다
       }
     } finally {
       clearTimeout(firstStageTimer);

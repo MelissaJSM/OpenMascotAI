@@ -8,12 +8,16 @@
 # 서버는 바꾸지 않는다(읽기 전용): /api/ 아래 GET이 아닌 요청은 서버로 보내지 않고 브라우저 안에서 답하고({"ok": true} — 예상 메모리
 # 계산만 WRITE_ANSWERS의 답), 소켓은 서버 → 페이지 쪽만 잇는다. 가짜 상태는 서버를 바꾸지 않고 진짜 GET 응답·소켓 status 틀 위에 그 상태의
 # 값만 덧씌운다(나머지 칸은 진짜 그대로). 누르는 것은 사이드바 탭 버튼과 하위 탭 버튼뿐 — [설정 적용]·동작 버튼은 누르지 않는다.
+# 덧씌우기가 빗나가 평소 화면을 그 상태로 모으는 조용한 통과를 막는다(8단계 검토): 가짜 상태마다 그 상태가 그려졌다는 표시(STATES의 marker —
+# 문제 카드·처음 설정 카드·요금 줄·받는 중 막대)가 보여야 하고, 부팅 뒤 서버 → 페이지 소켓 글이 하나 이상 와야 한다(상태 틀 덧씌우기가 소켓을
+# 거친다) — 아니면 2.
 # 기본 접기(<details> — '▸ 더 알려 주기' 등)는 펼쳐서 모으고, '▸ 자세히'(data-detail)·사용자 데이터 칸(data-user-text)·글 상자 내용·숨은
 # 요소(checkVisibility로 가른다)·숨은 선택지는 모으지 않는다. 마우스를 올려야 보이는 풍선 도움말(title)도 모으지 않는다 — 기본 화면 조각의
 # 풍선은 정적 게이트(OpenMascotAI_Server/tests/manager/test_basic_view_copy.py)가 본다.
 # 상태·언어마다 새 브라우저 문맥이다(세션 저장소의 '처음 설정' 기억이 상태끼리 섞이지 않게).
 # 판정 로직은 순수 함수로 두고 playwright는 collect() 안에서만 지연 import 한다(conda 환경의 pytest에는 playwright가 없다).
-# 종료 코드 — 0: 통과 · 1: 금지어 위반 · 2: 검사를 못 했다(수집 실패·시간 초과·한 자리에서 0개 수집·브라우저 기본 창이 뜸·검사 파일 오류).
+# 종료 코드 — 0: 통과 · 1: 금지어 위반 · 2: 검사를 못 했다(수집 실패·시간 초과·한 자리에서 0개 수집·가짜 상태가 그려지지 않음·소켓 글이 오지
+# 않음·브라우저 기본 창이 뜸·검사 파일 오류). 쓰고 있는 관리 패널 자리(3990~4009)를 가리키면 경고 한 줄을 먼저 찍는다(그래도 쓰지는 않는다).
 #
 # 모은 글에는 로그 줄 같은 사용자 데이터가 섞일 수 있어 git 추적에서 빠진 .superpowers/ 아래에 저장한다.
 #   uv run --offline --with "playwright==1.63.0" python scripts/ui/collect_panel.py --base-url http://127.0.0.1:3986 --out .superpowers/ui-audit/after-8.json
@@ -24,8 +28,10 @@
 #     responses and the socket's status frames without touching the server: every non-GET /api request is answered inside
 #     the browser and page-to-server socket messages are dropped. Per state it visits a fixed list of tabs plus the Downloads
 #     sub-tabs, opens the plain folds (never the "Details" folds) and also gathers every option of non-user-data selects.
-#     Exit codes: 0 pass, 1 banned-term violations, 2 could not check (collection failed, a spot gathered nothing, a native
-#     browser dialog appeared, timed out).
+#     Each faked state must show its marker (problem card, first-run card, cost line, download bar) and at least one
+#     server-to-page socket frame must arrive after boot, so a fake that misses cannot pass quietly.
+#     Exit codes: 0 pass, 1 banned-term violations, 2 could not check (collection failed, a spot gathered nothing, a faked
+#     state did not render, no socket frame, a native browser dialog appeared, timed out). Warns when pointed at 3990-4009.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -40,6 +46,9 @@ from urllib.parse import urlencode, urlsplit
 # 기본 주소 — 따로 띄운 확인용 관리 서버(scripts/docs/run_manager.py --port 3986). 쓰고 있는 관리 패널(3990)을 기본으로 두지 않는다
 # (check_panel_behavior.py와 같다 — 계획 8)
 DEFAULT_BASE_URL = "http://127.0.0.1:3986"
+# 쓰고 있는 관리 패널이 앉는 포트 자리(3990부터 비어 있는 곳) — 이 자리를 가리키면 경고 한 줄(live_port_warning). 쓰기는 브라우저가 답하므로
+# 막지는 않는다(check_panel_behavior.py도 같은 경고)
+LIVE_PORTS = range(3990, 4010)
 LANGS = ("ko", "en")
 VIEWS = ("simple", "advanced")
 STATE_NAMES = ("normal", "first_run", "problem", "external", "downloading")
@@ -107,6 +116,17 @@ OPEN_FOLDS_JS = """(selector) => {
 
 # 부팅이 끝났는가 — 탭 구역은 부팅이 끝나야 채워진다(정보 탭만 정적). 비어 있는 구역이 하나도 없을 때까지 기다린다.
 BOOTED_JS = "() => document.querySelectorAll('#content > section.tab:empty').length === 0"
+
+# 가짜 상태가 그려졌다는 표시인가(인자: [[CSS 선택자, 없어야 할 클래스 또는 null], …]) — 모든 요소가 있고 보이며(checkVisibility) 그 클래스가
+# 없으면 참. STATES의 marker가 쓴다.
+MARKER_JS = """(conditions) => conditions.every(([selector, absent]) => {
+  const el = document.querySelector(selector);
+  if (!el || !el.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) return false;
+  return !absent || !el.classList.contains(absent);
+})"""
+MARKER_WAIT_MS = 5000     # 표시 탭을 연 뒤 표시가 보이기까지 기다리는 한도(늦은 응답·첫 상태 프레임)
+FRAME_WAIT_MS = 5000      # 부팅 뒤 서버 → 페이지 소켓 글(접속 직후 status — Core/manager/app.py ws_endpoint)을 기다리는 한도
+FRAME_POLL_MS = 100
 
 # 하위 화면(누르는 것은 이 버튼들뿐 — 화면만 바꾸고 아무것도 저장하지 않는다) — 탭 → ((이름, 버튼 선택자), …). 그 탭을 모은 뒤 차례로 눌러
 # 따로 모으고(where = tab/<탭>/<이름>), 끝나면 SUB_VIEW_HOME으로 되돌린다. 다운로드 탭 하위 탭 버튼 id는 tabs/library.js(lib-subtab-<이름>).
@@ -247,19 +267,27 @@ def _downloading_setup(real: dict) -> dict:
 
 
 # 상태 표 — tabs: 돌 탭(None = 보이는 탭 전부), sidebar: 사이드바도 모으는가, status: 상태 틀에 덧씌울 값(GET /api/state의 status와
-# 소켓 {"type": "status"} 틀 — None이면 그대로), get: GET 경로 → 덧씌울 dict 또는 함수(진짜 응답 → dict).
+# 소켓 {"type": "status"} 틀 — None이면 그대로), get: GET 경로 → 덧씌울 dict 또는 함수(진짜 응답 → dict), marker: 그 상태가 정말 그려졌다는
+# 표시 (탭, ((선택자, 없어야 할 클래스 또는 None), …)) — 그 탭을 열고 모으기 전에 MARKER_JS로 본다(보이지 않으면 CollectError — 덧씌우기가
+# 빗나가 평소 화면을 그 상태로 모으는 조용한 통과를 막는다, 8단계 검토). 평소는 덧씌우는 것이 없어 None. 선택자는 웹 코드의 id다(테스트가 대조):
+# 홈 '문제' 카드(tabs/monitoring/problem_card.js — 진단이 있을 때만), '처음 설정' 카드와 그 ①(setup_card.js — 필수 파일이 빠졌으면 .done 없음),
+# 외부 서비스 요금 줄(resources.js — 저장 모드가 API일 때만), 받는 중 줄의 진행 막대(tabs/library/rows.js — 받는 동안만).
 STATES = {
-    "normal": {"tabs": None, "sidebar": True, "status": None, "get": {}},
+    "normal": {"tabs": None, "sidebar": True, "status": None, "get": {}, "marker": None},
     "first_run": {"tabs": ("monitoring", "llm", "library", "character"), "sidebar": False, "status": FIRST_RUN_STATUS,
                   "get": {"/api/state": _first_run_rows, "/api/setup-check": FIRST_RUN_SETUP, "/api/config": FIRST_RUN_CONFIG,
-                          "/api/server/runtime": STOPPED_RUNTIME}},
+                          "/api/server/runtime": STOPPED_RUNTIME},
+                  "marker": ("monitoring", (("#mon-setup", None), ("#mon-step-files", "done")))},
     "problem": {"tabs": ("monitoring",), "sidebar": False, "status": PROBLEM_STATUS,
-                "get": {"/api/server/runtime": STOPPED_RUNTIME}},
+                "get": {"/api/server/runtime": STOPPED_RUNTIME},
+                "marker": ("monitoring", (("#mon-problem", None),))},
     "external": {"tabs": ("monitoring", "llm"), "sidebar": False, "status": API_STATUS,
-                 "get": {"/api/config": API_CONFIG, "/api/setup-check": API_SETUP, "/api/usage": API_USAGE}},
+                 "get": {"/api/config": API_CONFIG, "/api/setup-check": API_SETUP, "/api/usage": API_USAGE},
+                 "marker": ("monitoring", (("#mon-api-cost-row", None),))},
     "downloading": {"tabs": ("library", "monitoring"), "sidebar": False, "status": None,
                     "get": {"/api/state": {"downloads": {DOWNLOADING_KEY: DOWNLOADING_ROW}},
-                            "/api/setup-check": _downloading_setup}},
+                            "/api/setup-check": _downloading_setup},
+                    "marker": ("library", ((f"#lib-bar-{DOWNLOADING_KEY}", None),))},
 }
 
 
@@ -318,6 +346,19 @@ def page_url(base_url: str, lang: str, view: str = "simple") -> str:
     return base_url.rstrip("/") + "/?" + urlencode({"view": view, "lang": lang})
 
 
+def live_port_warning(base_url: str) -> str:
+    """주소가 쓰고 있는 관리 패널 자리(LIVE_PORTS)면 경고 한 줄, 아니면 "". 쓰기 요청은 어차피 브라우저가 답하지만, 확인은 따로 띄운
+    확인용 서버(새 데이터)로 해야 사용자 데이터가 모은 글에 섞이지 않는다."""
+    try:
+        port = urlsplit(base_url).port
+    except ValueError:
+        return ""
+    if port is None or port not in LIVE_PORTS:
+        return ""
+    return (f"경고: {port}번은 쓰고 있는 관리 패널 자리일 수 있습니다 — 따로 띄운 확인용 서버(scripts/docs/run_manager.py --port 3986)를 "
+            f"가리키세요(서버에는 쓰지 않습니다)")
+
+
 def to_items(where: str, lang: str, texts) -> list:
     """모은 글 목록 → 검사기 입력 항목. 같은 자리의 같은 글은 한 번만(처음 순서 유지), 빈 글은 뺀다."""
     seen = set()
@@ -345,10 +386,15 @@ def _gathered(where: str, lang: str, texts) -> list:
 
 @dataclass
 class Collected:
-    """collect() 결과 — 모은 글(검사기 입력), 서버로 보내지 않고 브라우저가 답한 쓰기 요청("메서드 경로"), 뜬 브라우저 기본 창("종류: 글")."""
+    """collect() 결과 — 모은 글(검사기 입력), 서버로 보내지 않고 브라우저가 답한 쓰기 요청("메서드 경로" — 페이지 → 서버 소켓 글은 WS_WRITE),
+    뜬 브라우저 기본 창("종류: 글"), 중계가 넘긴 서버 → 페이지 소켓 글 수(frames — _relay가 센다)."""
     items: list = field(default_factory=list)
     writes: list = field(default_factory=list)
     dialogs: list = field(default_factory=list)
+    frames: int = 0
+
+
+WS_WRITE = "WS /ws"     # 페이지 → 서버 소켓 글(넘기지 않는다) — 쓰기 요청 목록에 이 이름으로 센다
 
 
 def write_kinds(writes) -> str:
@@ -366,8 +412,10 @@ def summary_line(got: Collected, out) -> str:
 
 # ── 브라우저 ─────────────────────────────────────────────────────────────────
 def _on_dialog(dialog, got: Collected) -> None:
-    """브라우저 기본 창(confirm·alert·prompt·beforeunload) — 세고 닫는다(0이어야 한다). 떠날 때 경고(beforeunload)만 받아들인다 — 닫으면
-    이동이 막히고, 받아들여도 저장하는 일은 없다."""
+    """브라우저 기본 창 — 종류(confirm·alert·prompt·beforeunload)와 상관없이 하나라도 뜨면 센다: main이 저장 없이 2로 끝낸다(패널은 기본 창을
+    쓰지 않는다 — 패널 안 창 dialog.js). 창은 페이지가 멈춰 있지 않게 닫기만 한다 — 떠날 때 경고(beforeunload)는 받아들이고(떠나도 저장하는
+    일은 없다) 그 밖은 닫는다. 수집은 상태·언어마다 새 문맥에서 한 번 열고 문맥째 닫으므로(문맥 닫기는 beforeunload를 부르지 않는다) 떠날 때
+    경고가 뜰 일도 없다 — 떴다면 수집 실패로 센다(8단계 검토 — 예전 설명은 떠날 때 경고만은 받아들여도 되는 것처럼 읽혔다)."""
     got.dialogs.append(f"{dialog.type}: {dialog.message[:80]}")
     if dialog.type == "beforeunload":
         dialog.accept()
@@ -404,12 +452,18 @@ def _answer(route, state: str, got: Collected) -> None:
                   body=json.dumps(fake_json(state, path, real), ensure_ascii=False))
 
 
-def _relay(ws, state: str, got: Collected) -> None:
-    """관리 서버 /ws(그 서버는 보내기만 한다 — Core/manager/app.py ws_endpoint) — 진짜 서버에 이어 서버 → 페이지 글은 ws_frame을 거쳐
-    넘기고, 페이지 → 서버 글은 넘기지 않는다(쓰기로 센다)."""
+def _relay(ws, state: str, got: Collected, on_page=None) -> None:
+    """관리 서버 /ws — 진짜 서버에 이어 서버 → 페이지 글은 ws_frame을 거쳐 넘기며 센다(got.frames — 부팅 뒤 0이면 수집 실패), 페이지 → 서버
+    글은 넘기지 않는다: on_page(글)가 있으면 그것을 부르고(동작 검사 check_panel_behavior.py가 '브라우저 안에서 답한 요청'으로 센다), 없으면
+    got.writes에 WS_WRITE로 센다. 그 서버는 받은 글을 읽지 않지만(Core/manager/app.py ws_endpoint) 거기에 기대지 않는다."""
     server = ws.connect_to_server()
-    server.on_message(lambda message: ws.send(ws_frame(state, message)))
-    ws.on_message(lambda message: got.writes.append("WS /ws"))
+
+    def to_page(message):
+        got.frames += 1
+        ws.send(ws_frame(state, message))
+
+    server.on_message(to_page)
+    ws.on_message(on_page if on_page is not None else (lambda message: got.writes.append(WS_WRITE)))
 
 
 def _settle(page, pending: set, wait_ms: int) -> None:
@@ -428,8 +482,35 @@ def _gather_view(page, state: str, lang: str, tab: str, sub: str | None = None) 
     return _gathered(where_name(state, tab, sub), lang, page.evaluate(VISIBLE_TEXTS_JS, section))
 
 
+def _wait_frames(page, got: Collected, before: int, where: str) -> None:
+    """부팅 뒤 서버 → 페이지 소켓 글이 하나 이상 왔는지 — 서버는 접속 직후 상태 틀(status)부터 보낸다. FRAME_WAIT_MS 안에 하나도 없으면
+    CollectError(소켓 중계가 이어지지 않으면 상태 틀 덧씌우기가 화면에 닿지 않고, 화면은 연결 끊김으로 모인다). 기다리는 동안에도 playwright가
+    처리기를 돌린다(page.wait_for_timeout)."""
+    waited = 0
+    while got.frames <= before:
+        if waited >= FRAME_WAIT_MS:
+            raise CollectError(f"{where}: 부팅 뒤 서버 → 페이지 소켓 글이 0개 — 소켓 중계가 이어지지 않았습니다")
+        page.wait_for_timeout(FRAME_POLL_MS)
+        waited += FRAME_POLL_MS
+
+
+def _check_marker(page, state: str, lang: str) -> None:
+    """그 상태가 정말 그려졌는지(STATES의 marker — 표시 탭이 보이는 지금) — MARKER_WAIT_MS 안에 표시가 보이지 않으면 CollectError(덧씌우기가
+    빗나갔다 — 평소 화면을 그 상태의 글로 모으지 않게)."""
+    marker = STATES[state]["marker"]
+    if marker is None:
+        return
+    conditions = [[selector, absent] for selector, absent in marker[1]]
+    try:
+        page.wait_for_function(MARKER_JS, arg=conditions, timeout=MARKER_WAIT_MS)
+    except Exception as e:  # noqa: BLE001 — playwright TimeoutError(지연 import라 이름으로 잡지 않는다)
+        shown = " · ".join(sel + (f"(.{absent} 없이)" if absent else "") for sel, absent in conditions)
+        raise CollectError(f"[{lang}] {state}: 가짜 상태가 화면에 그려지지 않았습니다 — {marker[0]} 탭에서 {shown}가 보이지 않습니다") from e
+
+
 def _collect_spot(browser, base_url: str, state: str, lang: str, wait_ms: int, got: Collected) -> list:
-    """한 상태·한 언어 — 새 브라우저 문맥에서 지킴이(읽기 전용·가짜 상태·기본 창 세기)를 건 뒤 열고, 그 상태의 자리를 돌며 모은다."""
+    """한 상태·한 언어 — 새 브라우저 문맥에서 지킴이(읽기 전용·가짜 상태·기본 창 세기)를 건 뒤 열고, 그 상태의 자리를 돌며 모은다. 부팅 뒤
+    서버 → 페이지 소켓 글을 기다리고(_wait_frames), 가짜 상태면 표시 탭에서 그 상태가 그려졌는지 본다(_check_marker) — 어느 쪽이든 아니면 2."""
     spec = STATES[state]
     context = browser.new_context(viewport={"width": 1440, "height": 960})
     try:
@@ -441,9 +522,11 @@ def _collect_spot(browser, base_url: str, state: str, lang: str, wait_ms: int, g
         page.on("requestfailed", lambda request: pending.discard(request))
         page.route("**/api/**", lambda route: _answer(route, state, got))
         page.route_web_socket("**/ws", lambda ws: _relay(ws, state, got))
+        frames = got.frames
         page.goto(page_url(base_url, lang), wait_until="networkidle")
         page.wait_for_function(BOOTED_JS)
         _settle(page, pending, wait_ms)
+        _wait_frames(page, got, frames, f"[{lang}] {state}")
         items = []
         if spec["sidebar"]:
             items += _gathered(where_name(state), lang, page.evaluate(VISIBLE_TEXTS_JS, "#sidebar"))
@@ -455,6 +538,8 @@ def _collect_spot(browser, base_url: str, state: str, lang: str, wait_ms: int, g
         for tab in tabs:
             page.click(f'#sidebar .nav-btn[data-tab="{tab}"]')
             _settle(page, pending, wait_ms)
+            if spec["marker"] is not None and spec["marker"][0] == tab:
+                _check_marker(page, state, lang)
             items += _gather_view(page, state, lang, tab)
             for sub, button in SUB_VIEWS.get(tab, ()):
                 page.click(button)
@@ -502,6 +587,9 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     langs = tuple(dict.fromkeys(args.lang or LANGS))
     states = tuple(dict.fromkeys(args.state or STATE_NAMES))
+    warning = live_port_warning(args.base_url)
+    if warning:
+        print(warning)
     try:
         got = collect(args.base_url, langs, states)
     except Exception as e:  # noqa: BLE001 — playwright 오류·시간 초과·수집 가드 모두 '검사 못 함'
