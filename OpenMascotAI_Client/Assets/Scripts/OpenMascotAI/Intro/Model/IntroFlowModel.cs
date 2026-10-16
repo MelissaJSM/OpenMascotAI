@@ -16,21 +16,18 @@ namespace OpenMascotAI.Intro
     public enum IntroStep { LoadSettings, UpdateCheck, ServerHealth, VadEnsure, Done }
 
     /// <summary>멈춤을 유발하는 실패 종류. LoadSettings는 실패 경로가 없다(settings.json 동기 로드 — 손상·읽기 실패도 기본값으로 기동).
-    /// Update는 '확인' 실패가 아니라 사용자가 [지금 업데이트]를 누른 뒤의 실패만이다(확인 실패는 조용히 통과).</summary>
+    /// Update는 '확인' 실패가 아니라 사용자가 [지금 업데이트]를 누른 뒤의 실패만이다(확인 실패는 조용히 통과).
+    /// 서버 실패의 원인(꺼짐·준비 대기 시간 초과·접속 코드 거절 등 11칸)은 실패 종류가 아니라 ServerCause가 가른다(캐릭터 앱 C3 — 옛 ServerNotReady·AccessDenied).</summary>
     public enum IntroFailure
     {
         /// <summary>실패 아님.</summary>
         None,
-        /// <summary>서버에 연결하지 못했다.</summary>
+        /// <summary>서버에 붙지 못했다 — 원인은 ServerCause.</summary>
         Server,
         /// <summary>VAD 모델을 확보하지 못했다.</summary>
         Download,
         /// <summary>[지금 업데이트] 뒤의 업데이트 실패.</summary>
         Update,
-        /// <summary>서버는 응답하지만 HealthWarmupMaxSec 동안 계속 준비 중(503 warming_up)이었다(D21).</summary>
-        ServerNotReady,
-        /// <summary>서버가 접속 토큰을 받아 주지 않았다(401·실패가 많아 막힘 429, 보안 S2 2단계).</summary>
-        AccessDenied,
     }
 
     /// <summary>
@@ -116,16 +113,11 @@ namespace OpenMascotAI.Intro
             _                      => IntroFailure.None,
         };
 
-        /// <summary>실패 화면의 안내 문구. None은 빈 문자열.</summary>
+        /// <summary>실패 화면의 안내 문구(받기·업데이트 실패). 서버 실패는 원인 화면(ServerCauseModel의 제목·본문)이 대신하므로 빈 문자열, None도 빈 문자열.</summary>
         public static string FailureText(IntroFailure failure) => failure switch
         {
-            IntroFailure.Server   => Loc.T("서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요."),
             IntroFailure.Download => Loc.T("말 시작·끝 감지 파일을 받지 못했어요. 인터넷 연결을 확인해 주세요."),
             IntroFailure.Update   => Loc.T("업데이트하지 못했어요. 인터넷 연결을 확인해 주세요."),
-            // G14(2026-09-29): 승인 문구는 그대로 두고 새 상태(서버 준비 중 시간 초과)에 필요한 문장만 더한다.
-            IntroFailure.ServerNotReady => Loc.T("서버가 아직 준비 중입니다. 서버 관리 창에서 모델을 불러오고 있는지 확인해 주세요."),
-            // 보안 S2 2단계: 서버가 접속 토큰을 받아 주지 않았다 — 새 상태라 문장을 더한다(G14). 인트로에는 설정 창이 없어 시작한 뒤 고친다.
-            IntroFailure.AccessDenied => Loc.T("서버가 접속을 받아 주지 않았습니다. 그래도 시작한 뒤 설정 창 서버 탭의 접속 토큰을 확인해 주세요."),
             _                     => "",
         };
 
@@ -158,14 +150,16 @@ namespace OpenMascotAI.Intro
                     case DownloadFailureKind.Other: return Loc.T("업데이트를 적용하지 못했어요. 다시 시도해 주세요.");
                 }
             }
-            return FailureText(failure);   // 서버 실패, 그리고 네트워크·사유 없음은 기본 문구
+            return FailureText(failure);   // 네트워크·사유 없음은 기본 문구(서버 실패는 빈 문자열 — 원인 화면)
         }
 
-        /// <summary>/health 재확인 간격(초) — 서버가 준비 중(503)인 동안.</summary>
+        /// <summary>/health 재확인 간격(초) — 서버를 켜는 중(503 또는 관리 패널 '켜는 중')인 동안.</summary>
         public const float HealthRetryIntervalSec = 2f;
-        /// <summary>준비 중인 서버를 기다리는 최대 시간(초) — 넘기면 ServerNotReady 실패 화면.</summary>
+        /// <summary>서버를 켜는 동안 관리 패널 상태를 다시 읽는 간격(초, 스펙 §8-2 L3 — 이 컴퓨터일 때만).</summary>
+        public const float PanelRecheckSec = 5f;
+        /// <summary>켜는 중인 서버를 기다리는 최대 시간(초) — 넘기면 원인 화면 L5 가(ServerCause.NotReadyTooLong).</summary>
         public const float HealthWarmupMaxSec = 180f;
-        /// <summary>서버 실패 화면에서 자동으로 "그래도 시작"하기까지(초) — 메인 씬이 어차피 다시 접속한다.</summary>
+        /// <summary>서버 실패 화면에서 자동으로 [서버 없이 시작]하기까지(초) — 메인 씬이 어차피 다시 접속한다. 원인별 버튼·'▸ 자세히'를 누르면 멈춘다(스펙 §8-3).</summary>
         public const float AutoContinueSec = 30f;
 
         /// <summary>서버가 준비 중일 때 주는 503 본문의 표지 — {"status":"warming_up"}(서버 /health). JSON 키 기준으로 본다(콜론 앞뒤 공백 허용).</summary>
@@ -226,7 +220,7 @@ namespace OpenMascotAI.Intro
             _                     => Loc.T("서버 없이 시작"),
         };
 
-        /// <summary>서버 준비 대기 화면의 건너뛰기 버튼 라벨(K3 후속) — 실패 화면과 같은 [서버 없이 시작].
+        /// <summary>서버를 켜는 중 화면(원인 화면 L3)의 건너뛰기 버튼 라벨(K3 후속) — 실패 화면과 같은 [서버 없이 시작].
         /// 최대 180초(+실패 화면 30초)를 기다리지 않고 메인 씬으로 — 메인 씬이 서버에 어차피 다시 접속한다.</summary>
         public static string WarmingUpSkipLabel => ContinueLabel(IntroFailure.Server);
 
@@ -252,6 +246,14 @@ namespace OpenMascotAI.Intro
             if (string.IsNullOrWhiteSpace(port)) port = DefaultServerPort;
             return $"http://{ip.Trim()}:{port.Trim()}/health";
         }
+
+        /// <summary>
+        /// /health 주소로 요청을 만들 수 있는가(스펙 §8-1 — 주소 형식 오류는 '주소 문제'). 공백·금지 문자가 든 주소("bad host")·빈 호스트·숫자가 아닌 포트는
+        /// false — 그때는 요청을 보내지 않고 원인 '주소 형식'으로 간다(UnityWebRequest가 예외를 던지는지·오류 글이 무엇인지에 기대지 않는다, 캐릭터 앱 C3).
+        /// 이름을 찾을 수 있는지는 요청이 가린다(주소 못 찾음).
+        /// </summary>
+        public static bool IsWellFormedHealthUrl(string url)
+            => System.Uri.TryCreate(url, System.UriKind.Absolute, out var u) && u.Scheme == System.Uri.UriSchemeHttp && u.Host.Length > 0;
 
         /// <summary>구 MicrophoneRecord.IsExistedVadFind와 동일 규칙의 VAD 모델 전체 경로(루트/Vad/파일). 앱 폴더·사용자 폴더 두 후보 모두 이 규칙(VadModelLocation).</summary>
         public static string VadModelPath(string streamingAssetsPath, string fileName) =>

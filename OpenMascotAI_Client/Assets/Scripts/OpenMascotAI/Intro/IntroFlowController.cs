@@ -1,17 +1,25 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Intro/IntroFlowController.cs
 // 인트로 씬의 오케스트레이터(MonoBehaviour) — Start에서 코루틴 Run 하나를 띄워 설정 로드 → 업데이트 확인 → 서버 /health
-// → VAD 확보 → MainScene 순으로 진행한다. 화면은 IntroView, 판정·문구는 IntroFlowModel/UpdateFlowModel,
-// 네트워크·파일은 UpdateChecker/FileDownloadService에 위임한다. 인트로 씬에 베이크된 유일한 로직 컴포넌트.
-// 서버가 준비 중(503 warming_up)이면 2초 간격으로 최대 180초 기다리고(그 사이 일시 실패는 연속 2회까지 참는다 — 대기 화면의 [그래도 시작]으로
-// 건너뛸 수 있다, K3 후속), 서버 실패 화면은 30초 뒤 자동으로 "그래도 시작"한다(D21). 질문 화면의 [변경 내용 보기]를 누르면 답할 때까지 창 최상위를 내린다(브라우저가 위에 보이게).
+// → VAD 확보 → MainScene 순으로 진행한다. 화면은 IntroView, 판정·문구는 IntroFlowModel/UpdateFlowModel/ServerCauseModel,
+// 네트워크·파일은 UpdateChecker/FileDownloadService, 관리 패널 찾기·열기는 Server/ControlPanelFinder에 위임한다. 인트로 씬에 베이크된 유일한 로직 컴포넌트.
+// 서버에 붙지 못하면 원인을 가려(스펙 2026-10-16 character-app-ui §8 — 서버 주소가 이 컴퓨터인가 × /health 결과 × 이 컴퓨터면 관리 패널 상태, 캐릭터 앱 C3)
+// 원인 화면을 띄운다: 제목·할 일, [다시 시도] [서버 없이 시작 (30초)], 원인별 버튼 하나, 설명서 링크, '▸ 자세히', 맨 아래 안내. 원인별 버튼·링크·'▸ 자세히'를
+// 누르면 30초 자동 진행을 멈춘다(D21의 자동 진행은 유지). [서버 주소 바꾸기]·[접속 코드 넣기]는 서버 없이 시작하고 메인 화면이 설정 창 '서버 연결' 탭의 그 칸을
+// 연다(RuntimeState.PendingSettingsHandoff), [관리 패널 열기]는 창 제목 → 포트 → 브라우저로 켜진 관리 패널을 앞으로 가져온다(아무것도 실행하지 않는다).
+// 서버를 켜는 중(503 준비 중, 또는 관리 패널이 '켜는 중')이면 2초 간격으로 /health, 이 컴퓨터면 5초 간격으로 관리 패널 상태를 다시 보며 최대 180초 기다린다
+// (그 사이 일시 실패는 연속 2회까지 참고, 패널이 '켜는 중'이면 연결 실패를 세지 않는다 — 넘기면 원인 화면 L5 가).
+// 질문 화면의 [변경 내용 보기]·원인 화면의 링크·[관리 패널 열기]는 다른 창을 띄우기 전에 창 최상위를 내린다(답하거나 화면을 떠나면 되돌린다).
 // 인트로 동안 버튼 밖은 클릭 투과다 — 포인터가 버튼 위일 때만 창이 클릭을 받는다(Update의 클릭 게이트).
 // 설정을 읽자마자 그래픽 설정의 프레임 상한(수직 동기·목표 fps)을 적용한다 — 메인 씬 전에는 그래픽 탭 적용이 없다(K4 검토).
+// 검사 인자(그 실행에서만): -uitextdump(원인 화면마다 "intro/<원인>"으로 보이는 글을 모은다), -introaction address|code|details(첫 원인 화면에서 대신 누른다),
+// -panelports(관리 패널을 찾을 포트 — ControlPanelFinder). 그때 "[IntroDump] intro/<원인> shown rect=x0,y0,x1,y1" 로그를 남긴다(무인 캡처).
 // EN: MonoBehaviour that drives the intro scene as one coroutine (settings → update check → server health → VAD → MainScene).
-//     Rendering goes through IntroView; decisions live in IntroFlowModel/UpdateFlowModel; I/O in UpdateChecker/FileDownloadService.
-//     Waits for a warming-up server, auto-continues the server failure screen, and keeps the window click-through outside the buttons;
-//     drops HWND_TOPMOST while the release notes opened from a prompt are being read.
+//     Rendering goes through IntroView; decisions live in IntroFlowModel/UpdateFlowModel/ServerCauseModel; I/O in UpdateChecker/
+//     FileDownloadService/ControlPanelFinder. A failed server check shows a cause screen (cause button, manual link, Details), the
+//     30 s auto-continue pauses while the user reads, and "change address"/"enter access code" hand off to the main scene's settings.
 // ──────────────────────────────────────────────────────────────────────────────
+using System;
 using System.Collections;
 using System.IO;
 using System.Threading.Tasks;
@@ -26,15 +34,18 @@ using OpenMascotAI.Diagnostics;
 using OpenMascotAI.Localization;
 using OpenMascotAI.Server.Downloads;
 using OpenMascotAI.GUI.SettingsUi;
+using OpenMascotAI.GUI.Localize;
+using OpenMascotAI.Layout;
+using OpenMascotAI.Server.Protocol;
 
 using OpenMascotAI.Windows.Display;
 namespace OpenMascotAI.Intro
 {
     /// <summary>인트로 오케스트레이터 — 체크 단계를 순서대로 실행하는 코루틴 1개를 소유한다.
     /// 흐름: 페이드인 → 설정 로드(앱 폴더 쓰기 가능 확인) → 업데이트 확인(새 버전이면 묻고, 동의 시 내려받아 적용 모드로 재기동)
-    /// → 서버 /health(준비 중이면 기다림) → VAD 확보(없음/손상 시 자동 다운로드, 앱 폴더에 못 쓰면 사용자 폴더) → 페이드아웃 → MainScene.
-    /// 실패 시 멈춰서 [재시도]/[그래도 시작]을 기다린다 — 서버 실패만 30초 뒤 자동으로 [그래도 시작](메인 씬이 어차피 다시 접속한다).
-    /// 문구·전이는 IntroFlowModel, 다운로드는 FileDownloadService에 위임.</summary>
+    /// → 서버 /health(켜는 중이면 기다림, 붙지 못하면 원인 화면) → VAD 확보(없음/손상 시 자동 다운로드, 앱 폴더에 못 쓰면 사용자 폴더) → 페이드아웃 → MainScene.
+    /// 실패 시 멈춰서 [다시 시도]/[… 없이 시작]을 기다린다 — 서버 실패만 30초 뒤 자동으로 [서버 없이 시작](메인 씬이 어차피 다시 접속한다, 읽는 중이면 멈춘다).
+    /// 문구·전이는 IntroFlowModel·ServerCauseModel, 다운로드는 FileDownloadService에 위임.</summary>
     public class IntroFlowController : MonoBehaviour
     {
         /// <summary>인트로 화면 표현 컴포넌트 — 문구·바·버튼은 전부 이것을 통해 그린다.</summary>
@@ -50,11 +61,12 @@ namespace OpenMascotAI.Intro
         /// <summary>/health 요청 타임아웃(초) — 선행 검사 대기 기한도 이 값+2초.</summary>
         private const int HealthTimeoutSec = 3;
 
-        /// <summary>실패/질문 화면에서 사용자가 누른 버튼 — Retry는 왼쪽(재시도/지금 업데이트), Continue는 오른쪽(그래도 시작/나중에).</summary>
+        /// <summary>실패/질문 화면에서 사용자가 누른 버튼 — Retry는 왼쪽(다시 시도/지금 업데이트), Continue는 오른쪽(… 없이 시작/나중에).
+        /// 원인 화면의 [서버 주소 바꾸기]·[접속 코드 넣기]도 Continue다(넘겨줄 칸을 RuntimeState에 남긴 뒤).</summary>
         private enum Decision { None, Retry, Continue }
         private Decision _decision;   // 버튼 리스너가 쓰고 Run 코루틴이 WaitUntil로 읽는다
 
-        /// <summary>한 단계의 결과 — 실패면 실패 종류(문구·자동 진행 여부)와 다운로드·업데이트 실패 사유(A8 #17).</summary>
+        /// <summary>한 단계의 결과 — 실패면 실패 종류(문구·자동 진행 여부)와 다운로드·업데이트 실패 사유(A8 #17), 서버 실패면 원인과 그 근거(스펙 §8).</summary>
         private sealed class StepOutcome
         {
             /// <summary>단계 성공 여부.</summary>
@@ -63,45 +75,80 @@ namespace OpenMascotAI.Intro
             public IntroFailure Failure;
             /// <summary>다운로드·업데이트 실패 사유(서버 실패는 None).</summary>
             public DownloadFailureKind Kind;
+            /// <summary>서버 실패의 원인(원인 화면 — 서버를 켜는 중 화면이면 Starting).</summary>
+            public ServerCause Cause;
+            /// <summary>서버 주소가 이 컴퓨터인가.</summary>
+            public bool IsLocal;
+            /// <summary>마지막 /health 결과(원문은 '▸ 자세히').</summary>
+            public HealthProbe Probe;
+            /// <summary>관리 패널을 찾은 결과(찾지 않았으면 NotSearched)와 그 주소.</summary>
+            public PanelFinding Panel = PanelFinding.NotSearched;
+            /// <summary>찾은 관리 패널 주소(못 찾았으면 null).</summary>
+            public string PanelUrl;
             /// <summary>성공 결과.</summary>
             public static StepOutcome Success() => new StepOutcome();
             /// <summary>실패 결과.</summary>
             public static StepOutcome Fail(IntroFailure failure, DownloadFailureKind kind = DownloadFailureKind.None)
                 => new StepOutcome { Ok = false, Failure = failure, Kind = kind };
+            /// <summary>서버 실패 결과 — 원인과 근거.</summary>
+            public static StepOutcome ServerFail(ServerCause cause, bool isLocal, HealthProbe probe, PanelLocateResult panel)
+                => new StepOutcome
+                {
+                    Ok = false, Failure = IntroFailure.Server, Cause = cause, IsLocal = isLocal, Probe = probe,
+                    Panel = panel != null ? panel.Finding : PanelFinding.NotSearched, PanelUrl = panel?.Url,
+                };
         }
 
         /// <summary>서버 헬스체크 선행 결과 — UpdateCheck 단계 시작 시 함께 띄우고 ServerHealth 단계가 소비한다(서로 독립).
         /// UpdateCheck를 재시도하면 Begin()으로 세대가 바뀌어 이전 검사의 늦은 결과는 버려진다(순차 실행과 같은 '업데이트 뒤의 최신 상태').</summary>
-        private readonly PrefetchSlot<ServerHealthStatus> _healthPrefetch = new PrefetchSlot<ServerHealthStatus>();
+        private readonly PrefetchSlot<HealthProbe> _healthPrefetch = new PrefetchSlot<HealthProbe>();
 
         /// <summary>클릭 투과 게이트가 동작 중인가 — 페이드인 뒤부터(그 전에는 창 스타일을 건드리지 않는다).</summary>
         private bool _clickGateActive;
 
-        /// <summary>창 최상위 판정 — [변경 내용 보기]를 누르면 내리고, 질문에 답하면 되돌린다(K3 검토).</summary>
+        /// <summary>창 최상위 판정 — [변경 내용 보기]·원인 화면의 링크·[관리 패널 열기]를 누르면 내리고, 답하거나 화면을 떠나면 되돌린다(K3 검토).</summary>
         private readonly IntroTopmostRule _topmost = new IntroTopmostRule();
 
-        /// <summary>두 버튼을 _decision 갱신에 결선하고, [변경 내용 보기] 직전 알림을 받는다.</summary>
+        /// <summary>지금 보이는 원인 화면(없으면 null) — 원인별 버튼이 무엇을 할지 정한다.</summary>
+        private StepOutcome _screen;
+        /// <summary>원인 화면의 30초 자동 진행을 멈췄는가(원인별 버튼·링크·'▸ 자세히' — 스펙 §8-3). 화면마다 처음엔 false.</summary>
+        private bool _autoContinuePaused;
+        /// <summary>원인 화면 일련번호 — 늦게 깬 검사용 코루틴이 바뀐 화면을 건드리지 않게.</summary>
+        private int _screenSerial;
+        /// <summary>검사 인자 -introaction — 그 실행의 첫 원인 화면에서 한 번 대신 누른다.</summary>
+        private static readonly IntroDebugAction DebugAction = UiDebugArgs.IntroAction(Environment.GetCommandLineArgs());
+        private bool _introActionDone;
+
+        /// <summary>두 버튼을 _decision 갱신에 결선하고, 다른 창을 띄우기 직전 알림·원인 화면 알림을 받는다.</summary>
         private void Awake()
         {
             // 버튼 배선은 코드에서 — 퍼시스턴트 리스너 베이크 금지 (5차 공사 원칙)
             view.RetryButton.onClick.AddListener(() => _decision = Decision.Retry);
             view.ContinueButton.onClick.AddListener(() => _decision = Decision.Continue);
-            view.NotesOpening += OnNotesOpening;
+            view.ExternalOpening += OnExternalOpening;
+            view.CauseActionPressed += OnCauseAction;
+            view.UserReading += PauseAutoContinue;
         }
 
-        /// <summary>[변경 내용 보기] 알림을 푼다(씬 전환으로 둘 다 사라지지만 짝을 맞춘다).</summary>
+        /// <summary>화면 알림을 푼다(씬 전환으로 둘 다 사라지지만 짝을 맞춘다).</summary>
         private void OnDestroy()
         {
-            if (view != null) view.NotesOpening -= OnNotesOpening;
+            if (view == null) return;
+            view.ExternalOpening -= OnExternalOpening;
+            view.CauseActionPressed -= OnCauseAction;
+            view.UserReading -= PauseAutoContinue;
         }
 
-        /// <summary>[변경 내용 보기]로 브라우저를 열기 직전 — 최상위를 내려 브라우저가 인트로(최상위 전체 화면·어둠막) 위에 보이게 한다.</summary>
-        private void OnNotesOpening()
+        /// <summary>[변경 내용 보기]·설명서 링크로 브라우저를 열기 직전 — 최상위를 내려 브라우저가 인트로(최상위 전체 화면·어둠막) 위에 보이게 한다.</summary>
+        private void OnExternalOpening() => LowerTopmost();
+
+        /// <summary>다른 창(브라우저·관리 패널 창)을 띄우기 직전에 최상위를 내린다(이미 내렸으면 아무것도 안 한다).</summary>
+        private void LowerTopmost()
         {
             if (_topmost.OnNotesOpened()) ApplyTopmost();
         }
 
-        /// <summary>질문에 답한 뒤 — 내려 둔 최상위를 되돌린다(내린 적 없으면 아무것도 안 한다).</summary>
+        /// <summary>질문에 답했거나 원인 화면을 떠난 뒤 — 내려 둔 최상위를 되돌린다(내린 적 없으면 아무것도 안 한다).</summary>
         private void RestoreTopmostAfterPrompt()
         {
             if (_topmost.OnPromptAnswered()) ApplyTopmost();
@@ -122,8 +169,8 @@ namespace OpenMascotAI.Intro
         }
 
         /// <summary>
-        /// 클릭 투과 게이트(D21) — 포인터가 버튼(실패·질문 화면의 버튼 행, [변경 내용 보기]) 위일 때만 창이 클릭을 받고, 그 밖은 바탕화면으로 지나간다.
-        /// 전에는 인트로 동안 창이 그 모니터의 클릭을 전부 가로채, 서버를 기다리며 실패 화면에 멈추면 화면 전체가 막혔다. 바뀔 때만 창 스타일을 고친다.
+        /// 클릭 투과 게이트(D21) — 포인터가 버튼(실패·질문 화면의 버튼 행, [변경 내용 보기], 원인 화면의 버튼과 '▸ 자세히') 위일 때만 창이 클릭을 받고, 그 밖은
+        /// 바탕화면으로 지나간다. 전에는 인트로 동안 창이 그 모니터의 클릭을 전부 가로채, 서버를 기다리며 실패 화면에 멈추면 화면 전체가 막혔다. 바뀔 때만 창 스타일을 고친다.
         /// 커서 위치는 메인 씬의 클릭 투과와 같은 Legacy Input(투과 중에도 갱신된다).
         /// </summary>
         private void Update()
@@ -159,9 +206,9 @@ namespace OpenMascotAI.Intro
             _ => step.ToString().ToLowerInvariant(),
         };
 
-        /// <summary>인트로 본 흐름 — 언어 적용·페이드인 뒤 IntroStep을 Done까지 돌린다. 단계가 실패하면 사유별 실패 화면을 띄우고
-        /// [재시도](같은 단계 재실행) 또는 [그래도 시작](다음 단계로)을 기다린다(서버 실패는 30초 뒤 자동 [그래도 시작]). 끝나면 페이드아웃 후 MainScene을 비동기 로드.
-        /// 업데이트를 적용하는 경우 RunUpdateCheck 안에서 프로세스가 종료되므로 여기로 돌아오지 않는다.</summary>
+        /// <summary>인트로 본 흐름 — 언어 적용·페이드인 뒤 IntroStep을 Done까지 돌린다. 단계가 실패하면 실패 화면(서버는 원인 화면)을 띄우고
+        /// [다시 시도](같은 단계 재실행) 또는 [… 없이 시작](다음 단계로)을 기다린다(서버 실패는 30초 뒤 자동 [서버 없이 시작] — 읽는 중이면 멈춘다).
+        /// 끝나면 페이드아웃 후 MainScene을 비동기 로드. 업데이트를 적용하는 경우 RunUpdateCheck 안에서 프로세스가 종료되므로 여기로 돌아오지 않는다.</summary>
         private IEnumerator Run()
         {
             // 첫 로딩 문구부터 고른 언어로 — 언어를 맞추고 인트로 씬에 구운 텍스트를 번역한다(스펙 2026-09-15 ui-i18n §4-3·§4-5)
@@ -210,13 +257,19 @@ namespace OpenMascotAI.Intro
                 {
                     var failure = outcome.Failure != IntroFailure.None ? outcome.Failure : IntroFlowModel.FailureFor(step);
                     string continueLabel = IntroFlowModel.ContinueLabel(failure);
-                    view.ShowFailure(IntroFlowModel.FailureText(failure, outcome.Kind), continueLabel);
                     _decision = Decision.None;
-                    // 접속 토큰 거부도 같다 — 토큰은 메인 씬의 설정 창 서버 탭에서 고치므로 실패 화면에 멈춰 있을 이유가 없다(보안 S2 2단계).
-                    if (failure == IntroFailure.Server || failure == IntroFailure.ServerNotReady || failure == IntroFailure.AccessDenied)
-                        yield return CountdownToContinue(continueLabel);   // D21 — 자동 실행 때 실패 화면에 멈춰 있지 않게
+                    if (failure == IntroFailure.Server)
+                    {
+                        ShowCauseScreen(outcome, continueLabel, waiting: false);
+                        yield return CountdownToContinue(continueLabel);   // D21 — 자동 실행 때 실패 화면에 멈춰 있지 않게(읽는 중이면 멈춘다)
+                        _screen = null;
+                        RestoreTopmostAfterPrompt();   // 링크·[관리 패널 열기]로 내렸으면 되돌린다
+                    }
                     else
+                    {
+                        view.ShowFailure(IntroFlowModel.FailureText(failure, outcome.Kind), continueLabel);
                         yield return new WaitUntil(() => _decision != Decision.None);
+                    }
                     if (_decision == Decision.Retry) continue; // 실패한 단계부터 재개
                     // Continue: 성능 저하 상태로 진입 — 플래그는 각 단계가 이미 false로 기록함
                 }
@@ -231,8 +284,9 @@ namespace OpenMascotAI.Intro
         }
 
         /// <summary>
-        /// 서버 실패 화면의 자동 진행(D21) — 버튼을 누르지 않으면 AutoContinueSec 뒤 [그래도 시작]을 고른다. 남은 초를 [그래도 시작] 라벨에 붙여 보여 준다.
-        /// 그 사이 버튼을 누르면 그 선택을 따른다. 메인 씬은 서버에 어차피 다시 접속하므로 기다려 봐야 얻는 것이 없다.
+        /// 서버 실패 화면의 자동 진행(D21) — 버튼을 누르지 않으면 AutoContinueSec 뒤 [서버 없이 시작]을 고른다. 남은 초를 그 버튼 라벨에 붙여 보여 준다.
+        /// 그 사이 버튼을 누르면 그 선택을 따른다. 원인별 버튼·링크·'▸ 자세히'를 누르면 멈추고(스펙 §8-3 — 읽는 중에 넘어가지 않게) 남은 초를 지운다 —
+        /// 그 뒤에는 [다시 시도]·[서버 없이 시작]으로 고른다. 메인 씬은 서버에 어차피 다시 접속하므로 기다려 봐야 얻는 것이 없다.
         /// </summary>
         private IEnumerator CountdownToContinue(string continueLabel)
         {
@@ -240,10 +294,16 @@ namespace OpenMascotAI.Intro
             int shown = -1;
             while (_decision == Decision.None)
             {
+                if (_autoContinuePaused)
+                {
+                    if (shown != 0) { shown = 0; view.SetContinueLabel(continueLabel); }   // 멈췄다 — 남은 초를 지운다(0 = 멈춘 라벨을 보였다)
+                    yield return null;
+                    continue;
+                }
                 int remaining = Mathf.CeilToInt(until - Time.realtimeSinceStartup);
                 if (remaining <= 0)
                 {
-                    DebugLog.Verbose("[Intro] 서버 실패 화면 — 자동으로 그래도 시작");
+                    DebugLog.Verbose("[Intro] 서버 실패 화면 — 자동으로 서버 없이 시작");
                     _decision = Decision.Continue;
                     break;
                 }
@@ -256,6 +316,124 @@ namespace OpenMascotAI.Intro
             }
             view.SetContinueLabel(continueLabel);
         }
+
+        /// <summary>원인 화면을 읽기 시작했다(원인별 버튼·링크·'▸ 자세히') — 30초 자동 진행을 멈춘다(처음 한 번만 로그).</summary>
+        private void PauseAutoContinue()
+        {
+            if (_screen == null || _autoContinuePaused) return;
+            _autoContinuePaused = true;
+            DebugLog.Verbose("[Intro] 원인 화면을 읽는 중 — 자동 진행 멈춤");
+        }
+
+        /// <summary>
+        /// 원인 화면(서버 실패·서버를 켜는 중)을 그린다 — 제목·본문·원인별 버튼·설명서 링크·'▸ 자세히'·맨 아래 안내(ServerCauseModel). 켜는 중이면 [다시 시도] 없이
+        /// [서버 없이 시작]만. 검사 인자(-uitextdump·-introaction)가 있으면 잠시 뒤 글을 모으고 대신 누른다(AfterCauseShown).
+        /// </summary>
+        private void ShowCauseScreen(StepOutcome o, string continueLabel, bool waiting)
+        {
+            _screen = o;
+            _autoContinuePaused = false;
+            int serial = ++_screenSerial;
+            var action = ServerCauseModel.ActionOf(o.Cause, o.IsLocal);
+            var link = ServerCauseModel.LinkOf(o.Cause);
+            view.ShowCause(new IntroCauseScreen
+            {
+                Title = waiting ? IntroFlowModel.WarmingUpText(0) : ServerCauseModel.Title(o.Cause, ServerAddress()),
+                Body = ServerCauseModel.Body(o.Cause),
+                Waiting = waiting,
+                RetryLabel = IntroFlowModel.RetryLabel,
+                ContinueLabel = continueLabel,
+                ActionLabel = ServerCauseModel.ActionLabel(action),
+                LinkLabel = ServerCauseModel.LinkLabel(link),
+                LinkUrl = DocUrl(link),
+                Detail = ServerCauseModel.Detail(o.Probe, o.Panel, o.PanelUrl),
+                Footnote = ServerCauseModel.Footnote,
+            });
+            Debug.Log("[Intro] 원인 화면 — " + o.Cause + " (" + o.Probe.Status + (o.IsLocal ? ", 이 컴퓨터, 관리 패널 " + o.Panel : ", 다른 PC") + ")");
+            if (UiTextDump.Enabled || DebugAction != IntroDebugAction.None) StartCoroutine(AfterCauseShown(serial, o.Cause.ToString(), action));
+        }
+
+        /// <summary>
+        /// 검사 인자 — 원인 화면이 자리를 잡은 뒤(1초) "[IntroDump] intro/<원인> shown rect=…"를 남기고 -uitextdump면 보이는 글을 모은다. -introaction이 있으면 그 실행의
+        /// 첫 원인 화면에서 한 번(그 줄을 남기고 1초 뒤 — 무인 캡처가 먼저 찍게): details는 '▸ 자세히'를 펼쳐(자동 진행이 멈춘다) 다시 남기고, address·code는 그 원인의
+        /// 버튼이 같을 때만 대신 누른다(관리 패널 열기는 누르지 않는다).
+        /// </summary>
+        private IEnumerator AfterCauseShown(int serial, string where, CauseAction action)
+        {
+            yield return new WaitForSecondsRealtime(1f);
+            if (serial != _screenSerial || _screen == null) yield break;
+            Debug.Log("[IntroDump] intro/" + where + " shown rect=" + view.ContentScreenRect());
+            if (UiTextDump.Enabled) UiTextDump.Collect("intro/" + where, view.Root);
+            if (_introActionDone || DebugAction == IntroDebugAction.None) yield break;
+            _introActionDone = true;
+            yield return new WaitForSecondsRealtime(1f);   // 첫 그림(무인 캡처)이 찍힌 뒤에 누른다 — 바로 누르면 캡처에 다음 화면이 찍힌다
+            if (serial != _screenSerial || _screen == null) yield break;
+            if (DebugAction == IntroDebugAction.ExpandDetails)
+            {
+                view.ExpandDetails();
+                yield return new WaitForSecondsRealtime(0.5f);
+                if (serial != _screenSerial) yield break;
+                Debug.Log("[IntroDump] intro/" + where + "+details shown rect=" + view.ContentScreenRect());
+                if (UiTextDump.Enabled) UiTextDump.Collect("intro/" + where + "+details", view.Root);
+            }
+            else if ((DebugAction == IntroDebugAction.ChangeAddress && action == CauseAction.ChangeAddress)
+                     || (DebugAction == IntroDebugAction.EnterAccessCode && action == CauseAction.EnterAccessCode))
+            {
+                Debug.Log("[Intro] -introaction " + DebugAction + " — 원인별 버튼을 대신 누른다");
+                OnCauseAction();
+            }
+            else Debug.Log("[Intro] -introaction " + DebugAction + " — 이 원인 화면에는 그 버튼이 없다(" + where + ")");
+        }
+
+        /// <summary>
+        /// 원인별 버튼(스펙 §8-2 맨 오른쪽 칸) — [관리 패널 열기]는 켜진 관리 패널을 찾아 앞으로(아무것도 실행하지 않는다, 못 찾으면 안내 줄), [서버 주소 바꾸기]·
+        /// [접속 코드 넣기]는 서버 없이 시작하고 메인 화면에 그 칸을 넘긴다(§8-5).
+        /// </summary>
+        private void OnCauseAction()
+        {
+            if (_screen == null) return;
+            switch (ServerCauseModel.ActionOf(_screen.Cause, _screen.IsLocal))
+            {
+                case CauseAction.OpenPanel:
+                    if (!ControlPanelFinder.Busy) StartCoroutine(OpenPanelFromIntro());
+                    break;
+                case CauseAction.ChangeAddress:
+                    Handoff(SettingsHandoff.ServerAddress);
+                    break;
+                case CauseAction.EnterAccessCode:
+                    Handoff(SettingsHandoff.AccessCode);
+                    break;
+            }
+        }
+
+        /// <summary>[관리 패널 열기] — 다른 창을 띄우기 직전 최상위를 내리고(IntroTopmostRule) 창 제목 → 포트 → 브라우저로 연다. 창도 포트도 없으면 버튼 아래 안내 줄 + 켜는 방법 링크.</summary>
+        private IEnumerator OpenPanelFromIntro()
+        {
+            PauseAutoContinue();
+            yield return ControlPanelFinder.Open(LowerTopmost, outcome =>
+            {
+                if (outcome == PanelOpenOutcome.NotRunning && _screen != null)
+                    view.ShowPanelNote(ServerCauseModel.PanelNotRunning, ServerCauseModel.LinkLabel(CauseLink.InstallServer), DocUrl(CauseLink.InstallServer));
+            });
+        }
+
+        /// <summary>[서버 주소 바꾸기]·[접속 코드 넣기] — 넘겨줄 칸을 남기고 서버 없이 시작한다(메인 화면 설치가 끝나면 설정 창 '서버 연결' 탭의 그 칸을 연다).</summary>
+        private void Handoff(SettingsHandoff target)
+        {
+            RuntimeState.PendingSettingsHandoff = target;
+            Debug.Log("[Intro] 서버 없이 시작 — 메인 화면에서 설정 창 '서버 연결' 탭의 칸을 연다: " + target);
+            _decision = Decision.Continue;
+        }
+
+        /// <summary>화면에 보일 서버 주소(설정 server.ip, 앞뒤 공백 없이 — 비었으면 "").</summary>
+        private static string ServerAddress() => (S.Current.server.ip ?? "").Trim();
+
+        /// <summary>서버 주소가 이 컴퓨터인가(빈 값·localhost·127.x·::1·0.0.0.0 — 스펙 §8-1).</summary>
+        private static bool IsLocalServer() => ServerUrls.IsLoopbackHost(S.Current.server.ip);
+
+        /// <summary>설명서 링크 주소(Layout/GuideSource.DocPageUrl — 지금 화면 언어). 링크가 없으면 "".</summary>
+        private static string DocUrl(CauseLink link)
+            => link == CauseLink.None ? "" : GuideSource.DocPageUrl(ServerCauseModel.LinkPage(link), Loc.Language);
 
         /// <summary>
         /// 앱 폴더(exe 옆)에 쓸 수 있는지 한 번 확인한다(A8 #17) — 못 쓰면(Program Files 등) 업데이트·VAD 저장이 막히므로 메인 씬이 기동 뒤 한 번 알린다
@@ -271,7 +449,7 @@ namespace OpenMascotAI.Intro
 
         /// <summary>업데이트 확인(스펙 §2). 확인 실패·오프라인·최신·건너뛴 버전 → 조용히 통과.
         /// 새 버전이면 [지금 업데이트]/[나중에]([변경 내용 보기]로 릴리스 페이지 링크, A8 #14) — 나중에는 그 태그를 기억해 다시 묻지 않는다.
-        /// 지금 업데이트 뒤의 실패만 사유와 함께 실패 → 사유별 실패 화면([재시도]=이 단계 재실행, [그래도 시작]=업데이트 없이 부팅).
+        /// 지금 업데이트 뒤의 실패만 사유와 함께 실패 → 사유별 실패 화면([다시 시도]=이 단계 재실행, [업데이트 없이 시작]=업데이트 없이 부팅).
         /// 검증할 수단(sha256 사이드카·자산 digest·크기)이 하나도 없는 릴리스는 받기 전에 한 번 더 묻는다(D36).
         /// settings.json을 못 읽은 세션(폴백)은 건너뛴다 — 기본값이라 [나중에]로 건너뛴 버전도 다시 묻는다(K2 검토 후속).
         /// 성공하면 적용 모드 프로세스를 띄우고 현 프로세스를 종료한다(이 코루틴은 돌아오지 않는다).
@@ -383,87 +561,129 @@ namespace OpenMascotAI.Intro
         private void BeginHealthPrefetch()
         {
             int token = _healthPrefetch.Begin();
-            StartCoroutine(CheckServerHealth(status => _healthPrefetch.Complete(token, status)));
+            StartCoroutine(CheckServerHealth(probe => _healthPrefetch.Complete(token, probe)));
         }
 
         /// <summary>
-        /// ServerHealth 단계(D21) — 첫 결과(선행 검사 또는 직접 검사)가 준비 중(503 warming_up)이면 "서버가 준비 중입니다… N초"를 띄우고
-        /// HealthRetryIntervalSec 간격으로 다시 확인한다. 판정은 ServerWarmupWait — 그 사이 200이면 바로 진행, 일시 실패(시간 초과 등)는
-        /// 연속 TransientFailureMax회까지 참고 계속 기다리며(K3 검토), 그보다 길게 실패하면 Server 실패, HealthWarmupMaxSec을 넘기면 ServerNotReady 실패
-        /// (둘 다 실패 화면의 30초 자동 진행으로 이어진다). 첫 결과가 연결 실패면 서버가 없는 것이라 바로 Server 실패.
-        /// 서버는 모델을 올리는 동안 503을 준다(실측 2.9~19.5초). 상태 문구는 보이는 초가 바뀔 때만 다시 만든다.
+        /// ServerHealth 단계(D21, 스펙 §8) — 첫 결과(선행 검사 또는 직접 검사)가 200이면 진행. 아니면 이 컴퓨터이고 응답이 없을 때만 관리 패널을 찾아(ControlPanelFinder,
+        /// 읽기만) 원인을 가른다(ServerCauseModel.Decide). 원인이 '서버를 켜는 중'(503 준비 중, 또는 관리 패널이 '켜는 중')이면 기다리고(WaitWhileStarting),
+        /// 그 밖이면 그 원인의 원인 화면으로(실패 화면의 30초 자동 진행으로 이어진다).
         /// </summary>
         private IEnumerator WaitForServer(System.Action<StepOutcome> onDone)
         {
-            var status = ServerHealthStatus.Failed;
-            yield return TakeOrCheckServerHealth(s => status = s);
-            if (status == ServerHealthStatus.Ready) { onDone(StepOutcome.Success()); yield break; }
-            // 접속 토큰 거부(401·429) — 서버가 꺼진 것과 따로 알린다(보안 S2 2단계). 다시 물어도 실패만 쌓이니 기다리지 않는다.
-            if (IntroFlowModel.IsAccessProblem(status)) { onDone(StepOutcome.Fail(IntroFailure.AccessDenied)); yield break; }
-            if (status != ServerHealthStatus.WarmingUp) { onDone(StepOutcome.Fail(IntroFailure.Server)); yield break; }
+            var probe = default(HealthProbe);
+            yield return TakeOrCheckServerHealth(p => probe = p);
+            if (probe.Status == ServerHealthStatus.Ready) { onDone(StepOutcome.Success()); yield break; }
+            bool local = IsLocalServer();
+            PanelLocateResult panel = null;
+            if (local && IntroFlowModel.IsTransportFailure(probe.Status)) yield return ControlPanelFinder.Locate(r => panel = r);
+            var cause = ServerCauseModel.Decide(local, probe.Status, panel != null ? panel.Finding : PanelFinding.NotSearched);
+            if (!ServerCauseModel.IsWaiting(cause)) { onDone(StepOutcome.ServerFail(cause, local, probe, panel)); yield break; }
+            yield return WaitWhileStarting(local, probe, panel, onDone);
+        }
 
+        /// <summary>
+        /// 서버를 켜는 중(원인 화면 L3) — "서버를 켜는 중이에요… N초" + [서버 없이 시작](+ 이 컴퓨터면 [관리 패널 열기])을 띄우고 HealthRetryIntervalSec 간격으로 /health를,
+        /// 이 컴퓨터면 PanelRecheckSec 간격으로 관리 패널 상태를 다시 본다. 판정은 ServerWarmupWait — 200이면 바로 진행, 일시 실패는 연속 TransientFailureMax회까지 참고
+        /// (패널이 '켜는 중'이면 연결 실패를 세지 않는다 — 서버가 포트를 열기 전), 그보다 길게 실패하면 그때의 원인 화면, HealthWarmupMaxSec을 넘기면 L5 가.
+        /// 서버는 모델을 올리는 동안 503을 준다(실측 2.9~19.5초). 제목은 보이는 초가 바뀔 때만 다시 쓴다.
+        /// </summary>
+        private IEnumerator WaitWhileStarting(bool local, HealthProbe probe, PanelLocateResult panel, System.Action<StepOutcome> onDone)
+        {
             var wait = new ServerWarmupWait();
             float start = Time.realtimeSinceStartup;
+            float nextPanel = start + IntroFlowModel.PanelRecheckSec;
             wait.TakeSecondChange(0f, out _);
-            // 대기 화면에 [그래도 시작] — 서버가 모델을 다 올리기를 기다리지 않고 메인 씬으로 간다(K3 후속, 메인 씬이 어차피 다시 접속한다).
-            view.ShowWaiting(IntroFlowModel.WarmingUpText(0), IntroFlowModel.WarmingUpSkipLabel);
+            var screen = StepOutcome.ServerFail(ServerCause.Starting, local, probe, panel);
             _decision = Decision.None;
-            while (true)
+            ShowCauseScreen(screen, IntroFlowModel.WarmingUpSkipLabel, waiting: true);
+            try
             {
-                float next = Time.realtimeSinceStartup + IntroFlowModel.HealthRetryIntervalSec;
-                while (Time.realtimeSinceStartup < next)
+                while (true)
                 {
-                    if (_decision == Decision.Continue) { SkipWarmup(onDone); yield break; }
-                    if (wait.TakeSecondChange(Time.realtimeSinceStartup - start, out int sec))
-                        view.SetStatus(IntroFlowModel.WarmingUpText(sec));   // 멈춘 것이 아님을 초로 보인다
-                    yield return null;
+                    float next = Time.realtimeSinceStartup + IntroFlowModel.HealthRetryIntervalSec;
+                    while (Time.realtimeSinceStartup < next)
+                    {
+                        if (_decision == Decision.Continue) { SkipWarmup(onDone); yield break; }
+                        if (wait.TakeSecondChange(Time.realtimeSinceStartup - start, out int sec))
+                            view.SetCauseTitle(IntroFlowModel.WarmingUpText(sec));   // 멈춘 것이 아님을 초로 보인다
+                        yield return null;
+                    }
+                    yield return CheckServerHealth(p => probe = p);
+                    if (_decision == Decision.Continue) { SkipWarmup(onDone); yield break; }   // 확인하는 사이(최대 3초) 누른 것
+                    if (local && Time.realtimeSinceStartup >= nextPanel)
+                    {
+                        nextPanel = Time.realtimeSinceStartup + IntroFlowModel.PanelRecheckSec;
+                        yield return ControlPanelFinder.Locate(r => panel = r);
+                        if (_decision == Decision.Continue) { SkipWarmup(onDone); yield break; }
+                    }
+                    screen.Probe = probe;
+                    screen.Panel = panel != null ? panel.Finding : PanelFinding.NotSearched;
+                    screen.PanelUrl = panel?.Url;
+                    view.SetDetail(ServerCauseModel.Detail(probe, screen.Panel, screen.PanelUrl));
+                    // 접속 코드 거부(401·429) — 기다려도 실패만 쌓인다(보안 S2 2단계)
+                    if (IntroFlowModel.IsAccessProblem(probe.Status))
+                    {
+                        onDone(StepOutcome.ServerFail(ServerCauseModel.Decide(local, probe.Status, screen.Panel), local, probe, panel)); yield break;
+                    }
+                    bool panelStarting = local && screen.Panel == PanelFinding.Starting;
+                    switch (wait.Observe(probe.Status, Time.realtimeSinceStartup - start, panelStarting))
+                    {
+                        case WarmupVerdict.Ready:
+                            onDone(StepOutcome.Success()); yield break;
+                        case WarmupVerdict.KeepWaiting:
+                            if (IntroFlowModel.IsTransportFailure(probe.Status)) DebugLog.Verbose("[Intro] 서버를 켜는 중 — 연결 실패(" + probe.Status + "), 계속 기다림");
+                            break;
+                        case WarmupVerdict.NotReady:
+                            Debug.LogWarning($"[Intro] 서버를 {IntroFlowModel.HealthWarmupMaxSec:0}초 동안 켜는 중 — 원인 화면으로");
+                            onDone(StepOutcome.ServerFail(ServerCause.NotReadyTooLong, local, probe, panel)); yield break;
+                        default:
+                            Debug.LogWarning($"[Intro] 서버를 켜는 중 {ServerWarmupWait.TransientFailureMax + 1}회 연속 실패 — 원인 화면으로");
+                            onDone(StepOutcome.ServerFail(ServerCauseModel.Decide(local, probe.Status, screen.Panel), local, probe, panel)); yield break;
+                    }
                 }
-                yield return CheckServerHealth(s => status = s);
-                if (_decision == Decision.Continue) { SkipWarmup(onDone); yield break; }   // 확인하는 사이(최대 3초) 누른 것
-                if (IntroFlowModel.IsAccessProblem(status)) { onDone(StepOutcome.Fail(IntroFailure.AccessDenied)); yield break; }
-                switch (wait.Observe(status, Time.realtimeSinceStartup - start))
-                {
-                    case WarmupVerdict.Ready:
-                        onDone(StepOutcome.Success()); yield break;
-                    case WarmupVerdict.KeepWaiting:
-                        if (status == ServerHealthStatus.Failed) DebugLog.Verbose("[Intro] 서버 준비 대기 중 일시 실패 — 계속 기다림");
-                        break;
-                    case WarmupVerdict.NotReady:
-                        Debug.LogWarning($"[Intro] 서버가 {IntroFlowModel.HealthWarmupMaxSec:0}초 동안 준비 중 — 실패 화면으로");
-                        onDone(StepOutcome.Fail(IntroFailure.ServerNotReady)); yield break;
-                    default:
-                        Debug.LogWarning($"[Intro] 서버 준비 대기 중 {ServerWarmupWait.TransientFailureMax + 1}회 연속 실패 — 실패 화면으로");
-                        onDone(StepOutcome.Fail(IntroFailure.Server)); yield break;
-                }
+            }
+            finally
+            {
+                _screen = null;   // 켜는 중 화면을 떠났다 — 원인별 버튼은 다음 원인 화면이 다시 정한다
+                RestoreTopmostAfterPrompt();
             }
         }
 
-        /// <summary>서버 준비 대기를 사용자가 건너뛰었다([그래도 시작]) — 다음 단계로 간다(실패 화면의 [그래도 시작]과 같은 결과).</summary>
+        /// <summary>서버를 켜는 중 기다리기를 사용자가 건너뛰었다([서버 없이 시작]) — 다음 단계로 간다(실패 화면의 [서버 없이 시작]과 같은 결과).</summary>
         private static void SkipWarmup(System.Action<StepOutcome> onDone)
         {
-            DebugLog.Verbose("[Intro] 서버 준비를 기다리지 않고 시작(사용자 선택)");
+            DebugLog.Verbose("[Intro] 서버를 기다리지 않고 시작(사용자 선택)");
             onDone(StepOutcome.Success());
         }
 
-        /// <summary>선행 결과가 있으면(또는 곧 오면) 그것을 쓰고, 없으면(이 단계 [재시도] 등) 직접 검사한다.
+        /// <summary>선행 결과가 있으면(또는 곧 오면) 그것을 쓰고, 없으면(이 단계 [다시 시도] 등) 직접 검사한다.
         /// 선행 코루틴이 어떤 이유로 죽어 영영 안 오면 요청 타임아웃+여유 뒤 직접 검사로 폴백 — 인트로가 멈추지 않게.</summary>
-        private IEnumerator TakeOrCheckServerHealth(System.Action<ServerHealthStatus> onDone)
+        private IEnumerator TakeOrCheckServerHealth(System.Action<HealthProbe> onDone)
         {
             if (_healthPrefetch.IsPending)
             {
                 float deadline = Time.realtimeSinceStartup + HealthTimeoutSec + 2f;
                 while (_healthPrefetch.IsPending && Time.realtimeSinceStartup < deadline) yield return null;
-                // 만료 — 선행 검사를 버린다(세대 무효화). 그래야 이 뒤에 늦게 도착한 결과가 슬롯에 남아 다음 [재시도]의 TryTake로 소비되지 않는다.
+                // 만료 — 선행 검사를 버린다(세대 무효화). 그래야 이 뒤에 늦게 도착한 결과가 슬롯에 남아 다음 [다시 시도]의 TryTake로 소비되지 않는다.
                 if (_healthPrefetch.IsPending) _healthPrefetch.Discard();
             }
             if (_healthPrefetch.TryTake(out var prefetched)) { onDone(prefetched); yield break; }
             yield return CheckServerHealth(onDone);
         }
 
-        /// <summary>서버 /health 1회 — 구 CheckServerHealth+IntroHealthCheck(같은 URL 중복 2회)를 통합. 결과는 준비됨/준비 중(503 warming_up)/실패로 나눈다(D21).</summary>
-        private IEnumerator CheckServerHealth(System.Action<ServerHealthStatus> onDone)
+        /// <summary>서버 /health 1회 — 구 CheckServerHealth+IntroHealthCheck(같은 URL 중복 2회)를 통합. 결과는 갈래(IntroFlowModel.ClassifyHealth — 준비됨·준비 중·
+        /// 접속 코드·다른 응답·연결 거절·시간 초과·주소 못 찾음·주소 형식)와 '▸ 자세히'에 보일 원문(시도한 주소·응답 코드·오류 글, D21·스펙 §8-1).</summary>
+        private IEnumerator CheckServerHealth(System.Action<HealthProbe> onDone)
         {
             string url = IntroFlowModel.HealthUrl(S.Current.server.ip, S.Current.server.port);
+            if (!IntroFlowModel.IsWellFormedHealthUrl(url))
+            {
+                // 공백·금지 문자가 든 주소 — 요청을 만들지 않고 '주소 형식' 원인으로(UnityWebRequest의 예외·오류 글에 기대지 않는다)
+                Debug.LogWarning($"[Intro] 서버 주소 형식이 맞지 않음 — 요청하지 않는다 ({url})");
+                onDone(new HealthProbe(ServerHealthStatus.BadAddress, url, 0, ""));
+                yield break;
+            }
             UnityWebRequest req;
             try
             {
@@ -472,15 +692,15 @@ namespace OpenMascotAI.Intro
             catch (System.Exception e)
             {
                 // 잘못된 ip/port(예: 공백·금지 문자)로 URI 자체가 안 만들어지면 예외로 코루틴이 죽어
-                // 실패 화면(재시도/그래도 시작)조차 뜨지 않았다 — 실패로 귀결시켜 UI에 맡긴다.
+                // 실패 화면조차 뜨지 않았다 — '주소 형식' 원인으로 귀결시켜 UI에 맡긴다.
                 Debug.LogWarning($"[Intro] 서버 헬스체크 URL 생성 실패 ({url}): {e.Message}");
-                onDone(ServerHealthStatus.Failed);
+                onDone(new HealthProbe(ServerHealthStatus.BadAddress, url, 0, e.Message));
                 yield break;
             }
             using (req)
             {
                 // 접속 토큰(보안 S2 2단계) — 다른 기기 서버가 토큰을 켰으면 HTTP는 Bearer 머리글만 받는다. 없으면 401로 "서버 없음"처럼 보였다.
-                var bearer = OpenMascotAI.Server.Protocol.ServerUrls.BearerHeader(S.Current.server.accessToken);
+                var bearer = ServerUrls.BearerHeader(S.Current.server.accessToken);
                 if (bearer != null) req.SetRequestHeader("Authorization", bearer);
                 req.timeout = HealthTimeoutSec;
                 yield return req.SendWebRequest();
@@ -489,9 +709,9 @@ namespace OpenMascotAI.Intro
                 bool transportError = req.result == UnityWebRequest.Result.ConnectionError || req.result == UnityWebRequest.Result.DataProcessingError;
                 string body = null;
                 try { body = req.downloadHandler != null ? req.downloadHandler.text : null; } catch (System.Exception) { body = null; }
-                var status = IntroFlowModel.ClassifyHealth(req.responseCode, transportError, body);
-                DebugLog.Verbose($"[Intro] 서버 헬스체크: {status} ({req.responseCode}, {url})");
-                onDone(status);
+                var status = IntroFlowModel.ClassifyHealth(req.responseCode, transportError, body, req.error);
+                DebugLog.Verbose($"[Intro] 서버 헬스체크: {status} ({req.responseCode}, {req.error}, {url})");
+                onDone(new HealthProbe(status, url, transportError ? 0 : req.responseCode, req.error));
             }
         }
 

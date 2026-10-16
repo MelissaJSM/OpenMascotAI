@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Layout/DetailToggleModel.cs
-// '▸ 자세히' 접힘 줄의 순수 규칙(스펙 2026-10-16 character-app-ui §5-1, 공통 설계 §5-4) — 머리 글(펼침 표시 ▸/▾ + "자세히"), [복사] 버튼 글
+// '▸ 자세히' 접힘 줄의 순수 규칙(스펙 2026-10-16 character-app-ui §5-1, 공통 설계 §5-4) — 머리 글(펼침 표시 ▸/▾ — 글꼴에 없으면 ▶/▼ — + "자세히"), [복사] 버튼 글
 // (누른 뒤 잠깐 "복사했어요"), 줄을 보일지(글이 있을 때만). 화면 부품은 GUI/Widgets/DetailToggle(EditMode는 GUI를 참조할 수 없어 판정만 여기에).
 // EN: Pure rules for the "Details" fold — header text with the open/closed glyph, the Copy button label (briefly "Copied"),
 //     and whether the fold shows at all. The component is GUI/Widgets/DetailToggle.
@@ -18,9 +18,17 @@ namespace OpenMascotAI.Layout
         public const string ClosedGlyph = "▸";
         /// <summary>펼쳤을 때의 표시.</summary>
         public const string OpenGlyph = "▾";
+        /// <summary>글꼴에 ▸·▾가 없을 때의 접힘 표시 — 앱 글꼴(Galmuri11)에는 작은 삼각형이 없어 빈 네모로 나온다(C3 실빌드). 같은 뜻의 큰 삼각형.</summary>
+        public const string ClosedGlyphWide = "▶";
+        /// <summary>글꼴에 ▸·▾가 없을 때의 펼침 표시.</summary>
+        public const string OpenGlyphWide = "▼";
 
         /// <summary>머리 글 — "▸ 자세히"(접힘) / "▾ 자세히"(펼침), 영어 "▸ Details".</summary>
-        public static string HeaderText(bool expanded) => (expanded ? OpenGlyph : ClosedGlyph) + " " + Loc.T("자세히");
+        public static string HeaderText(bool expanded) => HeaderText(expanded, true);
+
+        /// <summary>머리 글 — 글꼴이 ▸·▾를 그릴 수 있으면(smallGlyphs) 그 글자, 아니면 ▶·▼(화면 부품이 글꼴을 보고 고른다).</summary>
+        public static string HeaderText(bool expanded, bool smallGlyphs)
+            => (smallGlyphs ? (expanded ? OpenGlyph : ClosedGlyph) : (expanded ? OpenGlyphWide : ClosedGlyphWide)) + " " + Loc.T("자세히");
 
         /// <summary>[복사] 버튼 글 — 방금 복사했으면 "복사했어요".</summary>
         public static string CopyLabel(bool justCopied) => justCopied ? Loc.T("복사했어요") : Loc.T("복사");

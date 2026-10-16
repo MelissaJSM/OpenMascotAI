@@ -23,6 +23,15 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
+        public void HeaderText_UsesWideTriangles_WhenTheFontLacksTheSmallOnes()
+        {
+            // 앱 글꼴(Galmuri11)에는 ▸·▾가 없다 — 그대로 쓰면 빈 네모(C3 실빌드). 화면 부품이 글꼴을 보고 smallGlyphs를 정한다.
+            Assert.That(DetailToggleModel.HeaderText(false, false), Is.EqualTo("▶ 자세히"));
+            Assert.That(DetailToggleModel.HeaderText(true, false), Is.EqualTo("▼ 자세히"));
+            Assert.That(DetailToggleModel.HeaderText(false, true), Is.EqualTo(DetailToggleModel.HeaderText(false)));
+        }
+
+        [Test]
         public void HeaderAndCopy_AreTranslated()
         {
             const string table = "{\"entries\":[{\"ko\":\"자세히\",\"en\":\"Details\",\"ctx\":\"\"},{\"ko\":\"복사\",\"en\":\"Copy\",\"ctx\":\"\"},"

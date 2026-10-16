@@ -39,9 +39,9 @@ namespace OpenMascotAI.Intro.Tests
             => Assert.AreEqual(IntroFailure.Download, IntroFlowModel.FailureFor(IntroStep.VadEnsure));
 
         // ── 실패 문구·버튼 (스펙 §5-2·§5-3) ──
-        [Test] public void FailureText_서버()
-            => Assert.AreEqual("서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요.",
-                IntroFlowModel.FailureText(IntroFailure.Server));
+        [Test] public void FailureText_서버는_원인화면이_대신한다()
+            // 캐릭터 앱 C3 — 서버 실패 화면의 글은 원인별(ServerCauseModel.Title·Body, ServerCauseTests)
+            => Assert.AreEqual("", IntroFlowModel.FailureText(IntroFailure.Server));
 
         [Test] public void FailureText_다운로드()
             => Assert.AreEqual("말 시작·끝 감지 파일을 받지 못했어요. 인터넷 연결을 확인해 주세요.",
@@ -193,15 +193,6 @@ namespace OpenMascotAI.Intro.Tests
             Assert.AreEqual("", p.Error);
         }
 
-        [Test] public void FailureText_AccessDenied는_서버탭_접속토큰을_가리킨다()
-        {
-            var text = IntroFlowModel.FailureText(IntroFailure.AccessDenied);
-            StringAssert.Contains("접속 토큰", text);
-            StringAssert.Contains("서버 탭", text);
-            Assert.AreEqual(text, IntroFlowModel.FailureText(IntroFailure.AccessDenied, DownloadFailureKind.None));
-            Assert.AreEqual("서버 없이 시작", IntroFlowModel.ContinueLabel(IntroFailure.AccessDenied));
-        }
-
         [Test] public void Health_기본값은_Failed()
             => Assert.AreEqual(ServerHealthStatus.Failed, default(ServerHealthStatus), "초기화 안 된 값이 준비됨으로 읽히면 안 된다(K3 검토)");
 
@@ -228,12 +219,27 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void CountdownLabel_남은초를_붙인다()
             => Assert.AreEqual("서버 없이 시작 (27초)", IntroFlowModel.CountdownLabel(IntroFlowModel.ContinueLabel(IntroFailure.Server), 27));
 
-        [Test] public void FailureText_서버_준비_시간초과()
-            => Assert.AreEqual("서버가 아직 준비 중입니다. 서버 관리 창에서 모델을 불러오고 있는지 확인해 주세요.",
-                IntroFlowModel.FailureText(IntroFailure.ServerNotReady));
+        [Test] public void IntroFailure_서버원인은_실패종류가_아니다()
+            // 캐릭터 앱 C3 — 옛 ServerNotReady·AccessDenied는 ServerCause(NotReadyTooLong·AccessRejected·AccessThrottled)로 갔다
+            => Assert.AreEqual(new[] { "None", "Server", "Download", "Update" }, System.Enum.GetNames(typeof(IntroFailure)));
 
-        [Test] public void ContinueLabel_서버준비_시간초과도_서버없이시작()
-            => Assert.AreEqual("서버 없이 시작", IntroFlowModel.ContinueLabel(IntroFailure.ServerNotReady));
+        [Test] public void PanelRecheckSec_5초()
+            => Assert.AreEqual(5f, IntroFlowModel.PanelRecheckSec, "스펙 §8-2 L3 — 5초마다 관리 패널 상태를 다시 읽는다");
+
+        // ── 주소 형식(스펙 §8-1 — 요청을 만들지 못하는 주소는 '주소 형식' 원인, 캐릭터 앱 C3) ──
+        [TestCase("http://localhost:3545/health", true)]
+        [TestCase("http://192.0.2.10:3545/health", true)]
+        [TestCase("http://no-such-host.invalid:47545/health", true)]   // 형식은 맞다 — 이름을 못 찾는 것은 요청이 가린다
+        [TestCase("http://bad host:3545/health", false)]
+        [TestCase("http://:3545/health", false)]
+        [TestCase("http://192.0.2.10:abc/health", false)]
+        [TestCase("", false)]
+        [TestCase(null, false)]
+        public void IsWellFormedHealthUrl_요청을_만들_수_있는_주소만(string url, bool ok)
+            => Assert.AreEqual(ok, IntroFlowModel.IsWellFormedHealthUrl(url), url ?? "(null)");
+
+        [Test] public void HealthUrl_공백이_든_주소는_형식_오류()
+            => Assert.IsFalse(IntroFlowModel.IsWellFormedHealthUrl(IntroFlowModel.HealthUrl("bad host", "3545")));
 
         [Test] public void WarmingUpSkipLabel_실패화면과_같은_서버없이시작()
             // K3 후속: 서버 준비 대기 화면에도 [서버 없이 시작]을 둔다 — 실패 화면과 같은 버튼 이름.

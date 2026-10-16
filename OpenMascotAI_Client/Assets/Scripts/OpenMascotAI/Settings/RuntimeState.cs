@@ -7,12 +7,26 @@
 // ──────────────────────────────────────────────────────────────────────────────
 namespace OpenMascotAI.Settings
 {
+    /// <summary>시작 화면이 메인 화면에 넘겨주는 '설정 창을 열어 커서를 둘 칸'(스펙 2026-10-16 character-app-ui §8-5, 결정 6). 0값은 없음.</summary>
+    public enum SettingsHandoff
+    {
+        /// <summary>넘겨줄 것 없음.</summary>
+        None,
+        /// <summary>[서버 주소 바꾸기] — '서버 연결' 탭의 서버 주소 칸.</summary>
+        ServerAddress,
+        /// <summary>[접속 코드 넣기] — '서버 연결' 탭의 접속 코드 칸.</summary>
+        AccessCode,
+    }
+
     /// <summary>
     /// 저장되지 않는 세션 상태 — 구 SettingData의 비영속 필드 이관.
     /// 영속 설정은 SettingsService.Current, 여기는 앱 생명주기 동안만 유효한 플래그.
     /// </summary>
     public static class RuntimeState
     {
+        // 시작 화면 [서버 주소 바꾸기]·[접속 코드 넣기](캐릭터 앱 C3) — 서버 없이 시작한 뒤 메인 화면 설치가 끝나면 한 번 쓰고 비운다
+        // (GUI/Bootstrap/UiRuntimeBootstrap.Handoff). 시작 화면에는 설정 창이 없어 새 화면을 만들지 않는다.
+        public static SettingsHandoff PendingSettingsHandoff;
         // 구 IsIntroServer(인트로 서버 연결 확인)는 설정 재구축 17에서 삭제됐다 —
         // 읽는 곳이 0건인 기록 전용 필드였고, 헬스체크 결과는 인트로 단계 진행 판정으로만 쓰인다.
         public static bool IsStartMode;        // 부팅 시퀀스 진행 중

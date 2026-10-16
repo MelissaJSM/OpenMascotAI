@@ -2591,18 +2591,8 @@
       "ctx": ""
     },
     {
-      "ko": "서버가 아직 준비 중입니다. 서버 관리 창에서 모델을 불러오고 있는지 확인해 주세요.",
-      "en": "The server is still getting ready. Check in the server manager that the model is loading.",
-      "ctx": ""
-    },
-    {
       "ko": "서버가 접속을 거절했어요",
       "en": "The server refused the connection",
-      "ctx": ""
-    },
-    {
-      "ko": "서버가 접속을 받아 주지 않았습니다. 그래도 시작한 뒤 설정 창 서버 탭의 접속 토큰을 확인해 주세요.",
-      "en": "The server refused the connection. Start anyway, then check the access token in the Server tab of the settings window.",
       "ctx": ""
     },
     {
@@ -2658,11 +2648,6 @@
     {
       "ko": "서버에 연결된 뒤에 캡처할 수 있어요",
       "en": "You can capture once the server is connected",
-      "ctx": ""
-    },
-    {
-      "ko": "서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요.",
-      "en": "Can't connect to the server. Make sure the server is running.",
       "ctx": ""
     },
     {

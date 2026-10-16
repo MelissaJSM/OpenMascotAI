@@ -1,7 +1,9 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Intro/Model/IntroTopmostRule.cs
 // 인트로 창의 최상위(HWND_TOPMOST) 판정(순수) — 질문 화면에서 [변경 내용 보기]로 브라우저를 띄우면 최상위를 내리고, 질문에 답하면 되돌린다.
-// IntroFlowController가 IntroView.NotesOpening·질문 결정 때 부르고, 바뀌었을 때만 TransparentApp.SetTopmost로 창에 적용한다(K3 검토).
+// 서버 실패 화면의 [관리 패널 열기]·설명서 링크(스펙 2026-10-16 character-app-ui §8-3, 캐릭터 앱 C3)도 같은 규칙 — 다른 창을 띄우기 직전에 OnNotesOpened,
+// [다시 시도]·[서버 없이 시작]으로 화면을 떠나면 OnPromptAnswered.
+// IntroFlowController가 IntroView.ExternalOpening·결정 때 부르고, 바뀌었을 때만 TransparentApp.SetTopmost로 창에 적용한다(K3 검토).
 // EN: Pure topmost rule for the intro window — drop HWND_TOPMOST while the user reads the release notes the prompt opened in
 //     the browser (otherwise the browser lands underneath the full-screen intro), restore it once the prompt is answered.
 // ──────────────────────────────────────────────────────────────────────────────
