@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/JarvisTabController.cs
-// 설정창 '자비스' 탭 컨트롤러 — 템플릿 행을 복제해 예시·마스터·도구 허용·한 번 더 묻기·한도·기록·예약·메모 목록(F15, .Lists 조각)·파일 색인·별칭·고급 행을 쌓고
-// BindingSet에 등록한다.
+// 설정창 '자비스' 탭 컨트롤러 — 템플릿 행을 복제해 기본 구역(자비스 모드·예시·한 번 더 묻기·예약·메모 목록 — F15, .Lists 조각)을 위에, 고급 구역(도구 허용·기록·
+// 사용자 별칭·한도·파일 색인·캐릭터 말투)을 아래에 쌓고 BindingSet에 등록한다(스펙 2026-10-16 character-app-ui §3-3, 캐릭터 앱 C4b — 구역 안의 고급 줄인 묻기 세부는
+// 그 구역 맨 아래 "고급" 소제목 밑, 하위 칸은 '├/└' 기호 대신 들여쓰기). 자비스 동작·저장값(캐릭터 말투 쓰기 포함)은 그대로 — 자리·이름·안내 글만 바꿨다.
 // UiRuntimeBootstrap.Jarvis가 페이지에 AddComponent 후 Bind를 부르고, 트레이 토글은 RefreshMaster로 마스터 한 줄만 되읽는다.
 // EN: Settings 'Jarvis' tab: clones baked row templates into the mode/tool-permission/confirm/limit/history rows and
 //     registers them in the BindingSet. Attached and bound by UiRuntimeBootstrap.Jarvis; the tray calls RefreshMaster.
@@ -43,6 +44,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         static readonly int[] WaitOptions = { 15, 30, 60, 120 };
         static readonly int[] MaxCallOptions = { 1, 2, 4, 6, 8 };
         static readonly int[] TimeoutOptions = { 15, 30, 60, 120, 300 };
+        /// <summary>하위 칸(마스터에 딸린 묻기 세부·파일 색인 범위) 라벨의 왼쪽 들여쓰기(px) — 옛 '├/└' 기호를 대신한다(스펙 §3-3).</summary>
+        const float ChildIndent = 24f;
 
         Transform _card;
         RectTransform _rowTemplate, _toggleTemplate;
@@ -87,7 +90,8 @@ namespace OpenMascotAI.GUI.SettingsUi
 
             BuildRows();
 
-            _relay = page.GetComponent<PageVisibilityRelay>() ?? page.gameObject.AddComponent<PageVisibilityRelay>();
+            // 이미 있으면 그것을 — 'GetComponent() ?? AddComponent()'는 Unity의 파괴된 오브젝트 판정을 건너뛴다(C3 검토 후속 M11과 같은 규칙)
+            if (!page.TryGetComponent(out _relay)) _relay = page.gameObject.AddComponent<PageVisibilityRelay>();
             _relay.VisibilityChanged += OnVisibility;
             if (_log != null) _log.Changed += OnLogChanged;
             PaintHistory();
@@ -115,8 +119,8 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         // ── 행 구성 ──────────────────────────────────────────────────────────
         /// <summary>
-        /// 위에서 아래로 "켤까 → 예시 → 언제 물어볼까 → 무엇을 시킬까 → 무엇이 남았나(예약·메모·기록·별칭) → 얼마나 → 파일 색인 → 고급" 순
-        /// (스펙 2026-10-07 settings-tab-reorder: 처음에 꼭 만지는 것 → 자주 보는 것 → 한 번 맞추면 안 보는 것).
+        /// 기본 구역을 위로, 고급 구역을 그 아래로(스펙 2026-10-16 character-app-ui §3-3 — 고급을 끄면 아래 구역이 통째로 숨는다): 켤까 → 예시 → 언제 물어볼까 →
+        /// 무엇이 남았나(예약·메모) | 무엇을 시킬까(도구 허용) → 기록 → 별칭 → 얼마나(한도) → 파일 색인 → 캐릭터 말투.
         /// 예시가 모드 바로 다음인 이유(2026-09-09 피드백 유지): 탭을 열자마자 "이게 뭘 해 주는 기능인지"가 보여야 한다 — 스위치 한 줄 뒤라
         /// 스크롤 없이 함께 보인다. 큰 구역은 Header, 그 안의 묶음은 SubHeader로 두 단계만 쓴다.
         /// </summary>
@@ -126,13 +130,14 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 모드·예시·한 번 더 묻기(머리·켜기)·예약·메모 목록은 기본, 나머지는 고급. 한 구역 안의 고급 줄은 그 메서드 안에서 구역을 바꾼다(묻기 세부).
             BeginSection(SettingLevels.Ids.JarvisMode); BuildModeAndExamples();
             BeginSection(SettingLevels.Ids.JarvisConfirm); BuildConfirmRows();
-            BeginSection(SettingLevels.Ids.JarvisTools); BuildToolPermissionRows();
             BeginSection(SettingLevels.Ids.JarvisLists); BuildListRows();   // 예약·메모 목록(F15, JarvisTabController.Lists) — 내용은 BindLists 뒤에 채운다
+            // ── 여기부터 고급 구역(머리째 숨는다 — 구역 머리가 곧 카드 머리 구실이라 "고급" 소제목은 두지 않는다) ──
+            BeginSection(SettingLevels.Ids.JarvisTools); BuildToolPermissionRows();
             BeginSection(SettingLevels.Ids.JarvisHistory); BuildHistoryRows();
             BeginSection(SettingLevels.Ids.JarvisAlias); BuildAliasRows();
             BeginSection(SettingLevels.Ids.JarvisLimits); BuildLimitRows();
             BeginSection(SettingLevels.Ids.JarvisFileIndex); BuildFileIndexRows();
-            BeginSection(SettingLevels.Ids.JarvisStyle); BuildAdvancedRows();
+            BeginSection(SettingLevels.Ids.JarvisStyle); BuildStyleRows();
             BeginSection(null);   // 마지막 구역 닫기
         }
 
@@ -149,12 +154,13 @@ namespace OpenMascotAI.GUI.SettingsUi
             _sectionStart = _card.childCount;
         }
 
-        /// <summary>1) 모드 마스터 한 줄 + 2) 예시 문구.</summary>
+        /// <summary>1) 자비스 모드 — 첫 설명 + 마스터 한 줄 + 2) 예시 문구.</summary>
         void BuildModeAndExamples()
         {
-            // 1) 모드 — 마스터 한 줄
-            Header(Loc.T("모드"));
-            _masterToggle = ToggleRow(Loc.T("자비스 모드 켜기 (대화 + Windows 작업 제어)"),
+            // 1) 자비스 모드 — 고유 기능 이름이라 머리 아래 한 줄 설명을 단다(공통 설계 §5-2, 스펙 §3-3·§14-12 — 머리는 짧게, 설명은 줄로)
+            Header(Loc.T("자비스 모드"));
+            NoteText(Loc.T("말로 컴퓨터 일을 시켜요."));
+            _masterToggle = ToggleRow(Loc.T("자비스 모드 켜기"),
                 () => S.Current != null && S.Current.jarvis.enabled,
                 v =>
                 {
@@ -168,8 +174,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                     SetMaster(v);
                 },
                 onBound: b => _masterBinding = b);   // 트레이 토글이 이 한 줄만 다시 읽는다(RefreshMaster)
-            // 컨텍스트 안내(D1 확인) — 서버 기본 컨텍스트(13,312)면 도구 목록 + 대화 기록 3,000이 들어가고, 모자라면 관리 패널 LLM 탭이 컨텍스트 칸 아래에 경고한다.
-            NoteText(Loc.T("설정 저장 없이 즉시 적용됩니다. 트레이/우클릭 메뉴에서도 켜고 끌 수 있어요. 서버 컨텍스트는 기본값(13,312)이면 충분하고, 모자라면 관리 패널 LLM 탭의 컨텍스트 칸 아래에 경고가 떠요."));
+            // 이 줄은 [확인] 없이 바로 저장한다(SetMaster) — 줄 옆 '바로 저장' 표시는 저장 방식 단계(C5)가 단다. 서버 대화 길이 안내는 고급 '한도' 구역으로 옮겼다.
+            NoteText(Loc.T("켜고 끄면 바로 저장돼요. 트레이·우클릭 메뉴에서도 켜고 끌 수 있어요."));
             // "다른 기기 서버" 경고 한 줄(부록 S14 ④) — 항상 만들어 두고 루프백이면 숨긴다. 서버 주소가 바뀌면 탭이 다시 보일 때 갱신(검토 3).
             _remoteWarn = NoteText("—");
             if (_remoteWarn != null) { _remoteWarn.color = UiTheme.Accent; _remoteWarnRow = RowOf(_remoteWarn); }
@@ -269,7 +275,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                     break;
                 default:   // CannotAsk — 물어볼 수 없으면 켜지 않는다
                     if (_masterToggle != null) _masterToggle.SetIsOnWithoutNotify(false);
-                    ShowRemoteNotice(Loc.T("확인할 수 없어 켜지 않았습니다"));
+                    ShowRemoteNotice(Loc.T("확인할 수 없어 켜지 않았어요"));
                     break;
             }
         }
@@ -325,7 +331,10 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.allowShell, v => A.jarvis.allowShell = v);
         }
 
-        /// <summary>3) 한 번 더 묻기(모드 바로 다음 — 안전 설정을 도구 허용보다 먼저 본다) — 마스터+하위 / 마스터 무관 / 확인 방식 세 묶음.</summary>
+        /// <summary>
+        /// 3) 한 번 더 묻기(모드 바로 다음 — 안전 설정을 도구 허용보다 먼저 본다) — 마스터(기본) 아래 "고급" 소제목 밑에 묻기 세부: 마스터에 딸린 여섯(들여쓰기) /
+        /// 마스터와 따로 / 확인 방식 세 묶음(스펙 §3-3·§14-24 — 런타임이 끼우는 "고급" 소제목과 같은 모양의 소구역 제목).
+        /// </summary>
         void BuildConfirmRows()
         {
             Header(Loc.T("한 번 더 묻기 (안전 등급)"));
@@ -334,17 +343,18 @@ namespace OpenMascotAI.GUI.SettingsUi
                 v => A.jarvis.confirmMaster = v,
                 onChanged: SetConfirmChildrenEnabled);
             BeginSection(SettingLevels.Ids.JarvisConfirmDetail);   // 여기부터 묻기 세부 — 고급(스펙 §3-3)
-            AddConfirmChild(Loc.T("  ├ 전원·네트워크 토글 (잠금·절전·Wi-Fi 끄기 등)"),
+            SubHeader(Loc.T("고급"));
+            AddConfirmChild(Loc.T("전원·네트워크 토글 (잠금·절전·Wi-Fi 끄기 등)"),
                 () => A.jarvis.confirmPower, v => A.jarvis.confirmPower = v);
-            AddConfirmChild(Loc.T("  ├ 휴지통 이동·비우기·메모 삭제"),
+            AddConfirmChild(Loc.T("휴지통 이동·비우기·메모 삭제"),
                 () => A.jarvis.confirmRecycle, v => A.jarvis.confirmRecycle = v);
-            AddConfirmChild(Loc.T("  ├ 앱·프로세스 강제 종료"),
+            AddConfirmChild(Loc.T("앱·프로세스 강제 종료"),
                 () => A.jarvis.confirmForceKill, v => A.jarvis.confirmForceKill = v);
-            AddConfirmChild(Loc.T("  ├ 파일 덮어쓰기"),
+            AddConfirmChild(Loc.T("파일 덮어쓰기"),
                 () => A.jarvis.confirmFileOverwrite, v => A.jarvis.confirmFileOverwrite = v);
-            AddConfirmChild(Loc.T("  ├ 키보드 입력 보조 (대신 타이핑·단축키)"),
+            AddConfirmChild(Loc.T("키보드 입력 보조 (대신 타이핑·단축키)"),
                 () => A.jarvis.confirmInput, v => A.jarvis.confirmInput = v);
-            AddConfirmChild(Loc.T("  └ 캐릭터·생각 모드·리얼톡 변경 확인"),   // '리얼톡' 표기 통일(C16)
+            AddConfirmChild(Loc.T("캐릭터·생각 모드·리얼톡 변경 확인"),   // '리얼톡' 표기 통일(C16)
                 () => A.jarvis.confirmMascotMode, v => A.jarvis.confirmMascotMode = v);
             SetConfirmChildrenEnabled(A.jarvis.confirmMaster);
 
@@ -354,10 +364,10 @@ namespace OpenMascotAI.GUI.SettingsUi
             // (분리 토글 재설계는 후속).
             ToggleRow(Loc.T("PowerShell·명령 실행·실행 파일 쓰기(파일 보호 포함)"),
                 () => A.jarvis.confirmPowershell, v => A.jarvis.confirmPowershell = v);
-            NoteText(Loc.T("끄면 PowerShell·명령뿐 아니라 인자를 붙인 앱 실행, 문서·미디어가 아닌 파일 열기, 실행·스크립트 파일 만들기·이름 바꾸기, 시작프로그램·앱 데이터 폴더에 쓰기도 묻지 않고 실행합니다."));
+            NoteText(Loc.T("끄면 PowerShell·명령뿐 아니라 인자를 붙인 앱 실행, 문서·미디어가 아닌 파일 열기, 실행·스크립트 파일 만들기·이름 바꾸기, 시작프로그램·앱 데이터 폴더에 쓰기도 묻지 않고 실행해요."));
             ToggleRow(Loc.T("앱 종료·재시작"),
                 () => A.jarvis.confirmAppExit, v => A.jarvis.confirmAppExit = v);
-            NoteText(Loc.T("되돌릴 수 없어서 '한 번 더 묻기'를 꺼도 물어봅니다"));
+            NoteText(Loc.T("되돌릴 수 없어서 '한 번 더 묻기'를 꺼도 물어봐요"));
             // 어떤 토글로도 끌 수 없는 확인은 alias_register 그룹뿐(AppSettings.ShouldConfirm) — 별칭 등록(register_alias)과 루틴 저장·삭제(RoutineTools risk).
             // 이 그룹은 '다시 묻지 않기'로 기억할 수 있어(JarvisConfirmAllow.CanRememberGroup) 기억한 대상만 다시 묻지 않는다. 셸 라벨의 "항상 확인"을 지운 대신 여기서 알린다(D1 확인).
             NoteText(Loc.T("사용자 별칭 등록과 루틴 저장·삭제는 위 설정과 상관없이 늘 물어봐요('다시 묻지 않기'로 기억한 대상만 빼고)."));
@@ -371,26 +381,32 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.confirmRemember, v => A.jarvis.confirmRemember = v);
         }
 
-        /// <summary>6) 실행 기록 — 자주 들여다보는 구역이라 예약·메모 목록 바로 아래.</summary>
+        /// <summary>6) 실행 기록(고급) — 개발자 도구 탭의 기록에 남기기·최근 실행 기록·'다시 묻지 않기'로 허용한 것.</summary>
         void BuildHistoryRows()
         {
             Header(Loc.T("기록"));
-            ToggleRow(Loc.T("실행 로그를 로그창에 표시"),
+            // 켜면 실행 기록 줄을 개발자 도구 탭의 기록(DebugLog)에도 남긴다 — 옛 이름 '로그창'은 그 기록 화면이었다(스펙 §3-3)
+            ToggleRow(Loc.T("실행 기록을 개발자 도구에 남기기"),
                 () => A.jarvis.showInLog, v => A.jarvis.showInLog = v);
             Row(Loc.T("최근 실행 기록 (20건)"), Loc.T("지우기"), () => { _log?.Clear(); PaintHistory(); });
             _history = NoteText("—");
-            Row(Loc.T("기억한 허용 (다시 묻지 않기)"), Loc.T("모두 지우기"), () => { _allow?.Clear(); PaintAllow(); });
+            // [모두 지우기] 앞의 확인 카드는 확인 창 단계(C6)
+            Row(Loc.T("'다시 묻지 않기'로 허용한 것"), Loc.T("모두 지우기"), () => { _allow?.Clear(); PaintAllow(); });
             _allowNote = NoteText("—");
         }
 
-        /// <summary>8) 한도 — 한 번 맞추면 안 보는 값.</summary>
+        /// <summary>8) 한도(고급) — 한 번 맞추면 안 보는 값과 서버의 대화 길이 안내.</summary>
         void BuildLimitRows()
         {
             Header(Loc.T("한도"));
-            Cycle(Loc.T("한 턴 최대 도구 호출 수"), MaxCallOptions, Loc.T("회", ctx: "도구 호출"),
+            Cycle(Loc.T("한 번에 할 수 있는 일 수"), MaxCallOptions, Loc.T("회", ctx: "도구 호출"),
                 () => A.jarvis.maxCalls, v => A.jarvis.maxCalls = v);
-            Cycle(Loc.T("도구 실행 타임아웃"), TimeoutOptions, Loc.T("초"),
+            Cycle(Loc.T("일 하나의 시간 한도"), TimeoutOptions, Loc.T("초"),
                 () => A.jarvis.toolTimeoutSec, v => A.jarvis.toolTimeoutSec = v);
+            // 대화 길이 안내(D1 확인 — 옛 켜기 줄 안내에서 옮겼다): 서버 기본 컨텍스트(13,312)면 도구 목록 + 대화 기록 3,000이 들어가고, 모자라면 관리 패널
+            // '대화 모델' 탭 고급 설정 '성능·메모리'가 알린다(스펙 §3-3). 화면 이름은 Intro/Model/PanelScreens(문구 게이트 ④가 관리 패널 번역과 대조).
+            NoteText(Loc.F("서버의 대화 길이 한도는 기본값이면 충분해요. 모자라면 관리 패널 '{0}' 탭의 고급 설정 '{1}'가 알려 줘요.",
+                OpenMascotAI.Intro.PanelScreens.ChatModel, OpenMascotAI.Intro.PanelScreens.PerformanceMemory));
         }
 
         /// <summary>9) 파일 색인.</summary>
@@ -401,11 +417,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             Header(Loc.T("파일 색인"));
             ToggleRow(Loc.T("파일 이름 색인 사용 — \"찾아줘\"가 미리 만든 색인에서 즉시 답해요 (기본: 내 폴더 전체)"),
                 () => A.jarvis.fileIndexOn, v => A.jarvis.fileIndexOn = v);
-            ToggleRow(Loc.T("  ├ 범위를 모든 드라이브로 넓히기 — 고정 드라이브 전체 (첫 색인 오래 걸림)"),
-                () => A.jarvis.fileIndexAllDrives, v => A.jarvis.fileIndexAllDrives = v);
-            ToggleRow(Loc.T("  └ 상주 감시 — 파일 생성·삭제를 실시간 반영"),
-                () => A.jarvis.fileIndexWatch, v => A.jarvis.fileIndexWatch = v);
-            NoteText(Loc.T("색인이 꺼져 있거나 범위 밖 폴더는 예전처럼 실시간으로 훑습니다. 개발 폴더 노이즈(.git·node_modules·Library·venv·Temp·Logs·Build 등)와 숨김 폴더는 색인에서 제외됩니다 — 같은 이름의 일반 폴더도 함께 빠지니 참고하세요."));
+            ToggleRow(Loc.T("범위를 모든 드라이브로 넓히기 — 고정 드라이브 전체 (첫 색인 오래 걸림)"),
+                () => A.jarvis.fileIndexAllDrives, v => A.jarvis.fileIndexAllDrives = v, indent: true);
+            ToggleRow(Loc.T("상주 감시 — 파일 생성·삭제를 실시간 반영"),
+                () => A.jarvis.fileIndexWatch, v => A.jarvis.fileIndexWatch = v, indent: true);
+            NoteText(Loc.T("색인이 꺼져 있거나 범위 밖인 폴더는 그때그때 훑어요. 개발용 폴더(.git·node_modules 등)와 숨김 폴더는 색인에서 빠져요 — 이름이 같은 일반 폴더도 함께 빠져요."));
         }
 
         /// <summary>7) 사용자 별칭 (2026-08-28) — 내장 별칭·시작 메뉴 검색보다 우선하는 개인 등록표.</summary>
@@ -419,22 +435,25 @@ namespace OpenMascotAI.GUI.SettingsUi
                 var r = OpenMascotAI.Jarvis.Tools.UserAliases.OpenForEdit();
                 if (!r.Ok) Debug.LogWarning("[JarvisTab] 별칭 파일 열기 실패: " + r.Error + " — " + r.Output);
             });
-            NoteText(Loc.T("메모장이 열리면 \"이름 = 대상\" 형식으로 한 줄씩 적고 저장하세요. 대상이 https:// 주소면 사이트, 실행 파일 경로면 앱으로 동작하고, 저장하면 바로 반영됩니다. 예: 치지직생방 = https://chzzk.naver.com/lives. 캐릭터에게 \"이 주소를 ○○로 등록해 둬\"라고 말해도 됩니다(항상 확인창을 거칩니다)."));
+            NoteText(Loc.T("메모장이 열리면 \"이름 = 대상\" 꼴로 한 줄씩 적고 저장하세요. 대상이 https:// 주소면 사이트, 실행 파일 경로면 앱으로 열리고, 저장하면 바로 반영돼요. 예: 치지직생방 = https://chzzk.naver.com/lives. 캐릭터에게 \"이 주소를 ○○로 등록해 둬\"라고 말해도 돼요(늘 확인 창을 거쳐요)."));
         }
 
-        /// <summary>10) 고급.</summary>
-        void BuildAdvancedRows()
+        /// <summary>
+        /// 10) 캐릭터 말투(고급, 옛 머리 '고급' — 런타임이 끼우는 "고급" 소제목과 이름이 겹치지 않게, 스펙 §3-3·§14-24). 켜고 끄는 값(jarvis.useLora — 컴퓨터 일 하는 턴에도
+        /// 캐릭터 말투 파일을 쓸지)과 그 기본값은 사용자 결정이라 그대로 두고 이름·안내만 쉬운 말로(LoRA는 늘 "캐릭터 말투(LoRA)" — 공통 설계 결정 6).
+        /// </summary>
+        void BuildStyleRows()
         {
-            Header(Loc.T("고급"));
-            ToggleRow(Loc.T("도구 턴에 페르소나 LoRA 사용"),
+            Header(Loc.T("캐릭터 말투"));
+            ToggleRow(Loc.T("컴퓨터 일 할 때도 캐릭터 말투(LoRA) 쓰기"),
                 () => A.jarvis.useLora, v => A.jarvis.useLora = v);
-            NoteText(Loc.T("재학습(도구 샘플 포함) LoRA면 켠 채로 두세요 — 도구 데이터 없이 학습한 구 LoRA일 때만 끕니다(그쪽은 도구 호출을 억누름: 실측 Gemma4 0/20 · Qwen3.8 2/20)"));
+            NoteText(Loc.T("보통은 켜 두세요. 컴퓨터 일을 배우지 않은 옛 말투 파일을 쓸 때만 끄세요."));
         }
 
-        /// <summary>마스터 종속 토글 행 — 토글과 라벨을 목록에 넣어 SetConfirmChildrenEnabled가 함께 잠근다.</summary>
+        /// <summary>마스터 종속 토글 행(들여쓰기) — 토글과 라벨을 목록에 넣어 SetConfirmChildrenEnabled가 함께 잠근다.</summary>
         void AddConfirmChild(string label, Func<bool> get, Action<bool> set)
         {
-            var t = ToggleRow(label, get, set);
+            var t = ToggleRow(label, get, set, indent: true);
             if (t == null) return;
             _confirmChildren.Add(t);
             var lbl = t.transform.Find(JarvisTabNames.Label)?.GetComponent<TMP_Text>();
@@ -501,12 +520,17 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         /// <summary>라벨+스위치 행 — ToggleWidget으로 BindingSet에 등록한다(확인/취소를 따른다). 만든 Toggle을 돌려준다(템플릿 결손이면 null).</summary>
         /// <param name="onBound">등록된 Binding을 받아 둘 곳(선택) — 나중에 그 줄만 다시 읽고 싶을 때.</param>
+        /// <param name="indent">하위 칸이면 라벨을 ChildIndent만큼 들여 쓴다(옛 '├/└' 기호 대신, 스펙 §3-3).</param>
         Toggle ToggleRow(string label, Func<bool> get, Action<bool> set, Action<bool> onChanged = null,
-                         Action<Binding<bool>> onBound = null)
+                         Action<Binding<bool>> onBound = null, bool indent = false)
         {
             var row = CloneRow(_toggleTemplate, "Toggle_" + label);
             var tmp = LabelOf(row);
-            if (tmp != null) tmp.text = label;
+            if (tmp != null)
+            {
+                tmp.text = label;
+                if (indent) tmp.margin = new Vector4(tmp.margin.x + ChildIndent, tmp.margin.y, tmp.margin.z, tmp.margin.w);
+            }
             var toggle = row.GetComponent<Toggle>();
             if (toggle == null) { Debug.LogWarning("[JarvisTab] 토글 템플릿에 Toggle 없음 — " + label); return null; }
             var binding = _bindings.Add(new ToggleWidget(toggle), get, set, onChanged);
@@ -575,7 +599,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             if (_allowNote == null) return;
             var all = _allow?.All;
-            if (all == null || all.Count == 0) { _allowNote.text = Loc.T("기억한 허용 없음"); return; }
+            if (all == null || all.Count == 0) { _allowNote.text = Loc.T("아직 없어요"); return; }
             var sb = new StringBuilder();
             sb.Append(Loc.F("{0}건: ", all.Count));
             for (int i = 0; i < all.Count && i < 8; i++)

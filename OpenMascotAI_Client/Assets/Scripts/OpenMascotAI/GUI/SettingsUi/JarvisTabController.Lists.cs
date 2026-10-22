@@ -235,7 +235,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             go.name = "Row";
             go.SetActive(true);
             var rt = (RectTransform)go.transform;
-            var le = go.GetComponent<LayoutElement>() ?? go.AddComponent<LayoutElement>();
+            // 이미 있으면 그것을 — 'GetComponent() ?? AddComponent()'는 Unity의 파괴된 오브젝트 판정을 건너뛴다(C3 검토 후속 M11과 같은 규칙)
+            if (!go.TryGetComponent(out LayoutElement le)) le = go.AddComponent<LayoutElement>();
             le.minHeight = ListRowHeight;
             le.preferredHeight = ListRowHeight;
             var tmp = LabelOf(rt);

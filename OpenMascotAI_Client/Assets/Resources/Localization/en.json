@@ -1,46 +1,6 @@
 {
   "entries": [
     {
-      "ko": "  └ 상주 감시 — 파일 생성·삭제를 실시간 반영",
-      "en": "  └ Live watch - track file changes in real time",
-      "ctx": ""
-    },
-    {
-      "ko": "  └ 캐릭터·생각 모드·리얼톡 변경 확인",
-      "en": "  └ Changing character, Thinking mode, or RealTalk",
-      "ctx": ""
-    },
-    {
-      "ko": "  ├ 범위를 모든 드라이브로 넓히기 — 고정 드라이브 전체 (첫 색인 오래 걸림)",
-      "en": "  ├ All fixed drives (first indexing is slow)",
-      "ctx": ""
-    },
-    {
-      "ko": "  ├ 앱·프로세스 강제 종료",
-      "en": "  ├ Force-closing apps/processes",
-      "ctx": ""
-    },
-    {
-      "ko": "  ├ 전원·네트워크 토글 (잠금·절전·Wi-Fi 끄기 등)",
-      "en": "  ├ Power/network toggles (lock, sleep, Wi-Fi off, etc.)",
-      "ctx": ""
-    },
-    {
-      "ko": "  ├ 키보드 입력 보조 (대신 타이핑·단축키)",
-      "en": "  ├ Keyboard input assist (typing, shortcuts)",
-      "ctx": ""
-    },
-    {
-      "ko": "  ├ 파일 덮어쓰기",
-      "en": "  ├ Overwriting files",
-      "ctx": ""
-    },
-    {
-      "ko": "  ├ 휴지통 이동·비우기·메모 삭제",
-      "en": "  ├ Recycle Bin (move/empty), deleting memos",
-      "ctx": ""
-    },
-    {
       "ko": " (설정 파일에 저장하지 못했어요)",
       "en": " (couldn't save to the settings file)",
       "ctx": ""
@@ -208,6 +168,11 @@
     {
       "ko": "'고급 설정 보기'를 켜고 그 칸으로 가요",
       "en": "Turns on 'Show advanced' and goes to that field",
+      "ctx": ""
+    },
+    {
+      "ko": "'다시 묻지 않기'로 허용한 것",
+      "en": "Allowed with 'Don't ask again'",
       "ctx": ""
     },
     {
@@ -1066,16 +1031,6 @@
       "ctx": ""
     },
     {
-      "ko": "기억한 허용 (다시 묻지 않기)",
-      "en": "Remembered permissions (don't ask again)",
-      "ctx": ""
-    },
-    {
-      "ko": "기억한 허용 없음",
-      "en": "No remembered permissions",
-      "ctx": ""
-    },
-    {
       "ko": "기타 설정",
       "en": "Other settings",
       "ctx": ""
@@ -1086,7 +1041,7 @@
       "ctx": ""
     },
     {
-      "ko": "끄면 PowerShell·명령뿐 아니라 인자를 붙인 앱 실행, 문서·미디어가 아닌 파일 열기, 실행·스크립트 파일 만들기·이름 바꾸기, 시작프로그램·앱 데이터 폴더에 쓰기도 묻지 않고 실행합니다.",
+      "ko": "끄면 PowerShell·명령뿐 아니라 인자를 붙인 앱 실행, 문서·미디어가 아닌 파일 열기, 실행·스크립트 파일 만들기·이름 바꾸기, 시작프로그램·앱 데이터 폴더에 쓰기도 묻지 않고 실행해요.",
       "en": "Turning this off also skips asking for launching apps with arguments, opening files that are not documents or media, creating or renaming executable/script files, and writing to the Startup or app data folders - not just PowerShell and commands.",
       "ctx": ""
     },
@@ -1346,16 +1301,6 @@
       "ctx": "관리 패널 화면"
     },
     {
-      "ko": "도구 실행 타임아웃",
-      "en": "Tool timeout",
-      "ctx": ""
-    },
-    {
-      "ko": "도구 턴에 페르소나 LoRA 사용",
-      "en": "Use persona LoRA on tool turns",
-      "ctx": ""
-    },
-    {
       "ko": "도구 허용",
       "en": "Allowed tools",
       "ctx": ""
@@ -1381,7 +1326,7 @@
       "ctx": ""
     },
     {
-      "ko": "되돌릴 수 없어서 '한 번 더 묻기'를 꺼도 물어봅니다",
+      "ko": "되돌릴 수 없어서 '한 번 더 묻기'를 꺼도 물어봐요",
       "en": "These can't be undone, so they still ask even when 'Ask again' is off",
       "ctx": ""
     },
@@ -1756,6 +1701,11 @@
       "ctx": ""
     },
     {
+      "ko": "말로 컴퓨터 일을 시켜요.",
+      "en": "Tell it to do things on your computer.",
+      "ctx": ""
+    },
+    {
       "ko": "말풍선",
       "en": "Speech bubble",
       "ctx": ""
@@ -1826,7 +1776,7 @@
       "ctx": ""
     },
     {
-      "ko": "메모장이 열리면 \"이름 = 대상\" 형식으로 한 줄씩 적고 저장하세요. 대상이 https:// 주소면 사이트, 실행 파일 경로면 앱으로 동작하고, 저장하면 바로 반영됩니다. 예: 치지직생방 = https://chzzk.naver.com/lives. 캐릭터에게 \"이 주소를 ○○로 등록해 둬\"라고 말해도 됩니다(항상 확인창을 거칩니다).",
+      "ko": "메모장이 열리면 \"이름 = 대상\" 꼴로 한 줄씩 적고 저장하세요. 대상이 https:// 주소면 사이트, 실행 파일 경로면 앱으로 열리고, 저장하면 바로 반영돼요. 예: 치지직생방 = https://chzzk.naver.com/lives. 캐릭터에게 \"이 주소를 ○○로 등록해 둬\"라고 말해도 돼요(늘 확인 창을 거쳐요).",
       "en": "When Notepad opens, write one entry per line as \"name = target\" and save. An https:// target opens as a site and an executable path opens as an app; changes apply as soon as you save. Example: chzzklive = https://chzzk.naver.com/lives. You can also tell the character \"Register this address as ...\" (it always asks for confirmation).",
       "ctx": ""
     },
@@ -1913,11 +1863,6 @@
     {
       "ko": "모두 켜기",
       "en": "Enable all",
-      "ctx": ""
-    },
-    {
-      "ko": "모드",
-      "en": "Mode",
       "ctx": ""
     },
     {
@@ -2126,6 +2071,11 @@
       "ctx": ""
     },
     {
+      "ko": "범위를 모든 드라이브로 넓히기 — 고정 드라이브 전체 (첫 색인 오래 걸림)",
+      "en": "All fixed drives (first indexing is slow)",
+      "ctx": ""
+    },
+    {
       "ko": "변경",
       "en": "Change",
       "ctx": ""
@@ -2173,6 +2123,11 @@
     {
       "ko": "보통",
       "en": "Normal",
+      "ctx": ""
+    },
+    {
+      "ko": "보통은 켜 두세요. 컴퓨터 일을 배우지 않은 옛 말투 파일을 쓸 때만 끄세요.",
+      "en": "Keep this on normally. Turn it off only for an old style file that wasn't trained on computer tasks.",
       "ctx": ""
     },
     {
@@ -2356,6 +2311,11 @@
       "ctx": ""
     },
     {
+      "ko": "상주 감시 — 파일 생성·삭제를 실시간 반영",
+      "en": "Live watch - track file changes in real time",
+      "ctx": ""
+    },
+    {
       "ko": "상태 확인·조절",
       "en": "Status & adjustments",
       "ctx": ""
@@ -2416,8 +2376,8 @@
       "ctx": ""
     },
     {
-      "ko": "색인이 꺼져 있거나 범위 밖 폴더는 예전처럼 실시간으로 훑습니다. 개발 폴더 노이즈(.git·node_modules·Library·venv·Temp·Logs·Build 등)와 숨김 폴더는 색인에서 제외됩니다 — 같은 이름의 일반 폴더도 함께 빠지니 참고하세요.",
-      "en": "When the index is off, or for folders outside its scope, folders are scanned live as before. Dev-folder noise (.git, node_modules, Library, venv, Temp, Logs, Build, etc.) and hidden folders are excluded from the index - note that regular folders with the same names are excluded too.",
+      "ko": "색인이 꺼져 있거나 범위 밖인 폴더는 그때그때 훑어요. 개발용 폴더(.git·node_modules 등)와 숨김 폴더는 색인에서 빠져요 — 이름이 같은 일반 폴더도 함께 빠져요.",
+      "en": "Folders outside the index (or with indexing off) are scanned on the spot. Developer folders (.git, node_modules, etc.) and hidden folders are left out of the index - regular folders with the same names are left out too.",
       "ctx": ""
     },
     {
@@ -2761,6 +2721,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버의 대화 길이 한도는 기본값이면 충분해요. 모자라면 관리 패널 '{0}' 탭의 고급 설정 '{1}'가 알려 줘요.",
+      "en": "The server's default conversation length limit is enough. If it runs short, the control panel's '{0}' tab shows it under advanced settings '{1}'.",
+      "ctx": ""
+    },
+    {
       "ko": "선명도",
       "en": "Sharpness",
       "ctx": ""
@@ -2788,11 +2753,6 @@
     {
       "ko": "설정 저장 실패 — 다시 시도해 주세요",
       "en": "Couldn't save settings - please try again",
-      "ctx": ""
-    },
-    {
-      "ko": "설정 저장 없이 즉시 적용됩니다. 트레이/우클릭 메뉴에서도 켜고 끌 수 있어요. 서버 컨텍스트는 기본값(13,312)이면 충분하고, 모자라면 관리 패널 LLM 탭의 컨텍스트 칸 아래에 경고가 떠요.",
-      "en": "Takes effect immediately - no need to press Confirm. You can also turn it on or off from the tray or right-click menu. The server's default context (13,312) is enough; if it is too small, a warning appears under the Context field on the admin panel's LLM tab.",
       "ctx": ""
     },
     {
@@ -3006,8 +2966,8 @@
       "ctx": ""
     },
     {
-      "ko": "실행 로그를 로그창에 표시",
-      "en": "Show execution log in the log window",
+      "ko": "실행 기록을 개발자 도구에 남기기",
+      "en": "Keep execution records in Developer tools",
       "ctx": ""
     },
     {
@@ -3048,6 +3008,11 @@
     {
       "ko": "아이콘 설정",
       "en": "Icon settings",
+      "ctx": ""
+    },
+    {
+      "ko": "아직 없어요",
+      "en": "None yet",
       "ctx": ""
     },
     {
@@ -3158,6 +3123,11 @@
     {
       "ko": "앱·프로세스 — 프로그램 켜기·끄기, 실행 중 목록",
       "en": "Apps & processes - open/close apps, list running",
+      "ctx": ""
+    },
+    {
+      "ko": "앱·프로세스 강제 종료",
+      "en": "Force-closing apps/processes",
       "ctx": ""
     },
     {
@@ -3661,6 +3631,11 @@
       "ctx": ""
     },
     {
+      "ko": "일 하나의 시간 한도",
+      "en": "Time limit per task",
+      "ctx": ""
+    },
+    {
       "ko": "일반",
       "en": "General",
       "ctx": ""
@@ -3736,8 +3711,8 @@
       "ctx": ""
     },
     {
-      "ko": "자비스 모드 켜기 (대화 + Windows 작업 제어)",
-      "en": "Turn on Jarvis Mode (chat + Windows task control)",
+      "ko": "자비스 모드 켜기",
+      "en": "Turn on Jarvis Mode",
       "ctx": ""
     },
     {
@@ -3856,11 +3831,6 @@
       "ctx": ""
     },
     {
-      "ko": "재학습(도구 샘플 포함) LoRA면 켠 채로 두세요 — 도구 데이터 없이 학습한 구 LoRA일 때만 끕니다(그쪽은 도구 호출을 억누름: 실측 Gemma4 0/20 · Qwen3.8 2/20)",
-      "en": "Keep this on for a retrained LoRA (with tool samples) - turn it off only for an old LoRA trained without tool data (it suppresses tool calls: measured Gemma4 0/20 · Qwen3.8 2/20)",
-      "ctx": ""
-    },
-    {
       "ko": "저장 실패",
       "en": "Save failed",
       "ctx": ""
@@ -3908,6 +3878,11 @@
     {
       "ko": "전원 동작을 실행할까요?",
       "en": "Run this power action?",
+      "ctx": ""
+    },
+    {
+      "ko": "전원·네트워크 토글 (잠금·절전·Wi-Fi 끄기 등)",
+      "en": "Power/network toggles (lock, sleep, Wi-Fi off, etc.)",
       "ctx": ""
     },
     {
@@ -4326,6 +4301,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 말투",
+      "en": "Character style",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 말투(LoRA)",
       "en": "Character style (LoRA)",
       "ctx": ""
@@ -4456,6 +4436,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터·생각 모드·리얼톡 변경 확인",
+      "en": "Changing character, Thinking mode, or RealTalk",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터가 답하는 중이에요. 끝난 뒤 다시 해 주세요.",
       "en": "The character is still answering. Please try again when it finishes.",
       "ctx": ""
@@ -4506,6 +4491,11 @@
       "ctx": ""
     },
     {
+      "ko": "컴퓨터 일 할 때도 캐릭터 말투(LoRA) 쓰기",
+      "en": "Use the character style (LoRA) for computer tasks too",
+      "ctx": ""
+    },
+    {
       "ko": "컴퓨터를 끌까요?",
       "en": "Shut down the computer?",
       "ctx": ""
@@ -4528,6 +4518,11 @@
     {
       "ko": "컴퓨터를 최대 절전 모드로 바꿀까요?",
       "en": "Hibernate the computer?",
+      "ctx": ""
+    },
+    {
+      "ko": "켜고 끄면 바로 저장돼요. 트레이·우클릭 메뉴에서도 켜고 끌 수 있어요.",
+      "en": "Saves instantly when you switch it. You can also turn it on or off from the tray or right-click menu.",
       "ctx": ""
     },
     {
@@ -4578,6 +4573,11 @@
     {
       "ko": "키를 누르세요…",
       "en": "Press keys…",
+      "ctx": ""
+    },
+    {
+      "ko": "키보드 입력 보조 (대신 타이핑·단축키)",
+      "en": "Keyboard input assist (typing, shortcuts)",
       "ctx": ""
     },
     {
@@ -4638,6 +4638,11 @@
     {
       "ko": "트레이 아이콘이 없어 숨기면 다시 불러올 수 없어요. 프로그램을 다시 시작해 보세요",
       "en": "There's no tray icon, so the mascot couldn't be brought back once hidden. Try restarting the program",
+      "ctx": ""
+    },
+    {
+      "ko": "파일 덮어쓰기",
+      "en": "Overwriting files",
       "ctx": ""
     },
     {
@@ -4796,8 +4801,8 @@
       "ctx": ""
     },
     {
-      "ko": "한 턴 최대 도구 호출 수",
-      "en": "Max tool calls per turn",
+      "ko": "한 번에 할 수 있는 일 수",
+      "en": "Tasks per request",
       "ctx": ""
     },
     {
@@ -4966,8 +4971,8 @@
       "ctx": ""
     },
     {
-      "ko": "확인할 수 없어 켜지 않았습니다",
-      "en": "Could not ask for confirmation, so it was not turned on",
+      "ko": "확인할 수 없어 켜지 않았어요",
+      "en": "Couldn't ask for confirmation, so it wasn't turned on",
       "ctx": ""
     },
     {
@@ -4983,6 +4988,11 @@
     {
       "ko": "휴식",
       "en": "Break",
+      "ctx": ""
+    },
+    {
+      "ko": "휴지통 이동·비우기·메모 삭제",
+      "en": "Recycle Bin (move/empty), deleting memos",
       "ctx": ""
     },
     {
