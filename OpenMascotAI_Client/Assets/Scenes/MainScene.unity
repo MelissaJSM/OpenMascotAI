@@ -55478,7 +55478,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 653255233248522106, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}
       propertyPath: m_text
-      value: "\uBE44\uC2A4\uB4EC\uD55C \uBA74 \uC120\uBA85\uD558\uAC8C(\uC774\uBC29\uC131
+      value: "\uBE44\uC2A4\uB4EC\uD55C \uBA74 \uC120\uBA85\uD558\uAC8C (\uC774\uBC29\uC131
         \uD544\uD130\uB9C1)"
       objectReference: {fileID: 0}
     - target: {fileID: 653255233248522106, guid: 70f81b14887ab1140a22fb08c23b0b51, type: 3}

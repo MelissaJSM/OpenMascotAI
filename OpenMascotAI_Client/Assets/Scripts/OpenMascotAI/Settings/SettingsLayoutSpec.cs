@@ -7,9 +7,10 @@
 // 떼어 낸다)·행 안 버튼 옮기기(ButtonMoves)·캐릭터·그래픽 탭 글자(캐릭터 앱 C4a)·소리·마이크 탭 글자와 받기 프리팹 글자(캐릭터 앱 C4b)·서버 연결·일반·잠금 탭
 // 글자(캐릭터 앱 C4c)·업데이트·정보·개발자 도구 탭 글자(캐릭터 앱 C4d — 그 세 페이지는 카드 순서를 이 표가 갖지 않고 글자만)를 갖는다. 자비스는 코드가 행을
 // 만들어 그 코드 순서가 진실이다(JarvisTabController.BuildRows — 이 표는 그 탭 템플릿의 자리 글만 비운다). 기본 카드 안의 고급 줄(Settings/SettingLevels)은 행 순서(Rows)에서 카드 맨 아래에 모은다 — 런타임이 그 앞에
-// "고급" 소제목 줄을 끼운다(스펙 §4-3). 단계만 바꿀 때는 이 표가 아니라 SettingLevels를 고친다(베이크 없음).
+// "고급" 소제목 줄을 끼운다(스펙 §4-3). 단계만 바꿀 때는 이 표가 아니라 SettingLevels를 고친다(베이크 없음). 높이가 고정된 칸에 갇힌 안내 글의 글 높이
+// 맞춤(FitTexts — 캐릭터 앱 C7·C8, 런타임 GUI/Widgets/TextHeightFit — 베이크 없음)도 여기 둔다.
 // 보는 곳: Editor/SettingsLayoutBaker(씬을 이 순서로 다시 쌓음)·Editor/SettingTabOrderBaker(탭 이름)·GUI/SettingsUi/SettingsLayoutCheck(기동 자가
-// 점검)·GUI/SettingsUi/SettingsViewFilter("고급" 소제목)·GUI/Bootstrap(옮긴 카드의 경로)·EditMode 테스트.
+// 점검)·GUI/SettingsUi/SettingsViewFilter("고급" 소제목)·GUI/Bootstrap(옮긴 카드의 경로)·GUI/Widgets/TextHeightFit(글 높이 맞춤)·EditMode 테스트.
 // EN: Single source of truth for the settings-card order per scene-baked tab plus the 2026-10 tab merge (card moves, retired pages,
 //     tab labels, scene text replacements, the separated red reset card); the bakers, the startup self-check and the tests read it.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -115,8 +116,11 @@ namespace OpenMascotAI.Settings
         public const string FrameLimitLabel = "최대 프레임";   // loc-key
         /// <summary>그래픽 탭 계단 현상 방식 행 라벨(옛 '안티앨리어싱' — 머리글이 기술 이름을 단다).</summary>
         public const string AntiModeLabel = "방식";   // loc-key
-        /// <summary>그래픽 탭 세부 — 이방성 필터링(옛 '이방성텍스쳐').</summary>
-        public const string AnisotropicLabel = "비스듬한 면 선명하게(이방성 필터링)";   // loc-key
+        /// <summary>
+        /// 그래픽 탭 세부 — 이방성 필터링(옛 '이방성텍스쳐'). 괄호 앞을 띄운다 — 한글 줄바꿈 현대 규칙(띄어쓰기에서만 끊는다, 캐릭터 앱 C7·C8 Task 1)에서
+        /// '선명하게(이방성'이 한 낱말이 되어 200px 칸에서 세 줄로 넘쳤다(옛 규칙은 글자 사이에서 끊어 두 줄).
+        /// </summary>
+        public const string AnisotropicLabel = "비스듬한 면 선명하게 (이방성 필터링)";   // loc-key
         /// <summary>그래픽 탭 세부 — 그림 해상도(옛 '텍스처 품질' — 밉맵 단계).</summary>
         public const string MipMapLabel = "그림 해상도";   // loc-key
         /// <summary>그래픽 탭 세부 — 렌더링 방식(옛 '렌더링 품질' — 품질이 아니라 방식이고 개발용).</summary>
@@ -361,7 +365,7 @@ namespace OpenMascotAI.Settings
             (PagePath("Graphic", "FrameRateCard/Vsync/Text (TMP)"), "VSync", VsyncLabel),
             (PagePath("Graphic", "FrameRateCard/FrameLimit/FrameLimitSideBarText"), "프레임 제한", FrameLimitLabel),   // loc-ignore
             (PagePath("Graphic", "AntiAliasingCard/Anti/Text (TMP)"), "안티앨리어싱", AntiModeLabel),   // loc-ignore
-            (PagePath("Graphic", "GraphicsEtcCard/AnisotropicFiltering/Text (TMP)"), "이방성텍스쳐", AnisotropicLabel),   // loc-ignore
+            (PagePath("Graphic", "GraphicsEtcCard/AnisotropicFiltering/Text (TMP)"), OldAnisotropicLabel, AnisotropicLabel),
             (PagePath("Graphic", "GraphicsEtcCard/MipMap/Text (TMP)"), "텍스처 품질", MipMapLabel),   // loc-ignore
             (PagePath("Graphic", "GraphicsEtcCard/RenderingPath/Text (TMP)"), "렌더링 품질", RenderingPathLabel),   // loc-ignore
             // ── 소리·마이크 탭(캐릭터 앱 C4b — 스펙 §3-4) ──
@@ -449,6 +453,8 @@ namespace OpenMascotAI.Settings
         const string OldResetPopupText = "리셋 하시겠습니까?\n리셋 완료 후 자동 재시작\n됩니다.";   // loc-ignore — 옛 글자는 비교용 원문
         /// <summary>옛 정보 탭 라이선스 글(비교용 원문 — 합니다체).</summary>
         const string OldAboutLicense = "해당 프로젝트는 MIT 라이선스의 영향을 받으며 일부 라이브러리는 다른 라이선스의 영향을 받습니다.";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 그래픽 탭 이방성 필터링 줄 이름(비교용 원문 — 캐릭터 앱 C4a가 구운 글, 괄호 앞이 붙어 있다).</summary>
+        const string OldAnisotropicLabel = "비스듬한 면 선명하게(이방성 필터링)";   // loc-ignore — 옛 글자는 비교용 원문
 
         /// <summary>창 제목 바꾸기: (GUI/TotalCanvas 아래 창 이름, 옛 제목, 새 제목) — 제목 글자(ChromeTitleBar/Title)와 크롬의 Title 값을 함께 바꾼다.</summary>
         public static readonly IReadOnlyList<(string Window, string From, string To)> WindowTitles = new[]
@@ -481,6 +487,10 @@ namespace OpenMascotAI.Settings
         static string PagePath(string page, string rest)
             => "SettingPanel/ContentArea/" + page + "/Viewport/Content/" + rest;
 
+        /// <summary>표정·모션 설정 창 스크롤 본문 아래 경로(GUI/TotalCanvas 기준) — rest = "카드/…"(창은 CharacterUiBaker가 구웠다 — 옛 이름 '캐릭터 매핑' 창).</summary>
+        static string MappingPath(string rest)
+            => "CharacterMappingPanel/Body/Viewport/Content/" + rest;
+
         /// <summary>옮기면서 라벨을 바꾸는 행(행 이름 → (옛 라벨 원문, 새 라벨 원문)). 옛 문구는 템플릿 행에도 남아 있어 번역표에서 지우지 않는다.</summary>
         public static readonly IReadOnlyDictionary<string, (string From, string To)> RowLabels = new Dictionary<string, (string, string)>
         {
@@ -496,6 +506,24 @@ namespace OpenMascotAI.Settings
         public static readonly IReadOnlyList<(string Path, float Width)> LabelWidths = new[]
         {
             (PagePath("Etc", "StartupCard/IsRestoreLastState/Text (TMP)"), 520f),
+        };
+
+        /// <summary>
+        /// 글 높이 맞춤(캐릭터 앱 C7·C8 Task 1 — GUI/Widgets/TextHeightFit, GUI/TotalCanvas 기준 경로): 높이가 고정된 칸에 갇힌 안내 글을, 칸이 글을 따라 커지게
+        /// 바꾼다(처음 높이가 바닥 — 줄어들지 않는다). 한글 줄바꿈을 현대 규칙(띄어쓰기에서만 끊는다)으로 바꾸면 줄이 하나 늘 수 있고, 영어 안내 셋(일반 탭
+        /// 알림 거르기·방해 금지·단축키)은 이미 말줄임으로 잘렸다. 씬은 고치지 않는다 — 기동 때 런타임이 한 번(UiRuntimeBootstrap.Install). 글을 늘여 담은 칸(감정
+        /// 이미지 안내·표정·모션 창 안내 넷)은 그 안 글(Text)의 경로를 적는다 — 높이를 정하는 쪽(칸)은 TextHeightFit이 찾는다.
+        /// </summary>
+        public static readonly IReadOnlyList<string> FitTexts = new[]
+        {
+            PagePath("Etc", "NotificationFilterCard/NotiHint"),
+            PagePath("Etc", "DoNotDisturbCard/DndHint"),
+            PagePath("Etc", "HotkeyCard/HotkeyHint"),
+            PagePath("Menu", "EmotionImageCard/EmotionImageHint/Text"),
+            MappingPath("MotionPresetCard/PresetHint/Text"),
+            MappingPath("IdleCard/EmptyHint/Text"),
+            MappingPath("TouchCard/EmptyHint/Text"),
+            MappingPath("ReactCard/EmptyHint/Text"),
         };
 
         /// <summary>

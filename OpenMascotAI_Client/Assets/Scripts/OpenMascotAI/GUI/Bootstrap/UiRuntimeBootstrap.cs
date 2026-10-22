@@ -161,6 +161,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             SettingsUi.GeneralTabLines.Install(ctx.SettingRt);
             // 정보 탭(스펙 §3-8·§14-16, 캐릭터 앱 C4d) — 관리 패널 정보 탭과 같은 차례: 배너·이름과 버전·소개·링크 넷·개발자 표기·라이선스·'▸ 사용한 라이브러리'
             SettingsUi.AboutTabView.Install(ctx.SettingRt);
+            // 글 높이 맞춤(캐릭터 앱 C7·C8 — 한글 줄바꿈 현대 규칙) — 높이가 고정된 안내 칸(일반 탭 셋·감정 이미지·표정·모션 창 넷)이 글을 따라 커지게(처음 높이가 바닥)
+            TextHeightFit.InstallAll(ctx.CanvasRect);
             InstallDebugSettingsTab(gm, ctx);   // -settingstab N — 설명서 스크린샷 무인 촬영용(인자 없으면 무동작)
             InstallDebugLogWindow(gm, ctx);   // -logwindow — 로그 창 스크린샷 무인 촬영용(인자 없으면 무동작)
             InstallDebugMappingWindow(gm, ctx);   // -mappingwindow — 매핑(표정·모션) 창 무인 촬영·글 쏟기용(인자 없으면 무동작)
