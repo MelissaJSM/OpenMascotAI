@@ -4,11 +4,15 @@
 // 화면과 같은 이름으로 말하는지 본다(C4cd 검토 후속 M2, 캐릭터 앱 C5 — 스펙 2026-10-16 character-app-ui §9-1): '바로 저장' 표시 이름은 씬 배지 글
 // (Settings/SettingsLayoutSpec.SaveInstantlyBadge)과 같은 말이고(배지 이름을 바꾸면 요약본도 함께 — 여기서 걸린다), 하단 버튼은 화면처럼 대괄호([확인]·[취소] —
 // 버튼만 대괄호, 탭·칸·카드·표시 이름은 작은따옴표), 서버 연결 탭도 [확인]으로 저장한다(옛 "…확인하고 적용하세요" — [서버 설정 적용]은 숨겼다).
+// 트레이 메뉴 절은 지금 트레이의 이름 모두를 그대로 적는다(캐릭터 앱 C7 — 트레이 표 Layout/TrayMenuModel의 이름을 이 파일의 본문 글에서 찾는다, 옛 이름은 없다).
 // EN: Reads the built-in help summary source as text and pins it to the "Saves instantly" badge constant and the bracketed
-//     [OK]/[Cancel] save model (no more "apply" for the server tab).
+//     [OK]/[Cancel] save model (no more "apply" for the server tab), and to every current tray-menu label.
 // ──────────────────────────────────────────────────────────────────────────────
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
+using OpenMascotAI.Layout;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Settings;
 using UnityEngine;
 
@@ -124,6 +128,21 @@ var v = @""그 """"말"""""";
             StringAssert.Contains("[확인]", text, "하단 버튼은 화면처럼 대괄호");
             StringAssert.Contains("[취소]", text, "하단 버튼은 화면처럼 대괄호");
             StringAssert.DoesNotContain("적용하세요", text, "서버 연결 탭도 [확인]으로 저장한다 — [서버 설정 적용]은 숨겼다");
+        }
+
+        [Test]
+        public void Summary_TraySection_NamesEveryTrayItem()
+        {
+            // 트레이 이름(캐릭터 앱 C7 — 스펙 2026-10-16 character-app-ui §6)이 바뀌면 요약본도 함께 — 트레이 표의 한국어 이름 모두가 요약본 본문 글에 있다(주석은 뺀다 — C5·C6 검토 후속 I1)
+            Loc.ResetForTests();
+            var text = SummaryText();
+            var labels = TrayMenuModel.Build(PureUiTextDumpTests.DummyTrayActions())
+                .Where(i => i.Kind != TrayItemKind.Separator).Select(i => i.Label).ToList();
+            Assert.That(labels.Count, Is.EqualTo(22));
+            foreach (var label in labels)
+                StringAssert.Contains(label, text, "트레이 이름이 요약본에 없다: " + label);
+            foreach (var old in new[] { "조용한 모드", "조용히", "마스코트 표시", "비밀번호 관리", "재시작", "설정 / 로그" })
+                StringAssert.DoesNotContain(old, text, "옛 트레이 이름: " + old);
         }
     }
 }

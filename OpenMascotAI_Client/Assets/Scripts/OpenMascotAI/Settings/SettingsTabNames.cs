@@ -5,7 +5,8 @@
 // 옛 이름 별칭(Sound→Voice, Password→Lock, Reset→Etc)은 그 이름이 지금 탭 목록에 없을 때만 쓴다 — 2026-10 탭 재구성(C2)이 TabsEnum에서
 // Sound·Password·Reset을 빼서 지금은 별칭이 동작한다(옛 14탭 목록을 넘기면 같은 이름의 탭이 그대로 열린다). 숫자는 지금 값(메뉴 자리)이다.
 // 옛 탭이 합친 탭의 한 카드가 된 경우(비밀번호 → 잠금 탭 '비밀번호 바꾸기', 초기화 → 일반 탭 맨 아래 '설정 초기화')는 RevealCardOf가 그 카드를 알려
-// 준다 — 부르는 쪽이 탭을 연 뒤 그 카드가 보이게 스크롤한다(SettingController.OpenAtTabRevealing).
+// 준다 — 부르는 쪽이 탭을 연 뒤 그 카드가 보이게 스크롤한다(SettingController.OpenAtTabRevealing). 화면에 보이는 탭 이름(ScreenNames — 나브 라벨, 캐릭터 앱 C7)도
+// 받고(모델이 '일반'·'소리·마이크'를 넘겨도 그 탭), 자비스 결과 글은 그 이름으로 말한다(ScreenNameOf — 'Etc'가 아니라 '일반').
 // EN: Pure resolver for settings tab names shared by Jarvis open_tab and the -settingstab debug flag. Old-name aliases apply only
 //     when the name is not a current tab (active since the tab merge removed Sound/Password/Reset); RevealCardOf names the card an
 //     old tab became inside the merged tab.
@@ -13,6 +14,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using OpenMascotAI.Localization;
 
 namespace OpenMascotAI.Settings
 {
@@ -38,8 +40,32 @@ namespace OpenMascotAI.Settings
         };
 
         /// <summary>
-        /// 항목(탭 이름·옛 이름·숫자, 앞뒤 공백 무시, 대소문자 무시) → 탭 자리. tabNames는 자리 순서의 지금 탭 이름(TabsEnum 이름).
-        /// 지금 이름이 먼저, 그다음 별칭(지금 목록에 없는 옛 이름만), 그다음 0 이상 탭 수 미만의 숫자. 못 읽으면 false(index -1).
+        /// TabsEnum 이름 → 화면에 보이는 탭 이름(SettingsLayoutSpec.Tab* — 나브 라벨의 한국어 원문, 캐릭터 앱 C7 — C2 검토 후속). 자비스 open_tab 결과 글이 내부 이름('Etc') 대신
+        /// 이 이름('일반')을 말하고(모델이 그대로 옮겨 말한다), 모델이 화면 이름을 넘겨도 그 탭을 연다(TryResolve). 탭을 더하면 여기에도 — EditMode가 지금 탭 모두를 본다.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, string> ScreenNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Live2D"] = SettingsLayoutSpec.TabCharacter,
+            ["Graphic"] = SettingsLayoutSpec.TabGraphic,
+            ["Jarvis"] = SettingsLayoutSpec.TabJarvis,
+            ["Voice"] = SettingsLayoutSpec.TabSoundMic,
+            ["Server"] = SettingsLayoutSpec.TabServer,
+            ["Etc"] = SettingsLayoutSpec.TabGeneral,
+            ["Lock"] = SettingsLayoutSpec.TabLock,
+            ["Update"] = SettingsLayoutSpec.TabUpdate,
+            ["Guide"] = SettingsLayoutSpec.TabHelp,
+            ["About"] = SettingsLayoutSpec.TabAbout,
+            ["Debug"] = SettingsLayoutSpec.TabDeveloper,
+        };
+
+        /// <summary>TabsEnum 이름의 화면 이름(ScreenNames — 한국어 원문). 모르는 이름이면 그대로.</summary>
+        public static string ScreenNameOf(string tabName)
+            => tabName != null && ScreenNames.TryGetValue(tabName, out var screen) ? screen : tabName;
+
+        /// <summary>
+        /// 항목(탭 이름·옛 이름·숫자·화면 이름, 앞뒤 공백 무시, 대소문자 무시) → 탭 자리. tabNames는 자리 순서의 지금 탭 이름(TabsEnum 이름).
+        /// 지금 이름이 먼저, 그다음 별칭(지금 목록에 없는 옛 이름만), 그다음 0 이상 탭 수 미만의 숫자, 그다음 화면 이름(ScreenNames — 한국어 원문이나 지금 언어의
+        /// 번역, 끝의 ' 탭'·' tab'은 뗀다 — 캐릭터 앱 C7). 못 읽으면 false(index -1).
         /// </summary>
         public static bool TryResolve(string entry, IReadOnlyList<string> tabNames, out int index)
         {
@@ -49,8 +75,27 @@ namespace OpenMascotAI.Settings
             int found = IndexOfName(tabNames, v);
             if (found < 0 && Aliases.TryGetValue(v, out var target)) found = IndexOfName(tabNames, target);
             if (found < 0 && int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= 0 && n < tabNames.Count) found = n;
+            if (found < 0) found = IndexOfScreenName(tabNames, v);
             index = found;
             return found >= 0;
+        }
+
+        /// <summary>화면 이름(한국어 원문 또는 지금 언어의 번역 — 끝의 ' 탭'·' tab'은 뗀다)으로 찾은 탭 자리. 없으면 -1.</summary>
+        static int IndexOfScreenName(IReadOnlyList<string> tabNames, string v)
+        {
+            var name = StripTabWord(v);
+            foreach (var kv in ScreenNames)
+                if (string.Equals(name, kv.Value, StringComparison.OrdinalIgnoreCase) || string.Equals(name, Loc.T(kv.Value), StringComparison.OrdinalIgnoreCase))
+                    return IndexOfName(tabNames, kv.Key);
+            return -1;
+        }
+
+        /// <summary>끝의 ' 탭'(한국어)·' tab'(영어, 대소문자 무시)을 뗀다 — "일반 탭"·"General tab".</summary>
+        static string StripTabWord(string v)
+        {
+            if (v.EndsWith(" 탭", StringComparison.Ordinal)) return v.Substring(0, v.Length - 2).TrimEnd();   // loc-ignore — 입력 값 매칭
+            if (v.EndsWith(" tab", StringComparison.OrdinalIgnoreCase)) return v.Substring(0, v.Length - 4).TrimEnd();
+            return v;
         }
 
         /// <summary>

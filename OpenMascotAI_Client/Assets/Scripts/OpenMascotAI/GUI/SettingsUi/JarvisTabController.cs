@@ -400,7 +400,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             ToggleRow(Loc.T("실행 기록을 개발자 도구에 남기기"),
                 () => A.jarvis.showInLog, v => A.jarvis.showInLog = v);
             Row(Loc.T("최근 실행 기록 (20건)"), Loc.T("지우기"), () => { _log?.Clear(); PaintHistory(); });   // 진단용 기록 — 확인 없이(스펙 §9-3)
-            _history = NoteText("—");
+            _history = NoteText(Loc.T("아직 없어요"));
             // [모두 지우기]는 바로 지우지 않고 목록 아래 확인 카드를 펼친다 — 기억한 수와, 지우면 다음부터 다시 묻는다는 것(스펙 §9-2, 캐릭터 앱 C6)
             Row(Loc.T("'다시 묻지 않기'로 허용한 것"), Loc.T("모두 지우기"), OnAllowClearClicked);
             _allowNote = NoteText("—");
@@ -680,12 +680,12 @@ namespace OpenMascotAI.GUI.SettingsUi
             _allowNote.text = sb.ToString();
         }
 
-        /// <summary>최근 실행 기록을 한 줄씩 표시(허용 목록도 함께 갱신). 비면 "—".</summary>
+        /// <summary>최근 실행 기록을 한 줄씩 표시(허용 목록도 함께 갱신). 비면 "아직 없어요"(허용 목록과 같은 말 — 캐릭터 앱 C7, 전에는 '—').</summary>
         void PaintHistory()
         {
             PaintAllow();
             if (_history == null) return;
-            if (_log == null || _log.Count == 0) { _history.text = "—"; return; }
+            if (_log == null || _log.Count == 0) { _history.text = Loc.T("아직 없어요"); return; }
             var sb = new StringBuilder();
             var entries = _log.Entries;
             for (int i = 0; i < entries.Count; i++)

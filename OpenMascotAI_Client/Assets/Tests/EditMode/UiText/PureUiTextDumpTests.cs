@@ -277,8 +277,8 @@ namespace OpenMascotAI.UiText.Tests
                 if (e.NoticeName != null) Add("settings", Loc.T(e.NoticeName));
         }
 
-        /// <summary>트레이 표를 만들 빈 동작 — 모든 칸을 채워야 Build가 받는다(Layout TrayMenuModelTests.DummyActions와 같다).</summary>
-        static TrayMenuActions DummyTrayActions() => new TrayMenuActions
+        /// <summary>트레이 표를 만들 빈 동작 — 모든 칸을 채워야 Build가 받는다(Layout TrayMenuModelTests.DummyActions와 같다). GuideSummaryTextTests도 쓴다.</summary>
+        internal static TrayMenuActions DummyTrayActions() => new TrayMenuActions
         {
             OpenSettings = () => { }, OpenLogs = () => { }, ToggleMascot = () => { }, CenterMascot = () => { },
             ResetPlacement = () => { },

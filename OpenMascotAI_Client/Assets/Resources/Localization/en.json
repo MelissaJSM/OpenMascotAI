@@ -3976,7 +3976,7 @@
       "ctx": ""
     },
     {
-      "ko": "저장된 대화가 없습니다.",
+      "ko": "저장된 대화가 없어요.",
       "en": "No saved conversations.",
       "ctx": ""
     },
@@ -4351,7 +4351,7 @@
       "ctx": ""
     },
     {
-      "ko": "최근 2000건만 표시합니다",
+      "ko": "최근 2000건만 보여요",
       "en": "Showing the most recent 2000 entries only",
       "ctx": ""
     },

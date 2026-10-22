@@ -33,6 +33,25 @@ namespace OpenMascotAI.Jarvis
             return null;
         }
 
+        /// <summary>
+        /// 호스트(IJarvisHost.MascotCommand)가 그 동작을 하지 않고 까닭만 알릴 때 결과 글 앞에 붙이는 표지 — 예: '고급 설정 보기'가 꺼져 숨은 개발자 도구 탭(대신 켜지 않는다).
+        /// 도구(Tools/SelfTools.OutcomeOf)가 떼어 내고 실패(not_done)로 보고한다 — 성공으로 적히면 모델과 실행 기록이 '열었다'로 읽는다(캐릭터 앱 C7 — C2 검토 후속).
+        /// 서버는 모르는 오류 코드면 결과 글(까닭)의 첫 마디를 실패 사유로 쓴다(Core/jarvis/say.failure_reason) — 서버는 고치지 않는다.
+        /// </summary>
+        public const string NotDonePrefix = "[not_done] ";
+
+        /// <summary>그 동작을 하지 않았다는 결과 글 — 까닭(모델이 읽는다) 앞에 NotDonePrefix를 붙인다.</summary>
+        public static string NotDone(string why) => NotDonePrefix + (why ?? "");
+
+        /// <summary>결과 글이 NotDone이면 표지를 뗀 까닭과 true, 아니면 false(null 포함).</summary>
+        public static bool TryNotDone(string result, out string why)
+        {
+            why = null;
+            if (result == null || !result.StartsWith(NotDonePrefix, System.StringComparison.Ordinal)) return false;
+            why = result.Substring(NotDonePrefix.Length);
+            return true;
+        }
+
         /// <summary>action 비교용 정규화(null 방어·트림·소문자).</summary>
         public static string Normalize(string action) => (action ?? "").Trim().ToLowerInvariant();
 

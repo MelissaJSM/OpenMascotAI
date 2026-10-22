@@ -25,6 +25,29 @@ namespace OpenMascotAI.Jarvis.Tests
             => Assert.AreEqual(expected, JarvisMascotActions.RiskGroup(action));
 
         [Test]
+        public void NotDone_RoundTrips_AndPlainResultsAreNot()
+        {
+            // 하지 않은 동작의 까닭(숨은 개발자 도구 탭 — 대신 켜지 않는다) — 표지를 붙여 돌려주고 도구가 떼어 낸다(캐릭터 앱 C7)
+            var result = JarvisMascotActions.NotDone("'개발자 도구' 탭은 켜야 보이는 탭이에요");
+            Assert.That(JarvisMascotActions.TryNotDone(result, out var why), Is.True);
+            Assert.That(why, Is.EqualTo("'개발자 도구' 탭은 켜야 보이는 탭이에요"));
+            Assert.That(JarvisMascotActions.TryNotDone("설정 창 '일반' 탭을 열었어요", out _), Is.False);
+            Assert.That(JarvisMascotActions.TryNotDone(null, out _), Is.False);
+        }
+
+        [Test]
+        public void SelfTools_ReportsNotDoneAsAFailure()
+        {
+            // C2 검토 후속 — 숨은 탭을 열지 않았는데 성공으로 적혀 모델·실행 기록이 '열었다'로 읽었다. 이제 실패(not_done)이고 까닭은 그대로 모델에 간다.
+            var notDone = OpenMascotAI.Jarvis.Tools.SelfTools.OutcomeOf("open_tab", JarvisMascotActions.NotDone("켜야 보이는 탭이에요"));
+            Assert.That(notDone.Ok, Is.False);
+            Assert.That(notDone.Error, Is.EqualTo("not_done"));
+            Assert.That(notDone.Output, Is.EqualTo("켜야 보이는 탭이에요"));
+            Assert.That(OpenMascotAI.Jarvis.Tools.SelfTools.OutcomeOf("open_tab", "설정 창 '일반' 탭을 열었어요").Ok, Is.True);
+            Assert.That(OpenMascotAI.Jarvis.Tools.SelfTools.OutcomeOf("fly", null).Error, Is.EqualTo("not_supported"));
+        }
+
+        [Test]
         public void RiskGroup_UsesTheSharedConstants()
         {
             Assert.AreEqual(JarvisRiskGroups.AppExit, JarvisMascotActions.RiskGroup("quit"));

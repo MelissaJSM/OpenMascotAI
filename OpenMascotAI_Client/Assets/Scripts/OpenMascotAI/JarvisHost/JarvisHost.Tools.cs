@@ -2,7 +2,8 @@
 // JarvisHost/JarvisHost.Tools.cs — JarvisHost의 도구 지원 조각(IJarvisHost의 캡처·클립보드·self 구현).
 // screen 도구 → CaptureScreen*Async(창 전면화 → GDI 캡처 → 축소 → JPEG → /upload/image), view_file → UploadImageAsync(그림 파일 그대로 /upload/image),
 // clipboard 도구 → ClipboardGet/Set,
-// self(mascot) 도구 → MascotCommand/MascotStatus(설정·로그 창, 관찰/생각 토글, 숨김/표시, 캐릭터 전환, 종료 예약).
+// self(mascot) 도구 → MascotCommand/MascotStatus(설정·대화 기록 창, 관찰/생각 토글, 숨김/표시, 캐릭터 전환, 종료 예약). 결과 글의 화면 이름은 지금 이름(캐릭터 앱 C7 —
+// 대화 기록 창·목소리 끄기·캐릭터 보이기·탭 화면 이름 — 모델이 그대로 옮겨 말한다), 하지 않은 동작은 JarvisMascotActions.NotDone(도구가 실패 not_done으로 보고).
 // EN: JarvisHost partial implementing the Unity-side host services for tools: screen capture + upload,
 //     clipboard access (main thread), and mascot self-control commands including deferred quit/restart.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -205,20 +206,23 @@ namespace OpenMascotAI.JarvisHost
                     {
                         if (gm.SettingController == null) return null;
                         if (!TryParseTab(value, out var tab)) return null;
-                        // 고급 전용 탭(개발자 도구)은 '고급 설정 보기'가 꺼져 있으면 열지 않는다 — 스위치를 대신 켜지 않고 켜는 곳을 알려 준다(스펙 2026-10-16 §2-4, 관리 패널 2단계와 같은 규칙)
+                        // 고급 전용 탭(개발자 도구)은 '고급 설정 보기'가 꺼져 있으면 열지 않는다 — 스위치를 대신 켜지 않고 켜는 곳을 알려 준다(스펙 2026-10-16 §2-4, 관리 패널 2단계와 같은 규칙).
+                        // 열지 않았으니 성공이 아니다 — NotDone 표지로 돌려주면 도구가 실패(not_done)로 보고한다(캐릭터 앱 C7 — C2 검토 후속: 전에는 성공으로 적혀 모델·실행 기록이 '열었다'로 읽었다)
                         if (SettingsViewFilter.IsTabHidden((int)tab))
-                            return "'" + SettingsLayoutSpec.TabDeveloper + "' 탭은 설정 창 메뉴 맨 아래 '" + AdvancedViewSwitch.Label   // loc-ignore 도구 결과(LLM 전용)
-                                   + "'를 켜야 보이는 탭이에요 — 대신 켜지 않았어요. 사용자가 직접 켜면 열 수 있어요";   // loc-ignore 도구 결과(LLM 전용)
+                            return JarvisMascotActions.NotDone("'" + SettingsLayoutSpec.TabDeveloper + "' 탭은 설정 창 메뉴 맨 아래 '" + AdvancedViewSwitch.Label   // loc-ignore 도구 결과(LLM 전용)
+                                   + "'를 켜야 보이는 탭이에요 — 대신 켜지 않았어요. 사용자가 직접 켜면 열 수 있어요");   // loc-ignore 도구 결과(LLM 전용)
                         // 옛 이름(Password·Reset)은 합친 탭에서 그 카드가 보이게 스크롤한다(잠금 탭 '비밀번호 바꾸기'·일반 탭 맨 아래 '설정 초기화' — 스펙 2026-10-16 §2-4)
                         gm.SettingController.OpenAtTabRevealing((int)tab, SettingsTabNames.RevealCardOf(value, Enum.GetNames(typeof(UISettingEnums.TabsEnum))));
-                        return $"설정 창 '{tab}' 탭을 열었어요";   // loc-ignore 도구 결과(LLM 전용)
+                        // 결과의 탭 이름은 화면에 보이는 이름('일반' — 내부 이름 'Etc'가 아니다, 캐릭터 앱 C7) — 모델이 그대로 옮겨 말한다
+                        return $"설정 창 '{SettingsTabNames.ScreenNameOf(tab.ToString())}' 탭을 열었어요";   // loc-ignore 도구 결과(LLM 전용)
                     }
 
                     case "open_log":
                         if (gm.LogController == null) return null;
+                        // 창 이름은 지금 이름 '대화 기록'(옛 '로그' — 스펙 2026-10-16 character-app-ui §3-3·§6, 캐릭터 앱 C7)
                         return gm.LogController.OpenOrFocus()
-                            ? "로그 창을 열었어요"   // loc-ignore 도구 결과(LLM 전용)
-                            : "로그 창은 이미 열려 있어서 앞으로 가져왔어요";   // loc-ignore 도구 결과(LLM 전용)
+                            ? "대화 기록 창을 열었어요"   // loc-ignore 도구 결과(LLM 전용)
+                            : "대화 기록 창은 이미 열려 있어서 앞으로 가져왔어요";   // loc-ignore 도구 결과(LLM 전용)
 
                     case "toggle_observe":
                     {
@@ -242,13 +246,13 @@ namespace OpenMascotAI.JarvisHost
                     case "hide":
                     case "show":
                     {
-                        // 트레이·우클릭 '마스코트 표시' 토글과 같은 경로·같은 상태(창의 실제 표시 여부) — 체크 표시가 어긋나지 않는다(C10).
+                        // 트레이·우클릭 '캐릭터 보이기' 토글과 같은 경로·같은 상태(창의 실제 표시 여부) — 체크 표시가 어긋나지 않는다(C10).
                         var app = gm.TransparentApp;
                         if (app == null || app.HWnd == IntPtr.Zero) return null;
                         bool hide = act == "hide";
                         app.SetMascotVisible(!hide);
                         return hide
-                            ? "잠깐 숨을게요 — '보여줘'/'나와'라고 말하거나 트레이 메뉴의 '마스코트 표시'를 다시 체크하면 돼요"   // loc-ignore 도구 결과(LLM 전용)
+                            ? "잠깐 숨을게요 — '보여줘'/'나와'라고 말하거나 트레이 메뉴의 '캐릭터 보이기'를 다시 체크하면 돼요"   // loc-ignore 도구 결과(LLM 전용)
                             : "다시 나왔어요";   // loc-ignore 도구 결과(LLM 전용)
                     }
 
@@ -298,8 +302,8 @@ namespace OpenMascotAI.JarvisHost
                 ? gm.CharacterHost.Current.Id : "(없음)";   // loc-ignore 도구 결과(LLM 전용)
             bool connected = _server != null && _server.IsConnected;
             // TTS(목소리)는 서버 /health.tts_enabled에서 온다 — 구버전 서버라 값이 없으면 "알 수 없음"(M13).
-            // 조용한 모드(F10)면 서버 설정과 무관하게 목소리가 나가지 않는다 — 모델이 "왜 소리가 없냐"에 맞게 답하도록 이유를 붙인다.
-            string tts = S.Current != null && S.Current.misc.quietMode ? "꺼짐(조용한 모드)"   // loc-ignore 도구 결과(LLM 전용)
+            // 트레이 '목소리 끄기'(F10)를 켰으면 서버 설정과 무관하게 목소리가 나가지 않는다 — 모델이 "왜 소리가 없냐"에 맞게 답하도록 이유를 붙인다(그 트레이 이름으로 — 캐릭터 앱 C7).
+            string tts = S.Current != null && S.Current.misc.quietMode ? "꺼짐(목소리 끄기)"   // loc-ignore 도구 결과(LLM 전용)
                 : RuntimeState.ServerTtsEnabled == 1 ? "켜짐" : RuntimeState.ServerTtsEnabled == 0 ? "꺼짐" : "알 수 없음";   // loc-ignore 도구 결과(LLM 전용)
             return $"리얼톡(관찰): {(RuntimeState.IsRealTalk ? "켜짐" : "꺼짐")}, " +   // loc-ignore 도구 결과(LLM 전용)
                    $"생각 모드: {(RuntimeState.IsThink ? "켜짐" : "꺼짐")}, " +   // loc-ignore 도구 결과(LLM 전용)

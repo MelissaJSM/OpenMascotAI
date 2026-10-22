@@ -14,7 +14,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// <summary>
     /// 마스코트 자기 제어 도구(mascot·mascot_status).
     /// 창·토글·캐릭터 전환은 전부 Unity UI라 호스트(JarvisHost.MascotCommand)가 메인스레드에서 처리한다 —
-    /// 여기서는 action을 그대로 넘기고, 호스트가 모르는 동작이면(null) NotSupported로 바꾼다.
+    /// 여기서는 action을 그대로 넘기고, 호스트가 모르는 동작이면(null) NotSupported로, 하지 않은 동작(NotDone 표지)이면 실패로 바꾼다(OutcomeOf).
     /// </summary>
     public static class SelfTools
     {
@@ -26,10 +26,7 @@ namespace OpenMascotAI.Jarvis.Tools
                 if (h == null) return Task.FromResult(ToolOutcome.Failure("not_ready"));
                 var action = (a.GetString("action") ?? "").Trim().ToLowerInvariant();
                 if (action.Length == 0) return Task.FromResult(ToolOutcome.Failure("unknown_action", "action이 비어 있어요"));
-                var result = h.MascotCommand(action, a.GetString("value"));
-                return Task.FromResult(result == null
-                    ? ToolOutcome.NotSupported($"'{action}'은(는) 제가 할 수 없는 동작이에요")
-                    : ToolOutcome.Success(result));
+                return Task.FromResult(OutcomeOf(action, h.MascotCommand(action, a.GetString("value"))));
             }, mainThread: true,
             // action별 위험 그룹(quit/restart=app_exit, 캐릭터·생각·관찰 모드=mascot_mode) — 표는 JarvisMascotActions 한 곳.
             risk: a => JarvisMascotActions.RiskGroup(a.GetString("action")));
@@ -42,6 +39,17 @@ namespace OpenMascotAI.Jarvis.Tools
                     ? ToolOutcome.Failure("not_ready", "상태를 읽지 못했어요")
                     : ToolOutcome.Success(status));
             }, mainThread: true);
+        }
+
+        /// <summary>
+        /// 호스트 결과 → 도구 결과: null이면 할 수 없는 동작(not_supported), JarvisMascotActions.NotDone 표지면 하지 않은 까닭(실패 not_done — 숨은 개발자 도구 탭을
+        /// 대신 켜지 않은 것 등, 캐릭터 앱 C7 — C2 검토 후속), 그 밖은 성공.
+        /// </summary>
+        public static ToolOutcome OutcomeOf(string action, string result)
+        {
+            if (result == null) return ToolOutcome.NotSupported($"'{action}'은(는) 제가 할 수 없는 동작이에요");
+            if (JarvisMascotActions.TryNotDone(result, out var why)) return ToolOutcome.Failure("not_done", why);
+            return ToolOutcome.Success(result);
         }
     }
 }

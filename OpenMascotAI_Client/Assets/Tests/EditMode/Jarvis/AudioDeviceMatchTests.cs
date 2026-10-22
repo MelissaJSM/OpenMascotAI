@@ -60,7 +60,7 @@ namespace OpenMascotAI.Jarvis.Tests
         public void DescribeOutputs_Routed_NoCurrentMark()
         {
             // 앱별 출력 지정 중엔 IsDefault가 캐릭터 출력 장치로 가상화돼 있다 — "(현재)"를 붙이지 않는다(스펙 sound-settings §7).
-            Assert.AreEqual("현재: (캐릭터 목소리는 사운드 탭에서 따로 지정됨 — 시스템 기본은 확인 불가)\n- 스피커\n- 헤드셋",
+            Assert.AreEqual("현재: (캐릭터 목소리는 설정 창 '소리·마이크' 탭에서 따로 지정됨 — 시스템 기본은 확인 불가)\n- 스피커\n- 헤드셋",
                 SystemTools.DescribeOutputs(Devices(), routed: true));
         }
     }

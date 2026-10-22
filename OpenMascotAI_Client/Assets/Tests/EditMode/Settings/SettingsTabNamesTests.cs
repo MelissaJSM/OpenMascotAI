@@ -43,6 +43,27 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(index, Is.EqualTo(expected), entry);
         }
 
+        [TestCase("일반", 5)]            // 화면 이름(나브 라벨 — 캐릭터 앱 C7, C2 검토 후속)
+        [TestCase(" 소리·마이크 ", 3)]
+        [TestCase("서버 연결 탭", 4)]      // 끝의 ' 탭'은 뗀다
+        [TestCase("개발자 도구", 10)]
+        public void Merged_ScreenNamesOpenTheirTab(string entry, int expected)
+        {
+            Assert.That(SettingsTabNames.TryResolve(entry, Merged, out var index), Is.True, entry);
+            Assert.That(index, Is.EqualTo(expected), entry);
+        }
+
+        [Test]
+        public void ScreenNameOf_IsTheNavLabel_ForEveryTab()
+        {
+            // 자비스 open_tab 결과 글이 내부 이름('Etc') 대신 화면 이름('일반')을 말한다 — 지금 탭 모두에 이름이 있다
+            Assert.That(SettingsTabNames.ScreenNameOf("Etc"), Is.EqualTo(SettingsLayoutSpec.TabGeneral));
+            Assert.That(SettingsTabNames.ScreenNameOf("Voice"), Is.EqualTo("소리·마이크"));
+            Assert.That(SettingsTabNames.ScreenNameOf("Nope"), Is.EqualTo("Nope"), "모르는 이름은 그대로");
+            foreach (var tab in Merged)
+                Assert.That(SettingsTabNames.ScreenNames.ContainsKey(tab), Is.True, tab + " — 화면 이름이 없다");
+        }
+
         [TestCase("")]
         [TestCase(null)]
         [TestCase("Nope")]

@@ -143,7 +143,7 @@ namespace OpenMascotAI.Jarvis.Tools
                         ShellLaunch.OpenUrl("ms-settings:sound");
                         return ToolOutcome.NotSupported("이 PC에서는 출력 장치를 직접 바꾸지 못했어요 — 소리 설정 창을 열어뒀어요 (" + e.Message + ")");
                     }
-                    return ToolOutcome.Success($"소리를 '{target.Name}'(으)로 바꿨어요 — 캐릭터 목소리는 사운드 탭에서 고른 장치로 계속 나가요");
+                    return ToolOutcome.Success($"소리를 '{target.Name}'(으)로 바꿨어요 — 캐릭터 목소리는 설정 창 '소리·마이크' 탭에서 고른 장치로 계속 나가요");
                 }
                 var prev = devices.Find(d => d.IsDefault);
                 if (target.IsDefault) return ToolOutcome.Success($"이미 '{target.Name}'(으)로 나가고 있어요");
@@ -299,7 +299,7 @@ namespace OpenMascotAI.Jarvis.Tools
         public static string DescribeOutputs(System.Collections.Generic.List<CoreAudio.RenderDevice> devices, bool routed)
         {
             var sb = new StringBuilder();
-            if (routed) sb.Append("현재: (캐릭터 목소리는 사운드 탭에서 따로 지정됨 — 시스템 기본은 확인 불가)");
+            if (routed) sb.Append("현재: (캐릭터 목소리는 설정 창 '소리·마이크' 탭에서 따로 지정됨 — 시스템 기본은 확인 불가)");
             else
             {
                 var cur = devices.Find(d => d.IsDefault);

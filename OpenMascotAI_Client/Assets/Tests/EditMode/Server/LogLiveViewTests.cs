@@ -52,6 +52,16 @@ namespace OpenMascotAI.Server.Protocol.Tests
         }
 
         [Test]
+        public void Hints_UsePoliteStyle()
+        {
+            // 대화 기록 창 안내 — 해요체(캐릭터 앱 C7, 공통 §5-4 — 옛 "…없습니다."·"…표시합니다")
+            Assert.AreEqual("저장된 대화가 없어요.", LogLiveView.HintNoLogs);
+            Assert.AreEqual("최근 2000건만 보여요", LogLiveView.HintTruncated);
+            foreach (var hint in new[] { LogLiveView.HintNoLogs, LogLiveView.HintTruncated, LogLiveView.HintWaitingServer })
+                StringAssert.DoesNotContain("니다", hint);
+        }
+
+        [Test]
         public void HintTruncatedIsDistinctNonEmptyText()
         {
             // 서버 truncated 필드 반영(2026-09-17 리뷰 후속) — 다른 안내 문구와 겹치지 않는 별도 텍스트.
