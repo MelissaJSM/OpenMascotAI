@@ -18,14 +18,21 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void ShouldAsk_False_WhenCurrentUnparseable() => Assert.IsFalse(UpdateFlowModel.ShouldAsk(true, "dev", "v1.2.6", ""));
 
         [Test] public void PromptText_UsesVPrefixBothSides()
-            => Assert.AreEqual("새 버전이 있습니다: v1.2.6 (현재 v1.2.5)", UpdateFlowModel.PromptText("1.2.5", "v1.2.6"));
+            => Assert.AreEqual("새 버전이 있어요: v1.2.6 (지금 v1.2.5)", UpdateFlowModel.PromptText("1.2.5", "v1.2.6"));
         [Test] public void DownloadingStatus_MentionsVersion()
-            => Assert.AreEqual("v1.2.6 빌드를 내려받고 있습니다…", UpdateFlowModel.DownloadingStatus("1.2.6"));
+            => Assert.AreEqual("v1.2.6 버전을 받는 중이에요…", UpdateFlowModel.DownloadingStatus("1.2.6"));
         [Test] public void Labels_AreFixed()
         {
             Assert.AreEqual("지금 업데이트", UpdateFlowModel.UpdateNowLabel);
             Assert.AreEqual("나중에", UpdateFlowModel.LaterLabel);
-            Assert.AreEqual("업데이트 내려받는 중", UpdateFlowModel.DownloadLabel);
+            Assert.AreEqual("업데이트 받는 중", UpdateFlowModel.DownloadLabel);
+        }
+        [Test] public void StatusTexts_AreHaeyo()
+        {
+            // 업데이트 창 상태 문구(스펙 2026-10-16 §5-2 — 캐릭터 앱 C4d): 해요체, '검증'·'내려받기' 대신 '확인'·'받기'
+            Assert.AreEqual("받은 파일을 확인하는 중이에요…", UpdateFlowModel.VerifyingStatus);
+            Assert.AreEqual("업데이트 파일을 준비하는 중이에요…", UpdateFlowModel.ExtractingStatus);
+            Assert.AreEqual("업데이트하려고 다시 시작할게요…", UpdateFlowModel.RestartingStatus);
         }
 
         [Test] public void ApplyArgs_Build()
@@ -109,7 +116,7 @@ namespace OpenMascotAI.Intro.Tests
 
         [Test] public void UnverifiedPrompt_Texts()
         {
-            Assert.AreEqual("이 업데이트 파일은 무결성을 확인할 수 없습니다. 그래도 설치할까요?", UpdateFlowModel.UnverifiedPromptText);
+            Assert.AreEqual("이 업데이트 파일이 온전한지 확인할 방법이 없어요. 그래도 설치할까요?", UpdateFlowModel.UnverifiedPromptText);
             Assert.AreEqual("그래도 설치", UpdateFlowModel.InstallAnywayLabel);
         }
 
@@ -122,6 +129,6 @@ namespace OpenMascotAI.Intro.Tests
         [TestCase(null, false)]
         public void IsOpenableNotesUrl(string url, bool ok) => Assert.AreEqual(ok, UpdateFlowModel.IsOpenableNotesUrl(url));
 
-        [Test] public void NotesLabel() => Assert.AreEqual("변경 내용 보기", UpdateFlowModel.NotesLabel);
+        [Test] public void NotesLabel() => Assert.AreEqual("바뀐 점 보기 ↗", UpdateFlowModel.NotesLabel, "관리 패널 업데이트 탭과 같은 이름");
     }
 }

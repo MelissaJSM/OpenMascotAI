@@ -58,7 +58,12 @@ namespace OpenMascotAI.Diagnostics.Tests
             Assert.AreEqual(DebugTabModel.MaxLineChars, msg.Length);
             Assert.IsTrue(msg.EndsWith("…"));
         }
-        [Test] public void RenderRichText_Empty_Placeholder() => Assert.AreEqual("(로그 없음)", DebugTabModel.RenderRichText(new List<DebugLogEntry>()));
+        [Test] public void RenderRichText_Empty_Placeholder() => Assert.AreEqual("(기록 없음)", DebugTabModel.RenderRichText(new List<DebugLogEntry>()));
+        [Test] public void WarningText_SaysChatMayBeInside()
+        {
+            // 개발자 도구 탭 맨 위 경고(공통 §4-1·스펙 2026-10-16 §3-8 — 캐릭터 앱 C4d)
+            Assert.AreEqual("문제를 알릴 때 쓰는 화면이에요. 아래 기록에는 대화 내용이 들어 있을 수 있으니 공유하기 전에 확인해 주세요.", DebugTabModel.WarningText);
+        }
         [Test] public void RenderRichText_KeepsLatest200_WithLevelColor()
         {
             var list = new List<DebugLogEntry>();

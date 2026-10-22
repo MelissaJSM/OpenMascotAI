@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Intro/Model/UpdateFlowModel.cs
 // 업데이트 흐름의 순수 판정·문구·적용 모드 명령줄 규약 — 물어볼지(ShouldAsk)·자동 진행(ShouldAutoProceed)·프롬프트 문구·
-// --apply-update 인자 조립/해석. IntroFlowController·UpdateChecker·UpdateApplyBootstrap이 쓴다. 네트워크·파일 없음.
+// --apply-update 인자 조립/해석. IntroFlowController·UpdateChecker·UpdateApplyBootstrap이 쓴다. 네트워크·파일 없음. 문구는 해요체(스펙 2026-10-16
+// character-app-ui §5-2 업데이트 창, 캐릭터 앱 C4d) — 버전 숫자 뒤에는 조사를 붙이지 않는다('{0} 버전을'처럼 낱말을 하나 둔다).
 // EN: Pure update-flow rules: whether to prompt or auto-proceed, prompt/status copy, and building/parsing the
 //     --apply-update command line. Used by the intro flow, UpdateChecker and UpdateApplyBootstrap; no I/O.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -28,11 +29,11 @@ namespace OpenMascotAI.Intro
     public static class UpdateFlowModel
     {
         /// <summary>검증 불가 업데이트를 설치할지 묻는 문구(D36).</summary>
-        public static string UnverifiedPromptText => Loc.T("이 업데이트 파일은 무결성을 확인할 수 없습니다. 그래도 설치할까요?");
+        public static string UnverifiedPromptText => Loc.T("이 업데이트 파일이 온전한지 확인할 방법이 없어요. 그래도 설치할까요?");
         /// <summary>검증 불가 질문의 왼쪽 버튼 라벨.</summary>
         public static string InstallAnywayLabel => Loc.T("그래도 설치");
-        /// <summary>릴리스 페이지를 여는 링크·버튼 라벨(인트로 질문 화면·설정창 업데이트 탭 공용, A8 #14).</summary>
-        public static string NotesLabel => Loc.T("변경 내용 보기");
+        /// <summary>릴리스 페이지를 여는 링크·버튼 라벨(인트로 질문 화면 — 설정창 업데이트 탭의 같은 버튼은 씬 글자, A8 #14). 관리 패널과 같은 이름(옛 '변경 내용 보기').</summary>
+        public static string NotesLabel => Loc.T("바뀐 점 보기 ↗");
 
         /// <summary>검증 방법 — 사이드카 주소가 있으면 Sidecar, 자산 digest가 있으면 Digest, 크기만 있으면 SizeOnly, 없으면 None(info가 null이어도).</summary>
         public static UpdateVerification VerificationFor(ReleaseInfo info)
@@ -60,13 +61,13 @@ namespace OpenMascotAI.Intro
         /// 기억하고, 검증 불가 질문에서 누르면 설치만 하지 않는다(건너뛴 버전으로 기록하지 않는다 — 검증할 수 없었을 뿐 사용자가 버전을 거절한 것이 아니다).</summary>
         public static string LaterLabel => Loc.T("나중에");
         /// <summary>다운로드 중 진행 바 왼쪽 라벨.</summary>
-        public static string DownloadLabel => Loc.T("업데이트 내려받는 중");
+        public static string DownloadLabel => Loc.T("업데이트 받는 중");
         /// <summary>sha256 검증 단계 상태 문구.</summary>
-        public static string VerifyingStatus => Loc.T("내려받은 파일을 검증하고 있습니다…");
+        public static string VerifyingStatus => Loc.T("받은 파일을 확인하는 중이에요…");
         /// <summary>압축 해제 단계 상태 문구.</summary>
-        public static string ExtractingStatus => Loc.T("업데이트 파일을 준비하고 있습니다…");
+        public static string ExtractingStatus => Loc.T("업데이트 파일을 준비하는 중이에요…");
         /// <summary>적용기 기동 뒤 종료 직전 상태 문구.</summary>
-        public static string RestartingStatus => Loc.T("업데이트를 적용하기 위해 다시 시작합니다…");
+        public static string RestartingStatus => Loc.T("업데이트하려고 다시 시작할게요…");
         /// <summary>적용 모드 명령줄 플래그 — 뒤에 appDir·pid가 따른다.</summary>
         public const string ApplyFlag = "--apply-update";
 
@@ -83,10 +84,10 @@ namespace OpenMascotAI.Intro
         /// <summary>새 버전 프롬프트 문구 — 최신 태그와 현재 버전을 Display 형식으로.</summary>
         // 버전 숫자에 따라 "을/를" 조사가 갈리는 것을 피하기 위해 조사 없는 문구로 고정.
         public static string PromptText(string currentVersion, string latestTag) =>
-            Loc.F("새 버전이 있습니다: {0} (현재 {1})", Display(latestTag), Display(currentVersion));
+            Loc.F("새 버전이 있어요: {0} (지금 {1})", Display(latestTag), Display(currentVersion));
 
-        /// <summary>다운로드 중 상태 문구 — 어느 태그의 빌드를 받는지.</summary>
-        public static string DownloadingStatus(string latestTag) => Loc.F("{0} 빌드를 내려받고 있습니다…", Display(latestTag));
+        /// <summary>다운로드 중 상태 문구 — 어느 버전을 받는지(조사는 '버전' 뒤에 — 버전 숫자에 따라 갈리지 않게).</summary>
+        public static string DownloadingStatus(string latestTag) => Loc.F("{0} 버전을 받는 중이에요…", Display(latestTag));
 
         /// <summary>표시용 — 파싱되면 항상 "v1.2.6" 꼴, 아니면 원문.</summary>
         public static string Display(string versionOrTag) =>

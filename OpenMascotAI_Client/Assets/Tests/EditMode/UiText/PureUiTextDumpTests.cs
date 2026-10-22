@@ -3,7 +3,7 @@
 // 순수 모델 글 내보내기(스펙 2026-10-16 character-app-ui §10-1 가) — 빌드 없이, 엔진을 쓰지 않는 모델이 화면에 내는 문구를 한국어·영어(Loc.Init("en", 번역표))로
 // 모아 금지어 검사기 입력 파일(pure.json)로 쓴다: 트레이·우클릭 메뉴, 시작 화면(단계·실패·버튼), 업데이트 창·탭, 하단 줄, 상태등·트레이 풍선, 버전 꼬리,
 // 접속 코드 안내, 대화 실패·새 대화·대화 기록 창 이름 폴백·캡처·단축키 안내, 설정 창 폴백 안내·숨긴 값 알림 이름·캐릭터 탭 안내 줄·소리·마이크 탭 문구(C4b)·
-// 일반 탭 안내 줄·잠금 탭과 잠금 화면·서버 그래픽카드 카드(C4c). 이 테스트는 모으기만 한다(검사는 파이썬 검사기 —
+// 일반 탭 안내 줄·잠금 탭과 잠금 화면·서버 그래픽카드 카드(C4c)·업데이트 탭 실패 둘과 맨 끝 안내·정보 탭 글(C4d). 이 테스트는 모으기만 한다(검사는 파이썬 검사기 —
 // 이 단계는 기준치를 잰다). 쓰는 곳: 환경 변수 OMA_UITEXT_DIR(없으면 시스템 임시 폴더의 OpenMascotAI_UiText). 쏟은 파일은 커밋하지 않는다.
 //   python scripts/ui/check_simple_view.py <폴더>/pure.json
 // 새 화면 문구 모델을 만들면 여기에도 더한다(모델의 문구가 바뀌면 이 파일은 그대로 새 문구를 모은다).
@@ -184,8 +184,15 @@ namespace OpenMascotAI.UiText.Tests
             Add("update", UpdateTabModel.Evaluate("1.3.0", "v1.3.0", null).LatestText);
             Add("update", UpdateTabModel.Evaluate("1.2.3", "v-weird", null).LatestText);
             Add("update", UpdateTabModel.Evaluate("1.2.3", null, null).LatestText);
-            // 업데이트 확인기(Intro/UpdateChecker)가 넘기는 실패 사유의 꼴 그대로 — 원문(응답 코드)이 기본 화면에 나오는 지금 모양을 센다
-            Add("update", UpdateTabModel.Evaluate("1.2.3", null, Loc.F("API 실패: {0} {1}", 404, "HTTP/1.1 404 Not Found")).LatestText);
+            // 업데이트 확인기(Intro/UpdateChecker)가 넘기는 실패 사유의 꼴 그대로 — 원문(응답 코드)은 '▸ 자세히'(Detail)로 가고 보이는 글은 둘 중 하나(캐릭터 앱 C4d)
+            Add("update", UpdateTabModel.Evaluate("1.2.3", null, Loc.F("API 실패: {0} {1}", 404, "HTTP/1.1 404 Not Found"), noRelease: true).LatestText);
+            Add("update", UpdateTabModel.Evaluate("1.2.3", null, Loc.F("API 실패: {0} {1}", 0, "Cannot connect to destination host")).LatestText);
+            Add("update", UpdateTabModel.ServerNote);
+            // ── 정보 탭(스펙 §3-8 — 이름과 버전·소개·링크 넷·접히는 줄 머리, 캐릭터 앱 C4d) — 링크 줄은 태그째(검사기가 보이는 글만 본다 — 실빌드 글 쏟기와 같게 걷는다) ──
+            Add("settings", AboutText.Title("v1.2.3"));
+            Add("settings", Loc.T(AboutText.Intro));
+            Add("settings", System.Text.RegularExpressions.Regex.Replace(AboutText.LinksLine(lang), "<[^>]+>", ""));
+            Add("settings", DetailToggleModel.FoldHeader(false, false, Loc.T(AboutText.LibrariesLabel)));
 
             // ── 설정 창 하단 줄 ──
             foreach (SettingsFooterStatus status in Enum.GetValues(typeof(SettingsFooterStatus))) Add("footer", SettingsFooterModel.StatusText(status));

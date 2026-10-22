@@ -3,11 +3,12 @@
 // 검사·촬영용 명령행 인자 읽기(순수, 스펙 2026-10-16 character-app-ui §4-1·§10-1 나) — -uiview simple|advanced(그 실행에서만 고급 보기를 정한다),
 // -uilang ko|en(그 실행에서만 화면 언어), -uitextdump <파일>(보이는 글을 모아 쓸 곳), -panelports 시작-끝(관리 패널을 찾을 포트 — 실빌드 확인이 사용자의
 // 실제 관리 패널 대신 가짜 패널을 보게, 캐릭터 앱 C3), -introaction address|code|details(시작 화면 원인별 버튼을 그 실행에서 대신 누른다 — 넘겨주기 확인),
-// -vadmissing(소리·마이크 탭 '말 시작·끝 감지 파일' 카드만 파일이 없는 화면으로 보인다 — 받기 줄의 글 쏟기·캡처용, 파일·마이크는 건드리지 않는다, 캐릭터 앱 C4b).
+// -vadmissing(소리·마이크 탭 '말 시작·끝 감지 파일' 카드만 파일이 없는 화면으로 보인다 — 받기 줄의 글 쏟기·캡처용, 파일·마이크는 건드리지 않는다, 캐릭터 앱 C4b),
+// -guidebuiltin(도움말 탭이 인터넷의 설명서·캐시를 읽지 않고 앱에 든 요약본을 바로 보인다 — 그 탭의 글 쏟기·캡처가 네트워크와 상관없이 같은 글을 보게, 캐릭터 앱 C4d).
 // 모두 저장하지 않는다(관리 패널 주소창 ?view=·?lang=과 같은 역할).
 // 읽는 곳: GUI/SettingsUi/SettingsViewFilter(-uiview)·GUI/Localize/LocBootstrap(-uilang)·GUI/Localize/UiTextDump(-uitextdump)·Server/ControlPanelFinder(-panelports)·
-// Intro/IntroFlowController(-introaction)·GUI/SettingsUi/VadCardView(-vadmissing).
-// EN: Pure readers for the test/screenshot flags -uiview, -uilang, -uitextdump, -panelports, -introaction and -vadmissing (never persisted).
+// Intro/IntroFlowController(-introaction)·GUI/SettingsUi/VadCardView(-vadmissing)·GUI/Guide/GuideDocument(-guidebuiltin).
+// EN: Pure readers for the test/screenshot flags -uiview, -uilang, -uitextdump, -panelports, -introaction, -vadmissing and -guidebuiltin (never persisted).
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Globalization;
@@ -27,7 +28,7 @@ namespace OpenMascotAI.Settings
         ExpandDetails,
     }
 
-    /// <summary>검사·촬영용 인자(-uiview·-uilang·-uitextdump·-panelports·-introaction·-vadmissing) 읽기 — 값이 틀리거나 없으면 '지정 없음'.</summary>
+    /// <summary>검사·촬영용 인자(-uiview·-uilang·-uitextdump·-panelports·-introaction·-vadmissing·-guidebuiltin) 읽기 — 값이 틀리거나 없으면 '지정 없음'.</summary>
     public static class UiDebugArgs
     {
         /// <summary>그 실행의 보기 — simple·advanced.</summary>
@@ -42,6 +43,8 @@ namespace OpenMascotAI.Settings
         public const string IntroActionFlag = "-introaction";
         /// <summary>그 실행에서 '말 시작·끝 감지 파일' 카드를 파일이 없는 화면으로 보인다(값 없음 — 있으면 켜짐).</summary>
         public const string VadMissingFlag = "-vadmissing";
+        /// <summary>그 실행에서 도움말 탭을 앱에 든 요약본으로 바로 보인다(값 없음 — 있으면 켜짐).</summary>
+        public const string GuideBuiltInFlag = "-guidebuiltin";
         /// <summary>-panelports가 받는 포트 수의 상한(찾기가 오래 걸리지 않게).</summary>
         public const int MaxPanelPorts = 50;
 
@@ -101,11 +104,17 @@ namespace OpenMascotAI.Settings
         }
 
         /// <summary>-vadmissing이 있는가(대소문자 무시) — 값을 받지 않는 켜기 인자. 카드의 보임만 바꾸고 파일·마이크·저장값은 그대로다.</summary>
-        public static bool VadMissing(string[] args)
+        public static bool VadMissing(string[] args) => HasSwitch(args, VadMissingFlag);
+
+        /// <summary>-guidebuiltin이 있는가(대소문자 무시) — 값을 받지 않는 켜기 인자. 도움말 탭이 원격 설명서·캐시를 읽지 않는다(캐시도 쓰지 않는다).</summary>
+        public static bool GuideBuiltIn(string[] args) => HasSwitch(args, GuideBuiltInFlag);
+
+        /// <summary>값 없는 켜기 인자가 있는가 — 인자 하나가 이름과 같을 때만(다른 인자의 값 글자 안에 든 것은 아니다). 대소문자 무시.</summary>
+        static bool HasSwitch(string[] args, string flag)
         {
             if (args == null) return false;
             foreach (var a in args)
-                if (string.Equals(a, VadMissingFlag, StringComparison.OrdinalIgnoreCase)) return true;
+                if (string.Equals(a, flag, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
 

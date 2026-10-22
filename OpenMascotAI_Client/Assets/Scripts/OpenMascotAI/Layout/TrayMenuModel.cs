@@ -122,7 +122,8 @@ namespace OpenMascotAI.Layout
                 // ── 창 열기 ──
                 Act(Loc.T("설정"), a.OpenSettings),
                 Act(Loc.T("로그"), a.OpenLogs),
-                Act(Loc.T("가이드"), a.OpenGuide),
+                // 도움말 탭을 연다 — 탭과 같은 이름(스펙 2026-10-16 character-app-ui §3-8 '탭·트레이 이름만 도움말', 옛 '가이드' — 캐릭터 앱 C4d). 다른 트레이 이름은 C7.
+                Act(Loc.T("도움말"), a.OpenGuide),
                 Sep(),
                 // ── 대화 ──
                 // 새 대화 시작(F3) — 확인 카드 뒤 새 세션을 연다(이전 대화는 로그 창 목록에 남는다). 잠금 중에는 막는다.
@@ -165,10 +166,11 @@ namespace OpenMascotAI.Layout
                 Act(Loc.T("잠금"), a.OpenLock),
                 Act(Loc.T("비밀번호 관리"), a.OpenPassword),
                 Act(Loc.T("업데이트"), a.OpenUpdate),
-                Act("About me", a.OpenAbout),
+                // 정보 탭을 연다 — 탭과 같은 이름(옛 영어 고정 'About me' — 번역도 거치지 않았다, 스펙 §1·§6, 캐릭터 앱 C4d)
+                Act(Loc.T("정보"), a.OpenAbout),
                 // 4차 F3: 전원 메뉴 진입점(NavFooter)이 트레이 폴백 전용이 되면서
                 // 트레이가 초기화의 상시 경로 — 델리게이트는 기존 확인 팝업 표시.
-                // 되돌릴 수 없는 동작이라 자주 누르는 항목(업데이트·가이드) 옆을 피해 묶음 맨 아래에 둔다.
+                // 되돌릴 수 없는 동작이라 자주 누르는 항목(업데이트·도움말) 옆을 피해 묶음 맨 아래에 둔다.
                 Act(Loc.T("설정 초기화"), a.ResetSettings),
                 Sep(),
                 Always(Loc.T("재시작"), a.Restart),

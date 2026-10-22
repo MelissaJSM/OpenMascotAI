@@ -60,9 +60,15 @@ namespace OpenMascotAI.Intro
             $"https://api.github.com/repos/{owner}/{repo}/releases/latest";
 
         /// <summary>응답 JSON → ReleaseInfo. tag_name·assets·win64 zip 중 하나라도 없으면 false에 error(사용자 표시용 문구).</summary>
-        public static bool TryParse(string json, out ReleaseInfo info, out string error)
+        public static bool TryParse(string json, out ReleaseInfo info, out string error) => TryParse(json, out info, out error, out _);
+
+        /// <summary>
+        /// TryParse와 같고, 실패가 '최신 릴리스에 이 앱의 win64 zip이 없음'(서버만 올린 릴리스 등)이었으면 noClientZip = true — 설정창 업데이트 탭이 그 실패를
+        /// '아직 올라온 새 버전이 없어요'로 보인다(관리 패널 업데이트 탭의 같은 규칙 U11, 캐릭터 앱 C4d). 다른 실패·성공은 false.
+        /// </summary>
+        public static bool TryParse(string json, out ReleaseInfo info, out string error, out bool noClientZip)
         {
-            info = null; error = null;
+            info = null; error = null; noClientZip = false;
             if (string.IsNullOrWhiteSpace(json)) { error = Loc.T("응답이 비어 있음"); return false; }
             try
             {
@@ -85,7 +91,7 @@ namespace OpenMascotAI.Intro
                         r.ZipSha256 = ParseSha256Digest(MiniJson.FindString(json, "digest", s, e));   // 없거나 null이면 ""(사이드카·크기로 검증)
                     }
                 }
-                if (r.ZipUrl.Length == 0) { error = Loc.F("'{0}' 자산 없음 (태그 {1})", ZipSuffix, tag); return false; }
+                if (r.ZipUrl.Length == 0) { error = Loc.F("'{0}' 자산 없음 (태그 {1})", ZipSuffix, tag); noClientZip = true; return false; }
                 info = r; return true;
             }
             catch (Exception e) { error = Loc.F("JSON 해석 예외: {0}", e.Message); return false; }

@@ -32,6 +32,17 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
+        public void FoldHeader_SameGlyphRule_OtherLabel()
+        {
+            // 정보 탭 '▸ 사용한 라이브러리'(캐릭터 앱 C4d) — '▸ 자세히'와 같은 펼침 표시 규칙, 이름만 다르다
+            Assert.That(DetailToggleModel.FoldHeader(false, true, "사용한 라이브러리"), Is.EqualTo("▸ 사용한 라이브러리"));
+            Assert.That(DetailToggleModel.FoldHeader(true, true, "사용한 라이브러리"), Is.EqualTo("▾ 사용한 라이브러리"));
+            Assert.That(DetailToggleModel.FoldHeader(false, false, "사용한 라이브러리"), Is.EqualTo("▶ 사용한 라이브러리"));
+            Assert.That(DetailToggleModel.FoldHeader(true, false, "사용한 라이브러리"), Is.EqualTo("▼ 사용한 라이브러리"));
+            Assert.That(DetailToggleModel.HeaderText(true, false), Is.EqualTo(DetailToggleModel.FoldHeader(true, false, "자세히")), "'▸ 자세히'도 같은 함수");
+        }
+
+        [Test]
         public void HeaderAndCopy_AreTranslated()
         {
             const string table = "{\"entries\":[{\"ko\":\"자세히\",\"en\":\"Details\",\"ctx\":\"\"},{\"ko\":\"복사\",\"en\":\"Copy\",\"ctx\":\"\"},"

@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Diagnostics/DebugTabModel.cs
-// 설정창 디버그 탭의 표시 문자열 조립(순수 함수) — FPS·메모리·캐릭터·좌표·포커스 줄과 로그 본문(TMP 리치 텍스트/평문).
+// 설정창 디버그 탭(지금 이름 '개발자 도구' — 고급 전용)의 표시 문자열 조립(순수 함수) — FPS·메모리·캐릭터·좌표·포커스 줄과 로그 본문(TMP 리치 텍스트/평문),
+// 탭 맨 위 경고 한 줄(공통 §4-1 — 기록에 대화 내용이 섞인다, 스펙 2026-10-16 character-app-ui §3-8, 캐릭터 앱 C4d).
 // DebugTabController가 매 갱신마다 부른다. 로그 항목 형식은 DebugLogBuffer, 문구는 Loc.
 // EN: Pure string formatting for the settings window's debug tab (status lines plus the TMP rich-text / plain log body).
 //     Called by DebugTabController on every refresh; engine-free so EditMode tests cover it.
@@ -24,8 +25,10 @@ namespace OpenMascotAI.Diagnostics
         public const int MaxLineChars = 300;   // 한 줄 최대 글자 수(TMP 정점 한계 방어)
         /// <summary>로그 본문 누적 글자 예산 — RenderRichText가 이 안에 들도록 오래된 줄을 버린다.</summary>
         public const int MaxTotalChars = 14000;   // TMP 메시 한계(≈16k 글자) 방어 — 이 예산을 넘기면 더 오래된 줄부터 버린다
-        /// <summary>로그가 하나도 없을 때의 본문 문구.</summary>
-        public static string EmptyText => Loc.T("(로그 없음)");
+        /// <summary>앱 기록이 하나도 없을 때의 본문 문구(카드 이름 '앱 기록' — 옛 '로그', 캐릭터 앱 C4d).</summary>
+        public static string EmptyText => Loc.T("(기록 없음)");
+        /// <summary>탭 맨 위 경고 한 줄 — 문제를 알릴 때 쓰는 화면이고 아래 기록에 대화 내용이 들어 있을 수 있다(공통 §4-1, 스펙 §3-8).</summary>
+        public static string WarningText => Loc.T("문제를 알릴 때 쓰는 화면이에요. 아래 기록에는 대화 내용이 들어 있을 수 있으니 공유하기 전에 확인해 주세요.");
         /// <summary>레벨별 글자색(hex, '#' 없음) — RenderRichText의 color 태그에 쓴다.</summary>
         // 레벨 색(UiTheme: TextSecondary / TextPrimary / 경고 호박색 / Danger)
         public const string VerboseHex = "8B90A8", LogHex = "E8EAF2", WarningHex = "FFC857", ErrorHex = "FF5F57";

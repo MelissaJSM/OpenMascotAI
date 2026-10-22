@@ -92,5 +92,16 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(UiDebugArgs.VadMissing(Args("x", "-uitextdump", "-vadmissing.json")), Is.False, "다른 인자의 값 글자는 켜기가 아니다");
             Assert.That(UiDebugArgs.VadMissing(null), Is.False);
         }
+
+        [Test]
+        public void GuideBuiltIn_IsAValuelessSwitch()
+        {
+            // 도움말 탭을 앱에 든 요약본으로 바로(캐릭터 앱 C4d — 네트워크와 상관없이 같은 글을 쏟고 찍는다)
+            Assert.That(UiDebugArgs.GuideBuiltIn(Args("x", "-guidebuiltin")), Is.True);
+            Assert.That(UiDebugArgs.GuideBuiltIn(Args("x", "-GuideBuiltIn", "-uilang", "en")), Is.True, "대소문자 무시");
+            Assert.That(UiDebugArgs.GuideBuiltIn(Args("x", "-vadmissing")), Is.False, "다른 켜기 인자와 따로");
+            Assert.That(UiDebugArgs.GuideBuiltIn(Args("x", "-uitextdump", "-guidebuiltin.json")), Is.False, "다른 인자의 값 글자는 켜기가 아니다");
+            Assert.That(UiDebugArgs.GuideBuiltIn(null), Is.False);
+        }
     }
 }

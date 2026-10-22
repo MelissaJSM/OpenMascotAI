@@ -201,6 +201,11 @@
       "ctx": ""
     },
     {
+      "ko": "(기록 없음)",
+      "en": "(No records)",
+      "ctx": ""
+    },
+    {
       "ko": "(꺼짐)",
       "en": "(off)",
       "ctx": ""
@@ -576,13 +581,8 @@
       "ctx": ""
     },
     {
-      "ko": "{0} 빌드를 내려받고 있습니다…",
-      "en": "Downloading build {0}...",
-      "ctx": ""
-    },
-    {
-      "ko": "{0} 사용 가능",
-      "en": "{0} available",
+      "ko": "{0} 버전을 받는 중이에요…",
+      "en": "Downloading version {0}...",
       "ctx": ""
     },
     {
@@ -1108,11 +1108,6 @@
     {
       "ko": "내려받아 적용하고 다시 시작합니다",
       "en": "Downloads, applies, and restarts",
-      "ctx": ""
-    },
-    {
-      "ko": "내려받은 파일을 검증하고 있습니다…",
-      "en": "Verifying the downloaded file...",
       "ctx": ""
     },
     {
@@ -1981,6 +1976,11 @@
       "ctx": "관리 패널 화면"
     },
     {
+      "ko": "문제를 알릴 때 쓰는 화면이에요. 아래 기록에는 대화 내용이 들어 있을 수 있으니 공유하기 전에 확인해 주세요.",
+      "en": "This screen is for reporting problems. The records below may contain your conversations, so check them before sharing.",
+      "ctx": ""
+    },
+    {
       "ko": "미디어 — 재생·일시정지·다음 곡",
       "en": "Media - play, pause, next track",
       "ctx": ""
@@ -2001,6 +2001,11 @@
       "ctx": ""
     },
     {
+      "ko": "바뀐 점 보기 ↗",
+      "en": "What's new ↗",
+      "ctx": ""
+    },
+    {
       "ko": "바로 저장",
       "en": "Saves instantly",
       "ctx": ""
@@ -2008,6 +2013,11 @@
     {
       "ko": "바쁠 때 온 알림은 모았다가 한 번에 듣기",
       "en": "Collect alerts that arrive while busy and hear them at once",
+      "ctx": ""
+    },
+    {
+      "ko": "바탕화면 위에서 캐릭터와 이야기하는 캐릭터 앱이에요. 성격·목소리·기억은 서버가 맡고, 이 앱은 서버에 접속해 캐릭터를 보여 줘요.",
+      "en": "A character app for talking with a character on your desktop. The server handles personality, voice and memory; this app connects to the server and shows the character.",
       "ctx": ""
     },
     {
@@ -2047,6 +2057,11 @@
     },
     {
       "ko": "받은 파일을 확인하는 중…",
+      "en": "Checking the downloaded file...",
+      "ctx": ""
+    },
+    {
+      "ko": "받은 파일을 확인하는 중이에요…",
       "en": "Checking the downloaded file...",
       "ctx": ""
     },
@@ -2341,6 +2356,11 @@
       "ctx": ""
     },
     {
+      "ko": "사용설명서",
+      "en": "Manual",
+      "ctx": ""
+    },
+    {
       "ko": "사용자",
       "en": "User",
       "ctx": ""
@@ -2416,13 +2436,28 @@
       "ctx": ""
     },
     {
+      "ko": "새 버전 받기",
+      "en": "Get the new version",
+      "ctx": ""
+    },
+    {
+      "ko": "새 버전 정보를 가져오지 못했어요. 인터넷 연결을 확인해 주세요.",
+      "en": "Couldn't get the new version info. Check your internet connection.",
+      "ctx": ""
+    },
+    {
       "ko": "새 버전을 확인하는 중이에요…",
       "en": "Checking for a new version...",
       "ctx": ""
     },
     {
-      "ko": "새 버전이 있습니다: {0} (현재 {1})",
-      "en": "A new version is available: {0} (current {1})",
+      "ko": "새 버전이 있어요: {0}",
+      "en": "New version available: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "새 버전이 있어요: {0} (지금 {1})",
+      "en": "New version available: {0} (now {1})",
       "ctx": ""
     },
     {
@@ -2728,6 +2763,11 @@
     {
       "ko": "서버는 켜져 있는데 연결하지 못했어요",
       "en": "The server is on, but the app couldn't connect",
+      "ctx": ""
+    },
+    {
+      "ko": "서버도 같은 버전으로 맞춰 주세요(서버 PC 관리 패널의 '{0}' 탭).",
+      "en": "Update the server to the same version too (the '{0}' tab of the control panel on the server PC).",
       "ctx": ""
     },
     {
@@ -3096,6 +3136,11 @@
       "ctx": ""
     },
     {
+      "ko": "아직 올라온 새 버전이 없어요",
+      "en": "No new version has been released yet",
+      "ctx": ""
+    },
+    {
       "ko": "안내",
       "en": "Notice",
       "ctx": ""
@@ -3251,13 +3296,13 @@
       "ctx": "관리 패널 화면"
     },
     {
-      "ko": "업데이트 내려받는 중",
-      "en": "Downloading update",
+      "ko": "업데이트 받기가 {0}초 넘게 멈췄어요. 인터넷 연결을 확인해 주세요.",
+      "en": "Downloading the update stalled for more than {0}s. Check your internet connection.",
       "ctx": ""
     },
     {
-      "ko": "업데이트 받기가 {0}초 넘게 멈췄어요. 인터넷 연결을 확인해 주세요.",
-      "en": "Downloading the update stalled for more than {0}s. Check your internet connection.",
+      "ko": "업데이트 받는 중",
+      "en": "Downloading update",
       "ctx": ""
     },
     {
@@ -3266,18 +3311,18 @@
       "ctx": ""
     },
     {
-      "ko": "업데이트 파일을 준비하고 있습니다…",
-      "en": "Preparing update files...",
-      "ctx": ""
-    },
-    {
-      "ko": "업데이트를 적용하기 위해 다시 시작합니다…",
-      "en": "Restarting to apply the update...",
+      "ko": "업데이트 파일을 준비하는 중이에요…",
+      "en": "Preparing the update files...",
       "ctx": ""
     },
     {
       "ko": "업데이트를 적용하지 못했어요. 다시 시도해 주세요.",
       "en": "Couldn't apply the update. Try again.",
+      "ctx": ""
+    },
+    {
+      "ko": "업데이트하려고 다시 시작할게요…",
+      "en": "Restarting to update...",
       "ctx": ""
     },
     {
@@ -3586,8 +3631,8 @@
       "ctx": ""
     },
     {
-      "ko": "이 업데이트 파일은 무결성을 확인할 수 없습니다. 그래도 설치할까요?",
-      "en": "This update file can't be verified. Install it anyway?",
+      "ko": "이 업데이트 파일이 온전한지 확인할 방법이 없어요. 그래도 설치할까요?",
+      "en": "There's no way to check that this update file is intact. Install it anyway?",
       "ctx": ""
     },
     {
@@ -4316,7 +4361,7 @@
       "ctx": ""
     },
     {
-      "ko": "최신 버전입니다",
+      "ko": "최신 버전이에요",
       "en": "You're up to date",
       "ctx": ""
     },
@@ -5038,11 +5083,6 @@
     {
       "ko": "확인 방식",
       "en": "Confirmation method",
-      "ctx": ""
-    },
-    {
-      "ko": "확인 실패 — {0}",
-      "en": "Check failed - {0}",
       "ctx": ""
     },
     {

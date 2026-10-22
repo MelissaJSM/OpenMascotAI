@@ -50,6 +50,20 @@ namespace OpenMascotAI.Intro.Tests
         [Test] public void TryParse_NoAssets_Fails()
             => Assert.IsFalse(ReleaseFeed.TryParse(@"{""tag_name"":""v1.0.0""}", out _, out _));
 
+        [Test] public void TryParse_NoClientZip_IsTheOnlyNoReleaseFailure()
+        {
+            // 설정창 업데이트 탭(캐릭터 앱 C4d)이 '아직 올라온 새 버전이 없어요'로 보이는 실패는 zip이 없는 릴리스뿐 — 다른 해석 실패는 아니다
+            const string serverOnly = @"{""tag_name"":""v1.0.0"",""assets"":[{""name"":""OpenMascotAI_Server-v1.0.0.zip"",""browser_download_url"":""https://e/s.zip""}]}";
+            Assert.IsFalse(ReleaseFeed.TryParse(serverOnly, out _, out _, out var noZip));
+            Assert.IsTrue(noZip);
+            Assert.IsFalse(ReleaseFeed.TryParse(@"{""tag_name"":""v1.0.0""}", out _, out _, out noZip));
+            Assert.IsFalse(noZip, "assets 없음은 응답 문제");
+            Assert.IsFalse(ReleaseFeed.TryParse("not json", out _, out _, out noZip));
+            Assert.IsFalse(noZip);
+            Assert.IsTrue(ReleaseFeed.TryParse(Json, out _, out _, out noZip));
+            Assert.IsFalse(noZip);
+        }
+
         [Test] public void TryParse_NoTag_Fails()
             => Assert.IsFalse(ReleaseFeed.TryParse(@"{""assets"":[]}", out _, out _));
 
