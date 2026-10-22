@@ -5,6 +5,8 @@
 // 완료하면 MicrophoneRecord.CheckVadModel로 마이크 쪽에 알리고, DownloadBusyChanged로 SettingController가 UI를 잠근다.
 // 저장 위치는 앱 폴더(StreamingAssets/Vad), 거기에 쓸 수 없으면 사용자 폴더(persistentDataPath/Vad) — VadModelLocation(D36).
 // GameManager가 참조를 들고 있다. 서버와는 무관한 외부(Hugging Face) 다운로드. 메인 스레드 코루틴.
+// 화면 글(소리·마이크 탭 '말 시작·끝 감지 파일' 카드, 캐릭터 앱 C4b — 스펙 2026-10-16 character-app-ui §3-4·§5): 버튼 [받기]·[받기 취소]·[다시 받기](관리 패널
+// 다운로드 탭과 같은 말), 진행·실패 글은 해요체로 할 일까지. 카드의 보임(파일이 있으면 기본 보기에서 숨김)은 GUI/SettingsUi/VadCardView.
 // EN: Manual VAD-model downloader for the main scene: scene button starts/cancels, runs FileDownloadService with
 //     SHA1 verification, paints progress UI, then notifies MicrophoneRecord and raises DownloadBusyChanged so the
 //     settings UI can lock. Downloads from Hugging Face, not from the app server. Main-thread coroutines.
@@ -165,7 +167,7 @@ namespace OpenMascotAI.Server.Downloads
                 if (downloadList.Count == 0)
                 {
                     DebugLog.Verbose("VAD URL/SHA1이 설정되지 않았습니다.");
-                    SafeSetUIError(_vadUI, Loc.T("실패"), Loc.T("모델 정보 없음"));
+                    SafeSetUIError(_vadUI, Loc.T("실패"), Loc.T("받을 파일 정보가 없어요"));
                     return;
                 }
 
@@ -193,8 +195,8 @@ namespace OpenMascotAI.Server.Downloads
                 DebugLog.Verbose($"[DownloadSet] Starting {i + 1}/{files.Count}: {fileName}");
 
                 SafeActivate(_vadUI.StatusRoot, true);
-                SafeSetUIButton(_vadUI, Loc.T("중지"));
-                SafeSetProgress(_vadUI, 0f, $"0.0% {stepInfo}", Loc.T("준비 중..."));
+                SafeSetUIButton(_vadUI, Loc.T("받기 취소"));
+                SafeSetProgress(_vadUI, 0f, $"0.0% {stepInfo}", Loc.T("준비하는 중…"));
 
                 // 앱 폴더에 쓸 수 없으면(Program Files 등) 사용자 폴더에 받는다 — 읽는 쪽(MicrophoneRecord)도 두 곳을 본다(D36).
                 string fullPath = Intro.VadModelLocation.WriteTarget(Application.streamingAssetsPath, Application.persistentDataPath, fileName,
@@ -209,7 +211,7 @@ namespace OpenMascotAI.Server.Downloads
                     onPhase: phase =>
                     {
                         if (phase == FileDownloadService.Phase.Verifying)
-                            SafeSetTime(_vadUI, Loc.T("무결성 검사 중..."));
+                            SafeSetTime(_vadUI, Loc.T("받은 파일을 확인하는 중…"));
                     },
                     onProgress: (progress, elapsed) =>
                     {
@@ -218,7 +220,8 @@ namespace OpenMascotAI.Server.Downloads
                     },
                     handle));
 
-                SafeSetUIButton(_vadUI, Loc.T("다운로드"));
+                // 실패면 [다시 받기], 성공이면 [받기](곧 카드가 숨는다) — 관리 패널 다운로드 탭과 같은 말
+                SafeSetUIButton(_vadUI, handle.Success ? Loc.T(OpenMascotAI.Settings.SettingsLayoutSpec.VadDownloadButton) : Loc.T("다시 받기"));
 
                 if (!handle.Success)
                 {
@@ -230,7 +233,7 @@ namespace OpenMascotAI.Server.Downloads
                     yield break;
                 }
 
-                SafeSetProgress(_vadUI, 1f, $"100% {stepInfo}", Loc.T("완료 (검증됨)"));
+                SafeSetProgress(_vadUI, 1f, $"100% {stepInfo}", Loc.T("다 받았어요"));
             }
 
             // All success — 방금 받은 경로를 먼저 기록해 둔다(사용자 폴더에 받았으면 그쪽을 쓰게, VadModelLocation.Resolve가 우선한다)
@@ -246,17 +249,22 @@ namespace OpenMascotAI.Server.Downloads
 
         #region Helper Methods (보조 메서드)
 
-        /// <summary>실패 표시 문구 — 사유별(A8 #17). 전에는 SHA1 불일치만 따로, 나머지는 전부 "오류 발생"이었다.</summary>
+        /// <summary>
+        /// 실패 표시 문구 — 사유별(A8 #17) 해요체 한 줄, 무슨 일인지 + 할 일(캐릭터 앱 C4b — 진행 칸 한 줄 폭 안). 전에는 그 밖의 실패가 "오류 발생"뿐이었다(C3이 넘긴 것) —
+        /// 원문(handle.Error)은 DebugLog에 남는다.
+        /// </summary>
         private static string FailureLabel(FileDownloadService.Handle handle)
         {
             switch (handle.Kind)
             {
-                case Intro.DownloadFailureKind.Integrity: return Loc.T("무결성 오류");
-                case Intro.DownloadFailureKind.WriteDenied: return Loc.T("저장할 수 없음(쓰기 권한)");
-                case Intro.DownloadFailureKind.DiskFull: return Loc.T("디스크 공간 부족");
-                case Intro.DownloadFailureKind.Stalled: return Loc.T("전송이 멈춤");
-                case Intro.DownloadFailureKind.Network: return Loc.T("네트워크 오류");
-                default: return handle.Error != null && handle.Error.Contains("SHA1") ? Loc.T("무결성 오류") : Loc.T("오류 발생");
+                case Intro.DownloadFailureKind.Integrity: return Loc.T("받은 파일이 손상됐어요 — 다시 받아 주세요");
+                case Intro.DownloadFailureKind.WriteDenied: return Loc.T("쓰기 권한이 없어 저장하지 못했어요");
+                case Intro.DownloadFailureKind.DiskFull: return Loc.T("디스크 공간이 모자라요");
+                case Intro.DownloadFailureKind.Stalled: return Loc.T("받기가 멈췄어요 — 인터넷 연결을 확인해 주세요");
+                case Intro.DownloadFailureKind.Network: return Loc.T("인터넷 연결을 확인해 주세요");
+                default:
+                    return handle.Error != null && handle.Error.Contains("SHA1") ? Loc.T("받은 파일이 손상됐어요 — 다시 받아 주세요")
+                        : Loc.T("받지 못했어요 — 다시 받아 주세요");
             }
         }
 
@@ -285,7 +293,7 @@ namespace OpenMascotAI.Server.Downloads
             if (!string.IsNullOrEmpty(fullPath)) FileDownloadService.SafeDeleteFile(fullPath);
 
             SafeSetProgress(ui, 0f, Loc.T("취소됨"), Loc.T("중단됨"));
-            SafeSetUIButton(ui, Loc.T("다운로드"));
+            SafeSetUIButton(ui, Loc.T(OpenMascotAI.Settings.SettingsLayoutSpec.VadDownloadButton));
         }
 
         /// <summary>OnDisable/OnDestroy 공용 정리 — 요청 Abort·코루틴 정지만 하고 파일·UI는 건드리지 않는다.</summary>
@@ -316,7 +324,7 @@ namespace OpenMascotAI.Server.Downloads
             if (t.gameObject != null) t.gameObject.SetActive(active);
         }
 
-        /// <summary>버튼 라벨("다운로드"/"중지") 갱신.</summary>
+        /// <summary>버튼 라벨("받기"/"받기 취소"/"다시 받기") 갱신.</summary>
         private static void SafeSetUIButton(DownloadUI ui, string text)
         {
             if (ui.ButtonText != null) ui.ButtonText.text = text;

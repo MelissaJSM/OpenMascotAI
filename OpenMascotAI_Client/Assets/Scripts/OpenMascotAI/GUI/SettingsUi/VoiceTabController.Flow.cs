@@ -1,13 +1,15 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/VoiceTabController.Flow.cs — VoiceTabController의 등록·보정·삭제 흐름 조각(partial)
 // 버튼 클릭 → UtteranceSampler 녹음 → 서버 왕복(RequestSpeakerEnroll/Calibrate/Delete) → EndBusy. 흐름 세대 토큰(_flow)으로 늦은 콜백을 버린다.
+// 결과 문구는 Settings/SoundMicText — 무슨 일인지 + 할 일, 서버가 준 실패 코드는 상태 줄 아래 '▸ 자세히'로, 엄격도 숫자는 고급 보기에서만(캐릭터 앱 C4b).
 // EN: VoiceTabController partial for the enroll/calibrate/delete flows — records via UtteranceSampler, round-trips
-//     the server, and discards stale callbacks using the _flow generation token.
+//     the server, and discards stale callbacks using the _flow generation token. Result copy comes from SoundMicText.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Linq;
 using OpenMascotAI.Audio;
 using OpenMascotAI.AudioBridge;
+using OpenMascotAI.Intro;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Localization;
 using OpenMascotAI.Server;
@@ -56,7 +58,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                     Record(OnEnrollSample);
                     break;
                 case SampleAccept.Complete:
-                    SetStatus(Loc.T("등록 중… 서버에 샘플을 보내고 있습니다"));
+                    SetStatus(SoundMicText.Enrolling);
                     var wavs = _session.Samples.Select(a => WavEncoder.Encode(a, SampleRate)).ToList();
                     int flow = _flow;
                     _server.RequestSpeakerEnroll(wavs, r => { if (flow == _flow) OnEnrollResponse(r); });
@@ -64,25 +66,25 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
         }
 
-        /// <summary>등록 응답 — 성공이면 추천 엄격도 적용, inconsistent/too_short는 해당 문장만 재녹음(문장당 MaxRetriesPerSentence까지), 그 외는 실패 문구로 종료.</summary>
+        /// <summary>등록 응답 — 성공이면 추천 엄격도 적용, inconsistent/too_short는 해당 문장만 재녹음(문장당 MaxRetriesPerSentence까지), 그 외는 실패 문구(+ 코드 '▸ 자세히')로 종료.</summary>
         void OnEnrollResponse(SpeakerEnrollResponse r)
         {
             if (_session == null || !_busy) return;
-            if (r == null) { EndBusy(Loc.T("등록 실패 — 서버 응답 없음")); return; }
+            if (r == null) { EndBusy(SoundMicText.EnrollNoResponse); return; }
             if (r.ok)
             {
                 bool saved = ApplySuggested(r.suggested_threshold);
                 ClearVerdict();   // 새 등록 기준 — 지난 판정 표시를 지운다
-                EndBusy(Loc.F("등록 완료 — 추천 엄격도 {0:0.00} 적용", r.suggested_threshold) + (saved ? "" : Loc.T(SaveFailedSuffix)));
+                EndBusy(SoundMicText.EnrollDone(r.suggested_threshold, SettingsViewFilter.Advanced) + (saved ? "" : SoundMicText.SaveFailedSuffix));
                 return;
             }
             // bad_format은 다시 읽어도 같은 결과다(포맷·샘플레이트 문제) — 재녹음시키지 않는다.
-            if (r.code == "bad_format") { EndBusy(Loc.T("등록 실패 (bad_format) — 사운드 탭의 마이크 확인")); return; }
+            if (r.code == SoundMicText.CodeBadFormat) { EndBusy(SoundMicText.EnrollFailed(r.code, PanelScreens.SpeakerModel, PanelScreens.Downloads)); return; }
             if ((r.code == "inconsistent" || r.code == "too_short") && r.index >= 0 && r.index < _session.Count)
             {
                 if (_retries != null && _retries[r.index] >= MaxRetriesPerSentence)
                 {
-                    EndBusy(Loc.F("{0}번 문장을 두 번 다시 받았지만 실패 — 조용한 곳에서 다시 등록해 주세요", r.index + 1));
+                    EndBusy(SoundMicText.RetryLimit(r.index + 1));
                     return;
                 }
                 if (_retries != null) _retries[r.index]++;
@@ -91,9 +93,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 Record(OnEnrollSample);
                 return;
             }
-            EndBusy(r.code == "speaker_error"
-                ? Loc.T("등록 실패 — 서버 화자 모델 미설치(라이브러리 탭에서 다운로드)")
-                : Loc.F("등록 실패 ({0})", r.code));
+            EndBusy(SoundMicText.EnrollFailed(r.code, PanelScreens.SpeakerModel, PanelScreens.Downloads));   // speaker_error = 서버에 모델 없음 — 받을 곳
         }
 
         // ── 보정 흐름 ────────────────────────────────────────────────────────
@@ -117,28 +117,28 @@ namespace OpenMascotAI.GUI.SettingsUi
                 Record(OnCalibrateSample);
                 return;
             }
-            SetStatus(Loc.T("보정 중… 서버에서 유사도를 재고 있습니다"));
+            SetStatus(SoundMicText.Calibrating);
             int flow = _flow;
             _server.RequestSpeakerCalibrate(WavEncoder.Encode(audio, SampleRate), r =>
             {
                 if (flow != _flow || !_busy || !_calibrating) return;
-                if (r == null) { EndBusy(Loc.T("보정 실패 — 서버 응답 없음")); return; }
-                if (!r.ok) { EndBusy(Loc.F("보정 실패 ({0})", r.code)); return; }
+                if (r == null) { EndBusy(SoundMicText.CalibrateNoResponse); return; }
+                if (!r.ok) { EndBusy(SoundMicText.CalibrateFailed(r.code)); return; }
                 bool saved = ApplySuggested(r.suggested_threshold);
-                EndBusy(Loc.F("보정 완료 — 유사도 {0:0.00} · 엄격도 {1:0.00} 적용", r.similarity, r.suggested_threshold)
-                        + (saved ? "" : Loc.T(SaveFailedSuffix)));
+                EndBusy(SoundMicText.CalibrateDone(r.similarity, r.suggested_threshold, SettingsViewFilter.Advanced)
+                        + (saved ? "" : SoundMicText.SaveFailedSuffix));
             });
         }
 
-        // ── 삭제 ─────────────────────────────────────────────────────────────
-        /// <summary>[삭제] — 서버 등록을 지우고 RuntimeState·판정 표시·상태 문구를 즉시 갱신한다.</summary>
+        // ── 등록 지우기 ──────────────────────────────────────────────────────
+        /// <summary>[지우기] — 서버 등록을 지우고 RuntimeState·판정 표시·상태 문구를 즉시 갱신한다(지우기 전 확인 카드는 확인 창 단계 C6).</summary>
         void OnDeleteClicked()
         {
             if (_busy) return;
             SetButtons(false, false, false);
             _server.RequestSpeakerDelete(ok =>
             {
-                if (!ok) SetStatus(Loc.T("삭제 실패 — 서버 연결을 확인해 주세요"));
+                if (!ok) SetStatus(SoundMicText.DeleteFailed);
                 else RS.SpeakerEnrolled = false;   // 마이크가 재시작되지 않아도 다음 발화부터 임계값을 싣지 않도록 즉시 반영
                 ClearVerdict();
                 RefreshStatus();
@@ -149,7 +149,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>발화 하나를 받는다. 콜백은 시작 시점의 흐름 토큰으로 걸러 — 취소·재시작 뒤 늦게 온 것은 버린다.</summary>
         void Record(Action<float[]> onSample)
         {
-            if (_sampler == null) { EndBusy(Loc.T("녹음 시작 실패 — 녹음기 없음")); return; }
+            if (_sampler == null) { EndBusy(SoundMicText.RecorderUnavailable); return; }
             string device = S.Current != null ? S.Current.voice.micDevice : "default";
             int flow = _flow;
             _sampler.Begin(device,
@@ -169,8 +169,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (active != null) { active.interactable = true; SetButtonLabel(active, Loc.T("취소")); }
         }
 
-        /// <summary>흐름 종료 공통 — 세대 증가·상태 초기화·녹음 취소·문구 표시 후 /asr/status를 다시 읽어 버튼을 정한다. 취소·실패·완료 모두 이 경로.</summary>
-        void EndBusy(string statusText)
+        /// <summary>실패로 끝낸다 — 글과 '▸ 자세히'(서버가 준 코드)를 함께.</summary>
+        void EndBusy(SpeakerFlowNotice notice) => EndBusy(notice.Text, notice.Detail);
+
+        /// <summary>흐름 종료 공통 — 세대 증가·상태 초기화·녹음 취소·문구(와 '▸ 자세히') 표시 후 /asr/status를 다시 읽어 버튼을 정한다. 취소·실패·완료 모두 이 경로.</summary>
+        void EndBusy(string statusText, string detail = "")
         {
             _flow++;
             _busy = false; _session = null; _retries = null; _calibrating = false;
@@ -179,7 +182,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 버튼은 아래 재조회 응답이 정한다(등록 성공 직후엔 "등록 완료"로 잠긴다) — 응답 전까지 셋 다 닫아 "취소" 문구로 새 흐름이 시작되는 틈을 없앤다.
             SetButtons(false, false, false);
             SetButtonLabel(_enrollBtn, SpeakerCardButtons.LabelEnroll); SetButtonLabel(_calibrateBtn, Loc.T("보정"));
-            SetStatus(statusText);
+            SetStatus(statusText, detail);
             if (_server == null) return;
             _server.RequestAsrStatus(s =>
             {

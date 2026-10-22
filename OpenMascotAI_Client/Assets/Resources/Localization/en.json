@@ -246,11 +246,6 @@
       "ctx": ""
     },
     {
-      "ko": "(저장 실패 — 설정 파일 쓰기 확인)",
-      "en": " (save failed - check that the settings file is writable)",
-      "ctx": ""
-    },
-    {
       "ko": "(제목 없음)",
       "en": "(untitled)",
       "ctx": ""
@@ -346,8 +341,8 @@
       "ctx": ""
     },
     {
-      "ko": "30초 동안 발화가 감지되지 않았습니다 — 다시 시도",
-      "en": "No speech detected for 30 seconds - try again",
+      "ko": "30초 동안 말소리가 들리지 않았어요 — 다시 해 주세요",
+      "en": "No speech for 30 seconds - try again",
       "ctx": ""
     },
     {
@@ -413,11 +408,6 @@
     {
       "ko": "VAD 모델을 가져오지 못했어요. 다운로드 실패에요.",
       "en": "Couldn't get the VAD model. The download failed.",
-      "ctx": ""
-    },
-    {
-      "ko": "VAD 모델이 없습니다",
-      "en": "The VAD model is missing",
       "ctx": ""
     },
     {
@@ -658,11 +648,6 @@
     {
       "ko": "{0}건: ",
       "en": "{0} total: ",
-      "ctx": ""
-    },
-    {
-      "ko": "{0}번 문장을 두 번 다시 받았지만 실패 — 조용한 곳에서 다시 등록해 주세요",
-      "en": "Sentence {0} still failed after two retries - try enrolling again somewhere quiet",
       "ctx": ""
     },
     {
@@ -1171,28 +1156,13 @@
       "ctx": ""
     },
     {
-      "ko": "네트워크 오류",
-      "en": "Network error",
-      "ctx": ""
-    },
-    {
       "ko": "노이즈 확산",
       "en": "Jitter spread",
       "ctx": ""
     },
     {
-      "ko": "녹음 시작 실패 — 녹음기 없음",
-      "en": "Couldn't start recording - no recorder",
-      "ctx": ""
-    },
-    {
       "ko": "녹음 중 {0} — 다음 문장을 읽어 주세요:\n“{1}”",
       "en": "Recording {0} - read this Korean sentence aloud:\n\"{1}\"",
-      "ctx": ""
-    },
-    {
-      "ko": "녹음기가 이미 파괴됨",
-      "en": "The recorder is no longer available",
       "ctx": ""
     },
     {
@@ -1208,6 +1178,11 @@
     {
       "ko": "높음",
       "en": "High",
+      "ctx": ""
+    },
+    {
+      "ko": "다 받았어요",
+      "en": "Downloaded",
       "ctx": ""
     },
     {
@@ -1241,6 +1216,11 @@
       "ctx": ""
     },
     {
+      "ko": "다시 받기",
+      "en": "Download again",
+      "ctx": ""
+    },
+    {
       "ko": "다시 배정",
       "en": "Reassign",
       "ctx": ""
@@ -1263,11 +1243,6 @@
     {
       "ko": "다시한번 입력해주세요.",
       "en": "Re-enter the new password.",
-      "ctx": ""
-    },
-    {
-      "ko": "다운로드",
-      "en": "Download",
       "ctx": ""
     },
     {
@@ -1421,31 +1396,6 @@
       "ctx": ""
     },
     {
-      "ko": "등록 삭제 — 모든 목소리에 반응",
-      "en": "Delete enrollment - respond to all voices",
-      "ctx": ""
-    },
-    {
-      "ko": "등록 실패 (bad_format) — 사운드 탭의 마이크 확인",
-      "en": "Enrollment failed (bad_format) - check the microphone in the Sound tab",
-      "ctx": ""
-    },
-    {
-      "ko": "등록 실패 ({0})",
-      "en": "Enrollment failed ({0})",
-      "ctx": ""
-    },
-    {
-      "ko": "등록 실패 — 서버 응답 없음",
-      "en": "Enrollment failed - no response from the server",
-      "ctx": ""
-    },
-    {
-      "ko": "등록 실패 — 서버 화자 모델 미설치(라이브러리 탭에서 다운로드)",
-      "en": "Enrollment failed - speaker model not installed on the server (download it in the Library tab)",
-      "ctx": ""
-    },
-    {
       "ko": "등록 안 됨 — 모든 목소리에 반응해요",
       "en": "Not enrolled - responds to all voices",
       "ctx": ""
@@ -1456,23 +1406,8 @@
       "ctx": ""
     },
     {
-      "ko": "등록 완료 — 추천 엄격도 {0:0.00} 적용",
-      "en": "Enrolled - applied recommended strictness {0:0.00}",
-      "ctx": ""
-    },
-    {
-      "ko": "등록 중… 서버에 샘플을 보내고 있습니다",
-      "en": "Enrolling... sending samples to the server",
-      "ctx": ""
-    },
-    {
       "ko": "등록 지우기 — 모든 목소리에 반응",
       "en": "Delete enrollment - respond to all voices",
-      "ctx": ""
-    },
-    {
-      "ko": "등록됨 — 등록한 목소리만 인식합니다",
-      "en": "Enrolled - only the enrolled voice is recognized",
       "ctx": ""
     },
     {
@@ -1488,11 +1423,6 @@
     {
       "ko": "등록하는 중이에요… 서버에 녹음을 보내고 있어요",
       "en": "Enrolling... sending the recordings to the server",
-      "ctx": ""
-    },
-    {
-      "ko": "등록하면 등록한 목소리만 인식하고 다른 목소리는 상태등만 잠깐 주황색으로 켜진 뒤 무시됩니다. 엄격도가 높을수록 타인을 잘 거르지만 내 목소리도 가끔 놓칠 수 있어요. 마이크·방이 바뀌면 자동 보정을 눌러 주세요.",
-      "en": "Once enrolled, only the enrolled voice is recognized; other voices just turn the status light orange briefly and are ignored. Higher strictness filters out other people better but may occasionally miss your own voice. If your microphone or room changes, press Auto-calibrate. Enrollment and calibration ask you to read Korean sentences aloud.",
       "ctx": ""
     },
     {
@@ -1521,11 +1451,6 @@
       "ctx": ""
     },
     {
-      "ko": "디스크 공간 부족",
-      "en": "Not enough disk space",
-      "ctx": ""
-    },
-    {
       "ko": "디스크 공간이 모자라 말 시작·끝 감지 파일을 저장하지 못했어요. 공간을 비워 주세요.",
       "en": "Not enough disk space to save the voice detection file. Free up some space.",
       "ctx": ""
@@ -1533,6 +1458,11 @@
     {
       "ko": "디스크 공간이 모자라 업데이트하지 못했어요. 공간을 비워 주세요.",
       "en": "Not enough disk space to update. Free up some space.",
+      "ctx": ""
+    },
+    {
+      "ko": "디스크 공간이 모자라요",
+      "en": "Not enough disk space",
       "ctx": ""
     },
     {
@@ -1691,7 +1621,7 @@
       "ctx": ""
     },
     {
-      "ko": "마이크 연결이 끊겼습니다 — 장치를 다시 연결한 뒤 다시 시도",
+      "ko": "마이크 연결이 끊겼어요 — 다시 연결한 뒤 다시 해 주세요",
       "en": "The microphone was disconnected - reconnect it and try again",
       "ctx": ""
     },
@@ -1711,13 +1641,8 @@
       "ctx": ""
     },
     {
-      "ko": "마이크가 아직 사용 중입니다 — 잠시 후 다시 시도",
-      "en": "The microphone is still in use - try again in a moment",
-      "ctx": ""
-    },
-    {
-      "ko": "마이크를 시작할 수 없습니다.",
-      "en": "Couldn't start the microphone.",
+      "ko": "마이크를 아직 다른 곳에서 쓰고 있어요 — 잠시 뒤 다시 해 주세요",
+      "en": "The microphone is still in use elsewhere - try again in a moment",
       "ctx": ""
     },
     {
@@ -1726,7 +1651,12 @@
       "ctx": ""
     },
     {
-      "ko": "마이크에서 소리가 들어오지 않습니다 — 장치 연결과 Windows 마이크 권한을 확인",
+      "ko": "마이크를 열지 못했어요 — 장치 연결과 Windows 마이크 권한을 확인해 주세요",
+      "en": "Couldn't open the microphone - check the device and Windows microphone access",
+      "ctx": ""
+    },
+    {
+      "ko": "마이크에서 소리가 들어오지 않아요 — 장치 연결과 Windows 마이크 권한을 확인해 주세요",
       "en": "No sound is coming from the microphone - check the device and Windows microphone access",
       "ctx": ""
     },
@@ -1803,6 +1733,11 @@
     {
       "ko": "말 시작·끝 감지 파일을 준비하지 못했어요. 다시 시도해 주세요.",
       "en": "Couldn't prepare the voice detection file. Try again.",
+      "ctx": ""
+    },
+    {
+      "ko": "말 시작·끝 감지 파일이 없어요 — 아래 카드에서 받아 주세요",
+      "en": "The voice detection file is missing - download it from the card below",
       "ctx": ""
     },
     {
@@ -1956,11 +1891,6 @@
       "ctx": ""
     },
     {
-      "ko": "모델 정보 없음",
-      "en": "No model info",
-      "ctx": ""
-    },
-    {
       "ko": "모델을 다운로드하다가 넘어졌어요... 실패!",
       "en": "I tripped while downloading the model... Failed!",
       "ctx": ""
@@ -2041,16 +1971,6 @@
       "ctx": ""
     },
     {
-      "ko": "무결성 검사 중...",
-      "en": "Verifying integrity...",
-      "ctx": ""
-    },
-    {
-      "ko": "무결성 오류",
-      "en": "Integrity error",
-      "ctx": ""
-    },
-    {
       "ko": "무시됨",
       "en": "Ignored",
       "ctx": ""
@@ -2069,11 +1989,6 @@
       "ko": "문제가 생겼습니다",
       "en": "Something went wrong",
       "ctx": "관리 패널 화면"
-    },
-    {
-      "ko": "미등록 — 모든 목소리에 반응합니다",
-      "en": "Not enrolled - responds to all voices",
-      "ctx": ""
     },
     {
       "ko": "미디어 — 재생·일시정지·다음 곡",
@@ -2121,6 +2036,16 @@
       "ctx": ""
     },
     {
+      "ko": "받기 취소",
+      "en": "Cancel download",
+      "ctx": ""
+    },
+    {
+      "ko": "받기가 멈췄어요 — 인터넷 연결을 확인해 주세요",
+      "en": "The download stalled - check your internet connection",
+      "ctx": ""
+    },
+    {
       "ko": "받은 말 시작·끝 감지 파일이 올바르지 않아요. 다시 시도해 주세요.",
       "en": "The downloaded voice detection file is not valid. Try again.",
       "ctx": ""
@@ -2128,6 +2053,26 @@
     {
       "ko": "받은 업데이트 파일이 올바르지 않아요. 다시 시도해 주세요.",
       "en": "The downloaded update file is not valid. Try again.",
+      "ctx": ""
+    },
+    {
+      "ko": "받은 파일을 확인하는 중…",
+      "en": "Checking the downloaded file...",
+      "ctx": ""
+    },
+    {
+      "ko": "받은 파일이 손상됐어요 — 다시 받아 주세요",
+      "en": "The downloaded file is damaged - download it again",
+      "ctx": ""
+    },
+    {
+      "ko": "받을 파일 정보가 없어요",
+      "en": "No download information",
+      "ctx": ""
+    },
+    {
+      "ko": "받지 못했어요 — 다시 받아 주세요",
+      "en": "Couldn't download - try downloading again",
       "ctx": ""
     },
     {
@@ -2203,26 +2148,6 @@
     {
       "ko": "보정 녹음 중 — 다음 문장을 읽어 주세요:\n“{0}”",
       "en": "Recording for calibration - read this Korean sentence aloud:\n\"{0}\"",
-      "ctx": ""
-    },
-    {
-      "ko": "보정 실패 ({0})",
-      "en": "Calibration failed ({0})",
-      "ctx": ""
-    },
-    {
-      "ko": "보정 실패 — 서버 응답 없음",
-      "en": "Calibration failed - no response from the server",
-      "ctx": ""
-    },
-    {
-      "ko": "보정 완료 — 유사도 {0:0.00} · 엄격도 {1:0.00} 적용",
-      "en": "Calibrated - similarity {0:0.00} · applied strictness {1:0.00}",
-      "ctx": ""
-    },
-    {
-      "ko": "보정 중… 서버에서 유사도를 재고 있습니다",
-      "en": "Calibrating... the server is measuring similarity",
       "ctx": ""
     },
     {
@@ -2428,11 +2353,6 @@
     {
       "ko": "삭제",
       "en": "Delete",
-      "ctx": ""
-    },
-    {
-      "ko": "삭제 실패 — 서버 연결을 확인해 주세요",
-      "en": "Delete failed - check the server connection",
       "ctx": ""
     },
     {
@@ -3101,6 +3021,11 @@
       "ctx": ""
     },
     {
+      "ko": "쓰기 권한이 없어 저장하지 못했어요",
+      "en": "Couldn't save - no write permission",
+      "ctx": ""
+    },
+    {
       "ko": "아니오",
       "en": "No",
       "ctx": ""
@@ -3376,11 +3301,6 @@
       "ctx": ""
     },
     {
-      "ko": "오류 발생",
-      "en": "Error",
-      "ctx": ""
-    },
-    {
       "ko": "옮길 자리가 캐릭터 폴더 밖이에요.",
       "en": "The destination is outside the character folder.",
       "ctx": ""
@@ -3388,11 +3308,6 @@
     {
       "ko": "완료",
       "en": "Done",
-      "ctx": ""
-    },
-    {
-      "ko": "완료 (검증됨)",
-      "en": "Done (verified)",
       "ctx": ""
     },
     {
@@ -3741,6 +3656,11 @@
       "ctx": ""
     },
     {
+      "ko": "인터넷 연결을 확인해 주세요",
+      "en": "Check your internet connection",
+      "ctx": ""
+    },
+    {
       "ko": "일반",
       "en": "General",
       "ctx": ""
@@ -3916,11 +3836,6 @@
       "ctx": ""
     },
     {
-      "ko": "재등록 필요 — 서버 화자 모델이 바뀌었습니다",
-      "en": "Re-enrollment required - the server's speaker model changed",
-      "ctx": ""
-    },
-    {
       "ko": "재생",
       "en": "Play",
       "ctx": ""
@@ -3981,11 +3896,6 @@
       "ctx": ""
     },
     {
-      "ko": "저장할 수 없음(쓰기 권한)",
-      "en": "Can't save (write permission)",
-      "ctx": ""
-    },
-    {
       "ko": "적극적",
       "en": "Active",
       "ctx": ""
@@ -3993,11 +3903,6 @@
     {
       "ko": "전송 간격",
       "en": "Send interval",
-      "ctx": ""
-    },
-    {
-      "ko": "전송이 멈춤",
-      "en": "Transfer stalled",
       "ctx": ""
     },
     {
@@ -4166,12 +4071,12 @@
       "ctx": ""
     },
     {
-      "ko": "준비 중...",
-      "en": "Preparing...",
+      "ko": "준비하는 중…",
+      "en": "Getting ready...",
       "ctx": ""
     },
     {
-      "ko": "준비 중입니다 — 잠시 후 다시 시도",
+      "ko": "준비하는 중이에요 — 잠시 뒤 다시 해 주세요",
       "en": "Getting ready - try again in a moment",
       "ctx": ""
     },
@@ -4188,11 +4093,6 @@
     {
       "ko": "중단됨",
       "en": "Stopped",
-      "ctx": ""
-    },
-    {
-      "ko": "중지",
-      "en": "Stop",
       "ctx": ""
     },
     {
@@ -4336,16 +4236,6 @@
       "ctx": ""
     },
     {
-      "ko": "최근 판정: —",
-      "en": "Last result: -",
-      "ctx": ""
-    },
-    {
-      "ko": "최근 판정: 유사도 {0:0.00} · {1}",
-      "en": "Last result: similarity {0:0.00} · {1}",
-      "ctx": ""
-    },
-    {
       "ko": "최대 프레임",
       "en": "Max frame rate",
       "ctx": ""
@@ -4448,11 +4338,6 @@
     {
       "ko": "캐릭터 목록이 아직 준비되지 않았어요.",
       "en": "The character list isn't ready yet.",
-      "ctx": ""
-    },
-    {
-      "ko": "캐릭터 목소리가 나올 장치와 크기입니다. 장치는 고르는 즉시 바뀌고, 확인을 눌러야 저장됩니다. 연결되지 않은 장치는 '(연결 안 됨)'으로 표시되며 그동안 시스템 기본 장치로 재생합니다.",
-      "en": "The device and volume for the character's voice. The device switches as soon as you pick it; press Confirm to save. Disconnected devices are shown as '(disconnected)', and the system default device plays in the meantime.",
       "ctx": ""
     },
     {
@@ -5028,11 +4913,6 @@
     {
       "ko": "화요일",
       "en": "Tuesday",
-      "ctx": ""
-    },
-    {
-      "ko": "화자 모델 미설치 — 서버 관리 화면의 라이브러리 탭에서 '화자 인식 모델'을 받아 주세요",
-      "en": "Speaker model not installed - download the 'Speaker recognition model' from the Library tab in the Control Panel",
       "ctx": ""
     },
     {

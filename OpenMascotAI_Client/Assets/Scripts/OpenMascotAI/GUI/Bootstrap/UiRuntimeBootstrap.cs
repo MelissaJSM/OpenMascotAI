@@ -109,6 +109,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             // ── 11-6) 음성 탭 호출 활성화 — 어떤 이름에 반응하는지 안내 줄 (C11) ──
             AddCallNameHint(gm.ToggleManager != null
                 ? gm.ToggleManager : Object.FindFirstObjectByType<ToggleManager>());
+            // ── 11-7) 소리·마이크 탭 마이크 카드 안내 줄 — 말로 대화하려면 켤 곳 둘(캐릭터 앱 C4b) ──
+            AddMicHint(ctx.SettingRt);
 
             // ── 12) 입력창 표시 정책 저장값 정규화 ──────────────────────────────
             // 드롭다운 옵션·행 라벨 재작성은 T6이 씬에 구웠다. 구 3옵션 시절 저장값(2)을
@@ -151,6 +153,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             SettingsUi.CharacterServerHint.Install(ctx.SettingRt, gm.ServerClient);
             // 그래픽 탭 '직접 설정' 안내 두 줄(스펙 §3-2, 캐릭터 앱 C4a) — 기본 보기 + 직접 설정이면 [보기], 고급 보기 + 직접 설정 아님이면 [직접 설정으로 바꾸기]
             SettingsUi.GraphicsCustomNotes.Install(ctx.SettingRt);
+            // 소리·마이크 탭 '말 시작·끝 감지 파일' 카드(스펙 §3-4, 캐릭터 앱 C4b) — 파일이 없으면 받기 줄, 있으면 기본 보기에서 카드째 숨기고 고급 보기에서 '있음' 줄
+            SettingsUi.VadCardView.Install(ctx.SettingRt, gm.AudioModelDownloader);
             InstallDebugSettingsTab(gm, ctx);   // -settingstab N — 설명서 스크린샷 무인 촬영용(인자 없으면 무동작)
             InstallDebugLogWindow(gm, ctx);   // -logwindow — 로그 창 스크린샷 무인 촬영용(인자 없으면 무동작)
             InstallDebugMappingWindow(gm, ctx);   // -mappingwindow — 매핑(표정·모션) 창 무인 촬영·글 쏟기용(인자 없으면 무동작)

@@ -50,17 +50,13 @@ namespace OpenMascotAI.GUI.SettingsUi
             TabInteractable((int)UISettingEnums.TabsEnum.Server);
         }
 
-        /// <summary>음성 탭 — 서버 폴링을 멈추고 VAD 모델 유무에 따라 다운로드 화면/상태를 고른 뒤 페이지 전환.</summary>
+        /// <summary>소리·마이크 탭 — 서버 폴링을 멈추고 페이지 전환. 말 시작·끝 감지 파일 카드(받기 줄·'있음' 줄)는 페이지가 보일 때 VadCardView가 맞춘다(캐릭터 앱 C4b).</summary>
         public void OnTabVoice()
         {
             OnStopServerStatus();
 
-            // 구 GPU 매칭 게이트(로컬 전사 모델의 VRAM 검사 전제)는 서버 ASR 전환으로 삭제 —
-            // 음성 탭은 항상 열리고 VAD 모델 유무만 분기한다.
+            // 구 GPU 매칭 게이트(로컬 전사 모델의 VRAM 검사 전제)는 서버 ASR 전환으로 삭제 — 소리·마이크 탭은 항상 열린다.
             _audioModelDownloader.VoiceList.SetActive(true);
-            // 말 시작·끝 감지 파일 카드는 단계 표지가 붙을 수 있는 줄(스펙 §4-5) — 단계가 숨긴 동안 덮어 켜지 않게 SetContext로(C1 검토 후속 M6)
-            SettingLevelTag.SetContext(_audioModelDownloader.VadDownloadScreen, !RuntimeState.IsExistedVad);
-            SettingLevelTag.SetContext(_audioModelDownloader.VadDownloadStatus, RuntimeState.IsExistedVad);
 
             _panelManager.TabUpdate((int)UISettingEnums.TabsEnum.Voice);
             cycleStatus = false;

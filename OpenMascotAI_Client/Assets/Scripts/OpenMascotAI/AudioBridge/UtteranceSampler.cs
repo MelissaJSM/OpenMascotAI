@@ -33,12 +33,15 @@ namespace OpenMascotAI.AudioBridge
 
         // 시작 거부 사유 문구 — 카드가 그대로 띄운다. 장치 점유는 시작 전/로드 후 두 번 보므로 상수로 묶는다.
         // 카드에 뜨는 문구라 쓰는 곳에서 Loc.T로 번역한다(예외 메시지도 던질 때 번역해 e.Message가 그대로 보이게).
-        const string MicBusyMessage = "마이크가 아직 사용 중입니다 — 잠시 후 다시 시도";   // loc-key
-        const string BusyMessage = "준비 중입니다 — 잠시 후 다시 시도";   // loc-key
-        const string NoSpeechMessage = "30초 동안 발화가 감지되지 않았습니다 — 다시 시도";   // loc-key
+        // 해요체 — 무슨 일인지 + 할 일(소리·마이크 탭 내 목소리 카드의 상태 줄, 캐릭터 앱 C4b — 스펙 2026-10-16 character-app-ui §5-1).
+        const string MicBusyMessage = "마이크를 아직 다른 곳에서 쓰고 있어요 — 잠시 뒤 다시 해 주세요";   // loc-key
+        const string BusyMessage = "준비하는 중이에요 — 잠시 뒤 다시 해 주세요";   // loc-key
+        const string NoSpeechMessage = "30초 동안 말소리가 들리지 않았어요 — 다시 해 주세요";   // loc-key
         // 녹음 중 마이크가 멈췄을 때(D30) — 들어오다 끊김 / 한 번도 소리가 들어오지 않음
-        const string MicLostMessage = "마이크 연결이 끊겼습니다 — 장치를 다시 연결한 뒤 다시 시도";   // loc-key
-        const string MicSilentMessage = "마이크에서 소리가 들어오지 않습니다 — 장치 연결과 Windows 마이크 권한을 확인";   // loc-key
+        const string MicLostMessage = "마이크 연결이 끊겼어요 — 다시 연결한 뒤 다시 해 주세요";   // loc-key
+        const string MicSilentMessage = "마이크에서 소리가 들어오지 않아요 — 장치 연결과 Windows 마이크 권한을 확인해 주세요";   // loc-key
+        // 말 시작·끝 감지 파일이 없어 등록 녹음을 시작할 수 없을 때 — 같은 탭 맨 아래 카드에서 받는다
+        const string NoVadMessage = "말 시작·끝 감지 파일이 없어요 — 아래 카드에서 받아 주세요";   // loc-key
 
         MicrophoneRecord _mic;        // Awake에서 자기 GO에 붙인 전용 마이크(메인 마이크와 별개 인스턴스)
         VoicePipeline _pipeline;      // Begin마다 새로 만들고 Teardown이 버린다
@@ -118,7 +121,7 @@ namespace OpenMascotAI.AudioBridge
         public async void Begin(string micDevice, Action<float[]> onUtterance, Action<string> onError)
         {
             // 조용한 return은 카드가 "눌렀는데 아무 일도 없음"으로 보인다 — 거부 사유를 항상 알린다.
-            if (_destroyed) { onError?.Invoke(Loc.T("녹음기가 이미 파괴됨")); return; }
+            if (_destroyed) { onError?.Invoke(SoundMicText.RecorderUnavailable); return; }
             if (IsRecording || _starting) { onError?.Invoke(Loc.T(BusyMessage)); return; }
             _starting = true;
             int token = ++_beginToken;
@@ -126,7 +129,7 @@ namespace OpenMascotAI.AudioBridge
             _onError = onError;
             try
             {
-                if (!RuntimeState.IsExistedVad) throw new InvalidOperationException(Loc.T("VAD 모델이 없습니다"));
+                if (!RuntimeState.IsExistedVad) throw new InvalidOperationException(Loc.T(NoVadMessage));
                 string device = ResolveDevice(micDevice);
                 if (Microphone.IsRecording(device)) throw new InvalidOperationException(Loc.T(MicBusyMessage));
                 _mic.SelectedMicDevice = device;

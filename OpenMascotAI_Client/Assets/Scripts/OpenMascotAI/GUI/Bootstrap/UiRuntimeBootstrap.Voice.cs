@@ -2,9 +2,9 @@
 // GUI/Bootstrap/UiRuntimeBootstrap.Voice.cs
 // UiRuntimeBootstrap의 음성 탭 조각 — SpeakerCard에 VoiceTabController를 붙이고 등록/보정 녹음용
 // UtteranceSampler(전용 자식 GO)를 만든다(InstallSettingsBindings가 WireJarvis 직후·LoadAll 직전에 부른다).
-// "호출 활성화" 토글 아래 안내 줄(CallNameHintLine, C11)도 여기서 붙인다(Install이 부른다).
+// '이름을 부를 때만 대답하기' 토글 아래 안내 줄(CallNameHintLine, C11)과 마이크 카드 안내 줄(AddMicHint — 캐릭터 앱 C4b)도 여기서 붙인다(Install이 부른다).
 // EN: Voice-tab slice — binds VoiceTabController to the SpeakerCard and creates the one-shot UtteranceSampler recorder
-//     (called from InstallSettingsBindings right after WireJarvis), and adds the call-activation hint line (C11).
+//     (called from InstallSettingsBindings right after WireJarvis), and adds the call-name hint line (C11) and the mic hint line (C4b).
 // ──────────────────────────────────────────────────────────────────────────────
 using UnityEngine;
 using OpenMascotAI.GUI.SettingsUi;
@@ -65,6 +65,30 @@ namespace OpenMascotAI.GUI.Bootstrap
             }
             if (CallNameHintLine.Attach(toggle.transform) == null)
                 Debug.LogWarning("[UiBootstrap] 호출 활성화 안내 줄을 만들지 못함(행 부모 없음)");
+        }
+
+        /// <summary>마이크 카드 안내 줄 이름 — Settings/SettingLevels의 "Voice/MicCard/MicHint"(기본)와 같은 이름.</summary>
+        const string MicHintName = "MicHint";
+
+        /// <summary>
+        /// 소리·마이크 탭 마이크 카드의 '마이크 장치' 줄 아래 안내 줄(스펙 2026-10-16 character-app-ui §3-4, 캐릭터 앱 C4b) — "말로 대화하려면 서버에서 음성 인식을 켜고
+        /// (관리 패널 '목소리·듣기') 트레이 메뉴 '마이크'를 켜세요." 마이크 카드에는 행 템플릿이 없어 스피커 카드의 템플릿을 안내 줄로 복제한다(TemplateRowFactory.Note —
+        /// 글 길이만큼 늘어난다). 단계 표·기동 자가 점검보다 먼저(Install 11-6) 만들어 표의 줄 이름으로 찾게 한다(멱등 — 이미 있으면 그대로).
+        /// </summary>
+        static void AddMicHint(RectTransform settingRt)
+        {
+            var content = settingRt != null ? settingRt.Find("ContentArea/Voice/Viewport/Content") : null;
+            var card = content != null ? content.Find("MicCard") : null;
+            var template = content != null ? content.Find("OutputCard/" + SoundCardNames.RowTemplate) as RectTransform : null;
+            if (card == null || template == null)
+            {
+                Debug.LogWarning("[UiBootstrap] 마이크 카드 안내 줄 생략 — 마이크 카드 " + (card != null) + ", 스피커 카드 RowTemplate " + (template != null));
+                return;
+            }
+            if (card.Find(MicHintName) != null) return;
+            var text = TemplateRowFactory.Note(template, card, OpenMascotAI.Settings.SoundMicText.MicHint(OpenMascotAI.Intro.PanelScreens.VoiceListening));
+            if (text == null) { Debug.LogWarning("[UiBootstrap] 마이크 카드 안내 줄을 만들지 못함(템플릿 라벨 없음)"); return; }
+            text.transform.parent.name = MicHintName;   // Note 줄의 이름("Note")을 단계 표의 이름으로
         }
     }
 }

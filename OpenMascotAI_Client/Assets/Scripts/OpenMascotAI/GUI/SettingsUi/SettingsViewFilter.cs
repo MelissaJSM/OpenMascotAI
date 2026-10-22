@@ -9,6 +9,7 @@
 // 고급 전용 탭(개발자 도구 — SettingLevels 페이지 통째 단계)은 고급이 꺼져 있으면 탭 버튼과 그 앞 구분선을 숨기고, 그 탭을 보던 중에 끄면 캐릭터
 // 탭으로 옮긴다(스펙 §2-2). 행 순서를 정한 기본 카드(SettingsLayoutSpec)의 맨 아래 고급 줄 앞에는 "고급" 소제목 줄(AdvancedHeaderName)을 끼우고, 뒤 고급 줄이
 // 상황으로 모두 숨으면 소제목도 숨긴다(C2 검토 후속 M2 — 대기 모션을 끈 반응 카드). 판정(숨은 탭·메뉴 칸·옮겨 갈 탭·소제목)은 순수 Settings/SettingsViewRules.
+// 코드로 만든 카드의 맨 아래 고급 줄 앞 소제목은 그 코드가 InsertCodeAdvancedHeader로 끼운다(소리·마이크 탭 마지막 판정 줄 — 캐릭터 앱 C4b).
 // 정적 상태(루트·구독·소제목 목록)는 새 씬을 읽기 시작할 때 UiRuntimeBootstrap.Install 첫머리가 ResetForScene으로 비운다(C1 검토 후속 M4·C2 검토 후속 M5).
 // 기동 자가 점검(SettingsLayoutCheck)이 MissingTargets를, 글 쏟기(-uitextdump, GUI/Localize/UiTextDump)가 UnclassifiedRows를 쓴다. 메인스레드 전용.
 // EN: Settings view filter — tags scene targets from SettingLevels at runtime (scene untouched) and code rows via TagCodeRow; a card's
@@ -149,6 +150,23 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 씬을 다시 읽으면(재시작·설정 초기화) 새 씬의 코드 줄이 Install보다 먼저 만들어진다 — 그때 정적 s_installed는 옛 씬의 값이고 s_root는 파괴됐다
             // (Unity null). 옛 씬 기준으로 적용하지 않고 새 씬의 Install에 맡긴다(C1 검토 후속 M4).
             if (s_installed && s_root != null) tag.ApplyView(SettingLevels.IsShown(entry.Level, Advanced));
+        }
+
+        /// <summary>
+        /// 코드로 만든 카드의 맨 아래 고급 줄 앞에 "고급" 소제목 줄을 끼운다(스펙 §4-3 — 씬 카드의 소제목과 같은 이름·모양; 캐릭터 앱 C4b — 소리·마이크 탭
+        /// '내 목소리만 듣기'의 마지막 판정 줄). 소제목에는 그 줄과 같은 코드 Id 표지를 달아 고급이 꺼지면 함께 숨는다. 이미 있으면 그 줄 바로 앞으로 옮기기만
+        /// 한다(멱등). 줄이 그 카드의 직계 자식이 아니거나 글꼴을 빌릴 카드 머리가 없으면 null.
+        /// </summary>
+        public static GameObject InsertCodeAdvancedHeader(Transform card, GameObject firstAdvancedRow, string id)
+        {
+            if (card == null || firstAdvancedRow == null || firstAdvancedRow.transform.parent != card) return null;
+            var header = card.Find(AdvancedHeaderName);
+            if (header == null) header = CreateAdvancedHeader(card);
+            if (header == null) return null;
+            int at = firstAdvancedRow.transform.GetSiblingIndex();   // 그 줄 바로 앞 — 앞에서 빼면 그 줄 자리가 하나 당겨진다
+            header.SetSiblingIndex(header.GetSiblingIndex() < at ? at - 1 : at);
+            TagCodeRow(header.gameObject, id);
+            return header.gameObject;
         }
 
         /// <summary>지금 보기를 모든 표지와 고급 전용 탭 버튼에 적용한다(Install 전이면 아무것도 하지 않는다).</summary>

@@ -304,7 +304,7 @@ namespace OpenMascotAI.AudioBridge
             RecordStartMicDevice = SelectedMicDevice;
             _clip = Microphone.Start(RecordStartMicDevice, true, maxLengthSec, Frequency);
             if (_clip == null)
-                throw new MicStartException(Loc.T("마이크를 시작할 수 없습니다."));   // 등록 녹음기(UtteranceSampler)가 e.Message를 음성 탭에 그대로 띄운다
+                throw new MicStartException(Loc.T("마이크를 열지 못했어요 — 장치 연결과 Windows 마이크 권한을 확인해 주세요"));   // 등록 녹음기(UtteranceSampler)가 e.Message를 소리·마이크 탭에 그대로 띄운다
 
             _lastMicPos = 0;
             int blockCount = Math.Max(1, ClipSamples / BlockSamples);

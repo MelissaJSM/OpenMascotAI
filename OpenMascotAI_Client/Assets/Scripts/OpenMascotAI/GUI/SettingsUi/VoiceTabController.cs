@@ -1,9 +1,10 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/VoiceTabController.cs — VoiceTabController 본체(필드·상수·Bind·Update·행 구성)
-// 음성 탭 "내 목소리만 듣기" 카드: 등록·삭제·엄격도·자동 보정·최근 판정. 흐름은 .Flow.cs, 상태·버튼은 .Status.cs, 파형은 .Waveform.cs.
+// 소리·마이크 탭 "내 목소리만 듣기" 카드: 등록·등록 지우기(위험색)·엄격도(기본 보기는 낱말, 고급 보기는 숫자도)·자동 보정·마지막 판정(고급)·실패 코드 '▸ 자세히'.
+// 문구는 Settings/SoundMicText(캐릭터 앱 C4b — 스펙 2026-10-16 character-app-ui §3-4·§5-2). 흐름은 .Flow.cs, 상태·버튼은 .Status.cs, 파형은 .Waveform.cs.
 // UiRuntimeBootstrap.Voice가 페이지에 AddComponent 후 Bind를 부르고 SettingController.SettingsClosing에 CancelFlow를 잇는다.
-// EN: Main part of the speaker-verification card on the Voice tab (fields, constants, Bind, Update, row layout);
-//     the enroll/calibrate flow, status painting and waveform live in the sibling partial files.
+// EN: Main part of the my-voice card on the Sound & mic tab (fields, constants, Bind, Update, row layout); copy comes from
+//     Settings/SoundMicText, the enroll/calibrate flow, status painting and waveform live in the sibling partial files.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Linq;
@@ -56,7 +57,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         const int SampleRate = 16000;
         /// <summary>같은 문장을 서버가 되돌려 보낼 때 다시 받아 주는 횟수 상한 — 무한 왕복 방지.</summary>
         const int MaxRetriesPerSentence = 2;
-        const string SaveFailedSuffix = "(저장 실패 — 설정 파일 쓰기 확인)";   // loc-key
+        /// <summary>상태 줄 아래 '▸ 자세히'(실패 코드) 줄 이름 — 런타임 예약 앞붙이(기동 자가 점검·표지 없는 줄 찾기 밖).</summary>
+        const string StatusDetailName = SettingLevels.RuntimeRowPrefix + "SpeakerDetail";
 
         // ── 파형 행 치수 ──────────────────────────────────────────────────────
         const int WaveWidth = 256;        // 텍스처 가로(열). 링 300칸을 여기에 리샘플한다
@@ -75,9 +77,13 @@ namespace OpenMascotAI.GUI.SettingsUi
         SettingController _settings;
         PageVisibilityRelay _relay;
 
-        // 상태 문구·최근 판정·엄격도 값 라벨
+        // 상태 문구·마지막 판정·엄격도 값 라벨
         TMP_Text _status, _verdict, _sliderValue;
-        // 등록/삭제/보정 버튼 — 활성 상태는 SetButtonsFrom이 서버 상태로 정한다
+        // 상태 줄 아래 '▸ 자세히' — 서버가 준 실패 코드(스펙 §5-1, 캐릭터 앱 C4b). 글이 없으면 줄째 숨는다
+        OpenMascotAI.GUI.Widgets.DetailToggle _statusDetail;
+        // 엄격도 칸에 마지막으로 그린 값 — '고급 설정 보기'가 바뀌면 같은 값을 그 보기의 꼴로 다시 그린다
+        float _shownThreshold = SpeakerThresholdModel.Default;
+        // 등록/지우기/보정 버튼 — 활성 상태는 SetButtonsFrom이 서버 상태로 정한다
         Button _enrollBtn, _deleteBtn, _calibrateBtn;
 
         // 파형 — 등록·보정 녹음 중에만 보인다. 마이크가 죽었으면 평평한 선 + −60 dB("무음")에 붙는다.
@@ -119,8 +125,10 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
             BuildRows();
             _sampler.LevelSampled += OnLevel;
-            _relay = page.GetComponent<PageVisibilityRelay>() ?? page.gameObject.AddComponent<PageVisibilityRelay>();
+            // 이미 있으면 그것을 — 'GetComponent() ?? AddComponent()'는 Unity의 파괴된 오브젝트 판정을 건너뛴다(C3 검토 후속 M11과 같은 규칙)
+            if (!page.TryGetComponent(out _relay)) _relay = page.gameObject.AddComponent<PageVisibilityRelay>();
             _relay.VisibilityChanged += OnVisibility;
+            SettingsViewFilter.ViewChanged += OnViewChanged;   // 엄격도 값 글의 꼴(낱말 / 숫자 · 낱말)이 보기를 따른다
             PaintVerdict();
             PaintStatus(null);
             // 배선이 페이지가 이미 켜진 뒤라면 OnEnable을 놓친다 — 첫 상태 조회를 여기서 건다(DebugTabController 전례).
@@ -132,6 +140,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         void OnDestroy()
         {
             if (_relay != null) _relay.VisibilityChanged -= OnVisibility;
+            SettingsViewFilter.ViewChanged -= OnViewChanged;
             if (_settings != null) _settings.SettingsClosing -= CancelFlow;
             // 파괴 경로에선 EndBusy(서버 왕복 포함)를 태우지 않는다 — 마이크만 확실히 끊고 나간다.
             _flow++; _busy = false; _session = null; _calibrating = false;
@@ -155,28 +164,52 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         // ── 행 ───────────────────────────────────────────────────────────────
-        /// <summary>상태 → 파형 → 등록 → 삭제 → 엄격도 슬라이더(BindingSet 등록) → 보정 → 최근 판정 → 안내 순으로 행을 만든다.</summary>
+        /// <summary>상태 → '▸ 자세히' → 파형 → 등록 → 등록 지우기 → 엄격도 슬라이더(BindingSet 등록) → 보정 → 안내 → "고급" 소제목 → 마지막 판정(고급) 순으로 행을 만든다.</summary>
         void BuildRows()
         {
             // 카드 제목은 CardHeader("내 목소리만 듣기")가 이미 달고 있다 — Header 행은 두지 않는다.
-            _status = TemplateRowFactory.Note(_rowTemplate, _card, Loc.T("서버 연결 필요"));
+            _status = TemplateRowFactory.Note(_rowTemplate, _card, SoundMicText.NotConnected);
+            // 실패 코드는 상태 줄 바로 아래 '▸ 자세히'에만(스펙 §5-1 — 원문은 여기에만, [복사]). 글꼴은 상태 줄에서 빌린다
+            if (_status != null)
+            {
+                _statusDetail = OpenMascotAI.GUI.Widgets.DetailToggle.Create(_card, _status, StatusDetailName);
+                if (_statusDetail != null) _statusDetail.transform.SetSiblingIndex(_status.transform.parent.GetSiblingIndex() + 1);
+            }
             BuildWaveRow();   // 상태 문구 바로 아래
             _enrollBtn = TemplateRowFactory.Row(_rowTemplate, _card, Loc.T("내 목소리 등록 — 문장 5개 읽기"), SpeakerCardButtons.LabelEnroll, OnEnrollClicked);
-            _deleteBtn = TemplateRowFactory.Row(_rowTemplate, _card, Loc.T("등록 삭제 — 모든 목소리에 반응"), Loc.T("삭제"), OnDeleteClicked);
+            _deleteBtn = TemplateRowFactory.Row(_rowTemplate, _card, SoundMicText.DeleteRowLabel, SoundMicText.DeleteButton, OnDeleteClicked);
+            // 등록 지우기는 위험색(스펙 §3-4 — 캐릭터 카드 [삭제]와 같은 색). 지우기 전 확인 카드는 확인 창 단계(C6)
+            var deleteLabel = _deleteBtn != null ? _deleteBtn.GetComponentInChildren<TMP_Text>(true) : null;
+            if (deleteLabel != null) deleteLabel.color = UiTheme.Danger;
             var (bar, value) = TemplateRowFactory.Slider(_sliderTemplate, _card, Loc.T("엄격도"));
             _sliderValue = value;
             if (bar != null)
                 _sliderBinding = _bindings.Add(new ScrollbarWidget(bar),
                     () => SpeakerThresholdModel.ToSlider(A.voice.speakerThreshold),
                     v => A.voice.speakerThreshold = SpeakerThresholdModel.FromSlider(v),
-                    v => { if (_sliderValue != null) _sliderValue.text = SpeakerThresholdModel.Display(SpeakerThresholdModel.FromSlider(v)); });
+                    v => PaintThreshold(SpeakerThresholdModel.FromSlider(v)));
             _calibrateBtn = TemplateRowFactory.Row(_rowTemplate, _card, Loc.T("자동 보정 — 지금 환경에서 한 문장 읽기"), Loc.T("보정"), OnCalibrateClicked);
-            _verdict = TemplateRowFactory.Note(_rowTemplate, _card, Loc.T("최근 판정: —"));
-            // 판정 숫자 줄은 고급(스펙 2026-10-16 character-app-ui §3-4) — 카드의 다른 줄은 카드 통째 줄(기본)을 따른다(SettingLevels "Voice/SpeakerCard")
-            if (_verdict != null) SettingsViewFilter.TagCodeRow(_verdict.transform.parent.gameObject, SettingLevels.Ids.VoiceVerdict);
-            TemplateRowFactory.Note(_rowTemplate, _card,
-                Loc.T("등록하면 등록한 목소리만 인식하고 다른 목소리는 상태등만 잠깐 주황색으로 켜진 뒤 무시됩니다. 엄격도가 높을수록 타인을 잘 거르지만 내 목소리도 가끔 놓칠 수 있어요. 마이크·방이 바뀌면 자동 보정을 눌러 주세요."));
+            TemplateRowFactory.Note(_rowTemplate, _card, SoundMicText.Hint);
+            // 판정 숫자 줄은 고급(스펙 2026-10-16 character-app-ui §3-4) — 카드 맨 아래 "고급" 소제목 밑(§4-3). 카드의 다른 줄은 카드 통째 줄(기본)을 따른다
+            // (SettingLevels "Voice/SpeakerCard"); 소제목도 같은 Id 표지라 고급이 꺼지면 함께 숨는다
+            _verdict = TemplateRowFactory.Note(_rowTemplate, _card, SoundMicText.VerdictNone);
+            if (_verdict != null)
+            {
+                var verdictRow = _verdict.transform.parent.gameObject;
+                SettingsViewFilter.TagCodeRow(verdictRow, SettingLevels.Ids.VoiceVerdict);
+                SettingsViewFilter.InsertCodeAdvancedHeader(_card, verdictRow, SettingLevels.Ids.VoiceVerdict);
+            }
         }
+
+        /// <summary>엄격도 값 글 — 기본 보기면 낱말("보통"), 고급 보기면 숫자도("0.45 · 보통")(스펙 §3-4 — 숫자는 고급에서).</summary>
+        void PaintThreshold(float threshold)
+        {
+            _shownThreshold = threshold;
+            if (_sliderValue != null) _sliderValue.text = SpeakerThresholdModel.Display(threshold, SettingsViewFilter.Advanced);
+        }
+
+        /// <summary>'고급 설정 보기'가 바뀌었다 — 엄격도 값 글을 그 보기의 꼴로 다시 그린다.</summary>
+        void OnViewChanged(bool advanced) => PaintThreshold(_shownThreshold);
 
     }
 

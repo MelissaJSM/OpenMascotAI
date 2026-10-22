@@ -1,14 +1,16 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/SoundTabController.cs
-// 설정창 '사운드' 탭 컨트롤러 — 출력 장치 드롭다운·볼륨 슬라이더·소리 테스트·오류 안내 행을 템플릿에서 조립하고 BindingSet에 등록한다.
+// 설정창 '소리·마이크' 탭 스피커 카드(옛 사운드 탭) 컨트롤러 — 소리 나올 장치 드롭다운·볼륨 슬라이더·소리 테스트·오류 안내·카드 안내 행을 템플릿에서 조립하고
+// BindingSet에 등록한다. 장치 줄 이름은 드롭다운 템플릿의 글(SettingsLayoutSpec 글자 표가 굽는다), 안내 줄은 Settings/SoundMicText(캐릭터 앱 C4b).
 // UiRuntimeBootstrap.Tabs가 페이지에 AddComponent 후 Bind(page, installer)를 부른다(false면 걷어 간다). 적용은 SoundOutputApplier.
-// EN: Settings 'Sound' tab: builds output-device/volume/test rows from baked templates, registers them in the
-//     BindingSet and previews changes through SoundOutputApplier. Attached and bound by UiRuntimeBootstrap.Tabs.
+// EN: Speaker card of the 'Sound & mic' settings tab: builds output-device/volume/test/hint rows from baked templates, registers them
+//     in the BindingSet and previews changes through SoundOutputApplier. Attached and bound by UiRuntimeBootstrap.Tabs.
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using System.Linq;
 using OpenMascotAI.Audio;
 using OpenMascotAI.AudioBridge;
+using OpenMascotAI.Intro;
 using OpenMascotAI.Layout;
 using OpenMascotAI.Localization;
 using OpenMascotAI.Settings;
@@ -80,7 +82,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                 return false;
             }
             _installer.OptionsRefreshing += RefreshOptions;
-            _relay = page.GetComponent<PageVisibilityRelay>() ?? page.gameObject.AddComponent<PageVisibilityRelay>();
+            // 이미 있으면 그것을 — 'GetComponent() ?? AddComponent()'는 Unity의 파괴된 오브젝트 판정을 건너뛴다(C3 검토 후속 M11과 같은 규칙)
+            if (!page.TryGetComponent(out _relay)) _relay = page.gameObject.AddComponent<PageVisibilityRelay>();
             _relay.VisibilityChanged += OnVisibility;
             // RefreshOptions는 여기서 부르지 않는다 — 설치기의 첫 LoadAll이 OptionsRefreshing으로 바로 부른다(중복 열거 방지).
             PaintError();
@@ -144,8 +147,9 @@ namespace OpenMascotAI.GUI.SettingsUi
 
             TemplateRowFactory.Row(_rowTemplate, _card, Loc.T("소리 테스트 — 지금 고른 장치·볼륨으로 짧은 신호음"), Loc.T("재생"), OnTestClicked);
             _error = TemplateRowFactory.Note(_rowTemplate, _card, Loc.T(SoundOutputApplier.UnsupportedMessage));
-            TemplateRowFactory.Note(_rowTemplate, _card,
-                Loc.T("캐릭터 목소리가 나올 장치와 크기입니다. 장치는 고르는 즉시 바뀌고, 확인을 눌러야 저장됩니다. 연결되지 않은 장치는 '(연결 안 됨)'으로 표시되며 그동안 시스템 기본 장치로 재생합니다."));
+            // 카드 안내 — 캐릭터 목소리를 켜는 곳(서버의 관리 패널 '목소리·듣기', 스펙 2026-10-16 character-app-ui §3-4). 장치는 고르면 바로 들리고 [확인]으로 저장되는
+            // 설정 창 규칙 그대로라 따로 적지 않는다(연결되지 않은 장치는 드롭다운이 '(연결 안 됨)'으로 보인다).
+            TemplateRowFactory.Note(_rowTemplate, _card, SoundMicText.OutputHint(PanelScreens.VoiceListening));
 
             return _deviceDropdown != null && bar != null;
         }
