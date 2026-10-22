@@ -45,7 +45,8 @@ def test_status_start_status_delete_roundtrip(tmp_path, monkeypatch):
     js = r.json()
     assert js["ok"] is True and js["path"] == lora_merge.merged_path(str(base), str(lora)) and js["targets"] == 3
     svc = c.app.state.lora_merge
-    assert _pump(c, lambda: svc.snapshot()["done"] and not svc.snapshot()["running"])
+    # 실제 병합을 기다린다 — 기본 50번(1~2초)은 PC가 바쁠 때 모자라 가끔 실패했다. 끝나면 바로 빠져나온다.
+    assert _pump(c, lambda: svc.snapshot()["done"] and not svc.snapshot()["running"], tries=500)
 
     js = c.get("/api/llm/lora-merge/status", params=q).json()
     assert js["state"] == "ok" and js["size_bytes"] > 0 and js["size_text"] and js["created"]
