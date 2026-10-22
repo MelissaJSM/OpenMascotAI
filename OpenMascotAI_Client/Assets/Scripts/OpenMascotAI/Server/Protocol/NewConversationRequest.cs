@@ -6,6 +6,8 @@
 // 한가해진 뒤 QuietTimeoutSec 동안 new_conversation_result가 없으면 시간 초과를 알린다 — 구 서버(op를 모름)면 "최신 버전인지 확인",
 // 이 op를 아는 서버(/health에 llm_mode)면 "답이 늦다"(K8 검토 2b). 바쁜 동안은 긴 자비스 턴도 기다린다(AbsoluteTimeoutSec는 안전 상한, 2a).
 // 시간 초과를 알린 뒤 온 응답도 실제 결과로 한 번 받는다(2c).
+// 새 대화를 여는 흐름(Preflight — 연결·기다리는 요청 확인, Send — 보내고 결과마다 안내)도 여기 하나다 — 트레이·캐릭터 메뉴 '새 대화 시작'과 대화 기록 창
+// "+ 새 대화"가 함께 쓴다(확인 없이, C5·C6 검토 후속 M8 — 전에는 두 곳에 같은 흐름이 따로 있었다).
 // ServerClient(요청·응답·Update 시간 초과)와 확인 카드 베이커(문구 상수)가 쓴다. Server.Protocol asmdef — EditMode 테스트 대상.
 // EN: Pure rules for "start a new conversation" (F3): matches the reply to the request id, times out only after the server
 //     has gone quiet (it queues the op behind the turn in progress; a safety cap sits past the longest busy turn), still accepts a
@@ -48,11 +50,12 @@ namespace OpenMascotAI.Server.Protocol
 
         // 확인 카드 문구 넷 — 트레이·우클릭 '새 대화 시작'은 확인 없이 바로 시작한다(스펙 2026-10-16 character-app-ui §9-4, 2026-10-13 사용자 결정 — 캐릭터 앱 C6).
         // 카드(Dimmers/NewConversationAlert)는 씬에 남아 쓰지 않는다(지우려면 베이크가 필요) — 아래 상수는 그 씬 글자의 원문이고 옛 베이커(ServerFeatureUiBaker·
-        // NewConversationCardBaker — 재실행 금지)가 대조한다. 본문의 옛 창 이름 '로그 창'은 정적 게이트 기준치에 남는다(대화 기록 이름 단계 C7).
+        // NewConversationCardBaker — 재실행 금지)가 대조한다. 본문의 창 이름은 '대화 기록 창'(캐릭터 앱 C7 — 씬 글은 SettingsLayoutSpec.NewConversationCardBody,
+        // 같은 글 — EditMode UiText/SceneTextSourcesTests가 맞춘다).
         /// <summary>확인 카드 머리 문구(번역 키 — 베이커가 씬에 굽고 SceneLocalizer가 번역한다).</summary>
         public const string ConfirmTitle = "새 대화 시작";   // loc-key
         /// <summary>확인 카드 본문(번역 키) — 대화 세션(2026-10-08): 지금 대화는 목록에 남고 돌아올 수 있다.</summary>
-        public const string ConfirmBody = "지금 대화는 목록에 남고 새 대화를 시작해요. 로그 창에서 언제든 돌아올 수 있어요.";   // loc-key
+        public const string ConfirmBody = "지금 대화는 목록에 남고 새 대화를 시작해요. 대화 기록 창에서 언제든 돌아올 수 있어요.";   // loc-key
         /// <summary>확인 카드 확인 버튼(번역 키).</summary>
         public const string ConfirmOk = "새 대화 시작";   // loc-key
         /// <summary>확인 카드 취소 버튼(번역 키).</summary>
@@ -152,5 +155,36 @@ namespace OpenMascotAI.Server.Protocol
 
         /// <summary>이미 보낸 요청의 응답을 기다리는 중에 다시 눌렀을 때의 안내.</summary>
         public static string AlreadyPendingNotice => Loc.T("새 대화를 시작하는 중이에요. 지금 답이 끝나면 적용돼요.");
+
+        /// <summary>
+        /// 새 대화 시작의 앞 단계 — 트레이·캐릭터 메뉴 '새 대화 시작'과 대화 기록 창 "+ 새 대화"가 함께 쓴다(확인 없이 — 2026-10-13 사용자 결정, C5·C6 검토 후속 M8).
+        /// 연결돼 있지 않으면 그 안내를, 응답을 기다리는 요청이 있으면 기다리는 중 안내를 notify로 넣고 false. 보내도 되면 true.
+        /// </summary>
+        public static bool Preflight(bool connected, bool pending, Action<string> notify)
+        {
+            if (!connected) { notify?.Invoke(Notice(NewConversationOutcome.NotConnected)); return false; }
+            if (pending) { notify?.Invoke(AlreadyPendingNotice); return false; }
+            return true;
+        }
+
+        /// <summary>
+        /// 새 대화 시작 요청을 보낸다(request — ServerClient.RequestNewConversation). 보냈으면 결과마다(시간 초과·늦음 안내 뒤 늦게 온 실제 결과도) onOutcome을 부른 뒤
+        /// 그 안내를 notify로 넣는다. 보내지 못했으면(이미 기다리는 요청) onNotSent를 부르고 기다리는 중 안내를 넣는다. 보냈으면 true.
+        /// </summary>
+        public static bool Send(Func<Action<NewConversationOutcome>, bool> request, Action<string> notify,
+            Action<NewConversationOutcome> onOutcome = null, Action onNotSent = null)
+        {
+            bool sent = request != null && request(outcome =>
+            {
+                onOutcome?.Invoke(outcome);
+                notify?.Invoke(Notice(outcome));
+            });
+            if (!sent)
+            {
+                onNotSent?.Invoke();
+                notify?.Invoke(AlreadyPendingNotice);
+            }
+            return sent;
+        }
     }
 }

@@ -9,9 +9,21 @@ namespace OpenMascotAI.Layout.Tests
         [Test]
         public void Messages_WarnAboutExtractedMemories()
         {
-            StringAssert.Contains("추출한 기억도 함께 지워지며 되돌릴 수 없습니다", LogDeletePrompt.AllMessage);
-            StringAssert.Contains("직접 적은 기억은 남습니다", LogDeletePrompt.AllMessage);
-            StringAssert.Contains("이 대화에서 추출한 기억도 함께 지워", LogDeletePrompt.OneMessage);
+            StringAssert.Contains("뽑아낸 기억도 함께 지워지고 되돌릴 수 없어요", LogDeletePrompt.AllMessage);
+            StringAssert.Contains("직접 적은 기억은 남아요", LogDeletePrompt.AllMessage);
+            StringAssert.Contains("이 대화에서 뽑아낸 기억도 함께 지워", LogDeletePrompt.OneMessage);
+        }
+
+        [Test]
+        public void Messages_UsePoliteStyle_AndTheChatHistoryName()
+        {
+            // 대화 기록 창 삭제 확인 셋 — 해요체(캐릭터 앱 C7, 공통 §5-4 — 옛 "…없습니다"), 창 이름은 '대화 기록'(옛 '채팅 기록')
+            Assert.That(LogDeletePrompt.AllMessage, Does.StartWith("대화 기록을 모두 지울까요?"));
+            foreach (var m in new[] { LogDeletePrompt.AllMessage, LogDeletePrompt.OneMessage, LogDeletePrompt.SessionMessage })
+            {
+                StringAssert.DoesNotContain("니다", m);
+                StringAssert.DoesNotContain("채팅", m);
+            }
         }
 
         [Test]
@@ -115,7 +127,7 @@ namespace OpenMascotAI.Layout.Tests
         [Test]
         public void SessionMessage_WarnsAboutExtractedMemories()
         {
-            StringAssert.Contains("추출한 기억", LogDeletePrompt.SessionMessage);
+            StringAssert.Contains("뽑아낸 기억", LogDeletePrompt.SessionMessage);
             Assert.AreNotEqual(LogDeletePrompt.OneMessage, LogDeletePrompt.SessionMessage);
         }
 

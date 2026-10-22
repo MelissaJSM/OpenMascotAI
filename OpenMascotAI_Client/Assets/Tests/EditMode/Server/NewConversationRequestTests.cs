@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using OpenMascotAI.Server.Protocol;
 
@@ -138,8 +140,9 @@ namespace OpenMascotAI.Server.Protocol.Tests
         [Test]
         public void ConfirmCopy_MatchesTheSpec()
         {
+            // 쓰지 않는 옛 카드의 본문도 창 새 이름(캐릭터 앱 C7 — 옛 '로그 창')
             Assert.That(NewConversationRequest.ConfirmBody,
-                Is.EqualTo("지금 대화는 목록에 남고 새 대화를 시작해요. 로그 창에서 언제든 돌아올 수 있어요."));
+                Is.EqualTo("지금 대화는 목록에 남고 새 대화를 시작해요. 대화 기록 창에서 언제든 돌아올 수 있어요."));
             Assert.That(NewConversationRequest.ConfirmOk, Is.EqualTo("새 대화 시작"));
         }
 
@@ -171,6 +174,36 @@ namespace OpenMascotAI.Server.Protocol.Tests
             // 값이 잘린 원문(끝에서 끊김·"fals")도 예외 없이 기본(true) — CompareOrdinal은 남은 글자까지만 비교한다.
             Assert.IsTrue(NewConversationRequest.ParseCreated("{\"created\":"));
             Assert.IsTrue(NewConversationRequest.ParseCreated("{\"created\":fals"));
+        }
+
+        [Test]
+        public void Preflight_NotConnectedOrPending_SaysSoAndStops()
+        {
+            // 트레이·대화 기록 창 "+ 새 대화"가 같은 흐름 하나(C5·C6 검토 후속 M8) — 보내기 전에 막히는 두 경우와 그 안내
+            var said = new List<string>();
+            Assert.IsFalse(NewConversationRequest.Preflight(connected: false, pending: false, said.Add));
+            Assert.IsFalse(NewConversationRequest.Preflight(connected: true, pending: true, said.Add));
+            Assert.IsTrue(NewConversationRequest.Preflight(connected: true, pending: false, said.Add));
+            Assert.That(said, Is.EqualTo(new[] { NewConversationRequest.Notice(NewConversationOutcome.NotConnected), NewConversationRequest.AlreadyPendingNotice }));
+        }
+
+        [Test]
+        public void Send_SaysEveryOutcome_AndTheNotSentCase()
+        {
+            // 보냈으면 결과마다(늦음 안내 뒤 늦게 온 실제 결과도) 부르는 쪽 일 → 안내, 보내지 못했으면 부르는 쪽 정리 → 기다리는 중 안내
+            var said = new List<string>();
+            var seen = new List<NewConversationOutcome>();
+            Action<NewConversationOutcome> reply = null;
+            Assert.IsTrue(NewConversationRequest.Send(cb => { reply = cb; return true; }, said.Add, seen.Add));
+            reply(NewConversationOutcome.Delayed);
+            reply(NewConversationOutcome.Started);
+            Assert.That(seen, Is.EqualTo(new[] { NewConversationOutcome.Delayed, NewConversationOutcome.Started }));
+            Assert.That(said, Is.EqualTo(new[] { NewConversationRequest.Notice(NewConversationOutcome.Delayed), NewConversationRequest.Notice(NewConversationOutcome.Started) }));
+            bool unlocked = false;
+            said.Clear();
+            Assert.IsFalse(NewConversationRequest.Send(cb => false, said.Add, seen.Add, () => unlocked = true));
+            Assert.IsTrue(unlocked, "보내지 못하면 부르는 쪽 정리(대화 기록 창 잠금 풀기)");
+            Assert.That(said, Is.EqualTo(new[] { NewConversationRequest.AlreadyPendingNotice }));
         }
     }
 }

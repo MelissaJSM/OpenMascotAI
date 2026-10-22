@@ -263,39 +263,27 @@ namespace OpenMascotAI.GUI.Log
             });
         }
 
-        /// <summary>"+ 새 대화" — 확인 카드 없이 바로(트레이와 같은 ServerClient.RequestNewConversation). 결과는 말풍선 안내로, 시작됐으면 로그·목록을 다시 읽는다.
+        /// <summary>"+ 새 대화" — 확인 카드 없이 바로. 흐름(연결·기다리는 요청 확인 → 보내기 → 결과마다 말풍선 안내)은 트레이 '새 대화 시작'과 같은
+        /// NewConversationRequest.Preflight·Send 하나다(C5·C6 검토 후속 M8) — 이 창은 보내는 동안 패널을 잠그고, 시작됐으면 로그·목록을 다시 읽는다.
         /// created=false(빈 세션 재사용)면 "이미 새 대화예요"만.</summary>
         private void BeginNewConversationFromPane()
         {
             var server = GameManager.Instance != null ? GameManager.Instance.ServerClient : null;
             var queue = PendingNoticeRunner.Queue;
-            if (server == null || !server.IsConnected)
-            {
-                queue.EnqueueRepeatable(NewConversationRequest.Notice(NewConversationOutcome.NotConnected));
+            if (!NewConversationRequest.Preflight(server != null && server.IsConnected, server != null && server.NewConversationPending,
+                    text => queue.EnqueueRepeatable(text)))
                 return;
-            }
-            if (server.NewConversationPending)
-            {
-                queue.EnqueueRepeatable(NewConversationRequest.AlreadyPendingNotice);
-                return;
-            }
             if (_paneBusy) return;   // 전환·이름·삭제 요청 중 — 패널이 잠겨 UI로는 닿지 않고, '새 대화를 시작하는 중' 안내는 맞지 않아 조용히
             CancelRename();
             LockPane(true);
             int op = _sessionOpSeq;
             bool unlocked = false;
-            bool sent = server.RequestNewConversation(outcome =>
+            NewConversationRequest.Send(server.RequestNewConversation, text => queue.EnqueueRepeatable(text), outcome =>
             {
                 // 시간 초과 안내 뒤 늦은 실제 결과로 한 번 더 불릴 수 있다 — 잠금은 이 창(op)에서 한 번만 푼다(그사이 건 전환·이름·삭제의 잠금을 풀지 않게).
                 if (!unlocked && op == _sessionOpSeq) { unlocked = true; LockPane(false); }
-                queue.EnqueueRepeatable(NewConversationRequest.Notice(outcome));
                 if (outcome == NewConversationOutcome.Started && op == _sessionOpSeq) ReloadIfOpen();   // 트레이 경로와 같은 재조회(열려 있을 때만)
-            });
-            if (!sent)
-            {
-                LockPane(false);
-                queue.EnqueueRepeatable(NewConversationRequest.AlreadyPendingNotice);
-            }
+            }, () => LockPane(false));
         }
 
         #endregion

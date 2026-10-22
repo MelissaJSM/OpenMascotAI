@@ -137,8 +137,9 @@ namespace OpenMascotAI.Settings.Tests
         {
             var c4b = SettingsLayoutSpec.SceneTexts.Where(t => t.Path.StartsWith(VoiceContent) || t.Path.StartsWith(JarvisContent)).ToList();
             Assert.That(c4b.Count, Is.EqualTo(8), "소리·마이크 탭 7곳(칸 이름 2·말 시작·끝 감지 파일 3·템플릿 자리 글 2) + 자비스 탭 템플릿 자리 글 1");
-            Assert.That(SettingsLayoutSpec.SceneTexts.Count, Is.EqualTo(5 + 30 + 8 + 32 + 17),
-                "배지 5 + 캐릭터·그래픽 30 + 소리·마이크·자비스 8 + 서버 연결·일반·잠금과 옛 팝업 둘 32(C4c) + 업데이트·정보·개발자 도구 17(C4d)");
+            Assert.That(SettingsLayoutSpec.SceneTexts.Count, Is.EqualTo(5 + 30 + 8 + 32 + 17 + 3 + 10),
+                "배지 5 + 캐릭터·그래픽 30 + 소리·마이크·자비스 8 + 서버 연결·일반·잠금과 옛 팝업 둘 32(C4c) + 업데이트·정보·개발자 도구 17(C4d)"
+                + " + 방해 금지 안내·대화 기록 지우기 확인·옛 새 대화 카드 3(C7) + 표정·모션 창 10(C8)");
             Assert.That(c4b.Select(t => t.Path).Distinct().Count(), Is.EqualTo(c4b.Count), "한 자리를 두 번 바꾸지 않는다");
             foreach (var (path, oldText, newText) in c4b)
                 Assert.That(newText, Is.Not.EqualTo(oldText), path);
@@ -479,8 +480,10 @@ namespace OpenMascotAI.Settings.Tests
         [Test]
         public void SceneTexts_ServerGeneralLockTabs_ChangeOnlyTheirOwnPages()
         {
-            var c4c = SettingsLayoutSpec.SceneTexts.Where(t => !IsBadge(t) && (t.Path.StartsWith(MonitoringContent) || t.Path.StartsWith(EtcContent)
-                                                                             || t.Path.StartsWith(LockContent) || t.Path.StartsWith("Dimmers/"))).ToList();
+            // 일반 탭의 방해 금지 안내(C7 — 트레이 새 이름)와 옛 새 대화 카드(C7 — Dimmers/NewConversationAlert)는 아래 C7·C8 테스트가 본다
+            var c4c = SettingsLayoutSpec.SceneTexts.Where(t => !IsBadge(t) && !t.Path.EndsWith("/DndHint")
+                                                               && (t.Path.StartsWith(MonitoringContent) || t.Path.StartsWith(EtcContent)
+                                                                   || t.Path.StartsWith(LockContent) || t.Path.StartsWith("Dimmers/AlartDimmer"))).ToList();
             Assert.That(c4c.Count, Is.EqualTo(32), "서버 연결 9 + 일반 10 + 잠금 11 + 쓰지 않는 옛 팝업 본문 2");
             Assert.That(c4c.Select(t => t.Path).Distinct().Count(), Is.EqualTo(c4c.Count), "한 자리를 두 번 바꾸지 않는다");
             foreach (var (path, oldText, newText) in c4c)
@@ -573,6 +576,50 @@ namespace OpenMascotAI.Settings.Tests
             };
             var left = old.Where(t => texts.Contains(t)).Concat(texts.Where(t => t.StartsWith("설정을 처음 상태로 되돌립니다. 되돌린 뒤"))).ToArray();
             Assert.That(left, Is.Empty, "옛 글이 씬에 남아 있다(베이커 미실행 또는 옛 탭 베이커 재실행): " + string.Join(", ", left));
+        }
+
+        // ── 트레이 새 이름·대화 기록·표정·모션 창(캐릭터 앱 C7·C8 — 스펙 2026-10-16 §6·§7·§9-4·§5) ──────────────────────────
+        [Test]
+        public void SceneTexts_TrayNamesChatHistoryAndMappingWindow_ChangeOnlyTheirOwnTexts()
+        {
+            var c7 = SettingsLayoutSpec.SceneTexts.Where(t => t.Path.EndsWith("/DndHint") || t.Path.StartsWith("LogPanel/")
+                                                              || t.Path.StartsWith("Dimmers/NewConversationAlert/")).ToList();
+            var c8 = SettingsLayoutSpec.SceneTexts.Where(t => t.Path.StartsWith("CharacterMappingPanel/")).ToList();
+            Assert.That(c7.Count, Is.EqualTo(3), "방해 금지 안내·대화 기록 [전체 삭제] 확인·쓰지 않는 옛 새 대화 카드 본문");
+            Assert.That(c8.Count, Is.EqualTo(10), "버튼 1·버튼 위 안내 자리 글 1·다시 배정 확인 1·카드 머리 3·감정 칸 이름 1·버튼 2·안내 1");
+            Assert.That(c7.Concat(c8).Select(t => t.Path).Distinct().Count(), Is.EqualTo(13), "한 자리를 두 번 바꾸지 않는다");
+            foreach (var (path, oldText, newText) in c7.Concat(c8))
+            {
+                Assert.That(newText, Is.Not.EqualTo(oldText), path);
+                StringAssert.DoesNotContain("니다", newText, path + " — 해요체");
+                foreach (var old in new[] { "조용히", "로그 창", "매핑", "슬롯", "파츠", "[내장]", "자동 배정" })
+                    StringAssert.DoesNotContain(old, newText, path + " — 옛 이름");
+            }
+            StringAssert.Contains("'먼저 말 걸기 30분·1시간 쉬기'", SettingsLayoutSpec.DndHintText, "트레이 새 이름(스펙 §6)");
+            Assert.That(ToOf("표정 슬롯"), Is.EqualTo("감정별 표정"));
+            Assert.That(ToOf("로딩"), Is.EqualTo(SettingsLayoutSpec.ThinkingSlotLabel), "감정 이미지 칸과 같은 이름 '생각 중'(스펙 §7)");
+            Assert.That(ToOf("파츠 그룹"), Is.EqualTo("부위별 터치 반응"));
+            Assert.That(ToOf("폴더 파일로 자동 배정"), Is.EqualTo(SettingsLayoutSpec.MappingAutoMapLabel));
+            Assert.That(c8.Single(t => t.Path == "CharacterMappingPanel/ActionsHint").To, Is.Empty, "런타임이 늘 덮어쓰는 자리 글이라 비운다");
+            Assert.That(SettingsLayoutSpec.PrefabTexts.Single(p => p.Prefab.EndsWith("/PartGroupRow.prefab")).To, Is.EqualTo(SettingsLayoutSpec.MappingPartNamePlaceholder));
+        }
+
+        [Test]
+        public void MainScene_HasNoOldTrayChatHistoryAndMappingTexts()
+        {
+            // 캐릭터 앱 C7·C8 — 베이크 뒤 씬 어디에도 남지 않는 옛 글('로딩'은 다른 자리 글에도 있어 뺐다)
+            var texts = AllSceneStrings();
+            var old = new[]
+            {
+                "리얼톡 화면 보기와 알림 말하기를 쉬어요(직접 보낸 대화와 하루 첫 인사는 그대로). 프로그램은 쉼표로 적어요. 트레이의 '30분 조용히'·'1시간 조용히'로 잠깐 쉴 수도 있어요.",
+                "채팅 기록을 전부 삭제할까요?\n이 대화들에서 추출한 기억도 함께 지워지며 되돌릴 수 없습니다.\n(직접 적은 기억은 남습니다)",
+                "지금 대화는 목록에 남고 새 대화를 시작해요. 로그 창에서 언제든 돌아올 수 있어요.",
+                "폴더 파일로 자동 배정", "표정 슬롯", "파츠 그룹", "그룹 추가", "모션 일괄 선택", "캐릭터 모션 우선",
+                "폴더의 표정·모션 파일을 이름 기준으로 다시 배정할까요? 지금 지정한 연결은 모두 초기화됩니다.",
+            };
+            var left = old.Where(t => texts.Contains(t))
+                .Concat(texts.Where(t => t.StartsWith("체크된 모션만 재생됩니다.") || t.StartsWith("표정·모션 만들기: 이 모델의 파라미터로"))).ToArray();
+            Assert.That(left, Is.Empty, "옛 글이 씬에 남아 있다(베이커 미실행 또는 옛 베이커 재실행): " + string.Join(", ", left));
         }
 
         // ── 프리팹 글자(캐릭터 앱 C3 — C1 검토 후속 I1) ──────────────────────────

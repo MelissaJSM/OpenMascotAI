@@ -33,7 +33,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         public const string DndTimeLabelText = "시간";   // loc-key
         public const string DndAppsLabelText = "이 프로그램을 쓰는 동안";   // loc-key
         public const string DndAppsPlaceholder = "예: game.exe, obs64";   // loc-key
-        public const string DndHintText = "리얼톡 화면 보기와 알림 말하기를 쉬어요(직접 보낸 대화와 하루 첫 인사는 그대로). 프로그램은 쉼표로 적어요. 트레이의 '30분 조용히'·'1시간 조용히'로 잠깐 쉴 수도 있어요.";   // loc-key
+        /// <summary>안내 — 씬 글자 표(SettingsLayoutSpec.DndHintText — 트레이 새 이름, 캐릭터 앱 C7)와 같은 글. 옛 QuietHotkeyUiBaker(재실행 금지)가 이 상수로 대조한다.</summary>
+        public const string DndHintText = SettingsLayoutSpec.DndHintText;
 
         // ── 알림 필터 카드 ───────────────────────────────────────────────────
         /// <summary>카드 이름.</summary>

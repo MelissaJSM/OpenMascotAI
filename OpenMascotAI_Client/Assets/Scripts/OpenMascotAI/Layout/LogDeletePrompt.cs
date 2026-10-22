@@ -4,7 +4,8 @@
 // 세 번째 모드 = 세션 삭제(2026-10-08) — 로그 창 왼쪽 대화 목록의 우클릭 '이 대화 삭제'도 같은 카드다.
 // 어느 쪽으로 열렸는지(한 건이면 그 로그 id, 세션이면 그 세션 id)와 카드 문구를 들고, [삭제]/[취소] 응답을 할 일로 바꾼다. 순수.
 // 서버는 로그를 지울 때 그 대화에서 추출한 기억도 지운다(직접 적은 기억은 남는다) — 세 문구 모두 그 사실을 알린다.
-// 전체 삭제 문구(AllMessage)는 씬 카드 문구의 원문이기도 하다(LogDeleteConfirmBaker가 굽고 SelfCheck로 대조).
+// 전체 삭제 문구(AllMessage)는 씬 카드 문구의 원문이기도 하다(LogDeleteConfirmBaker가 굽고 SelfCheck로 대조 — 2026-10-23 캐릭터 앱 C7이 세 문구를 해요체로 바꾸며
+// 씬 글은 SettingsLayoutSpec.ChatHistoryDeleteAllText(같은 글 — EditMode UiText/SceneTextSourcesTests가 맞춘다)로 SettingsLayoutBaker가 바꿨다).
 // 전체 삭제가 실패하면 창 안에 이유 후보와 할 일을 적은 한 줄(AllFailedLine — 스펙 2026-10-16 character-app-ui §5-2·§9-4, 캐릭터 앱 C6)을 보인다 — 서버 응답에는
 // ok만 있어 이유를 모른다(사유 코드는 2단계). 말풍선 대사는 그대로 둔다.
 // EN: State of the log window's delete confirmation card (C5): one card serves "delete all", the per-entry "delete" item,
@@ -36,11 +37,11 @@ namespace OpenMascotAI.Layout
     public sealed class LogDeletePrompt
     {
         /// <summary>전체 삭제 문구(번역 키·씬 원문).</summary>
-        public const string AllMessage = "채팅 기록을 전부 삭제할까요?\n이 대화들에서 추출한 기억도 함께 지워지며 되돌릴 수 없습니다.\n(직접 적은 기억은 남습니다)";   // loc-key
+        public const string AllMessage = "대화 기록을 모두 지울까요?\n이 대화들에서 뽑아낸 기억도 함께 지워지고 되돌릴 수 없어요.\n(직접 적은 기억은 남아요)";   // loc-key
         /// <summary>한 건 삭제 문구(번역 키).</summary>
-        public const string OneMessage = "이 대화를 삭제할까요?\n이 대화에서 추출한 기억도 함께 지워지며 되돌릴 수 없습니다.";   // loc-key
-        /// <summary>세션 삭제 문구(번역 키) — 로그 창 왼쪽 목록의 '이 대화 삭제'(스펙 2026-10-08 §6-2).</summary>
-        public const string SessionMessage = "이 대화를 목록에서 지울까요?\n이 대화와 거기서 추출한 기억이 지워지며 되돌릴 수 없습니다.";   // loc-key
+        public const string OneMessage = "이 대화를 지울까요?\n이 대화에서 뽑아낸 기억도 함께 지워지고 되돌릴 수 없어요.";   // loc-key
+        /// <summary>세션 삭제 문구(번역 키) — 대화 기록 창 왼쪽 목록의 '이 대화 삭제'(스펙 2026-10-08 §6-2).</summary>
+        public const string SessionMessage = "이 대화를 목록에서 지울까요?\n이 대화와 거기서 뽑아낸 기억이 지워지고 되돌릴 수 없어요.";   // loc-key
 
         int _pendingId;          // 한 건 삭제 대상 로그 id(0 = 아님)
         int _pendingSessionId;   // 세션 삭제 대상 세션 id(0 = 아님) — 둘 중 많아야 하나만 0보다 크고, 둘 다 0이면 전체 삭제 모드

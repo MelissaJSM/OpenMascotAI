@@ -8,7 +8,8 @@
 // 글자(캐릭터 앱 C4c)·업데이트·정보·개발자 도구 탭 글자(캐릭터 앱 C4d — 그 세 페이지는 카드 순서를 이 표가 갖지 않고 글자만)를 갖는다. 자비스는 코드가 행을
 // 만들어 그 코드 순서가 진실이다(JarvisTabController.BuildRows — 이 표는 그 탭 템플릿의 자리 글만 비운다). 기본 카드 안의 고급 줄(Settings/SettingLevels)은 행 순서(Rows)에서 카드 맨 아래에 모은다 — 런타임이 그 앞에
 // "고급" 소제목 줄을 끼운다(스펙 §4-3). 단계만 바꿀 때는 이 표가 아니라 SettingLevels를 고친다(베이크 없음). 높이가 고정된 칸에 갇힌 안내 글의 글 높이
-// 맞춤(FitTexts — 캐릭터 앱 C7·C8, 런타임 GUI/Widgets/TextHeightFit — 베이크 없음)도 여기 둔다.
+// 맞춤(FitTexts — 캐릭터 앱 C7·C8, 런타임 GUI/Widgets/TextHeightFit — 베이크 없음)과 트레이 새 이름·대화 기록 창·표정·모션 창 글자(캐릭터 앱 C7·C8 — 일반 탭
+// 방해 금지 안내·대화 기록 지우기 확인·쓰지 않는 옛 새 대화 카드 본문·표정·모션 창 카드 머리·버튼·안내·부위 줄 프리팹 빈칸 안내)도 여기 둔다.
 // 보는 곳: Editor/SettingsLayoutBaker(씬을 이 순서로 다시 쌓음)·Editor/SettingTabOrderBaker(탭 이름)·GUI/SettingsUi/SettingsLayoutCheck(기동 자가
 // 점검)·GUI/SettingsUi/SettingsViewFilter("고급" 소제목)·GUI/Bootstrap(옮긴 카드의 경로)·GUI/Widgets/TextHeightFit(글 높이 맞춤)·EditMode 테스트.
 // EN: Single source of truth for the settings-card order per scene-baked tab plus the 2026-10 tab merge (card moves, retired pages,
@@ -238,6 +239,36 @@ namespace OpenMascotAI.Settings
         /// <summary>개발자 도구 — 마우스 아래 부위(옛 '히트 파츠').</summary>
         public const string HitPartLabel = "마우스 아래 부위";   // loc-key
 
+        // 트레이 새 이름·대화 기록·표정·모션 창 글자(캐릭터 앱 C7·C8 — 스펙 2026-10-16 character-app-ui §6·§7·§9-4·§5). 옛 베이커가 구운 글 셋(방해 금지 안내 —
+        // QuietHotkeyUiBaker, 대화 기록 지우기 확인 — LogDeleteConfirmBaker, 쓰지 않는 옛 새 대화 카드 — ServerFeatureUiBaker·NewConversationCardBaker, 모두 재실행 금지)은
+        // 그 베이커가 대조하는 상수와 같은 글로 바꾼다 — GUI/SettingsUi/QuietCardsBinder.DndHintText는 이 상수를 부르고, Layout/LogDeletePrompt.AllMessage·
+        // Server.Protocol/NewConversationRequest.ConfirmBody는 이 어셈블리가 부를 수 없어 같은 글을 두 곳에 두고 EditMode UiText/SceneTextSourcesTests가 맞춘다.
+        // 표정·모션 창은 CharacterUiBaker(재실행 금지)가 구웠다 — 버튼 위 안내(ActionsHint)는 런타임이 늘 덮어쓰는 자리 글이라 비운다.
+        /// <summary>일반 탭 방해 금지 안내(옛 '…트레이의 '30분 조용히'·'1시간 조용히'로…' — 트레이 새 이름, 캐릭터 앱 C7).</summary>
+        public const string DndHintText = "리얼톡 화면 보기와 알림 말하기를 쉬어요(직접 보낸 대화와 하루 첫 인사는 그대로). 프로그램은 쉼표로 적어요. 트레이의 '먼저 말 걸기 30분·1시간 쉬기'로 잠깐 쉴 수도 있어요.";   // loc-key
+        /// <summary>대화 기록 창 [전체 삭제] 확인 본문(옛 '채팅 기록을 전부 삭제할까요?…없습니다.' — 해요체, Layout/LogDeletePrompt.AllMessage와 같은 글).</summary>
+        public const string ChatHistoryDeleteAllText = "대화 기록을 모두 지울까요?\n이 대화들에서 뽑아낸 기억도 함께 지워지고 되돌릴 수 없어요.\n(직접 적은 기억은 남아요)";   // loc-key
+        /// <summary>쓰지 않는 옛 '새 대화 시작' 확인 카드 본문(옛 '…로그 창에서…' — 창 새 이름, Server.Protocol/NewConversationRequest.ConfirmBody와 같은 글).</summary>
+        public const string NewConversationCardBody = "지금 대화는 목록에 남고 새 대화를 시작해요. 대화 기록 창에서 언제든 돌아올 수 있어요.";   // loc-key
+        /// <summary>표정·모션 창 — 감정 칸 카드 머리(옛 '표정 슬롯').</summary>
+        public const string MappingExpressionHeader = "감정별 표정";   // loc-key
+        /// <summary>표정·모션 창 — 부위 카드 머리(옛 '파츠 그룹' — 고급 카드, 스펙 §4-7).</summary>
+        public const string MappingPartsHeader = "부위별 터치 반응";   // loc-key
+        /// <summary>표정·모션 창 — [부위 추가](옛 [그룹 추가]).</summary>
+        public const string MappingAddPartLabel = "부위 추가";   // loc-key
+        /// <summary>표정·모션 창 — 부위 줄 이름 칸의 빈칸 안내(옛 '그룹 이름' — PartGroupRow 프리팹).</summary>
+        public const string MappingPartNamePlaceholder = "부위 이름";   // loc-key
+        /// <summary>표정·모션 창 — 한 번에 고르기 카드 머리(옛 '모션 일괄 선택').</summary>
+        public const string MappingPresetHeader = "모션 한 번에 고르기";   // loc-key
+        /// <summary>표정·모션 창 — [캐릭터 모션 먼저](옛 [캐릭터 모션 우선]).</summary>
+        public const string MappingPresetAuthorLabel = "캐릭터 모션 먼저";   // loc-key
+        /// <summary>표정·모션 창 — 한 번에 고르기 안내(옛 '체크된 모션만 재생됩니다. [캐릭터]는…' — 줄의 출처 표시 셋, Characters/Ui/MappingNames와 같은 말, 해요체).</summary>
+        public const string MappingPresetHint = "켜진 모션만 나와요. '캐릭터'는 캐릭터 폴더에 있던 모션, '자동 생성'은 [표정·모션 만들기]로 만든 모션, '기본 제공'은 앱에 들어 있는 3D 기본 세트예요. 아래 버튼은 모든 목록의 켜고 끄기를 한 번에 바꿔요.";   // loc-key
+        /// <summary>표정·모션 창 — [폴더 파일로 다시 배정](옛 [폴더 파일로 자동 배정] — 스펙 §7, 확인 카드와 실패 알림의 제목도 같은 말: Characters/Ui/MappingWindowModel.AutoMapTitle).</summary>
+        public const string MappingAutoMapLabel = "폴더 파일로 다시 배정";   // loc-key
+        /// <summary>표정·모션 창 — 다시 배정 확인 카드 본문(옛 '…지금 지정한 연결은 모두 초기화됩니다.' — 해요체).</summary>
+        public const string MappingRemapConfirm = "폴더의 표정·모션 파일을 이름에 맞춰 다시 배정할까요? 지금 직접 고른 연결은 모두 처음으로 돌아가요.";   // loc-key
+
         // 2026-10 탭 재구성(스펙 2026-10-16 character-app-ui §2-2)으로 옛 탭이 합친 탭의 카드가 된 이름 — 베이커가 옮기며 붙이고, 트레이·자비스가 그 카드로 스크롤한다.
         /// <summary>'비밀번호 바꾸기' 카드 — 옛 비밀번호 탭의 카드를 잠금 탭으로 옮긴 이름.</summary>
         public const string PasswordCardId = "PasswordCard";
@@ -327,7 +358,8 @@ namespace OpenMascotAI.Settings
         /// 자리 글이라 비운다(옛 합니다체 글이 번역 표·문구 게이트에 남지 않게).
         /// C4c는 서버 연결·일반·잠금 탭의 칸 이름·빈칸 안내·안내 글·확인 카드 글, 그리고 쓰지 않는 옛 팝업 둘(AlartDimmerReset·AlartDimmerLock — 지금은 탭 안의
         /// 확인 카드를 쓰고 팝업은 옛 베이커의 복제 원본으로만 남았다)의 본문을 비운다. C4d는 업데이트·정보·개발자 도구 탭의 글(개발자 도구 기록 칸의 자리 글은
-        /// 탭이 보일 때마다 런타임이 다시 쓰므로 비운다).
+        /// 탭이 보일 때마다 런타임이 다시 쓰므로 비운다). C7은 트레이 새 이름이 든 방해 금지 안내·대화 기록 [전체 삭제] 확인(해요체)·쓰지 않는 옛 새 대화 카드 본문
+        /// (창 새 이름), C8은 표정·모션 창의 카드 머리·버튼·안내·확인 카드 글(스펙 §7).
         /// </summary>
         public static readonly IReadOnlyList<(string Path, string From, string To)> SceneTexts = new[]
         {
@@ -433,6 +465,21 @@ namespace OpenMascotAI.Settings
             (PagePath("Debug", "CharCard/BoundsRow/Label"), "화면 바운즈", ScreenBoundsLabel),   // loc-ignore
             (PagePath("Debug", "WindowCard/HitRow/Label"), "히트 파츠", HitPartLabel),   // loc-ignore
             (PagePath("Debug", "LogCard/LogRow/LogText"), "(로그 없음)", ""),   // loc-ignore — 탭이 보일 때마다 런타임이 다시 쓰는 자리 글
+            // ── 트레이 새 이름·대화 기록(캐릭터 앱 C7 — 스펙 §6·§9-4·§5-2; 옛 베이커가 대조하는 상수와 같은 글) ──
+            (PagePath("Etc", "DoNotDisturbCard/DndHint"), OldDndHint, DndHintText),
+            ("LogPanel/AllDeleteAlert/Alert/Main/Text (TMP)", OldChatHistoryDeleteAll, ChatHistoryDeleteAllText),
+            ("Dimmers/NewConversationAlert/Alert/Main/Text (TMP)", OldNewConversationCardBody, NewConversationCardBody),
+            // ── 표정·모션 설정 창(캐릭터 앱 C8 — 스펙 §7) ──
+            ("CharacterMappingPanel/Actions/AutoMapButton/Label", "폴더 파일로 자동 배정", MappingAutoMapLabel),   // loc-ignore — 옛 글자는 비교용 원문
+            ("CharacterMappingPanel/ActionsHint", OldMappingActionsHint, ""),
+            (MappingPath("ConfirmCard/MapConfirm/ConfirmText"), OldMappingRemapConfirm, MappingRemapConfirm),
+            (MappingPath("ExpressionCard/CardHeader"), "표정 슬롯", MappingExpressionHeader),   // loc-ignore — 옛 글자는 비교용 원문
+            (MappingPath("ExpressionCard/Expr_Loading/Text (TMP)"), "로딩", ThinkingSlotLabel),   // loc-ignore — 감정 이미지 칸과 같은 이름 '생각 중'
+            (MappingPath("MotionPresetCard/CardHeader"), "모션 일괄 선택", MappingPresetHeader),   // loc-ignore
+            (MappingPath("MotionPresetCard/PresetActions/PresetAuthor/Label"), "캐릭터 모션 우선", MappingPresetAuthorLabel),   // loc-ignore
+            (MappingPath("MotionPresetCard/PresetHint/Text"), OldMappingPresetHint, MappingPresetHint),
+            (MappingPath("GroupCard/CardHeader"), "파츠 그룹", MappingPartsHeader),   // loc-ignore
+            (MappingPath("GroupCard/GroupActions/AddGroup/Label"), "그룹 추가", MappingAddPartLabel),   // loc-ignore
         };
 
         /// <summary>옛 감정 이미지 안내 글(비교용 원문 — 합니다체).</summary>
@@ -455,6 +502,18 @@ namespace OpenMascotAI.Settings
         const string OldAboutLicense = "해당 프로젝트는 MIT 라이선스의 영향을 받으며 일부 라이브러리는 다른 라이선스의 영향을 받습니다.";   // loc-ignore — 옛 글자는 비교용 원문
         /// <summary>옛 그래픽 탭 이방성 필터링 줄 이름(비교용 원문 — 캐릭터 앱 C4a가 구운 글, 괄호 앞이 붙어 있다).</summary>
         const string OldAnisotropicLabel = "비스듬한 면 선명하게(이방성 필터링)";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 방해 금지 안내(비교용 원문 — 트레이 옛 이름 '30분 조용히'·'1시간 조용히').</summary>
+        const string OldDndHint = "리얼톡 화면 보기와 알림 말하기를 쉬어요(직접 보낸 대화와 하루 첫 인사는 그대로). 프로그램은 쉼표로 적어요. 트레이의 '30분 조용히'·'1시간 조용히'로 잠깐 쉴 수도 있어요.";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 대화 기록 [전체 삭제] 확인 본문(비교용 원문 — 합니다체).</summary>
+        const string OldChatHistoryDeleteAll = "채팅 기록을 전부 삭제할까요?\n이 대화들에서 추출한 기억도 함께 지워지며 되돌릴 수 없습니다.\n(직접 적은 기억은 남습니다)";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>쓰지 않는 옛 새 대화 카드 본문(비교용 원문 — 옛 창 이름 '로그 창').</summary>
+        const string OldNewConversationCardBody = "지금 대화는 목록에 남고 새 대화를 시작해요. 로그 창에서 언제든 돌아올 수 있어요.";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 표정·모션 창 버튼 위 안내(비교용 원문 — 합니다체, CharacterUiBaker가 구운 기본 글).</summary>
+        const string OldMappingActionsHint = "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 빈 칸에 연결합니다(원작자 파일은 건드리지 않음).\n폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 다시 배정 확인 카드 본문(비교용 원문 — 합니다체).</summary>
+        const string OldMappingRemapConfirm = "폴더의 표정·모션 파일을 이름 기준으로 다시 배정할까요? 지금 지정한 연결은 모두 초기화됩니다.";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 한 번에 고르기 안내(비교용 원문 — 합니다체·옛 출처 표시).</summary>
+        const string OldMappingPresetHint = "체크된 모션만 재생됩니다. [캐릭터]는 캐릭터 폴더에 있던 모션, [자동 생성]은 만들기로 만든 모션, [내장]은 앱에 들어 있는 3D 기본 세트입니다. 아래 버튼은 대기·터치·반응·파츠 그룹의 체크 상태를 한 번에 바꿉니다.";   // loc-ignore — 옛 글자는 비교용 원문
 
         /// <summary>창 제목 바꾸기: (GUI/TotalCanvas 아래 창 이름, 옛 제목, 새 제목) — 제목 글자(ChromeTitleBar/Title)와 크롬의 Title 값을 함께 바꾼다.</summary>
         public static readonly IReadOnlyList<(string Window, string From, string To)> WindowTitles = new[]
@@ -474,6 +533,8 @@ namespace OpenMascotAI.Settings
             ("Assets/Prefabs/AlartDimmer Variant.prefab", "Alert/Main/Text (TMP)", "종료 하시겠습니까?", AlertDefaultBody),   // loc-ignore — 옛 글자는 비교용 원문
             ("Assets/Prefabs/DownLoad.prefab", "DownLoadAgree/DownLoadAgreeText", "모델의 사용 조항에 동의합니다.", VadAgreeLabel),   // loc-ignore — 옛 글자는 비교용 원문
             ("Assets/Prefabs/DownLoad.prefab", "DownLoadButton/DownLoadButtonText", "다운로드", VadDownloadButton),   // loc-ignore — 옛 글자는 비교용 원문
+            // 표정·모션 창 부위 줄(캐릭터 앱 C8) — 런타임이 줄마다 만드는 프리팹이라 씬이 아니라 프리팹 글을 바꾼다(SceneLocalizer.Apply가 만든 줄을 번역한다)
+            ("Assets/Prefabs/UiObject/PartGroupRow.prefab", "Line/Name/Text Area/Placeholder", "그룹 이름", MappingPartNamePlaceholder),   // loc-ignore — 옛 글자는 비교용 원문
         };
 
         /// <summary>알림 팝업 프리팹(AlartDimmer Variant)의 본문 기본 글 — 씬의 인스턴스가 덮어써 화면에는 나오지 않는다.</summary>

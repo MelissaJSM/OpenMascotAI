@@ -262,28 +262,20 @@ namespace OpenMascotAI.GUI.Bootstrap
         /// 대화 기록 창 왼쪽 목록에 남아 지워지는 것이 없다 — 대화 기록 창 "+ 새 대화"와 같은 동작, 스펙 2026-10-16 character-app-ui §9-4·2026-10-13 사용자 결정, 캐릭터 앱 C6).
         /// 결과(시작됨 — 이전 대화가 어디 있는지까지·이미 새 대화·실패·시간 초과·늦음·미연결 — 늦음·시간 초과 뒤 실제 결과가 오면 그것도)는 말풍선 안내로(말하는 중이면
         /// 끝난 뒤), 시작됐으면 열린 대화 기록 창(오른쪽 대화·왼쪽 대화 목록)을 다시 읽는다. 옛 확인 카드(Dimmers/NewConversationAlert)는 씬에 남아 쓰지 않는다.
+        /// 흐름(연결·기다리는 요청 확인 → 보내기 → 결과마다 안내)은 대화 기록 창 "+ 새 대화"와 같은 NewConversationRequest.Preflight·Send 하나다(C5·C6 검토 후속 M8 —
+        /// 서버 클라이언트가 없으면 이제 조용히 끝내지 않고 '연결되어 있지 않아…' 안내를 낸다).
         /// </summary>
         static void BeginNewConversation(GameManager gm, ServerClient server)
         {
-            if (server == null) return;
             var queue = PendingNoticeRunner.Queue;
-            if (!server.IsConnected)
-            {
-                queue.EnqueueRepeatable(OpenMascotAI.Server.Protocol.NewConversationRequest.Notice(OpenMascotAI.Server.Protocol.NewConversationOutcome.NotConnected));
+            if (!OpenMascotAI.Server.Protocol.NewConversationRequest.Preflight(server != null && server.IsConnected, server != null && server.NewConversationPending,
+                    text => queue.EnqueueRepeatable(text)))
                 return;
-            }
-            if (server.NewConversationPending)
+            OpenMascotAI.Server.Protocol.NewConversationRequest.Send(server.RequestNewConversation, text => queue.EnqueueRepeatable(text), outcome =>
             {
-                queue.EnqueueRepeatable(OpenMascotAI.Server.Protocol.NewConversationRequest.AlreadyPendingNotice);
-                return;
-            }
-            bool sent = server.RequestNewConversation(outcome =>
-            {
-                queue.EnqueueRepeatable(OpenMascotAI.Server.Protocol.NewConversationRequest.Notice(outcome));
                 if (outcome == OpenMascotAI.Server.Protocol.NewConversationOutcome.Started && gm != null && gm.LogController != null)
                     gm.LogController.ReloadIfOpen();
             });
-            if (!sent) queue.EnqueueRepeatable(OpenMascotAI.Server.Protocol.NewConversationRequest.AlreadyPendingNotice);
         }
 
         /// <summary>즉시 종료 — ProgramShutdown.QuitGame(true)를 우선하고, 없으면 Application.Quit 폴백.</summary>
