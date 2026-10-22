@@ -40,7 +40,7 @@
 import { api } from "../api.js";
 import { setBusy } from "../busy.js";
 import { confirmDialog, promptDialog } from "../dialog.js";
-import { NEXT_CLIENT_SCREENS } from "../client_screens.js";
+import { CLIENT_SCREENS } from "../client_screens.js";
 import { fillMore, moreHtml } from "../details.js";
 import { settingAttrs } from "../levels.js";
 import { rememberFocus, restoreFocus } from "../row_focus.js";
@@ -248,7 +248,7 @@ export function init(_state) {
         <button id="mem-session-refresh">${t("목록 새로고침")}</button>
       </div>
       <div class="row"><span class="muted">
-        ${t("[이어서 하기]를 누르면 캐릭터 앱의 다음 말부터 그 대화로 이어집니다(열어 둔 캐릭터 앱의 {0} 창은 다시 여세요). 기억은 모든 대화가 함께 쓰고, 대화를 지우면 그 대화에서 뽑아낸 기억도 지워집니다.", t(NEXT_CLIENT_SCREENS.chatHistory))}
+        ${t("[이어서 하기]를 누르면 캐릭터 앱의 다음 말부터 그 대화로 이어집니다(열어 둔 캐릭터 앱의 {0} 창은 다시 여세요). 기억은 모든 대화가 함께 쓰고, 대화를 지우면 그 대화에서 뽑아낸 기억도 지워집니다.", t(CLIENT_SCREENS.chatHistory))}
       </span></div>
       <div class="row"><div id="mem-session-grid" class="sqlb-grid grow"></div></div>
       <div class="row"><span id="mem-session-status" class="muted" role="status"></span></div>

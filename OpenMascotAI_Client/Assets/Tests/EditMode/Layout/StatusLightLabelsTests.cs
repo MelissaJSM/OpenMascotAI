@@ -22,7 +22,7 @@ namespace OpenMascotAI.Layout.Tests
             // 캐릭터 앱 C3 — 상태등 풍선도 서버 연결 탭 상태 줄과 같은 짧은 원인 한 줄(스펙 2026-10-16 character-app-ui §8-6)
             Assert.AreEqual("서버: 연결 끊김 — 서버가 꺼져 있어요",
                 StatusLightLabels.ServerDetail(ServerLink.Disconnected, false, "", causeLine: "서버가 꺼져 있어요"));
-            Assert.AreEqual("서버: 연결 끊김 — 서버가 꺼져 있어요\n목소리: 꺼짐(조용한 모드)",
+            Assert.AreEqual("서버: 연결 끊김 — 서버가 꺼져 있어요\n목소리: 꺼짐",
                 StatusLightLabels.ServerDetail(ServerLink.Disconnected, true, "외부 전송: 없음", causeLine: "서버가 꺼져 있어요"));
             Assert.AreEqual("서버: 연결 끊김", StatusLightLabels.ServerDetail(ServerLink.Disconnected, false, "", causeLine: ""), "원인을 모르면 그대로");
             Assert.AreEqual("서버: 연결됨", StatusLightLabels.ServerDetail(ServerLink.Connected, false, "", causeLine: "서버가 꺼져 있어요"), "붙어 있으면 원인 줄이 없다");
@@ -35,16 +35,16 @@ namespace OpenMascotAI.Layout.Tests
         {
             const string outbound = "외부 전송: API 모드(openai)";
             Assert.AreEqual("서버: 연결됨", StatusLightLabels.ServerDetail(ServerLink.Connected, false, ""));
-            Assert.AreEqual("서버: 연결됨\n목소리: 꺼짐(조용한 모드)", StatusLightLabels.ServerDetail(ServerLink.Connected, true, null));
+            Assert.AreEqual("서버: 연결됨\n목소리: 꺼짐", StatusLightLabels.ServerDetail(ServerLink.Connected, true, null));
             Assert.AreEqual("서버: 연결됨\n" + outbound, StatusLightLabels.ServerDetail(ServerLink.Connected, false, outbound));
-            Assert.AreEqual("서버: 연결됨\n목소리: 꺼짐(조용한 모드)\n" + outbound, StatusLightLabels.ServerDetail(ServerLink.Connected, true, outbound));
+            Assert.AreEqual("서버: 연결됨\n목소리: 꺼짐\n" + outbound, StatusLightLabels.ServerDetail(ServerLink.Connected, true, outbound));
         }
 
         [Test]
         public void ServerDetail_HidesOutboundWhenNotConnected_ButKeepsQuiet()
         {
             // 끊긴 동안의 외부 전송 정보는 낡았다 — 서버 모드는 다시 붙을 때 새로 받는다.
-            Assert.AreEqual("서버: 연결 끊김\n목소리: 꺼짐(조용한 모드)",
+            Assert.AreEqual("서버: 연결 끊김\n목소리: 꺼짐",
                 StatusLightLabels.ServerDetail(ServerLink.Disconnected, true, "외부 전송: 없음"));
             Assert.AreEqual("서버: 접속 코드가 맞지 않아요", StatusLightLabels.ServerDetail(ServerLink.AccessDenied, false, "외부 전송: 없음"));
         }
@@ -65,7 +65,7 @@ namespace OpenMascotAI.Layout.Tests
 
         [Test]
         public void QuietLine_Text()
-            => Assert.AreEqual("목소리: 꺼짐(조용한 모드)", StatusLightLabels.QuietLine);
+            => Assert.AreEqual("목소리: 꺼짐", StatusLightLabels.QuietLine, "트레이 이름이 '목소리 끄기'(옛 '조용한 모드') — 상태등은 꺼졌다는 사실만(스펙 §5-2)");
 
         // ── K9: 방해 금지 줄·단축키 실패 줄 ───────────────────────────────────
 

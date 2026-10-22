@@ -271,16 +271,6 @@
       "ctx": ""
     },
     {
-      "ko": "1시간 조용히",
-      "en": "Quiet for 1 hour",
-      "ctx": ""
-    },
-    {
-      "ko": "1시간 조용히 ({0}분 남음)",
-      "en": "Quiet for 1 hour ({0} min left)",
-      "ctx": ""
-    },
-    {
       "ko": "1초",
       "en": "1s",
       "ctx": ""
@@ -288,16 +278,6 @@
     {
       "ko": "30분 동안 리얼톡·알림으로 먼저 말을 걸지 않아요",
       "en": "Won't start talking from RealTalk or alerts for 30 minutes",
-      "ctx": ""
-    },
-    {
-      "ko": "30분 조용히",
-      "en": "Quiet for 30 min",
-      "ctx": ""
-    },
-    {
-      "ko": "30분 조용히 ({0}분 남음)",
-      "en": "Quiet for 30 min ({0} min left)",
       "ctx": ""
     },
     {
@@ -1481,11 +1461,6 @@
       "ctx": ""
     },
     {
-      "ko": "로그",
-      "en": "Log",
-      "ctx": ""
-    },
-    {
       "ko": "로그 메뉴를 닫아요. 현재에 집중할게요!",
       "en": "Closing the log menu. Back to the present!",
       "ctx": ""
@@ -1583,11 +1558,6 @@
     {
       "ko": "마스코트 자신 — 창 보이기·숨기기, 모드 전환, 위치 옮기기, 캐릭터 바꾸기, 종료·재시작",
       "en": "The mascot itself - show/hide the window, switch modes, move it, change character, quit/restart",
-      "ctx": ""
-    },
-    {
-      "ko": "마스코트 표시",
-      "en": "Show mascot",
       "ctx": ""
     },
     {
@@ -1791,6 +1761,26 @@
       "ctx": ""
     },
     {
+      "ko": "먼저 말 걸기 1시간 쉬기",
+      "en": "Pause talking first for 1 hour",
+      "ctx": ""
+    },
+    {
+      "ko": "먼저 말 걸기 1시간 쉬기 ({0}분 남음)",
+      "en": "Pause talking first for 1 hour ({0} min left)",
+      "ctx": ""
+    },
+    {
+      "ko": "먼저 말 걸기 30분 쉬기",
+      "en": "Pause talking first for 30 min",
+      "ctx": ""
+    },
+    {
+      "ko": "먼저 말 걸기 30분 쉬기 ({0}분 남음)",
+      "en": "Pause talking first for 30 min ({0} min left)",
+      "ctx": ""
+    },
+    {
       "ko": "먼저 말 걸기: 방해 금지 시간",
       "en": "Talking first: quiet hours",
       "ctx": ""
@@ -1961,8 +1951,13 @@
       "ctx": ""
     },
     {
-      "ko": "목소리: 꺼짐(조용한 모드)",
-      "en": "Voice: off (quiet mode)",
+      "ko": "목소리 끄기",
+      "en": "Mute voice",
+      "ctx": ""
+    },
+    {
+      "ko": "목소리: 꺼짐",
+      "en": "Voice: off",
       "ctx": ""
     },
     {
@@ -2288,11 +2283,6 @@
     {
       "ko": "블루투스를 켤까요?",
       "en": "Turn on Bluetooth?",
-      "ctx": ""
-    },
-    {
-      "ko": "비밀번호 관리",
-      "en": "Manage password",
       "ctx": ""
     },
     {
@@ -2901,6 +2891,11 @@
       "ctx": ""
     },
     {
+      "ko": "설정 초기화…",
+      "en": "Reset settings…",
+      "ctx": ""
+    },
+    {
       "ko": "설정 취소. 그대로 가는 거죠? 알겠어요!",
       "en": "Settings canceled. We're keeping things as they are? Got it!",
       "ctx": ""
@@ -3218,6 +3213,11 @@
     {
       "ko": "앱 기록",
       "en": "App log",
+      "ctx": ""
+    },
+    {
+      "ko": "앱 다시 시작",
+      "en": "Restart app",
       "ctx": ""
     },
     {
@@ -3921,6 +3921,11 @@
       "ctx": ""
     },
     {
+      "ko": "잠금·비밀번호",
+      "en": "Lock & password",
+      "ctx": ""
+    },
+    {
       "ko": "잠금을 푼 뒤에 보내 주세요",
       "en": "Unlock to send",
       "ctx": ""
@@ -3963,11 +3968,6 @@
     {
       "ko": "재시도",
       "en": "Retry",
-      "ctx": ""
-    },
-    {
-      "ko": "재시작",
-      "en": "Restart",
       "ctx": ""
     },
     {
@@ -4138,11 +4138,6 @@
     {
       "ko": "조심해서 쓰는 것",
       "en": "Use with care",
-      "ctx": ""
-    },
-    {
-      "ko": "조용한 모드",
-      "en": "Quiet mode",
       "ctx": ""
     },
     {
@@ -4483,6 +4478,11 @@
     {
       "ko": "캐릭터 반응 설정",
       "en": "Character reaction settings",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 보이기",
+      "en": "Show character",
       "ctx": ""
     },
     {

@@ -21,7 +21,7 @@ namespace OpenMascotAI.Layout.Tests
                 ToggleJarvis = () => { },
                 ToggleDockLeft = () => { },
                 OpenLock = () => { },
-                OpenGuide = () => { }, OpenAbout = () => { }, OpenPassword = () => { },
+                OpenGuide = () => { }, OpenAbout = () => { },
                 ResetSettings = () => { }, OpenUpdate = () => { },
                 Restart = () => { }, Quit = () => { },
                 MicOn = () => true, RealTalkOn = () => false, ThinkOn = () => false,
@@ -38,26 +38,55 @@ namespace OpenMascotAI.Layout.Tests
             var labels = items.Select(i => i.Kind == TrayItemKind.Separator ? "---" : i.Label).ToArray();
             Assert.That(labels, Is.EqualTo(new[]
             {
-                // 2026-10-08 묶음 재구성: 창 열기 → 대화 → 듣기·말하기+먼저 말 걸기 → AI 모드 → 캐릭터·화면 → 관리 → 재시작·종료
-                // 도움말·정보 탭을 여는 두 항목은 탭과 같은 이름(캐릭터 앱 C4d — 옛 '가이드'·'About me'), 나머지 이름은 C7
-                "설정", "로그", "도움말", "---",
+                // 2026-10-08 묶음 재구성: 창 열기 → 대화 → 듣기·말하기+먼저 말 걸기 → AI 모드 → 캐릭터·화면 → 관리 → 앱 다시 시작·종료
+                // 이름은 스펙 2026-10-16 character-app-ui §6(캐릭터 앱 C7 — 도움말·정보는 C4d): 잠금·비밀번호는 한 항목(합친 잠금 탭)
+                "설정", "대화 기록", "도움말", "---",
                 "새 대화 시작", "화면 캡처", "---",
-                "마이크", "조용한 모드", "리얼톡", "30분 조용히", "1시간 조용히", "---",
+                "마이크", "목소리 끄기", "리얼톡", "먼저 말 걸기 30분 쉬기", "먼저 말 걸기 1시간 쉬기", "---",
                 "생각 모드", "자비스 모드", "---",
-                "마스코트 표시", "가운데로 불러오기", "위치·크기 초기화", "상태등 왼쪽에 표시", "---",
-                "잠금", "비밀번호 관리", "업데이트", "정보", "설정 초기화", "---",
-                "재시작", "종료",
+                "캐릭터 보이기", "가운데로 불러오기", "위치·크기 초기화", "상태등 왼쪽에 표시", "---",
+                "잠금·비밀번호", "업데이트", "정보", "설정 초기화…", "---",
+                "앱 다시 시작", "종료",
             }));
         }
 
         [Test]
         public void ResetSettings_IsLastBeforeRestartGroup()
         {
-            // 되돌릴 수 없는 동작 — 자주 누르는 항목 옆을 피해 관리 묶음 맨 아래(바로 뒤가 구분선).
+            // 되돌릴 수 없는 동작 — 자주 누르는 항목 옆을 피해 관리 묶음 맨 아래(바로 뒤가 구분선). 말줄임표는 '창이 열린다'(스펙 §6)
             var items = TrayMenuModel.Build(DummyActions());
-            int reset = items.FindIndex(i => i.Label == "설정 초기화");
+            int reset = items.FindIndex(i => i.Label == "설정 초기화…");
             Assert.That(items[reset + 1].Kind, Is.EqualTo(TrayItemKind.Separator));
-            Assert.That(items[reset + 2].Label, Is.EqualTo("재시작"));
+            Assert.That(items[reset + 2].Label, Is.EqualTo("앱 다시 시작"));
+        }
+
+        [Test]
+        public void Build_HasTwentyTwoItemsInSevenGroups()
+        {
+            // 스펙 §6 — 7묶음 순서는 그대로, 잠금 + 비밀번호 관리를 한 항목으로(23 → 22항목, 구분선 6)
+            var items = TrayMenuModel.Build(DummyActions());
+            Assert.That(items.Count(i => i.Kind != TrayItemKind.Separator), Is.EqualTo(22));
+            Assert.That(items.Count(i => i.Kind == TrayItemKind.Separator), Is.EqualTo(6));
+            var labels = items.Where(i => i.Kind != TrayItemKind.Separator).Select(i => i.Label).ToArray();
+            foreach (var old in new[] { "로그", "조용한 모드", "30분 조용히", "1시간 조용히", "마스코트 표시", "잠금", "비밀번호 관리", "설정 초기화", "재시작" })
+                Assert.That(labels, Has.No.Member(old), "옛 이름: " + old);
+        }
+
+        [Test]
+        public void LockAndPassword_IsOneItem_OpeningTheMergedLockTab()
+        {
+            // 옛 '잠금'·'비밀번호 관리'가 같은 잠금 탭을 열었다 — 탭만 여는 항목은 탭 이름 그대로(스펙 §6)
+            bool opened = false;
+            var a = DummyActions();
+            a.OpenLock = () => opened = true;
+            a.Locked = () => true;
+            var items = TrayMenuModel.Build(a);
+            var item = items.Single(i => i.Label == "잠금·비밀번호");
+            Assert.That(items[items.IndexOf(item) - 1].Kind, Is.EqualTo(TrayItemKind.Separator), "관리 묶음의 첫 항목");
+            Assert.That(item.Kind, Is.EqualTo(TrayItemKind.Action));
+            Assert.That(item.IsEnabled(), Is.False, "잠금 중에는 막는다(탭을 여는 동작)");
+            item.Execute();
+            Assert.That(opened, Is.True);
         }
 
         [Test]
@@ -111,14 +140,14 @@ namespace OpenMascotAI.Layout.Tests
         [Test]
         public void WhenLocked_OnlyMascotToggleRestartAndQuitStayEnabled()
         {
-            // '마스코트 표시'는 잠금 중에도 살아 있다 — 창이 숨겨진 채 잠기면 트레이가 유일한 복구 경로이고,
+            // '캐릭터 보이기'(옛 '마스코트 표시')는 잠금 중에도 살아 있다 — 창이 숨겨진 채 잠기면 트레이가 유일한 복구 경로이고,
             // 창을 되살려도 보이는 건 잠금 패널이라 우회가 아니다(C10).
             var a = DummyActions();
             a.Locked = () => true;
             var enabled = NonSeparators(TrayMenuModel.Build(a))
                 .Where(i => i.IsEnabled == null || i.IsEnabled())
                 .Select(i => i.Label).ToArray();
-            Assert.That(enabled, Is.EquivalentTo(new[] { "마스코트 표시", "재시작", "종료" }));
+            Assert.That(enabled, Is.EquivalentTo(new[] { "캐릭터 보이기", "앱 다시 시작", "종료" }));
         }
 
         [Test]
@@ -155,7 +184,7 @@ namespace OpenMascotAI.Layout.Tests
         [Test]
         public void CenterMascot_IsActionDisabledWhileLocked()
         {
-            // 위치를 settings.json에 기록하는 동작 — 잠금 중에는 막는다(마스코트 표시와 다르다).
+            // 위치를 settings.json에 기록하는 동작 — 잠금 중에는 막는다(캐릭터 보이기와 다르다).
             var a = DummyActions();
             a.Locked = () => true;
             var center = TrayMenuModel.Build(a).First(i => i.Label == "가운데로 불러오기");
@@ -172,7 +201,7 @@ namespace OpenMascotAI.Layout.Tests
             Assert.That(ex.Message, Does.Contain("가운데로 불러오기"));
         }
 
-        // ── 마스코트 표시 토글(C10) ─────────────────────────────────────────────
+        // ── 캐릭터 보이기 토글(C10 — 옛 이름 '마스코트 표시') ─────────────────────
 
         [Test]
         public void MascotToggle_IsCheckedToggle_ReflectingVisibility()
@@ -182,7 +211,7 @@ namespace OpenMascotAI.Layout.Tests
             var a = DummyActions();
             a.MascotVisible = () => visible;
             a.ToggleMascot = () => { toggled++; visible = !visible; };
-            var item = TrayMenuModel.Build(a).First(i => i.Label == "마스코트 표시");
+            var item = TrayMenuModel.Build(a).First(i => i.Label == "캐릭터 보이기");
             Assert.That(item.Kind, Is.EqualTo(TrayItemKind.Toggle), "보이기만 하던 실행 항목이 아니라 숨김↔표시 토글");
             Assert.That(item.IsChecked(), Is.True);
             item.Execute();
@@ -196,7 +225,7 @@ namespace OpenMascotAI.Layout.Tests
             // 창이 숨으면 우클릭 메뉴에 닿을 수 없다 — 트레이 항목은 늘 활성이어야 한다.
             var a = DummyActions();
             a.Locked = () => true;
-            var item = TrayMenuModel.Build(a).First(i => i.Label == "마스코트 표시");
+            var item = TrayMenuModel.Build(a).First(i => i.Label == "캐릭터 보이기");
             Assert.That(item.IsEnabled == null || item.IsEnabled(), Is.True);
         }
 
@@ -206,11 +235,11 @@ namespace OpenMascotAI.Layout.Tests
             var a = DummyActions();
             a.MascotVisible = null;
             var ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(a));
-            Assert.That(ex.Message, Does.Contain("마스코트 표시"));
+            Assert.That(ex.Message, Does.Contain("캐릭터 보이기"));
         }
 
         // ── 위치·크기 초기화(C12) ───────────────────────────────────────────────
-        // 로그창 우클릭에만 있던 항목을 트레이(=캐릭터 우클릭 메뉴와 같은 구성)에도 둔다.
+        // 대화 기록 창 우클릭에만 있던 항목을 트레이(=캐릭터 우클릭 메뉴와 같은 구성)에도 둔다.
 
         [Test]
         public void ResetPlacement_FollowsCenterMascot_AndIsLockGated()
@@ -239,7 +268,7 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         // ── 새 대화 시작(F3) ─────────────────────────────────────────────────────
-        // 트레이와 캐릭터 우클릭 메뉴(같은 표)에서 확인 카드를 띄운다. 새 세션을 여는 동작(이전 대화는 로그 창 목록에 남는다)이라 잠금 중에는 막는다(위치·크기 초기화와 같은 규칙).
+        // 트레이와 캐릭터 우클릭 메뉴(같은 표)에서 확인 없이 새 세션을 연다(이전 대화는 대화 기록 창 왼쪽 목록에 남는다 — 캐릭터 앱 C6). 잠금 중에는 막는다(위치·크기 초기화와 같은 규칙).
 
         [Test]
         public void NewConversation_IsLockGatedAction_OpeningTheConversationGroup()
@@ -267,7 +296,7 @@ namespace OpenMascotAI.Layout.Tests
             Assert.That(ex.Message, Does.Contain("새 대화 시작"));
         }
 
-        // ── 조용한 모드(F10) ─────────────────────────────────────────────────────
+        // ── 목소리 끄기(F10 — 옛 이름 '조용한 모드') ──────────────────────────────
 
         [Test]
         public void QuietMode_IsCheckedToggleAfterMic_AndLockGated()
@@ -280,14 +309,14 @@ namespace OpenMascotAI.Layout.Tests
             var items = TrayMenuModel.Build(a);
             int mic = items.FindIndex(i => i.Label == "마이크");
             var item = items[mic + 1];
-            Assert.That(item.Label, Is.EqualTo("조용한 모드"), "서버 설명서(tts-filter-rag.md)에 적힌 이름 그대로");
+            Assert.That(item.Label, Is.EqualTo("목소리 끄기"), "하는 일 그대로의 이름(스펙 §6 — 옛 '조용한 모드'는 '30분 조용히'와 같은 말로 다른 일을 했다)");
             Assert.That(item.Kind, Is.EqualTo(TrayItemKind.Toggle));
             Assert.That(item.IsChecked(), Is.False);
             item.Execute();
             Assert.That(item.IsChecked(), Is.True, "체크는 그릴 때마다 현재 상태를 묻는다");
 
             a.Locked = () => true;
-            var locked = TrayMenuModel.Build(a).First(i => i.Label == "조용한 모드");
+            var locked = TrayMenuModel.Build(a).First(i => i.Label == "목소리 끄기");
             Assert.That(locked.IsEnabled(), Is.False, "설정 파일에 기록하므로 잠금 중에는 막는다");
         }
 
@@ -297,7 +326,7 @@ namespace OpenMascotAI.Layout.Tests
             var a = DummyActions();
             a.QuietOn = null;
             var ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(a));
-            Assert.That(ex.Message, Does.Contain("조용한 모드"));
+            Assert.That(ex.Message, Does.Contain("목소리 끄기"));
         }
 
         // ── 화면 캡처(F8/C9) ─────────────────────────────────────────────────────
@@ -329,7 +358,7 @@ namespace OpenMascotAI.Layout.Tests
             Assert.That(ex.Message, Does.Contain("화면 캡처"));
         }
 
-        // ── 30분·1시간 조용히(F13) ───────────────────────────────────────────────
+        // ── 먼저 말 걸기 30분·1시간 쉬기(F13 — 옛 이름 '30분·1시간 조용히') ─────────────
 
         [Test]
         public void Snooze_IsCheckedToggle_WithRemainingMinutesInTheLabel()
@@ -343,17 +372,17 @@ namespace OpenMascotAI.Layout.Tests
             int realTalk = items.FindIndex(i => i.Label == "리얼톡");
             var s30 = items[realTalk + 1];
             var s60 = items[realTalk + 2];
-            Assert.That(s30.Label, Is.EqualTo("30분 조용히"));
-            Assert.That(s60.Label, Is.EqualTo("1시간 조용히"));
+            Assert.That(s30.Label, Is.EqualTo("먼저 말 걸기 30분 쉬기"));
+            Assert.That(s60.Label, Is.EqualTo("먼저 말 걸기 1시간 쉬기"));
             Assert.That(s30.Kind, Is.EqualTo(TrayItemKind.Toggle));
             Assert.That(s30.IsChecked(), Is.False);
-            Assert.That(s30.DisplayLabel, Is.EqualTo("30분 조용히"), "꺼져 있으면 남은 시간이 없다");
+            Assert.That(s30.DisplayLabel, Is.EqualTo("먼저 말 걸기 30분 쉬기"), "꺼져 있으면 남은 시간이 없다");
 
             remaining30 = 12;
             Assert.That(s30.IsChecked(), Is.True, "체크는 그릴 때마다 현재 상태를 묻는다");
-            Assert.That(s30.DisplayLabel, Is.EqualTo("30분 조용히 (12분 남음)"));
+            Assert.That(s30.DisplayLabel, Is.EqualTo("먼저 말 걸기 30분 쉬기 (12분 남음)"));
             Assert.That(s60.IsChecked(), Is.False, "다른 길이로 켠 상태는 체크하지 않는다");
-            Assert.That(s60.DisplayLabel, Is.EqualTo("1시간 조용히"));
+            Assert.That(s60.DisplayLabel, Is.EqualTo("먼저 말 걸기 1시간 쉬기"));
 
             s60.Execute();
             Assert.That(toggled, Is.EqualTo(60));
@@ -367,8 +396,8 @@ namespace OpenMascotAI.Layout.Tests
             var a = DummyActions();
             a.Locked = () => true;
             var items = TrayMenuModel.Build(a);
-            Assert.That(items.First(i => i.Label == "30분 조용히").IsEnabled(), Is.False, "설정 파일에 기록하므로 잠금 중에는 막는다");
-            Assert.That(items.First(i => i.Label == "1시간 조용히").IsEnabled(), Is.False);
+            Assert.That(items.First(i => i.Label == "먼저 말 걸기 30분 쉬기").IsEnabled(), Is.False, "설정 파일에 기록하므로 잠금 중에는 막는다");
+            Assert.That(items.First(i => i.Label == "먼저 말 걸기 1시간 쉬기").IsEnabled(), Is.False);
         }
 
         [Test]
@@ -377,23 +406,23 @@ namespace OpenMascotAI.Layout.Tests
             var a = DummyActions();
             a.ToggleSnooze = null;
             var ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(a));
-            Assert.That(ex.Message, Does.Contain("조용히"));
+            Assert.That(ex.Message, Does.Contain("쉬기"));
             var b = DummyActions();
             b.SnoozeRemaining = null;
             ex = Assert.Throws<System.InvalidOperationException>(() => TrayMenuModel.Build(b));
-            Assert.That(ex.Message, Does.Contain("조용히"));
+            Assert.That(ex.Message, Does.Contain("쉬기"));
         }
 
         [Test]
         public void SnoozeLabel_Texts()
         {
-            Assert.That(TrayMenuModel.SnoozeLabel(30, 0), Is.EqualTo("30분 조용히"));
-            Assert.That(TrayMenuModel.SnoozeLabel(60, 0), Is.EqualTo("1시간 조용히"));
-            Assert.That(TrayMenuModel.SnoozeLabel(60, 41), Is.EqualTo("1시간 조용히 (41분 남음)"));
+            Assert.That(TrayMenuModel.SnoozeLabel(30, 0), Is.EqualTo("먼저 말 걸기 30분 쉬기"));
+            Assert.That(TrayMenuModel.SnoozeLabel(60, 0), Is.EqualTo("먼저 말 걸기 1시간 쉬기"));
+            Assert.That(TrayMenuModel.SnoozeLabel(60, 41), Is.EqualTo("먼저 말 걸기 1시간 쉬기 (41분 남음)"));
             CollectionAssert.AreEqual(new[] { 30, 60 }, TrayMenuModel.SnoozeOptions);
             StringAssert.Contains("30분", TrayMenuModel.SnoozeNotice(30, true));
             StringAssert.Contains("1시간", TrayMenuModel.SnoozeNotice(60, true));
-            StringAssert.Contains("리얼톡", TrayMenuModel.SnoozeNotice(30, true), "무엇을 쉬는지 — 목소리를 끄는 조용한 모드와 다르다");
+            StringAssert.Contains("리얼톡", TrayMenuModel.SnoozeNotice(30, true), "무엇을 쉬는지 — 목소리를 끄는 '목소리 끄기'와 다르다");
             StringAssert.Contains("다시", TrayMenuModel.SnoozeNotice(60, false));
             foreach (var s in new[] { TrayMenuModel.SnoozeNotice(30, true), TrayMenuModel.SnoozeNotice(60, false) })
             {
@@ -409,7 +438,7 @@ namespace OpenMascotAI.Layout.Tests
             var a = DummyActions();
             a.SnoozeRemaining = m => m == 60 ? remaining : 0;
             var menu = ContextMenuModel.FromTray(TrayMenuModel.Build(a));
-            Assert.That(menu.Any(i => i.Label == "1시간 조용히 (5분 남음)" && i.Checked == true), Is.True, "캐릭터 우클릭 메뉴도 남은 시간을 보인다");
+            Assert.That(menu.Any(i => i.Label == "먼저 말 걸기 1시간 쉬기 (5분 남음)" && i.Checked == true), Is.True, "캐릭터 우클릭 메뉴도 남은 시간을 보인다");
         }
     }
 }

@@ -2,6 +2,9 @@
 // Layout/TrayMenuModel.cs
 // 트레이 메뉴 항목 테이블(순서·라벨·잠금 시 활성 규칙)과 항목/액션 델리게이트 묶음 — Win32 비의존.
 // UiRuntimeBootstrap.Tray가 TrayMenuActions를 채워 Build를 부르고, Windows/Tray/TrayIconService(Win32 메뉴)와 ContextMenuModel(우클릭 메뉴)이 같은 항목을 그린다.
+// 이름은 스펙 2026-10-16 character-app-ui §6(캐릭터 앱 C7): 로그 → 대화 기록, 조용한 모드 → 목소리 끄기, 30분·1시간 조용히 → 먼저 말 걸기 30분·1시간 쉬기,
+// 마스코트 표시 → 캐릭터 보이기, 잠금 + 비밀번호 관리 → 잠금·비밀번호(한 항목 — 합친 잠금 탭), 설정 초기화 → 설정 초기화…(창이 열린다), 재시작 → 앱 다시 시작.
+// 7묶음 순서·잠금 중 회색 규칙은 그대로다(23항목 → 22항목).
 // EN: Win32-independent tray menu table (order, labels, lock-time enable rules) plus the delegate bundle.
 //     Built by UiRuntimeBootstrap.Tray; rendered by TrayIconService and, via ContextMenuModel, the character's
 //     right-click menu. Build throws on missing wiring so dead items surface at install time.
@@ -28,7 +31,7 @@ namespace OpenMascotAI.Layout
         /// <summary>지금 실행 가능한가 — null이면 항상 가능. 잠금(LockPanel) 중 회색 처리용.
         /// 렌더러(트레이 MF_GRAYED·컨텍스트 메뉴 Run=null)가 그릴 때마다 평가한다.</summary>
         public Func<bool> IsEnabled;
-        /// <summary>그릴 때마다 묻는 표시 문구(선택) — "30분 조용히 (12분 남음)"처럼 상태에 따라 바뀌는 항목(F13). null이면 Label 그대로.
+        /// <summary>그릴 때마다 묻는 표시 문구(선택) — "먼저 말 걸기 30분 쉬기 (12분 남음)"처럼 상태에 따라 바뀌는 항목(F13). null이면 Label 그대로.
         /// 트레이 메뉴는 설치 때 한 번 만든 표를 계속 쓰므로 바뀌는 문구는 여기로만 전한다. Unity API를 부르지 않는다(트레이 WndProc 문맥).</summary>
         public Func<string> LabelSource;
 
@@ -39,24 +42,24 @@ namespace OpenMascotAI.Layout
     /// <summary>트레이 메뉴 실행/상태 델리게이트 묶음 — 설치기가 기존 기능 경로로 채운다.</summary>
     public sealed class TrayMenuActions
     {
-        /// <summary>설정창·로그창 열기.</summary>
+        /// <summary>설정 창·대화 기록 창 열기.</summary>
         public Action OpenSettings, OpenLogs;
-        /// <summary>'마스코트 표시' 토글(C10) — 창을 숨기거나 다시 보이게 한다. 숨긴 뒤에는 트레이가 유일한 복구 경로라 잠금 중에도 막지 않는다.
+        /// <summary>'캐릭터 보이기' 토글(C10 — 옛 이름 '마스코트 표시') — 창을 숨기거나 다시 보이게 한다. 숨긴 뒤에는 트레이가 유일한 복구 경로라 잠금 중에도 막지 않는다.
         /// 자비스 'mascot hide/show'와 같은 상태(창이 보이는가)를 쓴다 — 체크 상태는 MascotVisible이 준다.</summary>
         public Action ToggleMascot;
-        /// <summary>마스코트 창이 지금 보이는가 — '마스코트 표시' 체크 상태 소스(그릴 때마다 평가).</summary>
+        /// <summary>캐릭터 창이 지금 보이는가 — '캐릭터 보이기' 체크 상태 소스(그릴 때마다 평가).</summary>
         public Func<bool> MascotVisible;
         /// <summary>화면 밖으로 사라진 캐릭터를 지금 화면 중앙으로 — 크기는 유지하고 위치는 저장한다
         /// (표시 모니터 전환 등으로 캐릭터를 잃었을 때의 복구 경로, 스펙 2026-09-14 monitor-switch-recenter §4-4).</summary>
         public Action CenterMascot;
-        /// <summary>캐릭터 위치와 크기를 처음으로(배율 1, 화면 중앙) — 로그창 말풍선 우클릭 '위치·크기 초기화'와 같은 동작(C12).
+        /// <summary>캐릭터 위치와 크기를 처음으로(배율 1, 화면 중앙) — 대화 기록 창 말풍선 우클릭 '위치·크기 초기화'와 같은 동작(C12).
         /// 위치·배율을 설정 파일에 기록하므로 잠금 중에는 막는다.</summary>
         public Action ResetPlacement;
-        /// <summary>새 대화 시작(보고서 F3) — 확인 카드를 띄운다. 새 세션을 여는 동작(이전 대화는 로그 창 목록에 남는다)이라 잠금 중에는 막는다(위치·크기 초기화와 같은 규칙).</summary>
+        /// <summary>새 대화 시작(보고서 F3) — 확인 없이 새 세션을 연다(이전 대화는 대화 기록 창 왼쪽 목록에 남는다 — 캐릭터 앱 C6). 잠금 중에는 막는다(위치·크기 초기화와 같은 규칙).</summary>
         public Action StartNewConversation;
-        /// <summary>조용한 모드(보고서 F10) — 목소리만 끄고 글·표정은 그대로. 설정 파일에 기록하므로 잠금 중에는 막는다. 체크 상태는 QuietOn.</summary>
+        /// <summary>'목소리 끄기'(보고서 F10 — 옛 이름 '조용한 모드') — 목소리만 끄고 글·표정은 그대로. 설정 파일에 기록하므로 잠금 중에는 막는다. 체크 상태는 QuietOn.</summary>
         public Action ToggleQuiet;
-        /// <summary>조용한 모드 체크 상태 소스(그릴 때마다 평가).</summary>
+        /// <summary>'목소리 끄기' 체크 상태 소스(그릴 때마다 평가).</summary>
         public Func<bool> QuietOn;
         /// <summary>화면 캡처(보고서 F8/C9) — 전역 핫키 '화면 캡처'와 같은 경로(Capture/GlobalHotkey 눌림 → SnippingOverlay 판정·캡처)로 화면 전체를 찍는다.
         /// Pause 키가 없는 키보드의 진입점. 잠긴 채 화면을 찍는 우회 통로가 되면 안 되므로 잠금 중에는 막는다.</summary>
@@ -70,8 +73,8 @@ namespace OpenMascotAI.Layout
         public Action ToggleMic, ToggleRealTalk, ToggleThink, ToggleDockLeft;
         /// <summary>자비스 모드(대화 + Windows 작업 제어) 마스터 토글 — 설정 탭과 같은 값(jarvis.enabled)을 즉시 저장한다.</summary>
         public Action ToggleJarvis;
-        /// <summary>잠금·가이드·About·비밀번호 관리·설정 초기화·업데이트·재시작·종료.</summary>
-        public Action OpenLock, OpenGuide, OpenAbout, OpenPassword, ResetSettings, OpenUpdate, Restart, Quit;
+        /// <summary>잠금·비밀번호(합친 잠금 탭)·도움말·정보·설정 초기화…·업데이트·앱 다시 시작·종료.</summary>
+        public Action OpenLock, OpenGuide, OpenAbout, ResetSettings, OpenUpdate, Restart, Quit;
         /// <summary>토글 항목의 체크 상태 소스 — 메뉴를 그릴 때마다 평가한다.</summary>
         public Func<bool> MicOn, RealTalkOn, ThinkOn, DockLeft;
         /// <summary>자비스 모드 체크 상태 소스.</summary>
@@ -85,7 +88,7 @@ namespace OpenMascotAI.Layout
     /// <summary>메뉴 항목 테이블 — Win32 비의존(EditMode 테스트 대상). 순서는 스펙 3-3.</summary>
     public static class TrayMenuModel
     {
-        /// <summary>항목 목록을 만든다(CommandId는 1부터 순번). 잠금 중에는 재시작·종료·마스코트 표시만 활성.
+        /// <summary>항목 목록을 만든다(CommandId는 1부터 순번). 잠금 중에는 앱 다시 시작·종료·캐릭터 보이기만 활성.
         /// 배선이 빠진 항목이 있으면 InvalidOperationException — 설치 시점에 즉사시켜 죽은 항목을 잡는다.</summary>
         public static List<TrayMenuItem> Build(TrayMenuActions a)
         {
@@ -97,11 +100,11 @@ namespace OpenMascotAI.Layout
                 new() { Kind = TrayItemKind.Action, CommandId = ++id, Label = label, Execute = run, IsEnabled = lockedGate };
             TrayMenuItem Tog(string label, Action run, Func<bool> chk) =>
                 new() { Kind = TrayItemKind.Toggle, CommandId = ++id, Label = label, Execute = run, IsChecked = chk, IsEnabled = lockedGate };
-            // 잠금 중에도 살아 있어야 하는 항목(재시작·종료) — 잠금 상태는 settings.json에
+            // 잠금 중에도 살아 있어야 하는 항목(앱 다시 시작·종료) — 잠금 상태는 settings.json에
             // 남으므로 재기동해도 잠긴 채 돌아온다(우회가 아니다).
             TrayMenuItem Always(string label, Action run) =>
                 new() { Kind = TrayItemKind.Action, CommandId = ++id, Label = label, Execute = run };
-            // 잠금 중에도 살아 있어야 하는 토글(마스코트 표시) — 창이 숨으면 우클릭 메뉴에 닿을 수 없어 트레이가 유일한 복구 경로다.
+            // 잠금 중에도 살아 있어야 하는 토글(캐릭터 보이기) — 창이 숨으면 우클릭 메뉴에 닿을 수 없어 트레이가 유일한 복구 경로다.
             TrayMenuItem AlwaysTog(string label, Action run, Func<bool> chk) =>
                 new() { Kind = TrayItemKind.Toggle, CommandId = ++id, Label = label, Execute = run, IsChecked = chk };
             TrayMenuItem Sep() => new() { Kind = TrayItemKind.Separator };
@@ -121,12 +124,13 @@ namespace OpenMascotAI.Layout
             {
                 // ── 창 열기 ──
                 Act(Loc.T("설정"), a.OpenSettings),
-                Act(Loc.T("로그"), a.OpenLogs),
-                // 도움말 탭을 연다 — 탭과 같은 이름(스펙 2026-10-16 character-app-ui §3-8 '탭·트레이 이름만 도움말', 옛 '가이드' — 캐릭터 앱 C4d). 다른 트레이 이름은 C7.
+                // 대화 기록 창(옛 이름 '로그' — 창 제목과 같은 이름, 스펙 §6·용어 사전)
+                Act(Loc.T("대화 기록"), a.OpenLogs),
+                // 도움말 탭을 연다 — 탭과 같은 이름(스펙 2026-10-16 character-app-ui §3-8 '탭·트레이 이름만 도움말', 옛 '가이드' — 캐릭터 앱 C4d)
                 Act(Loc.T("도움말"), a.OpenGuide),
                 Sep(),
                 // ── 대화 ──
-                // 새 대화 시작(F3) — 확인 카드 뒤 새 세션을 연다(이전 대화는 로그 창 목록에 남는다). 잠금 중에는 막는다.
+                // 새 대화 시작(F3) — 확인 없이 새 세션을 연다(이전 대화는 대화 기록 창 왼쪽 목록에 남는다 — 캐릭터 앱 C6). 잠금 중에는 막는다.
                 Act(Loc.T("새 대화 시작"), a.StartNewConversation),
                 // 화면 캡처(F8/C9) — 다음 메시지에 붙일 그림을 찍는다. 전역 핫키와 같은 경로·같은 판정이다.
                 // 잠긴 채 화면을 찍어 채팅 첨부로 넘기는 우회 통로가 되면 안 되므로 잠금 중에는 막는다.
@@ -134,11 +138,13 @@ namespace OpenMascotAI.Layout
                 Sep(),
                 // ── 듣기·말하기 + 먼저 말 걸기(구분선 없이 붙인다 — 메뉴 높이를 아끼려는 결정) ──
                 Tog(Loc.T("마이크"), a.ToggleMic, a.MicOn),
-                // 조용한 모드(F10) — 목소리만 끈다(듣기·말하기 짝이라 마이크 바로 아래). 이름은 서버 설명서(tts-filter-rag.md) 그대로.
-                Tog(Loc.T("조용한 모드"), a.ToggleQuiet, a.QuietOn),
+                // 목소리 끄기(F10 — 옛 이름 '조용한 모드') — 목소리만 끈다(듣기·말하기 짝이라 마이크 바로 아래). '30분 조용히'(먼저 말 걸기만 쉼)와 같은 말로 다른 일을 해
+                // 헷갈렸다 — 하는 일 그대로의 이름(스펙 §6)
+                Tog(Loc.T("목소리 끄기"), a.ToggleQuiet, a.QuietOn),
                 Tog(Loc.T("리얼톡"), a.ToggleRealTalk, a.RealTalkOn),
             };
-            // 일시 방해 금지(F13) — 리얼톡 캡처와 알림 발화를 잠시 쉰다(먼저 말 걸기 쪽이라 리얼톡 바로 아래, SnoozeOptions 순서). 조용한 모드(목소리만 끔)와는 다른 기능이다.
+            // 일시 방해 금지(F13) — 리얼톡 캡처와 알림 발화를 잠시 쉰다(먼저 말 걸기 쪽이라 리얼톡 바로 아래, SnoozeOptions 순서). 목소리 끄기(목소리만 끔)와는 다른 기능이다 —
+            // 이름도 상태등 줄("먼저 말 걸기: 쉬는 중 (n분 남음)")과 같은 '먼저 말 걸기 … 쉬기'(스펙 §6)
             foreach (int minutes in SnoozeOptions) items.Add(Snooze(minutes));
             items.AddRange(new[]
             {
@@ -148,32 +154,30 @@ namespace OpenMascotAI.Layout
                 Tog(Loc.T("자비스 모드"), a.ToggleJarvis, a.JarvisOn),
                 Sep(),
                 // ── 캐릭터·화면 ──
-                // 체크 표시 토글(C10) — 숨김 ↔ 표시. 잠금 중에도 살려 둔다: 창이 숨겨진 채 잠기면 트레이가 유일한
+                // 체크 표시 토글(C10 — 옛 이름 '마스코트 표시') — 숨김 ↔ 표시. 잠금 중에도 살려 둔다: 창이 숨겨진 채 잠기면 트레이가 유일한
                 // 복구 경로다. 창을 다시 보이게 해도 보이는 건 잠금 패널이므로 우회가 아니다.
-                AlwaysTog(Loc.T("마스코트 표시"), a.ToggleMascot, a.MascotVisible),
-                // 위치를 설정 파일에 기록하므로 잠금 중에는 막는다(마스코트 표시와 달리 복구 필수 경로가 아니다).
+                AlwaysTog(Loc.T("캐릭터 보이기"), a.ToggleMascot, a.MascotVisible),
+                // 위치를 설정 파일에 기록하므로 잠금 중에는 막는다(캐릭터 보이기와 달리 복구 필수 경로가 아니다).
                 Act(Loc.T("가운데로 불러오기"), a.CenterMascot),
-                // 크기까지 처음으로(C12) — 로그창 말풍선 우클릭에만 있어 찾기 어려웠다. 캐릭터 우클릭 메뉴는 이 표를 그대로 쓰므로
-                // (2026-08-19 설계 "트레이와 동일 구성 유지") 트레이에 두면 캐릭터 메뉴에도 생긴다. 로그창 우클릭에도 남긴다.
+                // 크기까지 처음으로(C12) — 대화 기록 창 말풍선 우클릭에만 있어 찾기 어려웠다. 캐릭터 우클릭 메뉴는 이 표를 그대로 쓰므로
+                // (2026-08-19 설계 "트레이와 동일 구성 유지") 트레이에 두면 캐릭터 메뉴에도 생긴다. 대화 기록 창 우클릭에도 남긴다.
                 Act(Loc.T("위치·크기 초기화"), a.ResetPlacement),
                 // 상태등 도킹 방향 — 설정 창에 칸이 없는 트레이 전용 토글이라 메뉴에 남긴다.
                 Tog(Loc.T("상태등 왼쪽에 표시"), a.ToggleDockLeft, a.DockLeft),
                 Sep(),
                 // ── 관리 ──
-                // 최종 리뷰: NavFooter(잠금 버튼)가 트레이 폴백 전용이 되면서 잠금
-                // 메뉴(LockDimmer: 잠금 실행/부팅 잠금)의 정식 진입점은 트레이 —
-                // 보안 액션이라 그룹 첫 항목에 배치(비밀번호 관리가 짝으로 바로 아래).
-                Act(Loc.T("잠금"), a.OpenLock),
-                Act(Loc.T("비밀번호 관리"), a.OpenPassword),
+                // 잠금·비밀번호 — 합친 잠금 탭(잠그기·앱을 켤 때 잠그기·비밀번호 바꾸기)을 연다. 옛 '잠금'·'비밀번호 관리' 둘이 같은 탭을 열었다(스펙 §6 —
+                // 탭만 여는 항목은 탭 이름 그대로). 보안 항목이라 묶음 첫 자리.
+                Act(Loc.T("잠금·비밀번호"), a.OpenLock),
                 Act(Loc.T("업데이트"), a.OpenUpdate),
                 // 정보 탭을 연다 — 탭과 같은 이름(옛 영어 고정 'About me' — 번역도 거치지 않았다, 스펙 §1·§6, 캐릭터 앱 C4d)
                 Act(Loc.T("정보"), a.OpenAbout),
-                // 4차 F3: 전원 메뉴 진입점(NavFooter)이 트레이 폴백 전용이 되면서
-                // 트레이가 초기화의 상시 경로 — 델리게이트는 기존 확인 팝업 표시.
-                // 되돌릴 수 없는 동작이라 자주 누르는 항목(업데이트·도움말) 옆을 피해 묶음 맨 아래에 둔다.
-                Act(Loc.T("설정 초기화"), a.ResetSettings),
+                // 일반 탭 맨 아래 '설정 초기화' 빨간 카드가 보이게 연다 — 되돌릴 수 없는 일의 입구라 말줄임표로 '창이 열린다'를 보인다(스펙 §6).
+                // 자주 누르는 항목(업데이트·도움말) 옆을 피해 묶음 맨 아래에 둔다.
+                Act(Loc.T("설정 초기화…"), a.ResetSettings),
                 Sep(),
-                Always(Loc.T("재시작"), a.Restart),
+                // 앱 다시 시작·종료 — 확인을 붙이지 않는다(설정은 저장돼 있고 다시 켜면 그대로다 — 스펙 §6·§9-3)
+                Always(Loc.T("앱 다시 시작"), a.Restart),
                 Always(Loc.T("종료"), a.Quit),
             });
 
@@ -200,15 +204,16 @@ namespace OpenMascotAI.Layout
 
         /// <summary>
         /// 일시 방해 금지 항목 문구(번역) — 30분·1시간 두 길이만. remainingMinutes &gt; 0이면 "(n분 남음)"을 붙인 문장 통째로(조각을 잇지 않는다).
+        /// 이름은 무엇을 쉬는지 그대로 — '먼저 말 걸기 … 쉬기'(상태등 줄 "먼저 말 걸기: 쉬는 중"과 같은 말, 스펙 §6 — 옛 '30분·1시간 조용히').
         /// </summary>
         public static string SnoozeLabel(int minutes, int remainingMinutes)
         {
             if (minutes >= 60)
-                return remainingMinutes > 0 ? Loc.F("1시간 조용히 ({0}분 남음)", remainingMinutes) : Loc.T("1시간 조용히");
-            return remainingMinutes > 0 ? Loc.F("30분 조용히 ({0}분 남음)", remainingMinutes) : Loc.T("30분 조용히");
+                return remainingMinutes > 0 ? Loc.F("먼저 말 걸기 1시간 쉬기 ({0}분 남음)", remainingMinutes) : Loc.T("먼저 말 걸기 1시간 쉬기");
+            return remainingMinutes > 0 ? Loc.F("먼저 말 걸기 30분 쉬기 ({0}분 남음)", remainingMinutes) : Loc.T("먼저 말 걸기 30분 쉬기");
         }
 
-        /// <summary>일시 방해 금지를 켜거나 끈 뒤의 짧은 안내(번역) — 무엇을 쉬는지(리얼톡·알림 먼저 말 걸기) 적는다. 조용한 모드(목소리)와 헷갈리지 않게.</summary>
+        /// <summary>일시 방해 금지를 켜거나 끈 뒤의 짧은 안내(번역) — 무엇을 쉬는지(리얼톡·알림 먼저 말 걸기) 적는다. 목소리 끄기(목소리)와 헷갈리지 않게.</summary>
         public static string SnoozeNotice(int minutes, bool on)
         {
             if (!on) return Loc.T("다시 리얼톡·알림으로 먼저 말을 걸어요");

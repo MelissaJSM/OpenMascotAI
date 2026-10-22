@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Bootstrap/UiRuntimeBootstrap.Tray.cs
-// UiRuntimeBootstrap의 트레이 조각 — TrayMenuActions 델리게이트 묶음(잠금 가드·토글 상태 소스·종료/재시작·마스코트 표시 토글·
-// 새 대화 시작 확인 카드·조용한 모드, K8 · 화면 캡처(전역 핫키와 같은 경로)·30분/1시간 조용히(일시 방해 금지), K9)을
+// UiRuntimeBootstrap의 트레이 조각 — TrayMenuActions 델리게이트 묶음(잠금 가드·토글 상태 소스·종료/앱 다시 시작·캐릭터 보이기 토글·
+// 새 대화 시작(확인 없이)·목소리 끄기, K8 · 화면 캡처(전역 핫키와 같은 경로)·먼저 말 걸기 30분/1시간 쉬기(일시 방해 금지), K9 — 이름은 캐릭터 앱 C7)을
 // 만들어 TrayIconService를 설치하고(아이콘 툴팁 = 앱 이름 + 서버 연결 상태, C6), 같은 액션을 캐릭터 우클릭 메뉴·자비스 mascot quit/restart와 공유한다.
 // 입력창 표시 정책 정규화·IconVisibilityController 설치도 여기. Install()이 부른다.
 // EN: Tray slice — builds the TrayMenuActions delegate set (lock guard, toggle state sources, quit/restart, the
@@ -36,22 +36,23 @@ namespace OpenMascotAI.GUI.Bootstrap
         /// <summary>
         /// 트레이 메뉴 델리게이트를 기존 기능 경로로 배선하고 TrayIconService를 설치한다.
         /// 경로 근거 (실코드/씬 실측):
-        /// - 설정: SettingController.OpenOrFocus(열려 있으면 앞으로 가져오기만 — 토글로 닫으며 편집을 버리던 동작 제거, C3) / 로그: LogController.OnLogs
+        /// - 설정: SettingController.OpenOrFocus(열려 있으면 앞으로 가져오기만 — 토글로 닫으며 편집을 버리던 동작 제거, C3) / 대화 기록: LogController.OnLogs
         /// - 마이크: StreamingSampleMic.OnButtonPressed, 상태 = IsRunning
         /// - 리얼톡: SettingController.OnClickRealTalk, 상태 = RuntimeState.IsRealTalk
         /// - 생각 모드: ToggleManager.IsThink, 상태 = RuntimeState.IsThink
-        /// - 잠금·도움말·정보·업데이트: 설정 창의 그 탭을 연다(OpenTab → SettingController.OpenAtTabRevealing — 열려 있으면 탭만 바꾼다, 잠겨 있으면 무동작)
-        /// - 비밀번호·설정 초기화: 그 카드가 든 탭을 열고 카드가 보이게 스크롤한다(잠금 탭 '비밀번호 바꾸기'·일반 탭 맨 아래 '설정 초기화' 카드 —
-        ///   OpenAtTabRevealing → Widgets.InlineConfirmCard.Reveal). 트레이는 옛 팝업(잠금 메뉴·가이드·About me·비밀번호 변경·초기화 확인)을 열지 않는다
+        /// - 잠금·비밀번호·도움말·정보·업데이트: 설정 창의 그 탭을 연다(OpenTab → SettingController.OpenAtTabRevealing — 열려 있으면 탭만 바꾼다, 잠겨 있으면 무동작).
+        ///   '잠금·비밀번호'는 합친 잠금 탭(잠그기·앱을 켤 때 잠그기·비밀번호 바꾸기) 맨 위 — 옛 '잠금'·'비밀번호 관리' 두 항목을 하나로(스펙 2026-10-16 character-app-ui §6, 캐릭터 앱 C7)
+        /// - 설정 초기화…: 일반 탭을 열고 맨 아래 '설정 초기화' 카드가 보이게 스크롤한다(OpenAtTabRevealing → Widgets.InlineConfirmCard.Reveal).
+        ///   트레이는 옛 팝업(잠금 메뉴·가이드·About me·비밀번호 변경·초기화 확인)을 열지 않는다
         ///   (2026-10 탭 재구성 — 초기화·잠금 알림 팝업을 여는 죽은 길은 캐릭터 앱 C6에서 지웠다, C4cd 검토 후속 M3)
         /// - 가운데로 불러오기: CharacterDragController.ResetPlacement (스케일 유지)
-        /// - 위치·크기 초기화: 로그창 말풍선 우클릭과 같은 델리게이트(배율 1 + 중앙, C12)
+        /// - 위치·크기 초기화: 대화 기록 창 말풍선 우클릭과 같은 델리게이트(배율 1 + 중앙, C12)
         /// - 새 대화 시작: 확인 없이 ServerClient.RequestNewConversation(F3 — 캐릭터 앱 C6, 스펙 2026-10-16 character-app-ui §9-4)
-        /// - 조용한 모드: settings misc.quietMode 직접 기록 + 저장, 상태 = 같은 값(F10)
+        /// - 목소리 끄기(옛 '조용한 모드'): settings misc.quietMode 직접 기록 + 저장, 상태 = 같은 값(F10)
         /// - 화면 캡처: Capture.GlobalHotkey.RequestAfter(ScreenCapture) — 전역 핫키 '화면 캡처'와 같은 경로(F8/C9)
-        /// - 30분·1시간 조용히: settings doNotDisturb.snoozeUntilUtcTicks·snoozeMinutes 직접 기록 + 저장, 체크·남은 시간 = 같은 값(F13)
+        /// - 먼저 말 걸기 30분·1시간 쉬기(옛 '30분·1시간 조용히'): settings doNotDisturb.snoozeUntilUtcTicks·snoozeMinutes 직접 기록 + 저장, 체크·남은 시간 = 같은 값(F13)
         /// - 종료: ProgramShutdown.QuitGame(true) 즉시 종료 — 트레이 관례 유지
-        /// - 재시작: 새 프로세스 기동(Process.Start) 성공 시에만 기존 종료 경로 호출
+        /// - 앱 다시 시작: 새 프로세스 기동(Process.Start) 성공 시에만 기존 종료 경로 호출
         /// </summary>
         /// <returns>설치를 시도한 TrayIconService (호출부가 Installed로 판단).</returns>
         static TrayIconService InstallTray(GameManager gm, GameObject host,
@@ -78,7 +79,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             // 잠금(LockPanel) 우회 통로가 되면 안 된다. 메뉴 항목은 Locked로 회색 처리되고
             // (TrayMenuModel), 액션의 unlocked() 가드는 심층 방어로 남긴다.
             System.Func<bool> unlocked = () => lockPanelGo == null || !lockPanelGo.activeSelf;
-            // 아래에서 만드는 트레이 — '마스코트 표시'가 숨기기 전에 트레이가 실제로 설치됐는지 본다(람다가 나중 대입을 잡는다).
+            // 아래에서 만드는 트레이 — '캐릭터 보이기'가 숨기기 전에 트레이가 실제로 설치됐는지 본다(람다가 나중 대입을 잡는다).
             TrayIconService trayRef = null;
 
             var actions = new TrayMenuActions
@@ -87,7 +88,7 @@ namespace OpenMascotAI.GUI.Bootstrap
                 // 열려 있으면 앞으로 가져오기만(C3) — 토글이면 창을 찾으려고 다시 누른 사람의 편집이 사라졌다.
                 OpenSettings = () => { if (unlocked() && settingCtrl != null) settingCtrl.OpenOrFocus(); },
                 OpenLogs = () => { if (unlocked() && logCtrl != null) logCtrl.OnLogs(); },
-                // '마스코트 표시' 토글(C10) — 숨김 ↔ 표시. 창이 숨으면 화면에 누를 것이 없어 트레이가 확실한 복구 경로다.
+                // '캐릭터 보이기' 토글(C10 — 옛 '마스코트 표시') — 숨김 ↔ 표시. 창이 숨으면 화면에 누를 것이 없어 트레이가 확실한 복구 경로다.
                 // 잠금 중에도 막지 않는다 — 창을 되살려 봐야 보이는 건 잠금 패널이라 우회가 아니고,
                 // 여기서 막으면 '숨긴 채 잠긴' 상태에서 빠져나올 길이 사라진다.
                 // 상태는 창의 실제 표시 여부(TransparentApp.MascotVisible)라 자비스 'mascot hide/show'와 체크가 어긋나지 않는다.
@@ -107,11 +108,11 @@ namespace OpenMascotAI.GUI.Bootstrap
                 // 표시 모니터 전환 등으로 캐릭터가 화면 밖에 남았을 때의 복구 — 크기는 그대로 두고 위치만 중앙
                 // (아래 '위치·크기 초기화'는 스케일 1 복원까지 한다 — 용도가 다르다). drag.ResetPlacement가 위치를 저장한다.
                 CenterMascot = () => { if (unlocked() && drag != null) drag.ResetPlacement(); },
-                // 크기까지 처음으로(배율 1 + 중앙) — 로그창 말풍선 우클릭과 같은 델리게이트(C12). 위치·배율을 저장하므로 잠금 중엔 막는다.
+                // 크기까지 처음으로(배율 1 + 중앙) — 대화 기록 창 말풍선 우클릭과 같은 델리게이트(C12). 위치·배율을 저장하므로 잠금 중엔 막는다.
                 ResetPlacement = () => { if (unlocked()) resetPlacement?.Invoke(); },
-                // 새 대화 시작(F3) — 확인 카드 → new_conversation. 새 세션을 여는 동작(이전 대화는 로그 창 목록에 남는다)이라 잠금 중엔 막는다(위치·크기 초기화와 같은 규칙).
+                // 새 대화 시작(F3) — 확인 없이 new_conversation(캐릭터 앱 C6). 새 세션을 여는 동작(이전 대화는 대화 기록 창 왼쪽 목록에 남는다)이라 잠금 중엔 막는다(위치·크기 초기화와 같은 규칙).
                 StartNewConversation = () => { if (unlocked()) BeginNewConversation(gm, server); },
-                // 조용한 모드(F10) — 목소리만 끈다. 설정창 밖 기록이라 Current에 쓰고 바로 저장한다(SettingsService.CarryOverExternalFields가 이월).
+                // 목소리 끄기(F10 — 옛 '조용한 모드') — 목소리만 끈다. 설정창 밖 기록이라 Current에 쓰고 바로 저장한다(SettingsService.CarryOverExternalFields가 이월).
                 // 설정창이 열려 편집 중이면 Draft에도 같이 반영해야 확인 때 되돌아가지 않는다(자비스 토글과 같은 규칙).
                 ToggleQuiet = () =>
                 {
@@ -130,8 +131,8 @@ namespace OpenMascotAI.GUI.Bootstrap
                     if (!unlocked()) return;
                     OpenMascotAI.Capture.GlobalHotkey.RequestAfter(HotkeyAction.ScreenCapture, TrayCaptureDelaySec);
                 },
-                // 30분·1시간 조용히(F13) — 같은 길이로 켜 둔 상태면 풀고, 아니면 지금부터 그 길이만큼 리얼톡·알림 선톡을 쉰다. 설정창 밖 기록이라 Current에 쓰고
-                // 바로 저장한다(SettingsService.CarryOverExternalFields가 이월). 편집 중인 Draft에도 같이 반영해야 확인 때 되돌아가지 않는다(조용한 모드와 같은 규칙).
+                // 먼저 말 걸기 30분·1시간 쉬기(F13) — 같은 길이로 켜 둔 상태면 풀고, 아니면 지금부터 그 길이만큼 리얼톡·알림 선톡을 쉰다. 설정창 밖 기록이라 Current에 쓰고
+                // 바로 저장한다(SettingsService.CarryOverExternalFields가 이월). 편집 중인 Draft에도 같이 반영해야 확인 때 되돌아가지 않는다(목소리 끄기와 같은 규칙).
                 ToggleSnooze = minutes =>
                 {
                     if (!unlocked()) return;   // 잠금 중 설정 파일 기록 금지 (메뉴는 회색이지만 심층 방어)
@@ -211,12 +212,11 @@ namespace OpenMascotAI.GUI.Bootstrap
                 // 6차: 팝업 내용이 항목별 탭으로 옮겨가 팝업은 더 이상 진입점이 아니다.
                 // 트레이는 '설정창을 열고 해당 탭 선택'으로 동작한다 — 도착지만 바뀌고
                 // 메뉴 구성은 그대로라 익숙함이 유지된다.
-                // 2026-10 탭 재구성(스펙 2026-10-16 character-app-ui §2-4): 비밀번호는 잠금 탭의 '비밀번호 바꾸기' 카드, 설정 초기화는 일반 탭 맨 아래
-                // 빨간 카드 — 탭을 연 뒤 그 카드가 보이게 스크롤한다. 메뉴 항목 이름·묶음(잠금·비밀번호 한 항목 등)은 트레이 단계(C7)가 바꾼다.
+                // 2026-10 탭 재구성(스펙 2026-10-16 character-app-ui §2-4): '잠금·비밀번호'는 합친 잠금 탭(맨 위 — 잠그기 카드 아래 '비밀번호 바꾸기' 카드),
+                // '설정 초기화…'는 일반 탭 맨 아래 빨간 카드 — 탭을 연 뒤 그 카드가 보이게 스크롤한다(이름·묶음은 캐릭터 앱 C7 — 스펙 §6).
                 OpenLock = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Lock),
                 OpenGuide = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Guide),
                 OpenAbout = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.About),
-                OpenPassword = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Lock, OpenMascotAI.Settings.SettingsLayoutSpec.PasswordCardId),
                 ResetSettings = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Etc, OpenMascotAI.Settings.SettingsLayoutSpec.ResetCardId),
                 OpenUpdate = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Update),
                 Restart = () =>

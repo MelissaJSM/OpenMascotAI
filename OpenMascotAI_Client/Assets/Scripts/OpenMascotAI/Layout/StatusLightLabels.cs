@@ -59,15 +59,18 @@ namespace OpenMascotAI.Layout
         public static string Throttled(int retryInSec)
             => retryInSec > 0 ? Loc.F("서버: 접속 시도가 너무 잦아요 · {0}초 뒤 다시 시도해요", retryInSec) : Server(ServerLink.AccessThrottled);
 
-        /// <summary>조용한 모드(보고서 F10)일 때 서버 등 라벨에 덧붙이는 줄.</summary>
-        public static string QuietLine => Loc.T("목소리: 꺼짐(조용한 모드)");
+        /// <summary>
+        /// 트레이 '목소리 끄기'(보고서 F10 — 옛 이름 '조용한 모드')를 켰을 때 서버 등 라벨에 덧붙이는 줄 — 목소리가 꺼졌다는 사실만(스펙 2026-10-16 character-app-ui §5-2,
+        /// 캐릭터 앱 C7 — 트레이 항목 이름이 끈 곳을 말한다).
+        /// </summary>
+        public static string QuietLine => Loc.T("목소리: 꺼짐");
 
         /// <summary>끊겼을 때의 서버 등 줄 — 짧은 원인 한 줄(서버 연결 탭 상태 줄과 같은 말, 스펙 2026-10-16 character-app-ui §8-6)이 있으면 "서버: 연결 끊김 — {원인}".</summary>
         public static string Disconnected(string causeLine)
             => string.IsNullOrEmpty(causeLine) ? Server(ServerLink.Disconnected) : Loc.F("서버: 연결 끊김 — {0}", causeLine);
 
         /// <summary>
-        /// 서버 등 호버 라벨 — 연결 상태 줄 아래에 조용한 모드 줄(켰을 때만)과 외부 전송 줄(연결됐고 서버가 알려 줬을 때만,
+        /// 서버 등 호버 라벨 — 연결 상태 줄 아래에 목소리 끄기 줄(켰을 때만)과 외부 전송 줄(연결됐고 서버가 알려 줬을 때만,
         /// Server.Protocol.OutboundStatus.LightLine), 단축키 등록 실패 줄(HotkeyFailLine, 실패가 있을 때만 — 앱 상태를 모아 보이는 곳이 이 라벨이다)을
         /// 덧붙인다. 줄마다 통째로 번역된 문장이다. retryInSec은 잠시 막힘(429)일 때 남은 초, causeLine은 끊겼을 때의 짧은 원인(ServerClient.CauseLine — 없으면 "").
         /// </summary>

@@ -131,10 +131,11 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         /// <summary>설정창을 연 뒤 특정 탭으로 이동 (트레이·자비스 진입점 — 6차).
         /// 팝업 내용이 탭으로 옮겨가면서 트레이는 '창 열고 해당 탭 선택'으로 동작한다.
-        /// 이미 열려 있으면 탭만 바꾼다(토글식 OnSettings를 그대로 쓰면 닫혀버린다).</summary>
+        /// 이미 열려 있으면 맨 앞으로 가져와 탭만 바꾼다(토글식 OnSettings를 그대로 쓰면 닫혀버린다 — OpenOrFocus). 앞으로 가져오지 않으면 대화 기록·표정·모션 창
+        /// 뒤에 숨은 설정 창의 탭만 바뀌어 트레이 '잠금·비밀번호'·'설정 초기화…'가 아무 일도 하지 않는 것처럼 보였다(캐릭터 앱 C7 실빌드).</summary>
         public void OpenAtTab(int tabIndex)
         {
-            if (!SettingsOpen) OnSettings();
+            OpenOrFocus();
             OpenTab(tabIndex);
         }
 

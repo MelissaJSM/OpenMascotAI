@@ -290,7 +290,7 @@ namespace OpenMascotAI.UiText.Tests
             ToggleJarvis = () => { },
             ToggleDockLeft = () => { },
             OpenLock = () => { },
-            OpenGuide = () => { }, OpenAbout = () => { }, OpenPassword = () => { },
+            OpenGuide = () => { }, OpenAbout = () => { },
             ResetSettings = () => { }, OpenUpdate = () => { },
             Restart = () => { }, Quit = () => { },
             MicOn = () => true, RealTalkOn = () => false, ThinkOn = () => false,

@@ -3722,12 +3722,13 @@ def test_listen_card_basic_and_advanced_details():
     # (덩어리 2 C2)으로 기타 → 일반, 음성 → 소리·마이크, 서버 → 서버 연결 — 새 두 이름은 겹치는 낱말이 아니라 문맥 없는 상수다. 칸 이름은 C4c에서
     # 서버 IP → 서버 주소, 시작 시 자동 실행 → Windows를 켜면 함께 켜기(스펙 2026-10-16 character-app-ui §13)
     screens_src = _read("client_screens.js")
-    # 캐릭터 앱이 아직 쓰지 않는 새 이름(NEXT_CLIENT_SCREENS — 덩어리 2에서 바뀐다)은 캐릭터 앱 번역 표와 맞추지 않는다 — 이 표만 본다(5c)
+    # 대화 기록 창(옛 '로그')은 덩어리 2 C7에서 예고 표(NEXT_CLIENT_SCREENS)에서 이 표로 왔다 — 예고 표는 없다
+    assert "NEXT_CLIENT_SCREENS" not in screens_src
     block = re.search(r"export const CLIENT_SCREENS = \{([\s\S]*?)\n\};", screens_src).group(1)
     screens = {(ko, "") for ko in re.findall(r'\w+: "([^"]+)", // loc-key', block)}
     screens |= set(re.findall(r't\("([^"]+)", \{ ctx: "([^"]+)" \}\)', screens_src))
     assert screens == {("일반", ""), ("Windows를 켜면 함께 켜기", ""), ("내 목소리만 듣기", ""), ("마이크", "캐릭터 앱 화면"), ("소리·마이크", ""),
-                       ("서버 주소", ""), ("서버 연결", "")}       # 서버 주소·서버 연결 탭 — 기기 연결 탭(5b)
+                       ("서버 주소", ""), ("서버 연결", ""), ("대화 기록", "")}       # 서버 주소·서버 연결 탭 — 기기 연결 탭(5b), 대화 기록 창 — 기억 탭(덩어리 2 C7)
     words = _fn_body(screens_src, "export function wordScreens(")
     assert 'trayMic: t("마이크", { ctx: "캐릭터 앱 화면" })' in words and "voiceTab" not in words and "serverTab" not in words
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
@@ -4413,7 +4414,7 @@ def test_memory_tab_cards_follow_the_spec():
     """기억 탭(스펙 2026-10-13 control-panel-ui §4-6) — 위에서부터 '기억'(기억 사용·"기억 N개 (최대 80개)"·한 줄 설명·[새로고침]),
     '직접 남기는 기억'(글 상자·[저장]·"캐릭터의 말투·행동은 캐릭터 탭에서 정합니다"), '기억 목록'(내용·분류·날짜·[수정]·[삭제] — 번호·상태·출처
     열은 고급), '대화 목록'(제목·마지막 대화·[이어서 하기]·[이름 바꾸기]·[삭제]·[새 대화 시작] — 번호·기록 수는 고급, 안내는 '캐릭터 앱의 대화
-    기록 창' — client_screens.js NEXT_CLIENT_SCREENS), 고급 '처리 기록'(경계·추출 위치 줄과 처리 기록 창), 맨 아래 빨간 '초기화'(뽑아낸 기억
+    기록 창' — client_screens.js CLIENT_SCREENS), 고급 '처리 기록'(경계·추출 위치 줄과 처리 기록 창), 맨 아래 빨간 '초기화'(뽑아낸 기억
     모두 지우기·직접 적은 기억 모두 지우기). 기억 내용·손으로 붙인 대화 제목은 사용자 데이터(data-user-text)."""
     mem = _read("tabs/memory.js")
     tpl = _template(mem, 'document.getElementById("tab-memory").innerHTML')
@@ -4445,7 +4446,7 @@ def test_memory_tab_cards_follow_the_spec():
     assert '<span id="mem-list-status" class="muted" role="status"></span>' in listing and 'moreHtml("mem-list-more")' in listing
     sessions = card('id="mem-sessions-card"', 'id="mem-log-card"')
     for needle in ('${t("대화 목록")}</h3>', '<button id="mem-new-conversation">${t("새 대화 시작")}</button>',
-                   "t(NEXT_CLIENT_SCREENS.chatHistory)", '<span id="mem-session-status" class="muted" role="status"></span>',
+                   "t(CLIENT_SCREENS.chatHistory)", '<span id="mem-session-status" class="muted" role="status"></span>',
                    'moreHtml("mem-session-more")'):
         assert needle in sessions, f"'대화 목록' 카드: {needle} 누락"
     log_card = card('id="mem-log-card"', 'id="mem-reset-card"')
@@ -4481,13 +4482,8 @@ def test_memory_tab_cards_follow_the_spec():
     for old in ('t("전환")', 't("이름", { ctx: "대화 이름 바꾸기" })', 'statusOf(f) {\n  if (f.origin === "user") return t('):
         assert old not in mem, f"memory.js에 옛 단추·문구 {old!r}"
     screens = _read("client_screens.js")
-    assert "export const NEXT_CLIENT_SCREENS = {" in screens and 'chatHistory: "대화 기록", // loc-key' in screens
-    terms_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "scripts", "ui", "terms.json")
-    with open(terms_path, encoding="utf-8") as f:
-        glossary = {g["ko"]: g["en"] for g in json.load(f)["glossary"]}
-    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
-        en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
-    assert en["대화 기록"].lower() == glossary["대화 기록"].lower(), "캐릭터 앱이 아직 쓰지 않는 새 이름의 영어는 용어 사전 그대로"
+    # 캐릭터 앱이 덩어리 2 C7에서 이 이름(트레이 '대화 기록')을 쓰게 되어 CLIENT_SCREENS로 옮겼다 — 영어는 캐릭터 앱 번역 표와 같은지 위 캐릭터 앱 화면 이름 검사가 본다
+    assert 'chatHistory: "대화 기록", // loc-key' in screens and "NEXT_CLIENT_SCREENS" not in screens
 
 
 def test_memory_tab_results_focus_and_late_answers():
@@ -4502,7 +4498,7 @@ def test_memory_tab_results_focus_and_late_answers():
     대화를 …"가 아니다). 대화 이름은 입력 창의 칸이 글자 수 상한을 지킨다(maxlength — 예전에는 보내기 전에 알렸다)."""
     mem = _read("tabs/memory.js")
     for needle in ('import { setBusy } from "../busy.js";', 'import { rememberFocus, restoreFocus } from "../row_focus.js";',
-                   'import { fillMore, moreHtml } from "../details.js";', 'import { NEXT_CLIENT_SCREENS } from "../client_screens.js";'):
+                   'import { fillMore, moreHtml } from "../details.js";', 'import { CLIENT_SCREENS } from "../client_screens.js";'):
         assert needle in mem, f"memory.js: {needle} 누락"
     assert "notify(" not in mem and "function log(" not in mem, "결과는 카드 안 줄로(사이드바 알림·log 래퍼 없음)"
     say = _fn_body(mem, "function say(")

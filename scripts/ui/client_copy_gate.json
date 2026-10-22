@@ -69,17 +69,10 @@
   "old-name|ko|old-log-window||로그 창을 열었어요",
   "old-name|ko|old-log-window||지금 대화는 목록에 남고 새 대화를 시작해요. 로그 창에서 언제든 돌아올 수 있어요.",
   "old-name|ko|old-mapping||⚠ 매핑 정보를 채우지 못했습니다: {0} — {1}",
-  "old-name|ko|old-mascot-visible||마스코트 표시",
   "old-name|ko|old-mascot-visible||잠깐 숨을게요 — '보여줘'/'나와'라고 말하거나 트레이 메뉴의 '마스코트 표시'를 다시 체크하면 돼요",
   "old-name|ko|old-monitoring-tab||답을 만들지 못했어요. 관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
   "old-name|ko|old-monitoring-tab||답을 만들지 못했어요: {0}\n관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
   "old-name|ko|old-quiet-mode||꺼짐(조용한 모드)",
-  "old-name|ko|old-quiet-mode||목소리: 꺼짐(조용한 모드)",
-  "old-name|ko|old-quiet-mode||조용한 모드",
-  "old-name|ko|old-snooze||1시간 조용히",
-  "old-name|ko|old-snooze||1시간 조용히 ({0}분 남음)",
-  "old-name|ko|old-snooze||30분 조용히",
-  "old-name|ko|old-snooze||30분 조용히 ({0}분 남음)",
   "old-name|ko|old-snooze||리얼톡 화면 보기와 알림 말하기를 쉬어요(직접 보낸 대화와 하루 첫 인사는 그대로). 프로그램은 쉼표로 적어요. 트레이의 '30분 조용히'·'1시간 조용히'로 잠깐 쉴 수도 있어요."
  ]
 }
