@@ -246,11 +246,6 @@
       "ctx": ""
     },
     {
-      "ko": ".vrm을 읽을 수 없습니다: {0}",
-      "en": "Couldn't read the .vrm: {0}",
-      "ctx": ""
-    },
-    {
       "ko": "0 = 제한 없음",
       "en": "0 = no limit",
       "ctx": ""
@@ -283,11 +278,6 @@
     {
       "ko": "3D 캐릭터 보기",
       "en": "3D character view",
-      "ctx": ""
-    },
-    {
-      "ko": "3D 캐릭터: 폴더의 .vrma와 내장 세트(CharacterPacks/DefaultVrma)를 함께 보여 줍니다(내장 행도 체크로 켜고 끕니다). 표정·모션 만들기는 2D 전용입니다.",
-      "en": "3D character: shows the folder's .vrma files together with the built-in set (CharacterPacks/DefaultVrma); built-in rows are also turned on/off with the checkbox. Create expressions/motions is 2D only.",
       "ctx": ""
     },
     {
@@ -416,26 +406,6 @@
       "ctx": ""
     },
     {
-      "ko": "[내장]",
-      "en": "[Built-in]",
-      "ctx": ""
-    },
-    {
-      "ko": "[연결됨]",
-      "en": "[Linked]",
-      "ctx": ""
-    },
-    {
-      "ko": "[자동 생성]",
-      "en": "[Auto-generated]",
-      "ctx": ""
-    },
-    {
-      "ko": "[캐릭터]",
-      "en": "[Character]",
-      "ctx": ""
-    },
-    {
       "ko": "assets 없음",
       "en": "No assets",
       "ctx": ""
@@ -461,16 +431,6 @@
       "ctx": ""
     },
     {
-      "ko": "model3 경로가 캐릭터 폴더 밖입니다: {0}",
-      "en": "The model3 path is outside the character folder: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "model3 경로를 해석할 수 없습니다: {0}",
-      "en": "Couldn't resolve the model3 path: {0}",
-      "ctx": ""
-    },
-    {
       "ko": "model3 없음: {0}",
       "en": "model3 not found: {0}",
       "ctx": ""
@@ -478,11 +438,6 @@
     {
       "ko": "model3 해석 실패: {0}",
       "en": "Couldn't parse model3: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "model3.json을 읽을 수 없습니다: {0}",
-      "en": "Couldn't read model3.json: {0}",
       "ctx": ""
     },
     {
@@ -498,11 +453,6 @@
     {
       "ko": "{0}\n이미지는 바뀌었고 다음에 저장할 때 함께 기록돼요.",
       "en": "{0}\nThe image was changed and will be recorded the next time it saves.",
-      "ctx": ""
-    },
-    {
-      "ko": "{0}\n자세한 내용은 진단 카드를 보세요.",
-      "en": "{0}\nSee the Diagnostics card for details.",
       "ctx": ""
     },
     {
@@ -613,26 +563,6 @@
     {
       "ko": "…작업 중",
       "en": "...working",
-      "ctx": ""
-    },
-    {
-      "ko": "⚠ 매니페스트 저장 실패 — 다음 실행에는 연결 해제가 남지 않습니다",
-      "en": "⚠ Couldn't save the manifest - unlinking won't persist after restart",
-      "ctx": ""
-    },
-    {
-      "ko": "⚠ 매니페스트 저장 실패 — 다음 실행에는 연결이 남지 않습니다",
-      "en": "⚠ Couldn't save the manifest - the links won't persist after restart",
-      "ctx": ""
-    },
-    {
-      "ko": "⚠ 매핑 정보를 채우지 못했습니다: {0} — {1}",
-      "en": "⚠ Couldn't load the mapping info: {0} - {1}",
-      "ctx": ""
-    },
-    {
-      "ko": "⚠ 체크된 모션이 없어 이 목록은 재생하지 않습니다.",
-      "en": "⚠ No motions are checked, so this list won't play.",
       "ctx": ""
     },
     {
@@ -918,11 +848,6 @@
     {
       "ko": "그래픽카드 {0}",
       "en": "Graphics card {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "그룹 {0}",
-      "en": "Group {0}",
       "ctx": ""
     },
     {
@@ -1521,11 +1446,6 @@
       "ctx": ""
     },
     {
-      "ko": "로드되지 않은 모션입니다: {0}",
-      "en": "This motion isn't loaded: {0}",
-      "ctx": ""
-    },
-    {
       "ko": "로딩 중…",
       "en": "Loading...",
       "ctx": ""
@@ -1683,26 +1603,6 @@
     {
       "ko": "만든 파일을 캐릭터 폴더에 저장하지 못했어요. 폴더 쓰기 권한과 디스크 공간을 확인해 주세요.",
       "en": "Couldn't save the created files to the character folder. Check the folder's write permission and the free disk space.",
-      "ctx": ""
-    },
-    {
-      "ko": "만든 파일을 폴더에 저장하지 못했습니다(권한·잠금 확인).",
-      "en": "Couldn't save the created files to the folder (check permissions/locks).",
-      "ctx": ""
-    },
-    {
-      "ko": "만든 표정·모션 삭제",
-      "en": "Delete created expressions/motions",
-      "ctx": ""
-    },
-    {
-      "ko": "만든 표정·모션 삭제 완료. 파일 {0}개",
-      "en": "Deleted created expressions/motions. Files: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "만든 표정·모션 삭제: [자동 생성] oma_ 파일을 지우고 연결을 풉니다(캐릭터 파일은 그대로). 지운 뒤 버튼은 다시 '만들기'가 됩니다.",
-      "en": "Delete created expressions/motions: removes the [Auto-generated] oma_ files and unlinks them (character files are kept). Afterwards the button turns back into 'Create expressions/motions'.",
       "ctx": ""
     },
     {
@@ -1956,11 +1856,6 @@
       "ctx": ""
     },
     {
-      "ko": "모델이 로드되지 않았습니다.",
-      "en": "The model isn't loaded.",
-      "ctx": ""
-    },
-    {
       "ko": "모두",
       "en": "All",
       "ctx": ""
@@ -1978,16 +1873,6 @@
     {
       "ko": "모르는 건 검색해서 알아보기",
       "en": "Look up unfamiliar things",
-      "ctx": ""
-    },
-    {
-      "ko": "모션",
-      "en": "Motion",
-      "ctx": ""
-    },
-    {
-      "ko": "모션 파일을 읽을 수 없습니다: {0}",
-      "en": "Couldn't read the motion file: {0}",
       "ctx": ""
     },
     {
@@ -3786,11 +3671,6 @@
       "ctx": ""
     },
     {
-      "ko": "이 모델에서 표준 ID/cdi3 이름 어느 쪽으로도 쓸 파라미터를 찾지 못했습니다.",
-      "en": "Couldn't find usable parameters in this model by standard ID or cdi3 name.",
-      "ctx": ""
-    },
-    {
       "ko": "이 서버는 대화 목록을 지원하지 않아요",
       "en": "This server does not support the conversation list",
       "ctx": ""
@@ -4831,11 +4711,6 @@
       "ctx": ""
     },
     {
-      "ko": "캐릭터의 원하는 부위를 클릭하세요… (창을 닫으면 취소)",
-      "en": "Click the part of the character you want... (close the window to cancel)",
-      "ctx": ""
-    },
-    {
       "ko": "캡처에 캐릭터·창 포함",
       "en": "Include the character and windows in captures",
       "ctx": ""
@@ -5091,23 +4966,8 @@
       "ctx": ""
     },
     {
-      "ko": "폴더 파일로 다시 배정했습니다.",
-      "en": "Reassigned from folder files.",
-      "ctx": ""
-    },
-    {
       "ko": "폴더 파일로 다시 배정했어요.",
       "en": "Reassigned from folder files.",
-      "ctx": ""
-    },
-    {
-      "ko": "폴더 파일로 자동 배정",
-      "en": "Auto-assign from folder files",
-      "ctx": ""
-    },
-    {
-      "ko": "폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).",
-      "en": "Auto-assign from folder files: reassigns the expression/motion files in the folder by name (resets current links).",
       "ctx": ""
     },
     {
@@ -5133,16 +4993,6 @@
     {
       "ko": "표정·모션 만들기",
       "en": "Create expressions/motions",
-      "ctx": ""
-    },
-    {
-      "ko": "표정·모션 만들기 완료. 표정 {0}·대기 {1}·터치 {2}·민감 {3}·머리 {4}",
-      "en": "Created expressions/motions. Expressions {0} · Idle {1} · Touch {2} · Sensitive {3} · Head {4}",
-      "ctx": ""
-    },
-    {
-      "ko": "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 목록에 [자동 생성]으로 넣습니다(캐릭터 파일은 건드리지 않음).",
-      "en": "Create expressions/motions: creates new expressions/motions from this model's parameters and adds them to the lists as [Auto-generated] (character files are untouched).",
       "ctx": ""
     },
     {

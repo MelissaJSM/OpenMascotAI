@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/CharacterUi/CharacterMappingController.Expressions.cs
 // CharacterMappingController의 표정 조각 — 감정 슬롯 드롭다운 변경을 매니페스트에 저장·재빌드하고, 고른 표정을 3초간 얼굴에
-// 미리 보여 준다(Live2D는 표정 인덱스, VRM은 표정 키). 모션 [▶] 미리보기(PreviewMotion)도 여기.
+// 미리 보여 준다(Live2D는 표정 인덱스, VRM은 표정 키) — 고른 항목의 원래 경로·키는 그 고르기 목록의 풍선(캐릭터 앱 C8). 모션 [▶] 미리보기(PreviewMotion)도 여기
+// (못 불러오면 알림 — 본문은 해요체, 파일은 '▸ 자세히').
 // EN: Expression partial: persists dropdown changes, rebuilds Live2D expressions, and runs 3-second previews
 //     (index for Live2D, key for VRM). Also hosts the motion row's play-preview.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -40,6 +41,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             var file = CharacterUiModel.ExpressionFileFromIndex(opt, index);
             M.SetExpression(slot, file);
             SaveManifest();
+            if (_exprDd.TryGetValue(slot, out var dd)) SetExpressionTip(dd, opt, index);
             if (C.Kind == CharacterKind.Vrm)
             {
                 if (!string.IsNullOrEmpty(file)) StartPreviewVrmExpression(file);
@@ -99,17 +101,17 @@ namespace OpenMascotAI.GUI.CharacterUi
             else if (C.Expression != null) C.Expression.CurrentExpressionIndex = -1;
         }
 
-        /// <summary>모션 행의 [▶] — VRM은 로드된 클립 사전에서, Live2D는 파일을 즉석 로드해 한 번 재생한다. 못 찾으면 팝업.</summary>
+        /// <summary>모션 행의 [▶] — VRM은 로드된 클립 사전에서, Live2D는 파일을 즉석 로드해 한 번 재생한다. 못 찾으면 알림(본문 해요체 + 파일은 '▸ 자세히' — 캐릭터 앱 C8).</summary>
         void PreviewMotion(string file)
         {
             if (C.Kind == CharacterKind.Vrm)
             {
                 if (C.VrmMotions != null && C.VrmMotions.Clips.TryGetValue(file, out var vc)) C.VrmDriver?.PlayMotion(vc);
-                else CharacterAlert.Show(Loc.T("미리보기"), Loc.F("로드되지 않은 모션입니다: {0}", file));
+                else CharacterAlert.Show(Loc.T(MappingWindowModel.PreviewTitle), Loc.T(MappingWindowModel.PreviewFailed), file);
                 return;
             }
             var clip = CharacterLoader.LoadMotionForPreview(C, file);
-            if (clip == null) { CharacterAlert.Show(Loc.T("모션"), Loc.F("모션 파일을 읽을 수 없습니다: {0}", file)); return; }
+            if (clip == null) { CharacterAlert.Show(Loc.T(MappingWindowModel.PreviewTitle), Loc.T(MappingWindowModel.PreviewFailed), file); return; }
             _emotial?.PlayMotion(clip);
         }
     }

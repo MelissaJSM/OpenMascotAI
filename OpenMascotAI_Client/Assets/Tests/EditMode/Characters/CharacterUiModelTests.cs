@@ -319,9 +319,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(CharacterUiModel.MotionSource.Builtin, CharacterUiModel.SourceOf("idle/neutral/breath.vrma", isBuiltin: true));
             Assert.AreEqual(CharacterUiModel.MotionSource.Program, CharacterUiModel.SourceOf("live2d/oma_idle_breath.motion3.json", isBuiltin: false));
             Assert.AreEqual(CharacterUiModel.MotionSource.Author, CharacterUiModel.SourceOf("m1.motion3.json", isBuiltin: false));
-            Assert.AreEqual("[내장]", CharacterUiModel.SourceBadge(CharacterUiModel.MotionSource.Builtin));
-            Assert.AreEqual("[자동 생성]", CharacterUiModel.SourceBadge(CharacterUiModel.MotionSource.Program));
-            Assert.AreEqual("[캐릭터]", CharacterUiModel.SourceBadge(CharacterUiModel.MotionSource.Author));
+            // 줄의 출처 표시(옛 배지 "[내장]"·"[자동 생성]"·"[캐릭터]" — 캐릭터 앱 C8)는 MappingNamesTests가 본다
         }
 
         [Test]

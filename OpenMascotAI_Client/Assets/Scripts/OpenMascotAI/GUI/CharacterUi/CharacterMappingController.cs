@@ -1,8 +1,10 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/CharacterUi/CharacterMappingController.cs
-// "캐릭터 매핑" 창의 본체 조각(partial) — 필드·상수·Bind(위젯 배선)·수명 콜백·Populate(창 채우기)·레이아웃 재빌드·매니페스트 저장.
-// 나머지 조각: .Expressions(표정 드롭다운·미리보기) / .Motions(체크리스트·파츠 그룹) / .AutoGenerate(자동 배정·만들기·삭제).
-// 창 구조는 CharacterUiBaker가 굽고, UiRuntimeBootstrap.Core가 Bind하며, CharacterCardController.OnOpenMapping이 패널을 켠다.
+// "표정·모션 설정" 창(옛 '캐릭터 매핑')의 본체 조각(partial) — 필드·Bind(위젯 배선)·수명 콜백·Populate(창 채우기)·레이아웃 재빌드·매니페스트 저장, 그리고 런타임
+// 덧붙임(InstallViewExtras — 캐릭터 앱 C8, 스펙 2026-10-16 character-app-ui §7·§9-1 ⑧·§4-7: 제목 옆 '바로 저장'·맨 위 한 줄·상태 줄(결과·고르기 안내 — 기본 보기에서도
+// 보인다)·고급 카드 둘(부위별 터치 반응·진단)을 '고급 설정 보기'에 따라). 글과 규칙은 Characters/Ui/MappingWindowModel·MappingNames(순수).
+// 나머지 조각: .Expressions(표정 드롭다운·미리보기) / .Motions(체크리스트·부위) / .AutoGenerate(다시 배정·만들기·지우기·확인 카드).
+// 창 구조는 CharacterUiBaker가 굽고(재실행 금지 — 글자는 Settings/SettingsLayoutSpec.SceneTexts), UiRuntimeBootstrap.Core가 Bind하며, CharacterCardController.OnOpenMapping이 패널을 켠다.
 // EN: Core partial of the character mapping window: fields, Bind (widget wiring), lifecycle, Populate, layout rebuild and
 //     manifest save. Sibling partials handle expressions, motion checklists/part groups and auto-generation.
 //     Baked by CharacterUiBaker, bound by UiRuntimeBootstrap.Core, opened from the character card.
@@ -16,6 +18,7 @@ using OpenMascotAI.Characters;
 using OpenMascotAI.Localization;
 using OpenMascotAI.Characters.AutoGen;
 using OpenMascotAI.Characters.Ui;
+using OpenMascotAI.GUI.Widgets;
 using OpenMascotAI.Live2D;
 using TMPro;
 using UnityEngine;
@@ -24,8 +27,8 @@ using UnityEngine.UI;
 namespace OpenMascotAI.GUI.CharacterUi
 {
     /// <summary>
-    /// "캐릭터 매핑" 창(스펙 §6.2 매핑 패널). 열릴 때 현재 캐릭터의 매니페스트로 채우고, 모든 변경은
-    /// 즉시 저장(lucia.character.json) + 즉시 반영(표정/모션 재빌드, 모델 재로드 없음).
+    /// "표정·모션 설정" 창(옛 '캐릭터 매핑' — 스펙 §6.2 매핑 패널). 열릴 때 현재 캐릭터의 매니페스트로 채우고, 모든 변경은
+    /// 즉시 저장(lucia.character.json — 제목 옆 '바로 저장'과 맨 위 한 줄이 알린다) + 즉시 반영(표정/모션 재빌드, 모델 재로드 없음).
     /// 가변 행(모션 체크리스트·파츠 그룹)은 프리팹(MotionRow/PartGroupRow)을 런타임 생성 —
     /// 프리팹은 Resources 밖(Assets/Prefabs/UiObject)이라 CharacterUiBaker가 아래 두 필드를 직렬화해 둔다.
     /// </summary>
@@ -55,31 +58,10 @@ namespace OpenMascotAI.GUI.CharacterUi
         // _suppress: Populate가 값을 주입하는 동안 onValueChanged 무시 / _wired: 고정 위젯 리스너는 첫 Bind에서 1회만 /
         // _previewing: 미리보기 표정이 얼굴에 올라가 있음(StopPreview가 되돌릴지 판단) / _pickingGroup: "캐릭터에서 고르기" 대기 중인 그룹(-1이면 없음).
         bool _suppress, _wired, _previewing; int _pickingGroup = -1; Coroutine _previewCo;
-
-        // 사용자에게 보이는 이름(2026-08-20, "자동 생성"/"자동 매핑으로 되돌리기"가 헷갈린다는 피드백): 베이커의 버튼 라벨과 같은 말을 쓴다.
-        const string GenerateTitle = "표정·모션 만들기";       // loc-key — 이 모델의 파라미터로 파일을 새로 만들어 빈 칸에 연결
-        const string AutoMapTitle = "폴더 파일로 자동 배정";   // loc-key — 폴더에 있는 파일을 이름 기준으로 다시 배정(현재 연결 초기화)
-
-        /// <summary>폴더 파일 자동 배정 직후 1회만 진단 맨 앞에 붙는 안내 — 다음 Populate에서 사라진다.</summary>
-        const string AutoMapDoneLabel = "폴더 파일로 다시 배정했습니다.";   // loc-key
-
-        /// <summary>표정·모션 만들기 직후 1회만 진단 맨 앞에 붙는 요약(만든 개수) — 다음 Populate에서 사라진다.</summary>
-        const string AutoGenDoneFormat = "표정·모션 만들기 완료. 표정 {0}·대기 {1}·터치 {2}·민감 {3}·머리 {4}";   // loc-key
-
-        /// <summary>만든 표정·모션이 이미 있을 때 같은 버튼이 갖는 이름 — 누르면 oma_* 파일 삭제 + 연결 해제(재생성 테스트 편의, 2026-08-22).</summary>
-        const string DeleteGeneratedTitle = "만든 표정·모션 삭제";   // loc-key
-        const string DeleteGeneratedDoneFormat = "만든 표정·모션 삭제 완료. 파일 {0}개";   // loc-key
-
-        // 버튼 위 안내(ActionsHint) — 베이커(CharacterUiBaker)의 기본 문구와 같고, 버튼이 "삭제"일 때 첫 줄만 바뀐다.
-        const string GenerateHint = "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 목록에 [자동 생성]으로 넣습니다(캐릭터 파일은 건드리지 않음).";   // loc-key
-        const string DeleteGeneratedHint = "만든 표정·모션 삭제: [자동 생성] oma_ 파일을 지우고 연결을 풉니다(캐릭터 파일은 그대로). 지운 뒤 버튼은 다시 '만들기'가 됩니다.";   // loc-key
-        const string AutoMapHint = "폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).";   // loc-key
-
-        /// <summary>목록 카드가 체크 0개일 때 카드 안에 뜨는 한 줄(스펙 2026-09-09 모션 체크리스트 §5-4).</summary>
-        const string EmptyListHint = "⚠ 체크된 모션이 없어 이 목록은 재생하지 않습니다.";   // loc-key
-
-        /// <summary>3D(VRM)에서 진단 맨 앞에 붙는 안내 — 목록에 폴더 .vrma와 내장 세트가 함께 뜨는 이유를 창 안에서 설명한다(2026-08-22 테스트 피드백).</summary>
-        const string VrmModeHint = "3D 캐릭터: 폴더의 .vrma와 내장 세트(CharacterPacks/DefaultVrma)를 함께 보여 줍니다(내장 행도 체크로 켜고 끕니다). 표정·모션 만들기는 2D 전용입니다.";   // loc-key
+        // 런타임 덧붙임(캐릭터 앱 C8) — 맨 위 한 줄·상태 줄(버튼 위 안내를 복제한 글), 고급 카드 둘, 풍선을 그릴 창, '고급 설정 보기' 구독 여부
+        TMP_Text _saveNote, _status; GameObject _groupCard, _diagCard; RectTransform _panelRt; bool _viewHooked;
+        /// <summary>맨 위 한 줄·상태 줄 오브젝트 이름(창 세로 묶음의 자식 — 제목 줄 바로 아래).</summary>
+        const string SaveNoteName = "SaveNote", StatusLineName = "StatusLine";
 
         /// <summary>부팅 경로 — 베이커가 직렬화한 행 프리팹 두 개로 Bind한다.</summary>
         public void Bind(CharacterHost host, EmotialController emotial, CharacterDragController drag)
@@ -94,6 +76,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_host != null) _host.CharacterChanged -= OnCharacterChanged;
 
             _host = host; _emotial = emotial; _drag = drag; _motionRowPrefab = motionRow; _groupRowPrefab = groupRow;
+            _panelRt = (RectTransform)transform;
             _content = transform.Find("Body/Viewport/Content");
             if (_content == null) { Debug.LogError("[CharacterMapping] Body/Viewport/Content 없음 — 베이커 미실행?"); enabled = false; return; }
             if (_motionRowPrefab == null || _groupRowPrefab == null)
@@ -108,6 +91,9 @@ namespace OpenMascotAI.GUI.CharacterUi
                     if (dd == null) { Debug.LogError("[CharacterMapping] Expr_" + slot + " 없음"); continue; }
                     var s = slot; dd.onValueChanged.AddListener(i => OnExpression(s, i));
                     _exprDd[slot] = dd;
+                    // 선택지는 파일·키에서 온 이름(사용자 데이터 — 기본 화면 글 검사 밖, 스펙 §10-1), 고른 항목의 원래 경로·키는 풍선(스펙 §7)
+                    UiTextRole.Mark(dd.gameObject, UiTextRole.Kind.UserData);
+                    HoverHint.Attach((RectTransform)dd.transform, _panelRt, "");
                 }
                 // 모션 일괄 선택(스펙 2026-09-09 §5-3) — 옛 출처 드롭다운 자리. 정책이 아니라 체크 상태를 한 번에 바꾼다.
                 var presetAuthor = _content.Find("MotionPresetCard/PresetActions/PresetAuthor")?.GetComponent<Button>();
@@ -135,6 +121,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             _emptyHints[MotionListKind.Touch] = _content.Find("TouchCard/EmptyHint")?.gameObject;
             _emptyHints[MotionListKind.React] = _content.Find("ReactCard/EmptyHint")?.gameObject;
             _diag = _content.Find("DiagCard/DiagnosticsText")?.GetComponent<TMP_Text>();
+            _groupCard = _content.Find("GroupCard")?.gameObject; _diagCard = _content.Find("DiagCard")?.gameObject;
             _confirmCard = _content.Find("ConfirmCard")?.gameObject;
             if (_drag != null) _drag.CharacterClicked += OnCharacterClicked;
             if (_host != null) _host.CharacterChanged += OnCharacterChanged;
@@ -146,11 +133,71 @@ namespace OpenMascotAI.GUI.CharacterUi
         void OnEnable() { if (_host != null) Populate(); }
         /// <summary>창이 닫힐 때 — 고르기 대기를 풀고(터치 억제 해제) 미리보기 표정을 되돌린다.</summary>
         void OnDisable() { SetPicking(-1); StopPreview(); }
-        /// <summary>CharacterClicked·CharacterChanged 구독 해제.</summary>
+        /// <summary>CharacterClicked·CharacterChanged·'고급 설정 보기' 구독 해제.</summary>
         void OnDestroy()
         {
             if (_drag != null) _drag.CharacterClicked -= OnCharacterClicked;
             if (_host != null) _host.CharacterChanged -= OnCharacterChanged;
+            if (_viewHooked) OpenMascotAI.GUI.SettingsUi.SettingsViewFilter.ViewChanged -= ApplyView;
+        }
+
+        /// <summary>
+        /// 런타임 덧붙임(캐릭터 앱 C8 — 스펙 §7·§9-1 ⑧·§4-7, 씬 무변경, 멱등): 제목 줄 오른쪽 '바로 저장' 배지(설정 창 씬 배지 복제 + 풍선 — SaveInstantlyBadges.AddToTitle),
+        /// 제목 아래 맨 위 한 줄(MappingWindowModel.SaveNote)과 그 아래 상태 줄(결과·고르기 안내 — 비면 숨김) — 둘 다 버튼 위 안내(ActionsHint)를 복제한 글, 고급 카드 둘을
+        /// '고급 설정 보기'에 따라 켜고 끈다(창이 열린 채 스위치를 바꿔도 바로 — ViewChanged). UiRuntimeBootstrap.Install이 SettingsViewFilter.Install 다음에 한 번 부른다.
+        /// </summary>
+        public void InstallViewExtras(RectTransform settingRt)
+        {
+            var titleBar = transform.Find("ChromeTitleBar") as RectTransform;
+            OpenMascotAI.GUI.SettingsUi.SaveInstantlyBadges.AddToTitle(titleBar, settingRt, (RectTransform)transform);
+            if (_saveNote == null) _saveNote = CloneHintLine(SaveNoteName, titleBar);
+            if (_saveNote != null) _saveNote.text = Loc.T(MappingWindowModel.SaveNote);
+            if (_status == null) _status = CloneHintLine(StatusLineName, _saveNote != null ? _saveNote.transform : titleBar);
+            SetStatus("");
+            if (!_viewHooked) { _viewHooked = true; OpenMascotAI.GUI.SettingsUi.SettingsViewFilter.ViewChanged += ApplyView; }
+            ApplyView(OpenMascotAI.GUI.SettingsUi.SettingsViewFilter.Advanced);
+        }
+
+        /// <summary>
+        /// 버튼 위 안내(ActionsHint — 창 세로 묶음의 자식, 흐린 글·줄 바꿈)를 복제해 after 바로 뒤에 둔다(이미 있으면 그것). 자리나 원본이 없으면 경고 한 줄과 null.
+        /// </summary>
+        TMP_Text CloneHintLine(string name, Transform after)
+        {
+            var existing = transform.Find(name);
+            if (existing != null) return existing.GetComponent<TMP_Text>();
+            if (_actionsHint == null || after == null || after.parent != transform)
+            { Debug.LogWarning("[CharacterMapping] " + name + " 줄 생략 — 버튼 위 안내·제목 줄 없음"); return null; }
+            var go = Instantiate(_actionsHint.gameObject, transform, false);
+            go.name = name;
+            go.transform.SetSiblingIndex(after.GetSiblingIndex() + 1);
+            var tmp = go.GetComponent<TMP_Text>();
+            if (tmp != null) tmp.text = "";
+            return tmp;
+        }
+
+        /// <summary>상태 줄(결과·고르기 안내·채우기 실패)을 쓴다 — 비우면 숨긴다(SetActive만). warn이면 주의 색(저장·채우기 실패).</summary>
+        void SetStatus(string text, bool warn = false)
+        {
+            if (_status == null) return;
+            _status.text = text ?? "";
+            _status.color = warn ? OpenMascotAI.Layout.UiTheme.Warning : OpenMascotAI.Layout.UiTheme.TextPrimary;
+            bool show = !string.IsNullOrEmpty(text);
+            if (_status.gameObject.activeSelf != show) _status.gameObject.SetActive(show);
+        }
+
+        /// <summary>
+        /// 고급 카드 둘(부위별 터치 반응·진단 — MappingWindowModel.AdvancedCards)을 켜고 끈다. 부위 카드를 숨기면 고르기 대기를 풀고, 보기가 바뀌면 펼쳐 둔 확인 카드를
+        /// 접는다(숨은 부위를 지우는 확인이 남지 않게). 창이 떠 있으면 레이아웃을 다시 잰다.
+        /// </summary>
+        void ApplyView(bool advanced)
+        {
+            bool groups = MappingWindowModel.IsCardShown("GroupCard", advanced);
+            if (_groupCard != null && _groupCard.activeSelf != groups) _groupCard.SetActive(groups);
+            bool diag = MappingWindowModel.IsCardShown("DiagCard", advanced);
+            if (_diagCard != null && _diagCard.activeSelf != diag) _diagCard.SetActive(diag);
+            if (!groups && _pickingGroup >= 0) { SetPicking(-1); SetStatus(""); }
+            HideConfirm();
+            if (isActiveAndEnabled) RebuildLayout();
         }
 
         /// <summary>캐릭터 교체 알림 — 미리보기를 먼저 정리하고, 창이 떠 있으면 새 캐릭터로 다시 채운다.</summary>
@@ -168,10 +215,14 @@ namespace OpenMascotAI.GUI.CharacterUi
         public void Populate()
         {
             SetPicking(-1);   // 다시 채우면 고르기 안내 문구가 사라진다 — 무장도 함께 푼다(억제 해제 포함)
+            SetStatus("");    // 지난 결과 한 줄도 — 결과를 알리는 쪽은 다시 채운 뒤에 쓴다
             bool vrm = M != null && M.Kind == CharacterKind.Vrm;
             // 자동 생성은 Live2D 전용(스펙 §8) — 캐릭터가 없을 때도 비활성(눌러도 아무 일이 없는 버튼을 막는다).
             // 3D에서는 라벨에도 이유를 적는다 — 꺼진 버튼만 보면 "화면이 안 바뀐 것"으로 오인된다(2026-08-22 테스트 피드백).
             if (_generateBtn != null) _generateBtn.interactable = M != null && !vrm;
+            // 다시 채우면 펼쳐 둔 확인(과 그 일)을 접는다 — 목록이 바뀐 뒤 옛 자리의 부위를 지우지 않게. 캐릭터가 없을 때도 먼저(C5·C6 검토 후속 M2 — 전에는 아래
+            // 이른 돌아가기 뒤라 캐릭터가 사라진 창에 옛 확인이 남았다)
+            HideConfirm();
             if (C == null || M == null)
             {
                 // 캐릭터가 없으면 이전 캐릭터의 행을 남기지 않는다 — 옛 목록이 "현재 캐릭터의 것"처럼 보이면 안 된다.
@@ -184,7 +235,6 @@ namespace OpenMascotAI.GUI.CharacterUi
                 RebuildLayout();
                 return;
             }
-            HideConfirm();   // 다시 채우면 펼쳐 둔 확인(과 그 일)을 접는다 — 목록이 바뀐 뒤 옛 자리의 부위를 지우지 않게
             try
             {
                 _files = CharacterLibrary.RelativeFiles(C.Entry.Dir).ToList();
@@ -201,6 +251,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                         : CharacterUiModel.BuildExpressionOptions(_files, M.ExpressionFor(slot));
                     _exprOpt[slot] = opt;
                     dd.ClearOptions(); dd.AddOptions(opt.Labels); dd.SetValueWithoutNotify(opt.SelectedIndex); dd.RefreshShownValue();
+                    SetExpressionTip(dd, opt, opt.SelectedIndex);
                 }
                 _suppress = false;
                 // 체크리스트(스펙 2026-09-09 §5-2) — 목록 종류별 후보를 전부 보여주고, 무엇을 재생할지는 체크 상태가 정한다.
@@ -209,9 +260,9 @@ namespace OpenMascotAI.GUI.CharacterUi
                 FillChecklist(_reactList, MotionListKind.React, null, () => M.reactMotions, v => M.reactMotions = v);
                 FillGroups();
                 RefreshEmptyHints();
-                // 로드 진단(불변) + 최근 재빌드 진단(갈아 끼움) + 재로드 안내 푸터. 3D는 안내 한 줄을 맨 앞에.
-                if (_diag != null)
-                    _diag.text = (vrm ? Loc.T(VrmModeHint) + "\n" : "") + CharacterUiModel.BuildDiagnosticsText(C.Entry, C.Diagnostics, C.RebuildDiagnostics);
+                // 진단 카드(고급)는 기술 기록이 있는 곳을 가리킨다 — 로드·재빌드 기록은 번역하지 않는 개발자 글이라 설정 창 '개발자 도구' 탭 '캐릭터' 카드가 보인다(캐릭터 앱 C8).
+                // 3D는 기본 제공 움직임 폴더(스펙 §7 — 폴더 이름은 자세히)를 덧붙인다.
+                if (_diag != null) _diag.text = MappingWindowModel.DiagnosticsCardText(vrm);
             }
             catch (System.Exception ex)
             {
@@ -220,7 +271,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 ClearLists();
                 // 행이 사라진 카드에 "체크가 없다"는 경고만 남으면 원인을 잘못 짚는다 — 캐릭터 없음 경로와 같이 숨긴다.
                 foreach (var row in _emptyHints.Values) if (row != null) row.SetActive(false);
-                if (_diag != null) _diag.text = Loc.F("⚠ 매핑 정보를 채우지 못했습니다: {0} — {1}", ex.GetType().Name, ex.Message);
+                SetStatus(Loc.T(MappingWindowModel.FillFailed), warn: true);   // 원문(예외)은 앱 기록(위 LogException — 개발자 도구 '앱 기록')
             }
             finally
             {
@@ -229,16 +280,21 @@ namespace OpenMascotAI.GUI.CharacterUi
             }
         }
 
-        /// <summary>만들기/삭제 버튼 라벨과 버튼 위 안내를 현재 상태에 맞춘다 — 3D는 "(2D 전용)", 2D는 생성물 유무로 만들기↔삭제.</summary>
+        /// <summary>만들기/지우기 버튼 라벨과 버튼 위 안내를 현재 상태에 맞춘다 — 3D는 "(2D 전용)"과 3D 안내, 2D는 생성물 유무로 만들기↔지우기(MappingWindowModel).</summary>
         void RefreshActionLabels(bool vrm)
         {
             if (_generateBtn != null)
             {
                 var lbl = _generateBtn.GetComponentInChildren<TMP_Text>(true);
-                if (lbl != null) lbl.text = vrm ? Loc.F("{0} (2D 전용)", Loc.T(GenerateTitle)) : Loc.T(_ownFilesPresent ? DeleteGeneratedTitle : GenerateTitle);
+                if (lbl != null) lbl.text = MappingWindowModel.GenerateButtonLabel(vrm, _ownFilesPresent);
             }
-            if (_actionsHint != null)
-                _actionsHint.text = Loc.T(_ownFilesPresent ? DeleteGeneratedHint : GenerateHint) + "\n" + Loc.T(AutoMapHint);
+            if (_actionsHint != null) _actionsHint.text = MappingWindowModel.ActionsHint(vrm, _ownFilesPresent);
+        }
+
+        /// <summary>표정 고르기 목록의 풍선 — 고른 항목의 원래 파일 경로·키("없음"이면 비워 띄우지 않는다, 스펙 §7).</summary>
+        void SetExpressionTip(TMP_Dropdown dd, CharacterUiModel.Options opt, int index)
+        {
+            if (dd != null && dd.TryGetComponent(out HoverHint hint)) hint.SetText(CharacterUiModel.ExpressionFileFromIndex(opt, index));
         }
 
         /// <summary>대기·터치·반응·그룹 목록의 행을 모두 떼어 낸다(채우기 실패·캐릭터 없음일 때 옛 행이 남지 않게).</summary>

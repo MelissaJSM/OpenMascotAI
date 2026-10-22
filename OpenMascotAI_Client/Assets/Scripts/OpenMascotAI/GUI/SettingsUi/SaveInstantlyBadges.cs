@@ -3,8 +3,10 @@
 // '바로 저장' 표시(스펙 2026-10-16 character-app-ui §9-1·§5-1, 공통 설계 §6-1, 캐릭터 앱 C5) — [확인] 없이 그 자리에서 저장되는 예외에 붙는 표시. 씬에 구운 배지
 // (카드 머리 오른쪽 끝 ImmediateBadge — 캐릭터·크기·감정 이미지·잠금·비밀번호 바꾸기, 옛 SettingsSaveUiBaker가 굽고 C2가 글자를 '바로 저장'으로)마다 풍선 도움말
 // ("누르는 즉시 저장돼요. [취소]로 되돌릴 수 없어요." — GUI/Widgets/HoverHint)을 달고(InstallHints), 자비스 탭 '자비스 모드 켜기' 줄 옆에 같은 배지를 붙인다
-// (AddToRow — 씬 배지를 복제해 스위치 바로 왼쪽에; 그 줄은 [확인] 없이 바로 저장한다). 씬은 고치지 않는다. 보이고 숨기는 것은 SetActive만(투명 창 알파 0 프레임 금지).
-// 부르는 곳: JarvisTabController(Bind 때 AddToRow)·UiRuntimeBootstrap.Install('고급 설정 보기' 스위치 다음 — InstallHints, 자비스 줄 배지까지 한 번에).
+// (AddToRow — 씬 배지를 복제해 스위치 바로 왼쪽에; 그 줄은 [확인] 없이 바로 저장한다), 표정·모션 설정 창 제목 줄 오른쪽 끝에도 같은 배지와 풍선을 붙인다(AddToTitle —
+// 캐릭터 앱 C8, 스펙 §7·§9-1 ⑧: 그 창의 모든 변경은 그 자리에서 캐릭터 파일에 저장된다). 씬은 고치지 않는다. 보이고 숨기는 것은 SetActive만(투명 창 알파 0 프레임 금지).
+// 부르는 곳: JarvisTabController(Bind 때 AddToRow)·UiRuntimeBootstrap.Install('고급 설정 보기' 스위치 다음 — InstallHints, 자비스 줄 배지까지 한 번에)·
+// GUI/CharacterUi/CharacterMappingController.InstallViewExtras(AddToTitle).
 // EN: The "Saves instantly" marker — hover hints on the baked card-header badges ("[Cancel] can't undo it") and the same badge cloned
 //     next to the Jarvis mode switch. Runtime only, scene untouched.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -77,7 +79,40 @@ namespace OpenMascotAI.GUI.SettingsUi
             return badge;
         }
 
-        /// <summary>row가 든 설정 창의 ContentArea에서 첫 씬 배지(비활성 페이지 포함 — 카드 머리 CardHeader의 자식)를 찾는다. 없으면 null.</summary>
+        /// <summary>
+        /// 창 제목 줄(ChromeTitleBar)의 오른쪽 끝, 닫기 버튼(Close) 바로 왼쪽에 '바로 저장' 배지를 붙이고 풍선 도움말을 단다(멱등 — 이미 있으면 그것). 모양은 설정 창의
+        /// 씬 배지(settingRt의 ContentArea — 비활성 페이지 포함)를 복제하고, 카드 머리의 배지처럼 오른쪽 끝에 둔다 — 제목 글 폭을 재지 않는다(꺼진 창의 글은 폭이 0으로
+        /// 재어진다, C5·C6 교훈). 제목 글 칸은 배지 자리만큼 오른쪽을 비운다. layer = 풍선을 그릴 창. 원본이 없으면 경고 한 줄과 null.
+        /// </summary>
+        public static RectTransform AddToTitle(RectTransform titleBar, RectTransform settingRt, RectTransform layer)
+        {
+            if (titleBar == null) return null;
+            var existing = titleBar.Find(BadgeName) as RectTransform;
+            if (existing != null) return existing;
+            var source = settingRt != null ? FindSceneBadge(settingRt) : null;
+            if (source == null)
+            {
+                Debug.LogWarning("[SettingsView] '바로 저장' 배지 원본(설정 창 카드 머리 " + BadgeName + ") 없음 — " + (titleBar.parent != null ? titleBar.parent.name : "") + " 제목 배지 생략");
+                return null;
+            }
+            var badge = (RectTransform)Object.Instantiate(source.gameObject, titleBar, false).transform;
+            badge.name = BadgeName;
+            badge.anchorMin = new Vector2(1f, 0.5f);
+            badge.anchorMax = new Vector2(1f, 0.5f);
+            badge.pivot = new Vector2(1f, 0.5f);
+            var close = titleBar.Find("Close") as RectTransform;   // 닫기 버튼(오른쪽 끝 기준 — 위치 −6·폭 36, 씬)
+            float right = close != null ? -close.anchoredPosition.x + close.sizeDelta.x + Gap : SwitchRight + SwitchWidth + Gap;
+            badge.anchoredPosition = new Vector2(-right, 0f);
+            var label = badge.GetComponentInChildren<TMP_Text>(true);
+            if (label != null) label.text = Loc.T(SettingsLayoutSpec.SaveInstantlyBadge);
+            var title = titleBar.Find("Title") as RectTransform;
+            if (title != null) title.offsetMax = new Vector2(title.offsetMax.x - BadgeReserve - Gap, title.offsetMax.y);
+            badge.gameObject.SetActive(true);
+            HoverHint.Attach(badge, layer, Loc.T(Tip));
+            return badge;
+        }
+
+        /// <summary>row(또는 설정 창 루트)가 든 설정 창의 ContentArea에서 첫 씬 배지(비활성 페이지 포함 — 카드 머리 CardHeader의 자식)를 찾는다. 없으면 null.</summary>
         static RectTransform FindSceneBadge(Transform row)
         {
             for (var t = row; t != null; t = t.parent)

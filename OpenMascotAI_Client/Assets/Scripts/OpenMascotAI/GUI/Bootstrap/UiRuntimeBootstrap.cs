@@ -147,6 +147,9 @@ namespace OpenMascotAI.GUI.Bootstrap
             SettingsUi.AdvancedViewSwitch.Install(ctx.SettingRt);
             // '바로 저장' 표시의 풍선 도움말(스펙 §9-1·§5-1, 캐릭터 앱 C5) — 씬 배지 다섯과 자비스 켜기 줄 배지(JarvisTabController가 Bind 때 붙인다)에 "[취소]로 되돌릴 수 없어요"
             SettingsUi.SaveInstantlyBadges.InstallHints(ctx.SettingRt);
+            // 표정·모션 창(스펙 §7·§9-1 ⑧·§4-7, 캐릭터 앱 C8) — 제목 옆 '바로 저장'(설정 창 씬 배지 복제 + 풍선)·맨 위 한 줄·상태 줄, 고급 카드 둘(부위별 터치 반응·진단)을
+            // '고급 설정 보기'에 따라(창이 열린 채 바꿔도 바로) — 스위치 설치(SettingsViewFilter.Install) 다음이어야 한다
+            if (ctx.MappingRt != null && ctx.MappingRt.TryGetComponent(out CharacterUi.CharacterMappingController mappingCtrl)) mappingCtrl.InstallViewExtras(ctx.SettingRt);
             // 숨긴 값 알림(스펙 §4-6) — 고급이 꺼져 있을 때 고급 칸 값이 기본값과 다르면 그 페이지 맨 아래에 한 줄 + [보기]
             SettingsUi.HiddenValuesNotice.InstallAll(ctx.SettingRt);
             // 서버 연결 탭 상태 카드(스펙 §3-5·§8-4·§8-6) — 관리 패널 줄([관리 패널 열기] 또는 그 PC 안내)·꺼져 있음 줄·'▸ 자세히', 끊겨 있으면 5초마다 관리 패널 찾기

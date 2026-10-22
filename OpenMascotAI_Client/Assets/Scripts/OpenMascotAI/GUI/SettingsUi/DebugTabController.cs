@@ -2,7 +2,8 @@
 // GUI/SettingsUi/DebugTabController.cs
 // 설정창 '디버그' 탭(지금 이름 '개발자 도구' — 고급 전용) 컨트롤러 — 성능/캐릭터/창·입력 값과 로그 링 버퍼(카드 이름 '앱 기록')를 탭이 보이는 동안 0.25초 틱으로
 // 갱신하고, 60초 유휴 측정 모드(PerfProbe)를 돌려 결과 블록을 만든다. UiRuntimeBootstrap.Tabs가 페이지에 AddComponent 후 Bind를 부른다. 탭 맨 위에 경고 한 줄
-// (공통 §4-1 — 기록에 대화 내용이 섞인다, 스펙 2026-10-16 character-app-ui §3-8, 캐릭터 앱 C4d)을 런타임 줄로 둔다.
+// (공통 §4-1 — 기록에 대화 내용이 섞인다, 스펙 2026-10-16 character-app-ui §3-8, 캐릭터 앱 C4d)을 런타임 줄로 둔다. '캐릭터' 카드 맨 아래에는 지금 캐릭터의
+// 진단(로드·재빌드 기록 — 개발자 글이라 번역하지 않는다, 표정·모션 창의 진단 카드가 여기를 가리킨다 — 캐릭터 앱 C8)을 런타임 줄로 둔다.
 // EN: Settings 'Debug' tab: refreshes perf/character/window values and the log buffer on a 0.25s tick while visible,
 //     and runs the 60-second idle measurement mode that fills PerfProbe. Attached and bound by UiRuntimeBootstrap.Tabs.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -37,6 +38,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         const string MeasureStartLabel = "측정 시작", MeasureStopLabel = "측정 정지";   // loc-key
         /// <summary>탭 맨 위 경고 줄 이름(Content의 직계 자식 — 런타임 예약 앞붙이, 카드가 아니다).</summary>
         public const string WarningName = SettingLevels.RuntimeRowPrefix + "DeveloperWarning";
+        /// <summary>'캐릭터' 카드 맨 아래 진단 줄 이름(런타임 예약 앞붙이 — 캐릭터 앱 C8).</summary>
+        public const string CharacterDiagnosticsName = SettingLevels.RuntimeRowPrefix + "CharacterDiagnostics";
 
         // 의존(배선 시 주입) — 비어 있으면 해당 값은 "—"
         CharacterHost _host;
@@ -47,6 +50,8 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         // 값 라벨(베이커가 구운 각 행의 Value)·로그 본문·측정 결과
         TMP_Text _fps, _memory, _char, _posScale, _boundsText, _focus, _mouse, _hitPart, _logText, _measureText;
+        // '캐릭터' 카드의 진단 줄(캐릭터 앱 C8)과 마지막으로 그린 상태(같은 캐릭터·같은 줄 수·같은 마지막 줄이면 다시 만들지 않는다)
+        TMP_Text _charDiag; LoadedCharacter _diagFor; int _diagLoadCount = -1, _diagRebuildCount = -1; string _diagLastRebuild;
         // 로그 필터 4종·복사·지우기·측정 시작/정지·결과 복사 버튼
         Button _fVerbose, _fLog, _fWarning, _fError, _copy, _clear, _measureToggle, _measureCopy;
         ScrollRect _logScroll;
@@ -84,6 +89,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 
             _fps = Value(content, "PerfCard/FpsRow"); _memory = Value(content, "PerfCard/MemoryRow");
             _char = Value(content, "CharCard/CharRow"); _posScale = Value(content, "CharCard/PosScaleRow"); _boundsText = Value(content, "CharCard/BoundsRow");
+            _charDiag = AddCharacterDiagnosticsLine(page, content);
             _focus = Value(content, "WindowCard/FocusRow"); _mouse = Value(content, "WindowCard/MouseRow"); _hitPart = Value(content, "WindowCard/HitRow");
             _fVerbose = Btn(content, "LogCard/FilterRow/FilterVerbose"); _fLog = Btn(content, "LogCard/FilterRow/FilterLog");
             _fWarning = Btn(content, "LogCard/FilterRow/FilterWarning"); _fError = Btn(content, "LogCard/FilterRow/FilterError");
@@ -136,6 +142,38 @@ namespace OpenMascotAI.GUI.SettingsUi
             row.SetSiblingIndex(0);
             label.color = UiTheme.Warning;
             if (row.TryGetComponent(out ContentSizeFitter fitter)) Destroy(fitter);
+        }
+
+        /// <summary>
+        /// '캐릭터' 카드 맨 아래 진단 줄(멱등) — 자비스 탭 카드의 RowTemplate을 복제한 안내 줄(TemplateRowFactory.Note — 줄 바꿈·높이가 글을 따른다). 글은 지금 캐릭터의
+        /// 로드·재빌드 기록(CharacterUiModel.BuildDiagnosticsText)이고 개발자 글이라 번역하지 않는다 — 글 쏟기가 건너뛰게 자세히 표지(UiTextRole.Detail)를 단다.
+        /// 견본·카드가 없으면 경고 로그만.
+        /// </summary>
+        static TMP_Text AddCharacterDiagnosticsLine(Transform page, Transform content)
+        {
+            var card = content.Find("CharCard");
+            var existing = card != null ? card.Find(CharacterDiagnosticsName) : null;
+            if (existing != null) return existing.GetComponentInChildren<TMP_Text>(true);
+            var settingRt = page.parent != null ? page.parent.parent : null;   // ContentArea/Debug → SettingPanel
+            var template = RuntimeRows.RowTemplate(settingRt);
+            var label = template != null && card != null ? TemplateRowFactory.Note(template, card, "") : null;
+            if (label == null) { Debug.LogWarning("[DebugTab] '캐릭터' 카드 진단 줄 생략 — 자비스 RowTemplate " + (template != null) + " · 카드 " + (card != null)); return null; }
+            label.transform.parent.name = CharacterDiagnosticsName;
+            OpenMascotAI.GUI.Widgets.UiTextRole.Mark(label.transform.parent.gameObject, OpenMascotAI.GUI.Widgets.UiTextRole.Kind.Detail);
+            return label;
+        }
+
+        /// <summary>진단 줄을 지금 캐릭터 기록으로 — 캐릭터·줄 수·마지막 재빌드 줄이 그대로면 다시 만들지 않는다(0.25초 틱마다 불린다).</summary>
+        void RefreshCharacterDiagnostics(LoadedCharacter cur)
+        {
+            if (_charDiag == null) return;
+            int load = cur != null ? cur.Diagnostics.Count : -1, rebuild = cur != null ? cur.RebuildDiagnostics.Count : -1;
+            string last = rebuild > 0 ? cur.RebuildDiagnostics[rebuild - 1] : null;
+            if (ReferenceEquals(cur, _diagFor) && load == _diagLoadCount && rebuild == _diagRebuildCount && ReferenceEquals(last, _diagLastRebuild)) return;
+            _diagFor = cur; _diagLoadCount = load; _diagRebuildCount = rebuild; _diagLastRebuild = last;
+            _charDiag.text = cur != null
+                ? OpenMascotAI.Characters.Ui.CharacterUiModel.BuildDiagnosticsText(cur.Entry, cur.Diagnostics, cur.RebuildDiagnostics)
+                : OpenMascotAI.Characters.Ui.CharacterUiModel.NoDiagnosticsLabel;
         }
 
         /// <summary>행 경로의 "Value" TMP를 찾는다.</summary>
@@ -196,6 +234,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             var cur = _host != null ? _host.Current : null;
             var root = cur != null ? cur.Root : null;
             _char.text = DebugTabModel.FormatCharacter(cur != null ? cur.Id : null, cur != null ? cur.Kind.ToString() : "");
+            RefreshCharacterDiagnostics(cur);
             _posScale.text = root != null
                 ? DebugTabModel.FormatPositionScale(true, root.transform.position.x, root.transform.position.y, _scale != null ? _scale.Factor : 1f)
                 : DebugTabModel.Dash;

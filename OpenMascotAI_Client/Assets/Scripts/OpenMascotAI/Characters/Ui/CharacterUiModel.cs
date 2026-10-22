@@ -362,9 +362,7 @@ namespace OpenMascotAI.Characters.Ui
         public static MotionSource SourceOf(string file, bool isBuiltin)
             => isBuiltin ? MotionSource.Builtin : AutoGen.Live2DAutoSet.IsOwnFile(file) ? MotionSource.Program : MotionSource.Author;
 
-        /// <summary>체크리스트 행 앞에 붙는 출처 배지 문구.</summary>
-        public static string SourceBadge(MotionSource s)
-            => s == MotionSource.Builtin ? Loc.T("[내장]") : s == MotionSource.Program ? Loc.T("[자동 생성]") : Loc.T("[캐릭터]");   // 사용자 어휘(2026-09-09): 캐릭터 폴더 / 만들기 / 앱 내장
+        // (옛 출처 배지 SourceBadge — 줄 앞의 대괄호 글 — 는 캐릭터 앱 C8에서 줄 끝의 흐린 출처 표시 MappingNames.SourceWord로 바뀌었다)
 
         /// <summary>목록 종류별 폴더 후보(스펙 §5-2·자동 파츠 그룹 §5-5): 2D는 .motion3.json 중 단계 토큰 파일을 대기/터치/반응에서 빼고(민감 그룹 행에만),
         /// 반응은 이름에 "react"가 든 파일만, 전신 터치는 머리 전용(oma_touch_head_*)을 뺀다.

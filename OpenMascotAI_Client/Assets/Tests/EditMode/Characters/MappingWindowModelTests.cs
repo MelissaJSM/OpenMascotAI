@@ -5,12 +5,14 @@
 // EN: Copy and rules of the expressions & motions window — the two advanced cards, polite style without old names, button labels and hints,
 //     the result lines, the diagnostics card text, and the strings shared with the scene text table.
 // ──────────────────────────────────────────────────────────────────────────────
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using OpenMascotAI.Characters.Ui;
 using OpenMascotAI.Localization;
 using OpenMascotAI.Settings;
+using UnityEngine;
 
 namespace OpenMascotAI.Characters.Tests
 {
@@ -18,6 +20,9 @@ namespace OpenMascotAI.Characters.Tests
     {
         [SetUp]
         public void SetUp() => Loc.ResetForTests();   // 한국어 원문으로 본다
+
+        [TearDown]
+        public void TearDown() => Loc.ResetForTests();   // 영어로 읽은 테스트 뒤 다른 테스트가 한국어 원문을 보게
 
         [Test]
         public void AdvancedCards_AreThePartsAndDiagnosticsCards()
@@ -88,6 +93,25 @@ namespace OpenMascotAI.Characters.Tests
             // 한 번에 고르기 안내는 줄의 출처 표시 이름 셋을 그대로 부른다
             foreach (var word in new[] { MappingNames.AuthorWord, MappingNames.ProgramWord, MappingNames.BuiltinWord })
                 StringAssert.Contains("'" + word + "'", SettingsLayoutSpec.MappingPresetHint, word);
+        }
+
+        [Test]
+        public void English_PartTermsAllSayPart()
+        {
+            // 부위 카드의 영어 낱말이 하나다 — 카드 제목·[부위 추가]·부위 이름 칸·새 부위 이름·부위 삭제 확인(C5·C6 검토 후속 M7: "Delete the 'Group 1' part?"가
+            // group과 part를 섞었다). 번역 표(Resources/Localization/en.json — Task 4·5가 채웠다)를 그대로 읽는다
+            var table = File.ReadAllText(Path.Combine(Application.dataPath, "Resources", "Localization", "en.json"));
+            Assert.That(Loc.Init(Loc.English, table), Is.True, "영어 번역 표(Resources/Localization/en.json)를 읽지 못했다");
+            var texts = new[]
+            {
+                Loc.T(SettingsLayoutSpec.MappingPartsHeader), Loc.T(SettingsLayoutSpec.MappingAddPartLabel), Loc.T(SettingsLayoutSpec.MappingPartNamePlaceholder),
+                MappingWindowModel.NewPartName(1), ConfirmText.GroupDelete(MappingWindowModel.NewPartName(1)),
+            };
+            foreach (var t in texts)
+            {
+                StringAssert.Contains("part", t.ToLowerInvariant(), t);
+                StringAssert.DoesNotContain("group", t.ToLowerInvariant(), t);
+            }
         }
     }
 }
