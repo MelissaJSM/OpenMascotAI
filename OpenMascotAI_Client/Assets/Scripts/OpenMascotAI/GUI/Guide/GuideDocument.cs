@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Guide/GuideDocument.cs
-// 설정창 '가이드' 탭 본문 로더 — 원격 마크다운(GuideSource 주소)을 받아 GuideMarkdown으로 블록화하고 카드/표/이미지로 그린다.
+// 설정창 '도움말' 탭(옛 가이드) 본문 로더 — 원격 마크다운(GuideSource 주소)을 받아 GuideMarkdown으로 블록화하고 카드/표/이미지로 그린다.
+// 검사·촬영 인자 -guidebuiltin(Settings/UiDebugArgs — 캐릭터 앱 C4d)이면 원격·캐시를 건너뛰고 내장 요약본을 바로 그린다(같은 글을 쏟고 찍게).
 // 실패하면 언어별 디스크 캐시 → 내장 요약(GuideViewer.BuildInline) 순으로 폴백. UiRuntimeBootstrap.Tabs가 탭 Content에
 // Load로 붙이고, 실제 코루틴은 탭이 처음 활성화되는 OnEnable에서 시작한다(비활성 오브젝트는 코루틴 불가).
 // 이미지는 표시 높이 기준으로 GPU에서 줄인 사본만 남기고 원본은 바로 파괴하며, 다시 그리거나 파괴될 때 만든 텍스처·스프라이트를 정리한다(P29).
@@ -108,9 +109,18 @@ namespace OpenMascotAI.GUI.Guide
         IEnumerator Run()
         {
             Clear();   // 재시도 대비 — 앞선 시도가 남긴 것을 지우고 시작한다
-            BuildNotice(OpenMascotAI.Localization.Loc.T("가이드를 불러오는 중…"));
+            BuildNotice(OpenMascotAI.Localization.Loc.T("도움말을 불러오는 중…"));
 
             string markdown = null;
+            if (OpenMascotAI.Settings.UiDebugArgs.GuideBuiltIn(System.Environment.GetCommandLineArgs()))
+            {
+                // -guidebuiltin(검사·촬영용, 저장 안 함) — 네트워크·캐시와 상관없이 앱에 든 요약본(아래 3단 폴백 그대로, 캐시도 쓰지 않는다)
+                Debug.Log("[Guide] -guidebuiltin — 원격 문서·캐시를 건너뛰고 내장 요약본으로");
+                Clear();
+                GuideViewer.BuildInline(_content, _font);
+                _complete = true;
+                yield break;
+            }
             using (var req = UnityWebRequest.Get(DocUrl))
             {
                 req.timeout = TimeoutSeconds;

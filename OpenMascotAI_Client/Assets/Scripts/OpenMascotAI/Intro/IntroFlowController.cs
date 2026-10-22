@@ -504,7 +504,7 @@ namespace OpenMascotAI.Intro
             if (Application.isEditor && !overrideActive) { onDone(StepOutcome.Success()); yield break; }
 
             ReleaseInfo info = null; string err = null;
-            yield return UpdateChecker.FetchLatest(UpdateChecker.ApiUrl(u.feedUrlOverride), overrideActive, (i, e) => { info = i; err = e; });
+            yield return UpdateChecker.FetchLatest(UpdateChecker.ApiUrl(u.feedUrlOverride), overrideActive, (i, e, _) => { info = i; err = e; });   // 셋째(아직 없음)는 업데이트 탭만 쓴다
             if (info == null)
             {
                 DebugLog.Verbose("[Intro] 업데이트 확인 건너뜀: " + err);

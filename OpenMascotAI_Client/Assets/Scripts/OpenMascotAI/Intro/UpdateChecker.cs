@@ -50,19 +50,20 @@ namespace OpenMascotAI.Intro
         public static bool IsAllowedUrl(string url, bool overrideActive) =>
             !string.IsNullOrEmpty(url) && (overrideActive || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
 
-        /// <summary>latest 릴리스 1회 조회. 실패는 (null, 이유) — 호출부는 조용히 통과한다.
+        /// <summary>latest 릴리스 1회 조회. 실패는 (null, 이유, 아직 올라온 버전 없음) — 시작 화면은 조용히 통과하고, 설정창 업데이트 탭만 둘째·셋째 값을 보인다
+        /// (셋째 = 응답 404이거나 최신 릴리스에 이 앱의 zip이 없음 — '아직 올라온 새 버전이 없어요', 관리 패널 업데이트 탭과 같은 규칙, 캐릭터 앱 C4d).
         /// overrideActive: feedUrlOverride 사용 중(https 강제 해제).</summary>
-        public static IEnumerator FetchLatest(string apiUrl, bool overrideActive, Action<ReleaseInfo, string> done)
+        public static IEnumerator FetchLatest(string apiUrl, bool overrideActive, Action<ReleaseInfo, string, bool> done)
         {
-            if (!IsAllowedUrl(apiUrl, overrideActive)) { done(null, Loc.F("허용되지 않는 URL 스킴: {0}", apiUrl)); yield break; }
+            if (!IsAllowedUrl(apiUrl, overrideActive)) { done(null, Loc.F("허용되지 않는 URL 스킴: {0}", apiUrl), false); yield break; }
             using var req = UnityWebRequest.Get(apiUrl);
             req.timeout = ApiTimeoutSec;
             req.SetRequestHeader("Accept", "application/vnd.github+json");
             req.SetRequestHeader("User-Agent", "OpenMascotAI/" + Application.version);
             yield return req.SendWebRequest();
-            if (req.result != UnityWebRequest.Result.Success) { done(null, Loc.F("API 실패: {0} {1}", req.responseCode, req.error)); yield break; }
-            if (!ReleaseFeed.TryParse(req.downloadHandler.text, out var info, out var err)) { done(null, Loc.F("응답 해석 실패: {0}", err)); yield break; }
-            done(info, null);
+            if (req.result != UnityWebRequest.Result.Success) { done(null, Loc.F("API 실패: {0} {1}", req.responseCode, req.error), req.responseCode == 404); yield break; }
+            if (!ReleaseFeed.TryParse(req.downloadHandler.text, out var info, out var err, out var noClientZip)) { done(null, Loc.F("응답 해석 실패: {0}", err), noClientZip); yield break; }
+            done(info, null, false);
         }
 
         /// <summary>zip 내려받기 → 크기·해시 검증(sha256 사이드카, 없으면 자산 digest, 둘 다 없으면 크기만 — UpdateFlowModel.VerificationFor) →
