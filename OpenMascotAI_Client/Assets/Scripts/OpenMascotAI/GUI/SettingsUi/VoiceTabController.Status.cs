@@ -34,6 +34,13 @@ namespace OpenMascotAI.GUI.SettingsUi
             _server.RequestAsrStatus(s => { SpeakerStatusCache.Apply(s); PaintStatus(s); });
         }
 
+        /// <summary>서버 /asr/status를 읽어 캐시 반영 후 버튼만 칠한다 — 상태 줄의 글(지우기 실패 글)은 그대로 둔다(C4b 검토 후속 M2). 흐름 진행 중이면 건드리지 않는다.</summary>
+        void RefreshButtons()
+        {
+            if (_server == null) return;
+            _server.RequestAsrStatus(s => { if (_busy) return; SpeakerStatusCache.Apply(s); SetButtonsFrom(s); });
+        }
+
         /// <summary>응답 → 상태 문구(연결 필요/모델 없음 — 받을 곳/다시 등록/등록됨/등록 안 됨, SoundMicText.Status)와 버튼 상태. 흐름 진행 중이면 건드리지 않는다.</summary>
         void PaintStatus(AsrStatusResponse s)
         {
@@ -57,11 +64,20 @@ namespace OpenMascotAI.GUI.SettingsUi
             SetButtonLabel(_enrollBtn, b.EnrollLabel);
         }
 
-        /// <summary>세 버튼의 interactable을 한 번에 설정(참조 결손 허용).</summary>
+        /// <summary>
+        /// 세 버튼의 interactable을 한 번에 설정(참조 결손 허용). [지우기]는 확인 카드가 있을 때만 켜고(없으면 확인 없이 지우는 길이 없다), 글자는 누를 수 있을 때만
+        /// 위험색 — 꺼진 빨간 [지우기]가 눌릴 것처럼 보였다(UiTheme.DangerLabel, C4b 검토 후속 M5).
+        /// </summary>
         void SetButtons(bool enroll, bool delete, bool calibrate)
         {
             if (_enrollBtn != null) _enrollBtn.interactable = enroll;
-            if (_deleteBtn != null) _deleteBtn.interactable = delete;
+            if (_deleteBtn != null)
+            {
+                bool canDelete = delete && _deleteConfirm != null;
+                _deleteBtn.interactable = canDelete;
+                var label = _deleteBtn.GetComponentInChildren<TMP_Text>(true);
+                if (label != null) label.color = UiTheme.DangerLabel(canDelete);
+            }
             if (_calibrateBtn != null) _calibrateBtn.interactable = calibrate;
         }
 

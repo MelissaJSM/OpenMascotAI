@@ -54,7 +54,7 @@ namespace OpenMascotAI.Jarvis.Tests
             Assert.AreEqual("run:출근 모드", JarvisConfirmAllow.TargetOf("routine", Args("action", "run", "name", "출근 모드")));
             Assert.AreEqual("*", JarvisConfirmAllow.TargetOf("empty_recycle_bin", Args()));
             Assert.AreEqual("*", JarvisConfirmAllow.TargetOf("delete_note", null));
-            // 검토(최종) 1 — rename은 경로+새 이름으로 기억한다("이 동작만 기억합니다"와 맞게, 도구 전체가 아니다).
+            // 검토(최종) 1 — rename은 경로+새 이름으로 기억한다("이 동작만 기억해요"와 맞게, 도구 전체가 아니다).
             Assert.AreEqual(@"C:\a.txt|run.bat", JarvisConfirmAllow.TargetOf("rename", Args("path", @" C:\a.txt ", "new_name", " run.bat ")));
             Assert.AreNotEqual(JarvisConfirmAllow.TargetOf("rename", Args("path", "a.txt", "new_name", "b.bat")),
                                JarvisConfirmAllow.TargetOf("rename", Args("path", "a.txt", "new_name", "c.bat")));

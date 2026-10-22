@@ -178,7 +178,9 @@ namespace OpenMascotAI.GUI.CharacterUi
                 row.transform.Find("Buttons/Remove")?.GetComponent<Button>()?.onClick.AddListener(() =>
                 {
                     if (M == null || index >= M.partGroups.Length) return;
-                    var l = M.partGroups.ToList(); l.RemoveAt(index); M.partGroups = l.ToArray(); SaveManifest(); Populate();
+                    // 바로 지우지 않고 확인 카드로 — 그 부위 이름과 함께 사라지는 터치 반응을 말한다(스펙 2026-10-16 character-app-ui §9-2, 캐릭터 앱 C6)
+                    ShowConfirm(OpenMascotAI.Settings.ConfirmText.GroupDelete(M.partGroups[index].name), OpenMascotAI.Settings.ConfirmText.GroupDeleteOk, true,
+                        () => RemoveGroup(index));
                 });
                 var list = row.transform.Find("MotionList");
                 row.transform.Find("Buttons/Motions")?.GetComponent<Button>()?.onClick.AddListener(() =>
@@ -189,6 +191,13 @@ namespace OpenMascotAI.GUI.CharacterUi
                     RebuildLayout();
                 });
             }
+        }
+
+        /// <summary>확인 카드 [삭제] — index번째 부위를 지워 저장하고 창을 다시 채운다(범위 밖이면 아무것도 하지 않는다 — 목록이 바뀌면 다시 채우기가 카드를 접는다).</summary>
+        void RemoveGroup(int index)
+        {
+            if (M == null || index < 0 || index >= M.partGroups.Length) return;
+            var l = M.partGroups.ToList(); l.RemoveAt(index); M.partGroups = l.ToArray(); SaveManifest(); Populate();
         }
 
         /// <summary>[그룹 추가] — "그룹 n" 이름의 빈 그룹을 덧붙여 저장하고 창을 다시 채운다.</summary>

@@ -38,7 +38,10 @@ namespace OpenMascotAI.GUI.CharacterUi
 
         CharacterHost _host; EmotialController _emotial; CharacterDragController _drag;
         GameObject _motionRowPrefab, _groupRowPrefab;   // Bind 인자로 받은 프리팹(테스트에서 직렬화 필드 대신 주입 가능)
-        Transform _content; TMP_Text _diag; GameObject _confirmCard;   // 스크롤 본문 / 진단 텍스트 / 자동 배정 확인 카드
+        Transform _content; TMP_Text _diag; GameObject _confirmCard;   // 스크롤 본문 / 진단 텍스트 / 확인 카드(다시 배정·만든 것 지우기·부위 삭제가 함께 쓴다)
+        // 확인 카드(ConfirmCard/MapConfirm)의 글·확인 버튼 글자 — 펼칠 때마다 그 일의 것으로 바꾼다(ShowConfirm, 캐릭터 앱 C6). 다시 배정의 글·버튼 이름과 확인 글자의
+        // 원래 색은 Bind 때 씬 글(번역된 뒤)에서 기억해 둔다. _confirmAction = 펼친 일의 [확인] 동작(한 번 — 접으면 비운다).
+        TMP_Text _confirmText, _confirmOkLabel, _confirmCancelLabel; Color _confirmOkColor; string _autoMapConfirm, _autoMapOk; Action _confirmAction;
         Button _generateBtn; TMP_Text _actionsHint;     // 만들기↔삭제 겸용 버튼과 그 위 안내 문구
         bool _ownFilesPresent;   // 캐릭터 폴더에 자동 생성물(oma_*)이 있다 → 만들기 버튼이 "삭제"로 바뀐다(2026-08-22, 테스트 편의)
         readonly Dictionary<string, TMP_Dropdown> _exprDd = new Dictionary<string, TMP_Dropdown>();   // 감정 슬롯 → 표정 드롭다운
@@ -119,9 +122,11 @@ namespace OpenMascotAI.GUI.CharacterUi
                 _generateBtn = transform.Find("Actions/GenerateButton")?.GetComponent<Button>();
                 if (_generateBtn != null) _generateBtn.onClick.AddListener(OnGenerateButton);
                 _actionsHint = transform.Find("ActionsHint")?.GetComponent<TMP_Text>();
-                transform.Find("Actions/AutoMapButton")?.GetComponent<Button>()?.onClick.AddListener(ShowConfirm);
-                _content.Find("ConfirmCard/MapConfirm/ConfirmOk")?.GetComponent<Button>()?.onClick.AddListener(OnAutoMap);
-                _content.Find("ConfirmCard/MapConfirm/ConfirmCancel")?.GetComponent<Button>()?.onClick.AddListener(() => _confirmCard?.SetActive(false));
+                transform.Find("Actions/AutoMapButton")?.GetComponent<Button>()?.onClick.AddListener(ShowAutoMapConfirm);
+                // 확인 카드 한 장을 세 일이 함께 쓴다 — [확인]은 펼칠 때 받은 일을, [취소]는 접기만(캐릭터 앱 C6)
+                _content.Find("ConfirmCard/MapConfirm/ConfirmOk")?.GetComponent<Button>()?.onClick.AddListener(OnConfirmOk);
+                _content.Find("ConfirmCard/MapConfirm/ConfirmCancel")?.GetComponent<Button>()?.onClick.AddListener(HideConfirm);
+                BindConfirmCopy();
             }
 
             _idleList = _content.Find("IdleCard/IdleList"); _touchList = _content.Find("TouchCard/TouchList");
@@ -179,7 +184,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 RebuildLayout();
                 return;
             }
-            _confirmCard?.SetActive(false);
+            HideConfirm();   // 다시 채우면 펼쳐 둔 확인(과 그 일)을 접는다 — 목록이 바뀐 뒤 옛 자리의 부위를 지우지 않게
             try
             {
                 _files = CharacterLibrary.RelativeFiles(C.Entry.Dir).ToList();

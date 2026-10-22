@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/VoiceTabController.cs — VoiceTabController 본체(필드·상수·Bind·Update·행 구성)
-// 소리·마이크 탭 "내 목소리만 듣기" 카드: 등록·등록 지우기(위험색)·엄격도(기본 보기는 낱말, 고급 보기는 숫자도)·자동 보정·마지막 판정(고급)·실패 코드 '▸ 자세히'.
+// 소리·마이크 탭 "내 목소리만 듣기" 카드: 등록·등록 지우기(누를 수 있을 때만 위험색 — 지우기 전 그 줄 아래 확인 카드, 캐릭터 앱 C6)·엄격도(기본 보기는 낱말,
+// 고급 보기는 숫자도)·자동 보정·마지막 판정(고급)·실패 코드 '▸ 자세히'.
 // 문구는 Settings/SoundMicText(캐릭터 앱 C4b — 스펙 2026-10-16 character-app-ui §3-4·§5-2). 흐름은 .Flow.cs, 상태·버튼은 .Status.cs, 파형은 .Waveform.cs.
 // UiRuntimeBootstrap.Voice가 페이지에 AddComponent 후 Bind를 부르고 SettingController.SettingsClosing에 CancelFlow를 잇는다.
 // EN: Main part of the my-voice card on the Sound & mic tab (fields, constants, Bind, Update, row layout); copy comes from
@@ -59,6 +60,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         const int MaxRetriesPerSentence = 2;
         /// <summary>상태 줄 아래 '▸ 자세히'(실패 코드) 줄 이름 — 런타임 예약 앞붙이(기동 자가 점검·표지 없는 줄 찾기 밖).</summary>
         const string StatusDetailName = SettingLevels.RuntimeRowPrefix + "SpeakerDetail";
+        /// <summary>[지우기] 줄 아래 확인 카드 이름 — 하단 줄 규칙·기동 자가 점검이 아는 꼴("…ConfirmCard", 카드 통째 줄 'Voice/SpeakerCard' 안이라 표지 검사 밖).</summary>
+        const string DeleteConfirmName = "SpeakerDeleteConfirmCard";
 
         // ── 파형 행 치수 ──────────────────────────────────────────────────────
         const int WaveWidth = 256;        // 텍스처 가로(열). 링 300칸을 여기에 리샘플한다
@@ -85,6 +88,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         float _shownThreshold = SpeakerThresholdModel.Default;
         // 등록/지우기/보정 버튼 — 활성 상태는 SetButtonsFrom이 서버 상태로 정한다
         Button _enrollBtn, _deleteBtn, _calibrateBtn;
+        // [지우기] 줄 바로 아래 인라인 확인 카드(InlineConfirmCard — [등록 지우기]에서만 지운다). 만들지 못하면 null — [지우기]를 늘 끈다
+        GameObject _deleteConfirm;
 
         // 파형 — 등록·보정 녹음 중에만 보인다. 마이크가 죽었으면 평평한 선 + −60 dB("무음")에 붙는다.
         readonly WaveformStrip _strip = new WaveformStrip();
@@ -178,9 +183,9 @@ namespace OpenMascotAI.GUI.SettingsUi
             BuildWaveRow();   // 상태 문구 바로 아래
             _enrollBtn = TemplateRowFactory.Row(_rowTemplate, _card, Loc.T("내 목소리 등록 — 문장 5개 읽기"), SpeakerCardButtons.LabelEnroll, OnEnrollClicked);
             _deleteBtn = TemplateRowFactory.Row(_rowTemplate, _card, SoundMicText.DeleteRowLabel, SoundMicText.DeleteButton, OnDeleteClicked);
-            // 등록 지우기는 위험색(스펙 §3-4 — 캐릭터 카드 [삭제]와 같은 색). 지우기 전 확인 카드는 확인 창 단계(C6)
-            var deleteLabel = _deleteBtn != null ? _deleteBtn.GetComponentInChildren<TMP_Text>(true) : null;
-            if (deleteLabel != null) deleteLabel.color = UiTheme.Danger;
+            // 등록 지우기는 위험색(스펙 §3-4 — 캐릭터 카드 [삭제]와 같은 색)이되 누를 수 있을 때만(꺼지면 흐린 색 — SetButtons, C4b 검토 후속 M5).
+            // 누르면 바로 지우지 않고 그 줄 바로 아래 확인 카드를 펼친다(스펙 §9-2, 캐릭터 앱 C6)
+            BuildDeleteConfirm();
             var (bar, value) = TemplateRowFactory.Slider(_sliderTemplate, _card, Loc.T("엄격도"));
             _sliderValue = value;
             if (bar != null)
@@ -199,6 +204,22 @@ namespace OpenMascotAI.GUI.SettingsUi
                 SettingsViewFilter.TagCodeRow(verdictRow, SettingLevels.Ids.VoiceVerdict);
                 SettingsViewFilter.InsertCodeAdvancedHeader(_card, verdictRow, SettingLevels.Ids.VoiceVerdict);
             }
+        }
+
+        /// <summary>
+        /// [지우기] 줄 바로 아래 인라인 확인 카드 — 일반 탭 '설정 초기화' 확인 카드를 복제해 이 카드 안에 둔다(GUI/Widgets/InlineConfirmCard — 카드의 세로 레이아웃이
+        /// 줄 높이를 정하지 않아 복제본이 제 높이를 맞춘다, 글은 Settings/ConfirmText). [등록 지우기](빨강)에서만 서버 등록을 지운다(DeleteEnrollmentNow). 만들지 못하면
+        /// 확인 없이 지우는 배선은 만들지 않고 [지우기]를 늘 끈다(설정 초기화·서버 다시 시작과 같은 원칙).
+        /// </summary>
+        void BuildDeleteConfirm()
+        {
+            var row = _deleteBtn != null ? _deleteBtn.transform.parent : null;
+            _deleteConfirm = row != null
+                ? OpenMascotAI.GUI.Widgets.InlineConfirmCard.Create(OpenMascotAI.GUI.Widgets.InlineConfirmCard.FindSource(_card), _card, row.GetSiblingIndex() + 1,
+                    DeleteConfirmName, ConfirmText.SpeakerDelete, ConfirmText.SpeakerDeleteOk, ConfirmText.Cancel, DeleteEnrollmentNow, null)
+                : null;
+            if (_deleteConfirm == null)
+                Debug.LogError("[VoiceTab] 등록 지우기 확인 카드를 만들지 못함(일반 탭 ResetConfirmCard 결손 — SettingsLayoutBaker 재실행 필요) — [지우기]를 끈다");
         }
 
         /// <summary>엄격도 값 글 — 기본 보기면 낱말("보통"), 고급 보기면 숫자도("0.45 · 보통")(스펙 §3-4 — 숫자는 고급에서).</summary>

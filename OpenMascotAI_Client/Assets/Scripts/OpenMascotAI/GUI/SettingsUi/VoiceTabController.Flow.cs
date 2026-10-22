@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/VoiceTabController.Flow.cs — VoiceTabController의 등록·보정·삭제 흐름 조각(partial)
 // 버튼 클릭 → UtteranceSampler 녹음 → 서버 왕복(RequestSpeakerEnroll/Calibrate/Delete) → EndBusy. 흐름 세대 토큰(_flow)으로 늦은 콜백을 버린다.
+// 등록 지우기는 확인 카드의 [등록 지우기]에서만 지우고, 지우지 못하면 실패 글과 마지막 판정을 남긴다(캐릭터 앱 C6 — C4b 검토 후속 M2).
 // 결과 문구는 Settings/SoundMicText — 무슨 일인지 + 할 일, 서버가 준 실패 코드는 상태 줄 아래 '▸ 자세히'로, 엄격도 숫자는 고급 보기에서만(캐릭터 앱 C4b).
 // EN: VoiceTabController partial for the enroll/calibrate/delete flows — records via UtteranceSampler, round-trips
 //     the server, and discards stale callbacks using the _flow generation token. Result copy comes from SoundMicText.
@@ -132,15 +133,38 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         // ── 등록 지우기 ──────────────────────────────────────────────────────
-        /// <summary>[지우기] — 서버 등록을 지우고 RuntimeState·판정 표시·상태 문구를 즉시 갱신한다(지우기 전 확인 카드는 확인 창 단계 C6).</summary>
+        /// <summary>[지우기] — 바로 지우지 않고 그 줄 아래 확인 카드를 펼친다(스펙 2026-10-16 character-app-ui §9-2, 캐릭터 앱 C6). 지우는 것은 카드의 [등록 지우기].</summary>
         void OnDeleteClicked()
         {
             if (_busy) return;
+            ShowDeleteConfirm();
+        }
+
+        /// <summary>등록 지우기 확인 카드를 펼친다(보이게 스크롤) — [지우기]와 무인 미리보기(-confirmpreview voice)가 부른다. 펼친 카드(카드가 없으면 null).</summary>
+        public GameObject ShowDeleteConfirm()
+        {
+            if (_deleteConfirm == null) return null;
+            OpenMascotAI.GUI.Widgets.InlineConfirmCard.Show(_deleteConfirm);
+            return _deleteConfirm;
+        }
+
+        /// <summary>
+        /// 확인 카드 [등록 지우기] — 서버 등록을 지운다. 지웠으면 RuntimeState·판정 표시·상태 문구를 바로 갱신하고, 지우지 못했으면 실패 글을 남기고 마지막 판정도 그대로
+        /// 둔다 — 지운 것이 없다(C4b 검토 후속 M2: 전에는 상태 재조회가 실패 글을 곧바로 '등록됨'으로 덮고 판정 줄까지 지웠다). 그때는 버튼만 서버 상태로 되돌린다.
+        /// </summary>
+        void DeleteEnrollmentNow()
+        {
+            if (_busy || _server == null) return;
             SetButtons(false, false, false);
             _server.RequestSpeakerDelete(ok =>
             {
-                if (!ok) SetStatus(SoundMicText.DeleteFailed);
-                else RS.SpeakerEnrolled = false;   // 마이크가 재시작되지 않아도 다음 발화부터 임계값을 싣지 않도록 즉시 반영
+                if (!ok)
+                {
+                    SetStatus(SoundMicText.DeleteFailed);
+                    RefreshButtons();
+                    return;
+                }
+                RS.SpeakerEnrolled = false;   // 마이크가 재시작되지 않아도 다음 발화부터 임계값을 싣지 않도록 즉시 반영
                 ClearVerdict();
                 RefreshStatus();
             });

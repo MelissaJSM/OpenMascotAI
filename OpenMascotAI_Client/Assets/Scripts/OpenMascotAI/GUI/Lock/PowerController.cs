@@ -1,9 +1,10 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Lock/PowerController.cs
-// 시스템 메뉴(종료·재시작·초기화)의 버튼 → 확인 팝업 배선. 씬 MonoBehaviour(Windows/PowerController GO)로 코드 참조 없이
-// 씬 UnityEvent가 Turn*Menu를 직접 부르며, 실제 동작은 ProgramShutdown/ProgramRebooter의 Alert 팝업이 맡는다.
-// EN: Wires the system menu buttons (shutdown / restart / reset) to their confirmation popups on
-//     ProgramShutdown and ProgramRebooter; invoked directly by scene UnityEvents.
+// 시스템 메뉴(종료·재시작)의 버튼 → 확인 팝업 배선. 씬 MonoBehaviour(Windows/PowerController GO)로 코드 참조 없이
+// 씬 UnityEvent가 Turn*Menu를 직접 부르며, 실제 동작은 ProgramShutdown/ProgramRebooter의 Alert 팝업이 맡는다. 초기화 팝업을 여는 TurnResetMenu는
+// 지웠다(C4cd 검토 후속 M3, 캐릭터 앱 C6 — 설정 초기화는 설정 창 '일반' 탭의 인라인 확인 카드).
+// EN: Wires the system menu buttons (shutdown / restart) to their confirmation popups on ProgramShutdown and ProgramRebooter;
+//     invoked directly by scene UnityEvents. The reset popup opener was removed (settings reset is an inline card now).
 // ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Windows;
 using UnityEngine;
@@ -12,7 +13,7 @@ using OpenMascotAI.Windows.Process;
 namespace OpenMascotAI.GUI.Lock
 {
     /// <summary>
-    /// 시스템 종료, 재시작, 초기화 등 전원 관련 메뉴를 제어하는 컨트롤러입니다.
+    /// 시스템 종료, 재시작 등 전원 관련 메뉴를 제어하는 컨트롤러입니다.
     /// 각 기능에 대한 확인 팝업을 띄우는 역할을 합니다.
     /// </summary>
     public class PowerController : MonoBehaviour
@@ -82,14 +83,8 @@ namespace OpenMascotAI.GUI.Lock
             OffSystemMenu();
         }
 
-        /// <summary>
-        /// 프로그램 설정 초기화 확인 팝업을 띄웁니다.
-        /// </summary>
-        public void TurnResetMenu()
-        {
-            _programRebooter.AlertDisplayReset();
-            OffSystemMenu();
-        }
+        // 설정 초기화 확인 팝업을 띄우던 TurnResetMenu는 지웠다(C4cd 검토 후속 M3, 캐릭터 앱 C6) — 씬·프리팹·코드 어디서도 부르지 않았고, 설정 초기화는 설정 창
+        // '일반' 탭 맨 아래 인라인 확인 카드(트레이 '설정 초기화'는 그 카드로 연다)가 맡는다. 옛 팝업(AlartDimmerReset)은 씬에 남아 쓰지 않는다.
 
         #endregion
     }

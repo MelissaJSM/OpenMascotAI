@@ -33,7 +33,7 @@ namespace OpenMascotAI.JarvisHost
         Transform _popup; TMP_Text _head, _main; Button _yes, _no, _close;
         /// <summary>"네, 다시 묻지 않기" — ConfirmRequest.CanRemember일 때만 보인다(3차 스펙 §2.2).</summary>
         Button _remember;
-        /// <summary>"다시 묻지 않기" 버튼 아래 범위 안내("이 동작만 기억합니다") — 기억 버튼이 보일 때만 켠다(C8).</summary>
+        /// <summary>"다시 묻지 않기" 버튼 아래 범위 안내("이 동작만 기억해요" — 캐릭터 앱 해요체, C6) — 기억 버튼이 보일 때만 켠다(C8).</summary>
         TMP_Text _rememberNote;
         /// <summary>기억 버튼을 보일 때 버튼줄을 이만큼 올려 아래에 안내 한 줄이 들어갈 자리를 만든다.</summary>
         const float RememberLift = 16f;
@@ -86,7 +86,7 @@ namespace OpenMascotAI.JarvisHost
             var remLabel = remGo.GetComponentInChildren<TMP_Text>(true); if (remLabel != null) remLabel.text = Loc.T("네, 다시 묻지 않기");
             ((RectTransform)remGo.transform).sizeDelta = new Vector2(_okWidth * 1.4f, okRt.sizeDelta.y);
 
-            // "이 동작만 기억합니다" — 기억 버튼 아래 작은 안내(C8). 버튼 라벨을 복제해 폰트를 그대로 쓰고 버튼성은 떼어 낸다.
+            // "이 동작만 기억해요" — 기억 버튼 아래 작은 안내(C8, 해요체 — 캐릭터 앱 C6). 버튼 라벨을 복제해 폰트를 그대로 쓰고 버튼성은 떼어 낸다.
             if (noLabel != null)
             {
                 var noteGo = Object.Instantiate(noLabel.gameObject, ok.parent);
@@ -95,7 +95,7 @@ namespace OpenMascotAI.JarvisHost
             }
             if (_rememberNote != null)
             {
-                _rememberNote.text = Loc.T("이 동작만 기억합니다");
+                _rememberNote.text = Loc.T("이 동작만 기억해요");
                 _rememberNote.fontSize = Mathf.Max(10f, _rememberNote.fontSize * 0.72f);
                 _rememberNote.alignment = TextAlignmentOptions.Center;
                 _rememberNote.raycastTarget = false;

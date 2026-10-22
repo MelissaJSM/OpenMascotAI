@@ -27,7 +27,10 @@ namespace OpenMascotAI.Windows.Process
         [Tooltip("재시작 확인 팝업 오브젝트")]
         [SerializeField] private GameObject rebootAlert;
 
-        /// <summary>초기화 확인 팝업.</summary>
+        /// <summary>
+        /// 옛 초기화 확인 팝업(AlartDimmerReset) — 여는 길은 없앴다(C4cd 검토 후속 M3, 캐릭터 앱 C6: 설정 초기화는 설정 창 '일반' 탭의 인라인 확인 카드).
+        /// 씬이 이 칸과 닫는 길(OffAlertDisplay — 씬 onClick)을 참조하므로 칸은 남긴다.
+        /// </summary>
         [Tooltip("초기화 확인 팝업 오브젝트")]
         [SerializeField] private GameObject resetAlert;
 
@@ -65,16 +68,7 @@ namespace OpenMascotAI.Windows.Process
         }
 
         /// <summary>
-        /// 초기화 확인 팝업을 표시합니다.
-        /// </summary>
-        public void AlertDisplayReset()
-        {
-            if (resetAlert != null)
-                resetAlert.SetActive(true);
-        }
-
-        /// <summary>
-        /// 모든 알림 팝업을 닫습니다.
+        /// 모든 알림 팝업을 닫습니다(씬 onClick이 부른다 — 옛 초기화 팝업을 여는 AlertDisplayReset은 지웠다, C4cd 검토 후속 M3).
         /// </summary>
         public void OffAlertDisplay()
         {

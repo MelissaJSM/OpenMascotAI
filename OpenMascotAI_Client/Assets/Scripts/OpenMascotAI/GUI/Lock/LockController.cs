@@ -90,7 +90,7 @@ namespace OpenMascotAI.GUI.Lock
         [Tooltip("비밀번호 변경 팝업 패널")]
         [SerializeField] private GameObject lockPasswordChange;
 
-        /// <summary>잠금 알림 디머 — 잠금 켤 때 OffLockAlertDimmer로 반드시 내린다.</summary>
+        /// <summary>잠금 알림 디머(옛 잠금 확인 팝업 — 여는 길은 없앴다, C4cd 검토 후속 M3) — 잠금 켤 때 OffLockAlertDimmer로 반드시 내린다(씬 onClick도 그 닫는 길을 부른다).</summary>
         [Tooltip("잠금 알림 디머 패널")]
         [SerializeField] private GameObject lockAlertDimmer;
 

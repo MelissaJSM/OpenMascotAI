@@ -3,7 +3,9 @@
 // 설정창 탭 안의 인라인 확인 카드(안내 한 줄 + [취소][확인])를 런타임에 복제해 붙이는 헬퍼 — 베이크된 확인 카드
 // ('일반' 탭 '설정 초기화'의 ResetConfirmCard — Settings/SettingsLayoutSpec.ConfirmCardSourcePath, 옛 초기화 탭 ConfirmCard)를 원본으로
 // 외관을 공유하고, 영속 onClick은 버린 뒤 런타임 리스너만 건다.
-// 펼친 카드가 스크롤 창 밖이면 다 보일 때까지만 스크롤한다(Layout/ScrollRevealMath). UiRuntimeBootstrap.Tabs(서버 재부팅)가 쓴다.
+// 펼친 카드가 스크롤 창 밖이면 다 보일 때까지만 스크롤한다(Layout/ScrollRevealMath). UiRuntimeBootstrap.Tabs(서버 재부팅)·VoiceTabController(내 목소리 등록 지우기)·
+// JarvisTabController('다시 묻지 않기' 허용 모두 지우기)가 쓴다(캐릭터 앱 C6 — 뒤 둘은 카드 안, 지우는 줄 바로 아래: 카드의 세로 레이아웃이 자식 높이를 정하지 않으면
+// 복제한 카드가 제 높이를 스스로 맞춘다). 되돌릴 수 있는 일(허용 지우기)이면 확인 글자를 보통 색으로(danger: false — 원본의 확인 글자는 위험색).
 // 설정 창의 확인 카드는 모두 적어 두어(Track — Create가 만든 것은 저절로, 베이크된 '설정 초기화'·잠그기 카드는 배선하는 곳이) 펼쳐진 카드가 있는 동안
 // 하단 [확인]·[취소]를 숨기게 한다(AnyOpen — 카드에 [취소]가 따로 있다, 스펙 2026-10-16 character-app-ui §9-1 ⑥⑩, 캐릭터 앱 C5).
 // EN: Runtime helper that clones the baked inline confirm card (Reset tab) into another settings page, relabels it,
@@ -57,10 +59,11 @@ namespace OpenMascotAI.GUI.Widgets
         /// <paramref name="source"/>(베이크된 확인 카드)를 <paramref name="parent"/>의 <paramref name="siblingIndex"/> 자리에 복제해
         /// 안내·버튼 라벨을 바꾸고 버튼을 배선한 뒤 **비활성**으로 돌려준다. 두 버튼 모두 누르면 카드를 먼저 접는다.
         /// 원본에 영속 onClick이 남아 있어도 복제본에는 딸려 오지 않게 이벤트 인스턴스째 교체한다(가이드 버튼과 같은 방식).
-        /// 원본이 없거나 구조(Notice·ConfirmOk·ConfirmCancel)가 다르면 복제본을 지우고 null.
+        /// danger가 false면 확인 글자를 보통 색으로 바꾼다(원본 — 설정 초기화 — 의 확인 글자는 위험색). 부모의 세로 레이아웃이 자식 높이를 정하지 않으면(카드 안 —
+        /// 자비스·내 목소리 카드) 복제본이 안내 글 높이를 따라 제 높이를 맞춘다(세로 맞춤). 원본이 없거나 구조(Notice·ConfirmOk·ConfirmCancel)가 다르면 복제본을 지우고 null.
         /// </summary>
         public static GameObject Create(Transform source, Transform parent, int siblingIndex, string name,
-            string notice, string okLabel, string cancelLabel, Action onOk, Action onCancel)
+            string notice, string okLabel, string cancelLabel, Action onOk, Action onCancel, bool danger = true)
         {
             if (source == null || parent == null) return null;
             var go = Object.Instantiate(source.gameObject, parent, false);
@@ -79,12 +82,50 @@ namespace OpenMascotAI.GUI.Widgets
             noticeText.text = notice;
             SetLabel(ok, okLabel);
             SetLabel(cancel, cancelLabel);
+            if (!danger)
+            {
+                var okText = ok.GetComponentInChildren<TMP_Text>(true);
+                if (okText != null) okText.color = UiTheme.TextPrimary;
+            }
+            FitHeightIfParentDoesNot(go, parent);
             ok.onClick = new Button.ButtonClickedEvent();
             cancel.onClick = new Button.ButtonClickedEvent();
             ok.onClick.AddListener(() => { go.SetActive(false); onOk?.Invoke(); });
             cancel.onClick.AddListener(() => { go.SetActive(false); onCancel?.Invoke(); });
             Track(go);
             return go;
+        }
+
+        /// <summary>
+        /// 설정 창 안 어디서든 복제 원본('일반' 탭 '설정 초기화' 확인 카드 — Settings/SettingsLayoutSpec.ConfirmCardSourcePath, 설정 창 루트 기준)을 찾는다 —
+        /// from에서 위로 올라가며 그 경로를 품은 루트(설정 창)를 찾는다. 없으면 null.
+        /// </summary>
+        public static Transform FindSource(Transform from)
+        {
+            for (var t = from; t != null; t = t.parent)
+            {
+                var source = t.Find(OpenMascotAI.Settings.SettingsLayoutSpec.ConfirmCardSourcePath);
+                if (source != null) return source;
+            }
+            return null;
+        }
+
+        /// <summary>안내 글만 바꾼다(펼칠 때마다 수가 바뀌는 확인 — 자비스 '다시 묻지 않기' 허용 모두 지우기). 카드나 글이 없으면 아무것도 하지 않는다.</summary>
+        public static void SetNotice(GameObject card, string notice)
+        {
+            var text = card != null ? FindByName(card.transform, NoticeName)?.GetComponent<TMP_Text>() : null;
+            if (text != null) text.text = notice;
+        }
+
+        /// <summary>
+        /// 부모의 세로 레이아웃이 자식 높이를 정하지 않으면(카드 안 — 자비스·내 목소리 카드의 세로 레이아웃은 childControlHeight=0이라 줄 높이를 sizeDelta로 둔다)
+        /// 복제한 카드에 세로 맞춤을 달아 제 세로 레이아웃(안내 글 높이를 더한다)의 높이를 쓰게 한다. 페이지 목록(높이를 정한다)이면 그대로.
+        /// </summary>
+        static void FitHeightIfParentDoesNot(GameObject card, Transform parent)
+        {
+            if (!parent.TryGetComponent(out VerticalLayoutGroup group) || group.childControlHeight) return;
+            if (!card.TryGetComponent(out ContentSizeFitter fit)) fit = card.AddComponent<ContentSizeFitter>();
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         }
 
         /// <summary>카드를 펼치고, 스크롤 목록 안이면 카드가 다 보일 때까지만 스크롤한다.</summary>
@@ -97,7 +138,9 @@ namespace OpenMascotAI.GUI.Widgets
 
         /// <summary>
         /// <paramref name="target"/>이 든 ScrollRect를 최소한만 움직여 target이 창 안에 다 들어오게 한다.
-        /// 방금 켠 카드의 레이아웃을 먼저 확정한다(Canvas.ForceUpdateCanvases — 매핑 창 확인 카드와 같은 방식).
+        /// 방금 켠 카드의 레이아웃을 먼저 확정한다(Canvas.ForceUpdateCanvases — 매핑 창 확인 카드와 같은 방식). 카드 안에 붙어 제 높이를 스스로 맞추는 카드(세로 맞춤 —
+        /// 자비스·내 목소리)는 그 한 번으로는 부모가 옛 높이로 자리를 잡아 아래 끝이 짧게 재어지므로(실빌드에서 버튼 줄이 창 아래에 걸렸다) 카드부터, 그다음 목록을
+        /// 바로 다시 짜고 잰다(매핑 창 RebuildLayout과 같은 차례).
         /// </summary>
         public static void Reveal(RectTransform target)
         {
@@ -105,6 +148,8 @@ namespace OpenMascotAI.GUI.Widgets
             var sr = target.GetComponentInParent<ScrollRect>();
             if (sr == null || sr.content == null) return;
             Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(target);       // 카드 제 높이(세로 맞춤)부터
+            LayoutRebuilder.ForceRebuildLayoutImmediate(sr.content);   // 그다음 목록 — 카드를 품은 카드의 높이와 아래 줄 자리
             var content = sr.content;
             var view = sr.viewport != null ? sr.viewport : (RectTransform)sr.transform;
             float contentHeight = content.rect.height, viewHeight = view.rect.height;

@@ -40,14 +40,13 @@ namespace OpenMascotAI.GUI.Bootstrap
         /// - 마이크: StreamingSampleMic.OnButtonPressed, 상태 = IsRunning
         /// - 리얼톡: SettingController.OnClickRealTalk, 상태 = RuntimeState.IsRealTalk
         /// - 생각 모드: ToggleManager.IsThink, 상태 = RuntimeState.IsThink
-        /// - 잠금: LockController.OnLockDimmer (잠금 실행/부팅 잠금 메뉴 팝업)
-        /// - 가이드/About: InstructionController.OnInstruction / OnInstructionAboutMe
-        /// - 비밀번호: LockController.OnLockPasswordChange
-        ///   (팝업 3종은 Dimmers째 TotalCanvas 직계라 설정 창 선행 없이 단독 표시된다)
-        /// - 설정 초기화: ProgramRebooter.AlertDisplayReset (AlartDimmerReset 확인 팝업)
+        /// - 잠금·도움말·정보·업데이트: 설정 창의 그 탭을 연다(OpenTab → SettingController.OpenAtTabRevealing — 열려 있으면 탭만 바꾼다, 잠겨 있으면 무동작)
+        /// - 비밀번호·설정 초기화: 그 카드가 든 탭을 열고 카드가 보이게 스크롤한다(잠금 탭 '비밀번호 바꾸기'·일반 탭 맨 아래 '설정 초기화' 카드 —
+        ///   OpenAtTabRevealing → Widgets.InlineConfirmCard.Reveal). 트레이는 옛 팝업(잠금 메뉴·가이드·About me·비밀번호 변경·초기화 확인)을 열지 않는다
+        ///   (2026-10 탭 재구성 — 초기화·잠금 알림 팝업을 여는 죽은 길은 캐릭터 앱 C6에서 지웠다, C4cd 검토 후속 M3)
         /// - 가운데로 불러오기: CharacterDragController.ResetPlacement (스케일 유지)
         /// - 위치·크기 초기화: 로그창 말풍선 우클릭과 같은 델리게이트(배율 1 + 중앙, C12)
-        /// - 새 대화 시작: 확인 카드(NewConversationPrompt) → ServerClient.RequestNewConversation(F3)
+        /// - 새 대화 시작: 확인 없이 ServerClient.RequestNewConversation(F3 — 캐릭터 앱 C6, 스펙 2026-10-16 character-app-ui §9-4)
         /// - 조용한 모드: settings misc.quietMode 직접 기록 + 저장, 상태 = 같은 값(F10)
         /// - 화면 캡처: Capture.GlobalHotkey.RequestAfter(ScreenCapture) — 전역 핫키 '화면 캡처'와 같은 경로(F8/C9)
         /// - 30분·1시간 조용히: settings doNotDisturb.snoozeUntilUtcTicks·snoozeMinutes 직접 기록 + 저장, 체크·남은 시간 = 같은 값(F13)
@@ -259,10 +258,10 @@ namespace OpenMascotAI.GUI.Bootstrap
         const float TrayCaptureDelaySec = 0.4f;
 
         /// <summary>
-        /// 새 대화 시작(F3) — 미연결이면 바로 안내하고, 응답을 기다리는 요청이 있으면 그렇다고 알린 뒤, 확인 카드("지금 대화는 목록에 남고 새 대화를 시작해요…")를
-        /// 띄운다. 확인하면 new_conversation을 보내 새 세션을 열고(이전 대화는 로그 창 왼쪽 목록에 남는다), 결과(시작됨·이미 새 대화·실패·시간 초과·늦음·미연결 — 늦음·시간 초과 뒤
-        /// 실제 결과가 오면 그것도)는 말풍선 안내로(말하는 중이면 끝난 뒤), 시작됐으면 열린 로그창(오른쪽 로그·왼쪽 대화 목록)을 다시 읽는다. 카드가 없으면(베이커 미실행)
-        /// 확인 없이 진행하지 않는다.
+        /// 새 대화 시작(F3) — 미연결이면 바로 안내하고, 응답을 기다리는 요청이 있으면 그렇다고 알린 뒤, 확인 없이 new_conversation을 보내 새 세션을 연다(이전 대화는
+        /// 대화 기록 창 왼쪽 목록에 남아 지워지는 것이 없다 — 대화 기록 창 "+ 새 대화"와 같은 동작, 스펙 2026-10-16 character-app-ui §9-4·2026-10-13 사용자 결정, 캐릭터 앱 C6).
+        /// 결과(시작됨 — 이전 대화가 어디 있는지까지·이미 새 대화·실패·시간 초과·늦음·미연결 — 늦음·시간 초과 뒤 실제 결과가 오면 그것도)는 말풍선 안내로(말하는 중이면
+        /// 끝난 뒤), 시작됐으면 열린 대화 기록 창(오른쪽 대화·왼쪽 대화 목록)을 다시 읽는다. 옛 확인 카드(Dimmers/NewConversationAlert)는 씬에 남아 쓰지 않는다.
         /// </summary>
         static void BeginNewConversation(GameManager gm, ServerClient server)
         {
@@ -278,17 +277,13 @@ namespace OpenMascotAI.GUI.Bootstrap
                 queue.EnqueueRepeatable(OpenMascotAI.Server.Protocol.NewConversationRequest.AlreadyPendingNotice);
                 return;
             }
-            bool shown = NewConversationPrompt.Show(() =>
+            bool sent = server.RequestNewConversation(outcome =>
             {
-                bool sent = server.RequestNewConversation(outcome =>
-                {
-                    queue.EnqueueRepeatable(OpenMascotAI.Server.Protocol.NewConversationRequest.Notice(outcome));
-                    if (outcome == OpenMascotAI.Server.Protocol.NewConversationOutcome.Started && gm != null && gm.LogController != null)
-                        gm.LogController.ReloadIfOpen();
-                });
-                if (!sent) queue.EnqueueRepeatable(OpenMascotAI.Server.Protocol.NewConversationRequest.AlreadyPendingNotice);
+                queue.EnqueueRepeatable(OpenMascotAI.Server.Protocol.NewConversationRequest.Notice(outcome));
+                if (outcome == OpenMascotAI.Server.Protocol.NewConversationOutcome.Started && gm != null && gm.LogController != null)
+                    gm.LogController.ReloadIfOpen();
             });
-            if (!shown) Debug.LogError("[UiBootstrap] 새 대화 시작 확인 카드(Dimmers/" + NewConversationPrompt.PopupName + ") 미발견 — ServerFeatureUiBaker 재실행 필요");
+            if (!sent) queue.EnqueueRepeatable(OpenMascotAI.Server.Protocol.NewConversationRequest.AlreadyPendingNotice);
         }
 
         /// <summary>즉시 종료 — ProgramShutdown.QuitGame(true)를 우선하고, 없으면 Application.Quit 폴백.</summary>

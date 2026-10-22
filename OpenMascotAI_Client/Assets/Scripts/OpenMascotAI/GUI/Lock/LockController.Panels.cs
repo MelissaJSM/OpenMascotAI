@@ -60,14 +60,8 @@ namespace OpenMascotAI.GUI.Lock
             SetActiveSafe(lockPasswordChange, false);
         }
 
-        /// <summary>
-        /// 잠금 알림 디머를 활성화합니다.
-        /// </summary>
-        public void OnLockAlertDimmer()
-        {
-            OffLockDimmer();
-            SetActiveSafe(lockAlertDimmer, true);
-        }
+        // 잠금 알림 디머(옛 잠금 확인 팝업 AlartDimmerLock)를 여는 OnLockAlertDimmer는 지웠다(C4cd 검토 후속 M3, 캐릭터 앱 C6) — 씬·프리팹·코드 어디서도
+        // 부르지 않았고, 잠그기 확인은 설정 창 '잠금' 탭의 인라인 확인 카드가 맡는다. 닫는 길(아래 — 씬 onClick·잠글 때)은 남긴다.
 
         /// <summary>
         /// 잠금 알림 디머를 비활성화합니다.

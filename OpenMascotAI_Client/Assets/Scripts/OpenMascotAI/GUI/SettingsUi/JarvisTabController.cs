@@ -5,7 +5,7 @@
 // 그 구역 맨 아래 "고급" 소제목 밑, 하위 칸은 '├/└' 기호 대신 들여쓰기). 자비스 동작·저장값(캐릭터 말투 쓰기 포함)은 그대로 — 자리·이름·안내 글만 바꿨다.
 // 모드 구역은 씬 카드 머리('자비스 모드')가 머리 구실을 해 코드 머리를 따로 두지 않고, 마스터에 딸린 하위 칸 묶음(묻기 세부·파일 색인 범위)은 같은 도우미
 // (ChildGroup)가 마스터가 꺼지면 잠그고 흐리게 한다(C4b 검토 후속, 캐릭터 앱 C4cd Task 0). '자비스 모드 켜기' 줄은 [확인] 없이 바로 저장해 줄 옆에 '바로 저장'
-// 표시를 단다(SaveInstantlyBadges — 캐릭터 앱 C5).
+// 표시를 단다(SaveInstantlyBadges — 캐릭터 앱 C5). '다시 묻지 않기'로 허용한 것 [모두 지우기]는 목록 아래 확인 카드를 거친다(캐릭터 앱 C6).
 // UiRuntimeBootstrap.Jarvis가 페이지에 AddComponent 후 Bind를 부르고, 트레이 토글은 RefreshMaster로 마스터 한 줄만 되읽는다.
 // EN: Settings 'Jarvis' tab: clones baked row templates into the mode/tool-permission/confirm/limit/history rows and
 //     registers them in the BindingSet. Attached and bound by UiRuntimeBootstrap.Jarvis; the tray calls RefreshMaster.
@@ -58,6 +58,10 @@ namespace OpenMascotAI.GUI.SettingsUi
         // "다시 묻지 않기"로 기억한 허용 목록
         JarvisConfirmAllow _allow;
         TMP_Text _allowNote;
+        // 그 목록 [모두 지우기]의 인라인 확인 카드(캐릭터 앱 C6 — 없으면 null: 지우지 않는다)
+        GameObject _allowConfirm;
+        /// <summary>그 확인 카드 이름 — 하단 줄 규칙이 아는 꼴("…ConfirmCard").</summary>
+        const string AllowClearConfirmName = "AllowClearConfirmCard";
         Action _onMasterChanged;
         PageVisibilityRelay _relay;
         TMP_Text _history;
@@ -394,11 +398,44 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 켜면 실행 기록 줄을 개발자 도구 탭의 기록(DebugLog)에도 남긴다 — 옛 이름 '로그창'은 그 기록 화면이었다(스펙 §3-3)
             ToggleRow(Loc.T("실행 기록을 개발자 도구에 남기기"),
                 () => A.jarvis.showInLog, v => A.jarvis.showInLog = v);
-            Row(Loc.T("최근 실행 기록 (20건)"), Loc.T("지우기"), () => { _log?.Clear(); PaintHistory(); });
+            Row(Loc.T("최근 실행 기록 (20건)"), Loc.T("지우기"), () => { _log?.Clear(); PaintHistory(); });   // 진단용 기록 — 확인 없이(스펙 §9-3)
             _history = NoteText("—");
-            // [모두 지우기] 앞의 확인 카드는 확인 창 단계(C6)
-            Row(Loc.T("'다시 묻지 않기'로 허용한 것"), Loc.T("모두 지우기"), () => { _allow?.Clear(); PaintAllow(); });
+            // [모두 지우기]는 바로 지우지 않고 목록 아래 확인 카드를 펼친다 — 기억한 수와, 지우면 다음부터 다시 묻는다는 것(스펙 §9-2, 캐릭터 앱 C6)
+            Row(Loc.T("'다시 묻지 않기'로 허용한 것"), Loc.T("모두 지우기"), OnAllowClearClicked);
             _allowNote = NoteText("—");
+            BuildAllowClearConfirm();
+        }
+
+        /// <summary>
+        /// 허용 목록 [모두 지우기]의 인라인 확인 카드 — 일반 탭 '설정 초기화' 확인 카드를 복제해 이 카드(자비스 탭 카드) 안, 허용 목록 줄 바로 아래에 둔다(GUI/Widgets/
+        /// InlineConfirmCard — 카드의 세로 레이아웃이 줄 높이를 정하지 않아 복제본이 제 높이를 맞춘다; 기록 구역 안이라 그 구역의 고급 표지를 함께 받는다). 글은
+        /// Settings/ConfirmText(수는 펼칠 때 넣는다), 확인 글자는 보통 색(지워도 다음부터 다시 물을 뿐 — 스펙 표에 빨강이 아니다). 만들지 못하면 null — 그때 [모두 지우기]는
+        /// 지우지 않는다(확인 없이 지우는 배선은 만들지 않는다).
+        /// </summary>
+        void BuildAllowClearConfirm()
+        {
+            _allowConfirm = OpenMascotAI.GUI.Widgets.InlineConfirmCard.Create(OpenMascotAI.GUI.Widgets.InlineConfirmCard.FindSource(_card), _card, _card.childCount,
+                AllowClearConfirmName, ConfirmText.AllowClear(0), ConfirmText.AllowClearOk, ConfirmText.Cancel,
+                () => { _allow?.Clear(); PaintAllow(); }, null, danger: false);
+            if (_allowConfirm == null)
+                Debug.LogWarning("[JarvisTab] '다시 묻지 않기' 모두 지우기 확인 카드를 만들지 못함(일반 탭 ResetConfirmCard 결손) — [모두 지우기]는 지우지 않는다");
+        }
+
+        /// <summary>[모두 지우기] — 기억한 것이 있을 때만 그 수로 확인 카드를 펼친다(없으면 목록 줄만 다시 칠한다 — "아직 없어요").</summary>
+        void OnAllowClearClicked()
+        {
+            int count = _allow != null ? _allow.Count : 0;
+            if (count == 0) { PaintAllow(); return; }
+            ShowAllowClearConfirm(count);
+        }
+
+        /// <summary>허용 모두 지우기 확인 카드를 그 수로 펼친다(보이게 스크롤) — [모두 지우기]와 무인 미리보기(-confirmpreview jarvis — 예시 수)가 부른다. 펼친 카드(없으면 null).</summary>
+        public GameObject ShowAllowClearConfirm(int count)
+        {
+            if (_allowConfirm == null) return null;
+            OpenMascotAI.GUI.Widgets.InlineConfirmCard.SetNotice(_allowConfirm, ConfirmText.AllowClear(count));
+            OpenMascotAI.GUI.Widgets.InlineConfirmCard.Show(_allowConfirm);
+            return _allowConfirm;
         }
 
         /// <summary>8) 한도(고급) — 한 번 맞추면 안 보는 값과 서버의 대화 길이 안내.</summary>

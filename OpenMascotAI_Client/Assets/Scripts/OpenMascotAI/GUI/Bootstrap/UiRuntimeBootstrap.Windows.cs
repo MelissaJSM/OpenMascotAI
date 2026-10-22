@@ -166,8 +166,12 @@ namespace OpenMascotAI.GUI.Bootstrap
             WirePopupCloses(ctx.Dimmers, ctx.LogRt, ctx.LockCtrl, ctx.ClickThrough);
             // 캐릭터 메시지 팝업(✕는 위 WirePopupCloses가, 확인 버튼은 여기서).
             CharacterUi.CharacterAlert.Wire(ctx.Dimmers);
-            // 새 대화 시작 확인 카드(F3) — ✕·클릭스루 등록은 위 WirePopupCloses가(Dimmers 자식 전부), 확인·취소는 여기서.
-            OpenMascotAI.GUI.Widgets.NewConversationPrompt.Wire(ctx.Dimmers);
+            // 새 대화 시작 확인 카드(F3)는 쓰지 않는다 — 트레이 '새 대화 시작'은 확인 없이 바로(스펙 2026-10-16 character-app-ui §9-4, 캐릭터 앱 C6). 카드는 씬에 남는다.
+            // 팝업 머리 제목이 오른쪽 위 ✕에 닿지 않게 좌우를 비우고 긴 제목은 한 줄 안에서 줄인다(영어 'Import character'가 ✕에 붙어 보였다 — 캐릭터 앱 C6). 설정 창
+            // 닫기 확인 카드·대화 기록 창 삭제 확인 카드도 같은 꼴이라 함께 — 그 카드를 복제하는 언어 바꾸기 카드와 CharacterAlert를 복제하는 자비스 확인 패널은 이보다 뒤에
+            // 만들어 손질을 물려받는다.
+            int insets = OpenMascotAI.GUI.Widgets.DialogHeadInset.ApplyAll(ctx.CanvasRect);
+            Debug.Log("[UiBootstrap] 팝업 머리 ✕ 여백 " + insets + "곳");
         }
 
         /// <summary>

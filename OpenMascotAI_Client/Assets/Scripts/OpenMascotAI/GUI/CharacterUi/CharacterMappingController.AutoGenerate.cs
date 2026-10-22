@@ -1,9 +1,11 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/CharacterUi/CharacterMappingController.AutoGenerate.cs
 // CharacterMappingController의 "폴더 파일로 자동 배정"(확인 카드 → CharacterAutoMapper)·"표정·모션 만들기"(Live2DMotionCatalog →
-// Live2DAutoSet.WriteAll/Apply)·"만든 표정·모션 삭제" 조각. 버튼 리스너는 본체 Bind가 건다.
+// Live2DAutoSet.WriteAll/Apply)·"만든 표정·모션 삭제"(확인 카드 → 지우기) 조각과 그 셋(+ 부위 삭제 — .Motions)이 함께 쓰는 확인 카드(ShowConfirm — 글·확인 버튼 이름·
+// 색·할 일을 펼칠 때마다 바꾼다, 스펙 2026-10-16 character-app-ui §7·§9-2, 캐릭터 앱 C6). 버튼 리스너는 본체 Bind가 건다.
 // EN: Auto-generation partial of the mapping window: re-map from folder files (CharacterAutoMapper), synthesize the
-//     oma_* expression/motion set (Live2DMotionCatalog + Live2DAutoSet) and delete it again. Wired from Bind.
+//     oma_* expression/motion set (Live2DMotionCatalog + Live2DAutoSet) and delete it again (after a confirmation), plus the one
+//     confirm card the re-map, delete and part-delete actions share. Wired from Bind.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
@@ -24,13 +26,112 @@ namespace OpenMascotAI.GUI.CharacterUi
     /// <summary>CharacterMappingController의 자동 배정·표정·모션 만들기 부분(partial, 2026-09-17 T6) — 폴더 파일 자동 배정(확인 카드 포함), 표정·모션 생성/삭제.</summary>
     public sealed partial class CharacterMappingController
     {
-        /// <summary>확인 카드는 스크롤 본문의 맨 아래 카드다 — 켜고 나서 본문을 바닥까지 내려 보이게 한다.</summary>
-        void ShowConfirm()
+        /// <summary>
+        /// 확인 카드를 그 일의 글·확인 버튼 이름으로 펼치고 본문을 바닥까지 내려 보이게 한다(카드는 스크롤 본문의 맨 아래 카드). danger면 확인 글자를 위험색으로(지우기·삭제
+        /// — 공통 설계 §6-2), 아니면 원래 색. onOk는 [확인]을 누를 때 한 번(null이면 카드만 접는다 — 무인 미리보기). 카드가 없으면 아무것도 하지 않는다.
+        /// </summary>
+        void ShowConfirm(string text, string okLabel, bool danger, Action onOk)
         {
             if (_confirmCard == null) return;
+            if (_confirmText != null) _confirmText.text = text;
+            if (_confirmOkLabel != null)
+            {
+                _confirmOkLabel.text = okLabel;
+                _confirmOkLabel.color = danger ? OpenMascotAI.Layout.UiTheme.Danger : _confirmOkColor;
+            }
+            _confirmAction = onOk;
             _confirmCard.SetActive(true);
+            KeepButtonWidth(_confirmOkLabel);       // 켠 뒤에 잰다 — 한 번도 켜진 적 없는 라벨은 TMP가 깨어나지 않아 폭이 0으로 재어진다
+            KeepButtonWidth(_confirmCancelLabel);
+            RebuildLayout();   // 글 줄 수가 일마다 다르다 — 카드 높이를 먼저 맞추고 내린다
             var sr = transform.Find("Body")?.GetComponent<ScrollRect>();
             if (sr != null) { Canvas.ForceUpdateCanvases(); sr.verticalNormalizedPosition = 0f; }
+        }
+
+        /// <summary>
+        /// 확인 카드 버튼의 최소 폭을 라벨 폭에 맞춘다 — 글(남는 폭을 받는다, 한 줄 폭이 매우 크다)과 한 줄에 놓여 줄의 가로 배치가 모자란 폭을 최소 폭까지 줄이는데
+        /// 씬의 버튼은 최소 폭이 없어, 서너 줄인 지우기 확인 옆에서 영어 'Delete'·'Cancel'이 'D…'로 잘렸다(C5·C6 실빌드). 이제 글이 남는 폭에서 더 감긴다.
+        /// 라벨이 켜진 뒤에 부른다(꺼진 채 한 번도 켜진 적 없는 TMP는 폭을 0으로 잰다).
+        /// </summary>
+        static void KeepButtonWidth(TMP_Text label)
+        {
+            var button = label != null ? label.transform.parent : null;   // 라벨은 버튼 바로 아래(베이커 NewButton)
+            if (button == null || !button.TryGetComponent(out LayoutElement le)) return;
+            le.minWidth = Mathf.Ceil(label.GetPreferredValues(label.text).x) + 28f;   // 좌우 14씩 — 라벨은 버튼에 꽉 차고(씬) 넘치면 말줄임이라 여백을 둔다
+        }
+
+        /// <summary>[폴더 파일로 자동 배정] — 확인 카드를 씬의 글·버튼 이름 그대로(Bind 때 기억한 것) 펼친다. [다시 배정]이 OnAutoMap.</summary>
+        void ShowAutoMapConfirm() => ShowConfirm(_autoMapConfirm ?? "", _autoMapOk ?? "", false, OnAutoMap);
+
+        /// <summary>확인 카드 [확인] — 펼칠 때 받은 일을 한 번 하고(카드는 먼저 접는다) 비운다.</summary>
+        void OnConfirmOk()
+        {
+            var run = _confirmAction;
+            HideConfirm();
+            run?.Invoke();
+        }
+
+        /// <summary>확인 카드를 접고 펼친 일을 비운다([취소]·다시 채우기·무인 미리보기 다음).</summary>
+        public void HideConfirm()
+        {
+            _confirmAction = null;
+            if (_confirmCard != null) _confirmCard.SetActive(false);
+        }
+
+        /// <summary>
+        /// 확인 카드의 글·확인 버튼 글자를 찾아 다시 배정의 씬 글(번역된 뒤 — SceneLocalizer는 Bind보다 먼저 돈다)과 확인 글자 색을 기억하고(Bind 1회), 긴 글이 잘리지
+        /// 않게 줄 높이가 글을 따르게 한다 — 씬의 줄은 높이 40·글 32 고정(넘치면 말줄임)이라 서너 줄인 지우기 확인 글이 잘린다(최소 높이는 그대로 둔다).
+        /// </summary>
+        void BindConfirmCopy()
+        {
+            var row = _content.Find("ConfirmCard/MapConfirm");
+            _confirmText = row != null ? row.Find("ConfirmText")?.GetComponent<TMP_Text>() : null;
+            var ok = row != null ? row.Find("ConfirmOk") : null;
+            _confirmOkLabel = ok != null ? ok.GetComponentInChildren<TMP_Text>(true) : null;
+            var cancel = row != null ? row.Find("ConfirmCancel") : null;
+            _confirmCancelLabel = cancel != null ? cancel.GetComponentInChildren<TMP_Text>(true) : null;
+            if (_confirmText != null) _autoMapConfirm = _confirmText.text;
+            if (_confirmOkLabel != null) { _autoMapOk = _confirmOkLabel.text; _confirmOkColor = _confirmOkLabel.color; }
+            if (row != null && row.TryGetComponent(out LayoutElement rowLe) && rowLe.preferredHeight > 0f)
+            { rowLe.minHeight = Mathf.Max(rowLe.minHeight, rowLe.preferredHeight); rowLe.preferredHeight = -1f; }
+            if (_confirmText != null)
+            {
+                if (_confirmText.TryGetComponent(out LayoutElement textLe) && textLe.preferredHeight > 0f)
+                { textLe.minHeight = Mathf.Max(textLe.minHeight, textLe.preferredHeight); textLe.preferredHeight = -1f; }
+                _confirmText.overflowMode = TextOverflowModes.Overflow;
+            }
+            if (_confirmText == null || _confirmOkLabel == null) Debug.LogError("[CharacterMapping] 확인 카드 글·확인 버튼 없음(ConfirmCard/MapConfirm) — 베이커 미실행?");
+        }
+
+        /// <summary>
+        /// [만든 표정·모션 삭제] — 지울 파일 수(버튼을 누른 시점의 캐릭터 폴더의 자동 생성 oma_ 파일)를 말하는 확인 카드를 펼친다([지우기](빨강)가 OnDeleteGenerated,
+        /// 스펙 §9-2 — 전에는 확인 없이 바로 지웠다).
+        /// </summary>
+        void ShowDeleteGeneratedConfirm()
+        {
+            if (C == null || M == null || M.Kind == CharacterKind.Vrm) return;
+            int count = CharacterLibrary.RelativeFiles(C.Entry.Dir).Count(Live2DAutoSet.IsOwnFile);
+            ShowConfirm(OpenMascotAI.Settings.ConfirmText.GeneratedDelete(count), OpenMascotAI.Settings.ConfirmText.GeneratedDeleteOk, true, OnDeleteGenerated);
+        }
+
+        /// <summary>
+        /// 무인 미리보기(-confirmpreview mapdelete·mapgroup, 캐릭터 앱 C6) — 실제 버튼과 같은 확인 카드를 펼치되 [확인]은 카드만 접는다(아무것도 지우지 않는다). 만든 파일·
+        /// 부위가 없으면 예시 수(자동 생성 한 벌 — 표정 4·대기 11·터치 6·반응 4·민감 6·머리 2 = 33)·이름([그룹 추가]의 첫 이름)으로 보인다. 펼친 카드(없으면 null).
+        /// </summary>
+        public RectTransform PreviewConfirm(bool groupDelete)
+        {
+            if (_confirmCard == null) return null;
+            if (groupDelete)
+            {
+                string name = M != null && M.partGroups != null && M.partGroups.Length > 0 ? M.partGroups[0].name : Loc.F("그룹 {0}", 1);
+                ShowConfirm(OpenMascotAI.Settings.ConfirmText.GroupDelete(name), OpenMascotAI.Settings.ConfirmText.GroupDeleteOk, true, null);
+            }
+            else
+            {
+                int count = C != null ? CharacterLibrary.RelativeFiles(C.Entry.Dir).Count(Live2DAutoSet.IsOwnFile) : 0;
+                ShowConfirm(OpenMascotAI.Settings.ConfirmText.GeneratedDelete(count > 0 ? count : 33), OpenMascotAI.Settings.ConfirmText.GeneratedDeleteOk, true, null);
+            }
+            return _confirmCard.transform as RectTransform;
         }
 
         /// <summary>확인 카드의 [확인] — 폴더 파일을 이름 기준으로 다시 배정한 새 매니페스트를 만들어 현재 것을 통째로 바꾼다.
@@ -71,12 +172,12 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (_diag != null) { _diag.text = Loc.T(AutoMapDoneLabel) + "\n" + _diag.text; RebuildLayout(); }
         }
 
-        /// <summary>같은 버튼이 상태에 따라 만들기/삭제를 한다 — 라벨은 Populate의 RefreshActionLabels가 맞춘다.</summary>
-        void OnGenerateButton() { if (_ownFilesPresent) OnDeleteGenerated(); else OnGenerate(); }
+        /// <summary>같은 버튼이 상태에 따라 만들기/삭제를 한다 — 삭제는 확인 카드를 거친다(캐릭터 앱 C6). 라벨은 Populate의 RefreshActionLabels가 맞춘다.</summary>
+        void OnGenerateButton() { if (_ownFilesPresent) ShowDeleteGeneratedConfirm(); else OnGenerate(); }
 
         /// <summary>
         /// 만든 표정·모션 삭제(2026-08-22) — 캐릭터 폴더의 oma_* 파일만 지우고(원작자 파일은 그대로) 매니페스트의 oma_ 연결을 풀어
-        /// 만들기를 다시 시험할 수 있게 한다. 파일은 한 번 더 만들면 복원되므로 확인 카드 없이 바로 지운다.
+        /// 만들기를 다시 시험할 수 있게 한다. 직접 고른 켜고 끄기도 처음으로 돌아가므로 확인 카드의 [지우기]에서만 부른다(스펙 §9-2, 캐릭터 앱 C6 — 전에는 확인 없이 지웠다).
         /// </summary>
         void OnDeleteGenerated()
         {

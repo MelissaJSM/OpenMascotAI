@@ -4,10 +4,11 @@
 // (LogPanel/AllDeleteAlert)를 띄우고, 카드의 [삭제]/[취소](씬 영속 호출 DeleteAllLogs(bool))가 Layout/LogDeletePrompt 상태로 할 일을 정한다(C5).
 // 서버는 로그와 함께 그 대화에서 추출한 기억도 지우므로(직접 적은 기억은 남는다) 두 문구 모두 그 사실을 알린다. 생성된 행 전부 제거(DeleteAllprefabs).
 // 세 번째 모드 = 세션 삭제(2026-10-08) — 왼쪽 대화 목록의 '이 대화 삭제'도 같은 카드를 세션 문구로 띄우고, [삭제]는 LogController.Sessions의 DeleteSessionNow로 간다.
-// 실제 삭제는 LogRpcClient가 서버에 보내고, UI 제거는 ok 콜백(메인 스레드)에서 한다.
+// 실제 삭제는 LogRpcClient가 서버에 보내고, UI 제거는 ok 콜백(메인 스레드)에서 한다. 전체 삭제가 실패하면 말풍선 대사(그대로)에 더해 창 안 맨 아래에 이유 후보와
+// 할 일을 적은 한 줄을 보인다(ShowDeleteAllFailedNotice — 글은 Layout/LogDeletePrompt.AllFailedLine, 스펙 2026-10-16 character-app-ui §5-2·§9-4, 캐릭터 앱 C6).
 // EN: Deletion partial of LogController — the per-entry delete and "delete all" share one confirmation card (C5) whose answer
 //     is routed through LogDeletePrompt, plus a session delete mode (2026-10-08); all texts warn that extracted memories are
-//     deleted too. Server RPC first, UI removal only on the ok callback.
+//     deleted too. Server RPC first, UI removal only on the ok callback; a failed "delete all" also leaves an in-window line.
 // ──────────────────────────────────────────────────────────────────────────────
 using TMPro;
 using UnityEngine;
@@ -116,9 +117,36 @@ namespace OpenMascotAI.GUI.Log
                 }
                 else
                 {
-                    _actionManager.ErrorCharacterAction(1004, false);
+                    _actionManager.ErrorCharacterAction(1004, false);   // 말풍선 대사는 그대로(공통 설계 §10)
+                    ShowDeleteAllFailedNotice();
                 }
             });
+        }
+
+        /// <summary>전체 삭제 실패 한 줄(창 안 맨 아래 — ChatRowBuilder.BuildHint 꼴). DeleteAllprefabs가 함께 지운다.</summary>
+        private GameObject _deleteFailedNotice;
+
+        /// <summary>
+        /// 대화 기록 창 [전체 삭제]가 실패했을 때 창 안 맨 아래에 이유 후보와 할 일을 적은 한 줄을 보인다(스펙 §5-2·§9-4 — 서버 응답에는 ok만 있어 이유를 모른다; 사유 코드는
+        /// 2단계). 경고 색, 두세 줄로 감겨도 잘리지 않게 높이는 글을 따른다(최소 48px — 빈 화면 안내와 같다). 다시 실패하면 새로 쓰고, 목록을 다시 읽으면
+        /// (LoadFromServer → DeleteAllprefabs) 사라진다. 무인 미리보기(-confirmpreview logfail)도 부른다 — 만든 줄을 돌려준다(대화 목록이 없으면 null): 대화 목록은
+        /// 사용자 데이터 표지라 글 쏟기가 건너뛰므로 미리보기가 이 줄의 글을 따로 모은다.
+        /// </summary>
+        public GameObject ShowDeleteAllFailedNotice()
+        {
+            if (_deleteFailedNotice != null)
+            {
+                Destroy(_deleteFailedNotice);
+                _deleteFailedNotice = null;
+            }
+            if (chatContainer == null) return null;
+            _deleteFailedNotice = ChatRowBuilder.BuildHint(chatContainer, LogDeletePrompt.AllFailedLine(OpenMascotAI.Intro.PanelScreens.Data), ChatFont());
+            _deleteFailedNotice.name = "DeleteFailedNotice";
+            if (_deleteFailedNotice.TryGetComponent(out UnityEngine.UI.LayoutElement le)) { le.minHeight = 48f; le.preferredHeight = -1f; }
+            if (_deleteFailedNotice.TryGetComponent(out TMP_Text text)) text.color = UiTheme.Warning;
+            _deleteFailedNotice.transform.SetAsLastSibling();
+            PinScrollToBottom();
+            return _deleteFailedNotice;
         }
 
         /// <summary>
@@ -134,6 +162,7 @@ namespace OpenMascotAI.GUI.Log
 
             _emptyHint = null;         // 안내 행도 chatContainer 자식이라 아래에서 함께 지워진다
             _truncatedNotice = null;   // "최근 N건만 표시" 안내도 마찬가지
+            _deleteFailedNotice = null;   // 전체 삭제 실패 한 줄도 마찬가지(캐릭터 앱 C6)
             _windowMarker = null;      // 대화 경계선도 마찬가지(C12)
             if (chatContainer == null) return;
 
