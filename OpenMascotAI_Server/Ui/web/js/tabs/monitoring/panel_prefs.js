@@ -29,7 +29,7 @@ export function cardHtml() {
       <div class="row card-head"><h3>${t("켜는 방법")}</h3>
         <span class="save-badge" title="${t("누르는 즉시 저장됩니다 — [설정 적용]을 누르지 않아도 됩니다")}">${t("바로 저장")}</span></div>
       ${autostartRowHtml()}
-      <p class="card-note">${t("캐릭터 앱은 따로 켭니다 — 캐릭터 앱 설정 '{0}' 탭의 '{1}'을 켜 두면 Windows에 로그인할 때 함께 켜집니다", t(CLIENT_SCREENS.etcTab), t(CLIENT_SCREENS.autostart))}</p>
+      <p class="card-note">${t("캐릭터 앱은 따로 켭니다 — 캐릭터 앱 설정 '{0}' 탭의 '{1}' 칸을 켜 두면 Windows에 로그인할 때 함께 켜집니다", t(CLIENT_SCREENS.etcTab), t(CLIENT_SCREENS.autostart))}</p>
     </div>`;
 }
 
