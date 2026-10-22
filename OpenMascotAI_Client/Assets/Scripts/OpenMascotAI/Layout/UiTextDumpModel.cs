@@ -3,6 +3,7 @@
 // 화면 글 모음(순수, 스펙 2026-10-16 character-app-ui §10-1) — 금지어 검사기 scripts/ui/check_simple_view.py의 입력 형식
 // [{"lang", "where", "text"}]로 모은다(같은 언어·자리·글은 한 번만, 빈 글은 뺀다). 단계 표지가 없는 설정 줄은 text를 비우고
 // "unclassified"에 "카드/행"을 적는다(검사기는 빈 글을 건너뛰고, 수집 실행은 그 칸으로 분류 누락을 센다). 서식 태그(<b>·<color>…)는 걷는다.
+// 칸을 넘친 글(TMP 넘침·말줄임 — 캐릭터 앱 C7·C8: 한글 줄바꿈 규칙을 바꾼 전후의 잘림·넘침 비교)도 같은 꼴로 text를 비우고 "overflow"에 "경로 | 글"을 적는다.
 // 쓰는 곳: GUI/Localize/UiTextDump(실빌드 -uitextdump, 나)·Tests/EditMode/UiText(순수 모델 글 내보내기, 가).
 // EN: Pure collector of on-screen text in the checker's [{lang, where, text}] format (deduplicated, blanks dropped, rich-text tags
 //     stripped); unclassified settings rows go in as empty text with an "unclassified" field. Used by the -uitextdump runtime dump
@@ -28,11 +29,13 @@ namespace OpenMascotAI.Layout
             public readonly string Text;
             /// <summary>단계 표지가 없는 설정 줄 "카드/행"(그 밖에는 null).</summary>
             public readonly string Unclassified;
+            /// <summary>칸을 넘친 글 "경로 | 글"(그 밖에는 null — 캐릭터 앱 C7·C8).</summary>
+            public readonly string Overflow;
 
             /// <summary>필드를 그대로 채운다.</summary>
-            public Item(string lang, string where, string text, string unclassified)
+            public Item(string lang, string where, string text, string unclassified, string overflow = null)
             {
-                Lang = lang; Where = where; Text = text; Unclassified = unclassified;
+                Lang = lang; Where = where; Text = text; Unclassified = unclassified; Overflow = overflow;
             }
         }
 
@@ -64,6 +67,18 @@ namespace OpenMascotAI.Layout
             return true;
         }
 
+        /// <summary>
+        /// 칸을 넘친 글을 넣는다(text "", overflow = "경로 | 글" — 글은 서식 태그를 걷고 줄바꿈을 '⏎'로). 같은 언어·자리·경로는 한 번만. 넣었으면 true.
+        /// 실빌드 글 쏟기(GUI/Localize/UiTextDump)가 TMP의 넘침·말줄임 표시로 부른다 — 바꾸기 전후 쏟기를 견주어 새로 넘친 글을 찾는다(캐릭터 앱 C7·C8).
+        /// </summary>
+        public bool AddOverflow(string lang, string where, string path, string text)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            if (!_seen.Add("o|" + lang + "|" + where + "|" + path)) return false;
+            _items.Add(new Item(lang ?? "", where ?? "", "", null, path + " | " + StripTags(text).Replace("\n", "⏎")));
+            return true;
+        }
+
         /// <summary>서식 태그(&lt;b&gt;·&lt;color=…&gt;·&lt;link&gt; 등)를 걷고 앞뒤 공백을 지운다. null이면 "".</summary>
         public static string StripTags(string text)
             => string.IsNullOrEmpty(text) ? "" : RichTextTag.Replace(text, "").Trim();
@@ -86,6 +101,11 @@ namespace OpenMascotAI.Layout
                 {
                     sb.Append(", \"unclassified\": ");
                     AppendString(sb, it.Unclassified);
+                }
+                if (it.Overflow != null)
+                {
+                    sb.Append(", \"overflow\": ");
+                    AppendString(sb, it.Overflow);
                 }
                 sb.Append(i + 1 < _items.Count ? "},\n" : "}\n");
             }

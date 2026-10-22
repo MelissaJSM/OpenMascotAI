@@ -11,6 +11,10 @@
 // -characteralert [-characteralertdelay <초>](캐릭터 앱 C4a): 캐릭터 실패 알림을 예시 글(캐릭터 가져오기 실패 — 본문 + '▸ 자세히' 이유)로 띄워 접힌 판·펼친 판의 사각형을 남긴다.
 // -confirmpreview <이름,...> [-confirmpreviewdelay <초>] [-confirmpreviewstep <초>](캐릭터 앱 C5·C6): 확인 카드를 이름 차례대로 하나씩 펼쳐 그 창의 사각형과(설정 창
 // 카드면) 하단 줄 상태를 남기고 접는다 — 아무것도 누르지 않는다(이름은 Settings/UiDebugArgs.ConfirmPreviewNames). -settingstab도 항목마다 하단 줄 상태 한 줄을 더 남긴다.
+// -contextmenu [-contextmenudelay <초>] [-contextmenuhold <초>](캐릭터 앱 C7·C8): 캐릭터 우클릭 메뉴(트레이와 같은 표 — Layout/TrayMenuModel)를 캔버스 가운데에 띄워
+// "[DebugArgs] -contextmenu shown rect=…"를 남기고 hold초(기본 3) 뒤 닫는다 — 아무것도 누르지 않는다(-uitextdump면 "contextmenu"로 글도).
+// -hangulbreak legacy|modern(캐릭터 앱 C7·C8): 그 실행에서만 한글 줄바꿈 규칙을 바꾼다(TMP Settings 에셋은 그대로 — 같은 빌드로 옛·새 규칙 캡처를 견준다). 인자가 없어도
+// 기동 때 지금 규칙을 "[DebugArgs] 한글 줄바꿈 규칙: modern|legacy"로 한 줄 남긴다(빌드에 에셋 값이 실렸는지 확인).
 // -uitextdump <파일>(스펙 2026-10-16 character-app-ui §10-1 나): 위 항목을 보여 줄 때마다 그 창의 보이는 글을 모아 파일에 다시 쓴다(GUI/Localize/UiTextDump —
 // "settings/<페이지>"·"settings/chrome"·"log"·"mapping", 설정 페이지는 단계 표지 없는 줄도). 보기는 -uiview simple|advanced, 언어는 -uilang ko|en(둘 다 그 실행에서만).
 // 같은 계열: -locdebug(LocDebugProbe)·-uianimdebug.
@@ -29,7 +33,7 @@ using UnityEngine.UI;
 
 namespace OpenMascotAI.GUI.Bootstrap
 {
-    /// <summary>UiRuntimeBootstrap의 진단 인자 부분(partial) — -settingstab·-logwindow·-mappingwindow·-characteralert·-confirmpreview·-uitextdump.</summary>
+    /// <summary>UiRuntimeBootstrap의 진단 인자 부분(partial) — -settingstab·-logwindow·-mappingwindow·-characteralert·-confirmpreview·-contextmenu·-hangulbreak·-uitextdump.</summary>
     public static partial class UiRuntimeBootstrap
     {
         /// <summary>설정 창 탭 이름(TabsEnum, 값 순서 — GetValues와 자리가 같다) — -settingstab 항목을 이름·옛 이름으로도 읽는다(SettingsTabNames).</summary>
@@ -131,6 +135,48 @@ namespace OpenMascotAI.GUI.Bootstrap
             fold.SetExpanded(true);
             yield return new WaitForSecondsRealtime(1f);
             Debug.Log($"[DebugArgs] -characteralert+details shown rect={ScreenRectOf(panel)}");
+        }
+
+        /// <summary>
+        /// -hangulbreak legacy|modern — 씬을 읽기 전에(TMP 글이 처음 줄을 나누기 전) 그 실행의 한글 줄바꿈 규칙을 정한다(저장하지 않는다 — TMP Settings 에셋은 그대로).
+        /// 인자가 없어도 지금 규칙을 한 줄 남긴다 — 실빌드에 에셋 값(캐릭터 앱 C7·C8 Task 1 — 현대 규칙)이 실렸는지 로그로 확인한다.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void ApplyHangulBreakArg()
+        {
+            var modern = UiDebugArgs.ModernHangulBreak(Environment.GetCommandLineArgs());
+            if (modern.HasValue) TMPro.TMP_Settings.useModernHangulLineBreakingRules = modern.Value;
+            Debug.Log("[DebugArgs] 한글 줄바꿈 규칙: " + (TMPro.TMP_Settings.useModernHangulLineBreakingRules ? "modern" : "legacy")
+                      + (modern.HasValue ? " (-hangulbreak)" : " (TMP Settings)"));
+        }
+
+        /// <summary>
+        /// 명령행에 -contextmenu가 있으면 지연(-contextmenudelay, 기본 8초) 뒤 캐릭터 우클릭 메뉴(트레이와 같은 표)를 캔버스 가운데에 띄워 화면 사각형을 남기고(-uitextdump면
+        /// "contextmenu"로 글도) hold초(-contextmenuhold, 기본 3초) 뒤 닫는다 — 아무것도 누르지 않는다(캐릭터 앱 C7·C8, 스펙 §10-5 — 우클릭 메뉴는 Unity 화면이라 찍을 수 있다).
+        /// </summary>
+        static void InstallDebugContextMenu(GameManager gm, InstallContext ctx)
+        {
+            var args = Environment.GetCommandLineArgs();
+            if (!UiDebugArgs.ContextMenu(args)) return;
+            if (gm == null || ctx.CanvasRect == null || ctx.TrayActions == null)
+            { Debug.LogWarning("[DebugArgs] -contextmenu — 캔버스 또는 트레이 동작 없음"); return; }
+            gm.StartCoroutine(ShowContextMenu(ctx, ArgFloat(args, "-contextmenudelay", 8f), ArgFloat(args, "-contextmenuhold", 3f)));
+        }
+
+        /// <summary>delay초 뒤 메뉴를 띄우고 1초 뒤 사각형·글을 남긴 다음 hold초 뒤 닫는다.</summary>
+        static IEnumerator ShowContextMenu(InstallContext ctx, float delay, float hold)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+            var center = ctx.CanvasRect.rect.size * 0.5f;   // 메뉴 자리 = 캔버스 왼쪽 아래 기준 좌표(우클릭 메뉴와 같은 기준) — 가운데
+            OpenMascotAI.GUI.Widgets.ContextMenu.Show(ctx.CanvasRect, center,
+                OpenMascotAI.Layout.ContextMenuModel.FromTray(OpenMascotAI.Layout.TrayMenuModel.Build(ctx.TrayActions)), FindFontIn(ctx.CanvasRect));
+            yield return new WaitForSecondsRealtime(1f);
+            var card = OpenMascotAI.GUI.Widgets.ContextMenu.OpenCard;
+            if (card == null) { Debug.LogWarning("[DebugArgs] -contextmenu — 메뉴가 뜨지 않았다"); yield break; }
+            Debug.Log($"[DebugArgs] -contextmenu shown rect={ScreenRectOf(card)}");
+            Localize.UiTextDump.Collect("contextmenu", card);   // -uitextdump가 있을 때만
+            yield return new WaitForSecondsRealtime(hold);
+            OpenMascotAI.GUI.Widgets.ContextMenu.Close();
         }
 
         /// <summary>-confirmpreview jarvis가 넣는 예시 수(무인 확인용 사본에는 기억한 허용이 없다).</summary>

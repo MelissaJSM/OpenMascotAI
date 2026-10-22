@@ -5,12 +5,15 @@
 // 실제 관리 패널 대신 가짜 패널을 보게, 캐릭터 앱 C3), -introaction address|code|details(시작 화면 원인별 버튼을 그 실행에서 대신 누른다 — 넘겨주기 확인),
 // -vadmissing(소리·마이크 탭 '말 시작·끝 감지 파일' 카드만 파일이 없는 화면으로 보인다 — 받기 줄의 글 쏟기·캡처용, 파일·마이크는 건드리지 않는다, 캐릭터 앱 C4b),
 // -guidebuiltin(도움말 탭이 인터넷의 설명서·캐시를 읽지 않고 앱에 든 요약본을 바로 보인다 — 그 탭의 글 쏟기·캡처가 네트워크와 상관없이 같은 글을 보게, 캐릭터 앱 C4d),
-// -confirmpreview 이름,…(확인 카드를 하나씩 펼쳐 보인다 — 새로 붙인 확인 창과 그 동안 숨는 하단 줄의 무인 캡처·글 쏟기용, 아무것도 누르지 않는다, 캐릭터 앱 C5·C6).
+// -confirmpreview 이름,…(확인 카드를 하나씩 펼쳐 보인다 — 새로 붙인 확인 창과 그 동안 숨는 하단 줄의 무인 캡처·글 쏟기용, 아무것도 누르지 않는다, 캐릭터 앱 C5·C6),
+// -hangulbreak legacy|modern(그 실행에서만 한글 줄바꿈 규칙 — 옛 규칙(글자 사이) / 현대 규칙(띄어쓰기)을 같은 빌드로 견주는 캡처용, 캐릭터 앱 C7·C8),
+// -contextmenu(캐릭터 우클릭 메뉴를 띄워 보인다 — 트레이와 같은 표의 새 이름 캡처·글 쏟기용, 아무것도 누르지 않는다, 캐릭터 앱 C7·C8).
 // 모두 저장하지 않는다(관리 패널 주소창 ?view=·?lang=과 같은 역할).
 // 읽는 곳: GUI/SettingsUi/SettingsViewFilter(-uiview)·GUI/Localize/LocBootstrap(-uilang)·GUI/Localize/UiTextDump(-uitextdump)·Server/ControlPanelFinder(-panelports)·
-// Intro/IntroFlowController(-introaction)·GUI/SettingsUi/VadCardView(-vadmissing)·GUI/Guide/GuideDocument(-guidebuiltin)·GUI/Bootstrap/UiRuntimeBootstrap.DebugArgs(-confirmpreview).
+// Intro/IntroFlowController(-introaction)·GUI/SettingsUi/VadCardView(-vadmissing)·GUI/Guide/GuideDocument(-guidebuiltin)·GUI/Bootstrap/UiRuntimeBootstrap.DebugArgs
+// (-confirmpreview·-hangulbreak·-contextmenu).
 // EN: Pure readers for the test/screenshot flags -uiview, -uilang, -uitextdump, -panelports, -introaction, -vadmissing, -guidebuiltin and
-//     -confirmpreview (never persisted).
+//     -confirmpreview, -hangulbreak and -contextmenu (never persisted).
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -31,7 +34,7 @@ namespace OpenMascotAI.Settings
         ExpandDetails,
     }
 
-    /// <summary>검사·촬영용 인자(-uiview·-uilang·-uitextdump·-panelports·-introaction·-vadmissing·-guidebuiltin·-confirmpreview) 읽기 — 값이 틀리거나 없으면 '지정 없음'.</summary>
+    /// <summary>검사·촬영용 인자(-uiview·-uilang·-uitextdump·-panelports·-introaction·-vadmissing·-guidebuiltin·-confirmpreview·-hangulbreak·-contextmenu) 읽기 — 값이 틀리거나 없으면 '지정 없음'.</summary>
     public static class UiDebugArgs
     {
         /// <summary>그 실행의 보기 — simple·advanced.</summary>
@@ -50,6 +53,10 @@ namespace OpenMascotAI.Settings
         public const string GuideBuiltInFlag = "-guidebuiltin";
         /// <summary>그 실행에서 확인 카드를 하나씩 펼쳐 보인다 — 이름을 쉼표로(ConfirmPreviewNames). 아무것도 누르지 않는다.</summary>
         public const string ConfirmPreviewFlag = "-confirmpreview";
+        /// <summary>그 실행의 한글 줄바꿈 규칙 — legacy(글자 사이에서도 끊는다 — TMP 옛 규칙)·modern(띄어쓰기에서만). TMP Settings 에셋은 그대로(캐릭터 앱 C7·C8).</summary>
+        public const string HangulBreakFlag = "-hangulbreak";
+        /// <summary>그 실행에서 캐릭터 우클릭 메뉴를 띄워 보인다(값 없음 — 있으면 켜짐). 아무것도 누르지 않는다(캐릭터 앱 C7·C8).</summary>
+        public const string ContextMenuFlag = "-contextmenu";
 
         /// <summary>
         /// -confirmpreview가 받는 이름 — 설정 창 '설정 초기화'·잠그기·서버 다시 시작·내 목소리 등록 지우기·자비스 허용 모두 지우기·언어 바꾸기, 표정·모션 창 만든 것
@@ -114,6 +121,18 @@ namespace OpenMascotAI.Settings
             if (string.Equals(v, "details", StringComparison.OrdinalIgnoreCase)) return IntroDebugAction.ExpandDetails;
             return IntroDebugAction.None;
         }
+
+        /// <summary>-hangulbreak 값 — modern이면 true(띄어쓰기에서만 끊는다), legacy면 false(글자 사이에서도), 없거나 모르는 값이면 null(에셋 값 그대로). 대소문자 무시.</summary>
+        public static bool? ModernHangulBreak(string[] args)
+        {
+            var v = ValueOf(args, HangulBreakFlag);
+            if (string.Equals(v, "modern", StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(v, "legacy", StringComparison.OrdinalIgnoreCase)) return false;
+            return null;
+        }
+
+        /// <summary>-contextmenu가 있는가(대소문자 무시) — 값을 받지 않는 켜기 인자. 메뉴를 띄우기만 하고 항목을 누르지 않는다.</summary>
+        public static bool ContextMenu(string[] args) => HasSwitch(args, ContextMenuFlag);
 
         /// <summary>-vadmissing이 있는가(대소문자 무시) — 값을 받지 않는 켜기 인자. 카드의 보임만 바꾸고 파일·마이크·저장값은 그대로다.</summary>
         public static bool VadMissing(string[] args) => HasSwitch(args, VadMissingFlag);

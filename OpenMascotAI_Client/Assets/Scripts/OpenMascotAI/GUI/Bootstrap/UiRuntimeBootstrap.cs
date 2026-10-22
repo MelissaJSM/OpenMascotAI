@@ -171,6 +171,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             InstallDebugMappingWindow(gm, ctx);   // -mappingwindow — 매핑(표정·모션) 창 무인 촬영·글 쏟기용(인자 없으면 무동작)
             InstallDebugCharacterAlert(gm);   // -characteralert — 캐릭터 실패 알림('▸ 자세히' 포함) 무인 촬영·글 쏟기용(인자 없으면 무동작, 캐릭터 앱 C4a)
             InstallDebugConfirmPreview(gm, ctx);   // -confirmpreview — 확인 카드를 하나씩 펼쳐 무인 촬영·글 쏟기(아무것도 누르지 않는다, 인자 없으면 무동작, 캐릭터 앱 C5·C6)
+            InstallDebugContextMenu(gm, ctx);   // -contextmenu — 캐릭터 우클릭 메뉴를 띄워 무인 촬영·글 쏟기(누르지 않는다, 인자 없으면 무동작, 캐릭터 앱 C7·C8)
             // 시작 화면 [서버 주소 바꾸기]·[접속 코드 넣기](스펙 2026-10-16 character-app-ui §8-5) — 넘겨받은 칸이 있으면 잠시 뒤 설정 창 '서버 연결' 탭의 그 칸을 연다
             InstallSettingsHandoff(gm, ctx);
         }

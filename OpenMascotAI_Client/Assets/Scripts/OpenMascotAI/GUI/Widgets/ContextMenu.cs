@@ -45,6 +45,9 @@ namespace OpenMascotAI.GUI.Widgets
         /// <summary>메뉴 표시 중 여부 — 호출측 재진입 가드(우클릭 중복 오픈 방지)용.</summary>
         public static bool IsOpen => s_layer != null;
 
+        /// <summary>떠 있는 메뉴 카드(없으면 null) — 무인 촬영(-contextmenu, 캐릭터 앱 C7·C8)이 화면 사각형과 글을 남길 때 쓴다.</summary>
+        public static RectTransform OpenCard => s_layer != null ? s_layer.transform.Find("Menu") as RectTransform : null;
+
         /// <summary>
         /// 창 배율(C15) — 다음에 여는 메뉴 카드 루트에 곱한다(1·1.25·1.5). WindowScaleApplier가 부팅·설정 확인 때 정한다. 기본 1(예전 그대로).
         /// 카드가 이 배율로 화면보다 커지면 들어가는 만큼만 키운다(ContextMenuModel.FitScale).

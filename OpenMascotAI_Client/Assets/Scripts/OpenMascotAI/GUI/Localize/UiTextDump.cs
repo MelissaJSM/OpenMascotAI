@@ -3,7 +3,8 @@
 // 실빌드 글 쏟기(스펙 2026-10-16 character-app-ui §10-1 나, 명령행 -uitextdump <파일> 전용) — 무인 촬영 인자(-settingstab·-logwindow·-mappingwindow)가 항목을
 // 보여 줄 때마다 그 창 아래 지금 켜진 글(TMP — 서식 태그를 걷은 원문 통째, 말줄임으로 잘린 글도 끝까지)·드롭다운의 모든 선택지·입력칸 빈칸 안내 글을 모아
 // 금지어 검사기 입력([{"lang","where","text"}], Layout/UiTextDumpModel)으로 파일에 다시 쓴다. 입력칸에 든 글(사용자 입력)과 표지(UiTextRole — 사용자 데이터·
-// '▸ 자세히'·풍선 도움말) 아래 글은 모으지 않는다. 설정 페이지는 단계 표지가 없는 줄도 함께 적는다(SettingsViewFilter.UnclassifiedRows).
+// '▸ 자세히'·풍선 도움말) 아래 글은 모으지 않는다. 설정 페이지는 단계 표지가 없는 줄도 함께 적는다(SettingsViewFilter.UnclassifiedRows). 칸을 넘친 글(TMP 넘침·
+// 말줄임)은 "overflow"로 함께 적는다(캐릭터 앱 C7·C8 — 한글 줄바꿈 규칙 전후·문구 전후 쏟기를 견주어 새로 잘리거나 넘친 글을 찾는다).
 // 인자가 없으면 아무것도 하지 않는다 — 평소 비용 0. 쏟은 파일은 스크래치에만 둔다(커밋하지 않는다). 메인스레드 전용.
 // EN: -uitextdump runtime dump of visible text (rich-text stripped), dropdown options and placeholders under a shown window, in the
 //     simple-view checker format; skips typed input and UiTextRole-marked subtrees; settings pages also record unclassified rows.
@@ -48,6 +49,7 @@ namespace OpenMascotAI.GUI.Localize
             {
                 if (!t.enabled || typed.Contains(t) || UiTextRole.IsMarked(t.transform, root)) continue;
                 s_model.Add(lang, where, t.text);
+                if (t.isTextOverflowing || t.isTextTruncated) s_model.AddOverflow(lang, where, PathOf(t.transform, root), t.text);
             }
             foreach (var dd in root.GetComponentsInChildren<TMP_Dropdown>(false))
             {
@@ -55,6 +57,15 @@ namespace OpenMascotAI.GUI.Localize
                 foreach (var option in dd.options) s_model.Add(lang, where, option.text);
             }
             Write();
+        }
+
+        /// <summary>root 아래 경로("카드/행/글") — 넘친 글의 자리 표시.</summary>
+        static string PathOf(Transform t, Transform root)
+        {
+            var parts = new List<string>();
+            for (var cur = t; cur != null && cur != root; cur = cur.parent) parts.Add(cur.name);
+            parts.Reverse();
+            return string.Join("/", parts);
         }
 
         /// <summary>단계 표지가 없는 설정 줄("페이지/카드/행")을 where에 적고 파일을 다시 쓴다 — 수집 실행이 분류 누락으로 센다.</summary>

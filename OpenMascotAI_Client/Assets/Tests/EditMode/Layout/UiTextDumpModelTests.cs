@@ -44,6 +44,20 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
+        public void AddOverflow_RecordsPathAndText_Once()
+        {
+            // 칸을 넘친 글(캐릭터 앱 C7·C8 — 한글 줄바꿈 규칙 전후 비교): 글은 비우고 "경로 | 글", 같은 자리·경로는 한 번
+            var m = new UiTextDumpModel();
+            Assert.That(m.AddOverflow("ko", "settings/Etc", "DoNotDisturbCard/DndHint", "<b>리얼톡</b> 쉬어요\n둘째 줄"), Is.True);
+            Assert.That(m.AddOverflow("ko", "settings/Etc", "DoNotDisturbCard/DndHint", "다른 글"), Is.False);
+            Assert.That(m.AddOverflow("ko", "settings/Etc", "", "글"), Is.False, "경로가 없으면 넣지 않는다");
+            Assert.That(m.ToJson(), Is.EqualTo(
+                "[\n" +
+                "  {\"lang\": \"ko\", \"where\": \"settings/Etc\", \"text\": \"\", \"overflow\": \"DoNotDisturbCard/DndHint | 리얼톡 쉬어요⏎둘째 줄\"}\n" +
+                "]\n"));
+        }
+
+        [Test]
         public void ToJson_EscapesQuotesBackslashesAndControls()
         {
             var m = new UiTextDumpModel();

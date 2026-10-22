@@ -105,6 +105,27 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void HangulBreak_ReadsLegacyOrModern()
+        {
+            // 한글 줄바꿈 규칙을 그 실행에서만(캐릭터 앱 C7·C8 — 같은 빌드로 옛 규칙·현대 규칙 캡처를 견준다)
+            Assert.That(UiDebugArgs.ModernHangulBreak(Args("x", "-hangulbreak", "modern")), Is.True);
+            Assert.That(UiDebugArgs.ModernHangulBreak(Args("x", "-HangulBreak", "LEGACY")), Is.False, "대소문자 무시");
+            Assert.That(UiDebugArgs.ModernHangulBreak(Args("x", "-hangulbreak", "word")), Is.Null, "모르는 값은 지정 없음(에셋 값 그대로)");
+            Assert.That(UiDebugArgs.ModernHangulBreak(Args("x", "-hangulbreak", "-uiview", "simple")), Is.Null, "바로 뒤가 다른 인자");
+            Assert.That(UiDebugArgs.ModernHangulBreak(null), Is.Null);
+        }
+
+        [Test]
+        public void ContextMenu_IsAValuelessSwitch()
+        {
+            // 캐릭터 우클릭 메뉴를 띄워 새 이름을 찍고 쏟는다(캐릭터 앱 C7·C8 — 누르지 않는다)
+            Assert.That(UiDebugArgs.ContextMenu(Args("x", "-contextmenu")), Is.True);
+            Assert.That(UiDebugArgs.ContextMenu(Args("x", "-ContextMenu", "-uilang", "en")), Is.True, "대소문자 무시");
+            Assert.That(UiDebugArgs.ContextMenu(Args("x", "-uitextdump", "-contextmenu.json")), Is.False, "다른 인자의 값 글자는 켜기가 아니다");
+            Assert.That(UiDebugArgs.ContextMenu(null), Is.False);
+        }
+
+        [Test]
         public void ConfirmPreview_KeepsKnownNamesInTheGivenOrder()
         {
             // 확인 카드를 하나씩 펼쳐 무인 캡처·글 쏟기(캐릭터 앱 C5·C6) — 아는 이름만, 적힌 차례, 대소문자·앞뒤 빈칸 무시, 겹치면 한 번
