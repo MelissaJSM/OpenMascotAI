@@ -2,7 +2,8 @@
 // GUI/SettingsUi/SettingsSaveStatusView.cs
 // 설정창 하단 줄과 닫기 확인 카드의 표시기(C3·C16) — 미저장 변경(Draft≠Current, 설정창 밖 기록 필드 제외 + 3D 뷰 편집)을 사용자 조작 직후·1초마다
 // 다시 재서 확인 버튼 강조·"저장하지 않은 변경이 있어요"를 그리고(판정은 Layout/SettingsFooterModel), 저장할 것이 없는 탭(잠금·도움말·정보·개발자 도구)과
-// 인라인 확인 카드가 펼쳐진 동안(GUI/Widgets/InlineConfirmCard.AnyOpen — 카드에 [취소]가 따로 있다)은 확인·취소를 숨긴다(캐릭터 앱 C5, 스펙 2026-10-16
+// 인라인 확인 카드가 펼쳐진 동안(GUI/Widgets/InlineConfirmCard.AnyOpen — 카드에 [취소]가 따로 있다)은 확인·취소를 숨긴다 — Esc는 펼친 카드를 먼저 접고, 창을 열 때는
+// 펼쳐 둔 카드를 모두 접는다(C5·C6 검토 후속 I2 — 펼친 채 닫으면 다시 열어도 하단 줄이 숨은 채였다)(캐릭터 앱 C5, 스펙 2026-10-16
 // character-app-ui §9-1 — 서버 연결 탭도 [확인]으로 저장한다). ✕·Esc로 닫으려 할 때 미저장 변경이 있으면 "저장하지 않고 닫을까요?" 카드([저장하고 닫기]/
 // [버리기]/[계속 편집])를 띄운다. [확인]이 화면 언어를 바꾸면 그 카드 껍데기를 복제한 '언어 바꾸기' 카드([취소]/[저장하고 다시 시작] — [버리기]는 숨김,
 // 글은 Settings/ConfirmText)로 먼저 묻는다(§9-2 — 처음 물을 때 만든다).
@@ -102,28 +103,47 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         /// <summary>
-        /// 닫아도 되는가(SettingController.ConfirmCloseAllowed). 카드가 떠 있으면 Esc는 카드를 접고(계속 편집) ✕는 그대로 둔다 — 둘 다 false.
-        /// 미저장 변경이 있으면 카드를 띄우고 false, 없으면 true. 카드가 없는 씬이면 늘 true.
+        /// 닫아도 되는가(SettingController.ConfirmCloseAllowed) — 걸음은 Layout/SettingsFooterModel.CloseStep. 닫기 확인 카드가 떠 있으면 Esc는 카드를 접고(계속 편집)
+        /// ✕는 그대로 둔다 — 둘 다 false. 인라인 확인 카드(설정 초기화 등)가 지금 탭에 펼쳐져 있으면 Esc는 그 카드만 접고 false(다음 Esc가 창을 닫는다 — C5·C6 검토 후속 I2),
+        /// ✕는 그대로 닫으러 간다(펼쳐 둔 카드는 다시 열 때 접는다 — OnOpened). 미저장 변경이 있으면 카드를 띄우고 false, 없으면 true. 닫기 확인 카드가 없는 씬이면 묻지 않는다.
         /// </summary>
         public bool AllowClose(bool fromEscape)
         {
-            if (_alert == null) return true;
-            if (AlertVisible)
+            switch (SettingsFooterModel.CloseStep(AlertVisible, InlineConfirmCard.AnyOpen(), fromEscape))
             {
-                if (fromEscape) HideAlert();
-                return false;
+                case SettingsCloseStep.HideAlert: HideAlert(); return false;
+                case SettingsCloseStep.KeepAlert: return false;
+                case SettingsCloseStep.FoldConfirm: FoldConfirmCards(onlyShown: true); Refresh(); return false;
             }
+            if (_alert == null) return true;
             Refresh();
             if (!_dirty) return true;
             ShowAlert();
             return false;
         }
 
-        /// <summary>창을 열었을 때 — 지난번 카드를 접고 하단 줄을 새로 그린다.</summary>
+        /// <summary>
+        /// 창을 열었을 때 — 지난번 카드(닫기 확인·언어 바꾸기)와 펼쳐 둔 인라인 확인 카드를 접고 하단 줄을 새로 그린다(C5·C6 검토 후속 I2 — 펼친 채 ✕로 닫으면 다음에 열 때도
+        /// 펼쳐져 하단 [확인]·[취소]가 숨은 채였다).
+        /// </summary>
         public void OnOpened()
         {
             HideAlert();
+            FoldConfirmCards(onlyShown: false);
             Refresh();
+        }
+
+        /// <summary>
+        /// 적어 둔 인라인 확인 카드(InlineConfirmCard.Tracked)를 접는다 — onlyShown이면 지금 화면에 펼쳐진 것만(Esc), 아니면 펼쳐 둔 것 모두(창을 열 때 — 다른 탭에 펼쳐 둔
+        /// 카드도). 단계 표지가 있는 카드는 상황으로 접는다(SettingLevelTag.SetContext — 그냥 SetActive(false)면 보기를 '고급'으로 바꿀 때 기억해 둔 상황으로 되살아난다).
+        /// </summary>
+        void FoldConfirmCards(bool onlyShown)
+        {
+            foreach (var card in InlineConfirmCard.Tracked)
+            {
+                bool open = onlyShown ? card.activeInHierarchy : SettingLevelTag.IsContextVisible(card);
+                if (open) SettingLevelTag.SetContext(card, false);
+            }
         }
 
         /// <summary>창이 닫힐 때(확인·취소·잠금 공통) — 카드를 접는다.</summary>

@@ -60,6 +60,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         TMP_Text _allowNote;
         // 그 목록 [모두 지우기]의 인라인 확인 카드(캐릭터 앱 C6 — 없으면 null: 지우지 않는다)
         GameObject _allowConfirm;
+        int _allowConfirmCount;   // 확인 카드를 펼칠 때 적은 수 — 목록이 그 수와 달라지면 카드를 접는다(C5·C6 검토 후속 I2)
         /// <summary>그 확인 카드 이름 — 하단 줄 규칙이 아는 꼴("…ConfirmCard").</summary>
         const string AllowClearConfirmName = "AllowClearConfirmCard";
         Action _onMasterChanged;
@@ -433,6 +434,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         public GameObject ShowAllowClearConfirm(int count)
         {
             if (_allowConfirm == null) return null;
+            _allowConfirmCount = count;
             OpenMascotAI.GUI.Widgets.InlineConfirmCard.SetNotice(_allowConfirm, ConfirmText.AllowClear(count));
             OpenMascotAI.GUI.Widgets.InlineConfirmCard.Show(_allowConfirm);
             return _allowConfirm;
@@ -656,11 +658,16 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         // ── 실행 기록 ────────────────────────────────────────────────────────
-        /// <summary>"다시 묻지 않기"로 기억한 (도구, 대상) 목록 — 건수와 앞 몇 개.</summary>
+        /// <summary>
+        /// "다시 묻지 않기"로 기억한 (도구, 대상) 목록 — 건수와 앞 몇 개. 펼쳐 둔 '모두 지우기' 확인의 수가 지금 목록과 다르면(그사이 새로 기억했거나 비었다) 그 카드를
+        /// 접는다 — 옛 수로 지우게 묻지 않게(ConfirmText.AllowClearStale, C5·C6 검토 후속 I2 — 기록 구역의 고급 표지를 받으므로 상황으로 접는다).
+        /// </summary>
         void PaintAllow()
         {
-            if (_allowNote == null) return;
             var all = _allow?.All;
+            if (_allowConfirm != null && SettingLevelTag.IsContextVisible(_allowConfirm) && ConfirmText.AllowClearStale(_allowConfirmCount, all != null ? all.Count : 0))
+                SettingLevelTag.SetContext(_allowConfirm, false);
+            if (_allowNote == null) return;
             if (all == null || all.Count == 0) { _allowNote.text = Loc.T("아직 없어요"); return; }
             var sb = new StringBuilder();
             sb.Append(Loc.F("{0}건: ", all.Count));

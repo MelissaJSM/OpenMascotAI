@@ -7,7 +7,8 @@
 // JarvisTabController('다시 묻지 않기' 허용 모두 지우기)가 쓴다(캐릭터 앱 C6 — 뒤 둘은 카드 안, 지우는 줄 바로 아래: 카드의 세로 레이아웃이 자식 높이를 정하지 않으면
 // 복제한 카드가 제 높이를 스스로 맞춘다). 되돌릴 수 있는 일(허용 지우기)이면 확인 글자를 보통 색으로(danger: false — 원본의 확인 글자는 위험색).
 // 설정 창의 확인 카드는 모두 적어 두어(Track — Create가 만든 것은 저절로, 베이크된 '설정 초기화'·잠그기 카드는 배선하는 곳이) 펼쳐진 카드가 있는 동안
-// 하단 [확인]·[취소]를 숨기게 한다(AnyOpen — 카드에 [취소]가 따로 있다, 스펙 2026-10-16 character-app-ui §9-1 ⑥⑩, 캐릭터 앱 C5).
+// 하단 [확인]·[취소]를 숨기게 한다(AnyOpen — 카드에 [취소]가 따로 있다, 스펙 2026-10-16 character-app-ui §9-1 ⑥⑩, 캐릭터 앱 C5). 창을 열 때·Esc 때는 하단 줄
+// 표시기가 적어 둔 카드(Tracked)를 접는다(C5·C6 검토 후속 I2 — 펼친 채 창을 닫으면 다음에 열 때도 펼쳐져 하단 [확인]·[취소]가 숨은 채였다).
 // EN: Runtime helper that clones the baked inline confirm card (Reset tab) into another settings page, relabels it,
 //     drops persistent onClick calls and wires runtime listeners; Show() also scrolls the card into view. Tracks the settings
 //     window's confirm cards so the footer can hide its OK/Cancel while one is open.
@@ -53,6 +54,19 @@ namespace OpenMascotAI.GUI.Widgets
             for (int i = 0; i < s_tracked.Count; i++)
                 if (s_tracked[i] != null && s_tracked[i].activeInHierarchy) return true;
             return false;
+        }
+
+        /// <summary>
+        /// 적어 둔 확인 카드(파괴된 옛 카드는 뺀다)의 사본 — 하단 줄 표시기(GUI/SettingsUi/SettingsSaveStatusView)가 창을 열 때·Esc 때 펼쳐 둔 카드를 접는 데 쓴다
+        /// (C5·C6 검토 후속 I2). 읽기 전용 — 적는 것은 Track뿐이다.
+        /// </summary>
+        public static IReadOnlyList<GameObject> Tracked
+        {
+            get
+            {
+                s_tracked.RemoveAll(c => c == null);
+                return s_tracked.ToArray();
+            }
         }
 
         /// <summary>

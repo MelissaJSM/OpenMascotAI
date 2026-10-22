@@ -106,7 +106,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(45f, st.cameraPitch, 1e-5f, "확인 후에는 편집값이 유지되어야 한다");
         }
 
-        // ── 미저장 변경 판정(C3) — 3D 뷰는 Current에 바로 쓰지만 취소하면 되돌아간다. 원본과 달라졌으면 "저장 안 된 변경"이다.
+        // ── 미저장 변경 판정(C3) — 3D 뷰는 Current에 바로 쓰지만 취소하면 되돌아간다. 원본과 달라졌으면 하단 줄의 "저장하지 않은 변경이 있어요"다.
 
         [Test]
         public void Differs_FalseWhenNothingCaptured_OrValuesUnchanged()

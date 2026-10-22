@@ -164,6 +164,7 @@ namespace OpenMascotAI.GUI.Bootstrap
                     case "mapdelete":
                     case "mapgroup": yield return gm.StartCoroutine(PreviewMappingConfirm(ctx, name, step)); break;
                     case "logfail": yield return gm.StartCoroutine(PreviewLogFailure(gm, ctx, step)); break;
+                    case "resetclose": yield return gm.StartCoroutine(PreviewResetClose(ctx, step)); break;   // C5·C6 검토 후속 I2
                     default: yield return gm.StartCoroutine(PreviewSettingsCard(gm, ctx, name, step)); break;
                 }
             }
@@ -258,6 +259,51 @@ namespace OpenMascotAI.GUI.Bootstrap
             yield return new WaitForSecondsRealtime(step);
             view.HideAlert();
         }
+
+        /// <summary>
+        /// '설정 초기화' 확인 카드를 펼친 채 창을 닫는 두 길(C5·C6 검토 후속 I2) — 아무것도 누르지 않는다(카드의 [초기화]는 누르지 않는다).
+        /// ① 일반 탭 맨 아래('설정 초기화' 카드 — 트레이 '설정 초기화…'와 같은 길)에서 확인 카드를 펼치고 창의 Esc 길(WindowChrome.RequestClose(true) — Widgets/EscapeKeyRouter와 같은 길)을 부른 뒤 카드·창·하단 줄 상태를 남긴다 — 첫 Esc는
+        /// 카드만 접고 창은 남는다. ② 카드를 다시 펼치고 ✕ 길(RequestClose(false) — 펼친 채 닫는다)로 닫은 뒤 같은 자리로 다시 열어 같은 상태를 남긴다 — 다시 열면 카드는
+        /// 접혀 있고 하단 줄이 보인다. 단계마다 창 사각형("resetclose-esc"·"resetclose-reopen")도 남긴다(그림).
+        /// </summary>
+        static IEnumerator PreviewResetClose(InstallContext ctx, float step)
+        {
+            var settingCtrl = ctx.SettingCtrl;
+            var chrome = ctx.SettingRt.GetComponent<OpenMascotAI.GUI.Window.WindowChrome>();
+            var card = ctx.SettingRt.Find(SettingsLayoutSpec.ConfirmCardSourcePath);
+            if (chrome == null || card == null)
+            { Debug.LogWarning("[DebugArgs] -confirmpreview resetclose — 창 크롬·'설정 초기화' 확인 카드 없음"); yield break; }
+            bool opening = !settingCtrl.SettingsOpen;
+            settingCtrl.OpenAtTabRevealing((int)UISettingEnums.TabsEnum.Etc, SettingsLayoutSpec.ResetCardId);   // 트레이 '설정 초기화…'와 같은 길 — 맨 아래 카드가 보이게
+            yield return null; yield return null;
+            if (opening) yield return new WaitForSecondsRealtime(Layout.UiTheme.WindowShowDuration + 0.25f);
+            Widgets.InlineConfirmCard.Show(card.gameObject);
+            yield return null; yield return null;
+            settingCtrl.RefreshSaveStatus();
+            Debug.Log("[DebugArgs] -confirmpreview resetclose 펼침 — " + CloseCheckState(settingCtrl, card.gameObject));
+            chrome.RequestClose(true);   // Esc — 펼친 카드만 접고 창은 남는다
+            yield return new WaitForSecondsRealtime(0.5f);
+            settingCtrl.RefreshSaveStatus();
+            Debug.Log("[DebugArgs] -confirmpreview resetclose Esc 뒤 — " + CloseCheckState(settingCtrl, card.gameObject));
+            Debug.Log($"[DebugArgs] -confirmpreview resetclose-esc shown rect={ScreenRectOf(ctx.SettingRt)}");
+            yield return new WaitForSecondsRealtime(step);
+            Widgets.InlineConfirmCard.Show(card.gameObject);
+            yield return null; yield return null;
+            chrome.RequestClose(false);   // ✕ — 펼친 채 닫는다(닫을 때는 접지 않는다 — 다시 열 때 접는다)
+            yield return new WaitForSecondsRealtime(Layout.UiTheme.WindowHideDuration + 0.5f);
+            Debug.Log("[DebugArgs] -confirmpreview resetclose ✕ 뒤 — " + CloseCheckState(settingCtrl, card.gameObject));
+            settingCtrl.OpenAtTabRevealing((int)UISettingEnums.TabsEnum.Etc, SettingsLayoutSpec.ResetCardId);   // 다시 열기 — 같은 자리(맨 아래 카드)를 보인다
+            yield return null; yield return null;
+            yield return new WaitForSecondsRealtime(Layout.UiTheme.WindowShowDuration + 0.25f);
+            settingCtrl.RefreshSaveStatus();
+            Debug.Log("[DebugArgs] -confirmpreview resetclose 다시 연 뒤 — " + CloseCheckState(settingCtrl, card.gameObject));
+            Debug.Log($"[DebugArgs] -confirmpreview resetclose-reopen shown rect={ScreenRectOf(ctx.SettingRt)}");
+            yield return new WaitForSecondsRealtime(step);
+        }
+
+        /// <summary>닫기 확인 로그 한 마디(로그용) — 카드 펼침·접힘 · 창 열림·닫힘 · 하단 줄(FooterState — 창이 닫혀 있으면 버튼 숨김).</summary>
+        static string CloseCheckState(SettingController ctrl, GameObject card)
+            => "카드 " + (card.activeSelf ? "펼침" : "접힘") + " · " + (ctrl.SettingsOpen ? "창 열림" : "창 닫힘") + " · 하단 줄 " + FooterState(ctrl);   // loc-ignore — 로그용
 
         /// <summary>
         /// 표정·모션 창 확인 카드(만든 것 지우기·부위 삭제) — 창이 닫혀 있으면 [표정·모션 설정]과 같은 길로 열고, 미리보기로 펼쳐(CharacterMappingController.PreviewConfirm —

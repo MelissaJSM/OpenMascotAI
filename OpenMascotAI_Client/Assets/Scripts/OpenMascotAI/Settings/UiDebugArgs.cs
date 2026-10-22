@@ -53,9 +53,10 @@ namespace OpenMascotAI.Settings
 
         /// <summary>
         /// -confirmpreview가 받는 이름 — 설정 창 '설정 초기화'·잠그기·서버 다시 시작·내 목소리 등록 지우기·자비스 허용 모두 지우기·언어 바꾸기, 표정·모션 창 만든 것
-        /// 지우기·부위 삭제, 대화 기록 창 전체 삭제 실패 줄(캐릭터 앱 C5·C6). 부르는 쪽은 적힌 차례대로 보인다.
+        /// 지우기·부위 삭제, 대화 기록 창 전체 삭제 실패 줄(캐릭터 앱 C5·C6), '설정 초기화' 카드를 펼친 채 Esc·✕로 닫고 다시 열기(resetclose — C5·C6 검토 후속 I2:
+        /// 첫 Esc는 카드만 접고, 다시 열면 카드가 접혀 있다). 부르는 쪽은 적힌 차례대로 보인다.
         /// </summary>
-        public static readonly IReadOnlyList<string> ConfirmPreviewNames = new[] { "reset", "lock", "reboot", "voice", "jarvis", "language", "mapdelete", "mapgroup", "logfail" };
+        public static readonly IReadOnlyList<string> ConfirmPreviewNames = new[] { "reset", "lock", "reboot", "voice", "jarvis", "language", "mapdelete", "mapgroup", "logfail", "resetclose" };
         /// <summary>-panelports가 받는 포트 수의 상한(찾기가 오래 걸리지 않게).</summary>
         public const int MaxPanelPorts = 50;
 

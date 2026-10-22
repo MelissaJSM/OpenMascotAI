@@ -114,7 +114,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(UiDebugArgs.ConfirmPreview(Args("x", "-confirmpreview", "-uiview", "simple")), Is.Empty, "바로 뒤가 다른 인자");
             Assert.That(UiDebugArgs.ConfirmPreview(Args("x", "-uiview", "simple")), Is.Empty);
             Assert.That(UiDebugArgs.ConfirmPreview(null), Is.Empty);
-            Assert.That(UiDebugArgs.ConfirmPreviewNames, Is.EqualTo(new[] { "reset", "lock", "reboot", "voice", "jarvis", "language", "mapdelete", "mapgroup", "logfail" }));
+            Assert.That(UiDebugArgs.ConfirmPreviewNames, Is.EqualTo(new[] { "reset", "lock", "reboot", "voice", "jarvis", "language", "mapdelete", "mapgroup", "logfail", "resetclose" }));
         }
     }
 }

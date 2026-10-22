@@ -66,7 +66,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         /// <summary>
         /// 세 버튼의 interactable을 한 번에 설정(참조 결손 허용). [지우기]는 확인 카드가 있을 때만 켜고(없으면 확인 없이 지우는 길이 없다), 글자는 누를 수 있을 때만
-        /// 위험색 — 꺼진 빨간 [지우기]가 눌릴 것처럼 보였다(UiTheme.DangerLabel, C4b 검토 후속 M5).
+        /// 위험색 — 꺼진 빨간 [지우기]가 눌릴 것처럼 보였다(UiTheme.DangerLabel, C4b 검토 후속 M5). 지울 수 없게 되면 펼쳐 둔 확인 카드를 접는다(C5·C6 검토 후속 I2).
         /// </summary>
         void SetButtons(bool enroll, bool delete, bool calibrate)
         {
@@ -78,6 +78,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                 var label = _deleteBtn.GetComponentInChildren<TMP_Text>(true);
                 if (label != null) label.color = UiTheme.DangerLabel(canDelete);
             }
+            // 지울 수 없게 되면(등록 중·지우는 중·등록 없음) 펼쳐 둔 확인 카드도 접는다 — 지금 상태와 맞지 않는 [등록 지우기]가 남지 않게(C5·C6 검토 후속 I2)
+            if (!delete && _deleteConfirm != null) SettingLevelTag.SetContext(_deleteConfirm, false);
             if (_calibrateBtn != null) _calibrateBtn.interactable = calibrate;
         }
 

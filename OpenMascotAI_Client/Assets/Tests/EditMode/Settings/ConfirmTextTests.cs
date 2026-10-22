@@ -75,6 +75,17 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void AllowClearStale_WhenTheListEmptiedOrTheCountChanged()
+        {
+            // '다시 묻지 않기' 허용 모두 지우기 확인은 펼칠 때의 수를 말한다 — 그사이 목록이 바뀌면 접는다(C5·C6 검토 후속 I2)
+            Assert.IsFalse(ConfirmText.AllowClearStale(3, 3));
+            Assert.IsTrue(ConfirmText.AllowClearStale(3, 4), "새로 기억했다");
+            Assert.IsTrue(ConfirmText.AllowClearStale(3, 2));
+            Assert.IsTrue(ConfirmText.AllowClearStale(3, 0), "비었다");
+            Assert.IsTrue(ConfirmText.AllowClearStale(0, 0), "빈 목록의 확인은 남기지 않는다");
+        }
+
+        [Test]
         public void Texts_HaveNoOldNamesTechWordsOrFormalEndings()
         {
             var texts = new[]

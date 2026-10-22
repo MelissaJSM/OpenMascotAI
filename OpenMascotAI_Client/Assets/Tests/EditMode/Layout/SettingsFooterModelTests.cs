@@ -96,5 +96,24 @@ namespace OpenMascotAI.Layout.Tests
             Assert.IsFalse(SettingsFooterModel.NeedsLanguageRestartConfirm(null, "en"), "저장된 언어가 없으면 다시 시작하지 않는다");
             Assert.IsFalse(SettingsFooterModel.NeedsLanguageRestartConfirm("ko", null), "고칠 판(Draft)이 없다");
         }
+
+        [Test]
+        public void CloseStep_EscapeFoldsTheModalFirst_ThenAnOpenConfirmCard()
+        {
+            // 닫기 확인 카드가 떠 있으면 Esc는 그 카드를 접고(계속 편집) ✕는 그대로 둔다 — 인라인 확인 카드보다 먼저
+            Assert.AreEqual(SettingsCloseStep.HideAlert, SettingsFooterModel.CloseStep(alertVisible: true, confirmOpen: true, fromEscape: true));
+            Assert.AreEqual(SettingsCloseStep.KeepAlert, SettingsFooterModel.CloseStep(alertVisible: true, confirmOpen: false, fromEscape: false));
+            // 펼친 인라인 확인 카드(설정 초기화 등)는 첫 Esc가 접고 창은 남는다 — 다음 Esc가 창을 닫는다(C5·C6 검토 후속 I2)
+            Assert.AreEqual(SettingsCloseStep.FoldConfirm, SettingsFooterModel.CloseStep(alertVisible: false, confirmOpen: true, fromEscape: true));
+        }
+
+        [Test]
+        public void CloseStep_CloseButtonOrNothingOpen_GoesOnToTheUnsavedCheck()
+        {
+            // ✕는 펼친 카드가 있어도 지금처럼 닫으러 간다(미저장 변경이면 묻는다) — 펼쳐 둔 카드는 창을 다시 열 때 접힌다(SettingsSaveStatusView.OnOpened)
+            Assert.AreEqual(SettingsCloseStep.Continue, SettingsFooterModel.CloseStep(alertVisible: false, confirmOpen: true, fromEscape: false));
+            Assert.AreEqual(SettingsCloseStep.Continue, SettingsFooterModel.CloseStep(alertVisible: false, confirmOpen: false, fromEscape: true));
+            Assert.AreEqual(SettingsCloseStep.Continue, SettingsFooterModel.CloseStep(alertVisible: false, confirmOpen: false, fromEscape: false));
+        }
     }
 }

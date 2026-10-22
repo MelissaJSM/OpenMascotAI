@@ -42,7 +42,7 @@ namespace OpenMascotAI.Settings
 
         /// <summary>
         /// 담아 둔 캐릭터 중 하나라도 지금 값이 원본과 다른가(C3) — 3D 뷰는 Current에 바로 쓰이지만 취소하면 되돌아가므로
-        /// 설정창의 "저장 안 된 변경"에 들어간다. 슬라이더를 원래 자리로 돌려놓았으면 false. 그사이 지운 캐릭터·null 설정은 건너뛴다.
+        /// 설정창 하단 줄의 "저장하지 않은 변경이 있어요"에 들어간다. 슬라이더를 원래 자리로 돌려놓았으면 false. 그사이 지운 캐릭터·null 설정은 건너뛴다.
         /// </summary>
         public bool Differs(AppSettings settings)
         {

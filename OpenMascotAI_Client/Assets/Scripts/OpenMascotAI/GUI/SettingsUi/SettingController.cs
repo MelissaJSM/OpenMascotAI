@@ -377,7 +377,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             else
                 _actionManager.AnnounceCharacterAction(0); // 설정 진입 모션
 
-            // 하단 줄(확인 강조·저장 안 된 변경·서버 탭 잠금 이유)과 닫기 확인 카드 초기화 — 지난번에 떠 있던 카드가 남지 않게(C3)
+            // 하단 줄(확인 강조·저장하지 않은 변경·저장할 것이 없는 탭의 버튼 숨김)과 닫기 확인 카드·펼쳐 둔 인라인 확인 카드 초기화 — 지난번에 떠 있던 카드가
+            // 남지 않게(C3, C5·C6 검토 후속 I2·M4)
             if (_saveStatus != null) _saveStatus.OnOpened();
         }
 
@@ -430,8 +431,10 @@ namespace OpenMascotAI.GUI.SettingsUi
             // UI 언어가 바뀌었으면 소프트 리부트 — 텍스트는 씬 로드 때 한 번만 채운다(스펙 2026-09-15 ui-i18n §4-4).
             // 판정을 마이크 재개보다 먼저 끝내 둔다 — 리부트 직전에 마이크를 되살렸다가 한 프레임 뒤
             // 씬 재로드로 바로 파기되는 일을 막기 위해서다(리뷰 반영, 2026-09-15).
+            // 다시 시작 판정은 [확인] 앞의 질문(OnSettingsApply)과 같은 규칙 하나 — SettingsFooterModel.NeedsLanguageRestartConfirm(C5·C6 검토 후속 M3): 저장 전 언어와
+            // 저장된 언어가 둘 다 있고 다를 때만. 저장된 언어가 비면(null) 다시 시작하지 않는다(전에는 다시 시작했다 — 묻지 않은 다시 시작이 남지 않게 질문과 맞췄다).
             var committedLanguage = OpenMascotAI.Settings.SettingsService.Current?.misc.uiLanguage;
-            bool languageChanged = prevLanguage != null && committedLanguage != prevLanguage;
+            bool languageChanged = OpenMascotAI.Layout.SettingsFooterModel.NeedsLanguageRestartConfirm(prevLanguage, committedLanguage);
             if (languageChanged)
             {
                 var rebooter = GameManager.Instance != null ? GameManager.Instance.ProgramRebooter : null;

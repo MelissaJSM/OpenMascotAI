@@ -4,7 +4,8 @@
 // (스펙 2026-10-16 character-app-ui §9-1, 캐릭터 앱 C5). 저장할 것이 없는 탭(잠금·도움말·정보·개발자 도구)과 인라인 확인 카드가 펼쳐진 동안은 버튼을
 // 숨기고(확인 카드에 [취소]가 따로 있어 두 벌로 보이던 것 — §9-1 ⑥⑩), 미저장 변경이 있으면 확인을 강조하고 "저장하지 않은 변경이 있어요"를 띄운다(C3).
 // 서버 연결 탭도 [확인]으로 저장하고 다시 연결한다 — 옛 '[서버 설정 적용]으로 저장' 갈래(확인 잠금·안내 줄)는 없앴다(§9-1 ⑤). 언어를 바꾸는 [확인]이 앱을
-// 다시 시작해 먼저 묻는지(NeedsLanguageRestartConfirm, §9-2)도 여기서 정한다. GUI/SettingsUi/SettingsSaveStatusView·SettingController가 부른다.
+// 다시 시작해 먼저 묻는지(NeedsLanguageRestartConfirm, §9-2 — 커밋 뒤 다시 시작하는 판정도 이것 하나)와 ✕·Esc로 닫으려 할 때의 다음 걸음(CloseStep — Esc는 펼친 인라인
+// 확인 카드를 먼저 접는다, C5·C6 검토 후속 I2)도 여기서 정한다. GUI/SettingsUi/SettingsSaveStatusView·SettingController가 부른다.
 // EN: Pure decision for the settings window footer under one save rule (OK saves, Cancel reverts): buttons hide on tabs with nothing
 //     to save and while an inline confirm card is open, OK is highlighted with an "unsaved changes" note when the draft differs, and an
 //     OK that changes the UI language asks first because the app restarts. The server tab has no separate apply path any more.
@@ -17,6 +18,12 @@ namespace OpenMascotAI.Layout
 {
     /// <summary>하단 상태 문구 종류 — 없음 / 저장하지 않은 변경이 있다.</summary>
     public enum SettingsFooterStatus { None, Unsaved }
+
+    /// <summary>
+    /// 설정창 닫기 요청(✕·Esc)의 다음 걸음(SettingsFooterModel.CloseStep) — Continue는 미저장 변경 확인으로 넘어간다(있으면 묻고, 없으면 닫는다).
+    /// HideAlert = 떠 있는 닫기 확인·언어 바꾸기 카드를 접는다(계속 편집), KeepAlert = 그 카드를 그대로 둔다, FoldConfirm = 펼친 인라인 확인 카드만 접는다(창은 남는다).
+    /// </summary>
+    public enum SettingsCloseStep { Continue, HideAlert, KeepAlert, FoldConfirm }
 
     /// <summary>하단 줄 한 번의 판정 결과.</summary>
     public readonly struct SettingsFooterState
@@ -92,5 +99,17 @@ namespace OpenMascotAI.Layout
         /// </summary>
         public static bool NeedsLanguageRestartConfirm(string committedLanguage, string draftLanguage)
             => committedLanguage != null && draftLanguage != null && !string.Equals(committedLanguage, draftLanguage, StringComparison.Ordinal);
+
+        /// <summary>
+        /// 닫기 요청(✕·Esc)의 다음 걸음 — 닫기 확인·언어 바꾸기 카드가 떠 있으면(alertVisible) Esc는 그 카드를 접고 ✕는 그대로 둔다. 인라인 확인 카드(설정 초기화·잠그기·
+        /// 서버 다시 시작·내 목소리 등록 지우기·자비스 허용 모두 지우기)가 지금 탭에 펼쳐져 있으면(confirmOpen) Esc는 그 카드만 접는다 — 창은 남고 다음 Esc가 닫는다(C5·C6
+        /// 검토 후속 I2). 그 밖(✕, 아무것도 떠 있지 않음)은 Continue — ✕는 펼친 카드가 있어도 지금처럼 닫으러 간다(펼쳐 둔 카드는 창을 다시 열 때 접는다).
+        /// </summary>
+        public static SettingsCloseStep CloseStep(bool alertVisible, bool confirmOpen, bool fromEscape)
+        {
+            if (alertVisible) return fromEscape ? SettingsCloseStep.HideAlert : SettingsCloseStep.KeepAlert;
+            if (fromEscape && confirmOpen) return SettingsCloseStep.FoldConfirm;
+            return SettingsCloseStep.Continue;
+        }
     }
 }

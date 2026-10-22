@@ -40,6 +40,11 @@ namespace OpenMascotAI.Settings
         public static string AllowClear(int count) => Loc.F("기억해 둔 허용 {0}개를 지울까요? 다음부터 그 일들도 한 번 더 물어봐요.", count);
         /// <summary>확인 버튼(행 버튼과 같은 이름 — 빨강이 아니다).</summary>
         public static string AllowClearOk => Loc.T("모두 지우기");
+        /// <summary>
+        /// 펼쳐 둔 '모두 지우기' 확인(AllowClear(shownCount))이 지금 목록(nowCount)과 맞지 않는가 — 비었거나 수가 달라졌으면 true. 그때 카드를 접는다(옛 수로 묻지 않게 —
+        /// C5·C6 검토 후속 I2, GUI/SettingsUi/JarvisTabController가 목록을 다시 칠할 때 본다).
+        /// </summary>
+        public static bool AllowClearStale(int shownCount, int nowCount) => nowCount <= 0 || nowCount != shownCount;
 
         // ── 표정·모션 창 · 만든 표정·모션 지우기 ──
         /// <summary>본문 — count = 캐릭터 폴더의 자동 생성 파일(oma_) 수. 연결이 풀리고, 원래 파일은 그대로며 다시 만들 수 있다.</summary>

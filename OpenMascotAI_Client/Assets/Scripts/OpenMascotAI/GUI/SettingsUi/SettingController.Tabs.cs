@@ -183,7 +183,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         /// <summary>선택된 탭 버튼만 비활성(눌린 표시)으로 두고 TabSelected를 발화한다 — 모든 탭 전환과 OnSettings 초기화가 지나는 공통 경유점.
-        /// 하단 줄(확인·취소 표시·잠금 이유·미저장 표시)도 여기서 탭에 맞춘다(C3·C16).</summary>
+        /// 하단 줄(확인·취소 — 저장할 것이 없는 탭은 숨김·미저장 표시)도 여기서 탭에 맞춘다(C3·C16, 캐릭터 앱 C5).</summary>
         private void TabInteractable(int value)
         {
             CurrentTab = value;
