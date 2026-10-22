@@ -49,7 +49,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(CharacterUiModel.NoneLabel, o.Labels[0]); Assert.AreEqual("", o.Ids[0]);
             CollectionAssert.AreEqual(new[] { "", "happy", "angry", "sad", "relaxed", "surprised", "neutral", "Wink", "Zzz" }, o.Ids);
             Assert.AreEqual(7, o.SelectedIndex);
-            Assert.AreEqual("happy (기쁨)", o.Labels[1]);   // 프리셋은 한글 힌트
+            Assert.AreEqual("기쁨", o.Labels[1]);   // 프리셋은 한국어 이름(키는 풍선 — 캐릭터 앱 C8)
             Assert.AreEqual("Wink", o.Labels[7]);
         }
 
@@ -60,6 +60,7 @@ namespace OpenMascotAI.Characters.Tests
             var o = CharacterUiModel.BuildVrmExpressionOptions(keys, OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, EmotionSlots.Loading);
             CollectionAssert.AreEqual(new[] { "", OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, "happy", "surprised" }, o.Ids);
             Assert.AreEqual(1, o.SelectedIndex);
+            Assert.AreEqual("생각 중 (자동 생성)", o.Labels[1], "감정 칸 이름 + 자동 생성 표시(캐릭터 앱 C8)");
             // 슬롯 미지정(기본)도 포함, 다른 슬롯이라도 현재 값이 합성 키면 보존을 위해 포함
             Assert.Contains(OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, CharacterUiModel.BuildVrmExpressionOptions(keys, "").Ids);
             Assert.Contains(OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, CharacterUiModel.BuildVrmExpressionOptions(keys, OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, EmotionSlots.Happy).Ids);
@@ -87,7 +88,7 @@ namespace OpenMascotAI.Characters.Tests
         {
             var files = new[] { "m.model3.json", "b.exp3.json", "a.exp3.json", "x.motion3.json" };
             var o = CharacterUiModel.BuildExpressionOptions(files, "b.exp3.json");
-            CollectionAssert.AreEqual(new[] { CharacterUiModel.NoneLabel, "a.exp3.json", "b.exp3.json" }, o.Labels);
+            CollectionAssert.AreEqual(new[] { CharacterUiModel.NoneLabel, "a", "b" }, o.Labels, "폴더·확장자를 뺀 이름(파일은 Ids — 캐릭터 앱 C8)");
             Assert.AreEqual(2, o.SelectedIndex);
             Assert.AreEqual(0, CharacterUiModel.BuildExpressionOptions(files, "").SelectedIndex);
             Assert.AreEqual("", CharacterUiModel.ExpressionFileFromIndex(o, 0));
@@ -281,16 +282,18 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
-        public void ManifestSaveFailedMessage_NamesCharacterAndHintsLock()
+        public void ManifestSaveFailed_BodySaysWhatHappened_DetailNamesCharacterPathAndLock()
         {
-            // 2026-08-29 제보: 파일명이 전 캐릭터 공통(lucia.character.json)이라 "루시아 에러"로 오인했다 —
-            // 캐릭터 표시명과 잠금 힌트를 함께 보여줘야 한다.
-            var msg = CharacterUiModel.ManifestSaveFailedMessage("히요리");
-            StringAssert.Contains("히요리", msg);
-            StringAssert.Contains(CharacterManifest.FileName, msg);
-            StringAssert.Contains("잠갔", msg);
-            // 표시명이 비어도 문장이 성립한다
-            StringAssert.Contains(CharacterManifest.FileName, CharacterUiModel.ManifestSaveFailedMessage(""));
+            // 스펙 §7(캐릭터 앱 C8) — 본문은 무슨 일인지와 그 결과, 파일 이름·경로는 '▸ 자세히'
+            Assert.AreEqual("캐릭터 설정 파일을 저장하지 못했어요. 앱을 다시 켜면 이번 변경이 사라져요.", CharacterUiModel.ManifestSaveFailedBody);
+            // 2026-08-29 제보: 파일명이 전 캐릭터 공통(lucia.character.json)이라 "루시아 에러"로 오인했다 — 자세히에 캐릭터 이름과 잠금 힌트를 함께
+            var detail = CharacterUiModel.ManifestSaveFailedDetail("히요리", "Characters/hiyori");
+            StringAssert.StartsWith("히요리 — ", detail);
+            StringAssert.Contains(CharacterManifest.FileName, detail);
+            StringAssert.Contains("잠갔", detail);
+            StringAssert.DoesNotContain("니다", detail, "해요체");
+            // 이름·폴더가 비어도 파일 이름은 남는다
+            StringAssert.StartsWith(CharacterManifest.FileName + "\n", CharacterUiModel.ManifestSaveFailedDetail("", ""));
         }
 
         static readonly string[] Folder2D =

@@ -219,7 +219,12 @@ namespace OpenMascotAI.GUI.CharacterUi
             var m = _host.Current.Manifest;
             if (m == null || m.TextureQuality == q) return;
             m.TextureQuality = q;
-            if (!m.Save(_host.Current.Entry.Dir)) { CharacterAlert.Show(Loc.T("저장 실패"), CharacterUiModel.ManifestSaveFailedMessage(m.displayName)); return; }
+            if (!m.Save(_host.Current.Entry.Dir))
+            {
+                // 본문 + '▸ 자세히'(캐릭터 이름·파일 경로 — 캐릭터 앱 C8, 스펙 §7)
+                CharacterAlert.Show(Loc.T("저장 실패"), CharacterUiModel.ManifestSaveFailedBody, CharacterUiModel.ManifestSaveFailedDetail(m.displayName, _host.Current.Entry.Dir));
+                return;
+            }
             _lastError = ""; SetBusy(true);
             _host.ReloadCurrent((ok, err) => { if (!ok) ShowFailure(CharacterUiModel.CardFailure.Reload, err); Refresh(); });
         }

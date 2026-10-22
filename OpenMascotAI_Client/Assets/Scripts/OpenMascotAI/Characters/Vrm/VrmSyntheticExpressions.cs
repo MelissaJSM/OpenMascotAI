@@ -21,8 +21,8 @@ namespace OpenMascotAI.Characters.Vrm
     {
         /// <summary>로딩(생각 중) 얼굴 — 눈을 위로(lookUp), 살짝 놀란 눈썹(surprised), 입을 아주 조금 벌림(oh). 2D 생성기의 oma_loading(한쪽 눈썹 위·입 오므림)에 대응.</summary>
         public const string LoadingKey = "oma:loading";
-        /// <summary>매핑 UI 드롭다운에 보이는 로딩 합성 표정 이름(번역).</summary>
-        public static string LoadingLabel => Loc.T("로딩 합성 (눈 위로·살짝 놀람, 자동)");
+        /// <summary>표정·모션 창 고르기 목록에 보이는 로딩 합성 표정 이름(번역 — 감정 칸 이름 '생각 중' + 자동 생성 표시, 캐릭터 앱 C8). 키(oma:loading)는 풍선.</summary>
+        public static string LoadingLabel => Ui.MappingNames.AutoGenLabel(Loc.T("생각 중"));
         /// <summary>로딩 표정 레시피 — (프리셋 키, 가중치) 성분 목록.</summary>
         public static readonly (string key, float weight)[] LoadingRecipe =
         {

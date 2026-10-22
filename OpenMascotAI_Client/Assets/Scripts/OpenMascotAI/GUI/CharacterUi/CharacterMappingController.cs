@@ -281,12 +281,15 @@ namespace OpenMascotAI.GUI.CharacterUi
             }
         }
 
-        /// <summary>매니페스트를 캐릭터 폴더에 기록한다. 실패하면 알림 팝업을 띄우고 false — 호출부는 메모리 상태를 유지한 채 진행한다.</summary>
+        /// <summary>
+        /// 매니페스트를 캐릭터 폴더에 기록한다. 실패하면 알림 팝업(본문 + '▸ 자세히' — 캐릭터 이름·파일 경로, 캐릭터 앱 C8)을 띄우고 false — 호출부는 메모리 상태를
+        /// 유지한 채 진행한다.
+        /// </summary>
         bool SaveManifest()
         {
             if (C == null || M == null) return false;
             if (M.Save(C.Entry.Dir)) return true;
-            CharacterAlert.Show(Loc.T("저장 실패"), CharacterUiModel.ManifestSaveFailedMessage(M?.displayName));
+            CharacterAlert.Show(Loc.T("저장 실패"), CharacterUiModel.ManifestSaveFailedBody, CharacterUiModel.ManifestSaveFailedDetail(M.displayName, C.Entry.Dir));
             return false;
         }
         /// <summary>모션 목록 변경 공용 뒷정리 — 저장 후 모델 재로드 없이 모션만 다시 빌드한다.</summary>

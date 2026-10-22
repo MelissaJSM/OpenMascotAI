@@ -2,7 +2,8 @@
 // Characters/Ui/CharacterUiModel.cs
 // 설정창 캐릭터 카드·매핑 창의 순수 로직: 드롭다운 옵션 구성(캐릭터·표정·VRM 표정 키), 3D 뷰 슬라이더 ↔ 실제 값 환산, 폴더 파일 필터,
 // 진단 텍스트 조립, 모션 체크리스트 후보/내장 키/프리셋 일괄 선택, 캐릭터 카드 문구(삭제·되돌리기 확인·실패 알림 — 캐릭터 앱 C4a)와 [삭제] 자리가 되돌리기인지
-// (캐릭터가 없거나 기본 캐릭터 — C4a 검토 후속). Unity 위젯을 모르므로 EditMode 테스트가 덮는다.
+// (캐릭터가 없거나 기본 캐릭터 — C4a 검토 후속). 표정 고르기 목록·3D 표준 키의 표시 이름은 MappingNames(캐릭터 앱 C8 — 파일 경로·키 대신 이름, 원래 값은 풍선),
+// 캐릭터 설정 파일 저장 실패 알림은 본문 + '▸ 자세히'(ManifestSaveFailedBody·Detail — 스펙 §7). Unity 위젯을 모르므로 EditMode 테스트가 덮는다.
 // CharacterCardController·CharacterMappingController(.Motions/.Expressions)가 호출한다.
 // EN: Pure view-model helpers for the character settings card and mapping window — dropdown option building, slider/value mapping,
 //     folder file filtering, diagnostics text, and motion-checklist candidates/presets. No Unity widgets; covered by EditMode tests.
@@ -30,8 +31,8 @@ namespace OpenMascotAI.Characters.Ui
         public static string NoDiagnosticsLabel => Loc.T("(진단 없음)");
         /// <summary>최근 재빌드 진단 구획 머리말 — 로드 진단과 섞이지 않게 구분한다.</summary>
         public static string RebuildHeader => Loc.T("— 최근 재빌드 —");
-        /// <summary>재빌드는 텍스처·파라미터 배선을 다시 조사하지 않는다는 안내(진단 맨 끝).</summary>
-        public static string DiagnosticsFooter => Loc.T("(텍스처·파라미터 배선 정보는 캐릭터 재로드 후 갱신됩니다)");
+        /// <summary>재빌드는 텍스처·파라미터 배선을 다시 조사하지 않는다는 안내(진단 맨 끝 — 개발자 도구 '캐릭터' 카드, 해요체 — 캐릭터 앱 C8).</summary>
+        public static string DiagnosticsFooter => Loc.T("(텍스처·파라미터 연결 정보는 캐릭터를 다시 불러와야 바뀌어요)");
         /// <summary>
         /// 그림 품질 드롭다운의 표시 순서(TextureQualityOrder와 같은 인덱스) — 실제 표시 문구는 씬 드롭다운 옵션(Settings/SettingsLayoutSpec.DropdownOptions["TextureQuality"]가
         /// 굽는다, 캐릭터 앱 C4a)이 가진다. EditMode CharacterUiModelTests가 두 표가 같은지 본다.
@@ -89,15 +90,12 @@ namespace OpenMascotAI.Characters.Ui
             return o;
         }
 
-        // ── VRM 표정 키 옵션(3D 매핑 창): 프리셋(감정 6개, 표시 순서 고정·한글 힌트) → 커스텀(이름 순). blink/aa 등 절차 키는 제외.
-        static readonly (string key, string label)[] VrmPresetOrder =
-        {
-            ("happy", "happy (기쁨)"), ("angry", "angry (화남)"), ("sad", "sad (슬픔)"), ("relaxed", "relaxed (편안)"), ("surprised", "surprised (놀람)"), ("neutral", "neutral (무표정)"),   // loc-key — 표시할 때 Loc.T
-        };
+        // ── VRM 표정 키 옵션(3D 표정·모션 창): 프리셋(감정 6개, 표시 순서 고정·한국어 이름 — MappingNames.VrmPresetNames, 키는 풍선) → 커스텀(이름 순). blink/aa 등 절차 키는 제외.
+        static readonly string[] VrmPresetOrder = { "happy", "angry", "sad", "relaxed", "surprised", "neutral" };
         /// <summary>립싱크·깜빡임·시선 등 런타임이 절차적으로 구동하는 VRM 표정 키 — 감정 슬롯에 매핑할 대상이 아니라 드롭다운에서 뺀다.</summary>
         static readonly HashSet<string> VrmProceduralKeys = new HashSet<string>(StringComparer.Ordinal) { "aa", "ih", "ou", "ee", "oh", "blink", "blinkLeft", "blinkRight", "lookUp", "lookDown", "lookLeft", "lookRight" };
 
-        /// <summary>VRM 표정 드롭다운: 없음 → (로딩 슬롯·슬롯 미지정·현재 값이 합성 키이면) 합성 로딩 → 프리셋(한글 힌트) → 커스텀(절차 키 제외).</summary>
+        /// <summary>VRM 표정 드롭다운: 없음 → (로딩 슬롯·슬롯 미지정·현재 값이 합성 키이면) 합성 로딩 → 프리셋(한국어 이름) → 커스텀(키 그대로 — 사용자 데이터, 절차 키 제외).</summary>
         public static Options BuildVrmExpressionOptions(IEnumerable<string> expressionKeys, string currentKey, string slot = null)
         {
             var o = new Options();
@@ -106,8 +104,8 @@ namespace OpenMascotAI.Characters.Ui
             void Add(string key, string label) { if (string.Equals(key, currentKey, StringComparison.Ordinal)) o.SelectedIndex = o.Ids.Count; o.Labels.Add(label); o.Ids.Add(key); }
             if (slot == null || slot == EmotionSlots.Loading || string.Equals(currentKey, OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, StringComparison.Ordinal))
                 Add(OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingKey, OpenMascotAI.Characters.Vrm.VrmSyntheticExpressions.LoadingLabel);
-            foreach (var (key, label) in VrmPresetOrder) if (keys.Contains(key)) Add(key, Loc.T(label));
-            var presetSet = new HashSet<string>(VrmPresetOrder.Select(p => p.key), StringComparer.Ordinal);
+            foreach (var key in VrmPresetOrder) if (keys.Contains(key)) Add(key, MappingNames.VrmKeyLabel(key));
+            var presetSet = new HashSet<string>(VrmPresetOrder, StringComparer.Ordinal);
             foreach (var k in keys.Where(k => !presetSet.Contains(k) && !VrmProceduralKeys.Contains(k)).OrderBy(k => k, StringComparer.Ordinal)) Add(k, k);
             return o;
         }
@@ -141,15 +139,20 @@ namespace OpenMascotAI.Characters.Ui
                 .Where(f => f.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f, StringComparer.Ordinal).ToList();
 
-        /// <summary>2D 표정 드롭다운: "없음" → 폴더의 .exp3.json(정렬순). currentFile(대소문자 무시)이 선택.</summary>
+        /// <summary>
+        /// 2D 표정 드롭다운: "없음" → 폴더의 .exp3.json(정렬순). currentFile(대소문자 무시)이 선택. 이름은 MappingNames.ExpressionLabels(자동 생성은 "기쁨 (자동 생성)",
+        /// 캐릭터 파일은 폴더·확장자를 뺀 이름 — 캐릭터 앱 C8), 파일 경로는 Ids(풍선 도움말).
+        /// </summary>
         public static Options BuildExpressionOptions(IEnumerable<string> folderFiles, string currentFile)
         {
             var o = new Options();
             o.Labels.Add(NoneLabel); o.Ids.Add("");
-            foreach (var f in ExpressionFiles(folderFiles))
+            var files = ExpressionFiles(folderFiles);
+            var labels = MappingNames.ExpressionLabels(files);
+            for (int i = 0; i < files.Count; i++)
             {
-                if (string.Equals(f, currentFile, StringComparison.OrdinalIgnoreCase)) o.SelectedIndex = o.Ids.Count;
-                o.Labels.Add(f); o.Ids.Add(f);
+                if (string.Equals(files[i], currentFile, StringComparison.OrdinalIgnoreCase)) o.SelectedIndex = o.Ids.Count;
+                o.Labels.Add(labels[i]); o.Ids.Add(files[i]);
             }
             return o;
         }
@@ -332,13 +335,21 @@ namespace OpenMascotAI.Characters.Ui
             if (diagnostics != null) foreach (var d in diagnostics) sb.Append(d).Append('\n');
         }
 
-        /// <summary>매니페스트 저장 실패 알림 본문. 파일명이 전 캐릭터 공통(lucia.character.json — 레거시 명명)이라
-        /// 파일명만 보여주면 "루시아 에러"로 오인한다(2026-08-29 제보) — 캐릭터 표시명과 잠금 힌트를 함께 담는다.</summary>
-        public static string ManifestSaveFailedMessage(string displayName)
+        /// <summary>
+        /// 캐릭터 설정 파일 저장 실패 알림 본문(스펙 2026-10-16 character-app-ui §7 — 캐릭터 앱 C8): 무슨 일인지와 그 결과. 파일 이름·경로·캐릭터 이름은 '▸ 자세히'
+        /// (ManifestSaveFailedDetail). 부르는 곳: 표정·모션 창·캐릭터 카드·감정 이미지 카드(CharacterAlert.Show(제목, 본문, 자세히)).
+        /// </summary>
+        public static string ManifestSaveFailedBody => Loc.T("캐릭터 설정 파일을 저장하지 못했어요. 앱을 다시 켜면 이번 변경이 사라져요.");
+
+        /// <summary>
+        /// 저장 실패 알림의 '▸ 자세히' — 캐릭터 이름(비면 뺀다)과 파일 경로(dir가 비면 파일 이름만), 그리고 잠금 힌트. 파일 이름이 모든 캐릭터에 같아(lucia.character.json —
+        /// 옛 이름) 이름만 보이면 "루시아 오류"로 오인한다(2026-08-29 제보) — 캐릭터 이름을 함께 둔다.
+        /// </summary>
+        public static string ManifestSaveFailedDetail(string displayName, string dir)
         {
-            return string.IsNullOrEmpty(displayName)
-                ? Loc.F("캐릭터 설정({0})을 저장하지 못했습니다.\n다른 프로그램(백신·압축 프로그램 등)이 파일을 잠갔을 수 있습니다 — 잠시 후 다시 시도하세요.", CharacterManifest.FileName)
-                : Loc.F("'{0}'의 캐릭터 설정({1})을 저장하지 못했습니다.\n다른 프로그램(백신·압축 프로그램 등)이 파일을 잠갔을 수 있습니다 — 잠시 후 다시 시도하세요.", displayName, CharacterManifest.FileName);
+            var path = string.IsNullOrEmpty(dir) ? CharacterManifest.FileName : System.IO.Path.Combine(dir, CharacterManifest.FileName);
+            var who = string.IsNullOrEmpty(displayName) ? path : displayName + " — " + path;
+            return who + "\n" + Loc.T("다른 프로그램(백신·압축 프로그램 등)이 파일을 잠갔을 수 있어요.");
         }
 
         // ── 모션 체크리스트(스펙 2026-09-09) ──
