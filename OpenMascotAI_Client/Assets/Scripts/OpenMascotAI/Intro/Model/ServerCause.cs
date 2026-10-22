@@ -310,8 +310,12 @@ namespace OpenMascotAI.Intro
         /// </summary>
         public static string CharacterTabHint => Loc.T("이름·성격·목소리는 서버에서 정해요.");
 
-        /// <summary>캐릭터 탭 안내 줄 — 서버가 다른 PC일 때(버튼 없이 두 문장: 안내 + 그 PC의 관리 패널).</summary>
-        public static string CharacterTabRemoteHint(string address) => CharacterTabHint + " " + RemotePanelHint(address);
+        /// <summary>
+        /// 캐릭터 탭 안내 줄 — 서버가 다른 PC일 때(버튼 없이 두 문장: 안내 + 그 PC의 관리 패널). 두 문장을 한 번역 키로 둔다 — 서버 연결 탭의 같은 둘째 문장
+        /// (RemotePanelHint)과 따로 번역해 영어가 앞 문장의 셋(이름·성격·목소리)을 "them"으로 받게(C4a 검토 후속 — 전에는 "…You can change it…"였다).
+        /// </summary>
+        public static string CharacterTabRemoteHint(string address)
+            => Loc.F("이름·성격·목소리는 서버에서 정해요. 서버 PC({0})의 관리 패널에서 바꿀 수 있어요.", (address ?? "").Trim());
 
         /// <summary>
         /// '▸ 자세히'에 펼칠 원문 — 시도한 주소, 결과(응답 코드 또는 갈래 이름), 원문 오류 글, 관리 패널을 찾은 결과(찾았으면 주소와 판정). 화면 글 검사 밖(UiTextRole.Detail).

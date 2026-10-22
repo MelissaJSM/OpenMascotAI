@@ -117,7 +117,10 @@ namespace OpenMascotAI.Intro
         private StepOutcome _screen;
         /// <summary>원인 화면의 30초 자동 진행을 멈췄는가(원인별 버튼·링크·'▸ 자세히' — 스펙 §8-3). 화면마다 처음엔 false.</summary>
         private bool _autoContinuePaused;
-        /// <summary>원인 화면 일련번호 — 늦게 깬 검사용 코루틴이 바뀐 화면을 건드리지 않게.</summary>
+        /// <summary>
+        /// 원인 화면 일련번호 — 원인 화면을 보일 때(ShowCauseScreen)와 떠날 때(LeaveCauseScreen) 늘린다. 늦게 깬 검사용 코루틴·[관리 패널 열기]의 늦은 결과(최상위
+        /// 내리기·꺼져 있음 줄)가 바뀐 화면이나 떠난 화면을 건드리지 않게(C4a 검토 후속 — 전에는 떠날 때 늘리지 않아 다음 단계 화면에서 최상위를 내릴 수 있었다).
+        /// </summary>
         private int _screenSerial;
         /// <summary>검사 인자 -introaction — 그 실행의 첫 원인 화면에서 한 번 대신 누른다.</summary>
         private static readonly IntroDebugAction DebugAction = UiDebugArgs.IntroAction(Environment.GetCommandLineArgs());
@@ -266,7 +269,7 @@ namespace OpenMascotAI.Intro
                     {
                         ShowCauseScreen(outcome, continueLabel, waiting: false);
                         yield return CountdownToContinue(continueLabel);   // D21 — 자동 실행 때 실패 화면에 멈춰 있지 않게(읽는 중이면 멈춘다)
-                        _screen = null;
+                        LeaveCauseScreen();
                         RestoreTopmostAfterPrompt();   // 링크·[관리 패널 열기]로 내렸으면 되돌린다
                     }
                     else
@@ -319,6 +322,16 @@ namespace OpenMascotAI.Intro
                 yield return null;
             }
             view.SetContinueLabel(continueLabel);
+        }
+
+        /// <summary>
+        /// 원인 화면(서버 실패·켜는 중)을 떠난다 — 원인을 비우고 일련번호를 늘려, 그 화면에 걸린 늦은 결과(검사용 코루틴·[관리 패널 열기]의 최상위 내리기와 꺼져 있음 줄)가
+        /// 다음 화면에 앉지 않게 한다(C4a 검토 후속).
+        /// </summary>
+        private void LeaveCauseScreen()
+        {
+            _screen = null;
+            _screenSerial++;
         }
 
         /// <summary>원인 화면을 읽기 시작했다(원인별 버튼·링크·'▸ 자세히') — 30초 자동 진행을 멈춘다(처음 한 번만 로그).</summary>
@@ -413,8 +426,8 @@ namespace OpenMascotAI.Intro
 
         /// <summary>
         /// [관리 패널 열기] — 다른 창을 띄우기 직전 최상위를 내리고(IntroTopmostRule) 창 제목 → 포트 → 브라우저로 연다. 창도 포트도 없으면 버튼 아래 안내 줄 + 켜는 방법 링크.
-        /// 누른 화면의 일련번호를 잡아 두고, 찾는 사이 화면이 바뀌었으면(다시 시도·자동 진행·켜는 중 끝) 최상위 내리기와 안내 줄을 건너뛴다(C3 검토 후속 M4 — 늦은 결과가
-        /// 다음 화면에 앉았다). 창·브라우저는 그대로 연다(누른 일이다).
+        /// 누른 화면의 일련번호를 잡아 두고, 찾는 사이 화면이 바뀌거나 떠났으면(다시 시도·자동 진행·켜는 중 끝 — 떠날 때도 번호가 늘어난다, LeaveCauseScreen) 최상위
+        /// 내리기와 안내 줄을 건너뛴다(C3 검토 후속 M4 — 늦은 결과가 다음 화면에 앉았다, C4a 검토 후속 — 떠난 화면도). 창·브라우저는 그대로 연다(누른 일이다).
         /// </summary>
         private IEnumerator OpenPanelFromIntro()
         {
@@ -683,7 +696,7 @@ namespace OpenMascotAI.Intro
             }
             finally
             {
-                _screen = null;   // 켜는 중 화면을 떠났다 — 원인별 버튼은 다음 원인 화면이 다시 정한다
+                LeaveCauseScreen();   // 켜는 중 화면을 떠났다 — 원인별 버튼은 다음 원인 화면이 다시 정한다
                 RestoreTopmostAfterPrompt();
             }
         }

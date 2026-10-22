@@ -3536,6 +3536,11 @@
       "ctx": ""
     },
     {
+      "ko": "이름·성격·목소리는 서버에서 정해요. 서버 PC({0})의 관리 패널에서 바꿀 수 있어요.",
+      "en": "The name, personality and voice are set on the server. You can change them in the control panel on the server PC ({0}).",
+      "ctx": ""
+    },
+    {
       "ko": "이미 '{0}'에 쓰고 있는 조합이에요",
       "en": "This combination is already used for '{0}'",
       "ctx": ""

@@ -9,7 +9,8 @@
 // 줄은 자비스 탭의 비활성 RowTemplate(라벨 + 버튼)을 복제해(공용 도우미 RuntimeRows — C4a 검토 후속) 캐릭터 페이지 Content 맨 위에 둔다 — 카드가 아니다(이름 앞붙이
 // SettingLevels.RuntimeRowPrefix — 베이커 순서 검사·기동 자가 점검·표지 없는 줄 찾기 밖, 어느 보기에서나 보이는 기본 줄). 관리 패널 찾기는 버튼을 눌렀을 때만
 // 한다(스펙 §8-4 '늘 돌지 않는다' — 열기는 RuntimeRows.OpenPanel이 GameManager에서 돌려 탭을 닫아도 끝까지 간다, C4a 검토 후속). 글은 캐릭터 페이지가 보이는
-// 동안 0.5초마다 서버 주소(이 컴퓨터·다른 PC)를 따라간다. 보이고 숨기는 것은 SetActive만.
+// 동안 0.5초마다 서버 주소(이 컴퓨터·다른 PC)를 따라간다 — 다른 PC면 버튼이 숨으니 라벨이 줄 너비를 다 쓴다(영어 두 문장이 두 줄 안에 들고 주소가
+// 말줄임에 가리지 않게, C4b 확인 2026-10-22). 보이고 숨기는 것은 SetActive만.
 // 부르는 곳: UiRuntimeBootstrap.Install(서버 연결 탭 덧붙임 뒤).
 // EN: Top-of-tab hint on the Character tab — the name, personality and voice are set on the server; on this computer an [Open
 //     control panel] button (window → port → browser, never launches anything), for a remote server a hint naming that PC.
@@ -40,6 +41,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         TMP_Text _text;
         Button _open;
         RectTransform _noteRow;
+        float _labelWidthWithButton;   // 견본 라벨의 가로 크기 차(오른쪽 버튼 자리를 뺀 폭) — 이 컴퓨터일 때 그대로 쓴다
         float _next;
 
         /// <summary>
@@ -71,6 +73,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                 Debug.LogWarning("[SettingsView] 캐릭터 탭 안내 줄 결손(자비스 RowTemplate의 Label·버튼)");
                 return false;
             }
+            var templateLabel = template.Find(RowTemplateSource.Label) as RectTransform;   // 복제한 줄의 라벨은 다른 PC일 때 폭이 바뀌므로 견본에서 읽는다
+            _labelWidthWithButton = templateLabel != null ? templateLabel.sizeDelta.x : _text.rectTransform.sizeDelta.x;
             RuntimeRows.SetButtonLabel(_open, ServerCauseModel.ActionLabel(CauseAction.OpenPanel));
             _open.onClick.AddListener(OnOpenPanel);
             noteText.text = ServerCauseModel.PanelNotRunning;
@@ -104,7 +108,21 @@ namespace OpenMascotAI.GUI.SettingsUi
             string text = local ? ServerCauseModel.CharacterTabHint : ServerCauseModel.CharacterTabRemoteHint(_server.ConnectedHost);
             if (_text != null && _text.text != text) _text.text = text;
             if (_open != null && _open.gameObject.activeSelf != local) _open.gameObject.SetActive(local);
+            FitLabel(local);
             if ((!local || _server.IsConnected) && _noteRow != null && _noteRow.gameObject.activeSelf) _noteRow.gameObject.SetActive(false);   // 다른 PC거나 붙었다
+        }
+
+        /// <summary>
+        /// 라벨 폭 — 버튼이 보이면(이 컴퓨터) 견본 그대로(오른쪽은 [관리 패널 열기] 자리), 숨으면(다른 PC) 줄 너비를 다 쓴다(오른쪽 여백 = 왼쪽 여백). 영어 두 문장
+        /// "…You can change them in the control panel on the server PC (주소)."가 견본 폭에서는 세 줄이라 둘째 줄 끝에서 말줄임이 되어 주소가 가렸다
+        /// (2026-10-22 실빌드 캡처) — 줄 높이는 그대로 두 줄.
+        /// </summary>
+        void FitLabel(bool buttonShown)
+        {
+            if (_text == null) return;
+            var rt = _text.rectTransform;
+            float width = buttonShown ? _labelWidthWithButton : -2f * rt.anchoredPosition.x;
+            if (!Mathf.Approximately(rt.sizeDelta.x, width)) rt.sizeDelta = new Vector2(width, rt.sizeDelta.y);
         }
 
         /// <summary>

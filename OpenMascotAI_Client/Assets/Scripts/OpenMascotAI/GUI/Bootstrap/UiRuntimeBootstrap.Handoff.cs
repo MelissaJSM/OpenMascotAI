@@ -47,9 +47,10 @@ namespace OpenMascotAI.GUI.Bootstrap
             if (IsLocked())
             {
                 Debug.Log("[Handoff] 잠긴 채로 시작 — 잠금을 풀면 연다: " + target);
+                var poll = new WaitForSecondsRealtime(LockPollSec);   // 기다림 하나를 되풀이해 쓴다(0.5초마다 새로 만들지 않게 — C4a 검토 후속; 끝나면 스스로 다시 맞춰진다)
                 while (IsLocked())
                 {
-                    yield return new WaitForSecondsRealtime(LockPollSec);
+                    yield return poll;
                     if (settingCtrl == null) yield break;
                 }
             }
