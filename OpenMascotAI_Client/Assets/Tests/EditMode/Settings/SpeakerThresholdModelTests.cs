@@ -55,5 +55,15 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(SpeakerThresholdModel.Label(threshold), Is.EqualTo(label));
             Assert.That(SpeakerThresholdModel.Display(threshold), Does.EndWith(label).And.StartWith(threshold.ToString("0.00")));
         }
+
+        [Test]
+        public void Display_SimpleViewShowsTheWordOnly_AdvancedAddsTheNumber()
+        {
+            // 소리·마이크 탭 엄격도 칸(스펙 2026-10-16 character-app-ui §3-4, 캐릭터 앱 C4b) — 숫자는 고급 보기에서만
+            Assert.That(SpeakerThresholdModel.Display(0.45f, showNumber: false), Is.EqualTo("보통"));
+            Assert.That(SpeakerThresholdModel.Display(0.45f, showNumber: true), Is.EqualTo("0.45 · 보통"));
+            Assert.That(SpeakerThresholdModel.Display(0.45f, showNumber: true), Is.EqualTo(SpeakerThresholdModel.Display(0.45f)));
+            Assert.That(SpeakerThresholdModel.Display(float.NaN, showNumber: false), Is.EqualTo("보통"), "손상된 값은 기본값(0.45)의 낱말");
+        }
     }
 }

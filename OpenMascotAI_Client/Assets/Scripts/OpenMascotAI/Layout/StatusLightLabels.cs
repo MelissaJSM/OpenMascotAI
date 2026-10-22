@@ -82,14 +82,14 @@ namespace OpenMascotAI.Layout
             return text;
         }
 
-        /// <summary>음성 감지 등 — 색이 같은 오류라도 이유를 나눠 보인다.</summary>
+        /// <summary>음성 감지 등 — 색이 같은 오류라도 이유를 나눠 보인다(이름은 소리·마이크 탭과 같은 말 — '말 감지 파일'·'내 목소리', 캐릭터 앱 C4b).</summary>
         public static string Vad(VadLightReason reason) => reason switch
         {
             VadLightReason.Listening => Loc.T("음성 입력: 듣는 중"),
             VadLightReason.Off => Loc.T("음성 입력: 꺼짐"),
-            VadLightReason.NoModel => Loc.T("음성 입력: 음성 감지 모델 없음"),
+            VadLightReason.NoModel => Loc.T("음성 입력: 말 감지 파일 없음"),
             VadLightReason.MicFault => Loc.T("음성 입력: 마이크 연결 문제"),
-            VadLightReason.SpeakerError => Loc.T("음성 입력: 화자 확인 오류"),
+            VadLightReason.SpeakerError => Loc.T("음성 입력: 내 목소리 확인 오류"),
             _ => Loc.T("음성 입력: 등록되지 않은 목소리"),
         };
 

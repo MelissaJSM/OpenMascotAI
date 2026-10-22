@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Settings/SpeakerThresholdModel.cs
-// 화자 검증 임계값(0.30~0.80)의 정화·슬라이더 환산·구간 라벨 — 순수. 서버 speaker.py 상수와 짝.
-// VoiceTabController(슬라이더·표시)·AudioBridge/StreamingSampleMic.Pipeline(/asr 요청)·VoiceSettings(정화)가 쓴다.
+// 화자 검증 임계값(0.30~0.80)의 정화·슬라이더 환산·구간 라벨 — 순수. 서버 speaker.py 상수와 짝. 값 글은 기본 보기에서 낱말만(Display(t, false)).
+// VoiceTabController(슬라이더·표시)·Settings/SoundMicText(결과 글)·AudioBridge/StreamingSampleMic.Pipeline(/asr 요청)·VoiceSettings(정화)가 쓴다.
 // EN: Pure clamp, slider mapping and band label for the speaker-verification cosine threshold; mirrors
 //     the server's speaker.py constants. Used by the voice tab and the mic pipeline.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -42,5 +42,11 @@ namespace OpenMascotAI.Settings
 
         /// <summary>"0.45 · 보통" 표시 문구.</summary>
         public static string Display(float threshold) => $"{Clamp(threshold):0.00} · {Label(threshold)}";
+
+        /// <summary>
+        /// 엄격도 칸의 값 글 — 고급 보기면 "0.45 · 보통", 기본 보기면 낱말만 "보통"(스펙 2026-10-16 character-app-ui §3-4 — 숫자는 고급에서, 공통 설계 §5-4,
+        /// 캐릭터 앱 C4b). 소리·마이크 탭이 '고급 설정 보기'가 바뀔 때 다시 칠한다.
+        /// </summary>
+        public static string Display(float threshold, bool showNumber) => showNumber ? Display(threshold) : Label(threshold);
     }
 }

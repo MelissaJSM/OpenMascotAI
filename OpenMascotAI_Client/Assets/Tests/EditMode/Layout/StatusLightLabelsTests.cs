@@ -102,9 +102,9 @@ namespace OpenMascotAI.Layout.Tests
         {
             Assert.AreEqual("음성 입력: 듣는 중", StatusLightLabels.Vad(VadLightReason.Listening));
             Assert.AreEqual("음성 입력: 꺼짐", StatusLightLabels.Vad(VadLightReason.Off));
-            Assert.AreEqual("음성 입력: 음성 감지 모델 없음", StatusLightLabels.Vad(VadLightReason.NoModel));
+            Assert.AreEqual("음성 입력: 말 감지 파일 없음", StatusLightLabels.Vad(VadLightReason.NoModel));
             Assert.AreEqual("음성 입력: 마이크 연결 문제", StatusLightLabels.Vad(VadLightReason.MicFault));
-            Assert.AreEqual("음성 입력: 화자 확인 오류", StatusLightLabels.Vad(VadLightReason.SpeakerError));
+            Assert.AreEqual("음성 입력: 내 목소리 확인 오류", StatusLightLabels.Vad(VadLightReason.SpeakerError));
             Assert.AreEqual("음성 입력: 등록되지 않은 목소리", StatusLightLabels.Vad(VadLightReason.Rejected));
         }
 

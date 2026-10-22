@@ -41,8 +41,23 @@
       "ctx": ""
     },
     {
+      "ko": " (설정 파일에 저장하지 못했어요)",
+      "en": " (couldn't save to the settings file)",
+      "ctx": ""
+    },
+    {
+      "ko": " (엄격도 {0:0.00})",
+      "en": " (strictness {0:0.00})",
+      "ctx": ""
+    },
+    {
       "ko": " (연결 안 됨)",
       "en": " (disconnected)",
+      "ctx": ""
+    },
+    {
+      "ko": " (유사도 {0:0.00} · 엄격도 {1:0.00})",
+      "en": " (similarity {0:0.00} · strictness {1:0.00})",
       "ctx": ""
     },
     {
@@ -661,6 +676,11 @@
       "ctx": ""
     },
     {
+      "ko": "{0}번 문장이 계속 잘 들리지 않았어요 — 조용한 곳에서 다시 등록해 주세요",
+      "en": "Sentence {0} still wasn't clear - try enrolling again somewhere quiet",
+      "ctx": ""
+    },
+    {
       "ko": "{0}번 문장이 잘 들리지 않았어요. ",
       "en": "Sentence {0} wasn't clear. ",
       "ctx": ""
@@ -1186,6 +1206,16 @@
       "ctx": ""
     },
     {
+      "ko": "녹음을 시작하지 못했어요 — 앱을 다시 시작해 주세요",
+      "en": "Couldn't start recording - restart the app",
+      "ctx": ""
+    },
+    {
+      "ko": "녹음이 제대로 되지 않았어요. 위 '마이크' 카드에서 장치를 확인해 주세요.",
+      "en": "The recording didn't come through properly. Check the device on the 'Microphone' card above.",
+      "ctx": ""
+    },
+    {
       "ko": "높음",
       "en": "High",
       "ctx": ""
@@ -1208,6 +1238,11 @@
     {
       "ko": "다른 컴퓨터의 서버에 접속할 때만 넣어요. 관리 패널에서 만든 토큰을 붙여 넣으세요.",
       "en": "Only needed for a server on another computer. Paste the token made in the control panel.",
+      "ctx": ""
+    },
+    {
+      "ko": "다시 등록해 주세요 — 서버의 '{0}'이 바뀌었어요.",
+      "en": "Please enroll again - the server's '{0}' has changed.",
       "ctx": ""
     },
     {
@@ -1421,6 +1456,11 @@
       "ctx": ""
     },
     {
+      "ko": "등록 안 됨 — 모든 목소리에 반응해요",
+      "en": "Not enrolled - responds to all voices",
+      "ctx": ""
+    },
+    {
       "ko": "등록 완료",
       "en": "Enrolled",
       "ctx": ""
@@ -1436,8 +1476,28 @@
       "ctx": ""
     },
     {
+      "ko": "등록 지우기 — 모든 목소리에 반응",
+      "en": "Delete enrollment - respond to all voices",
+      "ctx": ""
+    },
+    {
       "ko": "등록됨 — 등록한 목소리만 인식합니다",
       "en": "Enrolled - only the enrolled voice is recognized",
+      "ctx": ""
+    },
+    {
+      "ko": "등록됨 — 등록한 목소리에만 반응해요",
+      "en": "Enrolled - responds only to the enrolled voice",
+      "ctx": ""
+    },
+    {
+      "ko": "등록을 지우지 못했어요 — 서버 연결을 확인해 주세요",
+      "en": "Couldn't delete the enrollment - check the server connection",
+      "ctx": ""
+    },
+    {
+      "ko": "등록하는 중이에요… 서버에 녹음을 보내고 있어요",
+      "en": "Enrolling... sending the recordings to the server",
       "ctx": ""
     },
     {
@@ -1446,8 +1506,28 @@
       "ctx": ""
     },
     {
+      "ko": "등록하면 등록한 목소리에만 반응하고, 다른 목소리는 상태등만 잠깐 주황색으로 켜지고 넘어가요. 엄격도가 높을수록 다른 사람 목소리를 잘 거르지만 내 목소리도 가끔 놓칠 수 있어요. 마이크나 방이 바뀌면 [보정]을 눌러 주세요.",
+      "en": "Once enrolled, it responds only to the enrolled voice; other voices just turn the status light orange briefly and are skipped. Higher strictness filters out other people better but may occasionally miss your own voice. If your microphone or room changes, press [Calibrate]. Enrollment and calibration ask you to read Korean sentences aloud.",
+      "ctx": ""
+    },
+    {
       "ko": "등록하지 못했어요 (오류 {0})",
       "en": "Could not register (error {0})",
+      "ctx": ""
+    },
+    {
+      "ko": "등록하지 못했어요 — 서버가 답하지 않았어요. 서버 연결을 확인해 주세요.",
+      "en": "Couldn't enroll - the server didn't respond. Check the server connection.",
+      "ctx": ""
+    },
+    {
+      "ko": "등록하지 못했어요. 잠시 뒤 다시 해 주세요.",
+      "en": "Couldn't enroll. Please try again in a moment.",
+      "ctx": ""
+    },
+    {
+      "ko": "등록했어요 — 엄격도를 '{0}'에 맞췄어요",
+      "en": "Enrolled - strictness set to '{0}'",
       "ctx": ""
     },
     {
@@ -1661,6 +1741,16 @@
       "ctx": ""
     },
     {
+      "ko": "마지막 판정 {0:0.00} · {1}",
+      "en": "Last result {0:0.00} · {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "마지막 판정 —",
+      "en": "Last result -",
+      "ctx": ""
+    },
+    {
       "ko": "만든 파일을 폴더에 저장하지 못했습니다(권한·잠금 확인).",
       "en": "Couldn't save the created files to the folder (check permissions/locks).",
       "ctx": ""
@@ -1701,6 +1791,11 @@
       "ctx": ""
     },
     {
+      "ko": "말 시작·끝 감지 파일: 있음",
+      "en": "Voice detection file: present",
+      "ctx": ""
+    },
+    {
       "ko": "말 시작·끝 감지 파일을 받지 못했어요. 인터넷 연결을 확인해 주세요.",
       "en": "Couldn't download the voice detection file. Check your internet connection.",
       "ctx": ""
@@ -1718,6 +1813,11 @@
     {
       "ko": "말 안 함",
       "en": "Silent",
+      "ctx": ""
+    },
+    {
+      "ko": "말로 대화하려면 서버에서 음성 인식을 켜고(관리 패널 '{0}') 트레이 메뉴 '마이크'를 켜세요.",
+      "en": "To talk by voice, turn on speech recognition on the server (control panel '{0}') and turn on 'Microphone' in the tray menu.",
       "ctx": ""
     },
     {
@@ -2123,6 +2223,26 @@
     {
       "ko": "보정 중… 서버에서 유사도를 재고 있습니다",
       "en": "Calibrating... the server is measuring similarity",
+      "ctx": ""
+    },
+    {
+      "ko": "보정하는 중이에요… 서버가 목소리를 견주고 있어요",
+      "en": "Calibrating... the server is comparing your voice",
+      "ctx": ""
+    },
+    {
+      "ko": "보정하지 못했어요 — 서버가 답하지 않았어요. 서버 연결을 확인해 주세요.",
+      "en": "Couldn't calibrate - the server didn't respond. Check the server connection.",
+      "ctx": ""
+    },
+    {
+      "ko": "보정하지 못했어요. 잠시 뒤 다시 해 주세요.",
+      "en": "Couldn't calibrate. Please try again in a moment.",
+      "ctx": ""
+    },
+    {
+      "ko": "보정했어요 — 엄격도를 '{0}'에 맞췄어요",
+      "en": "Calibrated - strictness set to '{0}'",
       "ctx": ""
     },
     {
@@ -2683,6 +2803,11 @@
     {
       "ko": "서버를 켜지 못했어요",
       "en": "The server couldn't start",
+      "ctx": ""
+    },
+    {
+      "ko": "서버에 '{0}'이 없어요. 관리 패널 '{1}' 탭에서 받아 주세요.",
+      "en": "The server doesn't have the '{0}'. Download it from the '{1}' tab in the control panel.",
       "ctx": ""
     },
     {
@@ -3396,6 +3521,11 @@
       "ctx": ""
     },
     {
+      "ko": "음성 입력: 내 목소리 확인 오류",
+      "en": "Voice input: my-voice check error",
+      "ctx": ""
+    },
+    {
       "ko": "음성 입력: 듣는 중",
       "en": "Voice input: listening",
       "ctx": ""
@@ -3411,13 +3541,8 @@
       "ctx": ""
     },
     {
-      "ko": "음성 입력: 음성 감지 모델 없음",
-      "en": "Voice input: no voice detection model",
-      "ctx": ""
-    },
-    {
-      "ko": "음성 입력: 화자 확인 오류",
-      "en": "Voice input: speaker check error",
+      "ko": "음성 입력: 말 감지 파일 없음",
+      "en": "Voice input: no voice detection file",
       "ctx": ""
     },
     {
@@ -4086,6 +4211,11 @@
       "ctx": ""
     },
     {
+      "ko": "지우기",
+      "en": "Delete",
+      "ctx": "내 목소리 등록"
+    },
+    {
       "ko": "지우라고 하신 로그 ID가 없어요! 유령인가 봐요?",
       "en": "The log ID you asked me to delete doesn't exist! Maybe it's a ghost?",
       "ctx": ""
@@ -4308,6 +4438,11 @@
     {
       "ko": "캐릭터 목소리가 나올 장치와 크기입니다. 장치는 고르는 즉시 바뀌고, 확인을 눌러야 저장됩니다. 연결되지 않은 장치는 '(연결 안 됨)'으로 표시되며 그동안 시스템 기본 장치로 재생합니다.",
       "en": "The device and volume for the character's voice. The device switches as soon as you pick it; press Confirm to save. Disconnected devices are shown as '(disconnected)', and the system default device plays in the meantime.",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 목소리는 서버에서 켜요(관리 패널 '{0}').",
+      "en": "Turn on the character's voice on the server (control panel '{0}').",
       "ctx": ""
     },
     {

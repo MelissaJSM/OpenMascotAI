@@ -2,8 +2,9 @@
 // Settings/SettingsViewRules.cs
 // 설정 창 보기 규칙(순수 — 스펙 2026-10-16 character-app-ui §2-2·§4-3, C1 검토 후속 I2·C2 검토 후속 M2): 고급 전용 탭이 지금 보기에서 숨는가, 메뉴 칸
 // (NavRail/NavButtons의 직계 자식 — 탭 버튼·구분선)마다 보일지, '고급 설정 보기'를 끈 뒤 옮겨 갈 탭, 기본 카드 안 "고급" 소제목이 보일지(뒤 고급 줄이
-// 상황으로 모두 숨으면 소제목도 숨는다 — 대기 모션을 끄면 반응 카드의 무작위·고정 칸이 다 숨는다), 그래픽 탭 '직접 설정' 안내 두 줄이 보일지(캐릭터 앱 C4a).
-// 씬에서 찾고 SetActive 하는 쪽은 GUI/SettingsUi/SettingsViewFilter·GraphicsCustomNotes. EditMode SettingsViewRulesTests가 순서와 경우를 고정한다.
+// 상황으로 모두 숨으면 소제목도 숨는다 — 대기 모션을 끄면 반응 카드의 무작위·고정 칸이 다 숨는다), 그래픽 탭 '직접 설정' 안내 두 줄이 보일지(캐릭터 앱 C4a),
+// 소리·마이크 탭 '말 시작·끝 감지 파일' 카드가 보일지(캐릭터 앱 C4b).
+// 씬에서 찾고 SetActive 하는 쪽은 GUI/SettingsUi/SettingsViewFilter·GraphicsCustomNotes·VadCardView. EditMode SettingsViewRulesTests가 순서와 경우를 고정한다.
 // EN: Pure settings-view rules — whether an advanced-only tab is hidden, which nav-rail children (tab buttons and the divider before
 //     them) show, which tab to move to after turning advanced off, and whether an "Advanced" sub-heading shows (only while one of its
 //     rows is context-visible). Applied by SettingsViewFilter.
@@ -80,5 +81,11 @@ namespace OpenMascotAI.Settings
         /// 화면 품질이 '직접 설정'이 아닐 때만(세부 칸이 흐려진 까닭을 알린다).
         /// </summary>
         public static bool CustomOnlyNoteVisible(bool advanced, bool custom) => advanced && !custom;
+
+        /// <summary>
+        /// 소리·마이크 탭 '말 시작·끝 감지 파일' 카드가 보일지(스펙 §3-4 — 캐릭터 앱 C4b): 파일이 없으면 어느 보기에서나(받기 줄 — 음성 인식에 필요하다), 있으면
+        /// 고급 보기에서만('있음' 줄). 기본 보기에서 파일이 있을 때 머리만 남은 빈 카드를 보이지 않는다.
+        /// </summary>
+        public static bool VoiceDetectionCardVisible(bool fileExists, bool advanced) => !fileExists || advanced;
     }
 }

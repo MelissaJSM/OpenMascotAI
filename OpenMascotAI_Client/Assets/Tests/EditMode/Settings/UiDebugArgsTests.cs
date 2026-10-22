@@ -81,5 +81,16 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(UiDebugArgs.IntroAction(Args("x", "-introaction", "openpanel")), Is.EqualTo(IntroDebugAction.None), "관리 패널 열기는 대신 누르지 않는다(사용자 창·브라우저)");
             Assert.That(UiDebugArgs.IntroAction(Args("x")), Is.EqualTo(IntroDebugAction.None));
         }
+
+        [Test]
+        public void VadMissing_IsAValuelessSwitch()
+        {
+            // 소리·마이크 탭 '말 시작·끝 감지 파일' 카드를 파일이 없는 화면으로(캐릭터 앱 C4b — 받기 줄의 글 쏟기·캡처용)
+            Assert.That(UiDebugArgs.VadMissing(Args("x", "-vadmissing")), Is.True);
+            Assert.That(UiDebugArgs.VadMissing(Args("x", "-VadMissing", "-uiview", "simple")), Is.True, "대소문자 무시, 뒤 인자와 상관없다");
+            Assert.That(UiDebugArgs.VadMissing(Args("x", "-uiview", "simple")), Is.False);
+            Assert.That(UiDebugArgs.VadMissing(Args("x", "-uitextdump", "-vadmissing.json")), Is.False, "다른 인자의 값 글자는 켜기가 아니다");
+            Assert.That(UiDebugArgs.VadMissing(null), Is.False);
+        }
     }
 }

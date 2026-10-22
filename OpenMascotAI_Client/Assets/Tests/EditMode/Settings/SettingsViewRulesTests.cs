@@ -86,5 +86,15 @@ namespace OpenMascotAI.Settings.Tests
         {
             Assert.That(SettingsViewRules.CustomOnlyNoteVisible(advanced, custom), Is.EqualTo(shown));
         }
+
+        // 소리·마이크 탭 '말 시작·끝 감지 파일' 카드(캐릭터 앱 C4b, 스펙 §3-4) — 파일이 없으면 늘(받기 줄), 있으면 고급 보기에서만('있음' 줄)
+        [TestCase(false, false, true)]
+        [TestCase(false, true, true)]
+        [TestCase(true, false, false)]
+        [TestCase(true, true, true)]
+        public void VoiceDetectionCardVisible_AlwaysWhenMissing_OnlyAdvancedWhenPresent(bool fileExists, bool advanced, bool shown)
+        {
+            Assert.That(SettingsViewRules.VoiceDetectionCardVisible(fileExists, advanced), Is.EqualTo(shown));
+        }
     }
 }
