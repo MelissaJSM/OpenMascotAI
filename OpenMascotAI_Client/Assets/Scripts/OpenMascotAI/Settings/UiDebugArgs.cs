@@ -4,13 +4,16 @@
 // -uilang ko|en(그 실행에서만 화면 언어), -uitextdump <파일>(보이는 글을 모아 쓸 곳), -panelports 시작-끝(관리 패널을 찾을 포트 — 실빌드 확인이 사용자의
 // 실제 관리 패널 대신 가짜 패널을 보게, 캐릭터 앱 C3), -introaction address|code|details(시작 화면 원인별 버튼을 그 실행에서 대신 누른다 — 넘겨주기 확인),
 // -vadmissing(소리·마이크 탭 '말 시작·끝 감지 파일' 카드만 파일이 없는 화면으로 보인다 — 받기 줄의 글 쏟기·캡처용, 파일·마이크는 건드리지 않는다, 캐릭터 앱 C4b),
-// -guidebuiltin(도움말 탭이 인터넷의 설명서·캐시를 읽지 않고 앱에 든 요약본을 바로 보인다 — 그 탭의 글 쏟기·캡처가 네트워크와 상관없이 같은 글을 보게, 캐릭터 앱 C4d).
+// -guidebuiltin(도움말 탭이 인터넷의 설명서·캐시를 읽지 않고 앱에 든 요약본을 바로 보인다 — 그 탭의 글 쏟기·캡처가 네트워크와 상관없이 같은 글을 보게, 캐릭터 앱 C4d),
+// -confirmpreview 이름,…(확인 카드를 하나씩 펼쳐 보인다 — 새로 붙인 확인 창과 그 동안 숨는 하단 줄의 무인 캡처·글 쏟기용, 아무것도 누르지 않는다, 캐릭터 앱 C5·C6).
 // 모두 저장하지 않는다(관리 패널 주소창 ?view=·?lang=과 같은 역할).
 // 읽는 곳: GUI/SettingsUi/SettingsViewFilter(-uiview)·GUI/Localize/LocBootstrap(-uilang)·GUI/Localize/UiTextDump(-uitextdump)·Server/ControlPanelFinder(-panelports)·
-// Intro/IntroFlowController(-introaction)·GUI/SettingsUi/VadCardView(-vadmissing)·GUI/Guide/GuideDocument(-guidebuiltin).
-// EN: Pure readers for the test/screenshot flags -uiview, -uilang, -uitextdump, -panelports, -introaction, -vadmissing and -guidebuiltin (never persisted).
+// Intro/IntroFlowController(-introaction)·GUI/SettingsUi/VadCardView(-vadmissing)·GUI/Guide/GuideDocument(-guidebuiltin)·GUI/Bootstrap/UiRuntimeBootstrap.DebugArgs(-confirmpreview).
+// EN: Pure readers for the test/screenshot flags -uiview, -uilang, -uitextdump, -panelports, -introaction, -vadmissing, -guidebuiltin and
+//     -confirmpreview (never persisted).
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 
 namespace OpenMascotAI.Settings
@@ -28,7 +31,7 @@ namespace OpenMascotAI.Settings
         ExpandDetails,
     }
 
-    /// <summary>검사·촬영용 인자(-uiview·-uilang·-uitextdump·-panelports·-introaction·-vadmissing·-guidebuiltin) 읽기 — 값이 틀리거나 없으면 '지정 없음'.</summary>
+    /// <summary>검사·촬영용 인자(-uiview·-uilang·-uitextdump·-panelports·-introaction·-vadmissing·-guidebuiltin·-confirmpreview) 읽기 — 값이 틀리거나 없으면 '지정 없음'.</summary>
     public static class UiDebugArgs
     {
         /// <summary>그 실행의 보기 — simple·advanced.</summary>
@@ -45,6 +48,14 @@ namespace OpenMascotAI.Settings
         public const string VadMissingFlag = "-vadmissing";
         /// <summary>그 실행에서 도움말 탭을 앱에 든 요약본으로 바로 보인다(값 없음 — 있으면 켜짐).</summary>
         public const string GuideBuiltInFlag = "-guidebuiltin";
+        /// <summary>그 실행에서 확인 카드를 하나씩 펼쳐 보인다 — 이름을 쉼표로(ConfirmPreviewNames). 아무것도 누르지 않는다.</summary>
+        public const string ConfirmPreviewFlag = "-confirmpreview";
+
+        /// <summary>
+        /// -confirmpreview가 받는 이름 — 설정 창 '설정 초기화'·잠그기·서버 다시 시작·내 목소리 등록 지우기·자비스 허용 모두 지우기·언어 바꾸기, 표정·모션 창 만든 것
+        /// 지우기·부위 삭제, 대화 기록 창 전체 삭제 실패 줄(캐릭터 앱 C5·C6). 부르는 쪽은 적힌 차례대로 보인다.
+        /// </summary>
+        public static readonly IReadOnlyList<string> ConfirmPreviewNames = new[] { "reset", "lock", "reboot", "voice", "jarvis", "language", "mapdelete", "mapgroup", "logfail" };
         /// <summary>-panelports가 받는 포트 수의 상한(찾기가 오래 걸리지 않게).</summary>
         public const int MaxPanelPorts = 50;
 
@@ -108,6 +119,22 @@ namespace OpenMascotAI.Settings
 
         /// <summary>-guidebuiltin이 있는가(대소문자 무시) — 값을 받지 않는 켜기 인자. 도움말 탭이 원격 설명서·캐시를 읽지 않는다(캐시도 쓰지 않는다).</summary>
         public static bool GuideBuiltIn(string[] args) => HasSwitch(args, GuideBuiltInFlag);
+
+        /// <summary>-confirmpreview 값 — 쉼표로 나눈 이름 가운데 아는 것(ConfirmPreviewNames)만, 소문자로, 적힌 차례대로, 겹치면 한 번. 없거나 아는 이름이 없으면 빈 목록.</summary>
+        public static IReadOnlyList<string> ConfirmPreview(string[] args)
+        {
+            var names = new List<string>();
+            var v = ValueOf(args, ConfirmPreviewFlag);
+            if (string.IsNullOrWhiteSpace(v)) return names;
+            foreach (var raw in v.Split(','))
+            {
+                var name = raw.Trim().ToLowerInvariant();
+                if (name.Length == 0 || names.Contains(name)) continue;
+                foreach (var known in ConfirmPreviewNames)
+                    if (known == name) { names.Add(name); break; }
+            }
+            return names;
+        }
 
         /// <summary>값 없는 켜기 인자가 있는가 — 인자 하나가 이름과 같을 때만(다른 인자의 값 글자 안에 든 것은 아니다). 대소문자 무시.</summary>
         static bool HasSwitch(string[] args, string flag)

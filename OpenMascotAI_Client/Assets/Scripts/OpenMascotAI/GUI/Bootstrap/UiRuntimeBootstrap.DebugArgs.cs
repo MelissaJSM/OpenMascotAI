@@ -9,6 +9,8 @@
 // -logwindow [-logwindowdelay <초>] [-logwindowsettle <초>]: 기동 delay초(기본 8) 뒤 로그 창을 열고 settle초(기본 4 — 서버 목록·세션 목록이 그려질 시간) 뒤 "[DebugArgs] -logwindow shown rect=x0,y0,x1,y1"을 남긴다(설명서 log.png 무인 촬영용).
 // -mappingwindow [-mappingwindowdelay <초>] [-mappingwindowsettle <초>]: 같은 꼴로 표정·모션 설정 창을 [표정·모션 설정] 버튼과 같은 길로 열고 사각형을 남긴다.
 // -characteralert [-characteralertdelay <초>](캐릭터 앱 C4a): 캐릭터 실패 알림을 예시 글(캐릭터 가져오기 실패 — 본문 + '▸ 자세히' 이유)로 띄워 접힌 판·펼친 판의 사각형을 남긴다.
+// -confirmpreview <이름,...> [-confirmpreviewdelay <초>] [-confirmpreviewstep <초>](캐릭터 앱 C5·C6): 확인 카드를 이름 차례대로 하나씩 펼쳐 그 창의 사각형과(설정 창
+// 카드면) 하단 줄 상태를 남기고 접는다 — 아무것도 누르지 않는다(이름은 Settings/UiDebugArgs.ConfirmPreviewNames). -settingstab도 항목마다 하단 줄 상태 한 줄을 더 남긴다.
 // -uitextdump <파일>(스펙 2026-10-16 character-app-ui §10-1 나): 위 항목을 보여 줄 때마다 그 창의 보이는 글을 모아 파일에 다시 쓴다(GUI/Localize/UiTextDump —
 // "settings/<페이지>"·"settings/chrome"·"log"·"mapping", 설정 페이지는 단계 표지 없는 줄도). 보기는 -uiview simple|advanced, 언어는 -uilang ko|en(둘 다 그 실행에서만).
 // 같은 계열: -locdebug(LocDebugProbe)·-uianimdebug.
@@ -18,6 +20,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using OpenMascotAI.GUI.SettingsUi;
 using OpenMascotAI.Settings;
@@ -26,7 +29,7 @@ using UnityEngine.UI;
 
 namespace OpenMascotAI.GUI.Bootstrap
 {
-    /// <summary>UiRuntimeBootstrap의 진단 인자 부분(partial) — -settingstab·-logwindow·-mappingwindow·-characteralert·-uitextdump.</summary>
+    /// <summary>UiRuntimeBootstrap의 진단 인자 부분(partial) — -settingstab·-logwindow·-mappingwindow·-characteralert·-confirmpreview·-uitextdump.</summary>
     public static partial class UiRuntimeBootstrap
     {
         /// <summary>설정 창 탭 이름(TabsEnum, 값 순서 — GetValues와 자리가 같다) — -settingstab 항목을 이름·옛 이름으로도 읽는다(SettingsTabNames).</summary>
@@ -130,6 +133,176 @@ namespace OpenMascotAI.GUI.Bootstrap
             Debug.Log($"[DebugArgs] -characteralert+details shown rect={ScreenRectOf(panel)}");
         }
 
+        /// <summary>-confirmpreview jarvis가 넣는 예시 수(무인 확인용 사본에는 기억한 허용이 없다).</summary>
+        const int PreviewAllowCount = 3;
+
+        /// <summary>
+        /// 명령행에 -confirmpreview가 있으면 지연(-confirmpreviewdelay, 기본 8초) 뒤 확인 카드를 이름 차례대로 하나씩(-confirmpreviewstep초, 기본 3초 간격) 펼쳐 그 창의 화면
+        /// 사각형을 "[DebugArgs] -confirmpreview &lt;이름&gt; shown rect=…"로, 설정 창 카드면 하단 줄 상태를 "[DebugArgs] -confirmpreview &lt;이름&gt; 하단 줄 — …"로 남기고,
+        /// -uitextdump면 카드의 글을 "confirm/&lt;이름&gt;"으로 모은 뒤 접는다(캐릭터 앱 C5·C6 — 새로 붙인 확인 창과 그 동안 숨는 하단 줄의 무인 캡처). 아무것도 누르지 않는다 —
+        /// 카드의 [확인] 동작은 일어나지 않는다(표정·모션 창 카드는 미리보기라 [확인]도 접기만 한다). 없으면 아무것도 하지 않는다.
+        /// </summary>
+        static void InstallDebugConfirmPreview(GameManager gm, InstallContext ctx)
+        {
+            var args = Environment.GetCommandLineArgs();
+            var names = UiDebugArgs.ConfirmPreview(args);
+            if (names.Count == 0) return;
+            if (gm == null || ctx.SettingCtrl == null || ctx.SettingRt == null)
+            { Debug.LogWarning("[DebugArgs] -confirmpreview — 설정 컨트롤러/루트 없음"); return; }
+            gm.StartCoroutine(WalkConfirmPreviews(gm, ctx, names, ArgFloat(args, "-confirmpreviewdelay", 8f), ArgFloat(args, "-confirmpreviewstep", 3f)));
+        }
+
+        /// <summary>delay초 뒤 이름 차례대로 미리보기를 하나씩 돈다(창마다 다른 길 — 하나가 끝난 뒤 다음을 시작한다).</summary>
+        static IEnumerator WalkConfirmPreviews(GameManager gm, InstallContext ctx, IReadOnlyList<string> names, float delay, float step)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+            foreach (var name in names)
+            {
+                switch (name)
+                {
+                    case "language": yield return gm.StartCoroutine(PreviewLanguageConfirm(ctx, step)); break;
+                    case "mapdelete":
+                    case "mapgroup": yield return gm.StartCoroutine(PreviewMappingConfirm(ctx, name, step)); break;
+                    case "logfail": yield return gm.StartCoroutine(PreviewLogFailure(gm, ctx, step)); break;
+                    default: yield return gm.StartCoroutine(PreviewSettingsCard(gm, ctx, name, step)); break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 설정 창의 인라인 확인 카드 하나(reset·lock·reboot·voice·jarvis) — 그 탭을 열고 카드를 펼쳐(카드를 펼치는 실제 길 — 수가 드는 자비스 카드는 예시 수) 사각형·하단 줄
+        /// 상태·글을 남기고 접는다([취소]와 같다). 지금 보기에서 숨은 탭이면 건너뛴다.
+        /// </summary>
+        static IEnumerator PreviewSettingsCard(GameManager gm, InstallContext ctx, string name, float step)
+        {
+            var settingCtrl = ctx.SettingCtrl;
+            var tab = ConfirmPreviewTab(name);
+            if (SettingsViewFilter.IsTabHidden((int)tab))
+            { Debug.Log("[DebugArgs] -confirmpreview " + name + " — 고급 전용 탭('고급 설정 보기' 꺼짐) — 건너뜀"); yield break; }
+            bool opening = !settingCtrl.SettingsOpen;
+            settingCtrl.OpenAtTab((int)tab);
+            yield return null; yield return null;   // 페이지 전환이 반영될 두 프레임
+            if (opening) yield return new WaitForSecondsRealtime(Layout.UiTheme.WindowShowDuration + 0.25f);
+            GameObject card;
+            if (name == "voice") card = ctx.Host != null && ctx.Host.TryGetComponent(out VoiceTabController voice) ? voice.ShowDeleteConfirm() : null;
+            else if (name == "jarvis") card = gm.JarvisTab != null ? gm.JarvisTab.ShowAllowClearConfirm(PreviewAllowCount) : null;
+            else card = ShowPathConfirm(ctx.SettingRt, ConfirmPreviewCardPath(name));
+            if (card == null) { Debug.LogWarning("[DebugArgs] -confirmpreview " + name + " — 확인 카드 없음"); yield break; }
+            yield return null; yield return null;   // 펼친 카드의 레이아웃·스크롤이 반영될 두 프레임
+            settingCtrl.RefreshSaveStatus();         // 하단 줄은 조작 직후·1초마다 다시 잰다 — 무인이라 지금 맞춘다
+            Debug.Log($"[DebugArgs] -confirmpreview {name} shown rect={ScreenRectOf(ctx.SettingRt)}");
+            Debug.Log("[DebugArgs] -confirmpreview " + name + " 하단 줄 — " + FooterState(settingCtrl));
+            Localize.UiTextDump.Collect("confirm/" + name, card.transform);
+            yield return new WaitForSecondsRealtime(step);
+            card.SetActive(false);   // [취소]와 같다 — 아무것도 하지 않고 접는다
+            settingCtrl.RefreshSaveStatus();
+        }
+
+        /// <summary>미리보기 이름 → 그 확인 카드가 있는 탭.</summary>
+        static UISettingEnums.TabsEnum ConfirmPreviewTab(string name)
+        {
+            switch (name)
+            {
+                case "reset": return UISettingEnums.TabsEnum.Etc;
+                case "lock": return UISettingEnums.TabsEnum.Lock;
+                case "reboot": return UISettingEnums.TabsEnum.Server;
+                case "voice": return UISettingEnums.TabsEnum.Voice;
+                default: return UISettingEnums.TabsEnum.Jarvis;
+            }
+        }
+
+        /// <summary>경로로 찾는 확인 카드(설정 창 루트 기준) — 설정 초기화(베이크)·잠그기(베이크)·서버 다시 시작(런타임 복제). 그 밖이면 null.</summary>
+        static string ConfirmPreviewCardPath(string name)
+        {
+            switch (name)
+            {
+                case "reset": return SettingsLayoutSpec.ConfirmCardSourcePath;
+                case "lock": return "ContentArea/Lock/Viewport/Content/ConfirmCard";
+                case "reboot": return "ContentArea/Monitoring/Viewport/Content/RebootConfirmCard";
+                default: return null;
+            }
+        }
+
+        /// <summary>경로의 확인 카드를 펼친다(보이게 스크롤 — 버튼을 누른 것과 같은 InlineConfirmCard.Show). 없으면 null.</summary>
+        static GameObject ShowPathConfirm(RectTransform settingRt, string path)
+        {
+            var card = path != null ? settingRt.Find(path) : null;
+            if (card == null) return null;
+            Widgets.InlineConfirmCard.Show(card.gameObject);
+            return card.gameObject;
+        }
+
+        /// <summary>하단 줄 상태 한 마디(로그용) — 확인·취소가 숨었는가, 보이면 [확인]을 누를 수 있는가(캐릭터 앱 C5 — 무인 확인이 탭·확인 카드마다 본다).</summary>
+        static string FooterState(SettingController ctrl)
+        {
+            var ok = ctrl != null ? ctrl.RightButton : null;
+            var cancel = ctrl != null ? ctrl.CancelButton : null;
+            bool shown = (ok != null && ok.gameObject.activeInHierarchy) || (cancel != null && cancel.gameObject.activeInHierarchy);
+            if (!shown) return "버튼 숨김";   // loc-ignore — 로그용
+            return ok != null && ok.interactable ? "버튼 보임 · [확인] 누를 수 있음" : "버튼 보임 · [확인] 잠김";   // loc-ignore — 로그용
+        }
+
+        /// <summary>언어 바꾸기 카드 — 설정 창(일반 탭)을 열고 카드를 펼쳐 사각형·글을 남기고 접는다(언어는 바꾸지 않는다 — 카드의 글은 고정 글이다).</summary>
+        static IEnumerator PreviewLanguageConfirm(InstallContext ctx, float step)
+        {
+            var settingCtrl = ctx.SettingCtrl;
+            bool opening = !settingCtrl.SettingsOpen;
+            settingCtrl.OpenAtTab((int)UISettingEnums.TabsEnum.Etc);
+            yield return null; yield return null;
+            if (opening) yield return new WaitForSecondsRealtime(Layout.UiTheme.WindowShowDuration + 0.25f);
+            if (!ctx.SettingRt.TryGetComponent(out SettingsSaveStatusView view) || !view.ShowLanguageRestart())
+            { Debug.LogWarning("[DebugArgs] -confirmpreview language — 언어 바꾸기 카드 없음"); yield break; }
+            yield return null; yield return null;
+            Debug.Log($"[DebugArgs] -confirmpreview language shown rect={ScreenRectOf(ctx.SettingRt)}");
+            Localize.UiTextDump.Collect("confirm/language", ctx.SettingRt.Find(SettingsSaveStatusView.LanguageAlertName));
+            yield return new WaitForSecondsRealtime(step);
+            view.HideAlert();
+        }
+
+        /// <summary>
+        /// 표정·모션 창 확인 카드(만든 것 지우기·부위 삭제) — 창이 닫혀 있으면 [표정·모션 설정]과 같은 길로 열고, 미리보기로 펼쳐(CharacterMappingController.PreviewConfirm —
+        /// [확인]도 접기만) 사각형·글을 남기고 접는다.
+        /// </summary>
+        static IEnumerator PreviewMappingConfirm(InstallContext ctx, string name, float step)
+        {
+            var mapRt = ctx.MappingRt;
+            CharacterUi.CharacterMappingController mapCtrl = null;
+            if (mapRt == null || !mapRt.TryGetComponent(out mapCtrl))
+            { Debug.LogWarning("[DebugArgs] -confirmpreview " + name + " — 표정·모션 창 없음"); yield break; }
+            if (!mapRt.gameObject.activeInHierarchy)
+            {
+                var characterCard = ctx.SettingRt.Find("ContentArea/Menu/Viewport/Content/CharacterCard");
+                var buttonTr = characterCard != null ? FindByName(characterCard, "MappingButton") : null;
+                var button = buttonTr != null ? buttonTr.GetComponent<Button>() : null;
+                if (button == null) { Debug.LogWarning("[DebugArgs] -confirmpreview " + name + " — [표정·모션 설정] 버튼 없음"); yield break; }
+                button.onClick.Invoke();
+                yield return new WaitForSecondsRealtime(2f);   // 창이 열리고 목록이 채워질 시간
+            }
+            var shown = mapCtrl.PreviewConfirm(name == "mapgroup");
+            if (shown == null) { Debug.LogWarning("[DebugArgs] -confirmpreview " + name + " — 확인 카드 없음"); yield break; }
+            yield return null; yield return null;
+            Debug.Log($"[DebugArgs] -confirmpreview {name} shown rect={ScreenRectOf(mapRt)}");
+            Localize.UiTextDump.Collect("confirm/" + name, shown);
+            yield return new WaitForSecondsRealtime(step);
+            mapCtrl.HideConfirm();
+        }
+
+        /// <summary>대화 기록 창 전체 삭제 실패 줄 — 창을 열고(이미 열렸으면 앞으로) 그 줄만 보여 사각형·글을 남긴다(지우기를 요청하지 않는다).</summary>
+        static IEnumerator PreviewLogFailure(GameManager gm, InstallContext ctx, float step)
+        {
+            var log = gm.LogController;
+            if (log == null || ctx.LogRt == null) { Debug.LogWarning("[DebugArgs] -confirmpreview logfail — 대화 기록 창 없음"); yield break; }
+            log.OpenOrFocus();
+            yield return new WaitForSecondsRealtime(2f);   // 창이 열리고 빈 화면 안내가 그려질 시간
+            var notice = log.ShowDeleteAllFailedNotice();
+            if (notice == null) { Debug.LogWarning("[DebugArgs] -confirmpreview logfail — 실패 줄 없음(대화 목록 없음)"); yield break; }
+            yield return null; yield return null;
+            Debug.Log($"[DebugArgs] -confirmpreview logfail shown rect={ScreenRectOf(ctx.LogRt)}");
+            Localize.UiTextDump.Collect("confirm/logfail", ctx.LogRt);
+            if (notice != null) Localize.UiTextDump.Collect("confirm/logfail", notice.transform);   // 실패 줄은 대화 목록(사용자 데이터 표지 — 글 쏟기가 건너뛴다) 안의 앱 글이라 따로
+            yield return new WaitForSecondsRealtime(step);
+        }
+
         /// <summary>
         /// -uitextdump — 지금 보이는 설정 페이지의 글을 "settings/&lt;페이지&gt;"로, 창 틀(메뉴·아래 줄·제목·'고급 설정 보기' 스위치)의 글을 "settings/chrome"으로
         /// 모으고 단계 표지가 없는 줄을 함께 적는다(스펙 2026-10-16 character-app-ui §10-1 나). 고급을 끈 보기(저장값 또는 -uiview simple)에서는 고급 전용 탭
@@ -192,6 +365,7 @@ namespace OpenMascotAI.GUI.Bootstrap
                     yield return null; yield return null;
                 }
                 Debug.Log($"[DebugArgs] -settingstab {entry} shown rect={ScreenRectOf(settingRt)}");
+                Debug.Log("[DebugArgs] -settingstab " + entry + " 하단 줄 — " + FooterState(settingCtrl));   // 잠금 탭은 숨김, 서버 연결 탭은 [확인]을 누를 수 있다(캐릭터 앱 C5)
                 DumpSettingsPage(settingRt);   // -uitextdump가 있을 때만
                 yield return new WaitForSecondsRealtime(step);
             }

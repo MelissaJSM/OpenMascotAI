@@ -103,5 +103,18 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(UiDebugArgs.GuideBuiltIn(Args("x", "-uitextdump", "-guidebuiltin.json")), Is.False, "다른 인자의 값 글자는 켜기가 아니다");
             Assert.That(UiDebugArgs.GuideBuiltIn(null), Is.False);
         }
+
+        [Test]
+        public void ConfirmPreview_KeepsKnownNamesInTheGivenOrder()
+        {
+            // 확인 카드를 하나씩 펼쳐 무인 캡처·글 쏟기(캐릭터 앱 C5·C6) — 아는 이름만, 적힌 차례, 대소문자·앞뒤 빈칸 무시, 겹치면 한 번
+            Assert.That(UiDebugArgs.ConfirmPreview(Args("x", "-confirmpreview", "voice,Language, nope ,voice,mapgroup")),
+                Is.EqualTo(new[] { "voice", "language", "mapgroup" }));
+            Assert.That(UiDebugArgs.ConfirmPreview(Args("x", "-confirmpreview")), Is.Empty, "값이 없다");
+            Assert.That(UiDebugArgs.ConfirmPreview(Args("x", "-confirmpreview", "-uiview", "simple")), Is.Empty, "바로 뒤가 다른 인자");
+            Assert.That(UiDebugArgs.ConfirmPreview(Args("x", "-uiview", "simple")), Is.Empty);
+            Assert.That(UiDebugArgs.ConfirmPreview(null), Is.Empty);
+            Assert.That(UiDebugArgs.ConfirmPreviewNames, Is.EqualTo(new[] { "reset", "lock", "reboot", "voice", "jarvis", "language", "mapdelete", "mapgroup", "logfail" }));
+        }
     }
 }
