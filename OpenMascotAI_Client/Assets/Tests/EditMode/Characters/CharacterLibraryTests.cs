@@ -137,6 +137,7 @@ namespace OpenMascotAI.Characters.Tests
             var lib = Lib(); lib.EnsureDefault(out _);
             var r = lib.Import(Path.Combine(_runtime, "Lucia", "lucia.model3.json"));
             Assert.IsFalse(r.Success);
+            Assert.AreEqual(CharacterLibrary.AlreadyInLibraryMessage, r.Error, "캐릭터 카드가 이 이유로 할 일을 고른다(C4a 검토 후속)");
         }
 
         // 리뷰 결함: srcDir이 RuntimeRoot의 상위(조상) 폴더인 경우도 막아야 한다 — 반대 방향만 막으면
@@ -149,6 +150,7 @@ namespace OpenMascotAI.Characters.Tests
             var before = Directory.GetDirectories(_runtime).Length;
             var r = lib.Import(Path.Combine(_root, "root.model3.json"));
             Assert.IsFalse(r.Success);
+            Assert.AreEqual(CharacterLibrary.LibraryParentMessage, r.Error, "캐릭터 카드가 이 이유로 할 일을 고른다(C4a 검토 후속)");
             Assert.AreEqual(before, Directory.GetDirectories(_runtime).Length);
         }
 

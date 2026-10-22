@@ -736,13 +736,8 @@
       "ctx": ""
     },
     {
-      "ko": "가져오기 시작 실패: {0}",
-      "en": "Couldn't start import: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "가져오기 실패: {0}",
-      "en": "Import failed: {0}",
+      "ko": "가져오기를 시작하지 못했어요: {0}",
+      "en": "Couldn't start the import: {0}",
       "ctx": ""
     },
     {
@@ -1026,12 +1021,7 @@
       "ctx": ""
     },
     {
-      "ko": "기본 캐릭터 복사 실패: {0}",
-      "en": "Couldn't copy the default character: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "기본 캐릭터 폴더 삭제 실패: {0}",
+      "ko": "기본 캐릭터 폴더를 지우지 못했어요: {0}",
       "en": "Couldn't delete the default character folder: {0}",
       "ctx": ""
     },
@@ -1041,18 +1031,23 @@
       "ctx": ""
     },
     {
-      "ko": "기본 캐릭터로 바꾸지 못해 캐릭터를 지우지 않았어요.",
-      "en": "Couldn't switch to the default character, so nothing was deleted.",
+      "ko": "기본 캐릭터로 바꾸지 못해 캐릭터를 지우지 않았어요. 앱을 다시 시작한 뒤 다시 해 주세요.",
+      "en": "Couldn't switch to the default character, so nothing was deleted. Restart the app and try again.",
       "ctx": ""
     },
     {
-      "ko": "기본 캐릭터를 처음 받은 상태로 되돌릴까요? 바꾼 표정·모션 설정이 사라져요.",
-      "en": "Restore the default character to its original state? Your expression and motion changes will be lost.",
+      "ko": "기본 캐릭터를 복사하지 못했어요: {0}",
+      "en": "Couldn't copy the default character: {0}",
       "ctx": ""
     },
     {
-      "ko": "기본 캐릭터를 처음 상태로 되돌리지 못했어요.",
-      "en": "Couldn't restore the default character to its original state.",
+      "ko": "기본 캐릭터를 처음 받은 상태로 되돌릴까요? 바꾼 표정·모션 설정과 감정 이미지가 사라져요.",
+      "en": "Restore the default character to its original state? Your expression and motion changes and emotion images will be lost.",
+      "ctx": ""
+    },
+    {
+      "ko": "기본 캐릭터를 처음 상태로 되돌리지 못했어요. 캐릭터 폴더를 쓰는 프로그램을 닫고 다시 해 주세요.",
+      "en": "Couldn't restore the default character to its original state. Close any program using the character folder and try again.",
       "ctx": ""
     },
     {
@@ -1088,6 +1083,11 @@
     {
       "ko": "기타 설정",
       "en": "Other settings",
+      "ctx": ""
+    },
+    {
+      "ko": "까닭을 알 수 없어요",
+      "en": "Unknown reason",
       "ctx": ""
     },
     {
@@ -1194,6 +1194,16 @@
       "ko": "다른 기기에서 접속 허용",
       "en": "Allow other devices",
       "ctx": "관리 패널 화면"
+    },
+    {
+      "ko": "다른 캐릭터를 불러오는 중이에요",
+      "en": "Another character is loading",
+      "ctx": ""
+    },
+    {
+      "ko": "다른 캐릭터를 불러오는 중이에요. 끝난 뒤 다시 해 주세요.",
+      "en": "Another character is loading. Try again when it's done.",
+      "ctx": ""
     },
     {
       "ko": "다른 컴퓨터의 서버에 접속할 때만 넣어요. 관리 패널에서 만든 토큰을 붙여 넣으세요.",
@@ -1353,11 +1363,6 @@
     {
       "ko": "도움말",
       "en": "Help",
-      "ctx": ""
-    },
-    {
-      "ko": "동봉 원본 없음: {0}",
-      "en": "Bundled original not found: {0}",
       "ctx": ""
     },
     {
@@ -1991,8 +1996,8 @@
       "ctx": ""
     },
     {
-      "ko": "바꾼 그림 품질로 다시 불러오지 못했어요.",
-      "en": "Couldn't reload the character with the new image quality.",
+      "ko": "바꾼 그림 품질로 다시 불러오지 못했어요. 그림 품질을 '원본'으로 되돌려 보세요.",
+      "en": "Couldn't reload the character with the new image quality. Try setting the image quality back to 'Original'.",
       "ctx": ""
     },
     {
@@ -2191,6 +2196,11 @@
       "ctx": ""
     },
     {
+      "ko": "불러올 캐릭터가 없어요",
+      "en": "There's no character to load",
+      "ctx": ""
+    },
+    {
       "ko": "블루투스를 끌까요?",
       "en": "Turn off Bluetooth?",
       "ctx": ""
@@ -2298,11 +2308,6 @@
     {
       "ko": "삭제 실패 — 서버 연결을 확인해 주세요",
       "en": "Delete failed - check the server connection",
-      "ctx": ""
-    },
-    {
-      "ko": "삭제 실패: {0}",
-      "en": "Delete failed: {0}",
       "ctx": ""
     },
     {
@@ -3096,6 +3101,11 @@
       "ctx": ""
     },
     {
+      "ko": "앱에 든 기본 캐릭터 원본이 없어요: {0}",
+      "en": "The app's original default character is missing: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "앱이 꺼져 있던 동안 지난 알람이라 '{0}' 루틴은 실행하지 않았어요",
       "en": "The '{0}' routine was not run because its alarm came due while the app was closed",
       "ctx": ""
@@ -3531,8 +3541,8 @@
       "ctx": ""
     },
     {
-      "ko": "이미 로드 중",
-      "en": "Already loading",
+      "ko": "이미 가져온 캐릭터예요. 캐릭터 고르기 목록에서 골라 주세요.",
+      "en": "This character is already imported. Choose it from the character list.",
       "ctx": ""
     },
     {
@@ -3698,11 +3708,6 @@
     {
       "ko": "자주 쓰는 사이트·앱 직접 등록",
       "en": "Register your frequently used sites and apps",
-      "ctx": ""
-    },
-    {
-      "ko": "잘못된 캐릭터 ID: {0}",
-      "en": "Invalid character ID: {0}",
       "ctx": ""
     },
     {
@@ -4051,6 +4056,11 @@
       "ctx": ""
     },
     {
+      "ko": "지금 불러온 캐릭터가 없어요",
+      "en": "No character is loaded right now",
+      "ctx": ""
+    },
+    {
       "ko": "지금 서버 모델은 이미지를 볼 수 없어서 캡처할 수 없어요",
       "en": "The current server model can't see images, so capture isn't available",
       "ctx": ""
@@ -4073,6 +4083,11 @@
     {
       "ko": "지우라고 하신 로그 ID가 없어요! 유령인가 봐요?",
       "en": "The log ID you asked me to delete doesn't exist! Maybe it's a ghost?",
+      "ctx": ""
+    },
+    {
+      "ko": "지울 수 없는 캐릭터 폴더 이름이에요: {0}",
+      "en": "That character folder name can't be deleted: {0}",
       "ctx": ""
     },
     {
@@ -4311,16 +4326,6 @@
       "ctx": ""
     },
     {
-      "ko": "캐릭터 없음",
-      "en": "No character",
-      "ctx": ""
-    },
-    {
-      "ko": "캐릭터 없음: {0}",
-      "en": "Character not found: {0}",
-      "ctx": ""
-    },
-    {
       "ko": "캐릭터 지우기",
       "en": "Delete character",
       "ctx": ""
@@ -4351,6 +4356,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 파일을 캐릭터 폴더로 옮기지 못했어요. 디스크 공간과 폴더 쓰기 권한을 확인해 주세요.",
+      "en": "Couldn't move the character files into the character folder. Check the free disk space and the folder's write permission.",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 파일이 폴더 밖의 파일을 써요 — 필요한 파일이 모두 한 폴더 안에 있어야 가져올 수 있어요: {0}",
       "en": "The character file uses a file outside its folder — every file it needs must be in one folder to import it: {0}",
       "ctx": ""
@@ -4361,8 +4371,33 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 폴더가 없어요: {0}",
+      "en": "The character folder is missing: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 폴더로 옮기지 못했어요: {0}",
+      "en": "Couldn't move it into the character folder: {0}",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 폴더를 지우지 못했어요. 다른 프로그램이 그 폴더를 쓰고 있지 않은지 확인해 주세요.",
       "en": "Couldn't delete the character folder. Check that no other program is using it.",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 폴더를 지우지 못했어요: {0}",
+      "en": "Couldn't delete the character folder: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 폴더를 품은 폴더에서는 가져올 수 없어요. 캐릭터 파일이 든 폴더를 다른 곳에 두고 다시 가져와 주세요.",
+      "en": "You can't import from a folder that contains the character folder. Put the folder with the character files somewhere else and import it again.",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 폴더에 그 캐릭터가 없어요: {0}",
+      "en": "That character isn't in the character folder: {0}",
       "ctx": ""
     },
     {
@@ -4636,11 +4671,6 @@
       "ctx": ""
     },
     {
-      "ko": "폴더 없음: {0}",
-      "en": "Folder not found: {0}",
-      "ctx": ""
-    },
-    {
       "ko": "폴더 파일로 다시 배정했습니다.",
       "en": "Reassigned from folder files.",
       "ctx": ""
@@ -4783,11 +4813,6 @@
     {
       "ko": "현재 비밀번호",
       "en": "Current password",
-      "ctx": ""
-    },
-    {
-      "ko": "현재 캐릭터 없음",
-      "en": "No current character",
       "ctx": ""
     },
     {

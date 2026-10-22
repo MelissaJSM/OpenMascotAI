@@ -29,8 +29,14 @@ namespace OpenMascotAI.Characters
         public LoadedCharacter Current { get; private set; }
         /// <summary>로더에 넘기는 씬 참조(부모 Transform·립싱크 AudioSource·시선 타깃).</summary>
         public LoaderContext Context { get; private set; }
-        /// <summary>교체·가져오기 진행 중 — true면 SwitchTo/SwitchToSync/ImportAsync가 "이미 로드 중"으로 거절한다.</summary>
+        /// <summary>교체·가져오기 진행 중 — true면 SwitchTo/SwitchToSync/ImportAsync가 BusyMessage로 거절한다.</summary>
         public bool IsLoading { get; private set; }
+
+        /// <summary>
+        /// 교체·가져오기를 거절한 이유(이미 다른 캐릭터를 불러오는 중 — IsLoading). 캐릭터 카드는 가져오기가 이 이유로 실패하면 본문에서 끝난 뒤 다시 하라고 한다
+        /// (Characters/Ui/CharacterUiModel.FailureBody — C4a 검토 후속: 이유 글을 해요체로 바꾸고 견줄 수 있게 이름을 붙였다).
+        /// </summary>
+        public static string BusyMessage => Loc.T("다른 캐릭터를 불러오는 중이에요");
 
         /// <summary>
         /// 새 캐릭터가 준비된 뒤(이전은 이미 파괴됨) 발행. 소비자는 여기서 재바인드한다.
@@ -98,9 +104,9 @@ namespace OpenMascotAI.Characters
         public bool SwitchToSync(string id, out string error)
         {
             error = "";
-            if (IsLoading) { error = Loc.T("이미 로드 중"); return false; }
+            if (IsLoading) { error = BusyMessage; return false; }
             var entry = Library?.Get(id);
-            if (entry == null) { error = Loc.F("캐릭터 없음: {0}", id); return false; }
+            if (entry == null) { error = Loc.F("캐릭터 폴더에 그 캐릭터가 없어요: {0}", id); return false; }
             return SwitchToSyncEntry(entry, out error);
         }
 
@@ -111,8 +117,8 @@ namespace OpenMascotAI.Characters
         public bool SwitchToSyncEntry(CharacterEntry entry, out string error)
         {
             error = "";
-            if (IsLoading) { error = Loc.T("이미 로드 중"); return false; }
-            if (entry == null) { error = Loc.T("캐릭터 없음"); return false; }
+            if (IsLoading) { error = BusyMessage; return false; }
+            if (entry == null) { error = Loc.T("불러올 캐릭터가 없어요"); return false; }
             IsLoading = true;
             try
             {
@@ -126,16 +132,16 @@ namespace OpenMascotAI.Characters
         /// <summary>비동기 교체(설정창). done(success, error).</summary>
         public void SwitchTo(string id, Action<bool, string> done)
         {
-            if (IsLoading) { done?.Invoke(false, Loc.T("이미 로드 중")); return; }
+            if (IsLoading) { done?.Invoke(false, BusyMessage); return; }
             var entry = Library?.Get(id);
-            if (entry == null) { done?.Invoke(false, Loc.F("캐릭터 없음: {0}", id)); return; }
+            if (entry == null) { done?.Invoke(false, Loc.F("캐릭터 폴더에 그 캐릭터가 없어요: {0}", id)); return; }
             StartCoroutine(SwitchRoutine(entry, done));
         }
 
         /// <summary>현재 캐릭터 재로드(텍스처 품질 변경 등).</summary>
         public void ReloadCurrent(Action<bool, string> done)
         {
-            if (Current == null) { done?.Invoke(false, Loc.T("현재 캐릭터 없음")); return; }
+            if (Current == null) { done?.Invoke(false, Loc.T("지금 불러온 캐릭터가 없어요")); return; }
             SwitchTo(Current.Id, done);
         }
 
@@ -163,7 +169,7 @@ namespace OpenMascotAI.Characters
         /// </summary>
         public void ImportAsync(string model3Path, Action<int, int> progress, Action<ImportResult> done)
         {
-            if (IsLoading) { done?.Invoke(ImportResult.Fail(Loc.T("이미 로드 중"))); return; }
+            if (IsLoading) { done?.Invoke(ImportResult.Fail(BusyMessage)); return; }
             if (Library == null) { done?.Invoke(ImportResult.Fail(Loc.T("캐릭터 목록이 아직 준비되지 않았어요."))); return; }
             if (!Library.ValidateImport(model3Path, out var plan, out var error)) { done?.Invoke(ImportResult.Fail(error)); return; }
             try
@@ -174,7 +180,7 @@ namespace OpenMascotAI.Characters
             {
                 // StartCoroutine 자체가 실패하면(예: 이 컴포넌트가 비활성 상태) 코루틴 본문은 한 줄도 돌지 않으므로
                 // IsLoading은 아직 false다 — 여기서 풀어줄 잠금이 없다, 실패만 알리면 된다.
-                done?.Invoke(ImportResult.Fail(Loc.F("가져오기 시작 실패: {0}", e.Message)));
+                done?.Invoke(ImportResult.Fail(Loc.F("가져오기를 시작하지 못했어요: {0}", e.Message)));
             }
         }
 
@@ -204,8 +210,8 @@ namespace OpenMascotAI.Characters
                 // 반쯤 복사된 폴더는 다음 Scan에서 깨진 캐릭터로 보인다 — 반드시 지운다.
                 CharacterLibrary.DeleteQuietly(plan.DestinationDir);
                 IsLoading = false;
-                var msg = task.Exception != null ? task.Exception.GetBaseException().Message : Loc.T("알 수 없는 오류");
-                done?.Invoke(ImportResult.Fail(Loc.F("가져오기 실패: {0}", msg)));
+                var msg = task.Exception != null ? task.Exception.GetBaseException().Message : Loc.T("까닭을 알 수 없어요");
+                done?.Invoke(ImportResult.Fail(CharacterLibrary.CopyFailedMessage(msg)));
                 yield break;
             }
             var r = Library.FinishImport(plan);

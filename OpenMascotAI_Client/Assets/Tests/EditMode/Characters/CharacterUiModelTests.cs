@@ -194,7 +194,8 @@ namespace OpenMascotAI.Characters.Tests
         {
             Assert.AreEqual("처음 상태로 되돌리기", CharacterUiModel.DeleteButtonLabel(true));
             Assert.AreEqual("삭제", CharacterUiModel.DeleteButtonLabel(false));
-            Assert.AreEqual("기본 캐릭터를 처음 받은 상태로 되돌릴까요? 바꾼 표정·모션 설정이 사라져요.", CharacterUiModel.ConfirmText(true, "루시아"));
+            Assert.AreEqual("기본 캐릭터를 처음 받은 상태로 되돌릴까요? 바꾼 표정·모션 설정과 감정 이미지가 사라져요.", CharacterUiModel.ConfirmText(true, "루시아"),
+                "되돌리기는 기본 캐릭터 폴더를 통째로 다시 만든다 — 감정 이미지도 사라진다(C4a 검토 후속)");
             Assert.AreEqual("'히요리' 캐릭터를 지울까요? 캐릭터 폴더가 통째로 지워지고 되돌릴 수 없어요.", CharacterUiModel.ConfirmText(false, "히요리"));
             Assert.AreEqual("되돌리기", CharacterUiModel.ConfirmOkLabel(true));
             Assert.AreEqual("삭제", CharacterUiModel.ConfirmOkLabel(false));
@@ -209,6 +210,36 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual("", CharacterUiModel.FailureDetail(CharacterUiModel.CardFailure.Import, wrong), "본문으로 쓴 이유는 자세히에 또 쓰지 않는다");
             Assert.AreEqual("캐릭터 파일을 읽지 못했어요.", CharacterUiModel.FailureBody(CharacterUiModel.CardFailure.Import, "moc3 파일이 없어요: a.moc3"));
             Assert.AreEqual("moc3 파일이 없어요: a.moc3", CharacterUiModel.FailureDetail(CharacterUiModel.CardFailure.Import, "moc3 파일이 없어요: a.moc3"));
+        }
+
+        [Test]
+        public void ImportFailure_RejectedFilesSayWhatToDo_AndCopyFailureNamesDiskAndPermission()
+        {
+            // C4a 검토 후속 — 파일을 읽고 나서 거절한 경우(이미 가져온 캐릭터·캐릭터 폴더를 품은 폴더·다른 캐릭터를 불러오는 중)는 "읽지 못했어요"가 아니라 할 일을 말한다
+            Assert.AreEqual("이미 가져온 캐릭터예요. 캐릭터 고르기 목록에서 골라 주세요.",
+                CharacterUiModel.FailureBody(CharacterUiModel.CardFailure.Import, CharacterLibrary.AlreadyInLibraryMessage));
+            Assert.AreEqual("", CharacterUiModel.FailureDetail(CharacterUiModel.CardFailure.Import, CharacterLibrary.AlreadyInLibraryMessage), "본문이 이유를 말하면 자세히는 없다");
+            StringAssert.Contains("다른 곳에 두고", CharacterUiModel.FailureBody(CharacterUiModel.CardFailure.Import, CharacterLibrary.LibraryParentMessage));
+            Assert.AreEqual("", CharacterUiModel.FailureDetail(CharacterUiModel.CardFailure.Import, CharacterLibrary.LibraryParentMessage));
+            Assert.AreEqual("다른 캐릭터를 불러오는 중이에요. 끝난 뒤 다시 해 주세요.",
+                CharacterUiModel.FailureBody(CharacterUiModel.CardFailure.Import, CharacterHost.BusyMessage));
+            // 캐릭터 폴더로 옮기지 못했으면 디스크 공간·쓰기 권한을 말하고, 원문(예외 글)은 자세히로
+            var copy = CharacterLibrary.CopyFailedMessage("디스크가 가득 찼다");
+            Assert.IsTrue(CharacterLibrary.IsCopyFailedMessage(copy));
+            Assert.IsFalse(CharacterLibrary.IsCopyFailedMessage("moc3 파일이 없어요: a.moc3"));
+            Assert.IsFalse(CharacterLibrary.IsCopyFailedMessage(null));
+            StringAssert.Contains("디스크 공간", CharacterUiModel.FailureBody(CharacterUiModel.CardFailure.Import, copy));
+            Assert.AreEqual(copy, CharacterUiModel.FailureDetail(CharacterUiModel.CardFailure.Import, copy));
+        }
+
+        // [삭제] 자리: 캐릭터가 없거나 기본 캐릭터면 [처음 상태로 되돌리기] — 부팅 알림이 그 버튼을 누르라고 한다(C4a 검토 후속 — 전에는 캐릭터가 없으면 빨간 [삭제]가 보이고 아무 일도 없었다)
+        [TestCase(false, false, true)]
+        [TestCase(false, true, true)]
+        [TestCase(true, true, true)]
+        [TestCase(true, false, false)]
+        public void RestoreCase_IsNoCharacterOrTheDefault(bool hasCurrent, bool currentIsDefault, bool restore)
+        {
+            Assert.AreEqual(restore, CharacterUiModel.IsRestoreCase(hasCurrent, currentIsDefault));
         }
 
         [Test]
@@ -242,7 +273,10 @@ namespace OpenMascotAI.Characters.Tests
             StringAssert.Contains("*.model3.json;*.vrm", filter);
             Assert.AreEqual(6, filter.Split('|').Length, "운영체제 파일 고르기 창의 필터 꼴 — 설명|패턴 세 쌍");
             Assert.That(CharacterUiModel.ImportDialogTitle, Is.Not.Empty);
-            StringAssert.Contains("[처음 상태로 되돌리기]", CharacterUiModel.BootLoadFailedBody);
+            // 부팅 알림이 누르라는 버튼 = 캐릭터를 하나도 불러오지 못했을 때 카드의 [삭제] 자리 글(C4a 검토 후속 — 전에는 그때 빨간 [삭제]가 보였다)
+            var noCharacterButton = CharacterUiModel.DeleteButtonLabel(CharacterUiModel.IsRestoreCase(hasCurrent: false, currentIsDefault: false));
+            Assert.AreEqual("처음 상태로 되돌리기", noCharacterButton);
+            StringAssert.Contains("[" + noCharacterButton + "]", CharacterUiModel.BootLoadFailedBody);
             StringAssert.DoesNotContain("니다", CharacterUiModel.BootLoadFailedBody);
         }
 

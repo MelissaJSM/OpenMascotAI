@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Characters/Ui/CharacterUiModel.cs
 // 설정창 캐릭터 카드·매핑 창의 순수 로직: 드롭다운 옵션 구성(캐릭터·표정·VRM 표정 키), 3D 뷰 슬라이더 ↔ 실제 값 환산, 폴더 파일 필터,
-// 진단 텍스트 조립, 모션 체크리스트 후보/내장 키/프리셋 일괄 선택, 캐릭터 카드 문구(삭제·되돌리기 확인·실패 알림 — 캐릭터 앱 C4a). Unity 위젯을 모르므로 EditMode 테스트가 덮는다.
+// 진단 텍스트 조립, 모션 체크리스트 후보/내장 키/프리셋 일괄 선택, 캐릭터 카드 문구(삭제·되돌리기 확인·실패 알림 — 캐릭터 앱 C4a)와 [삭제] 자리가 되돌리기인지
+// (캐릭터가 없거나 기본 캐릭터 — C4a 검토 후속). Unity 위젯을 모르므로 EditMode 테스트가 덮는다.
 // CharacterCardController·CharacterMappingController(.Motions/.Expressions)가 호출한다.
 // EN: Pure view-model helpers for the character settings card and mapping window — dropdown option building, slider/value mapping,
 //     folder file filtering, diagnostics text, and motion-checklist candidates/presets. No Unity widgets; covered by EditMode tests.
@@ -193,19 +194,31 @@ namespace OpenMascotAI.Characters.Ui
         /// <summary>필터의 번역하지 않는 부분 — 첫 설명 뒤 확장자, 그 뒤 Live2D·VRM 두 쌍(제품 이름이라 그대로).</summary>
         const string FilterPatterns = " (*.model3.json;*.vrm)|*.model3.json;*.vrm|Live2D (*.model3.json)|*.model3.json|VRM (*.vrm)|*.vrm";
 
-        /// <summary>[삭제] 자리 버튼 글 — 기본 캐릭터는 지우지 않고 처음 받은 상태로 되돌린다.</summary>
+        /// <summary>
+        /// [삭제] 자리 버튼이 '처음 상태로 되돌리기'인가 — 지금 캐릭터가 기본 캐릭터이거나 캐릭터를 하나도 불러오지 못했을 때(부팅 알림 BootLoadFailedBody가 이 버튼을
+        /// 누르라고 한다 — C4a 검토 후속: 전에는 캐릭터가 없으면 빨간 [삭제]가 보이고 눌러도 아무 일이 없어 빠져나갈 길이 없었다). 불러온 다른 캐릭터면 지우기.
+        /// </summary>
+        public static bool IsRestoreCase(bool hasCurrent, bool currentIsDefault) => !hasCurrent || currentIsDefault;
+
+        /// <summary>[삭제] 자리 버튼 글 — 되돌리기 경우(IsRestoreCase)면 지우지 않고 처음 받은 상태로 되돌린다.</summary>
         public static string DeleteButtonLabel(bool isDefault) => isDefault ? Loc.T("처음 상태로 되돌리기") : Loc.T("삭제");
 
-        /// <summary>[삭제]·[처음 상태로 되돌리기]를 누르면 카드 안에 펼쳐지는 확인 줄의 글 — 무엇이 사라지는지 + 되돌릴 수 있는지(공통 §5-4).</summary>
+        /// <summary>
+        /// [삭제]·[처음 상태로 되돌리기]를 누르면 카드 안에 펼쳐지는 확인 줄의 글 — 무엇이 사라지는지 + 되돌릴 수 있는지(공통 §5-4). 되돌리기는 기본 캐릭터 폴더를 통째로
+        /// 다시 만들어(CharacterLibrary.RestoreDefault) 감정 이미지까지 사라진다(C4a 검토 후속 — 스펙 §5-2의 "바꾼 표정·모션 설정이 사라져요."에 감정 이미지를 더했다).
+        /// </summary>
         public static string ConfirmText(bool isDefault, string displayName)
             => isDefault
-                ? Loc.T("기본 캐릭터를 처음 받은 상태로 되돌릴까요? 바꾼 표정·모션 설정이 사라져요.")
+                ? Loc.T("기본 캐릭터를 처음 받은 상태로 되돌릴까요? 바꾼 표정·모션 설정과 감정 이미지가 사라져요.")
                 : Loc.F("'{0}' 캐릭터를 지울까요? 캐릭터 폴더가 통째로 지워지고 되돌릴 수 없어요.", displayName ?? "");
 
         /// <summary>확인 줄의 실행 버튼 글 — 동사, 짧게(확인 줄 버튼은 베이크 때 정한 좁은 폭이다).</summary>
         public static string ConfirmOkLabel(bool isDefault) => isDefault ? Loc.T("되돌리기") : Loc.T("삭제");
 
-        /// <summary>부팅 때 캐릭터를 하나도 불러오지 못했을 때의 알림 본문(GUI/Bootstrap — 제목 "캐릭터") — 고치는 버튼 이름을 화면 그대로 쓴다.</summary>
+        /// <summary>
+        /// 부팅 때 캐릭터를 하나도 불러오지 못했을 때의 알림 본문(GUI/Bootstrap — 제목 "캐릭터") — 고치는 버튼 이름을 화면 그대로 쓴다. 캐릭터가 없으면 카드의 [삭제] 자리가
+        /// 바로 그 버튼이고 누르면 기본 캐릭터를 되돌린 뒤 불러온다(IsRestoreCase — C4a 검토 후속).
+        /// </summary>
         public static string BootLoadFailedBody => Loc.T("캐릭터를 불러오지 못했어요. 설정 창 '캐릭터' 탭에서 [처음 상태로 되돌리기]를 눌러 주세요.");
 
         /// <summary>캐릭터 카드가 실패를 알리는 곳(GUI/CharacterUi/CharacterAlert — 제목 = 하려던 일, 본문 = 무슨 일인지 + 할 일, 이유 원문 = '▸ 자세히').</summary>
@@ -239,27 +252,48 @@ namespace OpenMascotAI.Characters.Ui
         }
 
         /// <summary>
-        /// 실패 알림 본문 — 무슨 일인지 + 할 일(한두 문장). 가져오기에서 파일 종류가 틀렸으면 그 이유(CharacterLibrary.WrongFileTypeMessage)가 곧 할 일이라 본문으로 쓴다.
+        /// 실패 알림 본문 — 무슨 일인지 + 할 일(한두 문장). 가져오기는 이유에 따라 고른다(ImportBody — C4a 검토 후속: 전에는 파일을 읽고 나서 거절한 경우에도
+        /// "캐릭터 파일을 읽지 못했어요."였다). 그림 품질·되돌리기·지우기 전 바꾸기 실패에도 할 일을 붙였다.
         /// </summary>
         public static string FailureBody(CardFailure f, string reason)
         {
             switch (f)
             {
-                case CardFailure.Import:
-                    return reason == CharacterLibrary.WrongFileTypeMessage ? reason : Loc.T("캐릭터 파일을 읽지 못했어요.");
+                case CardFailure.Import: return ImportBody(reason);
                 case CardFailure.Switch: return Loc.T("그 캐릭터를 불러오지 못했어요. 다른 캐릭터를 골라 보세요.");
-                case CardFailure.Reload: return Loc.T("바꾼 그림 품질로 다시 불러오지 못했어요.");
-                case CardFailure.Restore: return Loc.T("기본 캐릭터를 처음 상태로 되돌리지 못했어요.");
-                case CardFailure.DeleteSwitch: return Loc.T("기본 캐릭터로 바꾸지 못해 캐릭터를 지우지 않았어요.");
+                case CardFailure.Reload: return Loc.T("바꾼 그림 품질로 다시 불러오지 못했어요. 그림 품질을 '원본'으로 되돌려 보세요.");
+                case CardFailure.Restore: return Loc.T("기본 캐릭터를 처음 상태로 되돌리지 못했어요. 캐릭터 폴더를 쓰는 프로그램을 닫고 다시 해 주세요.");
+                case CardFailure.DeleteSwitch: return Loc.T("기본 캐릭터로 바꾸지 못해 캐릭터를 지우지 않았어요. 앱을 다시 시작한 뒤 다시 해 주세요.");
                 default: return Loc.T("캐릭터 폴더를 지우지 못했어요. 다른 프로그램이 그 폴더를 쓰고 있지 않은지 확인해 주세요.");
             }
         }
 
-        /// <summary>실패 알림의 '▸ 자세히' 글 — 이유 원문(파일·경로 포함). 본문으로 쓴 이유(파일 종류)와 이유가 없으면 "".</summary>
+        /// <summary>
+        /// 가져오기 실패 본문 — 이유가 곧 할 일인 넷(파일 종류 — 그 이유 그대로, 이미 가져온 캐릭터, 캐릭터 폴더를 품은 폴더, 다른 캐릭터를 불러오는 중)은 그에 맞는 말로,
+        /// 캐릭터 폴더로 옮기지 못했으면 디스크 공간·쓰기 권한을, 나머지(파일 내용 — moc3·그림 파일·VRM이 없거나 읽지 못함)는 "캐릭터 파일을 읽지 못했어요."(C4a 검토 후속).
+        /// </summary>
+        static string ImportBody(string reason)
+        {
+            if (reason == CharacterLibrary.WrongFileTypeMessage) return reason;
+            if (reason == CharacterLibrary.AlreadyInLibraryMessage) return Loc.T("이미 가져온 캐릭터예요. 캐릭터 고르기 목록에서 골라 주세요.");
+            if (reason == CharacterLibrary.LibraryParentMessage)
+                return Loc.T("캐릭터 폴더를 품은 폴더에서는 가져올 수 없어요. 캐릭터 파일이 든 폴더를 다른 곳에 두고 다시 가져와 주세요.");
+            if (reason == CharacterHost.BusyMessage) return Loc.T("다른 캐릭터를 불러오는 중이에요. 끝난 뒤 다시 해 주세요.");
+            if (CharacterLibrary.IsCopyFailedMessage(reason))
+                return Loc.T("캐릭터 파일을 캐릭터 폴더로 옮기지 못했어요. 디스크 공간과 폴더 쓰기 권한을 확인해 주세요.");
+            return Loc.T("캐릭터 파일을 읽지 못했어요.");
+        }
+
+        /// <summary>가져오기 이유를 본문이 그대로·바꿔 말했는가(ImportBody의 앞 넷) — 그때는 '▸ 자세히'에 다시 쓰지 않는다.</summary>
+        static bool ImportReasonIsTheBody(string reason)
+            => reason == CharacterLibrary.WrongFileTypeMessage || reason == CharacterLibrary.AlreadyInLibraryMessage
+               || reason == CharacterLibrary.LibraryParentMessage || reason == CharacterHost.BusyMessage;
+
+        /// <summary>실패 알림의 '▸ 자세히' 글 — 이유 원문(파일·경로 포함). 본문이 말한 가져오기 이유(ImportReasonIsTheBody)와 이유가 없으면 "".</summary>
         public static string FailureDetail(CardFailure f, string reason)
         {
             if (string.IsNullOrEmpty(reason)) return "";
-            return f == CardFailure.Import && reason == CharacterLibrary.WrongFileTypeMessage ? "" : reason;
+            return f == CardFailure.Import && ImportReasonIsTheBody(reason) ? "" : reason;
         }
 
         /// <summary>진단 텍스트(재빌드 구획 없는 판): 경고 → 로드 진단. 비면 "(진단 없음)".</summary>

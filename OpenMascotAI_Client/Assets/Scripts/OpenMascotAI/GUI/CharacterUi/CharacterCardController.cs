@@ -4,6 +4,7 @@
 // 3D 뷰 슬라이더(조명·피치·요, 디바운스 저장·취소 시 원복)를 다룬다. 위젯 구조는 CharacterUiBaker가 굽고, 3D 행은 캐릭터 카드 바로 아래 '3D 캐릭터 보기' 카드
 // (SettingsLayoutSpec.CharacterViewCardId — SettingsLayoutBaker가 떼어 냈다, 캐릭터 앱 C4a)에, [표정·모션 설정]은 [캐릭터 가져오기]·[삭제] 줄에 있다.
 // UiRuntimeBootstrap.Core가 Host에 붙여 Bind(...)하고 SettingController의 Opened/Committed/Reverted 이벤트에 세션 메서드를 건다.
+// 캐릭터를 하나도 불러오지 못했으면 [삭제] 자리가 [처음 상태로 되돌리기]다(부팅 알림의 할 일 — CharacterUiModel.IsRestoreCase, C4a 검토 후속).
 // EN: Runtime wiring for the "Character" card in the settings window: select/import/delete/restore/open folder/
 //     texture quality/open mapping, plus 3D view sliders with debounced save and revert-on-cancel. Baked by
 //     CharacterUiBaker, bound by UiRuntimeBootstrap.Core; view snapshot rules live in CharacterViewSnapshot.
@@ -129,12 +130,13 @@ namespace OpenMascotAI.GUI.CharacterUi
             var q = _host.Current != null && _host.Current.Manifest != null ? _host.Current.Manifest.TextureQuality : TextureQuality.Original;
             _quality.SetValueWithoutNotify(CharacterUiModel.TextureQualityToIndex(q)); _quality.RefreshShownValue();
             _suppress = false;
-            bool isDefault = _host.Current != null && _host.Current.Entry != null && _host.Current.Entry.IsDefault;
+            // [삭제] 자리 — 기본 캐릭터이거나 캐릭터를 하나도 불러오지 못했으면 [처음 상태로 되돌리기](부팅 알림이 이 버튼을 누르라고 한다 — C4a 검토 후속)
+            bool restore = RestoreCase();
             if (_deleteLabel != null)
             {
-                _deleteLabel.text = CharacterUiModel.DeleteButtonLabel(isDefault);
+                _deleteLabel.text = CharacterUiModel.DeleteButtonLabel(restore);
                 // 지우기는 되돌릴 수 없는 일이라 빨강(공통 §6-2), 처음 상태로 되돌리기는 씬의 평소 색(스펙 §3-1 — '삭제(빨강)')
-                _deleteLabel.color = isDefault ? _deleteLabelColor : OpenMascotAI.Layout.UiTheme.Danger;
+                _deleteLabel.color = restore ? _deleteLabelColor : OpenMascotAI.Layout.UiTheme.Danger;
             }
             if (_confirmRow != null) _confirmRow.SetActive(false);
             // 3D 전용 행 표시/값 동기화 — 2D면 접는다(스펙 2026-08-17 §4.7·§5).
@@ -154,6 +156,13 @@ namespace OpenMascotAI.GUI.CharacterUi
             SetBusy(_host.IsLoading);
             // 텍스처 품질은 Live2D 전용 — 3D면 잠근다(로드 중이면 SetBusy가 이미 잠갔다).
             if (!_host.IsLoading) _quality.interactable = !is3d;
+        }
+
+        /// <summary>[삭제] 자리가 '처음 상태로 되돌리기'인가 — 캐릭터가 없거나 기본 캐릭터(규칙은 CharacterUiModel.IsRestoreCase).</summary>
+        bool RestoreCase()
+        {
+            var cur = _host.Current != null ? _host.Current.Entry : null;
+            return CharacterUiModel.IsRestoreCase(cur != null, cur != null && cur.IsDefault);
         }
 
         /// <summary>로드·가져오기 중 카드 전체를 잠그고 상태줄 문구를 갱신한다(busy=false면 풀고 마지막 오류를 보여 준다).</summary>
@@ -227,8 +236,15 @@ namespace OpenMascotAI.GUI.CharacterUi
         /// <summary>이번 설정창 세션에서 처음 만지는 캐릭터면 원래 뷰 값을 스냅숏에 남긴다(취소 시 원복용, 중복 호출 무해).</summary>
         void RememberViewOriginal(OpenMascotAI.Settings.CharacterState st) => _viewSnapshot.Capture(st);
 
-        /// <summary>설정창을 열 때 — 이전 세션의 스냅숏을 버린다.</summary>
-        public void BeginSettingsSession() => _viewSnapshot.Clear();
+        /// <summary>
+        /// 설정창을 열 때 — 이전 세션의 스냅숏과 실패 글을 버린다(실패는 그때 알림으로 보였다 — 다시 연 창의 상태 줄에 지난 실패가 남지 않게, C4a 검토 후속).
+        /// </summary>
+        public void BeginSettingsSession()
+        {
+            _viewSnapshot.Clear();
+            _lastError = "";
+            if (_host != null && !_host.IsLoading) ShowStatus(CharacterUiModel.StatusText(false, _lastError));
+        }
 
         /// <summary>확인으로 닫을 때 — 편집한 값을 그대로 확정하므로 스냅숏만 버린다.</summary>
         public void CommitSettingsSession() => _viewSnapshot.Clear();
@@ -332,30 +348,35 @@ namespace OpenMascotAI.GUI.CharacterUi
                 });
         }
 
-        /// <summary>[삭제]/[처음 상태로 되돌리기] — 바로 실행하지 않고 확인 행을 켠다(문구·확인 버튼 라벨은 기본 캐릭터 여부로 갈린다 — CharacterUiModel).</summary>
+        /// <summary>
+        /// [삭제]/[처음 상태로 되돌리기] — 바로 실행하지 않고 확인 행을 켠다(문구·확인 버튼 라벨은 되돌리기 경우인지로 갈린다 — CharacterUiModel.IsRestoreCase: 캐릭터를
+        /// 하나도 불러오지 못했을 때도 되돌리기다, C4a 검토 후속).
+        /// </summary>
         void OnDeleteOrRestore()
         {
-            if (_host.Current == null || _confirmRow == null) return;
-            bool isDefault = _host.Current.Entry.IsDefault;
-            if (_confirmText != null) _confirmText.text = CharacterUiModel.ConfirmText(isDefault, _host.Current.Entry.DisplayName);
+            if (_confirmRow == null) return;
+            bool restore = RestoreCase();
+            var cur = _host.Current != null ? _host.Current.Entry : null;
+            if (_confirmText != null) _confirmText.text = CharacterUiModel.ConfirmText(restore, cur != null ? cur.DisplayName : "");
             var okLabel = _confirmOk != null ? _confirmOk.GetComponentInChildren<TMP_Text>(true) : null;
-            if (okLabel != null) okLabel.text = CharacterUiModel.ConfirmOkLabel(isDefault);
+            if (okLabel != null) okLabel.text = CharacterUiModel.ConfirmOkLabel(restore);
             _confirmRow.SetActive(true);
         }
 
-        /// <summary>확인 행의 [확인] — 기본 캐릭터면 동봉 원본으로 복원 후 재로드, 아니면 기본 캐릭터로 먼저 교체한 뒤 폴더와 저장 상태를 지운다.</summary>
+        /// <summary>
+        /// 확인 행의 [확인] — 되돌리기 경우(기본 캐릭터, 또는 캐릭터를 하나도 불러오지 못한 채 — 부팅 알림의 할 일)면 앱에 든 원본으로 되돌린 뒤 기본 캐릭터를 불러오고,
+        /// 아니면 기본 캐릭터로 먼저 교체한 뒤 폴더와 저장 상태를 지운다.
+        /// </summary>
         void OnConfirmOk()
         {
             if (_confirmRow != null) _confirmRow.SetActive(false);
-            if (_host.Current == null) return;
-            var cur = _host.Current.Entry;
-            if (cur.IsDefault)
+            if (RestoreCase())
             {
                 if (!_host.Library.RestoreDefault(out var err)) { ShowFailure(CharacterUiModel.CardFailure.Restore, err); Refresh(); return; }
                 Switch(CharacterPaths.DefaultId);
                 return;
             }
-            var id = cur.Id;
+            var id = _host.Current.Entry.Id;
             // 삭제 대상이 현재 캐릭터 → 먼저 Lucia로 교체한 뒤 폴더 삭제(스펙 §6.2)
             _lastError = ""; SetBusy(true);
             if (_scale != null) _scale.FlushSave();
