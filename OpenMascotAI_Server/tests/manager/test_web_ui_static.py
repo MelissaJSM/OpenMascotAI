@@ -2818,7 +2818,7 @@ def test_home_status_card_headline_buttons_and_parts():
                    "t(CLIENT_SCREENS.etcTab)", "t(CLIENT_SCREENS.autostart)"):
         assert needle in prefs, f"panel_prefs.js: {needle} 누락"
     screens = _read("client_screens.js")
-    assert "export const CLIENT_SCREENS" in screens and '"시작 시 자동 실행"' in screens and "import " not in screens
+    assert "export const CLIENT_SCREENS" in screens and '"Windows를 켜면 함께 켜기"' in screens and "import " not in screens
     css = _read_css("style.css")
     for needle in (".status-dot.dot-ready", ".status-dot.dot-failed", ".status-card .status-line", ".save-badge",
                    ".status-card:focus-visible"):
@@ -3719,14 +3719,15 @@ def test_listen_card_basic_and_advanced_details():
     # 캐릭터 앱 화면 이름 — 영어도 캐릭터 앱 번역 표와 같은 말(이름이 어긋나면 사용자가 그 화면을 못 찾는다). 한 낱말 이름(마이크)은 번역
     # 표에서 다른 곳의 같은 낱말과 섞이지 않게 문맥('캐릭터 앱 화면')을 달아 wordScreens(t)가 번역한다 — 번역 표 도구는 문맥을 리터럴 t() 호출에서만
     # 뽑고 // loc-key 상수에는 달 수 없어서다. 그래서 그 이름은 상수 목록에 없고, 표에는 (원문, 문맥) 키로 들어 있다. 캐릭터 앱 2026-10 탭 재구성
-    # (덩어리 2 C2)으로 기타 → 일반, 음성 → 소리·마이크, 서버 → 서버 연결 — 새 두 이름은 겹치는 낱말이 아니라 문맥 없는 상수다
+    # (덩어리 2 C2)으로 기타 → 일반, 음성 → 소리·마이크, 서버 → 서버 연결 — 새 두 이름은 겹치는 낱말이 아니라 문맥 없는 상수다. 칸 이름은 C4c에서
+    # 서버 IP → 서버 주소, 시작 시 자동 실행 → Windows를 켜면 함께 켜기(스펙 2026-10-16 character-app-ui §13)
     screens_src = _read("client_screens.js")
     # 캐릭터 앱이 아직 쓰지 않는 새 이름(NEXT_CLIENT_SCREENS — 덩어리 2에서 바뀐다)은 캐릭터 앱 번역 표와 맞추지 않는다 — 이 표만 본다(5c)
     block = re.search(r"export const CLIENT_SCREENS = \{([\s\S]*?)\n\};", screens_src).group(1)
     screens = {(ko, "") for ko in re.findall(r'\w+: "([^"]+)", // loc-key', block)}
     screens |= set(re.findall(r't\("([^"]+)", \{ ctx: "([^"]+)" \}\)', screens_src))
-    assert screens == {("일반", ""), ("시작 시 자동 실행", ""), ("내 목소리만 듣기", ""), ("마이크", "캐릭터 앱 화면"), ("소리·마이크", ""),
-                       ("서버 IP", ""), ("서버 연결", "")}       # 서버 IP·서버 연결 탭 — 기기 연결 탭(5b)
+    assert screens == {("일반", ""), ("Windows를 켜면 함께 켜기", ""), ("내 목소리만 듣기", ""), ("마이크", "캐릭터 앱 화면"), ("소리·마이크", ""),
+                       ("서버 주소", ""), ("서버 연결", "")}       # 서버 주소·서버 연결 탭 — 기기 연결 탭(5b)
     words = _fn_body(screens_src, "export function wordScreens(")
     assert 'trayMic: t("마이크", { ctx: "캐릭터 앱 화면" })' in words and "voiceTab" not in words and "serverTab" not in words
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:

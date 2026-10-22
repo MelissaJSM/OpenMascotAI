@@ -816,6 +816,11 @@
       "ctx": ""
     },
     {
+      "ko": "Windows를 켜면 함께 켜기",
+      "en": "Start with Windows",
+      "ctx": ""
+    },
+    {
       "ko": "Windows에 로그인하면 관리 패널 실행",
       "en": "Open the control panel when I sign in to Windows",
       "ctx": ""
@@ -4621,11 +4626,6 @@
       "ctx": ""
     },
     {
-      "ko": "서버 IP",
-      "en": "Server IP",
-      "ctx": ""
-    },
-    {
       "ko": "서버 기록",
       "en": "Server log",
       "ctx": ""
@@ -4693,6 +4693,11 @@
     {
       "ko": "서버 잠시 멈추기",
       "en": "Pause the server",
+      "ctx": ""
+    },
+    {
+      "ko": "서버 주소",
+      "en": "Server address",
       "ctx": ""
     },
     {
@@ -5238,11 +5243,6 @@
     {
       "ko": "시작",
       "en": "Start",
-      "ctx": ""
-    },
-    {
-      "ko": "시작 시 자동 실행",
-      "en": "Run on startup",
       "ctx": ""
     },
     {

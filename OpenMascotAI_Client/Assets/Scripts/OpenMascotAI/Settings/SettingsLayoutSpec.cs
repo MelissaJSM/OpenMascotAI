@@ -4,7 +4,8 @@
 // 위→아래 = 처음에 꼭 만지는 것 → 자주 켜고 끄는 것 → 한 번 맞추면 안 보는 것. 씬이 굽는 여섯 탭(캐릭터 Menu·그래픽 Graphic·소리·마이크 Voice·
 // 서버 연결 Monitoring·일반 Etc·잠금 Lock)의 카드 순서와, 탭을 합치며 옮기는 카드(CardMoves)·지우는 옛 페이지(RetiredPages)·탭 이름(Tab*)·
 // 씬·프리팹 글자 바꾸기(SceneTexts·WindowTitles·PrefabTexts)·'설정 초기화' 빨간 카드 앞 간격, 캐릭터 탭의 3D 보기 카드(CharacterViewCardId — 캐릭터 카드에서
-// 떼어 낸다)·행 안 버튼 옮기기(ButtonMoves)·캐릭터·그래픽 탭 글자(캐릭터 앱 C4a)·소리·마이크 탭 글자와 받기 프리팹 글자(캐릭터 앱 C4b)를 갖는다. 자비스는 코드가 행을
+// 떼어 낸다)·행 안 버튼 옮기기(ButtonMoves)·캐릭터·그래픽 탭 글자(캐릭터 앱 C4a)·소리·마이크 탭 글자와 받기 프리팹 글자(캐릭터 앱 C4b)·서버 연결·일반·잠금 탭
+// 글자(캐릭터 앱 C4c)·업데이트·정보·개발자 도구 탭 글자(캐릭터 앱 C4d — 그 세 페이지는 카드 순서를 이 표가 갖지 않고 글자만)를 갖는다. 자비스는 코드가 행을
 // 만들어 그 코드 순서가 진실이다(JarvisTabController.BuildRows — 이 표는 그 탭 템플릿의 자리 글만 비운다). 기본 카드 안의 고급 줄(Settings/SettingLevels)은 행 순서(Rows)에서 카드 맨 아래에 모은다 — 런타임이 그 앞에
 // "고급" 소제목 줄을 끼운다(스펙 §4-3). 단계만 바꿀 때는 이 표가 아니라 SettingLevels를 고친다(베이크 없음).
 // 보는 곳: Editor/SettingsLayoutBaker(씬을 이 순서로 다시 쌓음)·Editor/SettingTabOrderBaker(탭 이름)·GUI/SettingsUi/SettingsLayoutCheck(기동 자가
@@ -40,12 +41,14 @@ namespace OpenMascotAI.Settings
         public const string StartupHeader = "시작할 때";   // loc-key
         /// <summary>기타 탭 통합 카드 — 리얼톡 화질·간격·캡처 디스플레이·말 거는 정도·검색·캡처 포함.</summary>
         public const string RealTalkHeader = "리얼톡";   // loc-key
-        /// <summary>기타 탭 통합 카드 — 알림 감지·필터.</summary>
-        public const string NotificationHeader = "알림 설정";   // loc-key — "알림"은 경고창 머리(Notice)와 번역 키를 공유해 피한다
-        /// <summary>서버 탭 — 상태 카드에서 떼어 낸 재부팅 카드.</summary>
-        public const string RebootHeader = "서버 재부팅";   // loc-key
-        /// <summary>리얼톡 카드로 옮긴 캡처 포함 토글의 행 라벨 — "화면 캡처 설정" 머리글이 없어져 "캐릭터·UI 포함"만으로는 뜻이 모호하다.</summary>
-        public const string CaptureVisibleLabel = "캡처에 캐릭터·UI 포함";   // loc-key
+        /// <summary>일반 탭 통합 카드 — 알림 읽어 주기·거르기(옛 '알림 설정' — 캐릭터 앱 C4c, 스펙 §3-6).</summary>
+        public const string NotificationHeader = "알림 읽어 주기";   // loc-key — "알림"은 경고창 머리(Notice)와 번역 키를 공유해 피한다
+        /// <summary>서버 연결 탭 — 상태 카드에서 떼어 낸 다시 시작 카드(옛 '서버 재부팅' — 용어 사전 '다시 시작', 캐릭터 앱 C4c). 그 카드의 버튼 글도 같은 말이다.</summary>
+        public const string RebootHeader = "서버 다시 시작";   // loc-key
+        /// <summary>리얼톡 카드로 옮긴 캡처 포함 토글의 행 라벨 — "화면 캡처 설정" 머리글이 없어져 "캐릭터·UI 포함"만으로는 뜻이 모호하다. 'UI' 대신 '창'(캐릭터 앱 C4c).</summary>
+        public const string CaptureVisibleLabel = "캡처에 캐릭터·창 포함";   // loc-key
+        /// <summary>그 행의 C2가 구운 글(비교용 원문 — RowLabels의 옛 글).</summary>
+        const string OldCaptureVisibleLabel = "캡처에 캐릭터·UI 포함";   // loc-ignore — 옛 글자는 비교용 원문
 
         // 캐릭터·그래픽 탭 카드(캐릭터 앱 C4a — 스펙 2026-10-16 character-app-ui §2-5 카드 나누기·§3-1·§3-2·§5).
         /// <summary>캐릭터 탭 '3D 캐릭터 보기' 카드 — 캐릭터 카드에서 3D 행(조명·각도)을 떼어 낸 카드. 3D 캐릭터일 때만 보이고 [확인]·[취소]를 따른다('바로 저장' 배지 없음).</summary>
@@ -138,6 +141,99 @@ namespace OpenMascotAI.Settings
         /// <summary>받기 버튼(옛 '다운로드' — 관리 패널 다운로드 탭과 같은 말 [받기]·[받기 취소]·[다시 받기]). 받기 프리팹의 기본 글이고 AudioModelDownloader가 되돌려 쓴다.</summary>
         public const string VadDownloadButton = "받기";   // loc-key
 
+        // 서버 연결·일반·잠금 탭 글자(캐릭터 앱 C4c — 스펙 2026-10-16 character-app-ui §3-5·§3-6·§3-7·§5). 씬 TMP 본문이 되므로 번역 키다.
+        /// <summary>서버 연결 — 서버 주소 칸 이름(옛 '서버 IP' — 관리 패널 client_screens.js serverIp와 같은 말, 영어 Server address).</summary>
+        public const string ServerAddressLabel = "서버 주소";   // loc-key
+        /// <summary>서버 연결 — 서버 주소 빈칸 안내(옛 '고유 IP 입력' — 비워 두면 이 컴퓨터의 서버).</summary>
+        public const string ServerAddressPlaceholder = "비워 두면 이 컴퓨터";   // loc-key
+        /// <summary>서버 연결 — 접속 코드 칸 이름(옛 '접속 토큰' — 용어 사전). GUI/SettingsUi/AccessTokenRow.LabelText가 이 값을 쓴다.</summary>
+        public const string AccessCodeLabel = "접속 코드";   // loc-key
+        /// <summary>서버 연결 — 접속 코드 줄 아래 안내. 런타임 AccessTokenRow가 Server/Protocol/AccessTokenRules.DefaultHint로 늘 다시 쓴다 — 같은 글(UiText/SceneTextSourcesTests).</summary>
+        public const string AccessCodeHint = "다른 컴퓨터의 서버에 붙을 때만 넣어요. 서버 PC 관리 패널 '기기 연결'에서 만든 코드를 붙여 넣으세요.";   // loc-key
+        /// <summary>서버 연결 — 포트 칸 이름(옛 '서버 포트 번호' — 고급, 숨긴 값 알림 이름 SettingLevels.NoticePort와 같은 말).</summary>
+        public const string PortLabel = "포트 번호";   // loc-key
+        /// <summary>서버 연결 — 포트 빈칸 안내(옛 '포트 번호 입력').</summary>
+        public const string PortPlaceholder = "비워 두면 3545";   // loc-key
+        /// <summary>서버 연결 — 상태 줄 첫 글(옛 '확인중..'). 런타임이 기동 때 같은 글(Intro/Model/ServerCauseModel.CheckingLine)로 쓴다.</summary>
+        public const string StatusCheckingText = "확인 중…";   // loc-key
+        /// <summary>서버 연결 — 그래픽카드 카드(고급)의 기다림 글(옛 '서버 연결 후 표시됩니다'). 런타임은 Layout/GpuCardFormat.WaitingForServer — 같은 글.</summary>
+        public const string GpuWaitingText = "서버에 연결되면 보여요";   // loc-key
+        /// <summary>일반 — 창 크기 카드 머리(옛 '창 배율').</summary>
+        public const string WindowScaleHeader = "창 크기";   // loc-key
+        /// <summary>일반 — 창 크기 줄 이름(옛 '설정·로그·매핑 창과 우클릭 메뉴' — 창 이름은 C2가 바꾼 대화 기록·표정·모션 설정).</summary>
+        public const string WindowScaleRowLabel = "설정·대화 기록·표정·모션 창과 우클릭 메뉴";   // loc-key
+        /// <summary>일반 — 시작할 때: Windows를 켜면 함께 켜기(옛 '시작 시 자동 실행' — 관리 패널 client_screens.js autostart와 같은 말, 영어 Start with Windows).</summary>
+        public const string LaunchOnStartupLabel = "Windows를 켜면 함께 켜기";   // loc-key
+        /// <summary>일반 — 시작할 때: 마이크·리얼톡을 지난번 상태로 켜기(옛 '시작할 때 마지막 상태로 켜기' — 무엇이 되살아나는지 이름에).</summary>
+        public const string RestoreLastStateLabel = "마이크·리얼톡을 지난번 상태로 켜기";   // loc-key
+        /// <summary>일반 — 리얼톡 세부(고급): 화면 읽는 해상도(옛 '분석 해상도'). 선택지는 DropdownOptions — 저장값은 Settings/GeneralTabModel.PixelValues.</summary>
+        public const string RealTalkPixelLabel = "화면 읽는 해상도";   // loc-key
+        /// <summary>일반 — 리얼톡 세부(고급): 화면 보는 간격(옛 '전송 간격' — 값 글은 GeneralTabModel.IntervalLabel "10초").</summary>
+        public const string RealTalkIntervalLabel = "화면 보는 간격";   // loc-key
+        /// <summary>일반 — 리얼톡 세부(고급): 볼 화면(옛 '캡처 디스플레이').</summary>
+        public const string CaptureMonitorLabel = "볼 화면";   // loc-key
+        /// <summary>일반 — 알림 읽어 주기 카드의 고르기 줄(옛 '알림 감지'). 선택지는 DropdownOptions(끔·Windows 알림·카카오톡 + Windows 알림).</summary>
+        public const string NotificationRowLabel = "읽어 줄 알림";   // loc-key
+        /// <summary>일반 — '내 감정' 카드 머리(옛 '사용자 감정인식 설정' — 고급 카드).</summary>
+        public const string EmotionHeader = "내 감정";   // loc-key
+        /// <summary>일반 — 감정 상태 함께 보내기(옛 '사용자 감정 분석' — 숨긴 값 알림 이름 SettingLevels.NoticeEmotion과 같은 말). 안내 줄은 런타임(GeneralTabLines).</summary>
+        public const string EmotionRowLabel = "감정 상태 함께 보내기";   // loc-key
+        /// <summary>일반 — 맨 아래 '설정 초기화' 카드의 줄(옛 '설정을 처음 상태로 되돌립니다' — 해요체).</summary>
+        public const string ResetRowLabel = "설정을 처음 상태로 되돌려요";   // loc-key
+        /// <summary>일반 — '설정 초기화' 확인 카드 글(스펙 §5-2 — 하려는 일·다시 시작·지워지는 것·남는 것, 세 줄).</summary>
+        public const string ResetConfirmText = "설정을 처음 상태로 되돌릴까요? 되돌린 뒤 앱이 다시 시작돼요.\n지워지는 것: 이 PC의 캐릭터 앱 설정(서버 주소·그래픽·소리·마이크·잠금과 비밀번호·캐릭터 배치·자비스 허용과 '다시 묻지 않기' 목록)\n남는 것: 서버의 대화 기록·기억·서버 설정, 캐릭터 파일, 자비스 메모·타이머, 표시 언어";   // loc-key
+        /// <summary>잠금 — 화면 잠그기 줄 이름(옛 '화면 잠금').</summary>
+        public const string LockRowLabel = "화면 잠그기";   // loc-key
+        /// <summary>잠금 — [잠그기](옛 [잠금 활성화]·확인 카드의 [잠금] — 버튼은 동사).</summary>
+        public const string LockButtonLabel = "잠그기";   // loc-key
+        /// <summary>잠금 — 앱을 켤 때 잠그기(옛 '부팅 시 잠금').</summary>
+        public const string BootLockLabel = "앱을 켤 때 잠그기";   // loc-key
+        /// <summary>잠금 — 확인 카드 글(옛 '잠금을 활성화합니다. 해제하려면 비밀번호가 필요합니다.').</summary>
+        public const string LockConfirmText = "화면을 잠글까요? 풀려면 비밀번호가 필요해요.";   // loc-key
+        /// <summary>잠금 — 비밀번호 바꾸기 카드 머리(옛 '비밀번호 변경').</summary>
+        public const string PasswordHeader = "비밀번호 바꾸기";   // loc-key
+        /// <summary>잠금 — 지금 비밀번호(옛 '현재 비밀번호').</summary>
+        public const string NowPasswordLabel = "지금 비밀번호";   // loc-key
+        /// <summary>잠금 — 지금 비밀번호 빈칸 안내(옛 '초기 비밀번호는 3545 입니다.' — 기본 비밀번호가 보이는 것은 2단계 잠금 보안, 문구만).</summary>
+        public const string NowPasswordPlaceholder = "처음 비밀번호는 3545예요.";   // loc-key
+        /// <summary>잠금 — 새 비밀번호 빈칸 안내(옛 '신규 비밀번호를 입력하세요.').</summary>
+        public const string NewPasswordPlaceholder = "새 비밀번호를 넣어 주세요.";   // loc-key
+        /// <summary>잠금 — 새 비밀번호 한 번 더(옛 '새 비밀번호 확인').</summary>
+        public const string RePasswordLabel = "새 비밀번호 한 번 더";   // loc-key
+        /// <summary>잠금 — 한 번 더 빈칸 안내(옛 '다시한번 입력해주세요.').</summary>
+        public const string RePasswordPlaceholder = "한 번 더 넣어 주세요.";   // loc-key
+        /// <summary>잠금 — [바꾸기](옛 [변경]).</summary>
+        public const string PasswordApplyLabel = "바꾸기";   // loc-key
+
+        // 업데이트·정보·개발자 도구 탭 글자(캐릭터 앱 C4d — 스펙 2026-10-16 character-app-ui §3-8·§5). 세 페이지는 옛 탭 베이커(UpdateTabBaker·DebugTabBaker —
+        // 재실행 금지)와 손으로 만든 정보 카드가 구웠고 카드 순서를 이 표가 갖지 않는다 — 글자만 이 표(SceneTexts)로 바꾼다.
+        /// <summary>업데이트 — 지금 버전 줄 이름(옛 '현재 버전' — 관리 패널 업데이트 탭과 같은 말).</summary>
+        public const string CurrentVersionLabel = "지금 버전";   // loc-key
+        /// <summary>업데이트 — 새 버전 확인 줄(옛 'GitHub에서 최신 릴리스를 조회합니다').</summary>
+        public const string CheckRowLabel = "새 버전이 있는지 확인해요";   // loc-key
+        /// <summary>업데이트 — [새 버전 확인](옛 [최신 버전 확인] — 관리 패널과 같은 이름).</summary>
+        public const string CheckButtonLabel = "새 버전 확인";   // loc-key
+        /// <summary>업데이트 — 바뀐 점 줄(옛 '이번 릴리스에서 바뀐 점을 봅니다').</summary>
+        public const string NotesRowLabel = "이번 버전에서 바뀐 점을 봐요";   // loc-key
+        /// <summary>업데이트 — [바뀐 점 보기 ↗](옛 [변경 내용 보기] — 업데이트 창의 Intro/Model/UpdateFlowModel.NotesLabel과 같은 글).</summary>
+        public const string NotesButtonLabel = "바뀐 점 보기 ↗";   // loc-key
+        /// <summary>업데이트 — 앱을 켤 때 새 버전 확인(옛 '시작할 때 업데이트 확인').</summary>
+        public const string UpdateCheckOnStartupLabel = "앱을 켤 때 새 버전 확인";   // loc-key
+        /// <summary>업데이트 — 지금 업데이트 줄(옛 '내려받아 적용하고 다시 시작합니다').</summary>
+        public const string UpdateNowRowLabel = "받아서 적용하고 앱을 다시 시작해요";   // loc-key
+        /// <summary>정보 — 라이선스 두 줄(옛 '해당 프로젝트는 MIT 라이선스의 영향을 받으며…' — 관리 패널 정보 탭의 라이선스 카드와 같은 뜻, 해요체).</summary>
+        public const string AboutLicenseText = "OpenMascotAI는 MIT 라이선스로 공개해요 — 상업적으로 써도 되지만, 출처(개발자 표기)는 바꾸지 말고 그대로 밝혀야 해요.\n함께 쓰는 외부 라이브러리는 각자의 라이선스를 따라요.";   // loc-key
+        /// <summary>정보 — 개발자 표기(옛 '- 닉네임 : 멜리사J' — 관리 패널 정보 탭과 같은 글).</summary>
+        public const string AboutDeveloper = "개발: 멜리사J (MelissaJSM)";   // loc-key
+        /// <summary>개발자 도구 — 기록 카드 머리(옛 '로그' — 대화 기록 창이 아니라 앱 기록이다, 스펙 §6).</summary>
+        public const string AppLogHeader = "앱 기록";   // loc-key
+        /// <summary>개발자 도구 — 거르기 버튼(옛 Verbose·Log·Warn·Error).</summary>
+        public const string FilterVerboseLabel = "자세히", FilterLogLabel = "일반", FilterWarningLabel = "경고", FilterErrorLabel = "오류";   // loc-key
+        /// <summary>개발자 도구 — 화면 영역(옛 '화면 바운즈').</summary>
+        public const string ScreenBoundsLabel = "화면 영역";   // loc-key
+        /// <summary>개발자 도구 — 마우스 아래 부위(옛 '히트 파츠').</summary>
+        public const string HitPartLabel = "마우스 아래 부위";   // loc-key
+
         // 2026-10 탭 재구성(스펙 2026-10-16 character-app-ui §2-2)으로 옛 탭이 합친 탭의 카드가 된 이름 — 베이커가 옮기며 붙이고, 트레이·자비스가 그 카드로 스크롤한다.
         /// <summary>'비밀번호 바꾸기' 카드 — 옛 비밀번호 탭의 카드를 잠금 탭으로 옮긴 이름.</summary>
         public const string PasswordCardId = "PasswordCard";
@@ -225,6 +321,9 @@ namespace OpenMascotAI.Settings
         /// 카드 머리는 아래 Pages의 Card 머리글, 드롭다운 선택지는 DropdownOptions가 바꾼다.
         /// 캐릭터 카드 확인 줄의 본문(CharacterConfirm/ConfirmText)과 행 템플릿 라벨(RowTemplate/Label — 옛 초기화 탭 줄을 복제한 흔적)은 런타임이 늘 덮어쓰는
         /// 자리 글이라 비운다(옛 합니다체 글이 번역 표·문구 게이트에 남지 않게).
+        /// C4c는 서버 연결·일반·잠금 탭의 칸 이름·빈칸 안내·안내 글·확인 카드 글, 그리고 쓰지 않는 옛 팝업 둘(AlartDimmerReset·AlartDimmerLock — 지금은 탭 안의
+        /// 확인 카드를 쓰고 팝업은 옛 베이커의 복제 원본으로만 남았다)의 본문을 비운다. C4d는 업데이트·정보·개발자 도구 탭의 글(개발자 도구 기록 칸의 자리 글은
+        /// 탭이 보일 때마다 런타임이 다시 쓰므로 비운다).
         /// </summary>
         public static readonly IReadOnlyList<(string Path, string From, string To)> SceneTexts = new[]
         {
@@ -274,6 +373,62 @@ namespace OpenMascotAI.Settings
             (PagePath("Voice", "OutputCard/RowTemplate/Label"), OldRowTemplateLabel, ""),
             (PagePath("Voice", "SpeakerCard/RowTemplate/Label"), OldRowTemplateLabel, ""),
             (PagePath("Jarvis", "Card/RowTemplate/Label"), OldRowTemplateLabel, ""),
+            // ── 서버 연결 탭(캐릭터 앱 C4c — 스펙 §3-5) ──
+            (PagePath("Monitoring", "ConnectionCard/IP/IpText"), "서버 IP", ServerAddressLabel),   // loc-ignore — 옛 글자는 비교용 원문
+            (PagePath("Monitoring", "ConnectionCard/IP/IpInput/Text Area/Placeholder"), "고유 IP 입력", ServerAddressPlaceholder),   // loc-ignore
+            (PagePath("Monitoring", "ConnectionCard/AccessToken/AccessTokenText"), "접속 토큰", AccessCodeLabel),   // loc-ignore
+            (PagePath("Monitoring", "ConnectionCard/AccessTokenHint"), OldAccessTokenHint, AccessCodeHint),
+            (PagePath("Monitoring", "ConnectionCard/ServerPort/ServerPortText"), "서버 포트 번호", PortLabel),   // loc-ignore
+            (PagePath("Monitoring", "ConnectionCard/ServerPort/ServerPortInput/Text Area/Placeholder"), "포트 번호 입력", PortPlaceholder),   // loc-ignore
+            (PagePath("Monitoring", "StatusCard/Status/ServerStatusValue"), "확인중..", StatusCheckingText),   // loc-ignore
+            (PagePath("Monitoring", "GpuCard/AutoNote"), "서버 연결 후 표시됩니다", GpuWaitingText),   // loc-ignore
+            (PagePath("Monitoring", "RebootCard/ForceReset/ForceResetButton/Text (TMP)"), "서버 재부팅", RebootHeader),   // loc-ignore
+            // ── 일반 탭(캐릭터 앱 C4c — 스펙 §3-6) ──
+            (PagePath("Etc", "WindowScaleCard/WindowScale/WindowScaleText"), "설정·로그·매핑 창과 우클릭 메뉴", WindowScaleRowLabel),   // loc-ignore
+            (PagePath("Etc", "StartupCard/IsLaunchOnStartup/Text (TMP)"), "시작 시 자동 실행", LaunchOnStartupLabel),   // loc-ignore
+            (PagePath("Etc", "StartupCard/IsRestoreLastState/Text (TMP)"), "시작할 때 마지막 상태로 켜기", RestoreLastStateLabel),   // loc-ignore
+            (PagePath("Etc", "RealTalkCard/RealtimePixel/RealtimePixelText"), "분석 해상도", RealTalkPixelLabel),   // loc-ignore
+            (PagePath("Etc", "RealTalkCard/minSendInterval/minSendIntervalText"), "전송 간격", RealTalkIntervalLabel),   // loc-ignore
+            (PagePath("Etc", "RealTalkCard/CaptureMonitor/CaptureMonitorText"), "캡처 디스플레이", CaptureMonitorLabel),   // loc-ignore
+            (PagePath("Etc", "NotificationFilterCard/AlertNotification/Text (TMP)"), "알림 감지", NotificationRowLabel),   // loc-ignore
+            (PagePath("Etc", "EmotionAnalysisCard/Emotion/Text (TMP)"), "사용자 감정 분석", EmotionRowLabel),   // loc-ignore
+            (PagePath("Etc", ResetCardId + "/ResetRow/Label"), OldRowTemplateLabel, ResetRowLabel),
+            (PagePath("Etc", ResetConfirmCardId + "/Notice"), OldResetConfirmText, ResetConfirmText),
+            // ── 잠금 탭(캐릭터 앱 C4c — 스펙 §3-7) ──
+            (PagePath("Lock", "Card/LockOnRow/Label"), "화면 잠금", LockRowLabel),   // loc-ignore
+            (PagePath("Lock", "Card/LockOnRow/LockOn/Text (TMP)"), "잠금 활성화", LockButtonLabel),   // loc-ignore
+            (PagePath("Lock", "Card/BootingLockSwitch/Label"), "부팅 시 잠금", BootLockLabel),   // loc-ignore
+            (PagePath("Lock", "ConfirmCard/Notice"), OldLockConfirmText, LockConfirmText),
+            (PagePath("Lock", "ConfirmCard/ConfirmRow/ConfirmOk/Text (TMP)"), "잠금", LockButtonLabel),   // loc-ignore
+            (PagePath("Lock", PasswordCardId + "/NowPasswordPanel/Text (TMP)"), "현재 비밀번호", NowPasswordLabel),   // loc-ignore
+            (PagePath("Lock", PasswordCardId + "/NowPasswordPanel/NowPasswordInput/Text Area/Placeholder"), "초기 비밀번호는 3545 입니다.", NowPasswordPlaceholder),   // loc-ignore
+            (PagePath("Lock", PasswordCardId + "/NewPasswordPanel/NewPasswordInput/Text Area/Placeholder"), "신규 비밀번호를 입력하세요.", NewPasswordPlaceholder),   // loc-ignore
+            (PagePath("Lock", PasswordCardId + "/RePasswordPanel/Text (TMP)"), "새 비밀번호 확인", RePasswordLabel),   // loc-ignore
+            (PagePath("Lock", PasswordCardId + "/RePasswordPanel/RePasswordInput/Text Area/Placeholder"), "다시한번 입력해주세요.", RePasswordPlaceholder),   // loc-ignore
+            (PagePath("Lock", PasswordCardId + "/PasswordApplyRow/PasswordApplyButton/Text (TMP)"), "변경", PasswordApplyLabel),   // loc-ignore
+            // ── 쓰지 않는 옛 팝업 둘의 본문(캐릭터 앱 C4c — 탭 안 확인 카드로 바뀐 뒤 옛 베이커의 복제 원본으로만 남았다, 화면에 나오지 않는다) ──
+            ("Dimmers/AlartDimmerReset/Alert/Main/Text (TMP)", OldResetPopupText, ""),
+            ("Dimmers/AlartDimmerLock/Alert/Main/Text (TMP)", "잠금을 활성화 합니다.", ""),   // loc-ignore
+            // ── 업데이트 탭(캐릭터 앱 C4d — 스펙 §3-8, 옛 UpdateTabBaker가 구운 글) ──
+            (PagePath("Update", "Card/CurrentVersionRow/Label"), "현재 버전", CurrentVersionLabel),   // loc-ignore
+            (PagePath("Update", "Card/CheckRow/Label"), "GitHub에서 최신 릴리스를 조회합니다", CheckRowLabel),   // loc-ignore
+            (PagePath("Update", "Card/CheckRow/CheckButton/Text (TMP)"), "최신 버전 확인", CheckButtonLabel),   // loc-ignore
+            (PagePath("Update", "Card/ReleaseNotesRow/Label"), "이번 릴리스에서 바뀐 점을 봅니다", NotesRowLabel),   // loc-ignore
+            (PagePath("Update", "Card/ReleaseNotesRow/ReleaseNotesButton/Text (TMP)"), "변경 내용 보기", NotesButtonLabel),   // loc-ignore
+            (PagePath("Update", "Card/IsUpdateCheckOnStartup/Text (TMP)"), "시작할 때 업데이트 확인", UpdateCheckOnStartupLabel),   // loc-ignore
+            (PagePath("Update", "Card/UpdateNowRow/Label"), "내려받아 적용하고 다시 시작합니다", UpdateNowRowLabel),   // loc-ignore
+            // ── 정보 탭(캐릭터 앱 C4d — 스펙 §3-8·§14-16; 이름과 버전·소개·링크 줄·접기는 런타임 GUI/SettingsUi/AboutTabView) ──
+            (PagePath("About", "Card/License"), OldAboutLicense, AboutLicenseText),
+            (PagePath("About", "Card/name"), "- 닉네임 : 멜리사J", AboutDeveloper),   // loc-ignore
+            // ── 개발자 도구 탭(캐릭터 앱 C4d — 스펙 §3-8, 옛 DebugTabBaker가 구운 글) ──
+            (PagePath("Debug", "LogCard/CardHeader"), "로그", AppLogHeader),   // loc-ignore
+            (PagePath("Debug", "LogCard/FilterRow/FilterVerbose/Text (TMP)"), "Verbose", FilterVerboseLabel),
+            (PagePath("Debug", "LogCard/FilterRow/FilterLog/Text (TMP)"), "Log", FilterLogLabel),
+            (PagePath("Debug", "LogCard/FilterRow/FilterWarning/Text (TMP)"), "Warn", FilterWarningLabel),
+            (PagePath("Debug", "LogCard/FilterRow/FilterError/Text (TMP)"), "Error", FilterErrorLabel),
+            (PagePath("Debug", "CharCard/BoundsRow/Label"), "화면 바운즈", ScreenBoundsLabel),   // loc-ignore
+            (PagePath("Debug", "WindowCard/HitRow/Label"), "히트 파츠", HitPartLabel),   // loc-ignore
+            (PagePath("Debug", "LogCard/LogRow/LogText"), "(로그 없음)", ""),   // loc-ignore — 탭이 보일 때마다 런타임이 다시 쓰는 자리 글
         };
 
         /// <summary>옛 감정 이미지 안내 글(비교용 원문 — 합니다체).</summary>
@@ -282,8 +437,18 @@ namespace OpenMascotAI.Settings
         const string OldVadAnnounce = "VAD 모델이 존재하지 않습니다.\n다운로드를 진행 할 수 있습니다.";   // loc-ignore — 옛 글자는 비교용 원문
         /// <summary>옛 사용 조건 동의 줄(비교용 원문 — 합니다체, 씬 글 끝의 줄바꿈은 베이커가 비교 때 떼어 낸다).</summary>
         const string OldVadAgreeLinkText = "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>모델의 사용 조항에 동의합니다.</u></color></link>";   // loc-ignore — 옛 글자는 비교용 원문
-        /// <summary>행 템플릿 라벨의 옛 자리 글(옛 초기화 탭 줄을 복제한 흔적 — 비교용 원문).</summary>
+        /// <summary>행 템플릿 라벨의 옛 자리 글(옛 초기화 탭 줄을 복제한 흔적 — 비교용 원문). 일반 탭 '설정 초기화' 줄의 옛 글도 같다(C4c).</summary>
         const string OldRowTemplateLabel = "설정을 처음 상태로 되돌립니다";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 접속 토큰 안내(비교용 원문 — 금지어 '토큰').</summary>
+        const string OldAccessTokenHint = "다른 컴퓨터의 서버에 접속할 때만 넣어요. 관리 패널에서 만든 토큰을 붙여 넣으세요.";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 '설정 초기화' 확인 카드 글(비교용 원문 — 합니다체·'클라이언트').</summary>
+        const string OldResetConfirmText = "설정을 처음 상태로 되돌립니다. 되돌린 뒤 자동으로 재시작됩니다.\n지워지는 것: 이 PC의 클라이언트 설정(서버 주소·그래픽·음성·잠금과 비밀번호·캐릭터 배치·자비스 허용, '다시 묻지 않기' 목록)\n남는 것: 서버의 대화 기록·기억·서버 설정, 캐릭터 파일, 자비스 메모·타이머, 표시 언어";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 잠금 확인 카드 글(비교용 원문 — 합니다체).</summary>
+        const string OldLockConfirmText = "잠금을 활성화합니다. 해제하려면 비밀번호가 필요합니다.";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>쓰지 않는 옛 초기화 팝업의 본문(비교용 원문 — 합니다체).</summary>
+        const string OldResetPopupText = "리셋 하시겠습니까?\n리셋 완료 후 자동 재시작\n됩니다.";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 정보 탭 라이선스 글(비교용 원문 — 합니다체).</summary>
+        const string OldAboutLicense = "해당 프로젝트는 MIT 라이선스의 영향을 받으며 일부 라이브러리는 다른 라이선스의 영향을 받습니다.";   // loc-ignore — 옛 글자는 비교용 원문
 
         /// <summary>창 제목 바꾸기: (GUI/TotalCanvas 아래 창 이름, 옛 제목, 새 제목) — 제목 글자(ChromeTitleBar/Title)와 크롬의 Title 값을 함께 바꾼다.</summary>
         public static readonly IReadOnlyList<(string Window, string From, string To)> WindowTitles = new[]
@@ -319,7 +484,18 @@ namespace OpenMascotAI.Settings
         /// <summary>옮기면서 라벨을 바꾸는 행(행 이름 → (옛 라벨 원문, 새 라벨 원문)). 옛 문구는 템플릿 행에도 남아 있어 번역표에서 지우지 않는다.</summary>
         public static readonly IReadOnlyDictionary<string, (string From, string To)> RowLabels = new Dictionary<string, (string, string)>
         {
-            ["IsCaptureVisible"] = ("캐릭터·UI 포함", CaptureVisibleLabel),   // loc-ignore — 옛 문구는 비교용 원문
+            // 옛 글은 C2가 구운 '캡처에 캐릭터·UI 포함'(그 전 원문 '캐릭터·UI 포함'은 C2 베이크로 씬에서 사라졌다) — 캐릭터 앱 C4c가 'UI' → '창'
+            ["IsCaptureVisible"] = (OldCaptureVisibleLabel, CaptureVisibleLabel),
+        };
+
+        /// <summary>
+        /// 글 칸 너비(GUI/TotalCanvas 기준 경로, 가로 px) — 새 이름이 옛 글 칸에 한 줄로 들어가지 않는 자리만 넓힌다(캐릭터 앱 C4c 실빌드 확인).
+        /// '마이크·리얼톡을 지난번 상태로 켜기'는 옛 칸(290 — 옛 이름 '시작할 때 마지막 상태로 켜기'에 맞춘 칸)에서 한글 글자 사이로 갈라져 '…켜' / '기'가
+        /// 되었다 — 같은 '시작할 때' 카드 인사 행의 칸(520)과 같게 한다. 베이커가 그 TMP의 RectTransform 가로만 바꾼다(멱등).
+        /// </summary>
+        public static readonly IReadOnlyList<(string Path, float Width)> LabelWidths = new[]
+        {
+            (PagePath("Etc", "StartupCard/IsRestoreLastState/Text (TMP)"), 520f),
         };
 
         /// <summary>
@@ -390,6 +566,21 @@ namespace OpenMascotAI.Settings
                 "일부만",   // loc-key
                 "켬",       // loc-key
             },
+            // 화면 읽는 해상도(캐릭터 앱 C4c — 옛 Low·Medium·High·Ultra). 저장값은 글이 아니라 자리 → Settings/GeneralTabModel.PixelValues(옛 이름 그대로)
+            ["RealtimePixel"] = new[]
+            {
+                "낮음",        // loc-key
+                "보통",        // loc-key
+                "높음",        // loc-key
+                "최고",        // loc-key
+            },
+            // 읽어 줄 알림(misc.alertNotification 0 끔·1 Windows·2 카카오톡+Windows — 옛 없음·윈도우·카톡+윈도우, 캐릭터 앱 C4c)
+            ["AlertNotification"] = new[]
+            {
+                "끔",                        // loc-key
+                "Windows 알림",              // loc-key
+                "카카오톡 + Windows 알림",    // loc-key
+            },
         };
 
         /// <summary>씬이 굽는 페이지(ContentArea 아래 이름) 순서 — 캐릭터·그래픽·소리·마이크·서버 연결·일반·잠금.</summary>
@@ -444,7 +635,7 @@ namespace OpenMascotAI.Settings
                 new Card("SpeakerCard"),
                 new Card("VadCard", VadHeader),
             },
-            // 서버 연결: 연결 설정(다른 PC 서버면 필수) → 상태 → 그래픽카드(정보) → 재부팅(되돌리기 어려운 버튼, 맨 아래).
+            // 서버 연결: 연결 설정(다른 PC 서버면 필수) → 상태 → 그래픽카드(정보) → 다시 시작(되돌리기 어려운 버튼, 맨 아래).
             // 연결 카드의 포트(고급)는 [서버 설정 적용] 바로 위 — 저장 방식 단계(C5)에서 그 버튼이 숨김이 되면 고급 줄이 맨 아래가 된다.
             ["Monitoring"] = new[]
             {
@@ -453,12 +644,12 @@ namespace OpenMascotAI.Settings
                 new Card("GpuCard"),
                 new Card("RebootCard", RebootHeader, new[] { "ForceReset" }),
             },
-            // 일반: 언어·창 배율(첫 실행에 만짐) → 시작할 때 → 리얼톡 묶음 → 알림 묶음 → 방해 금지 → 감정 분석 → 단축키(한 번 맞추면 끝) →
-            // 맨 아래 따로 떨어진 빨간 '설정 초기화' 카드(옛 초기화 탭)와 그 확인 카드. 리얼톡 세부(고급)는 리얼톡 카드 맨 아래.
+            // 일반: 언어·창 크기(첫 실행에 만짐) → 시작할 때 → 리얼톡 묶음 → 알림 묶음 → 방해 금지 → 내 감정 → 단축키(한 번 맞추면 끝) →
+            // 맨 아래 따로 떨어진 빨간 '설정 초기화' 카드(옛 초기화 탭)와 그 확인 카드. 리얼톡 세부(고급)는 리얼톡 카드 맨 아래. 머리글 셋은 캐릭터 앱 C4c(스펙 §3-6).
             ["Etc"] = new[]
             {
                 new Card("LanguageCard"),
-                new Card("WindowScaleCard"),
+                new Card("WindowScaleCard", WindowScaleHeader),
                 new Card("StartupCard", StartupHeader, new[] { "IsLaunchOnStartup", "IsRestoreLastState", "IsDailyGreeting" }),
                 new Card("RealTalkCard", RealTalkHeader,
                     new[] { "SpeakLevel", "RealtimePixel", "minSendInterval", "CaptureMonitor", "IsRealTalkLookup", "IsCaptureVisible" }),
@@ -466,7 +657,7 @@ namespace OpenMascotAI.Settings
                 new Card("NotificationFilterCard", NotificationHeader,
                     new[] { "AlertNotification", "NotiAllowRow", "NotiBlockRow", "NotiIntervalRow", "NotiCollectToggle", "NotiHint" }),
                 new Card("DoNotDisturbCard"),
-                new Card("EmotionAnalysisCard"),
+                new Card("EmotionAnalysisCard", EmotionHeader),
                 new Card("HotkeyCard"),
                 new Card(ResetCardId),
                 new Card(ResetConfirmCardId),
@@ -476,7 +667,7 @@ namespace OpenMascotAI.Settings
             {
                 new Card("Card"),
                 new Card("ConfirmCard"),
-                new Card(PasswordCardId),
+                new Card(PasswordCardId, PasswordHeader),
             },
         };
 

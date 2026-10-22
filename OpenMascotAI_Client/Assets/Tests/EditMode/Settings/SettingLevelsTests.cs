@@ -203,6 +203,35 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void ServerGeneralLockUpdateTabs_FollowTheSpecLevels()
+        {
+            // 캐릭터 앱 C4c·C4d(스펙 2026-10-16 §3-5~§3-8) 분류 확정 — 이 단계는 단계 표를 바꾸지 않는다(C1·C2가 넣은 단계가 스펙 표와 같다). [서버 설정 적용]의 숨김은 C5.
+            foreach (var id in new[]
+            {
+                "Monitoring/ConnectionCard/IP", "Monitoring/ConnectionCard/AccessToken", "Monitoring/ConnectionCard/AccessTokenHint", "Monitoring/StatusCard/Status",
+                "Etc/LanguageCard/UiLanguage", "Etc/WindowScaleCard/WindowScale", "Etc/StartupCard/IsLaunchOnStartup", "Etc/StartupCard/IsRestoreLastState",
+                "Etc/StartupCard/IsDailyGreeting", "Etc/RealTalkCard/SpeakLevel", "Etc/NotificationFilterCard/AlertNotification", "Etc/DoNotDisturbCard/DndScheduleToggle",
+                "Etc/DoNotDisturbCard/DndHint", "Etc/HotkeyCard", "Etc/ResetCard/ResetRow", "Etc/ResetConfirmCard",
+                "Lock/Card/LockOnRow", "Lock/Card/BootingLockSwitch", "Lock/ConfirmCard", "Lock/PasswordCard/NowPasswordPanel", "Lock/PasswordCard/PasswordApplyRow",
+                "Update/Card/CheckRow", "Update/Card/ReleaseNotesRow", "Update/Card/IsUpdateCheckOnStartup", "Update/Card/UpdateNowRow",
+            })
+                Assert.That(SettingLevels.Find(id)?.Level, Is.EqualTo(SettingLevel.Basic), id);
+            foreach (var id in new[]
+            {
+                "Monitoring/ConnectionCard/ServerPort", "Monitoring/GpuCard", "Monitoring/RebootCard", "Monitoring/RebootConfirmCard",
+                "Etc/RealTalkCard/RealtimePixel", "Etc/RealTalkCard/minSendInterval", "Etc/RealTalkCard/CaptureMonitor", "Etc/RealTalkCard/IsRealTalkLookup",
+                "Etc/RealTalkCard/IsCaptureVisible", "Etc/NotificationFilterCard/NotiAllowRow", "Etc/NotificationFilterCard/NotiHint", "Etc/EmotionAnalysisCard/Emotion",
+            })
+                Assert.That(SettingLevels.Find(id)?.Level, Is.EqualTo(SettingLevel.Advanced), id);
+            Assert.That(SettingLevels.Find("Monitoring/ConnectionCard/IP/MyIPViewButton").Level, Is.EqualTo(SettingLevel.Hidden), "MyIP — 결정 3");
+            Assert.That(SettingLevels.TryGetPageLevel("Debug", out var debug) && debug == SettingLevel.Advanced, Is.True, "개발자 도구 = 고급 전용");
+            Assert.That(SettingLevels.TryGetPageLevel("Guide", out var guide) && guide == SettingLevel.Basic, Is.True);
+            Assert.That(SettingLevels.TryGetPageLevel("About", out var about) && about == SettingLevel.Basic, Is.True);
+            Assert.That(SettingLevels.CardLevel("Etc", "EmotionAnalysisCard", _ => true, out var emotion) && emotion == SettingLevel.Advanced, Is.True,
+                "'내 감정' 카드는 통째로 고급 — 런타임 안내 줄(ViewRow_EmotionHint)도 카드와 함께 숨는다");
+        }
+
+        [Test]
         public void SoundMicTab_BasicRowsAndAdvancedNumbers()
         {
             // 캐릭터 앱 C4b(스펙 §3-4): 스피커·마이크(+ 안내 줄)·이름 부르면 대답·내 목소리만 듣기는 기본, 판정 숫자와 말 시작·끝 감지 파일 '있음' 줄은 고급,

@@ -137,7 +137,8 @@ namespace OpenMascotAI.Settings.Tests
         {
             var c4b = SettingsLayoutSpec.SceneTexts.Where(t => t.Path.StartsWith(VoiceContent) || t.Path.StartsWith(JarvisContent)).ToList();
             Assert.That(c4b.Count, Is.EqualTo(8), "소리·마이크 탭 7곳(칸 이름 2·말 시작·끝 감지 파일 3·템플릿 자리 글 2) + 자비스 탭 템플릿 자리 글 1");
-            Assert.That(SettingsLayoutSpec.SceneTexts.Count, Is.EqualTo(5 + 30 + 8), "배지 5 + 캐릭터·그래픽 30 + 소리·마이크·자비스 8 — 다른 탭의 글은 그 탭의 단계에서");
+            Assert.That(SettingsLayoutSpec.SceneTexts.Count, Is.EqualTo(5 + 30 + 8 + 32 + 17),
+                "배지 5 + 캐릭터·그래픽 30 + 소리·마이크·자비스 8 + 서버 연결·일반·잠금과 옛 팝업 둘 32(C4c) + 업데이트·정보·개발자 도구 17(C4d)");
             Assert.That(c4b.Select(t => t.Path).Distinct().Count(), Is.EqualTo(c4b.Count), "한 자리를 두 번 바꾸지 않는다");
             foreach (var (path, oldText, newText) in c4b)
                 Assert.That(newText, Is.Not.EqualTo(oldText), path);
@@ -267,8 +268,8 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(SettingsLayoutSpec.HeaderOf("BubbleInputCard"), Is.EqualTo("말풍선·입력"));
             Assert.That(SettingsLayoutSpec.HeaderOf("StartupCard"), Is.EqualTo("시작할 때"));
             Assert.That(SettingsLayoutSpec.HeaderOf("RealTalkCard"), Is.EqualTo("리얼톡"));
-            Assert.That(SettingsLayoutSpec.HeaderOf("NotificationFilterCard"), Is.EqualTo("알림 설정"));
-            Assert.That(SettingsLayoutSpec.HeaderOf("RebootCard"), Is.EqualTo("서버 재부팅"));
+            Assert.That(SettingsLayoutSpec.HeaderOf("NotificationFilterCard"), Is.EqualTo("알림 읽어 주기"), "옛 '알림 설정'(캐릭터 앱 C4c)");
+            Assert.That(SettingsLayoutSpec.HeaderOf("RebootCard"), Is.EqualTo("서버 다시 시작"), "옛 '서버 재부팅' — 용어 사전 '다시 시작'(캐릭터 앱 C4c)");
             Assert.That(SettingsLayoutSpec.HeaderOf("CharacterCard"), Is.Null, "머리글을 바꾸지 않는 카드는 null");
             Assert.That(SettingsLayoutSpec.RetiredHeaders, Is.SupersetOf(new[]
             {
@@ -323,7 +324,8 @@ namespace OpenMascotAI.Settings.Tests
         public void MainScene_CarriesMergedCardHeaders()
         {
             var texts = SceneTexts();
-            foreach (var header in new[] { "말풍선·입력", "시작할 때", "리얼톡", "알림 설정", "서버 재부팅", SettingsLayoutSpec.CaptureVisibleLabel })
+            // 알림·서버 다시 시작 머리와 캡처 줄 이름은 캐릭터 앱 C4c가 바꿨다(옛 '알림 설정'·'서버 재부팅'·'캡처에 캐릭터·UI 포함')
+            foreach (var header in new[] { "말풍선·입력", "시작할 때", "리얼톡", SettingsLayoutSpec.NotificationHeader, SettingsLayoutSpec.RebootHeader, SettingsLayoutSpec.CaptureVisibleLabel })
                 Assert.That(texts.Count(t => t == header), Is.GreaterThanOrEqualTo(1), header + " 문구가 씬에 없다 — SettingsLayoutBaker 실행");
         }
 
@@ -426,7 +428,9 @@ namespace OpenMascotAI.Settings.Tests
             var wanted = SettingsLayoutSpec.SceneTexts.Select(t => t.To).Where(t => t.Length > 0)
                 .Concat(new[] { SettingsLayoutSpec.CharacterViewHeader, SettingsLayoutSpec.SizeHeader, SettingsLayoutSpec.ReactionHeader, SettingsLayoutSpec.QualityHeader,
                                 SettingsLayoutSpec.FrameHeader, SettingsLayoutSpec.AntiAliasingHeader, SettingsLayoutSpec.GraphicsDetailHeader,
-                                SettingsLayoutSpec.CallHeader, SettingsLayoutSpec.VadHeader })   // 소리·마이크 탭 머리 둘(캐릭터 앱 C4b)
+                                SettingsLayoutSpec.CallHeader, SettingsLayoutSpec.VadHeader,   // 소리·마이크 탭 머리 둘(캐릭터 앱 C4b)
+                                SettingsLayoutSpec.RebootHeader, SettingsLayoutSpec.WindowScaleHeader, SettingsLayoutSpec.NotificationHeader,
+                                SettingsLayoutSpec.EmotionHeader, SettingsLayoutSpec.PasswordHeader })   // 서버 연결·일반·잠금 탭 머리 다섯(캐릭터 앱 C4c)
                 .Concat(SettingsLayoutSpec.DropdownOptions.Values.SelectMany(o => o))
                 .Distinct().ToList();
             var missing = wanted.Where(t => !texts.Contains(t)).ToArray();
@@ -460,7 +464,114 @@ namespace OpenMascotAI.Settings.Tests
             var old = new[] { "출력 장치", "호출 활성화", "VAD 안내", "VAD 모델이 존재하지 않습니다.\n다운로드를 진행 할 수 있습니다." };
             var left = old.Where(t => texts.Contains(t)).Concat(texts.Where(t => t.Contains("모델의 사용 조항에 동의합니다."))).ToArray();
             Assert.That(left, Is.Empty, "옛 글이 씬에 남아 있다(베이커 미실행 또는 옛 탭 베이커 재실행): " + string.Join(", ", left));
-            Assert.That(texts.Count(t => t == "설정을 처음 상태로 되돌립니다"), Is.EqualTo(1), "행 템플릿 자리 글 셋을 비우면 '설정 초기화' 줄 하나만 남는다");
+            Assert.That(texts.Count(t => t == "설정을 처음 상태로 되돌립니다"), Is.EqualTo(0), "행 템플릿 자리 글 셋(C4b)과 '설정 초기화' 줄(C4c — 해요체)을 모두 바꿨다");
+        }
+
+        // ── 서버 연결·일반·잠금 탭(캐릭터 앱 C4c — 스펙 2026-10-16 §3-5·§3-6·§3-7·§5) ──────────────────────────
+        const string MonitoringContent = "SettingPanel/ContentArea/Monitoring/Viewport/Content/", EtcContent = "SettingPanel/ContentArea/Etc/Viewport/Content/",
+                     LockContent = "SettingPanel/ContentArea/Lock/Viewport/Content/";
+        const string UpdateContent = "SettingPanel/ContentArea/Update/Viewport/Content/", AboutContent = "SettingPanel/ContentArea/About/Viewport/Content/",
+                     DebugContent = "SettingPanel/ContentArea/Debug/Viewport/Content/";
+
+        static string ToOf(string from) => SettingsLayoutSpec.SceneTexts.Single(t => t.From == from).To;
+
+        [Test]
+        public void SceneTexts_ServerGeneralLockTabs_ChangeOnlyTheirOwnPages()
+        {
+            var c4c = SettingsLayoutSpec.SceneTexts.Where(t => !IsBadge(t) && (t.Path.StartsWith(MonitoringContent) || t.Path.StartsWith(EtcContent)
+                                                                             || t.Path.StartsWith(LockContent) || t.Path.StartsWith("Dimmers/"))).ToList();
+            Assert.That(c4c.Count, Is.EqualTo(32), "서버 연결 9 + 일반 10 + 잠금 11 + 쓰지 않는 옛 팝업 본문 2");
+            Assert.That(c4c.Select(t => t.Path).Distinct().Count(), Is.EqualTo(c4c.Count), "한 자리를 두 번 바꾸지 않는다");
+            foreach (var (path, oldText, newText) in c4c)
+                Assert.That(newText, Is.Not.EqualTo(oldText), path);
+            // 스펙 §3-5·§5-3 — 관리 패널이 가리키는 칸 이름(client_screens.js serverIp·autostart와 같은 말)
+            Assert.That(ToOf("서버 IP"), Is.EqualTo("서버 주소"));
+            Assert.That(ToOf("시작 시 자동 실행"), Is.EqualTo("Windows를 켜면 함께 켜기"));
+            Assert.That(ToOf("고유 IP 입력"), Is.EqualTo("비워 두면 이 컴퓨터"));
+            Assert.That(ToOf("포트 번호 입력"), Is.EqualTo("비워 두면 3545"));
+            Assert.That(ToOf("서버 포트 번호"), Is.EqualTo(SettingLevels.NoticePort), "숨긴 값 알림 이름과 같은 말");
+            Assert.That(ToOf("접속 토큰"), Is.EqualTo("접속 코드"));
+            Assert.That(ToOf("서버 재부팅"), Is.EqualTo(SettingsLayoutSpec.RebootHeader), "버튼 글 = 카드 머리");
+            Assert.That(ToOf("사용자 감정 분석"), Is.EqualTo(SettingLevels.NoticeEmotion), "숨긴 값 알림 이름과 같은 말");
+            Assert.That(ToOf("잠금 활성화"), Is.EqualTo("잠그기"));
+            Assert.That(ToOf("잠금"), Is.EqualTo("잠그기"), "확인 카드 버튼도 동사");
+            Assert.That(ToOf("변경"), Is.EqualTo("바꾸기"));
+            var reset = c4c.Single(t => t.Path.EndsWith(SettingsLayoutSpec.ResetConfirmCardId + "/Notice")).To;
+            Assert.That(reset, Does.StartWith("설정을 처음 상태로 되돌릴까요? 되돌린 뒤 앱이 다시 시작돼요.").And.Contains("캐릭터 앱 설정").And.Not.Contains("클라이언트"));
+            // 쓰지 않는 옛 팝업 둘(지금은 탭 안 확인 카드)의 본문은 비운다 — 번역 표·문구 게이트에 옛 합니다체가 남지 않게
+            Assert.That(c4c.Where(t => t.Path.StartsWith("Dimmers/")).Select(t => t.To), Is.EqualTo(new[] { "", "" }));
+            foreach (var (path, _, newText) in c4c)
+            {
+                StringAssert.DoesNotContain("니다", newText, path + " — 해요체");
+                StringAssert.DoesNotContain("토큰", newText, path);
+            }
+        }
+
+        [Test]
+        public void SceneTexts_UpdateAboutDeveloperTabs_ChangeOnlyTheirOwnPages()
+        {
+            var c4d = SettingsLayoutSpec.SceneTexts.Where(t => t.Path.StartsWith(UpdateContent) || t.Path.StartsWith(AboutContent)
+                                                               || t.Path.StartsWith(DebugContent)).ToList();
+            Assert.That(c4d.Count, Is.EqualTo(17), "업데이트 7 + 정보 2 + 개발자 도구 8");
+            Assert.That(c4d.Select(t => t.Path).Distinct().Count(), Is.EqualTo(c4d.Count));
+            foreach (var (path, oldText, newText) in c4d)
+                Assert.That(newText, Is.Not.EqualTo(oldText), path);
+            Assert.That(ToOf("최신 버전 확인"), Is.EqualTo("새 버전 확인"), "관리 패널 업데이트 탭과 같은 이름");
+            Assert.That(ToOf("변경 내용 보기"), Is.EqualTo("바뀐 점 보기 ↗"));
+            Assert.That(ToOf("시작할 때 업데이트 확인"), Is.EqualTo("앱을 켤 때 새 버전 확인"));
+            Assert.That(ToOf("- 닉네임 : 멜리사J"), Is.EqualTo("개발: 멜리사J (MelissaJSM)"), "관리 패널 정보 탭과 같은 개발자 표기");
+            Assert.That(ToOf("로그"), Is.EqualTo("앱 기록"), "대화 기록 창이 아니라 앱 기록(스펙 §6)");
+            Assert.That(c4d.Where(t => t.Path.Contains("/FilterRow/")).Select(t => t.To), Is.EqualTo(new[] { "자세히", "일반", "경고", "오류" }));
+            Assert.That(ToOf("화면 바운즈"), Is.EqualTo("화면 영역"));
+            Assert.That(ToOf("히트 파츠"), Is.EqualTo("마우스 아래 부위"));
+            foreach (var (path, _, newText) in c4d)
+                StringAssert.DoesNotContain("니다", newText, path + " — 해요체");
+        }
+
+        [Test]
+        public void ServerGeneralLockHeadersAndOptions_FollowTheSpec()
+        {
+            Assert.That(SettingsLayoutSpec.HeaderOf("WindowScaleCard"), Is.EqualTo("창 크기"));
+            Assert.That(SettingsLayoutSpec.HeaderOf("EmotionAnalysisCard"), Is.EqualTo("내 감정"));
+            Assert.That(SettingsLayoutSpec.HeaderOf(SettingsLayoutSpec.PasswordCardId), Is.EqualTo("비밀번호 바꾸기"));
+            Assert.That(SettingsLayoutSpec.HeaderOf("ConnectionCard"), Is.Null, "'서버 연결 설정'은 그대로");
+            Assert.That(SettingsLayoutSpec.HeaderOf("LanguageCard"), Is.Null, "'언어 (Language)'는 그대로");
+            // 선택지는 글만 바뀐다 — 저장값은 자리(알림)와 옛 영어 이름(해상도 — Settings/GeneralTabModel.PixelValues)
+            Assert.That(SettingsLayoutSpec.DropdownOptions["RealtimePixel"], Is.EqualTo(new[] { "낮음", "보통", "높음", "최고" }));
+            Assert.That(SettingsLayoutSpec.DropdownOptions["RealtimePixel"].Length, Is.EqualTo(GeneralTabModel.PixelValues.Length));
+            Assert.That(SettingsLayoutSpec.DropdownOptions["AlertNotification"], Is.EqualTo(new[] { "끔", "Windows 알림", "카카오톡 + Windows 알림" }));
+            Assert.That(SettingsLayoutSpec.RowLabels["IsCaptureVisible"].To, Is.EqualTo("캡처에 캐릭터·창 포함"));
+        }
+
+        [Test]
+        public void LabelWidths_WidenOnlyTheRestoreRowLabelToTheGreetingRow()
+        {
+            // 실빌드 확인(캐릭터 앱 C4c): 새 이름 '마이크·리얼톡을 지난번 상태로 켜기'가 옛 칸(290px)에서 '…켜' / '기'로 갈라졌다 — 그 글 칸만, 이름을 바꾸는
+            // 바로 그 자리(SceneTexts의 경로)를 같은 카드 인사 행의 칸(520px)만큼 넓힌다
+            var restore = SettingsLayoutSpec.SceneTexts.Single(t => t.To == SettingsLayoutSpec.RestoreLastStateLabel).Path;
+            Assert.That(SettingsLayoutSpec.LabelWidths, Is.EqualTo(new[] { (restore, 520f) }));
+        }
+
+        [Test]
+        public void MainScene_HasNoOldServerGeneralLockUpdateAboutDeveloperTexts()
+        {
+            // 캐릭터 앱 C4c·C4d — 베이크 뒤 씬 어디에도 남지 않는 옛 글. 옛 머리 '사용자 감정인식 설정'·'서버 그래픽카드 상태 확인'·'서버 상태 확인' 등은 지운 옛 제목
+            // 오브젝트(*Title — 비활성)의 덮어쓰기 값에 남아 보지 않는다. 같은 낱말이 다른 곳의 자리 글인 '잠금'·'로그'·'변경'도 뺐다.
+            var texts = AllSceneStrings();
+            var old = new[]
+            {
+                "서버 IP", "고유 IP 입력", "접속 토큰", "다른 컴퓨터의 서버에 접속할 때만 넣어요. 관리 패널에서 만든 토큰을 붙여 넣으세요.", "서버 포트 번호", "포트 번호 입력",
+                "확인중..", "서버 연결 후 표시됩니다", "서버 재부팅", "창 배율", "설정·로그·매핑 창과 우클릭 메뉴", "시작 시 자동 실행", "시작할 때 마지막 상태로 켜기",
+                "분석 해상도", "전송 간격", "캡처 디스플레이", "캡처에 캐릭터·UI 포함", "알림 설정", "알림 감지", "사용자 감정 분석", "Low", "Medium", "Ultra",
+                "윈도우", "카톡+윈도우", "잠금을 활성화합니다. 해제하려면 비밀번호가 필요합니다.", "잠금 활성화", "부팅 시 잠금", "화면 잠금", "현재 비밀번호",
+                "초기 비밀번호는 3545 입니다.", "신규 비밀번호를 입력하세요.", "새 비밀번호 확인", "다시한번 입력해주세요.", "잠금을 활성화 합니다.",
+                "리셋 하시겠습니까?\n리셋 완료 후 자동 재시작\n됩니다.", "GitHub에서 최신 릴리스를 조회합니다", "최신 버전 확인", "이번 릴리스에서 바뀐 점을 봅니다",
+                "변경 내용 보기", "시작할 때 업데이트 확인", "내려받아 적용하고 다시 시작합니다", "현재 버전",
+                "해당 프로젝트는 MIT 라이선스의 영향을 받으며 일부 라이브러리는 다른 라이선스의 영향을 받습니다.", "- 닉네임 : 멜리사J",
+                "Verbose", "Warn", "화면 바운즈", "히트 파츠", "(로그 없음)",
+            };
+            var left = old.Where(t => texts.Contains(t)).Concat(texts.Where(t => t.StartsWith("설정을 처음 상태로 되돌립니다. 되돌린 뒤"))).ToArray();
+            Assert.That(left, Is.Empty, "옛 글이 씬에 남아 있다(베이커 미실행 또는 옛 탭 베이커 재실행): " + string.Join(", ", left));
         }
 
         // ── 프리팹 글자(캐릭터 앱 C3 — C1 검토 후속 I1) ──────────────────────────

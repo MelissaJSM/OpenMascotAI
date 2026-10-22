@@ -5,6 +5,7 @@
 // 캐릭터 탭 말풍선·입력 카드 등), 없앤 행 삭제(위젯 배열 자리는 결번 null), 드롭다운 옵션 문구, 재부팅 카드 분리, 씬 글자 바꾸기(배지·창 제목),
 // '설정 초기화' 빨간 카드(머리·버튼 위험색, 위 간격), 프리팹 글자 바꾸기(PrefabTexts — 프리팹 에셋을 열어 고친 뒤 저장, 씬을 열지 않는 BakePrefabTexts도 있다),
 // 캐릭터 탭 3D 보기 카드 나누기(말풍선·입력 카드 복제 + 3D 행 옮기기)·행 안 버튼 옮기기(ButtonMoves — [표정·모션 설정])·캐릭터·그래픽 탭 글자(캐릭터 앱 C4a),
+// 글 칸 너비(LabelWidths — 새 이름이 옛 칸에 한 줄로 들어가지 않는 자리, 캐릭터 앱 C4c),
 // 빈 카드 삭제, 머리글 교체, 행·카드 순서 정렬(기본 카드의 고급 줄은 맨 아래), SelfCheck, 저장.
 // Content·카드가 VerticalLayoutGroup이라 순서는 형제 순서가 전부다(좌표 계산 없음). 멱등 — 이미 적용된 씬에 다시 돌려도 결과가 같다.
 // 실행 순서: 이 베이커 → Editor/SettingTabOrderBaker(없앤 탭의 나브 버튼·11탭 순서·탭 이름). 둘 다 SelfCheck를 통과해야 저장한다.
@@ -14,7 +15,7 @@
 // 실행: 메뉴 Tools/OpenMascotAI/Bake Settings Layout 또는 배치 -executeMethod OpenMascotAI.EditorTools.SettingsLayoutBaker.Bake
 //       (프리팹 글자만: Tools/OpenMascotAI/Bake Prefab Texts 또는 -executeMethod OpenMascotAI.EditorTools.SettingsLayoutBaker.BakePrefabTexts — 씬을 열지 않는다)
 // EN: Re-stacks the settings cards to SettingsLayoutSpec (merge tabs by moving cards and deleting the emptied pages, rename, move rows
-//     across cards/tabs, split the reboot card, replace scene texts, style the red reset card, drop emptied cards, retitle headers,
+//     across cards/tabs, split the reboot card, replace scene texts, widen label boxes, style the red reset card, drop emptied cards, retitle headers,
 //     order siblings), self-checks and saves MainScene. Idempotent. Run SettingTabOrderBaker right after it.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
@@ -140,6 +141,13 @@ namespace OpenMascotAI.EditorTools
             {
                 var tmp = TextAt(canvas, path, oldText, newText);
                 if (tmp.text.Trim() != newText) { tmp.text = newText; MarkDirty(tmp); }
+            }
+
+            // 3-2b) 글 칸 너비(스펙 LabelWidths — 새 이름이 옛 칸에 한 줄로 들어가지 않는 자리, 캐릭터 앱 C4c). 그 TMP의 RectTransform 가로만 바꾼다(멱등)
+            foreach (var (path, width) in SettingsLayoutSpec.LabelWidths)
+            {
+                var rect = canvas.Find(path) as RectTransform ?? throw new Exception("너비를 바꿀 글 칸 없음 — " + path);
+                if (!Mathf.Approximately(rect.sizeDelta.x, width)) { rect.sizeDelta = new Vector2(width, rect.sizeDelta.y); MarkDirty(rect); }
             }
 
             // 3-3) 창 제목(스펙 WindowTitles — 로그 → 대화 기록, 캐릭터 매핑 → 표정·모션 설정): 제목 글자와 크롬의 Title 값
@@ -601,6 +609,8 @@ namespace OpenMascotAI.EditorTools
             // 씬 글자·창 제목
             foreach (var (path, _, to) in SettingsLayoutSpec.SceneTexts)
                 Must(TextAt(canvas, path, to, to).text.Trim() == to, $"{path} 글 ≠ «{to}»");
+            foreach (var (path, width) in SettingsLayoutSpec.LabelWidths)
+                Must(canvas.Find(path) is RectTransform rect && Mathf.Approximately(rect.sizeDelta.x, width), $"{path} 너비 ≠ {width}");
             foreach (var (window, _, to) in SettingsLayoutSpec.WindowTitles)
             {
                 Must(TextAt(canvas, window + "/ChromeTitleBar/Title", to, to).text.Trim() == to, $"{window} 제목 ≠ «{to}»");
@@ -635,6 +645,7 @@ namespace OpenMascotAI.EditorTools
             CheckPrefabTexts();
             Debug.Log("[SettingsLayoutBaker] SelfCheck 통과 — 탭 합치기·씬 글자 " + SettingsLayoutSpec.SceneTexts.Count + "곳·창 제목 "
                       + SettingsLayoutSpec.WindowTitles.Count + "곳·설정 초기화 카드·3D 보기 카드·버튼 옮기기 " + SettingsLayoutSpec.ButtonMoves.Count
+                      + "곳·글 칸 너비 " + SettingsLayoutSpec.LabelWidths.Count
                       + "곳·프리팹 글자 " + SettingsLayoutSpec.PrefabTexts.Count + "곳");
         }
 
