@@ -6,8 +6,9 @@
 // (앱 글꼴 Galmuri11 — 빈 네모로 나왔다) 머리 표시를 ▶·▼로 그린다.
 // 만드는 법: DetailToggle.Create(부모, 글꼴 빌릴 TMP, 이름, 글자 크기) — 세로 레이아웃 안에 넣으면 제 높이를 알린다(ContentSizeFitter). 글자 크기를 주지 않으면
 // UiTheme.FontSmall(설정 창), 시작 화면(1920×1080 기준 캔버스)은 크게 준다(줄 높이도 그에 맞춰 늘어난다).
-// 쓰는 곳: 시작 화면 실패(Intro/IntroView — C3)·서버 연결 탭 상태 카드(GUI/SettingsUi/ServerStatusExtras — C3). 다음 단계: 업데이트 오류·내 목소리 실패 코드·
-// 캐릭터 가져오기 실패 창·표정·모션 창 오류·정보 탭 사용한 라이브러리.
+// 쓰는 곳: 시작 화면 실패(Intro/IntroView — C3)·서버 연결 탭 상태 카드(GUI/SettingsUi/ServerStatusExtras — C3)·업데이트 탭 확인 실패(UpdateTabController — C4d).
+// 정보 탭 '▸ 사용한 라이브러리'(GUI/SettingsUi/AboutTabView — C4d)는 링크가 든 씬 줄을 그대로 접으므로 이 부품 대신 같은 펼침 표시 규칙(DrawsSmallGlyphs ·
+// DetailToggleModel.FoldHeader)만 쓴다. 다음 단계: 내 목소리 실패 코드·캐릭터 가져오기 실패 창·표정·모션 창 오류.
 // EN: The "Details" fold — an accent "▸ Details" line that expands grey raw text plus a Copy button; hidden when empty; the
 //     expanded text is skipped by the simple-view text check. Built at runtime via Create (optional font size for the intro canvas).
 // ──────────────────────────────────────────────────────────────────────────────
@@ -54,7 +55,7 @@ namespace OpenMascotAI.GUI.Widgets
             root.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             var toggle = root.gameObject.AddComponent<DetailToggle>();
-            toggle._smallGlyphs = CanDraw(fontSource.font, DetailToggleModel.ClosedGlyph + DetailToggleModel.OpenGlyph);
+            toggle._smallGlyphs = DrawsSmallGlyphs(fontSource.font);
             var headerBtn = NewButton("Header", root, fontSource, UiTheme.Accent, size, line, out toggle._header);
             headerBtn.onClick.AddListener(() => toggle.SetExpanded(!toggle.Expanded));
 
@@ -162,6 +163,9 @@ namespace OpenMascotAI.GUI.Widgets
             label.textWrappingMode = TextWrappingModes.NoWrap;
             return btn;
         }
+
+        /// <summary>글꼴이 작은 펼침 표시(▸·▾)를 그리는가 — 아니면 ▶·▼(DetailToggleModel.HeaderText·FoldHeader의 smallGlyphs). 정보 탭 접힘 줄도 같은 규칙으로 고른다.</summary>
+        public static bool DrawsSmallGlyphs(TMP_FontAsset font) => CanDraw(font, DetailToggleModel.ClosedGlyph + DetailToggleModel.OpenGlyph);
 
         /// <summary>글꼴(대체 글꼴 포함, 동적 글꼴이면 원본에서 더해 보고)이 glyphs의 글자를 모두 그리는가 — 글꼴을 모르면 그린다고 본다.</summary>
         static bool CanDraw(TMP_FontAsset font, string glyphs)

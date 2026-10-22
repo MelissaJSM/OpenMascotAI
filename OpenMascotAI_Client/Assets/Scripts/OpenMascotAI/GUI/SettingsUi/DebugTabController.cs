@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/DebugTabController.cs
-// 설정창 '디버그' 탭 컨트롤러 — 성능/캐릭터/창·입력 값과 로그 링 버퍼를 탭이 보이는 동안 0.25초 틱으로 갱신하고,
-// 60초 유휴 측정 모드(PerfProbe)를 돌려 결과 블록을 만든다. UiRuntimeBootstrap.Tabs가 페이지에 AddComponent 후 Bind를 부른다.
+// 설정창 '디버그' 탭(지금 이름 '개발자 도구' — 고급 전용) 컨트롤러 — 성능/캐릭터/창·입력 값과 로그 링 버퍼(카드 이름 '앱 기록')를 탭이 보이는 동안 0.25초 틱으로
+// 갱신하고, 60초 유휴 측정 모드(PerfProbe)를 돌려 결과 블록을 만든다. UiRuntimeBootstrap.Tabs가 페이지에 AddComponent 후 Bind를 부른다. 탭 맨 위에 경고 한 줄
+// (공통 §4-1 — 기록에 대화 내용이 섞인다, 스펙 2026-10-16 character-app-ui §3-8, 캐릭터 앱 C4d)을 런타임 줄로 둔다.
 // EN: Settings 'Debug' tab: refreshes perf/character/window values and the log buffer on a 0.25s tick while visible,
 //     and runs the 60-second idle measurement mode that fills PerfProbe. Attached and bound by UiRuntimeBootstrap.Tabs.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -34,6 +35,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         const float TickSeconds = 0.25f;
         const float MeasureSeconds = 60f;          // 측정 모드 자동 정지
         const string MeasureStartLabel = "측정 시작", MeasureStopLabel = "측정 정지";   // loc-key
+        /// <summary>탭 맨 위 경고 줄 이름(Content의 직계 자식 — 런타임 예약 앞붙이, 카드가 아니다).</summary>
+        public const string WarningName = SettingLevels.RuntimeRowPrefix + "DeveloperWarning";
 
         // 의존(배선 시 주입) — 비어 있으면 해당 값은 "—"
         CharacterHost _host;
@@ -77,6 +80,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _host = host; _bounds = bounds; _hit = hit; _scale = scale; _app = app;
             var content = page != null ? page.Find("Viewport/Content") : null;
             if (content == null) { Debug.LogError("[DebugTab] 페이지 구성 결손(DebugTabBaker 재실행 필요) — 배선 생략"); return; }
+            AddWarningLine(page, content);
 
             _fps = Value(content, "PerfCard/FpsRow"); _memory = Value(content, "PerfCard/MemoryRow");
             _char = Value(content, "CharCard/CharRow"); _posScale = Value(content, "CharCard/PosScaleRow"); _boundsText = Value(content, "CharCard/BoundsRow");
@@ -109,9 +113,29 @@ namespace OpenMascotAI.GUI.SettingsUi
             PaintMeasure();
             PaintFilters();
 
-            _relay = page.GetComponent<PageVisibilityRelay>() ?? page.gameObject.AddComponent<PageVisibilityRelay>();
+            // 이미 있으면 그것을 — 'GetComponent() ?? AddComponent()'는 Unity의 파괴된 오브젝트 판정을 건너뛴다(C3 검토 후속 M11 — C4a가 넘긴 자리, 캐릭터 앱 C4d)
+            if (!page.TryGetComponent(out _relay)) _relay = page.gameObject.AddComponent<PageVisibilityRelay>();
             _relay.VisibilityChanged += OnVisibility;
             if (_relay.IsVisible) OnVisibility(true);
+        }
+
+        /// <summary>
+        /// 탭 맨 위 경고 한 줄(멱등) — 문제를 알릴 때 쓰는 화면이고 아래 기록에 대화 내용이 섞일 수 있다(DebugTabModel.WarningText). 자비스 탭 카드의 RowTemplate을
+        /// 복제한 안내 줄(TemplateRowFactory.Note)을 Content 맨 위에 두고 경고 색으로. Content의 세로 레이아웃이 높이를 정하므로 줄의 높이 맞춤(ContentSizeFitter)은 뺀다.
+        /// 견본이 없으면 경고 로그만(탭의 다른 배선은 그대로).
+        /// </summary>
+        static void AddWarningLine(Transform page, Transform content)
+        {
+            if (content.Find(WarningName) != null) return;
+            var settingRt = page.parent != null ? page.parent.parent : null;   // ContentArea/Debug → SettingPanel
+            var template = RuntimeRows.RowTemplate(settingRt);
+            var label = template != null ? TemplateRowFactory.Note(template, content, DebugTabModel.WarningText) : null;
+            if (label == null) { Debug.LogWarning("[DebugTab] 맨 위 경고 줄 생략 — 자비스 RowTemplate " + (template != null)); return; }
+            var row = label.transform.parent;
+            row.name = WarningName;
+            row.SetSiblingIndex(0);
+            label.color = UiTheme.Warning;
+            if (row.TryGetComponent(out ContentSizeFitter fitter)) Destroy(fitter);
         }
 
         /// <summary>행 경로의 "Value" TMP를 찾는다.</summary>

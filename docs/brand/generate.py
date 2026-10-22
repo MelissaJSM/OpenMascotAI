@@ -6,6 +6,7 @@ docs/brand/*.svg 를 원본으로 두고, Chrome 헤드리스로 PNG를 뽑아
     python docs/brand/generate.py               # 전체
     python docs/brand/generate.py about-en      # About 배너 영어판만(기존 PNG는 그대로)
     python docs/brand/generate.py about-server  # 서버 About 배너만(한국어·영어 — 관리 패널 정보 탭)
+    python docs/brand/generate.py about-client  # 캐릭터 앱 정보 탭 배너만(한국어·영어 — 히어로·아이콘·서버 배너는 그대로)
 
 - 색: 클라이언트 UiTheme.Accent #7C5CFF, 서버 --accent #4F8CFF (각 프로젝트의 단일 출처 토큰과 일치)
 - 공통 마크 = 보라→파랑 그라데이션 말풍선 + 두 눈 ("말하는 마스코트", 클라+서버가 합쳐진 하나)
@@ -95,6 +96,12 @@ TAGLINE_SERVER_KO = "바탕화면 위의 Live2D / VRM 캐릭터 · 이 컴퓨터
 TAGLINE_SERVER_EN = "Live2D / VRM desktop companion · a server on your own computer"
 CHIP_SERVER_KO = ("서버", "관리 패널")
 CHIP_SERVER_EN = ("Server", "control panel")
+# 캐릭터 앱 정보 탭 배너(스펙 2026-10-16 character-app-ui §3-8·§14-16, 캐릭터 앱 C4d): 옛 슬로건 "모든 AI 추론은 로컬 GPU에서"는 외부 서비스 모드에서 거짓이고
+# 칩 "Client · Unity 6 · Windows"와 함께 금지어(GPU·client)라, 서버 배너처럼 그 앱이 무엇인지만 말한다. README 히어로(TAGLINE_KO·CHIP_CLIENT)는 덩어리 3에서.
+TAGLINE_CLIENT_KO = "바탕화면 위의 Live2D / VRM 캐릭터 · 서버와 이어지는 캐릭터 앱"
+TAGLINE_CLIENT_EN = "Live2D / VRM desktop companion · the character app for your server"
+CHIP_CLIENT_KO = ("캐릭터 앱", "Windows")
+CHIP_CLIENT_EN = ("Character app", "Windows")
 
 
 def svg_banner(bg: str, chips: str, tagline: str = TAGLINE_KO) -> str:
@@ -118,9 +125,16 @@ def svg_hero() -> str:
     return svg_banner(BG, CHIP_CLIENT + f'<g transform="translate(400 0)">{CHIP_SERVER}</g>')
 
 
-def svg_about_client(tagline: str = TAGLINE_KO) -> str:
-    """클라 About me 배너: 배경 = UiTheme.Surface(#262939, About 카드색), Client 칩만."""
-    return svg_banner("#262939", CHIP_CLIENT, tagline)
+def chip_client_about(name: str, sub: str) -> str:
+    """캐릭터 앱 정보 탭 배너의 칩 — 클라이언트 아이콘 + 이름(밝게) · 하는 곳(흐리게). 기술 이름(Unity 6)은 넣지 않는다."""
+    return (f'<g transform="scale(0.22)"><rect width="256" height="256" rx="58" fill="{PURPLE}"/>'
+            f'<path d="{BUBBLE}" fill="#FFFFFF"/>{EYES.format(c=PURPLE)}</g>'
+            f'<text x="72" y="38" font-family="{FONT}" font-size="24" fill="{TEXT}">{name} <tspan fill="{MUTED}">· {sub}</tspan></text>')
+
+
+def svg_about_client(tagline: str = TAGLINE_CLIENT_KO, chip: tuple = CHIP_CLIENT_KO) -> str:
+    """캐릭터 앱 정보 탭 배너: 배경 = UiTheme.Surface(#262939, 정보 카드색), 캐릭터 앱 칩만(기술 이름 없이)."""
+    return svg_banner("#262939", chip_client_about(*chip), tagline)
 
 
 def chip_server_about(name: str, sub: str) -> str:
@@ -196,9 +210,9 @@ def render_about_en(chrome: str) -> None:
 
     한국어판 PNG는 건드리지 않는다(`generate.py about-en`으로 이것만 다시 뽑을 수 있다).
     """
-    (BRAND / "about-client-en.svg").write_text(svg_about_client(TAGLINE_EN), encoding="utf-8")
+    (BRAND / "about-client-en.svg").write_text(svg_about_client(TAGLINE_CLIENT_EN, CHIP_CLIENT_EN), encoding="utf-8")
     (BRAND / "about-server-en.svg").write_text(svg_about_server(TAGLINE_SERVER_EN, CHIP_SERVER_EN), encoding="utf-8")
-    render(svg_about_client(TAGLINE_EN), 1280, 400, CLIENT_LOC_DIR / "openmascotai_about_en.png", chrome)
+    render(svg_about_client(TAGLINE_CLIENT_EN, CHIP_CLIENT_EN), 1280, 400, CLIENT_LOC_DIR / "openmascotai_about_en.png", chrome)
     render(svg_about_server(TAGLINE_SERVER_EN, CHIP_SERVER_EN), 1280, 400, SERVER_DIR / "openmascotai_about_en.png", chrome)
 
 
@@ -210,11 +224,19 @@ def render_about_server(chrome: str) -> None:
     render(svg_about_server(TAGLINE_SERVER_EN, CHIP_SERVER_EN), 1280, 400, SERVER_DIR / "openmascotai_about_en.png", chrome)
 
 
+def render_about_client(chrome: str) -> None:
+    """캐릭터 앱 정보 탭 배너만(한국어 → Assets/Icons/Brand, 영어 → Assets/Resources/Localization — 언어별 스프라이트 규칙). 히어로·아이콘·서버 배너는 그대로."""
+    (BRAND / "about-client.svg").write_text(svg_about_client(), encoding="utf-8")
+    (BRAND / "about-client-en.svg").write_text(svg_about_client(TAGLINE_CLIENT_EN, CHIP_CLIENT_EN), encoding="utf-8")
+    render(svg_about_client(), 1280, 400, CLIENT_DIR / "openmascotai_about.png", chrome)
+    render(svg_about_client(TAGLINE_CLIENT_EN, CHIP_CLIENT_EN), 1280, 400, CLIENT_LOC_DIR / "openmascotai_about_en.png", chrome)
+
+
 def main() -> None:
     if len(sys.argv) > 1:
-        modes = {"about-en": render_about_en, "about-server": render_about_server}
+        modes = {"about-en": render_about_en, "about-server": render_about_server, "about-client": render_about_client}
         if sys.argv[1] not in modes:
-            sys.exit("사용법: generate.py [about-en | about-server]")
+            sys.exit("사용법: generate.py [about-en | about-server | about-client]")
         modes[sys.argv[1]](find_chrome())
         print("OK")
         return
