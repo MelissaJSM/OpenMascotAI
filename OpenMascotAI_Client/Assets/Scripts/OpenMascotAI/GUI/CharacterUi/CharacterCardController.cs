@@ -251,7 +251,7 @@ namespace OpenMascotAI.GUI.CharacterUi
 
         /// <summary>
         /// 이번 설정창 세션에서 3D 뷰(회전·조명)를 연 시점과 다르게 바꿨는가(C3) — 이 값은 Current에 바로 쓰이지만 취소하면 되돌아가므로
-        /// 설정창 하단의 "저장 안 된 변경 있음"·닫기 확인 카드에 들어간다(SettingsSaveStatusView). 원래 자리로 돌려놓았으면 false.
+        /// 설정창 하단의 "저장하지 않은 변경이 있어요"·닫기 확인 카드에 들어간다(SettingsSaveStatusView). 원래 자리로 돌려놓았으면 false.
         /// </summary>
         public bool HasPendingViewEdits => _viewSnapshot.Differs(OpenMascotAI.Settings.SettingsService.Current);
 

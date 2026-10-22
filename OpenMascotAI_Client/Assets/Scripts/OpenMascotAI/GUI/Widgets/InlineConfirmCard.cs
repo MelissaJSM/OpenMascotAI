@@ -4,10 +4,14 @@
 // ('일반' 탭 '설정 초기화'의 ResetConfirmCard — Settings/SettingsLayoutSpec.ConfirmCardSourcePath, 옛 초기화 탭 ConfirmCard)를 원본으로
 // 외관을 공유하고, 영속 onClick은 버린 뒤 런타임 리스너만 건다.
 // 펼친 카드가 스크롤 창 밖이면 다 보일 때까지만 스크롤한다(Layout/ScrollRevealMath). UiRuntimeBootstrap.Tabs(서버 재부팅)가 쓴다.
+// 설정 창의 확인 카드는 모두 적어 두어(Track — Create가 만든 것은 저절로, 베이크된 '설정 초기화'·잠그기 카드는 배선하는 곳이) 펼쳐진 카드가 있는 동안
+// 하단 [확인]·[취소]를 숨기게 한다(AnyOpen — 카드에 [취소]가 따로 있다, 스펙 2026-10-16 character-app-ui §9-1 ⑥⑩, 캐릭터 앱 C5).
 // EN: Runtime helper that clones the baked inline confirm card (Reset tab) into another settings page, relabels it,
-//     drops persistent onClick calls and wires runtime listeners; Show() also scrolls the card into view.
+//     drops persistent onClick calls and wires runtime listeners; Show() also scrolls the card into view. Tracks the settings
+//     window's confirm cards so the footer can hide its OK/Cancel while one is open.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
+using System.Collections.Generic;
 using OpenMascotAI.Layout;
 using TMPro;
 using UnityEngine;
@@ -27,6 +31,27 @@ namespace OpenMascotAI.GUI.Widgets
         public const string NoticeName = "Notice";
         /// <summary>확인·취소 버튼 오브젝트 이름.</summary>
         public const string OkName = "ConfirmOk", CancelName = "ConfirmCancel";
+
+        // 설정 창의 확인 카드(Track) — 펼쳐진 것이 있으면 하단 [확인]·[취소]를 숨긴다(AnyOpen). 씬을 다시 읽으면 옛 카드는 파괴되어(Unity null) 걸러진다.
+        static readonly List<GameObject> s_tracked = new List<GameObject>();
+
+        /// <summary>설정 창의 확인 카드를 적어 둔다(이미 있으면 그대로, 파괴된 옛 카드는 이때 지운다) — 하단 줄이 AnyOpen으로 본다.</summary>
+        public static void Track(GameObject card)
+        {
+            s_tracked.RemoveAll(c => c == null);
+            if (card != null && !s_tracked.Contains(card)) s_tracked.Add(card);
+        }
+
+        /// <summary>
+        /// 적어 둔 확인 카드 가운데 지금 화면에 펼쳐진 것(activeInHierarchy — 보고 있는 탭의 펼친 카드만 그렇다: 다른 탭 페이지·닫힌 창·보기로 숨긴 카드는 아니다)이
+        /// 있는가. 하단 줄 표시기(SettingsSaveStatusView)가 조작 직후·1초마다 부른다.
+        /// </summary>
+        public static bool AnyOpen()
+        {
+            for (int i = 0; i < s_tracked.Count; i++)
+                if (s_tracked[i] != null && s_tracked[i].activeInHierarchy) return true;
+            return false;
+        }
 
         /// <summary>
         /// <paramref name="source"/>(베이크된 확인 카드)를 <paramref name="parent"/>의 <paramref name="siblingIndex"/> 자리에 복제해
@@ -58,6 +83,7 @@ namespace OpenMascotAI.GUI.Widgets
             cancel.onClick = new Button.ButtonClickedEvent();
             ok.onClick.AddListener(() => { go.SetActive(false); onOk?.Invoke(); });
             cancel.onClick.AddListener(() => { go.SetActive(false); onCancel?.Invoke(); });
+            Track(go);
             return go;
         }
 

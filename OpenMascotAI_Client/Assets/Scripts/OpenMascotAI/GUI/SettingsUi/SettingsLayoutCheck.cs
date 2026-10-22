@@ -5,7 +5,8 @@
 // 단계 표(Settings/SettingLevels)의 씬 대상이 모두 있는지도 본다(없으면 경고 1줄 — 스펙 2026-10-16 character-app-ui §4-3). 런타임이 카드 안에 끼우는
 // 줄(예약 앞붙이 SettingLevels.RuntimeRowPrefix — "고급" 소제목·숨긴 값 알림)은 행 순서 비교에서 건너뛴다.
 // 탭 이름 별칭(Settings/SettingsTabNames — 자비스 open_tab·-settingstab)이 가리키는 탭이 TabsEnum에 있고 페이지 통째 단계의 페이지가 ContentArea에 있는지도
-// 본다(C1 검토 후속 M7 — TabsEnum·페이지 이름을 바꾸고 표를 그대로 두면 조용히 아무것도 열지 않는다).
+// 본다(C1 검토 후속 M7 — TabsEnum·페이지 이름을 바꾸고 표를 그대로 두면 조용히 아무것도 열지 않는다). 하단 [확인]·[취소]를 숨기는 탭 이름 표
+// (Layout/SettingsFooterModel.NoSaveTabNames — 캐릭터 앱 C5)도 같은 줄에서 본다.
 // 호출처: UiRuntimeBootstrap.Install(설정 바인딩 설치 뒤).
 // EN: Startup self-check that compares the live settings-card order with SettingsLayoutSpec and logs one warning on drift;
 //     never mutates the scene (the Editor baker owns the order).
@@ -67,16 +68,19 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (missing.Count == 0) Debug.Log("[SettingsLayout] 단계 표 대상 — 씬과 일치");
             else Debug.LogWarning("[SettingsLayout] 단계 표(SettingLevels)에 있는데 씬에 없는 줄 " + missing.Count + "개: " + string.Join(", ", missing));
             var drift = TabTableDrift(settingRt);
-            if (drift.Count == 0) Debug.Log("[SettingsLayout] 탭 별칭·페이지 단계 — 탭과 일치");
-            else Debug.LogWarning("[SettingsLayout] 탭 표가 지금 탭과 다름(SettingsTabNames.Aliases·SettingLevels 페이지 단계): " + string.Join(" / ", drift));
+            if (drift.Count == 0) Debug.Log("[SettingsLayout] 탭 별칭·페이지 단계·하단 줄 숨김 탭 — 탭과 일치");
+            else Debug.LogWarning("[SettingsLayout] 탭 표가 지금 탭과 다름(SettingsTabNames.Aliases·SettingLevels 페이지 단계·SettingsFooterModel.NoSaveTabNames): " + string.Join(" / ", drift));
         }
 
-        /// <summary>별칭 대상이 TabsEnum에 없거나 페이지 통째 단계의 페이지가 ContentArea에 없는 것(빈 목록 = 일치).</summary>
+        /// <summary>별칭 대상·하단 줄을 숨기는 탭이 TabsEnum에 없거나 페이지 통째 단계의 페이지가 ContentArea에 없는 것(빈 목록 = 일치).</summary>
         static List<string> TabTableDrift(Transform settingRt)
         {
             var drift = new List<string>();
-            foreach (var target in SettingsTabNames.MissingAliasTargets(System.Enum.GetNames(typeof(UISettingEnums.TabsEnum))))
+            var tabNames = System.Enum.GetNames(typeof(UISettingEnums.TabsEnum));
+            foreach (var target in SettingsTabNames.MissingAliasTargets(tabNames))
                 drift.Add("별칭 대상 탭 없음 " + target);   // loc-ignore — 로그용
+            foreach (var tab in OpenMascotAI.Layout.SettingsFooterModel.MissingNoSaveTabs(tabNames))
+                drift.Add("하단 줄 숨김 탭 없음 " + tab);   // loc-ignore — 로그용
             var area = settingRt != null ? settingRt.Find("ContentArea") : null;
             foreach (var page in SettingLevels.PageLevelPages)
                 if (area == null || area.Find(page) == null) drift.Add("페이지 없음 " + page);   // loc-ignore — 로그용

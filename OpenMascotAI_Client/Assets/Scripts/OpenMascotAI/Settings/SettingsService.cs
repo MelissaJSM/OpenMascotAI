@@ -268,7 +268,7 @@ namespace OpenMascotAI.Settings
         public static bool HasUnsavedChanges() => HasUnsavedChanges(Current, Draft);
 
         /// <summary>
-        /// draft를 확인으로 커밋하면 current가 바뀌는가(C3 "저장 안 된 변경 있음"·닫기 확인 카드). 설정창 밖에서 Current에 바로 쓰는 필드
+        /// draft를 확인으로 커밋하면 current가 바뀌는가(C3 "저장하지 않은 변경이 있어요"·닫기 확인 카드). 설정창 밖에서 Current에 바로 쓰는 필드
         /// (트레이·로그창·서버 헬스·잠금·창 위치·캐릭터 배치·업데이트 표식·자비스 마스터)는 이미 저장된 값이라 빼야 한다 — 그 목록은
         /// <see cref="CarryOverExternalFields"/> 한 곳이다: draft의 사본에 같은 이월을 적용한 뒤 두 JSON을 비교하므로 이월 목록이 늘면
         /// 이 판정도 저절로 따라간다. 입력은 바꾸지 않는다(사본에만 이월). 둘 중 하나라도 null이면 false.

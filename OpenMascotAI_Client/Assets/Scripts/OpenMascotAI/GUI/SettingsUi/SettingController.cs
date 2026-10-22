@@ -65,7 +65,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         // RAG 관련 UI 오브젝트 삭제됨
         
         [Header("Buttons")]
-        /// <summary>확인 버튼(씬 onClick=OnSettingsApply) — 서버 탭에서는 잠긴다(OkButton).</summary>
+        /// <summary>확인 버튼(씬 onClick=OnSettingsApply) — 저장할 것이 없는 탭과 인라인 확인 카드가 펼쳐진 동안은 숨는다(SettingsSaveStatusView, 캐릭터 앱 C5).</summary>
         [Tooltip("설정 적용(확인) 버튼")]
         [SerializeField] private Button rightButton;
         /// <summary>확인 버튼(읽기 전용).</summary>
@@ -196,7 +196,10 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         #region Public Properties & Enums (공개 속성 및 열거형)
 
-        /// <summary>현재 탭이 서버 탭인지(확인 버튼 잠금 판정용) — OnTab*가 갱신하고 OkButton(!cycleStatus)로 반영한다.</summary>
+        /// <summary>
+        /// 옛 서버 탭 확인 잠금 표시 — OnTab*가 갱신하고 OkButton(!cycleStatus)로 반영한다. 서버 연결 탭도 [확인]으로 저장하게 되어(캐릭터 앱 C5 — [서버 설정 적용]
+        /// 숨김) 늘 false다. 씬에 직렬화된 공개 칸이라 이름은 그대로 둔다.
+        /// </summary>
         public bool cycleStatus;
 
         /// <summary>
@@ -539,7 +542,7 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         #region Helper Methods (보조 메서드)
 
-        /// <summary>확인 버튼 활성/비활성(서버 탭에서는 잠근다).</summary>
+        /// <summary>확인 버튼 활성/비활성 — 탭을 바꿀 때 켠다(숨김·잠금은 하단 줄 표시기가 정한다).</summary>
         private void OkButton(bool result)
         {
             // 3차 공사(W2): Ok 버튼이 BottomBar로 재부모화되어 경로 Find("Ok")가 깨짐 —

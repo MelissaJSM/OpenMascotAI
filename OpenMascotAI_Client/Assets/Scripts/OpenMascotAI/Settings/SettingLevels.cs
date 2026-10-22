@@ -219,7 +219,7 @@ namespace OpenMascotAI.Settings
             AdvRow("Monitoring", "ConnectionCard/ServerPort", NoticePort, "server.port"),
             Row("Monitoring", "ConnectionCard/AccessToken", SettingLevel.Basic, "server.accessToken"),
             Row("Monitoring", "ConnectionCard/AccessTokenHint", SettingLevel.Basic),
-            Row("Monitoring", "ConnectionCard/ServerApply", SettingLevel.Basic),                // 저장 방식 단계(C5)에서 Hidden — 그때까지는 서버 칸을 저장하는 유일한 길
+            Row("Monitoring", "ConnectionCard/ServerApply", SettingLevel.Hidden),               // [서버 설정 적용] — 숨김(스펙 §9-1 ⑤, 캐릭터 앱 C5): 서버 연결 탭도 [확인]으로 저장·다시 연결. 줄은 SettingsLayoutBaker의 카드 서명 행이라 지우지 않는다
             Row("Monitoring", "StatusCard/Status", SettingLevel.Basic),
             Row("Monitoring", "GpuCard", SettingLevel.Advanced),
             Row("Monitoring", "RebootCard", SettingLevel.Advanced),

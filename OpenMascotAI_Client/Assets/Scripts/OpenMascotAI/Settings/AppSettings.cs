@@ -104,7 +104,10 @@ namespace OpenMascotAI.Settings
         public bool IsCustom => presetId == CustomPresetId;
     }
 
-    /// <summary>서버 IP·포트·접속 토큰 문자열. 설정창 '서버 설정 적용'이 즉시 Current로 승격한다(CarryOverExternalFields 대상 아님).</summary>
+    /// <summary>
+    /// 서버 IP·포트·접속 토큰 문자열. 설정창 서버 연결 탭이 Draft를 편집하고 [확인]이 저장한 뒤 바뀌었으면 다시 연결한다(캐릭터 앱 C5 — 숨긴 '서버 설정 적용'
+    /// 버튼의 즉시 승격 경로는 코드에 남아 있다; CarryOverExternalFields 대상 아님).
+    /// </summary>
     [Serializable]
     public class ServerSettings
     {
@@ -112,7 +115,7 @@ namespace OpenMascotAI.Settings
         public string port = "";               // 구 SetserverPort
         /// <summary>
         /// 접속 토큰(보안 S2 2단계) — 서버가 토큰을 켰을 때 다른 기기에서 붙으려면 필요하다(같은 컴퓨터는 토큰 없이 통과). 빈 값이면 보내지 않는다.
-        /// 서버 탭 입력칸이 Draft를 편집하고 '서버 설정 적용'(또는 확인)이 저장한다. 비밀값이라 로그·디버그 탭·진단에 쓰지 않는다
+        /// 서버 탭 입력칸이 Draft를 편집하고 [확인]이 저장한다(캐릭터 앱 C5). 비밀값이라 로그·디버그 탭·진단에 쓰지 않는다
         /// (클라에는 따로 비밀값 저장소가 없어 settings.json에 둔다).
         /// </summary>
         public string accessToken = "";

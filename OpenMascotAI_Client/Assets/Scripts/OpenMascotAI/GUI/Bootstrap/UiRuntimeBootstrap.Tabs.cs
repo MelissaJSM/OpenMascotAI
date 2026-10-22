@@ -156,6 +156,7 @@ namespace OpenMascotAI.GUI.Bootstrap
 
             var confirmGo = confirm.gameObject;
             confirmGo.SetActive(false);
+            InlineConfirmCard.Track(confirmGo);   // 펼친 동안 하단 [확인]·[취소]를 숨긴다 — 카드의 [취소]와 두 벌로 보였다(스펙 §9-1 ⑥, 캐릭터 앱 C5)
             // 확인 카드는 긴 일반 탭의 맨 끝이라 켜기만 하면 보이는 곳 아래에 열려 [초기화]가 아무 일도 안 하는 것처럼 보였다 — 켜고 보이게 스크롤한다
             // (서버 다시 시작 확인 카드와 같은 InlineConfirmCard.Show, C2 검토 후속 I1)
             btn.onClick.AddListener(() => InlineConfirmCard.Show(confirmGo));
@@ -240,6 +241,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             }
             var confirmGo = confirm.gameObject;
             confirmGo.SetActive(false);
+            InlineConfirmCard.Track(confirmGo);   // 하단 줄 규칙(잠금 탭은 원래 저장할 것이 없는 탭이라 버튼이 없다 — 확인 카드도 같은 규칙으로 적어 둔다)
             var lockBtn = lockOn.GetComponent<Button>();
             var okBtn = ok.GetComponent<Button>();
             var cancelBtn = cancel.GetComponent<Button>();
@@ -353,7 +355,7 @@ namespace OpenMascotAI.GUI.Bootstrap
 
         /// <summary>
         /// 서버 탭 "접속 토큰" 행(보안 S2 2단계) 배선 — 베이크된 입력칸을 설정 바인딩에 등록하고(Draft server.accessToken, 앞뒤 공백 제거 —
-        /// '서버 설정 적용'·확인이 저장한다), 가림/[보기]·형식 안내 줄을 붙인다(AccessTokenRow). 행이 없으면(베이커 미실행) 경고만 남긴다.
+        /// [확인]이 저장하고 다시 연결한다 — 캐릭터 앱 C5), 가림/[보기]·형식 안내 줄을 붙인다(AccessTokenRow). 행이 없으면(베이커 미실행) 경고만 남긴다.
         /// </summary>
         static void WireServerAccessToken(RectTransform settingRt, SettingsUi.SettingsBindingInstaller bindings)
         {

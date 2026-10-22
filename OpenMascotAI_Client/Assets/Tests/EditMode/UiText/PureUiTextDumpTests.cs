@@ -3,7 +3,7 @@
 // 순수 모델 글 내보내기(스펙 2026-10-16 character-app-ui §10-1 가) — 빌드 없이, 엔진을 쓰지 않는 모델이 화면에 내는 문구를 한국어·영어(Loc.Init("en", 번역표))로
 // 모아 금지어 검사기 입력 파일(pure.json)로 쓴다: 트레이·우클릭 메뉴, 시작 화면(단계·실패·버튼), 업데이트 창·탭, 하단 줄, 상태등·트레이 풍선, 버전 꼬리,
 // 접속 코드 안내, 대화 실패·새 대화·대화 기록 창 이름 폴백·캡처·단축키 안내, 설정 창 폴백 안내·숨긴 값 알림 이름·캐릭터 탭 안내 줄·소리·마이크 탭 문구(C4b)·
-// 일반 탭 안내 줄·잠금 탭과 잠금 화면·서버 그래픽카드 카드(C4c)·업데이트 탭 실패 둘과 맨 끝 안내·정보 탭 글(C4d). 이 테스트는 모으기만 한다(검사는 파이썬 검사기 —
+// 일반 탭 안내 줄·잠금 탭과 잠금 화면·서버 그래픽카드 카드(C4c)·업데이트 탭 실패 둘과 맨 끝 안내·정보 탭 글(C4d)·확인 창 글(C5·C6). 이 테스트는 모으기만 한다(검사는 파이썬 검사기 —
 // 이 단계는 기준치를 잰다). 쓰는 곳: 환경 변수 OMA_UITEXT_DIR(없으면 시스템 임시 폴더의 OpenMascotAI_UiText). 쏟은 파일은 커밋하지 않는다.
 //   python scripts/ui/check_simple_view.py <폴더>/pure.json
 // 새 화면 문구 모델을 만들면 여기에도 더한다(모델의 문구가 바뀌면 이 파일은 그대로 새 문구를 모은다).
@@ -55,7 +55,7 @@ namespace OpenMascotAI.UiText.Tests
             Assert.That(korean, Is.GreaterThan(120), "한국어 문구를 거의 못 모았다 — 모으는 목록 확인");
             Assert.That(model.Count - korean, Is.GreaterThan(120), "영어 문구를 거의 못 모았다");
             var wheres = model.Items.Select(i => i.Where).Distinct().ToList();
-            Assert.That(wheres, Is.SupersetOf(new[] { "tray", "intro", "update", "footer", "status", "version", "access", "chat", "hotkey", "settings" }));
+            Assert.That(wheres, Is.SupersetOf(new[] { "tray", "intro", "update", "footer", "status", "version", "access", "chat", "hotkey", "settings", "confirm" }));
         }
 
         /// <summary>지금 언어(Loc)로 모델 문구를 모은다.</summary>
@@ -196,6 +196,12 @@ namespace OpenMascotAI.UiText.Tests
 
             // ── 설정 창 하단 줄 ──
             foreach (SettingsFooterStatus status in Enum.GetValues(typeof(SettingsFooterStatus))) Add("footer", SettingsFooterModel.StatusText(status));
+
+            // ── 확인 창(스펙 §9-2 — 제목·본문·버튼, 캐릭터 앱 C5·C6) ──
+            Add("confirm", ConfirmText.LanguageTitle);
+            Add("confirm", ConfirmText.Language);
+            Add("confirm", ConfirmText.LanguageOk);
+            Add("confirm", ConfirmText.Cancel);
 
             // ── 상태등 풍선·트레이 아이콘 풍선 ──
             foreach (var on in new[] { true, false })

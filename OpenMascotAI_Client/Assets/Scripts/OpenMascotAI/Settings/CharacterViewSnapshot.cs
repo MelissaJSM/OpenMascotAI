@@ -2,7 +2,7 @@
 // Settings/CharacterViewSnapshot.cs
 // 설정창을 연 동안 편집되는 3D 뷰 값(회전·조명)의 원본 스냅숏 — 취소 시 되돌리기 위해 캐릭터별로 담는다.
 // GUI/CharacterUi/CharacterCardController가 첫 조작 때 Capture, 취소 때 RestoreInto, 세션 시작/확인 때 Clear를 부른다.
-// 설정창 하단의 "저장 안 된 변경 있음"(C3)은 Differs로 원본과 달라졌는지 묻는다.
+// 설정창 하단의 "저장하지 않은 변경이 있어요"(C3 — 캐릭터 앱 C5에서 해요체)는 Differs로 원본과 달라졌는지 묻는다.
 // EN: Per-character snapshot of the 3D view values (pitch/yaw/light) edited inside the settings window,
 //     so Cancel can restore them even though they are written straight to Current. Used by CharacterCardController.
 // ──────────────────────────────────────────────────────────────────────────────

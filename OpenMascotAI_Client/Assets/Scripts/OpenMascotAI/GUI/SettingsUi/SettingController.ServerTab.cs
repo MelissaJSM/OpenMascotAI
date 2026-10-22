@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/SettingController.ServerTab.cs — SettingController의 서버 탭 조각(partial)
-// 서버 상태 5초 폴링 시작/종료, 공인 IP 조회(api.ipify.org), '서버 적용'(Draft→Current 승격·저장·재접속), LLM 재시작 요청.
+// 서버 상태 5초 폴링 시작/종료, 공인 IP 조회(api.ipify.org), '서버 적용'(Draft→Current 승격·저장·재접속 — 그 버튼은 캐릭터 앱 C5부터 숨김이라 서버 칸도
+// [확인]이 저장하고 다시 연결한다(OnSettingsApply → RunCommitSideEffects); 이 경로는 씬 onClick 참조라 남는다), LLM 재시작 요청.
 // 진입점: 탭 전환(.Tabs.cs)·씬 버튼 onClick·SaveController.LoadSettings(ServerSettingApply(false)).
 // EN: SettingController partial for the Server tab — status polling start/stop, public-IP lookup, and the
 //     'apply server settings' path (promote draft → current, save, reconnect). Entered from tab switches and scene buttons.
@@ -95,8 +96,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 씬(버튼 onClick)에서 참조 중이므로 메서드 자체는 no-op으로 유지 (씬 정리는 사용자가 추후 에디터에서)
         }
         
-        /// <summary>isApply=false: 저장값을 서버 입력창에 표시(LoadSettings 경로). true: '서버 적용' 버튼(씬 onClick) — Draft(IP·포트·접속 토큰)를 Current로
-        /// 승격·저장하고 즉시 재접속한다(토큰 입력칸 표시는 바인딩 LoadAll이 맡는다).</summary>
+        /// <summary>isApply=false: 저장값을 서버 입력창에 표시(LoadSettings 경로). true: '서버 적용' 버튼(씬 onClick — 캐릭터 앱 C5부터 그 줄은 숨김, Settings/SettingLevels)
+        /// — Draft(IP·포트·접속 토큰)를 Current로 승격·저장하고 즉시 재접속한다(토큰 입력칸 표시는 바인딩 LoadAll이 맡는다). 지금 서버 칸은 [확인]이 저장한다.</summary>
         public void ServerSettingApply(bool isApply)
         {
             _inputHandler.SetserverIP(isApply);

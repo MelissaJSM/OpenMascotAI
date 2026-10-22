@@ -94,7 +94,7 @@ namespace OpenMascotAI.GUI.Bootstrap
 
         /// <summary>
         /// 설정창 닫기 확인·하단 줄(C3·C16) — 크롬 ✕가 닫기 전에 미저장 변경을 묻게(WindowChrome.BeforeClose) 하고, 하단 줄 표시기
-        /// (확인 강조·"저장 안 된 변경 있음"·서버 탭 잠금 이유·저장할 것 없는 탭의 버튼 숨김)를 SettingPanel에 붙인다.
+        /// (확인 강조·"저장하지 않은 변경이 있어요"·저장할 것 없는 탭과 인라인 확인 카드가 펼쳐진 동안의 버튼 숨김 — 캐릭터 앱 C5)를 SettingPanel에 붙인다.
         /// 표시기는 SettingPanel에 붙어 창이 닫혀 있는 동안은 돌지 않는다. 씬 요소는 SettingsSaveUiBaker가 굽는다.
         /// </summary>
         static void InstallSettingsSaveStatus(InstallContext ctx)

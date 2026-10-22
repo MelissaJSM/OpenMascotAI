@@ -636,7 +636,8 @@ namespace OpenMascotAI.Settings
                 new Card("VadCard", VadHeader),
             },
             // 서버 연결: 연결 설정(다른 PC 서버면 필수) → 상태 → 그래픽카드(정보) → 다시 시작(되돌리기 어려운 버튼, 맨 아래).
-            // 연결 카드의 포트(고급)는 [서버 설정 적용] 바로 위 — 저장 방식 단계(C5)에서 그 버튼이 숨김이 되면 고급 줄이 맨 아래가 된다.
+            // 연결 카드의 포트(고급)는 [서버 설정 적용] 바로 위 — 그 버튼은 저장 방식 단계(C5)에서 숨김이 되어(Settings/SettingLevels) 고급 줄이 보이는 줄의 맨 아래다
+            // (런타임이 그 앞에 "고급" 소제목을 끼운다). 버튼 줄은 SettingsLayoutBaker의 카드 서명 행이라 이 표에 그대로 둔다.
             ["Monitoring"] = new[]
             {
                 new Card("ConnectionCard", null, new[] { "IP", "AccessToken", "AccessTokenHint", "ServerPort", "ServerApply" }),

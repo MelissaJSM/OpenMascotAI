@@ -39,13 +39,16 @@ namespace OpenMascotAI.GUI.SettingsUi
             TabInteractable((int)UISettingEnums.TabsEnum.Graphic);
         }
 
-        /// <summary>서버 탭 — 페이지 전환 후 5초 상태 폴링 시작. cycleStatus=true라 확인 버튼이 잠긴다(서버 탭은 '서버 적용' 버튼이 확정 경로).</summary>
+        /// <summary>
+        /// 서버 연결 탭 — 페이지 전환 후 5초 상태 폴링 시작. 이 탭도 [확인]으로 저장하고, 서버 칸이 바뀌었으면 커밋 부수효과가 다시 연결한다(캐릭터 앱 C5 —
+        /// 옛 '서버 설정 적용' 버튼은 숨김, 그 버튼 때문에 확인을 잠그던 cycleStatus=true는 없앴다). 시작 화면에서 넘겨받은 칸도 이 [확인]으로 저장한다.
+        /// </summary>
         public void OnTabServer()
         {
             _panelManager.TabUpdate((int)UISettingEnums.TabsEnum.Server);
             StartServerStatusPolling();
 
-            cycleStatus = true;
+            cycleStatus = false;
             OkButton(!cycleStatus);
             TabInteractable((int)UISettingEnums.TabsEnum.Server);
         }
@@ -191,7 +194,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 list[i].interactable = i != value;
             }
             TabSelected?.Invoke(value); // NavRail 선택 마커 동기화 (W2)
-            RefreshSaveStatus();        // 서버 탭 잠금 이유·저장할 것 없는 탭의 버튼 숨김
+            RefreshSaveStatus();        // 저장할 것 없는 탭·확인 카드가 펼쳐진 탭의 버튼 숨김
         }
 
         #endregion

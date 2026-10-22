@@ -232,6 +232,20 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void ServerApplyButton_IsHidden_SoTheTabSavesWithOk()
+        {
+            // 저장 방식 단계(캐릭터 앱 C5 — 스펙 §9-1 ⑤): [서버 설정 적용]은 어느 보기에서도 숨긴다 — 서버 연결 탭도 [확인]으로 저장하고 다시 연결한다.
+            // 줄은 SettingsLayoutBaker의 카드 서명 행이라 표(SettingsLayoutSpec)에는 남는다. 숨기면 포트(고급)가 보이는 줄의 꼬리라 "고급" 소제목이 생긴다
+            var apply = SettingLevels.Find("Monitoring/ConnectionCard/ServerApply");
+            Assert.That(apply, Is.Not.Null);
+            Assert.That(apply.Level, Is.EqualTo(SettingLevel.Hidden));
+            Assert.That(SettingLevels.IsShown(apply.Level, advanced: false) || SettingLevels.IsShown(apply.Level, advanced: true), Is.False);
+            var card = SettingsLayoutSpec.CardsOf("Monitoring").First(c => c.Id == "ConnectionCard");
+            Assert.That(card.Rows, Does.Contain("ServerApply"), "카드 서명 행 — 지우지 않는다");
+            Assert.That(card.Rows[SettingLevels.AdvancedTailStart(SettingLevels.SpecRowLevels("Monitoring", card))], Is.EqualTo("ServerPort"));
+        }
+
+        [Test]
         public void SoundMicTab_BasicRowsAndAdvancedNumbers()
         {
             // 캐릭터 앱 C4b(스펙 §3-4): 스피커·마이크(+ 안내 줄)·이름 부르면 대답·내 목소리만 듣기는 기본, 판정 숫자와 말 시작·끝 감지 파일 '있음' 줄은 고급,
@@ -273,15 +287,12 @@ namespace OpenMascotAI.Settings.Tests
         public void SpecCards_KeepAdvancedRowsAtTheBottom()
         {
             // 기본 카드 안의 고급 줄은 카드 맨 아래에 모인다(스펙 §2-5 행 순서 — 런타임이 그 앞에 "고급" 소제목을 끼운다). 행 순서를 정한 카드마다 본다.
-            // 예외 하나: 서버 연결 카드의 [서버 설정 적용](ServerApply)은 저장 방식 단계(C5)에서 숨김이 될 때까지 기본이라 포트(고급) 뒤에 있다 — C5에서 지운다.
-            var pendingHidden = new[] { "Monitoring/ConnectionCard/ServerApply" };
+            // 서버 연결 카드의 [서버 설정 적용](ServerApply)은 포트(고급) 뒤에 있지만 저장 방식 단계(C5)에서 숨김이 되어 꼬리를 막지 않는다(예외 없음).
             int withTail = 0;
             foreach (var page in SettingsLayoutSpec.PageIds)
                 foreach (var card in SettingsLayoutSpec.CardsOf(page).Where(c => c.Rows != null))
                 {
                     var levels = SettingLevels.SpecRowLevels(page, card);
-                    for (int i = 0; i < card.Rows.Length; i++)
-                        if (pendingHidden.Contains(page + "/" + card.Id + "/" + card.Rows[i])) levels[i] = SettingLevel.Hidden;
                     bool mixed = levels.Contains(SettingLevel.Advanced) && levels.Contains(SettingLevel.Basic);
                     if (!mixed) continue;
                     Assert.That(SettingLevels.AdvancedTailStart(levels), Is.GreaterThan(0),

@@ -176,11 +176,6 @@
       "ctx": ""
     },
     {
-      "ko": "'서버 연결' 탭은 [서버 설정 적용]으로 저장해요",
-      "en": "The 'Server connection' tab saves with [Apply]",
-      "ctx": ""
-    },
-    {
       "ko": "'포모도로' {0}사이클 모두 끝났어요",
       "en": "Pomodoro: all {0} cycles done",
       "ctx": ""
@@ -3256,6 +3251,16 @@
       "ctx": ""
     },
     {
+      "ko": "언어 바꾸기",
+      "en": "Change language",
+      "ctx": ""
+    },
+    {
+      "ko": "언어를 바꾸면 앱이 다시 시작돼요. 지금 저장하고 다시 시작할까요?",
+      "en": "Changing the language restarts the app. Save and restart now?",
+      "ctx": ""
+    },
+    {
       "ko": "언제 말을 끊어야 할지 모르겠어요... VAD 모델이 없어요.",
       "en": "I can't tell when you've stopped talking... The VAD model is missing.",
       "ctx": ""
@@ -3936,11 +3941,6 @@
       "ctx": ""
     },
     {
-      "ko": "저장 안 된 변경 있음",
-      "en": "Unsaved changes",
-      "ctx": ""
-    },
-    {
       "ko": "저장된 대화가 없습니다.",
       "en": "No saved conversations.",
       "ctx": ""
@@ -3956,6 +3956,11 @@
       "ctx": ""
     },
     {
+      "ko": "저장하고 다시 시작",
+      "en": "Save and restart",
+      "ctx": ""
+    },
+    {
       "ko": "저장하고 닫기",
       "en": "Save & close",
       "ctx": ""
@@ -3963,6 +3968,11 @@
     {
       "ko": "저장하지 않고 닫을까요?\n바꾼 설정이 아직 저장되지 않았어요.",
       "en": "Close without saving?\nYour changes haven't been saved yet.",
+      "ctx": ""
+    },
+    {
+      "ko": "저장하지 않은 변경이 있어요",
+      "en": "Unsaved changes",
       "ctx": ""
     },
     {
