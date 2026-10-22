@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/AdvancedViewSwitch.cs
 // 설정 창 왼쪽 메뉴 맨 아래 '고급 설정 보기' 스위치(스펙 2026-10-16 character-app-ui §4-1) — 관리 패널과 같은 이름·같은 동작. 씬을 고치지 않고 런타임에
-// 자비스 탭의 비활성 ToggleTemplate(라벨 + 스위치 — 자비스 행과 같은 모양)을 복제해 NavRail 아래쪽에 붙인다. 자리·높이는 Layout/NavRailMetrics
+// 자비스 탭의 비활성 ToggleTemplate(라벨 + 스위치 — 자비스 행과 같은 모양, 찾기는 공용 도우미 RuntimeRows — C4a 검토 후속)을 복제해 NavRail 아래쪽에 붙인다. 자리·높이는 Layout/NavRailMetrics
 // (탭 순서 베이커가 같은 상수로 최소 창의 세로 예산을 SelfCheck한다). 레일 폭이 좁아 라벨은 두 줄까지 감긴다(FontSmall 한 줄에 다 들어가지 않는다).
 // 누르면 SettingsViewFilter.SetAdvanced — Current에 바로 쓰고 바로 저장한다('바로 저장'은 풍선 도움말로 알린다, 관리 패널과 같음). 다른 길(숨긴 값 알림
 // [보기])로 보기가 바뀌면 ViewChanged로 스위치를 맞춘다. 보이고 숨기는 것은 SetActive만(투명 창 알파 0 프레임 금지).
@@ -43,9 +43,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         public static Toggle Install(RectTransform settingRt)
         {
             var rail = settingRt != null ? settingRt.Find("NavRail") as RectTransform : null;
-            var template = settingRt != null
-                ? settingRt.Find("ContentArea/Jarvis/Viewport/Content/Card/" + JarvisTabNames.ToggleTemplate) as RectTransform
-                : null;
+            var template = RuntimeRows.ToggleTemplate(settingRt);
             if (rail == null || template == null)
             {
                 Debug.LogWarning("[SettingsView] '고급 설정 보기' 스위치를 만들 수 없음 — NavRail " + (rail != null) + ", 자비스 ToggleTemplate " + (template != null));
@@ -68,7 +66,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             rt.anchoredPosition = new Vector2(0f, NavRailMetrics.SwitchBottomInset);
             rt.sizeDelta = new Vector2(-2f * NavRailMetrics.SideInset, NavRailMetrics.SwitchHeight);
 
-            var label = rt.Find(JarvisTabNames.Label)?.GetComponent<TMP_Text>();
+            var label = rt.Find(OpenMascotAI.Settings.RowTemplateSource.Label)?.GetComponent<TMP_Text>();
             if (label != null)
             {
                 var lrt = label.rectTransform;
@@ -83,7 +81,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 label.overflowMode = TextOverflowModes.Overflow;
                 label.raycastTarget = false;
             }
-            var track = rt.Find("SwitchTrack") as RectTransform;
+            var track = rt.Find(OpenMascotAI.Settings.RowTemplateSource.SwitchTrack) as RectTransform;
             if (track != null) track.anchoredPosition = new Vector2(-SwitchRight, 0f);
 
             var toggle = go.GetComponent<Toggle>();

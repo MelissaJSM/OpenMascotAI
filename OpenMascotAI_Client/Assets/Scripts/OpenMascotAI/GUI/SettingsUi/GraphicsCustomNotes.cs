@@ -5,7 +5,7 @@
 // ② 고급 보기 + '직접 설정'이 아님 — "세부 값은 화면 품질이 '직접 설정'일 때만 바꿀 수 있어요(최대 프레임 빼고)" + [직접 설정으로 바꾸기](드롭다운을 직접 설정으로 —
 //    사용자가 고른 것과 같은 길: 씬 onValueChanged → DropdownManager.DropdownController → GraphicsPanelController.OnPresetChanged, 저장은 [확인]).
 // 보일지는 순수 Settings/SettingsViewRules(CustomDetailsHintVisible·CustomOnlyNoteVisible), 직접 설정인지는 [확인]이면 저장될 값(SettingsService.Active — 편집 중이면 Draft).
-// 줄은 자비스 탭의 비활성 RowTemplate 복제(ServerStatusExtras.CloneRow) — 카드 안 런타임 줄(이름 앞붙이 SettingLevels.RuntimeRowPrefix — 기동 자가 점검·표지 없는 줄
+// 줄은 자비스 탭의 비활성 RowTemplate 복제(공용 도우미 RuntimeRows — C4a 검토 후속) — 카드 안 런타임 줄(이름 앞붙이 SettingLevels.RuntimeRowPrefix — 기동 자가 점검·표지 없는 줄
 // 찾기 밖, 단계 표지 없이 이 컴포넌트가 보기를 따라 켜고 끈다). 그래픽 페이지(ContentArea/Graphic)에 붙어 그 페이지가 보이는 동안 0.5초마다, '고급 설정 보기'가
 // 바뀌면 바로 맞춘다. 보이고 숨기는 것은 SetActive만(투명 창 알파 0 프레임 금지).
 // 부르는 곳: UiRuntimeBootstrap.Install(캐릭터 탭 안내 줄 뒤).
@@ -50,9 +50,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             var card = page != null ? page.Find("Viewport/Content/PresetCard") : null;
             var row = card != null ? card.Find("Preset") : null;
             var preset = row != null ? row.GetComponentInChildren<TMP_Dropdown>(true) : null;   // DropdownManager의 PresetDropDown과 같은 위젯
-            var template = settingRt != null
-                ? settingRt.Find("ContentArea/Jarvis/Viewport/Content/Card/" + JarvisTabNames.RowTemplate) as RectTransform
-                : null;
+            var template = RuntimeRows.RowTemplate(settingRt);
             if (row == null || template == null || preset == null)
             {
                 Debug.LogWarning("[SettingsView] 그래픽 탭 '직접 설정' 안내 생략 — 화면 품질 줄 " + (row != null) + ", 자비스 RowTemplate " + (template != null)
@@ -69,18 +67,18 @@ namespace OpenMascotAI.GUI.SettingsUi
             _preset = preset;
             _firstAdvanced = firstAdvanced;
             int at = row.GetSiblingIndex() + 1;
-            _hint = ServerStatusExtras.CloneRow(card, template, HintRowName, at, out var hintText, out var showButton);
-            _note = ServerStatusExtras.CloneRow(card, template, NoteRowName, at + 1, out var noteText, out var switchButton);
+            _hint = RuntimeRows.CloneRow(card, template, HintRowName, at, out var hintText, out var showButton);
+            _note = RuntimeRows.CloneRow(card, template, NoteRowName, at + 1, out var noteText, out var switchButton);
             if (hintText == null || showButton == null || noteText == null || switchButton == null)
             {
                 Debug.LogWarning("[SettingsView] 그래픽 탭 '직접 설정' 안내 결손(자비스 RowTemplate의 Label·버튼)");
                 return false;
             }
             hintText.text = Loc.T(HintText);
-            ServerStatusExtras.SetButtonLabel(showButton, Loc.T(HiddenValuesNotice.ShowLabel));
+            RuntimeRows.SetButtonLabel(showButton, Loc.T(HiddenValuesNotice.ShowLabel));
             showButton.onClick.AddListener(OnShowDetails);
             noteText.text = Loc.T(NoteText);
-            ServerStatusExtras.SetButtonLabel(switchButton, Loc.T(SwitchLabel));
+            RuntimeRows.SetButtonLabel(switchButton, Loc.T(SwitchLabel));
             switchButton.onClick.AddListener(OnSwitchToCustom);
             SettingsViewFilter.ViewChanged -= OnViewChanged;   // 다시 설치해도 한 번만
             SettingsViewFilter.ViewChanged += OnViewChanged;

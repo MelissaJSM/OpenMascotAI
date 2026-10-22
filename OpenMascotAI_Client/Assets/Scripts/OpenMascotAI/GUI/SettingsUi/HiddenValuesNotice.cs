@@ -6,7 +6,8 @@
 // 건너뛰고, 다 숨었으면 첫 칸의 카드)으로 스크롤한 뒤 잠깐 강조한다. 강조한 글자와 원래 색은 필드에 두어 페이지가 숨거나 창이 닫히면(OnDisable)·다시
 // 누르기 전에 되돌린다(C2 검토 후속 M1·M2 — 코루틴이 멈추면 강조색이 남았다). 판정은 순수 Settings/HiddenValues(비교 대상 =
 // [확인]이면 저장될 값 — SettingsService.Active, 화면 품질이 정한 최대 프레임은 GraphicsPresetLibrary의 권장 fps로 뺀다). 줄은 런타임이 끼우는 줄이라 카드가
-// 아니다(이름 앞붙이 SettingLevels.RuntimeRowPrefix — 베이커 순서 검사·기동 자가 점검 밖). 컴포넌트는 페이지(ContentArea/<페이지>)에 붙어 그 페이지가 보이는
+// 아니다(이름 앞붙이 SettingLevels.RuntimeRowPrefix — 베이커 순서 검사·기동 자가 점검 밖, 견본 찾기·복제·버튼 글은 공용 도우미 RuntimeRows — 두 줄 글이 잘리지 않게
+// 라벨을 줄 높이로 늘린다, C4a 검토 후속). 컴포넌트는 페이지(ContentArea/<페이지>)에 붙어 그 페이지가 보이는
 // 동안만 0.5초마다 다시 센다(편집 중인 Draft를 따라간다). 보이고 숨기는 것은 SetActive만(투명 창 알파 0 프레임 금지).
 // 부르는 곳: UiRuntimeBootstrap.Install(AdvancedViewSwitch 뒤 — InstallAll).
 // EN: Hidden-values line at the bottom of a settings page while "Show advanced" is off — counts advanced values that differ from the
@@ -40,7 +41,6 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         const float RefreshInterval = 0.5f;   // 페이지가 보이는 동안 다시 세는 간격(초)
         const float FlashSeconds = 1.5f;      // [보기] 뒤 첫 칸을 강조하는 시간(초)
-        const float RowHeight = 44f;          // 알림 줄 높이(px) — 글이 두 줄까지
 
         string _page;
         RectTransform _row;
@@ -52,13 +52,11 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         /// <summary>
         /// 숨긴 값이 있을 수 있는 페이지마다(단계 표에 알림 이름이 있는 고급 줄이 있는 페이지) 알림 줄을 만든다(멱등). 줄 모양은 자비스 탭의 비활성
-        /// RowTemplate(라벨 + 버튼)을 복제한다. 만든 페이지 수를 돌려준다(템플릿이 없으면 0과 경고 한 줄).
+        /// RowTemplate(라벨 + 버튼)을 복제한다(RuntimeRows). 만든 페이지 수를 돌려준다(템플릿이 없으면 0과 경고 한 줄).
         /// </summary>
         public static int InstallAll(RectTransform settingRt)
         {
-            var template = settingRt != null
-                ? settingRt.Find("ContentArea/Jarvis/Viewport/Content/Card/" + JarvisTabNames.RowTemplate) as RectTransform
-                : null;
+            var template = RuntimeRows.RowTemplate(settingRt);
             if (template == null) { Debug.LogWarning("[SettingsView] 숨긴 값 알림 — 자비스 RowTemplate 없음, 알림 생략"); return 0; }
             var pages = new List<string>();
             foreach (var e in SettingLevels.All)
@@ -84,29 +82,12 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             _page = page;
             _suggestedFps = fps;
-            var existing = content.Find(RowName) as RectTransform;
-            _row = existing != null ? existing : (RectTransform)Instantiate(template.gameObject, content, false).transform;   // 템플릿이 비활성이라 복제본도 비활성
-            _row.name = RowName;
+            // 다른 런타임 줄과 같은 복제(라벨을 줄 높이로 늘린 두 줄 글 — 전에는 이 줄만 늘리지 않아 두 줄 글이 첫 줄 끝에서 말줄임이 됐다, C4a 검토 후속).
+            // 맨 뒤에 만든 뒤 페이지 맨 아래 자리로 옮긴다(자리는 줄 자신을 빼고 센다)
+            _row = RuntimeRows.CloneRow(content, template, RowName, content.childCount, out _text, out var button);
             _row.SetSiblingIndex(SiblingIndexFor(content, _row));
-            if (!_row.TryGetComponent(out LayoutElement le)) le = _row.gameObject.AddComponent<LayoutElement>();
-            le.minHeight = RowHeight;
-            le.preferredHeight = RowHeight;
-            _row.sizeDelta = new Vector2(_row.sizeDelta.x, RowHeight);
-
-            _text = _row.Find(JarvisTabNames.Label)?.GetComponent<TMP_Text>();
-            if (_text != null)
-            {
-                _text.color = UiTheme.TextSecondary;
-                _text.fontSize = UiTheme.FontMedium;
-                _text.textWrappingMode = TextWrappingModes.Normal;
-                _text.overflowMode = TextOverflowModes.Ellipsis;
-                _text.raycastTarget = false;
-            }
-            var button = _row.Find(JarvisTabNames.Button)?.GetComponent<Button>();
             if (button == null || _text == null) { Debug.LogWarning("[SettingsView] 숨긴 값 알림 줄 결손 — " + page); return false; }
-            var buttonLabel = button.GetComponentInChildren<TMP_Text>(true);
-            if (buttonLabel != null) { buttonLabel.text = Loc.T(ShowLabel); buttonLabel.color = UiTheme.TextPrimary; }
-            button.onClick = new Button.ButtonClickedEvent();   // 템플릿에 남은 영속 호출을 버린다
+            RuntimeRows.SetButtonLabel(button, Loc.T(ShowLabel));
             button.onClick.AddListener(OnShow);
             HoverHint.Attach((RectTransform)button.transform, settingRt, Loc.T(ShowTip));
             SettingsViewFilter.ViewChanged += _ => Refresh();

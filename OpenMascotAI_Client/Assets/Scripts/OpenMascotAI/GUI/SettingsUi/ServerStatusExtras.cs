@@ -9,7 +9,8 @@
 // 찾아 ServerClient.NotePanelFinding으로 넘긴다(상태 줄·상태등 풍선의 원인이 L2~L5로 바뀐다 — 늘 돌지 않는다, 스펙 §8-4). 페이지가 닫히면 그 결과를 버린다
 // (ServerClient.ForgetPanelFinding — 닫힌 동안은 낡는다). '꺼져 있음' 줄은 페이지를 다시 열 때·붙었을 때·배경 찾기가 관리 패널을 찾았을 때 접는다(C3 검토 후속 M2·M5).
 // 줄은 자비스 탭의 비활성 RowTemplate(라벨 + 버튼)을 복제해 상태 카드(StatusCard) 안 상태 줄 바로 아래에 둔다(이름 앞붙이 SettingLevels.RuntimeRowPrefix — 베이커
-// 순서 검사·기동 자가 점검·표지 없는 줄 찾기 밖, 카드의 기본 단계를 따른다). 보이고 숨기는 것은 SetActive만(투명 창 알파 0 프레임 금지).
+// 순서 검사·기동 자가 점검·표지 없는 줄 찾기 밖, 카드의 기본 단계를 따른다). 견본 찾기·복제·버튼 글과 [관리 패널 열기]는 공용 도우미 RuntimeRows(C4a 검토 후속 —
+// 열기는 페이지 밖의 GameManager에서 돌아 탭을 닫아도 끝까지 간다). 보이고 숨기는 것은 SetActive만(투명 창 알파 0 프레임 금지).
 // 부르는 곳: UiRuntimeBootstrap.Install(숨긴 값 알림 뒤).
 // EN: Extra rows under the Server connection tab status line — a control-panel row (open button on this computer, a hint for a remote
 //     server), a not-running note with the manual link and a Details fold. While the page is visible it refreshes, and when the
@@ -39,7 +40,6 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         const string StatusRowName = "Status";   // 상태 카드의 상태 줄(서버 상태 · 값)
         const float RefreshInterval = 0.5f;      // 줄을 맞추는 간격(초)
-        const float RowHeight = 44f;             // 덧붙임 줄 높이(px) — 글이 두 줄까지
 
         ServerClient _server;
         RectTransform _noteRow;
@@ -57,9 +57,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             var page = settingRt != null ? settingRt.Find("ContentArea/Monitoring") : null;
             var card = page != null ? page.Find("Viewport/Content/StatusCard") : null;
             var status = card != null ? card.Find(StatusRowName) : null;
-            var template = settingRt != null
-                ? settingRt.Find("ContentArea/Jarvis/Viewport/Content/Card/" + JarvisTabNames.RowTemplate) as RectTransform
-                : null;
+            var template = RuntimeRows.RowTemplate(settingRt);
             if (status == null || template == null || server == null)
             {
                 Debug.LogWarning("[SettingsView] 서버 연결 탭 상태 카드 덧붙임 생략 — 상태 줄 " + (status != null) + ", 자비스 RowTemplate " + (template != null)
@@ -76,17 +74,17 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             _server = server;
             int at = status.GetSiblingIndex() + 1;
-            var panelRow = CloneRow(card, template, PanelRowName, at, out _panelText, out _openButton);
-            _noteRow = CloneRow(card, template, NoteRowName, at + 1, out var noteText, out var guideButton);
+            var panelRow = RuntimeRows.CloneRow(card, template, PanelRowName, at, out _panelText, out _openButton);
+            _noteRow = RuntimeRows.CloneRow(card, template, NoteRowName, at + 1, out var noteText, out var guideButton);
             if (_panelText == null || _openButton == null || noteText == null || guideButton == null)
             {
                 Debug.LogWarning("[SettingsView] 서버 연결 탭 상태 카드 덧붙임 결손(자비스 RowTemplate의 Label·버튼)");
                 return false;
             }
-            SetButtonLabel(_openButton, ServerCauseModel.ActionLabel(CauseAction.OpenPanel));
+            RuntimeRows.SetButtonLabel(_openButton, ServerCauseModel.ActionLabel(CauseAction.OpenPanel));
             _openButton.onClick.AddListener(OnOpenPanel);
             noteText.text = ServerCauseModel.PanelNotRunning;
-            SetButtonLabel(guideButton, ServerCauseModel.LinkLabel(CauseLink.InstallServer));
+            RuntimeRows.SetButtonLabel(guideButton, ServerCauseModel.LinkLabel(CauseLink.InstallServer));
             guideButton.onClick.AddListener(() => ExternalLinks.OpenUrl(GuideSource.DocPageUrl(ServerCauseModel.LinkPage(CauseLink.InstallServer), Loc.Language)));
             _noteRow.gameObject.SetActive(false);
             var fontSource = status.GetComponentInChildren<TMP_Text>(true);
@@ -152,60 +150,18 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
         }
 
-        /// <summary>[관리 패널 열기] — 창 제목 → 포트 → 브라우저(다른 창을 띄우기 직전 메인 창의 최상위를 내린다). 창도 포트도 없으면 꺼져 있음 줄을 보인다.</summary>
+        /// <summary>
+        /// [관리 패널 열기] — 창 제목 → 포트 → 브라우저(RuntimeRows.OpenPanel — 열기는 GameManager에서 돌아 탭을 닫아도 끝까지 간다, C4a 검토 후속). 창도 포트도 없으면
+        /// 꺼져 있음 줄을 보인다(그사이 탭을 닫았으면 다시 열 때 OnEnable이 접는다).
+        /// </summary>
         void OnOpenPanel()
         {
-            // 배경 찾기(5초 간격) 중에 눌러도 받는다 — 열기가 그 찾기를 기다린다(C3 검토 후속 I1). 막는 것은 열기 중일 때뿐
-            if (ControlPanelFinder.Opening || !isActiveAndEnabled) return;
-            StartCoroutine(ControlPanelFinder.Open(ExternalLinks.BeforeExternalWindow, outcome =>
+            // 배경 찾기(5초 간격) 중에 눌러도 받는다 — 열기가 그 찾기를 기다린다(C3 검토 후속 I1). 막는 것은 열기 중일 때뿐(RuntimeRows.OpenPanel이 본다)
+            if (!isActiveAndEnabled) return;
+            RuntimeRows.OpenPanel(outcome =>
             {
                 if (_noteRow != null) _noteRow.gameObject.SetActive(outcome == PanelOpenOutcome.NotRunning);
-            }));
-        }
-
-        /// <summary>
-        /// RowTemplate을 복제한 줄(이미 있으면 그 줄) — 높이 RowHeight, 라벨은 회색 보조 글·두 줄까지, 템플릿에 남은 영속 호출은 버린다. 캐릭터 탭 안내 줄·그래픽 탭 '직접 설정'
-        /// 안내 줄(CharacterServerHint·GraphicsCustomNotes — 캐릭터 앱 C4a)도 같은 모양으로 쓴다.
-        /// </summary>
-        internal static RectTransform CloneRow(Transform card, RectTransform template, string name, int index, out TMP_Text label, out Button button)
-        {
-            var existing = card.Find(name) as RectTransform;
-            var row = existing != null ? existing : (RectTransform)Instantiate(template.gameObject, card, false).transform;   // 템플릿이 비활성이라 복제본도 비활성
-            row.name = name;
-            row.SetSiblingIndex(Mathf.Min(index, card.childCount - 1));
-            if (!row.TryGetComponent(out LayoutElement le)) le = row.gameObject.AddComponent<LayoutElement>();
-            le.minHeight = RowHeight;
-            le.preferredHeight = RowHeight;
-            row.sizeDelta = new Vector2(row.sizeDelta.x, RowHeight);
-            label = row.Find(JarvisTabNames.Label)?.GetComponent<TMP_Text>();
-            if (label != null)
-            {
-                // 템플릿 라벨은 가운데 앵커에 높이 34px 고정이라 두 줄(16pt 약 40px)이 들어가지 못하고 첫 줄 끝에서 말줄임이 됐다(2026-10-17 실빌드 캡처 — 캐릭터 탭
-                // 안내 줄의 다른 PC 두 문장·그래픽 탭 '직접 설정' 안내) — 라벨을 줄 높이(RowHeight)만큼 위아래로 늘린다(가로 자리·버튼 몫은 그대로)
-                var lrt = label.rectTransform;
-                lrt.anchorMin = new Vector2(lrt.anchorMin.x, 0f);
-                lrt.anchorMax = new Vector2(lrt.anchorMax.x, 1f);
-                lrt.sizeDelta = new Vector2(lrt.sizeDelta.x, 0f);
-                lrt.anchoredPosition = new Vector2(lrt.anchoredPosition.x, 0f);
-                label.color = UiTheme.TextSecondary;
-                label.fontSize = UiTheme.FontMedium;
-                label.textWrappingMode = TextWrappingModes.Normal;
-                label.overflowMode = TextOverflowModes.Ellipsis;
-                label.raycastTarget = false;
-            }
-            button = row.Find(JarvisTabNames.Button)?.GetComponent<Button>();
-            if (button != null) button.onClick = new Button.ButtonClickedEvent();
-            if (!row.gameObject.activeSelf) row.gameObject.SetActive(true);
-            return row;
-        }
-
-        /// <summary>버튼 글(번역은 부르는 쪽 — ServerCauseModel 등).</summary>
-        internal static void SetButtonLabel(Button button, string text)
-        {
-            var t = button != null ? button.GetComponentInChildren<TMP_Text>(true) : null;
-            if (t == null) return;
-            t.text = text;
-            t.color = UiTheme.TextPrimary;
+            });
         }
     }
 }
