@@ -1126,6 +1126,11 @@
       "ctx": ""
     },
     {
+      "ko": "녹음이 너무 짧았어요. [보정]을 다시 누르고 문장을 조금 더 길게 읽어 주세요.",
+      "en": "The recording was too short. Press [Calibrate] again and read the sentence a little longer.",
+      "ctx": ""
+    },
+    {
       "ko": "녹음이 제대로 되지 않았어요. 위 '마이크' 카드에서 장치를 확인해 주세요.",
       "en": "The recording didn't come through properly. Check the device on the 'Microphone' card above.",
       "ctx": ""
@@ -1388,6 +1393,11 @@
     {
       "ko": "등록하지 못했어요. 잠시 뒤 다시 해 주세요.",
       "en": "Couldn't enroll. Please try again in a moment.",
+      "ctx": ""
+    },
+    {
+      "ko": "등록한 목소리가 없어요. 먼저 [등록]으로 내 목소리를 등록해 주세요.",
+      "en": "No voice is enrolled yet. Enroll your voice with [Enroll] first.",
       "ctx": ""
     },
     {

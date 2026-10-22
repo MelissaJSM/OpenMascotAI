@@ -128,7 +128,8 @@ namespace OpenMascotAI.Settings
         public const string OutputDeviceLabel = "소리 나올 장치";   // loc-key
         /// <summary>'이름 부르면 대답' 카드의 켜기 줄(옛 '호출 활성화' — 어떤 이름인지는 바로 아래 안내 줄이 보인다, 스펙 §14-13).</summary>
         public const string CallNowLabel = "이름을 부를 때만 대답하기";   // loc-key
-        /// <summary>말 시작·끝 감지 파일이 없을 때 카드 안내(옛 'VAD 모델이 존재하지 않습니다…'). 받기를 멈추거나 실패한 뒤 AudioModelDownloader가 이 글로 되돌린다.</summary>
+        /// <summary>말 시작·끝 감지 파일이 없을 때 카드 안내(옛 'VAD 모델이 존재하지 않습니다…'). 씬에 굽는 글이라 받는 동안·뒤에도 그대로다 — 받기 진행·실패는
+        /// AudioModelDownloader가 버튼·진행 칸에 쓰고 이 글은 건드리지 않는다(C4b 검토 후속 — 옛 주석이 '되돌린다'고 잘못 적었다).</summary>
         public const string VadMissingText = "말 시작·끝 감지 파일이 없어요 — 음성 인식에 필요해요.";   // loc-key
         /// <summary>사용 조건 동의 줄 — 링크(TMP link 태그, 주소는 그대로)의 보이는 글만 해요체로.</summary>
         public const string VadAgreeLinkText = "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>사용 조건에 동의해요</u></color></link>";   // loc-key

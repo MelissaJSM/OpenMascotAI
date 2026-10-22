@@ -32,6 +32,10 @@ namespace OpenMascotAI.Settings
         public const string CodeBadFormat = "bad_format";
         /// <summary>서버에 내 목소리 인식 모델이 없다는 코드.</summary>
         public const string CodeSpeakerError = "speaker_error";
+        /// <summary>보정 — 서버에 등록한 목소리가 없다는 코드(먼저 등록한다).</summary>
+        public const string CodeNotEnrolled = "not_enrolled";
+        /// <summary>녹음이 너무 짧다는 코드(서버가 앞뒤 조용한 부분을 잘라 잰다 — 조금 더 길게 다시 읽는다).</summary>
+        public const string CodeTooShort = "too_short";
 
         // ── 스피커·마이크 카드 안내 줄 ──
         /// <summary>스피커 카드 맨 아래 안내 — 캐릭터 목소리는 서버에서 켠다(voiceListeningTab = 관리 패널 '목소리·듣기' 탭 이름).</summary>
@@ -99,15 +103,29 @@ namespace OpenMascotAI.Settings
         /// </summary>
         public static SpeakerFlowNotice EnrollFailed(string code, string speakerModel, string downloadsTab)
         {
-            string text = code == CodeBadFormat ? Loc.T("녹음이 제대로 되지 않았어요. 위 '마이크' 카드에서 장치를 확인해 주세요.")
+            string text = code == CodeBadFormat ? BadRecording
                 : code == CodeSpeakerError ? ModelMissing(speakerModel, downloadsTab)
                 : Loc.T("등록하지 못했어요. 잠시 뒤 다시 해 주세요.");
             return new SpeakerFlowNotice(text, DetailOf(code));
         }
 
-        /// <summary>보정 실패(서버가 코드를 줬다) — 잠시 뒤 다시, 코드는 '▸ 자세히'로.</summary>
-        public static SpeakerFlowNotice CalibrateFailed(string code)
-            => new SpeakerFlowNotice(Loc.T("보정하지 못했어요. 잠시 뒤 다시 해 주세요."), DetailOf(code));
+        /// <summary>
+        /// 보정 실패(서버가 코드를 줬다 — OpenMascotAI_Server/Core/server/app.py의 /asr/speaker/calibrate) — 코드마다 할 일(C4b 검토 후속, 전에는 모두 "잠시 뒤 다시"):
+        /// 녹음 형식(bad_format)이면 마이크 장치, 모델 없음(speaker_error)이면 받을 곳(다시 해도 소용없다), 등록 없음(not_enrolled)이면 먼저 등록, 너무 짧음
+        /// (too_short)이면 조금 더 길게 다시, 그 밖이면 잠시 뒤 다시. 코드는 '▸ 자세히'로(스펙 §5-2).
+        /// </summary>
+        public static SpeakerFlowNotice CalibrateFailed(string code, string speakerModel, string downloadsTab)
+        {
+            string text = code == CodeBadFormat ? BadRecording
+                : code == CodeSpeakerError ? ModelMissing(speakerModel, downloadsTab)
+                : code == CodeNotEnrolled ? Loc.T("등록한 목소리가 없어요. 먼저 [등록]으로 내 목소리를 등록해 주세요.")
+                : code == CodeTooShort ? Loc.T("녹음이 너무 짧았어요. [보정]을 다시 누르고 문장을 조금 더 길게 읽어 주세요.")
+                : Loc.T("보정하지 못했어요. 잠시 뒤 다시 해 주세요.");
+            return new SpeakerFlowNotice(text, DetailOf(code));
+        }
+
+        /// <summary>녹음 형식이 맞지 않았다 — 같은 탭 위 '마이크' 카드에서 장치를 본다(등록·보정 공통).</summary>
+        static string BadRecording => Loc.T("녹음이 제대로 되지 않았어요. 위 '마이크' 카드에서 장치를 확인해 주세요.");
 
         /// <summary>등록 요청에 서버가 답하지 않았다.</summary>
         public static string EnrollNoResponse => Loc.T("등록하지 못했어요 — 서버가 답하지 않았어요. 서버 연결을 확인해 주세요.");

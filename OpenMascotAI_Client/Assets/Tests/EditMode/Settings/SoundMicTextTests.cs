@@ -2,11 +2,13 @@
 // Tests/EditMode/Settings/SoundMicTextTests.cs
 // '소리·마이크' 탭 문구(Settings/SoundMicText — 캐릭터 앱 C4b, 스펙 2026-10-16 character-app-ui §3-4·§5-2): 상태 줄이 서버 응답을 따르고, 실패는 할 일 + 코드('▸ 자세히'),
 // 엄격도는 기본 보기에서 낱말만·고급 보기에서 숫자도, 안내 줄이 관리 패널 화면 이름을 넣고, 옛 이름·기술 낱말·합니다체가 없는지 본다(한국어 — 번역은 문구 게이트).
+// 보정 실패는 서버 코드마다 할 일이 다르다(C4b 검토 후속 — 한국어·영어 둘 다 본다; 영어는 이 파일의 작은 번역 표로 — 번역 표 채움과 같은 글).
 // EN: Copy for the 'Sound & mic' tab — status follows the server reply, failures say what to do and keep the code for Details,
 //     strictness is a word in the simple view and gets numbers in the advanced view, hints name the control-panel screen.
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Linq;
 using NUnit.Framework;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Settings;
 
 namespace OpenMascotAI.Settings.Tests
@@ -14,6 +16,9 @@ namespace OpenMascotAI.Settings.Tests
     public class SoundMicTextTests
     {
         const string Model = "내 목소리 인식 모델", Downloads = "다운로드", VoiceTab = "목소리·듣기";
+
+        [TearDown]
+        public void ResetLanguage() => Loc.ResetForTests();
 
         [Test]
         public void Status_FollowsTheServerReply()
@@ -41,9 +46,47 @@ namespace OpenMascotAI.Settings.Tests
             var other = SoundMicText.EnrollFailed("timeout", Model, Downloads);
             Assert.That(other.Text, Is.EqualTo("등록하지 못했어요. 잠시 뒤 다시 해 주세요."));
             Assert.That(other.Detail, Is.EqualTo("code: timeout"));
-            Assert.That(SoundMicText.CalibrateFailed("busy").Detail, Is.EqualTo("code: busy"));
+            Assert.That(SoundMicText.CalibrateFailed("busy", Model, Downloads).Detail, Is.EqualTo("code: busy"));
             Assert.That(SoundMicText.EnrollFailed(null, Model, Downloads).Detail, Is.Empty, "코드가 없으면 '▸ 자세히'를 보이지 않는다");
             Assert.That(SoundMicText.DetailOf("  "), Is.Empty);
+        }
+
+        [Test]
+        public void CalibrateFailed_SaysWhatToDoPerServerCode()
+        {
+            // 서버 /asr/speaker/calibrate의 실패 코드(OpenMascotAI_Server/Core/server/app.py) — 다시 해도 소용없는 것(모델 없음)은 받을 곳을, 고칠 수 있는 것은 할 일을
+            var badFormat = SoundMicText.CalibrateFailed("bad_format", Model, Downloads);
+            Assert.That(badFormat.Text, Is.EqualTo(SoundMicText.EnrollFailed("bad_format", Model, Downloads).Text), "등록과 같은 말 — 마이크 장치");
+            Assert.That(SoundMicText.CalibrateFailed("speaker_error", Model, Downloads).Text, Is.EqualTo(SoundMicText.ModelMissing(Model, Downloads)),
+                "다시 해도 소용없다 — 받을 곳(상태 줄과 같은 말)");
+            Assert.That(SoundMicText.CalibrateFailed("not_enrolled", Model, Downloads).Text, Is.EqualTo("등록한 목소리가 없어요. 먼저 [등록]으로 내 목소리를 등록해 주세요."));
+            Assert.That(SoundMicText.CalibrateFailed("too_short", Model, Downloads).Text, Is.EqualTo("녹음이 너무 짧았어요. [보정]을 다시 누르고 문장을 조금 더 길게 읽어 주세요."));
+            Assert.That(SoundMicText.CalibrateFailed("busy", Model, Downloads).Text, Is.EqualTo("보정하지 못했어요. 잠시 뒤 다시 해 주세요."), "그 밖 — 잠시 뒤 다시");
+            foreach (var code in new[] { "bad_format", "speaker_error", "not_enrolled", "too_short", "busy" })
+                Assert.That(SoundMicText.CalibrateFailed(code, Model, Downloads).Detail, Is.EqualTo("code: " + code), "코드는 '▸ 자세히'에");
+        }
+
+        [Test]
+        public void CalibrateFailed_English_SaysWhatToDoPerServerCode()
+        {
+            // 영어 화면에서도 코드마다 할 일이 갈린다 — 작은 번역 표(번역 표 채움과 같은 영어, 관리 패널 화면 이름은 관리 패널 번역 표의 영어)
+            const string table = "{\"entries\":["
+                + "{\"ko\":\"녹음이 제대로 되지 않았어요. 위 '마이크' 카드에서 장치를 확인해 주세요.\",\"en\":\"The recording didn't come through properly. Check the device on the 'Microphone' card above.\",\"ctx\":\"\"},"
+                + "{\"ko\":\"서버에 '{0}'이 없어요. 관리 패널 '{1}' 탭에서 받아 주세요.\",\"en\":\"The server doesn't have the '{0}'. Download it from the '{1}' tab in the control panel.\",\"ctx\":\"\"},"
+                + "{\"ko\":\"등록한 목소리가 없어요. 먼저 [등록]으로 내 목소리를 등록해 주세요.\",\"en\":\"No voice is enrolled yet. Enroll your voice with [Enroll] first.\",\"ctx\":\"\"},"
+                + "{\"ko\":\"녹음이 너무 짧았어요. [보정]을 다시 누르고 문장을 조금 더 길게 읽어 주세요.\",\"en\":\"The recording was too short. Press [Calibrate] again and read the sentence a little longer.\",\"ctx\":\"\"},"
+                + "{\"ko\":\"보정하지 못했어요. 잠시 뒤 다시 해 주세요.\",\"en\":\"Couldn't calibrate. Please try again in a moment.\",\"ctx\":\"\"}]}";
+            Assert.That(Loc.Init(Loc.English, table), Is.True);
+            const string model = "My-voice recognition model", downloads = "Downloads";
+            Assert.That(SoundMicText.CalibrateFailed("bad_format", model, downloads).Text,
+                Is.EqualTo("The recording didn't come through properly. Check the device on the 'Microphone' card above."));
+            Assert.That(SoundMicText.CalibrateFailed("speaker_error", model, downloads).Text,
+                Is.EqualTo("The server doesn't have the 'My-voice recognition model'. Download it from the 'Downloads' tab in the control panel."));
+            Assert.That(SoundMicText.CalibrateFailed("not_enrolled", model, downloads).Text, Is.EqualTo("No voice is enrolled yet. Enroll your voice with [Enroll] first."));
+            Assert.That(SoundMicText.CalibrateFailed("too_short", model, downloads).Text,
+                Is.EqualTo("The recording was too short. Press [Calibrate] again and read the sentence a little longer."));
+            Assert.That(SoundMicText.CalibrateFailed("busy", model, downloads).Text, Is.EqualTo("Couldn't calibrate. Please try again in a moment."));
+            Assert.That(SoundMicText.CalibrateFailed("too_short", model, downloads).Detail, Is.EqualTo("code: too_short"), "코드는 번역하지 않는다");
         }
 
         [Test]
@@ -81,7 +124,8 @@ namespace OpenMascotAI.Settings.Tests
                 SoundMicText.ModelMissing(Model, Downloads), SoundMicText.Stale(Model), SoundMicText.DeleteRowLabel, SoundMicText.DeleteButton, SoundMicText.Hint,
                 SoundMicText.Enrolling, SoundMicText.Calibrating, SoundMicText.EnrollDone(0.5f, false), SoundMicText.CalibrateDone(0.5f, 0.5f, false),
                 SoundMicText.EnrollFailed("bad_format", Model, Downloads).Text, SoundMicText.EnrollFailed("x", Model, Downloads).Text,
-                SoundMicText.CalibrateFailed("x").Text, SoundMicText.EnrollNoResponse, SoundMicText.CalibrateNoResponse, SoundMicText.RetryLimit(1),
+                SoundMicText.CalibrateFailed("x", Model, Downloads).Text, SoundMicText.CalibrateFailed("not_enrolled", Model, Downloads).Text,
+                SoundMicText.CalibrateFailed("too_short", Model, Downloads).Text, SoundMicText.EnrollNoResponse, SoundMicText.CalibrateNoResponse, SoundMicText.RetryLimit(1),
                 SoundMicText.DeleteFailed, SoundMicText.RecorderUnavailable, SoundMicText.SaveFailedSuffix, SoundMicText.VerdictNone,
                 SoundMicText.Verdict(0.5f, true), SoundMicText.VoiceDetectionFilePresent,
             };

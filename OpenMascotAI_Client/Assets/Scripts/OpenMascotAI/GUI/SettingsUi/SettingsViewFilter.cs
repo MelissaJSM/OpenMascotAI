@@ -156,6 +156,9 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// 코드로 만든 카드의 맨 아래 고급 줄 앞에 "고급" 소제목 줄을 끼운다(스펙 §4-3 — 씬 카드의 소제목과 같은 이름·모양; 캐릭터 앱 C4b — 소리·마이크 탭
         /// '내 목소리만 듣기'의 마지막 판정 줄). 소제목에는 그 줄과 같은 코드 Id 표지를 달아 고급이 꺼지면 함께 숨는다. 이미 있으면 그 줄 바로 앞으로 옮기기만
         /// 한다(멱등). 줄이 그 카드의 직계 자식이 아니거나 글꼴을 빌릴 카드 머리가 없으면 null.
+        /// 한계(C4b 검토 후속): 씬 카드의 소제목과 달리 소제목 목록(s_headers)에 들지 않고 아래 줄들을 따라가지 않는다 — 보기(기본·고급)로만 숨고, 그 아래 줄이
+        /// 상황 때문에 모두 숨어도(SetActive) 소제목은 남는다. 그래서 늘 보이는 고급 줄 위에만 쓴다(지금은 마지막 판정 줄 하나). 상황에 따라 숨는 줄 위에 쓰려면
+        /// 그 줄들을 따라가게 고치고 테스트를 더한다.
         /// </summary>
         public static GameObject InsertCodeAdvancedHeader(Transform card, GameObject firstAdvancedRow, string id)
         {

@@ -130,7 +130,8 @@ namespace OpenMascotAI.UiText.Tests
             Add("settings", SoundMicText.CalibrateDone(0.71f, 0.45f, false));
             foreach (var code in new[] { SoundMicText.CodeBadFormat, SoundMicText.CodeSpeakerError, "timeout" })
                 Add("settings", SoundMicText.EnrollFailed(code, PanelScreens.SpeakerModel, PanelScreens.Downloads).Text);
-            Add("settings", SoundMicText.CalibrateFailed("timeout").Text);
+            foreach (var code in new[] { SoundMicText.CodeNotEnrolled, SoundMicText.CodeTooShort, "timeout" })   // 보정 실패 — 코드마다 할 일(C4b 검토 후속)
+                Add("settings", SoundMicText.CalibrateFailed(code, PanelScreens.SpeakerModel, PanelScreens.Downloads).Text);
             Add("settings", SoundMicText.EnrollNoResponse);
             Add("settings", SoundMicText.CalibrateNoResponse);
             Add("settings", SoundMicText.RetryLimit(2));

@@ -4,7 +4,8 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "OpenMascotAI.Settings"
+        "OpenMascotAI.Settings",
+        "OpenMascotAI.Localization"
     ],
     "includePlatforms": [
         "Editor"

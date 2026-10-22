@@ -123,7 +123,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             {
                 if (flow != _flow || !_busy || !_calibrating) return;
                 if (r == null) { EndBusy(SoundMicText.CalibrateNoResponse); return; }
-                if (!r.ok) { EndBusy(SoundMicText.CalibrateFailed(r.code)); return; }
+                // 실패 코드마다 할 일(모델 없음이면 받을 곳·등록 없음이면 먼저 등록·너무 짧으면 길게 다시 — C4b 검토 후속), 코드는 '▸ 자세히'
+                if (!r.ok) { EndBusy(SoundMicText.CalibrateFailed(r.code, PanelScreens.SpeakerModel, PanelScreens.Downloads)); return; }
                 bool saved = ApplySuggested(r.suggested_threshold);
                 EndBusy(SoundMicText.CalibrateDone(r.similarity, r.suggested_threshold, SettingsViewFilter.Advanced)
                         + (saved ? "" : SoundMicText.SaveFailedSuffix));
