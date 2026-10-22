@@ -3,6 +3,8 @@
 // 설정창 '자비스' 탭 컨트롤러 — 템플릿 행을 복제해 기본 구역(자비스 모드·예시·한 번 더 묻기·예약·메모 목록 — F15, .Lists 조각)을 위에, 고급 구역(도구 허용·기록·
 // 사용자 별칭·한도·파일 색인·캐릭터 말투)을 아래에 쌓고 BindingSet에 등록한다(스펙 2026-10-16 character-app-ui §3-3, 캐릭터 앱 C4b — 구역 안의 고급 줄인 묻기 세부는
 // 그 구역 맨 아래 "고급" 소제목 밑, 하위 칸은 '├/└' 기호 대신 들여쓰기). 자비스 동작·저장값(캐릭터 말투 쓰기 포함)은 그대로 — 자리·이름·안내 글만 바꿨다.
+// 모드 구역은 씬 카드 머리('자비스 모드')가 머리 구실을 해 코드 머리를 따로 두지 않고, 마스터에 딸린 하위 칸 묶음(묻기 세부·파일 색인 범위)은 같은 도우미
+// (ChildGroup)가 마스터가 꺼지면 잠그고 흐리게 한다(C4b 검토 후속, 캐릭터 앱 C4cd Task 0).
 // UiRuntimeBootstrap.Jarvis가 페이지에 AddComponent 후 Bind를 부르고, 트레이 토글은 RefreshMaster로 마스터 한 줄만 되읽는다.
 // EN: Settings 'Jarvis' tab: clones baked row templates into the mode/tool-permission/confirm/limit/history rows and
 //     registers them in the BindingSet. Attached and bound by UiRuntimeBootstrap.Jarvis; the tray calls RefreshMaster.
@@ -63,9 +65,9 @@ namespace OpenMascotAI.GUI.SettingsUi
         // 원격 서버 동의는 세션 전용(저장 안 함) — 도구 실행 경로(디스패처)와 같은 값을 보도록 RuntimeState.JarvisRemoteConsentHost에 둔다(검토 3).
         TMP_Text _remoteWarn;         // "다른 기기 서버" 경고 한 줄 — 서버 주소가 바뀌면 탭이 다시 보일 때 갱신(검토 3)
         GameObject _remoteWarnRow;    // 위 경고의 행(루프백이면 숨긴다)
-        // '한 번 더 묻기' 마스터에 종속된 하위 토글과 라벨 — 마스터 OFF면 잠그고 회색으로
-        readonly List<Toggle> _confirmChildren = new List<Toggle>();
-        readonly List<TMP_Text> _confirmChildLabels = new List<TMP_Text>();
+        // 마스터 토글에 딸린 하위 칸 묶음 — 마스터 OFF면 잠그고 회색으로('한 번 더 묻기' 세부·파일 색인 범위 — ChildGroup)
+        readonly ChildGroup _confirmGroup = new ChildGroup();
+        readonly ChildGroup _fileIndexGroup = new ChildGroup();
         // 단계 표지 구역(BeginSection, 스펙 2026-10-16 character-app-ui §4-4) — 지금 쌓는 구역의 SettingLevels Id와 그 구역 첫 줄의 자리(카드 직계 자식 번호)
         string _sectionId;
         int _sectionStart;
@@ -157,8 +159,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>1) 자비스 모드 — 첫 설명 + 마스터 한 줄 + 2) 예시 문구.</summary>
         void BuildModeAndExamples()
         {
-            // 1) 자비스 모드 — 고유 기능 이름이라 머리 아래 한 줄 설명을 단다(공통 설계 §5-2, 스펙 §3-3·§14-12 — 머리는 짧게, 설명은 줄로)
-            Header(Loc.T("자비스 모드"));
+            // 1) 자비스 모드 — 머리는 씬 카드 머리('자비스 모드')다: 코드로 같은 머리를 또 달면 "자비스 모드 / 자비스 모드"로 겹쳐 보인다(C4b 검토 후속 —
+            //    캐릭터 앱 C4cd Task 0). 고유 기능 이름이라 그 머리 바로 아래 한 줄 설명을 단다(공통 설계 §5-2, 스펙 §3-3·§14-12 — 머리는 짧게, 설명은 줄로).
             NoteText(Loc.T("말로 컴퓨터 일을 시켜요."));
             _masterToggle = ToggleRow(Loc.T("자비스 모드 켜기"),
                 () => S.Current != null && S.Current.jarvis.enabled,
@@ -341,24 +343,24 @@ namespace OpenMascotAI.GUI.SettingsUi
             ToggleRow(Loc.T("되돌리기 어려운 일은 한 번 더 묻기"),
                 () => A.jarvis.confirmMaster,
                 v => A.jarvis.confirmMaster = v,
-                onChanged: SetConfirmChildrenEnabled);
+                onChanged: _confirmGroup.SetEnabled);
             BeginSection(SettingLevels.Ids.JarvisConfirmDetail);   // 여기부터 묻기 세부 — 고급(스펙 §3-3)
             SubHeader(Loc.T("고급"));
-            AddConfirmChild(Loc.T("전원·네트워크 토글 (잠금·절전·Wi-Fi 끄기 등)"),
+            AddChild(_confirmGroup, Loc.T("전원·네트워크 토글 (잠금·절전·Wi-Fi 끄기 등)"),
                 () => A.jarvis.confirmPower, v => A.jarvis.confirmPower = v);
-            AddConfirmChild(Loc.T("휴지통 이동·비우기·메모 삭제"),
+            AddChild(_confirmGroup, Loc.T("휴지통 이동·비우기·메모 삭제"),
                 () => A.jarvis.confirmRecycle, v => A.jarvis.confirmRecycle = v);
-            AddConfirmChild(Loc.T("앱·프로세스 강제 종료"),
+            AddChild(_confirmGroup, Loc.T("앱·프로세스 강제 종료"),
                 () => A.jarvis.confirmForceKill, v => A.jarvis.confirmForceKill = v);
-            AddConfirmChild(Loc.T("파일 덮어쓰기"),
+            AddChild(_confirmGroup, Loc.T("파일 덮어쓰기"),
                 () => A.jarvis.confirmFileOverwrite, v => A.jarvis.confirmFileOverwrite = v);
-            AddConfirmChild(Loc.T("키보드 입력 보조 (대신 타이핑·단축키)"),
+            AddChild(_confirmGroup, Loc.T("키보드 입력 보조 (대신 타이핑·단축키)"),
                 () => A.jarvis.confirmInput, v => A.jarvis.confirmInput = v);
-            AddConfirmChild(Loc.T("캐릭터·생각 모드·리얼톡 변경 확인"),   // '리얼톡' 표기 통일(C16)
+            AddChild(_confirmGroup, Loc.T("캐릭터·생각 모드·리얼톡 변경 확인"),   // '리얼톡' 표기 통일(C16)
                 () => A.jarvis.confirmMascotMode, v => A.jarvis.confirmMascotMode = v);
-            SetConfirmChildrenEnabled(A.jarvis.confirmMaster);
+            _confirmGroup.SetEnabled(A.jarvis.confirmMaster);
 
-            // 마스터와 독립 — AddConfirmChild가 아니라 일반 행이라 '한 번 더 묻기'를 꺼도 조작 가능하고 회색이 되지 않는다.
+            // 마스터와 독립 — AddChild가 아니라 일반 행이라 '한 번 더 묻기'를 꺼도 조작 가능하고 회색이 되지 않는다.
             SubHeader(Loc.T("위 설정과 따로 켜고 끄기"));
             // 검토 4 — 이 토글은 PowerShell만이 아니라 부록 S4의 실행·쓰기 확인 전부를 함께 켜고 끈다. 실제 범위를 라벨·부제로 알린다
             // (분리 토글 재설계는 후속).
@@ -415,12 +417,15 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 파일 색인 (2026-08-28) — Everything 원리 자체 구현. 적용은 확인 커밋 시
             // (JarvisHost.ApplyFileIndexSettings — SettingsCommitted 구독, 바뀐 경우에만 재기동).
             Header(Loc.T("파일 색인"));
+            // 범위·감시는 색인을 켰을 때만 뜻이 있다 — 묻기 세부와 같은 도우미로 색인을 끄면 잠그고 흐리게(C4b 검토 후속). 처음 모습은 아래 SetEnabled,
+            // 창을 열 때·[취소]·부팅(설정 초기화 뒤 포함)에는 마스터 줄의 onChanged(Binding.LoadFromSource가 값을 읽을 때마다 부른다)가 맞춘다.
             ToggleRow(Loc.T("파일 이름 색인 사용 — \"찾아줘\"가 미리 만든 색인에서 즉시 답해요 (기본: 내 폴더 전체)"),
-                () => A.jarvis.fileIndexOn, v => A.jarvis.fileIndexOn = v);
-            ToggleRow(Loc.T("범위를 모든 드라이브로 넓히기 — 고정 드라이브 전체 (첫 색인 오래 걸림)"),
-                () => A.jarvis.fileIndexAllDrives, v => A.jarvis.fileIndexAllDrives = v, indent: true);
-            ToggleRow(Loc.T("상주 감시 — 파일 생성·삭제를 실시간 반영"),
-                () => A.jarvis.fileIndexWatch, v => A.jarvis.fileIndexWatch = v, indent: true);
+                () => A.jarvis.fileIndexOn, v => A.jarvis.fileIndexOn = v, onChanged: _fileIndexGroup.SetEnabled);
+            AddChild(_fileIndexGroup, Loc.T("범위를 모든 드라이브로 넓히기 — 고정 드라이브 전체 (첫 색인 오래 걸림)"),
+                () => A.jarvis.fileIndexAllDrives, v => A.jarvis.fileIndexAllDrives = v);
+            AddChild(_fileIndexGroup, Loc.T("상주 감시 — 파일 생성·삭제를 실시간 반영"),
+                () => A.jarvis.fileIndexWatch, v => A.jarvis.fileIndexWatch = v);
+            _fileIndexGroup.SetEnabled(A.jarvis.fileIndexOn);
             NoteText(Loc.T("색인이 꺼져 있거나 범위 밖인 폴더는 그때그때 훑어요. 개발용 폴더(.git·node_modules 등)와 숨김 폴더는 색인에서 빠져요 — 이름이 같은 일반 폴더도 함께 빠져요."));
         }
 
@@ -450,23 +455,39 @@ namespace OpenMascotAI.GUI.SettingsUi
             NoteText(Loc.T("보통은 켜 두세요. 컴퓨터 일을 배우지 않은 옛 말투 파일을 쓸 때만 끄세요."));
         }
 
-        /// <summary>마스터 종속 토글 행(들여쓰기) — 토글과 라벨을 목록에 넣어 SetConfirmChildrenEnabled가 함께 잠근다.</summary>
-        void AddConfirmChild(string label, Func<bool> get, Action<bool> set)
+        /// <summary>마스터에 딸린 하위 토글 행(들여쓰기) — 토글과 라벨을 그 묶음에 넣어 묶음의 SetEnabled가 함께 잠근다(묻기 세부·파일 색인 범위).</summary>
+        void AddChild(ChildGroup group, string label, Func<bool> get, Action<bool> set)
         {
             var t = ToggleRow(label, get, set, indent: true);
             if (t == null) return;
-            _confirmChildren.Add(t);
-            var lbl = t.transform.Find(JarvisTabNames.Label)?.GetComponent<TMP_Text>();
-            if (lbl != null) _confirmChildLabels.Add(lbl);
+            group.Add(t, t.transform.Find(JarvisTabNames.Label)?.GetComponent<TMP_Text>());
         }
 
-        /// <summary>마스터가 꺼지면 하위 그룹 토글은 의미가 없다 — 조작 차단 + 라벨 흐리게(회색 처리).</summary>
-        void SetConfirmChildrenEnabled(bool on)
+        /// <summary>
+        /// 마스터 토글에 딸린 하위 칸 묶음 — 마스터가 꺼지면 하위 칸은 뜻이 없다: 조작을 막고 라벨을 흐리게(회색) 한다. 마스터 줄의 onChanged에 SetEnabled를 걸면
+        /// 바인딩이 값을 읽을 때마다(창 열기·[취소]·부팅) 함께 맞는다. 쓰는 곳: '한 번 더 묻기' 세부 여섯, 파일 색인의 범위·감시(C4b 검토 후속 — 전에는 묻기 세부 전용
+        /// 목록 둘과 함수 둘이었고 파일 색인 하위 칸은 색인을 꺼도 잠기지 않았다).
+        /// </summary>
+        sealed class ChildGroup
         {
-            for (int i = 0; i < _confirmChildren.Count; i++)
-                if (_confirmChildren[i] != null) _confirmChildren[i].interactable = on;
-            for (int i = 0; i < _confirmChildLabels.Count; i++)
-                if (_confirmChildLabels[i] != null) _confirmChildLabels[i].color = on ? UiTheme.TextPrimary : UiTheme.TextSecondary;
+            readonly List<Toggle> _toggles = new List<Toggle>();
+            readonly List<TMP_Text> _labels = new List<TMP_Text>();
+
+            /// <summary>하위 칸 하나(라벨이 없으면 토글만).</summary>
+            public void Add(Toggle toggle, TMP_Text label)
+            {
+                if (toggle != null) _toggles.Add(toggle);
+                if (label != null) _labels.Add(label);
+            }
+
+            /// <summary>마스터 값에 맞춰 하위 칸의 조작 가능 여부와 라벨 색을 바꾼다.</summary>
+            public void SetEnabled(bool on)
+            {
+                for (int i = 0; i < _toggles.Count; i++)
+                    if (_toggles[i] != null) _toggles[i].interactable = on;
+                for (int i = 0; i < _labels.Count; i++)
+                    if (_labels[i] != null) _labels[i].color = on ? UiTheme.TextPrimary : UiTheme.TextSecondary;
+            }
         }
 
         // ── 행 헬퍼 ──────────────────────────────────────────────────────────
@@ -628,16 +649,19 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
     }
 
-    /// <summary>JarvisTabBaker가 구운 오브젝트 이름 — 베이커(에디터 전용 어셈블리)와 런타임의 경로 계약.</summary>
+    /// <summary>
+    /// JarvisTabBaker가 구운 오브젝트 이름 — 베이커(에디터 전용 어셈블리)와 런타임의 경로 계약. 값은 Settings/RowTemplateSource의 별칭이다(다른 기능 다섯이 같은
+    /// 견본을 복제한다 — 두 곳에 따로 적으면 어긋날 수 있어 한 곳에서 받는다, C4b 검토 후속).
+    /// </summary>
     static class JarvisTabNames
     {
         /// <summary>라벨+버튼 행 템플릿.</summary>
-        public const string RowTemplate = "RowTemplate";
+        public const string RowTemplate = RowTemplateSource.RowTemplate;
         /// <summary>라벨+스위치 행 템플릿.</summary>
-        public const string ToggleTemplate = "ToggleTemplate";
+        public const string ToggleTemplate = RowTemplateSource.ToggleTemplate;
         /// <summary>행 라벨 오브젝트 이름.</summary>
-        public const string Label = "Label";
+        public const string Label = RowTemplateSource.Label;
         /// <summary>행 버튼 오브젝트 이름.</summary>
-        public const string Button = "ResetButton";
+        public const string Button = RowTemplateSource.Button;
     }
 }
