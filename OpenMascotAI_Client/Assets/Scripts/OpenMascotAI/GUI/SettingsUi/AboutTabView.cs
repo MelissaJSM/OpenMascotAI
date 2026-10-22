@@ -5,6 +5,8 @@
 // 배너(Profile) → 이름과 버전(꺼져 있던 Title을 켠다) → 소개 한 줄(License를 복제한 줄) → 링크 넷(github 줄을 다시 쓴다 — 그 줄의 TMPLinkManager가 누른 링크를 연다)
 // → 개발자 표기(name) → 라이선스 두 줄(License) → '▸ 사용한 라이브러리'(Use License 줄을 접힘 머리로 — 누르면 라이브러리 넷이 펼쳐진다. 펼친 줄은 엔진·부품 이름이라
 // 화면 글 검사 밖 UiTextRole.Detail, 관리 패널의 접힌 '사용한 라이브러리와 모델'과 같다). 옛 '문의' 머리와 주소 줄(email)은 숨긴다 — 개인 연락처는 '문의' 링크로만.
+// 그 둘은 카드를 찾자마자 다른 줄 검사보다 먼저 숨긴다 — 쓰는 줄 하나의 이름이 바뀌어 배치를 건너뛰어도 주소 줄이 되살아나지 않게(C4cd 검토 후속 M1,
+// 캐릭터 앱 C5·C6 Task 0). 줄 이름은 EditMode AboutCardSceneTests가 씬과 맞춘다.
 // 글은 Layout/AboutText, 펼침 표시는 Layout/DetailToggleModel.FoldHeader(글꼴에 ▸·▾가 없으면 ▶·▼ — DetailToggle.DrawsSmallGlyphs). 보이고 숨기는 것은 SetActive만(투명 창).
 // 부르는 곳: UiRuntimeBootstrap.Install(일반 탭 안내 줄 뒤 — 멱등).
 // EN: About tab — rearranges the baked About card at runtime into the control panel's order (banner, name and version, intro, four
@@ -28,17 +30,23 @@ namespace OpenMascotAI.GUI.SettingsUi
         public const string IntroName = SettingLevels.RuntimeRowPrefix + "AboutIntro";
         /// <summary>접히는 라이브러리 줄(씬의 링크 줄 넷 — 이름 그대로).</summary>
         static readonly string[] LibraryRows = { "Live2d", "SileroVAD", "UniVRM", "OnnxRuntime" };
+        /// <summary>숨기는 옛 연락처 줄 — '문의' 머리와 주소 줄(씬 이름 그대로). 개인 연락처는 '문의' 링크로만(스펙 §14-16).</summary>
+        static readonly string[] ContactRows = { "Contact", "email" };
 
         TMP_Text _foldHeader;
         GameObject[] _libraries;
         bool _expanded;
         bool _smallGlyphs = true;
 
-        /// <summary>정보 카드를 다시 늘어놓는다(멱등). 카드나 쓰는 줄(배너·이름·라이선스·링크·개발자·접힘 머리) 가운데 하나라도 없으면 경고 한 줄과 null.</summary>
+        /// <summary>
+        /// 정보 카드를 다시 늘어놓는다(멱등). 카드를 찾으면 먼저 옛 연락처 줄을 숨기고(HideContactRows — 아래 검사와 상관없이), 쓰는 줄(배너·이름·라이선스·
+        /// 링크·개발자·접힘 머리) 가운데 하나라도 없으면 경고 한 줄과 null.
+        /// </summary>
         public static AboutTabView Install(RectTransform settingRt)
         {
             var page = settingRt != null ? settingRt.Find("ContentArea/About") : null;
             var card = page != null ? page.Find("Viewport/Content/Card") : null;
+            if (card != null) HideContactRows(card);   // 배치를 건너뛰어도 개인 연락처 줄이 보이지 않게 — 검사보다 먼저(C4cd 검토 후속 M1)
             var profile = card != null ? card.Find("Profile") : null;
             var title = card != null ? card.Find("Title")?.GetComponent<TMP_Text>() : null;
             var license = card != null ? card.Find("License")?.GetComponent<TMP_Text>() : null;
@@ -90,11 +98,6 @@ namespace OpenMascotAI.GUI.SettingsUi
                 libs.Add(row.gameObject);
             }
             _libraries = libs.ToArray();
-            foreach (var hidden in new[] { "Contact", "email" })
-            {
-                var t = card.Find(hidden);
-                if (t != null && t.gameObject.activeSelf) t.gameObject.SetActive(false);   // 개인 연락처는 '문의' 링크로만(스펙 §14-16)
-            }
 
             _foldHeader = fold;
             _smallGlyphs = DetailToggle.DrawsSmallGlyphs(fold.font);
@@ -110,6 +113,16 @@ namespace OpenMascotAI.GUI.SettingsUi
             button.onClick.AddListener(() => SetExpanded(!_expanded));
             SetExpanded(false);
             Debug.Log("[SettingsView] 정보 탭 배치 — 이름과 버전·소개·링크 넷·개발자 표기·라이선스·'사용한 라이브러리' 접힘(" + _libraries.Length + "줄)");
+        }
+
+        /// <summary>옛 '문의' 머리와 주소 줄을 숨긴다(SetActive만 — 있는 것만, 멱등). Install이 카드를 찾자마자 부른다.</summary>
+        static void HideContactRows(Transform card)
+        {
+            foreach (var name in ContactRows)
+            {
+                var t = card.Find(name);
+                if (t != null && t.gameObject.activeSelf) t.gameObject.SetActive(false);
+            }
         }
 
         /// <summary>'▸ 사용한 라이브러리'를 펼치거나 접는다 — 라이브러리 줄의 SetActive와 머리 글(▸/▾)만.</summary>
