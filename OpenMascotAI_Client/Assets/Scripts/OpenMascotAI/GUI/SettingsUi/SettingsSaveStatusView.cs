@@ -4,15 +4,18 @@
 // 다시 재서 확인 버튼 강조·"저장하지 않은 변경이 있어요"를 그리고(판정은 Layout/SettingsFooterModel), 저장할 것이 없는 탭(잠금·도움말·정보·개발자 도구)과
 // 인라인 확인 카드가 펼쳐진 동안(GUI/Widgets/InlineConfirmCard.AnyOpen — 카드에 [취소]가 따로 있다)은 확인·취소를 숨긴다(캐릭터 앱 C5, 스펙 2026-10-16
 // character-app-ui §9-1 — 서버 연결 탭도 [확인]으로 저장한다). ✕·Esc로 닫으려 할 때 미저장 변경이 있으면 "저장하지 않고 닫을까요?" 카드([저장하고 닫기]/
-// [버리기]/[계속 편집])를 띄운다.
+// [버리기]/[계속 편집])를 띄운다. [확인]이 화면 언어를 바꾸면 그 카드 껍데기를 복제한 '언어 바꾸기' 카드([취소]/[저장하고 다시 시작] — [버리기]는 숨김,
+// 글은 Settings/ConfirmText)로 먼저 묻는다(§9-2 — 처음 물을 때 만든다).
 // 씬 요소(BottomBar/SaveStatus, UnsavedCloseAlert)는 Editor/SettingsSaveUiBaker가 굽고, UiRuntimeBootstrap.Windows가 SettingPanel에 붙여 Bind한다.
 // EN: Footer + close-confirm presenter for the settings window: re-measures unsaved changes after user input (and every second),
 //     highlights OK / shows "unsaved changes" (SettingsFooterModel), hides OK/Cancel on tabs with nothing to save and while an inline
-//     confirm card is open, and shows the "close without saving?" card. Scene parts baked by SettingsSaveUiBaker.
+//     confirm card is open, shows the "close without saving?" card, and asks before an OK that changes the UI language restarts the app.
+//     Scene parts baked by SettingsSaveUiBaker.
 // ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.GUI.CharacterUi;
 using OpenMascotAI.GUI.Widgets;
 using OpenMascotAI.Layout;
+using OpenMascotAI.Settings;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -33,6 +36,10 @@ namespace OpenMascotAI.GUI.SettingsUi
         public const string AlertName = "UnsavedCloseAlert";
         /// <summary>카드 버튼 이름(Alert/Bottom 아래) — 계속 편집·버리기·저장하고 닫기.</summary>
         public const string KeepName = "KeepEditing", DiscardName = "Discard", SaveName = "SaveAndClose";
+        /// <summary>언어 바꾸기 확인 카드 — 닫기 확인 카드를 런타임에 복제한 것(SettingPanel 직계, 닫기 확인 카드 바로 뒤 — 둘 다 제목줄 앞).</summary>
+        public const string LanguageAlertName = "LanguageRestartAlert";
+        /// <summary>언어 바꾸기 카드의 [저장하고 다시 시작] 폭(px) — 닫기 확인 카드 버튼(136)으로는 그 이름이 모자란다. [버리기]를 숨겨 가운데가 빈다.</summary>
+        const float LanguageOkWidth = 200f;
 
         /// <summary>미저장 변경을 다시 재는 최소 주기(초) — 사용자 조작이 없을 때의 백업(설정창 밖 기록·드래그 중 값 변화).</summary>
         const float FallbackInterval = 1f;
@@ -43,6 +50,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         Color _okBaseColor;
         TMP_Text _status;
         GameObject _alert;
+        GameObject _languageAlert;   // 언어 바꾸기 확인 카드(처음 물을 때 _alert를 복제해 만든다)
         bool _dirty;
         bool? _appliedOkInteractable;   // 이 표시기가 마지막으로 정한 확인 버튼 잠금(null = 아직 안 씀)
         int _checkAtFrame = -1;
@@ -51,8 +59,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>미저장 변경이 있는가(마지막으로 잰 값).</summary>
         public bool Dirty => _dirty;
 
-        /// <summary>닫기 확인 카드가 떠 있는가.</summary>
-        public bool AlertVisible => _alert != null && _alert.activeSelf;
+        /// <summary>닫기 확인 카드나 언어 바꾸기 확인 카드가 떠 있는가.</summary>
+        public bool AlertVisible => (_alert != null && _alert.activeSelf) || (_languageAlert != null && _languageAlert.activeSelf);
 
         /// <summary>
         /// 참조를 찾아 카드 버튼을 배선한다. settingRt는 SettingPanel. 상태 문구·카드가 없으면(베이크 전 씬) 그 부분만 빠지고
@@ -173,10 +181,73 @@ namespace OpenMascotAI.GUI.SettingsUi
             _alert.SetActive(true);
         }
 
-        /// <summary>카드를 접는다(계속 편집).</summary>
-        void HideAlert()
+        /// <summary>떠 있는 카드(닫기 확인·언어 바꾸기 확인)를 접는다 — 계속 편집. 무인 미리보기(-confirmpreview language)도 이것으로 접는다.</summary>
+        public void HideAlert()
         {
             if (_alert != null && _alert.activeSelf) _alert.SetActive(false);
+            if (_languageAlert != null && _languageAlert.activeSelf) _languageAlert.SetActive(false);
+        }
+
+        /// <summary>
+        /// [확인]이 화면 언어를 바꿔 앱이 다시 시작되기 전에 묻는 카드를 띄운다(스펙 §9-2 — SettingController.OnSettingsApply가 부른다). [취소]는 카드만 접고
+        /// 설정 창에 그대로 남는다, [저장하고 다시 시작]은 SettingController.ConfirmLanguageRestart로 저장한다. 껍데기(닫기 확인 카드)가 없는 씬이면 false —
+        /// 부르는 쪽이 묻지 않고 저장한다(예전 동작). 닫기 확인 카드가 떠 있었으면 접는다([저장하고 닫기]에서 이어 온 경우).
+        /// </summary>
+        public bool ShowLanguageRestart()
+        {
+            var card = EnsureLanguageAlert();
+            if (card == null) return false;
+            if (_alert != null && _alert.activeSelf) _alert.SetActive(false);
+            card.SetActive(true);
+            return true;
+        }
+
+        /// <summary>
+        /// 언어 바꾸기 카드를 처음 쓸 때 만든다 — 닫기 확인 카드(같은 창 안 모달 — 딤·판·머리·본문·버튼 셋·✕)를 복제해 머리·본문·버튼 글을 Settings/ConfirmText로 바꾸고,
+        /// [버리기]는 숨기며, [저장하고 다시 시작]은 이름이 들어가게 넓힌다. 복제본은 닫기 확인 카드 바로 뒤(둘 다 제목줄 앞 — 제목줄은 딤 위에 남는다).
+        /// 원본의 영속 onClick은 이벤트 인스턴스째 바꿔 딸려 오지 않게 한다. 껍데기가 없거나 구조가 다르면 null.
+        /// </summary>
+        GameObject EnsureLanguageAlert()
+        {
+            if (_languageAlert != null) return _languageAlert;
+            if (_alert == null) return null;
+            var go = Instantiate(_alert, _alert.transform.parent, false);
+            go.name = LanguageAlertName;
+            go.SetActive(false);
+            go.transform.SetSiblingIndex(_alert.transform.GetSiblingIndex() + 1);
+            var head = go.transform.Find("Alert/Head/Text (TMP)")?.GetComponent<TMP_Text>();
+            var main = go.transform.Find("Alert/Main/Text (TMP)")?.GetComponent<TMP_Text>();
+            var keep = go.transform.Find("Alert/Bottom/" + KeepName)?.GetComponent<Button>();
+            var discard = go.transform.Find("Alert/Bottom/" + DiscardName);
+            var save = go.transform.Find("Alert/Bottom/" + SaveName)?.GetComponent<Button>();
+            if (head == null || main == null || keep == null || save == null)
+            {
+                Debug.LogWarning("[SettingsSaveStatus] 언어 바꾸기 카드 — 닫기 확인 카드 구조가 다름(머리·본문·[계속 편집]·[저장하고 닫기]) — 묻지 않고 저장한다");
+                Destroy(go);
+                return null;
+            }
+            head.text = ConfirmText.LanguageTitle;
+            main.text = ConfirmText.Language;
+            SetButtonLabel(keep, ConfirmText.Cancel);
+            SetButtonLabel(save, ConfirmText.LanguageOk);
+            var saveRt = (RectTransform)save.transform;
+            saveRt.sizeDelta = new Vector2(LanguageOkWidth, saveRt.sizeDelta.y);
+            if (discard != null) discard.gameObject.SetActive(false);
+            keep.onClick = new Button.ButtonClickedEvent();
+            keep.onClick.AddListener(HideAlert);
+            save.onClick = new Button.ButtonClickedEvent();
+            save.onClick.AddListener(() => { HideAlert(); _ctrl?.ConfirmLanguageRestart(); });
+            var close = go.transform.Find("Alert/DialogClose")?.GetComponent<Button>();
+            if (close != null) { close.onClick = new Button.ButtonClickedEvent(); close.onClick.AddListener(HideAlert); }
+            _languageAlert = go;
+            return go;
+        }
+
+        /// <summary>버튼 안 TMP 라벨 글 바꾸기(결손 허용).</summary>
+        static void SetButtonLabel(Button button, string text)
+        {
+            var label = button != null ? button.GetComponentInChildren<TMP_Text>(true) : null;
+            if (label != null) label.text = text;
         }
 
         /// <summary>창이 열려 있는 동안 — 마우스를 떼거나 키·휠을 쓴 다음 프레임(값이 위젯→Draft로 반영된 뒤)과 1초마다 다시 잰다.</summary>

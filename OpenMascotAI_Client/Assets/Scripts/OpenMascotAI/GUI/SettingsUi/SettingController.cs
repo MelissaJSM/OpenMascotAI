@@ -382,9 +382,25 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         /// <summary>
-        /// 설정을 적용하고 창을 닫습니다.
+        /// [확인] — 설정을 저장하고 창을 닫는다. 고친 화면 언어가 지금과 다르면 저장 뒤 앱이 다시 시작되므로 먼저 묻는다(언어 바꾸기 카드 — [저장하고 다시 시작]이
+        /// ConfirmLanguageRestart로 이어 저장하고, [취소]는 창에 그대로 남는다 — 스펙 2026-10-16 character-app-ui §9-2, 캐릭터 앱 C5). 닫기 확인 카드의
+        /// [저장하고 닫기](SaveAndClose)도 이 길이라 같은 질문을 지난다. 카드 껍데기가 없는 씬이면 묻지 않고 저장한다(예전 동작).
         /// </summary>
         public void OnSettingsApply()
+        {
+            if (settingsOpen && _saveStatus != null
+                && OpenMascotAI.Layout.SettingsFooterModel.NeedsLanguageRestartConfirm(
+                    OpenMascotAI.Settings.SettingsService.Current?.misc.uiLanguage, OpenMascotAI.Settings.SettingsService.Draft?.misc.uiLanguage)
+                && _saveStatus.ShowLanguageRestart())
+                return;
+            CommitAndClose();
+        }
+
+        /// <summary>
+        /// 설정을 저장하고 창을 닫는다([확인]·언어 바꾸기 카드의 [저장하고 다시 시작]) — Draft를 Current로 올려 저장하고 부수효과(서버 칸이 바뀌었으면 다시 연결,
+        /// 언어가 바뀌었으면 다시 시작 등)를 돈다.
+        /// </summary>
+        void CommitAndClose()
         {
             settingsOpen = false;
             CloseSettingPanel();

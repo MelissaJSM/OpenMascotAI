@@ -1,0 +1,94 @@
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI/SettingsUi/SaveInstantlyBadges.cs
+// '바로 저장' 표시(스펙 2026-10-16 character-app-ui §9-1·§5-1, 공통 설계 §6-1, 캐릭터 앱 C5) — [확인] 없이 그 자리에서 저장되는 예외에 붙는 표시. 씬에 구운 배지
+// (카드 머리 오른쪽 끝 ImmediateBadge — 캐릭터·크기·감정 이미지·잠금·비밀번호 바꾸기, 옛 SettingsSaveUiBaker가 굽고 C2가 글자를 '바로 저장'으로)마다 풍선 도움말
+// ("누르는 즉시 저장돼요. [취소]로 되돌릴 수 없어요." — GUI/Widgets/HoverHint)을 달고(InstallHints), 자비스 탭 '자비스 모드 켜기' 줄 옆에 같은 배지를 붙인다
+// (AddToRow — 씬 배지를 복제해 스위치 바로 왼쪽에; 그 줄은 [확인] 없이 바로 저장한다). 씬은 고치지 않는다. 보이고 숨기는 것은 SetActive만(투명 창 알파 0 프레임 금지).
+// 부르는 곳: JarvisTabController(Bind 때 AddToRow)·UiRuntimeBootstrap.Install('고급 설정 보기' 스위치 다음 — InstallHints, 자비스 줄 배지까지 한 번에).
+// EN: The "Saves instantly" marker — hover hints on the baked card-header badges ("[Cancel] can't undo it") and the same badge cloned
+//     next to the Jarvis mode switch. Runtime only, scene untouched.
+// ──────────────────────────────────────────────────────────────────────────────
+using OpenMascotAI.GUI.Widgets;
+using OpenMascotAI.Localization;
+using OpenMascotAI.Settings;
+using TMPro;
+using UnityEngine;
+
+namespace OpenMascotAI.GUI.SettingsUi
+{
+    /// <summary>'바로 저장' 표시 — 풍선 도움말 달기와 줄 옆 배지 붙이기(런타임, 씬 무변경).</summary>
+    public static class SaveInstantlyBadges
+    {
+        /// <summary>배지 오브젝트 이름 — Editor/SettingsSaveUiBaker.BadgeName과 같다(씬 계약 — 카드 머리 CardHeader의 자식).</summary>
+        public const string BadgeName = "ImmediateBadge";
+        /// <summary>풍선 도움말 — 그 자리에서 저장되고 [취소]로 되돌릴 수 없다(관리 패널 '바로 저장' 표시의 풍선과 같은 몫).</summary>
+        public const string Tip = "누르는 즉시 저장돼요. [취소]로 되돌릴 수 없어요.";   // loc-key
+
+        // 스위치 줄(자비스 ToggleTemplate — 라벨 + 오른쪽 끝 스위치 56px, 오른쪽 여백 16px) 안 배지 자리 — 스위치 바로 왼쪽 8px
+        const float SwitchRight = 16f, SwitchWidth = 56f, Gap = 8f;
+        /// <summary>줄 라벨이 배지와 겹치지 않게 오른쪽에 비워 둘 폭(px) — 배지(글 + 좌우 여백 8)가 영어 'Saves instantly'까지 들어가는 폭.</summary>
+        const float BadgeReserve = 140f;
+
+        /// <summary>
+        /// 설정 창 ContentArea 아래 모든 배지(비활성 페이지 포함 — 씬 배지 다섯과 AddToRow가 붙인 줄 배지)에 풍선 도움말을 단다. 판(layer)은 설정 창
+        /// (창 위에 그리고 창을 벗어나지 않는다). 단 수를 돌려주고 로그 한 줄을 남긴다.
+        /// </summary>
+        public static int InstallHints(RectTransform settingRt)
+        {
+            var area = settingRt != null ? settingRt.Find("ContentArea") : null;
+            if (area == null) { Debug.LogWarning("[SettingsView] '바로 저장' 표시 — ContentArea 없음, 풍선 생략"); return 0; }
+            int n = 0;
+            foreach (var t in area.GetComponentsInChildren<RectTransform>(true))
+            {
+                if (t.name != BadgeName) continue;
+                if (HoverHint.Attach(t, settingRt, Loc.T(Tip)) != null) n++;
+            }
+            Debug.Log("[SettingsView] '바로 저장' 표시 풍선 " + n + "곳");
+            return n;
+        }
+
+        /// <summary>
+        /// 스위치 줄(row — 자비스 ToggleTemplate 복제) 오른쪽, 스위치 바로 왼쪽에 '바로 저장' 배지를 붙인다(멱등 — 이미 있으면 그것). 모양은 설정 창의 씬 배지를 복제해
+        /// 같게 하고(둥근 강조색 알약 — 가로 묶음·크기 맞춤으로 글 길이를 따른다), 글은 지금 언어로 다시 쓴다(SettingsLayoutSpec.SaveInstantlyBadge). 줄 라벨은 배지
+        /// 자리만큼 오른쪽을 비운다. 씬 배지를 찾지 못하면 경고 한 줄과 null(줄은 그대로).
+        /// </summary>
+        public static RectTransform AddToRow(RectTransform row)
+        {
+            if (row == null) return null;
+            var existing = row.Find(BadgeName) as RectTransform;
+            if (existing != null) return existing;
+            var source = FindSceneBadge(row);
+            if (source == null)
+            {
+                Debug.LogWarning("[SettingsView] '바로 저장' 배지 원본(카드 머리 " + BadgeName + ") 없음 — " + row.name + " 줄 배지 생략");
+                return null;
+            }
+            var badge = (RectTransform)Object.Instantiate(source.gameObject, row, false).transform;
+            badge.name = BadgeName;
+            badge.anchorMin = new Vector2(1f, 0.5f);
+            badge.anchorMax = new Vector2(1f, 0.5f);
+            badge.pivot = new Vector2(1f, 0.5f);
+            badge.anchoredPosition = new Vector2(-(SwitchRight + SwitchWidth + Gap), 0f);
+            var label = badge.GetComponentInChildren<TMP_Text>(true);
+            if (label != null) label.text = Loc.T(SettingsLayoutSpec.SaveInstantlyBadge);
+            var rowLabel = row.Find(RowTemplateSource.Label) as RectTransform;
+            if (rowLabel != null) rowLabel.sizeDelta = new Vector2(rowLabel.sizeDelta.x - BadgeReserve - Gap, rowLabel.sizeDelta.y);
+            badge.gameObject.SetActive(true);
+            return badge;
+        }
+
+        /// <summary>row가 든 설정 창의 ContentArea에서 첫 씬 배지(비활성 페이지 포함 — 카드 머리 CardHeader의 자식)를 찾는다. 없으면 null.</summary>
+        static RectTransform FindSceneBadge(Transform row)
+        {
+            for (var t = row; t != null; t = t.parent)
+            {
+                var area = t.Find("ContentArea");
+                if (area == null) continue;
+                foreach (var r in area.GetComponentsInChildren<RectTransform>(true))
+                    if (r.name == BadgeName && r.parent != null && r.parent.name == "CardHeader") return r;
+                return null;
+            }
+            return null;
+        }
+    }
+}

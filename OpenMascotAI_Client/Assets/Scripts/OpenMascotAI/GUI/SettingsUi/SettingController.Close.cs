@@ -2,10 +2,11 @@
 // GUI/SettingsUi/SettingController.Close.cs — SettingController의 닫기 확인·하단 줄 조각(partial, C3·C16)
 // 닫기 요청(✕·Esc·에디터 F9)이 미저장 변경을 만나면 확인 카드를 띄우고(ConfirmCloseAllowed), 카드의 [저장하고 닫기]/[버리기]를
 // 기존 확인·취소 경로로 잇는다. 저장할 것이 없는 탭(잠금·도움말·정보·개발자 도구 — 이름 표는 Layout/SettingsFooterModel)을 정하고, 탭 전환·창 열기/닫기를
-// 하단 줄(SettingsSaveStatusView — 확인 강조·"저장하지 않은 변경이 있어요"·확인 카드가 펼쳐진 동안 숨김)에 알린다(캐릭터 앱 C5).
+// 하단 줄(SettingsSaveStatusView — 확인 강조·"저장하지 않은 변경이 있어요"·확인 카드가 펼쳐진 동안 숨김)에 알린다. 언어 바꾸기 확인 카드의
+// [저장하고 다시 시작]은 ConfirmLanguageRestart로 저장한다(캐릭터 앱 C5).
 // EN: SettingController partial for close confirmation and the footer: close requests (✕, Esc, editor F9) with unsaved changes
-//     show a confirm card wired to the existing apply/cancel paths; defines the tabs with nothing to save and forwards tab and
-//     open/close events to SettingsSaveStatusView.
+//     show a confirm card wired to the existing apply/cancel paths; defines the tabs with nothing to save, forwards tab and
+//     open/close events to SettingsSaveStatusView and saves after the change-language confirmation.
 // ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.GUI;
 
@@ -41,10 +42,19 @@ namespace OpenMascotAI.GUI.SettingsUi
             return _saveStatus == null || _saveStatus.AllowClose(fromEscape);
         }
 
-        /// <summary>확인 카드 [저장하고 닫기] — 확인 버튼과 같은 경로(서버 주소 변경은 커밋 부수효과가 다시 연결한다).</summary>
+        /// <summary>확인 카드 [저장하고 닫기] — 확인 버튼과 같은 경로(서버 주소 변경은 커밋 부수효과가 다시 연결한다, 언어를 바꿨으면 먼저 묻는다).</summary>
         public void SaveAndClose()
         {
             if (settingsOpen) OnSettingsApply();
+        }
+
+        /// <summary>
+        /// 언어 바꾸기 확인 카드 [저장하고 다시 시작] — 묻지 않고 저장해 창을 닫는다(언어가 바뀌었으니 커밋 뒤 앱이 다시 시작한다, 스펙 §9-2·캐릭터 앱 C5).
+        /// 창이 이미 닫혔으면 아무것도 하지 않는다.
+        /// </summary>
+        public void ConfirmLanguageRestart()
+        {
+            if (settingsOpen) CommitAndClose();
         }
 
         /// <summary>확인 카드 [버리기] — 취소 버튼과 같은 경로(3D 뷰 원복 포함).</summary>

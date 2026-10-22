@@ -1151,6 +1151,11 @@
       "ctx": ""
     },
     {
+      "ko": "누르는 즉시 저장돼요. [취소]로 되돌릴 수 없어요.",
+      "en": "Saved as soon as you change it. [Cancel] can't undo it.",
+      "ctx": ""
+    },
+    {
       "ko": "다 받았어요",
       "en": "Downloaded",
       "ctx": ""
@@ -4626,11 +4631,6 @@
       "ctx": ""
     },
     {
-      "ko": "켜고 끄면 바로 저장돼요. 트레이·우클릭 메뉴에서도 켜고 끌 수 있어요.",
-      "en": "Saves instantly when you switch it. You can also turn it on or off from the tray or right-click menu.",
-      "ctx": ""
-    },
-    {
       "ko": "켜는 방법 보기",
       "en": "How to turn it on",
       "ctx": ""
@@ -4748,6 +4748,11 @@
     {
       "ko": "트레이 아이콘이 없어 숨기면 다시 불러올 수 없어요. 프로그램을 다시 시작해 보세요",
       "en": "There's no tray icon, so the mascot couldn't be brought back once hidden. Try restarting the program",
+      "ctx": ""
+    },
+    {
+      "ko": "트레이·우클릭 메뉴에서도 켜고 끌 수 있어요.",
+      "en": "You can also turn it on or off from the tray or right-click menu.",
       "ctx": ""
     },
     {

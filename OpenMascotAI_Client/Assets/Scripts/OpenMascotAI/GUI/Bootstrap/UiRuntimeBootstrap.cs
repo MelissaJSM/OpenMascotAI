@@ -145,6 +145,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             // 고급 줄과 고급 전용 탭(개발자 도구)을 거르고, 메뉴 맨 아래에 스위치를 붙인다(-uiview가 있으면 그 실행에서만 그 보기 — 저장 안 함)
             SettingsUi.SettingsViewFilter.Install(ctx.SettingRt, ctx.SettingCtrl);
             SettingsUi.AdvancedViewSwitch.Install(ctx.SettingRt);
+            // '바로 저장' 표시의 풍선 도움말(스펙 §9-1·§5-1, 캐릭터 앱 C5) — 씬 배지 다섯과 자비스 켜기 줄 배지(JarvisTabController가 Bind 때 붙인다)에 "[취소]로 되돌릴 수 없어요"
+            SettingsUi.SaveInstantlyBadges.InstallHints(ctx.SettingRt);
             // 숨긴 값 알림(스펙 §4-6) — 고급이 꺼져 있을 때 고급 칸 값이 기본값과 다르면 그 페이지 맨 아래에 한 줄 + [보기]
             SettingsUi.HiddenValuesNotice.InstallAll(ctx.SettingRt);
             // 서버 연결 탭 상태 카드(스펙 §3-5·§8-4·§8-6) — 관리 패널 줄([관리 패널 열기] 또는 그 PC 안내)·꺼져 있음 줄·'▸ 자세히', 끊겨 있으면 5초마다 관리 패널 찾기

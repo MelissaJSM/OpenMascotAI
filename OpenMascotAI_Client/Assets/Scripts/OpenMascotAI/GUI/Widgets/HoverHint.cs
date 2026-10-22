@@ -4,9 +4,11 @@
 // 상태등 풍선(StatusLights)과 같은 지연 규칙(Layout/HoverDelay)·SetActive만 쓰는 방식이고, 레이캐스트 대상은 만들지 않는다(투명 창 클릭 통과 보존).
 // 커서 위치는 Legacy Input(클릭 투과 중에도 갱신 — StatusLights와 같은 출처). 자리 계산은 Layout/HoverHintPlacement.
 // 풍선 글은 사람이 검토하는 보조 설명이라 기본 화면 글 검사가 건너뛴다(UiTextRole.Tip).
-// 쓰는 곳(다음 단계 — 이 단계에서는 부르는 곳이 없다): '바로 저장' 표시·'고급 설정 보기' 스위치(C2)·표정·모션 창의 원래 파일 경로(C8).
+// 대상이 스크롤 목록 안이면(설정 창 카드 머리의 '바로 저장' 배지 등) 커서가 그 목록의 보이는 칸(viewport) 안에 있을 때만 띄운다 — 스크롤로 가려진 대상의 자리에
+// 커서가 와도(아래 줄·제목줄 위) 풍선이 뜨지 않게(캐릭터 앱 C5).
+// 쓰는 곳: '고급 설정 보기' 스위치(C2)·숨긴 값 알림 [보기](C2)·'바로 저장' 표시(C5 — SaveInstantlyBadges)·표정·모션 창의 원래 파일 경로(C8).
 // EN: Hover hint — after the usual hover delay, shows a small text card below (or above) the target inside a layer; SetActive only,
-//     no raycast targets; skipped by the simple-view text check. No callers in this phase yet.
+//     no raycast targets; skipped by the simple-view text check. Inside a scroll list it only shows while the cursor is in the visible viewport.
 // ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Layout;
 using TMPro;
@@ -26,6 +28,7 @@ namespace OpenMascotAI.GUI.Widgets
         static readonly Vector3[] s_corners = new Vector3[4];
         readonly HoverDelay _hover = new HoverDelay();
         RectTransform _target, _layer, _tipRt;
+        RectTransform _clip;   // 대상이 든 스크롤 목록의 보이는 칸(없으면 null) — Attach가 정한다
         TMP_Text _tipText;
         string _text = "";
         bool _shown;
@@ -44,6 +47,8 @@ namespace OpenMascotAI.GUI.Widgets
             if (hint._tipRt != null && hint._layer != layer) hint._tipRt.SetParent(layer, false);
             hint._target = target;
             hint._layer = layer;
+            var scroll = target.GetComponentInParent<ScrollRect>(true);
+            hint._clip = scroll != null ? (scroll.viewport != null ? scroll.viewport : (RectTransform)scroll.transform) : null;
             hint.SetText(text);
             return hint;
         }
@@ -64,7 +69,8 @@ namespace OpenMascotAI.GUI.Widgets
             {
                 var canvas = _target.GetComponentInParent<Canvas>();
                 var cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
-                if (RectTransformUtility.RectangleContainsScreenPoint(_target, Input.mousePosition, cam)) hovered = 0;
+                if (RectTransformUtility.RectangleContainsScreenPoint(_target, Input.mousePosition, cam)
+                    && (_clip == null || RectTransformUtility.RectangleContainsScreenPoint(_clip, Input.mousePosition, cam))) hovered = 0;
             }
             bool show = _hover.Update(hovered, Time.unscaledTime) == 0;
             if (show == _shown) return;

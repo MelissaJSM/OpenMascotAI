@@ -4,7 +4,8 @@
 // 사용자 별칭·한도·파일 색인·캐릭터 말투)을 아래에 쌓고 BindingSet에 등록한다(스펙 2026-10-16 character-app-ui §3-3, 캐릭터 앱 C4b — 구역 안의 고급 줄인 묻기 세부는
 // 그 구역 맨 아래 "고급" 소제목 밑, 하위 칸은 '├/└' 기호 대신 들여쓰기). 자비스 동작·저장값(캐릭터 말투 쓰기 포함)은 그대로 — 자리·이름·안내 글만 바꿨다.
 // 모드 구역은 씬 카드 머리('자비스 모드')가 머리 구실을 해 코드 머리를 따로 두지 않고, 마스터에 딸린 하위 칸 묶음(묻기 세부·파일 색인 범위)은 같은 도우미
-// (ChildGroup)가 마스터가 꺼지면 잠그고 흐리게 한다(C4b 검토 후속, 캐릭터 앱 C4cd Task 0).
+// (ChildGroup)가 마스터가 꺼지면 잠그고 흐리게 한다(C4b 검토 후속, 캐릭터 앱 C4cd Task 0). '자비스 모드 켜기' 줄은 [확인] 없이 바로 저장해 줄 옆에 '바로 저장'
+// 표시를 단다(SaveInstantlyBadges — 캐릭터 앱 C5).
 // UiRuntimeBootstrap.Jarvis가 페이지에 AddComponent 후 Bind를 부르고, 트레이 토글은 RefreshMaster로 마스터 한 줄만 되읽는다.
 // EN: Settings 'Jarvis' tab: clones baked row templates into the mode/tool-permission/confirm/limit/history rows and
 //     registers them in the BindingSet. Attached and bound by UiRuntimeBootstrap.Jarvis; the tray calls RefreshMaster.
@@ -176,8 +177,11 @@ namespace OpenMascotAI.GUI.SettingsUi
                     SetMaster(v);
                 },
                 onBound: b => _masterBinding = b);   // 트레이 토글이 이 한 줄만 다시 읽는다(RefreshMaster)
-            // 이 줄은 [확인] 없이 바로 저장한다(SetMaster) — 줄 옆 '바로 저장' 표시는 저장 방식 단계(C5)가 단다. 서버 대화 길이 안내는 고급 '한도' 구역으로 옮겼다.
-            NoteText(Loc.T("켜고 끄면 바로 저장돼요. 트레이·우클릭 메뉴에서도 켜고 끌 수 있어요."));
+            // 이 줄은 [확인] 없이 바로 저장한다(SetMaster) — 줄 옆(스위치 바로 왼쪽)에 '바로 저장' 표시를 단다(캐릭터 앱 C5, 스펙 §3-3·§9-1 ⑦ — 풍선 도움말은
+            // UiRuntimeBootstrap이 다른 배지와 함께 SaveInstantlyBadges.InstallHints로). 그래서 아래 안내 줄은 "바로 저장돼요"를 되풀이하지 않고 다른 길만 알린다.
+            // 서버 대화 길이 안내는 고급 '한도' 구역으로 옮겼다.
+            SaveInstantlyBadges.AddToRow(_masterToggle != null ? (RectTransform)_masterToggle.transform : null);
+            NoteText(Loc.T("트레이·우클릭 메뉴에서도 켜고 끌 수 있어요."));
             // "다른 기기 서버" 경고 한 줄(부록 S14 ④) — 항상 만들어 두고 루프백이면 숨긴다. 서버 주소가 바뀌면 탭이 다시 보일 때 갱신(검토 3).
             _remoteWarn = NoteText("—");
             if (_remoteWarn != null) { _remoteWarn.color = UiTheme.Accent; _remoteWarnRow = RowOf(_remoteWarn); }
