@@ -202,6 +202,15 @@ namespace OpenMascotAI.UiText.Tests
             Add("confirm", ConfirmText.Language);
             Add("confirm", ConfirmText.LanguageOk);
             Add("confirm", ConfirmText.Cancel);
+            Add("confirm", ConfirmText.SpeakerDelete);
+            Add("confirm", ConfirmText.SpeakerDeleteOk);
+            Add("confirm", ConfirmText.AllowClear(3));
+            Add("confirm", ConfirmText.AllowClearOk);
+            Add("confirm", ConfirmText.GeneratedDelete(33));
+            Add("confirm", ConfirmText.GeneratedDeleteOk);
+            Add("confirm", ConfirmText.GroupDelete(Loc.F("그룹 {0}", 1)));   // 부위 이름은 사용자 데이터 — [그룹 추가]가 붙이는 기본 이름 꼴
+            Add("confirm", ConfirmText.GroupDeleteOk);
+            Add("chat", LogDeletePrompt.AllFailedLine(PanelScreens.Data));   // 대화 기록 창 [전체 삭제] 실패 줄(스펙 §9-4)
 
             // ── 상태등 풍선·트레이 아이콘 풍선 ──
             foreach (var on in new[] { true, false })

@@ -118,5 +118,14 @@ namespace OpenMascotAI.Layout.Tests
             StringAssert.Contains("추출한 기억", LogDeletePrompt.SessionMessage);
             Assert.AreNotEqual(LogDeletePrompt.OneMessage, LogDeletePrompt.SessionMessage);
         }
+
+        [Test]
+        public void AllFailedLine_SaysWhatHappened_TheLikelyCauses_AndWhereToLook()
+        {
+            // 전체 삭제 실패 — 말풍선 대사만 있던 것에 창 안 한 줄(스펙 2026-10-16 character-app-ui §5-2·§9-4, 캐릭터 앱 C6). 관리 패널 탭 이름은 부르는 쪽이 넘긴다
+            Assert.AreEqual("대화 기록을 지우지 못했어요. 연결이 끊겼거나, 자동 백업이 켜져 있는데 지우기 전 백업을 만들지 못했을 수 있어요(그때는 지우지 않아요). "
+                            + "관리 패널 '데이터' 탭에서 확인해 주세요.", LogDeletePrompt.AllFailedLine("데이터"));
+            StringAssert.DoesNotContain("로그", LogDeletePrompt.AllFailedLine("데이터"), "창 이름은 '대화 기록'");
+        }
     }
 }

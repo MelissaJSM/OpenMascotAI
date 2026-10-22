@@ -127,6 +127,15 @@ namespace OpenMascotAI.Server.Protocol.Tests
         }
 
         [Test]
+        public void StartedNotice_SaysWhereTheEarlierConversationIs()
+        {
+            // 트레이 '새 대화 시작'은 확인 없이 바로 시작한다(스펙 2026-10-16 character-app-ui §9-4, 캐릭터 앱 C6) — 대신 안내가 이전 대화의 자리를 말한다.
+            // 대화 기록 창 "+ 새 대화"도 같은 문장(스펙 §5-2)
+            Assert.That(NewConversationRequest.Notice(NewConversationOutcome.Started),
+                Is.EqualTo("새 대화를 시작했어요. 이전 대화는 대화 기록 창 왼쪽 목록에 있어요."));
+        }
+
+        [Test]
         public void ConfirmCopy_MatchesTheSpec()
         {
             Assert.That(NewConversationRequest.ConfirmBody,

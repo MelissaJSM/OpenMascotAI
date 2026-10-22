@@ -38,6 +38,12 @@ namespace OpenMascotAI.Layout
         public static readonly Color EmotionAngry   = new(1f,     0.373f, 0.341f, 1f);   // #FF5F57 화남
         public static readonly Color EmotionLoading = Accent;                            // #7C5CFF 생각중
 
+        /// <summary>
+        /// 위험한 동작 버튼(지우기·삭제 — 공통 설계 §6-2 "그 버튼은 빨간색") 글자 색 — 누를 수 있을 때만 위험색, 꺼졌으면 흐린 색. 꺼진 빨간 버튼은
+        /// 눌릴 것처럼 보였다(소리·마이크 탭 [지우기] — C4b 검토 후속 M5, 캐릭터 앱 C6).
+        /// </summary>
+        public static Color DangerLabel(bool interactable) => interactable ? Danger : TextSecondary;
+
         // 타이포 — 크롬 UI 공통 스케일. 예외: 말풍선 응답 텍스트(talkingFontSize 사용자 설정
         // 8~72pt)·자막(SubTitle)·인트로 씬(전체 화면 자체 스케일)·TalkingPanel/TextInput 글리프.
         // 2차 조정(2026-08-31 실측 피드백): 팝업이 저밀도로 보여 다이얼로그 계열을 키우고

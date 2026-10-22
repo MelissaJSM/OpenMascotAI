@@ -39,5 +39,56 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(ConfirmText.LanguageOk, Is.EqualTo("Save and restart"));
             Assert.That(ConfirmText.Cancel, Is.EqualTo("Cancel"));
         }
+
+        [Test]
+        public void DeleteConfirmations_FollowTheSpecTable()
+        {
+            // 확인 없이 지워지던 넷(스펙 §9-2, 캐릭터 앱 C6) — 본문은 지워지는 것과 되돌릴 수 있는지, 버튼은 동사
+            Assert.That(ConfirmText.SpeakerDelete, Is.EqualTo("내 목소리 등록을 지울까요? 지우면 다시 모든 목소리에 반응해요. 다시 쓰려면 문장 5개를 다시 읽어야 해요."));
+            Assert.That(ConfirmText.SpeakerDeleteOk, Is.EqualTo("등록 지우기"));
+            Assert.That(ConfirmText.AllowClear(3), Is.EqualTo("기억해 둔 허용 3개를 지울까요? 다음부터 그 일들도 한 번 더 물어봐요."));
+            Assert.That(ConfirmText.AllowClearOk, Is.EqualTo("모두 지우기"));
+            Assert.That(ConfirmText.GeneratedDelete(33), Is.EqualTo(
+                "자동으로 만든 표정·모션 파일 33개를 지울까요? 연결도 풀려요. 캐릭터 원래 파일은 그대로고, [표정·모션 만들기]로 다시 만들 수 있어요(직접 고른 켜고 끄기는 처음으로 돌아가요)."));
+            Assert.That(ConfirmText.GeneratedDeleteOk, Is.EqualTo("지우기"));
+            Assert.That(ConfirmText.GroupDelete("가슴"), Is.EqualTo("'가슴' 부위를 지울까요? 이 부위에 연결한 터치 반응도 함께 사라져요."));
+            Assert.That(ConfirmText.GroupDeleteOk, Is.EqualTo("삭제"));
+        }
+
+        [Test]
+        public void DeleteConfirmations_English()
+        {
+            // 영어 화면에서도 같은 자리에 같은 뜻 — 번역 표 채움과 같은 글(자리표시자 {0}은 그대로 채운다, 문맥 키 '지우기|만든 표정·모션'은 "Delete")
+            const string table = "{\"entries\":["
+                + "{\"ko\":\"내 목소리 등록을 지울까요? 지우면 다시 모든 목소리에 반응해요. 다시 쓰려면 문장 5개를 다시 읽어야 해요.\",\"en\":\"Delete your voice enrollment? It will respond to every voice again. To use it again, you'll need to read the 5 sentences again.\",\"ctx\":\"\"},"
+                + "{\"ko\":\"등록 지우기\",\"en\":\"Delete enrollment\",\"ctx\":\"\"},"
+                + "{\"ko\":\"기억해 둔 허용 {0}개를 지울까요? 다음부터 그 일들도 한 번 더 물어봐요.\",\"en\":\"Clear the remembered approvals ({0})? Jarvis will ask again before doing those things.\",\"ctx\":\"\"},"
+                + "{\"ko\":\"지우기\",\"en\":\"Delete\",\"ctx\":\"만든 표정·모션\"},"
+                + "{\"ko\":\"지우기\",\"en\":\"Clear\",\"ctx\":\"\"},"
+                + "{\"ko\":\"'{0}' 부위를 지울까요? 이 부위에 연결한 터치 반응도 함께 사라져요.\",\"en\":\"Delete the '{0}' part? The touch reactions linked to it go too.\",\"ctx\":\"\"}]}";
+            Assert.That(Loc.Init(Loc.English, table), Is.True);
+            Assert.That(ConfirmText.SpeakerDelete, Is.EqualTo("Delete your voice enrollment? It will respond to every voice again. To use it again, you'll need to read the 5 sentences again."));
+            Assert.That(ConfirmText.SpeakerDeleteOk, Is.EqualTo("Delete enrollment"));
+            Assert.That(ConfirmText.AllowClear(2), Is.EqualTo("Clear the remembered approvals (2)? Jarvis will ask again before doing those things."));
+            Assert.That(ConfirmText.GeneratedDeleteOk, Is.EqualTo("Delete"), "문맥 키 — 자비스 기록 [지우기]의 Clear와 다르다");
+            Assert.That(ConfirmText.GroupDelete("Chest"), Is.EqualTo("Delete the 'Chest' part? The touch reactions linked to it go too."));
+        }
+
+        [Test]
+        public void Texts_HaveNoOldNamesTechWordsOrFormalEndings()
+        {
+            var texts = new[]
+            {
+                ConfirmText.LanguageTitle, ConfirmText.Language, ConfirmText.LanguageOk, ConfirmText.Cancel,
+                ConfirmText.SpeakerDelete, ConfirmText.SpeakerDeleteOk, ConfirmText.AllowClear(1), ConfirmText.AllowClearOk,
+                ConfirmText.GeneratedDelete(1), ConfirmText.GeneratedDeleteOk, ConfirmText.GroupDelete("그룹 1"), ConfirmText.GroupDeleteOk,
+            };
+            foreach (var t in texts)
+            {
+                Assert.That(t, Is.Not.Empty);
+                foreach (var old in new[] { "니다", "니까", "화자", "매핑", "슬롯", "oma_", "파츠", "로그", "네/아니오" })
+                    Assert.That(t, Does.Not.Contain(old), t);
+            }
+        }
     }
 }

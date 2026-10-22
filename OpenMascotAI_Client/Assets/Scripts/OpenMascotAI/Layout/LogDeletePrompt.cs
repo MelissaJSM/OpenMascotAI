@@ -5,10 +5,12 @@
 // 어느 쪽으로 열렸는지(한 건이면 그 로그 id, 세션이면 그 세션 id)와 카드 문구를 들고, [삭제]/[취소] 응답을 할 일로 바꾼다. 순수.
 // 서버는 로그를 지울 때 그 대화에서 추출한 기억도 지운다(직접 적은 기억은 남는다) — 세 문구 모두 그 사실을 알린다.
 // 전체 삭제 문구(AllMessage)는 씬 카드 문구의 원문이기도 하다(LogDeleteConfirmBaker가 굽고 SelfCheck로 대조).
+// 전체 삭제가 실패하면 창 안에 이유 후보와 할 일을 적은 한 줄(AllFailedLine — 스펙 2026-10-16 character-app-ui §5-2·§9-4, 캐릭터 앱 C6)을 보인다 — 서버 응답에는
+// ok만 있어 이유를 모른다(사유 코드는 2단계). 말풍선 대사는 그대로 둔다.
 // EN: State of the log window's delete confirmation card (C5): one card serves "delete all", the per-entry "delete" item,
 //     and (2026-10-08) deleting a session from the session list; remembers which (and the log or session id), provides the
 //     copy (all warn that extracted memories go too), and turns the Delete/Cancel answer into the action to run. Pure.
-//     AllMessage is also the baked scene text.
+//     AllMessage is also the baked scene text. AllFailedLine is the in-window line shown when deleting everything fails.
 // ──────────────────────────────────────────────────────────────────────────────
 using OpenMascotAI.Localization;
 
@@ -58,6 +60,13 @@ namespace OpenMascotAI.Layout
 
         /// <summary>지금 카드에 보일 문구(현재 언어).</summary>
         public string Message => IsSession ? Loc.T(SessionMessage) : IsSingle ? Loc.T(OneMessage) : Loc.T(AllMessage);
+
+        /// <summary>
+        /// 전체 삭제가 실패했을 때 창 안에 보일 한 줄(스펙 §5-2·§9-4) — 이유 후보 둘(연결이 끊김·자동 백업이 켜져 있는데 지우기 전 백업을 만들지 못함 — 그때는 지우지
+        /// 않는다)과 할 일(관리 패널의 그 탭에서 확인). dataTab = 관리 패널 '데이터' 탭 이름(Intro/Model/PanelScreens.Data — 이 어셈블리는 Intro를 모른다).
+        /// </summary>
+        public static string AllFailedLine(string dataTab)
+            => Loc.F("대화 기록을 지우지 못했어요. 연결이 끊겼거나, 자동 백업이 켜져 있는데 지우기 전 백업을 만들지 못했을 수 있어요(그때는 지우지 않아요). 관리 패널 '{0}' 탭에서 확인해 주세요.", dataTab);
 
         /// <summary>툴바 [전체 삭제]로 연다.</summary>
         public void BeginAll() { _pendingId = 0; _pendingSessionId = 0; }

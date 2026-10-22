@@ -38,6 +38,15 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
+        public void DangerLabel_IsRedOnlyWhenPressable()
+        {
+            // 위험한 동작 버튼(지우기·삭제)은 누를 수 있을 때만 빨강 — 꺼진 빨간 [지우기]가 눌릴 것처럼 보였다(C4b 검토 후속 M5, 캐릭터 앱 C6)
+            Assert.That(UiTheme.DangerLabel(true), Is.EqualTo(UiTheme.Danger));
+            Assert.That(UiTheme.DangerLabel(false), Is.EqualTo(UiTheme.TextSecondary));
+            Assert.That(UiTheme.DangerLabel(false), Is.Not.EqualTo(UiTheme.Danger));
+        }
+
+        [Test]
         public void FontScale_IsStrictlyOrdered()
         {
             // 크롬 UI 폰트 통일(2026-08-31, 2차) — 토큰 간 위계가 무너지면 다시 들쑥날쑥해진다.

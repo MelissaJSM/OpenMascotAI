@@ -51,6 +51,11 @@
       "ctx": ""
     },
     {
+      "ko": "'{0}' 부위를 지울까요? 이 부위에 연결한 터치 반응도 함께 사라져요.",
+      "en": "Delete the '{0}' part? The touch reactions linked to it go too.",
+      "ctx": ""
+    },
+    {
       "ko": "'{0}' 자산 없음 (태그 {1})",
       "en": "No '{0}' asset (tag {1})",
       "ctx": ""
@@ -1046,6 +1051,11 @@
       "ctx": ""
     },
     {
+      "ko": "기억해 둔 허용 {0}개를 지울까요? 다음부터 그 일들도 한 번 더 물어봐요.",
+      "en": "Clear the remembered approvals ({0})? Jarvis will ask again before doing those things.",
+      "ctx": ""
+    },
+    {
       "ko": "기타 설정",
       "en": "Other settings",
       "ctx": ""
@@ -1093,6 +1103,11 @@
     {
       "ko": "내 목소리 등록 — 문장 5개 읽기",
       "en": "Enroll my voice - read 5 Korean sentences",
+      "ctx": ""
+    },
+    {
+      "ko": "내 목소리 등록을 지울까요? 지우면 다시 모든 목소리에 반응해요. 다시 쓰려면 문장 5개를 다시 읽어야 해요.",
+      "en": "Delete your voice enrollment? It will respond to every voice again. To use it again, you'll need to read the 5 sentences again.",
       "ctx": ""
     },
     {
@@ -1271,6 +1286,11 @@
       "ctx": ""
     },
     {
+      "ko": "대화 기록을 지우지 못했어요. 연결이 끊겼거나, 자동 백업이 켜져 있는데 지우기 전 백업을 만들지 못했을 수 있어요(그때는 지우지 않아요). 관리 패널 '{0}' 탭에서 확인해 주세요.",
+      "en": "Couldn't delete the chat history. The connection may have dropped, or automatic backup is on and the backup before deleting couldn't be made (then nothing is deleted). Check the '{0}' tab in the control panel.",
+      "ctx": ""
+    },
+    {
       "ko": "대화 모델",
       "en": "Chat model",
       "ctx": ""
@@ -1373,6 +1393,11 @@
     {
       "ko": "등록 완료",
       "en": "Enrolled",
+      "ctx": ""
+    },
+    {
+      "ko": "등록 지우기",
+      "en": "Delete enrollment",
       "ctx": ""
     },
     {
@@ -2426,8 +2451,8 @@
       "ctx": ""
     },
     {
-      "ko": "새 대화를 시작했어요.",
-      "en": "Started a new conversation.",
+      "ko": "새 대화를 시작했어요. 이전 대화는 대화 기록 창 왼쪽 목록에 있어요.",
+      "en": "Started a new conversation. Earlier conversations are in the list on the left of the Chat history window.",
       "ctx": ""
     },
     {
@@ -3816,6 +3841,11 @@
       "ctx": ""
     },
     {
+      "ko": "자동으로 만든 표정·모션 파일 {0}개를 지울까요? 연결도 풀려요. 캐릭터 원래 파일은 그대로고, [표정·모션 만들기]로 다시 만들 수 있어요(직접 고른 켜고 끄기는 처음으로 돌아가요).",
+      "en": "Delete the auto-created expression and motion files ({0})? Their links are removed too. The character's own files stay, and you can make them again with [Create expressions/motions] (your own on/off picks go back to the start).",
+      "ctx": ""
+    },
+    {
       "ko": "자비스",
       "en": "Jarvis",
       "ctx": ""
@@ -4229,6 +4259,11 @@
       "ko": "지우기",
       "en": "Delete",
       "ctx": "내 목소리 등록"
+    },
+    {
+      "ko": "지우기",
+      "en": "Delete",
+      "ctx": "만든 표정·모션"
     },
     {
       "ko": "지우라고 하신 로그 ID가 없어요! 유령인가 봐요?",

@@ -46,6 +46,9 @@ namespace OpenMascotAI.Server.Protocol
         /// </summary>
         public const float AbsoluteTimeoutSec = ChatTurnLedger.MaxExtendWindowSec + ChatTurnLedger.PendingTtlSec;
 
+        // 확인 카드 문구 넷 — 트레이·우클릭 '새 대화 시작'은 확인 없이 바로 시작한다(스펙 2026-10-16 character-app-ui §9-4, 2026-10-13 사용자 결정 — 캐릭터 앱 C6).
+        // 카드(Dimmers/NewConversationAlert)는 씬에 남아 쓰지 않는다(지우려면 베이크가 필요) — 아래 상수는 그 씬 글자의 원문이고 옛 베이커(ServerFeatureUiBaker·
+        // NewConversationCardBaker — 재실행 금지)가 대조한다. 본문의 옛 창 이름 '로그 창'은 정적 게이트 기준치에 남는다(대화 기록 이름 단계 C7).
         /// <summary>확인 카드 머리 문구(번역 키 — 베이커가 씬에 굽고 SceneLocalizer가 번역한다).</summary>
         public const string ConfirmTitle = "새 대화 시작";   // loc-key
         /// <summary>확인 카드 본문(번역 키) — 대화 세션(2026-10-08): 지금 대화는 목록에 남고 돌아올 수 있다.</summary>
@@ -127,13 +130,13 @@ namespace OpenMascotAI.Server.Protocol
             return string.CompareOrdinal(json, i, "false", 0, 5) != 0;
         }
 
-        /// <summary>결과 안내 말풍선 문구(사람 이름 없음).</summary>
+        /// <summary>결과 안내 말풍선 문구(사람 이름 없음). 시작했으면 이전 대화가 어디 있는지도 말한다 — 트레이·대화 기록 창 "+ 새 대화"가 같은 문장(스펙 §5-2).</summary>
         public static string Notice(NewConversationOutcome outcome)
         {
             switch (outcome)
             {
                 case NewConversationOutcome.Started:
-                    return Loc.T("새 대화를 시작했어요.");
+                    return Loc.T("새 대화를 시작했어요. 이전 대화는 대화 기록 창 왼쪽 목록에 있어요.");
                 case NewConversationOutcome.AlreadyNew:
                     return Loc.T("이미 새 대화예요.");
                 case NewConversationOutcome.Failed:
