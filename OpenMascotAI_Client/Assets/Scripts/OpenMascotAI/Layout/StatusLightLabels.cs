@@ -33,9 +33,9 @@ namespace OpenMascotAI.Layout
             return "";
         }
 
-        /// <summary>단축키 등록 실패 줄(보고서 F8/C9) — 등록하지 못한 전역 핫키 개수. 0이면 "".</summary>
+        /// <summary>단축키 등록 실패 줄(보고서 F8/C9) — 등록하지 못한 전역 핫키 개수. 0이면 "". 바꾸는 곳은 설정 '일반' 탭(옛 기타 탭 — 캐릭터 앱 C4c).</summary>
         public static string HotkeyFailLine(int failedCount)
-            => failedCount > 0 ? Loc.F("단축키 {0}개를 등록하지 못했어요(기타 탭에서 바꿀 수 있어요)", failedCount) : "";
+            => failedCount > 0 ? Loc.F("단축키 {0}개를 등록하지 못했어요(설정 '일반' 탭에서 바꿀 수 있어요)", failedCount) : "";
 
         /// <summary>생각 모드 등.</summary>
         public static string Think(bool on) => on ? Loc.T("생각 모드: 켜짐") : Loc.T("생각 모드: 꺼짐");

@@ -2,7 +2,8 @@
 // Tests/EditMode/UiText/PureUiTextDumpTests.cs
 // 순수 모델 글 내보내기(스펙 2026-10-16 character-app-ui §10-1 가) — 빌드 없이, 엔진을 쓰지 않는 모델이 화면에 내는 문구를 한국어·영어(Loc.Init("en", 번역표))로
 // 모아 금지어 검사기 입력 파일(pure.json)로 쓴다: 트레이·우클릭 메뉴, 시작 화면(단계·실패·버튼), 업데이트 창·탭, 하단 줄, 상태등·트레이 풍선, 버전 꼬리,
-// 접속 코드 안내, 대화 실패·새 대화·대화 기록 창 이름 폴백·캡처·단축키 안내, 설정 창 폴백 안내·숨긴 값 알림 이름·캐릭터 탭 안내 줄·소리·마이크 탭 문구(C4b). 이 테스트는 모으기만 한다(검사는 파이썬 검사기 —
+// 접속 코드 안내, 대화 실패·새 대화·대화 기록 창 이름 폴백·캡처·단축키 안내, 설정 창 폴백 안내·숨긴 값 알림 이름·캐릭터 탭 안내 줄·소리·마이크 탭 문구(C4b)·
+// 일반 탭 안내 줄·잠금 탭과 잠금 화면·서버 그래픽카드 카드(C4c). 이 테스트는 모으기만 한다(검사는 파이썬 검사기 —
 // 이 단계는 기준치를 잰다). 쓰는 곳: 환경 변수 OMA_UITEXT_DIR(없으면 시스템 임시 폴더의 OpenMascotAI_UiText). 쏟은 파일은 커밋하지 않는다.
 //   python scripts/ui/check_simple_view.py <폴더>/pure.json
 // 새 화면 문구 모델을 만들면 여기에도 더한다(모델의 문구가 바뀌면 이 파일은 그대로 새 문구를 모은다).
@@ -147,6 +148,24 @@ namespace OpenMascotAI.UiText.Tests
             Add("settings", SoundMicText.Verdict(0.71f, true));
             Add("settings", SoundMicText.Verdict(0.2f, false));
             Add("settings", SoundMicText.VoiceDetectionFilePresent);
+            // ── 일반 탭 안내 줄·잠금 탭·잠금 화면(스펙 §3-6·§3-7, 캐릭터 앱 C4c) ──
+            Add("settings", Loc.T(GeneralTabModel.RealTalkIntro));
+            Add("settings", Loc.T(GeneralTabModel.EmotionHint));
+            Add("settings", GeneralTabModel.IntervalLabel(10f));
+            Add("settings", LockText.Locked);
+            Add("settings", LockText.LockedAfterRestart);
+            Add("settings", LockText.EmptyField);
+            Add("settings", LockText.WrongPassword);
+            Add("settings", LockText.Mismatch);
+            Add("settings", LockText.Changed);
+            Add("settings", LockText.RecoveryNotice);
+            Add("settings", LockText.DefaultPasswordHint(LockPasswordHasher.DefaultPassword));
+            // 서버 그래픽카드 카드(고급 — 기본 화면 금지어 검사의 대상은 아니지만 함께 모아 둔다)
+            Add("settings", GpuCardFormat.Title(0, ""));
+            Add("settings", GpuCardFormat.Usage(45830, 48565, 37));
+            Add("settings", GpuCardFormat.Roles(new[] { "LLM", "TTS", "감정분석", "ASR" }));
+            Add("settings", GpuCardFormat.AutoNote(new[] { "TTS" }));
+            Add("settings", Loc.T(GpuCardFormat.WaitingForServer));
 
             // ── 업데이트 창(시작 화면)·업데이트 탭 ──
             Add("update", UpdateFlowModel.PromptText("1.2.3", "v1.3.0"));

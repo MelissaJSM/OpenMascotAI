@@ -92,6 +92,7 @@ namespace OpenMascotAI.Layout.Tests
             Assert.AreEqual("", StatusLightLabels.HotkeyFailLine(0));
             var line = StatusLightLabels.HotkeyFailLine(2);
             StringAssert.Contains("2개", line);
+            StringAssert.Contains("설정 '일반' 탭", line, "바꾸는 곳은 일반 탭(옛 기타 탭 — 캐릭터 앱 C4c)");
             Assert.AreEqual("서버: 연결됨\n" + line, StatusLightLabels.ServerDetail(ServerLink.Connected, false, "", hotkeyLine: line));
             Assert.AreEqual("서버: 연결 끊김\n" + line, StatusLightLabels.ServerDetail(ServerLink.Disconnected, false, "외부 전송: 없음", hotkeyLine: line),
                 "끊겨 있어도 단축키 줄은 보인다(서버와 무관한 앱 상태)");

@@ -53,7 +53,8 @@ namespace OpenMascotAI.Layout.Tests
             var one = CaptureHotkeyRules.RegisterFailedText(new[] { ("Pause", 1409) });
             StringAssert.Contains("Pause", one);
             StringAssert.DoesNotContain("Shift", one);
-            StringAssert.Contains("기타 탭", one, "바꾸는 곳을 알려 준다");
+            StringAssert.Contains("설정 '일반' 탭의 '단축키'", one, "바꾸는 곳을 알려 준다(옛 기타 탭 — 캐릭터 앱 C4c)");
+            StringAssert.DoesNotContain("기타 탭", one);
             var both = CaptureHotkeyRules.RegisterFailedText(new[] { ("Pause", 1409), ("Ctrl+Alt+M", 1409) });
             StringAssert.Contains("Pause, Ctrl+Alt+M", both);
             Assert.AreEqual("", CaptureHotkeyRules.RegisterFailedText(new (string, int)[0]), "실패가 없으면 안내도 없다");
@@ -66,12 +67,12 @@ namespace OpenMascotAI.Layout.Tests
         public void RegisterFailedText_OnlyTheInUseErrorBlamesOtherPrograms()
         {
             var inUse = CaptureHotkeyRules.RegisterFailedText(new[] { ("Pause", 1409) });
-            StringAssert.Contains("다른 프로그램이 Pause", inUse, "1409 = 이미 등록된 조합");
+            StringAssert.Contains("Windows나 다른 프로그램이 Pause", inUse, "1409 = 이미 등록된 조합");
             var other = CaptureHotkeyRules.RegisterFailedText(new[] { ("Ctrl+Alt+K", 5) });
             StringAssert.DoesNotContain("다른 프로그램", other, "1409가 아니면 다른 프로그램 탓을 하지 않는다");
             StringAssert.Contains("Ctrl+Alt+K", other);
             StringAssert.Contains("오류 5", other, "오류 코드를 적는다");
-            StringAssert.Contains("기타 탭", other);
+            StringAssert.Contains("'일반' 탭", other);
             var mixed = CaptureHotkeyRules.RegisterFailedText(new[] { ("Pause", 1409), ("Ctrl+Alt+K", 5), ("F13", 87), ("F14", 5) });
             StringAssert.Contains("다른 프로그램이 Pause 키", mixed);
             StringAssert.Contains("Ctrl+Alt+K, F13, F14", mixed);
@@ -81,13 +82,13 @@ namespace OpenMascotAI.Layout.Tests
         [Test]
         public void RegisterFailedText_English()
         {
-            Loc.Init(Loc.English, "{\"entries\":[{\"ko\":\"윈도우나 다른 프로그램이 {0} 키를 쓰고 있어 단축키로 등록하지 못했어요 — 설정의 기타 탭 '단축키'에서 바꿀 수 있어요\"," +
-                                  "\"en\":\"Windows or another app is using {0}, so it could not be registered as a shortcut — change it under Settings, Etc tab, 'Shortcuts'\",\"ctx\":\"\"}," +
-                                  "{\"ko\":\"{0} 키를 단축키로 등록하지 못했어요 (오류 {1}) — 설정의 기타 탭 '단축키'에서 바꿀 수 있어요\"," +
-                                  "\"en\":\"Could not register {0} as a shortcut (error {1}) — change it under Settings, Etc tab, 'Shortcuts'\",\"ctx\":\"\"}]}");
-            Assert.AreEqual("Windows or another app is using Pause, so it could not be registered as a shortcut — change it under Settings, Etc tab, 'Shortcuts'",
+            Loc.Init(Loc.English, "{\"entries\":[{\"ko\":\"Windows나 다른 프로그램이 {0} 키를 쓰고 있어 단축키로 등록하지 못했어요 — 설정 '일반' 탭의 '단축키'에서 바꿀 수 있어요\"," +
+                                  "\"en\":\"Windows or another app is using {0}, so it could not be registered as a shortcut - change it under Settings, General tab, 'Shortcuts'\",\"ctx\":\"\"}," +
+                                  "{\"ko\":\"{0} 키를 단축키로 등록하지 못했어요 (오류 {1}) — 설정 '일반' 탭의 '단축키'에서 바꿀 수 있어요\"," +
+                                  "\"en\":\"Could not register {0} as a shortcut (error {1}) - change it under Settings, General tab, 'Shortcuts'\",\"ctx\":\"\"}]}");
+            Assert.AreEqual("Windows or another app is using Pause, so it could not be registered as a shortcut - change it under Settings, General tab, 'Shortcuts'",
                 CaptureHotkeyRules.RegisterFailedText(new[] { ("Pause", 1409) }));
-            Assert.AreEqual("Could not register Ctrl+Alt+K as a shortcut (error 5) — change it under Settings, Etc tab, 'Shortcuts'",
+            Assert.AreEqual("Could not register Ctrl+Alt+K as a shortcut (error 5) - change it under Settings, General tab, 'Shortcuts'",
                 CaptureHotkeyRules.RegisterFailedText(new[] { ("Ctrl+Alt+K", 5) }));
         }
     }

@@ -426,6 +426,11 @@
       "ctx": ""
     },
     {
+      "ko": "Windows나 다른 프로그램이 {0} 키를 쓰고 있어 단축키로 등록하지 못했어요 — 설정 '일반' 탭의 '단축키'에서 바꿀 수 있어요",
+      "en": "Windows or another app is using {0}, so it could not be registered as a shortcut - change it under Settings, General tab, 'Shortcuts'",
+      "ctx": ""
+    },
+    {
       "ko": "[내장]",
       "en": "[Built-in]",
       "ctx": ""
@@ -601,8 +606,8 @@
       "ctx": ""
     },
     {
-      "ko": "{0} 키를 단축키로 등록하지 못했어요 (오류 {1}) — 설정의 기타 탭 '단축키'에서 바꿀 수 있어요",
-      "en": "Could not register {0} as a shortcut (error {1}) — change it under Settings, Other tab, 'Shortcuts'",
+      "ko": "{0} 키를 단축키로 등록하지 못했어요 (오류 {1}) — 설정 '일반' 탭의 '단축키'에서 바꿀 수 있어요",
+      "en": "Could not register {0} as a shortcut (error {1}) - change it under Settings, General tab, 'Shortcuts'",
       "ctx": ""
     },
     {
@@ -628,6 +633,11 @@
     {
       "ko": "{0}분",
       "en": "{0} min",
+      "ctx": ""
+    },
+    {
+      "ko": "{0}초",
+      "en": "{0} sec",
       "ctx": ""
     },
     {
@@ -713,6 +723,11 @@
     {
       "ko": "간격 무작위",
       "en": "Random interval",
+      "ctx": ""
+    },
+    {
+      "ko": "감정 분석",
+      "en": "Emotion analysis",
       "ctx": ""
     },
     {
@@ -918,6 +933,11 @@
     {
       "ko": "그래픽",
       "en": "Graphics",
+      "ctx": ""
+    },
+    {
+      "ko": "그래픽카드 {0}",
+      "en": "Graphics card {0}",
       "ctx": ""
     },
     {
@@ -1161,6 +1181,11 @@
       "ctx": ""
     },
     {
+      "ko": "다른 컴퓨터의 서버에 붙을 때만 넣어요. 서버 PC 관리 패널 '기기 연결'에서 만든 코드를 붙여 넣으세요.",
+      "en": "Only needed for a server on another computer. Paste the code made in 'Devices' on the server PC's control panel.",
+      "ctx": ""
+    },
+    {
       "ko": "다른 컴퓨터의 서버에 접속할 때만 넣어요. 관리 패널에서 만든 토큰을 붙여 넣으세요.",
       "en": "Only needed for a server on another computer. Paste the token made in the control panel.",
       "ctx": ""
@@ -1226,8 +1251,8 @@
       "ctx": ""
     },
     {
-      "ko": "단축키 {0}개를 등록하지 못했어요(기타 탭에서 바꿀 수 있어요)",
-      "en": "{0} shortcut(s) could not be registered (change them in the Other tab)",
+      "ko": "단축키 {0}개를 등록하지 못했어요(설정 '일반' 탭에서 바꿀 수 있어요)",
+      "en": "{0} shortcut(s) could not be registered (change them on the General tab in Settings)",
       "ctx": ""
     },
     {
@@ -1258,6 +1283,11 @@
     {
       "ko": "대화 기록",
       "en": "Chat history",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 모델",
+      "en": "Chat model",
       "ctx": ""
     },
     {
@@ -1906,6 +1936,11 @@
       "ctx": ""
     },
     {
+      "ko": "목소리",
+      "en": "Voice",
+      "ctx": ""
+    },
+    {
       "ko": "목소리: 꺼짐(조용한 모드)",
       "en": "Voice: off (quiet mode)",
       "ctx": ""
@@ -2186,11 +2221,6 @@
       "ctx": ""
     },
     {
-      "ko": "부하 {0}%",
-      "en": "Load {0}%",
-      "ctx": ""
-    },
-    {
       "ko": "분석 해상도",
       "en": "Analysis resolution",
       "ctx": ""
@@ -2236,13 +2266,28 @@
       "ctx": ""
     },
     {
+      "ko": "비밀번호가 맞지 않아요.",
+      "en": "Wrong password.",
+      "ctx": ""
+    },
+    {
       "ko": "비밀번호가 틀렸습니다.",
       "en": "Incorrect password.",
       "ctx": ""
     },
     {
+      "ko": "비밀번호를 바꾼 적이 없다면 {0}예요.",
+      "en": "If you haven't changed it, the password is {0}.",
+      "ctx": ""
+    },
+    {
       "ko": "비밀번호를 바꾼 적이 없다면 {0}입니다.",
       "en": "If you haven't changed it, the password is {0}.",
+      "ctx": ""
+    },
+    {
+      "ko": "비밀번호를 바꿨어요.",
+      "en": "Password changed.",
       "ctx": ""
     },
     {
@@ -2271,6 +2316,11 @@
       "ctx": ""
     },
     {
+      "ko": "빈 칸이 있어요.",
+      "en": "A field is empty.",
+      "ctx": ""
+    },
+    {
       "ko": "빠른 모드",
       "en": "Fast mode",
       "ctx": ""
@@ -2283,6 +2333,11 @@
     {
       "ko": "사용 중인 기능 없음",
       "en": "No features in use",
+      "ctx": ""
+    },
+    {
+      "ko": "사용률 {0}%",
+      "en": "Usage {0}%",
       "ctx": ""
     },
     {
@@ -2373,6 +2428,11 @@
     {
       "ko": "새 비밀번호",
       "en": "New password",
+      "ctx": ""
+    },
+    {
+      "ko": "새 비밀번호 두 칸이 서로 달라요.",
+      "en": "The two new passwords don't match.",
       "ctx": ""
     },
     {
@@ -2706,6 +2766,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버에 연결되면 보여요",
+      "en": "Shown once connected to the server",
+      "ctx": ""
+    },
+    {
       "ko": "서버에 연결되어 있지 않아 새 대화를 시작하지 못했어요.",
       "en": "Couldn't start a new conversation because the server isn't connected.",
       "ctx": ""
@@ -2788,6 +2853,11 @@
     {
       "ko": "설정을 불러오는 중이에요…",
       "en": "Loading settings...",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 처음 상태로 되돌리면 잠금이 풀려요.\n대화 기록과 기억은 서버에 그대로 남아요.",
+      "en": "Resetting settings removes the lock.\nChat history and memories stay on the server.",
       "ctx": ""
     },
     {
@@ -3391,11 +3461,6 @@
       "ctx": ""
     },
     {
-      "ko": "윈도우나 다른 프로그램이 {0} 키를 쓰고 있어 단축키로 등록하지 못했어요 — 설정의 기타 탭 '단축키'에서 바꿀 수 있어요",
-      "en": "Windows or another app is using {0}, so it could not be registered as a shortcut — change it under Settings, Other tab, 'Shortcuts'",
-      "ctx": ""
-    },
-    {
       "ko": "윈도우나 다른 프로그램이 쓰는 조합이에요",
       "en": "Windows or another app is using this combination",
       "ctx": ""
@@ -3403,6 +3468,11 @@
     {
       "ko": "으앙! 서버 배가 아프대요! 내부 오류가 났어요! (500 Internal Error)",
       "en": "Waah! The server has a tummy ache! An internal error occurred! (500 Internal Error)",
+      "ctx": ""
+    },
+    {
+      "ko": "음성 인식",
+      "en": "Speech recognition",
       "ctx": ""
     },
     {
@@ -3706,8 +3776,8 @@
       "ctx": ""
     },
     {
-      "ko": "자동 선택(기본 GPU): {0}",
-      "en": "Auto-selected (default GPU): {0}",
+      "ko": "자동으로 고른 그래픽카드: {0}",
+      "en": "Picked automatically: {0}",
       "ctx": ""
     },
     {
@@ -3766,6 +3836,11 @@
       "ctx": ""
     },
     {
+      "ko": "잠겨 있어요.\n비밀번호를 넣어 주세요.",
+      "en": "Locked.\nEnter your password.",
+      "ctx": ""
+    },
+    {
       "ko": "잠금",
       "en": "Lock",
       "ctx": ""
@@ -3798,6 +3873,11 @@
     {
       "ko": "잠긴 상태로 강제 재시작 되었습니다\n비밀번호를 입력해 주세요",
       "en": "Restarted while locked\nEnter your password",
+      "ctx": ""
+    },
+    {
+      "ko": "잠긴 채로 다시 시작했어요.\n비밀번호를 넣어 주세요.",
+      "en": "Restarted while locked.\nEnter your password.",
       "ctx": ""
     },
     {
@@ -3941,13 +4021,13 @@
       "ctx": ""
     },
     {
-      "ko": "접속 토큰",
-      "en": "Access token",
+      "ko": "접속 코드는 {0}~{1}자의 영문·숫자와 . _ ~ - 만 쓸 수 있어요",
+      "en": "An access code is {0}-{1} characters of letters, digits and . _ ~ - only",
       "ctx": ""
     },
     {
-      "ko": "접속 토큰은 {0}~{1}자의 영문·숫자와 . _ ~ - 만 쓸 수 있어요",
-      "en": "An access token is {0}–{1} characters of letters, digits and . _ ~ - only",
+      "ko": "접속 토큰",
+      "en": "Access token",
       "ctx": ""
     },
     {
@@ -4556,6 +4636,11 @@
       "ctx": ""
     },
     {
+      "ko": "켜면 대화 모델에 내 감정 상태를 함께 보내요. 지금은 감정을 읽지 않고 늘 '보통'으로 보내요.",
+      "en": "When on, your emotional state is sent to the chat model too. For now it doesn't read emotions and always sends 'Normal'.",
+      "ctx": ""
+    },
+    {
       "ko": "켜면 캐릭터 이름이 들어간 말에만 반응해요",
       "en": "When on, it responds only to speech that includes the character's name",
       "ctx": ""
@@ -4918,6 +5003,11 @@
     {
       "ko": "화면 품질 세부",
       "en": "Display quality details",
+      "ctx": ""
+    },
+    {
+      "ko": "화면을 보고 먼저 말을 걸어요. 켜고 끄기는 트레이 메뉴 '리얼톡'에서 해요.",
+      "en": "Looks at your screen and starts talking first. Turn it on or off with 'RealTalk' in the tray menu.",
       "ctx": ""
     },
     {

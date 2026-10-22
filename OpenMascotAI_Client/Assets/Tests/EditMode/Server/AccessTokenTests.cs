@@ -54,6 +54,17 @@ namespace OpenMascotAI.Server.Protocol.Tests
             StringAssert.Contains("128", AccessTokenRules.FormatHint);
         }
 
+        [Test]
+        public void HintTexts_SayAccessCode_AndPointToTheDevicesScreen()
+        {
+            // 캐릭터 앱 C4c(스펙 2026-10-16 §3-5·§5-2): 용어 사전 '접속 코드'(옛 '접속 토큰'·'토큰'), 만드는 곳은 서버 PC 관리 패널 '기기 연결'
+            Assert.That(AccessTokenRules.DefaultHint,
+                Is.EqualTo("다른 컴퓨터의 서버에 붙을 때만 넣어요. 서버 PC 관리 패널 '기기 연결'에서 만든 코드를 붙여 넣으세요."));
+            Assert.That(AccessTokenRules.FormatHint, Does.StartWith("접속 코드는 16~128자"));
+            foreach (var text in new[] { AccessTokenRules.DefaultHint, AccessTokenRules.FormatHint })
+                StringAssert.DoesNotContain("토큰", text);
+        }
+
         // ── 접속 실패 뒤 /health 확인 ──
 
         [Test]

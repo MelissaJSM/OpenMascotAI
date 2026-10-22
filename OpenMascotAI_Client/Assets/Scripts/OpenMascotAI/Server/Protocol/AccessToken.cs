@@ -40,11 +40,15 @@ namespace OpenMascotAI.Server.Protocol
             return true;
         }
 
-        /// <summary>서버 탭 접속 토큰 행 아래의 기본 안내.</summary>
-        public static string DefaultHint => Loc.T("다른 컴퓨터의 서버에 접속할 때만 넣어요. 관리 패널에서 만든 토큰을 붙여 넣으세요.");
+        /// <summary>
+        /// 서버 연결 탭 '접속 코드' 행 아래의 기본 안내(스펙 2026-10-16 character-app-ui §3-5 — 옛 '접속 토큰', 캐릭터 앱 C4c). 관리 패널 화면 이름 '기기 연결'은
+        /// Intro/Model/PanelScreens.Devices와 같은 말(이 어셈블리는 Intro를 참조하지 않아 글로 둔다). 씬에 구운 같은 줄의 글(Settings/SettingsLayoutSpec.AccessCodeHint)과
+        /// 같은 글이다 — EditMode UiText/SceneTextSourcesTests가 견준다.
+        /// </summary>
+        public static string DefaultHint => Loc.T("다른 컴퓨터의 서버에 붙을 때만 넣어요. 서버 PC 관리 패널 '기기 연결'에서 만든 코드를 붙여 넣으세요.");
 
         /// <summary>형식이 맞지 않을 때의 안내 — 서버 규칙을 그대로 알려 준다.</summary>
-        public static string FormatHint => Loc.F("접속 토큰은 {0}~{1}자의 영문·숫자와 . _ ~ - 만 쓸 수 있어요", MinChars, MaxChars);
+        public static string FormatHint => Loc.F("접속 코드는 {0}~{1}자의 영문·숫자와 . _ ~ - 만 쓸 수 있어요", MinChars, MaxChars);
 
         /// <summary>입력값에 맞는 안내 줄 — 비었거나 형식이 맞으면 기본 안내, 형식이 틀리면 형식 안내.</summary>
         public static string Hint(string token) => HintIsWarning(token) ? FormatHint : DefaultHint;

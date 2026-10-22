@@ -63,8 +63,8 @@ namespace OpenMascotAI.Layout
 
         /// <summary>
         /// 핫키 등록 실패 안내(번역됨) — 등록하지 못한 조합(키 표기 "Shift+Pause"는 번역하지 않는다)과 실패 코드를 받아 바꾸는 곳을 알려 준다. 실패가 없으면 "".
-        /// 이미 등록된 조합(1409)만 "윈도우나 다른 프로그램이 쓰고 있어"라고 하고, 다른 코드는 코드를 적은 일반 문장으로 쓴다(둘 다 있으면 두 줄, 같은 코드는 한 번).
-        /// 전역 핫키를 고를 수 있게 되면서(보고서 F8/C9) 캡처 키 둘만이 아니라 다섯 동작 모두가 대상이다.
+        /// 이미 등록된 조합(1409)만 "Windows나 다른 프로그램이 쓰고 있어"라고 하고, 다른 코드는 코드를 적은 일반 문장으로 쓴다(둘 다 있으면 두 줄, 같은 코드는 한 번).
+        /// 전역 핫키를 고를 수 있게 되면서(보고서 F8/C9) 캡처 키 둘만이 아니라 다섯 동작 모두가 대상이다. 바꾸는 곳은 설정 '일반' 탭(옛 기타 탭 — 캐릭터 앱 C4c, 스펙 2026-10-16 §5-2).
         /// </summary>
         public static string RegisterFailedText(IReadOnlyList<(string combo, int error)> failures)
         {
@@ -79,9 +79,9 @@ namespace OpenMascotAI.Layout
                 if (!codes.Contains(error)) codes.Add(error);
             }
             string inUseText = inUse.Count == 0 ? null
-                : Loc.F("윈도우나 다른 프로그램이 {0} 키를 쓰고 있어 단축키로 등록하지 못했어요 — 설정의 기타 탭 '단축키'에서 바꿀 수 있어요", string.Join(", ", inUse));
+                : Loc.F("Windows나 다른 프로그램이 {0} 키를 쓰고 있어 단축키로 등록하지 못했어요 — 설정 '일반' 탭의 '단축키'에서 바꿀 수 있어요", string.Join(", ", inUse));
             string otherText = other.Count == 0 ? null
-                : Loc.F("{0} 키를 단축키로 등록하지 못했어요 (오류 {1}) — 설정의 기타 탭 '단축키'에서 바꿀 수 있어요", string.Join(", ", other), string.Join(", ", codes));
+                : Loc.F("{0} 키를 단축키로 등록하지 못했어요 (오류 {1}) — 설정 '일반' 탭의 '단축키'에서 바꿀 수 있어요", string.Join(", ", other), string.Join(", ", codes));
             if (inUseText == null) return otherText;
             return otherText == null ? inUseText : inUseText + "\n" + otherText;
         }
