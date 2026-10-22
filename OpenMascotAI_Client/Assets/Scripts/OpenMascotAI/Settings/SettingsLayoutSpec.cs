@@ -4,8 +4,8 @@
 // 위→아래 = 처음에 꼭 만지는 것 → 자주 켜고 끄는 것 → 한 번 맞추면 안 보는 것. 씬이 굽는 여섯 탭(캐릭터 Menu·그래픽 Graphic·소리·마이크 Voice·
 // 서버 연결 Monitoring·일반 Etc·잠금 Lock)의 카드 순서와, 탭을 합치며 옮기는 카드(CardMoves)·지우는 옛 페이지(RetiredPages)·탭 이름(Tab*)·
 // 씬·프리팹 글자 바꾸기(SceneTexts·WindowTitles·PrefabTexts)·'설정 초기화' 빨간 카드 앞 간격, 캐릭터 탭의 3D 보기 카드(CharacterViewCardId — 캐릭터 카드에서
-// 떼어 낸다)·행 안 버튼 옮기기(ButtonMoves)·캐릭터·그래픽 탭 글자(캐릭터 앱 C4a)를 갖는다. 자비스는 코드가 행을 만들어 그 코드 순서가 진실이다
-// (JarvisTabController.BuildRows). 기본 카드 안의 고급 줄(Settings/SettingLevels)은 행 순서(Rows)에서 카드 맨 아래에 모은다 — 런타임이 그 앞에
+// 떼어 낸다)·행 안 버튼 옮기기(ButtonMoves)·캐릭터·그래픽 탭 글자(캐릭터 앱 C4a)·소리·마이크 탭 글자와 받기 프리팹 글자(캐릭터 앱 C4b)를 갖는다. 자비스는 코드가 행을
+// 만들어 그 코드 순서가 진실이다(JarvisTabController.BuildRows — 이 표는 그 탭 템플릿의 자리 글만 비운다). 기본 카드 안의 고급 줄(Settings/SettingLevels)은 행 순서(Rows)에서 카드 맨 아래에 모은다 — 런타임이 그 앞에
 // "고급" 소제목 줄을 끼운다(스펙 §4-3). 단계만 바꿀 때는 이 표가 아니라 SettingLevels를 고친다(베이크 없음).
 // 보는 곳: Editor/SettingsLayoutBaker(씬을 이 순서로 다시 쌓음)·Editor/SettingTabOrderBaker(탭 이름)·GUI/SettingsUi/SettingsLayoutCheck(기동 자가
 // 점검)·GUI/SettingsUi/SettingsViewFilter("고급" 소제목)·GUI/Bootstrap(옮긴 카드의 경로)·EditMode 테스트.
@@ -119,6 +119,24 @@ namespace OpenMascotAI.Settings
         /// <summary>그래픽 탭 세부 — 렌더링 방식(옛 '렌더링 품질' — 품질이 아니라 방식이고 개발용).</summary>
         public const string RenderingPathLabel = "렌더링 방식(개발용)";   // loc-key
 
+        // 소리·마이크 탭 글자(캐릭터 앱 C4b — 스펙 2026-10-16 character-app-ui §3-4·§5). 씬 TMP 본문·프리팹 글이 되므로 번역 키다.
+        /// <summary>'이름 부르면 대답' 카드 머리글(옛 '호출 명령어 설정').</summary>
+        public const string CallHeader = "이름 부르면 대답";   // loc-key
+        /// <summary>'말 시작·끝 감지 파일' 카드 머리글(옛 'VAD 안내' — 용어 사전 '말 시작·끝 감지'). 받기 줄의 꺼진 제목 자리에도 같은 말.</summary>
+        public const string VadHeader = "말 시작·끝 감지 파일";   // loc-key
+        /// <summary>스피커 카드의 출력 장치 줄 이름(옛 '출력 장치' — 드롭다운 템플릿의 글, SoundTabController가 그 템플릿을 복제한다).</summary>
+        public const string OutputDeviceLabel = "소리 나올 장치";   // loc-key
+        /// <summary>'이름 부르면 대답' 카드의 켜기 줄(옛 '호출 활성화' — 어떤 이름인지는 바로 아래 안내 줄이 보인다, 스펙 §14-13).</summary>
+        public const string CallNowLabel = "이름을 부를 때만 대답하기";   // loc-key
+        /// <summary>말 시작·끝 감지 파일이 없을 때 카드 안내(옛 'VAD 모델이 존재하지 않습니다…'). 받기를 멈추거나 실패한 뒤 AudioModelDownloader가 이 글로 되돌린다.</summary>
+        public const string VadMissingText = "말 시작·끝 감지 파일이 없어요 — 음성 인식에 필요해요.";   // loc-key
+        /// <summary>사용 조건 동의 줄 — 링크(TMP link 태그, 주소는 그대로)의 보이는 글만 해요체로.</summary>
+        public const string VadAgreeLinkText = "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>사용 조건에 동의해요</u></color></link>";   // loc-key
+        /// <summary>받기 프리팹(DownLoad)의 동의 줄 기본 글 — 씬의 인스턴스는 링크 글(VadAgreeLinkText)로 덮어쓴다.</summary>
+        public const string VadAgreeLabel = "사용 조건에 동의해요";   // loc-key
+        /// <summary>받기 버튼(옛 '다운로드' — 관리 패널 다운로드 탭과 같은 말 [받기]·[받기 취소]·[다시 받기]). 받기 프리팹의 기본 글이고 AudioModelDownloader가 되돌려 쓴다.</summary>
+        public const string VadDownloadButton = "받기";   // loc-key
+
         // 2026-10 탭 재구성(스펙 2026-10-16 character-app-ui §2-2)으로 옛 탭이 합친 탭의 카드가 된 이름 — 베이커가 옮기며 붙이고, 트레이·자비스가 그 카드로 스크롤한다.
         /// <summary>'비밀번호 바꾸기' 카드 — 옛 비밀번호 탭의 카드를 잠금 탭으로 옮긴 이름.</summary>
         public const string PasswordCardId = "PasswordCard";
@@ -202,8 +220,10 @@ namespace OpenMascotAI.Settings
         /// <summary>
         /// 씬 글자 바꾸기(스펙 §2-5 — RowLabels를 넓힌 것): (GUI/TotalCanvas 기준 경로, 옛 글자, 새 글자). 베이커는 지금 글이 옛 글자나 새 글자일 때만
         /// 바꾼다(그 밖이면 씬 드리프트로 멈춘다). C2는 '즉시 적용' 배지 5개, C4a는 캐릭터·그래픽 탭의 행 라벨·버튼·안내 글(경로는 옮긴 뒤 자리 — 베이커가 3D 보기
-        /// 카드 만들기·행·버튼 옮기기를 먼저 한다). 카드 머리는 아래 Pages의 Card 머리글, 드롭다운 선택지는 DropdownOptions가 바꾼다.
-        /// 캐릭터 카드 확인 줄의 본문(CharacterConfirm/ConfirmText)은 런타임이 누를 때마다 덮어쓰는 자리 글이라 비운다(옛 합니다체 글이 번역 표·문구 게이트에 남지 않게).
+        /// 카드 만들기·행·버튼 옮기기를 먼저 한다), C4b는 소리·마이크 탭의 칸 이름·말 시작·끝 감지 파일 카드 글과 소리·마이크·자비스 탭 템플릿의 자리 글.
+        /// 카드 머리는 아래 Pages의 Card 머리글, 드롭다운 선택지는 DropdownOptions가 바꾼다.
+        /// 캐릭터 카드 확인 줄의 본문(CharacterConfirm/ConfirmText)과 행 템플릿 라벨(RowTemplate/Label — 옛 초기화 탭 줄을 복제한 흔적)은 런타임이 늘 덮어쓰는
+        /// 자리 글이라 비운다(옛 합니다체 글이 번역 표·문구 게이트에 남지 않게).
         /// </summary>
         public static readonly IReadOnlyList<(string Path, string From, string To)> SceneTexts = new[]
         {
@@ -244,10 +264,25 @@ namespace OpenMascotAI.Settings
             (PagePath("Graphic", "GraphicsEtcCard/AnisotropicFiltering/Text (TMP)"), "이방성텍스쳐", AnisotropicLabel),   // loc-ignore
             (PagePath("Graphic", "GraphicsEtcCard/MipMap/Text (TMP)"), "텍스처 품질", MipMapLabel),   // loc-ignore
             (PagePath("Graphic", "GraphicsEtcCard/RenderingPath/Text (TMP)"), "렌더링 품질", RenderingPathLabel),   // loc-ignore
+            // ── 소리·마이크 탭(캐릭터 앱 C4b — 스펙 §3-4) ──
+            (PagePath("Voice", "OutputCard/DropdownTemplate/Label"), "출력 장치", OutputDeviceLabel),   // loc-ignore — 옛 글자는 비교용 원문
+            (PagePath("Voice", "CallCard/CallNow/CallNowText"), "호출 활성화", CallNowLabel),   // loc-ignore
+            (PagePath("Voice", "VadCard/VadDownLoad/DownLoadSubject/DownLoadSubjectText"), "VAD 안내", VadHeader),   // loc-ignore — 꺼진 제목 자리(머리와 같은 말)
+            (PagePath("Voice", "VadCard/VadDownLoad/DownLoadAnnounce"), OldVadAnnounce, VadMissingText),
+            (PagePath("Voice", "VadCard/VadDownLoad/DownLoadAgree/DownLoadAgreeText"), OldVadAgreeLinkText, VadAgreeLinkText),
+            (PagePath("Voice", "OutputCard/RowTemplate/Label"), OldRowTemplateLabel, ""),
+            (PagePath("Voice", "SpeakerCard/RowTemplate/Label"), OldRowTemplateLabel, ""),
+            (PagePath("Jarvis", "Card/RowTemplate/Label"), OldRowTemplateLabel, ""),
         };
 
         /// <summary>옛 감정 이미지 안내 글(비교용 원문 — 합니다체).</summary>
         const string OldEmotionImageHint = "말풍선과 채팅 로그 프로필에 함께 쓰입니다. PNG/JPG, 투명 배경 권장. 비어 있으면 기본 이미지.";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 말 시작·끝 감지 파일 안내(비교용 원문 — 합니다체·금지어).</summary>
+        const string OldVadAnnounce = "VAD 모델이 존재하지 않습니다.\n다운로드를 진행 할 수 있습니다.";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 사용 조건 동의 줄(비교용 원문 — 합니다체, 씬 글 끝의 줄바꿈은 베이커가 비교 때 떼어 낸다).</summary>
+        const string OldVadAgreeLinkText = "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>모델의 사용 조항에 동의합니다.</u></color></link>";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>행 템플릿 라벨의 옛 자리 글(옛 초기화 탭 줄을 복제한 흔적 — 비교용 원문).</summary>
+        const string OldRowTemplateLabel = "설정을 처음 상태로 되돌립니다";   // loc-ignore — 옛 글자는 비교용 원문
 
         /// <summary>창 제목 바꾸기: (GUI/TotalCanvas 아래 창 이름, 옛 제목, 새 제목) — 제목 글자(ChromeTitleBar/Title)와 크롬의 Title 값을 함께 바꾼다.</summary>
         public static readonly IReadOnlyList<(string Window, string From, string To)> WindowTitles = new[]
@@ -259,11 +294,14 @@ namespace OpenMascotAI.Settings
         /// <summary>
         /// 프리팹 글자 바꾸기(캐릭터 앱 C3 — C1 검토 후속 I1): (프리팹 경로, 프리팹 안 경로, 옛 글자, 새 글자). 씬 글자(SceneTexts)와 같은 규칙 — 베이커는 지금 글이
         /// 옛 글자나 새 글자일 때만 바꾸고(그 밖이면 멈춘다) 프리팹을 다시 저장한다. 알림 팝업 프리팹의 본문 기본 글은 씬의 인스턴스가 모두 덮어쓰거나 지워 화면에
-        /// 나오지 않지만 번역 표 키라 문구 게이트(scripts/ui/check_client_copy.py ③ 해요체)를 받는다.
+        /// 나오지 않지만 번역 표 키라 문구 게이트(scripts/ui/check_client_copy.py ③ 해요체)를 받는다. 받기 프리팹(DownLoad — 소리·마이크 탭 말 시작·끝 감지 파일 카드,
+        /// 캐릭터 앱 C4b)의 동의 줄은 씬이 링크 글로 덮어쓰고, 버튼 글은 씬이 덮어쓰지 않아 그대로 화면에 나온다([받기]).
         /// </summary>
         public static readonly IReadOnlyList<(string Prefab, string Path, string From, string To)> PrefabTexts = new[]
         {
             ("Assets/Prefabs/AlartDimmer Variant.prefab", "Alert/Main/Text (TMP)", "종료 하시겠습니까?", AlertDefaultBody),   // loc-ignore — 옛 글자는 비교용 원문
+            ("Assets/Prefabs/DownLoad.prefab", "DownLoadAgree/DownLoadAgreeText", "모델의 사용 조항에 동의합니다.", VadAgreeLabel),   // loc-ignore — 옛 글자는 비교용 원문
+            ("Assets/Prefabs/DownLoad.prefab", "DownLoadButton/DownLoadButtonText", "다운로드", VadDownloadButton),   // loc-ignore — 옛 글자는 비교용 원문
         };
 
         /// <summary>알림 팝업 프리팹(AlartDimmer Variant)의 본문 기본 글 — 씬의 인스턴스가 덮어써 화면에는 나오지 않는다.</summary>
@@ -396,13 +434,14 @@ namespace OpenMascotAI.Settings
             },
             // 소리·마이크(스펙 §2-2): 스피커 → 마이크 → 이름 부르면 대답 → 내 목소리만 듣기 → 말 시작·끝 감지 파일. 스피커·마이크 카드는 옛 사운드 탭에서,
             // 이름이 같던 두 "Card"는 서명 행으로 이름을 붙인다(SettingsLayoutBaker.CardSignatures — CallCard·VadCard). 행은 코드·런타임이 더해 순서를 두지 않는다.
+            // 머리글 둘은 캐릭터 앱 C4b(스펙 §3-4) — 스피커·마이크·내 목소리만 듣기는 그대로.
             ["Voice"] = new[]
             {
                 new Card("OutputCard"),
                 new Card("MicCard"),
-                new Card("CallCard"),
+                new Card("CallCard", CallHeader),
                 new Card("SpeakerCard"),
-                new Card("VadCard"),
+                new Card("VadCard", VadHeader),
             },
             // 서버 연결: 연결 설정(다른 PC 서버면 필수) → 상태 → 그래픽카드(정보) → 재부팅(되돌리기 어려운 버튼, 맨 아래).
             // 연결 카드의 포트(고급)는 [서버 설정 적용] 바로 위 — 저장 방식 단계(C5)에서 그 버튼이 숨김이 되면 고급 줄이 맨 아래가 된다.

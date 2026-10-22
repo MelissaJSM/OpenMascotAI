@@ -129,6 +129,8 @@ namespace OpenMascotAI.Settings
             public const string JarvisStyle = "jarvis.style";
             /// <summary>음성 — 내 목소리만 듣기 카드의 최근 판정 줄(숫자).</summary>
             public const string VoiceVerdict = "voice.speakerVerdict";
+            /// <summary>소리·마이크 — 말 시작·끝 감지 파일 카드의 '있음' 줄(캐릭터 앱 C4b — GUI/SettingsUi/VadCardView가 만든다, 파일이 있을 때만).</summary>
+            public const string VoiceVadPresent = "voice.vadPresent";
         }
 
         // 페이지 통째 단계 — 줄 단위로 나누지 않는 탭(개발자 도구 = 고급 전용, 도움말·정보 = 설정 줄 없음). 고급 전용 탭은 '고급 설정 보기'가 꺼져 있으면
@@ -203,11 +205,13 @@ namespace OpenMascotAI.Settings
             // ── 소리·마이크(Voice — 음성 + 사운드, 스펙 §2-2): 스피커 → 마이크 → 이름 부르면 대답 → 내 목소리만 듣기 → 말 시작·끝 감지 파일 ──
             Row("Voice", "OutputCard", SettingLevel.Basic, "sound.outputDeviceId", "sound.volume"),   // 줄은 코드가 만든다(SoundTabController)
             Row("Voice", "MicCard/Mic", SettingLevel.Basic, "voice.micDevice"),
+            Row("Voice", "MicCard/MicHint", SettingLevel.Basic),                                // 런타임 안내 줄(UiRuntimeBootstrap.AddMicHint — 서버의 음성 인식·트레이 '마이크', C4b)
             Row("Voice", "CallCard/CallNow", SettingLevel.Basic, "voice.callNow"),
             Row("Voice", "CallCard/CallNameHint", SettingLevel.Basic),                          // 런타임 안내 줄(CallNameHintLine)
             Row("Voice", "SpeakerCard", SettingLevel.Basic, "voice.speakerThreshold"),          // 줄은 코드가 만든다(VoiceTabController)
-            CodeRow(Ids.VoiceVerdict, "Voice", SettingLevel.Advanced),                          // 최근 판정(숫자)
-            Row("Voice", "VadCard/VadDownLoad", SettingLevel.Basic),                            // 말 시작·끝 감지 파일(없을 때만 — 상황)
+            CodeRow(Ids.VoiceVerdict, "Voice", SettingLevel.Advanced),                          // 마지막 판정(숫자)
+            Row("Voice", "VadCard/VadDownLoad", SettingLevel.Basic),                            // 말 시작·끝 감지 파일 받기 줄(없을 때만 — 상황, VadCardView)
+            CodeRow(Ids.VoiceVadPresent, "Voice", SettingLevel.Advanced),                       // 그 카드의 '있음' 줄(있을 때만 — 상황, VadCardView)
 
             // ── 서버(Monitoring) ──
             Row("Monitoring", "ConnectionCard/IP", SettingLevel.Basic, "server.ip"),

@@ -111,16 +111,17 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         // ── 캐릭터·그래픽 탭 글자(캐릭터 앱 C4a — 스펙 2026-10-16 §3-1·§3-2·§5) ──────────────────
+        const string MenuContent = "SettingPanel/ContentArea/Menu/Viewport/Content/", GraphicContent = "SettingPanel/ContentArea/Graphic/Viewport/Content/";
+        const string VoiceContent = "SettingPanel/ContentArea/Voice/Viewport/Content/", JarvisContent = "SettingPanel/ContentArea/Jarvis/Viewport/Content/";
+        static bool IsBadge((string Path, string From, string To) t) => t.Path.EndsWith("/CardHeader/ImmediateBadge/Label");
+
         [Test]
         public void SceneTexts_CharacterAndGraphicsTabs_ChangeOnlyTheirOwnPages()
         {
-            var c4a = SettingsLayoutSpec.SceneTexts.Where(t => !t.Path.EndsWith("/CardHeader/ImmediateBadge/Label")).ToList();
+            var c4a = SettingsLayoutSpec.SceneTexts.Where(t => !IsBadge(t) && (t.Path.StartsWith(MenuContent) || t.Path.StartsWith(GraphicContent))).ToList();
             Assert.That(c4a.Count, Is.EqualTo(30), "캐릭터 탭 22곳(버튼 3·확인 줄 자리 글 1·그림 품질 1·3D 보기 6·크기 1·말풍선·입력 3·반응 5·감정 이미지 2) + 그래픽 탭 8곳");
             foreach (var (path, oldText, newText) in c4a)
-            {
-                Assert.That(path, Does.StartWith("SettingPanel/ContentArea/Menu/Viewport/Content/").Or.StartWith("SettingPanel/ContentArea/Graphic/Viewport/Content/"), path);
                 Assert.That(newText, Is.Not.EqualTo(oldText), path);
-            }
             Assert.That(c4a.Select(t => t.Path).Distinct().Count(), Is.EqualTo(c4a.Count), "한 자리를 두 번 바꾸지 않는다");
             // 옮긴 뒤 자리를 쓴다 — [표정·모션 설정]은 [캐릭터 가져오기] 줄, 3D 행은 3D 보기 카드
             Assert.That(c4a.Single(t => t.From == "매핑 편집").Path, Does.EndWith("CharacterCard/CharacterButtons/MappingButton/Label"));
@@ -128,6 +129,47 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(c4a.Count(t => t.Path.Contains("/" + SettingsLayoutSpec.CharacterViewCardId + "/")), Is.EqualTo(6));
             Assert.That(c4a.Single(t => t.Path.EndsWith("CharacterConfirm/ConfirmText")).To, Is.Empty, "런타임이 덮어쓰는 자리 글은 비운다");
             Assert.That(c4a.Single(t => t.From == "VSync").To, Is.EqualTo("수직 동기화(VSync)"), "고급 화면 — 쉬운 말(기술 이름)");
+        }
+
+        // ── 소리·마이크·자비스 탭 글자(캐릭터 앱 C4b — 스펙 2026-10-16 §3-3·§3-4·§5) ──────────────────
+        [Test]
+        public void SceneTexts_SoundMicAndJarvisTabs_ChangeOnlyTheirOwnPages()
+        {
+            var c4b = SettingsLayoutSpec.SceneTexts.Where(t => t.Path.StartsWith(VoiceContent) || t.Path.StartsWith(JarvisContent)).ToList();
+            Assert.That(c4b.Count, Is.EqualTo(8), "소리·마이크 탭 7곳(칸 이름 2·말 시작·끝 감지 파일 3·템플릿 자리 글 2) + 자비스 탭 템플릿 자리 글 1");
+            Assert.That(SettingsLayoutSpec.SceneTexts.Count, Is.EqualTo(5 + 30 + 8), "배지 5 + 캐릭터·그래픽 30 + 소리·마이크·자비스 8 — 다른 탭의 글은 그 탭의 단계에서");
+            Assert.That(c4b.Select(t => t.Path).Distinct().Count(), Is.EqualTo(c4b.Count), "한 자리를 두 번 바꾸지 않는다");
+            foreach (var (path, oldText, newText) in c4b)
+                Assert.That(newText, Is.Not.EqualTo(oldText), path);
+            Assert.That(c4b.Single(t => t.From == "출력 장치").To, Is.EqualTo("소리 나올 장치"));
+            Assert.That(c4b.Single(t => t.From == "호출 활성화").To, Is.EqualTo("이름을 부를 때만 대답하기"), "이름은 바로 아래 안내 줄이 보인다(스펙 §14-13)");
+            Assert.That(c4b.Single(t => t.Path.EndsWith("DownLoadAnnounce")).To, Is.EqualTo("말 시작·끝 감지 파일이 없어요 — 음성 인식에 필요해요."));
+            Assert.That(c4b.Single(t => t.Path.EndsWith("DownLoadSubjectText")).To, Is.EqualTo(SettingsLayoutSpec.VadHeader), "꺼진 제목 자리도 머리와 같은 말");
+            // 동의 줄은 링크 태그와 주소를 그대로 두고 보이는 글만 바꾼다(TMPLinkManager가 그 주소를 연다)
+            var agree = c4b.Single(t => t.Path.EndsWith("DownLoadAgreeText"));
+            Assert.That(agree.To, Does.StartWith("<link=\"https://huggingface.co/deepghs/silero-vad-onnx\">").And.Contains("사용 조건에 동의해요").And.EndsWith("</link>"));
+            Assert.That(agree.From, Does.StartWith("<link=\"https://huggingface.co/deepghs/silero-vad-onnx\">"), "옛 글과 같은 주소");
+            // 행 템플릿의 자리 글(옛 초기화 탭 줄을 복제한 흔적)은 런타임이 늘 덮어써 비운다 — 소리·마이크 둘·자비스 하나
+            var templates = c4b.Where(t => t.Path.EndsWith("/RowTemplate/Label")).ToList();
+            Assert.That(templates.Count, Is.EqualTo(3));
+            Assert.That(templates.All(t => t.From == "설정을 처음 상태로 되돌립니다" && t.To.Length == 0), Is.True);
+        }
+
+        [Test]
+        public void SoundMicHeaders_FollowTheSpec_AndTheDownloadPrefabSaysGet()
+        {
+            Assert.That(SettingsLayoutSpec.HeaderOf("CallCard"), Is.EqualTo("이름 부르면 대답"));
+            Assert.That(SettingsLayoutSpec.HeaderOf("VadCard"), Is.EqualTo("말 시작·끝 감지 파일"));
+            Assert.That(SettingsLayoutSpec.HeaderOf("OutputCard"), Is.Null, "'스피커'는 그대로");
+            Assert.That(SettingsLayoutSpec.HeaderOf("MicCard"), Is.Null, "'마이크'는 그대로");
+            Assert.That(SettingsLayoutSpec.HeaderOf("SpeakerCard"), Is.Null, "'내 목소리만 듣기'는 그대로");
+            // 받기 프리팹(말 시작·끝 감지 파일 카드) — [받기](관리 패널 다운로드 탭과 같은 말)·동의 줄 기본 글
+            var download = SettingsLayoutSpec.PrefabTexts.Where(p => p.Prefab == "Assets/Prefabs/DownLoad.prefab").ToList();
+            Assert.That(download.Select(p => (p.Path, p.To)), Is.EqualTo(new[]
+            {
+                ("DownLoadAgree/DownLoadAgreeText", "사용 조건에 동의해요"),
+                ("DownLoadButton/DownLoadButtonText", "받기"),
+            }));
         }
 
         [Test]
@@ -383,7 +425,8 @@ namespace OpenMascotAI.Settings.Tests
             var texts = AllSceneStrings();
             var wanted = SettingsLayoutSpec.SceneTexts.Select(t => t.To).Where(t => t.Length > 0)
                 .Concat(new[] { SettingsLayoutSpec.CharacterViewHeader, SettingsLayoutSpec.SizeHeader, SettingsLayoutSpec.ReactionHeader, SettingsLayoutSpec.QualityHeader,
-                                SettingsLayoutSpec.FrameHeader, SettingsLayoutSpec.AntiAliasingHeader, SettingsLayoutSpec.GraphicsDetailHeader })
+                                SettingsLayoutSpec.FrameHeader, SettingsLayoutSpec.AntiAliasingHeader, SettingsLayoutSpec.GraphicsDetailHeader,
+                                SettingsLayoutSpec.CallHeader, SettingsLayoutSpec.VadHeader })   // 소리·마이크 탭 머리 둘(캐릭터 앱 C4b)
                 .Concat(SettingsLayoutSpec.DropdownOptions.Values.SelectMany(o => o))
                 .Distinct().ToList();
             var missing = wanted.Where(t => !texts.Contains(t)).ToArray();
@@ -406,6 +449,18 @@ namespace OpenMascotAI.Settings.Tests
             };
             var left = old.Where(t => texts.Contains(t)).ToArray();
             Assert.That(left, Is.Empty, "옛 글이 씬에 남아 있다(베이커 미실행 또는 옛 행 베이커 재실행): " + string.Join(", ", left));
+        }
+
+        [Test]
+        public void MainScene_HasNoOldSoundMicTexts()
+        {
+            // 소리·마이크 탭(캐릭터 앱 C4b) — 베이크 뒤 씬 어디에도 남지 않는 옛 글. 옛 머리 '호출 명령어 설정'은 지운 옛 제목 오브젝트(CallTitle)의 덮어쓰기 값에도 남아 있어,
+            // '설정을 처음 상태로 되돌립니다'는 일반 탭 '설정 초기화' 줄(C4c 몫)에 남아 있어 보지 않는다. 동의 줄의 옛 글은 링크 태그·끝 줄바꿈과 함께 있어 낱말로 찾는다.
+            var texts = AllSceneStrings();
+            var old = new[] { "출력 장치", "호출 활성화", "VAD 안내", "VAD 모델이 존재하지 않습니다.\n다운로드를 진행 할 수 있습니다." };
+            var left = old.Where(t => texts.Contains(t)).Concat(texts.Where(t => t.Contains("모델의 사용 조항에 동의합니다."))).ToArray();
+            Assert.That(left, Is.Empty, "옛 글이 씬에 남아 있다(베이커 미실행 또는 옛 탭 베이커 재실행): " + string.Join(", ", left));
+            Assert.That(texts.Count(t => t == "설정을 처음 상태로 되돌립니다"), Is.EqualTo(1), "행 템플릿 자리 글 셋을 비우면 '설정 초기화' 줄 하나만 남는다");
         }
 
         // ── 프리팹 글자(캐릭터 앱 C3 — C1 검토 후속 I1) ──────────────────────────

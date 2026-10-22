@@ -145,7 +145,7 @@ namespace OpenMascotAI.Settings.Tests
         {
             var consts = typeof(SettingLevels.Ids).GetFields(BindingFlags.Public | BindingFlags.Static)
                 .Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()).ToList();
-            Assert.That(consts.Count, Is.EqualTo(12));
+            Assert.That(consts.Count, Is.EqualTo(13), "자비스 11 + 내 목소리 마지막 판정 1 + 말 시작·끝 감지 파일 '있음' 1(캐릭터 앱 C4b)");
             foreach (var id in consts)
             {
                 var e = SettingLevels.Find(id);
@@ -200,6 +200,22 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(SettingLevels.LevelOfPath("server.port"), Is.EqualTo(SettingLevel.Advanced));
             Assert.That(SettingLevels.LevelOfPath("misc.showAdvanced"), Is.EqualTo(SettingLevel.Internal));
             Assert.That(SettingLevels.LevelOfPath("nope.nothing"), Is.Null);
+        }
+
+        [Test]
+        public void SoundMicTab_BasicRowsAndAdvancedNumbers()
+        {
+            // 캐릭터 앱 C4b(스펙 §3-4): 스피커·마이크(+ 안내 줄)·이름 부르면 대답·내 목소리만 듣기는 기본, 판정 숫자와 말 시작·끝 감지 파일 '있음' 줄은 고급,
+            // 받기 줄은 기본(파일이 없을 때만 — 상황). 자비스는 구역 Id 그대로(순서만 런타임이 바꾼다).
+            foreach (var id in new[] { "Voice/OutputCard", "Voice/MicCard/Mic", "Voice/MicCard/MicHint", "Voice/CallCard/CallNow", "Voice/CallCard/CallNameHint",
+                                       "Voice/SpeakerCard", "Voice/VadCard/VadDownLoad" })
+                Assert.That(SettingLevels.Find(id)?.Level, Is.EqualTo(SettingLevel.Basic), id);
+            Assert.That(SettingLevels.Find(SettingLevels.Ids.VoiceVerdict).Level, Is.EqualTo(SettingLevel.Advanced));
+            var present = SettingLevels.Find(SettingLevels.Ids.VoiceVadPresent);
+            Assert.That(present.Level, Is.EqualTo(SettingLevel.Advanced));
+            Assert.That(present.IsCode && present.Page == "Voice", Is.True, "VadCardView가 만들어 Id로 표지를 단다");
+            Assert.That(present.NoticeName, Is.Null, "설정 값이 아니라 숨긴 값 알림에 들지 않는다");
+            Assert.That(SettingLevels.CardLevel("Voice", "MicCard", _ => true, out var mic) && mic == SettingLevel.Basic, Is.True);
         }
 
         // ── 기본 카드 안 고급 줄 꼬리(스펙 §4-3 — "고급" 소제목 자리) ── 0 = Basic, 1 = Advanced, 2 = Hidden

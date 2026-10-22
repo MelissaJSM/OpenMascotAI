@@ -361,8 +361,8 @@
       "ctx": ""
     },
     {
-      "ko": "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>모델의 사용 조항에 동의합니다.</u></color></link>\r\n",
-      "en": "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>I agree to the model's terms of use.</u></color></link>\r\n",
+      "ko": "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>사용 조건에 동의해요</u></color></link>",
+      "en": "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>I agree to the terms of use</u></color></link>",
       "ctx": ""
     },
     {
@@ -418,16 +418,6 @@
     {
       "ko": "VAD 모델이 없습니다",
       "en": "The VAD model is missing",
-      "ctx": ""
-    },
-    {
-      "ko": "VAD 모델이 존재하지 않습니다.\n다운로드를 진행 할 수 있습니다.",
-      "en": "VAD model not found.\nYou can proceed with the download.",
-      "ctx": ""
-    },
-    {
-      "ko": "VAD 안내",
-      "en": "VAD notice",
       "ctx": ""
     },
     {
@@ -1786,6 +1776,11 @@
       "ctx": ""
     },
     {
+      "ko": "말 시작·끝 감지 파일",
+      "en": "Voice detection file",
+      "ctx": ""
+    },
+    {
       "ko": "말 시작·끝 감지 파일 받기가 {0}초 넘게 멈췄어요. 인터넷 연결을 확인해 주세요.",
       "en": "Downloading the voice detection file stalled for more than {0}s. Check your internet connection.",
       "ctx": ""
@@ -1808,6 +1803,11 @@
     {
       "ko": "말 시작·끝 감지 파일을 준비하지 못했어요. 다시 시도해 주세요.",
       "en": "Couldn't prepare the voice detection file. Try again.",
+      "ctx": ""
+    },
+    {
+      "ko": "말 시작·끝 감지 파일이 없어요 — 음성 인식에 필요해요.",
+      "en": "The voice detection file is missing - speech recognition needs it.",
       "ctx": ""
     },
     {
@@ -1966,11 +1966,6 @@
       "ctx": ""
     },
     {
-      "ko": "모델의 사용 조항에 동의합니다.",
-      "en": "I agree to the model's terms of use.",
-      "ctx": ""
-    },
-    {
       "ko": "모델이 로드되지 않았습니다.",
       "en": "The model isn't loaded.",
       "ctx": ""
@@ -2118,6 +2113,11 @@
     {
       "ko": "반응 모션",
       "en": "Reaction motion",
+      "ctx": ""
+    },
+    {
+      "ko": "받기",
+      "en": "Download",
       "ctx": ""
     },
     {
@@ -2383,6 +2383,11 @@
     {
       "ko": "빠른 모드",
       "en": "Fast mode",
+      "ctx": ""
+    },
+    {
+      "ko": "사용 조건에 동의해요",
+      "en": "I agree to the terms of use",
       "ctx": ""
     },
     {
@@ -2948,6 +2953,11 @@
     {
       "ko": "셸 — PowerShell·cmd (기본 꺼짐)",
       "en": "Shell - PowerShell, cmd (off by default)",
+      "ctx": ""
+    },
+    {
+      "ko": "소리 나올 장치",
+      "en": "Output device",
       "ctx": ""
     },
     {
@@ -3656,6 +3666,11 @@
       "ctx": ""
     },
     {
+      "ko": "이름 부르면 대답",
+      "en": "Answer when called by name",
+      "ctx": ""
+    },
+    {
       "ko": "이름·성격·목소리는 서버에서 정해요.",
       "en": "The name, personality and voice are set on the server.",
       "ctx": ""
@@ -3663,6 +3678,11 @@
     {
       "ko": "이름·성격·목소리는 서버에서 정해요. 서버 PC({0})의 관리 패널에서 바꿀 수 있어요.",
       "en": "The name, personality and voice are set on the server. You can change them in the control panel on the server PC ({0}).",
+      "ctx": ""
+    },
+    {
+      "ko": "이름을 부를 때만 대답하기",
+      "en": "Answer only when called by name",
       "ctx": ""
     },
     {
@@ -4351,11 +4371,6 @@
       "ctx": ""
     },
     {
-      "ko": "출력 장치",
-      "en": "Output device",
-      "ctx": ""
-    },
-    {
       "ko": "출력 장치를 바꾸지 못했어요 — 다시 골라 보거나 Windows 설정 > 소리 > 볼륨 믹서에서 바꿔 주세요",
       "en": "Couldn't change the output device - pick it again or change it in Windows Settings > Sound > Volume mixer",
       "ctx": ""
@@ -4963,11 +4978,6 @@
     {
       "ko": "호출 키워드 파일을 못 찾겠거나 망가졌어요. 저 부르셨어요?",
       "en": "The wake word file is missing or broken. Did you call me?",
-      "ctx": ""
-    },
-    {
-      "ko": "호출 활성화",
-      "en": "Enable wake word",
       "ctx": ""
     },
     {

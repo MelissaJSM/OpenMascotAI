@@ -1643,7 +1643,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uC124\uC815\uC744 \uCC98\uC74C \uC0C1\uD0DC\uB85C \uB418\uB3CC\uB9BD\uB2C8\uB2E4"
+  m_text: 
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
   m_sharedMaterial: {fileID: 3086786688966291697, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
@@ -9482,7 +9482,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uCD9C\uB825 \uC7A5\uCE58"
+  m_text: "\uC18C\uB9AC \uB098\uC62C \uC7A5\uCE58"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
   m_sharedMaterial: {fileID: 3086786688966291697, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
@@ -9997,7 +9997,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "VAD \uC548\uB0B4"
+  m_text: "\uB9D0 \uC2DC\uC791\xB7\uB05D \uAC10\uC9C0 \uD30C\uC77C"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 5fc019e1d52e9c9409a8a597228a08ec, type: 2}
   m_sharedMaterial: {fileID: 3685197862125888278, guid: 5fc019e1d52e9c9409a8a597228a08ec, type: 2}
@@ -35669,7 +35669,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uC124\uC815\uC744 \uCC98\uC74C \uC0C1\uD0DC\uB85C \uB418\uB3CC\uB9BD\uB2C8\uB2E4"
+  m_text: 
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
   m_sharedMaterial: {fileID: 3086786688966291697, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
@@ -66712,8 +66712,8 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 310268724812294899, guid: a7735ec39c83593448ed629d705685ae, type: 3}
       propertyPath: m_text
-      value: "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>\uBAA8\uB378\uC758
-        \uC0AC\uC6A9 \uC870\uD56D\uC5D0 \uB3D9\uC758\uD569\uB2C8\uB2E4.</u></color></link>\r\n"
+      value: "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>\uC0AC\uC6A9
+        \uC870\uAC74\uC5D0 \uB3D9\uC758\uD574\uC694</u></color></link>"
       objectReference: {fileID: 0}
     - target: {fileID: 310268724812294899, guid: a7735ec39c83593448ed629d705685ae, type: 3}
       propertyPath: m_fontColor.b
@@ -66865,7 +66865,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1500824481590719932, guid: a7735ec39c83593448ed629d705685ae, type: 3}
       propertyPath: m_text
-      value: "VAD \uC548\uB0B4"
+      value: "\uB9D0 \uC2DC\uC791\xB7\uB05D \uAC10\uC9C0 \uD30C\uC77C"
       objectReference: {fileID: 0}
     - target: {fileID: 1500824481590719932, guid: a7735ec39c83593448ed629d705685ae, type: 3}
       propertyPath: m_fontColor.b
@@ -67025,8 +67025,8 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2915666765079428550, guid: a7735ec39c83593448ed629d705685ae, type: 3}
       propertyPath: m_text
-      value: "VAD \uBAA8\uB378\uC774 \uC874\uC7AC\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.\n\uB2E4\uC6B4\uB85C\uB4DC\uB97C
-        \uC9C4\uD589 \uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4."
+      value: "\uB9D0 \uC2DC\uC791\xB7\uB05D \uAC10\uC9C0 \uD30C\uC77C\uC774 \uC5C6\uC5B4\uC694
+        \u2014 \uC74C\uC131 \uC778\uC2DD\uC5D0 \uD544\uC694\uD574\uC694."
       objectReference: {fileID: 0}
     - target: {fileID: 2915666765079428550, guid: a7735ec39c83593448ed629d705685ae, type: 3}
       propertyPath: m_fontColor.b
@@ -84806,7 +84806,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uD638\uCD9C \uBA85\uB839\uC5B4 \uC124\uC815"
+  m_text: "\uC774\uB984 \uBD80\uB974\uBA74 \uB300\uB2F5"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 5fc019e1d52e9c9409a8a597228a08ec, type: 2}
   m_sharedMaterial: {fileID: 3685197862125888278, guid: 5fc019e1d52e9c9409a8a597228a08ec, type: 2}
@@ -109245,7 +109245,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8958278185574656953, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: m_text
-      value: "\uD638\uCD9C \uD65C\uC131\uD654"
+      value: "\uC774\uB984\uC744 \uBD80\uB97C \uB54C\uB9CC \uB300\uB2F5\uD558\uAE30"
       objectReference: {fileID: 0}
     - target: {fileID: 8958278185574656953, guid: 1c18cc8f33cc62642a4761ebf7ad96b7, type: 3}
       propertyPath: m_fontColor.b
@@ -109447,7 +109447,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uC124\uC815\uC744 \uCC98\uC74C \uC0C1\uD0DC\uB85C \uB418\uB3CC\uB9BD\uB2C8\uB2E4"
+  m_text: 
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
   m_sharedMaterial: {fileID: 3086786688966291697, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
