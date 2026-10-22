@@ -2291,28 +2291,13 @@
       "ctx": ""
     },
     {
-      "ko": "비밀번호가 틀렸습니다.",
-      "en": "Incorrect password.",
-      "ctx": ""
-    },
-    {
       "ko": "비밀번호를 바꾼 적이 없다면 {0}예요.",
-      "en": "If you haven't changed it, the password is {0}.",
-      "ctx": ""
-    },
-    {
-      "ko": "비밀번호를 바꾼 적이 없다면 {0}입니다.",
       "en": "If you haven't changed it, the password is {0}.",
       "ctx": ""
     },
     {
       "ko": "비밀번호를 바꿨어요.",
       "en": "Password changed.",
-      "ctx": ""
-    },
-    {
-      "ko": "비밀번호를 변경했습니다.",
-      "en": "Your password has been changed.",
       "ctx": ""
     },
     {
@@ -2791,7 +2776,7 @@
       "ctx": ""
     },
     {
-      "ko": "서버를 다시 시작할까요? 진행 중인 대화가 끊깁니다.",
+      "ko": "서버를 다시 시작할까요? 진행 중인 대화가 끊겨요.",
       "en": "Restart the server? The current conversation will be cut off.",
       "ctx": ""
     },
@@ -2921,11 +2906,6 @@
       "ctx": ""
     },
     {
-      "ko": "설정을 처음 상태로 되돌리면 잠금이 풀립니다.\n대화 기록과 기억은 서버에 그대로 남습니다.",
-      "en": "Resetting settings removes the lock.\nChat history and memories stay on the server.",
-      "ctx": ""
-    },
-    {
       "ko": "설정을 처음 상태로 되돌릴까요? 되돌린 뒤 앱이 다시 시작돼요.\n지워지는 것: 이 PC의 캐릭터 앱 설정(서버 주소·그래픽·소리·마이크·잠금과 비밀번호·캐릭터 배치·자비스 허용과 '다시 묻지 않기' 목록)\n남는 것: 서버의 대화 기록·기억·서버 설정, 캐릭터 파일, 자비스 메모·타이머, 표시 언어",
       "en": "Reset settings to defaults? The app restarts afterward.\nCleared: this PC's character app settings (server address, graphics, sound and microphone, lock and password, character placement, Jarvis permissions and the 'don't ask again' list)\nKept: chat history, memories and settings on the server, character files, Jarvis notes and timers, display language",
       "ctx": ""
@@ -3043,11 +3023,6 @@
     {
       "ko": "시스템 기본 장치",
       "en": "System default device",
-      "ctx": ""
-    },
-    {
-      "ko": "시스템이 잠겨있습니다.\n비밀번호를 입력해 주세요.",
-      "en": "The system is locked.\nEnter your password.",
       "ctx": ""
     },
     {
@@ -3821,11 +3796,6 @@
       "ctx": ""
     },
     {
-      "ko": "입력칸은 비어있으면 안됩니다.",
-      "en": "Fields can't be empty.",
-      "ctx": ""
-    },
-    {
       "ko": "자동 보정 — 지금 환경에서 한 문장 읽기",
       "en": "Auto-calibrate - read one Korean sentence here",
       "ctx": ""
@@ -3913,11 +3883,6 @@
     {
       "ko": "잠금을 푼 뒤에 보내 주세요",
       "en": "Unlock to send",
-      "ctx": ""
-    },
-    {
-      "ko": "잠긴 상태로 강제 재시작 되었습니다\n비밀번호를 입력해 주세요",
-      "en": "Restarted while locked\nEnter your password",
       "ctx": ""
     },
     {
@@ -4068,11 +4033,6 @@
     {
       "ko": "접속 코드는 {0}~{1}자의 영문·숫자와 . _ ~ - 만 쓸 수 있어요",
       "en": "An access code is {0}-{1} characters of letters, digits and . _ ~ - only",
-      "ctx": ""
-    },
-    {
-      "ko": "접속 토큰",
-      "en": "Access token",
       "ctx": ""
     },
     {
@@ -5093,11 +5053,6 @@
     {
       "ko": "확인 패널에 \"네, 다시 묻지 않기\" 버튼 표시 — 끄면 기억한 허용도 적용하지 않음",
       "en": "Show \"Don't ask again\" - off ignores saved choices",
-      "ctx": ""
-    },
-    {
-      "ko": "확인용 비밀번호가 일치하지 않습니다.",
-      "en": "The confirmation password doesn't match.",
       "ctx": ""
     },
     {

@@ -207,14 +207,16 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => S.desktop.minSendInterval, v => S.desktop.minSendInterval = v,
                 t =>
                 {
-                    // 구 SetMinSendInterval 미리보기: 1~60s 표시 + 옵저버 즉시 반영
+                    // 구 SetMinSendInterval 미리보기: 1~60초 표시 + 옵저버 즉시 반영. 값 글은 단위를 붙인 정수("10초" — 옛 "10.0s", 캐릭터 앱 C4c)
                     float val = Mathf.Lerp(1f, 60f, t);
-                    SetText(gm, UISettingEnums.TextsEnum.MinSendIntervalText, $"{val:F1}s");
+                    SetText(gm, UISettingEnums.TextsEnum.MinSendIntervalText, GeneralTabModel.IntervalLabel(val));
                     var observer = Observer;
                     if (observer != null) observer.minSendInterval = val;
                 });
-            AddDropdownText(Pick(dd, (int)UISettingEnums.DropDownEnum.RealtimePixel, "RealtimePixel"),
-                () => S.desktop.realTalkPixel, v => S.desktop.realTalkPixel = v);
+            // 화면 읽는 해상도 — 선택지 글은 쉬운 말(씬 — 낮음·보통·높음·최고, 영어 화면은 번역), 저장값은 옛 영어 이름 그대로(DesktopObserver가 읽는다).
+            // 글이 아니라 자리로 묶는다(캐릭터 앱 C4c — 전에는 선택지 글이 곧 저장값이라 글을 바꿀 수 없었다)
+            AddDropdown(Pick(dd, (int)UISettingEnums.DropDownEnum.RealtimePixel, "RealtimePixel"),
+                () => GeneralTabModel.PixelIndexOf(S.desktop.realTalkPixel), v => S.desktop.realTalkPixel = GeneralTabModel.PixelValueAt(v));
             // 리얼톡 캡처 디스플레이 — 미리보기 없음(옵저버가 캡처마다 설정을 읽는다; 스펙 2026-09-13 realtalk-capture-monitor §4-5)
             _captureMonitorDropdown = Pick(dd, (int)UISettingEnums.DropDownEnum.CaptureMonitor, "CaptureMonitor");
             MarkUserData(_captureMonitorDropdown);   // 모니터 이름은 사용자 데이터(장치 이름) — 글 쏟기가 건너뛴다(C1 검토 후속 M3)

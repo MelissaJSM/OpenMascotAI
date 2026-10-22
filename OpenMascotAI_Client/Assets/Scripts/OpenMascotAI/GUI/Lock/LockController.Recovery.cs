@@ -35,7 +35,6 @@ namespace OpenMascotAI.GUI.Lock
         const float RecoveryButtonWidth = 180f, RecoveryButtonGap = 20f;
 
         const string ForgotLabel = "비밀번호를 잊었나요?";   // loc-key
-        const string RecoveryNotice = "설정을 처음 상태로 되돌리면 잠금이 풀립니다.\n대화 기록과 기억은 서버에 그대로 남습니다.";   // loc-key
         const string RecoveryOkLabel = "되돌리기";   // loc-key
         const string RecoveryCancelLabel = "취소";   // loc-key
 
@@ -94,7 +93,7 @@ namespace OpenMascotAI.GUI.Lock
             view.sizeDelta = body.sizeDelta;
             view.anchoredPosition = body.anchoredPosition;
             SetChildText(Object.Instantiate(head.gameObject, view, false), Loc.T(ForgotLabel));
-            SetChildText(Object.Instantiate(main.gameObject, view, false), Loc.T(RecoveryNotice));
+            SetChildText(Object.Instantiate(main.gameObject, view, false), OpenMascotAI.Settings.LockText.RecoveryNotice);   // 해요체(캐릭터 앱 C4c — 2단계 잠금 보안 전까지 문구만)
             // 원래 [확인]은 본문 아래 끝에서 anchoredPosition.y만큼 떠 있다(Bottom 칸의 아래 끝 = 본문 아래 끝).
             float buttonBottom = okSource.anchoredPosition.y, buttonHeight = okSource.rect.height;
             float half = (RecoveryButtonWidth + RecoveryButtonGap) * 0.5f;

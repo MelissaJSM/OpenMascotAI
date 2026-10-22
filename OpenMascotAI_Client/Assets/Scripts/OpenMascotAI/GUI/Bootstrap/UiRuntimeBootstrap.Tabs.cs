@@ -2,7 +2,7 @@
 // GUI/Bootstrap/UiRuntimeBootstrap.Tabs.cs
 // UiRuntimeBootstrap의 설정창 탭 조각 — NavRail 버튼 11개(TabsEnum) onClick 배선과 탭별 위젯 배선
 // (도움말 본문·'설정 초기화' 확인 카드·업데이트·소리·마이크의 스피커 카드·개발자 도구·잠금(기본 비밀번호 안내·부팅 시 잠금 스위치·비밀번호 바꾸기)·
-// 서버 재부팅 확인 카드·캡처 토글·설명서 버튼). Install()이 부른다. 그래픽 탭 다이나믹 해상도 안내는 그 줄이 숨김(결정 3)이 되어 캐릭터 앱 C4a에서 지웠다. 2026-10 탭 재구성(스펙 2026-10-16
+// 서버 다시 시작 확인 카드·캡처 토글·설명서 버튼). Install()이 부른다. 문구는 해요체(캐릭터 앱 C4c — 잠금 안내는 Settings/LockText). 그래픽 탭 다이나믹 해상도 안내는 그 줄이 숨김(결정 3)이 되어 캐릭터 앱 C4a에서 지웠다. 2026-10 탭 재구성(스펙 2026-10-16
 // character-app-ui §2-5)으로 사운드 카드는 소리·마이크(Voice) 페이지, 비밀번호 카드는 잠금 페이지, 초기화 카드는 일반(Etc) 페이지 맨 아래에 있다.
 // EN: Settings-tab slice — wires the 11 NavRail buttons (TabsEnum) and the per-tab widgets (help body, reset confirm card, update,
 //     speaker card, developer tools, lock incl. password change, server-reboot confirm card, capture toggle). Called from Install().
@@ -283,7 +283,8 @@ namespace OpenMascotAI.GUI.Bootstrap
         const string DefaultPasswordHintName = "DefaultPasswordHint";
 
         /// <summary>
-        /// 잠금 확인 카드의 안내(Notice) 바로 아래에 "비밀번호를 바꾼 적이 없다면 3545입니다." 한 줄을 붙인다(R8, 멱등).
+        /// 잠금 확인 카드의 안내(Notice) 바로 아래에 "비밀번호를 바꾼 적이 없다면 3545예요." 한 줄을 붙인다(R8, 멱등 — 글은 Settings/LockText).
+        /// 기본 비밀번호가 화면에 보이는 문제는 2단계(공통 §9 잠금 보안)라 이 단계는 문구만 다듬는다.
         /// Notice를 복제해 같은 폭·높이 규칙을 따르고(카드는 VerticalLayoutGroup이라 줄이 늘면 카드도 자란다), 보조 안내라
         /// 글자는 한 단계 작게·흐리게 한다. 비밀번호 값은 LockPasswordHasher.DefaultPassword 한 곳에서 가져온다.
         /// </summary>
@@ -298,7 +299,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             hint.transform.SetSiblingIndex(notice.GetSiblingIndex() + 1);
             var tmp = hint.GetComponent<TMPro.TMP_Text>();
             if (tmp == null) return;
-            tmp.text = Loc.F("비밀번호를 바꾼 적이 없다면 {0}입니다.", OpenMascotAI.Settings.LockPasswordHasher.DefaultPassword);
+            tmp.text = OpenMascotAI.Settings.LockText.DefaultPasswordHint(OpenMascotAI.Settings.LockPasswordHasher.DefaultPassword);
             tmp.fontSize = OpenMascotAI.Layout.UiTheme.FontSmall;
             tmp.color = OpenMascotAI.Layout.UiTheme.TextSecondary;
         }
@@ -337,7 +338,7 @@ namespace OpenMascotAI.GUI.Bootstrap
             var source = settingRt.Find(OpenMascotAI.Settings.SettingsLayoutSpec.ConfirmCardSourcePath);   // 복제 원본 경로는 한 곳(새 확인 카드도 같은 원본)
             var confirm = list != null
                 ? InlineConfirmCard.Create(source, list, card.GetSiblingIndex() + 1, RebootConfirmName,
-                    Loc.T("서버를 다시 시작할까요? 진행 중인 대화가 끊깁니다."), Loc.T("다시 시작"), Loc.T("취소"),
+                    Loc.T("서버를 다시 시작할까요? 진행 중인 대화가 끊겨요."), Loc.T("다시 시작"), Loc.T("취소"),
                     server.SendRestartingToServer, null)
                 : null;
             if (confirm == null)

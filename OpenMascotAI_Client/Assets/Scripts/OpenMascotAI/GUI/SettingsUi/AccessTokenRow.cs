@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/SettingsUi/AccessTokenRow.cs
-// 서버 탭 "접속 토큰" 행(보안 S2 2단계)의 런타임 동작 — 입력칸은 비밀번호처럼 가려 보이고(ContentType.Password) [보기]로 잠깐 드러냈다가
+// 서버 연결 탭 "접속 코드" 행(보안 S2 2단계 — 옛 이름 '접속 토큰', 용어 사전 '접속 코드' — 캐릭터 앱 C4c)의 런타임 동작 — 입력칸은 비밀번호처럼 가려 보이고
+// (ContentType.Password) [보기]로 잠깐 드러냈다가
 // 탭을 떠나면 다시 가린다. 아래 안내 줄은 값이 비었거나 형식이 맞으면 기본 안내, 형식이 틀리면 서버 규칙(16~128자, 영문·숫자와 . _ ~ -)을
 // 경고 색으로 보인다(Server.Protocol.AccessTokenRules). 행·입력칸·버튼·안내 줄은 Editor/ServerFeatureUiBaker가 굽고, 값 바인딩(Draft)은
 // UiRuntimeBootstrap.Tabs(WireServerAccessToken)가 설정 바인딩에 등록한다. 토큰 값은 로그에 쓰지 않는다.
@@ -31,8 +32,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>안내 줄(TMP) 이름 — 행 바로 아래 형제.</summary>
         public const string HintName = "AccessTokenHint";
 
-        /// <summary>행 라벨(번역 키) — 서버 설명서(monitoring.md)에 적힌 이름 그대로.</summary>
-        public const string LabelText = "접속 토큰";   // loc-key
+        /// <summary>행 라벨 — 씬 글자 표(Settings/SettingsLayoutSpec.AccessCodeLabel '접속 코드' — 베이커가 굽는 글)와 같은 값(옛 Editor/ServerFeatureUiBaker가 이 이름으로 구웠다).</summary>
+        public const string LabelText = OpenMascotAI.Settings.SettingsLayoutSpec.AccessCodeLabel;
         /// <summary>[보기] 버튼 라벨(번역 키).</summary>
         public const string ShowLabel = "보기";   // loc-key
         /// <summary>입력칸이 비었을 때의 자리표시(번역 키).</summary>

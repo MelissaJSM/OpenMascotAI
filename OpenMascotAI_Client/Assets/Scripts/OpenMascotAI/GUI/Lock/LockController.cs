@@ -235,10 +235,8 @@ namespace OpenMascotAI.GUI.Lock
             if (!lockToggleText) return;
 
             bool bootLocked = wasLocked;
-            // '비밀번호'로 통일(C16) — 잠금 화면 입력칸·비밀번호 탭과 같은 말.
-            lockToggleText.text = bootLocked
-                ? Loc.T("잠긴 상태로 강제 재시작 되었습니다\n비밀번호를 입력해 주세요")
-                : Loc.T("시스템이 잠겨있습니다.\n비밀번호를 입력해 주세요.");
+            // '비밀번호'로 통일(C16) — 잠금 화면 입력칸·비밀번호 탭과 같은 말. 해요체(캐릭터 앱 C4c — 글은 Settings/LockText)
+            lockToggleText.text = bootLocked ? LockText.LockedAfterRestart : LockText.Locked;
         }
 
         /// <summary>부팅할 때 잠긴 채 시작하는가 — 잠금 탭 '부팅 시 잠금' 스위치가 현재 상태로 보인다(C16).</summary>
@@ -274,19 +272,19 @@ namespace OpenMascotAI.GUI.Lock
                 string.IsNullOrWhiteSpace(newPw) ||
                 string.IsNullOrWhiteSpace(newPwCheck))
             {
-                ShowPasswordCheckMsg(Loc.T("입력칸은 비어있으면 안됩니다."));
+                ShowPasswordCheckMsg(LockText.EmptyField);
                 return;
             }
 
             if (!VerifyPassword(oldPw.Trim()))
             {
-                ShowPasswordCheckMsg(Loc.T("비밀번호가 틀렸습니다."));
+                ShowPasswordCheckMsg(LockText.WrongPassword);
                 return;
             }
 
             if (!string.Equals(newPw.Trim(), newPwCheck.Trim(), StringComparison.Ordinal))
             {
-                ShowPasswordCheckMsg(Loc.T("확인용 비밀번호가 일치하지 않습니다."));
+                ShowPasswordCheckMsg(LockText.Mismatch);
                 return;
             }
 
@@ -294,7 +292,7 @@ namespace OpenMascotAI.GUI.Lock
             SavePassword(newPw.Trim());
             OffLockPasswordChange();
             // 성공도 알린다(R8) — 전에는 입력칸만 비워 바뀌었는지 알 수 없었다. 잠시 보였다가 사라진다.
-            ShowPasswordCheckMsg(Loc.T("비밀번호를 변경했습니다."), success: true);
+            ShowPasswordCheckMsg(LockText.Changed, success: true);
         }
 
         /// <summary>
@@ -326,7 +324,7 @@ namespace OpenMascotAI.GUI.Lock
             }
             else
             {
-                if (_unlockAnnounceLabel) _unlockAnnounceLabel.text = Loc.T("비밀번호가 틀렸습니다.");
+                if (_unlockAnnounceLabel) _unlockAnnounceLabel.text = LockText.WrongPassword;
                 SetActiveSafe(unlockAnnouncementObject, true);
 
                 FocusInput(UISettingEnums.InputEnum.LockPasswordInput);

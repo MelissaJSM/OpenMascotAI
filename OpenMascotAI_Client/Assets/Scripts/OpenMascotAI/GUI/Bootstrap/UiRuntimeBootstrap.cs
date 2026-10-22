@@ -155,6 +155,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             SettingsUi.GraphicsCustomNotes.Install(ctx.SettingRt);
             // 소리·마이크 탭 '말 시작·끝 감지 파일' 카드(스펙 §3-4, 캐릭터 앱 C4b) — 파일이 없으면 받기 줄, 있으면 기본 보기에서 카드째 숨기고 고급 보기에서 '있음' 줄
             SettingsUi.VadCardView.Install(ctx.SettingRt, gm.AudioModelDownloader);
+            // 일반 탭 안내 줄 둘(스펙 §3-6, 캐릭터 앱 C4c) — 리얼톡 카드 머리 아래 첫 설명(기본), '내 감정' 카드(고급)의 안내
+            SettingsUi.GeneralTabLines.Install(ctx.SettingRt);
             InstallDebugSettingsTab(gm, ctx);   // -settingstab N — 설명서 스크린샷 무인 촬영용(인자 없으면 무동작)
             InstallDebugLogWindow(gm, ctx);   // -logwindow — 로그 창 스크린샷 무인 촬영용(인자 없으면 무동작)
             InstallDebugMappingWindow(gm, ctx);   // -mappingwindow — 매핑(표정·모션) 창 무인 촬영·글 쏟기용(인자 없으면 무동작)
