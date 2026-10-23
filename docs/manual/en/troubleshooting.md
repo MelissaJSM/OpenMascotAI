@@ -7,7 +7,7 @@ Start from the symptom. Each entry lists the common causes first.
 By far the most common cause is that the server is not running. If the start screen showed a cause and what to do when you started the character app, follow that first ([Start screen](client/guide.md#start-screen)).
 
 1. Check that the status card on the control panel's **Home** says `Ready`. If it says `The server is off`, click [Start]; if the sentence is red, follow the 'Something went wrong' card below it
-2. On the 'Server connection' tab of the character app's settings window, check that 'Server status' reads `Connected`
+2. On the 'Server connection' tab of the character app's settings window, check that 'Server status' starts with `Connected`
 3. Check 'Server address'. On the same machine, leave it empty. The port is `3545`; 'Port' appears with 'Show advanced' on
 4. If the server is on another computer, check that 'Allow other devices' is turned on in the **Devices** tab of that computer's control panel, that 3545 and 3546 are open in its firewall ([Opening the firewall](firewall.md)), and, if the server has an access code turned on, that the character app's 'Server connection' tab has that code under 'Access code'
 5. Hover over the server status light at the bottom of the screen to see the current state. `Server: the access code is wrong` points at the access code; if it starts with `Server: disconnected`, read the reason after the dash and go through steps 1 to 4 again

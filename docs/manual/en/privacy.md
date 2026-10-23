@@ -9,8 +9,8 @@ With the default settings (conversations processed on this computer), this is ev
 | When | Where | What |
 |---|---|---|
 | When the control panel opens | GitHub | A request asking whether a new version exists. Version number only |
-| When the character app starts | GitHub | New version check. Opening the Help tab also downloads the manual text |
-| Downloads from the control panel's Downloads tab | GitHub, Hugging Face | Engine and model files. The voice detection file the character app downloads also comes from Hugging Face |
+| When the character app starts | GitHub, Hugging Face | New version check (GitHub). Downloads the voice detection file from Hugging Face if it is missing or damaged. Opening the Help tab also downloads the manual text (GitHub) |
+| Downloads from the control panel's Downloads tab | GitHub, Hugging Face | Engine and model files |
 | While web search is on (on from the start) | Several search engines. For a text search the search library (ddgs) always asks Wikipedia and Grokipedia first, and if the results fall short, asks Brave, DuckDuckGo, Google, Mojeek, Startpage and Yahoo in random order until it has enough | The search term the character wrote (if you sent a picture, it may contain text or features read from that picture; the picture file itself does not go out) |
 | When the character reads a web page | That page's site | The page request. The server connects to the site directly, so the site sees this computer's public IP |
 | While RealTalk lookup is on | The same search engines as web search | An unfamiliar name read off the screen |
@@ -126,9 +126,9 @@ The user-folder name in paths becomes `<사용자>`, and text that looks like a 
 
 | What to delete | Where |
 |---|---|
-| One entry of a conversation | Right-click a speech bubble in the character app's chat history window and choose 'Delete this entry', or [Delete selected row] in 'Developer tools - edit data tables directly' on the Data tab ('Show advanced') |
-| One conversation | [Delete] in 'Conversations' on the Memory tab. The memories taken from it are deleted too |
-| All conversations | [Delete all chat history] on the 'Reset' card of the Data tab. The memories taken from them are deleted too |
+| One entry of a conversation | Right-click a speech bubble in the character app's chat history window and choose 'Delete this entry', or [Delete selected row] in 'Developer tools - edit data tables directly' on the Data tab ('Show advanced'). Deleting it in the character app also deletes the memories taken from it |
+| One conversation | [Delete] in 'Conversations' on the Memory tab, or right-click a row in the list on the left of the character app's chat history window and choose 'Delete this conversation'. The memories taken from it are deleted too |
+| All conversations | [Delete all chat history] on the 'Reset' card of the Data tab, or [Delete all] in the character app's chat history window. The memories taken from them are deleted too |
 | Memories | The two buttons on the 'Reset' card of the Memory tab. For one, [Delete] in the 'Memory list', or ask Jarvis to forget it |
 | API keys | [Delete] on the external service screen of the Chat model tab |
 | Saved characters | [Delete] in 'Saved characters (profiles)' on the Character tab |

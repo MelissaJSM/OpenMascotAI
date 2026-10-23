@@ -222,7 +222,7 @@ Turn on 'Shell' under 'Allowed tools' on the Jarvis tab of the settings window (
 | It does only part of a request | The number of tool calls per request (4 by default) ran out. Split the request, or raise it under 'Limits' on the Jarvis tab ('Show advanced') |
 | Saying "yes" to a risky action does nothing | Without an enrolled voice, such actions can only be answered with a button or by typing |
 | Only one kind of thing fails | Is that group turned on under 'Allowed tools' on the Jarvis tab ('Show advanced') |
-| The confirmation appears and vanishes | You must answer within the timeout (30 seconds by default). Raise 'Confirmation timeout' on the Jarvis tab ('Show advanced') |
+| The confirmation appears and vanishes | You must answer within the timeout (30 seconds by default). Raise 'Confirmation timeout' under 'Confirmation method' on the Jarvis tab ('Show advanced') |
 | It cannot find an app | Use the name from the Start menu, or register the path as an alias |
 | It cannot find a file | Is the file index on in the 'File index' card of the Jarvis tab ('Show advanced'). For another drive, 'All fixed drives' |
 | It does noticeably worse with an external service | A small model with weak tool calling. Move up one model size on the Chat model tab |

@@ -105,7 +105,7 @@ With the server running, open `http://SERVER-IP:3545/health` in a browser on the
 | `Connection refused` right away | Not the firewall. 'Allow other devices' on the server's Devices tab is off. Turn it on and press [Apply settings] |
 | A long wait, then failure | The firewall is blocking. Check the rule and the ports again |
 
-When 'Server status' on the 'Server connection' tab of the character app's settings window shows `Connected`, you are done.
+When 'Server status' on the 'Server connection' tab of the character app's settings window starts with `Connected`, you are done.
 
 ## If it still does not connect
 

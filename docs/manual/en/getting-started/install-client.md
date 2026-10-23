@@ -45,7 +45,7 @@ If the character ends up off-screen, use 'Bring to center' in the tray menu.
 
 ## Automatic updates
 
-On each start it checks for a newer version and, if there is one, asks [Update now] / [Later]. To check manually, press [Check for updates] on the 'Update' tab of the settings window.
+On each start it checks for a newer version and, if there is one, asks [Update now] / [Later]. Choose [Later] and it will not ask about that version again, but will ask when a newer one comes out. To check manually, press [Check for updates] on the 'Update' tab of the settings window.
 
 The server updates separately, from the 'Updates' tab of the control panel. The character app and the server are meant to run at matching versions, so do not leave one behind for long.
 

@@ -60,7 +60,7 @@ You can also load only some of the chat model's layers onto the GPU and run the 
 
 ## Lightening the character side
 
-The character app that draws the character uses the graphics card and CPU too. Trim it on the 'Graphics' tab of the settings window. The basic view has only 'Display quality'; details such as the max frame rate appear with 'Show advanced' on.
+The character app that draws the character uses the graphics card and CPU too. Trim it on the 'Graphics' tab of the settings window. In the basic view the only setting that affects the load is 'Display quality'; details such as the max frame rate appear with 'Show advanced' on.
 
 | Item | Worth knowing |
 |---|---|

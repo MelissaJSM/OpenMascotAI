@@ -8,21 +8,21 @@ This document covers everything in the character app. For server settings, see t
 
 When you start the character app, the start screen first loads the settings, checks for a new version and looks for the server. Once it reaches the server, the character appears.
 
-If it cannot reach the server, the start screen shows what happened (a bold title) and what to do. Below that are [Try again] and [Start without server (30s)], one button for the cause, and '▸ Details' with the address it tried and the original error. If you press nothing for 30 seconds, it starts without the server. Even then it connects on its own once the server is on. Pressing the cause button or '▸ Details' stops the 30-second countdown, so read at your own pace and then choose [Try again] or [Start without server].
+If it cannot reach the server, the start screen shows what happened (a bold title) and what to do. Below that are [Try again] and [Start without server (30s)], one button for the cause, and '▸ Details' with the address it tried and the original error. If you press nothing for 30 seconds, it starts without the server. Even then it connects on its own once the server is on. Pressing [Open control panel], a manual link (`How to turn it on ↗`, `How to open the firewall ↗`) or '▸ Details' stops the 30-second countdown, so read at your own pace and then choose [Try again] or [Start without server].
 
 | Title on the start screen | What to do |
 |---|---|
 | `The server is off` | Open the control panel on this computer and press [Start] on Home. If your server is on another computer, use [Change server address] |
 | `The server hasn't started yet` | The control panel is open. Open it with [Open control panel] and press [Start] on Home |
-| `Starting the server... 30s` | Wait. The chat model is loading, which can take a few minutes depending on its size |
+| `Starting the server... 12s` | Wait. The chat model is loading, which can take a few minutes depending on its size (the seconds in the title are how long it has waited); it moves on by itself when ready. This screen has no [Try again] and no 30-second countdown, so press [Start without server] if you don't want to wait. After 3 minutes it changes to `The server has been getting ready for over 3 minutes` |
 | `The server couldn't start` | Open it with [Open control panel] and follow the 'Something went wrong' card on Home |
 | `The server has been getting ready for over 3 minutes` | Check the progress in the control panel |
-| `The server is on, but the app couldn't connect` | Check that the character app's port matches the server (3545 by default) |
+| `The server is on, but the app couldn't connect` | Check that the character app's port matches the server (3545 by default; the 'Port' field on the 'Server connection' tab of the settings window appears with 'Show advanced' on) |
 | `The server PC (…) is not accepting connections` | Check that [Start] was pressed in the server PC's control panel and that 'Allow other devices' is on under 'Devices' |
 | `Couldn't reach the server PC (…)` | Check the address, that both computers are on the same router, and the server PC's firewall ([Opening the firewall](../firewall.md)) |
 | `The server refused the connection` | The access code is wrong. Use [Enter access code] to enter the code from 'Devices' in the server PC's control panel |
 | `Connection is blocked for a moment` | The access code was wrong several times. Press [Try again] after about a minute |
-| `Another program answered at this address` | Check the server address and port |
+| `Another program answered at this address` | Check the server address and port (the 'Port' field appears with 'Show advanced' on) |
 
 [Change server address] also appears when the address cannot be found or is not in a valid format. [Change server address] and [Enter access code] start without the server, then open the 'Server connection' tab of the settings window with the cursor in that field. [Open control panel] brings a running control panel to the front or opens it in your browser. If the control panel is not running, it starts nothing and tells you so. How to turn on the server is in [Installing the server](../getting-started/install-server.md).
 
@@ -175,7 +175,7 @@ You can import Live2D and VRM models and switch between them in the 'Character' 
 | Expressions & motions | Opens the expressions & motions window, where you decide which expressions and motions to use (next sections) |
 | Open character folder | Opens the folder holding the character files in Explorer. Shown with 'Show advanced' on |
 
-Pick a `.model3.json` file for Live2D or a `.vrm` file for VRM. Importing copies a working copy under `Characters` in the program folder, so you can move or delete the original afterwards. The app switches to the imported character right away; after that, choosing it from the dropdown switches to it. For a Live2D character without motion files, [Create expressions/motions] in the expressions & motions window makes expressions and motions that fit it.
+Pick a `.model3.json` file for Live2D or a `.vrm` file for VRM. Importing copies a working copy under `Characters` in the program folder (or in your user folder if it is not writable — see 'Where files are stored' below), so you can move or delete the original afterwards. The app switches to the imported character right away; after that, choosing it from the dropdown switches to it. For a Live2D character without motion files, [Create expressions/motions] in the expressions & motions window makes expressions and motions that fit it.
 
 **Character image quality** (with 'Show advanced' on) is the resolution of the character's artwork. Choose `Original` / `Save memory (BC3)` / `Reduce (4096)` / `Reduce more (2048)`, and lower it if your graphics card struggles. It is saved to the character file right away.
 
@@ -229,7 +229,7 @@ After importing a character you decide which expression files to use when, and w
 
 ![Expressions & motions window](../images/client/mapping.png)
 
-**Changes in this window are saved instantly.** The 'Saves instantly' mark at the right of the window title and the line at the top say so. Results and hints appear on the status line above the buttons at the bottom of the window.
+**Changes in this window are saved instantly.** The 'Saves instantly' mark at the right of the window title and the line at the top say so. Results of the buttons and the [Pick on character] hint appear on the status line right below that top line; above the buttons at the bottom, the window explains what each button does.
 
 'Expressions by emotion' is where you pick the expression for each emotion: Happy, Sad, Angry and Thinking. The lists show readable names instead of file names: character files without their folder and extension, ones made with [Create expressions/motions] as names such as `Happy (auto-generated)`, and the standard expressions of a 3D character by name. Hover over the chosen item to see the original file name.
 
@@ -332,7 +332,7 @@ You can change these keys under [Shortcuts](#shortcuts) below. If your keyboard 
 
 ![Capture thumbnail strip](../images/client/capture-gallery.png)
 
-Captures stack up next to the character as a **thumbnail strip**. Click a thumbnail to enlarge it, and use its `X` to remove it. **All the images in the strip are sent along with your next message**, and the strip is cleared. Images are not saved to files. Ask what something in an attached image is, such as "What is this?", and the character can search the web using the text and logos in the image to make sure (when web search is on in the server; the image itself never leaves, only the search words do).
+Captures stack up next to the character as a **thumbnail strip**. Click a thumbnail to enlarge it, and use its `X` to remove it. **All the images in the strip are sent along with your next message**, and the strip is cleared. Images are not saved to files. Ask what something in an attached image is, such as "What is this?", and the character can search the web using the text and logos in the image to make sure (when web search is on in the server; only the search words go to the search engine, not the image).
 
 These keys do nothing while locked. Jarvis's "What's on my screen right now?" is separate from this feature; Jarvis takes its own screenshot to look.
 
@@ -405,7 +405,7 @@ The 'Server connection' tab of the settings window. If the server is on the same
 | Server address | The address of the computer running the server (for example `192.168.0.10`). Leave empty for this computer |
 | Access code | When the server on another computer has an access code turned on, paste the code made under 'Devices' in the server PC's control panel. Leave it empty for a server on the same computer |
 | Port | Shown with 'Show advanced' on. Leave empty for `3545` |
-| Server status | The current connection state. `Connected` once connected |
+| Server status | The current connection state. Starts with `Connected` once connected (`Connected · web search on` while the server's web search is on) |
 | Restart server | An advanced card. Restarts the server after a confirmation card |
 
 After changing them, press [Confirm] at the bottom; the window closes and the app reconnects to the server.
@@ -451,7 +451,7 @@ The confirmation window has [Yes] / [No] / [Yes, don't ask again], with a countd
 
 ![Jarvis confirmation window](../images/client/jarvis-confirm.png)
 
-With 'Show advanced' on, these cards appear too.
+With 'Show advanced' on, these cards appear too ('Confirmation method' sits inside 'Ask again (safety levels)').
 
 | Card | What it does |
 |---|---|
@@ -523,7 +523,7 @@ When a Windows notification or a messenger popup appears, the character sees it 
 
 Notifications that Jarvis raised itself are ignored to avoid feedback loops.
 
-With 'Show advanced' on, the same card lets you choose which alerts to hear. They are dimmed while 'Alerts to read' is `Off`.
+With 'Show advanced' on, the same card lets you choose which alerts to hear. These have no effect while 'Alerts to read' is `Off`.
 
 | Item | What it does |
 |---|---|
@@ -581,7 +581,7 @@ The conversation list on the left collects your conversations, newest first. Eac
 
 Turn on 'Chat only' in the toolbar to keep only the conversation between you and the character, hiding internal entries such as RealTalk screen observations and alerts. In place of the speech bubble on your side, these entries show a small `Spoke first after seeing the screen or a notification`.
 
-Type a word in the toolbar's search box (`Search chats · Enter`) and press Enter to show only conversations containing it, with the matches highlighted. It searches the server's chat history and ignores letter case. Clear the box to return to the full list; closing and reopening the chat history window also starts from the full list. With no saved conversations it shows `No saved conversations.`, and with a very long history `Showing the most recent 2000 entries only`.
+Type a word in the toolbar's search box (`Search chats · Enter`) and press Enter to show only the messages containing it in the conversation open on the right, with the matches highlighted. Other conversations are not searched; to search another one, pick it in the list on the left and search again. Letter case is ignored. Clear the box to see the whole conversation again; closing and reopening the chat history window also starts without a search. With no saved conversations it shows `No saved conversations.`, and with a very long history `Showing the most recent 2000 entries only`.
 
 The `The character remembers the chat from here` line marks where the stretch of conversation the character currently keeps in mind begins. As the conversation grows, the server tidies up from the oldest end, so this line moves down. Each conversation has its own line; pick another conversation on the left and you see its line. Conversation above the line is still kept in the history, and so are the memories drawn from it. The line appears only when the server reports the boundary.
 
@@ -609,7 +609,7 @@ Press [Lock] next to 'Lock the screen' in the 'Lock' card, and a confirmation ca
 
 When locked:
 
-- The settings window closes and the microphone turns off
+- The settings window (unsaved changes are discarded), the chat history window and the expressions & motions window close, and the microphone stops listening (a microphone you had on listens again after unlocking)
 - In the tray menu only 'Show character', 'Restart app' and 'Quit' work
 - The capture keys and reading alerts aloud stop, and text in the input box is not sent
 - Closing and reopening the program brings it back still locked
@@ -653,7 +653,7 @@ The 'Performance' (frame rate, memory), 'Character' (the current character, posi
 
 ## Help and About tabs
 
-'Help' in the tray menu and the 'Help' tab of the settings window show this document as is. With an internet connection it fetches the latest version; without one it shows the last copy it saved, and failing that, a built-in summary. [Open web guide] at the bottom opens the full manual in your browser.
+'Help' in the tray menu and the 'Help' tab of the settings window show this document as is. With an internet connection it fetches the latest version; without one it shows the last copy it saved, and failing that, a built-in summary. To read the full manual in your browser, click the 'Manual' link on the 'About' tab.
 
 The 'About' tab has the program name and version, a one-line introduction, links (Manual, GitHub, Get the new version, Contact), the developer credit and the license. The list of libraries used opens with '▸ Libraries used'.
 
@@ -662,7 +662,7 @@ The 'About' tab has the program name and version, a one-line introduction, links
 | What | Where |
 |---|---|
 | Settings (`settings.json`) | The program folder. If it is not writable, `AppData\LocalLow` under your user folder |
-| Imported characters | `Characters` in the program folder |
+| Imported characters | `Characters` in the program folder. If it is not writable, `AppData\LocalLow` under your user folder |
 | Jarvis memos, timers, routines and aliases | The `Jarvis` folder next to the settings file |
 | Screenshots saved by Jarvis | `Screenshots` in your Pictures folder |
 
@@ -672,7 +672,7 @@ Move the whole program folder and the settings and characters come with it. The 
 
 | Symptom | Check first |
 |---|---|
-| No reply | The server status light (red means disconnected), whether the server is running, and whether 'Server status' on the 'Server connection' tab says `Connected` |
+| No reply | The server status light (red means disconnected), whether the server is running, and whether 'Server status' on the 'Server connection' tab starts with `Connected` |
 | Server status says `The access code is wrong` | Whether 'Access code' on the 'Server connection' tab matches the code made under 'Devices' in the server PC's control panel. Fix it and press [Confirm] |
 | The server light label says `Server: too many attempts` | Too many tries with a wrong code made the server block for a while. Once the code is fixed, it reconnects by itself after the time shown on the label |
 | No sound | Whether 'Mute voice' in the tray menu is off, 'Output device' on the 'Sound & mic' tab, and whether the voice is turned on in the control panel (it starts off) |
