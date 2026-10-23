@@ -286,11 +286,6 @@
       "ctx": ""
     },
     {
-      "ko": "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>사용 조건에 동의해요</u></color></link>",
-      "en": "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>I agree to the terms of use</u></color></link>",
-      "ctx": ""
-    },
-    {
       "ko": "API 실패: {0} {1}",
       "en": "API error: {0} {1}",
       "ctx": ""
@@ -328,11 +323,6 @@
     {
       "ko": "VAD 꺼짐. 잠시 귀를 닫고 있을게요.",
       "en": "VAD off. I'll close my ears for a bit.",
-      "ctx": ""
-    },
-    {
-      "ko": "VAD 모델 내려받는 중",
-      "en": "Downloading VAD model",
       "ctx": ""
     },
     {
@@ -573,11 +563,6 @@
     {
       "ko": "가운데로 불러오기",
       "en": "Bring to center",
-      "ctx": ""
-    },
-    {
-      "ko": "가이드",
-      "en": "Guide",
       "ctx": ""
     },
     {
@@ -853,11 +838,6 @@
     {
       "ko": "그래도 설치",
       "en": "Install anyway",
-      "ctx": ""
-    },
-    {
-      "ko": "그래도 시작",
-      "en": "Start anyway",
       "ctx": ""
     },
     {
@@ -3031,6 +3011,11 @@
       "ctx": ""
     },
     {
+      "ko": "설정 창 닫기",
+      "en": "Close settings",
+      "ctx": ""
+    },
+    {
       "ko": "설정 초기화",
       "en": "Reset settings",
       "ctx": ""
@@ -4221,11 +4206,6 @@
       "ctx": ""
     },
     {
-      "ko": "재시도",
-      "en": "Retry",
-      "ctx": ""
-    },
-    {
       "ko": "저장 실패",
       "en": "Save failed",
       "ctx": ""
@@ -5216,8 +5196,8 @@
       "ctx": ""
     },
     {
-      "ko": "폴더의 표정·모션 파일을 이름에 맞춰 다시 배정할까요? 지금 직접 고른 연결은 모두 처음으로 돌아가요.",
-      "en": "Reassign the folder's expression and motion files by name? Every link you picked yourself goes back to the start.",
+      "ko": "폴더의 표정·모션 파일을 이름에 맞춰 다시 배정할까요? 지금 직접 고른 연결은 모두 처음으로 돌아가고 되돌릴 수 없어요.",
+      "en": "Reassign the folder's expression and motion files by name? Every link you picked yourself goes back to the start, and this can't be undone.",
       "ctx": ""
     },
     {

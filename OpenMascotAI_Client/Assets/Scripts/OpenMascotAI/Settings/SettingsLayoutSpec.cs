@@ -9,7 +9,9 @@
 // 만들어 그 코드 순서가 진실이다(JarvisTabController.BuildRows — 이 표는 그 탭 템플릿의 자리 글만 비운다). 기본 카드 안의 고급 줄(Settings/SettingLevels)은 행 순서(Rows)에서 카드 맨 아래에 모은다 — 런타임이 그 앞에
 // "고급" 소제목 줄을 끼운다(스펙 §4-3). 단계만 바꿀 때는 이 표가 아니라 SettingLevels를 고친다(베이크 없음). 높이가 고정된 칸에 갇힌 안내 글의 글 높이
 // 맞춤(FitTexts — 캐릭터 앱 C7·C8, 런타임 GUI/Widgets/TextHeightFit — 베이크 없음)과 트레이 새 이름·대화 기록 창·표정·모션 창 글자(캐릭터 앱 C7·C8 — 일반 탭
-// 방해 금지 안내·대화 기록 지우기 확인·쓰지 않는 옛 새 대화 카드 본문·표정·모션 창 카드 머리·버튼·안내·부위 줄 프리팹 빈칸 안내)도 여기 둔다.
+// 방해 금지 안내·대화 기록 지우기 확인·쓰지 않는 옛 새 대화 카드 본문·표정·모션 창 카드 머리·버튼·안내·부위 줄 프리팹 빈칸 안내)도 여기 둔다. 캐릭터 앱 C9는 쓰지 않는
+// 옛 안내 팝업 머리 둘('가이드'·'About me')·설정 창 닫기 확인 카드 머리('알림')·말 시작·끝 감지 파일 카드의 동의 줄(보이는 글만 — 링크는 런타임)과 시작 화면 씬
+// (IntroScene)의 자리 글 셋(IntroTexts — 이 베이커가 굽는 두 번째 씬)을 더했다.
 // 보는 곳: Editor/SettingsLayoutBaker(씬을 이 순서로 다시 쌓음)·Editor/SettingTabOrderBaker(탭 이름)·GUI/SettingsUi/SettingsLayoutCheck(기동 자가
 // 점검)·GUI/SettingsUi/SettingsViewFilter("고급" 소제목)·GUI/Bootstrap(옮긴 카드의 경로)·GUI/Widgets/TextHeightFit(글 높이 맞춤)·EditMode 테스트.
 // EN: Single source of truth for the settings-card order per scene-baked tab plus the 2026-10 tab merge (card moves, retired pages,
@@ -139,9 +141,11 @@ namespace OpenMascotAI.Settings
         /// <summary>말 시작·끝 감지 파일이 없을 때 카드 안내(옛 'VAD 모델이 존재하지 않습니다…'). 씬에 굽는 글이라 받는 동안·뒤에도 그대로다 — 받기 진행·실패는
         /// AudioModelDownloader가 버튼·진행 칸에 쓰고 이 글은 건드리지 않는다(C4b 검토 후속 — 옛 주석이 '되돌린다'고 잘못 적었다).</summary>
         public const string VadMissingText = "말 시작·끝 감지 파일이 없어요 — 음성 인식에 필요해요.";   // loc-key
-        /// <summary>사용 조건 동의 줄 — 링크(TMP link 태그, 주소는 그대로)의 보이는 글만 해요체로.</summary>
-        public const string VadAgreeLinkText = "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>사용 조건에 동의해요</u></color></link>";   // loc-key
-        /// <summary>받기 프리팹(DownLoad)의 동의 줄 기본 글 — 씬의 인스턴스는 링크 글(VadAgreeLinkText)로 덮어쓴다.</summary>
+        /// <summary>
+        /// 사용 조건 동의 줄의 보이는 글 — 받기 프리팹(DownLoad)의 기본 글이자 씬 인스턴스의 글(번역 키). 링크(TMP link 태그·주소·강조색 밑줄)는 런타임이 감싼다
+        /// (GUI/SettingsUi/VadCardView — Settings/SoundMicText.AgreeLink, 캐릭터 앱 C9: 주소가 번역 키 안에 있어 'onnx'가 문구 게이트 예외로 남았고, 링크 색 #0000EE가
+        /// 어두운 카드에서 흐렸다 — C4b 검토 후속).
+        /// </summary>
         public const string VadAgreeLabel = "사용 조건에 동의해요";   // loc-key
         /// <summary>받기 버튼(옛 '다운로드' — 관리 패널 다운로드 탭과 같은 말 [받기]·[받기 취소]·[다시 받기]). 받기 프리팹의 기본 글이고 AudioModelDownloader가 되돌려 쓴다.</summary>
         public const string VadDownloadButton = "받기";   // loc-key
@@ -267,7 +271,7 @@ namespace OpenMascotAI.Settings
         /// <summary>표정·모션 창 — [폴더 파일로 다시 배정](옛 [폴더 파일로 자동 배정] — 스펙 §7, 확인 카드와 실패 알림의 제목도 같은 말: Characters/Ui/MappingWindowModel.AutoMapTitle).</summary>
         public const string MappingAutoMapLabel = "폴더 파일로 다시 배정";   // loc-key
         /// <summary>표정·모션 창 — 다시 배정 확인 카드 본문(옛 '…지금 지정한 연결은 모두 초기화됩니다.' — 해요체).</summary>
-        public const string MappingRemapConfirm = "폴더의 표정·모션 파일을 이름에 맞춰 다시 배정할까요? 지금 직접 고른 연결은 모두 처음으로 돌아가요.";   // loc-key
+        public const string MappingRemapConfirm = "폴더의 표정·모션 파일을 이름에 맞춰 다시 배정할까요? 지금 직접 고른 연결은 모두 처음으로 돌아가고 되돌릴 수 없어요.";   // loc-key
 
         // 2026-10 탭 재구성(스펙 2026-10-16 character-app-ui §2-2)으로 옛 탭이 합친 탭의 카드가 된 이름 — 베이커가 옮기며 붙이고, 트레이·자비스가 그 카드로 스크롤한다.
         /// <summary>'비밀번호 바꾸기' 카드 — 옛 비밀번호 탭의 카드를 잠금 탭으로 옮긴 이름.</summary>
@@ -359,7 +363,9 @@ namespace OpenMascotAI.Settings
         /// C4c는 서버 연결·일반·잠금 탭의 칸 이름·빈칸 안내·안내 글·확인 카드 글, 그리고 쓰지 않는 옛 팝업 둘(AlartDimmerReset·AlartDimmerLock — 지금은 탭 안의
         /// 확인 카드를 쓰고 팝업은 옛 베이커의 복제 원본으로만 남았다)의 본문을 비운다. C4d는 업데이트·정보·개발자 도구 탭의 글(개발자 도구 기록 칸의 자리 글은
         /// 탭이 보일 때마다 런타임이 다시 쓰므로 비운다). C7은 트레이 새 이름이 든 방해 금지 안내·대화 기록 [전체 삭제] 확인(해요체)·쓰지 않는 옛 새 대화 카드 본문
-        /// (창 새 이름), C8은 표정·모션 창의 카드 머리·버튼·안내·확인 카드 글(스펙 §7).
+        /// (창 새 이름), C8은 표정·모션 창의 카드 머리·버튼·안내·확인 카드 글(스펙 §7). C9는 말 시작·끝 감지 파일 카드의 동의 줄을 보이는 글만으로(링크는 런타임 —
+        /// VadAgreeLabel), 쓰지 않는 옛 안내 팝업 머리 둘('가이드'·'About me' → 탭 이름 '도움말'·'정보')과 설정 창 닫기 확인 카드 머리('알림' → '설정 창 닫기').
+        /// 표정·모션 창 [폴더 파일로 다시 배정] 확인 글에 '되돌릴 수 없어요'(스펙 §5-4 — C7·C8 검토 후속 M-12). 시작 화면 씬의 글은 아래 IntroTexts.
         /// </summary>
         public static readonly IReadOnlyList<(string Path, string From, string To)> SceneTexts = new[]
         {
@@ -405,7 +411,7 @@ namespace OpenMascotAI.Settings
             (PagePath("Voice", "CallCard/CallNow/CallNowText"), "호출 활성화", CallNowLabel),   // loc-ignore
             (PagePath("Voice", "VadCard/VadDownLoad/DownLoadSubject/DownLoadSubjectText"), "VAD 안내", VadHeader),   // loc-ignore — 꺼진 제목 자리(머리와 같은 말)
             (PagePath("Voice", "VadCard/VadDownLoad/DownLoadAnnounce"), OldVadAnnounce, VadMissingText),
-            (PagePath("Voice", "VadCard/VadDownLoad/DownLoadAgree/DownLoadAgreeText"), OldVadAgreeLinkText, VadAgreeLinkText),
+            (PagePath("Voice", "VadCard/VadDownLoad/DownLoadAgree/DownLoadAgreeText"), OldVadAgreeLinkText, VadAgreeLabel),   // 보이는 글만 — 링크는 런타임(캐릭터 앱 C9)
             (PagePath("Voice", "OutputCard/RowTemplate/Label"), OldRowTemplateLabel, ""),
             (PagePath("Voice", "SpeakerCard/RowTemplate/Label"), OldRowTemplateLabel, ""),
             (PagePath("Jarvis", "Card/RowTemplate/Label"), OldRowTemplateLabel, ""),
@@ -480,14 +486,24 @@ namespace OpenMascotAI.Settings
             (MappingPath("MotionPresetCard/PresetHint/Text"), OldMappingPresetHint, MappingPresetHint),
             (MappingPath("GroupCard/CardHeader"), "파츠 그룹", MappingPartsHeader),   // loc-ignore
             (MappingPath("GroupCard/GroupActions/AddGroup/Label"), "그룹 추가", MappingAddPartLabel),   // loc-ignore
+            // ── 쓰지 않는 옛 안내 팝업 머리 둘(캐릭터 앱 C9 — 트레이·설정 창의 '도움말'·'정보'는 설정 창 탭을 연다: 두 팝업을 여는 곳이 없다. 머리만 탭 이름으로) ──
+            ("Dimmers/InstructionDimmer/Alert/Head/Text (TMP)", "가이드", TabHelp),   // loc-ignore — 옛 글자는 비교용 원문
+            ("Dimmers/InstructionAboutMe/Alert/Head/Text (TMP)", "About me", TabAbout),
+            // ── 설정 창 '저장하지 않고 닫을까요?' 카드 머리(캐릭터 앱 C9 — 옛 '알림' 대신 하려던 일: 그 카드를 복제한 '언어 바꾸기' 카드와 같은 꼴) ──
+            ("SettingPanel/UnsavedCloseAlert/Alert/Head/Text (TMP)", "알림", CloseCardTitle),   // loc-ignore — 옛 글자는 비교용 원문
         };
+
+        /// <summary>
+        /// 설정 창 '저장하지 않고 닫을까요?' 카드 머리 — 하려던 일(설정 창을 닫기). 옛 SettingsSaveUiBaker(재실행 금지)의 AlertHead도 같은 글이다(캐릭터 앱 C9).
+        /// </summary>
+        public const string CloseCardTitle = "설정 창 닫기";   // loc-key
 
         /// <summary>옛 감정 이미지 안내 글(비교용 원문 — 합니다체).</summary>
         const string OldEmotionImageHint = "말풍선과 채팅 로그 프로필에 함께 쓰입니다. PNG/JPG, 투명 배경 권장. 비어 있으면 기본 이미지.";   // loc-ignore — 옛 글자는 비교용 원문
         /// <summary>옛 말 시작·끝 감지 파일 안내(비교용 원문 — 합니다체·금지어).</summary>
         const string OldVadAnnounce = "VAD 모델이 존재하지 않습니다.\n다운로드를 진행 할 수 있습니다.";   // loc-ignore — 옛 글자는 비교용 원문
-        /// <summary>옛 사용 조건 동의 줄(비교용 원문 — 합니다체, 씬 글 끝의 줄바꿈은 베이커가 비교 때 떼어 낸다).</summary>
-        const string OldVadAgreeLinkText = "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>모델의 사용 조항에 동의합니다.</u></color></link>";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 사용 조건 동의 줄(비교용 원문 — 캐릭터 앱 C4b가 구운 링크 글: 주소·#0000EE가 번역 키 안에 있었다).</summary>
+        const string OldVadAgreeLinkText = "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>사용 조건에 동의해요</u></color></link>";   // loc-ignore — 옛 글자는 비교용 원문
         /// <summary>행 템플릿 라벨의 옛 자리 글(옛 초기화 탭 줄을 복제한 흔적 — 비교용 원문). 일반 탭 '설정 초기화' 줄의 옛 글도 같다(C4c).</summary>
         const string OldRowTemplateLabel = "설정을 처음 상태로 되돌립니다";   // loc-ignore — 옛 글자는 비교용 원문
         /// <summary>옛 접속 토큰 안내(비교용 원문 — 금지어 '토큰').</summary>
@@ -510,8 +526,8 @@ namespace OpenMascotAI.Settings
         const string OldNewConversationCardBody = "지금 대화는 목록에 남고 새 대화를 시작해요. 로그 창에서 언제든 돌아올 수 있어요.";   // loc-ignore — 옛 글자는 비교용 원문
         /// <summary>옛 표정·모션 창 버튼 위 안내(비교용 원문 — 합니다체, CharacterUiBaker가 구운 기본 글).</summary>
         const string OldMappingActionsHint = "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 빈 칸에 연결합니다(원작자 파일은 건드리지 않음).\n폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).";   // loc-ignore — 옛 글자는 비교용 원문
-        /// <summary>옛 다시 배정 확인 카드 본문(비교용 원문 — 합니다체).</summary>
-        const string OldMappingRemapConfirm = "폴더의 표정·모션 파일을 이름 기준으로 다시 배정할까요? 지금 지정한 연결은 모두 초기화됩니다.";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 다시 배정 확인 카드 본문(비교용 원문 — 캐릭터 앱 C8이 구운 글: 되돌릴 수 없다는 말이 없었다, 스펙 §5-4 — C9 C7·C8 검토 후속 M-12).</summary>
+        const string OldMappingRemapConfirm = "폴더의 표정·모션 파일을 이름에 맞춰 다시 배정할까요? 지금 직접 고른 연결은 모두 처음으로 돌아가요.";   // loc-ignore — 옛 글자는 비교용 원문
         /// <summary>옛 한 번에 고르기 안내(비교용 원문 — 합니다체·옛 출처 표시).</summary>
         const string OldMappingPresetHint = "체크된 모션만 재생됩니다. [캐릭터]는 캐릭터 폴더에 있던 모션, [자동 생성]은 만들기로 만든 모션, [내장]은 앱에 들어 있는 3D 기본 세트입니다. 아래 버튼은 대기·터치·반응·파츠 그룹의 체크 상태를 한 번에 바꿉니다.";   // loc-ignore — 옛 글자는 비교용 원문
 
@@ -539,6 +555,26 @@ namespace OpenMascotAI.Settings
 
         /// <summary>알림 팝업 프리팹(AlartDimmer Variant)의 본문 기본 글 — 씬의 인스턴스가 덮어써 화면에는 나오지 않는다.</summary>
         public const string AlertDefaultBody = "종료할까요?";   // loc-key
+
+        /// <summary>
+        /// 시작 화면 씬(Assets/Scenes/IntroScene.unity) 글자 바꾸기(캐릭터 앱 C9): (Canvas 기준 경로, 옛 글자, 새 글자). 셋 다 런타임(Intro/IntroView)이 보일 때마다 다시 쓰는
+        /// 자리 글이지만 씬의 옛 글이 번역 표와 문구 게이트에 남았다('VAD 모델 내려받는 중' — 금지어 약어, '재시도'·'그래도 시작' — 스펙 §5-2의 옛 이름). 비우지 않고
+        /// 런타임이 쓰는 글과 같은 글로 둔다(IntroDownloadLabel·IntroRetryLabel·IntroContinueLabel — 같은 번역 키, UiText/SceneTextSourcesTests가 맞춘다).
+        /// SettingsLayoutBaker.Bake가 메인 씬을 저장한 뒤 이 씬을 더해 열어 글만 바꾼다 — 씬을 통째로 다시 만드는 옛 IntroSceneBaker는 돌리지 않는다.
+        /// </summary>
+        public static readonly IReadOnlyList<(string Path, string From, string To)> IntroTexts = new[]
+        {
+            ("IntroRoot/DownloadLabel", "VAD 모델 내려받는 중", IntroDownloadLabel),   // loc-ignore — 옛 글자는 비교용 원문
+            ("IntroRoot/ButtonRow/RetryButton/Label", "재시도", IntroRetryLabel),   // loc-ignore
+            ("IntroRoot/ButtonRow/ContinueButton/Label", "그래도 시작", IntroContinueLabel),   // loc-ignore
+        };
+
+        /// <summary>시작 화면 받기 줄 왼쪽 글 — Intro/Model/IntroFlowModel.VadDownloadLabel과 같은 글(스펙 §5-2 '말 감지 파일 받는 중').</summary>
+        public const string IntroDownloadLabel = "말 감지 파일 받는 중";   // loc-key
+        /// <summary>시작 화면 [다시 시도] — Intro/Model/IntroFlowModel.RetryLabel과 같은 글.</summary>
+        public const string IntroRetryLabel = "다시 시도";   // loc-key
+        /// <summary>시작 화면 [서버 없이 시작] — Intro/Model/IntroFlowModel.ContinueLabel(서버 실패)과 같은 글.</summary>
+        public const string IntroContinueLabel = "서버 없이 시작";   // loc-key
 
         /// <summary>카드 머리의 '즉시 적용' 배지 글자 경로(GUI/TotalCanvas 기준).</summary>
         static string BadgePath(string page, string card)

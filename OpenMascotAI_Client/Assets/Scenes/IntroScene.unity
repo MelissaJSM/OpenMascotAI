@@ -792,7 +792,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "VAD \uBAA8\uB378 \uB0B4\uB824\uBC1B\uB294 \uC911"
+  m_text: "\uB9D0 \uAC10\uC9C0 \uD30C\uC77C \uBC1B\uB294 \uC911"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
   m_sharedMaterial: {fileID: 3086786688966291697, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
@@ -1213,7 +1213,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uC7AC\uC2DC\uB3C4"
+  m_text: "\uB2E4\uC2DC \uC2DC\uB3C4"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
   m_sharedMaterial: {fileID: 3086786688966291697, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
@@ -1903,7 +1903,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uADF8\uB798\uB3C4 \uC2DC\uC791"
+  m_text: "\uC11C\uBC84 \uC5C6\uC774 \uC2DC\uC791"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
   m_sharedMaterial: {fileID: 3086786688966291697, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}

@@ -116,6 +116,17 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void AgreeLink_WrapsTheVisibleLabel_AddressAndColorStayOutOfTheKey()
+        {
+            // 받기 줄의 동의 글(캐릭터 앱 C9) — 번역 키는 보이는 글뿐(SettingsLayoutSpec.VadAgreeLabel), 주소·색은 런타임이 감싼다(TMPLinkManager가 그 주소를 연다)
+            var link = SoundMicText.AgreeLink(SettingsLayoutSpec.VadAgreeLabel, "7C5CFF");
+            Assert.That(link, Is.EqualTo("<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#7C5CFF><u>사용 조건에 동의해요</u></color></link>"));
+            Assert.That(SettingsLayoutSpec.VadAgreeLabel, Does.Not.Contain("<").And.Not.Contain("onnx"), "번역 키에 태그·주소가 없다(옛 키는 'onnx'로 문구 게이트 예외였다)");
+            StringAssert.Contains(SoundMicText.VadTermsUrl, link);
+            StringAssert.DoesNotContain("0000EE", link, "어두운 카드에서 흐리던 옛 파랑");
+        }
+
+        [Test]
         public void Hints_NameTheControlPanelScreen()
         {
             Assert.That(SoundMicText.OutputHint(VoiceTab), Is.EqualTo("캐릭터 목소리는 서버에서 켜요(관리 패널 '목소리·듣기')."));

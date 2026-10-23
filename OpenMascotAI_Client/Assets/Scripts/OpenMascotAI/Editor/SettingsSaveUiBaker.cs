@@ -35,8 +35,8 @@ namespace OpenMascotAI.EditorTools
         /// <summary>닫기 확인 카드의 복제 원본 — 로그창 삭제 확인 카드(같은 창 안 모달, 외관이 이미 스킨을 받았다).</summary>
         const string AlertSourcePath = "GUI/TotalCanvas/LogPanel/AllDeleteAlert";
 
-        /// <summary>닫기 확인 카드 머리 문구(번역 키).</summary>
-        public const string AlertHead = "알림";
+        /// <summary>닫기 확인 카드 머리 문구(번역 키) — 씬은 지금 SettingsLayoutSpec.CloseCardTitle을 굽는다(캐릭터 앱 C9 — 옛 '알림'; 이 베이커는 재실행하지 않지만 대조 값을 맞춰 둔다).</summary>
+        public const string AlertHead = "설정 창 닫기";
         /// <summary>닫기 확인 카드 본문(번역 키).</summary>
         public const string AlertBody = "저장하지 않고 닫을까요?\n바꾼 설정이 아직 저장되지 않았어요.";
         /// <summary>카드 버튼 라벨(번역 키).</summary>

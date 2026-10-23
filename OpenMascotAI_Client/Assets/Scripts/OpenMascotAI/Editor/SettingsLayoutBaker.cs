@@ -6,7 +6,8 @@
 // '설정 초기화' 빨간 카드(머리·버튼 위험색, 위 간격), 프리팹 글자 바꾸기(PrefabTexts — 프리팹 에셋을 열어 고친 뒤 저장, 씬을 열지 않는 BakePrefabTexts도 있다),
 // 캐릭터 탭 3D 보기 카드 나누기(말풍선·입력 카드 복제 + 3D 행 옮기기)·행 안 버튼 옮기기(ButtonMoves — [표정·모션 설정])·캐릭터·그래픽 탭 글자(캐릭터 앱 C4a),
 // 글 칸 너비(LabelWidths — 새 이름이 옛 칸에 한 줄로 들어가지 않는 자리, 캐릭터 앱 C4c),
-// 빈 카드 삭제, 머리글 교체, 행·카드 순서 정렬(기본 카드의 고급 줄은 맨 아래), SelfCheck, 저장.
+// 빈 카드 삭제, 머리글 교체, 행·카드 순서 정렬(기본 카드의 고급 줄은 맨 아래), SelfCheck, 저장. 메인 씬을 저장한 뒤 시작 화면 씬(IntroScene)을 더해 열어 그 씬의
+// 자리 글(IntroTexts — 캐릭터 앱 C9)만 바꾸고 저장한 뒤 닫는다(씬을 통째로 다시 만드는 옛 IntroSceneBaker는 돌리지 않는다).
 // Content·카드가 VerticalLayoutGroup이라 순서는 형제 순서가 전부다(좌표 계산 없음). 멱등 — 이미 적용된 씬에 다시 돌려도 결과가 같다.
 // 실행 순서: 이 베이커 → Editor/SettingTabOrderBaker(없앤 탭의 나브 버튼·11탭 순서·탭 이름). 둘 다 SelfCheck를 통과해야 저장한다.
 // ⚠️ 이 베이커 뒤에 옛 행·탭 베이커(RestoreLastStateRowBaker·SpeakLevelRowBaker·RealTalkLookupRowBaker·SoundTabBaker·ResetTabBaker·
@@ -16,7 +17,8 @@
 //       (프리팹 글자만: Tools/OpenMascotAI/Bake Prefab Texts 또는 -executeMethod OpenMascotAI.EditorTools.SettingsLayoutBaker.BakePrefabTexts — 씬을 열지 않는다)
 // EN: Re-stacks the settings cards to SettingsLayoutSpec (merge tabs by moving cards and deleting the emptied pages, rename, move rows
 //     across cards/tabs, split the reboot card, replace scene texts, widen label boxes, style the red reset card, drop emptied cards, retitle headers,
-//     order siblings), self-checks and saves MainScene. Idempotent. Run SettingTabOrderBaker right after it.
+//     order siblings), self-checks and saves MainScene, then opens IntroScene additively to replace its placeholder texts.
+//     Idempotent. Run SettingTabOrderBaker right after it.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -38,6 +40,8 @@ namespace OpenMascotAI.EditorTools
     public static class SettingsLayoutBaker
     {
         const string ScenePath = "Assets/Scenes/MainScene.unity";
+        /// <summary>시작 화면 씬 — 자리 글(SettingsLayoutSpec.IntroTexts)만 바꾼다(캐릭터 앱 C9).</summary>
+        const string IntroScenePath = "Assets/Scenes/IntroScene.unity";
         const string HeaderName = "CardHeader";
         /// <summary>'설정 초기화' 카드의 [초기화] 버튼 경로(카드 기준 — 옛 ResetTabBaker가 구운 구조).</summary>
         const string ResetButtonPath = "ResetRow/ResetButton";
@@ -214,8 +218,44 @@ namespace OpenMascotAI.EditorTools
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new Exception("씬 저장 실패");
             AssetDatabase.SaveAssets();
+            ApplyIntroTexts();   // 시작 화면 씬의 자리 글(캐릭터 앱 C9) — 메인 씬을 저장한 뒤에(실패하면 예외 — 메인 씬은 이미 저장됐다)
             Debug.Log("[SettingsLayoutBaker] OK — " + string.Join(" | ",
                 SettingsLayoutSpec.PageIds.Select(p => p + ": " + string.Join(" → ", Cards(pages[p]).Select(c => c.name)))));
+        }
+
+        /// <summary>
+        /// 시작 화면 씬 글자(SettingsLayoutSpec.IntroTexts, 캐릭터 앱 C9) — 시작 화면 씬을 더해 열어(Additive) Canvas 아래 자리 글을 바꾸고, 바뀐 것이 있으면 저장한 뒤
+        /// 닫는다. 지금 글이 옛 글자도 새 글자도 아니면 예외(씬 드리프트 — 저장하지 않는다), 이미 새 글자면 저장하지 않는다(멱등). 끝에 같은 씬에서 새 글자인지 본다.
+        /// </summary>
+        static void ApplyIntroTexts()
+        {
+            var intro = EditorSceneManager.OpenScene(IntroScenePath, OpenSceneMode.Additive);
+            try
+            {
+                Transform canvas = null;
+                foreach (var root in intro.GetRootGameObjects())
+                    if (root.name == "Canvas") canvas = root.transform;
+                if (canvas == null) throw new Exception("시작 화면 씬에 Canvas 없음 — " + IntroScenePath);
+                int changed = 0;
+                foreach (var (path, from, to) in SettingsLayoutSpec.IntroTexts)
+                {
+                    var tmp = TextAt(canvas, path, from, to);
+                    if (tmp.text.Trim() == to) continue;
+                    tmp.text = to;
+                    MarkDirty(tmp);
+                    changed++;
+                    Debug.Log($"[SettingsLayoutBaker] 시작 화면 글자: {path} «{from}» → «{to}»");
+                }
+                if (changed > 0)
+                {
+                    EditorSceneManager.MarkSceneDirty(intro);
+                    if (!EditorSceneManager.SaveScene(intro)) throw new Exception("시작 화면 씬 저장 실패");
+                }
+                foreach (var (path, _, to) in SettingsLayoutSpec.IntroTexts)
+                    if (TextAt(canvas, path, to, to).text.Trim() != to) throw new Exception($"SelfCheck 실패: 시작 화면 {path} 글 ≠ «{to}»");
+                Debug.Log("[SettingsLayoutBaker] 시작 화면 글자 " + SettingsLayoutSpec.IntroTexts.Count + "곳 — OK(이번에 바꾼 곳 " + changed + ")");
+            }
+            finally { EditorSceneManager.CloseScene(intro, true); }
         }
 
         /// <summary>

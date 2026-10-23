@@ -7,14 +7,19 @@
 // 바뀔 때(SettingsViewFilter.ViewChanged), 받기가 성공해 끝날 때(AudioModelDownloader.DownloadBusyChanged). 받는 중·실패 글이 있는 동안 진행 칸은 건드리지 않는다.
 // 검사 인자 -vadmissing이면 파일이 있어도 없는 화면으로 보인다(받기 줄의 글 쏟기·캡처용 — 파일·마이크·저장값은 그대로, Settings/UiDebugArgs).
 // '있음' 줄은 스피커 카드의 행 템플릿을 복제한 안내 줄(TemplateRowFactory.Note) — 코드 줄 Id SettingLevels.Ids.VoiceVadPresent(고급)로 표지를 단다.
+// 받기 줄의 동의 글은 씬에 보이는 글만 있다(번역됨) — 사용 조건 링크와 강조색 밑줄은 설치 때 여기서 감싼다(Settings/SoundMicText.AgreeLink — 캐릭터 앱 C9: 옛 씬 글은
+// 주소·#0000EE가 든 링크 통째였다).
 // UiRuntimeBootstrap.Install이 설정 창 보기 거르기(SettingsViewFilter.Install) 뒤에 Install을 부른다. 메인스레드 전용.
 // EN: Visibility of the 'voice detection file' card on the Sound & mic tab — download row whenever the file is missing, otherwise the
 //     card hides in the simple view and shows one 'present' line in the advanced view. Re-applied on page enable, view change and a
 //     successful download; -vadmissing forces the missing view for unattended checks.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
+using OpenMascotAI.Layout;
+using OpenMascotAI.Localization;
 using OpenMascotAI.Server.Downloads;
 using OpenMascotAI.Settings;
+using TMPro;
 using UnityEngine;
 
 namespace OpenMascotAI.GUI.SettingsUi
@@ -24,6 +29,8 @@ namespace OpenMascotAI.GUI.SettingsUi
     {
         /// <summary>'있음' 줄 이름(카드 직계 자식).</summary>
         public const string PresentRowName = "VadPresent";
+        /// <summary>받기 줄(받기 프리팹 DownLoad) 안 동의 글 경로 — 씬 글은 보이는 글만(SettingsLayoutSpec.VadAgreeLabel), 링크는 Build가 감싼다.</summary>
+        const string AgreeTextPath = "DownLoadAgree/DownLoadAgreeText";
 
         Transform _card;
         GameObject _download, _status, _present;
@@ -67,6 +74,10 @@ namespace OpenMascotAI.GUI.SettingsUi
             }
             _present = row != null ? row.gameObject : null;
             if (_present != null) SettingsViewFilter.TagCodeRow(_present, SettingLevels.Ids.VoiceVadPresent);
+            // 동의 글 — 보이는 글(번역됨)을 사용 조건 링크·강조색 밑줄로 감싼다(TMPLinkManager가 그 주소를 연다, 캐릭터 앱 C9). 멱등 — 늘 번역 표의 글에서 새로 짠다
+            var agree = _download.transform.Find(AgreeTextPath)?.GetComponent<TMP_Text>();
+            if (agree != null) agree.text = SoundMicText.AgreeLink(Loc.T(SettingsLayoutSpec.VadAgreeLabel), ColorUtility.ToHtmlStringRGB(UiTheme.Accent));
+            else Debug.LogWarning("[SettingsView] 말 시작·끝 감지 파일 카드 — 동의 글(" + AgreeTextPath + ") 없음, 사용 조건 링크 생략");
             SettingsViewFilter.ViewChanged -= OnViewChanged;
             SettingsViewFilter.ViewChanged += OnViewChanged;
             _downloader.DownloadBusyChanged -= OnDownloadBusyChanged;

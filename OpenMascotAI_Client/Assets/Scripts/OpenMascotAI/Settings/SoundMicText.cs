@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Settings/SoundMicText.cs
 // 설정 창 '소리·마이크' 탭 문구(순수 — 스펙 2026-10-16 character-app-ui §3-4·§5-2, 캐릭터 앱 C4b): 스피커·마이크 카드 안내 줄, '내 목소리만 듣기' 카드의
-// 상태 줄·등록·보정·지우기 결과(무슨 일인지 + 할 일 — 서버가 준 실패 코드는 '▸ 자세히'로)·고급 보기의 마지막 판정 줄, 말 시작·끝 감지 파일 카드의 '있음' 줄.
+// 상태 줄·등록·보정·지우기 결과(무슨 일인지 + 할 일 — 서버가 준 실패 코드는 '▸ 자세히'로)·고급 보기의 마지막 판정 줄, 말 시작·끝 감지 파일 카드의 '있음' 줄과
+// 받기 줄의 동의 링크(AgreeLink — 주소·색은 번역 키 밖, 캐릭터 앱 C9).
 // 기본 보기는 엄격도를 낱말로만 말하고 숫자는 고급 보기에서 붙인다(공통 설계 §5-4). 관리 패널 화면 이름은 부르는 쪽이 넘긴다(Intro/Model/PanelScreens — 이
 // 어셈블리는 Intro를 참조하지 않는다). 쓰는 곳: GUI/SettingsUi/SoundTabController·VoiceTabController(.Flow·.Status)·VadCardView, GUI/Bootstrap/
 // UiRuntimeBootstrap.Voice(마이크 안내 줄), AudioBridge/UtteranceSampler(녹음기를 쓸 수 없을 때). EditMode SoundMicTextTests·PureUiTextDumpTests(글 모으기)가 본다.
@@ -157,5 +158,16 @@ namespace OpenMascotAI.Settings
 
         /// <summary>말 시작·끝 감지 파일 카드의 '있음' 줄(고급 보기 — 파일이 있으면 기본 보기에서는 카드째 숨는다).</summary>
         public static string VoiceDetectionFilePresent => Loc.T("말 시작·끝 감지 파일: 있음");
+
+        /// <summary>말 시작·끝 감지 파일의 사용 조건 주소(Hugging Face 모델 카드) — 받기 줄의 동의 글이 이 링크로 연다(GUI/Widgets/TMPLinkManager).</summary>
+        public const string VadTermsUrl = "https://huggingface.co/deepghs/silero-vad-onnx";
+
+        /// <summary>
+        /// 받기 줄의 동의 글 — 보이는 글(label — 번역된 Settings/SettingsLayoutSpec.VadAgreeLabel)을 사용 조건 주소 링크로 감싸고 colorHex(밑줄 글 색 — 부르는 쪽이
+        /// 강조색 UiTheme.Accent)로 칠한다. 주소와 색은 번역 키에 넣지 않는다(캐릭터 앱 C9 — 옛 씬 글은 주소와 #0000EE가 든 링크 통째가 번역 키라 'onnx'가 문구 게이트
+        /// 예외로 남았고 그 색이 어두운 카드에서 흐렸다, C4b 검토 후속).
+        /// </summary>
+        public static string AgreeLink(string label, string colorHex)
+            => "<link=\"" + VadTermsUrl + "\"><color=#" + colorHex + "><u>" + label + "</u></color></link>";
     }
 }

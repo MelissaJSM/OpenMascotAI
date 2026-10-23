@@ -137,9 +137,9 @@ namespace OpenMascotAI.Settings.Tests
         {
             var c4b = SettingsLayoutSpec.SceneTexts.Where(t => t.Path.StartsWith(VoiceContent) || t.Path.StartsWith(JarvisContent)).ToList();
             Assert.That(c4b.Count, Is.EqualTo(8), "소리·마이크 탭 7곳(칸 이름 2·말 시작·끝 감지 파일 3·템플릿 자리 글 2) + 자비스 탭 템플릿 자리 글 1");
-            Assert.That(SettingsLayoutSpec.SceneTexts.Count, Is.EqualTo(5 + 30 + 8 + 32 + 17 + 3 + 10),
+            Assert.That(SettingsLayoutSpec.SceneTexts.Count, Is.EqualTo(5 + 30 + 8 + 32 + 17 + 3 + 10 + 3),
                 "배지 5 + 캐릭터·그래픽 30 + 소리·마이크·자비스 8 + 서버 연결·일반·잠금과 옛 팝업 둘 32(C4c) + 업데이트·정보·개발자 도구 17(C4d)"
-                + " + 방해 금지 안내·대화 기록 지우기 확인·옛 새 대화 카드 3(C7) + 표정·모션 창 10(C8)");
+                + " + 방해 금지 안내·대화 기록 지우기 확인·옛 새 대화 카드 3(C7) + 표정·모션 창 10(C8) + 쓰지 않는 옛 안내 팝업 머리 2·설정 창 닫기 확인 카드 머리 1(C9)");
             Assert.That(c4b.Select(t => t.Path).Distinct().Count(), Is.EqualTo(c4b.Count), "한 자리를 두 번 바꾸지 않는다");
             foreach (var (path, oldText, newText) in c4b)
                 Assert.That(newText, Is.Not.EqualTo(oldText), path);
@@ -147,10 +147,11 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(c4b.Single(t => t.From == "호출 활성화").To, Is.EqualTo("이름을 부를 때만 대답하기"), "이름은 바로 아래 안내 줄이 보인다(스펙 §14-13)");
             Assert.That(c4b.Single(t => t.Path.EndsWith("DownLoadAnnounce")).To, Is.EqualTo("말 시작·끝 감지 파일이 없어요 — 음성 인식에 필요해요."));
             Assert.That(c4b.Single(t => t.Path.EndsWith("DownLoadSubjectText")).To, Is.EqualTo(SettingsLayoutSpec.VadHeader), "꺼진 제목 자리도 머리와 같은 말");
-            // 동의 줄은 링크 태그와 주소를 그대로 두고 보이는 글만 바꾼다(TMPLinkManager가 그 주소를 연다)
+            // 동의 줄은 보이는 글만 씬에 둔다 — 링크(주소·강조색 밑줄)는 런타임(VadCardView — SoundMicText.AgreeLink)이 감싼다(캐릭터 앱 C9: 옛 글은 주소와 #0000EE가 든
+            // 링크 통째가 번역 키라 'onnx'가 문구 게이트 예외로 남았다). 옛 글은 C4b가 구운 링크 글
             var agree = c4b.Single(t => t.Path.EndsWith("DownLoadAgreeText"));
-            Assert.That(agree.To, Does.StartWith("<link=\"https://huggingface.co/deepghs/silero-vad-onnx\">").And.Contains("사용 조건에 동의해요").And.EndsWith("</link>"));
-            Assert.That(agree.From, Does.StartWith("<link=\"https://huggingface.co/deepghs/silero-vad-onnx\">"), "옛 글과 같은 주소");
+            Assert.That(agree.To, Is.EqualTo(SettingsLayoutSpec.VadAgreeLabel).And.EqualTo("사용 조건에 동의해요"));
+            Assert.That(agree.From, Does.StartWith("<link=\"https://huggingface.co/deepghs/silero-vad-onnx\">").And.Contains("사용 조건에 동의해요"), "옛 글 = C4b가 구운 링크 글");
             // 행 템플릿의 자리 글(옛 초기화 탭 줄을 복제한 흔적)은 런타임이 늘 덮어써 비운다 — 소리·마이크 둘·자비스 하나
             var templates = c4b.Where(t => t.Path.EndsWith("/RowTemplate/Label")).ToList();
             Assert.That(templates.Count, Is.EqualTo(3));
@@ -358,8 +359,8 @@ namespace OpenMascotAI.Settings.Tests
         [Test]
         public void MainScene_HasNoRetiredTabNamesOrBadges()
         {
-            // 옛 탭 이름·배지·창 제목 — 씬에서 그 글자만 쓰던 곳(나브 라벨·배지·제목)이 모두 바뀌었다(정확히 같은 글만 본다 — '가이드'·'About me'·'로그'는
-            // 다른 곳(옛 팝업 머리·개발자 도구 카드)에도 있어 여기서 보지 않는다)
+            // 옛 탭 이름·배지·창 제목 — 씬에서 그 글자만 쓰던 곳(나브 라벨·배지·제목)이 모두 바뀌었다(정확히 같은 글만 본다 — '로그'는 다른 곳(개발자 도구
+            // 카드)에도 있어 여기서 보지 않는다. 옛 팝업 머리에 남았던 '가이드'·'About me'는 캐릭터 앱 C9가 바꿨다 — Scenes_CarryTheC9Texts_AndNoOldOnes가 본다)
             var texts = SceneTexts();
             var left = new[] { "음성", "사운드", "서버", "기타", "비밀번호", "디버그", "즉시 적용", "캐릭터 매핑" }.Where(t => texts.Contains(t)).ToArray();
             Assert.That(left, Is.Empty, "옛 탭 이름·배지가 씬에 남아 있다(베이커 미실행 또는 옛 탭 베이커 재실행): " + string.Join(", ", left));
@@ -620,6 +621,61 @@ namespace OpenMascotAI.Settings.Tests
             var left = old.Where(t => texts.Contains(t))
                 .Concat(texts.Where(t => t.StartsWith("체크된 모션만 재생됩니다.") || t.StartsWith("표정·모션 만들기: 이 모델의 파라미터로"))).ToArray();
             Assert.That(left, Is.Empty, "옛 글이 씬에 남아 있다(베이커 미실행 또는 옛 베이커 재실행): " + string.Join(", ", left));
+        }
+
+        // ── 옛 안내 팝업 머리·받기 동의 줄·시작 화면 씬(캐릭터 앱 C9 — 스펙 2026-10-16 §5-2·§11의 9) ──────────────────────────
+        [Test]
+        public void SceneTexts_OldGuidePopupHeads_TakeTheTabNames()
+        {
+            // 쓰지 않는 옛 안내 팝업 둘(트레이·설정 창의 '도움말'·'정보'는 설정 창 탭을 연다) — 머리만 지금 탭 이름으로('가이드'는 문구 게이트의 옛 이름이었다)
+            var heads = SettingsLayoutSpec.SceneTexts.Where(t => t.Path.StartsWith("Dimmers/Instruction")).ToList();
+            Assert.That(heads.Select(t => (t.Path, t.From, t.To)), Is.EqualTo(new[]
+            {
+                ("Dimmers/InstructionDimmer/Alert/Head/Text (TMP)", "가이드", SettingsLayoutSpec.TabHelp),
+                ("Dimmers/InstructionAboutMe/Alert/Head/Text (TMP)", "About me", SettingsLayoutSpec.TabAbout),
+            }));
+        }
+
+        [Test]
+        public void SceneTexts_CloseCardHead_SaysWhatYouWereDoing()
+        {
+            // 설정 창 '저장하지 않고 닫을까요?' 카드 머리 — 옛 '알림' 대신 하려던 일(그 카드를 복제한 '언어 바꾸기' 카드와 같은 꼴, 캐릭터 앱 C9)
+            var head = SettingsLayoutSpec.SceneTexts.Single(t => t.Path == "SettingPanel/UnsavedCloseAlert/Alert/Head/Text (TMP)");
+            Assert.That((head.From, head.To), Is.EqualTo(("알림", "설정 창 닫기")));
+            Assert.That(head.To, Is.EqualTo(SettingsLayoutSpec.CloseCardTitle));
+        }
+
+        [Test]
+        public void IntroTexts_UseTheRuntimeWords_AndNoOldNames()
+        {
+            // 시작 화면 씬의 자리 글 셋 — 런타임이 쓰는 글과 같게(UiText/SceneTextSourcesTests가 맞춘다), 옛 이름·약어 없이(스펙 §5-2)
+            var intro = SettingsLayoutSpec.IntroTexts;
+            Assert.That(intro.Select(t => t.Path), Is.EqualTo(new[]
+                { "IntroRoot/DownloadLabel", "IntroRoot/ButtonRow/RetryButton/Label", "IntroRoot/ButtonRow/ContinueButton/Label" }));
+            Assert.That(intro.Select(t => t.From), Is.EqualTo(new[] { "VAD 모델 내려받는 중", "재시도", "그래도 시작" }));
+            foreach (var (path, _, to) in intro)
+                foreach (var old in new[] { "VAD", "모델", "내려받", "재시도", "그래도" })
+                    StringAssert.DoesNotContain(old, to, path);
+        }
+
+        [Test]
+        public void Scenes_CarryTheC9Texts_AndNoOldOnes()
+        {
+            // SettingsLayoutBaker가 굽는다 — 메인 씬의 옛 안내 팝업 머리 둘·설정 창 닫기 확인 카드 머리·동의 줄(보이는 글만)·표정·모션 창 다시 배정 확인 글
+            // ('되돌릴 수 없어요' — 스펙 §5-4, C7·C8 검토 후속 M-12), 시작 화면 씬의 자리 글 셋
+            StringAssert.EndsWith("되돌릴 수 없어요.", SettingsLayoutSpec.MappingRemapConfirm);
+            var main = AllSceneStrings();
+            foreach (var t in new[] { SettingsLayoutSpec.TabHelp, SettingsLayoutSpec.TabAbout, SettingsLayoutSpec.CloseCardTitle, SettingsLayoutSpec.VadAgreeLabel, SettingsLayoutSpec.MappingRemapConfirm })
+                Assert.That(main, Has.Member(t), "메인 씬에 없는 글 — SettingsLayoutBaker → SettingTabOrderBaker 실행: " + t);
+            var leftMain = main.Where(t => t == "가이드" || t == "About me" || t.Contains("silero-vad-onnx")
+                                           || t == "폴더의 표정·모션 파일을 이름에 맞춰 다시 배정할까요? 지금 직접 고른 연결은 모두 처음으로 돌아가요.").ToArray();
+            Assert.That(leftMain, Is.Empty, "옛 글이 메인 씬에 남아 있다: " + string.Join(", ", leftMain));
+            var intro = AssetTexts(Path.Combine("Scenes", "IntroScene.unity"));
+            foreach (var (path, from, to) in SettingsLayoutSpec.IntroTexts)
+            {
+                Assert.That(intro, Has.Member(to), "시작 화면 씬에 없는 글 — SettingsLayoutBaker 실행: " + path);
+                Assert.That(intro, Has.No.Member(from), "옛 글이 시작 화면 씬에 남아 있다: " + path);
+            }
         }
 
         // ── 프리팹 글자(캐릭터 앱 C3 — C1 검토 후속 I1) ──────────────────────────

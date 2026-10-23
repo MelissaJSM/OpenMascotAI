@@ -66724,8 +66724,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 310268724812294899, guid: a7735ec39c83593448ed629d705685ae, type: 3}
       propertyPath: m_text
-      value: "<link=\"https://huggingface.co/deepghs/silero-vad-onnx\"><color=#0000EE><u>\uC0AC\uC6A9
-        \uC870\uAC74\uC5D0 \uB3D9\uC758\uD574\uC694</u></color></link>"
+      value: "\uC0AC\uC6A9 \uC870\uAC74\uC5D0 \uB3D9\uC758\uD574\uC694"
       objectReference: {fileID: 0}
     - target: {fileID: 310268724812294899, guid: a7735ec39c83593448ed629d705685ae, type: 3}
       propertyPath: m_fontColor.b
@@ -103477,7 +103476,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uC54C\uB9BC"
+  m_text: "\uC124\uC815 \uCC3D \uB2EB\uAE30"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 5fc019e1d52e9c9409a8a597228a08ec, type: 2}
   m_sharedMaterial: {fileID: -1383962381896482982, guid: 5fc019e1d52e9c9409a8a597228a08ec, type: 2}
@@ -107009,7 +107008,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: About me
+  m_text: "\uC815\uBCF4"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 5fc019e1d52e9c9409a8a597228a08ec, type: 2}
   m_sharedMaterial: {fileID: -1383962381896482982, guid: 5fc019e1d52e9c9409a8a597228a08ec, type: 2}
@@ -111546,7 +111545,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: "\uD3F4\uB354\uC758 \uD45C\uC815\xB7\uBAA8\uC158 \uD30C\uC77C\uC744 \uC774\uB984\uC5D0
     \uB9DE\uCDB0 \uB2E4\uC2DC \uBC30\uC815\uD560\uAE4C\uC694? \uC9C0\uAE08 \uC9C1\uC811
-    \uACE0\uB978 \uC5F0\uACB0\uC740 \uBAA8\uB450 \uCC98\uC74C\uC73C\uB85C \uB3CC\uC544\uAC00\uC694."
+    \uACE0\uB978 \uC5F0\uACB0\uC740 \uBAA8\uB450 \uCC98\uC74C\uC73C\uB85C \uB3CC\uC544\uAC00\uACE0
+    \uB418\uB3CC\uB9B4 \uC218 \uC5C6\uC5B4\uC694."
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
   m_sharedMaterial: {fileID: 3086786688966291697, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
@@ -114463,7 +114463,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uAC00\uC774\uB4DC"
+  m_text: "\uB3C4\uC6C0\uB9D0"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 5fc019e1d52e9c9409a8a597228a08ec, type: 2}
   m_sharedMaterial: {fileID: -1383962381896482982, guid: 5fc019e1d52e9c9409a8a597228a08ec, type: 2}
