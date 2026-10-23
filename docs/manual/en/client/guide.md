@@ -265,7 +265,7 @@ A 3D character shows the motion files in its folder together with the built-in m
 
 With 'Show advanced' on, two more cards appear. 'Touch reactions by part' is where you set separate click reactions for parts such as the head or body. Add a part with [Add part], then on each row pick the part on the character with [Pick on character], choose its reactions with [Motions...] and remove it with [Delete] (after a confirmation card). The 'Diagnostics' card points you to the 'Character' card on the 'Developer tools' tab of the settings window, where the technical records from loading the character are kept.
 
-![Advanced cards of the expressions & motions window](../images/client/mapping-advanced.png)
+![The 'Touch reactions by part' card (advanced) in the expressions & motions window](../images/client/mapping-advanced.png)
 
 In this window too, Esc first folds an open confirmation card and then closes the window.
 

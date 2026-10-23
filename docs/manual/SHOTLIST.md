@@ -23,11 +23,11 @@
 | `settings-character-2.png` | 캐릭터 탭 아래쪽(말풍선·입력·반응, 기본 보기) | client/guide.md 반응 | 새 화면 — 완료. 찍는 법: `-settingstab Live2Db` |
 | `settings-graphics.png` | 그래픽 탭(고급 보기 — 프레임·세부 카드까지) | client/guide.md 그래픽 설정 | 새 화면 — 완료. 찍는 법: `-uiview advanced -settingstab Graphic` |
 | `settings-jarvis.png` | 자비스 탭 위쪽(기본 보기) | client/guide.md 자비스, 저장소 README | 새 화면 — 완료. 찍는 법: `-settingstab Jarvis` |
-| `settings-jarvis-2.png` | 자비스 탭 고급 카드(묻기 세부~도구 허용) | client/guide.md 자비스 | 새 화면 — 완료. 찍는 법: `-uiview advanced -settingstab Jarvism` |
+| `settings-jarvis-2.png` | 자비스 탭 고급 카드 '도구 허용'(일상 조작 묶음) | client/guide.md 자비스 | 새 화면 — 완료. 찍는 법: `-uiview advanced -settingstab Jarvism` |
 | `settings-sound.png` | 소리·마이크 탭 위쪽(스피커·마이크) | client/guide.md 소리 설정 | 새 화면 — 완료. 찍는 법: `-settingstab Voice` |
 | `settings-voice.png` | 소리·마이크 탭 아래쪽(이름 부르면 대답·내 목소리만 듣기) | client/guide.md 목소리로 말 걸기 | 새 화면 — 완료. 찍는 법: `-settingstab Voiceb` |
 | `settings-server.png` | 서버 연결 탭(서버 주소 칸 비움 — 서버가 꺼진 화면) | client/guide.md 서버 연결, getting-started/install-client.md | 새 화면 — 완료. 찍는 법: `-settingstab Server`(맨 아래 `고급 설정에서 바꾼 값이 1개 있어요 (포트 번호)` 는 확인용 설정의 포트 탓 — 그대로 둔다) |
-| `settings-etc.png` | 일반 탭 가운데(리얼톡 카드, 고급 보기) | client/guide.md 리얼톡, tuning/realtalk.md | 새 화면 — 완료. 찍는 법: `-uiview advanced -settingstab Etcm` |
+| `settings-etc.png` | 일반 탭 리얼톡 카드(고급 보기) | client/guide.md 리얼톡, tuning/realtalk.md | 새 화면 — 완료. 찍는 법: `-uiview advanced -settingstab Etc@RealTalkCard`(그 카드가 보이게 굴린다) |
 | `settings-lock.png` | 잠금 탭(잠금·비밀번호 바꾸기) | client/guide.md 잠금과 비밀번호 | 새 화면 — 완료. 찍는 법: `-settingstab Lock` |
 | `settings-update.png` | 업데이트 탭 | client/guide.md 업데이트 | 새 화면 — 완료. 찍는 법: `-settingstab Update` |
 | `settings-reset.png` | 일반 탭 맨 아래 '설정 초기화' 확인 카드를 펼친 화면 | client/guide.md 설정 초기화 | 새 화면 — 완료. 찍는 법: `-confirmpreview reset` |
@@ -37,7 +37,7 @@
 | `guide-window.png` | 옛 가이드 창 | 쓰는 곳 없음(도움말은 설정 창 '도움말' 탭) | 지움 |
 | `log-context-menu.png` | 옛 로그 창 우클릭 메뉴 | 쓰는 곳 없음(메뉴는 글 표로 설명) | 지움 |
 | `settings-advanced.png` | **새 그림** — 왼쪽 메뉴 맨 아래 '고급 설정 보기'와 숨긴 값 알림 줄이 보이는 설정 창 | client/guide.md 설정 창 | 새 그림 — 완료(그림 줄 넣음). 찍는 법: 자비스 탭 아래쪽 `-settingstab Jarvisb`(기본 보기 — 확인용 설정은 파일 색인을 꺼 두어 `(파일 색인)` 알림 줄이 보인다) |
-| `mapping-advanced.png` | **새 그림** — 표정·모션 설정 창 고급 카드(부위별 터치 반응·진단) | client/guide.md 표정·모션 설정 창 | 새 그림 — 완료(그림 줄 넣음). 찍는 법: `-uiview advanced -mappingwindow` |
+| `mapping-advanced.png` | **새 그림** — 표정·모션 설정 창 고급 카드 '부위별 터치 반응' | client/guide.md 표정·모션 설정 창 | 새 그림 — 완료(그림 줄 넣음). 찍는 법: `-uiview advanced -mappingwindow -mappingwindowreveal GroupCard`(창 아래쪽 '부위별 터치 반응' 카드가 보이게 굴린다) |
 
 **안 찍는 화면** — 도움말·정보·개발자 도구 탭(글이 전부이거나, 개발자 도구에는 경로가 든 앱 기록이 보인다)과 시작 화면(바탕화면 위에 뜬다 — 글 표로 설명)은 찍지 않습니다.
 
