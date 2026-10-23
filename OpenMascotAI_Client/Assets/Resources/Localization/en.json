@@ -451,11 +451,6 @@
       "ctx": ""
     },
     {
-      "ko": "{0}\n이미지는 바뀌었고 다음에 저장할 때 함께 기록돼요.",
-      "en": "{0}\nThe image was changed and will be recorded the next time it saves.",
-      "ctx": ""
-    },
-    {
       "ko": "{0} (2D 전용)",
       "en": "{0} (2D only)",
       "ctx": ""
@@ -571,6 +566,11 @@
       "ctx": ""
     },
     {
+      "ko": "가벼운 발걸음",
+      "en": "Light steps",
+      "ctx": ""
+    },
+    {
       "ko": "가운데로 불러오기",
       "en": "Bring to center",
       "ctx": ""
@@ -608,6 +608,11 @@
     {
       "ko": "간격 무작위",
       "en": "Random interval",
+      "ctx": ""
+    },
+    {
+      "ko": "간지러워 몸 비틀기",
+      "en": "Ticklish twist",
       "ctx": ""
     },
     {
@@ -716,6 +721,11 @@
       "ctx": ""
     },
     {
+      "ko": "갸웃하며 생각",
+      "en": "Thinking with a tilt",
+      "ctx": ""
+    },
+    {
       "ko": "결과: {0}",
       "en": "Result: {0}",
       "ctx": ""
@@ -738,6 +748,21 @@
     {
       "ko": "계속 편집",
       "en": "Keep editing",
+      "ctx": ""
+    },
+    {
+      "ko": "고개 갸웃",
+      "en": "Tilt head",
+      "ctx": ""
+    },
+    {
+      "ko": "고개 떨구기",
+      "en": "Drop head",
+      "ctx": ""
+    },
+    {
+      "ko": "고개 숙이기",
+      "en": "Head down",
       "ctx": ""
     },
     {
@@ -966,6 +991,11 @@
       "ctx": ""
     },
     {
+      "ko": "기지개",
+      "en": "Stretch",
+      "ctx": ""
+    },
+    {
       "ko": "기타 설정",
       "en": "Other settings",
       "ctx": ""
@@ -981,8 +1011,23 @@
       "ctx": ""
     },
     {
+      "ko": "깜짝 놀라기",
+      "en": "Startle",
+      "ctx": ""
+    },
+    {
+      "ko": "꾸벅 인사",
+      "en": "Bow",
+      "ctx": ""
+    },
+    {
       "ko": "끄덕끄덕",
       "en": "Nodding",
+      "ctx": ""
+    },
+    {
+      "ko": "끄덕이기",
+      "en": "Nod",
       "ctx": ""
     },
     {
@@ -1038,6 +1083,11 @@
     {
       "ko": "내 목소리만 듣기",
       "en": "Respond to my voice only",
+      "ctx": ""
+    },
+    {
+      "ko": "내려다보기",
+      "en": "Look down",
       "ctx": ""
     },
     {
@@ -1123,6 +1173,11 @@
     {
       "ko": "다른 프로그램(백신·압축 프로그램 등)이 파일을 잠갔을 수 있어요.",
       "en": "Another program (antivirus, archiver, etc.) may have locked the file.",
+      "ctx": ""
+    },
+    {
+      "ko": "다리 힘 빼기",
+      "en": "Relax legs",
       "ctx": ""
     },
     {
@@ -1321,8 +1376,28 @@
       "ctx": ""
     },
     {
+      "ko": "두 손 모으기",
+      "en": "Hands together",
+      "ctx": ""
+    },
+    {
       "ko": "두리번",
       "en": "Looking around",
+      "ctx": ""
+    },
+    {
+      "ko": "두리번거리기",
+      "en": "Look around",
+      "ctx": ""
+    },
+    {
+      "ko": "뒤로 물러서기",
+      "en": "Step back",
+      "ctx": ""
+    },
+    {
+      "ko": "뒷짐 지기",
+      "en": "Hands behind back",
       "ctx": ""
     },
     {
@@ -1617,12 +1692,12 @@
     },
     {
       "ko": "만든 표정·모션 파일 {0}개를 지웠어요.",
-      "en": "Deleted {0} created expression/motion files.",
+      "en": "Deleted created expression/motion files: {0}.",
       "ctx": ""
     },
     {
       "ko": "만들었어요 — 표정 {0}개 · 대기 모션 {1}개 · 터치 반응 {2}개 · 민감 부위 반응 {3}개 · 머리 쓰다듬기 {4}개",
-      "en": "Created — {0} expressions · {1} idle motions · {2} touch reactions · {3} sensitive-area reactions · {4} head pats",
+      "en": "Created - expressions: {0} · idle motions: {1} · touch reactions: {2} · sensitive-area reactions: {3} · head pats: {4}",
       "ctx": ""
     },
     {
@@ -1718,6 +1793,11 @@
     {
       "ko": "매주 {0}",
       "en": "Every {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "머리 매만지기",
+      "en": "Fixing hair",
       "ctx": ""
     },
     {
@@ -1886,8 +1966,13 @@
       "ctx": ""
     },
     {
+      "ko": "목 돌리기",
+      "en": "Neck roll",
+      "ctx": ""
+    },
+    {
       "ko": "목록 밖",
-      "en": "Not in folder",
+      "en": "Not in list",
       "ctx": ""
     },
     {
@@ -1928,6 +2013,21 @@
     {
       "ko": "목요일",
       "en": "Thursday",
+      "ctx": ""
+    },
+    {
+      "ko": "몸 감싸 안기",
+      "en": "Hugging self",
+      "ctx": ""
+    },
+    {
+      "ko": "몸 흔들흔들",
+      "en": "Swaying body",
+      "ctx": ""
+    },
+    {
+      "ko": "무릎 굽히기",
+      "en": "Bend knees",
       "ctx": ""
     },
     {
@@ -1978,6 +2078,11 @@
     {
       "ko": "바꾸기",
       "en": "Change",
+      "ctx": ""
+    },
+    {
+      "ko": "바꾸는 즉시 캐릭터 설정 파일에 저장돼요. 되돌리려면 다시 바꿔 주세요.",
+      "en": "Saved to the character settings file as soon as you change it. To undo, change it back.",
       "ctx": ""
     },
     {
@@ -2083,6 +2188,16 @@
     {
       "ko": "발 구르며 화내기 (아래 3단계)",
       "en": "Angry stomp (lower, stage 3)",
+      "ctx": ""
+    },
+    {
+      "ko": "발 쿵쿵",
+      "en": "Stomp",
+      "ctx": ""
+    },
+    {
+      "ko": "발끝 톡톡",
+      "en": "Tapping toes",
       "ctx": ""
     },
     {
@@ -2238,6 +2353,16 @@
     {
       "ko": "부끄러움",
       "en": "Shy",
+      "ctx": ""
+    },
+    {
+      "ko": "부끄러워 고개 돌리기",
+      "en": "Turn away shyly",
+      "ctx": ""
+    },
+    {
+      "ko": "부끄러워 웅크리기 (아래 2단계)",
+      "en": "Crouch shyly (lower, stage 2)",
       "ctx": ""
     },
     {
@@ -2408,6 +2533,11 @@
     {
       "ko": "살랑살랑",
       "en": "Swaying",
+      "ctx": ""
+    },
+    {
+      "ko": "살랑이기",
+      "en": "Gentle sway",
       "ctx": ""
     },
     {
@@ -3001,6 +3131,31 @@
       "ctx": ""
     },
     {
+      "ko": "손 흔들기",
+      "en": "Wave",
+      "ctx": ""
+    },
+    {
+      "ko": "손사래",
+      "en": "Wave off",
+      "ctx": ""
+    },
+    {
+      "ko": "손에 기대기",
+      "en": "Lean into the hand",
+      "ctx": ""
+    },
+    {
+      "ko": "손으로 가리기 (아래 1단계)",
+      "en": "Cover with hands (lower, stage 1)",
+      "ctx": ""
+    },
+    {
+      "ko": "손잡기",
+      "en": "Hold hand",
+      "ctx": ""
+    },
+    {
       "ko": "수요일",
       "en": "Wednesday",
       "ctx": ""
@@ -3086,6 +3241,11 @@
       "ctx": ""
     },
     {
+      "ko": "신나서 통통",
+      "en": "Bounce for joy",
+      "ctx": ""
+    },
+    {
       "ko": "실패",
       "en": "Failed",
       "ctx": ""
@@ -3123,6 +3283,11 @@
     {
       "ko": "쓰기 권한이 없어 저장하지 못했어요",
       "en": "Couldn't save - no write permission",
+      "ctx": ""
+    },
+    {
+      "ko": "쓰다듬 받기",
+      "en": "Getting a head pat",
       "ctx": ""
     },
     {
@@ -3306,6 +3471,16 @@
       "ctx": ""
     },
     {
+      "ko": "어깨 처지기",
+      "en": "Drooping shoulders",
+      "ctx": ""
+    },
+    {
+      "ko": "어깨 축 늘어뜨리기",
+      "en": "Sagging shoulders",
+      "ctx": ""
+    },
+    {
       "ko": "어라? 멜리사님, 요청하신 형식이 조금 이상한 것 같아요! (400 Bad Request)",
       "en": "Huh? Melissa, the request format looks a little off! (400 Bad Request)",
       "ctx": ""
@@ -3486,13 +3661,28 @@
       "ctx": ""
     },
     {
+      "ko": "움찔",
+      "en": "Flinch",
+      "ctx": ""
+    },
+    {
       "ko": "움찔 (가슴 1단계)",
       "en": "Flinch (chest, stage 1)",
       "ctx": ""
     },
     {
+      "ko": "움찔하며 가리기 (가슴 1단계)",
+      "en": "Flinch and cover (chest, stage 1)",
+      "ctx": ""
+    },
+    {
       "ko": "움츠리기 (가슴 2단계)",
       "en": "Shrink back (chest, stage 2)",
+      "ctx": ""
+    },
+    {
+      "ko": "움츠리며 물러서기 (가슴 2단계)",
+      "en": "Shrink and step back (chest, stage 2)",
       "ctx": ""
     },
     {
@@ -3696,8 +3886,8 @@
       "ctx": ""
     },
     {
-      "ko": "이 움직임을 불러오지 못해 미리 보여 줄 수 없어요.",
-      "en": "Couldn't load this motion, so it can't be previewed.",
+      "ko": "이 움직임을 불러오지 못해 미리 보여 줄 수 없어요. '▸ 자세히'의 파일이 그대로 있는지 확인해 주세요.",
+      "en": "Couldn't load this motion, so it can't be previewed. Check that the file under '▸ Details' is still there.",
       "ctx": ""
     },
     {
@@ -3711,8 +3901,8 @@
       "ctx": ""
     },
     {
-      "ko": "이 캐릭터에서는 표정·모션을 만들 수 없었어요. 움직일 수 있는 부분을 찾지 못했어요.",
-      "en": "Couldn't create expressions/motions for this character. No movable parts were found.",
+      "ko": "이 캐릭터에서는 표정·모션을 만들 수 없었어요. 움직일 수 있는 부분을 찾지 못했어요. 캐릭터 폴더의 표정·모션 파일은 [폴더 파일로 다시 배정]으로 연결할 수 있어요.",
+      "en": "Couldn't create expressions/motions for this character. No movable parts were found. You can link the expression and motion files in the character folder with [Reassign from folder files].",
       "ctx": ""
     },
     {
@@ -3803,6 +3993,11 @@
     {
       "ko": "이미지 적용 실패",
       "en": "Couldn't apply image",
+      "ctx": ""
+    },
+    {
+      "ko": "이미지는 바꿨지만 캐릭터 설정 파일에 적지 못했어요. 다음에 설정이 저장될 때 함께 적혀요 — 그 전에 앱을 다시 켜면 전 이미지로 돌아가요.",
+      "en": "The image was changed, but it couldn't be written to the character settings file. It will be written the next time settings are saved - if the app restarts before then, the previous image comes back.",
       "ctx": ""
     },
     {
@@ -4391,6 +4586,11 @@
       "ctx": ""
     },
     {
+      "ko": "쳐 내며 화내기 (가슴 3단계)",
+      "en": "Swat away angrily (chest, stage 3)",
+      "ctx": ""
+    },
+    {
       "ko": "초",
       "en": "s",
       "ctx": ""
@@ -4551,8 +4751,13 @@
       "ctx": ""
     },
     {
-      "ko": "캐릭터 설정 파일을 저장하지 못했어요. 앱을 다시 켜면 이번 변경이 사라져요.",
-      "en": "Couldn't save the character settings file. This change will be lost when the app restarts.",
+      "ko": "캐릭터 설정 파일을 저장하지 못해 바꾸지 않았어요. 잠시 뒤 다시 해 주세요.",
+      "en": "Couldn't save the character settings file, so nothing was changed. Please try again in a moment.",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 설정 파일을 저장하지 못했어요. 지금 바꾼 것은 앱을 다시 켜면 사라져요 — 잠시 뒤 다시 바꾸면 그때 함께 저장돼요.",
+      "en": "Couldn't save the character settings file. What you just changed will be lost when the app restarts - change something again in a moment and it will be saved too.",
       "ctx": ""
     },
     {
@@ -4796,6 +5001,11 @@
       "ctx": ""
     },
     {
+      "ko": "콧방귀",
+      "en": "Huff",
+      "ctx": ""
+    },
+    {
       "ko": "크기",
       "en": "Size",
       "ctx": ""
@@ -4843,6 +5053,11 @@
     {
       "ko": "터치 모션",
       "en": "Touch motion",
+      "ctx": ""
+    },
+    {
+      "ko": "턱 만지며 생각",
+      "en": "Thinking, hand on chin",
       "ctx": ""
     },
     {
@@ -4916,6 +5131,31 @@
       "ctx": ""
     },
     {
+      "ko": "팔 내보이기",
+      "en": "Show arm",
+      "ctx": ""
+    },
+    {
+      "ko": "팔 빼기",
+      "en": "Pull arm away",
+      "ctx": ""
+    },
+    {
+      "ko": "팔 흔들기",
+      "en": "Wave arm",
+      "ctx": ""
+    },
+    {
+      "ko": "팔짱 끼고 서 있기",
+      "en": "Standing with arms folded",
+      "ctx": ""
+    },
+    {
+      "ko": "팔짱 끼기",
+      "en": "Cross arms",
+      "ctx": ""
+    },
+    {
       "ko": "패스워드 안내",
       "en": "Password notice",
       "ctx": ""
@@ -4971,6 +5211,11 @@
       "ctx": ""
     },
     {
+      "ko": "폴더에 있지만 이 목록의 후보가 아닌 파일이에요. 끄면 이 목록에서 빠져요.",
+      "en": "This file is in the folder but isn't a candidate for this list. Turn it off to remove it from this list.",
+      "ctx": ""
+    },
+    {
       "ko": "폴더에서 찾지 못했지만 연결돼 있는 파일이에요",
       "en": "This file is linked but wasn't found in the folder",
       "ctx": ""
@@ -5021,6 +5266,11 @@
       "ctx": ""
     },
     {
+      "ko": "하품",
+      "en": "Yawn",
+      "ctx": ""
+    },
+    {
       "ko": "한 번 더 넣어 주세요.",
       "en": "Enter it once more.",
       "ctx": ""
@@ -5048,6 +5298,11 @@
     {
       "ko": "한숨",
       "en": "Sighing",
+      "ctx": ""
+    },
+    {
+      "ko": "한숨 쉬기",
+      "en": "Sigh",
       "ctx": ""
     },
     {
@@ -5216,6 +5471,11 @@
       "ctx": ""
     },
     {
+      "ko": "홱 돌아서기",
+      "en": "Turn away",
+      "ctx": ""
+    },
+    {
       "ko": "회",
       "en": "x",
       "ctx": "도구 호출"
@@ -5236,8 +5496,18 @@
       "ctx": ""
     },
     {
+      "ko": "흔들흔들 기다리기",
+      "en": "Swaying while waiting",
+      "ctx": ""
+    },
+    {
       "ko": "흘겨보기",
       "en": "Side glare",
+      "ctx": ""
+    },
+    {
+      "ko": "흥얼거리며 끄덕",
+      "en": "Hum and nod",
       "ctx": ""
     }
   ]

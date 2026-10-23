@@ -79,6 +79,18 @@ namespace OpenMascotAI.GUI.CharacterUi
         }
 
         /// <summary>
+        /// 창 닫기 요청(✕·Esc — WindowChrome.BeforeClose)의 다음 걸음: Esc는 펼친 확인 카드를 먼저 접고 창은 남긴다, ✕는 그대로 닫는다(다시 열면 카드는 접혀 있다).
+        /// 설정 창과 같은 규칙(Layout/SettingsFooterModel.CloseStep — C5·C6 검토 후속 I2; 캐릭터 앱 C9, C7·C8 검토 후속 M-5: 전에는 Esc 한 번에 카드째 닫혔다). 닫아도 되면 true.
+        /// </summary>
+        public bool AllowClose(bool fromEscape)
+        {
+            bool open = _confirmCard != null && _confirmCard.activeSelf;
+            if (OpenMascotAI.Layout.SettingsFooterModel.CloseStep(alertVisible: false, confirmOpen: open, fromEscape) != OpenMascotAI.Layout.SettingsCloseStep.FoldConfirm) return true;
+            HideConfirm();
+            return false;
+        }
+
+        /// <summary>
         /// 확인 카드의 글·확인 버튼 글자를 찾아 다시 배정의 씬 글(번역된 뒤 — SceneLocalizer는 Bind보다 먼저 돈다)과 확인 글자 색을 기억하고(Bind 1회), 긴 글이 잘리지
         /// 않게 줄 높이가 글을 따르게 한다 — 씬의 줄은 높이 40·글 32 고정(넘치면 말줄임)이라 서너 줄인 지우기 확인 글이 잘린다(최소 높이는 그대로 둔다).
         /// 캐릭터 앱 C8(C5·C6 검토 후속): 씬이 빨갛게 구운 본문 글을 보통 글 색으로(위험은 확인 버튼 글자만 빨강 — 공통 §5-4), 버튼 차례를 [취소] → 하려는 일로
@@ -172,8 +184,9 @@ namespace OpenMascotAI.GUI.CharacterUi
             }
             // (VRM은 표정이 키 매핑이라 즉시 반영 — 다음 감정 요청부터 새 키를 쓴다. 모션 재빌드는 2B.)
             Populate();
-            // 되돌림은 눈에 보이는 변화가 적어(드롭다운이 조용히 바뀔 뿐) 성공 표시가 필요하다 — 상태 줄(기본 보기에서도 보인다, 캐릭터 앱 C8 — 옛 진단 칸 맨 앞)
-            SetStatus(MappingWindowModel.WithSaveResult(Loc.T(MappingWindowModel.AutoMapDone), saved), warn: !saved);
+            // 되돌림은 눈에 보이는 변화가 적어(드롭다운이 조용히 바뀔 뿐) 성공 표시가 필요하다 — 상태 줄(기본 보기에서도 보인다, 캐릭터 앱 C8 — 옛 진단 칸 맨 앞).
+            // 다시 채우기가 실패했으면 그 줄('목록을 채우지 못했어요…')을 남긴다(캐릭터 앱 C9 — C7·C8 검토 후속 M-9)
+            if (!_fillFailed) SetStatus(MappingWindowModel.WithSaveResult(Loc.T(MappingWindowModel.AutoMapDone), saved), warn: !saved);
             RebuildLayout();
         }
 
@@ -195,8 +208,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             CharacterLoader.RebuildExpressions(C);
             CharacterLoader.RebuildMotions(C, clearDiagnostics: false);
             Populate();   // 폴더 재스캔 → 버튼이 다시 "만들기"로
-            // 결과는 상태 줄(캐릭터 앱 C8), 풀린 연결·지우기 기록(개발자 글)은 진단으로 — 개발자 도구 '캐릭터' 카드가 보인다
-            SetStatus(MappingWindowModel.WithSaveResult(MappingWindowModel.DeleteGeneratedDone(deleted), saved), warn: !saved);
+            // 결과는 상태 줄(캐릭터 앱 C8 — 다시 채우기가 실패했으면 그 줄을 남긴다, C9 M-9), 풀린 연결·지우기 기록(개발자 글)은 진단으로 — 개발자 도구 '캐릭터' 카드가 보인다
+            if (!_fillFailed) SetStatus(MappingWindowModel.WithSaveResult(MappingWindowModel.DeleteGeneratedDone(deleted), saved), warn: !saved);
             C.RebuildDiagnostics.AddRange(cleared);
             C.RebuildDiagnostics.AddRange(notes);
             RebuildLayout();
@@ -267,9 +280,11 @@ namespace OpenMascotAI.GUI.CharacterUi
             CharacterLoader.RebuildExpressions(C);
             CharacterLoader.RebuildMotions(C, clearDiagnostics: false);
             Populate();
-            // 결과는 상태 줄(스펙 §7 문장 — 기본 보기에서도 보인다), 연결·역할 맵·카탈로그 기록(개발자 글)은 진단으로 — 개발자 도구 '캐릭터' 카드가 보인다(캐릭터 앱 C8)
-            SetStatus(MappingWindowModel.WithSaveResult(MappingWindowModel.GenerateDone(result.Expressions.Count, result.Idle.Count, result.Touch.Count,
-                result.SensitiveChest.Count + result.SensitiveLower.Count, result.HeadTouch.Count), saved), warn: !saved);
+            // 결과는 상태 줄(스펙 §7 문장 — 기본 보기에서도 보인다; 다시 채우기가 실패했으면 그 줄을 남긴다, C9 M-9), 연결·역할 맵·카탈로그 기록(개발자 글)은 진단으로 —
+            // 개발자 도구 '캐릭터' 카드가 보인다(캐릭터 앱 C8)
+            if (!_fillFailed)
+                SetStatus(MappingWindowModel.WithSaveResult(MappingWindowModel.GenerateDone(result.Expressions.Count, result.Idle.Count, result.Touch.Count,
+                    result.SensitiveChest.Count + result.SensitiveLower.Count, result.HeadTouch.Count), saved), warn: !saved);
             C.RebuildDiagnostics.AddRange(wired);
             C.RebuildDiagnostics.AddRange(preNotes);
             C.RebuildDiagnostics.AddRange(result.Notes);

@@ -32,5 +32,16 @@ namespace OpenMascotAI.Layout
         /// </summary>
         public static (int Left, int Right, int Top, int Bottom) InsetOf(float offsetMinX, float offsetMinY, float offsetMaxX, float offsetMaxY)
             => ((int)Math.Round(offsetMinX), (int)Math.Round(-offsetMaxX), (int)Math.Round(-offsetMaxY), (int)Math.Round(offsetMinY));
+
+        /// <summary>
+        /// 칸에 단 세로 묶음이 글을 어디에 둘지 — 글의 세로 정렬을 그대로(위 정렬이면 위, 아래 정렬이면 아래, 그 밖(가운데·기준선 등)은 가운데). 칸이 처음 높이(바닥)보다
+        /// 짧은 글을 담으면 묶음이 글 자리를 정하는데, 묶음의 기본값(위)이면 가운데 정렬이던 짧은 안내 글('켜진 모션이 없어서…')이 칸 맨 위로 붙었다(캐릭터 앱 C9 —
+        /// C7·C8 검토 후속 M-1). 런타임(TextHeightFit)이 이 값을 묶음의 childAlignment로 바꾼다.
+        /// </summary>
+        public static FitAlign GroupAlignment(bool textTop, bool textBottom)
+            => textTop ? FitAlign.Top : textBottom ? FitAlign.Bottom : FitAlign.Middle;
     }
+
+    /// <summary>글 높이 맞춤 묶음이 글을 두는 세로 자리.</summary>
+    public enum FitAlign { Top, Middle, Bottom }
 }

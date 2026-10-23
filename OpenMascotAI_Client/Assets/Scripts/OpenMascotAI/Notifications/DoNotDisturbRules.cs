@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Notifications/DoNotDisturbRules.cs
-// 방해 금지(보고서 F13)의 순수 판정 — 일시 방해 금지(트레이 "30분·1시간 조용히", UTC 만료) → 정해 둔 시간대(현지 시각, 자정 넘김 허용) →
+// 방해 금지(보고서 F13)의 순수 판정 — 일시 방해 금지(트레이 '먼저 말 걸기 30분·1시간 쉬기', UTC 만료) → 정해 둔 시간대(현지 시각, 자정 넘김 허용) →
 // 앞에 있는 창의 프로그램(쉼표 구분 exe 이름, 대소문자·".exe" 무시) 순으로 보고 막힘 사유를 돌려준다. 앞 창 조회(P/Invoke)는 목록이 있을 때만
 // 델리게이트로 부른다. 시각 입력("23:00"·"7:30"·"0730"·"7") 해석·표시도 여기. Windows/Watchers/DoNotDisturbGate(리얼톡·알림)와
 // 설정창 기타 탭·트레이가 쓴다. 엔진 비의존, EditMode 테스트 대상.
@@ -19,7 +19,7 @@ namespace OpenMascotAI.Notifications
     {
         /// <summary>막히지 않았다.</summary>
         None = 0,
-        /// <summary>트레이 "30분·1시간 조용히" 중.</summary>
+        /// <summary>트레이 '먼저 말 걸기 30분·1시간 쉬기' 중.</summary>
         Snoozed,
         /// <summary>정해 둔 시간대 안.</summary>
         QuietHours,
@@ -104,7 +104,7 @@ namespace OpenMascotAI.Notifications
         public static long SnoozeUntil(long nowUtcTicks, int minutes) => nowUtcTicks + TimeSpan.FromMinutes(minutes).Ticks;
 
         /// <summary>
-        /// 트레이 "30분·1시간 조용히" 토글 — 같은 길이로 켜 둔 일시 방해 금지가 아직 살아 있으면 끄고(0·0), 아니면(꺼져 있거나 다른 길이·만료) 지금부터
+        /// 트레이 '먼저 말 걸기 30분·1시간 쉬기' 토글 — 같은 길이로 켜 둔 일시 방해 금지가 아직 살아 있으면 끄고(0·0), 아니면(꺼져 있거나 다른 길이·만료) 지금부터
         /// minutes분으로 켠다. 켜졌으면 true.
         /// </summary>
         public static bool ToggleSnooze(ref long untilUtcTicks, ref int snoozeMinutes, int minutes, long nowUtcTicks)

@@ -35,5 +35,14 @@ namespace OpenMascotAI.Layout.Tests
             Assert.That(TextFitRules.InsetOf(16f, 0f, -16f, 0f), Is.EqualTo((16, 16, 0, 0)));
             Assert.That(TextFitRules.InsetOf(8f, 4f, -12f, -6f), Is.EqualTo((8, 12, 6, 4)));
         }
+
+        [Test]
+        public void GroupAlignment_KeepsTheTextsVerticalAlignment()
+        {
+            // 가운데 정렬이던 짧은 안내 글이 묶음의 기본값(위)으로 칸 맨 위에 붙었다(캐릭터 앱 C9 — C7·C8 검토 후속 M-1)
+            Assert.That(TextFitRules.GroupAlignment(textTop: false, textBottom: false), Is.EqualTo(FitAlign.Middle), "가운데·기준선 등");
+            Assert.That(TextFitRules.GroupAlignment(textTop: true, textBottom: false), Is.EqualTo(FitAlign.Top));
+            Assert.That(TextFitRules.GroupAlignment(textTop: false, textBottom: true), Is.EqualTo(FitAlign.Bottom));
+        }
     }
 }

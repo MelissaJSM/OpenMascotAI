@@ -7,6 +7,8 @@
 // 대상이 스크롤 목록 안이면(설정 창 카드 머리의 '바로 저장' 배지 등) 커서가 그 목록의 보이는 칸(viewport) 안에 있을 때만 띄운다 — 스크롤로 가려진 대상의 자리에
 // 커서가 와도(아래 줄·제목줄 위) 풍선이 뜨지 않게(캐릭터 앱 C5).
 // 쓰는 곳: '고급 설정 보기' 스위치(C2)·숨긴 값 알림 [보기](C2)·'바로 저장' 표시(C5 — SaveInstantlyBadges)·표정·모션 창의 원래 파일 경로(C8).
+// 풍선 카드는 판의 레이아웃 묶음 밖이다(LayoutElement.ignoreLayout — 표정·모션 창 판(CharacterMappingPanel)은 루트에 세로 묶음이 있어 풍선이 묶음의 마지막 자식이
+// 되면 창 폭 띠로 붙고 본문이 줄어 버튼이 뛰었다, 캐릭터 앱 C9 — C7·C8 검토 후속 I-1). 풍선 글은 서식 태그를 읽지 않는다(원래 파일 경로 글 — richText 끔).
 // EN: Hover hint — after the usual hover delay, shows a small text card below (or above) the target inside a layer; SetActive only,
 //     no raycast targets; skipped by the simple-view text check. Inside a scroll list it only shows while the cursor is in the visible viewport.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -113,20 +115,22 @@ namespace OpenMascotAI.GUI.Widgets
         }
 
         /// <summary>
-        /// 풍선 카드를 처음 쓸 때 판 아래에 만든다 — 상태등 풍선과 같은 둥근 카드·Surface 색, 글자는 작은 글씨·본문 색, 레이캐스트 대상 없음.
-        /// 한글 글꼴은 대상 안의 글에서(없으면 판 안의 글에서) 빌린다. 못 만들면 false(다시 시도하지 않는다).
+        /// 풍선 카드를 처음 쓸 때 판 아래에 만든다 — 상태등 풍선과 같은 둥근 카드·Surface 색, 글자는 작은 글씨·본문 색, 레이캐스트 대상 없음, 판의 레이아웃 묶음 밖
+        /// (ignoreLayout — 판에 세로 묶음이 있어도 끌려 들어가지 않는다). 한글 글꼴은 대상 안의 글에서(없으면 판 안의 글에서) 빌린다. 못 만들면 false(다시 시도하지 않는다).
         /// </summary>
         bool EnsureTip()
         {
             if (_tipRt != null) return true;
             if (_buildFailed) return false;
-            var source = _target.GetComponentInChildren<TMP_Text>(true) ?? _layer.GetComponentInChildren<TMP_Text>(true);
+            var source = _target.GetComponentInChildren<TMP_Text>(true);
+            if (source == null) source = _layer.GetComponentInChildren<TMP_Text>(true);   // '??'는 쓰지 않는다 — 에디터의 컴포넌트 가짜 null(C7·C8 검토 후속 I-2)
             if (source == null || source.font == null) { _buildFailed = true; return false; }
 
             var go = new GameObject(TipName, typeof(RectTransform));
             go.SetActive(false);
             _tipRt = (RectTransform)go.transform;
             _tipRt.SetParent(_layer, false);
+            go.AddComponent<LayoutElement>().ignoreLayout = true;   // 판의 레이아웃 묶음 밖(C7·C8 검토 후속 I-1 — 표정·모션 창 판의 세로 묶음)
             _tipRt.anchorMin = _tipRt.anchorMax = Vector2.zero;
             _tipRt.pivot = Vector2.zero;
             _tipRt.localScale = Vector3.one;
@@ -153,6 +157,7 @@ namespace OpenMascotAI.GUI.Widgets
             _tipText.textWrappingMode = TextWrappingModes.Normal;
             _tipText.overflowMode = TextOverflowModes.Overflow;
             _tipText.raycastTarget = false;
+            _tipText.richText = false;   // 풍선 글은 평문 — 파일 경로에 '<'가 들어도 태그로 읽지 않는다(C7·C8 검토 후속 M-13)
             return true;
         }
     }

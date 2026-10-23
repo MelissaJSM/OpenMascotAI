@@ -155,5 +155,71 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(SettingsTabNames.MissingAliasTargets(new[] { "Live2D", "Voice" }), Is.EquivalentTo(new[] { "Lock", "Etc" }));
             Assert.That(SettingsTabNames.MissingAliasTargets(null), Is.EquivalentTo(new[] { "Voice", "Lock", "Etc" }));
         }
+
+        // ── 사용자가 말하는 이름(캐릭터 앱 C9 — C7·C8 검토 후속 M-4: 자비스 모델은 사용자 말을 그대로 넘긴다) ──
+        [TestCase("서버", 4)]
+        [TestCase("소리", 3)]
+        [TestCase("마이크", 3)]
+        [TestCase("비밀번호", 6)]
+        [TestCase("일반탭", 5)]             // 끝의 '탭' — 띄어 쓰지 않아도
+        [TestCase("서버연결", 4)]           // 공백 없이
+        [TestCase("소리 마이크", 3)]        // '·' 대신 공백
+        [TestCase("설정 초기화", 5)]
+        [TestCase("General", 5)]            // 영어 화면 이름 — 한국어 화면(테스트는 한국어 원문)에서도
+        [TestCase("general tab", 5)]
+        [TestCase("Sound & mic", 3)]
+        [TestCase("Developer tools", 10)]
+        public void Merged_SpokenAndEnglishNamesOpenTheirTab(string entry, int expected)
+        {
+            Assert.That(SettingsTabNames.TryResolve(entry, Merged, out var index), Is.True, entry);
+            Assert.That(index, Is.EqualTo(expected), entry);
+        }
+
+        [TestCase("비밀번호", "PasswordCard")]
+        [TestCase("비밀번호 탭", "PasswordCard")]
+        [TestCase("초기화", "ResetCard")]
+        [TestCase("서버", null)]
+        public void Merged_SpokenOldTabsRevealTheirCard(string entry, string card)
+        {
+            Assert.That(SettingsTabNames.RevealCardOf(entry, Merged), Is.EqualTo(card), entry);
+        }
+
+        [Test]
+        public void SpokenNames_AllPointAtCurrentTabs()
+        {
+            foreach (var kv in SettingsTabNames.SpokenNames)
+                Assert.That(System.Array.IndexOf(Merged, kv.Value), Is.GreaterThanOrEqualTo(0), kv.Key + " → " + kv.Value);
+            foreach (var tab in Merged)
+                Assert.That(SettingsTabNames.EnglishScreenNames.ContainsKey(tab), Is.True, tab + " — 영어 화면 이름이 없다");
+        }
+
+        [Test]
+        public void EnglishScreenNames_MatchTheTranslationTable()
+        {
+            // 영어 화면 이름 표는 번역 표(Resources/Localization/en.json)의 나브 라벨 영어와 같아야 한다 — 번역을 고치면 여기도
+            var table = System.IO.File.ReadAllText(System.IO.Path.Combine(UnityEngine.Application.dataPath, "Resources", "Localization", "en.json"));
+            try
+            {
+                Assert.That(OpenMascotAI.Localization.Loc.Init(OpenMascotAI.Localization.Loc.English, table), Is.True, "영어 번역 표를 읽지 못했다");
+                foreach (var kv in SettingsTabNames.ScreenNames)
+                    Assert.That(SettingsTabNames.EnglishScreenNames[kv.Key], Is.EqualTo(OpenMascotAI.Localization.Loc.T(kv.Value)), kv.Key);
+                Assert.That(SettingsTabNames.TryResolve("General", Merged, out var index) && index == 5, Is.True, "영어 화면에서도 같다");
+            }
+            finally
+            {
+                OpenMascotAI.Localization.Loc.ResetForTests();   // 다른 테스트는 한국어 원문을 본다
+            }
+        }
+
+        [Test]
+        public void NotFoundResult_NamesTheValueAndTheTabs()
+        {
+            Assert.That(SettingsTabNames.TryResolve("볼륨", Merged, out _), Is.False);
+            var result = SettingsTabNames.NotFoundResult("볼륨", Merged, developerShown: false);
+            StringAssert.StartsWith("'볼륨' 탭을 찾지 못했어요 — 탭 이름: 캐릭터, 그래픽, 자비스, 소리·마이크, 서버 연결, 일반", result);
+            StringAssert.DoesNotContain("개발자 도구", result, "숨은 탭은 알려 주지 않는다");
+            StringAssert.Contains("개발자 도구", SettingsTabNames.NotFoundResult("볼륨", Merged, developerShown: true));
+            StringAssert.StartsWith("탭 이름이 비어 있어요", SettingsTabNames.NotFoundResult(" ", Merged, developerShown: false));
+        }
     }
 }

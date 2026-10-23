@@ -36,18 +36,20 @@ namespace OpenMascotAI.GUI.Bootstrap
         /// <summary>
         /// 트레이 메뉴 델리게이트를 기존 기능 경로로 배선하고 TrayIconService를 설치한다.
         /// 경로 근거 (실코드/씬 실측):
-        /// - 설정: SettingController.OpenOrFocus(열려 있으면 앞으로 가져오기만 — 토글로 닫으며 편집을 버리던 동작 제거, C3) / 대화 기록: LogController.OnLogs
+        /// - 설정: SettingController.OpenOrFocus(열려 있으면 앞으로 가져오기만 — 토글로 닫으며 편집을 버리던 동작 제거, C3) / 대화 기록: LogController.OpenOrFocus(같은 꼴 —
+        ///   토글 OnLogs였을 때는 다른 창 뒤에 열려 있던 대화 기록 창이 누르면 닫히기만 했다, 캐릭터 앱 C9 — C7·C8 검토 후속 M-3; 스펙 §6 묶음 '창 열기')
         /// - 마이크: StreamingSampleMic.OnButtonPressed, 상태 = IsRunning
         /// - 리얼톡: SettingController.OnClickRealTalk, 상태 = RuntimeState.IsRealTalk
         /// - 생각 모드: ToggleManager.IsThink, 상태 = RuntimeState.IsThink
-        /// - 잠금·비밀번호·도움말·정보·업데이트: 설정 창의 그 탭을 연다(OpenTab → SettingController.OpenAtTabRevealing — 열려 있으면 탭만 바꾼다, 잠겨 있으면 무동작).
+        /// - 잠금·비밀번호·도움말·정보·업데이트: 설정 창의 그 탭을 연다(OpenTab → SettingController.OpenAtTabRevealing — 열려 있으면 맨 앞으로 가져와 탭을 바꾼다, 잠겨 있으면 무동작).
         ///   '잠금·비밀번호'는 합친 잠금 탭(잠그기·앱을 켤 때 잠그기·비밀번호 바꾸기) 맨 위 — 옛 '잠금'·'비밀번호 관리' 두 항목을 하나로(스펙 2026-10-16 character-app-ui §6, 캐릭터 앱 C7)
         /// - 설정 초기화…: 일반 탭을 열고 맨 아래 '설정 초기화' 카드가 보이게 스크롤한다(OpenAtTabRevealing → Widgets.InlineConfirmCard.Reveal).
         ///   트레이는 옛 팝업(잠금 메뉴·가이드·About me·비밀번호 변경·초기화 확인)을 열지 않는다
         ///   (2026-10 탭 재구성 — 초기화·잠금 알림 팝업을 여는 죽은 길은 캐릭터 앱 C6에서 지웠다, C4cd 검토 후속 M3)
         /// - 가운데로 불러오기: CharacterDragController.ResetPlacement (스케일 유지)
         /// - 위치·크기 초기화: 대화 기록 창 말풍선 우클릭과 같은 델리게이트(배율 1 + 중앙, C12)
-        /// - 새 대화 시작: 확인 없이 ServerClient.RequestNewConversation(F3 — 캐릭터 앱 C6, 스펙 2026-10-16 character-app-ui §9-4)
+        /// - 새 대화 시작: 확인 없이 BeginNewConversation — 대화 기록 창 "+ 새 대화"와 같은 NewConversationRequest.Preflight·Send(F3 — 캐릭터 앱 C6, 스펙 2026-10-16
+        ///   character-app-ui §9-4, C5·C6 검토 후속 M8)
         /// - 목소리 끄기(옛 '조용한 모드'): settings misc.quietMode 직접 기록 + 저장, 상태 = 같은 값(F10)
         /// - 화면 캡처: Capture.GlobalHotkey.RequestAfter(ScreenCapture) — 전역 핫키 '화면 캡처'와 같은 경로(F8/C9)
         /// - 먼저 말 걸기 30분·1시간 쉬기(옛 '30분·1시간 조용히'): settings doNotDisturb.snoozeUntilUtcTicks·snoozeMinutes 직접 기록 + 저장, 체크·남은 시간 = 같은 값(F13)
@@ -87,7 +89,8 @@ namespace OpenMascotAI.GUI.Bootstrap
                 Locked = () => !unlocked(),
                 // 열려 있으면 앞으로 가져오기만(C3) — 토글이면 창을 찾으려고 다시 누른 사람의 편집이 사라졌다.
                 OpenSettings = () => { if (unlocked() && settingCtrl != null) settingCtrl.OpenOrFocus(); },
-                OpenLogs = () => { if (unlocked() && logCtrl != null) logCtrl.OnLogs(); },
+                // 대화 기록도 같은 꼴(C9 — C7·C8 검토 후속 M-3): 토글이면 다른 창 뒤에 열려 있던 창이 닫히기만 했다
+                OpenLogs = () => { if (unlocked() && logCtrl != null) logCtrl.OpenOrFocus(); },
                 // '캐릭터 보이기' 토글(C10 — 옛 '마스코트 표시') — 숨김 ↔ 표시. 창이 숨으면 화면에 누를 것이 없어 트레이가 확실한 복구 경로다.
                 // 잠금 중에도 막지 않는다 — 창을 되살려 봐야 보이는 건 잠금 패널이라 우회가 아니고,
                 // 여기서 막으면 '숨긴 채 잠긴' 상태에서 빠져나올 길이 사라진다.

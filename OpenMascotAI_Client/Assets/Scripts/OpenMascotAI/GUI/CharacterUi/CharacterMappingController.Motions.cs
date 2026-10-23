@@ -3,7 +3,8 @@
 // CharacterMappingController의 모션·부위 조각 — 대기/터치/반응/부위 체크리스트 채우기(MotionRow 프리팹), 3D 기본 제공 행(builtinDisabled),
 // 빈 목록 경고, 한 번에 고르기, 부위 행(PartGroupRow 프리팹 — 옛 '파츠 그룹', 고급 카드)과 "캐릭터에서 고르기"(CharacterDragController.CharacterClicked 가로채기).
 // 줄 글은 표시 이름 + 흐린 출처 표시(캐릭터 앱 C8 — Characters/Ui/MappingNames: 자동 생성 이름표·폴더·확장자 빼기·겹침 괄호), 원래 경로·키는 풍선(GUI/Widgets/HoverHint),
-// 파일에서 온 이름은 사용자 데이터 표지(UiTextRole — 기본 화면 글 검사 밖). 후보·정렬·토글 규칙은 Characters/Ui/CharacterUiModel(순수)에 있다.
+// 파일에서 온 이름은 사용자 데이터 표지(UiTextRole — 기본 화면 글 검사 밖). 3D 기본 제공 줄은 이름표(MappingNames.BuiltinNames — 앱 글이라 표지 없이 글 검사가 본다,
+// 캐릭터 앱 C9 — C7·C8 검토 후속 I-5). 후보·정렬·토글 규칙은 Characters/Ui/CharacterUiModel(순수)에 있다.
 // EN: Motion/group partial: fills the idle/touch/react/group checklists from MotionRow prefabs, builtin rows for VRM,
 //     empty-list hints, bulk presets, part-group rows and the "pick from character" click capture. Rules live in CharacterUiModel.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -61,12 +62,13 @@ namespace OpenMascotAI.GUI.CharacterUi
             {
                 // 내장 키는 DefaultByKey에서 온 정규형 그대로다(스펙 §3-1) — builtinDisabled에 넣을 때 다시 정규화할 필요가 없다.
                 var keys = CharacterUiModel.BuiltinKeysFor(kind, BuiltinKeys(), groupName);
-                var names = MappingNames.DisplayNames(keys);   // 폴더·확장자를 뺀 이름(겹치면 폴더 괄호) — 키는 풍선
+                var names = MappingNames.DisplayNames(keys);   // 이름표에 없는 키(사용자가 넣은 파일)의 이름 — 폴더·확장자를 뺀 이름(겹치면 폴더 괄호), 키는 풍선
                 for (int i = 0; i < keys.Count; i++)
                 {
                     var k = keys[i];
                     bool on = !CharacterUiModel.Contains(M.builtinDisabled, k);
-                    AddBuiltinRow(list, k, names[i], on, o =>
+                    bool fromTable = MappingNames.TryBuiltinName(k, out var builtinName);   // 앱이 싣는 52개는 한국어 이름표(I-5)
+                    AddBuiltinRow(list, k, fromTable ? builtinName : names[i], fromTable, on, o =>
                     { M.builtinDisabled = CharacterUiModel.ToggleInList(M.builtinDisabled, k, !o); SaveManifest(); RefreshEmptyHints(); RebuildLayout(); });
                 }
             }
@@ -140,7 +142,8 @@ namespace OpenMascotAI.GUI.CharacterUi
                 OpenMascotAI.GUI.Localize.SceneLocalizer.Apply(row);   // 프리팹 에셋이라 씬 스윕을 못 받았다
                 var lbl = row.transform.Find("Text (TMP)")?.GetComponent<TMP_Text>();
                 bool orphan = orphans != null && orphans.Contains(file);
-                SetRowLabel(lbl, names[i], SourceWordOf(file, vrm, orphan), orphan ? MappingNames.OrphanTip + "\n" + file : file,
+                // '목록 밖' 풍선은 폴더에 있는지로 가른다(대개는 폴더에 있지만 이 목록의 후보 규칙 밖 — C7·C8 검토 후속 M-7)
+                SetRowLabel(lbl, names[i], SourceWordOf(file, vrm, orphan), orphan ? MappingNames.OrphanTipFor(CharacterUiModel.Contains(_filesArr, file)) + "\n" + file : file,
                     fromFileName: orphan || vrm || !MappingNames.TryAutoGenName(file, out _));
                 var tg = row.GetComponent<Toggle>();
                 if (tg != null) { tg.SetIsOnWithoutNotify(CharacterUiModel.Contains(selected, file)); var f = file; tg.onValueChanged.AddListener(on => { if (!_suppress) onToggle(f, on); }); }
@@ -149,14 +152,17 @@ namespace OpenMascotAI.GUI.CharacterUi
             }
         }
 
-        /// <summary>3D 기본 제공 클립 행(스펙 §5-2·§7 — 옛 '[내장]') — 체크는 builtinDisabled의 반대이고, 토글·미리보기 모두 가능하다. name = 키에서 뺀 표시 이름(키는 풍선).</summary>
-        void AddBuiltinRow(Transform list, string key, string name, bool on, Action<bool> onToggle)
+        /// <summary>
+        /// 3D 기본 제공 클립 행(스펙 §5-2·§7 — 옛 '[내장]') — 체크는 builtinDisabled의 반대이고, 토글·미리보기 모두 가능하다. name = 표시 이름(키는 풍선).
+        /// fromTable = 이름표(MappingNames.BuiltinNames)의 앱 글 — 아니면(사용자가 넣은 파일의 이름) 사용자 데이터 표지를 단다.
+        /// </summary>
+        void AddBuiltinRow(Transform list, string key, string name, bool fromTable, bool on, Action<bool> onToggle)
         {
             if (list == null || _motionRowPrefab == null) return;
             var row = Instantiate(_motionRowPrefab, list); row.name = "builtin_" + key;
             OpenMascotAI.GUI.Localize.SceneLocalizer.Apply(row);   // 프리팹 에셋이라 씬 스윕을 못 받았다
             var lbl = row.transform.Find("Text (TMP)")?.GetComponent<TMP_Text>();
-            SetRowLabel(lbl, name, MappingNames.BuiltinWord, key, fromFileName: true);   // 앱에 든 파일의 이름(번역하지 않는다 — 글 검사 밖)
+            SetRowLabel(lbl, name, MappingNames.BuiltinWord, key, fromFileName: !fromTable);   // 이름표 이름은 앱 글(번역 — 글 검사가 본다), 그 밖은 파일 이름
             var tg = row.GetComponent<Toggle>();
             if (tg != null) { tg.SetIsOnWithoutNotify(on); tg.interactable = true; tg.onValueChanged.AddListener(v => { if (!_suppress) onToggle(v); }); }
             var play = row.transform.Find("Play")?.GetComponent<Button>();
@@ -221,6 +227,8 @@ namespace OpenMascotAI.GUI.CharacterUi
         /// 영어 'Motions...'가 'Motion…'으로 잘렸다(캐릭터 앱 C7·C8 실빌드 — 글 쏟기 넘침·확인 카드 미리보기 그림). 버튼 안 가로 배치(좌우 14)가 라벨의 선호 폭을
         /// 올려 보내므로 꺼진 고급 카드 안에서 만들어도 켜질 때 레이아웃이 잰다(라벨 폭을 직접 재면 꺼진 TMP는 0 — C5·C6 교훈). 최소 72는 그대로 둔다 —
         /// 한국어 줄은 전과 같은 폭. 베이커 FitButtonToLabel과 같은 꼴(flexible 0을 명시 — -1이면 가로 배치 값으로 떨어진다), 프리팹은 다시 굽지 않는다.
+        /// 있는 컴포넌트는 TryGetComponent로 찾는다 — 'GetComponent ?? AddComponent'는 에디터의 가짜 null을 지나쳐 없는 가로 배치를 만지다 예외가 났고, 창을 채우던
+        /// Populate가 목록을 모두 비웠다(에디터 PlayMode에서 자동 부위가 있는 모든 캐릭터 — 캐릭터 앱 C9, C7·C8 검토 후속 I-2; 실빌드는 진짜 null이라 지나갔다).
         /// </summary>
         static void FitRowButtons(Transform buttons)
         {
@@ -228,9 +236,9 @@ namespace OpenMascotAI.GUI.CharacterUi
             foreach (Transform b in buttons)
             {
                 if (!b.TryGetComponent(out Button _)) continue;
-                var le = b.GetComponent<LayoutElement>() ?? b.gameObject.AddComponent<LayoutElement>();
+                if (!b.TryGetComponent(out LayoutElement le)) le = b.gameObject.AddComponent<LayoutElement>();
                 le.preferredWidth = -1f; le.minWidth = 72f; le.flexibleWidth = 0f; le.flexibleHeight = 0f;
-                var hlg = b.GetComponent<HorizontalLayoutGroup>() ?? b.gameObject.AddComponent<HorizontalLayoutGroup>();
+                if (!b.TryGetComponent(out HorizontalLayoutGroup hlg)) hlg = b.gameObject.AddComponent<HorizontalLayoutGroup>();
                 hlg.padding = new RectOffset(14, 14, 0, 0); hlg.spacing = 0f; hlg.childAlignment = TextAnchor.MiddleCenter;
                 hlg.childControlWidth = true; hlg.childControlHeight = true; hlg.childForceExpandWidth = false; hlg.childForceExpandHeight = false;
             }

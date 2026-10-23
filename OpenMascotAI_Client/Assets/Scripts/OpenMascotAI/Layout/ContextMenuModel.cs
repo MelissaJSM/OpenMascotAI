@@ -128,7 +128,7 @@ namespace OpenMascotAI.Layout
                     : (bool?)null;
                 // 잠금 중 비활성 — Execute를 떼어 렌더러가 회색으로 그리게 한다(Run==null 계약).
                 bool enabled = it.IsEnabled == null || it.IsEnabled();
-                // 문구도 지금 상태로("30분 조용히 (12분 남음)", F13) — LabelSource가 없으면 Label 그대로.
+                // 문구도 지금 상태로("먼저 말 걸기 30분 쉬기 (12분 남음)", F13) — LabelSource가 없으면 Label 그대로.
                 result[i] = new ContextMenuItem(it.DisplayLabel, enabled ? it.Execute : null, isChecked);
             }
             return result;

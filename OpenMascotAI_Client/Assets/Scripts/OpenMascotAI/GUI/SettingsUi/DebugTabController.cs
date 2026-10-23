@@ -50,8 +50,10 @@ namespace OpenMascotAI.GUI.SettingsUi
 
         // 값 라벨(베이커가 구운 각 행의 Value)·로그 본문·측정 결과
         TMP_Text _fps, _memory, _char, _posScale, _boundsText, _focus, _mouse, _hitPart, _logText, _measureText;
-        // '캐릭터' 카드의 진단 줄(캐릭터 앱 C8)과 마지막으로 그린 상태(같은 캐릭터·같은 줄 수·같은 마지막 줄이면 다시 만들지 않는다)
-        TMP_Text _charDiag; LoadedCharacter _diagFor; int _diagLoadCount = -1, _diagRebuildCount = -1; string _diagLastRebuild;
+        // '캐릭터' 카드의 진단 줄(캐릭터 앱 C8)과 마지막으로 그린 상태(같은 캐릭터·같은 줄 수·같은 마지막 줄이면 다시 만들지 않는다). 그린 캐릭터는 약한 참조 —
+        // 캐릭터를 바꾼 뒤 탭이 다시 보일 때까지 옛 캐릭터 기록을 붙잡지 않는다(캐릭터 앱 C9 — C7·C8 검토 후속 M-13)
+        TMP_Text _charDiag; readonly System.WeakReference<LoadedCharacter> _diagFor = new System.WeakReference<LoadedCharacter>(null);
+        int _diagLoadCount = -1, _diagRebuildCount = -1; string _diagLastRebuild;
         // 로그 필터 4종·복사·지우기·측정 시작/정지·결과 복사 버튼
         Button _fVerbose, _fLog, _fWarning, _fError, _copy, _clear, _measureToggle, _measureCopy;
         ScrollRect _logScroll;
@@ -169,8 +171,9 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_charDiag == null) return;
             int load = cur != null ? cur.Diagnostics.Count : -1, rebuild = cur != null ? cur.RebuildDiagnostics.Count : -1;
             string last = rebuild > 0 ? cur.RebuildDiagnostics[rebuild - 1] : null;
-            if (ReferenceEquals(cur, _diagFor) && load == _diagLoadCount && rebuild == _diagRebuildCount && ReferenceEquals(last, _diagLastRebuild)) return;
-            _diagFor = cur; _diagLoadCount = load; _diagRebuildCount = rebuild; _diagLastRebuild = last;
+            _diagFor.TryGetTarget(out var drawnFor);   // 지난번에 그린 캐릭터(사라졌으면 null)
+            if (ReferenceEquals(cur, drawnFor) && load == _diagLoadCount && rebuild == _diagRebuildCount && ReferenceEquals(last, _diagLastRebuild)) return;
+            _diagFor.SetTarget(cur); _diagLoadCount = load; _diagRebuildCount = rebuild; _diagLastRebuild = last;
             _charDiag.text = cur != null
                 ? OpenMascotAI.Characters.Ui.CharacterUiModel.BuildDiagnosticsText(cur.Entry, cur.Diagnostics, cur.RebuildDiagnostics)
                 : OpenMascotAI.Characters.Ui.CharacterUiModel.NoDiagnosticsLabel;

@@ -77,6 +77,16 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void Failures_AndTheBadgeTip_SayWhatToDo()
+        {
+            // 할 일이 없던 실패 둘과 제목 배지 풍선(캐릭터 앱 C9 — C7·C8 검토 후속 M-12)
+            StringAssert.EndsWith("[" + SettingsLayoutSpec.MappingAutoMapLabel + "]으로 연결할 수 있어요.", MappingWindowModel.NothingToBuild);
+            StringAssert.EndsWith("확인해 주세요.", MappingWindowModel.PreviewFailed);
+            StringAssert.DoesNotContain("[취소]", MappingWindowModel.SaveBadgeTip, "이 창의 [취소]는 확인 카드의 것");
+            StringAssert.Contains("되돌리려면", MappingWindowModel.SaveBadgeTip);
+        }
+
+        [Test]
         public void DiagnosticsCard_PointsAtTheDeveloperTab_AndNamesTheBuiltinFolderFor3D()
         {
             StringAssert.Contains("'개발자 도구' 탭의 '캐릭터' 카드", MappingWindowModel.DiagnosticsCardText(vrm: false));

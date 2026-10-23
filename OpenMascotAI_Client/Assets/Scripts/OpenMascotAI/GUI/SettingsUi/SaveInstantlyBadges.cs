@@ -82,9 +82,10 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>
         /// 창 제목 줄(ChromeTitleBar)의 오른쪽 끝, 닫기 버튼(Close) 바로 왼쪽에 '바로 저장' 배지를 붙이고 풍선 도움말을 단다(멱등 — 이미 있으면 그것). 모양은 설정 창의
         /// 씬 배지(settingRt의 ContentArea — 비활성 페이지 포함)를 복제하고, 카드 머리의 배지처럼 오른쪽 끝에 둔다 — 제목 글 폭을 재지 않는다(꺼진 창의 글은 폭이 0으로
-        /// 재어진다, C5·C6 교훈). 제목 글 칸은 배지 자리만큼 오른쪽을 비운다. layer = 풍선을 그릴 창. 원본이 없으면 경고 한 줄과 null.
+        /// 재어진다, C5·C6 교훈). 제목 글 칸은 배지 자리만큼 오른쪽을 비운다. layer = 풍선을 그릴 창. tip = 풍선 글(번역한 글 — 비면 설정 창과 같은 Tip; 표정·모션 창은
+        /// 그 창의 글을 넘긴다 — 그 창의 [취소]는 확인 카드의 것이라 '[취소]로 되돌릴 수 없어요'가 헷갈렸다, 캐릭터 앱 C9 — C7·C8 검토 후속 M-12). 원본이 없으면 경고 한 줄과 null.
         /// </summary>
-        public static RectTransform AddToTitle(RectTransform titleBar, RectTransform settingRt, RectTransform layer)
+        public static RectTransform AddToTitle(RectTransform titleBar, RectTransform settingRt, RectTransform layer, string tip = null)
         {
             if (titleBar == null) return null;
             var existing = titleBar.Find(BadgeName) as RectTransform;
@@ -108,7 +109,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             var title = titleBar.Find("Title") as RectTransform;
             if (title != null) title.offsetMax = new Vector2(title.offsetMax.x - BadgeReserve - Gap, title.offsetMax.y);
             badge.gameObject.SetActive(true);
-            HoverHint.Attach(badge, layer, Loc.T(Tip));
+            HoverHint.Attach(badge, layer, tip ?? Loc.T(Tip));
             return badge;
         }
 

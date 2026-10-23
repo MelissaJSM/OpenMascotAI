@@ -22,7 +22,7 @@ namespace OpenMascotAI.Layout
             => string.IsNullOrEmpty(dndLine) ? RealTalk(on) : RealTalk(on) + "\n" + dndLine;
 
         /// <summary>
-        /// 방해 금지 줄(보고서 F13) — 리얼톡 캡처·알림 발화를 쉬는 까닭. snoozed면 트레이 "30분·1시간 조용히"의 남은 분, quietHours면 정해 둔 시간대,
+        /// 방해 금지 줄(보고서 F13) — 리얼톡 캡처·알림 발화를 쉬는 까닭. snoozed면 트레이 '먼저 말 걸기 30분·1시간 쉬기'의 남은 분, quietHours면 정해 둔 시간대,
         /// busyApp이면 목록의 프로그램이 앞에 있다. 막히지 않았으면 "". 앞의 것이 먼저다(판정 순서와 같다).
         /// </summary>
         public static string DndLine(bool snoozed, int snoozeRemainingMinutes, bool quietHours, bool busyApp)

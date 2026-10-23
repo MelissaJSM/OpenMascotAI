@@ -3,7 +3,8 @@
 // 화면 글 모음(순수, 스펙 2026-10-16 character-app-ui §10-1) — 금지어 검사기 scripts/ui/check_simple_view.py의 입력 형식
 // [{"lang", "where", "text"}]로 모은다(같은 언어·자리·글은 한 번만, 빈 글은 뺀다). 단계 표지가 없는 설정 줄은 text를 비우고
 // "unclassified"에 "카드/행"을 적는다(검사기는 빈 글을 건너뛰고, 수집 실행은 그 칸으로 분류 누락을 센다). 서식 태그(<b>·<color>…)는 걷는다.
-// 칸을 넘친 글(TMP 넘침·말줄임 — 캐릭터 앱 C7·C8: 한글 줄바꿈 규칙을 바꾼 전후의 잘림·넘침 비교)도 같은 꼴로 text를 비우고 "overflow"에 "경로 | 글"을 적는다.
+// 칸을 넘친 글(TMP 넘침·말줄임 — 캐릭터 앱 C7·C8: 한글 줄바꿈 규칙을 바꾼 전후의 잘림·넘침 비교, 줄바꿈 없는 글의 가로 넘침 — C9 IsOverflowing)도 같은 꼴로
+// text를 비우고 "overflow"에 "경로 | 글"을 적는다.
 // 쓰는 곳: GUI/Localize/UiTextDump(실빌드 -uitextdump, 나)·Tests/EditMode/UiText(순수 모델 글 내보내기, 가).
 // EN: Pure collector of on-screen text in the checker's [{lang, where, text}] format (deduplicated, blanks dropped, rich-text tags
 //     stripped); unclassified settings rows go in as empty text with an "unclassified" field. Used by the -uitextdump runtime dump
@@ -78,6 +79,17 @@ namespace OpenMascotAI.Layout
             _items.Add(new Item(lang ?? "", where ?? "", "", null, path + " | " + StripTags(text).Replace("\n", "⏎")));
             return true;
         }
+
+        /// <summary>가로 넘침으로 보지 않는 폭 차이(px) — 반올림.</summary>
+        public const float OverflowSlackPx = 0.5f;
+
+        /// <summary>
+        /// 글이 칸을 넘쳤는가 — TMP의 넘침(isTextOverflowing)·말줄임(isTextTruncated) 표시, 또는 줄바꿈 없는 글의 한 줄 폭(preferredWidth)이 칸 폭을 넘을 때.
+        /// TMP는 줄바꿈 없음 + 넘침(Overflow) 모드에서 가로로 넘쳐도 표시를 세우지 않는다(메인 씬 글의 3분의 1가량이 이 꼴 — 캐릭터 앱 C9, C7·C8 검토 후속 M-2).
+        /// 크기 자동 맞춤 글은 TMP가 줄여 그리고 선호 폭은 가장 큰 크기로 재므로 가로 폭을 보지 않는다. 실빌드 글 쏟기(GUI/Localize/UiTextDump)가 부른다.
+        /// </summary>
+        public static bool IsOverflowing(bool tmpOverflowing, bool tmpTruncated, bool wraps, bool autoSize, float preferredWidth, float rectWidth)
+            => tmpOverflowing || tmpTruncated || (!wraps && !autoSize && preferredWidth > rectWidth + OverflowSlackPx);
 
         /// <summary>서식 태그(&lt;b&gt;·&lt;color=…&gt;·&lt;link&gt; 등)를 걷고 앞뒤 공백을 지운다. null이면 "".</summary>
         public static string StripTags(string text)

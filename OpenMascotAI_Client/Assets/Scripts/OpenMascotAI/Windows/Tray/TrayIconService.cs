@@ -447,8 +447,9 @@ namespace OpenMascotAI.Windows.Tray
                     // 잠금 중 항목은 회색(선택 불가) — 메뉴가 잠금 우회 통로로 보이지 않게.
                     if (item.IsEnabled != null && !item.IsEnabled())
                         flags |= MfGrayed;
-                    // 문구도 띄울 때마다 묻는다 — "30분 조용히 (12분 남음)"처럼 바뀌는 항목(F13). Unity API를 부르지 않는 순수 델리게이트다.
-                    AppendMenu(menu, flags, (IntPtr)item.CommandId, item.DisplayLabel ?? string.Empty);
+                    // 문구도 띄울 때마다 묻는다 — "먼저 말 걸기 30분 쉬기 (12분 남음)"처럼 바뀌는 항목(F13). Unity API를 부르지 않는 순수 델리게이트다.
+                    // Win32 메뉴는 '&'를 단축키 표시로 먹으므로 '&&'로 넣는다(영어 "Lock & password" — 캐릭터 앱 C9, C7·C8 검토 후속 I-3).
+                    AppendMenu(menu, flags, (IntPtr)item.CommandId, TrayMenuModel.NativeLabel(item.DisplayLabel));
                 }
 
                 // 메뉴 밖 클릭으로 닫히게 하려면 소유 창이 전경이어야 함 (MSDN 권장 패턴)

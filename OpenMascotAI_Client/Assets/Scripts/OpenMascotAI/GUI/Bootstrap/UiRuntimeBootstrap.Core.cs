@@ -424,7 +424,12 @@ namespace OpenMascotAI.GUI.Bootstrap
                 var mapCtrl = ctx.MappingRt.GetComponent<CharacterUi.CharacterMappingController>();
                 var emotial = gm.EmotialController != null
                     ? gm.EmotialController : Object.FindFirstObjectByType<EmotialController>();
-                if (mapCtrl != null) mapCtrl.Bind(ctx.CharHost, emotial, ctx.Drag);
+                if (mapCtrl != null)
+                {
+                    mapCtrl.Bind(ctx.CharHost, emotial, ctx.Drag);
+                    // Esc는 펼친 확인 카드를 먼저 접는다 — 설정 창과 같은 규칙(C5·C6 검토 후속 I2; 캐릭터 앱 C9, C7·C8 검토 후속 M-5: 전에는 Esc 한 번에 카드째 닫혔다)
+                    if (ctx.MappingRt.TryGetComponent(out WindowChrome mapChrome)) mapChrome.BeforeClose = fromEscape => mapCtrl.AllowClose(fromEscape);
+                }
                 else Debug.LogWarning("[UiBootstrap] CharacterMappingController 미부착 — 베이커 재실행 필요");
             }
         }

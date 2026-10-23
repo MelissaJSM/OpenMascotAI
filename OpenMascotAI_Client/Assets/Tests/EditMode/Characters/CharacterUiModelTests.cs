@@ -284,8 +284,14 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void ManifestSaveFailed_BodySaysWhatHappened_DetailNamesCharacterPathAndLock()
         {
-            // 스펙 §7(캐릭터 앱 C8) — 본문은 무슨 일인지와 그 결과, 파일 이름·경로는 '▸ 자세히'
-            Assert.AreEqual("캐릭터 설정 파일을 저장하지 못했어요. 앱을 다시 켜면 이번 변경이 사라져요.", CharacterUiModel.ManifestSaveFailedBody);
+            // 스펙 §7(캐릭터 앱 C8·C9) — 본문은 무슨 일인지·그 결과·할 일, 경우마다(C7·C8 검토 후속 M-6), 파일 이름·경로는 '▸ 자세히'
+            Assert.AreEqual("캐릭터 설정 파일을 저장하지 못했어요. 지금 바꾼 것은 앱을 다시 켜면 사라져요 — 잠시 뒤 다시 바꾸면 그때 함께 저장돼요.", CharacterUiModel.ManifestSaveFailedBody);
+            Assert.AreEqual("캐릭터 설정 파일을 저장하지 못해 바꾸지 않았어요. 잠시 뒤 다시 해 주세요.", CharacterUiModel.ManifestSaveRevertedBody);
+            StringAssert.DoesNotContain("사라져요", CharacterUiModel.ManifestSaveRevertedBody, "되돌렸으니 사라질 변경이 없다");
+            StringAssert.StartsWith("이미지는 바꿨지만", CharacterUiModel.ManifestSaveImageBody);
+            StringAssert.Contains("다음에 설정이 저장될 때 함께 적혀요", CharacterUiModel.ManifestSaveImageBody);
+            foreach (var body in new[] { CharacterUiModel.ManifestSaveFailedBody, CharacterUiModel.ManifestSaveRevertedBody, CharacterUiModel.ManifestSaveImageBody })
+                StringAssert.DoesNotContain("니다", body, "해요체");
             // 2026-08-29 제보: 파일명이 전 캐릭터 공통(lucia.character.json)이라 "루시아 에러"로 오인했다 — 자세히에 캐릭터 이름과 잠금 힌트를 함께
             var detail = CharacterUiModel.ManifestSaveFailedDetail("히요리", "Characters/hiyori");
             StringAssert.StartsWith("히요리 — ", detail);

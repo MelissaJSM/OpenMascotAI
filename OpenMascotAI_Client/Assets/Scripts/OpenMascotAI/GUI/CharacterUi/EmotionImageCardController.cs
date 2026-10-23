@@ -137,9 +137,8 @@ namespace OpenMascotAI.GUI.CharacterUi
                 Refresh();
                 return;
             }
-            if (!saved)
-                CharacterAlert.Show(Loc.T("저장 실패"), Loc.F("{0}\n이미지는 바뀌었고 다음에 저장할 때 함께 기록돼요.", CharacterUiModel.ManifestSaveFailedBody),
-                    CharacterUiModel.ManifestSaveFailedDetail(m.displayName, dir));   // 캐릭터 이름·파일 경로는 '▸ 자세히'(캐릭터 앱 C8)
+            if (!saved)   // 이미지는 바뀌었고 다음 저장 때 적힌다 — 그 경우의 본문(캐릭터 앱 C9 — C7·C8 검토 후속 M-6), 캐릭터 이름·파일 경로는 '▸ 자세히'(C8)
+                CharacterAlert.Show(Loc.T("저장 실패"), CharacterUiModel.ManifestSaveImageBody, CharacterUiModel.ManifestSaveFailedDetail(m.displayName, dir));
             // 성공하되 경고 진단(예: 4096 초과 축소)이 있으면 괄호로 덧붙인다.
             _lastMessage = string.IsNullOrEmpty(diag)
                 ? Loc.F("{0} 이미지를 바꿨어요.", EmotionImageSlots.Label(slot))
@@ -160,7 +159,8 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (!m.Save(dir))
             {
                 m.SetEmotionImage(slot, previous);
-                CharacterAlert.Show(Loc.T("저장 실패"), CharacterUiModel.ManifestSaveFailedBody, CharacterUiModel.ManifestSaveFailedDetail(m.displayName, dir));
+                // 되돌렸으니 "사라져요"가 아니다 — 되돌린 경우의 본문(캐릭터 앱 C9 — C7·C8 검토 후속 M-6)
+                CharacterAlert.Show(Loc.T("저장 실패"), CharacterUiModel.ManifestSaveRevertedBody, CharacterUiModel.ManifestSaveFailedDetail(m.displayName, dir));
                 return;
             }
             CharacterEmotionImageStore.Reset(dir, slot, previous);   // emotion/ 안의 관리 파일만 삭제

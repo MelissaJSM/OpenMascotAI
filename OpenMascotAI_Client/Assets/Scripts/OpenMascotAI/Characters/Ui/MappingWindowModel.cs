@@ -28,6 +28,11 @@ namespace OpenMascotAI.Characters.Ui
         // ── 바로 저장(스펙 §9-1 ⑧ — 창의 모든 변경은 그 자리에서 캐릭터 파일에 저장된다) ──
         /// <summary>맨 위 한 줄 — 바로 저장되고, 처음부터 다시 하는 길은 [폴더 파일로 다시 배정].</summary>
         public const string SaveNote = "바꾸면 바로 저장돼요. 연결을 처음부터 다시 하려면 [폴더 파일로 다시 배정]을 쓰세요.";   // loc-key
+        /// <summary>
+        /// 제목 줄 '바로 저장' 배지의 풍선 — 설정 창 배지의 "[취소]로 되돌릴 수 없어요"는 이 창에서 헷갈린다(이 창의 [취소]는 확인 카드의 것 — 캐릭터 앱 C9,
+        /// C7·C8 검토 후속 M-12). 무엇이 저장되고 어떻게 되돌리는지만.
+        /// </summary>
+        public const string SaveBadgeTip = "바꾸는 즉시 캐릭터 설정 파일에 저장돼요. 되돌리려면 다시 바꿔 주세요.";   // loc-key
 
         // ── 버튼(제목은 실패 알림의 제목으로도 쓴다 — 하려던 일) ──
         /// <summary>[표정·모션 만들기].</summary>
@@ -104,13 +109,13 @@ namespace OpenMascotAI.Characters.Ui
         public const string NotLoaded = "캐릭터를 아직 다 불러오지 못했어요. 잠시 뒤 다시 해 주세요.";   // loc-key
         /// <summary>캐릭터 설정의 model3 경로가 잘못됐거나 캐릭터 폴더 밖이다(만들기).</summary>
         public const string BadModelPath = "캐릭터 파일 위치를 알 수 없어 만들지 않았어요. [폴더 파일로 다시 배정]을 한 뒤 다시 해 주세요.";   // loc-key
-        /// <summary>만들 수 있는 것이 없었다(움직일 부분을 찾지 못함).</summary>
-        public const string NothingToBuild = "이 캐릭터에서는 표정·모션을 만들 수 없었어요. 움직일 수 있는 부분을 찾지 못했어요.";   // loc-key
+        /// <summary>만들 수 있는 것이 없었다(움직일 부분을 찾지 못함) — 할 일은 캐릭터의 원래 파일을 연결하는 길(캐릭터 앱 C9 — C7·C8 검토 후속 M-12: 전에는 할 일이 없었다).</summary>
+        public const string NothingToBuild = "이 캐릭터에서는 표정·모션을 만들 수 없었어요. 움직일 수 있는 부분을 찾지 못했어요. 캐릭터 폴더의 표정·모션 파일은 [폴더 파일로 다시 배정]으로 연결할 수 있어요.";   // loc-key
         /// <summary>만든 파일을 하나도 쓰지 못했다.</summary>
         public const string WriteFailed = "만든 파일을 캐릭터 폴더에 저장하지 못했어요. 폴더 쓰기 권한과 디스크 공간을 확인해 주세요.";   // loc-key
         /// <summary>모션 미리보기 실패 알림의 제목.</summary>
         public const string PreviewTitle = "미리보기";   // loc-key
-        /// <summary>모션 미리보기 실패(옛 '로드되지 않은 모션입니다: {0}'·'모션 파일을 읽을 수 없습니다: {0}' — 파일은 자세히).</summary>
-        public const string PreviewFailed = "이 움직임을 불러오지 못해 미리 보여 줄 수 없어요.";   // loc-key
+        /// <summary>모션 미리보기 실패(옛 '로드되지 않은 모션입니다: {0}'·'모션 파일을 읽을 수 없습니다: {0}' — 파일은 자세히). 할 일은 그 파일을 보는 것(C9 — 검토 후속 M-12).</summary>
+        public const string PreviewFailed = "이 움직임을 불러오지 못해 미리 보여 줄 수 없어요. '▸ 자세히'의 파일이 그대로 있는지 확인해 주세요.";   // loc-key
     }
 }

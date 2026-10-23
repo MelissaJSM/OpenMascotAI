@@ -2,7 +2,8 @@
 // Tests/EditMode/Characters/MappingNamesTests.cs
 // 표정·모션 설정 창의 표시 이름(Characters/Ui/MappingNames — 캐릭터 앱 C8, 스펙 2026-10-16 character-app-ui §7·§10-4): 자동 생성 이름표가 만들기가 쓰는 파일
 // 모두를 덮고(카탈로그 소스를 글로 읽는다 — 파일 이름이 늘면 여기서 걸린다) 모션 이름이 겹치지 않는지, 폴더·확장자 빼기, 겹치는 이름의 폴더 괄호, 3D 표준 키의
-// 한국어 이름, 출처 표시 줄 라벨.
+// 한국어 이름, 출처 표시 줄 라벨. 캐릭터 앱 C9(C7·C8 검토 후속): 3D 기본 제공 움직임 이름표가 실제 DefaultVrma 폴더와 1:1(폴더가 없으면 건너뛴다 — I-5),
+// '목록 밖' 풍선이 폴더에 있는지로 갈린다(M-7), 알려진 확장자만 떼고 같은 폴더 겹침은 파일 이름 통째로(M-8).
 // EN: Display names for the expressions & motions window — the auto-generated name table covers every catalog file with unique motion
 //     names, folder/extension stripping, parenthesised folders for colliding names, Korean VRM preset names and the source-word row label.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -75,6 +76,45 @@ namespace OpenMascotAI.Characters.Tests
             Assert.That(MappingNames.Folder("c.vrma"), Is.EqualTo(""));
             Assert.That(MappingNames.Stem(""), Is.EqualTo(""));
             Assert.That(MappingNames.Stem(".hidden"), Is.EqualTo(".hidden"), "첫 글자가 점이면 확장자가 아니다");
+            // 알려진 확장자만 뗀다 — 이름 안의 '.'은 그대로(캐릭터 앱 C9 — C7·C8 검토 후속 M-8)
+            Assert.That(MappingNames.Stem("motion/wave.v1.motion3.json"), Is.EqualTo("wave.v1"));
+            Assert.That(MappingNames.Stem("Hiyori.EXP3.JSON"), Is.EqualTo("Hiyori"), "확장자는 대소문자 무시");
+            Assert.That(MappingNames.Stem("notes.txt"), Is.EqualTo("notes.txt"), "모르는 확장자는 그대로");
+            Assert.That(MappingNames.FileName(@"a\b\wave.vrma"), Is.EqualTo("wave.vrma"));
+        }
+
+        [Test]
+        public void DisplayNames_KeepDotsInTheName_AndUseTheFileNameWhenTheFolderAlsoMatches()
+        {
+            // 같은 폴더의 "wave.v1"·"wave.v2"가 둘 다 "wave"가 되던 것(C7·C8 검토 후속 M-8)
+            Assert.That(MappingNames.DisplayNames(new[] { "motion/wave.v1.motion3.json", "motion/wave.v2.motion3.json" }), Is.EqualTo(new[] { "wave.v1", "wave.v2" }));
+            // 이름도 폴더도 같으면(확장자만 다르다) 파일 이름을 통째로
+            Assert.That(MappingNames.DisplayNames(new[] { "a/wave.motion3.json", "a/WAVE.vrma", "b/wave.vrma" }),
+                Is.EqualTo(new[] { "wave.motion3.json (a)", "WAVE.vrma (a)", "wave (b)" }));
+        }
+
+        [Test]
+        public void OrphanTip_SaysWhetherTheFileIsInTheFolder()
+        {
+            // '목록 밖' 줄은 대개 폴더에 있지만 목록 후보 규칙 밖인 파일이다(로드 검증이 없는 파일을 거른다 — C7·C8 검토 후속 M-7)
+            StringAssert.StartsWith("폴더에 있지만 이 목록의 후보가 아닌 파일이에요", MappingNames.OrphanTipFor(inFolder: true));
+            StringAssert.StartsWith("폴더에서 찾지 못했지만", MappingNames.OrphanTipFor(inFolder: false));
+        }
+
+        [Test]
+        public void BuiltinNames_MatchTheShippedDefaultVrma_OneToOne()
+        {
+            // 3D 기본 제공 움직임은 앱이 싣는 글 — 한국어 이름표가 실제 폴더(CharacterPacks/DefaultVrma — 저장소 밖)의 키와 1:1이어야 한다(C7·C8 검토 후속 I-5)
+            var packRoot = CharacterPaths.PackRootDefault();
+            if (!Directory.Exists(CharacterPaths.DefaultVrmaRoot(packRoot))) Assert.Ignore("DefaultVrma 폴더가 없다(저장소 밖 — CharacterPacks): " + packRoot);
+            var keys = OpenMascotAI.Characters.Vrm.Motion.DefaultVrmaScan.ScanKeys(packRoot, null);
+            Assert.That(keys.Count, Is.EqualTo(52), "idle 18·react 9·touch 25");
+            foreach (var key in keys)
+                Assert.That(MappingNames.TryBuiltinName(key, out _), Is.True, key + " — 이름표에 없다");
+            Assert.That(MappingNames.BuiltinNames.Count, Is.EqualTo(keys.Count), "이름표에 폴더 밖 키가 있다");
+            Assert.That(MappingNames.BuiltinNames.Values.Distinct().Count(), Is.EqualTo(MappingNames.BuiltinNames.Count), "이름이 겹친다");
+            Assert.That(MappingNames.TryBuiltinName("idle/angry/arms_folded_idle.vrma", out var name) && name == "팔짱 끼고 서 있기", Is.True);
+            Assert.That(MappingNames.TryBuiltinName("idle/happy/my_own.vrma", out _), Is.False, "사용자가 넣은 파일은 이름표 밖");
         }
 
         [Test]

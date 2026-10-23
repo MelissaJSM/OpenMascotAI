@@ -58,6 +58,19 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
+        public void IsOverflowing_SeesTheHorizontalOverflowOfNoWrapText()
+        {
+            // TMP 표시(넘침·말줄임)는 그대로 넘침
+            Assert.That(UiTextDumpModel.IsOverflowing(true, false, true, false, 10f, 100f), Is.True, "TMP 넘침");
+            Assert.That(UiTextDumpModel.IsOverflowing(false, true, false, false, 10f, 100f), Is.True, "말줄임");
+            // 줄바꿈 없는 글 — TMP가 표시를 세우지 않아도 한 줄 폭이 칸 폭을 넘으면 넘침(캐릭터 앱 C9 — C7·C8 검토 후속 M-2)
+            Assert.That(UiTextDumpModel.IsOverflowing(false, false, wraps: false, autoSize: false, preferredWidth: 126f, rectWidth: 104f), Is.True);
+            Assert.That(UiTextDumpModel.IsOverflowing(false, false, false, false, 100.4f, 100f), Is.False, "반 픽셀까지는 반올림");
+            Assert.That(UiTextDumpModel.IsOverflowing(false, false, wraps: true, autoSize: false, preferredWidth: 300f, rectWidth: 100f), Is.False, "줄바꿈 글의 넘침은 TMP 표시가 본다");
+            Assert.That(UiTextDumpModel.IsOverflowing(false, false, false, autoSize: true, preferredWidth: 300f, rectWidth: 100f), Is.False, "크기 자동 맞춤 글은 TMP가 줄여 그린다");
+        }
+
+        [Test]
         public void ToJson_EscapesQuotesBackslashesAndControls()
         {
             var m = new UiTextDumpModel();

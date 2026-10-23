@@ -80,8 +80,8 @@ namespace OpenMascotAI.Layout
         /// <summary>자비스 모드 체크 상태 소스.</summary>
         public Func<bool> JarvisOn;
         /// <summary>잠금 화면(LockPanel)이 떠 있는가. null이면 잠금 개념 없음(전부 활성).
-        /// 잠금 중에는 재시작·종료만 남기고 전부 비활성 — 트레이/우클릭 메뉴가 잠금 우회
-        /// 통로가 되면 안 된다(액션 쪽 unlocked() 가드는 심층 방어로 그대로 둔다).</summary>
+        /// 잠금 중에는 앱 다시 시작·종료·캐릭터 보이기만 남기고 전부 비활성 — 트레이/우클릭 메뉴가 잠금 우회
+        /// 통로가 되면 안 된다(캐릭터 보이기는 숨은 창의 유일한 복구 경로라 남긴다; 액션 쪽 unlocked() 가드는 심층 방어로 그대로 둔다).</summary>
         public Func<bool> Locked;
     }
 
@@ -219,5 +219,11 @@ namespace OpenMascotAI.Layout
             if (!on) return Loc.T("다시 리얼톡·알림으로 먼저 말을 걸어요");
             return minutes >= 60 ? Loc.T("1시간 동안 리얼톡·알림으로 먼저 말을 걸지 않아요") : Loc.T("30분 동안 리얼톡·알림으로 먼저 말을 걸지 않아요");
         }
+
+        /// <summary>
+        /// Win32 메뉴(트레이)에 넣을 글 — '&amp;'를 '&amp;&amp;'로 바꾼다. Win32 메뉴는 '&amp;'를 다음 글자의 단축키 밑줄로 먹어 영어 "Lock &amp; password"가
+        /// "Lock  password"로 보였다(캐릭터 앱 C9 — C7·C8 검토 후속 I-3). 우클릭 메뉴(TMP)는 글 그대로 그린다. null이면 빈 글.
+        /// </summary>
+        public static string NativeLabel(string label) => string.IsNullOrEmpty(label) ? string.Empty : label.Replace("&", "&&");
     }
 }

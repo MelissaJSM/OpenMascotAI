@@ -173,7 +173,8 @@ namespace OpenMascotAI.GUI.SettingsUi
             {
                 var go = Instantiate(_settingController.VramStatus, _settingController.GpuInfoParent);
                 OpenMascotAI.GUI.Localize.SceneLocalizer.Apply(go);   // Vram.prefab 에셋의 구운 한국어 — 씬 스윕 뒤에 생긴다
-                _gpuPool.Add(go.GetComponent<GpuVramItemUI>() ?? go.AddComponent<GpuVramItemUI>());
+                if (!go.TryGetComponent(out GpuVramItemUI item)) item = go.AddComponent<GpuVramItemUI>();   // '??' 대신 — 에디터의 컴포넌트 가짜 null(캐릭터 앱 C9, C7·C8 검토 후속 I-2)
+                _gpuPool.Add(item);
             }
             for (int i = 0; i < _gpuPool.Count; i++)
             {

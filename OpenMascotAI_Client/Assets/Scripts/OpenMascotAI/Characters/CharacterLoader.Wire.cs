@@ -122,7 +122,7 @@ namespace OpenMascotAI.Characters
             foreach (var id in mouthIds)
                 if (paramById.TryGetValue(id, out var p) && p.GetComponent<CubismMouthParameter>() == null)
                     p.gameObject.AddComponent<CubismMouthParameter>();
-            var mouth = root.GetComponent<CubismMouthController>() ?? root.AddComponent<CubismMouthController>();
+            if (!root.TryGetComponent(out CubismMouthController mouth)) mouth = root.AddComponent<CubismMouthController>();   // '??' 대신 — 에디터의 컴포넌트 가짜 null(캐릭터 앱 C9, C7·C8 검토 후속 I-2)
             // 구 씬 실측 BlendMode 1 = Additive(enum은 Override=0/Additive=1/Multiply=2).
             // Multiply면 기본값 0인 모델에서 0을 곱하게 되어 입이 아예 안 열린다.
             mouth.BlendMode = CubismParameterBlendMode.Additive; mouth.MouthOpening = 1f;
@@ -234,7 +234,8 @@ namespace OpenMascotAI.Characters
             var root = c.Root; var model = c.Model;
 
             // 표정 컨트롤러(ToModel OW=true가 부착) 확보
-            c.Expression = root.GetComponent<CubismExpressionController>() ?? root.AddComponent<CubismExpressionController>();
+            if (!root.TryGetComponent(out CubismExpressionController expression)) expression = root.AddComponent<CubismExpressionController>();   // '??' 대신(I-2)
+            c.Expression = expression;
             // 씬 실측: MainScene 오버라이드 UseLegacyBlendCalculation=1 — 표정 전환 블렌딩을 현재 앱과 동일하게
             c.Expression.UseLegacyBlendCalculation = true;
 

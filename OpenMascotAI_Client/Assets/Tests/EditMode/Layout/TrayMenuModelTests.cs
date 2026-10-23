@@ -440,5 +440,33 @@ namespace OpenMascotAI.Layout.Tests
             var menu = ContextMenuModel.FromTray(TrayMenuModel.Build(a));
             Assert.That(menu.Any(i => i.Label == "먼저 말 걸기 1시간 쉬기 (5분 남음)" && i.Checked == true), Is.True, "캐릭터 우클릭 메뉴도 남은 시간을 보인다");
         }
+
+        [Test]
+        public void NativeLabel_DoublesAmpersands_ForEveryEnglishTrayLabel()
+        {
+            // Win32 메뉴는 '&'를 단축키 밑줄로 먹는다 — 영어 "Lock & password"가 "Lock  password"로 보였다(캐릭터 앱 C9 — C7·C8 검토 후속 I-3)
+            Assert.That(TrayMenuModel.NativeLabel("Lock & password"), Is.EqualTo("Lock && password"));
+            Assert.That(TrayMenuModel.NativeLabel("잠금·비밀번호"), Is.EqualTo("잠금·비밀번호"));
+            Assert.That(TrayMenuModel.NativeLabel(null), Is.EqualTo(""));
+            // 번역 표(Resources/Localization/en.json)를 그대로 읽어 영어 트레이 라벨 모두를 본다
+            var table = System.IO.File.ReadAllText(System.IO.Path.Combine(UnityEngine.Application.dataPath, "Resources", "Localization", "en.json"));
+            try
+            {
+                Assert.That(OpenMascotAI.Localization.Loc.Init(OpenMascotAI.Localization.Loc.English, table), Is.True, "영어 번역 표(Resources/Localization/en.json)를 읽지 못했다");
+                var labels = TrayMenuModel.Build(DummyActions()).Where(i => i.Kind != TrayItemKind.Separator).Select(i => i.Label).ToList();
+                labels.AddRange(TrayMenuModel.SnoozeOptions.Select(m => TrayMenuModel.SnoozeLabel(m, 12)));
+                Assert.That(labels.Any(l => l.Contains("&")), Is.True, "'&'가 든 영어 라벨(Lock & password)이 없다 — 이 테스트가 볼 것이 없다");
+                foreach (var label in labels)
+                {
+                    var native = TrayMenuModel.NativeLabel(label);
+                    Assert.That(native.Replace("&&", ""), Does.Not.Contain("&"), label);
+                    Assert.That(native.Replace("&&", "&"), Is.EqualTo(label), label);
+                }
+            }
+            finally
+            {
+                OpenMascotAI.Localization.Loc.ResetForTests();   // 다른 테스트는 한국어 원문을 본다
+            }
+        }
     }
 }

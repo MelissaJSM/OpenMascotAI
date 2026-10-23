@@ -205,7 +205,11 @@ namespace OpenMascotAI.JarvisHost
                     case "open_tab":
                     {
                         if (gm.SettingController == null) return null;
-                        if (!TryParseTab(value, out var tab)) return null;
+                        // 모르는 탭 이름은 실패(not_done) — 넘긴 값과 탭 이름 목록을 돌려준다(전에는 null이라 "'open_tab'은(는) 제가 할 수 없는 동작이에요"로 보고됐다,
+                        // 캐릭터 앱 C9 — C7·C8 검토 후속 M-4; 짧은 이름·영어 화면 이름은 SettingsTabNames가 받는다)
+                        if (!TryParseTab(value, out var tab))
+                            return JarvisMascotActions.NotDone(SettingsTabNames.NotFoundResult(value, Enum.GetNames(typeof(UISettingEnums.TabsEnum)),
+                                !SettingsViewFilter.IsTabHidden((int)UISettingEnums.TabsEnum.Debug)));
                         // 고급 전용 탭(개발자 도구)은 '고급 설정 보기'가 꺼져 있으면 열지 않는다 — 스위치를 대신 켜지 않고 켜는 곳을 알려 준다(스펙 2026-10-16 §2-4, 관리 패널 2단계와 같은 규칙).
                         // 열지 않았으니 성공이 아니다 — NotDone 표지로 돌려주면 도구가 실패(not_done)로 보고한다(캐릭터 앱 C7 — C2 검토 후속: 전에는 성공으로 적혀 모델·실행 기록이 '열었다'로 읽었다)
                         if (SettingsViewFilter.IsTabHidden((int)tab))

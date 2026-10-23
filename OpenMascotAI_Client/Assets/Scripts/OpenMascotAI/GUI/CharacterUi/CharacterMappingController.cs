@@ -58,6 +58,8 @@ namespace OpenMascotAI.GUI.CharacterUi
         // _suppress: Populate가 값을 주입하는 동안 onValueChanged 무시 / _wired: 고정 위젯 리스너는 첫 Bind에서 1회만 /
         // _previewing: 미리보기 표정이 얼굴에 올라가 있음(StopPreview가 되돌릴지 판단) / _pickingGroup: "캐릭터에서 고르기" 대기 중인 그룹(-1이면 없음).
         bool _suppress, _wired, _previewing; int _pickingGroup = -1; Coroutine _previewCo;
+        // 지난 Populate가 목록을 채우다 실패했는가 — 그때는 상태 줄에 실패 줄이 있으니 부르는 쪽이 결과 줄로 덮지 않는다(캐릭터 앱 C9 — C7·C8 검토 후속 M-9)
+        bool _fillFailed;
         // 런타임 덧붙임(캐릭터 앱 C8) — 맨 위 한 줄·상태 줄(버튼 위 안내를 복제한 글), 고급 카드 둘, 풍선을 그릴 창, '고급 설정 보기' 구독 여부
         TMP_Text _saveNote, _status; GameObject _groupCard, _diagCard; RectTransform _panelRt; bool _viewHooked;
         /// <summary>맨 위 한 줄·상태 줄 오브젝트 이름(창 세로 묶음의 자식 — 제목 줄 바로 아래).</summary>
@@ -149,7 +151,8 @@ namespace OpenMascotAI.GUI.CharacterUi
         public void InstallViewExtras(RectTransform settingRt)
         {
             var titleBar = transform.Find("ChromeTitleBar") as RectTransform;
-            OpenMascotAI.GUI.SettingsUi.SaveInstantlyBadges.AddToTitle(titleBar, settingRt, (RectTransform)transform);
+            // 풍선은 이 창의 글 — 설정 창 배지의 '[취소]로 되돌릴 수 없어요'는 이 창(확인 카드의 [취소])에서 헷갈렸다(캐릭터 앱 C9 — C7·C8 검토 후속 M-12)
+            OpenMascotAI.GUI.SettingsUi.SaveInstantlyBadges.AddToTitle(titleBar, settingRt, (RectTransform)transform, Loc.T(MappingWindowModel.SaveBadgeTip));
             if (_saveNote == null) _saveNote = CloneHintLine(SaveNoteName, titleBar);
             if (_saveNote != null) _saveNote.text = Loc.T(MappingWindowModel.SaveNote);
             if (_status == null) _status = CloneHintLine(StatusLineName, _saveNote != null ? _saveNote.transform : titleBar);
@@ -215,7 +218,8 @@ namespace OpenMascotAI.GUI.CharacterUi
         public void Populate()
         {
             SetPicking(-1);   // 다시 채우면 고르기 안내 문구가 사라진다 — 무장도 함께 푼다(억제 해제 포함)
-            SetStatus("");    // 지난 결과 한 줄도 — 결과를 알리는 쪽은 다시 채운 뒤에 쓴다
+            SetStatus("");    // 지난 결과 한 줄도 — 결과를 알리는 쪽은 다시 채운 뒤에 쓴다(채우기가 실패했으면 쓰지 않는다 — _fillFailed)
+            _fillFailed = false;
             bool vrm = M != null && M.Kind == CharacterKind.Vrm;
             // 자동 생성은 Live2D 전용(스펙 §8) — 캐릭터가 없을 때도 비활성(눌러도 아무 일이 없는 버튼을 막는다).
             // 3D에서는 라벨에도 이유를 적는다 — 꺼진 버튼만 보면 "화면이 안 바뀐 것"으로 오인된다(2026-08-22 테스트 피드백).
@@ -272,6 +276,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 // 행이 사라진 카드에 "체크가 없다"는 경고만 남으면 원인을 잘못 짚는다 — 캐릭터 없음 경로와 같이 숨긴다.
                 foreach (var row in _emptyHints.Values) if (row != null) row.SetActive(false);
                 SetStatus(Loc.T(MappingWindowModel.FillFailed), warn: true);   // 원문(예외)은 앱 기록(위 LogException — 개발자 도구 '앱 기록')
+                _fillFailed = true;   // 부르는 쪽(다시 배정·지우기·만들기)이 이 줄을 결과 줄로 덮지 않게(M-9)
             }
             finally
             {

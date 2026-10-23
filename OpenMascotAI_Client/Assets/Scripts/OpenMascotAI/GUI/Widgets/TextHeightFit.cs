@@ -61,6 +61,9 @@ namespace OpenMascotAI.GUI.Widgets
                 group.childControlHeight = true;
                 group.childForceExpandWidth = true;
                 group.childForceExpandHeight = false;
+                // 글의 세로 정렬을 묶음 자리로(캐릭터 앱 C9 — C7·C8 검토 후속 M-1: 기본값 위 정렬이라 가운데 정렬이던 짧은 안내 글이 칸 맨 위로 붙었다)
+                var align = TextFitRules.GroupAlignment(text.verticalAlignment == VerticalAlignmentOptions.Top, text.verticalAlignment == VerticalAlignmentOptions.Bottom);
+                group.childAlignment = align == FitAlign.Top ? TextAnchor.UpperLeft : align == FitAlign.Bottom ? TextAnchor.LowerLeft : TextAnchor.MiddleLeft;
             }
             if (!box.TryGetComponent(out LayoutElement element))
             {

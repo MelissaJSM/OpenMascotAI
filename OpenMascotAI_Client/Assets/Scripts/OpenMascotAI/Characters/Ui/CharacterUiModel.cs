@@ -336,10 +336,18 @@ namespace OpenMascotAI.Characters.Ui
         }
 
         /// <summary>
-        /// 캐릭터 설정 파일 저장 실패 알림 본문(스펙 2026-10-16 character-app-ui §7 — 캐릭터 앱 C8): 무슨 일인지와 그 결과. 파일 이름·경로·캐릭터 이름은 '▸ 자세히'
-        /// (ManifestSaveFailedDetail). 부르는 곳: 표정·모션 창·캐릭터 카드·감정 이미지 카드(CharacterAlert.Show(제목, 본문, 자세히)).
+        /// 캐릭터 설정 파일 저장 실패 알림 본문(스펙 2026-10-16 character-app-ui §7 — 캐릭터 앱 C8): 무슨 일인지·그 결과·할 일. 파일 이름·경로·캐릭터 이름은 '▸ 자세히'
+        /// (ManifestSaveFailedDetail). 바꾼 것을 메모리에 둔 채 저장만 못 한 경우 — 다음에 저장이 되면 함께 적힌다(표정·모션 창·캐릭터 카드 텍스처 품질).
+        /// 되돌린 경우는 ManifestSaveRevertedBody, 감정 이미지를 바꾼 경우는 ManifestSaveImageBody(캐릭터 앱 C9 — C7·C8 검토 후속 M-6: 전에는 한 문장이 세 경우를 다 덮어
+        /// 되돌린 [기본으로]에도 "사라져요"라 했고 할 일이 없었다). 부르는 곳: CharacterAlert.Show(제목, 본문, 자세히).
         /// </summary>
-        public static string ManifestSaveFailedBody => Loc.T("캐릭터 설정 파일을 저장하지 못했어요. 앱을 다시 켜면 이번 변경이 사라져요.");
+        public static string ManifestSaveFailedBody => Loc.T("캐릭터 설정 파일을 저장하지 못했어요. 지금 바꾼 것은 앱을 다시 켜면 사라져요 — 잠시 뒤 다시 바꾸면 그때 함께 저장돼요.");
+
+        /// <summary>저장에 실패해 바꾼 것을 되돌린 경우의 본문(감정 이미지 [기본으로]) — 사라질 변경이 없다.</summary>
+        public static string ManifestSaveRevertedBody => Loc.T("캐릭터 설정 파일을 저장하지 못해 바꾸지 않았어요. 잠시 뒤 다시 해 주세요.");
+
+        /// <summary>감정 이미지를 바꿨지만(이미지 파일은 이미 캐릭터 폴더에) 설정 파일에 적지 못한 경우의 본문 — 다음 저장 때 함께 적힌다.</summary>
+        public static string ManifestSaveImageBody => Loc.T("이미지는 바꿨지만 캐릭터 설정 파일에 적지 못했어요. 다음에 설정이 저장될 때 함께 적혀요 — 그 전에 앱을 다시 켜면 전 이미지로 돌아가요.");
 
         /// <summary>
         /// 저장 실패 알림의 '▸ 자세히' — 캐릭터 이름(비면 뺀다)과 파일 경로(dir가 비면 파일 이름만), 그리고 잠금 힌트. 파일 이름이 모든 캐릭터에 같아(lucia.character.json —
