@@ -69,6 +69,12 @@ namespace OpenMascotAI.Server.Downloads
         /// <summary>VAD 다운로드 진행 중 여부 — PanelManager의 UI 잠금 판정용.</summary>
         public bool IsDownloadBusy => _handle is { Done: false };
 
+        /// <summary>
+        /// 지난 받기가 진행 칸에 실패·취소 글을 남겼는가 — 받기를 시작하거나 다 받으면 지운다. 소리·마이크 탭을 다시 열 때 그 글을 숨기지 않게 카드(GUI/SettingsUi/VadCardView)가
+        /// 본다(캐릭터 앱 C9 — C4b 검토 후속 M1: 전에는 탭을 다시 열면 받기 실패 이유가 사라졌다).
+        /// </summary>
+        public bool HasResultLine { get; private set; }
+
         /// <summary>IsDownloadBusy가 바뀔 때 발화(시작 true / 완료·실패·취소 false). 메인 스레드.
         /// SettingController가 구독해 DataDownLoadLock을 1회 호출한다(구 매 프레임 폴링 대체).</summary>
         public event System.Action<bool> DownloadBusyChanged;
@@ -168,9 +174,11 @@ namespace OpenMascotAI.Server.Downloads
                 {
                     DebugLog.Verbose("VAD URL/SHA1이 설정되지 않았습니다.");
                     SafeSetUIError(_vadUI, Loc.T("실패"), Loc.T("받을 파일 정보가 없어요"));
+                    HasResultLine = true;
                     return;
                 }
 
+                HasResultLine = false;   // 새 받기 — 지난 실패·취소 글은 진행 글이 덮는다
                 _vadCoroutine = StartCoroutine(DownloadVadSetRoutine(downloadList));
             }
             else
@@ -227,6 +235,7 @@ namespace OpenMascotAI.Server.Downloads
                 {
                     DebugLog.Verbose($"[DownloadSet] Failed at {fileName}: {handle.Error} ({handle.Kind})");
                     SafeSetUIError(_vadUI, Loc.T("실패"), FailureLabel(handle));
+                    HasResultLine = true;   // 탭을 다시 열어도 이 글이 남는다(VadCardView — C4b 검토 후속 M1)
                     _vadCoroutine = null;
                     _handle = null;
                     NotifyBusy();
@@ -295,6 +304,7 @@ namespace OpenMascotAI.Server.Downloads
             if (!string.IsNullOrEmpty(fullPath)) FileDownloadService.SafeDeleteFile(fullPath);
 
             SafeSetProgress(ui, 0f, "", Loc.T("받기를 취소했어요 — [받기]로 다시 받을 수 있어요"));
+            HasResultLine = true;
             SafeSetUIButton(ui, Loc.T(OpenMascotAI.Settings.SettingsLayoutSpec.VadDownloadButton));
         }
 

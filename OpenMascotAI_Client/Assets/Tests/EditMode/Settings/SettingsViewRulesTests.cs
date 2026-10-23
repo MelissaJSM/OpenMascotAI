@@ -96,5 +96,15 @@ namespace OpenMascotAI.Settings.Tests
         {
             Assert.That(SettingsViewRules.VoiceDetectionCardVisible(fileExists, advanced), Is.EqualTo(shown));
         }
+
+        // 그 카드의 받기 진행 칸(캐릭터 앱 C9 — C4b 검토 후속 M1) — 받는 중이면 건드리지 않고(null), 파일이 있으면 보이고, 없으면 실패·취소 글이 남아 있을 때만
+        [Test]
+        public void VoiceDetectionStatusVisible_KeepsTheFailureLineWhenThePageReopens()
+        {
+            Assert.That(SettingsViewRules.VoiceDetectionStatusVisible(fileExists: false, downloading: true, hasResultLine: true), Is.Null, "받는 중 — 진행 칸은 받기가 맡는다");
+            Assert.That(SettingsViewRules.VoiceDetectionStatusVisible(fileExists: false, downloading: false, hasResultLine: true), Is.True, "실패·취소 글이 남는다(전에는 사라졌다)");
+            Assert.That(SettingsViewRules.VoiceDetectionStatusVisible(fileExists: false, downloading: false, hasResultLine: false), Is.False, "처음에는 [받기]를 누르기 전까지 숨김");
+            Assert.That(SettingsViewRules.VoiceDetectionStatusVisible(fileExists: true, downloading: false, hasResultLine: false), Is.True, "파일이 있으면(옛 규칙 그대로)");
+        }
     }
 }

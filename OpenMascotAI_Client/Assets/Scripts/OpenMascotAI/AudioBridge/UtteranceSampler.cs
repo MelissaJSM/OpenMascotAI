@@ -43,6 +43,16 @@ namespace OpenMascotAI.AudioBridge
         // 말 시작·끝 감지 파일이 없어 등록 녹음을 시작할 수 없을 때 — 같은 탭 맨 아래 카드에서 받는다
         const string NoVadMessage = "말 시작·끝 감지 파일이 없어요 — 아래 카드에서 받아 주세요";   // loc-key
 
+        /// <summary>
+        /// 시작을 거부하는 까닭 — 번역한 안내 글을 싣고, Begin의 catch가 그 글을 그대로 카드에 띄운다(마이크를 열지 못한 MicrophoneRecord.MicStartException도 같다).
+        /// 그 밖의 예외(ONNX 로드 실패 등 — 영어 원문)는 화면에 원문 대신 SoundMicText.RecorderUnavailable을 띄우고 원문은 로그에만 남긴다(캐릭터 앱 C9 — C4b 검토 후속 M4:
+        /// 전에는 예기치 않은 예외의 영어 원문이 상태 줄에 그대로 나왔다).
+        /// </summary>
+        sealed class StartRefused : Exception
+        {
+            public StartRefused(string message) : base(message) { }
+        }
+
         MicrophoneRecord _mic;        // Awake에서 자기 GO에 붙인 전용 마이크(메인 마이크와 별개 인스턴스)
         VoicePipeline _pipeline;      // Begin마다 새로 만들고 Teardown이 버린다
         VoicePipelineWorker _worker;  // 위 파이프라인의 워커 스레드
@@ -129,9 +139,9 @@ namespace OpenMascotAI.AudioBridge
             _onError = onError;
             try
             {
-                if (!RuntimeState.IsExistedVad) throw new InvalidOperationException(Loc.T(NoVadMessage));
+                if (!RuntimeState.IsExistedVad) throw new StartRefused(Loc.T(NoVadMessage));
                 string device = ResolveDevice(micDevice);
-                if (Microphone.IsRecording(device)) throw new InvalidOperationException(Loc.T(MicBusyMessage));
+                if (Microphone.IsRecording(device)) throw new StartRefused(Loc.T(MicBusyMessage));
                 _mic.SelectedMicDevice = device;
 
                 if (_vad == null)
@@ -146,7 +156,7 @@ namespace OpenMascotAI.AudioBridge
                 _vad.Reset();                       // 재사용 경로: 이전 발화의 RNN 상태를 지운다
 
                 // 로드가 오래 걸리는 사이 메인 마이크가 다시 켜졌을 수 있다 — 장치를 한 번 더 확인한다.
-                if (Microphone.IsRecording(device)) throw new InvalidOperationException(Loc.T(MicBusyMessage));
+                if (Microphone.IsRecording(device)) throw new StartRefused(Loc.T(MicBusyMessage));
 
                 var vad = new StreamingVad(_vad, new VadSettings
                 {
@@ -172,7 +182,8 @@ namespace OpenMascotAI.AudioBridge
             {
                 DebugLog.Verbose("[Sampler] 시작 실패: " + e);
                 Teardown();
-                onError?.Invoke(e.Message);
+                // 거부 까닭(번역한 안내 — StartRefused·MicStartException)은 그대로, 예기치 않은 예외는 원문 대신 할 일이 든 글(원문은 위 로그에만 — C4b 검토 후속 M4)
+                onError?.Invoke(e is StartRefused || e is MicStartException ? e.Message : SoundMicText.RecorderUnavailable);
             }
             finally
             {

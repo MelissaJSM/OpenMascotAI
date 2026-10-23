@@ -3,7 +3,7 @@
 // 설정 창 보기 규칙(순수 — 스펙 2026-10-16 character-app-ui §2-2·§4-3, C1 검토 후속 I2·C2 검토 후속 M2): 고급 전용 탭이 지금 보기에서 숨는가, 메뉴 칸
 // (NavRail/NavButtons의 직계 자식 — 탭 버튼·구분선)마다 보일지, '고급 설정 보기'를 끈 뒤 옮겨 갈 탭, 기본 카드 안 "고급" 소제목이 보일지(뒤 고급 줄이
 // 상황으로 모두 숨으면 소제목도 숨는다 — 대기 모션을 끄면 반응 카드의 무작위·고정 칸이 다 숨는다), 그래픽 탭 '직접 설정' 안내 두 줄이 보일지(캐릭터 앱 C4a),
-// 소리·마이크 탭 '말 시작·끝 감지 파일' 카드가 보일지(캐릭터 앱 C4b).
+// 소리·마이크 탭 '말 시작·끝 감지 파일' 카드가 보일지(캐릭터 앱 C4b)와 그 카드의 받기 진행 칸을 다시 열 때 보일지(실패·취소 글이 남게 — 캐릭터 앱 C9).
 // 씬에서 찾고 SetActive 하는 쪽은 GUI/SettingsUi/SettingsViewFilter·GraphicsCustomNotes·VadCardView. EditMode SettingsViewRulesTests가 순서와 경우를 고정한다.
 // EN: Pure settings-view rules — whether an advanced-only tab is hidden, which nav-rail children (tab buttons and the divider before
 //     them) show, which tab to move to after turning advanced off, and whether an "Advanced" sub-heading shows (only while one of its
@@ -87,5 +87,13 @@ namespace OpenMascotAI.Settings
         /// 고급 보기에서만('있음' 줄). 기본 보기에서 파일이 있을 때 머리만 남은 빈 카드를 보이지 않는다.
         /// </summary>
         public static bool VoiceDetectionCardVisible(bool fileExists, bool advanced) => !fileExists || advanced;
+
+        /// <summary>
+        /// 그 카드의 받기 진행 칸(진행 막대·퍼센트·남은 시간 자리의 실패·취소 글)을 페이지를 다시 열 때 보일지(캐릭터 앱 C9 — C4b 검토 후속 M1: 전에는 탭을 다시 열면
+        /// 받기 실패 이유가 사라졌다). 받는 중이면 null — 진행 칸은 받기가 맡는다(부르는 쪽이 건드리지 않는다). 파일이 있으면 보인다(옛 OnTabVoice와 같다 — 기본 보기에서는
+        /// 카드째 숨는다), 없으면 지난 받기가 남긴 실패·취소 글이 있을 때만(처음에는 [받기]를 누르기 전까지 숨김).
+        /// </summary>
+        public static bool? VoiceDetectionStatusVisible(bool fileExists, bool downloading, bool hasResultLine)
+            => downloading ? (bool?)null : fileExists || hasResultLine;
     }
 }
