@@ -51,7 +51,7 @@ EXE_NAME = "OpenMascotAI.exe"
 CHECK_PRODUCT = re.compile(r"OpenMascotAI(?: \S+)* Check")   # 확인용 빌드의 제품 이름(사용자 앱은 'OpenMascotAI')
 SERVER_PORT = 47546                                        # 확인용 settings.json의 서버 포트 — 아무도 듣지 않는다
 PANEL_PORTS = (47994, 47997)                               # -panelports — 관리 패널 찾기 범위
-NEW_IMAGES = ("settings-advanced", "mapping-advanced")      # 설명서에 아직 없는 새 그림(그 밖의 이름은 이미 있는 그림을 다시 찍는다)
+NEW_IMAGES = ()                                             # 설명서에 아직 없는 새 그림(그 밖의 이름은 이미 있는 그림을 다시 찍는다) — settings-advanced·mapping-advanced는 M3C 그림 계획 Task 5에서 넣었다
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"                          # 서버가 쓰는 시각 꼴(로그·대화 목록 — 앱이 이 꼴로 읽는다)
 BACKGROUND_EVENT_USER = "System:BackgroundEvent"           # 캐릭터가 먼저 건 말 행(Server/Protocol/ChatLogFilter.BackgroundEventUser)
 SHOWN = re.compile(r"\[(DebugArgs|IntroDump|Handoff)\] (\S+)(?: (\S+))? shown rect=(-?\d+),(-?\d+),(-?\d+),(-?\d+)")

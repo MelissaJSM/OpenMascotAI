@@ -5,9 +5,9 @@
 관리 패널은 `scripts/docs/shoot_server.py` 가 자동으로 찍습니다(사이드바 탭 11장 + 하위 탭·외부 서비스 화면 3장 — 아래 '관리 패널' 절, 장면 9장 — '3차 목록' 절).
 캐릭터 앱은 `scripts/docs/shoot_client.py` 가 확인용 빌드를 검사 인자로 띄워 그 창의 사각형만 무인으로 찍습니다(아래 '캐릭터 앱' 절). 바탕화면 위에 뜬 장면(캐릭터와 말풍선)과 트레이 메뉴만 직접 찍습니다.
 
-## 캐릭터 앱 (무인 촬영 — 2026-10 캐릭터 앱 개편으로 대부분 다시 찍기)
+## 캐릭터 앱 (무인 촬영 — 2026-10 캐릭터 앱 개편 뒤 다시 찍음)
 
-캐릭터 앱이 사용자 중심 화면으로 바뀌어(설정 창 11탭과 '고급 설정 보기', 트레이·우클릭 메뉴 새 이름, 대화 기록 창, 표정·모션 설정 창, 확인 카드) 지금 있는 캐릭터 앱 그림은 대부분 **옛 화면**입니다(2026-09 촬영). 설명서 글은 새 화면에 맞춰 고쳤으니 그림만 다시 찍으면 됩니다. 한국어·영어 두 벌, 저장 위치는 `docs/manual/ko/images/client/` · `docs/manual/en/images/client/` 이고 파일 이름은 아래 `파일` 칸 그대로입니다.
+캐릭터 앱이 사용자 중심 화면으로 바뀌어(설정 창 11탭과 '고급 설정 보기', 트레이·우클릭 메뉴 새 이름, 대화 기록 창, 표정·모션 설정 창, 확인 카드) 그림을 새 화면·예시 데이터로 다시 찍었습니다(2026-09에 찍은 옛 화면 그림을 바꿨다). 한국어·영어 두 벌, 저장 위치는 `docs/manual/ko/images/client/` · `docs/manual/en/images/client/` 이고 파일 이름은 아래 `파일` 칸 그대로입니다.
 
 무인 촬영은 `python scripts/docs/shoot_client.py <확인용 빌드 폴더> <출력 폴더>` 가 합니다. 사용자의 앱이 아니라 확인용 빌드(제품 이름 `OpenMascotAI … Check` — 사용자 설정·데이터를 쓰지 않는다. 다른 이름이거나 사용자의 앱이 켜져 있으면 찍지 않는다)를 검사 인자로 띄우고, 앱이 로그에 남긴 그 창의 사각형(`shown rect=`)만 잘라 저장합니다. 창 밖의 바탕화면은 찍지 않습니다. 화면 언어는 `-uilang ko|en`, 보기는 `-uiview simple|advanced` 로 그 실행에서만 정합니다(저장하지 않는다). 아무것도 누르지 않습니다 — 확인 카드는 `-confirmpreview` 가 펼쳤다 접고, 우클릭 메뉴는 `-contextmenu`, 잠금 화면은 `-lockpreview`, 자비스 확인 창은 `-jarvisconfirmpreview` 가 띄웠다 닫으며, 대화 기록 창은 `-logsample` 이 예시 대화로 엽니다. 그림은 출력 폴더에 쌓이고, 한 장씩 본 뒤 위 저장 위치로 옮깁니다.
 
@@ -16,28 +16,28 @@
 | `desktop.png` | 바탕화면 위 캐릭터·입력창·상태등 | client/guide.md 화면 구성, getting-started/install-client.md, 저장소 README | 그대로 — 바뀐 화면이 없다(다시 찍게 되면 직접) |
 | `chat.png` | 말풍선에 답이 떠 있고 감정 카드가 보이는 대화 | client/guide.md 대화하기, getting-started/first-run.md, 저장소 README | **직접 찍기**(아래 '직접 찍는 그림') — 옛 그림의 답에 옛 이름 '관찰 모드'(지금은 리얼톡)가 보이고, 빈 입력창의 흐린 안내 글이 없다 |
 | `capture-gallery.png` | Pause 캡처 뒤 썸네일 띠 | client/guide.md 화면을 보여 주며 묻기 | 그대로 — 바뀐 화면이 없다 |
-| `jarvis-confirm.png` | 자비스 확인 창(`컴퓨터를 절전 모드로 바꿀까요?`) | client/guide.md 자비스, client/jarvis.md | 다시 찍기 — `-jarvisconfirmpreview`(도구를 실행하지 않고 확인 창만 띄웠다 닫는다). 확인 문장이 사람 말로 바뀌었다(옛 그림의 `전원 동작 'sleep'을(를) 실행할까요?`) |
+| `jarvis-confirm.png` | 자비스 확인 창(`컴퓨터를 절전 모드로 바꿀까요?`) | client/guide.md 자비스, client/jarvis.md | 새 화면 — 완료. 찍는 법: `-jarvisconfirmpreview`(도구를 실행하지 않고 확인 창만 띄웠다 닫는다). 확인 문장이 사람 말로 바뀌었다(옛 그림의 `전원 동작 'sleep'을(를) 실행할까요?`) |
 | `tray-menu.png` | 트레이 아이콘 메뉴(일곱 묶음 22항목) | client/guide.md 시스템 트레이 메뉴, getting-started/first-run.md | **직접 찍기**(아래 '직접 찍는 그림') — Windows 메뉴라 앱 창 사각형으로 찍을 수 없다 |
-| `context-menu.png` | 캐릭터 우클릭 메뉴 | client/guide.md 캐릭터 조작 | 다시 찍기 — `-contextmenu` |
-| `settings-character.png` | 캐릭터 탭 위쪽(기본 보기) | client/guide.md 캐릭터 바꾸기, 저장소 README | 다시 찍기 — `-settingstab Live2D` |
-| `settings-character-2.png` | 캐릭터 탭 아래쪽(말풍선·입력·반응, 기본 보기) | client/guide.md 반응 | 다시 찍기 — `-settingstab Live2Db` |
-| `settings-graphics.png` | 그래픽 탭(고급 보기 — 프레임·세부 카드까지) | client/guide.md 그래픽 설정 | 다시 찍기 — `-uiview advanced -settingstab Graphic` |
-| `settings-jarvis.png` | 자비스 탭 위쪽(기본 보기) | client/guide.md 자비스, 저장소 README | 다시 찍기 — `-settingstab Jarvis` |
-| `settings-jarvis-2.png` | 자비스 탭 고급 카드(묻기 세부~도구 허용) | client/guide.md 자비스 | 다시 찍기 — `-uiview advanced -settingstab Jarvism` |
-| `settings-sound.png` | 소리·마이크 탭 위쪽(스피커·마이크) | client/guide.md 소리 설정 | 다시 찍기 — `-settingstab Voice` |
-| `settings-voice.png` | 소리·마이크 탭 아래쪽(이름 부르면 대답·내 목소리만 듣기) | client/guide.md 목소리로 말 걸기 | 다시 찍기 — `-settingstab Voiceb` |
-| `settings-server.png` | 서버 연결 탭(서버 주소 칸 비움 — 서버가 꺼진 화면) | client/guide.md 서버 연결, getting-started/install-client.md | 다시 찍기 — `-settingstab Server`(맨 아래 `고급 설정에서 바꾼 값이 1개 있어요 (포트 번호)` 는 확인용 설정의 포트 탓 — 그대로 둔다) |
-| `settings-etc.png` | 일반 탭 가운데(리얼톡 카드, 고급 보기) | client/guide.md 리얼톡, tuning/realtalk.md | 다시 찍기 — `-uiview advanced -settingstab Etcm` |
-| `settings-lock.png` | 잠금 탭(잠금·비밀번호 바꾸기) | client/guide.md 잠금과 비밀번호 | 다시 찍기 — `-settingstab Lock` |
-| `settings-update.png` | 업데이트 탭 | client/guide.md 업데이트 | 다시 찍기 — `-settingstab Update` |
-| `settings-reset.png` | 일반 탭 맨 아래 '설정 초기화' 확인 카드를 펼친 화면 | client/guide.md 설정 초기화 | 다시 찍기 — `-confirmpreview reset` |
-| `mapping.png` | 표정·모션 설정 창(기본 보기) | client/guide.md 표정·모션 설정 창 | 다시 찍기 — `-mappingwindow` |
-| `log.png` | 대화 기록 창(왼쪽 대화 목록과 말풍선 몇 줄) | client/guide.md 대화 기록 창 | 다시 찍기 — `-logsample <예시 파일>`(**예시 대화만** — 촬영 도구가 쓰는 예시 파일, 실제 대화 금지, 서버에 보내지도 저장하지도 않는다). 사용자가 그림을 확인한 뒤 바꾼다 |
-| `lock-screen.png` | 잠금 화면(비밀번호 입력 대기) | client/guide.md 잠금과 비밀번호 | 다시 찍기 — `-lockpreview`(잠그지 않고 잠금 화면만 보였다 숨긴다) |
-| `guide-window.png` | 옛 가이드 창 | 쓰는 곳 없음(도움말은 설정 창 '도움말' 탭) | 지우기 |
-| `log-context-menu.png` | 옛 로그 창 우클릭 메뉴 | 쓰는 곳 없음(메뉴는 글 표로 설명) | 지우기 |
-| `settings-advanced.png` | **새 그림** — 왼쪽 메뉴 맨 아래 '고급 설정 보기'와 숨긴 값 알림 줄이 보이는 설정 창 | client/guide.md 설정 창 | 찍은 뒤 그림 줄을 넣는다 — 자비스 탭 아래쪽 `-settingstab Jarvisb`(기본 보기 — 확인용 설정은 파일 색인을 꺼 두어 `(파일 색인)` 알림 줄이 보인다) |
-| `mapping-advanced.png` | **새 그림** — 표정·모션 설정 창 고급 카드(부위별 터치 반응·진단) | client/guide.md 표정·모션 설정 창 | 찍은 뒤 그림 줄을 넣는다 — `-uiview advanced -mappingwindow` |
+| `context-menu.png` | 캐릭터 우클릭 메뉴 | client/guide.md 캐릭터 조작 | 새 화면 — 완료. 찍는 법: `-contextmenu` |
+| `settings-character.png` | 캐릭터 탭 위쪽(기본 보기) | client/guide.md 캐릭터 바꾸기, 저장소 README | 새 화면 — 완료. 찍는 법: `-settingstab Live2D` |
+| `settings-character-2.png` | 캐릭터 탭 아래쪽(말풍선·입력·반응, 기본 보기) | client/guide.md 반응 | 새 화면 — 완료. 찍는 법: `-settingstab Live2Db` |
+| `settings-graphics.png` | 그래픽 탭(고급 보기 — 프레임·세부 카드까지) | client/guide.md 그래픽 설정 | 새 화면 — 완료. 찍는 법: `-uiview advanced -settingstab Graphic` |
+| `settings-jarvis.png` | 자비스 탭 위쪽(기본 보기) | client/guide.md 자비스, 저장소 README | 새 화면 — 완료. 찍는 법: `-settingstab Jarvis` |
+| `settings-jarvis-2.png` | 자비스 탭 고급 카드(묻기 세부~도구 허용) | client/guide.md 자비스 | 새 화면 — 완료. 찍는 법: `-uiview advanced -settingstab Jarvism` |
+| `settings-sound.png` | 소리·마이크 탭 위쪽(스피커·마이크) | client/guide.md 소리 설정 | 새 화면 — 완료. 찍는 법: `-settingstab Voice` |
+| `settings-voice.png` | 소리·마이크 탭 아래쪽(이름 부르면 대답·내 목소리만 듣기) | client/guide.md 목소리로 말 걸기 | 새 화면 — 완료. 찍는 법: `-settingstab Voiceb` |
+| `settings-server.png` | 서버 연결 탭(서버 주소 칸 비움 — 서버가 꺼진 화면) | client/guide.md 서버 연결, getting-started/install-client.md | 새 화면 — 완료. 찍는 법: `-settingstab Server`(맨 아래 `고급 설정에서 바꾼 값이 1개 있어요 (포트 번호)` 는 확인용 설정의 포트 탓 — 그대로 둔다) |
+| `settings-etc.png` | 일반 탭 가운데(리얼톡 카드, 고급 보기) | client/guide.md 리얼톡, tuning/realtalk.md | 새 화면 — 완료. 찍는 법: `-uiview advanced -settingstab Etcm` |
+| `settings-lock.png` | 잠금 탭(잠금·비밀번호 바꾸기) | client/guide.md 잠금과 비밀번호 | 새 화면 — 완료. 찍는 법: `-settingstab Lock` |
+| `settings-update.png` | 업데이트 탭 | client/guide.md 업데이트 | 새 화면 — 완료. 찍는 법: `-settingstab Update` |
+| `settings-reset.png` | 일반 탭 맨 아래 '설정 초기화' 확인 카드를 펼친 화면 | client/guide.md 설정 초기화 | 새 화면 — 완료. 찍는 법: `-confirmpreview reset` |
+| `mapping.png` | 표정·모션 설정 창(기본 보기) | client/guide.md 표정·모션 설정 창 | 새 화면 — 완료. 찍는 법: `-mappingwindow` |
+| `log.png` | 대화 기록 창(왼쪽 대화 목록과 말풍선 몇 줄) | client/guide.md 대화 기록 창 | 새 화면 — 완료. 찍는 법: `-logsample <예시 파일>`(**예시 대화만** — 촬영 도구가 쓰는 예시 파일, 실제 대화 금지, 서버에 보내지도 저장하지도 않는다). 사용자 확인 대기(넣기 전에 예시 대화뿐인지 한 장씩 검토했다 — Task 4 Step 6) |
+| `lock-screen.png` | 잠금 화면(비밀번호 입력 대기) | client/guide.md 잠금과 비밀번호 | 새 화면 — 완료. 찍는 법: `-lockpreview`(잠그지 않고 잠금 화면만 보였다 숨긴다) |
+| `guide-window.png` | 옛 가이드 창 | 쓰는 곳 없음(도움말은 설정 창 '도움말' 탭) | 지움 |
+| `log-context-menu.png` | 옛 로그 창 우클릭 메뉴 | 쓰는 곳 없음(메뉴는 글 표로 설명) | 지움 |
+| `settings-advanced.png` | **새 그림** — 왼쪽 메뉴 맨 아래 '고급 설정 보기'와 숨긴 값 알림 줄이 보이는 설정 창 | client/guide.md 설정 창 | 새 그림 — 완료(그림 줄 넣음). 찍는 법: 자비스 탭 아래쪽 `-settingstab Jarvisb`(기본 보기 — 확인용 설정은 파일 색인을 꺼 두어 `(파일 색인)` 알림 줄이 보인다) |
+| `mapping-advanced.png` | **새 그림** — 표정·모션 설정 창 고급 카드(부위별 터치 반응·진단) | client/guide.md 표정·모션 설정 창 | 새 그림 — 완료(그림 줄 넣음). 찍는 법: `-uiview advanced -mappingwindow` |
 
 **안 찍는 화면** — 도움말·정보·개발자 도구 탭(글이 전부이거나, 개발자 도구에는 경로가 든 앱 기록이 보인다)과 시작 화면(바탕화면 위에 뜬다 — 글 표로 설명)은 찍지 않습니다.
 
@@ -133,12 +133,12 @@
 
 ## 진행 표시
 
-- [ ] 캐릭터 앱 무인 촬영 — 한국어('캐릭터 앱' 표의 '다시 찍기'와 새 그림, '캐릭터 앱 — 찍기 전에' 먼저)
-- [ ] 캐릭터 앱 무인 촬영 — 영어
+- [x] 캐릭터 앱 무인 촬영 — 한국어('캐릭터 앱' 표의 '다시 찍기'와 새 그림, '캐릭터 앱 — 찍기 전에' 먼저)
+- [x] 캐릭터 앱 무인 촬영 — 영어
 - [ ] 캐릭터 앱 직접 촬영 — `tray-menu.png`·`chat.png`(한국어·영어)
 - [x] 관리 패널 자동 촬영 — 한국어(탭 11장 + 3장, '촬영 전 확인' 먼저)
 - [x] 관리 패널 자동 촬영 — 영어
 - [x] devices.md·logs.md에 그림 줄 넣기, 옛 음성인식 탭 그림 지우기(한국어·영어)
 - [x] 한국어 24~32
 - [x] 영어 24~32
-- [ ] 캐릭터 앱 그림 줄 넣기(새 그림 둘), `guide-window.png`·`log-context-menu.png` 지우기(한국어·영어)
+- [x] 캐릭터 앱 그림 줄 넣기(새 그림 둘), `guide-window.png`·`log-context-menu.png` 지우기(한국어·영어)

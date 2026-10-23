@@ -138,6 +138,8 @@ Open it with 'Settings' in the tray menu. Tabs run down the menu on the left; th
 
 At first only the items you use often are shown. Turn on **Show advanced** at the bottom of the left menu and each tab shows its detailed items and advanced cards, plus the 'Developer tools' tab. Advanced items inside a basic card gather at the bottom of that card under a small 'Advanced' heading. This switch saves the moment you click it, and it also applies to the expressions & motions window. If you change an advanced value and then turn the switch off, a line such as `Changed in advanced settings: 1 (File index)` appears at the bottom of that tab; its [Show] button turns the switch back on and takes you to the field.
 
+![The Show advanced switch and the hidden-value line](../images/client/settings-advanced.png)
+
 **Changes are only saved when you press [Confirm] at the bottom.** While there are unsaved changes, [Confirm] is highlighted and `Unsaved changes` appears next to it. [Cancel] throws the changes away and closes. If you close with the `X` at the top right or with Esc while there are unsaved changes, a confirmation card asks once: [Keep editing] / [Discard] / [Save & close]. 'Settings' in the tray menu only brings an open window to the front; it does not close it.
 
 Cards with a **Saves instantly** mark at the right of their title save the moment you change them, and [Cancel] does not undo them: the 'Character', 'Size', 'Emotion images', 'Lock' and 'Change password' cards and the 'Turn on Jarvis Mode' row on the Jarvis tab. Hover over the mark to see what it means. Items such as the output device take effect the moment you pick them, but they still need [Confirm] to be saved. The whole expressions & motions window saves instantly.
@@ -262,6 +264,8 @@ The buttons at the bottom of the window:
 A 3D character shows the motion files in its folder together with the built-in motions that ship with the app. The built-in motions have readable names.
 
 With 'Show advanced' on, two more cards appear. 'Touch reactions by part' is where you set separate click reactions for parts such as the head or body. Add a part with [Add part], then on each row pick the part on the character with [Pick on character], choose its reactions with [Motions...] and remove it with [Delete] (after a confirmation card). The 'Diagnostics' card points you to the 'Character' card on the 'Developer tools' tab of the settings window, where the technical records from loading the character are kept.
+
+![Advanced cards of the expressions & motions window](../images/client/mapping-advanced.png)
 
 In this window too, Esc first folds an open confirmation card and then closes the window.
 
