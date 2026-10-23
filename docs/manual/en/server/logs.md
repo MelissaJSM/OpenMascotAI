@@ -11,7 +11,7 @@ Six lamps show each part of the server. Each lamp also has its state in words, a
 | Lamp | What it shows |
 |---|---|
 | In | The server. It takes requests from the character app |
-| Client connection | `connected` while a character app is attached to the server, `none` otherwise. The number of attached character apps appears next to it |
+| Character app connection | `connected` while a character app is attached to the server, `none` otherwise. The number of attached character apps appears next to it |
 | LLM | The chat model. The chat engine in use (Vulkan or CUDA) appears next to it in small print |
 | TTS | The voice |
 | Speech recognition | Speech recognition |
@@ -73,7 +73,7 @@ If the server will not start because memory runs out, see [Fitting into VRAM](..
 
 ## API usage
 
-A card that appears only while conversations run on an external service. Pick [Today] or [This month] to see input, output, cache read and cache write tokens, calls and the estimated cost per model. Cache writes only occur with services that charge for creating a cache, such as Anthropic, and are included in the estimated cost. Click a model row (or press Enter on it) to expand it by purpose: chat, Jarvis, observation, notifications, memory extraction and so on.
+A card that appears only while conversations run on an external service. Pick [Today] or [This month] to see input, output, cache read and cache write tokens, calls and the estimated cost per model. Cache writes only occur with services that charge for creating a cache, such as Anthropic, and are included in the estimated cost. Click a model row (or press Enter on it) to expand it by purpose: chat, Jarvis, RealTalk, notifications, memory extraction and so on.
 
 With prices entered in 'Pricing (optional)' on the Chat model tab, the estimated cost is shown; without them it says `No price set`. The line under the card is the current state of the RealTalk cost guard (`RealTalk OK · last hour N/20 calls · today N/∞ tokens` or `RealTalk paused`). It refreshes every 30 seconds. Home shows only today's and this month's totals on one line.
 

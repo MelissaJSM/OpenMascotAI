@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/logs/server_state.js
-// '기록·진단' 탭 맨 위 '서버 상태' 카드(스펙 2026-10-13 control-panel-ui §4-9) — 홈에서 옮겨 온 표시등 6개(수신·클라이언트 연결·LLM·
+// '기록·진단' 탭 맨 위 '서버 상태' 카드(스펙 2026-10-13 control-panel-ui §4-9) — 홈에서 옮겨 온 표시등 6개(수신·캐릭터 앱 연결·LLM·
 // TTS·음성인식·오디오 — 이름 ■ 낱말, 설명은 풍선, 보고서 U4)와 실행 중인 대화 엔진 라벨(실행 백엔드, 스펙 2026-09-07 §5-3), 실행 정보
 // 줄(올라간 모델·컨텍스트 토큰). 홈 상태 카드는 같은 상태를 쉬운 상태어(부품 줄 — service_state.plainState)로 보이고, 이 카드는 원래
 // 상태값의 낱말(serviceState)이다. ws "status"로 표시등을, GET /api/server/runtime(이 탭이 보이는 동안 5초마다·탭을 열 때·상태가
@@ -15,11 +15,11 @@ import { serviceState } from "../../service_state.js";
 import { t, tMsg } from "../../i18n.js";
 
 // 상태 표시등(보고서 U4) — 서버 스냅샷 키·라벨·설명. 색만으로 말하지 않게 옆에 낱말(실행 중·준비 중·꺼짐·오류 등)을
-// 붙이고 설명은 툴팁으로. "out"은 캐릭터 앱이 메인 서버에 붙어 있는지라 "클라이언트 연결"(연결됨/없음)로 부른다.
+// 붙이고 설명은 툴팁으로. "out"은 캐릭터 앱이 메인 서버에 붙어 있는지라 "캐릭터 앱 연결"(연결됨/없음)로 부른다.
 // 라벨·설명은 원문 — 그릴 때 t()
 const LAMPS = [
   { key: "in", label: "수신", desc: "메인 서버 — 캐릭터 앱의 요청을 받습니다" }, // loc-key
-  { key: "out", label: "클라이언트 연결", desc: "캐릭터 앱이 메인 서버에 연결돼 있는지" }, // loc-key
+  { key: "out", label: "캐릭터 앱 연결", desc: "캐릭터 앱이 메인 서버에 연결돼 있는지" }, // loc-key
   { key: "llm", label: "LLM", desc: "대화 모델(이 PC의 llama-server 또는 외부 API)" }, // loc-key
   { key: "tts", label: "TTS", desc: "음성 합성" }, // loc-key
   { key: "asr", label: "음성인식", desc: "음성인식 (Qwen3-ASR)" }, // loc-key
@@ -30,7 +30,7 @@ let runtimeSeq = 0;               // 응답 순번 — 늦게 온 옛 응답은 
 let runtimeTimer = null;
 let lastPhase = "";               // 직전 status의 "overall|in" — 바뀌면 실행 정보를 다시 읽는다
 
-/** 표시등 하나의 HTML — 라벨 ■ 낱말(초기값 꺼짐). LLM은 옆에 실행 백엔드 라벨, 클라이언트 연결은 연결 수 자리를 둔다.
+/** 표시등 하나의 HTML — 라벨 ■ 낱말(초기값 꺼짐). LLM은 옆에 실행 백엔드 라벨, 캐릭터 앱 연결은 연결 수 자리를 둔다.
  * 문구는 고정 목록(LAMPS)뿐. */
 function lampHtml(l) {
   return `<span class="lamp" id="lamp-${l.key}">${t(l.label)} <b id="st-${l.key}" class="st-stopped">■</b> ` +
@@ -80,7 +80,7 @@ function applyStatus(s) {
   for (const lamp of LAMPS) {
     const b = document.getElementById(`st-${lamp.key}`);
     if (!b) continue;
-    // error_hint면 정지 전이라도 수신·클라이언트 연결을 오류로 (mark_error_hint 재현)
+    // error_hint면 정지 전이라도 수신·캐릭터 앱 연결을 오류로 (mark_error_hint 재현)
     const raw = (s.error_hint && (lamp.key === "in" || lamp.key === "out")) ? "error" : s[lamp.key];
     const info = serviceState(raw, lamp.key === "out");
     const word = t(info.word);
@@ -125,7 +125,7 @@ async function refreshRuntime() {
   renderRuntime(data);
 }
 
-/** 실행 정보 줄("모델: … · 컨텍스트 N 토큰")과 클라이언트 연결 수. 서버가 꺼져 있으면 비운다. 서버 값은 textContent로만. */
+/** 실행 정보 줄("모델: … · 컨텍스트 N 토큰")과 캐릭터 앱 연결 수. 서버가 꺼져 있으면 비운다. 서버 값은 textContent로만. */
 function renderRuntime(d) {
   const line = document.getElementById("logs-runtime");
   const count = document.getElementById("st-out-count");

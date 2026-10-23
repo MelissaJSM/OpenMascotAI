@@ -879,13 +879,13 @@ def test_sidebar_footer_sticks_to_the_bottom():
 
 
 def test_monitoring_lamps_have_words_titles_and_asr():
-    """U4: 표시등은 색만으로 말하지 않는다 — 낱말·툴팁, 꺼짐은 회색(오류만 빨강), 음성인식 추가, "발신" → "클라이언트 연결".
+    """U4: 표시등은 색만으로 말하지 않는다 — 낱말·툴팁, 꺼짐은 회색(오류만 빨강), 음성인식 추가, "발신" → "캐릭터 앱 연결"(용어 사전).
     표시등 6개는 홈 단계에서 '기록·진단' 탭 서버 상태 카드(tabs/logs/server_state.js)로 옮겼다."""
     mon = _read("tabs/logs/server_state.js")
     m = re.search(r"const LAMPS = \[([\s\S]*?)\n\];", mon)
     assert m, "LAMPS 상수를 찾을 수 없음"
     assert re.findall(r'key: "([a-z]+)"', m.group(1)) == ["in", "out", "llm", "tts", "asr", "audio"]
-    assert '"클라이언트 연결"' in m.group(1) and "발신" not in mon
+    assert '"캐릭터 앱 연결"' in m.group(1) and "발신" not in mon
     assert 'serviceState(raw, lamp.key === "out")' in mon and "box.title" in mon and "wordEl.textContent" in mon
     state = _read("service_state.js")
     for word in ("실행 중", "준비 중", "꺼짐", "오류", "사용 안 함", "연결됨", "없음"):
@@ -896,6 +896,18 @@ def test_monitoring_lamps_have_words_titles_and_asr():
     assert "var(--err)" in re.search(r"\.st-error\s*\{([^}]*)\}", css).group(1)
     asr = _read("tabs/asr.js")      # 음성 인식 구역의 상태 줄도 원문(stopped) 대신 낱말로 — 표시등 낱말(serviceState)이 아니라 홈 부품 줄과 같은 쉬운 상태어
     assert 't(partState(lastStatus, "asr", { asrOn: savedAsrOn }).word)' in _fn_body(asr, "function renderStatusLine("), "음성인식 탭 상태도 원문(stopped) 대신 낱말로"
+
+
+def test_panel_strings_use_glossary_names_realtalk_and_character_app():
+    """용어 사전(scripts/ui/terms.json glossary) — 화면을 보고 먼저 말 거는 기능은 '리얼톡', 캐릭터 프로그램은 '캐릭터 앱'이다. 기본 화면만 보는
+    금지어 검사(scripts/ui/check_simple_view.py)와 달리 고급 화면('고급 설정 보기')의 문구도 옛 이름 '관찰'·'클라이언트'를 쓰지 않는다
+    (덩어리 3 — 리얼톡 비용 가드·사용량 카드 아래 줄·용도 라벨, 서버 상태 표시등 '캐릭터 앱 연결', 진단 복사의 실행 정보 줄). 영어는
+    이미 RealTalk·character app이다. 번역 표(en.json)는 웹과 서버의 화면 문구 전부라 여기서 한 번에 본다."""
+    with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
+        sources = {e["ko"] for e in json.load(f)["entries"]}
+    assert "리얼톡 비용 가드" in sources and "캐릭터 앱 연결" in sources, "en.json 원문을 못 읽음 — 경로 확인"
+    hits = sorted(ko for ko in sources if re.search(r"관찰|클라이언트", ko))
+    assert not hits, "옛 이름 — '관찰' → '리얼톡', '클라이언트' → '캐릭터 앱':\n" + "\n".join(hits)
 
 
 def test_small_display_fixes():

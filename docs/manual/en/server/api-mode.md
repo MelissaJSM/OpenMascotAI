@@ -123,7 +123,7 @@ RealTalk looks at the screen regularly, so left alone it keeps using tokens. Tha
 
 Enter the daily budget in steps of 1000. It counts every token used that day, not just RealTalk but chat and Jarvis too.
 
-Going over a limit **stops only observation.** Chat, Jarvis and notifications keep working, so the character does not suddenly go silent. The paused state appears as `RealTalk paused` on the line under the 'API usage' card of the Logs & diagnostics tab, and observation resumes once the window clears. Adjusting RealTalk's send interval and how often it speaks lowers the cost further. See [Tuning RealTalk](../tuning/realtalk.md).
+Going over a limit **stops only RealTalk.** Chat, Jarvis and notifications keep working, so the character does not suddenly go silent. The paused state appears as `RealTalk paused` on the line under the 'API usage' card of the Logs & diagnostics tab, and RealTalk resumes once the window clears. Adjusting RealTalk's send interval and how often it speaks lowers the cost further. See [Tuning RealTalk](../tuning/realtalk.md).
 
 ### Generation parameters
 

@@ -4,7 +4,7 @@
 //   · 기본 화면은 '외부 서비스' 카드 하나 — 서비스·키 받는 곳 링크·API 키(칸과 [삭제])·[연결 확인](결과는 서버의 쉬운 사유,
 //     원문은 '▸ 자세히')·모델 고르기(연결 확인으로 받은 목록, 대화용이 앞 — 모델 이름은 서비스가 준 값이라 data-user-text)·요금 안내.
 //     주소(base_url) 칸은 고급이지만 '사용자 정의' 서비스는 주소가 꼭 있어야 해서 그때는 기본 화면에도 보인다(syncAddressLevel).
-//   · 고급 화면('고급 설정 보기')에 '외부 서비스 세부'(모델 ID 직접 입력·컨텍스트 크기·서비스별 안내)·단가·관찰 비용 가드·생성
+//   · 고급 화면('고급 설정 보기')에 '외부 서비스 세부'(모델 ID 직접 입력·컨텍스트 크기·서비스별 안내)·단가·리얼톡 비용 가드·생성
 //     파라미터 카드. 칸마다 levels.js settingAttrs로 설정 키 표시를 단다(숨긴 값 알림·칸까지 옮기기).
 //   · 맨 위 안내 카드(#api-setup-note)는 모델 없이 처음 외부 서비스로 바꿀 때만 보인다(보고서 U6 — main.js가 켜고 llm.js가 끈다).
 //   · API 키는 [설정 적용] 때 다른 설정과 함께 저장한다(스펙 2026-10-13 control-panel-ui §5-2 — 예전 [키 저장]은 없앴다): 키 칸에 글이
@@ -96,9 +96,9 @@ const PRICES = [
   { key: "API_PRICE_OUTPUT", id: "api-price-output", label: "출력", min: 0, def: 0 }, // loc-key
   { key: "API_PRICE_CACHE", id: "api-price-cache", label: "캐시 읽기", min: 0, def: 0 }, // loc-key
 ];
-// 관찰 비용 가드(3차 스펙 §2-3) — 관찰(리얼톡) LLM 호출만 제한한다. 0=무제한이 유효값이므로 `|| 기본값`을 쓰면 안 된다.
+// 리얼톡 비용 가드(3차 스펙 §2-3의 '관찰 비용 가드') — 리얼톡 LLM 호출만 제한한다. 0=무제한이 유효값이므로 `|| 기본값`을 쓰면 안 된다.
 const GUARDS = [
-  { key: "OBSERVE_API_CALLS_PER_HOUR", id: "api-observe-calls", label: "시간당 관찰 호출 상한(0=무제한)", min: 0, step: 1, def: 20, int: true }, // loc-key
+  { key: "OBSERVE_API_CALLS_PER_HOUR", id: "api-observe-calls", label: "시간당 리얼톡 호출 상한(0=무제한)", min: 0, step: 1, def: 20, int: true }, // loc-key
   { key: "API_DAILY_TOKEN_BUDGET", id: "api-daily-budget", label: "하루 토큰 예산(0=무제한)", min: 0, step: 1000, def: 0, int: true }, // loc-key
 ];
 
@@ -182,9 +182,9 @@ export function html() {
       <div class="muted">${t("현재 모델의 1M 토큰당 USD. 모델을 바꾸면 다시 입력하세요. 비어 있으면 사용량 카드에 토큰만 표시됩니다.")}</div>
     </div>
     <div class="card" data-level="advanced">
-      <h3>${t("관찰 비용 가드")}</h3>
+      <h3>${t("리얼톡 비용 가드")}</h3>
       <div class="row">${GUARDS.map((g) => numField(g, 110)).join("")}</div>
-      <div class="muted">${t("관찰(리얼톡) LLM 호출만 제한합니다. 넘으면 관찰만 멈추고 채팅·자비스는 계속됩니다. 설정 적용 후 반영.")}</div>
+      <div class="muted">${t("리얼톡의 LLM 호출만 제한합니다. 넘으면 리얼톡만 멈추고 채팅·자비스는 계속됩니다. 설정 적용 후 반영.")}</div>
     </div>
     <div class="card" data-level="advanced">
       <div class="row card-head"><h3>${t("생성 파라미터")}</h3><span class="spacer"></span>

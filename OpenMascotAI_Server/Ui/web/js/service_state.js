@@ -33,14 +33,14 @@ const STATES = {
   "오류 발생": ERROR, // loc-ignore — 서버 상태값(키)
 };
 
-// "클라이언트 연결" 표시등(스냅샷 out) — ready = 캐릭터 앱이 붙어 있음, idle = 서버는 응답하지만 붙은 앱이 없음
+// "캐릭터 앱 연결" 표시등(스냅샷 out) — ready = 캐릭터 앱이 붙어 있음, idle = 서버는 응답하지만 붙은 앱이 없음
 const CLIENT_STATES = {
   "running(ready)": { cls: "st-running-ready", word: "연결됨" }, // loc-key
   "running(idle)": { cls: "st-running-idle", word: "없음" }, // loc-key
 };
 
 /**
- * 상태값 하나 → {cls, word}(word는 원문 — 쓰는 곳에서 t()). client면 "클라이언트 연결" 표시등 규칙(연결됨/없음)을 먼저 본다.
+ * 상태값 하나 → {cls, word}(word는 원문 — 쓰는 곳에서 t()). client면 "캐릭터 앱 연결" 표시등 규칙(연결됨/없음)을 먼저 본다.
  * 모르는 값은 꺼짐 색 + 원문, 값이 없으면 꺼짐 색 + "-".
  */
 export function serviceState(state, client = false) {

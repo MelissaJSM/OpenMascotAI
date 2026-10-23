@@ -118,7 +118,7 @@ function onGpuTick(payload) {
 const GUARD_REASONS = { hourly_limit: "시간당 호출 상한", daily_budget: "오늘 토큰 예산 소진" }; // loc-key
 // 용도(Core/llm/providers/base.py PURPOSE_*) 한글 라벨 — 모르는 값은 원문
 const PURPOSE_LABELS = {
-  chat: "채팅", jarvis: "자비스", observe: "관찰", observe_speak: "관찰 발화", observe_lookup: "관찰 lookup", // loc-key
+  chat: "채팅", jarvis: "자비스", observe: "리얼톡", observe_speak: "리얼톡 말하기", observe_lookup: "리얼톡 찾아보기", // loc-key
   notification: "알림", memory: "기억 추출", // loc-key
 };
 
@@ -156,7 +156,7 @@ function sumRows(rows) {
   return { sums, usd };
 }
 
-/** GET /api/usage?range=today|month로 사용량 표와 관찰 가드 문구를 갱신한다. 늦게 온 옛 응답은 버린다. */
+/** GET /api/usage?range=today|month로 사용량 표와 리얼톡 비용 가드 문구를 갱신한다. 늦게 온 옛 응답은 버린다. */
 async function refreshUsage() {
   const body = document.getElementById("mon-usage-body");
   const guard = document.getElementById("mon-usage-guard");
@@ -225,9 +225,9 @@ function renderUsageRows(body, rows, totals, cost) {
 // observe_guard: null = 메인 서버 꺼짐·/hb/state 미응답(기동 중)·로컬 모드, paused면 사유, 아니면 시간당·오늘 사용량
 /** observe_guard 객체를 한 줄 문구로 — 없음 / 정지(사유) / 정상(시간당·오늘 사용량). */
 function guardText(g) {
-  if (!g) return t("관찰 가드: 서버 꺼짐 또는 준비 중");
-  if (g.paused) return t("⏸️ 관찰 정지 — {0}", GUARD_REASONS[g.reason] ? t(GUARD_REASONS[g.reason]) : (g.reason || ""));
+  if (!g) return t("리얼톡 비용 가드: 서버 꺼짐 또는 준비 중");
+  if (g.paused) return t("⏸️ 리얼톡 멈춤 — {0}", GUARD_REASONS[g.reason] ? t(GUARD_REASONS[g.reason]) : (g.reason || ""));
   const limit = g.limit_per_hour ? String(g.limit_per_hour) : "∞";
   const budget = g.budget ? fmtInt(g.budget) : "∞";
-  return t("관찰 정상 · 최근 1시간 {0}/{1}회 · 오늘 {2}/{3} 토큰", g.calls_last_hour || 0, limit, fmtInt(g.used_today), budget);
+  return t("리얼톡 정상 · 최근 1시간 {0}/{1}회 · 오늘 {2}/{3} 토큰", g.calls_last_hour || 0, limit, fmtInt(g.used_today), budget);
 }

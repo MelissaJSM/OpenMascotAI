@@ -67,7 +67,7 @@ The server limits RealTalk so it cannot run without pause. There is no screen fo
 
 The "180 seconds after speaking" and "8 per hour" limits from earlier versions of this manual are no longer used.
 
-With an external service the [RealTalk cost guard](../server/api-mode.md#realtalk-cost-guard) is added on top. When a limit is hit **only observation stops.** Chat and Jarvis keep working.
+With an external service the [RealTalk cost guard](../server/api-mode.md#realtalk-cost-guard) is added on top. When a limit is hit **only RealTalk stops.** Chat and Jarvis keep working.
 
 ## Do not disturb
 

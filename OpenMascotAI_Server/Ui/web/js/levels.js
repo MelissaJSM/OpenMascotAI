@@ -34,7 +34,7 @@ export const LEVELS = {
   LLM_PROVIDER_MODE: "basic", API_PRESET: "basic", API_MODEL: "basic",
   API_BASE_URL: "advanced", API_CONTEXT_TOKENS: "advanced", API_PRICE_INPUT: "advanced", API_PRICE_OUTPUT: "advanced",
   API_PRICE_CACHE: "advanced", API_DAILY_TOKEN_BUDGET: "advanced",
-  // 화면 관찰(리얼톡) 조정값 — 시간당 호출 상한만 외부 서비스 '관찰 비용 가드' 칸, 나머지는 데이터 표에서만 고친다
+  // 화면 관찰(리얼톡) 조정값 — 시간당 호출 상한만 외부 서비스 '리얼톡 비용 가드' 칸, 나머지는 데이터 표에서만 고친다
   OBSERVE_API_CALLS_PER_HOUR: "advanced", OBSERVE_HASH_THRESHOLD: "advanced", OBSERVE_TEMPERATURE: "advanced",
   OBSERVE_SPEAK_COOLDOWN_SEC: "advanced", OBSERVE_SPEAK_MAX_PER_HOUR: "advanced", OBSERVE_DYNAMIC_PASS_COUNT: "advanced",
   OBSERVE_DYNAMIC_COOLDOWN_SEC: "advanced",

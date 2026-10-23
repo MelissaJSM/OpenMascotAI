@@ -94,7 +94,7 @@ function diagnosticsText(state, setup, runtime) {
   lines.push(
     t("LLM 백엔드: {0}", b.active ? `${tMsg(b, "label")}${b.reason ? ` (${tMsg(b, "reason")})` : ""}` : "-"),
     runtime && runtime.running
-      ? t("실행 정보: 클라이언트 {0} · 모델 {1} · 컨텍스트 {2}", runtime.clients ?? "?", runtime.model || "-", runtime.context ?? "-")
+      ? t("실행 정보: 캐릭터 앱 {0} · 모델 {1} · 컨텍스트 {2}", runtime.clients ?? "?", runtime.model || "-", runtime.context ?? "-")
       : t("실행 정보: 서버 꺼짐"),
     t("llama.cpp: Vulkan {0} · CUDA {1}", builds.vulkan || "-",
       builds.cuda ? `${builds.cuda_version || ""} ${builds.cuda}`.trim() : "-"),

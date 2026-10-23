@@ -287,7 +287,7 @@ NUMBER_RULES = {
     "API_PRICE_INPUT": NumberRule(False, 0, None, ui_text("입력")),
     "API_PRICE_OUTPUT": NumberRule(False, 0, None, ui_text("출력")),
     "API_PRICE_CACHE": NumberRule(False, 0, None, ui_text("캐시 읽기")),
-    "OBSERVE_API_CALLS_PER_HOUR": NumberRule(True, 0, None, ui_text("시간당 관찰 호출 상한(0=무제한)")),
+    "OBSERVE_API_CALLS_PER_HOUR": NumberRule(True, 0, None, ui_text("시간당 리얼톡 호출 상한(0=무제한)")),
     "API_DAILY_TOKEN_BUDGET": NumberRule(True, 0, None, ui_text("하루 토큰 예산(0=무제한)")),
     # TTS 말 속도(보고서 F24) — server_config.TTS_SPEED_MIN~MAX와 같다(웹 TTS 탭 슬라이더는 W3)
     "TTS_SPEED": NumberRule(False, server_config.TTS_SPEED_MIN, server_config.TTS_SPEED_MAX, ui_text("말 속도")),
