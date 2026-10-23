@@ -10,9 +10,11 @@
 // 모델은 사용자 말을 그대로 넘기므로 영어 화면 이름(EnglishScreenNames — 한국어 화면에서도)·짧은 이름과 옛 한국어 이름(SpokenNames — '서버'·'소리'·'비밀번호')도
 // 받고, 화면 이름·짧은 이름은 공백·'·'·대소문자와 끝의 '탭'을 무시하고 견준다. 못 찾으면 NotFoundResult가 넘긴 값과 탭 이름 목록을 말한다(캐릭터 앱 C9 —
 // C7·C8 검토 후속 M-4: 전에는 "'open_tab'은(는) 제가 할 수 없는 동작이에요"로 보고됐다).
+// -settingstab 항목 끝의 '@카드 이름'(SplitRevealCard)은 그 탭을 연 뒤 그 카드가 보이게 스크롤하라는 뜻이다 — 맨 아래·가운데로는 닿지 않는 카드를
+// 설명서 그림에 담는다("Etc@RealTalkCard" — 일반 탭 리얼톡 카드, 캐릭터 앱 C13).
 // EN: Pure resolver for settings tab names shared by Jarvis open_tab and the -settingstab debug flag. Old-name aliases apply only
 //     when the name is not a current tab (active since the tab merge removed Sound/Password/Reset); RevealCardOf names the card an
-//     old tab became inside the merged tab.
+//     old tab became inside the merged tab; SplitRevealCard reads the optional '@card' tail of a -settingstab entry.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -185,6 +187,20 @@ namespace OpenMascotAI.Settings
             if (want == SettingsTabScroll.None || !TryResolve(v.Substring(0, v.Length - 1), tabNames, out index)) return false;
             scroll = want;
             return true;
+        }
+
+        /// <summary>
+        /// -settingstab 항목 끝의 '@카드 이름'을 떼어 낸다(캐릭터 앱 C13) — "Etc@RealTalkCard" → "Etc"와 card "RealTalkCard"(남은 앞쪽은 TryParseWalkEntry가 읽는다).
+        /// '@'가 없거나 그 앞이나 뒤가 비면 항목 그대로(앞뒤 빈칸만 뺀다)와 card null. 카드를 찾아 스크롤하는 것은 부르는 쪽(그 탭 Viewport/Content의 자식 이름).
+        /// </summary>
+        public static string SplitRevealCard(string raw, out string card)
+        {
+            card = null;
+            var v = (raw ?? "").Trim();
+            int at = v.IndexOf('@');
+            if (at <= 0 || at >= v.Length - 1) return v;
+            card = v.Substring(at + 1).Trim();
+            return v.Substring(0, at).Trim();
         }
 
         /// <summary>

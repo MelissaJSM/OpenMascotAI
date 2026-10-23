@@ -3,11 +3,13 @@
 // -settingstab <항목,...> [-settingstabdelay <초>] [-settingstabstep <초>]: 기동 delay초(기본 8) 뒤 설정 창을 열고 항목을 step초(기본 3)
 // 간격으로 차례로 보여 준다. 항목 = UISettingEnums.TabsEnum 값이나 이름(옛 이름 별칭 포함 — Settings/SettingsTabNames, 스펙 2026-10-16 character-app-ui §2-4),
 // 뒤에 b를 붙이면 그 탭을 맨 아래로, m이면 가운데로 스크롤("5b"·"5m"·"Etcb"). 2026-10 탭 재구성(11탭)으로 숫자가 바뀌었으니 촬영 스크립트는 이름을 쓴다.
+// 끝에 '@카드 이름'을 붙이면 그 카드가 보이게 스크롤한다("Etc@RealTalkCard" — 맨 아래·가운데로는 닿지 않는 카드, Settings/SettingsTabNames.SplitRevealCard, 캐릭터 앱 C13).
 // 지금 보기에서 숨은 고급 전용 탭(개발자 도구 — '고급 설정 보기' 꺼짐)은 열지 않고 로그 한 줄로 건너뛴다(-uiview advanced로 찍는다). 항목마다 로그 한 줄
 // "[DebugArgs] -settingstab <항목> shown rect=x0,y0,x1,y1"(설정 창의 화면 픽셀 사각형, 왼쪽 위 원점)을 남긴다.
 // 설명서 스크린샷을 커서·키보드 없이 찍는 용도(스펙 2026-10-07 settings-tab-reorder §4) — 인자가 없으면 아무것도 하지 않는다.
 // -logwindow [-logwindowdelay <초>] [-logwindowsettle <초>]: 기동 delay초(기본 8) 뒤 로그 창을 열고 settle초(기본 4 — 서버 목록·세션 목록이 그려질 시간) 뒤 "[DebugArgs] -logwindow shown rect=x0,y0,x1,y1"을 남긴다(설명서 log.png 무인 촬영용).
-// -mappingwindow [-mappingwindowdelay <초>] [-mappingwindowsettle <초>]: 같은 꼴로 표정·모션 설정 창을 [표정·모션 설정] 버튼과 같은 길로 열고 사각형을 남긴다.
+// -mappingwindow [-mappingwindowdelay <초>] [-mappingwindowsettle <초>] [-mappingwindowreveal <카드 이름>]: 같은 꼴로 표정·모션 설정 창을 [표정·모션 설정] 버튼과
+// 같은 길로 열고(reveal이 있으면 그 카드가 보이게 스크롤 — 창 아래쪽 고급 카드 GroupCard·DiagCard, 캐릭터 앱 C13) 사각형을 남긴다.
 // -characteralert [-characteralertdelay <초>](캐릭터 앱 C4a): 캐릭터 실패 알림을 예시 글(캐릭터 가져오기 실패 — 본문 + '▸ 자세히' 이유)로 띄워 접힌 판·펼친 판의 사각형을 남긴다.
 // -confirmpreview <이름,...> [-confirmpreviewdelay <초>] [-confirmpreviewstep <초>](캐릭터 앱 C5·C6): 확인 카드를 이름 차례대로 하나씩 펼쳐 그 창의 사각형과(설정 창
 // 카드면) 하단 줄 상태를 남기고 접는다 — 아무것도 누르지 않는다(이름은 Settings/UiDebugArgs.ConfirmPreviewNames). -settingstab도 항목마다 하단 줄 상태 한 줄을 더 남긴다.
@@ -23,7 +25,8 @@
 // "settings/<페이지>"·"settings/chrome"·"log"·"mapping", 설정 페이지는 단계 표지 없는 줄도). 보기는 -uiview simple|advanced, 언어는 -uilang ko|en(둘 다 그 실행에서만).
 // 같은 계열: -locdebug(LocDebugProbe)·-uianimdebug.
 // EN: Opt-in command-line flags that open the settings window and walk through the listed tabs (by number or name, optionally
-//     scrolled), or open the log (-logwindow) or mapping (-mappingwindow) window, logging the window's screen rect for unattended
+//     scrolled to the bottom, the middle or a named card), or open the log (-logwindow) or mapping (-mappingwindow, optionally
+//     revealing a card) window, logging the window's screen rect for unattended
 //     screenshots — and, with -uitextdump, writing the visible text of each shown window for the simple-view check.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
@@ -94,16 +97,26 @@ namespace OpenMascotAI.GUI.Bootstrap
             var button = buttonTr != null ? buttonTr.GetComponent<Button>() : null;
             if (gm == null || button == null || ctx.MappingRt == null)
             { Debug.LogWarning("[DebugArgs] -mappingwindow — [표정·모션 설정] 버튼 또는 그 창 없음"); return; }
-            gm.StartCoroutine(ShowMappingWindow(button, ctx.MappingRt, delay, settle));
+            gm.StartCoroutine(ShowMappingWindow(button, ctx.MappingRt, delay, settle, UiDebugArgs.MappingRevealCard(args)));
         }
 
-        /// <summary>delay초 뒤 [표정·모션 설정]을 누른 것처럼 창을 열고 settle초 뒤 화면 사각형을 로그로 남긴다(-uitextdump면 창 글도 모은다).</summary>
-        static IEnumerator ShowMappingWindow(Button button, RectTransform mappingRt, float delay, float settle)
+        /// <summary>
+        /// delay초 뒤 [표정·모션 설정]을 누른 것처럼 창을 열고 settle초 뒤(목록이 채워진 뒤) reveal 카드가 있으면 그 카드가 보이게 스크롤한 다음 화면 사각형을
+        /// 로그로 남긴다(-uitextdump면 창 글도 모은다). 스크롤은 설정 창 '탭@카드'와 같은 InlineConfirmCard.Reveal — 최소한만 움직인다(캐릭터 앱 C13).
+        /// </summary>
+        static IEnumerator ShowMappingWindow(Button button, RectTransform mappingRt, float delay, float settle, string reveal)
         {
             yield return new WaitForSecondsRealtime(delay);
             if (button == null) yield break;
             button.onClick.Invoke();
             yield return new WaitForSecondsRealtime(settle);
+            if (reveal != null)
+            {
+                var card = mappingRt != null ? FindByName(mappingRt, reveal) as RectTransform : null;
+                if (card != null && card.gameObject.activeInHierarchy) Widgets.InlineConfirmCard.Reveal(card);
+                else Debug.LogWarning("[DebugArgs] -mappingwindowreveal — 보이는 카드 없음: " + reveal);   // 고급 카드는 -uiview advanced에서만 보인다
+                yield return null; yield return null;   // 스크롤이 그려질 두 프레임
+            }
             Debug.Log($"[DebugArgs] -mappingwindow shown rect={ScreenRectOf(mappingRt)}");
             Localize.UiTextDump.Collect("mapping", mappingRt);   // -uitextdump가 있을 때만
         }
@@ -562,15 +575,19 @@ namespace OpenMascotAI.GUI.Bootstrap
             return i >= 0 && i + 1 < args.Length && float.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : fallback;
         }
 
-        /// <summary>delay초 뒤 설정 창을 열고 항목(탭 번호·이름, b 접미 = 맨 아래로·m = 가운데로 스크롤)을 step초 간격으로 보여 주며 창 사각형을 로그로 남긴다.</summary>
+        /// <summary>
+        /// delay초 뒤 설정 창을 열고 항목(탭 번호·이름, b 접미 = 맨 아래로·m = 가운데로 스크롤, 끝의 '@카드' = 그 카드가 보이게)을 step초 간격으로 보여 주며
+        /// 창 사각형을 로그로 남긴다. 로그의 항목 글은 적힌 그대로다 — 촬영 도구가 그 글로 그림 이름을 고른다.
+        /// </summary>
         static IEnumerator WalkSettingsTabs(SettingController settingCtrl, RectTransform settingRt, string[] entries, float delay, float step)
         {
             yield return new WaitForSecondsRealtime(delay);
             foreach (var raw in entries)
             {
                 var entry = raw.Trim();
+                var tabEntry = SettingsTabNames.SplitRevealCard(entry, out var revealCard);   // "Etc@RealTalkCard" → "Etc" + 카드(캐릭터 앱 C13)
                 // 탭 번호·TabsEnum 이름·옛 이름 별칭 + 끝의 b·m — 탭 번호가 바뀌어도 촬영 스크립트가 깨지지 않게 이름으로도 받는다(SettingsTabNames)
-                if (!SettingsTabNames.TryParseWalkEntry(entry, TabNames, out var index, out var scrollTo))
+                if (!SettingsTabNames.TryParseWalkEntry(tabEntry, TabNames, out var index, out var scrollTo))
                 { Debug.LogWarning("[DebugArgs] -settingstab 항목을 읽지 못함: " + raw); continue; }
                 if (SettingsViewFilter.IsTabHidden((int)TabValues[index]))
                 { Debug.Log("[DebugArgs] -settingstab " + entry + " — 고급 전용 탭('고급 설정 보기' 꺼짐) — 건너뜀"); continue; }
@@ -585,6 +602,15 @@ namespace OpenMascotAI.GUI.Bootstrap
                 {
                     var scroll = ActivePageScroll(settingRt);
                     if (scroll != null) { Canvas.ForceUpdateCanvases(); scroll.verticalNormalizedPosition = scrollTo == SettingsTabScroll.Bottom ? 0f : 0.5f; }
+                    yield return null; yield return null;
+                }
+                if (revealCard != null)
+                {
+                    // 그 탭 Viewport/Content의 카드 — OpenAtTabRevealing과 같은 InlineConfirmCard.Reveal(최소한만 움직여 카드 전체가 보이게)
+                    var pageScroll = ActivePageScroll(settingRt);
+                    var card = pageScroll != null && pageScroll.content != null ? pageScroll.content.Find(revealCard) as RectTransform : null;
+                    if (card != null && card.gameObject.activeInHierarchy) Widgets.InlineConfirmCard.Reveal(card);
+                    else Debug.LogWarning("[DebugArgs] -settingstab " + entry + " — 보이는 카드 없음: " + revealCard);
                     yield return null; yield return null;
                 }
                 Debug.Log($"[DebugArgs] -settingstab {entry} shown rect={ScreenRectOf(settingRt)}");

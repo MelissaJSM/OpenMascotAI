@@ -107,6 +107,19 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(scroll, Is.EqualTo(SettingsTabScroll.None));
         }
 
+        // ── 항목 끝의 '@카드' — 그 탭을 연 뒤 그 카드가 보이게(캐릭터 앱 C13 — 설명서 그림: 일반 탭 리얼톡 카드) ──
+        [TestCase("Etc@RealTalkCard", "Etc", "RealTalkCard")]
+        [TestCase(" Etc @ RealTalkCard ", "Etc", "RealTalkCard")]
+        [TestCase("Etcb", "Etcb", null)]          // '@'가 없다 — 항목 그대로
+        [TestCase("@RealTalkCard", "@RealTalkCard", null)]   // 탭이 비었다
+        [TestCase("Etc@", "Etc@", null)]           // 카드가 비었다
+        [TestCase(null, "", null)]
+        public void WalkEntry_SplitsTheRevealCard(string raw, string entry, string card)
+        {
+            Assert.That(SettingsTabNames.SplitRevealCard(raw, out var got), Is.EqualTo(entry), raw);
+            Assert.That(got, Is.EqualTo(card), raw);
+        }
+
         // ── 지금 목록(11탭)에서의 -settingstab — 옛 촬영 스크립트의 이름 항목도 별칭으로 열린다 ──
         [TestCase("Etcb", 5, SettingsTabScroll.Bottom)]
         [TestCase("Soundb", 3, SettingsTabScroll.Bottom)]

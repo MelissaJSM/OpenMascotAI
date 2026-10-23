@@ -168,5 +168,16 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(UiDebugArgs.LockPreview(null), Is.False);
             Assert.That(UiDebugArgs.JarvisConfirmPreview(null), Is.False);
         }
+
+        [Test]
+        public void MappingRevealCard_TakesTheNextArgument()
+        {
+            // 표정·모션 창을 연 뒤 그 카드가 보이게(캐릭터 앱 C13 · 덩어리 3 M3C 그림 — mapping-advanced.png의 고급 카드)
+            Assert.That(UiDebugArgs.MappingRevealCard(Args("x", "-mappingwindow", "-mappingwindowreveal", "DiagCard")), Is.EqualTo("DiagCard"));
+            Assert.That(UiDebugArgs.MappingRevealCard(Args("x", "-MappingWindowReveal", " GroupCard ")), Is.EqualTo("GroupCard"), "대소문자 무시, 앞뒤 빈칸 무시");
+            Assert.That(UiDebugArgs.MappingRevealCard(Args("x", "-mappingwindowreveal", "-uilang", "en")), Is.Null, "바로 뒤가 다른 인자");
+            Assert.That(UiDebugArgs.MappingRevealCard(Args("x", "-mappingwindow")), Is.Null, "인자가 없다");
+            Assert.That(UiDebugArgs.MappingRevealCard(null), Is.Null);
+        }
     }
 }

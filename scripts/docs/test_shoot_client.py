@@ -94,7 +94,12 @@ def test_runs_use_flags_tabs_and_cards_the_app_knows():
             assert '"' + flag + '"' in code, (r["name"], flag)
         if "-settingstab" in args:
             for entry in args[args.index("-settingstab") + 1].split(","):
-                assert re.sub(r"[bm]$", "", entry) in tabs, entry
+                tab, _, card = entry.partition("@")      # '탭@카드' — 그 카드가 보이게(캐릭터 앱 C13): 카드는 설정 창 베이커가 만드는 이름
+                assert re.sub(r"[bm]$", "", tab) in tabs, entry
+                assert not card or '"' + card + '"' in _src("Editor/SettingsLayoutBaker.cs"), entry
+        if "-mappingwindowreveal" in args:                # 표정·모션 창 고급 카드 이름(캐릭터 앱 C13)
+            card = args[args.index("-mappingwindowreveal") + 1]
+            assert '"' + card + '"' in _src("Characters/Ui/MappingWindowModel.cs").split("AdvancedCards =")[1].split(";")[0], card
         if "-confirmpreview" in args:
             for name in args[args.index("-confirmpreview") + 1].split(","):
                 assert name in cards, name

@@ -62,7 +62,8 @@ BACKDROP_SETTLE = 1.5  # 배경 창이 그려질 때까지 기다리는 시간(�
 COMMON_ARGS = ["-panelports", "%d-%d" % PANEL_PORTS, "-guidebuiltin"]
 
 # 촬영 묶음 — 앱 실행 하나에 찍는 그림. view: -uiview, args: 검사 인자("<sample>"은 예시 대화 파일 경로로 바뀐다), shots: shown 표지 → 그림 이름.
-# 표지 = 로그 줄의 인자 이름(앞 '-' 뺌) + 값이 있으면 '_' + 값("-settingstab Live2Db" → "settingstab_Live2Db"). 탭 이름 뒤 b는 맨 아래, m은 가운데로 굴린다.
+# 표지 = 로그 줄의 인자 이름(앞 '-' 뺌) + 값이 있으면 '_' + 값("-settingstab Live2Db" → "settingstab_Live2Db"). 탭 이름 뒤 b는 맨 아래, m은 가운데로 굴리고,
+# '@카드'는 그 카드가 보이게 굴린다(-mappingwindowreveal도 표정·모션 창에서 같다 — 맨 아래·가운데로는 닿지 않는 카드, 캐릭터 앱 C13).
 RUNS = [
     {"name": "tabs", "view": "simple",
      "args": ["-settingstab", "Live2D,Live2Db,Jarvis,Jarvisb,Voice,Voiceb,Server,Lock,Update", "-settingstabdelay", "10", "-settingstabstep", "2.5"],
@@ -71,8 +72,8 @@ RUNS = [
                "settingstab_Voice": "settings-sound", "settingstab_Voiceb": "settings-voice",
                "settingstab_Server": "settings-server", "settingstab_Lock": "settings-lock", "settingstab_Update": "settings-update"}},
     {"name": "tabs-advanced", "view": "advanced",
-     "args": ["-settingstab", "Graphic,Jarvism,Etcm", "-settingstabdelay", "10", "-settingstabstep", "2.5"],
-     "shots": {"settingstab_Graphic": "settings-graphics", "settingstab_Jarvism": "settings-jarvis-2", "settingstab_Etcm": "settings-etc"}},
+     "args": ["-settingstab", "Graphic,Jarvism,Etc@RealTalkCard", "-settingstabdelay", "10", "-settingstabstep", "2.5"],
+     "shots": {"settingstab_Graphic": "settings-graphics", "settingstab_Jarvism": "settings-jarvis-2", "settingstab_Etc@RealTalkCard": "settings-etc"}},
     {"name": "reset", "view": "simple",
      "args": ["-confirmpreview", "reset", "-confirmpreviewdelay", "10", "-confirmpreviewstep", "3"],
      "shots": {"confirmpreview_reset": "settings-reset"}},
@@ -80,7 +81,7 @@ RUNS = [
      "args": ["-contextmenu", "-contextmenudelay", "10", "-mappingwindow", "-mappingwindowdelay", "16"],
      "shots": {"contextmenu": "context-menu", "mappingwindow": "mapping"}},
     {"name": "mapping-advanced", "view": "advanced",
-     "args": ["-mappingwindow", "-mappingwindowdelay", "10"],
+     "args": ["-mappingwindow", "-mappingwindowdelay", "10", "-mappingwindowreveal", "DiagCard"],
      "shots": {"mappingwindow": "mapping-advanced"}},
     {"name": "previews", "view": "simple", "trial": True,
      "args": ["-logsample", "<sample>", "-logsampledelay", "10", "-lockpreview", "-lockpreviewdelay", "18",
