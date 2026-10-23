@@ -2,7 +2,7 @@
 // GUI/Log/LogController.Sessions.cs
 // LogController의 대화 세션 조각(스펙 2026-10-08 chat-sessions §6-2) — 로그 창 왼쪽 패널(LogPanel/SessionPane, LogSessionPaneBaker가 굽고
 // UiRuntimeBootstrap.WireLogWindow가 BindSessionPane으로 넘긴다)의 목록 읽기(LoadSessions)·행 그리기·전환(SwitchSession)·"+ 새 대화"
-// (BeginNewConversationFromPane — 트레이와 같은 ServerClient.RequestNewConversation)·우클릭 메뉴(이름 바꾸기 = 검색 칸 복제 입력칸, 이 대화 삭제 =
+// (BeginNewConversationFromPane — 트레이와 같은 흐름 NewConversationRequest.Preflight·Send, C5·C6 검토 후속 M8)·우클릭 메뉴(이름 바꾸기 = 검색 칸 복제 입력칸, 이 대화 삭제 =
 // 기존 확인 카드의 세션 모드)·log_added 푸시 반영(행 맨 위로·건수)·구버전 서버 판정(SessionSupportProbe — log_query_result 뒤 2초 안에
 // session_list_result가 없으면 안내 한 줄 + 새 대화 버튼 숨김)·요청 중 패널 잠금(CanvasGroup.interactable). 순수 규칙은 Server.Protocol.SessionListView.
 // 짝 파일: LogController(열기/닫기·우클릭·Enter 폴링)·.Live(로그 응답에서 세션 id·푸시 필터)·.Deletion(확인 카드 응답).
@@ -298,7 +298,7 @@ namespace OpenMascotAI.GUI.Log
             var items = new List<(string label, System.Action run)>
             {
                 (Loc.T("이름 바꾸기"), () => BeginRename(row)),
-                (Loc.T("이 대화 삭제"), () => ConfirmDeleteSession(id)),
+                (Loc.T(OpenMascotAI.Layout.LogDeletePrompt.SessionTitle), () => ConfirmDeleteSession(id)),   // 확인 카드 머리도 이 이름(캐릭터 앱 C9)
             };
             var canvasRect = _panelManager != null ? _panelManager.CanvasRect : null;
             OpenMascotAI.GUI.Widgets.ContextMenu.Show(canvasRect, Input.mousePosition, items.ToArray(), ChatFont());

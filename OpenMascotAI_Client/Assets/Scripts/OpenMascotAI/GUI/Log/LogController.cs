@@ -1,8 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Log/LogController.cs
-// 로그창(채팅 뷰) 컨트롤러의 본체 조각 — 직렬화 필드·매니저 참조·열기/닫기 토글(OnLogs)·우클릭 컨텍스트 메뉴(복사·대화 삭제·위치·크기 초기화, C12)·
+// 로그창(채팅 뷰) 컨트롤러의 본체 조각 — 직렬화 필드·매니저 참조·열기/닫기 토글(OnLogs)·우클릭 컨텍스트 메뉴(복사·대화 한 건 삭제·위치·크기 초기화, C12)·
 // 툴바 검색 칸(BindSearchField·Search — Enter로 서버 log_query에 q, 지우면 전체, C12)·채팅 뷰 재배선(RebindChatView).
-// 씬 MonoBehaviour(GameManager.LogController)로, 트레이 '로그'가 OnLogs를 부르고
+// 씬 MonoBehaviour(GameManager.LogController)로, 트레이 '대화 기록'이 OpenOrFocus를 부르고(캐릭터 앱 C9 — 옛 '로그'·토글 OnLogs, C7·C8 검토 후속 M-3·M-11)
 // UiRuntimeBootstrap이 RebindChatView/AttachCharacterHost/ResetPlacementAction/BindSearchField를 주입한다.
 // 짝 파일: LogController.Rows(행 생성·프로필·대화 경계선)·.Live(재조회·log_added 푸시·안내 행)·.Deletion(삭제)·.Sessions(대화 목록).
 // EN: Main partial of the chat-log window controller — inspector fields, open/close toggle, right-click
@@ -38,7 +38,7 @@ namespace OpenMascotAI.GUI.Log
         [Tooltip("로그 아이템들이 생성될 부모 컨테이너 (Scroll View Content)")]
         [SerializeField] private Transform chatContainer;
 
-        /// <summary>삭제 확인 팝업 — 툴바 [전체 삭제](AlertDisplay)와 우클릭 '대화 삭제'(DeletePrefabs)가 함께 쓰고 DeleteAllLogs가 끈다(C5).</summary>
+        /// <summary>삭제 확인 팝업 — 툴바 [전체 삭제](AlertDisplay)와 우클릭 '대화 한 건 삭제'(DeletePrefabs)가 함께 쓰고 DeleteAllLogs가 끈다(C5).</summary>
         [Header("Alerts & Popups")]
         [Tooltip("전체 로그 삭제 확인 팝업")]
         [SerializeField] private GameObject alertDisplay;
@@ -93,6 +93,7 @@ namespace OpenMascotAI.GUI.Log
         private readonly LogDeletePrompt _deletePrompt = new LogDeletePrompt();
         private GameObject _deleteTarget;          // 한 건 삭제로 연 카드의 대상 행(성공 시 Destroy)
         private TMP_Text _deleteMessage;           // AllDeleteAlert/Alert/Main/Text (TMP)
+        private TMP_Text _deleteTitle;             // AllDeleteAlert/Alert/Head/Text (TMP) — 카드를 연 버튼·메뉴 이름(캐릭터 앱 C9 — 옛 '알림')
 
         // 매니저 참조
         private PanelManager _panelManager;
@@ -198,7 +199,7 @@ namespace OpenMascotAI.GUI.Log
         }
 
         /// <summary>
-        /// [4차 F4] 우클릭 컨텍스트 메뉴 구성·표시 — 복사(누른 말풍선의 원문, C12) · 대화 삭제 · 위치·크기 초기화.
+        /// [4차 F4] 우클릭 컨텍스트 메뉴 구성·표시 — 복사(누른 말풍선의 원문, C12) · 대화 한 건 삭제 · 위치·크기 초기화.
         /// 본문은 선택할 수 없는 TMP라 캐릭터가 알려 준 주소·문장을 옮길 방법이 없었다. hit는 레이캐스트 최상단 오브젝트(말풍선 Image·본문 TMP).
         /// </summary>
         private void ShowContextMenu(LogID logID, GameObject hit)
@@ -210,7 +211,7 @@ namespace OpenMascotAI.GUI.Log
                 string copyText = row.RawText ?? "";
                 items.Add((OpenMascotAI.Localization.Loc.T("복사"), () => CopyToClipboard(copyText)));
             }
-            items.Add((OpenMascotAI.Localization.Loc.T("대화 삭제"), (System.Action)DeletePrefabs));
+            items.Add((OpenMascotAI.Localization.Loc.T(LogDeletePrompt.OneTitle), (System.Action)DeletePrefabs));   // 확인 카드 머리도 이 이름(캐릭터 앱 C9)
             // 캐릭터 우클릭 메뉴·트레이에도 같은 항목이 있다(C12) — 로그창에서 찾던 사람을 위해 여기도 남긴다.
             if (ResetPlacementAction != null)
                 items.Add((OpenMascotAI.Localization.Loc.T("위치·크기 초기화"), ResetPlacementAction));

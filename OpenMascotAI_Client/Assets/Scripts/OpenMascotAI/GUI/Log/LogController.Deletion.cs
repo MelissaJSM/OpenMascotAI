@@ -1,9 +1,10 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // GUI/Log/LogController.Deletion.cs
-// LogController의 삭제 조각 — 우클릭 '대화 삭제'(DeletePrefabs, RightClickVariable 기준)와 툴바 [전체 삭제](AlertDisplay)가 같은 확인 카드
+// LogController의 삭제 조각 — 우클릭 '대화 한 건 삭제'(DeletePrefabs, RightClickVariable 기준)와 툴바 [전체 삭제](AlertDisplay)가 같은 확인 카드
 // (LogPanel/AllDeleteAlert)를 띄우고, 카드의 [삭제]/[취소](씬 영속 호출 DeleteAllLogs(bool))가 Layout/LogDeletePrompt 상태로 할 일을 정한다(C5).
 // 서버는 로그와 함께 그 대화에서 추출한 기억도 지우므로(직접 적은 기억은 남는다) 두 문구 모두 그 사실을 알린다. 생성된 행 전부 제거(DeleteAllprefabs).
 // 세 번째 모드 = 세션 삭제(2026-10-08) — 왼쪽 대화 목록의 '이 대화 삭제'도 같은 카드를 세션 문구로 띄우고, [삭제]는 LogController.Sessions의 DeleteSessionNow로 간다.
+// 카드 머리는 연 버튼·메뉴 이름이고(LogDeletePrompt.Title), 카드는 불투명 판으로 보인다(ModalCardLook — 캐릭터 앱 C9).
 // 실제 삭제는 LogRpcClient가 서버에 보내고, UI 제거는 ok 콜백(메인 스레드)에서 한다. 전체 삭제가 실패하면 말풍선 대사(그대로)에 더해 창 안 맨 아래에 이유 후보와
 // 할 일을 적은 한 줄을 보인다(ShowDeleteAllFailedNotice — 글은 Layout/LogDeletePrompt.AllFailedLine, 스펙 2026-10-16 character-app-ui §5-2·§9-4, 캐릭터 앱 C6).
 // EN: Deletion partial of LogController — the per-entry delete and "delete all" share one confirmation card (C5) whose answer
@@ -24,7 +25,7 @@ namespace OpenMascotAI.GUI.Log
         #region Deletion (로그 삭제)
 
         /// <summary>
-        /// 우클릭 '대화 삭제' — 바로 지우지 않고 확인 카드("이 대화에서 추출한 기억도 함께 지워지며 되돌릴 수 없습니다")를 띄운다(C5).
+        /// 우클릭 '대화 한 건 삭제' — 바로 지우지 않고 확인 카드(LogDeletePrompt.OneMessage — "여기서 뽑아낸 기억도 함께 지워지고 되돌릴 수 없어요")를 띄운다(C5).
         /// 예전엔 확인 없이 즉시 지워, 대화 한 줄을 지웠는데 캐릭터가 기억하던 사실까지 사라졌다. 실제 삭제는 카드의 [삭제](DeleteAllLogs(true))가 한다.
         /// </summary>
         public void DeletePrefabs()
@@ -38,7 +39,10 @@ namespace OpenMascotAI.GUI.Log
             ShowDeleteConfirm();
         }
 
-        /// <summary>확인 카드를 현재 모드(한 건/전체/세션)의 문구로 띄운다 — 같은 카드를 세 경로가 함께 쓴다.</summary>
+        /// <summary>
+        /// 확인 카드를 현재 모드(한 건/전체/세션)의 머리·문구로 띄운다 — 같은 카드를 세 경로가 함께 쓴다. 머리는 카드를 연 버튼·메뉴 이름(옛 프리팹 글 '알림' 대신 —
+        /// 캐릭터 앱 C9), 딤은 불투명 판으로 보이게(GUI/Widgets/ModalCardLook — 설정 창 가운데 카드와 같다, 멱등).
+        /// </summary>
         private void ShowDeleteConfirm()
         {
             if (alertDisplay == null) return;
@@ -47,7 +51,14 @@ namespace OpenMascotAI.GUI.Log
                 var t = alertDisplay.transform.Find("Alert/Main/Text (TMP)");
                 _deleteMessage = t != null ? t.GetComponent<TMP_Text>() : null;
             }
+            if (_deleteTitle == null)
+            {
+                var h = alertDisplay.transform.Find("Alert/Head/Text (TMP)");
+                _deleteTitle = h != null ? h.GetComponent<TMP_Text>() : null;
+            }
             if (_deleteMessage != null) _deleteMessage.text = _deletePrompt.Message;
+            if (_deleteTitle != null) _deleteTitle.text = _deletePrompt.Title;
+            ModalCardLook.Apply(alertDisplay);
             alertDisplay.SetActive(true);
         }
 

@@ -11,7 +11,7 @@ namespace OpenMascotAI.Layout.Tests
         {
             StringAssert.Contains("뽑아낸 기억도 함께 지워지고 되돌릴 수 없어요", LogDeletePrompt.AllMessage);
             StringAssert.Contains("직접 적은 기억은 남아요", LogDeletePrompt.AllMessage);
-            StringAssert.Contains("이 대화에서 뽑아낸 기억도 함께 지워", LogDeletePrompt.OneMessage);
+            StringAssert.Contains("여기서 뽑아낸 기억도 함께 지워", LogDeletePrompt.OneMessage);
         }
 
         [Test]
@@ -24,6 +24,32 @@ namespace OpenMascotAI.Layout.Tests
                 StringAssert.DoesNotContain("니다", m);
                 StringAssert.DoesNotContain("채팅", m);
             }
+        }
+
+        [Test]
+        public void Title_IsTheButtonOrMenuThatOpenedTheCard()
+        {
+            // 카드 머리 = 그 카드를 연 버튼·메뉴 이름(캐릭터 앱 C9 — 옛 머리는 알림 팝업 프리팹의 '알림')
+            Assert.That((LogDeletePrompt.AllTitle, LogDeletePrompt.OneTitle, LogDeletePrompt.SessionTitle), Is.EqualTo(("전체 삭제", "대화 한 건 삭제", "이 대화 삭제")));
+            var p = new LogDeletePrompt();
+            p.BeginAll();
+            Assert.AreEqual(LogDeletePrompt.AllTitle, p.Title);
+            p.BeginOne(3);
+            Assert.AreEqual(LogDeletePrompt.OneTitle, p.Title);
+            p.BeginSession(9);
+            Assert.AreEqual(LogDeletePrompt.SessionTitle, p.Title);
+            p.Answer(false);
+            Assert.AreEqual(LogDeletePrompt.AllTitle, p.Title, "답한 뒤에는 전체 삭제 카드");
+        }
+
+        [Test]
+        public void OneAndSession_SayWhatIsDeleted()
+        {
+            // 한 건 = 로그 한 줄(내 말과 그 답), 세션 = 그 대화의 모든 말 — 글로 가른다(캐릭터 앱 C9 — C7·C8 검토 후속 I-4)
+            StringAssert.StartsWith("이 대화 한 건(내 말과 그 답)을 지울까요?", LogDeletePrompt.OneMessage);
+            StringAssert.Contains("이 대화의 모든 말", LogDeletePrompt.SessionMessage);
+            StringAssert.DoesNotContain("목록에서", LogDeletePrompt.SessionMessage, "영구 삭제를 가볍게 들리게 하지 않는다");
+            Assert.That(LogDeletePrompt.OneMessage.Split('\n')[0], Is.Not.EqualTo(LogDeletePrompt.SessionMessage.Split('\n')[0]));
         }
 
         [Test]

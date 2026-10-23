@@ -135,7 +135,14 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(UiDebugArgs.ConfirmPreview(Args("x", "-confirmpreview", "-uiview", "simple")), Is.Empty, "바로 뒤가 다른 인자");
             Assert.That(UiDebugArgs.ConfirmPreview(Args("x", "-uiview", "simple")), Is.Empty);
             Assert.That(UiDebugArgs.ConfirmPreview(null), Is.Empty);
-            Assert.That(UiDebugArgs.ConfirmPreviewNames, Is.EqualTo(new[] { "reset", "lock", "reboot", "voice", "jarvis", "language", "mapdelete", "mapgroup", "logfail", "resetclose" }));
+            Assert.That(UiDebugArgs.ConfirmPreviewNames, Is.EqualTo(new[] { "reset", "lock", "reboot", "voice", "jarvis", "language", "mapdelete", "mapgroup", "logfail", "resetclose", "close", "logdelete" }));
+        }
+
+        [Test]
+        public void ConfirmPreview_TakesTheCloseAndChatDeleteCards()
+        {
+            // 설정 창 '저장하지 않고 닫을까요?' 카드와 대화 기록 창 [전체 삭제] 확인 카드(카드 머리·불투명 판 — 캐릭터 앱 C9)
+            Assert.That(UiDebugArgs.ConfirmPreview(Args("x", "-confirmpreview", "close,LOGDELETE,language")), Is.EqualTo(new[] { "close", "logdelete", "language" }));
         }
     }
 }

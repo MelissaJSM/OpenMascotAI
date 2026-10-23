@@ -1286,13 +1286,13 @@
       "ctx": ""
     },
     {
-      "ko": "대화 삭제",
-      "en": "Delete this entry",
+      "ko": "대화 제목을 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.",
+      "en": "Could not rename the conversation. Please try again in a moment.",
       "ctx": ""
     },
     {
-      "ko": "대화 제목을 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.",
-      "en": "Could not rename the conversation. Please try again in a moment.",
+      "ko": "대화 한 건 삭제",
+      "en": "Delete this entry",
       "ctx": ""
     },
     {
@@ -1302,7 +1302,7 @@
     },
     {
       "ko": "대화만 보기",
-      "en": "Show chat only",
+      "en": "Chat only",
       "ctx": ""
     },
     {
@@ -3831,13 +3831,13 @@
       "ctx": ""
     },
     {
-      "ko": "이 대화를 목록에서 지울까요?\n이 대화와 거기서 뽑아낸 기억이 지워지고 되돌릴 수 없어요.",
-      "en": "Delete this conversation from the list?\nThe conversation and the memories drawn from it are deleted, and this can't be undone.",
+      "ko": "이 대화 한 건(내 말과 그 답)을 지울까요?\n여기서 뽑아낸 기억도 함께 지워지고 되돌릴 수 없어요.",
+      "en": "Delete this entry (your message and its reply)?\nMemories drawn from it are deleted too, and this can't be undone.",
       "ctx": ""
     },
     {
-      "ko": "이 대화를 지울까요?\n이 대화에서 뽑아낸 기억도 함께 지워지고 되돌릴 수 없어요.",
-      "en": "Delete this conversation?\nMemories drawn from it are deleted too, and this can't be undone.",
+      "ko": "이 대화를 지울까요?\n이 대화의 모든 말과 거기서 뽑아낸 기억이 지워지고 되돌릴 수 없어요.",
+      "en": "Delete this conversation?\nEverything said in it and the memories drawn from it are deleted, and this can't be undone.",
       "ctx": ""
     },
     {

@@ -139,15 +139,21 @@ namespace OpenMascotAI.GUI.Bootstrap
 
         /// <summary>
         /// -hangulbreak legacy|modern — 씬을 읽기 전에(TMP 글이 처음 줄을 나누기 전) 그 실행의 한글 줄바꿈 규칙을 정한다(저장하지 않는다 — TMP Settings 에셋은 그대로).
-        /// 인자가 없어도 지금 규칙을 한 줄 남긴다 — 실빌드에 에셋 값(캐릭터 앱 C7·C8 Task 1 — 현대 규칙)이 실렸는지 로그로 확인한다.
+        /// 지금 규칙 한 줄은 인자가 있거나 확인 실행(-uitextdump)일 때만 남긴다 — 확인 실행은 이 줄로 실빌드에 에셋 값(캐릭터 앱 C7·C8 Task 1 — 현대 규칙)이 실렸는지
+        /// 본다. 에디터에서는 바꾸지 않는다 — 에셋의 메모리 값이 플레이 모드가 끝난 뒤에도 남는다(캐릭터 앱 C9 — C7·C8 검토 후속 M-10: 전에는 평소 기동에도 매번 로그를 남겼다).
         /// </summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void ApplyHangulBreakArg()
         {
             var modern = UiDebugArgs.ModernHangulBreak(Environment.GetCommandLineArgs());
+#if UNITY_EDITOR
+            if (modern.HasValue) Debug.Log("[DebugArgs] -hangulbreak는 실빌드 전용 — 에디터에서는 TMP Settings 그대로");
+#else
             if (modern.HasValue) TMPro.TMP_Settings.useModernHangulLineBreakingRules = modern.Value;
-            Debug.Log("[DebugArgs] 한글 줄바꿈 규칙: " + (TMPro.TMP_Settings.useModernHangulLineBreakingRules ? "modern" : "legacy")
-                      + (modern.HasValue ? " (-hangulbreak)" : " (TMP Settings)"));
+            if (modern.HasValue || OpenMascotAI.GUI.Localize.UiTextDump.Enabled)
+                Debug.Log("[DebugArgs] 한글 줄바꿈 규칙: " + (TMPro.TMP_Settings.useModernHangulLineBreakingRules ? "modern" : "legacy")
+                          + (modern.HasValue ? " (-hangulbreak)" : " (TMP Settings)"));
+#endif
         }
 
         /// <summary>
@@ -211,6 +217,8 @@ namespace OpenMascotAI.GUI.Bootstrap
                     case "mapgroup": yield return gm.StartCoroutine(PreviewMappingConfirm(ctx, name, step)); break;
                     case "logfail": yield return gm.StartCoroutine(PreviewLogFailure(gm, ctx, step)); break;
                     case "resetclose": yield return gm.StartCoroutine(PreviewResetClose(ctx, step)); break;   // C5·C6 검토 후속 I2
+                    case "close": yield return gm.StartCoroutine(PreviewCloseConfirm(ctx, step)); break;      // 캐릭터 앱 C9
+                    case "logdelete": yield return gm.StartCoroutine(PreviewLogDelete(gm, ctx, step)); break;  // 캐릭터 앱 C9
                     default: yield return gm.StartCoroutine(PreviewSettingsCard(gm, ctx, name, step)); break;
                 }
             }
@@ -304,6 +312,44 @@ namespace OpenMascotAI.GUI.Bootstrap
             Localize.UiTextDump.Collect("confirm/language", ctx.SettingRt.Find(SettingsSaveStatusView.LanguageAlertName));
             yield return new WaitForSecondsRealtime(step);
             view.HideAlert();
+        }
+
+        /// <summary>
+        /// 설정 창 '저장하지 않고 닫을까요?' 카드(캐릭터 앱 C9 — 머리 '설정 창 닫기'·불투명 판) — 설정 창(일반 탭)을 열고 바꾼 것이 없어도 카드를 띄워 사각형·글을 남기고 접는다
+        /// (SettingsSaveStatusView.ShowClosePreview·HideAlert — 카드의 버튼은 누르지 않는다).
+        /// </summary>
+        static IEnumerator PreviewCloseConfirm(InstallContext ctx, float step)
+        {
+            var settingCtrl = ctx.SettingCtrl;
+            bool opening = !settingCtrl.SettingsOpen;
+            settingCtrl.OpenAtTab((int)UISettingEnums.TabsEnum.Etc);
+            yield return null; yield return null;
+            if (opening) yield return new WaitForSecondsRealtime(Layout.UiTheme.WindowShowDuration + 0.25f);
+            if (!ctx.SettingRt.TryGetComponent(out SettingsSaveStatusView view) || !view.ShowClosePreview())
+            { Debug.LogWarning("[DebugArgs] -confirmpreview close — 닫기 확인 카드 없음"); yield break; }
+            yield return null; yield return null;
+            Debug.Log($"[DebugArgs] -confirmpreview close shown rect={ScreenRectOf(ctx.SettingRt)}");
+            Localize.UiTextDump.Collect("confirm/close", ctx.SettingRt.Find(SettingsSaveStatusView.AlertName));
+            yield return new WaitForSecondsRealtime(step);
+            view.HideAlert();
+        }
+
+        /// <summary>
+        /// 대화 기록 창 [전체 삭제] 확인 카드(캐릭터 앱 C9 — 머리 '전체 삭제'·불투명 판) — 창을 열고(이미 열렸으면 앞으로) 툴바 [전체 삭제]와 같은 길(LogController.AlertDisplay —
+        /// 카드만 띄운다)로 띄워 사각형·글을 남기고 [취소]와 같은 길(DeleteAllLogs(false) — 아무것도 지우지 않고 접는다)로 접는다. 카드의 [삭제]는 누르지 않는다.
+        /// </summary>
+        static IEnumerator PreviewLogDelete(GameManager gm, InstallContext ctx, float step)
+        {
+            var log = gm.LogController;
+            if (log == null || ctx.LogRt == null) { Debug.LogWarning("[DebugArgs] -confirmpreview logdelete — 대화 기록 창 없음"); yield break; }
+            log.OpenOrFocus();
+            yield return new WaitForSecondsRealtime(2f);   // 창이 열리고 빈 화면 안내가 그려질 시간
+            log.AlertDisplay();
+            yield return null; yield return null;
+            Debug.Log($"[DebugArgs] -confirmpreview logdelete shown rect={ScreenRectOf(ctx.LogRt)}");
+            Localize.UiTextDump.Collect("confirm/logdelete", ctx.LogRt.Find("AllDeleteAlert"));
+            yield return new WaitForSecondsRealtime(step);
+            log.DeleteAllLogs(false);   // [취소] — 할 일 없음(LogDeletePrompt.Answer(false))
         }
 
         /// <summary>

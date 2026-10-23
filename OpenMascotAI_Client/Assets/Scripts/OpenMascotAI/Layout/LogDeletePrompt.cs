@@ -1,9 +1,12 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Layout/LogDeletePrompt.cs
-// 로그창 삭제 확인 카드의 상태(C5) — 툴바 [전체 삭제]와 우클릭 '대화 삭제'가 같은 확인 카드(LogPanel/AllDeleteAlert)를 쓴다.
+// 로그창 삭제 확인 카드의 상태(C5) — 툴바 [전체 삭제]와 말풍선 우클릭 '대화 한 건 삭제'(옛 '대화 삭제')가 같은 확인 카드(LogPanel/AllDeleteAlert)를 쓴다.
 // 세 번째 모드 = 세션 삭제(2026-10-08) — 로그 창 왼쪽 대화 목록의 우클릭 '이 대화 삭제'도 같은 카드다.
-// 어느 쪽으로 열렸는지(한 건이면 그 로그 id, 세션이면 그 세션 id)와 카드 문구를 들고, [삭제]/[취소] 응답을 할 일로 바꾼다. 순수.
-// 서버는 로그를 지울 때 그 대화에서 추출한 기억도 지운다(직접 적은 기억은 남는다) — 세 문구 모두 그 사실을 알린다.
+// 어느 쪽으로 열렸는지(한 건이면 그 로그 id, 세션이면 그 세션 id)와 카드 문구·머리(그 카드를 연 버튼·메뉴 이름 — 캐릭터 앱 C9)를 들고, [삭제]/[취소] 응답을
+// 할 일로 바꾼다. 순수.
+// 서버는 로그를 지울 때 그 대화에서 추출한 기억도 지운다(직접 적은 기억은 남는다) — 세 문구 모두 그 사실을 알린다. 한 건(로그 한 줄 = 내 말과 그 답 —
+// LogController.Rows가 한 항목에 두 말풍선을 쌓는다)과 세션(그 대화의 모든 말)은 글로 가른다(캐릭터 앱 C9 — C7·C8 검토 후속 I-4: 둘 다 '이 대화를 지울까요?'로
+// 읽혔고, 세션 쪽 '목록에서 지울까요'는 영구 삭제를 가볍게 들리게 했다).
 // 전체 삭제 문구(AllMessage)는 씬 카드 문구의 원문이기도 하다(LogDeleteConfirmBaker가 굽고 SelfCheck로 대조 — 2026-10-23 캐릭터 앱 C7이 세 문구를 해요체로 바꾸며
 // 씬 글은 SettingsLayoutSpec.ChatHistoryDeleteAllText(같은 글 — EditMode UiText/SceneTextSourcesTests가 맞춘다)로 SettingsLayoutBaker가 바꿨다).
 // 전체 삭제가 실패하면 창 안에 이유 후보와 할 일을 적은 한 줄(AllFailedLine — 스펙 2026-10-16 character-app-ui §5-2·§9-4, 캐릭터 앱 C6)을 보인다 — 서버 응답에는
@@ -38,10 +41,17 @@ namespace OpenMascotAI.Layout
     {
         /// <summary>전체 삭제 문구(번역 키·씬 원문).</summary>
         public const string AllMessage = "대화 기록을 모두 지울까요?\n이 대화들에서 뽑아낸 기억도 함께 지워지고 되돌릴 수 없어요.\n(직접 적은 기억은 남아요)";   // loc-key
-        /// <summary>한 건 삭제 문구(번역 키).</summary>
-        public const string OneMessage = "이 대화를 지울까요?\n이 대화에서 뽑아낸 기억도 함께 지워지고 되돌릴 수 없어요.";   // loc-key
-        /// <summary>세션 삭제 문구(번역 키) — 대화 기록 창 왼쪽 목록의 '이 대화 삭제'(스펙 2026-10-08 §6-2).</summary>
-        public const string SessionMessage = "이 대화를 목록에서 지울까요?\n이 대화와 거기서 뽑아낸 기억이 지워지고 되돌릴 수 없어요.";   // loc-key
+        /// <summary>한 건 삭제 문구(번역 키) — 지우는 것은 로그 한 줄(내 말과 그 답)이다.</summary>
+        public const string OneMessage = "이 대화 한 건(내 말과 그 답)을 지울까요?\n여기서 뽑아낸 기억도 함께 지워지고 되돌릴 수 없어요.";   // loc-key
+        /// <summary>세션 삭제 문구(번역 키) — 대화 기록 창 왼쪽 목록의 '이 대화 삭제'(스펙 2026-10-08 §6-2). 그 대화의 모든 말이 지워진다.</summary>
+        public const string SessionMessage = "이 대화를 지울까요?\n이 대화의 모든 말과 거기서 뽑아낸 기억이 지워지고 되돌릴 수 없어요.";   // loc-key
+
+        /// <summary>전체 삭제 카드 머리 — 툴바 [전체 삭제] 버튼 이름(씬 글과 같은 번역 키).</summary>
+        public const string AllTitle = "전체 삭제";   // loc-key
+        /// <summary>한 건 삭제 카드 머리 — 말풍선 우클릭 메뉴 '대화 한 건 삭제'(LogController가 그 항목 이름으로도 쓴다 — 옛 '대화 삭제'는 세션 '이 대화 삭제'와 헷갈렸다, I-4).</summary>
+        public const string OneTitle = "대화 한 건 삭제";   // loc-key
+        /// <summary>세션 삭제 카드 머리 — 왼쪽 대화 목록 우클릭 메뉴 '이 대화 삭제'(LogController.Sessions가 그 항목 이름으로도 쓴다).</summary>
+        public const string SessionTitle = "이 대화 삭제";   // loc-key
 
         int _pendingId;          // 한 건 삭제 대상 로그 id(0 = 아님)
         int _pendingSessionId;   // 세션 삭제 대상 세션 id(0 = 아님) — 둘 중 많아야 하나만 0보다 크고, 둘 다 0이면 전체 삭제 모드
@@ -63,6 +73,11 @@ namespace OpenMascotAI.Layout
         public string Message => IsSession ? Loc.T(SessionMessage) : IsSingle ? Loc.T(OneMessage) : Loc.T(AllMessage);
 
         /// <summary>
+        /// 지금 카드 머리(현재 언어) — 카드를 연 버튼·메뉴 이름(하려던 일 — 캐릭터 앱 C9: 옛 머리는 알림 팝업 프리팹의 '알림'이었다. 실패 알림 제목과 같은 규칙).
+        /// </summary>
+        public string Title => IsSession ? Loc.T(SessionTitle) : IsSingle ? Loc.T(OneTitle) : Loc.T(AllTitle);
+
+        /// <summary>
         /// 전체 삭제가 실패했을 때 창 안에 보일 한 줄(스펙 §5-2·§9-4) — 이유 후보 둘(연결이 끊김·자동 백업이 켜져 있는데 지우기 전 백업을 만들지 못함 — 그때는 지우지
         /// 않는다)과 할 일(관리 패널의 그 탭에서 확인). dataTab = 관리 패널 '데이터' 탭 이름(Intro/Model/PanelScreens.Data — 이 어셈블리는 Intro를 모른다).
         /// </summary>
@@ -72,7 +87,7 @@ namespace OpenMascotAI.Layout
         /// <summary>툴바 [전체 삭제]로 연다.</summary>
         public void BeginAll() { _pendingId = 0; _pendingSessionId = 0; }
 
-        /// <summary>우클릭 '대화 삭제'로 연다. id가 유효하지 않으면(0 이하) 열지 않고 false.</summary>
+        /// <summary>우클릭 '대화 한 건 삭제'로 연다. id가 유효하지 않으면(0 이하) 열지 않고 false.</summary>
         public bool BeginOne(int logId)
         {
             if (logId <= 0) return false;

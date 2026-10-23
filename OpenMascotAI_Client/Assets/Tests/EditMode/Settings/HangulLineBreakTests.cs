@@ -3,8 +3,10 @@
 // 한글 줄바꿈 현대 규칙(캐릭터 앱 C7·C8 Task 1) — TextMeshPro 설정(Assets/TextMesh Pro/Resources/TMP Settings.asset)이 한글을 띄어쓰기에서만 끊게
 // (m_UseModernHangulLineBreakingRules: 1 — 옛 규칙은 한글 글자 사이 어디서나 끊어 '비밀/번호'·'서버 연결을 기다리/는 중…'처럼 낱말이 갈라졌다) 되어 있고,
 // 그 규칙에서 한 낱말이 되어 좁은 칸을 넘던 줄 이름이 띄어 쓰였으며(그래픽 탭 '비스듬한 면 선명하게 (이방성 필터링)'), 높이가 고정된 안내 칸의 글 높이 맞춤 표
-// (SettingsLayoutSpec.FitTexts)가 안내 글 여덟 곳만 가리키는지 본다. 설정 파일은 YAML 글로 읽는다(이 테스트 어셈블리는 TextMeshPro를 참조하지 않는다).
-// EN: Pins the modern Hangul line-breaking flag in TMP Settings, the spaced anisotropic label and the hint-box fit table.
+// (SettingsLayoutSpec.FitTexts)가 안내 글 여덟 곳만 가리키는지 본다. 같은 설정 파일의 일반 대체 글꼴(캐릭터 앱 C9 — 바깥 링크 표시 '↗'를 단색 글자로)도 본다.
+// 설정 파일은 YAML 글로 읽는다(이 테스트 어셈블리는 TextMeshPro를 참조하지 않는다).
+// EN: Pins the modern Hangul line-breaking flag in TMP Settings, the spaced anisotropic label, the hint-box fit table and the
+//     general fallback font (so the external-link arrow draws as a plain glyph).
 // ──────────────────────────────────────────────────────────────────────────────
 using System.IO;
 using System.Linq;
@@ -21,6 +23,18 @@ namespace OpenMascotAI.Settings.Tests
             var yaml = File.ReadAllText(Path.Combine(Application.dataPath, "TextMesh Pro", "Resources", "TMP Settings.asset"));
             StringAssert.Contains("\n  m_UseModernHangulLineBreakingRules: 1", yaml.Replace("\r\n", "\n"),
                 "한글을 띄어쓰기에서 끊는다(현대 규칙) — 0이면 한글 글자 사이 어디서나 끊는다");
+        }
+
+        /// <summary>GalmuriMono9 SDF(Assets/Fonts — 저장소 밖 글꼴 폴더, 씬의 글꼴 참조와 같은 꼴)의 GUID.</summary>
+        const string MonoFontGuid = "6c6db18049df8b849946d2a5dd4dcded";
+
+        [Test]
+        public void TmpSettings_FallBackToTheMonoFont_ForTheLinkArrow()
+        {
+            // '↗'(바깥 링크 — 관리 패널과 같은 표시)는 본문 글꼴 Galmuri11에 없어 기본 스프라이트(컬러 이모지 — 파란 화살표)로 그려졌다(C4cd 계획 확인).
+            // 일반 대체 글꼴로 GalmuriMono9(단색 — 글 색을 따른다)를 둔다(캐릭터 앱 C9). 글꼴 에셋은 고치지 않는다.
+            var yaml = File.ReadAllText(Path.Combine(Application.dataPath, "TextMesh Pro", "Resources", "TMP Settings.asset")).Replace("\r\n", "\n");
+            StringAssert.Contains("\n  m_fallbackFontAssets:\n  - {fileID: 11400000, guid: " + MonoFontGuid + ", type: 2}\n", yaml);
         }
 
         [Test]
