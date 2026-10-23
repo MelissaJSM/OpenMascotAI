@@ -78,6 +78,8 @@ Conversations are kept as separate threads. The character follows only the conve
 
 The 'Conversations' list shows the title, last chat and actions; the conversation that is open now is marked `Current`.
 
+![Conversations card](../images/server/server-conversations.png)
+
 | Button | What it does |
 |---|---|
 | [Start a new conversation] | Opens a new conversation. Nothing is deleted (the previous one stays in the list), so it does not ask |

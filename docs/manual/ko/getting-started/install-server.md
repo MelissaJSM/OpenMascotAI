@@ -65,6 +65,8 @@ python openmascotai.py
 
 처음 열면 [홈](../server/monitoring.md) 맨 위 '처음 설정' 카드가 서버를 켜기까지 할 일을 차례로 보여 줍니다. 아직 필수 파일이 없으니 ① 필요한 파일 받기부터 합니다. 다음 단계에서 받습니다.
 
+![처음 설정 카드](../images/server/server-home-setup.png)
+
 왼쪽 아래 '한국어 / English'로 관리 패널의 언어를 바꿀 수 있습니다.
 
 **다음에 다시 켤 때**는 Anaconda Prompt를 열고 `cd /d <서버 폴더>` → `conda activate openmascotai` → `python openmascotai.py` 순서로 입력합니다. 홈의 ['켜는 방법'](../server/monitoring.md#켜는-방법) 두 칸을 켜 두면 윈도우에 로그인할 때 관리 패널과 서버가 저절로 켜집니다.

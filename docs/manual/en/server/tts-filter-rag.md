@@ -39,6 +39,8 @@ At anything other than 1.00x, each sentence is made first and then sped up or sl
 
 [Preview] next to the 'Preview sentence' box plays that sentence right away in the 'Normal' emotion's voice (the other emotions have their own [Preview] on each row under '▸ Change the character's voice' below). Leave the box empty to hear a set greeting. You do not have to save, restart and talk to check, and values you have not applied yet (file, spoken text, language, speed) are used as they are. Preview saves nothing.
 
+![Voice card while previewing](../images/server/server-tts-preview.png)
+
 When it cannot play, the status line says why.
 
 | When | What to do |

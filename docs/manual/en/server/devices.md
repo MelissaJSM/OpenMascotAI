@@ -28,6 +28,8 @@ This computer's network addresses are listed, each with its adapter name (Wi-Fi,
 
 When you leave other devices allowed, use an access code as well. With an access code on, other devices can connect only if they know it. The character app on this computer connects without it.
 
+![Right after creating an access code](../images/server/server-devices-code.png)
+
 | To | How |
 |---|---|
 | Turn it on | Click [Create]. The new code is shown **only once**, right there. [Copy] it, then click [Close]. Once closed, only its last four characters remain, and a saved code cannot be shown again |

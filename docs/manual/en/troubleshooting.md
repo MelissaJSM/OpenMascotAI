@@ -18,6 +18,8 @@ If answers start and then break off, turn on 'Show advanced' in the control pane
 
 On the control panel's **Home**, the 'Something went wrong' card right under the status card gives the cause (first line) and what to do (second line). The button on the card (such as [Go to Chat model]) takes you to the place to fix it; when the fix is an advanced field, the button turns 'Show advanced' on too. The technical original is under the card's '▸ Details'.
 
+![Something went wrong card](images/server/server-home-problem.png)
+
 | Cause shown on the card | What to do |
 |---|---|
 | A required file is missing | Download what is missing under Required files on the Downloads tab. If everything is there, open '▸ Details' to see which file it is |

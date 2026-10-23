@@ -30,6 +30,8 @@ A backup file holds your conversations, memories and settings. External service 
 
 The 'Automatic backup' card copies the data file by itself: once a day when the control panel opens, right before deleting with the 'Reset' card below, right before deleting one conversation on the Memory tab or in the character app's chat history window, and right before deleting all conversations in that window. Each copy is `lucia-auto-<date>-<time>.db` in `data/backups` in the server folder. Copies made right before deleting end in `-clear-logs`, `-delete-session` or `-reset-settings`.
 
+![Automatic backup and Export conversation cards](../images/server/server-auto-backup-export.png)
+
 | Field | Meaning |
 |---|---|
 | Back up automatically once a day | On at first. When off, no copy is made at any of the times above |

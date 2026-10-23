@@ -65,6 +65,8 @@ The **control panel** window opens. Everything server-related happens here from 
 
 The first time you open it, the 'First-time setup' card at the top of [Home](../server/monitoring.md) lists what to do before you can start the server. The required files are not there yet, so you begin with ① Download the required files, in the next step.
 
+![First-time setup card](../images/server/server-home-setup.png)
+
 '한국어 / English' at the bottom left switches the control panel between Korean and English.
 
 **To start it again another day**, open Anaconda Prompt and type `cd /d <server folder>`, then `conda activate openmascotai`, then `python openmascotai.py`. Turn on the two boxes on the ['How it starts'](../server/monitoring.md#how-it-starts) card on Home and the control panel and server come up by themselves when you sign in to Windows.

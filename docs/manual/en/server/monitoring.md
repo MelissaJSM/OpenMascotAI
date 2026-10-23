@@ -22,6 +22,8 @@ The buttons at the bottom left are the same on every tab. They are described und
 
 On first use, a 'First-time setup' card sits at the top of Home. It lists what to do before you can start the server, from the top down.
 
+![First-time setup card](../images/server/server-home-setup.png)
+
 | Step | What to do |
 |---|---|
 | ① Download the required files | Shows how many are downloaded and what is missing. Click [Go to Downloads], then [Download all] on the Downloads tab |
@@ -97,6 +99,8 @@ When conversations run on an external service and the chat model shows `problem`
 
 If the server fails to start or stops along the way, a 'Something went wrong' card appears right under the status card.
 
+![Something went wrong card](../images/server/server-home-problem.png)
+
 - The first line is the cause and the second line is what to do.
 - A button takes you to the place to fix it. [Go to Chat model], for example, opens that tab at the right field. If the fix is an advanced field, the button reads like `Go to Chat model (turns on 'Show advanced')` and turns 'Show advanced' on as well. If the fix is in this manual, an [Open the manual ↗] link appears instead.
 - Open '▸ Details' at the bottom for the technical note and the server log lines behind it. They are useful to include when asking for help.
@@ -113,6 +117,8 @@ When there is no problem card, turn on 'Show advanced' and use the same two butt
 ## Save diagnostics bundle
 
 When copied text is not enough, for example when you need to show why the server will not start, click [Save diagnostics bundle] next to it. It saves what a support request needs as one zip file (`openmascotai-diagnostics-<date>-<time>.zip`). Before saving, a 'Diagnostics bundle preview' window shows what goes into the bundle, file by file, with masked spots highlighted in yellow. Nothing is saved until you click [Save] in that window.
+
+![Diagnostics bundle preview window](../images/server/server-diag-bundle.png)
 
 | File | What it holds |
 |---|---|
@@ -135,6 +141,8 @@ If the data file (the file holding your conversations, memories and settings) is
 ## How it starts
 
 The two boxes on the 'How it starts' card near the bottom of Home make the server and the control panel start by themselves. Both are off at first and are saved as soon as you click them (the `Saves instantly` badge next to the title). You do not need to press [Apply settings].
+
+![How it starts card](../images/server/server-home-start.png)
 
 | Box | What it does |
 |---|---|

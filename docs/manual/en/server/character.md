@@ -61,6 +61,8 @@ If you do not like the result, edit it yourself. You can change the material and
 
 If you use more than one character, save each character's settings as a profile and switch between them. This is the card at the bottom of the tab; the title shows how many are saved, such as `0 / 50`. Up to 50 can be saved.
 
+![Saved characters (profiles) card](../images/server/server-character-profiles.png)
+
 | Button | What it does |
 |---|---|
 | [Save as profile] | Saves the settings applied now under the name in 'Profile name' |
