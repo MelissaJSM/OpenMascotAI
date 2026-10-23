@@ -267,7 +267,7 @@ namespace OpenMascotAI.GUI.Log
         public const float BubblePadY = 10f;
         /// <summary>버블과 바깥쪽 시간 텍스트 사이 간격(px).</summary>
         public const float TimeGap = 6f;
-        /// <summary>버블 최대 폭 = 행 폭 × 이 비율(카톡풍 70%).</summary>
+        /// <summary>버블 최대 폭 = 행 폭 × 이 비율(카톡풍 70%) — 단, 버블 옆 시간 글이 행 안에 들어갈 자리는 남긴다(Layout/ChatBubbleWidth, 캐릭터 앱 C11).</summary>
         public const float MaxBubbleFraction = 0.7f;
 
         /// <summary>true면 사용자 행(우측 정렬·프로필/이름 없음), false면 어시스턴트 행. Build가 설정.</summary>
@@ -333,7 +333,10 @@ namespace OpenMascotAI.GUI.Log
         public void CalculateLayoutInputVertical()
         {
             float w = Rt.rect.width;
-            float maxBubbleW = Mathf.Max(BubblePadX * 2f + 10f, w * MaxBubbleFraction);
+            // 시간 글을 먼저 재고, 버블 최대 폭에서 그 자리를 남긴다(캐릭터 앱 C11 — 70%까지 넓어진 어시스턴트 버블 옆 시간이 행 밖으로 잘렸다)
+            _timeSize = Measure(TimeText, float.PositiveInfinity, _timeMeasure);
+            float lead = IsUser ? 0f : ProfileSize + ProfileGap;
+            float maxBubbleW = ChatBubbleWidth.Max(w, lead, TimeGap, _timeSize.x, MaxBubbleFraction, BubblePadX * 2f + 10f);
             float maxTextW = maxBubbleW - BubblePadX * 2f;
 
             Vector2 pref = Measure(Text, maxTextW, _textMeasure);
@@ -342,8 +345,6 @@ namespace OpenMascotAI.GUI.Log
                 Mathf.Max(pref.y, 18f)); // 빈 문자열도 1행 높이 확보
             _bubbleSize = new Vector2(
                 _textSize.x + BubblePadX * 2f, _textSize.y + BubblePadY * 2f);
-
-            _timeSize = Measure(TimeText, float.PositiveInfinity, _timeMeasure);
 
             float head = IsUser ? 0f : NameHeight + NameGap;
             _preferredHeight = Mathf.Max(
