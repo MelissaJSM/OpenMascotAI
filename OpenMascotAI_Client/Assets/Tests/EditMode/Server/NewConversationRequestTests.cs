@@ -74,6 +74,14 @@ namespace OpenMascotAI.Server.Protocol.Tests
         }
 
         [Test]
+        public void NotConnectedNotice_SaysWhatToDo()
+        {
+            // 무슨 일 + 할 일(캐릭터 앱 C9 — C7·C8 검토 후속 M-12)
+            Assert.That(NewConversationRequest.Notice(NewConversationOutcome.NotConnected),
+                Is.EqualTo("서버에 연결되어 있지 않아 새 대화를 시작하지 못했어요. 서버에 연결된 뒤 다시 해 주세요."));
+        }
+
+        [Test]
         public void LateResult_AfterTimeoutNotice_IsAcceptedOnce_AsLate()
         {
             // 시간 초과를 알린 뒤 온 결과도 실제 결과로 알리고 로그창을 갱신한다 — 서버는 이미 경계를 옮겼을 수 있다(K8 검토 2c).

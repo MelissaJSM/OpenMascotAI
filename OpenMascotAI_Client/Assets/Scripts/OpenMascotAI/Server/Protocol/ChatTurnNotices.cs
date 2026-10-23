@@ -2,8 +2,11 @@
 // Server/Protocol/ChatTurnNotices.cs
 // 채팅 턴 말풍선 문구(C1) — 전송 직후 띄우는 "생각 중…"(✕로 취소할 수 있게)과, 서버 error op의 message를 사람 말로 감싼 안내
 // (사유 한 줄 + 어디를 보면 되는지)와 그 표시 시간. ServerClient(SendMessageToServer·Protocol의 error 분기)가 부른다. 순수.
+// 어디를 보면 되는지는 관리 패널 홈의 서버 상태다(스펙 2026-10-16 character-app-ui §5-2·§14-26, 캐릭터 앱 C9 — 옛 '모니터링 탭의 LLM 로그'는 이제 없는 이름이다:
+// 모니터링 탭은 홈이 됐고 대화 모델 기록은 고급 '기록·진단'이다). 홈 이름은 부르는 쪽이 Intro/Model/PanelScreens.Home으로 넘긴다(이 어셈블리는 Intro를 모른다).
 // EN: Speech-bubble copy for a chat turn (C1): the "thinking…" status shown right after sending (so the bubble's ✕ can cancel it)
-//     and the human-readable wrapper for the server's error frame (one-line reason + where to look) with its display time. Pure.
+//     and the human-readable wrapper for the server's error frame (one-line reason + where to look — the control panel's Home) with its
+//     display time. Pure.
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Text;
@@ -30,14 +33,15 @@ namespace OpenMascotAI.Server.Protocol
         public static string Thinking => Loc.T("생각 중…");
 
         /// <summary>
-        /// 서버 error op 말풍선 — "답을 만들지 못했어요: {사유}" + 관리 패널 모니터링 탭의 LLM 로그 안내. 사유가 비면 사유 없이 같은 안내.
+        /// 서버 error op 말풍선 — "답을 만들지 못했어요: {사유}" + 관리 패널 홈에서 서버 상태를 보라는 안내(스펙 §5-2). 사유가 비면 사유 없이 같은 안내.
+        /// homeScreen = 관리 패널 홈 탭 이름(Intro/Model/PanelScreens.Home — 번역된 이름, 문구 게이트 ④가 관리 패널 번역과 대조한다).
         /// </summary>
-        public static string ServerError(string serverMessage)
+        public static string ServerError(string serverMessage, string homeScreen)
         {
             var reason = Reason(serverMessage);
             return reason.Length == 0
-                ? Loc.T("답을 만들지 못했어요. 관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.")
-                : Loc.F("답을 만들지 못했어요: {0}\n관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.", reason);
+                ? Loc.F("답을 만들지 못했어요. 관리 패널 {0}에서 서버 상태를 확인해 주세요.", homeScreen)
+                : Loc.F("답을 만들지 못했어요: {0}\n관리 패널 {1}에서 서버 상태를 확인해 주세요.", reason, homeScreen);
         }
 
         /// <summary>서버 사유를 한 줄로 — 줄바꿈·탭·연속 공백을 공백 하나로 접고 앞뒤를 다듬은 뒤, MaxReasonChars를 넘으면 잘라 "…"를 붙인다.</summary>

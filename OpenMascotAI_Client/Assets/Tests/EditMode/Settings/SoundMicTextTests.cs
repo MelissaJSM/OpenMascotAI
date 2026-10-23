@@ -23,7 +23,7 @@ namespace OpenMascotAI.Settings.Tests
         [Test]
         public void Status_FollowsTheServerReply()
         {
-            Assert.That(SoundMicText.Status(null, Model, Downloads), Is.EqualTo("서버 연결 필요"));
+            Assert.That(SoundMicText.Status(null, Model, Downloads), Is.EqualTo("서버에 연결되면 등록 상태가 보여요."), "낱말이 아니라 문장(옛 '서버 연결 필요' — 캐릭터 앱 C9)");
             Assert.That(SoundMicText.Status(new SpeakerCardButtons.Status(ready: false, enrolled: true, stale: false), Model, Downloads),
                 Is.EqualTo("서버에 '내 목소리 인식 모델'이 없어요. 관리 패널 '다운로드' 탭에서 받아 주세요."), "모델이 없으면 등록 흔적이 있어도 받을 곳부터");
             Assert.That(SoundMicText.Status(new SpeakerCardButtons.Status(ready: true, enrolled: true, stale: true), Model, Downloads),
@@ -108,6 +108,14 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
+        public void Canceled_IsASentenceWithWhatToDo()
+        {
+            // 진행 중인 등록·보정을 멈춘 뒤의 상태 줄(옛 "취소됨" — 낱말이었다, C4b 검토 후속 — 캐릭터 앱 C9)
+            Assert.That(SoundMicText.Canceled, Is.EqualTo("멈췄어요. 다시 하려면 [등록]이나 [보정]을 눌러 주세요."));
+            StringAssert.Contains("[" + SpeakerCardButtons.LabelEnroll + "]", SoundMicText.Canceled, "버튼 이름은 화면의 [등록] 그대로");
+        }
+
+        [Test]
         public void Hints_NameTheControlPanelScreen()
         {
             Assert.That(SoundMicText.OutputHint(VoiceTab), Is.EqualTo("캐릭터 목소리는 서버에서 켜요(관리 패널 '목소리·듣기')."));
@@ -122,7 +130,7 @@ namespace OpenMascotAI.Settings.Tests
             {
                 SoundMicText.OutputHint(VoiceTab), SoundMicText.MicHint(VoiceTab), SoundMicText.NotConnected, SoundMicText.Enrolled, SoundMicText.NotEnrolled,
                 SoundMicText.ModelMissing(Model, Downloads), SoundMicText.Stale(Model), SoundMicText.DeleteRowLabel, SoundMicText.DeleteButton, SoundMicText.Hint,
-                SoundMicText.Enrolling, SoundMicText.Calibrating, SoundMicText.EnrollDone(0.5f, false), SoundMicText.CalibrateDone(0.5f, 0.5f, false),
+                SoundMicText.Enrolling, SoundMicText.Canceled, SoundMicText.Calibrating, SoundMicText.EnrollDone(0.5f, false), SoundMicText.CalibrateDone(0.5f, 0.5f, false),
                 SoundMicText.EnrollFailed("bad_format", Model, Downloads).Text, SoundMicText.EnrollFailed("x", Model, Downloads).Text,
                 SoundMicText.CalibrateFailed("x", Model, Downloads).Text, SoundMicText.CalibrateFailed("not_enrolled", Model, Downloads).Text,
                 SoundMicText.CalibrateFailed("too_short", Model, Downloads).Text, SoundMicText.EnrollNoResponse, SoundMicText.CalibrateNoResponse, SoundMicText.RetryLimit(1),

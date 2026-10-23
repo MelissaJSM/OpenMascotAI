@@ -3,9 +3,15 @@ using OpenMascotAI.Server.Protocol;
 
 namespace OpenMascotAI.Server.Protocol.Tests
 {
-    /// <summary>채팅 턴 말풍선 문구(C1) — 전송 직후 "생각 중…"과 서버 error op의 사람 말 안내.</summary>
+    /// <summary>
+    /// 채팅 턴 말풍선 문구(C1) — 전송 직후 "생각 중…"과 서버 error op의 사람 말 안내. 어디를 보면 되는지는 관리 패널 홈의 서버 상태(스펙 2026-10-16
+    /// character-app-ui §5-2 — 캐릭터 앱 C9, 옛 '모니터링 탭의 LLM 로그'는 이제 없는 이름).
+    /// </summary>
     public class ChatTurnNoticesTests
     {
+        /// <summary>관리 패널 홈 탭 이름(부르는 쪽이 Intro/Model/PanelScreens.Home으로 넘긴다 — 이 테스트 어셈블리는 Intro를 모른다).</summary>
+        const string Home = "홈";
+
         [Test]
         public void Thinking_IsShortStatus()
         {
@@ -15,20 +21,31 @@ namespace OpenMascotAI.Server.Protocol.Tests
         [Test]
         public void ServerError_WithMessage_ShowsReasonAndWhereToLook()
         {
-            var text = ChatTurnNotices.ServerError("LLM 서버가 아직 준비되지 않았습니다");
-            StringAssert.StartsWith("답을 만들지 못했어요: LLM 서버가 아직 준비되지 않았습니다", text);
-            StringAssert.Contains("모니터링 탭의 LLM 로그", text);
+            var text = ChatTurnNotices.ServerError("LLM 서버가 아직 준비되지 않았습니다", Home);
+            Assert.AreEqual("답을 만들지 못했어요: LLM 서버가 아직 준비되지 않았습니다\n관리 패널 홈에서 서버 상태를 확인해 주세요.", text);
         }
 
         [Test]
-        public void ServerError_EmptyMessage_StillPointsToLog()
+        public void ServerError_EmptyMessage_StillPointsToTheHomeTab()
         {
             foreach (var m in new[] { null, "", "   \n " })
             {
-                var text = ChatTurnNotices.ServerError(m);
-                StringAssert.StartsWith("답을 만들지 못했어요.", text);
-                StringAssert.Contains("모니터링 탭의 LLM 로그", text);
+                var text = ChatTurnNotices.ServerError(m, Home);
+                Assert.AreEqual("답을 만들지 못했어요. 관리 패널 홈에서 서버 상태를 확인해 주세요.", text);
                 StringAssert.DoesNotContain(":", text.Split('\n')[0], "사유가 없으면 콜론을 붙이지 않는다");
+            }
+        }
+
+        [Test]
+        public void ServerError_NamesTheScreenItIsGiven_AndNoOldNames()
+        {
+            // 화면 이름은 부르는 쪽이 준 이름 그대로(관리 패널이 이름을 바꾸면 PanelScreens 한 곳만) — 옛 이름(모니터링 탭·LLM 로그)은 남지 않는다
+            foreach (var m in new[] { "", "timeout" })
+            {
+                var text = ChatTurnNotices.ServerError(m, "Home");
+                StringAssert.Contains("관리 패널 Home에서", text);
+                foreach (var old in new[] { "모니터링", "LLM", "로그" })
+                    StringAssert.DoesNotContain(old, text, "옛 이름: " + old);
             }
         }
 

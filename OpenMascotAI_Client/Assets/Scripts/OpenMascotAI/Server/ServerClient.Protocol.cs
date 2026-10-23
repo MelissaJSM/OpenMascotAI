@@ -152,7 +152,7 @@ namespace OpenMascotAI.Server
                 DebugLog.Verbose("[WS] 서버 오류(말풍선 제거 설정이라 표시 안 함): " + message);
                 return;
             }
-            string text = ChatTurnNotices.ServerError(message);
+            string text = ChatTurnNotices.ServerError(message, OpenMascotAI.Intro.PanelScreens.Home);   // 어디를 보면 되는지 — 관리 패널 홈의 서버 상태(캐릭터 앱 C9)
             if (_actionManager == null || !_actionManager.ErrorText(text, ChatTurnNotices.ErrorSeconds(text)))
                 DebugLog.Verbose("[WS] 서버 오류 안내 생략(잠금·발화 중): " + text);
         }

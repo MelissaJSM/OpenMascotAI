@@ -251,15 +251,16 @@ namespace OpenMascotAI.Server.Downloads
 
         /// <summary>
         /// 실패 표시 문구 — 사유별(A8 #17) 해요체 한 줄, 무슨 일인지 + 할 일(캐릭터 앱 C4b — 진행 칸 한 줄 폭 안). 전에는 그 밖의 실패가 "오류 발생"뿐이었다(C3이 넘긴 것) —
-        /// 원문(handle.Error)은 DebugLog에 남는다.
+        /// 원문(handle.Error)은 DebugLog에 남는다. 쓰기 권한·디스크 공간 두 줄에도 할 일을 붙였다(C4b 검토 후속 M8, 캐릭터 앱 C9 — 앱 폴더·사용자 폴더 둘 다
+        /// 쓸 수 없을 때만 쓰기 권한 실패가 난다, Intro/VadModelLocation).
         /// </summary>
         private static string FailureLabel(FileDownloadService.Handle handle)
         {
             switch (handle.Kind)
             {
                 case Intro.DownloadFailureKind.Integrity: return Loc.T("받은 파일이 손상됐어요 — 다시 받아 주세요");
-                case Intro.DownloadFailureKind.WriteDenied: return Loc.T("쓰기 권한이 없어 저장하지 못했어요");
-                case Intro.DownloadFailureKind.DiskFull: return Loc.T("디스크 공간이 모자라요");
+                case Intro.DownloadFailureKind.WriteDenied: return Loc.T("저장할 권한이 없어요 — 폴더 권한을 확인해 주세요");
+                case Intro.DownloadFailureKind.DiskFull: return Loc.T("디스크 공간이 모자라요 — 비운 뒤 다시 받아 주세요");
                 case Intro.DownloadFailureKind.Stalled: return Loc.T("받기가 멈췄어요 — 인터넷 연결을 확인해 주세요");
                 case Intro.DownloadFailureKind.Network: return Loc.T("인터넷 연결을 확인해 주세요");
                 default:
@@ -268,7 +269,7 @@ namespace OpenMascotAI.Server.Downloads
             }
         }
 
-        /// <summary>사용자 중지 — 요청 Abort·코루틴 정지 뒤 부분 파일을 지우고 UI를 "취소됨"으로 되돌린다.</summary>
+        /// <summary>사용자 중지 — 요청 Abort·코루틴 정지 뒤 부분 파일을 지우고 UI를 "받기를 취소했어요"로 되돌린다.</summary>
         private void CancelVadDownload()
         {
             // Abort만 한다 — Dispose는 서비스 코루틴(FileDownloadService.Download) 소유.
@@ -287,12 +288,13 @@ namespace OpenMascotAI.Server.Downloads
             CancelAndReset(_currentVadPath, _vadUI);
         }
 
-        /// <summary>취소 후 정리 — 받던 위치(앱 폴더 또는 사용자 폴더)의 부분 파일 삭제 + 진행 UI를 초기 상태로.</summary>
+        /// <summary>취소 후 정리 — 받던 위치(앱 폴더 또는 사용자 폴더)의 부분 파일 삭제 + 진행 UI를 초기 상태로. 진행 칸 글은 낱말 둘("취소됨"·"중단됨") 대신
+        /// 문장 하나(캐릭터 앱 C9 — 내 목소리 카드의 "취소됨"과 같은 손질).</summary>
         private void CancelAndReset(string fullPath, DownloadUI ui)
         {
             if (!string.IsNullOrEmpty(fullPath)) FileDownloadService.SafeDeleteFile(fullPath);
 
-            SafeSetProgress(ui, 0f, Loc.T("취소됨"), Loc.T("중단됨"));
+            SafeSetProgress(ui, 0f, "", Loc.T("받기를 취소했어요 — [받기]로 다시 받을 수 있어요"));
             SafeSetUIButton(ui, Loc.T(OpenMascotAI.Settings.SettingsLayoutSpec.VadDownloadButton));
         }
 

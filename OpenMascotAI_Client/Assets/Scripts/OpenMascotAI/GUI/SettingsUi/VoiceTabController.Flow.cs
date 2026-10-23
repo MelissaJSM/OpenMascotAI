@@ -217,11 +217,11 @@ namespace OpenMascotAI.GUI.SettingsUi
             });
         }
 
-        /// <summary>진행 중인 등록·보정을 즉시 접는다(멱등). 설정창 닫기 직전·탭 전환에서 불린다.</summary>
+        /// <summary>진행 중인 등록·보정을 즉시 접는다(멱등). 설정창 닫기 직전·탭 전환에서 불린다. 상태 줄은 문장으로(SoundMicText.Canceled — 옛 "취소됨", 캐릭터 앱 C9).</summary>
         public void CancelFlow()
         {
             if (!_busy) return;
-            EndBusy(Loc.T("취소됨"));
+            EndBusy(SoundMicText.Canceled);
         }
 
         /// <summary>서버 추천 엄격도 — 즉시 저장(확인/취소와 무관) + 슬라이더 되감기. 저장 성공 여부를 돌려준다.</summary>

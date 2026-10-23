@@ -378,13 +378,14 @@ namespace OpenMascotAI.Jarvis
                 }
                 case "send_hotkey":
                 {
-                    // C17(검토 최종 5) — window 인자가 있으면 어느 창에 보내는지 함께 보인다.
+                    // C17(검토 최종 5) — window 인자가 있으면 어느 창에 보내는지 함께 보인다. 키 이름(alt+tab·enter…)은 받침을 알 수 없어 '을(를)'
+                    // (같은 파일의 다른 확인 글과 같다 — C4cd 검토 후속, 캐릭터 앱 C9: 전에는 "'alt+tab'를"처럼 조사가 틀렸다).
                     var win = args.GetString("window");
                     return string.IsNullOrWhiteSpace(win)
-                        ? Loc.F("단축키 '{0}'를 보낼까요?", args.GetString("keys"))
-                        : Loc.F("'{0}' 창에 단축키 '{1}'를 보낼까요?", win, args.GetString("keys"));
+                        ? Loc.F("단축키 '{0}'을(를) 보낼까요?", args.GetString("keys"))
+                        : Loc.F("'{0}' 창에 단축키 '{1}'을(를) 보낼까요?", win, args.GetString("keys"));
                 }
-                case "press_key": return Loc.F("키 '{0}'를 누를까요?", args.GetString("key"));
+                case "press_key": return Loc.F("키 '{0}'을(를) 누를까요?", args.GetString("key"));
                 case "toggle_wifi": return args.GetBool("on") ? Loc.T("Wi-Fi를 켤까요?") : Loc.T("Wi-Fi를 끌까요?");
                 case "toggle_bluetooth": return args.GetBool("on") ? Loc.T("블루투스를 켤까요?") : Loc.T("블루투스를 끌까요?");
                 case "delete_note": return Loc.T("메모를 삭제할까요?");

@@ -24,18 +24,8 @@
  ],
  "baseline": [
   "banned|en|acronym||VAD 모델 내려받는 중",
-  "banned|en|acronym||답을 만들지 못했어요. 관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
-  "banned|en|acronym||답을 만들지 못했어요: {0}\n관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
-  "banned|en|g-server-names-en||답을 만들지 못했어요. 관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
-  "banned|en|g-server-names-en||답을 만들지 못했어요: {0}\n관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
   "banned|ko|acronym||VAD 모델 내려받는 중",
-  "banned|ko|acronym||답을 만들지 못했어요. 관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
-  "banned|ko|acronym||답을 만들지 못했어요: {0}\n관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
   "banned|ko|g-emotion-ko||감정분석",
-  "banned|ko|g-monitoring-ko||답을 만들지 못했어요. 관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
-  "banned|ko|g-monitoring-ko||답을 만들지 못했어요: {0}\n관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
-  "old-name|ko|old-guide||가이드",
-  "old-name|ko|old-monitoring-tab||답을 만들지 못했어요. 관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
-  "old-name|ko|old-monitoring-tab||답을 만들지 못했어요: {0}\n관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요."
+  "old-name|ko|old-guide||가이드"
  ]
 }

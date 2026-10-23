@@ -61,7 +61,7 @@
       "ctx": ""
     },
     {
-      "ko": "'{0}' 창에 단축키 '{1}'를 보낼까요?",
+      "ko": "'{0}' 창에 단축키 '{1}'을(를) 보낼까요?",
       "en": "Send the shortcut '{1}' to the '{0}' window?",
       "ctx": ""
     },
@@ -1236,7 +1236,7 @@
       "ctx": ""
     },
     {
-      "ko": "단축키 '{0}'를 보낼까요?",
+      "ko": "단축키 '{0}'을(를) 보낼까요?",
       "en": "Send the shortcut '{0}'?",
       "ctx": ""
     },
@@ -1246,13 +1246,13 @@
       "ctx": ""
     },
     {
-      "ko": "답을 만들지 못했어요. 관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
-      "en": "Couldn't make a reply. Check the LLM log on the Monitoring tab of the admin panel.",
+      "ko": "답을 만들지 못했어요. 관리 패널 {0}에서 서버 상태를 확인해 주세요.",
+      "en": "Couldn't make a reply. Check the server status on the control panel {0}.",
       "ctx": ""
     },
     {
-      "ko": "답을 만들지 못했어요: {0}\n관리 패널 모니터링 탭의 LLM 로그를 확인해 주세요.",
-      "en": "Couldn't make a reply: {0}\nCheck the LLM log on the Monitoring tab of the admin panel.",
+      "ko": "답을 만들지 못했어요: {0}\n관리 패널 {1}에서 서버 상태를 확인해 주세요.",
+      "en": "Couldn't make a reply: {0}\nCheck the server status on the control panel {1}.",
       "ctx": ""
     },
     {
@@ -1486,8 +1486,8 @@
       "ctx": ""
     },
     {
-      "ko": "디스크 공간이 모자라요",
-      "en": "Not enough disk space",
+      "ko": "디스크 공간이 모자라요 — 비운 뒤 다시 받아 주세요",
+      "en": "Not enough disk space - free some up and try again",
       "ctx": ""
     },
     {
@@ -1836,6 +1836,11 @@
       "ctx": ""
     },
     {
+      "ko": "멈췄어요. 다시 하려면 [등록]이나 [보정]을 눌러 주세요.",
+      "en": "Stopped. To try again, press [Enroll] or [Calibrate].",
+      "ctx": ""
+    },
+    {
       "ko": "메모",
       "en": "Memos",
       "ctx": ""
@@ -2141,6 +2146,11 @@
       "ctx": ""
     },
     {
+      "ko": "받기를 취소했어요 — [받기]로 다시 받을 수 있어요",
+      "en": "Download canceled - press [Download] to try again",
+      "ctx": ""
+    },
+    {
       "ko": "받아서 적용하고 앱을 다시 시작해요",
       "en": "Downloads, applies it and restarts the app",
       "ctx": ""
@@ -2426,8 +2436,8 @@
       "ctx": ""
     },
     {
-      "ko": "비밀번호가 맞지 않아요.",
-      "en": "Wrong password.",
+      "ko": "비밀번호가 맞지 않아요. 다시 넣어 주세요.",
+      "en": "Wrong password. Enter it again.",
       "ctx": ""
     },
     {
@@ -2471,8 +2481,8 @@
       "ctx": ""
     },
     {
-      "ko": "빈 칸이 있어요.",
-      "en": "A field is empty.",
+      "ko": "빈 칸이 있어요. 세 칸을 모두 채워 주세요.",
+      "en": "Some fields are empty. Fill in all three.",
       "ctx": ""
     },
     {
@@ -2621,8 +2631,8 @@
       "ctx": ""
     },
     {
-      "ko": "새 비밀번호 두 칸이 서로 달라요.",
-      "en": "The two new passwords don't match.",
+      "ko": "새 비밀번호 두 칸이 서로 달라요. 같은 비밀번호를 넣어 주세요.",
+      "en": "The two new passwords don't match. Enter the same password in both.",
       "ctx": ""
     },
     {
@@ -2778,11 +2788,6 @@
     {
       "ko": "서버 연결 안 됨",
       "en": "Server not connected",
-      "ctx": ""
-    },
-    {
-      "ko": "서버 연결 필요",
-      "en": "Server connection required",
       "ctx": ""
     },
     {
@@ -2961,13 +2966,18 @@
       "ctx": ""
     },
     {
+      "ko": "서버에 연결되면 등록 상태가 보여요.",
+      "en": "Your enrollment status shows once the server is connected.",
+      "ctx": ""
+    },
+    {
       "ko": "서버에 연결되면 보여요",
       "en": "Shown once connected to the server",
       "ctx": ""
     },
     {
-      "ko": "서버에 연결되어 있지 않아 새 대화를 시작하지 못했어요.",
-      "en": "Couldn't start a new conversation because the server isn't connected.",
+      "ko": "서버에 연결되어 있지 않아 새 대화를 시작하지 못했어요. 서버에 연결된 뒤 다시 해 주세요.",
+      "en": "Couldn't start a new conversation because the server isn't connected. Try again once the server is connected.",
       "ctx": ""
     },
     {
@@ -3278,11 +3288,6 @@
     {
       "ko": "싫음",
       "en": "Dislike",
-      "ctx": ""
-    },
-    {
-      "ko": "쓰기 권한이 없어 저장하지 못했어요",
-      "en": "Couldn't save - no write permission",
       "ctx": ""
     },
     {
@@ -4266,6 +4271,11 @@
       "ctx": ""
     },
     {
+      "ko": "저장할 권한이 없어요 — 폴더 권한을 확인해 주세요",
+      "en": "No permission to save - check folder permissions",
+      "ctx": ""
+    },
+    {
       "ko": "적극적",
       "en": "Active",
       "ctx": ""
@@ -4456,11 +4466,6 @@
       "ctx": ""
     },
     {
-      "ko": "중단됨",
-      "en": "Stopped",
-      "ctx": ""
-    },
-    {
       "ko": "지금 대화는 목록에 남고 새 대화를 시작해요. 대화 기록 창에서 언제든 돌아올 수 있어요.",
       "en": "The current conversation stays in the list and a new one starts. You can return to it any time from the Chat history window.",
       "ctx": ""
@@ -4648,11 +4653,6 @@
     {
       "ko": "취소",
       "en": "Cancel",
-      "ctx": ""
-    },
-    {
-      "ko": "취소됨",
-      "en": "Canceled",
       "ctx": ""
     },
     {
@@ -5016,7 +5016,7 @@
       "ctx": ""
     },
     {
-      "ko": "키 '{0}'를 누를까요?",
+      "ko": "키 '{0}'을(를) 누를까요?",
       "en": "Press the key '{0}'?",
       "ctx": ""
     },

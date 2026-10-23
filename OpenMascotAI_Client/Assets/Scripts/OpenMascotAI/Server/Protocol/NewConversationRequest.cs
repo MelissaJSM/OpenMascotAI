@@ -148,8 +148,8 @@ namespace OpenMascotAI.Server.Protocol
                     return Loc.T("서버가 답하지 않아 새 대화를 시작하지 못했어요. 서버가 최신 버전인지 확인해 주세요.");
                 case NewConversationOutcome.Delayed:
                     return Loc.T("서버의 답이 늦어지고 있어요. 새 대화 결과는 답이 오면 알려 드릴게요.");
-                default:
-                    return Loc.T("서버에 연결되어 있지 않아 새 대화를 시작하지 못했어요.");
+                default:   // 연결 없음 — 할 일까지(캐릭터 앱 C9 — C7·C8 검토 후속 M-12: 전에는 무슨 일만 말했다)
+                    return Loc.T("서버에 연결되어 있지 않아 새 대화를 시작하지 못했어요. 서버에 연결된 뒤 다시 해 주세요.");
             }
         }
 

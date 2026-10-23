@@ -46,8 +46,8 @@ namespace OpenMascotAI.Settings
             => Loc.F("말로 대화하려면 서버에서 음성 인식을 켜고(관리 패널 '{0}') 트레이 메뉴 '마이크'를 켜세요.", voiceListeningTab);
 
         // ── 내 목소리만 듣기 — 상태 줄 ──
-        /// <summary>서버에 붙지 않았다(/asr/status 응답 없음).</summary>
-        public static string NotConnected => Loc.T("서버 연결 필요");
+        /// <summary>서버에 붙지 않았다(/asr/status 응답 없음) — 문장으로(옛 "서버 연결 필요", C4b 검토 후속 — 캐릭터 앱 C9).</summary>
+        public static string NotConnected => Loc.T("서버에 연결되면 등록 상태가 보여요.");
         /// <summary>등록됨.</summary>
         public static string Enrolled => Loc.T("등록됨 — 등록한 목소리에만 반응해요");
         /// <summary>등록 안 됨.</summary>
@@ -84,6 +84,8 @@ namespace OpenMascotAI.Settings
         // ── 내 목소리만 듣기 — 등록·보정·지우기 ──
         /// <summary>등록 녹음을 서버에 보내는 동안.</summary>
         public static string Enrolling => Loc.T("등록하는 중이에요… 서버에 녹음을 보내고 있어요");
+        /// <summary>진행 중인 등록·보정을 멈췄다([취소]·탭 옮기기·창 닫기) — 문장으로(옛 "취소됨", C4b 검토 후속 — 캐릭터 앱 C9).</summary>
+        public static string Canceled => Loc.T("멈췄어요. 다시 하려면 [등록]이나 [보정]을 눌러 주세요.");
         /// <summary>보정 녹음을 서버가 재는 동안.</summary>
         public static string Calibrating => Loc.T("보정하는 중이에요… 서버가 목소리를 견주고 있어요");
 

@@ -175,6 +175,21 @@ namespace OpenMascotAI.Jarvis.Tests
             StringAssert.DoesNotContain("view_file", msg);
         }
 
+        /// <summary>단축키·키 이름은 사용자 값이라 받침을 알 수 없다 — 같은 파일의 다른 확인 글처럼 '을(를)'(C4cd 검토 후속, 캐릭터 앱 C9 — 전에는 "'alt+tab'를").</summary>
+        [Test]
+        public void HotkeyAndKey_UseTheParticleThatFitsAnyName()
+        {
+            var hotkey = JarvisDispatcher.BuildConfirmMessage("send_hotkey", A("keys", "alt+tab"));
+            var toWindow = JarvisDispatcher.BuildConfirmMessage("send_hotkey", A("keys", "ctrl+s", "window", "메모장"));
+            var key = JarvisDispatcher.BuildConfirmMessage("press_key", A("key", "enter"));
+            StringAssert.Contains("'alt+tab'을(를)", hotkey);
+            StringAssert.Contains("'ctrl+s'을(를)", toWindow);
+            StringAssert.Contains("'메모장' 창에", toWindow);
+            StringAssert.Contains("'enter'을(를)", key);
+            foreach (var msg in new[] { hotkey, toWindow, key })
+                StringAssert.DoesNotContain("'를", msg, "받침을 모르는 이름 뒤에 '를'만 붙이지 않는다");
+        }
+
         [Test]
         public void UnknownTool_FallsBackToNameAndArgs()
         {

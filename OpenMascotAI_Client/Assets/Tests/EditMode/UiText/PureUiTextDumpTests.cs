@@ -126,6 +126,7 @@ namespace OpenMascotAI.UiText.Tests
             Add("settings", SoundMicText.DeleteButton);
             Add("settings", SoundMicText.Hint);
             Add("settings", SoundMicText.Enrolling);
+            Add("settings", SoundMicText.Canceled);   // 등록·보정을 멈춘 뒤(옛 "취소됨" — 캐릭터 앱 C9)
             Add("settings", SoundMicText.Calibrating);
             Add("settings", SoundMicText.EnrollDone(0.45f, false));
             Add("settings", SoundMicText.CalibrateDone(0.71f, 0.45f, false));
@@ -256,8 +257,8 @@ namespace OpenMascotAI.UiText.Tests
 
             // ── 대화 실패·새 대화 ──
             Add("chat", ChatTurnNotices.Thinking);
-            Add("chat", ChatTurnNotices.ServerError(""));
-            Add("chat", ChatTurnNotices.ServerError("model not loaded"));
+            Add("chat", ChatTurnNotices.ServerError("", PanelScreens.Home));   // 어디를 보면 되는지 — 관리 패널 홈의 서버 상태(캐릭터 앱 C9)
+            Add("chat", ChatTurnNotices.ServerError("model not loaded", PanelScreens.Home));
             foreach (NewConversationOutcome outcome in Enum.GetValues(typeof(NewConversationOutcome))) Add("chat", NewConversationRequest.Notice(outcome));
             Add("chat", NewConversationRequest.AlreadyPendingNotice);
             Add("chat", Loc.T(NewConversationRequest.ConfirmTitle));
