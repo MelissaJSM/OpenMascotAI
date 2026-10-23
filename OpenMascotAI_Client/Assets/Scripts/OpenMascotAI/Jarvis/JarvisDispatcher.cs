@@ -397,12 +397,13 @@ namespace OpenMascotAI.Jarvis
                     if (act == "delete") return Loc.F("'{0}' 루틴을 지울까요?", args.GetString("name"));
                     break;
                 }
-                // app_exit — 앱이 죽으면 되돌릴 방법이 없다. 종료와 재시작은 되돌림 비용이 달라 문장을 나눈다.
+                // app_exit — 앱이 죽으면 되돌릴 방법이 없다. 종료와 재시작은 되돌림 비용이 달라 문장을 나눈다. 화면 이름은 용어 사전의 '캐릭터 앱'(옛 '마스코트' —
+                // 캐릭터 앱 C10, C9 검토 후속). 도구 이름(mascot)은 서버 계약이라 그대로.
                 case "mascot":
                 {
                     var kind = JarvisShutdownSchedule.Parse(args.GetString("action"));
-                    if (kind == JarvisShutdownKind.Quit) return Loc.T("지금 마스코트를 종료할까요? 다시 부르려면 바탕화면에서 직접 실행해야 해요.");
-                    if (kind == JarvisShutdownKind.Restart) return Loc.T("마스코트를 다시 시작할까요?");
+                    if (kind == JarvisShutdownKind.Quit) return Loc.T("지금 캐릭터 앱을 종료할까요? 다시 부르려면 바탕화면에서 직접 실행해야 해요.");
+                    if (kind == JarvisShutdownKind.Restart) return Loc.T("캐릭터 앱을 다시 시작할까요?");
                     // mascot_mode — 되돌릴 수 있지만 대화의 인상이 통째로 바뀐다. 무엇이 바뀌는지 함께 말한다.
                     var act = JarvisMascotActions.Normalize(args.GetString("action"));
                     if (act == JarvisMascotActions.SetCharacter)

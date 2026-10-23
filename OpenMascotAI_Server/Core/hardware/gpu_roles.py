@@ -17,7 +17,7 @@ from Core.runtime.ui_text import ui_str
 
 ROLE_LLM = "LLM"
 ROLE_TTS = "TTS"
-ROLE_EMOTION = ui_str("감정분석")     # 값은 한국어 그대로 — 클라 GPU 카드 Loc.T·웹 t()가 표시할 때 번역
+ROLE_EMOTION = ui_str("감정분석")     # 값은 한국어 그대로(식별자) — 캐릭터 앱 GPU 카드는 이 값과 견줘 쉬운 이름으로 바꿔 보이고(Layout/GpuCardFormat), 메모 문구는 vram_estimate._ROLE_NAMES
 ROLE_ASR = "ASR"
 ROLE_ORDER = (ROLE_LLM, ROLE_TTS, ROLE_EMOTION, ROLE_ASR)
 

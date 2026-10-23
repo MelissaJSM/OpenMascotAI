@@ -54,6 +54,8 @@ namespace OpenMascotAI.Characters.Ui
         /// 앱이 싣는 글이라 한국어 화면에 영어 파일 이름("arms_folded_idle")을 보이지 않는다(스펙 §5-2 — 캐릭터 앱 C9, C7·C8 검토 후속 I-5). 이름은 파일 이름에서
         /// 짐작했다 — 실제 동작과 맞는지는 사용자 실측 때 본다(자동 생성 이름표와 같은 방식, 스펙 §15). 서로 겹치지 않는다(자동 생성 이름표와 같은 이름 하나 — 아래 3단계
         /// '발 구르며 화내기' — 는 2D·3D 목록이 갈려 함께 보이지 않는다). 표에 없는 키(사용자가 폴더에 넣은 파일)는 폴더·확장자를 뺀 이름. EditMode가 실제 폴더와 1:1인지 본다.
+        /// 영어 이름표(번역표)는 한 꼴 — 자동 생성 이름표("Breathing")처럼 -ing 낱말로 시작한다(캐릭터 앱 C10 — C9 검토 후속, EditMode가 본다). 설명서는 이 이름들을
+        /// 따옴표로 옮겨 쓰지 않는다(실측 전 짐작이라 바뀔 수 있다 — 점검표 26).
         /// </summary>
         public static readonly IReadOnlyDictionary<string, string> BuiltinNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {

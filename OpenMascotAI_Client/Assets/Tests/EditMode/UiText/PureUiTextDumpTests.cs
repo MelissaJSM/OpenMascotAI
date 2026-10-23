@@ -126,7 +126,8 @@ namespace OpenMascotAI.UiText.Tests
             Add("settings", SoundMicText.DeleteButton);
             Add("settings", SoundMicText.Hint);
             Add("settings", SoundMicText.Enrolling);
-            Add("settings", SoundMicText.Canceled);   // 등록·보정을 멈춘 뒤(옛 "취소됨" — 캐릭터 앱 C9)
+            foreach (var label in new[] { SpeakerCardButtons.LabelEnroll, SpeakerCardButtons.LabelReEnroll, SpeakerCardButtons.LabelCalibrate })
+                Add("settings", SoundMicText.Canceled(label));   // 등록·보정을 멈춘 뒤 — 그 흐름을 시작한 버튼 이름(옛 "취소됨" — 캐릭터 앱 C9·C10)
             Add("settings", SoundMicText.Calibrating);
             Add("settings", SoundMicText.EnrollDone(0.45f, false));
             Add("settings", SoundMicText.CalibrateDone(0.71f, 0.45f, false));

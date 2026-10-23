@@ -88,8 +88,12 @@ namespace OpenMascotAI.Settings
         // ── 내 목소리만 듣기 — 등록·보정·지우기 ──
         /// <summary>등록 녹음을 서버에 보내는 동안.</summary>
         public static string Enrolling => Loc.T("등록하는 중이에요… 서버에 녹음을 보내고 있어요");
-        /// <summary>진행 중인 등록·보정을 멈췄다([취소]·탭 옮기기·창 닫기) — 문장으로(옛 "취소됨", C4b 검토 후속 — 캐릭터 앱 C9).</summary>
-        public static string Canceled => Loc.T("멈췄어요. 다시 하려면 [등록]이나 [보정]을 눌러 주세요.");
+        /// <summary>
+        /// 진행 중인 등록·보정을 멈췄다([취소]·탭 옮기기·창 닫기) — 문장으로(옛 "취소됨", C4b 검토 후속 — 캐릭터 앱 C9). 다시 누를 버튼은 그 흐름을 시작한 버튼의
+        /// 지금 이름(buttonLabel — '등록'·'재등록'·'보정', SpeakerCardButtons.FlowLabel)이다 — 옛 '[등록]이나 [보정]'은 그때 화면에 없는 버튼까지 불렀다(캐릭터 앱 C10 —
+        /// C9 검토 후속). '버튼을'로 이름 뒤 조사(을·를)를 피한다.
+        /// </summary>
+        public static string Canceled(string buttonLabel) => Loc.F("멈췄어요. 다시 하려면 [{0}] 버튼을 눌러 주세요.", buttonLabel ?? "");
         /// <summary>보정 녹음을 서버가 재는 동안.</summary>
         public static string Calibrating => Loc.T("보정하는 중이에요… 서버가 목소리를 견주고 있어요");
 

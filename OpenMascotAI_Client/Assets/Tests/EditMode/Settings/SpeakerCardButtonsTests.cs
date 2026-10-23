@@ -60,5 +60,16 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(b.Delete, Is.True);
             Assert.That(b.Calibrate, Is.False);
         }
+
+        [Test]
+        public void FlowLabel_IsTheButtonThatStartedTheFlow()
+        {
+            // 멈춘 뒤 상태 줄이 부르는 버튼(SoundMicText.Canceled, 캐릭터 앱 C10 — C9 검토 후속): 보정이면 '보정', 등록이면 그때 등록 버튼 문구
+            Assert.That(SpeakerCardButtons.FlowLabel(calibrating: true, SpeakerCardButtons.LabelEnroll), Is.EqualTo("보정"));
+            Assert.That(SpeakerCardButtons.FlowLabel(calibrating: false, SpeakerCardButtons.LabelEnroll), Is.EqualTo("등록"));
+            Assert.That(SpeakerCardButtons.FlowLabel(calibrating: false, SpeakerCardButtons.LabelReEnroll), Is.EqualTo("재등록"), "모델이 바뀌어 다시 등록하는 중");
+            Assert.That(SpeakerCardButtons.FlowLabel(calibrating: false, null), Is.EqualTo("등록"), "서버 응답 전 — 처음 문구");
+            Assert.That(SpeakerCardButtons.FlowLabel(calibrating: false, ""), Is.EqualTo("등록"));
+        }
     }
 }

@@ -45,8 +45,10 @@ namespace OpenMascotAI.Layout.Tests
         [Test]
         public void OneAndSession_SayWhatIsDeleted()
         {
-            // 한 건 = 로그 한 줄(내 말과 그 답), 세션 = 그 대화의 모든 말 — 글로 가른다(캐릭터 앱 C9 — C7·C8 검토 후속 I-4)
-            StringAssert.StartsWith("이 대화 한 건(내 말과 그 답)을 지울까요?", LogDeletePrompt.OneMessage);
+            // 한 건 = 로그 한 줄, 세션 = 그 대화의 모든 말 — 카드 머리와 글로 가른다(캐릭터 앱 C9 — C7·C8 검토 후속 I-4). 한 건 글에 '내 말'을 넣지 않는다 —
+            // 캐릭터가 먼저 건 말 행에는 내 말이 없다(캐릭터 앱 C10 — C9 검토 후속: 옛 글 '이 대화 한 건(내 말과 그 답)을 지울까요?')
+            StringAssert.StartsWith("이 대화 한 건을 지울까요?", LogDeletePrompt.OneMessage);
+            StringAssert.DoesNotContain("내 말", LogDeletePrompt.OneMessage);
             StringAssert.Contains("이 대화의 모든 말", LogDeletePrompt.SessionMessage);
             StringAssert.DoesNotContain("목록에서", LogDeletePrompt.SessionMessage, "영구 삭제를 가볍게 들리게 하지 않는다");
             Assert.That(LogDeletePrompt.OneMessage.Split('\n')[0], Is.Not.EqualTo(LogDeletePrompt.SessionMessage.Split('\n')[0]));

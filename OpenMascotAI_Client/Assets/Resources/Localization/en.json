@@ -562,7 +562,7 @@
     },
     {
       "ko": "가벼운 발걸음",
-      "en": "Light steps",
+      "en": "Stepping lightly",
       "ctx": ""
     },
     {
@@ -602,7 +602,7 @@
     },
     {
       "ko": "간지러워 몸 비틀기",
-      "en": "Ticklish twist",
+      "en": "Squirming from tickles",
       "ctx": ""
     },
     {
@@ -737,17 +737,17 @@
     },
     {
       "ko": "고개 갸웃",
-      "en": "Tilt head",
+      "en": "Tilting the head",
       "ctx": ""
     },
     {
       "ko": "고개 떨구기",
-      "en": "Drop head",
+      "en": "Dropping the head",
       "ctx": ""
     },
     {
       "ko": "고개 숙이기",
-      "en": "Head down",
+      "en": "Lowering the head",
       "ctx": ""
     },
     {
@@ -972,7 +972,7 @@
     },
     {
       "ko": "기지개",
-      "en": "Stretch",
+      "en": "Stretching",
       "ctx": ""
     },
     {
@@ -992,12 +992,12 @@
     },
     {
       "ko": "깜짝 놀라기",
-      "en": "Startle",
+      "en": "Getting startled",
       "ctx": ""
     },
     {
       "ko": "꾸벅 인사",
-      "en": "Bow",
+      "en": "Bowing",
       "ctx": ""
     },
     {
@@ -1007,7 +1007,7 @@
     },
     {
       "ko": "끄덕이기",
-      "en": "Nod",
+      "en": "Giving a nod",
       "ctx": ""
     },
     {
@@ -1067,7 +1067,7 @@
     },
     {
       "ko": "내려다보기",
-      "en": "Look down",
+      "en": "Looking down",
       "ctx": ""
     },
     {
@@ -1157,7 +1157,7 @@
     },
     {
       "ko": "다리 힘 빼기",
-      "en": "Relax legs",
+      "en": "Relaxing the legs",
       "ctx": ""
     },
     {
@@ -1357,7 +1357,7 @@
     },
     {
       "ko": "두 손 모으기",
-      "en": "Hands together",
+      "en": "Putting hands together",
       "ctx": ""
     },
     {
@@ -1367,17 +1367,17 @@
     },
     {
       "ko": "두리번거리기",
-      "en": "Look around",
+      "en": "Glancing around",
       "ctx": ""
     },
     {
       "ko": "뒤로 물러서기",
-      "en": "Step back",
+      "en": "Stepping back",
       "ctx": ""
     },
     {
       "ko": "뒷짐 지기",
-      "en": "Hands behind back",
+      "en": "Clasping hands behind back",
       "ctx": ""
     },
     {
@@ -1563,11 +1563,6 @@
     {
       "ko": "리얼톡을 켤까요? 켜면 화면을 지켜보다가 먼저 말을 걸어요.",
       "en": "Turn on RealTalk? When on, the mascot watches your screen and talks to you first.",
-      "ctx": ""
-    },
-    {
-      "ko": "마스코트를 다시 시작할까요?",
-      "en": "Restart the mascot?",
       "ctx": ""
     },
     {
@@ -1811,8 +1806,8 @@
       "ctx": ""
     },
     {
-      "ko": "멈췄어요. 다시 하려면 [등록]이나 [보정]을 눌러 주세요.",
-      "en": "Stopped. To try again, press [Enroll] or [Calibrate].",
+      "ko": "멈췄어요. 다시 하려면 [{0}] 버튼을 눌러 주세요.",
+      "en": "Stopped. To try again, press [{0}].",
       "ctx": ""
     },
     {
@@ -1947,7 +1942,7 @@
     },
     {
       "ko": "목 돌리기",
-      "en": "Neck roll",
+      "en": "Rolling the neck",
       "ctx": ""
     },
     {
@@ -2002,12 +1997,12 @@
     },
     {
       "ko": "몸 흔들흔들",
-      "en": "Swaying body",
+      "en": "Swaying side to side",
       "ctx": ""
     },
     {
       "ko": "무릎 굽히기",
-      "en": "Bend knees",
+      "en": "Bending the knees",
       "ctx": ""
     },
     {
@@ -2172,12 +2167,12 @@
     },
     {
       "ko": "발 구르며 화내기 (아래 3단계)",
-      "en": "Angry stomp (lower, stage 3)",
+      "en": "Stomping angrily (lower, stage 3)",
       "ctx": ""
     },
     {
       "ko": "발 쿵쿵",
-      "en": "Stomp",
+      "en": "Stomping",
       "ctx": ""
     },
     {
@@ -2342,12 +2337,12 @@
     },
     {
       "ko": "부끄러워 고개 돌리기",
-      "en": "Turn away shyly",
+      "en": "Turning away shyly",
       "ctx": ""
     },
     {
       "ko": "부끄러워 웅크리기 (아래 2단계)",
-      "en": "Crouch shyly (lower, stage 2)",
+      "en": "Crouching shyly (lower, stage 2)",
       "ctx": ""
     },
     {
@@ -2522,7 +2517,7 @@
     },
     {
       "ko": "살랑이기",
-      "en": "Gentle sway",
+      "en": "Swaying gently",
       "ctx": ""
     },
     {
@@ -2607,7 +2602,7 @@
     },
     {
       "ko": "새 비밀번호 두 칸이 서로 달라요. 같은 비밀번호를 넣어 주세요.",
-      "en": "The two new passwords don't match. Enter the same password in both.",
+      "en": "New passwords don't match. Type the same one in both.",
       "ctx": ""
     },
     {
@@ -3122,27 +3117,27 @@
     },
     {
       "ko": "손 흔들기",
-      "en": "Wave",
+      "en": "Waving",
       "ctx": ""
     },
     {
       "ko": "손사래",
-      "en": "Wave off",
+      "en": "Waving it off",
       "ctx": ""
     },
     {
       "ko": "손에 기대기",
-      "en": "Lean into the hand",
+      "en": "Leaning into the hand",
       "ctx": ""
     },
     {
       "ko": "손으로 가리기 (아래 1단계)",
-      "en": "Cover with hands (lower, stage 1)",
+      "en": "Covering with hands (lower, stage 1)",
       "ctx": ""
     },
     {
       "ko": "손잡기",
-      "en": "Hold hand",
+      "en": "Holding hands",
       "ctx": ""
     },
     {
@@ -3232,7 +3227,7 @@
     },
     {
       "ko": "신나서 통통",
-      "en": "Bounce for joy",
+      "en": "Bouncing for joy",
       "ctx": ""
     },
     {
@@ -3647,7 +3642,7 @@
     },
     {
       "ko": "움찔",
-      "en": "Flinch",
+      "en": "Flinching",
       "ctx": ""
     },
     {
@@ -3657,7 +3652,7 @@
     },
     {
       "ko": "움찔하며 가리기 (가슴 1단계)",
-      "en": "Flinch and cover (chest, stage 1)",
+      "en": "Flinching and covering (chest, stage 1)",
       "ctx": ""
     },
     {
@@ -3667,7 +3662,7 @@
     },
     {
       "ko": "움츠리며 물러서기 (가슴 2단계)",
-      "en": "Shrink and step back (chest, stage 2)",
+      "en": "Shrinking and stepping back (chest, stage 2)",
       "ctx": ""
     },
     {
@@ -3831,8 +3826,8 @@
       "ctx": ""
     },
     {
-      "ko": "이 대화 한 건(내 말과 그 답)을 지울까요?\n여기서 뽑아낸 기억도 함께 지워지고 되돌릴 수 없어요.",
-      "en": "Delete this entry (your message and its reply)?\nMemories drawn from it are deleted too, and this can't be undone.",
+      "ko": "이 대화 한 건을 지울까요?\n여기서 뽑아낸 기억도 함께 지워지고 되돌릴 수 없어요.",
+      "en": "Delete this entry?\nMemories drawn from it are deleted too, and this can't be undone.",
       "ctx": ""
     },
     {
@@ -4446,11 +4441,6 @@
       "ctx": ""
     },
     {
-      "ko": "지금 마스코트를 종료할까요? 다시 부르려면 바탕화면에서 직접 실행해야 해요.",
-      "en": "Quit the mascot now? To bring it back, you'll need to launch it from the desktop.",
-      "ctx": ""
-    },
-    {
       "ko": "지금 버전",
       "en": "Current version",
       "ctx": ""
@@ -4473,6 +4463,11 @@
     {
       "ko": "지금 업데이트",
       "en": "Update now",
+      "ctx": ""
+    },
+    {
+      "ko": "지금 캐릭터 앱을 종료할까요? 다시 부르려면 바탕화면에서 직접 실행해야 해요.",
+      "en": "Quit the character app now? To bring it back, you'll need to launch it from the desktop.",
       "ctx": ""
     },
     {
@@ -4567,7 +4562,7 @@
     },
     {
       "ko": "쳐 내며 화내기 (가슴 3단계)",
-      "en": "Swat away angrily (chest, stage 3)",
+      "en": "Swatting away angrily (chest, stage 3)",
       "ctx": ""
     },
     {
@@ -4738,6 +4733,11 @@
     {
       "ko": "캐릭터 앱 — 보이기·숨기기, 모드·위치·캐릭터 바꾸기, 종료·재시작",
       "en": "This app - show/hide, modes, position, character, quit",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 앱을 다시 시작할까요?",
+      "en": "Restart the character app?",
       "ctx": ""
     },
     {
@@ -4982,7 +4982,7 @@
     },
     {
       "ko": "콧방귀",
-      "en": "Huff",
+      "en": "Huffing",
       "ctx": ""
     },
     {
@@ -5112,17 +5112,17 @@
     },
     {
       "ko": "팔 내보이기",
-      "en": "Show arm",
+      "en": "Holding out an arm",
       "ctx": ""
     },
     {
       "ko": "팔 빼기",
-      "en": "Pull arm away",
+      "en": "Pulling the arm away",
       "ctx": ""
     },
     {
       "ko": "팔 흔들기",
-      "en": "Wave arm",
+      "en": "Swinging an arm",
       "ctx": ""
     },
     {
@@ -5132,7 +5132,7 @@
     },
     {
       "ko": "팔짱 끼기",
-      "en": "Cross arms",
+      "en": "Crossing arms",
       "ctx": ""
     },
     {
@@ -5247,7 +5247,7 @@
     },
     {
       "ko": "하품",
-      "en": "Yawn",
+      "en": "Yawning",
       "ctx": ""
     },
     {
@@ -5282,7 +5282,7 @@
     },
     {
       "ko": "한숨 쉬기",
-      "en": "Sigh",
+      "en": "Heaving a sigh",
       "ctx": ""
     },
     {
@@ -5447,7 +5447,7 @@
     },
     {
       "ko": "홱 돌아서기",
-      "en": "Turn away",
+      "en": "Turning away",
       "ctx": ""
     },
     {
@@ -5482,7 +5482,7 @@
     },
     {
       "ko": "흥얼거리며 끄덕",
-      "en": "Hum and nod",
+      "en": "Humming and nodding",
       "ctx": ""
     }
   ]

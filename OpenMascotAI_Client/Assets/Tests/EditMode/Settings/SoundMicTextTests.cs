@@ -108,11 +108,14 @@ namespace OpenMascotAI.Settings.Tests
         }
 
         [Test]
-        public void Canceled_IsASentenceWithWhatToDo()
+        public void Canceled_NamesTheButtonThatStartedTheFlow()
         {
-            // 진행 중인 등록·보정을 멈춘 뒤의 상태 줄(옛 "취소됨" — 낱말이었다, C4b 검토 후속 — 캐릭터 앱 C9)
-            Assert.That(SoundMicText.Canceled, Is.EqualTo("멈췄어요. 다시 하려면 [등록]이나 [보정]을 눌러 주세요."));
-            StringAssert.Contains("[" + SpeakerCardButtons.LabelEnroll + "]", SoundMicText.Canceled, "버튼 이름은 화면의 [등록] 그대로");
+            // 진행 중인 등록·보정을 멈춘 뒤의 상태 줄(옛 "취소됨" — 낱말이었다, C4b 검토 후속 — 캐릭터 앱 C9). 다시 누를 버튼은 그 흐름을 시작한 버튼 하나다 —
+            // 옛 '[등록]이나 [보정]'은 그때 화면에 없는 버튼까지 불렀다(캐릭터 앱 C10 — C9 검토 후속). '버튼을'이라 이름 뒤 조사가 늘 맞는다.
+            Assert.That(SoundMicText.Canceled(SpeakerCardButtons.LabelEnroll), Is.EqualTo("멈췄어요. 다시 하려면 [등록] 버튼을 눌러 주세요."));
+            Assert.That(SoundMicText.Canceled(SpeakerCardButtons.LabelReEnroll), Is.EqualTo("멈췄어요. 다시 하려면 [재등록] 버튼을 눌러 주세요."));
+            Assert.That(SoundMicText.Canceled(SpeakerCardButtons.LabelCalibrate), Is.EqualTo("멈췄어요. 다시 하려면 [보정] 버튼을 눌러 주세요."));
+            Assert.That(SoundMicText.Canceled(SpeakerCardButtons.FlowLabel(calibrating: true, SpeakerCardButtons.LabelEnroll)), Does.Contain("[보정]").And.Not.Contain("[등록]"));
         }
 
         [Test]
@@ -141,7 +144,7 @@ namespace OpenMascotAI.Settings.Tests
             {
                 SoundMicText.OutputHint(VoiceTab), SoundMicText.MicHint(VoiceTab), SoundMicText.NotConnected, SoundMicText.Enrolled, SoundMicText.NotEnrolled,
                 SoundMicText.ModelMissing(Model, Downloads), SoundMicText.Stale(Model), SoundMicText.DeleteRowLabel, SoundMicText.DeleteButton, SoundMicText.Hint,
-                SoundMicText.Enrolling, SoundMicText.Canceled, SoundMicText.Calibrating, SoundMicText.EnrollDone(0.5f, false), SoundMicText.CalibrateDone(0.5f, 0.5f, false),
+                SoundMicText.Enrolling, SoundMicText.Canceled(SpeakerCardButtons.LabelEnroll), SoundMicText.Calibrating, SoundMicText.EnrollDone(0.5f, false), SoundMicText.CalibrateDone(0.5f, 0.5f, false),
                 SoundMicText.EnrollFailed("bad_format", Model, Downloads).Text, SoundMicText.EnrollFailed("x", Model, Downloads).Text,
                 SoundMicText.CalibrateFailed("x", Model, Downloads).Text, SoundMicText.CalibrateFailed("not_enrolled", Model, Downloads).Text,
                 SoundMicText.CalibrateFailed("too_short", Model, Downloads).Text, SoundMicText.EnrollNoResponse, SoundMicText.CalibrateNoResponse, SoundMicText.RetryLimit(1),

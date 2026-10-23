@@ -134,7 +134,7 @@ namespace OpenMascotAI.Intro
                 }
                 if (string.IsNullOrEmpty(expected))
                 {
-                    FileDownloadService.SafeDeleteFile(zipPath);   // 수백 MB zip이 "그래도 시작" 뒤에 남지 않게
+                    FileDownloadService.SafeDeleteFile(zipPath);   // 수백 MB zip이 실패 화면의 [업데이트 없이 시작] 뒤에 남지 않게
                     done(false, "sha256 파일 형식 오류(64자리 hex가 아님) 또는 내려받기 실패",   // loc-ignore 업데이트 실패 사유(로그 전용)
                         fetched ? DownloadFailureKind.Integrity : DownloadFailureKind.Network); yield break;
                 }

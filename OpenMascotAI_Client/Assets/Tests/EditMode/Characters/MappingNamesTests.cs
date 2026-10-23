@@ -3,7 +3,8 @@
 // 표정·모션 설정 창의 표시 이름(Characters/Ui/MappingNames — 캐릭터 앱 C8, 스펙 2026-10-16 character-app-ui §7·§10-4): 자동 생성 이름표가 만들기가 쓰는 파일
 // 모두를 덮고(카탈로그 소스를 글로 읽는다 — 파일 이름이 늘면 여기서 걸린다) 모션 이름이 겹치지 않는지, 폴더·확장자 빼기, 겹치는 이름의 폴더 괄호, 3D 표준 키의
 // 한국어 이름, 출처 표시 줄 라벨. 캐릭터 앱 C9(C7·C8 검토 후속): 3D 기본 제공 움직임 이름표가 실제 DefaultVrma 폴더와 1:1(폴더가 없으면 건너뛴다 — I-5),
-// '목록 밖' 풍선이 폴더에 있는지로 갈린다(M-7), 알려진 확장자만 떼고 같은 폴더 겹침은 파일 이름 통째로(M-8).
+// '목록 밖' 풍선이 폴더에 있는지로 갈린다(M-7), 알려진 확장자만 떼고 같은 폴더 겹침은 파일 이름 통째로(M-8). 캐릭터 앱 C10(C9 검토 후속): 기본 제공 이름표의
+// 영어가 한 꼴(-ing 낱말로 시작)이고 겹치지 않는다(영어 번역표를 읽는다 — 그 테스트 안에서만 Loc를 영어로 두고 끝나면 되돌린다).
 // EN: Display names for the expressions & motions window — the auto-generated name table covers every catalog file with unique motion
 //     names, folder/extension stripping, parenthesised folders for colliding names, Korean VRM preset names and the source-word row label.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -115,6 +116,29 @@ namespace OpenMascotAI.Characters.Tests
             Assert.That(MappingNames.BuiltinNames.Values.Distinct().Count(), Is.EqualTo(MappingNames.BuiltinNames.Count), "이름이 겹친다");
             Assert.That(MappingNames.TryBuiltinName("idle/angry/arms_folded_idle.vrma", out var name) && name == "팔짱 끼고 서 있기", Is.True);
             Assert.That(MappingNames.TryBuiltinName("idle/happy/my_own.vrma", out _), Is.False, "사용자가 넣은 파일은 이름표 밖");
+        }
+
+        [Test]
+        public void BuiltinNames_EnglishUsesOneForm_TheIngWord()
+        {
+            // 3D 기본 제공 움직임 52개의 영어 이름표는 한 꼴 — 자동 생성 이름표("Breathing")처럼 -ing 낱말로 시작한다(캐릭터 앱 C10 — C9 검토 후속: "Turn away"·
+            // "Look around"가 "Tapping toes" 옆에 섞여 있었다). 영어끼리도 겹치지 않는다. 한국어 이름은 그대로다(실측 전 짐작 — 스펙 §15).
+            var table = File.ReadAllText(Path.Combine(Application.dataPath, "Resources", "Localization", "en.json"));
+            try
+            {
+                Assert.That(Loc.Init(Loc.English, table), Is.True, "영어 번역표를 읽지 못했다");
+                var english = MappingNames.BuiltinNames.Values.Select(ko => Loc.T(ko)).ToList();
+                foreach (var pair in MappingNames.BuiltinNames.Values.Zip(english, (ko, en) => (ko, en)))
+                {
+                    Assert.That(Loc.HasHangul(pair.en), Is.False, pair.ko + " — 영어가 없다");
+                    Assert.That(pair.en.Split(' ', ',')[0], Does.EndWith("ing"), pair.ko + " → " + pair.en);
+                }
+                Assert.That(english.Distinct().Count(), Is.EqualTo(english.Count), "영어 이름이 겹친다");
+            }
+            finally
+            {
+                Loc.ResetForTests();   // 다음 테스트(다른 묶음 포함)는 한국어 원문으로 본다
+            }
         }
 
         [Test]

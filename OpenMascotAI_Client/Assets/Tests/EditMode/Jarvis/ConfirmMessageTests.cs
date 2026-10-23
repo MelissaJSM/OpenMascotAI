@@ -125,6 +125,9 @@ namespace OpenMascotAI.Jarvis.Tests
             var restart = JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "restart"));
             StringAssert.Contains("다시 시작할까요", restart);
             Assert.AreNotEqual(quit, restart);
+            // 화면 이름은 용어 사전의 '캐릭터 앱'(옛 '마스코트' — 캐릭터 앱 C10, C9 검토 후속)
+            Assert.That(quit, Is.EqualTo("지금 캐릭터 앱을 종료할까요? 다시 부르려면 바탕화면에서 직접 실행해야 해요."));
+            Assert.That(restart, Is.EqualTo("캐릭터 앱을 다시 시작할까요?"));
 
             var other = JarvisDispatcher.BuildConfirmMessage("mascot", A("action", "open_log"));
             StringAssert.DoesNotContain("종료", other);

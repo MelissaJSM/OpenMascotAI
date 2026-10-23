@@ -62,6 +62,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             var b = SpeakerCardButtons.Derive(StatusOf(s));
             SetButtons(b.Enroll, b.Delete, b.Calibrate);
             SetButtonLabel(_enrollBtn, b.EnrollLabel);
+            _enrollLabel = b.EnrollLabel;   // 흐름을 시작하면 이 이름을 기억한다(BeginBusy — 멈춘 뒤 상태 줄이 부른다, 캐릭터 앱 C10)
         }
 
         /// <summary>

@@ -183,11 +183,15 @@ namespace OpenMascotAI.GUI.SettingsUi
                 err => { if (flow == _flow) EndBusy(err); });
         }
 
-        /// <summary>흐름 시작 공통 — 세대 증가·파형 표시·버튼 잠금, 시작한 버튼만 "취소"로 남긴다.</summary>
+        /// <summary>
+        /// 흐름 시작 공통 — 세대 증가·파형 표시·버튼 잠금, 시작한 버튼만 "취소"로 남긴다. 그 버튼의 지금 이름('등록'·'재등록'·'보정')을 먼저 기억한다 — 멈추면
+        /// 상태 줄이 그 이름을 부른다(SoundMicText.Canceled, 캐릭터 앱 C10 — C9 검토 후속).
+        /// </summary>
         void BeginBusy()
         {
             _flow++;
             _busy = true;
+            _flowLabel = SpeakerCardButtons.FlowLabel(_calibrating, _enrollLabel);
             ShowWave(true);
             SetButtons(false, false, false);
             var active = _calibrating ? _calibrateBtn : _enrollBtn;
@@ -206,7 +210,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_sampler != null) _sampler.Cancel();
             // 버튼은 아래 재조회 응답이 정한다(등록 성공 직후엔 "등록 완료"로 잠긴다) — 응답 전까지 셋 다 닫아 "취소" 문구로 새 흐름이 시작되는 틈을 없앤다.
             SetButtons(false, false, false);
-            SetButtonLabel(_enrollBtn, SpeakerCardButtons.LabelEnroll); SetButtonLabel(_calibrateBtn, Loc.T("보정"));
+            SetButtonLabel(_enrollBtn, SpeakerCardButtons.LabelEnroll); SetButtonLabel(_calibrateBtn, SpeakerCardButtons.LabelCalibrate);
             SetStatus(statusText, detail);
             if (_server == null) return;
             _server.RequestAsrStatus(s =>
@@ -217,11 +221,14 @@ namespace OpenMascotAI.GUI.SettingsUi
             });
         }
 
-        /// <summary>진행 중인 등록·보정을 즉시 접는다(멱등). 설정창 닫기 직전·탭 전환에서 불린다. 상태 줄은 문장으로(SoundMicText.Canceled — 옛 "취소됨", 캐릭터 앱 C9).</summary>
+        /// <summary>
+        /// 진행 중인 등록·보정을 즉시 접는다(멱등). 설정창 닫기 직전·탭 전환에서 불린다. 상태 줄은 문장으로(SoundMicText.Canceled — 옛 "취소됨", 캐릭터 앱 C9) —
+        /// 다시 누를 버튼은 그 흐름을 시작한 버튼의 이름(BeginBusy가 기억한 _flowLabel — 캐릭터 앱 C10).
+        /// </summary>
         public void CancelFlow()
         {
             if (!_busy) return;
-            EndBusy(SoundMicText.Canceled);
+            EndBusy(SoundMicText.Canceled(_flowLabel));
         }
 
         /// <summary>서버 추천 엄격도 — 즉시 저장(확인/취소와 무관) + 슬라이더 되감기. 저장 성공 여부를 돌려준다.</summary>

@@ -106,6 +106,8 @@ namespace OpenMascotAI.GUI.SettingsUi
         bool _busy;          // 등록 또는 보정 진행 중
         // 보정 흐름 중(등록과 구분)
         bool _calibrating;
+        // 등록 버튼에 지금 보이는 문구(SetButtonsFrom — '등록'·'재등록'·'등록 완료'), 진행 중인 흐름을 시작한 버튼의 이름(BeginBusy — 멈추면 상태 줄이 부른다, 캐릭터 앱 C10)
+        string _enrollLabel, _flowLabel;
         // 마지막으로 그린 판정 버전 — RuntimeState.SpeakerVerdictVersion과 다르면 다시 칠한다
         int _paintedVerdictVersion = -1;
         /// <summary>흐름 세대 — 취소·재시작 뒤 도착한 지난 흐름의 녹음/응답 콜백을 버리는 토큰.</summary>
@@ -193,7 +195,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                     () => SpeakerThresholdModel.ToSlider(A.voice.speakerThreshold),
                     v => A.voice.speakerThreshold = SpeakerThresholdModel.FromSlider(v),
                     v => PaintThreshold(SpeakerThresholdModel.FromSlider(v)));
-            _calibrateBtn = TemplateRowFactory.Row(_rowTemplate, _card, Loc.T("자동 보정 — 지금 환경에서 한 문장 읽기"), Loc.T("보정"), OnCalibrateClicked);
+            _calibrateBtn = TemplateRowFactory.Row(_rowTemplate, _card, Loc.T("자동 보정 — 지금 환경에서 한 문장 읽기"), SpeakerCardButtons.LabelCalibrate, OnCalibrateClicked);
             TemplateRowFactory.Note(_rowTemplate, _card, SoundMicText.Hint);
             // 판정 숫자 줄은 고급(스펙 2026-10-16 character-app-ui §3-4) — 카드 맨 아래 "고급" 소제목 밑(§4-3). 카드의 다른 줄은 카드 통째 줄(기본)을 따른다
             // (SettingLevels "Voice/SpeakerCard"); 소제목도 같은 Id 표지라 고급이 꺼지면 함께 숨는다
