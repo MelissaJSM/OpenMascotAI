@@ -144,5 +144,29 @@ namespace OpenMascotAI.Settings.Tests
             // 설정 창 '저장하지 않고 닫을까요?' 카드와 대화 기록 창 [전체 삭제] 확인 카드(카드 머리·불투명 판 — 캐릭터 앱 C9)
             Assert.That(UiDebugArgs.ConfirmPreview(Args("x", "-confirmpreview", "close,LOGDELETE,language")), Is.EqualTo(new[] { "close", "logdelete", "language" }));
         }
+
+        [Test]
+        public void LogSamplePath_TakesTheNextArgument()
+        {
+            // 대화 기록 창을 예시 대화로(덩어리 3 M3C 그림 — log.png 무인 촬영, 서버에 묻지 않는다)
+            Assert.That(UiDebugArgs.LogSamplePath(Args("x", "-logsample", @"C:\shots\log_sample_ko.json")), Is.EqualTo(@"C:\shots\log_sample_ko.json"));
+            Assert.That(UiDebugArgs.LogSamplePath(Args("x", "-LogSample", "  a.json ")), Is.EqualTo("a.json"), "대소문자 무시, 앞뒤 빈칸 무시");
+            Assert.That(UiDebugArgs.LogSamplePath(Args("x", "-logsample", "-uilang", "en")), Is.Null, "바로 뒤가 다른 인자");
+            Assert.That(UiDebugArgs.LogSamplePath(Args("x", "-logsample")), Is.Null, "값이 없다");
+            Assert.That(UiDebugArgs.LogSamplePath(null), Is.Null);
+        }
+
+        [Test]
+        public void LockAndJarvisConfirmPreview_AreValuelessSwitches()
+        {
+            // 잠금 화면·자비스 확인 창을 누르지 않고 보였다 닫는다(덩어리 3 M3C 그림 — lock-screen.png·jarvis-confirm.png)
+            Assert.That(UiDebugArgs.LockPreview(Args("x", "-lockpreview")), Is.True);
+            Assert.That(UiDebugArgs.LockPreview(Args("x", "-LockPreview", "-uilang", "en")), Is.True, "대소문자 무시");
+            Assert.That(UiDebugArgs.LockPreview(Args("x", "-jarvisconfirmpreview")), Is.False, "다른 켜기 인자와 따로");
+            Assert.That(UiDebugArgs.JarvisConfirmPreview(Args("x", "-jarvisconfirmpreview")), Is.True);
+            Assert.That(UiDebugArgs.JarvisConfirmPreview(Args("x", "-uitextdump", "-jarvisconfirmpreview.json")), Is.False, "다른 인자의 값 글자는 켜기가 아니다");
+            Assert.That(UiDebugArgs.LockPreview(null), Is.False);
+            Assert.That(UiDebugArgs.JarvisConfirmPreview(null), Is.False);
+        }
     }
 }

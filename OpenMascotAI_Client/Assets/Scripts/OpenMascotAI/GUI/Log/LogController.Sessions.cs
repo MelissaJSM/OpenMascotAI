@@ -112,6 +112,7 @@ namespace OpenMascotAI.GUI.Log
         /// <summary>서버에서 세션 목록을 받아 그린다(열기·재연결·새로·삭제 뒤). 미연결이면 대기 안내. 응답이 늦거나 실패하면 안내 한 줄(구버전 판정은 OnLogQueryReplied).</summary>
         private void LoadSessions()
         {
+            if (SampleBlocks("session_list")) return;   // 예시 대화로 그리는 중(-logsample — LogController.Sample)
             if (_sessionContent == null) return;
             int seq = ++_sessionLoadSeq;
             CancelRename();
@@ -238,6 +239,7 @@ namespace OpenMascotAI.GUI.Log
         /// </summary>
         private bool RefuseIfServerBusy()
         {
+            if (SampleBlocks("session_switch·rename·delete")) return true;   // 예시 대화의 세션은 서버에 없다(-logsample)
             var server = GameManager.Instance != null ? GameManager.Instance.ServerClient : null;
             if (server == null || !server.IsBusyForSessionOps) return false;
             PendingNoticeRunner.Queue.EnqueueRepeatable(SessionListView.NoticeServerBusy);
@@ -268,6 +270,7 @@ namespace OpenMascotAI.GUI.Log
         /// created=false(빈 세션 재사용)면 "이미 새 대화예요"만.</summary>
         private void BeginNewConversationFromPane()
         {
+            if (SampleBlocks("new_conversation")) return;   // 예시 대화로 그리는 중(-logsample)
             var server = GameManager.Instance != null ? GameManager.Instance.ServerClient : null;
             var queue = PendingNoticeRunner.Queue;
             if (!NewConversationRequest.Preflight(server != null && server.IsConnected, server != null && server.NewConversationPending,

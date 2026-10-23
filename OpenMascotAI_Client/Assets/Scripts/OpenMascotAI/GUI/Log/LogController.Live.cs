@@ -49,6 +49,7 @@ namespace OpenMascotAI.GUI.Log
         /// <summary>서버에서 목록을 받아 다시 그린다(열기·재연결·검색 공용) — 검색 중이면 그 검색어의 결과만.</summary>
         private void LoadFromServer()
         {
+            if (SampleBlocks("log_query")) return;   // 예시 대화로 그리는 중(-logsample — LogController.Sample)
             DeleteAllprefabs();
             _lastLogData = null;
             _windowStart = null;
@@ -110,6 +111,7 @@ namespace OpenMascotAI.GUI.Log
         public void AppendLog(LogData log)
         {
             if (!_logsOpen || log == null) return;
+            if (SampleBlocks("log_added")) return;   // 예시 대화 위에 실제 대화를 붙이지 않는다
             // 초기 목록이 아직 없거나 행을 만드는 중이면 보류 — 목록이 자리 잡은 뒤 중복 확인 후 붙인다.
             if (_lastLogData == null || _createPrefabsCoroutine != null)
             {

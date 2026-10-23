@@ -7,13 +7,15 @@
 // -guidebuiltin(도움말 탭이 인터넷의 설명서·캐시를 읽지 않고 앱에 든 요약본을 바로 보인다 — 그 탭의 글 쏟기·캡처가 네트워크와 상관없이 같은 글을 보게, 캐릭터 앱 C4d),
 // -confirmpreview 이름,…(확인 카드를 하나씩 펼쳐 보인다 — 새로 붙인 확인 창과 그 동안 숨는 하단 줄의 무인 캡처·글 쏟기용, 아무것도 누르지 않는다, 캐릭터 앱 C5·C6),
 // -hangulbreak legacy|modern(그 실행에서만 한글 줄바꿈 규칙 — 옛 규칙(글자 사이) / 현대 규칙(띄어쓰기)을 같은 빌드로 견주는 캡처용, 캐릭터 앱 C7·C8),
-// -contextmenu(캐릭터 우클릭 메뉴를 띄워 보인다 — 트레이와 같은 표의 새 이름 캡처·글 쏟기용, 아무것도 누르지 않는다, 캐릭터 앱 C7·C8).
+// -contextmenu(캐릭터 우클릭 메뉴를 띄워 보인다 — 트레이와 같은 표의 새 이름 캡처·글 쏟기용, 아무것도 누르지 않는다, 캐릭터 앱 C7·C8),
+// -logsample <파일>(대화 기록 창을 예시 대화 JSON으로 연다 — 서버에 묻지 않는다)·-lockpreview(잠그지 않고 잠금 화면만 보였다 숨긴다)·
+// -jarvisconfirmpreview(자비스 확인 창 하나를 도구 없이 보였다 닫는다) — 설명서 그림 무인 촬영용, 아무것도 누르지 않는다(캐릭터 앱 C10 · 덩어리 3 M3C 그림 계획).
 // 모두 저장하지 않는다(관리 패널 주소창 ?view=·?lang=과 같은 역할).
 // 읽는 곳: GUI/SettingsUi/SettingsViewFilter(-uiview)·GUI/Localize/LocBootstrap(-uilang)·GUI/Localize/UiTextDump(-uitextdump)·Server/ControlPanelFinder(-panelports)·
 // Intro/IntroFlowController(-introaction)·GUI/SettingsUi/VadCardView(-vadmissing)·GUI/Guide/GuideDocument(-guidebuiltin)·GUI/Bootstrap/UiRuntimeBootstrap.DebugArgs
-// (-confirmpreview·-hangulbreak·-contextmenu).
-// EN: Pure readers for the test/screenshot flags -uiview, -uilang, -uitextdump, -panelports, -introaction, -vadmissing, -guidebuiltin and
-//     -confirmpreview, -hangulbreak and -contextmenu (never persisted).
+// (-confirmpreview·-hangulbreak·-contextmenu·-logsample·-lockpreview·-jarvisconfirmpreview).
+// EN: Pure readers for the test/screenshot flags -uiview, -uilang, -uitextdump, -panelports, -introaction, -vadmissing, -guidebuiltin,
+//     -confirmpreview, -hangulbreak, -contextmenu, -logsample, -lockpreview and -jarvisconfirmpreview (never persisted).
 // ──────────────────────────────────────────────────────────────────────────────
 using System;
 using System.Collections.Generic;
@@ -34,7 +36,7 @@ namespace OpenMascotAI.Settings
         ExpandDetails,
     }
 
-    /// <summary>검사·촬영용 인자(-uiview·-uilang·-uitextdump·-panelports·-introaction·-vadmissing·-guidebuiltin·-confirmpreview·-hangulbreak·-contextmenu) 읽기 — 값이 틀리거나 없으면 '지정 없음'.</summary>
+    /// <summary>검사·촬영용 인자(-uiview·-uilang·-uitextdump·-panelports·-introaction·-vadmissing·-guidebuiltin·-confirmpreview·-hangulbreak·-contextmenu·-logsample·-lockpreview·-jarvisconfirmpreview) 읽기 — 값이 틀리거나 없으면 '지정 없음'.</summary>
     public static class UiDebugArgs
     {
         /// <summary>그 실행의 보기 — simple·advanced.</summary>
@@ -57,6 +59,12 @@ namespace OpenMascotAI.Settings
         public const string HangulBreakFlag = "-hangulbreak";
         /// <summary>그 실행에서 캐릭터 우클릭 메뉴를 띄워 보인다(값 없음 — 있으면 켜짐). 아무것도 누르지 않는다(캐릭터 앱 C7·C8).</summary>
         public const string ContextMenuFlag = "-contextmenu";
+        /// <summary>그 실행에서 대화 기록 창을 예시 대화 파일(JSON)로 연다 — 서버에 묻지 않고 저장하지 않는다(덩어리 3 M3C 그림 — log.png).</summary>
+        public const string LogSampleFlag = "-logsample";
+        /// <summary>그 실행에서 잠금 화면을 잠그지 않고 보였다 숨긴다(값 없음 — 있으면 켜짐, 덩어리 3 M3C 그림 — lock-screen.png).</summary>
+        public const string LockPreviewFlag = "-lockpreview";
+        /// <summary>그 실행에서 자비스 확인 창 하나(전원 동작 sleep)를 도구 없이 보였다 닫는다(값 없음 — 있으면 켜짐, 덩어리 3 M3C 그림 — jarvis-confirm.png).</summary>
+        public const string JarvisConfirmPreviewFlag = "-jarvisconfirmpreview";
 
         /// <summary>
         /// -confirmpreview가 받는 이름 — 설정 창 '설정 초기화'·잠그기·서버 다시 시작·내 목소리 등록 지우기·자비스 허용 모두 지우기·언어 바꾸기, 표정·모션 창 만든 것
@@ -134,6 +142,19 @@ namespace OpenMascotAI.Settings
 
         /// <summary>-contextmenu가 있는가(대소문자 무시) — 값을 받지 않는 켜기 인자. 메뉴를 띄우기만 하고 항목을 누르지 않는다.</summary>
         public static bool ContextMenu(string[] args) => HasSwitch(args, ContextMenuFlag);
+
+        /// <summary>-logsample 파일 경로 — 없거나 비었으면 null(-uitextdump와 같은 꼴). 파일 읽기와 앞뒤 맞추기는 그리는 쪽(GUI/Log/LogController.Sample).</summary>
+        public static string LogSamplePath(string[] args)
+        {
+            var v = ValueOf(args, LogSampleFlag);
+            return string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+        }
+
+        /// <summary>-lockpreview가 있는가(대소문자 무시) — 값을 받지 않는 켜기 인자. 잠금 상태·저장값은 그대로다.</summary>
+        public static bool LockPreview(string[] args) => HasSwitch(args, LockPreviewFlag);
+
+        /// <summary>-jarvisconfirmpreview가 있는가(대소문자 무시) — 값을 받지 않는 켜기 인자. 도구를 부르지 않고 아무것도 누르지 않는다.</summary>
+        public static bool JarvisConfirmPreview(string[] args) => HasSwitch(args, JarvisConfirmPreviewFlag);
 
         /// <summary>-vadmissing이 있는가(대소문자 무시) — 값을 받지 않는 켜기 인자. 카드의 보임만 바꾸고 파일·마이크·저장값은 그대로다.</summary>
         public static bool VadMissing(string[] args) => HasSwitch(args, VadMissingFlag);

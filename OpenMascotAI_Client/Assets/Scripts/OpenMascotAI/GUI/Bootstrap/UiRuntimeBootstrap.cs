@@ -172,6 +172,10 @@ namespace OpenMascotAI.GUI.Bootstrap
             InstallDebugCharacterAlert(gm);   // -characteralert — 캐릭터 실패 알림('▸ 자세히' 포함) 무인 촬영·글 쏟기용(인자 없으면 무동작, 캐릭터 앱 C4a)
             InstallDebugConfirmPreview(gm, ctx);   // -confirmpreview — 확인 카드를 하나씩 펼쳐 무인 촬영·글 쏟기(아무것도 누르지 않는다, 인자 없으면 무동작, 캐릭터 앱 C5·C6)
             InstallDebugContextMenu(gm, ctx);   // -contextmenu — 캐릭터 우클릭 메뉴를 띄워 무인 촬영·글 쏟기(누르지 않는다, 인자 없으면 무동작, 캐릭터 앱 C7·C8)
+            // 설명서 그림 무인 촬영용 검사 인자 셋(캐릭터 앱 C10) — 서버에 보내지도 저장하지도 누르지도 않는다, 인자 없으면 무동작
+            InstallDebugLogSample(gm, ctx);   // -logsample <파일> — 대화 기록 창을 예시 대화로
+            InstallDebugLockPreview(gm, ctx);   // -lockpreview — 잠그지 않고 잠금 화면만 보였다 숨긴다
+            InstallDebugJarvisConfirmPreview(gm);   // -jarvisconfirmpreview — 자비스 확인 창 하나를 도구 없이 보였다 닫는다
             // 시작 화면 [서버 주소 바꾸기]·[접속 코드 넣기](스펙 2026-10-16 character-app-ui §8-5) — 넘겨받은 칸이 있으면 잠시 뒤 설정 창 '서버 연결' 탭의 그 칸을 연다
             InstallSettingsHandoff(gm, ctx);
         }

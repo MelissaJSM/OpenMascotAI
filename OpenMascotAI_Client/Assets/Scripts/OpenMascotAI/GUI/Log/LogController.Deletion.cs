@@ -74,6 +74,7 @@ namespace OpenMascotAI.GUI.Log
         private void DeleteOneNow(int logID, GameObject target)
         {
             if (logID <= 0) return;
+            if (SampleBlocks("delete_log")) return;   // 예시 대화의 행은 서버에 없다(-logsample)
             _logRpc.DeleteLogData(logID, ok =>
             {
                 if (ok)
@@ -113,6 +114,7 @@ namespace OpenMascotAI.GUI.Log
                 return;
             }
             if (action != LogDeleteAction.DeleteAll) return;   // 앞에서 처리하지 않은 모드가 전체 삭제로 흘러들지 않게
+            if (SampleBlocks("delete_all")) return;   // 예시 대화로 그리는 중에는 실제 기록을 지우지 않는다(-logsample)
 
             OpenMascotAI.GUI.Widgets.ContextMenu.Close(); // 삭제될 행을 가리키던 컨텍스트 메뉴 정리 (스테일 대상 방지)
             // memoryState(요약 상태) 리셋은 서버가 원자적으로 처리 — 클라이언트 측 후처리 없음

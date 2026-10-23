@@ -111,6 +111,23 @@ namespace OpenMascotAI.JarvisHost
         }
 
         /// <summary>
+        /// 확인 창 미리보기(-jarvisconfirmpreview — 설명서 그림 jarvis-confirm.png 무인 촬영, 캐릭터 앱 C10 · 덩어리 3 M3C 그림 계획) — req를 도구 없이 띄우고 그 카드를
+        /// 돌려준다(메인스레드). 답은 버린다 — 기다리는 도구가 없고, 일시 상태 글·마이크도 건드리지 않는다. 패널이 없거나 다른 확인이 떠 있으면(진짜 확인을 닫지 않게) null.
+        /// </summary>
+        public RectTransform ShowConfirmPreview(ConfirmRequest req)
+        {
+            if (!_confirmAvailable || _shutdown || _confirm == null || _confirm.IsOpen || req == null) return null;
+            _confirm.Show(req, _ => { });
+            return _confirm.Card;
+        }
+
+        /// <summary>미리보기로 띄운 확인 창을 닫는다(아니오 — 콜백은 비어 있다). 그사이 다른 확인으로 바뀌었으면 건드리지 않는다.</summary>
+        public void HideConfirmPreview(ConfirmRequest req)
+        {
+            if (_confirm != null && _confirm.IsShowing(req)) _confirm.Answer(false);
+        }
+
+        /// <summary>
         /// 확인 대기 감시 — 대기 시간 + 5초가 지나도 답이 없으면 패널을 닫고 아니오로 끝낸다.
         /// 사용자가 거부한 것이 아니라 시간이 초과된 것이므로 ConfirmRequest.TimedOut을 세워
         /// 디스패처가 denied_by_user 대신 confirm_timeout으로 보고하게 한다(패널 자체 카운트다운과 같은 결론).

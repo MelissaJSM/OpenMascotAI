@@ -52,6 +52,12 @@ namespace OpenMascotAI.JarvisHost
         /// <summary>지금 떠 있는 확인의 위험 그룹(없으면 null) — 고위험 그룹의 음성 답 제한(부록 S6)을 JarvisHost가 판정하는 데 쓴다.</summary>
         public string PendingGroup => _req?.Group;
 
+        /// <summary>확인 카드(복제본의 Alert — 디머를 뺀 카드) — 미리보기가 그 사각형을 로그로 남긴다(-jarvisconfirmpreview, 캐릭터 앱 C10). 패널이 없으면 null.</summary>
+        public RectTransform Card => _popup != null ? _popup.Find("Alert") as RectTransform : null;
+
+        /// <summary>지금 떠 있는 확인이 req인가 — 미리보기를 닫을 때 그사이 들어온 다른 확인을 닫지 않게 본다.</summary>
+        public bool IsShowing(ConfirmRequest req) => _open && req != null && ReferenceEquals(_req, req);
+
         /// <summary>Dimmers 아래 CharacterAlert를 복제해 준비한다. 실패(원본 없음)하면 false — 호출자는 확인을 '거부'로 처리.</summary>
         public bool Build(Transform dimmers)
         {

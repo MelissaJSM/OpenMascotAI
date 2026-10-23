@@ -280,6 +280,7 @@ namespace OpenMascotAI.GUI.Log
                 _truncated = false;
                 _windowStart = null;
                 _pendingAppends.Clear();
+                _sampleMode = false;   // 예시 대화(-logsample)는 창을 닫으면 끝난다 — 다시 열면 서버에서 받는다(캐릭터 앱 C10)
                 // 검색은 창을 닫으면 끝난다 — 다시 열면 전체 목록부터(검색 칸도 비운다, C12)
                 _query = null;
                 if (_searchField != null) _searchField.SetTextWithoutNotify("");

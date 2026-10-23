@@ -13,6 +13,10 @@
 // 카드면) 하단 줄 상태를 남기고 접는다 — 아무것도 누르지 않는다(이름은 Settings/UiDebugArgs.ConfirmPreviewNames). -settingstab도 항목마다 하단 줄 상태 한 줄을 더 남긴다.
 // -contextmenu [-contextmenudelay <초>] [-contextmenuhold <초>](캐릭터 앱 C7·C8): 캐릭터 우클릭 메뉴(트레이와 같은 표 — Layout/TrayMenuModel)를 캔버스 가운데에 띄워
 // "[DebugArgs] -contextmenu shown rect=…"를 남기고 hold초(기본 3) 뒤 닫는다 — 아무것도 누르지 않는다(-uitextdump면 "contextmenu"로 글도).
+// -logsample <파일> [-logsampledelay <초>] [-logsamplesettle <초>]·-lockpreview [-lockpreviewdelay <초>] [-lockpreviewhold <초>]·-jarvisconfirmpreview
+// [-jarvisconfirmpreviewdelay <초>] [-jarvisconfirmpreviewhold <초>](캐릭터 앱 C10 · 덩어리 3 M3C 그림 계획 — 설명서 그림 log.png·lock-screen.png·jarvis-confirm.png): 대화 기록 창을
+// 예시 대화 파일로 열고(서버에 묻지 않는다), 잠금 화면을 잠그지 않고 보이고, 자비스 확인 창 하나를 도구 없이 띄워 각각 "[DebugArgs] -<이름> shown rect=…"를 남긴다 —
+// 아무것도 누르지 않고 저장하지 않는다(-uitextdump면 "log"·"lock"·"jarvisconfirm"으로 글도).
 // -hangulbreak legacy|modern(캐릭터 앱 C7·C8): 그 실행에서만 한글 줄바꿈 규칙을 바꾼다(TMP Settings 에셋은 그대로 — 같은 빌드로 옛·새 규칙 캡처를 견준다). 인자가 없어도
 // 기동 때 지금 규칙을 "[DebugArgs] 한글 줄바꿈 규칙: modern|legacy"로 한 줄 남긴다(빌드에 에셋 값이 실렸는지 확인).
 // -uitextdump <파일>(스펙 2026-10-16 character-app-ui §10-1 나): 위 항목을 보여 줄 때마다 그 창의 보이는 글을 모아 파일에 다시 쓴다(GUI/Localize/UiTextDump —
@@ -33,7 +37,7 @@ using UnityEngine.UI;
 
 namespace OpenMascotAI.GUI.Bootstrap
 {
-    /// <summary>UiRuntimeBootstrap의 진단 인자 부분(partial) — -settingstab·-logwindow·-mappingwindow·-characteralert·-confirmpreview·-contextmenu·-hangulbreak·-uitextdump.</summary>
+    /// <summary>UiRuntimeBootstrap의 진단 인자 부분(partial) — -settingstab·-logwindow·-mappingwindow·-characteralert·-confirmpreview·-contextmenu·-hangulbreak·-uitextdump·-logsample·-lockpreview·-jarvisconfirmpreview.</summary>
     public static partial class UiRuntimeBootstrap
     {
         /// <summary>설정 창 탭 이름(TabsEnum, 값 순서 — GetValues와 자리가 같다) — -settingstab 항목을 이름·옛 이름으로도 읽는다(SettingsTabNames).</summary>
@@ -183,6 +187,87 @@ namespace OpenMascotAI.GUI.Bootstrap
             Localize.UiTextDump.Collect("contextmenu", card);   // -uitextdump가 있을 때만
             yield return new WaitForSecondsRealtime(hold);
             OpenMascotAI.GUI.Widgets.ContextMenu.Close();
+        }
+
+        /// <summary>
+        /// 명령행에 -logsample &lt;파일&gt;이 있으면 지연(-logsampledelay, 기본 8초) 뒤 대화 기록 창을 예시 대화 파일로 열고(LogController.ShowSample — 서버에 묻지 않는다)
+        /// settle초(-logsamplesettle, 기본 3초 — 말풍선이 그려질 시간) 뒤 "[DebugArgs] -logsample shown rect=…"를 남긴다(-uitextdump면 "log"로 글도 — 대화 내용·목록은
+        /// 사용자 데이터 표지로 빠진다). 창은 열어 둔다(바깥 촬영이 사각형을 찍는다). 설명서 그림 log.png 무인 촬영용(캐릭터 앱 C10 · 덩어리 3 M3C 그림 계획). 없으면 아무것도 하지 않는다.
+        /// </summary>
+        static void InstallDebugLogSample(GameManager gm, InstallContext ctx)
+        {
+            var args = Environment.GetCommandLineArgs();
+            var path = UiDebugArgs.LogSamplePath(args);
+            if (path == null) return;
+            if (gm == null || gm.LogController == null || ctx.LogRt == null)
+            { Debug.LogWarning("[DebugArgs] -logsample — 대화 기록 창 없음"); return; }
+            gm.StartCoroutine(ShowLogSample(gm.LogController, ctx.LogRt, path, ArgFloat(args, "-logsampledelay", 8f), ArgFloat(args, "-logsamplesettle", 3f)));
+        }
+
+        /// <summary>delay초 뒤 예시 대화로 창을 열고 settle초 뒤 사각형·글을 남긴다.</summary>
+        static IEnumerator ShowLogSample(OpenMascotAI.GUI.Log.LogController log, RectTransform logRt, string path, float delay, float settle)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+            if (log == null || !log.ShowSample(path)) { Debug.LogWarning("[DebugArgs] -logsample — 예시 대화를 그리지 못함(위 줄)"); yield break; }
+            yield return new WaitForSecondsRealtime(settle);
+            Debug.Log($"[DebugArgs] -logsample shown rect={ScreenRectOf(logRt)}");
+            Localize.UiTextDump.Collect("log", logRt);   // -uitextdump가 있을 때만
+        }
+
+        /// <summary>
+        /// 명령행에 -lockpreview가 있으면 지연(-lockpreviewdelay, 기본 8초) 뒤 잠금 화면을 잠그지 않고 보이고(LockController.ShowPreview — 잠금 상태·저장값·녹음 그대로),
+        /// 나타나기가 끝난 뒤 잠금 카드의 사각형 "[DebugArgs] -lockpreview shown rect=…"를 남긴 다음(-uitextdump면 "lock"으로 글도) hold초(-lockpreviewhold, 기본 3초) 뒤 숨긴다 —
+        /// 아무것도 누르지 않는다. 설명서 그림 lock-screen.png 무인 촬영용(캐릭터 앱 C10 · 덩어리 3 M3C 그림 계획). 없으면 아무것도 하지 않는다.
+        /// </summary>
+        static void InstallDebugLockPreview(GameManager gm, InstallContext ctx)
+        {
+            var args = Environment.GetCommandLineArgs();
+            if (!UiDebugArgs.LockPreview(args)) return;
+            var lockCtrl = ctx.LockCtrl != null ? ctx.LockCtrl : (gm != null ? gm.LockController : null);
+            if (gm == null || lockCtrl == null) { Debug.LogWarning("[DebugArgs] -lockpreview — 잠금 컨트롤러 없음"); return; }
+            gm.StartCoroutine(ShowLockPreview(lockCtrl, ArgFloat(args, "-lockpreviewdelay", 8f), ArgFloat(args, "-lockpreviewhold", 3f)));
+        }
+
+        /// <summary>delay초 뒤 잠금 화면을 보이고 나타나기가 끝난 뒤 사각형·글을 남긴 다음 hold초 뒤 숨긴다.</summary>
+        static IEnumerator ShowLockPreview(OpenMascotAI.GUI.Lock.LockController lockCtrl, float delay, float hold)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+            var card = lockCtrl != null ? lockCtrl.ShowPreview() : null;
+            if (card == null) { Debug.LogWarning("[DebugArgs] -lockpreview — 잠금 카드 없음(이미 잠겨 있거나 카드가 없다)"); yield break; }
+            yield return new WaitForSecondsRealtime(Layout.UiTheme.WindowShowDuration + 0.75f);   // 반쯤 투명한 판이 찍히지 않게
+            Debug.Log($"[DebugArgs] -lockpreview shown rect={ScreenRectOf(card)}");
+            Localize.UiTextDump.Collect("lock", card);   // -uitextdump가 있을 때만
+            yield return new WaitForSecondsRealtime(hold);
+            lockCtrl.HidePreview();
+        }
+
+        /// <summary>
+        /// 명령행에 -jarvisconfirmpreview가 있으면 지연(-jarvisconfirmpreviewdelay, 기본 8초) 뒤 자비스 확인 창을 전원 동작 sleep 요청(Jarvis/JarvisConfirmPreview — 실제 확인과
+        /// 같은 글)으로 띄우고(JarvisHost.ShowConfirmPreview — 도구를 부르지 않는다) 1초 뒤 카드 사각형 "[DebugArgs] -jarvisconfirmpreview shown rect=…"를 남긴 다음
+        /// (-uitextdump면 "jarvisconfirm"으로 글도) hold초(-jarvisconfirmpreviewhold, 기본 3초) 뒤 닫는다 — 아무것도 누르지 않는다. 설명서 그림 jarvis-confirm.png 무인 촬영용
+        /// (캐릭터 앱 C10 · 덩어리 3 M3C 그림 계획). 없으면 아무것도 하지 않는다.
+        /// </summary>
+        static void InstallDebugJarvisConfirmPreview(GameManager gm)
+        {
+            var args = Environment.GetCommandLineArgs();
+            if (!UiDebugArgs.JarvisConfirmPreview(args)) return;
+            if (gm == null || gm.JarvisHost == null) { Debug.LogWarning("[DebugArgs] -jarvisconfirmpreview — 자비스 호스트 없음"); return; }
+            gm.StartCoroutine(ShowJarvisConfirmPreview(gm.JarvisHost, ArgFloat(args, "-jarvisconfirmpreviewdelay", 8f), ArgFloat(args, "-jarvisconfirmpreviewhold", 3f)));
+        }
+
+        /// <summary>delay초 뒤 확인 창을 띄우고 1초 뒤 사각형·글을 남긴 다음 hold초 뒤 닫는다(답은 버린다).</summary>
+        static IEnumerator ShowJarvisConfirmPreview(OpenMascotAI.JarvisHost.JarvisHost host, float delay, float hold)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+            var settings = host != null ? host.Settings : null;
+            var req = OpenMascotAI.Jarvis.JarvisConfirmPreview.PowerSleep(settings != null ? settings.confirmWaitSec : 30, settings != null && settings.confirmRemember);
+            var card = host != null ? host.ShowConfirmPreview(req) : null;
+            if (card == null) { Debug.LogWarning("[DebugArgs] -jarvisconfirmpreview — 확인 창 없음(패널이 없거나 다른 확인이 떠 있다)"); yield break; }
+            yield return new WaitForSecondsRealtime(1f);
+            Debug.Log($"[DebugArgs] -jarvisconfirmpreview shown rect={ScreenRectOf(card)}");
+            Localize.UiTextDump.Collect("jarvisconfirm", card);   // -uitextdump가 있을 때만
+            yield return new WaitForSecondsRealtime(hold);
+            host.HideConfirmPreview(req);   // 그사이 다른 확인으로 바뀌었으면 그대로 둔다
         }
 
         /// <summary>-confirmpreview jarvis가 넣는 예시 수(무인 확인용 사본에는 기억한 허용이 없다).</summary>
