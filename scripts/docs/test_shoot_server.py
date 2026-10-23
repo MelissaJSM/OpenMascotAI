@@ -2,9 +2,14 @@
 # import 방식은 scripts/i18n의 기존 관례를 따른다(같은 디렉터리 모듈을 이름으로 직접 읽는다).
 # 실제 윈도우 계정명은 쓰지 않는다 — 히스토리 치환 도구가 테스트까지 바꿔 놓는다. 주소·이름도 지어낸 값이다.
 # 브라우저 쪽 가림(_MASK_JS)은 여기서 돌릴 수 없어 글자로 지킨다 — 규칙은 파이썬 짝(mask_text)으로, 셀렉터는 관리 패널 파일과 대조한다.
+# 3차 목록 장면(SCENES)도 같다 — 브라우저 없이 목록·걸음·셀렉터를 SHOTLIST.md와 관리 패널 파일에 대조하고, 자를 사각형·무음 WAV는 순수 함수로.
+import io
 import json
 import re
+import wave
 from pathlib import Path
+
+import pytest
 
 import shoot_server as s
 
@@ -129,6 +134,7 @@ MASKED_CELLS = [
     ("#dev-clients .dev-client > [data-user-text]", "tabs/devices.js", "row.append(name, here, kind, ago);"),
     ("#mon-clients .mon-client[data-user-text]", "tabs/monitoring.js", '<span id="mon-clients"'),
     ("#mon-clients .mon-client[data-user-text]", "tabs/monitoring.js", 'item.className = "mon-client";'),
+    ("getElementById('mon-token-value')", "tabs/devices/remote.js", '<input type="text" id="mon-token-value"'),
 ]
 
 
@@ -235,7 +241,7 @@ def test_samples_are_not_leaks():
     for lang in ("ko", "en"):
         cfg = s.mask_config(lang, terms)
         texts = [*cfg["memorySamples"], *cfg["sessionSamples"], cfg["noteSample"], *cfg["adapterSamples"], *cfg["deviceSamples"],
-                 *(text for lines in cfg["logSamples"].values() for _, text in lines)]
+                 cfg["codeSample"], *(text for lines in cfg["logSamples"].values() for _, text in lines)]
         for text in texts:
             assert s.find_leaks(text, terms, s.replacement_for(lang)) == [], text
             assert s.mask_text(text, cfg) == text, text
@@ -297,3 +303,135 @@ def test_target_problem_checks_the_repo_is_where_the_panel_runs(tmp_path):
     assert "이 저장소" in s.target_problem(other_db, str(real), False, real)
     # 어느 데이터인지 모르면(관리 패널에 닿지 못했다) 찍지 않는다
     assert "/api/db/status" in s.target_problem("", str(scratch), False, real)
+
+
+def test_dashed_account_is_a_tripwire_not_a_mask():
+    """계정명의 밑줄을 '-'로 바꾼 꼴(스크래치 폴더 이름 꼴)은 가리지 않고, 화면에 남으면 찍지 않는다 — 스크래치 경로가 들어온 것이다."""
+    assert s.account_variants("test_account") == ["test-account"]
+    assert s.account_variants("testaccount") == [] and s.account_variants("") == []
+    assert ("test-account", "사용자") not in s.build_terms("ko", "test_account", "")
+    text = "C:/Users/사용자/AppData/Local/Temp/tool/C--Users-test-account-Documents-GitHub-Repo/x"
+    watch = [(variant, "") for variant in s.account_variants("test_account")]
+    assert s.find_leaks(text, watch, "사용자") == ["test-account"]
+
+
+def test_known_names_match_whole_words_only():
+    """서버가 알려 준 이름(어댑터·기기 — names)은 낱말 전체로만 찾는다 — 화면의 다른 낱말 안에 든 같은 글자(예: 정보 탭 개발자 표기 안)는
+    그 이름이 아니다(글자 조각으로 찾으면 그런 탭에서 촬영이 멈춘다). 계정명·컴퓨터 이름(terms)은 경로 속에도 들어가 글자 그대로 찾는다."""
+    assert s.find_leaks("개발: HomeNetwork (HomeNetJSM)", [], "사용자", names=["HomeNet"]) == []
+    assert s.find_leaks("어댑터 HomeNet · 이더넷", [], "사용자", names=["HomeNet"]) == ["HomeNet"]
+    assert s.find_leaks("주소(HomeNet)에 연결", [], "사용자", names=["HomeNet"]) == ["HomeNet"]
+    assert s.find_leaks("C:/Users/사용자/HomeNetwork", [("HomeNet", "")], "사용자") == ["HomeNet"]
+
+
+# ── 3차 목록 장면(SCENES) ──────────────────────────────────────────────────────
+def test_scenes_follow_the_shotlist():
+    """장면은 SHOTLIST.md '3차 목록' 표의 이름 그대로, 번호 차례(24부터)다 — 목록에 장면을 더하거나 이름을 바꾸면 함께 고친다."""
+    text = s.SHOTLIST.read_text(encoding="utf-8")
+    start = text.index("## 3차 목록")
+    end = text.find("\n## ", start + 1)
+    rows = re.findall(r"^\| (\d+) \| `([a-z0-9-]+)` \|", text[start:end if end != -1 else None], re.MULTILINE)
+    assert [name for _, name in rows] == [scene["name"] for scene in s.SCENES]
+    assert [int(number) for number, _ in rows] == list(range(24, 24 + len(s.SCENES)))
+
+
+def test_scenes_are_well_formed():
+    """장면은 기본 화면의 탭에서(고급 전용 탭이 아니다) 알려진 걸음만 밟고, 자를 칸이 있고, 이름이 겹치지 않는다. 있어야 할 칸(needs)이
+    있으면 그 상태를 만드는 법(state)을 적는다 — 없을 때 그 말로 멈춘다."""
+    names = [scene["name"] for scene in s.SCENES]
+    assert len(names) == len(set(names))
+    for scene in s.SCENES:
+        assert scene["tab"] in s.TABS and scene["tab"] not in s.ADVANCED_TABS, scene["name"]
+        assert scene["crop"] and isinstance(scene["state"], str), scene["name"]
+        assert not scene.get("needs") or scene["state"], f"{scene['name']}: needs가 있으면 state를 적는다"
+        for step in scene.get("steps", ()):
+            assert step[0] in s.STEP_KINDS and len(step) in (2, 3), (scene["name"], step)
+
+
+# 장면이 누르고 기다리고 자르는 칸 — (장면 정의 속 글자, 관리 패널 파일, 그 칸을 만드는 글자). 패널이 id·클래스·글을 바꾸면 장면이 조용히
+# 실패하거나 다른 칸을 찍으므로 여기서 깨진다(그때는 SCENES와 이 표를 함께 고친다).
+SCENE_CELLS = [
+    ("#mon-setup", "tabs/monitoring/setup_card.js", 'id="mon-setup"'),
+    ("#mon-problem", "tabs/monitoring/problem_card.js", 'id="mon-problem"'),
+    ("#mon-diag-bundle", "tabs/monitoring/problem_card.js", 'id="mon-diag-bundle"'),
+    ("#modal-root .modal", "modal.js", '<div class="modal" role="dialog"'),
+    (".bundle-file", "tabs/monitoring/diag_bundle.js", 'det.className = "bundle-file";'),
+    ("<설정됨>", "tabs/monitoring/diag_bundle.js", '"<설정됨>"'),
+    ("#mon-startup", "tabs/monitoring/panel_prefs.js", 'id="mon-startup"'),
+    ("#mon-remote", "tabs/devices/remote.js", 'id="mon-remote"'),
+    ("#mon-allow-remote", "tabs/devices/remote.js", 'id="mon-allow-remote"'),
+    ("#mon-token-off", "tabs/devices/remote.js", 'id="mon-token-off" class="danger" hidden'),
+    ("#mon-token-create", "tabs/devices/remote.js", 'id="mon-token-create"'),
+    ("#mon-token-reveal", "tabs/devices/remote.js", 'id="mon-token-reveal"'),
+    ("#sql-auto-card", "tabs/sql/auto_backup.js", 'id="sql-auto-card"'),
+    ("#sql-chat-card", "tabs/sql/chat_export.js", 'id="sql-chat-card"'),
+    ("#ch-profiles", "tabs/character/profiles.js", 'id="ch-profiles"'),
+    (".profile-current", "tabs/character/profiles.js", 'badge.className = "profile-current";'),
+    ("#tf-voice-card", "tabs/ttsfilter.js", 'id="tf-voice-card"'),
+    ("#tf-preview-play", "tabs/ttsfilter/preview.js", 'id="tf-preview-play"'),
+    ("#tf-preview-audio", "tabs/ttsfilter/preview.js", 'id="tf-preview-audio"'),
+    ("#tf-preview-status.log-success", "tabs/ttsfilter/preview.js", '"{0} 미리 듣기 — 재생 중", playingLabel), "log-success");'),
+    ("/api/tts/preview", "tabs/ttsfilter/preview.js", 'fetchFile("/api/tts/preview"'),
+    ("#mem-sessions-card", "tabs/memory.js", 'id="mem-sessions-card"'),
+    ("#mem-session-grid", "tabs/memory.js", '<div id="mem-session-grid"'),
+]
+
+
+def test_scene_cells_exist_in_the_panel():
+    """장면의 셀렉터가 가리킬 칸이 관리 패널에 그대로 있다. 진단 묶음 미리보기의 settings.json 칸은 서버가 만든다(diag_bundle.py)."""
+    defined = json.dumps(s.SCENES, ensure_ascii=False)
+    problems = []
+    for in_scene, rel, needle in SCENE_CELLS:
+        if in_scene not in defined:
+            problems.append(f"SCENES에 {in_scene!r}가 없다")
+        if needle not in _web(rel):
+            problems.append(f"{rel}에 {needle!r}가 없다 — 장면을 함께 고친다")
+    bundle = (ROOT / "OpenMascotAI_Server" / "Core" / "manager" / "diag_bundle.py").read_text(encoding="utf-8")
+    if '"settings.json": _dump(' not in bundle or "settings.json" not in defined:
+        problems.append("진단 묶음의 settings.json 칸 — server-diag-bundle 장면이 펼칠 칸")
+    assert not problems, "\n".join(problems)
+
+
+def test_select_shots_picks_tabs_and_scenes_in_order():
+    assert s.select_shots(None) == (True, []) and s.select_shots(["tabs"]) == (True, [])
+    take_tabs, scenes = s.select_shots(["server-conversations", "server-home-setup"])
+    assert take_tabs is False and [scene["name"] for scene in scenes] == ["server-home-setup", "server-conversations"]
+    with pytest.raises(ValueError, match="no-such-shot"):
+        s.select_shots(["tabs", "no-such-shot"])
+
+
+def test_union_box_covers_every_cell_with_a_margin():
+    viewport = {"width": 1440, "height": 960}
+    first = {"x": 200.0, "y": 100.0, "width": 600.0, "height": 150.0}
+    second = {"x": 200.0, "y": 262.0, "width": 600.0, "height": 200.0}
+    assert s.union_box([first, second], viewport, pad=8) == {"x": 192.0, "y": 92.0, "width": 616.0, "height": 378.0}
+    # 둘레는 창 끝에서 자른다
+    edge = {"x": 0.0, "y": 4.0, "width": 100.0, "height": 50.0}
+    assert s.union_box([edge], viewport, pad=8) == {"x": 0, "y": 0, "width": 108.0, "height": 62.0}
+
+
+def test_union_box_refuses_cells_outside_the_window():
+    viewport = {"width": 1440, "height": 960}
+    with pytest.raises(ValueError):
+        s.union_box([{"x": 10.0, "y": 900.0, "width": 100.0, "height": 100.0}], viewport)   # 창 아래로 넘친다
+    with pytest.raises(ValueError):
+        s.union_box([None], viewport)
+    with pytest.raises(ValueError):
+        s.union_box([], viewport)
+
+
+def test_browser_snippets_parse():
+    """브라우저에서 도는 조각(가림·굴리기·가운데로·촬영 창 설정)이 JS 문법에 맞다 — 브라우저 없이 esprima로 읽는다(없는 환경이면 건너뛴다).
+    _READ_USER_JS는 esprima가 모르는 ?.(ES2020)를 써서 뺀다 — 이 조각들은 쓰지 않는다."""
+    esprima = pytest.importorskip("esprima")
+    for name in ("_MASK_JS", "_SCROLL_TO_TOP_JS", "_CENTER_JS", "_QUIET_EDITS_JS", "_SHOW_ADVANCED_JS", "_VISIBLE_JS"):
+        snippet = getattr(s, name)
+        assert "?." not in snippet, f"{name}: esprima가 읽지 못하는 문법"
+        esprima.parseScript("const f = " + snippet + ";")
+
+
+def test_preview_wav_is_a_silent_clip():
+    data = s.preview_wav(seconds=2.0, rate=8000)
+    with wave.open(io.BytesIO(data), "rb") as clip:
+        assert (clip.getnchannels(), clip.getsampwidth(), clip.getframerate(), clip.getnframes()) == (1, 2, 8000, 16000)
+        assert set(clip.readframes(clip.getnframes())) == {0}

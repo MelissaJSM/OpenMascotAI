@@ -63,20 +63,30 @@ python -m pytest scripts/docs
 
 ## 스크린샷
 
-**서버 관리 UI는 자동으로 찍습니다.** 실제 데이터로는 찍지 않습니다 — `OpenMascotAI_Server/` 와 `scripts/docs/` 를 스크래치에 복사해 가짜 데이터로 띄웁니다([`SHOTLIST.md`](SHOTLIST.md) '촬영 전 확인').
+**서버 관리 UI는 자동으로 찍습니다.** 실제 데이터로는 찍지 않습니다 — `OpenMascotAI_Server/` 와 `scripts/docs/` 를 스크래치에 복사해(`<복사본>`) 예시 데이터로 띄웁니다([`SHOTLIST.md`](SHOTLIST.md) '촬영 전 확인'). 복사본은 짧은 정션 경로로 부릅니다 — 화면에 나오는 경로에 스크래치 폴더 이름이 찍히지 않게(촬영 도구는 그 이름 꼴이 보이면 멈춘다).
 
 ```bash
-python <스크래치>/scripts/docs/run_manager.py --port 3990          # 복사본의 관리 서버만 창 없이 띄운다
-uv run --with playwright python scripts/docs/shoot_server.py --repo <스크래치> --lang ko --out docs/manual/ko/images/server
-uv run --with playwright python scripts/docs/shoot_server.py --repo <스크래치> --lang en --out docs/manual/en/images/server
+python <복사본>/scripts/docs/seed_shots.py --lang ko     # 새 data/에 예시 데이터(실제 저장소·쓰던 data/면 거부)
+python <복사본>/scripts/docs/run_manager.py              # 복사본의 관리 서버만 창 없이 3973에 띄운다(서버는 켜지 않는다)
+uv run --with "playwright==1.63.0" python scripts/docs/shoot_server.py --repo <복사본> --lang ko --out <스크래치>/shots/ko
 ```
 
 시작할 때 SHOTLIST의 '촬영 전 확인'을 출력하고, 관리 패널이 `--repo` 복사본의 `data/` 를 쓰는지 확인합니다(이 저장소의 실제 데이터로 띄운 관리 패널은 `--allow-real-data` 없이는 찍지 않는다).
-장면마다 찍기 직전에 화면 글을 바꿔 계정명·컴퓨터 이름·경로 속 사용자 폴더·생년월일·기억 내용·대화 제목·네트워크 주소와 어댑터 이름·기기 이름·기록 줄·키 힌트를 가리고, **알려진 개인정보 모양이 하나라도 남아 있으면 촬영을 중단합니다.**
-UI 언어를 바꿔 두 벌을 찍은 뒤 원래 언어로 되돌립니다.
+장면마다 찍기 직전에 화면 글을 바꿔 계정명·컴퓨터 이름·경로 속 사용자 폴더·생년월일·기억 내용·대화 제목·네트워크 주소와 어댑터 이름·기기 이름·새 접속 코드·기록 줄·키 힌트를 가리고, **알려진 개인정보 모양이 하나라도 남아 있으면 촬영을 중단합니다.**
+UI 언어를 바꿔 두 벌을 찍은 뒤 원래 언어로 되돌립니다. 예시 데이터는 언어마다 새 복사본에 넣습니다(영어 그림에 한국어 예시가 찍히지 않게).
 
-사이드바 탭 11장(고급 전용 '기록·진단'은 그 장면에서만 '고급 설정 보기'를 켜고 찍는다) 외에 `EXTRA_SHOTS` 로 하위 탭·모드 전환 장면 3장(`library-qat` · `library-lora` · `llm-api`)을 더 찍습니다. 무엇을 가리고 무엇을 손봐야 하는지는 [`SHOTLIST.md`](SHOTLIST.md)의 '촬영 전 확인'에 있습니다.
+`--shots` 를 주지 않으면 사이드바 탭 11장(고급 전용 '기록·진단'은 그 장면에서만 '고급 설정 보기'를 켜고 찍는다)과 `EXTRA_SHOTS` 의 하위 탭·모드 전환 장면 3장(`library-qat` · `library-lora` · `llm-api`)을 찍습니다. 무엇을 가리고 무엇을 손봐야 하는지는 [`SHOTLIST.md`](SHOTLIST.md)의 '촬영 전 확인'에 있습니다.
 API 화면은 저장 없이 폼만 바꾸고 되돌리므로 사용자 설정은 건드리지 않습니다.
+
+SHOTLIST '3차 목록' 장면은 `--shots 이름…` 으로 찍습니다(그 카드·창만 자른다). 장면마다 관리 패널을 먼저 이 상태로 띄웁니다.
+
+| 장면 | 먼저 띄울 상태 |
+|---|---|
+| `server-home-setup` | `Lib/`·`Models/` 를 잇지 않은 새 복사본, 예시 데이터 없이 `run_manager.py` |
+| `server-home-problem` · `server-diag-bundle` | 예시 데이터 + `run_manager.py --problem out_of_memory`(서버를 켜지 않고 진단 하나를 싣는다) |
+| 나머지 여섯 | 예시 데이터 + `run_manager.py` |
+
+촬영하는 관리 패널에서는 [시작]을 누르지 않습니다 — 포트 정리가 이 PC에서 도는 실제 서버를 이전 실행의 잔여물로 보고 끌 수 있습니다. 찍은 그림은 스크래치(`--out`)에 두고 한 장씩 본 뒤 `docs/manual/ko/images/server/` · `docs/manual/en/images/server/` 로 옮깁니다(가림은 알려진 칸과 글 모양만 잡는다).
 
 **클라이언트는 자동화가 불가능합니다.** Unity IL2CPP 투명 오버레이라 접근성 트리가 없습니다.
 무엇을 어떤 상태로 찍을지는 [`SHOTLIST.md`](SHOTLIST.md)에 있습니다.

@@ -4,26 +4,36 @@
 #
 # 왜 이 구조인가: 저장소 pytest는 conda ProjectLucia 환경에서 도는데 거기에 playwright가
 # 없다. 그래서 판정 로직은 모듈 최상위에 순수 함수로 두고, Playwright는 shoot() 안에서만
-# 지연 import 한다. 촬영 자체는 `uv run --with playwright python scripts/docs/shoot_server.py`
-# 로 돌린다.
+# 지연 import 한다. 촬영 자체는 `uv run --with "playwright==1.63.0" python scripts/docs/shoot_server.py`
+# 로 돌린다(이 PC에 깔린 크로미움 빌드 1243에 맞춘 판).
 #
 # 마스킹 원칙: 개인정보는 어떤 그림에도 남기지 않는다. 덧칠이 아니라 캡처 직전에 DOM 글을 바꾼 뒤 찍는다 — 빠뜨릴 여지가
 # 없고 그림도 자연스럽다. 두 겹이다(_MASK_JS).
 #   · 칸 — 사용자 데이터 칸을 예시로 갈아 끼운다: 기억 목록 '내용' 열(머리글 글자로 찾는다 — 번호로 찾으면 열이 바뀔 때 다른 칸을
 #     바꾸고 내용이 그대로 찍힌다), '직접 남기는 기억' 글, 대화 목록 제목·데이터 탭 대화 고르기, 기기 연결 탭의 넣을 주소·어댑터
-#     이름·연결된 기기 이름, 홈 '연결된 캐릭터 앱' 줄, 기록 창(서버 기록은 예시 줄, 대화 모델 기록·기억 처리 기록은 비운다).
+#     이름·연결된 기기 이름·[만들기] 직후 한 번 보이는 새 접속 코드, 홈 '연결된 캐릭터 앱' 줄, 기록 창(서버 기록은 예시 줄, 대화 모델
+#     기록·기억 처리 기록은 비운다).
 #   · 글 모양 — 페이지 전체 글·입력값·풍선(title·aria-label)에서 계정명·생년월일·컴퓨터 이름, 경로 속 사용자 폴더 이름(redact.js와
 #     같은 규칙), 사설·링크 로컬·CGNAT IPv4와 IPv6 주소(예시 주소로 — 같은 주소는 어느 화면에서나 같은 예시), 키·접속 코드의
 #     끝 네 글자 힌트.
 #   MutationObserver가 페이지가 다시 그린 칸·새 기록 줄도 화면에 그려지기 전에 다시 가린다. 찍기 직전에 알려진 개인정보 모양
 #   (find_leaks)이 하나라도 보이면 그 장면에서 멈춘다 — 신상이 담긴 그림을 만들고 나중에 찾느니 촬영을 실패시키는 편이 안전하다.
+#   계정명의 밑줄을 '-'로 바꾼 꼴(account_variants)은 가리지 않고 보이면 멈춘다 — 스크래치 폴더 이름이 그 꼴로 계정명을 담으므로, 보이면
+#   스크래치 경로가 그림에 들어온 것이다.
 # 실제 데이터 막기: 관리 패널이 쓰는 데이터 폴더(GET /api/db/status의 DB 경로)가 --repo 스크래치 복사본의 것이 아니면 찍지
 # 않는다(--allow-real-data로만 넘긴다). 시작할 때 SHOTLIST.md '촬영 전 확인' 절을 출력한다.
+# 장면(SHOTLIST.md '3차 목록'): 탭 그림만으로는 안 보이는 카드·창을 --shots 이름으로 찍는다(SCENES — 그 칸만 자른다, 둘레 CROP_PAD).
+# 장면에 필요한 상태는 먼저 만든다 — 예시 데이터는 seed_shots.py, '문제가 생겼습니다' 카드는 run_manager.py --problem. 미리 듣기 장면은
+# TTS 엔진 없이 응답을 무음 WAV로 대신한다(preview_wav — 재생기와 상태 줄은 실제 화면 그대로). 기본 주소는 run_manager.py와 같은
+# 포트 3973이다(실제 관리 패널의 3990~4009와 겹치지 않는다).
 # EN: Screenshot harness for the manual's control-panel images. Pure helpers (masking config, leak check, target guard) live
 #     at module level for pytest; Playwright is imported lazily inside shoot(). Private data is masked in the DOM before each
 #     shot — user-data cells by selector, text patterns everywhere, kept masked by a MutationObserver — and a shot fails if a
-#     known-private pattern is still visible. Refuses a panel that is not running on a --repo scratch copy unless
-#     --allow-real-data, and prints the SHOTLIST pre-shoot checklist first.
+#     known-private pattern (or the account name in its dashed scratch-folder form) is still visible. Refuses a panel that
+#     is not running on a --repo scratch copy unless --allow-real-data, and prints the SHOTLIST pre-shoot checklist first.
+#     Scenes (--shots) crop single cards and dialogs; their state comes from seed_shots.py (example data) and
+#     run_manager.py --problem (the problem card), and the voice preview is answered with a silent WAV, so no TTS engine
+#     is needed.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -62,6 +72,52 @@ EXTRA_SHOTS = [
      "js": "async () => { const m = await import('/js/tabs/llm.js'); m.setProviderMode('api'); }",
      "undo": "async () => { const m = await import('/js/tabs/llm.js'); m.setProviderMode('local'); }"},
 ]
+
+# 촬영 주소 기본값 — 문서 촬영용 관리 서버(run_manager.py DOCS_PORT)의 포트. 실제 관리 패널(3990~4009)·서버 포트(3545·3546·3982·3983·
+# 4595)와 겹치지 않는다(test_seed_shots가 대조한다).
+DEFAULT_BASE_URL = "http://127.0.0.1:3973"
+
+# 3차 목록 장면(SHOTLIST.md '3차 목록' — 번호 차례, test_shoot_server가 대조한다). 탭 그림만으로는 안 보이는 카드·창이라 그 칸만 자른다.
+#   name: 저장 파일 이름 / tab: 먼저 누를 탭(기본 화면 ?view=simple 그대로) / state: 이 장면에 필요한 관리 패널 상태(needs가 없을 때 알린다)
+#   needs: 찍기 전에 있어야 하는 칸(셀렉터 — 문서에 붙어 있으면 된다) / steps: 차례로 밟을 걸음 (종류, 셀렉터[, 들어 있어야 할 글]) —
+#     click 누르기 · wait 보일 때까지 기다리기 · center 굴려서 칸 가운데로 / settle_ms: 마지막 걸음 뒤 기다림(없으면 700)
+#   crop: 자를 칸(여럿이면 모두를 담는 사각형) / fake_wav: 이 주소의 응답을 무음 WAV로 대신한다(preview_wav)
+# 누르는 것은 장면을 여는 버튼뿐이다 — 진단 묶음 미리보기(저장하지 않는다), 접속 코드 [만들기](스크래치 복사본의 data/secrets.json에만 —
+# 실제 데이터는 target_problem이 막는다), [미리 듣기](응답을 가로챈다 — 서버에 닿지 않는다). [시작]·[폴더 열기]·다운로드·'켜는 방법'
+# 칸은 누르지 않는다(서버를 켜거나 탐색기를 열거나 Windows 시작 프로그램을 바꾼다).
+SCENES = [
+    {"name": "server-home-setup", "tab": "monitoring",
+     "state": "새 데이터 — 필수 파일·대화 모델·캐릭터가 없는 복사본(Lib·Models를 잇지 않는다)에서 띄운 관리 패널",
+     "needs": ["#mon-setup:not([hidden])"], "crop": ["#mon-setup"]},
+    {"name": "server-home-problem", "tab": "monitoring",
+     "state": "run_manager.py --problem out_of_memory 로 띄운 관리 패널",
+     "needs": ["#mon-problem:not([hidden])"], "crop": ["#mon-problem"]},
+    {"name": "server-diag-bundle", "tab": "monitoring",
+     "state": "예시 데이터(seed_shots.py — 개인 설정이 있어야 <설정됨> 가림이 보인다)를 넣고 run_manager.py --problem out_of_memory 로 띄운 관리 패널",
+     "needs": ["#mon-problem:not([hidden])"],
+     "steps": [("click", "#mon-diag-bundle"), ("wait", "#modal-root .modal"),
+               ("click", "#modal-root .bundle-file > summary", "settings.json"),
+               ("center", "#modal-root .bundle-file[open] mark", "<설정됨>")],
+     "crop": ["#modal-root .modal"]},
+    {"name": "server-home-start", "tab": "monitoring", "state": "", "crop": ["#mon-startup"]},
+    {"name": "server-devices-code", "tab": "devices",
+     "state": "'다른 기기에서 접속 허용'이 저장돼 있고 접속 코드가 꺼진 예시 데이터(seed_shots.py)",
+     "needs": ["#mon-allow-remote:checked", "#mon-token-off[hidden]"],
+     "steps": [("click", "#mon-token-create"), ("wait", "#mon-token-reveal")],
+     "crop": ["#mon-remote"]},
+    {"name": "server-auto-backup-export", "tab": "sql", "state": "", "crop": ["#sql-auto-card", "#sql-chat-card"]},
+    {"name": "server-character-profiles", "tab": "character",
+     "state": "프로필 둘 이상과 '사용 중' 하나가 있는 예시 데이터(seed_shots.py)",
+     "needs": ["#ch-profiles .profile-current"], "crop": ["#ch-profiles"]},
+    {"name": "server-tts-preview", "tab": "ttsfilter", "state": "", "fake_wav": "**/api/tts/preview",
+     "steps": [("click", "#tf-preview-play"), ("wait", "#tf-preview-audio"), ("wait", "#tf-preview-status.log-success")],
+     "settle_ms": 1500, "crop": ["#tf-voice-card"]},
+    {"name": "server-conversations", "tab": "memory",
+     "state": "대화 셋과 '지금 대화'가 있는 예시 데이터(seed_shots.py)",
+     "needs": ["#mem-session-grid tbody tr:nth-child(3)"], "crop": ["#mem-sessions-card"]},
+]
+STEP_KINDS = ("click", "wait", "center")
+CROP_PAD = 8          # 장면 그림의 둘레(CSS 픽셀) — 칸 테두리가 그림 끝에 붙지 않게
 
 
 def replacement_for(lang: str) -> str:
@@ -155,20 +211,23 @@ def _kept_address(address: str) -> bool:
 
 
 # ── 칸별 예시 ──────────────────────────────────────────────────────────────────
+# 기억 목록 '내용' 칸 예시 — 차례는 목록의 분류 차례(취향 → 관계 → 약속·일정 — Core/memory/facts.FACT_CATEGORIES)와 같다. 예시 데이터
+# (seed_shots.py)가 이 글을 그 분류로 넣으므로 가린 뒤에도 글과 분류 칸이 맞는다(실제 데이터로 찍을 때는 분류와 상관없이 덮는다).
 MEMORY_SAMPLES = {
     "ko": [
+        "사용자는 매운 음식을 좋아하지 않는다.",
         "사용자가 기르는 고양이 이름은 복실이다.",
         "사용자는 다음 달 3일에 이사할 예정이다.",
-        "사용자는 매운 음식을 좋아하지 않는다.",
     ],
     "en": [
+        "The user does not like spicy food.",
         "The user's cat is named Mochi.",
         "The user is moving house on the 3rd of next month.",
-        "The user does not like spicy food.",
     ],
 }
 # 기억 목록에서 내용 열을 찾는 머리글 — memory.js renderGrid의 t("내용")과 en.json의 그 번역(test_shoot_server가 대조한다)
 CONTENT_HEADERS = {"ko": "내용", "en": "Content"}
+# 대화 목록 제목 예시 — 목록 차례(최근 것부터). 예시 데이터(seed_shots.py)는 첫째를 '지금 대화'로 넣는다
 SESSION_SAMPLES = {
     "ko": ["주말 계획", "저녁 메뉴 고르기", "여행 준비"],
     "en": ["Weekend plans", "Picking dinner", "Getting ready for a trip"],
@@ -195,7 +254,9 @@ LOG_SAMPLES = {
     "log-llm": [],
     "mem-log": [],
 }
-MIN_NAME_LEN = 6          # 서버가 알려 준 이름(어댑터·기기)은 이 길이부터 남았는지 본다 — 짧은 이름("VPN")은 화면 문구와 겹친다
+# [만들기] 직후 한 번 보이는 새 접속 코드(기기 연결 탭 #mon-token-value) 자리에 넣을 예시 — 실제 코드와 같은 32자(영문·숫자·-)
+CODE_SAMPLE = "example-code-for-the-manual-0001"
+MIN_NAME_LEN = 6         # 서버가 알려 준 이름(어댑터·기기)은 이 길이부터 남았는지 본다 — 짧은 이름("VPN")은 화면 문구와 겹친다
 
 
 def assign_samples(addresses) -> tuple:
@@ -256,6 +317,7 @@ def mask_config(lang: str, terms: list, addresses=()) -> dict:
         "noteSample": NOTE_SAMPLES.get(lang, NOTE_SAMPLES["ko"]),
         "adapterSamples": ADAPTER_SAMPLES.get(lang, ADAPTER_SAMPLES["ko"]),
         "deviceSamples": list(DEVICE_SAMPLES),
+        "codeSample": CODE_SAMPLE,
         "logSamples": {pane: [list(line) for line in lines] for pane, lines in LOG_SAMPLES.items()},
     }
 
@@ -296,11 +358,14 @@ def mask_text(text: str, cfg: dict, state: dict | None = None) -> str:
     return _rx(*cfg["hint"]).sub(lambda m: m.group(1) + cfg["hintMask"], out)
 
 
-def find_leaks(text: str, terms, placeholder: str, addresses=()) -> list:
-    """화면 글(text)에 남은 알려진 개인정보 — 빈 목록이면 통과. terms는 (원본, 대체) 쌍(원본이 남았나 — 계정명·생년월일·컴퓨터
-    이름·서버가 알려 준 이름), 경로 속 사용자 폴더 이름은 placeholder가 아니면, IPv4는 가리는 대역이거나 서버가 알려 준 주소
-    (addresses)면, IPv6는 모든 주소·루프백·예시가 아니면, 키 힌트는 끝 글자가 보이면."""
+def find_leaks(text: str, terms, placeholder: str, addresses=(), names=()) -> list:
+    """화면 글(text)에 남은 알려진 개인정보 — 빈 목록이면 통과. terms는 (원본, 대체) 쌍(원본이 글자 그대로 남았나 — 계정명·생년월일·
+    컴퓨터 이름 — 경로 속에도 들어간다), names는 서버가 알려 준 이름(어댑터·기기 — known_names)으로 낱말 전체로만 찾는다(다른 낱말 안에 든
+    같은 글자 — 예: 정보 탭의 개발자 이름 안 — 는 그 이름이 아니다), 경로 속 사용자 폴더 이름은 placeholder가 아니면, IPv4는 가리는 대역이거나
+    서버가 알려 준 주소(addresses)면, IPv6는 모든 주소·루프백·예시가 아니면, 키 힌트는 끝 글자가 보이면."""
     found = leftover_terms(text, terms)
+    found += [name for name in names
+              if name and re.search(r"(?<![0-9A-Za-z])" + re.escape(name) + r"(?![0-9A-Za-z])", text)]
     for source, flags in USER_DIR_PATTERNS:
         for m in _rx(source, flags).finditer(text):
             if m.group(0)[len(m.group(1)):] != placeholder:
@@ -382,11 +447,61 @@ def served_db_path(base_url: str) -> str:
     return str(data.get("path") or "") if isinstance(data, dict) else ""
 
 
+# ── 장면(3차 목록) ─────────────────────────────────────────────────────────────
+def select_shots(names) -> tuple:
+    """--shots 이름들 → (탭 그림을 찍는가, 찍을 장면 — SCENES 차례). tabs는 사이드바 탭(TABS)과 EXTRA_SHOTS 묶음이다(비면 tabs).
+    모르는 이름이면 ValueError(찍을 수 있는 이름을 함께 알린다)."""
+    wanted = list(names or ["tabs"])
+    known = [scene["name"] for scene in SCENES]
+    unknown = [name for name in wanted if name != "tabs" and name not in known]
+    if unknown:
+        raise ValueError(f"모르는 그림 이름 {unknown} — tabs 또는 {known}")
+    return "tabs" in wanted, [scene for scene in SCENES if scene["name"] in wanted]
+
+
+def account_variants(account: str) -> list:
+    """계정명의 다른 꼴 — 가리지 않고, 화면에 보이면 찍지 않는다(find_leaks가 잡는다). 밑줄을 '-'로 바꾼 꼴: 스크래치 폴더 이름
+    (…-Users-<계정>-Documents-…)이 계정명을 이 꼴로 담으므로, 보이면 스크래치 경로가 그림에 들어온 것이다. 꼴이 같으면 빈 목록."""
+    dashed = str(account or "").replace("_", "-")
+    return [dashed] if dashed and dashed != account else []
+
+
+def union_box(boxes, viewport: dict, pad: int = CROP_PAD) -> dict:
+    """자를 사각형 — 칸 사각형들(bounding_box — 창 기준 CSS 픽셀 {x, y, width, height})을 모두 담고 둘레 pad를 더한다. 둘레는 창 끝에서
+    자르고, 칸이 없거나(None) 창 밖에 걸치면 ValueError — 굴린 뒤에도 다 보이지 않는 장면을 그대로 찍으면 잘린 그림이 된다."""
+    if not boxes or any(box is None for box in boxes):
+        raise ValueError("자를 칸이 화면에 없다")
+    left = min(box["x"] for box in boxes)
+    top = min(box["y"] for box in boxes)
+    right = max(box["x"] + box["width"] for box in boxes)
+    bottom = max(box["y"] + box["height"] for box in boxes)
+    if left < 0 or top < 0 or right > viewport["width"] or bottom > viewport["height"]:
+        raise ValueError(f"자를 칸이 창 밖에 걸친다 — ({left:.0f}, {top:.0f})~({right:.0f}, {bottom:.0f}), "
+                         f"창 {viewport['width']}x{viewport['height']}")
+    x0, y0 = max(0, left - pad), max(0, top - pad)
+    x1, y1 = min(viewport["width"], right + pad), min(viewport["height"], bottom + pad)
+    return {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
+
+
+def preview_wav(seconds: float = 6.0, rate: int = 16000) -> bytes:
+    """미리 듣기 장면의 응답 — 무음 WAV(16비트 모노). TTS 엔진 없이 재생기가 '재생 중'으로 보이게 하는 대역이다(소리는 그림에 남지
+    않는다). 찍는 동안 끝나지 않게 몇 초로 둔다."""
+    import io
+    import wave
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(bytes(2 * int(seconds * rate)))
+    return buf.getvalue()
+
+
 # ── 촬영부 ────────────────────────────────────────────────────────────────────
 # Playwright는 여기서만 쓴다 — 최상위 import 하면 conda 환경의 pytest가 깨진다.
 
 # 가리기(칸 + 글 모양)와 다시 가리기(MutationObserver). cfg는 mask_config의 결과이고, 같은 창에서 다시 부르면 같은 표를 이어 쓴다.
-# 돌려주는 값: {misses(가리지 못한 칸 — 있으면 촬영 중단), memory·sessions(바꾼 행 수), note, addresses, devices, logs}.
+# 돌려주는 값: {misses(가리지 못한 칸 — 있으면 촬영 중단), memory·sessions(바꾼 행 수), note, addresses, devices, logs, code}.
 # 모든 쓰기는 값이 다를 때만 한다 — 다시 가려도 바뀌는 것이 없어 MutationObserver가 멈춘다.
 _MASK_JS = r"""(cfg) => {
   const st = window.__omaShotMask || (window.__omaShotMask = { map: new Map(cfg.addrMap), n4: cfg.addrSeed4, n6: cfg.addrSeed6 });
@@ -418,7 +533,7 @@ _MASK_JS = r"""(cfg) => {
       const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
       const setAttr = (el, name, text) => { if (el.getAttribute(name) !== text) el.setAttribute(name, text); };
       const pick = (list, i) => list[i % list.length];
-      const report = { misses: [], memory: 0, sessions: 0, note: false, addresses: 0, devices: 0, logs: 0 };
+      const report = { misses: [], memory: 0, sessions: 0, note: false, addresses: 0, devices: 0, logs: 0, code: false };
 
       // 1) 기억 목록 — '내용' 열을 머리글 글자로 찾는다. 못 찾았는데 기억 줄이 있으면 찍지 않는다(misses)
       for (const table of document.querySelectorAll('#mem-grid table')) {
@@ -515,7 +630,11 @@ _MASK_JS = r"""(cfg) => {
         report.logs++;
       }
 
-      // 7) 글 모양 — 페이지 전체 글, 입력값·자리 글, 풍선(title)·화면 낭독 이름(aria-label)
+      // 7) 기기 연결 — [만들기] 직후 한 번 보이는 새 접속 코드(입력 칸 값 — 글 모양 규칙이 모르는 모양이라 칸째 예시로)
+      const code = document.getElementById('mon-token-value');
+      if (code && code.value && code.value !== c.codeSample) { code.value = c.codeSample; report.code = true; }
+
+      // 8) 글 모양 — 페이지 전체 글, 입력값·자리 글, 풍선(title)·화면 낭독 이름(aria-label)
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       const nodes = [];
       while (walker.nextNode()) nodes.push(walker.currentNode);
@@ -611,19 +730,79 @@ def read_json(page, url: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def mask_and_check(page, cfg: dict, watch: list, placeholder: str, addresses: list, where: str) -> dict:
-    """가린 뒤(_MASK_JS) 화면 글에 알려진 개인정보(find_leaks)가 남았는지 본다 — 가리지 못한 칸이나 남은 것이 있으면 RuntimeError."""
+def mask_and_check(page, cfg: dict, watch: list, placeholder: str, addresses: list, where: str, names=()) -> dict:
+    """가린 뒤(_MASK_JS) 화면 글에 알려진 개인정보(find_leaks — names는 낱말 전체로)가 남았는지 본다 — 가리지 못한 칸이나 남은 것이
+    있으면 RuntimeError."""
     report = page.evaluate(_MASK_JS, cfg)
     if report.get("misses"):
         raise RuntimeError(f"{where}: 가리지 못한 칸이 있다 {report['misses']} — 촬영 중단")
-    leaks = find_leaks(page.evaluate(_VISIBLE_JS), watch, placeholder, addresses)
+    leaks = find_leaks(page.evaluate(_VISIBLE_JS), watch, placeholder, addresses, names)
     if leaks:
         raise RuntimeError(f"{where}에 개인정보가 남아 있다 {leaks} — 촬영 중단")
     return report
 
 
-def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT, computer: str = DEFAULT_COMPUTER) -> list:
-    """사이드바 탭(TABS)을 모두 찍어 out_dir에 <tab>.png로 저장하고 경로 목록을 돌려준다. 고급 전용 탭은 그 장면에서만 보인다.
+# 장면의 자를 첫 칸을 그 탭 영역(.tab.active — 본문은 그 안에서만 굴러가고 창 밖은 찍히지 않는다) 위쪽에서 24px 아래로 굴린다.
+# 탭 밖(떠 있는 대화 상자)이면 그대로 둔다.
+_SCROLL_TO_TOP_JS = """(el) => {
+  const box = el.closest('.tab.active');
+  if (box) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 24;
+}"""
+# 장면 걸음 center — 그 칸이 보이는 칸(굴러가는 칸이 겹쳐 있으면 모두) 가운데 오게 굴린다(진단 묶음 미리보기의 가림 표시)
+_CENTER_JS = "(el) => el.scrollIntoView({ block: 'center' })"
+
+
+def shoot_scene(page, scene: dict, out, check) -> str:
+    """장면 하나(SCENES) — 탭을 누르고, 필요한 칸(needs)이 있는지 보고, 걸음(steps)을 밟은 뒤 가리고 확인해(check(where) — mask_and_check)
+    자를 칸(crop)만 찍는다. 저장 경로를 돌려준다. 필요한 칸이 없거나 걸음이 실패하면 RuntimeError(먼저 만들 상태를 함께 알린다)."""
+    name = scene["name"]
+    page.click(f'button.nav-btn[data-tab="{scene["tab"]}"]')
+    page.wait_for_timeout(700)
+    for selector in scene.get("needs", ()):
+        try:
+            page.wait_for_selector(selector, state="attached", timeout=8000)
+        except Exception:
+            raise RuntimeError(f"{name} 장면: {selector} 이(가) 없다 — 먼저 만들 상태: {scene['state']}") from None
+    fake = scene.get("fake_wav")
+    if fake:
+        wav = preview_wav()
+        page.route(fake, lambda route: route.fulfill(status=200, content_type="audio/wav", body=wav))
+    try:
+        for kind, selector, *text in scene.get("steps", ()):
+            target = page.locator(selector)
+            if text:
+                target = target.filter(has_text=text[0])
+            target = target.first
+            try:
+                if kind == "click":
+                    target.click()
+                elif kind == "wait":
+                    target.wait_for(state="visible", timeout=10000)
+                else:                                          # center
+                    target.evaluate(_CENTER_JS)
+            except Exception as e:
+                raise RuntimeError(f"{name} 장면: {kind} {selector} 실패 — {e}") from None
+        page.wait_for_timeout(scene.get("settle_ms", 700))
+        check(f"{name} 장면")
+        page.locator(scene["crop"][0]).first.evaluate(_SCROLL_TO_TOP_JS)
+        page.wait_for_timeout(300)
+        boxes = [page.locator(selector).first.bounding_box() for selector in scene["crop"]]
+        try:
+            clip = union_box(boxes, page.viewport_size)
+        except ValueError as e:
+            raise RuntimeError(f"{name} 장면: {e}") from None
+        path = out / f"{name}.png"
+        page.screenshot(path=str(path), clip=clip)
+        return str(path)
+    finally:
+        if fake:
+            page.unroute(fake)
+
+
+def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT, computer: str = DEFAULT_COMPUTER,
+          shots=("tabs",)) -> list:
+    """shots(select_shots)대로 찍어 out_dir에 저장하고 경로 목록을 돌려준다 — tabs면 사이드바 탭(TABS)을 <tab>.png로(고급 전용 탭은 그
+    장면에서만 보인다)와 EXTRA_SHOTS, 장면 이름이면 그 장면(shoot_scene — 그 칸만 자른다).
 
     장면마다 가린 뒤 알려진 개인정보가 남았으면 그 장면에서 RuntimeError로 멈춘다 — 신상이 담긴
     그림을 만들고 나중에 찾느니 촬영을 실패시키는 편이 안전하다. 찍어도 되는 대상인지는 main()이 먼저 본다(target_problem).
@@ -636,9 +815,11 @@ def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT
     out.mkdir(parents=True, exist_ok=True)
     saved = []
     placeholder = replacement_for(lang)
+    take_tabs, scenes = select_shots(shots)
 
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        # 미리 듣기 장면의 재생이 누름 없이도 시작되게 — 이 촬영 창에서만(브라우저의 자동 재생 규칙)
+        browser = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
         page = browser.new_page(viewport={"width": 1440, "height": 960}, device_scale_factor=2)
         original = read_language(page, base_url)
         try:
@@ -654,15 +835,16 @@ def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT
             runtime = read_json(page, f"{base_url}/api/server/runtime")
             addresses = known_addresses(config, runtime)
             cfg = mask_config(lang, terms, addresses)
-            watch = terms + [(name, "") for name in known_names(config, runtime)]
-            print(f"[마스킹] 글자 치환 {len(terms)}개 · 서버가 알려 준 주소 {len(addresses)}개 · 확인할 이름 {len(watch) - len(terms)}개")
+            watch = terms + [(variant, "") for variant in account_variants(account)]
+            names = known_names(config, runtime)
+            print(f"[마스킹] 글자 치환 {len(terms)}개 · 서버가 알려 준 주소 {len(addresses)}개 · 확인할 이름 {len(names)}개")
 
-            for tab in TABS:
+            for tab in (TABS if take_tabs else ()):
                 if tab in ADVANCED_TABS:
                     page.evaluate(_SHOW_ADVANCED_JS, True)
                 page.click(f'button.nav-btn[data-tab="{tab}"]')
                 page.wait_for_timeout(700)
-                report = mask_and_check(page, cfg, watch, placeholder, addresses, f"{tab} 탭")
+                report = mask_and_check(page, cfg, watch, placeholder, addresses, f"{tab} 탭", names)
                 if tab == "memory":
                     print(f"[마스킹] 기억 목록 {report['memory']}행 · 대화 제목 {report['sessions']}개를 예시로 교체")
                 path = out / f"{tab}.png"
@@ -671,7 +853,7 @@ def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT
                 if tab in ADVANCED_TABS:
                     page.evaluate(_SHOW_ADVANCED_JS, False)
 
-            for shot in EXTRA_SHOTS:
+            for shot in (EXTRA_SHOTS if take_tabs else ()):
                 page.click(f'button.nav-btn[data-tab="{shot["tab"]}"]')
                 page.wait_for_timeout(500)
                 if shot.get("click"):
@@ -679,12 +861,16 @@ def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT
                 if shot.get("js"):
                     page.evaluate(shot["js"])
                 page.wait_for_timeout(700)
-                mask_and_check(page, cfg, watch, placeholder, addresses, f"{shot['name']} 장면")
+                mask_and_check(page, cfg, watch, placeholder, addresses, f"{shot['name']} 장면", names)
                 path = out / f"{shot['name']}.png"
                 page.screenshot(path=str(path))
                 saved.append(str(path))
                 if shot.get("undo"):
                     page.evaluate(shot["undo"])
+
+            for scene in scenes:
+                saved.append(shoot_scene(page, scene, out,
+                                         lambda where: mask_and_check(page, cfg, watch, placeholder, addresses, where, names)))
         finally:
             if original in ("ko", "en"):
                 page.request.put(f"{base_url}/api/ui-language", data={"language": original})
@@ -707,15 +893,22 @@ def main() -> None:
 
     _utf8_stdout()
     parser = argparse.ArgumentParser(description="서버 관리 UI 스크린샷 촬영 — 스크래치 복사본에서 띄운 관리 패널만 찍는다")
-    parser.add_argument("--base-url", default="http://127.0.0.1:3990")
+    parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
     parser.add_argument("--lang", choices=("ko", "en"), required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--account", default=DEFAULT_ACCOUNT)
+    parser.add_argument("--shots", nargs="+", default=["tabs"], metavar="NAME",
+                        help="찍을 그림 — tabs(사이드바 탭 11장 + 하위 탭·외부 서비스 화면 3장)나 장면 이름(SCENES — SHOTLIST.md "
+                             "'3차 목록'), 여럿을 줄 수 있다. 장면마다 필요한 상태는 먼저 만든다(seed_shots.py·run_manager.py --problem)")
     parser.add_argument("--repo", help="관리 패널을 띄운 스크래치 복사본(OpenMascotAI_Server/·scripts/docs/를 복사한 폴더) — "
                                        "관리 패널이 이 복사본의 data/를 쓰는지 확인한다")
     parser.add_argument("--allow-real-data", action="store_true",
                         help="스크래치 복사본이 아닌 데이터(실제 OpenMascotAI_Server/data 등)로도 찍는다 — 그림을 한 장씩 확인할 것")
     args = parser.parse_args()
+    try:
+        select_shots(args.shots)
+    except ValueError as e:
+        raise SystemExit(f"[촬영 거부] {e}")
 
     print(reminder_text())
     print()
@@ -725,7 +918,7 @@ def main() -> None:
     if args.allow_real_data:
         print("[주의] --allow-real-data — 스크래치 복사본인지 확인하지 않고 찍습니다. 그림을 한 장씩 확인하세요.")
 
-    saved = shoot(args.base_url, args.lang, args.out, args.account)
+    saved = shoot(args.base_url, args.lang, args.out, args.account, shots=args.shots)
     for path in saved:
         print(path)
 
