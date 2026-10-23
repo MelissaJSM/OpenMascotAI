@@ -2127,7 +2127,7 @@
     },
     {
       "ko": "받아서 적용하고 앱을 다시 시작해요",
-      "en": "Downloads, applies it and restarts the app",
+      "en": "Downloads and applies it, then restarts the app",
       "ctx": ""
     },
     {
@@ -4547,7 +4547,7 @@
     },
     {
       "ko": "처음 비밀번호는 3545예요.",
-      "en": "The first password is 3545.",
+      "en": "The default password is 3545.",
       "ctx": ""
     },
     {

@@ -354,22 +354,8 @@ namespace OpenMascotAI.GUI
         // 나머지 순서·범위는 GraphicsConfig 필드 주석과 프리셋 에셋(Resources/GraphicsPresets).
         // (위젯 인덱스 enum은 씬 배열과 결합돼 있어 그대로 유지한다.)
 
-        /// <summary>
-        /// 리얼타임 픽셀 품질 옵션 (해상도 등)
-        /// </summary>
-        // 값 = 리얼톡 캡처 축소 이미지의 세로 픽셀. DesktopObserver가 desktop.realTalkPixel 문자열을
-        // Enum.TryParse해 쓰며, 실패 시 High(720)가 기본이다.
-        public enum RealtimePixelEnums
-        {
-            /// <summary>세로 180px — 판독 불가 수준(호환용).</summary>
-            Low = 180,
-            /// <summary>세로 360px.</summary>
-            Medium = 360,
-            /// <summary>세로 720px — 기본값.</summary>
-            High = 720,
-            /// <summary>세로 1080px.</summary>
-            Ultra = 1080,
-        }
+        // 리얼톡 캡처 해상도 enum(RealtimePixelEnums — 저장값 이름 = 세로 픽셀)은 지웠다(캐릭터 앱 C9, C4cd 검토 후속 M5): 저장값 해석은 설정 창 드롭다운과
+        // DesktopObserver가 같은 규칙 하나(Settings/GeneralTabModel.PixelValues·PixelHeights·PixelHeightOf)를 쓴다.
 
         #endregion
 

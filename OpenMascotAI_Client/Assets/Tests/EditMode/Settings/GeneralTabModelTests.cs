@@ -26,7 +26,7 @@ namespace OpenMascotAI.Settings.Tests
         [Test]
         public void PixelIndex_KeepsTheStoredEnglishNames()
         {
-            // 선택지 글은 쉬운 말(낮음·보통·높음·최고 — 씬), 저장값은 옛 이름 그대로 — 저장 파일·DesktopObserver(UISettingEnums.RealtimePixelEnums)가 바뀌지 않는다
+            // 선택지 글은 쉬운 말(낮음·보통·높음·최고 — 씬), 저장값은 옛 이름 그대로 — 저장 파일이 바뀌지 않는다
             Assert.That(GeneralTabModel.PixelValues, Is.EqualTo(new[] { "Low", "Medium", "High", "Ultra" }));
             for (int i = 0; i < GeneralTabModel.PixelValues.Length; i++)
             {
@@ -34,6 +34,18 @@ namespace OpenMascotAI.Settings.Tests
                 Assert.That(GeneralTabModel.PixelValueAt(i), Is.EqualTo(GeneralTabModel.PixelValues[i]));
             }
             Assert.That(GeneralTabModel.PixelIndexOf("ultra"), Is.EqualTo(3), "대소문자 무시");
+        }
+
+        [Test]
+        public void PixelHeight_FollowsTheSameRuleAsTheDropdown()
+        {
+            // 캡처 세로 픽셀도 드롭다운과 같은 해석 하나(캐릭터 앱 C9, C4cd 검토 후속 M5 — 옛 DesktopObserver는 Enum.TryParse라 대소문자를 가리고 숫자 글을 받았다)
+            Assert.That(GeneralTabModel.PixelHeights, Is.EqualTo(new[] { 180, 360, 720, 1080 }));
+            Assert.That(GeneralTabModel.PixelHeightOf("Low"), Is.EqualTo(180));
+            Assert.That(GeneralTabModel.PixelHeightOf("ultra"), Is.EqualTo(1080), "대소문자 무시 — 드롭다운과 같다");
+            Assert.That(GeneralTabModel.PixelHeightOf("5"), Is.EqualTo(720), "숫자 글은 저장값이 아니다(옛 해석은 세로 5px로 읽었다)");
+            Assert.That(GeneralTabModel.PixelHeightOf(null), Is.EqualTo(720));
+            Assert.That(GeneralTabModel.PixelHeightOf("높음"), Is.EqualTo(720), "화면 글은 저장값이 아니다");
         }
 
         [Test]

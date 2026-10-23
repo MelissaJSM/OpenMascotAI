@@ -35,7 +35,10 @@ namespace OpenMascotAI.Settings
         public const string CodeSpeakerError = "speaker_error";
         /// <summary>보정 — 서버에 등록한 목소리가 없다는 코드(먼저 등록한다).</summary>
         public const string CodeNotEnrolled = "not_enrolled";
-        /// <summary>녹음이 너무 짧다는 코드(서버가 앞뒤 조용한 부분을 잘라 잰다 — 조금 더 길게 다시 읽는다).</summary>
+        /// <summary>
+        /// 녹음이 너무 짧다는 코드 — 서버는 앞뒤 조용한 부분을 자르기 전 녹음 길이를 잰다(2초보다 짧으면 — 서버 speaker.MIN_SAMPLE_SECONDS). 조금 더 길게 다시 읽는다
+        /// (C4cd 검토 후속 M7, 캐릭터 앱 C9 — 옛 주석은 '잘라 잰다'고 잘못 적었다).
+        /// </summary>
         public const string CodeTooShort = "too_short";
 
         // ── 스피커·마이크 카드 안내 줄 ──

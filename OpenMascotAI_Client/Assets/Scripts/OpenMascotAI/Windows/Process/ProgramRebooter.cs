@@ -23,7 +23,7 @@ namespace OpenMascotAI.Windows.Process
     {
         #region Inspector Fields (인스펙터 설정)
 
-        /// <summary>재시작 확인 팝업(없으면 확인 없이 동작).</summary>
+        /// <summary>옛 재시작 확인 팝업 — 여는 길은 없앴다(캐릭터 앱 C9). 씬이 이 칸과 닫는 길(OffAlertDisplay)을 참조하므로 칸은 남긴다.</summary>
         [Tooltip("재시작 확인 팝업 오브젝트")]
         [SerializeField] private GameObject rebootAlert;
 
@@ -59,16 +59,8 @@ namespace OpenMascotAI.Windows.Process
         #region UI Control (UI 제어)
 
         /// <summary>
-        /// 재시작 확인 팝업을 표시합니다.
-        /// </summary>
-        public void AlertDisplayReboot()
-        {
-            if (rebootAlert != null)
-                rebootAlert.SetActive(true);
-        }
-
-        /// <summary>
-        /// 모든 알림 팝업을 닫습니다(씬 onClick이 부른다 — 옛 초기화 팝업을 여는 AlertDisplayReset은 지웠다, C4cd 검토 후속 M3).
+        /// 모든 알림 팝업을 닫습니다(씬 onClick이 부른다 — 옛 팝업을 여는 AlertDisplayReset(C4cd 검토 후속 M3)·AlertDisplayReboot(캐릭터 앱 C9 — 부르던 곳은 쓰지 않는
+        /// PowerController.TurnRebooterMenu뿐이었다)는 지웠다).
         /// </summary>
         public void OffAlertDisplay()
         {

@@ -30,8 +30,9 @@ namespace OpenMascotAI.GUI.SettingsUi
         public void SetSilently(int value) => _dd.SetValueWithoutNotify(value);
     }
 
-    /// <summary>TMP_Dropdown의 "옵션 텍스트" 어댑터 — 마이크 장치·리얼톡 픽셀처럼
-    /// 저장값이 인덱스가 아니라 문자열인 경우. 목록에 없으면 0번으로 폴백(구 동작).</summary>
+    /// <summary>TMP_Dropdown의 "옵션 텍스트" 어댑터 — 마이크 장치처럼 저장값이 인덱스가 아니라 옵션 글인 경우. 목록에 없으면 0번으로 폴백(구 동작).
+    /// 리얼톡 '화면 읽는 해상도'는 이것을 쓰지 않는다 — 선택지 글(쉬운 말)과 저장값(옛 영어 이름)이 달라 인덱스 어댑터 + Settings/GeneralTabModel로 바꾼다
+    /// (C4cd 검토 후속 M7, 캐릭터 앱 C9 — 옛 주석은 '리얼톡 픽셀처럼'이라 적었다).</summary>
     public sealed class DropdownTextWidget : IValueWidget<string>
     {
         readonly TMP_Dropdown _dd;

@@ -201,18 +201,12 @@ namespace OpenMascotAI.Windows.Watchers
         #region Public Methods (공개 메서드)
 
         /// <summary>
-        /// 실시간 해상도 설정이 변경되었을 때 호출하여 _lowResSize를 갱신합니다.
+        /// 실시간 해상도 설정이 변경되었을 때 호출하여 _lowResSize를 갱신합니다. 저장값 해석은 설정 창 드롭다운과 같은 규칙 하나(GeneralTabModel.PixelHeightOf —
+        /// 대소문자 무시, 모르는 값이면 High 720: 스펙 2026-09-08 §7 — Low·Medium은 판독 불가 수준; 캐릭터 앱 C9, C4cd 검토 후속 M5).
         /// </summary>
         public void UpdateRealtimePixelSetting()
         {
-            if (System.Enum.TryParse(S.Current.desktop.realTalkPixel, out UISettingEnums.RealtimePixelEnums result))
-            {
-                _lowResSize = (int)result;
-            }
-            else
-            {
-                _lowResSize = (int)UISettingEnums.RealtimePixelEnums.High; // 기본값 (스펙 2026-09-08 §7: Low·Medium은 판독 불가 수준)
-            }
+            _lowResSize = GeneralTabModel.PixelHeightOf(S.Current.desktop.realTalkPixel);
 
             if (showDebugLog)
                 DebugLog.Verbose($"[Observer] 해상도 비교 사이즈 변경됨: {_lowResSize}");
