@@ -72,9 +72,9 @@ Emotion analysis reads seven emotions (happy, sad, hurt, angry, anxious, surpris
 
 Preview can only use wav files inside your user folder (under `C:\Users\<user>`), the default voice folder, and the folder of the voice file in use now. Files on network drives and the server's `data` folder cannot be used. Move files from elsewhere into your user folder, such as Documents, before choosing them. [Browse] opens in your user folder, or in the folder of the file already chosen on that row. While one preview plays, the other rows' [Preview] buttons are locked until it finishes.
 
-### Quiet mode
+### Mute voice
 
-When **Quiet mode** is turned on in the character app's tray menu, the server does not make a voice for that character app. Text and expressions still arrive; only the time spent making voice for each sentence and the graphics card load go away. The setting is per character app and does not change 'Use voice' on this tab. Notifications sent by other programs (see [Devices](devices.md#making-the-character-speak-from-another-program)) also follow the setting that character app last sent.
+When **Mute voice** is turned on in the character app's tray menu, the server does not make a voice for that character app. Text and expressions still arrive; only the time spent making voice for each sentence and the graphics card load go away. The setting is per character app and does not change 'Use voice' on this tab. Notifications sent by other programs (see [Devices](devices.md#making-the-character-speak-from-another-program)) also follow the setting that character app last sent.
 
 While conversations run on an external service, `Chat goes through the external service, but voice, emotion analysis and speech recognition run on this computer` appears above the card. To save graphics memory, click [Low spec] on the Chat model tab.
 
@@ -109,7 +109,7 @@ The model size and graphics card for listening. They are described in [Listening
 
 | Symptom | What to do |
 |---|---|
-| No sound | Check that 'Use voice' is `Yes` and press [Apply settings]. If there is still no sound, check the character app's audio output device |
+| No sound | Check that 'Use voice' is `Yes` and press [Apply settings]. If there is still no sound, check 'Output device' on the 'Sound & mic' tab of the character app settings window |
 | Only the first sentence comes late | That is the voice getting ready for the first time. Later sentences are faster, so leave it as it is |
 | The voice sounds awkward | Put a 3 to 10 second wav spoken in Korean and what is said in it under '▸ Change the character's voice', then press [Apply settings] |
 | A reason appears under a voice row after [Apply settings] | Choose a file saved again as wav, or click [Reset to default] on that row, then press [Apply settings] again |

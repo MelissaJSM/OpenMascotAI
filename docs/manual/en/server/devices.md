@@ -17,7 +17,7 @@ Installs that already allowed other devices in an earlier version stay open as t
 
 ### Address to enter in the character app
 
-This computer's network addresses are listed, each with its adapter name (Wi-Fi, Ethernet and so on) and a [Copy] button. With more than one address, the one normally used gets `Usually this one`. Enter it in the 'Server IP' field on the 'Server connection' tab of the character app settings (port 3545).
+This computer's network addresses are listed, each with its adapter name (Wi-Fi, Ethernet and so on) and a [Copy] button. With more than one address, the one normally used gets `Usually this one`. Enter it in the 'Server address' field on the 'Server connection' tab of the character app settings (port 3545).
 
 - If you use a VPN, enter the Wi-Fi or Ethernet address, not the VPN one.
 - If the saved settings still accept only this computer, it says `Right now only this computer can connect - allow other devices above and press [Apply settings]`.
@@ -77,7 +77,7 @@ Send a POST request to `http://127.0.0.1:3545/notify` with a UTF-8 JSON body.
 | `text` | What to tell the character. Required, up to 2000 characters |
 | `app` | Name of the sending program. If left out, it is treated as an external notification |
 
-The character reacts in a sentence or two, as it does to a notification, and what it says is kept in the chat history. A notification that arrives while the character is still playing an answer may be held back or dropped by the character app, and if you talk to the character the notification gives way. A character app in quiet mode gets it without voice. The character app's do not disturb (set hours, programs, Quiet for 30 min / 1 hour) does not hold these notifications back, so pause the sending program when you do not want to be disturbed. With several character apps connected, each one makes and speaks its own reaction, and each is kept in the chat history.
+The character reacts in a sentence or two, as it does to a notification, and what it says is kept in the chat history. A notification that arrives while the character is still playing an answer may be held back or dropped by the character app, and if you talk to the character the notification gives way. A character app with 'Mute voice' on in its tray gets it without voice. The character app's do not disturb (set hours, programs, and 'Pause talking first for 30 min / 1 hour' in the tray) does not hold these notifications back, so pause the sending program when you do not want to be disturbed. With several character apps connected, each one makes and speaks its own reaction, and each is kept in the chat history.
 
 | Response | Meaning |
 |---|---|
@@ -99,4 +99,4 @@ With an access code on, add an `Authorization: Bearer <access code>` header to H
 | Another device waits a long time and then fails | The firewall is blocking it. Open ports 3545 and 3546 as described under 'How to open the firewall ↗' |
 | The character app says the server refused the connection | The access code is wrong. Create a new code here with [Create new], [Copy] it and enter it on the 'Server connection' tab of the other device |
 | It fails even on the same Wi-Fi | Check for a guest network or a setting that blocks devices from talking to each other, and connect to the router's regular network. See [Opening the firewall](../firewall.md#if-it-still-does-not-connect) |
-| 'Connected devices' is empty | Check on Home that the server is on, and that the character app's 'Server IP' matches the address above |
+| 'Connected devices' is empty | Check on Home that the server is on, and that 'Server address' on the character app's 'Server connection' tab matches the address above |

@@ -151,10 +151,10 @@
 
 폴더만 지우면 Windows 시작 프로그램 등록, 사용자 폴더의 파일, 파이썬 환경이 남습니다. 다시 설치할 생각이라면 먼저 데이터 탭의 [지금 백업 파일 만들기]로 대화와 기억을 받아 두세요. API 키는 이 파일에 없으니 서비스에서 다시 확인해 넣어야 합니다.
 
-1. 캐릭터 앱 설정 창 '일반' 탭에서 '시작 시 자동 실행'을 끄고 **확인** 을 누릅니다. Windows 시작 프로그램에서 `OpenMascotAI` 등록이 지워집니다
+1. 캐릭터 앱 설정 창 '일반' 탭에서 'Windows를 켜면 함께 켜기'를 끄고 **확인** 을 누릅니다. Windows 시작 프로그램에서 `OpenMascotAI` 등록이 지워집니다
 2. 관리 패널 홈의 '켜는 방법' 카드에서 'Windows에 로그인하면 관리 패널 실행'을 끕니다. `OpenMascotAI Server` 등록이 지워집니다
 3. 캐릭터 앱을 트레이 메뉴의 **종료** 로, 관리 패널을 [프로그램 종료]로 끈 뒤 두 폴더를 지웁니다. 서버 폴더의 `data` 에 대화·기억·백업이 모두 들어 있으니 필요하면 먼저 옮겨 두세요
-4. 사용자 폴더에 남은 캐릭터 앱 파일을 지웁니다. `C:\Users\<사용자>\AppData\LocalLow\MelissaIndustry\OpenMascotAI\` 에 설명서 캐시, 카카오톡 알림 그림, 실행 기록(`Player.log`·`Player-prev.log`), 프로그램 폴더에 쓸 수 없을 때 대신 저장한 설정·캐릭터·자비스 데이터와 음성 감지 모델(`Vad`)이 있습니다
+4. 사용자 폴더에 남은 캐릭터 앱 파일을 지웁니다. `C:\Users\<사용자>\AppData\LocalLow\MelissaIndustry\OpenMascotAI\` 에 설명서 캐시, 카카오톡 알림 그림, 실행 기록(`Player.log`·`Player-prev.log`), 프로그램 폴더에 쓸 수 없을 때 대신 저장한 설정·캐릭터·자비스 데이터와 말 시작·끝 감지 파일(`Vad`)이 있습니다
 5. 파이썬 환경을 지웁니다. Anaconda Prompt에서 `conda env remove -n openmascotai` 를 실행합니다. Miniconda를 이 서버 때문에만 설치했다면 Windows 설정의 앱 목록에서 제거해도 됩니다
 
 폴더를 먼저 지워 1·2번을 하지 못했다면 작업 관리자의 **시작 프로그램**(Windows 11은 **시작 앱**)에서 두 항목을 사용 안 함으로 바꾸거나, 레지스트리 편집기에서 `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` 아래 `OpenMascotAI`·`OpenMascotAI Server` 값을 지우세요.

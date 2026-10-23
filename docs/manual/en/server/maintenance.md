@@ -151,10 +151,10 @@ If an older version's `config.json` is in the server folder, it is moved into th
 
 Deleting the folders alone leaves the Windows startup entries, files in your user folder and the Python environment behind. If you plan to reinstall, first save your conversations and memories with [Create a backup file now] on the Data tab. API keys are not in that file, so you will need to get them from the service again.
 
-1. On the 'General' tab of the character app settings window, turn off 'Run on startup' and press **Confirm**. The `OpenMascotAI` entry is removed from Windows startup
+1. On the 'General' tab of the character app settings window, turn off 'Start with Windows' and press **Confirm**. The `OpenMascotAI` entry is removed from Windows startup
 2. On the 'How it starts' card on the control panel's Home, turn off 'Open the control panel when I sign in to Windows'. The `OpenMascotAI Server` entry is removed
 3. Quit the character app with **Quit** in the tray menu and the control panel with [Quit], then delete both folders. The server folder's `data` holds your conversations, memories and backups, so move it somewhere first if you need it
-4. Delete the character app files left in your user folder. `C:\Users\<user>\AppData\LocalLow\MelissaIndustry\OpenMascotAI\` holds the manual cache, KakaoTalk notification images, the run logs (`Player.log`, `Player-prev.log`), and the settings, characters, Jarvis data and voice detection model (`Vad`) stored there when the program folder was not writable
+4. Delete the character app files left in your user folder. `C:\Users\<user>\AppData\LocalLow\MelissaIndustry\OpenMascotAI\` holds the manual cache, KakaoTalk notification images, the run logs (`Player.log`, `Player-prev.log`), and the settings, characters, Jarvis data and the voice detection file (`Vad`) stored there when the program folder was not writable
 5. Remove the Python environment. Run `conda env remove -n openmascotai` in Anaconda Prompt. If you installed Miniconda only for this server, you can also uninstall it from the app list in Windows Settings
 
 If you deleted the folders first and could not do steps 1 and 2, disable both entries on the **Startup** tab of Task Manager (**Startup apps** on Windows 11), or delete the `OpenMascotAI` and `OpenMascotAI Server` values under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` in Registry Editor.

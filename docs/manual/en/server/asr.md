@@ -43,7 +43,7 @@ The accurate model is not on the Downloads tab; get it with [Get the accurate mo
 If nothing happens when you speak, check these in order.
 
 1. Is 'Microphone' on in the character app's tray menu?
-2. Is the right microphone device chosen in the character app settings?
+2. Is the right 'Microphone device' chosen on the 'Sound & mic' tab of the character app settings window?
 3. Is 'Use speech recognition' here `Yes`, did you press [Apply settings], and does 'Status' say `ready`? If it says `off`, click [Start] on Home
 4. If you registered your voice under 'Respond to my voice only', is the strictness set too high?
 

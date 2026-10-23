@@ -149,7 +149,7 @@ The two boxes on the 'How it starts' card near the bottom of Home make the serve
 | Start the server with the control panel | When the control panel opens, starts the server too if the required files and chat model are ready. If something is missing it does not start; check what is missing on Home and click [Start] |
 | Open the control panel when I sign in to Windows | Registers the control panel as a Windows startup program. Turning it off removes the entry |
 
-With both on, signing in to the computer is enough to bring the server up. The character app starts separately. As the note under the card says, turn on 'Run on startup' on the 'General' tab of the character app settings to open it when you sign in to Windows.
+With both on, signing in to the computer is enough to bring the server up. The character app starts separately. As the note under the card says, turn on 'Start with Windows' on the 'General' tab of the character app settings to open it when you sign in to Windows.
 
 At sign-in the control panel runs with the windowless Python (pythonw.exe), so only the panel window appears. On the rare install where the Python folder has no pythonw.exe, it is registered with python.exe instead, a black console window appears too, and closing that window also closes the control panel.
 

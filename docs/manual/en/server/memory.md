@@ -70,7 +70,7 @@ With memory off, "remember that" saves nothing and the character says so. "Forge
 
 **Things it has just read are not remembered right away.** If, in the same answer, it read web search results, a page, a document, a picture, file contents, the clipboard, the screen or a browser address, it does not follow "remember that" and asks you to say it again. This keeps hidden instructions in something it read from quietly changing its memories. If you say it again directly in your next message, it remembers.
 
-If you do not want memories changed by voice, switch off **Memory - remember or forget things when you ask** under **Allowed tools** in the character app's Jarvis tab. Older character apps without that item are treated as having it on.
+If you do not want memories changed by voice, switch off **Memory - remember or forget things when you ask** under **Allowed tools** (with 'Show advanced' on) in the Jarvis tab of the character app settings window. Older character apps without that item are treated as having it on.
 
 ## Conversations
 
@@ -113,7 +113,7 @@ The first time you start the character app on a given day, the character greets 
 
 - It happens once a day. The server writes the date of its last greeting to `data/greeting_state.json`, so starting the character app several times does not repeat it.
 - If you speak before it has said a word, the greeting is dropped and it greets you the next time you start it that day.
-- To turn it off, turn off **First greeting of the day** in the character app settings.
+- To turn it off, turn off **Greet first on the day's first connection** on the 'General' tab of the character app settings window.
 - With memory off, it greets you without mentioning plans.
 
 ## With 'Show advanced' on
