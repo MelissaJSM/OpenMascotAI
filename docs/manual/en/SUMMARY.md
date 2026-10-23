@@ -5,12 +5,12 @@
 ## Getting started
 
 * [Installing the server](getting-started/install-server.md)
-* [Installing the client](getting-started/install-client.md)
+* [Installing the character app](getting-started/install-client.md)
 * [First run](getting-started/first-run.md)
 
-## Client
+## Character app
 
-* [Client manual](client/guide.md)
+* [Character app manual](client/guide.md)
 * [Jarvis command reference](client/jarvis.md)
 
 ## Control panel

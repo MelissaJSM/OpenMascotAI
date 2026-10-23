@@ -2,7 +2,7 @@
 
 A Windows desktop companion. A Live2D or VRM character lives on your desktop and talks with you.
 
-The character is only the face. The thinking happens in a **server you install alongside it** — chat, speech recognition, the voice, emotion analysis, screen observation and web search all run there. By default it uses **your own graphics card** and nothing else, so your chats stay on your machine (only web search words go out while web search is on).
+The character is only the face. The thinking happens in a **server you install alongside it** — chat, speech recognition, the voice, emotion analysis, RealTalk (watching the screen and speaking first) and web search all run there. By default it uses **your own graphics card** and nothing else, so your chats stay on your machine (only web search words go out while web search is on).
 
 ## What it does
 
@@ -16,7 +16,7 @@ The character is only the face. The thinking happens in a **server you install a
 
 | Part | What it does | Where you control it |
 |---|---|---|
-| Client | The character on your desktop. Artwork, sound, microphone, screen capture | Tray menu and settings window |
+| Character app | The character on your desktop. Artwork, sound, microphone, screen capture | Tray menu and settings window |
 | Server | The chat model plus voice, speech recognition, emotion analysis and web search. Stores conversations and memory | Control panel |
 
 You need both. Set up the server first, then run the character. The server can live on another computer with a better graphics card.
@@ -25,8 +25,8 @@ You need both. Set up the server first, then run the character. The server can l
 
 | You want to | Look here |
 |---|---|
-| Install for the first time | [Installing the server](getting-started/install-server.md) → [Installing the client](getting-started/install-client.md) → [First run](getting-started/first-run.md) |
-| Everything on the character side | [Client manual](client/guide.md) |
+| Install for the first time | [Installing the server](getting-started/install-server.md) → [Installing the character app](getting-started/install-client.md) → [First run](getting-started/first-run.md) |
+| Everything in the character app | [Character app manual](client/guide.md) |
 | What you can ask Jarvis to do | [Jarvis command reference](client/jarvis.md) |
 | A particular control panel tab | The page of the same name under 'Control panel' in the contents. Start with [Home](server/monitoring.md) |
 | Running out of memory | [Fitting into VRAM](tuning/vram.md) · [Running on low-spec hardware](tuning/low-spec.md) |

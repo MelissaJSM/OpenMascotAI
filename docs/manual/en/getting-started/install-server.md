@@ -1,6 +1,6 @@
 # Installing the server
 
-The server is where your character thinks. Chat, speech recognition, the voice, emotion analysis, screen observation and web search all run here. Set it up **before** the character (the client).
+The server is where your character thinks. Chat, speech recognition, the voice, emotion analysis, RealTalk (watching the screen and speaking first) and web search all run here. Set it up **before** the character app.
 
 ## What you need
 
@@ -158,4 +158,4 @@ Once you turn on the voice or speech recognition and press [Apply settings], tha
 
 'Start the server with the control panel' in 'How it starts' on Home uses the same check. It holds the server back only when the emotion analysis model or a turned-on feature's files are missing, or the API key or model is not set; in that case download what is missing or click [Start] on Home yourself.
 
-Next, [install the client](install-client.md).
+Next, [install the character app](install-client.md).

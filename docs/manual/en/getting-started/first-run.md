@@ -8,7 +8,7 @@ With both parts installed, it is time to talk.
 2. Run `OpenMascotAI.exe`
 3. Type into the box beside the character
 
-If the server is off, the character cannot answer. The server always comes first.
+If the server is off, the character cannot answer. The server always comes first. If you start the character app while the server is off, the start screen tells you so and shows what to do ([Start screen](../client/guide.md#start-screen)).
 
 ## Set up the character
 
@@ -32,18 +32,18 @@ The reply takes a few seconds. A small face appears above the speech bubble show
 
 The very first reply can be unusually slow because the model is being loaded into memory. It speeds up from the second one.
 
-On the day's first connection to the server, the character greets you first in a sentence or two, and mentions today's plans if they are in its memory. If you would rather it did not, turn off **First greeting of the day** in the settings window's **Other** tab.
+On the day's first connection to the server, the character greets you first in a sentence or two, and mentions today's plans if they are in its memory. If you would rather it did not, turn off 'Greet first on the day's first connection' on the 'General' tab of the settings window.
 
 ## Turn on the voice
 
 **There is no voice at first.** The voice is off when installed. First make sure you installed the [voice engine packages](install-server.md#install-the-voice-engine-packages) from the server installation. Then check two places.
 
 1. On the 'Voice' card of the control panel's **Voice & listening** tab, set 'Use voice' to `Yes` and press [Apply settings]. If the server is on, it restarts
-2. In the client's **Sound** tab, check that the output device is right and press **Sound test**
+2. On the character app's 'Sound & mic' tab, check that 'Output device' is right and press [Play] under 'Sound test'
 
 If graphics memory is tight, choose 'CPU - slow, doesn't use graphics memory' under 'Runs on'. It is slower but uses no graphics memory.
 
-To talk out loud, also set 'Use speech recognition' on the 'Listening' card of the same tab to `Yes` and press [Apply settings]. This too is off at first. Then turn on **Microphone** in the tray menu.
+To talk out loud, also set 'Use speech recognition' on the 'Listening' card of the same tab to `Yes` and press [Apply settings]. This too is off at first. Then turn on 'Microphone' in the tray menu.
 
 ## Learn the tray menu
 
@@ -62,11 +62,11 @@ Four are worth knowing on day one.
 
 You do not have to turn RealTalk and Jarvis on right away. Get used to plain conversation first, then add them one at a time.
 
-The menu also has **New conversation** for changing the subject, **Quiet mode** for turning just the voice off, **Screen capture** for attaching a shot of the whole screen, and **Quiet for 30 min** / **Quiet for 1 hour** for a short break from the character speaking first. The [Client manual](../client/guide.md) covers them all.
+The menu also has 'New conversation' for changing the subject, 'Mute voice' for turning just the voice off, 'Screen capture' for attaching a shot of the whole screen, and 'Pause talking first for 30 min' / 'Pause talking first for 1 hour' for a short break from the character talking first. The [Character app manual](../client/guide.md) covers them all.
 
 ## What to read next
 
-- To swap the character or adjust expressions and motions, the [Client manual](../client/guide.md)
+- To swap the character or adjust expressions and motions, the [Character app manual](../client/guide.md)
 - For what you can ask Jarvis to do, the [Jarvis command reference](../client/jarvis.md)
 - If you see a message about running out of memory, [Fitting into VRAM](../tuning/vram.md)
 - If you wonder what leaves your machine, [Privacy and network](../privacy.md)
