@@ -70,27 +70,26 @@
 | 가이드 · About me | 내용 자체가 글이라 그림으로 옮길 것이 없다 |
 | 디버그 | 개발자용 — 본문에서 짧게만 다룬다 |
 
-## 관리 패널 (자동 촬영 — 2026-10 관리 패널 개편으로 전부 다시 찍기)
+## 관리 패널 (자동 촬영 — 2026-10 관리 패널 개편 뒤 다시 찍음)
 
-관리 패널이 사용자 중심 화면으로 바뀌어(탭 이름·순서, 기본 화면과 '고급 설정 보기', 홈·기기 연결·기록·진단 탭) 지금 있는 서버 그림은 **모두 옛 화면**입니다(2026-09-16 촬영). 설명서 글은 새 화면에 맞춰 고쳤으니 그림만 다시 찍으면 됩니다. 찍는 명령은 [`README.md`](README.md)의 스크린샷 절에 있고, `shoot_server.py` 가 사이드바 탭 11장과 하위 탭·외부 서비스 화면 3장을 한 번에 찍습니다. 한국어·영어 두 벌, 저장 위치는 `docs/manual/ko/images/server/` · `docs/manual/en/images/server/` 입니다.
+관리 패널이 사용자 중심 화면으로 바뀌어(탭 이름·순서, 기본 화면과 '고급 설정 보기', 홈·기기 연결·기록·진단 탭) 서버 그림을 모두 새 화면·예시 데이터로 다시 찍었습니다(2026-09-16에 찍은 옛 화면 그림을 바꿨다). 찍는 명령은 [`README.md`](README.md)의 스크린샷 절에 있고, `shoot_server.py` 가 사이드바 탭 11장과 하위 탭·외부 서비스 화면 3장을 한 번에 찍습니다. 한국어·영어 두 벌, 저장 위치는 `docs/manual/ko/images/server/` · `docs/manual/en/images/server/` 입니다.
 
 | 파일 | 장면 | 들어갈 곳 | 상태 |
 |---|---|---|---|
-| `monitoring.png` | 홈 | server/monitoring.md, getting-started/install-server.md | 옛 화면 — 다시 찍기 |
-| `character.png` | 캐릭터 | server/character.md, getting-started/first-run.md | 옛 화면 — 다시 찍기 |
-| `memory.png` | 기억 | server/memory.md | 옛 화면 — 다시 찍기 |
-| `llm.png` | 대화 모델 — 이 컴퓨터 | server/llm.md | 옛 화면 — 다시 찍기 |
-| `llm-api.png` | 대화 모델 — 외부 서비스 | server/api-mode.md | 옛 화면 — 다시 찍기 |
-| `ttsfilter.png` | 목소리·듣기 | server/tts-filter-rag.md | 옛 화면 — 다시 찍기 |
-| `library.png` | 다운로드 — 필수 파일 | server/library.md, getting-started/install-server.md | 옛 화면 — 다시 찍기 |
-| `library-qat.png` | 다운로드 — 대화 모델 | server/library.md | 옛 화면 — 다시 찍기 |
-| `library-lora.png` | 다운로드 — 캐릭터 말투(LoRA) | server/library.md | 옛 화면 — 다시 찍기 |
-| `devices.png` | 기기 연결 | server/devices.md | **새 그림** — 찍은 뒤 페이지 첫 문단 아래에 그림 줄을 넣는다 |
-| `sql.png` | 데이터 | server/maintenance.md | 옛 화면 — 다시 찍기 |
-| `update.png` | 업데이트 | server/maintenance.md | 옛 화면 — 다시 찍기 |
-| `about.png` | 정보 | server/maintenance.md | 옛 화면 — 다시 찍기 |
-| `logs.png` | 기록·진단 (고급 전용) | server/logs.md | **새 그림** — 찍은 뒤 페이지 첫 문단 아래에 그림 줄을 넣는다 |
-| `asr.png` | 옛 음성인식 탭 | 쓰는 곳 없음(듣기는 목소리·듣기 탭으로 합쳐졌다) | 새 그림을 넣은 뒤 ko·en 둘 다 지운다 |
+| `monitoring.png` | 홈 | server/monitoring.md, getting-started/install-server.md | 새 화면 — 완료 |
+| `character.png` | 캐릭터 | server/character.md, getting-started/first-run.md | 새 화면 — 완료 |
+| `memory.png` | 기억 | server/memory.md | 새 화면 — 완료 |
+| `llm.png` | 대화 모델 — 이 컴퓨터 | server/llm.md | 새 화면 — 완료 |
+| `llm-api.png` | 대화 모델 — 외부 서비스 | server/api-mode.md | 새 화면 — 완료 |
+| `ttsfilter.png` | 목소리·듣기 | server/tts-filter-rag.md | 새 화면 — 완료 |
+| `library.png` | 다운로드 — 필수 파일 | server/library.md, getting-started/install-server.md | 새 화면 — 완료 |
+| `library-qat.png` | 다운로드 — 대화 모델 | server/library.md | 새 화면 — 완료 |
+| `library-lora.png` | 다운로드 — 캐릭터 말투(LoRA) | server/library.md | 새 화면 — 완료 |
+| `devices.png` | 기기 연결 | server/devices.md | 새 그림 — 완료(페이지 첫 문단 아래 그림 줄) |
+| `sql.png` | 데이터 | server/maintenance.md | 새 화면 — 완료 |
+| `update.png` | 업데이트 | server/maintenance.md | 새 화면 — 완료 |
+| `about.png` | 정보 | server/maintenance.md | 새 화면 — 완료 |
+| `logs.png` | 기록·진단 (고급 전용) | server/logs.md | 새 그림 — 완료(페이지 첫 문단 아래 그림 줄) |
 
 ### 촬영 전 확인 (개인정보)
 
@@ -130,7 +129,7 @@
 
 이미 있는 그림인데 화면이 바뀌어 지금과 다른 것입니다. 이름은 그대로 두고 덮어씁니다. 상태는 1·2차 목록의 설명을 따르고, 아래 바뀐 점이 보이게 찍습니다.
 
-**서버(자동 촬영)** — 위 '관리 패널' 절로 옮겼습니다. 2026-10 관리 패널 개편으로 서버 그림은 전부 다시 찍습니다.
+**서버(자동 촬영)** — 위 '관리 패널' 절로 옮겼습니다. 2026-10 관리 패널 개편 뒤 서버 그림은 모두 다시 찍었습니다.
 
 **클라이언트(직접 촬영)**
 
@@ -158,9 +157,9 @@
 - [x] 영어 1~16
 - [x] 한국어 17~23
 - [x] 영어 17~23
-- [ ] 관리 패널 자동 촬영 — 한국어(탭 11장 + 3장, '촬영 전 확인' 먼저)
-- [ ] 관리 패널 자동 촬영 — 영어
-- [ ] devices.md·logs.md에 그림 줄 넣기, asr.png 지우기(한국어·영어)
+- [x] 관리 패널 자동 촬영 — 한국어(탭 11장 + 3장, '촬영 전 확인' 먼저)
+- [x] 관리 패널 자동 촬영 — 영어
+- [x] devices.md·logs.md에 그림 줄 넣기, 옛 음성인식 탭 그림 지우기(한국어·영어)
 - [ ] 한국어 24~32
 - [ ] 영어 24~32
 - [ ] 4차 클라이언트 재촬영(한국어·영어)

@@ -13,8 +13,8 @@ def test_summary_links_ignore_external_urls():
 
 
 def test_image_refs_are_extracted():
-    text = "본문\n\n![LLM 탭](../images/server/llm.png)\n\n![](../images/server/asr.png)\n"
-    assert c.image_refs(text) == ["../images/server/llm.png", "../images/server/asr.png"]
+    text = "본문\n\n![LLM 탭](../images/server/llm.png)\n\n![](../images/server/logs.png)\n"
+    assert c.image_refs(text) == ["../images/server/llm.png", "../images/server/logs.png"]
 
 
 def test_find_emoji_reports_offenders():

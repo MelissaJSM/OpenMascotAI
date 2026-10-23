@@ -2,6 +2,8 @@
 
 **This tab is only visible while 'Show advanced' is on.** It then appears in the 'Advanced' group at the bottom of the sidebar. Use it to look at the server's records in detail, collect material for a support request, or test whether web search works. Day to day, [Home](monitoring.md) is all you need: when the server has a problem, the 'Something went wrong' card on Home tells you the cause and what to do first.
 
+![Logs & diagnostics tab](../images/server/logs.png)
+
 From the top: the 'Server state', 'Diagnostics', 'Server log', 'Chat model log', 'GPU usage', 'API usage' (only while conversations run on an external service) and 'Web search test' cards.
 
 ## Server state

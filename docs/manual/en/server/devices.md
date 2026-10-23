@@ -2,6 +2,8 @@
 
 The tab you need when using the server from another computer or from glasses. If the server and the character app only ever run on the same computer, there is nothing to change here. From the top: the 'Connecting from other devices' card and the 'Connected devices' card.
 
+![Devices tab](../images/server/devices.png)
+
 ## Connecting from other devices
 
 On a fresh install the server accepts **only the character app on this computer**. To keep the server on one computer and show the character on another computer or device, go through this card in order.
